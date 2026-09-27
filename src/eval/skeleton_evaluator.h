@@ -12,7 +12,11 @@
 //     因此它能看见第一遍里已经算好的付与/IK 结果。物理本身由 mmdm::PhysicsStepper 接口推进
 //     （core/physics_stepper.h，票 04/05 的冻结接口）；没给 stepper 时用 NullPhysicsStepper，
 //     并且**必须**发一条说明后果的警告（见 warnings()）。
-//   * 确定性：求值只依赖「模型 + 动作 + 帧号 + 子步数」，没有时间、没有随机数；同一输入两次求值逐位相同。
+//   * **静置数据只读**（票 11）：求值只读 `Bone::origin`（静置局部偏移），当前姿态写在场景的
+//     **姿态通道**（`ModelInstance::pose`，core/scene.h 的 PoseChannel）里。物理读通道驱动模式 0、
+//     把模式 1/2 的结果写回通道，求值再把它吃进「物理之后」那一遍。因此「从哪一帧开始跑」不改变结果。
+//   * 确定性：求值只依赖「模型 + 动作 + 帧号 + 子步数 + 物理状态」，没有时间、没有随机数；
+//     同一段帧、同一起始状态两次求值逐位相同。
 #pragma once
 
 #include "core/physics_stepper.h"
@@ -84,11 +88,14 @@ private:
     std::string profile_;
     std::vector<EvalWarning> warnings_;
     std::vector<ModelEvaluation> results_;
-    // bind 姿态的骨骼原点（只读副本，第一次 evaluate() 时抓）。
-    // 为什么必须自己留一份：物理把 `Bone::origin` 当成**回写通道**（physics_stepper_impl.h：模式 1 的
-    // 刚体位置写回 scene 的骨骼原点），所以那个字段在第一次物理子步之后就不再是资产的静置原点了。
-    // 而 bind 逆必须是**资产**的静置姿态（saba 的 m_inverseInit 只在建模时算一次、之后不变），
-    // 否则物理位移会在蒙皮矩阵里被自己抵消掉 —— 实测就是帧 0 出现 0.0955 的假差异（见票 07 Comments）。
+    // bind 姿态的骨骼原点（**静置数据**的只读副本，第一次 evaluate() 时抓）。
+    // bind 逆必须是资产的静置姿态（saba 的 m_inverseInit 只在建模时算一次、之后不变）。
+    // 票 11 之后 `Bone::origin` 在整条管线上都是**只读**的（求值不写它、物理把结果写进姿态通道），
+    // 所以这份快照与「每次当场读 scene 的 origin」**逐位相同**；`eval_probe` 的
+    // 「bind snapshot vs live rest data」检查（含 --corrupt_rest 反证）就是钉这一条。
+    // 历史上它曾经是**承重的**：票 05 的物理把 `Bone::origin` 当回写通道，不缓存快照会让物理位移在
+    // 蒙皮矩阵里自我抵消（票 07 实测帧 0 的 0.0955 假差异）。那条回写被票 11 拔掉之后，
+    // 这个症状从根上不可能再出现；快照保留为一份便宜的护栏（也省掉每帧重复累加 bind 层级）。
     std::vector<std::vector<Vec3>> bind_origins_;
 };
 
