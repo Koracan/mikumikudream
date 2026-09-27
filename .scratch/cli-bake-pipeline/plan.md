@@ -175,6 +175,13 @@ mmdm -b --python script.py [-- args…]  # 批处理：嵌入 CPython 跑脚本
 - 测试是 Python 脚本，**只**通过 subprocess 跑 `mmdm`，断言退出码、stdout/stderr 与产物文件。
 - 每个票新增 `tests/test_<NN>_<slug>.py`，里面用 `unittest`；`tests/run_all.py` 用 glob 收集它们。
 - 断言优先用**性质**（有界、单调、逐位相同、逐字段一致），不用快照固化我们自己的 bug。
+- **每个产物都要有一条「锚点」断言：对着资产或规范（PMX 文件里的原始顶点、saba/MMD 的参考实现、格式规范），
+  不是对着我们自己生成的期望值。** 四次同类事故的收口方式都是这一条：① 票 02 的校验器与写入器共享假设；
+  ② 票 07a 的合成网格面顺序与实现共享同一个错误信念；③ 票 07b 的期望 JSON 由被测代码自己生成（自证）；
+  ④ 票 04 的蒙皮期望值按错的公式手算（而且测试顶点落在骨骼原点上，判别力为 0）——
+  ④ 让「蒙皮少了一次 bind 逆」带着 100% 的顶点偏差跑了一路绿灯，直到票 07b 拿真资产的静置姿态去比才现形
+  （证据：`.scratch/cli-bake-pipeline/issues/07-abc-export.md` 第二段 §一/§七）。
+  经验：**能对资产就对资产**；对不上时先把偏差的形状（方向/幅度/落在哪些顶点与骨骼上）算出来再归因。
 - 跑测试：`cmd //c tools\test.bat`，或 `<python> tests/run_all.py --mmdm <path to mmdm.exe>`。
 - **逐字节 / 语义无损 / 「未识别字段原样保留」这类断言，必须在「从版本库 checkout 出来的树」上做**，不能在作者的工作树里做
   （作者的树里躺着的是他复制/生成时的字节，不是提交里的字节）。已知踩点：`core.autocrlf=true` + 后补的 `.gitattributes`，
