@@ -11,8 +11,11 @@ mmdm_apply_common_settings(mmdm_report)
 # 别的模块 #include "report/manifest.h"
 target_include_directories(mmdm_report PUBLIC "${CMAKE_SOURCE_DIR}/src")
 
-# 工具版本与构建类型进二进制（manifest 的 tool 段必须能追到具体二进制，plan §6.1）。
+# 工具名/版本/构建类型进二进制（manifest 的 tool 段必须能追到具体二进制，plan §6.1）。
+# 三个值都来自顶层 CMakeLists.txt 的 project(MikuMikuDream VERSION 0.1.0)——**同源**：
+# 顶层改了版本，manifest 里的 version 跟着变，不存在两处字面量。
 target_compile_definitions(mmdm_report PRIVATE
+  MMDM_TOOL_NAME="${PROJECT_NAME}"
   MMDM_VERSION="${PROJECT_VERSION}"
   MMDM_BUILD_KIND="${CMAKE_BUILD_TYPE}")
 

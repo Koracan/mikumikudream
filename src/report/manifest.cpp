@@ -512,15 +512,16 @@ std::vector<std::string> manifest_path_candidates(const std::string& manifest_pa
         candidates.push_back(forward_slashes(entry_path));
         return candidates;
     }
-    std::error_code ec;
-    const std::filesystem::path cwd = std::filesystem::current_path(ec);
     // 候选一律正斜杠：报错信息与 manifest 的路径口径一致（plan §6.1 硬要求 6）。
-    candidates.push_back(forward_slashes((cwd / entry).lexically_normal().u8string()));
+    // 顺序 = manifest 所在目录优先（文档跟着产物走），cwd 只作兜底（manifest 与产物不在一起时）。
+    std::error_code ec;
     const std::filesystem::path parent = fs_path(manifest_path).parent_path();
     if (!parent.empty()) {
-        const std::string via_manifest = forward_slashes((parent / entry).lexically_normal().u8string());
-        if (via_manifest != candidates.back()) candidates.push_back(via_manifest);
+        candidates.push_back(forward_slashes((parent / entry).lexically_normal().u8string()));
     }
+    const std::filesystem::path cwd = std::filesystem::current_path(ec);
+    const std::string via_cwd = forward_slashes((cwd / entry).lexically_normal().u8string());
+    if (candidates.empty() || via_cwd != candidates.back()) candidates.push_back(via_cwd);
     return candidates;
 }
 

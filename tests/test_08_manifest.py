@@ -123,7 +123,8 @@ class ManifestSchemaTest(ManifestTestCase):
 
         parsed = read_json(self.manifest)
         self.assertEqual(parsed["schema"], SCHEMA)
-        self.assertEqual(parsed["tool"]["name"], "mikimikudream")   # plan §6.1 的示例写法（照抄）
+        # 工具自称 = 顶层 CMakeLists.txt 的 project() 名（与二进制横幅一致）
+        self.assertEqual(parsed["tool"]["name"], "MikuMikuDream")
         self.assertEqual(parsed["tool"]["version"], "0.1.0")
         self.assertEqual(parsed["tool"]["build_kind"], "Release")
         self.assertEqual(parsed["bullet"]["version"], "2.76")
@@ -182,6 +183,7 @@ class ManifestSchemaTest(ManifestTestCase):
         self.assertIn("Bullet 2.76 (BT_BULLET_VERSION=276)", out)
         self.assertIn("physics profile=stable version=1", out)
         self.assertIn("sha256=" + sha256_of(self.profile), out)
+        self.assertIn("tool MikuMikuDream 0.1.0 (Release)", out)   # 与顶层 CMakeLists 的 project() 同源
         self.assertIn("substeps=2", out)
         self.assertIn("timeline fps=30 start=0 end=4 frames=5", out)
         self.assertIn("warnings (0)", out)
@@ -267,7 +269,7 @@ class ManifestVerifyFailureTest(ManifestTestCase):
         # 手写的 manifest（不经过我们的写入器）：校验器不能只在"自己写出来的文件"上有效
         manifest = {
             "schema": SCHEMA,
-            "tool": {"name": "mikimikudream", "version": "0.1.0", "build_kind": "Release"},
+            "tool": {"name": "MikuMikuDream", "version": "0.1.0", "build_kind": "Release"},
             "bullet": {"version": "2.76", "bt_bullet_version": 276},
             "conventions": {"coordinate_system": "mmd", "handedness": "left", "up_axis": "y",
                             "unit": "mmd_unit_8cm", "fps": 30},
@@ -431,6 +433,57 @@ class ManifestDeterminismTest(ManifestTestCase):
                            "--end", "4")
         self.assertNotEqual(process.returncode, 0)
         self.assertIn("--profile", process.stdout + process.stderr)
+
+
+class RelativePathResolutionTest(ManifestTestCase):
+    """entry 的相对路径要按「manifest 所在目录优先」解析：manifest 是跟着产物一起走的文档。"""
+
+    def test_verify_prefers_the_file_next_to_the_manifest(self):
+        # 判别用例：真产物与 manifest 在 sub/ 里，父目录（= --verify 的 cwd）放一个**同名但内容不同**的诱饵。
+        # 只有"manifest 所在目录优先"才会 rc 0；cwd 优先会去核诱饵并失败 —— 两种顺序在这条上结论相反。
+        sub = os.path.join(self.case_dir, "sub")
+        os.makedirs(sub)
+        real_abc = os.path.join(sub, "mesh.abc")
+        process = run_mmdm("abc_selftest", "--output", "mesh.abc", "--expected-file", "expected.json", cwd=sub)
+        self.assertEqual(process.returncode, 0, "stderr=%r" % process.stderr)
+        manifest = os.path.join(sub, "manifest.json")
+        process = run_mmdm("report", "--write-manifest", "manifest.json",
+                           "--inputs", "model=" + FIXTURE_PMX, "--outputs", "mesh_abc=mesh.abc",
+                           "--profile", self.profile, "--operators", "export_abc", "--end", "4", cwd=sub)
+        self.assertEqual(process.returncode, 0, "stderr=%r" % process.stderr)
+
+        parsed = read_json(manifest)
+        self.assertEqual(parsed["outputs"][0]["path"], "mesh.abc", "记录的是相对路径，才谈得上搬走")
+        self.assertEqual(parsed["outputs"][0]["sha256"], sha256_of(real_abc))
+
+        decoy = write_bytes(os.path.join(self.case_dir, "mesh.abc"), b"decoy" * 64)
+        self.assertNotEqual(parsed["outputs"][0]["sha256"], sha256_of(decoy), "诱饵必须与真产物不同")
+        self.assertNotEqual(parsed["outputs"][0]["bytes"], os.path.getsize(decoy))
+
+        # 在**父目录**里跑 --verify：必须核 manifest 旁边那一份（rc 0），而不是 cwd 里的同名诱饵
+        verify = run_mmdm("report", "--verify", manifest, cwd=self.case_dir)
+        self.assertEqual(verify.returncode, 0,
+                         "cwd 里有同名诱饵时必须仍然核 manifest 旁边那一份: %r %r" % (verify.stdout, verify.stderr))
+        self.assertIn("[OK]", verify.stdout)
+
+        # 摘要模式的警告数也要按同一规则（诱饵大小不同，若挑了诱饵就会报 warning）
+        summary = run_mmdm("report", "--manifest", manifest, cwd=self.case_dir)
+        self.assertEqual(summary.returncode, 0, "stderr=%r" % summary.stderr)
+        self.assertIn("warnings (0)", summary.stdout)
+
+    def test_cwd_is_still_used_as_a_fallback(self):
+        # 兜底：manifest 旁边没有那个文件时，仍允许按 cwd 口径找（不把老用法一刀切死）
+        sub = os.path.join(self.case_dir, "sub")
+        os.makedirs(sub)
+        stray = write_bytes(os.path.join(self.case_dir, "stray.bin"), b"stray-bytes")
+        manifest = os.path.join(sub, "manifest.json")
+        process = run_mmdm("report", "--write-manifest", manifest, "--outputs", "probe=stray.bin",
+                           "--profile", self.profile, "--end", "0", cwd=self.case_dir)
+        self.assertEqual(process.returncode, 0, "stderr=%r" % process.stderr)
+        parsed = read_json(manifest)
+        self.assertEqual(parsed["outputs"][0]["sha256"], sha256_of(stray))
+        verify = run_mmdm("report", "--verify", manifest, cwd=self.case_dir)
+        self.assertEqual(verify.returncode, 0, "manifest 旁边没有该文件时应回落到 cwd: %r %r" % (verify.stdout, verify.stderr))
 
 
 DETERMINISM_DRIVER = '''

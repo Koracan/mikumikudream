@@ -386,7 +386,9 @@ Operator make_report_operator() {
         // ------------------------------------------------------------------
         const std::string path = get("write-manifest");
         Manifest manifest;
-        manifest.tool.name = "mikimikudream";
+        // 工具自称与版本都取自顶层 CMakeLists.txt 的 project(MikuMikuDream VERSION 0.1.0)：
+        // manifest 记录的是"谁产生了这份产物"，两边各写各的名字就会漂（plan §6.1 硬要求 5）。
+        manifest.tool.name = kToolName;
         manifest.tool.version = MMDM_VERSION;
         manifest.tool.build_kind = build_kind_text();
         manifest.bullet.version = "2.76";
