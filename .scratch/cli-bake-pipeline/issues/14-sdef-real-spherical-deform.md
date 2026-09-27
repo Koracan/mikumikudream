@@ -45,21 +45,31 @@
 帧 0..120 @30fps，250 骨 × 121 帧 = 30250 采样；provenance 在 `.dsh/ground/oracle/provenance.json`）。
 **第三方模型资产只能放仓库外**（ADR-0005）。
 
-> ### ★ 用现有 oracle **无法**验证 SDEF ★
+> ### ★ 骨骼级 oracle 看不见蒙皮；**顶点级采集能力已经存在**，缺的是含 SDEF 的资产 ★
 >
 > 现有 `.dsh/ground/oracle/oracle.jsonl` 是 **250 骨 × 121 帧的骨骼世界矩阵**，
-> **看不见蒙皮**（SDEF 只影响顶点）；而且我们手上**一个含 SDEF 的资产都没有**
-> （hutao.pmx 实测 0 个 SDEF，8 份样机也全是 BDEF1/2/4）。
-> ⇒ **要验证 SDEF，必须先找到或造一份含 SDEF 的资产，并且必须先有顶点级的真值。**
-> 在此之前，本票**不可验收**，也**不许**用骨骼级的 oracle 结果宣称"SDEF 没问题"。
+> **看不见蒙皮**（SDEF 只影响顶点）——所以**不能**拿它判 SDEF。
+>
+> 但**顶点级真值是能采的**：MMDBridge 暴露 `get_vertex_buffer_size()` / `get_vertex_size(buf)` /
+> `get_vertex(buf, vpos)`（D:/Koracan/source/cpp/mmdbridge/src/d3d9/d3d9.cpp:840-843 / :845-848 /
+> :850-861，pybind 注册点 :1513-1515；buf 是 finish_buffer_list 下标，见 bridge_parameter.cpp:5-20）。
+> 本仓的采集器已经加上**可选的顶点模式**（配置 `vertices`，**默认关**；产物 `oracle.vertices.jsonl`，
+> 每行 `{"frame","buffer","vertex","p":[x,y,z]}`；步骤见 `docs/mmd-oracle-refresh.md` 的「顶点模式」小节）。
+>
+> ⇒ 本票的缺口**只剩一半**：**缺一份含 SDEF 的资产**（hutao.pmx 实测 0 个 SDEF，8 份样机也全是 BDEF1/2/4）。
+> **一旦有了含 SDEF 的资产，就能用现有采集器直接采顶点级真值**，不需要再造新工具。
+> 在此之前本票**不可验收**，也**不许**用骨骼级的 oracle 结果宣称"SDEF 没问题"。
 
-**这份 oracle 是骨骼世界矩阵级的，看不见顶点蒙皮**，所以顺序是：
+**这套流程采的是骨骼世界矩阵，看不见顶点蒙皮**（顶点级真值现在也能采了，见下面第 2 步），所以顺序是：
 
 1. **先找到含 SDEF 的资产**：`hutao.pmx` 已实测为 0 个 SDEF ⇒ **不能拿它当判据**。
    需要一份含 SDEF 顶点的真实 PMX（MMD 生态里肘/膝用 SDEF 的模型很多），
    并先在它上面数清顶点蒙皮类型分布（本票的票面数字就是这么量出来的）。
-2. 要判 SDEF 就必须有**顶点级真值**：现有采集器 `scripts/mmd_oracle_collect.py` 只用 `get_bone_matrix`，
-   **不采顶点**。要么新增顶点级采集（MMDBridge 的顶点访问），要么退一步用 mmd_tools/Blender 导入做**第二意见** ——
+2. 要判 SDEF 就必须有**顶点级真值** —— 这一半**已经不是阻塞项**了：采集器 `scripts/mmd_oracle_collect.py`
+   **已经加上可选的顶点模式**（配置 `vertices`，**默认关**；走 MMDBridge 的 `get_vertex(buf, vpos)`，
+   d3d9.cpp:850-861，采的是 **变形之后的世界坐标**；产物 `oracle.vertices.jsonl`；用例
+   `tests/test_09_oracle_vertices.py`；步骤见 `docs/mmd-oracle-refresh.md` 的「顶点模式」小节）。
+   所以**资产一到位就能直接采顶点级真值**。想加一份第二意见（mmd_tools/Blender 导入）也可以，
    但第二意见**不是判决**（本仓库的纪律：真实 MMD 才是仲裁者）。
 3. 判据建议：挑 SDEF 顶点最敏感的姿态（肘/膝大幅弯折的帧）比**顶点位置**；容差别照抄骨骼级的 1e-3，
    先在真实资产上量基线再定（同一贯纪律：先量、后定阈值，不许为了让谁变绿而放宽）。

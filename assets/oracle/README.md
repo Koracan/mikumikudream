@@ -34,6 +34,26 @@
 对真实 MMD 数据则不受此限 —— **MMD 本身才是正确的仲裁者**（真数据落点见仓库外的
 `.dsh/ground/oracle/oracle.jsonl`，第三方模型资产只放仓库外）。
 
+## ★ 有两类真值：骨骼级 / 顶点级 —— 各判各的 ★
+
+采集器 `scripts/mmd_oracle_collect.py` 能产**两类**真值。**默认只产骨骼级**：顶点模式默认关，
+所以老流程的产物与记账**一个字节都不变**。
+
+| 真值 | 采集 API（真 MMD） | 产物 | **适用判定量** | 看不见什么 |
+|---|---|---|---|---|
+| **骨骼级** | `get_bone_matrix(at, bone)`（`mmdbridge/src/d3d9/d3d9.cpp:1327`） | `oracle.jsonl`（`{"frame","bone","idx","m"}`） | **物理振幅 / 衰减时间常数 / 主频**（`h2_compare.py` 的表 A/表 B 就是这套）、骨骼 FK/IK 的世界矩阵结果 | **顶点蒙皮**：SDEF、顶点级形变一律看不见（骨骼矩阵里没有顶点） |
+| **顶点级** | `get_vertex(buf, vpos)` + `get_vertex_size(buf)` + `get_vertex_buffer_size()`（`d3d9.cpp:840-861`，pybind 注册 `:1513-1515`） | `oracle.vertices.jsonl`（`{"frame","buffer","vertex","p":[x,y,z]}`） | **逐顶点位置**：蒙皮 / 形变（SDEF 的 C/R0/R1 补正、形态 key 的位移量）——「顶点 0 沿 +Y 0.05、顶点 5 沿 −Y 0.05」这类**设计值**可以用它变成**数值** | 骨骼通道（要骨级就另采一份） |
+
+两条**不能互相顶替**：骨骼级看不到蒙皮；顶点级不给你骨骼通道。
+
+★ `buf` **不是**模型实例序号：它是本帧 finish 的**顶点缓冲**下标（`d3d9.cpp:840-843` 返回
+`finish_buffer_list.size()`；`bridge_parameter.cpp:5-20`）。所以顶点产物**每行都带 `buffer`**，
+配置用 `vertex_buffers` 指定；`p` 是**变形之后**的世界坐标。
+
+怎么开、体积警告（`hutao.pmx` 全顶点 18609 × 121 帧 ≈ 225 万行）、以及「先导 1 帧对编号」的做法见
+[docs/mmd-oracle-refresh.md](../../docs/mmd-oracle-refresh.md) 的「顶点模式」小节；
+实现与「默认行为逐字节不变」的用例见 `tests/test_09_oracle_vertices.py`。
+
 ## 目录内容
 
 | 路径 | 是什么 | 能不能进仓库 |
@@ -42,6 +62,7 @@
 | `provenance.template.json` | 采集时 `provenance.json` 的字段模板 + 当前自造样机的 sha256 | 是 |
 | `oracle.jsonl` | **真实 oracle 的落点；现在不存在**（`h2_compare.py` 的默认 `--oracle`） | 采集后是（只放自造样机） |
 | 同目录的 `provenance.json` | 采集脚本自动写出：MMDBridge/MMD 版本、样机与动作路径 + sha256、帧范围、执行人、时间、`manual_step: true` | 是 |
+| `oracle.vertices.jsonl` | **顶点级真值的落点**（只在配置了 `vertices` 时产出；现状：仓库内不存在） | 采集后是（只放自造样机） |
 | `synthetic/` | 合成对照（六组），证明比较器会 FAIL 也会 PASS | 是（**注明是合成**） |
 
 采集的样机**只能是自造样机**（`assets/fixtures/` 里那一套，由 `mmdm generate_fixtures` 生成，
@@ -56,6 +77,8 @@
 3. MMDBridge 插件设置里选这个脚本、StartFrame=0、EndFrame=60、**ExportFPS=30**；
 4. 点「渲染到 AVI 文件」（脚本只在 AVI 导出期间被调用）；
 5. 把产出的 `oracle.jsonl` + `provenance.json` 放进本目录，并把 `status.json` 改成 `collected: true`；
+5b.（**可选**，只在要判蒙皮/形变时）配置里设 `vertices`，导出后额外得到 `oracle.vertices.jsonl`
+    —— 体积与编号注意事项见上面「两类真值」与 refresh 文档的「顶点模式」小节；
 6. 记账：在本文件下面的表里补一行 sha256。
 
 **为什么必须人工**：MMDBridge 是 MMD 的 D3D9 GUI 插件，脚本由它的 `Present` 钩子在
