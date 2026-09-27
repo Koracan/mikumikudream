@@ -164,8 +164,14 @@ def track(parsed):
 
 
 def reader_curve(block, index):
-    """我们的 reader（nanoem 只读 64 字节块的前 16 字节）看到的通道 index 的 (x1,y1,x2,y2)。"""
-    return tuple(block[index + 4 * j] for j in range(4))
+    """我们的 reader 看到的通道 index 的 (x1,y1,x2,y2) —— 真实 MMD 布局。
+
+    64 字节块 = 4 个 16 字节的通道块（起点 0/16/32/48），块内 stride 4。
+    这是 mmd_tools 导入侧的读法（vmd/importer.py:498 convert_interpolation((0, 16, 32)) 与
+    :547 interp[idx : idx + 16 : 4]）。票 10 之前我们（和 saba）读的是转置形式 block[index + 4*j]，
+    只在 X/Y 上碰巧一致；票 10 已改为真实布局。
+    """
+    return channel(block, index)
 
 
 def rebuild_block(curves):
@@ -323,13 +329,12 @@ class TestBakeOutputs(unittest.TestCase):
             expected = rebuild_block([reader_curve(key["interp"], index) for index in range(4)])
             self.assertEqual(layer, expected,
                              "frame %d: the sparse key did not keep the curve our reader read" % key["frame"])
-            for index in (0, 1):     # reader 与 writer 对 X/Y 的读法完全一致 -> 原始字节都相同
-                self.assertEqual(channel(layer, index), channel(key["interp"], index))
-            # Z / R 的 x1 字节是**已知的 reader 限制**（nanoem 的骨键解析从不读第 2/3 字节；
-            # 真实 MMD 产物那里本来就是 0，见 src/io/README.md 与票 06 的 Comments）。
-            # 这里把限制钉住，而不是假装它不存在。
-            for index in (2, 3):
-                self.assertEqual(channel(layer, index)[1:], channel(key["interp"], index)[1:])
+            # 四条通道都逐字节保住源曲线。票 10 修好 reader 之前，这里只能对 Z/R 比 x1 以外的三个值
+            # （那时 nanoem 只给前 16 字节）。修好之后必须全比 —— 否则这条用例会退化成
+            # 「对旧缺陷的无条件接受」。
+            for index in range(4):
+                self.assertEqual(channel(layer, index), channel(key["interp"], index),
+                                 "channel %d of frame %d was not preserved" % (index, key["frame"]))
 
     def test_frame0_ik_off_key_replaces_the_source_ik_tracks(self):
         """帧 0 一条 IK 关闭键；源动作里「帧 15 重新打开 IK」的轨道**不能**被搬过去。"""
