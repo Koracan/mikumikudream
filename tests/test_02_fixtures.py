@@ -13,6 +13,7 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -406,6 +407,126 @@ class FixtureGenerationTest(unittest.TestCase):
                 found.append(os.path.relpath(os.path.join(base, name), root))
                 found[-1] = found[-1].replace(os.sep, "/")
         return found
+
+
+# ---------------------------------------------------------------- 严格解析器（票 02c）
+
+STRICT_PARSER = os.path.join(ROOT, "tools", "pmx_strict_parser.py")
+ALL_PMX = FIXTURES + ["collision-pair.b"]
+WIDTH_SLOTS = (
+    "vertex_index_size",
+    "texture_index_size",
+    "material_index_size",
+    "bone_index_size",
+    "morph_index_size",
+    "rigidbody_index_size",
+)
+
+
+def load_strict_parser():
+    """把 tools/pmx_strict_parser.py 当成独立模块加载（纯 Python，不需要 C++ 构建）。"""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("mmdm_strict_pmx", STRICT_PARSER)
+    module = importlib.util.module_from_spec(spec)
+    # dataclass 需要能按 __module__ 回查模块，所以必须先登记再 exec。
+    sys.modules["mmdm_strict_pmx"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+class TestStrictPmxSelfConsistency(unittest.TestCase):
+    """票 02c：落进仓库的样机必须能被**严格** PMX 解析器读通。
+
+    为什么需要这条（它不需要 MMD 也能失败）：真实 MMD 对其中 5 份「载入即崩」，
+    而 nanoem / mmd_tools / 我们自己的 probe 都能读 —— 那三家对错位的容忍度比 MMD 高。
+    这里固定的是**唯一可判定的那部分**：
+
+      ① 按头部声明的宽度逐段读完，结束位置必须**恰好**等于文件长度；
+      ② 每一个索引字段的值必须 < 对应段的元素个数（含交叉引用）；
+      ③ 每个计数字段与实际元素个数一致（含材质面数之和 == 面索引数）。
+
+    任何一处「声明宽度 ≠ 写入宽度」都会立刻违反 ①（从那里开始整段错位）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.strict = load_strict_parser()
+
+    def parse_committed(self, rel):
+        path = os.path.join(COMMITTED, rel)
+        with open(path, "rb") as handle:
+            data = handle.read()
+        return data, self.strict.parse(data, rel)
+
+    def test_every_committed_fixture_parses_strictly_to_eof(self):
+        self.assertTrue(os.path.isfile(STRICT_PARSER), "缺少严格解析器 tools/pmx_strict_parser.py")
+        for name in ALL_PMX:
+            rel = name + ".pmx"
+            data, parsed = self.parse_committed(rel)
+            self.assertEqual([], parsed.errors, "%s 严格解析失败: %s" % (rel, parsed.errors[:2]))
+            self.assertEqual(len(data), parsed.end,
+                             "%s 没有恰好读到文件末尾（读到 %d / 文件 %d）" % (rel, parsed.end, len(data)))
+            self.assertTrue(parsed.ok, rel)
+
+    def test_declared_width_is_the_width_every_field_is_written_with(self):
+        """逐处对账：某个宽度被真正用到时，只改头部那个字节必须**读不通**。
+
+        这才是「声明宽度 == 写入宽度」的可判定形式：如果某处写作宽度与声明不符，
+        它根本不可能在声明宽度下读到 EOF；反过来，只要一个**被用到**的槽位被改宽度就立刻崩，
+        就说明该槽位的每一个字段确实都按声明宽度写。
+        """
+        for name in ALL_PMX:
+            rel = name + ".pmx"
+            data, parsed = self.parse_committed(rel)
+            for slot in WIDTH_SLOTS:
+                used = self.strict.width_dependent_fields(data, slot, rel)
+                if not used:
+                    continue
+                declared = parsed.widths[slot]
+                for other in (1, 2, 4):
+                    if other == declared:
+                        continue
+                    broken = bytearray(data)
+                    broken[11 + WIDTH_SLOTS.index(slot)] = other  # 只改头部那一个字节
+                    probe = self.strict.parse(bytes(broken), rel)
+                    self.assertFalse(
+                        probe.ok,
+                        "%s 的 %s 声明成 %d（实际按 %d 写、共 %d 处），却仍然读得通 —— "
+                        "严格解析器没有真正检查这个槽位的宽度"
+                        % (rel, slot, other, declared, len(used)))
+
+    def test_wrong_declared_width_is_rejected_negative_case(self):
+        """负例：把顶点索引宽度改回「错的写法」，断言必须红。
+
+        形状就是票 02 出现过的那类缺陷 —— **只改头部声明的宽度、不改数据**。
+        这里在内存里对落盘的 append-chain.pmx 做一次（2 -> 4）：数据仍是 2 字节/索引，
+        头部却声明 4 字节，面数组之后整段错位，严格解析器必须报错。
+        """
+        data, parsed = self.parse_committed("append-chain.pmx")
+        self.assertTrue(parsed.ok, "先决条件：原文件必须自洽")
+        self.assertEqual(2, parsed.widths["vertex_index_size"])
+
+        broken = bytearray(data)
+        broken[11] = 4  # 头部第 11 字节 = 顶点索引宽度；数据一个字节都不动
+        probe = self.strict.parse(bytes(broken), "append-chain.pmx@wrong-width")
+        self.assertFalse(probe.ok, "声明宽度与写入宽度不一致的文件竟然被接受 —— 回归断言失效")
+        self.assertNotEqual(len(broken), probe.end, "错位之后不可能还恰好停在文件末尾")
+
+        broken1 = bytearray(data)
+        broken1[11] = 1  # 同一份负例换一种错法
+        self.assertFalse(self.strict.parse(bytes(broken1), "append-chain.pmx@wrong-width-1").ok)
+
+    def test_generator_malformed_width_samples_are_rejected(self):
+        """生成器造的两份「宽度不一致」畸变样本，严格解析器同样必须拒。"""
+        for rel in ("malformed/width-mismatch.pmx", "malformed/old-soft-body-width-bug.pmx"):
+            path = os.path.join(COMMITTED, rel)
+            if not os.path.isfile(path):
+                self.skipTest("畸变样本还没落盘（先跑 generate_fixtures）")
+            with open(path, "rb") as handle:
+                data = handle.read()
+            parsed = self.strict.parse(data, rel)
+            self.assertFalse(parsed.ok, "%s 应当被严格解析器拒绝" % rel)
 
 
 if __name__ == "__main__":
