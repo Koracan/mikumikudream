@@ -27,6 +27,24 @@ MMDBridge 的调用约定（照抄自它的源码，不是猜的）：
   get_bone_matrix(at, bone_index) -> d3d9.cpp:1327（D3DMATRIX 摊平成 16 个 float）
   get_frame_number()/get_start_frame()/get_end_frame()/get_export_fps()/get_base_path()/get_hwnd()
 
+  ---- 顶点级 API（**可选**，只在 vertices != "none" 时用到；签名照抄源码，不是猜的）----
+  get_vertex_buffer_size()  -> d3d9.cpp:840-843   size_t：本帧 finish 的**顶点缓冲**个数
+  get_vertex_size(buf)      -> d3d9.cpp:845-848   size_t：第 buf 个缓冲里的顶点数
+  get_vertex(buf, vpos)     -> d3d9.cpp:850-861   std::vector<float>（pybind 里绑成 VectorFloat，
+                                                  可 len()/[i]：d3d9.cpp:1583）：3 个 float = 世界坐标 (x,y,z)
+  pybind 注册点：d3d9.cpp:1513-1515。
+
+  ★ buf 的索引空间（别搞混）★
+  get_vertex 的 buf 是 **VertexBufferList finish_buffer_list 的下标**（= 本帧 finish 的顶点缓冲的
+  绘制顺序），**不是** get_object_* 的模型实例序号：见 d3d9.cpp:840-843（返回 finish_buffer_list.size()）
+  与 bridge_parameter.cpp:5-20（render_buffer(buf) 先去 finish_buffer_list、再查 render_buffer_map）。
+  所以顶点模式里**每一行都记 buffer 下标**，配置也用 vertex_buffers 单独指定；模型序号（objects）
+  对顶点模式不适用。官方样例的用法就是这个双层循环（mmdbridge_obj_general.py:53-56）：
+      for buf in range(get_vertex_buffer_size()):
+          for vindex in range(get_vertex_size(buf)):
+              v = get_vertex(buf, vindex)
+  顶点坐标已经是**变形之后**的世界坐标，所以与 matrix_layout（矩阵转置）无关。
+
 ★ 矩阵布局（本票最重要的接口结论，硬要求写进 Comments）★
   get_bone_matrix 摊平的是 D3DMATRIX 的 m[row][col]，而 D3D / D3DX 是**行向量**约定
   （p' = p * M），平移在第 4 行 —— 也就是摊平后的下标 12/13/14。
@@ -56,12 +74,20 @@ _USAGE = """
   5. 导出结束后 <output_dir>/ 下会有 oracle.jsonl 与 provenance.json，
      把它们连同 sha256 记录到 assets/oracle/ 下（见 assets/oracle/README.md 与
      docs/mmd-oracle-refresh.md）。
+  6. （可选）顶点级真值：把配置里的 vertices 设成 "all" 或 [顶点索引, ...]，
+     导出后**额外**得到 oracle.vertices.jsonl（每行 {"frame","buffer","vertex","p":[x,y,z]}）。
+     **注意体积**：hutao.pmx 18609 个顶点 × 121 帧 ≈ 225 万行、几百 MB；
+     建议只采关心的索引列表，而且先用很少的帧试采（步骤见 docs/mmd-oracle-refresh.md）。
 
 配置文件的键（都有默认值）：
   output_dir         必填/默认 <MMD>/out/oracle/      产物目录（oracle.jsonl + provenance.json）
   objects            [0] 或 "all"，默认 "all"          采哪几个模型实例
   bones              "all" 或 ["骨名", ...] / [序号]   采哪些骨，默认全部
   matrix_layout      "dump_bones"（默认，转置）| "d3dmatrix"（原样）
+  vertices           "none"（**默认**）/ "all" / [顶点索引, ...]
+                     是否**额外**采顶点级真值。默认 none = 完全保持旧行为（不产生顶点文件、
+                     provenance.json 里也不出现任何顶点字段）。
+  vertex_buffers     "all"（默认）或 [缓冲序号, ...]     只在 vertices != "none" 时生效
   sample             样机名，默认取 output_dir 的最后一段，写进 provenance
   operator           执行人（人工步骤必须留名）
   model_path / motion_path / mmdbridge_version / mmd_version / notes   写进 provenance；能自动填的会覆盖
@@ -80,6 +106,17 @@ try:
     _IN_MMDBRIDGE = True
 except ImportError:
     _IN_MMDBRIDGE = False
+
+# 顶点级 API 是**可选**的（d3d9.cpp:840-861 / :1513-1515 才有；老 MMDBridge 与本仓库票 09 的
+# 测试替身都没有这三个函数）。缺了它只让顶点模式降级为 none 并 WARN，**绝不影响**默认
+# （vertices 缺省 = none）的骨骼采集路径。
+_HAS_VERTEX_API = False
+if _IN_MMDBRIDGE:
+    try:
+        from mmdbridge import get_vertex_buffer_size, get_vertex_size, get_vertex
+        _HAS_VERTEX_API = True
+    except ImportError:
+        _HAS_VERTEX_API = False
 
 if not _IN_MMDBRIDGE:
     sys.stderr.write(_MMD_REQUIRED_MESSAGE + "\n")
@@ -225,8 +262,104 @@ def _selected_bones(at, config):
     return indices
 
 
+def _vertices_path(output_dir):
+    return os.path.join(output_dir, "oracle.vertices.jsonl")
+
+
+def _vertex_selection(config):
+    """解析 config["vertices"] -> (mode, indices)；mode ∈ {"none","all","indices","invalid"}。
+
+    "none"（缺省）/ "off" / ""   -> 不采（**默认行为，逐字节不变**）
+    "all"                        -> 每个选中缓冲的全部顶点
+    [i, j, ...]                  -> 只采这些顶点下标
+    其它                          -> "invalid"（调用方 WARN 后按 none 处理，不静默）
+    """
+    raw = config.get("vertices", "none")
+    if raw is None:
+        return "none", []
+    if isinstance(raw, str):
+        value = raw.strip().lower()
+        if value in ("", "none", "off", "false"):
+            return "none", []
+        if value == "all":
+            return "all", []
+        return "invalid", []
+    if isinstance(raw, list):
+        indices = []
+        for item in raw:
+            if isinstance(item, bool):
+                continue
+            try:
+                index = int(item)
+            except (TypeError, ValueError):
+                continue
+            if index >= 0 and index not in indices:
+                indices.append(index)
+        return "indices", indices
+    return "invalid", []
+
+
+def _selected_vertex_buffers(config):
+    """config["vertex_buffers"] -> 顶点缓冲序号列表（"all" = range(get_vertex_buffer_size())）。
+
+    buf 是 d3d9.cpp:840-843 的 finish_buffer_list 下标（本帧 finish 的顶点缓冲），
+    **不是** get_object_* 的模型实例序号（bridge_parameter.cpp:5-20）。
+    """
+    total = int(get_vertex_buffer_size())
+    selection = config.get("vertex_buffers", "all")
+    if isinstance(selection, str):
+        return list(range(total)) if selection.strip().lower() == "all" else []
+    indices = []
+    for item in selection:
+        if isinstance(item, bool):
+            continue
+        try:
+            index = int(item)
+        except (TypeError, ValueError):
+            continue
+        if 0 <= index < total and index not in indices:
+            indices.append(index)
+    return indices
+
+
+def _vertex_info():
+    """写进 provenance 的顶点块；**顶点模式关闭时返回 None**（保证默认 provenance 一个字段都不多）。"""
+    mode = _STATE.get("vertex_mode", "none")
+    if mode not in ("all", "indices"):
+        return None
+    return {
+        "mode": mode,
+        "buffers": _STATE.get("vertex_buffers", []),
+        "buffers_note": ("buf 是 MMDBridge get_vertex_buffer_size() 的下标"
+                         "（本帧 finish 的顶点缓冲，d3d9.cpp:840-843），不是模型实例序号"),
+        "indices": (None if mode == "all" else _STATE.get("vertex_indices", [])),
+        "file": "oracle.vertices.jsonl",
+        "point": "p 是**变形之后**的世界坐标（get_vertex -> VectorFloat 3 个 float，d3d9.cpp:850-861）",
+        "samples": _STATE.get("vertex_samples", 0),
+    }
+
+
+def _append_vertices(frame, output_dir, mode, indices, buffers):
+    """顶点级采样：每行 {"frame","buffer","vertex","p":[x,y,z]}（与骨骼级同构的 JSONL 风格）。"""
+    rows = []
+    for buf in buffers:
+        count = int(get_vertex_size(buf))
+        wanted = range(count) if mode == "all" else [v for v in indices if v < count]
+        for vertex in wanted:
+            point = get_vertex(buf, vertex)
+            rows.append(json.dumps({"frame": int(frame), "buffer": int(buf), "vertex": int(vertex),
+                                    "p": [float(point[0]), float(point[1]), float(point[2])]},
+                                   ensure_ascii=False, separators=(",", ":")))
+    if rows:
+        with open(_vertices_path(output_dir), "a", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n".join(rows))
+            handle.write("\n")
+    _STATE["vertex_samples"] = _STATE.get("vertex_samples", 0) + len(rows)
+    return len(rows)
+
+
 def _provenance(config, config_path, base_path, output_dir, objects, bones_by_object,
-                start_frame, end_frame, export_fps, layout, finished_at, samples):
+                start_frame, end_frame, export_fps, layout, finished_at, samples, vertex_info=None):
     model_paths = {}
     for index in objects:
         path = config.get("model_path") if len(objects) == 1 else None
@@ -241,7 +374,7 @@ def _provenance(config, config_path, base_path, output_dir, objects, bones_by_ob
         model_paths[objects[0]] = {"path": configured_model,
                                    "sha256": _sha256_file(configured_model)}
     motion_path = config.get("motion_path")
-    return {
+    payload = {
         "schema": PROVENANCE_SCHEMA,
         "manual_step": True,
         "collected": True,
@@ -270,6 +403,10 @@ def _provenance(config, config_path, base_path, output_dir, objects, bones_by_ob
         "written_at": finished_at,
         "samples": samples,
     }
+    # ★ 顶点块只在顶点模式打开时出现 ★（默认配置下 provenance 里**一个顶点字段都没有**）
+    if vertex_info is not None:
+        payload["vertices"] = vertex_info
+    return payload
 
 
 def _write_json(path, payload):
@@ -278,7 +415,8 @@ def _write_json(path, payload):
         handle.write("\n")
 
 
-def _begin(config, output_dir, objects, start_frame, end_frame, export_fps, layout):
+def _begin(config, output_dir, objects, start_frame, end_frame, export_fps, layout,
+           vertex_mode="none", vertex_indices=None, vertex_buffers=None):
     os.makedirs(output_dir, exist_ok=True)
     _STATE["output_dir"] = output_dir
     _STATE["objects"] = objects
@@ -292,6 +430,14 @@ def _begin(config, output_dir, objects, start_frame, end_frame, export_fps, layo
     _STATE["config_path"] = _config_path()
     _STATE["base_path"] = str(get_base_path())
     _STATE["samples"] = 0
+    _STATE["vertex_mode"] = vertex_mode
+    _STATE["vertex_indices"] = list(vertex_indices or [])
+    _STATE["vertex_buffers"] = list(vertex_buffers or [])
+    _STATE["vertex_samples"] = 0
+    if vertex_mode in ("all", "indices"):
+        # 每次导出重新来过：顶点文件也先截断（顶点模式关闭时**不碰**任何文件）
+        with open(_vertices_path(output_dir), "w", encoding="utf-8", newline="\n"):
+            pass
     bones_by_object = {}
     for index in objects:
         bones_by_object[index] = _selected_bones(index, config)
@@ -302,7 +448,7 @@ def _begin(config, output_dir, objects, start_frame, end_frame, export_fps, layo
     _write_json(os.path.join(output_dir, "provenance.json"),
                 _provenance(config, _STATE["config_path"], _STATE["base_path"], output_dir, objects,
                             bones_by_object, start_frame, end_frame, export_fps, layout,
-                            None, 0))
+                            None, 0, _vertex_info()))
     _log("开始采集：output_dir=%s objects=%s frames=%d..%d fps=%s layout=%s"
          % (output_dir, objects, start_frame, end_frame, export_fps, layout))
 
@@ -350,7 +496,7 @@ def _finish(output_dir, object_count):
                             _STATE["end_frame"], _STATE["export_fps"], _STATE["layout"],
                             datetime.datetime.now(datetime.timezone.utc).isoformat(
                                 timespec="seconds").replace("+00:00", "Z"),
-                            _STATE.get("samples", 0)))
+                            _STATE.get("samples", 0), _vertex_info()))
     return _STATE.get("samples", 0)
 
 
@@ -379,6 +525,22 @@ else:
     _OUTPUT_DIR = _CONFIG.get("output_dir") or os.path.join(_BASE_PATH, "out", "oracle")
     _LAYOUT = _CONFIG.get("matrix_layout", "dump_bones")
     _OBJECTS = _selected_objects(_CONFIG)
+    # 顶点模式（可选；默认 none = 与旧行为完全一致）
+    _VERTEX_MODE, _VERTEX_INDICES = _vertex_selection(_CONFIG)
+    if _VERTEX_MODE == "invalid":
+        if not _STATE.get("bad_vertices_reported"):
+            _STATE["bad_vertices_reported"] = True
+            _warn("配置里的 vertices=%r 不认识（只认 \"none\" / \"all\" / [顶点索引, ...]）："
+                  "按 none 处理，不采顶点。" % (_CONFIG.get("vertices"),))
+        _VERTEX_MODE = "none"
+    if _VERTEX_MODE != "none" and not _HAS_VERTEX_API:
+        if not _STATE.get("no_vertex_api_reported"):
+            _STATE["no_vertex_api_reported"] = True
+            _warn("配置要求采顶点，但这个 MMDBridge 没有 get_vertex/get_vertex_size/"
+                  "get_vertex_buffer_size（d3d9.cpp:840-861 才有）：顶点模式降级为 none，骨骼采集不受影响。")
+            _messagebox("这个 MMDBridge 没有顶点 API（get_vertex），顶点模式已跳过。")
+        _VERTEX_MODE = "none"
+    _VERTEX_BUFFERS = _selected_vertex_buffers(_CONFIG) if _VERTEX_MODE != "none" else []
 
     if _START <= _FRAME <= _END:
         if not _OBJECTS:
@@ -389,12 +551,23 @@ else:
                 _messagebox("采集配置里的 objects 没有对应模型；请在 MMD 里先载入自造样机。")
         else:
             if _FRAME == _START:
-                _begin(_CONFIG, _OUTPUT_DIR, _OBJECTS, _START, _END, _EXPORT_FPS, _LAYOUT)
+                _begin(_CONFIG, _OUTPUT_DIR, _OBJECTS, _START, _END, _EXPORT_FPS, _LAYOUT,
+                       _VERTEX_MODE, _VERTEX_INDICES, _VERTEX_BUFFERS)
             count = _append_frame(_FRAME, _OUTPUT_DIR, _OBJECTS, _LAYOUT)
             _log("frame %d: 写 %d 个采样" % (_FRAME, count))
+            if _VERTEX_MODE != "none":
+                # 顶点模式：**额外**写一份顶点真值（骨骼那份逐字节不变）
+                vertex_count = _append_vertices(_FRAME, _OUTPUT_DIR, _VERTEX_MODE,
+                                                _VERTEX_INDICES, _VERTEX_BUFFERS)
+                _log("frame %d: 写 %d 个顶点采样（buffer=%s）"
+                     % (_FRAME, vertex_count, _VERTEX_BUFFERS))
             if _FRAME == _END:
                 total = _finish(_OUTPUT_DIR, len(_OBJECTS))
+                extra = ""
+                if _VERTEX_MODE != "none":
+                    extra = ("\n另外写了顶点文件 oracle.vertices.jsonl（顶点采样 %d 个）。"
+                             % _STATE.get("vertex_samples", 0))
                 _messagebox("oracle 采集结束。\n\n写到：%s\n共 %d 个采样（%d 帧 x %d 模型）。\n\n"
-                            "请把 oracle.jsonl 与 provenance.json 记录到 assets/oracle/ 下（见 README）。"
-                            % (_OUTPUT_DIR, total, _END - _START + 1, len(_OBJECTS)))
+                            "请把 oracle.jsonl 与 provenance.json 记录到 assets/oracle/ 下（见 README）。%s"
+                            % (_OUTPUT_DIR, total, _END - _START + 1, len(_OBJECTS), extra))
                 _log("采集结束：共 %d 个采样 -> %s" % (total, _OUTPUT_DIR))
