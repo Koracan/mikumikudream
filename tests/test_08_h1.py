@@ -318,5 +318,205 @@ class H1NonFiniteControlTest(unittest.TestCase):
         self.assertEqual(document["h1"]["verdict"], "PASS")
 
 
+class H1ModeTest(unittest.TestCase):
+    """适用域（A1）：stability = 七条全判；replay = 那两条物理稳定性判据不判，但**绝不显示成 PASS**。
+
+    "真实动作按定义不会停"这件事在本机用一份**注入的**样本复现（不依赖任何外部数据）：
+    把落体样机烘出的 VMD 用 dump_bones 倒出来，再给「落下物」这根骨每帧加 0.05*f 的竖直漂移 ——
+    相对根骨的速度在末段有 ~1.5 单位/秒（阈值 0.5），这就是"动画不会停"的最小复现。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP, exist_ok=True)
+        cls.dir = os.path.join(TMP, "moving")
+        cls.manifest = os.path.join(cls.dir, "manifest.json")
+        if not os.path.isfile(cls.manifest):
+            bake(cls.dir)
+        cls.bones = os.path.join(TMP, "mode-samples.jsonl")
+        run_mmdm("dump_bones", "--model", MODEL, "--motion", os.path.join(cls.dir, "single-body-drop_baked.vmd"),
+                 "--start", str(START), "--end", str(END), "--output", cls.bones, "--format", "json")
+        # ① 永不停止的动画：落下物这根骨持续漂移（相对根骨的速度 ~1.5 单位/秒）。
+        cls.never_stops = os.path.join(TMP, "mode-never-stops.jsonl")
+        with open(cls.bones, "r", encoding="utf-8") as source, open(cls.never_stops, "w", encoding="utf-8",
+                                                                  newline="\n") as target:
+            for line in source:
+                sample = json.loads(line)
+                if sample["bone"] == "落下物":
+                    sample["m"][7] += 0.05 * sample["frame"]
+                target.write(json.dumps(sample, ensure_ascii=False, separators=(",", ":")) + "\n")
+        # ② 注入式超阈值：帧 5 平移 +50（用来证明 replay 没有把其余五条一起放过）。
+        cls.over_limit = os.path.join(TMP, "mode-over-limit.jsonl")
+        with open(cls.bones, "r", encoding="utf-8") as source, open(cls.over_limit, "w", encoding="utf-8",
+                                                                   newline="\n") as target:
+            for line in source:
+                sample = json.loads(line)
+                if sample["frame"] == 5:
+                    sample["m"][3] += 50.0
+                target.write(json.dumps(sample, ensure_ascii=False, separators=(",", ":")) + "\n")
+
+    def test_stability_is_the_default_and_judges_all_seven(self):
+        _, by_default = report(self.manifest, "--samples", self.never_stops)
+        _, explicit = report(self.manifest, "--samples", self.never_stops, "--h1-mode", "stability")
+        self.assertEqual(explicit, by_default, "默认必须就是 stability（既有已验收数字不许动）")
+        self.assertEqual(by_default["h1"]["mode"], "stability")
+        self.assertEqual(by_default["h1"]["verdict"], "FAIL")
+        self.assertEqual(len(by_default["h1"]["criteria"]), 7)
+        self.assertTrue(all(c["applicable"] for c in by_default["h1"]["criteria"]))
+        self.assertEqual([c["id"] for c in by_default["h1"]["criteria"] if c["verdict"] == "FAIL"],
+                         ["final_velocity_converged"])
+        # 这一条不适合动画重放：末段速度就是动作本身的速度。
+        self.assertGreater(by_default["h1"]["stats"]["final_segment_max_speed"], 0.5)
+
+    def test_replay_excludes_only_the_two_stability_criteria(self):
+        stability_proc, stability = report(self.manifest, "--samples", self.never_stops)
+        self.assertEqual(stability_proc.returncode, 1)
+        proc, replay = report(self.manifest, "--samples", self.never_stops, "--h1-mode", "replay")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)   # 同一份数据：stability 红、replay 不红
+        self.assertEqual(replay["h1"]["mode"], "replay")
+        self.assertEqual(replay["h1"]["verdict"], "PASS")
+        by_id = {c["id"]: c for c in replay["h1"]["criteria"]}
+        for criterion_id in ("final_velocity_converged", "penetration_not_persistent"):
+            criterion = by_id[criterion_id]
+            self.assertEqual(criterion["verdict"], "NOT_APPLICABLE", criterion)
+            self.assertIs(criterion["applicable"], False, criterion)
+            self.assertNotEqual(criterion["excluded_reason"], "", criterion)
+            self.assertIn("stability", criterion["excluded_reason"])
+            self.assertIn("No threshold was widened", criterion["excluded_reason"])
+            # 观测值照样如实列出（不许藏起来），而且与 stability 模式下**同一个数**。
+            self.assertEqual(criterion["observed"],
+                             [c for c in stability["h1"]["criteria"] if c["id"] == criterion_id][0]["observed"])
+        # 其余五条在 replay 下**照旧判定**，阈值与观测值都不变。
+        for criterion_id in ("finite_samples", "displacement_bounded", "velocity_bounded", "energy_bounded",
+                             "penetration_bounded"):
+            self.assertEqual(by_id[criterion_id]["verdict"], "PASS", by_id[criterion_id])
+            self.assertIs(by_id[criterion_id]["applicable"], True)
+            self.assertEqual(by_id[criterion_id]["limit"],
+                             [c for c in stability["h1"]["criteria"] if c["id"] == criterion_id][0]["limit"])
+
+    def test_replay_does_not_let_the_other_five_through(self):
+        proc, document = report(self.manifest, "--samples", self.over_limit, "--h1-mode", "replay")
+        self.assertEqual(proc.returncode, 1, proc.stdout)
+        self.assertEqual(document["h1"]["verdict"], "FAIL")
+        failed = [c["id"] for c in document["h1"]["criteria"] if c["verdict"] == "FAIL"]
+        self.assertIn("displacement_bounded", failed, failed)
+        self.assertIn("velocity_bounded", failed, failed)
+        # 阈值照样会咬人（不是"replay 就全放过"）。
+        proc, document = report(self.manifest, "--h1-mode", "replay", "--velocity-limit", "1")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("velocity_bounded", [c["id"] for c in document["h1"]["criteria"] if c["verdict"] == "FAIL"])
+
+    def test_text_mode_marks_the_excluded_criteria(self):
+        proc = run_mmdm("report", "--artifacts", self.manifest, "--samples", self.never_stops, "--h1-mode", "replay")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("H1 mode: replay", proc.stdout)
+        self.assertIn("[----] H1 criterion final_velocity_converged: NOT_APPLICABLE", proc.stdout)
+        self.assertIn("[----] H1 criterion penetration_not_persistent: NOT_APPLICABLE", proc.stdout)
+        self.assertIn("not judged in this mode", proc.stdout)
+        self.assertIn("2 not judged in mode ", proc.stdout)
+        # 不判的两条**绝不**以 PASS/FAIL 出现。
+        for criterion_id in ("final_velocity_converged", "penetration_not_persistent"):
+            self.assertNotIn("H1 criterion %s: PASS" % criterion_id, proc.stdout)
+            self.assertNotIn("H1 criterion %s: FAIL" % criterion_id, proc.stdout)
+
+    def test_a_bad_mode_is_rejected(self):
+        proc = run_mmdm("report", "--artifacts", self.manifest, "--h1-mode", "sideways")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("--h1-mode expects", proc.stderr or proc.stdout)
+
+    def test_degenerate_shapes_are_counted_and_named(self):
+        # 落体样机没有零厚度形状：计数必须是 0，判据口径不受影响。
+        _, document = report(self.manifest)
+        self.assertEqual(document["h1"]["stats"]["degenerate_body_count"], 0)
+        self.assertEqual(document["h1"]["degenerate_shapes"], [])
+        self.assertEqual(document["h1"]["stats"]["max_persistent_penetration_frames_non_degenerate"],
+                         document["h1"]["stats"]["max_persistent_penetration_frames"])
+
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def find_sample_asset():
+    """真实资产（hutao.pmx）不在仓库里：找不到就跳过，不假装有证据（沿用票 06 的找法：worktree 在
+    <repo>/.dsh/wt/<ticket>/ 下，所以要往上层找 .dsh/ground/）。"""
+    candidates = [os.environ.get("MMDM_HUTAO")]
+    directory = REPO_ROOT
+    for _ in range(4):
+        candidates.append(os.path.join(directory, "ground", "hutao", "hutao.pmx"))
+        candidates.append(os.path.join(directory, ".dsh", "ground", "hutao", "hutao.pmx"))
+        directory = os.path.dirname(directory)
+    for path in candidates:
+        if path and os.path.exists(path):
+            return os.path.abspath(path)
+    return None
+
+
+HUTAO = find_sample_asset()
+TOK = os.path.join(os.path.dirname(os.path.dirname(HUTAO)), "tok.vmd") if HUTAO else None
+if not (HUTAO and TOK and os.path.isfile(TOK)):
+    HUTAO = None
+    TOK = None
+
+
+@unittest.skipUnless(HUTAO and TOK,
+                     "真实 MMD 数据不在版本库里（.dsh/ground 是本机 ground 缓存）；本轮实测数字记在票面")
+class H1RealMotionModeTest(unittest.TestCase):
+    """真实舞蹈动作（hutao + tok.vmd，0..20）：stability 红、replay 不红，且 21 帧穿透要查清是谁。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = os.path.join(TMP, "flagship")
+        cls.manifest = os.path.join(cls.dir, "manifest.json")
+        if not os.path.isfile(cls.manifest):
+            proc = subprocess.run([MMDM, "bake", "--model", HUTAO, "--motion", TOK, "--output-dir", cls.dir,
+                                   "--profile", "stable", "--substeps", "2", "--start", "0", "--end", "20"],
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900,
+                                  cwd=ROOT)
+            assert proc.returncode == 0, proc.stdout + proc.stderr
+        _, cls.stability = report(cls.manifest)
+        _, cls.replay = report(cls.manifest, "--h1-mode", "replay")
+
+    def test_the_real_motion_fails_stability_and_passes_replay(self):
+        self.assertEqual(self.stability["h1"]["verdict"], "FAIL")
+        by_id = {c["id"]: c for c in self.stability["h1"]["criteria"]}
+        self.assertEqual(by_id["final_velocity_converged"]["verdict"], "FAIL")
+        self.assertEqual(by_id["penetration_not_persistent"]["verdict"], "FAIL")
+        self.assertGreater(by_id["final_velocity_converged"]["observed"], 0.5)
+        self.assertGreater(by_id["penetration_not_persistent"]["observed"], 10)
+        # 同一份数据在 replay 下不再红，但那两条是 NOT_APPLICABLE（不是 PASS）。
+        self.assertEqual(self.replay["h1"]["verdict"], "PASS")
+        replay_by_id = {c["id"]: c for c in self.replay["h1"]["criteria"]}
+        self.assertEqual(replay_by_id["final_velocity_converged"]["verdict"], "NOT_APPLICABLE")
+        self.assertEqual(replay_by_id["penetration_not_persistent"]["verdict"], "NOT_APPLICABLE")
+        self.assertEqual([c["id"] for c in self.replay["h1"]["criteria"] if c["verdict"] == "FAIL"], [])
+
+    def test_the_21_frame_run_is_named_and_is_not_a_degenerate_shape(self):
+        """A2 的答案：21 帧那一对是谁、涉及退化形状的是哪些 —— 机器可断言。"""
+        stats = self.stability["h1"]["stats"]
+        self.assertEqual(stats["degenerate_body_count"], 7)
+        for shape in self.stability["h1"]["degenerate_shapes"]:
+            self.assertIn("R_sway_", shape["body"])
+            self.assertEqual(shape["shape"], "box")
+            self.assertIn("zero thickness", shape["reason"])
+        pairs = self.stability["h1"]["penetration_pairs"]
+        longest = max(pairs, key=lambda p: p["max_run"])
+        # 21 帧那一对是**身体 <-> 腰带**（真实模型里的重叠），不是零厚度方块。
+        self.assertEqual(longest["a"], "下半身")
+        self.assertEqual(longest["b"], "L_belt_0_1")
+        self.assertEqual(longest["max_run"], 21)
+        self.assertEqual(len(longest["frames_over_tolerance"]), 21)
+        self.assertEqual(longest["frames_over_tolerance"][0], 0)
+        self.assertEqual(longest["frames_over_tolerance"][-1], 20)
+        self.assertIs(longest["degenerate"], False)
+        self.assertLess(longest["max_depth"], 1.0)
+        # 涉及退化形状的对：存在、被点名、但都远短于 21 帧（所以 21 帧不是它们造成的）。
+        degenerate_pairs = [p for p in pairs if p["degenerate"]]
+        self.assertGreater(len(degenerate_pairs), 0, "7 根零厚度方块至少该在 data 里留下痕迹")
+        self.assertLess(max(p["max_run"] for p in degenerate_pairs), longest["max_run"])
+        # 判据口径没有被放宽：非退化口径与全口径是同一个数（21 帧来自非退化的一对）。
+        self.assertEqual(stats["max_persistent_penetration_frames_non_degenerate"],
+                         stats["max_persistent_penetration_frames"])
+
+
 if __name__ == "__main__":
     unittest.main()
