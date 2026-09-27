@@ -10,8 +10,11 @@
 //                        方便脚本消费与 oracle 比对（字段名与 saba_dump / compare_bone_dumps.py 一致）。
 //   --format csv        ：表头 + 每行 frame,bone,idx,m00..m33（骨名按 RFC4180 需要时加引号）。
 //
-// --profile / --substeps 是**参数位预留**：本版物理是空实现（NullPhysicsStepper），它们只影响
-// step_seconds 与那条说明后果的 [WARN]，不影响骨骼世界矩阵。
+// --profile：给了名字/路径就**真的推进物理**（票 05 的 BulletPhysicsStepper），逐帧结果因此包含物理回写；
+//            不给（默认 "none"）时仍用空实现（NullPhysicsStepper）并发出 eval.physics_not_advanced 警告，
+//            也就是「纯 FK/IK 求值」这条既有契约（票 04 的 oracle 对账测试依赖它）。
+// --substeps：给了 profile 时必须落在该 profile 的 substeps.allowed 里（步长是物理离散化的一部分，
+//            允许集合之外的值会让结果无法与记录过的任何东西比较）；不给 profile 时只影响 step_seconds。
 //
 // 日志约定：进度/统计走 stdout 的 [INFO]/[WARN]/[OK] 行（CLI 统一打印 log）；失败行同时写 stderr，
 // 与 src/io/inspect_operator.cpp 的约定一致（出错的运行必须在 stderr 留话）。
@@ -21,11 +24,14 @@
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "operators/registry.h"
+#include "physics/physics_profile.h"
+#include "physics/physics_stepper_impl.h"
 
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -110,8 +116,11 @@ Operator make_dump_bones_operator() {
         {"end", false, true, "last frame to dump (default: the motion's last keyframe)"},
         {"output", true, true, "output file (JSONL for --format json, CSV for --format csv)"},
         {"format", false, true, "json (default) or csv"},
-        {"profile", false, true, "physics profile name (parameter slot reserved: this build does not advance physics)"},
-        {"substeps", false, true, "physics substeps per frame (parameter slot reserved; default 1)"},
+        {"profile", false, true,
+         "physics profile name or path; giving it advances physics (bullets' rigid bodies/joints drive the "
+         "physics bones). Omit it for the FK/IK-only evaluation (null physics stepper)"},
+        {"substeps", false, true,
+         "physics substeps per frame (default 1); with --profile it must be one of that profile's allowed values"},
         {"vertices", false, true,
          "optional: also dump per-frame skinned vertices as JSONL ({\"frame\":N,\"count\":V,\"v\":[[x,y,z],...]})"},
     };
@@ -202,7 +211,39 @@ Operator make_dump_bones_operator() {
         scene.timeline.end = static_cast<FrameIndex>(end);
         scene.timeline.fps = kTimelineFPS;
 
-        SkeletonEvaluator evaluator(nullptr, substeps, profile);
+        // ---- 物理接缝（票 05）----
+        // 给了 --profile 就用真的 BulletPhysicsStepper；不给就保留票 04 的「纯 FK/IK + 空物理」契约
+        // （那个分支会由求值器发出 eval.physics_not_advanced 警告，oracle 对账测试依赖它）。
+        std::unique_ptr<PhysicsStepper> owned_stepper;
+        PhysicsStepper* stepper = nullptr;
+        std::string profile_label = profile;
+        if (profile != "none") {
+            PhysicsProfileLoad loaded = resolve_physics_profile(profile);
+            for (const std::string& line : loaded.log) result.log.push_back(line);
+            if (!loaded.ok()) {
+                for (const std::string& error : loaded.errors) result.log.push_back(log_line(LogLevel::Fail, error));
+                result.ok = false;   // 非零退出码：profile 读不进来时绝不能假装求值成功
+                return result;
+            }
+            if (!loaded.profile.allows_substeps(substeps)) {
+                return fail("--substeps " + std::to_string(substeps) + " is not allowed by the profile '" +
+                            loaded.profile.name + "' (allowed " + loaded.profile.allowed_substeps_text() +
+                            "): the substep count is the physical discretisation, so a value outside the profile "
+                            "would make the result incomparable with anything recorded; edit the profile instead");
+            }
+            profile_label = loaded.profile.name;
+            owned_stepper = make_bullet_physics_stepper(loaded.profile);
+            stepper = owned_stepper.get();
+            char physics_summary[512];
+            std::snprintf(physics_summary, sizeof(physics_summary),
+                          "physics: profile '%s' (%s), %d substep(s), step_seconds=%.10g -> rigid bodies and joints "
+                          "are advanced and the physics bones are written back",
+                          loaded.profile.name.c_str(), loaded.profile.origin_name(), substeps,
+                          loaded.profile.step_seconds(substeps));
+            result.log.push_back(log_line(LogLevel::Info, physics_summary));
+        }
+
+        SkeletonEvaluator evaluator(stepper, substeps, profile_label);
         std::string buffer;
         buffer.reserve(static_cast<std::size_t>(frame_count * bone_count) * 160);
         std::string vertex_buffer;

@@ -10,6 +10,32 @@
 namespace mmdm {
 namespace {
 
+// 每种关节类型在**物理层**（票 05）实际会发生什么（与 src/physics/bullet_physics_stepper.cpp 的分派逐条对应）。
+const char* joint_type_consequence(JointType type) {
+    switch (type) {
+    case JointType::Spring6Dof:
+        return "a 6DOF spring (btGeneric6DofSpringConstraint): the file's limits and stiffness are used as-is";
+    case JointType::Dof6:
+        return "btGeneric6DofConstraint with the file's limits (approximate: MMD's exact interpretation of this type "
+               "is not verified)";
+    case JointType::P2P:
+        return "btPoint2PointConstraint (approximate): the two bodies keep the joint point coincident, and because a "
+               "point-to-point constraint has no limits the file's limits are ignored";
+    case JointType::ConeTwist:
+        return "btConeTwistConstraint (approximate): the swing/twist spans come from max(|lower|, |upper|) of the "
+               "angular limits and the axis assignment is not verified against MMD";
+    case JointType::Slider:
+        return "btSliderConstraint (approximate): only the joint frame's X axis slides/rotates, the file's Y/Z "
+               "limits are ignored";
+    case JointType::Hinge:
+        return "btHingeConstraint (approximate): the frame's X axis is the hinge axis and only the angular X limits "
+               "are used; non-zero linear limits are ignored (a hinge has no linear DOF in Bullet)";
+    case JointType::Unknown:
+    default:
+        return "an unknown type; the physics layer falls back to a 6DOF spring constraint";
+    }
+}
+
 using namespace mmdm::nanoem_support;
 
 // PMX 头（前 17 字节）：nanoem 自己也读，但它不做失败保护；这里先自己验一遍。
@@ -729,7 +755,9 @@ void collect_warnings(ModelInstance& out) {
                      "': this build does not apply physics impulses from morphs, so the driven rigid bodies are not "
                      "pushed");
     }
-    // 关节类型：本版只求值 6DOF 弹簧。别的类型必须说出来 + 说后果（CONTEXT.md/§5 的纪律：不静默降级）。
+    // 关节类型：0..5 全部保真读进来（见上面的 joint.type_byte），物理层（票 05）按字节分派到对应的 Bullet 约束。
+    // 这里的警告不是「没实现」，而是把**物理层实际会怎么处理**说清楚（CONTEXT.md/§5 的纪律：不静默近似）。
+    // 措辞必须与 src/physics/bullet_physics_stepper.cpp 的分派一致，否则读侧会与真正的行为矛盾。
     shown = 0;
     std::size_t joint_total = 0;
     for (std::size_t i = 0; i < out.joints.size(); i++) {
@@ -741,19 +769,21 @@ void collect_warnings(ModelInstance& out) {
         if (joint.type == JointType::Unknown) {
             out.warn("joint.type_unknown",
                      "joint '" + joint.name + "' declares type byte " + std::to_string(joint.type_byte) +
-                         ", which is outside the PMX range 0..5: this build cannot construct it, so the constraint is "
-                         "dropped and the two rigid bodies it links move independently");
+                         ", which is outside the PMX range 0..5: the physics layer cannot tell what MMD meant by it "
+                         "and falls back to a 6DOF spring constraint (the same mapping as type 0) -- the constraint "
+                         "is NOT dropped");
         } else {
             out.warn("joint.type_not_evaluated",
-                     "joint '" + joint.name + "' is a " + joint_type_name(joint.type) + " (" +
-                         std::to_string(joint.type_byte) +
-                         ") constraint, but this build only evaluates 6DOF spring joints (type 0): the constraint is "
-                         "kept in the scene model but has no effect, so the two rigid bodies it links fall freely");
+                     "joint '" + joint.name + "' is a " + joint_type_name(joint.type) + " (type byte " +
+                         std::to_string(joint.type_byte) + "), not the usual 6DOF spring; the physics layer handles "
+                         "it as: " + joint_type_consequence(joint.type));
         }
     }
     if (joint_total > kMaxPerKind) {
         out.warn("joint.type_not_evaluated.truncated",
-                 std::to_string(joint_total - kMaxPerKind) + " more joints use a type this build does not evaluate");
+                 std::to_string(joint_total - kMaxPerKind) +
+                     " more joints are of a type other than 6DOF spring; the physics layer maps types 1..5 to the "
+                     "corresponding Bullet constraints (approximate) and reports each one itself");
     }
     shown = 0;
     std::size_t external_total = 0;

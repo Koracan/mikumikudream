@@ -200,7 +200,14 @@ class ExportAbcFixtureTest(unittest.TestCase):
         worst_frame, worst = max(per_frame, key=lambda item: item[1])
         print("[INFO] chain-hang physics vs none: frame0=%g worst frame %d = %g (per frame %s)"
               % (per_frame[0][1], worst_frame, worst, ["%.4g" % d for _, d in per_frame]))
-        self.assertEqual(per_frame[0][1], 0.0, "第 0 帧不该有物理差异（物理在下一帧才可见）")
+        # 票 11 收紧（原断言：per_frame[0][1] == 0.0，理由写的是「物理在下一帧才可见」）。
+        # 那条「下一帧才可见」是票 05 把物理结果写回 Bone::origin、而本帧的求值运行时在那之前建好造成的
+        # —— 是上一版集成的**偏离**，不是语义。票 11 把物理结果接进姿态通道之后，帧 k 的产物包含**它自己
+        # 那一帧**的子步：帧 0 因此有差异，且只该有一帧的量级（实测 0.089731，对照全程 worst 0.383692），
+        # 不许「一上来就跳到稳定态」。
+        self.assertGreater(per_frame[0][1], 0.0, "帧 0 的物理差异必须存在：它包含本帧自己的子步")
+        self.assertLess(per_frame[0][1], 0.2, "帧 0 只该积累一帧的物理：实测 %g" % per_frame[0][1])
+        self.assertLess(per_frame[0][1], worst, "帧 0 不该是全程最大（worst=%g 在第 %d 帧）" % (worst, worst_frame))
         self.assertGreater(worst, 0.05, "物理没有进产物：逐帧最大差异只有 %g" % worst)
         self.assertNotEqual(sha256_of(os.path.join(TMP, "chain-plain.abc")),
                             sha256_of(os.path.join(TMP, "chain-phys.abc")),
