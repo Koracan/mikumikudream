@@ -90,16 +90,21 @@ bool validate(const AbcMeshSpec& spec, const std::vector<AbcMeshSample>& samples
 }  // namespace
 
 std::vector<int> abc_face_indices_from_internal(const AbcMeshSpec& spec) {
-    // 面绕向：内部（MMD/PMX）的面在 (x,y,z) 数值读法下右手定则朝内（从外面看顺时针）；
-    // ABC/Alembic 的 faceIndices 约定正好相反（从外面看逆时针）。**必须翻这一次**：
-    // 实测（tests/blender/abc_check.py，非对称闭合体 24 面）不翻时 Blender 侧 outward 0/24、
-    // 右手定则体积 -7.289834（法线朝内）；翻了以后 24/24、体积 +7.307170（朝外）。
+    // **原样透传**（不做任何逐面反转）。理由见 abc_file.h 的「面绕向」一节：
+    // 内部（MMD/PMX）的顶点顺序在 (x,y,z) 数值读法下右手定则朝外（hutao.pmx 原始字节实测 23739/23944
+    // 与该面顶点法线同向）；写 ABC 时坐标要做 (x, y, -z)，那是个**镜像**，镜像把「朝外」翻成「朝内」，
+    // 而 Alembic 的 faceIndices 约定正是「从外面看顺时针」（右手定则朝内）—— 同一串索引搬过去就已经对上。
+    // t07a 曾在这里翻一次（对镜像重复计数），被真模型 A/B 抓出来：翻 => Blender 侧与资产法线同向只剩
+    // 205/23944 = 0.0086；不翻 => 23739/23944 = 0.9914。
+    //
+    // 保留这个函数是为了「写出器」与「期望 JSON 的 abc_face_indices」共用同一处口径，不让两处漂移。
     std::vector<int> out;
     out.reserve(spec.face_indices.size());
     size_t offset = 0;
     for (size_t f = 0; f < spec.face_vertex_counts.size(); ++f) {
         const int n = spec.face_vertex_counts[f];
-        for (int c = n - 1; c >= 0; --c) out.push_back(spec.face_indices[offset + c]);
+        if (n <= 0) continue;  // 非法输入由 write_poly_mesh_abc 统一校验并报错
+        for (int c = 0; c < n; ++c) out.push_back(spec.face_indices[offset + static_cast<size_t>(c)]);
         offset += static_cast<size_t>(n);
     }
     return out;

@@ -1,0 +1,10 @@
+{
+  "schema": "mmdm.oracle.provenance/1",
+  "manual_step": false,
+  "collected": false,
+  "synthetic": true,
+  "real_mmd_data": false,
+  "note": "本目录里的 JSONL 全部是合成对照（synthetic），由 scripts/h2_make_fake_oracle.py 从我们自己的 dump 扰动得到，**不是**在真实 MikuMikuDance 里采集的数据。真正的 oracle 还没采（见 assets/oracle/status.json）。",
+  "generator": "scripts/h2_make_fake_oracle.py",
+  "baseline": "synthetic/chain-hang.dump_bones.jsonl（由我们自己的 mmdm dump_bones 生成）"
+}

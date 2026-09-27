@@ -1,0 +1,331 @@
+{
+  "schema": "mmdm.h2.control/1",
+  "synthetic": true,
+  "real_mmd_data": false,
+  "warning": "★ 别读错 ★ 下面 groups 里的 ours 侧是**合成信号**（control-ours.jsonl，与各 oracle 由同一个生成器、同一组参数产出），也就是「生成器 vs 它自己」；真实 dump synthetic/chain-hang.dump_bones.jsonl 在这里只当**结构模板**（帧数/骨名/其余骨骼）。所以 groups 证明的是**比较器的机制**，**不是**「我们的物理通过了 H2」。真数据当 ours 的那一组在 real_ours_group。",
+  "purpose": "负向自证：真 oracle 需要在真实 MMD 里人工采集（本环境拿不到），这里用参数已知的合成对照 + 一组真数据对照证明 h2_compare.py 会红也会绿。",
+  "baseline_as_template": "synthetic/chain-hang.dump_bones.jsonl",
+  "synthetic_ours_side": "synthetic/control-ours.jsonl",
+  "model": {
+    "amplitude": 0.6,
+    "tau_seconds": 1.5,
+    "frequency_hz": 1.0,
+    "fps": 30.0,
+    "bone": "リンク4",
+    "axis": "y",
+    "frames": [
+      0,
+      60
+    ]
+  },
+  "groups": [
+    {
+      "name": "identity",
+      "label": "生成器自洽（合成的 ours vs 它自己）",
+      "ours": "synthetic/control-ours.jsonl",
+      "oracle": "synthetic/control-identity.jsonl",
+      "params": {},
+      "rc": 0,
+      "expected_rc": 0,
+      "verdict": "PASS",
+      "criteria": {
+        "amplitude": {
+          "ours": 0.4383594909429933,
+          "oracle": 0.4383594909429933,
+          "ratio": 1.0,
+          "thresholds": [
+            0.8,
+            1.2
+          ],
+          "verdict": "PASS"
+        },
+        "decay_tau": {
+          "ours": 1.643860355375636,
+          "oracle": 1.643860355375636,
+          "ratio": 1.0,
+          "thresholds": [
+            0.7,
+            1.3
+          ],
+          "verdict": "PASS"
+        },
+        "dominant_frequency": {
+          "ours": 0.99609375,
+          "oracle": 0.99609375,
+          "ratio": 1.0,
+          "thresholds": [
+            0.5,
+            2.0
+          ],
+          "verdict": "PASS"
+        }
+      }
+    },
+    {
+      "name": "amp-10pct",
+      "label": "振幅 ×1.1（票面：应 PASS）",
+      "ours": "synthetic/control-ours.jsonl",
+      "oracle": "synthetic/control-amp-10pct.jsonl",
+      "params": {
+        "amp_scale": 1.1
+      },
+      "rc": 0,
+      "expected_rc": 0,
+      "verdict": "PASS",
+      "criteria": {
+        "amplitude": {
+          "ours": 0.4383594909429933,
+          "oracle": 0.48219544003729253,
+          "ratio": 1.0999999999999996,
+          "thresholds": [
+            0.8,
+            1.2
+          ],
+          "verdict": "PASS"
+        },
+        "decay_tau": {
+          "ours": 1.643860355375636,
+          "oracle": 1.643860355375637,
+          "ratio": 1.0000000000000007,
+          "thresholds": [
+            0.7,
+            1.3
+          ],
+          "verdict": "PASS"
+        },
+        "dominant_frequency": {
+          "ours": 0.99609375,
+          "oracle": 0.99609375,
+          "ratio": 1.0,
+          "thresholds": [
+            0.5,
+            2.0
+          ],
+          "verdict": "PASS"
+        }
+      }
+    },
+    {
+      "name": "amp-50pct",
+      "label": "振幅 ×1.5（票面：应 FAIL 振幅判据）",
+      "ours": "synthetic/control-ours.jsonl",
+      "oracle": "synthetic/control-amp-50pct.jsonl",
+      "params": {
+        "amp_scale": 1.5
+      },
+      "rc": 1,
+      "expected_rc": 1,
+      "verdict": "FAIL",
+      "criteria": {
+        "amplitude": {
+          "ours": 0.4383594909429933,
+          "oracle": 0.6575392364144899,
+          "ratio": 1.4999999999999998,
+          "thresholds": [
+            0.8,
+            1.2
+          ],
+          "verdict": "FAIL"
+        },
+        "decay_tau": {
+          "ours": 1.643860355375636,
+          "oracle": 1.6438603553756366,
+          "ratio": 1.0000000000000004,
+          "thresholds": [
+            0.7,
+            1.3
+          ],
+          "verdict": "PASS"
+        },
+        "dominant_frequency": {
+          "ours": 0.99609375,
+          "oracle": 0.99609375,
+          "ratio": 1.0,
+          "thresholds": [
+            0.5,
+            2.0
+          ],
+          "verdict": "PASS"
+        }
+      }
+    },
+    {
+      "name": "tau-x1.2",
+      "label": "衰减常数 ×1.2（票面：应 PASS）",
+      "ours": "synthetic/control-ours.jsonl",
+      "oracle": "synthetic/control-tau-x1.2.jsonl",
+      "params": {
+        "tau_scale": 1.2
+      },
+      "rc": 0,
+      "expected_rc": 0,
+      "verdict": "PASS",
+      "criteria": {
+        "amplitude": {
+          "ours": 0.4383594909429933,
+          "oracle": 0.46060101151521415,
+          "ratio": 1.0507380837685871,
+          "thresholds": [
+            0.8,
+            1.2
+          ],
+          "verdict": "PASS"
+        },
+        "decay_tau": {
+          "ours": 1.643860355375636,
+          "oracle": 1.984738137200639,
+          "ratio": 1.2073641965452167,
+          "thresholds": [
+            0.7,
+            1.3
+          ],
+          "verdict": "PASS"
+        },
+        "dominant_frequency": {
+          "ours": 0.99609375,
+          "oracle": 0.99609375,
+          "ratio": 1.0,
+          "thresholds": [
+            0.5,
+            2.0
+          ],
+          "verdict": "PASS"
+        }
+      }
+    },
+    {
+      "name": "tau-x2.0",
+      "label": "衰减常数 ×2.0（票面：应 FAIL tau 判据）",
+      "ours": "synthetic/control-ours.jsonl",
+      "oracle": "synthetic/control-tau-x2.0.jsonl",
+      "params": {
+        "tau_scale": 2.0
+      },
+      "rc": 1,
+      "expected_rc": 1,
+      "verdict": "FAIL",
+      "criteria": {
+        "amplitude": {
+          "ours": 0.4383594909429933,
+          "oracle": 0.5096853581401602,
+          "ratio": 1.1627108997771023,
+          "thresholds": [
+            0.8,
+            1.2
+          ],
+          "verdict": "PASS"
+        },
+        "decay_tau": {
+          "ours": 1.643860355375636,
+          "oracle": 3.391670077164706,
+          "ratio": 2.0632349129130745,
+          "thresholds": [
+            0.7,
+            1.3
+          ],
+          "verdict": "FAIL"
+        },
+        "dominant_frequency": {
+          "ours": 0.99609375,
+          "oracle": 0.99609375,
+          "ratio": 1.0,
+          "thresholds": [
+            0.5,
+            2.0
+          ],
+          "verdict": "PASS"
+        }
+      }
+    },
+    {
+      "name": "freq-x5",
+      "label": "主频 ×5（票面：应 FAIL 主频判据）",
+      "ours": "synthetic/control-ours.jsonl",
+      "oracle": "synthetic/control-freq-x5.jsonl",
+      "params": {
+        "freq_scale": 5.0
+      },
+      "rc": 1,
+      "expected_rc": 1,
+      "verdict": "FAIL",
+      "criteria": {
+        "amplitude": {
+          "ours": 0.4383594909429933,
+          "oracle": 0.49180805887688117,
+          "ratio": 1.1219286203177898,
+          "thresholds": [
+            0.8,
+            1.2
+          ],
+          "verdict": "PASS"
+        },
+        "decay_tau": {
+          "ours": 1.643860355375636,
+          "oracle": 1.5370221589297686,
+          "ratio": 0.9350077419310633,
+          "thresholds": [
+            0.7,
+            1.3
+          ],
+          "verdict": "PASS"
+        },
+        "dominant_frequency": {
+          "ours": 0.99609375,
+          "oracle": 4.98046875,
+          "ratio": 5.0,
+          "thresholds": [
+            0.5,
+            2.0
+          ],
+          "verdict": "FAIL"
+        }
+      }
+    }
+  ],
+  "real_ours_group": {
+    "name": "real-dump-vs-synthetic",
+    "label": "★ 真数据当 ours（诚实状态锁）★",
+    "ours": "synthetic/chain-hang.dump_bones.jsonl",
+    "oracle": "synthetic/control-ours.jsonl",
+    "rc": 1,
+    "expected_rc": 1,
+    "verdict": "FAIL",
+    "expectation": "FAIL —— 票 05 的物理合进集成之前必须 FAIL（ours 是 FK 轨迹，包络上升、没有物理振荡）",
+    "note": "票 05 落地后请重跑这一组；那时若仍然 FAIL 才说明我们的物理真的有问题。这一组的存在就是防止拿上面的合成对照当成『我们的物理通过了 H2』。",
+    "criteria": {
+      "amplitude": {
+        "ours": 0.406217769,
+        "oracle": 0.4383594909429933,
+        "ratio": 1.079124362339239,
+        "thresholds": [
+          0.8,
+          1.2
+        ],
+        "verdict": "PASS",
+        "reason": null
+      },
+      "decay_tau": {
+        "ours": null,
+        "oracle": 1.643860355375636,
+        "ratio": null,
+        "thresholds": [
+          0.7,
+          1.3
+        ],
+        "verdict": "FAIL",
+        "reason": "ours 侧 not_measurable：包络不衰减（斜率 b = 0.986754 >= 0）"
+      },
+      "dominant_frequency": {
+        "ours": 0.46875,
+        "oracle": 0.99609375,
+        "ratio": 2.125,
+        "thresholds": [
+          0.5,
+          2.0
+        ],
+        "verdict": "FAIL",
+        "reason": null
+      }
+    }
+  }
+}

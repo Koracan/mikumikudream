@@ -1,7 +1,9 @@
 #include "io/vmd_reader.h"
 
 #include "io/nanoem_support.h"
+#include "io/text_encoding.h"
 
+#include <array>
 #include <chrono>
 #include <cstdio>
 #include <cstring>
@@ -112,6 +114,61 @@ bool check_fixed_names(const std::vector<std::uint8_t>& bytes, std::size_t* inva
     return true;
 }
 
+// 64 字节插值块的**真实**布局（票 10）：4 个通道各占 16 字节，控制值在块内 stride 4 ——
+// 通道 ch 的 (x1,y1,x2,y2) 在 16*ch + {0,4,8,12}。
+//
+// 为什么不能直接用 nanoem 给的曲线：nanoem 读完前 16 字节就跳过第 16..63 字节，并且把前 16 字节按
+// stride 1 的**列**读成 4 条曲线。因为整块是「21 字节序列的 4 个滑动副本」，平移 X 与平移 Y 恰好被
+// 摆对，而平移 Z 与旋转通道的 x1 永远读到那个固定为 0 的填充字节 —— 默认曲线看不出来，
+// 任何非默认曲线就与真实 MMD 不同（实测样机 frame 5 的旋转：9.59° vs 应有 7.50°）。
+// 骨键是定长记录，所以按偏移重走一遍原始字节即可，不必碰 vendored 的 nanoem。
+struct BoneInterpolationBlock {
+    std::string name;   // CP932 → UTF-8（与 nanoem 同一套解码，用来配对键）
+    std::uint32_t frame = 0;
+    std::array<std::uint8_t, 64> bytes{};
+};
+
+constexpr std::size_t kBoneKeyframeStride = 111;
+constexpr std::size_t kBoneInterpolationOffset = 47;   // 15 名字 + 4 帧 + 12 平移 + 16 旋转
+
+std::vector<BoneInterpolationBlock> collect_bone_interpolation_blocks(const std::vector<std::uint8_t>& bytes) {
+    std::vector<BoneInterpolationBlock> blocks;
+    if (bytes.size() < kVmdHeaderSize + 4) {
+        return blocks;
+    }
+    const std::int32_t count = read_le_int32(bytes.data() + kVmdHeaderSize);
+    if (count < 0) {
+        return blocks;
+    }
+    const std::size_t base = kVmdHeaderSize + 4;
+    if (static_cast<std::size_t>(count) * kBoneKeyframeStride > bytes.size() - base) {
+        return blocks;   // 键数与字节数不符：check_fixed_names 已经报错，这里不重复
+    }
+    blocks.reserve(static_cast<std::size_t>(count));
+    for (std::int32_t i = 0; i < count; i++) {
+        const std::uint8_t* record = bytes.data() + base + static_cast<std::size_t>(i) * kBoneKeyframeStride;
+        std::size_t used = 0;
+        while (used < 15 && record[used] != 0) {
+            used++;
+        }
+        BoneInterpolationBlock block;
+        block.name = io::ansi_to_utf8(std::string(reinterpret_cast<const char*>(record), used));
+        block.frame = static_cast<std::uint32_t>(read_le_int32(record + 15));
+        std::memcpy(block.bytes.data(), record + kBoneInterpolationOffset, block.bytes.size());
+        blocks.push_back(block);
+    }
+    return blocks;
+}
+
+InterpolationCurve curve_of_block(const std::array<std::uint8_t, 64>& block, std::size_t channel) {
+    InterpolationCurve curve;
+    curve.x1 = block[16 * channel];
+    curve.y1 = block[16 * channel + 4];
+    curve.x2 = block[16 * channel + 8];
+    curve.y2 = block[16 * channel + 12];
+    return curve;
+}
+
 InterpolationCurve curve_of(const nanoem_u8_t* values) {
     InterpolationCurve curve;
     if (values != nullptr) {
@@ -216,6 +273,14 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
     std::size_t empty_bone_names = 0;
     std::size_t empty_morph_names = 0;
 
+    // 原始插值块按 (骨名, 帧号) 配对（nanoem 的对象顺序是「按轨道」而不是文件顺序，不能按下标配对）。
+    const std::vector<BoneInterpolationBlock> interpolation_blocks = collect_bone_interpolation_blocks(bytes);
+    std::map<std::pair<std::string, std::uint32_t>, std::size_t> block_of;
+    for (std::size_t i = 0; i < interpolation_blocks.size(); i++) {
+        block_of.emplace(std::make_pair(interpolation_blocks[i].name, interpolation_blocks[i].frame), i);
+    }
+    std::size_t interpolation_block_misses = 0;
+
     // ---- 骨骼键（含真实贝塞尔插值：X/Y/Z/旋转四条曲线各 4 组参数）----
     std::map<std::string, std::size_t> bone_index_of;
     nanoem_rsize_t count = 0;
@@ -240,10 +305,22 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
         if (orientation != nullptr) {
             keyframe.rotation = Vec4{orientation[0], orientation[1], orientation[2], orientation[3]};
         }
-        keyframe.ix = curve_of(nanoemMotionBoneKeyframeGetInterpolation(source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_TRANSLATION_X));
-        keyframe.iy = curve_of(nanoemMotionBoneKeyframeGetInterpolation(source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_TRANSLATION_Y));
-        keyframe.iz = curve_of(nanoemMotionBoneKeyframeGetInterpolation(source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_TRANSLATION_Z));
-        keyframe.irotation = curve_of(nanoemMotionBoneKeyframeGetInterpolation(source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_ORIENTATION));
+        const auto block_it = block_of.find(std::make_pair(name, static_cast<std::uint32_t>(keyframe.frame)));
+        if (block_it != block_of.end()) {
+            // 真实布局：4 个通道块（起点 0/16/32/48），块内 stride 4。
+            const std::array<std::uint8_t, 64>& block = interpolation_blocks[block_it->second].bytes;
+            keyframe.ix = curve_of_block(block, 0);          // 平移 X
+            keyframe.iy = curve_of_block(block, 1);          // 平移 Y
+            keyframe.iz = curve_of_block(block, 2);          // 平移 Z
+            keyframe.irotation = curve_of_block(block, 3);   // 旋转
+        } else {
+            // 理论上不该发生（同一根骨同一帧出现两次才会）：退回 nanoem 的前 16 字节读法并记一次缺块，绝不假装。
+            interpolation_block_misses++;
+            keyframe.ix = curve_of(nanoemMotionBoneKeyframeGetInterpolation(source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_TRANSLATION_X));
+            keyframe.iy = curve_of(nanoemMotionBoneKeyframeGetInterpolation(source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_TRANSLATION_Y));
+            keyframe.iz = curve_of(nanoemMotionBoneKeyframeGetInterpolation(source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_TRANSLATION_Z));
+            keyframe.irotation = curve_of(nanoemMotionBoneKeyframeGetInterpolation(source, NANOEM_MOTION_BONE_KEYFRAME_INTERPOLATION_TYPE_ORIENTATION));
+        }
         keyframe.physics_simulation_enabled = nanoemMotionBoneKeyframeIsPhysicsSimulationEnabled(source) != 0;
         result.bone_tracks[bone_at].keyframes.push_back(keyframe);
     }
@@ -353,6 +430,13 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
     if (empty_morph_names > 0) {
         model.warn("vmd.morph_keyframe_without_name",
                    std::to_string(empty_morph_names) + " morph keyframes carry an empty name field and were skipped");
+    }
+    if (interpolation_block_misses > 0) {
+        model.warn("vmd.interpolation_block_not_found",
+                   std::to_string(interpolation_block_misses) +
+                       " bone keyframes could not be paired with a raw 64 byte interpolation block (a file that "
+                       "repeats the same bone name and frame does this); those keys fall back to the first 16 bytes, "
+                       "where the Z translation and rotation x1 are not stored, so their curves are not the real ones");
     }
     if (!result.bone_tracks.empty()) {
         model.warn("vmd.physics_flag_not_exposed",

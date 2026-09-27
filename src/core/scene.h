@@ -266,7 +266,10 @@ struct RigidBody {
     int collision_group = 0;              // 碰撞组（0..15）
     std::uint16_t collision_mask = 0;     // 碰撞掩码（组掩码位）
     RigidBodyShape shape = RigidBodyShape::Unknown;
-    Vec3 size;                            // 球：x 半径；箱：半长；胶囊：x 半径 + y 半高
+    // size.y 的语义按形状不同：球 = x 半径；箱 = 半长；
+    // 胶囊 = x 半径 + y **两半球心之间的圆柱段长度**（不含两端半球）—— PMX/MMD 与 Bullet
+    // btCapsuleShape(radius, height) 同义，票 05 照 saba 原样透传、不 ×2；读侧也不做换算。
+    Vec3 size;
     Vec3 origin;                          // MMD 坐标与单位，原样
     Vec3 orientation;                     // 欧拉角（弧度）
     float mass = 0.0f;

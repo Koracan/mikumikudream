@@ -17,6 +17,7 @@ import json
 import os
 import struct
 import subprocess
+import glob
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -123,7 +124,9 @@ class BakedHutaoMotionTest(unittest.TestCase):
                     curves += 1
                     non_default += 1 if curve != DEFAULT_CURVE else 0
         self.assertGreater(curves, 0)
-        self.assertGreater(non_default, 0, "样本里应当有非默认（真实贝塞尔）曲线")
+        # 票 10 之后：这份真实烘焙产物的每个键在真实布局下四条曲线都是 MMD 的线性默认 (20,20,107,107)。
+        # （票 10 之前，平移 Z 与旋转的 x1 会被读成 0 —— 那不是文件里的值，而是被漏读的填充字节。）
+        self.assertEqual(non_default, 0, "这份样本应当全是线性默认曲线")
 
     def test_physics_flag_limitation_is_reported_not_hidden(self):
         # nanoem 的 VMD 解析跳过插值块的第 16..63 字节，MMD 的「物理演算後」位就在里面。
@@ -257,6 +260,117 @@ class MalformedMotionTest(unittest.TestCase):
         process = run_mmdm("inspect", "--model", HUTAO)
         self.assertEqual(process.returncode, 0, process.stderr)
         self.assertIn("motion: none", process.stdout)
+
+
+
+
+# ---------------------------------------------------------------- 票 10：64 字节插值块的真实布局
+
+# 真实 MMD 布局（与 src/io/vmd_file.cpp 的 put_bone_interpolation、mmd_tools 的 exporter 同一公式）：
+# 整块是「21 字节序列的 4 个滑动副本」，通道 ch 的 (x1,y1,x2,y2) 落在 16*ch + {0,4,8,12}。
+def interpolation_block_of(curves):
+    (xx1, xy1, xx2, xy2), (yx1, yy1, yx2, yy2), (zx1, zy1, zx2, zy2), (rx1, ry1, rx2, ry2) = curves
+    rows = [
+        [xx1, yx1, 0, 0, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2],
+        [yx1, zx1, rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0],
+        [zx1, rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0, 0],
+        [rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0, 0, 0],
+    ]
+    return bytes(value for row in rows for value in row)
+
+
+def true_curves_of_block(block):
+    """真实布局：通道 ch 的 (x1,y1,x2,y2) 在 16*ch + {0,4,8,12}。"""
+    return [tuple(block[16 * ch + stride] for stride in (0, 4, 8, 12)) for ch in range(4)]
+
+
+def old_curves_of_block(block):
+    """票 10 之前 reader 的读法（nanoem 只给前 16 字节、按 stride 1 取列），留作对照。"""
+    return [tuple(block[ch + 4 * index] for index in range(4)) for ch in range(4)]
+
+
+class InterpolationBlockTest(unittest.TestCase):
+    """票 10：reader 必须按真实布局给出四条曲线（X/Y 逐位不变，Z/R 不再读到填充字节 0）。"""
+
+    FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+    CHANNELS = ("x", "y", "z", "rotation")
+
+    def check_motion(self, model, motion):
+        """独立走一遍骨键段（定长 111 字节），与 inspect 的 JSON 逐键对账。"""
+        document = inspect_json(model, motion)
+        keys = {}
+        for track in document["models"][0]["motion"]["bone_tracks"]:
+            for key in track["keyframes"]:
+                keys[(track["bone_name"], key["frame"])] = key
+        with open(motion, "rb") as handle:
+            raw = handle.read()
+        count = struct.unpack_from("<i", raw, VMD_HEADER)[0]
+        checked = 0
+        skipped = 0
+        non_default = 0
+        for index in range(count):
+            at = VMD_HEADER + 4 + index * BONE_KEYFRAME_STRIDE
+            try:
+                name = raw[at:at + 15].split(b"\x00")[0].decode("cp932")
+            except UnicodeDecodeError:
+                skipped += 1   # 非法 CP932 的名字字段（tok.vmd 里有 4 个）
+                continue
+            frame = struct.unpack_from("<I", raw, at + 15)[0]
+            key = keys.get((name, frame))
+            if key is None:
+                skipped += 1
+                continue
+            block = raw[at + 47:at + 111]
+            self.assertEqual(len(block), 64)
+            got = [tuple(key["interpolation"][channel]) for channel in self.CHANNELS]
+            self.assertEqual(got, true_curves_of_block(block), "%s@%d 的曲线不是真实布局" % (name, frame))
+            # 回归底线：平移 X / 平移 Y 与票 10 之前的读法逐位相同（滑动副本恰好把它们摆对了）
+            old = old_curves_of_block(block)
+            self.assertEqual(got[0], old[0], "平移 X 变了（%s@%d）" % (name, frame))
+            self.assertEqual(got[1], old[1], "平移 Y 变了（%s@%d）" % (name, frame))
+            non_default += 1 if got != [(20, 20, 107, 107)] * 4 else 0
+            checked += 1
+        return checked, skipped, non_default
+
+    def test_real_mmd_asset_matches_the_true_layout(self):
+        checked, skipped, non_default = self.check_motion(HUTAO, TOK)
+        self.assertGreaterEqual(checked, 2020)
+        self.assertLessEqual(skipped, 8, "tok.vmd 只有 4 个名字字段是非法 CP932")
+        self.assertGreater(non_default, 0, "tok.vmd 里有真实用户做的非默认曲线（例如旋转 (66,0,63,127)）")
+
+    def test_baked_real_motion_matches_the_true_layout(self):
+        # 13.7 MB 的稠密烘焙产物：123280 个键逐一对账（这份样本四条曲线全是线性默认）
+        checked, skipped, non_default = self.check_motion(HUTAO, TOK_BAKED)
+        self.assertEqual(checked, 123280)
+        self.assertEqual(skipped, 0)
+        self.assertEqual(non_default, 0)
+
+    def test_fixture_motions_match_the_true_layout(self):
+        if not os.path.isdir(self.FIXTURES):
+            self.skipTest("fixtures not present (%s)" % self.FIXTURES)
+        motions = sorted(glob.glob(os.path.join(self.FIXTURES, "*.vmd")))
+        if not motions:
+            self.skipTest("fixtures not present (no .vmd in %s)" % self.FIXTURES)
+        total = 0
+        non_default = 0
+        for motion in motions:
+            checked, _skipped, keys_non_default = self.check_motion(HUTAO, motion)
+            self.assertGreater(checked, 0, motion)
+            total += checked
+            non_default += keys_non_default
+        self.assertGreater(total, 0)
+        self.assertGreater(non_default, 0, "样机里应当有非默认曲线（否则这条修正没有被覆盖）")
+
+    def test_the_block_formula_round_trips(self):
+        # 两条独立实现必须互相印证：按公式写出的块，用真实布局读回来 == 原曲线
+        for curves in ([(20, 20, 107, 107)] * 4,
+                       [(0, 0, 127, 127), (45, 21, 100, 100), (66, 0, 63, 127), (20, 20, 107, 107)],
+                       [(127, 127, 0, 0)] * 4):
+            block = interpolation_block_of(curves)
+            self.assertEqual(true_curves_of_block(block), [tuple(c) for c in curves])
+            # 而且旧读法在这些非默认曲线上确实是错的（Z/R 的 x1 读到 0）
+            if curves[2][0] != 0:
+                self.assertEqual(old_curves_of_block(block)[2][0], 0)
 
 
 if __name__ == "__main__":

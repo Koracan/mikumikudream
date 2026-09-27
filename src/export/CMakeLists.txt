@@ -90,4 +90,22 @@ endif()
 # 是为了让 mmdm_export 自己也能直接 include <Imath/ImathVec.h>。
 target_link_libraries(mmdm_export PUBLIC Alembic Imath::Imath)
 
+# abc_selftest --model 要读真模型（PMX）来验「真资产的面绕向」，所以本模块依赖读侧。
+# 方向是对的（export 依赖 io/core），且模块循环里 src/io 排在 src/export 之前，target 已存在。
+target_link_libraries(mmdm_export PUBLIC mmdm_io)
+
+# export_abc（t07b）自己接线：逐帧求值（eval）+ 真实物理（physics）+ manifest（report）。
+# **没有模块环**：eval/physics/report 三个都不依赖 export（CMAKE_SOURCE_DIR/src 的注册顺序里
+# export 排在它们之后，靠 mmdm_register_module 的 WHOLEARCHIVE 链接保证静态注册不被丢掉）。
+# 注意：bake（票 06）是**别人**的目录，这里不碰，也不依赖它。
+target_link_libraries(mmdm_export PUBLIC mmdm_eval mmdm_physics mmdm_report)
+
+# manifest 的 tool 段（名字/版本/构建类型）必须与顶层 project() 同源；mmdm_report 里那份是 PRIVATE
+# 的，这里按同一套宏名再写一次（值同样来自顶层 CMakeLists.txt，不存在第二处字面量）。
+# MMDM_TOOL_NAME 让 manifest.h 的 kToolName 也取到同一个名字。
+target_compile_definitions(mmdm_export PRIVATE
+  MMDM_TOOL_NAME="${PROJECT_NAME}"
+  MMDM_VERSION="${PROJECT_VERSION}"
+  MMDM_BUILD_KIND="${CMAKE_BUILD_TYPE}")
+
 message(STATUS "mmdm_export: ${MMDM_ALEMBIC_CPP_COUNT} 个 vendored Alembic .cpp -> STATIC Alembic + Imath")
