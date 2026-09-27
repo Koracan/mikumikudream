@@ -326,3 +326,56 @@ H1 文本参考系 1 条 + `--require-h2` 7 条）；checkout 树的结果见下
   七个步骤的 rc = `[('bake',0),('export_abc',0),('compose',0),('verify_from_other_cwd',0),
   ('verify_absolute_from_empty_cwd',0),('report_artifacts',0),('report_require_h2',1)]` —— 最后那一步 1 就是
   `--require-h2` 把默认的 NOT_EXECUTED 挡下来的证据。
+### t08c（票 02 样机返工后的重新标定：4 条红，逐条按 (a)/(b) 处置）
+
+**先拿定稿样机**：`git merge impl/cli-bake-pipeline`（`45e284a`，含 t02b 返工与 `f9934b4` 的措辞修正）→
+合并提交 `facd6fa`。核对：`assets/fixtures/manifest.json` 的 sha256 =
+`76d73a344c6141e2ca43b52b6893f721fbe65330a2ddf3e0fbff4def70158f32`（= tech lead 给的定稿值），
+`single-body-drop.pmx` 的 purpose 已是「地面刚体（模式 0，随根骨刚性平移、在**骨架参照系**内静止）」
+（不是旧的「静态地面」）。**下面所有数字都是在合并后的树上重新量的**（在 t02b 分支样机上标过的数字作废，
+重测结果与票 02 的实测一致）。
+
+提交：`34b252a`（代码 + 4 条用例 + 参考系记账）、`<t08c2>`（本记录）。
+
+定稿样机上的实测（`bake 0..30` + `report`，7/7 PASS）：末段相对速度 **0.000723282785**（阈值 0.5）、
+绝对末段峰值 **0.701074007**、max_speed **8.97344023**（阈值 98）、max_displacement **0.699999988**（阈值 5）、
+落地穿透 **0.0251668841**（帧 3）、最长连续穿透 **0 帧**（默认容差 0.05）/ **2 帧**（容差 0.001）、
+静置姿态对照 **1.85326513e-05**。
+
+**1. `test_08_h1.H1ThresholdControlsTest.test_converge_limit` —— (a)，因票 02 的 ①**（地面不再被冻住 +
+动作改成整机竖直纯平移 +0.7）：旧反例 `--converge-limit 0.01` 是被**样机缺陷撑大**的（修前末段相对速度
+18.8965），修后 7.23282785e-04 判不红。**没有只把上界放松**：改成双向锚定 —— 同一个 limit `0.6`（夹在
+7.2e-04 与 0.701 之间）下**相对口径必须 PASS、绝对口径必须 FAIL**；再加 `--converge-limit 0.0001`
+（< 观测值）证明相对口径下这条也仍然会红。原因写在用例 docstring 里。
+
+**2. `test_08_h1.H1ThresholdControlsTest.test_persistent_penetration` —— (a)，同一项 ①**（平台迎上来、
+相对冲击变软：0.1789 → 0.0251668841，最长连续 3 → 2 帧）。**换成一对照的不变量**（不是把上界放松）：
+默认容差 0.05 > 最深穿透 ⇒ 计数必须**恰好 0**；容差 0.001 < 最深穿透 ⇒ 计数必须**数得出来**（实测 2）；
+再注入限位 1 帧 ⇒ 必须红。
+
+**3. `test_08_h1.H1FromProductsTest.test_text_mode_explains_the_frame_of_reference` —— (a)，同一项 ①**
+（绝对末段峰值 1.6820947 → 0.701074007）。**没有换数字**：改成「**文本里出现的绝对峰值 == 同一份报告
+JSON 里的 `final_segment_peak_absolute_speed`**」（正则取数再比），并断言两个口径夹住阈值
+（相对 < 0.5 < 绝对）；绝对口径下判定用的数必须**就是**那个峰值。写死数字的文本断言 = 每次样机/参数
+变动一颗雷，这颗雷已经拔掉。
+
+**4. `test_08_h2.H2ExitCodePolicyTest.test_h1_fail_still_fails_without_the_switch` —— (b)**：它需要一个
+「H1 判 FAIL」的场景，而旧场景（`--converge-limit 0.01`）因 ① 不再成立。改成**注入式**：人工把一份
+`dump_bones` 样本 JSONL 的**帧 5 平移 +50 单位**，用 `--samples` 喂进去 ⇒ `displacement_bounded`（上限 5）
+与 `velocity_bounded`（50·30 = 1500 > 98）**确定性**变红，与样机当前长什么样**无关**（不再依赖
+「某个样机天然会 FAIL」）。
+
+**5. 记账（tech lead 裁定）：参考系的数学事实**写进了两处 —— 判据 `rule` 文本（该条 FAIL 时打印）与一条
+**始终打印且进 JSON** 的 note：`relative = |(p[f-1]-p[f]) + (root[f]-root[f-1])| · fps`，世界里**绝对静止**
+的刚体其相对速度**恰好等于**根骨速度 ⇒「世界里地面绝对静止」与「相对末段 < 门槛且绝对峰值 > 门槛」
+**不可能同时成立**，整机必须一起平移；**想验「世界静止」就不能用相对口径**。用例
+`test_the_rig_relative_arithmetic_fact_is_recorded` 把这条钉住（JSON 的 `h1.notes` 与文本都要有）。
+（定稿样机自己的 `notes` 里也有这条口径说明，两边一致。）
+
+**没动别人的测试**：合并后全量仍有 9 条红，全部属于票 05/06/07，正是票 02 清单里的第 1-5、8-11 条：
+`test_05_physics.ChainHangTest`（3 条）、`test_05_physics.CollisionAcrossInstancesTest`（2 条）、
+`test_05_physics.PendulumTest`（1 条）、`test_05_profile.SubstepsTest`（1 条）、`test_06_bake.TestBakeOutputs`（1 条）、
+`test_07_export_abc.ExportAbcFixtureTest`（1 条）。按分派纪律我没有改它们。
+
+**本票的实测**：`test_08_*.py` **85 个用例全绿**（`Ran 85 tests in 12.787s` / `OK`）；
+作者树全量 `cmd /c tools\test.bat` → `Ran 310 tests` / 9 failures（就是上面那 9 条，与本票无关）。
