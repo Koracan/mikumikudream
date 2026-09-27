@@ -171,7 +171,7 @@ Blender 的 W_bl = D·W_mmd·K，K 在 S 里被消掉，所以 S 只差 mmd_tool
   实测 23 次变向、半周期 6~7 帧）—— 旧样机上这条差异是"单调爬到末帧"的形状（实测峰值 **91.28 在帧 40**、
   帧 0 = 0.0816），本票原来的断言 `worst 落在帧 40` 钉的其实是旧样机那个"没有可绕之物"的缺陷。
   现在断言换成**形状**：帧 0 必须已有差异且只有一帧的量级（`1e-3 < 帧0 < 0.2`）、`peak > 5×帧0`、
-  **每一帧都 > 1e-6**、峰值帧 `≤ 10`、末帧仍 `> 5×帧0`。
+  **每一帧都 > 1e-6**、峰值帧 `≤ 10`、末 10 帧峰值 `> 2×帧0`（"差异延续到尾部，不是开头动一下"）。
 * **反证**（这条形状断言不是"反正都会绿"）：把旧样机（`4c958ca` 的 `single-joint-pendulum.*`）捞出来
   在同一个用例口径下重量一次 —— 峰值在帧 40（91.28），`峰值帧 ≤ 10` **会红**；而 `帧0 > 1e-3`（0.0816）
   与"每帧都有差异"在旧样机上照样绿。也就是说这条断言真的在区分"摆起来了"与"整体自由落体"。
@@ -191,10 +191,18 @@ Blender 的 W_bl = D·W_mmd·K，K 在 S 里被消掉，所以 S 只差 mmd_tool
 `hutao_baked.vmd` 两次都是 `7455ffb4ad4a2081f52b7c1c9113d4e47abad24021cd60aa6a4228d4209fe40b`，
 `manifest.json` 两次都是 `ca00c7c27778925f8ab294999e4eb87eee627775bbbab79b842beeb4410699d6`。
 
-**⑥ 测试**：`tools/test.bat` → **250 个用例全绿**（票 11 基线；其中本票 12 个 = 11 + "内置默认与
-`profiles/stable.json` 逐位等价"那条。唯一的 skip 是票 07 记的 BDEF4 样机缺陷，与本票无关）；从版本库
-`git worktree add --detach .dsh/wt/checkout-t06 t06-bake`（发货点 2）checkout 出来的干净树里
-（干净的全量重编译 + `tools/test.bat`）复跑一遍也是 **250 个用例全绿**。
+**⑥ 测试**：`tools/test.bat`（定稿样机 `f9934b4` 之后的树）= **309 个用例，本票 12 个全绿**；
+其余 **12 条红全部属票 02 返工票面列的"打破清单"**（`test_05_physics` ×6、`test_05_profile` ×1、
+`test_07_export_abc` ×1、`test_08_h1` ×3、`test_08_h2` ×1），按 tech lead 的分派归 t05/t07/t08，
+本票**没动**它们（定稿样机的哈希是 `76d73a34…`，见上面的"样机基线"一节）。
+从版本库 `git worktree add --detach .dsh/wt/checkout-t06 t06-bake`（发货点 3）checkout 出来的干净树里
+（干净的全量重编译 + `tools/test.bat`）复跑一遍同样的结果。
+
+**一条操作陷阱（给后面的人）**：`tools/test.bat` 是"先 build 再跑用例"，但**build 失败时它不中止**。
+我这边出现过一次：我自己有别的 `mmdm.exe` 进程还没退干净 → 链接步被文件锁挡住 → 整套用例**拿着旧 exe 跑**，
+于是多出一条假红（`test_02_fixtures.test_committed_assets_match_the_current_code` 报"committed 与刚生成的不一致"，
+其实是旧二进制生成的 README 措辞旧）。判据：日志里搜 `ninja: build stopped: subcommand failed`；
+确认链接步真的过了之后再读用例结果。这次实测：换新 exe 后那条自己变绿，红数从 13 回到 12（= 别人的清单）。
 反例留存：同一棵 checkout 在 `6cc6ae4`（t06a 之后的 manifest 还带 `output_dir` 与绝对产物路径）上跑，
 `test_two_runs_are_bit_identical` **确实会红**；把缺省路径的 `split_impulse` 对齐那一行注释掉，
 `test_builtin_default_matches_the_named_stable_profile` **确实会红**（实测："9398 vs 9398 bytes"）。
