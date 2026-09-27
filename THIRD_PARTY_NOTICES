@@ -32,7 +32,7 @@
 | SPDX | `Zlib` |
 | 许可证文件（仓库内） | `third_party/bullet-2.76/LICENSE` —— zlib 正文（上游根 `LICENSE` 原样）<br>另有一版同义的 zlib 正文：`third_party/bullet-2.76/BulletLicense.txt` |
 | sha256 | `third_party/bullet-2.76/LICENSE` = `2a37da52f3f9134d50e5320f68854cfe2dea8708ff98336d08c60146d582eeb3`<br>`third_party/bullet-2.76/BulletLicense.txt` = `95ec743b1c2f071b207c5840d52ac44b9b0f2222eb814a6de6a10867e4bb6672` |
-| 打过补丁吗 | **零补丁**。理由与逐字节校验见 `third_party/bullet-2.76/README.md` 与 `tools/verify_bullet_vendor.py`（115 个 `.cpp` + 170 个 `.h` 对 tarball 逐字节一致）。 |
+| 打过补丁吗 | **零补丁**。理由见 `third_party/bullet-2.76/README.md`；逐字节校验由 `tools/verify_bullet_vendor.py` 执行。<br>写本文件时又独立复核过一次：**295 个文件（115 个 `.cpp` + 173 个 `.h` + 7 个构建 / Doxygen 文件）全部与 `bullet-2.76.tgz` 逐字节一致**，MISSING / DIFFER / EXTRA 全为 0。（`third_party/bullet-2.76/README.md` 里沿用的「170 个 `.h`」是旧数，实际 173。） |
 | vendored 范围 | `third_party/bullet-2.76/src/{LinearMath,BulletCollision,BulletDynamics}/**` + `src/` 根下 3 个头文件（`Bullet-C-Api.h`、`btBulletCollisionCommon.h`、`btBulletDynamicsCommon.h`）。<br>tarball 里的 `BulletSoftBody` / `BulletMultiThreaded` / `Extras` **没有** vendoring。 |
 | 链接方式 | 静态库 `bullet276`，115 个 `.cpp`（`third_party/bullet-2.76/CMakeLists.txt`） |
 | 额外条款 | **有**，见 §1.1（GIMPACT 是三方许可，我们选 zlib/libpng）。 |
