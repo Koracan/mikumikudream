@@ -203,8 +203,10 @@ class ExportAbcFixtureTest(unittest.TestCase):
         # 票 11 收紧（原断言：per_frame[0][1] == 0.0，理由写的是「物理在下一帧才可见」）。
         # 那条「下一帧才可见」是票 05 把物理结果写回 Bone::origin、而本帧的求值运行时在那之前建好造成的
         # —— 是上一版集成的**偏离**，不是语义。票 11 把物理结果接进姿态通道之后，帧 k 的产物包含**它自己
-        # 那一帧**的子步：帧 0 因此有差异，且只该有一帧的量级（实测 0.089731，对照全程 worst 0.383692），
-        # 不许「一上来就跳到稳定态」。
+        # 那一帧**的子步：帧 0 因此有差异，且只该有一帧的量级，不许「一上来就跳到稳定态」。
+        # 数字因票 02 的样机返工而移动（其第 ③/④ 项：chain-hang 的铰链类型字节 6 -> 5、刚度从 X 轴挪到
+        # 受载的 Y 轴 20000，下垂从「粘滑极限环」变成收敛的下垂）：帧 0 = 0.0815737、全程 worst = 0.293744
+        # （票 11 那时记的是 0.089731 / 0.383692）—— 三条断言都是量级不变式，不是钉死的数字。
         self.assertGreater(per_frame[0][1], 0.0, "帧 0 的物理差异必须存在：它包含本帧自己的子步")
         self.assertLess(per_frame[0][1], 0.2, "帧 0 只该积累一帧的物理：实测 %g" % per_frame[0][1])
         self.assertLess(per_frame[0][1], worst, "帧 0 不该是全程最大（worst=%g 在第 %d 帧）" % (worst, worst_frame))
@@ -250,35 +252,46 @@ class ExportAbcFixtureTest(unittest.TestCase):
         self.assertLessEqual(worst, 1e-6)
 
     def test_rest_pose_vertices_are_exact_on_the_fixture(self):
-        """锚点（样机版，更严）：没有动画、没有物理时，导出顶点必须与资产原始顶点**逐位相同**。
+        """锚点（样机版，最严）：没有动画、没有物理时，导出顶点必须等于资产（PMX）的原始顶点。
 
-        实测（single-body-drop.pmx 24 顶点）：BDEF1/BDEF2 顶点（index % 3 != 2）全部 **0.000e+00**；
-        BDEF4 顶点（index % 3 == 2）是原始顶点的 **1.100000 倍** —— 那是**样机自己**的权重问题
-        （src/fixtures/fixture_specs.cpp 的 make_tube：0.4/0.3/0.2/0.1 之后 bone_weight[3] += 0.1，
-        注释写「权重和为 1」但实际是 1.1），不是蒙皮的错（MMD/saba 的 BDEF4 也不归一化，见 saba
-        PMXModel.cpp:1025+ 的 outPos = Σ w_i · M_i · p）。这条断言因此把两组**分别**钉住：
-        BDEF1/2 逐位相同，BDEF4 恰好 1.1 倍 —— 一旦样机改成真正的权重和为 1，第二组会立刻失败，
-        提醒我们删掉这段说明（也提醒 t02 的 owner 去看那条注释）。
+        与 hutao 那条同源（同一条锚点，样机是可控的最小资产），两组**分别**钉住、都断言**正确行为**：
+        BDEF1/BDEF2 顶点逐位相同（实测 0.000e+00），BDEF4 顶点也等于原始顶点（实测 max 2e-08，
+        只要 ≤1e-5）—— 样机上因此不再有「哪一组对不上」的豁免。
+
+        **因为票 02 的样机返工（提交 16d8e12，其第 ② 项「BDEF4 权重和改回 1」）**，这条用例从
+        「BDEF1/2 逐位相同 + BDEF4 **恰好 1.1 倍**」升级成上面的真断言：那半条 1.1 倍断言的是
+        **样机缺陷留下的观测**（src/fixtures/fixture_specs.cpp:185-187 的 comment 写「权重和为 1」，
+        实际 0.4/0.3/0.2/0.2 = 1.1），是「绿灯站在缺陷上」的样本，缺陷修掉后它必然红 —— 现在换成
+        「产量 == 资产」，并保留 BDEF4 这一组单独判，这样将来权重和或 BDEF4 蒙皮任一处回归都会立刻现形。
         """
-        _, _, expected = self.export(self.drop_pmx, "rest-anchor.abc", expected="rest-anchor.json")
-        raw_path = os.path.join(TMP, "rest-anchor-raw.json")
-        process = run_mmdm("abc_selftest", "--model", self.drop_pmx,
-                           "--output", os.path.join(TMP, "rest-anchor-raw.abc"),
-                           "--expected-file", raw_path)
-        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
-        ours = load_json(os.path.join(TMP, expected))["frames"][0]["blender_vertices"]
-        raw = load_json(raw_path)["frames"][0]["blender_vertices"]
-        self.assertEqual(len(ours), len(raw))
-        exact, scaled = [], []
-        for index, (pa, pb) in enumerate(zip(ours, raw)):
-            if index % 3 == 2:
-                scaled.append(max(abs(pa[k] / pb[k] - 1.1) for k in range(3) if abs(pb[k]) > 1e-3))
-            else:
-                exact.append(max(abs(x - y) for x, y in zip(pa, pb)))
-        print("[INFO] fixture rest anchor: BDEF1/2 max |d| = %.3g (%d verts), BDEF4 max |ratio-1.1| = %.3g (%d verts)"
-              % (max(exact), len(exact), max(scaled), len(scaled)))
-        self.assertEqual(max(exact), 0.0, "BDEF1/BDEF2 顶点必须逐位等于资产原始顶点")
-        self.assertLessEqual(max(scaled), 1e-5, "样机的 BDEF4 权重和不是 1.1 了？见这条用例的说明")
+        for name in ("single-body-drop", "chain-hang"):
+            pmx = os.path.join(self.fixtures, name + ".pmx")
+            _, _, expected = self.export(pmx, "rest-anchor-%s.abc" % name,
+                                         expected="rest-anchor-%s.json" % name)
+            raw_path = os.path.join(TMP, "rest-anchor-%s-raw.json" % name)
+            process = run_mmdm("abc_selftest", "--model", pmx,
+                               "--output", os.path.join(TMP, "rest-anchor-%s-raw.abc" % name),
+                               "--expected-file", raw_path)
+            self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+            ours = load_json(os.path.join(TMP, expected))["frames"][0]["blender_vertices"]
+            raw = load_json(raw_path)["frames"][0]["blender_vertices"]
+            self.assertEqual(len(ours), len(raw))
+            single, bdef4, ratios = [], [], []
+            for index, (pa, pb) in enumerate(zip(ours, raw)):
+                d = max(abs(x - y) for x, y in zip(pa, pb))
+                if index % 3 == 2:
+                    bdef4.append(d)
+                    ratios.append(max(abs(pa[k] / pb[k] - 1.0) for k in range(3) if abs(pb[k]) > 1e-3))
+                else:
+                    single.append(d)
+            print("[INFO] fixture rest anchor (%s): BDEF1/2 max |d| = %.3g (%d verts), BDEF4 max |d| = %.3g, max |ratio-1| = %.3g (%d verts)"
+                  % (name, max(single), len(single), max(bdef4), max(ratios), len(bdef4)))
+            self.assertEqual(max(single), 0.0,
+                             "%s: BDEF1/BDEF2 顶点必须逐位等于资产原始顶点" % name)
+            self.assertLessEqual(max(bdef4), 1e-5,
+                                 "%s: BDEF4 顶点也必须等于资产原始顶点（票 02 之后权重和为 1）" % name)
+            self.assertLessEqual(max(ratios), 1e-5,
+                                 "%s: BDEF4 顶点的缩放不再是 1（样机的权重和又不是 1 了？）" % name)
 
     # ---------------------------------------------------------------- 参数与失败面
 

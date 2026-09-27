@@ -4,14 +4,18 @@
 
 **Blocked by:** 05
 
-**Status:** in-progress（t07a + t07a4 已交付：写出器、真模型静置姿态、绕向在真资产上闭环；
-第二段 t07b 接场景/物理 —— 仍然 Blocked by 05，集成基线上还没有 `src/eval`/`src/physics`）
+**Status:** done（t07a/t07a4：写出器 + 真资产绕向闭环；t07b：`export_abc` 接场景/物理 + manifest +
+外部读取器验收；t07b1 顺手查出并修掉 t04 的**蒙皮缺陷** —— 见第二段一节）
 
-- [ ] 逐帧蒙皮顶点被导出为外部软件可读的 ABC
-- [ ] 不含相机轨道（相机走 VMD 相机轨道）
-- [ ] 帧率与采样率来自场景的仿真设置，并与 manifest 记录一致
+- [x] 逐帧蒙皮顶点被导出为外部软件可读的 ABC
+      （`export_abc`：逐帧求值 + 物理 → `evaluate().skin()` → `write_poly_mesh_abc()`）
+- [x] 不含相机轨道（VMD 的相机段照读但不写进 ABC）
+- [x] 帧率与采样率来自场景的仿真设置，并与 manifest 记录一致
+      （ABC 均匀 TimeSampling `1/30 s`；`timeline.fps: 30` 写进 manifest，Blender 侧就从它设 `scene.render.fps`）
 - [x] 用外部读取器（无头 Blender 导入）验证帧数与顶点位置在容差内一致
-      （合成体：5 采样 @30fps、最大误差 4.977e-09；真模型 `hutao.pmx`：静置姿态单采样、最大误差 5.000e-08）
+      （合成体：5 采样 @30fps、最大误差 4.977e-09；真模型 `hutao.pmx` 静置姿态：单采样、最大误差 5.000e-08；
+      多帧：`chain-hang` 11 采样 4.999e-10、`single-body-drop` 11 采样 4.999e-09、
+      `hutao.pmx` + 真动作 10 采样 5.000e-08；反例：同一份 ABC 放进 24fps 场景 → 1.598e+00 且 4 条断言 FAIL）
 
 ## Comments
 
@@ -170,9 +174,224 @@ identical），t07a 的那些数字（4.977e-09、outward 24/24、+7.307170）�
 期望 JSON 变成**非法 JSON**（`Invalid \escape`）—— 走正向斜杠路径的 Blender A/B 发现不了，
 是新用例（`os.path.join` 给出反斜杠）抓出来的。已加 `json_quote()`。
 
-### 第二段（t07b）待做
+**2026-09-28 第二段（t07b）** · 分支 `t07-abc`（先把集成分支并进来：`git merge impl/cli-bake-pipeline` → fast-forward 到 `96f84b0`）
+· 提交 `f2d8e3a`（t07b1：修蒙皮）、`1ca3d9f`（t07b2：算子 + 外部读取器验收通路）、`dc183c9`（t07b3：样机版资产锚点）；
+本节所在的那次提交只改本文件与 `plan.md` §7 的 7 行（不含任何代码，所以 `dc183c9` 上跑过的验收对最终树同样成立）。
+**2026-09-28 追加**：票 02 样机返工后的回归 —— `212d0d8`（锚点升级成真断言 + 量级注释刷新）、`80a9cb5`（先并 `impl/cli-bake-pipeline`，拿到定稿样机），细节见下面第八节。
 
-`export_abc` 算子（场景/物理 → 逐帧蒙皮顶点 → 本写出器）、与 manifest 的 fps/路径记录对齐。
-**面顺序**：从场景模型拿到的 `indices` 就是 PMX 原生顺序（`src/io/pmx_reader.cpp` 的 `convert_indices()`
-是原样 `assign`），**原样塞进 `AbcMeshSpec.face_indices` 即可**；不要因为「ABC 是顺时针」再翻一次
-（t07a 的翻车原因，见 §11）。验收仍以**外部读取器往返**为硬门槛，不用自研读侧自证。
+### 一、查出的缺陷：t04 的蒙皮少了一次 bind 逆（tech lead 2026-09-28 授权改 `src/eval`）
+
+**现象**：真资产静置姿态下，`export_abc` 的顶点与 PMX 文件里的原始顶点**完全不同**。
+
+**根因（参考实现逐字可查）**：MMD/PMX 的蒙皮矩阵是 `骨骼世界矩阵 × bind 姿态的逆`：
+
+```
+saba/src/Saba/Model/MMD/PMXModel.cpp:289   m_transforms[i] = nodes[i]->GetGlobalTransform() * nodes[i]->GetInverseInitTransform();
+saba/src/Saba/Model/MMD/MMDNode.cpp:111    m_inverseInit = glm::inverse(m_global);   // 静置姿态
+// PMXModel.cpp:1000+ 用 m_transforms 蒙皮；顶点是模型空间。
+```
+
+而 `SkeletonEvaluator::skin()` 把**绝对**世界矩阵直接交给 `eval/skinning.cpp` —— 少乘了一次 bind 逆。
+
+**量化（hutao.pmx 静置姿态，导出顶点 vs PMX 原始顶点，18609 顶点）**：
+
+| | 精确相同 | ≤1e-5 | 最大偏差 | 平均偏差 |
+|---|---|---|---|---|
+| 修之前 | 0 / 18609 (0.00%) | 0 (0.00%) | **17.5075** | 12.76 |
+| 修之后 | 16177 / 18609 (86.93%) | 17021 (91.47%) | **0.0217592** | 3.09e-4 |
+
+偏差形状指向根因：最坏顶点 14155 的偏移 `(1.7486, -0.8472, 17.5075)` 与骨 `hattassel_0_1` 的静置世界平移
+`(1.74859, -0.847167, 17.5218)` 一致（差 0.014 是 BDEF 多骨混合的加权平均）。
+
+**为什么一路全绿（三条路都抓不住）**：
+1. t04 的蒙皮用例是**自证**的 —— 期望值按同一个错误公式手算，测试顶点又正好落在骨骼原点上；
+2. Blender 往返的期望 JSON 由**同一份数据**生成（只有写出器/坐标/绕向那条通路被验到）；
+3. 绕向判据对「保定向的形变」不敏感 —— 爆炸后的网格绕向一致比例仍有 0.9823。
+
+**修法（`f2d8e3a`）**：
+1. `skin()`：`蒙皮矩阵 = mat4_mul(pose.world, mat4_inverse_rigid(bind_world))`；
+2. **bind 原点在第一次 `evaluate()` 时抓一份只读快照**（`bind_origins_`）：物理把 `Bone::origin` 当回写通道
+   （`physics_stepper_impl.h` 的模式 1 写回），不抓快照的话物理位移会在蒙皮矩阵里被自己抵消 ——
+   实测第 0 帧会凭空多出 **0.0955** 的假差异（抓快照后 `f0-phys` vs `f0-nophys` 从 0.0955 变成 0.0000）；
+3. `tests/test_04_eval.py` 的蒙皮用例改成**独立手算**（先减骨骼原点、再转、再加回来），顶点分两组
+   （落在骨骼原点 / 离开原点，4 → 8 个），并加一条反证断言「落在骨骼原点上的顶点、绕该骨旋转时一步都不该动」。
+
+**反证**（把 `skin()` 临时改回旧公式重跑）：`SkinningTest` 3 个失败；新锚点用例报
+`exact 0/18609 (0.00%), <=1e-5 0/18609 (0.00%), max 17.5075` → FAIL。
+
+**残差 0.0218 的归因（不是蒙皮）**：逐骨比对静置世界矩阵与 bind —— **只有左腿 IK 链的 12 根骨**偏离：
+`左足 / 左ひざ / 左足首 / 左つま先 / 左足先EX` 及其 `D` 骨，最大 `0.021615`（`左ひざ`/`左ひざD`，旋转偏差 `0.004269`），
+右腿 ≤1.9e-3，其余 238 根骨 <1e-5。即 t04 的 IK 求解器在静置姿态下也会解一次
+（与 MMD 的求解器不同是 t04 自己写下的差异）。
+
+### 二、`export_abc` 算子（`1ca3d9f`）
+
+```
+mmdm export_abc --model <pmx> --output <abc>
+                 [--motion <vmd>] [--profile <name|path>] [--substeps <N>]
+                 [--start <f>] [--end <f>] [--manifest <json>]
+                 [--expected-file <json>] [--object-name <name>]
+```
+
+- 逐帧：`SkeletonEvaluator::evaluate()`（动画 → 付与/付与親 → IK → 物理 → 蒙皮，票 04）+ `make_bullet_physics_stepper`
+  （票 05）**自己接线**（不依赖别人的算子）→ `evaluate().skin()` → `write_poly_mesh_abc()`。
+- **面索引原样透传**：`ModelInstance::indices`（PMX 原生顺序）直接塞 `AbcMeshSpec::face_indices`，不再逐面反转。
+- 均匀 30fps 的 TimeSampling、无相机、无 Xform；采样 i 的时间是 `i/30 s`，属于时间轴帧 `start + i`。
+- manifest（plan §6.1）：inputs（model/motion，sha256 + 字节数）、outputs（mesh_abc + expected_vertices）、
+  profile 三元组（name/version/sha256）、substeps、gravity、bullet 2.76/276、conventions、**`timeline.fps: 30`**。
+  没有 `--profile` 时物理不推进，physics 段写**明确的标记三元组**：`profile_name="none"`、
+  `profile_sha256=sha256("none")`（`140bedbf…4fdfe`）、`profile_version=1`、`gravity=[0,0,0]`（不伪造某份 profile 的摘要）。
+- 默认 `--manifest` = `<output 去扩展名>.manifest.json`（与产物同目录，多份导出不互相覆盖）。
+- 期望 JSON（`mmdm-abc-export-expected/1`）：逐帧 Blender 侧顶点 + `abc_face_indices` + 绕向判据口径。
+  **只有静置姿态（无动作无物理）那份带资产法线**；动画/物理那份明确写 `winding_check="none"` + 理由。
+
+### 三、验收证据（本机实跑）
+
+1. **Blender 5.2.1 无头往返**（`cmd //c tools\blender_abc_check.bat cases`，rc=0；场景 fps 取自 **manifest.timeline.fps**）：
+
+| # | 用例 | 对象 / 采样 | 帧范围 | 逐帧逐顶点最大误差 | 绕向 |
+|---|---|---|---|---|---|
+| 1 | `abc_selftest` 合成体（t07a 回归） | selftest_mesh / 5 | `[0,4]` | 4.977e-09 | outward 24/24，体积 +7.307170 |
+| 2 | `chain-hang`（物理 0..10） | chain-hang / 11 | `[0,10]` | **4.999e-10** | 跳过（动画帧） |
+| 3 | `single-body-drop`（物理 0..10） | single-body-drop / 11 | `[0,10]` | **4.999e-09** | 跳过（动画帧） |
+| 4 | `hutao.pmx` 静置（单采样） | hutao / 1 | 静态（场景 `[1,250]`） | 5.000e-08 | **23739/23944 = 0.9914** |
+| 5 | `hutao.pmx` + `tok-baked-hutao.vmd` 0..9（物理） | hutao / 10 | `[0,9]` | **5.000e-08** | 跳过（动画帧） |
+| 6 | **反证**：同一份动画 ABC 放进 24fps 场景 | hutao / 10 | `[0,7]`（覆盖不到 10 个采样） | **1.598e+00** | 跳过（动画帧） |
+
+   第 6 行是「这个检查会失败」的证据：4 条断言 FAIL（`frame count`、`fps == expected`、逐帧误差、
+   采样对齐 `[0,1,2,3,5,6,7,8]`），Blender 退出码 3 —— **ABC 里没有 fps 字段，manifest 是唯一来源**（§6.1 硬要求 4）。
+   绕向只在静置/单采样那份上判（资产法线是静置姿态的事实）；动画/物理那份由期望 JSON 明确写 `winding_check="none"` + 理由，
+   脚本据此跳过并把它记成一条**通过的**检查（不是「忘记检查」）。
+
+2. **物理确实进了产物**（同一命令只差 `--profile stable --substeps 2`）：
+
+| 资产 | 帧 0 | 最坏帧 | 逐帧最大差 | ABC sha256（不给 / 给） |
+|---|---|---|---|---|
+| `chain-hang`（5 体链）0..10 | **0.000000** | 帧 3 = **0.381996** | 0, 0.0897, 0.2715, 0.382, 0.3053, 0.2432, 0.2028, 0.1779, 0.163, 0.154, 0.1486 | `61647058…` / `dbbea872…` |
+| `hutao.pmx` + 真动作 0..9 | **0.000000** | 帧 9 = **1.61749**（顶点 17218，头发区） | 0, 0.0891, 0.1634, 0.2513, 0.4077, 0.6014, 0.8142, 1.0783, 1.3708, 1.6175 | `6fb81aff…` / `7b30fa5e…` |
+
+   帧 0 相同是**这一版集成的形态**（见「偏离」第 2 条），不是「物理没生效」：ABC 逐位不同、后面每帧都在拉大。
+
+3. **确定性**：`tools/check_determinism.py --workdir … --no-ignore-json-fields -- mmdm export_abc --model hutao.pmx
+   --motion tok-baked-hutao.vmd --start 0 --end 9 --profile stable --substeps 2 --output x.abc --manifest x.manifest.json
+   --expected-file x.json` → `[OK] deterministic: 3 file(s) identical (0 exempted field note(s))`，rc=0：
+   `x.abc 7b30fa5eca277082…`、`x.json 10702ccd4fa133de…`、`x.manifest.json c220c613b4c2bfeb…`（两个独立目录、逐文件逐位）。
+   （顺带：这里的 `x.abc` 与验收用例第 5 行那次**是同一串 sha256** —— 同一条命令在不同目录里也逐位相同。）
+
+4. **全量测试**：`Ran 212 tests` / `OK` / `[OK] 212 个用例全部通过`（集成基线 199 + `tests/test_07_export_abc.py` 12 + `test_04_eval` 新增 1）。
+
+5. **从版本库 checkout 出来的树复跑**（plan §7）：`git worktree add --detach .dsh/t07b-verify dc183c9` + `cmd //c tools\test.bat`
+   → configure + 全量编译 + `Ran 212 tests in 35.4s` / `OK` / `[OK] tests`，退出码 0； 另在 `1ca3d9f` 上跑过一次 `Ran 211 tests` / OK。
+
+6. **锚点（本票最有价值的一条）**：静置姿态的导出顶点 == **资产（PMX）的原始顶点**，不经过我们自己的任何一环：
+   - `tests/test_07_export_abc.py::HutaoExportAbcTest::test_rest_pose_export_matches_the_raw_asset_vertices`
+     （hutao：exact 86.93%、≤1e-5 91.47%、max 0.0217592，残差全部是上面那 12 根 IK 骨）；
+   - `…::ExportAbcFixtureTest::test_rest_pose_vertices_are_exact_on_the_fixture`
+     （样机 single-body-drop：BDEF1/BDEF2 顶点 **max |d| = 0.000e+00（逐位相同，16 个）**，BDEF4 恰好 1.1 倍 ——
+     样机自己的权重问题，见第六节）；
+   - 顺带：`export_abc` 的期望 JSON 与 **`dump_bones --vertices`**（另一个算子）逐帧逐顶点 `max |d| = 0.000e+00`。
+
+### 四、偏离与取舍
+
+1. **改了 `src/eval`**（票面边界原本是「不得改」）：tech lead 2026-09-28 明确授权（诊断与证据由本票给出，
+   修法与跨票用例改动同批）。改动只有蒙皮相关：`skin()`、`bind_origins_`、`skinning.h` 的契约注释、
+   `tests/test_04_eval.py` 的蒙皮用例。**`dump_bones --vertices` 的输出跟着变了**（它用的是同一条 `skin()`），
+   t04/t06 的 owner 需要知道这一点。
+2. **物理比求值晚一帧**：物理结果由 `end_frame` 写回 `scene` 的 `Bone::origin`，而本帧的求值运行时是在**那之前**建的
+   → 帧 0 给/不给 `--profile` 的顶点完全相同；`--start == --end` 的单采样导出**看不出物理**。
+   要改得动 t04 的求值顺序（本票不改），如实记下。
+3. **物理的旋转没进顶点**：求值器不消费 `BulletPhysicsStepper::report().bones` 的旋转（票 04/05 之间留的缝），
+   所以模式 2 的「旋转取物理、位置保持骨骼自己的」在本产物里只体现了位置。这不是本票能补的，如实记下。
+4. **`--profile` 必须解析到文件**：manifest 的三元组要 `profile_name + version + sha256`，内置兜底 profile 没有文件可摘要
+   → 明确报错退出（`--profile no/such.json` → rc≠0 + `[FAIL] … does not exist`），而不是写一个假摘要。
+5. `--substeps` 在没有 `--profile` 时只被记录 + 一条 `[WARN]`（物理不推进，它没有效果）。
+6. 内存：写出器要一次性拿到全部采样（12 B/顶点）→ >3200 万顶点样本 `[WARN]`、>2.5 亿直接 `[FAIL]`（不给 OOM 的机会）。
+   真资产全片（hutao 519 帧 ≈ 116 MB 采样）没跑完整验收，只跑了 10 帧；上限是静态判据不是实测。
+7. 相机轨：VMD 的相机段照读（`[INFO] … camera keyframes N: not exported`）但不写进 ABC（plan §11：ABC 不带相机）。
+
+### 五、未取得硬证据 / 已知缺口
+
+1. **外部读取器只有 Blender 一侧**：ABC 的时间轴/采样数是 Blender 读的，比对目标是「PMX 原始顶点」（我们自己的读侧），
+   没有第三方 Alembic 工具（`abcls`/`abcread`）或真实 MMD 的第二次独立读取（票 09 的 oracle 通路未执行）。
+2. **残差 0.0218 的归因**来自「逐骨比对静置世界矩阵 vs bind」（12 根左腿 IK 骨），是归因证据，
+   不是「MMD 本该如此」的规范证据；t04 的 IK 求解器与 MMD 不同本身是 t04 记下的差异。
+3. **SDEF 仍按 BDEF2 语义**（t04 的已知缺口），本票没动。
+4. 「物理进产物」只证明了**有差异**（0.382 / 1.617）与确定性，没有与 MMD 的真实物理结果对过（需要票 09 的 oracle）。
+5. 最终态只有**一条**蒙皮实现（tech lead 要求，绕行已删）；「旧公式会失败」这条反证只在会话内做过一次
+   （数字记在上面），仓库里留下的是那条会失败的锚点用例。
+
+### 六、顺手抓到的第二个缺陷（不是本票的地盘；票 02 已修，2026-09-28 复查通过）
+
+`src/fixtures/fixture_specs.cpp:185-187` 的 `make_tube()`（BDEF4 分支，逐字）：
+
+```cpp
+v.skinning.bone_weight[k] = 0.4f - 0.1f * float(k);   // k = 0..3 -> 0.4 / 0.3 / 0.2 / 0.1
+v.skinning.bone_weight[3] += 0.1f;  // 权重和为 1    <- 源码的注释就写在这里；实际 bone_weight[3] = 0.2，和 = 1.1
+```
+
+实测（single-body-drop.pmx 静置姿态，导出 vs PMX 原始顶点）：BDEF1/BDEF2 顶点 `max |d| = 0.000e+00`，
+BDEF4 顶点（每 3 个一个）**恰好 1.100000 倍**（`max |ratio - 1.1| = 1.29e-07`），偏差方向沿顶点自身 = 纯缩放。
+后果：样机里 1/3 的顶点在**任何**逐帧产物里都是原始顶点的 1.1 倍（t05 的物理、t06 的 bake、本票的 ABC 都受影响；
+不影响「有差异/单调/确定性」这类性质断言，但会影响任何与资产原始顶点对齐的断言）。
+MMD/saba 的 BDEF4 同样不归一化（`saba PMXModel.cpp:1025+` 的 `outPos = Σ w_i · M_i · p`），
+所以**结论不是「我们错了」**，是**样机数据与它自己的注释不一致** —— 通知 t02 的 owner。
+`tests/test_07_export_abc.py` 当时把这条钉成「BDEF4 恰好 1.1 倍」，并写明「样机改成和 = 1 后这条会失败、提醒删掉说明」。
+**票 02 的返工正是这么做的**（其「5 件事」的第 ② 项：BDEF4 权重和改回 1；定稿样机 sha `f9934b4`、再合并后
+`assets/fixtures/manifest.json` 的 sha256 = `76d73a34…8f32`）—— 那条用例果然按预期红了一次，本节第八条记录升级结果。
+
+### 七、教训（第四次同类事故）
+
+「看起来通过了，但被验的不是那个东西」已经第四次出现（① 票 02 的校验器与写入器共享假设；
+② 票 07a 的合成网格面顺序与实现共享错误信念；③ 票 07b 的期望 JSON 由被测代码自己生成；
+④ t04 的蒙皮期望值按错的公式手算）。本票的收口是那条**资产锚点**：
+「静置姿态的导出顶点必须等于 PMX 原始顶点」—— 它不经过我们的求值/蒙皮/写出任何一环，
+所以 t04 那个 100% 顶点被挪走的缺陷一跑就现形（0% vs 91.47%）。
+建议写进 plan §7：**每个产物都要有一条对着资产/规范（而不是对着我们自己生成的期望）的锚点断言**。
+
+### 八、票 02 样机返工后的回归（2026-09-28，定稿样机 `f9934b4` / manifest sha256 `76d73a34…8f32`）
+
+动手前先 `git merge impl/cli-bake-pipeline`（合并提交 `80a9cb5`），并核过两件事：`assets/fixtures/manifest.json` 的
+sha256 就是上面那串、`single-body-drop` 的 purpose 写的是「地面刚体（模式 0，随根骨刚性平移、在**骨架参照系**内静止）」
+（全文里 `静态地面` 出现 0 次）。**在旧样机上标定的数字全部作废**，下面是在定稿样机上重新标的结果。
+
+**本票只有 1 条用例因返工而红**（票 02 的清单第 11 条），已按「(b) 类：断言修正后的正确行为」处理，不是删掉也不是放宽：
+
+| | 返工前（旧样机） | 返工后（定稿样机） |
+|---|---|---|
+| `test_rest_pose_vertices_are_exact_on_the_fixture` 断言的 | BDEF1/2 逐位相同 **+ BDEF4 恰好 1.1 倍** | **两组都等于 PMX 原始顶点** |
+| BDEF1/BDEF2 顶点（16/24） | `max |d| = 0.000e+00` | `max |d| = 0.000e+00`（不变） |
+| BDEF4 顶点（8/24） | `1.100000` 倍（`max |ratio-1.1| = 1.29e-07`） | `max |d| = 1.5e-08`、`max |ratio-1| = 8e-08`（阈值 1e-5） |
+| 覆盖的样机 | 只有 `single-body-drop` | **`single-body-drop` + `chain-hang` 各一遍** |
+
+- 那句「因为票 02 的哪一项修正」写在用例 docstring 里：**第 ② 项「BDEF4 权重和改回 1」**。
+  原来那半条 1.1 倍断言的是**样机缺陷留下的观测**（绿灯站在缺陷上），缺陷修掉后它必然红 ——
+  现在换成「导出 == 资产」，并**保留 BDEF4 这一组单独判**（将来权重和或 BDEF4 蒙皮任一处回归都会立刻现形）。
+- 顺带按返工刷新了 chain-hang 物理那条用例注释里的量级（**第 ③/④ 项**：铰链类型字节 6 -> 5、刚度从 X 轴挪到受载的 Y 轴 20000）：
+  帧 0 = **0.0815737**、全程 worst 帧 3 = **0.293744**（票 11 当时记的是 0.089731 / 0.383692）。
+  三条断言是量级不变式（帧 0 > 0、< 0.2、且 < worst，worst > 0.05），**没有放宽**，只是注释里的数字更新了。
+
+**票 11 的那条双轨观测（不像我的文件，`tests/test_11_rest_vs_pose.py:419`，本票一个字没动）**：
+它原来是「残差 0.028284 > 1e-4 就 skip」—— 现在自己变成真断言并通过，实测打印
+`[INFO] fixture rest-pose skinning residual (BDEF4 weight sum 1.1): max error = 0.000000`（16 个用例全绿）。
+它自己的标题/打印串里还留着「weight sum 1.1」的措辞，那是它的 owner 的事。
+
+**Blender 门槛在定稿样机上重跑**（`cmd /c tools\blender_abc_check.bat cases`，串行、rc=0）：
+
+| 用例 | 返工前 | 返工后（定稿样机） |
+|---|---|---|
+| `chain-hang`（11 采样，物理） | 4.999e-10 | **4.948e-10** |
+| `single-body-drop`（11 采样，物理） | 4.999e-09 | **4.975e-10** |
+| `hutao.pmx` 静置（1 采样） | 5.000e-08 / 绕向 0.9914 | 5.000e-08 / 绕向 **0.9914**（不变） |
+| `hutao.pmx` + 真动作 0..9（物理） | 5.000e-08 | 5.000e-08（不变） |
+| 24fps 反证（必须 FAIL） | 1.598e+00 / 4 条断言 FAIL | 1.598e+00 / 4 条断言 FAIL（不变） |
+
+**全量测试**：`Ran 309 tests`，本票的 12 条全绿；树里另有 12 条红，全部落在**别人的票**上
+（`test_05_physics.py` 6、`test_05_profile.py` 1、`test_06_bake.py` 1、`test_08_h1.py` 3、`test_08_h2.py` 1）——
+正是票 02 清单里第 8/9/10 条那类「名字把缺陷写成性质」的用例，各自 owner 认领（本票没有动它们）。
+
+**从版本库 checkout 出来的树**：`git worktree add --detach .dsh/t07b-verify 80a9cb5` → configure + 全量编译 →
+`tests/test_07_export_abc.py` **12/12 OK**，四个锚点数字与作者树逐位相同（BDEF4 `1.5e-08` / `8e-08`、
+chain-hang 帧 0 `0.0815737`、worst `0.293744`、hutao `0.0217592`）。
+（这一轮**没有**在 checkout 树上跑 `tools/test.bat` 的全量：树里还带着别人那 12 条红，跑出来是噪音，不是本票的证据。）
+
+
