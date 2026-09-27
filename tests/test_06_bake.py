@@ -436,9 +436,14 @@ class TestBakeOutputs(unittest.TestCase):
         worst, key = world_max_deviation(a, b)[0]
         self.assertGreater(worst, 1.0,
                            "expected the physics to move a physics bone a lot; got %.3f at %s" % (worst, key))
-        # 同一根骨在帧 0（还没推进）应当一致，差异是随时间长出来的
+        # 同一根骨在帧 0 也**有**物理差异，而且差异是随时间长出来的。
+        # 票 11 收紧（原断言：帧 0 一致 —— 那是票 05 把结果写回 Bone::origin、物理下一帧才可见的偏离）：
+        # 现在帧 k 的产物包含本帧自己的子步，帧 0 因此只该有一帧的量级（实测 0.081648），worst 在末帧。
         self.assertEqual(key[0], 40)
-        self.assertLess(max(abs(x - y) for x, y in zip(a[(0, "棒")], b[(0, "棒")])), 1e-6)
+        frame0 = max(abs(x - y) for x, y in zip(a[(0, "棒")], b[(0, "棒")]))
+        self.assertGreater(frame0, 0.0, "帧 0 的物理差异必须存在：它包含本帧自己的子步")
+        self.assertLess(frame0, 0.2, "帧 0 只该积累一帧的物理：实测 %g" % frame0)
+        self.assertGreater(worst, 5.0 * frame0, "差异必须随时间长出来（帧 0 = %g，worst = %g）" % (frame0, worst))
         # 键的布局两侧相同（物理只改值，不改稠密/稀疏分流）
         self.assertEqual(len(parse_vmd(os.path.join(on_dir, vmd_name(model)))["bones"]),
                          len(parse_vmd(os.path.join(off_dir, vmd_name(model)))["bones"]))

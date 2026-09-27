@@ -491,8 +491,11 @@ Operator make_eval_probe_operator() {
         const CompareResult same = compare_passes(pass1, pass3, static_cast<int>(shift_compare));
         const bool rewound = has_warning(bullets_a->report().warnings, "physics world rewound");
 
-        if (corrupt_rest && !instance.skeleton.bones.empty()) {
-            instance.skeleton.bones[0].origin.x += 1.0f;   // 反证用：产线之外刻意改写静置数据
+        if (corrupt_rest) {
+            // 反证用：产线之外刻意改写**每一根骨**的静置原点（+1）。
+            // 只改一根不够：静置局部偏移是 origin - parent_origin，改父骨会在子骨里抵消掉，
+            // 只有「被改的那根骨自己承载的顶点」才会变；全改才能让这条检查在样机上也必然变红。
+            for (Bone& bone : instance.skeleton.bones) bone.origin.x += 1.0f;
         }
 
         // ---- bind 快照 vs「当场读到的静置数据」（票 07b 与票 11 合流的关键验收点）----
@@ -557,9 +560,11 @@ Operator make_eval_probe_operator() {
                       buffer});
         }
         {
-            char buffer[320];
-            std::snprintf(buffer, sizeof(buffer), "bones=%zu changed=%d max|d|=%.9g%s", bone_count, rest_changed,
-                          rest_worst, corrupt_rest ? " (deliberately corrupted: this MUST fail)" : "");
+            char buffer[400];
+            std::snprintf(buffer, sizeof(buffer),
+                          "bones=%zu changed=%d max|d|=%.9g%s (the corruption bumps every bone by +1 in x)", bone_count,
+                          rest_changed, rest_worst,
+                          corrupt_rest ? "; deliberately corrupted: this MUST fail" : "");
             checks.push_back(Check{"rest data unchanged (Bone::origin is read-only)", rest_changed == 0, buffer});
         }
         {

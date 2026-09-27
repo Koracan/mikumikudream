@@ -129,6 +129,74 @@ def pmx_vertex_positions(path):
     return positions
 
 
+def pmx_bytes_minimal(model_name, bones, vertices):
+    """极小的 PMX 2.0 写出（骨骼 + 顶点 + 1 个材质 + 0 刚体/关节；索引宽度全 1 字节）。
+
+    bones: [(name, parent, (x, y, z))]；vertices: [(position, skin_type, [(bone, weight)...])]，
+    skin_type 0 = BDEF1 / 1 = BDEF2 / 2 = BDEF4。**权重的和写多少就是多少**（样机的 BDEF4 权重和是 1.1，
+    见 test_11 末尾的观测用例），这里刻意只写权重和恰好为 1 的 BDEF1/BDEF2。
+    """
+    def text(value):
+        raw = value.encode("utf-8")
+        return struct.pack("<i", len(raw)) + raw
+
+    out = bytearray()
+    out += b"PMX " + struct.pack("<f", 2.0)
+    out += struct.pack("<B", 8)
+    out += bytes([1, 0, 1, 1, 1, 1, 1, 1])       # utf8 / 无追加 UV / 各索引宽度 = 1
+    for value in (model_name, "", "", ""):
+        out += text(value)
+
+    out += struct.pack("<i", len(vertices))
+    for position, skin_type, weights in vertices:
+        out += struct.pack("<3f", *position)
+        out += struct.pack("<3f", 0.0, 1.0, 0.0)                       # 法线
+        out += struct.pack("<2f", 0.0, 0.0)                            # UV
+        out += struct.pack("<B", skin_type)
+        if skin_type == 0:
+            out += struct.pack("<B", weights[0][0])
+        elif skin_type == 1:
+            out += struct.pack("<BB", weights[0][0], weights[1][0])
+            out += struct.pack("<f", weights[0][1])
+        else:                                                          # BDEF4
+            for i in range(4):
+                out += struct.pack("<B", weights[i][0] if i < len(weights) else 0)
+            for i in range(4):
+                out += struct.pack("<f", weights[i][1] if i < len(weights) else 0.0)
+        out += struct.pack("<f", 0.0)                                  # 边缘缩放
+
+    # 一个三角形（nanoem 拒绝 0 面的模型：NANOEM_STATUS_ERROR_MODEL_FACE_CORRUPTED）。
+    out += struct.pack("<i", 3) + bytes([0, 1, 1])                     # 面索引（顶点数 = 2 时用 0/1 兜一下）
+    out += struct.pack("<i", 0)                                        # 贴图
+    out += struct.pack("<i", 1)                                        # 材质
+    out += text("mat") + text("")
+    out += struct.pack("<4f", 1.0, 1.0, 1.0, 1.0)
+    out += struct.pack("<3f", 0.0, 0.0, 0.0) + struct.pack("<f", 0.0)
+    out += struct.pack("<3f", 0.0, 0.0, 0.0)
+    out += struct.pack("<B", 0)
+    out += struct.pack("<4f", 0.0, 0.0, 0.0, 1.0) + struct.pack("<f", 0.0)
+    out += struct.pack("<BB", 0xFF, 0xFF)
+    out += struct.pack("<B", 0) + struct.pack("<B", 0) + struct.pack("<B", 0xFF) + text("")
+    out += struct.pack("<i", 3)                                        # 材质的面数（索引数）
+
+    out += struct.pack("<i", len(bones))
+    flags = 0x0002 | 0x0004 | 0x0008 | 0x0010                          # 可旋转/可移动/表示/操作可能
+    for name, parent, position in bones:
+        out += text(name) + text("")
+        out += struct.pack("<3f", *position)
+        out += struct.pack("<B", parent & 0xFF if parent >= 0 else 0xFF)
+        out += struct.pack("<i", 0)                                    # 变形层级
+        out += struct.pack("<H", flags)
+        out += struct.pack("<3f", 0.0, 0.0, 0.0)                       # 接続先オフセット（无接続先骨）
+    out += struct.pack("<i", 0)                                        # 形态
+    out += struct.pack("<i", 1)                                        # 表示枠
+    out += text("Root") + text("")
+    out += struct.pack("<B", 1) + struct.pack("<i", 1) + struct.pack("<BB", 0, 0)
+    out += struct.pack("<i", 0)                                        # 刚体
+    out += struct.pack("<i", 0)                                        # 关节
+    return bytes(out)
+
+
 class EvalProbeChainHangTest(unittest.TestCase):
     """幂等性（硬门槛）+ 静置只读 + 姿态通道真的在动（数字全部来自 eval_probe）。"""
 
@@ -140,10 +208,11 @@ class EvalProbeChainHangTest(unittest.TestCase):
 
     def test_all_checks_pass(self):
         names = [check["name"] for check in self.report["checks"]]
-        self.assertEqual(len(names), 7, names)
+        self.assertEqual(len(names), 8, names)
         for check in self.report["checks"]:
             self.assertTrue(check["ok"], check)
-        self.assertIn("[OK] eval_probe: 7 checks passed", self.proc.stdout)
+        self.assertIn("[OK] eval_probe: 8 checks passed", self.proc.stdout)
+        self.assertIn("[OK] skin() bind snapshot equals the live rest data", self.proc.stdout)
 
     def test_same_scene_rerun_from_the_same_start_frame_is_bit_identical(self):
         """第二遍用**全新**步进器：只可能因为「静置数据被改写」而不同（修复前 differing=150/210）。"""
@@ -170,9 +239,21 @@ class EvalProbeChainHangTest(unittest.TestCase):
     def test_pose_channel_is_published_every_frame_and_differs_from_rest(self):
         channel = self.report["pose_channel"]
         self.assertTrue(channel["published_every_frame"], channel)
-        # 姿态（动画）与静置位置的差距：链路末端最大（实测 7.86 = 末节被链式下垂带到很远）。
-        self.assertGreater(channel["max_position_delta_from_rest"], 1.0, channel)
+        # 姿态（动画）与静置世界位置的距离：末端最大（30 帧实测 0.500394），最坏帧必须是最后一帧。
+        self.assertGreater(channel["max_position_delta_from_rest"], 0.3, channel)
         self.assertEqual(channel["worst_bone"], "リンク4", channel)
+        self.assertEqual(channel["worst_frame"], FRAMES - 1, channel)
+
+    def test_skin_bind_snapshot_equals_the_live_rest_data(self):
+        """票 07b 的 bind 快照不再是**承重的绕法**：与「当场读 Bone::origin 重算 bind」逐位相同。
+
+        票 07b 报过：票 05 把 Bone::origin 当回写通道时，不缓存 bind 快照会让物理位移在蒙皮矩阵里
+        自我抵消（帧 0 凭空多出 0.0955）。票 11 让 origin 只读之后，这条检查在链式样机上实测
+        max|delta| = 0（逐位）—— 同一个 0.0955 类的症状不可能再出现（--corrupt_rest 反证见下）。
+        """
+        snapshot = self.report["bind_snapshot"]
+        self.assertTrue(snapshot["checked"], snapshot)
+        self.assertEqual(snapshot["max_vertex_delta"], 0.0, snapshot)
 
 
 class Mode0FollowTest(unittest.TestCase):
@@ -274,9 +355,13 @@ class NegativeControlTest(unittest.TestCase):
     def test_corrupted_rest_control_fails(self):
         proc, report = eval_probe("corrupt", CHAIN, CHAIN_VMD, frames=10, extra=["--corrupt_rest", "1"])
         self.assertNotEqual(proc.returncode, 0, proc.stdout)
+        # 静置未变这条必须红……
         self.assertIn("[FAIL] rest data unchanged", proc.stdout)
-        self.assertEqual(report["rest"]["changed"], 1, report["rest"])
+        self.assertEqual(report["rest"]["changed"], report["rest"]["bones"], report["rest"])
         self.assertEqual(report["rest"]["max_abs_diff"], 1.0, report["rest"])
+        # ……bind 快照那条也必须红：这就是「静置被改写 ⇒ 蒙皮矩阵自我抵消」的机制本身。
+        self.assertIn("[FAIL] skin() bind snapshot equals the live rest data", proc.stdout)
+        self.assertGreater(report["bind_snapshot"]["max_vertex_delta"], 0.0, report["bind_snapshot"])
 
 
 class RestPoseSkinningAnchorTest(unittest.TestCase):
@@ -303,21 +388,47 @@ class RestPoseSkinningAnchorTest(unittest.TestCase):
         self.assertEqual(len(original), len(skinned))
         return max(math.dist(original[i], skinned[i]) for i in range(len(original)))
 
-    def test_rest_pose_skinning_matches_the_pmx_original_vertices(self):
-        worst = self._max_error("chain-hang")
-        print("[INFO] rest-pose skinning vs PMX original vertices (chain-hang): max error = %.6f" % worst)
-        if worst > 1e-4:
-            self.skipTest("known gap (ticket 07b): skin_vertices lacks W*B^-1; measured max error %.6f "
-                          "on chain-hang.pmx -- this assertion starts enforcing itself as soon as 07b lands"
-                          % worst)
-        self.assertLessEqual(worst, 1e-4)
+    def test_synthetic_bdef1_bdef2_rest_pose_equals_the_pmx_original_vertices(self):
+        """本票的真正断言（合成模型，权重和恰为 1）：静置姿态下蒙皮结果 == PMX 原始顶点。
 
-    def test_the_gap_is_not_a_single_vertex_artifact(self):
-        """至少量两个样机：缺口是结构的（每根骨的静置世界矩阵都不是单位阵），不是某一个顶点的怪值。"""
-        worst = self._max_error("collision-pair")
-        print("[INFO] rest-pose skinning vs PMX original vertices (collision-pair): max error = %.6f" % worst)
+        这是票 11 验收里「静置姿态下必须等于 PMX 原始顶点」的那条锚点。它用**自己写的**极小 PMX
+        （BDEF1 + BDEF2，权重和恰好 1）绕开样机的 BDEF4 权重和 1.1 缺陷（见下面的观测用例）。
+        """
+        path = os.path.join(TMP, "t11-synthetic-bdef.pmx")
+        vertices = [
+            ((0.2, 1.0, 0.1), 0, [(1, 1.0)]),                    # BDEF1：只挂 B1
+            ((0.3, 0.5, -0.2), 1, [(0, 0.25), (1, 0.75)]),       # BDEF2：B0 0.25 + B1 0.75
+        ]
+        bones = [("B0", -1, (0.0, 0.0, 0.0)), ("B1", 0, (0.0, 1.0, 0.0))]
+        with open(path, "wb") as handle:
+            handle.write(pmx_bytes_minimal("syn-rest", bones, vertices))
+        vertices_path = os.path.join(TMP, "t11-synthetic-vertices.jsonl")
+        if os.path.exists(vertices_path):
+            os.remove(vertices_path)
+        proc = run_mmdm("dump_bones", "--model", path, "--start", "0", "--end", "0",
+                        "--output", os.path.join(TMP, "t11-synthetic-bones.jsonl"),
+                        "--vertices", vertices_path)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        with open(vertices_path, "r", encoding="utf-8") as handle:
+            skinned = json.loads(handle.readline())["v"]
+        original = [entry[0] for entry in vertices]
+        worst = max(math.dist(original[i], skinned[i]) for i in range(len(original)))
+        print("[INFO] synthetic BDEF1/BDEF2 rest-pose skinning vs PMX original vertices: max error = %.3e" % worst)
+        self.assertLessEqual(worst, 1e-5)
+
+    def test_rest_pose_skinning_on_the_fixtures_observes_the_bdef4_weight_sum(self):
+        """观测：样机（BDEF4 权重和 1.1）静置导出仍比原始顶点大 1.1 倍 —— 残差只由样机缺陷解释。
+
+        票 07b 修好 skin()（缺 W·B⁻¹）之后，四个样机的残差**完全一致**：max 0.028284 / mean 0.008047，
+        正是「BDEF4 的权重和是 1.1」（src/fixtures/fixture_specs.cpp:185-187，tech lead 已归到票 02 的返工）
+        —— 顶点 (0.2, 0.2, 0) 被放大到 (0.22, 0.22, 0)，误差 = 0.1·|p| = 0.02·√2。
+        样机改好之后这条会自己变绿（阈值 1e-4）。
+        """
+        worst = max(self._max_error(name) for name in ("chain-hang", "collision-pair"))
+        print("[INFO] fixture rest-pose skinning residual (BDEF4 weight sum 1.1): max error = %.6f" % worst)
         if worst > 1e-4:
-            self.skipTest("known gap (ticket 07b): measured max error %.6f on collision-pair.pmx" % worst)
+            self.skipTest("fixture defect (ticket 02 rework, not skin()): BDEF4 weight sum is 1.1, so rest-pose "
+                          "export is 1.1x the original vertices; measured max error %.6f" % worst)
         self.assertLessEqual(worst, 1e-4)
 
 
