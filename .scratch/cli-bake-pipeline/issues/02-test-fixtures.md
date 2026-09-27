@@ -263,3 +263,126 @@ H1 的「会停」判据是**相对根骨**的：`relative = |(p[f-1] - p[f]) + 
   如果票 05 更希望"出厂刚好接触、靠初速撞上"，那需要 PMX 2.1 的初始速度（本样机没有），请再派。
 * **已知未证 4／没有 MMD 真机 oracle**：4 份样机改动后的物理性质只在**本工程的 Bullet 2.76 +
   stable profile** 下验过；H2 仍是 NOT_EXECUTED。
+
+## Comments（返工 t02c：样机缺「形态 + 表情枠」，真实 MMD 载入即崩；2026-xx 集成期）
+
+### 现象（用户实测，不是我跑的）
+
+用户在真实 MikuMikuDance 9.32 里逐个载入 `assets/fixtures/*.pmx`：
+
+| 样机 | 用户实测 |
+|---|---|
+| `collision-pair.pmx` / `collision-pair.b.pmx` | **能载入** |
+| `append-chain` / `chain-hang` / `single-body-drop` / `single-joint-pendulum` / `single-leg-ik` | **点击载入 → 模型信息对话框出现 → 点确定 → 几秒无响应 → 退出** |
+| `pmx21-soft-body.pmx` | 弹「PMXファイルのバージョンは2.0しか読み込めません」，点确定**无变化、不崩** |
+
+诊断用的关键现场证据（同样由用户/上级提供）：崩溃发生在**模型信息对话框之后**，也就是版本检查与模型信息段都读过去了，
+崩在「建模型」阶段；`pmx21` 是**另一类**原因（版本 2.1 被拒），不要混进崩溃组。
+
+### 排查过程与结论：**不是写侧的编码缺陷**
+
+写了一个**独立的严格 PMX 解析器**（`tools/pmx_strict_parser.py`，纯 Python，不依赖 nanoem / 不依赖本仓库 C++）：
+只按头部声明的宽度逐段读，要求 ① 解析结束位置**恰好等于**文件长度、② 每个索引 < 对应段元素个数（含交叉引用）、
+③ 计数字段与实际元素个数一致，并对每个宽度槽位按 1/2/4 各试一遍。
+
+结论（**本机实测**）：
+
+* 8 份样机**全部** EOF 精确、引用全在范围内、零错误 —— 即**没有任何一处「声明宽度 ≠ 写入宽度」**。
+  `append-chain.pmx` 里**唯一**依赖 `vertexIndexSize` 的字段就是那 72 个面索引（它没有形态、没有软体），
+  字节逐字节核过：偏移 1291 起是 `00 00 01 00 0c 00 …`（= 0, 1, 12…，小端 u16），完全正确。
+* 「过宽/不按需最小」被证伪：`collision-pair.pmx` 只有 24 顶点却声明 **4** 字节顶点索引（比崩的那 5 份更“过宽”），它是**能载入**的。
+* 同一个解析器在 **3 份真实模型**上同样 EOF 精确：`hutao.pmx` 1276754/1276754、`初音ミク.pmx` 1459049/1459049、
+  `巡音ルカ.pmx` 3139933/3139933。所以「解析器与写侧共享同一个错误信念」的风险很低 —— 布局本身被 MMD 接受过的文件验证过。
+* **全字段对差**（`tools/pmx_field_diff.py --cross`，dump 覆盖每一个字段）：
+  「崩的 5 份组内全一致、能载入的 2 份组内全一致、两组不同」的字段**只有 17 条，而且全部是同一件事**：
+  `n_morphs` 0 vs 1、`n_frames` 1 vs 2，其余 15 条是 `morph0.*` 与 `frame1.*`（表情枠）的展开。
+  **除这 17 条外没有任何其它组间差异**（顶点/面/材质/骨/刚体/关节/六个宽度全一样）。
+* **语义审计**（`tools/pmx_field_diff.py --audit`：骨 parent 自指/成环、根骨 parent=-1、付与链成环、IK 自指、
+  刚体/关节索引与数值、关节 type∈0..5、形态 offset 越界、NaN/Inf、重名、空表示枠、材质面数之和、纹理索引）
+  **8 份全部零红旗**。
+* 旁证：三份真实模型无一例外都有形态，且第 2 个表示枠一定是 `表情`、**元素数恰好等于形态数**
+  （hutao 59/59、初音ミク 19/19、巡音ルカ 39/39）；崩的那 5 份是整套样机里**唯一**「0 形态 + 只有 Root 一个枠」的。
+
+### 根因（由用户实测确认）
+
+**MMD 9.32 要求模型至少有 ≥1 个形态 + 一个 `表情` 表示枠。** 这不是编码缺陷，是**模型内容不完整** ——
+作为「给 MMD 用的模型」，一份没有形态、也没有表情枠的 PMX 是残的。
+
+用户的判定性实测（**用户跑的**）：
+
+```
+append-chain__fix-morphframe.pmx     可载入   （只补 1 个顶点形态 + 1 个 表情 枠，其余一字节不动）
+single-leg-ik__fix-morphframe.pmx    可载入   （同上，带 IK）
+reexport-append-chain.pmx            崩      （无头 Blender 5.2.1 + mmd_tools 4.5.14 导入→原样导出，
+                                               **独立实现**，同样写成 0 形态 + 只有 Root 一个枠）
+```
+
+两个**独立实现**（我们与 mmd_tools）产出同一种崩溃形状，所以这条约束在**模型内容**层面而不是编码层面。
+
+### 修法
+
+`src/fixtures/fixture_specs.cpp`：
+
+1. `add_root_frame(model, with_exp)` 泛化：表情枠按 `model.morphs` **逐个登记**，于是「元素数 == 形态数」是构造性的
+   （调用前必须已经 push 完形态；`collision-pair` 与 `pmx21-soft-body` 的调用顺序已相应调整）。
+2. 新增 `add_test_vertex_morph()`：**有意义**的顶点形态「`テスト押上`」（10 字节 CP932，可被 VMD 引用）——
+   顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05。它同时是「顶点形态在真实 MMD 里怎么表现」的锚点，不是为过 MMD 塞的空壳。
+3. 5 份原本没有形态的样机改成 `add_test_vertex_morph(m); add_root_frame(m, true);`，并在 `notes` 里记账。
+4. `pmx21-soft-body.pmx` **保持 2.1**（它是刻意的版本负例），只把表情枠的元素数补成 == 形态数（2 个：フリップ/インパルス）。
+5. `malformed/**` 的**非法性**不变（它们仍然刻意不合法，生成器仍然断言它们被拒）。
+
+修后 manifest 的变化（**本机实测**，预期之内）：
+
+```
+5 份样机：counts.morphs 0 -> 1, counts.frames 1 -> 2（含 pmx21-soft-body 的 frames 元素数 1 -> 2）
+文件字节：append-chain 1953->2042, chain-hang 3236->3325, single-body-drop 2061->2150,
+          single-joint-pendulum 2187->2276, single-leg-ik 1965->2054, pmx21-soft-body 2941->2944
+collision-pair.pmx / collision-pair.b.pmx / 全部 .vmd：**逐字节未变**（它们本来就有形态 + 表情枠）
+```
+
+### 我打破了别的票的测试：**0 条**
+
+改完样机后本机跑全套：**314 用例全绿**（`Ran 314 tests / OK`）。
+
+基线（同一个二进制、样机还是旧的）本来只有 1 条红：`test_02_fixtures.FixtureGenerationTest.test_committed_assets_match_the_current_code`
+—— 那是「落盘样机 == 当前代码生成」的确定性断言，重新生成后自动转绿。
+
+**为什么会 0 条**（值得记一笔）：票 03 的两条计数断言（`test_03_inspect.py:88/299`）读的是
+`manifest.json` 里的 `counts`/`expected`，而不是硬编码数字，所以样机数字一变它们自动跟着走；
+票 05/06/07b/08 的判据钉的是物理/几何**形状**与相对量，不依赖形态数与表示枠数。
+（对照：t02b 返工时打破了 11 条 —— 那次的改动动到了物理构造本身，这次的改动是纯增量的「补一段 MMD 要求的元数据」。）
+
+### 回归防线（不需要 MMD、进得了 CI）
+
+`tests/test_02_fixtures.py::TestStrictPmxSelfConsistency` 增到 6 条：
+
+1. 8 份样机都能被严格解析器**读到 EOF 恰好**、引用全在范围内；
+2. 每个**被用到**的宽度槽位，只改头部那一个字节必须**读不通**（这条才等价于「声明宽度 == 写入宽度」）；
+3. 负例：内存里把 `append-chain.pmx` 头部第 11 字节 2→4（数据不动）必须被拒；
+4. 生成器的 `malformed/width-mismatch.pmx`、`old-soft-body-width-bug.pmx` 必须被拒；
+5. **`test_every_fixture_has_a_morph_and_an_expression_frame`** —— 每份样机必须有 ≥1 形态、
+   **恰好一个** `表情` 枠、且表情枠元素数 == 形态数（这次事故的形状有了回归防线）；
+6. `test_morphs_are_not_empty_shells_and_their_indices_are_in_range` —— 形态不能是空壳。
+
+第 5 条的负例证据（**本机实测**）：对 `.dsh/ground/old-fixtures/`（用户实测就是崩的那批，返工前字节）跑同一条断言：
+
+```
+FAIL append-chain / chain-hang / single-body-drop / single-joint-pendulum / single-leg-ik   (morphs=0, 表情=MISSING)
+FAIL pmx21-soft-body                                                                       (morphs=2, 表情=1)
+PASS collision-pair / collision-pair.b                                                     (morphs=1, 表情=1)
+=> 6 红 / 2 绿，与用户实测的「6 崩 / 2 可载入」**完全同构**
+```
+
+### 记账：哪些数字是实测的、哪些是别人给的
+
+* **我本机实测**（可用票面里的命令复现）：8 份样机与 3 份真实模型的 EOF 精确性与引用范围；全字段对差的 17 条；
+  语义审计的零红旗；修前/修后文件字节数；修后 manifest 的 counts；314 用例全绿；上面那条 6 红/2 绿的负例；
+  严格解析器对 `malformed/*` 的拒绝理由原文。
+* **用户/上级给的**（我没有 MMD，无法复核）：MMD 9.32 的崩溃形态（「模型信息对话框之后、几秒无响应、退出」）、
+  `pmx21` 的日文报错原文、以及三份候选文件的实测结果（`fix-morphframe` 两份可载入、`reexport-append-chain` 崩）。
+  这三条是**本票根因的唯一直接证据**，我按原样转记。
+* **对不上的数字照实写**：我这边**没有**任何一个实测值等于 `39.23`；本票涉及的实测数字只有文件字节数、
+  counts（形态/表示枠/顶点/面/骨/刚体/关节）、314 用例、以及上面那条 6/2 的红绿分布。
+  `39.23` 若出自别的票（物理/求值读数）不在本票范围内；如果上级手里有它的出处，请补进对应票面，我不改别人的票。
+* **仍未做**：真机 MMD 复核（我没有 MMD）。修后的 8 份样机**尚未**再经用户载入确认 —— 建议把 `assets/fixtures/*.pmx`
+  再走一遍那次实测作为最终验收；`pmx21-soft-body.pmx` 预期仍然弹版本框（那是刻意的）。

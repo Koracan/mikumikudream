@@ -221,6 +221,9 @@ void add_material(io::PmxFile& model, const std::string& name, std::int32_t inde
     model.materials.push_back(m);
 }
 
+// 表示枠：Root（骨 0）+ 可选的 表情 枠。**表情枠的元素数必须等于形态数** ——
+// 真实模型（hutao 59/59、初音ミク 19/19、巡音ルカ 39/39）都是这样，MMD 也从这里建表情面板。
+// 调用前必须已经把该模型的形态全部 push 进 model.morphs（本函数按 model.morphs 逐个登记）。
 void add_root_frame(io::PmxFile& model, bool with_exp) {
     io::PmxFrame root;
     root.name = "Root";
@@ -234,10 +237,12 @@ void add_root_frame(io::PmxFile& model, bool with_exp) {
         io::PmxFrame exp;
         exp.name = "表情";
         exp.special_flag = 1;
-        io::PmxFrameElement me;
-        me.target = 1;
-        me.index = 0;
-        exp.elements.push_back(me);
+        for (std::size_t i = 0; i < model.morphs.size(); ++i) {
+            io::PmxFrameElement me;
+            me.target = 1;
+            me.index = static_cast<std::int32_t>(i);
+            exp.elements.push_back(me);
+        }
         model.frames.push_back(exp);
     }
 }
@@ -248,6 +253,36 @@ io::PmxMorphVertexOffset vtx_offset(std::int32_t index, float x, float y, float 
     o.offset[0] = x; o.offset[1] = y; o.offset[2] = z;
     return o;
 }
+
+// 每一份样机都必须带 >= 1 个形态 + 一个 表情 表示枠（票 02c）。
+//
+// 为什么：真实 MMD 9.32 对「一个形态都没有、也没有 表情 枠」的模型，会在「读完模型信息、
+// 点确定」之后挂住几秒然后退出（在真实 MMD 上实测；mmd_tools 4.5.14 独立导出的同形状文件
+// 一样崩）。三份真实模型无一例外都有形态，且第 2 个表示枠一定是 表情、元素数等于形态数。
+// 这是**模型内容完整性**问题，不是编码问题：我们的字节在同一个位置上完全合法。
+//
+// 形态本身要有意义（不是为过 MMD 塞空壳）：把顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05，
+// 于是它同时是「顶点形态在真实 MMD 里怎么表现」的锚点。名字 10 字节 CP932，能被 VMD 引用。
+constexpr float kFixtureMorphOffset = 0.05f;
+const char* const kFixtureMorphName = "テスト押上";
+
+void add_test_vertex_morph(io::PmxFile& model) {
+    io::PmxMorph morph;
+    morph.name = kFixtureMorphName;
+    morph.name_en = "test-push";
+    morph.category = io::PmxMorphCategory::Other;
+    morph.type = io::PmxMorphType::Vertex;
+    morph.vertex_offsets.push_back(vtx_offset(0, 0.0f, kFixtureMorphOffset, 0.0f));
+    morph.vertex_offsets.push_back(vtx_offset(5, 0.0f, -kFixtureMorphOffset, 0.0f));
+    model.morphs.push_back(morph);
+}
+
+// 形态 + 表情枠 的记账：所有样机共用一条 note，省得漏写。
+const char* const kMorphNote =
+    "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）"
+    "与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个"
+    "表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 "
+    "独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。";
 
 // 真实贝塞尔：默认线性是 (20,20,107,107)，样机里要有非默认曲线（票 02 的验收项）。
 io::VmdBezier curve(std::uint8_t x1, std::uint8_t y1, std::uint8_t x2, std::uint8_t y2) {
@@ -446,7 +481,10 @@ Fixture make_single_body_drop() {
     make_tube(m, 2, 1, 0.2f);
     m.textures.push_back("tex/fixture.png");
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
-    add_root_frame(m, false);
+    // 先建形态，再建表示枠：表情枠的元素是按 model.morphs 逐个登记的。
+    add_test_vertex_morph(m);
+    add_root_frame(m, true);
+    f.notes.push_back(kMorphNote);
     io::PmxRigidBody ground;
     ground.name = "地面";
     ground.name_en = "ground";
@@ -516,7 +554,10 @@ Fixture make_single_joint_pendulum() {
     make_tube(m, 2, 2, 0.2f);
     m.textures.push_back("tex/fixture.png");
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
-    add_root_frame(m, false);
+    // 先建形态，再建表示枠：表情枠的元素是按 model.morphs 逐个登记的。
+    add_test_vertex_morph(m);
+    add_root_frame(m, true);
+    f.notes.push_back(kMorphNote);
     // 静态支点：模式 0（跟随骨骼）+ 质量 0 ⇒ 一个不动的运动学球。没有它，"摆"只是被 P2P
     // 互相钉住的两个自由刚体（修前的形状），重力一来整条一起掉下去。
     io::PmxRigidBody pivot;
@@ -587,7 +628,10 @@ Fixture make_chain_hang() {
     make_tube(m, 2, 5, 0.2f);
     m.textures.push_back("tex/fixture.png");
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
-    add_root_frame(m, false);
+    // 先建形态，再建表示枠：表情枠的元素是按 model.morphs 逐个登记的。
+    add_test_vertex_morph(m);
+    add_root_frame(m, true);
+    f.notes.push_back(kMorphNote);
     io::PmxRigidBody anchor;
     anchor.name = "アンカー";
     anchor.name_en = "anchor";
@@ -694,7 +738,10 @@ Fixture make_single_leg_ik() {
     make_tube(m, 1, 4, 0.2f);
     m.textures.push_back("tex/fixture.png");
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
-    add_root_frame(m, false);
+    // 先建形态，再建表示枠：表情枠的元素是按 model.morphs 逐个登记的。
+    add_test_vertex_morph(m);
+    add_root_frame(m, true);
+    f.notes.push_back(kMorphNote);
     // 让 IK 真的动起来：把 IK 骨往下、往前拖（踝要跟着走）。
     io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "leg_ik"), 30);
     vmd.bone_keys[1].position[0] = 0.1f;
@@ -757,7 +804,10 @@ Fixture make_append_chain() {
     make_tube(m, 1, 4, 0.2f);  // 第 1..4 根骨骼可用（0 是 root）
     m.textures.push_back("tex/fixture.png");
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
-    add_root_frame(m, false);
+    // 先建形态，再建表示枠：表情枠的元素是按 model.morphs 逐个登记的。
+    add_test_vertex_morph(m);
+    add_root_frame(m, true);
+    f.notes.push_back(kMorphNote);
     io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "parent"), 20);
     io::VmdBoneKey long_key = bone_key(long_name, 10, 0.0f, 0.2f, 0.0f);
     long_key.curve[io::kVmdChannelY] = curve(50, 30, 90, 70);
@@ -790,13 +840,14 @@ Fixture make_collision_pair() {
         make_tube(m, 1, 2, 0.2f);
         m.textures.push_back("tex/fixture.png");
         add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
-        add_root_frame(m, true);
+        // 形态必须先于表示枠：表情枠的元素是按 model.morphs 逐个登记的（票 02c 泛化）。
         m.morphs.push_back(io::PmxMorph{});
         m.morphs.back().name = "にっこり";
         m.morphs.back().category = io::PmxMorphCategory::Mouth;
         m.morphs.back().type = io::PmxMorphType::Vertex;
         m.morphs.back().vertex_offsets.push_back(vtx_offset(0, 0.0f, 0.05f, 0.0f));
         m.morphs.back().vertex_offsets.push_back(vtx_offset(5, 0.0f, -0.05f, 0.0f));
+        add_root_frame(m, true);
         io::PmxRigidBody anchor;
         anchor.name = "アンカー";
         anchor.bone_index = 1;
@@ -892,14 +943,7 @@ Fixture make_pmx21_soft_body() {
     make_tube(m, 1, 2, 0.3f);
     m.textures.push_back("tex/fixture.png");
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
-    m.frames.push_back(io::PmxFrame{});
-    m.frames.back().name = "Root";
-    m.frames.back().special_flag = 1;
-    m.frames.back().elements.push_back(io::PmxFrameElement{0, 0});
-    m.frames.push_back(io::PmxFrame{});
-    m.frames.back().name = "表情";
-    m.frames.back().special_flag = 1;
-    m.frames.back().elements.push_back(io::PmxFrameElement{1, 1});
+    // 表示枠放到两个形态都建好之后：表情枠的元素是按 model.morphs 逐个登记的（票 02c 泛化）。
     io::PmxRigidBody anchor;
     anchor.name = "アンカー";
     anchor.bone_index = 1;
@@ -927,6 +971,10 @@ Fixture make_pmx21_soft_body() {
     offset.torque[1] = 0.5f;
     impulse.impulse_offsets.push_back(offset);  // 2.1 的 Impulse
     m.morphs.push_back(impulse);
+    add_root_frame(m, true);  // Root + 表情（2 个元素 == 2 个形态）
+    f.notes.push_back("票 02c：表情 表示枠的元素数补成 == 形态数（フリップ / インパルス 2 个）。"
+                      "真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框"
+                      "之后挂住几秒然后退出；2.1 本身仍然被 MMD 按版本拒绝（这份样机就是那个负例）。");
     io::PmxSoftBody soft;
     soft.name = "軟体";
     soft.name_en = "soft";
