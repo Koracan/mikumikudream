@@ -517,6 +517,56 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
         broken1[11] = 1  # 同一份负例换一种错法
         self.assertFalse(self.strict.parse(bytes(broken1), "append-chain.pmx@wrong-width-1").ok)
 
+    def test_every_fixture_has_a_morph_and_an_expression_frame(self):
+        """票 02c：每份样机都必须有 >= 1 个形态 + 一个 表情 表示枠（元素数 == 形态数）。
+
+        为什么（真实 MMD 实测）：MMD 9.32 对「一个形态都没有、也没有 表情 枠」的模型，会在
+        读完模型信息、点确定之后**挂住几秒然后退出**。两个独立实现（我们与 mmd_tools 4.5.14）
+        写出同形状的文件都会崩；补一个顶点形态 + 一个 表情 枠之后立刻能载入。
+        三份真实模型（hutao 59/59、初音ミク 19/19、巡音ルカ 39/39）无一例外都是这个形状。
+
+        这是**模型内容完整性**问题，不是编码问题 —— MMD 本身进不了 CI，但这条能进。
+        """
+        for name in ALL_PMX:
+            rel = name + ".pmx"
+            _data, parsed = self.parse_committed(rel)
+            n_morphs = parsed.counts.get("morphs", 0)
+            self.assertGreaterEqual(
+                n_morphs, 1,
+                "%s 没有任何形态 —— 真实 MMD 会在模型信息对话框之后挂住并退出（票 02c 实测）" % rel)
+
+            frames = parsed.extra.get("frames", [])
+            expression = [f for f in frames if f["name"] == "表情"]
+            self.assertEqual(
+                1, len(expression),
+                "%s 必须恰好有一个 表情 表示枠（真实模型都有），实际 frames=%s" % (rel, frames))
+            self.assertEqual(
+                n_morphs, expression[0]["count"],
+                "%s 的 表情 枠元素数 %d != 形态数 %d（真实模型恒等）"
+                % (rel, expression[0]["count"], n_morphs))
+
+    def test_morphs_are_not_empty_shells_and_their_indices_are_in_range(self):
+        """形态不能是空壳：每个形态都要真的有 offset；顶点类 offset 的索引要在范围内。
+
+        注意 pmx21-soft-body 的形态是 Flip / Impulse（2.1 特性，刻意这么造的），
+        它们没有顶点 offset —— 所以这里按「每个形态至少有 1 个 offset」判，
+        而不是按「必须有顶点 offset」判。
+        """
+        for name in ALL_PMX:
+            rel = name + ".pmx"
+            _data, parsed = self.parse_committed(rel)
+            morphs = parsed.extra.get("morphs", [])
+            self.assertTrue(morphs, rel)
+            for morph in morphs:
+                self.assertGreaterEqual(
+                    morph["count"], 1,
+                    "%s 的形态 %r 一个 offset 都没有（空壳）" % (rel, morph["name"]))
+            for ref in parsed.refs:
+                if ref.section == "morphs" and ref.field.endswith(".vertex"):
+                    self.assertGreaterEqual(ref.value, 0, rel)
+                    self.assertLess(ref.value, parsed.counts["vertices"],
+                                    "%s 的 %s 顶点索引越界" % (rel, ref.label))
+
     def test_generator_malformed_width_samples_are_rejected(self):
         """生成器造的两份「宽度不一致」畸变样本，严格解析器同样必须拒。"""
         for rel in ("malformed/width-mismatch.pmx", "malformed/old-soft-body-width-bug.pmx"):
