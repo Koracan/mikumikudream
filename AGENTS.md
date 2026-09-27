@@ -1,6 +1,6 @@
 # AGENTS.md
 
-MikuMikuDream: MikuMikuDance 的现代重实现。
+MikuMikuDream: MikuMikuDance 的编辑、预览、烘焙管线，GUI + CLI。
 
 ## Agent skills
 
@@ -11,4 +11,3 @@ Issues live as markdown files under `.scratch/<feature>/` in this repo. See `doc
 ### Domain docs
 
 Single-context: `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
-
