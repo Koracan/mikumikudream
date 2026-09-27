@@ -19,6 +19,8 @@
 * **自造样机**：`assets/fixtures/chain-hang.pmx` + `assets/fixtures/chain-hang.vmd`
   （由 `mmdm generate_fixtures` 生成；不含任何受作者 EULA 限制的第三方模型）。
 * 真解释器：`C:/Users/korac/AppData/Local/Programs/Python/Python314/python.exe`（PATH 上的 `python` 是坏的 shim）。
+* （**只有**要采顶点级真值时才需要）带 `get_vertex*` 的 MMDBridge（`d3d9.cpp:840-861`）。
+  老版本没有这三个函数：采集器会 WARN，并把顶点模式自动降级为不采 —— **骨骼采集不受影响**。
 
 ## 1. 安装采集脚本
 
@@ -52,6 +54,59 @@
 平移在摊平后的 12/13/14）**转置**成我们 `dump_bones` 的布局（平移在 3/7/11）。
 不转置两侧就不同构，比较器会读出完全不同的平移。
 
+### 顶点模式（可选；默认关）
+
+MMDBridge 除了骨骼矩阵，还暴露**顶点级** API（签名照抄源码，不是猜的）：
+
+| API | 源码 | 返回 |
+|---|---|---|
+| `get_vertex_buffer_size()` | `D:/Koracan/source/cpp/mmdbridge/src/d3d9/d3d9.cpp:840-843` | `size_t`：本帧 finish 的**顶点缓冲**个数 |
+| `get_vertex_size(buf)` | `:845-848` | `size_t`：第 buf 个缓冲里的顶点数 |
+| `get_vertex(buf, vpos)` | `:850-861` | `std::vector<float>`（pybind 绑成 `VectorFloat`，`:1583`）：3 个 float = 世界坐标 (x, y, z) |
+
+pybind 注册点 `:1513-1515`；官方样例的用法就是双层循环（`package/MikuMikuDance_v932x64/mmdbridge_scripts/other_scripts/mmdbridge_obj_general.py:53-56`）。
+
+★ **`buf` 的索引空间**：它是 `finish_buffer_list` 的**下标**（本帧 finish 的顶点缓冲的绘制顺序），
+**不是** `get_object_*` 的模型实例序号（`d3d9.cpp:840-843` + `bridge_parameter.cpp:5-20`）。
+所以顶点产物里**每行都带 `buffer`**，配置也用 `vertex_buffers` 单独指定；`objects` 对顶点模式不适用。
+> 三个函数都**不需要**先 bind 模型实例：`at` 就是上面那个缓冲下标，取的是**当前这一帧**已经 finish 的缓冲。
+> 和骨骼级一样，必须在 **AVI 导出期间**的逐帧回调里调用（`d3d9.cpp:2425-2501`）才有数据；
+> 下标越界或缓冲不存在时 `render_buffer()` 返回一个**空缓冲**（`bridge_parameter.cpp:5-20`），
+> Python 侧表现为 `get_vertex_size(buf) == 0`（不是崩溃）。顶点是**一次一个**取的（`get_vertex(buf, vpos)` 返回 3 个 float）。
+
+顶点坐标已经是**变形之后**的世界坐标，所以**与 `matrix_layout` 的转置无关**。
+
+配置（在 `mmd_oracle_collect.config.json` 里加这两把键）：
+
+```json
+{
+  "vertices": [0, 5],
+  "vertex_buffers": "all"
+}
+```
+
+* `vertices`：`"none"`（**默认**）/ `"all"` / `[顶点索引, ...]`。默认 `none` = 与旧行为**逐字节相同**：
+  不产生顶点文件、`provenance.json` 里也**没有任何**顶点字段。
+* `vertex_buffers`：`"all"`（默认）或 `[缓冲序号, ...]`，只在 `vertices != "none"` 时生效。
+* 产物：额外一份 `oracle.vertices.jsonl`，每行 `{"frame":N,"buffer":B,"vertex":K,"p":[x,y,z]}`
+  （`p` = 世界坐标）；`provenance.json` 里多一个 `vertices` 块（mode / buffers / indices / file / samples）。
+
+**体积警告**：`"all"` 是**逐帧全顶点**。`hutao.pmx` 18609 顶点 × 121 帧 ≈ **225 万行**、几百 MB，
+而且 MMD 里逐顶点调用 Python 很慢。建议：
+
+1. 先只导 **1 帧**（StartFrame = EndFrame = 关心的那一帧）确认 `buffer` / `vertex` 编号对得上
+   （例如形态实验里要看的那两个顶点）；
+2. 再把 `vertices` 收窄成**关心的索引列表**（必要时配 `vertex_buffers`），只跑需要的帧区间。
+
+**两类真值，各判各的**（选哪一类取决于要回答的问题）：
+
+| 真值 | 采什么 | 能判什么 | 看不见什么 |
+|---|---|---|---|
+| 骨骼级 `oracle.jsonl` | 每帧逐骨世界矩阵 | 物理振幅/衰减/主频、骨骼 FK/IK 结果 | **顶点蒙皮**（SDEF、顶点形变） |
+| 顶点级 `oracle.vertices.jsonl` | 每帧逐顶点世界坐标 | **蒙皮/形变**（SDEF 的 C/R0/R1 补正、形态 key 的位移量） | 骨骼通道（要骨级就另采一份） |
+
+顶点模式**默认关**，就是为了不动已经发布过的采集流程与已有记账（见 `assets/oracle/README.md` 的适用域一节）。
+
 ## 3. 在 MMD 里采集
 
 1. 打开 MMD，载入 `assets/fixtures/chain-hang.pmx`，再把 `chain-hang.vmd` 拖到模型上；
@@ -73,6 +128,7 @@
   执行时间、`manual_step: true`、矩阵布局、探测到的 MMD 可执行文件名与哈希。
 * 选了多个模型实例时，每个实例一个 `oracle.obj<N>.jsonl`（骨名/序号会在实例间撞车，
   所以多实例不合并到一个文件里）。单实例时额外复制一份 `oracle.jsonl`。
+* （只在配置了 `vertices` 时）`oracle.vertices.jsonl` —— 逐帧逐顶点的世界坐标，见上面「顶点模式」。
 
 ## 4. 记账
 
@@ -109,5 +165,9 @@
 | AVI 导出期间什么都不发生 | ScriptCallSetting 没勾 / ScriptName 没选 | 插件设置里改 |
 | 弹框提示 ExportFPS != 30 | 采集器要求逐 MMD 帧 | 把 ExportFPS 改成 30 |
 | 没有写出任何文件，只有一行 warning | `objects` 没有对应实例（`get_object_size()` 不符） | 先在 MMD 里载入样机；或把 `objects` 改成 `"all"` |
+| 顶点文件没出现 | `vertices` 还是默认 `"none"` | 把 `vertices` 设成 `"all"` 或 `[索引...]` |
+| 顶点模式被跳过，只有一行 warning | 这个 MMDBridge 没有 `get_vertex*`（老版本） | 升级 MMDBridge，或只用骨骼级真值 |
+| 顶点文件巨大 / 导得很慢 | `vertices = "all"` 是逐帧全顶点 | 收窄成 `[索引...]`，并只跑需要的帧 |
+| 顶点行的 `buffer` 和模型实例序号对不上 | `buffer` 是**顶点缓冲**下标，不是模型实例序号 | 见「顶点模式」小节：先导 1 帧确认编号 |
 | `h2_compare.py` 说对齐不到共同帧 | 骨名不同 / 帧号整体偏移 | `--key idx`、`--shift`、`--bone-index` |
 | 报告里 H2 显示 not executed | `h2.json` 不存在或 `h2_executed=false` | 正常，说明还没采；按本文档采完即可 |
