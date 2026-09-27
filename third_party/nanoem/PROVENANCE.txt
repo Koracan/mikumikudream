@@ -1,0 +1,103 @@
+vendored nanoem 溯源（PROVENANCE）
+================================
+上游 URL        : https://github.com/hkrn/nanoem
+上游 commit     : 30acffaa29f5d2eb9e997d69418f2e4b97b5894f
+许可证          : MIT（third_party/nanoem/LICENSE.MIT）
+复制日期        : 2026-09-28
+复制方式        : git -C <上游 clone> archive 30acffaa29f5d2eb9e997d69418f2e4b97b5894f nanoem  (tar -x)
+复制了哪些路径  : 上游 nanoem/ 子目录全部 63 个文件 -> third_party/nanoem/vendor/nanoem/
+                  上游仓库根 LICENSE.MIT / LICENSE.md -> third_party/nanoem/
+排除了哪些路径  : emapp/ sapp/ sandbox/ win32/ glfw/ rust/ docs/ macos/ cpp.hint Doxyfile
+                  以及上游仓库根 CMakeLists.txt 与 cmake/**
+排除原因        : emapp/ 是 MPL-2.0（文件级 copyleft，不进本仓库，ADR-0002 只作行为参考）；
+                  sapp/sandbox/win32/glfw/macos 与本项目的无头读侧无关；根 CMakeLists.txt 会把
+                  emapp/sapp 一起 add_subdirectory。缺少的父作用域函数由我们自己的
+                  third_party/nanoem/cmake/nanoem_glue.cmake 提供。
+未复制 LICENSE.MPL：MPL-2.0 覆盖的是未复制的 emapp/，仓库里不出现它的副本。
+
+configure 开关  : -DNANOEM_MINIMAL=ON -DNANOEM_ENABLE_BULLET=OFF -DNANOEM_ENABLE_NMD=OFF
+                  （另关 QT/ICU/OPENMP/LTO/FUZZER/TEST，另开 MUTABLE/DOCUMENT/JSON）
+
+逐字节证明
+----------
+第三方 vendoring 的逐字节断言必须在「从版本库 checkout 出来的树」上做（plan §7）。
+本目录的 .gitattributes 第一行是 `* -text`，防止 core.autocrlf=true 在提交/检出时把
+vendored 文件改写换行（票 01 在 vendored Bullet 上踩过：21 个文件被归一化成 LF）。
+
+证明方式（把 <repo> 换成任意一棵 checkout 出来的树，包括 git worktree add --detach 出来的）：
+  <python314> <repo>/tools/verify_nanoem_vendor.py
+该脚本执行 `git -C <上游 clone> archive <sha> nanoem LICENSE.MIT LICENSE.md`，把归档里的**字节**
+与 <repo>/third_party/nanoem/ 下的文件逐个比对，并报告 MISSING / DIFFER / EXTRA。
+实测结论：见票 03 的 Comments（作者树与 checkout 树各跑过一次，均 VERDICT 逐字节一致）。
+
+文件清单与 sha256（相对 third_party/nanoem/；共 69 个文件）
+-------------------------------------------------------------------------
+705fd4d6451a31d36b3df7de96f83f30ac976c9b4a6d1e51671d8e2f33e2d0da         8  .gitattributes
+7036ce6724028b02bbb8f17765b7a2e49b3f8b531093de7f2a20dc9d4c249560      4187  CMakeLists.txt
+4b5a6584f84f1f49b9e43440674d1b85817172cfa3a41fda91e625b443acc037      1060  LICENSE.MIT
+bb379cc488b532eb9acb6706d771811718ed8967dcf6a3e5e0f9783a5b1eb2e9       185  LICENSE.md
+6d7e02cc488db0bb304626aa5a639a534adceea6ea1eaaaf1abfb3d62aa719af      4865  README.md
+0ba3950ddbd997d42b551c760d219ca39306f893c08c33c6483efc81b8675ca7      1731  cmake/nanoem_glue.cmake
+638ae6c53e3b5e0d08bbcc6bfdd253014b8da56057f624ba9e3b6bc01e91a1c7     12051  vendor/nanoem/CMakeLists.txt
+f4ac1fc5df841fabf29c2945a9002c072539dbefdabdafca4e9eaaac3b075694      9263  vendor/nanoem/ext/cfstring.c
+44ec90db9b2b417bdc17b07e84bf84f1601b0f829966a7b02512bbdd5add3a0e      1068  vendor/nanoem/ext/cfstring.h
+64f10a5b5d49d209e5da07f2525bae4ec8461934757a1fd7c716775eec718699     41214  vendor/nanoem/ext/converter.c
+339b0365cfed5668498814a5538aed6d42b8c37c92ec7a0b6c389a87f11a2f27      1577  vendor/nanoem/ext/converter.h
+15511548ef81270fb7650db630c3ecb3f4eeae21f92cf199d660811e1a68b09a    317816  vendor/nanoem/ext/document.c
+e31d9be070940ca4ac6f52a5a55efdcd869c5f0f6d5f7e41b79b4de683820e93    141486  vendor/nanoem/ext/document.h
+a0b64d7004f677e57c2c115031b6a5de2bf16c177afbe6e9a201c30356bf124d     27670  vendor/nanoem/ext/document_p.h
+07d1bd939059dcebd420a0d94f194fa625f15ec380593e17eaba8a31874556fb     11961  vendor/nanoem/ext/emscripten.cc
+49b7d51d70e8e63bb5deba522fa9d61fd63d6d2a6b4af0ff9e8af2e637fa7357      1180  vendor/nanoem/ext/emscripten.h
+4fc751ec5f0b57d2209bc06c63f92d99cc57d8ec21aff6bf503efb0b1dbb573d     14180  vendor/nanoem/ext/icu.c
+d506aff1a1eaa432da58e02668e84fe7eee5ede14f770d57c0169926b2755667      1258  vendor/nanoem/ext/icu.h
+90dfce7f75e83b67b7bd1967cac7ff1d785341fe02614326ee369e51c5d93cbe     30277  vendor/nanoem/ext/json.c
+a645a086ad602040d2b1e67999b6592c4c12b04cd6b2ce55ff943495a6ee40e0      2671  vendor/nanoem/ext/json.h
+de11f916158693f4c5c12a12ab3bf3aa4b992b19dbb2733831a3824ee8411413     13618  vendor/nanoem/ext/mbwc.c
+c3db6fb1c6f050c04861e6a2d8630448848a7bb8a359de477053a174a3a61e83      1172  vendor/nanoem/ext/mbwc.h
+ba8c8b6cd4549c87279bd0feca4fec2d6df98dae01cbf48a7b404c9e107123d5    111457  vendor/nanoem/ext/motion.c
+838f886d9fcd2cdf7c88ae8f70c7413a5bc2e93ccfc9327989444d46cdd46949      1809  vendor/nanoem/ext/motion.h
+ff0148ff4d632461a52a3bd3edf9a784e19a30e7f62b0c061c4df15894758985    134055  vendor/nanoem/ext/motion.pb-c.c
+a4dd008076320f01862586b3ab18f57988dd2b88e3c32c546be1c47f90f13b72     58624  vendor/nanoem/ext/motion.pb-c.h
+395e2987e8c678ab6416dec70b8d004f3f4284650192567aa3f5d109d48259f6    404195  vendor/nanoem/ext/mutable.c
+36343e73e639a4e042cb8c5a92693a70ede339d56856d970a18a4910211a74d3    198983  vendor/nanoem/ext/mutable.h
+51346abde98080a2f06e76c58060299a41d4af0af35a2e26dd8f46f51d5d3308     23294  vendor/nanoem/ext/mutable_p.h
+216de8767083b2a8163fd3b55ffa813b4f80718bcadd62f678dd0b4e0ad203f9     61341  vendor/nanoem/ext/parson/parson.c
+3e918b8a2e62a7f3708ed9483378ec639f1b487f47f21f083c9bb3ec5864fd66     10821  vendor/nanoem/ext/parson/parson.h
+c4ff9dac8579de04fc65531738faa4966ea0c38db4898a9ec44cb570419596e5     26613  vendor/nanoem/ext/physics.h
+51f7dc72431ceb65f00ae7adde7b73c190e767c3bf78777b2e3c9b52d16b31d7     70274  vendor/nanoem/ext/physics_bullet.cc
+99bc9c68ed5a33db07b982c34bcb6c0452812fca597885adb68bb024f38ffd7a     10087  vendor/nanoem/ext/qt.cc
+6380987d3c3566a9266b40a3634897379080813abeb08cfe077026ad9da37901      1022  vendor/nanoem/ext/qt.h
+2beda205e40fe40f24af2ffca9cd91f57f28a130c92eca32c32682cd73e59d37      2244  vendor/nanoem/fuzz/common.h
+1e9f416337753bd1c11f7be0828d96bfdd3a8e5430912f18025c1bf20859feb8      1480  vendor/nanoem/fuzz/fuzz_document.cc
+948be04604383bd9cfc802bb661aa5c4145693bc9c206f3f32cb72aa77e3a6a6       567  vendor/nanoem/fuzz/fuzz_model_pmd.cc
+505126d7af9fd3b2bb9d687987c06154b2d4f86dc1a8d938c6ce3d20ff056424       567  vendor/nanoem/fuzz/fuzz_model_pmx.cc
+916b7c4c9b85353c0ec816c42627cc485c59a3bc0ca3426f9018dc7014bb5852       577  vendor/nanoem/fuzz/fuzz_motion_nmd.cc
+9271b883d3c7f62fef502988d10f3d31166ae28bd6cf4ce7b870cf79fef79a9e       577  vendor/nanoem/fuzz/fuzz_motion_vmd.cc
+41e778a9b0d79addccb83263667533ff2af81a8836da7edc6160dfade150968a     21224  vendor/nanoem/khash.h
+b16d18c98462d51ef8147f19b7290230e5099a76110ad7e9c18c6703142cf818    293333  vendor/nanoem/nanoem.c
+3db8a1614a46e40d7d125d9d58c2ef15270a7ebae55daf7bca0d99d3b1e9f7e0    172227  vendor/nanoem/nanoem.h
+ba881ae0fa580b79383d3aa7fa6eef61485163174b6ed9d0f75be11a6d834044     57207  vendor/nanoem/nanoem_p.h
+318bc905b169ba0f6658415e0c26afb4313e901d722df11605fe4755407abf7f      5493  vendor/nanoem/proto/motion.proto
+d95054d27683b00443085ed7b2f91f42ee0aecbec2cedcdbf2a1af87c4b9e648     13026  vendor/nanoem/test/accessory_keyframe.cc
+f9cc38dd3f7c0c1648f347b008fca347e29715a86f206d7d60f0376c98b550f5     16133  vendor/nanoem/test/bone.cc
+365b35ac102fde72f90ef5b42b13c949371921f2bee463eab284555bfc425401     11970  vendor/nanoem/test/bone_keyframe.cc
+d08b5470820e54358e996136a23795932be2410c30bca8fb0ba5687868a3bd28      6865  vendor/nanoem/test/buffer.cc
+7ba1c4b8df26edda3f51b8b7108d372cf6c87a5dead8fc9c4883a36ef801088d     11908  vendor/nanoem/test/camera_keyframe.cc
+732102627f20a97e0038420deec6121f64fe273c4dd7e5983119a0dfc99dd1c7     36716  vendor/nanoem/test/common.cc
+3a946634ad1fea31a6057cd07a93a62c793ed887c3abfefd9517aa5e1f0f57e8     12814  vendor/nanoem/test/common.h
+6f3513d65161add133f66e343fd4e666ea1bb358da4f14219df73e96b8b1f885      6393  vendor/nanoem/test/constraint.cc
+0dc2497b5a1513ca0a0e229838b0ef94d6515c467e9e6660da57d6d049e383c5     16401  vendor/nanoem/test/document.cc
+f4e3a348b72ca2dd69c0d6f3b8df56895d6826794bdfc86ac7de9b25d9529e13     10811  vendor/nanoem/test/joint.cc
+b2817f36044fdc88048ea18763f57ff112b4aff393c7e9b86f25063aac1ec44b      8142  vendor/nanoem/test/label.cc
+f5c831c4366e68b55ac6493ba7d95cb737a8d0f7f10cf189c3534b7c89bd4f50      7530  vendor/nanoem/test/light_keyframe.cc
+6ee5014dec292241ea575fa7d46a865ff05cac7618bb1c13879cdf1a98458849     17827  vendor/nanoem/test/material.cc
+7c9706b004e7b13ebacce22bcb74a33828072e32d91f5d454b81af2ab8bb3327      5365  vendor/nanoem/test/model.cc
+2bfbd6c14a82473a81d6d9d7b1afdf3ae8e562da05364b01f7bcefab92773b0e     23894  vendor/nanoem/test/model_keyframe.cc
+f0da4914b929cc490f6e9872900d750f303be1b723aac6b80d30335edb5e6cf2     32889  vendor/nanoem/test/morph.cc
+a306425911f71eb2e842f947d5aac0ecaab4762924718246321fc0625579fb39      7863  vendor/nanoem/test/morph_keyframe.cc
+8b04049f746e0084851f26afea4a012baf38289eecff0dc0d984f719bdfc69f0      8261  vendor/nanoem/test/motion.cc
+779dc21f23c9f823a69b1c6afa80218240c75c147cf0cf5530ac32397b06e245     11012  vendor/nanoem/test/rigid_body.cc
+4a14ab3eb61be0bb95ae92ef201d473dc42e875f1af74989bd87e31d7d47d157      7480  vendor/nanoem/test/self_shadow_keyframe.cc
+16fe1ca04be9d0a9c9e65c58ad6863855cffda665119669641d958f992a30552      3414  vendor/nanoem/test/texture.cc
+185f70c52c27c50361b1430ce27bf1c92682c432f4c3ce6343f2b57e53ba8486     19115  vendor/nanoem/test/vertex.cc
+5250716210bf23c8749f64dd67676116d8d75230032655bfde2b4f76ce66acec       199  vendor/nanoem/version.c.in
