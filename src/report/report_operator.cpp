@@ -17,6 +17,7 @@
 // 届时接到同一个算子的 --artifacts/--output 上。
 #include "io/json_writer.h"
 #include "operators/registry.h"
+#include "report/compose.h"
 #include "report/manifest.h"
 
 #include <cstdio>
@@ -62,6 +63,19 @@ std::vector<std::string> split_csv(const std::string& text) {
         start = comma + 1;
     }
     return parts;
+}
+
+std::vector<std::string> split_lines(const std::string& text) {
+    std::vector<std::string> lines;
+    std::size_t start = 0;
+    while (start <= text.size()) {
+        const std::size_t nl = text.find('\n', start);
+        const std::string line = text.substr(start, nl == std::string::npos ? std::string::npos : nl - start);
+        if (!line.empty()) lines.push_back(line);
+        if (nl == std::string::npos) break;
+        start = nl + 1;
+    }
+    return lines;
 }
 
 bool parse_int_text(const std::string& text, long long* out) {
@@ -240,6 +254,11 @@ Operator make_report_operator() {
         {"manifest", false, true, "print a human-readable summary of this manifest.json"},
         {"verify", false, true,
          "re-hash every input/output of this manifest.json; any mismatch -> non-zero exit code"},
+        {"compose", false, true,
+         "compose one manifest.json covering the whole pipeline out of the manifests written by the upstream "
+         "operators (--from <a.json[,b.json...]>); entry paths are rewritten relative to the new manifest's own "
+         "directory and every entry is re-hashed"},
+        {"from", false, true, "comma-separated upstream manifest.json files (or directories holding manifest.json)"},
         {"write-manifest", false, true,
          "write a manifest.json describing --inputs/--outputs (CLI front end for report/manifest.h; "
          "tickets 06/07 call the C++ API directly)"},
@@ -281,10 +300,12 @@ Operator make_report_operator() {
         std::vector<std::string> modes;
         if (has("manifest")) modes.push_back("manifest");
         if (has("verify")) modes.push_back("verify");
+        if (has("compose")) modes.push_back("compose");
         if (has("write-manifest")) modes.push_back("write-manifest");
         if (modes.size() != 1) {
             const std::string message =
-                "report needs exactly one of --manifest <path>, --verify <path>, --write-manifest <path> (got " +
+                "report needs exactly one of --manifest <path>, --verify <path>, --compose <out.json>, "
+                "--write-manifest <path> (got " +
                 std::to_string(modes.size()) + ")";
             push_fail(result, json_mode, message);
             if (json_mode) push_json_failure(result, modes.empty() ? "none" : modes.front(), message);
@@ -378,6 +399,112 @@ Operator make_report_operator() {
                 }
             }
             result.ok = ok;
+            return result;
+        }
+
+        // ------------------------------------------------------------------
+        // --compose <out.json>：把上游（bake / export_abc 各自写的）manifest 合成一份
+        // ------------------------------------------------------------------
+        if (mode == "compose") {
+            const std::string path = get("compose");
+            ComposeOptions options;
+            options.output_path = path;
+            options.sources = has("from") ? split_csv(get("from")) : std::vector<std::string>();
+            if (!has("from")) {
+                const std::string message = "--compose needs --from <a.json[,b.json...]> (the manifests written by the "
+                                            "upstream operators); a manifest that lists no upstream is not traceable";
+                push_fail(result, json_mode, message);
+                if (json_mode) push_json_failure(result, mode, message);
+                return result;
+            }
+            std::string entry_error;
+            if (has("inputs") && !parse_artifacts(get("inputs"), "inputs", &options.extra_inputs, &entry_error)) {
+                push_fail(result, json_mode, entry_error);
+                if (json_mode) push_json_failure(result, mode, entry_error);
+                return result;
+            }
+            if (has("outputs") && !parse_artifacts(get("outputs"), "outputs", &options.extra_outputs, &entry_error)) {
+                push_fail(result, json_mode, entry_error);
+                if (json_mode) push_json_failure(result, mode, entry_error);
+                return result;
+            }
+            if (has("operators")) options.extra_operators = split_csv(get("operators"));
+            bool stamp = false;
+            if (has("stamp") && !parse_bool_text(get("stamp"), &stamp)) {
+                const std::string message = "--stamp expects 1 or 0, got '" + get("stamp") + "'";
+                push_fail(result, json_mode, message);
+                if (json_mode) push_json_failure(result, mode, message);
+                return result;
+            }
+            options.stamp = stamp;
+
+            std::string compose_error;
+            std::string compose_info;
+            if (!compose_manifest(options, &compose_error, &compose_info)) {
+                push_fail(result, json_mode, compose_error);
+                if (json_mode) push_json_failure(result, mode, compose_error);
+                return result;
+            }
+            for (const std::string& line : split_lines(compose_info)) {
+                result.log.push_back(log_line(LogLevel::Info, line));
+            }
+
+            // 合成完**立刻自校验**：新 manifest 里的路径是相对它自己的目录写的，所以从任何 cwd 都该通过。
+            // 不通过说明路径重定位写错了 —— 那就不能对外声称"这份 manifest 可用"。
+            std::vector<VerifyIssue> issues;
+            std::string verify_error;
+            Manifest composed;
+            std::string read_error;
+            if (!read_manifest(path, &composed, &read_error)) {
+                push_fail(result, json_mode, "compose wrote '" + path + "' but it cannot be read back: " + read_error);
+                if (json_mode) push_json_failure(result, mode, read_error);
+                return result;
+            }
+            const bool verified = verify_manifest(path, &issues, &verify_error);
+            long long written_bytes = 0;
+            std::string stat_error;
+            file_bytes(path, &written_bytes, &stat_error);
+            const std::string digest = sha256_file(path, &verify_error);
+
+            if (json_mode) {
+                std::string output = "{\"schema\":\"mmdm.report/1\",\"mode\":\"compose\",\"ok\":" +
+                                     std::string(verified ? "true" : "false") + ",\"manifest_path\":" +
+                                     json::quote(path) + ",\"manifest_bytes\":" + json::integer(written_bytes) +
+                                     ",\"manifest_sha256\":" + json::quote(digest) + ",\"inputs\":" +
+                                     json::integer(static_cast<long long>(composed.inputs.size())) +
+                                     ",\"outputs\":" + json::integer(static_cast<long long>(composed.outputs.size())) +
+                                     ",\"operators\":" + json::integer(static_cast<long long>(composed.operators.size())) +
+                                     ",\"verify\":{\"entries_checked\":" +
+                                     json::integer(static_cast<long long>(composed.inputs.size() + composed.outputs.size())) +
+                                     ",\"entries_failed\":" + json::integer(static_cast<long long>(issues.size())) +
+                                     "},\"problems\":[";
+                for (std::size_t i = 0; i < issues.size(); ++i) {
+                    if (i != 0) output += ",";
+                    output += "{\"entry\":" + json::quote(issues[i].entry) + ",\"role\":" + json::quote(issues[i].role) +
+                              ",\"path\":" + json::quote(issues[i].path) + ",\"message\":" +
+                              json::quote(issues[i].message) + "}";
+                }
+                output += "]}";
+                result.log.push_back(output);
+                if (!verified) std::cerr << log_line(LogLevel::Fail, verify_error) << std::endl;
+            } else {
+                if (verified) {
+                    char buffer[512];
+                    std::snprintf(buffer, sizeof(buffer),
+                                  "report --compose: %s (schema %s, %lld bytes) self-verify PASS (%zu entries)",
+                                  path.c_str(), composed.schema.c_str(), written_bytes,
+                                  composed.inputs.size() + composed.outputs.size());
+                    result.log.push_back(log_line(LogLevel::Ok, buffer));
+                } else {
+                    result.log.push_back(log_line(LogLevel::Fail, verify_error));
+                    for (const VerifyIssue& issue : issues) {
+                        result.log.push_back(log_line(LogLevel::Fail, issue.entry + " role=" + issue.role + " " +
+                                                                         issue.path + ": " + issue.message));
+                    }
+                    std::cerr << log_line(LogLevel::Fail, verify_error) << std::endl;
+                }
+            }
+            result.ok = verified;
             return result;
         }
 
