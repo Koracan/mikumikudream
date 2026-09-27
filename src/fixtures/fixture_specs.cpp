@@ -262,7 +262,64 @@ io::VmdBoneKey bone_key(const std::string& name, std::uint32_t frame, float x, f
     return key;
 }
 
-// 每个样机都带一份动作：骨骼键 + 相机键 + IK 开关键，覆盖 VMD 的几类字段。
+// 相机轨：帧号稀疏（0 / 中段 / 末帧）、位置与旋转都有变化、距离与视野角用非默认值
+// （-40.0 / 45），6 条插值曲线不全是默认值 —— 这样读侧可以对相机段做**逐字段**断言，
+// 而不是只数个数（票 03 的实测缺口：手上四份 VMD 的相机键数都是 0）。
+void add_camera_track(io::VmdFile& vmd, std::uint32_t last_frame) {
+    io::VmdCameraKey first;
+    first.frame = 0;
+    first.distance = -25.0f;
+    first.position[0] = 0.0f;
+    first.position[1] = 8.0f;
+    first.position[2] = 0.0f;
+    first.rotation[0] = 0.1f;
+    first.rotation[1] = 0.0f;
+    first.rotation[2] = 0.0f;
+    first.fov_degrees = 30;
+    for (int c = 0; c < 6; ++c) first.curve[c] = curve(20, 20, 107, 107);
+    first.curve[io::kVmdCameraDistance] = curve(12, 44, 88, 100);
+    vmd.camera_keys.push_back(first);
+
+    const std::uint32_t mid = last_frame >= 2 ? last_frame / 2 : last_frame;
+    io::VmdCameraKey middle;
+    middle.frame = mid;
+    middle.distance = -40.0f;  // 非默认距离
+    middle.position[0] = 5.5f;
+    middle.position[1] = 3.0f;
+    middle.position[2] = -12.0f;
+    middle.rotation[0] = 0.25f;
+    middle.rotation[1] = 0.75f;
+    middle.rotation[2] = -0.05f;
+    middle.fov_degrees = 45;  // 非默认视野角
+    // 相机插值块是 6 条曲线 x 4 字节（与骨骼的 64 字节滑动块结构不同）：这里让 5 条非默认。
+    middle.curve[0] = curve(8, 12, 96, 100);
+    middle.curve[1] = curve(30, 5, 118, 90);
+    middle.curve[2] = curve(20, 20, 107, 107);
+    middle.curve[3] = curve(64, 8, 95, 96);
+    middle.curve[4] = curve(12, 44, 88, 100);
+    middle.curve[5] = curve(100, 2, 8, 120);
+    vmd.camera_keys.push_back(middle);
+
+    io::VmdCameraKey last;
+    last.frame = last_frame;
+    last.distance = -18.5f;
+    last.position[0] = -4.0f;
+    last.position[1] = 1.5f;
+    last.position[2] = 6.0f;
+    last.rotation[0] = -0.15f;
+    last.rotation[1] = -0.35f;
+    last.rotation[2] = 0.05f;
+    last.fov_degrees = 22;
+    last.curve[0] = curve(20, 20, 107, 107);
+    last.curve[1] = curve(20, 20, 107, 107);
+    last.curve[2] = curve(40, 60, 60, 40);
+    last.curve[3] = curve(20, 20, 107, 107);
+    last.curve[4] = curve(126, 1, 1, 126);
+    last.curve[5] = curve(20, 20, 107, 107);
+    vmd.camera_keys.push_back(last);
+}
+
+// 每个样机都带一份动作：骨骼键 + 相机轨 + IK 开关键，覆盖 VMD 的几类字段。
 io::VmdFile make_basic_motion(const std::string& model_name, const std::string& bone, std::uint32_t last_frame) {
     io::VmdFile vmd;
     vmd.version = 2;
@@ -278,14 +335,7 @@ io::VmdFile make_basic_motion(const std::string& model_name, const std::string& 
     k1.rotation[0] = 0.25881905f;
     k1.rotation[3] = 0.96592583f;
     vmd.bone_keys.push_back(k1);
-    io::VmdCameraKey cam;
-    cam.frame = 0;
-    cam.distance = -25.0f;
-    cam.position[1] = 8.0f;
-    cam.fov_degrees = 30;
-    for (int c = 0; c < 6; ++c) cam.curve[c] = curve(20, 20, 107, 107);
-    cam.curve[io::kVmdCameraDistance] = curve(12, 44, 88, 100);
-    vmd.camera_keys.push_back(cam);
+    add_camera_track(vmd, last_frame);
     io::VmdIkKey ik;
     ik.frame = 0;
     ik.visible = true;
@@ -537,6 +587,21 @@ Fixture make_single_leg_ik() {
     vmd.bone_keys[1].position[0] = 0.1f;
     vmd.bone_keys[1].position[1] = -0.3f;
     vmd.bone_keys[1].position[2] = 0.25f;
+    // 票 06 要写「帧 0 的 IK 关闭键」：这份样机就提供「帧 0 关 → 帧 15 开 → 帧 30 关」。
+    std::vector<io::VmdIkKey> ik_keys;
+    io::VmdIkKey off_at_zero = vmd.ik_keys[0];
+    off_at_zero.frame = 0;
+    off_at_zero.ik_enables[0].enabled = false;  // 帧 0：IK 关
+    ik_keys.push_back(off_at_zero);
+    io::VmdIkKey on_mid = off_at_zero;
+    on_mid.frame = 15;
+    on_mid.ik_enables[0].enabled = true;        // 帧 15：IK 开
+    ik_keys.push_back(on_mid);
+    io::VmdIkKey off_at_end = vmd.ik_keys[1];
+    off_at_end.frame = 30;
+    off_at_end.ik_enables[0].enabled = false;   // 帧 30：IK 关
+    ik_keys.push_back(off_at_end);
+    vmd.ik_keys = ik_keys;
     f.vmd = vmd;
     return f;
 }

@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import shutil
+import struct
 import subprocess
 import unittest
 
@@ -29,7 +30,13 @@ FIXTURES = [
     "collision-pair",
     "pmx21-soft-body",
 ]
-MALFORMED = ["truncated-bone.pmx", "bad-bone-ref.pmx", "bad-vmd-counts.vmd"]
+MALFORMED = [
+    "truncated-bone.pmx",
+    "bad-bone-ref.pmx",
+    "width-mismatch.pmx",
+    "old-soft-body-width-bug.pmx",
+    "bad-vmd-counts.vmd",
+]
 
 
 def run_generate(out_dir):
@@ -44,6 +51,50 @@ def run_generate(out_dir):
 def read_bytes(path):
     with open(path, "rb") as handle:
         return handle.read()
+
+
+def read_vmd_tracks(path):
+    """按字节解析 VMD 的各段（独立于 C++ 校验器的最小实现，用于逐字段断言相机轨与 IK 键）。
+
+    骨骼键 111 字节 / 形态键 23 字节 / 相机键 61 字节 / IK 条目 21 字节。
+    """
+    data = read_bytes(path)
+    assert data[:25] == b"Vocaloid Motion Data 0002", path
+    off = 50
+    for size in (111, 23):  # 骨骼键、形态键
+        count = int.from_bytes(data[off:off + 4], "little")
+        off += 4 + count * size
+    camera_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4
+    cameras = []
+    for _ in range(camera_count):
+        cameras.append({
+            "frame": int.from_bytes(data[off:off + 4], "little"),
+            "distance": struct.unpack_from("<f", data, off + 4)[0],
+            "position": struct.unpack_from("<3f", data, off + 8),
+            "rotation": struct.unpack_from("<3f", data, off + 20),
+            "interp": bytes(data[off + 32:off + 56]),
+            "fov": int.from_bytes(data[off + 56:off + 60], "little", signed=True),
+        })
+        off += 61
+    light_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4 + light_count * 28
+    off += 4  # 自阴影段（本工具不产生）
+    ik_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4
+    ik_keys = []
+    for _ in range(ik_count):
+        frame = int.from_bytes(data[off:off + 4], "little")
+        visible = data[off + 4] != 0
+        entries = int.from_bytes(data[off + 5:off + 9], "little")
+        off += 9
+        enables = []
+        for _ in range(entries):
+            name = data[off:off + 15].split(b"\x00")[0].decode("cp932", "replace")
+            enables.append((name, data[off + 20] != 0))
+            off += 21
+        ik_keys.append({"frame": frame, "visible": visible, "enables": enables})
+    return cameras, ik_keys, off, len(data)
 
 
 class FixtureGenerationTest(unittest.TestCase):
@@ -135,6 +186,40 @@ class FixtureGenerationTest(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(self.out_a, rel)), "manifest 提到的畸变文件不存在")
             self.assertIn(entry["expected"], ("parse-error", "semantic-problem"))
             self.assertTrue(entry["observed"])
+
+    def test_camera_track_has_real_keyframes(self):
+        cameras, _ik, consumed, total = read_vmd_tracks(os.path.join(self.out_a, "collision-pair.vmd"))
+        self.assertEqual(consumed, total, "相机段之后的字节没有对上")
+        self.assertEqual([c["frame"] for c in cameras], [0, 15, 30], "相机帧号不是稀疏分布")
+        self.assertTrue(any(abs(c["distance"] + 40.0) < 1e-5 for c in cameras), "没有非默认距离 -40.0")
+        self.assertTrue(any(c["fov"] == 45 for c in cameras), "没有非默认视野角 45")
+        self.assertGreater(len({c["position"] for c in cameras}), 1, "相机位置没有变化")
+        self.assertGreater(len({c["rotation"] for c in cameras}), 1, "相机旋转没有变化")
+        default_block = bytes([20, 20, 107, 107] * 6)
+        self.assertTrue(any(c["interp"] != default_block for c in cameras), "相机插值块全是默认值")
+
+    def test_ik_toggle_track_in_every_vmd(self):
+        cameras, ik_keys, consumed, total = read_vmd_tracks(os.path.join(self.out_a, "single-leg-ik.vmd"))
+        del cameras
+        self.assertEqual(consumed, total)
+        self.assertEqual([k["frame"] for k in ik_keys], [0, 15, 30])
+        self.assertFalse(ik_keys[0]["enables"][0][1], "帧 0 的 IK 键必须是关闭的（票 06 的烘焙要写这个形状）")
+        self.assertTrue(ik_keys[1]["enables"][0][1])
+        self.assertFalse(ik_keys[2]["enables"][0][1])
+        for name in FIXTURES:
+            _cameras, keys, consumed2, total2 = read_vmd_tracks(os.path.join(self.out_a, name + ".vmd"))
+            self.assertEqual(consumed2, total2, name + ".vmd 没有被完整读完")
+            self.assertTrue(keys, name + ".vmd 里没有 IK 开关键")
+
+    def test_manifest_lists_key_frames(self):
+        manifest = json.loads(read_bytes(os.path.join(self.out_a, "manifest.json")).decode("utf-8"))
+        vmd = {e["path"].rsplit("/", 1)[1]: e for e in manifest["fixtures"] if e["kind"] == "vmd"}
+        self.assertEqual(vmd["collision-pair.vmd"]["key_frames"]["camera"], [0, 15, 30])
+        self.assertEqual(vmd["single-leg-ik.vmd"]["key_frames"]["ik"], [0, 15, 30])
+        for name in FIXTURES:
+            entry = vmd[name + ".vmd"]
+            self.assertTrue(entry["key_frames"]["camera"], name + ".vmd 的 manifest 没写相机帧")
+            self.assertTrue(entry["key_frames"]["ik"], name + ".vmd 的 manifest 没写 IK 帧")
 
     @staticmethod
     def _tree(root):
