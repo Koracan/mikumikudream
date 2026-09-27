@@ -416,20 +416,19 @@ class RestPoseSkinningAnchorTest(unittest.TestCase):
         print("[INFO] synthetic BDEF1/BDEF2 rest-pose skinning vs PMX original vertices: max error = %.3e" % worst)
         self.assertLessEqual(worst, 1e-5)
 
-    def test_rest_pose_skinning_on_the_fixtures_observes_the_bdef4_weight_sum(self):
-        """观测：样机（BDEF4 权重和 1.1）静置导出仍比原始顶点大 1.1 倍 —— 残差只由样机缺陷解释。
+    def test_rest_pose_skinning_on_the_fixtures_matches_the_asset_vertices(self):
+        """**真断言**：样机静置姿态导出顶点 == PMX 原始顶点（阈值 1e-5）。
 
-        票 07b 修好 skin()（缺 W·B⁻¹）之后，四个样机的残差**完全一致**：max 0.028284 / mean 0.008047，
-        正是「BDEF4 的权重和是 1.1」（src/fixtures/fixture_specs.cpp:185-187，tech lead 已归到票 02 的返工）
-        —— 顶点 (0.2, 0.2, 0) 被放大到 (0.22, 0.22, 0)，误差 = 0.1·|p| = 0.02·√2。
-        样机改好之后这条会自己变绿（阈值 1e-4）。
+        历史（有交接价值）：票 07b 修好 skin()（缺 W·B⁻¹）之后，四个样机的残差曾经**完全一致**地偏大
+        （max 0.028284 / mean 0.008047），成因是**样机自身**的「BDEF4 权重和是 1.1」
+        （src/fixtures/fixture_specs.cpp:185-187）—— 顶点 (0.2, 0.2, 0) 被放大成 (0.22, 0.22, 0)，误差 = 0.1·|p|。
+        当时这条是**观测**（超 1e-4 就 skip，理由写明"是样机缺陷、不是 skin()"）。
+        票 02 第 ② 项把权重和改回 1 之后，它**按设计自己变成了真断言**：残差 max 2e-08 / mean 0。
+        这就是「受控数据上断言、被污染数据上观测」这套双轨设计按预期闭合的样子。
         """
         worst = max(self._max_error(name) for name in ("chain-hang", "collision-pair"))
-        print("[INFO] fixture rest-pose skinning residual (BDEF4 weight sum 1.1): max error = %.6f" % worst)
-        if worst > 1e-4:
-            self.skipTest("fixture defect (ticket 02 rework, not skin()): BDEF4 weight sum is 1.1, so rest-pose "
-                          "export is 1.1x the original vertices; measured max error %.6f" % worst)
-        self.assertLessEqual(worst, 1e-4)
+        print("[INFO] fixture rest-pose skinning residual (BDEF4 weight sum = 1): max error = %.6e" % worst)
+        self.assertLessEqual(worst, 1e-5)
 
 
 if __name__ == "__main__":
