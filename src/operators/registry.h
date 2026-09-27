@@ -61,6 +61,9 @@ private:
 // 静态初始化期注册用；返回值只用于让 const 变量有初值。
 bool add_operator(const Operator& op);
 
+// 按参数表校验：未声明的 key、缺必需参数都算错误。返回空串 = 通过。
+std::string validate_params(const Operator& op, const Params& params);
+
 // ---- 内置算子工厂（各票在自己的 .cpp 里实现并注册）----
 Operator make_version_operator();
 

@@ -9,6 +9,9 @@ set "VCVARS=C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\B
 set "CMAKE=C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
 set "NINJA=C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe"
 
+rem Embedded CPython prefix (plan section 4: the PATH python is a broken mise shim).
+if not defined MMDM_PYTHON_ROOT set "MMDM_PYTHON_ROOT=C:\Users\korac\AppData\Local\Programs\Python\Python314"
+
 if not exist "%VCVARS%" goto :no_vcvars
 if not exist "%CMAKE%" goto :no_cmake
 if not exist "%NINJA%" goto :no_cmake
@@ -19,7 +22,7 @@ where cl.exe >nul 2>nul
 if errorlevel 1 goto :no_vcvars
 
 echo [INFO] configure %ROOT% -^> %BUILD_DIR%
-"%CMAKE%" -S "%ROOT%" -B "%BUILD_DIR%" -G Ninja -DCMAKE_MAKE_PROGRAM="%NINJA%" -DCMAKE_BUILD_TYPE=Release %*
+"%CMAKE%" -S "%ROOT%" -B "%BUILD_DIR%" -G Ninja -DCMAKE_MAKE_PROGRAM="%NINJA%" -DCMAKE_BUILD_TYPE=Release -DPython3_ROOT_DIR="%MMDM_PYTHON_ROOT%" -DMMDM_PYTHON_ROOT="%MMDM_PYTHON_ROOT%" %*
 if errorlevel 1 goto :configure_failed
 
 echo [INFO] build

@@ -81,8 +81,10 @@ class PhysicsSelftestTest(unittest.TestCase):
         out = p.stdout + p.stderr
         self.assertEqual(p.returncode, 0, out)
         self.assertNotIn("[FAIL]", out)
-        # 子步数 N 必须写出来（plan §6：N 进报告）
-        self.assertIn("N=180", out)
+        # 子步数 N 与总步数必须写出来（plan §6：N 进报告）
+        self.assertIn("N=2", out)
+        self.assertIn("steps=180", out)
+        self.assertIn("dt=1/(30*2)", out)
         # 五条以上断言全绿
         self.assertGreaterEqual(out.count("[OK]"), 5)
         # 链接进来的必须是 2.76，且越界阻尼被夹取
@@ -90,17 +92,24 @@ class PhysicsSelftestTest(unittest.TestCase):
         self.assertIn("clamped to 1.0", out)
         self.assertIn("half height", out)
 
-    def test_substeps_parameter_is_honoured(self):
-        p = run_mmdm("physics_selftest", "--substeps", "300")
-        out = p.stdout + p.stderr
-        self.assertEqual(p.returncode, 0, out)
-        self.assertIn("N=300", out)
-        self.assertNotIn("[FAIL]", out)
+    def test_substeps_is_per_frame_and_every_value_stays_green(self):
+        # --substeps N = 每帧子步数：dt = 1/(30*N)，模拟时长固定 90 帧，总步数 = 90*N。
+        for n in (1, 2, 4):
+            with self.subTest(substeps=n):
+                p = run_mmdm("physics_selftest", "--substeps", str(n))
+                out = p.stdout + p.stderr
+                self.assertEqual(p.returncode, 0, out)
+                self.assertIn("N=%d" % n, out)
+                self.assertIn("steps=%d" % (90 * n), out)
+                self.assertIn("dt=1/(30*%d)" % n, out)
+                self.assertNotIn("[FAIL]", out)
 
     def test_bad_substeps_exits_nonzero(self):
-        p = run_mmdm("physics_selftest", "--substeps", "abc")
-        self.assertNotEqual(p.returncode, 0)
-        self.assertIn("[FAIL]", p.stdout + p.stderr)
+        for bad in ("abc", "0", "-1", "65", "1.5"):
+            with self.subTest(substeps=bad):
+                p = run_mmdm("physics_selftest", "--substeps", bad)
+                self.assertNotEqual(p.returncode, 0)
+                self.assertIn("[FAIL]", p.stdout + p.stderr)
 
     def test_unknown_profile_warns_but_still_passes(self):
         # 具名 profile 是票 05 的产物；本票要给 WARN 但正常跑完。
@@ -108,13 +117,129 @@ class PhysicsSelftestTest(unittest.TestCase):
         out = p.stdout + p.stderr
         self.assertEqual(p.returncode, 0, out)
         self.assertIn("[WARN]", out)
-        self.assertIn("N=180", out)
+        # 必须说清是「未知 profile → 回退内置默认」，票 05 会换成真的 profile 文件
+        self.assertIn("unknown profile 'does-not-exist-yet'", out)
+        self.assertIn("falling back to the builtin default", out)
+        self.assertIn("steps=180", out)
 
     def test_builtin_profile_runs(self):
         p = run_mmdm("physics_selftest", "--profile", "builtin")
         out = p.stdout + p.stderr
         self.assertEqual(p.returncode, 0, out)
         self.assertNotIn("[FAIL]", out)
+
+
+class BatchPythonTest(unittest.TestCase):
+    """mmdm -b --python script.py：嵌入 CPython 驱动算子（plan §6、issue 01 验收项）。
+
+    脚本写在 build/test-tmp/ 下：不依赖 %TEMP%（运行期环境为空），也不会污染仓库。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp")
+        os.makedirs(cls.tmp, exist_ok=True)
+
+    def write_script(self, name, body):
+        path = os.path.join(self.tmp, name)
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(body)
+        return path
+
+    def test_successful_script_exits_zero(self):
+        script = self.write_script("ok_script.py", """\
+import json
+import mmdm
+import sys
+
+# json 是纯 Python 模块：能 import 就说明编译期写死的解释器 home 真的生效了。
+print("JSON", json.dumps({"ok": True}, sort_keys=True))
+result = mmdm.execute_operator("version")
+assert result["ok"] is True, result
+assert result["operator"] == "version"
+assert any("BT_BULLET_VERSION=276" in line for line in result["log"]), result["log"]
+print("SCRIPT_OK")
+print("ARGV", sys.argv[1:])
+""")
+        p = run_mmdm("-b", "--python", script, "--", "hello", "world")
+        out = p.stdout + p.stderr
+        self.assertEqual(p.returncode, 0, out)
+        self.assertIn("SCRIPT_OK", p.stdout)
+        self.assertIn("JSON {\"ok\": true}", p.stdout)
+        self.assertIn("ARGV ['hello', 'world']", p.stdout)
+
+    def test_script_can_drive_an_operator_with_params(self):
+        script = self.write_script("params_script.py", """\
+import mmdm
+
+result = mmdm.execute_operator("physics_selftest", substeps="4", profile="builtin")
+assert result["ok"] is True, result
+assert any("steps=360" in line for line in result["log"]), result["log"]
+print("PARAMS_OK")
+""")
+        p = run_mmdm("-b", "--python", script)
+        out = p.stdout + p.stderr
+        self.assertEqual(p.returncode, 0, out)
+        self.assertIn("PARAMS_OK", p.stdout)
+
+    def test_failing_assertion_exits_nonzero_with_traceback_on_stderr(self):
+        script = self.write_script("bad_script.py", """\
+assert 1 == 2, "deliberate failure"
+""")
+        p = run_mmdm("-b", "--python", script)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("Traceback", p.stderr)
+        self.assertIn("deliberate failure", p.stderr)
+
+    def test_unknown_operator_raises(self):
+        script = self.write_script("unknown_op.py", """\
+import mmdm
+
+mmdm.execute_operator("no_such_operator")
+""")
+        p = run_mmdm("-b", "--python", script)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("KeyError", p.stderr)
+
+    def test_failed_operator_raises_runtime_error_with_result(self):
+        # 非法参数让算子返回 ok=false（而不是参数校验异常）-> 按约定抛 RuntimeError，result 挂在异常上。
+        script = self.write_script("failed_op.py", """\
+import mmdm
+
+try:
+    mmdm.execute_operator("physics_selftest", substeps="0")
+except RuntimeError as exc:
+    assert exc.result["ok"] is False, exc.result
+    assert any("[FAIL]" in line for line in exc.result["log"]), exc.result["log"]
+    print("CAUGHT_OK")
+else:
+    raise SystemExit("expected RuntimeError")
+""")
+        p = run_mmdm("-b", "--python", script)
+        out = p.stdout + p.stderr
+        self.assertEqual(p.returncode, 0, out)
+        self.assertIn("CAUGHT_OK", p.stdout)
+
+    def test_invoke_operator_is_not_available_headless(self):
+        script = self.write_script("invoke_op.py", """\
+import mmdm
+
+mmdm.invoke_operator("version")
+""")
+        p = run_mmdm("-b", "--python", script)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("NotImplementedError", p.stderr)
+
+    def test_missing_script_exits_nonzero(self):
+        missing = os.path.join(self.tmp, "definitely-missing.py")
+        p = run_mmdm("-b", "--python", missing)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("[FAIL]", p.stderr + p.stdout)
+
+    def test_batch_requires_python_option(self):
+        p = run_mmdm("-b")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("--python", p.stderr + p.stdout)
 
 
 if __name__ == "__main__":

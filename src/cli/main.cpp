@@ -1,5 +1,6 @@
 // MikuMikuDream CLI：算子的前端。将来 GUI 调的是同一批算子。
 // 无头路径只走 Operator::execute（ADR-0007）。
+#include "cli/embedded_python.h"
 #include "operators/registry.h"
 
 #include <iostream>
@@ -15,6 +16,7 @@ void print_usage(std::ostream& os) {
           "  mmdm --version                        same as the 'version' operator\n"
           "  mmdm --help\n"
           "  mmdm <operator> [--key value ...]     run an operator (pure parameters)\n"
+          "  mmdm -b --python script.py [-- args]  batch mode: run a script with the embedded CPython\n"
           "\n";
     const auto& registry = mmdm::Registry::instance();
     os << "operators:\n";
@@ -71,20 +73,10 @@ int run_operator(const std::string& name, const mmdm::Params& params) {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Info, "run 'mmdm --help' to list operators") << "\n";
         return 2;
     }
-    // 参数表里没声明的 key 一律拒绝：拼错的参数不该被静默忽略。
-    for (const auto& kv : params) {
-        bool declared = false;
-        for (const auto& spec : op->params) declared = declared || spec.name == kv.first;
-        if (!declared) {
-            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "operator '" + name + "' has no parameter --" + kv.first) << "\n";
-            return 2;
-        }
-    }
-    for (const auto& spec : op->params) {
-        if (spec.required && params.count(spec.name) == 0) {
-            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "operator '" + name + "' requires --" + spec.name) << "\n";
-            return 2;
-        }
+    // 参数表里没声明的 key 一律拒绝（校验逻辑与 Python 模块共用）
+    if (const std::string problem = mmdm::validate_params(*op, params); !problem.empty()) {
+        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, problem) << "\n";
+        return 2;
     }
     if (!op->execute) {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "operator '" + name + "' has no headless execute()") << "\n";
@@ -97,6 +89,35 @@ int run_operator(const std::string& name, const mmdm::Params& params) {
 }
 
 }  // namespace
+
+// 批处理模式：mmdm -b --python script.py [-- args...]
+int run_batch(const std::vector<std::string>& args) {
+    std::string script;
+    std::vector<std::string> script_args;
+    std::size_t i = 1;
+    for (; i < args.size(); ++i) {
+        if (args[i] == "--") {
+            ++i;
+            break;
+        }
+        if (args[i] == "--python") {
+            if (i + 1 >= args.size()) {
+                std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "--python needs a script path") << "\n";
+                return 2;
+            }
+            script = args[++i];
+        } else {
+            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown option for -b: " + args[i]) << "\n";
+            return 2;
+        }
+    }
+    for (; i < args.size(); ++i) script_args.push_back(args[i]);
+    if (script.empty()) {
+        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "-b requires --python <script.py>") << "\n";
+        return 2;
+    }
+    return mmdm::run_python_script(script, script_args);
+}
 
 int main(int argc, char** argv) {
     const std::vector<std::string> args(argv + 1, argv + argc);
@@ -115,6 +136,9 @@ int main(int argc, char** argv) {
             return 2;
         }
         return run_operator("version", mmdm::Params{});
+    }
+    if (first == "-b" || first == "--batch") {
+        return run_batch(args);
     }
     if (!first.empty() && first[0] == '-') {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown global option: " + first) << "\n";

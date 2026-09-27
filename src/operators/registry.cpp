@@ -41,4 +41,18 @@ bool add_operator(const Operator& op) {
     return Registry::instance().add(op);
 }
 
+std::string validate_params(const Operator& op, const Params& params) {
+    for (const auto& kv : params) {
+        bool declared = false;
+        for (const auto& spec : op.params) declared = declared || spec.name == kv.first;
+        // 拼错的参数不该被静默忽略。
+        if (!declared) return "operator '" + op.name + "' has no parameter --" + kv.first;
+    }
+    for (const auto& spec : op.params) {
+        if (spec.required && params.count(spec.name) == 0)
+            return "operator '" + op.name + "' requires --" + spec.name;
+    }
+    return {};
+}
+
 }  // namespace mmdm
