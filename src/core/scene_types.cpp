@@ -55,6 +55,19 @@ const char* rigid_body_mode_name(RigidBodyMode mode) {
     }
 }
 
+const char* joint_type_name(JointType type) {
+    switch (type) {
+    case JointType::Spring6Dof: return "spring-6dof";
+    case JointType::Dof6: return "dof6";
+    case JointType::P2P: return "p2p";
+    case JointType::ConeTwist: return "cone-twist";
+    case JointType::Slider: return "slider";
+    case JointType::Hinge: return "hinge";
+    case JointType::Unknown:
+    default: return "unknown";
+    }
+}
+
 const char* rigid_body_shape_name(RigidBodyShape shape) {
     switch (shape) {
     case RigidBodyShape::Sphere: return "sphere";

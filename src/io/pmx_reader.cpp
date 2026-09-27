@@ -486,9 +486,21 @@ void convert_joints(nanoem_unicode_string_factory_t* factory, nanoem_model_t* mo
         joint.angular_upper_limit = to_vec3(nanoemModelJointGetAngularUpperLimit(source));
         joint.linear_stiffness = to_vec3(nanoemModelJointGetLinearStiffness(source));
         joint.angular_stiffness = to_vec3(nanoemModelJointGetAngularStiffness(source));
-        joint.type = nanoemModelJointGetType(source) == NANOEM_MODEL_JOINT_TYPE_GENERIC_6DOF_SPRING_CONSTRAINT
-                         ? JointType::Spring6Dof
-                         : JointType::Unknown;
+        // nanoem 把 PMX 的关节类型字节保真存着（nanoem.c 里按字节 switch，0..5 都接），所以这里也保真：
+        // 先留原始字节，再做语义解读。**不允许静默变成 Unknown**（票 05 会照这个字段接物理）。
+        const int joint_type_byte = static_cast<int>(nanoemModelJointGetType(source));
+        joint.type_byte = joint_type_byte;
+        switch (joint_type_byte) {
+        case NANOEM_MODEL_JOINT_TYPE_GENERIC_6DOF_SPRING_CONSTRAINT: joint.type = JointType::Spring6Dof; break;
+        case NANOEM_MODEL_JOINT_TYPE_GENERIC_6DOF_CONSTRAINT: joint.type = JointType::Dof6; break;
+        case NANOEM_MODEL_JOINT_TYPE_POINT2POINT_CONSTRAINT: joint.type = JointType::P2P; break;
+        case NANOEM_MODEL_JOINT_TYPE_CONE_TWIST_CONSTRAINT: joint.type = JointType::ConeTwist; break;
+        case NANOEM_MODEL_JOINT_TYPE_SLIDER_CONSTRAINT: joint.type = JointType::Slider; break;
+        case NANOEM_MODEL_JOINT_TYPE_HINGE_CONSTRAINT: joint.type = JointType::Hinge; break;
+        default:
+            joint.type = JointType::Unknown;
+            break;
+        }
     }
 }
 
@@ -716,6 +728,32 @@ void collect_warnings(ModelInstance& out) {
                  "PMX 2.1 impulse morph '" + morph.name +
                      "': this build does not apply physics impulses from morphs, so the driven rigid bodies are not "
                      "pushed");
+    }
+    // 关节类型：本版只求值 6DOF 弹簧。别的类型必须说出来 + 说后果（CONTEXT.md/§5 的纪律：不静默降级）。
+    shown = 0;
+    std::size_t joint_total = 0;
+    for (std::size_t i = 0; i < out.joints.size(); i++) {
+        const Joint& joint = out.joints[i];
+        if (joint.type == JointType::Spring6Dof) continue;
+        joint_total++;
+        if (shown >= kMaxPerKind) continue;
+        shown++;
+        if (joint.type == JointType::Unknown) {
+            out.warn("joint.type_unknown",
+                     "joint '" + joint.name + "' declares type byte " + std::to_string(joint.type_byte) +
+                         ", which is outside the PMX range 0..5: this build cannot construct it, so the constraint is "
+                         "dropped and the two rigid bodies it links move independently");
+        } else {
+            out.warn("joint.type_not_evaluated",
+                     "joint '" + joint.name + "' is a " + joint_type_name(joint.type) + " (" +
+                         std::to_string(joint.type_byte) +
+                         ") constraint, but this build only evaluates 6DOF spring joints (type 0): the constraint is "
+                         "kept in the scene model but has no effect, so the two rigid bodies it links fall freely");
+        }
+    }
+    if (joint_total > kMaxPerKind) {
+        out.warn("joint.type_not_evaluated.truncated",
+                 std::to_string(joint_total - kMaxPerKind) + " more joints use a type this build does not evaluate");
     }
     shown = 0;
     std::size_t external_total = 0;
