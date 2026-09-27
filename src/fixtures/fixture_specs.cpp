@@ -1,0 +1,790 @@
+// 测试样机生成器（票 02，t02c）。
+//
+// 一条命令生成整套极小样机（PMX + VMD）、三份字段级畸变样本、manifest.json 与 README 表格。
+// 生成后立刻用 src/fixtures/probe.cpp 的**独立字节校验器**读回逐字段比对 —— 票 03 之前没有生产
+// 读取路径，这就是「能被读回」的替代证据。
+//
+// 样机都由代码写死（CONTEXT.md：测试样机），因此可以进仓库、可以随代码演进。
+// 幂等 + 确定性：同一输入 → 逐位相同的输出（无时间戳、无随机数、无未初始化字节）。
+#include "operators/registry.h"
+
+#include "fixtures/probe.h"
+#include "io/pmx_file.h"
+#include "io/text_encoding.h"
+#include "io/vmd_file.h"
+
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "fixtures/fixture_specs.h"
+
+namespace mmdm {
+namespace fixtures {
+
+// ---------------------------------------------------------------- 小工具
+
+struct Sha256 {
+    std::uint32_t h[8];
+    std::uint64_t length = 0;
+    std::uint8_t buffer[64];
+    std::size_t buffer_size = 0;
+
+    Sha256() {
+        static const std::uint32_t init[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au,
+                                             0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u};
+        for (int i = 0; i < 8; ++i) h[i] = init[i];
+    }
+
+    static std::uint32_t rotr(std::uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
+
+    void block(const std::uint8_t* p) {
+        static const std::uint32_t k[64] = {
+            0x428a2f98u, 0x71374491u, 0xb5c0fbcfu, 0xe9b5dba5u, 0x3956c25bu, 0x59f111f1u, 0x923f82a4u,
+            0xab1c5ed5u, 0xd807aa98u, 0x12835b01u, 0x243185beu, 0x550c7dc3u, 0x72be5d74u, 0x80deb1feu,
+            0x9bdc06a7u, 0xc19bf174u, 0xe49b69c1u, 0xefbe4786u, 0x0fc19dc6u, 0x240ca1ccu, 0x2de92c6fu,
+            0x4a7484aau, 0x5cb0a9dcu, 0x76f988dau, 0x983e5152u, 0xa831c66du, 0xb00327c8u, 0xbf597fc7u,
+            0xc6e00bf3u, 0xd5a79147u, 0x06ca6351u, 0x14292967u, 0x27b70a85u, 0x2e1b2138u, 0x4d2c6dfcu,
+            0x53380d13u, 0x650a7354u, 0x766a0abbu, 0x81c2c92eu, 0x92722c85u, 0xa2bfe8a1u, 0xa81a664bu,
+            0xc24b8b70u, 0xc76c51a3u, 0xd192e819u, 0xd6990624u, 0xf40e3585u, 0x106aa070u, 0x19a4c116u,
+            0x1e376c08u, 0x2748774cu, 0x34b0bcb5u, 0x391c0cb3u, 0x4ed8aa4au, 0x5b9cca4fu, 0x682e6ff3u,
+            0x748f82eeu, 0x78a5636fu, 0x84c87814u, 0x8cc70208u, 0x90befffau, 0xa4506cebu, 0xbef9a3f7u,
+            0xc67178f2u};
+        std::uint32_t w[64];
+        for (int i = 0; i < 16; ++i)
+            w[i] = (std::uint32_t(p[4 * i]) << 24) | (std::uint32_t(p[4 * i + 1]) << 16) |
+                   (std::uint32_t(p[4 * i + 2]) << 8) | std::uint32_t(p[4 * i + 3]);
+        for (int i = 16; i < 64; ++i) {
+            const std::uint32_t s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >> 3);
+            const std::uint32_t s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >> 10);
+            w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+        }
+        std::uint32_t a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+        for (int i = 0; i < 64; ++i) {
+            const std::uint32_t s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+            const std::uint32_t ch = (e & f) ^ ((~e) & g);
+            const std::uint32_t t1 = hh + s1 + ch + k[i] + w[i];
+            const std::uint32_t s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+            const std::uint32_t maj = (a & b) ^ (a & c) ^ (b & c);
+            const std::uint32_t t2 = s0 + maj;
+            hh = g; g = f; f = e; e = d + t1; d = c; c = b; b = a; a = t1 + t2;
+        }
+        h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+    }
+
+    void update(const std::uint8_t* data, std::size_t n) {
+        length += n;
+        for (std::size_t i = 0; i < n; ++i) {
+            buffer[buffer_size++] = data[i];
+            if (buffer_size == 64) {
+                block(buffer);
+                buffer_size = 0;
+            }
+        }
+    }
+
+    std::string hex(const std::vector<std::uint8_t>& data) {
+        update(data.data(), data.size());
+        const std::uint64_t bits = length * 8;
+        std::uint8_t pad[72] = {0x80};
+        std::size_t pad_size = 1;
+        while ((buffer_size + pad_size) % 64 != 56) ++pad_size;
+        for (int i = 0; i < 8; ++i) pad[pad_size + std::size_t(i)] = std::uint8_t((bits >> (56 - 8 * i)) & 0xff);
+        update(pad, pad_size + 8);
+        std::string out;
+        char buf[3];
+        for (int i = 0; i < 8; ++i)
+            for (int j = 0; j < 4; ++j) {
+                std::snprintf(buf, sizeof(buf), "%02x", (h[i] >> (24 - 8 * j)) & 0xff);
+                out += buf;
+            }
+        return out;
+    }
+};
+
+std::string sha256_hex(const std::vector<std::uint8_t>& data) {
+    Sha256 s;
+    return s.hex(data);
+}
+
+// 清单里记的路径是**逻辑路径**（不随 --output-dir 变化），才能保证幂等 + 可入库。
+const char* kLogicalPrefix = "assets/fixtures/";
+
+// 形态/骨骼索引等计数：写进 manifest，票 03 拿它对账。（Counts 在 fixture_specs.h）
+Counts counts_of(const io::PmxFile& m) {
+    Counts c;
+    c.vertices = m.vertices.size();
+    c.indices = m.indices.size();
+    c.materials = m.materials.size();
+    c.bones = m.bones.size();
+    c.morphs = m.morphs.size();
+    c.frames = m.frames.size();
+    c.rigid_bodies = m.rigid_bodies.size();
+    c.joints = m.joints.size();
+    c.soft_bodies = m.soft_bodies.size();
+    return c;
+}
+
+// VMD 是定长 15 字节 CP932 骨名：比对时的期望值要按同一规则截断（写侧会截断并 warning）。
+std::string truncate_name(const std::string& utf8, std::size_t limit) {
+    std::string code = io::utf8_to_ansi(utf8);
+    if (code.size() > limit) code.resize(limit);
+    return io::ansi_to_utf8(code);
+}
+
+io::VmdFile expected_vmd(const io::VmdFile& spec) {
+    io::VmdFile out = spec;
+    out.model_name = truncate_name(out.model_name, 20);  // 模型名字段也是定长 20 字节
+    for (io::VmdBoneKey& key : out.bone_keys) key.bone_name = truncate_name(key.bone_name, 15);
+    for (io::VmdMorphKey& key : out.morph_keys) key.morph_name = truncate_name(key.morph_name, 15);
+    for (io::VmdIkKey& key : out.ik_keys)
+        for (io::VmdIkEnable& entry : key.ik_enables) entry.bone_name = truncate_name(entry.bone_name, 15);
+    return out;
+}
+
+namespace {
+
+// 24 顶点的两环管子：够小（几十），又能覆盖 BDEF1/BDEF2/BDEF4。
+void make_tube(io::PmxFile& model, int first_bone, int bone_count, float height) {
+    const int segments = 12;
+    for (int ring = 0; ring < 2; ++ring) {
+        for (int i = 0; i < segments; ++i) {
+            const double angle = 6.283185307179586 * double(i) / double(segments);
+            const float x = float(0.2 * std::cos(angle));
+            const float z = float(0.2 * std::sin(angle));
+            io::PmxVertex v;
+            v.position[0] = x;
+            v.position[1] = ring == 0 ? height : 0.0f;
+            v.position[2] = z;
+            v.normal[0] = x * 5.0f;
+            v.normal[2] = z * 5.0f;
+            v.uv[0] = float(i) / float(segments);
+            v.uv[1] = float(ring);
+            for (int k = 0; k < model.setting.additional_uv; ++k)
+                v.additional_uv.insert(v.additional_uv.end(), {0.1f * float(k + 1), 0.2f, 0.3f, 0.4f});
+            const std::size_t n = model.vertices.size();
+            const int bones = bone_count > 0 ? bone_count : 1;
+            const int b0 = first_bone + int(n % std::size_t(bones));
+            if (n % 3 == 0) {
+                v.skinning.type = io::PmxSkinningType::BDef1;
+                v.skinning.bone_index[0] = b0;
+                v.skinning.bone_weight[0] = 1.0f;
+            } else if (n % 3 == 1) {
+                v.skinning.type = io::PmxSkinningType::BDef2;
+                v.skinning.bone_index[0] = b0;
+                v.skinning.bone_index[1] = first_bone + (b0 - first_bone + 1) % bones;
+                v.skinning.bone_weight[0] = 0.75f;
+                v.skinning.bone_weight[1] = 0.25f;
+            } else {
+                v.skinning.type = io::PmxSkinningType::BDef4;
+                for (int k = 0; k < 4; ++k) {
+                    v.skinning.bone_index[k] = first_bone + (b0 - first_bone + k) % bones;
+                    v.skinning.bone_weight[k] = 0.4f - 0.1f * float(k);
+                }
+                v.skinning.bone_weight[3] += 0.1f;  // 权重和为 1
+            }
+            v.edge = 1.0f;
+            model.vertices.push_back(v);
+        }
+    }
+    for (int i = 0; i < segments; ++i) {
+        const std::int32_t a = i;
+        const std::int32_t b = (i + 1) % segments;
+        model.indices.insert(model.indices.end(), {a, b, a + segments});
+        model.indices.insert(model.indices.end(), {b, b + segments, a + segments});
+    }
+}
+
+io::PmxBone make_bone(const std::string& name, const std::string& name_en, std::int32_t parent,
+                      float x, float y, float z) {
+    io::PmxBone bone;
+    bone.name = name;
+    bone.name_en = name_en;
+    bone.parent_index = parent;
+    bone.position[0] = x; bone.position[1] = y; bone.position[2] = z;
+    bone.tail_offset[1] = 0.2f;
+    bone.flags = io::pmx_bone_flag::kRotatable | io::pmx_bone_flag::kMovable | io::pmx_bone_flag::kVisible |
+                 io::pmx_bone_flag::kControllable;
+    return bone;
+}
+
+void add_material(io::PmxFile& model, const std::string& name, std::int32_t index_count) {
+    io::PmxMaterial m;
+    m.name = name;
+    m.index_count = index_count;
+    m.edge_size = 0.5f;
+    model.materials.push_back(m);
+}
+
+void add_root_frame(io::PmxFile& model, bool with_exp) {
+    io::PmxFrame root;
+    root.name = "Root";
+    root.special_flag = 1;
+    io::PmxFrameElement e;
+    e.target = 0;
+    e.index = 0;
+    root.elements.push_back(e);
+    model.frames.push_back(root);
+    if (with_exp) {
+        io::PmxFrame exp;
+        exp.name = "表情";
+        exp.special_flag = 1;
+        io::PmxFrameElement me;
+        me.target = 1;
+        me.index = 0;
+        exp.elements.push_back(me);
+        model.frames.push_back(exp);
+    }
+}
+
+io::PmxMorphVertexOffset vtx_offset(std::int32_t index, float x, float y, float z) {
+    io::PmxMorphVertexOffset o;
+    o.vertex_index = index;
+    o.offset[0] = x; o.offset[1] = y; o.offset[2] = z;
+    return o;
+}
+
+// 真实贝塞尔：默认线性是 (20,20,107,107)，样机里要有非默认曲线（票 02 的验收项）。
+io::VmdBezier curve(std::uint8_t x1, std::uint8_t y1, std::uint8_t x2, std::uint8_t y2) {
+    io::VmdBezier c;
+    c.x1 = x1; c.y1 = y1; c.x2 = x2; c.y2 = y2;
+    return c;
+}
+
+io::VmdBoneKey bone_key(const std::string& name, std::uint32_t frame, float x, float y, float z) {
+    io::VmdBoneKey key;
+    key.bone_name = name;
+    key.frame = frame;
+    key.position[0] = x; key.position[1] = y; key.position[2] = z;
+    return key;
+}
+
+// 每个样机都带一份动作：骨骼键 + 相机键 + IK 开关键，覆盖 VMD 的几类字段。
+io::VmdFile make_basic_motion(const std::string& model_name, const std::string& bone, std::uint32_t last_frame) {
+    io::VmdFile vmd;
+    vmd.version = 2;
+    vmd.model_name = model_name;
+    io::VmdBoneKey k0 = bone_key(bone, 0, 0.0f, 0.0f, 0.0f);
+    k0.curve[io::kVmdChannelX] = curve(20, 20, 107, 107);
+    k0.curve[io::kVmdChannelY] = curve(64, 8, 95, 96);  // 自定义缓入缓出
+    k0.curve[io::kVmdChannelZ] = curve(20, 20, 107, 107);
+    k0.curve[io::kVmdChannelRotation] = curve(20, 20, 107, 107);
+    vmd.bone_keys.push_back(k0);
+    io::VmdBoneKey k1 = bone_key(bone, last_frame, 0.0f, -1.0f, 0.5f);
+    for (int c = 0; c < 4; ++c) k1.curve[c] = curve(std::uint8_t(30 + 5 * c), std::uint8_t(12 + 3 * c), 100, 100);
+    k1.rotation[0] = 0.25881905f;
+    k1.rotation[3] = 0.96592583f;
+    vmd.bone_keys.push_back(k1);
+    io::VmdCameraKey cam;
+    cam.frame = 0;
+    cam.distance = -25.0f;
+    cam.position[1] = 8.0f;
+    cam.fov_degrees = 30;
+    for (int c = 0; c < 6; ++c) cam.curve[c] = curve(20, 20, 107, 107);
+    cam.curve[io::kVmdCameraDistance] = curve(12, 44, 88, 100);
+    vmd.camera_keys.push_back(cam);
+    io::VmdIkKey ik;
+    ik.frame = 0;
+    ik.visible = true;
+    io::VmdIkEnable enable;
+    enable.bone_name = bone;
+    enable.enabled = true;
+    ik.ik_enables.push_back(enable);
+    vmd.ik_keys.push_back(ik);
+    io::VmdIkKey ik2 = ik;
+    ik2.frame = last_frame;
+    ik2.ik_enables[0].enabled = false;
+    vmd.ik_keys.push_back(ik2);
+    return vmd;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------- 样机
+
+// Fixture 定义在 fixture_specs.h（生成器与校验器共用同一个类型）。
+Fixture make_single_body_drop() {
+    Fixture f;
+    f.id = "single-body-drop";
+    f.purpose = "单刚体下落：静态地面 + 1 动态刚体 + 物理骨骼，检验重力/落地/阻尼与固定步长推进";
+    f.serves = "05,06";
+    io::PmxFile& m = f.pmx;
+    m.model_name = "単体落下";
+    m.model_name_en = f.id;
+    m.model_comment = "用途：" + f.purpose;
+    m.setting.bone_index_size = 1;
+    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone("地面", "ground", 0, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone("落下物", "faller", 0, 0.0f, 1.0f, 0.0f));
+    make_tube(m, 2, 1, 0.2f);
+    m.textures.push_back("tex/fixture.png");
+    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_root_frame(m, false);
+    io::PmxRigidBody ground;
+    ground.name = "地面";
+    ground.name_en = "ground";
+    ground.bone_index = 1;
+    ground.group = 0;
+    ground.mask = 0xffff;
+    ground.shape = io::PmxShape::Box;
+    ground.size[0] = 10.0f; ground.size[1] = 0.1f; ground.size[2] = 10.0f;
+    ground.position[1] = -0.1f;
+    ground.mass = 0.0f;
+    ground.friction = 0.9f;
+    ground.restitution = 0.0f;
+    ground.mode = io::PmxPhysicsMode::Static;
+    m.rigid_bodies.push_back(ground);
+    io::PmxRigidBody faller;
+    faller.name = "落下物";
+    faller.name_en = "faller";
+    faller.bone_index = 2;  // 物理骨骼
+    faller.group = 1;
+    faller.mask = 0x0001;
+    faller.shape = io::PmxShape::Sphere;
+    faller.size[0] = 0.2f;
+    faller.position[1] = 1.0f;
+    faller.mass = 1.0f;
+    faller.move_damping = 0.02f;
+    faller.rotation_damping = 0.05f;
+    faller.restitution = 0.3f;
+    faller.friction = 0.5f;
+    faller.mode = io::PmxPhysicsMode::Dynamic;
+    m.rigid_bodies.push_back(faller);
+    f.vmd = make_basic_motion(m.model_name_en, "root", 30);
+    return f;
+}
+
+Fixture make_single_joint_pendulum() {
+    Fixture f;
+    f.id = "single-joint-pendulum";
+    f.purpose = "单关节摆动：2 动态刚体 + 1 个 P2P 关节，检验关节约束与摆动周期";
+    f.serves = "05,06";
+    io::PmxFile& m = f.pmx;
+    m.model_name = "単関節振り子";
+    m.model_name_en = f.id;
+    m.model_comment = "用途：" + f.purpose;
+    m.setting.vertex_index_size = 2;  // 故意用 2 字节：覆盖索引宽度
+    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone("支点", "pivot", 0, 0.0f, 1.0f, 0.0f));
+    m.bones.push_back(make_bone("棒", "rod", 1, 0.3f, 0.7f, 0.0f));
+    m.bones.push_back(make_bone("先端", "tip", 2, 0.6f, 0.4f, 0.0f));
+    make_tube(m, 2, 2, 0.2f);
+    m.textures.push_back("tex/fixture.png");
+    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_root_frame(m, false);
+    for (int i = 0; i < 2; ++i) {
+        io::PmxRigidBody body;
+        body.name = i == 0 ? "棒" : "先端";
+        body.name_en = i == 0 ? "rod" : "tip";
+        body.bone_index = 2 + i;
+        body.group = 1;
+        body.mask = 0x0003;
+        body.shape = io::PmxShape::Capsule;
+        body.size[0] = 0.05f;
+        body.size[1] = 0.2f;
+        body.position[0] = 0.3f + 0.3f * float(i);
+        body.position[1] = 0.7f - 0.3f * float(i);
+        body.rotation[2] = -0.7853981f;
+        body.mass = 1.0f + float(i);
+        body.move_damping = 0.01f;
+        body.rotation_damping = 0.02f;
+        body.mode = io::PmxPhysicsMode::Dynamic;
+        m.rigid_bodies.push_back(body);
+    }
+    io::PmxJoint joint;
+    joint.name = "P2Pジョイント";
+    joint.name_en = "p2p";
+    joint.type = io::PmxJointType::Point2Point;
+    joint.rigidbody_a = 0;
+    joint.rigidbody_b = 1;
+    joint.position[0] = 0.3f;
+    joint.position[1] = 1.0f;
+    m.joints.push_back(joint);
+    f.vmd = make_basic_motion(m.model_name_en, "pivot", 40);
+    return f;
+}
+
+Fixture make_chain_hang() {
+    Fixture f;
+    f.id = "chain-hang";
+    f.purpose = "链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），检验多关节链的稳定性";
+    f.serves = "05,06";
+    io::PmxFile& m = f.pmx;
+    m.model_name = "鎖";
+    m.model_name_en = f.id;
+    m.model_comment = "用途：" + f.purpose;
+    m.setting.bone_index_size = 2;  // 故意用 2 字节
+    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone("アンカー", "anchor", 0, 0.0f, 2.0f, 0.0f));
+    for (int i = 0; i < 5; ++i) {
+        const std::string index = std::to_string(i);
+        m.bones.push_back(make_bone("リンク" + index, "link" + index, i == 0 ? 1 : 1 + i, 0.0f,
+                                    1.8f - 0.3f * float(i), 0.0f));
+    }
+    make_tube(m, 2, 5, 0.2f);
+    m.textures.push_back("tex/fixture.png");
+    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_root_frame(m, false);
+    io::PmxRigidBody anchor;
+    anchor.name = "アンカー";
+    anchor.name_en = "anchor";
+    anchor.bone_index = 1;
+    anchor.group = 0;
+    anchor.mask = 0xffff;
+    anchor.shape = io::PmxShape::Sphere;
+    anchor.size[0] = 0.05f;
+    anchor.position[1] = 2.0f;
+    anchor.mass = 0.0f;
+    anchor.mode = io::PmxPhysicsMode::Static;
+    m.rigid_bodies.push_back(anchor);
+    for (int i = 0; i < 5; ++i) {
+        io::PmxRigidBody link;
+        link.name = "リンク" + std::to_string(i);
+        link.name_en = "link" + std::to_string(i);
+        link.bone_index = 2 + i;
+        link.group = 1;
+        link.mask = 0x0003;
+        link.shape = io::PmxShape::Capsule;
+        link.size[0] = 0.03f;
+        link.size[1] = 0.15f;
+        link.position[1] = 1.85f - 0.3f * float(i);
+        link.mass = 0.5f;
+        link.move_damping = 0.05f;
+        link.rotation_damping = 0.05f;
+        link.friction = 0.2f;
+        link.restitution = 0.1f;
+        link.mode = io::PmxPhysicsMode::Dynamic;
+        m.rigid_bodies.push_back(link);
+    }
+    io::PmxJoint hinge;
+    hinge.name = "ヒンジ";
+    hinge.type = io::PmxJointType::Hinge;
+    hinge.rigidbody_a = 0;
+    hinge.rigidbody_b = 1;
+    hinge.position[1] = 2.0f;
+    m.joints.push_back(hinge);
+    for (int i = 0; i < 4; ++i) {
+        io::PmxJoint spring;
+        spring.name = "スプリング" + std::to_string(i);
+        spring.type = io::PmxJointType::Generic6DofSpring;
+        spring.rigidbody_a = 1 + i;
+        spring.rigidbody_b = 2 + i;
+        spring.position[1] = 1.7f - 0.3f * float(i);
+        spring.translation_limit_min[0] = -0.01f;
+        spring.translation_limit_min[1] = -0.01f;
+        spring.translation_limit_min[2] = -0.01f;
+        spring.translation_limit_max[0] = 0.01f;
+        spring.translation_limit_max[1] = 0.01f;
+        spring.translation_limit_max[2] = 0.01f;
+        spring.rotation_limit_min[0] = -0.5f;
+        spring.rotation_limit_min[1] = -0.5f;
+        spring.rotation_limit_min[2] = -0.5f;
+        spring.rotation_limit_max[0] = 0.5f;
+        spring.rotation_limit_max[1] = 0.5f;
+        spring.rotation_limit_max[2] = 0.5f;
+        spring.spring_translation[0] = 100.0f;
+        spring.spring_rotation[0] = 10.0f;
+        m.joints.push_back(spring);
+    }
+    f.vmd = make_basic_motion(m.model_name_en, "anchor", 60);
+    return f;
+}
+
+Fixture make_single_leg_ik() {
+    Fixture f;
+    f.id = "single-leg-ik";
+    f.purpose = "单条腿 IK：髋/膝/足链 + IK 目标骨（左足ＩＫ）+ 膝的角度限制，IK 必须真的能收敛";
+    f.serves = "04,06";
+    io::PmxFile& m = f.pmx;
+    m.model_name = "左脚ＩＫ";
+    m.model_name_en = f.id;
+    m.model_comment = "用途：" + f.purpose;
+    m.setting.bone_index_size = 1;
+    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone("左足", "hip", 0, 0.5f, 0.75f, 0.0f));
+    m.bones.push_back(make_bone("左ひざ", "knee", 1, 0.5f, 0.42f, 0.0f));
+    m.bones.push_back(make_bone("左足首", "ankle", 2, 0.5f, 0.08f, 0.0f));
+    m.bones.push_back(make_bone("左つま先", "toe", 3, 0.5f, 0.02f, 0.15f));
+    io::PmxBone ik = make_bone("左足ＩＫ", "leg_ik", 0, 0.5f, 0.75f, 0.0f);  // IK 骨与髋同位置
+    ik.flags |= io::pmx_bone_flag::kIk;
+    ik.ik_target_bone_index = 3;  // 目标 = 左足首
+    ik.ik_loop = 40;
+    ik.ik_angle_limit = 2.0f;  // 弧度
+    io::PmxIkLink knee_link;
+    knee_link.bone_index = 2;
+    knee_link.angle_limit = true;
+    knee_link.limit_min[0] = -3.1415927f;  // 规范：先最小
+    knee_link.limit_min[1] = 0.0f;
+    knee_link.limit_min[2] = 0.0f;
+    knee_link.limit_max[0] = -0.0087f;
+    knee_link.limit_max[1] = 0.0f;
+    knee_link.limit_max[2] = 0.0f;
+    ik.ik_links.push_back(knee_link);
+    io::PmxIkLink hip_link;
+    hip_link.bone_index = 1;
+    hip_link.angle_limit = false;
+    ik.ik_links.push_back(hip_link);
+    m.bones.push_back(ik);
+    make_tube(m, 1, 4, 0.2f);
+    m.textures.push_back("tex/fixture.png");
+    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_root_frame(m, false);
+    // 让 IK 真的动起来：把 IK 骨往下、往前拖（踝要跟着走）。
+    io::VmdFile vmd = make_basic_motion(m.model_name_en, "leg_ik", 30);
+    vmd.bone_keys[1].position[0] = 0.1f;
+    vmd.bone_keys[1].position[1] = -0.3f;
+    vmd.bone_keys[1].position[2] = 0.25f;
+    f.vmd = vmd;
+    return f;
+}
+
+Fixture make_append_chain() {
+    Fixture f;
+    f.id = "append-chain";
+    f.purpose = "付与/付与親链：4 根骨骼、旋转付与 + 位置付与、付与率不为 1（0.6 / 0.35），检验传播语义";
+    f.serves = "04,06";
+    io::PmxFile& m = f.pmx;
+    m.model_name = "付与チェーン";
+    m.model_name_en = f.id;
+    m.model_comment = "用途：" + f.purpose;
+    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone("親", "parent", 0, 0.0f, 0.5f, 0.0f));
+    io::PmxBone rotate_child = make_bone("回転付与子", "rotate_child", 1, 0.0f, 1.0f, 0.0f);
+    rotate_child.flags |= io::pmx_bone_flag::kAppendRotate;
+    rotate_child.append_parent_index = 1;  // 付与親
+    rotate_child.append_weight = 0.6f;     // 付与率 != 1
+    m.bones.push_back(rotate_child);
+    io::PmxBone move_child = make_bone("移動付与子", "move_child", 2, 0.0f, 1.5f, 0.0f);
+    move_child.flags |= io::pmx_bone_flag::kAppendMove | io::pmx_bone_flag::kAppendRotate;
+    move_child.append_parent_index = 2;
+    move_child.append_weight = 0.35f;
+    m.bones.push_back(move_child);
+    // 长名字骨（CP932 21 字节 > 15）：VMD 里必须按字节截断到 15 字节。
+    const std::string long_name = "abcde日本語ですテスト";  // 5 + 6 + 4 + 6 = 21 字节
+    m.bones.push_back(make_bone(long_name, "long_name", 3, 0.0f, 2.0f, 0.0f));
+    make_tube(m, 1, 4, 0.2f);  // 第 1..4 根骨骼可用（0 是 root）
+    m.textures.push_back("tex/fixture.png");
+    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_root_frame(m, false);
+    io::VmdFile vmd = make_basic_motion(m.model_name_en, "parent", 20);
+    io::VmdBoneKey long_key = bone_key(long_name, 10, 0.0f, 0.2f, 0.0f);
+    long_key.curve[io::kVmdChannelY] = curve(50, 30, 90, 70);
+    vmd.bone_keys.push_back(long_key);
+    f.vmd = vmd;
+    return f;
+}
+
+Fixture make_collision_pair() {
+    Fixture f;
+    f.id = "collision-pair";
+    f.purpose = "多模型碰撞对：两份 PMX + 一份动作；两个实例的刚体要在同一个物理世界里撞上";
+    f.serves = "05,06";
+    for (int which = 0; which < 2; ++which) {
+        io::PmxFile& m = which == 0 ? f.pmx : f.pmx_second;
+        const std::string suffix = which == 0 ? "a" : "b";
+        m.model_name = which == 0 ? "衝突対A" : "衝突対B";
+        m.model_name_en = f.id + "." + suffix;
+        m.model_comment = "用途：" + f.purpose + "（这是 " + suffix + " 份）";
+        m.setting.vertex_index_size = which == 0 ? 4 : 1;  // a 故意用 4 字节索引
+        m.setting.rigidbody_index_size = which == 0 ? 2 : 1;
+        m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
+        m.bones.push_back(make_bone("アンカー", "anchor", 0, 0.0f, 1.0f, 0.0f));
+        m.bones.push_back(make_bone("ブロック", "block", 0, 0.0f, 0.3f, 0.0f));
+        make_tube(m, 1, 2, 0.2f);
+        m.textures.push_back("tex/fixture.png");
+        add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+        add_root_frame(m, true);
+        m.morphs.push_back(io::PmxMorph{});
+        m.morphs.back().name = "にっこり";
+        m.morphs.back().category = io::PmxMorphCategory::Mouth;
+        m.morphs.back().type = io::PmxMorphType::Vertex;
+        m.morphs.back().vertex_offsets.push_back(vtx_offset(0, 0.0f, 0.05f, 0.0f));
+        m.morphs.back().vertex_offsets.push_back(vtx_offset(5, 0.0f, -0.05f, 0.0f));
+        io::PmxRigidBody anchor;
+        anchor.name = "アンカー";
+        anchor.bone_index = 1;
+        anchor.group = 0;
+        anchor.mask = 0xffff;
+        anchor.shape = io::PmxShape::Sphere;
+        anchor.size[0] = 0.05f;
+        anchor.position[1] = 1.0f;
+        anchor.mass = 0.0f;
+        anchor.mode = io::PmxPhysicsMode::Static;
+        m.rigid_bodies.push_back(anchor);
+        io::PmxRigidBody block;
+        block.name = "ブロック";
+        block.bone_index = 2;
+        block.group = 1;
+        block.mask = 0xffff;  // 两份模型都取 0xffff：能互相撞
+        block.shape = io::PmxShape::Box;
+        block.size[0] = 0.15f;
+        block.size[1] = 0.15f;
+        block.size[2] = 0.15f;
+        block.position[0] = which == 0 ? 0.0f : 1.0f;
+        block.position[1] = 0.3f;
+        block.mass = 1.0f;
+        block.move_damping = 0.02f;
+        block.rotation_damping = 0.02f;
+        block.restitution = 0.2f;
+        block.friction = 0.4f;
+        block.mode = which == 0 ? io::PmxPhysicsMode::DynamicWithBonePosition : io::PmxPhysicsMode::Dynamic;
+        m.rigid_bodies.push_back(block);
+        if (which == 0) {
+            io::PmxJoint slider;
+            slider.name = "スライダー";
+            slider.type = io::PmxJointType::Slider;
+            slider.rigidbody_a = 0;
+            slider.rigidbody_b = 1;
+            slider.translation_limit_min[0] = -0.5f;
+            slider.translation_limit_max[0] = 0.5f;
+            m.joints.push_back(slider);
+            io::PmxJoint generic;
+            generic.name = "6DOF";
+            generic.type = io::PmxJointType::Generic6Dof;
+            generic.rigidbody_a = 0;
+            generic.rigidbody_b = 1;
+            generic.rotation_limit_min[0] = -0.2f;
+            generic.rotation_limit_max[0] = 0.2f;
+            m.joints.push_back(generic);
+        } else {
+            io::PmxJoint cone;
+            cone.name = "コーンツイスト";
+            cone.type = io::PmxJointType::ConeTwist;
+            cone.rigidbody_a = 0;
+            cone.rigidbody_b = 1;
+            cone.rotation_limit_max[0] = 0.3f;
+            m.joints.push_back(cone);
+        }
+    }
+    f.has_second_pmx = true;
+    f.vmd = make_basic_motion(f.pmx.model_name_en, "root", 30);
+    io::VmdMorphKey morph_key;
+    morph_key.morph_name = "にっこり";
+    morph_key.frame = 15;
+    morph_key.weight = 0.5f;
+    f.vmd.morph_keys.push_back(morph_key);
+    return f;
+}
+
+Fixture make_pmx21_soft_body() {
+    Fixture f;
+    f.id = "pmx21-soft-body";
+    f.purpose = "合法的 PMX 2.1：软体段 + Flip/Impulse 形态 + 2 个追加 UV；票 03 读到软体必须发明确警告";
+    f.serves = "03,06";
+    io::PmxFile& m = f.pmx;
+    m.version = 2.1f;
+    m.model_name = "軟体21";
+    m.model_name_en = f.id;
+    m.model_comment = "用途：" + f.purpose;
+    m.setting.encoding = io::PmxEncoding::Utf8;  // 覆盖 UTF-8 编码分支
+    m.setting.additional_uv = 2;
+    m.setting.vertex_index_size = 2;
+    m.setting.bone_index_size = 2;
+    m.setting.morph_index_size = 2;
+    m.setting.rigidbody_index_size = 2;
+    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone("アンカー", "anchor", 0, 0.0f, 1.0f, 0.0f));
+    m.bones.push_back(make_bone("布", "cloth", 0, 0.0f, 0.6f, 0.0f));
+    make_tube(m, 1, 2, 0.3f);
+    m.textures.push_back("tex/fixture.png");
+    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    m.frames.push_back(io::PmxFrame{});
+    m.frames.back().name = "Root";
+    m.frames.back().special_flag = 1;
+    m.frames.back().elements.push_back(io::PmxFrameElement{0, 0});
+    m.frames.push_back(io::PmxFrame{});
+    m.frames.back().name = "表情";
+    m.frames.back().special_flag = 1;
+    m.frames.back().elements.push_back(io::PmxFrameElement{1, 1});
+    io::PmxRigidBody anchor;
+    anchor.name = "アンカー";
+    anchor.bone_index = 1;
+    anchor.shape = io::PmxShape::Sphere;
+    anchor.size[0] = 0.05f;
+    anchor.position[1] = 1.0f;
+    anchor.mass = 0.0f;
+    anchor.mode = io::PmxPhysicsMode::Static;
+    m.rigid_bodies.push_back(anchor);
+    io::PmxMorph flip;
+    flip.name = "フリップ";
+    flip.category = io::PmxMorphCategory::Other;
+    flip.type = io::PmxMorphType::Flip;
+    flip.flip_offsets.push_back(io::PmxMorphFlipOffset{0, 0.5f});  // 2.1 的 Flip
+    m.morphs.push_back(flip);
+    io::PmxMorph impulse;
+    impulse.name = "インパルス";
+    impulse.category = io::PmxMorphCategory::Other;
+    impulse.type = io::PmxMorphType::Impulse;
+    io::PmxMorphImpulseOffset offset;
+    offset.rigidbody_index = 0;
+    offset.local = false;
+    offset.velocity[0] = 1.0f;
+    offset.velocity[1] = 2.0f;
+    offset.torque[1] = 0.5f;
+    impulse.impulse_offsets.push_back(offset);  // 2.1 的 Impulse
+    m.morphs.push_back(impulse);
+    io::PmxSoftBody soft;
+    soft.name = "軟体";
+    soft.name_en = "soft";
+    soft.shape = 0;
+    soft.material_index = 0;
+    soft.group = 1;
+    soft.mask = 0xffff;
+    soft.flags = io::pmx_soft_body_flag::kBLnk | io::pmx_soft_body_flag::kCluster |
+                 io::pmx_soft_body_flag::kLink;
+    soft.blink_distance = 1;
+    soft.cluster_count = 3;
+    soft.total_mass = 1.0f;
+    soft.collision_margin = 0.01f;
+    soft.aero_model = 0;
+    soft.vcf = 1.0f;
+    soft.dp = 0.5f;
+    soft.dg = 0.5f;
+    soft.lf = 0.0f;
+    soft.pr = 0.0f;
+    soft.vc = 1.0f;
+    soft.df = 0.2f;
+    soft.mt = 0.0f;
+    soft.chr = 1.0f;
+    soft.khr = 0.5f;
+    soft.shr = 0.3f;
+    soft.ahr = 0.5f;
+    soft.srhr_cl = 0.5f;
+    soft.skhr_cl = 1.0f;
+    soft.sshr_cl = 0.5f;
+    soft.sr_splt_cl = 0.5f;
+    soft.sk_splt_cl = 0.5f;
+    soft.ss_splt_cl = 0.5f;
+    soft.v_it = 0;
+    soft.p_it = 1;
+    soft.d_it = 0;
+    soft.c_it = 0;
+    soft.lst = 1.0f;
+    soft.ast = 1.0f;
+    soft.vst = 1.0f;
+    soft.anchors.push_back(io::PmxSoftBodyAnchor{0, 0, true});
+    soft.anchors.push_back(io::PmxSoftBodyAnchor{0, 5, false});
+    soft.pinned_vertices.push_back(0);
+    soft.pinned_vertices.push_back(1);
+    m.soft_bodies.push_back(soft);
+    io::VmdFile vmd = make_basic_motion(m.model_name_en, "cloth", 30);
+    io::VmdMorphKey morph_key;
+    morph_key.morph_name = "フリップ";
+    morph_key.frame = 10;
+    morph_key.weight = 1.0f;
+    vmd.morph_keys.push_back(morph_key);
+    f.vmd = vmd;
+    return f;
+}
+
+std::vector<Fixture> make_fixtures() {
+    return {make_single_body_drop(),  make_single_joint_pendulum(), make_chain_hang(),
+            make_single_leg_ik(),     make_append_chain(),         make_collision_pair(),
+            make_pmx21_soft_body()};
+}
+
+}  // namespace fixtures
+}  // namespace mmdm
