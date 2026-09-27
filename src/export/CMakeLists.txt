@@ -90,4 +90,8 @@ endif()
 # 是为了让 mmdm_export 自己也能直接 include <Imath/ImathVec.h>。
 target_link_libraries(mmdm_export PUBLIC Alembic Imath::Imath)
 
+# abc_selftest --model 要读真模型（PMX）来验「真资产的面绕向」，所以本模块依赖读侧。
+# 方向是对的（export 依赖 io/core），且模块循环里 src/io 排在 src/export 之前，target 已存在。
+target_link_libraries(mmdm_export PUBLIC mmdm_io)
+
 message(STATUS "mmdm_export: ${MMDM_ALEMBIC_CPP_COUNT} 个 vendored Alembic .cpp -> STATIC Alembic + Imath")
