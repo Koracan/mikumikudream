@@ -436,9 +436,14 @@ class TestBakeOutputs(unittest.TestCase):
         worst, key = world_max_deviation(a, b)[0]
         self.assertGreater(worst, 1.0,
                            "expected the physics to move a physics bone a lot; got %.3f at %s" % (worst, key))
-        # 同一根骨在帧 0（还没推进）应当一致，差异是随时间长出来的
+        # 同一根骨在帧 0 也**有**物理差异，而且差异是随时间长出来的。
+        # 票 11 收紧（原断言：帧 0 一致 —— 那是票 05 把结果写回 Bone::origin、物理下一帧才可见的偏离）：
+        # 现在帧 k 的产物包含本帧自己的子步，帧 0 因此只该有一帧的量级（实测 0.081648），worst 在末帧。
         self.assertEqual(key[0], 40)
-        self.assertLess(max(abs(x - y) for x, y in zip(a[(0, "棒")], b[(0, "棒")])), 1e-6)
+        frame0 = max(abs(x - y) for x, y in zip(a[(0, "棒")], b[(0, "棒")]))
+        self.assertGreater(frame0, 0.0, "帧 0 的物理差异必须存在：它包含本帧自己的子步")
+        self.assertLess(frame0, 0.2, "帧 0 只该积累一帧的物理：实测 %g" % frame0)
+        self.assertGreater(worst, 5.0 * frame0, "差异必须随时间长出来（帧 0 = %g，worst = %g）" % (frame0, worst))
         # 键的布局两侧相同（物理只改值，不改稠密/稀疏分流）
         self.assertEqual(len(parse_vmd(os.path.join(on_dir, vmd_name(model)))["bones"]),
                          len(parse_vmd(os.path.join(off_dir, vmd_name(model)))["bones"]))
@@ -470,6 +475,36 @@ class TestBakeOutputs(unittest.TestCase):
         # manifest 里 profile 的来源可追
         manifest = json.load(open(os.path.join(case_dir("named-profile"), "manifest.json"), encoding="utf-8"))
         self.assertEqual(manifest["operators"][0]["params"]["profile_origin"], "file-path")
+
+    def test_builtin_default_matches_the_named_stable_profile(self):
+        """缺省（内置默认）与 --profile profiles/stable.json 必须烘出**逐位相同**的 VMD。
+
+        票面要求「缺省用 profiles/stable.json 的内置等价物」；这条**能失败**：src/physics 的结构默认值与
+        stable.json 有一处不同（solver.split_impulse 是引擎默认 true，文件里显式写 false），bake 的缺省路径
+        就地对齐到文件的值（见 src/bake/bake_operator.cpp）。谁改了一边没改另一边，这里立刻红。
+
+        用摆（有模式 1 刚体、参数真的会进结果）：单刚体下落的 3 根骨太简，split_impulse 可能量不出来。
+        """
+        model = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
+        motion = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+        builtin_dir, builtin = bake("builtin-default-equivalence", model, motion, 0, 40)
+        named_dir, _ = bake("builtin-default-equivalence-named", model, motion, 0, 40, profile=PROFILE)
+        self.assertIn("bake.physics_profile_builtin_default", combined(builtin))
+
+        builtin_bytes = open(os.path.join(builtin_dir, vmd_name(model)), "rb").read()
+        named_bytes = open(os.path.join(named_dir, vmd_name(model)), "rb").read()
+        self.assertEqual(sha256_of(os.path.join(builtin_dir, vmd_name(model))),
+                         sha256_of(os.path.join(named_dir, vmd_name(model))),
+                         "the built-in default is not numerically equivalent to profiles/stable.json "
+                         "(%d vs %d bytes)" % (len(builtin_bytes), len(named_bytes)))
+
+        # manifest 除 profile 相关字段外必须完全一致（产物哈希当然也一致，因为字节相同）
+        a = json.load(open(os.path.join(builtin_dir, "manifest.json"), encoding="utf-8"))
+        b = json.load(open(os.path.join(named_dir, "manifest.json"), encoding="utf-8"))
+        for manifest in (a, b):
+            manifest.pop("physics")
+            manifest.pop("operators")
+        self.assertEqual(a, b)
 
     def test_error_paths(self):
         model = os.path.join(FIXTURES, "single-body-drop.pmx")

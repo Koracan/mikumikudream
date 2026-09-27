@@ -205,7 +205,13 @@ struct EvalOutput {
     long long physics_steps = 0;
 };
 
-// 把整个区间求值一遍（逐帧、逐子步显式推进物理）。scene 里的模型会被物理就地改写（票 05 的接口缺口）。
+// 把整个区间求值一遍（逐帧、逐子步显式推进物理）。
+//
+// 物理与求值之间的接缝是**姿态通道**（core/scene.h 的 PoseChannel，票 11）：求值把「物理之前」的姿态发布到
+// scene.models[*].pose，物理读它（模式 0 跟随骨骼的驱动）并把模式 1/2 的结果写回它，求值再吃回来做
+// 「物理之后」那一遍。静置数据 Bone::origin 在整条路径上**只读**，所以这里只从 evaluator.results() 取
+// BonePose 的 translate/rotate/world —— 不读也不写场景里的静置数据（票 05 那套「物理就地改写
+// Bone::origin、下一帧才可见」的偏离已经不存在；帧 k 的产物包含帧 k 自己的子步）。
 EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, int substeps, const std::string& profile_name,
                           long long start, long long end, bool want_worlds) {
     EvalOutput out;
@@ -462,6 +468,14 @@ Operator make_bake_operator() {
         const std::string profile_param = get("profile");
         if (profile_param.empty()) {
             profile_load.profile = builtin_physics_profile();
+            // 内置默认必须与 profiles/stable.json **数值等价**（票面要求「缺省用 profiles/stable.json 的内置等价物」），
+            // 但 src/physics 的结构默认值与那个文件有一处不同：solver.split_impulse 是 Bullet 2.76 的引擎默认 true，
+            // 而 stable.json 显式写 false（profiles/README.md 说明了为什么写 false）。tech lead 的决定是**以
+            // stable.json 为准**，所以缺省路径在这里就地对齐。不改 src/physics：那是票 05 的文件（结构默认值仍然
+            // 是引擎默认 true，「内置默认」这个语义由 bake 负责）。
+            // tests/test_06_bake.py::test_builtin_default_matches_the_named_stable_profile 用「不给 --profile 与
+            // --profile profiles/stable.json 烘出的 VMD 逐位相同」把这条钉住：谁改了一边没改另一边，测试立刻红。
+            profile_load.profile.solver.split_impulse = false;
             warn("bake.physics_profile_builtin_default: no --profile was given, so the bake used the **built-in "
                  "default**, which is the compiled-in equivalent of profiles/stable.json. The manifest records its "
                  "name/version/sha256 so the result is traceable, but the built-in default is not a file: it cannot "
@@ -564,7 +578,14 @@ Operator make_bake_operator() {
             const BoneIndex parent = skeleton.bones[i].parent;
             if (parent >= 0 && static_cast<std::size_t>(parent) < bone_count &&
                 host_physics_mode1[static_cast<std::size_t>(parent)] != 0) {
-                // 物理把宿主骨的世界位置写回它的 origin，直接子骨的静止偏移因此逐帧变化。
+                // 宿主骨被物理驱动时，它的直接子骨**曾经**必须逐帧稠密：票 11 之前物理把结果写回
+                // **静置数据** Bone::origin，子骨的静止偏移（本骨原点 - 父骨原点）因此逐帧变，稀疏键表达不了。
+                // 票 11 之后物理走姿态通道、origin 只读，子骨自己的局部量不再随物理变化 —— 这条规则于是成了
+                // **保守的冗余**（本次收尾只改注释、不动行为）。实测（hutao + tok.vmd，0..30，物理 on/off 各烘一次）：
+                // 104 根子骨里 90 根自己就是物理宿主骨（本来就算 physics_driver、稠密），剩下 14 根纯子骨
+                // 的局部量整段只变 8.9e-07（同一轮不同帧）/ 1.7e-06（on vs off），都是 float32 噪声 ——
+                // 也就是说这些骨写出去的每一个键都是同一个值。删掉这条规则是**行为变更**（键数会少一截），
+                // 要单独做实测与验收，见票 06 Comments。
                 dense[i].physics_child = true;
             }
         }
