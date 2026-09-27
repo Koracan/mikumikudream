@@ -4,13 +4,13 @@
 
 **Blocked by:** 06, 07
 
-**Status:** in-progress（t08a 已交付；H1 统计等票 06 的烘焙产物）
+**Status:** done（t08a + t08b；t08b 交付真 manifest 端到端、H1 稳定性统计与判定、h2.json 接进报告）
 
-- [ ] 每份产物附带 manifest：输入资产的路径与哈希、物理 profile 名与版本、子步数 N、Bullet 版本、工具版本、坐标与单位约定
-- [ ] 一条命令产出报告：H1 不变量统计（位移上界、碰撞组内持续重叠、相邻帧速度上界）与判定结果
-- [ ] 同一输入 + 同一二进制连跑两次，产物与 manifest 逐位相同
-- [ ] 报告与 manifest 是机器可读的，供 09 消费
-- [ ] 报告在失败时给出非零退出码
+- [x] 每份产物附带 manifest：输入资产的路径与哈希、物理 profile 名与版本、子步数 N、Bullet 版本、工具版本、坐标与单位约定（t08a 的 `report/manifest.h` + 06/07 的写出；t08b 的 `--compose` 把一次端到端运行的输入/输出合成一份）
+- [x] 一条命令产出报告：H1 不变量统计（位移上界、碰撞组内持续重叠、相邻帧速度上界）与判定结果（t08b：`report --artifacts <manifest> --output <report.json>`，七条判据全部可被反证）
+- [x] 同一输入 + 同一二进制连跑两次，产物与 manifest 逐位相同（t06 的 bake 产物/manifest 逐位断言 + t08a 的 `tools/check_determinism.py` 三次实测 + t08b 的 `test_compose_is_deterministic`）
+- [x] 报告与 manifest 是机器可读的，供 09 消费（报告 JSON 里有 `h1.criteria[]` 与 `h2.{status,verdict,criteria[]}`；09 的 `h2.json` 已接进来）
+- [x] 报告在失败时给出非零退出码（H1 FAIL -> rc=1；`--verify` 任一哈希不符 -> rc=1；两条都有反例用例）
 ## Comments
 
 ### t08a（本段交付：manifest 写出/校验 + report 算子骨架 + 确定性比较器）
@@ -90,6 +90,195 @@ tech lead 把 t08a 合并进 `impl/cli-bake-pipeline`（`87818a4`）后要求两
   - `grep -o '"tool":{[^}]*}' sub/manifest.json` → `"tool":{"name":"MikuMikuDream","version":"0.1.0","build_kind":"Release"}`；
   - 父目录放 320 字节同名诱饵、在父目录里跑 `report --verify sub/manifest.json` → `[OK] report --verify: all sha256 digests and byte counts match`，rc 0（核的是 manifest 旁边的 3513 字节真产物）；把真产物改坏一位后同一条命令 rc 1，报的正是子目录那一份：`expected 6373087c…, actual a6d1298a…`。
 
-本票仍为 `in-progress`：H1 不变量统计（票面第 2 条）等票 06 落地后由 t08b 做。
+本票当时仍为 `in-progress`：H1 不变量统计（票面第 2 条）等票 06 落地后由 t08b 做 —— **t08b 已完成，见下**。
 
 
+
+### t08b（本段交付：真 manifest 端到端 + H1 稳定性统计 + h2.json 接进报告）
+
+- 分支 `t08-report`（worktree `.dsh/wt/t08`）。先把集成分支并进来：`git merge impl/cli-bake-pipeline` →
+  `16d2983`（干净合并，无冲突；集成分支当时 HEAD 为 `d8499c6`，含 t06 bake、t07b export_abc、t05 物理、t10 插值）。
+- 提交：`987eeb8`（t08b1 compose）、`abe502e`（t08b2 H1）、`0e7d989`（t08b3 H2）。
+- 改动全部落在本票拥有的路径：`src/report/**`（新增 `paths.{h,cpp}`、`compose.{h,cpp}`、`h1.{h,cpp}`、`h2.{h,cpp}`，
+  改 `report_operator.cpp` 与 `CMakeLists.txt`）、`tests/test_08_e2e.py`、`tests/test_08_h1.py`、`tests/test_08_h2.py`、
+  `tools/verify_manifest_e2e.py`。**没有**碰 `src/core|io|eval|physics|bake|export|fixtures|cli`、顶层 CMakeLists、
+  `cmake/**`、`third_party/**`、别的票的测试。
+
+#### 1) 真 manifest 端到端：一次运行一份覆盖全部输入/输出的 manifest.json
+
+`report --compose <out.json> --from <bake/manifest.json>,<abc.manifest.json>`：上游各自写在自己输出目录里，
+合成一份 plan §6.1 的 manifest。三条规则都实现并被反例钉住：
+
+1. **五段共享字段必须逐字段一致**（tool / bullet / conventions / timeline / physics）——矛盾直接拒绝，
+   绝不给「随便挑一份」的结果；
+2. **每条 entry 重新哈希**并与上游记录比对（合成因此也是一个校验器）；
+3. **路径重定位**成「相对新 manifest 自己的目录」的相对路径——于是 `report --verify` 在一个空的、别的 cwd 里
+   也能从 manifest 所在目录解析通过（先 manifest 目录、后 cwd，这条顺序是 t08a6 定的）。
+
+一条命令的验收驱动 `tools/verify_manifest_e2e.py`（bake → export_abc → compose → 别的空 cwd 里 --verify →
+report --artifacts）。**实测（作者树 `0e7d989`）**：
+
+```
+[OK] bake (rc=0)
+[OK] export_abc (rc=0)
+[OK] compose (rc=0)
+[OK] verify_from_other_cwd (rc=0)
+[OK] verify_absolute_from_empty_cwd (rc=0)
+[OK] report_artifacts (rc=0)
+{"schema":"mmdm.e2e/1","ok":true,"manifest_bytes":1589,
+ "manifest_sha256":"adedc59459220191b05a85e9c29129b1e99282b79e141f5e7b362319e49bce4c",
+ "sections_present":["tool","bullet","conventions","timeline","physics","inputs","outputs","operators"],
+ "sections_missing":[],"roles":["baked_motion","mesh_abc","model","motion"],
+ "operators":["bake","export_abc"],
+ "physics":{"profile_name":"stable","profile_version":1,
+   "profile_sha256":"c27318185837fa461efc813be4a55147881ee35f863b88e429d4fea26ff5fa8a","substeps":2,"gravity":[0,-98,0]},
+ "absolute_paths":[],"unresolved_from_manifest_dir":[],
+ "h1_verdict":"PASS","h2_status":"NOT_EXECUTED","h2_verdict":"NOT_EXECUTED"}
+```
+
+合成的那份 manifest（作者树）长这样（字段顺序是冻结的）：
+
+```
+{"schema":"mmdm.manifest/1","tool":{"name":"MikuMikuDream","version":"0.1.0","build_kind":"Release"},
+ "bullet":{"version":"2.76","bt_bullet_version":276},
+ "conventions":{"coordinate_system":"mmd","handedness":"left","up_axis":"y","unit":"mmd_unit_8cm","fps":30},
+ "timeline":{"fps":30,"start":0,"end":30,"frames":31},
+ "physics":{"profile_name":"stable","profile_version":1,"profile_sha256":"c2731818…","substeps":2,"gravity":[0,-98,0]},
+ "inputs":[{"role":"model","path":"../../../assets/fixtures/single-body-drop.pmx",…},
+           {"role":"motion","path":"../../../assets/fixtures/single-body-drop.vmd",…}],
+ "outputs":[{"role":"baked_motion","path":"bake/single-body-drop_baked.vmd",…},
+            {"role":"mesh_abc","path":"mesh.abc",…}],
+ "operators":[{"name":"bake","params":{…}},{"name":"export_abc","params":{…}}]}
+```
+
+`report --verify` 的实测：在空目录 `build/t08b-probe/elsewhere` 里跑 `report --verify ../e2e/manifest.json` →
+`{"mode":"verify","ok":true,"entries_checked":4,"entries_failed":0}` rc=0；再往那个 cwd 里放一个同名诱饵
+`bake/single-body-drop_baked.vmd`（内容不同）仍然 rc=0 —— 核的是 manifest 旁边那一份。
+
+反例（都在 `tests/test_08_e2e.py` 里）：上游 physics 段矛盾 → `disagree on physics.profile_sha256`；上游记录的 sha
+与磁盘不符 → `does not match the bytes on disk`；上游指着一个不存在的文件 → `cannot re-hash inputs entry`。三条都
+rc=1 且**不留下**半截 manifest。合成还是确定的：同一组上游连合成两次逐位相同。
+
+#### 2) H1 稳定性统计（ADR-0001 的硬门槛）：能从产物重算，不是人工看数
+
+`report --artifacts <manifest.json|dir> --output <report.json>`（plan §5 的入口）从 manifest 指到的产物重算：
+模型 PMX + bake 出来的 VMD，用票 04 的求值器 + **空物理**重放（bake 的契约就是产物是纯 FK），不读 profile、
+不复跑物理、不看日志。等价来源：`--samples <dump_bones.jsonl>`（票 09 消费的同一格式）。
+
+七条判据（观测值 / 阈值 / 规则全部进报告，阈值都可用命令行覆盖，于是每条都能被反证）：
+
+| 判据 | 量什么 | 默认阈值 | 实测（single-body-drop + 自己的动作，frames 0..30，stable/2 子步） |
+|---|---|---|---|
+| `finite_samples` | 世界矩阵里 NaN/Inf 的分量个数 | 0 | **0** → PASS |
+| `displacement_bounded` | max \|p(f)-p(首帧)\| | 4 x 模型尺度 + 1 = 5 | **1.92280388** → PASS |
+| `velocity_bounded` | max 相邻帧位移 x fps | \|gravity\| = 98（一秒不受阻的自由落体） | **12.5562644** → PASS |
+| `energy_bounded` | Σ 0.5 m \|v-v_rig\|²（质量取自 PMX） | 0.5 x 总质量 x 速度上界² = 4802 | **74.8172607**（末段 0.00548936334）→ PASS |
+| `final_velocity_converged` | 末段 25% 帧的最大速度（**相对根骨**） | 0.5 | **0.10477942**（末段绝对峰值 1.6820947）→ PASS |
+| `penetration_bounded` | 碰撞刚体对的最深穿透 | 1.0 MMD 单位（≈8 cm） | **0.178900912**（帧 4，落地那一帧）→ PASS |
+| `penetration_not_persistent` | 同一对刚体连续「深于容差」的最长帧数 | 容差 0.05、上限 10 帧 | **3 帧** → PASS |
+
+穿透怎么算（可独立复算）：bake 的产物是纯 FK，所以刚体世界变换可以从骨骼世界矩阵反推
+（`body = bone_world * offset`，offset 与 `physics_stepper_impl.cpp` 建世界时同一个定义），把每个刚体按
+碰撞组/掩码（`1 << group`, `mask`，同 stepper）放进一个**只做碰撞检测**的 `btCollisionWorld`，逐帧
+`performDiscreteCollisionDetection()`，读 manifold 点的负距离 —— 用 Bullet 自己的窄相，不是我们另写一套几何。
+
+**独立对账（写进用例）**：用 `dump_bones` 重放同一份 VMD，几何手算「球心 y - 地面骨 y - 0.2」的最大值 = 0.1789，
+与报告里的 0.178900912 在 1e-3 内一致。另一条对账：同一份逐帧世界矩阵从 VMD 重放与从 JSONL 读进来，
+统计量一致（1e-5）。
+
+「真的会停」的数字：**静置姿态**（不带动作）烘出来的那份，末段速度 **2.91185941e-05** 且绝对=相对（整机没动）——
+与票 05 自己那条 `test_sphere_rests_exactly_at_half_height` 的结论一致。带动作时整机被 root 骨平移（−1 y / +0.5 z），
+末段**绝对**速度 1.6820947 是整机在动、不是物理没收敛，所以判定用相对根骨的速度（0.10477942）；绝对口径照样报出来，
+`--absolute-speed 1` 会把这一条判成 FAIL —— 这个参考系在做实事，不是摆设。
+
+每条判据都能单独变红（`tests/test_08_h1.py` 的六个反例，全部实测 rc=1）：`--converge-limit 0.01` →
+`final_velocity_converged FAIL`；`--absolute-speed 1` → 同一条 FAIL（1.6820947）；`--velocity-limit 1` →
+`velocity_bounded`（+`energy_bounded`）；`--displacement-limit 0.5` → `displacement_bounded`；`--penetration-limit 0.01` →
+`penetration_bounded`；`--penetration-tolerance 0.001 --persistent-frames 2` → `penetration_not_persistent`（实测 12 帧）。
+非有限值的反例：把 dump_bones 的 JSONL 里一个分量写成 `1e39`（double 合法、落进引擎的 float32 就是 Inf）→
+`non_finite_components >= 1`、`finite_samples` FAIL、rc=1，并且报告把 `stats_usable` 标成 false（非有限平移按 0
+记账只为让报告可读，绝不假装统计量还算得准）；同一份 JSONL 不改就 PASS。
+
+#### 3) h2.json 接进报告：未执行是**默认且机器可断言**的状态
+
+`h2.h` / `h2.cpp` 读票 09 的 `h2.json`（接口见 `assets/oracle/README.md` 的 t09a4）。判定是悲观的：
+文件不存在 / 读不了 / JSON 不合法 / schema 不是 `mmdm.h2/1` / `h2_executed` 不是 `true` / `summary.verdict`
+不是 PASS|FAIL —— **全部 NOT_EXECUTED**；`executed=false` 时 verdict 永远写 `NOT_EXECUTED`，「未执行」不可能被
+渲染成 pass。默认路径就是它（本环境采集不了真实 MMD 数据：MMDBridge 是 MMD 的 D3D9 GUI 插件，只在「渲染到 AVI」
+期间被调用）。
+
+机器可见证据（默认路径，h2.json 不存在）：
+
+```
+report --artifacts <manifest> --format json  的 h2 段：
+{"schema":"mmdm.h2/1","status":"NOT_EXECUTED","verdict":"NOT_EXECUTED","executed":false,
+ "path":"<manifest 目录>/h2.json",
+ "reason":"oracle data was never collected, so the H2 comparison against real MikuMikuDance has not been executed …",
+ "detail":"h2.json does not exist at … (nor next to the current working directory)",
+ "synthetic":false,"summary":{"criteria_total":0,"passed":0,"failed":0,"not_executed":0},"criteria":[]}
+
+文本模式：
+[WARN] H2: not executed -- oracle data was never collected …
+[INFO] H2 status NOT_EXECUTED (executed=false, summary.verdict=NOT_EXECUTED): this is the honest default and it is never rendered as pass
+```
+
+**负对照（票面要求）**：手工塞一份 `h2_executed=true` / `summary.verdict=FAIL` 的 h2.json → 报告立刻变成
+`EXECUTED`/`FAIL` 并列出 `ratio`/`thresholds`；把文件删掉 → 立刻回到 `NOT_EXECUTED`。真通路也跑了两条：用票 09 的
+比较器在缺 oracle 时写的 h2.json（rc=3）→ 报告 NOT_EXECUTED；自比那一份（rc=0/PASS、`provenance.synthetic=true`）→
+报告 EXECUTED/PASS 并给出「这是合成对照、不是真实 MMD 数据」的警告。
+
+最要紧的一条反例：一份自称 `summary.verdict=PASS`、`criteria` 三条全 PASS、但 `h2_executed=false` 的文件，报告仍然
+是 NOT_EXECUTED，而且 `h2.criteria` 是空的（未执行不许带出任何判据）。另外，已执行时的文本里**不出现**
+`not executed` / `NOT_EXECUTED` 字样（判据里没有数据的条数写成 `criteria without data`），于是「报告里有没有未执行」
+本身就是一个可 grep 的信号。
+
+H2 的 PASS/FAIL **不影响退出码**（rc 只由 H1 决定）：票 09 明说 rc=3 不是错误，H1 才是硬门槛。
+
+#### 4) 测试
+
+新增 `tests/test_08_e2e.py`（14）、`tests/test_08_h1.py`（17）、`tests/test_08_h2.py`（16）= 47 个用例，
+连同 t08a 的 29 个，本票一共产出 76 个用例。实测：
+
+- 作者树：`cmd /c tools\test.bat` → `Ran 280 tests` / `OK` / `[OK] 280 个用例全部通过` / `[OK] tests`
+  （集成分支既有 233 + t08b1 13 + t08b2 17 + t08b3 17）。
+- 从版本库 checkout 出来的树（plan §7）：`git worktree add --detach .dsh/wt/checkout-t08b 0e7d989` → 在该树里
+  `cmd /c tools\test.bat` → `Ran 280 tests in 60.818s` / `OK` / `[OK] 280 个用例全部通过` / `[OK] tests`。
+- 同一棵 checkout 树上复跑验收驱动：`tools/verify_manifest_e2e.py` rc=0，`sections_missing=[]`、
+  `absolute_paths=[]`、`unresolved_from_manifest_dir=[]`、`h1_verdict=PASS`、`h2_status=h2_verdict=NOT_EXECUTED`；
+  合成的 manifest `manifest_sha256=db96faf7b88fea0c0f37a04d3d0a79b78e6af508f0d05d782c02266dc23d8307`（与作者树的
+  `adedc594…` 不同：驱动传的是**绝对** fixture 路径，两个 worktree 的路径不同 —— 内容口径相同，路径天然不同）；
+  在 `build/elsewhere`（空目录）里 `report --verify ../test-tmp/t08-e2e/manifest.json` → `ok=true, entries_checked=4,
+  entries_failed=0` rc=0。
+- **跨树确定性**：checkout 树里 H1 的 13 个统计量与作者树**逐位相同**（`max_speed=12.5562644`、
+  `max_penetration_depth=0.178900912`、`final_segment_max_speed=0.10477942` …）。
+
+#### 与本段相关的实现选择（偏离 / 需要 tech lead 知道）
+
+1. **H2 PASS/FAIL 不改退出码**（rc 只由 H1 决定，见上）。如果希望 CI 对 H2 FAIL 也红，需要加一个开关。
+2. **末段收敛默认用「相对根骨」的速度**：带动作的落体样机整机在动（root 骨平移 −1 y / +0.5 z），
+   绝对末段速度 1.68 属于整机运动而不是物理不收敛。绝对口径仍然报出来，且 `--absolute-speed 1` 可以要求按绝对
+   口径判定（那条会 FAIL）。这是我为了「真的会停」这句话能同时覆盖静置与带动作两种情形做的选择；如果 tech lead
+   认为应当只认绝对口径，改一行默认值即可。
+3. **阈值是从物理量推出来的、不是凑的**：速度上界 = 一秒不受阻的自由落体（|gravity|）；位移上界 = 4 x 模型尺度 + 1；
+   能量上界 = 0.5 x 总质量 x 速度上界²；穿透「算作穿透」的容差 0.05（静止接触的稳态浅穿透不算持续穿透，
+   实测静止时球正好停在 y=0.20000）。每个数字都在报告里。
+4. `src/report/CMakeLists.txt` 除 `mmdm_core/mmdm_io/bullet276` 外又链了 `mmdm_eval`：H1 的重算与产出走同一条
+   求值路径（否则就是「用另一套算法验证自己」）。
+5. plan §5 的 `report --artifacts/--output` 是入口；t08a 的 `--manifest/--verify/--write-manifest` 与本段的
+   `--compose` 是同一算子的其它模式（参数入口是本票的实现细节，算子名与两个主参数与 plan 一致）。
+6. `tools/verify_manifest_e2e.py` 是本票新增的驱动脚本（票面授权 `tools/verify_manifest*.py`）；它跑的是**真**
+   bake + export_abc，不依赖 Blender。
+
+#### 没有硬证据的部分（如实列出）
+
+- **真实 MMD 的 H2 数据仍然没有**（本环境不可能采集）。报告里的 H2 通路是用票 09 的合成对照与手工 h2.json
+  验的：能证明「接口接通、状态诚实、未执行不可能变成 pass」，**不能**证明「我们的物理像 MMD」。
+- H1 的**绝对**末段收敛在带动作的落体样机上不成立（1.6820947），只有相对根骨成立（0.10477942）；静置姿态那一份
+  两者都 ≈ 0。这条差异是样机/动作的性质（整机被平移），不是物理缺陷，但我没有去改样机或动作（不在本票范围）。
+- 穿透深度是**从骨骼世界矩阵反推刚体**再交给 Bullet 窄相算的，前提是「产物是纯 FK」这条 bake 契约（bake 自己
+  的自洽重放 max |dpos| = 2.98e-08 支持它）。它没有和「物理世界里 Bullet 真实的 manifold」逐帧对过账。
+- 落地那一帧有 0.1789 的瞬时深穿透（12.56 单位/秒撞上 2 子步）——有界且不持续（3 帧），但如果将来要收紧
+  `penetration_limit`，这个数字就是抗性来源。
+- 无头 Blender 往返（票 06/07 的 `tools/blender_*`）本段没有复跑。
+- 确定性比较器 `tools/check_determinism.py` 本段没有对 compose 产物再跑一遍（有 `test_compose_is_deterministic`
+  这条逐位相同的用例兜着）。
