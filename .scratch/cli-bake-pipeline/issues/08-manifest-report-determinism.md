@@ -335,7 +335,7 @@ H1 文本参考系 1 条 + `--require-h2` 7 条）；checkout 树的结果见下
 （不是旧的「静态地面」）。**下面所有数字都是在合并后的树上重新量的**（在 t02b 分支样机上标过的数字作废，
 重测结果与票 02 的实测一致）。
 
-提交：`34b252a`（代码 + 4 条用例 + 参考系记账）、`<t08c2>`（本记录）。
+提交：`34b252a`（代码 + 4 条用例 + 参考系记账）、`08d6af4`（本记录）。
 
 定稿样机上的实测（`bake 0..30` + `report`，7/7 PASS）：末段相对速度 **0.000723282785**（阈值 0.5）、
 绝对末段峰值 **0.701074007**、max_speed **8.97344023**（阈值 98）、max_displacement **0.699999988**（阈值 5）、
@@ -379,3 +379,6 @@ JSON 里的 `final_segment_peak_absolute_speed`**」（正则取数再比），�
 
 **本票的实测**：`test_08_*.py` **85 个用例全绿**（`Ran 85 tests in 12.787s` / `OK`）；
 作者树全量 `cmd /c tools\test.bat` → `Ran 310 tests` / 9 failures（就是上面那 9 条，与本票无关）。
+**从版本库 checkout 的树复跑**（`.dsh/wt/checkout-t08b`，`git checkout 08d6af4`）：`cmd /c tools\test.bat` →
+`Ran 310 tests` / 9 failures —— 失败清单与作者树**逐条相同**（全是票 05/06/07 的那 9 条），
+`test_08_*` 在 checkout 树上同样一条红都没有（85 个全绿）。
