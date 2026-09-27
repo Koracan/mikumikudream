@@ -202,9 +202,11 @@ std::vector<std::string> h2_text_lines(const H2Status& status) {
                         "honest default and it is never rendered as pass");
         return lines;
     }
+    // 注意措辞：已执行的那条 headline 里**不许**出现 "not executed" / "NOT_EXECUTED" 字样，
+    // 否则「报告里有没有出现未执行」就不能当作机器可判的信号（判据里没有数据的条数写成 "without data"）。
     std::string headline = "[OK] H2 " + status.verdict + ": " + std::to_string(status.passed) + " PASS / " +
                            std::to_string(status.failed) + " FAIL / " + std::to_string(status.not_executed_criteria) +
-                           " not executed (of " + std::to_string(status.criteria_total) + ")";
+                           " criteria without data (of " + std::to_string(status.criteria_total) + ")";
     if (status.verdict == "FAIL") headline = "[FAIL] H2 FAIL: " + std::to_string(status.failed) + " of " +
                                              std::to_string(status.criteria_total) + " criteria failed";
     lines.push_back(headline);

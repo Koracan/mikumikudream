@@ -141,9 +141,8 @@ def main(argv=None):
         summary["sections_missing"] = MANIFEST_SECTIONS
         ok = False
 
-    for name, proc in (("compose_self_verify", compose), ("verify_from_other_cwd", verify),
+    for name, proc in (("compose", compose), ("verify_from_other_cwd", verify),
                        ("verify_absolute_from_empty_cwd", verify_abs)):
-        record = steps[[s["name"] for s in steps].index(name)]
         summary[name + "_ok"] = proc.returncode == 0
         ok = ok and proc.returncode == 0
 

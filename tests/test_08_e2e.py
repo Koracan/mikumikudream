@@ -216,5 +216,29 @@ class ComposeFailureTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(self.out, "nothing.json")))
 
 
+class DriverScriptTest(unittest.TestCase):
+    """tools/verify_manifest_e2e.py：票面那条一条命令的端到端验收，必须自己就是绿的。"""
+
+    def test_driver_reports_a_green_end_to_end_run(self):
+        out = os.path.join(TMP, "driver")
+        proc = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "verify_manifest_e2e.py"),
+                               "--mmdm", MMDM, "--out", out], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=900, cwd=ROOT)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        summary = json.loads(proc.stdout.strip().splitlines()[-1])
+        self.assertTrue(summary["ok"], summary)
+        self.assertEqual(summary["sections_missing"], [], summary)
+        self.assertEqual(summary["absolute_paths"], [])
+        self.assertEqual(summary["unresolved_from_manifest_dir"], [])
+        self.assertTrue(summary["verify_from_other_cwd_ok"], summary)
+        self.assertTrue(summary["verify_absolute_from_empty_cwd_ok"], summary)
+        self.assertEqual(summary["h1_verdict"], "PASS", summary)
+        # 硬要求：默认（没有 h2.json）必须是未执行，而且机器可见。
+        self.assertEqual(summary["h2_status"], "NOT_EXECUTED", summary)
+        self.assertEqual(summary["h2_verdict"], "NOT_EXECUTED", summary)
+        self.assertTrue(summary["h2_not_executed_ok"], summary)
+        self.assertEqual(summary["roles"], ["baked_motion", "mesh_abc", "model", "motion"], summary)
+
+
 if __name__ == "__main__":
     unittest.main()
