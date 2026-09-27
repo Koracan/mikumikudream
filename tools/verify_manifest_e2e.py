@@ -109,6 +109,10 @@ def main(argv=None):
                       [mmdm, "report", "--verify", composed, "--format", "json"], cwd=elsewhere)
     h1 = step("report_artifacts", [mmdm, "report", "--artifacts", composed, "--output", report,
                                    "--format", "json"])
+    # --require-h2：默认（没有 h2.json = NOT_EXECUTED）必须把 rc 打非零 —— 这是"没执行不能被误当成没问题"
+    # 的可执行证据；上面那一步不带开关，必须仍然是 rc 0。
+    h2_gate = step("report_require_h2", [mmdm, "report", "--artifacts", composed, "--require-h2", "1",
+                                         "--format", "json"])
 
     summary = {
         "schema": "mmdm.e2e/1",
@@ -141,6 +145,11 @@ def main(argv=None):
         summary["sections_missing"] = MANIFEST_SECTIONS
         ok = False
 
+    # 期望值：--require-h2 那一步**必须失败**（H2 是 NOT_EXECUTED），所以不并进 ok 的一般判定里。
+    summary["require_h2_gate_expected_rc"] = 1
+    summary["require_h2_gate_rc"] = h2_gate.returncode
+    summary["require_h2_gate_ok"] = h2_gate.returncode == 1
+    ok = ok and summary["require_h2_gate_ok"]
     for name, proc in (("compose", compose), ("verify_from_other_cwd", verify),
                        ("verify_absolute_from_empty_cwd", verify_abs)):
         summary[name + "_ok"] = proc.returncode == 0
@@ -155,6 +164,10 @@ def main(argv=None):
             summary["h2_verdict"] = doc.get("h2", {}).get("verdict")
             # 硬要求：没有 h2.json 时必须 NOT_EXECUTED / not executed，绝不能是 PASS。
             summary["h2_not_executed_ok"] = summary["h2_verdict"] == "NOT_EXECUTED" and summary["h2_status"] == "NOT_EXECUTED"
+            # 读的人要能分辨 rc=0 是「没问题」还是「没开开关」。
+            summary["require_h2_in_report"] = doc.get("require_h2")
+            summary["exit_code_policy"] = doc.get("exit_code_policy")
+            ok = ok and doc.get("require_h2") is False and "h1 only" in (doc.get("exit_code_policy") or "")
             ok = ok and summary["h1_verdict_ok"] and summary["h2_not_executed_ok"]
         except (ValueError, OSError) as exc:
             summary["report_error"] = str(exc)

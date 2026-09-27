@@ -238,6 +238,13 @@ class DriverScriptTest(unittest.TestCase):
         self.assertEqual(summary["h2_verdict"], "NOT_EXECUTED", summary)
         self.assertTrue(summary["h2_not_executed_ok"], summary)
         self.assertEqual(summary["roles"], ["baked_motion", "mesh_abc", "model", "motion"], summary)
+        # --require-h2 的端到端证据：不带开关 -> rc 0（rc 只由 H1 决定）；带上开关 -> NOT_EXECUTED 挡成 rc 1。
+        self.assertEqual(summary["steps"][5]["name"], "report_artifacts", summary["steps"])
+        self.assertEqual(summary["steps"][5]["rc"], 0, summary["steps"][5])
+        self.assertTrue(summary["require_h2_gate_ok"], summary)
+        self.assertEqual(summary["require_h2_gate_rc"], 1, summary)
+        self.assertIs(summary["require_h2_in_report"], False, summary)
+        self.assertIn("h1 only", summary["exit_code_policy"], summary)
 
 
 if __name__ == "__main__":
