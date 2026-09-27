@@ -149,6 +149,7 @@ set_property(TARGET <t> PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
 | `dump_bones` | 04 | `--model`, `--motion`, `--start`, `--end`, `--output`, `--format json\|csv` | 逐帧骨骼世界矩阵 |
 | `bake` | 06 | `--model`, `--motion`, `--output-dir`, `--profile`, `--substeps`, `--start`, `--end` | 每实例一份 VMD + manifest |
 | `export_abc` | 07 | `--model`, `--motion`, `--output`, `--profile`, `--substeps`, `--start`, `--end` | 逐帧蒙皮顶点 ABC（无相机） |
+| `abc_selftest` | 07 | `--output`, `--expected-file` | 自检用：写一个合成网格的 ABC + 期望顶点 JSON（专供无头 Blender 往返比对，不是用户功能，但名称同样稳定） |
 | `report` | 08 | `--artifacts`, `--output` | H1 不变量统计与判定（+ 09 的 H2 结果） |
 
 - 算子区分 `invoke`（需要交互上下文）与 `execute`（纯参数）——ADR-0007。无头 CLI 只走 `execute`。
@@ -200,3 +201,54 @@ mmdm -b --python script.py [-- args…]  # 批处理：嵌入 CPython 跑脚本
 2. **票 06/07 的无头 Blender 端到端验收**：mmd_tools 已装在 Blender 5.2.1 的用户扩展目录（见 §4）；能否在 `--background` 下导入 PMX + 应用 VMD 由侦察报告（`.dsh/vendor/blender-recon.md`）给结论。无论如何，另有一条不依赖 Blender 的替代证据：「用我们自己的读取路径 + 纯 FK 重放，与 dump-bones 逐帧比对」。
 3. **票 09 的 oracle 采集**需要真实 MMD 的 GUI 会话，本会话只能交付采集脚本 + 文档 + H2 比较器，采集本身标为未执行。
 4. 中文注释/日志用 UTF-8 无 BOM；`cl` 需要 `/utf-8`，否则中文常量会按 GBK 解释。
+## 10. 后续票的关键事实（tech lead 从参考实现里核过的，别重新发现）
+
+### 求值顺序（票 04）
+saba 的权威顺序在 `.dsh/vendor/saba/src/Saba/Model/MMD/MMDModel.cpp:156-170`：
+`morph → UpdateNodeAnimation(false)[付与/付与親/IK] → 物理 → UpdateNodeAnimation(true)[物理之后变形]`。
+与票 04 的「动画 → 付与/付与親 → IK → 物理 → 蒙皮」一致；`DeformAfterPhysics` 标记决定骨骼走前半段还是后半段。
+**注意 saba 内部是右手系（到处 `InvZ`，把 z 取反）**：我们是 MMD 左手系（ADR-0008），改写成自己的求值时**必须剥掉这些 `InvZ`**，别连坐标系一起抄。
+
+### 刚体三模式与参数（票 05）
+`.dsh/vendor/saba/src/Saba/Model/MMD/MMDPhysics.cpp:505-621`：
+- 模式 0 `Static`：质量为 0、`CF_KINEMATIC_OBJECT`、由骨骼驱动（`KinematicMotionState`）。
+- 模式 1 `Dynamic`：`DynamicMotionState`（物理反过来驱动骨骼）。
+- 模式 2 `DynamicAndBoneMerge`：`DynamicAndBoneMergeMotionState`（物理结果与骨骼位置合并）。
+- 形状：球（半径）、盒（**半长**）、胶囊（半径 + 高度）。
+- 参数直取：`linearDamping = translateDimmer`、`angularDamping = rotateDimmer`、`restitution = repulsion`、`friction = friction`、`m_additionalDamping = true`。
+- 刚体初始变换：`rbMat = (translate * rotMat)`，其中 `rotMat = Ry * Rx * Rz`（即先 Z 后 X 后 Y 作用到向量上）；`offset = inverse(骨骼全局变换) * rbMat`。
+- saba 还设了 `setSleepingThresholds(0.01, radians(0.1))` 与 `DISABLE_DEACTIVATION` —— 我们的 `stable` profile 要**显式**决定这两项（票 05 的 profile 字段），不要靠"和 saba 一样"。
+
+### 附加阻尼（票 05）
+Bullet 2.76 的 `applyDamping` 四条规则在 `btRigidBody.cpp:159-213`；附加阻尼的 factor 与两个速度阈值必须显式落进 profile（引擎默认是关闭的），并在 profile 的说明里写清「附加阻尼与子步数 N **不可复合**，纯阻尼可复合」。`setDamping` 的夹取在 `btRigidBody.cpp:149-153`。
+
+### 端到端比对的容差（票 06/07）
+无头 Blender 侧用 `.dsh/vendor/blender-recon/compare_pose_jsonl.py --shift -1 --tol 1e-5`（已实测 0/294 超差）；
+骨名一律用 `pose_bone.mmd_bone.name_j` 并过滤空值；IK 链（腿/足）Blender 与 MMD 解算器不同，要么排除要么留宽容差。
+### 10.1 Bullet 2.76 的引擎默认值（票 05 必须显式覆盖的清单，已从 vendored 源码核过）
+
+`third_party/bullet-2.76/src/BulletDynamics/Dynamics/btRigidBody.h`：
+
+| 字段 | 引擎默认 | 为什么必须显式落 profile |
+|---|---|---|
+| `m_additionalDamping` | `false` | 引擎默认**关闭**附加阻尼，而这套低速死区正是「MMD 的头发会停下来」的机制 |
+| `m_additionalDampingFactor` | `0.005` | 吃默认值就等于参数藏在引擎里，profile 不再能解释结果 |
+| `m_additionalLinearDampingThresholdSqr` | `0.01` | 低速死区阈值，**与子步数 N 不可复合**（子步越细判定越频繁） |
+| `m_additionalAngularDampingThresholdSqr` | `0.01` | 同上 |
+| `m_linearSleepingThreshold` | `0.8` | saba 用 `0.01`；我们自己的 `stable` 要显式定 |
+| `m_angularSleepingThreshold` | `1.0` | saba 用 `radians(0.1)`；同上 |
+
+对照：saba 在 `MMDPhysics.cpp:489/607` 设 `setSleepingThresholds(0.01f, radians(0.1f))` + `DISABLE_DEACTIVATION`、`m_additionalDamping = true`（`:603`）。
+**saba 的世界推进是 `stepSimulation(time, m_maxSubStepCount, 1/60)`（`MMDPhysics.cpp:146`）—— 让 Bullet 自己按 maxSubSteps 累加时间**，
+这正是 ADR-0001/本 spec 明令禁止的：我们必须**逐子步显式** `stepSimulation(dt, 1, dt)`，传进去的时间恰好等于固定步长。这一条是「同样输入逐位相同」的前提，票 05 的测试要盯住。
+## 11. ABC 导出（票 07）已定事项 —— 证据：`.scratch/cli-bake-pipeline/recon/abc-recon.md`
+
+- **用官方 Alembic SDK，不自研写出器**：Alembic **1.8.12（BSD-3-Clause，不是 MPL）** + **Imath 3.2.1（BSD-3）**，vendored 静态链接。
+  实测：104 个编译单元 / 墙钟 29 s，`Alembic.lib` ~39 MB；**Imath 是硬依赖且没有可关闭的开关**。
+  开关：`-DALEMBIC_SHARED_LIBS=OFF -DALEMBIC_BUILD_LIBS=ON -DUSE_TESTS=OFF -DUSE_BINARIES=OFF -DUSE_EXAMPLES=OFF -DUSE_HDF5=OFF -DUSE_ARNOLD=OFF -DUSE_MAYA=OFF -DUSE_PRMAN=OFF -DUSE_PYALEMBIC=OFF`。
+  许可结论：BSD-3 允许静态链接进 MIT 二进制，只需把 `alembic/LICENSE.txt`（含 THIRD-PARTY 的 ALEMBIC ATTACHMENT A）与 `imath/LICENSE.md` 原文放进 `THIRD_PARTY_NOTICES`（ADR-0005）。
+- **坐标变换只在导出侧做**（ADR-0008）：Blender 的 `copy_zup_from_yup` 是 `(x, -z, y)` 硬编码，所以**我们写进 ABC 的是 `abc = (x, y, -z)`**（Xform 平移同规则）。
+  带旋转的姿势**把旋转烘焙进顶点**，不写旋转 Xform（Blender 侧旋转用 XZY 欧拉重排且有忽略 shear 的 TODO，是雷区）。
+- **帧率**：30fps 整数帧 → ABC 均匀 TimeSampling `1/30`，与 manifest 记录一致（票面无相机轨，ABC 不带相机）。
+- **faceset 可选**：有则映射成 Blender 材质槽（0 基）；本里程碑不导出材质。
+- **遗留风险（票 07 必须实测收口）**：① det=-1 镜像下的**面绕向/法线方向**（用非对称闭合体验证，必要时同时反转绕向）；② ABC **没有标准的蒙皮权重 schema**，票面只要求「逐帧蒙皮顶点」，所以只导出逐帧 `P`，不导出权重（要权重需另开决策）。
