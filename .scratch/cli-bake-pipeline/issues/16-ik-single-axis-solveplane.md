@@ -38,6 +38,17 @@
   `assets/oracle/README.md` 的「saba 的适用域」一节）：真实动作 `tok.vmd` 上帧 69..75 实测
   **1614/1750 超差、最大 2.217**。所以**不能**靠"跟 saba 对齐"给这条缺口结案。
 
+## 验收前提（★ 别把"差 <1e-3"读成"IK 已经验过了" ★）
+
+* 「与 saba 差 <1e-3」这句话**只覆盖不被 IK 驱动的骨**：现有两条 IK 相关用例一条整段用 `--no-ik` 跑 FK
+  （`tests/test_04_eval.py:1278-1297`），另一条把 IK 链的骨**明确排除**
+  （`tests/test_04_eval.py:1299-1315` 的 `--exclude-bone 左足/左ひざ/左足首/左つま先`）。
+  ⇒ **IK 链本身从来没有与 saba 对过账**，这条结论**不覆盖**它，**不许**被读成"IK 已经验过了"。
+* 单轴限位 link **确实存在**（本票实测：`single-leg-ik.pmx` 1 条(X)、`hutao.pmx` 2 条(X)），
+  所以 saba 的 SolvePlane 分支在这些 link 上**会**被走到，而我们在走通用解 —— 分歧**可触达**，只是**没被对账过**。
+* 因此本票的验收**必须**从真实 MMD 数据开始（下面第 1、2 步），**不能**拿 saba 当判据
+  （非默认曲线上 saba 本就不是有效 oracle，见 `assets/oracle/README.md`「saba 的适用域」与 plan §17）。
+
 ## 验收思路（判决权在真实 MMD 数据）
 
 真数据在**仓库外**：`.dsh/ground/oracle/oracle.jsonl`（真实 MMD v9.32 x64 + MMDBridge 1.2.4；
