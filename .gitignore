@@ -1,2 +1,4 @@
 .dsh
 /build/
+__pycache__/
+*.pyc

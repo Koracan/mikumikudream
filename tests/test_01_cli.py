@@ -52,6 +52,7 @@ class HelpTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, "stderr=%r" % p.stderr)
         self.assertIn("usage", p.stdout)
         self.assertIn("version", p.stdout)
+        self.assertIn("physics_selftest", p.stdout)
 
 
 class ArgumentErrorTest(unittest.TestCase):
@@ -70,6 +71,50 @@ class ArgumentErrorTest(unittest.TestCase):
         p = run_mmdm("--definitely-not-an-option")
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("unknown global option", p.stderr + p.stdout)
+
+
+class PhysicsSelftestTest(unittest.TestCase):
+    """physics_selftest：MMD 重力约定下的单刚体下落 + 阻尼夹取（plan §5、issue 01 验收项）。"""
+
+    def test_selftest_is_green_and_reports_fixed_substeps(self):
+        p = run_mmdm("physics_selftest")
+        out = p.stdout + p.stderr
+        self.assertEqual(p.returncode, 0, out)
+        self.assertNotIn("[FAIL]", out)
+        # 子步数 N 必须写出来（plan §6：N 进报告）
+        self.assertIn("N=180", out)
+        # 五条以上断言全绿
+        self.assertGreaterEqual(out.count("[OK]"), 5)
+        # 链接进来的必须是 2.76，且越界阻尼被夹取
+        self.assertIn("BT_BULLET_VERSION=276", out)
+        self.assertIn("clamped to 1.0", out)
+        self.assertIn("half height", out)
+
+    def test_substeps_parameter_is_honoured(self):
+        p = run_mmdm("physics_selftest", "--substeps", "300")
+        out = p.stdout + p.stderr
+        self.assertEqual(p.returncode, 0, out)
+        self.assertIn("N=300", out)
+        self.assertNotIn("[FAIL]", out)
+
+    def test_bad_substeps_exits_nonzero(self):
+        p = run_mmdm("physics_selftest", "--substeps", "abc")
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("[FAIL]", p.stdout + p.stderr)
+
+    def test_unknown_profile_warns_but_still_passes(self):
+        # 具名 profile 是票 05 的产物；本票要给 WARN 但正常跑完。
+        p = run_mmdm("physics_selftest", "--profile", "does-not-exist-yet")
+        out = p.stdout + p.stderr
+        self.assertEqual(p.returncode, 0, out)
+        self.assertIn("[WARN]", out)
+        self.assertIn("N=180", out)
+
+    def test_builtin_profile_runs(self):
+        p = run_mmdm("physics_selftest", "--profile", "builtin")
+        out = p.stdout + p.stderr
+        self.assertEqual(p.returncode, 0, out)
+        self.assertNotIn("[FAIL]", out)
 
 
 if __name__ == "__main__":

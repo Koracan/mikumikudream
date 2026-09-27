@@ -2,6 +2,7 @@
 add_library(mmdm_operators STATIC
   registry.cpp
   version_operator.cpp
+  physics_selftest_operator.cpp
 )
 
 mmdm_apply_common_settings(mmdm_operators)
