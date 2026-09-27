@@ -208,6 +208,16 @@ def load_world_matrices(path):
     return table
 
 
+def per_frame_max_deviation(a, b):
+    """每一帧上所有共同骨的最大 |Δ|（4x4 世界矩阵的全部 16 个数）。"""
+    out = {}
+    for (frame, bone) in sorted(set(a) & set(b)):
+        deviation = max(abs(x - y) for x, y in zip(a[(frame, bone)], b[(frame, bone)]))
+        if deviation > out.get(frame, -1.0):
+            out[frame] = deviation
+    return out
+
+
 def world_max_deviation(a, b):
     common = sorted(set(a) & set(b))
     worst = (0.0, None)
@@ -418,7 +428,14 @@ class TestBakeOutputs(unittest.TestCase):
                             % (name, worst, key, common, tolerance))
 
     def test_physics_profile_changes_the_artifact(self):
-        """给 profile（物理推进）与不给（空实现）烘出的 VMD 必须不同，并给出量化差异。"""
+        """给 profile（物理推进）与不给（空实现）烘出的 VMD 必须不同，并给出量化差异。
+
+        票 02 的返工项 ④（单摆样机从"两个动态刚体互钉、整体自由落体"改成"静态支点 + 一根真的摆起来的棒"）
+        改了这条用例的**形状**：原样机上物理与空实现的差异要到帧 40 才成规模（峰值在末帧），新样机上
+        **帧 0 就有**（票 11 的相位：帧 k 含本帧自己的子步）、峰值前移到摆动最猛的帧 6。
+        原来的断言 `worst 落在帧 40` 其实钉的是旧样机"没有可绕之物"那个缺陷（绿灯站在缺陷上），
+        所以这里换成**形状断言**：最早分歧帧、帧 0 的量级、峰值位置、差异随时间长出来。
+        """
         model = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
         motion = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
         on_dir = case_dir("physics-on")
@@ -433,17 +450,31 @@ class TestBakeOutputs(unittest.TestCase):
 
         a = load_world_matrices(gt_on)
         b = load_world_matrices(gt_off)
-        worst, key = world_max_deviation(a, b)[0]
-        self.assertGreater(worst, 1.0,
-                           "expected the physics to move a physics bone a lot; got %.3f at %s" % (worst, key))
-        # 同一根骨在帧 0 也**有**物理差异，而且差异是随时间长出来的。
-        # 票 11 收紧（原断言：帧 0 一致 —— 那是票 05 把结果写回 Bone::origin、物理下一帧才可见的偏离）：
-        # 现在帧 k 的产物包含本帧自己的子步，帧 0 因此只该有一帧的量级（实测 0.081648），worst 在末帧。
-        self.assertEqual(key[0], 40)
-        frame0 = max(abs(x - y) for x, y in zip(a[(0, "棒")], b[(0, "棒")]))
-        self.assertGreater(frame0, 0.0, "帧 0 的物理差异必须存在：它包含本帧自己的子步")
+        per_frame = per_frame_max_deviation(a, b)
+        peak = max(per_frame.values())
+        peak_frame = max(per_frame, key=lambda frame: per_frame[frame])
+        frame0 = per_frame[0]
+        self.assertGreater(peak, 1.0,
+                           "expected the physics to move a physics bone a lot; got %.3f at frame %d"
+                           % (peak, peak_frame))
+        # 帧 0 的差异必须存在（票 11 之后帧 k 含本帧自己的子步），但只该是**一帧**的量级：
+        # 实测帧 0 = 0.128（旧样机上是 0.0816），峰值 = 1.150。
+        self.assertGreater(frame0, 1e-3, "帧 0 的物理差异必须存在：它包含本帧自己的子步")
         self.assertLess(frame0, 0.2, "帧 0 只该积累一帧的物理：实测 %g" % frame0)
-        self.assertGreater(worst, 5.0 * frame0, "差异必须随时间长出来（帧 0 = %g，worst = %g）" % (frame0, worst))
+        self.assertGreater(peak, 5.0 * frame0,
+                           "差异必须随时间长出来（帧 0 = %g，peak = %g）" % (frame0, peak))
+        # 形状（双向）：**每一帧**都有差异（不是"只在某一帧碰巧不同"），最早分歧帧就是帧 0；
+        # 峰值落在摆动最猛的早期（样机实测半周期 6~7 帧，峰值在帧 6），末帧仍远大于帧 0
+        # —— 这两条一起把"物理从第一帧起就在产物里、而且真的在演化"钉住。
+        self.assertEqual(min(per_frame), 0, "最早分歧帧应当是帧 0")
+        self.assertTrue(all(value > 1e-6 for value in per_frame.values()),
+                        "物理必须每一帧都在产物里：只有 %d/%d 帧有差异"
+                        % (sum(1 for value in per_frame.values() if value > 1e-6), len(per_frame)))
+        self.assertLessEqual(peak_frame, 10,
+                             "峰值应当落在摆动最猛的早期：实测在帧 %d" % peak_frame)
+        tail = max(per_frame[frame] for frame in sorted(per_frame)[-10:])
+        self.assertGreater(tail, 2.0 * frame0,
+                           "差异必须延续到尾部，不只是开头动一下（帧 0 = %g，末 10 帧峰值 = %g）" % (frame0, tail))
         # 键的布局两侧相同（物理只改值，不改稠密/稀疏分流）
         self.assertEqual(len(parse_vmd(os.path.join(on_dir, vmd_name(model)))["bones"]),
                          len(parse_vmd(os.path.join(off_dir, vmd_name(model)))["bones"]))
