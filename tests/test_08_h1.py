@@ -500,13 +500,24 @@ class H1RealMotionModeTest(unittest.TestCase):
             self.assertIn("zero thickness", shape["reason"])
         pairs = self.stability["h1"]["penetration_pairs"]
         longest = max(pairs, key=lambda p: p["max_run"])
-        # 21 帧那一对是**身体 <-> 腰带**（真实模型里的重叠），不是零厚度方块。
-        self.assertEqual(longest["a"], "下半身")
-        self.assertEqual(longest["b"], "L_belt_0_1")
+        # ★ 重锚（票 18，2026-09-28）★ 21 帧那一对是 `带避 <-> L_belt_1_1`。
+        # 票 18 把 VMD 插值曲线的归属改成右端点（目标键）⇒ 重放轨迹变了：
+        #   旧（票 08 t08d 的 A2 表）：`下半身 <-> L_belt_0_1` 21 帧、`带避 <-> L_belt_1_1` 21 帧
+        #     —— **并列**，当时的 `max()` 取到的是前者，名字并不唯一；
+        #   新：`带避 <-> L_belt_1_1` 21 帧、`下半身 <-> L_belt_0_1` 15 帧 ⇒ 并列消失。
+        # 语义没变：仍然是"身体 <-> 腰带"这类真实模型里的重叠，不是零厚度方块造成的。
+        # 明说一句：这不是放宽阈值 —— 21 帧这个数一条没动，变的只是**被点名的那一对**。
+        self.assertEqual(longest["a"], "带避")
+        self.assertEqual(longest["b"], "L_belt_1_1")
         self.assertEqual(longest["max_run"], 21)
+        # 名字必须有定义：并列第一时 `max()` 只是"随手挑一条"，所以并列必须红，
+        # 而不是静默换一个名字继续绿（票 18 之前这就是个潜伏的假绿）。
+        self.assertEqual([p["max_run"] for p in pairs].count(longest["max_run"]), 1,
+                         "最长穿透帧数并列：被点名的这一对不再是良定义的")
         self.assertEqual(len(longest["frames_over_tolerance"]), 21)
         self.assertEqual(longest["frames_over_tolerance"][0], 0)
         self.assertEqual(longest["frames_over_tolerance"][-1], 20)
+        self.assertEqual((longest["run_first_frame"], longest["run_last_frame"]), (0, 20))
         self.assertIs(longest["degenerate"], False)
         self.assertLess(longest["max_depth"], 1.0)
         # 涉及退化形状的对：存在、被点名、但都远短于 21 帧（所以 21 帧不是它们造成的）。
