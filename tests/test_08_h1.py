@@ -144,6 +144,22 @@ class H1FromProductsTest(unittest.TestCase):
             written = json.load(handle)
         self.assertEqual(written, document)
 
+    def test_text_mode_explains_the_frame_of_reference(self):
+        """裁决 1：相对根骨的理由必须写在**用户看得见的文本**里，不只写在票面里。"""
+        proc = run_mmdm("report", "--artifacts", self.moving_manifest)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("H1 frame of reference", proc.stdout)
+        self.assertIn("RELATIVE to the root bone", proc.stdout)
+        self.assertIn("ADR-0001", proc.stdout)
+        self.assertIn("not an instability", proc.stdout)
+        # 绝对峰值照样报出来，并说明可以用 --absolute-speed 1 切成绝对口径。
+        self.assertIn("Absolute peak in the last 25% of frames = 1.6820947", proc.stdout)
+        self.assertIn("--absolute-speed 1", proc.stdout)
+        # 切到绝对口径后，文本要如实说清判的是绝对值。
+        absolute = run_mmdm("report", "--artifacts", self.moving_manifest, "--absolute-speed", "1")
+        self.assertEqual(absolute.returncode, 1, absolute.stdout)   # 这一条会 FAIL（1.68 > 0.5）
+        self.assertIn("--absolute-speed 1 is on, so the tail is judged on the ABSOLUTE speed", absolute.stdout)
+
     def test_text_mode_says_not_executed_for_h2(self):
         proc = run_mmdm("report", "--artifacts", self.moving_manifest)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)

@@ -409,6 +409,15 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         }
     }
 
+    report.rig_relative = options.rig_relative;
+    if (root_bone < bone_count) report.rig_bone = model.skeleton.bones[root_bone].name;
+    if (!options.rig_relative) {
+        report.notes.push_back("--absolute-speed 1 is on: the tail convergence is judged on the ABSOLUTE speed of "
+                               "every bone (no rig-relative subtraction)");
+    } else if (report.rig_bone.empty()) {
+        report.notes.push_back("the model has no parentless bone, so there is no rig frame to be relative to: the "
+                               "tail convergence is judged on the absolute speed");
+    }
     report.stats_usable = report.non_finite == 0;
     if (!report.stats_usable) {
         report.notes.push_back(std::to_string(report.non_finite) + " non-finite component(s) were replaced by zero so "
@@ -683,6 +692,25 @@ std::vector<std::string> h1_text_lines(const H1Report& report) {
                   h1_number_text(report.max_penetration_depth).c_str(),
                   report.max_persistent_penetration_frames);
     lines.push_back(std::string("[INFO] ") + buffer);
+    // 参考系要写在用户看得见的地方（不只是票面）：ADR-0001 的 H1 判的是**仿真**是否稳定，
+    // 动作把整机（root 骨）整体平移不是不稳定，所以末段收敛按"相对根骨"判；绝对峰值同时报出来，
+    // 想要绝对口径就 --absolute-speed 1。
+    if (report.rig_relative && !report.rig_bone.empty()) {
+        lines.push_back("[INFO] H1 frame of reference: 'final_velocity_converged' judges the tail on the speed of every "
+                        "bone RELATIVE to the root bone '" + report.rig_bone + "' (rig-relative). ADR-0001's H1 asks "
+                        "whether the simulation is stable, and a motion that translates the whole rig is not an "
+                        "instability -- the absolute tail speed would measure that translation instead. Absolute peak "
+                        "in the last 25% of frames = " + h1_number_text(report.final_segment_peak_absolute_speed) +
+                        " mmd units/s (reported for reference; --absolute-speed 1 judges on it instead).");
+    } else if (report.rig_relative) {
+        lines.push_back("[INFO] H1 frame of reference: the model has no parentless bone, so there is no rig to be "
+                        "relative to and the tail is judged on the absolute speed; absolute peak in the last 25% of "
+                        "frames = " + h1_number_text(report.final_segment_peak_absolute_speed) + " mmd units/s.");
+    } else {
+        lines.push_back("[INFO] H1 frame of reference: --absolute-speed 1 is on, so the tail is judged on the ABSOLUTE "
+                        "speed of every bone (no rig-relative subtraction); absolute peak in the last 25% of frames = " +
+                        h1_number_text(report.final_segment_peak_absolute_speed) + " mmd units/s.");
+    }
     for (const H1Criterion& criterion : report.criteria) {
         std::snprintf(buffer, sizeof(buffer), "%s H1 criterion %s: %s (observed %s %s limit %s)", 
                       criterion.pass ? "[OK]" : "[FAIL]", criterion.id.c_str(),
@@ -716,6 +744,8 @@ std::string h1_json(const H1Report& report) {
                   report.body_pairs_checked);
     out += buffer;
     out += ",\"stats_usable\":" + std::string(report.stats_usable ? "true" : "false");
+    out += ",\"rig_relative\":" + std::string(report.rig_relative ? "true" : "false") +
+           ",\"rig_bone\":" + json::quote(report.rig_bone);
     out += ",\"stats\":{\"scene_extent\":" + h1_number_text(report.scene_extent) +
            ",\"total_mass\":" + h1_number_text(report.total_mass) +
            ",\"max_abs_position\":" + h1_number_text(report.max_abs_position) +
