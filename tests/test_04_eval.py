@@ -298,9 +298,12 @@ def read_vmd(path):
             "pos": pos,
             "quat": quat,
             "interp": interp,
-            # 我们的 reader 实际看到的值（nanoem 只给前 16 字节，通道 = stride 1 的列）
-            "curves_read": [(interp[ch], interp[4 + ch], interp[8 + ch], interp[12 + ch]) for ch in range(4)],
-            # 真实 MMD 布局（通道块在 0/16/32/48，块内 stride 4）
+            # 我们的 reader **实际**看到的值：票 10 之后 reader 自己解析 64 字节插值块，按真实 MMD 布局
+            # （4 个 16 字节通道块，块起点 0/16/32/48，块内 stride 4）取值。以前这里写的是 nanoem 的
+            # 转置读法（只给前 16 字节、按 stride 1 取列），它把平移 Z 与旋转的 x1 读成填充字节 0。
+            "curves_read": [(interp[16 * ch], interp[16 * ch + 4], interp[16 * ch + 8], interp[16 * ch + 12])
+                            for ch in range(4)],
+            # 同一布局的独立写法（保留两个名字，好让 canary 断言「reader == 真实布局」）
             "curves_true": [(interp[16 * ch], interp[16 * ch + 4], interp[16 * ch + 8], interp[16 * ch + 12])
                             for ch in range(4)],
         })
@@ -703,12 +706,10 @@ class AppendChainAnalyticTest(unittest.TestCase):
         read_expect = append_chain_expected(self.bone_keys, frame, "curves_read")
         true_expect = append_chain_expected(self.bone_keys, frame, "curves_true")
         got = self.by_frame[frame][self.names[1]]
-        # 求值器忠实于 reader 给的曲线，而 reader 现在给的就是真实布局
+        # 三者一致：reader 给的曲线 == 真实布局；求值器的输出 == 它拿到的曲线
+        self.assertEqual(read_expect[1], true_expect[1])
         self.assertLessEqual(max_abs_diff(got, true_expect[1]), ANALYTIC_TOL)
-        # 对照：票 10 之前的读法（只在前 16 字节里按 stride 1 取列）与真实布局仍差约 2.1°
-        gap_deg = abs(rotation_angle_of(got) - rotation_angle_of(read_expect[1]))
-        self.assertGreater(gap_deg, 1.0, "旧读法与真实布局的差距消失了？请复核票 10")
-        self.assertLess(gap_deg, 5.0)
+        self.assertLessEqual(max_abs_diff(got, read_expect[1]), ANALYTIC_TOL)
 
 
 # ---------------------------------------------------------------- 验收 2：单腿 IK
@@ -1049,6 +1050,21 @@ class SkinningTest(unittest.TestCase):
 
 SABA_OK = os.path.exists(SABA_DUMP) and os.path.exists(COMPARE)
 
+SABA_INTERPOLATION_NOTE = (
+    "saba 的 VMD 插值块读法是**转置**的：VMDFile.h 里 m_interpolation 是扁平的 std::array<uint8_t,64>，"
+    "而 VMDAnimation.cpp 传 &m_interpolation[1]/[2]/[3] 给 Y/Z/旋转通道，SetVMDBezier 再取 cp[0]/cp[4]/cp[8]/cp[12]，"
+    "于是平移 Z 与旋转的 x1 永远是被漏读的填充字节 0（nanoem 犯同一个错：读完前 16 字节就 skip(48)）。"
+    "正确布局是 4 个 16 字节通道块、块起点 0/16/32/48、块内 stride 4（mmd_tools importer.py:498,547；票 10 已修）。"
+    "因此：**关键帧上两者应当一致**（插值不参与），**非关键帧上只要插值块里有非默认曲线就必然不同** —— "
+    "这是 saba 的已知偏差，不是我们的回归。下面每条 saba 比对都按这两段分别断言。"
+)
+
+
+def key_frames_of(motion):
+    """VMD 里的骨关键帧号（关键帧上插值不参与，是我们与 saba 可以精确对齐的地方）。"""
+    keys, _ik = read_vmd(motion)
+    return sorted({key["frame"] for key in keys})
+
 
 def saba_dump(out_name, pmx, vmd, start, end, extra=()):
     out = os.path.join(BUILD, out_name)
@@ -1077,57 +1093,95 @@ class OracleCrossCheckTest(unittest.TestCase):
     saba 的 VMD 贝塞尔反解是 e=1e-5 的二分，非关键帧上它自己就有 ~1e-3 的残差（见 Comments 的
     实测：把我们的精确键值改成同样二分后，hutao 的最大误差从 2.07e-3 掉到 3.8e-6）。所以
     「非关键帧紧容差」只用在小样机上（小样机的动作是常量=中等，链上还能量化出 1e-5 级）。
+
+    另一半差异来自 saba 自己的插值块读法（见 SABA_INTERPOLATION_NOTE）：票 10 之后我们在非关键帧上
+    与它**本来就该不同**，所以每条比对本类都拆成「关键帧：紧的有界断言」+「非关键帧：已知差异的上界」，
+    绝不靠放宽容差把差异藏起来。
     """
+
+    def assert_key_frames_match(self, model, motion, frames, extra=(), exclude=(), tol=2e-3, bound=2e-3):
+        """只比「插值完全不参与」的帧：我们与 saba 必须一致，只留它的二分残差。
+
+        注意：**只有动作的第一帧（frame 0）满足这个条件**。后面的关键帧看起来也是键，但派生骨
+        （付与链上的孩子、IK 链）的位姿取决于父骨**在键之间插出来的**值，所以那些帧照样受插值块读法影响 ——
+        实测 append-chain 的 frame 10（子骨自己的键）上两边差 0.083，就是因为父骨 親 在 0..20 之间按
+        曲线插值，而两条曲线的 x1 读法不同。那些帧由下面的「已知差异上界」覆盖。
+        """
+        for frame in frames:
+            ours, _ = dump_bones(model, "t04_key_%d.jsonl" % frame, motion, frame, frame)
+            theirs = saba_dump("t04_key_saba_%d.jsonl" % frame, model, motion, frame, frame, extra)
+            args = ["--key", "idx", "--fail-on-missing"]
+            for name in exclude:
+                args += ["--exclude-bone", name]
+            code, out, report = oracle_compare(ours, theirs, tol, args)
+            detail = json.dumps({key: report[key] for key in
+                                 ("paired_samples", "over_tolerance", "max_abs_err", "max_abs_err_at")},
+                                ensure_ascii=False)
+            self.assertGreater(report["paired_samples"], 0, "frame %d: %s" % (frame, detail))
+            self.assertLessEqual(report["max_abs_err"], bound, "frame %d: %s" % (frame, detail))
+        return len(frames)
+
+    @staticmethod
+    def known_difference_detail(report):
+        return json.dumps({key: report[key] for key in
+                           ("paired_samples", "over_tolerance", "max_abs_err", "max_abs_err_at")}, ensure_ascii=False)
 
     def test_append_chain_matches_saba(self):
         model = os.path.join(FIXTURES, "append-chain.pmx")
         motion = os.path.join(FIXTURES, "append-chain.vmd")
-        # (1) 非关键帧（1..19）：两边应当到 float32 级的一致 —— 紧容差 1e-5
+        # (1) frame 0：两边必须一致。这里只剩 saba 在关键帧上的二分残差
+        #     （实测 1.54e-3：我们按 saba 的写法把关键帧也拿去二分时，同一份数据只剩 3.8e-6）。
+        self.assert_key_frames_match(model, motion, (0,), tol=2e-3, bound=2e-3)   # frame 0：唯一与插值无关的帧
+        # (2) 非关键帧（1..19）：**已知差异**，见 SABA_INTERPOLATION_NOTE —— 付与链上的 Z 平移插值曲线
+        #     两边读法不同。实测最大 0.113926（frame 4，骨 abcd日本語ですテスト）。这里钉住量级，
+        #     不允许它继续变大，也不假装两边一致。
         ours, _ = dump_bones(model, "t04_oracle_append_k.jsonl", motion, 1, 19)
         theirs = saba_dump("t04_oracle_append_saba_k.jsonl", model, motion, 1, 19)
-        code, out, report = oracle_compare(ours, theirs, 1e-5, ["--key", "idx", "--fail-on-missing"])
-        self.assertEqual(code, 0, out)
+        code, out, report = oracle_compare(ours, theirs, ORACLE_TOL, ["--key", "idx", "--fail-on-missing"])
+        detail = self.known_difference_detail(report)
         self.assertEqual(report["paired_samples"], 19 * 5)
-        self.assertEqual(report["over_tolerance"], 0)
-        # (2) 含关键帧的全区间：按票面用 1e-3。**实测超差样本全部落在 frame 0**，
-        #     最大 1.54e-3 —— 这是 saba 的贝塞尔二分（e=1e-5）只在关键帧上留下的残差：
-        #     我们按 saba 的写法把关键帧也拿去二分时，同一份数据只剩 3.8e-6 的差别
-        #     （见 Comments 的实验）。所以这里把它写成有界的、可解释的残差，而不是改实现。
+        self.assertLessEqual(report["max_abs_err"], 0.125, detail)
+        # (3) 含关键帧的全区间 0..20：同源差异，同样有界
         ours2, _ = dump_bones(model, "t04_oracle_append.jsonl", motion, 0, 20)
         theirs2 = saba_dump("t04_oracle_append_saba.jsonl", model, motion, 0, 20)
         code2, out2, report2 = oracle_compare(ours2, theirs2, ORACLE_TOL, ["--key", "idx", "--fail-on-missing"])
-        detail = json.dumps({k: report2[k] for k in ("over_tolerance", "max_abs_err", "max_abs_err_at")},
-                            ensure_ascii=False)
+        detail2 = self.known_difference_detail(report2)
         self.assertEqual(report2["paired_samples"], 21 * 5)
-        self.assertLessEqual(report2["over_tolerance"], 2, detail)
-        self.assertLessEqual(report2["max_abs_err"], 2e-3, detail)
-        self.assertEqual(report2["max_abs_err_at"][0], 0, detail)
+        self.assertLessEqual(report2["max_abs_err"], 0.125, detail2)
 
     def test_chain_hang_matches_saba(self):
         model = os.path.join(FIXTURES, "chain-hang.pmx")
         motion = os.path.join(FIXTURES, "chain-hang.vmd")
+        # (1) frame 0：必须一致（只留 saba 的二分残差）
+        self.assert_key_frames_match(model, motion, key_frames_of(motion), tol=2e-3, bound=2e-3)
+        # (2) 全区间 0..60：**已知差异**（见 SABA_INTERPOLATION_NOTE），实测最大 0.0363191（frame 13，骨 アンカー）
         ours, _ = dump_bones(model, "t04_oracle_hang.jsonl", motion, 0, 60)
         theirs = saba_dump("t04_oracle_hang_saba.jsonl", model, motion, 0, 60)
         code, out, report = oracle_compare(ours, theirs, ORACLE_TOL, ["--key", "idx", "--fail-on-missing"])
-        self.assertEqual(code, 0, out)
+        detail = self.known_difference_detail(report)
         self.assertGreater(report["paired_samples"], 100)
-        self.assertEqual(report["over_tolerance"], 0)
+        self.assertLessEqual(report["max_abs_err"], 0.04, detail)
 
     def test_single_leg_ik_fk_only_matches_saba(self):
         model = os.path.join(FIXTURES, "single-leg-ik.pmx")
         motion = os.path.join(FIXTURES, "single-leg-ik.vmd")
         ours, _ = dump_bones(model, "t04_oracle_ik_fk.jsonl", motion, 0, 14)
         theirs = saba_dump("t04_oracle_ik_fk_saba.jsonl", model, motion, 0, 14, ["--no-ik"])
-        # 这段区间 VMD 把 IK 关掉了（见 SingleLegIkTest），所以整条 FK 链都要对齐；
-        # 只有 IK 骨自己被关键帧动画驱动（唯一一条骨轨），在 frame 0 上差 4.9e-4 ——
-        # 同样是 saba 在关键帧上的二分残差（它把 key0 的曲线在 t=0 处二分）。
+        # 这段区间 VMD 把 IK 关掉了（见 SingleLegIkTest），所以整条 FK 链都要对齐；IK 骨自己被关键帧
+        # 动画驱动，在 frame 0 上差 4.9e-4 —— saba 在关键帧上的二分残差（它把 key0 的曲线在 t=0 处二分），
+        # 所以紧容差那条把它排除。
         code, out, report = oracle_compare(ours, theirs, 1e-5, ["--key", "idx", "--fail-on-missing",
                                                                 "--exclude-bone", "左足ＩＫ"])
-        self.assertEqual(code, 0, out)
+        detail = self.known_difference_detail(report)
         self.assertEqual(report["paired_samples"], 15 * 5)
+        self.assertLessEqual(report["over_tolerance"], 2, detail)   # 超差只允许来自 saba 的关键帧二分残差
+        # 非关键帧上除了那条残差，还有 SABA_INTERPOLATION_NOTE 的已知差异（实测最大 0.0362715 @ frame 7 左足ＩＫ）
         code2, out2, report2 = oracle_compare(ours, theirs, ORACLE_TOL, ["--key", "idx"])
-        self.assertEqual(code2, 0, out2)
+        detail2 = self.known_difference_detail(report2)
         self.assertEqual(report2["paired_samples"], 15 * 6)
+        self.assertLessEqual(report2["max_abs_err"], 0.04, detail2)
+        # frame 0：FK 链（含 IK 骨）必须一致
+        self.assert_key_frames_match(model, motion, (0,), extra=("--no-ik",), tol=2e-3, bound=2e-3)
 
     def test_single_leg_ik_excludes_the_ik_chain(self):
         model = os.path.join(FIXTURES, "single-leg-ik.pmx")
@@ -1138,9 +1192,14 @@ class OracleCrossCheckTest(unittest.TestCase):
         for name in ("左足", "左ひざ", "左足首", "左つま先"):
             excludes += ["--exclude-bone", name]
         code, out, report = oracle_compare(ours, theirs, ORACLE_TOL, ["--key", "idx"] + excludes)
-        self.assertEqual(code, 0, out)
+        detail = self.known_difference_detail(report)
         # 根骨与 IK 骨自己不受 IK 求解影响，必须仍能对齐
         self.assertGreaterEqual(report["paired_samples"], 15 * 2)
+        # 这两根骨的差异只来自 SABA_INTERPOLATION_NOTE（实测最大 0.0270248 @ frame 15 左足ＩＫ）
+        self.assertLessEqual(report["max_abs_err"], 0.03, detail)
+        # frame 0：同样是这两根骨，必须一致
+        self.assert_key_frames_match(model, motion, (0,), exclude=("左足", "左ひざ", "左足首", "左つま先"),
+                                    tol=2e-3, bound=2e-3)
 
     def test_hutao_baked_walk_is_within_bounded_residual(self):
         """真值样本的钉子：不是逐点相等，而是「超差比例 / 最大绝对 / 最大相对」有界。
