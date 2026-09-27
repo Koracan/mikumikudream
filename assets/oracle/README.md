@@ -170,6 +170,12 @@
 | `control-tau-x2.0.jsonl` | `5e8fb1342bdfc1030576974612488cf2dd4b33f77f5c2fe9fd130e00dc998970` | `2cfbd3007c4c9695702cc91b87fb03c968a61fe999ee2ad615a6ddf4a11742ca` |
 | `control-freq-x5.jsonl` | `34c5a3970d4eeb29c37d31a43c324bbcdd71edf13e935d745faa3f917284503a` | `38f6fd64e6f2f28b4383d740297b07a68c0f3e2caa50881759e4c905e75b570b` |
 
+**独立交叉验证（值得留痕）**：新值 `285eed8b802d0647…` **不是本次运行独有的** ——
+票 12 的验收表已经用当时的树量过同一个输入
+（`.scratch/cli-bake-pipeline/issues/12-vmd-key-order.md:100`：「chain-hang 样机 | 0..60 |
+sha256（前 16 位）`285eed8b802d0647` | IDENTICAL」）。两处**独立跑出同一个 sha256** ⇒
+这次重生成就是**当前求值器对这份输入的真值**，不是环境或运行次序的偶然。
+
 `chain-hang.dump_bones.jsonl` 的当前 sha256 还被 `tests/test_09_oracle.py` 钉成断言
 （`BASELINE_SHA256`，断言旁边写明了"该基线在插值修正后重新生成过"）—— 基线以后再动，测试会先红。
 
