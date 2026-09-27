@@ -239,21 +239,27 @@ class SubstepsTest(ProfileCase):
         self.assertIn("--substeps 3 is not allowed by the profile 'stable' (allowed [1, 2, 4])", text)
 
     def test_substeps_really_change_the_result(self):
-        # 反向自证：如果 --substeps 只是改计数器而不改物理，N=1 与 N=4 会逐位相同。
-        finals = {}
+        # 票 02 返工 ④ 修好 chain-hang 之后下垂小了一个量级，所以不再用「下垂 > 0.1」这种数量级阈值，
+        # 换成三件事：① 三次运行的结果两两不同（逐位/相对差）；② 子步越细越硬（下垂单调变浅，方向是物理）；
+        # ③ 效果相对下垂量本身显著（相对差 > 0.5）。
+        # 反向自证：如果 --substeps 只是改计数器，三次运行会逐位相同 —— ①②都会红。
+        droop = {}
         for n in (1, 2, 4):
             data = self.probe("substeps-chain-%d" % n, "--model", os.path.join(FIXTURES, "chain-hang.pmx"),
                               "--frames", "120", "--substeps", str(n))
             last = data["frames"][-1]
-            finals[n] = [self.position(last, i)[1] for i in range(1, 6)]
-            # 三种 N 下链条都仍然挂着（有界），只是"软硬"不同。
-            self.assertGreater(finals[n][4], 0.1)
-            self.assertLess(finals[n][4], 0.7)
-        self.assertGreater(abs(finals[1][4] - finals[4][4]), 0.05, finals)
-        self.assertGreater(abs(finals[1][0] - finals[2][0]), 0.05, finals)
-        # 越细的子步把链条撑得越硬（下垂越小）：实测 N=1 掉到 0.203、N=2 0.486、N=4 0.585。
-        self.assertLess(finals[1][4], finals[2][4], finals)
-        self.assertLess(finals[2][4], finals[4][4], finals)
+            links = data["rigid_bodies"][1:]
+            # 三种 N 下链条都仍然挂着（下垂 < 0.8；自由落体 4 秒会掉 784）。
+            for body in links:
+                value = body["initial_position"][1] - self.position(last, body["index"])[1]
+                self.assertLess(value, 0.8, "N=%d %s fell instead of hanging: %r" % (n, body["name"], value))
+            droop[n] = links[-1]["initial_position"][1] - self.position(last, links[-1]["index"])[1]
+        self.assertGreater(abs(droop[1] - droop[2]), 1e-6, droop)
+        self.assertGreater(abs(droop[2] - droop[4]), 1e-6, droop)
+        # 实测下垂量：N=1 0.5614、N=2 0.2534、N=4 0.0021（120 帧）—— 子步越细，弹簧越"硬"。
+        self.assertGreater(droop[1], droop[2], droop)
+        self.assertGreater(droop[2], droop[4], droop)
+        self.assertGreater((droop[1] - droop[4]) / droop[1], 0.5, droop)
 
 
 class ProfileFieldEffectTest(ProfileCase):
