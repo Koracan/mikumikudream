@@ -8,6 +8,12 @@
 > 缺数据时 `scripts/h2_compare.py` 返回 **rc=3** 且把 `h2.json` 写成
 > `h2_executed=false` / `summary.verdict="NOT_EXECUTED"` —— 它不是 PASS，也不许被当成 PASS。
 > 目录里的 `synthetic/` 是**合成对照**（负向自证），**不是** MMD 数据。
+>
+> **真实数据已采到**（MMDBridge 1.2.4 + MMD v9.32 x64，`hutao` + `tok.vmd`，帧 0..120 @30fps，
+> 250 骨 × 121 帧 = **30250 样本**），但 `hutao.pmx` 是第三方模型（ADR-0005），
+> **它只能放在仓库外**（`.dsh/ground/oracle/`）；因此 `scripts/h2_compare.py` **在仓库内仍然**
+> 返回 rc=3 / `NOT_EXECUTED` —— **这是正确状态，不是缺陷**（真数据在仓库外，仓库内的
+> `assets/oracle/oracle.jsonl` 仍然不存在）。
 
 ## ★ 使用前必读：saba 的适用域（plan §17）★
 
@@ -62,6 +68,8 @@
 | 文件 | 样机 + sha256 | 动作 + sha256 | 帧范围 | MMDBridge / MMD | 执行人 | 采集时间 | oracle.jsonl sha256 |
 |---|---|---|---|---|---|---|---|
 | *（未采集）* | chain-hang.pmx `02b08eee0cf346a3b0654fb74cacdb89e3e7fac6e76871fdaddb3380b2c5f7c2` | chain-hang.vmd `6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de` | 0..60 @30fps | — | — | — | — |
+| **（仓库内：缺位）** | — | — | — | — | — | — | **`assets/oracle/oracle.jsonl` 不存在** ⇒ `scripts/h2_compare.py` 在仓库内仍是 **rc=3 / NOT_EXECUTED**（正确状态） |
+| **（仓库外：已采集）** | hutao.pmx `bdb8fffde42f7527a72f31d670aed8245092a9991a78530a9104599e2a6b104f` | tok.vmd `7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184` | 0..120 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T22:45:47Z | **30250 样本（250 骨 × 121 帧）**；落在仓库外 `.dsh/ground/oracle/oracle.jsonl`（第三方模型资产不得入库，ADR-0005）；provenance 见 `.dsh/ground/oracle/provenance.json` |
 
 ## 合成对照（`synthetic/`）—— 负向自证，不是数据
 

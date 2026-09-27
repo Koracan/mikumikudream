@@ -1,22 +1,71 @@
 // MikuMikuDream CLI：算子的前端。将来 GUI 调的是同一批算子。
 // 无头路径只走 Operator::execute（ADR-0007）。
+//
+// --help 是**唯一用户可见的契约**（ADR-0007：算子表就是契约），所以它必须把注册表里
+// 每个算子的参数表**原样渲染出来**（名字 + 值/开关 + 必填/可选 + param.help 文本）。
+// 这里**只读注册表**，绝不 execute 任何算子 —— help 不许有副作用。
 #include "cli/embedded_python.h"
 #include "operators/registry.h"
 
+#include <algorithm>
 #include <iostream>
 #include <string>
 #include <vector>
 
 namespace {
 
+// 一行一个参数：名字（带 <value> / (flag)）+ required|optional + help 文本。
+// 稳定性要求（有测试钉着）：参数顺序 = 注册表顺序；列宽只由本算子内最长的名字决定。
+void print_param_list(std::ostream& os, const mmdm::Operator& op, const std::string& indent) {
+    std::vector<std::string> tokens;
+    tokens.reserve(op.params.size());
+    std::size_t width = 0;
+    for (const auto& p : op.params) {
+        std::string token = "--" + p.name + (p.takes_value ? " <value>" : " (flag)");
+        width = std::max(width, token.size());
+        tokens.push_back(std::move(token));
+    }
+    for (std::size_t i = 0; i < op.params.size(); ++i) {
+        const mmdm::OperatorParam& p = op.params[i];
+        os << indent << tokens[i] << std::string(width - tokens[i].size() + 2, ' ')
+           << (p.required ? "required" : "optional");
+        if (!p.help.empty()) os << "  " << p.help;
+        os << "\n";
+    }
+}
+
+void print_operator_help(std::ostream& os, const mmdm::Operator& op) {
+    os << op.name << ": " << op.summary << "\n";
+    os << "\nusage:\n  mmdm " << op.name;
+    for (const auto& p : op.params) {
+        if (p.required) {
+            os << " --" << p.name;
+            if (p.takes_value) os << " <value>";
+        } else {
+            os << " [--" << p.name;
+            if (p.takes_value) os << " <value>";
+            os << "]";
+        }
+    }
+    os << "\n\nparams:\n";
+    if (op.params.empty()) {
+        os << "  (none)\n";
+        return;
+    }
+    print_param_list(os, op, "  ");
+}
+
 void print_usage(std::ostream& os) {
     os << "MikuMikuDream CLI\n"
           "\n"
           "usage:\n"
           "  mmdm --version                        same as the 'version' operator\n"
-          "  mmdm --help\n"
+          "  mmdm --help [<operator>]              list operators with their full parameter help\n"
+          "  mmdm <operator> --help                same as 'mmdm --help <operator>'\n"
           "  mmdm <operator> [--key value ...]     run an operator (pure parameters)\n"
           "  mmdm -b --python script.py [-- args]  batch mode: run a script with the embedded CPython\n"
+          "\n"
+          "(--help only reads the operator registry; it never executes an operator)\n"
           "\n";
     const auto& registry = mmdm::Registry::instance();
     os << "operators:\n";
@@ -28,6 +77,12 @@ void print_usage(std::ostream& os) {
             if (p.takes_value) os << " <value>";
         }
         os << "\n        " << op->summary << "\n";
+        os << "        params:\n";
+        if (op->params.empty()) {
+            os << "          (none)\n";
+            continue;
+        }
+        print_param_list(os, *op, "          ");
     }
 }
 
@@ -127,6 +182,16 @@ int main(int argc, char** argv) {
     }
     const std::string& first = args[0];
     if (first == "--help" || first == "-h" || first == "help") {
+        // mmdm --help [<operator>]：给了算子名就只渲染它（只读注册表）。
+        if (args.size() >= 2) {
+            const mmdm::Operator* op = mmdm::Registry::instance().find(args[1]);
+            if (op == nullptr) {
+                std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown operator: " + args[1]) << "\n";
+                return 2;
+            }
+            print_operator_help(std::cout, *op);
+            return 0;
+        }
         print_usage(std::cout);
         return 0;
     }
@@ -143,6 +208,13 @@ int main(int argc, char** argv) {
     if (!first.empty() && first[0] == '-') {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown global option: " + first) << "\n";
         return 2;
+    }
+    // mmdm <operator> --help：与该算子的详细帮助等价（同样只读注册表）。
+    if (args.size() == 2 && (args[1] == "--help" || args[1] == "-h")) {
+        if (const mmdm::Operator* op = mmdm::Registry::instance().find(first); op != nullptr) {
+            print_operator_help(std::cout, *op);
+            return 0;
+        }
     }
     mmdm::Params params;
     std::string err;
