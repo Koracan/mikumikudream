@@ -67,18 +67,23 @@ void put_camera_interpolation(ByteSink& out, const VmdBezier curve[6]) {
 void note_truncation(std::vector<std::string>* warnings, const char* field, const std::string& name,
                      std::size_t limit, std::size_t bytes) {
     if (warnings == nullptr || bytes <= limit) return;
-    char buf[256];
-    std::snprintf(buf, sizeof(buf), "%s: name is %zu CP932 bytes, truncated to %zu: %s", field, bytes,
-                  limit, name.c_str());
+    const std::size_t kept = cp932_prefix_bytes(utf8_to_ansi(name), limit);
+    char buf[320];
+    std::snprintf(buf, sizeof(buf),
+                  "%s: name is %zu CP932 bytes (> the %zu byte field), kept %zu bytes up to a character "
+                  "boundary and dropped %zu bytes%s: %s",
+                  field, bytes, limit, kept, bytes - kept,
+                  kept < limit ? " (the next CP932 character is 2 bytes and did not fit)" : "", name.c_str());
     warnings->push_back(buf);
 }
 
 }  // namespace
 
 std::string vmd_bone_name_bytes(const std::string& utf8_name) {
-    std::string code = utf8_to_ansi(utf8_name);
-    if (code.size() > kBoneNameSize) code.resize(kBoneNameSize);
-    return code;
+    const std::string code = utf8_to_ansi(utf8_name);
+    if (code.size() <= kBoneNameSize) return code;
+    // 不能 resize(15)：CP932 汉字是 2 字节，切一半会产生**非法 CP932** 字节。
+    return code.substr(0, cp932_prefix_bytes(code, kBoneNameSize));
 }
 
 bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std::string* err,
@@ -91,7 +96,11 @@ bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std:
 
     ByteSink sink;
     put_signature(sink, motion.version);
-    put_fixed_text(sink, motion.model_name, kModelNameSize, kModelNameSize);
+    {
+        const std::string model_code = utf8_to_ansi(motion.model_name);
+        note_truncation(warnings, "model name", motion.model_name, kModelNameSize, model_code.size());
+        put_fixed_text(sink, motion.model_name, kModelNameSize, kModelNameSize);
+    }
 
     sink.i32(static_cast<std::int32_t>(motion.bone_keys.size()));
     for (const VmdBoneKey& key : motion.bone_keys) {

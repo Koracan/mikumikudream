@@ -33,6 +33,7 @@ struct Fixture {
     std::string id;        // 文件名主干：<id>.pmx / <id>.vmd / <id>.b.pmx
     std::string purpose;   // 用途（一句话），同时写进 PMX comment 与清单/README
     std::string serves;    // 服务哪几张票
+    std::vector<std::string> notes;  // 需要让读侧知道的坑（如：骨名超 15 字节 → VMD 引用不到）
     io::PmxFile pmx;
     io::VmdFile vmd;
     bool has_vmd = true;

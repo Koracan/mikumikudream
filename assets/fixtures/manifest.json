@@ -9,6 +9,7 @@
       "serves": "05,06",
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 0, "frames": 1, "rigid_bodies": 2, "joints": 0, "soft_bodies": 0},
       "key_frames": {},
+      "notes": [],
       "sha256": "29d1b85b34683d8192c69e11d3d971df5d76477aadeee2de880a72b426855441"
     },
     {
@@ -18,7 +19,8 @@
       "serves": "05,06",
       "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 2},
       "key_frames": {"bone": [0, 30], "morph": [], "camera": [0, 15, 30], "ik": [0, 30]},
-      "sha256": "40b6c5c94138d098ec43f4b00ff3d05941bfcdb168fdb011b0a21ccb61c4b80a"
+      "notes": [],
+      "sha256": "a558ced1bb5d597a88e813ea66ee4f17b365f4cd65fb7052dc864fb17c975bfe"
     },
     {
       "path": "assets/fixtures/single-joint-pendulum.pmx",
@@ -27,6 +29,7 @@
       "serves": "05,06",
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 4, "morphs": 0, "frames": 1, "rigid_bodies": 2, "joints": 1, "soft_bodies": 0},
       "key_frames": {},
+      "notes": [],
       "sha256": "b927e441077dd9ab3d70a2b6cb068fd78410e47a7987d2919ee1225aea783730"
     },
     {
@@ -36,7 +39,8 @@
       "serves": "05,06",
       "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 2},
       "key_frames": {"bone": [0, 40], "morph": [], "camera": [0, 20, 40], "ik": [0, 40]},
-      "sha256": "0c6253df69f8c7e4d2c33ee73075877a0781c1a9441890385819b3946e1248fa"
+      "notes": [],
+      "sha256": "2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25"
     },
     {
       "path": "assets/fixtures/chain-hang.pmx",
@@ -45,6 +49,7 @@
       "serves": "05,06",
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 7, "morphs": 0, "frames": 1, "rigid_bodies": 6, "joints": 5, "soft_bodies": 0},
       "key_frames": {},
+      "notes": [],
       "sha256": "02b08eee0cf346a3b0654fb74cacdb89e3e7fac6e76871fdaddb3380b2c5f7c2"
     },
     {
@@ -54,7 +59,8 @@
       "serves": "05,06",
       "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 2},
       "key_frames": {"bone": [0, 60], "morph": [], "camera": [0, 30, 60], "ik": [0, 60]},
-      "sha256": "6566df0e6a14a07ff0b79528c3ea1184a1b9cbeabf1dd9c087acc9305a1e9805"
+      "notes": [],
+      "sha256": "6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de"
     },
     {
       "path": "assets/fixtures/single-leg-ik.pmx",
@@ -63,6 +69,7 @@
       "serves": "04,06",
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 6, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
       "key_frames": {},
+      "notes": [],
       "sha256": "eb95972dc12241b4a799f2a90c4300d029fad406f54fd3819ce0cee77f2c35e2"
     },
     {
@@ -72,7 +79,8 @@
       "serves": "04,06",
       "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 3},
       "key_frames": {"bone": [0, 30], "morph": [], "camera": [0, 15, 30], "ik": [0, 15, 30]},
-      "sha256": "7189dc8fa39904d20b8781d79ebe81647858e93868bec8078d017abd2e522f8b"
+      "notes": [],
+      "sha256": "b8232d8c433840f145d43c23a76b4a98b285d212eb0ae7876d8eb110022a4ce7"
     },
     {
       "path": "assets/fixtures/append-chain.pmx",
@@ -81,7 +89,8 @@
       "serves": "04,06",
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 5, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
       "key_frames": {},
-      "sha256": "2138ac9fe957a19731b961c9c3f31f08ac4f14df6c162a444bc13b9755734f57"
+      "notes": ["骨骼原名 \"abcd日本語ですテスト\" 是 20 字节 CP932，超过 VMD 骨名字段的 15 字节上限：VMD 里只可能出现它的前 14 字节（字符边界截断，放不下的双字节字符整个丢掉），因此这根骨**无法被任何 VMD 引用**（VMD 表达能力的真实限制，不是缺陷）。付与链的动作由原名 \"親\" 承载。"],
+      "sha256": "460ede92125a687d46c6c78d4a7273d65517c0a2603d49d654dda3b5c7e874e0"
     },
     {
       "path": "assets/fixtures/append-chain.vmd",
@@ -90,7 +99,8 @@
       "serves": "04,06",
       "counts": {"bone_keys": 3, "morph_keys": 0, "camera_keys": 3, "ik_keys": 2},
       "key_frames": {"bone": [0, 20, 10], "morph": [], "camera": [0, 10, 20], "ik": [0, 20]},
-      "sha256": "ef838b0d939f3d2be86a381e0c4dd13edbf5909bed780c1f41926172fdbbbaa4"
+      "notes": ["骨骼原名 \"abcd日本語ですテスト\" 是 20 字节 CP932，超过 VMD 骨名字段的 15 字节上限：VMD 里只可能出现它的前 14 字节（字符边界截断，放不下的双字节字符整个丢掉），因此这根骨**无法被任何 VMD 引用**（VMD 表达能力的真实限制，不是缺陷）。付与链的动作由原名 \"親\" 承载。"],
+      "sha256": "d7db00874751b8ae0cecdaa9b84d38667d10b4347fe084116ab13feb3561e7fc"
     },
     {
       "path": "assets/fixtures/collision-pair.pmx",
@@ -99,6 +109,7 @@
       "serves": "05,06",
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 2, "soft_bodies": 0},
       "key_frames": {},
+      "notes": [],
       "sha256": "9bb80f3aee9b940fcefb878947c3c73cd426dcdf8555d5664e67f25bf71f4a20"
     },
     {
@@ -108,6 +119,7 @@
       "serves": "05,06",
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 1, "soft_bodies": 0},
       "key_frames": {},
+      "notes": [],
       "sha256": "20b2bd240b6e4f26373bd96084a76c768b05ae3d931f7a266b804826380dba91"
     },
     {
@@ -117,7 +129,8 @@
       "serves": "05,06",
       "counts": {"bone_keys": 2, "morph_keys": 1, "camera_keys": 3, "ik_keys": 2},
       "key_frames": {"bone": [0, 30], "morph": [15], "camera": [0, 15, 30], "ik": [0, 30]},
-      "sha256": "1f6e31557ebf6e4da3be958658a385fa6c237448592c4bd0e4a7882164eb497b"
+      "notes": [],
+      "sha256": "f667e3675128d6918b14ffb0dd535ba68dc91c5a6f9aafc4412aa4df8d7c66c3"
     },
     {
       "path": "assets/fixtures/pmx21-soft-body.pmx",
@@ -126,6 +139,7 @@
       "serves": "03,06",
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 2, "frames": 2, "rigid_bodies": 1, "joints": 0, "soft_bodies": 1},
       "key_frames": {},
+      "notes": [],
       "sha256": "b9cb0fbe6535f2b14b70e57fa533f681215940ef7b008988ed5e51d5e2fc7986"
     },
     {
@@ -135,7 +149,8 @@
       "serves": "03,06",
       "counts": {"bone_keys": 2, "morph_keys": 1, "camera_keys": 3, "ik_keys": 2},
       "key_frames": {"bone": [0, 30], "morph": [10], "camera": [0, 15, 30], "ik": [0, 30]},
-      "sha256": "1edc772f14af4dadaca41f93a55307714ab5e5ededbdbf4d9f229718c4f67cf6"
+      "notes": [],
+      "sha256": "edfbb15d7b3636e02efadaaaab9e2f2c9267dcf1afabf29e4f62128bc60d5e7d"
     }
   ],
   "malformed": [

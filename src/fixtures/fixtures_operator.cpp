@@ -51,6 +51,8 @@ struct ManifestEntry {
     std::string counts_json;
     // VMD 的关键帧号（按轨列出）：票 03/06 要对相机轨与 IK 键做逐帧断言。
     std::string key_frames_json;
+    // 需要让读侧知道的坑（例如某根骨的名字超过 VMD 的 15 字节上限，任何 VMD 都引用不到它）。
+    std::vector<std::string> notes;
     std::string sha256;
 };
 
@@ -357,6 +359,9 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
         out += "      \"serves\": " + quote(e.serves) + ",\n";
         out += "      \"counts\": " + e.counts_json + ",\n";
         out += "      \"key_frames\": " + e.key_frames_json + ",\n";
+        out += "      \"notes\": [";
+        for (std::size_t n = 0; n < e.notes.size(); ++n) out += (n == 0 ? "" : ", ") + quote(escape_json(e.notes[n]));
+        out += "],\n";
         out += "      \"sha256\": " + quote(e.sha256) + "\n";
         out += std::string("    }") + (i + 1 == entries.size() ? "" : ",") + "\n";
     }
@@ -384,10 +389,13 @@ std::string readme_md(const std::vector<ManifestEntry>& entries, const std::vect
     out += "VMD 没有注释字段，所以用途只在这里和 manifest.json 里。\n\n";
     out += "样机都是自造的极小模型（顶点几十、骨骼 ≤ 12、刚体 ≤ 6），不含任何第三方 EULA 资产，\n";
     out += "因此可以进仓库（ADR-0005 的「模型资产不进仓库」说的是作者 EULA 的第三方资产）。\n\n";
-    out += "| 文件 | 类型 | 用途 | 服务票 | 计数 | 关键帧（bone/morph/camera/ik） |\n|---|---|---|---|---|---|\n";
+    out += "| 文件 | 类型 | 用途 | 服务票 | 计数 | 关键帧（bone/morph/camera/ik） | 备注 |\n";
+    out += "|---|---|---|---|---|---|---|\n";
     for (const ManifestEntry& e : entries) {
+        std::string note_text;
+        for (std::size_t n = 0; n < e.notes.size(); ++n) note_text += (n == 0 ? "" : "; ") + e.notes[n];
         out += "| " + e.logical_path + " | " + e.kind + " | " + e.purpose + " | " + e.serves + " | " + e.counts_json +
-               " | " + e.key_frames_json + " |\n";
+               " | " + e.key_frames_json + " | " + note_text + " |\n";
     }
     out += "\n## 畸变样本（触发解析失败与警告路径）\n\n| 文件 | 用途 | 校验器期望 | 实测 |\n|---|---|---|---|\n";
     for (const MalformedEntry& e : malformed) {
@@ -430,7 +438,7 @@ Operator make_generate_fixtures_operator() {
                 std::vector<std::uint8_t> bytes;
                 read_file_bytes(pmx_path, bytes, nullptr);
                 entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + pmx_name, "pmx", fixture.purpose,
-                                                fixture.serves, counts_json(counts_of(fixture.pmx)), "{}",
+                                                fixture.serves, counts_json(counts_of(fixture.pmx)), "{}", fixture.notes,
                                                 sha256_hex(bytes)});
                 verify_pmx_file(pmx_path, "fixtures/" + pmx_name, fixture.pmx, counts_of(fixture.pmx), &result);
             }
@@ -445,7 +453,7 @@ Operator make_generate_fixtures_operator() {
                     std::vector<std::uint8_t> bytes;
                     read_file_bytes(path, bytes, nullptr);
                     entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "pmx", fixture.purpose,
-                                                    fixture.serves, counts_json(counts_of(fixture.pmx_second)), "{}",
+                                                    fixture.serves, counts_json(counts_of(fixture.pmx_second)), "{}", fixture.notes,
                                                     sha256_hex(bytes)});
                     verify_pmx_file(path, "fixtures/" + name, fixture.pmx_second, counts_of(fixture.pmx_second),
                                     &result);
@@ -466,7 +474,8 @@ Operator make_generate_fixtures_operator() {
                     read_file_bytes(path, bytes, nullptr);
                     entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "vmd", fixture.purpose,
                                                     fixture.serves, vmd_counts_json(fixture.vmd),
-                                                        vmd_key_frames_json(fixture.vmd), sha256_hex(bytes)});
+                                                        vmd_key_frames_json(fixture.vmd), fixture.notes,
+                                                        sha256_hex(bytes)});
                     verify_vmd_file(path, "fixtures/" + name, fixture.vmd, &result);
                 }
             }
