@@ -1,0 +1,67 @@
+{
+  "schema": "mmdm.oracle.provenance/1",
+  "manual_step": true,
+  "collected": true,
+  "note": "本文件由人工在真实 MikuMikuDance 里跑 MMDBridge 采集得到；采集步骤见 docs/mmd-oracle-refresh.md",
+  "collector": "scripts/mmd_oracle_collect.py",
+  "collector_sha256": null,
+  "config_path": "D:/Koracan/Blender/MikuMikuDance/mmdbridge_scripts\\mmd_oracle_collect.config.json",
+  "output_dir": "D:\\Koracan\\source\\cpp\\mikumikudream\\.dsh\\ground\\oracle\\chain-hang",
+  "sample": "chain-hang",
+  "operator": "Koracan",
+  "mmdbridge_version": "1.2.4",
+  "mmd_version": "MikuMikuDance v9.32 x64",
+  "mmd_executables": [
+    {
+      "file": "MikuMikuDance.exe",
+      "sha256": "07516fd3bf1e6b1339836b6773a156f61bdd6f848eeb621fdda012375df313a1"
+    },
+    {
+      "file": "MikuMikuDance_CHS.exe",
+      "sha256": "882c97dc2ee706acb3501277bf5facc66b82606a006d5337ecb50e2bd4387156"
+    },
+    {
+      "file": "MikuMikuDance_CHT.exe",
+      "sha256": "8bfc02d0e8edbeb3583fbb05b0ed4729c47fbc561d7858df205e21601ceab4c9"
+    },
+    {
+      "file": "MikuMikuDance_Console.exe",
+      "sha256": "cd79c59c77bb1bd1573390081609f51d0f23d5ee59f54f31be9ab88d573820d8"
+    }
+  ],
+  "mmd_base_path": "D:/Koracan/Blender/MikuMikuDance/",
+  "export_fps": 30.0,
+  "mmd_fps": 30.0,
+  "frames": {
+    "start": 0,
+    "end": 60
+  },
+  "objects": [
+    0
+  ],
+  "bones": {
+    "0": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ]
+  },
+  "matrix_layout": "dump_bones（已从 D3DMATRIX 转置：平移 3/7/11）",
+  "model": {
+    "0": {
+      "path": "D:\\Koracan\\source\\cpp\\mikumikudream\\assets\\fixtures\\chain-hang.pmx",
+      "sha256": "d97374c95511b6db642b8e8aa8e5ef8f75b8d41f881a6359371aaac2325313da"
+    }
+  },
+  "motion": {
+    "path": "D:\\Koracan\\source\\cpp\\mikumikudream\\assets\\fixtures\\chain-hang.vmd",
+    "sha256": "6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de"
+  },
+  "notes": "chain-hang",
+  "written_at": "2026-09-27T23:43:31Z",
+  "samples": 427
+}
