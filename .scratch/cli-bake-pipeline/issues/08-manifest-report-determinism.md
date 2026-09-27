@@ -317,3 +317,12 @@ H2 的 PASS/FAIL **不影响退出码**（rc 只由 H1 决定）：票 09 明说
 补丁后的实测：`tests/test_08_h2.py` 23 个用例、`tests/test_08_h1.py` 18 个、`test_08_*.py` 共 84 个全绿；作者树
 `cmd /c tools\test.bat` → `Ran 288 tests in 59.232s` / `OK` / `[OK] 288 个用例全部通过`（集成分支 280 + 本补丁 8：
 H1 文本参考系 1 条 + `--require-h2` 7 条）；checkout 树的结果见下一条补记。
+补丁后的 checkout 树复跑（`git worktree add --detach .dsh/wt/checkout-t08b`，`git checkout da81721`）：
+
+- `cmd /c tools\test.bat` → `Ran 288 tests in 56.705s` / `OK` / `[OK] 288 个用例全部通过` / `[OK] tests`。
+- `tools/verify_manifest_e2e.py` rc=0，摘要：`h1_verdict=PASS`、`h2_status=h2_verdict=NOT_EXECUTED`、
+  `require_h2_gate_rc=1`、`require_h2_gate_ok=true`、`require_h2_in_report=false`、
+  `exit_code_policy="h1 only (…; pass --require-h2 1 to also gate on it)"`、`manifest_sha256=db96faf7…`；
+  七个步骤的 rc = `[('bake',0),('export_abc',0),('compose',0),('verify_from_other_cwd',0),
+  ('verify_absolute_from_empty_cwd',0),('report_artifacts',0),('report_require_h2',1)]` —— 最后那一步 1 就是
+  `--require-h2` 把默认的 NOT_EXECUTED 挡下来的证据。
