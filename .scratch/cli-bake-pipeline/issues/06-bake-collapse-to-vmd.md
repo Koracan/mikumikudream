@@ -23,7 +23,10 @@
 * `7148200` t06a：算子 + 写出 + manifest（`src/bake/CMakeLists.txt`、`src/bake/bake_operator.cpp`）
 * `6cc6ae4` t06b：验收（`tests/test_06_bake.py`）+ 无头 Blender 往返脚本（`tools/blender_dump_bones.py`、
   `tools/blender_bake_check.bat`、`tools/compare_bake_blender.py`）
-* 本文件（票面 Comments）随最后一个提交。
+* `d090849`：manifest 的产物路径记成相对形式、不记 `--output-dir`（否则"跑到两个目录"的 manifest 文本必然不同，
+  确定性验收项自相矛盾）+ 本文件（票面 Comments）。
+
+发货点 = `d090849`（`6cc6ae4` 那次 checkout 复跑会因为上面这条而红，见 ⑤ 与 ⑥ 的实测）。
 
 ### 算子（名字与参数）
 
@@ -125,8 +128,10 @@ Blender 的 W_bl = D·W_mmd·K，K 在 S 里被消掉，所以 S 只差 mmd_tool
 `hutao_baked.vmd` 的 sha256 都是 `5bd1854c0a8db1720bb749f5491e90a01ad4e52bfd92db788ab181df848f805e`。
 
 **⑥ 测试**：`tools/test.bat` → **210 个用例全绿**（199 基线 + 本票 11 个）；从版本库
-`git worktree add --detach .dsh/wt/checkout-t06 t06-bake` checkout 出来的干净树里复跑一遍也是
-**210 个用例全绿**。
+`git worktree add --detach .dsh/wt/checkout-t06 t06-bake` checkout 出来的干净树里、在发货点 `d090849` 上
+（干净的全量重编译 + `tools/test.bat`）复跑一遍也是 **210 个用例全绿**。
+反例留存：同一棵 checkout 在 `6cc6ae4`（t06a 之后的 manifest 还带 `output_dir` 与绝对产物路径）上跑，
+`test_two_runs_are_bit_identical` **确实会红**（manifest 的 sha256 不同），说明②⑤两条不是"检查太松"。
 
 ### 偏离（与 plan/票面的字面要求不同，或票面没写但必须做的决定）
 
