@@ -4,9 +4,13 @@
 只经 subprocess 跑 mmdm（plan §7 的唯一测试缝）。本文件钉：
 
   * H1 从**产物**重算（PMX + bake 出的 VMD），判定 PASS，且统计量里非有限样本数为 0；
-  * 「真的会停」有实测数字：静置姿态（无动作）的落体样机末段速度 2.9e-05 MMD 单位/秒 —— 与
-    票 05 自己的结论一致；带动作时整机在动，判定用「相对根骨」的速度（绝对末段速度 1.68 也照样报出来，
-    并且 --absolute-speed 1 会把这一条判成 FAIL —— 证明这个参考系不是摆设）；
+  * 「真的会停」有实测数字：静置姿态（无动作）的落体样机末段速度 1.85e-05 MMD 单位/秒 —— 与
+    票 05 自己的结论一致；带动作时整机在动（票 02 返工后是整机向上平移 0.7），判定用「相对根骨」的速度
+    （绝对末段峰值 0.701074007 也照样报出来，并且 --absolute-speed 1 会把这一条判成 FAIL ——
+    证明这个参考系不是摆设）；
+  * 票 02（样机返工）后重新标定的数字：末段**相对**速度 18.8965 -> 7.23282785e-04（旧的
+    --converge-limit 0.01 反例是被样机缺陷撑大的）、落地穿透 0.1789 -> 0.0251668841、最长连续穿透 3 -> 2 帧。
+    这两条按"改数字但要说清为什么变"处理，并且尽量换成不变量/双向断言（见 H1ThresholdControlsTest）。
   * 穿透是**可独立重算**的：把 bake 出的 VMD 用 dump_bones 重放，按几何手算球心到地面顶面的深度，
     与报告里 Bullet 窄相给出的 max_penetration_depth 对得上（1e-3 内）；
   * 同一份逐帧世界矩阵，从 VMD 重放与从 dump_bones JSONL 读进来，统计量一致；
@@ -17,6 +21,7 @@
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
@@ -89,7 +94,7 @@ class H1FromProductsTest(unittest.TestCase):
         self.assertEqual(self.moving["h1"]["stats"]["max_speed"] > 0, True)
 
     def test_the_dropping_prototype_really_stops(self):
-        # 静置姿态（无动作）的落体样机：末段速度 2.9e-05，绝对口径与相对口径一致（整机没动）。
+        # 静置姿态（无动作）的落体样机：末段速度 1.85326513e-05，绝对口径与相对口径一致（整机没动）。
         stats = self.rest["h1"]["stats"]
         self.assertLess(stats["final_segment_max_speed"], 1e-3, stats)
         self.assertAlmostEqual(stats["final_segment_max_speed"], stats["final_segment_peak_absolute_speed"], places=9)
@@ -152,13 +157,34 @@ class H1FromProductsTest(unittest.TestCase):
         self.assertIn("RELATIVE to the root bone", proc.stdout)
         self.assertIn("ADR-0001", proc.stdout)
         self.assertIn("not an instability", proc.stdout)
-        # 绝对峰值照样报出来，并说明可以用 --absolute-speed 1 切成绝对口径。
-        self.assertIn("Absolute peak in the last 25% of frames = 1.6820947", proc.stdout)
+        # 绝对峰值照样报出来，并说明可以用 --absolute-speed 1 切成绝对口径。不写死数字：
+        # 文本里的绝对峰值必须与同一份报告 JSON 的 stats 是同一个数（票 02 返工后它是 0.701074007）。
+        self.assertIn("Absolute peak in the last 25% of frames = ", proc.stdout)
         self.assertIn("--absolute-speed 1", proc.stdout)
-        # 切到绝对口径后，文本要如实说清判的是绝对值。
+        stats = self.moving["h1"]["stats"]
+        printed = re.search(r"Absolute peak in the last 25% of frames = ([0-9.eE+\-]+)", proc.stdout)
+        self.assertIsNotNone(printed, proc.stdout)
+        self.assertEqual(float(printed.group(1)), stats["final_segment_peak_absolute_speed"])
+        # 两个口径必须夹住阈值：相对 7.2e-04 < 0.5 < 绝对 0.701 —— 这正是"参考系在做实事"的支点。
+        self.assertLess(stats["final_segment_max_speed"], 0.5, stats)
+        self.assertGreater(stats["final_segment_peak_absolute_speed"], 0.5, stats)
+        # 切到绝对口径后，文本要如实说清判的是绝对值，而且判定用的数就是报出来那个绝对峰值。
         absolute = run_mmdm("report", "--artifacts", self.moving_manifest, "--absolute-speed", "1")
-        self.assertEqual(absolute.returncode, 1, absolute.stdout)   # 这一条会 FAIL（1.68 > 0.5）
+        self.assertEqual(absolute.returncode, 1, absolute.stdout)   # 这一条会 FAIL（绝对峰值 > 0.5）
         self.assertIn("--absolute-speed 1 is on, so the tail is judged on the ABSOLUTE speed", absolute.stdout)
+        _, absolute_document = report(self.moving_manifest, "--absolute-speed", "1")
+        criterion = [c for c in absolute_document["h1"]["criteria"] if c["id"] == "final_velocity_converged"][0]
+        self.assertEqual(criterion["verdict"], "FAIL")
+        self.assertAlmostEqual(criterion["observed"], stats["final_segment_peak_absolute_speed"], places=9)
+
+    def test_the_rig_relative_arithmetic_fact_is_recorded(self):
+        """票 02 提出的数学事实要记账（tech lead 裁定）：绝对静止的刚体，其相对速度恰好等于根骨速度。"""
+        notes = " ".join(self.moving["h1"]["notes"])
+        self.assertIn("ABSOLUTELY static in the world", notes)
+        self.assertIn("exactly equal to the root bone", notes)
+        self.assertIn("cannot", notes)   # "To verify that something is static in the world you cannot use ..."
+        proc = run_mmdm("report", "--artifacts", self.moving_manifest)
+        self.assertIn("ABSOLUTELY static in the world", proc.stdout)
 
     def test_text_mode_says_not_executed_for_h2(self):
         proc = run_mmdm("report", "--artifacts", self.moving_manifest)
@@ -190,8 +216,22 @@ class H1ThresholdControlsTest(unittest.TestCase):
         return document
 
     def test_converge_limit(self):
-        # 末段速度 0.1048 > 0.01
-        self.check(["--converge-limit", "0.01"], "final_velocity_converged")
+        """(a) 按票 02 的 ① 重新标定（改数字，但把它换成双向断言）。
+
+        旧反例是被样机缺陷撑大的：票 02 修前末段**相对**速度 18.8965（地面被冻住 + 30° 旋转把整机甩动），
+        所以 --converge-limit 0.01 当时能判红；修后相对末段是 7.23282785e-04（低 2.6 万倍），0.01 不再判红 ——
+        不是判据坏了，是缺陷没了。仍然"偏大"的量现在是**绝对**末段峰值 0.701074007（整机一起平移的速度），
+        所以反例锚在它身上：同一个 limit（0.6，夹在 7.2e-04 与 0.701 之间）下相对口径必须 PASS、绝对口径
+        必须 FAIL；再加一个真正低于相对观测值的 limit（1e-04 < 7.23e-04），证明相对口径下这条也仍然会红。
+        """
+        good = report(self.manifest, "--converge-limit", "0.6")[1]
+        stats = good["h1"]["stats"]
+        self.assertLess(stats["final_segment_max_speed"], 0.6, stats)
+        self.assertGreater(stats["final_segment_peak_absolute_speed"], 0.6, stats)
+        criterion = [c for c in good["h1"]["criteria"] if c["id"] == "final_velocity_converged"][0]
+        self.assertEqual(criterion["verdict"], "PASS", criterion)
+        self.check(["--converge-limit", "0.6", "--absolute-speed", "1"], "final_velocity_converged")
+        self.check(["--converge-limit", "0.0001"], "final_velocity_converged")
 
     def test_absolute_speed_judgement_fails_where_the_rig_relative_one_passes(self):
         document = self.check(["--absolute-speed", "1"], "final_velocity_converged")
@@ -199,20 +239,34 @@ class H1ThresholdControlsTest(unittest.TestCase):
         self.assertGreater(stats["final_segment_max_speed"], 0.5)
 
     def test_velocity_limit(self):
-        # 最快 12.56 > 1（同时把能量上界也压到质量 1 * 1^2 / 2）
+        # 最快 8.97344023 > 1（同时把能量上界也压到质量 1 * 1^2 / 2）；票 02 返工前这个数是 12.5562644
         self.check(["--velocity-limit", "1"], "velocity_bounded")
 
     def test_displacement_limit(self):
         self.check(["--displacement-limit", "0.5"], "displacement_bounded")
 
     def test_penetration_limit(self):
-        # 实测最深 0.1789（落体撞地的第一帧）
+        # 实测最深 0.0251668841（帧 3，落体落到迎面而来的平台上）；票 02 返工前是 0.178900912（帧 4）
         self.check(["--penetration-limit", "0.01"], "penetration_bounded")
 
     def test_persistent_penetration(self):
-        document = self.check(["--penetration-tolerance", "0.001", "--persistent-frames", "2"],
+        """(a) 按票 02 的 ① 重新标定，并换成一对照的不变量（不是把上界放松）。
+
+        票 02 修前：落地穿透 0.1789、最长连续穿透 3 帧（而且把样机自身的动作变成整机甩动）；修后平台迎上来、
+        相对冲击更软 —— 落地穿透 0.0251668841、最长连续穿透 2 帧。旧反例要求 <= 2 才红，现在 2 <= 2 是绿的。
+        判据的**定义**没变，所以这里改成断言容差与计数之间的关系（同一份产物，只动容差）：
+          * 默认容差 0.05 > 最深穿透 0.0252 -> 一次都不该算"持续穿透"（计数必须恰好 0）；
+          * 容差 0.001 < 最深穿透 -> 必须数得出来（计数 2）；
+          * 再要求 <= 1 帧就是反例（观测 2 > 1）。
+        """
+        stats = self.good["h1"]["stats"]
+        self.assertLess(stats["max_penetration_depth"], 0.05, stats)
+        self.assertEqual(stats["max_persistent_penetration_frames"], 0, stats)
+        document = self.check(["--penetration-tolerance", "0.001", "--persistent-frames", "1"],
                               "penetration_not_persistent")
-        self.assertGreater(document["h1"]["stats"]["max_persistent_penetration_frames"], 2)
+        persistent = document["h1"]["stats"]["max_persistent_penetration_frames"]
+        # 票 02 返工后的实测值（旧值 3）：它必须大于这里注入的限位 1，否则这一条就不是反例了。
+        self.assertEqual(persistent, 2, "expected the reworked fixture's 2 frames; if the fixture changed, recalibrate")
 
     def test_thresholds_are_visible_in_the_report(self):
         for criterion in self.good["h1"]["criteria"]:
