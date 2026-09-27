@@ -1,0 +1,146 @@
+{
+  "generator": "generate_fixtures",
+  "note": "paths are logical (assets/fixtures/...); sha256 is over the exact file bytes",
+  "fixtures": [
+    {
+      "path": "assets/fixtures/single-body-drop.pmx",
+      "kind": "pmx",
+      "purpose": "单刚体下落：静态地面 + 1 动态刚体 + 物理骨骼，检验重力/落地/阻尼与固定步长推进",
+      "serves": "05,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 0, "frames": 1, "rigid_bodies": 2, "joints": 0, "soft_bodies": 0},
+      "sha256": "29d1b85b34683d8192c69e11d3d971df5d76477aadeee2de880a72b426855441"
+    },
+    {
+      "path": "assets/fixtures/single-body-drop.vmd",
+      "kind": "vmd",
+      "purpose": "单刚体下落：静态地面 + 1 动态刚体 + 物理骨骼，检验重力/落地/阻尼与固定步长推进",
+      "serves": "05,06",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 1, "ik_keys": 2},
+      "sha256": "39a6e31819994f00fa95b4f39a4b829977094af30067da2f51d85ae156900822"
+    },
+    {
+      "path": "assets/fixtures/single-joint-pendulum.pmx",
+      "kind": "pmx",
+      "purpose": "单关节摆动：2 动态刚体 + 1 个 P2P 关节，检验关节约束与摆动周期",
+      "serves": "05,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 4, "morphs": 0, "frames": 1, "rigid_bodies": 2, "joints": 1, "soft_bodies": 0},
+      "sha256": "b927e441077dd9ab3d70a2b6cb068fd78410e47a7987d2919ee1225aea783730"
+    },
+    {
+      "path": "assets/fixtures/single-joint-pendulum.vmd",
+      "kind": "vmd",
+      "purpose": "单关节摆动：2 动态刚体 + 1 个 P2P 关节，检验关节约束与摆动周期",
+      "serves": "05,06",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 1, "ik_keys": 2},
+      "sha256": "7a2de0cce2dfd19a6314036a1f04527ea925313a9958bd9ef26d52e63b07dda9"
+    },
+    {
+      "path": "assets/fixtures/chain-hang.pmx",
+      "kind": "pmx",
+      "purpose": "链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），检验多关节链的稳定性",
+      "serves": "05,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 7, "morphs": 0, "frames": 1, "rigid_bodies": 6, "joints": 5, "soft_bodies": 0},
+      "sha256": "02b08eee0cf346a3b0654fb74cacdb89e3e7fac6e76871fdaddb3380b2c5f7c2"
+    },
+    {
+      "path": "assets/fixtures/chain-hang.vmd",
+      "kind": "vmd",
+      "purpose": "链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），检验多关节链的稳定性",
+      "serves": "05,06",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 1, "ik_keys": 2},
+      "sha256": "0999429d5e37c3a83d6346e6d6dbeaf26e44cfcca66fa4ddcda4492987ccbba5"
+    },
+    {
+      "path": "assets/fixtures/single-leg-ik.pmx",
+      "kind": "pmx",
+      "purpose": "单条腿 IK：髋/膝/足链 + IK 目标骨（左足ＩＫ）+ 膝的角度限制，IK 必须真的能收敛",
+      "serves": "04,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 6, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "sha256": "eb95972dc12241b4a799f2a90c4300d029fad406f54fd3819ce0cee77f2c35e2"
+    },
+    {
+      "path": "assets/fixtures/single-leg-ik.vmd",
+      "kind": "vmd",
+      "purpose": "单条腿 IK：髋/膝/足链 + IK 目标骨（左足ＩＫ）+ 膝的角度限制，IK 必须真的能收敛",
+      "serves": "04,06",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 1, "ik_keys": 2},
+      "sha256": "238a4d0741e1bad8e71a97d06cebca5afb515092d481a6a7f085b72040bb3fff"
+    },
+    {
+      "path": "assets/fixtures/append-chain.pmx",
+      "kind": "pmx",
+      "purpose": "付与/付与親链：4 根骨骼、旋转付与 + 位置付与、付与率不为 1（0.6 / 0.35），检验传播语义",
+      "serves": "04,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 5, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "sha256": "2138ac9fe957a19731b961c9c3f31f08ac4f14df6c162a444bc13b9755734f57"
+    },
+    {
+      "path": "assets/fixtures/append-chain.vmd",
+      "kind": "vmd",
+      "purpose": "付与/付与親链：4 根骨骼、旋转付与 + 位置付与、付与率不为 1（0.6 / 0.35），检验传播语义",
+      "serves": "04,06",
+      "counts": {"bone_keys": 3, "morph_keys": 0, "camera_keys": 1, "ik_keys": 2},
+      "sha256": "ef3a175899479159e840bd7c4078abcefb210bacd041a610d480571d2c5c182b"
+    },
+    {
+      "path": "assets/fixtures/collision-pair.pmx",
+      "kind": "pmx",
+      "purpose": "多模型碰撞对：两份 PMX + 一份动作；两个实例的刚体要在同一个物理世界里撞上",
+      "serves": "05,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 2, "soft_bodies": 0},
+      "sha256": "9bb80f3aee9b940fcefb878947c3c73cd426dcdf8555d5664e67f25bf71f4a20"
+    },
+    {
+      "path": "assets/fixtures/collision-pair.b.pmx",
+      "kind": "pmx",
+      "purpose": "多模型碰撞对：两份 PMX + 一份动作；两个实例的刚体要在同一个物理世界里撞上",
+      "serves": "05,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 1, "soft_bodies": 0},
+      "sha256": "20b2bd240b6e4f26373bd96084a76c768b05ae3d931f7a266b804826380dba91"
+    },
+    {
+      "path": "assets/fixtures/collision-pair.vmd",
+      "kind": "vmd",
+      "purpose": "多模型碰撞对：两份 PMX + 一份动作；两个实例的刚体要在同一个物理世界里撞上",
+      "serves": "05,06",
+      "counts": {"bone_keys": 2, "morph_keys": 1, "camera_keys": 1, "ik_keys": 2},
+      "sha256": "7c8878c374a0353f0de4993ea0a94a80269c30532204d2910abef0dd66bedc44"
+    },
+    {
+      "path": "assets/fixtures/pmx21-soft-body.pmx",
+      "kind": "pmx",
+      "purpose": "合法的 PMX 2.1：软体段 + Flip/Impulse 形态 + 2 个追加 UV；票 03 读到软体必须发明确警告",
+      "serves": "03,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 2, "frames": 2, "rigid_bodies": 1, "joints": 0, "soft_bodies": 1},
+      "sha256": "e094904e935e8a00859e6c4eb4a8ccbf63ee9fb89025d6db6993e8a97c7c6e25"
+    },
+    {
+      "path": "assets/fixtures/pmx21-soft-body.vmd",
+      "kind": "vmd",
+      "purpose": "合法的 PMX 2.1：软体段 + Flip/Impulse 形态 + 2 个追加 UV；票 03 读到软体必须发明确警告",
+      "serves": "03,06",
+      "counts": {"bone_keys": 2, "morph_keys": 1, "camera_keys": 1, "ik_keys": 2},
+      "sha256": "58fb10bfa1a1d576f28314d3306de552627b68e8e796e48a4c4329b8f5a96180"
+    }
+  ],
+  "malformed": [
+    {
+      "path": "assets/fixtures/malformed/truncated-bone.pmx",
+      "purpose": "截断的 PMX：在骨骼段中间断掉，解析器必须报出「需要 N 字节但只剩 M」",
+      "expected": "parse-error",
+      "observed": "at byte 1577 (bones[0].name_en): needs 8 bytes but only 0 of 1577 remain (truncated?)"
+    },
+    {
+      "path": "assets/fixtures/malformed/bad-bone-ref.pmx",
+      "purpose": "骨骼索引越界的 PMX：刚体指向不存在的骨骼，结构合法但语义非法",
+      "expected": "semantic-problem",
+      "observed": "rigid_bodies[0].bone_index 200 is out of range (bone count 2)"
+    },
+    {
+      "path": "assets/fixtures/malformed/bad-vmd-counts.vmd",
+      "purpose": "帧数与实际字节不符的 VMD：骨骼键数写成 10，实际只有 4 键的数据",
+      "expected": "parse-error",
+      "observed": "at byte 517 (bone_keys[4].position): needs 4 bytes but only 1 of 518 remain (truncated?)"
+    }
+  ]
+}
