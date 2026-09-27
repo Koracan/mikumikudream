@@ -967,13 +967,35 @@ class DeformAfterPhysicsTest(unittest.TestCase):
 
 # ---------------------------------------------------------------- 蒙皮（票面：可调用、有测试即可）
 
-def skinning_model():
-    """B0 静止；B1 在 B0 上方并绕 X 转 30°；B2/B3 是纯平移的骨头。
+# 票 07 t07b2 的改正：蒙皮矩阵是 **骨骼世界矩阵 × bind 逆**
+# （saba/src/Saba/Model/MMD/PMXModel.cpp:289 `m_transforms[i] = GetGlobalTransform() * GetInverseInitTransform()`）。
+# 这里原来的期望值是**自证**的：按「世界矩阵直接乘顶点」手算，而测试顶点又正好落在骨骼原点上，
+# 两处一起错也看不出来 —— 真资产 hutao.pmx 上游这个错会让 18609/18609 = 100% 的顶点被自己的骨骼
+# 静置原点挪走（平均 12.76、最大 17.51，模型高约 20 单位），而合成用例照样"通过"。
+# 现在期望值**独立**算：先减骨骼原点（= bind 逆）、再转、再加回来。
+def skin_point(point, bone_origin, angle_deg_x):
+    """手算：骨骼绕**自己的原点**转 angle_deg_x 度时，模型空间顶点 point 的去向。
 
-    hmm 顶点（全部在 (0,1,0)）：
-      v0 BDEF1 只挂 B0                 → 期望 (0,1,0)
-      v1 BDEF2 B0 0.25 + B1 0.75       → 0.25*I·p + 0.75*W1·p
-      v2 BDEF4 B0/B1/B2/B3 = .5/.25/.125/.125
+    等价于蒙皮矩阵 T(origin) · Rx(angle) · T(-origin) 作用在 point 上。
+    """
+    c = math.cos(math.radians(angle_deg_x))
+    s = math.sin(math.radians(angle_deg_x))
+    local = tuple(point[i] - bone_origin[i] for i in range(3))
+    rotated = (local[0], c * local[1] - s * local[2], s * local[1] + c * local[2])
+    return tuple(rotated[i] + bone_origin[i] for i in range(3))
+
+
+def skinning_model():
+    """B0 静止在原点；B1 在 B0 上方、绕自己的原点 (0,1,0) 转 30°；B2/B3 是纯平移且没有动画的骨头。
+
+    顶点分两组（每种权重各来一份，好把「bind 逆有没有乘」两边的行为都钉住）：
+      p0 = (0, 1, 0)         **正好落在 B1 的原点上** → 正确蒙皮下它一步都不该动
+                             （老实现会把它挪到 (0, 1.6495, 0.375)，那正是当年自证用例锁住的行为）
+      p1 = (0.2, 1.3, -0.4)  离开原点 → 让蒙皮矩阵在数值上看得出来
+    每组的四种权重：
+      v0 BDEF1 只挂 B0                 → 期望 p
+      v1 BDEF2 B0 0.25 + B1 0.75       → 0.25*p + 0.75*S1(p)
+      v2 BDEF4 B0/B1/B2/B3 = .5/.25/.125/.125（B0/B2/B3 没有动画 → 它们的蒙皮矩阵是单位阵）
       v3 SDEF  B0 0.5 + B1 0.5         → 按 BDEF2 语义（票面允许的缺口）
     """
     bones = [
@@ -982,19 +1004,37 @@ def skinning_model():
         PmxBone("B2", 0, (1.0, 0.0, 0.0)),
         PmxBone("B3", 0, (0.0, 0.0, 1.0)),
     ]
-    vertices = [
-        ((0.0, 1.0, 0.0), 0, [(0, 1.0)]),
-        ((0.0, 1.0, 0.0), 1, [(0, 0.25), (1, 0.75)]),
-        ((0.0, 1.0, 0.0), 2, [(0, 0.5), (1, 0.25), (2, 0.125), (3, 0.125)]),
-        ((0.0, 1.0, 0.0), 3, [(0, 0.5), (1, 0.5)]),
+    weights = [
+        (0, [(0, 1.0)]),
+        (1, [(0, 0.25), (1, 0.75)]),
+        (2, [(0, 0.5), (1, 0.25), (2, 0.125), (3, 0.125)]),
+        (3, [(0, 0.5), (1, 0.5)]),
     ]
+    vertices = [(point, skin_type, w) for point in ((0.0, 1.0, 0.0), (0.2, 1.3, -0.4))
+                for skin_type, w in weights]
     path = os.path.join(BUILD, "t04_skinning.pmx")
     write_pmx(path, bones, vertices=vertices, triangles=[(0, 1, 2)], model_name="skinning")
     return path
 
 
+def expected_skinned(point, angle_deg_x=30.0):
+    """四种权重下、手算的蒙皮结果（独立算法，见 skin_point）。"""
+    moved = skin_point(point, (0.0, 1.0, 0.0), angle_deg_x)      # B1 的蒙皮矩阵作用在 point 上
+    p = point
+    return [
+        p,                                                          # BDEF1 B0（没有动画 → 单位阵）
+        tuple(0.25 * p[i] + 0.75 * moved[i] for i in range(3)),     # BDEF2 0.25/0.75
+        tuple(0.5 * p[i] + 0.25 * moved[i] + 0.125 * p[i] + 0.125 * p[i] for i in range(3)),  # BDEF4
+        tuple(0.5 * p[i] + 0.5 * moved[i] for i in range(3)),       # SDEF 按 BDEF2
+    ]
+
+
 class SkinningTest(unittest.TestCase):
-    """BDEF1/2/4 的逐帧蒙皮顶点必须等于手算的混合结果（--vertices 的输出）。"""
+    """BDEF1/2/4 的逐帧蒙皮顶点必须等于**独立手算**的结果（dump_bones --vertices 的输出）。
+
+    这条用例原来锁的是「世界矩阵直接乘顶点」那个错的行为（自证）；票 07 t07b2 把它改成
+    「世界矩阵 × bind 逆」，并补了「落在骨骼原点上的顶点不该动」这条反证式断言。
+    """
 
     @classmethod
     def setUpClass(cls):
@@ -1011,38 +1051,41 @@ class SkinningTest(unittest.TestCase):
     def test_vertices_output_shape(self):
         self.assertEqual(len(self.verts), 2)
         self.assertEqual(self.verts[0]["frame"], 0)
-        self.assertEqual(self.verts[0]["count"], 4)
-        self.assertEqual(len(self.verts[0]["v"]), 4)
+        self.assertEqual(self.verts[0]["count"], 8)
+        self.assertEqual(len(self.verts[0]["v"]), 8)
 
     def test_bdef_blends_match_hand_computed_values(self):
-        c, s = math.cos(math.radians(30)), math.sin(math.radians(30))
-        p = (0.0, 1.0, 0.0)
-        # B1 的世界变换 = T(0,1,0) · Rx(30°)：先把顶点在 B1 局部系里绕 X 转 30°，再加偏移
-        w1 = (p[0], p[1] + c * p[1] - s * p[2], p[2] + s * p[1] + c * p[2])
-        expect = [
-            p,
-            tuple(0.25 * p[i] + 0.75 * w1[i] for i in range(3)),
-            tuple(0.5 * p[i] + 0.25 * w1[i] + 0.125 * (p[i] + (1.0, 0.0, 0.0)[i])
-                  + 0.125 * (p[i] + (0.0, 0.0, 1.0)[i]) for i in range(3)),
-            tuple(0.5 * p[i] + 0.5 * w1[i] for i in range(3)),
-        ]
-        for index, want in enumerate(expect):
+        """(0,1,0) 组落在 B1 原点上、(0.2,1.3,-0.4) 组离开原点；两组的期望值都是独立手算的。"""
+        for offset, point in ((0, (0.0, 1.0, 0.0)), (4, (0.2, 1.3, -0.4))):
+            for index, want in enumerate(expected_skinned(point)):
+                got = self.verts[0]["v"][offset + index]
+                self.assertLessEqual(max(abs(a - b) for a, b in zip(got, want)), 1e-5,
+                                     "vertex %d got %s want %s" % (offset + index, got, want))
+
+    def test_rotation_about_a_bone_origin_does_not_move_a_vertex_at_that_origin(self):
+        """落在 B1 原点上的四个顶点一步都不该动（B1 是绕自己的原点转的）。
+
+        这条是**反证**：少了 bind 逆的实现会把 v1/v2/v3 挪到 (0, 1.6495, 0.375) 一类的值
+        （1.6495 = 0.25*1 + 0.75*(1+cos30)，0.375 = 0.75*sin30），而它看起来仍然"像是转了一下"。
+        """
+        for index in range(4):
             got = self.verts[0]["v"][index]
-            self.assertLessEqual(max(abs(a - b) for a, b in zip(got, want)), 1e-5,
-                                 "vertex %d got %s want %s" % (index, got, want))
+            self.assertLessEqual(max(abs(a - b) for a, b in zip(got, (0.0, 1.0, 0.0))), 1e-5,
+                                 "vertex %d moved to %s: the bind inverse is not applied" % (index, got))
 
     def test_sdef_falls_back_to_bdef2_documented_gap(self):
-        """票面允许：「SDEF 至少按 BDEF 语义」。v3（SDEF 0.5/0.5）与 v1 的 BDEF2 同权重结果一致。
+        """票面允许：「SDEF 至少按 BDEF 语义」。v7（SDEF 0.5/0.5）必须等于按 BDEF2 语义的 0.5/0.5 线性混合。
 
+        期望值仍然是**独立手算**的（先减骨骼原点再转再加回来，见 skin_point）。
         这是**已知缺口**：真正的 SDEF 有 C/R0/R1 的球面补正，本票不实现；
-        一旦实现，这条断言要改成「两者不同」。
+        一旦实现，这条断言要改成「与 BDEF2 语义不同」。
         """
-        sdef = self.verts[0]["v"][3]
-        c, s = math.cos(math.radians(30)), math.sin(math.radians(30))
-        p = (0.0, 1.0, 0.0)
-        w1 = (0.0, 1.0 + c, s)
-        bdef2 = tuple(0.5 * a + 0.5 * b for a, b in zip(p, w1))
-        self.assertLessEqual(max(abs(a - b) for a, b in zip(sdef, bdef2)), 1e-5)
+        point = (0.2, 1.3, -0.4)
+        moved = skin_point(point, (0.0, 1.0, 0.0), 30.0)
+        bdef2 = tuple(0.5 * point[i] + 0.5 * moved[i] for i in range(3))
+        sdef = self.verts[0]["v"][7]
+        self.assertLessEqual(max(abs(a - b) for a, b in zip(sdef, bdef2)), 1e-5,
+                             "SDEF got %s want %s (BDEF2 semantics with its own 0.5/0.5 weights)" % (sdef, bdef2))
 
 
 # ---------------------------------------------------------------- 验收 6：独立 oracle（saba）交叉验证

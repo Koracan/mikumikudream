@@ -64,6 +64,8 @@ public:
     void evaluate(Scene& scene, FrameIndex frame);
 
     // 顶点蒙皮（BDEF1/2/4 + SDEF 按 BDEF2 语义）。票 07 的 ABC 会调它；本票的验收只要求骨骼世界矩阵。
+    // 内部把 `BonePose::world` 先乘上 bind 姿态的逆再交给 skin_vertices（见 .cpp 里的说明与 saba 的出处）：
+    // 静置姿态下蒙皮结果是**资产原始顶点**，动画下是 MMD 语义的蒙皮点。
     void skin(const Scene& scene, std::size_t model_index);
 
     const std::vector<ModelEvaluation>& results() const { return results_; }
@@ -82,6 +84,12 @@ private:
     std::string profile_;
     std::vector<EvalWarning> warnings_;
     std::vector<ModelEvaluation> results_;
+    // bind 姿态的骨骼原点（只读副本，第一次 evaluate() 时抓）。
+    // 为什么必须自己留一份：物理把 `Bone::origin` 当成**回写通道**（physics_stepper_impl.h：模式 1 的
+    // 刚体位置写回 scene 的骨骼原点），所以那个字段在第一次物理子步之后就不再是资产的静置原点了。
+    // 而 bind 逆必须是**资产**的静置姿态（saba 的 m_inverseInit 只在建模时算一次、之后不变），
+    // 否则物理位移会在蒙皮矩阵里被自己抵消掉 —— 实测就是帧 0 出现 0.0955 的假差异（见票 07 Comments）。
+    std::vector<std::vector<Vec3>> bind_origins_;
 };
 
 }  // namespace mmdm
