@@ -1,0 +1,987 @@
+// bake 算子（票 06，plan §5 的算子名冻结为 "bake"）：
+//
+//   mmdm bake --model <pmx> --motion <vmd> --output-dir <dir> [--profile <name>] [--substeps N]
+//             [--start <f>] [--end <f>] [--physics on|off] [--ground-truth <jsonl>] [--stamp 0|1]
+//             （--output 是 --output-dir 的同义参数）
+//
+// 语义（ADR-0004，本票的宪法）：烘焙 = 把「模拟结果」塌陷成**纯 FK**——
+//   ① 写终值：每根被写的骨，其局部 TRS 就是求值器算出来的终值（含 IK 与物理的后果）；
+//   ② 帧 0 写 IK 关闭键：消费者不再自己解 IK（Blender 的解算器与 MMD 不同）；
+//   ③ 受付与/付与親影响的骨骼写**逆变换后的局部值**：VMD 关键帧的语义是「付与之前的局部变换」，
+//      而消费者总会重新施加付与（付与没有开关）——所以对这类骨必须先减掉消费者将要施加的付与量，
+//      否则就是 MMDBridge issue #3 的双重变换。
+//
+// 判据：任何消费者按纯 FK 播放烘出的 VMD，逐帧骨骼世界矩阵等于 MikuMikuDream 里的求值结果。
+// 本算子自带一条**可执行的自洽证据**：把烘出的文件再喂回我们自己的 reader + SkeletonEvaluator
+// （它仍然施加付与、按 IK 开关关掉 IK），逐帧与求值结果比，把最大误差打进日志；--ground-truth
+// 另写一份与 dump_bones --format json 同格式的 JSONL 供外部（Blender）比对。
+//
+// 关键帧的稠密与稀疏（票面验收项）：只有**无法用稀疏关键帧表达**的骨骼才逐帧稠密——
+//   * 被物理驱动（模式 1/2 刚体的宿主）与「模式 1 刚体宿主的直接子骨」（物理把世界位置写回宿主骨的
+//     origin，子骨的静止偏移因此逐帧变化）；
+//   * IK 链的 link（IK 的旋转是逐帧解出来的）；
+//   * deform_after_physics 的骨骼（票面明写）；
+//   * 有生效付与/付与親的骨骼（付与量逐帧由付与親的动画决定，稀疏键无法表达逆变换）。
+// 其余（纯 FK）骨骼**原样保留源动作的关键帧与插值曲线**，一个键都不多加。
+//
+// 每个模型实例一份 VMD，文件名规则：<模型文件主干名>_baked.vmd（本里程碑一次只读一个 --model）。
+// 输出目录里同时写 manifest.json（plan §6.1 的冻结模式）：inputs/outputs 的 sha256+字节数、
+// profile name/version/sha256、substeps、Bullet 版本、conventions、timeline.fps 齐全。
+#include "eval/math.h"
+#include "eval/motion_sampler.h"
+#include "eval/skeleton_evaluator.h"
+#include "io/json_writer.h"
+#include "io/pmx_reader.h"
+#include "io/text_encoding.h"
+#include "io/vmd_file.h"
+#include "io/vmd_reader.h"
+#include "operators/registry.h"
+#include "physics/physics_profile.h"
+#include "physics/physics_stepper_impl.h"
+#include "report/manifest.h"
+#include "report/sha256.h"
+
+#include <LinearMath/btScalar.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <memory>
+#include <string>
+#include <vector>
+
+#ifndef MMDM_VERSION
+#define MMDM_VERSION "0.0.0"
+#endif
+#ifndef MMDM_BUILD_KIND
+#define MMDM_BUILD_KIND ""
+#endif
+
+namespace mmdm {
+namespace {
+
+constexpr float kConvergedPosition = 1.0e-6f;   // MMD 单位
+constexpr float kConvergedAngle = 1.0e-6f;      // 弧度
+constexpr int kMaxIterations = 8;
+
+OperatorResult fail(const std::string& message) {
+    OperatorResult result;
+    result.ok = false;
+    const std::string line = log_line(LogLevel::Fail, message);
+    result.log.push_back(line);
+    std::cerr << line << std::endl;
+    return result;
+}
+
+bool parse_int(const std::string& text, long long& out) {
+    if (text.empty()) return false;
+    char* end = nullptr;
+    const long long value = std::strtoll(text.c_str(), &end, 10);
+    if (end == nullptr || *end != '\0') return false;
+    out = value;
+    return true;
+}
+
+bool parse_switch(const std::string& text, bool& out) {
+    if (text == "1" || text == "on" || text == "true" || text == "yes") {
+        out = true;
+        return true;
+    }
+    if (text == "0" || text == "off" || text == "false" || text == "no") {
+        out = false;
+        return true;
+    }
+    return false;
+}
+
+std::string build_kind_text() {
+    const std::string kind = MMDM_BUILD_KIND;
+    return kind.empty() ? std::string("unknown") : kind;
+}
+
+// profile 的 version 在文件里是字符串（"1.0.0"），manifest 的字段是整数 —— 取前导整数部分。
+long long leading_int(const std::string& text) {
+    long long value = 0;
+    bool any = false;
+    for (char c : text) {
+        if (c < '0' || c > '9') break;
+        value = value * 10 + (c - '0');
+        any = true;
+    }
+    return any ? value : 0;
+}
+
+// 路径的最后一段去掉扩展名：/a/b/hutao.pmx -> hutao。只用于产物命名，不做任何规范化。
+std::string file_stem(const std::string& path) {
+    const std::size_t slash = path.find_last_of("/\\");
+    std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+    const std::size_t dot = name.find_last_of('.');
+    if (dot != std::string::npos && dot > 0) name = name.substr(0, dot);
+    return name.empty() ? std::string("model") : name;
+}
+
+std::string join_path(const std::string& dir, const std::string& name) {
+    if (dir.empty()) return name;
+    const char last = dir[dir.size() - 1];
+    if (last == '/' || last == '\\') return dir + name;
+    return dir + "/" + name;
+}
+
+std::string jmatrix(const Mat4& m) {
+    std::string out = "[";
+    for (int i = 0; i < 16; i++) {
+        if (i != 0) out += ",";
+        out += json::number(m.m[i]);
+    }
+    out += "]";
+    return out;
+}
+
+// 两个单位四元数之间的旋转角（弧度）。数值上**不用** 2*acos(|dot|)：dot 在 1 附近时
+// float32 的 1e-7 噪声会被 acos 放大成 ~1e-3 弧度的假误差，把它当成"不收敛"会误导。
+// 先按符号对齐，再用 |q1 - sign*q2| = 2*sin(theta/4) 反解 theta —— 小角度下是线性的。
+float quat_angle_between(const Quat& a, const Quat& b) {
+    const float dot = a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
+    const float sign = dot < 0.0f ? -1.0f : 1.0f;
+    const float dx = a.x - sign * b.x;
+    const float dy = a.y - sign * b.y;
+    const float dz = a.z - sign * b.z;
+    const float dw = a.w - sign * b.w;
+    const float distance = std::sqrt(dx * dx + dy * dy + dz * dz + dw * dw);
+    return 4.0f * std::asin(std::fmin(1.0f, 0.5f * distance));
+}
+
+std::string sha256_text(const std::string& text) {
+    Sha256 hash;
+    hash.update(text.data(), text.size());
+    return hash.hex_digest();
+}
+
+// 内置默认 profile 的**规范文本**：字段全列、顺序固定，供 manifest 的 profile_sha256 用。
+// （内置默认不是文件，没有字节可 hash；这样「profile 变了 sha 就变」仍然成立，而且日志里说清了这一点。）
+std::string builtin_profile_canonical_text(const PhysicsProfile& profile) {
+    char buffer[1024];
+    std::snprintf(buffer, sizeof(buffer),
+                  "mmdm.builtin.physics.profile/1\nname=%s\nversion=%s\nframe_rate=%.9g\nsubsteps.default=%d\n"
+                  "gravity=%.9g,%.9g,%.9g\nsolver.iterations=%d\nsolver.split_impulse=%d\n"
+                  "solver.split_impulse_penetration_threshold=%.9g\nerp=%.9g\nerp2=%.9g\n"
+                  "sleeping.linear_threshold=%.9g\nsleeping.angular_threshold_deg=%.9g\n"
+                  "sleeping.disable_deactivation=%d\nadditional_damping.enabled=%d\n"
+                  "additional_damping.factor=%.9g\nadditional_damping.linear_threshold_sqr=%.9g\n"
+                  "additional_damping.angular_threshold_sqr=%.9g\n"
+                  "joints.disable_collisions_between_linked_bodies=%d\n",
+                  profile.name.c_str(), profile.version.c_str(), static_cast<double>(profile.frame_rate),
+                  profile.substeps, static_cast<double>(profile.gravity.x), static_cast<double>(profile.gravity.y),
+                  static_cast<double>(profile.gravity.z), profile.solver.iterations,
+                  profile.solver.split_impulse ? 1 : 0,
+                  static_cast<double>(profile.solver.split_impulse_penetration_threshold),
+                  static_cast<double>(profile.erp), static_cast<double>(profile.erp2),
+                  static_cast<double>(profile.sleeping.linear_threshold),
+                  static_cast<double>(profile.sleeping.angular_threshold_deg),
+                  profile.sleeping.disable_deactivation ? 1 : 0, profile.additional_damping.enabled ? 1 : 0,
+                  static_cast<double>(profile.additional_damping.factor),
+                  static_cast<double>(profile.additional_damping.linear_threshold_sqr),
+                  static_cast<double>(profile.additional_damping.angular_threshold_sqr),
+                  profile.joints.disable_collisions_between_linked_bodies ? 1 : 0);
+    return std::string(buffer);
+}
+
+// ---- 求值结果（一帧、一根骨的局部 TRS 与世界矩阵）----
+
+struct LocalPose {
+    Vec3 translate;
+    Quat rotate;
+};
+
+struct EvalOutput {
+    std::vector<std::vector<LocalPose>> poses;   // [frame - start][bone]
+    std::vector<std::vector<Mat4>> worlds;       // 只在 want_worlds 时填
+    std::vector<EvalWarning> warnings;
+    std::vector<std::string> stepper_warnings;
+    long long physics_steps = 0;
+};
+
+// 把整个区间求值一遍（逐帧、逐子步显式推进物理）。scene 里的模型会被物理就地改写（票 05 的接口缺口）。
+EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, int substeps, const std::string& profile_name,
+                          long long start, long long end, bool want_worlds) {
+    EvalOutput out;
+    const std::size_t bone_count = scene.models.empty() ? 0 : scene.models[0].skeleton.bones.size();
+    out.poses.assign(static_cast<std::size_t>(end - start + 1), std::vector<LocalPose>(bone_count));
+    if (want_worlds) out.worlds.assign(static_cast<std::size_t>(end - start + 1), std::vector<Mat4>(bone_count));
+    SkeletonEvaluator evaluator(stepper, substeps, profile_name);
+    for (long long frame = start; frame <= end; frame++) {
+        evaluator.evaluate(scene, static_cast<FrameIndex>(frame));
+        if (evaluator.results().empty()) continue;
+        const std::vector<BonePose>& bones = evaluator.results().front().bones;
+        std::vector<LocalPose>& row = out.poses[static_cast<std::size_t>(frame - start)];
+        for (std::size_t i = 0; i < bone_count && i < bones.size(); i++) {
+            row[i].translate = bones[i].translate;
+            row[i].rotate = bones[i].rotate;
+            if (want_worlds) out.worlds[static_cast<std::size_t>(frame - start)][i] = bones[i].world;
+        }
+    }
+    out.warnings = evaluator.warnings();
+    if (auto* bullet = dynamic_cast<BulletPhysicsStepper*>(stepper); bullet != nullptr) {
+        out.stepper_warnings = bullet->report().warnings;
+        out.physics_steps = bullet->steps();
+    }
+    return out;
+}
+
+// ---- 写出用的键 ----
+
+struct BakedKey {
+    FrameIndex frame = 0;
+    Vec3 pos;
+    Quat rot;
+    io::VmdBezier curve[4];
+};
+
+struct DenseReasons {
+    bool physics_driver = false;
+    bool physics_child = false;
+    bool ik_link = false;
+    bool after_physics = false;
+    bool append = false;
+    bool any() const { return physics_driver || physics_child || ik_link || after_physics || append; }
+};
+
+float axis_value(const Vec3& value, int axis) {
+    switch (axis) {
+    case 0: return value.x;
+    case 1: return value.y;
+    default: return value.z;
+    }
+}
+
+std::uint8_t quantize_unit(float value) {
+    if (!(value > 0.0f)) return 0;
+    if (value >= 1.0f) return 127;
+    const long long rounded = std::lround(static_cast<double>(value) * 127.0);
+    return static_cast<std::uint8_t>(rounded < 0 ? 0 : (rounded > 127 ? 127 : rounded));
+}
+
+// 由轨迹的两端归一化切线造一条**真实贝塞尔**：控制点 (0,0) (1/3, t0/3) (2/3, 1-t1/3) (1,1)，
+// 再按 VMD 的 8 位量化落字节。x/127、y/127 是读侧 motion_sampler 与 mmd_tools importer 的同一套读法；
+// t0=t1=1 给出严格线性（42,42,85,85），t0=t1=0 给出「起步就到位再平走」的那一端。
+io::VmdBezier curve_from_tangents(float t0, float t1) {
+    const float y1 = std::fmax(0.0f, std::fmin(1.0f, t0 / 3.0f));
+    const float y2 = std::fmax(0.0f, std::fmin(1.0f, 1.0f - t1 / 3.0f));
+    io::VmdBezier curve;
+    curve.x1 = 42;   // (1/3) * 127 = 42.3
+    curve.x2 = 85;   // (2/3) * 127 = 84.7
+    curve.y1 = quantize_unit(y1);
+    curve.y2 = quantize_unit(y2);
+    return curve;
+}
+
+// 一个标量序列在键 i 处的中心差分斜率（端点退化为单侧差分）。values 与 keys 一一对应。
+float slope_at(const std::vector<float>& values, const std::vector<BakedKey>& keys, std::size_t i) {
+    const std::size_t n = values.size();
+    if (n < 2) return 0.0f;
+    if (i == 0 || i + 1 >= n) {
+        const std::size_t at = i == 0 ? 0 : n - 2;
+        const float span = static_cast<float>(keys[at + 1].frame - keys[at].frame);
+        return span > 0.0f ? (values[at + 1] - values[at]) / span : 0.0f;
+    }
+    const float back_span = static_cast<float>(keys[i].frame - keys[i - 1].frame);
+    const float fwd_span = static_cast<float>(keys[i + 1].frame - keys[i].frame);
+    const float back = back_span > 0.0f ? (values[i] - values[i - 1]) / back_span : 0.0f;
+    const float fwd = fwd_span > 0.0f ? (values[i + 1] - values[i]) / fwd_span : 0.0f;
+    return 0.5f * (back + fwd);
+}
+
+// 逐帧稠密的骨骼：插值曲线从**实际轨迹**推出来，而不是常量默认块。
+void derive_dense_curves(std::vector<BakedKey>& keys) {
+    const std::size_t n = keys.size();
+    if (n == 0) return;
+    if (n == 1) {
+        for (int channel = 0; channel < 4; channel++) keys[0].curve[channel] = io::VmdBezier{};
+        return;
+    }
+    for (int axis = 0; axis < 3; axis++) {
+        std::vector<float> values(n);
+        for (std::size_t i = 0; i < n; i++) values[i] = axis_value(keys[i].pos, axis);
+        for (std::size_t i = 0; i + 1 < n; i++) {
+            const float span = static_cast<float>(keys[i + 1].frame - keys[i].frame);
+            const float delta = values[i + 1] - values[i];
+            float t0 = 1.0f;
+            float t1 = 1.0f;
+            if (span > 0.0f && std::fabs(delta) > 1.0e-9f) {
+                t0 = slope_at(values, keys, i) * span / delta;
+                t1 = slope_at(values, keys, i + 1) * span / delta;
+            }
+            keys[i].curve[axis] = curve_from_tangents(t0, t1);
+        }
+        keys[n - 1].curve[axis] = keys[n - 2].curve[axis];
+    }
+    // 旋转通道：被插值的标量是相邻两键的 slerp 参数，所以轨迹量取「相邻键之间的夹角」（逐区间一条）。
+    std::vector<float> angles(n - 1);
+    for (std::size_t i = 0; i + 1 < n; i++) angles[i] = quat_angle_between(keys[i].rot, keys[i + 1].rot);
+    for (std::size_t i = 0; i + 1 < n; i++) {
+        const float span = static_cast<float>(keys[i + 1].frame - keys[i].frame);
+        const float delta = angles[i];
+        float t = 1.0f;
+        if (span > 0.0f && delta > 1.0e-6f) {
+            float slope = delta / span;
+            if (n >= 3) {
+                if (i == 0) {
+                    slope = (angles[1] - angles[0]) / static_cast<float>(keys[2].frame - keys[1].frame);
+                } else if (i + 1 >= angles.size()) {
+                    slope = (angles[i] - angles[i - 1]) / static_cast<float>(keys[i + 1].frame - keys[i].frame);
+                } else {
+                    const float back =
+                        (angles[i] - angles[i - 1]) / static_cast<float>(keys[i + 1].frame - keys[i].frame);
+                    const float fwd =
+                        (angles[i + 1] - angles[i]) / static_cast<float>(keys[i + 2].frame - keys[i + 1].frame);
+                    slope = 0.5f * (back + fwd);
+                }
+            }
+            t = slope * span / delta;
+        }
+        keys[i].curve[3] = curve_from_tangents(t, t);
+    }
+    keys[n - 1].curve[3] = keys[n - 2].curve[3];
+}
+
+io::VmdBezier to_vmd_curve(const InterpolationCurve& curve) {
+    io::VmdBezier out;
+    out.x1 = curve.x1;
+    out.y1 = curve.y1;
+    out.x2 = curve.x2;
+    out.y2 = curve.y2;
+    return out;
+}
+
+void fill_bone_key(io::VmdBoneKey& key, const std::string& name, const BakedKey& source) {
+    key.bone_name = name;
+    key.frame = static_cast<std::uint32_t>(source.frame);
+    key.position[0] = source.pos.x;
+    key.position[1] = source.pos.y;
+    key.position[2] = source.pos.z;
+    key.rotation[0] = source.rot.x;
+    key.rotation[1] = source.rot.y;
+    key.rotation[2] = source.rot.z;
+    key.rotation[3] = source.rot.w;
+    for (int channel = 0; channel < 4; channel++) key.curve[channel] = source.curve[channel];
+}
+
+}  // namespace
+
+Operator make_bake_operator() {
+    Operator op;
+    op.name = "bake";
+    op.summary =
+        "collapse a model + motion + physics into a pure-FK VMD (dense physics/IK/append bones, sparse FK bones, "
+        "frame-0 IK-off keys, append inverse-transformed) plus manifest.json";
+    op.params = {
+        {"model", true, true, "PMX/PMD file to read (one model instance per run)"},
+        {"motion", false, true, "VMD motion file to read (optional; without it the model stays at its rest pose)"},
+        {"output-dir", false, true, "output directory for the baked VMD + manifest.json"},
+        {"output", false, true, "alias of --output-dir"},
+        {"profile", false, true,
+         "physics profile name or .json path (default: the built-in equivalent of profiles/stable.json, with a WARN)"},
+        {"substeps", false, true, "physics substeps per frame (default: the profile's own default)"},
+        {"start", false, true, "first baked frame (default 0)"},
+        {"end", false, true, "last baked frame (default: the motion's last keyframe)"},
+        {"physics", false, true,
+         "on (default) or off: 'off' detaches the physics stepper (this is the A/B evidence that the profile really "
+         "enters the artifact)"},
+        {"ground-truth", false, true,
+         "optional: also write the evaluated per-frame bone world matrices as JSONL (the same format as "
+         "dump_bones --format json): this is exactly what the bake has to reproduce"},
+        {"stamp", false, true,
+         "0 (default) or 1: add manifest.generated_at_utc (never part of the determinism comparison)"},
+    };
+    op.execute = [](const Params& params) -> OperatorResult {
+        OperatorResult result;
+        auto get = [&params](const char* key) -> std::string {
+            const auto it = params.find(key);
+            return it == params.end() ? std::string() : it->second;
+        };
+        auto info = [&result](const std::string& text) {
+            result.log.push_back(log_line(LogLevel::Info, text));
+        };
+        auto warn = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Warn, text)); };
+
+        const std::string model_path = get("model");
+        if (model_path.empty()) return fail("bake requires --model <pmx>");
+        std::string output_dir = get("output-dir");
+        if (output_dir.empty()) output_dir = get("output");
+        if (output_dir.empty()) return fail("bake requires --output-dir <dir> (or --output <dir>)");
+
+        bool physics_on = true;
+        if (!get("physics").empty() && !parse_switch(get("physics"), physics_on)) {
+            return fail("--physics expects on/off (or 1/0), got '" + get("physics") + "'");
+        }
+        bool stamp = false;
+        if (!get("stamp").empty() && !parse_switch(get("stamp"), stamp)) {
+            return fail("--stamp expects 0 or 1, got '" + get("stamp") + "'");
+        }
+        const std::string ground_truth_path = get("ground-truth");
+
+        // ---- 模型与动作 ----
+        ModelInstance model;
+        std::string error;
+        LoadStats load_stats;
+        if (!load_model_file(model_path, model, error, &load_stats)) {
+            return fail("cannot read model '" + model_path + "': " + error);
+        }
+        const std::string motion_path = get("motion");
+        Motion camera_motion;
+        bool has_motion = false;
+        std::size_t source_bone_keys = 0;
+        if (!motion_path.empty()) {
+            MotionLoadStats motion_stats;
+            if (!load_motion_file(motion_path, model, camera_motion, error, &motion_stats)) {
+                return fail("cannot read motion '" + motion_path + "': " + error);
+            }
+            has_motion = true;
+            source_bone_keys = model.motion.bone_keyframe_count();
+        }
+
+        char buffer[1024];
+        std::snprintf(buffer, sizeof(buffer),
+                      "bake: model '%s' (%zu bones, %zu rigid bodies, %zu joints)%s, motion '%s' (%zu bone keys, "
+                      "%zu morph keys)",
+                      model.name.c_str(), model.skeleton.bones.size(), model.rigid_bodies.size(), model.joints.size(),
+                      has_motion ? "" : " and no motion (rest pose)",
+                      motion_path.empty() ? "(none)" : motion_path.c_str(), source_bone_keys,
+                      model.motion.morph_keyframe_count());
+        info(buffer);
+        for (const SceneWarning& warning : model.warnings) {
+            warn(warning.code + ": " + warning.message);
+        }
+
+        // ---- 物理 profile（--profile 缺省 → 内置默认 + [WARN]，票面明写）----
+        PhysicsProfileLoad profile_load;
+        const std::string profile_param = get("profile");
+        if (profile_param.empty()) {
+            profile_load.profile = builtin_physics_profile();
+            warn("bake.physics_profile_builtin_default: no --profile was given, so the bake used the **built-in "
+                 "default**, which is the compiled-in equivalent of profiles/stable.json. The manifest records its "
+                 "name/version/sha256 so the result is traceable, but the built-in default is not a file: it cannot "
+                 "be edited, and profile_sha256 (the sha256 of the canonical text of the built-in values) changes "
+                 "only when those compiled-in values change.");
+        } else {
+            profile_load = resolve_physics_profile(profile_param);
+        }
+        for (const std::string& line : profile_load.log) result.log.push_back(line);
+        if (!profile_load.ok()) {
+            for (const std::string& line : profile_load.errors) result.log.push_back(log_line(LogLevel::Fail, line));
+            for (const std::string& line : profile_load.errors) std::cerr << "[FAIL] " << line << std::endl;
+            result.ok = false;
+            return result;
+        }
+        const PhysicsProfile profile = profile_load.profile;
+        if (profile.origin == PhysicsProfile::Origin::BuiltinDefault && !profile_param.empty()) {
+            warn("bake.physics_profile_builtin_default: --profile '" + profile_param +
+                 "' could not be located as a file, so the built-in default was used instead (see the WARN above)");
+        }
+
+        int substeps = profile.substeps;
+        if (!get("substeps").empty()) {
+            long long value = 0;
+            if (!parse_int(get("substeps"), value) || value < 1 || value > 1024) {
+                return fail("--substeps must be an integer in [1, 1024], got '" + get("substeps") + "'");
+            }
+            substeps = static_cast<int>(value);
+        }
+        if (!profile.allows_substeps(substeps)) {
+            std::snprintf(buffer, sizeof(buffer),
+                          "bake.substeps_not_in_profile: --substeps %d is not in the profile's allowed set %s; the "
+                          "profile's own note says the additional damping does not compose with the substep count, so "
+                          "this run is not comparable to one at the profile's own substeps",
+                          substeps, profile.allowed_substeps_text().c_str());
+            warn(buffer);
+        }
+
+        // ---- 时间范围 ----
+        long long start = 0;
+        long long end = has_motion ? static_cast<long long>(model.motion.max_frame) : 0;
+        if (!get("start").empty() && !parse_int(get("start"), start)) {
+            return fail("--start must be an integer, got '" + get("start") + "'");
+        }
+        if (!get("end").empty() && !parse_int(get("end"), end)) {
+            return fail("--end must be an integer, got '" + get("end") + "'");
+        }
+        if (start < 0 || end < 0) return fail("--start/--end must not be negative");
+        if (end < start) {
+            return fail("--end (" + std::to_string(end) + ") is before --start (" + std::to_string(start) + ")");
+        }
+        const long long frame_count = end - start + 1;
+        const std::size_t bone_count = model.skeleton.bones.size();
+        if (bone_count == 0) return fail("bake: model '" + model_path + "' has no bones, there is nothing to bake");
+
+        // ---- 直接求值（ground truth：含 IK 与物理）----
+        Scene scene;
+        scene.models.push_back(std::move(model));
+        scene.timeline.start = static_cast<FrameIndex>(start);
+        scene.timeline.end = static_cast<FrameIndex>(end);
+        scene.timeline.fps = kTimelineFPS;
+
+        std::unique_ptr<PhysicsStepper> stepper;
+        if (physics_on) stepper = make_bullet_physics_stepper(profile);
+        const EvalOutput ground_truth =
+            evaluate_range(scene, stepper.get(), substeps, profile.name, start, end, !ground_truth_path.empty());
+        const ModelInstance& baked_model = scene.models[0];
+        const DeformSkeleton& skeleton = baked_model.skeleton;
+
+        std::snprintf(buffer, sizeof(buffer),
+                      "bake: evaluated frames %lld..%lld (%lld frames) x %zu bones | physics %s (profile '%s', %d "
+                      "substep(s), %lld step(s), gravity %.6g/%.6g/%.6g)",
+                      start, end, frame_count, bone_count,
+                      physics_on
+                          ? "on"
+                          : "OFF: no stepper was supplied, so physics driven bones stay at their animated pose",
+                      profile.name.c_str(), substeps, ground_truth.physics_steps,
+                      static_cast<double>(profile.gravity.x), static_cast<double>(profile.gravity.y),
+                      static_cast<double>(profile.gravity.z));
+        info(buffer);
+        for (const std::string& line : ground_truth.stepper_warnings) result.log.push_back(line);
+        for (const EvalWarning& warning : ground_truth.warnings) {
+            warn(warning.code + ": " + warning.message);
+        }
+
+        // ---- 哪些骨必须逐帧稠密 ----
+        std::vector<DenseReasons> dense(bone_count);
+        std::vector<char> host_physics_mode1(bone_count, 0);
+        for (const RigidBody& body : baked_model.rigid_bodies) {
+            if (body.bone < 0 || static_cast<std::size_t>(body.bone) >= bone_count) continue;
+            const std::size_t at = static_cast<std::size_t>(body.bone);
+            if (body.mode == RigidBodyMode::Physics) {
+                host_physics_mode1[at] = 1;
+                dense[at].physics_driver = true;
+            } else if (body.mode == RigidBodyMode::PhysicsAndBone) {
+                dense[at].physics_driver = true;
+            }
+        }
+        for (std::size_t i = 0; i < bone_count; i++) {
+            const BoneIndex parent = skeleton.bones[i].parent;
+            if (parent >= 0 && static_cast<std::size_t>(parent) < bone_count &&
+                host_physics_mode1[static_cast<std::size_t>(parent)] != 0) {
+                // 物理把宿主骨的世界位置写回它的 origin，直接子骨的静止偏移因此逐帧变化。
+                dense[i].physics_child = true;
+            }
+        }
+        std::vector<std::string> ik_bone_names;
+        for (std::size_t i = 0; i < bone_count; i++) {
+            const Bone& bone = skeleton.bones[i];
+            if (bone.deform_after_physics) dense[i].after_physics = true;
+            const BoneAppend& append = bone.append;
+            if (append.parent >= 0 && static_cast<std::size_t>(append.parent) < bone_count && !append.external &&
+                (append.translation || append.orientation) && append.ratio != 0.0f) {
+                dense[i].append = true;
+            }
+            if (!bone.ik.enabled) continue;
+            ik_bone_names.push_back(bone.name);
+            for (const IkJointLimit& limit : bone.ik.joint_limits) {
+                if (limit.bone >= 0 && static_cast<std::size_t>(limit.bone) < bone_count) {
+                    dense[static_cast<std::size_t>(limit.bone)].ik_link = true;
+                }
+            }
+        }
+        for (const std::string& name : ik_bone_names) {
+            const std::size_t bytes = io::utf8_to_ansi(name).size();
+            if (bytes > 15) {
+                warn("bake.ik_bone_name_too_long: the IK bone '" + name + "' needs " + std::to_string(bytes) +
+                     " CP932 bytes but the VMD IK name field keeps only 15, so the frame-0 IK-off key cannot name "
+                     "it: a consumer that matches IK bones by name will keep solving that chain, and the baked bone "
+                     "values are already the solved ones, so the chain would be solved twice");
+            }
+        }
+
+        // ---- 稀疏骨骼沿用源动作的关键帧 ----
+        std::vector<int> source_track(bone_count, -1);
+        std::size_t unmatched_tracks = 0;
+        for (std::size_t t = 0; t < baked_model.motion.bone_tracks.size(); t++) {
+            const BoneIndex bone = skeleton.find(baked_model.motion.bone_tracks[t].bone_name);
+            if (bone < 0) {
+                unmatched_tracks++;
+                continue;
+            }
+            if (source_track[static_cast<std::size_t>(bone)] < 0) {
+                source_track[static_cast<std::size_t>(bone)] = static_cast<int>(t);
+            }
+        }
+        if (unmatched_tracks > 0) {
+            warn("bake.motion_tracks_dropped: " + std::to_string(unmatched_tracks) + " of " +
+                 std::to_string(baked_model.motion.bone_tracks.size()) +
+                 " bone tracks in the source motion name a bone this model does not have; they are inert for this "
+                 "instance and are not copied into the baked file");
+        }
+
+        std::size_t count_physics_driver = 0;
+        std::size_t count_physics_child = 0;
+        std::size_t count_ik_link = 0;
+        std::size_t count_after_physics = 0;
+        std::size_t count_append = 0;
+        for (std::size_t i = 0; i < bone_count; i++) {
+            if (dense[i].physics_driver) count_physics_driver++;
+            if (dense[i].physics_child) count_physics_child++;
+            if (dense[i].ik_link) count_ik_link++;
+            if (dense[i].after_physics) count_after_physics++;
+            if (dense[i].append) count_append++;
+        }
+
+        std::vector<std::vector<BakedKey>> baked(bone_count);
+        std::size_t dense_bones = 0;
+        std::size_t sparse_bones = 0;
+        std::size_t empty_bones = 0;
+        std::size_t sparse_keys_out = 0;
+        for (std::size_t i = 0; i < bone_count; i++) {
+            std::vector<BakedKey>& keys = baked[i];
+            if (dense[i].any()) {
+                dense_bones++;
+                keys.resize(static_cast<std::size_t>(frame_count));
+                for (long long f = start; f <= end; f++) {
+                    const std::size_t at = static_cast<std::size_t>(f - start);
+                    keys[at].frame = static_cast<FrameIndex>(f);
+                    keys[at].pos = ground_truth.poses[at][i].translate;
+                    keys[at].rot = ground_truth.poses[at][i].rotate;
+                    for (int channel = 0; channel < 4; channel++) keys[at].curve[channel] = io::VmdBezier{};
+                }
+                continue;
+            }
+            const int track = source_track[i];
+            if (track < 0 || baked_model.motion.bone_tracks[static_cast<std::size_t>(track)].keyframes.empty()) {
+                empty_bones++;
+                continue;
+            }
+            sparse_bones++;
+            const BoneTrack& source = baked_model.motion.bone_tracks[static_cast<std::size_t>(track)];
+            keys.resize(source.keyframes.size());
+            for (std::size_t k = 0; k < source.keyframes.size(); k++) {
+                const BoneKeyframe& keyframe = source.keyframes[k];
+                BakedKey& key = keys[k];
+                key.frame = keyframe.frame;
+                key.pos = keyframe.translation;
+                key.rot = quat_normalize(Quat{keyframe.rotation.x, keyframe.rotation.y, keyframe.rotation.z,
+                                              keyframe.rotation.w});
+                key.curve[io::kVmdChannelX] = to_vmd_curve(keyframe.ix);
+                key.curve[io::kVmdChannelY] = to_vmd_curve(keyframe.iy);
+                key.curve[io::kVmdChannelZ] = to_vmd_curve(keyframe.iz);
+                key.curve[io::kVmdChannelRotation] = to_vmd_curve(keyframe.irotation);
+            }
+            sparse_keys_out += keys.size();
+        }
+        std::snprintf(buffer, sizeof(buffer),
+                      "bake: key layout: %zu of %zu bones need per-frame keys (physics driver %zu, physics child "
+                      "%zu, ik link %zu, deform-after-physics %zu, append %zu; categories overlap) | %zu FK bones "
+                      "keep the source motion's own %zu sparse keys | %zu bones have no keys at all (rest pose)",
+                      dense_bones, bone_count, count_physics_driver, count_physics_child, count_ik_link,
+                      count_after_physics, count_append, sparse_bones, sparse_keys_out, empty_bones);
+        info(buffer);
+        if (!baked_model.motion.ik_tracks.empty()) {
+            warn("bake.ik_keys_replaced: the source motion carries " +
+                 std::to_string(baked_model.motion.ik_tracks.size()) +
+                 " IK on/off tracks; the bake does not copy them -- it writes a single IK-off key at frame 0 for "
+                 "every IK bone, because the baked bone values are already the solved ones");
+        }
+
+        // ---- 输出路径 ----
+        std::error_code ec;
+        std::filesystem::create_directories(std::filesystem::path(io::utf8_to_wide(output_dir)), ec);
+        if (ec) return fail("cannot create output directory '" + output_dir + "': " + ec.message());
+        const std::string vmd_name = file_stem(model_path) + "_baked.vmd";
+        const std::string vmd_path = join_path(output_dir, vmd_name);
+        const std::string model_display_name = baked_model.name.empty() ? file_stem(model_path) : baked_model.name;
+
+        auto build_file = [&](const std::vector<std::vector<BakedKey>>& tracks) {
+            io::VmdFile file;
+            file.version = 2;
+            file.model_name = model_display_name;
+            for (std::size_t b = 0; b < bone_count; b++) {
+                for (const BakedKey& key : tracks[b]) {
+                    io::VmdBoneKey out;
+                    fill_bone_key(out, skeleton.bones[b].name, key);
+                    file.bone_keys.push_back(out);
+                }
+            }
+            // 形态键原样搬：形态是稀疏的，而骨骼形态会改变静止姿态（base TRS），
+            // 所以消费端必须能等价重放它们，否则「按纯 FK 播放得到同样结果」不成立。
+            for (const MorphTrack& track : baked_model.motion.morph_tracks) {
+                for (const MorphKeyframe& key : track.keyframes) {
+                    io::VmdMorphKey out;
+                    out.morph_name = track.morph_name;
+                    out.frame = static_cast<std::uint32_t>(key.frame);
+                    out.weight = key.weight;
+                    file.morph_keys.push_back(out);
+                }
+            }
+            // 帧 0 的 IK 关闭键（ADR-0004 的核心之一）。相机/光照键不写：烘的是模型的动作。
+            if (!ik_bone_names.empty()) {
+                io::VmdIkKey ik;
+                ik.frame = 0;
+                ik.visible = true;
+                for (const std::string& name : ik_bone_names) {
+                    io::VmdIkEnable entry;
+                    entry.bone_name = name;
+                    entry.enabled = false;
+                    ik.ik_enables.push_back(entry);
+                }
+                file.ik_keys.push_back(ik);
+            }
+            return file;
+        };
+
+        // 纯 FK 重放（消费者视角）：读回烘出的文件 + SkeletonEvaluator（无物理；IK 被帧 0 的关掉键关掉）。
+        bool replay_warnings_shown = false;
+        auto replay = [&](std::vector<std::vector<LocalPose>>& out_poses) -> bool {
+            ModelInstance replay_model;
+            std::string replay_error;
+            if (!load_model_file(model_path, replay_model, replay_error, nullptr)) {
+                error = "cannot re-read the model for the self-consistency replay: " + replay_error;
+                return false;
+            }
+            Motion replay_camera;
+            if (!load_motion_file(vmd_path, replay_model, replay_camera, replay_error, nullptr)) {
+                error = "cannot re-read the baked motion '" + vmd_path + "': " + replay_error;
+                return false;
+            }
+            if (!replay_warnings_shown) {
+                replay_warnings_shown = true;
+                for (const SceneWarning& warning : replay_model.warnings) {
+                    if (warning.code.compare(0, 4, "vmd.") == 0) {
+                        warn("replay: " + warning.code + ": " + warning.message);
+                    }
+                }
+            }
+            Scene replay_scene;
+            replay_scene.models.push_back(std::move(replay_model));
+            replay_scene.timeline = scene.timeline;
+            EvalOutput replayed = evaluate_range(replay_scene, nullptr, substeps, std::string(), start, end, false);
+            out_poses = std::move(replayed.poses);
+            return true;
+        };
+
+        float residual_position = 0.0f;
+        float residual_angle = 0.0f;
+        std::size_t compared_samples = 0;
+        int iterations_used = 0;
+        std::vector<std::vector<LocalPose>> replayed_poses;
+        for (int iteration = 0; iteration < kMaxIterations; iteration++) {
+            iterations_used = iteration + 1;
+            {
+                io::VmdFile candidate = build_file(baked);
+                std::string write_error;
+                std::vector<std::string> write_warnings;
+                if (!io::write_vmd(vmd_path, candidate, &write_error, &write_warnings)) {
+                    return fail("cannot write '" + vmd_path + "': " + write_error);
+                }
+                if (iteration == 0) {
+                    for (const std::string& text : write_warnings) warn("vmd: " + text);
+                }
+            }
+            if (!replay(replayed_poses)) return fail(error);
+
+            residual_position = 0.0f;
+            residual_angle = 0.0f;
+            compared_samples = 0;
+            const bool apply_correction = iteration + 1 < kMaxIterations;
+            for (std::size_t b = 0; b < bone_count; b++) {
+                for (BakedKey& key : baked[b]) {
+                    if (key.frame < start || key.frame > end) continue;
+                    const std::size_t at = static_cast<std::size_t>(key.frame - start);
+                    const LocalPose& truth = ground_truth.poses[at][b];
+                    const LocalPose& recon = replayed_poses[at][b];
+                    const Vec3 delta = truth.translate - recon.translate;
+                    residual_position = std::fmax(residual_position, length(delta));
+                    residual_angle = std::fmax(residual_angle, quat_angle_between(truth.rotate, recon.rotate));
+                    compared_samples++;
+                    if (!apply_correction) continue;
+                    if (length(delta) > 0.0f) key.pos = key.pos + delta;
+                    const Quat fix = quat_normalize(quat_mul(truth.rotate, quat_conjugate(recon.rotate)));
+                    key.rot = quat_normalize(quat_mul(fix, key.rot));
+                }
+            }
+            std::snprintf(buffer, sizeof(buffer),
+                          "bake: self-consistency iteration %d/%d: max |dpos| = %.3e, max rotation error = %.3e rad "
+                          "over %zu in-range keys",
+                          iteration + 1, kMaxIterations, static_cast<double>(residual_position),
+                          static_cast<double>(residual_angle), compared_samples);
+            info(buffer);
+            if (residual_position <= kConvergedPosition && residual_angle <= kConvergedAngle) break;
+        }
+
+        // 稠密骨骼的插值曲线从**最终轨迹**推导（稀疏骨骼保留源动作的曲线，上面已设）。
+        for (std::size_t b = 0; b < bone_count; b++) {
+            if (dense[b].any()) derive_dense_curves(baked[b]);
+        }
+        {
+            io::VmdFile final_file = build_file(baked);
+            std::string write_error;
+            std::vector<std::string> write_warnings;
+            if (!io::write_vmd(vmd_path, final_file, &write_error, &write_warnings)) {
+                return fail("cannot write '" + vmd_path + "': " + write_error);
+            }
+        }
+        // 最终核对：把**盘上的那份文件**重放一遍（这一次不再修正）。
+        {
+            if (!replay(replayed_poses)) return fail(error);
+            residual_position = 0.0f;
+            residual_angle = 0.0f;
+            compared_samples = 0;
+            for (std::size_t b = 0; b < bone_count; b++) {
+                for (const BakedKey& key : baked[b]) {
+                    if (key.frame < start || key.frame > end) continue;
+                    const std::size_t at = static_cast<std::size_t>(key.frame - start);
+                    const LocalPose& truth = ground_truth.poses[at][b];
+                    const LocalPose& recon = replayed_poses[at][b];
+                    residual_position = std::fmax(residual_position, length(truth.translate - recon.translate));
+                    residual_angle = std::fmax(residual_angle, quat_angle_between(truth.rotate, recon.rotate));
+                    compared_samples++;
+                }
+            }
+            std::snprintf(buffer, sizeof(buffer),
+                          "bake: self-consistency (baked VMD -> our reader + SkeletonEvaluator, pure FK, IK off): max "
+                          "|dpos| = %.3e MMD units, max rotation error = %.3e rad over %zu samples (%lld frames x "
+                          "%zu bones), %d iteration(s)",
+                          static_cast<double>(residual_position), static_cast<double>(residual_angle),
+                          compared_samples, frame_count, bone_count, iterations_used);
+            info(buffer);
+        }
+
+        long long vmd_bytes = 0;
+        std::string hash_error;
+        const std::string vmd_sha = sha256_file(vmd_path, &hash_error);
+        {
+            std::error_code size_code;
+            const auto size =
+                std::filesystem::file_size(std::filesystem::path(io::utf8_to_wide(vmd_path)), size_code);
+            if (!size_code) vmd_bytes = static_cast<long long>(size);
+        }
+        if (vmd_sha.empty()) return fail("cannot hash '" + vmd_path + "': " + hash_error);
+
+        std::size_t baked_bone_keys = 0;
+        for (const std::vector<BakedKey>& keys : baked) baked_bone_keys += keys.size();
+        const std::size_t dense_key_count = baked_bone_keys - sparse_keys_out;
+        std::snprintf(buffer, sizeof(buffer),
+                      "bake: wrote %s (%lld bytes, sha256 %s): %zu bone keys (%zu on %zu per-frame-dense bones, %zu on "
+                      "%zu FK bones), %zu morph keys, %zu IK-off key(s) covering %zu IK bone(s)",
+                      vmd_path.c_str(), vmd_bytes, vmd_sha.c_str(), baked_bone_keys, dense_key_count, dense_bones,
+                      sparse_keys_out, sparse_bones, baked_model.motion.morph_keyframe_count(),
+                      ik_bone_names.empty() ? static_cast<std::size_t>(0) : static_cast<std::size_t>(1),
+                      ik_bone_names.size());
+        info(buffer);
+
+        // ---- ground truth JSONL（与 dump_bones --format json 同格式）----
+        if (!ground_truth_path.empty()) {
+            if (ground_truth.worlds.empty()) {
+                return fail("internal error: --ground-truth was requested but no world matrices were captured");
+            }
+            std::string text;
+            text.reserve(static_cast<std::size_t>(frame_count * static_cast<long long>(bone_count)) * 256);
+            for (long long frame = start; frame <= end; frame++) {
+                const std::size_t at = static_cast<std::size_t>(frame - start);
+                for (std::size_t i = 0; i < bone_count; i++) {
+                    text += "{\"frame\":";
+                    text += json::integer(frame);
+                    text += ",\"bone\":";
+                    text += json::quote(skeleton.bones[i].name);
+                    text += ",\"idx\":";
+                    text += json::integer(static_cast<long long>(i));
+                    text += ",\"m\":";
+                    text += jmatrix(ground_truth.worlds[at][i]);
+                    text += "}\n";
+                }
+            }
+            std::ofstream out(std::filesystem::path(io::utf8_to_wide(ground_truth_path)),
+                              std::ios::binary | std::ios::trunc);
+            if (!out) return fail("cannot open '" + ground_truth_path + "' for writing");
+            out.write(text.data(), static_cast<std::streamsize>(text.size()));
+            out.flush();
+            if (!out) return fail("failed to write '" + ground_truth_path + "'");
+            std::snprintf(buffer, sizeof(buffer), "bake: wrote the ground truth to %s (%zu bytes)",
+                          ground_truth_path.c_str(), text.size());
+            info(buffer);
+        }
+
+        // ---- manifest（plan §6.1 的冻结模式）----
+        Manifest manifest;
+        manifest.tool.name = kToolName;
+        manifest.tool.version = MMDM_VERSION;
+        manifest.tool.build_kind = build_kind_text();
+        manifest.bullet.version = "2.76";
+        manifest.bullet.bt_bullet_version = BT_BULLET_VERSION;
+        manifest.timeline.fps = static_cast<double>(kTimelineFPS);
+        manifest.timeline.start = start;
+        manifest.timeline.end = end;
+        manifest.timeline.frames = frame_count;
+        manifest.physics.profile_name = profile.name;
+        long long profile_version = leading_int(profile.version);
+        if (profile_version < 1) {
+            warn("bake.profile_version_without_number: the profile version '" + profile.version +
+                 "' has no leading integer; the manifest records 1 (the field is an integer by schema)");
+            profile_version = 1;
+        }
+        manifest.physics.profile_version = profile_version;
+        manifest.physics.substeps = substeps;
+        manifest.physics.gravity[0] = static_cast<double>(profile.gravity.x);
+        manifest.physics.gravity[1] = static_cast<double>(profile.gravity.y);
+        manifest.physics.gravity[2] = static_cast<double>(profile.gravity.z);
+
+        std::string profile_sha;
+        if (profile.origin != PhysicsProfile::Origin::BuiltinDefault && !profile.source_path.empty()) {
+            profile_sha = sha256_file(profile.source_path, &hash_error);
+            if (profile_sha.empty()) {
+                return fail("cannot hash the physics profile '" + profile.source_path + "': " + hash_error);
+            }
+        } else {
+            profile_sha = sha256_text(builtin_profile_canonical_text(profile));
+            warn("bake.profile_sha256_from_builtin: the physics profile is the built-in default, so "
+                 "manifest.physics.profile_sha256 is the sha256 of its canonical text (no file bytes exist); it "
+                 "changes only when the compiled-in values change");
+        }
+        manifest.physics.profile_sha256 = profile_sha;
+
+        ManifestEntry entry;
+        if (!make_entry("model", model_path, &entry, &error)) return fail("manifest: " + error);
+        manifest.inputs.push_back(entry);
+        if (has_motion) {
+            if (!make_entry("motion", motion_path, &entry, &error)) return fail("manifest: " + error);
+            manifest.inputs.push_back(entry);
+        }
+        if (!make_entry("baked_motion", vmd_path, &entry, &error)) return fail("manifest: " + error);
+        manifest.outputs.push_back(entry);
+
+        ManifestOperator bake_op;
+        bake_op.name = "bake";
+        bake_op.params["model"] = forward_slashes(model_path);
+        if (has_motion) bake_op.params["motion"] = forward_slashes(motion_path);
+        bake_op.params["profile"] = profile.name;
+        bake_op.params["profile_origin"] = profile.origin_name();
+        bake_op.params["substeps"] = std::to_string(substeps);
+        bake_op.params["start"] = std::to_string(start);
+        bake_op.params["end"] = std::to_string(end);
+        bake_op.params["physics"] = physics_on ? "on" : "off";
+        bake_op.params["output_dir"] = forward_slashes(output_dir);
+        manifest.operators.push_back(bake_op);
+
+        const std::string manifest_path = join_path(output_dir, kManifestFileName);
+        std::string manifest_error;
+        if (!write_manifest(manifest_path, manifest, stamp, &manifest_error)) {
+            return fail("cannot write '" + manifest_path + "': " + manifest_error);
+        }
+        std::snprintf(buffer, sizeof(buffer), "bake: wrote %s (schema %s)", manifest_path.c_str(), kManifestSchema);
+        info(buffer);
+        std::snprintf(buffer, sizeof(buffer),
+                      "bake (model '%s', %zu bones, frames %lld..%lld, profile '%s' v%lld, %d substep(s), physics %s)",
+                      baked_model.name.c_str(), bone_count, start, end, profile.name.c_str(), profile_version,
+                      substeps, physics_on ? "on" : "off");
+        result.log.push_back(log_line(LogLevel::Ok, buffer));
+        result.ok = true;
+        return result;
+    };
+    return op;
+}
+
+}  // namespace mmdm
+
+namespace {
+const bool k_bake_registered = mmdm::add_operator(mmdm::make_bake_operator());
+}  // namespace
