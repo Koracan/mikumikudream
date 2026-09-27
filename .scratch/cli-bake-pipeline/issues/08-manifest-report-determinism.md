@@ -284,3 +284,45 @@ H2 的 PASS/FAIL **不影响退出码**（rc 只由 H1 决定）：票 09 明说
 - 无头 Blender 往返（票 06/07 的 `tools/blender_*`）本段没有复跑。
 - 确定性比较器 `tools/check_determinism.py` 本段没有对 compose 产物再跑一遍（有 `test_compose_is_deterministic`
   这条逐位相同的用例兜着）。
+### t08b 补记（tech lead 对 t08b 的三条裁决 + `--require-h2` 补丁）
+
+裁决与落地（分支 `t08-report`，提交 `d7c118b` = 裁决 1、`a91ad21` = 裁决 2 + 本补记）：
+
+1. **裁决 1（相对根骨 vs 绝对速度：保持默认，但理由要写在用户可见的文本里）→ 已落地（`d7c118b`）**：
+   `report --artifacts` 的文本输出在统计行之后**一定**打印一段 `H1 frame of reference`，内容为：
+   末段收敛判的是「每根骨相对根骨 `全ての親` 的速度（rig-relative）」，理由是 ADR-0001 的 H1 判的是**仿真**
+   是否稳定、而动作把整机整体平移不是不稳定（绝对口径量到的正是那个平移）；同一段里把绝对峰值
+   `1.6820947 mmd units/s` 照样报出来，并说明 `--absolute-speed 1` 可以切成绝对口径。切到绝对口径、
+   或模型没有父骨时，这段文字如实改写。JSON 里也有 `h1.rig_relative` / `h1.rig_bone`。
+   用例：`test_text_mode_explains_the_frame_of_reference`（断言文本含 ADR-0001 的理由、绝对峰值与开关说明；
+   切绝对口径后该条判据 FAIL 且 rc=1）。
+
+2. **裁决 2（H2 不改退出码，但要加开关）→ 已落地（`--require-h2`）**：
+   * 默认行为不变：rc 只由 H1 决定（ADR-0001：H1 硬、H2 松）；
+   * `--require-h2 1`：**H2 的 FAIL 与 NOT_EXECUTED 都把 rc 打非零**（NOT_EXECUTED 必须挡 —— 「没执行」
+     最容易被误当成「没问题」）；
+   * 报告 JSON 记下策略：`"require_h2":true|false` + `"exit_code_policy":"h1 only (…)"|"h1 and h2 (--require-h2)"`，
+     且 `"ok"` 是最终退出码口径 —— 读的人能分辨「rc=0 是因为没问题」还是「因为没开开关」；
+   * 文本模式打印 `exit code policy: …`，被挡下时 stdout/stderr 都有明确的 `[FAIL] --require-h2 is on and H2 is …` 行。
+   用例（`tests/test_08_h2.py::H2ExitCodePolicyTest`，7 条，两个方向都有能失败的）：H2 FAIL 不带开关 → rc 0；
+   H2 FAIL 带开关 → rc 1；NOT_EXECUTED 带开关 → rc 1；H2 PASS 带开关 → rc 0；`--require-h2 0` 与默认等价；
+   `--require-h2 maybe` → rc 1（参数错）；H1 FAIL 不带开关 → rc 1。
+   端到端：`tools/verify_manifest_e2e.py` 多跑一步 `report --require-h2 1` 并**期望 rc=1**（默认没有 h2.json），
+   摘要里 `require_h2_gate_rc=1`、`require_h2_in_report=false`、`exit_code_policy` 带 `h1 only`。
+
+3. **裁决 3（落地帧 0.1789 的瞬时深穿透：接受）→ 保留为已知特征**：本票的 H1 实测里
+   `max_penetration=0.178900912`（帧 4，12.56 单位/秒撞地 + 2 子步），有界、不持续（3 帧，阈值 10），
+   阈值 1 内。**将来收紧 `penetration_limit` 时，这个数字就是抗性来源** —— 这句话保留在这里，别删。
+
+补丁后的实测：`tests/test_08_h2.py` 23 个用例、`tests/test_08_h1.py` 18 个、`test_08_*.py` 共 84 个全绿；作者树
+`cmd /c tools\test.bat` → `Ran 288 tests in 59.232s` / `OK` / `[OK] 288 个用例全部通过`（集成分支 280 + 本补丁 8：
+H1 文本参考系 1 条 + `--require-h2` 7 条）；checkout 树的结果见下一条补记。
+补丁后的 checkout 树复跑（`git worktree add --detach .dsh/wt/checkout-t08b`，`git checkout da81721`）：
+
+- `cmd /c tools\test.bat` → `Ran 288 tests in 56.705s` / `OK` / `[OK] 288 个用例全部通过` / `[OK] tests`。
+- `tools/verify_manifest_e2e.py` rc=0，摘要：`h1_verdict=PASS`、`h2_status=h2_verdict=NOT_EXECUTED`、
+  `require_h2_gate_rc=1`、`require_h2_gate_ok=true`、`require_h2_in_report=false`、
+  `exit_code_policy="h1 only (…; pass --require-h2 1 to also gate on it)"`、`manifest_sha256=db96faf7…`；
+  七个步骤的 rc = `[('bake',0),('export_abc',0),('compose',0),('verify_from_other_cwd',0),
+  ('verify_absolute_from_empty_cwd',0),('report_artifacts',0),('report_require_h2',1)]` —— 最后那一步 1 就是
+  `--require-h2` 把默认的 NOT_EXECUTED 挡下来的证据。

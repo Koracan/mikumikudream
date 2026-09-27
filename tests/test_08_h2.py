@@ -272,6 +272,86 @@ class H2ExecutedTest(H2Case):
         self.assert_not_executed(again)
 
 
+class H2ExitCodePolicyTest(H2Case):
+    """退出码策略：默认 rc 只由 H1 决定；--require-h2 打开后 H2 的 FAIL/NOT_EXECUTED 也要挡。"""
+
+    @staticmethod
+    def _h2(verdict):
+        return {"schema": "mmdm.h2/1", "h2_executed": True,
+                "summary": {"verdict": verdict, "criteria_total": 1, "passed": 1 if verdict == "PASS" else 0,
+                            "failed": 0 if verdict == "PASS" else 1, "not_executed": 0},
+                "criteria": [{"id": "amplitude", "verdict": verdict, "ratio": 1.0, "thresholds": [0.8, 1.2]}]}
+
+    def test_h2_fail_without_the_switch_is_still_rc0(self):
+        directory = self.fresh_dir()
+        self.write_h2(directory, self._h2("FAIL"))
+        proc, document = report(os.path.join(directory, "manifest.json"))
+        self.assertEqual(proc.returncode, 0, "默认（ADR-0001：H1 硬、H2 松）rc 只由 H1 决定")
+        self.assertEqual(document["h2"]["verdict"], "FAIL")
+        self.assertEqual(document["h1"]["verdict"], "PASS")
+        # 读的人要能分辨「rc=0 是因为没问题」还是「因为没开开关」。
+        self.assertIs(document["require_h2"], False)
+        self.assertIn("h1 only", document["exit_code_policy"])
+        self.assertIs(document["ok"], True)
+
+    def test_h2_fail_with_the_switch_is_rc1(self):
+        directory = self.fresh_dir()
+        self.write_h2(directory, self._h2("FAIL"))
+        proc, document = report(os.path.join(directory, "manifest.json"), "--require-h2", "1")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertEqual(document["h1"]["verdict"], "PASS", "判定本身没变，变的是退出码策略")
+        self.assertEqual(document["h2"]["verdict"], "FAIL")
+        self.assertIs(document["ok"], False)
+        self.assertIs(document["require_h2"], True)
+        self.assertIn("--require-h2", document["exit_code_policy"])
+        # JSON 模式下 stdout 只有一份 JSON，人读的失败行走 stderr（与 inspect/report 的既有约定一致）。
+        self.assertIn("--require-h2 is on and H2 is EXECUTED/FAIL", proc.stderr)
+        # 文本模式里这条同样要在 stdout 上看得见。
+        text = run_mmdm("report", "--artifacts", os.path.join(directory, "manifest.json"), "--require-h2", "1")
+        self.assertEqual(text.returncode, 1)
+        self.assertIn("exit code policy: H1 and H2", text.stdout)
+        self.assertIn("--require-h2 is on and H2 is EXECUTED/FAIL", text.stdout)
+
+    def test_h2_not_executed_with_the_switch_is_rc1(self):
+        directory = self.fresh_dir()   # 故意不写 h2.json -> NOT_EXECUTED
+        proc, document = report(os.path.join(directory, "manifest.json"), "--require-h2", "1")
+        self.assertEqual(proc.returncode, 1, "「没执行」最容易被误当成「没问题」，所以开关打开时它也要挡")
+        self.assertEqual(document["h2"]["status"], "NOT_EXECUTED")
+        self.assertEqual(document["h1"]["verdict"], "PASS")
+        self.assertIs(document["ok"], False)
+        text = run_mmdm("report", "--artifacts", os.path.join(directory, "manifest.json"), "--require-h2", "1").stdout
+        self.assertIn("exit code policy: H1 and H2", text)
+        self.assertIn("not executed", text)
+
+    def test_h2_pass_with_the_switch_is_rc0(self):
+        directory = self.fresh_dir()
+        self.write_h2(directory, self._h2("PASS"))
+        proc, document = report(os.path.join(directory, "manifest.json"), "--require-h2", "1")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIs(document["require_h2"], True)
+        self.assertIs(document["ok"], True)
+
+    def test_explicit_zero_is_the_same_as_the_default(self):
+        directory = self.fresh_dir()
+        self.write_h2(directory, self._h2("FAIL"))
+        proc, document = report(os.path.join(directory, "manifest.json"), "--require-h2", "0")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIs(document["require_h2"], False)
+
+    def test_a_bad_switch_value_is_rejected(self):
+        directory = self.fresh_dir()
+        proc = run_mmdm("report", "--artifacts", os.path.join(directory, "manifest.json"), "--require-h2", "maybe")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("--require-h2 expects 1 or 0", proc.stderr or proc.stdout)
+
+    def test_h1_fail_still_fails_without_the_switch(self):
+        directory = self.fresh_dir()
+        proc, document = report(os.path.join(directory, "manifest.json"), "--converge-limit", "0.01")
+        self.assertEqual(proc.returncode, 1)
+        self.assertEqual(document["h1"]["verdict"], "FAIL")
+        self.assertIs(document["require_h2"], False)
+
+
 class H2PathTest(H2Case):
     """h2.json 从哪来：manifest 目录优先、cwd 兜底、--h2 覆盖。"""
 
