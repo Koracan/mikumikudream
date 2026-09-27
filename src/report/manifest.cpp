@@ -498,7 +498,8 @@ bool read_manifest(const std::string& path, Manifest* out, std::string* err) {
         manifest.operators.push_back(std::move(op));
     }
 
-    take_string(root, "generated_at_utc", path, false, &manifest.generated_at_utc, err);
+    // 可选字段，但**存在就必须是字符串**：类型不对不能悄悄放过（读侧不猜）。
+    if (!take_string(root, "generated_at_utc", path, false, &manifest.generated_at_utc, err)) return false;
 
     *out = std::move(manifest);
     return true;
