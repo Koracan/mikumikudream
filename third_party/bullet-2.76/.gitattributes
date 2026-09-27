@@ -1,0 +1,3 @@
+# 让 vendored Bullet 保持字节不变：git 不做换行符转换。
+# 否则 core.autocrlf 会把整棵源码树转成 CRLF，tools/verify_bullet_vendor.py 的逐字节校验就失效了。
+* -text
