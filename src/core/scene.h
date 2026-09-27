@@ -404,6 +404,32 @@ struct Motion {
     }
 };
 
+// ---- 姿态通道 ----
+
+// 「静置」与「姿态」是两份不同的数据（CONTEXT.md 的词）：
+//   * 静置（rest）：`Bone::origin`（局部偏移，PMX 文件里的建模数据）。**只读** —— 求值与物理都不改写它；
+//   * 姿态（pose）：本通道，骨骼在**某一帧**的当前姿态（位置 + 旋转）。逐帧可写。
+// 求值（票 04）每帧把求出来的姿态发布到这里；物理（票 05）读它驱动模式 0 的刚体，
+// 并把模式 1/2 的结果写回这里。两者因此都不需要碰 `Bone::origin`。
+//
+// 位置与旋转都是**世界**量（MMD 坐标与单位），与 `DeformSkeleton::bones` 的下标对齐。
+// 通道为空 = 本帧没有发布姿态，消费方按静置处理（origin + 单位旋转）；physics_probe 这类
+// 直接驱动物理世界的自检调用方走的就是这条。
+struct BonePoseSample {
+    Vec3 position;                          // 世界位置
+    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};  // 世界旋转：四元数 (x, y, z, w)
+    bool physics_driven = false;            // 本帧由物理写回（模式 1/2）：求值的「物理之后」那一遍以此为准
+};
+
+struct PoseChannel {
+    std::vector<BonePoseSample> bones;      // 与 DeformSkeleton::bones 对齐；空 = 未发布
+    FrameIndex frame = -1;                  // 这份姿态属于哪一帧（-1 = 未发布；诊断用）
+
+    bool published() const { return !bones.empty(); }
+    // 发布过、且与给定骨骼数对齐（消费方要求对齐：错位的姿态比没有姿态更危险）。
+    bool aligned(std::size_t bone_count) const { return !bones.empty() && bones.size() == bone_count; }
+};
+
 // ---- 模型实例与场景 ----
 
 struct SceneWarning {
@@ -424,7 +450,8 @@ struct ModelInstance {
     int text_encoding = 0;                // PMX 头的编码标志：0 = UTF-16LE，1 = UTF-8
     std::size_t additional_uv_count = 0;  // 追加 UV 个数（PMX 2.x）
 
-    DeformSkeleton skeleton;              // 形变骨架
+    DeformSkeleton skeleton;              // 形变骨架（含静置数据 Bone::origin，只读）
+    PoseChannel pose;                     // 姿态通道（逐帧当前姿态）；与静置数据分开，见上
     std::vector<Vertex> vertices;
     std::vector<std::uint32_t> indices;   // 三角面索引（材质按 Material::vertex_index_count 分段）
     std::vector<Vec4> additional_uvs;     // 追加 UV，行优先：vertex * additional_uv_count + k

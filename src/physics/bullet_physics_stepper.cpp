@@ -34,6 +34,17 @@ std::string format_text(const char* format, ...) {
 }
 
 btVector3 to_bt(const Vec3& value) { return btVector3(value.x, value.y, value.z); }
+
+// 姿态通道（core/scene.h）的旋转是四元数 (x, y, z, w)；喂给 Bullet 之前先确认能归一化。
+btQuaternion quaternion_from_vec4(const Vec4& value) {
+    btQuaternion quaternion(value.x, value.y, value.z, value.w);
+    if (quaternion.length2() > 0.0f) {
+        quaternion.normalize();
+    } else {
+        quaternion = btQuaternion(0.0f, 0.0f, 0.0f, 1.0f);
+    }
+    return quaternion;
+}
 Vec3 to_vec3(const btVector3& value) { return Vec3{value.x(), value.y(), value.z()}; }
 Vec4 to_vec4(const btQuaternion& value) { return Vec4{value.x(), value.y(), value.z(), value.w()}; }
 
@@ -139,13 +150,16 @@ struct BulletPhysicsStepper::Impl {
     std::vector<std::unique_ptr<btTypedConstraint>> constraints;
     std::vector<std::unique_ptr<BodyBinding>> bindings;
 
-    // 骨骼当前姿态（内部状态）：位置来自 scene（票 04 将来往 Bone::origin 写动画），
-    // 旋转来自物理（模式 1/2）。
+    // 骨骼当前姿态（内部缓存）：有姿态通道（scene.h 的 PoseChannel）时来自通道里的**动画姿态**，
+    // 没有通道时退回静置（origin + 单位旋转）。物理的写回结果也进这里（模式 1/2）。
     std::vector<std::vector<btTransform>> bone_pose;
-    std::vector<std::vector<char>> driven_position;   // 模式 1 宿主：位置由物理写回
-    std::vector<std::vector<char>> driven_rotation;   // 模式 1/2 宿主：旋转由物理写回
+    std::vector<std::vector<char>> driven_position;   // 没有姿态通道时：模式 1 宿主的位置由物理写回
+    std::vector<std::vector<char>> driven_rotation;   // 没有姿态通道时：模式 1/2 宿主的旋转由物理写回
 
     bool built = false;
+    // 上一帧的帧号：求值把时间倒回去（重跑同一段帧）时要重建世界，否则第二次跑会带着第一次的物理状态。
+    FrameIndex last_frame = 0;
+    bool has_last_frame = false;
     std::vector<std::string> warnings;
     std::set<std::string> warned;
 
@@ -153,18 +167,26 @@ struct BulletPhysicsStepper::Impl {
     // 如果先析构 bodies/constraints 再析构 world，就是「世界握着已经释放的指针」（实测：
     // hutao.pmx 的 159 刚体 + 143 关节下，偶发 0xC0000005 —— 典型的 use-after-free）。
     // 成员默认按声明逆序析构，所以这里显式按引用关系倒着拆：世界 → 约束 → 刚体 → 运动状态 → 形状 → 求解器/宽相/分发器。
-    ~Impl() {
+    // 重建世界（帧回退时）走同一个函数，警告集合（warned）保留：同一批警告不重复。
+    void reset_world() {
         world.reset();
         constraints.clear();
         bodies.clear();
         dynamic_states.clear();
         kinematic_states.clear();
         shapes.clear();
+        bindings.clear();
         solver.reset();
         broadphase.reset();
         dispatcher.reset();
         config.reset();
+        bone_pose.clear();
+        driven_position.clear();
+        driven_rotation.clear();
+        built = false;
     }
+
+    ~Impl() { reset_world(); }
 
     void warn_once(const std::string& key, const std::string& message) {
         if (warned.insert(key).second) {
@@ -707,25 +729,58 @@ BulletPhysicsStepper::~BulletPhysicsStepper() = default;
 bool BulletPhysicsStepper::world_built() const { return impl_ != nullptr && impl_->built; }
 
 void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
-    (void)frame;
     if (!impl_->built) {
         report_ = PhysicsRunReport{};
         report_.substeps = substeps_;
         report_.step_seconds = step_seconds_;
         impl_->build(scene, profile_, report_);
+    } else if (impl_->has_last_frame && frame <= impl_->last_frame) {
+        // 求值把时间倒回去了（典型情形：同一个 Scene 从同一个起始帧重跑一遍，见票 11 的幂等性验收）。
+        // 物理世界必须回到初始状态重建：否则第二遍会带着第一遍留下来的物理状态，「同一起始帧连跑两次
+        // 逐位相同」不成立。重建的输入只有场景数据与 profile，所以重建本身是确定的。
+        const FrameIndex previous = impl_->last_frame;
+        impl_->reset_world();
+        impl_->has_last_frame = false;
+        report_ = PhysicsRunReport{};
+        report_.substeps = substeps_;
+        report_.step_seconds = step_seconds_;
+        steps_ = 0;
+        impl_->build(scene, profile_, report_);
+        char message[360];
+        std::snprintf(message, sizeof(message),
+                      "begin_frame: evaluate restarted at frame %d but the previous frame was %d, so the physics "
+                      "world was rewound and rebuilt from its initial state (this pass therefore reproduces a first "
+                      "pass over the same frames bit-for-bit; the discarded world state is the whole point of the "
+                      "rewind)",
+                      static_cast<int>(frame), static_cast<int>(previous));
+        impl_->warn_once("world-rewound", message);
     }
+    impl_->last_frame = frame;
+    impl_->has_last_frame = true;
 
-    // 1) 刷新内部骨骼姿态：位置从 scene 读（票 04 将来把动画位置写进 Bone::origin），
-    //    旋转只有物理给（scene.h 没有骨骼旋转字段）。
+    // 1) 刷新内部骨骼姿态：优先用**姿态通道**（求值每帧发布的动画姿态）—— 模式 0（跟随骨骼）的刚体
+    //    因此跟随的是**动画骨骼**，而不是静置骨骼（票 11 修复的功能性错误）。
+    //    没有姿态通道时（physics_probe 这类直接驱动物理世界的自检调用方）退回静置 origin + 单位旋转，
+    //    并保留物理自己在上一帧写回的结果（那些调用方没有求值器来每帧重新发布姿态）。
     for (std::size_t model = 0; model < scene.models.size() && model < impl_->bone_pose.size(); ++model) {
         const DeformSkeleton& skeleton = scene.models[model].skeleton;
+        const PoseChannel& channel = scene.models[model].pose;
+        const bool posed = channel.aligned(skeleton.bones.size());
         for (std::size_t bone = 0; bone < skeleton.bones.size() && bone < impl_->bone_pose[model].size(); ++bone) {
             btTransform& pose = impl_->bone_pose[model][bone];
-            if (!impl_->driven_position[model][bone]) {
-                pose.setOrigin(to_bt(skeleton.bones[bone].origin));
-            }
-            if (!impl_->driven_rotation[model][bone]) {
-                pose.setRotation(btQuaternion(0.0f, 0.0f, 0.0f, 1.0f));
+            if (posed) {
+                const BonePoseSample& sample = channel.bones[bone];
+                pose.setOrigin(to_bt(sample.position));
+                pose.setRotation(quaternion_from_vec4(sample.rotation));
+                impl_->driven_position[model][bone] = 0;   // 通道是本帧的权威：上一帧的写回不延续
+                impl_->driven_rotation[model][bone] = 0;
+            } else {
+                if (!impl_->driven_position[model][bone]) {
+                    pose.setOrigin(to_bt(skeleton.bones[bone].origin));
+                }
+                if (!impl_->driven_rotation[model][bone]) {
+                    pose.setRotation(btQuaternion(0.0f, 0.0f, 0.0f, 1.0f));
+                }
             }
         }
     }
@@ -794,19 +849,27 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
         if (binding->bone < 0 || static_cast<std::size_t>(binding->bone) >= impl_->bone_pose[binding->model].size()) {
             continue;   // 没有宿主骨可写（建世界时已经警告过）
         }
-        btTransform& pose = impl_->bone_pose[binding->model][static_cast<std::size_t>(binding->bone)];
+        const std::size_t bone = static_cast<std::size_t>(binding->bone);
+        btTransform& pose = impl_->bone_pose[binding->model][bone];
         pose.setRotation(bone_world.getRotation());
-        impl_->driven_rotation[binding->model][static_cast<std::size_t>(binding->bone)] = 1;
+        impl_->driven_rotation[binding->model][bone] = 1;
 
+        // 写回的目标是**姿态通道**（票 11）：静置数据 Bone::origin 从此不再被物理改写。
+        PoseChannel& channel = scene.models[binding->model].pose;
+        const bool posed = channel.aligned(impl_->bone_pose[binding->model].size());
         if (binding->mode == RigidBodyMode::Physics) {
-            // 模式 1「物理演算」：刚体（含旋转）整个写回骨骼。
+            // 模式 1「物理演算」：刚体（含旋转）整个写回骨骼姿态。
             pose.setOrigin(bone_world.getOrigin());
-            impl_->driven_position[binding->model][static_cast<std::size_t>(binding->bone)] = 1;
-            scene.models[binding->model].skeleton.bones[static_cast<std::size_t>(binding->bone)].origin =
-                to_vec3(bone_world.getOrigin());
+            impl_->driven_position[binding->model][bone] = 1;
+            if (posed) channel.bones[bone].position = to_vec3(bone_world.getOrigin());
         }
         // 模式 2「物理演算 + 骨骼位置合わせ」：旋转取物理，位置保持骨骼自己的（saba 的
-        // DynamicAndBoneMergeMotionState 就是 btGlobal[3] = global[3]），所以不覆盖 origin。
+        // DynamicAndBoneMergeMotionState 就是 btGlobal[3] = global[3]）：通道里的位置是求值发布的
+        // **动画姿态**位置，这里不动它。
+        if (posed) {
+            channel.bones[bone].rotation = to_vec4(pose.getRotation());
+            channel.bones[bone].physics_driven = true;
+        }
     }
 
     // 把物理姿态整理成报告（票 04 从这里拿旋转分量）。

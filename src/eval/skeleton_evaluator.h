@@ -12,7 +12,11 @@
 //     因此它能看见第一遍里已经算好的付与/IK 结果。物理本身由 mmdm::PhysicsStepper 接口推进
 //     （core/physics_stepper.h，票 04/05 的冻结接口）；没给 stepper 时用 NullPhysicsStepper，
 //     并且**必须**发一条说明后果的警告（见 warnings()）。
-//   * 确定性：求值只依赖「模型 + 动作 + 帧号 + 子步数」，没有时间、没有随机数；同一输入两次求值逐位相同。
+//   * **静置数据只读**（票 11）：求值只读 `Bone::origin`（静置局部偏移），当前姿态写在场景的
+//     **姿态通道**（`ModelInstance::pose`，core/scene.h 的 PoseChannel）里。物理读通道驱动模式 0、
+//     把模式 1/2 的结果写回通道，求值再把它吃进「物理之后」那一遍。因此「从哪一帧开始跑」不改变结果。
+//   * 确定性：求值只依赖「模型 + 动作 + 帧号 + 子步数 + 物理状态」，没有时间、没有随机数；
+//     同一段帧、同一起始状态两次求值逐位相同。
 #pragma once
 
 #include "core/physics_stepper.h"
