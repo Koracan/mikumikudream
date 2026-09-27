@@ -242,6 +242,37 @@ class ExportAbcFixtureTest(unittest.TestCase):
         print("[INFO] dump_bones --vertices vs export_abc expected JSON: max |d| = %.3e" % worst)
         self.assertLessEqual(worst, 1e-6)
 
+    def test_rest_pose_vertices_are_exact_on_the_fixture(self):
+        """锚点（样机版，更严）：没有动画、没有物理时，导出顶点必须与资产原始顶点**逐位相同**。
+
+        实测（single-body-drop.pmx 24 顶点）：BDEF1/BDEF2 顶点（index % 3 != 2）全部 **0.000e+00**；
+        BDEF4 顶点（index % 3 == 2）是原始顶点的 **1.100000 倍** —— 那是**样机自己**的权重问题
+        （src/fixtures/fixture_specs.cpp 的 make_tube：0.4/0.3/0.2/0.1 之后 bone_weight[3] += 0.1，
+        注释写「权重和为 1」但实际是 1.1），不是蒙皮的错（MMD/saba 的 BDEF4 也不归一化，见 saba
+        PMXModel.cpp:1025+ 的 outPos = Σ w_i · M_i · p）。这条断言因此把两组**分别**钉住：
+        BDEF1/2 逐位相同，BDEF4 恰好 1.1 倍 —— 一旦样机改成真正的权重和为 1，第二组会立刻失败，
+        提醒我们删掉这段说明（也提醒 t02 的 owner 去看那条注释）。
+        """
+        _, _, expected = self.export(self.drop_pmx, "rest-anchor.abc", expected="rest-anchor.json")
+        raw_path = os.path.join(TMP, "rest-anchor-raw.json")
+        process = run_mmdm("abc_selftest", "--model", self.drop_pmx,
+                           "--output", os.path.join(TMP, "rest-anchor-raw.abc"),
+                           "--expected-file", raw_path)
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        ours = load_json(os.path.join(TMP, expected))["frames"][0]["blender_vertices"]
+        raw = load_json(raw_path)["frames"][0]["blender_vertices"]
+        self.assertEqual(len(ours), len(raw))
+        exact, scaled = [], []
+        for index, (pa, pb) in enumerate(zip(ours, raw)):
+            if index % 3 == 2:
+                scaled.append(max(abs(pa[k] / pb[k] - 1.1) for k in range(3) if abs(pb[k]) > 1e-3))
+            else:
+                exact.append(max(abs(x - y) for x, y in zip(pa, pb)))
+        print("[INFO] fixture rest anchor: BDEF1/2 max |d| = %.3g (%d verts), BDEF4 max |ratio-1.1| = %.3g (%d verts)"
+              % (max(exact), len(exact), max(scaled), len(scaled)))
+        self.assertEqual(max(exact), 0.0, "BDEF1/BDEF2 顶点必须逐位等于资产原始顶点")
+        self.assertLessEqual(max(scaled), 1e-5, "样机的 BDEF4 权重和不是 1.1 了？见这条用例的说明")
+
     # ---------------------------------------------------------------- 参数与失败面
 
     def test_frame_range_flags_drive_the_timeline(self):
