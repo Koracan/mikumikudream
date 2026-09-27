@@ -748,9 +748,9 @@ void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
         impl_->build(scene, profile_, report_);
         char message[360];
         std::snprintf(message, sizeof(message),
-                      "begin_frame: evaluate restarted at frame %d but the previous frame was %d, so the physics "
-                      "world was rewound and rebuilt from its initial state (this pass therefore reproduces a first "
-                      "pass over the same frames bit-for-bit; the discarded world state is the whole point of the "
+                      "physics world rewound: evaluate restarted at frame %d but the previous frame was %d, so "
+                      "the physics world was rebuilt from its initial state (this pass therefore reproduces a first "
+                      "pass over the same frames bit-for-bit; discarding the world state is the whole point of the "
                       "rewind)",
                       static_cast<int>(frame), static_cast<int>(previous));
         impl_->warn_once("world-rewound", message);
