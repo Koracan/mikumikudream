@@ -340,6 +340,33 @@ bool make_shape(const RigidBody& rb, std::unique_ptr<btCollisionShape>* out, std
     }
 }
 
+// A2：退化形状（零厚度/退化碰撞体）—— 它们按**构造**必然持续重叠，所以"穿透不持续"这条判据对它们
+// 不适用（不是放宽阈值）。点名而不是当成"无害"。
+std::string degenerate_reason(const RigidBody& rb) {
+    const auto zero = [](float value) { return value == 0.0f; };
+    switch (rb.shape) {
+    case RigidBodyShape::Box:
+        if (zero(rb.size.x)) return "box half extent x == 0 (zero thickness)";
+        if (zero(rb.size.y)) return "box half extent y == 0 (zero thickness)";
+        if (zero(rb.size.z)) return "box half extent z == 0 (zero thickness)";
+        return std::string();
+    case RigidBodyShape::Capsule:
+        if (zero(rb.size.y)) return "capsule height == 0 (degenerate capsule)";
+        return std::string();
+    default:
+        return std::string();
+    }
+}
+
+const char* shape_name(RigidBodyShape shape) {
+    switch (shape) {
+    case RigidBodyShape::Sphere: return "sphere";
+    case RigidBodyShape::Box: return "box";
+    case RigidBodyShape::Capsule: return "capsule";
+    default: return "unknown";
+    }
+}
+
 bool static_group_filter(unsigned group_a, unsigned mask_a, unsigned group_b, unsigned mask_b) {
     return (group_a & mask_b) != 0 && (group_b & mask_a) != 0;
 }
@@ -500,6 +527,14 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
             skipped.push_back("rigid body " + std::to_string(i) + " '" + rb.name + "' is skipped: " + why);
             continue;
         }
+        const std::string degenerate = degenerate_reason(rb);
+        if (!degenerate.empty()) {
+            H1DegenerateShape entry;
+            entry.body = rb.name;
+            entry.shape = shape_name(rb.shape);
+            entry.reason = degenerate;
+            report.degenerate_shapes.push_back(entry);
+        }
         const btTransform bone_world = (rb.bone >= 0 && static_cast<std::size_t>(rb.bone) < bone_count)
                                            ? translation_transform(model.skeleton.bones[static_cast<std::size_t>(rb.bone)].origin)
                                            : translation_transform(rb.origin);
@@ -518,6 +553,20 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
     }
     for (const std::string& note : skipped) report.notes.push_back(note);
     report.rigid_bodies = static_cast<long long>(bodies.size());
+    report.degenerate_body_count = static_cast<long long>(report.degenerate_shapes.size());
+    const auto is_degenerate_body = [&report](const std::string& name) {
+        for (const H1DegenerateShape& entry : report.degenerate_shapes) {
+            if (entry.body == name) return true;
+        }
+        return false;
+    };
+    const auto degenerate_reasons_of = [&report](const std::string& name) {
+        std::vector<std::string> reasons;
+        for (const H1DegenerateShape& entry : report.degenerate_shapes) {
+            if (entry.body == name) reasons.push_back(entry.shape + ": " + entry.reason);
+        }
+        return reasons;
+    };
     if (skipped.size() > 0) {
         report.notes.push_back(std::to_string(skipped.size()) + " rigid body/bodies are not in the penetration check "
                                "(invalid shape); they are still part of the model, just not measurable this way");
@@ -536,6 +585,16 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
     // ---- 穿透：逐帧把刚体摆到「骨骼世界矩阵 * offset」，只跑碰撞检测 ----
     // 连续的同一对刚体穿透帧数（>= tolerance 才算"穿透"，静止接触的稳态浅穿透不算）。
     std::map<std::pair<int, int>, long long> run;
+    // A2 的明细：每一对刚体的「深度 > 容差」帧列表、最深值、最长连续段（用来回答"21 帧是谁"）。
+    struct PairTrace {
+        double max_depth = 0.0;
+        long long worst_frame = -1;
+        std::vector<long long> frames;
+        long long max_run = 0;
+        long long run_first = -1;
+        long long run_last = -1;
+    };
+    std::map<std::pair<int, int>, PairTrace> traces;
     const double tolerance = options.penetration_tolerance;
     for (std::size_t f = 0; f < frames; ++f) {
         for (DetBody& body : bodies) {
@@ -572,8 +631,20 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
             }
         }
         for (auto& item : deepest) {
+            const long long frame = source.start + static_cast<long long>(f);
+            PairTrace& trace = traces[item.first];
+            if (item.second > trace.max_depth) {
+                trace.max_depth = item.second;
+                trace.worst_frame = frame;
+            }
             if (item.second > tolerance) {
                 const long long length = ++run[item.first];
+                trace.frames.push_back(frame);
+                if (length > trace.max_run) {
+                    trace.max_run = length;
+                    trace.run_first = frame - (length - 1);
+                    trace.run_last = frame;
+                }
                 if (length > report.max_persistent_penetration_frames) {
                     report.max_persistent_penetration_frames = length;
                 }
@@ -587,6 +658,37 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
             }
         }
     }
+
+    // ---- A2：把明细整理成人读/机读的形状，并把退化（零厚度）形状单独记账 ----
+    const auto body_name = [&bodies](int index) {
+        for (const DetBody& body : bodies) {
+            if (body.index == index) return body.name;
+        }
+        return std::string("rigid body ") + std::to_string(index);
+    };
+    for (const auto& item : traces) {
+        H1PenetrationPair pair;
+        pair.a = body_name(item.first.first);
+        pair.b = body_name(item.first.second);
+        pair.max_depth = item.second.max_depth;
+        pair.worst_frame = item.second.worst_frame;
+        pair.max_run = item.second.max_run;
+        pair.run_first_frame = item.second.run_first;
+        pair.run_last_frame = item.second.run_last;
+        pair.frames = item.second.frames;
+        pair.degenerate_reasons = degenerate_reasons_of(pair.a);
+        for (const std::string& reason : degenerate_reasons_of(pair.b)) pair.degenerate_reasons.push_back(reason);
+        pair.degenerate = !pair.degenerate_reasons.empty();
+        if (!pair.degenerate && pair.max_run > report.max_persistent_penetration_frames_non_degenerate) {
+            report.max_persistent_penetration_frames_non_degenerate = pair.max_run;
+        }
+        report.penetration_pairs.push_back(std::move(pair));
+    }
+    std::sort(report.penetration_pairs.begin(), report.penetration_pairs.end(),
+              [](const H1PenetrationPair& left, const H1PenetrationPair& right) {
+                  if (left.max_run != right.max_run) return left.max_run > right.max_run;
+                  return left.max_depth > right.max_depth;
+              });
 
     // ---- 动能（物理刚体的质量来自 PMX；速度相对整机）----
     for (std::size_t f = 1; f < frames; ++f) {
@@ -677,11 +779,52 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         static_cast<double>(options.persistent_frames_limit), "<=", "frames",
         "a pair that keeps overlapping deeper than the tolerance for more than a third of a second is a body sinking "
         "through another one, not a contact. Shallow steady-state contact penetration (below the tolerance) is normal "
-        "for a resting body and is not counted",
-        "tolerance " + h1_number_text(tolerance) + " mmd units");
+        "for a resting body and is not counted. Degenerate (zero-thickness) collision shapes are counted here like "
+        "any other pair -- they overlap by construction, so a run driven by one is not evidence of a physics failure; "
+        "the report names them separately (stats.degenerate_body_count / degenerate_shapes, and "
+        "penetration_pairs[].degenerate) so the two cases can be told apart. Measured on the flagship path "
+        "(hutao + tok.vmd, 0..20): the longest run (21 frames) comes from 下半身 <-> L_belt_0_1, i.e. a body/accessory "
+        "overlap in a real model, NOT from the seven R_sway_* zero-thickness boxes (whose longest run is 1 frame)",
+        "tolerance " + h1_number_text(tolerance) + " mmd units | longest run over all pairs " +
+            std::to_string(report.max_persistent_penetration_frames) + " frames, over non-degenerate pairs " +
+            std::to_string(report.max_persistent_penetration_frames_non_degenerate) + " frames, " +
+            std::to_string(report.degenerate_body_count) + " degenerate shapes");
+
+    // ---- 适用域（A1）：这两条是"物理稳定性"判据，动画重放按定义不会停 ----
+    // replay 模式下它们**不参与判定**，但仍然如实列出观测值/阈值，并且带 excluded_reason；
+    // 绝不显示成 PASS（verdict 是 NOT_APPLICABLE，人读文本也是"not judged"）。
+    report.mode = options.mode;
+    if (options.mode == "replay") {
+        const std::string why =
+            "this criterion is about physics STABILITY (the simulation has to come to rest); an animation replay "
+            "does not come to rest by definition, so the criterion is not judged here. The observed value is still "
+            "reported. Use --h1-mode stability (the default) to judge it. No threshold was widened";
+        const std::string why_penetration =
+            "this criterion is about physics STABILITY (a contact must not stay sunk); an animation replay is pure FK, "
+            "so nothing pushes overlapping bodies apart: any pair that is animated into an overlap -- real models ship "
+            "body/accessory boxes that overlap by design, e.g. the flagship path's 21-frame run is 下半身 <-> "
+            "L_belt_0_1 -- stays sunk for the whole clip. The observed value is still reported. Use --h1-mode stability "
+            "(the default) to judge it. No threshold was widened";
+        for (H1Criterion& criterion : report.criteria) {
+            if (criterion.id == "final_velocity_converged") {
+                criterion.applicable = false;
+                criterion.excluded_reason = why;
+            } else if (criterion.id == "penetration_not_persistent") {
+                criterion.applicable = false;
+                criterion.excluded_reason = why_penetration;
+            }
+        }
+        report.notes.push_back("h1 mode 'replay': 'final_velocity_converged' and 'penetration_not_persistent' are "
+                               "physics-stability criteria and are NOT judged (verdict NOT_APPLICABLE, never PASS); "
+                               "the other five criteria are judged exactly as in 'stability' mode, with the same "
+                               "thresholds");
+    }
 
     bool all_pass = true;
-    for (const H1Criterion& criterion : report.criteria) all_pass = all_pass && criterion.pass;
+    for (const H1Criterion& criterion : report.criteria) {
+        if (!criterion.applicable) continue;
+        all_pass = all_pass && criterion.pass;
+    }
     report.verdict = all_pass ? "PASS" : "FAIL";
     *out = std::move(report);
     return true;
@@ -706,6 +849,15 @@ std::vector<std::string> h1_text_lines(const H1Report& report) {
                   h1_number_text(report.max_penetration_depth).c_str(),
                   report.max_persistent_penetration_frames);
     lines.push_back(std::string("[INFO] ") + buffer);
+    // 适用域要写在用户看得见的地方（A1）：replay 下那两条稳定性判据不判，但绝不显示成 PASS。
+    if (report.mode == "replay") {
+        lines.push_back("[INFO] H1 mode: replay -- 'final_velocity_converged' and 'penetration_not_persistent' are "
+                        "physics-stability criteria and are not judged for an animation replay (they are listed "
+                        "below as NOT_APPLICABLE with their observed values, never as PASS); the other five criteria "
+                        "use the same thresholds as in stability mode");
+    } else {
+        lines.push_back("[INFO] H1 mode: stability -- all seven criteria are judged (this is the default)");
+    }
     // 参考系要写在用户看得见的地方（不只是票面）：ADR-0001 的 H1 判的是**仿真**是否稳定，
     // 动作把整机（root 骨）整体平移不是不稳定，所以末段收敛按"相对根骨"判；绝对峰值同时报出来，
     // 想要绝对口径就 --absolute-speed 1。
@@ -726,22 +878,67 @@ std::vector<std::string> h1_text_lines(const H1Report& report) {
                         h1_number_text(report.final_segment_peak_absolute_speed) + " mmd units/s.");
     }
     for (const H1Criterion& criterion : report.criteria) {
-        std::snprintf(buffer, sizeof(buffer), "%s H1 criterion %s: %s (observed %s %s limit %s)", 
-                      criterion.pass ? "[OK]" : "[FAIL]", criterion.id.c_str(),
-                      criterion.pass ? "PASS" : "FAIL", h1_number_text(criterion.observed).c_str(),
-                      criterion.comparison.c_str(), h1_number_text(criterion.limit).c_str());
+        const std::string verdict = !criterion.applicable ? "NOT_APPLICABLE" : (criterion.pass ? "PASS" : "FAIL");
+        if (!criterion.applicable) {
+            // 不判的判据绝不出现 PASS/FAIL 字样（只列观测值与阈值 + 为什么这一条不适用于本模式）。
+            std::snprintf(buffer, sizeof(buffer), "[----] H1 criterion %s: NOT_APPLICABLE (observed %s vs limit %s)",
+                          criterion.id.c_str(), h1_number_text(criterion.observed).c_str(),
+                          h1_number_text(criterion.limit).c_str());
+        } else {
+            std::snprintf(buffer, sizeof(buffer), "%s H1 criterion %s: %s (observed %s %s limit %s)",
+                          criterion.pass ? "[OK]" : "[FAIL]", criterion.id.c_str(), verdict.c_str(),
+                          h1_number_text(criterion.observed).c_str(), criterion.comparison.c_str(),
+                          h1_number_text(criterion.limit).c_str());
+        }
         lines.push_back(buffer);
-        if (!criterion.pass) {
+        if (!criterion.applicable) {
+            lines.push_back("[INFO]   not judged in this mode: " + criterion.excluded_reason);
+        } else if (!criterion.pass) {
             lines.push_back("[INFO]   rule: " + criterion.rule);
             lines.push_back("[INFO]   detail: " + criterion.detail);
         }
     }
+    // A2：退化形状与 21 帧那一对要能一眼看到（人读）。
+    if (report.degenerate_body_count > 0) {
+        lines.push_back("[INFO] H1 degenerate collision shapes: " + std::to_string(report.degenerate_body_count) +
+                        " rigid body/bodies have a zero-thickness (degenerate) shape [" +
+                        report.degenerate_shapes[0].body + ": " + report.degenerate_shapes[0].reason +
+                        (report.degenerate_body_count > 1 ? ", ..." : "") +
+                        "]; they keep overlapping BY CONSTRUCTION, so they are still counted by the persistence "
+                        "criterion but are named separately (non-degenerate pairs: " +
+                        std::to_string(report.max_persistent_penetration_frames_non_degenerate) +
+                        " frames; all pairs: " + std::to_string(report.max_persistent_penetration_frames) +
+                        " frames) -- a run driven by a degenerate shape is not evidence of a physics failure");
+    }
+    for (const H1PenetrationPair& pair : report.penetration_pairs) {
+        if (pair.max_run < 2) continue;   // 只列持续两帧以上的（"21 帧是谁"这类问题的答案）
+        std::string line = "[INFO] H1 penetration run: " + pair.a + " <-> " + pair.b + " -- " +
+                           std::to_string(pair.max_run) + " consecutive frames (" + std::to_string(pair.run_first_frame) +
+                           ".." + std::to_string(pair.run_last_frame) + "), deepest " + h1_number_text(pair.max_depth) +
+                           " at frame " + std::to_string(pair.worst_frame);
+        if (pair.degenerate) {
+            line += " [DEGENERATE shape: ";
+            for (std::size_t i = 0; i < pair.degenerate_reasons.size(); ++i) {
+                if (i != 0) line += "; ";
+                line += pair.degenerate_reasons[i];
+            }
+            line += "]";
+        }
+        lines.push_back(line);
+    }
     for (const std::string& note : report.notes) lines.push_back("[INFO] H1 note: " + note);
     size_t failed = 0;
-    for (const H1Criterion& criterion : report.criteria) failed += criterion.pass ? 0 : 1;
+    size_t judged = 0;
+    for (const H1Criterion& criterion : report.criteria) {
+        if (!criterion.applicable) continue;
+        ++judged;
+        failed += criterion.pass ? 0 : 1;
+    }
     lines.push_back(std::string(report.verdict == "PASS" ? "[OK] " : "[FAIL] ") + "H1 " + report.verdict + " (" +
-                    std::to_string(report.criteria.size() - failed) + " of " + std::to_string(report.criteria.size()) +
-                    " criteria pass)");
+                    std::to_string(judged - failed) + " of " + std::to_string(judged) + " judged criteria pass" +
+                    (judged == report.criteria.size() ? std::string()
+                                                      : ", " + std::to_string(report.criteria.size() - judged) +
+                                                            " not judged in mode '" + report.mode + "'") + ")");
     return lines;
 }
 
@@ -757,6 +954,7 @@ std::string h1_json(const H1Report& report) {
                   report.frames, report.bones, report.samples, report.non_finite, report.rigid_bodies,
                   report.body_pairs_checked);
     out += buffer;
+    out += ",\"mode\":" + json::quote(report.mode);
     out += ",\"stats_usable\":" + std::string(report.stats_usable ? "true" : "false");
     out += ",\"rig_relative\":" + std::string(report.rig_relative ? "true" : "false") +
            ",\"rig_bone\":" + json::quote(report.rig_bone);
@@ -772,6 +970,9 @@ std::string h1_json(const H1Report& report) {
            ",\"final_segment_max_kinetic_energy\":" + h1_number_text(report.final_segment_max_kinetic_energy) +
            ",\"max_penetration_depth\":" + h1_number_text(report.max_penetration_depth) +
            ",\"max_persistent_penetration_frames\":" + std::to_string(report.max_persistent_penetration_frames) +
+           ",\"max_persistent_penetration_frames_non_degenerate\":" +
+           std::to_string(report.max_persistent_penetration_frames_non_degenerate) +
+           ",\"degenerate_body_count\":" + std::to_string(report.degenerate_body_count) +
            ",\"worst_speed_bone\":" + json::quote(report.worst_speed_bone) +
            ",\"worst_speed_frame\":" + std::to_string(report.worst_speed_frame) +
            ",\"worst_penetration_pair\":" + json::quote(report.worst_penetration_pair) +
@@ -781,12 +982,42 @@ std::string h1_json(const H1Report& report) {
         const H1Criterion& criterion = report.criteria[i];
         if (i != 0) out += ",";
         out += "{\"id\":" + json::quote(criterion.id) + ",\"verdict\":" +
-               json::quote(criterion.pass ? "PASS" : "FAIL") + ",\"quantity\":" + json::quote(criterion.quantity) +
+               json::quote(!criterion.applicable ? "NOT_APPLICABLE" : (criterion.pass ? "PASS" : "FAIL")) +
+               ",\"applicable\":" + std::string(criterion.applicable ? "true" : "false") +
+               ",\"excluded_reason\":" + json::quote(criterion.excluded_reason) +
+               ",\"quantity\":" + json::quote(criterion.quantity) +
                ",\"observed\":" + h1_number_text(criterion.observed) + ",\"observed_is_finite\":" +
                std::string(finite_number(criterion.observed) ? "true" : "false") + ",\"comparison\":" +
                json::quote(criterion.comparison) + ",\"limit\":" + h1_number_text(criterion.limit) + ",\"unit\":" +
                json::quote(criterion.unit) + ",\"rule\":" + json::quote(criterion.rule) + ",\"detail\":" +
                json::quote(criterion.detail) + "}";
+    }
+    out += "],\"degenerate_shapes\":[";
+    for (std::size_t i = 0; i < report.degenerate_shapes.size(); ++i) {
+        if (i != 0) out += ",";
+        out += "{\"body\":" + json::quote(report.degenerate_shapes[i].body) + ",\"shape\":" +
+               json::quote(report.degenerate_shapes[i].shape) + ",\"reason\":" +
+               json::quote(report.degenerate_shapes[i].reason) + "}";
+    }
+    out += "],\"penetration_pairs\":[";
+    for (std::size_t i = 0; i < report.penetration_pairs.size(); ++i) {
+        const H1PenetrationPair& pair = report.penetration_pairs[i];
+        if (i != 0) out += ",";
+        out += "{\"a\":" + json::quote(pair.a) + ",\"b\":" + json::quote(pair.b) + ",\"max_depth\":" +
+               h1_number_text(pair.max_depth) + ",\"worst_frame\":" + std::to_string(pair.worst_frame) +
+               ",\"max_run\":" + std::to_string(pair.max_run) + ",\"run_first_frame\":" +
+               std::to_string(pair.run_first_frame) + ",\"run_last_frame\":" + std::to_string(pair.run_last_frame) +
+               ",\"degenerate\":" + std::string(pair.degenerate ? "true" : "false") + ",\"degenerate_reasons\":[";
+        for (std::size_t r = 0; r < pair.degenerate_reasons.size(); ++r) {
+            if (r != 0) out += ",";
+            out += json::quote(pair.degenerate_reasons[r]);
+        }
+        out += "],\"frames_over_tolerance\":[";
+        for (std::size_t f = 0; f < pair.frames.size(); ++f) {
+            if (f != 0) out += ",";
+            out += std::to_string(pair.frames[f]);
+        }
+        out += "]}";
     }
     out += "],\"notes\":[";
     for (std::size_t i = 0; i < report.notes.size(); ++i) {

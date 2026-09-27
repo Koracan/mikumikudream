@@ -42,6 +42,8 @@ struct H1Options {
     double penetration_tolerance = 0.05;  // 「算作穿透」的深度门槛（静止接触的稳态穿透不该算持续穿透）
     int persistent_frames_limit = 10;     // 同一对刚体连续穿透的最长允许帧数
     bool rig_relative = true;             // 末段速度相对「根骨」的位移来算（整机被动作平移不是物理不稳定）
+    std::string mode = "stability";       // 适用域：stability = 七条全判（默认）；replay = 动画重放，
+                                          // "会停/穿透不持续"两条物理稳定性判据不参与判定（仍如实列出）
 };
 
 struct H1Criterion {
@@ -54,6 +56,29 @@ struct H1Criterion {
     std::string unit;
     std::string rule;         // 判定规则（人读，含为什么这个阈值）
     std::string detail;       // 观测细节（哪个骨/哪一对刚体/哪一帧）
+    bool applicable = true;   // false = 这条判据在当前 h1.mode 下不参与判定（绝不许显示成 PASS）
+    std::string excluded_reason;   // applicable == false 时的理由（人读，进 JSON）
+};
+
+// 退化形状（A2）：零厚度/退化碰撞体按构造必然持续重叠，必须点名而不是当成"无害"。
+struct H1DegenerateShape {
+    std::string body;
+    std::string shape;      // box / sphere / capsule
+    std::string reason;     // 为什么算退化（例：box half extent z == 0 (zero thickness)）
+};
+
+// 穿透明细（A2）：哪两个刚体、哪几帧、多深；degenerate = 任一端是退化形状。
+struct H1PenetrationPair {
+    std::string a;
+    std::string b;
+    double max_depth = 0.0;
+    long long worst_frame = -1;
+    long long max_run = 0;                 // 最长连续「深度 > tolerance」的帧数
+    long long run_first_frame = -1;        // 最长那一段的起止（绝对帧号）
+    long long run_last_frame = -1;
+    std::vector<long long> frames;         // 所有「深度 > tolerance」的帧（升序，绝对帧号）
+    bool degenerate = false;
+    std::vector<std::string> degenerate_reasons;
 };
 
 struct H1Report {
@@ -68,6 +93,7 @@ struct H1Report {
     long long samples = 0;
     long long non_finite = 0;            // 世界矩阵里非有限的**分量**个数
     bool stats_usable = true;            // false = 有非有限样本，下面的统计是"尽力而为"（非有限平移按 0 记账）
+    std::string mode = "stability";      // stability / replay（适用域，见 H1Options）
     bool rig_relative = true;            // 末段速度是否按"相对根骨"判定（--absolute-speed 1 关掉）
     std::string rig_bone;                // 参考系用的根骨名（无父骨的那一根）；空 = 模型里没有，退化成绝对口径
     long long rigid_bodies = 0;          // 参与穿透检测的刚体数（非法形状被跳过）
@@ -83,7 +109,11 @@ struct H1Report {
     double max_kinetic_energy = 0.0;
     double final_segment_max_kinetic_energy = 0.0;
     double max_penetration_depth = 0.0;
-    long long max_persistent_penetration_frames = 0;
+    long long max_persistent_penetration_frames = 0;          // 全部刚体对（含退化形状）
+    long long max_persistent_penetration_frames_non_degenerate = 0;   // 判据用：排除退化（零厚度）形状
+    long long degenerate_body_count = 0;
+    std::vector<H1DegenerateShape> degenerate_shapes;
+    std::vector<H1PenetrationPair> penetration_pairs;   // 深度 > 容差的对，按最长连续帧数/深度排序
     std::string worst_penetration_pair;
     long long worst_penetration_frame = -1;
     std::string worst_speed_bone;

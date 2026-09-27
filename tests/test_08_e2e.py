@@ -245,6 +245,14 @@ class DriverScriptTest(unittest.TestCase):
         self.assertEqual(summary["require_h2_gate_rc"], 1, summary)
         self.assertIs(summary["require_h2_in_report"], False, summary)
         self.assertIn("h1 only", summary["exit_code_policy"], summary)
+        # --h1-mode replay（A1）也要能从这条端到端路径走到：rc 0，两条稳定性判据是 NOT_APPLICABLE。
+        replay_step = [step for step in summary["steps"] if step["name"] == "report_h1_mode_replay"]
+        self.assertEqual(len(replay_step), 1, [step["name"] for step in summary["steps"]])
+        self.assertEqual(replay_step[0]["rc"], 0, replay_step[0]["name"])
+        self.assertEqual(summary["replay_h1_mode"], "replay", summary)
+        self.assertEqual(summary["replay_h1_verdict"], "PASS", summary)
+        self.assertTrue(summary["replay_not_applicable_ok"], summary)
+        self.assertTrue(summary["replay_no_stability_verdicts_ok"], summary)
 
 
 if __name__ == "__main__":

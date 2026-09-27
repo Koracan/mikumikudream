@@ -287,6 +287,11 @@ Operator make_report_operator() {
         {"persistent-frames", false, true, "H1 threshold: longest allowed run of penetrating frames (default 10)"},
         {"absolute-speed", false, true,
          "1 = judge the tail convergence on absolute speed instead of speed relative to the root bone (default 0)"},
+        {"h1-mode", false, true,
+         "applicability domain of the H1 judgement: 'stability' (default) judges all seven criteria; 'replay' is for "
+         "animation replays, where 'final_velocity_converged' and 'penetration_not_persistent' are physics-stability "
+         "criteria that by definition cannot hold, so they are listed as NOT_APPLICABLE (never PASS) and do not decide "
+         "the verdict. Thresholds are identical in both modes"},
         {"write-manifest", false, true,
          "write a manifest.json describing --inputs/--outputs (CLI front end for report/manifest.h; "
          "tickets 06/07 call the C++ API directly)"},
@@ -640,6 +645,17 @@ Operator make_report_operator() {
                 return result;
             }
             options.rig_relative = !absolute_speed;
+
+            // 适用域（A1）：stability = 七条全判（默认，既有数字不变）；replay = 动画重放，
+            // "会停/穿透不持续"两条物理稳定性判据不参与判定（报告里仍然如实列出，绝不显示成 PASS）。
+            if (has("h1-mode")) {
+                const std::string mode = get("h1-mode");
+                if (mode != "stability" && mode != "replay") {
+                    reject("--h1-mode expects 'stability' or 'replay', got '" + mode + "'");
+                    return result;
+                }
+                options.mode = mode;
+            }
 
             H1Report h1;
             std::string h1_error;

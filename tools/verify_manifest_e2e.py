@@ -80,6 +80,7 @@ def main(argv=None):
     abc_manifest = os.path.join(out, "abc.manifest.json")
     composed = os.path.join(out, "manifest.json")
     report = os.path.join(out, "report.json")
+    replay_report = os.path.join(out, "report-replay.json")
     span = ["--start", str(args.start), "--end", str(args.end), "--profile", args.profile,
             "--substeps", args.substeps]
 
@@ -113,6 +114,10 @@ def main(argv=None):
     # 的可执行证据；上面那一步不带开关，必须仍然是 rc 0。
     h2_gate = step("report_require_h2", [mmdm, "report", "--artifacts", composed, "--require-h2", "1",
                                          "--format", "json"])
+    # --h1-mode replay（A1）：适用域开关也要能从这条端到端路径走到 —— 默认（stability）那一步必须 rc 0，
+    # 这里跑 replay 也必须 rc 0，而且那两条稳定性判据要显示成 NOT_APPLICABLE（绝不是 PASS）。
+    h1_replay = step("report_h1_mode_replay", [mmdm, "report", "--artifacts", composed, "--h1-mode", "replay",
+                                               "--output", replay_report, "--format", "json"])
 
     summary = {
         "schema": "mmdm.e2e/1",
@@ -146,6 +151,23 @@ def main(argv=None):
         ok = False
 
     # 期望值：--require-h2 那一步**必须失败**（H2 是 NOT_EXECUTED），所以不并进 ok 的一般判定里。
+    if os.path.isfile(replay_report):
+        replay = json.load(open(replay_report, "r", encoding="utf-8"))
+        by_id = {c["id"]: c for c in replay.get("h1", {}).get("criteria", [])}
+        excluded = ("final_velocity_converged", "penetration_not_persistent")
+        summary["replay_h1_verdict"] = replay.get("h1", {}).get("verdict")
+        summary["replay_h1_mode"] = replay.get("h1", {}).get("mode")
+        summary["replay_not_applicable_ok"] = all(
+            by_id.get(key, {}).get("verdict") == "NOT_APPLICABLE" and by_id.get(key, {}).get("excluded_reason")
+            for key in excluded)
+        # 那两条在 replay 下**不许**是 PASS（也就不会有 FAIL）。
+        summary["replay_no_stability_verdicts_ok"] = all(
+            by_id.get(key, {}).get("verdict") in ("NOT_APPLICABLE", None) for key in excluded)
+        ok = ok and h1_replay.returncode == 0 and summary["replay_not_applicable_ok"] and \
+            summary["replay_no_stability_verdicts_ok"]
+    else:
+        summary["replay_not_applicable_ok"] = False
+        ok = False
     summary["require_h2_gate_expected_rc"] = 1
     summary["require_h2_gate_rc"] = h2_gate.returncode
     summary["require_h2_gate_ok"] = h2_gate.returncode == 1
