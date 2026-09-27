@@ -1,0 +1,80 @@
+// 动作采样（票 04）：把「动作」（时间轴上按骨骼名/形态名索引的关键帧）在某一整数帧上求成
+// 动画用的骨骼 TRS 与形态权重。
+//
+// 语义来源（剥掉 saba 的 InvZ 镜像后照搬语义，见 plan §10）：
+//   * 骨键的 4 组 8 位量化插值曲线（x1,y1,x2,y2）：x 用二分反解（`FindBezierX`，容差 1e-5），
+//     再取 y；平移三轴各一条曲线，旋转一条（作用在 slerp 参数上）。**不在读入时采样**——采样是求值的事
+//     （core/scene.h 的 InterpolationCurve 注释）。
+//   * 键的定位：取「帧号 <= 目标帧」的最后一个键做左端点，与下一个键插值；目标帧早于第一个键时
+//     用第一个键的值，晚于最后一个键时用最后一个键的值（常数外推，同 saba 的 FindBoundKey）。
+//   * 形态键是线性插值（VMD 的形态键没有曲线）。
+//   * IK 开关键取「帧号 <= 目标帧」的最后一个键，早于第一个键时用第一个键的值。
+//
+// 骨名匹配**只按模型里的原名（Bone::name）**：VMD 是 CP932 的 15 字节定长名字，长骨名会被截断而匹配不上，
+// 那是真实语义（票 02 的样机专门覆盖这个边界），本模块**不做**英语名回退。
+#pragma once
+
+#include "core/scene.h"
+#include "eval/math.h"
+
+#include <cstddef>
+#include <vector>
+
+namespace mmdm {
+
+// VMD 的贝塞尔：控制点用 127 量化。
+float vmd_bezier_eval_x(const InterpolationCurve& curve, float t);
+float vmd_bezier_eval_y(const InterpolationCurve& curve, float t);
+float vmd_bezier_find_x(const InterpolationCurve& curve, float time);
+// 给定键区间内的归一化时间 time ∈ [0,1]，返回曲线上的 y（线性曲线时 y == time）。
+float vmd_bezier_eval(const InterpolationCurve& curve, float time);
+
+struct SampledBoneMotion {
+    bool has_keys = false;
+    Vec3 translate;   // 动画平移（VMD 原值，MMD 坐标与单位）
+    Quat rotate;      // 动画旋转（VMD 原值）
+};
+
+struct SampledMotion {
+    std::vector<SampledBoneMotion> bones;   // 与 skeleton.bones 对齐
+    std::vector<float> morph_weights;       // 与 model.morphs 对齐，默认 0
+    std::vector<char> ik_enabled;           // 与 skeleton.bones 对齐，默认 1
+
+    void resize(const ModelInstance& model) {
+        bones.assign(model.skeleton.bones.size(), SampledBoneMotion{});
+        morph_weights.assign(model.morphs.size(), 0.0f);
+        ik_enabled.assign(model.skeleton.bones.size(), 1);
+    }
+};
+
+// 动作轨道的归属统计（写进日志：有多少轨道其实没作用于本模型）。
+struct MotionMatchStats {
+    std::size_t bone_tracks = 0;
+    std::size_t bone_tracks_unmatched = 0;
+    std::size_t ik_tracks = 0;
+    std::size_t ik_tracks_unmatched = 0;
+    std::size_t morph_tracks = 0;
+    std::size_t morph_tracks_unmatched = 0;
+    std::size_t driven_bones = 0;   // 真正会被动画键驱动的骨骼数
+};
+
+// 把「动作」预先解析成「哪条轨道作用于哪根骨 / 哪个形态」，避免逐帧按名线性查找。
+class MotionSampler {
+public:
+    explicit MotionSampler(const ModelInstance& model);
+
+    void sample(FrameIndex frame, SampledMotion& out) const;
+
+    const MotionMatchStats& stats() const { return stats_; }
+    const ModelInstance& model() const { return model_; }
+
+private:
+    const ModelInstance& model_;
+    // 与 model_.motion.*_tracks 对齐；-1 = 本模型没有这个名字（轨道保留但作用于空气）。
+    std::vector<int> bone_track_bone_;
+    std::vector<int> morph_track_morph_;
+    std::vector<int> ik_track_bone_;
+    MotionMatchStats stats_;
+};
+
+}  // namespace mmdm

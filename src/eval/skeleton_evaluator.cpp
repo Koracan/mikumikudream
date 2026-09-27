@@ -1,0 +1,488 @@
+// 形变骨架求值（票 04）：动画 → 付与/付与親 → IK → 物理 → 蒙皮。
+//
+// 语义出处（**只搬语义，不搬坐标系**：saba 内部到处 InvZ 把 z 取反，我们一律 MMD 左手系，ADR-0008）：
+//   * 求值顺序：MMDModel.cpp:156-170（morph → UpdateNodeAnimation(false) → physics → UpdateNodeAnimation(true)）。
+//   * 三遍结构（局部 → 从根递归全局 → 付与/IK）：PMXModel.cpp:143-200。
+//   * 变形层级：PMXModel.cpp:664-675 的 stable_sort(deformDepth)。
+//   * 付与：PMXModel.cpp:1324-1386（UpdateAppendTransform / OnUpdateLocalTransform）。
+//   * IK：MMDIkSolver.cpp（但我们**不**复刻它的 SolvePlane 单轴路径与镜像空间，见 solve_link 的注释）。
+//
+// 本实现刻意做的两个与 saba 不同的选择（都写在票 04 的 Comments 里）：
+//   1. 每帧开始时把 IK 旋转清零（saba 只在「解算器实际跑的时候」清零，VMD 的 IK 关闭键会让上一帧的
+//      IK 旋转留在链上）。清零让求值与「从哪一帧开始 dump」无关，也让「IK 关 → 腿回到 FK 姿态」成立。
+//   2. 全局变换在每一遍里从根骨**整个**重算（saba 只从本遍匹配的根起递归），因此 IK 目标骨的世界位置
+//      永远是最新的。
+// 另外：不按 PMX 的 kMovable/kRotateable 门控动画（与 saba 一致）——这条缺硬证据，见 Comments。
+#include "eval/skeleton_evaluator.h"
+
+#include "eval/skinning.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <limits>
+#include <numeric>
+#include <string>
+
+namespace mmdm {
+namespace {
+
+constexpr float kAngleEpsilon = 1.0e-6f;
+constexpr float kAxisEpsilon = 1.0e-12f;
+
+struct BoneState {
+    Vec3 initial_translate;   // 静止偏移（本骨原点 - 父骨原点；根骨就是本骨原点）
+    Vec3 base_translate;      // 静止偏移 + 骨骼形态
+    Quat base_rotate;         // 静止旋转（单位）+ 骨骼形态
+    Vec3 anim_translate;
+    Quat anim_rotate;
+    Vec3 append_translate;
+    Quat append_rotate;
+    Quat ik_rotate;
+    Vec3 prev_euler;          // 带角度限制的 IK 链上一次分解出的欧拉角（万向锁消歧用）
+    Vec3 translate;
+    Quat rotate;
+    Mat4 local;
+    Mat4 world;
+};
+
+struct IkChain {
+    BoneIndex ik_bone = -1;      // IK 骨：它的世界位置就是目标位置
+    BoneIndex effector = -1;     // PMX 的「IK 目标骨」= 末端
+    const BoneIk* ik = nullptr;
+    std::vector<BoneIndex> links;
+    std::vector<std::size_t> link_limit;   // 与 links 对齐：ik->joint_limits 的下标
+};
+
+Vec3 world_position(const Mat4& m) { return Vec3{m.m[3], m.m[7], m.m[11]}; }
+
+float clampf(float v, float lo, float hi) { return std::fmax(lo, std::fmin(hi, v)); }
+
+// 把世界轴变到「父骨的局部空间」，这样预乘到局部旋转上等于在世界里绕该轴转。
+Vec3 world_axis_to_parent(const Mat4& parent_world, const Vec3& axis_world) {
+    const Quat inv = quat_conjugate(quat_from_mat4(parent_world));
+    return quat_rotate(inv, axis_world);
+}
+
+// 一个模型实例的求值运行时。
+struct Runtime {
+    const ModelInstance& model;
+    const DeformSkeleton& skeleton;
+    std::size_t bone_count = 0;
+
+    std::vector<BoneIndex> parent;                        // 有效父骨（越界 / 环路 → -1 = 根）
+    std::vector<std::vector<BoneIndex>> children;
+    std::vector<BoneIndex> order;                         // 变形层级升序（同层保下标序）
+    std::vector<char> is_ik_link;                         // 是某条 IK 链的 link（saba 的 m_enableIK）
+    std::vector<char> is_ik_bone;
+    std::vector<bool> after_physics;
+    std::vector<IkChain> ik_chains;
+    std::vector<BoneState> state;
+    std::vector<float> morph_weights;
+    SampledMotion sampled;
+    MotionSampler sampler;
+    std::vector<EvalWarning>* warnings = nullptr;
+
+    Runtime(const ModelInstance& instance, std::vector<EvalWarning>* warning_sink)
+        : model(instance), skeleton(instance.skeleton), sampler(instance), warnings(warning_sink) {
+        build();
+    }
+
+    void warn(const std::string& code, const std::string& message) {
+        for (const EvalWarning& existing : *warnings) {
+            if (existing.code == code) return;   // 同类警告只留一条
+        }
+        warnings->push_back(EvalWarning{code, message});
+    }
+
+    void build() {
+        bone_count = skeleton.bones.size();
+        state.assign(bone_count, BoneState{});
+        parent.assign(bone_count, -1);
+        children.assign(bone_count, {});
+        is_ik_link.assign(bone_count, 0);
+        is_ik_bone.assign(bone_count, 0);
+        after_physics.assign(bone_count, false);
+
+        // 有效的父骨：越界当根；父链成环也当根（畸变输入不能把递归挂死）。
+        for (std::size_t i = 0; i < bone_count; i++) {
+            const Bone& bone = skeleton.bones[i];
+            const BoneIndex p = bone.parent;
+            if (p < 0 || static_cast<std::size_t>(p) >= bone_count) continue;
+            bool loop = false;
+            BoneIndex walk = p;
+            for (std::size_t step = 0; step <= bone_count; step++) {
+                if (walk == static_cast<BoneIndex>(i)) {
+                    loop = true;
+                    break;
+                }
+                const BoneIndex next = skeleton.bones[static_cast<std::size_t>(walk)].parent;
+                if (next < 0 || static_cast<std::size_t>(next) >= bone_count || next == walk) break;
+                walk = next;
+            }
+            if (loop) {
+                warn("eval.bone_hierarchy_loop",
+                     "bone '" + bone.name + "' (index " + std::to_string(i) +
+                         ") is part of a parent loop; it is evaluated as a root and its parent link is ignored");
+                continue;
+            }
+            parent[i] = p;
+        }
+        for (std::size_t i = 0; i < bone_count; i++) {
+            if (parent[i] >= 0) children[static_cast<std::size_t>(parent[i])].push_back(static_cast<BoneIndex>(i));
+        }
+
+        // 变形层级：小的先求值；同层保持下标序。
+        order.resize(bone_count);
+        std::iota(order.begin(), order.end(), 0);
+        std::stable_sort(order.begin(), order.end(), [this](BoneIndex a, BoneIndex b) {
+            return skeleton.bones[static_cast<std::size_t>(a)].deform_layer <
+                   skeleton.bones[static_cast<std::size_t>(b)].deform_layer;
+        });
+
+        for (std::size_t i = 0; i < bone_count; i++) {
+            const Bone& bone = skeleton.bones[i];
+            after_physics[i] = bone.deform_after_physics;
+            const Vec3 parent_origin =
+                parent[i] >= 0 ? skeleton.bones[static_cast<std::size_t>(parent[i])].origin : Vec3{};
+            state[i].initial_translate = bone.origin - parent_origin;
+            if (bone.append.external) {
+                warn("eval.append_external_parent_skipped",
+                     "bone '" + bone.name +
+                         "' appends an external parent (PMX 的「外部親」）；本版不跨模型求值，这根骨的付与量为 0");
+            }
+        }
+
+        // IK 链
+        for (std::size_t i = 0; i < bone_count; i++) {
+            const Bone& bone = skeleton.bones[i];
+            if (!bone.ik.enabled) continue;
+            is_ik_bone[i] = 1;
+            IkChain chain;
+            chain.ik_bone = static_cast<BoneIndex>(i);
+            chain.effector = bone.ik.target;
+            chain.ik = &bone.ik;
+            for (std::size_t k = 0; k < bone.ik.joint_limits.size(); k++) {
+                const BoneIndex link = bone.ik.joint_limits[k].bone;
+                if (link < 0 || static_cast<std::size_t>(link) >= bone_count) continue;
+                chain.links.push_back(link);
+                chain.link_limit.push_back(k);
+                is_ik_link[static_cast<std::size_t>(link)] = 1;
+            }
+            if (chain.effector < 0 || static_cast<std::size_t>(chain.effector) >= bone_count) {
+                warn("eval.ik_target_missing",
+                     "bone '" + bone.name + "' is an IK bone but its target bone index (" +
+                         std::to_string(bone.ik.target) + ") is not in this model; the IK for this bone is skipped");
+                continue;
+            }
+            ik_chains.push_back(chain);
+        }
+    }
+
+    // ---- 一帧 ----
+
+    void prepare_frame(FrameIndex frame) {
+        sampler.sample(frame, sampled);
+        morph_weights = sampled.morph_weights;
+        for (std::size_t i = 0; i < bone_count; i++) {
+            BoneState& st = state[i];
+            st.base_translate = st.initial_translate;
+            st.base_rotate = Quat{};
+            st.anim_translate = sampled.bones[i].has_keys ? sampled.bones[i].translate : Vec3{};
+            st.anim_rotate = sampled.bones[i].has_keys ? sampled.bones[i].rotate : Quat{};
+            st.append_translate = Vec3{};
+            st.append_rotate = Quat{};
+            st.ik_rotate = Quat{};
+            st.prev_euler = Vec3{};
+        }
+        apply_morphs();
+    }
+
+    // 形态：组形态按「单趟、按形态下标顺序」把权重传给被引用的形态（与 saba 的 UpdateMorphAnimation 同序），
+    // 骨骼形态直接作用到 base TRS。顶点形态在蒙皮时用（morph_weights）。
+    void apply_morphs() {
+        for (std::size_t m = 0; m < model.morphs.size(); m++) {
+            const float weight = morph_weights[m];
+            if (weight == 0.0f) continue;
+            const Morph& morph = model.morphs[m];
+            if (morph.type == MorphType::Group) {
+                for (const MorphGroupOffset& group : morph.groups) {
+                    if (group.morph < 0 || static_cast<std::size_t>(group.morph) >= morph_weights.size()) continue;
+                    // 负数权重在 PMX 里合法（反向形态）；原样相加。
+                    morph_weights[static_cast<std::size_t>(group.morph)] += weight * group.weight;
+                }
+            } else if (morph.type == MorphType::Bone) {
+                for (const MorphBoneOffset& offset : morph.bones) {
+                    if (offset.bone < 0 || static_cast<std::size_t>(offset.bone) >= bone_count) continue;
+                    BoneState& st = state[static_cast<std::size_t>(offset.bone)];
+                    st.base_translate = st.base_translate + offset.translation * weight;
+                    const Quat target{offset.orientation.x, offset.orientation.y, offset.orientation.z,
+                                      offset.orientation.w};
+                    st.base_rotate = quat_slerp(quat_normalize(st.base_rotate), quat_normalize(target), weight);
+                }
+            }
+        }
+    }
+
+    void recompute_local(std::size_t i) {
+        BoneState& st = state[i];
+        st.translate = st.base_translate + st.anim_translate + st.append_translate;
+        Quat r = quat_mul(st.anim_rotate, st.base_rotate);
+        r = quat_mul(st.ik_rotate, r);        // IK 在父空间预乘（saba: r = GetIKRotate() * r）
+        r = quat_mul(r, st.append_rotate);    // 付与在自身局部空间后乘（saba: r = r * m_appendRotate）
+        st.rotate = quat_normalize(r);
+        st.local = mat4_from_trs(st.translate, st.rotate);
+    }
+
+    void update_globals_from(std::size_t i) {
+        const BoneIndex p = parent[i];
+        state[i].world = p >= 0 ? mat4_mul(state[static_cast<std::size_t>(p)].world, state[i].local) : state[i].local;
+        for (BoneIndex child : children[i]) update_globals_from(static_cast<std::size_t>(child));
+    }
+
+    void update_all_globals() {
+        for (std::size_t i = 0; i < bone_count; i++) {
+            if (parent[i] < 0) update_globals_from(i);
+        }
+    }
+
+    bool has_append(std::size_t i) const {
+        const BoneAppend& ap = skeleton.bones[i].append;
+        return (ap.translation || ap.orientation) && !ap.external && ap.parent >= 0 &&
+               static_cast<std::size_t>(ap.parent) < bone_count;
+    }
+
+    // 付与/付与親（saba 的 PMXNode::UpdateAppendTransform，剥掉镜像）。
+    // 旋转：slerp(单位, 付与親的「付与结果」或「动画旋转(含骨骼形态)」, 付与率)；付与親是 IK 链上的骨时
+    //       还要乘上它的 IK 旋转；付与先局部（local）时源只取付与親的动画旋转。
+    // 平移：付与親自己吃付与时取它的付与平移，否则取它的局部平移相对初始值的变化量（saba 的
+    //       GetTranslate() - GetInitialTranslate()，即骨骼形态带来的变化），再乘付与率。
+    void apply_append(std::size_t i) {
+        const BoneAppend& ap = skeleton.bones[i].append;
+        const std::size_t pi = static_cast<std::size_t>(ap.parent);
+        BoneState& st = state[i];
+        const BoneState& ps = state[pi];
+
+        if (ap.orientation) {
+            Quat source;
+            if (ap.local) {
+                source = quat_mul(ps.anim_rotate, ps.base_rotate);
+            } else if (has_append(pi)) {
+                source = ps.append_rotate;
+            } else {
+                source = quat_mul(ps.anim_rotate, ps.base_rotate);
+            }
+            if (is_ik_link[pi]) source = quat_mul(ps.ik_rotate, source);
+            st.append_rotate = quat_slerp(Quat{}, quat_normalize(source), ap.ratio);
+        }
+        if (ap.translation) {
+            Vec3 source;
+            if (!ap.local && has_append(pi)) {
+                source = ps.append_translate;
+            } else {
+                source = ps.base_translate - ps.initial_translate;
+            }
+            st.append_translate = source * ap.ratio;
+        }
+    }
+
+    void evaluate_pass(bool after) {
+        for (BoneIndex i : order) {
+            if (after_physics[static_cast<std::size_t>(i)] != after) continue;
+            recompute_local(static_cast<std::size_t>(i));
+        }
+        update_all_globals();
+        for (BoneIndex i : order) {
+            const std::size_t index = static_cast<std::size_t>(i);
+            if (after_physics[index] != after) continue;
+            if (has_append(index)) {
+                apply_append(index);
+                recompute_local(index);
+                update_globals_from(index);
+            }
+            if (is_ik_bone[index]) solve_ik_for(i);
+        }
+    }
+
+    // ---- IK ----
+
+    void solve_link(const IkChain& chain, std::size_t k) {
+        const BoneIndex link = chain.links[k];
+        const std::size_t li = static_cast<std::size_t>(link);
+        if (link == chain.effector) return;   // link 就是末端时方向向量退化为 0（saba 同样跳过）
+        const Vec3 origin = world_position(state[li].world);
+        const Vec3 effector = world_position(state[static_cast<std::size_t>(chain.effector)].world);
+        const Vec3 goal = world_position(state[static_cast<std::size_t>(chain.ik_bone)].world);
+        const Vec3 v1 = effector - origin;
+        const Vec3 v2 = goal - origin;
+        if (length(v1) < kAxisEpsilon || length(v2) < kAxisEpsilon) return;
+        const Vec3 n1 = normalize(v1);
+        const Vec3 n2 = normalize(v2);
+        float angle = std::acos(clampf(dot(n1, n2), -1.0f, 1.0f));
+        if (angle < kAngleEpsilon) return;
+        if (chain.ik->angle_limit > 0.0f) angle = std::fmin(angle, chain.ik->angle_limit);
+        const Vec3 axis_world = cross(n1, n2);
+        if (length(axis_world) < kAxisEpsilon) return;
+
+        const BoneIndex p = parent[li];
+        const Mat4 parent_world = p >= 0 ? state[static_cast<std::size_t>(p)].world : Mat4{};
+        const Vec3 axis_parent = world_axis_to_parent(parent_world, normalize(axis_world));
+        const Quat delta = quat_from_axis_angle(axis_parent, angle);
+        state[li].ik_rotate = quat_mul(delta, state[li].ik_rotate);
+        recompute_local(li);
+        update_globals_from(li);
+
+        // 轴限位（PMX 的「角度制限」）：把本骨的总局部旋转分解成 XYZ 欧拉角，按模型里给的上下限夹取。
+        // PMX 里「有限位」是**整条三轴盒子**（没列出的轴上下限都是 0 → 等于锁死），所以带 has_angle_limit
+        // 的 link 三轴全夹 —— 与 saba 的 glm::clamp(rotXYZ, limitMin, limitMax) 同一个意思。
+        const IkJointLimit& limit = chain.ik->joint_limits[chain.link_limit[k]];
+        if (!limit.has_angle_limit) return;
+
+        const Quat anim = quat_normalize(quat_mul(state[li].anim_rotate, state[li].base_rotate));
+        const Quat rest = quat_normalize(quat_mul(anim, state[li].append_rotate));
+        const Quat total = quat_normalize(quat_mul(state[li].ik_rotate, rest));
+        Vec3 euler = euler_xyz_from_quat(total, state[li].prev_euler);
+        euler.x = clampf(euler.x, limit.lower_limit.x, limit.upper_limit.x);
+        euler.y = clampf(euler.y, limit.lower_limit.y, limit.upper_limit.y);
+        euler.z = clampf(euler.z, limit.lower_limit.z, limit.upper_limit.z);
+        state[li].prev_euler = euler;
+        state[li].ik_rotate = quat_mul(quat_from_euler_xyz(euler), quat_conjugate(rest));
+        recompute_local(li);
+        update_globals_from(li);
+    }
+
+    void solve_ik_for(BoneIndex ik_bone) {
+        const std::size_t ki = static_cast<std::size_t>(ik_bone);
+        if (!sampled.ik_enabled[ki]) return;   // VMD 的 IK 开关（表示枠）关掉这条链
+        const IkChain* chain = nullptr;
+        for (const IkChain& candidate : ik_chains) {
+            if (candidate.ik_bone == ik_bone) {
+                chain = &candidate;
+                break;
+            }
+        }
+        if (chain == nullptr || chain->links.empty() || chain->ik->iteration_count <= 0) return;
+
+        for (BoneIndex link : chain->links) {
+            const std::size_t li = static_cast<std::size_t>(link);
+            state[li].ik_rotate = Quat{};
+            state[li].prev_euler = Vec3{};
+            recompute_local(li);
+            update_globals_from(li);
+        }
+
+        const std::size_t effector_index = static_cast<std::size_t>(chain->effector);
+        float best_distance = std::numeric_limits<float>::max();
+        std::vector<Quat> best_rotation(chain->links.size());
+        for (int iteration = 0; iteration < chain->ik->iteration_count; iteration++) {
+            for (std::size_t k = 0; k < chain->links.size(); k++) solve_link(*chain, k);
+            const float distance = length(world_position(state[ki].world) -
+                                          world_position(state[effector_index].world));
+            if (distance < best_distance) {
+                best_distance = distance;
+                for (std::size_t k = 0; k < chain->links.size(); k++) {
+                    best_rotation[k] = state[static_cast<std::size_t>(chain->links[k])].ik_rotate;
+                }
+            } else {
+                // 这一轮反而更差：回退到目前最好的一轮（saba 的 MMDIkSolver::Solve 也这么收尾）。
+                for (std::size_t k = 0; k < chain->links.size(); k++) {
+                    const std::size_t li = static_cast<std::size_t>(chain->links[k]);
+                    state[li].ik_rotate = best_rotation[k];
+                    recompute_local(li);
+                    update_globals_from(li);
+                }
+                break;
+            }
+        }
+    }
+
+    void collect(std::vector<BonePose>& out) const {
+        out.resize(bone_count);
+        for (std::size_t i = 0; i < bone_count; i++) {
+            BonePose& pose = out[i];
+            pose.translate = state[i].translate;
+            pose.rotate = state[i].rotate;
+            pose.anim_translate = state[i].anim_translate;
+            pose.anim_rotate = state[i].anim_rotate;
+            pose.ik_rotate = state[i].ik_rotate;
+            pose.append_translate = state[i].append_translate;
+            pose.append_rotate = state[i].append_rotate;
+            pose.local = state[i].local;
+            pose.world = state[i].world;
+        }
+    }
+};
+
+}  // namespace
+
+SkeletonEvaluator::SkeletonEvaluator(PhysicsStepper* stepper, int substeps, std::string profile_name)
+    : stepper_(stepper), substeps_(substeps > 0 ? substeps : 1), profile_(std::move(profile_name)) {}
+
+double SkeletonEvaluator::step_seconds() const {
+    return 1.0 / (static_cast<double>(kTimelineFPS) * static_cast<double>(substeps_));
+}
+
+void SkeletonEvaluator::add_warning(const std::string& code, const std::string& message) {
+    for (const EvalWarning& existing : warnings_) {
+        if (existing.code == code) return;
+    }
+    warnings_.push_back(EvalWarning{code, message});
+}
+
+void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
+    if (stepper_ == nullptr) {
+        char buffer[640];
+        std::snprintf(buffer, sizeof(buffer),
+                      "physics: no PhysicsStepper was supplied, so the physical world is not advanced "
+                      "(profile '%s', %d substep(s), step_seconds=%.9g): physics driven bones stay at their "
+                      "animated pose and deform-after-physics bones get no physical second deformation",
+                      profile_.c_str(), substeps_, step_seconds());
+        add_warning("eval.physics_not_advanced", buffer);
+    }
+
+    std::vector<Runtime> runtimes;
+    runtimes.reserve(scene.models.size());
+    for (ModelInstance& model : scene.models) runtimes.emplace_back(model, &warnings_);
+    for (Runtime& runtime : runtimes) runtime.prepare_frame(frame);
+
+    // 1) 动画 + 付与/付与親 + IK（物理之前那一遍）
+    for (Runtime& runtime : runtimes) runtime.evaluate_pass(false);
+
+    // 2) 物理：按固定步长**逐子步**显式推进（ADR-0001；绝不让求解器自己累加时间）
+    NullPhysicsStepper null_stepper;
+    PhysicsStepper* stepper = stepper_ != nullptr ? stepper_ : &null_stepper;
+    stepper->begin_frame(scene, frame);
+    for (int substep = 0; substep < substeps_; substep++) {
+        PhysicsStepContext context;
+        context.frame = frame;
+        context.substep_index = substep;
+        context.substep_count = substeps_;
+        context.step_seconds = step_seconds();
+        stepper->substep(scene, context);
+    }
+    stepper->end_frame(scene, frame);
+
+    // 3) 物理之后变形：deform_after_physics 的骨骼在第二遍被求值，因此能看到第一遍算好的付与/IK。
+    for (Runtime& runtime : runtimes) runtime.evaluate_pass(true);
+
+    // 4) 结果
+    results_.resize(runtimes.size());
+    for (std::size_t i = 0; i < runtimes.size(); i++) {
+        results_[i].model_index = i;
+        runtimes[i].collect(results_[i].bones);
+        results_[i].morph_weights = runtimes[i].morph_weights;
+        results_[i].skinned_positions.clear();
+        results_[i].skinned_normals.clear();
+    }
+}
+
+void SkeletonEvaluator::skin(const Scene& scene, std::size_t model_index) {
+    if (model_index >= scene.models.size() || model_index >= results_.size()) return;
+    ModelEvaluation& out = results_[model_index];
+    std::vector<Mat4> worlds;
+    worlds.reserve(out.bones.size());
+    for (const BonePose& pose : out.bones) worlds.push_back(pose.world);
+    skin_vertices(scene.models[model_index], worlds, out.morph_weights, out.skinned_positions, &out.skinned_normals);
+}
+
+}  // namespace mmdm
