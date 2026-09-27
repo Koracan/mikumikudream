@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""D3 的**负例**：`tools\test.bat` 之外"直接跑 tests/run_all.py"这条入口必须挡住陈旧二进制。
+
+守卫本身要能被证伪，所以这里**真的构造一个陈旧条件**：在临时目录里搭一个假仓库 ——
+
+    <tmp>/repo/
+        tests/run_all.py        <- 把**当次**的 tests/run_all.py 复制过来（不是硬编码副本）
+        tests/test_zzz_trivial_d3.py
+        src/main.cpp            <- 源文件
+        src/deep/nested/late.cpp（可选：比 exe 新）
+        build/mmdm.exe          <- 哑文件，mtime 由用例摆布
+
+于是：exe 旧 -> 默认 rc=2 且**一行 `Ran N tests` 都没有**；给 `--allow-stale-binary` -> 明确放行（WARN）
+并真的跑那个假用例；exe 新 -> 不用开关也跑。
+因为复制的是**当次**的 run_all.py，把守卫从 run_all.py 里删掉/削弱，这个用例就会红。
+"""
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+RUN_ALL = os.path.join(HERE, "run_all.py")
+PYTHON = sys.executable
+TMP = os.path.join(ROOT, "build", "test-tmp", "d3-stale-guard")
+
+TRIVIAL_TEST = """import unittest
+
+
+class D3TrivialTest(unittest.TestCase):
+    def test_trivial_runs(self):
+        self.assertTrue(True)
+"""
+
+
+def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None):
+    """搭一个假仓库，返回 (repo_root, exe_path)。nested=(相对路径, mtime) 用来验"递归扫 src"。"""
+    repo = os.path.join(TMP, name)
+    shutil.rmtree(repo, ignore_errors=True)
+    os.makedirs(os.path.join(repo, "tests"))
+    os.makedirs(os.path.join(repo, "build"))
+    os.makedirs(os.path.join(repo, "src"))
+    shutil.copyfile(RUN_ALL, os.path.join(repo, "tests", "run_all.py"))
+    with open(os.path.join(repo, "tests", "test_zzz_trivial_d3.py"), "w",
+              encoding="utf-8", newline="\n") as handle:
+        handle.write(TRIVIAL_TEST)
+    src = os.path.join(repo, "src", "main.cpp")
+    with open(src, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("// d3\n")
+    os.utime(src, (newest_src_mtime, newest_src_mtime))
+    if nested is not None:
+        rel, mtime = nested
+        nested_path = os.path.join(repo, "src", *rel.split("/"))
+        os.makedirs(os.path.dirname(nested_path), exist_ok=True)
+        with open(nested_path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("// d3 nested\n")
+        os.utime(nested_path, (mtime, mtime))
+    exe = os.path.join(repo, "build", "mmdm.exe")
+    with open(exe, "wb") as handle:
+        handle.write(b"not a real exe; the trivial test never runs mmdm\n")
+    os.utime(exe, (exe_mtime, exe_mtime))
+    return repo, exe
+
+
+def run_fake(repo, exe, *extra):
+    return subprocess.run([PYTHON, os.path.join(repo, "tests", "run_all.py"),
+                           "--mmdm", exe, *extra],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=300, cwd=repo)
+
+
+class StaleBinaryGuardTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP, exist_ok=True)
+        cls.now = 1700000000.0          # 固定时间戳：与"现在几点"无关，用例可复现
+        cls.old = cls.now - 3600.0
+
+    def test_stale_binary_is_refused_by_default(self):
+        """★ 主负例 ★ exe 比 src 旧 -> 默认拒绝运行，而且**一个用例都没跑**。"""
+        repo, exe = build_fake_repo("stale", exe_mtime=self.old, newest_src_mtime=self.now)
+        proc = run_fake(repo, exe)
+        self.assertEqual(proc.returncode, 2, "陈旧必须 rc=2（不是 0，也不是 1）：%r" % (proc.stdout,))
+        blob = proc.stdout + proc.stderr
+        self.assertIn("拒绝在陈旧二进制上跑测试", blob)
+        self.assertIn("tools\\test.bat", blob)
+        self.assertIn("--allow-stale-binary", blob)
+        self.assertIn("main.cpp", blob, "必须点出 src 里最新的那个文件")
+        self.assertNotIn("Ran 1 test", blob, "拒绝运行就必须一行测试都没跑（假绿的唯一形态）")
+        self.assertNotIn("[OK] 1 个用例全部通过", blob)
+
+    def test_stale_check_walks_src_recursively(self):
+        """陈旧的判据是 src/** 里**最新的**文件：嵌套深也能被抓到。"""
+        repo, exe = build_fake_repo("stale-nested", exe_mtime=self.now,
+                                    newest_src_mtime=self.old,
+                                    nested=("deep/nested/late.cpp", self.now + 60.0))
+        proc = run_fake(repo, exe)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        blob = proc.stdout + proc.stderr
+        self.assertIn("拒绝在陈旧二进制上跑测试", blob)
+        self.assertIn("late.cpp", blob)
+
+    def test_allow_stale_binary_flag_lets_it_through_with_a_warning(self):
+        """显式开关：放行并打 WARN，用例真的跑（所以这个开关本身不是"假绿"的旁路）。"""
+        repo, exe = build_fake_repo("stale-allowed", exe_mtime=self.old, newest_src_mtime=self.now)
+        proc = run_fake(repo, exe, "--allow-stale-binary")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("[WARN] 陈旧二进制", proc.stderr)
+        self.assertIn("Ran 1 test", proc.stdout)
+        self.assertIn("[OK] 1 个用例全部通过", proc.stdout)
+
+    def test_fresh_binary_is_not_refused(self):
+        """反证的另一半：exe 比 src 新时不许误报（否则守卫会被当成噪声关掉）。"""
+        repo, exe = build_fake_repo("fresh", exe_mtime=self.now + 100.0, newest_src_mtime=self.now)
+        proc = run_fake(repo, exe)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
+        self.assertNotIn("拒绝在陈旧二进制上跑测试", proc.stdout + proc.stderr)
+        self.assertIn("Ran 1 test", proc.stdout)
+
+    def test_missing_src_dir_does_not_block(self):
+        """没有 src/ 可比时**不拦**（那是"这个树里没有源码"，不是"旧"），只是如实打印。"""
+        repo, exe = build_fake_repo("no-src", exe_mtime=self.old, newest_src_mtime=self.now)
+        shutil.rmtree(os.path.join(repo, "src"))
+        proc = run_fake(repo, exe)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("跳过陈旧检查", proc.stdout)
+
+    def test_the_real_test_entry_still_passes_its_own_guard(self):
+        """真仓库里那条入口（本段改的 tests/run_all.py）必须自证不陈旧 —— 否则全量测试会当场红。"""
+        proc = subprocess.run([PYTHON, RUN_ALL, "--mmdm", os.path.join(ROOT, "build", "mmdm.exe"),
+                               "--pattern", "test_zzz_nothing_matches_this.py"],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=300, cwd=ROOT)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
