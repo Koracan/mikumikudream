@@ -68,6 +68,8 @@ public:
     void evaluate(Scene& scene, FrameIndex frame);
 
     // 顶点蒙皮（BDEF1/2/4 + SDEF 按 BDEF2 语义）。票 07 的 ABC 会调它；本票的验收只要求骨骼世界矩阵。
+    // 内部把 `BonePose::world` 先乘上 bind 姿态的逆再交给 skin_vertices（见 .cpp 里的说明与 saba 的出处）：
+    // 静置姿态下蒙皮结果是**资产原始顶点**，动画下是 MMD 语义的蒙皮点。
     void skin(const Scene& scene, std::size_t model_index);
 
     const std::vector<ModelEvaluation>& results() const { return results_; }
@@ -86,6 +88,15 @@ private:
     std::string profile_;
     std::vector<EvalWarning> warnings_;
     std::vector<ModelEvaluation> results_;
+    // bind 姿态的骨骼原点（**静置数据**的只读副本，第一次 evaluate() 时抓）。
+    // bind 逆必须是资产的静置姿态（saba 的 m_inverseInit 只在建模时算一次、之后不变）。
+    // 票 11 之后 `Bone::origin` 在整条管线上都是**只读**的（求值不写它、物理把结果写进姿态通道），
+    // 所以这份快照与「每次当场读 scene 的 origin」**逐位相同**；`eval_probe` 的
+    // 「bind snapshot vs live rest data」检查（含 --corrupt_rest 反证）就是钉这一条。
+    // 历史上它曾经是**承重的**：票 05 的物理把 `Bone::origin` 当回写通道，不缓存快照会让物理位移在
+    // 蒙皮矩阵里自我抵消（票 07 实测帧 0 的 0.0955 假差异）。那条回写被票 11 拔掉之后，
+    // 这个症状从根上不可能再出现；快照保留为一份便宜的护栏（也省掉每帧重复累加 bind 层级）。
+    std::vector<std::vector<Vec3>> bind_origins_;
 };
 
 }  // namespace mmdm

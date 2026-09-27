@@ -489,6 +489,23 @@ void SkeletonEvaluator::add_warning(const std::string& code, const std::string& 
 }
 
 void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
+    // bind 姿态：**第一次**求值之前抓一份只读副本（`Bone::origin` = 资产的静置原点）。
+    // 票 11 之后那个字段在整条管线上只读（物理的结果走姿态通道），所以这份副本与「当场读 origin」
+    // 逐位相同：它不再是承重的绕法，只是一份护栏（见头文件里的说明与 eval_probe 的检查）。
+    bool capture_bind = bind_origins_.size() != scene.models.size();
+    if (!capture_bind) {
+        for (std::size_t i = 0; i < scene.models.size() && !capture_bind; i++) {
+            if (bind_origins_[i].size() != scene.models[i].skeleton.bones.size()) capture_bind = true;
+        }
+    }
+    if (capture_bind) {
+        bind_origins_.assign(scene.models.size(), {});
+        for (std::size_t i = 0; i < scene.models.size(); i++) {
+            bind_origins_[i].reserve(scene.models[i].skeleton.bones.size());
+            for (const Bone& bone : scene.models[i].skeleton.bones) bind_origins_[i].push_back(bone.origin);
+        }
+    }
+
     if (stepper_ == nullptr) {
         char buffer[640];
         std::snprintf(buffer, sizeof(buffer),
@@ -545,9 +562,28 @@ void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
 void SkeletonEvaluator::skin(const Scene& scene, std::size_t model_index) {
     if (model_index >= scene.models.size() || model_index >= results_.size()) return;
     ModelEvaluation& out = results_[model_index];
+    const DeformSkeleton& skeleton = scene.models[model_index].skeleton;
+    const bool have_bind =
+        model_index < bind_origins_.size() && bind_origins_[model_index].size() == skeleton.bones.size();
+    // 蒙皮矩阵 = 骨骼世界矩阵 × bind 逆（**不是**世界矩阵本身！）。
+    // BonePose::world 是「绝对」骨骼矩阵（与 Blender 的 matrix_world、saba 的 GetGlobalTransform 同布局，
+    // 票 04 的 oracle 就是这么对的），而 PMX 顶点在**模型空间**：所以必须先乘 bind 姿态的逆，
+    // 否则每个顶点都会被自己的骨骼静置原点挪走。
+    // 参考实现逐字可查：saba/src/Saba/Model/MMD/PMXModel.cpp:289
+    //     m_transforms[i] = nodes[i]->GetGlobalTransform() * nodes[i]->GetInverseInitTransform();
+    //   MMDNode.cpp:111 m_inverseInit = glm::inverse(m_global)（静置姿态），PMXModel.cpp:1000+ 用 m_transforms 蒙皮。
+    // bind 姿态（本工程的约定）：旋转恒为单位（PMX 没有静置旋转），平移沿层级累加 ——
+    //   累加 (origin - parent_origin) 的结果就是骨骼的**绝对**原点，所以 bind_world[i] = translate(origin_i)。
+    // 历史（票 07 t07b2 改正）：这里原来把 world 直接交出去，真资产 hutao.pmx 静置姿态实测
+    //   18609/18609 = 100% 的顶点被挪动（平均 12.76、最大 17.51，模型高约 20 单位）。
     std::vector<Mat4> worlds;
     worlds.reserve(out.bones.size());
-    for (const BonePose& pose : out.bones) worlds.push_back(pose.world);
+    for (std::size_t i = 0; i < out.bones.size(); i++) {
+        // bind 用**抓下来的**静置原点（不是 scene 里那个可能已被物理覆盖的字段）；没有副本时退回它。
+        const Vec3 bind_origin = have_bind ? bind_origins_[model_index][i] : skeleton.bones[i].origin;
+        const Mat4 bind_world = mat4_from_trs(bind_origin, Quat{});
+        worlds.push_back(mat4_mul(out.bones[i].world, mat4_inverse_rigid(bind_world)));
+    }
     skin_vertices(scene.models[model_index], worlds, out.morph_weights, out.skinned_positions, &out.skinned_normals);
 }
 

@@ -18,6 +18,7 @@
 //   --corrupt-rest 1     刻意在产线之外改写一根骨的 origin（+1）→ 「静置未变」这条必须 FAIL。
 #include "eval/skeleton_evaluator.h"
 
+#include "eval/skinning.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
@@ -80,9 +81,48 @@ std::vector<Vec3> rest_world_positions(const DeformSkeleton& skeleton) {
         for (std::size_t k = pending.size(); k-- > 0;) {
             const std::size_t index = pending[k];
             const BoneIndex p = parent[index];
+            // PMX 的 Bone::origin 是**绝对**模型坐标：静置局部偏移是 origin - parent_origin，
+            // 沿层级累加之后正好回到 origin 本身（与 Runtime 的 initial_translate 同义）。
             const Vec3 parent_position =
                 (p >= 0 && done[static_cast<std::size_t>(p)]) ? out[static_cast<std::size_t>(p)] : Vec3{};
-            out[index] = parent_position + skeleton.bones[index].origin;
+            const Vec3 parent_origin =
+                (p >= 0 && static_cast<std::size_t>(p) < count) ? skeleton.bones[static_cast<std::size_t>(p)].origin
+                                                               : Vec3{};
+            out[index] = parent_position + (skeleton.bones[index].origin - parent_origin);
+            done[index] = 1;
+        }
+    }
+    return out;
+}
+
+// 静置（bind）世界矩阵：旋转恒为单位，平移沿层级累加（与 SkeletonEvaluator::skin 里的 bind 姿态同义）。
+std::vector<Mat4> rest_world_matrices(const DeformSkeleton& skeleton) {
+    const std::size_t count = skeleton.bones.size();
+    std::vector<Mat4> out(count);
+    std::vector<char> done(count, 0);
+    for (std::size_t i = 0; i < count; i++) {
+        std::vector<std::size_t> pending;
+        std::size_t walk = i;
+        std::size_t steps = 0;
+        while (!done[walk] && steps++ <= count) {
+            pending.push_back(walk);
+            const BoneIndex p = skeleton.bones[walk].parent;
+            if (p < 0 || static_cast<std::size_t>(p) >= count || static_cast<std::size_t>(p) == walk) break;
+            walk = static_cast<std::size_t>(p);
+        }
+        for (std::size_t k = pending.size(); k-- > 0;) {
+            const std::size_t index = pending[k];
+            const BoneIndex p = skeleton.bones[index].parent;
+            const Mat4 parent_world =
+                (p >= 0 && static_cast<std::size_t>(p) < count && done[static_cast<std::size_t>(p)])
+                    ? out[static_cast<std::size_t>(p)]
+                    : Mat4{};
+            const Vec3 parent_origin =
+                (p >= 0 && static_cast<std::size_t>(p) < count) ? skeleton.bones[static_cast<std::size_t>(p)].origin
+                                                               : Vec3{};
+            // 静置局部偏移 = origin - parent_origin（PMX 的 origin 是绝对坐标），累加后 bind_world[i] = T(origin_i)。
+            out[index] = mat4_mul(parent_world,
+                                  mat4_from_trs(skeleton.bones[index].origin - parent_origin, Quat{}));
             done[index] = 1;
         }
     }
@@ -142,9 +182,8 @@ CompareResult compare_passes(const std::vector<FrameSample>& a, const std::vecto
     return result;
 }
 
-void run_pass(Scene& scene, BulletPhysicsStepper& stepper, const std::string& profile_name, int substeps, int start,
-              int frames, std::vector<FrameSample>& out) {
-    SkeletonEvaluator evaluator(&stepper, substeps, profile_name);
+void run_pass(Scene& scene, SkeletonEvaluator& evaluator, BulletPhysicsStepper& stepper, int start, int frames,
+              std::vector<FrameSample>& out) {
     for (int i = 0; i < frames; i++) {
         evaluator.evaluate(scene, static_cast<FrameIndex>(start + i));
         FrameSample sample;
@@ -353,8 +392,9 @@ Operator make_eval_probe_operator() {
         auto stepper_a = make_bullet_physics_stepper(profile);
         BulletPhysicsStepper* bullets_a = dynamic_cast<BulletPhysicsStepper*>(stepper_a.get());
         if (bullets_a == nullptr) return fail("internal error: the profile did not produce a BulletPhysicsStepper");
+        SkeletonEvaluator evaluator_a(bullets_a, substeps, profile.name);   // bind 快照在这一遍里被抓
         std::vector<FrameSample> pass1;
-        run_pass(scene, *bullets_a, profile.name, substeps, static_cast<int>(start), static_cast<int>(frames), pass1);
+        run_pass(scene, evaluator_a, *bullets_a, static_cast<int>(start), static_cast<int>(frames), pass1);
 
         // 姿态通道是否每帧都发布、是否真的与静置不同
         bool published_every_frame = true;
@@ -439,19 +479,56 @@ Operator make_eval_probe_operator() {
         // ---- 第二遍：全新步进器（隔离「静置数据被改写」）----
         auto stepper_b = make_bullet_physics_stepper(profile);
         BulletPhysicsStepper* bullets_b = dynamic_cast<BulletPhysicsStepper*>(stepper_b.get());
+        SkeletonEvaluator evaluator_b(bullets_b, substeps, profile.name);
         std::vector<FrameSample> pass2;
-        run_pass(scene, *bullets_b, profile.name, substeps, static_cast<int>(start), static_cast<int>(frames), pass2);
+        run_pass(scene, evaluator_b, *bullets_b, static_cast<int>(start), static_cast<int>(frames), pass2);
         const CompareResult fresh = compare_passes(pass1, pass2, static_cast<int>(shift_compare));
 
         // ---- 第三遍：复用同一个步进器（是否在帧回退时重建了世界）----
+        SkeletonEvaluator evaluator_c(bullets_a, substeps, profile.name);
         std::vector<FrameSample> pass3;
-        run_pass(scene, *bullets_a, profile.name, substeps, static_cast<int>(start), static_cast<int>(frames), pass3);
+        run_pass(scene, evaluator_c, *bullets_a, static_cast<int>(start), static_cast<int>(frames), pass3);
         const CompareResult same = compare_passes(pass1, pass3, static_cast<int>(shift_compare));
         const bool rewound = has_warning(bullets_a->report().warnings, "physics world rewound");
 
         if (corrupt_rest && !instance.skeleton.bones.empty()) {
             instance.skeleton.bones[0].origin.x += 1.0f;   // 反证用：产线之外刻意改写静置数据
         }
+
+        // ---- bind 快照 vs「当场读到的静置数据」（票 07b 与票 11 合流的关键验收点）----
+        // 票 07b 的 skin() 用「骨骼世界矩阵 × bind 逆」，bind 逆来自**第一次求值时抓的静置原点快照**。
+        // 那份快照曾经是**承重的绕法**：票 05 的物理把 Bone::origin 当回写通道，不缓存快照就会让物理位移
+        // 在蒙皮矩阵里自我抵消（票 07 实测帧 0 的 0.0955 假差异）。
+        // 票 11 之后 origin 只读，快照与「当场读 origin」必须**逐位相同** —— 这条检查就是在钉它：
+        // 用**跑完之后**的 origin（若被任何东西改写就会变）重算 bind 世界矩阵，自己做一遍蒙皮，
+        // 与 evaluator_a.skin()（用内部快照）的输出逐位比对。--corrupt_rest 1 会把这条打红（反证）。
+        double bind_mismatch = 0.0;
+        long long bind_worst_vertex = -1;
+        bool bind_checked = false;
+        if (!pass1.empty() && !evaluator_a.results().empty()) {
+            const std::vector<BonePose>& last_pose = evaluator_a.results().front().bones;
+            const std::vector<Mat4> bind_worlds = rest_world_matrices(instance.skeleton);
+            std::vector<Mat4> skin_matrix(last_pose.size());
+            for (std::size_t i = 0; i < last_pose.size() && i < bind_worlds.size(); i++) {
+                skin_matrix[i] = mat4_mul(last_pose[i].world, mat4_inverse_rigid(bind_worlds[i]));
+            }
+            std::vector<Vec3> mine;
+            std::vector<Vec3> mine_normals;
+            skin_vertices(instance, skin_matrix, evaluator_a.results().front().morph_weights, mine, &mine_normals);
+            evaluator_a.skin(scene, 0);   // 内部 bind 快照那条路
+            const std::vector<Vec3>& snapshot = evaluator_a.results().front().skinned_positions;
+            if (mine.size() == snapshot.size()) {
+                bind_checked = true;
+                for (std::size_t v = 0; v < mine.size(); v++) {
+                    const double d = vec_distance(mine[v], snapshot[v]);
+                    if (d > bind_mismatch) {
+                        bind_mismatch = d;
+                        bind_worst_vertex = static_cast<long long>(v);
+                    }
+                }
+            }
+        }
+
         int rest_changed = 0;
         double rest_worst = 0.0;
         for (std::size_t i = 0; i < bone_count; i++) {
@@ -484,6 +561,18 @@ Operator make_eval_probe_operator() {
             std::snprintf(buffer, sizeof(buffer), "bones=%zu changed=%d max|d|=%.9g%s", bone_count, rest_changed,
                           rest_worst, corrupt_rest ? " (deliberately corrupted: this MUST fail)" : "");
             checks.push_back(Check{"rest data unchanged (Bone::origin is read-only)", rest_changed == 0, buffer});
+        }
+        {
+            char buffer[400];
+            std::snprintf(buffer, sizeof(buffer),
+                          "checked=%s vertices=%zu max|delta|=%.9g worst_vertex=%lld (skin() with its bind snapshot vs "
+                          "the same skinning rebuilt from the live Bone::origin; the snapshot is not load-bearing)",
+                          bind_checked ? "yes" : "no", evaluator_a.results().empty()
+                                                               ? static_cast<std::size_t>(0)
+                                                               : evaluator_a.results().front().skinned_positions.size(),
+                          bind_mismatch, bind_worst_vertex);
+            checks.push_back(Check{"skin() bind snapshot equals the live rest data", bind_checked && bind_mismatch == 0.0,
+                                   buffer});
         }
         {
             char buffer[320];
@@ -561,6 +650,9 @@ Operator make_eval_probe_operator() {
                     ",\"rewound\":" + std::string(rewound ? "true" : "false") + "}";
             json += ",\"rest\":{\"bones\":" + json::integer(static_cast<long long>(bone_count)) + ",\"changed\":" +
                     json::integer(rest_changed) + ",\"max_abs_diff\":" + json::number(rest_worst) + "}";
+            json += ",\"bind_snapshot\":{\"checked\":" + std::string(bind_checked ? "true" : "false") +
+                    ",\"max_vertex_delta\":" + json::number(bind_mismatch) + ",\"worst_vertex\":" +
+                    json::integer(bind_worst_vertex) + "}";
             json += ",\"mode0_follow\":[";
             for (std::size_t i = 0; i < follow_reports.size(); i++) {
                 const FollowReport& report = follow_reports[i];
