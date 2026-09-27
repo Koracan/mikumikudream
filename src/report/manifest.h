@@ -15,11 +15,20 @@
 #include <string>
 #include <vector>
 
+// 工具自称：**必须与顶层 CMakeLists.txt 的 project(...) 同源**，不能各写各的。
+// 构建期由 src/report/CMakeLists.txt 把 ${PROJECT_NAME} / ${PROJECT_VERSION} 注入进来
+// （MMDM_TOOL_NAME / MMDM_VERSION）；这里的字面量只是"没走我们的 CMake 时"的兜底。
+#ifndef MMDM_TOOL_NAME
+#define MMDM_TOOL_NAME "MikuMikuDream"
+#endif
+
 namespace mmdm {
 
 // 冻结的模式串与文件名（plan §6.1）。
 inline constexpr const char* kManifestSchema = "mmdm.manifest/1";
 inline constexpr const char* kManifestFileName = "manifest.json";
+// 工具名 = 顶层 CMakeLists.txt 的 project() 名（见上面的 MMDM_TOOL_NAME）。
+inline constexpr const char* kToolName = MMDM_TOOL_NAME;
 
 // 一个输入/输出条目：role + 路径 + sha256 + 字节数（plan §6.1 硬要求 2）。
 struct ManifestEntry {
@@ -37,8 +46,8 @@ struct ManifestOperator {
 };
 
 struct ManifestTool {
-    std::string name = "mikimikudream";  // plan §6.1 的示例就写作 mikimikudream（照抄，见票面 Comments）
-    std::string version;                 // 构建时写死（MMDM_VERSION）
+    std::string name = kToolName;  // = 顶层 CMakeLists.txt 的 project() 名（MikuMikuDream）
+    std::string version;                 // = project(... VERSION 0.1.0)，构建期注入（MMDM_VERSION）
     std::string build_kind;              // 构建时写死（MMDM_BUILD_KIND）
 };
 
@@ -127,19 +136,20 @@ struct VerifyIssue {
 };
 
 // 读回 manifest 并**逐条重算** inputs 与 outputs 的 sha256 与字节数，与 manifest 里写的比对。
-// 条目里的相对路径按「当前工作目录 -> manifest 所在目录」的顺序解析（见 manifest_path_candidates）。
+// 条目里的相对路径按「manifest 所在目录 -> 当前工作目录」的顺序解析（见 manifest_path_candidates）。
 // 全部一致 -> true。否则 false：逐条问题进 issues（可为 null），摘要进 err（可为 null）。
 bool verify_manifest(const std::string& path, std::vector<VerifyIssue>* issues, std::string* err);
 
 // 一个 entry 的路径候选（verify 与 report 摘要共用同一规则）：
 //   * 绝对路径 -> 只有它自己；
-//   * 相对路径 -> 先按**当前工作目录**（调用者写下这个路径时的口径，CLI 传进来的就是这种），
-//     再按 **manifest 所在目录**（把整个输出目录搬走后仍然能校验）。
-// 两条候选只在都指向不同文本时才算两条（去重）。
+//   * 相对路径 -> 先按 **manifest 所在目录**（manifest 是**跟着产物一起走**的文档，
+//     它写的 path 就是"我旁边这个文件"），再按**当前工作目录**（兜底：manifest 与产物不放在一起时）。
+// 顺序不能反：cwd 优先会让"换个目录跑 --verify"去核另一个同名文件、甚至核到别处的旧产物还报 OK，
+// 与"可复现、可追溯"正好相反。两条候选只在文本不同时才算两条（去重）。
 std::vector<std::string> manifest_path_candidates(const std::string& manifest_path, const std::string& entry_path);
 
-// 解析成「第一个真实存在的候选」；都不存在时返回主候选（当前工作目录口径），
-// 这样报错信息里给出的路径就是调用者期待的那个。
+// 解析成「第一个真实存在的候选」；都不存在时返回主候选（manifest 所在目录口径），
+// 这样"文件找不到"的报错给出的就是 manifest 自己指的那个路径。
 std::string resolve_manifest_path(const std::string& manifest_path, const std::string& entry_path);
 
 // 当前 UTC 时间的 ISO-8601 文本（YYYY-MM-DDTHH:MM:SSZ）。**只**用于 stamp=true 的 generated_at_utc：
