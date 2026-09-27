@@ -411,6 +411,16 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
 
     report.rig_relative = options.rig_relative;
     if (root_bone < bone_count) report.rig_bone = model.skeleton.bones[root_bone].name;
+    // 参考系的**数学事实**（票 02 返工时提出的，tech lead 要求记账）：它决定后来的样机设计者能验什么。
+    // 相对速度 = |(p[f-1] - p[f]) + (root[f] - root[f-1])| * fps，所以世界里绝对静止的刚体的相对速度
+    // **恰好等于**根骨速度。"世界里地面绝对静止"与"相对末段 < 门槛、绝对峰值 > 门槛"不可能同时成立：
+    // 想验"世界静止"就不能用相对口径，整机必须一起平移。
+    report.notes.push_back("rig-relative speed is |(p[f-1] - p[f]) + (root[f] - root[f-1])| * fps, so a body that is "
+                           "ABSOLUTELY static in the world has a rig-relative speed exactly equal to the root bone's "
+                           "own speed. 'A ground that is static in the world' and 'rig-relative tail below the limit "
+                           "while the absolute tail peak is above it' can therefore never both hold: the whole rig "
+                           "has to translate together. To verify that something is static in the world you cannot "
+                           "use the rig-relative speed");
     if (!options.rig_relative) {
         report.notes.push_back("--absolute-speed 1 is on: the tail convergence is judged on the ABSOLUTE speed of "
                                "every bone (no rig-relative subtraction)");
@@ -648,7 +658,11 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
     add("final_velocity_converged", "largest speed in the last 25% of the frames",
         report.final_segment_max_speed, options.converge_limit, "<=", "mmd units/s",
         "the tail must settle: the physics result has to come to rest (relative to the moving rig when --rig-relative "
-        "is on), otherwise the bake never converges and every later frame is a different answer",
+        "is on), otherwise the bake never converges and every later frame is a different answer. Note the arithmetic: "
+        "the rig-relative speed is |(p[f-1] - p[f]) + (root[f] - root[f-1])| * fps, so a body that is absolutely "
+        "static in the world has a rig-relative speed exactly equal to the root bone's own speed -- 'the ground is "
+        "static in the world' and 'rig-relative tail below the limit while the absolute tail peak is above it' can "
+        "never both hold, the whole rig has to translate together",
         "peak absolute speed in the tail = " + h1_number_text(report.final_segment_peak_absolute_speed) +
             " mmd units/s" + (options.rig_relative ? " (the judgement is rig-relative)" : ""));
     add("penetration_bounded", "deepest penetration among colliding rigid bodies", report.max_penetration_depth,

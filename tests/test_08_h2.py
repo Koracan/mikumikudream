@@ -345,10 +345,34 @@ class H2ExitCodePolicyTest(H2Case):
         self.assertIn("--require-h2 expects 1 or 0", proc.stderr or proc.stdout)
 
     def test_h1_fail_still_fails_without_the_switch(self):
+        """(b) 不再依赖"某个样机天然会 FAIL"，改成**注入式**：人工把一份样本 JSONL 的一帧平移推超阈值。
+
+        因票 02 的 ①（地面不再被冻住、动作改成整机竖直纯平移 +0.7）这条原来用的 --converge-limit 0.01
+        不再判红（末段相对速度 18.8965 -> 7.23282785e-04）。"样机刚好会 FAIL"这种前提本身就是红灯站在
+        样机状态上，所以现在直接喂一份被改坏的 --samples：帧 5 的平移 +50 单位 ⇒ displacement_bounded
+        （上限 5）与 velocity_bounded（上限 98，50*fps=1500）必然红，与样机当前是什么样子无关。
+        """
         directory = self.fresh_dir()
-        proc, document = report(os.path.join(directory, "manifest.json"), "--converge-limit", "0.01")
-        self.assertEqual(proc.returncode, 1)
+        manifest = os.path.join(directory, "manifest.json")
+        raw = os.path.join(directory, "samples.jsonl")
+        patched = os.path.join(directory, "samples-over-limit.jsonl")
+        proc = run_mmdm("dump_bones", "--model", MODEL, "--motion", MOTION, "--start", "0", "--end", "30",
+                        "--output", raw, "--format", "json")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        with open(raw, "r", encoding="utf-8") as source, open(patched, "w", encoding="utf-8",
+                                                              newline="\n") as target:
+            for line in source:
+                sample = json.loads(line)
+                if sample["frame"] == 5:
+                    sample["m"][3] += 50.0     # 平移分量，制造一次 50 单位的瞬移
+                target.write(json.dumps(sample, ensure_ascii=False, separators=(",", ":")) + "\n")
+        proc, document = report(manifest, "--samples", patched)
+        self.assertEqual(proc.returncode, 1, proc.stdout)
         self.assertEqual(document["h1"]["verdict"], "FAIL")
+        failed = [c["id"] for c in document["h1"]["criteria"] if c["verdict"] == "FAIL"]
+        self.assertIn("displacement_bounded", failed, failed)
+        self.assertIn("velocity_bounded", failed, failed)
+        self.assertGreater(document["h1"]["stats"]["max_displacement"], 5.0, document["h1"]["stats"])
         self.assertIs(document["require_h2"], False)
 
 
