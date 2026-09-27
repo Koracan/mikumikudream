@@ -49,6 +49,10 @@ struct ManifestEntry {
     std::string purpose;
     std::string serves;
     std::string counts_json;
+    // VMD 的关键帧号（按轨列出）：票 03/06 要对相机轨与 IK 键做逐帧断言。
+    std::string key_frames_json;
+    // 需要让读侧知道的坑（例如某根骨的名字超过 VMD 的 15 字节上限，任何 VMD 都引用不到它）。
+    std::vector<std::string> notes;
     std::string sha256;
 };
 
@@ -73,6 +77,22 @@ std::string vmd_counts_json(const io::VmdFile& v) {
     return std::string("{\"bone_keys\": ") + std::to_string(v.bone_keys.size()) + ", \"morph_keys\": " +
            std::to_string(v.morph_keys.size()) + ", \"camera_keys\": " + std::to_string(v.camera_keys.size()) +
            ", \"ik_keys\": " + std::to_string(v.ik_keys.size()) + "}";
+}
+
+std::string frame_list(const std::vector<std::uint32_t>& frames) {
+    std::string out = "[";
+    for (std::size_t i = 0; i < frames.size(); ++i) out += (i == 0 ? "" : ", ") + std::to_string(frames[i]);
+    return out + "]";
+}
+
+std::string vmd_key_frames_json(const io::VmdFile& v) {
+    std::vector<std::uint32_t> bone, morph, camera, ik;
+    for (const io::VmdBoneKey& k : v.bone_keys) bone.push_back(k.frame);
+    for (const io::VmdMorphKey& k : v.morph_keys) morph.push_back(k.frame);
+    for (const io::VmdCameraKey& k : v.camera_keys) camera.push_back(k.frame);
+    for (const io::VmdIkKey& k : v.ik_keys) ik.push_back(k.frame);
+    return std::string("{\"bone\": ") + frame_list(bone) + ", \"morph\": " + frame_list(morph) +
+           ", \"camera\": " + frame_list(camera) + ", \"ik\": " + frame_list(ik) + "}";
 }
 
 std::string escape_json(const std::string& s) {
@@ -175,7 +195,54 @@ std::vector<MalformedFixture> make_malformed() {
         }
     }
 
-    // 3) VMD 声明的键数与实际字节不符。
+    // 3) 头部声明的索引宽度与实际字段宽度不一致（写侧一旦硬编码宽度就会造出这种文件）。
+    {
+        const std::vector<Fixture> fixtures = make_fixtures();
+        const io::PmxFile& source = fixtures[6].pmx;  // pmx21-soft-body：软体段里的 material_index
+        std::vector<std::uint8_t> bytes;
+        std::string err;
+        if (io::write_pmx_bytes(source, bytes, &err, nullptr)) {
+            // 头部布局：magic(4) version(4) info_count(1) encoding(1) additional_uv(1)
+            //           vertex(1) texture(1) material(1) bone(1) morph(1) rigid(1)
+            const std::size_t material_index_size_offset = 13;
+            if (bytes.size() > material_index_size_offset) {
+                MalformedFixture f;
+                f.entry.file_name = "width-mismatch.pmx";
+                f.entry.purpose = "头部声明与字段宽度不一致的 PMX：material_index_size 改成 4，"
+                                  "而软体段的材质索引只有 1 字节";
+                f.entry.expect = "parse-error";
+                bytes[material_index_size_offset] = 4;
+                f.bytes = bytes;
+                out.push_back(f);
+            }
+        }
+    }
+
+    // 4) 票 02 修复前的缺陷形状（回归锁）：头部声明 material_index 1 字节、实际写 4 字节。
+    {
+        const std::vector<Fixture> fixtures = make_fixtures();
+        const io::PmxFile& source = fixtures[6].pmx;
+        std::vector<std::uint8_t> bytes;
+        io::PmxLayout layout;
+        std::string err;
+        if (io::write_pmx_bytes(source, bytes, &err, &layout) && !source.soft_bodies.empty()) {
+            // 软体段布局：count(4) + name(4 + 字节数) + name_en(4 + 字节数) + shape(1) → material_index
+            const std::size_t name_len = 4 + io::utf8_to_utf16le(source.soft_bodies[0].name).size();
+            const std::size_t name_en_len = 4 + io::utf8_to_utf16le(source.soft_bodies[0].name_en).size();
+            const std::size_t offset = layout.soft_bodies + 4 + name_len + name_en_len + 1;
+            if (offset + 1 < bytes.size()) {
+                MalformedFixture f;
+                f.entry.file_name = "old-soft-body-width-bug.pmx";
+                f.entry.purpose = "票 02 修复前的缺陷形状：头部声明 material_index 1 字节、实际写了 4 字节（回归锁）";
+                f.entry.expect = "parse-error";
+                bytes.insert(bytes.begin() + std::ptrdiff_t(offset + 1), 3, 0);
+                f.bytes = bytes;
+                out.push_back(f);
+            }
+        }
+    }
+
+    // 5) VMD 声明的键数与实际字节不符。
     {
         io::VmdFile motion;
         motion.version = 2;
@@ -291,6 +358,10 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
         out += "      \"purpose\": " + quote(escape_json(e.purpose)) + ",\n";
         out += "      \"serves\": " + quote(e.serves) + ",\n";
         out += "      \"counts\": " + e.counts_json + ",\n";
+        out += "      \"key_frames\": " + e.key_frames_json + ",\n";
+        out += "      \"notes\": [";
+        for (std::size_t n = 0; n < e.notes.size(); ++n) out += (n == 0 ? "" : ", ") + quote(escape_json(e.notes[n]));
+        out += "],\n";
         out += "      \"sha256\": " + quote(e.sha256) + "\n";
         out += std::string("    }") + (i + 1 == entries.size() ? "" : ",") + "\n";
     }
@@ -318,10 +389,13 @@ std::string readme_md(const std::vector<ManifestEntry>& entries, const std::vect
     out += "VMD 没有注释字段，所以用途只在这里和 manifest.json 里。\n\n";
     out += "样机都是自造的极小模型（顶点几十、骨骼 ≤ 12、刚体 ≤ 6），不含任何第三方 EULA 资产，\n";
     out += "因此可以进仓库（ADR-0005 的「模型资产不进仓库」说的是作者 EULA 的第三方资产）。\n\n";
-    out += "| 文件 | 类型 | 用途 | 服务票 | 计数 |\n|---|---|---|---|---|\n";
+    out += "| 文件 | 类型 | 用途 | 服务票 | 计数 | 关键帧（bone/morph/camera/ik） | 备注 |\n";
+    out += "|---|---|---|---|---|---|---|\n";
     for (const ManifestEntry& e : entries) {
+        std::string note_text;
+        for (std::size_t n = 0; n < e.notes.size(); ++n) note_text += (n == 0 ? "" : "; ") + e.notes[n];
         out += "| " + e.logical_path + " | " + e.kind + " | " + e.purpose + " | " + e.serves + " | " + e.counts_json +
-               " |\n";
+               " | " + e.key_frames_json + " | " + note_text + " |\n";
     }
     out += "\n## 畸变样本（触发解析失败与警告路径）\n\n| 文件 | 用途 | 校验器期望 | 实测 |\n|---|---|---|---|\n";
     for (const MalformedEntry& e : malformed) {
@@ -364,7 +438,7 @@ Operator make_generate_fixtures_operator() {
                 std::vector<std::uint8_t> bytes;
                 read_file_bytes(pmx_path, bytes, nullptr);
                 entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + pmx_name, "pmx", fixture.purpose,
-                                                fixture.serves, counts_json(counts_of(fixture.pmx)),
+                                                fixture.serves, counts_json(counts_of(fixture.pmx)), "{}", fixture.notes,
                                                 sha256_hex(bytes)});
                 verify_pmx_file(pmx_path, "fixtures/" + pmx_name, fixture.pmx, counts_of(fixture.pmx), &result);
             }
@@ -379,7 +453,7 @@ Operator make_generate_fixtures_operator() {
                     std::vector<std::uint8_t> bytes;
                     read_file_bytes(path, bytes, nullptr);
                     entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "pmx", fixture.purpose,
-                                                    fixture.serves, counts_json(counts_of(fixture.pmx_second)),
+                                                    fixture.serves, counts_json(counts_of(fixture.pmx_second)), "{}", fixture.notes,
                                                     sha256_hex(bytes)});
                     verify_pmx_file(path, "fixtures/" + name, fixture.pmx_second, counts_of(fixture.pmx_second),
                                     &result);
@@ -399,7 +473,9 @@ Operator make_generate_fixtures_operator() {
                     std::vector<std::uint8_t> bytes;
                     read_file_bytes(path, bytes, nullptr);
                     entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "vmd", fixture.purpose,
-                                                    fixture.serves, vmd_counts_json(fixture.vmd), sha256_hex(bytes)});
+                                                    fixture.serves, vmd_counts_json(fixture.vmd),
+                                                        vmd_key_frames_json(fixture.vmd), fixture.notes,
+                                                        sha256_hex(bytes)});
                     verify_vmd_file(path, "fixtures/" + name, fixture.vmd, &result);
                 }
             }

@@ -78,9 +78,21 @@ std::string ansi_to_utf8(const std::string& raw, unsigned int code_page) {
     return out;
 }
 
+std::size_t cp932_prefix_bytes(const std::string& cp932, std::size_t limit) {
+    std::size_t length = 0;
+    while (length < cp932.size()) {
+        const unsigned char byte = static_cast<unsigned char>(cp932[length]);
+        const bool lead = (byte >= 0x81 && byte <= 0x9F) || (byte >= 0xE0 && byte <= 0xFC);
+        const std::size_t char_bytes = lead ? 2 : 1;
+        if (length + char_bytes > limit || length + char_bytes > cp932.size()) break;
+        length += char_bytes;
+    }
+    return length;
+}
+
 void put_fixed_text(ByteSink& out, const std::string& utf8, std::size_t limit, std::size_t field_size) {
     std::string code = utf8_to_ansi(utf8);
-    if (code.size() > limit) code.resize(limit);  // 按字节截断
+    if (code.size() > limit) code.resize(cp932_prefix_bytes(code, limit));  // 字符边界截断
     out.bytes(code);
     if (code.size() < field_size) out.zeros(field_size - code.size());
 }

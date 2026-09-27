@@ -298,6 +298,10 @@ per_frame:
 - 采样数 5、逐帧 25 顶点、16 个四边形，全部原样读回；**5/5 帧自动匹配到对应采样，最大绝对误差 ~5e-7**（float32 量级，即逐位对上）。
 - Xform 逐帧平移也读进 Blender 对象矩阵：写入 (0.02f, 0.01f, -0.03f) → Blender 读出 (0.02f, 0.03f, 0.01f)，与 §6 公式一致。
 - 时间到帧：采样时间 0, 1/24 … 4/24 且场景 24fps → Blender frame_start..end = [0, 4]（**5.2 从 0 开始，不是 1**），fps=24 与文件一致。
+  > **更正（2026-09-28，票 07 实测，tech lead 记录）**：上面那句「fps=24 与文件一致」是**巧合**。
+  > **ABC 文件里根本没有 fps 字段** —— Blender 的时间→帧换算用的是**当前场景的 fps**。
+  > 实测：同样 5 个 1/30s 的采样，在默认 24fps 的场景里只覆盖到帧 **[0,3]**；把 `scene.render.fps` 设成 30 才得到 **[0,4]**。
+  > 后果：消费方**必须**自己把场景 fps 设成 manifest 里记录的 30，否则整条时间轴会被换算错（票 08/09 与任何外部消费方都适用）。
 - 票 07 的验收脚本可以照抄这条路径：`blender -b --python-exit-code N --python check.py -- file.abc expected.json report.json` + 逐帧 evaluated_get 比对；blender_check.py 里的 match_sample 自动帧对齐能区分"帧偏一帧"和"顶点错位"。
 
 ---

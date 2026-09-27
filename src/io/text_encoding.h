@@ -27,9 +27,14 @@ std::string utf16le_to_utf8(const std::string& raw);
 // 目标 ANSI 码页字节（默认 932）→ UTF-8（解析 VMD 的骨名用）。
 std::string ansi_to_utf8(const std::string& raw, unsigned int code_page = 932);
 
+// CP932 的**字符边界**截断：返回 limit 字节以内最长的完整字符前缀的字节数。
+// CP932 的双字节字符前导字节是 0x81..0x9F / 0xE0..0xFC，其余是单字节字符（含半角片假名）。
+// 绝不返回会把一个双字节字符切成两半的长度 —— 半个汉字是非法 CP932，读侧会警告。
+std::size_t cp932_prefix_bytes(const std::string& cp932, std::size_t limit);
+
 // 定长文本字段（VMD 的 15 字节骨名/形态名、20 字节 IK 名）：
-// 先转 CP932 字节，再**按字节截断**到 limit（可能截断半个双字节字符 —— MMD 就是这么干的），
-// 最后用 0 补齐到 field_size。绝不写未初始化字节。
+// 先转 CP932 字节，再按**字符边界**截断到 limit 以内（丢掉那个放不下的完整字符），
+// 最后用 0 补齐到 field_size。绝不写未初始化字节，也绝不写非法 CP932。
 void put_fixed_text(ByteSink& out, const std::string& utf8, std::size_t limit, std::size_t field_size);
 
 }  // namespace io

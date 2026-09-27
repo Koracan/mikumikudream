@@ -130,9 +130,9 @@ Counts counts_of(const io::PmxFile& m) {
 
 // VMD 是定长 15 字节 CP932 骨名：比对时的期望值要按同一规则截断（写侧会截断并 warning）。
 std::string truncate_name(const std::string& utf8, std::size_t limit) {
-    std::string code = io::utf8_to_ansi(utf8);
-    if (code.size() > limit) code.resize(limit);
-    return io::ansi_to_utf8(code);
+    const std::string code = io::utf8_to_ansi(utf8);
+    if (code.size() <= limit) return utf8;
+    return io::ansi_to_utf8(code.substr(0, io::cp932_prefix_bytes(code, limit)));
 }
 
 io::VmdFile expected_vmd(const io::VmdFile& spec) {
@@ -262,7 +262,73 @@ io::VmdBoneKey bone_key(const std::string& name, std::uint32_t frame, float x, f
     return key;
 }
 
-// 每个样机都带一份动作：骨骼键 + 相机键 + IK 开关键，覆盖 VMD 的几类字段。
+// VMD 的骨名/IK 骨名字段匹配的是模型的**原名**（MMD / mmd_tools / 我们自己的求值都按原名对），
+// 不是英语名。样机里必须用原名，否则动作看起来「没有动」而不是报错 —— 最糟的失败模式。
+std::string original_bone_name(const io::PmxFile& model, const std::string& name_en) {
+    for (const io::PmxBone& bone : model.bones) {
+        if (bone.name_en == name_en) return bone.name;
+    }
+    return name_en;  // 兜底：找不到就把英语名原样用（测试会抓出来）
+}
+
+// 相机轨：帧号稀疏（0 / 中段 / 末帧）、位置与旋转都有变化、距离与视野角用非默认值
+// （-40.0 / 45），6 条插值曲线不全是默认值 —— 这样读侧可以对相机段做**逐字段**断言，
+// 而不是只数个数（票 03 的实测缺口：手上四份 VMD 的相机键数都是 0）。
+void add_camera_track(io::VmdFile& vmd, std::uint32_t last_frame) {
+    io::VmdCameraKey first;
+    first.frame = 0;
+    first.distance = -25.0f;
+    first.position[0] = 0.0f;
+    first.position[1] = 8.0f;
+    first.position[2] = 0.0f;
+    first.rotation[0] = 0.1f;
+    first.rotation[1] = 0.0f;
+    first.rotation[2] = 0.0f;
+    first.fov_degrees = 30;
+    for (int c = 0; c < 6; ++c) first.curve[c] = curve(20, 20, 107, 107);
+    first.curve[io::kVmdCameraDistance] = curve(12, 44, 88, 100);
+    vmd.camera_keys.push_back(first);
+
+    const std::uint32_t mid = last_frame >= 2 ? last_frame / 2 : last_frame;
+    io::VmdCameraKey middle;
+    middle.frame = mid;
+    middle.distance = -40.0f;  // 非默认距离
+    middle.position[0] = 5.5f;
+    middle.position[1] = 3.0f;
+    middle.position[2] = -12.0f;
+    middle.rotation[0] = 0.25f;
+    middle.rotation[1] = 0.75f;
+    middle.rotation[2] = -0.05f;
+    middle.fov_degrees = 45;  // 非默认视野角
+    // 相机插值块是 6 条曲线 x 4 字节（与骨骼的 64 字节滑动块结构不同）：这里让 5 条非默认。
+    middle.curve[0] = curve(8, 12, 96, 100);
+    middle.curve[1] = curve(30, 5, 118, 90);
+    middle.curve[2] = curve(20, 20, 107, 107);
+    middle.curve[3] = curve(64, 8, 95, 96);
+    middle.curve[4] = curve(12, 44, 88, 100);
+    middle.curve[5] = curve(100, 2, 8, 120);
+    vmd.camera_keys.push_back(middle);
+
+    io::VmdCameraKey last;
+    last.frame = last_frame;
+    last.distance = -18.5f;
+    last.position[0] = -4.0f;
+    last.position[1] = 1.5f;
+    last.position[2] = 6.0f;
+    last.rotation[0] = -0.15f;
+    last.rotation[1] = -0.35f;
+    last.rotation[2] = 0.05f;
+    last.fov_degrees = 22;
+    last.curve[0] = curve(20, 20, 107, 107);
+    last.curve[1] = curve(20, 20, 107, 107);
+    last.curve[2] = curve(40, 60, 60, 40);
+    last.curve[3] = curve(20, 20, 107, 107);
+    last.curve[4] = curve(126, 1, 1, 126);
+    last.curve[5] = curve(20, 20, 107, 107);
+    vmd.camera_keys.push_back(last);
+}
+
+// 每个样机都带一份动作：骨骼键 + 相机轨 + IK 开关键，覆盖 VMD 的几类字段。
 io::VmdFile make_basic_motion(const std::string& model_name, const std::string& bone, std::uint32_t last_frame) {
     io::VmdFile vmd;
     vmd.version = 2;
@@ -278,14 +344,7 @@ io::VmdFile make_basic_motion(const std::string& model_name, const std::string& 
     k1.rotation[0] = 0.25881905f;
     k1.rotation[3] = 0.96592583f;
     vmd.bone_keys.push_back(k1);
-    io::VmdCameraKey cam;
-    cam.frame = 0;
-    cam.distance = -25.0f;
-    cam.position[1] = 8.0f;
-    cam.fov_degrees = 30;
-    for (int c = 0; c < 6; ++c) cam.curve[c] = curve(20, 20, 107, 107);
-    cam.curve[io::kVmdCameraDistance] = curve(12, 44, 88, 100);
-    vmd.camera_keys.push_back(cam);
+    add_camera_track(vmd, last_frame);
     io::VmdIkKey ik;
     ik.frame = 0;
     ik.visible = true;
@@ -353,7 +412,7 @@ Fixture make_single_body_drop() {
     faller.friction = 0.5f;
     faller.mode = io::PmxPhysicsMode::Dynamic;
     m.rigid_bodies.push_back(faller);
-    f.vmd = make_basic_motion(m.model_name_en, "root", 30);
+    f.vmd = make_basic_motion(m.model_name, original_bone_name(m, "root"), 30);
     return f;
 }
 
@@ -403,7 +462,7 @@ Fixture make_single_joint_pendulum() {
     joint.position[0] = 0.3f;
     joint.position[1] = 1.0f;
     m.joints.push_back(joint);
-    f.vmd = make_basic_motion(m.model_name_en, "pivot", 40);
+    f.vmd = make_basic_motion(m.model_name, original_bone_name(m, "pivot"), 40);
     return f;
 }
 
@@ -489,7 +548,7 @@ Fixture make_chain_hang() {
         spring.spring_rotation[0] = 10.0f;
         m.joints.push_back(spring);
     }
-    f.vmd = make_basic_motion(m.model_name_en, "anchor", 60);
+    f.vmd = make_basic_motion(m.model_name, original_bone_name(m, "anchor"), 60);
     return f;
 }
 
@@ -533,10 +592,25 @@ Fixture make_single_leg_ik() {
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
     add_root_frame(m, false);
     // 让 IK 真的动起来：把 IK 骨往下、往前拖（踝要跟着走）。
-    io::VmdFile vmd = make_basic_motion(m.model_name_en, "leg_ik", 30);
+    io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "leg_ik"), 30);
     vmd.bone_keys[1].position[0] = 0.1f;
     vmd.bone_keys[1].position[1] = -0.3f;
     vmd.bone_keys[1].position[2] = 0.25f;
+    // 票 06 要写「帧 0 的 IK 关闭键」：这份样机就提供「帧 0 关 → 帧 15 开 → 帧 30 关」。
+    std::vector<io::VmdIkKey> ik_keys;
+    io::VmdIkKey off_at_zero = vmd.ik_keys[0];
+    off_at_zero.frame = 0;
+    off_at_zero.ik_enables[0].enabled = false;  // 帧 0：IK 关
+    ik_keys.push_back(off_at_zero);
+    io::VmdIkKey on_mid = off_at_zero;
+    on_mid.frame = 15;
+    on_mid.ik_enables[0].enabled = true;        // 帧 15：IK 开
+    ik_keys.push_back(on_mid);
+    io::VmdIkKey off_at_end = vmd.ik_keys[1];
+    off_at_end.frame = 30;
+    off_at_end.ik_enables[0].enabled = false;   // 帧 30：IK 关
+    ik_keys.push_back(off_at_end);
+    vmd.ik_keys = ik_keys;
     f.vmd = vmd;
     return f;
 }
@@ -562,14 +636,25 @@ Fixture make_append_chain() {
     move_child.append_parent_index = 2;
     move_child.append_weight = 0.35f;
     m.bones.push_back(move_child);
-    // 长名字骨（CP932 21 字节 > 15）：VMD 里必须按字节截断到 15 字节。
-    const std::string long_name = "abcde日本語ですテスト";  // 5 + 6 + 4 + 6 = 21 字节
+    // 长名字骨：CP932 20 字节 > VMD 骨名上限 15 字节，而且第 15 字节正好落在「テスト」的「テ」
+    // 中间 —— 这正是必须做**字符边界**截断的原因：按字节 resize(15) 会写出非法的半个汉字。
+    const std::string long_name = "abcd日本語ですテスト";  // 4 + 6 + 4 + 6 = 20 字节
     m.bones.push_back(make_bone(long_name, "long_name", 3, 0.0f, 2.0f, 0.0f));
+    {
+        const std::size_t long_bytes = io::utf8_to_ansi(long_name).size();
+        const std::size_t kept = io::cp932_prefix_bytes(io::utf8_to_ansi(long_name), 15);
+        f.notes.push_back("骨骼原名 \"" + long_name + "\" 是 " + std::to_string(long_bytes) +
+                          " 字节 CP932，超过 VMD 骨名字段的 15 字节上限：VMD 里只可能出现它的前 " +
+                          std::to_string(kept) +
+                          " 字节（字符边界截断，放不下的双字节字符整个丢掉），因此这根骨**无法被任何 VMD 引用**"
+                          "（VMD 表达能力的真实限制，不是缺陷）。付与链的动作由原名 \"" +
+                          original_bone_name(m, "parent") + "\" 承载。");
+    }
     make_tube(m, 1, 4, 0.2f);  // 第 1..4 根骨骼可用（0 是 root）
     m.textures.push_back("tex/fixture.png");
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
     add_root_frame(m, false);
-    io::VmdFile vmd = make_basic_motion(m.model_name_en, "parent", 20);
+    io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "parent"), 20);
     io::VmdBoneKey long_key = bone_key(long_name, 10, 0.0f, 0.2f, 0.0f);
     long_key.curve[io::kVmdChannelY] = curve(50, 30, 90, 70);
     vmd.bone_keys.push_back(long_key);
@@ -660,7 +745,7 @@ Fixture make_collision_pair() {
         }
     }
     f.has_second_pmx = true;
-    f.vmd = make_basic_motion(f.pmx.model_name_en, "root", 30);
+    f.vmd = make_basic_motion(f.pmx.model_name, original_bone_name(f.pmx, "root"), 30);
     io::VmdMorphKey morph_key;
     morph_key.morph_name = "にっこり";
     morph_key.frame = 15;
@@ -770,7 +855,7 @@ Fixture make_pmx21_soft_body() {
     soft.pinned_vertices.push_back(0);
     soft.pinned_vertices.push_back(1);
     m.soft_bodies.push_back(soft);
-    io::VmdFile vmd = make_basic_motion(m.model_name_en, "cloth", 30);
+    io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "cloth"), 30);
     io::VmdMorphKey morph_key;
     morph_key.morph_name = "フリップ";
     morph_key.frame = 10;

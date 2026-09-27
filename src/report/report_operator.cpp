@@ -1,0 +1,540 @@
+// report 算子（票 08 拥有 src/report/；plan §5 的算子名）。
+//
+// 本段（t08a）实现三个**参数模式**（约定写进票面 Comments；plan §6.1 的模式是冻结的，参数入口是
+// 本票的实现细节）：
+//   mmdm report --manifest <manifest.json>             人类可读摘要 + [OK]
+//   mmdm report --verify <manifest.json>               逐条重算 inputs/outputs 的 sha256 与字节数；
+//                                                      有任一不一致 -> rc != 0 且逐条列出
+//   mmdm report --write-manifest <out.json> ...        从 --inputs/--outputs/--profile 写一份 manifest
+//                                                      （写侧的 CLI 缝：票 06/07 将来直接在 C++ 里调
+//                                                        report/manifest.h，这个模式让"写出"也能在
+//                                                        CLI 测试缝上被驱动与断言）
+//
+// --format json 时 **stdout 只有一份 JSON**（与票 03 的 inspect 同一约定，plan §6）；失败时的
+// 人读 [FAIL] 行只走 stderr，rc 仍然非零。
+//
+// H1 不变量统计（位移上界 / 碰撞组内持续重叠 / 相邻帧速度上界）需要票 06 的烘焙产物，留给 t08b，
+// 届时接到同一个算子的 --artifacts/--output 上。
+#include "io/json_writer.h"
+#include "operators/registry.h"
+#include "report/manifest.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <iostream>
+#include <string>
+#include <vector>
+
+#include <btBulletDynamicsCommon.h>   // BT_BULLET_VERSION：manifest 的 bullet 段来自真正链接进来的 Bullet
+
+static_assert(BT_BULLET_VERSION == 276, "MikuMikuDream 只支持 vendored 的 Bullet 2.76");
+
+#ifndef MMDM_VERSION
+#define MMDM_VERSION "0.0.0-unknown"
+#endif
+#ifndef MMDM_BUILD_KIND
+#define MMDM_BUILD_KIND ""
+#endif
+
+namespace mmdm {
+namespace {
+
+std::string build_kind_text() {
+    const std::string kind = MMDM_BUILD_KIND;
+    return kind.empty() ? std::string("unknown") : kind;
+}
+
+std::string number_text(double value) { return json::number(value); }
+
+std::vector<std::string> split_csv(const std::string& text) {
+    std::vector<std::string> parts;
+    std::size_t start = 0;
+    while (true) {
+        const std::size_t comma = text.find(',', start);
+        const std::string raw =
+            text.substr(start, comma == std::string::npos ? std::string::npos : comma - start);
+        const std::size_t begin = raw.find_first_not_of(" \t");
+        if (begin != std::string::npos) {
+            const std::size_t end = raw.find_last_not_of(" \t");
+            parts.push_back(raw.substr(begin, end - begin + 1));
+        }
+        if (comma == std::string::npos) break;
+        start = comma + 1;
+    }
+    return parts;
+}
+
+bool parse_int_text(const std::string& text, long long* out) {
+    if (text.empty()) return false;
+    char* end = nullptr;
+    const long long value = std::strtoll(text.c_str(), &end, 10);
+    if (end == nullptr || *end != '\0') return false;
+    *out = value;
+    return true;
+}
+
+bool parse_double_text(const std::string& text, double* out) {
+    if (text.empty()) return false;
+    char* end = nullptr;
+    const double value = std::strtod(text.c_str(), &end);
+    if (end == nullptr || *end != '\0') return false;
+    *out = value;
+    return true;
+}
+
+bool parse_bool_text(const std::string& text, bool* out) {
+    if (text.empty() || text == "1" || text == "true" || text == "yes" || text == "on") {
+        *out = true;
+        return true;
+    }
+    if (text == "0" || text == "false" || text == "no" || text == "off") {
+        *out = false;
+        return true;
+    }
+    return false;
+}
+
+// role=path[,role=path...] -> 逐条算 sha256 与字节数（make_entry 是写入侧唯一的一份实现）
+bool parse_artifacts(const std::string& spec, const char* what, std::vector<ManifestEntry>* out, std::string* err) {
+    for (const std::string& item : split_csv(spec)) {
+        const std::size_t equals = item.find('=');
+        if (equals == std::string::npos || equals == 0 || equals + 1 == item.size()) {
+            *err = std::string("--") + what + " expects role=path[,role=path...], got '" + item + "'";
+            return false;
+        }
+        ManifestEntry entry;
+        std::string entry_error;
+        if (!make_entry(item.substr(0, equals), item.substr(equals + 1), &entry, &entry_error)) {
+            *err = std::string("--") + what + ": " + entry_error;
+            return false;
+        }
+        out->push_back(entry);
+    }
+    return true;
+}
+
+// 摘要里的「警告」= 在磁盘上**便宜地**看出问题的条目（文件缺失 / 字节数不符）。
+// 哈希是 --verify 的活；摘要不该悄悄做一遍全量哈希。
+std::vector<std::string> collect_warnings(const std::string& manifest_path, const Manifest& manifest) {
+    std::vector<std::string> warnings;
+    const auto check = [&](const char* group, const std::vector<ManifestEntry>& entries) {
+        for (std::size_t i = 0; i < entries.size(); ++i) {
+            const ManifestEntry& entry = entries[i];
+            const std::string where = std::string(group) + "[" + std::to_string(i) + "] " + entry.role + " " + entry.path;
+            long long actual_bytes = 0;
+            std::string file_error;
+            if (!file_bytes(resolve_manifest_path(manifest_path, entry.path), &actual_bytes, &file_error)) {
+                warnings.push_back(where + ": " + file_error);
+                continue;
+            }
+            if (actual_bytes != entry.bytes) {
+                warnings.push_back(where + ": bytes differ: recorded " + std::to_string(entry.bytes) + ", on disk " +
+                                   std::to_string(actual_bytes) + " (run --verify to check the sha256)");
+            }
+        }
+    };
+    check("inputs", manifest.inputs);
+    check("outputs", manifest.outputs);
+    return warnings;
+}
+
+std::string entries_json(const std::vector<ManifestEntry>& entries) {
+    std::string out = "[";
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        const ManifestEntry& entry = entries[i];
+        if (i != 0) out += ",";
+        out += "{\"role\":" + json::quote(entry.role) + ",\"path\":" + json::quote(entry.path) +
+               ",\"sha256\":" + json::quote(entry.sha256) + ",\"bytes\":" + json::integer(entry.bytes) + "}";
+    }
+    out += "]";
+    return out;
+}
+
+std::string operators_text(const std::vector<ManifestOperator>& operators) {
+    std::string out;
+    for (std::size_t i = 0; i < operators.size(); ++i) {
+        if (i != 0) out += ", ";
+        out += operators[i].name;
+        if (!operators[i].params.empty()) {
+            out += "(";
+            bool first = true;
+            for (const auto& kv : operators[i].params) {   // std::map：顺序稳定
+                if (!first) out += ",";
+                first = false;
+                out += kv.first + "=" + kv.second;
+            }
+            out += ")";
+        }
+    }
+    return out;
+}
+
+void push_summary_text(OperatorResult& result, const std::string& manifest_path, const Manifest& manifest,
+                       const std::vector<std::string>& warnings) {
+    char buffer[1024];
+    result.log.push_back(log_line(LogLevel::Info, "manifest " + manifest_path + " (schema " + manifest.schema + ")"));
+    std::snprintf(buffer, sizeof(buffer), "tool %s %s (%s) | Bullet %s (BT_BULLET_VERSION=%d)",
+                  manifest.tool.name.c_str(), manifest.tool.version.c_str(), manifest.tool.build_kind.c_str(),
+                  manifest.bullet.version.c_str(), manifest.bullet.bt_bullet_version);
+    result.log.push_back(log_line(LogLevel::Info, buffer));
+    result.log.push_back(log_line(LogLevel::Info,
+                                  "conventions coordinate_system=" + manifest.conventions.coordinate_system +
+                                      " handedness=" + manifest.conventions.handedness +
+                                      " up_axis=" + manifest.conventions.up_axis +
+                                      " unit=" + manifest.conventions.unit +
+                                      " fps=" + number_text(manifest.conventions.fps)));
+    result.log.push_back(log_line(LogLevel::Info,
+                                  "timeline fps=" + number_text(manifest.timeline.fps) +
+                                      " start=" + std::to_string(manifest.timeline.start) +
+                                      " end=" + std::to_string(manifest.timeline.end) +
+                                      " frames=" + std::to_string(manifest.timeline.frames)));
+    result.log.push_back(log_line(LogLevel::Info,
+                                  "physics profile=" + manifest.physics.profile_name +
+                                      " version=" + std::to_string(manifest.physics.profile_version) +
+                                      " sha256=" + manifest.physics.profile_sha256 +
+                                      " substeps=" + std::to_string(manifest.physics.substeps) +
+                                      " gravity=(" + number_text(manifest.physics.gravity[0]) + "," +
+                                      number_text(manifest.physics.gravity[1]) + "," +
+                                      number_text(manifest.physics.gravity[2]) + ")"));
+    const auto push_entries = [&](const char* label, const std::vector<ManifestEntry>& entries) {
+        result.log.push_back(log_line(LogLevel::Info, std::string(label) + " (" + std::to_string(entries.size()) + "):"));
+        for (const ManifestEntry& entry : entries) {
+            result.log.push_back(log_line(LogLevel::Info, "  " + entry.role + " " + entry.path + " sha256=" +
+                                                              entry.sha256 + " bytes=" +
+                                                              std::to_string(entry.bytes)));
+        }
+    };
+    push_entries("inputs", manifest.inputs);
+    push_entries("outputs", manifest.outputs);
+    result.log.push_back(log_line(LogLevel::Info, "operators (" + std::to_string(manifest.operators.size()) +
+                                                      "): " + operators_text(manifest.operators)));
+    if (!manifest.generated_at_utc.empty()) {
+        result.log.push_back(log_line(LogLevel::Info, "generated_at_utc " + manifest.generated_at_utc +
+                                                          " (human-facing; excluded from determinism checks)"));
+    }
+    result.log.push_back(log_line(LogLevel::Info, "warnings (" + std::to_string(warnings.size()) + ")"));
+    for (const std::string& warning : warnings) {
+        result.log.push_back(log_line(LogLevel::Warn, warning));
+    }
+}
+
+// 失败：人读行一律进 stderr；text 模式再进 stdout 的 log，json 模式下 stdout 只留一份 JSON。
+void push_fail(OperatorResult& result, bool json_mode, const std::string& message) {
+    std::cerr << log_line(LogLevel::Fail, message) << std::endl;
+    if (!json_mode) result.log.push_back(log_line(LogLevel::Fail, message));
+    result.ok = false;
+}
+
+void push_json_failure(OperatorResult& result, const std::string& mode, const std::string& message) {
+    result.log.push_back("{\"schema\":\"mmdm.report/1\",\"mode\":" + json::quote(mode) +
+                         ",\"ok\":false,\"error\":" + json::quote(message) + "}");
+}
+
+}  // namespace
+
+Operator make_report_operator() {
+    Operator op;
+    op.name = "report";
+    op.summary = "summarize / verify / write a manifest.json (determinism and traceability for a bake)";
+    op.params = {
+        {"manifest", false, true, "print a human-readable summary of this manifest.json"},
+        {"verify", false, true,
+         "re-hash every input/output of this manifest.json; any mismatch -> non-zero exit code"},
+        {"write-manifest", false, true,
+         "write a manifest.json describing --inputs/--outputs (CLI front end for report/manifest.h; "
+         "tickets 06/07 call the C++ API directly)"},
+        {"format", false, true, "text (default) or json"},
+        {"inputs", false, true, "role=path[,role=path...] input artifacts to record"},
+        {"outputs", false, true, "role=path[,role=path...] output artifacts to record"},
+        {"profile", false, true, "physics profile file; its sha256 goes into the manifest (required by --write-manifest)"},
+        {"profile-name", false, true, "profile name (default: the profile file name without extension)"},
+        {"profile-version", false, true, "profile version, integer >= 1 (default 1)"},
+        {"substeps", false, true, "physics substeps per frame (default 1)"},
+        {"gravity", false, true, "gravity vector x,y,z (default 0,-98,0)"},
+        {"fps", false, true, "timeline fps (default 30)"},
+        {"start", false, true, "first frame (default 0)"},
+        {"end", false, true, "last frame, inclusive (required by --write-manifest)"},
+        {"operators", false, true, "comma-separated operator names to record in the manifest"},
+        {"stamp", false, true,
+         "1 = also write generated_at_utc (human-facing; never part of determinism checks), 0 = default"},
+    };
+    op.execute = [](const Params& params) -> OperatorResult {
+        OperatorResult result;
+
+        const auto get = [&params](const char* key) -> std::string {
+            const auto it = params.find(key);
+            return it == params.end() ? std::string() : it->second;
+        };
+        const auto has = [&params](const char* key) {
+            const auto it = params.find(key);
+            return it != params.end() && !it->second.empty();
+        };
+
+        std::string format = "text";
+        if (has("format")) format = get("format");
+        if (format != "text" && format != "json") {
+            push_fail(result, false, "unknown --format '" + format + "': expected text or json");
+            return result;
+        }
+        const bool json_mode = format == "json";
+
+        std::vector<std::string> modes;
+        if (has("manifest")) modes.push_back("manifest");
+        if (has("verify")) modes.push_back("verify");
+        if (has("write-manifest")) modes.push_back("write-manifest");
+        if (modes.size() != 1) {
+            const std::string message =
+                "report needs exactly one of --manifest <path>, --verify <path>, --write-manifest <path> (got " +
+                std::to_string(modes.size()) + ")";
+            push_fail(result, json_mode, message);
+            if (json_mode) push_json_failure(result, modes.empty() ? "none" : modes.front(), message);
+            return result;
+        }
+        const std::string mode = modes.front();
+
+        // ------------------------------------------------------------------
+        // --manifest <path>：人类可读摘要（只读；哈希校验是 --verify 的活）
+        // ------------------------------------------------------------------
+        if (mode == "manifest") {
+            const std::string path = get("manifest");
+            Manifest manifest;
+            std::string error;
+            if (!read_manifest(path, &manifest, &error)) {
+                push_fail(result, json_mode, error);
+                if (json_mode) push_json_failure(result, mode, error);
+                return result;
+            }
+            const std::vector<std::string> warnings = collect_warnings(path, manifest);
+            if (json_mode) {
+                std::string manifest_text = manifest_json(manifest, false);
+                while (!manifest_text.empty() &&
+                       (manifest_text.back() == '\n' || manifest_text.back() == '\r')) {
+                    manifest_text.pop_back();
+                }
+                std::string output = "{\"schema\":\"mmdm.report/1\",\"mode\":\"manifest\",\"ok\":true,\"manifest_path\":" +
+                                     json::quote(path) + ",\"warning_count\":" +
+                                     json::integer(static_cast<long long>(warnings.size())) + ",\"warnings\":[";
+                for (std::size_t i = 0; i < warnings.size(); ++i) {
+                    if (i != 0) output += ",";
+                    output += json::quote(warnings[i]);
+                }
+                output += "],\"manifest\":" + manifest_text + "}";
+                result.log.push_back(output);
+            } else {
+                push_summary_text(result, path, manifest, warnings);
+                char buffer[256];
+                std::snprintf(buffer, sizeof(buffer), "report: manifest %s summarized (inputs %zu, outputs %zu, warnings %zu)",
+                              path.c_str(), manifest.inputs.size(), manifest.outputs.size(), warnings.size());
+                result.log.push_back(log_line(LogLevel::Ok, buffer));
+            }
+            result.ok = true;
+            return result;
+        }
+
+        // ------------------------------------------------------------------
+        // --verify <path>：逐条重算 sha256 与字节数
+        // ------------------------------------------------------------------
+        if (mode == "verify") {
+            const std::string path = get("verify");
+            Manifest manifest;
+            std::string error;
+            if (!read_manifest(path, &manifest, &error)) {
+                push_fail(result, json_mode, error);
+                if (json_mode) push_json_failure(result, mode, error);
+                return result;
+            }
+            const std::size_t total = manifest.inputs.size() + manifest.outputs.size();
+            std::vector<VerifyIssue> issues;
+            const bool ok = verify_manifest(path, &issues, &error);
+            if (json_mode) {
+                std::string output = "{\"schema\":\"mmdm.report/1\",\"mode\":\"verify\",\"ok\":" +
+                                     std::string(ok ? "true" : "false") + ",\"manifest_path\":" + json::quote(path) +
+                                     ",\"entries_checked\":" + json::integer(static_cast<long long>(total)) +
+                                     ",\"entries_failed\":" + json::integer(static_cast<long long>(issues.size())) +
+                                     ",\"problems\":[";
+                for (std::size_t i = 0; i < issues.size(); ++i) {
+                    if (i != 0) output += ",";
+                    output += "{\"entry\":" + json::quote(issues[i].entry) + ",\"role\":" + json::quote(issues[i].role) +
+                              ",\"path\":" + json::quote(issues[i].path) + ",\"message\":" +
+                              json::quote(issues[i].message) + "}";
+                }
+                output += "]}";
+                result.log.push_back(output);
+                if (!ok) std::cerr << log_line(LogLevel::Fail, error) << std::endl;
+            } else {
+                result.log.push_back(log_line(LogLevel::Info, "verify manifest " + path + ": " + std::to_string(total) +
+                                                                  " entries (" + std::to_string(manifest.inputs.size()) +
+                                                                  " inputs, " + std::to_string(manifest.outputs.size()) +
+                                                                  " outputs)"));
+                if (ok) {
+                    result.log.push_back(log_line(LogLevel::Ok, "report --verify: all sha256 digests and byte counts match"));
+                } else {
+                    result.log.push_back(log_line(LogLevel::Fail, error));
+                    for (const VerifyIssue& issue : issues) {
+                        result.log.push_back(log_line(LogLevel::Fail, issue.entry + " role=" + issue.role + " " +
+                                                                         issue.path + ": " + issue.message));
+                    }
+                    std::cerr << log_line(LogLevel::Fail, error) << std::endl;
+                }
+            }
+            result.ok = ok;
+            return result;
+        }
+
+        // ------------------------------------------------------------------
+        // --write-manifest <out.json>
+        // ------------------------------------------------------------------
+        const std::string path = get("write-manifest");
+        Manifest manifest;
+        // 工具自称与版本都取自顶层 CMakeLists.txt 的 project(MikuMikuDream VERSION 0.1.0)：
+        // manifest 记录的是"谁产生了这份产物"，两边各写各的名字就会漂（plan §6.1 硬要求 5）。
+        manifest.tool.name = kToolName;
+        manifest.tool.version = MMDM_VERSION;
+        manifest.tool.build_kind = build_kind_text();
+        manifest.bullet.version = "2.76";
+        manifest.bullet.bt_bullet_version = BT_BULLET_VERSION;
+
+        const auto reject = [&](const std::string& message) {
+            push_fail(result, json_mode, message);
+            if (json_mode) push_json_failure(result, mode, message);
+        };
+
+        double fps = 30.0;
+        if (has("fps") && !parse_double_text(get("fps"), &fps)) {
+            reject("--fps expects a number, got '" + get("fps") + "'");
+            return result;
+        }
+        if (!(fps > 0.0)) {
+            reject("--fps must be positive");
+            return result;
+        }
+        long long start = 0;
+        if (has("start") && !parse_int_text(get("start"), &start)) {
+            reject("--start expects an integer, got '" + get("start") + "'");
+            return result;
+        }
+        if (!has("end")) {
+            reject("--write-manifest requires --end <last frame>");
+            return result;
+        }
+        long long end = 0;
+        if (!parse_int_text(get("end"), &end)) {
+            reject("--end expects an integer, got '" + get("end") + "'");
+            return result;
+        }
+        if (end < start) {
+            reject("--end (" + std::to_string(end) + ") must not be smaller than --start (" + std::to_string(start) + ")");
+            return result;
+        }
+        manifest.conventions.fps = fps;
+        manifest.timeline.fps = fps;
+        manifest.timeline.start = start;
+        manifest.timeline.end = end;
+        manifest.timeline.frames = end - start + 1;
+
+        if (!has("profile")) {
+            reject("--write-manifest requires --profile <file> (name + version + sha256 are what makes a bake reproducible)");
+            return result;
+        }
+        const std::string profile_path = get("profile");
+        std::string hash_error;
+        manifest.physics.profile_sha256 = sha256_file(profile_path, &hash_error);
+        if (manifest.physics.profile_sha256.empty()) {
+            reject("cannot hash --profile " + profile_path + ": " + hash_error);
+            return result;
+        }
+        manifest.physics.profile_name = has("profile-name") ? get("profile-name") : std::string();
+        if (manifest.physics.profile_name.empty()) {
+            const std::size_t slash = profile_path.find_last_of("/\\");
+            const std::string file = slash == std::string::npos ? profile_path : profile_path.substr(slash + 1);
+            const std::size_t dot = file.find_last_of('.');
+            manifest.physics.profile_name = dot == std::string::npos ? file : file.substr(0, dot);
+        }
+        manifest.physics.profile_version = 1;
+        if (has("profile-version") && !parse_int_text(get("profile-version"), &manifest.physics.profile_version)) {
+            reject("--profile-version expects an integer, got '" + get("profile-version") + "'");
+            return result;
+        }
+        manifest.physics.substeps = 1;
+        if (has("substeps")) {
+            long long substeps = 0;
+            if (!parse_int_text(get("substeps"), &substeps)) {
+                reject("--substeps expects an integer, got '" + get("substeps") + "'");
+                return result;
+            }
+            manifest.physics.substeps = static_cast<int>(substeps);
+        }
+        if (has("gravity")) {
+            const std::vector<std::string> parts = split_csv(get("gravity"));
+            if (parts.size() != 3) {
+                reject("--gravity expects x,y,z, got '" + get("gravity") + "'");
+                return result;
+            }
+            for (std::size_t i = 0; i < 3; ++i) {
+                if (!parse_double_text(parts[i], &manifest.physics.gravity[i])) {
+                    reject("--gravity expects x,y,z, got '" + get("gravity") + "'");
+                    return result;
+                }
+            }
+        }
+
+        std::string entry_error;
+        if (has("inputs") && !parse_artifacts(get("inputs"), "inputs", &manifest.inputs, &entry_error)) {
+            reject(entry_error);
+            return result;
+        }
+        if (has("outputs") && !parse_artifacts(get("outputs"), "outputs", &manifest.outputs, &entry_error)) {
+            reject(entry_error);
+            return result;
+        }
+        if (has("operators")) {
+            for (const std::string& name : split_csv(get("operators"))) {
+                ManifestOperator entry;
+                entry.name = name;
+                manifest.operators.push_back(entry);
+            }
+        }
+
+        bool stamp = false;
+        if (has("stamp") && !parse_bool_text(get("stamp"), &stamp)) {
+            reject("--stamp expects 1 or 0, got '" + get("stamp") + "'");
+            return result;
+        }
+        if (stamp) manifest.generated_at_utc = utc_now_iso8601();
+
+        std::string write_error;
+        if (!write_manifest(path, manifest, stamp, &write_error)) {
+            reject("cannot write manifest '" + path + "': " + write_error);
+            return result;
+        }
+        long long written_bytes = 0;
+        std::string stat_error;
+        file_bytes(path, &written_bytes, &stat_error);
+        std::string digest_error;
+        const std::string digest = sha256_file(path, &digest_error);
+
+        if (json_mode) {
+            result.log.push_back("{\"schema\":\"mmdm.report/1\",\"mode\":\"write-manifest\",\"ok\":true,"
+                                 "\"manifest_path\":" + json::quote(path) + ",\"manifest_bytes\":" +
+                                 json::integer(written_bytes) + ",\"manifest_sha256\":" + json::quote(digest) +
+                                 ",\"inputs\":" + json::integer(static_cast<long long>(manifest.inputs.size())) +
+                                 ",\"outputs\":" + json::integer(static_cast<long long>(manifest.outputs.size())) +
+                                 ",\"stamped\":" + (stamp ? "true" : "false") + "}");
+        } else {
+            char buffer[512];
+            std::snprintf(buffer, sizeof(buffer), "report: wrote manifest %s (%lld bytes, inputs %zu, outputs %zu%s)",
+                          path.c_str(), written_bytes, manifest.inputs.size(), manifest.outputs.size(),
+                          stamp ? ", stamped" : "");
+            result.log.push_back(log_line(LogLevel::Ok, buffer));
+        }
+        result.ok = true;
+        return result;
+    };
+    return op;
+}
+
+}  // namespace mmdm
+
+namespace {
+const bool k_report_registered = mmdm::add_operator(mmdm::make_report_operator());
+}  // namespace
