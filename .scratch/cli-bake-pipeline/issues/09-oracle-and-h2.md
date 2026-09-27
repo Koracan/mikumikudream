@@ -129,27 +129,52 @@
 | 骨名对不上且没给 `--key idx` | **2** | 数据错误 | 不静默 |
 | `--shift -1` 对齐帧号 +1 的 oracle | **0** | `PASS` | 61 帧全对齐 |
 
-### 实测：合成对照六组（负向自证的硬证据）
+### 实测：合成对照六组（表 A，负向自证的硬证据）
 
-基准是**我们自己的** dump（`assets/oracle/synthetic/chain-hang.dump_bones.jsonl`，
+结构模板是**我们自己的** dump（`assets/oracle/synthetic/chain-hang.dump_bones.jsonl`，
 来自 t04 分支 `393bb53015035dcbb2a45880f91029e30460a43a` 的 `mmdm.exe dump_bones`，
 427 个采样 = 61 帧 × 7 骨，sha256 `54cf2608b6b65b26d3c3e631c43e06382474ced7d871dd65966fdbd1fe546213`）。
 `scripts/h2_make_fake_oracle.py` 只把末端骨 `リンク4` 的 y 平移换成
 `首帧值 + A·amp_scale·exp(-t/(T·tau_scale))·sin(2πF·freq_scale·t)`（A=0.6, T=1.5s, F=1.0Hz, 30fps, 帧 0..60），
-于是三条判据的期望比值**就是**三个乘数：
+于是三条判据的期望比值**就是**三个乘数。
 
-| 组 | 注入乘数 (amp/tau/freq) | 振幅比值 | τ 比值 | 主频比值 | 判定 | rc |
-|---|---|---|---|---|---|---|
-| identity | 1 / 1 / 1 | 1.000 | 1.000 | 1.000 | 3 PASS | 0 |
-| amp-10pct | **1.1** / 1 / 1 | **1.100** | 1.000 | 1.000 | 3 PASS | 0 |
-| amp-50pct | **1.5** / 1 / 1 | **1.500** | 1.000 | 1.000 | **振幅 FAIL** | 1 |
-| tau-x1.2 | 1 / **1.2** / 1 | 1.051 | **1.207** | 1.000 | 3 PASS | 0 |
-| tau-x2.0 | 1 / **2.0** / 1 | 1.163 | **2.063** | 1.000 | **τ FAIL** | 1 |
-| freq-x5 | 1 / 1 / **5.0** | 1.122 | 0.935 | **5.000** | **主频 FAIL** | 1 |
+> **★ 措辞更正（响应集成方复核）★ 下表这六组的 `ours` 侧也是合成信号**
+> （`control-ours.jsonl`，与各 oracle 由**同一个**生成器、**同一组**参数产出），
+> 也就是「生成器 vs 它自己」；那份真实 dump 在这些组里**只当结构模板**（帧数/骨名/其余骨骼）。
+> 所以 `identity` 那一行的 1.000/1.000/1.000 **不是**"我们的数据通过了这三条"，
+> 这张表证明的是**比较器的机制**。真数据当 `ours` 的那一组单列在**表 B**。
 
-完整机器可读证据在 `assets/oracle/synthetic/control-results.json`（每组的三条判据实测值、比值、
-阈值、判定、rc 都在里面，可直接阅读）。`tests/test_09_oracle.py::test_six_control_groups`
+| 组（表 A：合成 ours） | 这张表在比什么 | 注入乘数 (amp/tau/freq) | 振幅比值 | τ 比值 | 主频比值 | 判定 | rc |
+|---|---|---|---|---|---|---|---|
+| `identity`（生成器自洽） | 合成 ours **vs 它自己** | 1 / 1 / 1 | 1.000 | 1.000 | 1.000 | 3 PASS | 0 |
+| `amp-10pct` | 合成 ours vs 振幅 ×1.1 | **1.1** / 1 / 1 | **1.100** | 1.000 | 1.000 | 3 PASS | 0 |
+| `amp-50pct` | 合成 ours vs 振幅 ×1.5 | **1.5** / 1 / 1 | **1.500** | 1.000 | 1.000 | **振幅 FAIL** | 1 |
+| `tau-x1.2` | 合成 ours vs τ ×1.2 | 1 / **1.2** / 1 | 1.051 | **1.207** | 1.000 | 3 PASS | 0 |
+| `tau-x2.0` | 合成 ours vs τ ×2.0 | 1 / **2.0** / 1 | 1.163 | **2.063** | 1.000 | **τ FAIL** | 1 |
+| `freq-x5` | 合成 ours vs 主频 ×5 | 1 / 1 / **5.0** | 1.122 | 0.935 | **5.000** | **主频 FAIL** | 1 |
+
+完整机器可读证据在 `assets/oracle/synthetic/control-results.json`（这六组在 `groups` 里，
+每条判据的实测值、比值、阈值、判定、rc 都有；文件顶部还有一个 `warning` 字段专门提醒
+"ours 侧是合成的"）。`tests/test_09_oracle.py::test_six_control_groups`
 每次跑测试都会把这六组重算一遍并断言判定与比值，所以这六组数字不是一次性贴图。
+
+### 实测：表 B —— **真数据当 `ours`**（诚实状态锁，新增）
+
+    "$P" scripts/h2_compare.py --ours assets/oracle/synthetic/chain-hang.dump_bones.jsonl \
+         --oracle assets/oracle/synthetic/control-ours.jsonl --bone リンク4 --axis y --json h2.json
+
+| ours | oracle | 振幅比值 | τ 比值 | 主频比值 | 判定 | rc |
+|---|---|---|---|---|---|---|
+| **真实 dump**（票 04 的 FK 轨迹） | 合成衰减信号 | 1.079（PASS） | `null`（ours 侧 not_measurable：包络**在长**，斜率 b = +0.9868）→ **FAIL** | **2.125** → **FAIL** | **FAIL**（1 PASS / 2 FAIL） | **1** |
+
+**为什么这一组必须 FAIL、而且不该被"修好"**：这份真实 dump 产生时**集成构建的物理还是空实现**
+（`eval.physics_not_advanced`），它是**票 04 的 FK 轨迹**——包络单调上升（τ 因此不可测）、
+没有物理振荡（主频对不上）。一句话：**票 05 的物理合进集成之前，H2 不可能 PASS，也不该 PASS。**
+票 05 落地后请重跑这一组；那时若**仍然** FAIL，才说明我们的物理真的与真实 MMD 差着量级。
+
+这一组被 `tests/test_09_oracle.py::test_real_dump_as_ours_fails_until_physics_lands` **锁成断言**
+（断言里写清了"这是我们**当前**的诚实状态 + 票 05 落地后重跑"），目的就是**防止以后有人拿表 A 的
+合成对照当成"我们的物理通过了 H2"**。同一条测试还断言合成 ours 与真实 dump 的 sha256 不同。
 
 ### t09a4：票 08 的报告怎么消费 `h2.json`（只定义接口，**没碰** `src/report/**`）
 
@@ -186,16 +211,22 @@
     "$P" scripts/h2_compare.py --ours assets/oracle/synthetic/control-ours.jsonl ; echo rc=$?   # 缺 oracle -> rc=3
     "$P" scripts/h2_compare.py --ours ...ours --oracle ...identity --json h2.json ; echo rc=$?  # -> rc=0
     "$P" scripts/h2_compare.py --ours ...ours --oracle ...amp-50pct --json h2.json ; echo rc=$? # -> rc=1
-    # 3) 六组合成对照（生成 + 判定；见 assets/oracle/README.md 的复现命令）
+    # 3) 表 B：真数据当 ours —— 现在**必须** rc=1（票 05 合入前不该 PASS）
+    "$P" scripts/h2_compare.py --ours assets/oracle/synthetic/chain-hang.dump_bones.jsonl \
+         --oracle assets/oracle/synthetic/control-ours.jsonl --bone リンク4 --axis y --json h2.json
+    echo rc=$?                                                                  # -> rc=1
+    # 4) 六组合成对照 + 表 B 的断言（生成 + 判定；见 assets/oracle/README.md 的复现命令）
     "$P" -m unittest discover -s tests -p 'test_09_oracle.py' -t tests -v
-    # 4) 全量回归
+    # 5) 全量回归
     cmd //c tools\test.bat
 
-实测：`test_09_oracle.py` **13 个用例全绿**。全量 `tools\test.bat` 的结果见下一条 Comments。
+实测（第一轮，集成 HEAD `5179026`）：`test_09_oracle.py` **13 个用例全绿**；
+第二轮（本轮增补表 B 之后）**14 个用例全绿**，见文末「第二轮：响应集成方复核」。
+全量 `tools\test.bat` 的结果见下一条 Comments。
 
-**`cmd //c tools\test.bat` 实测（本段改动的回归证据）**：构建通过，
+**`cmd //c tools\test.bat` 实测（第一轮，集成 HEAD `5179026`）**：构建通过，
 `Ran 88 tests ... OK` / `[OK] 88 个用例全部通过` / `[OK] tests` / `RC=0`
-—— 现有用例继续全绿，其中 `test_09_oracle` 的 13 个新用例也在里面。
+；第二轮在集成 HEAD `d0a44eb` 上重跑，见文末。
 本段只新增 `scripts/**`、`assets/oracle/**`、`docs/mmd-oracle-refresh.md`、`tests/test_09_*`、
 `tests/fake_mmdbridge_for_tests/**`，**没有改任何源码目录、`src/report/**`、别人的 tools/tests、
 `assets/fixtures/**`、顶层 CMakeLists、`cmake/**`、`third_party/**`、`.dsh/vendor/**`**
@@ -209,3 +240,61 @@ pmx `02b08eee...f7c2`、vmd `6293cb57...70de`）。
 本行所在的票据更新是它的后继提交（只改这张票 + `assets/oracle/.gitattributes`）。
 `assets/oracle/.gitattributes` 里给 `*.jsonl/*.json/*.md` 打了 `-text`：oracle 资产是逐字节记账的（README 与 provenance 里有 sha256），`core.autocrlf=true` 会让新 checkout 的字节
 与记账值不符——和 `assets/fixtures/.gitattributes` 同一个理由。
+
+---
+
+### 第二轮：响应集成方复核（表 A 措辞更正 + 新增表 B「真数据当 ours」）
+
+集成方（tech lead）按票面命令复现六组时发现：拿**真实** dump 当 `ours` 对不上那张表，
+读 `tests/test_09_oracle.py` 才看出表 A 的 `ours` 侧也是**合成信号**
+（`control-ours.jsonl` 与各 oracle 由同一个生成器、同一组参数产出），
+`identity` 那行其实是「生成器 vs 它自己」。
+**这个意见是对的：第一轮的措辞会让人读成"我们的数据通过了这三条"。** 本轮按它的要求改：
+
+**1) 表 A 的措辞更正**（票 + `assets/oracle/README.md` + `synthetic/control-results.json` 三处同步）
+
+- 表头改成「表 A：这张表在比什么」，逐行写清；
+- `identity` 那行改名为「**生成器自洽（合成 ours vs 它自己）**」；
+- 表下加一句：**本表的 `ours` 侧同为合成信号**，那份真实 dump 在这些组里**只当结构模板**
+  （提供帧数/骨名/其余骨骼），所以这张表证明的是**比较器的机制**，不是"我们的物理通过了 H2"；
+- `control-results.json` 顶部新增 `warning` 字段（同样的话），每条记录新增 `label`，
+  逐条写明"在比什么"；`real_ours_group` 单列。
+
+**2) 新增表 B（第 7 组）：真数据当 `ours`** —— `--ours` = 真实的
+`synthetic/chain-hang.dump_bones.jsonl`（票 04 的 **FK 轨迹**），`--oracle` = 合成衰减信号
+（`control-ours.jsonl`）：
+
+| ours | oracle | 振幅比值 | τ 比值 | 主频比值 | 判定 | rc |
+|---|---|---|---|---|---|---|
+| **真实 dump** | 合成衰减信号 | 1.079（PASS） | `null`（ours 侧 not_measurable：包络**在长**，斜率 b = **+0.986754**）→ **FAIL** | **2.125** → **FAIL** | **FAIL**（1 PASS / 2 FAIL） | **1** |
+
+（与集成方复核给的数字一致；它报的斜率是 +0.9823、我这边默认 `--segments 6` 实测 +0.986754 ——
+这个斜率依赖分段数（5 段 0.97363 / 6 段 0.98675 / 7 段 0.998996），两者结论完全相同：b > 0 → τ 不可测。）
+
+**3) 把它锁成断言**：`tests/test_09_oracle.py::test_real_dump_as_ours_fails_until_physics_lands`
+
+- 断言 rc=1、`summary.verdict == "FAIL"`、`failed == 2`；
+- `amplitude` PASS 且比值 ≈ 1.079124；`decay_tau` FAIL 且 `ratio is None`、
+  reason 含 `not_measurable` 与 `不衰减`；`dominant_frequency` FAIL 且比值 ≈ 2.125
+  （ours 0.46875 Hz / oracle 0.996094 Hz）；
+- `inputs.ours.sha256` 必须等于那份**真实 dump** 的 sha256（证明 ours 侧真的是真数据）；
+- docstring 里写明：**这是我们当前的诚实状态**；**票 05 的物理合进集成之前，H2 不可能 PASS，
+  而且不该 PASS**；票 05 落地后请重跑这一组，那时若**仍然** FAIL 才说明我们的物理真的有问题，
+  届时再来改这个断言；
+- `test_six_control_groups` 结尾再加一条断言：**合成 ours 与真实 dump 的 sha256 必须不同**
+  —— 顺手防住"把表 A 当成真数据 PASS"这条歧路。
+
+**4) 文档同步**：`assets/oracle/README.md` 的合成对照一节拆成**表 A / 表 B**，
+表 B 附复现命令与"为什么这组必须 FAIL"；`docs/mmd-oracle-refresh.md` 不变
+（它的第 5 节已经写了"要拿物理轨迹得等票 05"）。
+
+**验收（第二轮，基于集成分支 `d0a44eb`）**
+
+- `cmd //c tools\test.bat`：**`Ran 117 tests ... OK` / `[OK] 117 个用例全部通过` / `RC=0`**
+  （集成方那边是 116，本轮新增表 B 的那个用例 → 117）。
+- `tests/test_09_oracle.py` **14 个用例全绿**；从版本库 checkout 的树（临时 worktree，用后即删）
+  复跑同样 14 绿，且 `chain-hang.dump_bones.jsonl` 的 sha256 与记账值一致。
+- 本轮 `git status` 只动了：这张票、`tests/test_09_oracle.py`、`assets/oracle/README.md`、
+  `assets/oracle/synthetic/control-results.json`。**没有**碰源码、`src/report/**`、
+  别人的 tools/tests、`assets/fixtures/**`、顶层 CMakeLists、`cmake/**`、`third_party/**`、
+  `.dsh/vendor/**`。

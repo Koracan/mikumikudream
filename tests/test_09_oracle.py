@@ -11,6 +11,7 @@ scripts/h2_compare.py、scripts/h2_make_fake_oracle.py，断言退出码、stdou
   * 用 assets/oracle/synthetic/ 里的结构基准 + scripts/h2_make_fake_oracle.py 造出
     参数已知的假 oracle，逐条验证三条判据的 PASS/FAIL 两支。
 """
+import hashlib
 import json
 import os
 import shutil
@@ -289,7 +290,6 @@ class H2CompareTest(unittest.TestCase):
         self.assertEqual(len(payload["inputs"]["ours"]["sha256"]), 64)
         self.assertEqual(len(payload["inputs"]["oracle"]["sha256"]), 64)
         ours_sha = payload["inputs"]["ours"]["sha256"]
-        import hashlib
         with open(self.ours, "rb") as handle:
             self.assertEqual(hashlib.sha256(handle.read()).hexdigest(), ours_sha)
         # 对齐与信号
@@ -321,6 +321,14 @@ class H2CompareTest(unittest.TestCase):
         self.assertAlmostEqual(ranges["dominant_frequency"][1], 2.0, places=9)
 
     def test_six_control_groups(self):
+        """六组合成对照。
+
+        ★ 措辞警告（别读错）★ 这六组的 **ours 侧也是合成的**（control-ours.jsonl 由同一个
+        生成器、同一组参数产出），也就是「生成器 vs 它自己」；那一份真实 dump
+        （chain-hang.dump_bones.jsonl）在这里只当**结构模板**（帧数/骨名/其余骨骼）。
+        所以这张表证明的是**比较器的机制**，**不是**"我们的物理通过了 H2"。
+        真数据当 ours 的那组见 test_real_dump_as_ours_fails_until_physics_lands。
+        """
         measured = {}
         for name, extra, expected, expected_rc in CONTROL_GROUPS:
             fake = os.path.join(self.work, "ctl-%s.jsonl" % name)
@@ -341,6 +349,57 @@ class H2CompareTest(unittest.TestCase):
         self.assertAlmostEqual(measured["tau-x1.2"]["decay_tau"], 1.2, delta=0.05)
         self.assertAlmostEqual(measured["tau-x2.0"]["decay_tau"], 2.0, delta=0.1)
         self.assertAlmostEqual(measured["freq-x5"]["dominant_frequency"], 5.0, places=2)
+        # 生成器自洽那一组的 ours 侧确实**不是**真实 dump —— 防止以后被当成"真数据 PASS"。
+        with open(self.ours, "rb") as handle:
+            synthetic_ours = hashlib.sha256(handle.read()).hexdigest()
+        with open(BASELINE, "rb") as handle:
+            real_ours = hashlib.sha256(handle.read()).hexdigest()
+        self.assertNotEqual(synthetic_ours, real_ours,
+                            "合成 ours 与真实 dump 必须是两个不同的文件（同构但不同源）")
+
+    def test_real_dump_as_ours_fails_until_physics_lands(self):
+        """★ 诚实状态锁：拿**真实数据**当 ours 侧时，现在的 H2 **必须 FAIL** ★
+
+        这一组的 ours 是**货真价实**的 `assets/oracle/synthetic/chain-hang.dump_bones.jsonl`
+        （票 04 的 `mmdm dump_bones` 产物），oracle 是上面那个合成衰减信号。实测：
+
+          * `decay_tau`：ours 侧 not_measurable（包络**在长**，拟合斜率 b ≈ +0.99 > 0）→ FAIL；
+          * `dominant_frequency`：ours 0.469 Hz vs oracle 0.996 Hz，比值 ≈ 2.125 → FAIL；
+          * `amplitude`：比值 ≈ 1.079 → PASS（这一条只是巧合地在容差内）。
+
+        原因不是 bug：集成分支到现在还没有票 05 的物理步进，这份 dump 是 **FK 轨迹**
+        （日志里有 `eval.physics_not_advanced`），包络单调上升、也没有物理振荡。
+        结论就是一句大白话：**票 05 合进集成之前，H2 不可能 PASS，而且不该 PASS。**
+
+        这个断言的作用是防止以后有人（包括我自己）拿 `synthetic/` 里的合成对照
+        当成"我们的物理通过了 H2"。**票 05 落地后请重跑这一组**：那时若仍然 FAIL，
+        才说明我们的物理真的与真实 MMD 差着量级，届时再来改这个断言（并在这里记一笔）。
+        """
+        out = os.path.join(self.work, "h2-real-ours.json")
+        proc = run(COMPARE, "--ours", BASELINE, "--oracle", self.ours, "--json", out,
+                   "--generated-at", "2026-01-01T00:00:00Z", *COMPARE_ARGS)
+        self.assertEqual(proc.returncode, 1,
+                         "真实数据当 ours 时现在必须 FAIL；stdout=%r stderr=%r"
+                         % (proc.stdout, proc.stderr))
+        payload = read_json(out)
+        self.assertIs(payload["h2_executed"], True, "这组是真的做了判定，不是 NOT_EXECUTED")
+        self.assertEqual(payload["summary"]["verdict"], "FAIL")
+        self.assertEqual(payload["summary"]["failed"], 2)
+        with open(BASELINE, "rb") as handle:
+            self.assertEqual(payload["inputs"]["ours"]["sha256"],
+                             hashlib.sha256(handle.read()).hexdigest(),
+                             "ours 侧必须真的是那份真实 dump")
+        by_id = {item["id"]: item for item in payload["criteria"]}
+        self.assertEqual(by_id["amplitude"]["verdict"], "PASS")
+        self.assertAlmostEqual(by_id["amplitude"]["ratio"], 1.07912, places=4)
+        self.assertEqual(by_id["decay_tau"]["verdict"], "FAIL")
+        self.assertIsNone(by_id["decay_tau"]["ratio"])
+        self.assertIn("not_measurable", by_id["decay_tau"]["reason"])
+        self.assertIn("不衰减", by_id["decay_tau"]["reason"])
+        self.assertEqual(by_id["dominant_frequency"]["verdict"], "FAIL")
+        self.assertAlmostEqual(by_id["dominant_frequency"]["ratio"], 2.125, places=3)
+        self.assertAlmostEqual(by_id["dominant_frequency"]["ours"], 0.46875, places=6)
+        self.assertAlmostEqual(by_id["dominant_frequency"]["oracle"], 0.996094, places=6)
 
     def test_key_idx_and_shift(self):
         # 骨名对不上（真实 MMD 与 PMX 原名的常见差异）时用 --key idx。
