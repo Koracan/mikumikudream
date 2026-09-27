@@ -9,7 +9,9 @@ add_library(mmdm_eval STATIC ${MMDM_EVAL_SOURCES})
 mmdm_apply_common_settings(mmdm_eval)
 
 # 求值要用场景模型（core）、PMX/VMD 读入与 JSON 转义（io）；算子靠静态初始化期注册，CLI 整档链接。
+# 票 05 之后 dump_bones 在给了 --profile 时要用真的物理 stepper（physics/physics_stepper_impl.h），
+# 所以再加一条 eval -> physics 的依赖（physics 只依赖 core/bullet，不反向依赖 eval，无环）。
 target_include_directories(mmdm_eval PUBLIC "${CMAKE_SOURCE_DIR}/src")
-target_link_libraries(mmdm_eval PUBLIC mmdm_core mmdm_io)
+target_link_libraries(mmdm_eval PUBLIC mmdm_core mmdm_io mmdm_physics)
 
 mmdm_register_module(eval)
