@@ -204,3 +204,8 @@
 **`assets/fixtures/**` 只读使用**：合成对照的结构基准由 `assets/fixtures/chain-hang.pmx/.vmd` 生成，
 没有改动它们（sha256 记在 `assets/oracle/README.md` 的记账表里：
 pmx `02b08eee...f7c2`、vmd `6293cb57...70de`）。
+
+**提交**：实现提交 `e80e6cb6b9d2973af1756933ea5225533b7cc358`（分支 `t09-oracle`）；
+本行所在的票据更新是它的后继提交（只改这张票 + `assets/oracle/.gitattributes`）。
+`assets/oracle/.gitattributes` 里给 `*.jsonl/*.json/*.md` 打了 `-text`：oracle 资产是逐字节记账的（README 与 provenance 里有 sha256），`core.autocrlf=true` 会让新 checkout 的字节
+与记账值不符——和 `assets/fixtures/.gitattributes` 同一个理由。
