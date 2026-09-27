@@ -373,7 +373,10 @@ Bullet 2.76 的 `applyDamping` 四条规则在 `btRigidBody.cpp:159-213`；附�
    - `src/io/pmx_file.h:216-223` 的 `PmxJointType` 与 PMX 规范**差一格**（Slider/Hinge 写成 5/6，规范是 4/5）→ 样机带错类型字节，`chain-hang` 的铰链字节 **6** 被 nanoem 归一成 -1，票 03 的"类型字节原样保留"在 6 上不成立；
    - **样机参数病态、验不出它该验的东西**（票 05 实测）：`single-joint-pendulum` **无静态锚点所以摆不起来**（整体落到 y=-1207.9）；`collision-pair` 两块相距 1.0 且各自被关节锁死 → **出厂位置碰不到**（票 05 得把 B 平移 -0.85 才撞上）；`chain-hang` 的弹簧刚度给在 **X 轴**而载荷在竖直方向 → 只有 ±0.01 线限位支撑，形成**粘滑极限环**（不会静止）。
    - 重生成样机 + manifest 后，票 05 的那几条"样机验不了"的测试应当能改成**真正验到**。
-3. **`THIRD_PARTY_NOTICES` 的 saba 条目 —— 与 ADR-0005 修订冲突，待 tech lead 裁决**（交接时不要静默丢弃）：
+3. ~~**`THIRD_PARTY_NOTICES` 的 saba 条目 —— 与 ADR-0005 修订冲突，待 tech lead 裁决**~~ **→ 已裁决：加回。**
+   落点：票 13（`.scratch/cli-bake-pipeline/issues/13-third-party-notices.md`，分支 `t-notices`，sha `b568efc`）；`THIRD_PARTY_NOTICES` 新增 **§5 saba — MIT（语义参考）**，ADR-0005 加第二修订段，ADR-0002 加补记。
+   **仍未收口**：`saba ↔ src/eval` 的**逐行/结构比对从未做过** → 票 13 的 §5 **刻意既不声称抄了、也不声称没抄**（只列三条能确定的事实）。要收口只能做那次比对，建议票号 `17-saba-vs-eval-derivation-audit`。
+   以下为原始记录（保留，便于追溯当初的冲突是怎么被识别的）：
    - ADR-0005 的 2026-09-28 修订把 saba 从 notices 里**移除**，理由是"saba = 外部测试 oracle，**未 vendored/未链接/未分发**"；
    - 但**我们的源码自己写着相反的话**（此处原样引用，未删改）：`src/eval/motion_sampler.h:4`「语义来源（剥掉 saba 的 InvZ 镜像后照搬语义，见 plan §10）」；
      `src/eval/motion_sampler.cpp:32`「saba 的 VMDBezier::FindBezierX：e = 1e-5 的二分（**VMDAnimation.cpp:77-99**）」；
