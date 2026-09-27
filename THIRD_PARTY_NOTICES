@@ -32,7 +32,7 @@
 | SPDX | `Zlib` |
 | 许可证文件（仓库内） | `third_party/bullet-2.76/LICENSE` —— zlib 正文（上游根 `LICENSE` 原样）<br>另有一版同义的 zlib 正文：`third_party/bullet-2.76/BulletLicense.txt` |
 | sha256 | `third_party/bullet-2.76/LICENSE` = `2a37da52f3f9134d50e5320f68854cfe2dea8708ff98336d08c60146d582eeb3`<br>`third_party/bullet-2.76/BulletLicense.txt` = `95ec743b1c2f071b207c5840d52ac44b9b0f2222eb814a6de6a10867e4bb6672` |
-| 打过补丁吗 | **零补丁**。理由与逐字节校验见 `third_party/bullet-2.76/README.md` 与 `tools/verify_bullet_vendor.py`（115 个 `.cpp` + 170 个 `.h` 对 tarball 逐字节一致）。 |
+| 打过补丁吗 | **零补丁**。理由见 `third_party/bullet-2.76/README.md`；逐字节校验由 `tools/verify_bullet_vendor.py` 执行。<br>写本文件时又独立复核过一次：**295 个文件（115 个 `.cpp` + 173 个 `.h` + 7 个构建 / Doxygen 文件）全部与 `bullet-2.76.tgz` 逐字节一致**，MISSING / DIFFER / EXTRA 全为 0。（`third_party/bullet-2.76/README.md` 里沿用的「170 个 `.h`」是旧数，实际 173。） |
 | vendored 范围 | `third_party/bullet-2.76/src/{LinearMath,BulletCollision,BulletDynamics}/**` + `src/` 根下 3 个头文件（`Bullet-C-Api.h`、`btBulletCollisionCommon.h`、`btBulletDynamicsCommon.h`）。<br>tarball 里的 `BulletSoftBody` / `BulletMultiThreaded` / `Extras` **没有** vendoring。 |
 | 链接方式 | 静态库 `bullet276`，115 个 `.cpp`（`third_party/bullet-2.76/CMakeLists.txt`） |
 | 额外条款 | **有**，见 §1.1（GIMPACT 是三方许可，我们选 zlib/libpng）。 |
@@ -329,7 +329,9 @@ ADR-0005 的原文要求 NOTICES「至少覆盖 saba（MIT）、MikuMikuFormats�
   （`saba_dump.exe`），**跑在我们仓库之外**，由 oracle 流程手工调用，**不随我们分发**
   （证据：`.scratch/cli-bake-pipeline/plan.md` §12、`.dsh/vendor/saba-harness/README.md`；
   前者在仓库里，后者在 gitignore 掉的 `.dsh/` 下）。本仓库**没有任何 saba 源码**
-  （`git ls-files` 无命中；`saba` 只出现在 ADR 与 `.scratch` 的说明文字里）。
+  （**仓库里没有任何 saba 源文件**，也没有任何 target 链接它。`git grep -il saba` 在代码里只命中
+  一条**注释** —— `src/core/scene.h:466` 引用 saba 的 `MMDPhysics.cpp` 作为重力常数 `-9.8*10` 的旁证；
+  其余命中都在 ADR 与 `.scratch/` 的说明文字里。）
   同理，「saba 内 vendored 的 glm / spdlog / sol2+lua / imgui / stb / tinyxfileloader」**一条也不用列** ——
   那些库只存在于 saba 自己的构建里，我们没有分发它们。
 - **MikuMikuFormats（CC0）—— 只读参考，不列。** 它**从未 vendor、从未链接**：只读参考的是
