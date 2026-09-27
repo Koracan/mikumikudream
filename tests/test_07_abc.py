@@ -107,6 +107,18 @@ class AbcSelftestTest(unittest.TestCase):
         self.assertTrue(all(0 <= i < n_verts for i in exp["face_indices"]), "面索引越界")
         self.assertGreaterEqual(len(counts), 12, "自检网格应该是个闭合体（几十个顶点/十几个面）")
 
+        # 绕向规则（plan §11 遗留风险①）：落盘的 abc_face_indices 必须是内部面顺序的**逐面反转**。
+        # 内部（MMD/PMX）约定是「(x,y,z) 读法下右手定则朝内」，ABC/Alembic 约定相反，所以写出器翻一次。
+        abc_faces = exp["abc_face_indices"]
+        self.assertEqual(len(abc_faces), len(exp["face_indices"]))
+        off = 0
+        for c in counts:
+            wrote = abc_faces[off:off + c]
+            authored = exp["face_indices"][off:off + c]
+            self.assertEqual(wrote, list(reversed(authored)),
+                             "abc_face_indices 不是逐面反转（绕向规则被改动过？）")
+            off += c
+
         # 闭合体：每条边正好出现两次且方向相反（拓扑闭合的硬条件）
         edges = {}
         off = 0

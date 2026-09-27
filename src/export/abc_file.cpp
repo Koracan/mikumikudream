@@ -89,6 +89,22 @@ bool validate(const AbcMeshSpec& spec, const std::vector<AbcMeshSample>& samples
 
 }  // namespace
 
+std::vector<int> abc_face_indices_from_internal(const AbcMeshSpec& spec) {
+    // 面绕向：内部（MMD/PMX）的面在 (x,y,z) 数值读法下右手定则朝内（从外面看顺时针）；
+    // ABC/Alembic 的 faceIndices 约定正好相反（从外面看逆时针）。**必须翻这一次**：
+    // 实测（tests/blender/abc_check.py，非对称闭合体 24 面）不翻时 Blender 侧 outward 0/24、
+    // 右手定则体积 -7.289834（法线朝内）；翻了以后 24/24、体积 +7.307170（朝外）。
+    std::vector<int> out;
+    out.reserve(spec.face_indices.size());
+    size_t offset = 0;
+    for (size_t f = 0; f < spec.face_vertex_counts.size(); ++f) {
+        const int n = spec.face_vertex_counts[f];
+        for (int c = n - 1; c >= 0; --c) out.push_back(spec.face_indices[offset + c]);
+        offset += static_cast<size_t>(n);
+    }
+    return out;
+}
+
 bool write_poly_mesh_abc(const std::string& path, const AbcMeshSpec& spec,
                          const std::vector<AbcMeshSample>& samples, std::string& error) {
     error.clear();
@@ -121,21 +137,9 @@ bool write_poly_mesh_abc(const std::string& path, const AbcMeshSpec& spec,
         // 固定拓扑：faceIndices / faceCounts 每帧都写同样的内容（reader 侧因此走 for_topology_check 的缓存路径）。
         std::vector<Abc::int32_t> face_counts(spec.face_vertex_counts.begin(), spec.face_vertex_counts.end());
 
-        // 面绕向：内部（MMD/PMX）的面是「从外面看逆时针」（左手系里的读法就是右手定则朝外）；
-        // ABC/Alembic 的 faceIndices 约定是「从外面看顺时针」，两者正好差一次反转。**必须在这里翻**：
-        // 实测（tests/blender/abc_check.py，非对称闭合体 24 面）不翻时 Blender 侧 outward 0/24、
-        // 右手定则体积为负（法线朝内），翻了以后 24/24 且体积为正。
-        std::vector<Abc::int32_t> face_indices;
-        face_indices.reserve(spec.face_indices.size());
-        {
-            size_t offset = 0;
-            for (size_t f = 0; f < spec.face_vertex_counts.size(); ++f) {
-                const int n = spec.face_vertex_counts[f];
-                for (int c = n - 1; c >= 0; --c)
-                    face_indices.push_back(static_cast<Abc::int32_t>(spec.face_indices[offset + c]));
-                offset += static_cast<size_t>(n);
-            }
-        }
+        // 面绕向见下面的 abc_face_indices_from_internal()：内部约定 -> ABC 约定要逐面反转一次。
+        const std::vector<int> internal_order = abc_face_indices_from_internal(spec);
+        std::vector<Abc::int32_t> face_indices(internal_order.begin(), internal_order.end());
         const Abc::Int32ArraySample face_counts_sample(&face_counts[0], face_counts.size());
         const Abc::Int32ArraySample face_indices_sample(&face_indices[0], face_indices.size());
 

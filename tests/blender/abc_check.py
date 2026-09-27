@@ -177,8 +177,9 @@ def main():
         if sum(pn[a] * (fc[a] - centroid[a]) for a in range(3)) > 0:
             normal_outward += 1
     vol = signed_volume(pts, faces_eval)
-    written_faces = [exp['face_indices'][i:i + len(f)]
-                     for i, f in zip(range(0, len(exp['face_indices']), 4), faces_eval)]
+    # exp['abc_face_indices'] = 真正写进 .abc 的顺序（内部约定已逐面反转）。
+    written_faces = [exp['abc_face_indices'][i:i + len(f)]
+                     for i, f in zip(range(0, len(exp['abc_face_indices']), 4), faces_eval)]
     report['winding'] = {
         'n_faces': len(faces_eval),
         'outward_faces': outward,
@@ -187,10 +188,15 @@ def main():
         'max_face_dot': max(dots),
         'signed_volume_rhs': vol,
         'blender_polygon_normal_outward_fraction': normal_outward / float(len(faces_eval)),
-        'blender_loop_equals_reversed_face_indices': all(
+        # Blender 的 Alembic 导入端会把每个 loop 反转一次（这才是 Alembic 的 CW-from-outside 约定
+        # 能被 Blender 读成朝外的原因），所以这里应该是 True。
+        'blender_loop_equals_reversed_abc_face_indices': all(
             list(reversed(b)) == o for b, o in zip(faces_eval, written_faces)),
-        'sample_pair': {'blender_polygon_0': faces_eval[0], 'written_face_0': written_faces[0]},
+        'sample_pair': {'blender_polygon_0': faces_eval[0], 'abc_face_0': written_faces[0]},
     }
+    check('blender loop order == reverse(abc faceIndices) (Alembic CW-from-outside)',
+          report['winding']['blender_loop_equals_reversed_abc_face_indices'],
+          'blender %s vs abc %s' % (faces_eval[0], written_faces[0]))
     check('closed body is wound outward in Blender (det = -1 mirror handled once)',
           outward == len(faces) and vol > 0,
           'outward %d/%d, signed volume %.6f' % (outward, len(faces), vol))

@@ -132,6 +132,12 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
     for (size_t i = 0; i < mesh.face_indices.size(); ++i) out << (i ? ", " : "") << mesh.face_indices[i];
     out << "],\n";
 
+    // 真正落进 .abc 的面顺序（内部约定 -> ABC 约定要逐面反转一次，见 abc_file.h 的「面绕向」）。
+    const std::vector<int> abc_faces = abc_face_indices_from_internal(spec);
+    out << "  \"abc_face_indices\": [";
+    for (size_t i = 0; i < abc_faces.size(); ++i) out << (i ? ", " : "") << abc_faces[i];
+    out << "],\n";
+
     // 写进 ABC 的坐标（= 内部坐标 (x, y, -z)），只给诊断用。
     out << "  \"abc_vertices_frame0\": [";
     for (size_t v = 0; v < samples[0].vertices.size(); ++v) {

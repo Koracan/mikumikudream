@@ -57,6 +57,11 @@ struct AbcMeshSpec {
     std::vector<int> face_indices;
 };
 
+// 把「内部（MMD/PMX）约定」的 face_indices 换成**写进 ABC 的顺序**（逐面反转，理由见上面的「面绕向」）。
+// 写出器内部用它；abc_selftest 也用它把「真正落盘的面顺序」dump 进期望 JSON，
+// 这样不需要 Blender 也能在 CLI 缝上断言绕向规则，且两处口径不会漂移。
+std::vector<int> abc_face_indices_from_internal(const AbcMeshSpec& spec);
+
 // 写一个固定拓扑的 OPolyMesh（无相机、无 Xform）。
 //
 // 成功返回 true；失败返回 false 并把**明确原因**写进 error（绝不会静默产出空/半截归档：
