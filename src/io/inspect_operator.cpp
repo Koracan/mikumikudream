@@ -9,6 +9,7 @@
 // 而 CLI 只会把 log 打到 stdout（src/cli/main.cpp:86）。
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
+#include "io/vmd_reader.h"
 #include "operators/registry.h"
 
 #include <cstdio>
@@ -71,6 +72,12 @@ std::string jcamera_keyframe(const CameraKeyframe& kf) {
     return "{\"frame\":" + jint(kf.frame) + ",\"look_at\":" + jvec3(kf.look_at) + ",\"angle\":" + jvec3(kf.angle) +
            ",\"distance\":" + json::number(kf.distance) + ",\"fov\":" + jint(kf.fov) +
            ",\"perspective\":" + jbool(kf.perspective) + "}";
+}
+
+std::string jcamera_list(const Motion& camera_motion) {
+    JsonList list;
+    for (const auto& keyframe : camera_motion.camera_keyframes) list.add(jcamera_keyframe(keyframe));
+    return list.str();
 }
 
 std::string jmotion(const Motion& motion) {
@@ -202,7 +209,7 @@ std::string jmodel(const ModelInstance& model, const LoadStats& stats) {
         joints.add("{\"index\":" + jint(static_cast<long long>(i)) + ",\"name\":" + json::quote(joint.name) +
                    ",\"name_en\":" + json::quote(joint.name_en) + ",\"rigid_body_a\":" + jint(joint.rigid_body_a) +
                    ",\"rigid_body_b\":" + jint(joint.rigid_body_b) + ",\"type\":" +
-                   json::quote(joint.type == JointType::Spring6Dof ? "spring-6dof" : "unknown") +
+                   json::quote(joint_type_name(joint.type)) + ",\"type_byte\":" + jint(joint.type_byte) +
                    ",\"origin\":" + jvec3(joint.origin) + ",\"orientation\":" + jvec3(joint.orientation) +
                    ",\"linear_lower_limit\":" + jvec3(joint.linear_lower_limit) + ",\"linear_upper_limit\":" +
                    jvec3(joint.linear_upper_limit) + ",\"angular_lower_limit\":" + jvec3(joint.angular_lower_limit) +
@@ -286,9 +293,9 @@ void text_dump(std::vector<std::string>& log, const ModelInstance& model) {
     }
     for (std::size_t i = 0; i < model.joints.size(); i++) {
         const Joint& joint = model.joints[i];
-        std::snprintf(buffer, sizeof(buffer), "joint[%zu] '%s' rigid_body_a=%d rigid_body_b=%d type=%s", i,
-                      joint.name.c_str(), joint.rigid_body_a, joint.rigid_body_b,
-                      joint.type == JointType::Spring6Dof ? "spring-6dof" : "unknown");
+        std::snprintf(buffer, sizeof(buffer), "joint[%zu] '%s' rigid_body_a=%d rigid_body_b=%d type=%s(%d)", i,
+                      joint.name.c_str(), joint.rigid_body_a, joint.rigid_body_b, joint_type_name(joint.type),
+                      joint.type_byte);
         log.push_back(log_line(LogLevel::Info, buffer));
     }
     for (const auto& morph : model.morphs) {
@@ -313,7 +320,7 @@ void text_dump(std::vector<std::string>& log, const ModelInstance& model) {
     }
 }
 
-void text_motion(std::vector<std::string>& log, const Motion& motion) {
+void text_motion(std::vector<std::string>& log, const Motion& motion, std::size_t camera_keyframes = 0) {
     if (motion.empty()) {
         log.push_back(log_line(LogLevel::Info, "motion: none (no --motion given)"));
         return;
@@ -323,7 +330,8 @@ void text_motion(std::vector<std::string>& log, const Motion& motion) {
                   "motion: bone tracks %zu (keyframes %zu) | morph tracks %zu (keyframes %zu) | camera keyframes %zu | "
                   "IK tracks %zu | max frame %d | target model '%s'",
                   motion.bone_tracks.size(), motion.bone_keyframe_count(), motion.morph_tracks.size(),
-                  motion.morph_keyframe_count(), motion.camera_keyframes.size(), motion.ik_tracks.size(),
+                  motion.morph_keyframe_count(),
+                  camera_keyframes != 0 ? camera_keyframes : motion.camera_keyframes.size(), motion.ik_tracks.size(),
                   motion.max_frame, motion.target_model_name.c_str());
     log.push_back(log_line(LogLevel::Info, buffer));
     for (const auto& track : motion.bone_tracks) {
@@ -387,14 +395,33 @@ Operator make_inspect_operator() {
             return fail("cannot read model '" + model_param->second + "': " + error);
         }
 
+        // 相机轨道属场景（CONTEXT.md），所以 VMD 读进来之后它落在场景一侧，不进模型实例的动作。
+        mmdm::Motion camera_motion;
+        bool has_motion = false;
+        MotionLoadStats motion_stats;
+        std::string motion_path;
+        if (const auto it = params.find("motion"); it != params.end() && !it->second.empty()) {
+            motion_path = it->second;
+            if (!load_motion_file(motion_path, model, camera_motion, error, &motion_stats)) {
+                return fail("cannot read motion '" + motion_path + "': " + error);
+            }
+            has_motion = true;
+        }
+        const FrameIndex last_frame = has_motion ? (model.motion.max_frame > camera_motion.max_frame
+                                                        ? model.motion.max_frame
+                                                        : camera_motion.max_frame)
+                                                 : 0;
+
         OperatorResult result;
         if (format == "json") {
             result.log.push_back("{\"schema\":\"mmdm.inspect/1\",\"models\":[" + jmodel(model, stats) +
                                  "],\"timeline\":{\"fps\":" + jint(kTimelineFPS) + ",\"start\":" +
-                                 jint(model.motion.max_frame == 0 ? 0 : 0) + ",\"end\":" +
-                                 jint(model.motion.max_frame) + ",\"frames\":" +
-                                 jint(model.motion.max_frame == 0 ? 0 : model.motion.max_frame + 1) +
-                                 "},\"warnings\":" + jwarnings(model.warnings) + "}");
+                                 jint(0) + ",\"end\":" + jint(has_motion ? last_frame : 0) + ",\"frames\":" +
+                                 jint(has_motion ? last_frame + 1 : 0) + "},\"motion_source\":" +
+                                 json::quote(motion_path) + ",\"camera\":{\"keyframe_count\":" +
+                                 jint(static_cast<long long>(camera_motion.camera_keyframes.size())) +
+                                 ",\"keyframes\":" + jcamera_list(camera_motion) + "},\"warnings\":" +
+                                 jwarnings(model.warnings) + "}");
         } else {
             result.log.push_back(log_line(LogLevel::Info, "inspecting model " + model_param->second));
             result.log.push_back(log_line(LogLevel::Info,
@@ -404,7 +431,22 @@ Operator make_inspect_operator() {
                                               std::to_string(static_cast<int>(stats.convert_ms)) + " ms"));
             text_counts(result.log, model);
             text_dump(result.log, model);
-            text_motion(result.log, model.motion);
+            text_motion(result.log, model.motion, camera_motion.camera_keyframes.size());
+            if (has_motion) {
+                char buffer[512];
+                std::snprintf(buffer, sizeof(buffer),
+                              "motion file '%s' parsed in %.1f ms (read %.1f ms) | camera keyframes %zu",
+                              motion_path.c_str(), motion_stats.total_ms(), motion_stats.read_ms,
+                              camera_motion.camera_keyframes.size());
+                result.log.push_back(log_line(LogLevel::Info, buffer));
+                for (const auto& keyframe : camera_motion.camera_keyframes) {
+                    std::snprintf(buffer, sizeof(buffer),
+                                  "camera_keyframe frame=%d distance=%.4g look_at=(%.4g,%.4g,%.4g) fov=%d",
+                                  static_cast<int>(keyframe.frame), keyframe.distance, keyframe.look_at.x,
+                                  keyframe.look_at.y, keyframe.look_at.z, keyframe.fov);
+                    result.log.push_back(log_line(LogLevel::Info, buffer));
+                }
+            }
             for (const auto& warning : model.warnings) {
                 result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
             }

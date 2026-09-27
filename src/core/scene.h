@@ -278,7 +278,17 @@ struct RigidBody {
     bool bone_relative_position = false;  // 位置合わせ（相对骨骼位置）—— PMX 的额外字节
 };
 
-enum class JointType { Unknown = -1, Spring6Dof = 0 };
+// PMX 的关节类型字节（0..5）。数值就是文件里的值，原样保留在 Joint::type_byte 里。
+enum class JointType {
+    Unknown = -1,
+    Spring6Dof = 0,   // 6DOF 弹簧（PMX 的常规关节）
+    Dof6 = 1,         // 6DOF
+    P2P = 2,
+    ConeTwist = 3,
+    Slider = 4,
+    Hinge = 5,
+};
+const char* joint_type_name(JointType type);
 
 struct Joint {
     std::string name, name_en;
@@ -289,6 +299,7 @@ struct Joint {
     Vec3 angular_lower_limit, angular_upper_limit;
     Vec3 linear_stiffness, angular_stiffness;
     JointType type = JointType::Unknown;
+    int type_byte = -1;   // 文件里的原始类型字节（读到的信息一个不丢；type 是它的语义解读）
 };
 
 // ---- 软体（PMX 2.1）----
@@ -319,11 +330,12 @@ struct SoftBody {
 
 // ---- 动作（CONTEXT.md：时间轴上按骨骼名与形态名索引的关键帧数据）----
 
-// VMD 的插值曲线是每条曲线 4 组 8 位量化参数（x1,y1,x2,y2）。
+// VMD 的插值曲线是每条曲线 4 组 8 位量化参数（x1,y1,x2,y2）—— MMD 的「贝塞尔插值」原样保存在这里，
+// **不在读入时采样**：求值（票 04）自己决定怎么用这 4 个控制参数。
+// (20,20,107,107) 是 MMD 的线性曲线（新建关键帧的默认值）。
 struct InterpolationCurve {
-    std::uint8_t x1 = 20, y1 = 20, x2 = 107, y2 = 107;   // MMD 默认（线性）
-    bool linear() const { return x1 == 20 && y1 == 20 && x2 == 107 && y2 == 107 && !quantized; }
-    bool quantized = false;                              // 读入时是否真的带了非默认参数
+    std::uint8_t x1 = 20, y1 = 20, x2 = 107, y2 = 107;
+    bool linear() const { return x1 == 20 && y1 == 20 && x2 == 107 && y2 == 107; }
 };
 
 struct BoneKeyframe {
@@ -449,7 +461,13 @@ struct SceneObject {
 // 共享物理世界（属场景，不属模型：不同模型实例的刚体在同一个世界里互相碰撞）。
 // 票 05 会往这里加物理 profile 类型与求解器设置；本票只放 MMD 的默认重力。
 struct PhysicsWorld {
-    Vec3 gravity{0.0f, -9.8f, 0.0f};
+    // MMD 单位下的重力是 **-98**（= -9.8 × 10）：MMD 的 1 单位 ≈ 8cm，物理重力按它的单位写成 9.8 * 10。
+    // 证据：① 我们自己的 physics_selftest 打印 gravity=(0, -98.0, 0) 且断言全绿（票 01）；
+    //       ② 参考实现 saba 的 MMDPhysics.cpp:  btVector3(0, -9.8f * 10.0f, 0)；
+    //       ③ 冒烟配方的注释写着 "MMD gravity convention"。
+    // 差 10 倍的默认值正是 ADR-0008 说最难定位的症状（表现为「物理稍微不对」），所以按 MMD 写死；
+    // 票 05 的物理 profile 可以覆盖它。
+    Vec3 gravity{0.0f, -98.0f, 0.0f};
 };
 
 struct Scene {
