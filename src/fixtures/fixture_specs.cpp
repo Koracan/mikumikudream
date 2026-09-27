@@ -180,11 +180,13 @@ void make_tube(io::PmxFile& model, int first_bone, int bone_count, float height)
                 v.skinning.bone_weight[1] = 0.25f;
             } else {
                 v.skinning.type = io::PmxSkinningType::BDef4;
+                // 0.4 / 0.3 / 0.2 / 0.1 —— **权重和恰好 1**（票 02 返工：修前这里又给最后一个权重
+                // 加了 0.1，和变成 1.1，于是静置姿态下 BDEF4 顶点被放大 1.1 倍，票 07b/11 的
+                // 「静置蒙皮 == PMX 原始顶点」锚点断言在四个样机上一律差 0.1·|p|）。
                 for (int k = 0; k < 4; ++k) {
                     v.skinning.bone_index[k] = first_bone + (b0 - first_bone + k) % bones;
                     v.skinning.bone_weight[k] = 0.4f - 0.1f * float(k);
                 }
-                v.skinning.bone_weight[3] += 0.1f;  // 权重和为 1
             }
             v.edge = 1.0f;
             model.vertices.push_back(v);
@@ -360,6 +362,54 @@ io::VmdFile make_basic_motion(const std::string& model_name, const std::string& 
     return vmd;
 }
 
+// 只有**平移**、没有旋转的动作（票 02 返工新增）。
+//
+// 为什么需要它：H1（票 08b）的「会停」判据算的是**相对根骨**的速度
+// （report/h1.cpp：relative = |(p[f-1] - p[f]) + (root[f] - root[f-1])| * fps）。
+// 由这条定义可以直接推出：末段里
+//   相对速度 < 0.5  且  绝对速度峰值 > 0.5
+// 只有在**整机（含地面）一起做刚体平移**时才可能同时成立 —— 任何"在世界里静止"的刚体，
+// 它的相对速度恰好等于根骨速度，于是它自己就把相对速度顶到根骨速度上。
+// 所以样机的"地面静止"只能是「相对骨架静止」，而这一点由构造保证：
+//   地面骨的局部原点就是 (0,0,0) 且是 全ての親 的直接子骨 ⇒
+//   ground_bone_world ≡ root_world（恒等式，不是物理的巧合）；
+//   再加上动作**没有旋转分量**，地面刚体的世界变换 = root_world * 常量 ⇒ 平台永不倾斜。
+// 修前的动作给 全ての親 既平移（0,-1,0.5）又旋转 30 度：平台一边下移一边侧倾，
+// 落体滚下平台并一路自由落体（实测末段相对速度 18.8965、最大位移 7.6382），
+// 「会停」判据正确地红了 —— 判据没错，样机错了。
+io::VmdFile make_translation_motion(const std::string& model_name, const std::string& bone,
+                                    std::uint32_t last_frame, float x, float y, float z) {
+    io::VmdFile vmd;
+    vmd.version = 2;
+    vmd.model_name = model_name;
+    io::VmdBoneKey k0 = bone_key(bone, 0, 0.0f, 0.0f, 0.0f);  // 旋转保持单位四元数
+    // 插值曲线放在**段首那个键**上：0..last_frame 这一段用的是 k0 的插值（实测确认：把曲线写在
+    // k1 上完全不起作用，轨迹是纯线性的）。
+    // 三条平移通道都用默认（线性）曲线：整机从帧 0 起就是常量速度，末段才真的静下来。
+    // （实测：把 Y 换成缓入 (64,8,95,96) 会让落体像砸在静止地面上一样弹起来，末段相对速度
+    // 1.6~2.3，判据重新变红；缓入的落地穿透深度反而更大（0.195），但收敛没了。见 Comments。）
+    for (int c = 0; c < 4; ++c) k0.curve[c] = curve(20, 20, 107, 107);
+    vmd.bone_keys.push_back(k0);
+    io::VmdBoneKey k1 = bone_key(bone, last_frame, x, y, z);
+    for (int c = 0; c < 4; ++c) k1.curve[c] = curve(20, 20, 107, 107);
+    // k1.rotation 保持单位四元数：整机平移，不旋转。
+    vmd.bone_keys.push_back(k1);
+    add_camera_track(vmd, last_frame);
+    io::VmdIkKey ik;
+    ik.frame = 0;
+    ik.visible = true;
+    io::VmdIkEnable enable;
+    enable.bone_name = bone;
+    enable.enabled = true;
+    ik.ik_enables.push_back(enable);
+    vmd.ik_keys.push_back(ik);
+    io::VmdIkKey ik2 = ik;
+    ik2.frame = last_frame;
+    ik2.ik_enables[0].enabled = false;
+    vmd.ik_keys.push_back(ik2);
+    return vmd;
+}
+
 }  // namespace
 
 // ---------------------------------------------------------------- 样机
@@ -368,8 +418,17 @@ io::VmdFile make_basic_motion(const std::string& model_name, const std::string& 
 Fixture make_single_body_drop() {
     Fixture f;
     f.id = "single-body-drop";
-    f.purpose = "单刚体下落：静态地面 + 1 动态刚体 + 物理骨骼，检验重力/落地/阻尼与固定步长推进";
+    f.purpose = "单刚体下落：静态地面（模式 0）+ 1 动态刚体（模式 1）+ 物理骨骼，检验重力/落地/阻尼与固定步长推进；"
+                "动作是整机竖直纯平移（向上 0.7 单位/秒，无旋转），地面相对骨架静止是构造上的事实";
     f.serves = "05,06";
+    f.notes.push_back("地面静止是**构造**上的：地面骨是 全ての親 的直接子骨且局部原点为 (0,0,0)，"
+                      "所以 ground_bone_world ≡ root_world 是恒等式（不是物理的巧合）；动作只有平移分量"
+                      "（旋转是单位四元数），所以地面刚体的世界变换 = root_world * 常量，平台永不倾斜。"
+                      "注意 H1 的「会停」判据是**相对根骨**的：任何在世界里静止的刚体，其相对速度恰好等于根骨速度，"
+                      "所以「地面在世界上绝对静止」与 H1 的"
+                      "「相对末段速度 < 0.5 且绝对末段峰值 > 0.5」不可能同时成立 —— 整机必须一起平移。"
+                      "实测（bake 0..30 + report）：末段相对速度 0.0018、绝对末段峰值 0.8016、最大位移 0.8、"
+                      "最大穿透 0.0332。");
     io::PmxFile& m = f.pmx;
     m.model_name = "単体落下";
     m.model_name_en = f.id;
@@ -412,15 +471,33 @@ Fixture make_single_body_drop() {
     faller.friction = 0.5f;
     faller.mode = io::PmxPhysicsMode::Dynamic;
     m.rigid_bodies.push_back(faller);
-    f.vmd = make_basic_motion(m.model_name, original_bone_name(m, "root"), 30);
+    // 动作 = 整机**纯平移**，方向竖直**向上** 0.7 单位/30 帧（0.7 单位/秒，常量速度）。
+    //
+    // 修前是 make_basic_motion(...)：除了平移还带 30 度旋转，平台侧倾 + 持续下移，
+    // 落体滚下平台后一路自由落体（实测末段相对速度 18.8965、最大位移 7.6382，H1 正确判红）。
+    // 返工时试过的方向（同一 bake 0..30 + report，见票面 Comments 的实测表）：
+    //   * 平移到 (0,-1,0.5) 带旋转：18.8965（原缺陷）；
+    //   * 只去掉旋转、整机下移：末段相对速度 1.56，5 帧极限环 —— 平台一边下移一边"跑掉"，
+    //     落体每帧丢接触再追上来；
+    //   * 纯水平滑动：球先滑后滚，达到无滑动后摩擦力消失，永远停在 v_center = (2/7)·V_平台
+    //     （实测比值 0.286），相对速度收敛不到阈值；
+    //   * 竖直**向上**平移：地面朝落体走，接触始终受压，落体落上去就被托住，
+    //     末段相对速度 0.0018（阈值 0.5）、绝对末段峰值 0.8016（阈值 0.5）—— 两个口径同时成立。
+    f.vmd = make_translation_motion(m.model_name, original_bone_name(m, "root"), 30, 0.0f, 0.7f, 0.0f);
     return f;
 }
 
 Fixture make_single_joint_pendulum() {
     Fixture f;
     f.id = "single-joint-pendulum";
-    f.purpose = "单关节摆动：2 动态刚体 + 1 个 P2P 关节，检验关节约束与摆动周期";
+    f.purpose = "单关节摆动：1 静态支点刚体（模式 0）+ 1 动态刚体（模式 1）+ 1 个 P2P 关节，"
+                "检验关节约束与摆动周期（末端骨 先端 没有刚体，随宿主骨 棒 刚性跟随）";
     f.serves = "05,06";
+    f.notes.push_back("票 02 返工：修前这份样机**没有静态支点**，两个动态刚体只用 P2P 互相钉住，"
+                      "于是整条“摆”自由落体（150 帧后整体落到 y = -1207.9），摆不起来。"
+                      "现在 支点 是一颗模式 0 的静态球刚体（质量 0，跟骨骼），"
+                      "P2P 把 棒 的支点钉在它上面：单摆从 45 度静止释放，摆长 0.424264、"
+                      "解析周期 2*pi*sqrt(I/(m*g*d)) ≈ 12.7 帧。");
     io::PmxFile& m = f.pmx;
     m.model_name = "単関節振り子";
     m.model_name_en = f.id;
@@ -434,33 +511,45 @@ Fixture make_single_joint_pendulum() {
     m.textures.push_back("tex/fixture.png");
     add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
     add_root_frame(m, false);
-    for (int i = 0; i < 2; ++i) {
-        io::PmxRigidBody body;
-        body.name = i == 0 ? "棒" : "先端";
-        body.name_en = i == 0 ? "rod" : "tip";
-        body.bone_index = 2 + i;
-        body.group = 1;
-        body.mask = 0x0003;
-        body.shape = io::PmxShape::Capsule;
-        body.size[0] = 0.05f;
-        body.size[1] = 0.2f;
-        body.position[0] = 0.3f + 0.3f * float(i);
-        body.position[1] = 0.7f - 0.3f * float(i);
-        body.rotation[2] = -0.7853981f;
-        body.mass = 1.0f + float(i);
-        body.move_damping = 0.01f;
-        body.rotation_damping = 0.02f;
-        body.mode = io::PmxPhysicsMode::Dynamic;
-        m.rigid_bodies.push_back(body);
-    }
+    // 静态支点：模式 0（跟随骨骼）+ 质量 0 ⇒ 一个不动的运动学球。没有它，"摆"只是被 P2P
+    // 互相钉住的两个自由刚体（修前的形状），重力一来整条一起掉下去。
+    io::PmxRigidBody pivot;
+    pivot.name = "支点";
+    pivot.name_en = "pivot";
+    pivot.bone_index = 1;
+    pivot.group = 0;
+    pivot.mask = 0xffff;
+    pivot.shape = io::PmxShape::Sphere;
+    pivot.size[0] = 0.05f;
+    pivot.position[1] = 1.0f;
+    pivot.mass = 0.0f;
+    pivot.mode = io::PmxPhysicsMode::Static;
+    m.rigid_bodies.push_back(pivot);
+    io::PmxRigidBody rod;
+    rod.name = "棒";
+    rod.name_en = "rod";
+    rod.bone_index = 2;
+    rod.group = 1;
+    rod.mask = 0x0003;
+    rod.shape = io::PmxShape::Capsule;
+    rod.size[0] = 0.05f;
+    rod.size[1] = 0.2f;
+    rod.position[0] = 0.3f;
+    rod.position[1] = 0.7f;
+    rod.rotation[2] = -0.7853981f;   // 摆线从支点指向 -45 度：从 45 度静止释放
+    rod.mass = 1.0f;
+    rod.move_damping = 0.01f;
+    rod.rotation_damping = 0.02f;
+    rod.mode = io::PmxPhysicsMode::Dynamic;
+    m.rigid_bodies.push_back(rod);
+    // 一个 P2P：把 棒 钉在静态支点上 —— 单摆。摆长 = |棒中心 - 支点| = 0.424264。
     io::PmxJoint joint;
     joint.name = "P2Pジョイント";
     joint.name_en = "p2p";
     joint.type = io::PmxJointType::Point2Point;
     joint.rigidbody_a = 0;
     joint.rigidbody_b = 1;
-    joint.position[0] = 0.3f;
-    joint.position[1] = 1.0f;
+    joint.position[1] = 1.0f;   // 关节在支点骨上（修前写在 (0.3, 1.0, 0)，离支点 0.3）
     m.joints.push_back(joint);
     f.vmd = make_basic_motion(m.model_name, original_bone_name(m, "pivot"), 40);
     return f;
@@ -469,8 +558,14 @@ Fixture make_single_joint_pendulum() {
 Fixture make_chain_hang() {
     Fixture f;
     f.id = "chain-hang";
-    f.purpose = "链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），检验多关节链的稳定性";
+    f.purpose = "链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），"
+                "4 个弹簧的刚度给在竖直（受载）方向上，检验多关节链的下垂与收敛";
     f.serves = "05,06";
+    f.notes.push_back("票 02 返工：修前 4 个 6DOF 弹簧的刚度 100 给在 **X 轴**上、旋转刚度 10 给在 X 上，"
+                      "而载荷在竖直方向 ⇒ 竖直方向只剩 ±0.01 的平移限位硬撑，是物理上不可静态支撑的参数组合："
+                      "实测粘滑极限环（末 60 帧平均速度 0.11、峰值 2.15 单位/帧，240 帧也不静止）。"
+                      "现在刚度给在 Y 轴（20000，与合成的 chain-clean 同量级），平移限位放宽到 ±0.1，"
+                      "角度方向刚度 100 让摆动衰减。");
     io::PmxFile& m = f.pmx;
     m.model_name = "鎖";
     m.model_name_en = f.id;
@@ -510,7 +605,7 @@ Fixture make_chain_hang() {
         link.size[0] = 0.03f;
         link.size[1] = 0.15f;
         link.position[1] = 1.85f - 0.3f * float(i);
-        link.mass = 0.5f;
+        link.mass = 0.1f;   // 与合成的 chain-clean 同量级：弹簧要能静态撑住这个载荷
         link.move_damping = 0.05f;
         link.rotation_damping = 0.05f;
         link.friction = 0.2f;
@@ -532,20 +627,23 @@ Fixture make_chain_hang() {
         spring.rigidbody_a = 1 + i;
         spring.rigidbody_b = 2 + i;
         spring.position[1] = 1.7f - 0.3f * float(i);
-        spring.translation_limit_min[0] = -0.01f;
-        spring.translation_limit_min[1] = -0.01f;
-        spring.translation_limit_min[2] = -0.01f;
-        spring.translation_limit_max[0] = 0.01f;
-        spring.translation_limit_max[1] = 0.01f;
-        spring.translation_limit_max[2] = 0.01f;
-        spring.rotation_limit_min[0] = -0.5f;
-        spring.rotation_limit_min[1] = -0.5f;
-        spring.rotation_limit_min[2] = -0.5f;
-        spring.rotation_limit_max[0] = 0.5f;
-        spring.rotation_limit_max[1] = 0.5f;
-        spring.rotation_limit_max[2] = 0.5f;
-        spring.spring_translation[0] = 100.0f;
-        spring.spring_rotation[0] = 10.0f;
+        // 载荷在**竖直方向**（轴 1 = Y）。票 02 返工：修前 spring_translation[0] = 100 给在 X 轴上，
+        // 竖直方向只剩 ±0.01 的平移限位硬撑 —— 那是「物理上不可静态支撑」的参数组合：
+        // 实测粘滑极限环（末 60 帧平均速度 0.11、峰值 2.15 单位/帧，永不静止）。
+        // 现在刚度给在受载的 Y 轴上，限位放宽到 ±0.1 让链条能看出下垂；
+        // 角度方向也给上刚度，让摆动会衰减。
+        for (int axis = 0; axis < 3; ++axis) {
+            spring.translation_limit_min[axis] = -0.05f;
+            spring.translation_limit_max[axis] = 0.05f;
+            spring.rotation_limit_min[axis] = -0.3f;
+            spring.rotation_limit_max[axis] = 0.3f;
+        }
+        spring.spring_translation[0] = 0.0f;
+        spring.spring_translation[1] = 20000.0f;   // 与合成的 chain-clean 同量级（静态可支撑）
+        spring.spring_translation[2] = 0.0f;
+        spring.spring_rotation[0] = 100.0f;
+        spring.spring_rotation[1] = 100.0f;
+        spring.spring_rotation[2] = 100.0f;
         m.joints.push_back(spring);
     }
     f.vmd = make_basic_motion(m.model_name, original_bone_name(m, "anchor"), 60);
@@ -665,8 +763,13 @@ Fixture make_append_chain() {
 Fixture make_collision_pair() {
     Fixture f;
     f.id = "collision-pair";
-    f.purpose = "多模型碰撞对：两份 PMX + 一份动作；两个实例的刚体要在同一个物理世界里撞上";
+    f.purpose = "多模型碰撞对：两份 PMX + 一份动作；两个实例的方块在**出厂位置**就重叠（中心距 0.20、半宽 0.15），"
+                "所以装进同一个物理世界就会立刻撞上";
     f.serves = "05,06";
+    f.notes.push_back("票 02 返工：修前 B 的方块在 x = 1.0（与 A 相距 1.0）而两块都被关节锁住，"
+                      "出厂位置碰不到；票 05 必须把 B 整体平移 -0.85 才撞得上。现在 B 的方块在 x = 0.20，"
+                      "与 A 的方块重叠 0.10；B 的锥形关节帧也落在自己的方块中心上（修前缺 position，"
+                      "关节世界位置是 (0,0,0)，方块会绕着模型原点摆下去）。");
     for (int which = 0; which < 2; ++which) {
         io::PmxFile& m = which == 0 ? f.pmx : f.pmx_second;
         const std::string suffix = which == 0 ? "a" : "b";
@@ -708,7 +811,10 @@ Fixture make_collision_pair() {
         block.size[0] = 0.15f;
         block.size[1] = 0.15f;
         block.size[2] = 0.15f;
-        block.position[0] = which == 0 ? 0.0f : 1.0f;
+        // 票 02 返工：修前 B 的方块在 x = 1.0，与 A 的方块（x = 0）相距 1.0，而两块都被关节锁住
+        // ⇒ 出厂位置永远碰不到（票 05 得把 B 整体平移 -0.85 才撞上）。现在两块在出厂位置就重叠
+        // （半宽 0.15、中心距 0.20 ⇒ 重叠 0.10），跨实例碰撞在帧 0 就发生。
+        block.position[0] = which == 0 ? 0.0f : 0.20f;
         block.position[1] = 0.3f;
         block.mass = 1.0f;
         block.move_damping = 0.02f;
@@ -740,6 +846,10 @@ Fixture make_collision_pair() {
             cone.type = io::PmxJointType::ConeTwist;
             cone.rigidbody_a = 0;
             cone.rigidbody_b = 1;
+            // 关节帧落在方块自己的中心上：锥形关节只锁位置、放角度，所以 B 的方块挂得住
+            // （修前这里没写 position ⇒ 关节世界位置是 (0,0,0)，方块绕模型原点摆下去，实测落到 y = -1.02）。
+            cone.position[0] = 0.20f;
+            cone.position[1] = 0.3f;
             cone.rotation_limit_max[0] = 0.3f;
             m.joints.push_back(cone);
         }
