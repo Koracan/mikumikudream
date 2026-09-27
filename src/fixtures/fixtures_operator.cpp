@@ -175,7 +175,54 @@ std::vector<MalformedFixture> make_malformed() {
         }
     }
 
-    // 3) VMD 声明的键数与实际字节不符。
+    // 3) 头部声明的索引宽度与实际字段宽度不一致（写侧一旦硬编码宽度就会造出这种文件）。
+    {
+        const std::vector<Fixture> fixtures = make_fixtures();
+        const io::PmxFile& source = fixtures[6].pmx;  // pmx21-soft-body：软体段里的 material_index
+        std::vector<std::uint8_t> bytes;
+        std::string err;
+        if (io::write_pmx_bytes(source, bytes, &err, nullptr)) {
+            // 头部布局：magic(4) version(4) info_count(1) encoding(1) additional_uv(1)
+            //           vertex(1) texture(1) material(1) bone(1) morph(1) rigid(1)
+            const std::size_t material_index_size_offset = 13;
+            if (bytes.size() > material_index_size_offset) {
+                MalformedFixture f;
+                f.entry.file_name = "width-mismatch.pmx";
+                f.entry.purpose = "头部声明与字段宽度不一致的 PMX：material_index_size 改成 4，"
+                                  "而软体段的材质索引只有 1 字节";
+                f.entry.expect = "parse-error";
+                bytes[material_index_size_offset] = 4;
+                f.bytes = bytes;
+                out.push_back(f);
+            }
+        }
+    }
+
+    // 4) 票 02 修复前的缺陷形状（回归锁）：头部声明 material_index 1 字节、实际写 4 字节。
+    {
+        const std::vector<Fixture> fixtures = make_fixtures();
+        const io::PmxFile& source = fixtures[6].pmx;
+        std::vector<std::uint8_t> bytes;
+        io::PmxLayout layout;
+        std::string err;
+        if (io::write_pmx_bytes(source, bytes, &err, &layout) && !source.soft_bodies.empty()) {
+            // 软体段布局：count(4) + name(4 + 字节数) + name_en(4 + 字节数) + shape(1) → material_index
+            const std::size_t name_len = 4 + io::utf8_to_utf16le(source.soft_bodies[0].name).size();
+            const std::size_t name_en_len = 4 + io::utf8_to_utf16le(source.soft_bodies[0].name_en).size();
+            const std::size_t offset = layout.soft_bodies + 4 + name_len + name_en_len + 1;
+            if (offset + 1 < bytes.size()) {
+                MalformedFixture f;
+                f.entry.file_name = "old-soft-body-width-bug.pmx";
+                f.entry.purpose = "票 02 修复前的缺陷形状：头部声明 material_index 1 字节、实际写了 4 字节（回归锁）";
+                f.entry.expect = "parse-error";
+                bytes.insert(bytes.begin() + std::ptrdiff_t(offset + 1), 3, 0);
+                f.bytes = bytes;
+                out.push_back(f);
+            }
+        }
+    }
+
+    // 5) VMD 声明的键数与实际字节不符。
     {
         io::VmdFile motion;
         motion.version = 2;

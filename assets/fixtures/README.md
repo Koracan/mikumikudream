@@ -31,4 +31,6 @@ VMD 没有注释字段，所以用途只在这里和 manifest.json 里。
 |---|---|---|---|
 | assets/fixtures/malformed/truncated-bone.pmx | 截断的 PMX：在骨骼段中间断掉，解析器必须报出「需要 N 字节但只剩 M」 | parse-error | at byte 1577 (bones[0].name_en): needs 8 bytes but only 0 of 1577 remain (truncated?) |
 | assets/fixtures/malformed/bad-bone-ref.pmx | 骨骼索引越界的 PMX：刚体指向不存在的骨骼，结构合法但语义非法 | semantic-problem | rigid_bodies[0].bone_index 200 is out of range (bone count 2) |
+| assets/fixtures/malformed/width-mismatch.pmx | 头部声明与字段宽度不一致的 PMX：material_index_size 改成 4，而软体段的材质索引只有 1 字节 | parse-error | at byte 2940 (soft_bodies[0].pin_vertex): needs 2 bytes but only 1 of 2941 remain (truncated?) |
+| assets/fixtures/malformed/old-soft-body-width-bug.pmx | 票 02 修复前的缺陷形状：头部声明 material_index 1 字节、实际写了 4 字节（回归锁） | parse-error | at byte 2923 (soft_bodies[0].anchor_count): unreasonable |
 | assets/fixtures/malformed/bad-vmd-counts.vmd | 帧数与实际字节不符的 VMD：骨骼键数写成 10，实际只有 4 键的数据 | parse-error | at byte 517 (bone_keys[4].position): needs 4 bytes but only 1 of 518 remain (truncated?) |

@@ -29,7 +29,13 @@ FIXTURES = [
     "collision-pair",
     "pmx21-soft-body",
 ]
-MALFORMED = ["truncated-bone.pmx", "bad-bone-ref.pmx", "bad-vmd-counts.vmd"]
+MALFORMED = [
+    "truncated-bone.pmx",
+    "bad-bone-ref.pmx",
+    "width-mismatch.pmx",
+    "old-soft-body-width-bug.pmx",
+    "bad-vmd-counts.vmd",
+]
 
 
 def run_generate(out_dir):

@@ -112,7 +112,7 @@
       "purpose": "合法的 PMX 2.1：软体段 + Flip/Impulse 形态 + 2 个追加 UV；票 03 读到软体必须发明确警告",
       "serves": "03,06",
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 2, "frames": 2, "rigid_bodies": 1, "joints": 0, "soft_bodies": 1},
-      "sha256": "e094904e935e8a00859e6c4eb4a8ccbf63ee9fb89025d6db6993e8a97c7c6e25"
+      "sha256": "b9cb0fbe6535f2b14b70e57fa533f681215940ef7b008988ed5e51d5e2fc7986"
     },
     {
       "path": "assets/fixtures/pmx21-soft-body.vmd",
@@ -135,6 +135,18 @@
       "purpose": "骨骼索引越界的 PMX：刚体指向不存在的骨骼，结构合法但语义非法",
       "expected": "semantic-problem",
       "observed": "rigid_bodies[0].bone_index 200 is out of range (bone count 2)"
+    },
+    {
+      "path": "assets/fixtures/malformed/width-mismatch.pmx",
+      "purpose": "头部声明与字段宽度不一致的 PMX：material_index_size 改成 4，而软体段的材质索引只有 1 字节",
+      "expected": "parse-error",
+      "observed": "at byte 2940 (soft_bodies[0].pin_vertex): needs 2 bytes but only 1 of 2941 remain (truncated?)"
+    },
+    {
+      "path": "assets/fixtures/malformed/old-soft-body-width-bug.pmx",
+      "purpose": "票 02 修复前的缺陷形状：头部声明 material_index 1 字节、实际写了 4 字节（回归锁）",
+      "expected": "parse-error",
+      "observed": "at byte 2923 (soft_bodies[0].anchor_count): unreasonable"
     },
     {
       "path": "assets/fixtures/malformed/bad-vmd-counts.vmd",
