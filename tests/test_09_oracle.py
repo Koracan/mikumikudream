@@ -25,6 +25,13 @@ SCRIPTS = os.path.join(ROOT, "scripts")
 ASSETS = os.path.join(ROOT, "assets", "oracle")
 SYNTHETIC = os.path.join(ASSETS, "synthetic")
 BASELINE = os.path.join(SYNTHETIC, "chain-hang.dump_bones.jsonl")
+# ★ 该基线在插值修正后重新生成过 ★
+# 旧值 54cf2608b6b65b26d3c3e631c43e06382474ced7d871dd65966fdbd1fe546213 出自 t04 分支
+# 393bb53015035dcbb2a45880f91029e30460a43a，是票 10（VMD 插值块四通道）与票 11（rest/pose
+# 分离）落地**之前**的求值器产物（票 10 改变了非默认曲线上的求值结果，chain-hang 帧间差异
+# 上界 0.0363191）。两条修正都进集成后（impl/cli-bake-pipeline @ 5c28264），用
+# assets/oracle/README.md 里那条复现命令（一字未变）把它重新生成过一次。
+BASELINE_SHA256 = "285eed8b802d0647d2301d32870dbf5d29faea37be44002fe28fd5531c3a16f4"
 FAKE_MMD = os.path.join(HERE, "fake_mmdbridge_for_tests", "run_fake_export.py")
 COLLECTOR = os.path.join(SCRIPTS, "mmd_oracle_collect.py")
 COMPARE = os.path.join(SCRIPTS, "h2_compare.py")
@@ -363,17 +370,23 @@ class H2CompareTest(unittest.TestCase):
         这一组的 ours 是**货真价实**的 `assets/oracle/synthetic/chain-hang.dump_bones.jsonl`
         （票 04 的 `mmdm dump_bones` 产物），oracle 是上面那个合成衰减信号。实测：
 
-          * `decay_tau`：ours 侧 not_measurable（包络**在长**，拟合斜率 b ≈ +0.99 > 0）→ FAIL；
+          * `decay_tau`：ours 侧 not_measurable（包络**在长**，拟合斜率 b ≈ +0.89 > 0）→ FAIL；
           * `dominant_frequency`：ours 0.469 Hz vs oracle 0.996 Hz，比值 ≈ 2.125 → FAIL；
           * `amplitude`：比值 ≈ 1.079 → PASS（这一条只是巧合地在容差内）。
 
-        原因不是 bug：集成分支到现在还没有票 05 的物理步进，这份 dump 是 **FK 轨迹**
-        （日志里有 `eval.physics_not_advanced`），包络单调上升、也没有物理振荡。
-        结论就是一句大白话：**票 05 合进集成之前，H2 不可能 PASS，而且不该 PASS。**
+        原因不是 bug：这份 dump 是 `dump_bones` 产出的 **FK 轨迹**
+        （日志里有 `eval.physics_not_advanced`；`dump_bones` 不带 `--profile` 就推进不了物理），
+        包络单调上升、也没有物理振荡。结论就是一句大白话：
+        **只有 FK 轨迹时，H2 不可能 PASS，而且不该 PASS。**
 
         这个断言的作用是防止以后有人（包括我自己）拿 `synthetic/` 里的合成对照
-        当成"我们的物理通过了 H2"。**票 05 落地后请重跑这一组**：那时若仍然 FAIL，
+        当成"我们的物理通过了 H2"。要谈物理像不像 MMD，得拿**物理轨迹**
+        （`bake --ground-truth`，票 05 的物理已在集成里）对真 oracle（真数据落在
+        `.dsh/ground/oracle/`，第三方模型资产只能放仓库外）：那时若仍然 FAIL，
         才说明我们的物理真的与真实 MMD 差着量级，届时再来改这个断言（并在这里记一笔）。
+
+        基线自身的 sha256 也钉在下面（`BASELINE_SHA256`）：**该基线在插值修正后重新生成过**
+        （票 10 的插值块四通道 + 票 11 的 rest/pose 分离），以后再动会先在这里红。
         """
         out = os.path.join(self.work, "h2-real-ours.json")
         proc = run(COMPARE, "--ours", BASELINE, "--oracle", self.ours, "--json", out,
@@ -389,6 +402,13 @@ class H2CompareTest(unittest.TestCase):
             self.assertEqual(payload["inputs"]["ours"]["sha256"],
                              hashlib.sha256(handle.read()).hexdigest(),
                              "ours 侧必须真的是那份真实 dump")
+        # ★ 该基线在插值修正后重新生成过 ★（票 10 的插值块四通道 + 票 11 的 rest/pose 分离）：
+        # 旧值 54cf2608...46ea 已过期。基线是"我们这一侧的读数"的锚点，
+        # 动它就必须连同 assets/oracle/README.md 的记账表与 control-* 合成对照一起动。
+        with open(BASELINE, "rb") as handle:
+            self.assertEqual(hashlib.sha256(handle.read()).hexdigest(), BASELINE_SHA256,
+                             "chain-hang.dump_bones.jsonl 变了：该基线在插值修正后重新生成过，"
+                             "请同步 assets/oracle/README.md 的记账表与 control-* 合成对照")
         by_id = {item["id"]: item for item in payload["criteria"]}
         self.assertEqual(by_id["amplitude"]["verdict"], "PASS")
         self.assertAlmostEqual(by_id["amplitude"]["ratio"], 1.07912, places=4)

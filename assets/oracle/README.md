@@ -9,6 +9,25 @@
 > `h2_executed=false` / `summary.verdict="NOT_EXECUTED"` —— 它不是 PASS，也不许被当成 PASS。
 > 目录里的 `synthetic/` 是**合成对照**（负向自证），**不是** MMD 数据。
 
+## ★ 使用前必读：saba 的适用域（plan §17）★
+
+**saba 不是通用 oracle。** saba 与 nanoem 犯了同一个 VMD 插值块**下标错**：
+它们把骨骼键的 64 字节插值块**只读前 16 字节**（saba `VMDAnimation.cpp:20-29`、`:447-450`），
+而我们与 `mmd_tools` 读的是**真实布局**（块起点 0/16/32/48、块内 stride 4；票 10 独立核对
+`mmd_tools` 的 `vmd/importer.py:498/547`）。两者只在**线性/默认曲线**上读的是同一份数据。所以：
+
+| 动作类型 | saba 是否仍是对齐的 oracle | 实测 |
+|---|---|---|
+| 线性/默认曲线（稠密样机） | **是** | 排除对照组 86 根骨后 **0/85,116 超差 / worst 2.57e-06** |
+| 非默认曲线的真实动作 | **否** | `tok.vmd` 帧 69..75：**1614/1750 超差、最大 2.217** |
+
+> **saba 只在线性/默认曲线的动作上是有效 oracle；任何依赖插值曲线的量（位置/频率/衰减/相位）
+> 在非默认曲线上不许用 saba 判定** —— 它与我们（与 `mmd_tools`）读的不是同一份数据。
+
+推论：拿 saba 当 H2/求值的替身时（本目录 `synthetic/` 的合成基线就是这类用法），**必须同时声明曲线的默认性**；
+对真实 MMD 数据则不受此限 —— **MMD 本身才是正确的仲裁者**（真数据落点见仓库外的
+`.dsh/ground/oracle/oracle.jsonl`，第三方模型资产只放仓库外）。
+
 ## 目录内容
 
 | 路径 | 是什么 | 能不能进仓库 |
@@ -101,28 +120,64 @@
 
 | ours | oracle | 振幅比值 | τ 比值 | 主频比值 | 结论 | rc |
 |---|---|---|---|---|---|---|
-| **真实 dump**（FK 轨迹） | 合成衰减信号 | 1.079（PASS） | **不可测**（包络**在长**，斜率 b = +0.9868）→ FAIL | **2.125** → FAIL | **FAIL**（1 PASS / 2 FAIL） | **1** |
+| **真实 dump**（FK 轨迹） | 合成衰减信号 | 1.079（PASS） | **不可测**（包络**在长**，斜率 b = +0.8918）→ FAIL | **2.125** → FAIL | **FAIL**（1 PASS / 2 FAIL） | **1** |
 
-**为什么这组必须 FAIL**：这份真实 dump 产生时**集成构建的物理还是空实现**
-（`eval.physics_not_advanced`），它是**票 04 的 FK 轨迹**：包络单调上升（所以 τ 算不出来）、
-也没有物理振荡（所以主频对不上）。一句话：**票 05 的物理合进集成之前，H2 不可能 PASS，
-而且不该 PASS。** 票 05 落地后请重跑表 B 那一组——那时若**仍然** FAIL，才说明我们的物理真的有问题。
+**为什么这组必须 FAIL**：这份 dump 是 `dump_bones`（**不带 `--profile`，物理不推进**，
+日志里有 `eval.physics_not_advanced`）产出的 **FK 轨迹**：包络单调上升（所以 τ 算不出来）、
+也没有物理振荡（所以主频对不上）。旧产物生成时集成分支的物理还是空实现；**用当前求值器
+重新生成后这一点没变**（复现命令里没有 `--profile`，`dump_bones` 给的一直是 FK 轨迹）。
+一句话：**只有 FK 轨迹时，H2 不可能 PASS，而且不该 PASS。** 要谈"我们的物理像不像 MMD"，
+得拿**物理轨迹**（`bake --ground-truth`，票 05 的物理已在集成里）对真 oracle。
 `tests/test_09_oracle.py::test_real_dump_as_ours_fails_until_physics_lands` 把这个现状**锁成了断言**，
 就是为了防止以后有人（包括我自己）拿上面的合成对照当成"我们的物理通过了 H2"。
 
 `synthetic/chain-hang.dump_bones.jsonl` 的来历（这份是**我们自己的** dump，不是 MMD 数据）：
 
-    # t04 分支 393bb53015035dcbb2a45880f91029e30460a43a 的构建产物
+    # ★ 该基线在插值修正后重新生成过 ★
+    #   旧产物 sha256 = 54cf2608b6b65b26d3c3e631c43e06382474ced7d871dd65966fdbd1fe546213
+    #   （出自 t04 分支 393bb53015035dcbb2a45880f91029e30460a43a，是**票 10「VMD 插值块四通道」
+    #     与票 11「rest/pose 分离」落地之前**的求值器产出的；票 10 改变了非默认曲线上的求值结果，
+    #     chain-hang 帧间差异上界实测 0.0363191 —— 所以两条修正都进集成后，这份结构基准
+    #     用**当前**求值器重新生成过一次；生成它的构建 = 集成分支 impl/cli-bake-pipeline @ 5c28264。）
+    #   复现命令一字未变：
     mmdm.exe dump_bones --model assets/fixtures/chain-hang.pmx \
         --motion assets/fixtures/chain-hang.vmd --start 0 --end 60 \
         --output assets/oracle/synthetic/chain-hang.dump_bones.jsonl
-    # sha256 = 54cf2608b6b65b26d3c3e631c43e06382474ced7d871dd65966fdbd1fe546213
-    # 427 个采样 = 61 帧 x 7 骨
+    # sha256 = 285eed8b802d0647d2301d32870dbf5d29faea37be44002fe28fd5531c3a16f4  ← 当前值
+    # 427 个采样 = 61 帧 x 7 骨（重新生成后仍是 427 行；极值帧逐位未变，
+    # 变化的只有中间帧的旋转/位置：リンク4 的 y 逐帧最大差 0.010709405）
 
-再强调一次：这份 dump 是 **FK 轨迹**（物理未推进），**这正是"真 oracle + 真物理 H2 判定"
-至今未执行的一部分**——集成分支还没有票 05 的物理步进。表 A 的合成对照只用来说明
-**比较器的机制**，与物理无关；真正的"我们的物理像不像 MMD"要等票 05 合入后跑表 B 那一组
-（加上真 oracle）才谈得上。
+再强调一次：这份 dump 是 **FK 轨迹**（`dump_bones` 不推进物理），**这正是"真 oracle + 真物理 H2 判定"
+至今未执行的一部分**。表 A 的合成对照只用来说明**比较器的机制**，与物理无关；
+真正的"我们的物理像不像 MMD"要拿**物理轨迹**去对本仓库外的真数据才谈得上
+（真数据落在 `.dsh/ground/oracle/`，第三方模型资产只能放仓库外）。
+
+### `synthetic/` 的逐字节记账（★ 本段在插值修正后重新生成过 ★）
+
+整块 `synthetic/` 用**当前**求值器 + `scripts/h2_make_fake_oracle.py`（命令见上）重生成过一次，
+下面是新旧 sha256 对照。**表 A / 表 B 的结论都未变**（表 A 的六组比值与判定逐位相同；
+表 B 仍 FAIL，只有包络斜率随基线更新，见上）。`control-ours.jsonl` 与 `control-identity.jsonl`
+逐字节相同是**应该的**：identity 组的 oracle 就是"ours 自己"，同一个生成器同一组参数。
+
+| 文件 | 旧 sha256（票 10/11 之前） | 新 sha256（当前） |
+|---|---|---|
+| `chain-hang.dump_bones.jsonl` | `54cf2608b6b65b26d3c3e631c43e06382474ced7d871dd65966fdbd1fe546213` | `285eed8b802d0647d2301d32870dbf5d29faea37be44002fe28fd5531c3a16f4` |
+| `control-ours.jsonl` | `ed7b9ca4b49ffeb6baf042c96896045e0679154a83606536d8ab2e70b9495cfb` | `df966f80a1ba58c709bb3b25ad1b1d4baf23be1c34834ef48901237f33ab2b6b` |
+| `control-identity.jsonl` | `ed7b9ca4b49ffeb6baf042c96896045e0679154a83606536d8ab2e70b9495cfb` | `df966f80a1ba58c709bb3b25ad1b1d4baf23be1c34834ef48901237f33ab2b6b` |
+| `control-amp-10pct.jsonl` | `9dadeea11695d5ce55cf5f3d155f68b8decb4fadfaf6a7042e027bc22c34a5a7` | `6ff698a7fc47312428dd0b241c1b1f0256c26ee231bd7424e53e16440f27513d` |
+| `control-amp-50pct.jsonl` | `74d73cdb0ac09f441f284459b139a37479ba587150b4b1e1f93db6660843a79f` | `ab72c53c48db7553368189794aaa9783c52bb89aebf3ae55dee96501cd471ecc` |
+| `control-tau-x1.2.jsonl` | `9fb3e0d6ad4fd6178b5bf712a5555701e9470c4d686b2d9a403ebc874fa6d98a` | `5b048afcca194b493169d2e3297cf5d9a43a81f45ad9a5660cbe0c2d1f9b2212` |
+| `control-tau-x2.0.jsonl` | `5e8fb1342bdfc1030576974612488cf2dd4b33f77f5c2fe9fd130e00dc998970` | `2cfbd3007c4c9695702cc91b87fb03c968a61fe999ee2ad615a6ddf4a11742ca` |
+| `control-freq-x5.jsonl` | `34c5a3970d4eeb29c37d31a43c324bbcdd71edf13e935d745faa3f917284503a` | `38f6fd64e6f2f28b4383d740297b07a68c0f3e2caa50881759e4c905e75b570b` |
+
+**独立交叉验证（值得留痕）**：新值 `285eed8b802d0647…` **不是本次运行独有的** ——
+票 12 的验收表已经用当时的树量过同一个输入
+（`.scratch/cli-bake-pipeline/issues/12-vmd-key-order.md:100`：「chain-hang 样机 | 0..60 |
+sha256（前 16 位）`285eed8b802d0647` | IDENTICAL」）。两处**独立跑出同一个 sha256** ⇒
+这次重生成就是**当前求值器对这份输入的真值**，不是环境或运行次序的偶然。
+
+`chain-hang.dump_bones.jsonl` 的当前 sha256 还被 `tests/test_09_oracle.py` 钉成断言
+（`BASELINE_SHA256`，断言旁边写明了"该基线在插值修正后重新生成过"）—— 基线以后再动，测试会先红。
 
 ## t09a4：票 08 的报告怎么消费 `h2.json`（接口说明）
 
