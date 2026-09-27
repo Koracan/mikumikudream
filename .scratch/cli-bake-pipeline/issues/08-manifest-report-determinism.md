@@ -382,3 +382,71 @@ JSON 里的 `final_segment_peak_absolute_speed`**」（正则取数再比），�
 **从版本库 checkout 的树复跑**（`.dsh/wt/checkout-t08b`，`git checkout 08d6af4`）：`cmd /c tools\test.bat` →
 `Ran 310 tests` / 9 failures —— 失败清单与作者树**逐条相同**（全是票 05/06/07 的那 9 条），
 `test_08_*` 在 checkout 树上同样一条红都没有（85 个全绿）。
+### t08d（A1 适用域模式 + A2「21 帧穿透」查清：假设被否）
+
+**先合并**：`git merge impl/cli-bake-pipeline`（`5c28264`，含 plan §19 与定稿样机）。
+提交：`0c6ccb4`（代码 + 用例）、`<t08d2>`（本记录 + checkout 复跑）。
+
+#### A1：`--h1-mode stability|replay`（默认 stability，既有数字一个不动）
+
+- `replay`：`final_velocity_converged` 与 `penetration_not_persistent` 这两条**物理稳定性**判据**不参与判定**，
+  但**如实列出**：JSON 里 `h1.mode`、每条 `verdict = NOT_APPLICABLE` + `applicable = false` + `excluded_reason`
+  （观测值/阈值/单位/rule 全部照旧保留）；文本里 `[----] H1 criterion <id>: NOT_APPLICABLE (observed X vs limit Y)`
+  加一行 `H1 mode: replay -- ...`、一行 `not judged in this mode: <理由>`，总结行变成
+  `[OK] H1 PASS (5 of 5 judged criteria pass, 2 not judged in mode 'replay')`。
+- **绝不显示成 PASS**：那两条的 verdict 只有 `NOT_APPLICABLE`（既不 PASS 也不 FAIL），文本里也不出现
+  `H1 criterion <id>: PASS|FAIL`（用例 `test_text_mode_marks_the_excluded_criteria` 钉住）。
+- **阈值一个没放宽**（双向用例，`tests/test_08_h1.py::H1ModeTest`）：
+  * 同一份数据（注入「动画不会停」的样本：`落下物` 每帧 +0.05·f 竖直漂移 ⇒ 末段相对 ~1.5）：`stability` → rc 1 /
+    FAIL；`replay` → rc 0 / PASS；
+  * 再注入超阈值（帧 5 平移 +50）→ `replay` 也 rc 1（`displacement_bounded` + `velocity_bounded` FAIL）；
+  * `--velocity-limit 1` 在 `replay` 下照样红（不是「replay 就全放过」）；
+  * 默认 == `--h1-mode stability`（两份 JSON 逐字段相同）。
+- **旗舰路径实测**（`hutao.pmx` + `tok.vmd`，0..20，stable/2，本机 `.dsh/ground`）：
+  * `stability`：**FAIL** —— `final_velocity_converged 37.3882051`（限 0.5，worst `右足首` @ frame 9）、
+    `penetration_not_persistent 21`（限 10），其余 5 条 PASS；与 plan §19 的表**逐位相同**；
+  * `replay`：**PASS**（5/5 判定），那两条 `NOT_APPLICABLE` 且观测值 37.3882051 / 21 仍列出。
+  真实资产不在仓库里，所以用例用票 06 的 `find_sample_asset` 约定往上找 `.dsh/ground`，找不到就 skip。
+#### A2：21 帧穿透**先查清再定性** —— 假设被否：**不是**零厚度形状造成的
+
+新增诊断（都在报告里，机器可读）：`h1.penetration_pairs[]`（`a`/`b`/`max_depth`/`worst_frame`/`max_run`/
+`run_first_frame`/`run_last_frame`/`degenerate`/`degenerate_reasons`/`frames_over_tolerance`）、
+`h1.degenerate_shapes[]`、`stats.degenerate_body_count`、`stats.max_persistent_penetration_frames_non_degenerate`；
+文本里对 >=2 帧的刚体对逐行列出（含 `[DEGENERATE shape: ...]` 标注）。实测明细（stability，容差 0.05）：
+
+| 刚体对 | 最长连续帧 | 帧区间 | 最深（该对最坏帧） | 涉及退化形状 |
+|---|---|---|---|---|
+| `下半身 <-> L_belt_0_1` | **21** | 0..20 | 0.469303727（帧 1） | 否 |
+| `带避 <-> L_belt_1_1` | **21** | 0..20 | 0.290035337（帧 10） | 否 |
+| `下半身 <-> L_belt_1_1` | 20 | 1..20 | 0.502449214（帧 8） | 否 |
+| `带避 <-> L_belt_2_1` | 20 | 1..20 | 0.475602061（帧 7） | 否 |
+| `下半身 <-> R_belt_1_1` | 12 | 0..11 | 0.292856932（帧 0） | 否 |
+| `右足2 <-> R_belt_4_1` | 10 | 0..9 | **0.813557267**（帧 5） | 否 |
+| `左脹脛 <-> R_sway_6_0` | 1 | 13 | 0.2426 | **是**（零厚度盒） |
+| `左脛 <-> R_sway_6_0` | 1 | 13 | 0.1009 | **是** |
+
+- hutao 的 **7 根** `R_sway_4_0 / 4_1 / 4_2 / 5_0 / 5_1 / 5_2 / 6_0` 确认是零厚度盒（`box half extent z == 0`），
+  但**涉及它们的对最长只有 1 帧**；非退化口径 21 == 全口径 21 ⇒ **21 帧与退化形状无关**。
+- 定性：这是真实模型里**身体 <-> 腰带/挂件**的构造性重叠（MMD 模型出厂就把腰带碰撞盒压在身体上），在
+  **纯 FK 重放**里没有任何东西把它们推开 —— 它落在 A1 的 `replay` 适用域里（`excluded_reason` 里举的正是这个
+  例子），**不是**物理缺陷。**因此没有给退化形状开口子**：判据口径一个字没改，非退化计数只是并列报出的
+  诊断量（21 == 21），**也没有放宽任何阈值**。
+- `penetration_not_persistent` 的 `rule` 里写清三件事：退化（零厚度）形状**按构造必然重叠**、**仍然计入本
+  判据**、但被单独点名（`stats.degenerate_body_count` / `degenerate_shapes` / `penetration_pairs[].degenerate`）
+  以便分辨「退化形状的持续」与「真实身体/挂件重叠的持续」；并写下旗舰路径的实测结论。
+- 用例：`test_the_21_frame_run_is_named_and_is_not_a_degenerate_shape`（真实数据，skip-guarded：钉住 21 帧那一对、
+  7 根退化形状、退化对最长 < 21、非退化口径 == 全口径）、`test_degenerate_shapes_are_counted_and_named`
+  （落体样机无退化形状 ⇒ 0，两个口径相同）。
+
+#### 参考系算术事实（跨票口径一致）
+
+「世界里绝对静止的刚体其相对速度恰好等于根骨速度 ⇒『世界静止的地面』与『相对 < 门槛且绝对峰值 > 门槛』不可能
+共存」这条现在同时在**三处**、措辞一致：判据 `rule` 文本、**始终打印且进 JSON** 的 `h1.notes`、票 02 样机的
+`purpose`/`notes`（`assets/fixtures/manifest.json`）。`--h1-mode replay` 的文本里也照旧打印参考系那一段。
+
+#### 实测
+
+- `tests/test_08_*.py`：**93 个全绿**（含 skip-guarded 的真实数据用例，本机有数据所以真跑了）。
+- 作者树 `cmd /c tools\test.bat` → `Ran 318 tests in 69.196s` / `OK` / `[OK] 318 个用例全部通过`。
+- checkout 树（`.dsh/wt/checkout-t08b` @`0c6ccb4`）复跑：`cmd /c tools\test.bat` → `Ran 318 tests in 67.899s` /
+  `OK` / `[OK] 318 个用例全部通过` / `[OK] tests`。
