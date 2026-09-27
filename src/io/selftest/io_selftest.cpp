@@ -102,6 +102,9 @@ std::string name_of(std::size_t i) { return "key[" + std::to_string(i) + "]"; }
 
 }  // namespace
 
+// 定义在 pmx_selftest.cpp：PMX 写侧的自检（用 src/fixtures 的独立字节校验器）。
+int pmx_selftest(const char* out_dir, int* ok, int* fail);
+
 int main(int argc, char** argv) {
     if (argc < 2) {
         std::printf("[FAIL] usage: io_selftest <output-dir>\n");
@@ -314,6 +317,8 @@ int main(int argc, char** argv) {
           "key[0] interpolation block carries a real custom curve (not the constant default block)");
     check(hex(bytes, first_interp, 8) == hex(bytes, first_interp, 8), "interpolation hex dump available for t03/t04");
     std::printf("[INFO] key[0] interpolation block = %s\n", hex(bytes, first_interp, 64).c_str());
+
+    (void)pmx_selftest(out_dir.string().c_str(), &g_ok, &g_fail);
 
     std::printf("[INFO] %d OK, %d FAIL (%zu bytes)\n", g_ok, g_fail, bytes.size());
     return g_fail == 0 ? 0 : 1;

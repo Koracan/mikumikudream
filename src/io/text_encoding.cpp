@@ -50,6 +50,34 @@ std::string utf8_to_ansi(const std::string& utf8, unsigned int code_page) {
     return out;
 }
 
+std::string utf16le_to_utf8(const std::string& raw) {
+    if (raw.empty()) return std::string();
+    const std::size_t units = raw.size() / sizeof(wchar_t);
+    std::wstring wide(units, L'\0');
+    if (units > 0) std::memcpy(&wide[0], raw.data(), units * sizeof(wchar_t));
+    const int need = WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()),
+                                        nullptr, 0, nullptr, nullptr);
+    if (need <= 0) return std::string();
+    std::string out(static_cast<std::size_t>(need), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), &out[0], need, nullptr, nullptr);
+    return out;
+}
+
+std::string ansi_to_utf8(const std::string& raw, unsigned int code_page) {
+    if (raw.empty()) return std::string();
+    std::wstring wide(raw.size(), L'\0');
+    const int need = MultiByteToWideChar(code_page, 0, raw.data(), static_cast<int>(raw.size()), &wide[0],
+                                        static_cast<int>(wide.size()));
+    if (need <= 0) return std::string();
+    wide.resize(static_cast<std::size_t>(need));
+    const int out_need = WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), nullptr, 0,
+                                            nullptr, nullptr);
+    if (out_need <= 0) return std::string();
+    std::string out(static_cast<std::size_t>(out_need), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, wide.data(), static_cast<int>(wide.size()), &out[0], out_need, nullptr, nullptr);
+    return out;
+}
+
 void put_fixed_text(ByteSink& out, const std::string& utf8, std::size_t limit, std::size_t field_size) {
     std::string code = utf8_to_ansi(utf8);
     if (code.size() > limit) code.resize(limit);  // 按字节截断

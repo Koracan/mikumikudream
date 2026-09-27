@@ -21,6 +21,12 @@ std::wstring utf8_to_wide(const std::string& utf8);
 // 码页里没有的字符写成 '?'（Windows 默认行为），结果仍然确定。
 std::string utf8_to_ansi(const std::string& utf8, unsigned int code_page = 932);
 
+// UTF-16LE → UTF-8（解析 PMX 字符串用）。
+std::string utf16le_to_utf8(const std::string& raw);
+
+// 目标 ANSI 码页字节（默认 932）→ UTF-8（解析 VMD 的骨名用）。
+std::string ansi_to_utf8(const std::string& raw, unsigned int code_page = 932);
+
 // 定长文本字段（VMD 的 15 字节骨名/形态名、20 字节 IK 名）：
 // 先转 CP932 字节，再**按字节截断**到 limit（可能截断半个双字节字符 —— MMD 就是这么干的），
 // 最后用 0 补齐到 field_size。绝不写未初始化字节。
