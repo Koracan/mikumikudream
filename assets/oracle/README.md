@@ -17,20 +17,35 @@
 
 ## ★ 使用前必读：saba 的适用域（plan §17）★
 
-**saba 不是通用 oracle。** saba 与 nanoem 犯了同一个 VMD 插值块**下标错**：
-它们把骨骼键的 64 字节插值块**只读前 16 字节**（saba `VMDAnimation.cpp:20-29`、`:447-450`），
-而我们与 `mmd_tools` 读的是**真实布局**（块起点 0/16/32/48、块内 stride 4；票 10 独立核对
-`mmd_tools` 的 `vmd/importer.py:498/547`）。两者只在**线性/默认曲线**上读的是同一份数据。所以：
+**saba 不是通用 oracle。** 它有**两个自己的**偏差，都写在这里（票 18 之后补第二条）：
 
-| 动作类型 | saba 是否仍是对齐的 oracle | 实测 |
+1. **布局**（下标错）：saba 与 nanoem 把骨骼键的 64 字节插值块**只读前 16 字节**
+   （saba `VMDAnimation.cpp:20-29`、`:447-450`），而我们与 `mmd_tools` 读的是**真实布局**
+   （块起点 0/16/32/48、块内 stride 4；票 10 独立核对 `mmd_tools` 的 `vmd/importer.py:498/547`）。
+2. **归属**（票 18 新增）：saba 的 `VMDNodeController::Evaluate` 取的是**左端点键** `key0` 的曲线，
+   而真实 MMD（与 `mmd_tools`）用**右端点（目标键）**的曲线。
+
+> **★ 修正一条概括（2026-09-28，重锚时实测）★** 上面第 1 条曾经被概括成「两者只在**线性/默认曲线**上
+> 读的是同一份数据」——**这句话是错的**（或者说只在"稠密动作"这个前提成立时才成立）：
+> 默认块 `(20,20,107,107)` 里，平移 Z 与旋转的 x1 位正好是**填充字节**，saba 照样把它读成 0。
+> 实测：把 append-chain / chain-hang 样机的曲线**全部换成默认曲线**之后，saba 仍差
+> **0.1139 / 0.0363**（与本仓库 285eed8b 那代基线记录的同源偏差一致）。**稀疏动作不行**。
+> 另外"排除 86 根骨后 0/85,116 / 2.57e-06"那个数是**Blender 对照**（票 12 的表），不是 saba 对照 ——
+> 当时被转记到 saba 名下，这里一并更正（saba 在稠密 `tok-baked-hutao.vmd` 上确实能对齐，但原因是
+> **每一帧都有键、插值根本没被求值**）。
+
+**真正的适用域（两条等价条件，取一即可）**：
+
+| 条件 | 为什么有效 | 实测 |
 |---|---|---|
-| 线性/默认曲线（稠密样机） | **是** | 排除对照组 86 根骨后 **0/85,116 超差 / worst 2.57e-06** |
-| 非默认曲线的真实动作 | **否** | `tok.vmd` 帧 69..75：**1614/1750 超差、最大 2.217** |
+| 动作**每帧都是关键帧**（插值不被求值） | 曲线读成什么都无所谓 | 稠密 `tok-baked-hutao.vmd`：saba 对齐（票 04 的 oracle 用例全绿） |
+| 输入被构造成**两种读法读到同一组曲线**（且每键相同 ⇒ 归属也不参与） | saba 与我们的读法同解 | `tests/test_04_eval.py::dual_read_block`：全区间 **0 个超差样本 / worst 1.49e-05** |
+| （反面）稀疏 + 非默认曲线的真实动作 | —— | `tok.vmd` 帧 69..75：**1614/1750 超差、最大 2.217** |
 
-> **saba 只在线性/默认曲线的动作上是有效 oracle；任何依赖插值曲线的量（位置/频率/衰减/相位）
-> 在非默认曲线上不许用 saba 判定** —— 它与我们（与 `mmd_tools`）读的不是同一份数据。
+> **saba 只在"插值曲线不参与结果"或"两种读法同解"的输入上是有效 oracle；任何依赖插值曲线的量
+> （位置/频率/衰减/相位）在别处不许用 saba 判定** —— 它与我们（与 `mmd_tools`）读的不是同一份数据。
 
-推论：拿 saba 当 H2/求值的替身时（本目录 `synthetic/` 的合成基线就是这类用法），**必须同时声明曲线的默认性**；
+推论：拿 saba 当 H2/求值的替身时（本目录 `synthetic/` 的合成基线就是这类用法），**必须同时声明它落在上面哪一条**；
 对真实 MMD 数据则不受此限 —— **MMD 本身才是正确的仲裁者**（真数据落点见仓库外的
 `.dsh/ground/oracle/oracle.jsonl`，第三方模型资产只放仓库外）。
 
@@ -128,10 +143,16 @@
 
 | ours | oracle | 振幅比值 | τ 比值 | 主频比值 | 结论 | rc |
 |---|---|---|---|---|---|---|
-| **真实 dump**（FK 轨迹） | 合成衰减信号 | 1.079（PASS） | **不可测**（包络**在长**，斜率 b = +0.8918）→ FAIL | **2.125** → FAIL | **FAIL**（1 PASS / 2 FAIL） | **1** |
+| **真实 dump**（FK 轨迹） | 合成衰减信号 | 1.079（PASS） | **不可测**（包络不衰减，斜率 b = **+0.0917**）→ FAIL | **2.125** → FAIL | **FAIL**（1 PASS / 2 FAIL） | **1** |
+
+> **★ 重锚（票 18，2026-09-28）★** 上表里 **τ 的斜率**从 +0.8918 变成 +0.0917：斜率由 FK 轨迹的
+> **中间帧**决定，而票 18 改的正是中间帧的求值结果（帧 0 / 帧 60 是关键帧，值逐位未变）。
+> **判定一个字没改**：b >= 0 ⇒ not_measurable ⇒ FAIL。amplitude 与 dominant_frequency 的实测值
+> 在票 18 前后**逐位相同**（原因同上：振幅 = (首帧−末帧)/2、主频落在同一个 FFT bin）——
+> 所以"这一组必须 FAIL"这条结论与它的数字都原样成立。
 
 **为什么这组必须 FAIL**：这份 dump 是 `dump_bones`（**不带 `--profile`，物理不推进**，
-日志里有 `eval.physics_not_advanced`）产出的 **FK 轨迹**：包络单调上升（所以 τ 算不出来）、
+日志里有 `eval.physics_not_advanced`）产出的 **FK 轨迹**：包络不衰减（拟合斜率 b >= 0，所以 τ 算不出来）、
 也没有物理振荡（所以主频对不上）。旧产物生成时集成分支的物理还是空实现；**用当前求值器
 重新生成后这一点没变**（复现命令里没有 `--profile`，`dump_bones` 给的一直是 FK 轨迹）。
 一句话：**只有 FK 轨迹时，H2 不可能 PASS，而且不该 PASS。** 要谈"我们的物理像不像 MMD"，
@@ -141,51 +162,76 @@
 
 `synthetic/chain-hang.dump_bones.jsonl` 的来历（这份是**我们自己的** dump，不是 MMD 数据）：
 
-    # ★ 该基线在插值修正后重新生成过 ★
-    #   旧产物 sha256 = 54cf2608b6b65b26d3c3e631c43e06382474ced7d871dd65966fdbd1fe546213
-    #   （出自 t04 分支 393bb53015035dcbb2a45880f91029e30460a43a，是**票 10「VMD 插值块四通道」
-    #     与票 11「rest/pose 分离」落地之前**的求值器产出的；票 10 改变了非默认曲线上的求值结果，
-    #     chain-hang 帧间差异上界实测 0.0363191 —— 所以两条修正都进集成后，这份结构基准
-    #     用**当前**求值器重新生成过一次；生成它的构建 = 集成分支 impl/cli-bake-pipeline @ 5c28264。）
+    # ★ 该基线在**两次**求值语义修正后各重新生成过一次（两代历史都留在这里，别再只记一代）★
+    #   第一代 sha256 = 54cf2608b6b65b26d3c3e631c43e063824ced7d871dd65966fdbd1fe546213
+    #     —— 出自 t04 分支 393bb53015035dcbb2a45880f91029e30460a43a，是**票 10「VMD 插值块四通道」
+    #        与票 11「rest/pose 分离」落地之前**的求值器产物（那时 nanoem 只读插值块前 16 字节）。
+    #   第二代 sha256 = 285eed8b802d0647d2301d32870dbf5d29faea37be44002fe28fd5531c3a16f4
+    #     —— **票 10（插值块四通道的真实布局）+ 票 11（rest/pose 分离）都进集成后**重新生成；
+    #        生成它的构建 = 集成分支 impl/cli-bake-pipeline @ 5c28264。
+    #        （票 10 改变了非默认曲线上的求值结果，chain-hang 帧间差异上界实测 0.0363191。）
+    #   第三代 sha256 = c927da2fc9cde42dccf7666cbeb97a0790feb08a477767e0c3487922d9bbd695
+    #     —— **票 18（插值曲线的归属从「左端点键」改成「右端点（目标键）」）** 之后重新生成。
+    #        与前两代不同的是：这次动的是**求值结果本身**（关键帧的值不变，中间帧变）。
+    #        生成它的构建 = 本 worktree reanchor-after-t18（集成分支 77971d0 + 票 18）。
     #   复现命令一字未变：
     mmdm.exe dump_bones --model assets/fixtures/chain-hang.pmx \
         --motion assets/fixtures/chain-hang.vmd --start 0 --end 60 \
         --output assets/oracle/synthetic/chain-hang.dump_bones.jsonl
-    # sha256 = 285eed8b802d0647d2301d32870dbf5d29faea37be44002fe28fd5531c3a16f4  ← 当前值
-    # 427 个采样 = 61 帧 x 7 骨（重新生成后仍是 427 行；极值帧逐位未变，
-    # 变化的只有中间帧的旋转/位置：リンク4 的 y 逐帧最大差 0.010709405）
+    # sha256 = c927da2fc9cde42dccf7666cbeb97a0790feb08a477767e0c3487922d9bbd695  ← 当前值（第三代）
+    # 427 个采样 = 61 帧 x 7 骨（重新生成后仍是 427 行）。
+    # 第一代→第二代：极值帧逐位未变，变化的只有中间帧（リンク4 的 y 逐帧最大差 0.010709405）。
+    # 第二代→第三代（票 18）：354/427 个采样变了，最差 (frame 28, リンク4) 0.14086；
+    #   帧 0 与帧 60 这两个**关键帧**的值逐位未变（票 18 不动关键帧）—— 这也正是表 B 的
+    #   amplitude / dominant_frequency 实测值在本次重锚前后**逐位相同**的原因（见上）。
 
 再强调一次：这份 dump 是 **FK 轨迹**（`dump_bones` 不推进物理），**这正是"真 oracle + 真物理 H2 判定"
 至今未执行的一部分**。表 A 的合成对照只用来说明**比较器的机制**，与物理无关；
 真正的"我们的物理像不像 MMD"要拿**物理轨迹**去对本仓库外的真数据才谈得上
 （真数据落在 `.dsh/ground/oracle/`，第三方模型资产只能放仓库外）。
 
-### `synthetic/` 的逐字节记账（★ 本段在插值修正后重新生成过 ★）
+### `synthetic/` 的逐字节记账（★ 本段在**两次**求值语义修正后各重新生成过一次 ★）
 
-整块 `synthetic/` 用**当前**求值器 + `scripts/h2_make_fake_oracle.py`（命令见上）重生成过一次，
-下面是新旧 sha256 对照。**表 A / 表 B 的结论都未变**（表 A 的六组比值与判定逐位相同；
+整块 `synthetic/` 用**当前**求值器 + `scripts/h2_make_fake_oracle.py`（命令见上）重生成过**两次**，
+下面是**三代** sha256 对照。**表 A / 表 B 的结论都没变**（表 A 的六组比值与判定逐位相同；
 表 B 仍 FAIL，只有包络斜率随基线更新，见上）。`control-ours.jsonl` 与 `control-identity.jsonl`
 逐字节相同是**应该的**：identity 组的 oracle 就是"ours 自己"，同一个生成器同一组参数。
 
-| 文件 | 旧 sha256（票 10/11 之前） | 新 sha256（当前） |
-|---|---|---|
-| `chain-hang.dump_bones.jsonl` | `54cf2608b6b65b26d3c3e631c43e06382474ced7d871dd65966fdbd1fe546213` | `285eed8b802d0647d2301d32870dbf5d29faea37be44002fe28fd5531c3a16f4` |
-| `control-ours.jsonl` | `ed7b9ca4b49ffeb6baf042c96896045e0679154a83606536d8ab2e70b9495cfb` | `df966f80a1ba58c709bb3b25ad1b1d4baf23be1c34834ef48901237f33ab2b6b` |
-| `control-identity.jsonl` | `ed7b9ca4b49ffeb6baf042c96896045e0679154a83606536d8ab2e70b9495cfb` | `df966f80a1ba58c709bb3b25ad1b1d4baf23be1c34834ef48901237f33ab2b6b` |
-| `control-amp-10pct.jsonl` | `9dadeea11695d5ce55cf5f3d155f68b8decb4fadfaf6a7042e027bc22c34a5a7` | `6ff698a7fc47312428dd0b241c1b1f0256c26ee231bd7424e53e16440f27513d` |
-| `control-amp-50pct.jsonl` | `74d73cdb0ac09f441f284459b139a37479ba587150b4b1e1f93db6660843a79f` | `ab72c53c48db7553368189794aaa9783c52bb89aebf3ae55dee96501cd471ecc` |
-| `control-tau-x1.2.jsonl` | `9fb3e0d6ad4fd6178b5bf712a5555701e9470c4d686b2d9a403ebc874fa6d98a` | `5b048afcca194b493169d2e3297cf5d9a43a81f45ad9a5660cbe0c2d1f9b2212` |
-| `control-tau-x2.0.jsonl` | `5e8fb1342bdfc1030576974612488cf2dd4b33f77f5c2fe9fd130e00dc998970` | `2cfbd3007c4c9695702cc91b87fb03c968a61fe999ee2ad615a6ddf4a11742ca` |
-| `control-freq-x5.jsonl` | `34c5a3970d4eeb29c37d31a43c324bbcdd71edf13e935d745faa3f917284503a` | `38f6fd64e6f2f28b4383d740297b07a68c0f3e2caa50881759e4c905e75b570b` |
+哪一代对应哪次修正：
 
-**独立交叉验证（值得留痕）**：新值 `285eed8b802d0647…` **不是本次运行独有的** ——
-票 12 的验收表已经用当时的树量过同一个输入
-（`.scratch/cli-bake-pipeline/issues/12-vmd-key-order.md:100`：「chain-hang 样机 | 0..60 |
-sha256（前 16 位）`285eed8b802d0647` | IDENTICAL」）。两处**独立跑出同一个 sha256** ⇒
-这次重生成就是**当前求值器对这份输入的真值**，不是环境或运行次序的偶然。
+* **第 1 代** —— 票 10（插值块四通道的真实布局）与票 11（rest/pose 分离）**落地之前**的求值器；
+* **第 2 代** —— 票 10 + 票 11 都进集成后（构建 `impl/cli-bake-pipeline @ 5c28264`）；
+* **第 3 代（当前）** —— **票 18：插值曲线的归属从「左端点键」改成「右端点（目标键）」**。
+  这一次与前两次不同：它动的是**求值结果本身**，所以整块 `synthetic/` 必须跟着重生成。
+
+| 文件 | 第 1 代 sha256（票 10/11 之前） | 第 2 代 sha256（票 10 + 票 11） | 第 3 代 sha256（**票 18**，当前） |
+|---|---|---|---|
+| `chain-hang.dump_bones.jsonl` | `54cf2608b6b65b26d3c3e631c43e063824ced7d871dd65966fdbd1fe546213` | `285eed8b802d0647d2301d32870dbf5d29faea37be44002fe28fd5531c3a16f4` | `c927da2fc9cde42dccf7666cbeb97a0790feb08a477767e0c3487922d9bbd695` |
+| `control-ours.jsonl` | `ed7b9ca4b49ffeb6baf042c96896045e0679154a83606536d8ab2e70b9495cfb` | `df966f80a1ba58c709bb3b25ad1b1d4baf23be1c34834ef48901237f33ab2b6b` | `2aac1f06362d22b38c3ea67ea3bfbfa8202fdcd7ed42521cb71e6ad4fa2aa247` |
+| `control-identity.jsonl` | `ed7b9ca4b49ffeb6baf042c96896045e0679154a83606536d8ab2e70b9495cfb` | `df966f80a1ba58c709bb3b25ad1b1d4baf23be1c34834ef48901237f33ab2b6b` | `2aac1f06362d22b38c3ea67ea3bfbfa8202fdcd7ed42521cb71e6ad4fa2aa247` |
+| `control-amp-10pct.jsonl` | `9dadeea11695d5ce55cf5f3d155f68b8decb4fadfaf6a7042e027bc22c34a5a7` | `6ff698a7fc47312428dd0b241c1b1f0256c26ee231bd7424e53e16440f27513d` | `25c927c68bd0f832fb1d4416749822e3e86991943bdcf1c44e42222d80076f57` |
+| `control-amp-50pct.jsonl` | `74d73cdb0ac09f441f284459b139a37479ba587150b4b1e1f93db6660843a79f` | `ab72c53c48db7553368189794aaa9783c52bb89aebf3ae55dee96501cd471ecc` | `7487f7a8a0ad7b9d1930ff2fa965f7e32aabe393cc12137454f44b9260dffca9` |
+| `control-tau-x1.2.jsonl` | `9fb3e0d6ad4fd6178b5bf712a5555701e9470c4d686b2d9a403ebc874fa6d98a` | `5b048afcca194b493169d2e3297cf5d9a43a81f45ad9a5660cbe0c2d1f9b2212` | `4594320707cd892f026dd54f76bf2be7b691483194b5fdd78f96d0928fceb7e5` |
+| `control-tau-x2.0.jsonl` | `5e8fb1342bdfc1030576974612488cf2dd4b33f77f5c2fe9fd130e00dc998970` | `2cfbd3007c4c9695702cc91b87fb03c968a61fe999ee2ad615a6ddf4a11742ca` | `b37a51bbcdd217f606c0d224edb2cd734a30f2e6dc97584dbbc6bc0dd33608eb` |
+| `control-freq-x5.jsonl` | `34c5a3970d4eeb29c37d31a43c324bbcdd71edf13e935d745faa3f917284503a` | `38f6fd64e6f2f28b4383d740297b07a68c0f3e2caa50881759e4c905e75b570b` | `bd4904dd31bad50fe33b430c6fce7f3e7ce70f6f94f7772c325030b153965268` |
+
+同目录两份 JSON 的第 3 代 sha256（不在上面的表里，但也是逐字节记账的一部分）：
+`control-results.json` = `45119054d5f51b96da2e4b30feb7255e0149790d76a52320a1887dc86717ba18`、
+`provenance.json` = `815040ccf7ea0901f5ded26275ce58010dc5ba9f35f5bf3a718fd67556ae0c71`。
+
+**独立交叉验证（两代各留一次，值得留痕）**：
+
+* 第 2 代 `285eed8b802d0647…` **不是那次运行独有的** —— 票 12 的验收表已经用当时的树量过同一个输入
+  （`.scratch/cli-bake-pipeline/issues/12-vmd-key-order.md:100`：「chain-hang 样机 | 0..60 |
+  sha256（前 16 位）`285eed8b802d0647` | IDENTICAL」）；
+* 第 3 代 `c927da2f…` 同样是**两处独立跑出同一个值**：票 18 的作者在**它自己的** worktree / 构建上
+  量到 `c927da2f…`（票面写了这个值「应是」），本次重锚在 `reanchor-after-t18` 这个**另一个**
+  worktree、另一次构建上量到同一个 sha256。⇒ 第 3 代就是**当前求值器对这份输入的真值**，
+  不是环境或运行次序的偶然。
 
 `chain-hang.dump_bones.jsonl` 的当前 sha256 还被 `tests/test_09_oracle.py` 钉成断言
-（`BASELINE_SHA256`，断言旁边写明了"该基线在插值修正后重新生成过"）—— 基线以后再动，测试会先红。
+（`BASELINE_SHA256`，断言旁边写明了它**在两次求值语义修正后各重新生成过一次**、三代值都列着）
+—— 基线以后再动，测试会先红（这次就是它先红的）。
 
 ## t09a4：票 08 的报告怎么消费 `h2.json`（接口说明）
 

@@ -6,6 +6,6 @@
   "real_mmd_data": false,
   "note": "本目录里的 JSONL 全部是合成对照（synthetic），由 scripts/h2_make_fake_oracle.py 从我们自己的 dump 扰动得到，**不是**在真实 MikuMikuDance 里采集的数据。真正的 oracle 还没采（见 assets/oracle/status.json）。",
   "generator": "scripts/h2_make_fake_oracle.py",
-  "baseline": "synthetic/chain-hang.dump_bones.jsonl（由我们自己的 mmdm dump_bones 生成；★ 该基线在插值修正后重新生成过 ★，见 assets/oracle/README.md 的记账表）",
+  "baseline": "synthetic/chain-hang.dump_bones.jsonl（由我们自己的 mmdm dump_bones 生成；★ 该基线在两次求值语义修正后各重新生成过一次（票 10/11；票 18）★，sha256 与两代历史见 assets/oracle/README.md 的记账表）",
   "applicability": "★ 合成对照不是 oracle，saba 也不是通用 oracle ★ saba（与 nanoem 一样）只读 VMD 插值块的前 16 字节，我们与 mmd_tools 读的是真实布局（块起点 0/16/32/48、块内 stride 4）。所以：（1）本目录的 JSONL 是我们自己的 dump + 解析模型，只在『比较器的机制』这一层有信息量，永远不能当成『我们的物理通过了 H2』；（2）拿 saba 当 oracle 时，**只有线性/默认曲线的动作**才有效（实测 0/85,116 超差 / worst 2.57e-06），任何依赖插值曲线的量（位置/频率/衰减/相位）在非默认曲线上不许用 saba 判定（tok.vmd 帧 69..75 实测 1614/1750 超差、最大 2.217）；（3）真实 MMD 数据不受此限（.dsh/ground/oracle/oracle.jsonl，仓库外）。详见 assets/oracle/README.md 的『saba 的适用域』一节与 plan §17。"
 }
