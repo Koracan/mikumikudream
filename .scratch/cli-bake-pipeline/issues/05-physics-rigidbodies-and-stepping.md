@@ -194,3 +194,63 @@ cmd //c tools\test.bat            -> [OK] 204 个用例全部通过
   不含跨编译器 / 跨平台复现。
 - 模式 1/2 的**朝向**回写只有 `bone_poses()` 这一条出口（`scene.h` 没有旋转字段，见偏离 4），
   所以「回写形变骨架」在数据模型层面只完成了位置那一半。
+
+## Comments（t05d：按票 02 的样机返工重标定 7 条测试）
+
+**样机定稿**：集成分支 `f9934b4`（`assets/fixtures/manifest.json` sha256 =
+`76d73a344c6141e2ca43b52b6893f721fbe65330a2ddf3e0fbff4def70158f32`），本分支已 `git merge impl/cli-bake-pipeline`。
+**上一节 Comments 里所有基于旧样机的数字作废**（链条极限环、`|y1-y0| < 0.25`、平移 −0.85 才撞上、
+「单摆没有可绕之物」等都是旧样机的读数）。本节的数字全部是**定稿样机上重测**的。
+
+**本段只改测试，没有改物理代码**：`src/physics/**`、`profiles/**`、`src/eval` 的接缝都没动
+（接缝那 6 条测试在定稿样机上仍然全绿）。
+
+### 7 条逐条：分类 + 换成什么 + 因为票 02 的哪一项修正
+
+| 测试（旧名 → 新名） | 类 | 换成什么 | 因为票 02 的哪一项 |
+|---|---|---|---|
+| `ChainHangTest.test_joint_types_are_reported_and_unknown_ones_warn` → `test_joint_types_are_all_in_range_with_no_fallback_warning` | (b) | 断言字节全在 0..5、第一根是 `hinge`(5)、四根 `spring-6dof` 是原生能力不标近似、`type byte is unavailable` 警告为 0 | ③ `PmxJointType` 差一格（旧样机的 ヒンジ 字节 6 会被 nanoem 归一成 −1） |
+| `ChainHangTest.test_links_hang_and_droop_instead_of_falling` → `test_links_droop_monotonically_down_the_chain` | (a) | 形状断言：逐节下垂单调变深（0.030/0.036/0.116/0.203/0.253）+ 每节 < 0.40 + 全程 y 在 `[y0-0.35, y0+0.05]` | ④ chain-hang 弹簧刚度从 X 轴挪到受载的 Y 轴（旧上界 0.25 卡在 0.25337 上） |
+| `ChainHangTest.test_late_window_is_slow_and_positionally_stable` → `test_late_window_positions_are_frozen` | (a)+(b) | 判据改成末 60 帧位置范围 < 1e-6（实测 0.000000），速度读数只作参考量打印（0.15..0.52） | ④ 同上：位置精确静止，而弹簧的速度读数按构造不为 0 |
+| `SubstepsTest.test_substeps_really_change_the_result` | (a) | 三次运行两两不同 + 下垂随 N 单调变浅（0.561/0.253/0.002）+ 相对差 > 0.5；不再用数量级阈值 | ④ 同上（下垂量小了一个量级，旧阈值 0.1 失效） |
+| `CollisionAcrossInstancesTest.test_shipped_fixture_pair_is_in_one_world_but_the_blocks_cannot_reach_each_other`（名字就写着缺陷） | (b) | **删除**，换成 `test_pair_blocks_collide_at_the_factory_position`：出厂即碰撞 | ④ B 的方块 1.0 → 0.20（出厂重叠 0.10） |
+| `CollisionAcrossInstancesTest.test_offset_pair_of_blocks_really_collides` → `test_separating_the_pair_removes_the_interaction` | (b) | 反向对照：把 B 平移 +0.85 分开后跨实例接触归零、两边轨迹与各自单独跑逐位一致 | ④ 同上（「平移 −0.85 才撞上」的前提没了） |
+| `PendulumTest.test_fixture_pendulum_holds_the_joint_but_has_nothing_to_swing_about` → `test_fixture_pendulum_swings_around_its_static_pivot` | (b) | 断言摆得起来：支点模式 0 不动、摆长 0.4265~0.4432、23 次变向、平均半周期 6.55 帧、全程 y∈[0.5589, 0.6666]、振幅 0.2808 → 0.1478 衰减 | ④ 单摆加了静态支点刚体 + 一个 P2P（`先端` 不再挂刚体） |
+
+### 定稿样机上的实测数字（t05d 复验）
+
+```
+chain-hang（240 帧，N=2）
+  下垂逐节 = 0.03023 / 0.03578 / 0.11601 / 0.20337 / 0.25337（单调变深）
+  末 60 帧位置范围 = 0.000000000（每一节；旧样机是 0.0366 的粘滑极限环）
+  末 60 帧速度读数（只作参考）= 0.1500 / 0.5167 / 0.3667 / 0.1813 / 0.1813
+  关节 = [hinge(5, 近似), spring-6dof(0) x4]；警告 1 条（hinge 映射是近似的），0 条 type byte 不可用
+
+chain-hang 子步数对照（120 帧，末节下垂）
+  N=1 0.56139 / N=2 0.25337 / N=4 0.00205 -> 两两不同且单调变浅（相对差 (0.561-0.002)/0.561 = 99.6%）
+
+single-joint-pendulum（150 帧）
+  刚体 = 支点(follow-bone) + 棒(physics)；先端 只有骨
+  变向 23 次；平均同侧间隔 6.55 帧（解析半周期 6.35）；摆长 0.426540..0.443154（解析 0.424264，最大拉伸 4.4%）
+  棒 y ∈ [0.5589, 0.6666]（支点 y=1，绕点摆）；振幅 0.2808 -> 0.1478
+
+collision-pair（90 帧）
+  出厂即碰撞：跨实例流形峰值 2、90/90 帧都有跨实例接触；A 的方块被推离初始位 0.04826（单独跑逐位不动）
+  B 的方块相对「只有 B」最大偏移 0.04826
+  反向对照（B 平移 +0.85 分开）：跨实例接触 0（峰值 0），A 的方块与单独跑差 0.000000000、
+  B 的方块与「只有 B 同样平移 +0.85」差 6.7e-08（浮点级）
+```
+
+### 未取得硬证据 / 需要说明的地方
+
+- 链条「会停」这条只能用**位置**证：Bullet 2.76 的 6DOF 弹簧把弹簧实现成「目标速度 = (fps/迭代数)·刚度·位移」
+  的电机，位置精确静止时速度读数仍不为 0（定稿 chain-hang 末节 0.18、合成 chain-clean 0.10..0.56）。
+  所以 `test_late_window_positions_are_frozen` 里的速度只进参考量、不进断言 —— 与票 02 的结论一致。
+- `SubstepsTest` 的「子步越细越硬」是**实测方向**（N=1/2/4 = 0.561/0.253/0.002），不是从 Bullet 源码推出来的
+  解析结论；要更强的保证需要做参数扫描（本票没做，见上一节）。
+- 单摆的平均半周期 6.55 帧与解析 6.35 帧差 3%，来源是 P2P 的 4.4% 最大拉伸（约束没有完全刚性）+ 半隐式积分。
+- 反向对照里 B 的方块与平移对照差 6.7e-08 而不是精确 0：`--model2_offset` 只改实例的初始变换，两条运行路径的
+  浮点结合顺序略有不同；阈值取 1e-6。
+
+**验证**：`tests.test_05_physics` + `tests.test_05_profile` + `tests.test_05_eval_seam` = **51 条全绿**
+（定稿样机 + 集成分支并入之后）。
