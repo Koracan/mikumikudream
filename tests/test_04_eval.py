@@ -691,23 +691,23 @@ class AppendChainAnalyticTest(unittest.TestCase):
             self.assertLessEqual(
                 max(abs(a - b) for a, b in zip(mat4_translation(got["abcd日本語ですテスト"]), expected)), 1e-5)
 
-    def test_canary_reader_loses_z_and_rotation_bezier_x1(self):
-        """canary（不是求值器的问题）：我们的 reader 只拿到 64 字节插值块的前 16 字节。
+    def test_reader_keeps_z_and_rotation_bezier_x1(self):
+        """票 10 之后：reader 自己解析 64 字节插值块，四条曲线都按真实 MMD 布局。
 
-        nanoem 在 VMD 骨键里跳过第 16..63 字节，于是 Z 平移与旋转通道的 x1 永远是 0；
-        而真实 MMD 布局把 Z.x1 放在第 32 字节、R.x1 放在第 48 字节（mmd_tools 的
-        exporter/importer 与真实产物逐字节一致）。这条断言把差距钉住：reader 修好后
-        （票 03 的 src/io/vmd_reader.cpp）本用例应当改成「两者一致」或者删掉。
+        真实布局是 4 个 16 字节的通道块（块起点 0/16/32/48，块内 stride 4）；nanoem 只把前 16 字节
+        按 stride 1 的列读成四条曲线，于是平移 Z 与旋转的 x1 永远是被漏读的填充字节 0。
+        本用例原先记录那个差距（样机 frame 5：9.59° vs 应有 7.50°），票 10 之后改成「reader 与真实布局一致」，
+        同时保留「旧读法是错的」这条对照（差距仍有约 2.1°）。
         """
         frame = 5
         read_expect = append_chain_expected(self.bone_keys, frame, "curves_read")
         true_expect = append_chain_expected(self.bone_keys, frame, "curves_true")
         got = self.by_frame[frame][self.names[1]]
-        # 求值器忠实于 reader 给它的曲线
-        self.assertLessEqual(max_abs_diff(got, read_expect[1]), ANALYTIC_TOL)
-        # 但与「真实布局」的曲线有明显的、可观测的差距（旋转参数 0.319 vs 0.25 → 约 2°）
-        gap_deg = abs(rotation_angle_of(got) - rotation_angle_of(true_expect[1]))
-        self.assertGreater(gap_deg, 1.0, "reader 的插值块局限似乎已经修好了：请更新本 canary")
+        # 求值器忠实于 reader 给的曲线，而 reader 现在给的就是真实布局
+        self.assertLessEqual(max_abs_diff(got, true_expect[1]), ANALYTIC_TOL)
+        # 对照：票 10 之前的读法（只在前 16 字节里按 stride 1 取列）与真实布局仍差约 2.1°
+        gap_deg = abs(rotation_angle_of(got) - rotation_angle_of(read_expect[1]))
+        self.assertGreater(gap_deg, 1.0, "旧读法与真实布局的差距消失了？请复核票 10")
         self.assertLess(gap_deg, 5.0)
 
 
