@@ -947,6 +947,11 @@ Operator make_bake_operator() {
             manifest.inputs.push_back(entry);
         }
         if (!make_entry("baked_motion", vmd_path, &entry, &error)) return fail("manifest: " + error);
+        // 产物的 path 改写为**相对于 manifest 所在目录**的形式（就是文件名）：这样「同一输入 + 同一二进制，
+        // 跑到两个不同目录」得到的 manifest 才可能逐位相同（plan §6.1 硬要求 1；票 08 的
+        // tools/check_determinism.py 正是这么比的），而且路径跨机器也稳定（硬要求 6）。
+        // 绝对路径只用于哈希与统计字节数，写出去的永远是相对形式。
+        entry.path = vmd_name;
         manifest.outputs.push_back(entry);
 
         ManifestOperator bake_op;
@@ -959,7 +964,8 @@ Operator make_bake_operator() {
         bake_op.params["start"] = std::to_string(start);
         bake_op.params["end"] = std::to_string(end);
         bake_op.params["physics"] = physics_on ? "on" : "off";
-        bake_op.params["output_dir"] = forward_slashes(output_dir);
+        // 注意：**不**记录 --output-dir —— 它是目的地，不是输入；记进 params 会让「跑到两个不同目录」
+        // 的 manifest 文本不同，直接把确定性验收项做废（见上面 outputs 的相对路径说明）。
         manifest.operators.push_back(bake_op);
 
         const std::string manifest_path = join_path(output_dir, kManifestFileName);
