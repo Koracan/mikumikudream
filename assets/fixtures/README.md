@@ -7,23 +7,23 @@ VMD 没有注释字段，所以用途只在这里和 manifest.json 里。
 样机都是自造的极小模型（顶点几十、骨骼 ≤ 12、刚体 ≤ 6），不含任何第三方 EULA 资产，
 因此可以进仓库（ADR-0005 的「模型资产不进仓库」说的是作者 EULA 的第三方资产）。
 
-| 文件 | 类型 | 用途 | 服务票 | 计数 |
-|---|---|---|---|---|
-| assets/fixtures/single-body-drop.pmx | pmx | 单刚体下落：静态地面 + 1 动态刚体 + 物理骨骼，检验重力/落地/阻尼与固定步长推进 | 05,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 0, "frames": 1, "rigid_bodies": 2, "joints": 0, "soft_bodies": 0} |
-| assets/fixtures/single-body-drop.vmd | vmd | 单刚体下落：静态地面 + 1 动态刚体 + 物理骨骼，检验重力/落地/阻尼与固定步长推进 | 05,06 | {"bone_keys": 2, "morph_keys": 0, "camera_keys": 1, "ik_keys": 2} |
-| assets/fixtures/single-joint-pendulum.pmx | pmx | 单关节摆动：2 动态刚体 + 1 个 P2P 关节，检验关节约束与摆动周期 | 05,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 4, "morphs": 0, "frames": 1, "rigid_bodies": 2, "joints": 1, "soft_bodies": 0} |
-| assets/fixtures/single-joint-pendulum.vmd | vmd | 单关节摆动：2 动态刚体 + 1 个 P2P 关节，检验关节约束与摆动周期 | 05,06 | {"bone_keys": 2, "morph_keys": 0, "camera_keys": 1, "ik_keys": 2} |
-| assets/fixtures/chain-hang.pmx | pmx | 链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），检验多关节链的稳定性 | 05,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 7, "morphs": 0, "frames": 1, "rigid_bodies": 6, "joints": 5, "soft_bodies": 0} |
-| assets/fixtures/chain-hang.vmd | vmd | 链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），检验多关节链的稳定性 | 05,06 | {"bone_keys": 2, "morph_keys": 0, "camera_keys": 1, "ik_keys": 2} |
-| assets/fixtures/single-leg-ik.pmx | pmx | 单条腿 IK：髋/膝/足链 + IK 目标骨（左足ＩＫ）+ 膝的角度限制，IK 必须真的能收敛 | 04,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 6, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0} |
-| assets/fixtures/single-leg-ik.vmd | vmd | 单条腿 IK：髋/膝/足链 + IK 目标骨（左足ＩＫ）+ 膝的角度限制，IK 必须真的能收敛 | 04,06 | {"bone_keys": 2, "morph_keys": 0, "camera_keys": 1, "ik_keys": 2} |
-| assets/fixtures/append-chain.pmx | pmx | 付与/付与親链：4 根骨骼、旋转付与 + 位置付与、付与率不为 1（0.6 / 0.35），检验传播语义 | 04,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 5, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0} |
-| assets/fixtures/append-chain.vmd | vmd | 付与/付与親链：4 根骨骼、旋转付与 + 位置付与、付与率不为 1（0.6 / 0.35），检验传播语义 | 04,06 | {"bone_keys": 3, "morph_keys": 0, "camera_keys": 1, "ik_keys": 2} |
-| assets/fixtures/collision-pair.pmx | pmx | 多模型碰撞对：两份 PMX + 一份动作；两个实例的刚体要在同一个物理世界里撞上 | 05,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 2, "soft_bodies": 0} |
-| assets/fixtures/collision-pair.b.pmx | pmx | 多模型碰撞对：两份 PMX + 一份动作；两个实例的刚体要在同一个物理世界里撞上 | 05,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 1, "soft_bodies": 0} |
-| assets/fixtures/collision-pair.vmd | vmd | 多模型碰撞对：两份 PMX + 一份动作；两个实例的刚体要在同一个物理世界里撞上 | 05,06 | {"bone_keys": 2, "morph_keys": 1, "camera_keys": 1, "ik_keys": 2} |
-| assets/fixtures/pmx21-soft-body.pmx | pmx | 合法的 PMX 2.1：软体段 + Flip/Impulse 形态 + 2 个追加 UV；票 03 读到软体必须发明确警告 | 03,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 2, "frames": 2, "rigid_bodies": 1, "joints": 0, "soft_bodies": 1} |
-| assets/fixtures/pmx21-soft-body.vmd | vmd | 合法的 PMX 2.1：软体段 + Flip/Impulse 形态 + 2 个追加 UV；票 03 读到软体必须发明确警告 | 03,06 | {"bone_keys": 2, "morph_keys": 1, "camera_keys": 1, "ik_keys": 2} |
+| 文件 | 类型 | 用途 | 服务票 | 计数 | 关键帧（bone/morph/camera/ik） |
+|---|---|---|---|---|---|
+| assets/fixtures/single-body-drop.pmx | pmx | 单刚体下落：静态地面 + 1 动态刚体 + 物理骨骼，检验重力/落地/阻尼与固定步长推进 | 05,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 0, "frames": 1, "rigid_bodies": 2, "joints": 0, "soft_bodies": 0} | {} |
+| assets/fixtures/single-body-drop.vmd | vmd | 单刚体下落：静态地面 + 1 动态刚体 + 物理骨骼，检验重力/落地/阻尼与固定步长推进 | 05,06 | {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 2} | {"bone": [0, 30], "morph": [], "camera": [0, 15, 30], "ik": [0, 30]} |
+| assets/fixtures/single-joint-pendulum.pmx | pmx | 单关节摆动：2 动态刚体 + 1 个 P2P 关节，检验关节约束与摆动周期 | 05,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 4, "morphs": 0, "frames": 1, "rigid_bodies": 2, "joints": 1, "soft_bodies": 0} | {} |
+| assets/fixtures/single-joint-pendulum.vmd | vmd | 单关节摆动：2 动态刚体 + 1 个 P2P 关节，检验关节约束与摆动周期 | 05,06 | {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 2} | {"bone": [0, 40], "morph": [], "camera": [0, 20, 40], "ik": [0, 40]} |
+| assets/fixtures/chain-hang.pmx | pmx | 链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），检验多关节链的稳定性 | 05,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 7, "morphs": 0, "frames": 1, "rigid_bodies": 6, "joints": 5, "soft_bodies": 0} | {} |
+| assets/fixtures/chain-hang.vmd | vmd | 链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），检验多关节链的稳定性 | 05,06 | {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 2} | {"bone": [0, 60], "morph": [], "camera": [0, 30, 60], "ik": [0, 60]} |
+| assets/fixtures/single-leg-ik.pmx | pmx | 单条腿 IK：髋/膝/足链 + IK 目标骨（左足ＩＫ）+ 膝的角度限制，IK 必须真的能收敛 | 04,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 6, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0} | {} |
+| assets/fixtures/single-leg-ik.vmd | vmd | 单条腿 IK：髋/膝/足链 + IK 目标骨（左足ＩＫ）+ 膝的角度限制，IK 必须真的能收敛 | 04,06 | {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 3} | {"bone": [0, 30], "morph": [], "camera": [0, 15, 30], "ik": [0, 15, 30]} |
+| assets/fixtures/append-chain.pmx | pmx | 付与/付与親链：4 根骨骼、旋转付与 + 位置付与、付与率不为 1（0.6 / 0.35），检验传播语义 | 04,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 5, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0} | {} |
+| assets/fixtures/append-chain.vmd | vmd | 付与/付与親链：4 根骨骼、旋转付与 + 位置付与、付与率不为 1（0.6 / 0.35），检验传播语义 | 04,06 | {"bone_keys": 3, "morph_keys": 0, "camera_keys": 3, "ik_keys": 2} | {"bone": [0, 20, 10], "morph": [], "camera": [0, 10, 20], "ik": [0, 20]} |
+| assets/fixtures/collision-pair.pmx | pmx | 多模型碰撞对：两份 PMX + 一份动作；两个实例的刚体要在同一个物理世界里撞上 | 05,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 2, "soft_bodies": 0} | {} |
+| assets/fixtures/collision-pair.b.pmx | pmx | 多模型碰撞对：两份 PMX + 一份动作；两个实例的刚体要在同一个物理世界里撞上 | 05,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 1, "soft_bodies": 0} | {} |
+| assets/fixtures/collision-pair.vmd | vmd | 多模型碰撞对：两份 PMX + 一份动作；两个实例的刚体要在同一个物理世界里撞上 | 05,06 | {"bone_keys": 2, "morph_keys": 1, "camera_keys": 3, "ik_keys": 2} | {"bone": [0, 30], "morph": [15], "camera": [0, 15, 30], "ik": [0, 30]} |
+| assets/fixtures/pmx21-soft-body.pmx | pmx | 合法的 PMX 2.1：软体段 + Flip/Impulse 形态 + 2 个追加 UV；票 03 读到软体必须发明确警告 | 03,06 | {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 2, "frames": 2, "rigid_bodies": 1, "joints": 0, "soft_bodies": 1} | {} |
+| assets/fixtures/pmx21-soft-body.vmd | vmd | 合法的 PMX 2.1：软体段 + Flip/Impulse 形态 + 2 个追加 UV；票 03 读到软体必须发明确警告 | 03,06 | {"bone_keys": 2, "morph_keys": 1, "camera_keys": 3, "ik_keys": 2} | {"bone": [0, 30], "morph": [10], "camera": [0, 15, 30], "ik": [0, 30]} |
 
 ## 畸变样本（触发解析失败与警告路径）
 
