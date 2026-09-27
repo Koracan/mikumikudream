@@ -1089,6 +1089,76 @@ class SkinningTest(unittest.TestCase):
                              "SDEF got %s want %s (BDEF2 semantics with its own 0.5/0.5 weights)" % (sdef, bdef2))
 
 
+# ---------------------------------------------------------------- 票 12：键序非单调时的取段
+
+def key_order_model():
+    """B 用来观察「骨轨取段」；root→L1→E + ik 用来观察「IK 开关轨取段」。"""
+    bones = [
+        PmxBone("root", -1, (0.0, 0.0, 0.0)),
+        PmxBone("B", 0, (0.0, 1.0, 0.0)),
+        PmxBone("L1", 0, (0.0, 1.0, 0.0)),
+        PmxBone("E", 2, (0.0, 2.0, 0.0)),   # L1 的下一节（PMX 的 position 是绝对坐标）
+        PmxBone("ik", 0, (0.0, 1.0, 0.0),
+                flags=PMX_FLAG_IK | PMX_FLAG_ROTATABLE | PMX_FLAG_MOVABLE,
+                ik_target=3, ik_loop=40, ik_limit=2.0,
+                ik_links=[(2, False, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0))]),
+    ]
+    path = os.path.join(BUILD, "t12_key_order.pmx")
+    write_pmx(path, bones, vertices=[((0.0, 1.0, 0.0), 0, [(0, 1.0)])], triangles=[(0, 0, 0)],
+              model_name="keyorder")
+    return path
+
+
+def key_order_motion():
+    """键**故意**按文件顺序乱着写：B 的骨轨是 0, 20, 10；IK 开关轨是 0(on), 20(off), 10(off)。"""
+    path = os.path.join(BUILD, "t12_key_order.vmd")
+    write_vmd(path, "keyorder",
+              bone_keys=[("B", 0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), DEFAULT_CURVES),
+                         ("B", 20, (2.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), DEFAULT_CURVES),
+                         ("B", 10, (10.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0), DEFAULT_CURVES),
+                         # IK 骨自己的平移（单键 → 常数）：把它推到 (0.3, 0.5, 0)
+                         ("ik", 0, (0.3, -0.5, 0.0), (0.0, 0.0, 0.0, 1.0), DEFAULT_CURVES)],
+              ik_keys=[(0, [("ik", True)]), (20, [("ik", False)]), (10, [("ik", False)])])
+    return path
+
+
+class KeyOrderTest(unittest.TestCase):
+    """票 12：轨道里的键按**帧号**取段，不按文件顺序。
+
+    反证（负控）：同一个样机同时给了「按文件顺序」的期望值，断言必须**不等于**它。
+    端到端这条今天不可能先红：读侧 nanoem 在 nanoem.c:5322 / 5354 / 5480 对骨键、形态键、
+    表示枠（IK 开关）键都做了 qsort，所以取样器拿到的永远是升序；这两条用例是 **canary**——
+    哪天读侧不再排序（或换成自带解析），它们会立刻抓住。文件顺序本身也在用例里钉住了。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.model = key_order_model()
+        cls.motion = key_order_motion()
+        cls.path, _ = dump_bones(cls.model, "t12_key_order.jsonl", cls.motion, 0, 20)
+        cls.by_frame = samples_by_frame(read_jsonl(cls.path))
+        cls.bone_keys, cls.ik_keys = read_vmd(cls.motion)
+
+    def test_fixture_is_deliberately_out_of_order(self):
+        frames = [k["frame"] for k in self.bone_keys if k["name"] == b"B"]
+        self.assertEqual(frames, [0, 20, 10])
+        self.assertEqual([frame for frame, _ in self.ik_keys], [0, 20, 10])
+
+    def test_bone_track_uses_the_frame_sorted_segment(self):
+        got = self.by_frame[15]["B"][3]
+        # 排序后：10 → 20，t = 0.5，线性 → 10 + (2-10)*0.5 = 6
+        self.assertAlmostEqual(got, 6.0, delta=1e-4)
+        # 按文件顺序（0 → 20，t = 0.75）会得到 1.5 —— 必须不是它
+        self.assertGreater(abs(got - 1.5), 1e-3, "取样落到了文件顺序那一段")
+
+    def test_ik_switch_track_uses_the_frame_sorted_key(self):
+        # 排序后 IK 键是 0=on, 10=off, 20=off → 帧 5 开着、帧 15 关着
+        on_angle = rotation_angle_of(self.by_frame[5]["L1"])
+        off_angle = rotation_angle_of(self.by_frame[15]["L1"])
+        self.assertGreater(on_angle, 1.0, "帧 5 的 IK 应该开着（L1 被解算）")
+        self.assertLess(off_angle, 1e-3, "帧 15 的 IK 应该关着（L1 保持不动）")
+
+
 # ---------------------------------------------------------------- 验收 6：独立 oracle（saba）交叉验证
 
 SABA_OK = os.path.exists(SABA_DUMP) and os.path.exists(COMPARE)

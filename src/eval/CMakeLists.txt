@@ -15,3 +15,12 @@ target_include_directories(mmdm_eval PUBLIC "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(mmdm_eval PUBLIC mmdm_core mmdm_io mmdm_physics)
 
 mmdm_register_module(eval)
+
+# 票 12 的 C++ 单测目标：**直接调 MotionSampler**（不经读侧），把打了乱序的骨轨/IK 开关轨塞给它。
+# 源文件放 tests/（测试归测试），目标声明放本模块：这样不必去动票 01 的顶层 CMakeLists，
+# 也不用给 tests/ 引入新的目录归属。产物落到 <build>/（顶层设的 CMAKE_RUNTIME_OUTPUT_DIRECTORY），
+# 默认目标会构建它，驱动是 tests/test_12_key_order.py。
+add_executable(motion_sampler_key_order_test
+  "${CMAKE_SOURCE_DIR}/tests/test_12_motion_sampler_key_order.cpp")
+mmdm_apply_common_settings(motion_sampler_key_order_test)
+target_link_libraries(motion_sampler_key_order_test PRIVATE mmdm_eval)

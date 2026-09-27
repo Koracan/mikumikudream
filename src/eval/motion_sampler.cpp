@@ -60,6 +60,58 @@ float vmd_bezier_eval(const InterpolationCurve& curve, float time) {
     return vmd_bezier_eval_y(curve, vmd_bezier_find_x(curve, time));
 }
 
+namespace {
+
+// 票 12：轨道里的键**不能**假定按帧号升序。
+// 真实文件里同一根骨的键可以乱序（`.dsh/ground/tok.vmd` 的 `右ひじ` 在文件里是 …61, 74, 69, 87…）。
+// 下面的定位规则等价于「先把轨道按帧号**稳定**排序，再取 <= 目标帧的最后一个键与它的后继」：
+//   * 左端点：frame <= 目标帧 里帧号最大的键（同帧号取文件里靠后的那个）；
+//   * 右端点：frame 严格大于目标帧 里帧号最小的键（同帧号取文件里靠前的那个）；
+//   * 一个 <= 目标帧 的键都没有时，用「帧号最小的键」（不是文件里的第一个）做常数外推；
+//   * 没有 > 目标帧 的键时，用左端点做常数外推。
+// 轨道本来就升序时（绝大多数文件），这一条与旧的「按文件顺序扫、遇到第一个 frame > 目标帧 就 break」
+// **逐位等价**：取到的下标、用的曲线、乘加顺序都不变。
+// 现在读侧（nanoem 在 nanoem.c:5322 / 5354 / 5480 对骨/形态/表示枠键都做了 qsort）已经给的是升序，
+// 所以这里是纯防御：取样不再依赖读侧是否排序。
+struct KeySpan {
+    std::size_t left = 0;    // 左端点下标
+    std::size_t right = 0;   // 右端点下标
+    std::size_t first = 0;   // 帧号最小的键
+    bool has_left = false;
+    bool has_right = false;
+};
+
+template <typename Keys>
+KeySpan locate_span(const Keys& keys, FrameIndex frame) {
+    KeySpan span;
+    bool have_first = false;
+    FrameIndex first_frame = 0;
+    FrameIndex left_frame = 0;
+    FrameIndex right_frame = 0;
+    for (std::size_t i = 0; i < keys.size(); i++) {
+        const FrameIndex f = keys[i].frame;
+        if (!have_first || f < first_frame) {
+            have_first = true;
+            first_frame = f;
+            span.first = i;
+        }
+        if (f <= frame) {
+            if (!span.has_left || f >= left_frame) {
+                span.has_left = true;
+                left_frame = f;
+                span.left = i;
+            }
+        } else if (!span.has_right || f < right_frame) {
+            span.has_right = true;
+            right_frame = f;
+            span.right = i;
+        }
+    }
+    return span;
+}
+
+}  // namespace
+
 MotionSampler::MotionSampler(const ModelInstance& model) : model_(model) {
     const Motion& motion = model.motion;
 
@@ -111,30 +163,23 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion& out) const {
         SampledBoneMotion& dst = out.bones[static_cast<std::size_t>(bone)];
         dst.has_keys = true;
 
-        // 最后一个 frame <= 目标帧 的键；早于第一个键时用第一个键。
-        std::size_t last_le = keys.size();   // 哨兵：没有 <= 目标帧的键
-        for (std::size_t i = 0; i < keys.size(); i++) {
-            if (keys[i].frame <= frame) {
-                last_le = i;
-            } else {
-                break;
-            }
-        }
-        if (last_le == keys.size()) {   // 目标帧早于第一个键：常数外推
-            dst.translate = keys.front().translation;
-            dst.rotate = quat_normalize(Quat{keys.front().rotation.x, keys.front().rotation.y,
-                                             keys.front().rotation.z, keys.front().rotation.w});
+        // 按帧号定位区间（不假定文件顺序升序，见 locate_span）。
+        const KeySpan span = locate_span(keys, frame);
+        if (!span.has_left) {   // 目标帧早于全部键：常数外推
+            dst.translate = keys[span.first].translation;
+            dst.rotate = quat_normalize(Quat{keys[span.first].rotation.x, keys[span.first].rotation.y,
+                                             keys[span.first].rotation.z, keys[span.first].rotation.w});
             continue;
         }
-        if (last_le + 1 >= keys.size()) {   // 目标帧在最后一个键之后：常数外推
-            dst.translate = keys[last_le].translation;
-            dst.rotate = quat_normalize(Quat{keys[last_le].rotation.x, keys[last_le].rotation.y,
-                                             keys[last_le].rotation.z, keys[last_le].rotation.w});
+        if (!span.has_right) {   // 目标帧在最后一个键之后：常数外推
+            dst.translate = keys[span.left].translation;
+            dst.rotate = quat_normalize(Quat{keys[span.left].rotation.x, keys[span.left].rotation.y,
+                                             keys[span.left].rotation.z, keys[span.left].rotation.w});
             continue;
         }
 
-        const BoneKeyframe& k0 = keys[last_le];
-        const BoneKeyframe& k1 = keys[last_le + 1];
+        const BoneKeyframe& k0 = keys[span.left];
+        const BoneKeyframe& k1 = keys[span.right];
         const float range = static_cast<float>(k1.frame - k0.frame);
         const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
         const float yx = vmd_bezier_eval(k0.ix, time);
@@ -157,22 +202,15 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion& out) const {
         const std::vector<MorphKeyframe>& keys = motion.morph_tracks[t].keyframes;
         if (keys.empty()) continue;
 
-        std::size_t last_le = keys.size();
-        for (std::size_t i = 0; i < keys.size(); i++) {
-            if (keys[i].frame <= frame) {
-                last_le = i;
-            } else {
-                break;
-            }
-        }
+        const KeySpan span = locate_span(keys, frame);
         float weight = 0.0f;
-        if (last_le == keys.size()) {
-            weight = keys.front().weight;
-        } else if (last_le + 1 >= keys.size()) {
-            weight = keys[last_le].weight;
+        if (!span.has_left) {
+            weight = keys[span.first].weight;
+        } else if (!span.has_right) {
+            weight = keys[span.left].weight;
         } else {
-            const MorphKeyframe& k0 = keys[last_le];
-            const MorphKeyframe& k1 = keys[last_le + 1];
+            const MorphKeyframe& k0 = keys[span.left];
+            const MorphKeyframe& k1 = keys[span.right];
             const float range = static_cast<float>(k1.frame - k0.frame);
             const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
             weight = k0.weight + (k1.weight - k0.weight) * time;   // 形态键是线性插值
@@ -186,15 +224,8 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion& out) const {
         const std::vector<IkKeyframe>& keys = motion.ik_tracks[t].keyframes;
         if (keys.empty()) continue;
 
-        std::size_t last_le = keys.size();
-        for (std::size_t i = 0; i < keys.size(); i++) {
-            if (keys[i].frame <= frame) {
-                last_le = i;
-            } else {
-                break;
-            }
-        }
-        const bool enabled = (last_le == keys.size()) ? keys.front().enabled : keys[last_le].enabled;
+        const KeySpan span = locate_span(keys, frame);
+        const bool enabled = span.has_left ? keys[span.left].enabled : keys[span.first].enabled;
         out.ik_enabled[static_cast<std::size_t>(bone)] = enabled ? 1 : 0;
     }
 }
