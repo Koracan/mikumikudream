@@ -458,7 +458,11 @@ class TestBakeOutputs(unittest.TestCase):
                            "expected the physics to move a physics bone a lot; got %.3f at frame %d"
                            % (peak, peak_frame))
         # 帧 0 的差异必须存在（票 11 之后帧 k 含本帧自己的子步），但只该是**一帧**的量级：
-        # 实测帧 0 = 0.128（旧样机上是 0.0816），峰值 = 1.150。
+        # 实测帧 0 = 0.128096（旧样机上是 0.0816）、峰值 = 1.14193 @ frame 6。
+        # ★ 重锚（票 18，2026-09-28）★ 单摆样机的 VMD 带非默认曲线，所以求值一改这里的数就跟着变：
+        #   峰值 1.150 -> 1.14193（帧 0 的 0.128 逐位未变）。三条断言都是**形状/量级**断言
+        #   （最早分歧帧、帧 0 的上界、峰值位置、逐帧都有差异、尾部仍在动），一个都没放宽。
+        #   复现：本用例把同一组数打成 `[INFO] pendulum physics vs none …`。
         self.assertGreater(frame0, 1e-3, "帧 0 的物理差异必须存在：它包含本帧自己的子步")
         self.assertLess(frame0, 0.2, "帧 0 只该积累一帧的物理：实测 %g" % frame0)
         self.assertGreater(peak, 5.0 * frame0,
@@ -475,6 +479,9 @@ class TestBakeOutputs(unittest.TestCase):
         tail = max(per_frame[frame] for frame in sorted(per_frame)[-10:])
         self.assertGreater(tail, 2.0 * frame0,
                            "差异必须延续到尾部，不只是开头动一下（帧 0 = %g，末 10 帧峰值 = %g）" % (frame0, tail))
+        # 把实测值打出来，好让上面注释里的数字**可核对**（票 18 重锚时就是这么核的）：
+        print("[INFO] pendulum physics vs none: frame0=%g peak=%g @ frame %d tail=%g (per frame %s)"
+              % (frame0, peak, peak_frame, tail, ["%.4g" % per_frame[frame] for frame in sorted(per_frame)]))
         # 键的布局两侧相同（物理只改值，不改稠密/稀疏分流）
         self.assertEqual(len(parse_vmd(os.path.join(on_dir, vmd_name(model)))["bones"]),
                          len(parse_vmd(os.path.join(off_dir, vmd_name(model)))["bones"]))

@@ -298,3 +298,32 @@ pmx `02b08eee...f7c2`、vmd `6293cb57...70de`）。
   `assets/oracle/synthetic/control-results.json`。**没有**碰源码、`src/report/**`、
   别人的 tools/tests、`assets/fixtures/**`、顶层 CMakeLists、`cmake/**`、`third_party/**`、
   `.dsh/vendor/**`。
+
+### reanchor-after-t18：基线第三次重生成（2026-09-28）
+
+票 18（插值曲线归属：左端点 → **右端点/目标键**）动的是**求值结果本身**，所以这份结构基准必须再生成一次。
+
+**命令一字未变**（`assets/oracle/README.md` 里那条），产物：
+
+* `chain-hang.dump_bones.jsonl`：`285eed8b…` → **`c927da2fc9cde42dccf7666cbeb97a0790feb08a477767e0c3487922d9bbd695`**
+  （427 样本不变；354/427 个采样变了，最差 (frame 28, リンク4) 0.14086；帧 0/60 是关键帧、逐位未变）。
+* 6 份 `control-*.jsonl` 跟着重生成；`control-results.json` 的 `baseline_sha256`/`baseline_note` 同步；
+  `provenance.json` 的 baseline 说明同步。**表 A 的六组比值与判定逐位未变**（ours 侧是合成信号、
+  真实 dump 只当结构模板），表 B 仍 FAIL / `failed == 2`。
+* 表 B 里**只有 τ 的斜率**随基线变：`+0.8918` → `+0.0917`（b ≥ 0 的**判定**不变）。
+  `amplitude`（1.079124…）与 `dominant_frequency`（0.469 / 0.996 / 2.125）**逐位相同** ——
+  因为振幅 = (首帧−末帧)/2、帧 0/60 是关键帧、主频落在同一个 FFT bin ⇒
+  **`test_09_oracle.py` 的数值断言一个都不用改**，只改了被钉的 `BASELINE_SHA256` 与两处过期的说明文字。
+
+**README 保留三代历史**（并写清每代对应哪次修正）：第 1 代 `54cf2608…`（票 10/11 之前）、
+第 2 代 `285eed8b…`（票 10 布局 + 票 11 rest/pose，构建 `5c28264`）、第 3 代 `c927da2f…`（**票 18**）。
+**两条结论语义未动**：表 A 只证明**比较器的机制**、表 B 才是**诚实读数**。
+
+**独立交叉验证**：第 3 代 `c927da2f…` 与票 18 作者给的值**逐位相同**（不同 worktree、不同构建）。
+
+**顺带修正 README 的「saba 的适用域」一节**：旧文"两者只在**线性/默认曲线**上读的是同一份数据"
+**不成立**（默认块的 Z/旋转 x1 是填充字节；稀疏动作实测仍差 0.1139/0.0363），真正的条件是
+「插值不被求值（稠密）」或「两种读法同解」；同时更正被转记的 `0/85,116 / 2.57e-06`（那是 **Blender** 对照）。
+`tests/test_04_eval.py` 的 `SABA_INTERPOLATION_NOTE` 同步。
+
+**实测**：`tests/run_all.py --pattern test_09_oracle.py` → `Ran 14 tests` / `OK`。

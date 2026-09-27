@@ -25,13 +25,18 @@ SCRIPTS = os.path.join(ROOT, "scripts")
 ASSETS = os.path.join(ROOT, "assets", "oracle")
 SYNTHETIC = os.path.join(ASSETS, "synthetic")
 BASELINE = os.path.join(SYNTHETIC, "chain-hang.dump_bones.jsonl")
-# ★ 该基线在插值修正后重新生成过 ★
-# 旧值 54cf2608b6b65b26d3c3e631c43e06382474ced7d871dd65966fdbd1fe546213 出自 t04 分支
-# 393bb53015035dcbb2a45880f91029e30460a43a，是票 10（VMD 插值块四通道）与票 11（rest/pose
-# 分离）落地**之前**的求值器产物（票 10 改变了非默认曲线上的求值结果，chain-hang 帧间差异
-# 上界 0.0363191）。两条修正都进集成后（impl/cli-bake-pipeline @ 5c28264），用
-# assets/oracle/README.md 里那条复现命令（一字未变）把它重新生成过一次。
-BASELINE_SHA256 = "285eed8b802d0647d2301d32870dbf5d29faea37be44002fe28fd5531c3a16f4"
+# ★ 该基线在**两次**求值语义修正后各重新生成过一次 ★（三代 sha256 都记在这里，别再只记一代）
+#   第一代 54cf2608b6b65b26d3c3e631c43e063824ced7d871dd65966fdbd1fe546213
+#     —— t04 分支 393bb53015035dcbb2a45880f91029e30460a43a，是票 10（VMD 插值块四通道）
+#        与票 11（rest/pose 分离）落地**之前**的求值器产物。
+#   第二代 285eed8b802d0647d2301d32870dbf5d29faea37be44002fe28fd5531c3a16f4
+#     —— 票 10 的布局修正 + 票 11 的 rest/pose 分离都进集成后（impl/cli-bake-pipeline @ 5c28264）。
+#        （票 10 改变了非默认曲线上的求值结果，chain-hang 帧间差异上界 0.0363191。）
+#   第三代（当前）—— **票 18**：插值曲线的归属从「左端点键」改成「右端点（目标键）」。
+#        这条动的是**求值结果本身**，所以这份结构基准必须再生成一次（票 18 的票面把这件事列为
+#        "三个理由"里的第三个；前两个是票 10 与票 11）。
+# 每次都用 assets/oracle/README.md 里那条复现命令（一字未变）重新生成。
+BASELINE_SHA256 = "c927da2fc9cde42dccf7666cbeb97a0790feb08a477767e0c3487922d9bbd695"
 FAKE_MMD = os.path.join(HERE, "fake_mmdbridge_for_tests", "run_fake_export.py")
 COLLECTOR = os.path.join(SCRIPTS, "mmd_oracle_collect.py")
 COMPARE = os.path.join(SCRIPTS, "h2_compare.py")
@@ -370,9 +375,14 @@ class H2CompareTest(unittest.TestCase):
         这一组的 ours 是**货真价实**的 `assets/oracle/synthetic/chain-hang.dump_bones.jsonl`
         （票 04 的 `mmdm dump_bones` 产物），oracle 是上面那个合成衰减信号。实测：
 
-          * `decay_tau`：ours 侧 not_measurable（包络**在长**，拟合斜率 b ≈ +0.89 > 0）→ FAIL；
+          * `decay_tau`：ours 侧 not_measurable（包络不衰减，拟合斜率 b ≈ +0.0917 > 0）→ FAIL；
+            ★ 重锚（票 18）★ 这条斜率随基线一起变了：票 18 之前是 +0.8918（同一份输入、同一份口径）。
+            b > 0 这个**判定**没变（仍然 not_measurable → FAIL），变的只是斜率的大小 ——
+            它由 FK 轨迹的中间帧决定，而票 18 改的正是中间帧的求值结果。
           * `dominant_frequency`：ours 0.469 Hz vs oracle 0.996 Hz，比值 ≈ 2.125 → FAIL；
           * `amplitude`：比值 ≈ 1.079 → PASS（这一条只是巧合地在容差内）。
+            这三条的**实测值在票 18 前后逐位相同**：振幅 = (首帧 - 末帧)/2，而帧 0/60 是关键帧，
+            票 18 不动关键帧的值；主频落在同一个 FFT bin 上。所以断言一个数都不用改。
 
         原因不是 bug：这份 dump 是 `dump_bones` 产出的 **FK 轨迹**
         （日志里有 `eval.physics_not_advanced`；`dump_bones` 不带 `--profile` 就推进不了物理），
@@ -385,8 +395,9 @@ class H2CompareTest(unittest.TestCase):
         `.dsh/ground/oracle/`，第三方模型资产只能放仓库外）：那时若仍然 FAIL，
         才说明我们的物理真的与真实 MMD 差着量级，届时再来改这个断言（并在这里记一笔）。
 
-        基线自身的 sha256 也钉在下面（`BASELINE_SHA256`）：**该基线在插值修正后重新生成过**
-        （票 10 的插值块四通道 + 票 11 的 rest/pose 分离），以后再动会先在这里红。
+        基线自身的 sha256 也钉在下面（`BASELINE_SHA256`）：**该基线在两次求值语义修正后各重新生成过一次**
+        —— 第二代是票 10（插值块四通道布局）+ 票 11（rest/pose 分离），**第三代是票 18**
+        （插值曲线归属改取右端点：这一条动的是求值结果本身）。以后再动会先在这里红。
         """
         out = os.path.join(self.work, "h2-real-ours.json")
         proc = run(COMPARE, "--ours", BASELINE, "--oracle", self.ours, "--json", out,
@@ -402,13 +413,15 @@ class H2CompareTest(unittest.TestCase):
             self.assertEqual(payload["inputs"]["ours"]["sha256"],
                              hashlib.sha256(handle.read()).hexdigest(),
                              "ours 侧必须真的是那份真实 dump")
-        # ★ 该基线在插值修正后重新生成过 ★（票 10 的插值块四通道 + 票 11 的 rest/pose 分离）：
-        # 旧值 54cf2608...46ea 已过期。基线是"我们这一侧的读数"的锚点，
-        # 动它就必须连同 assets/oracle/README.md 的记账表与 control-* 合成对照一起动。
+        # ★ 该基线在两次求值语义修正后各重新生成过一次 ★
+        #   54cf2608...（票 10/11 之前）-> 285eed8b...（票 10 布局 + 票 11 rest/pose）
+        #   -> c927da2f...（**票 18**：插值曲线归属改取右端点）。
+        # 基线是"我们这一侧的读数"的锚点：动它就必须连同 assets/oracle/README.md 的记账表
+        # （三代历史）与 control-* 合成对照一起动。
         with open(BASELINE, "rb") as handle:
             self.assertEqual(hashlib.sha256(handle.read()).hexdigest(), BASELINE_SHA256,
-                             "chain-hang.dump_bones.jsonl 变了：该基线在插值修正后重新生成过，"
-                             "请同步 assets/oracle/README.md 的记账表与 control-* 合成对照")
+                             "chain-hang.dump_bones.jsonl 变了：该基线在两次求值语义修正后各重新生成过一次"
+                             "（票 10/11、票 18），请同步 assets/oracle/README.md 的记账表与 control-* 合成对照")
         by_id = {item["id"]: item for item in payload["criteria"]}
         self.assertEqual(by_id["amplitude"]["verdict"], "PASS")
         self.assertAlmostEqual(by_id["amplitude"]["ratio"], 1.07912, places=4)

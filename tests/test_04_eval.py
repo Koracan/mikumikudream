@@ -306,6 +306,10 @@ def read_vmd(path):
             # 同一布局的独立写法（保留两个名字，好让 canary 断言「reader == 真实布局」）
             "curves_true": [(interp[16 * ch], interp[16 * ch + 4], interp[16 * ch + 8], interp[16 * ch + 12])
                             for ch in range(4)],
+            # nanoem / saba 的**转置**读法（只读前 16 字节、按 stride 1 取列）：
+            # 平移 Z 与旋转的 x1 永远是被漏读的填充字节 0。票 10 之前我们就是这么读的。
+            "curves_transposed": [(interp[ch], interp[ch + 4], interp[ch + 8], interp[ch + 12])
+                                  for ch in range(4)],
         })
         offset += VMD_BONE_KEY_SIZE
     morph_count = struct.unpack_from("<I", data, offset)[0]
@@ -330,8 +334,15 @@ def read_vmd(path):
     return bone_keys, ik_keys
 
 
-def sample_bone_track(keys, frame, curves_key="curves_read"):
-    """与求值器同一套语义：最后一个 frame <= 目标帧 的键 + 贝塞尔插值（键上精确）。"""
+def sample_bone_track(keys, frame, curves_key="curves_read", side="right"):
+    """与求值器同一套语义：最后一个 frame <= 目标帧 的键 + **右端点键的**贝塞尔插值（键上精确）。
+
+    ★ 票 18 的右键归属 ★：区间 ``(k0, k1)`` 的四条插值曲线取自 ``k1``（目标键），不是 ``k0``。
+    真实 MMD oracle 判定：右ひじ 逐帧局部旋转最大 **78.4882° → 0.0201°**（四个数量级）；
+    mmd_tools 的 ``core/vmd/importer.py:498/547`` 也把**当前（目标）键**的插值设给 ``prev → curr``
+    这一段。下面 ``curves = k1[curves_key]`` 就是这条语义在 Python 侧的重推
+    （票 18 之前这里是 ``k0`` —— 那正是"左键归属"这个错误前提）。
+    """
     keys = sorted(keys, key=lambda k: k["frame"])
     last = None
     for index, key in enumerate(keys):
@@ -348,7 +359,7 @@ def sample_bone_track(keys, frame, curves_key="curves_read"):
     k0, k1 = keys[last], keys[last + 1]
     span = float(k1["frame"] - k0["frame"])
     time = (float(frame) - float(k0["frame"])) / span if span > 0 else 0.0
-    curves = k0[curves_key]
+    curves = (k1 if side == "right" else k0)[curves_key]   # ★ 票 18：默认取**右端点（目标键）** ★
     pos = tuple(k0["pos"][i] + (k1["pos"][i] - k0["pos"][i]) * bezier(curves[i], time) for i in range(3))
     quat = q_slerp(k0["quat"], k1["quat"], bezier(curves[3], time))
     return pos, quat
@@ -584,7 +595,7 @@ class DumpBonesContractTest(unittest.TestCase):
 
 # ---------------------------------------------------------------- 验收 1：付与链的解析解
 
-def append_chain_expected(bone_keys, frame, curves_key="curves_read"):
+def append_chain_expected(bone_keys, frame, curves_key="curves_read", side="right"):
     """append-chain.pmx 的解析解（手推，按 PMX 的付与语义 + 层次）：
 
       親（bone 1，层次父 = 全ての親，付与親 = 无）
@@ -599,9 +610,15 @@ def append_chain_expected(bone_keys, frame, curves_key="curves_read"):
           W3 = W2 · T(0, 0.5, 0) · R(付与旋转)
       第 5 根骨（abcd日本語ですテスト）的 VMD 轨道名被 15 字节截断后匹配不上 → 没有动画、没有付与
           W4 = W3 · T(0, 0.5, 0)
+
+    ★ 按票 18 的**右键归属**重推（2026-09-28）★
+    亲的逐帧动画（``anim_pos`` / ``q1``）取自 ``sample_bone_track``，而它现在用区间**右端点（目标键）**
+    的插值曲线。其余推导（付与率 0.6 / 0.35、层次、静止偏移）与票 18 无关，一字未改。
+    重推后的实测残差：帧 0..20 × 5 骨的最大元素差 **1.99e-07**（旧前提"左键归属"下同一份
+    手推解差 **0.1321**（frame 7）—— 这就是票 18 作废的那批数字）。
     """
     parent_keys = [k for k in bone_keys if k["name"] == "親".encode("cp932")]
-    anim_pos, q1 = sample_bone_track(parent_keys, frame, curves_key)
+    anim_pos, q1 = sample_bone_track(parent_keys, frame, curves_key, side)
     identity = (0.0, 0.0, 0.0, 1.0)
     append2 = q_slerp(identity, q1, 0.6)
     append3 = q_slerp(identity, append2, 0.35)
@@ -636,13 +653,32 @@ class AppendChainAnalyticTest(unittest.TestCase):
         self.assertEqual(driven[0]["keyframe_count"], 2)
 
     def test_matches_hand_derived_analytic_solution(self):
+        """★ 按票 18 的**右键归属**重推 ★：帧 0..20 × 5 骨都必须与手推解析解一致。
+
+        容差 1e-4 = float32 求值 + 贝塞尔反解残差；重推后实测最差 **1.99e-07**。
+        反证（同一条用例里现算）：把同一份手推解换成**左键归属**（票 18 之前的错误前提），
+        最大差 **0.1321 @ frame 7** —— 所以这条断言真的在测「这一段用哪一端的曲线」：
+        实现若退回左键，它立刻红（票 18 的作者在自己的口径下实测 0.01732，见票面）。
+        """
+        worst = (0.0, None)
         for frame in range(0, 21):
             expected = append_chain_expected(self.bone_keys, frame)
             got = self.by_frame[frame]
             for index, want in enumerate(expected):
-                self.assertLessEqual(
-                    max_abs_diff(got[self.names[index]], want), ANALYTIC_TOL,
-                    "frame %d bone %s" % (frame, self.names[index]))
+                deviation = max_abs_diff(got[self.names[index]], want)
+                if deviation > worst[0]:
+                    worst = (deviation, (frame, self.names[index]))
+                self.assertLessEqual(deviation, ANALYTIC_TOL,
+                                     "frame %d bone %s" % (frame, self.names[index]))
+        # 「还能红」的证据：左键归属的期望值与实际输出必须有可测的差距。
+        left_worst = max(
+            max_abs_diff(self.by_frame[frame][self.names[index]],
+                         append_chain_expected(self.bone_keys, frame, side="left")[index])
+            for frame in range(0, 21) for index in range(5))
+        self.assertGreater(left_worst, 1e-3,
+                           "左键归属的解析解必须与右键的显著不同，否则这条断言测不出归属（实测 %g）" % left_worst)
+        self.assertLessEqual(worst[0], ANALYTIC_TOL,
+                             "重推后最差残差 %g @ %s" % (worst[0], worst[1]))
 
     def test_frame_20_is_hand_computable(self):
         """关键帧上手算（cos30=0.8660254 …）：付与率把父骨旋转按 0.6 / 0.35 传下去。"""
@@ -694,22 +730,46 @@ class AppendChainAnalyticTest(unittest.TestCase):
             self.assertLessEqual(
                 max(abs(a - b) for a, b in zip(mat4_translation(got["abcd日本語ですテスト"]), expected)), 1e-5)
 
-    def test_reader_keeps_z_and_rotation_bezier_x1(self):
-        """票 10 之后：reader 自己解析 64 字节插值块，四条曲线都按真实 MMD 布局。
+    def test_evaluation_matches_the_right_key_curves_in_the_real_block_layout(self):
+        """★ 改名（原 test_reader_keeps_z_and_rotation_bezier_x1）★
+        原名说的是 reader，断言其实落在**求值结果**上，而且期望值建在"左键归属"这个错误前提上
+        （票 18 作废的就是它）。现在这条用例把两件事一起钉住，并且**两条都能红**：
 
-        真实布局是 4 个 16 字节的通道块（块起点 0/16/32/48，块内 stride 4）；nanoem 只把前 16 字节
-        按 stride 1 的列读成四条曲线，于是平移 Z 与旋转的 x1 永远是被漏读的填充字节 0。
-        本用例原先记录那个差距（样机 frame 5：9.59° vs 应有 7.50°），票 10 之后改成「reader 与真实布局一致」，
-        同时保留「旧读法是错的」这条对照（差距仍有约 2.1°）。
+        * **布局**（票 10）：64 字节块的 4 条曲线在块起点 0/16/32/48、块内 stride 4；
+          nanoem/saba 的转置读法（只读前 16 字节按 stride 1 取列）会把平移 Z 与旋转的 x1 读成填充 0。
+        * **归属**（票 18）：取的是区间**右端点（目标键）**的曲线。
+
+        非空前提：样机的这一段在 Z / 旋转通道上本来就是非默认曲线，而且两端键的曲线**不同**
+        —— 不然"用哪一端的曲线"根本看不出来。
         """
         frame = 5
-        read_expect = append_chain_expected(self.bone_keys, frame, "curves_read")
-        true_expect = append_chain_expected(self.bone_keys, frame, "curves_true")
         got = self.by_frame[frame][self.names[1]]
-        # 三者一致：reader 给的曲线 == 真实布局；求值器的输出 == 它拿到的曲线
-        self.assertEqual(read_expect[1], true_expect[1])
-        self.assertLessEqual(max_abs_diff(got, true_expect[1]), ANALYTIC_TOL)
-        self.assertLessEqual(max_abs_diff(got, read_expect[1]), ANALYTIC_TOL)
+        parent_keys = [k for k in self.bone_keys if k["name"] == "親".encode("cp932")]
+        self.assertEqual([k["frame"] for k in parent_keys], [0, 20])
+        k0, k1 = parent_keys
+        # (a) 前提不是空的：Z 与旋转通道非默认，且两端键的曲线不同
+        for channel, label in ((2, "Z"), (3, "旋转")):
+            # 起作用的是**右端点**（票 18）那条曲线：它必须非默认，且与左端点不同 ——
+            # 否则这一段既测不出归属（两端同解）也测不出布局（默认块下两种读法在 Z/旋转上都读到 0）。
+            self.assertNotEqual(k1["curves_read"][channel], DEFAULT_CURVES[channel],
+                                "%s 通道（右端点键）的曲线应当是样机里的非默认曲线" % label)
+            self.assertNotEqual(k0["curves_read"][channel], k1["curves_read"][channel],
+                                "%s 通道两端键的曲线必须不同（否则归属不可判）" % label)
+        # (b) 求值结果 == 用**真实布局**读出来的**右端点**曲线的手推解
+        right_expect = append_chain_expected(self.bone_keys, frame)                 # 右键 + 真实布局
+        self.assertLessEqual(max_abs_diff(got, right_expect[1]), ANALYTIC_TOL)
+        # (c) 能红，两条分别对应两个前提：
+        #     ① 归属退回左键 -> 同一份手推解差 0.0931（票 18 作者实测）；
+        #     ② 布局退回转置读法（saba/nanoem 那套）-> 曲线不同，结果也必然不同。
+        left_expect = append_chain_expected(self.bone_keys, frame, side="left")
+        self.assertGreater(max_abs_diff(got, left_expect[1]), 1e-3,
+                           "左键归属必须给出不同的结果，否则这条断言测不出归属")
+        transposed_expect = append_chain_expected(self.bone_keys, frame, "curves_transposed")
+        self.assertGreater(max_abs_diff(got, transposed_expect[1]), 1e-3,
+                           "转置读法必须给出不同的结果，否则这条断言测不出布局")
+        # 两个读法本身也必须在 Z / 旋转通道上不同（上面两条反证的前提）
+        self.assertNotEqual(k1["curves_transposed"][2], k1["curves_read"][2])
+        self.assertNotEqual(k1["curves_transposed"][3], k1["curves_read"][3])
 
 
 # ---------------------------------------------------------------- 验收 2：单腿 IK
@@ -1164,19 +1224,71 @@ class KeyOrderTest(unittest.TestCase):
 SABA_OK = os.path.exists(SABA_DUMP) and os.path.exists(COMPARE)
 
 SABA_INTERPOLATION_NOTE = (
-    "saba 的 VMD 插值块读法是**转置**的：VMDFile.h 里 m_interpolation 是扁平的 std::array<uint8_t,64>，"
-    "而 VMDAnimation.cpp 传 &m_interpolation[1]/[2]/[3] 给 Y/Z/旋转通道，SetVMDBezier 再取 cp[0]/cp[4]/cp[8]/cp[12]，"
-    "于是平移 Z 与旋转的 x1 永远是被漏读的填充字节 0（nanoem 犯同一个错：读完前 16 字节就 skip(48)）。"
-    "正确布局是 4 个 16 字节通道块、块起点 0/16/32/48、块内 stride 4（mmd_tools importer.py:498,547；票 10 已修）。"
-    "因此：**关键帧上两者应当一致**（插值不参与），**非关键帧上只要插值块里有非默认曲线就必然不同** —— "
-    "这是 saba 的已知偏差，不是我们的回归。下面每条 saba 比对都按这两段分别断言。"
+    "saba 有两个**它自己的**偏差，所以它不是通用 oracle（plan §17）："
+    "① **布局**：VMDAnimation.cpp:20-29 传 &m_interpolation[0..3] 给 X/Y/Z/旋转通道，SetVMDBezier 再取 "
+    "cp[0]/cp[4]/cp[8]/cp[12]，也就是只读块的前 16 字节、按 stride 1 取列 —— 平移 Z 与旋转的 x1 永远是"
+    "被漏读的填充字节 0（nanoem 犯同一个错：读完前 16 字节就 skip(48)）；真实布局是 4 个 16 字节通道块、"
+    "块起点 0/16/32/48、块内 stride 4（mmd_tools importer.py:498,547；票 10 已修）。"
+    "② **归属**：VMDNodeController::Evaluate 取的是 **key0（左端点）** 的曲线，而票 18 的真实 MMD oracle "
+    "判定这一段属于 **key1（目标键）**。"
+    "⇒ **saba 的适用域**：只有当「插值曲线的差异**根本不参与结果**」时它才是有效 oracle —— "
+    "动作每个帧都是关键帧（插值不被求值），或者输入被构造成「**两种读法读到同一组曲线**」（见 dual_read_block）。"
+    "★ 实测更正（本次重锚时量的，与 §17 的一句话概括不同）★：把样机动作的曲线**全部换成默认/线性曲线"
+    "并不够** —— 稀疏动作上 saba 仍差 0.1139（append-chain）/0.0363（chain-hang），"
+    "因为默认块里 Z 与旋转的 x1 位是填充字节，saba 照样读成 0。"
+    "所以下面每条 saba 比对都用 dual_read_block 构造输入，并把「原封动作上必须差得远」作为负控写进断言。"
 )
 
 
-def key_frames_of(motion):
-    """VMD 里的骨关键帧号（关键帧上插值不参与，是我们与 saba 可以精确对齐的地方）。"""
-    keys, _ik = read_vmd(motion)
-    return sorted({key["frame"] for key in keys})
+# ------------------------------------------------- saba 适用域：两种读法同解的输入
+
+# 两边读到同一组曲线时，剩下的只有 saba 的贝塞尔反解残差（e=1e-5 的二分）——实测最差 1.49e-5。
+# 所以这里钉 **1e-4**（比票 18 之前那些 0.03~0.125 的"已知差异上界"紧三个数量级，是**收紧**不是放宽）。
+SABA_ALIGNED_TOL = 1e-4
+DUAL_READ_CURVE = (30, 50, 100, 80)   # 非默认：让插值真的被求值，读法与归属才测得出来
+
+
+def dual_read_block(curve=DUAL_READ_CURVE):
+    """写一个**两种读法读到同一组曲线**的 64 字节插值块。
+
+    真实布局（我们与 mmd_tools）：通道 c 的 (x1,y1,x2,y2) = block[16c], [16c+4], [16c+8], [16c+12]。
+    saba/nanoem 的转置读法：通道 c 的 = block[c], [c+4], [c+8], [c+12]（块的前 16 字节按 stride 1 取列）。
+
+    把块写成
+
+        [0:16]  = [x1,x1,x1,x1, y1,y1,y1,y1, x2,x2,x2,x2, y2,y2,y2,y2]
+        [16:32] = [32:48] = [48:64] = [x1,0,0,0, y1,0,0,0, x2,0,0,0, y2,0,0,0]
+
+    则两种读法的**四个通道**都得到 (x1,y1,x2,y2)（见下面 test_dual_read_block_is_read_the_same_both_ways）。
+    再把**每个键**都写成同一个块 ⇒ 左/右端点归属也不参与 —— 于是输入落在 saba 的适用域里（plan §17）。
+    """
+    x1, y1, x2, y2 = curve
+    head = [x1, x1, x1, x1, y1, y1, y1, y1, x2, x2, x2, x2, y2, y2, y2, y2]
+    tail = [x1, 0, 0, 0, y1, 0, 0, 0, x2, 0, 0, 0, y2, 0, 0, 0]
+    return bytes(head + tail + tail + tail)
+
+
+def read_block_true(block):
+    """真实布局的读法（同 src/io/vmd_reader.cpp::curve_of_block）。"""
+    return [tuple(block[16 * c + 4 * j] for j in range(4)) for c in range(4)]
+
+
+def read_block_transposed(block):
+    """saba / nanoem 的转置读法（只读前 16 字节、stride 1 取列）。"""
+    return [tuple(block[c + 4 * j] for j in range(4)) for c in range(4)]
+
+
+def dual_read_motion(source, out_name):
+    """样机动作的**重写副本**：帧号/姿态/IK 开关一字不动，只把 64 字节插值块换成 dual_read_block。"""
+    data = bytearray(read_bytes(source))
+    offset = 50
+    count = struct.unpack_from("<I", data, offset)[0]
+    offset += 4
+    block = dual_read_block()
+    for _ in range(count):
+        data[offset + 47:offset + 111] = block
+        offset += VMD_BONE_KEY_SIZE
+    return write_build(out_name, bytes(data))
 
 
 def saba_dump(out_name, pmx, vmd, start, end, extra=()):
@@ -1199,40 +1311,93 @@ def oracle_compare(a, b, tol, extra=()):
     return proc.returncode, proc.stdout, report
 
 
+class DualReadBlockTest(unittest.TestCase):
+    """dual_read_block 的前提（不依赖 saba、也不依赖 mmdm）：两种读法真的读到同一组曲线。"""
+
+    def test_both_readings_agree_on_every_channel(self):
+        for curve in (DUAL_READ_CURVE, (20, 20, 107, 107), (0, 127, 127, 0)):
+            block = dual_read_block(curve)
+            self.assertEqual(len(block), 64)
+            self.assertEqual(read_block_true(block), [curve] * 4, curve)
+            self.assertEqual(read_block_transposed(block), [curve] * 4, curve)
+
+    def test_a_normal_block_is_read_differently_by_the_two_readings(self):
+        """负控：普通布局（样机用的那种）两种读法**不同**，所以上面那条不是"反正都一样"。"""
+        block = vmd_interpolation_bytes((DUAL_READ_CURVE,) * 4)
+        self.assertEqual(read_block_true(block), [DUAL_READ_CURVE] * 4)
+        self.assertNotEqual(read_block_transposed(block), read_block_true(block))
+        # saba 的读法把平移 Z 与旋转的 x1 读成填充字节 0
+        self.assertEqual(read_block_transposed(block)[2][0], 0)
+        self.assertEqual(read_block_transposed(block)[3][0], 0)
+
+    def test_dual_read_motion_only_changes_the_interpolation_blocks(self):
+        """换输入只动了 64 字节插值块：帧号/姿态/IK 开关逐字节保留（否则下面那些比对就不是"同一份动作"了）。"""
+        source = os.path.join(FIXTURES, "append-chain.vmd")
+        rewritten = dual_read_motion(source, "t04_dual_block_probe.vmd")
+        before, ik_before = read_vmd(source)
+        after, ik_after = read_vmd(rewritten)
+        self.assertEqual(len(before), len(after))
+        for old, new in zip(before, after):
+            self.assertEqual((old["name"], old["frame"], old["pos"], old["quat"]),
+                             (new["name"], new["frame"], new["pos"], new["quat"]))
+            self.assertEqual(read_block_true(new["interp"]), [DUAL_READ_CURVE] * 4)
+            self.assertNotEqual(old["interp"], new["interp"])
+        self.assertEqual(ik_before, ik_after)
+
+
 @unittest.skipUnless(SABA_OK, "saba oracle 不在本机（.dsh/vendor/saba-harness），跳过交叉验证")
 class OracleCrossCheckTest(unittest.TestCase):
-    """验收 6：与 saba 逐帧世界矩阵比对。容差 1e-3（票面明确禁止 1e-5/1e-6 对 saba）。
+    """验收 6：与 saba 逐帧世界矩阵比对 —— **在 saba 的适用域内**（plan §17，见 SABA_INTERPOLATION_NOTE）。
 
-    saba 的 VMD 贝塞尔反解是 e=1e-5 的二分，非关键帧上它自己就有 ~1e-3 的残差（见 Comments 的
-    实测：把我们的精确键值改成同样二分后，hutao 的最大误差从 2.07e-3 掉到 3.8e-6）。所以
-    「非关键帧紧容差」只用在小样机上（小样机的动作是常量=中等，链上还能量化出 1e-5 级）。
+    ★ 票 18 之后的纪律（这次重锚改的就是它）★
+    旧断言是在「左键归属」这个错误前提下、拿**非默认曲线**的样机动作当输入，再钉一个"已知差异上界"
+    （0.03~0.125）。票 18 把归属改对之后那些上界全部作废 —— 但**不许**把上界改大：那等于拿
+    "saba 读错了"当我们自己的基线。现在的做法是**换输入**：
 
-    另一半差异来自 saba 自己的插值块读法（见 SABA_INTERPOLATION_NOTE）：票 10 之后我们在非关键帧上
-    与它**本来就该不同**，所以每条比对本类都拆成「关键帧：紧的有界断言」+「非关键帧：已知差异的上界」，
-    绝不靠放宽容差把差异藏起来。
+      * 输入用 ``dual_read_motion``：帧号/姿态/IK 开关一字不动，只把 64 字节插值块换成"两种读法同解"
+        的块（而且每个键都一样 ⇒ 左/右端点归属也不参与）。**这才是 plan §17 说的适用域**；
+      * 于是可以拿**全区间**逐样本比，容差 **1e-4**（比旧断言的 0.03~0.125 紧三个数量级）；
+      * 每条用例再配一条**负控**：把样机**原封不动**的动作拿去比，saba 必须差得远
+        （实测 append-chain 0.2401 / chain-hang 0.1515 / single-leg-ik 0.0582~0.0662）——
+        这条负控同时钉住「§17 的适用域是真的」和「这条比对不是反正都绿的」。
+
+    ★ 顺带更正 plan §17 的一句话概括（本次重锚实测）★：「把曲线换成默认/线性曲线」**并不**足以让
+    saba 可用 —— 默认块的 Z / 旋转 x1 位是填充字节，saba 照样读成 0，稀疏动作上仍差 0.1139
+    （append-chain）/ 0.0363（chain-hang）。真正的条件是「插值曲线不参与结果」或「两种读法同解」。
     """
 
-    def assert_key_frames_match(self, model, motion, frames, extra=(), exclude=(), tol=2e-3, bound=2e-3):
-        """只比「插值完全不参与」的帧：我们与 saba 必须一致，只留它的二分残差。
+    def assert_saba_aligned(self, model, motion, start, end, tag, saba_extra=(), excludes=()):
+        """在 saba 的适用域内逐样本比对：必须**一个超差样本都没有**（容差 SABA_ALIGNED_TOL）。
 
-        注意：**只有动作的第一帧（frame 0）满足这个条件**。后面的关键帧看起来也是键，但派生骨
-        （付与链上的孩子、IK 链）的位姿取决于父骨**在键之间插出来的**值，所以那些帧照样受插值块读法影响 ——
-        实测 append-chain 的 frame 10（子骨自己的键）上两边差 0.083，就是因为父骨 親 在 0..20 之间按
-        曲线插值，而两条曲线的 x1 读法不同。那些帧由下面的「已知差异上界」覆盖。
+        旧写法 `assert_key_frames_match` 只敢在"插值完全不参与"的帧上比（在旧口径下只有 frame 0），
+        因为派生骨的位姿取决于父骨**在键之间插出来的**值。换成 dual_read_motion 之后整段都可比：
+        saba 与我们的读法在这份输入上同解，插值与归属都不再是变量。
         """
-        for frame in frames:
-            ours, _ = dump_bones(model, "t04_key_%d.jsonl" % frame, motion, frame, frame)
-            theirs = saba_dump("t04_key_saba_%d.jsonl" % frame, model, motion, frame, frame, extra)
-            args = ["--key", "idx", "--fail-on-missing"]
-            for name in exclude:
-                args += ["--exclude-bone", name]
-            code, out, report = oracle_compare(ours, theirs, tol, args)
-            detail = json.dumps({key: report[key] for key in
-                                 ("paired_samples", "over_tolerance", "max_abs_err", "max_abs_err_at")},
-                                ensure_ascii=False)
-            self.assertGreater(report["paired_samples"], 0, "frame %d: %s" % (frame, detail))
-            self.assertLessEqual(report["max_abs_err"], bound, "frame %d: %s" % (frame, detail))
-        return len(frames)
+        ours, _ = dump_bones(model, "t04_aligned_%s.jsonl" % tag, motion, start, end)
+        theirs = saba_dump("t04_aligned_saba_%s.jsonl" % tag, model, motion, start, end, saba_extra)
+        args = ["--key", "idx", "--fail-on-missing"]
+        for name in excludes:
+            args += ["--exclude-bone", name]
+        code, out, report = oracle_compare(ours, theirs, SABA_ALIGNED_TOL, args)
+        detail = self.known_difference_detail(report)
+        self.assertGreater(report["paired_samples"], 0, detail)
+        self.assertEqual(report["over_tolerance"], 0,
+                         "适用域内不该有超差样本（tol=%g）：%s" % (SABA_ALIGNED_TOL, detail))
+        self.assertLessEqual(report["max_abs_err"], SABA_ALIGNED_TOL, detail)
+        return report
+
+    def assert_saba_diverges(self, model, motion, start, end, tag, saba_extra=(), excludes=(), bound=1e-3):
+        """负控：样机的**原封**动作上 saba 必须差得远（转置读法 + 左键归属，plan §17 的适用域边界）。"""
+        ours, _ = dump_bones(model, "t04_diverge_%s.jsonl" % tag, motion, start, end)
+        theirs = saba_dump("t04_diverge_saba_%s.jsonl" % tag, model, motion, start, end, saba_extra)
+        args = ["--key", "idx", "--fail-on-missing"]
+        for name in excludes:
+            args += ["--exclude-bone", name]
+        code, out, report = oracle_compare(ours, theirs, ORACLE_TOL, args)
+        detail = self.known_difference_detail(report)
+        self.assertGreater(report["max_abs_err"], bound,
+                           "原封动作上 saba 必须与我们明显不同（§17 的适用域边界）：%s" % detail)
+        return report
 
     @staticmethod
     def known_difference_detail(report):
@@ -1240,79 +1405,61 @@ class OracleCrossCheckTest(unittest.TestCase):
                            ("paired_samples", "over_tolerance", "max_abs_err", "max_abs_err_at")}, ensure_ascii=False)
 
     def test_append_chain_matches_saba(self):
+        """付与链 × saba：在**适用域**（dual_read_motion）内逐样本对齐全区间 0..20。
+
+        ★ 重锚（票 18）★ 旧断言拿**原封**动作当输入、钉"已知差异上界 ≤0.125"；票 18 之后同一份输入上
+        saba 的差变成 **0.2401**（frame 6，abcd日本語ですテスト）—— 那是 saba 读错（转置布局 + 左键归属），
+        不是我们的回归。所以**不放宽上界**，而是换成它读得对的那份输入（容差收紧到 1e-4），
+        再把原封动作作为负控。旧断言"实测 0.113926"那个数就是 pre-票-18 的同一条 saba 偏差。
+        """
         model = os.path.join(FIXTURES, "append-chain.pmx")
-        motion = os.path.join(FIXTURES, "append-chain.vmd")
-        # (1) frame 0：两边必须一致。这里只剩 saba 在关键帧上的二分残差
-        #     （实测 1.54e-3：我们按 saba 的写法把关键帧也拿去二分时，同一份数据只剩 3.8e-6）。
-        self.assert_key_frames_match(model, motion, (0,), tol=2e-3, bound=2e-3)   # frame 0：唯一与插值无关的帧
-        # (2) 非关键帧（1..19）：**已知差异**，见 SABA_INTERPOLATION_NOTE —— 付与链上的 Z 平移插值曲线
-        #     两边读法不同。实测最大 0.113926（frame 4，骨 abcd日本語ですテスト）。这里钉住量级，
-        #     不允许它继续变大，也不假装两边一致。
-        ours, _ = dump_bones(model, "t04_oracle_append_k.jsonl", motion, 1, 19)
-        theirs = saba_dump("t04_oracle_append_saba_k.jsonl", model, motion, 1, 19)
-        code, out, report = oracle_compare(ours, theirs, ORACLE_TOL, ["--key", "idx", "--fail-on-missing"])
-        detail = self.known_difference_detail(report)
-        self.assertEqual(report["paired_samples"], 19 * 5)
-        self.assertLessEqual(report["max_abs_err"], 0.125, detail)
-        # (3) 含关键帧的全区间 0..20：同源差异，同样有界
-        ours2, _ = dump_bones(model, "t04_oracle_append.jsonl", motion, 0, 20)
-        theirs2 = saba_dump("t04_oracle_append_saba.jsonl", model, motion, 0, 20)
-        code2, out2, report2 = oracle_compare(ours2, theirs2, ORACLE_TOL, ["--key", "idx", "--fail-on-missing"])
-        detail2 = self.known_difference_detail(report2)
-        self.assertEqual(report2["paired_samples"], 21 * 5)
-        self.assertLessEqual(report2["max_abs_err"], 0.125, detail2)
+        motion = dual_read_motion(os.path.join(FIXTURES, "append-chain.vmd"), "t04_append_dual.vmd")
+        report = self.assert_saba_aligned(model, motion, 0, 20, "append")
+        self.assertEqual(report["paired_samples"], 21 * 5)
+        # 负控：原封动作（非默认曲线）上 saba 必须差得远（实测 0.2401）
+        self.assert_saba_diverges(model, os.path.join(FIXTURES, "append-chain.vmd"), 0, 20, "append_fixture")
 
     def test_chain_hang_matches_saba(self):
+        """链式悬挂 × saba：在**适用域**（dual_read_motion）内逐样本对齐全区间 0..60（61 帧 × 7 骨）。
+
+        ★ 重锚（票 18）★ 旧断言的"已知差异 ≤0.04"在原封动作上已变成 **0.1515**（frame 28，リンク4）——
+        同样不是我们的回归（同一份输入在票 18 之前差 0.0363191，那正是 saba 的偏差本身）。
+        现在：适用域内 0 个超差样本（tol 1e-4），原封动作只用来做负控。
+        """
         model = os.path.join(FIXTURES, "chain-hang.pmx")
-        motion = os.path.join(FIXTURES, "chain-hang.vmd")
-        # (1) frame 0：必须一致（只留 saba 的二分残差）
-        self.assert_key_frames_match(model, motion, key_frames_of(motion), tol=2e-3, bound=2e-3)
-        # (2) 全区间 0..60：**已知差异**（见 SABA_INTERPOLATION_NOTE），实测最大 0.0363191（frame 13，骨 アンカー）
-        ours, _ = dump_bones(model, "t04_oracle_hang.jsonl", motion, 0, 60)
-        theirs = saba_dump("t04_oracle_hang_saba.jsonl", model, motion, 0, 60)
-        code, out, report = oracle_compare(ours, theirs, ORACLE_TOL, ["--key", "idx", "--fail-on-missing"])
-        detail = self.known_difference_detail(report)
-        self.assertGreater(report["paired_samples"], 100)
-        self.assertLessEqual(report["max_abs_err"], 0.04, detail)
+        motion = dual_read_motion(os.path.join(FIXTURES, "chain-hang.vmd"), "t04_hang_dual.vmd")
+        report = self.assert_saba_aligned(model, motion, 0, 60, "hang")
+        self.assertEqual(report["paired_samples"], 61 * 7)
+        self.assert_saba_diverges(model, os.path.join(FIXTURES, "chain-hang.vmd"), 0, 60, "hang_fixture")
 
     def test_single_leg_ik_fk_only_matches_saba(self):
+        """IK 关掉的区间（0..14）× saba --no-ik：整条 FK 链（15 帧 × 6 骨）在适用域内逐样本对齐。
+
+        ★ 重锚（票 18）★ 旧断言拆成"关键帧紧、非关键帧放 0.04"；原封动作上现在差 **0.0582**
+        （frame 13，左足ＩＫ），同样只是 saba 的读法偏差。现在两段合一：适用域内 0 超差（tol 1e-4），
+        原封动作当负控。
+        """
         model = os.path.join(FIXTURES, "single-leg-ik.pmx")
-        motion = os.path.join(FIXTURES, "single-leg-ik.vmd")
-        ours, _ = dump_bones(model, "t04_oracle_ik_fk.jsonl", motion, 0, 14)
-        theirs = saba_dump("t04_oracle_ik_fk_saba.jsonl", model, motion, 0, 14, ["--no-ik"])
-        # 这段区间 VMD 把 IK 关掉了（见 SingleLegIkTest），所以整条 FK 链都要对齐；IK 骨自己被关键帧
-        # 动画驱动，在 frame 0 上差 4.9e-4 —— saba 在关键帧上的二分残差（它把 key0 的曲线在 t=0 处二分），
-        # 所以紧容差那条把它排除。
-        code, out, report = oracle_compare(ours, theirs, 1e-5, ["--key", "idx", "--fail-on-missing",
-                                                                "--exclude-bone", "左足ＩＫ"])
-        detail = self.known_difference_detail(report)
-        self.assertEqual(report["paired_samples"], 15 * 5)
-        self.assertLessEqual(report["over_tolerance"], 2, detail)   # 超差只允许来自 saba 的关键帧二分残差
-        # 非关键帧上除了那条残差，还有 SABA_INTERPOLATION_NOTE 的已知差异（实测最大 0.0362715 @ frame 7 左足ＩＫ）
-        code2, out2, report2 = oracle_compare(ours, theirs, ORACLE_TOL, ["--key", "idx"])
-        detail2 = self.known_difference_detail(report2)
-        self.assertEqual(report2["paired_samples"], 15 * 6)
-        self.assertLessEqual(report2["max_abs_err"], 0.04, detail2)
-        # frame 0：FK 链（含 IK 骨）必须一致
-        self.assert_key_frames_match(model, motion, (0,), extra=("--no-ik",), tol=2e-3, bound=2e-3)
+        motion = dual_read_motion(os.path.join(FIXTURES, "single-leg-ik.vmd"), "t04_ik_dual.vmd")
+        report = self.assert_saba_aligned(model, motion, 0, 14, "ik_fk", saba_extra=("--no-ik",))
+        self.assertEqual(report["paired_samples"], 15 * 6)
+        self.assert_saba_diverges(model, os.path.join(FIXTURES, "single-leg-ik.vmd"), 0, 14, "ik_fk_fixture",
+                                  saba_extra=("--no-ik",))
 
     def test_single_leg_ik_excludes_the_ik_chain(self):
+        """IK 打开的区间（15..29）：排除 IK 链的 4 根骨（saba 的 IK 解算器与 MMD 不同），
+        剩下的骨（根骨 + IK 骨自己）在适用域内必须逐样本对齐（15 帧 × 2 骨）。
+
+        ★ 重锚（票 18）★ 旧断言的"已知差异 ≤0.03"在原封动作上变成 **0.0662**（frame 15，左足ＩＫ）——
+        同样的 saba 读法偏差。现在：适用域内 0 超差（tol 1e-4），原封动作当负控。
+        """
         model = os.path.join(FIXTURES, "single-leg-ik.pmx")
-        motion = os.path.join(FIXTURES, "single-leg-ik.vmd")
-        ours, _ = dump_bones(model, "t04_oracle_ik.jsonl", motion, 15, 29)
-        theirs = saba_dump("t04_oracle_ik_saba.jsonl", model, motion, 15, 29)
-        excludes = []
-        for name in ("左足", "左ひざ", "左足首", "左つま先"):
-            excludes += ["--exclude-bone", name]
-        code, out, report = oracle_compare(ours, theirs, ORACLE_TOL, ["--key", "idx"] + excludes)
-        detail = self.known_difference_detail(report)
-        # 根骨与 IK 骨自己不受 IK 求解影响，必须仍能对齐
-        self.assertGreaterEqual(report["paired_samples"], 15 * 2)
-        # 这两根骨的差异只来自 SABA_INTERPOLATION_NOTE（实测最大 0.0270248 @ frame 15 左足ＩＫ）
-        self.assertLessEqual(report["max_abs_err"], 0.03, detail)
-        # frame 0：同样是这两根骨，必须一致
-        self.assert_key_frames_match(model, motion, (0,), exclude=("左足", "左ひざ", "左足首", "左つま先"),
-                                    tol=2e-3, bound=2e-3)
+        motion = dual_read_motion(os.path.join(FIXTURES, "single-leg-ik.vmd"), "t04_ik_dual.vmd")
+        chain = ("左足", "左ひざ", "左足首", "左つま先")
+        report = self.assert_saba_aligned(model, motion, 15, 29, "ik_chain", excludes=chain)
+        self.assertEqual(report["paired_samples"], 15 * 2)
+        self.assert_saba_diverges(model, os.path.join(FIXTURES, "single-leg-ik.vmd"), 15, 29, "ik_chain_fixture",
+                                  excludes=chain)
 
     def test_hutao_baked_walk_is_within_bounded_residual(self):
         """真值样本的钉子：不是逐点相等，而是「超差比例 / 最大绝对 / 最大相对」有界。

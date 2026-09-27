@@ -450,3 +450,31 @@ JSON 里的 `final_segment_peak_absolute_speed`**」（正则取数再比），�
 - 作者树 `cmd /c tools\test.bat` → `Ran 318 tests in 69.196s` / `OK` / `[OK] 318 个用例全部通过`。
 - checkout 树（`.dsh/wt/checkout-t08b` @`0c6ccb4`）复跑：`cmd /c tools\test.bat` → `Ran 318 tests in 67.899s` /
   `OK` / `[OK] 318 个用例全部通过` / `[OK] tests`。
+
+### reanchor-after-t18：H1 旗舰路径重锚（2026-09-28）
+
+**红的用例**：`tests/test_08_h1.py::H1RealMotionModeTest::test_the_21_frame_run_is_named_and_is_not_a_degenerate_shape`
+（红在 `longest["a"] == "下半身"`），属于 **(a) 旧数字过期**：票 18 改了求值语义 ⇒ 重放轨迹变了。
+
+| 量 | 票 18 之前（t08d 的 A2 表） | 票 18 之后（实测） |
+|---|---|---|
+| 21 帧那一对 | `下半身 <-> L_belt_0_1` **21 帧**，且 `带避 <-> L_belt_1_1` **也 21 帧（并列）** | `带避 <-> L_belt_1_1` **21 帧（唯一）**；`下半身 <-> L_belt_0_1` 降到 **15 帧** |
+| 该对的 max_depth | 0.290035337（帧 10） | 0.28993395（帧 2） |
+| 退化形状 | 7 根零厚度方块，涉及它们的对最长 3 帧 | 同（最长 3 帧 << 21） |
+| 非退化口径 | 21 == 全口径 21 | 同 |
+
+* **21 帧这个数一个没动**：变的只是"被点名的那一对"。
+* 顺手补了一条**不变量**：`max_run` 的**第一名必须唯一**。旧表里两对并列 21，`max()` 只是"随手挑一条"
+  —— 当时那个名字是**潜伏的假绿**。并列必须红，而不是静默换名字。
+* 另加 `run_first_frame/run_last_frame == (0, 20)`（与 `frames_over_tolerance` 两端一致）。
+* 同一路径的其它统计量（票 18 之前 → 现在）：max_displacement 7.71 → 7.9484828、
+  max_speed 50.68 → 70.6042715、max_kinetic_energy 35477 → 44954.4514、
+  final_segment_max_speed 37.39 → 69.6230323、max_penetration_depth 0.8136 → 0.799908459。
+  这些数**没有一条被断言钉住**（用例只断言"哪条判据 PASS/FAIL、谁最长、退化形状是谁"），
+  所以不构成红；但 **plan §19 里那份表已经过期，需要 owner 更新**（plan 不在本次授权范围内）。
+
+**实测**：`tests/run_all.py --pattern test_08_h1.py`（删掉 `build/test-tmp/t08-h1` 重新烘一遍）→ `Ran 27 tests` / `OK`。
+
+**一条pre-existing 的不确定**：本文件 docstring 写「最长连续穿透 3 -> 2 帧」，当前实测
+带动作那一组 `max_persistent_penetration_frames = 0`、静置那一组 `= 3`。我无法判定这句话指的是哪一种口径，
+且它不是票 18 造成的（是票 02 返工时的记录），**没有动它**，在此标出来。
