@@ -213,13 +213,16 @@ struct PmxRigidBody {
     PmxPhysicsMode mode = PmxPhysicsMode::Dynamic;
 };
 
+// PMX 规范的关节类型字节（2.0/2.1 一致）：0..5 连续，Slider = 4、Hinge = 5。
+// 票 02 返工前这里写成 5/6，比规范多一格：写出来的样机带着越界字节 6，
+// 被读取器（nanoem）归一成 -1 之后语义就丢了（票 03/05 都实测到过）。
 enum class PmxJointType : std::uint8_t {
     Generic6DofSpring = 0,
     Generic6Dof = 1,
     Point2Point = 2,
     ConeTwist = 3,
-    Slider = 5,
-    Hinge = 6,
+    Slider = 4,
+    Hinge = 5,
 };
 
 struct PmxJoint {

@@ -5,61 +5,61 @@
     {
       "path": "assets/fixtures/single-body-drop.pmx",
       "kind": "pmx",
-      "purpose": "单刚体下落：静态地面 + 1 动态刚体 + 物理骨骼，检验重力/落地/阻尼与固定步长推进",
+      "purpose": "单刚体下落：地面刚体（模式 0，随根骨刚性平移、在**骨架参照系**内静止）+ 1 动态刚体（模式 1）+ 物理骨骼，检验重力/落地/阻尼与固定步长推进；动作是整机竖直纯平移（向上 0.7 单位/秒，无旋转）",
       "serves": "05,06",
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 0, "frames": 1, "rigid_bodies": 2, "joints": 0, "soft_bodies": 0},
       "key_frames": {},
-      "notes": [],
-      "sha256": "29d1b85b34683d8192c69e11d3d971df5d76477aadeee2de880a72b426855441"
+      "notes": ["口径先说清：地面**不是**“在世界系里静止”，而是“与根骨刚性绑定、在**骨架参照系**内静止” —— H1 的「会停」判据本身就是相对根骨的，两者不是一回事；这也是“世界里绝对静止的地面”与 H1 的那对断言不可能共存的原因。这条静止是**构造**上的：地面骨是 全ての親 的直接子骨且局部原点为 (0,0,0)，所以 ground_bone_world ≡ root_world 是恒等式（不是物理的巧合）；动作只有平移分量（旋转是单位四元数），所以地面刚体的世界变换 = root_world * 常量，平台永不倾斜。H1 的判据是**相对根骨**的：任何在世界里静止的刚体，其相对速度恰好等于根骨速度，所以「地面在世界上绝对静止」与 H1 的「相对末段速度 < 0.5 且绝对末段峰值 > 0.5」不可能同时成立 —— 整机必须一起平移。实测（bake 0..30 + report）：末段相对速度 0.000723、绝对末段峰值 0.701074、最大位移 0.7、最大穿透 0.0252、最长连续穿透 0 帧。"],
+      "sha256": "c094bd30acac8d364396a833e94d918bbe50144a1ce6ce7926593f7ab7fdae1b"
     },
     {
       "path": "assets/fixtures/single-body-drop.vmd",
       "kind": "vmd",
-      "purpose": "单刚体下落：静态地面 + 1 动态刚体 + 物理骨骼，检验重力/落地/阻尼与固定步长推进",
+      "purpose": "单刚体下落：地面刚体（模式 0，随根骨刚性平移、在**骨架参照系**内静止）+ 1 动态刚体（模式 1）+ 物理骨骼，检验重力/落地/阻尼与固定步长推进；动作是整机竖直纯平移（向上 0.7 单位/秒，无旋转）",
       "serves": "05,06",
       "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 2},
       "key_frames": {"bone": [0, 30], "morph": [], "camera": [0, 15, 30], "ik": [0, 30]},
-      "notes": [],
-      "sha256": "a558ced1bb5d597a88e813ea66ee4f17b365f4cd65fb7052dc864fb17c975bfe"
+      "notes": ["口径先说清：地面**不是**“在世界系里静止”，而是“与根骨刚性绑定、在**骨架参照系**内静止” —— H1 的「会停」判据本身就是相对根骨的，两者不是一回事；这也是“世界里绝对静止的地面”与 H1 的那对断言不可能共存的原因。这条静止是**构造**上的：地面骨是 全ての親 的直接子骨且局部原点为 (0,0,0)，所以 ground_bone_world ≡ root_world 是恒等式（不是物理的巧合）；动作只有平移分量（旋转是单位四元数），所以地面刚体的世界变换 = root_world * 常量，平台永不倾斜。H1 的判据是**相对根骨**的：任何在世界里静止的刚体，其相对速度恰好等于根骨速度，所以「地面在世界上绝对静止」与 H1 的「相对末段速度 < 0.5 且绝对末段峰值 > 0.5」不可能同时成立 —— 整机必须一起平移。实测（bake 0..30 + report）：末段相对速度 0.000723、绝对末段峰值 0.701074、最大位移 0.7、最大穿透 0.0252、最长连续穿透 0 帧。"],
+      "sha256": "2b453164b15c39cdf274f1aec16fe5c0de7d3f45d1483bfe9f2a1d46c29387f2"
     },
     {
       "path": "assets/fixtures/single-joint-pendulum.pmx",
       "kind": "pmx",
-      "purpose": "单关节摆动：2 动态刚体 + 1 个 P2P 关节，检验关节约束与摆动周期",
+      "purpose": "单关节摆动：1 静态支点刚体（模式 0）+ 1 动态刚体（模式 1）+ 1 个 P2P 关节，检验关节约束与摆动周期（末端骨 先端 没有刚体，随宿主骨 棒 刚性跟随）",
       "serves": "05,06",
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 4, "morphs": 0, "frames": 1, "rigid_bodies": 2, "joints": 1, "soft_bodies": 0},
       "key_frames": {},
-      "notes": [],
-      "sha256": "b927e441077dd9ab3d70a2b6cb068fd78410e47a7987d2919ee1225aea783730"
+      "notes": ["票 02 返工：修前这份样机**没有静态支点**，两个动态刚体只用 P2P 互相钉住，于是整条“摆”自由落体（150 帧后整体落到 y = -1207.9），摆不起来。现在 支点 是一颗模式 0 的静态球刚体（质量 0，跟骨骼），P2P 把 棒 的支点钉在它上面：单摆从 45 度静止释放，摆长 0.424264、解析周期 2*pi*sqrt(I/(m*g*d)) ≈ 12.7 帧。"],
+      "sha256": "1eff5b8e5724ba29f5ec684e66d5bea4e2cea5e6703b40dd4210d84acc304e4c"
     },
     {
       "path": "assets/fixtures/single-joint-pendulum.vmd",
       "kind": "vmd",
-      "purpose": "单关节摆动：2 动态刚体 + 1 个 P2P 关节，检验关节约束与摆动周期",
+      "purpose": "单关节摆动：1 静态支点刚体（模式 0）+ 1 动态刚体（模式 1）+ 1 个 P2P 关节，检验关节约束与摆动周期（末端骨 先端 没有刚体，随宿主骨 棒 刚性跟随）",
       "serves": "05,06",
       "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 2},
       "key_frames": {"bone": [0, 40], "morph": [], "camera": [0, 20, 40], "ik": [0, 40]},
-      "notes": [],
+      "notes": ["票 02 返工：修前这份样机**没有静态支点**，两个动态刚体只用 P2P 互相钉住，于是整条“摆”自由落体（150 帧后整体落到 y = -1207.9），摆不起来。现在 支点 是一颗模式 0 的静态球刚体（质量 0，跟骨骼），P2P 把 棒 的支点钉在它上面：单摆从 45 度静止释放，摆长 0.424264、解析周期 2*pi*sqrt(I/(m*g*d)) ≈ 12.7 帧。"],
       "sha256": "2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25"
     },
     {
       "path": "assets/fixtures/chain-hang.pmx",
       "kind": "pmx",
-      "purpose": "链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），检验多关节链的稳定性",
+      "purpose": "链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），4 个弹簧的刚度给在竖直（受载）方向上，检验多关节链的下垂与收敛",
       "serves": "05,06",
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 7, "morphs": 0, "frames": 1, "rigid_bodies": 6, "joints": 5, "soft_bodies": 0},
       "key_frames": {},
-      "notes": [],
-      "sha256": "02b08eee0cf346a3b0654fb74cacdb89e3e7fac6e76871fdaddb3380b2c5f7c2"
+      "notes": ["票 02 返工：修前 4 个 6DOF 弹簧的刚度 100 给在 **X 轴**上、旋转刚度 10 给在 X 上，而载荷在竖直方向 ⇒ 竖直方向只剩 ±0.01 的平移限位硬撑，是物理上不可静态支撑的参数组合：实测粘滑极限环（末 60 帧平均速度 0.11、峰值 2.15 单位/帧，240 帧也不静止）。现在刚度给在 Y 轴（20000，与合成的 chain-clean 同量级），平移限位放宽到 ±0.1，角度方向刚度 100 让摆动衰减。"],
+      "sha256": "aceb5b6a1f578fcd14bbed202424556e31484892e77e997afcbe0f6fde141d1f"
     },
     {
       "path": "assets/fixtures/chain-hang.vmd",
       "kind": "vmd",
-      "purpose": "链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），检验多关节链的稳定性",
+      "purpose": "链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），4 个弹簧的刚度给在竖直（受载）方向上，检验多关节链的下垂与收敛",
       "serves": "05,06",
       "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 2},
       "key_frames": {"bone": [0, 60], "morph": [], "camera": [0, 30, 60], "ik": [0, 60]},
-      "notes": [],
+      "notes": ["票 02 返工：修前 4 个 6DOF 弹簧的刚度 100 给在 **X 轴**上、旋转刚度 10 给在 X 上，而载荷在竖直方向 ⇒ 竖直方向只剩 ±0.01 的平移限位硬撑，是物理上不可静态支撑的参数组合：实测粘滑极限环（末 60 帧平均速度 0.11、峰值 2.15 单位/帧，240 帧也不静止）。现在刚度给在 Y 轴（20000，与合成的 chain-clean 同量级），平移限位放宽到 ±0.1，角度方向刚度 100 让摆动衰减。"],
       "sha256": "6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de"
     },
     {
@@ -70,7 +70,7 @@
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 6, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
       "key_frames": {},
       "notes": [],
-      "sha256": "eb95972dc12241b4a799f2a90c4300d029fad406f54fd3819ce0cee77f2c35e2"
+      "sha256": "78d8b6c97213422ef834aa17d43d889451412cc4ef3722e96f124b8c0f4cfe10"
     },
     {
       "path": "assets/fixtures/single-leg-ik.vmd",
@@ -90,7 +90,7 @@
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 5, "morphs": 0, "frames": 1, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
       "key_frames": {},
       "notes": ["骨骼原名 \"abcd日本語ですテスト\" 是 20 字节 CP932，超过 VMD 骨名字段的 15 字节上限：VMD 里只可能出现它的前 14 字节（字符边界截断，放不下的双字节字符整个丢掉），因此这根骨**无法被任何 VMD 引用**（VMD 表达能力的真实限制，不是缺陷）。付与链的动作由原名 \"親\" 承载。"],
-      "sha256": "460ede92125a687d46c6c78d4a7273d65517c0a2603d49d654dda3b5c7e874e0"
+      "sha256": "0a1d04001bc0e67cb3d9f820b05bc3d4994fb37f1f0cd4cd26a8eda78e6b311f"
     },
     {
       "path": "assets/fixtures/append-chain.vmd",
@@ -105,31 +105,31 @@
     {
       "path": "assets/fixtures/collision-pair.pmx",
       "kind": "pmx",
-      "purpose": "多模型碰撞对：两份 PMX + 一份动作；两个实例的刚体要在同一个物理世界里撞上",
+      "purpose": "多模型碰撞对：两份 PMX + 一份动作；两个实例的方块在**出厂位置**就重叠（中心距 0.20、半宽 0.15），所以装进同一个物理世界就会立刻撞上",
       "serves": "05,06",
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 2, "soft_bodies": 0},
       "key_frames": {},
-      "notes": [],
-      "sha256": "9bb80f3aee9b940fcefb878947c3c73cd426dcdf8555d5664e67f25bf71f4a20"
+      "notes": ["票 02 返工：修前 B 的方块在 x = 1.0（与 A 相距 1.0）而两块都被关节锁住，出厂位置碰不到；票 05 必须把 B 整体平移 -0.85 才撞得上。现在 B 的方块在 x = 0.20，与 A 的方块重叠 0.10；B 的锥形关节帧也落在自己的方块中心上（修前缺 position，关节世界位置是 (0,0,0)，方块会绕着模型原点摆下去）。"],
+      "sha256": "be506124ba490f35148de20d2709a69ebc038cc16b9b68fa666e3d840f60381f"
     },
     {
       "path": "assets/fixtures/collision-pair.b.pmx",
       "kind": "pmx",
-      "purpose": "多模型碰撞对：两份 PMX + 一份动作；两个实例的刚体要在同一个物理世界里撞上",
+      "purpose": "多模型碰撞对：两份 PMX + 一份动作；两个实例的方块在**出厂位置**就重叠（中心距 0.20、半宽 0.15），所以装进同一个物理世界就会立刻撞上",
       "serves": "05,06",
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 1, "soft_bodies": 0},
       "key_frames": {},
-      "notes": [],
-      "sha256": "20b2bd240b6e4f26373bd96084a76c768b05ae3d931f7a266b804826380dba91"
+      "notes": ["票 02 返工：修前 B 的方块在 x = 1.0（与 A 相距 1.0）而两块都被关节锁住，出厂位置碰不到；票 05 必须把 B 整体平移 -0.85 才撞得上。现在 B 的方块在 x = 0.20，与 A 的方块重叠 0.10；B 的锥形关节帧也落在自己的方块中心上（修前缺 position，关节世界位置是 (0,0,0)，方块会绕着模型原点摆下去）。"],
+      "sha256": "54d184162f68146909d46abab63e6d070b2aedb75196081d6450ee841e198589"
     },
     {
       "path": "assets/fixtures/collision-pair.vmd",
       "kind": "vmd",
-      "purpose": "多模型碰撞对：两份 PMX + 一份动作；两个实例的刚体要在同一个物理世界里撞上",
+      "purpose": "多模型碰撞对：两份 PMX + 一份动作；两个实例的方块在**出厂位置**就重叠（中心距 0.20、半宽 0.15），所以装进同一个物理世界就会立刻撞上",
       "serves": "05,06",
       "counts": {"bone_keys": 2, "morph_keys": 1, "camera_keys": 3, "ik_keys": 2},
       "key_frames": {"bone": [0, 30], "morph": [15], "camera": [0, 15, 30], "ik": [0, 30]},
-      "notes": [],
+      "notes": ["票 02 返工：修前 B 的方块在 x = 1.0（与 A 相距 1.0）而两块都被关节锁住，出厂位置碰不到；票 05 必须把 B 整体平移 -0.85 才撞得上。现在 B 的方块在 x = 0.20，与 A 的方块重叠 0.10；B 的锥形关节帧也落在自己的方块中心上（修前缺 position，关节世界位置是 (0,0,0)，方块会绕着模型原点摆下去）。"],
       "sha256": "f667e3675128d6918b14ffb0dd535ba68dc91c5a6f9aafc4412aa4df8d7c66c3"
     },
     {
@@ -140,7 +140,7 @@
       "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 2, "frames": 2, "rigid_bodies": 1, "joints": 0, "soft_bodies": 1},
       "key_frames": {},
       "notes": [],
-      "sha256": "b9cb0fbe6535f2b14b70e57fa533f681215940ef7b008988ed5e51d5e2fc7986"
+      "sha256": "b4f7d56a9c520470d8707434ae41a1d151f69f3167f8432dff663b47ad77b062"
     },
     {
       "path": "assets/fixtures/pmx21-soft-body.vmd",
