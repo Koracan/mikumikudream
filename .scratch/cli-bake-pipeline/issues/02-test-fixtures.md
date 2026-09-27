@@ -71,3 +71,60 @@ python: manifest.json 的 15 条 sha256 与 checkout 出来的文件 -> 0 mismat
 证明 `.gitattributes` 的 `-text` 起了作用：`*.pmx` / `*.vmd` 入库与 checkout 都没有换行转换，
 票 03 可以放心拿 manifest.json 的 sha256 对账。
 
+
+### 补丁 1：软体段索引宽度缺陷（集成期由票 03 抓到，已修）
+
+**症状**：`pmx21-soft-body.pmx` 对第三方解析器来说是坏的 —— nanoem「consumed only 2927 of 2944」。
+**根因**：写侧在 `put_soft_body` 里把软体的 `material_index` 硬编码成 4 字节，而头部声明
+`material_index_size = 1`（文件自相矛盾）。
+**修复**（`1057d4a`，本票分支）：
+
+- `src/io/pmx_file.cpp:279` 改为 `w.index(body.material_index, w.setting.material_index_size, ...)`。
+- **同类审计**（写侧所有变宽索引字段，全部走 `w.index(...)` + 头部声明的宽度）：
+  - 顶点蒙皮骨骼索引 `pmx_file.cpp:77/80/81/86`（BDEF1/2/4）
+  - 材质纹理/toon 索引 `108/109/115`
+  - 骨骼 parent/tail/付与親/IK 目标/IK 链接 `126/130/135/145/151`
+  - 形态索引 `172`(group)、`179`(vertex)、`186`(bone)、`198`(uv)、`205`(flip)、`212`(impulse)
+  - 显示枠元素 `232`(骨)、`234`(形态)
+  - 刚体骨 `242`、关节两端刚体 `261/262`、软体 `material_index` 279、软体 anchor `315/316`、pinned `321`
+  - 面索引 `370`、头部宽度字段本身 `349`
+  - `texture_index_size=1` 而材质只引用 1 个纹理是**正常的**，未改。
+- **校验器不再共享写侧假设**：`src/fixtures/probe.cpp` 的软体 `material_index` 也改成按头部声明解析，
+  并且解析结束强制 `offset == length`（读完必须刚好到文件尾）。
+- **负向样机（回归锁）**，两者都必须被校验器拒绝（已实测）：
+  - `malformed/width-mismatch.pmx`：头部把 `material_index_size` 声明成 4、字段只写 1 字节 →
+    `at byte 2940 (soft_bodies[0].pin_vertex): needs 2 bytes but only 1 of 2941 remain`；
+  - `malformed/old-soft-body-width-bug.pmx`：**修复前的缺陷形状**（声明 1 字节、实际写 4 字节）→
+    `at byte 2923 (soft_bodies[0].anchor_count): unreasonable`。
+  后者就是「校验器真的会失败」的证明：同样的字节形状在修复后必然报错，不会再永远绿。
+- **端到端交叉验证**（用票 03 树里的 `mmdm inspect`，底层是 nanoem）：
+  - 旧文件（`4110b43`）：`[FAIL] ... nanoem consumed only 2927 of 2944 bytes`（复现集成期的失败）
+  - 新文件（`1057d4a`）：读完 2941 字节，`soft_bodies[0]` = `material 0, group 1, mask 65535, cluster_count 3,
+    total_mass 1, margin 0.01, anchor_count 2, pinned_vertex_count 2`，与 spec 逐字段一致；
+    并按票 03 的要求发出 `pmx21.soft_body` / `pmx21.flip_morph` / `pmx21.impulse_morph` 三条警告。
+
+### 补丁 2：相机轨与 IK 开关键（票 03 的实测缺口）
+
+- **每一份 VMD 现在都有 3 个相机关键帧**（帧 0 / 中间帧 / 末帧，按 fixture 的末帧取中：30 帧的样机是 0/15/30，
+  60 帧的是 0/30/60）。位置与旋转都随帧变化；中段键用**非默认**距离 `-40.0` 与视野角 `45`；
+  相机键的 24 字节插值块（6 条曲线 x 4 字节，与骨骼的 64 字节滑动块结构不同）在多个通道上非默认值。
+  被断言的具体是 `collision-pair.vmd`：帧号 `[0, 15, 30]`、距离 `-40.0`、视野角 `45`、插值块 != 默认块。
+- **帧 0 的 IK 关闭键**：`single-leg-ik.vmd` 是「帧 0 关 → 帧 15 开 → 帧 30 关」（正是票 06 烘焙要写的形状）；
+  其余每份 VMD 也都有 IK 键（帧 0 开 + 末帧关）。
+- `manifest.json` 的每份 VMD 条目新增 `key_frames`（bone/morph/camera/ik 的帧号列表），
+  `assets/fixtures/README.md` 的表格也多了「关键帧」一列 —— 读侧可以直接对帧号列表断言。
+- 测试 `tests/test_02_fixtures.py` 用 **Python 直接按字节**解析 VMD 的相机/IK 段做逐字段断言
+  （不经过 C++ 校验器），并校验解析结束时恰好读完文件。
+
+**本补丁之后的验收（`1057d4a`）**：
+
+```
+cmd /c tools\test.bat                  -> TEST=0, Ran 22 tests, OK
+mmdm generate_fixtures --output-dir assets/fixtures -> 21 行 [OK]，0 行 [FAIL]
+git worktree add --detach <abs> 1057d4a && 在那棵树里：
+  cmd /c tools\test.bat                -> Ran 22 tests, OK
+  build\mmdm_io_selftest.exe           -> 65 OK, 0 FAIL
+  git cat-file blob HEAD:<f> | cmp - <f> -> 20 个二进制产物 0 mismatch（core.autocrlf=true）
+  manifest.json 的 sha256 对账            -> 0 mismatch（15 个条目前缀 + 5 份畸变）
+```
+

@@ -4,6 +4,7 @@
 // 因此能抓住写侧写错字段/写错顺序/写未初始化字节的问题。用法：
 //   mmdm_io_selftest.exe <绝对路径的输出目录>
 // 退出码 0 = 全绿；1 = 有 [FAIL]；2 = 参数/环境错误。
+#include "io/text_encoding.h"
 #include "io/vmd_file.h"
 
 #include <algorithm>
@@ -81,12 +82,19 @@ std::vector<std::uint8_t> bytes_of(const std::string& s) {
     return std::vector<std::uint8_t>(s.begin(), s.end());
 }
 
-// CP932 期望字段：按字节截断 + 补 0（写侧用的是同一个规则，但这里独立算一遍）。
+// CP932 期望字段：按**字符边界**截断到 limit 以内 + 补 0。
+// 这里独立算一遍（不调用写侧的 vmd_bone_name_bytes），否则测试只是复述写侧的实现。
 std::vector<std::uint8_t> expected_fixed(const std::string& utf8, std::size_t limit, std::size_t field) {
-    std::vector<std::uint8_t> out;
-    const std::string code = mmdm::io::vmd_bone_name_bytes(utf8);
-    out.assign(code.begin(), code.end());
-    if (out.size() > limit) out.resize(limit);
+    const std::string code = mmdm::io::utf8_to_ansi(utf8);
+    std::size_t keep = 0;
+    while (keep < code.size()) {
+        const unsigned char byte = static_cast<unsigned char>(code[keep]);
+        const bool lead = (byte >= 0x81 && byte <= 0x9F) || (byte >= 0xE0 && byte <= 0xFC);
+        const std::size_t n = lead ? 2 : 1;
+        if (keep + n > limit || keep + n > code.size()) break;
+        keep += n;
+    }
+    std::vector<std::uint8_t> out(code.begin(), code.begin() + std::ptrdiff_t(keep));
     out.resize(field, 0);
     return out;
 }
@@ -188,6 +196,23 @@ int main(int argc, char** argv) {
     if (!mmdm::io::write_vmd_bytes(spec, bytes, &err, nullptr)) {
         std::printf("[FAIL] write_vmd_bytes: %s\n", err.c_str());
         return 1;
+    }
+
+    // 模型名字段（20 字节）也会截断：名字 21 字节，第 20 字节正好落在「ト」中间，
+    // 因此必须丢掉整个「ト」只留 19 字节，绝不留半个汉字。
+    {
+        mmdm::io::VmdFile long_model = spec;
+        long_model.model_name = "abcde\u65e5\u672c\u8a9e\u3067\u3059\u30c6\u30b9\u30c8";  // abcde日本語ですテスト
+        std::vector<std::uint8_t> long_bytes;
+        std::vector<std::string> long_warnings;
+        if (!mmdm::io::write_vmd_bytes(long_model, long_bytes, &err, &long_warnings)) {
+            std::printf("[FAIL] write_vmd_bytes (long model name): %s\n", err.c_str());
+            return 1;
+        }
+        check(same(slice(long_bytes, 30, 20), expected_fixed(long_model.model_name, 20, 20)),
+              "long model name field is truncated at a CP932 character boundary");
+        check(slice(long_bytes, 30, 20)[19] == 0, "long model name field: the split character is dropped, not half-written");
+        check(!long_warnings.empty(), "long model name produced a truncation warning");
     }
 
     // ---- 按字节读回 ----

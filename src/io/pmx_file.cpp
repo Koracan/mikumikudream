@@ -274,7 +274,9 @@ void put_soft_body(Writer& w, const PmxSoftBody& body) {
     w.text(body.name);
     w.text(body.name_en);
     w.out.u8(body.shape);
-    w.out.i32(body.material_index);
+    // 索引字段按头部声明的宽度写（material_index_size），不能硬编码 4 字节：
+    // 文件声明 1 字节却写 4 字节时，第三方按 1 字节读 → 整段软体错位（票 02 的缺陷修复）。
+    w.index(body.material_index, w.setting.material_index_size, "soft body material");
     w.out.u8(body.group);
     w.out.u16(body.mask);
     w.out.u8(body.flags);

@@ -493,7 +493,8 @@ bool parse_pmx(const std::vector<std::uint8_t>& bytes, io::PmxFile& out, std::st
             body.name = r.text(enc, "name");
             body.name_en = r.text(enc, "name_en");
             body.shape = r.u8("shape");
-            body.material_index = r.i32("material_index");
+            // 按头部声明的宽度解析 —— 绝不复制写侧的宽度假设。
+            body.material_index = r.index(out.setting.material_index_size, "material_index");
             body.group = r.u8("group");
             body.mask = r.u16("mask");
             body.flags = r.u8("flags");
