@@ -98,6 +98,22 @@ ZLib license」。因此 GIMPACT 的法律依据就是 §1 里已经完整重现
 `GIMPACT-LICENSE-LGPL.TXT` 引进来），那就不再是「MIT 发布物 + 静态链接」能覆盖的组合，
 必须回到 ADR-0005 重新决策（LGPL 静态链接要求提供可重链接的目标文件，与现有发布方式冲突）。
 
+
+### 1.2 GIMPACT 是否真的进了产物？（tech lead 复核，2026-09-28：**这一版没有**）
+
+上面 §1.1 的选法（zlib/libpng）覆盖「万一进了产物」的情况。但**当前产物里根本没有 GIMPACT**，
+这是实测结论，不是推理：
+
+- 控制组（我们真正用到的 Bullet 类，靠 RTTI 类型名出现在 release 二进制里）：
+  `btRigidBody`、`btDiscreteDynamicsWorld`、`btCollisionDispatcher`、`btSequentialImpulseConstraintSolver` —— **都找得到**；
+- GIMPACT 侧（`src/BulletCollision/Gimpact/` 里的类）：
+  `btGImpactShapeInterface`、`btGImpactMeshShape`、`btGImpactCompoundShape` —— **一个都找不到**（`gim_box_set` 同样为 0）。
+
+原因：`bullet276` 是**静态库且不是 `/WHOLEARCHIVE`**，链接器只拉进被引用的成员；而 GIMPACT 的入口
+（`btGImpactCollisionAlgorithm`）在 `Extras/GIMPACTUtils/`，**我们根本没有 vendor `Extras/`**，所以没人能引用到它。
+
+**结论**：这一版的 `mmdm.exe` 不含 GIMPACT 代码（因此 §1.1 的许可选择在这一版上没有实际作用，但有备无患地保留了）。
+如果将来有人 vendor `Extras/` 或引用 GIMPACT 形状，§1.1 的 zlib 选法即生效；**改用 LGPL 形态则触发那条发布阻断项**。
 ## 2. nanoem — MIT（**只取 `nanoem/` 子目录**）
 
 | 字段 | 值 |
