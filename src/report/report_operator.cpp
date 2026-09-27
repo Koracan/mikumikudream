@@ -18,9 +18,15 @@
 #include "io/json_writer.h"
 #include "operators/registry.h"
 #include "report/compose.h"
+#include "report/h1.h"
+#include "report/h2.h"
 #include "report/manifest.h"
+#include "report/paths.h"
 
+#include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <cstdlib>
 #include <iostream>
 #include <string>
@@ -259,6 +265,24 @@ Operator make_report_operator() {
          "operators (--from <a.json[,b.json...]>); entry paths are rewritten relative to the new manifest's own "
          "directory and every entry is re-hashed"},
         {"from", false, true, "comma-separated upstream manifest.json files (or directories holding manifest.json)"},
+        {"artifacts", false, true,
+         "recompute the H1 stability statistics and verdict from the products this manifest.json points at "
+         "(PMX + baked VMD), and report the H2 status; a directory is taken as <dir>/manifest.json"},
+        {"output", false, true, "write the machine-readable report (H1 + H2) to this file"},
+        {"h2", false, true,
+         "path of the ticket 09 result file (default: h2.json next to the manifest, then the cwd). Missing or "
+         "empty -> the report must say NOT_EXECUTED / not executed, never pass"},
+        {"samples", false, true,
+         "use this dump_bones JSONL (per-frame world matrices) instead of replaying the baked VMD"},
+        {"model", false, true, "override the PMX the artifacts manifest points at"},
+        {"velocity-limit", false, true, "H1 threshold: max speed in mmd units/s (default: |gravity|, i.e. one second of free fall)"},
+        {"converge-limit", false, true, "H1 threshold: max speed in the last 25% of the frames (default 0.5)"},
+        {"displacement-limit", false, true, "H1 threshold: max displacement from the first frame (default 4 x model extent + 1)"},
+        {"penetration-limit", false, true, "H1 threshold: deepest penetration in mmd units (default 1)"},
+        {"penetration-tolerance", false, true, "H1 threshold: depth that counts as penetrating at all (default 0.05)"},
+        {"persistent-frames", false, true, "H1 threshold: longest allowed run of penetrating frames (default 10)"},
+        {"absolute-speed", false, true,
+         "1 = judge the tail convergence on absolute speed instead of speed relative to the root bone (default 0)"},
         {"write-manifest", false, true,
          "write a manifest.json describing --inputs/--outputs (CLI front end for report/manifest.h; "
          "tickets 06/07 call the C++ API directly)"},
@@ -301,11 +325,12 @@ Operator make_report_operator() {
         if (has("manifest")) modes.push_back("manifest");
         if (has("verify")) modes.push_back("verify");
         if (has("compose")) modes.push_back("compose");
+        if (has("artifacts")) modes.push_back("artifacts");
         if (has("write-manifest")) modes.push_back("write-manifest");
         if (modes.size() != 1) {
             const std::string message =
                 "report needs exactly one of --manifest <path>, --verify <path>, --compose <out.json>, "
-                "--write-manifest <path> (got " +
+                "--artifacts <manifest.json>, --write-manifest <path> (got " +
                 std::to_string(modes.size()) + ")";
             push_fail(result, json_mode, message);
             if (json_mode) push_json_failure(result, modes.empty() ? "none" : modes.front(), message);
@@ -505,6 +530,171 @@ Operator make_report_operator() {
                 }
             }
             result.ok = verified;
+            return result;
+        }
+
+        // ------------------------------------------------------------------
+        // --artifacts <manifest.json>：从产物重算 H1（+ 09 的 H2 执行状态）
+        // ------------------------------------------------------------------
+        if (mode == "artifacts") {
+            std::string manifest_path = get("artifacts");
+            std::error_code dir_ec;
+            if (std::filesystem::is_directory(std::filesystem::u8path(manifest_path), dir_ec)) {
+                manifest_path = path_join_text(path_normalize(manifest_path), kManifestFileName);
+            }
+            Manifest manifest;
+            std::string error;
+            if (!read_manifest(manifest_path, &manifest, &error)) {
+                push_fail(result, json_mode, error);
+                if (json_mode) push_json_failure(result, mode, error);
+                return result;
+            }
+            const auto reject = [&](const std::string& message) {
+                push_fail(result, json_mode, message);
+                if (json_mode) push_json_failure(result, mode, message);
+            };
+
+            // 产物从哪里来：model（输入）+ baked_motion（输出，回退到输入里的 motion）。
+            const auto find_role = [&](const std::vector<ManifestEntry>& entries, const std::string& role)
+                -> const ManifestEntry* {
+                for (const ManifestEntry& entry : entries) {
+                    if (entry.role == role) return &entry;
+                }
+                return nullptr;
+            };
+            std::string model_path = has("model") ? get("model") : std::string();
+            if (model_path.empty()) {
+                const ManifestEntry* entry = find_role(manifest.inputs, "model");
+                if (entry == nullptr) {
+                    reject("report --artifacts: the manifest names no input with role 'model', and no --model was "
+                           "given: the rigid bodies and the bone hierarchy live in the model, so H1 cannot be "
+                           "recomputed from the motions alone");
+                    return result;
+                }
+                model_path = resolve_manifest_path(manifest_path, entry->path);
+            }
+            std::string samples_path = has("samples") ? get("samples") : std::string();
+            std::string motion_path;
+            if (samples_path.empty()) {
+                const ManifestEntry* entry = find_role(manifest.outputs, "baked_motion");
+                if (entry == nullptr) entry = find_role(manifest.inputs, "motion");
+                if (entry == nullptr) {
+                    reject("report --artifacts: the manifest carries neither an output with role 'baked_motion' nor "
+                           "an input with role 'motion', and no --samples was given: H1 needs per-frame world "
+                           "matrices to recompute anything");
+                    return result;
+                }
+                motion_path = resolve_manifest_path(manifest_path, entry->path);
+            }
+
+            H1Options options;
+            options.model_path = model_path;
+            options.baked_motion_path = motion_path;
+            options.samples_path = samples_path;
+            options.fps = manifest.timeline.fps;
+            options.start = manifest.timeline.start;
+            options.end = manifest.timeline.end;
+            options.gravity = std::sqrt(manifest.physics.gravity[0] * manifest.physics.gravity[0] +
+                                        manifest.physics.gravity[1] * manifest.physics.gravity[1] +
+                                        manifest.physics.gravity[2] * manifest.physics.gravity[2]);
+            const auto number = [&](const char* key, double* out) {
+                if (!has(key)) return true;
+                if (!parse_double_text(get(key), out)) {
+                    reject(std::string("--") + key + " expects a number, got '" + get(key) + "'");
+                    return false;
+                }
+                return true;
+            };
+            if (!number("velocity-limit", &options.velocity_limit)) return result;
+            if (!number("converge-limit", &options.converge_limit)) return result;
+            if (!number("displacement-limit", &options.displacement_limit)) return result;
+            if (!number("penetration-limit", &options.penetration_limit)) return result;
+            if (!number("penetration-tolerance", &options.penetration_tolerance)) return result;
+            if (has("persistent-frames")) {
+                long long value = 0;
+                if (!parse_int_text(get("persistent-frames"), &value) || value < 0) {
+                    reject("--persistent-frames expects a non-negative integer, got '" + get("persistent-frames") + "'");
+                    return result;
+                }
+                options.persistent_frames_limit = static_cast<int>(value);
+            }
+            if (has("start")) {
+                if (!parse_int_text(get("start"), &options.start)) {
+                    reject("--start expects an integer, got '" + get("start") + "'");
+                    return result;
+                }
+            }
+            if (has("end")) {
+                if (!parse_int_text(get("end"), &options.end)) {
+                    reject("--end expects an integer, got '" + get("end") + "'");
+                    return result;
+                }
+            }
+            bool absolute_speed = false;
+            if (has("absolute-speed") && !parse_bool_text(get("absolute-speed"), &absolute_speed)) {
+                reject("--absolute-speed expects 1 or 0, got '" + get("absolute-speed") + "'");
+                return result;
+            }
+            options.rig_relative = !absolute_speed;
+
+            H1Report h1;
+            std::string h1_error;
+            if (!compute_h1(options, &h1, &h1_error)) {
+                reject(h1_error);
+                if (json_mode) push_json_failure(result, mode, h1_error);
+                return result;
+            }
+
+            bool stamp = false;
+            if (has("stamp") && !parse_bool_text(get("stamp"), &stamp)) {
+                reject("--stamp expects 1 or 0, got '" + get("stamp") + "'");
+                return result;
+            }
+            // H2 的执行状态（票 09 的 h2.json）：不存在 / 读不了 / h2_executed=false / verdict 不是 PASS|FAIL
+            // 一律是 NOT_EXECUTED，绝不会变成 pass（见 h2.h 的规则）。
+            const H2Status h2 = load_h2_status(manifest_path, has("h2") ? get("h2") : std::string());
+
+            std::string report_error;
+            const std::string digest = sha256_file(manifest_path, &report_error);
+            std::string document = "{\"schema\":\"mmdm.report/1\",\"mode\":\"artifacts\",\"ok\":" +
+                                   std::string(h1.verdict == "PASS" ? "true" : "false") +
+                                   ",\"manifest_path\":" + json::quote(manifest_path) +
+                                   ",\"manifest_sha256\":" + json::quote(digest);
+            if (stamp) document += ",\"generated_at_utc\":" + json::quote(utc_now_iso8601());
+            document += ",\"h1\":" + h1_json(h1);
+            document += h2_json(h2);
+            document += "}";
+
+            if (has("output")) {
+                const std::string report_path = get("output");
+                std::ofstream out(std::filesystem::u8path(report_path), std::ios::binary | std::ios::trunc);
+                if (!out) {
+                    reject("cannot open '" + report_path + "' for writing");
+                    return result;
+                }
+                out << document << "\n";
+                out.flush();
+                if (!out) {
+                    reject("failed to write '" + report_path + "'");
+                    return result;
+                }
+            }
+            if (json_mode) {
+                result.log.push_back(document);
+                if (h1.verdict != "PASS") {
+                    std::cerr << log_line(LogLevel::Fail, "H1 FAIL: see the criteria in the report") << std::endl;
+                }
+            } else {
+                for (const std::string& line : h1_text_lines(h1)) result.log.push_back(line);
+                for (const std::string& line : h2_text_lines(h2)) result.log.push_back(line);
+                if (h1.verdict != "PASS") {
+                    std::cerr << log_line(LogLevel::Fail, "H1 FAIL: see the criteria above") << std::endl;
+                }
+                if (has("output")) {
+                    result.log.push_back(log_line(LogLevel::Info, "report written to " + get("output")));
+                }
+            }
+            result.ok = h1.verdict == "PASS";
             return result;
         }
 
