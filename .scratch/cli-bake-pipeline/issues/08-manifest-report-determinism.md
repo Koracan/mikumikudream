@@ -243,6 +243,8 @@ H2 的 PASS/FAIL **不影响退出码**（rc 只由 H1 决定）：票 09 明说
   （集成分支既有 233 + t08b1 13 + t08b2 17 + t08b3 17）。
 - 从版本库 checkout 出来的树（plan §7）：`git worktree add --detach .dsh/wt/checkout-t08b 0e7d989` → 在该树里
   `cmd /c tools\test.bat` → `Ran 280 tests in 60.818s` / `OK` / `[OK] 280 个用例全部通过` / `[OK] tests`。
+  同一个 worktree 再 `git checkout 541659d`（本票最后一个提交 = 本记录）后重跑 → `Ran 280 tests in 58.793s` / `OK` /
+  `[OK] 280 个用例全部通过` / `[OK] tests`（541659d 只改本票文件，所以这一遍等价于在最终 HEAD 上复跑）。
 - 同一棵 checkout 树上复跑验收驱动：`tools/verify_manifest_e2e.py` rc=0，`sections_missing=[]`、
   `absolute_paths=[]`、`unresolved_from_manifest_dir=[]`、`h1_verdict=PASS`、`h2_status=h2_verdict=NOT_EXECUTED`；
   合成的 manifest `manifest_sha256=db96faf7b88fea0c0f37a04d3d0a79b78e6af508f0d05d782c02266dc23d8307`（与作者树的
