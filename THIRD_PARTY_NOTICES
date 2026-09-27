@@ -329,7 +329,9 @@ ADR-0005 的原文要求 NOTICES「至少覆盖 saba（MIT）、MikuMikuFormats�
   （`saba_dump.exe`），**跑在我们仓库之外**，由 oracle 流程手工调用，**不随我们分发**
   （证据：`.scratch/cli-bake-pipeline/plan.md` §12、`.dsh/vendor/saba-harness/README.md`；
   前者在仓库里，后者在 gitignore 掉的 `.dsh/` 下）。本仓库**没有任何 saba 源码**
-  （`git ls-files` 无命中；`saba` 只出现在 ADR 与 `.scratch` 的说明文字里）。
+  （**仓库里没有任何 saba 源文件**，也没有任何 target 链接它。`git grep -il saba` 在代码里只命中
+  一条**注释** —— `src/core/scene.h:466` 引用 saba 的 `MMDPhysics.cpp` 作为重力常数 `-9.8*10` 的旁证；
+  其余命中都在 ADR 与 `.scratch/` 的说明文字里。）
   同理，「saba 内 vendored 的 glm / spdlog / sol2+lua / imgui / stb / tinyxfileloader」**一条也不用列** ——
   那些库只存在于 saba 自己的构建里，我们没有分发它们。
 - **MikuMikuFormats（CC0）—— 只读参考，不列。** 它**从未 vendor、从未链接**：只读参考的是
