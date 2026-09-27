@@ -68,6 +68,8 @@ struct H1Report {
     long long samples = 0;
     long long non_finite = 0;            // 世界矩阵里非有限的**分量**个数
     bool stats_usable = true;            // false = 有非有限样本，下面的统计是"尽力而为"（非有限平移按 0 记账）
+    bool rig_relative = true;            // 末段速度是否按"相对根骨"判定（--absolute-speed 1 关掉）
+    std::string rig_bone;                // 参考系用的根骨名（无父骨的那一根）；空 = 模型里没有，退化成绝对口径
     long long rigid_bodies = 0;          // 参与穿透检测的刚体数（非法形状被跳过）
     long long body_pairs_checked = 0;    // 允许互相碰撞的刚体对数
     double scene_extent = 0.0;           // 骨骼建模原点的最大范数（用来定位移上界）
@@ -76,7 +78,7 @@ struct H1Report {
     double max_displacement = 0.0;       // 相对首帧的最大位移
     double max_speed = 0.0;              // |Δp| * fps
     double max_rig_relative_speed = 0.0;
-    double final_segment_max_speed = 0.0;    // 末段（最后 25% 帧）的判定用速度
+    double final_segment_max_speed = 0.0;    // 末段（最后 25% 帧）的判定用速度（rig_relative 时是相对根骨的值）
     double final_segment_peak_absolute_speed = 0.0;
     double max_kinetic_energy = 0.0;
     double final_segment_max_kinetic_energy = 0.0;
@@ -98,6 +100,8 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err);
 std::string h1_number_text(double value);
 
 // 人读的统计 + 判定（一行一条，[OK]/[FAIL] 供 CLI 缝断言）。
+// 文本里**一定**包含"参考系"那一段：末段收敛是按相对根骨判的，理由要写在用户看得见的地方
+//（ADR-0001 的 H1 判的是仿真是否稳定，整机被动作平移不是不稳定），不能只写在票面里。
 std::vector<std::string> h1_text_lines(const H1Report& report);
 
 // 机器可读的一段 JSON（不含外层 {"h1": ...}，由调用方拼）。
