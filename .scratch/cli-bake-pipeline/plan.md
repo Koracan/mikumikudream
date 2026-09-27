@@ -149,7 +149,7 @@ set_property(TARGET <t> PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
 | `dump_bones` | 04 | `--model`, `--motion`, `--start`, `--end`, `--output`, `--format json\|csv` | 逐帧骨骼世界矩阵 |
 | `bake` | 06 | `--model`, `--motion`, `--output-dir`, `--profile`, `--substeps`, `--start`, `--end` | 每实例一份 VMD + manifest |
 | `export_abc` | 07 | `--model`, `--motion`, `--output`, `--profile`, `--substeps`, `--start`, `--end` | 逐帧蒙皮顶点 ABC（无相机） |
-| `abc_selftest` | 07 | `--output`, `--expected-file` | 自检用：写一个合成网格的 ABC + 期望顶点 JSON（专供无头 Blender 往返比对，不是用户功能，但名称同样稳定） |
+| `abc_selftest` | 07 | `--output`, `--expected-file`, `--model`（可选）, `--flip-winding`（可选，反证用） | 自检用：写一个合成网格的 ABC + 期望顶点 JSON（专供无头 Blender 往返比对，不是用户功能，但名称同样稳定）。`--model <pmx>`（t07a4 加）读真模型写**静置姿态**的单采样 ABC，用来在真资产上验绕向与坐标；`--flip-winding 1`（t07a4 加）**故意把绕向弄反**，专供 A/B 反证 —— 没有它就无法证明「这个检查会失败」。两者默认关，老调用逐字不变。 |
 | `report` | 08 | `--artifacts`, `--output` | H1 不变量统计与判定（+ 09 的 H2 结果） |
 
 - 算子区分 `invoke`（需要交互上下文）与 `execute`（纯参数）——ADR-0007。无头 CLI 只走 `execute`。
@@ -251,4 +251,97 @@ Bullet 2.76 的 `applyDamping` 四条规则在 `btRigidBody.cpp:159-213`；附�
   带旋转的姿势**把旋转烘焙进顶点**，不写旋转 Xform（Blender 侧旋转用 XZY 欧拉重排且有忽略 shear 的 TODO，是雷区）。
 - **帧率**：30fps 整数帧 → ABC 均匀 TimeSampling `1/30`，与 manifest 记录一致（票面无相机轨，ABC 不带相机）。
 - **faceset 可选**：有则映射成 Blender 材质槽（0 基）；本里程碑不导出材质。
-- **遗留风险（票 07 必须实测收口）**：① det=-1 镜像下的**面绕向/法线方向**（用非对称闭合体验证，必要时同时反转绕向）；② ABC **没有标准的蒙皮权重 schema**，票面只要求「逐帧蒙皮顶点」，所以只导出逐帧 `P`，不导出权重（要权重需另开决策）。
+- **遗留风险**：
+    - ① **面绕向（结论已被真资产推翻并改正两次，2026-09-28）——最终口径见下，不要只看第一版**：
+    **最终口径**：内部 PMX 的顶点顺序在 `(x,y,z)` 数值读法下**右手定则朝外**（真资产实测 0.9914）；
+    写 ABC 时的 `abc = (x, y, -z)` 是一个 **det = −1 的镜像**，镜像把「朝外」翻成「朝内」，
+    这**正好等于** Alembic 的 `faceIndices` 约定（「从外面看顺时针」）。
+    ⇒ **索引原样透传即可，写出器不要再翻、t07b 也不要翻。** 翻一次就是把模型写成里外颠倒。
+    另外：**Blender 的 Alembic 导入端自己会反转每个 loop**（真模型上 `blender [530,529,528] == reverse(abc [528,529,530])`，23944/23944 面成立），
+    所以「在 Blender 里看到的面顺序」比文件里的多一次反转 —— 数数的时候别把它算进去。
+    **数字（hutao.pmx：18609 顶点 / 23944 三角面，单采样静置姿态，`tools/blender_abc_check.bat`）**：
+    原样透传 → 绕向一致 **23739/23944 = 0.9914**、rc 0；`--flip-winding 1`（故意翻回去）→ **205/23944 = 0.0086**、检查 FAIL、Blender rc 3。
+    逐顶点最大绝对误差 **5.000e-08**。合成闭合体那条路径的落盘字节**逐字节未变**，所以 `outward 24/24`、体积 `+7.307170`、误差 `4.9768e-09` 继续成立。
+    **tech lead 独立复现（2026-09-28，在集成分支上，非作者树）**：同一对数字被我用**自己的调用方式**重跑出来 ——
+    `abc_selftest --model hutao.pmx` → `blender_abc_check.bat`：透传 **rc 0 / 0.9914**、`--flip-winding 1` **rc 3 / 0.0086**；
+    逐顶点最大误差 **5.000e-08**、18609 顶点 / 23944 面、`blender [530,529,528] == reverse(abc [528,529,530])`。
+    （顺带一句给自己的教训：我第一次跑这条时**自己的调用方式错了两次** —— MSYS 会把 `cmd //c "..."` 里的路径参数改形，
+    以及 `cmd ... | tail` 之后 `$?` 拿的是 `tail` 的退出码。**验证工具本身也会骗人**，这就是为什么"换个执行者/换个调用方式复现一次"值得做。）
+    **教训（比结论本身更值钱）**：t07a 第一版得出的是**相反**的结论（「必须多翻一次」），而且它当时的合成网格也「验证」了它 ——
+    因为**那块网格的面顺序是按同一个错误信念手写的**，两边一起错就互相抵消。这是**自证**：
+    **由实现者自己造的测试数据，会把实现者的错误假设一起造进去。** 换成真资产（不许自己造）+ 你要求的 A/B 反证，结论立刻塌了。
+    ⇒ 以后凡是「方向/顺序/单位/坐标系」这类约定，**用真资产验，并且必须有一个"故意弄反"的反证数字**；自己造的几何不能当唯一证据。
+  - ② ABC **没有标准的蒙皮权重 schema**，票面只要求「逐帧蒙皮顶点」，所以只导出逐帧 `P`，不导出权重（要权重需另开决策）——仍然有效。
+  - ③ **ABC 文件里没有 fps 字段**（t07a 实测）：Blender 的时间→帧换算用**当前场景的 fps**。同样 5 个 1/30s 采样，在默认 24fps 场景里只覆盖到帧 [0,3]，设成 30 才得到 [0,4]。**消费方必须自己把场景 fps 设成 manifest 记录的 30**；这条对票 08/09 与任何外部消费方都适用（已同步更正 `recon/abc-recon.md` §3.2）。
+## 12. 票 04 的独立 oracle（已交付，证据：`.dsh/vendor/saba-harness/README.md`）
+
+用 **saba（另一份独立的 MMD 求值实现，MIT）** 跑同样的 PMX+VMD，dump 逐帧骨骼世界矩阵，与我们的 `dump_bones` 按 `(frame, bone)` 比容差。
+
+- **坐标系**：saba 内部右手系（逐层 `InvZ`），`G_saba = D·G_mmd·D`（`D = diag(1,1,-1,1)`），oracle 输出前做 `mm = D·G·D` 回到 MMD 左手系。
+  证据：关 IK 后 **250/250** 根骨骼的世界矩阵平移列精确等于 PMX 坐标（max 1.9e-7，旋转误差 0）；根骨恒等式在 495 个关键帧上旋转误差 **0**；两次运行逐字节相同。
+- **容差纪律（重要，别照抄别的票的 1e-5）**：saba 的 VMD 贝塞尔反解用 `e=1e-5` 二分（`VMDAnimation.cpp:77-99`），**即使落在关键帧上平移也有 ~4e-4 残差**。所以票 04 对 oracle 的比对用 `--tol 1e-3`，**IK 链骨骼必须排除或放宽**（saba 的 IK 解算细节与 MMD 不同：镜像空间轴限位、Decompose/SolvePlane）。
+- 工具：`.dsh/vendor/saba-harness/saba_dump.exe` + `compare_bone_dumps.py --shift <帧偏移> --tol 1e-3 [--exclude-bone '左ひざ*'] [--key bone|idx] [--layout dx]`。
+  该工具已自测：同一份自比 → 0/129750 超差；故意错位 1 帧 → 122809 超差报 FAIL；换成另一份动作 → 125213 超差报 FAIL（即它会真的失败，不是永远绿）。
+- 实跑基线：hutao.pmx + tok.vmd → 250 骨 × 519 帧，VMD 骨名命中 **108/366**；tok-baked-hutao.vmd → **239/239** 命中。
+- **骨数 250 vs mmd_tools 的 294 已查明**：差的那 44 根是 mmd_tools 自造的 dummy 骨（`name_j == ""`），不是解析漏读（见 §4.1）。票 03 的 inspect 也报 250。
+- saba 的 `MMDPhysics.cpp` **对着我们 vendored 的 Bullet 2.76 能编过（0 error）** —— 这是对 vendoring 的独立交叉验证，也为票 05 以后接「真实物理 oracle」留了路。
+### 10.3 VMD 骨名匹配的是 PMX 的**原名（日语名）**，不是英语名（想当然会翻车）
+
+证据：
+- saba 的 `VMDAnimation.cpp:200` 是按 `node->GetName()` 建立 `nodeCtrlMap` 来匹配的，而 saba 的节点名来自 PMX 的原名；
+- 实测反证：票 02 第一批样机 VMD 用的是 `name_en`（`parent`/`anchor`/`root`/`cloth`/`pivot`/`leg_ik`），oracle 跑出来 `vmd_matched_bones=0`，**动作被静默全丢**，它只能临时把 saba 节点名改写成英语名才拿到基线；
+- mmd_tools 侧同样按 `pose_bone.mmd_bone.name_j`（日语）对齐（见 `recon/blender-recon.md`）。
+
+后果：**样机与烘焙产物的 VMD 骨名必须写原名**；读侧匹配不到骨骼的轨道要如实反映（不能表现成「没有动作」）。
+
+另一条同源的坑：**CP932 的 15 字节截断必须落在字符边界**。CP932 一个汉字是 2 字节，`std::string::resize(15)` 会把最后一个字符切一半，产出**非法 CP932**（正是我们读侧 `is_valid_cp932` 会警告的字节）。
+
+## 13. 集成时抓到的一次跨票缺陷（留痕：这就是为什么要做集成检查）
+
+**现象**：合并 `t03a` 后，票 03 之前在一边被 skip 的 fixtures 对账用例**真的跑起来并失败**：
+`nanoem consumed only 2927 of 2944 bytes … pmx21-soft-body.pmx`。
+
+**根因（tech lead 实测钉死）**：票 02 的 PMX 写侧 `src/io/pmx_file.cpp` 在软体段把 `material_index` **硬编码写成 4 字节**，而同一个文件头部声明的是 `material_index_size = 1`。
+**文件自相不一致** → nanoem 按 1 字节读 → 整段软体错位（2 个 anchor、2 个 pinned 全丢，`cluster_count` 读成 50331648、`aero_model` 读成 -1）。
+
+**决定性实验**：只把头部那一个字节（offset 13）从 1 改成 4，别的字节一个不动 → nanoem 把文件一字节不剩读完，软体字段与 spec 逐字段一致（`group=1 mask=0xffff cluster=3 mass=1.0 margin=0.01 anchors=2 pinned=2`）。
+
+**修复（票 02 `039a002`）**：索引宽度按头部声明写（走 `w.index(...)`）+ 全写侧同类审计（列出 20 处字段）+ **校验器不再共享写侧假设**（按头部声明解析并强制 `offset == length`）+ **两个负向样机**证明校验器会真的失败（`malformed/width-mismatch.pmx`、`malformed/old-soft-body-width-bug.pmx`）。
+
+**教训（两条）**：
+1. 「校验器」如果和「写入器」共享同一套假设，它永远抓不到写入器的错。要它 **独立**（按规范/按文件自述解析），且**必须有负向用例证明它会失败**。
+2. 票 03「nanoem 读到的字节数 != 文件长度就拒绝」这条策略**第一次真跑就抓出了别人的静默数据损坏**；当时若为了「让测试变绿」而弱化它，这个 bug 会一直躺在仓库里。
+### 6.1 manifest 模式（tech lead 冻结，2026-09-28；票 08 实现，票 06/07 写入，票 09 消费）
+
+每次烘焙在其输出目录写一份 `manifest.json`，`schema` 字段为 `mmdm.manifest/1`：
+
+```json
+{
+  "schema": "mmdm.manifest/1",
+  "tool":        { "name": "mikimikudream", "version": "0.1.0", "build_kind": "Release" },
+  "bullet":      { "version": "2.76", "bt_bullet_version": 276 },
+  "conventions": {
+    "coordinate_system": "mmd",
+    "handedness": "left", "up_axis": "y",
+    "unit": "mmd_unit_8cm",
+    "fps": 30
+  },
+  "timeline":    { "fps": 30, "start": 0, "end": 518, "frames": 519 },
+  "physics":     { "profile_name": "stable", "profile_version": 1,
+                   "profile_sha256": "...", "substeps": 2,
+                   "gravity": [0, -98, 0] },
+  "inputs":      [ { "role": "model", "path": "...", "sha256": "...", "bytes": 1276754 } ],
+  "outputs":     [ { "role": "baked_motion", "path": "...", "sha256": "...", "bytes": 0 } ],
+  "operators":   [ { "name": "bake", "params": { "model": "...", "profile": "stable" } } ]
+}
+```
+
+**硬要求**
+1. **确定性**：manifest **不得**包含墙钟时间、随机数或随机器变化的内容 ——
+   「同一输入 + 同一二进制连跑两次 → manifest 与全部产物逐位相同」就是票 08 的验收断言本身。
+   需要给人看的时间戳时用**可选**参数 `--stamp` 加 `generated_at_utc`，且该字段**默认不参与**确定性比较。
+2. **hash**：一律 sha256（小写十六进制）+ 字节数；inputs 与 outputs 都要。
+3. **足以复现**：只有 profile **名字**不够 —— `profile_name` + `profile_version` + `profile_sha256` 三者齐全才算（profile 是文件，文件会变）。
+4. **足以还原时间轴**：`timeline.fps` 必须显式写出。**ABC 文件里没有 fps 字段**（票 07 实测），外部消费方（Blender 等）必须靠 manifest 里的 30 才能把采样时间换算回帧。
+5. **机器可读**：字段名与上面一致；票 09 直接消费它。
+6. 路径统一用**正斜杠**；保证跨机器比较时不变。
