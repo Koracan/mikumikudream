@@ -102,7 +102,18 @@ class DumpBonesPhysicsSeamTest(unittest.TestCase):
         self.assertGreater(len(differing), 0.5 * len(diffs), len(diffs))
         worst_key = max(diffs, key=lambda key: diffs[key])
         self.assertGreater(diffs[worst_key], 0.1, "max |matrix element| difference = %r" % diffs[worst_key])
-        # 末帧的逐骨平移差（实测 リンク0 0.033 -> リンク4 0.164，越往下越大）。
+        # 末帧的逐骨平移差。
+        #
+        # 票 11 换掉了这里原来的上界 `moved["リンク4"] < 0.5`：那个 0.5 是**照修复前的坏行为标定的**。
+        # 修复前模式 0（跟随骨骼）的「アンカー」刚体根本不动（票 11 实测 |Δbody| = 0.000000，而动画骨
+        # |Δbone| = 1.099379，见 tests/test_11_rest_vs_pose.py），链条挂在一个**静止锚点**上，末节相对
+        # 刚性 FK 只差 0.164。票 11 让物理读到**动画姿态**之后，链条被移动的锚点拖着走，末节差 0.7654
+        # （リンク0..4 = 0.0914 / 0.2383 / 0.4429 / 0.5962 / 0.7654）。照新行为再定一个上界，只是换一个
+        # 迟早又过期、又会锁住行为的数字，所以改成三条**性质**断言（票 11 的 tech lead 授权改这一条）：
+        #   ① 「模式 0 刚体位移 == 动画骨位移」是**等式**，但它要刚体位置，dump_bones 不输出 ——
+        #      那条断言在 tests/test_11_rest_vs_pose.py（eval_probe，实测 max|Δbody−Δbone| = 0）；
+        #   ② 滞后沿链**单调递增**（链条被拖动的形状）；
+        #   ③ 相邻节距落在静止间距 0.3 附近的合理带里 —— 防「数值爆炸但单调」也能过。
         last = {}
         for (frame, idx), fk_row in self.fk.items():
             if frame != self.LAST:
@@ -112,9 +123,22 @@ class DumpBonesPhysicsSeamTest(unittest.TestCase):
         moved = {name: value for name, value in last.items() if value > 1e-6}
         self.assertIn("リンク4", moved)
         self.assertGreater(moved["リンク4"], 0.05, moved)
-        self.assertLess(moved["リンク4"], 0.5, moved)
-        for name in ("リンク3", "リンク4"):
-            self.assertGreater(moved[name], moved.get("リンク0", 0.0), moved)
+
+        chain = ["リンク0", "リンク1", "リンク2", "リンク3", "リンク4"]
+        lag = [moved[name] for name in chain]
+        for previous, current in zip(lag, lag[1:]):
+            self.assertGreater(current, previous,
+                               "越往末端滞后越大：%r" % (dict(zip(chain, lag)),))
+
+        positions = {}
+        for (frame, idx), row in self.phys.items():
+            if frame == self.LAST:
+                positions[row["bone"]] = translation(row)
+        gaps = [math.dist(positions[chain[i]], positions[chain[i + 1]]) for i in range(len(chain) - 1)]
+        for gap in gaps:
+            # 静止间距 0.3（样机的链节原点相距 0.3）；带比实测（0.2613..0.3568）宽，只挡数值爆炸。
+            self.assertGreater(gap, 0.2, gaps)
+            self.assertLess(gap, 0.45, gaps)
 
     def test_broken_profile_is_a_failure_not_a_silent_fk_run(self):
         proc, path = dump("chain-bad", self.MODEL, self.MOTION, 0, 5, "--profile", "no/such/profile.json")
