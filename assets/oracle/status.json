@@ -1,0 +1,12 @@
+{
+  "schema": "mmdm.oracle.status/1",
+  "collected": false,
+  "manual_step": true,
+  "reason": "尚未在真实 MikuMikuDance 里人工执行采集：MMDBridge 是 MMD 的 D3D9 GUI 插件，脚本只在「渲染到 AVI 文件」期间被调用，本仓库的 CI / 测试环境驱动不了 MMD。",
+  "requires_manual_step": true,
+  "manual_procedure": "docs/mmd-oracle-refresh.md",
+  "collector": "scripts/mmd_oracle_collect.py",
+  "expected_oracle_path": "assets/oracle/oracle.jsonl",
+  "h2_effect": "scripts/h2_compare.py 在缺 oracle 时返回 rc=3，并把 h2.json 写成 h2_executed=false / summary.verdict=NOT_EXECUTED；消费方（票 08 的报告）必须显示 not executed，绝不能显示 pass。",
+  "synthetic_controls": "assets/oracle/synthetic/ 是合成对照（负向自证），不是真实 MMD 数据。"
+}
