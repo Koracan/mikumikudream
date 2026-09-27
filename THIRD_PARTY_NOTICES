@@ -150,7 +150,7 @@ ZLib license」。因此 GIMPACT 的法律依据就是 §1 里已经完整重现
   MPL、提供其源码并允许替换/重链接。「MIT 发布」这个前提随之不再成立。
   这属于 ADR-0005 的发布阻断项级别，不要顺手搬进来。
 - 同理，`third_party/nanoem/vendor/nanoem/ext/qt.cc` / `qt.h` 虽然进了 vendored 树，
-  但当前开关（`NANOEM_ENABLE_QT=OFF`）下**不参与编译**，不构成 Qt 依赖（见 §6）。
+  但当前开关（`NANOEM_ENABLE_QT=OFF`）下**不参与编译**，不构成 Qt 依赖（见 §7）。
 
 ### 2.2 内嵌组件：nanoem 自带的两份 MIT 代码（随 nanoem 一起 vendored 并参与链接）
 
@@ -308,7 +308,58 @@ Redistribution and use in source and binary forms, with or without modification,
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
-## 5. 不背书声明（BSD-3 条款 3）
+## 5. saba — MIT（**语义参考**：未 vendor、未链接、未分发）
+
+**这一节与前四节的性质不同，请先读这段**：前四节（Bullet / nanoem / Alembic / Imath）是我们
+**vendor 进仓库、编进产物、随发行包分发**的第三方代码；saba **三样都没有**。
+它进这份文件的理由是另一条法律事实：MIT 的「保留版权与许可声明」义务跟着
+**「软件的副本或实质部分」**走，**不只跟二进制链接走** —— 我们的求值器（`src/eval/`）与物理步进
+（`src/physics/`）在**语义**上参照 saba 的实现改写，所以在**源码层面**保留它的声明。
+这一节**不**声称 saba 进了产物或发行包（见本节末）。
+
+| 字段 | 值 |
+|---|---|
+| 名称 | saba（MMD 模型 / 动作求值器与查看器；我们只把它的**语义**当参考） |
+| 版本 / pin | 上游 clone `D:\Koracan\source\cpp\mikumikudream\.dsh\vendor\saba`（**在仓库外**，`.dsh/` 被 gitignore），commit `29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332`（2023-09-21） |
+| SPDX | `MIT` |
+| 许可证文件（**仓库内**） | **无** —— saba **没有 vendoring**，所以仓库里没有它的 license 副本（这是它与上面四节最重要的区别）。上游文件是 clone 根目录的 `LICENCE`（英式拼写、无扩展名）：检出为 1104 B / CRLF，提交里的 blob 为 1083 B / LF。 |
+| sha256 | 上游 `LICENCE` 的**提交内字节**（LF）= `11a52e2589953f2ac9b552aefb4630a0a940d0472dd2dc04a39287fe111e2a32`<br>**这是仓库外文件的哈希，不是仓库内路径的哈希**；它只为把「我们引用的是哪一版许可正文」钉死。重算：`git -C .dsh/vendor/saba show 29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332:LICENCE | sha256sum`<br>（别直接对检出文件跑 `sha256sum`：那个 clone 是 CRLF，会得到 `940b824d6b1a4dffbcb6a4faa4d7c84a60d7695ea892ad1a343653ed84aceaea` —— 正是本文件开头说的那个 autocrlf 坑。） |
+| 我们怎么用它 | **语义参考；未链接、未分发。** `saba` 出现在 `src/eval/**` 与 `src/physics/**` 共 **48 行**（按行计），多数带**源文件行号引用**。参照的面：求值顺序、VMD 贝塞尔取样、IK 迭代、付与（append）语义、变形层级。原样引用三处（**内容一字未改**，只去掉了源码注释的 `//`、markdown 粗体标记与行尾的冒号 / 句号）：<br>· `src/eval/motion_sampler.h:4`「语义来源（剥掉 saba 的 InvZ 镜像后照搬语义，见 plan §10）」<br>· `src/eval/motion_sampler.cpp:32`「saba 的 `VMDBezier::FindBezierX`：e = 1e-5 的二分（**VMDAnimation.cpp:77-99**）」<br>· `src/eval/skeleton_evaluator.cpp:3`「语义出处（**只搬语义，不搬坐标系**：saba 内部到处 InvZ 把 z 取反，我们一律 MMD 左手系，ADR-0008）」 |
+| 「未复制代码文本」这句能写吗？ | **不能确定，所以本文件不写。** 本仓库**没有做过 saba ↔ `src/eval` 的逐行 / 结构比对**，因此**既不断言抄了、也不断言没抄**。能确定的只有三条事实：① **saba 的源代码树不在本仓库**（`git ls-files` 里没有它的任何源文件）；② **没有任何 target 链接 saba**（它只以 `saba_dump.exe` 的形式跑在仓库外，供 oracle 流程手工调用，证据：`.scratch/cli-bake-pipeline/plan.md` §12）；③ 上述 48 处的形态是**注释里的语义与行号引用** —— 那是「我们说明了来源」，不是「我们证明了没有抄」。**要收口这一条只有一条路：做一次逐行 / 结构比对，把结论写回本节。** |
+| 额外条款 | **无**（MIT 单许可）。saba 自己的 `license/` 目录里有 15 份第三方许可（`ImGuizmo`、`bullet`、`fcpp`、`glfw`、`gli`、`glm`、`glslang`、`googletest`、`imgui`、`json`、`lua`、`mgenplus`（SIL OFL 字体许可）、`sol2`、`spdlog`、`tinyobjloader`）。**因为我们没有 vendor saba，这些一律不适用于本产物**，也不进本文件。 |
+
+保留其 MIT 声明（上游 `LICENCE` 全文，原样；权威字节以上面的 sha256 为准）：
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2016-2017 benikabocha
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+**与二进制分发的关系（别误读）**：本节**不改变** ADR-0005 关于二进制分发的结论，也**不**声称 saba 进了
+链接产物或发行包 —— saba 既不在 `mmdm.exe` 里，也不在发行包里。发行包附带本文件时，这一节的作用
+就是上面说的**源码层面归属声明**：读者能从这里知道求值器的语义来源是 saba，并按 MIT 的要求看到它的
+版权行与许可正文。
+
+## 6. 不背书声明（BSD-3 条款 3）
 
 Alembic 与 Imath 都是 BSD-3-Clause，两者的**第 3 条**都禁止用上游名号背书。因此，明确写下：
 
@@ -321,7 +372,7 @@ Alembic 与 Imath 都是 BSD-3-Clause，两者的**第 3 条**都禁止用上游
 同理，Bullet 与 nanoem 的许可里也写着「不得曲解软件来源、不得声称自己写了原软件」
 （zlib 第 1、2 条；MIT 的「保留本声明」）。
 
-## 6. 将来会加入（**现在还没有 vendor、没有链接、没有分发**）
+## 7. 将来会加入（**现在还没有 vendor、没有链接、没有分发**）
 
 这一节是**前瞻清单**，不是当前义务。里面的东西一旦真的进了链接产物，就要按上面的字段规格
 补成正式条目。
@@ -335,39 +386,37 @@ Alembic 与 Imath 都是 BSD-3-Clause，两者的**第 3 条**都禁止用上游
     当前开关（`NANOEM_ENABLE_QT=OFF`）下**不参与编译**，所以它现在**不是** Qt 依赖，
     也不构成任何 LGPL 义务。别把它误读成「已经在用 Qt 了」。
 
-## 7. 为什么**不**列 saba 与 MikuMikuFormats（以及「saba 内 vendored 的那一堆」）
+## 8. 为什么**不**列 MikuMikuFormats（以及「saba 内 vendored 的那一堆」）
 
 ADR-0005 的原文要求 NOTICES「至少覆盖 saba（MIT）、MikuMikuFormats（CC0）、Bullet（zlib）、Qt（LGPLv3），
 以及 saba 内 vendored 的 glm / spdlog / sol2+lua / imgui / stb / tinyxfileloader 等」。
-**这句话在 ADR-0002 于 2026-09-28 修订之后已经过时**（分工见 ADR-0005 的「修订」段落）。逐条对账：
+这个清单在 2026-09-28 改过两次，**现在以本文件为准**（两次改动见 ADR-0005 的两个「修订」段落）。逐条对账：
 
-- **saba（MIT）—— 不是我们的依赖，不列。** 它现在只是**测试期 oracle**：一个独立可执行文件
-  （`saba_dump.exe`），**跑在我们仓库之外**，由 oracle 流程手工调用，**不随我们分发**
-  （证据：`.scratch/cli-bake-pipeline/plan.md` §12、`.dsh/vendor/saba-harness/README.md`；
-  前者在仓库里，后者在 gitignore 掉的 `.dsh/` 下）。本仓库**没有任何 saba 源码**
-  （**仓库里没有任何 saba 源文件**，也没有任何 target 链接它。`git grep -il saba` 在代码里只命中
-  一条**注释** —— `src/core/scene.h:466` 引用 saba 的 `MMDPhysics.cpp` 作为重力常数 `-9.8*10` 的旁证；
-  其余命中都在 ADR 与 `.scratch/` 的说明文字里。）
-  同理，「saba 内 vendored 的 glm / spdlog / sol2+lua / imgui / stb / tinyxfileloader」**一条也不用列** ——
-  那些库只存在于 saba 自己的构建里，我们没有分发它们。
+- **saba（MIT）—— 已单列，见 §5**（不在这一节）。ADR-0005 的第一个修订段把它移出，
+  第二个修订段又把它加回：理由是 MIT 的声明义务跟着**在源码里的归属**走，而不只跟二进制链接走。
+- **saba 内 vendored 的 glm / spdlog / sol2+lua / imgui / stb / tinyxfileloader —— 一条都不用列。**
+  那些库只存在于 saba 自己的构建里；我们**没有 vendor saba，也没有分发它们**。
+  （saba 自己的 `license/` 目录那 15 份许可同理，见 §5 的最后一行。）
 - **MikuMikuFormats（CC0）—— 只读参考，不列。** 它**从未 vendor、从未链接**：只读参考的是
   MMDBridge 的 `MikuMikuFormats/Pmx.h` / `Pmx.cpp` / `Vmd.h`（在别人的目录
   `D:\Koracan\source\cpp\mmdbridge` 里），用来交叉核对字段顺序与分支条件，且
   `src/io/README.md` 明确写着「**没有直接复制代码**」（`src/io/pmx_file.h`、
   `src/io/vmd_file.h` 的注释同）。另外 CC0 本身是公有领域贡献声明，即便真抄了也不产生署名义务 ——
   但我们并没有抄。
-- **待收口的一条（照实记下来，别当它不存在）**：ADR-0002 修订里的「未变的部分」仍写着
-  「**求值器以 saba 为起点改写**」。如果票 04 的 `src/eval/` 最终确实包含 saba 代码的实质部分
-  （而不是仅参考语义重写），那么 MIT 的「保留版权行与许可声明」义务就会重新落到本文件上。
-  届时的动作很简单：把 saba 从这一节挪到正式条目（MIT 正文与 §2 同文，Copyright 行取 saba 仓库里那一行）。
-  **票 04 落地时核对一次。**
+- **MikuMikuFormats 是否被「借」过代码**：本节只说「从未 vendor、从未链接」，依据是
+  `src/io/README.md` 与 `src/io/pmx_file.h` / `vmd_file.h` 的注释（「只读参考，没有直接复制代码」）。
+  **这是那几张票作者的自述，我没有独立复核**；同理也没有做过 MMDBridge ↔ `src/io` 的逐行比对。
+  与 §5 的 saba 条目一样，这里**只记来源与边界，不替没做的比对下结论**。
+- **收口状态（2026-09-28，tech lead 裁决后）**：曾经写在这一节的「待收口：saba 尚未单列」**已收口** ——
+  saba 现在按 **§5** 单列，其 MIT 声明已在本文件里完整保留。**仍未做的**只剩 §5 表里写明的
+  **saba ↔ `src/eval` 的逐行 / 结构比对**（从头没有做过，所以本文件既不声称抄了、也不声称没抄）。
 
-## 8. 分发时的硬约束（本文件的用法）
+## 9. 分发时的硬约束（本文件的用法）
 
 1. **任何二进制发行包必须附本文件**（ADR-0005）。本文件自带全部 license 正文，
    因此发行包不需要再带 `third_party/**` 下的 license 文件。
 2. **Qt 必须动态链接**；静态链接 Qt 是发布阻断项（ADR-0005）。
-3. **不得声称上游背书**（见 §5）。
+3. **不得声称上游背书**（见 §6）。
 4. 依赖必须可复现地钉死：本文件里每一条的 pin（commit / tarball sha256）就是「分发的二进制」与
    「仓库里的源码」对得上的依据。改了 vendoring 就同步改这里。
 5. 新增第三方代码时，**先补本文件再合并**：名称 + pin、SPDX、仓库内 license 路径 + sha256、
