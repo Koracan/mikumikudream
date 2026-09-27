@@ -286,7 +286,7 @@ H2 的 PASS/FAIL **不影响退出码**（rc 只由 H1 决定）：票 09 明说
   这条逐位相同的用例兜着）。
 ### t08b 补记（tech lead 对 t08b 的三条裁决 + `--require-h2` 补丁）
 
-裁决与落地（分支 `t08-report`，提交 `d7c118b` = 裁决 1、`??` = 裁决 2 + 本补记）：
+裁决与落地（分支 `t08-report`，提交 `d7c118b` = 裁决 1、`a91ad21` = 裁决 2 + 本补记）：
 
 1. **裁决 1（相对根骨 vs 绝对速度：保持默认，但理由要写在用户可见的文本里）→ 已落地（`d7c118b`）**：
    `report --artifacts` 的文本输出在统计行之后**一定**打印一段 `H1 frame of reference`，内容为：
@@ -314,5 +314,6 @@ H2 的 PASS/FAIL **不影响退出码**（rc 只由 H1 决定）：票 09 明说
    `max_penetration=0.178900912`（帧 4，12.56 单位/秒撞地 + 2 子步），有界、不持续（3 帧，阈值 10），
    阈值 1 内。**将来收紧 `penetration_limit` 时，这个数字就是抗性来源** —— 这句话保留在这里，别删。
 
-补丁后的实测：`tests/test_08_h2.py` 23 个用例、`tests/test_08_h1.py` 18 个、`test_08_*.py` 共 84 个全绿；
-作者树 `cmd /c tools\test.bat` 与 checkout 树的结果见文末。
+补丁后的实测：`tests/test_08_h2.py` 23 个用例、`tests/test_08_h1.py` 18 个、`test_08_*.py` 共 84 个全绿；作者树
+`cmd /c tools\test.bat` → `Ran 288 tests in 59.232s` / `OK` / `[OK] 288 个用例全部通过`（集成分支 280 + 本补丁 8：
+H1 文本参考系 1 条 + `--require-h2` 7 条）；checkout 树的结果见下一条补记。
