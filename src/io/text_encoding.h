@@ -1,0 +1,30 @@
+// 文本编码转换：PMX 的字符串是 UTF-16LE 或 UTF-8；VMD 的骨骼名/形态名/IK 名是 CP932。
+//
+// windows.h 只能待在 .cpp 里，所以这里只有声明；写出仍然是纯字节。
+#pragma once
+
+#include <cstddef>
+#include <string>
+
+namespace mmdm {
+namespace io {
+
+class ByteSink;
+
+// UTF-8 → UTF-16LE，不含 BOM。PMX setting.encoding == 0 时用。
+std::string utf8_to_utf16le(const std::string& utf8);
+
+// UTF-8 → UTF-16（宽字符）。Windows 上的文件路径要走它，否则非 ASCII 路径会按 ACP 解释。
+std::wstring utf8_to_wide(const std::string& utf8);
+
+// UTF-8 → 目标 ANSI 码页字节（默认 932 = CP932/Shift_JIS，MMD 的 VMD 文本字段就是它）。
+// 码页里没有的字符写成 '?'（Windows 默认行为），结果仍然确定。
+std::string utf8_to_ansi(const std::string& utf8, unsigned int code_page = 932);
+
+// 定长文本字段（VMD 的 15 字节骨名/形态名、20 字节 IK 名）：
+// 先转 CP932 字节，再**按字节截断**到 limit（可能截断半个双字节字符 —— MMD 就是这么干的），
+// 最后用 0 补齐到 field_size。绝不写未初始化字节。
+void put_fixed_text(ByteSink& out, const std::string& utf8, std::size_t limit, std::size_t field_size);
+
+}  // namespace io
+}  // namespace mmdm
