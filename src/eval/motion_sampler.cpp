@@ -182,10 +182,13 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion& out) const {
         const BoneKeyframe& k1 = keys[span.right];
         const float range = static_cast<float>(k1.frame - k0.frame);
         const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0.frame)) / range : 0.0f;
-        const float yx = vmd_bezier_eval(k0.ix, time);
-        const float yy = vmd_bezier_eval(k0.iy, time);
-        const float yz = vmd_bezier_eval(k0.iz, time);
-        const float yr = vmd_bezier_eval(k0.irotation, time);
+        // 插值曲线**属于区间的右端点（目标键 k1）**，不是左端点 —— 见 motion_sampler.h
+        // 「插值曲线的归属」一节的证据链。区间的归一化时间仍然由 k0/k1 的帧号定义，
+        // 只是拿来查表的那条曲线来自 k1。
+        const float yx = vmd_bezier_eval(k1.ix, time);
+        const float yy = vmd_bezier_eval(k1.iy, time);
+        const float yz = vmd_bezier_eval(k1.iz, time);
+        const float yr = vmd_bezier_eval(k1.irotation, time);
         dst.translate = Vec3{
             k0.translation.x + (k1.translation.x - k0.translation.x) * yx,
             k0.translation.y + (k1.translation.y - k0.translation.y) * yy,
