@@ -128,8 +128,13 @@ scripts/h2_compare.py --ours ours.jsonl --oracle .dsh/ground/oracle/oracle.jsonl
 
 其余票（我**没有**独立测量，按 plan §14 全部属于 (a) 需要重新锚定）：
 
-- **票 09**：`assets/oracle/synthetic/chain-hang.dump_bones.jsonl` 被 sha256 钉住。实测：钉住值 `54cf2608…`
-  **在改前就已经不匹配**（改前二进制产出 `285eed8b…`，改后 `c927da2f…`）——plan §15.1 已要求它重生成（票 10/11 之后），本票是**第三个**理由。
+- **票 09**：`assets/oracle/synthetic/chain-hang.dump_bones.jsonl` 被 sha256 钉住。实测（用 README 里记录的同一条命令
+  `dump_bones --model chain-hang.pmx --motion chain-hang.vmd --start 0 --end 60`）：
+  钉住值 `54cf2608…`（README 自己写明是 **t04 分支 393bb53 的构建产物**）在**改前就已经不匹配**
+  ——当前代码（5c28264）改前产出 `285eed8b…`、改后 `c927da2f…`。
+  plan §15.1 已要求票 10/11 之后重生成这份资产，本票是**第三个**理由（也是"表 B 该重跑了"的又一次提示）。
+  注意：它是 `synthetic/control-*.jsonl` 这组合成对照的**生成基**，重生成会连带让那 6 份对照的解析模型参数保持不变而基线变
+  ——需要一起重算，否则表 A/B 的期望值会对不上。我没有重生成它（不在本票边界，且 README 已明确"请重跑表 B"）。
 - **票 06（bake）/ 07b（ABC）/ 08（manifest、H1）/ 12（键序）**：它们的产物或基线都以"求值结果"为输入，本票改了求值 ⇒ 需要重跑基线。
   我没有跑它们的端到端基线（不在本票边界），所以这里只声明"受影响"，不声明具体数字。
 - **票 05（物理）**：物理的**驱动来源**（动画骨的世界矩阵）变了，所以物理产物也会变（(a)）。
