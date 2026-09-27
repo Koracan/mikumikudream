@@ -152,6 +152,9 @@ set_property(TARGET <t> PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
 | `abc_selftest` | 07 | `--output`, `--expected-file`, `--model`（可选）, `--flip-winding`（可选，反证用） | 自检用：写一个合成网格的 ABC + 期望顶点 JSON（专供无头 Blender 往返比对，不是用户功能，但名称同样稳定）。`--model <pmx>`（t07a4 加）读真模型写**静置姿态**的单采样 ABC，用来在真资产上验绕向与坐标；`--flip-winding 1`（t07a4 加）**故意把绕向弄反**，专供 A/B 反证 —— 没有它就无法证明「这个检查会失败」。两者默认关，老调用逐字不变。 |
 | `report` | 08 | `--artifacts`, `--output` | H1 不变量统计与判定（+ 09 的 H2 结果） |
 
+- **`physics_probe`（票 05）与 `eval_probe`（票 11）是自检算子，不进上面的公开算子表**：
+  它们的存在只为让 CLI 缝上可断言（刚体三模式/样机自检、求值幂等自检），**随时可改名/合并**，
+  不构成兼容性承诺。
 - 算子区分 `invoke`（需要交互上下文）与 `execute`（纯参数）——ADR-0007。无头 CLI 只走 `execute`。
 - 日志格式统一：`[OK] …` / `[FAIL] …` / `[WARN] …` / `[INFO] …`，一行一条，供 CLI 缝断言。
 - 所有产物路径、profile 名、子步数 N、Bullet 版本、工具版本进 manifest（票 08）。
@@ -169,6 +172,16 @@ mmdm -b --python script.py [-- args…]  # 批处理：嵌入 CPython 跑脚本
   运行时用编译期写死的 `home`（= `Python3_ROOT_DIR`）构造 `PyConfig`，允许 `MMDM_PYTHON_HOME` 覆盖。
 - Python 侧暴露一个最小 `mmdm` 模块：`invoke_operator(name, **params)` 与 `execute_operator(name, **params)`，
   返回 dict（含 `ok`/`log`/产物路径），失败抛异常。
+- **`--start` 的语义是「从这里开始模拟」，不是「截取」**（`dump_bones` / `bake` / `export_abc` 同一个意思）：
+  物理世界在 `--start` 那一帧**重建**（历史与速度都从零起），动画按 `--start` 那一帧正常取样。
+  **实测（当前样机，`impl/cli-bake-pipeline @ 5c28264`）**：`single-joint-pendulum` **烘 0..40 与烘 10..40**，
+  重叠区间（帧 10..40）世界矩阵最大差 **0.959323049**；同一对实验把物理关掉（`--physics off`）差是 **0**
+  —— 也就是说这 0.959 **全部**来自"物理世界在 `--start` 那一帧重建"。
+  更直接的一条：`bake --start 10 --end 40` 的帧 10 与 `bake --start 10 --end 10` 的帧 10 **逐位相同**（worst = 0）。
+  （早先记过的 **39.23** 是**票 02 样机返工之前**的单摆读数 —— 那时单摆没有静态锚点、整体自由落体，
+  两段的差就是"落体距离"；返工后样机有锚点，同一个实验只剩 0.959，**结论不变**。）
+  ⇒ 想"截取"一段动画，请 `0..end` 烘完再切（或对产物做后处理），**别用 `--start` 截**；
+  对"从某帧起重开一局模拟"它才是对的工具。
 
 ## 7. 测试缝约定（唯一的缝：CLI）
 

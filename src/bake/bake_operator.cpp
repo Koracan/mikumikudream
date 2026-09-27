@@ -392,7 +392,7 @@ Operator make_bake_operator() {
         {"profile", false, true,
          "physics profile name or .json path (default: the built-in equivalent of profiles/stable.json, with a WARN)"},
         {"substeps", false, true, "physics substeps per frame (default: the profile's own default)"},
-        {"start", false, true, "first baked frame (default 0)"},
+        {"start", false, true, "first frame to simulate from (default 0); the physics world is REBUILT at this frame (velocities start from zero), so this means 'start simulating here', NOT 'clip out a range' -- to clip, bake/evaluate 0..end and cut afterwards"},
         {"end", false, true, "last baked frame (default: the motion's last keyframe)"},
         {"physics", false, true,
          "on (default) or off: 'off' detaches the physics stepper (this is the A/B evidence that the profile really "
