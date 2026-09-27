@@ -430,7 +430,13 @@ Bullet 2.76 的 `applyDamping` 四条规则在 `btRigidBody.cpp:159-213`；附�
 | 线性/默认曲线（稠密样机） | **是** | 排除对照组 86 根骨后 **0/85,116 超差 / 2.57e-06** |
 | 非默认曲线的真实动作 | **否** | `tok.vmd` 帧 69..75：**1614/1750 超差、最大 2.217** |
 
-> **saba 只在线性/默认曲线的动作上是有效 oracle；任何依赖插值曲线的量（位置/频率/衰减/相位）在非默认曲线上不许用 saba 判定 —— 它与我们（与 mmd_tools）读的不是同一份数据。**
+> **更正（2026-09-28，实测推翻了我先前的概括）：saba 的有效条件是「插值不参与求值」或「两种读法读到同一组曲线」，不是「默认曲线就没事」。**
+
+> 我曾把条件写成「saba 只在线性/默认曲线的动作上是有效 oracle」。**这是错的**：把 append-chain / chain-hang 的曲线**全换成默认曲线**（逐字节其余不动）后，saba 仍差 **0.1139 / 0.0363** —— 因为默认块 `(20,20,107,107)` 里平移 Z 与旋转的 **x1 位是填充字节**，saba 照样读成 0。
+
+> 另外：本节表里「线性/默认曲线 0/85,116 超差 / 2.57e-06」那一行其实是 **Blender 对照**的结果，被转记到了 saba 名下（已更正）。
+
+> **正确用法（票 04 的 4 条对账已照此改）**：给 saba 喂「**两种读法同解**」的输入（例如每键都一样的 dual_read_block，或每帧都有键的稠密轨道），并把原封动作留作**负控**（断言它在 saba 上必须差得远，实测 0.2401）。
 
 推论：票 09 的 H2 若要拿 saba 当替身（合成基线），必须**同时**声明曲线的默认性；对真实 MMD 数据则不受此限（MMD 本身是正确的仲裁者）。
 
@@ -448,11 +454,11 @@ Bullet 2.76 的 `applyDamping` 四条规则在 `btRigidBody.cpp:159-213`；附�
 ```
 H1 verdict = FAIL  (7 条判据)
   finite_samples             PASS  0          <= 0
-  displacement_bounded       PASS  7.71       <= 83.29
-  velocity_bounded           PASS  50.68      <= 98
-  energy_bounded             PASS  35477      <= 2540258
-  final_velocity_converged   FAIL  37.39      <= 0.5     <- worst 右足首 @ frame 9
-  penetration_bounded        PASS  0.8136     <= 1.0
+  displacement_bounded       PASS  7.9484828  <= 83.29
+  velocity_bounded           PASS  70.6042715 <= 98
+  energy_bounded             PASS  44954.4514 <= 2540258
+  final_velocity_converged   FAIL  69.6230323 <= 0.5     <- worst 右足首 @ frame 9
+  penetration_bounded        PASS  0.799908459 <= 1.0
   penetration_not_persistent FAIL  21 帧      <= 10
 ```
 
@@ -462,6 +468,9 @@ H1 verdict = FAIL  (7 条判据)
 1. **需要区分模式**：建议加 `--h1-mode stability|replay`（或让这两条判据只在"被物理驱动的骨骼"上生效），并在报告文本里写明"本条判据不适用于动画重放"；**不允许**为了让真实动作变绿而放宽阈值；
 2. `penetration_not_persistent = 21 帧` **单独看是需要查的**：hutao 有 7 根**零厚度**方块刚体（票 05 报的 `R_sway_*`），持续穿透可能来自它们、也可能是真实模型的重叠 —— 在没查清之前**不许**当成"已知无害"；
 3. 在解决之前，`report --artifacts` 对真实动作必须**如实**显示 FAIL（本文件的一贯纪律：宁可红着说清楚，不要绿着骗自己）。
+
+> **本节数字已在票 18（插值曲线归属改为右端点）之后重锚**：重锚前为 7.71 / 50.68 / 35477 / 37.39 / 0.8136。**结论不变**（仍是「物理稳定性判据不适用于动画重放」）；另：21 帧那一对在重锚后唯一为 **带避/L_belt_1_1**（21 帧），而 下半身/L_belt_0_1 降到 15 —— 旧表里两对并列 21，取 max 只是随手挑一条。
+
 ## 20. 样机让真实 MMD 崩溃的根因（已用 A/B 定死，**不是写侧的错**）
 
 **现象**：`assets/fixtures/*.pmx` 里除 `collision-pair.pmx` / `collision-pair.b.pmx` 之外，在真实 MikuMikuDance v9.32 x64 里载入即崩
