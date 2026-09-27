@@ -5,13 +5,13 @@
 //   substep     —— 只推进 context.step_seconds 这一个固定步长（stepSimulation(dt, 1, dt)）；
 //   end_frame   —— 把物理结果回写形变骨架（模式 1 与 2 的差别照 PMX 语义，见下）。
 //
-// 已知的接口/模型缺口（不是本票能改的，如实记在这里）：
-//   * scene.h 的 Bone 只有 origin（建模原点），**没有骨骼当前旋转的存储位置**。所以：
-//       - 「骨骼当前姿态」= translate(origin)（票 04 落地后由它往 origin 写动画位置；旋转目前拿不到）；
-//       - 写回 scene 的只有位置；模式 1/2 的物理旋转保留在步进器内部，从 bone_poses() 取
-//         （票 04 需要的话从这里拿，不必改 scene.h）。
-//   * 骨骼层级：scene.h 没有「当前局部变换」，所以本实现不把物理骨骼的变换传给它的子骨的当前位置
-//     （只有模式 0 的刚体会跟随被物理驱动的宿主骨，因为那走的是内部的 bone_pose 状态）。
+// 姿道通道（票 11 起，core/scene.h 的 PoseChannel / ModelInstance::pose）：
+//   * 「骨骼当前姿态」的位置与旋转都从姿态通道读（求值器每帧发布），**静置数据 Bone::origin 只读**；
+//   * 写回也写进姿态通道：模式 1 写位置 + 旋转，模式 2 只写旋转（位置留给求值发布的动画姿态）；
+//   * 通道为空（physics_probe 这类直接驱动物理世界的自检调用方）时退回静置 origin + 单位旋转，
+//     并保留步进器自己在上一帧的写回（内部 bone_pose / driven_* 仍是那条路径的载体）；
+//   * 求值把时间倒回去（同一 Scene 从同一个起始帧重跑）时，begin_frame 会把世界回退重建，
+//     让「同一起始帧连跑两次逐位相同」成立（见 bullet_physics_stepper.cpp 的 world-rewound）。
 #pragma once
 
 #include "core/physics_stepper.h"
@@ -57,7 +57,7 @@ struct PhysicsJointReport {
     std::string note;
 };
 
-// 骨骼物理姿态（写回 scene 的是 position；rotation 只能从这里拿）。
+// 骨骼物理姿态（诊断用；权威数据是 scene 的姿态通道，这里只是它的文本化副本）。
 struct PhysicsBonePose {
     std::size_t model = 0;
     int bone = -1;

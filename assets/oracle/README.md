@@ -47,8 +47,8 @@
 ## 合成对照（`synthetic/`）—— 负向自证，不是数据
 
 真 oracle 拿不到，所以用**参数已知**的合成对照证明 `scripts/h2_compare.py` 不是永远绿的。
-基准是我们自己的 `mmdm dump_bones` 产物（`synthetic/chain-hang.dump_bones.jsonl`），
-`scripts/h2_make_fake_oracle.py` 只把末端骨 `リンク4` 的 y 平移换成一个解析模型：
+结构模板是我们自己的 `mmdm dump_bones` 产物（`synthetic/chain-hang.dump_bones.jsonl`，
+它提供帧数/骨名/其余骨骼），`scripts/h2_make_fake_oracle.py` 只把末端骨 `リンク4` 的 y 平移换成一个解析模型：
 
     pos(t) = 首帧值 + A * amp_scale * exp(-t / (T * tau_scale)) * sin(2*pi*F*freq_scale*t)
     A = 0.6, T = 1.5 s, F = 1.0 Hz, fps = 30, 帧 0..60
@@ -74,16 +74,41 @@
     done
     # tests/test_09_oracle.py 会把这些命令在 build/test-tmp/ 下重跑一遍并断言判定。
 
-实测（同 `synthetic/control-results.json`；2026-09-28 实测，rc 与判定都在里面）：
+**表 A：合成对照（表里的 ours 侧也是合成信号，只验证比较器机制）**
 
-| 组 | 注入的乘数 | 振幅比值 | τ 比值 | 主频比值 | 结论 | rc |
+> **别读错**：下表这六组比较的是 `control-ours.jsonl`（**合成**的 ours 侧，与各 oracle 由
+> **同一个**生成器、**同一组**参数产出）vs 各 oracle。所以 `生成器自洽` 那一组的 1.000/1.000/1.000
+> 是"生成器与它自己比"，**不是**"我们的数据通过了这三条"。
+> 那份真实 dump 在这些组里**只当结构模板**。
+> 真数据当 ours 的那一组单列在**表 B**。实测（同 `synthetic/control-results.json`）：
+
+| 组 | 这张表在比什么 | 注入的乘数 | 振幅比值 | τ 比值 | 主频比值 | 结论 | rc |
+|---|---|---|---|---|---|---|---|
+| `identity`（生成器自洽） | 合成 ours **vs 它自己** | 1 / 1 / 1 | 1.000 | 1.000 | 1.000 | 3 PASS | 0 |
+| `amp-10pct` | 合成 ours vs 振幅 ×1.1 | **1.1** / 1 / 1 | **1.100** | 1.000 | 1.000 | 3 PASS | 0 |
+| `amp-50pct` | 合成 ours vs 振幅 ×1.5 | **1.5** / 1 / 1 | **1.500** | 1.000 | 1.000 | 振幅 FAIL | 1 |
+| `tau-x1.2` | 合成 ours vs τ ×1.2 | 1 / **1.2** / 1 | 1.051 | **1.207** | 1.000 | 3 PASS | 0 |
+| `tau-x2.0` | 合成 ours vs τ ×2.0 | 1 / **2.0** / 1 | 1.163 | **2.063** | 1.000 | τ FAIL | 1 |
+| `freq-x5` | 合成 ours vs 主频 ×5 | 1 / 1 / **5.0** | 1.122 | 0.935 | **5.000** | 主频 FAIL | 1 |
+
+```bash
+# 表 B 那一组（真数据当 ours）用的是**真实 dump**，不是 control-ours.jsonl：
+"$P" scripts/h2_compare.py --ours $S/chain-hang.dump_bones.jsonl --oracle $S/control-ours.jsonl \
+     --bone リンク4 --axis y --json $S/h2-real-ours.json; echo "rc=$?"
+```
+
+**表 B：真数据当 `ours`（这是我们当前的真实状态，也是"合成对照 ≠ 结论"的保险丝）**
+
+| ours | oracle | 振幅比值 | τ 比值 | 主频比值 | 结论 | rc |
 |---|---|---|---|---|---|---|
-| identity | 1 / 1 / 1 | 1.000 | 1.000 | 1.000 | 3 PASS | 0 |
-| amp-10pct | **1.1** / 1 / 1 | **1.100** | 1.000 | 1.000 | 3 PASS | 0 |
-| amp-50pct | **1.5** / 1 / 1 | **1.500** | 1.000 | 1.000 | 振幅 FAIL | 1 |
-| tau-x1.2 | 1 / **1.2** / 1 | 1.051 | **1.207** | 1.000 | 3 PASS | 0 |
-| tau-x2.0 | 1 / **2.0** / 1 | 1.163 | **2.063** | 1.000 | τ FAIL | 1 |
-| freq-x5 | 1 / 1 / **5.0** | 1.122 | 0.935 | **5.000** | 主频 FAIL | 1 |
+| **真实 dump**（FK 轨迹） | 合成衰减信号 | 1.079（PASS） | **不可测**（包络**在长**，斜率 b = +0.9868）→ FAIL | **2.125** → FAIL | **FAIL**（1 PASS / 2 FAIL） | **1** |
+
+**为什么这组必须 FAIL**：这份真实 dump 产生时**集成构建的物理还是空实现**
+（`eval.physics_not_advanced`），它是**票 04 的 FK 轨迹**：包络单调上升（所以 τ 算不出来）、
+也没有物理振荡（所以主频对不上）。一句话：**票 05 的物理合进集成之前，H2 不可能 PASS，
+而且不该 PASS。** 票 05 落地后请重跑表 B 那一组——那时若**仍然** FAIL，才说明我们的物理真的有问题。
+`tests/test_09_oracle.py::test_real_dump_as_ours_fails_until_physics_lands` 把这个现状**锁成了断言**，
+就是为了防止以后有人（包括我自己）拿上面的合成对照当成"我们的物理通过了 H2"。
 
 `synthetic/chain-hang.dump_bones.jsonl` 的来历（这份是**我们自己的** dump，不是 MMD 数据）：
 
@@ -94,9 +119,10 @@
     # sha256 = 54cf2608b6b65b26d3c3e631c43e06382474ced7d871dd65966fdbd1fe546213
     # 427 个采样 = 61 帧 x 7 骨
 
-注意：这份 dump 产生时**集成构建的物理还是空实现**（`eval.physics_not_advanced`），
-所以它是 FK 轨迹而不是物理轨迹。**这正是"真 oracle + 真物理 H2 判定"至今未执行的一部分**：
-集成分支还没有票 05 的物理步进。合成对照只用来证明比较器的机制，与物理无关。
+再强调一次：这份 dump 是 **FK 轨迹**（物理未推进），**这正是"真 oracle + 真物理 H2 判定"
+至今未执行的一部分**——集成分支还没有票 05 的物理步进。表 A 的合成对照只用来说明
+**比较器的机制**，与物理无关；真正的"我们的物理像不像 MMD"要等票 05 合入后跑表 B 那一组
+（加上真 oracle）才谈得上。
 
 ## t09a4：票 08 的报告怎么消费 `h2.json`（接口说明）
 

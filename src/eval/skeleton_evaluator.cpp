@@ -44,6 +44,10 @@ struct BoneState {
     Quat rotate;
     Mat4 local;
     Mat4 world;
+    // 物理写回的世界姿态（票 11）：姿态通道里 physics_driven 的条目被吃进来之后，
+    // 这根骨的世界变换以它为准（局部量按父的世界重新分解），不再由动画/付与/IK 覆盖。
+    bool has_physics_world = false;
+    Mat4 physics_world;
 };
 
 struct IkChain {
@@ -56,6 +60,10 @@ struct IkChain {
 
 Vec3 world_position(const Mat4& m) { return Vec3{m.m[3], m.m[7], m.m[11]}; }
 
+// 姿态通道（core/scene.h 的 PoseChannel）用 Vec4 表示旋转（core 层不引用 eval 的 Quat）。
+Vec4 vec4_from_quat(const Quat& q) { return Vec4{q.x, q.y, q.z, q.w}; }
+Quat quat_from_vec4(const Vec4& v) { return Quat{v.x, v.y, v.z, v.w}; }
+
 float clampf(float v, float lo, float hi) { return std::fmax(lo, std::fmin(hi, v)); }
 
 // 把世界轴变到「父骨的局部空间」，这样预乘到局部旋转上等于在世界里绕该轴转。
@@ -66,7 +74,7 @@ Vec3 world_axis_to_parent(const Mat4& parent_world, const Vec3& axis_world) {
 
 // 一个模型实例的求值运行时。
 struct Runtime {
-    const ModelInstance& model;
+    ModelInstance& model;                 // 非 const：求值要往姿态通道（model.pose）写当前姿态
     const DeformSkeleton& skeleton;
     std::size_t bone_count = 0;
 
@@ -83,7 +91,7 @@ struct Runtime {
     MotionSampler sampler;
     std::vector<EvalWarning>* warnings = nullptr;
 
-    Runtime(const ModelInstance& instance, std::vector<EvalWarning>* warning_sink)
+    Runtime(ModelInstance& instance, std::vector<EvalWarning>* warning_sink)
         : model(instance), skeleton(instance.skeleton), sampler(instance), warnings(warning_sink) {
         build();
     }
@@ -226,6 +234,8 @@ struct Runtime {
 
     void recompute_local(std::size_t i) {
         BoneState& st = state[i];
+        // 物理写回的骨骼（模式 1/2）：姿态以物理为准（票 11），动画/付与/IK 不再覆盖它。
+        if (st.has_physics_world) return;
         st.translate = st.base_translate + st.anim_translate + st.append_translate;
         Quat r = quat_mul(st.anim_rotate, st.base_rotate);
         r = quat_mul(st.ik_rotate, r);        // IK 在父空间预乘（saba: r = GetIKRotate() * r）
@@ -236,7 +246,10 @@ struct Runtime {
 
     void update_globals_from(std::size_t i) {
         const BoneIndex p = parent[i];
-        state[i].world = p >= 0 ? mat4_mul(state[static_cast<std::size_t>(p)].world, state[i].local) : state[i].local;
+        state[i].world = state[i].has_physics_world
+                             ? state[i].physics_world
+                             : (p >= 0 ? mat4_mul(state[static_cast<std::size_t>(p)].world, state[i].local)
+                                       : state[i].local);
         for (BoneIndex child : children[i]) update_globals_from(static_cast<std::size_t>(child));
     }
 
@@ -396,6 +409,52 @@ struct Runtime {
         }
     }
 
+    // ---- 姿态通道（票 11）----
+    // 求值与物理之间的接缝：求值把「物理之前」的姿态发布到 model.pose，物理读它（模式 0 的驱动）
+    // 并把模式 1/2 的结果写回它，求值再把它吃进来做「物理之后」那一遍。
+    // 静置数据（Bone::origin）在整条路径上**只读**，因此「从哪一帧开始跑」不再改变结果。
+
+    // 把本帧求出来的姿态整体覆盖到通道上（不是累积历史）。
+    void publish_pose(FrameIndex frame) {
+        PoseChannel& channel = model.pose;
+        channel.bones.resize(bone_count);
+        for (std::size_t i = 0; i < bone_count; i++) {
+            BonePoseSample& sample = channel.bones[i];
+            sample.position = world_position(state[i].world);
+            sample.rotation = vec4_from_quat(quat_from_mat4(state[i].world));
+            sample.physics_driven = false;   // 物理还没跑：上一帧的写回绝不延续到本帧
+        }
+        channel.frame = frame;
+    }
+
+    // 物理跑完之后：把通道里 physics_driven 的条目吃进来（模式 1/2 的结果）。
+    // 这些骨骼的世界变换直接采用物理给的值；局部量按「父的世界」重新分解，供 collect() 与子骨使用。
+    void apply_physics_pose() {
+        const PoseChannel& channel = model.pose;
+        if (!channel.aligned(bone_count)) return;
+        bool any = false;
+        for (std::size_t i = 0; i < bone_count; i++) {
+            if (!channel.bones[i].physics_driven) continue;
+            any = true;
+            BoneState& st = state[i];
+            st.has_physics_world = true;
+            st.physics_world =
+                mat4_from_trs(channel.bones[i].position, quat_normalize(quat_from_vec4(channel.bones[i].rotation)));
+        }
+        if (!any) return;
+        update_all_globals();   // 物理写回的世界姿态会传递给子树（update_globals_from 认 has_physics_world）
+        for (std::size_t i = 0; i < bone_count; i++) {
+            if (!state[i].has_physics_world) continue;
+            const BoneIndex p = parent[i];
+            const Mat4 parent_world = p >= 0 ? state[static_cast<std::size_t>(p)].world : Mat4{};
+            const Mat4 local =
+                p >= 0 ? mat4_mul(mat4_inverse_rigid(parent_world), state[i].physics_world) : state[i].physics_world;
+            state[i].local = local;
+            state[i].translate = Vec3{local.m[3], local.m[7], local.m[11]};
+            state[i].rotate = quat_from_mat4(local);
+        }
+    }
+
     void collect(std::vector<BonePose>& out) const {
         out.resize(bone_count);
         for (std::size_t i = 0; i < bone_count; i++) {
@@ -430,6 +489,23 @@ void SkeletonEvaluator::add_warning(const std::string& code, const std::string& 
 }
 
 void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
+    // bind 姿态：**第一次**求值之前抓一份只读副本（`Bone::origin` = 资产的静置原点）。
+    // 票 11 之后那个字段在整条管线上只读（物理的结果走姿态通道），所以这份副本与「当场读 origin」
+    // 逐位相同：它不再是承重的绕法，只是一份护栏（见头文件里的说明与 eval_probe 的检查）。
+    bool capture_bind = bind_origins_.size() != scene.models.size();
+    if (!capture_bind) {
+        for (std::size_t i = 0; i < scene.models.size() && !capture_bind; i++) {
+            if (bind_origins_[i].size() != scene.models[i].skeleton.bones.size()) capture_bind = true;
+        }
+    }
+    if (capture_bind) {
+        bind_origins_.assign(scene.models.size(), {});
+        for (std::size_t i = 0; i < scene.models.size(); i++) {
+            bind_origins_[i].reserve(scene.models[i].skeleton.bones.size());
+            for (const Bone& bone : scene.models[i].skeleton.bones) bind_origins_[i].push_back(bone.origin);
+        }
+    }
+
     if (stepper_ == nullptr) {
         char buffer[640];
         std::snprintf(buffer, sizeof(buffer),
@@ -448,6 +524,10 @@ void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
     // 1) 动画 + 付与/付与親 + IK（物理之前那一遍）
     for (Runtime& runtime : runtimes) runtime.evaluate_pass(false);
 
+    // 1b) 把「物理之前」的姿态发布到姿态通道：物理的模式 0（跟随骨骼）刚体按**动画姿态**摆位，
+    //     而不是按静置姿态（票 11 的功能性修复）。每帧整体覆盖，通道不携带历史。
+    for (Runtime& runtime : runtimes) runtime.publish_pose(frame);
+
     // 2) 物理：按固定步长**逐子步**显式推进（ADR-0001；绝不让求解器自己累加时间）
     NullPhysicsStepper null_stepper;
     PhysicsStepper* stepper = stepper_ != nullptr ? stepper_ : &null_stepper;
@@ -462,7 +542,10 @@ void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
     }
     stepper->end_frame(scene, frame);
 
-    // 3) 物理之后变形：deform_after_physics 的骨骼在第二遍被求值，因此能看到第一遍算好的付与/IK。
+    // 3) 物理写回：模式 1/2 的结果落在姿态通道里，先把它吃进来（物理姿态胜过动画姿态），
+    //    再做「物理之后」那一遍 —— deform_after_physics 的骨骼因此能看到第一遍算好的付与/IK，
+    //    也能看到被物理驱动的父骨的最新世界变换。
+    for (Runtime& runtime : runtimes) runtime.apply_physics_pose();
     for (Runtime& runtime : runtimes) runtime.evaluate_pass(true);
 
     // 4) 结果
@@ -479,9 +562,28 @@ void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
 void SkeletonEvaluator::skin(const Scene& scene, std::size_t model_index) {
     if (model_index >= scene.models.size() || model_index >= results_.size()) return;
     ModelEvaluation& out = results_[model_index];
+    const DeformSkeleton& skeleton = scene.models[model_index].skeleton;
+    const bool have_bind =
+        model_index < bind_origins_.size() && bind_origins_[model_index].size() == skeleton.bones.size();
+    // 蒙皮矩阵 = 骨骼世界矩阵 × bind 逆（**不是**世界矩阵本身！）。
+    // BonePose::world 是「绝对」骨骼矩阵（与 Blender 的 matrix_world、saba 的 GetGlobalTransform 同布局，
+    // 票 04 的 oracle 就是这么对的），而 PMX 顶点在**模型空间**：所以必须先乘 bind 姿态的逆，
+    // 否则每个顶点都会被自己的骨骼静置原点挪走。
+    // 参考实现逐字可查：saba/src/Saba/Model/MMD/PMXModel.cpp:289
+    //     m_transforms[i] = nodes[i]->GetGlobalTransform() * nodes[i]->GetInverseInitTransform();
+    //   MMDNode.cpp:111 m_inverseInit = glm::inverse(m_global)（静置姿态），PMXModel.cpp:1000+ 用 m_transforms 蒙皮。
+    // bind 姿态（本工程的约定）：旋转恒为单位（PMX 没有静置旋转），平移沿层级累加 ——
+    //   累加 (origin - parent_origin) 的结果就是骨骼的**绝对**原点，所以 bind_world[i] = translate(origin_i)。
+    // 历史（票 07 t07b2 改正）：这里原来把 world 直接交出去，真资产 hutao.pmx 静置姿态实测
+    //   18609/18609 = 100% 的顶点被挪动（平均 12.76、最大 17.51，模型高约 20 单位）。
     std::vector<Mat4> worlds;
     worlds.reserve(out.bones.size());
-    for (const BonePose& pose : out.bones) worlds.push_back(pose.world);
+    for (std::size_t i = 0; i < out.bones.size(); i++) {
+        // bind 用**抓下来的**静置原点（不是 scene 里那个可能已被物理覆盖的字段）；没有副本时退回它。
+        const Vec3 bind_origin = have_bind ? bind_origins_[model_index][i] : skeleton.bones[i].origin;
+        const Mat4 bind_world = mat4_from_trs(bind_origin, Quat{});
+        worlds.push_back(mat4_mul(out.bones[i].world, mat4_inverse_rigid(bind_world)));
+    }
     skin_vertices(scene.models[model_index], worlds, out.morph_weights, out.skinned_positions, &out.skinned_normals);
 }
 
