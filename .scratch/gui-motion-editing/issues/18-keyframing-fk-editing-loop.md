@@ -314,6 +314,15 @@ OK
 | `test_keypose_on_the_head_at_an_interpolated_frame_changes_nothing` | 帧 517 的 `頭` 打键之后姿态 bit 级不变 | 会话自己的姿态指纹（前后逐位比） |
 | `test_keypose_reproduces_the_authors_numbers` | 帧 518 的 `センター`：写回去的三个数 == 文件里作者的键 | 测试自己按 VMD 格式解出来的 `tok.vmd` 字节 |
 
+★ **2026-09-30 就地更正（票 19 的实测）：上表第 3 行那条「姿态 bit 级不变」只在小前提下成立** ★
+前提 = 「`ik_rotate` / 静置旋转 / `append_rotate` 三个都是单位四元数」（本票的锚恰好都落在这类骨上：`頭` / `センター`）。
+在**付与子**与**被模型自带 IK 驱动的骨**上它**不成立** —— 差 **2 ulp**，原因是**采样器那一次 float32 归一化**
+（`src/eval/motion_sampler.cpp:170/176/197/198` → `src/eval/math.cpp:23-28` 的 `quat_normalize`）：
+交出去的数是 `normalize(盘上的键)`，写回文件后再采样会再归一化一次。
+⇒ 判据必须写成「float32 **逐步**模拟 `quat_normalize` 之后逐位相等」（`tests/test_19_ik_grab_key_space.py`），
+**不许**放宽容差、也不许当「约等于」。同一处更正写在 `docs/build/qt-gui.md` §18.6 的末尾
+（那里同时更正了本节「旋转不用换算」的**理由**：没有静置旋转只挡住静置那一半，`rotate` 里还有 IK 与付与两层合成）。
+
 反证（先红 -> 还原 -> 绿，原始输出 `build/logs/t18-red-anchor-build.txt` / `t18-green-anchor.txt`）：
 把 `rest_local_translation` 换成"返回绝对 `origin`" ⇒ **锚 3 条红**（`沿 x 拖 100 像素，y 却动了 -16.339260`、`静止姿态上打键，键里的 y 不是 0`、`打键改了姿态`）**＋ `test_16` 3 条红**；还原之后两边全绿。
 
