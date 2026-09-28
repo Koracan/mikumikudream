@@ -236,8 +236,24 @@ motion_sampler_key_order_test.exe        图=5  登记(现状)=5  ok    登记(�
 
 * **census 那一条红**（§6）：功能交付完整，但守卫登记要你裁决。带 Qt 的全量入口现在是
   `Ran 737 tests … FAILED (failures=1)`，那 1 条就是它。
-* **骨架的"真窗口"样子没看过**：本机所有运行都是 offscreen（没有桌面会话）。窗口的几何、菜单的可点性
-  靠的是 offscreen 下的 `show()` + 事件处理 + 几何断言，**不是**眼睛。票 14 起会有人真的看它。
+* **骨架的"真窗口"样子我没看过**（原因**不是**环境，是**默认值**）：本机**有**交互式桌面会话
+  （`SESSIONNAME=Console`；`query session` = `console korac 1 Active`；`explorer.exe 988 Console` 在跑），
+  但 `src/gui/main.cpp`（票 12 写的）在 `QT_QPA_PLATFORM` **为空时自己设成 `offscreen`** ⇒ **默认路径就是
+  offscreen** —— 那是默认值，不是能力，也不是"这台机器没有桌面"。显式要 windows 平台就能建出真窗口：
+  ```
+  $ QT_QPA_PLATFORM=windows build\mmdm_gui.exe --self-test
+  [OK] gui self-test: … platform=windows, window=320x200, label(visible=1)=302x182, top-level widgets=1    rc=0
+  $ QT_QPA_PLATFORM=windows build\mmdm_gui.exe --smoke-test
+  [OK] gui smoke: … platform=windows, window=1280x800, key widgets=13/13（尺寸+可见性检查 8 个）, menus=File,Edit,View,Help    rc=0
+  [OK]   mmdm_viewport [视口占位]: visible=1 size=820x651      # 真窗口下几何也是非零的
+  [OK]   mmdm_timeline [时间轴占位]: visible=1 size=820x96
+  [OK]   mmdm_dock_outliner [面板：大纲（dock）]: visible=1 size=256x747
+  [OK]   mmdm_dock_properties [面板：属性（dock）]: visible=1 size=196x747
+  [OK]   mmdm_statusbar [状态栏]: visible=1 size=1280x20
+  ```
+  **仍然没证到的**是"用眼睛看"：我没截过图、没比对过像素，骨架在真窗口里长得好不好看没人看过
+  （那是票 28 的活）。验收走的仍然是 **offscreen**（本票的冒烟是无头冒烟），`main.cpp` 的默认值
+  **一个字没改**（票 12 的决定，有测试钉 `platform=offscreen`）。
 * **`mmdm_gui` 的构建输入现在包含 `src/cli/embedded_python.cpp`**（复用而非抄第二份）：改它会让
   `mmdm.exe` 与 `mmdm_gui.exe` 都变旧 —— 这是对的（两者真的都消费它），也是 §6 那个 census 的另一半原因。
 * 视口/时间轴是**占位**：`resizeGL`/`paintGL` 是空的，本票不画 3D（票 14/15）。占位 widget 里的
@@ -312,3 +328,122 @@ FAILED (failures=1)          <- 就是 §6 那条 census
 [SKIP-CENSUS]   0 条：本机所有用例都真的跑了
 [FAIL] 737 个用例，1 个失败/出错
 ```
+
+### 9 tech lead 裁决落地（2026-09-28）：补登记 + 三处补强 + 先合 master 再验
+
+**裁决一（授权选项 1）**：补 `tests/run_all.py` 的 `SOURCE_DIR_OWNERS` —— 给
+bake/cli/core/eval/export/fixtures/io/operators/physics/report 各加 `mmdm_gui.exe`（含原有的 gui 共 11 个目录），
+并**在表旁留一句为什么**（GUI 链算子注册表 + 嵌 CPython ⇒ ADR-0007 的算子表在 GUI 里是同一套）。
+裁决二（砍掉 CPython 换全绿）**否决** —— 第 5 条勾选项保留。裁决三：先合 master。裁决四：三处补强。
+（详细裁决文本见本票的会话记录；下面只记**做了什么 + 原始输出**。）
+
+#### 9.1 合 master（master 已前进到 `813f841`）
+
+```
+$ git merge --no-edit master
+Merge made by the 'ort' strategy.
+ .scratch/gui-motion-editing/issues/11-cli-and-operator-closure.md | 208 +++++++-
+ .scratch/gui-motion-editing/issues/25-interleaved-tracks.md       |  17 +
+ .scratch/gui-motion-editing/issues/27-invalid-params-exit-code.md |  42 ++
+ docs/agents/test-disciplines.md                                   |   5 +
+ docs/build/fk-ik-edit-pipeline.md                                 |  78 +++
+ tests/test_11_cli_closure.py                                      | 581 +++++++++++++++++++++
+ tools/fk_ik_edit_pipeline.bat                                     |  28 +
+ tools/fk_ik_edit_pipeline.py                                      | 320 ++++++++++
+ 8 files changed, 1275 insertions(+), 4 deletions(-)
+```
+
+零冲突（票 11 那一坨与 `src/gui/**` / `tests/test_13_gui_shell.py` 零重叠）。
+
+#### 9.2 补登记之后：census 的两个集合**直接印出来**（可重放）
+
+```
+$ <python> build/logs/census-report.py         # 用仓库里那份 run_all.py + 真的构建图
+ninja 候选：$MMDM_NINJA（未设）; C:\Program Files\Microsoft Visual Studio\18\…\Ninja\ninja.exe -> …
+mmdm.exe                               图=10 ok   登记=10  节点=1265  一致
+mmdm_gui.exe                           图=11 ok   登记=11  节点=1511  一致
+mmdm_io_selftest.exe                   图= 4 ok   登记= 4  节点= 193  一致
+motion_sampler_key_order_test.exe      图= 5 ok   登记= 5  节点= 637  一致
+
+对不上的二进制数 = 0（0 = census 用例的 assertEqual 会通过）
+```
+
+（补登记之前那一组：`mmdm_gui.exe 图=11 登记=1 RED`，其余三个 exe 不变 —— 见 §6 的模拟输出；
+现在 `图=11 登记=11 ok`。）
+
+#### 9.3 守卫的会失败的路径**一个字都没松**（三次原始输出 ×2）
+
+跑的是**真的** census 用例（`<python> tests/run_all.py --pattern test_run_all_stale_guard.py`，
+23 条全跑），驱动 `build/logs/ruling1-driver.py` / `ruling1b-driver.py`（**不进 git**）：
+
+**① 正控 → 从 11 个里删掉一个（eval）→ 还原**
+```
+[patched-green]               rc=0   ★…census… ... ok        Ran 23 tests / OK
+[cp1-eval-unregistered-red]   rc=1
+    AssertionError: Items in the first set but not the second: 'eval' :
+      mmdm_gui.exe 的构建图与 SOURCE_DIR_OWNERS 对不上
+      （图=['bake','cli','core','eval','export','fixtures','gui','io','operators','physics','report']
+        登记=['bake','cli','core','export','fixtures','gui','io','operators','physics','report']）
+    Ran 23 tests / FAILED (failures=1)
+[cp1-restored-green]          rc=0   Ran 23 tests / OK
+```
+
+**② 造一个真的新依赖（新 src 目录 `src/gui_dep/` 进 `mmdm_gui` 的源表）→ 还原**
+```
+[cp2-new-dep]                 build rc=0
+[cp2-new-dep-red]             rc=1
+    File "…\tests\test_run_all_stale_guard.py", line 487, in test_directory_census_forces_a_decision
+      "src/ 下出现了没归类的目录：到 tests/run_all.py 的 SOURCE_DIR_OWNERS 里做决定"
+    AssertionError: Lists differ: ['gui_dep'] != []
+    Ran 23 tests / FAILED (failures=1)
+[cp2-restored]                build rc=0
+[cp2-restored-green]          rc=0   Ran 23 tests / OK
+```
+
+（第一次做②时我把新源码写在 `add_executable(...)` 的**右括号之后** ⇒ cmake 语法错、build rc=2 ——
+那是我的脚本写错，不是守卫在红；改正后才有上面这组。原始记录留在 `build/logs/ruling1-all.txt` 里，
+免得下次有人把"脚本写错"当"守卫抓到了"。）
+
+#### 9.4 三处补强
+
+1. `tests/test_13_gui_shell.py` 新增 `test_script_arguments_after_the_separator_reach_the_script`：
+   `mmdm_gui --python script.py -- alpha beta` ⇒ 脚本 `sys.argv[1:] == ['alpha','beta']` 且 rc=0
+   （手工证据不算证据，这条现在有测试）。
+2. 没装 Qt 的机器上**保持 8 条 skip**（不改成"1 条 skip + 7 条静默返回"）—— 裁决确认这个选择对。
+3. `docs/build/qt-gui.md` 新增 **§11.4 构建图与守卫登记**：`mmdm_gui.exe` 的构建输入覆盖 11 个
+   `src/<dir>`，census 要求构建图与 `SOURCE_DIR_OWNERS` 精确相等，改了 GUI 的依赖就顺手改登记
+   （并指向票 22/22b 的那条守卫）。原 §11.4「反证」顺延为 §11.5。
+
+#### 9.5 验收（合 master + 补登记 + 三处补强之后）：**全绿**
+
+```
+$ set MMDM_QT_ROOT=D:\Koracan\source\cpp\mikumikudream\.dsh\qt\6.11.2\msvc2022_64
+$ cmd //c "tools\test.bat"
+…
+test_directory_census_forces_a_decision (…RealBuildGraphTest…) ... ok
+…
+Ran 755 tests in 215.153s
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 755 个用例全部通过
+[OK] tests
+```
+
+（755 = 合 master 后的 746 + 本票 9 条：冒烟 5 + 嵌入 CPython 2 + 反证 2 + 新加的脚本参数 1。
+预期你写的是 754 = 746 + 8；那 1 条差就是你裁决四里要的 `--python -- args` 用例。）
+
+### 10 更正（tech lead 指出）+ 真窗口实测
+
+**更正**：我在 §7 曾把"没看过骨架在真窗口里的样子"归因给"本机没有桌面会话" —— **那是错的**。
+本机实测（我重跑了这三条）：
+```
+$ echo $SESSIONNAME                    ->  Console
+$ query session                        ->  >console   korac   1  Active
+$ tasklist | grep -i explorer          ->  explorer.exe   988 Console   1   286,288 K
+```
+真正的原因是**代码里的默认值**：`src/gui/main.cpp` 在 `QT_QPA_PLATFORM` 为空时自己设 `offscreen`
+（票 12 的决定，注释写着"无头：qtbase 自带 offscreen 平台插件"），所以**默认路径**永远是 offscreen。
+显式要 windows 平台就能建出真窗口 —— 我按这个跑了 `--self-test` 与 `--smoke-test`，两条都 rc=0
+且几何非零（原始输出见 §7 的那段）。**没有改 `main.cpp` 的默认值**，验收也**继续走 offscreen**
+（本票的冒烟是无头冒烟）；要真窗口的调用者显式 `set QT_QPA_PLATFORM=windows` 即可。

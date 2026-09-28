@@ -307,6 +307,17 @@ print("GUI_PY_OK", version["operator"], dump["operator"], len(dump["log"]))
         self.assertTrue(os.path.isfile(out), "dump_bones 的产物没有落盘：\n%s" % blob)
         self.assertGreater(os.path.getsize(out), 0, "产物是空文件")
 
+    def test_script_arguments_after_the_separator_reach_the_script(self):
+        """文档里写的那条命令行形状：`--python script.py -- a b` ⇒ 脚本的 sys.argv[1:] 拿到 ['a', 'b']，rc=0。"""
+        script = self.write_script("argv.py", """import sys
+
+print("ARGV", sys.argv[1:])
+""")
+        proc = run_gui("--python", script, "--", "alpha", "beta")
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 0, "带脚本参数跑也必须 rc=0：\n%s" % blob)
+        self.assertIn("ARGV ['alpha', 'beta']", proc.stdout)
+
 
 # ---------------------------------------------------------------- 反证（会失败的路）
 class GuiShellCounterProofsTest(unittest.TestCase):

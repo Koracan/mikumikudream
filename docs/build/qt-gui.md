@@ -212,6 +212,12 @@ build\mmdm_gui.exe --version                 rem 编译期 / 运行期 Qt 版本
 
 ### 11.1 冒烟判什么（`--smoke-test`，**只读**、不显示窗口）
 
+* **默认是 offscreen，不是"这台机器没有桌面"**：`src/gui/main.cpp`（票 12 的决定）在
+  `QT_QPA_PLATFORM` 为空时自己设成 `offscreen`。本机**有**交互式桌面会话（`SESSIONNAME=Console` /
+  `query session` = `console korac 1 Active` / `explorer.exe` 在跑），要看真窗口就由**调用者**显式
+  `set QT_QPA_PLATFORM=windows`（实测 `--self-test` ⇒ `platform=windows`、`window=320x200`、rc=0；
+  `--smoke-test` 在 windows 平台同样 13/13 绿、几何非零）。**本票的验收仍走 offscreen**：冒烟是无头冒烟，
+  默认值不许改（有测试钉着 `platform=offscreen` 那条输出）。
 * **offscreen**：没设 `QT_QPA_PLATFORM` 时进程自己设 `offscreen`。不显示窗口也把**整棵控件树**建起来，
   并跑一次 `show()` + 事件处理 —— 不跑这一步，宽高还是惰性值，「尺寸非零」就成了空转。
 * 只按 **objectName** 逐条断言（findChild；不许靠指针 / 下标 / 截图）。清单**只有一份**：
@@ -254,7 +260,20 @@ mmdm.execute_operator("dump_bones", model="...", motion="...",
                       start="0", end="10", output="...")   # 真的算子、真的产物
 ```
 
-### 11.4 反证：照着做就能看见红
+### 11.4 构建图与守卫登记（**动 GUI 的依赖之前先读这条**）
+
+`mmdm_gui.exe` 是**链了算子与全部模块库**的（见 §11.3 的整档链接），所以它的构建输入覆盖
+`bake / cli / core / eval / export / fixtures / gui / io / operators / physics / report` 这 **11 个 `src/<dir>`**。
+票 22/22b 的 census 守卫（`tests/test_run_all_stale_guard.py::test_directory_census_forces_a_decision`，
+表在 `tests/run_all.py` 的 `SOURCE_DIR_OWNERS`）要求**构建图与登记表精确相等**：
+
+* 让 `mmdm_gui` 多消费一个目录（或新加一个 `src/<dir>`）而**忘了登记** ⇒ 那条用例**红**（不是警告）；
+* 从登记里删掉一个它**真的**消费的目录 ⇒ 同样红。
+
+所以：**改 GUI 的依赖就顺手把 `SOURCE_DIR_OWNERS` 里 `mmdm_gui.exe` 那一行改掉**，理由写在表旁边。
+这不是形式主义：那张表是「哪个 exe 由哪些 `src/` 文件喂出来」的唯一登记，陈旧守卫按它判断该重建谁。
+
+### 11.5 反证：照着做就能看见红
 
 | 反证 | 动作（源码级） | 期望 |
 |---|---|---|

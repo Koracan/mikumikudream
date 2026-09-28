@@ -249,3 +249,129 @@ def main(argv=None):
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# --------------------------------------------------------------------------------------
+# 必需但**不可提交**的资产（第三类：缺了就红，**绝不许 skip**）
+#
+# 与「真值现场」的区别：现场整体不在本机是**合法**的干净克隆状态 ⇒ skip；
+# 而这一类的**唯一**消费者是「需要完整人物模型的测试」，它缺了必须**红**，理由是：
+#   1. 它是这一整类覆盖的**唯一**用例（用户 2026-09-28 的决定：以后所有需要完整人物模型的测试都用她）；
+#      静默跳过 = 这类覆盖变成 0，而 skip 看起来像通过（本文件 §3 记的那个坑的同一形状）；
+#   2. 它不可提交是**法律原因**，不是「懒得放」：TDA 模型的条款 Prohibitions #1 写着
+#      「不得再分发未处理的原始模型」（Redistributing the unprocessed original model is forbidden），
+#      所以它只在本机 <repo>/.dsh/tda/ 下存在（.dsh/ 已被 .gitignore 覆盖，实测 git check-ignore 认得）。
+#
+# 判据（**会失败的路径**见 tests/test_29_tda_miku_full_character.py）：
+#   * 显式指定（$MMDM_TDA_MIKU 文件级 / $MMDM_TDA_DIR 目录级）却不在 ⇒ RequiredAssetMissing ⇒ **红**
+#     （**权威**：指定了就绝不回落到祖先猜测 —— 与 MMDM_GROUND_DIR / MMDM_HUTAO 同一条纪律）；
+#   * 没人显式指定、候选里也找不到 ⇒ RequiredAssetMissing ⇒ **红**，话里带下载地址与全部候选。
+# --------------------------------------------------------------------------------------
+
+#: 下载入口（用户的指示）。文件名与解压布局由下载者自己决定，我们只认最终路径。
+MIKU_DOWNLOAD_URL = "https://bowlroll.net/file/4576"
+#: 目录级显式覆盖（与 $MMDM_GROUND_DIR 同一形状）。
+TDA_DIR_ENV = "MMDM_TDA_DIR"
+#: **文件**级显式覆盖（与 $MMDM_HUTAO 同一形状）。
+TDA_MIKU_ENV = "MMDM_TDA_MIKU"
+#: 相对 <anchor>/.dsh/ 的路径。
+TDA_MIKU_RELPARTS = ("tda", "miku.pmx")
+
+
+class RequiredAssetMissing(AssertionError):
+    """**必需但不可提交**的资产不在本机 ⇒ **红**（绝不许退化成 skip）。
+
+    它是 AssertionError 的子类（不是 SkipTest）：用例里直接调用 require_miku()，
+    缺了就是一条失败，不会被 [SKIP-CENSUS] 当成「跳过」。
+    """
+
+
+def miku_override():
+    """显式指定（**文件级优先于目录级**）⇒ (标签, 绝对路径)；没人指定 ⇒ None。"""
+    declared_file = os.environ.get(TDA_MIKU_ENV)
+    if declared_file:
+        return ("$%s（显式指定文件）" % TDA_MIKU_ENV, os.path.abspath(declared_file))
+    declared_dir = os.environ.get(TDA_DIR_ENV)
+    if declared_dir:
+        return ("$%s（显式指定目录）" % TDA_DIR_ENV,
+                os.path.join(os.path.abspath(declared_dir), TDA_MIKU_RELPARTS[-1]))
+    return None
+
+
+def miku_candidates(anchor=REPO_ROOT):
+    """找过的**全部**候选，(标签, 绝对路径)，顺序 = 查找顺序（诊断与红的话都用它）。"""
+    anchor = os.path.abspath(anchor)
+    found = []
+    override = miku_override()
+    if override:
+        found.append(override)
+    found.append(("<anchor>/.dsh/tda/miku.pmx（anchor=%s）" % anchor,
+                  os.path.join(anchor, ".dsh", *TDA_MIKU_RELPARTS)))
+    directory = anchor
+    for _ in range(ANCESTOR_LOOKUPS):
+        parent = os.path.dirname(directory)
+        if parent == directory:
+            break
+        directory = parent
+        found.append(("祖先 %s 下的 .dsh/tda/miku.pmx" % directory,
+                      os.path.join(directory, ".dsh", *TDA_MIKU_RELPARTS)))
+    return found
+
+
+def _describe_miku_candidates(anchor=REPO_ROOT):
+    return "; ".join("%s -> %s%s" % (label, path, "(存在)" if os.path.isfile(path) else "(不存在)")
+                     for label, path in miku_candidates(anchor))
+
+
+def miku_path(anchor=REPO_ROOT):
+    """解析「完整人物模型」；返回绝对路径或 None（**不抛**，诊断用）。
+
+    **显式指定是权威的**：指定了就只看那一个路径，绝不回落到祖先猜测
+    （否则「我明明指了一个错的目录，它却偷偷用了别处的文件」—— 那是最难查的一类假绿）。
+    """
+    override = miku_override()
+    if override:
+        return override[1] if os.path.isfile(override[1]) else None
+    for _label, path in miku_candidates(anchor):
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def _miku_missing_details():
+    """红的话的尾部：为什么不在仓库里 + 怎么补 + 为什么它不 skip。"""
+    return (
+        "  为什么它不在仓库里：模型条款 Prohibitions #1「不得再分发未处理的原始模型」"
+        "（Redistributing the unprocessed original model is forbidden）—— 法律原因，"
+        "所以它只能本机放一份（.dsh/ 已被 .gitignore 覆盖，git check-ignore 认得它）。\n"
+        "  怎么补：去 %s 下载，解压到 <repo>/.dsh/tda/ 下，最终路径 = <repo>/.dsh/tda/miku.pmx"
+        "（也可用 $%s 指文件、$%s 指目录显式覆盖）。\n"
+        "  为什么不像别的资产那样 skip：需要完整人物模型的测试**只有这一份**用例；"
+        "静默跳过会让这一整类覆盖变成 0，而 [SKIP-CENSUS] 看起来只是「少跑了一条」。"
+        % (MIKU_DOWNLOAD_URL, TDA_MIKU_ENV, TDA_DIR_ENV))
+
+
+def require_miku(anchor=REPO_ROOT):
+    """要那份完整人物模型：**任何情形下缺都 ⇒ RequiredAssetMissing（红）**，返回绝对路径。
+
+    没有 skip 这条路 —— 这是用户的明确指示，也是本文件顶上新开的那一类资产的判据。
+    """
+    override = miku_override()
+    if override:
+        label, path = override
+        if not os.path.isfile(path):
+            raise RequiredAssetMissing(
+                "%s=%s 显式指向的这个文件不存在（显式指定却不在 = 环境坏了，不是「没有模型」；"
+                "而且显式指定**不回落到猜测**）。\n"
+                "  找过的候选（按查找顺序）：%s\n%s"
+                % (label, path, _describe_miku_candidates(anchor), _miku_missing_details()))
+        return path
+    path = miku_path(anchor)
+    if path:
+        return path
+    raise RequiredAssetMissing(
+        "需要完整人物模型的测试用的那份模型不在本机（**这一条故意不 skip**）。\n"
+        "  要的文件：%s\n"
+        "  找过的候选（按查找顺序）：%s\n%s"
+        % (os.path.join(os.path.abspath(anchor), ".dsh", *TDA_MIKU_RELPARTS),
+           _describe_miku_candidates(anchor), _miku_missing_details()))
