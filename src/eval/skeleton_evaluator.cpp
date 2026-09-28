@@ -268,8 +268,9 @@ struct Runtime {
     // 付与/付与親（saba 的 PMXNode::UpdateAppendTransform，剥掉镜像）。
     // 旋转：slerp(单位, 付与親的「付与结果」或「动画旋转(含骨骼形态)」, 付与率)；付与親是 IK 链上的骨时
     //       还要乘上它的 IK 旋转；付与先局部（local）时源只取付与親的动画旋转。
-    // 平移：付与親自己吃付与时取它的付与平移，否则取它的局部平移相对初始值的变化量（saba 的
-    //       GetTranslate() - GetInitialTranslate()，即骨骼形态带来的变化），再乘付与率。
+    // 平移：付与親自己吃付与时取它的付与平移；否则取它的**局部平移相对初始值的变化量** =
+    //       动画平移 + 骨骼形态带来的位移（票 C3 的真值：MMD 传动画平移），再乘付与率。
+    //       ★ 动画平移必须计入：见 apply_append 里的实测数字（真值 +9.000000 / +4.500000 vs 旧行为 0）。
     void apply_append(std::size_t i) {
         const BoneAppend& ap = skeleton.bones[i].append;
         const std::size_t pi = static_cast<std::size_t>(ap.parent);
@@ -291,9 +292,15 @@ struct Runtime {
         if (ap.translation) {
             Vec3 source;
             if (!ap.local && has_append(pi)) {
-                source = ps.append_translate;
+                source = ps.append_translate;              // 付与親自己也在吃付与：链式地传它自己的付与量
             } else {
-                source = ps.base_translate - ps.initial_translate;
+                // 付与親的「局部平移相对初始值的变化量」= **动画平移** + 骨骼形态带来的位移。
+                // ★ 真值（真实 MMD v9.32，plan §15.2 A1 / 票 C3，样机 append-translate）：
+                //   付与親只有一条逐帧平移轨（子骨 0 键）时，子1（率 1.0）的世界位移 = 付与親的动画平移
+                //   （+9.000000），子2（率 0.5）= 它的一半（+4.500000），无标记的対照 = 0。
+                //   只吃形态位移（改前的行为，也是 saba 的 GetTranslate() - GetInitialTranslate() 在
+                //   saba 里恰好只含形态的结果）时三根子骨全程不动：与真值差 9.000000 / 4.500000。
+                source = ps.anim_translate + (ps.base_translate - ps.initial_translate);
             }
             st.append_translate = source * ap.ratio;
         }
