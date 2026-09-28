@@ -42,14 +42,20 @@ import json
 import os
 import struct
 import subprocess
+import sys
 import unittest
-
-# 定位（exe / <Qt>/bin / skip-vs-红 的判据）**只有一份**：票 13 的实现。这里只借它定位，
-# 不复制第二份（复制出来必然漂）；下面的 run_gui() 是自己的一份，因为本票还要控制平台与额外环境变量。
-from test_13_gui_shell import gui_environment, text_of
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+# 两种入口都要能跑：直跑（python tests/test_14_viewport.py）时 tests/ 本来就在 sys.path 上，
+# 但 python -m unittest tests.test_14_viewport（从树根跑）不是 —— 自己补一手。
+# 写法照抄 tests/test_02_discipline_docs.py 与 tests/test_29_tda_miku_full_character.py（同一个坑的同一个补法）。
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+# 定位（exe / <Qt>/bin / skip-vs-红 的判据）**只有一份**：票 13 的实现。这里只借它定位，
+# 不复制第二份（复制出来必然漂）；下面的 run_gui() 是自己的一份，因为本票还要控制平台与额外环境变量。
+from test_13_gui_shell import gui_environment, text_of  # noqa: E402 —— 裸导入必须在 sys.path 补好之后
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "chain-hang.pmx")

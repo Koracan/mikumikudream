@@ -23,7 +23,12 @@ target_link_libraries(mmdm_gui PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
 # 在 QtGui。RHI 是**公开 API 但住在模块的私有 include 布局**里
 # （<Qt>/include/QtGui/6.11.2/QtGui/rhi/qrhi.h），只有 Qt6::GuiPrivate 会把那个目录带进来
 # （Qt 自己的 RHI 例子 rhiwindow 也是这么链的）。
-# 纪律：本目标只借它的 **include 路径** —— src/gui 里一行 Qt 私有 API 都没用（viewport_rhi.h 的注释写着）。
+# 纪律：本目标只借它的 **include 路径**。**这是有意识的披露**（tech lead 裁决批准，见票 14 Comments §5）：
+# RHI 是公开 API（Qt 文档里的 QRhi / QRhiWidget / QRhiDriverInfo），但它的头装在模块的私有 include
+# 布局里 —— 想要 <rhi/qrhi.h> 就得把那一层目录带进来。我们**不含私有符号依赖**：src/gui 里没有一行
+# _p.h 私有头、也没有一个未出现在 Qt 文档里的符号（grep -rn "_p.h|private/" src/gui 为空；判定用的
+# 是 QRhi::backend()/backendName()/driverInfo()、QRhi::create() 的 InitParams 这些公开 API）。
+# 将来 Qt 大版本 / 有人清理链接依赖时：删掉这一行会让 src/gui 编译不过（C1083: rhi/qrhi.h）—— 一眼看到原因。
 # 这一条是**构建期**的依赖，运行期仍然只有 Qt6Core/Gui/Widgets 三个 DLL（ADR-0005 的可替换性不变）。
 if(NOT TARGET Qt6::GuiPrivate)
   # Qt6_DIR = <Qt>/lib/cmake/Qt6（cmake/mmdm_qt.cmake 已经找到的那一份）；Qt6GuiPrivate 就在它的隔壁。

@@ -9,10 +9,18 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-// 运行时 HLSL（为什么可以/必须这样做见 viewport.h 的 ③）。
+// 运行时 HLSL。为什么是 HLSL 而不是 .qsb、以及三条前提的完整证据链见 viewport.h 的 ③。
 //
-// 顶点输入的语义名 = TEXCOORD<location>：Qt 的 D3D11 后端建 input layout 时**写死**用这个名字
-// （qrhid3d11.cpp:4878-4891），与我们的 QRhiVertexInputAttribute（location 0/1）一一对应。
+// ★ 下面这张清单是**换 Qt 大版本时的核对清单**（tech lead 裁决 ③：出处写进代码，不只是票面）。
+//   全部在 qtbase:src/gui/rhi/qrhid3d11.cpp：
+//   1) 着色器是**运行期**编的：compileHlslShaderSource() 找 key = {HlslShader, 50, variant} 并调
+//      D3DCompile(..., "vs_5_0"/"ps_5_0") ⇒ 手写 HLSL 可以，不需要 .qsb / qsb 工具链；
+//   2) 顶点输入的**语义名写死是 TEXCOORD<location>**（同文件建 input layout 的那段，6.11.2 是 4878-4891），
+//      与我们的 QRhiVertexInputAttribute（location 0/1）一一对应；
+//   3) 资源绑定没有 native map 时按 1:1 映射（同文件 mapBinding()：没 map 就是 binding → bN）
+//      ⇒ SRB 的 binding 0 就是这里的 register(b0)。
+//   矩阵：本仓 Mat4 是行主序内存布局 + 列向量约定 ⇒ row_major + mul(viewproj, float4(p,1))，
+//   上传 P*V（视口是**唯一**一处 P*V；写成 V*P 的症状是"画面只有背景色"，见 docs/build/qt-gui.md §13.7）。
 const char *const kVertexShaderHlsl = R"Hlsl(
 cbuffer Camera : register(b0)
 {

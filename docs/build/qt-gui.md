@@ -507,12 +507,26 @@ A/B 都是**源码级**反证：**改完必须重建**（Windows 的 `CopyFile` 
 * **着色器是运行时 HLSL**，不是 `.qsb`：钉死的 Qt 只装了 qtbase（没有 qsb / Qt6ShaderTools），
   而 D3D11 后端本来就用 `D3DCompile` 在运行期编 HLSL（`qrhid3d11.cpp` 的
   `compileHlslShaderSource()`：key = `{HlslShader, 50}` ⇒ `vs_5_0`/`ps_5_0`）。
-  两条上游约定照做：顶点输入语义名固定 `TEXCOORD<location>`、资源绑定无 native map 时按 1:1
-  （binding 0 → `register(b0)`）。矩阵按本仓约定：**行主序内存布局 + 列向量**
-  ⇒ cbuffer 里 `row_major float4x4` + `mul(viewproj, float4(p,1))`，上传 `P*V`。
+  三条上游约定照做：着色器在**运行期**编、顶点输入语义名固定 `TEXCOORD<location>`、资源绑定无 native map
+  时按 1:1（binding 0 → `register(b0)`）。矩阵按本仓约定：**行主序内存布局 + 列向量**
+  ⇒ cbuffer 里 `row_major float4x4` + `mul(viewproj, float4(p,1))`，上传 `P*V`
+  （视口是**唯一**一处 `P*V` —— 写成 `V*P` 的症状是"画面只有背景色"：几何全被裁掉，但清屏色照旧、
+  没有任何报错；定位法是"把第一帧上传的矩阵打出来对账"，`clip.w` 必须等于相机空间 z）。
+  **换 Qt 大版本时的核对清单**（tech lead 裁决 ③）：出处 = `qrhid3d11.cpp` 的 `compileHlslShaderSource()` /
+  建 input layout 的那段（6.11.2 是 4878-4891）/ `mapBinding()`。同一张清单写在 `src/gui/viewport.h` ③ 与
+  `src/gui/viewport.cpp` 的着色器注释里（改着色器的人第一眼就能看到），不只是本文件。
 * **RHI 头住在 Qt 的私有 include 布局**里（`include/QtGui/6.11.2/QtGui/rhi/qrhi.h`）
-  ⇒ `src/gui/CMakeLists.txt` 链了 `Qt6::GuiPrivate`：**只借 include 路径**，一行 Qt 私有 API 都没用
-  （运行期仍然只有 Qt6Core/Gui/Widgets 三个 DLL，ADR-0005 的可替换性不变）。
+  ⇒ `src/gui/CMakeLists.txt` 链了 `Qt6::GuiPrivate`。**这是有意识的披露**（tech lead 裁决 ②；理由与边界写在
+  CMakeLists 的注释里）：RHI 是**公开 API**（Qt 文档里的 QRhi / QRhiWidget / QRhiDriverInfo），只是头装在私有
+  include 布局里；我们**不含私有符号依赖** —— 没有一行 `_p.h` 私有头、没用一个未出现在 Qt 文档里的符号
+  （grep -rn `_p.h\|private/` src/gui 为空 —— 没包含任何 _p.h 私有头；我用到的 RHI 头只有 <rhi/qrhi.h>（及它自己带进来的 <rhi/qrhi_platform.h>）这类公开头。判定用的是 `QRhi::backend()/backendName()/driverInfo()`、
+  `QRhi::create()` 的 InitParams 这些公开 API）。它只影响**构建期**，运行期仍然只有 Qt6Core/Gui/Widgets
+  三个 DLL（ADR-0005 的可替换性不变）；删掉这行会让 `src/gui` 编译不过（C1083: rhi/qrhi.h）—— 一眼看到原因。
 * offscreen 下视口**画不出来**（Qt 的平台能力），所以真窗口那条路是**手工验收**：
   命令与原始输出在票面 Comments。
+* **手工证据的边界（后果照实写）**：自动化覆盖的是数据路径 + 后端判据（`--rhi-probe` 与控件共用
+  `validate_rhi()`）；"控件真的调用了那个判据"只有**手工**证据 —— 若有人删掉 `Viewport::initialize()`
+  里的断言调用，`tools	est.bat` **抓不到**。这是**有意**的形态（tech lead 裁决 ④）：无桌面环境里必然红的
+  用例更糟，而"grep 源码里有没有调用"那类**文本守卫**不跑行为、改名就能骗过，本仓不靠它。所以真窗口
+  的断言输出（后端名 + 适配器描述 + rc）在票面 Comments 里逐条留档。
 

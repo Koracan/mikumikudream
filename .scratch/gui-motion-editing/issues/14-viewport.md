@@ -254,11 +254,17 @@ same data: True
 5. `--rhi vulkan` 在本机**建不出来**（这台的 Qt 没有 `<vulkan/vulkan.h>`，探针拒绝为它构造
    `InitParams`）⇒ 点名失败。**不是缺陷**，是"请求的后端不可用必须失败"的又一个实例。
 
-### 5. 需要裁决的问题（两条，都是**决定**而不是待办）
+### 5. 需要裁决的问题（两条——裁决与落地见 §6）
 
-1. **不需要新的 eval 入口**（票面要求的提前确认）：视口的顶点 / 相机 / 实例变换全部复用既有入口
-   —— `SkeletonEvaluator::evaluate/skin`、`sample_camera`、`camera_view_projection`、
-   `instance_transform_basis/parse`。`src/eval/**` **一个字都没改**。
+1. **不需要新的 eval 入口**（票面要求的提前确认；tech lead 裁决 ① = **批准**，并要求把它写成更强的形态）：
+   视口的顶点 / 相机 / 实例变换全部复用既有入口 —— `SkeletonEvaluator::evaluate/skin`、
+   `sample_camera`、`camera_view_projection`、`instance_transform_basis/parse`；
+   `src/eval/**` **一个字都没改**。
+   更强的形态 = **显式验收：边界内复用穷尽**：视口需要的四类东西（蒙皮顶点、相机语义参数→矩阵、
+   实例变换→矩阵、模型/动作装载）**每一类都指向已存在的出口**，`src/gui/` 里没有第二份实现；
+   判据是两张清单对得上 —— 调用点（`grep` 得到的只有既有出口）+ 与独立生产者逐位对账的用例
+   （`dump_bones --vertices` 顶点最大偏差 0 / `camera_dump --aspect` 矩阵逐位相同）。
+   这比"我没改"强：它证明的是**能力已经在边界内**，而不是"我忍住了没写"。
 2. **两条实现层的决定**（都写在注释与 docs §13.7，但值得你点头或否掉）：
    a. `src/gui/CMakeLists.txt` 链 `Qt6::GuiPrivate` —— RHI 的**公开**头住在模块的私有 include
       布局里（`<Qt>/include/QtGui/6.11.2/QtGui/rhi/qrhi.h`），不链它就没有 `<rhi/qrhi.h>`。
@@ -268,3 +274,23 @@ same data: True
       但它把两条上游约定（顶点语义名 `TEXCOORD<location>`、无 native map 时 binding 0 → `register(b0)`）
       写死在我们这边：换 Qt 大版本时要重新对一次 `qrhid3d11.cpp`。
 
+
+### 6. tech lead 裁决（已落地）
+
+tech lead 独立复跑了关键主张（**不用我的日志**）：`--rhi-probe` rc=0 / `backend=D3D11` / 适配器名；
+`--rhi metal` rc=1 点名；`QSG_RHI_PREFER_SOFTWARE_RENDERER=1` rc=1（两条判定各自点名）；
+`tests/run_all.py --pattern test_14_viewport.py` ⇒ Ran 25 / OK / `[SKIP-CENSUS] 0 条`；并看了真窗口那张画面
+（两个 TDA ミク、Lambert 实色、实例 1 沿 x +12）—— 结论："视口是活的；这是这个项目第一次把求值器算出来的
+几何画到窗口里"。
+
+| # | 裁决 | 落地 |
+|---|---|---|
+| ① 不需要新 eval 入口 | **批准**；要求写成"显式验收：边界内复用穷尽"（比"我没改"强） | §5.1 已改写；`src/eval/**` 未动 |
+| ② `Qt6::GuiPrivate` | **批准**；注释写清"公开 API / 私有 include 布局 / **不含私有符号依赖**"，并记成**有意识的披露** | `src/gui/CMakeLists.txt` 注释 + docs §13.7 |
+| ③ 运行期 HLSL | **批准**；两条上游约定**连出处**（函数名 + 行号）写进**代码注释**，当作换 Qt 大版本时的核对清单 | `src/gui/viewport.h` ③ + `src/gui/viewport.cpp` 着色器注释 + docs §13.7 |
+| ④ 真窗口断言不进自动化 | **明确要求保持手工**；写清"哪一部分只有手工证据 + 后果"；**不许**补"grep 源码里有没有调用"那种文本守卫（不跑行为、改名就骗过） | docs §13.7 最后一条（票面 §4.1 表述保持原样） |
+| ⑤ `Mat4` 行主序 + 列向量 | **点头**，保持记录（"静默错图"类坑：症状只有背景色、没有任何报错） | `src/gui/viewport.cpp` 注释 + docs §13.7 |
+| ⑥ 人体工学：`sys.path` | 要求补（**不是缺陷**：规范入口本来就绿） | 提交 `3105a36`：`tests/test_14_viewport.py` 自己补 `sys.path`（照抄 test_02/test_29 的写法）。**红→绿**：旧版在 `python -m unittest tests.test_14_viewport` 下 `ModuleNotFoundError: No module named `"test_13_gui_shell"`（Ran 1 / FAILED errors=1）；新版三种入口各 25/OK |
+
+收下不补的四条：无像素级判据（同票 28 纪律）、视口不含物理/材质/贴图（照实打 `physics_not_advanced`）、
+`--rhi vulkan` 本机无 `<vulkan/vulkan.h>` ⇒ 同样走"点名失败"、offscreen 那张的视口区是空的（照实说）。
