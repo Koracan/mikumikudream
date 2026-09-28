@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""vendor 参考源（`.dsh/vendor/<name>/`）的定位、取回与 pin 核对 —— **唯一**实现。
+"""vendor 参考源与 saba oracle harness（`.dsh/vendor/<name>/`）的定位、取回与 pin 核对 —— **唯一**实现。
 
 ## 这是什么
 
@@ -14,6 +14,12 @@ Bullet 2.76 的官方 tarball、Alembic 1.8.12 / Imath 3.2.1 的 pin 死 tag。
 每个脚本都能 `--fetch` 自己取回来，并且**取回时就把 pin 核过**
 （nanoem 核 commit、alembic / imath 核 tag、bullet 核 tarball 的 sha256），pin 不符**当场红**。
 
+`saba-harness` 也走这里 —— 它不是「上游原封产物」，而是**测试用的独立 oracle 可执行**：
+配方进 git（`tools/saba_harness/**`：C++ 源码 + CMakeLists + 比较器 + README + 自测），
+产物由 `tools\fetch_saba_harness.bat` 按 `tools/verify_saba_harness.py` 里的 `SABA_REV` 重建。
+为什么它必须在这里判：2026-09 的清理把它删掉后，5 条 saba 交叉验证用例**静默跳过**了很久 ——
+「这一份在不在」只能有一个地方判（本文件），skip 理由里必须带取回命令（AGENTS.md 第 2 条）。
+
 ## 定位规则（顺序即优先级）
 
   ① `$MMDM_VENDOR_DIR`（显式**目录**：整个 vendor 根）
@@ -26,7 +32,7 @@ anchor 默认 = 本文件所在仓库的根。集成工作树在 `<repo>/.dsh/wt
 
 ## 跳过 vs 红（与 `tests/ground_truth.py` 同一份契约）
 
-这里的「现场」就是**那一份参考源**（nanoem / bullet / alembic / imath 各算一个）：
+这里的「现场」就是**那一份参考源**（nanoem / bullet / alembic / imath / **saba-harness** 各算一个）：
 
   | 情形 | 行为 |
   |---|---|
@@ -37,7 +43,8 @@ anchor 默认 = 本文件所在仓库的根。集成工作树在 `<repo>/.dsh/wt
 
 只取一部分参考源是**合法的工作状态**（三份由各自的脚本 `--fetch` 取回；本仓库还有并行 worktree），
 所以「这一份不在」是 skip —— 但它**不会静默溜走**：理由会进 `[SKIP-CENSUS]`（AGENTS.md 第 2 条）。
-`tools\fetch_vendor_refs.bat` 一次把三份都取回，并且**取回时就逐份核 pin**。
+每一份参考源各自带取回命令（`FETCH_COMMANDS`，只有一份）：saba harness 是**编译**出来的，要跑它自己的脚本；
+`tools\fetch_vendor_refs.bat` 一次把另外三份都取回，并且**取回时就逐份核 pin**。
 
 「显式指定」永远优先于任何猜测：显式指定却不在 = 环境坏了，**不是**「没有参考源」。
 
@@ -63,11 +70,16 @@ ANCESTOR_LOOKUPS = 6
 
 # 唯一的取回命令（skip 理由与文档都引用它；改这里等于改所有提示）。
 FETCH_COMMAND = 'cmd //c "tools\\fetch_vendor_refs.bat"'
+# 个别参考源的取回命令不一样（saba harness 要 clone 上游 + 编译）。**名字 -> 命令，只有一份**。
+FETCH_COMMANDS = {
+    "saba-harness": 'cmd //c "tools\\fetch_saba_harness.bat"',
+}
 
 # 上游地址。**pin 不在这里** —— pin 留在各自的校验脚本里（那里是反证的靶子）：
 #   nanoem -> tools/verify_nanoem_vendor.py 的 NANOEM_SHA
 #   bullet -> tools/verify_bullet_vendor.py 的 TGZ_SHA256
 #   alembic / imath -> tools/verify_alembic_vendor.py 的 VENDORS[*]["rev"] / ["commit"]
+#   saba-harness -> tools/verify_saba_harness.py 的 SABA_REV（另有自己的取回命令，见 FETCH_COMMANDS）
 URLS = {
     "nanoem": "https://github.com/hkrn/nanoem.git",
     "alembic": "https://github.com/alembic/alembic.git",
@@ -83,7 +95,13 @@ PATHS = {
     "alembic": os.path.join("alembic"),                    # 只读 clone（tag）
     "imath": os.path.join("imath"),                        # 只读 clone（tag）
     "bullet": os.path.join("bullet", "bullet-2.76.tgz"),   # 官方 tarball
+    # saba oracle harness 的**构建产物**（不是上游原封字节；配方在 tools/saba_harness/）。
+    "saba-harness": os.path.join("saba-harness", "saba_dump.exe"),
 }
+
+
+# 哪几份参考源按**文件**判存在性（其余按目录）。只有一份。
+FILE_REFS = ("bullet", "saba-harness")
 
 
 class VendorRefUnavailable(unittest.SkipTest):
@@ -200,7 +218,9 @@ def path_of(ref, site=None, anchor=REPO_ROOT):
     return os.path.join(target_root(site, anchor), PATHS[ref])
 
 
-def fetch_hint():
+def fetch_hint(ref=None):
+    if ref in FETCH_COMMANDS:
+        return ("这一份可再生成：跑 %s（内部按 pin 取回并重建）" % FETCH_COMMANDS[ref])
     return ("参考源可再生成：跑 %s（或 <python> tools/verify_<name>_vendor.py --fetch）"
             % FETCH_COMMAND)
 
@@ -216,10 +236,10 @@ def require(ref, anchor=REPO_ROOT, kind=None):
     if ref not in PATHS:
         raise KeyError("未知的参考源 %r（可选：%s）" % (ref, ", ".join(sorted(PATHS))))
     if kind is None:
-        kind = "file" if ref == "bullet" else "dir"
+        kind = "file" if ref in FILE_REFS else "dir"
     resolved = vendor_site(anchor)
     wanted = PATHS[ref]
-    hint = fetch_hint()
+    hint = fetch_hint(ref)
     if resolved.override is not None and not resolved.found:
         raise VendorRefBroken(
             "$%s=%s 不是一个目录（显式指定却不在 = 环境坏了，不是「没有参考源」）。要参考源 %s。%s %s"
@@ -381,6 +401,8 @@ def status(anchor=REPO_ROOT):
     print("[INFO] anchor = %s" % os.path.abspath(anchor))
     print("[INFO] %s" % resolved.describe())
     print("[INFO] 取回命令：%s" % FETCH_COMMAND)
+    for _ref in sorted(FETCH_COMMANDS):
+        print("[INFO] 取回命令（%s）：%s" % (_ref, FETCH_COMMANDS[_ref]))
     for ref in sorted(PATHS):
         site = vendor_site(anchor)
         if not resolved.found and site.override is None:
