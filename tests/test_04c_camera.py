@@ -5,14 +5,16 @@
 被测的东西（全部经 CLI 缝，plan 第 7 节）：
   * `camera_dump` 算子：逐帧的 **MMD 语义相机参数**（frame / distance / look_at / angle / eye / fov /
     perspective），`--format json|csv`；`--aspect` 只在行尾追加视图/投影矩阵；
-  * `--rewrite <out.vmd>`：把相机**关键帧**写回一份 camera-only VMD（读 -> 写往返，含 24 字节插值块）。
+  * `--rewrite <out.vmd>`：把相机**关键帧**写回一份 camera-only VMD（读 -> 写往返，含 24 字节插值块；
+    票 24：从 io::read_vmd_file 起手，模型名残串 / 灯光段 / 自阴影段原样带过）。
 
 语义（证据在 src/eval/camera.h 与 src/eval/motion_sampler.h 的文件头，别在这里复述）：
      eye = look_at + R(angle) * (0, 0, distance)，R = Rx(x)*Ry(y)*Rz(z)，distance 取 VMD 原值（负数）。
 
 本文件的断言分四类：
-  A. 往返：读 VMD -> 写回 VMD 逐字节（整文件用我们自己的 camera-only 样机；真实 MMD 产物用**相机段**逐字节，
-     并把「整文件为什么不可能相同」的两条原因如实断言出来）；外加一条反证（改 1 字节必须被抓到）。
+  A. 往返：读 VMD -> 写回 VMD **整文件**逐字节（我们自己的 camera-only 样机 + 两份真实 MMD 产物；
+     票 24 之前真实产物只能退到「相机段相同 + 把两条差别逐字节算清」，那条降级断言现在已撤销）；
+     外加两条反证（改 1 字节必须被抓到；相机段里内部模型装不下的字节必须被点名，不许被静默换掉）。
   B. 采样解析解：4 组手算期望值（键上 / 线性段 / 非默认贝塞尔段 / 透视关掉），另加区间外常数外推两条。
   C. 两个函数的独立性：`--aspect` 前后的语义字段必须逐字节相同；投影约定的判别力自检。
   D. 失败路径：0 相机键、参数非法、混装文件不许 rewrite（每条都要有会红的路径）。
@@ -174,15 +176,19 @@ def work_file(name):
     return os.path.join(WORK, name)
 
 
-def patch_projection_bytes(source, target, frames=None):
-    """把相机键的投影字节改成 1（平行投影）。frames=None 时改全部；给了帧号只改那些键。"""
+def patch_projection_bytes(source, target, frames=None, value=1):
+    """把相机键的投影字节改成 value（默认 1 = 平行投影）。frames=None 时改全部；给了帧号只改那些键。
+
+    value 允许给 0/1 之外的字节（票 24 的反证用 2）：内部动作模型那边这个开关是 **bool**，
+    所以非 0/1 的字节它装不下 —— 那是「改写不是恒等」的一条会红的路。
+    """
     data = bytearray(read_bytes(source))
     layout = vmd_layout(data)
     for i in range(layout["camera_count"]):
         offset = layout["camera_off"] + i * CAMERA_STRIDE
         frame = struct.unpack_from("<I", data, offset)[0]
         if frames is None or frame in frames:
-            data[offset + CAMERA_PROJECTION_OFFSET] = 1
+            data[offset + CAMERA_PROJECTION_OFFSET] = value
     with open(target, "wb") as handle:
         handle.write(bytes(data))
     return target
@@ -208,7 +214,7 @@ class CameraDumpRoundTripTest(unittest.TestCase):
     def test_our_camera_only_fixture_round_trips_the_whole_file_byte_for_byte(self):
         """整文件逐字节：样机 camera-only.vmd（0 骨 / 0 形态 / 0 灯光 / 0 自阴影）读进来再写出去。
 
-        这份文件满足整文件可逐字节复现的三个条件（真实 MMD 产物只满足第 1 条，见下一条用例）：
+        这份文件三个条件都满足（票 24 之后整文件复现不再**依赖**它们，但它们是这份样机「只考相机段」的理由）：
         ① 相机键在文件里按帧号升序；② 模型名字段里没有 NUL 之后的残串；③ 没有灯光/自阴影段。
         """
         source = os.path.join(FIXTURES, "camera-only.vmd")
@@ -218,6 +224,10 @@ class CameraDumpRoundTripTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(read_bytes(out), read_bytes(source),
                          "读 -> 写必须逐字节相同（相机段含 24 字节插值块；其余段本来就是 0 条）")
+        # 正控（负例是下面那条投影字节 = 2 的用例）：这份样机的相机键**装得进**内部动作模型，
+        # 所以「改写不是恒等」那条 warning 不许出现 —— 否则它会退化成一句恒假的噪声。
+        self.assertNotIn("rewrite_camera_section_not_identity", proc.stdout,
+                         "改写恒等的文件不该报「不是恒等」\n" + proc.stdout)
 
     def test_real_mmd_camera_section_round_trips_byte_for_byte(self):
         """真实 MMD 产物：相机段（2 键 x 61 字节，含插值块）逐字节相同。"""
@@ -237,53 +247,56 @@ class CameraDumpRoundTripTest(unittest.TestCase):
         self.assertEqual(source_blocks, out_blocks, "24 字节插值块必须逐字节相同")
         for block in source_blocks:
             self.assertEqual(len(block), 24)
-        # 整文件为什么**不可能**相同：如实断言这两条，否则"整文件 cmp 相同"这个假象会掩盖真实缺口。
-        self.assertNotEqual(source_bytes, out_bytes)
         source_layout, out_layout = vmd_layout(source_bytes), vmd_layout(out_bytes)
         self.assertEqual((source_layout["bone_count"], source_layout["morph_count"]),
                          (out_layout["bone_count"], out_layout["morph_count"]))
-        # ① 输入模型名字段是 CP932 的「カメラ・照明」+ NUL + 残串 "on Data"；我们的场景模型里模型名是
-        #    C 字符串，NUL 之后的东西不存在（src/io 的 put_fixed_text 补 0），所以这 20 字节必然不同。
-        # 12 字节的 CP932 名字 + NUL + 7 字节残串 "on Data"（正好 20 字节的定长字段）。
+        # 这份产物必须**同时**带着票 24 要补的两样东西 —— 否则本用例抓不到它们（这是前提，不是结论）：
+        # ① 模型名字段 = CP932 的「カメラ・照明」+ 0x00 + 残串 "on Data"（12 + 1 + 7 = 20 字节）；
         self.assertEqual(source_layout["model_name"],
                          b"\x83J\x83\x81\x83\x89\x81E\x8f\xc6\x96\xbe" + b"\x00" + b"on Data")
-        self.assertNotEqual(source_layout["model_name"], out_layout["model_name"])
-        # ② 输入的灯光段 1 条 + 自阴影段 1 条（49 字节）；我们的场景模型里没有灯光/自阴影数据
-        #    （core/scene.h 的 Motion 没有这两个通道），写侧写 0 条（12 字节）。
+        # ② 尾段 = 1 条灯光（4 + 28） + 1 条自阴影（4 + 9） + IK 计数（4） = 49 字节。
         self.assertEqual(len(source_layout["tail"]), 49, "真实产物是 1 条灯光 + 1 条自阴影 + 0 条 IK")
-        self.assertEqual(len(out_layout["tail"]), 12, "我们只写 0/0/0 三个段计数")
-        # 逐条点的差别恰好是这 12 个字节（模型名 7 + 段计数/灯光 5）——如果将来别的字节也变了，
-        # 这里会红：那时要重新解释"整文件为什么不同"，不许拿这两条当挡箭牌。
-        differing = [i for i in range(min(len(source_bytes), len(out_bytes)))
-                     if source_bytes[i] != out_bytes[i]]
-        self.assertEqual(len(differing), 12, "差字节数变了：%s" % differing)
+        self.assertEqual(out_layout["model_name"], source_layout["model_name"],
+                         "模型名字段（含 NUL 之后的残串）必须原样带过")
+        self.assertEqual(out_layout["tail"], source_layout["tail"],
+                         "灯光/自阴影两段必须原样带过（从前这里会少 37 字节 = 32 + 13 - 8）")
+        # ★ 票 24 的主钉 ★ 整文件逐字节（取代「相机段相同 + 整文件必然不同」那条降级断言）：
+        # --rewrite 从 io::read_vmd_file 起手，只改写相机段，其余段与字节原样带过。
+        self.assertEqual(source_bytes, out_bytes,
+                         "整文件必须逐字节相同（源 %d 字节 sha256=%s / 写回 %d 字节 sha256=%s）"
+                         % (len(source_bytes), sha256_of(source), len(out_bytes), sha256_of(out)))
 
     def test_real_mmd_unsorted_camera_keys_are_handed_back_in_file_order(self):
-        """真实 MMD 产物 cam-authored.vmd 的相机键**在文件里是乱序的**（0,15,7,26,30）。
+        """真实 MMD 产物 cam-authored.vmd 的相机键**在文件里是乱序的**（0,15,7,26,30）——整文件逐字节复现。
 
-        ★ 票 23 撤销了这条降级断言 ★ 之前这里写的是「nanoem 的 qsort 把顺序丢了 ⇒ 写回必然升序，
-        整文件 cmp 不可能相同，所以退而只断言逐键记录相同」。票 23 把读侧改成按**文件里的原始出现
-        顺序**建相机轨（src/io/vmd_reader.cpp 的 order_by_file_index），于是：
-          ① 输入确实是乱序（前提仍在；前提变了就要重写本用例）；
-          ② 写回的帧序列**必须与文件里的一模一样**（0,15,7,26,30 —— 不再是升序）；
-          ③ 61 字节记录与 24 字节插值块按下标一一相同（顺序一致之后连「按帧号配对」都不再需要）。
+        ★ 这条限制是怎么被撤掉的（降级 -> 撤销的完整来历）★
+          ① 票 23 之前：nanoem 的 qsort 把键顺序丢了 ⇒ 写回必然升序，整文件 cmp **不可能**相同，
+             所以退而只断言「逐键记录相同 + 键集合相同」；
+          ② 票 23：读侧改成按**文件里的原始出现顺序**建相机轨（src/io/vmd_reader.cpp 的
+             order_by_file_index）⇒ 顺序回来了。但整文件仍不是同一条字节串：缺的两样与键顺序**无关**，
+             属于这条算子路径（--rewrite 从内部动作模型出发、只写相机段的 VmdFile）—— 模型名字段里
+             NUL 之后的残串 + 灯光段 1 条 + 自阴影段 1 条。那时这里把这两条**逐字节算清**
+             （assertNotEqual + 手工拼出「去掉这两条之后的剩余字节」必须是写回产物）；
+          ③ 票 24（本用例现在的形态）：--rewrite 改成从 io::read_vmd_file 起手（写侧仍是唯一的
+             io::write_vmd），相机段的改写只动相机键，其余段与字节原样带过 ⇒ 上面那两条不再丢，
+             于是那条降级断言被**撤销**，换成整文件 assertEqual。
 
-        整文件为什么**仍然不是**同一条字节串：与键顺序无关的两条信息损失还在，它们属于这条算子路径
-        （src/eval/camera_dump_operator.cpp 的 --rewrite：从内部动作模型出发、只写相机段的 VmdFile）：
-          * 模型名字段里 NUL 之后的残串（源文件 = 「カメラ・照明」+ 0x00 + "on Data"；内部是 C 字符串）；
-          * 灯光段 1 条 + 自阴影段 1 条（内部动作模型 core/scene.h 的 Motion 没有这两个通道）。
-        下面不满足于「assertNotEqual」，而是把这两条**逐字节算清楚**：把源文件的模型名字段换成我们
-        写出的那 20 字节、把灯光与自阴影两段整段删掉之后，剩下的字节必须与写回产物**逐字节相同**
-        —— 也就是「除这两条之外没有别的差别」。要整文件逐字节相同，得从 io::read_vmd_file 起手
-        （票 23 已经把这条读半边交出来了，走法见 tests/test_23_vmd_key_order.py）；那是 src/eval 的
-        改动，不在票 23 的边界内。
+        前提（本用例的判别力来源；前提变了就要重写本用例）：
+          * 输入确实是乱序（0,15,7,26,30）；
+          * 输入确实带模型名残串与灯光/自阴影两段 —— 否则票 24 修的那两样在这里不被考。
         """
         source = ground_truth_file(*CAM_AUTHORED_REL)
         self.assertEqual(sha256_of(source), CAM_AUTHORED_SHA, "外部产物被改动过")
         source_bytes = read_bytes(source)
+        source_layout = vmd_layout(source_bytes)
         source_records, source_frames = camera_records(source_bytes)
         self.assertNotEqual(source_frames, sorted(source_frames),
                             "这份产物在文件里是乱序的（0,15,7,26,30）——前提变了就要重写本用例")
+        self.assertEqual(source_layout["model_name"],
+                         b"\x83J\x83\x81\x83\x89\x81E\x8f\xc6\x96\xbe" + b"\x00" + b"on Data",
+                         "前提：模型名字段里有 NUL 之后的残串（票 24 要带过的第一条）")
+        self.assertEqual(len(source_layout["tail"]), 49,
+                         "前提：尾段 = 1 条灯光(4+28) + 1 条自阴影(4+9) + IK 计数(4) —— 票 24 的第二条")
         out = work_file("cam-authored.mdm.vmd")
         proc = run_mmdm("camera_dump", "--motion", source, "--output", work_file("cam1.jsonl"),
                         "--rewrite", out)
@@ -293,27 +306,16 @@ class CameraDumpRoundTripTest(unittest.TestCase):
         # ② 票 23 撤销的那一条：顺序必须原样保留。
         self.assertEqual(out_frames, source_frames,
                          "写回的相机键必须与文件里同一个顺序（升序化 = 票 23 修掉的那个缺陷）")
-        # ③ 顺序一致之后，按**下标**逐条比对（不再按帧号配对）。
+        # ③ 顺序一致之后，按**下标**逐条比对（不再按帧号配对）—— 这条是给失败定位用的，判据在 ④。
         for index, (record, block) in enumerate(zip(out_records, camera_interp_blocks(out_bytes))):
             self.assertEqual(record, source_records[index], "第 %d 条 61 字节记录必须逐字节相同" % index)
             self.assertEqual(block, camera_interp_blocks(source_bytes)[index],
                              "第 %d 条 24 字节插值块必须逐字节相同" % index)
-        # ④ 整文件：只剩「模型名残串」与「灯光/自阴影两段」这两条差别（逐字节算出来的）。
-        source_layout, out_layout = vmd_layout(source_bytes), vmd_layout(out_bytes)
-        camera_end = source_layout["camera_off"] + source_layout["camera_count"] * CAMERA_STRIDE
-        expected = (source_bytes[:30]                       # 签名（30 字节，两边一样）
-                    + out_layout["model_name"]              # 我们写的模型名 20 字节（源文件那 7 字节残串没了）
-                    + source_bytes[30 + 20:camera_end]      # 骨/形态/相机三段（计数 0/0/5 + 5 条记录，原样）
-                    + out_layout["tail"])                   # 我们的尾段（灯光 0 / 自阴影 0 / IK 0 = 12 字节）
-        self.assertEqual(out_bytes, expected,
-                         "除「模型名残串 + 灯光/自阴影两段」之外还有别的差别 —— 那就要重新解释这条路径")
-        self.assertNotEqual(source_bytes, out_bytes, "与顺序无关的两条信息损失还在 ⇒ 整文件仍不是同一条字节串")
-        self.assertEqual(source_layout["model_name"],
-                         b"\x83J\x83\x81\x83\x89\x81E\x8f\xc6\x96\xbe" + b"\x00" + b"on Data")
-        self.assertEqual(len(source_layout["tail"]), 49, "源文件的尾段 = 1 条灯光(32) + 1 条自阴影(13) + IK 计数(4)")
-        self.assertEqual(len(out_layout["tail"]), 12, "我们只写 0/0/0 三个段计数")
-        self.assertEqual(len(source_bytes) - len(out_bytes), 37,
-                         "少的 37 字节 = 灯光段 32 + 自阴影段 13 - 两个段计数 8")
+        # ④ ★ 票 24 的主钉 ★ 整文件逐字节相同：顺序（票 23）+ 模型名残串与灯光/自阴影两段（票 24）
+        #    一起被保住。从前这里只是 assertNotEqual + 手工拼「剩余字节」。
+        self.assertEqual(out_bytes, source_bytes,
+                         "整文件必须逐字节相同（源 %d 字节 sha256=%s / 写回 %d 字节 sha256=%s）"
+                         % (len(source_bytes), CAM_AUTHORED_SHA, len(out_bytes), sha256_of(out)))
 
     def test_the_round_trip_check_catches_one_flipped_byte(self):
         """反证：把写回产物里插值块的第 2 个字节改掉，逐字节比对必须红。"""
@@ -329,6 +331,37 @@ class CameraDumpRoundTripTest(unittest.TestCase):
                          "第一个相机键的第 2 个插值字节：默认块 (x1,x2,y1,y2) = (20,107,20,107)")
         tampered[position] ^= 0x01
         self.assertNotEqual(bytes(tampered), read_bytes(source), "改 1 字节必须被抓到")
+
+    def test_the_rewrite_names_a_camera_byte_the_internal_motion_cannot_carry(self):
+        """守卫/反证（票 24）：相机段里**内部动作模型装不下**的那个字节不许被静默换掉，必须点名。
+
+        内部动作模型的透视开关是 **bool**（core/scene.h 的 CameraKeyframe::perspective），而 VMD 相机键的
+        投影字节是 1 个字节（io/vmd_file.h 的 VmdCameraKey::projection）：投影字节 = 2 时读进来是
+        「非透视」、写回去就变成 1 —— 一个字节被**悄悄**改掉。票 24 的读侧是文件级的，所以这条改写要和
+        「文件级模型自己重编码的字节」逐字节比一次：不是恒等就点名首差偏移
+        （camera_dump.rewrite_camera_section_not_identity），而不是假装往返成功。
+        （正控是同类的 test_our_camera_only_fixture_round_trips_the_whole_file_byte_for_byte：
+        改写恒等的样机不许出现这条 warning。）
+        """
+        source = os.path.join(FIXTURES, "camera-only.vmd")
+        source_bytes = read_bytes(source)
+        layout = vmd_layout(source_bytes)
+        at = layout["camera_off"] + CAMERA_PROJECTION_OFFSET
+        self.assertEqual(source_bytes[at], 0, "前提：样机第一条相机键的投影字节是 0（パース有り）")
+        patched = patch_projection_bytes(source, work_file("camera-only-proj2.vmd"), frames=[0], value=2)
+        out = work_file("camera-only-proj2.mdm.vmd")
+        proc = run_mmdm("camera_dump", "--motion", patched, "--output", work_file("proj2.jsonl"),
+                        "--rewrite", out)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("camera_dump.rewrite_camera_section_not_identity", proc.stdout,
+                      "投影字节不是 0/1 时改写不是恒等 —— 必须点名，不许静默换字节\n" + proc.stdout)
+        self.assertIn("first difference at byte %d" % at, proc.stdout,
+                      "点名的必须是**首差偏移**（byte %d）\n%s" % (at, proc.stdout))
+        patched_bytes, out_bytes = read_bytes(patched), read_bytes(out)
+        self.assertEqual(len(patched_bytes), len(out_bytes), "改写的只是那一个字节，长度不该变")
+        self.assertEqual([i for i in range(len(out_bytes)) if patched_bytes[i] != out_bytes[i]], [at],
+                         "差的必须只是那个投影字节（2 -> 1）：内部模型那边它是 bool")
+        self.assertEqual(out_bytes[at], 1, "读侧的 bool 是「非 0 = 非透视」，写回去就是 1")
 
 
 class CameraSamplingAnalyticTest(unittest.TestCase):
