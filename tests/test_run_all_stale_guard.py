@@ -36,8 +36,12 @@ class D3TrivialTest(unittest.TestCase):
 """
 
 
-def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None):
-    """搭一个假仓库，返回 (repo_root, exe_path)。nested=(相对路径, mtime) 用来验"递归扫 src"。"""
+def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None):
+    """搭一个假仓库，返回 (repo_root, exe_path)。
+
+    nested=(相对路径, mtime) 验"递归扫 src"；docs=(相对路径, mtime) 在 src/ 下放一个 Markdown
+    （用来验"文档不是构建输入"）。
+    """
     repo = os.path.join(TMP, name)
     shutil.rmtree(repo, ignore_errors=True)
     os.makedirs(os.path.join(repo, "tests"))
@@ -58,6 +62,13 @@ def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None):
         with open(nested_path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write("// d3 nested\n")
         os.utime(nested_path, (mtime, mtime))
+    if docs is not None:
+        rel, mtime = docs
+        doc_path = os.path.join(repo, "src", *rel.split("/"))
+        os.makedirs(os.path.dirname(doc_path), exist_ok=True)
+        with open(doc_path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("# d3 doc\n")
+        os.utime(doc_path, (mtime, mtime))
     exe = os.path.join(repo, "build", "mmdm.exe")
     with open(exe, "wb") as handle:
         handle.write(b"not a real exe; the trivial test never runs mmdm\n")
@@ -128,6 +139,30 @@ class StaleBinaryGuardTest(unittest.TestCase):
         proc = run_fake(repo, exe)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("跳过陈旧检查", proc.stdout)
+
+    def test_markdown_under_src_is_not_a_build_input(self):
+        """src/**/*.md 永远不进二进制 -> 它比 exe 新也**不许**判陈旧。
+
+        实测动机：改一句 src/io/README.md 之后，ninja 认为 "no work to do"、exe 的 mtime 不变，
+        于是 tools\\test.bat 会**永久**被这条守卫挡住（假阳性），文档被当成了源码。
+        """
+        repo, exe = build_fake_repo("md-newer", exe_mtime=self.now, newest_src_mtime=self.old,
+                                    docs=("io/README.md", self.now + 120.0))
+        proc = run_fake(repo, exe)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
+        self.assertNotIn("拒绝在陈旧二进制上跑测试", proc.stdout + proc.stderr)
+        self.assertIn("Ran 1 test", proc.stdout)
+
+    def test_markdown_skip_does_not_hide_a_newer_cpp(self):
+        """反面：跳过 .md 不能顺手把 .cpp 也跳掉（同一个 src/ 里两者都在）。"""
+        repo, exe = build_fake_repo("md-newer-cpp", exe_mtime=self.now, newest_src_mtime=self.old,
+                                    nested=("io/impl.cpp", self.now + 120.0),
+                                    docs=("io/README.md", self.now + 240.0))
+        proc = run_fake(repo, exe)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("拒绝在陈旧二进制上跑测试", proc.stdout + proc.stderr)
+        self.assertIn("impl.cpp", proc.stdout + proc.stderr)
 
     def test_the_real_test_entry_still_passes_its_own_guard(self):
         """真仓库里那条入口（本段改的 tests/run_all.py）必须自证不陈旧 —— 否则全量测试会当场红。"""

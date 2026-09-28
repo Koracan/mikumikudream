@@ -1,13 +1,26 @@
 @echo off
 rem One-command build: VS 18 vcvars64 + the cmake/ninja shipped inside VS (neither is on PATH).
 rem %~dp0 locates the repo root, so this works from any worktree. ASCII only + CRLF: cmd.exe needs it.
+rem
+rem EXIT-CODE DISCIPLINE: if configure or build returns non-zero we must NEVER print [OK].
+rem Measured trap (this repo, 2026-09): right after `"%CMAKE%" --build ...` cmd reported
+rem %ERRORLEVEL% = -1 (not 2) for the LNK1104 failure, and `if errorlevel 1` means ">= 1",
+rem so -1 passed the check, the STALE exe was still there, and the script printed [OK] + exit 0.
+rem Therefore every step below: `call` cmake, capture %ERRORLEVEL% into a variable at once,
+rem and compare with `if not "%RC%"=="0"`. Never use bare `if errorlevel 1` here.
+rem
+rem Environment overrides (for tests and non-standard installs; defaults below if unset):
+rem   MMDM_VCVARS / MMDM_CMAKE / MMDM_NINJA
 setlocal
 
 for %%I in ("%~dp0..") do set "ROOT=%%~fI"
 set "BUILD_DIR=%ROOT%\build"
-set "VCVARS=C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
-set "CMAKE=C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
-set "NINJA=C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe"
+if not defined MMDM_VCVARS set "MMDM_VCVARS=C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
+if not defined MMDM_CMAKE set "MMDM_CMAKE=C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
+if not defined MMDM_NINJA set "MMDM_NINJA=C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe"
+set "VCVARS=%MMDM_VCVARS%"
+set "CMAKE=%MMDM_CMAKE%"
+set "NINJA=%MMDM_NINJA%"
 
 rem Embedded CPython prefix (plan section 4: the PATH python is a broken mise shim).
 if not defined MMDM_PYTHON_ROOT set "MMDM_PYTHON_ROOT=C:\Users\korac\AppData\Local\Programs\Python\Python314"
@@ -19,31 +32,34 @@ if not exist "%NINJA%" goto :no_cmake
 call "%VCVARS%" >nul
 rem vcvars64.bat may leave a non-zero errorlevel behind; check the compiler instead.
 where cl.exe >nul 2>nul
-if errorlevel 1 goto :no_vcvars
+set "CL_RC=%ERRORLEVEL%"
+if not "%CL_RC%"=="0" goto :no_vcvars
 
 echo [INFO] configure %ROOT% -^> %BUILD_DIR%
-"%CMAKE%" -S "%ROOT%" -B "%BUILD_DIR%" -G Ninja -DCMAKE_MAKE_PROGRAM="%NINJA%" -DCMAKE_BUILD_TYPE=Release -DPython3_ROOT_DIR="%MMDM_PYTHON_ROOT%" -DMMDM_PYTHON_ROOT="%MMDM_PYTHON_ROOT%" %*
-if errorlevel 1 goto :configure_failed
+call "%CMAKE%" -S "%ROOT%" -B "%BUILD_DIR%" -G Ninja -DCMAKE_MAKE_PROGRAM="%NINJA%" -DCMAKE_BUILD_TYPE=Release -DPython3_ROOT_DIR="%MMDM_PYTHON_ROOT%" -DMMDM_PYTHON_ROOT="%MMDM_PYTHON_ROOT%" %*
+set "CONFIGURE_RC=%ERRORLEVEL%"
+if not "%CONFIGURE_RC%"=="0" goto :configure_failed
 
 echo [INFO] build
-"%CMAKE%" --build "%BUILD_DIR%"
-if errorlevel 1 goto :build_failed
+call "%CMAKE%" --build "%BUILD_DIR%"
+set "BUILD_RC=%ERRORLEVEL%"
+if not "%BUILD_RC%"=="0" goto :build_failed
 
 if not exist "%BUILD_DIR%\mmdm.exe" goto :no_exe
 echo [OK] %BUILD_DIR%\mmdm.exe
 exit /b 0
 
 :no_vcvars
-echo [FAIL] vcvars64.bat did not put cl.exe on PATH: "%VCVARS%" 1>&2
+echo [FAIL] vcvars64.bat did not put cl.exe on PATH (rc=%CL_RC%): "%VCVARS%" 1>&2
 exit /b 1
 :no_cmake
-echo [FAIL] the cmake/ninja shipped with VS were not found 1>&2
+echo [FAIL] the cmake/ninja shipped with VS were not found: "%CMAKE%" / "%NINJA%" 1>&2
 exit /b 1
 :configure_failed
-echo [FAIL] cmake configure failed 1>&2
+echo [FAIL] cmake configure failed (rc=%CONFIGURE_RC%); no build was attempted 1>&2
 exit /b 2
 :build_failed
-echo [FAIL] build failed 1>&2
+echo [FAIL] build failed (cmake --build rc=%BUILD_RC%); %BUILD_DIR%\mmdm.exe was NOT rebuilt, do not trust a stale exe 1>&2
 exit /b 3
 :no_exe
 echo [FAIL] build finished but %BUILD_DIR%\mmdm.exe is missing 1>&2

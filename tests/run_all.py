@@ -3,10 +3,11 @@
 
 唯一的测试缝是 CLI（plan §7）：测试只通过 subprocess 跑 mmdm，断言退出码与 stdout/stderr。
 
-**陈旧二进制守卫（D3）**：直接跑本脚本时，若被测的 `build/mmdm.exe` 比 `src/**` 里最新的文件还旧，
+**陈旧二进制守卫（D3）**：直接跑本脚本时，若被测的 `build/mmdm.exe` 比 `src/**` 里最新的**构建输入**还旧，
 默认**拒绝运行**（rc=2）并提示跑 `tools\\test.bat`。理由：`tools\\test.bat` 先 build 再跑，
 构建失败时连一行 `Ran N tests` 都不会有；而**直接跑本脚本**是"拿旧 exe 跑出假绿"的唯一入口。
-特殊情况可用 `--allow-stale-binary` 显式放行（会打 WARN）。
+`src/**` 下的 `*.md` **不算构建输入**（文档永远不进二进制；否则改一句 README 就会永久卡住入口：
+ninja 认为 "no work to do"、exe 的 mtime 不会变）。特殊情况可用 `--allow-stale-binary` 显式放行（会打 WARN）。
 
 用法（PATH 上的 python 是坏的 mise shim，请用真解释器，或直接 cmd /c tools\\test.bat）：
   <python> tests/run_all.py [--mmdm <mmdm.exe>] [--pattern test_*.py] [--list] [--allow-stale-binary]
@@ -22,13 +23,29 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
 
+# 只算"能进二进制"的文件：src/ 下的 Markdown（README/笔记）永远不被编译，
+# 却会因为 mtime 更新把整个测试入口卡住（实测：改 src/io/README.md 之后 tools\test.bat
+# 永远过不去，因为 ninja 认为"no work to do"、exe 的 mtime 不会变）。
+NON_BUILD_SUFFIXES = (".md",)
+
+
+def is_build_input(path):
+    """这个文件会不会被编进 mmdm.exe？文档不算（否则改 README 就永久卡住测试入口）。"""
+    return not path.lower().endswith(NON_BUILD_SUFFIXES)
+
+
 def newest_source_file(src_dir):
-    """src/** 里 mtime 最新的文件（递归），返回 (path, mtime)；空目录/不存在返回 (None, None)。"""
+    """src/** 里 mtime 最新的**构建输入**文件（递归），返回 (path, mtime)；没有则 (None, None)。
+
+    跳过 NON_BUILD_SUFFIXES（src/**/*.md）：文档不进二进制，不该把测试入口判成"陈旧"。
+    """
     newest_path = None
     newest_mtime = None
     for dirpath, _dirnames, filenames in os.walk(src_dir):
         for name in filenames:
             path = os.path.join(dirpath, name)
+            if not is_build_input(path):
+                continue
             try:
                 mtime = os.path.getmtime(path)
             except OSError:
