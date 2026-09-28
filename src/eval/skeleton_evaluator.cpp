@@ -629,17 +629,25 @@ void SkeletonEvaluator::skin(const Scene& scene, std::size_t model_index) {
     // 参考实现逐字可查：saba/src/Saba/Model/MMD/PMXModel.cpp:289
     //     m_transforms[i] = nodes[i]->GetGlobalTransform() * nodes[i]->GetInverseInitTransform();
     //   MMDNode.cpp:111 m_inverseInit = glm::inverse(m_global)（静置姿态），PMXModel.cpp:1000+ 用 m_transforms 蒙皮。
-    // bind 姿态（本工程的约定）：旋转恒为单位（PMX 没有静置旋转），平移沿层级累加 ——
-    //   累加 (origin - parent_origin) 的结果就是骨骼的**绝对**原点，所以 bind_world[i] = translate(origin_i)。
+    // bind 姿态（本工程的约定）：旋转恒为单位（PMX 没有静置旋转），平移 = 骨骼的**绝对**原点 ——
+    //   Bone::origin 本身就是模型空间的绝对坐标，所以 bind_world[i] = translate(origin_i)
+    //   （「沿层级累加 (origin - parent_origin)」只是它的另一种写法，在 float32 里会多两次舍入；
+    //    票 21 把那条路从仓库里删掉了，唯一实现是 skinning.h 的 bind_world_matrices()）。
     // 历史（票 07 t07b2 改正）：这里原来把 world 直接交出去，真资产 hutao.pmx 静置姿态实测
     //   18609/18609 = 100% 的顶点被挪动（平均 12.76、最大 17.51，模型高约 20 单位）。
+    // 票 21：bind 世界矩阵改成调用**唯一实现**（此前这段公式内联在这里，而 eval_probe 另有一份
+    //   「沿骨链累加」的实现，两条在 single-leg-ik 上差 1.49e-08 —— 证据与成因见 skinning.h）。
+    std::vector<Vec3> bind_origins;
+    bind_origins.reserve(out.bones.size());
+    for (std::size_t i = 0; i < out.bones.size(); i++) {
+        // bind 用**抓下来的**静置原点（不是 scene 里那个可能已被物理覆盖的字段）；没有副本时退回它。
+        bind_origins.push_back(have_bind ? bind_origins_[model_index][i] : skeleton.bones[i].origin);
+    }
+    const std::vector<Mat4> bind_worlds = bind_world_matrices(bind_origins);
     std::vector<Mat4> worlds;
     worlds.reserve(out.bones.size());
     for (std::size_t i = 0; i < out.bones.size(); i++) {
-        // bind 用**抓下来的**静置原点（不是 scene 里那个可能已被物理覆盖的字段）；没有副本时退回它。
-        const Vec3 bind_origin = have_bind ? bind_origins_[model_index][i] : skeleton.bones[i].origin;
-        const Mat4 bind_world = mat4_from_trs(bind_origin, Quat{});
-        worlds.push_back(mat4_mul(out.bones[i].world, mat4_inverse_rigid(bind_world)));
+        worlds.push_back(mat4_mul(out.bones[i].world, mat4_inverse_rigid(bind_worlds[i])));
     }
     skin_vertices(scene.models[model_index], worlds, out.morph_weights, out.skinned_positions, &out.skinned_normals);
 }
