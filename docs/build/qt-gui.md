@@ -678,3 +678,272 @@ MMD 的时间基就是**整数帧 + 30fps**（`core/scene.h` 的 `kTimelineFPS`�
 * 结束帧越界/坏语法一律**点名**：越界擦洗 rc=1、坏参数 rc=2、播放越过末帧 rc=1（不许回绕、不许夹取）。
 
 
+
+---
+
+## 15. 选择与骨骼操作器（票 16）
+
+**Status:** 已实施；**票面第 4 条（拖拽结果通过算子写回）阻塞于票 32**（ADR-0007 的后半 ——
+`InteractionContext` / `invoke` 与写键算子）。落地记录、逐条验收的原始输出、五条源码级反证见
+`.scratch/gui-motion-editing/issues/16-selection-and-gizmos.md` 的 `## Comments`。
+
+### 15.1 一句话结构：**三半**（拾取数学 / 拖拽数学 / 唯一的写回缝）
+
+票面第 3 条要求「拖拽的数学是**无头可调用的纯函数**，GUI 只负责喂鼠标」，第 4 条要求「写回通过算子、
+不直接改数据」。落成三件事：
+
+| 半边 | 实现 | 怎么验 |
+|---|---|---|
+| **拾取的数学**（像素 -> 射线；射线 ∩ 骨骼胶囊 / 包围盒） | `src/gui/selection.{h,cpp}`（纯函数） | 无头 `--gizmo-dump` + **Python 独立重算**（用票 14 的 `--viewport-dump` 给的 view/projection 矩阵反解射线、用 dump 出来的几何重算判定） |
+| **拖拽的数学**（平移 / 旋转手柄 × 轴系 × 约束模式 -> 新变换） | `src/gui/gizmo.{h,cpp}`（纯函数） | 同上：Python 独立重算同一条数学（轴-射线最近点 / 平面交点 / 平面夹角 / 左乘合成） |
+| **会话（唯一的控制器）**：像素 -> 射线 -> 纯函数 -> **一个编辑请求** | `src/gui/gizmo_session.{h,cpp}` | `--gizmo-dump`（无头）与 `--gizmo-probe`（控件，用**同一个函数**）给出**逐位相同的变换指纹** |
+| **唯一的写回缝** | `src/gui/edit_seam.{h,cpp}` | 「编辑数据变了 ⇒ 只能是算子跑过」这条不变量 + `$MMDM_EDIT_BYPASS=direct-write` 反证 |
+
+控件那一侧（`src/gui/viewport.{h,cpp}`）在票面的这两条里只有**把像素喂进会话**的职责：
+
+```cpp
+void Viewport::mousePressEvent(QMouseEvent *event) {
+    ...
+    gizmo_events_.press = gizmo_->press(static_cast<float>(position.x()), static_cast<float>(position.y()));
+}
+```
+
+**一行拾取/拖拽数学都没有**。这条不是口号：`--gizmo-probe` 会把控件这一路算出来的变换指纹与无头那一路
+**逐位**对照（见 §15.5）。
+
+### 15.2 命令
+
+```bat
+rem 拾取（无头）：命中/未命中各若干条；--gizmo-op 可重复、按顺序执行
+build\mmdm_gui.exe --gizmo-dump build\pick.json --model <pmx> ^
+    --gizmo-op pick:640,300 --gizmo-op pick:100,100
+
+rem 拖拽（无头）：drag:<handle>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>
+build\mmdm_gui.exe --gizmo-dump build\drag.json --model <pmx> ^
+    --gizmo-op drag:translate_x:world:axis:0:600,150:700,150 ^
+    --gizmo-op drag:rotate_z:world:axis:0:600,150:700,150
+
+rem 无头 == GUI 的对账（控件路径 + 无头孪生，逐位比指纹）
+build\mmdm_gui.exe --gizmo-probe --model <pmx> --gizmo-op drag:...
+
+rem 数据参数（与票 15 同义）：--model / --motion / --start / --end / --frame / --profile / --substeps
+rem 本票自己的两个：--gizmo-radius <f>（骨骼胶囊半径，默认 0.4 单位）/ --viewport-size WxH（像素）
+```
+
+六个**注入**只走环境变量（故意不给命令行开关 —— 免得有人以为它们是功能）：
+
+```bat
+set MMDM_PICK_IGNORE_BOUNDS=1                  rem 判定里丢掉包围盒判据
+set MMDM_PICK_NEAREST_BONE=1                   rem 恒返回最近的那根骨（连"没命中"也返回）
+set MMDM_GIZMO_FLIP_AXIS=x                     rem 把那根手柄轴取反
+set MMDM_GIZMO_IGNORE_CONSTRAINT=1             rem 忽略约束模式（一律按 axis 走）
+set MMDM_GIZMO_WIDGET_CORRUPT=off-by-one-pixel rem **只有控件这一路**喂的像素偏一格
+set MMDM_EDIT_BYPASS=direct-write              rem 绕过唯一的写回缝，直接改 Motion
+```
+
+### 15.3 拾取的判定（唯一处；测试按它独立重算）
+
+**候选集** = 骨架里**可拾取**的骨（`Bone::visible && Bone::user_handleable`，资产自带的标志；
+TDA ミク 上 206 根里 166 根可拾取）。每根候选骨有两个判据：
+
+* **骨骼胶囊**：射线与**有限线段** `[head, tail]` 的最近距离 `<= radius` 即命中，`t` = 最近距离处的
+  射线参数。`head` = 该骨的世界位置；`tail` = 接続先（`has_connection_bone` 时取那根骨的世界位置，
+  否则把 `connection_offset` 用该骨的世界矩阵变换过去）—— 两者都来自求值结果（`BonePose::world`）。
+* **包围盒**：世界空间 AABB = 把**权重指向该骨**的那些**蒙皮后**顶点位置全部包进去
+  （顶点来自 `SkeletonEvaluator::skin`，与视口画的顶点是同一批）。
+
+**命中集合 = 两个判据的并集；胜者 = `t` 最小**；`t` 相等时 `bone` 判据优先于 `bounds`（更精确的那个），
+再相等取**下标小**的骨。两个判据都没命中 = 未命中（`bone = -1`）。
+
+实测（`--gizmo-dump`，真资产 `miku.pmx`，1280x800）：
+
+```text
+[OK] gizmo op 0 pick: bone #156 'しっぽ３' via bounds t=47.9103508（候选 166 根、命中 2 根）
+[OK] gizmo op 1 pick: bone #116 'ﾈｸﾀｲ４' via bounds t=43.3170891（候选 166 根、命中 5 根）
+[OK] gizmo op 2 pick: bone #12 '上半身2' via bounds t=43.8591805（候选 166 根、命中 6 根）
+[OK] gizmo op 3 pick: bone #1 '全ての親' via bone t=45.100853（候选 166 根、命中 4 根）
+[OK] gizmo op 4 pick: bone #19 '頭' via bounds t=44.0109215（候选 166 根、命中 5 根）
+[OK] gizmo op 5 pick: 未命中（候选 166 根、命中 0 根）
+[OK] gizmo op 6 pick: 未命中（候选 166 根、命中 0 根）
+[OK] gizmo op 7 pick: 未命中（候选 166 根、命中 0 根）
+```
+
+**「命中/未命中各若干条」不够，包围盒必须真的承重**：上面 8 条里有 4 条的胜者是靠**包围盒**赢的
+（`via bounds`），所以「忽略包围体 ⇒ 必须红」那条反证不是空转（用例
+`test_bounds_criterion_is_load_bearing` 直接从 dump 里算：把包围盒判据拿掉，胜者或判据会变的像素 >= 1）。
+
+**期望值从哪来**（不是实现自己造的）：`tests/test_16_selection.py` 用 Python 把
+① 射线（用票 14 的 `--viewport-dump` 的 view/projection 矩阵独立反解）、
+② 每个候选的两条判据、③ 判定规则各重算一遍，与 dump 逐条对账（实测：射线起点偏差 0、
+方向 1e-9 量级；166 个候选的 `t_bone`/`t_bounds` 最大偏差 5e-6）。候选集「比骨总数少」这一条也拿
+**独立生产者** `mmdm dump_bones` 的骨清单对照（166 < 206 ⇒ 操作不可/不表示的骨真的被排除了）。
+
+### 15.4 拖拽的数学（纯函数；手柄 × 轴系 × 约束模式）
+
+| 手柄 | 轴 | 序 | 约束模式是**输入的一部分** |
+|---|---|---|---|
+| `translate_x/y/z` | 一根轴 | 拖拽沿它走 | `axis` 沿轴（轴-射线最近点之差）；`plane` 在垂直于该轴的平面里；`view` 把轴投到视平面上再沿它走 |
+| `translate_yz/zx/xy` | 一个平面（法向 x/y/z） | 平面里移动 | `plane` 在该平面里；`view` 在视平面里；`axis` **无定义 ⇒ 点名拒绝** |
+| `rotate_x/y/z` | 一根轴 | 绕它转 | `axis`/`plane` 由**平面交点**的夹角定角；`view` 绕**视线**转（屏幕外圈） |
+| `rotate_view` | 视线 | 绕视线转 | 只认 `view`；`axis`/`plane` **点名拒绝** |
+
+* **轴系**：`world` 的轴 = 世界单位轴；`local` 的轴 = 该骨**父链世界旋转**作用后的轴。
+* **旋转的合成次序**（写死在 `gizmo.h`）：绕世界轴 `a` 转 `θ` ⇒
+  `new_local = Δ(父链⁻¹·a, θ) · old_local`（「把世界轴搬进局部坐标系、再**左乘**」）。
+* **吸附**：`snap > 0` 时平移取步长的整数倍、旋转取度数的整数倍；`snapped` 如实回显。
+* 退化情形（轴与射线平行 / 交点在背后 / 视平面退化成一个点）一律**点名拒绝**，不猜一个位移。
+
+实测（8 条手柄 × 轴系 × 约束，全部通过；`写回[...]` 那一段见 §15.6）：
+
+```text
+[OK] gizmo op 0 drag: bone #19 '頭' transform_sha256=6956bf1357d68f9d3727d78ec65f55255b42310ea9d4cae72d91a1773ca4e51c 写回[算子 set_bone_key found=0 status=unknown-operator wrote_edit=0]
+[OK] gizmo op 1 drag: bone #19 '頭' transform_sha256=c3202e5fb15dd6338bb6461f202dd8f5db1caf12f69a9c8a6bafa32f65bf8906 写回[...]
+[OK] gizmo op 2 drag: bone #19 '頭' transform_sha256=2d9916cb1e7b042f76ba629f40fd61d38e61d8a6a5c787def1127b2fc1c38fa4 写回[...]
+[OK] gizmo op 3 drag: bone #19 '頭' transform_sha256=c21d5f9cb9dbd94964f4d74327228c95578002458d978d18315f2a7fbf85a6d1 写回[...]
+[OK] gizmo op 4 drag: bone #19 '頭' transform_sha256=9f13c81a2e89625e90024b64ab7d7035ed800723bb3b374828205955931795a4 写回[...]
+[OK] gizmo op 5 drag: bone #19 '頭' transform_sha256=a5bf0103c92bb68c1bcf63b1de82c3d69afc7fdf9a8efacce61f5c4c16490131 写回[...]
+[OK] gizmo op 6 drag: bone #19 '頭' transform_sha256=4b79fb048160b5b3c10dc450bb988a0209191d9645cb10a75a57a17e66a00925 写回[...]
+[OK] gizmo op 7 drag: bone #19 '頭' transform_sha256=eefbd868155e0fe0c9401a654a97274ea47b6da51cbef06240cf37a0ae5889b1 写回[...]
+```
+
+8 条指纹两两不同（`test_all_handle_kinds_produce_distinct_results`），并且：
+`translate_x/world/axis` 的世界位移**只**在 x 上（把变换反解回世界再判，y/z 偏差 < 1e-4）；
+`constraint=axis` 与 `constraint=view` 的同一组像素给出**不同**变换；
+`snap=10` 的位移是 10 的整数倍。
+
+**为什么要独立重算而不是「比一次」**：这条链是
+`像素 -> 射线 -> 手柄轴 -> 最近点/交点 -> 局部化 -> 新变换 -> sha256`。Python 那一份是 float64、
+实现里的中间量全是 float32，所以容差是**相对**的（`5e-5 × |值|`，实测最大偏差 2.5e-4@|值|≈12 ——
+比 float32 的 eps 大两个量级，是求交本身的敏感度）；而**指纹**那一条是逐位的：实现印出来的
+7 个 float32 的 sha256 必须等于它印的指纹（`transform_sha256` 是「无头 == GUI」的通货，它必须真的是
+「它印出来的那份变换」的 sha256，不是从别处算的）。
+
+### 15.5 「无头 == GUI」怎么做成**可证**的（本票的头号验收）
+
+三条路，全部落在**同一个函数**（`GizmoSession::press/move/release`）上：
+
+1. `--gizmo-dump`：无头数据路径（不建任何 Qt 对象）；
+2. `--gizmo-probe` 的**控件这一路**：建起与 `--smoke-test` 同一棵骨架，把会话挂到视口控件上，
+   用**真的 `QMouseEvent`** 把同一串 op 喂进去 —— 走的就是 `mousePressEvent / mouseMoveEvent /
+   mouseReleaseEvent`；
+3. `--gizmo-probe` 的**无头孪生**：同一组像素、同一个 `GizmoSession` 实现。
+
+实测（8 条 op）：
+
+```text
+[INFO] gizmo probe: platform=offscreen window=1584x935 viewport=1280x800（控件自己的像素；会话与孪生都用这两个数）控件这一路喂了 24 个鼠标事件
+[INFO] gizmo probe: 控件留下的事件字据（最近一次鼠标事件的三份结果）：press(ok=1 picked=1 bone=19) move(ok=1) release(ok=1) events=24
+[OK] gizmo probe widget | op 0 drag: bone #19 '頭' transform_sha256=6956bf1357d68f9d3727d78ec65f55255b42310ea9d4cae72d91a1773ca4e51c ...
+[OK] gizmo probe twin   | op 0 drag: bone #19 '頭' transform_sha256=6956bf1357d68f9d3727d78ec65f55255b42310ea9d4cae72d91a1773ca4e51c ...
+[OK] gui gizmo probe: 无头 == GUI（8 个 op 的 transform 指纹 + 判定 + 写回结论逐位相同；控件这一路真的喂了 24 个鼠标事件）same=true
+rc=0
+```
+
+两条纪律是**同一条**：
+
+* **像素要真的同一组**：`--gizmo-probe` 先把视口控件**钉到** `--viewport-size`（`setFixedSize`），
+  再读回它的真实几何；钉不住就**点名失败**（不许拿一个别的尺寸悄悄跑）。offscreen 下自然尺寸是
+  790x665（窗口 1280x800 减掉两侧 dock 与时间轴）—— 那是个偶然值，不能当判据的前提。
+* **两条路都不许有第二条算法**：控件那三个函数里只有「喂像素」这一行。
+
+**反证（会失败的路）**：`$MMDM_GIZMO_WIDGET_CORRUPT=off-by-one-pixel` 只让**控件这一路**的像素偏一格：
+
+```text
+[FAIL] gizmo probe: 第 0 个 op 两路**不是**同一个结果 —— transform_sha256：
+       控件=c9e4ce95774e26c6c627d24a2622379e52956ad7450eb9a878d510cd71b91bfa
+       无头=6956bf1357d68f9d3727d78ec65f55255b42310ea9d4cae72d91a1773ca4e51c
+rc=1
+```
+
+**一条实测的工具坑（写在这里免得下一个人再撞）**：探针**不用** `QApplication::sendEvent` ——
+offscreen 下 Qt 对**非自发**的 `MouseMove` / `MouseButtonRelease` 不投递（实测：`sendEvent` 之后
+`mouseMoveEvent` / `mouseReleaseEvent` 一次都没进，控件留下的字据是 `events=1`）。
+改用 `Viewport::deliver_gizmo_mouse()`：它构造同一批 `QMouseEvent` 并直接调用**同一批**处理函数
+（它们就是 `QWidget` 那三个 virtual 的 override，真窗口里由 Qt 调用的也正是它们）。
+
+### 15.6 写回缝：形状、**唯一的写回点**、以及**阻塞在票 32**
+
+票面第 4 条：拖拽的结果必须**通过算子**写回。这一版交付的是**缝**，不是写回本身：
+
+* 请求的形状 = **（帧、骨、目标变换、插值）**（`EditRequest`）—— GUI 侧只做
+  「鼠标 -> 射线 -> 纯函数 -> 请求」，**没有**任何「怎么落到键上」的判断；
+* 缝是 `apply_edit_request()`，它做的事就是**一次**对算子核心的调用
+  （`run_operator("set_bone_key", params)`，参数 = `--frame/--bone/--translate/--rotate/--interp`）；
+* 可变 `Scene` 的出口只有一个：`TimelineSession::scene_for_write_back()`，调用点也只有一处
+  （`GizmoSession::release()` 里的那一行）。`src/gui/**` 里任何别的地方拿到它改数据 = 缺陷。
+
+**★ 阻塞 ★**：全仓 16 个注册算子里没有任何一个接受「骨骼姿态/变换」，也没有任何一个会往 `Motion`/`Scene`
+里写编辑数据；更根本的是 ADR-0007 的后半（`invoke` / `InteractionContext`）只是**预留槽位**
+（`src/operators/registry.h:37-38/55-56`：`execute` 只收字符串参数、没有一个算子实现 `invoke`）
+⇒ **内存内的编辑无法经由算子 API 回写**。这件事已上报 tech lead，裁决 = 由**票 32**
+（`.scratch/gui-motion-editing/issues/32-invoke-half-and-edit-operators.md`：`InteractionContext` +
+`motion_set_key` / `motion_delete_key` + `invoke` 与 `execute` 共用同一份核心函数）拥有；
+票 18 记成 Blocked by 32。**本票不假装第 4 条绿了。**
+
+今天能证的两件（原始输出）：
+
+```text
+[OK] gizmo op 0 drag: bone #19 '頭' ... 写回[算子 set_bone_key found=0 status=unknown-operator wrote_edit=0]
+[INFO] gizmo: 拖拽收尾 bone #19 '頭' transform_sha256=6956bf...；写回缝：算子 'set_bone_key' found=0
+       status=unknown-operator wrote_edit=0（编辑数据摘要 282e364d… -> 282e364d…）
+```
+
+① **拒绝 = 什么都没做**：算子不在时 `status=unknown-operator`、点名那个算子、编辑数据的只读摘要
+（`scene_edit_digest`，票 15 的唯一实现）**逐位不变**。
+② **唯一的写回点**：`$MMDM_EDIT_BYPASS=direct-write` 让缝走那条被禁止的路 ⇒ 缝自己发现
+「编辑数据变了、算子却一次都没跑」并**点名判红**：
+
+```text
+[FAIL] gizmo dump: 写回之后**编辑数据变了**（282e364d… -> 9222d650…），可是算子 'set_bone_key' 一次都没跑
+       （注册表里没有它）⇒ 有人绕过了唯一的写回缝，直接改了 Motion/Scene。票面第 4 条禁止这件事。
+rc=1
+```
+
+**还没证到的**（如实登记）：「写回成功 == 直接把同样的参数喂给那个算子得到的字节」这条**逐位对账**
+需要算子存在；票 32 落地后由它点亮（缝里已经留好 `product_sha256` 这一列与「产品字节 -> 摘要 -> 重装」
+的位置）。今天**没有**绿的证据，也不许有人把它读成绿的。
+
+### 15.7 反证（注入 6 条 + 源码级 5 条，先红 -> 还原 + touch -> 绿）
+
+注入（自动化用例里每条都有）：
+
+| 注入 | 它破坏什么 | 实测 |
+|---|---|---|
+| `$MMDM_PICK_IGNORE_BOUNDS=1` | 判定里丢掉包围盒判据 | rc=1，点名「正确判定 = … via bounds，注入后的判定 = … via bone」 |
+| `$MMDM_PICK_NEAREST_BONE=1` | 恒返回最近骨（未命中像素上） | rc=1，「正确判定 = 未命中，注入后的判定 = bone#201 '左足先EX'」 |
+| `$MMDM_GIZMO_FLIP_AXIS=x` | 手柄轴取反 | rc=1，「实际用的是 axis=…（期望 …）」 |
+| `$MMDM_GIZMO_IGNORE_CONSTRAINT=1` | 忽略约束模式 | rc=1，「请求 constraint=view，但实际用的是 constraint=axis」 |
+| `$MMDM_GIZMO_WIDGET_CORRUPT=off-by-one-pixel` | 只有控件这一路偏一个像素 | rc=1，两路指纹并列 |
+| `$MMDM_EDIT_BYPASS=direct-write` | 绕过唯一的写回缝 | rc=1 + 编辑数据摘要变了的事实 |
+
+源码级（驱动脚本 `build/tmp/t16/proof.py`、`proof2.py`，原始日志 `proof-out.txt` / `proof-out2.txt`，
+**都不进 git**）：
+
+| 反证 | 改哪一行 | 红（实测失败用例数） | 还原后 |
+|---|---|---|---|
+| A 拾取忽略包围体 | `selection.cpp` 不再调 `ray_aabb_hit` | RED 2 条（`test_every_candidate_and_the_decision_match_an_independent_recomputation` + 注入用例） | 23/OK |
+| B 拾取恒返回最近骨 | `selection.cpp` 直接把判定换成「最近骨」 | RED 1 条（**独立重算**那条） | 23/OK |
+| C 手柄轴接错 | `gizmo.cpp` 的 `gizmo_handle_axis`：translate_x 接成 y 轴 | RED 2 条（`test_axis_handle_moves_along_its_axis_only` + 独立重算那条） | 23/OK |
+| D 忽略约束模式 | `gizmo.cpp` 的 `effective = Axis` 写死 | RED 4 条（含 `test_constraint_mode_changes_the_result` 与两条无头==GUI 对账） | 23/OK |
+| E GUI 绕过写回缝直接改数据 | `gizmo_session.cpp` 的 `release()` 直接往 Motion 里塞一个键 | RED 1 条（`test_write_back_is_a_single_operator_call_...`：摘要变了） | 23/OK |
+
+**C 那一条的第一版是个教训**：把 `axis = -axis` 接上去，**变换一个字都没变** ——
+轴取反时「最近点参数」也同时取反，而位移 = `axis * (u1 - u0)` 是**规范不变**的。
+所以「轴搞反」必须做成**接错轴**（x 手柄接成 y 轴）才能被拖拽数学的用例抓住；
+单靠取反只有自洽性检查（注入那一路）才看得见。
+
+### 15.8 记账 / 范围外（没做成什么）
+
+* **「鼠标抓住了哪个手柄」没有做屏幕空间的手柄命中测试**：手柄由 UI/脚本点名
+  （`GizmoSession::set_drag_spec`），所以本票证到的是「手柄 -> 变换」这一段，
+  不是「点到手柄」那一段。真窗口里拖拽同样没有接（`--gizmo-probe` 是**无头**的控件路径）。
+* **拾取用票 14 的默认相机**（`viewport_default_camera()`），**不**读动作里的相机轨：
+  相机动作要第二次装载动作（票 15 的会话不保留相机轨），本票不做。
+  后果：带相机动作时「拾取的位置」与视口里看到的位置可能不同 —— 这是登记的限制，不是「看不见的东西」。
+* **选择状态只有一根骨**（`BoneSelection{model, bones}`，形状与票 32 的对齐，数组留给票 19/32）。
+  多选、框选、点空白处取消选择都没做。
+* **不进撤销栈**：撤销栈是票 17 的活；本票的写回今天是**被拒绝**的，所以没有「推一条记录」这回事。
+* **没有像素判据**（与票 14/28 同一条纪律），也没有本票自己的截图（票面没要求「给眼睛」的那一张）。
+* **`--gizmo-probe` 不画 3D**：它只跑控件那三个鼠标处理函数（offscreen 下没有 RHI，视口本来就画不出来 ——
+  那是票 14 的账）。所以「拖完之后画面跟着动」这件事**本票不证**（要重求值 + 上传，属于票 18/19 的闭环）。
+* `--profile` 默认 `none`（纯 FK/IK）：拾取与拖拽都用不到物理；给 `--profile stable` 也能跑，只是白花时间。

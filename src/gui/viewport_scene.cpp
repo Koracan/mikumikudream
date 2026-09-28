@@ -71,23 +71,6 @@ Mat4 instance_matrix(const InstanceTransform &transform) {
     return matrix;
 }
 
-// VMD 相机**键**的默认值 —— 一个键都没有时用它，并且**必须**在 camera_source/日志里说出来
-// （sample_camera() 的注释明确要求调用方自己处理 has_keys == false，别把它当成默认相机）。
-// 数值来源 = nanoem 的相机键初始化（third_party/nanoem/vendor/nanoem/ext/document.c:549-556）：
-//   keyframe->fov = 30; keyframe->distance = -45; keyframe->is_perspective_view = true;
-//   keyframe->look_at.values[1] = 10;（x、z 与 angle 默认 0）
-CameraParameters default_camera(FrameIndex frame) {
-    CameraParameters camera;
-    camera.frame = frame;
-    camera.look_at = Vec3{0.0f, 10.0f, 0.0f};
-    camera.angle = Vec3{0.0f, 0.0f, 0.0f};
-    camera.distance = -45.0f;
-    camera.fov_degrees = 30.0f;
-    camera.perspective = true;
-    camera.eye = camera_eye(camera.look_at, camera.angle, camera.distance);
-    return camera;
-}
-
 // 测试注入：$MMDM_VIEWPORT_CORRUPT_VERTEX=<实例号>:<顶点号>:<dx>,<dy>,<dz>
 //
 // 它是**唯一**一条"把某个蒙皮顶点改掉、看视口数据源跟不跟着变"的显式入口（票面的反证②）。
@@ -187,6 +170,20 @@ std::string sha256_of_instance_indices(const ViewportScene &scene) {
 }
 
 }  // namespace
+
+// VMD 相机**键**的默认值（数值出处与"为什么必须说出来"写在 viewport_scene.h）。
+// 票 16：视口的相机与拾取的相机取的是**同一个**函数 —— 默认值只有这一份。
+CameraParameters viewport_default_camera(FrameIndex frame) {
+    CameraParameters camera;
+    camera.frame = frame;
+    camera.look_at = Vec3{0.0f, 10.0f, 0.0f};
+    camera.angle = Vec3{0.0f, 0.0f, 0.0f};
+    camera.distance = -45.0f;
+    camera.fov_degrees = 30.0f;
+    camera.perspective = true;
+    camera.eye = camera_eye(camera.look_at, camera.angle, camera.distance);
+    return camera;
+}
 
 std::string viewport_scene_fingerprint(const ViewportScene &scene) {
     Sha256 hash;
@@ -389,7 +386,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     if (sampled.has_keys) {
         scene.camera = sampled.camera;
     } else {
-        scene.camera = default_camera(static_cast<FrameIndex>(request.frame));
+        scene.camera = viewport_default_camera(static_cast<FrameIndex>(request.frame));
         scene.camera_source = "vmd-key-defaults";
         scene.log.push_back("[WARN] viewport: 这份动作里**一个相机键都没有**，视口用 VMD 相机**键的默认值**"
                             "（nanoem document.c:549-556：look_at=(0,10,0) angle=0 distance=-45 fov=30 "

@@ -217,6 +217,15 @@ public:
     const Scene &scene() const { return scene_; }
     const SkeletonEvaluator &evaluator() const { return *evaluator_; }
 
+    // ★ 票 16：**唯一的写回点** ★
+    //
+    // 编辑数据的写回只允许经由 gui/edit_seam.h 的 apply_edit_request()（它做的事就是"一次对算子核心的
+    // 调用"）；这个可变出口是给它用的，也是 src/gui/** 里**唯一**能拿到可变 Scene 的地方。
+    // 谁都不许再开第二个：任何"GUI 里直接改 Scene / Motion / BoneTrack"的代码都是缺陷 ——
+    // 票 16 的反证钉着这件事（$MMDM_EDIT_BYPASS=direct-write ⇒ 对账用例必须红；源码级反证见票面）。
+    // 票 15 的擦洗路径**不**碰它（擦洗不写编辑数据）。
+    Scene &scene_for_write_back() { return scene_; }
+
 private:
     // 把物理世界弄到 target：往前往后两条路（往回就是 ADR-0009 的「重建 + 连续跑」）。
     // 返回 false + last_error_ = 出不来（例如 target < 起始帧）。
