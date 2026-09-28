@@ -132,3 +132,19 @@
   （`25-fixture-channel-discipline.md`，集成侧 `c54b15a` 新建）冲突，26 已被另一张票占用 ⇒ 采集语义票改为
   **27**：票面 `27-collect-semantics.md`、用例 `tests/test_27_collect_semantics.py`、以及全部引用（`docs/`、
   `assets/oracle/README.md`、采集器 docstring、`tests/test_09_oracle.py`、仓库外清单）都已同步；Status 仍为 resolved。
+* 2026-09-28 **编号留痕**（tech lead 指示：不 reword 标题）：本票的历史提交标题里仍写「票 25（采集语义）」
+  （`d67a614` / `5ac9de6` / `45543e9`），**它们指的就是本票 27**；「25」这个号后来归「样机通道纪律」票
+  （`25-fixture-channel-discipline.md`）。不改标题的理由：为一个编号 reword 会产生 5 个新 SHA，收益只是好看。
+* 2026-09-28（tech lead 确认，记一笔）：上一轮 `test_04` 三条蒙皮用例的红是**环境假象** —— 借集成树的 exe 跑
+  本分支的旧断言；**本树构建后这三条是绿的** ⇒ 这恰好证明 `tests/run_all.py` 的**陈旧二进制守卫**有效
+  （它就是为防"拿旧/别人的 exe 跑出假结论"而存在的）。
+* 2026-09-28 已裁决、**本票不必动**的两条（留痕）：
+  ① 我诊断出的 `test_02`（相机字节序修正 vs 已冻结样机）**就是票 26**（在 `.dsh/wt/frozen` 收尾：不重造那 9 份，
+    改为**按值锚定**，冻结值唯一活副本 = manifest 的 `pollution.frozen_sha256`）⇒ `src/fixtures/**` 与
+    `assets/fixtures/**` **都不碰**；本票只留诊断。
+  ② 仓库外清单 #2/#3/#5 的配置**保持指向带相机段的 VMD**（保持 ⚠）：那三份的**已入库真值就是用带相机段的输入
+    采的** —— 把 `motion_path` 悄悄换成 `-nocam`，会让「provenance 里记的输入」与「配置现在指向的输入」不是
+    同一个东西：以后按新配置重采，会在**同一个 sample 名下**得到另一批字节的真值（正是本票要防的"两份活副本"）。
+    干净的 IK 真值**已经有了**：`.dsh/ground/collect2/{ikon-nocam,ikoff-nocam}`（与仓库样机
+    `assets/fixtures/ik-toggle-{on,off}-nocam.vmd` **逐字节相同**）；是否把它**入库**到 `assets/oracle/**` 是
+    **另一张票**（必须同时更新 `status.json` 与几处计数钉子），不在本票。
