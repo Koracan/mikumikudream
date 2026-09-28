@@ -27,6 +27,7 @@
 // 每个模型实例一份 VMD，文件名规则：<模型文件主干名>_baked.vmd（本里程碑一次只读一个 --model）。
 // 输出目录里同时写 manifest.json（plan §6.1 的冻结模式）：inputs/outputs 的 sha256+字节数、
 // profile name/version/sha256、substeps、Bullet 版本、conventions、timeline.fps 齐全。
+#include "core/flag_scope.h"   // 票 06：flag 适用域表在 mmdm_core（唯一一份实现）
 #include "eval/math.h"
 #include "eval/motion_sampler.h"
 #include "eval/skeleton_evaluator.h"
@@ -38,7 +39,6 @@
 #include "operators/registry.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_impl.h"
-#include "report/flag_scope.h"
 #include "report/manifest.h"
 #include "report/sha256.h"
 
@@ -415,6 +415,11 @@ Operator make_bake_operator() {
         {"stamp", false, true,
          "0 (default) or 1: add manifest.generated_at_utc (never part of the determinism comparison)"},
     };
+    // 票 06：声明我接受哪些 flag（表在 src/core/flag_scope.cpp）。声明非空 => run_operator() 在
+    // execute 之前拒绝，CLI 拿到 rc=2、Python 拿到同样的点名文本，而 execute 一次都没跑
+    // （所以像 --output/--output-dir 同时给那样"拒绝 = 什么都没做"，连目录都不会被建出来）。
+    // 票 29 时代"CLI 一份 + 算子内部再调一次"的第二处调用已删：守卫现在只有入口这一处。
+    op.flag_scope_error = bake_flag_scope_error;
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
         auto get = [&params](const char* key) -> std::string {
@@ -425,10 +430,6 @@ Operator make_bake_operator() {
             result.log.push_back(log_line(LogLevel::Info, text));
         };
         auto warn = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Warn, text)); };
-
-        // 票 29：CLI 已经在 execute 之前拦过同一份表（-> rc=2）；这里再调一次是为了覆盖 Python 的
-        // execute_operator 与任何直接调用 bake 的人 —— 表只有一份（src/report/flag_scope.cpp），不会漂。
-        if (const std::string problem = bake_flag_scope_error(params); !problem.empty()) return fail(problem);
 
         const std::string model_path = get("model");
         if (model_path.empty()) return fail("bake requires --model <pmx>");

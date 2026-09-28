@@ -11,8 +11,8 @@
 // 所以物理步长 dt = 1/(30*N)，一帧的物理时间是 N*dt = 1/30 秒。
 // 模拟时长固定 = kFrames 帧 @30fps，总步数 = kFrames * N。
 // 默认 N=2 等价于 dt=1/60（MMD 自己的物理频率），也就是冒烟配方里的那个步长。
+#include "core/flag_scope.h"   // 票 06：表在 mmdm_core（本模块公开链接它）；--profile 的 WARN 文本在里面
 #include "operators/registry.h"
-#include "report/flag_scope.h"   // 票 29：--profile 的适用域（文本 inline 在表里，实现只有一份）
 
 #include <cstdio>
 #include <cstdlib>
@@ -80,6 +80,10 @@ Operator make_physics_selftest_operator() {
     Operator op;
     op.name = "physics_selftest";
     op.summary = "single-body drop + damping clamp assertions under MMD gravity";
+    // 票 06：本算子**故意不声明** op.flag_scope_error。--profile 是"点名 WARN"那条唯一例外
+    // （证据：tests/test_01_cli.py:116/126/175 断言 rc=0），声明成拒绝会把它变成 rc=2。
+    // 适用域的事实仍然只有一份：文本来自 src/core/flag_scope.cpp 的 physics_selftest_profile_warning，
+    // 由 execute 自己发 WARN —— 这里不是"第二张会漂的清单"，而是"本条按 WARN 处理"的决定本身。
     op.params = {
         {"profile", false, true,
          "accepted but has NO effect: this operator always runs the compiled-in builtin-mmd recipe and never loads "
@@ -105,7 +109,7 @@ Operator make_physics_selftest_operator() {
         // 票 29：--profile 从前是**静默**的（--profile stable 与不给：输出逐行相同，连 WARN 都没有）。
         // 现在任何值都给一条**点名**的 WARN —— 但不升成 rc=2：仓库内既有调用方就是这么传的
         // （tests/test_01_cli.py:116/126/175 断言 rc=0），改坏了既有脚本比静默忽略更糟。
-        // 文本与证据都在 src/report/flag_scope.h 的 physics_selftest_profile_warning 里。
+        // 文本与证据都在 src/core/flag_scope.cpp 的 physics_selftest_profile_warning 里。
         if (const std::string warning = physics_selftest_profile_warning(params); !warning.empty()) {
             c.lines.push_back(log_line(LogLevel::Warn, warning));
         }

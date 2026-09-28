@@ -15,10 +15,10 @@
 //
 // H1 不变量统计（位移上界 / 碰撞组内持续重叠 / 相邻帧速度上界）需要票 06 的烘焙产物，留给 t08b，
 // 届时接到同一个算子的 --artifacts/--output 上。
+#include "core/flag_scope.h"   // 票 06：flag 适用域表在 mmdm_core（唯一一份实现）
 #include "io/json_writer.h"
 #include "operators/registry.h"
 #include "report/compose.h"
-#include "report/flag_scope.h"
 #include "report/h1.h"
 #include "report/h2.h"
 #include "report/manifest.h"
@@ -322,16 +322,13 @@ Operator make_report_operator() {
         {"stamp", false, true,
          "only honored by --compose / --artifacts / --write-manifest: 1 = also write generated_at_utc (human-facing; never part of determinism checks), 0 = default"},
     };
+    // 票 06：**在这里声明**我接受哪些 flag（表在 src/core/flag_scope.cpp，唯一一份实现）。
+    // 声明非空 => run_operator() 在 execute 之前就拒绝（ok=false + 一行 [FAIL]，**不跑 execute**），
+    // 于是 CLI、Python 与将来的 GUI 得到同一个判定 —— 这里不再有第二处会漂的守卫（票 23/29 时代
+    // 那段"CLI 一份 + 算子内部一份"的写法已经删掉）。
+    op.flag_scope_error = report_flag_scope_error;
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
-
-        // 票 23：同一个 flag 适用域守卫在算子内部也跑一遍。CLI 走 main.cpp 的检查拿到 **rc=2**；
-        // 这里覆盖 Python 的 execute_operator 与任何直接调用 C++ 的路径（那边拿到 ok=false）。
-        // 两边调的是同一个函数（report/flag_scope.cpp），不存在两份会漂的清单。
-        if (const std::string problem = report_flag_scope_error(params); !problem.empty()) {
-            push_fail(result, false, problem);
-            return result;
-        }
 
         const auto get = [&params](const char* key) -> std::string {
             const auto it = params.find(key);
