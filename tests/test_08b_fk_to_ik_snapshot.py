@@ -144,13 +144,15 @@ def vmd_name(text):
     return text.encode("cp932")[:15].ljust(15, b"\x00")
 
 
-def write_vmd(path, model_name, bone_keys=(), morph_keys=(), ik_keys=()):
+def write_vmd(path, model_name, bone_keys=(), morph_keys=(), ik_keys=(), ik_visible=1):
     """只写骨键 / 形态键 / IK 段（其余段写 0 键），够构造「源动作」与「不可复现的源动作」。
 
     bone_keys: (name, frame, (x,y,z), (x,y,z,w))，**按给定顺序**写进文件（本文件要用乱序键构造反证）。
     ik_keys:   (frame, [(name, enabled), ...])。
+    ik_visible: 表示枠记录里那个 visible 字节（**票 25 的反证旋钮**：写 2 就造出一份内部表示装不下的
+               源动作 —— 内部只有 bool，写回去只能是 0/1）。
     64 字节插值块写全 0：它与写侧的重排互为逆（全 0 曲线 ⇒ 写侧那一堆滑动副本也全是 0），
-    所以这种源文件是「可复现」的；本文件另有一条反证用**乱序的轨道**让基线检查必须红。
+    所以这种源文件是「可复现」的。
     """
     ensure_tmp()
     out = bytearray()
@@ -172,7 +174,7 @@ def write_vmd(path, model_name, bone_keys=(), morph_keys=(), ik_keys=()):
         out += struct.pack("<I", 0)
     out += struct.pack("<I", len(ik_keys))
     for frame, states in ik_keys:
-        out += struct.pack("<IBi", frame, 1, len(states))
+        out += struct.pack("<IBi", frame, ik_visible, len(states))
         for name, enabled in states:
             out += vmd_name(name).ljust(20, b"\x00")
             out += struct.pack("<B", 1 if enabled else 0)
@@ -930,16 +932,21 @@ class ModelOwnIkTest(unittest.TestCase):
 class CollapseGuardsTest(unittest.TestCase):
 
     def test_a_source_motion_that_cannot_be_reproduced_byte_for_byte_is_refused(self):
-        """轨道**交错**的源文件（親@0, abcd@10, 親@20：同一个骨的键被别的骨的键隔开）：内部表示按轨道
-        分组 ⇒ 重编码把两条轨道的记录排成 親@0 親@20 abcd@10 ⇒ 基线 ≠ 源 ⇒ **必须拒绝**。
+        """**判据没放宽**：源动作里有一条内部表示**装不下**的记录 ⇒ 基线检查必须拒。
 
-        静默接受就等于「未接管的帧逐字节」变成一句空话（用户的键被重排了）。票 23 之后「轨道顺序」
-        （每条轨道的键连续，只是轨与轨的先后不是按帧号）已经能逐字节复现 —— 复现不了的只剩这种交错。
+        票 25 换了这条反证的形态（票 23 用的是**交错**）：交错（同一个骨的键被别的骨的键隔开）现在
+        能逐字节交还了（BoneKeyframe::file_record ⇒ VmdDraft::to_vmd_file 按文件记录顺序摆，
+        见 tests/test_25_interleaved_tracks.py）。装不下的是：表示枠记录的 **visible 字节 = 2**
+        —— 内部只有 bool（IkKeyframe::enabled），写回去只能是 0/1，所以重编码必然与源文件不同。
+
+        静默接受就等于「未接管的帧逐字节」变成一句空话（用户的字节被改掉了）。骨段本身仍然是可复现的
+        （去掉那条 IK 记录的同一份文件 collapse 是绿的），所以这条拒的是**骨段之外**的差异。
         """
         interleaved = write_vmd(tmp_path("interleaved.vmd"), "付与チェーン",
                                bone_keys=[("親", 0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)),
                                           ("abcd日本語ですテスト", 10, (0.0, 0.2, 0.0), (0.0, 0.0, 0.0, 1.0)),
-                                          ("親", 20, (0.0, -1.0, 0.5), (0.258819, 0.0, 0.0, 0.965926))])
+                                          ("親", 20, (0.0, -1.0, 0.5), (0.258819, 0.0, 0.0, 0.965926))],
+                               ik_keys=[(0, [("親", True)])], ik_visible=2)
         output = tmp_path("interleaved-collapsed.vmd")
         if os.path.exists(output):
             os.remove(output)

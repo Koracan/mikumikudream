@@ -131,12 +131,14 @@ std::string name_of(std::size_t i) { return "key[" + std::to_string(i) + "]"; }
 // （CONTEXT.md 的无损兼容）只能在**文件级**兑现。每个额外参数都是一份只做「读进来 + 写出去」的样机：
 //   ① read_vmd_file 要成功，且它自己的重编码自检（与源字节比）不许有话说；
 //   ② write_vmd 写出的字节必须与源文件**逐字节**相同；
-//   ③ 顺带钉住内部动作模型那一侧也保住了顺序：骨/形态键按轨道拼起来必须与文件里的记录序列同名同帧同序，
-//      相机键的帧序列必须与文件里的相同 —— 这正是 collapse 的 draft_from_motion（按轨道分组写出）
-//      能逐字节复现源文件的前提（票 23 的 collapse.baseline 就在验这一条）。
+//   ③ 顺带钉住内部动作模型那一侧也保住了顺序：骨/形态键按**文件里的扁平记录顺序**（票 25 的
+//      file_record）重排之后必须与文件里的记录序列同名同帧同序，相机键的帧序列必须与文件里的相同 ——
+//      这正是 collapse 的 draft_from_motion 能逐字节复现**交错轨道**源文件的前提（票 23 的
+//      collapse.baseline 就在验这一条；票 25 之前它只能复现「按轨道分组」的文件）。
 //
 // ★ 会红的路径 ★：把 vmd_reader.cpp 的 order_by_file_index 换成「按帧号排序」⇒ ②③ 立刻红
 //   （样例：cam-authored.vmd 的相机键 0,15,7,26,30 会被排成 0,7,15,26,30；两条轨道同帧的样机会被交错）。
+//   票 25 的另一条会红路径：把「按 file_record 排」换回「按轨道拼」⇒ ③ 立刻红（交错的文件：tok.vmd）。
 namespace {
 
 std::string trimmed_name(const std::string& name) {
@@ -157,6 +159,26 @@ std::string join_morph_keys(const std::vector<mmdm::io::VmdMorphKey>& keys) {
     for (const mmdm::io::VmdMorphKey& key : keys) {
         text += trimmed_name(key.morph_name) + "@" + std::to_string(key.frame) + " ";
     }
+    return text;
+}
+
+// 票 25：把内部动作模型里的键按**文件里的扁平记录顺序**拼成一行字（每条键的 file_record 就是源文件
+// 骨/形态段里的记录下标）。为什么不能「按轨道拼起来」：真实 MMD 动作把不同骨名的记录**交错**写
+// （tok.vmd：2028 条骨记录 / 366 个骨名 / 1894 段），按轨道拼出来的是**分组**顺序、与文件不同 ——
+// 而 collapse 的基线检查要的正是「按文件顺序摆回去」。全部记录都有下标时才按下标排；只要有一条没有
+// （快照读不出来、退回 nanoem 的顺序，vmd.file_order_unavailable 已经报过），就退回拼接顺序。
+std::string join_by_file_record(std::vector<std::pair<int, std::string>> records) {
+    const bool all_indexed = !records.empty() &&
+                             std::all_of(records.begin(), records.end(),
+                                         [](const std::pair<int, std::string>& entry) { return entry.first >= 0; });
+    if (all_indexed) {
+        std::stable_sort(records.begin(), records.end(),
+                         [](const std::pair<int, std::string>& a, const std::pair<int, std::string>& b) {
+                             return a.first < b.first;
+                         });
+    }
+    std::string text;
+    for (const std::pair<int, std::string>& entry : records) text += entry.second;
     return text;
 }
 
@@ -221,18 +243,20 @@ void round_trip_file(const std::filesystem::path& out_dir, const std::string& pa
     const bool loaded = mmdm::load_motion_file(path, model, camera, read_error, nullptr, &snapshot);
     check(loaded, label + ": load_motion_file (" + read_error + ")");
     if (!loaded) return;
-    std::string got_bones;
-    std::string got_morphs;
+    std::vector<std::pair<int, std::string>> bone_records;
     for (const mmdm::BoneTrack& track : model.motion.bone_tracks) {
         for (const mmdm::BoneKeyframe& key : track.keyframes) {
-            got_bones += trimmed_name(track.bone_name) + "@" + std::to_string(key.frame) + " ";
+            bone_records.push_back({key.file_record, trimmed_name(track.bone_name) + "@" + std::to_string(key.frame) + " "});
         }
     }
+    std::vector<std::pair<int, std::string>> morph_records;
     for (const mmdm::MorphTrack& track : model.motion.morph_tracks) {
         for (const mmdm::MorphKeyframe& key : track.keyframes) {
-            got_morphs += trimmed_name(track.morph_name) + "@" + std::to_string(key.frame) + " ";
+            morph_records.push_back({key.file_record, trimmed_name(track.morph_name) + "@" + std::to_string(key.frame) + " "});
         }
     }
+    const std::string got_bones = join_by_file_record(std::move(bone_records));
+    const std::string got_morphs = join_by_file_record(std::move(morph_records));
     check(got_bones == join_bone_keys(file.bone_keys),
           label + ": the internal motion keeps the file's bone record order\n           file: " +
               join_bone_keys(file.bone_keys) + "\n           got : " + got_bones);

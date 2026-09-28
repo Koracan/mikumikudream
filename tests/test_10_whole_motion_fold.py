@@ -118,8 +118,8 @@ def vmd_name(text):
     return text.encode("cp932")[:15].ljust(15, b"\x00")
 
 
-def write_vmd(path, model_name, bone_keys=(), ik_keys=()):
-    """只写骨键 + IK 段（其余段 0 键）。"""
+def write_vmd(path, model_name, bone_keys=(), ik_keys=(), ik_visible=1):
+    """只写骨键 + IK 段（其余段 0 键）。ik_visible = 表示枠记录里那个字节（票 25 的反证旋钮）。"""
     ensure_tmp()
     out = bytearray()
     out += b"Vocaloid Motion Data 0002".ljust(30, b"\x00")
@@ -136,7 +136,7 @@ def write_vmd(path, model_name, bone_keys=(), ik_keys=()):
         out += struct.pack("<I", 0)
     out += struct.pack("<I", len(ik_keys))
     for frame, states in ik_keys:
-        out += struct.pack("<IBi", frame, 1, len(states))
+        out += struct.pack("<IBi", frame, ik_visible, len(states))
         for name, enabled in states:
             out += vmd_name(name).ljust(20, b"\x00")
             out += struct.pack("<B", 1 if enabled else 0)
@@ -716,11 +716,18 @@ class BaselineNotRelaxedTest(MmdmTestCase):
                   % (tag, os.path.getsize(output), sha256_file(output)))
 
     def test_a_takeover_does_not_let_a_non_reproducible_source_through(self):
-        """交错的轨道（同一个骨的键被别的骨隔开）⇒ 基线检查拒绝，**即使这次要接管几帧**。"""
+        """**判据没放宽** ⇒ 基线检查拒绝，**即使这次要接管几帧**。
+
+        票 25 换了这条反证的形态（票 23 用的是**交错**轨道）：交错现在能逐字节交还了
+        （BoneKeyframe::file_record，见 tests/test_25_interleaved_tracks.py）。装不下的是表示枠记录里
+        **visible = 2**（内部只有 bool ⇒ 写回去只能是 0/1）。骨键仍然交错且**乱序**，用来证明
+        「这次拒的不是交错」。
+        """
         interleaved = write_vmd(tmp_path("interleaved-10.vmd"), "付与チェーン",
                                 bone_keys=[("親", 0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)),
                                            ("abcd日本語ですテスト", 10, (0.0, 0.2, 0.0), (0.0, 0.0, 0.0, 1.0)),
-                                           ("親", 20, (0.0, -1.0, 0.5), (0.258819, 0.0, 0.0, 0.965926))])
+                                           ("親", 20, (0.0, -1.0, 0.5), (0.258819, 0.0, 0.0, 0.965926))],
+                                ik_keys=[(0, [("親", True)])], ik_visible=2)
         graph = tmp_path("interleaved-10.ikgraph")
         converted = run_mmdm("fk_to_ik", "--model", APPEND_MODEL, "--motion", interleaved,
                              "--chain", "parent,rotate_child", "--end", "long_name",
