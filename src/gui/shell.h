@@ -7,8 +7,9 @@
 //   2) **关键控件的清单只有一份**（key_widgets()）：控件被删掉、被改名、没挂进布局（尺寸 0）
 //      或没进 show() 的可见树，冒烟都会**逐条点名**那个 objectName 并让进程以非零码退出。
 //
-// 本票刻意**不画 3D**：视口是一个占位 widget（空的 resizeGL/paintGL 等价实现），票 14 会把它换成
-// QRhiWidget 并断言 D3D11 后端；时间轴同理（票 15 接擦洗与播放）。这里只要求「骨架真的成树」。
+// 票 13 刻意**不画 3D**：视口当时是一个占位 widget，票 14 已按计划把它换成 QRhiWidget
+// （默认 D3D11 + 后端断言，见 src/gui/viewport.h）；时间轴仍是占位（票 15 接擦洗与播放）。
+// 这里只要求「骨架真的成树」—— 控件树与 objectName 从票 13 起**一个字都没变**。
 #pragma once
 
 #include <QtCore/QString>
@@ -33,10 +34,22 @@ struct KeyWidget {
 // 关键控件清单（唯一一份）。冒烟、报错文本、文档都取这里。
 const QVector<KeyWidget>& key_widgets();
 
+// 票 14：视口控件的类型（完整定义在 gui/viewport.h；这里只要一个前向声明）。
+class Viewport;
+
 // 票 13 的主窗口骨架。
 class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(QWidget* parent = nullptr);
+
+    // 票 14：视口控件（objectName = mmdm_viewport）。返回的就是构造函数里创建的那**一个**控件；
+    // 冒烟仍然按 objectName 找（key_widgets() 那份清单一个字都没变），所以改名/改结构照样会红 ——
+    // 两者不会漂。为什么不做成 findChild<Viewport*>：本仓不开 AUTOMOC、控件类没有 Q_OBJECT
+    // （findChild 的模板参数要求它），直接给指针比再找一次更诚实。
+    Viewport* viewport() const { return viewport_; }
+
+private:
+    Viewport* viewport_ = nullptr;
 };
 
 // 菜单栏上每个菜单的标题（去掉助记符 &），逗号分隔；没有菜单栏时空串。

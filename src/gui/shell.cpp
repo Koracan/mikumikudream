@@ -1,5 +1,7 @@
 #include "gui/shell.h"
 
+#include "gui/viewport.h"   // 票 14：视口 = QRhiWidget（默认 D3D11；后端断言见 viewport_rhi.h）
+
 #include <QtCore/QStringList>
 #include <QtGui/QAction>
 #include <QtGui/QPaintEvent>
@@ -18,27 +20,6 @@
 namespace mmdm {
 namespace gui {
 namespace {
-
-// ---- 视口占位（票 14 会把本类换成 QRhiWidget）----
-//
-// 「占位」具体指：resizeGL / paintGL 是**空的**（本票不画 3D），但这两个钩子现在就存在，
-// 于是票 14 只换实现、不动控件树，也不会让本票的冒烟失效。
-class ViewportPlaceholder : public QWidget {
-public:
-    explicit ViewportPlaceholder(QWidget* parent = nullptr) : QWidget(parent) {}
-
-protected:
-    void resizeGL(int /*width*/, int /*height*/) {}  // 票 14：QRhiWidget::resizeGL 的等价物
-    void paintGL() {}                                // 票 14：QRhiWidget::paintGL 的等价物
-    void resizeEvent(QResizeEvent* event) override {
-        resizeGL(event->size().width(), event->size().height());
-        QWidget::resizeEvent(event);
-    }
-    void paintEvent(QPaintEvent* event) override {
-        paintGL();
-        QWidget::paintEvent(event);
-    }
-};
 
 // ---- 时间轴占位（票 15 接擦洗与播放）----
 class TimelinePlaceholder : public QWidget {
@@ -219,16 +200,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     central_layout->setContentsMargins(0, 0, 0, 0);
     central_layout->setSpacing(0);
 
-    ViewportPlaceholder* viewport = new ViewportPlaceholder(central);
+    // 票 14：视口 = QRhiWidget（默认 D3D11）。控件树与 objectName **一个字都没变**
+    // —— 票 13 的冒烟（按 objectName 找 mmdm_viewport 并判可见/尺寸/在布局里）继续是验收。
+    // 提示标签（mmdm_viewport_hint）没了：视口现在自己画东西，压一层子控件只会挡住 RHI 纹理。
+    Viewport* viewport = new Viewport(central);
     viewport->setObjectName(QString::fromUtf8("mmdm_viewport"));
     viewport->setMinimumSize(64, 64);
-    QVBoxLayout* viewport_layout = new QVBoxLayout(viewport);
-    QLabel* viewport_hint = new QLabel(
-        QString::fromUtf8("视口占位（票 13；票 14 换成 QRhiWidget 并断言 D3D11 后端）"), viewport);
-    viewport_hint->setObjectName(QString::fromUtf8("mmdm_viewport_hint"));
-    viewport_hint->setAlignment(Qt::AlignCenter);
-    viewport_layout->addWidget(viewport_hint);
     central_layout->addWidget(viewport, 1);
+    viewport_ = viewport;   // 票 14：渲染模式用的就是这一个控件（见 shell.h 的说明）
 
     TimelinePlaceholder* timeline = new TimelinePlaceholder(central);
     timeline->setObjectName(QString::fromUtf8("mmdm_timeline"));

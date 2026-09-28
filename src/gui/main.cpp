@@ -47,6 +47,7 @@
 
 #include "cli/embedded_python.h"   // 票 13：复用 CLI 那一份 CPython 嵌入（不抄第二份）
 #include "gui/screenshot.h"
+#include "gui/viewport_cli.h"   // 票 14：--viewport-dump / --viewport-render / --rhi-probe
 #include "gui/shell.h"
 
 namespace {
@@ -67,6 +68,8 @@ void printUsage()
 {
     std::printf("用法：mmdm_gui [--version|-v] [--self-test] [--smoke-test] "
                 "[--screenshot <path.png> [--screenshot-size WxH]] "
+                "[--viewport-dump <file.json>] [--viewport-render [--viewport-shot <png>]] "
+                "[--rhi-probe] [--rhi <name>] "
                 "[--python <script> [-- args...]] [--help|-h]\n"
                 "  --version    打印编译期 / 运行期的 Qt 版本（不建窗口）\n"
                 "  --self-test  票 12 的最小窗口自检（offscreen，320x200）\n"
@@ -79,6 +82,8 @@ void printUsage()
                 "  平台：没设 QT_QPA_PLATFORM 时默认 offscreen（无头）；设成 windows 就抓真窗口，实现同一份\n"
                 "  （不带参数 = 开一个窗口：菜单 / 面板 / 时间轴占位 / 视口占位）\n",
                 mmdm::gui::kDefaultScreenshotWidth, mmdm::gui::kDefaultScreenshotHeight);
+    // 票 14：视口模式的用法（--viewport-dump / --viewport-render / --rhi-probe 与它们的数据参数）。
+    std::fputs(mmdm::gui::viewport_usage_text().c_str(), stdout);
 }
 
 // 无头：qtbase 自带 offscreen 平台插件。调用者显式设了 QT_QPA_PLATFORM 就尊重它
@@ -390,6 +395,27 @@ int main(int argc, char** argv)
     }
     if (shot.requested) {
         return runScreenshot(shot.request, argc, argv);
+    }
+
+    // 票 14：视口模式（--viewport-dump / --viewport-render / --rhi-probe）。与票 28 的截图解析**同一
+    // 条纪律**：三个开关一个都不在命令行里时它完全不管命令行 —— 既有形状（--version / --self-test /
+    // --smoke-test / --python / --help / 裸开窗口 / 未知参数）的语义一个字都没变。
+    const mmdm::gui::ViewportArgs viewport = mmdm::gui::parse_viewport_args(argc, argv);
+    if (viewport.requested) {
+        if (viewport.error) {
+            std::fprintf(stderr, "%s\n", viewport.message.c_str());
+            printUsage();
+            return viewport.exit_code;
+        }
+        if (viewport.help) {
+            printUsage();
+            return 0;
+        }
+        // 平台：没设 QT_QPA_PLATFORM 时默认 offscreen（票 12 的决定，一个字都没改）。
+        // 真窗口要**显式**设 QT_QPA_PLATFORM=windows —— 票 14 的 D3D11 断言只能在那条路上走
+        // （offscreen 平台插件没有 RhiBasedRendering 能力 ⇒ QRhiWidget 拿不到 RHI）。
+        use_offscreen_unless_overridden();
+        return mmdm::gui::run_viewport_mode(viewport, argc, argv);
     }
 
     for (int i = 1; i < argc; ++i) {
