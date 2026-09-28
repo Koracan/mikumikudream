@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 25（采集语义）的用例：让**采集器**把本轮实测出来的四条语义写进 provenance，并保证它**能红**。
+"""票 27（采集语义）的用例：让**采集器**把本轮实测出来的四条语义写进 provenance，并保证它**能红**。
 
-背景（全部是实测，见 `.scratch/cli-bake-pipeline/issues/25-collect-semantics.md`）：
+背景（全部是实测，见 `.scratch/cli-bake-pipeline/issues/27-collect-semantics.md`）：
 
 1. **顶点流比骨骼流晚 1 帧**：三份带顶点的真值都满足 `V(f) = skin(A(f-1))`（残差 8.14e-08 / 7.19e-08 /
    1.35e-07），按同帧读则差 2.6e-02…4.95e-01 ⇒ 采集侧必须把这条记进 provenance，分析侧才知道要错位。
@@ -59,7 +59,7 @@ FAKE_DIR = os.path.join(HERE, "fake_mmdbridge_for_tests")
 FAKE_DOUBLE = os.path.join(FAKE_DIR, "mmdbridge.py")
 FAKE_RUNNER = os.path.join(FAKE_DIR, "run_fake_export.py")
 PYTHON = os.environ.get("MMDM_PYTHON") or sys.executable
-TMP = os.path.join(ROOT, "build", "test-tmp", "t25")
+TMP = os.path.join(ROOT, "build", "test-tmp", "t27")
 
 # 三个**必须**覆盖的开关键（采集器只原样抄，不猜）
 SWITCH_KEYS = ("physics_enabled", "morph_weights", "ik_tracks")

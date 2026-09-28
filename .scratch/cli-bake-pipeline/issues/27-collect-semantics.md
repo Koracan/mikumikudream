@@ -1,4 +1,6 @@
-# 25: 采集语义落地 —— 把本轮实测出来的四条 + 一条纪律写进采集器 / 清单 / 文档
+（本票原编号 25 与「样机通道纪律」票冲突，采集语义票改编号为 27；26 已被「冻结值锚定」票占用。）
+
+# 27: 采集语义落地 —— 把本轮实测出来的四条 + 一条纪律写进采集器 / 清单 / 文档
 
 **Status:** resolved（本轮落地；证据、取舍、未证项都在下面）
 
@@ -19,7 +21,7 @@
 
 * `scripts/mmd_oracle_collect.py`：provenance 新增 `switches`（**原样复制**配置，绝不推断）、
   `vertex_stream`（只与 `vertices` 块同门槛出现）、`schema` 升到 **`/2`**；向后兼容（老配置照跑，缺字段记 `null`）。
-* `tests/test_25_collect_semantics.py`（新，14 个用例）：开关值逐字复制 / 缺字段与写坏 ⇒ `null` 且不崩 /
+* `tests/test_27_collect_semantics.py`（新，14 个用例）：开关值逐字复制 / 缺字段与写坏 ⇒ `null` 且不崩 /
   `vertex_stream` 两个事实如实出现 / 默认路径一个顶点字段都不多 / 12 份历史记账恰好 `/1` / 读侧两代兼容 + **四组反证**。
 * `tests/oracle_common.py`：新增 `provenance_schema` / `provenance_switches` / `provenance_vertex_stream` /
   `check_provenance_schema`，`check_all_provenances()` **同时接受 `/1` 与 `/2`**；`/1` ⇒ `UNKNOWN` 哨兵。
@@ -31,7 +33,7 @@
   形态权重 0；`ik_tracks` 按每份实情 on / off / untouched）。
 * `docs/mmd-oracle-refresh.md`（对外采集指南）：新增 §3「分析时必须遵守的三条」，配置样例加 `switches`，
   采集步骤加「0 相机键 + reset 物理 → 播到第 0 帧」，产物说明补 `/1` 与 `/2`，故障表补 5 行。
-* `assets/oracle/README.md`：使用须知里新增「★★ 分析时必须遵守的三条（票 25）★★」与「provenance 的两代形状」。
+* `assets/oracle/README.md`：使用须知里新增「★★ 分析时必须遵守的三条（票 27）★★」与「provenance 的两代形状」。
 
 ## provenance 新增字段（样例）
 
@@ -56,7 +58,7 @@
 * `vertex_stream`：**只在采了顶点时出现**（与 `vertices` 同一道门槛）—— 默认路径的 provenance
   一个顶点相关字段都不多（`tests/test_09_oracle_vertices.py` 的负例钉着这条）。
 
-## 能红用例的三态（`tests/test_25_collect_semantics.py`）
+## 能红用例的三态（`tests/test_27_collect_semantics.py`）
 
 | 状态 | 证据 |
 |---|---|
@@ -64,7 +66,7 @@
 | **改后绿** | `Ran 14 tests` / `OK` |
 | **反证红**（4 组，都在用例内自动做，不改仓库文件） | ① 把 `_switches_from_config` 短路 ⇒ 开关值断言红；② `VERTEX_STREAM_LAG_FRAMES = 0` ⇒ `vertex_stream` 断言红；③ 读侧 `/1` 分支换成 `None` ⇒「必须是 UNKNOWN」红；④ 读侧 `/1` 分支拿掉 ⇒「不报错」红 |
 
-反证的做法：把采集器 / `tests/oracle_common.py` **复制**到 `build/test-tmp/t25/mutations/` 下改一处，再用
+反证的做法：把采集器 / `tests/oracle_common.py` **复制**到 `build/test-tmp/t27/mutations/` 下改一处，再用
 **同一个检查器**跑同一条断言。若锚点字符串在源码里消失，用例会**明确报错**（而不是静默变成假绿）。
 
 ## 边界冲突与取舍（照最小改动做）
@@ -107,8 +109,26 @@
 
 * 2026-09-28 建档 + 落地（subagent，分支 `collect-semantics`，基于集成分支 6e5c783）：
   采集器 `/2` + `switches`/`vertex_stream` + 读侧两代兼容 + 清单 §7 + 对外指南 §3 + 新用例（含四组反证）。
-  绿点：`test_25`(14) / `test_09_oracle`(14) / `test_09_oracle_vertices`(7) / `test_13`(7) / `test_19`(7) 全绿。
-* 全量测试：本 worktree 没有 `build/` 产物，借用 integration worktree 的 exe（**它比本分支点新**：
-  `impl/cli-bake-pipeline` 已前进到 6094f7b，含 SDEF 与相机插值修正）⇒ 414 个用例 6 个失败，
-  全部是「exe / 构建产物与环境」类（`test_02` fixtures 逐字节对不上新 src、`test_04` 蒙皮对不上新 exe、
-  `test_12` 与 `test_run_all_stale_guard` 需要本地 `build/` 下的目标），与本票改的文件**无交集**。
+  绿点：`test_27`(14) / `test_09_oracle`(14) / `test_09_oracle_vertices`(7) / `test_13`(7) / `test_19`(7) 全绿。
+* ~~（**方法错，已作废，见下一条**）~~ 全量测试：本 worktree 没有 `build/` 产物，借用 integration worktree 的 exe
+  （它比本分支点新）⇒ 414 个用例 6 个失败，全部是「exe / 构建产物与环境」类，与本票改的文件**无交集**。
+  ★ tech lead 指出：借别人的 exe 正是**陈旧守卫**要防的事（拿新 exe 跑本树的断言 ⇒ `test_04` 的三条蒙皮用例
+  被误当成失败）—— 所以这一条的**数字与做法都不采纳**，以下一条为准。 ★
+* 2026-09-28（**rebase + 本树构建 + 本树全量** —— tech lead 要求的正确做法）：
+  `git rebase impl/cli-bake-pipeline` ⇒ **无冲突**（集成侧只在 `docs/mmd-oracle-refresh.md` 的 §0 加了一段
+  相机纪律，与本票 §3.4/故障表不同位置，自动合并）⇒ 本票三个提交 rebase 后为 **`d67a614` / `5ac9de6` /
+  **`45543e9`**（基于 **`c54b15a`**）。然后在**本 worktree** 里构建 `tools\build.bat` ⇒
+  `[OK] ...\.dsh\wt\collectfix\build\mmdm.exe`，**构建 rc = 0**；在同一棵树里跑 `python tests/run_all.py`
+  （**不带** `--allow-stale-binary`、不用别人的 exe）⇒ **`Ran 450 tests` / 1 个失败**。
+  那 1 个失败 = **`test_02_fixtures.FixtureGenerationTest.test_committed_assets_match_the_current_code`**
+  （`append-chain.vmd` 的相机插值字节：committed `14 6b 14 6b…` vs 当前生成器 `14 6b 6b 14…`），
+  **与本票改动无交集**，而且是**集成分支上的既有红**：在 `c54b15a` 那棵树用它**自己的** exe 跑同一个用例同样红。
+  根因：票 24 改了写侧相机插值字节序，而 7 份历史样机的字节被 sha256 钉着不许动 ⇒「committed 样机 == 当前代码
+  生成」这条断言与「既有样机冻结」互相矛盾，需要 tech lead 裁决（重造样机 / 调整这条断言）。
+  其余 **449/450 全绿**：`test_27`(14) / `test_09_oracle`(14) / `test_09_oracle_vertices`(7) / `test_13`(8) /
+  `test_19`(7) / `test_04` 的 SDEF 三条 / `test_14` / `test_24` / `test_c3` / `test_fixture_channel_discipline`。
+  注意：`test_04` 的三条在本树构建后**是绿的** —— 上一条那个失败纯属借 exe。
+* 2026-09-28 改编号（父 agent 在本 worktree 里改的，本提交一并落账）：本票原编号 **25** 与「样机通道纪律」票
+  （`25-fixture-channel-discipline.md`，集成侧 `c54b15a` 新建）冲突，26 已被另一张票占用 ⇒ 采集语义票改为
+  **27**：票面 `27-collect-semantics.md`、用例 `tests/test_27_collect_semantics.py`、以及全部引用（`docs/`、
+  `assets/oracle/README.md`、采集器 docstring、`tests/test_09_oracle.py`、仓库外清单）都已同步；Status 仍为 resolved。

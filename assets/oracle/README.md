@@ -79,7 +79,7 @@
 [docs/mmd-oracle-refresh.md](../../docs/mmd-oracle-refresh.md) 的「顶点模式」小节；
 实现与「默认行为逐字节不变」的用例见 `tests/test_09_oracle_vertices.py`。
 
-### ★★ 分析时必须遵守的三条（票 25 实测）★★
+### ★★ 分析时必须遵守的三条（票 27 实测）★★
 
 采集器把这**三条**已经**机器可读**地写进 `provenance.json` 的 `vertex_stream` 块；分析侧照它办 ——
 它们不是“注意事项”，不照做会得出**错误结论**（而不是“数据缺失”）：

@@ -407,7 +407,7 @@ def _vertex_info():
 def _vertex_stream_info():
     """写进 provenance 的**顶点流相位/首帧**事实（机器可读）；顶点模式关闭时返回 None。
 
-    这两条都是**采集侧对观测的记账**，不是配置项（实测见 .scratch/cli-bake-pipeline/issues/25-collect-semantics.md）：
+    这两条都是**采集侧对观测的记账**，不是配置项（实测见 .scratch/cli-bake-pipeline/issues/27-collect-semantics.md）：
       * lags_bone_stream_by_frames = 1：V(f) = skin(A(f-1))；
       * first_sample_is_garbage = true：本次窗口的第一个采样疑似导出前缓冲区残留，分析侧丢弃。
     """
