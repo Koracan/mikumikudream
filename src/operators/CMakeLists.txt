@@ -17,3 +17,19 @@ target_compile_definitions(mmdm_operators PRIVATE MMDM_VERSION="${PROJECT_VERSIO
 # 票 06：physics_selftest 的 --profile WARN 文本住在 src/core/flag_scope.cpp（flag 适用域表的唯一实现），
 # 所以本模块公开链接 mmdm_core。方向是安全的：mmdm_core 不链接任何模块（叶子），不会有环。
 target_link_libraries(mmdm_operators PUBLIC bullet276 mmdm_core)
+
+# 票 32：两条入口（execute / invoke）产出的动作**逐位相同**的 C++ 单测。
+# 源文件放 tests/、目标声明放本模块（与 tests/test_12_motion_sampler_key_order.cpp 的先例同一个形状：
+# 那条的声明在 src/eval/CMakeLists.txt:23-26）。放这里是因为它是**算子的两个入口**之间的判据，
+# 而算子表住在 mmdm_operators；驱动是 tests/test_32_invoke_identity.py（缺二进制 = 失败，不 skip）。
+# /WHOLEARCHIVE：算子靠静态初始化期注册，不整档链接的话注册表是空的（与 src/cli/CMakeLists.txt:12-16
+# 同一条纪律）—— 这条 C++ 单测会以 "unknown operator: motion_set_key" 的形式红掉。
+add_executable(motion_edit_invoke_identity_test "${CMAKE_SOURCE_DIR}/tests/test_32_invoke_identity.cpp")
+mmdm_apply_common_settings(motion_edit_invoke_identity_test)
+set(MMDM_T32_IDENTITY_LIBS mmdm_operators mmdm_eval)
+target_link_libraries(motion_edit_invoke_identity_test PRIVATE ${MMDM_T32_IDENTITY_LIBS})
+if(MSVC)
+  foreach(lib IN LISTS MMDM_T32_IDENTITY_LIBS)
+    target_link_options(motion_edit_invoke_identity_test PRIVATE "/WHOLEARCHIVE:$<TARGET_FILE:${lib}>")
+  endforeach()
+endif()

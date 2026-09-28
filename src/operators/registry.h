@@ -107,7 +107,32 @@ enum class RunStatus {
 RunStatus run_operator(const std::string& name, const Params& params, OperatorResult& out,
                        std::string* problem = nullptr);
 
+// ---- 票 32：交互入口（invoke）的**唯一**入口；三个拒绝与 execute **同码同文本** ----
+//
+// 为什么是**另一个 enum** 而不是往 RunStatus 里加一个值：RunStatus 的五个值被 CLI 的 switch 逐个处理
+// （src/cli/main.cpp:139-155，**没有 default**），加第六个值会静默落进「execute 跑过了」那一格
+// （rc = out.ok ? 0 : 1）—— 而 src/cli 不在票 32 的边界里。前三种拒绝与 execute 是**同一批判定、同一份
+// 文本**（registry.cpp 里两条路共用同一个内部函数），NoInvoke 与 NoExecute 对称。
+//
+// 顺序与 run_operator 完全一致（**不许换**）：validate_params -> flag_scope_error -> invoke。
+// 于是「同一个参数组合在 GUI / Python / CLI 上得到同一段点名文本」这条纪律（票 06/27）在交互入口上同样成立。
+//
+// 宿主（GUI / 测试）自己把 InvokeStatus 与 out.ok 翻译成它需要的形状；无头 CLI 只走 run_operator。
+enum class InvokeStatus {
+    Ok,                // invoke 跑过了；这一跑**判得怎么样**在 out.ok 里（false = 算子的判定失败）
+    UnknownOperator,   // 注册表里没有这个名字
+    InvalidParams,     // 参数表校验没过
+    FlagScopeRefused,  // 算子声明不接受这个 flag 组合
+    NoInvoke,          // 这个算子没有交互入口（只 execute）—— 与 NoExecute 对称
+};
+
+InvokeStatus run_operator_invoke(const std::string& name, const Params& params, InteractionContext& ctx,
+                                 OperatorResult& out, std::string* problem = nullptr);
+
 // ---- 内置算子工厂（各票在自己的 .cpp 里实现并注册）----
 Operator make_version_operator();
+// 票 32：内存内编辑算子（实现在 src/eval/motion_edit_operator.cpp；两条入口共用 eval/motion_edit.h 的核心）
+Operator make_motion_set_key_operator();
+Operator make_motion_delete_key_operator();
 
 }  // namespace mmdm

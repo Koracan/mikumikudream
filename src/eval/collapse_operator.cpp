@@ -54,6 +54,7 @@
 #include "eval/internal_ik.h"
 #include "eval/motion_sampler.h"
 #include "eval/skeleton_evaluator.h"
+#include "eval/vmd_draft.h"
 #include "io/pmx_reader.h"
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
@@ -117,215 +118,6 @@ bool read_binary_file(const std::string& path, std::vector<std::uint8_t>& out, s
         return false;
     }
     return true;
-}
-
-// 第一处不同的字节偏移（诊断用；完全相等时返回公共长度）。
-std::size_t first_difference(const std::vector<std::uint8_t>& a, const std::vector<std::uint8_t>& b) {
-    const std::size_t common = std::min(a.size(), b.size());
-    for (std::size_t i = 0; i < common; i++) {
-        if (a[i] != b[i]) return i;
-    }
-    return common;
-}
-
-// ---- 写侧的草稿：骨键**按轨道攒**（往一条轨道的中间插键、后面的轨道整体后移，一不小心就会把键插到
-// 别的轨道里），但**写出去时按源文件里的扁平记录顺序摆**（票 25）。★ 这两件事必须分开 ★
-//
-// 为什么要按文件顺序摆：真实 MMD 动作把**不同骨名的记录交错**写（tok.vmd：2028 条骨记录 / 366 个骨名 /
-// 1894 段），而内部动作模型是「按骨名分轨」的 —— 按轨道分组写出去必然与源文件不同，基线检查于是
-// 正当地拒绝（票 23 登记的「交错」那条边界）。order 就是「摆回文件顺序」用的排序键。
-struct DraftBoneKey {
-    io::VmdBoneKey key;
-    int file_record = -1;    // 源文件骨段里的记录下标（-1 = 本算子新插的键）
-    std::int64_t order = 0;  // 扁平顺序的排序键（to_vmd_file 按它 stable_sort）
-};
-
-struct BoneKeyGroup {
-    std::string name;
-    std::vector<DraftBoneKey> keys;
-};
-
-// 新插的键的 order：**继承同轨前一条邻居的 order**（没有前一条就用后一条的 order - 1；这条轨一个键都
-// 没有就用 kAppendedOrder）。
-// 为什么是「继承」而不是「折半」：整段折叠会在一条轨上插几百个新键，折半几十次之后就撞成同一个值、
-// 反而要把顺序交给运气；继承则让「同一个邻域里的新键」全部相等，由 to_vmd_file 的 stable_sort 兜住
-// —— 组内顺序 = 插入顺序 = 帧号顺序（这正是要的）。
-// 为什么邻居用 order 而不是 file_record：读侧没给出记录下标时（vmd.file_order_unavailable）order 是
-// 分组顺序（见 draft_from_motion 的兜底），继承同样把新键留在它那条轨的邻域里。
-constexpr std::int64_t kAppendedOrder = std::int64_t(1) << 40;        // 这条轨一个源键都没有
-constexpr std::int64_t kGroupedOrderBase = std::int64_t(1) << 41;     // 读侧没给出记录下标时的兜底顺序
-
-std::int64_t draft_order_for_insert(const std::vector<DraftBoneKey>& keys, FrameIndex frame) {
-    std::int64_t previous = -1;
-    FrameIndex previous_frame = 0;
-    std::int64_t next = -1;
-    FrameIndex next_frame = 0;
-    for (const DraftBoneKey& entry : keys) {
-        const FrameIndex at = static_cast<FrameIndex>(entry.key.frame);
-        if (at < frame && (previous < 0 || at > previous_frame)) {
-            previous = entry.order;
-            previous_frame = at;
-        } else if (at > frame && (next < 0 || at < next_frame)) {
-            next = entry.order;
-            next_frame = at;
-        }
-    }
-    if (previous >= 0) return previous;
-    if (next >= 0) return next - 1;
-    return kAppendedOrder;
-}
-
-struct DraftMorphKey {
-    io::VmdMorphKey key;
-    int file_record = -1;
-};
-
-struct VmdDraft {
-    std::string model_name;
-    std::vector<std::uint8_t> raw_model_name_field;   // 票 25：模型名字段的原字节（NUL 之后的残串装不下）
-    std::vector<BoneKeyGroup> bone_groups;
-    std::vector<DraftMorphKey> morph_keys;
-    std::vector<io::VmdCameraKey> camera_keys;
-    std::map<FrameIndex, std::vector<std::pair<std::string, bool>>> ik_frames;   // 逐帧的 IK 开关实体
-
-    io::VmdFile to_vmd_file() const {
-        io::VmdFile file;
-        file.version = 2;
-        file.model_name = model_name;
-        file.raw_model_name_field = raw_model_name_field;
-        // ★ 票 25 的承重一条：骨键按**源文件里的扁平记录顺序**摆回去（不是按轨道分组）★
-        // stable_sort：order 相同的键保持「组↔组内」的顺序（同一个邻域里的新键于是按帧号排）。
-        std::vector<const DraftBoneKey*> flat;
-        flat.reserve(bone_groups.size() * 4);
-        for (const BoneKeyGroup& group : bone_groups) {
-            for (const DraftBoneKey& key : group.keys) flat.push_back(&key);
-        }
-        std::stable_sort(flat.begin(), flat.end(), [](const DraftBoneKey* a, const DraftBoneKey* b) {
-            return a->order < b->order;
-        });
-        file.bone_keys.reserve(flat.size());
-        for (const DraftBoneKey* entry : flat) file.bone_keys.push_back(entry->key);
-        // 形态键：本算子不插形态键，所以就是一个「按源文件记录下标排」的稳定排序
-        // （读侧没给出下标时 file_record 全是 -1 ⇒ 保持原顺序 = 旧行为）。
-        std::vector<const DraftMorphKey*> morphs;
-        morphs.reserve(morph_keys.size());
-        for (const DraftMorphKey& key : morph_keys) morphs.push_back(&key);
-        std::stable_sort(morphs.begin(), morphs.end(), [](const DraftMorphKey* a, const DraftMorphKey* b) {
-            return a->file_record < b->file_record;
-        });
-        file.morph_keys.reserve(morphs.size());
-        for (const DraftMorphKey* entry : morphs) file.morph_keys.push_back(entry->key);
-        file.camera_keys = camera_keys;
-        // 表示枠段：本算子按帧重组（内部表示是「逐骨一条轨」），下面这几行没有变 —— 也正因为如此，
-        // IK 段**不是**逐记录交还的（源文件的 IK 记录顺序 / 非 0/1 的 visible 都装不进内部表示），
-        // 这类源文件仍然会被基线的逐字节比对正当地拒绝（见 tests/test_25_interleaved_tracks.py）。
-        for (const auto& entry : ik_frames) {
-            io::VmdIkKey frame;
-            frame.frame = static_cast<std::uint32_t>(entry.first);
-            frame.visible = true;
-            for (const std::pair<std::string, bool>& state : entry.second) {
-                io::VmdIkEnable enable;
-                enable.bone_name = state.first;
-                enable.enabled = state.second;
-                frame.ik_enables.push_back(enable);
-            }
-            file.ik_keys.push_back(frame);
-        }
-        return file;
-    }
-};
-
-io::VmdBezier to_vmd_curve(const InterpolationCurve& curve) {
-    io::VmdBezier out;
-    out.x1 = curve.x1;
-    out.y1 = curve.y1;
-    out.x2 = curve.x2;
-    out.y2 = curve.y2;
-    return out;
-}
-
-// 动作（读进来的内部形态）+ 相机轨 → 写侧草稿。
-// 键的**记录顺序**由读侧给的 file_record 决定（票 25）：没接管的那份产物于是与源文件逐字节相同
-// （由 collapse.baseline 当场验证），**交错轨道**的源文件也一样。
-VmdDraft draft_from_motion(const ModelInstance& model, const Motion& camera_motion) {
-    VmdDraft draft;
-    draft.model_name = model.motion.target_model_name.empty() ? model.name : model.motion.target_model_name;
-    draft.raw_model_name_field = model.motion.raw_model_name_field;
-    // 兜底：读侧没给出记录下标时（vmd.file_order_unavailable：nanoem 记的文件序号与我们自己的字节扫描
-    // 对不上），按「轨道分组 + 组内文件顺序」摆 —— 那就是票 23 的行为，写出来的东西与源文件不同，
-    // 但读侧已经点名报过（不静默降级），基线检查也会如实拒绝。
-    std::int64_t grouped_order = kGroupedOrderBase;
-    for (const BoneTrack& track : model.motion.bone_tracks) {
-        BoneKeyGroup group;
-        group.name = track.bone_name;
-        group.keys.reserve(track.keyframes.size());
-        for (const BoneKeyframe& keyframe : track.keyframes) {
-            DraftBoneKey entry;
-            io::VmdBoneKey& key = entry.key;
-            key.bone_name = track.bone_name;
-            key.frame = static_cast<std::uint32_t>(keyframe.frame);
-            key.position[0] = keyframe.translation.x;
-            key.position[1] = keyframe.translation.y;
-            key.position[2] = keyframe.translation.z;
-            key.rotation[0] = keyframe.rotation.x;
-            key.rotation[1] = keyframe.rotation.y;
-            key.rotation[2] = keyframe.rotation.z;
-            key.rotation[3] = keyframe.rotation.w;
-            key.curve[0] = to_vmd_curve(keyframe.ix);
-            key.curve[1] = to_vmd_curve(keyframe.iy);
-            key.curve[2] = to_vmd_curve(keyframe.iz);
-            key.curve[3] = to_vmd_curve(keyframe.irotation);
-            // 票 25：重建不出来的原字节（非法 CP932 的名字段 / 非规范的 64 字节插值块）原样带出去。
-            key.raw_name_field = keyframe.raw_name_field;
-            key.raw_interpolation = keyframe.raw_interpolation;
-            entry.file_record = keyframe.file_record;
-            entry.order = keyframe.file_record >= 0 ? static_cast<std::int64_t>(keyframe.file_record) : grouped_order++;
-            group.keys.push_back(entry);
-        }
-        draft.bone_groups.push_back(std::move(group));
-    }
-    for (const MorphTrack& track : model.motion.morph_tracks) {
-        for (const MorphKeyframe& keyframe : track.keyframes) {
-            DraftMorphKey entry;
-            entry.key.morph_name = track.morph_name;
-            entry.key.frame = static_cast<std::uint32_t>(keyframe.frame);
-            entry.key.weight = keyframe.weight;
-            entry.key.raw_name_field = keyframe.raw_name_field;
-            entry.file_record = keyframe.file_record;
-            draft.morph_keys.push_back(std::move(entry));
-        }
-    }
-    for (const CameraKeyframe& keyframe : camera_motion.camera_keyframes) {
-        io::VmdCameraKey key;
-        key.frame = static_cast<std::uint32_t>(keyframe.frame);
-        key.distance = keyframe.distance;
-        key.position[0] = keyframe.look_at.x;
-        key.position[1] = keyframe.look_at.y;
-        key.position[2] = keyframe.look_at.z;
-        key.rotation[0] = keyframe.angle.x;
-        key.rotation[1] = keyframe.angle.y;
-        key.rotation[2] = keyframe.angle.z;
-        key.curve[0] = to_vmd_curve(keyframe.ix);
-        key.curve[1] = to_vmd_curve(keyframe.iy);
-        key.curve[2] = to_vmd_curve(keyframe.iz);
-        key.curve[3] = to_vmd_curve(keyframe.irotation);
-        key.curve[4] = to_vmd_curve(keyframe.idistance);
-        key.curve[5] = to_vmd_curve(keyframe.ifov);
-        key.fov_degrees = keyframe.fov;
-        // VMD 的那一字节是「平行投影」位（0 = パース有り）：内部字段是 perspective，所以要取反
-        // （与 camera_dump_operator.cpp 的 --rewrite 同一条换算）。
-        key.projection = keyframe.perspective ? 0 : 1;
-        draft.camera_keys.push_back(key);
-    }
-    // IK 开关：内部形态是「逐骨一条轨」，VMD 是「逐帧一张状态表」—— 这里按帧重组。
-    // 读侧没有拿到 visible 字节（nanoem 不解析它），所以写回去永远是 1；源文件里不是 1 时
-    // collapse.baseline 会当场红（宁可不写，也不悄悄改键）。
-    for (const IkTrack& track : model.motion.ik_tracks) {
-        for (const IkKeyframe& keyframe : track.keyframes) {
-            draft.ik_frames[keyframe.frame].push_back(std::make_pair(track.bone_name, keyframe.enabled));
-        }
-    }
-    return draft;
 }
 
 bool same_key(const io::VmdBoneKey& a, const io::VmdBoneKey& b) {
@@ -723,18 +515,15 @@ Operator make_collapse_operator() {
         info(buffer);
 
         // ---- 基线：没有任何接管的产物必须与源文件**逐字节**相同（ADR-0011 的支点）----
+        // 票 32：编码 + 「与源字节逐字节比」这两步搬进 eval/vmd_draft.{h,cpp}（两条写路径共用一份判定）；
+        // 本算子只把它翻译成自己的点名文本（下面那两段文本一字未动）。
         const VmdDraft baseline = draft_from_motion(model, camera_motion);
-        std::vector<std::uint8_t> baseline_bytes;
-        {
-            std::string write_error;
-            std::vector<std::string> write_warnings;
-            if (!io::write_vmd_bytes(baseline.to_vmd_file(), baseline_bytes, &write_error, &write_warnings)) {
-                return fail_with("cannot re-encode the source motion: " + write_error);
-            }
-            for (const std::string& text : write_warnings) warn("vmd: " + text);
-        }
-        if (baseline_bytes != source_bytes) {
-            const std::size_t at = first_difference(baseline_bytes, source_bytes);
+        const MotionReproduction reproduction = reproduce_motion(baseline, source_bytes);
+        if (!reproduction.ok) return fail_with("cannot re-encode the source motion: " + reproduction.error);
+        for (const std::string& text : reproduction.warnings) warn("vmd: " + text);
+        const std::vector<std::uint8_t>& baseline_bytes = reproduction.bytes;
+        if (!reproduction.matches_source) {
+            const std::size_t at = reproduction.first_difference;
             std::snprintf(buffer, sizeof(buffer),
                           "collapse.source_not_reproducible: re-encoding the source motion WITHOUT any takeover gives "
                           "%zu bytes against the source file's %zu, and the first difference is at byte %zu. The "
