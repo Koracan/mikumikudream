@@ -166,12 +166,12 @@ import time
 
 MMD_FPS = 30.0
 DEFAULT_CONFIG_FILENAME = "mmd_oracle_collect.config.json"
-# ★ provenance 的形状版本 ★
-# `schema` 字符串**故意**停在 "/1"：既有记账与 tests/test_09_oracle.py:160 的硬断言钉着它，
-# 而那条断言**不在本票的边界内**（不许动别人的测试）。本轮起的形状版本用**新增的机器可读字段**
-# `schema_revision` 表达 —— 消费者应当读它，原因见 .scratch/cli-bake-pipeline/issues/25-collect-semantics.md。
-PROVENANCE_SCHEMA = "mmdm.oracle.provenance/1"
-PROVENANCE_SCHEMA_REVISION = 2
+# ★ provenance 的形状版本（**只有这一条版本轴**）★
+#   * "/2" = 本脚本现在写的形状：多了 switches（原样抄配置）与 vertex_stream（顶点流相位/首帧事实）；
+#   * "/1" = 12 份**已入库的历史记账**（assets/oracle/**/provenance.json）与合成对照——**不许悄悄升版**，
+#          它们没记过开关值 ⇒ 读侧一律按「**未知**」处理（**不是** null）。
+# 读侧必须同时接受 /1 与 /2：见 tests/oracle_common.py 的 provenance_switches / provenance_vertex_stream。
+PROVENANCE_SCHEMA = "mmdm.oracle.provenance/2"
 # 顶点流的相位事实（三份带顶点的真值实测：V(f) = skin(A(f-1))，残差 8.14e-08 / 7.19e-08 / 1.35e-07；
 # 按同帧读差 2.6e-02…4.95e-01）。**这是采集侧对观测的记账，不是配置项**。
 VERTEX_STREAM_LAG_FRAMES = 1
@@ -464,8 +464,6 @@ def _provenance(config, config_path, base_path, output_dir, objects, bones_by_ob
     motion_path = config.get("motion_path")
     payload = {
         "schema": PROVENANCE_SCHEMA,
-        # ★ 形状版本 ★ `schema` 字符串停在 "/1"（见 PROVENANCE_SCHEMA 那段注释），本轮起的版本读这个：
-        "schema_revision": PROVENANCE_SCHEMA_REVISION,
         "manual_step": True,
         "collected": True,
         "note": ("本文件由人工在真实 MikuMikuDance 里跑 MMDBridge 采集得到；"

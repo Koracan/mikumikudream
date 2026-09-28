@@ -19,8 +19,15 @@
 * 配置里没写（或写得不是对象）⇒ 三个已知键都是 `null`，而且**不许崩**（既有配置照旧能跑）；
 * 顶点模式下 provenance 出现 `vertex_stream`，两个事实字段如实出现 + 首个采样帧号；
 * 默认（顶点模式关）路径**一个顶点字段都不多**（与 `tests/test_09_oracle_vertices.py` 同一条纪律）；
-* ★ 反证 ★：把采集器里**复制开关值**的那一步短路（复制到临时目录、只改一处），同一条断言必须红；
-  再把顶点相位常量短路，`vertex_stream` 的断言也必须红。
+* **形状的两代**（只有一条版本轴 `schema`）：新写入的产物自称 **/2**；12 份已入库的历史记账留在 **/1**
+  （用**名字**钉，不用"目录里所有文件"——下一轮采集会往同一目录加 /2 的新产物，那不是失败）；
+  读侧（`tests/oracle_common.py`）**同时接受** /1 与 /2，且 /1 的开关值/顶点流事实一律是
+  **UNKNOWN（未知）**，**不许**用 `None` 冒充（`None` = 采集时确实没声明）；
+* ★ 反证 ★：
+  1. 把采集器里**复制开关值**的那一步短路 ⇒ 同一条断言必须红；
+  2. 把顶点相位常量短路 ⇒ `vertex_stream` 的断言必须红；
+  3. 把读侧的 **/1 分支换成 `None`** / **把 /1 分支拿掉** ⇒ 那两条读侧断言必须红。
+  三组都是"复制到 build/test-tmp/ 下改一处"，不动仓库文件。
 
 测试缝照旧：subprocess 走 MMDBridge 的调用约定（`tests/fake_mmdbridge_for_tests/run_fake_export.py`），
 需要顶点 API 的那两条按 `tests/test_09_oracle_vertices.py` 的既有做法就地补一个 **仓库自带替身的副本**
@@ -39,7 +46,15 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import oracle_common as oc  # noqa: E402  —— 读侧（tests/ 下的共用模块）
+
 COLLECTOR = os.path.join(ROOT, "scripts", "mmd_oracle_collect.py")
+ORACLE_COMMON = os.path.join(HERE, "oracle_common.py")
+ORACLE_ASSETS = os.path.join(ROOT, "assets", "oracle")
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 FAKE_DIR = os.path.join(HERE, "fake_mmdbridge_for_tests")
 FAKE_DOUBLE = os.path.join(FAKE_DIR, "mmdbridge.py")
 FAKE_RUNNER = os.path.join(FAKE_DIR, "run_fake_export.py")
@@ -55,6 +70,26 @@ SHORT_CIRCUIT_SWITCHES = (
     "def _switches_from_config(config):\n    return dict.fromkeys(SWITCH_KEYS)\n",
 )
 SHORT_CIRCUIT_LAG = ("VERTEX_STREAM_LAG_FRAMES = 1", "VERTEX_STREAM_LAG_FRAMES = 0")
+
+# 读侧反证的两处短路（原串必须在 tests/oracle_common.py 里**逐字**存在）
+NULL_FOR_V1 = (
+    "    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:\n"
+    "        return dict.fromkeys(SWITCH_KEYS, UNKNOWN)\n"
+    "    raw = provenance.get(\"switches\")",
+    "    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:\n"
+    "        return dict.fromkeys(SWITCH_KEYS, None)\n"
+    "    raw = provenance.get(\"switches\")",
+)
+REJECT_V1 = ("    if schema == PROVENANCE_SCHEMA_V1:\n        return []",
+             "    if schema == PROVENANCE_SCHEMA_V1:\n        return [\"/1 不再被接受（反证用的短路）\"]")
+
+# ★ 12 份**已入库**的历史记账（/1）★ 用**名字**钉，不用"目录里所有文件"：
+# 下一轮采集会往 assets/oracle/<sample>/ 里加 /2 的新产物，那不是失败（票 13 的教训）。
+LEGACY_V1_RUNS = ("single-body-drop", "single-joint-pendulum", "single-leg-ik", "chain-hang",
+                  "chain-hang-vertex-0", "chain-hang-vertex-0-another", "chain-hang-vertex-1",
+                  "single-leg-ik-vertex-0", "single-leg-ik-vertex-1",
+                  "single-leg-ik-vertex-full-0", "single-leg-ik-vertex-full-1", "synthetic")
+LEGACY_V1_FILE = os.path.join(ORACLE_ASSETS, "single-body-drop", "provenance.json")
 
 
 # --------------------------------------------------------------------------- 检查器（正例与反证共用）
@@ -196,6 +231,28 @@ def write_mutated_collector(name, mutation):
     return target
 
 
+def load_module(path, name):
+    """按路径加载一个模块（读侧反证用：加载的是**临时目录里被改过**的那份 oracle_common）。"""
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def write_mutated_reader(name, mutation):
+    """把 tests/oracle_common.py 复制到临时目录并按 (old, new) 改一处；old 必须逐字命中。"""
+    old, new = mutation
+    with open(ORACLE_COMMON, "r", encoding="utf-8") as handle:
+        source = handle.read()
+    if old not in source:
+        raise AssertionError("反证的锚点不在 oracle_common 里了：%r —— 反证会变成假绿，先修这条用例" % (old,))
+    target = os.path.join(TMP, "mutations", name, "oracle_common.py")
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(source.replace(old, new, 1))
+    return target
+
+
 # --------------------------------------------------------------------------- 1. 开关值机器可读
 class SwitchCopyTest(unittest.TestCase):
     """配置里的开关值必须**原样**进 provenance；没写就记 null；不许因为缺字段崩。"""
@@ -209,11 +266,9 @@ class SwitchCopyTest(unittest.TestCase):
         provenance = read_provenance(output_dir)
         self.assertEqual(switch_problems(provenance, self.SWITCHES), [],
                          "配置里写的开关值必须逐字出现在 provenance 里")
-        # 形状版本号：`schema` 字符串**故意**停在 "/1"（既有记账与 tests/test_09_oracle.py:160 钉着它，
-        # 那条断言不在本票的边界内）；本轮起的形状版本用新增的机器可读字段表达。
-        self.assertEqual(provenance["schema"], "mmdm.oracle.provenance/1")
-        self.assertGreaterEqual(provenance["schema_revision"], 2,
-                                "provenance 必须带一个机器可读的形状版本号 ≥ 2")
+        # **只有一条版本轴**：新写入的输出自称 "/2"（多了 switches / vertex_stream 两个块）；
+        # 12 份已入库的历史记账留在 "/1"，读侧同时接受两代（见 LegacyV1IsUnknownTest）。
+        self.assertEqual(provenance["schema"], "mmdm.oracle.provenance/2")
 
     def test_absent_switches_are_null_and_do_not_crash(self):
         output_dir, proc = run_subprocess("absent", {"sample": "fake"})
@@ -267,7 +322,71 @@ class VertexStreamFactsTest(unittest.TestCase):
             self.assertNotIn("vertex", key.lower(), "默认路径出现了顶点相关键: %s" % key)
 
 
-# --------------------------------------------------------------------------- 3. 反证（能红）
+# --------------------------------------------------------------------------- 3. 读侧：两代形状
+class LegacyV1IsUnknownTest(unittest.TestCase):
+    """★ 12 份**已入库**的历史记账是 /1，不许被悄悄升版；读侧同时接受两代 ★
+
+    /1 的开关值与顶点流事实必须是**未知**（`oc.UNKNOWN` 哨兵），**不是** `None`：
+    `None` 在 /2 里的意思是「采集时配置里**确实**没声明」，两者混起来就把"不知道"读成了"当时是关的"。
+    """
+
+    def test_the_twelve_historical_runs_are_exactly_v1(self):
+        for name in LEGACY_V1_RUNS:
+            path = os.path.join(ORACLE_ASSETS, name, "provenance.json")
+            self.assertTrue(os.path.isfile(path), "缺历史记账：%s" % path)
+            self.assertEqual(oc.provenance_schema(oc.load_json(path)), oc.PROVENANCE_SCHEMA_V1,
+                             "%s 是真值记账，不许被悄悄升版" % name)
+        # 根下的**模板**是给人照着填的新形状（/2），它不是记账。
+        template = oc.load_json(os.path.join(ORACLE_ASSETS, "provenance.template.json"))
+        self.assertEqual(oc.provenance_schema(template), oc.PROVENANCE_SCHEMA_V2)
+
+    def test_a_real_v1_file_reads_without_error_and_as_unknown(self):
+        provenance = oc.load_json(LEGACY_V1_FILE)
+        for key, value in oc.provenance_switches(provenance).items():
+            self.assertIs(value, oc.UNKNOWN, "%s 必须判为未知，**不许**用 None 冒充" % key)
+        self.assertIs(oc.provenance_vertex_stream(provenance), oc.UNKNOWN)
+        problems, checked, files = oc.check_all_provenances(ORACLE_ASSETS, FIXTURES)
+        self.assertEqual(problems, [], "读侧必须**同时接受** /1 与 /2：\n  " + "\n  ".join(problems))
+        self.assertGreater(checked, 0, "一条 provenance 记录都没检查到 ⇒ 这条断言是空的")
+        self.assertEqual(files, len(oc.iter_provenance_files(ORACLE_ASSETS)))
+
+    def test_a_v2_output_reads_as_declared_not_unknown(self):
+        output_dir, proc = run_subprocess("v2-declared", {"sample": "fake",
+                                                          "switches": {"physics_enabled": True,
+                                                                       "morph_weights": 0,
+                                                                       "ik_tracks": "off"}})
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        provenance = read_provenance(output_dir)
+        self.assertEqual(oc.check_provenance_schema(provenance), [])
+        self.assertEqual(oc.provenance_switches(provenance),
+                         {"physics_enabled": True, "morph_weights": 0, "ik_tracks": "off"},
+                         "/2 的文件读出来必须是**声明值**，不是 UNKNOWN")
+        # 本次没采顶点 ⇒ 没有顶点流（合法），而**不是**未知
+        self.assertIsNone(oc.provenance_vertex_stream(provenance))
+
+    def test_a_v2_file_without_switches_block_is_a_problem(self):
+        # /2 = 采集器按纪律跑过的形状 ⇒ switches 必填（清单要求）；缺了要报问题，别静默。
+        self.assertTrue(oc.check_provenance_schema({"schema": oc.PROVENANCE_SCHEMA_V2}))
+        self.assertEqual(oc.check_provenance_schema({"schema": oc.PROVENANCE_SCHEMA_V2,
+                                                     "switches": {}}), [])
+        # 不认识的形状要报问题（别把未来版本当今天的数据读）
+        self.assertTrue(oc.check_provenance_schema({"schema": "mmdm.oracle.provenance/99"}))
+
+    def test_removing_the_v1_branch_turns_the_reader_checks_red(self):
+        # 正对照：真文件读出来是"未知"、而且不报错
+        self.assertIs(oc.provenance_switches(oc.load_json(LEGACY_V1_FILE))["ik_tracks"], oc.UNKNOWN)
+        self.assertEqual(oc.check_provenance_schema(oc.load_json(LEGACY_V1_FILE)), [])
+        # 反证 ①：把 /1 分支换成 None（= 把"不知道"冒充成"当时确实没声明"）⇒ 必须红
+        mutated = load_module(write_mutated_reader("reader-null-for-v1", NULL_FOR_V1), "oc_null_for_v1")
+        self.assertIsNot(mutated.provenance_switches(mutated.load_json(LEGACY_V1_FILE))["ik_tracks"],
+                         mutated.UNKNOWN, "把 /1 的未知分支拿掉却还是 UNKNOWN ⇒ 反证是废的")
+        # 反证 ②：把 /1 分支拿掉（= 不再接受历史文件）⇒ 必须红
+        mutated = load_module(write_mutated_reader("reader-rejects-v1", REJECT_V1), "oc_rejects_v1")
+        self.assertTrue(mutated.check_provenance_schema(mutated.load_json(LEGACY_V1_FILE)),
+                        "把 /1 分支拿掉却没报问题 ⇒ 这条反证是废的")
+
+
+# --------------------------------------------------------------------------- 4. 反证（能红）
 class MutationMustMakeItRedTest(unittest.TestCase):
     """★ 反证：把复制逻辑短路 ⇒ 上面那两条断言必须红（否则它们是假绿）。★
 

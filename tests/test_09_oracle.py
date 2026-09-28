@@ -157,7 +157,12 @@ class OracleCollectorTest(unittest.TestCase):
             self.assertAlmostEqual(link1[4], 1.0, places=6)
 
         provenance = read_json(provenance_path)
-        self.assertEqual(provenance["schema"], "mmdm.oracle.provenance/1")
+        # ★ 形状演进（票 25）★ 采集器现在写 "/2"：多了两个**机器可读**块
+        #   switches{physics_enabled, morph_weights, ik_tracks} 与 vertex_stream{lags_bone_stream_by_frames=1,
+        #   first_sample_is_garbage, first_sample_frame}。**只有这一条版本轴**；
+        #   12 份已入库的历史记账仍是 "/1"，读侧同时接受两代（tests/oracle_common.py 的
+        #   provenance_switches：/1 ⇒ 一律 UNKNOWN，**不是** None）。
+        self.assertEqual(provenance["schema"], "mmdm.oracle.provenance/2")
         self.assertIs(provenance["manual_step"], True, "人工步骤必须留痕")
         self.assertIs(provenance["collected"], True)
         self.assertEqual(provenance["frames"], {"start": 0, "end": 4})
