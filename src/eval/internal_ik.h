@@ -57,6 +57,9 @@ struct IkLinkLimit {
 
 struct IkConstraintLink {
     BoneIndex bone = -1;        // 参与解算的骨（本节绕**自己的原点**转）
+    // 骨名：**诊断与序列化**用（票 08 的约束图文本 + 与模型对账）。求解器**不读**它——
+    // 解算全程只认下标，名字唯一的作用是「把这份约束套回另一个模型时当场拒绝」。
+    std::string bone_name;
     IkLinkLimit limit;          // 本节自己的限位盒 + 限位开关
 };
 
@@ -65,6 +68,7 @@ struct IkConstraintLink {
 struct IkConstraint {
     std::string name;                  // 诊断用（日志 / JSON）
     BoneIndex end_bone = -1;           // 末端骨：链的最远端（PMX 的「IK 目标骨」）
+    std::string end_name;              // 末端骨的名字（诊断 / 序列化 / 与模型对账；求解器不读，见 IkConstraintLink）
     BoneIndex goal_bone = -1;          // 目标骨：目标点取**它的世界位置**（MMD 的 IK 骨那一套）；
                                        //   <0 时用 goal_position
     Vec3 goal_position;                // 显式目标点（世界坐标，MMD 单位）
