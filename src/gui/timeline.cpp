@@ -1,0 +1,1093 @@
+// 票 15：时间轴数据路径的实现（语义与设计理由见 timeline.h）。
+//
+// 一句话：本文件把「帧号」这件事做对 —— 擦到第 N 帧 = **从起始帧连续跑到第 N 帧**（ADR-0009），
+// 帧缓存只是一层**可以被关掉而不改变任何字节**的加速，往回想擦就靠求值器/物理步进器的
+// world-rewound 重建（用它，不绕开它），而且整条路径**一个字节的编辑数据都不写**。
+#include "gui/timeline.h"
+
+#include "io/json_writer.h"
+#include "io/pmx_reader.h"
+#include "io/vmd_reader.h"
+#include "physics/physics_profile.h"
+#include "physics/physics_stepper_impl.h"
+#include "report/sha256.h"
+
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+#include <vector>
+
+namespace mmdm {
+namespace gui {
+namespace {
+
+// 时刻的十进制文本（%.17g = 逐位往返 double）。
+std::string double_text(double value) {
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), "%.17g", value);
+    return buffer;
+}
+
+// 编辑数据摘要用的**规范化**喂入器：字段逐个喂（绝不喂结构体的原始字节 —— 那会带进填充字节），
+// 整数按大端 8 字节，float 按它的位模式（逐位可比），字符串/数组带长度前缀。
+class Digest {
+public:
+    void u64(std::uint64_t value) {
+        unsigned char bytes[8];
+        for (int i = 7; i >= 0; i--) {
+            bytes[i] = static_cast<unsigned char>(value & 0xffu);
+            value >>= 8;
+        }
+        hash_.update(bytes, sizeof(bytes));
+    }
+    void i64(long long value) { u64(static_cast<std::uint64_t>(value)); }
+    void size(std::size_t value) { u64(static_cast<std::uint64_t>(value)); }
+    void flag(bool value) {
+        const unsigned char byte = value ? 1u : 0u;
+        hash_.update(&byte, 1);
+    }
+    void f32(float value) {
+        std::uint32_t bits = 0;
+        std::memcpy(&bits, &value, sizeof(bits));
+        u64(bits);
+    }
+    void vec3(const Vec3 &value) {
+        f32(value.x);
+        f32(value.y);
+        f32(value.z);
+    }
+    void vec4(const Vec4 &value) {
+        f32(value.x);
+        f32(value.y);
+        f32(value.z);
+        f32(value.w);
+    }
+    void text(const std::string &value) {
+        size(value.size());
+        if (!value.empty()) hash_.update(value.data(), value.size());
+    }
+    void bytes(const std::vector<std::uint8_t> &value) {
+        size(value.size());
+        if (!value.empty()) hash_.update(value.data(), value.size());
+    }
+    void u32_stream(const std::vector<std::uint32_t> &value) {
+        size(value.size());
+        if (!value.empty()) hash_.update(value.data(), value.size() * sizeof(std::uint32_t));
+    }
+    void f32_stream(const std::vector<float> &value) {
+        size(value.size());
+        if (!value.empty()) hash_.update(value.data(), value.size() * sizeof(float));
+    }
+    std::string hex() { return hash_.hex_digest(); }
+
+private:
+    Sha256 hash_;
+};
+
+void digest_curve(Digest &digest, const InterpolationCurve &curve) {
+    digest.i64(curve.x1);
+    digest.i64(curve.y1);
+    digest.i64(curve.x2);
+    digest.i64(curve.y2);
+}
+
+void digest_skeleton(Digest &digest, const DeformSkeleton &skeleton) {
+    digest.size(skeleton.bones.size());
+    for (const Bone &bone : skeleton.bones) {
+        digest.text(bone.name);
+        digest.text(bone.name_en);
+        digest.i64(bone.index);
+        digest.i64(bone.parent);
+        digest.i64(bone.deform_layer);
+        digest.vec3(bone.origin);
+        digest.flag(bone.movable);
+        digest.flag(bone.rotateable);
+        digest.flag(bone.visible);
+        digest.flag(bone.user_handleable);
+        digest.flag(bone.deform_after_physics);
+        digest.i64(bone.append.parent);
+        digest.f32(bone.append.ratio);
+        digest.flag(bone.append.translation);
+        digest.flag(bone.append.orientation);
+        digest.flag(bone.append.local);
+        digest.flag(bone.append.external);
+        digest.flag(bone.ik.enabled);
+        digest.i64(bone.ik.target);
+        digest.i64(bone.ik.iteration_count);
+        digest.f32(bone.ik.angle_limit);
+        digest.size(bone.ik.joint_limits.size());
+        for (const IkJointLimit &limit : bone.ik.joint_limits) {
+            digest.i64(limit.bone);
+            digest.flag(limit.has_angle_limit);
+            digest.vec3(limit.lower_limit);
+            digest.vec3(limit.upper_limit);
+        }
+        digest.flag(bone.has_connection_bone);
+        digest.i64(bone.connection_bone);
+        digest.vec3(bone.connection_offset);
+        digest.flag(bone.has_fixed_axis);
+        digest.vec3(bone.fixed_axis);
+        digest.flag(bone.has_local_axes);
+        digest.vec3(bone.local_x_axis);
+        digest.vec3(bone.local_z_axis);
+    }
+}
+
+void digest_vertices(Digest &digest, const std::vector<Vertex> &vertices) {
+    digest.size(vertices.size());
+    for (const Vertex &vertex : vertices) {
+        digest.vec3(vertex.origin);
+        digest.vec3(vertex.normal);
+        digest.f32(vertex.texcoord.x);
+        digest.f32(vertex.texcoord.y);
+        digest.f32(vertex.edge_scale);
+        digest.i64(static_cast<long long>(vertex.bone_type));
+        digest.i64(vertex.num_bone_weights);
+        for (const VertexBoneWeight &weight : vertex.bone_weights) {
+            digest.i64(weight.bone);
+            digest.f32(weight.weight);
+        }
+        digest.vec3(vertex.sdef_c);
+        digest.vec3(vertex.sdef_r0);
+        digest.vec3(vertex.sdef_r1);
+    }
+}
+
+void digest_motion(Digest &digest, const Motion &motion) {
+    digest.text(motion.target_model_name);
+    digest.f32(motion.preferred_fps);
+    digest.i64(motion.max_frame);
+    digest.bytes(motion.raw_model_name_field);
+    digest.size(motion.bone_tracks.size());
+    for (const BoneTrack &track : motion.bone_tracks) {
+        digest.text(track.bone_name);
+        digest.size(track.keyframes.size());
+        for (const BoneKeyframe &key : track.keyframes) {
+            digest.i64(key.frame);
+            digest.vec3(key.translation);
+            digest.vec4(key.rotation);
+            digest_curve(digest, key.ix);
+            digest_curve(digest, key.iy);
+            digest_curve(digest, key.iz);
+            digest_curve(digest, key.irotation);
+            digest.flag(key.physics_simulation_enabled);
+            digest.i64(key.file_record);
+            digest.bytes(key.raw_name_field);
+            digest.bytes(key.raw_interpolation);
+        }
+    }
+    digest.size(motion.morph_tracks.size());
+    for (const MorphTrack &track : motion.morph_tracks) {
+        digest.text(track.morph_name);
+        digest.size(track.keyframes.size());
+        for (const MorphKeyframe &key : track.keyframes) {
+            digest.i64(key.frame);
+            digest.f32(key.weight);
+            digest.i64(key.file_record);
+            digest.bytes(key.raw_name_field);
+        }
+    }
+    digest.size(motion.ik_tracks.size());
+    for (const IkTrack &track : motion.ik_tracks) {
+        digest.text(track.bone_name);
+        digest.size(track.keyframes.size());
+        for (const IkKeyframe &key : track.keyframes) {
+            digest.i64(key.frame);
+            digest.flag(key.enabled);
+        }
+    }
+    digest.size(motion.camera_keyframes.size());
+    for (const CameraKeyframe &key : motion.camera_keyframes) {
+        digest.i64(key.frame);
+        digest.vec3(key.look_at);
+        digest.vec3(key.angle);
+        digest.f32(key.distance);
+        digest.i64(key.fov);
+        digest.flag(key.perspective);
+        digest_curve(digest, key.ix);
+        digest_curve(digest, key.iy);
+        digest_curve(digest, key.iz);
+        digest_curve(digest, key.irotation);
+        digest_curve(digest, key.idistance);
+        digest_curve(digest, key.ifov);
+    }
+}
+
+void digest_model(Digest &digest, const ModelInstance &model) {
+    digest.text(model.name);
+    digest.text(model.name_en);
+    digest.text(model.format);
+    digest.i64(model.text_encoding);
+    digest.size(model.additional_uv_count);
+    digest.bytes(model.source_bytes);
+    digest.vec3(model.transform.translation);
+    digest.vec4(model.transform.rotation);
+    digest_skeleton(digest, model.skeleton);
+    digest_vertices(digest, model.vertices);
+    digest.u32_stream(model.indices);
+    digest.size(model.materials.size());
+    for (const Material &material : model.materials) {
+        digest.text(material.name);
+        digest.text(material.name_en);
+        digest.vec4(material.diffuse);
+        digest.vec3(material.ambient);
+        digest.vec3(material.specular);
+        digest.f32(material.specular_power);
+        digest.vec3(material.edge_color);
+        digest.f32(material.edge_size);
+        digest.i64(material.diffuse_texture);
+        digest.i64(material.sphere_texture);
+        digest.i64(material.sphere_mode);
+        digest.i64(material.toon_texture);
+        digest.flag(material.toon_is_shared);
+        digest.flag(material.edge_enabled);
+        digest.flag(material.culling_disabled);
+        digest.flag(material.casting_shadow);
+        digest.flag(material.casting_shadow_map);
+        digest.flag(material.shadow_map_enabled);
+        digest.flag(material.vertex_color_enabled);
+        digest.flag(material.point_draw);
+        digest.flag(material.line_draw);
+        digest.i64(static_cast<long long>(material.vertex_index_count));
+    }
+    digest.size(model.morphs.size());
+    for (const Morph &morph : model.morphs) {
+        digest.text(morph.name);
+        digest.text(morph.name_en);
+        digest.i64(static_cast<long long>(morph.category));
+        digest.i64(static_cast<long long>(morph.type));
+        digest.size(morph.vertices.size());
+        for (const MorphVertexOffset &offset : morph.vertices) {
+            digest.i64(offset.vertex);
+            digest.vec3(offset.offset);
+        }
+        digest.size(morph.uvs.size());
+        for (const MorphUvOffset &offset : morph.uvs) {
+            digest.i64(offset.vertex);
+            digest.vec4(offset.offset);
+        }
+        digest.size(morph.bones.size());
+        for (const MorphBoneOffset &offset : morph.bones) {
+            digest.i64(offset.bone);
+            digest.vec3(offset.translation);
+            digest.vec4(offset.orientation);
+        }
+        digest.size(morph.groups.size());
+        for (const MorphGroupOffset &offset : morph.groups) {
+            digest.i64(offset.morph);
+            digest.f32(offset.weight);
+        }
+        digest.size(morph.materials.size());
+        for (const MorphMaterialOffset &offset : morph.materials) {
+            digest.i64(offset.material);
+            digest.i64(offset.operation);
+            digest.vec3(offset.ambient);
+            digest.vec3(offset.diffuse);
+            digest.vec3(offset.specular);
+            digest.vec3(offset.edge_color);
+            digest.f32(offset.diffuse_opacity);
+            digest.f32(offset.specular_power);
+            digest.f32(offset.edge_opacity);
+            digest.f32(offset.edge_size);
+            digest.vec4(offset.texture_blend);
+            digest.vec4(offset.sphere_blend);
+            digest.vec4(offset.toon_blend);
+        }
+        digest.size(morph.flips.size());
+        for (const MorphFlipOffset &offset : morph.flips) {
+            digest.i64(offset.morph);
+            digest.f32(offset.weight);
+        }
+        digest.size(morph.impulses.size());
+        for (const MorphImpulseOffset &offset : morph.impulses) {
+            digest.i64(offset.rigid_body);
+            digest.flag(offset.local);
+            digest.vec3(offset.velocity);
+            digest.vec3(offset.torque);
+        }
+    }
+    digest.size(model.rigid_bodies.size());
+    for (const RigidBody &body : model.rigid_bodies) {
+        digest.text(body.name);
+        digest.i64(body.bone);
+        digest.i64(body.collision_group);
+        digest.i64(body.collision_mask);
+        digest.i64(static_cast<long long>(body.shape));
+        digest.vec3(body.size);
+        digest.vec3(body.origin);
+        digest.vec3(body.orientation);
+        digest.f32(body.mass);
+        digest.f32(body.linear_damping);
+        digest.f32(body.angular_damping);
+        digest.f32(body.restitution);
+        digest.f32(body.friction);
+        digest.i64(static_cast<long long>(body.mode));
+        digest.flag(body.bone_relative_position);
+    }
+    digest.size(model.joints.size());
+    for (const Joint &joint : model.joints) {
+        digest.text(joint.name);
+        digest.i64(joint.rigid_body_a);
+        digest.i64(joint.rigid_body_b);
+        digest.vec3(joint.origin);
+        digest.vec3(joint.orientation);
+        digest.vec3(joint.linear_lower_limit);
+        digest.vec3(joint.linear_upper_limit);
+        digest.vec3(joint.angular_lower_limit);
+        digest.vec3(joint.angular_upper_limit);
+        digest.vec3(joint.linear_stiffness);
+        digest.vec3(joint.angular_stiffness);
+        digest.i64(joint.type_byte);
+    }
+    digest.size(model.soft_bodies.size());
+    for (const SoftBody &soft : model.soft_bodies) {
+        digest.text(soft.name);
+        digest.i64(soft.shape);
+        digest.i64(soft.material);
+        digest.i64(soft.collision_group);
+        digest.i64(soft.collision_mask);
+        digest.i64(soft.aero_model);
+        digest.i64(soft.cluster_count);
+        digest.f32(soft.total_mass);
+        digest.f32(soft.collision_margin);
+        digest.f32(soft.bending_constraints_distance);
+        digest.i64(soft.velocity_solver_iterations);
+        digest.i64(soft.positions_solver_iterations);
+        digest.i64(soft.drift_solver_iterations);
+        digest.i64(soft.cluster_solver_iterations);
+        digest.flag(soft.bending_constraints_enabled);
+        digest.flag(soft.clusters_enabled);
+        digest.flag(soft.randomize_constraints);
+        digest.size(soft.anchors.size());
+        for (const SoftBodyAnchor &anchor : soft.anchors) {
+            digest.i64(anchor.rigid_body);
+            digest.i64(anchor.vertex);
+            digest.flag(anchor.near_enabled);
+        }
+        digest.u32_stream(soft.pinned_vertices);
+    }
+    digest_motion(digest, model.motion);
+}
+
+}  // namespace
+
+// ---- 帧号 -> 时刻 ----
+
+FrameTime frame_time(FrameIndex frame) {
+    FrameTime time;
+    time.numerator = static_cast<long long>(frame);
+    time.denominator = kTimelineFPS;
+    return time;
+}
+
+std::string frame_time_seconds_text(FrameIndex frame, const std::string &time_base) {
+    if (time_base == kTimeBaseFloat) {
+        // **注入**（票面的反证）：按「每帧 += 1/fps」累加。它会漂移（实测帧 6 起就和精确值不等），
+        // 正是"帧号 -> 时刻不许依赖浮点 fps"这条要抓的东西。
+        const double step = 1.0 / static_cast<double>(kTimelineFPS);
+        double seconds = 0.0;
+        for (FrameIndex f = 0; f < frame; f++) seconds += step;
+        return double_text(seconds);
+    }
+    const FrameTime time = frame_time(frame);
+    return double_text(static_cast<double>(time.numerator) / static_cast<double>(time.denominator));
+}
+
+int playback_timer_interval_ms() { return 1000 / kTimelineFPS; }
+
+// ---- 编辑数据的只读摘要 ----
+
+std::string scene_edit_digest(const Scene &scene) {
+    Digest digest;
+    digest.text("mmdm.edit-digest/1");
+    digest.size(scene.models.size());
+    for (const ModelInstance &model : scene.models) digest_model(digest, model);
+    digest.size(scene.objects.size());
+    for (const SceneObject &object : scene.objects) {
+        digest.i64(static_cast<long long>(object.kind));
+        digest.size(object.index);
+        digest.text(object.name);
+    }
+    digest.i64(scene.timeline.fps);
+    digest.i64(scene.timeline.start);
+    digest.i64(scene.timeline.end);
+    return digest.hex();
+}
+
+// ---- 会话 ----
+
+TimelineSession::TimelineSession() = default;
+TimelineSession::~TimelineSession() = default;
+
+void TimelineSession::note_warning(const std::string &code, const std::string &message) {
+    if (warned_.insert(std::make_pair(code, true)).second) {
+        log_.push_back("[WARN] timeline: " + message);
+    }
+}
+
+bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
+    request_ = request;
+    meta_ = TimelineRun{};
+    meta_.model_path = request.model_path;
+    meta_.motion_path = request.motion_path;
+    meta_.start_frame = request.start_frame;
+    meta_.frame_cache = request.frame_cache;
+    meta_.fps = kTimelineFPS;
+    meta_.cache_corrupt = request.cache_corrupt.empty() ? std::string("none") : request.cache_corrupt;
+    meta_.time_base = request.time_base.empty() ? std::string(kTimeBaseInteger) : request.time_base;
+    meta_.write_edit = request.write_edit_frame >= 0 ? std::to_string(request.write_edit_frame)
+                                                     : std::string("none");
+
+    const auto fail = [&](const std::string &message) {
+        last_error_ = message;
+        meta_.log.push_back("[FAIL] " + message);
+        if (error != nullptr) *error = message;
+        return false;
+    };
+
+    if (request.model_path.empty()) {
+        return fail("时间轴需要 --model <pmx>：骨/顶点指纹来自求值器自己的蒙皮结果，没有模型就没有数据");
+    }
+    if (request.start_frame < 0) {
+        return fail("--start 不许是负数（时间轴是整数帧，起始帧 " +
+                    std::to_string(request.start_frame) + "）");
+    }
+
+    ModelInstance model;
+    LoadStats load_stats;
+    std::string load_error;
+    if (!load_model_file(request.model_path, model, load_error, &load_stats)) {
+        return fail("读不了模型 '" + request.model_path + "'：" + load_error);
+    }
+    scene_.models.push_back(model);
+
+    long long motion_frames = 0;
+    if (!request.motion_path.empty()) {
+        Motion camera_motion;
+        MotionLoadStats motion_stats;
+        std::string motion_error;
+        if (!load_motion_file(request.motion_path, scene_.models[0], camera_motion, motion_error,
+                              &motion_stats)) {
+            return fail("读不了动作 '" + request.motion_path + "'：" + motion_error);
+        }
+        motion_frames = static_cast<long long>(scene_.models[0].motion.max_frame);
+        meta_.log.push_back("[INFO] timeline: motion '" + request.motion_path + "' parsed in " +
+                            std::to_string(motion_stats.total_ms()) + " ms | bone keyframes " +
+                            std::to_string(scene_.models[0].motion.bone_keyframe_count()) +
+                            " | morph keyframes " +
+                            std::to_string(scene_.models[0].motion.morph_keyframe_count()) +
+                            " | camera keyframes " + std::to_string(camera_motion.camera_keyframes.size()));
+    }
+    for (const SceneWarning &warning : scene_.models[0].warnings) {
+        meta_.log.push_back("[WARN] " + warning.code + ": " + warning.message);
+    }
+
+    const long long end_frame = request.end_frame >= 0
+                                    ? request.end_frame
+                                    : (request.motion_path.empty()
+                                           ? static_cast<long long>(request.start_frame)
+                                           : std::max<long long>(motion_frames,
+                                                                 static_cast<long long>(request.start_frame)));
+    if (end_frame < request.start_frame) {
+        return fail("--end (" + std::to_string(end_frame) + ") 早于 --start (" +
+                    std::to_string(request.start_frame) + ")");
+    }
+    meta_.end_frame = static_cast<int>(end_frame);
+    meta_.model_name = scene_.models[0].name;
+    scene_.timeline.start = static_cast<FrameIndex>(request.start_frame);
+    scene_.timeline.end = static_cast<FrameIndex>(end_frame);
+    scene_.timeline.fps = kTimelineFPS;
+
+    meta_.log.push_back("[INFO] timeline: model '" + scene_.models[0].name + "' (" +
+                        std::to_string(scene_.models[0].skeleton.bones.size()) + " bones, " +
+                        std::to_string(scene_.models[0].vertices.size()) + " vertices) x 1 instance, "
+                        "frames " + std::to_string(request.start_frame) + ".." + std::to_string(end_frame) +
+                        " (" + std::to_string(end_frame - request.start_frame + 1) +
+                        " frames), skin=SkeletonEvaluator::skin (read " +
+                        std::to_string(load_stats.total_ms()) + " ms)");
+
+    // ---- 物理接缝（票 05）：默认真的推进物理（ADR-0009 的语义只有在物理真的跑起来时才可观测）----
+    std::string profile_label = request.profile;
+    if (request.profile != "none") {
+        PhysicsProfileLoad loaded = resolve_physics_profile(request.profile);
+        for (const std::string &line : loaded.log) meta_.log.push_back(line);
+        if (!loaded.ok()) {
+            std::string joined;
+            for (const std::string &line : loaded.errors) {
+                meta_.log.push_back("[FAIL] " + line);
+                if (!joined.empty()) joined += " | ";
+                joined += line;
+            }
+            return fail("物理 profile '" + request.profile + "' 不能用了：" + joined);
+        }
+        if (!loaded.profile.allows_substeps(request.substeps)) {
+            return fail("--substeps " + std::to_string(request.substeps) +
+                        " 不被 profile '" + loaded.profile.name + "' 接受（允许 " +
+                        loaded.profile.allowed_substeps_text() +
+                        "）：子步数是物理离散化的一部分，profile 允许集合之外的值让结果与任何记录过的"
+                        "东西都不可比");
+        }
+        profile_label = loaded.profile.name;
+        owned_stepper_ = make_bullet_physics_stepper(loaded.profile);
+        bullet_ = static_cast<BulletPhysicsStepper *>(owned_stepper_.get());
+        meta_.profile = loaded.profile.name;
+        meta_.profile_origin = loaded.profile.origin_name();
+        meta_.substeps = request.substeps;
+        meta_.step_seconds = loaded.profile.step_seconds(request.substeps);
+        meta_.log.push_back("[INFO] timeline: physics: profile '" + loaded.profile.name + "' (" +
+                            loaded.profile.origin_name() + "), " + std::to_string(request.substeps) +
+                            " substep(s), step_seconds=" +
+                            double_text(loaded.profile.step_seconds(request.substeps)) +
+                            " -> 物理真的推进，写回落在姿态通道上（ADR-0009：起始帧内一步都不推进）");
+    } else {
+        meta_.profile = "none";
+        meta_.profile_origin = "null-stepper";
+        meta_.substeps = request.substeps;
+        meta_.step_seconds = 1.0 / (static_cast<double>(kTimelineFPS) * request.substeps);
+        meta_.log.push_back("[INFO] timeline: physics: profile 'none' -> 空步进器（纯 FK/IK），"
+                            "物理驱动的骨停在动画姿态（求值器会发 eval.physics_not_advanced）");
+    }
+    meta_.physics_advanced = owned_stepper_ != nullptr;
+
+    evaluator_ = std::make_unique<SkeletonEvaluator>(owned_stepper_.get(), request.substeps, profile_label);
+    // ★ 起始帧**显式钉住**（ADR-0009）：不靠"第一帧是起始帧"的隐式推断 —— 擦洗可以从任何帧开始。
+    evaluator_->set_start_frame(static_cast<FrameIndex>(request.start_frame));
+
+    meta_.log.push_back("[INFO] timeline: time base: fps=" + std::to_string(kTimelineFPS) +
+                        " 整数帧；帧号 -> 时刻 = 帧号/" + std::to_string(kTimelineFPS) +
+                        "（有理数，绝不做浮点累加），定时器节拍 " +
+                        std::to_string(playback_timer_interval_ms()) + " ms 只影响 Qt 的节拍");
+    if (request.time_base == kTimeBaseFloat) {
+        meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_TIME_BASE=float-fps 已注入：帧号 -> 时刻改成了"
+                            "「每帧 += 1/fps」的**浮点累加**（会漂移）。这是**测试注入**"
+                            "（票 15 的反证④），不是正常路径。");
+    }
+    if (request.cache_corrupt == "off-by-one") {
+        meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_CACHE_CORRUPT=off-by-one 已注入：帧缓存的"
+                            "**查询**键错开了一位（查询第 N 帧时用的是第 N-1 帧的键）⇒ 命中时交回的是"
+                            "**前一帧**的数据。这是**测试注入**（票 15 的反证③），不是正常路径。");
+    } else if (!request.cache_corrupt.empty()) {
+        return fail("$MMDM_TIMELINE_CACHE_CORRUPT='" + request.cache_corrupt +
+                    "' 认不出来：只认 'off-by-one'（拼错不许静默忽略）");
+    }
+    if (request.write_edit_frame >= 0) {
+        meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_WRITE_EDIT=" +
+                            std::to_string(request.write_edit_frame) +
+                            " 已注入：擦洗到这一帧时会往动作里**写一个键**（= 擦洗写了编辑数据，"
+                            "票面第 5 条禁止的事）。这是**测试注入**（票 15 的反证⑤），不是正常路径。");
+        if (request.write_edit_frame < request.start_frame || request.write_edit_frame > end_frame) {
+            return fail("$MMDM_TIMELINE_WRITE_EDIT=" + std::to_string(request.write_edit_frame) +
+                        " 落在 [start, end] = [" + std::to_string(request.start_frame) + ", " +
+                        std::to_string(end_frame) + "] 之外：注入本来就跑不到那一帧（写错不许静默）");
+        }
+    }
+
+    meta_.edit_before_sha256 = scene_edit_digest(scene_);
+    meta_.log.push_back("[INFO] timeline: 编辑数据（只读摘要）before=" + meta_.edit_before_sha256);
+    meta_.ok = true;
+    log_ = meta_.log;
+    return true;
+}
+
+// 缓存**写入**用的键：永远是帧号本身。
+int TimelineSession::cache_key(FrameIndex frame) const { return static_cast<int>(frame); }
+
+// 缓存**查询**用的键：正常路径 = 帧号本身。注入 off-by-one 时 = 帧号 - 1 ⇒ 从第 1 帧起，
+// 往前的每一次擦洗都会"命中前一帧"（这正是票面第 3 条要的那条会失败的路）。
+int TimelineSession::cache_lookup_key(FrameIndex frame) const {
+    if (request_.cache_corrupt == "off-by-one") return static_cast<int>(frame) - 1;
+    return static_cast<int>(frame);
+}
+
+bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample) {
+    const FrameIndex start = static_cast<FrameIndex>(request_.start_frame);
+    const FrameIndex phys_before = static_cast<FrameIndex>(world_frame_);
+    const bool backwards = world_frame_ != -1 && target < world_frame_;
+    FrameIndex from = start;
+    if (world_frame_ == -1) {
+        from = start;   // 第一次：世界还没建起来，从**起始帧**开始连续跑
+    } else if (target >= world_frame_) {
+        from = static_cast<FrameIndex>(world_frame_ + 1);
+    } else {
+        // ★ 往回擦：ADR-0009 的「重建 + 连续跑到该帧」。**不许**只算这一帧、也不许把世界留在后头。
+        //   求值器把帧号倒回去之后，BulletPhysicsStepper::begin_frame 会自己 reset_world() + build()
+        //   （bullet_physics_stepper.cpp 的 world-rewound）—— 这就是"求值器有回溯/重建能力"的落点，
+        //   本票**用它**（eval_probe 的自检也在钉同一条）。
+        from = start;
+        rewinds_++;
+        log_.push_back("[INFO] timeline: 往回擦（世界在 " + std::to_string(world_frame_) +
+                            " 帧，目标 " + std::to_string(target) + "）：物理世界从起始帧（" +
+                            std::to_string(start) + "）**重建**后连续跑到目标帧");
+    }
+    if (world_frame_ == target) {
+        // 世界已经停在这一帧（例如连着两次擦同一帧、或播放刚推到这里）：一次 evaluate 都不用做。
+        if (sample != nullptr) {
+            sample->phys_world_frame = phys_before;
+            sample->world_frame_after = static_cast<FrameIndex>(world_frame_);
+        }
+        return true;
+    }
+    for (FrameIndex frame = from; frame <= target; frame++) {
+        evaluator_->evaluate(scene_, frame);
+        evaluations_++;
+    }
+    const bool was_backwards = backwards;
+    world_frame_ = target;
+    if (was_backwards && bullet_ != nullptr) {
+        // 「回溯真的发生过」的见证：步进器把 world-rewound 打进报告里（warn_once，粘着不放）。
+        bool reported = false;
+        for (const std::string &line : bullet_->report().warnings) {
+            if (line.find("physics world rewound") != std::string::npos) reported = true;
+        }
+        if (!reported) {
+            note_warning("timeline.rewind_not_reported",
+                         "往回擦到第 " + std::to_string(target) + " 帧，但物理步进器**没有**报告 "
+                         "world-rewound —— 世界可能带着上一段的历史继续跑（ADR-0009 要求的"
+                         "「从起始帧重建」没有发生）。同一帧的字节追认在下面的 frame_mismatch 里。");
+        } else if (sample != nullptr) {
+            sample->rewound = true;
+        }
+    }
+    if (sample != nullptr) {
+        sample->phys_world_frame = phys_before;
+        sample->world_frame_after = static_cast<FrameIndex>(world_frame_);
+        sample->physics_advanced = bullet_ != nullptr && bullet_->last_frame_advanced();
+    }
+    return true;
+}
+
+TimelineFrameFingerprints TimelineSession::fingerprint_frame() {
+    TimelineFrameFingerprints fingerprints;
+    // ★ 蒙皮**只**走 SkeletonEvaluator::skin()（仓库里唯一一份蒙皮实现；dump_bones --vertices 同源）★
+    for (std::size_t i = 0; i < scene_.models.size(); i++) evaluator_->skin(scene_, i);
+    const std::vector<ModelEvaluation> &results = evaluator_->results();
+
+    Sha256 bone_hash;
+    Sha256 world_hash;
+    Sha256 local_hash;
+    Sha256 position_hash;
+    Sha256 normal_hash;
+    Sha256 pose_hash;
+    for (std::size_t i = 0; i < results.size(); i++) {
+        for (const BonePose &bone : results[i].bones) {
+            float block[32];
+            for (int k = 0; k < 16; k++) {
+                block[k] = bone.world.m[k];
+                block[16 + k] = bone.local.m[k];
+            }
+            bone_hash.update(block, sizeof(block));
+            world_hash.update(block, 16 * sizeof(float));
+            local_hash.update(block + 16, 16 * sizeof(float));
+            fingerprints.bone_count++;
+        }
+        if (!results[i].skinned_positions.empty()) {
+            position_hash.update(results[i].skinned_positions.data(),
+                                 results[i].skinned_positions.size() * sizeof(Vec3));
+            fingerprints.vertex_count += results[i].skinned_positions.size();
+        }
+        if (!results[i].skinned_normals.empty()) {
+            normal_hash.update(results[i].skinned_normals.data(),
+                               results[i].skinned_normals.size() * sizeof(Vec3));
+        }
+        for (const BonePoseSample &pose : scene_.models[i].pose.bones) {
+            const float block[7] = {pose.position.x, pose.position.y, pose.position.z, pose.rotation.x,
+                                    pose.rotation.y, pose.rotation.z, pose.rotation.w};
+            pose_hash.update(block, sizeof(block));
+            const unsigned char driven = pose.physics_driven ? 1u : 0u;
+            pose_hash.update(&driven, 1);
+        }
+    }
+    fingerprints.bone_sha256 = bone_hash.hex_digest();
+    fingerprints.world_sha256 = world_hash.hex_digest();
+    fingerprints.local_sha256 = local_hash.hex_digest();
+    fingerprints.vertex_sha256 = position_hash.hex_digest();
+    fingerprints.normal_sha256 = normal_hash.hex_digest();
+    fingerprints.pose_sha256 = pose_hash.hex_digest();
+    Sha256 combined;
+    const std::string joined = std::string("mmdm.timeline.frame/1\nbone:") + fingerprints.bone_sha256 +
+                               "\nworld:" + fingerprints.world_sha256 +
+                               "\nlocal:" + fingerprints.local_sha256 +
+                               "\nvertex:" + fingerprints.vertex_sha256 +
+                               "\nnormal:" + fingerprints.normal_sha256 +
+                               "\npose:" + fingerprints.pose_sha256 + "\n";
+    combined.update(joined.data(), joined.size());
+    fingerprints.fingerprint = combined.hex_digest();
+    return fingerprints;
+}
+
+void TimelineSession::write_edit_record(FrameIndex frame) {
+    // ★ 只有注入会走到这里 ★ —— 它就是"擦洗写了编辑数据"这件事在代码里的**唯一**一个出口，
+    // 存在它的理由：票面第 5 条要求一条**会失败的路**（写进去 ⇒ edit 摘要必须变、编辑记录必须 +1、
+    // 整个 run 必须红）。正常路径上一次都不会被调用（request_.write_edit_frame < 0）。
+    ModelInstance &model = scene_.models[0];
+    BoneTrack *track = nullptr;
+    for (BoneTrack &candidate : model.motion.bone_tracks) {
+        if (candidate.keyframes.empty()) continue;
+        track = &candidate;
+        break;
+    }
+    if (track == nullptr) {
+        track = &model.motion.bone_tracks.emplace_back();
+        track->bone_name = model.skeleton.bones.empty() ? std::string("center")
+                                                        : model.skeleton.bones[0].name;
+    }
+    BoneKeyframe key;
+    key.frame = frame;
+    track->keyframes.push_back(key);
+    model.motion.max_frame = std::max<FrameIndex>(model.motion.max_frame, frame);
+    edit_records_written_++;
+    log_.push_back("[FAIL] timeline: 擦洗到第 " + std::to_string(frame) +
+                        " 帧时往动作里写了一个键（轨道 '" + track->bone_name + "'，现在 " +
+                        std::to_string(track->keyframes.size()) +
+                        " 个键）：这是票面第 5 条**禁止**的事（擦洗不写编辑数据、不进撤销栈）。");
+}
+
+const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
+    scratch_ = TimelineFrameSample{};
+    TimelineFrameSample &sample = scratch_;
+    sample.frame = frame;
+    sample.kind = "scrub";
+    sample.time = frame_time(frame);
+    sample.seconds_text = frame_time_seconds_text(frame, request_.time_base);
+    last_error_.clear();
+    if (evaluator_ == nullptr) {
+        last_error_ = "[FAIL] timeline: 会话没打开就擦洗了";
+        sample.cache = "none";
+        return sample;
+    }
+    if (frame < static_cast<FrameIndex>(request_.start_frame) ||
+        frame > static_cast<FrameIndex>(meta_.end_frame)) {
+        last_error_ = "[FAIL] timeline: 第 " + std::to_string(frame) + " 帧不在 [start, end] = [" +
+                      std::to_string(request_.start_frame) + ", " + std::to_string(meta_.end_frame) +
+                      "] 里（时间轴只有这一段；越界的擦洗不许静默夹取）";
+        sample.cache = "out-of-range";
+        log_.push_back(last_error_);
+        return sample;
+    }
+
+    // ---- 1) 缓存：命中 ⇒ 直接交回"当初连续跑到那一帧"的结果，一次求值都不做（真的加速）----
+    if (request_.frame_cache) {
+        const int key = cache_lookup_key(frame);
+        sample.cache_key_frame = static_cast<FrameIndex>(key);
+        const auto found = cache_.find(key);
+        if (found != cache_.end()) {
+            sample.cache = "hit";
+            sample.frames = found->second.frames;
+            sample.edit_sha256 = found->second.edit_sha256;
+            // 命中时**世界一动不动**（这就是它快的原因）：写清楚世界停在哪一帧。
+            sample.phys_world_frame = static_cast<FrameIndex>(world_frame_);
+            sample.world_frame_after = static_cast<FrameIndex>(world_frame_);
+            cache_hits_++;
+            if (found->second.frame != frame) {
+                // ★ 守卫 ★ 缓存条目必须属于**被请求的那一帧**：不是的话，交出去的就不是这一帧的数据。
+                // 不中断请求序列（整串请求的证据都要留着），最后统一判红。
+                sample.cache_mismatch = true;
+                const std::string text = "[FAIL] timeline: 帧缓存交回的是**别的帧**的数据（请求第 " +
+                                         std::to_string(frame) + " 帧，命中的键 " + std::to_string(key) +
+                                         " 记的是第 " + std::to_string(found->second.frame) +
+                                         " 帧）。缓存只是加速器：它必须逐位给出「连续跑到被请求那一帧」的结果。";
+                if (violation_.empty()) violation_ = text;
+                log_.push_back(text);
+            }
+            if (request_.cache_corrupt == "off-by-one") {
+                note_warning("timeline.cache_corrupt",
+                             "帧缓存注入了 off-by-one（查询键 = 帧号 - 1）：请求第 " + std::to_string(frame) +
+                                 " 帧，命中的键是 " + std::to_string(key) + "（记的是第 " +
+                                 std::to_string(found->second.frame) +
+                                 " 帧的数据）—— 这正是「缓存返回前一帧」那条反证要看见的东西。");
+            }
+            log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=hit key=" +
+                           std::to_string(key) + "（记的是第 " + std::to_string(found->second.frame) +
+                           " 帧）world=" + std::to_string(world_frame_) + " evaluations=" +
+                           std::to_string(evaluations_));
+            display_frame_ = frame;
+            return sample;
+        }
+    }
+
+    // ---- 2) 未命中：把世界弄到这一帧（往前逐帧推进；往回从起始帧重建再连续跑）----
+    sample.cache = request_.frame_cache ? "miss" : "off";
+    if (request_.frame_cache) cache_misses_++;
+    if (!seek_world(frame, &sample)) return sample;
+    sample.frames = fingerprint_frame();
+
+    // ---- 3) 一致性守卫：同一帧**第二次**被算出来（往回擦之后的重建）必须逐位相同 ----
+    const auto seen = frames_.find(frame);
+    if (seen != frames_.end() && seen->second.fingerprint != sample.frames.fingerprint) {
+        sample.frame_mismatch = true;
+        violation_ = "[FAIL] timeline: 回到第 " + std::to_string(frame) +
+                      " 帧之后算出来的字节与**第一次**到达这一帧时不同（bone " +
+                      seen->second.bone_sha256 + " -> " + sample.frames.bone_sha256 + "，vertex " +
+                      seen->second.vertex_sha256 + " -> " + sample.frames.vertex_sha256 +
+                      "）：回溯/重建没有复现出同一帧（ADR-0009 的「任意帧 == 从起始帧连续跑到该帧」"
+                      "当场被违反）";
+        log_.push_back(violation_);
+    }
+    frames_[frame] = sample.frames;
+
+    // ---- 4) 编辑数据（注入才会写；正常路径只读）----
+    if (request_.write_edit_frame == frame && !write_edit_done_) {
+        write_edit_record(frame);
+        write_edit_done_ = true;
+        sample.wrote_edit = true;
+    }
+    sample.edit_sha256 = scene_edit_digest(scene_);
+
+    // ---- 5) 进缓存：记下的**就是**"连续跑到这一帧"的结果（不是"孤立求值这一帧"）----
+    if (request_.frame_cache) {
+        CacheEntry entry;
+        entry.frame = frame;
+        entry.frames = sample.frames;
+        entry.edit_sha256 = sample.edit_sha256;
+        cache_[cache_key(frame)] = entry;
+    }
+    log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=" + sample.cache +
+                   " key=" + std::to_string(sample.cache_key_frame) + " world=" +
+                   std::to_string(sample.phys_world_frame) + "->" + std::to_string(sample.world_frame_after) +
+                   " rewound=" + (sample.rewound ? "yes" : "no") + " physics_advanced=" +
+                   (sample.physics_advanced ? "yes" : "no") + " bone=" + sample.frames.bone_sha256.substr(0, 16) +
+                   " vertex=" + sample.frames.vertex_sha256.substr(0, 16) + " fingerprint=" +
+                   sample.frames.fingerprint.substr(0, 16) + " evaluations=" + std::to_string(evaluations_));
+    display_frame_ = frame;
+    return sample;
+}
+
+const TimelineFrameSample &TimelineSession::advance() {
+    if (display_frame_ < 0) return go_to(static_cast<FrameIndex>(request_.start_frame));
+    const FrameIndex next = static_cast<FrameIndex>(display_frame_ + 1);
+    if (next > static_cast<FrameIndex>(meta_.end_frame)) {
+        scratch_ = TimelineFrameSample{};
+        scratch_.frame = next;
+        scratch_.kind = "play";
+        scratch_.cache = "none";
+        last_error_ = "[FAIL] timeline: 播放越过了最后一帧（第 " + std::to_string(next) +
+                      " 帧 > end=" + std::to_string(meta_.end_frame) +
+                      "）：播放到末尾必须**暂停**，不许继续（也不许回绕）";
+        log_.push_back(last_error_);
+        return scratch_;
+    }
+    go_to(next);              // 同一条路（go_to），只是记下「这是播放推过来的」
+    scratch_.kind = "play";
+    return scratch_;
+}
+
+// ---- 驱动 ----
+
+TimelineRun run_timeline(const TimelineRequest &request) {
+    TimelineSession session;
+    std::string error;
+    if (!session.open(request, &error)) {
+        TimelineRun run = session.meta();
+        run.ok = false;
+        run.error = error;
+        return run;
+    }
+    TimelineRun run = session.meta();
+    run.log.clear();
+    int index = 0;
+    const auto push = [&](const TimelineFrameSample &sample, const std::string &kind) {
+        TimelineFrameSample copy = sample;
+        copy.request_index = index++;
+        copy.kind = kind;
+        run.samples.push_back(copy);
+    };
+    for (const TimelineRequestStep &step : request.steps) {
+        if (run.error.empty()) {
+            if (step.kind == TimelineStepKind::Scrub) {
+                for (FrameIndex frame = step.first; frame <= step.last; frame++) {
+                    push(session.go_to(frame), "scrub");
+                    if (!session.last_error().empty()) run.error = session.last_error();
+                    if (!run.error.empty()) break;
+                }
+            } else {
+                push(session.go_to(step.first), "play");
+                if (!session.last_error().empty()) run.error = session.last_error();
+                while (run.error.empty() && session.display_frame() < static_cast<int>(step.last)) {
+                    push(session.advance(), "play");
+                    if (!session.last_error().empty()) run.error = session.last_error();
+                }
+            }
+        }
+    }
+    for (const std::string &line : session.log()) run.log.push_back(line);
+    if (run.error.empty() && !session.violation().empty()) run.error = session.violation();
+    run.evaluations = session.evaluations();
+    run.cache_hits = session.cache_hits();
+    run.cache_misses = session.cache_misses();
+    run.rewinds = session.rewinds();
+    run.cache_size = session.cache_size();
+    run.edit_after_sha256 = scene_edit_digest(session.scene());
+    run.edit_unchanged = run.edit_before_sha256 == run.edit_after_sha256;
+    run.edit_records_before = 0;
+    run.edit_records_after = session.edit_records_written();
+    for (const TimelineFrameSample &sample : run.samples) run.frames[sample.frame] = sample.frames;
+    run.log.push_back("[INFO] timeline: physics world rewinds=" + std::to_string(run.rewinds) +
+                      " evaluations=" + std::to_string(run.evaluations) + " cache hits=" +
+                      std::to_string(run.cache_hits) + " misses=" + std::to_string(run.cache_misses) +
+                      " size=" + std::to_string(run.cache_size));
+    run.log.push_back("[INFO] timeline: 编辑数据（只读摘要）after=" + run.edit_after_sha256 +
+                      " unchanged=" + (run.edit_unchanged ? "true" : "false") + " 编辑记录 +" +
+                      std::to_string(run.edit_records_after - run.edit_records_before));
+    if (run.edit_unchanged) {
+        run.log.push_back("[OK] timeline: 擦洗一个字节的编辑数据都没写（模型/动作/静置骨架/顶点/实例"
+                          "变换的只读摘要逐位不变，编辑记录 0 条）");
+    } else {
+        run.ok = false;
+        run.error = "[FAIL] timeline: 擦洗**写进了编辑数据**（edit 摘要 " + run.edit_before_sha256 + " -> " +
+                    run.edit_after_sha256 + "，编辑记录 +" +
+                    std::to_string(run.edit_records_after - run.edit_records_before) +
+                    "）：票面第 5 条禁止这件事（擦洗不许写编辑数据、不许进撤销栈）";
+        run.log.push_back(run.error);
+    }
+    if (run.ok) run.ok = run.error.empty();
+    if (run.ok) {
+        for (const TimelineFrameSample &sample : run.samples) {
+            if (sample.frame_mismatch) {
+                run.ok = false;
+                run.error = "[FAIL] timeline: 第 " + std::to_string(sample.frame) +
+                            " 帧在回溯之后与第一次到达时不同（见上面的点名）";
+                break;
+            }
+            if (sample.cache_mismatch) {
+                run.ok = false;
+                run.error = "[FAIL] timeline: 帧缓存交回的是别的帧的数据（请求第 " +
+                            std::to_string(sample.frame) + " 帧，键 " +
+                            std::to_string(sample.cache_key_frame) + "）：缓存只是加速器，"
+                            "它必须逐位给出「连续跑到被请求那一帧」的结果";
+                break;
+            }
+        }
+    }
+    return run;
+}
+
+// ---- JSON 与日志 ----
+
+namespace {
+
+std::string frames_json(const TimelineFrameFingerprints &frames) {
+    return "{\"bone_sha256\": " + json::quote(frames.bone_sha256) +
+           ", \"world_sha256\": " + json::quote(frames.world_sha256) +
+           ", \"local_sha256\": " + json::quote(frames.local_sha256) +
+           ", \"vertex_sha256\": " + json::quote(frames.vertex_sha256) +
+           ", \"normal_sha256\": " + json::quote(frames.normal_sha256) +
+           ", \"pose_sha256\": " + json::quote(frames.pose_sha256) +
+           ", \"fingerprint\": " + json::quote(frames.fingerprint) +
+           ", \"bone_count\": " + json::integer(static_cast<long long>(frames.bone_count)) +
+           ", \"vertex_count\": " + json::integer(static_cast<long long>(frames.vertex_count)) + "}";
+}
+
+std::string time_json(const TimelineFrameSample &sample) {
+    return "{\"frame\": " + json::integer(sample.frame) +
+           ", \"fps\": " + json::integer(kTimelineFPS) +
+           ", \"numerator\": " + json::integer(sample.time.numerator) +
+           ", \"denominator\": " + json::integer(sample.time.denominator) +
+           ", \"seconds\": " + json::quote(sample.seconds_text) + "}";
+}
+
+}  // namespace
+
+std::string timeline_run_json(const TimelineRun &run) {
+    std::string out;
+    out += "{\n";
+    out += "  \"schema\": " + json::quote(kTimelineSchema) + ",\n";
+    out += "  \"model\": " + json::quote(run.model_path) + ",\n";
+    out += "  \"model_name\": " + json::quote(run.model_name) + ",\n";
+    out += "  \"motion\": " + json::quote(run.motion_path) + ",\n";
+    out += "  \"start_frame\": " + json::integer(run.start_frame) + ",\n";
+    out += "  \"end_frame\": " + json::integer(run.end_frame) + ",\n";
+    out += "  \"fps\": " + json::integer(run.fps) + ",\n";
+    out += "  \"instances\": 1,\n";
+    out += "  \"frame_cache\": " + std::string(run.frame_cache ? "true" : "false") + ",\n";
+    out += "  \"cache_corrupt\": " + json::quote(run.cache_corrupt) + ",\n";
+    out += "  \"time_base\": " + json::quote(run.time_base) + ",\n";
+    out += "  \"write_edit\": " + json::quote(run.write_edit) + ",\n";
+    out += "  \"profile\": " + json::quote(run.profile) + ",\n";
+    out += "  \"profile_origin\": " + json::quote(run.profile_origin) + ",\n";
+    out += "  \"substeps\": " + json::integer(run.substeps) + ",\n";
+    out += "  \"step_seconds\": " + std::string(double_text(run.step_seconds)) + ",\n";
+    out += "  \"physics_advanced\": " + std::string(run.physics_advanced ? "true" : "false") + ",\n";
+    out += "  \"evaluations\": " + json::integer(run.evaluations) + ",\n";
+    out += "  \"cache_hits\": " + json::integer(run.cache_hits) + ",\n";
+    out += "  \"cache_misses\": " + json::integer(run.cache_misses) + ",\n";
+    out += "  \"cache_size\": " + json::integer(static_cast<long long>(run.cache_size)) + ",\n";
+    out += "  \"rewinds\": " + json::integer(run.rewinds) + ",\n";
+    out += "  \"edit_before_sha256\": " + json::quote(run.edit_before_sha256) + ",\n";
+    out += "  \"edit_after_sha256\": " + json::quote(run.edit_after_sha256) + ",\n";
+    out += "  \"edit_unchanged\": " + std::string(run.edit_unchanged ? "true" : "false") + ",\n";
+    out += "  \"edit_records_before\": " + json::integer(run.edit_records_before) + ",\n";
+    out += "  \"edit_records_after\": " + json::integer(run.edit_records_after) + ",\n";
+    out += "  \"ok\": " + std::string(run.ok ? "true" : "false") + ",\n";
+    out += "  \"error\": " + json::quote(run.error) + ",\n";
+    out += "  \"requests\": [";
+    for (std::size_t i = 0; i < run.samples.size(); i++) {
+        const TimelineFrameSample &sample = run.samples[i];
+        if (i != 0) out += ",";
+        out += "\n    {\"index\": " + json::integer(sample.request_index);
+        out += ", \"kind\": " + json::quote(sample.kind);
+        out += ", \"frame\": " + json::integer(sample.frame);
+        out += ", \"cache\": " + json::quote(sample.cache);
+        out += ", \"cache_key_frame\": " + json::integer(sample.cache_key_frame);
+        out += ", \"world_frame_before\": " + json::integer(sample.phys_world_frame);
+        out += ", \"world_frame_after\": " + json::integer(sample.world_frame_after);
+        out += ", \"rewound\": " + std::string(sample.rewound ? "true" : "false");
+        out += ", \"physics_advanced\": " + std::string(sample.physics_advanced ? "true" : "false");
+        out += ", \"wrote_edit\": " + std::string(sample.wrote_edit ? "true" : "false");
+        out += ", \"frame_mismatch\": " + std::string(sample.frame_mismatch ? "true" : "false");
+        out += ", \"cache_mismatch\": " + std::string(sample.cache_mismatch ? "true" : "false");
+        out += ", \"edit_sha256\": " + json::quote(sample.edit_sha256);
+        out += ", \"time\": " + time_json(sample);
+        out += ", \"frames\": " + frames_json(sample.frames);
+        out += "}";
+    }
+    out += "\n  ],\n";
+    out += "  \"frames\": {";
+    bool first = true;
+    for (const auto &entry : run.frames) {
+        if (!first) out += ",";
+        first = false;
+        out += "\n    \"" + std::to_string(entry.first) + "\": " + frames_json(entry.second);
+    }
+    out += "\n  },\n";
+    out += "  \"log\": [";
+    for (std::size_t i = 0; i < run.log.size(); i++) {
+        if (i != 0) out += ",";
+        out += "\n    " + json::quote(run.log[i]);
+    }
+    out += "\n  ]\n";
+    out += "}\n";
+    return out;
+}
+
+std::string timeline_run_summary(const TimelineRun &run) {
+    std::string out;
+    for (const std::string &line : run.log) {
+        out += line;
+        out += "\n";
+    }
+    for (const TimelineFrameSample &sample : run.samples) {
+        out += "[INFO] timeline: request " + std::to_string(sample.request_index) + " " + sample.kind +
+               " frame=" + std::to_string(sample.frame) + " cache=" + sample.cache + " key=" +
+               std::to_string(sample.cache_key_frame) + " world=" +
+               std::to_string(sample.phys_world_frame) + "->" + std::to_string(sample.world_frame_after) +
+               " rewound=" + (sample.rewound ? "yes" : "no") + " physics_advanced=" +
+               (sample.physics_advanced ? "yes" : "no") + " wrote_edit=" +
+               (sample.wrote_edit ? "yes" : "no") + "\n";
+        out += "         bone_sha256=" + sample.frames.bone_sha256 +
+               "\n         world_sha256=" + sample.frames.world_sha256 +
+               "\n         local_sha256=" + sample.frames.local_sha256 +
+               "\n         vertex_sha256=" + sample.frames.vertex_sha256 +
+               "\n         normal_sha256=" + sample.frames.normal_sha256 +
+               "\n         pose_sha256=" + sample.frames.pose_sha256 +
+               "\n         fingerprint=" + sample.frames.fingerprint +
+               "\n         time=" + std::to_string(sample.time.numerator) + "/" +
+               std::to_string(sample.time.denominator) + " seconds=" + sample.seconds_text +
+               " edit_sha256=" + sample.edit_sha256 + "\n";
+    }
+    return out;
+}
+
+}  // namespace gui
+}  // namespace mmdm

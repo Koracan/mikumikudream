@@ -1,5 +1,6 @@
 #include "gui/shell.h"
 
+#include "gui/timeline_panel.h"   // 票 15：时间轴 = 真的控件（帧号/时刻/擦洗/播放暂停）
 #include "gui/viewport.h"   // 票 14：视口 = QRhiWidget（默认 D3D11；后端断言见 viewport_rhi.h）
 
 #include <QtCore/QStringList>
@@ -21,18 +22,9 @@ namespace mmdm {
 namespace gui {
 namespace {
 
-// ---- 时间轴占位（票 15 接擦洗与播放）----
-class TimelinePlaceholder : public QWidget {
-public:
-    explicit TimelinePlaceholder(QWidget* parent = nullptr) : QWidget(parent) {
-        setMinimumHeight(96);
-        QVBoxLayout* layout = new QVBoxLayout(this);
-        QLabel* hint = new QLabel(QString::fromUtf8("时间轴占位（票 13；票 15 接擦洗与播放）"), this);
-        hint->setObjectName(QString::fromUtf8("mmdm_timeline_hint"));
-        hint->setAlignment(Qt::AlignCenter);
-        layout->addWidget(hint);
-    }
-};
+// 票 15：时间轴占位（票 13 的 TimelinePlaceholder + mmdm_timeline_hint 那个标签）**没有了** ——
+// objectName = mmdm_timeline 的控件现在是真的时间轴（gui/timeline_panel.h：帧号 + 精确时刻 +
+// 逐帧擦洗滑块 + 播放/暂停）。控件树与 objectName 的契约一个字都没变（票 13 的冒烟照旧）。
 
 QMenu* add_menu(QMenuBar* bar, const char* object_name, const QString& title,
                 const QStringList& items) {
@@ -159,7 +151,7 @@ const QVector<KeyWidget>& key_widgets() {
         {"mmdm_menu_help", KeyKind::Node, "Help 菜单（票面要求：必须有帮助菜单）"},
         {"mmdm_central", KeyKind::Widget, "中央区"},
         {"mmdm_viewport", KeyKind::Widget, "视口占位"},
-        {"mmdm_timeline", KeyKind::Widget, "时间轴占位"},
+        {"mmdm_timeline", KeyKind::Widget, "时间轴（票 15：帧号/时刻/擦洗/播放）"},
         {"mmdm_dock_outliner", KeyKind::Widget, "面板：大纲（dock）"},
         {"mmdm_outliner_tree", KeyKind::Widget, "面板内容：大纲树"},
         {"mmdm_dock_properties", KeyKind::Widget, "面板：属性（dock）"},
@@ -209,9 +201,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     central_layout->addWidget(viewport, 1);
     viewport_ = viewport;   // 票 14：渲染模式用的就是这一个控件（见 shell.h 的说明）
 
-    TimelinePlaceholder* timeline = new TimelinePlaceholder(central);
+    TimelinePanel* timeline = new TimelinePanel(central);
     timeline->setObjectName(QString::fromUtf8("mmdm_timeline"));
     central_layout->addWidget(timeline, 0);
+    timeline_ = timeline;   // 票 15：真窗口/探针用的就是这一个控件（见 shell.h 的说明）
     setCentralWidget(central);
 
     // ---- 面板：两个 dock（票面要求「至少一个 dock/面板」）----

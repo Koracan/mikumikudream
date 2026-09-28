@@ -1,0 +1,104 @@
+// 票 15：时间轴**控件**那一半（objectName = mmdm_timeline —— 票 13 的占位在这里被换成真的，
+// 没有新起第二份同名的东西）。
+//
+// 它做三件事（票面第 1 条）：
+//   * 显示当前帧 + 它的**精确时刻**（帧号 -> 时刻的唯一实现在 timeline.h 的 frame_time()）；
+//   * 逐帧擦洗：滑块与「跳到第 N 帧」走的是**同一条** set_frame()；
+//   * 播放/暂停：QTimer 每一滴答推进一帧（playback_timer_interval_ms() = 33ms），
+//     推进用的就是数据路径的 TimelineSession::advance()（= go_to(上一帧 + 1)）。
+//
+// ★ 数据不在这里 ★：帧号 -> 骨/顶点指纹的求值在 gui/timeline.h（无头可验，见 --timeline-dump）。
+// 这个控件只负责「把会话算出来的那一帧原样显示出来」；没有会话时它照样能显示帧号/时刻并播放游标
+// （装载模型/动作的入口是票 20 的活，本票不发明一条假的装载路径）。
+//
+// 一条纪律写死在这里：控件**只读**会话（go_to / advance），没有任何写路径 —— 擦洗不写编辑数据、
+// 不进撤销栈（票面第 5 条）。这条不是口号：tests/test_15_timeline.py 拿 --timeline-probe 跑一遍
+// 真实数据的擦洗，然后断言编辑数据的只读摘要一个字节都没变。
+#pragma once
+
+#include "gui/timeline.h"
+
+#include <QtCore/QString>
+#include <QtWidgets/QWidget>
+
+#include <string>
+
+class QLabel;
+class QSlider;
+class QTimer;
+class QToolButton;
+
+namespace mmdm {
+namespace gui {
+
+class TimelinePanel : public QWidget {
+public:
+    explicit TimelinePanel(QWidget *parent = nullptr);
+    ~TimelinePanel() override;
+
+    // 关键子控件的 objectName（唯一一份；探针与文档都取这里）。
+    static const char *const kSliderName;
+    static const char *const kPlayName;
+    static const char *const kFrameName;
+    static const char *const kTimeName;
+    static const char *const kDataName;
+
+    // 挂一个会话（**不拥有**它；调用方保证活到窗口关闭）。start/end 是时间轴的可见范围，
+    // initial_frame 是打开时停在哪一帧。
+    void attach_session(TimelineSession *session, int start_frame, int end_frame, int initial_frame);
+    void detach_session();
+
+    void set_range(int start_frame, int end_frame);
+    int start_frame() const { return start_; }
+    int end_frame() const { return end_; }
+
+    void set_frame(int frame);            // 擦洗（滑块与代码走同一条路）
+    int frame() const { return frame_; }
+    void play();                          // 播放：起定时器
+    void pause();                         // 暂停：停定时器（游标留在原地）
+    void toggle_play();
+    bool playing() const { return playing_; }
+    void tick();                          // 定时器的一滴答（探针不依赖真实时间，直接调它）
+
+    // 「界面上真的显示的那份数据」的报告（探针原样打出来；期望值由**外面的**测试判）。
+    struct Report {
+        int frame = 0;
+        int start_frame = 0;
+        int end_frame = 0;
+        bool playing = false;
+        int interval_ms = 0;
+        std::string time_text;            // "5/30"（秒是 frame_time_seconds_text 的 %.17g）
+        std::string seconds_text;
+        std::string cache;                // "hit" / "miss" / "off" / "none"（没有会话）
+        std::string fingerprint;
+        std::string bone_sha256;
+        std::string vertex_sha256;
+        std::string edit_sha256;
+        long long edit_records = 0;
+        bool has_session = false;
+        std::string error;                // 会话报错 / 越界（点名）
+        int slider_value = 0;
+    };
+    const Report &report() const { return report_; }
+    QString report_line() const;          // 一行可核对（schema 固定）
+
+private:
+    void apply_frame(int frame, bool sync_slider);
+    void refresh();
+
+    QSlider *slider_ = nullptr;
+    QToolButton *play_button_ = nullptr;
+    QLabel *frame_label_ = nullptr;
+    QLabel *time_label_ = nullptr;
+    QLabel *data_label_ = nullptr;
+    QTimer *timer_ = nullptr;
+    TimelineSession *session_ = nullptr;
+    int start_ = 0;
+    int end_ = 0;
+    int frame_ = 0;
+    bool playing_ = false;
+    Report report_;
+};
+
+} // namespace gui
+} // namespace mmdm

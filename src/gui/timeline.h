@@ -1,0 +1,270 @@
+// 票 15：时间轴的**数据路径** —— 「擦洗到第 N 帧」到底求值了什么、显示的是哪一份数据。
+//
+// ★ 本票的语义核心（ADR-0009 的锁定决定，别做错）★
+//
+//   **「擦洗到第 N 帧」不等于「孤立地求值第 N 帧」。** 任意帧的结果 == **从起始帧连续跑到该帧**的结果：
+//   物理世界的状态是有历史的；起始帧内**不**推进物理（ADR-0009），之后每帧推进它的那些 substep。
+//   所以：
+//     * 擦洗到 N ⇒ 求值器**连续**跑 起始帧..N（不许"跳过去只算 N"）；
+//     * **帧缓存只能是加速器**：它记下的必须是「连续跑到该帧」的结果；关掉缓存 ⇒ 结果**逐位相同**；
+//     * 往**回**擦（N → M，M < N）也必须与「重新从起始帧连续跑到 M」逐位相同 —— 求值器/物理步进器
+//       自己有回溯重建的能力（bullet_physics_stepper.cpp 的 world-rewound；eval_probe 已经在自检
+//       "physics world is rewound when the frame goes backwards"）。**本文件用它，不绕开它**。
+//
+// 为什么把数据与控件分开（与票 14 的视口**同一个形状**）：QRhiWidget 那半在 offscreen 下拿不到 RHI，
+// 时间轴的**控件**那半同理只能手工看；而"擦到哪一帧、那一帧的数据是什么"必须是**无头可验**的。
+// 所以：
+//   * 数据路径 = 本文件（+ gui/timeline_cli.h 的 --timeline-dump/--timeline-scrub/--timeline-play）；
+//   * 控件 = gui/timeline_panel.h（mmdm_timeline 这个已经有 objectName 的控件，票 13 的占位换成真的），
+//     它的游标/播放暂停逻辑与数据路径共用同一套**帧号**算术。
+//
+// 「帧率与时间基无关」（票面第 1 条）：MMD 的时间基就是**整数帧 + 30fps**。本文件里帧号 -> 时刻只有
+// frame_time() 一处实现：它是一个**有理数** (frame, fps)，绝不做「每帧加 1/fps」的浮点累加。
+// 定时器的 33ms 只是 Qt 的节拍，不参与任何语义（playback_timer_interval_ms()）。
+//
+// 「擦洗不写入编辑数据，不进撤销栈」（票面第 5 条）：数据路径**没有任何写路径**；scene_edit_digest()
+// 是「编辑数据一个字节都没被写」的**见证**（擦洗前后各算一次），编辑记录计数恒为 0（票 17 接上撤销栈
+// 之前，这一列是常量 —— 如实登记，见 docs/build/qt-gui.md §14.7）。
+#pragma once
+
+#include "core/scene.h"
+#include "eval/skeleton_evaluator.h"
+
+#include <cstddef>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace mmdm {
+
+class PhysicsStepper;
+class BulletPhysicsStepper;
+
+namespace gui {
+
+// 无头出口的 schema（tests/test_15_timeline.py 钉它）。
+constexpr const char *kTimelineSchema = "mmdm_gui.timeline.dump/1";
+
+// ---- 帧号 -> 时刻（时间基的**唯一**实现）----
+
+struct FrameTime {
+    long long numerator = 0;            // 时刻 = numerator / denominator（精确有理数）
+    int denominator = kTimelineFPS;     // MMD 的时间基：整数帧 + 30fps（core/scene.h 的 kTimelineFPS）
+};
+
+FrameTime frame_time(FrameIndex frame);
+
+// 时刻的十进制文本（%.17g：17 位有效数字能**逐位往返**一个 double，测试用它做精确比较）。
+// time_base == kTimeBaseInteger（默认）：由上面的有理数**一次除法**算出来（没有累加 ⇒ 不会漂移）；
+// time_base == kTimeBaseFloat：**测试注入**（票面的反证），按「每帧 += 1.0/fps」累加 —— 从第 6 帧起
+// 就与精确值不等（实测：帧 6 的累加值 0.19999999999999998335 vs 精确 0.20000000000000001110）。
+constexpr const char *kTimeBaseInteger = "integer-frame-over-integer-fps";
+constexpr const char *kTimeBaseFloat = "float-fps";
+std::string frame_time_seconds_text(FrameIndex frame, const std::string &time_base);
+
+// 播放定时器的节拍（毫秒）。**只是 Qt 的节拍**：1000/30 取整 = 33ms，它不参与任何语义 ——
+// 「第 N 帧的时刻」永远是 frame_time() 那个有理数（票面第 1 条：帧率与时间基无关）。
+int playback_timer_interval_ms();
+
+// ---- 一帧的显示数据指纹 ----
+
+// 「它实际会拿去显示的那份数据」的指纹。四个子摘要各自独立、顺序固定（都按 float32 字节算 sha256）：
+//   * bone_sha256   —— 每根骨 (world 4x4 + local 4x4) 共 32 个 float32（与 dump_bones 的 world 同源）；
+//   * vertex_sha256 —— 蒙皮**位置**（每顶点 3 个 float32，顺序 = 资产顶点顺序）。它可以直接与既有 CLI
+//                      出口 mmdm dump_bones --vertices 的顶点流对账（票 14 §13.1 的同一条纪律：仓库里
+//                      只有一套蒙皮实现，SkeletonEvaluator::skin）；
+//   * normal_sha256 —— 蒙皮法线（每顶点 3 个 float32）；
+//   * pose_sha256   —— 姿态通道（每骨 position 3 + rotation 4 + physics_driven 1 字节）：
+//                      物理写回就落在它上面，所以它是"物理真的推进了没有"的见证；
+//   * fingerprint   —— 上面四份摘要**按固定顺序**串起来再算一次（"这一帧的显示数据"的一句话指纹）。
+struct TimelineFrameFingerprints {
+    std::string bone_sha256;    // 每骨 (world + local) 32 个 float32 —— "骨"的一句话指纹
+    std::string world_sha256;   // 每骨**只**取 world（16 个 float32，顺序 = 骨下标）：与 dump_bones 的
+                                // {"frame","bone","idx","m"} 流**逐位对账**（票 14 §13.1 的同一条纪律）
+    std::string local_sha256;   // 每骨**只**取 local（16 个 float32，模型空间、相对父骨）
+    std::string vertex_sha256;
+    std::string normal_sha256;
+    std::string pose_sha256;
+    std::string fingerprint;
+    std::size_t bone_count = 0;
+    std::size_t vertex_count = 0;
+};
+
+// ---- 请求 / 结果 ----
+
+// 一次（或一串）擦洗请求。两条路共用**同一套**帧号算术：
+//   * Kind::Scrub —— 逐个 go_to(frame)（用户拖动时间轴 / 直接跳帧）；
+//   * Kind::Play  —— 播放：go_to(first) 之后每次 advance()（= go_to(上一帧 + 1)），
+//                     这正是控件的定时器每一滴答做的事（所以"顺序播放"与"逐帧擦洗"跑的是同一条路）。
+enum class TimelineStepKind { Scrub, Play };
+
+struct TimelineRequestStep {
+    TimelineStepKind kind = TimelineStepKind::Scrub;
+    FrameIndex first = 0;
+    FrameIndex last = 0;    // Scrub 时 = first（单帧）；Play 时是播放的最后一帧
+};
+
+struct TimelineRequest {
+    std::string model_path;
+    std::string motion_path;
+    int start_frame = 0;                       // 起始帧（ADR-0009；与 bake/dump_bones 的 --start 同义）
+    int end_frame = -1;                        // -1 = 用动作的最后一帧（只用于 clamp 与文档）
+    std::string profile = "stable";            // 物理 profile 名/路径；"none" = 纯 FK/IK（空步进器）
+    int substeps = 2;
+    bool frame_cache = true;                   // 帧缓存（**只是加速器**；关掉结果逐位相同）
+    std::vector<TimelineRequestStep> steps;
+
+    // 下面三个都是**测试/反证注入**（命令行没有开关，只有环境变量；见 timeline.cpp 的注释）。
+    // 默认全部关闭 —— 正常路径上一次都不触发。
+    std::string cache_corrupt;                 // "off-by-one"：缓存**查询**键 = 帧号 - 1 ⇒ 命中时交回前一帧
+    std::string time_base = kTimeBaseInteger;  // kTimeBaseFloat：帧号->时刻改成浮点 fps 累加
+    int write_edit_frame = -1;                 // >= 0：擦洗到这一帧时往动作里**写一个键**（反证：必须被抓住）
+};
+
+struct TimelineFrameSample {
+    int request_index = 0;
+    std::string kind;                          // "scrub" / "play"
+    FrameIndex frame = 0;
+    std::string cache;                         // "hit" / "miss" / "off"（缓存关闭）
+    FrameIndex cache_key_frame = 0;            // 这次用的是哪个缓存键（注入时 != frame，正是要看得见的东西）
+    FrameIndex world_frame_after = 0;          // 这一次之后求值器的物理世界停在哪一帧
+    bool rewound = false;                      // 这一次真的让物理世界回溯重建了（world-rewound 警告）
+    bool frame_mismatch = false;               // 同一帧第二次被算出来（回溯之后）与第一次不同 ⇒ 当场红
+    bool cache_mismatch = false;               // 缓存交回的是**别的帧**的数据 ⇒ 当场红（缓存不是加速器了）
+    bool wrote_edit = false;                   // 这一次真的往编辑数据里写了东西（只有注入会为真）
+    bool physics_advanced = false;             // 这一次真的推进过 substep（起始帧上是 false）
+    FrameIndex phys_world_frame = -1;          // 这一次**推进/重建**之前世界停在哪一帧
+    TimelineFrameFingerprints frames;
+    std::string edit_sha256;                   // 这一帧之后编辑数据的摘要（逐请求）
+    FrameTime time;                            // 帧号 -> 时刻（有理数）
+    std::string seconds_text;                  // 时刻的十进制（%.17g）
+};
+
+struct TimelineRun {
+    bool ok = false;
+    std::string error;                         // 非空 = 跑不起来（点名）
+    std::string model_path, motion_path;
+    std::string model_name;
+    int start_frame = 0;
+    int end_frame = 0;
+    int fps = kTimelineFPS;
+    bool frame_cache = true;
+    std::string profile;
+    std::string profile_origin;
+    int substeps = 0;
+    double step_seconds = 0.0;
+    bool physics_advanced = false;             // 有没有真的物理步进器
+    std::string cache_corrupt;                 // 注入状态（如实回显："none" = 没注入）
+    std::string time_base;
+    std::string write_edit;                    // 注入状态（如实回显："none" = 没注入）
+    long long evaluations = 0;                 // 真的调了多少次 evaluate()（缓存加速的**可数**证据）
+    long long cache_hits = 0;
+    long long cache_misses = 0;
+    long long rewinds = 0;                     // 回溯重建发生了几次
+    std::size_t cache_size = 0;
+    std::string edit_before_sha256;
+    std::string edit_after_sha256;
+    bool edit_unchanged = false;
+    long long edit_records_before = 0;
+    long long edit_records_after = 0;
+    std::vector<TimelineFrameSample> samples;  // 每个请求一条（播放会展开成逐帧）
+    // 每一帧**最后一次**看到的那份指纹（键 = 帧号）：三条路径比较的就是它。
+    std::map<int, TimelineFrameFingerprints> frames;
+    std::vector<std::string> log;              // "[INFO] / [WARN]" 行（调用方原样打出来）
+};
+
+// 编辑数据的**只读**字节摘要（票面第 5 条：「擦洗前后模型/动作的字节逐位不变」的见证）。
+// 覆盖面是**编辑路径可能写到的东西**：模型的源字节（source_bytes，就是盘上那份文件的内容）、静置骨架
+// （Bone 的全部字段，含 origin/付与/IK）、顶点与索引、刚体/关节、动作（全部关键帧的数字与原字节）、
+// 实例变换。**不**覆盖：姿态通道与物理世界状态（那是**运行期**状态，物理每帧都在写它，它不是编辑数据）；
+// 材质/纹理/显示枠/追加 UV（本仓没有任何写路径碰它们 —— 这是登记的范围，不是"完全证明"）。
+std::string scene_edit_digest(const Scene &scene);
+
+// ---- 会话：一个场景 + 一个求值器 + 一个可关掉的帧缓存 ----
+
+class TimelineSession {
+public:
+    TimelineSession();
+    ~TimelineSession();
+
+    // 装载 + 建物理步进器 + 求值器。error 非空 = 起不来（点名）。一个会话一次装载。
+    bool open(const TimelineRequest &request, std::string *error);
+    const TimelineRun &meta() const { return meta_; }
+
+    // ★ 擦洗（唯一的显示数据出口）★ 见文件头的语义核心：
+    //   * 缓存命中 ⇒ 直接返回那一帧**当初连续跑到**时的结果（不碰求值器 —— 一条真的加速路径）；
+    //   * 缓存未命中 ⇒ 先把物理世界弄到这一帧（往前：逐帧推进；往回：从起始帧**重建**再连续跑到它），
+    //     再采样、再进缓存。两条路给出的字节**必须**相同（tests/test_15_timeline.py 的三条路径）。
+    const TimelineFrameSample &go_to(FrameIndex frame);
+    // 播放的一滴答：下一帧（= go_to(display_frame + 1)）。控件的定时器调的就是它。
+    const TimelineFrameSample &advance();
+    int display_frame() const { return display_frame_; }
+    int world_frame() const { return world_frame_; }
+    bool cache_enabled() const { return request_.frame_cache; }
+    std::size_t cache_size() const { return cache_.size(); }
+    long long evaluations() const { return evaluations_; }
+    long long cache_hits() const { return cache_hits_; }
+    long long cache_misses() const { return cache_misses_; }
+    long long rewinds() const { return rewinds_; }
+    long long edit_records_written() const { return edit_records_written_; }
+    const std::string &last_error() const { return last_error_; }
+    // 不变量被违反时的点名文本（帧缓存交回别的帧 / 回溯之后同一帧的字节变了）。与 last_error_ **分开**：
+    // last_error_ 是"跑不下去"（越界、播放越过末帧），violation_ 是"跑下去了但结果不自洽" ——
+    // 后者**不**中断请求序列（要把整串请求的证据都留下来），最后统一判红。
+    const std::string &violation() const { return violation_; }
+    const std::vector<std::string> &log() const { return log_; }
+    const Scene &scene() const { return scene_; }
+    const SkeletonEvaluator &evaluator() const { return *evaluator_; }
+
+private:
+    // 把物理世界弄到 target：往前往后两条路（往回就是 ADR-0009 的「重建 + 连续跑」）。
+    // 返回 false + last_error_ = 出不来（例如 target < 起始帧）。
+    bool seek_world(FrameIndex target, TimelineFrameSample *sample);
+    // 取**求值器当前那一帧**的显示数据指纹（会调 SkeletonEvaluator::skin，所以不是 const）。
+    TimelineFrameFingerprints fingerprint_frame();
+    int cache_key(FrameIndex frame) const;            // 缓存**写入**的键（永远是帧号本身）
+    int cache_lookup_key(FrameIndex frame) const;     // 缓存**查询**的键（注入 off-by-one 时 = 帧号 - 1）
+    void note_warning(const std::string &code, const std::string &message);
+    void write_edit_record(FrameIndex frame);   // 只有注入会调它（反证用；正常路径一次都不进）
+
+    TimelineRequest request_;
+    TimelineRun meta_;
+    Scene scene_;
+    std::unique_ptr<PhysicsStepper> owned_stepper_;
+    BulletPhysicsStepper *bullet_ = nullptr;    // 只有 profile != none 时非空（world-rewound 的见证）
+    std::unique_ptr<SkeletonEvaluator> evaluator_;
+    // 帧缓存的一条：**记的是"连续跑到第 frame 帧"的那份样本**（不是"孤立求值这一帧"）。
+    struct CacheEntry {
+        int frame = 0;                          // 这份数据属于哪一帧（注入 off-by-one 时能看出来）
+        TimelineFrameFingerprints frames;
+        std::string edit_sha256;                // 它被算出来时的编辑数据摘要
+    };
+    std::map<int, CacheEntry> cache_;           // 键 = cache_key(frame)（注入时会错开一位）
+    std::map<FrameIndex, TimelineFrameFingerprints> frames_;   // 每一帧**最后一次**看到的指纹
+    std::vector<std::string> log_;
+    std::map<std::string, bool> warned_;
+    int display_frame_ = -1;
+    int world_frame_ = -1;                      // -1 = 世界还没建起来
+    long long evaluations_ = 0;
+    long long cache_hits_ = 0;
+    long long cache_misses_ = 0;
+    long long rewinds_ = 0;
+    long long edit_records_written_ = 0;
+    std::string last_error_;
+    std::string violation_;
+    bool write_edit_done_ = false;
+    TimelineFrameSample scratch_;               // go_to 的返回值（引用要活着）
+};
+
+// 跑完 request.steps 里的全部请求（数据路径的唯一驱动），把结果收集成 TimelineRun。
+TimelineRun run_timeline(const TimelineRequest &request);
+
+// 无头出口：把 TimelineRun **原样**写成 JSON（schema 固定；tests/test_15_timeline.py 钉字段）。
+std::string timeline_run_json(const TimelineRun &run);
+
+// 每个请求一行（[INFO]/[OK]），调用方原样打出来（人读的日志，与 JSON 同一份数据）。
+std::string timeline_run_summary(const TimelineRun &run);
+
+} // namespace gui
+} // namespace mmdm
