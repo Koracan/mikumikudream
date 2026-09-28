@@ -111,7 +111,8 @@ class TheRegenerableInputsAreRecordedTest(unittest.TestCase):
     def test_the_vendor_doc_names_all_three_scripts_and_the_fetch_command(self):
         doc = read("docs", "build", "vendor-refs.md")
         for needle in ("verify_nanoem_vendor.py", "verify_bullet_vendor.py",
-                       "verify_alembic_vendor.py", "fetch_vendor_refs.bat", "vendor_refs.py"):
+                       "verify_alembic_vendor.py", "fetch_vendor_refs.bat", "vendor_refs.py",
+                       "verify_saba_harness.py", "fetch_saba_harness.bat", "saba-harness"):
             self.assertIn(needle, doc)
         for needle in ("--fetch", "MMDM_VENDOR_DIR"):
             self.assertIn(needle, doc)
@@ -123,7 +124,8 @@ class TheRegenerableInputsAreRecordedTest(unittest.TestCase):
         for pin in ("30acffaa29f5d2eb9e997d69418f2e4b97b5894f",
                     "99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3",
                     "6f59e4d0c9012c67e242da510b31d96504db8e01",
-                    "fbcfb9833fe78277299080e8700fcf749a468bb0"):
+                    "fbcfb9833fe78277299080e8700fcf749a468bb0",
+                    "29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332"):
             self.assertIn(pin, notices, "通报里缺 pin %s" % pin[:12])
 
     def test_each_vendored_readme_says_how_to_recheck_it(self):

@@ -489,3 +489,17 @@ nanoem 核 commit、alembic / imath 核 tag→commit、bullet 核对下载字节
 **为什么这些参考源不增加本文件的分发义务**：它们是**上游原始产物**，只在开发机上承担
 「我们没改过 vendored 字节」这个证明；既不进版本库、也不进发行包。上面 §1–§4 的许可义务仍按原样
 由 `third_party/*/LICENSE*` 与那些小节里的正文承担。
+
+---
+
+## saba（oracle harness，票 26；**不随本仓库分发**）
+
+上游 saba（MIT；见其 `LICENCE`）只在开发机上被用来**构建一个测试用的独立 oracle**：`tools/saba_harness/**`
+是**我们写的**壳（进版本库），它按 pin 编译上游 saba 的一个只读子集（`src/` + `external/glm/include` +
+`external/spdlog/include`）。**上游字节既不进版本库、也不进发行包。**
+
+* pin：commit `29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332`（tip `29b8efa`，2023-09-21），唯一之家是
+  `tools/verify_saba_harness.py` 的 `SABA_REV`；
+* 许可：上游 `LICENCE`（MIT）随子集落在 `<vendor 根>/saba/LICENCE`；
+* 取回/重建：`cmd //c "tools\fetch_saba_harness.bat"`；只校验：`<python> tools/verify_saba_harness.py`；
+* 与 §1–§4 一样**不增加本文件的分发义务**（上游字节不随仓库分发）；构建产物 `saba_dump.exe` 只用于测试。
