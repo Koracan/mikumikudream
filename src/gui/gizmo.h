@@ -144,8 +144,11 @@ std::string gizmo_transform_json(const GizmoTransform &transform);
 //     被放大成与 +Y 轴一模一样的一根竖线，于是"点哪根手柄"变成两义）；
 //   * **rotate_view** 的屏幕几何 = 圆心 P_screen、半径 handle_pixels 的**圆环**（屏幕上的外圈）；
 //   * **候选集** = 当前 `GizmoHandleMode` 的三根轴手柄（translate -> translate_x/y/z；rotate -> rotate_x/y/z），
-//     rotate 模式再加 rotate_view。**平面手柄**（translate_yz/zx/xy）没有屏幕命中判据 —— 登记的范围，
-//     见 docs/build/qt-gui.md §18（它们仍然可以由 UI/脚本点名去拖，只是不参与"点到哪一根"）；
+//     rotate 模式再加 rotate_view。**平面手柄**（translate_yz/zx/xy）没有屏幕命中判据 —— 登记的范围；
+//     见 docs/build/qt-gui.md §18（它们仍然可以由 UI/脚本点名去拖，只是不参与"点到哪一根"）。
+//     ★ 现在**没有任何 UI 暴露**平面手柄：控件树里没有手柄控件、视口不画手柄、鼠标那条路的候选集
+//     只有轴手柄 + rotate 外圈（票 18 实测）★。规则：**谁把平面手柄暴露到画面上（画出来 / 让用户点到），
+//     谁就要带上屏幕空间命中判据** —— 今天不做这条判据，是因为今天没有用户能触发它；
 //   * 每根候选的**距离** = 点击像素到它几何的欧氏距离（像素）；
 //   * **判定** = 距离**最小**的候选；最小距离 > tolerance_pixels ⇒ **未命中**
 //     （`hit=false`）—— 不许退化成"最近的那一根"（那是反证要破坏的规则，见 $MMDM_GIZMO_HIT_NEAREST）。

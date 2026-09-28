@@ -16,6 +16,24 @@ namespace mmdm {
 namespace gui {
 namespace {
 
+// ★ 票 18：一根骨的**静置局部平移** ★
+//
+// 就是求值器建骨时用的那个量（src/eval/skeleton_evaluator.cpp）：
+//     initial_translate = Bone::origin - 父骨的 origin（没有父骨时就是 origin）
+// 为什么不能直接用 Bone::origin：那是**绝对的**位置。頭 的 origin=(0,17.196859,-0.1184)、
+// initial=(0,0.857599,-0.00845)（父骨 首 在 (0,16.339260,-0.109950)）—— 差 16.339。
+// "键 = 解算空间的局部平移 - 静置局部平移"这条换算**只在这一个定义下**成立（实测踩过：
+// 用绝对 origin 时，头会整整往下跳 16.3 个单位，test_16 的同像素连拖两次随即全红）。
+Vec3 rest_local_translation(const DeformSkeleton &skeleton, BoneIndex index) {
+    const Bone &bone = skeleton.bones[static_cast<std::size_t>(index)];
+    Vec3 parent_origin{};
+    if (bone.parent >= 0 && static_cast<std::size_t>(bone.parent) < skeleton.bones.size()) {
+        parent_origin = skeleton.bones[static_cast<std::size_t>(bone.parent)].origin;
+    }
+    return bone.origin - parent_origin;
+}
+
+
 std::string float_text(float value) { return json::number(value); }
 
 Vec3 world_translation(const Mat4 &matrix) {
@@ -652,21 +670,19 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     const BonePose &pose = eval[0].bones[static_cast<std::size_t>(selected)];
     const Bone &selected_bone = skeleton.bones[static_cast<std::size_t>(selected)];
     drag_spec_ = spec;              // release() 从这里取"这一次拖拽覆盖了哪个分量"（平移 / 旋转）
-    // ★ 票 18 实测、**登记为缺陷、本票没有改**：拖拽活在"解算后的局部平移"空间里 ★
+    // ★ 票 18（tech lead 裁决后）：拖拽的起点换算到**键空间** ★
     //
-    // 求值器的 BonePose::translate 是**解算后**的局部平移 = 资产的静置平移（Bone::origin）+ 键的位移；
-    // 而写回缝交出去的 GizmoTransform 是**VMD 键里的那三个数**（票 32 的算子契约："按你给的数字写"，
-    // 与 CLI 的 --translation 同源）。两者差的就是这根骨的静置平移 ⇒ 拖出来的键多带一份静置偏移。
-    // 实测（票 18，有截图）：在 センター 上沿 x 拖 100 像素（像素 723,489 -> 823,489，帧 518），
-    // 世界矩阵从 (1.0026, 7.65, -5.5129) 变成 (3.6477, 15.65, -5.5129) —— x 动了 2.6451（对），
-    // **y 同时跳了 +8**（正是 センター 的静置 y），画面因此整体上移出画框。
-    // 为什么本票**没有**在这里换算：换算会改动"拖拽写出来的那七个数的语义"，而 tests/test_16 的
-    // 用例序列（同一个像素连拖两次）是按现状钉的 —— 那不是本票可以动的批次（见票面的"边界"）。
-    // 换算**在 keypose op 里已经落地并被证过**（"摆好姿势打键"：写出来的键让那一帧的姿态**一点不变**，
-    // 见 docs/build/qt-gui.md §18.6）—— 需要一次裁决把这个换算搬进拖拽（或搬进算子/求值器的口径）。
-    // 旋转**不需要**换算：PMX 的骨没有静置旋转，未打键时的解算旋转就是单位四元数（实测），
-    // 所以 rotate 手柄的拖拽写出来的旋转是**对的**（本票的真窗口截图与逐位对账用的都是它）。
-    drag_start_ = GizmoTransform{pose.translate, pose.rotate};
+    // 两个空间差的就是这根骨的**静置平移**：
+    //   * 解算空间：求值器的 BonePose::translate = Bone::origin（静置）+ 键的位移；
+    //   * 键空间：VMD 键里的那三个数 —— 写回缝交出去的 GizmoTransform 被算子（票 32："按你给的数字写"，
+    //     与 CLI 的 --translation 同源）当成键空间的数。
+    // 不换算的症状（裁决的依据）：在 センター 上沿 x 拖 100 像素，世界 x 动了 2.6451（对）而 **y 跳了 +8**
+    //（正是 センター 的静置 y）—— "我往右拖，模型同时往上飘"，而"看见什么就得到什么"是这个闭环的**唯一理由**。
+    // 同一个换算在 keypose op 里已经落地并被证过（打完键那一帧姿态 bit 级不变，docs §18.6）；
+    // 它也只在这条路上做一次：缝交出去的永远是键空间的数，release() 不再换算。
+    // 旋转**不需要**换算：PMX 的骨没有静置旋转，未打键时的解算旋转就是单位四元数（实测）。
+    const Vec3 rest_translation = rest_local_translation(skeleton, static_cast<BoneIndex>(selected));
+    drag_start_ = GizmoTransform{pose.translate - rest_translation, pose.rotate};
     transform_ = drag_start_;
 
     drag_request_ = GizmoDragRequest{};
@@ -1155,7 +1171,11 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     const BonePose &pose = results[0].bones[static_cast<std::size_t>(bone)];
     const Bone &selected_bone = skeleton.bones[static_cast<std::size_t>(bone)];
     GizmoTransform key_space;
-    key_space.translate = pose.translate - selected_bone.origin;   // ★ 唯一的换算：解算空间 -> 键空间
+    // ★ 唯一的换算：解算空间 -> 键空间 ⇒ 减掉的必须是与求值器**同一份定义**的静置局部平移 ★
+    //（skeleton_evaluator.cpp 的 initial_translate = bone.origin - parent.origin；
+    // 用绝对 origin 当静置是错的：頭 的 origin=(0,17.1969,-0.1184) 而 initial=(0,0.8576,-0.0083)，
+    //  差 16.339 —— 实测踩过，姿态会整整跳 16.3 个单位）
+    key_space.translate = pose.translate - rest_local_translation(skeleton, bone);
     key_space.rotate = pose.rotate;                               // 旋转没有静置偏移（PMX 的骨没有静置旋转）
     result.transform = key_space;
     result.transform_sha256 = gizmo_transform_sha256(key_space);

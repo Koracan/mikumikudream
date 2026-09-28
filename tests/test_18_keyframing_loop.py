@@ -43,6 +43,7 @@ import hashlib
 import json
 import math
 import os
+import struct
 import subprocess
 import sys
 import unittest
@@ -61,6 +62,8 @@ CLI = os.path.join(ROOT, "build", "mmdm.exe")
 MOTION_FRAME = 518           # tok.vmd 里 センター 真的有键的那一帧（本文件用它当"看得见的那一帧"）
 POSE_FRAME = 517             # 前后都有键、**这一帧没有键** ⇒ "打键/删键"正好是一进一出
 BONE = "センター"
+HEAD_BONE = "頭"            # ★ 锚用的骨：父骨 首 离原点很远（静置局部平移 != 绝对 origin）★
+HEAD_PARENT = "首"
 MODEL = None
 MOTION = None
 
@@ -575,6 +578,167 @@ class WindowModeTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, text)
         self.assertIn("key widgets=13/13", text)
 
+
+# ---------------------------------------------------------------- ★ 键空间的锚（tech lead 的裁决条件 2）★
+
+def dump_bones_rest(names, tag):
+    """独立生产者：CLI 的 dump_bones 在**无动作**下给出的世界位置（= 静置姿态里的绝对位置）。"""
+    path = os.path.join(TMP, "%s.jsonl" % tag)
+    proc = run_cli("dump_bones", "--model", MODEL, "--start", "0", "--end", "0", "--output", path)
+    assert proc.returncode == 0, dump_text(proc)
+    out = {}
+    with open(path, "r", encoding="utf-8") as handle:
+        for line in handle:
+            record = json.loads(line)
+            if record.get("bone") in names:
+                m = record["m"]
+                out[record["bone"]] = (m[3], m[7], m[11])       # 行主序 Mat4：平移在第 4 列
+    for name in names:
+        assert name in out, "CLI 的 dump_bones 里没有 %s" % name
+    return out
+
+
+def vmd_bone_key(path, bone, frame):
+    """独立生产者：VMD 文件里那一条键的翻译分量（测试自己按格式解，不读实现的自述）。"""
+    with open(path, "rb") as handle:
+        data = handle.read()
+    offset = 50
+    count = struct.unpack_from("<I", data, offset)[0]
+    offset += 4
+    for _ in range(count):
+        raw = data[offset:offset + 15].split(b"\x00")[0]
+        name = None
+        for encoding in ("cp932", "utf-8"):
+            try:
+                name = raw.decode(encoding)
+                break
+            except UnicodeDecodeError:
+                continue
+        number = struct.unpack_from("<I", data, offset + 15)[0]
+        if name == bone and number == frame:
+            return struct.unpack_from("<3f", data, offset + 19)
+        offset += 111
+    return None
+
+
+class KeySpaceAnchorTest(unittest.TestCase):
+    """★ 票 18 的锚（tech lead 裁决条件 2）★：拖拽与 keypose 交出去的必须是**键空间**的数。
+
+    两个期望值来源都与实现无关：
+
+      * 静置：CLI 的 dump_bones 在**无动作**下给出的世界位置（独立生产者）；
+      * 作者的数：VMD 文件里那一条键的三个分量（本文件自己按格式解）。
+
+    骨头选**頭**：它的父骨 首 在静置时位于 (0, 16.339260, -0.109950)。所以"拿骨头的绝对 origin 当静置
+    平移"那种写法会整整差 16.339 个单位（实测：头往下跌 16.3，随后 test_16 里"同一个像素连拖两次"
+    的那两条立刻红）—— 这一组用例就是那条换算的锚：没有它们，"修好了"只是把像素重新钉到某一天的数上。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        global MODEL, MOTION
+        MODEL = require_miku()
+        MOTION = gt.require("tok.vmd")
+        os.makedirs(TMP, exist_ok=True)
+        # 手柄几何 —— 按压像素由**测试自己**按几何重算（抓 translate_x 线段的中点），不抄实现的输出
+        cls.probe_proc, cls.probe = gizmo_dump(
+            "space-geometry.json", ["pick:600,150", "hit:translate:640,150"],
+            frame=0, motion=False, model=MODEL)
+        assert cls.probe_proc.returncode == 0, dump_text(cls.probe_proc)
+        cls.hit = cls.probe["results"][1]["handle_hit"]
+        camera = cls.probe["camera"]
+        candidates = expected_candidates(cls.hit, camera["view"], camera["projection"], 1280, 800)
+        axis_x = [c for c in candidates if c["name"] == "translate_x"][0]
+        cls.press = (int(round((axis_x["a"][0] + axis_x["b"][0]) / 2.0)),
+                     int(round((axis_x["a"][1] + axis_x["b"][1]) / 2.0)))
+        cls.ops = ["pick:600,150",
+                   "grab:translate:world:axis:0:%d,%d:%d,%d"
+                   % (cls.press[0], cls.press[1], cls.press[0] + 100, cls.press[1])]
+        cls.proc, cls.dump = gizmo_dump("space-grab.json", cls.ops, frame=0, motion=False, model=MODEL)
+        cls.result = cls.dump["results"][1] if cls.dump else None
+
+    def test_a_translate_drag_moves_the_bone_along_its_axis_only(self):
+        """沿 x 拖 100 像素：骨头**只**沿 +x 走，量 = 100 像素对应的世界尺度，键里的数 = 那个位移。"""
+        self.assertEqual(self.proc.returncode, 0, dump_text(self.proc))
+        result = self.result
+        self.assertEqual(result["bone_name"], HEAD_BONE, "拖的不是测试点名的那根骨")
+        self.assertTrue(result["edit_request"]["has_translation"])
+        self.assertFalse(result["edit_request"]["has_rotation"], "translate 手柄不该写旋转")
+        before = [float(v) for v in result["bone_world_before"].split(",")]
+        after = [float(v) for v in result["bone_world_after"].split(",")]
+        dx, dy, dz = after[3] - before[3], after[7] - before[7], after[11] - before[11]
+        # ① 往右拖**不许**往上飘（多带一份静置偏移时，这一条就是红的那一条）
+        self.assertGreater(dx, 0.0, "往右拖却往 -x 走")
+        self.assertLess(abs(dy), 1e-3, "沿 x 拖 100 像素，y 却动了 %.6f（多带了一份静置）" % dy)
+        self.assertLess(abs(dz), 1e-3, "沿 x 拖 100 像素，z 却动了 %.6f（多带了一份静置）" % dz)
+        # ② 位移的量 == 像素位移对应的世界尺度（dump 的 camera 矩阵 + 枢轴自己算，不读实现常数）
+        camera = self.probe["camera"]
+        scale = world_per_pixel(camera["view"], camera["projection"], 800, self.hit["pivot"])
+        want = 100.0 * scale
+        self.assertAlmostEqual(dx, want, delta=0.02 * want,
+                               msg="位移 %.6f 与 100 像素对应的世界尺度 %.6f 不符" % (dx, want))
+        # ③ 键里的三个数 == 看见的位移（静止姿态上"相对静置的位移"就是它）
+        key = result["edit_request"]["transform"]["translate"]
+        for slot, (value, expected, name) in enumerate(zip(key, (dx, dy, dz), "xyz")):
+            self.assertAlmostEqual(value, expected, delta=1e-5,
+                                   msg="键里的 %s = %.6f 与看见的位移 %.6f 不符" % (name, value, expected))
+        # ④ 这一跑确实是在**静置**上（静置来自独立生产者 CLI 的 dump_bones）
+        rest = dump_bones_rest([HEAD_BONE, HEAD_PARENT], "space-rest")
+        for index, name in ((3, "x"), (7, "y"), (11, "z")):
+            self.assertAlmostEqual(before[index], rest[HEAD_BONE][{3: 0, 7: 1, 11: 2}[index]], delta=1e-5,
+                                   msg="拖之前的 %s 不是静置（测试挑错了帧/骨）" % name)
+
+    def test_keypose_in_the_rest_pose_writes_zero(self):
+        """静止姿态上打键 ⇒ 位移是 0 ⇒ 键里的三个数必须是 0（拿绝对 origin 当静置会写出 -16.339）。"""
+        proc, dump = gizmo_dump("space-keypose-rest.json",
+                                ["pick:600,150", "keypose:%s:0" % HEAD_BONE],
+                                frame=0, motion=False, model=MODEL)
+        self.assertEqual(proc.returncode, 0, dump_text(proc))
+        pick, key = dump["results"]
+        self.assertEqual(pick["bone_name"], HEAD_BONE)
+        self.assertEqual(key["edit"]["status"], "ok", key["edit"]["problem"])
+        for slot, name in enumerate("xyz"):
+            self.assertAlmostEqual(key["edit_request"]["transform"]["translate"][slot], 0.0, delta=1e-6,
+                                   msg="静止姿态上打键，键里的 %s 不是 0（换算用错了静置）" % name)
+        self.assertEqual(key["pose_before_sha256"], key["pose_after_sha256"], "打键改变了看见的姿态")
+        self.assertFalse(key["upload_changed"])
+        # 这一条不是空的：頭 的父骨离原点很远（独立生产者确认），写错空间会在这里露出 16.339
+        rest = dump_bones_rest([HEAD_BONE, HEAD_PARENT], "space-rest-pair")
+        self.assertGreater(abs(rest[HEAD_PARENT][1]), 10.0, "測試挑的骨太靠近原点，这一条会变成空断言")
+        self.assertGreater(abs(rest[HEAD_BONE][1] - rest[HEAD_PARENT][1]), 0.1)
+
+    def test_keypose_reproduces_the_authors_numbers(self):
+        """帧 518、センター：tok.vmd 在那里有作者的键 ⇒ keypose 必须把那三个数原样写回去。"""
+        authored = vmd_bone_key(MOTION, BONE, MOTION_FRAME)
+        self.assertIsNotNone(authored, "源动作里 %s 在帧 %d 上没有键" % (BONE, MOTION_FRAME))
+        proc, dump = gizmo_dump("space-keypose-authored.json",
+                                ["scrub:%d" % MOTION_FRAME, "keypose:%s:%d" % (BONE, MOTION_FRAME)],
+                                frame=MOTION_FRAME)
+        self.assertEqual(proc.returncode, 0, dump_text(proc))
+        scrub, key = dump["results"]
+        self.assertEqual(key["edit"]["status"], "ok", key["edit"]["problem"])
+        self.assertEqual(key["pose_before_sha256"], key["pose_after_sha256"], "打键改变了看见的姿态")
+        self.assertEqual(key["pose_after_sha256"], scrub["pose_after_sha256"])
+        written = key["edit_request"]["transform"]["translate"]
+        for slot, name in enumerate("xyz"):
+            self.assertAlmostEqual(written[slot], authored[slot], delta=1e-5,
+                                   msg="写回去的 %s = %.9g 与文件里作者的 %.9g 不符"
+                                       % (name, written[slot], authored[slot]))
+
+    def test_keypose_on_the_head_at_an_interpolated_frame_changes_nothing(self):
+        """帧 517、頭（源动作在这一帧没有键、父骨一直在动）：打完键那一帧的姿态一个 bit 都不许变。"""
+        proc, dump = gizmo_dump("space-keypose-head.json",
+                                ["scrub:%d" % POSE_FRAME, "keypose:%s:%d" % (HEAD_BONE, POSE_FRAME)],
+                                frame=POSE_FRAME)
+        self.assertEqual(proc.returncode, 0, dump_text(proc))
+        scrub, key = dump["results"]
+        self.assertEqual(key["bone_name"], HEAD_BONE)
+        self.assertEqual(key["edit"]["status"], "ok", key["edit"]["problem"])
+        self.assertEqual(key["pose_before_sha256"], key["pose_after_sha256"],
+                         "打键改变了你看得见的东西（键空间 vs 解算空间的换算错了）")
+        self.assertEqual(key["bone_world_before"], key["bone_world_after"])
+        self.assertEqual(key["pose_after_sha256"], scrub["pose_after_sha256"])
+        self.assertFalse(key["upload_changed"])
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
