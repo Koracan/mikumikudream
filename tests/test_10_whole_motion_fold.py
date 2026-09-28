@@ -874,5 +874,123 @@ class HarnessBatchHygieneTest(MmdmTestCase):
             self.assertTrue(target.startswith('"%WORK%\\'),
                             "输出落点不在 %%WORK%% 下（会把文件写进调用者目录）：%s" % target)
 
+
+
+# ---------------------------------------------------------------- 票 35：插入键的曲线规则（折叠这一侧）
+
+APPEND_CHAIN, APPEND_END = "parent,rotate_child", "long_name"
+DEFAULT_KEY_CURVES = ((20, 20, 107, 107), (20, 20, 107, 107), (20, 20, 107, 107), (20, 20, 107, 107))
+
+
+def bone_records_of(blob):
+    """骨段：[(名字, 帧, 111 字节原始记录)]（本文件独立解析，不用被测实现的任何东西）。"""
+    count = struct.unpack_from("<i", blob, 50)[0]
+    out = []
+    for index in range(count):
+        rec = blob[54 + index * 111:54 + (index + 1) * 111]
+        name = rec[:15].split(b"\x00", 1)[0].decode("cp932", "replace")
+        out.append((name, struct.unpack_from("<I", rec, 15)[0], rec))
+    return out
+
+
+def record_curves(rec):
+    """一条记录的 4 条曲线：每条 = (x1,y1,x2,y2)（64 字节块的滑窗布局，见 src/io/vmd_file.cpp）。"""
+    blk = rec[47:111]
+    return tuple(tuple(blk[c * 16:c * 16 + 16][k] for k in (0, 4, 8, 12)) for c in range(4))
+
+
+def canonical_curve_block(curves):
+    """规范插值块（src/io/vmd_file.cpp canonical_bone_interpolation_block 的布局，按文档重写一遍）。"""
+    (xx1, xy1, xx2, xy2), (yx1, yy1, yx2, yy2), (zx1, zy1, zx2, zy2), (rx1, ry1, rx2, ry2) = curves
+    rows = [[xx1, yx1, 0, 0, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2],
+            [yx1, zx1, rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0],
+            [zx1, rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0, 0],
+            [rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0, 0, 0]]
+    return bytes(v for row in rows for v in row)
+
+
+class InsertedLinkKeyCurvesTest(MmdmTestCase):
+    """★ 票 35 的牙口（折叠这一侧）★：折叠时**新插入的链节键**的曲线只有一份实现。
+
+    被测的那条规则：右邻（帧号 > f 里最小的）优先 → 左邻（帧号 < f 里最大的）→ MMD 默认
+    （线性 20,20,107,107）。它现在住在 eval/vmd_draft.h 的 inserted_key_curves，折叠的 write_link_key
+    与编辑的 fill_inserted_curves 都只调它 —— 所以改那条规则，**这一条用例与 test_32_motion_edit 的
+    对应用例必须一起红**。
+
+    期望值**不来自被测实现**：本文件按 VMD 的字节布局独立解析源文件与产物，再按上面那条规则自己算
+    一遍 64 字节块。样机 assets/fixtures/append-chain.vmd 正好把两档都逼出来：
+      * 親 在帧 0 与 20 有源键（两条的曲线**不同**）⇒ 帧 1..19 的新键取的是**右邻 親@20**；
+      * 回転付与子 一个源键都没有 ⇒ 新键取**默认**。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        super(InsertedLinkKeyCurvesTest, cls).setUpClass()
+        cls.model = os.path.join(FIXTURES, "append-chain.pmx")
+        cls.source = os.path.join(FIXTURES, "append-chain.vmd")
+
+    def test_the_python_layout_matches_the_frozen_golden_block(self):
+        """本文件重写的规范块布局先钉在票 25 的默认块上（20,20,107,107 那张 4x16 滑窗）。"""
+        golden = bytes([20, 20, 0, 0, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107,
+                        20, 20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0,
+                        20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0, 0,
+                        20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0, 0, 0])
+        self.assertEqual(canonical_curve_block(DEFAULT_KEY_CURVES), golden,
+                         "本文件的规范块布局与票 25 的黄金字节不一致")
+
+    def fold_whole_motion(self, tag):
+        graph = tmp_path(tag + ".ikgraph")
+        output = tmp_path(tag + ".vmd")
+        converted = run_mmdm("fk_to_ik", "--model", self.model, "--motion", self.source,
+                             "--chain", APPEND_CHAIN, "--end", APPEND_END, "--bindings", graph)
+        self.assertEqual(converted.returncode, 0, converted.stdout + converted.stderr)
+        marked = take_over(self.model, graph, "--motion", self.source, "--frames", "all")
+        self.assertEqual(marked.returncode, 0, marked.stdout + marked.stderr)
+        proc = collapse(self.model, self.source, output, "--bindings", graph)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        return output, proc
+
+    def test_an_inserted_link_key_takes_its_right_neighbours_curves(self):
+        output, proc = self.fold_whole_motion("t35-append")
+        source = bone_records_of(read_bytes(self.source))
+        product = bone_records_of(read_bytes(output))
+        source_keys = {(name, frame): rec for name, frame, rec in source}
+        # 判据不是空的：源里 親@0 与 親@20 的曲线必须**不同**（否则「右邻优先」这条规则测不出来）。
+        left_curves = record_curves(source_keys[("親", 0)])
+        right_curves = record_curves(source_keys[("親", 20)])
+        self.assertNotEqual(left_curves, right_curves, "亲@0 与 親@20 的曲线相同 ⇒ 这条判据抓不住右邻优先")
+        self.assertNotEqual(right_curves, DEFAULT_KEY_CURVES, "親@20 的曲线就是默认曲线 ⇒ 抓不住右邻优先")
+        checked = 0
+        for name, frame, rec in product:
+            if (name, frame) in source_keys:
+                continue                       # 源文件自己的记录：本用例不管（折叠会改它的旋转）
+            if name != "親":
+                continue
+            # 右邻 = 源里帧号 > frame 的最小者 = 親@20（帧 1..19 都有右邻，所以期望值全是它）
+            expected = canonical_curve_block(right_curves)
+            self.assertEqual(rec[47:111], expected,
+                             "親@%d 的新键没有取右邻（親@20）的曲线：%s" % (frame, proc.stdout[-400:]))
+            checked += 1
+        self.assertEqual(checked, 19, "親 的插入键应当正好是帧 1..19（实际 %d 条）" % checked)
+        print("T35 FOLD: 親 的 %d 条新键全部取了右邻 親@20 的曲线 %s" % (checked, right_curves))
+
+    def test_a_link_bone_with_no_source_keys_uses_the_default_curve(self):
+        output, _proc = self.fold_whole_motion("t35-append-default")
+        source = bone_records_of(read_bytes(self.source))
+        product = bone_records_of(read_bytes(output))
+        source_keys = {(name, frame) for name, frame, _rec in source}
+        expected = canonical_curve_block(DEFAULT_KEY_CURVES)
+        checked = 0
+        for name, frame, rec in product:
+            if name != "回転付与子":
+                continue
+            self.assertNotIn((name, frame), source_keys, "回転付与子 在源里居然有键？这份样机的前提不成立")
+            self.assertEqual(rec[47:111], expected,
+                             "回転付与子@%d 的默认曲线不对（它一条源键都没有 ⇒ 只能取默认）" % frame)
+            checked += 1
+        self.assertEqual(checked, 21, "回転付与子 的插入键应当正好是帧 0..20（实际 %d 条）" % checked)
+        print("T35 FOLD: 回転付与子 的 %d 条新键全部是默认曲线块" % checked)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -18,6 +18,8 @@
 #include "core/scene.h"
 #include "io/vmd_file.h"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <string>
@@ -74,6 +76,57 @@ struct VmdDraft {
 };
 
 io::VmdBezier to_vmd_curve(const InterpolationCurve& curve);
+
+// ---- 票 35：新插入的键的 4 条插值曲线从哪来（★ 这条规则的**唯一**实现 ★）----
+//
+// 一条曲线的 4 个量化字节 (x1,y1,x2,y2)；4 条通道按 VMD 的顺序 X, Y, Z, R（与 io::VmdBoneChannel、
+// core::BoneKeyframe 的 ix/iy/iz/irotation 是同一份约定）。为什么这里按**字节**而不是按某一侧的键类型走：
+// 两个调用点的键类型不同（折叠用 io::VmdBoneKey，编辑用 core::BoneKeyframe），但曲线是同一份 4×4 字节 ——
+// 把规则按字节写一次，两边就都只能走这一条路。
+constexpr std::size_t kCurveChannelCount = 4;    // X, Y, Z, R
+using KeyCurveBytes = std::array<std::uint8_t, 4>;
+using KeyCurves = std::array<KeyCurveBytes, kCurveChannelCount>;
+
+// MMD 新建关键帧时写的**线性**默认曲线（20,20,107,107）—— 这条规则里「没有邻居」那一档。
+// 为什么不直接靠 io::VmdBezier{} / InterpolationCurve{} 的成员初值：那两个初值是**类型**的默认值
+// （解析缺曲线的键时也要用），而「新插入的键的默认曲线」是**规则**的一部分 —— 只写一份，
+// 「改默认曲线」这件事才只有一个地方要改（票 35 的牙口就是它）。
+constexpr KeyCurves kDefaultInsertedKeyCurves = {{
+    {20, 20, 107, 107}, {20, 20, 107, 107}, {20, 20, 107, 107}, {20, 20, 107, 107}}};
+
+// 「没有邻居」的哨兵下标。
+constexpr std::size_t kNoInsertedCurveSource = static_cast<std::size_t>(-1);
+
+// ★ 新插入的键的 4 条插值曲线：**右邻优先** → 左邻 → kDefaultInsertedKeyCurves ★
+//
+// 右邻 = 帧号**大于** frame 的记录里帧号最小的那条；左邻 = 帧号**小于** frame 的记录里帧号最大的那条。
+// 为什么右邻优先：eval/motion_sampler.h 的「插值曲线归属」—— VMD 的插值曲线属于区间的**右端点**，
+// 所以新键要带的是「从 frame 到下一个键」那一段的曲线。
+// frame_at(i) / curves_at(i) 是「第 i 条已存在的记录」的最小视图（i < count）。
+// ★ 要改这条规则就在这个函数里改 ★ —— 两个调用点（collapse_operator.cpp 的 write_link_key、
+//   motion_edit.cpp 的 fill_inserted_curves）都只调它，改完**两边各自的用例都必须跟着红**。
+template <typename FrameAt, typename CurvesAt>
+KeyCurves inserted_key_curves(std::size_t count, FrameIndex frame, FrameAt frame_at, CurvesAt curves_at) {
+    std::size_t source = kNoInsertedCurveSource;
+    for (std::size_t i = 0; i < count; i++) {
+        const FrameIndex at = frame_at(i);
+        if (at > frame && (source == kNoInsertedCurveSource || at < frame_at(source))) source = i;
+    }
+    if (source == kNoInsertedCurveSource) {
+        for (std::size_t i = 0; i < count; i++) {
+            const FrameIndex at = frame_at(i);
+            if (at < frame && (source == kNoInsertedCurveSource || at > frame_at(source))) source = i;
+        }
+    }
+    if (source == kNoInsertedCurveSource) return kDefaultInsertedKeyCurves;
+    return curves_at(source);
+}
+
+// 类型胶水（**不是规则**）：把两个键类型的 4 条曲线读成/写成上面那份字节。
+KeyCurves curves_of_key(const io::VmdBoneKey& key);
+void set_curves(io::VmdBoneKey& key, const KeyCurves& curves);
+KeyCurves curves_of_key(const BoneKeyframe& key);
+void set_curves(BoneKeyframe& key, const KeyCurves& curves);
 
 // file_record < 0 的键怎么摆（只影响 draft_from_motion）。默认 = Grouped（= 搬走之前的旧行为）。
 enum class UnkeyedPlacement {

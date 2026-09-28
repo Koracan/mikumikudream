@@ -2,6 +2,8 @@
 // 那是两个入口（execute / invoke）的事，见 src/eval/motion_edit_operator.cpp。
 #include "eval/motion_edit.h"
 
+#include "eval/vmd_draft.h"   // 票 35：新插入键的曲线规则（inserted_key_curves）只有那一份实现
+
 #include "eval/math.h"
 #include "eval/motion_sampler.h"
 
@@ -42,27 +44,16 @@ std::vector<std::size_t> keys_at(const BoneTrack& track, FrameIndex frame) {
     return out;
 }
 
-// 新插的键的 4 条曲线：**右邻（帧号 > f 里最小的）优先，其次左邻（帧号 < f 里最大的），都没有就用默认**
-// （20,20,107,107 = 线性）。与 collapse_operator.cpp 的 write_link_key 是**同一条规则**：
-// eval/motion_sampler.h 的「插值曲线归属」说清了为什么——VMD 的曲线属于区间的**右端点**，
-// 所以新键要带的是「从 f 到下一个键」那一段的曲线。
+// 新插的键的 4 条曲线：★ 票 35：这条规则的**唯一**实现 ★ —— eval/vmd_draft.h 的 inserted_key_curves
+// （右邻优先 → 左邻 → MMD 默认）。为什么右邻优先：eval/motion_sampler.h 的「插值曲线归属」——
+// VMD 的曲线属于区间的**右端点**，所以新键要带的是「从 f 到下一个键」那一段的曲线。
+// 这个函数现在只是**转发**（与 collapse_operator.cpp 的 write_link_key 走同一个函数）：要改规则去那里改，
+// 两个调用点的用例会一起跟着红。
 void fill_inserted_curves(BoneKeyframe& key, const BoneTrack& track, FrameIndex frame) {
-    const BoneKeyframe* right = nullptr;
-    const BoneKeyframe* left = nullptr;
-    for (const BoneKeyframe& candidate : track.keyframes) {
-        if (candidate.frame > frame && (right == nullptr || candidate.frame < right->frame)) right = &candidate;
-    }
-    if (right == nullptr) {
-        for (const BoneKeyframe& candidate : track.keyframes) {
-            if (candidate.frame < frame && (left == nullptr || candidate.frame > left->frame)) left = &candidate;
-        }
-    }
-    const BoneKeyframe* source = right != nullptr ? right : left;
-    if (source == nullptr) return;   // 默认曲线（InterpolationCurve 的初值就是线性）
-    key.ix = source->ix;
-    key.iy = source->iy;
-    key.iz = source->iz;
-    key.irotation = source->irotation;
+    set_curves(key, inserted_key_curves(
+                        track.keyframes.size(), frame,
+                        [&](std::size_t i) { return track.keyframes[i].frame; },
+                        [&](std::size_t i) { return curves_of_key(track.keyframes[i]); }));
 }
 
 bool same_vec3(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }

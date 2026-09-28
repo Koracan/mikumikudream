@@ -203,8 +203,8 @@ bool is_unit_quat(const Quat& q) {
 }
 
 // 在组里写下 frame 处的键：**只换旋转**（平移与 64 字节插值块原样保留 —— 源动作里那些字节没有理由被我们动）；
-// 该帧本来没有键就插一个（平移取该帧的**采样值**，插值曲线取**右邻键**的那条 —— motion_sampler.h 的
-// 「插值曲线归属」说清了一件事：VMD 的曲线属于区间的**右端点**，所以新键要带的是「从 f 到下一个键」那一段）。
+// 该帧本来没有键就插一个（平移取该帧的**采样值**；插值曲线见下面那一行 —— ★ 规则的唯一实现在
+// eval/vmd_draft.h 的 inserted_key_curves ★，与 motion_edit.cpp 的 fill_inserted_curves 是同一份）。
 // 返回 true = 新插了一个键，false = 改的是已有的键。
 bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation, const Vec3& sampled_translate) {
     for (DraftBoneKey& entry : group.keys) {
@@ -229,25 +229,12 @@ bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation,
     key.rotation[1] = rotation.y;
     key.rotation[2] = rotation.z;
     key.rotation[3] = rotation.w;
-    // 曲线：右邻（帧号 > f 里最小的）优先，其次左邻（帧号 < f 里最大的），都没有就用默认曲线。
-    const io::VmdBoneKey* source = nullptr;
-    for (const DraftBoneKey& candidate : group.keys) {
-        if (static_cast<FrameIndex>(candidate.key.frame) > frame &&
-            (source == nullptr || candidate.key.frame < source->frame)) {
-            source = &candidate.key;
-        }
-    }
-    if (source == nullptr) {
-        for (const DraftBoneKey& candidate : group.keys) {
-            if (static_cast<FrameIndex>(candidate.key.frame) < frame &&
-                (source == nullptr || candidate.key.frame > source->frame)) {
-                source = &candidate.key;
-            }
-        }
-    }
-    for (int channel = 0; channel < 4; channel++) {
-        key.curve[channel] = source != nullptr ? source->curve[channel] : io::VmdBezier{};
-    }
+    // 曲线：★ 票 35：这条规则的**唯一**实现 ★ —— eval/vmd_draft.h 的 inserted_key_curves
+    // （右邻优先 → 左邻 → MMD 默认；为什么右邻优先见那里的注释）。要改规则就去那里改。
+    set_curves(key, inserted_key_curves(
+                         group.keys.size(), frame,
+                         [&](std::size_t i) { return static_cast<FrameIndex>(group.keys[i].key.frame); },
+                         [&](std::size_t i) { return curves_of_key(group.keys[i].key); }));
     std::size_t at = group.keys.size();
     for (std::size_t i = 0; i < group.keys.size(); i++) {
         if (static_cast<FrameIndex>(group.keys[i].key.frame) > frame) {

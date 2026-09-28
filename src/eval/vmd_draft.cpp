@@ -91,6 +91,43 @@ io::VmdBezier to_vmd_curve(const InterpolationCurve& curve) {
     return out;
 }
 
+// ---- 票 35：曲线规则的**类型胶水**（规则本身在 vmd_draft.h 的 inserted_key_curves）----
+KeyCurves curves_of_key(const io::VmdBoneKey& key) {
+    KeyCurves out{};
+    for (std::size_t channel = 0; channel < kCurveChannelCount; channel++) {
+        out[channel] = KeyCurveBytes{key.curve[channel].x1, key.curve[channel].y1, key.curve[channel].x2,
+                                     key.curve[channel].y2};
+    }
+    return out;
+}
+
+void set_curves(io::VmdBoneKey& key, const KeyCurves& curves) {
+    for (std::size_t channel = 0; channel < kCurveChannelCount; channel++) {
+        key.curve[channel] = io::VmdBezier{curves[channel][0], curves[channel][1], curves[channel][2],
+                                           curves[channel][3]};
+    }
+}
+
+KeyCurves curves_of_key(const BoneKeyframe& key) {
+    const InterpolationCurve* channels[kCurveChannelCount] = {&key.ix, &key.iy, &key.iz, &key.irotation};
+    KeyCurves out{};
+    for (std::size_t channel = 0; channel < kCurveChannelCount; channel++) {
+        const InterpolationCurve& curve = *channels[channel];
+        out[channel] = KeyCurveBytes{curve.x1, curve.y1, curve.x2, curve.y2};
+    }
+    return out;
+}
+
+void set_curves(BoneKeyframe& key, const KeyCurves& curves) {
+    InterpolationCurve* channels[kCurveChannelCount] = {&key.ix, &key.iy, &key.iz, &key.irotation};
+    for (std::size_t channel = 0; channel < kCurveChannelCount; channel++) {
+        channels[channel]->x1 = curves[channel][0];
+        channels[channel]->y1 = curves[channel][1];
+        channels[channel]->x2 = curves[channel][2];
+        channels[channel]->y2 = curves[channel][3];
+    }
+}
+
 namespace {
 
 // 一条内部键 → 一条写侧草稿键（票 25：重建不出来的原字节原样带出去）。
