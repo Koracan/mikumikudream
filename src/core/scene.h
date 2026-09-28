@@ -369,7 +369,10 @@ struct IkKeyframe {                        // VMD 的 IK 开关段（表示枠�
     bool enabled = true;
 };
 
-// 一条轨道 = 一个骨骼名/形态名 + 该名下的关键帧序列（按帧号升序）。
+// 一条轨道 = 一个骨骼名/形态名 + 该名下的关键帧序列。
+// **顺序 = 源文件里的原始出现顺序**（票 23）：VMD 只是交换格式，「无损兼容」承诺不重排序，
+// 所以同一条轨道内不与帧号顺序一致的那些键（以及两条轨道在同一帧各有键时的轨道先后）都原样保留。
+// 求值**不依赖**这个顺序：src/eval/motion_sampler.cpp 的 locate_span 按帧号定位区间（票 12 钉的）。
 struct BoneTrack {
     std::string bone_name;
     std::vector<BoneKeyframe> keyframes;
@@ -390,6 +393,9 @@ struct Motion {
     std::vector<BoneTrack> bone_tracks;
     std::vector<MorphTrack> morph_tracks;
     std::vector<IkTrack> ik_tracks;
+    // 相机轨属场景（CONTEXT.md「场景」），这里是一个扁平序列：**按文件里的原始出现顺序**（票 23）。
+    // 真实 MMD 产物 .dsh/ground/collect2/cam-authored.vmd 的键在文件里就是 0,15,7,26,30（不升序）。
+    // 采样同样按帧号定位（sample_camera → locate_span），与顺序无关。
     std::vector<CameraKeyframe> camera_keyframes;
 
     bool empty() const {
