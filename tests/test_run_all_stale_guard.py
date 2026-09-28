@@ -15,6 +15,7 @@
 并真的跑那个假用例；exe 新 -> 不用开关也跑。
 因为复制的是**当次**的 run_all.py，把守卫从 run_all.py 里删掉/削弱，这个用例就会红。
 """
+import json
 import os
 import shutil
 import subprocess
@@ -93,12 +94,35 @@ def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None,
     return repo, exe
 
 
-def run_fake(repo, exe, *extra):
+def run_fake(repo, exe, *extra, **kwargs):
+    env = dict(os.environ)
+    env.update(kwargs.get("env") or {})
     return subprocess.run([PYTHON, os.path.join(repo, "tests", "run_all.py"),
                            "--mmdm", exe, *extra],
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=300, cwd=repo)
+                          timeout=300, cwd=repo, env=env)
 
+
+FAKE_NINJA = os.path.join(HERE, "fake_ninja_for_tests", "fake_ninja.py")
+
+
+def fake_ninja_env(repo, targets, deps=None):
+    """在假仓库里摆一张"构建图" + 一个假的 ninja（.cmd 包一层 python 替身），返回子进程环境。
+
+    targets=None ⇒ **不写图**（图读不到 = 构建图不可用那条路径）。
+    为什么用 .cmd 包一层：守卫按"可执行文件路径"调 ninja（$MMDM_NINJA），Windows 上直接 exec 一个 .py
+    不可靠；.cmd 是 CreateProcess 认的形态（与 tools\\*.bat 同一条路）。
+    """
+    build = os.path.join(repo, "build")
+    os.makedirs(build, exist_ok=True)
+    graph = os.path.join(build, "fake-graph.json")
+    if targets is not None:
+        with open(graph, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump({"targets": targets, "deps": deps or {}}, handle, ensure_ascii=False, indent=2)
+    wrapper = os.path.join(build, "fake-ninja.cmd")
+    with open(wrapper, "w", encoding="utf-8", newline="\r\n") as handle:
+        handle.write("@echo off\r\n\"%s\" \"%s\" %%*\r\n" % (PYTHON, FAKE_NINJA))
+    return {"MMDM_NINJA": wrapper, "FAKE_NINJA_GRAPH": graph}
 
 class StaleBinaryGuardTest(unittest.TestCase):
     @classmethod
@@ -245,5 +269,192 @@ class StaleBinaryGuardTest(unittest.TestCase):
         self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
 
 
+
+
+class PerBinaryStaleGuardTest(unittest.TestCase):
+    """★ 票 22 ★ 陈旧判定**按二进制**分别算：合成树 + 假 ninja（不依赖本机有没有 Qt / ninja）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP, exist_ok=True)
+        cls.now = 1700000000.0
+        cls.old = cls.now - 3600.0
+        cls.newer = cls.now + 120.0
+
+    def _repo_with_gui_source(self, name):
+        """一棵"没装 Qt"形状的树：src/main.cpp（旧）+ src/gui/main.cpp（新）+ build/mmdm.exe（现在）。"""
+        repo, exe = build_fake_repo(name, exe_mtime=self.now, newest_src_mtime=self.old)
+        gui = os.path.join(repo, "src", "gui", "main.cpp")
+        os.makedirs(os.path.dirname(gui), exist_ok=True)
+        with open(gui, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("// 只有 mmdm_gui.exe 会吃它\n")
+        os.utime(gui, (self.newer, self.newer))
+        return repo, exe, gui
+
+    def test_a_gui_only_source_does_not_stale_the_cli_binary(self):
+        """★ 主正例（票 22 的假红）★ src/gui/main.cpp 比 mmdm.exe 新，但**没有二进制消费它**
+        （Qt 没装 ⇒ build/mmdm_gui.exe 不存在）⇒ 不许判陈旧 ⇒ rc=0 且用例真的跑。"""
+        repo, exe, _gui = self._repo_with_gui_source("gui-not-consumed")
+        env = fake_ninja_env(repo, {"mmdm.exe": ["../src/main.cpp"]})
+        proc = run_fake(repo, exe, env=env)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
+        self.assertIn("构建图", proc.stdout, "这条必须是**问过构建图**才通过的，不是撞运气")
+        self.assertNotIn("拒绝在陈旧二进制上跑测试", proc.stdout + proc.stderr)
+        self.assertIn("Ran 1 test", proc.stdout)
+
+    def test_the_same_source_is_stale_once_a_gui_binary_exists(self):
+        """★ 盲区反证 ★ 同一个 src/gui/main.cpp：一旦 build/mmdm_gui.exe 存在 ⇒ **必须红**
+        （否则我们只是把假红换成了"拿旧 GUI 二进制跑出假绿"）。删掉它又回到绿。"""
+        repo, exe, _gui = self._repo_with_gui_source("gui-consumed")
+        gui_exe = os.path.join(repo, "build", "mmdm_gui.exe")
+        with open(gui_exe, "wb") as handle:
+            handle.write(b"not a real exe; the guard never runs it\n")
+        os.utime(gui_exe, (self.now, self.now))
+        env = fake_ninja_env(repo, {"mmdm.exe": ["../src/main.cpp"],
+                                    "mmdm_gui.exe": ["../src/gui/main.cpp"]})
+        proc = run_fake(repo, exe, env=env)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("拒绝在陈旧二进制上跑测试", blob)
+        self.assertIn("mmdm_gui.exe", blob)
+        self.assertIn("main.cpp", blob)
+        self.assertNotIn("Ran 1 test", blob, "拒绝运行就必须一行用例都没跑（假绿的唯一形态）")
+        os.remove(gui_exe)
+        proc = run_fake(repo, exe, env=env)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("Ran 1 test", proc.stdout)
+
+    def test_headers_count_as_inputs_via_the_depfile(self):
+        """★ 盲区反证 ★ `-t inputs` **看不见头文件**（它只走 build.ninja 声明过的边）：
+        头的归属靠 `-t deps`（depfile）。被 depfile 指到的头 ⇒ 红；没有任何 obj 依赖的头 ⇒ 不红。"""
+        repo, exe = build_fake_repo("headers", exe_mtime=self.now, newest_src_mtime=self.old)
+        head = os.path.join(repo, "src", "core", "scene.h")
+        os.makedirs(os.path.dirname(head), exist_ok=True)
+        with open(head, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("// 被 main.cpp.obj 的 depfile 指着\n")
+        os.utime(head, (self.newer, self.newer))
+        obj = "src/CMakeFiles/mmdm.dir/main.cpp.obj"
+        env = fake_ninja_env(repo, {"mmdm.exe": ["../src/main.cpp", obj]},
+                             deps={obj: ["../src/core/scene.h"]})
+        proc = run_fake(repo, exe, env=env)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("scene.h", blob)
+        # 反面：同一个目录里另一个头**没有**出现在任何 depfile 里 ⇒ 不许判陈旧（否则谁都能卡住入口）
+        lonely = os.path.join(repo, "src", "core", "lonely.h")
+        with open(lonely, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("// 没有任何 obj 依赖它（死文件）\n")
+        os.utime(lonely, (self.newer + 60.0, self.newer + 60.0))
+        os.utime(exe, (self.newer + 300.0, self.newer + 300.0))
+        proc = run_fake(repo, exe, env=env)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
+
+    def test_an_unavailable_build_graph_falls_back_conservatively_and_says_so(self):
+        """★ 保守回退 ★ 构建图读不到（build.ninja 被改名 / 没装 ninja）⇒ **保守判定**：
+        src/ 下非文档文件全算输入 ⇒ 这里必然红，而且**必须打印它试过什么**。"""
+        repo, exe, _gui = self._repo_with_gui_source("graph-unavailable")
+        env = fake_ninja_env(repo, None)          # targets=None ⇒ 不写图 ⇒ 替身报"加载失败"
+        proc = run_fake(repo, exe, env=env)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("拒绝在陈旧二进制上跑测试", blob)
+        self.assertIn("构建图", blob)
+        self.assertIn("保守", blob)
+        self.assertIn("试过", blob)
+        self.assertIn("fake-ninja", blob, "要说清它试过的**是哪条命令**")
+
+    def test_a_broken_graph_does_not_block_a_tree_that_is_actually_fresh(self):
+        """反面：构建图读不到、而且**没有任何 src 文件比 exe 新** ⇒ 不拦（保守 ≠ 一律拦）；
+        但理由必须**明说**是保守判定，不许冒充"确认不新鲜"。"""
+        repo, exe = build_fake_repo("graph-unavailable-fresh", exe_mtime=self.now,
+                                    newest_src_mtime=self.old)
+        env = fake_ninja_env(repo, None)
+        proc = run_fake(repo, exe, env=env)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
+        self.assertIn("保守", proc.stdout)
+        self.assertIn("Ran 1 test", proc.stdout)
+
+
+
+    def test_a_silent_empty_depfile_is_not_taken_for_ok(self):
+        """★ 盲区反证（实测踩到过）★ @BT@build/.ninja_deps@BT@ 不在时 @BT@ninja -t deps@BT@ **rc=0 但一行都没有**
+        （不是报错）⇒「头文件归谁」这时未知 ⇒ 必须退成保守（宁可拦），不许冒充「确认不新鲜」。"""
+        repo, exe, _gui = self._repo_with_gui_source("silent-empty-deps")
+        obj = "src/CMakeFiles/mmdm.dir/main.cpp.obj"
+        env = fake_ninja_env(repo, {"mmdm.exe": ["../src/main.cpp", obj]})   # 没有 deps 段 ⇒ -t deps 空
+        proc = run_fake(repo, exe, env=env)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("拒绝在陈旧二进制上跑测试", blob)
+        self.assertIn("保守", blob)
+        self.assertIn("头文件归", blob, "要说清为什么退成保守，别默默放过")
+
+class RealBuildGraphTest(unittest.TestCase):
+    """真仓库上的两件事：① 构建图把源/头**按二进制**分对；② census（后缀 + **目录**）逼人做决定。"""
+
+    def test_the_real_graph_attributes_sources_and_headers_per_binary(self):
+        """★ 不 skip ★ 有构建图就核对它（含 depfile 的头）；没有就核对"保守回退"的形态。"""
+        src = os.path.join(ROOT, "src")
+        graph = run_all.BuildGraph(os.path.join(ROOT, "build"))
+        status, nodes, note = graph.inputs_for("mmdm.exe")
+        if status != "ok":
+            # 本机没有可用构建图：如实登记"退化成保守"，并断言它**说清了自己试过什么**
+            self.assertIn(status, ("unavailable", "unknown-target"), note)
+            self.assertTrue(graph.ninja_tried or graph.tried, "至少要记账它试过什么")
+            _stale, _reason, detail = run_all.check_stale_binary(
+                os.path.join(ROOT, "build", "mmdm.exe"), src, os.path.join(ROOT, "build"), graph=graph)
+            self.assertTrue(detail["binaries"])
+            self.assertTrue(all(check["mode"] == "conservative" for check in detail["binaries"]),
+                            "构建图拿不到时必须保守，而不是当成'确认不新鲜'")
+            return
+
+        def has(suffix):
+            wanted = os.path.normcase(os.path.join(ROOT, suffix))
+            return any(os.path.normcase(os.path.normpath(path)) == wanted for path in nodes)
+
+        self.assertTrue(has(os.path.join("src", "cli", "main.cpp")), note)
+        self.assertTrue(has(os.path.join("src", "core", "scene.h")),
+                        "-t inputs 看不见头：头必须从 -t deps 补进来（%s）" % note)
+        self.assertFalse(has(os.path.join("src", "gui", "main.cpp")),
+                         "Qt 没装 ⇒ src/gui 不属于 mmdm.exe（这正是票 22 的假红）")
+
+    def test_directory_census_forces_a_decision(self):
+        """★ census（票 22：从后缀扩到**目录**）★ src/ 下出现没归类的目录 ⇒ 红；
+        登记表还要与**构建图**对得上（不多不少）。"""
+        src = os.path.join(ROOT, "src")
+        on_disk = {name for name in os.listdir(src) if os.path.isdir(os.path.join(src, name))}
+        known = set(run_all.SOURCE_DIR_OWNERS)
+        self.assertEqual(sorted(on_disk - known), [],
+                         "src/ 下出现了没归类的目录：到 tests/run_all.py 的 SOURCE_DIR_OWNERS 里做决定")
+        self.assertEqual(sorted(known - on_disk), [], "登记表里有已经不存在的目录：删掉它")
+        build_dir = os.path.join(ROOT, "build")
+        graph = run_all.BuildGraph(build_dir)
+        checked, unknown = [], []
+        if os.path.isdir(build_dir):
+            for name in sorted(os.listdir(build_dir)):
+                if not name.lower().endswith(".exe"):
+                    continue
+                status, nodes, note = graph.inputs_for(name)
+                if status != "ok":
+                    unknown.append("%s（%s：%s）" % (name, status, note))
+                    continue
+                dirs = {os.path.relpath(path, src).split(os.sep)[0] for path in nodes
+                        if run_all.is_under(path, src) and os.path.isfile(path)
+                        and not run_all.is_documentation(path)}
+                expected = {directory for directory, owners in run_all.SOURCE_DIR_OWNERS.items()
+                            if name in owners}
+                self.assertEqual(dirs, expected,
+                                 "%s 的构建图与 SOURCE_DIR_OWNERS 对不上（图=%s 登记=%s）"
+                                 % (name, sorted(dirs), sorted(expected)))
+                checked.append(name)
+        if checked:
+            self.assertIn("mmdm.exe", checked, "至少 mmdm.exe 要在图里被比过，否则这条 census 是空的")
+        else:
+            # 没有可用构建图：目录登记那两半仍然有效（上面已断言），交叉核对如实登记"没比"
+            self.assertTrue(graph.tried or graph.ninja_tried,
+                            "没有可用构建图时至少要记账它试过什么：%s" % unknown)
 if __name__ == "__main__":
     unittest.main(verbosity=2)
