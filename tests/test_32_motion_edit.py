@@ -52,6 +52,8 @@ WORK = os.path.join(ROOT, "build", "t32_motion_edit")
 SIGNATURE = b"Vocaloid Motion Data 0002" + b"\x00" * 5
 HEADER = 30 + 20
 BONE_STRIDE = 111          # 15 名字 + 4 帧 + 12 平移 + 16 旋转 + 64 插值
+# MMD 新建关键帧的**线性**默认曲线（票 35：inserted_key_curves 的「没有邻居」那一档）。
+DEFAULT_CURVES = ((20, 20, 107, 107), (20, 20, 107, 107), (20, 20, 107, 107), (20, 20, 107, 107))
 MORPH_STRIDE = 23
 CAMERA_STRIDE = 61
 LIGHT_STRIDE = 28
@@ -220,6 +222,68 @@ class FixtureRecordScriptTest(unittest.TestCase):
         self.assertEqual(got, expected, "替换只能改被点名的 16 字节（名字段与 64 字节插值块必须原样）")
         # 显式再钉一次：64 字节块与原来逐字节相同（它不是规范块）
         self.assertEqual(got[offset + 47:offset + 111], self.blob[offset + 47:offset + 111])
+
+    def test_a_key_inserted_into_a_track_with_no_keys_uses_the_default_curve(self):
+        """★ 票 35 的牙口（编辑这一侧，第一档）★：一条源键都没有的轨 ⇒ 新键取**默认曲线**（20,20,107,107）。
+
+        期望值不来自被测实现：默认块按 src/io/vmd_file.cpp 的 canonical 布局在本文件里重写一遍
+        （canonical_block(DEFAULT_CURVES)，布局本身另有黄金字节自检）。
+        """
+        work = ensure_work()
+        out = os.path.join(work, "fixture-insert-default.vmd")
+        if os.path.exists(out):
+            os.remove(out)
+        # 左足 在这份样机的动作里一条键都没有（只有 左足ＩＫ 有）⇒ 新键没有任何邻居。
+        self.assertEqual([r for r in self.records if r[0].decode("cp932", "replace") == "左足"], [],
+                         "这份样机的 左足 居然有键 ⇒ 它不是「没有邻居」那个档")
+        proc = run_mmdm("motion_set_key", "--model", self.model, "--motion", self.source,
+                        "--bone", "左足", "--frame", "15", "--rotation", "0,0,0,1", "--output", out)
+        self.assertEqual(proc.returncode, 0, output_text(proc))
+        got = read_bytes(out)
+        bones_end = HEADER + 4 + BONE_STRIDE * len(self.records)
+        expected_record = record_bytes("左足", 15, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0),
+                                       canonical_block(DEFAULT_CURVES))
+        expected = with_bone_count(self.blob[:bones_end] + expected_record + self.blob[bones_end:],
+                                   len(self.records) + 1)
+        self.assertEqual(got, expected,
+                         "没有邻居的新键没有取默认曲线（左足@15 落在骨段末尾）")
+
+    def test_a_key_inserted_after_the_last_key_takes_the_left_neighbour(self):
+        """★ 票 35 的牙口（编辑这一侧，第二档）★：没有右邻 ⇒ 取**左邻**的曲线。
+
+        手工样机：给 左つま先 补一条帧 40 的记录（源文件的字节 + 一条记录，计数 +1）⇒ max_frame = 40
+        而 左足ＩＫ 的最后一条键在 30 ⇒ 往帧 35 插的新键**没有右邻**（左邻 = 帧 30，它的曲线不是默认）。
+        """
+        work = ensure_work()
+        hand = os.path.join(work, "left-neighbour.vmd")
+        bones_end = HEADER + 4 + BONE_STRIDE * len(self.records)
+        extra = record_bytes("左つま先", 40, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0),
+                             canonical_block(DEFAULT_CURVES))
+        hand_blob = with_bone_count(self.blob[:bones_end] + extra + self.blob[bones_end:], len(self.records) + 1)
+        with open(hand, "wb") as handle:
+            handle.write(hand_blob)
+        last = self.records[1]
+        self.assertEqual(last[1], 30, "左足ＩＫ 的最后一条键不在帧 30 ⇒ 这份样机的前提变了")
+        left_block = last[2][47:111]
+        self.assertNotEqual(curve_fields(left_block), DEFAULT_CURVES,
+                            "帧 30 的曲线就是默认曲线 ⇒ 这条判据抓不住「取左邻」")
+        # 平移显式给（取样机的 float32 值）⇒ 这个用例只考**曲线**，不把求值器也拖进来。
+        translation = struct.unpack_from("<3f", last[2], 19)
+        out = os.path.join(work, "left-neighbour-out.vmd")
+        if os.path.exists(out):
+            os.remove(out)
+        proc = run_mmdm("motion_set_key", "--model", self.model, "--motion", hand,
+                        "--bone", self.bone, "--frame", "35",
+                        "--translation", ",".join(repr(v) for v in translation),
+                        "--rotation", "0,0,0,1", "--output", out)
+        self.assertEqual(proc.returncode, 0, output_text(proc))
+        got = read_bytes(out)
+        expected_record = record_bytes(self.bone, 35, translation, (0.0, 0.0, 0.0, 1.0),
+                                       canonical_block(curve_fields(left_block)))
+        # 槽位：同轨的帧 30 那条之后（左邻 = prev），也就是 左つま先@40 那条之前 ⇒ 偏移 = 骨段末尾。
+        expected = with_bone_count(hand_blob[:bones_end] + expected_record + hand_blob[bones_end:],
+                                   len(self.records) + 2)
+        self.assertEqual(got, expected, "没有右邻的新键没有取左邻（帧 30）的曲线，或槽位不对")
 
     def test_delete_removes_exactly_that_record(self):
         work = ensure_work()
