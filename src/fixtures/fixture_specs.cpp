@@ -13,6 +13,7 @@
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <filesystem>
@@ -1029,10 +1030,452 @@ Fixture make_pmx21_soft_body() {
     return f;
 }
 
+// ============================================================================================
+// 下一轮真值采集用的样机（票 C3 / C5 / 14 / 16 的资源准备）
+//
+// 这些条目**追加在末尾**：make_malformed() 用 fixtures[3] / fixtures[6] 定位 single-leg-ik 与
+// pmx21-soft-body 的字节，所以新条目绝不能插到它们前面（否则畸变样本的 observed 字符串会变，
+// 而那是被 manifest 钉住的）。
+//
+// 共同纪律：
+//   * 每一份都带 >= 1 个形态 + 一个 表情 表示枠（plan §20：真实 MMD 9.32 的硬要求）；
+//   * 新样机的 VMD **不带**相机轨、也**不带** IK 轨 —— 真实 MMD 产出的 tok.vmd 的 IK 段是 0 帧，
+//     而旧样机给「被动画的骨」顺手写的 IK 轨是惰性的（票 19 已记账，属于将来要清理的）；
+//     新样机不重复那个形状；唯一需要 IK 轨的是票 16 的两份 ik-toggle-*；
+//   * 动作**逐帧稠密**（见 make_dense_* 的注释）：让插值不参与求值，判别力落在语义上。
+// ============================================================================================
+
+namespace {
+
+// 逐帧稠密平移动作：第 f 帧的平移 = step * f（f = 0..last_frame），旋转保持单位四元数。
+// 为什么**逐帧**都要有键：MMD 与我们的插值只在「两个键之间」分歧（plan §17 里 saba 的有效条件
+// 就是「插值不参与求值」）。每一帧都落在键上时插值根本不参与 ⇒ 几种实现之间的差别只剩
+// 「付与 / 物理 / 蒙皮语义」本身，采到的真值才有判决力。
+io::VmdFile make_dense_translation_motion(const std::string& model_name, const std::string& bone,
+                                          std::uint32_t last_frame, float sx, float sy, float sz) {
+    io::VmdFile vmd;
+    vmd.version = 2;
+    vmd.model_name = model_name;
+    for (std::uint32_t frame = 0; frame <= last_frame; ++frame) {
+        io::VmdBoneKey key = bone_key(bone, frame, sx * float(frame), sy * float(frame), sz * float(frame));
+        for (int c = 0; c < 4; ++c) key.curve[c] = curve(20, 20, 107, 107);
+        vmd.bone_keys.push_back(key);
+    }
+    return vmd;
+}
+
+// 逐帧稠密旋转动作：绕 Z 轴，第 f 帧的角度 = degrees_per_frame * f（角度制）。
+io::VmdFile make_dense_z_rotation_motion(const std::string& model_name, const std::string& bone,
+                                         std::uint32_t last_frame, float degrees_per_frame) {
+    io::VmdFile vmd;
+    vmd.version = 2;
+    vmd.model_name = model_name;
+    for (std::uint32_t frame = 0; frame <= last_frame; ++frame) {
+        const float half = 3.14159265358979323846f / 180.0f * degrees_per_frame * float(frame) * 0.5f;
+        io::VmdBoneKey key = bone_key(bone, frame, 0.0f, 0.0f, 0.0f);
+        key.rotation[2] = std::sin(half);
+        key.rotation[3] = std::cos(half);
+        for (int c = 0; c < 4; ++c) key.curve[c] = curve(20, 20, 107, 107);
+        vmd.bone_keys.push_back(key);
+    }
+    return vmd;
+}
+
+// 单摆两个变体共用的 PMX：同一组骨 / 刚体 / 顶点 / 形态 / 表示枠，
+// 唯一差别是**有没有那个 P2P 关节**（由调用方决定）。
+//
+// 与既有的 single-joint-pendulum 相比刻意改了两件事 —— 那正是缺口 5 要分离的变量：
+//   1. **静置支点**：既有样机的动作在动 支点（帧 40 平移 (0,-1,0.5) 且旋转 30°），
+//      于是「锚点在动」与「摆有没有摆起来」混在一起；本样机的 支点 只有帧 0 一个单位键。
+//   2. **初始角已知且极端**：棒 的静置原点在 (0.5, 1.0, 0)、支点在 (0, 1.0, 0) ⇒
+//      摆臂**正好水平**（离重力方向 90°），刚体胶囊也绕 Z 转 -90° 与摆臂同向。
+//      重力矩因此取到最大：若 MMD 在这条链上推进物理，它**必然**要在前几帧甩起来；
+//      若真值仍只有几度，那就是「这条链在 MMD 里没有被推进」的直接证据。
+io::PmxFile make_pendulum_model(const std::string& purpose) {
+    io::PmxFile m;
+    m.model_name = "振子90";
+    m.model_comment = "用途：" + purpose;
+    m.setting.bone_index_size = 1;
+    m.setting.rigidbody_index_size = 1;
+    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone("支点", "pivot", 0, 0.0f, 1.0f, 0.0f));
+    m.bones.push_back(make_bone("棒", "rod", 1, 0.5f, 1.0f, 0.0f));
+    m.bones.push_back(make_bone("先端", "tip", 2, 1.0f, 1.0f, 0.0f));
+    make_tube(m, 2, 2, 0.2f);
+    m.textures.push_back("tex/fixture.png");
+    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_test_vertex_morph(m);   // 先建形态，再建表示枠（表情枠的元素按 model.morphs 逐个登记）
+    add_root_frame(m, true);
+    io::PmxRigidBody pivot;
+    pivot.name = "支点";
+    pivot.name_en = "pivot";
+    pivot.bone_index = 1;
+    pivot.group = 0;
+    pivot.mask = 0xffff;
+    pivot.shape = io::PmxShape::Sphere;
+    pivot.size[0] = 0.05f;
+    pivot.position[1] = 1.0f;
+    pivot.mass = 0.0f;
+    pivot.mode = io::PmxPhysicsMode::Static;
+    m.rigid_bodies.push_back(pivot);
+    io::PmxRigidBody rod;
+    rod.name = "棒";
+    rod.name_en = "rod";
+    rod.bone_index = 2;
+    rod.group = 1;
+    rod.mask = 0x0003;
+    rod.shape = io::PmxShape::Capsule;
+    rod.size[0] = 0.05f;
+    rod.size[1] = 0.25f;
+    rod.position[0] = 0.5f;          // 与棒骨同点：摆臂水平（离重力方向正好 90°）
+    rod.position[1] = 1.0f;
+    rod.rotation[2] = -1.5707963f;   // 胶囊轴转到 +X，与摆臂同向
+    rod.mass = 1.0f;
+    rod.move_damping = 0.01f;
+    rod.rotation_damping = 0.02f;
+    rod.mode = io::PmxPhysicsMode::Dynamic;
+    m.rigid_bodies.push_back(rod);
+    return m;
+}
+
+// 单摆的动件：支点在帧 0 有一个单位键（= 静置），棒在帧 0 有一个单位键（把初始姿态写下来）。
+// 每根骨只有帧 0 一个键 ⇒ 全程常量，插值不参与。
+io::VmdFile make_pendulum_motion(const std::string& model_name, const std::string& pivot,
+                                 const std::string& rod) {
+    io::VmdFile vmd;
+    vmd.version = 2;
+    vmd.model_name = model_name;
+    io::VmdBoneKey hold = bone_key(rod, 0, 0.0f, 0.0f, 0.0f);
+    for (int c = 0; c < 4; ++c) hold.curve[c] = curve(20, 20, 107, 107);
+    vmd.bone_keys.push_back(hold);
+    io::VmdBoneKey still = bone_key(pivot, 0, 0.0f, 0.0f, 0.0f);
+    for (int c = 0; c < 4; ++c) still.curve[c] = curve(20, 20, 107, 107);
+    vmd.bone_keys.push_back(still);
+    return vmd;
+}
+
+}  // namespace
+
+// ---- 缺口 1 / 票 C3：移動付与（平移付与）的语义 ---------------------------------------------
+//
+// 判什么：付与子1（率 1.0）与 付与子2（率 0.5）的**世界位置**随帧怎么走。
+//   * 若 MMD 把付与親的**动画平移**传下去 ⇒ 子1 与付与親同步平移（子2 走一半）；
+//   * 若只传「骨骼形态带来的变化」（= 我们现在的实现：付与平移的源取
+//     base_translate - initial_translate，见 src/eval/skeleton_evaluator.cpp 的 apply_append）
+//     ⇒ 三根无键的骨全程不动。
+// 变量隔离：子1 / 子2 **只开** kAppendMove（0x0200），**不开** kAppendRotate（0x0100），
+// 而付与親的旋转全程是单位四元数 —— 所以任何位移都只能来自平移付与。
+// 対照 骨与子1 位置左右对称、但**没有**付与标记：它必须全程不动（样机内部的负控）。
+Fixture make_append_translate() {
+    Fixture f;
+    f.id = "append-translate";
+    f.purpose = "移動付与（平移付与）语义：付与親 有**逐帧 VMD 平移**（每帧 +0.3 X）、付与子 完全没有键；"
+                "付与率 1.0 / 0.5 各一根，另加一根无付与标记的对照骨；判定「父骨的动画平移是否被传给付与子」";
+    f.serves = "C3";
+    f.notes.push_back("★ 判什么：付与子1（率 1.0）与 付与子2（率 0.5）的**世界平移**。"
+                      "MMD 若把付与親的动画平移传下去，子1 会与付与親同步位移、子2 走一半；"
+                      "若只传「骨骼形态带来的变化」（= 我们现在 apply_append 的实现），"
+                      "三根无键的骨全程不动 ⇒ 两种口径零位移、可直接分辨。");
+    f.notes.push_back("变量隔离：子1/子2 只开 移動付与（0x0200）、**不开** 回転付与（0x0100），"
+                      "付与親的旋转全程为单位四元数；因此观测到的位移只能来自平移付与。"
+                      "対照 骨与子1 左右对称但没有付与标记，是**样机内部负控**（必须全程不动）。");
+    f.notes.push_back("动作是逐帧稠密键（0..30，每帧 +0.3 X）⇒ 插值不参与求值，"
+                      "saba 在这份动作上仍是有效 oracle（plan §17 的有效条件）。本样机**不含**刚体/关节。");
+    io::PmxFile& m = f.pmx;
+    m.model_name = "移動付与";
+    m.model_name_en = f.id;
+    m.model_comment = "用途：" + f.purpose;
+    m.setting.bone_index_size = 1;
+    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone("付与親", "append_parent", 0, 0.0f, 1.0f, 0.0f));
+    io::PmxBone child_full = make_bone("移動付与子1", "append_child_1", 0, 1.0f, 1.0f, 0.0f);
+    child_full.flags |= io::pmx_bone_flag::kAppendMove;   // 只开 移動付与
+    child_full.append_parent_index = 1;
+    child_full.append_weight = 1.0f;
+    m.bones.push_back(child_full);
+    io::PmxBone child_half = make_bone("移動付与子2", "append_child_05", 0, 2.0f, 1.0f, 0.0f);
+    child_half.flags |= io::pmx_bone_flag::kAppendMove;
+    child_half.append_parent_index = 1;
+    child_half.append_weight = 0.5f;
+    m.bones.push_back(child_half);
+    m.bones.push_back(make_bone("対照", "control", 0, 1.0f, 0.5f, 0.0f));  // 无付与标记
+    make_tube(m, 1, 4, 0.2f);   // 顶点蒙在 1..4 上：付与子上的顶点也会跟着走
+    m.textures.push_back("tex/fixture.png");
+    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_test_vertex_morph(m);
+    add_root_frame(m, true);
+    f.notes.push_back(kMorphNote);
+    f.vmd = make_dense_translation_motion(m.model_name, original_bone_name(m, "append_parent"), 30, 0.3f,
+                                          0.0f, 0.0f);
+    return f;
+}
+
+// ---- 缺口 2 / 票 16：同一 PMX 的 all-on / all-off 两份 VMD（唯一差别是 IK 轨） ---------------
+//
+// 真值已经显示「MMD 每帧都解 IK，不理会 VMD 的 IK 开关轨」（single-leg-ik 的真值：帧 0..14 与帧 30
+// 我们写着 enabled=0，MMD 仍然在解）。要分清「MMD 忽略该轨」与「我们读/写侧有问题」，需要两份
+// **除 IK 轨外逐字节相同**的 VMD。做法：复用 single-leg-ik.pmx，只把 IK 段的 enabled 全改 0/全改 1。
+// has_pmx=false ⇒ 不写 <id>.pmx（manifest 里只有 VMD，两份动作共用同一份 PMX）。
+Fixture make_ik_toggle(bool enabled, const std::string& id) {
+    Fixture f = make_single_leg_ik();
+    f.id = id;
+    f.has_pmx = false;
+    f.serves = "16";
+    f.purpose = std::string("IK 开关轨对照（") + (enabled ? "全程 enabled=1" : "全程 enabled=0") +
+                "）：与另一份的唯一差别是 IK 段，其余键逐字节相同；共用 single-leg-ik.pmx";
+    f.notes.clear();
+    f.notes.push_back(std::string("★ 判什么：与 ") + (enabled ? "ik-toggle-off" : "ik-toggle-on") +
+                      ".vmd **唯一差别是 IK 段**（其余键逐字节相同，用例逐字节比过前缀）。"
+                      "脚链的世界矩阵在帧 0..14 / 帧 30（我们写着关）里是否仍在变化，"
+                      "就是「MMD 到底理不理这个轨」的直接判据。");
+    f.notes.push_back("共用 single-leg-ik.pmx（has_pmx=false，所以本仓库里没有同名 PMX）。"
+                      "IK 段 3 帧（0/15/30）全部写成 enabled=" + std::string(enabled ? "1" : "0") +
+                      " ⇒ 「全程」而不是原来的 0/1/0。");
+    for (io::VmdIkKey& key : f.vmd.ik_keys)
+        for (io::VmdIkEnable& entry : key.ik_enables) entry.enabled = enabled;
+    return f;
+}
+
+// ---- 缺口 3 / 票 C5：物理後変形（deform_after_physics）---------------------------------------
+//
+// 判什么：两根**除标记位以外完全相同**的骨（物理親あり / 物理親なし）被刚体驱动着同一段动作，
+// 各自带一根会形变的下游骨 + 蒙在这些骨上的顶点。
+//   * 物理親あり 开了 PMX 的 0x1000（物理後変形），物理親なし 没开；
+//   * 两根都是**模式 2**（物理演算 + ボーン位置合わせ）：模式 2 每帧要拿**骨骼姿态**去对齐刚体，
+//     而「物理後変形」的骨在**第一遍**里不算自己的局部变换 ⇒ 两遍次序的差别正是作用在这里，
+//     最终落在这两根骨与它们下游骨的世界矩阵上（骨头级的真值就能判）。
+// 若 MMD 与我们一样把标记当成「第二遍才变形」，两份观测量应当**成对地**不同；若一样，则说明
+// 标记在真实 MMD 里不改变这两遍的输出 —— 两种结果都是结论。
+// 写侧**不需要**扩展：pmx_bone_flag::kDeformAfterPhysics = 0x1000 早就在 flags 里，
+// 写侧只把它当 flags 的一个位原样写（src/io/pmx_file.cpp 的 put_bone 无条件写 u16 flags）。
+Fixture make_deform_after_physics() {
+    Fixture f;
+    f.id = "deform-after-physics";
+    f.purpose = "物理後変形（0x1000）的两遍次序：一根开标记、一根不开（否则完全相同）的骨各被一个"
+                "模式 2 刚体驱动，各带一根会形变的下游骨与顶点；判「MMD 在第二遍怎么处理这两根骨」";
+    f.serves = "C5";
+    f.notes.push_back("★ 判什么：物理親あり / 下游あり 与 物理親なし / 下游なし 的**世界矩阵逐帧差**。"
+                      "两根父骨除 0x1000 以外逐字段相同、刚体参数相同、动作相同，"
+                      "所以差值只能归因于「物理後変形」这个标记。");
+    f.notes.push_back("为什么是模式 2（不是模式 1）：模式 2 = 物理演算 + ボーン位置合わせ，"
+                      "它每帧都要用**骨骼的姿态**去对齐刚体 —— 「物理後変形」正是在第一遍里"
+                      "**不算**这根骨自己的局部变换，所以两遍次序的差别必然从模式 2 的这条对齐路径上漏出来。"
+                      "动作给两根父骨逐帧 +0.04 X（0..1.2），对齐效果足够大。");
+    f.notes.push_back("写侧不需要任何扩展：0x1000 是 flags 里的一个位，"
+                      "src/io/pmx_file.cpp 的 put_bone 无条件写 u16 flags（见票 C5 的记账）。");
+    io::PmxFile& m = f.pmx;
+    m.model_name = "物理後変形";
+    m.model_name_en = f.id;
+    m.model_comment = "用途：" + f.purpose;
+    m.setting.bone_index_size = 1;
+    m.setting.rigidbody_index_size = 1;
+    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
+    io::PmxBone flagged = make_bone("物理親あり", "physics_parent_flagged", 0, 0.0f, 1.0f, -0.4f);
+    flagged.flags |= io::pmx_bone_flag::kDeformAfterPhysics;
+    m.bones.push_back(flagged);
+    m.bones.push_back(make_bone("下游あり", "downstream_flagged", 1, 0.0f, 0.7f, -0.4f));
+    m.bones.push_back(make_bone("物理親なし", "physics_parent_plain", 0, 0.0f, 1.0f, 0.4f));
+    m.bones.push_back(make_bone("下游なし", "downstream_plain", 3, 0.0f, 0.7f, 0.4f));
+    make_tube(m, 1, 4, 0.2f);
+    m.textures.push_back("tex/fixture.png");
+    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_test_vertex_morph(m);
+    add_root_frame(m, true);
+    f.notes.push_back(kMorphNote);
+    io::PmxRigidBody ground;
+    ground.name = "地面";
+    ground.name_en = "ground";
+    ground.bone_index = 0;
+    ground.group = 0;
+    ground.mask = 0xffff;
+    ground.shape = io::PmxShape::Box;
+    ground.size[0] = 10.0f;
+    ground.size[1] = 0.1f;
+    ground.size[2] = 10.0f;
+    ground.position[1] = -0.1f;
+    ground.mass = 0.0f;
+    ground.friction = 0.9f;
+    ground.mode = io::PmxPhysicsMode::Static;
+    m.rigid_bodies.push_back(ground);
+    for (int which = 0; which < 2; ++which) {
+        io::PmxRigidBody body;
+        body.name = which == 0 ? "剛体あり" : "剛体なし";
+        body.name_en = which == 0 ? "body_flagged" : "body_plain";
+        body.bone_index = which == 0 ? 1 : 3;
+        body.group = which == 0 ? 1 : 2;
+        // 掩码只留组 0（地面）：两个刚体互不影响，所以唯一变量就是标记位。
+        body.mask = which == 0 ? 0x0001 : 0x0002;
+        body.shape = io::PmxShape::Sphere;
+        body.size[0] = 0.15f;
+        body.position[1] = 1.0f;
+        body.position[2] = which == 0 ? -0.4f : 0.4f;
+        body.mass = 1.0f;
+        body.move_damping = 0.02f;
+        body.rotation_damping = 0.05f;
+        body.restitution = 0.3f;
+        body.friction = 0.5f;
+        body.mode = io::PmxPhysicsMode::DynamicWithBonePosition;
+        m.rigid_bodies.push_back(body);
+    }
+    // 两根父骨同号动作（逐帧 +0.04 X）；两根下游骨同样绕 Z 转（每帧 2°，0..60°）。
+    io::VmdFile vmd = make_dense_translation_motion(m.model_name, "物理親あり", 30, 0.04f, 0.0f, 0.0f);
+    io::VmdFile second = make_dense_translation_motion(m.model_name, "物理親なし", 30, 0.04f, 0.0f, 0.0f);
+    vmd.bone_keys.insert(vmd.bone_keys.end(), second.bone_keys.begin(), second.bone_keys.end());
+    io::VmdFile down_a = make_dense_z_rotation_motion(m.model_name, "下游あり", 30, 2.0f);
+    io::VmdFile down_b = make_dense_z_rotation_motion(m.model_name, "下游なし", 30, 2.0f);
+    vmd.bone_keys.insert(vmd.bone_keys.end(), down_a.bone_keys.begin(), down_a.bone_keys.end());
+    vmd.bone_keys.insert(vmd.bone_keys.end(), down_b.bone_keys.begin(), down_b.bone_keys.end());
+    f.vmd = vmd;
+    return f;
+}
+
+// ---- 缺口 4 / 票 14：含 SDEF 顶点的样机 -------------------------------------------------------
+//
+// 判什么：同一个**静置位置、同一组骨、同一个权重**的两个顶点，一个按 BDEF2、一个按 SDEF，
+// 逐帧世界坐标的差 = 「SDEF 的 C/R0/R1 补正」在 MMD 里的实际大小。
+// 这是把 SDEF 缺口从「不可验收」变成「一份顶点级真值就能量」的关键：hutao 有 0 个 SDEF，
+// 8 份旧样机全是 BDEF1/2/4，所以仓库里此前**没有任何能触发这条缺口的资产**。
+//
+// C / R0 / R1 的取值理由（可直接复核，不是随手填的）：
+//   参考实现 saba（= MMD 语义）的 PMXModel.cpp:396-410 与 PMXModel.cpp:1032-1060：
+//       rw = R0*w0 + R1*w1;  R0' = C + R0 - rw;  R1' = C + R1 - rw;
+//       cr0 = (C + R0')/2;   cr1 = (C + R1')/2;
+//       p' = rot_blend(w0,w1) * (p - C) + (M0 * cr0)*w0 + (M1 * cr1)*w1
+//   （mmd_tools 的 core/sdef.py 是同一个公式，且它**导出** SDEF 顶点时用的就是 C = 中心、
+//     R0 = R1 = 顶点静置位置 ⇒ rw = p ⇒ R0' = R1' = C ⇒ cr0 = cr1 = C。）
+//   所以这里取：
+//       C  = 肘 的静置原点 (0.5, 1.0, 0)      —— 形变的中心就是关节本身；
+//       R0 = R1 = 顶点静置位置 (0.35, 1.0, 0) —— 真实模型/ mmd_tools 的取法。
+//   代入后 p' = rot_blend*(p - C) + (M0*C)*w0 + (M1*C)*w1，与 BDEF2 的 (M0*p)*w0 + (M1*p)*w1
+//   在「两根骨的相对旋转很大」时差别最大 —— 本样机的动作正是把 肘 从 0° 转到 120°。
+Fixture make_sdef_skin() {
+    Fixture f;
+    f.id = "sdef-skin";
+    f.purpose = "含 SDEF 顶点的两骨手肘：顶点 21 = BDEF2(0.5/0.5)、顶点 22 = SDEF(0.5/0.5)，"
+                "两者静置位置/骨/权重完全相同；动作把 肘 从 0° 逐帧转到 120°，"
+                "判「MMD 的 SDEF 与 BDEF2 差多少」";
+    f.serves = "14";
+    f.notes.push_back("★ 判什么：顶点 21（BDEF2 0.5/0.5）与顶点 22（SDEF 0.5/0.5）的**逐帧世界坐标差**。"
+                      "两个顶点除蒙皮类型与 C/R0/R1 外逐字段相同（同静置位置 (0.35,1,0)、同骨 (1,2)、"
+                      "同权重 0.5/0.5），所以差值就是 SDEF 补正在 MMD 里的实际大小。");
+    f.notes.push_back("C/R0/R1 取值：C = 肘 的静置原点 (0.5,1,0)；R0 = R1 = 顶点静置位置 (0.35,1,0)。"
+                      "理由见 fixture_specs.cpp 的 make_sdef_skin() 注释（照 saba 的 SDEF 公式与 "
+                      "mmd_tools 的导出取法）。");
+    f.notes.push_back("为什么能触发差异：SDEF 与 BDEF2 只在「两根骨的相对旋转大」时分开，"
+                      "而动作把 肘 逐帧转 0°→120°（每帧 3°，41 个键，插值不参与）。"
+                      "顶点离关节只有 0.15~0.35，旋转 90° 时两条公式的差是同一个量级。");
+    f.notes.push_back("★ 写侧扩展：为了造这份资产，src/io/pmx_file.cpp 的 put_vertex 新增了 SDEF 分支"
+                      "（此前 SDEF/QDEF 一律 fail）。QDEF 仍然拒绝。SDEF 的字节 = 2 个骨索引 + 权重 + "
+                      "C/R0/R1 各 f3，读回来由 probe.cpp 的 case 3 与 tools/pmx_strict_parser.py 双向核验。");
+    io::PmxFile& m = f.pmx;
+    m.model_name = "SDEF肘";
+    m.model_name_en = f.id;
+    m.model_comment = "用途：" + f.purpose;
+    m.setting.bone_index_size = 1;
+    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone("腕元", "upper_arm", 0, 0.0f, 1.0f, 0.0f));
+    m.bones.push_back(make_bone("肘", "elbow", 1, 0.5f, 1.0f, 0.0f));
+    make_tube(m, 1, 2, 0.2f);
+    m.textures.push_back("tex/fixture.png");
+    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    // 顶点 21 = BDEF2(0.5/0.5)，顶点 22 = SDEF(0.5/0.5)：除类型外一切相同。
+    const float shared_position[3] = {0.35f, 1.0f, 0.0f};
+    for (int which = 0; which < 2; ++which) {
+        io::PmxVertex& v = m.vertices[21 + std::size_t(which)];
+        v.position[0] = shared_position[0];
+        v.position[1] = shared_position[1];
+        v.position[2] = shared_position[2];
+        v.normal[0] = 1.0f;
+        v.normal[1] = 0.0f;
+        v.normal[2] = 0.0f;
+        v.skinning.type = which == 0 ? io::PmxSkinningType::BDef2 : io::PmxSkinningType::SDef;
+        v.skinning.bone_index[0] = 1;
+        v.skinning.bone_index[1] = 2;
+        v.skinning.bone_weight[0] = 0.5f;
+        v.skinning.bone_weight[1] = 0.5f;
+        if (which == 1) {
+            v.skinning.sdef_c[0] = 0.5f;   v.skinning.sdef_c[1] = 1.0f;   v.skinning.sdef_c[2] = 0.0f;
+            v.skinning.sdef_r0[0] = 0.35f; v.skinning.sdef_r0[1] = 1.0f;  v.skinning.sdef_r0[2] = 0.0f;
+            v.skinning.sdef_r1[0] = 0.35f; v.skinning.sdef_r1[1] = 1.0f;  v.skinning.sdef_r1[2] = 0.0f;
+        }
+    }
+    add_test_vertex_morph(m);
+    add_root_frame(m, true);
+    f.notes.push_back(kMorphNote);
+    f.vmd = make_dense_z_rotation_motion(m.model_name, "肘", 40, 3.0f);
+    return f;
+}
+
+// ---- 缺口 5：单摆的定性分离（静置支点 + 已知极端初始角 / 去掉关节） ---------------------------
+//
+// 真值现状：棒 相对父骨 ≤ 2.925°，我们 ±38°、最大 84.19°；支点两边一致。
+// 「全 0 限位＝锁死」已被 chain-hang 的 ヒンジ 否掉（全 0 限位在真值里能转 10.4°）。
+// 要采的是**分离**用的两份：
+//   * pendulum-tilt：同样的骨/刚体/P2P，但（a）支点**静置**（不再边动边摆）、
+//     （b）摆臂初始**正好水平**（90°，重力矩最大）。若 MMD 推进物理，它必然甩起来；
+//     若真值仍只有几度，那就是「这条 P2P 链在 MMD 里没有被推进（休眠/未激活）」的直接证据。
+//   * pendulum-free：与 tilt 逐字节相同、**只去掉那个 P2P 关节**。没有任何支撑时那根动态胶囊
+//     必然下落 ⇒ 它回答的是「MMD 在这个模型上到底有没有推进物理」。两份合起来才能把
+//     「物理没跑」与「关节/锚点/阻尼语义不同」分开。
+Fixture make_pendulum_tilt() {
+    Fixture f;
+    f.id = "pendulum-tilt";
+    f.purpose = "单摆（静置支点 + 摆臂初始水平 90°）：1 静态支点刚体 + 1 动态胶囊 + 1 个 P2P 关节；"
+                "判「MMD 是否在这条 P2P 链上推进物理」";
+    f.serves = "C5";
+    f.notes.push_back("★ 判什么：棒 与 先端 的**逐帧世界旋转/位置**。摆臂初始离重力方向正好 90°、"
+                      "重力矩最大，所以只要 MMD 真的在推进这条链，前几帧就必须甩起来；"
+                      "若真值仍只有几度，就是「这条链在 MMD 里没被推进」的直接证据。");
+    f.notes.push_back("与既有 single-joint-pendulum 的两点差别（就是缺口 5 要分离的变量）："
+                      "① 支点**静置**（旧样机的动作在平移+旋转支点，把「锚点在动」与「摆没摆起来」混在一起）；"
+                      "② 初始角从 45° 改成 90°（水平），让重力矩取到最大。");
+    f.notes.push_back("动作只有帧 0 的两个单位键（支点 + 棒）⇒ 全程常量、插值不参与；"
+                      "支点全程静置是本样机的前提。");
+    io::PmxFile& m = f.pmx;
+    m = make_pendulum_model(f.purpose);
+    m.model_name_en = f.id;
+    // 一个 P2P：把 棒 钉在静态支点上 —— 摆长 = |棒中心 - 支点| = 0.5。
+    io::PmxJoint joint;
+    joint.name = "P2Pジョイント";
+    joint.name_en = "p2p";
+    joint.type = io::PmxJointType::Point2Point;
+    joint.rigidbody_a = 0;
+    joint.rigidbody_b = 1;
+    joint.position[1] = 1.0f;
+    m.joints.push_back(joint);
+    f.notes.push_back(kMorphNote);
+    f.vmd = make_pendulum_motion(m.model_name, original_bone_name(m, "pivot"), original_bone_name(m, "rod"));
+    return f;
+}
+
+Fixture make_pendulum_free() {
+    Fixture f;
+    f.id = "pendulum-free";
+    f.purpose = "单摆的负控（**去掉 P2P 关节**，只有刚体）：与 pendulum-tilt 除关节数（1 -> 0）外完全相同；"
+                "判「MMD 在这个模型上到底有没有推进物理」";
+    f.serves = "C5";
+    f.notes.push_back("★ 判什么：棒的动态胶囊**没有任何约束**，所以只要 MMD 在推进物理，它必须下落"
+                      "（y 显著下降）。这一份把「物理根本没跑」与「关节/锚点/限位/阻尼语义不同」分开："
+                      "若 free 会掉而 tilt 不甩 ⇒ 物理在跑，问题在 P2P 语义；若 free 也不掉 ⇒ MMD 在这个模型上没推进物理。");
+    f.notes.push_back("与 pendulum-tilt 的唯一差别：joints 为空（1 -> 0）。骨/刚体/顶点/形态/动作逐字段相同。");
+    io::PmxFile& m = f.pmx;
+    m = make_pendulum_model(f.purpose);
+    m.model_name_en = f.id;
+    f.notes.push_back(kMorphNote);
+    f.vmd = make_pendulum_motion(m.model_name, original_bone_name(m, "pivot"), original_bone_name(m, "rod"));
+    return f;
+}
+
 std::vector<Fixture> make_fixtures() {
+    // 前 7 条是既有的（顺序**不能动**：make_malformed() 用下标 3 / 6 定位它们的字节）；
+    // 后面的是下一轮真值采集用的新资源（票 C3 / C5 / 14 / 16）。
     return {make_single_body_drop(),  make_single_joint_pendulum(), make_chain_hang(),
             make_single_leg_ik(),     make_append_chain(),         make_collision_pair(),
-            make_pmx21_soft_body()};
+            make_pmx21_soft_body(),
+            make_append_translate(),  make_ik_toggle(true, "ik-toggle-on"),
+            make_ik_toggle(false, "ik-toggle-off"),
+            make_deform_after_physics(), make_sdef_skin(),
+            make_pendulum_tilt(),     make_pendulum_free()};
 }
 
 }  // namespace fixtures

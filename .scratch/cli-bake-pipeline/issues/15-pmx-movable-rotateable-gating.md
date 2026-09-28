@@ -62,3 +62,20 @@
 * 这是一条"**已知可能与 MMD 不同、但两份参考实现都这么做**"的缺口。在没有真数据之前，
   照规范原文去实现等于**猜测**，而且会一次性改变 234/250 根骨的行为 —— 风险与证据严重不匹配。
 * 本票**只记账**：不改 `src/eval/**` / `src/physics/**` 的任何行为。
+
+## Comments
+
+### 2026-09-28 · 边界澄清（分支 `prep-next-collection`，commit `e335674`）
+
+* 本轮为了"下一轮真值采集"补了一批样机，其中 **`物理後変形`（`deform_after_physics`，PMX flags `0x1000`）**
+  那一份**不属于本票**（本票是 `movable`/`rotateable` 门控），它落在**新开的票 C5**：
+  `.scratch/cli-bake-pipeline/issues/C5-deform-after-physics-ordering.md`。
+  两者都在"PMX 骨骼标志位"这一族里，很容易混，所以在这里指一下。
+* **本票仍然没有资产**（如实记账）：`movable=false` 有 234 根候选（`hutao.pmx`），
+  所以本票**不需要新样机**就能判 —— 它要的只是"逐帧是否变化"这类可判定性质，
+  而 `hutao.pmx` 与 `tok.vmd` 的真值已经在手（`.dsh/ground/oracle/` 只有 4 份自造样机的；
+  hutao 的第三方真值按 ADR-0005 **只留在仓库外**）。若以后确实要一份自造样机来判它，
+  最小形状是：**一根 `movable=false` / `rotateable=false` 的骨**（父骨与它同时有 VMD 平移+旋转键）
+  **+ 一根同样但两个位都为 true 的对照骨**，其余逐字段相同 —— 本轮**没有造**。
+* 本票**只记账**：不改 `src/eval/**` / `src/physics/**` 的任何行为。
+
