@@ -33,6 +33,7 @@
 #pragma once
 
 #include "core/scene.h"
+#include "eval/camera.h"
 #include "eval/math.h"
 
 #include <cstddef>
@@ -94,5 +95,31 @@ private:
     std::vector<int> ik_track_bone_;
     MotionMatchStats stats_;
 };
+
+
+// ---- 相机键的采样（票 04 追加；相机轨属**场景**，不属模型实例，所以这里是自由函数而不是 MotionSampler 的成员）----
+//
+// 语义与骨骼采样**同一套**（见本文件头「插值曲线的归属」）：控制点 = (x/127, y/127)、y 不反转、
+// 插值曲线取**右端点（目标键）**的那条、区间外的帧做常数外推、键的定位不假定文件里按帧号升序
+// （locate_span）。下面这份实现复用 motion_sampler.cpp 里的同一批函数，不另发明一套读法。
+//
+// 与骨骼的两处**有意不同**，各有证据：
+//   1. 欧拉角按分量**线性**插值（VMD 只有一个「旋转」通道：io::kVmdCameraRotation），不是 slerp
+//      —— 相机角度在 MMD 里就是一个 vec3（saba MMDCamera.cpp: m_camera.m_rotate = glm::mix(key0, key1, rotate_y)；
+//      mmd_tools importer.py:705 也把 rx/rz/ry 三个分量用同一条曲线插值）。
+//   2. 透视开关**不插值**（它是开关）：区间内取**左端点**的值，与 mmd_tools 把 persp 设为
+//      CONSTANT 插值一致（core/vmd/importer.py:710 persp.interpolation = "CONSTANT"）。
+//      这与「曲线取右端点」不冲突：那条说的是**曲线**的归属，这条说的是没有曲线的开关怎么取值。
+//
+// fov 是浮点：VMD 的键值是整数度（io::VmdCameraKey::fov_degrees），采样在 float 上插值
+// （saba: m_camera.m_fov = glm::mix(...)），所以「帧恰好落在键上」时逐位等于键值，键之间可以有小数。
+// 写回 VMD 走的是**关键帧**（int），不是采样值 —— 那是 io 的往返（camera_dump --rewrite），不是这条路径。
+struct SampledCamera {
+    bool has_keys = false;        // false = 这份动作里一个相机键都没有（调用方必须自己处理，别当成默认相机）
+    CameraParameters camera;      // 逐帧的 MMD 语义参数（含派生的 eye）
+};
+
+// 按时间轴帧号采样相机轨。keys 为空时 has_keys = false，camera 是默认值但 frame 已填成入参帧号。
+SampledCamera sample_camera(const std::vector<CameraKeyframe>& keys, FrameIndex frame);
 
 }  // namespace mmdm
