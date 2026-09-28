@@ -1,18 +1,25 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """逐字节校验 vendored nanoem 与上游钉死 commit 的 nanoem/ 子目录完全一致。
 
 用法（PATH 上的 python 是坏的 mise shim，请用真解释器）：
-  C:/Users/korac/AppData/Local/Programs/Python/Python314/python.exe tools/verify_nanoem_vendor.py [src_repo] [vendor_dir]
+  <python> tools/verify_nanoem_vendor.py [src_repo] [vendor_dir]
+  <python> tools/verify_nanoem_vendor.py --fetch      # 从零把参考源取回来（取回时就核 pin）再校验
 
-默认 src_repo:   D:/Koracan/source/cpp/mikumikudream/.dsh/vendor/nanoem（只读的钉死 clone）
-默认 vendor_dir: <repo>/third_party/nanoem
+参考源**不进版本库**（`.dsh` 已 gitignore），走 tools/vendor_refs.py 的定位规则
+（`$MMDM_VENDOR_DIR` > `<anchor>/.dsh/vendor` > 祖先的 `.dsh/vendor`）：
+
+  <vendor 根>/nanoem    只读 clone，pin 的 commit 见下面的 NANOEM_SHA
+  取回：本脚本的 `--fetch`，或一条命令跑三个：`cmd //c "tools\\fetch_vendor_refs.bat"`
 
 对比的是 `git archive <sha> nanoem` 打出来的**字节**，不是源 clone 工作树里的字节：
 clone 所在机器的 core.autocrlf=true，工作树里的文本文件是 CRLF，而 blob 是 LF。
 第三方的逐字节断言必须落在稍后会进版本库的那些字节上（plan §7）。
 
-输出只有几行摘要；差异逐条打印（最多 20 条）。退出码 0 = 逐字节一致。
+输出只有几行摘要 + 一行 `[OK]`/`[FAIL]`；差异逐条打印（最多 20 条）。
+退出码：0 = 逐字节一致；1 = 不一致 / 参考源不在（消息里带取回命令）；2 = 参数错误。
 """
+import argparse
 import hashlib
 import io
 import os
@@ -20,8 +27,12 @@ import subprocess
 import sys
 import tarfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vendor_refs  # noqa: E402 —— 参考源的定位/取回只有这一份实现
+
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_SRC = "D:/Koracan/source/cpp/mikumikudream/.dsh/vendor/nanoem"
+
+# ---- pin（唯一来源；「改一个字符必须红」的反证打的就是它）----
 NANOEM_SHA = "30acffaa29f5d2eb9e997d69418f2e4b97b5894f"
 # 上游仓库里我们复制过来的路径：MIT 的 nanoem/ 子目录 + 两份许可证。
 ARCHIVE_PATHS = ["nanoem", "LICENSE.MIT", "LICENSE.md"]
@@ -38,7 +49,9 @@ def archive_files(src_repo):
     cmd = ["git", "-C", src_repo, "archive", NANOEM_SHA] + ARCHIVE_PATHS
     proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if proc.returncode != 0:
-        raise RuntimeError("git archive 失败: %s" % proc.stderr.decode("utf-8", "replace").strip())
+        raise RuntimeError("git archive 失败（pin 的 commit %s 在 %s 里？）：%s"
+                           % (NANOEM_SHA, src_repo,
+                              proc.stderr.decode("utf-8", "replace").strip()))
     out = {}
     with tarfile.open(fileobj=io.BytesIO(proc.stdout), mode="r|*") as tf:
         for member in tf:
@@ -48,18 +61,47 @@ def archive_files(src_repo):
     return out
 
 
-def main(argv):
-    src_repo = argv[1] if len(argv) > 1 else DEFAULT_SRC
-    vendor = argv[2] if len(argv) > 2 else os.path.join(REPO, "third_party", "nanoem")
-    problems = []
+def resolve_reference(explicit, fetch, vendor_root_arg):
+    """决定用哪份参考源 clone：显式给的 > 盘上解析到的；`--fetch` 就先取回（取回时核 pin）。"""
+    if fetch:
+        root = vendor_root_arg or vendor_refs.target_root()
+        return vendor_refs.fetch_nanoem(root, NANOEM_SHA)
+    if explicit:
+        return explicit
+    return vendor_refs.require("nanoem")
 
-    if not os.path.isdir(os.path.join(src_repo, ".git")):
-        print("FAIL  找不到上游 clone: %s" % src_repo)
+
+def main(argv):
+    ap = argparse.ArgumentParser(description="逐字节校验 vendored nanoem 与上游钉死 commit 一致")
+    ap.add_argument("src_repo", nargs="?", default=None,
+                    help="上游 nanoem clone（默认 = 盘上解析到的 <vendor 根>/nanoem）")
+    ap.add_argument("vendor_dir", nargs="?", default=None,
+                    help="被校验的 vendored 目录（默认 <repo>/third_party/nanoem）")
+    ap.add_argument("--fetch", action="store_true",
+                    help="先从上游取回参考源（取回时就核对 pin 的 commit，不符当场红），再校验")
+    ap.add_argument("--vendor-root", default=None, help="取回到哪个 vendor 根（默认按定位规则）")
+    args = ap.parse_args(argv[1:])
+
+    vendor = args.vendor_dir or os.path.join(REPO, "third_party", "nanoem")
+    try:
+        src_repo = resolve_reference(args.src_repo, args.fetch, args.vendor_root)
+    except (vendor_refs.VendorRefUnavailable, vendor_refs.VendorRefBroken,
+            vendor_refs.VendorRefFetchError) as exc:
+        print("[FAIL] 参考源不可用：%s" % exc)
         return 1
+    if not src_repo:
+        print("[FAIL] %s" % vendor_refs.fetch_hint())
+        return 1
+    if not os.path.isdir(os.path.join(src_repo, ".git")):
+        print("[FAIL] 找不到上游 clone: %s（%s）" % (src_repo, vendor_refs.fetch_hint()))
+        return 1
+
+    problems = []
+    print("[INFO] 参考源 clone：%s（pin 的 commit = %s）" % (src_repo, NANOEM_SHA))
     try:
         upstream = archive_files(src_repo)
     except RuntimeError as exc:
-        print("FAIL  %s" % exc)
+        print("[FAIL] %s" % exc)
         return 1
 
     expected = {}
@@ -108,6 +150,7 @@ def main(argv):
         print("  ! ... 还有 %d 条" % (len(problems) - MAX_DIFF_LINES))
     print("VERDICT : %s" % ("逐字节一致（与 git archive %s 相同）" % NANOEM_SHA[:16]
                             if not problems else "有 %d 处不一致" % len(problems)))
+    print("%s 参考源 %s @ %s" % ("[OK]" if not problems else "[FAIL]", src_repo, NANOEM_SHA[:16]))
     return 1 if problems else 0
 
 

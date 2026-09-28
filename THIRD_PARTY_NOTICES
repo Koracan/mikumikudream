@@ -459,3 +459,33 @@ ADR-0005 的原文要求 NOTICES「至少覆盖 saba（MIT）、MikuMikuFormats�
 2. `licenses/Qt-LGPL-3.0.txt` 与 `licenses/Qt-GPL-3.0.txt`（要能被终端用户读到）；
 3. 实际链接的那几个 Qt DLL（`Qt6Core.dll` / `Qt6Gui.dll` / `Qt6Widgets.dll`），
    放在 exe 旁边、**保持可替换** —— 这是 LGPLv3 对「用户能换库」的实际兑现方式。
+
+## 11. 参考源（**不进 git**）：在哪、怎么再生成、谁在跑（票 02 追加）
+
+> 本节是**追加**：上面 §1–§10 一个字未改。它回答的是「上面那些『逐字节校验』的**参考源**从哪来」——
+> 2026-09 的一次清理把 `.dsh/vendor/` 与 `.dsh/spike/` 删掉之后，三个 `tools/verify_*_vendor.py`
+> 一度全成了「参考源找不到就 FAIL」的死脚本，而**没有人发现**（没有任何测试跑它们）。
+> 现在它们的输入**可再生成**，并且**被测试流程实际调用**（`tests/test_02_vendor_verify.py`）。
+
+| vendored 代码 | 参考源（上游原始产物） | pin | 落在（`.dsh` 已 gitignore） |
+|---|---|---|---|
+| Bullet 2.76（§1） | 官方 tarball（Wayback Machine 的原始字节） | sha256 `99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3`（6193578 B） | `<vendor 根>/bullet/bullet-2.76.tgz` |
+| nanoem（§2） | 上游 clone | commit `30acffaa29f5d2eb9e997d69418f2e4b97b5894f` | `<vendor 根>/nanoem` |
+| Alembic（§3） | 上游 clone | tag `1.8.12` → `6f59e4d0c9012c67e242da510b31d96504db8e01` | `<vendor 根>/alembic` |
+| Imath（§4） | 上游 clone | tag `v3.2.1` → `fbcfb9833fe78277299080e8700fcf749a468bb0` | `<vendor 根>/imath` |
+
+**一条命令从零取回并核 pin**：
+
+```bat
+cmd //c "tools\fetch_vendor_refs.bat"
+```
+
+（或每个脚本自己：`<python> tools\verify_<name>_vendor.py --fetch`。）**取回时就把 pin 核过**：
+nanoem 核 commit、alembic / imath 核 tag→commit、bullet 核对下载字节的 sha256；任何一处不符
+**当场红**，不做「取回来再说」。`<vendor 根>` 的解析唯一实现在 `tools/vendor_refs.py`：
+`$MMDM_VENDOR_DIR` > `<anchor>/.dsh/vendor` > 祖先链上的 `.dsh/vendor`（**全机共用一份**）。
+细节（含「谁在跑」与四条反证）见 `docs/build/vendor-refs.md`。
+
+**为什么这些参考源不增加本文件的分发义务**：它们是**上游原始产物**，只在开发机上承担
+「我们没改过 vendored 字节」这个证明；既不进版本库、也不进发行包。上面 §1–§4 的许可义务仍按原样
+由 `third_party/*/LICENSE*` 与那些小节里的正文承担。

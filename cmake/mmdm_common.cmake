@@ -40,3 +40,7 @@ function(mmdm_assert_md_runtime_library)
     message(FATAL_ERROR "运行时库必须是 MultiThreadedDLL（/MD），现在是 '${_mmdm_bad_runtime}'：Qt 6 的官方二进制与嵌入的 CPython 都是 /MD，改成 /MT 或 /MDd 会在链接期报 LNK2038（或运行期混 CRT）。见 docs/build/qt-gui.md")
   endif()
 endfunction()
+# 票 02：嵌入的 CPython 的 pin 校验。**在 configure 阶段**跑（顶层 include 本文件时就执行）：
+# 详由与「为什么接入在这里」见 cmake/mmdm_python.cmake。
+include(mmdm_python)
+mmdm_assert_python_pin()

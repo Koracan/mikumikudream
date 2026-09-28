@@ -92,3 +92,19 @@ Alembic 全程（2009 首个公开版 → 1.8.12）都是 **3-clause BSD**，SPD
    Boost 代码"——上游自己写着这句话。
 
 条款 3 的要求：不要声称 ILM/Sony 背书。
+
+## 参考源的再生成（票 02 追加）
+
+两个参考 clone（Alembic `1.8.12`、Imath `v3.2.1`）**不进 git**，走 `tools/vendor_refs.py` 的定位规则；
+取回时**连 tag→commit 一起核**（tag 被别人挪了、或拿到别的 revision ⇒ 当场红）：
+
+```bat
+cmd //c "tools\fetch_vendor_refs.bat"                    rem 三个参考源一起取
+<python> tools\verify_alembic_vendor.py --fetch          rem 只取这两个 tag
+<python> tools\verify_alembic_vendor.py --fetch --only imath
+```
+
+逐字节比对的执行者在测试流程里：`tests/test_02_vendor_verify.py`（275 个文件；
+manifest sha256 `1071653cd733dc421a18780b82b41a67dd812ddc129819bd7d4015614ecee33a`）。
+参考源不在盘上时按票 01 的 skip 契约 skip（理由带取回命令与找过的所有候选路径）。
+细节见 `docs/build/vendor-refs.md`。

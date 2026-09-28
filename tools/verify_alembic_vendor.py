@@ -1,13 +1,18 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """逐字节校验 vendored Alembic 1.8.12 / Imath 3.2.1 与上游 tag 完全一致（= 一行补丁都没打）。
 
 用法（PATH 上的 python 是坏的 mise shim，请用真解释器）：
-  C:/Users/korac/AppData/Local/Programs/Python/Python314/python.exe tools/verify_alembic_vendor.py
+  <python> tools/verify_alembic_vendor.py [--only alembic|imath]
+  <python> tools/verify_alembic_vendor.py --fetch     # 从零取回两个 tag 的只读 clone（取回时核 tag）再校验
 
-默认参考源是本地 recon clone（绝对路径，任何 worktree 里都能跑）：
-  alembic: D:/Koracan/source/cpp/mikumikudream/.dsh/vendor/abc-recon/alembic   tag 1.8.12
-  imath  : D:/Koracan/source/cpp/mikumikudream/.dsh/vendor/abc-recon/imath     tag v3.2.1
-            可以 --alembic-git/--imath-git 换成别的 clone，或 --alembic-rev 换 revision。
+参考源**不进版本库**（`.dsh` 已 gitignore），走 tools/vendor_refs.py 的定位规则
+（`$MMDM_VENDOR_DIR` > `<anchor>/.dsh/vendor` > 祖先的 `.dsh/vendor`）：
+
+  <vendor 根>/alembic    只读 clone，tag `1.8.12`  -> commit `6f59e4d0…`（见 VENDORS）
+  <vendor 根>/imath      只读 clone，tag `v3.2.1`  -> commit `fbcfb983…`
+  取回：本脚本的 `--fetch`，或一条命令跑三个：`cmd //c "tools\\fetch_vendor_refs.bat"`
+  也可以 `--alembic-git` / `--imath-git` 指别的 clone，或 `--alembic-rev` 换 revision。
 
 比对口径 = 「git archive 该 tag 出来的对应文件」，逐文件 sha256 + 逐字节：
   * 参考集合 = 该 tag 里「我们决定 vendoring 的路径」下的文件，减去 Tests/ 等排除项；
@@ -22,7 +27,7 @@
   git worktree add --detach <临时绝对路径> <sha>
   然后在那个目录里跑本脚本。脚本用 __file__ 定位被校验的仓库，所以从哪个树跑就校验哪个树。
 
-退出码 0 = 全部逐字节一致；1 = 有不一致；2 = 环境/参数错误。
+退出码 0 = 全部逐字节一致；1 = 有不一致；2 = 环境/参数错误（含参考源不在，消息里带取回命令）。
 """
 import argparse
 import hashlib
@@ -32,13 +37,16 @@ import subprocess
 import sys
 import tarfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vendor_refs  # noqa: E402 —— 参考源的定位/取回只有这一份实现
+
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+# ---- pin（唯一来源；「把 tag 或 commit 改掉必须红」的反证打的就是 VENDORS 里的这两项）----
 VENDORS = {
     "alembic": {
         "rev": "1.8.12",
         "commit": "6f59e4d0c9012c67e242da510b31d96504db8e01",
-        "default_git": "D:/Koracan/source/cpp/mikumikudream/.dsh/vendor/abc-recon/alembic",
         "paths": [
             "CMakeLists.txt", "LICENSE.txt", "THIRD-PARTY.txt",
             "lib/CMakeLists.txt",
@@ -52,7 +60,6 @@ VENDORS = {
     "imath": {
         "rev": "v3.2.1",
         "commit": "fbcfb9833fe78277299080e8700fcf749a468bb0",
-        "default_git": "D:/Koracan/source/cpp/mikumikudream/.dsh/vendor/abc-recon/imath",
         # 上游 README.md 不收：third_party/imath/README.md 是我们自己写的 vendoring 说明（同名路径）。
         "paths": ["CMakeLists.txt", "LICENSE.md", "config", "cmake", "src/Imath"],
     },
@@ -113,6 +120,17 @@ def disk_files(root):
     return out
 
 
+def resolve_git_dir(name, cfg, explicit, fetch, vendor_root_arg):
+    """要用哪个 clone：显式给的 > 盘上解析到的；`--fetch` 就先取回（取回时核 tag -> commit）。"""
+    if fetch:
+        root = vendor_root_arg or vendor_refs.target_root()
+        return vendor_refs.fetch_tag_clone(vendor_refs.URLS[name], os.path.join(root, name),
+                                           cfg["rev"], cfg["commit"], name)
+    if explicit:
+        return explicit
+    return vendor_refs.require(name)
+
+
 def check_one(name, cfg, root, gitdir, rev):
     problems = []
     head = git(gitdir, ["rev-parse", rev + "^{commit}"]).strip()
@@ -145,25 +163,37 @@ def check_one(name, cfg, root, gitdir, rev):
 def main(argv=None):
     ap = argparse.ArgumentParser(description="逐字节校验 vendored Alembic / Imath 与上游 tag 一致")
     ap.add_argument("--repo", default=REPO_DIR, help="被校验的仓库根（默认 = 本脚本所在仓库）")
-    ap.add_argument("--alembic-git", default=VENDORS["alembic"]["default_git"])
-    ap.add_argument("--imath-git", default=VENDORS["imath"]["default_git"])
+    ap.add_argument("--alembic-git", default=None,
+                    help="Alembic 参考 clone（默认 = 盘上解析到的 <vendor 根>/alembic）")
+    ap.add_argument("--imath-git", default=None,
+                    help="Imath 参考 clone（默认 = 盘上解析到的 <vendor 根>/imath）")
     ap.add_argument("--alembic-rev", default=VENDORS["alembic"]["rev"])
     ap.add_argument("--imath-rev", default=VENDORS["imath"]["rev"])
     ap.add_argument("--only", choices=["alembic", "imath"], help="只校验一个")
+    ap.add_argument("--fetch", action="store_true",
+                    help="先从上游取回两个 tag 的只读 clone（取回时核对 tag 的 commit，不符当场红），再校验")
+    ap.add_argument("--vendor-root", default=None, help="取回到哪个 vendor 根（默认按定位规则）")
     args = ap.parse_args(argv)
 
-    plan = []
-    if args.only != "imath":
-        plan.append(("alembic", VENDORS["alembic"], args.alembic_git, args.alembic_rev))
-    if args.only != "alembic":
-        plan.append(("imath", VENDORS["imath"], args.imath_git, args.imath_rev))
+    wanted = ["alembic", "imath"]
+    if args.only:
+        wanted = [args.only]
 
     print("repo    : %s" % os.path.abspath(args.repo))
     all_problems = []
-    for name, cfg, gitdir, rev in plan:
+    for name in wanted:
+        cfg = VENDORS[name]
         root = os.path.join(os.path.abspath(args.repo), "third_party", name)
         if not os.path.isdir(root):
             print("FAIL    缺目录 %s" % root)
+            return 2
+        explicit = args.alembic_git if name == "alembic" else args.imath_git
+        rev = args.alembic_rev if name == "alembic" else args.imath_rev
+        try:
+            gitdir = resolve_git_dir(name, cfg, explicit, args.fetch, args.vendor_root)
+        except (vendor_refs.VendorRefUnavailable, vendor_refs.VendorRefBroken,
+                vendor_refs.VendorRefFetchError) as exc:
+            print("FAIL    %s 的参考源不可用：%s" % (name, exc))
             return 2
         try:
             all_problems += check_one(name, cfg, root, gitdir, rev)
@@ -172,8 +202,10 @@ def main(argv=None):
             return 2
     if all_problems:
         print("VERDICT : 有 %d 处不一致" % len(all_problems))
+        print("[FAIL] 参考源：%s" % ", ".join(wanted))
         return 1
     print("VERDICT : 逐字节一致，未打补丁")
+    print("[OK] 参考源：%s（tag 各自 pin 的 commit 已核对）" % ", ".join(wanted))
     return 0
 
 

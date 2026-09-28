@@ -83,3 +83,17 @@ C:/Users/korac/AppData/Local/Programs/Python/Python314/python.exe tools/verify_n
 
 它把 `git archive 30acffaa... nanoem LICENSE.MIT LICENSE.md` 的**字节**与本地 `vendor/nanoem/` 逐个对比
 （`PROVENANCE.txt` 里另有整份文件清单与 sha256）。
+
+## 参考源的再生成（票 02 追加）
+
+参考源 clone **不进 git**（`.dsh` 已 gitignore），默认按 `tools/vendor_refs.py` 的定位规则找：
+`$MMDM_VENDOR_DIR` > `<anchor>/.dsh/vendor` > 从 anchor 往上找 `<p>/.dsh/vendor`。
+
+```bat
+cmd //c "tools\fetch_vendor_refs.bat"             rem 三个参考源一起取
+<python> tools\verify_nanoem_vendor.py --fetch    rem 只取这一份
+```
+
+`--fetch` 会 clone 上游并**核对 pin 的 commit 确实在 clone 里**（不符当场红），随后照常做逐字节比对。
+测试流程里由 `tests/test_02_vendor_verify.py` **真跑**本脚本（参考源不在盘上时按票 01 的 skip 契约
+skip，理由带取回命令与找过的所有候选路径）。细节见 `docs/build/vendor-refs.md`。

@@ -31,3 +31,21 @@ tarball 自带的构建脚本（`CMakeLists.txt` / `Makefile.am`）也不复制�
 tarball 自带的 `src/*/CMakeLists.txt` 等构建脚本**一律不使用**，我们也不 `add_subdirectory` 它们。
 
 **许可**：见 `LICENSE`（zlib 风格）与 `BulletLicense.txt`。原样保留，未修改。
+
+## 参考源的再生成（票 02 追加）
+
+官方 tarball **不进 git**；它在 `.dsh` 的一次清理里被删过，于是本脚本一度成了「找不到就 FAIL」的死脚本。
+现在它可以自己取回来，并且**下载完就先核 sha256**（不符就删掉半成品并红）：
+
+```bat
+cmd //c "tools\fetch_vendor_refs.bat"              rem 三个参考源一起取
+<python> tools\verify_bullet_vendor.py --fetch     rem 只取这一份
+```
+
+tarball 落在 `<vendor 根>/bullet/bullet-2.76.tgz`（`<vendor 根>` 的解析见 `tools/vendor_refs.py`）。
+上面表里那条 `.dsh\spike\bullet-2.76.tgz` 是**历史位置**（那次清理之后已经没有了）；
+现在唯一的规范位置是 `<vendor 根>/bullet/`。测试流程由 `tests/test_02_vendor_verify.py` **真跑**本脚本。
+
+（顺带更正一处旧数：本文件上面沿用的「170 个 .h」是旧数，实际 **173 个 .h**；
+逐字节校验的总数是 **295 个文件**（115 个 `.cpp` + 173 个 `.h` + 7 个构建/Doxygen 文件。）
+`THIRD_PARTY_NOTICES` §1 记的是对的。）
