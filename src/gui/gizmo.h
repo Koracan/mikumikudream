@@ -70,6 +70,11 @@ const char *gizmo_space_name(GizmoSpace space);
 const char *gizmo_constraint_name(GizmoConstraint constraint);
 std::string gizmo_handle_list();      // 给 --help / 报错文本用的可读清单
 
+// 手柄是"平移"还是"旋转"（**唯一**一份：拖拽数学与写回缝都取它）。
+// 为什么它值得一个函数：写回时要如实说"这一次拖拽覆盖了哪个分量"（平移手柄只写平移、旋转手柄只写旋转）
+// —— 那是**这一次拖拽的事实**，不是"怎么落到键上"的判断（后者属算子，ADR-0007）。
+bool gizmo_handle_is_rotate(GizmoHandle handle);
+
 // 骨骼的局部变换（**编辑对象**）：平移 + 旋转。挂到键上怎么落地是写回缝（票 32 的算子）的事。
 struct GizmoTransform {
     Vec3 translate;

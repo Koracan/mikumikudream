@@ -1,12 +1,14 @@
-// 票 16：写回缝的实现（形状、阻塞与两条反证写在 edit_seam.h）。
+// 票 16：写回缝的实现。票 33 把它接到票 32 的 invoke 入口上（设计/反证写在 edit_seam.h）。
 #include "gui/edit_seam.h"
 
-#include "gui/gizmo.h"
+#include "eval/vmd_draft.h"        // ★ 唯一一份「内部动作 -> 文件级 VMD」（票 32 从 collapse 搬出来的）
 #include "gui/timeline.h"          // scene_edit_digest（编辑数据只读摘要的唯一实现）
 #include "io/json_writer.h"
+#include "io/vmd_file.h"           // io::write_vmd_bytes（写字节的唯一实现）
 #include "operators/registry.h"
 #include "report/sha256.h"
 
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 
@@ -16,15 +18,40 @@ namespace {
 
 std::string float_text(float value) { return json::number(value); }
 
-std::string status_text(RunStatus status, bool ok) {
+std::string vec3_text(const Vec3 &value) {
+    return float_text(value.x) + "," + float_text(value.y) + "," + float_text(value.z);
+}
+
+// 旋转：GizmoTransform 里是 Quat，算子要的是 "x,y,z,w" 四个数（**与 VMD 文件里同序**）。
+// 不归一化、不动符号：算子的口径是"按你给的数字写"（票 32）。
+std::string quat_text(const Quat &value) {
+    return float_text(value.x) + "," + float_text(value.y) + "," + float_text(value.z) + "," +
+           float_text(value.w);
+}
+
+// 票 32 的交互入口的五个状态 -> 本缝的字（与 CLI 的 rc 口径同源：前三个拒绝都是"参数/名字"的问题）。
+std::string status_text(InvokeStatus status, bool ok) {
     switch (status) {
-        case RunStatus::Ok: return ok ? "ok" : "operator-failed";
-        case RunStatus::UnknownOperator: return "unknown-operator";
-        case RunStatus::InvalidParams: return "invalid-params";
-        case RunStatus::FlagScopeRefused: return "flag-scope-refused";
-        case RunStatus::NoExecute: return "no-execute";
+        case InvokeStatus::Ok: return ok ? "ok" : "operator-failed";
+        case InvokeStatus::UnknownOperator: return "unknown-operator";
+        case InvokeStatus::InvalidParams: return "invalid-params";
+        case InvokeStatus::FlagScopeRefused: return "flag-scope-refused";
+        case InvokeStatus::NoInvoke: return "no-invoke";
     }
     return "?";
+}
+
+// 算子的**判定**失败（例如"没有键可删"）时，票 32 的 invoke 入口只把话说在日志里
+//（problem 那一格留给"参数/名字"那三种拒绝）—— 缝要把它取出来当 problem（不然 rc 红了却没有点名）。
+constexpr const char *kFailPrefix = "[FAIL] ";
+
+std::string first_fail_text(const std::vector<std::string> &lines) {
+    for (const std::string &line : lines) {
+        if (line.compare(0, std::strlen(kFailPrefix), kFailPrefix) == 0) {
+            return line.substr(std::strlen(kFailPrefix));
+        }
+    }
+    return std::string();
 }
 
 std::string joined_log(const std::vector<std::string> &lines) {
@@ -36,7 +63,79 @@ std::string joined_log(const std::vector<std::string> &lines) {
     return out;
 }
 
+std::string bytes_sha256(const std::vector<std::uint8_t> &bytes) {
+    Sha256 hash;
+    if (!bytes.empty()) hash.update(bytes.data(), bytes.size());
+    return hash.hex_digest();
+}
+
+// 产品字节：会话的动作 -> 草稿（**唯一**一份规则）-> 字节（**唯一**一个写者）。
+// 为什么宿主也要编码一次：算子的 invoke 不写文件（票 32），而"GUI 写回 == 算子产物"这条判据要能
+// 无头地被比 —— 比的正是这里算出来的 sha256 与 CLI 产物文件的 sha256。
+bool encode_product(const Scene &scene, std::vector<std::uint8_t> &bytes, std::string *error) {
+    if (scene.models.empty()) {
+        *error = "会话里没有模型实例，编不出产物";
+        return false;
+    }
+    // 相机段来自**场景级**的相机轨（core/scene.h:585；装载时来自 --motion 的相机段）——
+    // 与 CLI 的 execute 喂给草稿的是同一批键（它从 load_motion_file 的 camera_out 拿）。
+    Motion camera_motion;
+    camera_motion.camera_keyframes = scene.camera_keyframes;
+    const VmdDraft draft =
+        draft_from_motion(scene.models[0], camera_motion, UnkeyedPlacement::Anchored);
+    std::string write_error;
+    std::vector<std::string> write_warnings;
+    if (!io::write_vmd_bytes(draft.to_vmd_file(), bytes, &write_error, &write_warnings)) {
+        *error = write_error;
+        return false;
+    }
+    return true;
+}
+
+// ★ 被禁止的那条路（只有 $MMDM_EDIT_BYPASS=direct-write 会走到）★：直接改动作。
+// 它写出来的东西**必须**被 apply_edit_request 末尾那条不变量抓住（"编辑数据变了、算子却没跑"）。
+// 反证注入要**两种语义都对**：Set 塞一个键、Delete 删掉 (骨, 帧) 上那条键。
+void bypass_direct_write(Scene &scene, const EditRequest &request) {
+    if (scene.models.empty()) return;
+    Motion &motion = scene.models[0].motion;
+    BoneTrack *track = nullptr;
+    for (BoneTrack &candidate : motion.bone_tracks) {
+        if (!request.bone_name.empty() && candidate.bone_name == request.bone_name) {
+            track = &candidate;
+            break;
+        }
+    }
+    if (request.kind == EditKind::Delete) {
+        if (track == nullptr) return;
+        for (std::size_t i = 0; i < track->keyframes.size(); i++) {
+            if (track->keyframes[i].frame == static_cast<FrameIndex>(request.frame)) {
+                track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(i));
+                return;
+            }
+        }
+        return;
+    }
+    if (track == nullptr) {
+        BoneTrack fresh;
+        fresh.bone_name = request.bone_name;
+        motion.bone_tracks.push_back(fresh);
+        track = &motion.bone_tracks.back();
+    }
+    BoneKeyframe key;
+    key.frame = static_cast<FrameIndex>(request.frame);
+    key.translation = request.transform.translate;
+    key.rotation = Vec4{request.transform.rotate.x, request.transform.rotate.y,
+                        request.transform.rotate.z, request.transform.rotate.w};
+    track->keyframes.push_back(key);
+}
+
 }  // namespace
+
+const char *edit_kind_name(EditKind kind) { return kind == EditKind::Set ? "set" : "delete"; }
+
+const char *edit_operator_name(EditKind kind) {
+    return kind == EditKind::Set ? kEditOperatorSetName : kEditOperatorDeleteName;
+}
 
 bool edit_bypass_from_environment(std::string *warn_line) {
     const char *text = std::getenv("MMDM_EDIT_BYPASS");
@@ -45,7 +144,7 @@ bool edit_bypass_from_environment(std::string *warn_line) {
         warn_line->clear();
         if (bypass) {
             *warn_line = "[WARN] edit seam: $MMDM_EDIT_BYPASS=direct-write 已注入：**绕过缝**直接往动作里"
-                         "塞了一个键（= 票面第 4 条禁止的那条路）。这是**测试注入**（票 16 的反证："
+                         "塞了一个键（= 票面第 4 条禁止的那条路）。这是**测试注入**（反证："
                          "绕过算子直接改数据必须红），不是正常路径。";
         } else if (text != nullptr && *text != '\0') {
             *warn_line = std::string("[WARN] edit seam: $MMDM_EDIT_BYPASS='") + text +
@@ -55,121 +154,116 @@ bool edit_bypass_from_environment(std::string *warn_line) {
     return bypass;
 }
 
-EditOutcome apply_edit_request(Scene &scene, const EditRequest &request) {
+EditOutcome apply_edit_request(Scene &scene, const EditRequest &request,
+                               const mmdm::BoneSelection *selection) {
     EditOutcome outcome;
     outcome.attempted = true;
-    outcome.operator_name = kEditOperatorName;
+    outcome.operator_name = edit_operator_name(request.kind);
     outcome.before_sha256 = scene_edit_digest(scene);
 
     std::string bypass_warning;
     const bool bypass = edit_bypass_from_environment(&bypass_warning);
     if (!bypass_warning.empty()) outcome.log = bypass_warning;
 
-    // ---- 参数表：命令行可达的那一份（与算子的 --help 逐字同源；名字是兼容性承诺）----
+    // ---- 参数表：**完全**按票 32 的算子面 ----
+    //   --bone <名> / --frame <n> / --translation x,y,z / --rotation x,y,z,w
+    // ★ 这里**没有** model / motion / output，也**没有** interp ★
+    //   * 前三个：票 32 的 invoke 入口会**点名拒绝**它们（会话自带数据、产物由宿主保存）——
+    //     不是"忘了传"，是设计；用例钉着这条（把 execute 那条路误接进来会当场红）。
+    //   * interp：曲线是"新插入的键"的**算子规则**（票 35 的唯一实现 inserted_key_curves），
+    //     GUI 侧没有这个概念（票 33 把那个字段从 EditRequest 删掉了）。
+    //   * 四元数**原样**传（不归一化）：口径由算子定（票 32：|q| 退化就拒绝，非单位就照写 + WARN）。
     Params params;
+    params["bone"] = request.bone_name;
     params["frame"] = std::to_string(request.frame);
-    if (!request.bone_name.empty()) params["bone"] = request.bone_name;
-    else if (request.bone >= 0) params["bone"] = std::to_string(request.bone);
-    params["translate"] = float_text(request.transform.translate.x) + "," +
-                          float_text(request.transform.translate.y) + "," +
-                          float_text(request.transform.translate.z);
-    params["rotate"] = float_text(request.transform.rotate.x) + "," +
-                       float_text(request.transform.rotate.y) + "," +
-                       float_text(request.transform.rotate.z) + "," +
-                       float_text(request.transform.rotate.w);
-    params["interp"] = std::to_string(request.interp.x1) + "," + std::to_string(request.interp.y1) + "," +
-                       std::to_string(request.interp.x2) + "," + std::to_string(request.interp.y2);
-    if (!request.model_path.empty()) params["model"] = request.model_path;
-    if (!request.motion_path.empty()) params["motion"] = request.motion_path;
-    if (!request.output_path.empty()) params["output"] = request.output_path;
+    if (request.kind == EditKind::Set) {
+        if (request.has_translation) params["translation"] = vec3_text(request.transform.translate);
+        if (request.has_rotation) params["rotation"] = quat_text(request.transform.rotate);
+    }
 
-    outcome.operator_found = (Registry::instance().find(kEditOperatorName) != nullptr);
+    // 会话上下文：**借用**宿主那份 Scene（ADR-0010 的一份实现：invoke 改的就是会话那一份）。
+    InteractionContext ctx;
+    ctx.scene = &scene;
+    ctx.active_model = 0;                       // 单实例（票 15/16 的会话形状；多实例是票 20）
+    ctx.frame = static_cast<FrameIndex>(request.frame);
+    ctx.journal = nullptr;                      // 记录一次编辑的钩子：策略属票 17（本票不实现撤销栈）
+    ctx.selection = selection;                  // 宿主的选择状态（只读视图；两个编辑算子不读它）
 
+    outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
+
+    // 这一次**真的把编辑交给算子跑过且它成功了吗** —— 下面那条不变量的唯一依据。
+    // 为什么不是"注册表里有没有这个名字"：算子存在但**没被调用**（例如缝被人改成直接改数据）也必须红。
+    bool ran_operator = false;
     if (bypass) {
-        // ★ 被禁止的那条路（只有测试注入会走）★：直接改动作。
-        // 它写出来的东西**必须**被下面那条不变量抓住（"编辑数据变了、算子却一次都没跑"）。
-        if (!scene.models.empty()) {
-            Motion &motion = scene.models[0].motion;
-            BoneTrack *track = nullptr;
-            for (BoneTrack &candidate : motion.bone_tracks) {
-                if (!request.bone_name.empty() && candidate.bone_name == request.bone_name) {
-                    track = &candidate;
-                    break;
-                }
-            }
-            if (track == nullptr) {
-                BoneTrack fresh;
-                fresh.bone_name = request.bone_name;
-                motion.bone_tracks.push_back(fresh);
-                track = &motion.bone_tracks.back();
-            }
-            BoneKeyframe key;
-            key.frame = static_cast<FrameIndex>(request.frame);
-            key.translation = request.transform.translate;
-            key.rotation = Vec4{request.transform.rotate.x, request.transform.rotate.y,
-                                request.transform.rotate.z, request.transform.rotate.w};
-            key.ix = request.interp;
-            key.iy = request.interp;
-            key.iz = request.interp;
-            key.irotation = request.interp;
-            track->keyframes.push_back(key);
-        }
+        bypass_direct_write(scene, request);
         outcome.status = "bypassed";
         outcome.problem = "写回**绕过了**算子（$MMDM_EDIT_BYPASS=direct-write）：编辑数据被直接改掉了";
-    } else if (!outcome.operator_found) {
-        // 算子不在注册表里：**拒绝**，一个字节都不改（"拒绝 = 什么都没做"）。
-        OperatorResult refused;
-        std::string problem;
-        std::string op_log;
-        run_operator(kEditOperatorName, params, refused, &problem);
-        outcome.status = "unknown-operator";
-        outcome.problem = problem;
-        const std::string refused_log = joined_log(refused.log);
-        if (!refused_log.empty()) {
-            if (!outcome.log.empty()) outcome.log += "\n";
-            outcome.log += refused_log;
-        }
         outcome.ok = false;
     } else {
         OperatorResult result;
         std::string problem;
-        const RunStatus status = run_operator(kEditOperatorName, params, result, &problem);
+        // ★ 票 32 的**交互入口**（不是 run_operator）★：它把 ctx 里的会话交给同一个核心函数。
+        const InvokeStatus status = run_operator_invoke(outcome.operator_name, params, ctx, result, &problem);
         outcome.status = status_text(status, result.ok);
-        outcome.problem = problem;
+        // problem 那一格只在"参数/名字"那三种拒绝里被填（票 32 的设计）；算子的**判定**失败
+        //（没有键可删 / 未知骨 / 越界帧 / 载体不可复现 / 退化四元数）只写在日志里 —— 取出来点名。
+        outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
         outcome.log = joined_log(result.log);
-        outcome.ok = (status == RunStatus::Ok && result.ok);
-        // 产品字节（算子真的写了 --output 时）：它的摘要就是"GUI 写回 == 算子产物"的通货。
-        // 重装那一半属于票 32 的核心函数（in-memory），留在这里等它落地 —— 现在**没有**绿的证据。
+        outcome.ok = (status == InvokeStatus::Ok && result.ok);
+        // ★ "走的是算子"的判据是**成功跑过** ★：算子跑过了但**拒绝了**（判定失败）不算 ——
+        // 那种情形不许改数据，而它的 ok=false 已经由 result.ok 兜住。
+        ran_operator = (status == InvokeStatus::Ok && result.ok);
     }
 
     outcome.after_sha256 = scene_edit_digest(scene);
     outcome.wrote_edit = (outcome.before_sha256 != outcome.after_sha256);
+    outcome.changed = outcome.wrote_edit;
 
-    // ★ 不变量（票面第 4 条的守卫）★：编辑数据变了 ⇒ 变的来源只能是**算子跑过**。
-    // 变了却连算子都没跑 = 有人绕过了这条缝 —— 当场点名、判红（不许静默通过）。
-    if (outcome.wrote_edit && !outcome.operator_found) {
+    // ★ 不变量（票面第 4 条的守卫，票 33 之后更强）★：编辑数据变了 ⇒ 变的来源只能是**算子成功跑过**。
+    // 变了却没跑成算子（算子不在注册表里 / 缝被人改成直接改数据 / 注入绕过）= 有人绕过了这条缝
+    // ——当场点名、判红（不许静默通过）。★ 为什么判据是「跑过」而不是「注册表里有」：票 33 之后
+    // motion_set_key **存在**了，「名字在不在」再也兜不住「有人绕开算子改数据」这件事
+    //（实测踩过：$MMDM_EDIT_BYPASS 一度因为算子已存在而溜过去，rc=0）。★
+    if (outcome.wrote_edit && !ran_operator) {
         outcome.bypassed = true;
         outcome.ok = false;
         outcome.problem = "写回之后**编辑数据变了**（" + outcome.before_sha256 + " -> " +
-                          outcome.after_sha256 + "），可是算子 '" + kEditOperatorName +
-                          "' 一次都没跑（注册表里没有它）⇒ 有人绕过了唯一的写回缝，直接改了 Motion/Scene。"
+                          outcome.after_sha256 + "），可是算子 '" + outcome.operator_name +
+                          "' 一次都没跑成（" +
+                          (outcome.operator_found ? "它在注册表里，但这一跑没走到它" : "注册表里没有它") +
+                          "）⇒ 有人绕过了唯一的写回缝，直接改了 Motion/Scene。"
                           "票面第 4 条禁止这件事（ADR-0007：GUI 层不含业务逻辑、数据只有算子能改）。";
         outcome.log += (outcome.log.empty() ? "" : "\n") +
                        log_line(LogLevel::Fail, outcome.problem);
+    }
+    if (outcome.bypassed) return outcome;
+
+    // ---- 产品字节（只有真的改了才编：no-op 的"产物"没有新信息，而拒绝 = 一个字节都不留）----
+    if (outcome.ok && outcome.wrote_edit) {
+        std::vector<std::uint8_t> bytes;
+        std::string encode_error;
+        if (!encode_product(scene, bytes, &encode_error)) {
+            outcome.ok = false;
+            outcome.product_error = "写回缝：把会话的动作编码成 VMD 字节失败（" + encode_error + "）";
+            outcome.problem = outcome.product_error;
+            outcome.log += (outcome.log.empty() ? "" : "\n") +
+                           log_line(LogLevel::Fail, outcome.product_error);
+        } else {
+            outcome.product_bytes = bytes.size();
+            outcome.product_sha256 = bytes_sha256(bytes);
+        }
     }
     return outcome;
 }
 
 std::string edit_request_json(const EditRequest &request) {
-    return "{\"frame\":" + json::integer(request.frame) +
+    return "{\"kind\":" + json::quote(edit_kind_name(request.kind)) +
+           ",\"frame\":" + json::integer(request.frame) +
            ",\"bone\":" + json::integer(request.bone) +
            ",\"bone_name\":" + json::quote(request.bone_name) +
-           ",\"transform\":" + gizmo_transform_json(request.transform) +
-           ",\"interp\":[" + json::integer(request.interp.x1) + "," + json::integer(request.interp.y1) +
-           "," + json::integer(request.interp.x2) + "," + json::integer(request.interp.y2) + "]" +
-           ",\"model\":" + json::quote(request.model_path) +
-           ",\"motion\":" + json::quote(request.motion_path) +
-           ",\"output\":" + json::quote(request.output_path) + "}";
+           ",\"has_translation\":" + std::string(request.has_translation ? "true" : "false") +
+           ",\"has_rotation\":" + std::string(request.has_rotation ? "true" : "false") +
+           ",\"transform\":" + gizmo_transform_json(request.transform) + "}";
 }
 
 std::string edit_outcome_json(const EditOutcome &outcome) {
@@ -182,8 +276,14 @@ std::string edit_outcome_json(const EditOutcome &outcome) {
            ",\"before_sha256\":" + json::quote(outcome.before_sha256) +
            ",\"after_sha256\":" + json::quote(outcome.after_sha256) +
            ",\"wrote_edit\":" + std::string(outcome.wrote_edit ? "true" : "false") +
+           ",\"changed\":" + std::string(outcome.changed ? "true" : "false") +
            ",\"bypassed\":" + std::string(outcome.bypassed ? "true" : "false") +
-           ",\"product_sha256\":" + json::quote(outcome.product_sha256) + "}";
+           ",\"product_bytes\":" + json::integer(static_cast<long long>(outcome.product_bytes)) +
+           ",\"product_sha256\":" + json::quote(outcome.product_sha256) +
+           ",\"product_error\":" + json::quote(outcome.product_error) +
+           // 算子自己说的话（"interactive entry" 这条就在里面 —— 它是"走的是 invoke"的**算子侧**字据，
+           // 不是本缝自述的）。日志里可能带换行，JSON 的 quote 会转义。
+           ",\"log\":" + json::quote(outcome.log) + "}";
 }
 
 }  // namespace gui

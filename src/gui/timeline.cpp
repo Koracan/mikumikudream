@@ -5,6 +5,7 @@
 // world-rewound 重建（用它，不绕开它），而且整条路径**一个字节的编辑数据都不写**。
 #include "gui/timeline.h"
 
+#include "eval/motion_edit.h"   // 票 33：stale_max_frame_warning（"真实末帧"这条规则的**独立**实现，自检用）
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
@@ -883,6 +884,74 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
                    sample.frames.fingerprint.substr(0, 16) + " evaluations=" + std::to_string(evaluations_));
     display_frame_ = frame;
     return sample;
+}
+
+// ★ 票 33 ★：编辑之后重算派生量（max_frame / 时间轴末帧）+ 让帧缓存失效。
+// 规则与理由写在 timeline.h 的函数注释里；这里只写实现上的两个要点：
+//   ① 真实末帧 = 模型动作全部关键帧（骨/形态/IK）**与场景相机轨**帧号的最大值。
+//      为什么算进相机轨：cli 的 execute 侧 stale_max_frame_warning 也是这么算的（票 32），
+//      而 VMD 的相机段与骨段在同一份文件里 —— 少算一半会让"重算之后自检闭嘴"变成假绿。
+//      全部为空 ⇒ 0（与 Motion::max_frame 的初值一致）。
+//   ② **不动 meta_.end_frame**：那是"装载时读到多少"的记录（TimelineRun 的字段），
+//      活的范围是 scene_.timeline.end。两者刻意分开，一眼能看出"这个会话被编辑过"。
+MotionRange TimelineSession::refresh_after_edit() {
+    MotionRange range;
+    range.max_frame_before = motion_end();
+    range.timeline_end_before = scene_.timeline.end;
+
+    // 重算**之前**的独立判据（说"陈旧"的那一条；空 = 本来就一致）。
+    Motion camera_motion;
+    camera_motion.camera_keyframes = scene_.camera_keyframes;
+    const Motion &model_motion = scene_.models.empty() ? camera_motion : scene_.models[0].motion;
+    range.stale_before = stale_max_frame_warning(model_motion, camera_motion);
+
+    FrameIndex true_max = 0;
+    bool any = false;
+    const auto note = [&](FrameIndex frame) {
+        if (!any || frame > true_max) {
+            true_max = frame;
+            any = true;
+        }
+    };
+    for (const BoneTrack &track : model_motion.bone_tracks) {
+        for (const BoneKeyframe &key : track.keyframes) note(key.frame);
+    }
+    for (const MorphTrack &track : model_motion.morph_tracks) {
+        for (const MorphKeyframe &key : track.keyframes) note(key.frame);
+    }
+    for (const IkTrack &track : model_motion.ik_tracks) {
+        for (const IkKeyframe &key : track.keyframes) note(key.frame);
+    }
+    for (const CameraKeyframe &key : camera_motion.camera_keyframes) note(key.frame);
+
+    range.max_frame_after = true_max;
+    range.timeline_end_after = true_max;
+    range.changed = (range.max_frame_after != range.max_frame_before ||
+                     range.timeline_end_after != range.timeline_end_before);
+    if (!scene_.models.empty()) scene_.models[0].motion.max_frame = true_max;
+    scene_.timeline.end = true_max;
+
+    // 帧缓存失效：里面那份是**编辑前**的数据（编辑改了动作 ⇒ 它已经不是"连续跑到这一帧"的结果了）。
+    range.cache_entries_dropped = cache_.size();
+    cache_.clear();
+    frames_.clear();          // 同一帧的"上一次看到的指纹"同理：留着会拿编辑前的字节判 frame_mismatch
+    // ★ 世界也要作废（把它打回"还没建起来"）★：动画变了，"第 N 帧的世界"就必须**从起始帧连续跑到 N**
+    // 重新得到（ADR-0009 的本义）。为什么不能只重算目标那一帧：seek_world 在"世界已经停在这一帧"时
+    // 会**一次 evaluate 都不做**（那是擦洗的正当加速），而编辑之后求值器里那份结果是**编辑前**的 ——
+    // 于是"编辑真的可见"会变成假绿（实测踩过：世界矩阵与姿态指纹一个字节都没变）。
+    // 代价是这一帧要重跑 start..target（无头测试里就是几百次求值；真 GUI 里一次编辑本来也要重放）。
+    world_frame_ = -1;
+
+    // 重算之后的自检（用**独立**实现，见 timeline.h 的说明）。
+    range.stale_after = stale_max_frame_warning(model_motion, camera_motion);
+    log_.push_back("[INFO] timeline: 编辑之后重算动作范围：max_frame " +
+                   std::to_string(range.max_frame_before) + " -> " + std::to_string(range.max_frame_after) +
+                   "；时间轴末帧 " + std::to_string(range.timeline_end_before) + " -> " +
+                   std::to_string(range.timeline_end_after) + "；帧缓存失效 " +
+                   std::to_string(range.cache_entries_dropped) + " 条"
+                   "（max_frame 是派生量：本函数重算它，不存第二份真值）" +
+                   (range.stale_before.empty() ? "" : "；重算前的点名： " + range.stale_before));
+    return range;
 }
 
 const TimelineFrameSample &TimelineSession::advance() {

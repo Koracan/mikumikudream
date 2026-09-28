@@ -139,6 +139,21 @@ const char *gizmo_handle_name(GizmoHandle handle) {
     }
     return "?";
 }
+bool gizmo_handle_is_rotate(GizmoHandle handle) {
+    switch (handle) {
+        case GizmoHandle::RotateX:
+        case GizmoHandle::RotateY:
+        case GizmoHandle::RotateZ:
+        case GizmoHandle::RotateView: return true;
+        case GizmoHandle::TranslateX:
+        case GizmoHandle::TranslateY:
+        case GizmoHandle::TranslateZ:
+        case GizmoHandle::TranslateYZ:
+        case GizmoHandle::TranslateZX:
+        case GizmoHandle::TranslateXY: return false;
+    }
+    return false;
+}
 const char *gizmo_space_name(GizmoSpace space) {
     return space == GizmoSpace::World ? "world" : "local";
 }
