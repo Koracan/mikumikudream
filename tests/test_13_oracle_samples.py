@@ -4,26 +4,33 @@
 
 这条测试守的是**数据身份**，不是数值快照：
   1. 四个 oracle.jsonl 的 sha256 与 status.json 记账一致（换一个字节就红）；
-  2. provenance.json 里的模型/动作 sha256 与 assets/fixtures/ 里的**实际文件**一致
-     —— 这是 ADR-0005 允许"自造样机真值进仓库"的**前提**：真值必须真的是"这份样机跑出来的"。
-     样机被重新生成（如 t02c）而真值没重采时，这条会红 —— 那正是应该红的时候；
-  3. status.json 的 collected=true 只表示"仓库里有真值"，默认路径 assets/oracle/oracle.jsonl
+  2. **provenance 钉住了样机本身**：逐条断言 provenance 里每个 model/motion 的
+     `path` 在 assets/fixtures/ 里存在、`sha256` 等于实际文件 ——
+     这是 ADR-0005 允许「自造样机真值进仓库」的**前提**：真值必须真的是「这份样机跑出来的」。
+     样机被重新生成（如 t02c）而真值没重采时，这条会红 —— 那正是应该红的时候。
+     **它不该因为「样机集合变多」而红**：manifest 摘要只当诊断量打印（见 `oracle_common`）。
+  3. status.json 的 collected=true 只表示「仓库里有真值」，默认路径 assets/oracle/oracle.jsonl
      仍然不存在（第三方 hutao 样本不得入库）⇒ 不带 --oracle 的 h2_compare 必须仍是 rc=3；
   4. 结构自检：帧号从 0 连续、每帧每骨恰好一条、m 是 16 个数、旋转块正交归一；
      并且 single-leg-ik 的 FK 腿链骨长等于 PMX 静置骨长（0.33/0.34/0.1616）
-     —— 这条同时证明了"平移确实落在 3/7/11"（布局错了这个距离就不是常数）。
+     —— 这条同时证明了「平移确实落在 3/7/11」（布局错了这个距离就不是常数）。
+
+### 历史（这次改的对象）
+原来这里钉的是 `MANIFEST_SHA256 = "4bda8ad7…"`（`assets/fixtures/manifest.json` 的摘要）。
+采集资源那批把 manifest 从 15 条加到 27 条（**既有样机一个字节没变**）⇒ 那条断言**假红**。
+它钉错了对象：钉的是「样机集合永不增长」，想表达的却是「provenance 钉住了真实存在的样机文件」。
+现在：逐条断言（第 2 条）+ 反证（被改一个 hex 字符必须红）+ 正向（样机集合长大不影响通过）。
 """
-import hashlib
 import json
 import math
 import os
+import tempfile
 import unittest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
-ORACLE = os.path.join(ROOT, "assets", "oracle")
-FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-MANIFEST_SHA256 = "4bda8ad7b43340bc0b737f3d9975d7fbc596fe5387a1779f67617396f5959eac"
+import oracle_common as oc
+
+ORACLE = oc.oracle_dir()
+FIXTURES = oc.fixtures_dir()
 
 # sample -> (oracle.jsonl sha256, 末帧, 骨数, 样本数)
 SAMPLES = {
@@ -35,19 +42,12 @@ SAMPLES = {
 
 
 def sha256_of(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return oc.sha256_of(path)
 
 
 def load_rows(path):
-    rows = []
     with open(path, "r", encoding="utf-8") as handle:
-        for line in handle:
-            rows.append(json.loads(line))
-    return rows
+        return [json.loads(line) for line in handle if line.strip()]
 
 
 class OracleSampleFilesTest(unittest.TestCase):
@@ -62,22 +62,71 @@ class OracleSampleFilesTest(unittest.TestCase):
             self.assertEqual(frames, list(range(end + 1)), "%s 帧号必须是 0..%d 连续" % (sample, end))
             self.assertEqual(len({row["bone"] for row in rows}), bones, "%s 骨数" % sample)
 
-    def test_provenance_pins_the_very_fixtures_in_this_repo(self):
-        self.assertEqual(sha256_of(os.path.join(FIXTURES, "manifest.json")), MANIFEST_SHA256,
-                         "样机 manifest 变了：真值可能已经不是这份样机采的，必须重采或重核")
+    def test_every_provenance_pin_points_at_a_real_fixture_file(self):
+        """★ 本条是修好的断言：**逐条** provenance 记录断言 path 存在 + sha256 命中。★"""
+        problems, checked, files = oc.check_all_provenances(ORACLE, FIXTURES)
+        self.assertEqual(problems, [], "provenance 没有钉住仓库里的样机文件：\n  " + "\n  ".join(problems))
+        self.assertGreater(checked, 0, "一条 provenance 记录都没检查到 ⇒ 这条断言是空的")
+        paths = oc.iter_provenance_files(ORACLE)
+        self.assertEqual(files, len(paths))
+        counts = [(os.path.basename(os.path.dirname(p)), len(oc.provenance_pins(json.load(open(p, encoding="utf-8")))))
+                  for p in paths]
+        self.assertEqual(checked, sum(count for _, count in counts), "检查过的记录数要对得上")
+        thin = [name for name, count in counts if count < 2 and name != "synthetic"]
+        self.assertEqual(thin, [], "这些 provenance 一条 model/motion 都没钉住（真值记账漏了）：%s" % thin)
+
+    def test_a_tampered_provenance_sha256_is_caught(self):
+        """反证（能红）：临时副本上改一个 hex 字符 / 指向不存在的文件 / 抹掉 sha ⇒ 必须报问题。"""
+        good, _, _ = oc.check_all_provenances(ORACLE, FIXTURES)
+        self.assertEqual(good, [], "正对照：真文件必须是干净的")
+        with tempfile.TemporaryDirectory() as tmp:
+            for mode, hint in (("sha", "不命中"), ("missing", "没有"), ("truncated", "不完整")):
+                root, _ = oc.make_tampered_oracle_root(os.path.join(tmp, mode), mode=mode)
+                problems, _, _ = oc.check_all_provenances(root, FIXTURES)
+                self.assertTrue(problems, "%s 模式被改了却没问题 ⇒ 这条反证是废的" % mode)
+                self.assertIn(hint, problems[0], "问题信息要说清是什么不通：%s" % problems[0])
+
+    def test_a_grown_fixture_set_does_not_fail_this_check(self):
+        """正向：样机集合长大（新增样机不在任何 provenance 里）**不准**让这条用例红。"""
+        baseline = oc.fixture_census(ORACLE, FIXTURES)
+        base_checked = oc.check_all_provenances(ORACLE, FIXTURES)[1]
+        print(oc.census_message(baseline))
+        with tempfile.TemporaryDirectory() as tmp:
+            grown = oc.make_grown_fixtures(os.path.join(tmp, "fixtures"), extra=12)
+            census = oc.fixture_census(ORACLE, grown)
+            problems, checked, _ = oc.check_all_provenances(ORACLE, grown)
+            self.assertEqual(problems, [], "样机集合长大不该让逐条断言红：%s" % problems)
+            self.assertEqual(census["samples_on_disk"], baseline["samples_on_disk"] + 24,
+                             "临时样机根应当多出 12 份样机（每份 .pmx + .vmd）")
+            self.assertGreaterEqual(len(census["without_provenance"]), 12,
+                                    "新增的 12 份样机不该出现在任何 provenance 里")
+            self.assertEqual(checked, base_checked, "被检查的 provenance 记录数应当与样机集合大小无关")
+
+    def test_manifest_census_is_diagnostic_only(self):
+        """manifest 摘要**只是诊断量**：样机集合变了本身不是失败。"""
+        manifest_path = os.path.join(FIXTURES, "manifest.json")
+        self.assertTrue(os.path.exists(manifest_path), "样机 manifest 应当存在：%s" % manifest_path)
+        manifest = json.load(open(manifest_path, encoding="utf-8"))
+        self.assertIsInstance(manifest.get("fixtures"), list)
+        self.assertGreater(len(manifest["fixtures"]), 0)
+        census = oc.fixture_census(ORACLE, FIXTURES)
+        print("manifest sha256 = %s（%d 条记录）" % (census.get("manifest_sha256"), census.get("manifest_fixtures")))
+        print("★ 这个摘要**不是**判据：它随「样机集合变大」变化，而那**不是**失败"
+              "（真值只对已采集的样机存在）。★")
+        for line in oc.diagnostics_for_other_provenances(ORACLE, FIXTURES):
+            print("诊断（不参与断言）：" + line)
+
+    def test_provenance_structure_of_the_four_skeleton_samples(self):
         for sample, (_, end, _, count) in SAMPLES.items():
             provenance = json.load(open(os.path.join(ORACLE, sample, "provenance.json"), encoding="utf-8"))
             self.assertIs(provenance["collected"], True)
             self.assertEqual(provenance["frames"], {"start": 0, "end": end})
             self.assertEqual(provenance["samples"], count)
             self.assertEqual(provenance["sample"], sample)
-            for kind, suffix in (("model", ".pmx"), ("motion", ".vmd")):
-                record = provenance[kind]["0"] if "0" in provenance[kind] else provenance[kind]
-                fixture = os.path.join(FIXTURES, sample + suffix)
-                self.assertEqual(os.path.basename(record["path"].replace("\\", "/")), sample + suffix)
-                self.assertEqual(record["sha256"], sha256_of(fixture),
-                                 "%s 的%s sha256 与 assets/fixtures/ 里的实际文件不一致" % (sample, kind))
             self.assertIn("3/7/11", provenance["matrix_layout"])
+            names = {os.path.basename(str(path).replace("\\", "/"))
+                     for _, path, _ in oc.provenance_pins(provenance)}
+            self.assertEqual(names, {sample + ".pmx", sample + ".vmd"}, "%s 的 provenance 钉的文件不对" % sample)
 
     def test_collected_flag_does_not_imply_a_default_oracle(self):
         status = json.load(open(os.path.join(ORACLE, "status.json"), encoding="utf-8"))

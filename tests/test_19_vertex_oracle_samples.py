@@ -4,26 +4,27 @@
 
 守的仍然是**数据身份 + 已实测的语义**，不是随手挑的快照：
   1. 21 个文件（7 目录 × oracle.jsonl/oracle.vertices.jsonl/provenance.json）的 sha256 与
-     status.json 的记账**双向**一致；provenance 里的 pmx/vmd sha256 == assets/fixtures/ 实际文件
-     （ADR-0005 允许入库的前提，样机一变这条就红）；
-  2. **buffer 下标 ≡ PMX 顶点号**：single-leg-ik 的两份 mode=all 真值里 24 个顶点**只有 2 个不同**。
-  3. **世界位移 ≠ 形态偏移**（README「使用须知」第 1 条）：那 2 个不同顶点的位移是
+     status.json 的记账**双向**一致；
+  2. **provenance 钉住了样机本身**：逐条断言 provenance 里每个 model/motion 的 path 存在 +
+     sha256 等于 assets/fixtures/ 的实际文件（ADR-0005 允许入库的前提）。
+     这条**不该**因为「样机集合变多」而红 —— manifest 摘要只当诊断量（见 `oracle_common`；
+     本条原来也钉了 `MANIFEST_SHA256`，是同一处根因的第二份）；
+  3. **buffer 下标 ≡ PMX 顶点号**：single-leg-ik 的两份 mode=all 真值里 24 个顶点**只有 2 个不同**；
+  4. **世界位移 ≠ 形态偏移**（README「使用须知」第 1 条）：那 2 个不同顶点的位移是
      (0,+0.05,0) 与 (0,+0.04,0) —— 后者是形态偏移 (0,-0.05,0) 经**多骨权重混合**后的结果
-     （等效 ×0.8 且反向），所以断言 `Δv5 == -0.8 * (-0.05)` 而不是 `Δv5 == 形态偏移`；
-     单骨(w=1)的顶点 0 才是逐位相等。
-  4. **运行间噪声 = 0**：chain-hang-vertex-0 与 -0-another 三个文件**逐字节相同**；
+     （等效 ×0.8 且反向）；单骨(w=1)的顶点 0 才是逐位相等；
+  5. **运行间噪声 = 0**：chain-hang-vertex-0 与 -0-another 三个文件**逐字节相同**；
      因此 chain-hang-vertex-1 与 -0 的差异（骨矩阵 sha 就不同）是**状态差**，不是噪声。
 """
-import hashlib
 import json
 import os
+import tempfile
 import unittest
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(HERE)
-ORACLE = os.path.join(ROOT, "assets", "oracle")
-FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-MANIFEST_SHA256 = "4bda8ad7b43340bc0b737f3d9975d7fbc596fe5387a1779f67617396f5959eac"
+import oracle_common as oc
+
+ORACLE = oc.oracle_dir()
+FIXTURES = oc.fixtures_dir()
 
 RUNS = {
     # run 目录: (样机, 顶点配置 mode, 顶点样本数, vertices_sha256)
@@ -45,11 +46,7 @@ RUNS = {
 
 
 def sha256_of(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+    return oc.sha256_of(path)
 
 
 def load_rows(path):
@@ -59,7 +56,6 @@ def load_rows(path):
 
 class VertexOracleSampleTest(unittest.TestCase):
     def test_bytes_match_status_and_provenance_pins_the_fixtures(self):
-        self.assertEqual(sha256_of(os.path.join(FIXTURES, "manifest.json")), MANIFEST_SHA256)
         status = json.load(open(os.path.join(ORACLE, "status.json"), encoding="utf-8"))
         recorded = {entry["run"]: entry for entry in status["collected_vertex_samples"]}
         self.assertEqual(set(recorded), set(RUNS), "status.json 的顶点记账与用例表不一致")
@@ -76,10 +72,46 @@ class VertexOracleSampleTest(unittest.TestCase):
             self.assertEqual(provenance["vertices"]["mode"], mode)
             self.assertEqual(provenance["vertices"]["samples"], samples)
             self.assertEqual(provenance["vertices"]["file"], "oracle.vertices.jsonl")
-            self.assertEqual(provenance["model"]["0"]["sha256"], sha256_of(os.path.join(FIXTURES, sample + ".pmx")),
-                             "%s 的 pmx 与 assets/fixtures/ 里的实际文件不一致" % run)
-            self.assertEqual(provenance["motion"]["sha256"], sha256_of(os.path.join(FIXTURES, sample + ".vmd")),
-                             "%s 的 vmd 与 assets/fixtures/ 里的实际文件不一致" % run)
+        # ★ 逐条断言（原先是钉 manifest 摘要的常量断言）★
+        problems, checked, files = oc.check_all_provenances(ORACLE, FIXTURES)
+        self.assertEqual(problems, [], "provenance 没有钉住仓库里的样机文件：\n  " + "\n  ".join(problems))
+        self.assertGreater(checked, 0, "一条 provenance 记录都没检查到 ⇒ 这条断言是空的")
+        self.assertEqual(files, len(oc.iter_provenance_files(ORACLE)))
+        checked_runs = {os.path.basename(os.path.dirname(p)) for p in oc.iter_provenance_files(ORACLE)}
+        self.assertTrue(set(RUNS) <= checked_runs, "顶点级那 7 次采集必须也在被检查的 provenance 里")
+
+    def test_a_tampered_provenance_sha256_is_caught(self):
+        """反证（能红）：临时副本上改一个 hex 字符 ⇒ 必须报问题（不动仓库文件）。"""
+        self.assertEqual(oc.check_all_provenances(ORACLE, FIXTURES)[0], [], "正对照：真文件必须干净")
+        with tempfile.TemporaryDirectory() as tmp:
+            root, target = oc.make_tampered_oracle_root(os.path.join(tmp, "tampered"), mode="sha")
+            provenance = json.load(open(target, encoding="utf-8"))
+            self.assertTrue(oc.provenance_pins(provenance), "临时副本里应当有 model/motion 记录")
+            problems, _, _ = oc.check_all_provenances(root, FIXTURES)
+            self.assertEqual(len(problems), 1, "改一个 hex 字符必须恰好报一条问题：%s" % problems)
+            self.assertIn("不命中", problems[0])
+
+    def test_a_grown_fixture_set_does_not_fail_this_check(self):
+        """正向：新增样机（不在任何 provenance 里）**不准**让这条用例红。"""
+        baseline = oc.fixture_census(ORACLE, FIXTURES)
+        base_checked = oc.check_all_provenances(ORACLE, FIXTURES)[1]
+        print(oc.census_message(baseline))
+        with tempfile.TemporaryDirectory() as tmp:
+            grown = oc.make_grown_fixtures(os.path.join(tmp, "fixtures"), extra=12)
+            census = oc.fixture_census(ORACLE, grown)
+            problems, checked, _ = oc.check_all_provenances(ORACLE, grown)
+            self.assertEqual(problems, [], "样机集合长大不该让逐条断言红：%s" % problems)
+            self.assertEqual(census["samples_on_disk"], baseline["samples_on_disk"] + 24)
+            self.assertGreaterEqual(len(census["without_provenance"]), 12)
+            self.assertEqual(checked, base_checked)
+
+    def test_manifest_census_is_diagnostic_only(self):
+        census = oc.fixture_census(ORACLE, FIXTURES)
+        print("manifest sha256 = %s（%d 条记录）—— **不是**判据" % (
+            census.get("manifest_sha256"), census.get("manifest_fixtures")))
+        for line in oc.diagnostics_for_other_provenances(ORACLE, FIXTURES):
+            print("诊断（不参与断言）：" + line)
+        self.assertTrue(os.path.exists(os.path.join(FIXTURES, "manifest.json")))
 
     def test_record_shape_and_buffer_semantics(self):
         for run, (_, mode, samples, _) in RUNS.items():
@@ -109,7 +141,7 @@ class VertexOracleSampleTest(unittest.TestCase):
         # 顶点 5 是 4 骨权重：形态偏移 (0,-0.05,0) 被混合成 (0,+0.04,0) —— 缩放 0.8 且反向
         self.assertEqual(delta5, [0.0, 0.04, 0.0], "多骨权重的顶点：世界位移 != 形态偏移（见 README 使用须知）")
         self.assertNotEqual(delta5[1], -0.05,
-                            "如果这条成立了，说明'世界位移 == 形态偏移'，README 的使用须知要重写")
+                            "如果这条成立了，说明世界位移 == 形态偏移，README 的使用须知要重写")
 
     def test_repeat_run_is_bit_identical_so_differences_are_state_not_noise(self):
         a, b = os.path.join(ORACLE, "chain-hang-vertex-0"), os.path.join(ORACLE, "chain-hang-vertex-0-another")

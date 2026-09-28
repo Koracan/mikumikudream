@@ -254,6 +254,55 @@ world = Σ_i w_i · (M_i^cur · M_i^rest^-1) · (v_rest + w_morph · offset)
 * 采集侧建议：把「形态开/关」这种**配置**写进 provenance（现在只能靠 `w_morph` 反推），
   否则将来分不清某次跑的是哪一支；顺带把 `bounds`（顶点缓冲条数）也记上。
 
+## 9) 修掉两条「钉错对象」的断言（manifest 摘要 → 逐样机 sha256）
+
+**症状（集成分支 379 用例 / 2 红，同一根因）**：`tests/test_13_oracle_samples.py` 与
+`tests/test_19_vertex_oracle_samples.py` 各钉了一个 `MANIFEST_SHA256 = "4bda8ad7…"`；
+采集资源那批把 `assets/fixtures/manifest.json` 从 **15 条加到 27 条**（**既有样机一个字节未变**）后，
+两条都 **假红**（实得 `d080bb67…`）。
+
+**为什么是「钉错对象」**：那条断言钉的是「样机集合永不增长」，它想表达的是
+「已入库的 provenance 钉住了仓库里真实存在的那些样机文件」。前者在「加一份新样机」时必红，
+后者应当继续绿。
+
+**改法**（新增 `tests/oracle_common.py`，两处共用 —— 常量与逻辑都收敛到一处）：
+* `check_all_provenances()`：走遍 `assets/oracle/*/provenance.json`，**逐条记录**断言
+  `path` 的 basename 在 `assets/fixtures/` 里存在、且 `sha256` 等于实际文件的 sha256；
+* manifest 摘要降级为**诊断量**（`fixture_census` / `census_message` 只打印，不作失败条件，
+  打印里写明「样机集合变了本身不是失败」）；
+* `make_tampered_oracle_root()`：在**临时目录**里造被改过的副本（改一个 hex 字符 / 指向不存在的文件 /
+  抹掉 sha），两条用例各有一条**反证**断言「必须红」（不动仓库文件）；
+* `make_grown_fixtures()`：在**临时目录**里造「样机集合长大」（真样机全拷 + 再加 12 份新样机），
+  断言逐条检查**仍然全绿**、且新增的 12 份**不在任何 provenance 里**。
+
+**三种状态（实测）**：
+
+| 状态 | 怎么跑 | 结果 |
+|---|---|---|
+| **改前红** | 把 `HEAD` 里那份**旧**用例的 `FIXTURES` 指到 `.dsh/wt/integration/assets/fixtures`（27 条） | `old13` **RED**（「样机 manifest 变了…」）、`old19` **RED**（期望 `4bda8ad7…` 实得 `d080bb67…`）= **2 红** |
+| 改前绿 | 同一份旧用例指向本 worktree（15 条） | 两条都 green ⇒ 红的**只**是「集合变大」 |
+| **改后绿** | `MMDM_ORACLE_FIXTURES_DIR=<integration>/assets/fixtures <py> tests/run_all.py --pattern "test_1[39]_*.py"` | **15/15 全绿**；普查行打印 manifest `d080bb67…`(27 条)、**19 个样机没有任何 provenance**、**22 条 provenance 记录全部命中** |
+| 改后绿 | 默认（本 worktree，15 条） | 15/15 全绿；全量 **361 用例 / 7 红**（那 7 条是既有的票 18 + test_08_h1，与本票无关） |
+| **反证红** | `test_a_tampered_provenance_sha256_is_caught`（两个文件各一条，含 3 种破坏模式） | 每种模式各报一条问题，用例已把「必须红」钉住 |
+
+**新用例名**（可单独跑）：
+* `tests/test_13_oracle_samples.py::OracleSampleFilesTest::test_every_provenance_pin_points_at_a_real_fixture_file`（★ 修好的那条）
+* `tests/test_13_oracle_samples.py::OracleSampleFilesTest::test_a_tampered_provenance_sha256_is_caught`
+* `tests/test_13_oracle_samples.py::OracleSampleFilesTest::test_a_grown_fixture_set_does_not_fail_this_check`
+* `tests/test_13_oracle_samples.py::OracleSampleFilesTest::test_manifest_census_is_diagnostic_only`
+* `tests/test_19_vertex_oracle_samples.py::VertexOracleSampleTest::test_bytes_match_status_and_provenance_pins_the_fixtures`（在原有用例里替换掉那条常量断言）
+* `tests/test_19_vertex_oracle_samples.py::VertexOracleSampleTest::test_a_tampered_provenance_sha256_is_caught`
+* `tests/test_19_vertex_oracle_samples.py::VertexOracleSampleTest::test_a_grown_fixture_set_does_not_fail_this_check`
+* `tests/test_19_vertex_oracle_samples.py::VertexOracleSampleTest::test_manifest_census_is_diagnostic_only`
+
+**顺带修的同根因过期数字**：`assets/oracle/provenance.template.json` 里 chain-hang.pmx 的 sha256 还是
+**t02c 之前**的 `02b08eee…`（实际 `d97374c9…`）。README 描述它是「字段模板 + **当前**自造样机的 sha256」，
+所以按当前样机改正了；这条现在由 `diagnostics_for_other_provenances()` 每次跑都**打印**，
+但**不参与断言**（它是模板，不是真值记账，不跟样机集合绑定）。
+
+**边界**：只动了 `tests/test_13_*.py`、`tests/test_19_*.py`、新增 `tests/oracle_common.py`、
+`assets/oracle/provenance.template.json` 与本票；没碰别人的测试与 `src/**`。
+
 ## Comments
 
 * 分支/工作树：`checkout-t13`（从集成分支 `693ca4e` 拉的），`build/mmdm.exe` 就地构建（没有并发构建）。
