@@ -2,7 +2,7 @@
 
 **What to build:** 把「守护检查必须**被运行到**」和「必须有一条会失败的路径」配成一对；现在前者缺一条。
 
-**Status:** done（1 处跨票发现待裁决：deform-after-physics 的 mode-1/2 写回自检在收敛前就红 —— 见 Comments §7；1 处诊断数字的 1 ulp 变化待裁决 —— 见 §8）
+**Status:** done（两条跨票账都已裁决：deform-after-physics 的 mode-1/2 写回自检 → **票 30**（见 §7）；rest_world_positions 收敛让 single-leg-ik 的诊断数字动 1 ulp → 保留「只留一条」并作为**披露**记账（见 §8））
 
 **发现于**：tech lead 在合并票 05 时独立复核「票 05 有没有偷偷改掉求值结果」这条，
 顺手在**改造前的二进制**（master @ `d415855`，含票 01+04）上跑了
@@ -209,8 +209,9 @@ SkeletonEvaluator::evaluate() 抓快照那行故意改成 perturbed.y = std::nex
     [OK] 790 个用例全部通过
     [OK] tests
 
-* **786（基线）+ 4（新增）= 790，OK，skip 0 条**；tests/test_11_rest_vs_pose.py 的 16 条（票面写「11 条」，
-  实际 --list 数是 16 条：6+2+2+2+4）全绿，一条断言都没放宽。
+* **786（基线）+ 4（新增）= 790，OK，skip 0 条**；tests/test_11_rest_vs_pose.py 的 **16 条**
+  （`--list` 实测：6+2+2+2+4）全绿，一条断言都没放宽。**更正**：交接口述里那句「既有 11 条」是错的，
+  本票面自己从来没写过这个数 —— 一律以 **16** 为准。
 * **口径披露**：第一次跑（没建 mmdm_gui.exe）是 Ran 790 / OK / **跳过 27 条**，全是 test_13 / test_28 的
   GUI 用例（skip 理由按准则印了缺哪个文件、找过哪些候选路径、怎么补）。基线「0 条」说明基线那次是
   **带 Qt 建的**，所以我按同一口径重建后重跑：
@@ -224,7 +225,7 @@ SkeletonEvaluator::evaluate() 抓快照那行故意改成 perturbed.y = std::nex
 * 诊断脚本放在 build/diag/（build/ 被 .gitignore 覆盖，不进 git）；正文已贴在上面，可原样复现。
 * **没有**调整任何既有断言；**没有**改任何 golden / 产物；skin() 的输出逐位不变（它本来就用的绝对 origin）。
 
-### 7. ★ 待裁决 ①：本票跑全样机时**又**暴露出一条长期红（不在票 21 边界内）★
+### 7. 跨票发现（**已裁决 → 票 30**）：本票跑全样机时**又**暴露出一条长期红（不在票 21 边界内）
 
 deform-after-physics.pmx（manifest 的 serves: C5，下一轮真值采集用的样机）上：
 
@@ -237,9 +238,12 @@ deform-after-physics.pmx（manifest 的 serves: C5，下一轮真值采集用的
 * **没有顺手修**：修它 = 改被测行为去迁就断言（票 21 §6 明令停手的那种）。本票只把它**看得见**：
   登记在 tests/test_21_eval_probe_selfchecks.py 的 KNOWN_RED 里，而登记表两头都钉住（新红失败、
   登记过的红变绿也失败）。
-* 请裁决：给它单独开一条票（or 并进 C5）。
+* **裁决（tech lead 2026-09-28）：已开 `票 30`**
+  （`.scratch/gui-motion-editing/issues/30-deform-after-physics-frame-order.md`，归 C5 族）。
+  票 30 的验收写明：**修好之后必须把这里的 `KNOWN_RED` 登记删掉** —— 本票的登记表是**双向**钉的
+  （新出现的红失败、登记过的红变绿也失败），那一步不会静默。本票只负责让它**看得见**。
 
-### 8. ★ 待裁决 ②：收敛 rest_world_positions 让一个**诊断数字**动了 1 ulp ★
+### 8. **披露**（裁决 = 保留「只留一条」）：收敛 rest_world_positions 让 single-leg-ik 的一个诊断数字动了 1 ulp
 
 rest_world_positions() 原本是仓库里第三条「沿骨链累加」的算法（没有消费者对它的数字做逐位断言，
 它只喂 pose_channel.max_position_delta_from_rest 这个自检数字）。收敛它之后，13 台里**只有
@@ -251,4 +255,13 @@ single-leg-ik** 的这个数字动了：
 这是**恰好 1 ulp**（0.75 量级的 1 ulp），正是本票要消灭的那类差；它**不是产物**（不是 bake /
 dump_bones / 蒙皮顶点 / sha256 金值），tests/test_11_rest_vs_pose.py 对它的断言是 > 0.3（余量一个
 数量级），所以没有任何用例因此变化。若你希望**连诊断数字也逐位不动**，把 rest_world_positions()
-换回原来的累加写法即可（一行级改动；但仓库里就又会多一条「静置姿态」的算法）。我选了「只留一条」。
+换回原来的累加写法即可，**但那样做被否决了**。
+
+* **裁决（tech lead 2026-09-28）：保留「只留一条」**（`rest_world_positions()` 收敛到唯一实现），
+  本 1 ulp 作为**披露**记账。理由：它是**诊断数字**、不是产物；反过来选会让仓库里**又多一条**
+  「静置姿态」的算法 —— 那正是本票要消灭的、也是票 14「仓库里只能有一套蒙皮实现」要防的。
+  不能为了一个诊断数字的第 7 位有效数字把第二条实现请回来。
+* **没有把新值钉进用例**（钉了就是跨机假红）：`tests/test_21_eval_probe_selfchecks.py` 只断言
+  「每条自检 OK / 登记表双向」，`tests/test_11_rest_vs_pose.py` 对它的断言仍是 `> 0.3`。
+* 口径：改前 `0.758489121` → 改后 `0.758489136`（single-leg-ik，`--frames 30 --substeps 2`），
+  其余 12 台样机逐位不变。
