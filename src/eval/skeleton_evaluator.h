@@ -67,7 +67,7 @@ public:
     // 求值整个场景的一帧（每个模型实例各跑一遍管线；物理是共享世界，按场景推进一步）。
     void evaluate(Scene& scene, FrameIndex frame);
 
-    // 顶点蒙皮（BDEF1/2/4 + SDEF 按 BDEF2 语义）。票 07 的 ABC 会调它；本票的验收只要求骨骼世界矩阵。
+    // 顶点蒙皮（BDEF1/2/4 + SDEF 的真实球面形变，见 skinning.h）。票 07 的 ABC 会调它。
     // 内部把 `BonePose::world` 先乘上 bind 姿态的逆再交给 skin_vertices（见 .cpp 里的说明与 saba 的出处）：
     // 静置姿态下蒙皮结果是**资产原始顶点**，动画下是 MMD 语义的蒙皮点。
     void skin(const Scene& scene, std::size_t model_index);
