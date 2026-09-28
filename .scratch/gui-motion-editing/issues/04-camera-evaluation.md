@@ -115,3 +115,13 @@
   不是 MMD 自己的可观测值；真实相机动作里也没有 `projection=1` 的样本（测试里那份是我们翻字节造出来的）。
 * **裁剪面 near=1.25 / far=500** 同为 mmd_tools 的换算（`clip_end=500*scale`、Blender 默认
   `clip_start=0.1`），属于渲染细节，没在 MMD 里验证过。
+
+### 2026-09-28（票 26 之后）
+
+* 上面那 5 条 skip 的根因与修法见票 26：saba oracle harness 的**配方**进了 git（`tools/saba_harness/**`），
+  取回是一条命令（见 `docs/build/vendor-refs.md` §5）；本机现在是 `Ran 721 tests / OK`、`[SKIP-CENSUS] 0 条`。
+* 其中唯一依赖**第三方资产**的那条（`test_hutao_baked_walk_is_within_bounded_residual`）搬到了
+  `tests/test_out_of_tree_hutao_oracle.py`（**仓库外档**）—— 干净克隆上仍会 skip，这是设计如此。
+* saba oracle 的定位改走 `tools/vendor_refs.py`（票 01/02 的**唯一**实现），不再手拼 `.dsh/vendor/...`；
+  `$MMDM_SABA_DUMP` 仍可覆盖，但**显式指错 ⇒ 红**（不再是静默 skip）。
+* 判据与容差一字未改（1e-3 / 1% / 3e-3 / 1e-2）；重建版 oracle 的实测数字与旧基线对照见票 26 的表。
