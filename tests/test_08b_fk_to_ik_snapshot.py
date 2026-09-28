@@ -23,6 +23,13 @@ io/vmd_file.h 的字节布局读，不看被测程序的自我声明）。
 模型自带 IK 骨 左足ＩＫ(5) 的 effector 就是 ankle）与 assets/fixtures/append-chain.pmx（付与链，
 没有自带 IK）。样机的 sha256 被 provenance 钉着，本文件**只读**它们。
 
+票 10（整段折叠）改写了本文件里四处判据，理由写在各自的 docstring 里：
+  * TakeoverBoundaryTest 的稀疏那条：判据从「**键记录**只有帧 12 变」升级成「**姿势**只有帧 12 变」
+    —— 键层面现在整段稠密重写，而票 08 那版判据在稀疏动作上恰好**掩盖**了 0.564 单位 / 94.67 度的整段漂移；
+  * DirtyMarkIsLoadBearingTest 的单帧绿控：同上（姿势层面）；
+  * ModelOwnIkTest 的两条：模型自带 IK 的让位从「只让接管帧」扩到**整段**（票 08 的 Q2/Q5 把这一条
+    明确移交给票 10），另一条改用「源动作整段关着」的样机 —— 那时 IK 段才真的一个字节都不动。
+
 反证（红 → 还原 → 绿）在报告里给：
   * 把 collapse 的初值机制**整副骨架**换成「清空状态」⇒ ClearedInitialIsChainScopedTest 必须红
     （selfcheck 点名的会是链外的 左足ＩＫ）；
@@ -52,6 +59,7 @@ LEG_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
 LEG_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
 APPEND_MODEL = os.path.join(FIXTURES, "append-chain.pmx")
 APPEND_MOTION = os.path.join(FIXTURES, "append-chain.vmd")
+TOGGLE_OFF_MOTION = os.path.join(FIXTURES, "ik-toggle-off-nocam.vmd")   # 模型自带 IK 整段关着
 
 # single-leg-ik.pmx 的骨下标与名字（inspect 的输出；test_30_internal_ik.py 用同一批常量）。
 HIP, KNEE, ANKLE, TOE, IK_BONE = 1, 2, 3, 4, 5
@@ -295,6 +303,31 @@ def quat_angle_degrees(a, b):
 
 def distance(a, b):
     return math.sqrt(sum((a[i] - b[i]) ** 2 for i in range(3)))
+
+
+def stable_rotation_degrees(a, b):
+    """稳定的测地角（度）：atan2(|sin|, cos) 再乘 2。**不用** quat_angle_degrees 的 2*acos(|dot|)：
+    dot 在 1 附近时 float32 的 1e-7 噪声会被 acos 放大成 ~0.05 度的假差异（票 10 的整段折叠会出现
+    这种量级的末位差，用它就会把「没变」误判成「变了」）。两张表在 94.67 度那一侧互相验证过。"""
+    na = math.sqrt(sum(v * v for v in a))
+    nb = math.sqrt(sum(v * v for v in b))
+    a = tuple(v / na for v in a)
+    b = tuple(v / nb for v in b)
+    dot = min(1.0, abs(sum(a[i] * b[i] for i in range(4))))
+    sin_q = math.sqrt(max(0.0, 1.0 - dot * dot))
+    return math.degrees(2.0 * math.atan2(sin_q, dot))
+
+
+def pose_over_tolerance(before, after, position=1e-4, degrees=0.01):
+    """同一帧的两份 {骨下标: 世界矩阵}：姿势是否**超出容差**（不是逐位不同）。"""
+    if set(before) != set(after):
+        return True
+    for index in before:
+        if distance(world_position(before[index]), world_position(after[index])) > position:
+            return True
+        if stable_rotation_degrees(quat_from_matrix(before[index]), quat_from_matrix(after[index])) > degrees:
+            return True
+    return False
 
 
 def world_position(matrix):
@@ -585,39 +618,48 @@ class TakeoverBoundaryTest(unittest.TestCase):
         self.assertTrue(solves[0]["moved"])
         self.assertLess(selfcheck(proc.stdout)["position"], 1e-4)
 
-    def test_sparse_repo_fixture_changes_only_that_frames_keys_and_reports_the_segment(self):
-        """稀疏动作（链上本来一个键都没有）：**键**层面仍然只有帧 12 变（新增两个键），
-        但姿势会在那一段上变 —— 票面写了「或该帧段」，这里把两件事都量出来。"""
+    def test_sparse_repo_fixture_changes_only_that_frames_pose_and_reports_the_segment(self):
+        """稀疏动作（链上本来一个键都没有）—— **票 10 改写了这条判据**：
+
+        票 08 的版本断言「**键记录**只有帧 12 变」，并把姿势的漂移如实登记成「整段都被新键牵着走」
+        （实测 0.564432408 MMD 单位 / 94.6731237 度）。票 10 把那条实测当缺陷修掉：链节骨在整段上被
+        稠密重写（模型自带 IK 的贡献折进动画旋转），于是
+
+          * 键层面：那两条轨上每一帧都有键了（不再是「只有帧 12」）；
+          * **姿势层面（承重的那条）**：只有帧 12 变，其余帧逐帧等于源动作。
+
+        判据从「键记录」升级到「姿势」不是放宽：姿势才是用户看到的东西，而键记录层面的「只有一帧变」
+        在稀疏动作上**恰好掩盖**了整段的姿势漂移。键层面的新判据（整段稠密 + 链外的骨一个字节不动）
+        与姿势层面的判据一起钉住同一件事。
+        """
         output, proc = self._takeover("sparse-mark12", LEG_MOTION, "--frame", "12", "--goal", GOAL_MOVED)
-        frames, details = bone_key_diff(LEG_MOTION, output)
-        print("BOUNDARY sparse changed frames=%s details=%s" % (frames, details))
-        self.assertEqual(frames, [12])
-        self.assertEqual({d[2] for d in details}, {"added"})
-        self.assertEqual(sorted(d[0] for d in details), sorted([HIP_NAME, KNEE_NAME]))
         source, collapsed = parse_vmd(LEG_MOTION), parse_vmd(output)
-        self.assertEqual(source["tail"], collapsed["tail"], "骨段之后的字节不许变")
+        frames, details = bone_key_diff(LEG_MOTION, output)
+        print("BOUNDARY sparse key-level: %d changed/added record(s) over frames %s..%s (the fold re-keys the two "
+              "link tracks densely)" % (len(details), frames[0], frames[-1]))
+        self.assertEqual(frames, list(range(0, 31)), "票 10 的稠密折叠：链节骨整段都有键")
+        self.assertEqual(sorted({d[0] for d in details}), sorted([HIP_NAME, KNEE_NAME]),
+                         "只有链节骨的那两条轨被重写")
+        # 链外的骨（模型自带 IK 骨、根骨）一个字节都不许动
         untouched = {(k["name"], k["frame"]): k["raw"] for k in source["bones"]}
+        untouched_count = 0
         for record in collapsed["bones"]:
             key = (record["name"], record["frame"])
-            if key in untouched:
+            if key in untouched and record["name"] not in (HIP_NAME, KNEE_NAME):
                 self.assertEqual(record["raw"], untouched[key], "%s 的原记录被改了" % (key,))
-        # 姿势层面：链上原本没有键，新键成了那条轨的第一个键 ⇒ 整段都被它牵着走（如实报数）
+                untouched_count += 1
+        print("BOUNDARY sparse: %d record(s) of the untouched bones are byte identical" % untouched_count)
+        # 姿势层面：**只有帧 12** 变（其余帧逐帧等于源动作 —— 「没被碰过的帧逐位不变」的完整形态）
         source_world = dump_world_matrices(LEG_MODEL, LEG_MOTION, "sparse-pose-src", 0, 30)
         output_world = dump_world_matrices(LEG_MODEL, output, "sparse-pose-out", 0, 30)
-        changed = sorted(frame for frame in source_world if source_world[frame] != output_world[frame])
-        print("BOUNDARY sparse pose changed frames=%s (the new keys become the first key of their track, so the "
-              "constant extrapolation before frame 12 moves with them)" % changed)
-        self.assertEqual(changed, list(range(0, 31)), "链上本来一个键都没有 ⇒ 整段都被新键牵着走")
-        # 但变的只有那条腿的四根骨：根与 左足ＩＫ 逐位不动（它们不在链节的子树里）
-        touched = set()
-        for frame in changed:
-            for index in source_world[frame]:
-                if source_world[frame][index] != output_world[frame][index]:
-                    touched.add(index)
-        print("BOUNDARY sparse pose changed bones=%s (root=%d and the IK bone=%d must not move)"
-              % (sorted(touched), 0, IK_BONE))
-        self.assertEqual(touched, {HIP, KNEE, ANKLE, TOE})
-        self.assertEqual(source_world[12][0], output_world[12][0])
+        bit_different = sorted(frame for frame in source_world if source_world[frame] != output_world[frame])
+        moved = sorted(frame for frame in source_world
+                       if pose_over_tolerance(source_world[frame], output_world[frame]))
+        print("BOUNDARY sparse pose: frames over tolerance=%s (frames with any bit difference=%s)"
+              % (moved, bit_different))
+        self.assertEqual(moved, [12], "只有被接管的那一帧的姿势可以超出容差")
+        # 根骨逐位不动（它在链节的子树之外）
+        self.assertEqual(source_world[0][0], output_world[0][0])
 
 
 # ---------------------------------------------------------------- 验收 4：扭转歧义反证
@@ -773,11 +815,20 @@ class DirtyMarkIsLoadBearingTest(unittest.TestCase):
         proc = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         frames, details = bone_key_diff(LEG_MOTION, output)
-        self.assertEqual(frames, [12])
-        print("ONE-FRAME dirty: %s (added keys carry the snapshot goal: the end's own position)" % tool_diff(proc.stdout))
-        self.assertEqual(tool_diff(proc.stdout)["added"], 2)
+        print("ONE-FRAME dirty keys (ticket 10 folds the two link tracks densely over the whole motion): %s"
+              % tool_diff(proc.stdout))
+        self.assertEqual(frames, list(range(0, 31)), "票 10 的稠密折叠：链节骨整段都有键")
+        self.assertEqual(tool_diff(proc.stdout)["frames"], list(range(0, 31)))
+        self.assertEqual([entry["frame"] for entry in solve_lines(proc.stdout)], [12])
         # 快照语义：目标就在末端当前位置 ⇒ 解出来的动画旋转与源姿态一致（自检的误差量级即可判定）
         self.assertLess(solve_lines(proc.stdout)[0]["residual"], 1e-5)
+        # ★ 姿势层面：一次「不移动任何东西」的接管 ⇒ 逐帧姿势都不变（这是 above all-frames 那条绿控的反面）★
+        source_world = dump_world_matrices(LEG_MODEL, LEG_MOTION, "one-frame-src", 0, 30)
+        output_world = dump_world_matrices(LEG_MODEL, output, "one-frame-out", 0, 30)
+        moved = sorted(frame for frame in source_world
+                       if pose_over_tolerance(source_world[frame], output_world[frame]))
+        print("ONE-FRAME pose changed frames=%s (a snapshot takeover moves nothing)" % moved)
+        self.assertEqual(moved, [])
 
 
 # ---------------------------------------------------------------- 模型自带 IK（我的补充，票面的边界）
@@ -786,20 +837,38 @@ class ModelOwnIkTest(unittest.TestCase):
     """模型自带 IK 与我们的约束是两条路（票 07），但消费者重放时不区分 —— 接管帧要让位给它。"""
 
     def test_a_taken_over_frame_that_the_models_own_ik_drives_gets_an_ik_off_key(self):
+        """**票 10 改写了这条判据**：让位从「只在接管帧 off@f + f+1 还原」扩到**整段**。
+
+        理由（票 08 的 Q2/Q5 明确把这一条移交给票 10）：只在接管帧让位的话，其余帧上消费者照旧解算
+        模型自带 IK，而我们从接管帧写下去的新键会改变那些帧的**起始姿态** ⇒ 未接管帧的姿势漂
+        （实测 0.564432408 MMD 单位 / 94.6731237 度，见 tests/test_10_whole_motion_fold.py 的反证）。
+        票 10 的做法是：那根 IK 骨在 [0..max_frame] 上**处处 off**，模型自带 IK 的贡献在整段上折进链节的
+        动画旋转。⇒ 下面断言的是「整段 off」，不是「只这一帧 off」。"""
         graph = tmp_path("pmxik-on.ikgraph")
         output = tmp_path("pmxik-on-collapsed.vmd")
         self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
         self.assertEqual(take_over(LEG_MODEL, graph, "--frame", str(IK_ON_FRAME), "--goal", GOAL_MOVED).returncode, 0)
         proc = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("collapse.pmx_ik: frame=%d" % IK_ON_FRAME, proc.stdout)
-        self.assertIn("wrote off@%d" % IK_ON_FRAME, proc.stdout)
+        self.assertIn("collapse.pmx_ik.whole_motion:", proc.stdout)
+        self.assertIn("is OFF over the whole motion", proc.stdout)
         records = {entry["frame"]: entry["entries"] for entry in parse_vmd(output)["iks"]}
-        print("PMX-IK output ik frames: %s" % sorted(records))
-        self.assertEqual(records[IK_ON_FRAME][IK_NAME], 0, "接管帧必须把模型自带 IK 关掉")
-        self.assertEqual(records[IK_ON_FRAME + 1][IK_NAME], 1, "f+1 必须把源动作自己的状态还回去")
-        self.assertEqual(records[15][IK_NAME], 1, "源动作自己的开关不许被改")
+        print("PMX-IK output ik frames: %s (ticket 10: off over the whole motion)" % sorted(records))
+        self.assertEqual(records[0][IK_NAME], 0, "帧 0 必须 off（采样在第一个键之前取第一个键的值）")
+        self.assertEqual(records[15][IK_NAME], 0, "源动作自己的 on 被改写成 off：整段让位")
         self.assertEqual(records[30][IK_NAME], 0)
+
+        def state_at(frame):
+            best = None
+            for entry in parse_vmd(output)["iks"]:
+                if entry["frame"] <= frame and (best is None or entry["frame"] > best["frame"]):
+                    best = entry
+            return 1 if best is None else best["entries"][IK_NAME]
+
+        states = {state_at(frame) for frame in range(0, 31)}
+        print("PMX-IK sampled state over 0..30: %s (the concession is an off record at frame 0 plus the source's "
+              "own record frames; a recorder only writes at key frames)" % sorted(states))
+        self.assertEqual(sorted(states), [0], "整段都不解算这根模型自带 IK")
         self.assertLess(selfcheck(proc.stdout)["position"], 1e-4)
         # 盘上的文件按纯 FK 重放时，目标真的被末端够到（模型自带 IK 没有把我们写下的键解掉）
         world = dump_world_matrices(LEG_MODEL, output, "pmxik-on-world", IK_ON_FRAME, IK_ON_FRAME)[IK_ON_FRAME]
@@ -831,17 +900,29 @@ class ModelOwnIkTest(unittest.TestCase):
         self.assertGreater(distance(world_position(replayed[ANKLE]), goal), 1e-2)
 
     def test_a_taken_over_frame_that_is_already_ik_off_leaves_the_ik_section_alone(self):
+        """**票 10 换了样机**：源动作必须**整段**把模型自带 IK 关着，让位才不需要写任何东西。
+
+        票 08 的版本用 single-leg-ik.vmd（IK 帧 0 关 / 15 开 / 30 关）断言「IK 段一个字节都不动」——
+        票 10 的整段让位必须把帧 15 的 on 改写成 off，所以那个断言在票 10 的口径下不成立
+        （它是**票 08 的逐帧让位**才成立的性质）。改用 ik-toggle-off-nocam.vmd（全程关）。"""
         graph = tmp_path("pmxik-off.ikgraph")
         output = tmp_path("pmxik-off-collapsed.vmd")
-        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        self.assertEqual(convert(LEG_MODEL, TOGGLE_OFF_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
         self.assertEqual(take_over(LEG_MODEL, graph, "--frame", str(IK_OFF_FRAME), "--goal", GOAL_MOVED).returncode, 0)
-        proc = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
+        proc = collapse(LEG_MODEL, TOGGLE_OFF_MOTION, output, "--bindings", graph)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("state=off_in_the_source", proc.stdout)
-        source, collapsed = parse_vmd(LEG_MOTION), parse_vmd(output)
+        source, collapsed = parse_vmd(TOGGLE_OFF_MOTION), parse_vmd(output)
         self.assertEqual(source["iks"], collapsed["iks"], "IK 段一个字节都不该动")
         self.assertEqual(source["cameras"], collapsed["cameras"])
-        print("PMX-IK frame %d: the IK section is untouched (%d entries)" % (IK_OFF_FRAME, len(collapsed["iks"])))
+        print("PMX-IK frame %d: the IK section is untouched (%d entries) because the source says off the whole time"
+              % (IK_OFF_FRAME, len(collapsed["iks"])))
+        # 票 08 的逐帧让位是另一条路（--pmx_ik_fold off）：那条路上 IK 段也保持源动作的状态
+        legacy = tmp_path("pmxik-off-legacy.vmd")
+        legacy_proc = collapse(LEG_MODEL, TOGGLE_OFF_MOTION, legacy, "--bindings", graph,
+                               "--pmx_ik_fold", "off")
+        self.assertEqual(legacy_proc.returncode, 0, legacy_proc.stdout + legacy_proc.stderr)
+        self.assertIn("state=off_in_the_source", legacy_proc.stdout)
+        self.assertEqual(parse_vmd(legacy)["iks"], source["iks"], "反证那条路上 IK 段同样保持源动作的状态")
 
 
 # ---------------------------------------------------------------- 会失败的路径

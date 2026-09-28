@@ -1,0 +1,686 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""票 10（整段动作批量转换与导出塌陷）的 CLI 缝测试。
+
+票面的四条验收各自对应一个类：
+  * WholeMotionConversionTest  「一条命令把整段动作转成约束驱动」= ik_takeover --frames all（票 10 的第一条）
+  * WholeMotionFoldTest        导出塌陷成**纯 FK**：未接管的帧在**姿势层面**逐帧等于源动作（用户故事 2 的
+                               整段形态），模型自带 IK 在整段上 off，改一帧的目标只改那一帧
+  * PureFkDisclosureTest       ADR-0010 的零开销：产物里那几类**非骨键**的东西，消费者不解算它会发生什么
+                               —— 每一类都给机器判据（IK 记录：源里 on 的帧上折叠是不动点、源里 off 的帧上
+                               让位是承重的）
+  * CounterProofTest           ★ 会失败的那条 ★ 把 IK 让位/折叠拆掉（--pmx_ik_fold off = 票 08 的行为）
+                               ⇒ WholeMotionFoldTest 用的**同一个**比对 helper 必须红，并点名哪根骨、差多少
+  * PmxStaysUntouchedTest      **不写回 PMX**：整条流水线在**只读**的 PMX 副本上照样 rc=0，sha256 前后不变；
+                               反证：对那份副本写一个字节确实会失败（判据不是空的）
+  * BaselineNotRelaxedTest     判据不许放宽：没有接管时仍然与源文件**逐字节**相同；基线检查在折叠模式下
+                               照样先拒不可复现的源文件；--pmx_ik_fold 的坏值被拒
+
+缝只有 CLI（subprocess 跑 mmdm + 本文件**独立**解析 VMD 的字节 / 读 dump_bones 的 JSONL）。所有数字都从
+资产与自己跑出来的产物上量，期望值不来自被测实现：源姿态来自**源动作**（dump_bones 跑它），
+目标来自**用户给的命令行参数**，只读 PMX 的 sha256 来自文件本身。
+
+Blender + mmd_tools 的离线验收（本文件不跑，见报告的原始输出）：
+    cmd //c "tools\\blender_motion_check.bat" assets\\fixtures\\single-leg-ik.pmx <out.vmd> 0 30
+"""
+import hashlib
+import json
+import math
+import os
+import re
+import struct
+import subprocess
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+TMP = os.path.join(ROOT, "build", "test-tmp", "whole-motion")
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+
+LEG_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
+LEG_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")            # 模型自带 IK: 帧 0 关 / 15 开 / 30 关
+TOGGLE_ON_MOTION = os.path.join(FIXTURES, "ik-toggle-on-nocam.vmd")  # 模型自带 IK: 全程开
+TOGGLE_OFF_MOTION = os.path.join(FIXTURES, "ik-toggle-off-nocam.vmd")  # 模型自带 IK: 全程关
+APPEND_MODEL = os.path.join(FIXTURES, "append-chain.pmx")
+
+HIP, KNEE, ANKLE, TOE, IK_BONE = 1, 2, 3, 4, 5
+HIP_NAME, KNEE_NAME, ANKLE_NAME, TOE_NAME, IK_NAME = "左足", "左ひざ", "左足首", "左つま先", "左足ＩＫ"
+LEG_CHAIN, LEG_END = "hip,knee", "ankle"
+GOAL_MOVED = "0.8,0.45,0"
+
+# 姿势比对的容差（MMD 单位 / 度）。实测（本文件打印）：折叠模式下未接管帧的最大偏差 ~3e-07 单位、
+# ~5e-05 度（VMD 的 float32 键 + 四元数往返的余量），而反证那一侧的偏差是 0.564 单位 / 94.67 度 ——
+# 两者差 3 个数量级以上，这条线抓得住。
+TOL_POSITION = 1.0e-4
+TOL_ROTATION_DEGREES = 1.0e-3
+# 反证的判据（量出来的数字，写死在断言里：不再"大概很大"）。
+LEGACY_DRIFT_UNITS = 0.564432408
+LEGACY_DRIFT_DEGREES = 94.6731237
+LEGACY_DRIFT_BONE = "左つま先"
+LEGACY_DRIFT_ROT_BONE = "左ひざ"
+LEGACY_DRIFT_FRAME = 0
+
+
+def ensure_tmp():
+    os.makedirs(TMP, exist_ok=True)
+
+
+def tmp_path(name):
+    ensure_tmp()
+    return os.path.join(TMP, name)
+
+
+def run_mmdm(*argv, timeout=600, cwd=ROOT):
+    return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=timeout, cwd=cwd)
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        digest.update(handle.read())
+    return digest.hexdigest()
+
+
+def read_bytes(path):
+    with open(path, "rb") as handle:
+        return handle.read()
+
+
+def convert(model, motion, bindings, *extra):
+    return run_mmdm("fk_to_ik", "--model", model, "--motion", motion, "--chain", LEG_CHAIN,
+                    "--end", LEG_END, "--bindings", bindings, *extra)
+
+
+def take_over(model, bindings, *argv):
+    return run_mmdm("ik_takeover", "--model", model, "--bindings", bindings, *argv)
+
+
+def collapse(model, motion, output, *argv):
+    return run_mmdm("collapse", "--model", model, "--motion", motion, "--output", output, *argv)
+
+
+# ---------------------------------------------------------------- VMD 的**独立**解析（测试自用）
+#
+# 布局来源：src/io/vmd_file.h / src/io/vmd_reader.cpp。本文件只用它做被测程序管不着的事：
+# ① 数 IK 段有哪几帧、每帧每根骨的开关；② 把 IK 段整个删掉（"消费者完全不解算 IK 段"的那条重放路）。
+
+VMD_BONE_STRIDE = 111
+
+
+def vmd_name(text):
+    return text.encode("cp932")[:15].ljust(15, b"\x00")
+
+
+def write_vmd(path, model_name, bone_keys=(), ik_keys=()):
+    """只写骨键 + IK 段（其余段 0 键）。"""
+    ensure_tmp()
+    out = bytearray()
+    out += b"Vocaloid Motion Data 0002".ljust(30, b"\x00")
+    out += model_name.encode("cp932")[:20].ljust(20, b"\x00")
+    out += struct.pack("<I", len(bone_keys))
+    for name, frame, position, quat in bone_keys:
+        out += vmd_name(name)
+        out += struct.pack("<I", frame)
+        out += struct.pack("<3f", *position)
+        out += struct.pack("<4f", *quat)
+        out += bytes(64)
+    out += struct.pack("<I", 0)          # morph
+    for _ in range(3):                    # camera / light / self shadow
+        out += struct.pack("<I", 0)
+    out += struct.pack("<I", len(ik_keys))
+    for frame, states in ik_keys:
+        out += struct.pack("<IBi", frame, 1, len(states))
+        for name, enabled in states:
+            out += vmd_name(name).ljust(20, b"\x00")
+            out += struct.pack("<B", 1 if enabled else 0)
+    with open(path, "wb") as handle:
+        handle.write(bytes(out))
+    return path
+
+
+def vmd_ik_section_offset(data):
+    """返回 IK 段**键数那个 u32**的偏移（前面各段按布局扫过去）。"""
+    offset = 50
+    bone_count, = struct.unpack_from("<I", data, offset)
+    offset += 4 + bone_count * VMD_BONE_STRIDE
+    morph_count, = struct.unpack_from("<I", data, offset)
+    offset += 4 + morph_count * 23
+    camera_count, = struct.unpack_from("<I", data, offset)
+    offset += 4 + camera_count * 61
+    light_count, = struct.unpack_from("<I", data, offset)
+    offset += 4 + light_count * 28
+    self_shadow_count, = struct.unpack_from("<I", data, offset)
+    offset += 4 + self_shadow_count * 6
+    return offset
+
+
+def parse_vmd_ik(path):
+    """IK 段：逐帧的 {骨名: enabled}（外加文件大小与尾部字节），独立于被测程序。"""
+    data = read_bytes(path)
+    offset = vmd_ik_section_offset(data)
+    ik_count, = struct.unpack_from("<I", data, offset)
+    offset += 4
+    records = []
+    for _ in range(ik_count):
+        frame, visible, states = struct.unpack_from("<IBi", data, offset)
+        offset += 9
+        entries = {}
+        for _ in range(states):
+            name = data[offset:offset + 20].split(b"\x00")[0].decode("cp932", "replace")
+            entries[name] = data[offset + 20] != 0
+            offset += 21
+        records.append({"frame": frame, "visible": visible, "entries": entries})
+    return {"size": len(data), "records": records, "tail": data[offset:]}
+
+
+def strip_ik_section(path, out_path):
+    """把 IK 段整段删掉（键数写 0）——"消费者一个 IK 记录都不解算"的那条重放路。
+
+    骨段与其余段**逐字节原样**（只动 IK 段的键数），所以这条重放路与产物唯一的差别就是
+    "模型自带 IK 是活的"。"""
+    data = read_bytes(path)
+    offset = vmd_ik_section_offset(data)
+    inner = bytearray(data)
+    inner[offset:offset + 4] = struct.pack("<I", 0)
+    with open(out_path, "wb") as handle:
+        handle.write(bytes(inner[:offset + 4]))
+    return out_path
+
+
+def ik_state_at(records, bone_name, frame):
+    """动作采样对 IK 开关的口径（motion_sampler.h）：取帧号 <= frame 的最后一个键；
+    早于第一个键时取第一个键的值；一个键都没提这根骨时**默认开**。"""
+    relevant = [entry for entry in records if bone_name in entry["entries"]]
+    if not relevant:
+        return True
+    best = None
+    for entry in relevant:
+        if entry["frame"] <= frame:
+            if best is None or entry["frame"] > best["frame"]:
+                best = entry
+    if best is None:
+        best = min(relevant, key=lambda entry: entry["frame"])
+    return best["entries"][bone_name]
+
+
+# ---------------------------------------------------------------- 姿态比对
+
+def dump_world(model, motion, tag, start=0, end=30):
+    """{(frame, bone_name): 16 个 float 的行主序世界矩阵}（dump_bones 的 JSONL）。"""
+    ensure_tmp()
+    out = tmp_path(tag + ".jsonl")
+    proc = run_mmdm("dump_bones", "--model", model, "--motion", motion, "--start", str(start),
+                    "--end", str(end), "--output", out, "--format", "json")
+    if proc.returncode != 0:
+        raise AssertionError("dump_bones failed: %s%s" % (proc.stdout, proc.stderr))
+    rows = {}
+    for line in open(out, encoding="utf-8"):
+        row = json.loads(line)
+        rows[(row["frame"], row["bone"])] = row["m"]
+    return rows
+
+
+def quat_from_matrix(m):
+    trace = m[0] + m[5] + m[10]
+    if trace > 0.0:
+        s = math.sqrt(trace + 1.0) * 2.0
+        q = ((m[9] - m[6]) / s, (m[2] - m[8]) / s, (m[4] - m[1]) / s, 0.25 * s)
+    elif m[0] > m[5] and m[0] > m[10]:
+        s = math.sqrt(1.0 + m[0] - m[5] - m[10]) * 2.0
+        q = (0.25 * s, (m[1] + m[4]) / s, (m[2] + m[8]) / s, (m[9] - m[6]) / s)
+    elif m[5] > m[10]:
+        s = math.sqrt(1.0 + m[5] - m[0] - m[10]) * 2.0
+        q = ((m[1] + m[4]) / s, 0.25 * s, (m[6] + m[9]) / s, (m[2] + m[8]) / s)
+    else:
+        s = math.sqrt(1.0 + m[10] - m[0] - m[5]) * 2.0
+        q = ((m[2] + m[8]) / s, (m[6] + m[9]) / s, 0.25 * s, (m[4] - m[1]) / s)
+    norm = math.sqrt(sum(value * value for value in q))
+    return tuple(value / norm for value in q)
+
+
+def rotation_degrees(a, b):
+    """两个四元数之间的测地角（度）。**不用** 2*acos(|dot|)：dot 在 1 附近时 float32 噪声会被
+    acos 放大（src/eval/ik_pose.h 里有同一条说明）。用 atan2(|sin|, cos) 再乘 2（四元数空间 ->
+    旋转空间），与矩阵迹公式交叉验证过：94.6731237 度两边一致。"""
+    dot = sum(a[i] * b[i] for i in range(4))
+    if dot < 0.0:
+        dot = -dot
+    sin_q = math.sqrt(max(0.0, 1.0 - dot * dot))
+    return math.degrees(2.0 * math.atan2(sin_q, dot))
+
+
+def world_position(m):
+    return (m[3], m[7], m[11])
+
+
+def compare_poses(before, after, label, skip_frames=()):
+    """逐帧逐骨比对两份 dump_world。返回 (worst_pos, worst_rot_deg, worst_pos_at, worst_rot_at)。
+
+    skip_frames：被接管的帧**本来就要变**（用户改过那一帧的目标），比对时把它们排除掉。"""
+    skip = set(skip_frames)
+    worst_pos = (0.0, None, None)
+    worst_rot = (0.0, None, None)
+    for key in sorted(set(before) | set(after)):
+        if key not in before or key not in after:
+            raise AssertionError("%s：两份 dump 的键不同 %s" % (label, key))
+        frame, bone = key
+        if frame in skip:
+            continue
+        delta = math.dist(world_position(before[key]), world_position(after[key]))
+        angle = rotation_degrees(quat_from_matrix(before[key]), quat_from_matrix(after[key]))
+        if delta > worst_pos[0]:
+            worst_pos = (delta, frame, bone)
+        if angle > worst_rot[0]:
+            worst_rot = (angle, frame, bone)
+        if delta > TOL_POSITION or angle > TOL_ROTATION_DEGREES:
+            print("   %s frame=%d bone=%s position_delta=%.9g rotation_delta=%.9g deg"
+                  % (label, frame, bone, delta, angle))
+    print("   WORST %s position=%.9g (frame=%s bone=%s) rotation=%.9g deg (frame=%s bone=%s)"
+          % (label, worst_pos[0], worst_pos[1], worst_pos[2], worst_rot[0], worst_rot[1], worst_rot[2]))
+    return worst_pos, worst_rot
+
+
+def changed_frames(before, after, tol_position=TOL_POSITION, tol_degrees=TOL_ROTATION_DEGREES):
+    """姿势**超出容差**的帧号（不是「字节不同」：VMD 的 float32 键与四元数往返会带来 ~1e-7 的余量，
+    逐位比较会把 5 个帧的末位差当成「姿势变了」，那是个假的判据）。"""
+    moved = set()
+    for (frame, _bone) in before:
+        delta = math.dist(world_position(before[(frame, _bone)]), world_position(after[(frame, _bone)]))
+        angle = rotation_degrees(quat_from_matrix(before[(frame, _bone)]),
+                                 quat_from_matrix(after[(frame, _bone)]))
+        if delta > tol_position or angle > tol_degrees:
+            moved.add(frame)
+    return sorted(moved)
+
+
+def selfcheck(stdout):
+    match = re.search(r"collapse\.selfcheck: frames=(\d+) samples=(\d+) max_position_error=(\S+) "
+                      r"max_rotation_error=(\S+)", stdout)
+    if match is None:
+        raise AssertionError("没有 collapse.selfcheck 行：%s" % stdout)
+    return {"frames": int(match.group(1)), "samples": int(match.group(2)),
+            "position": float(match.group(3)), "rotation": float(match.group(4))}
+
+
+# ---------------------------------------------------------------- 流水线助手
+
+def build_graph(tag, motion=LEG_MOTION, model=LEG_MODEL, *extra):
+    graph = tmp_path(tag + ".ikgraph")
+    proc = convert(model, motion, graph, *extra)
+    if proc.returncode != 0:
+        raise AssertionError("fk_to_ik failed: %s%s" % (proc.stdout, proc.stderr))
+    return graph
+
+
+def whole_motion_pipeline(tag, motion=LEG_MOTION, goal_frame=None, goal=None, *extra):
+    """转换 -> --frames all（整段接管）-> [改一帧的目标] -> 塌陷。返回 (output, marks, proc)。"""
+    graph = build_graph(tag, motion)
+    marks = [take_over(LEG_MODEL, graph, "--motion", motion, "--frames", "all")]
+    if goal_frame is not None:
+        marks.append(take_over(LEG_MODEL, graph, "--frame", str(goal_frame), "--goal", goal))
+    for mark in marks:
+        if mark.returncode != 0:
+            raise AssertionError("ik_takeover failed: %s%s" % (mark.stdout, mark.stderr))
+    output = tmp_path(tag + ".vmd")
+    proc = collapse(LEG_MODEL, motion, output, "--bindings", graph, *extra)
+    return output, marks, proc
+
+
+def single_frame_pipeline(tag, motion=LEG_MOTION, frame=12, *extra):
+    """票 08 的场景（只接管一帧）：折叠模式下它也必须让其余帧保持源姿态。"""
+    graph = build_graph(tag, motion)
+    mark = take_over(LEG_MODEL, graph, "--frame", str(frame), "--goal", GOAL_MOVED)
+    if mark.returncode != 0:
+        raise AssertionError("ik_takeover failed: %s%s" % (mark.stdout, mark.stderr))
+    output = tmp_path(tag + ".vmd")
+    proc = collapse(LEG_MODEL, motion, output, "--bindings", graph, *extra)
+    return output, proc
+
+
+class MmdmTestCase(unittest.TestCase):
+    """共同的前置：被测程序在。"""
+
+    @classmethod
+    def setUpClass(cls):
+        if not os.path.exists(MMDM):
+            raise unittest.SkipTest("mmdm.exe is missing: %s (build it with cmd //c \"tools\\build.bat\")" % MMDM)
+        ensure_tmp()
+
+
+# ---------------------------------------------------------------- 票面第一条：一条命令把整段转成约束驱动
+
+class WholeMotionConversionTest(MmdmTestCase):
+    """ik_takeover --frames all：把 [0..max_frame] 全标成接管（每一帧都能反复微调），一条命令。"""
+
+    def test_frames_all_marks_every_frame_of_the_motion(self):
+        graph = build_graph("all-frames")
+        mark = take_over(LEG_MODEL, graph, "--motion", LEG_MOTION, "--frames", "all")
+        self.assertEqual(mark.returncode, 0, mark.stdout + mark.stderr)
+        self.assertIn("ik_takeover.all:", mark.stdout)
+        text = open(graph, encoding="utf-8").read()
+        marked = sorted(int(m.group(1)) for m in re.finditer(r"takeover\.\d+\.frame=(-?\d+)", text))
+        print("ALL-FRAMES graph marks %d frame(s): %s" % (len(marked), marked))
+        self.assertEqual(marked, list(range(0, 31)), "整段接管 = 0..max_frame 全标上")
+
+    def test_frames_all_needs_a_motion(self):
+        graph = build_graph("all-no-motion")
+        mark = take_over(LEG_MODEL, graph, "--frames", "all")
+        self.assertNotEqual(mark.returncode, 0, mark.stdout + mark.stderr)
+        self.assertIn("--motion", mark.stdout)
+        text = open(graph, encoding="utf-8").read()
+        self.assertEqual(re.findall(r"takeover\.\d+\.frame=", text), [], "被拒时一个标记都不许写下")
+
+    def test_frames_all_refuses_a_single_goal(self):
+        graph = build_graph("all-with-goal")
+        mark = take_over(LEG_MODEL, graph, "--motion", LEG_MOTION, "--frames", "all", "--goal", GOAL_MOVED)
+        self.assertNotEqual(mark.returncode, 0, mark.stdout + mark.stderr)
+        self.assertIn("--goal", mark.stdout)
+
+    def test_frame_all_is_refused_by_the_single_frame_form(self):
+        graph = build_graph("frame-all")
+        mark = take_over(LEG_MODEL, graph, "--motion", LEG_MOTION, "--frame", "all")
+        self.assertNotEqual(mark.returncode, 0, mark.stdout + mark.stderr)
+        self.assertIn("--frame", mark.stdout)
+
+    def test_frames_all_refuses_a_motion_without_a_single_keyframe(self):
+        empty = write_vmd(tmp_path("empty-motion.vmd"), "左脚ＩＫ")
+        graph = build_graph("all-empty")
+        mark = take_over(LEG_MODEL, graph, "--motion", empty, "--frames", "all")
+        self.assertNotEqual(mark.returncode, 0, mark.stdout + mark.stderr)
+        self.assertIn("no bone, morph or camera tracks at all", mark.stdout)
+
+
+# ---------------------------------------------------------------- 整段折叠：未接管的帧逐帧等于源姿态
+
+class WholeMotionFoldTest(MmdmTestCase):
+    """交付的 VMD 对消费者是**纯 FK**：模型自带 IK 不再改动被接管的链，其余帧的姿势逐帧不变。"""
+
+    def test_a_single_frame_takeover_keeps_every_other_frame_at_the_source_pose(self):
+        """票 08 的场景（只接管帧 12）+ 票 10 的折叠：其余帧**姿势**逐帧不变。
+
+        反证见 CounterProofTest（同一份比对 helper 换成 --pmx_ik_fold off ⇒ 必须红）。"""
+        output, proc = single_frame_pipeline("fold-single", LEG_MOTION)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        # ★ 承重的那条断言放最前面 ★：姿势的比对**先**判，日志行的检查放最后 —— 反证运行时要点名
+        #   「哪根骨、差多少」，而不是先说「日志里少了一行」。
+        source = dump_world(LEG_MODEL, LEG_MOTION, "fold-single-src")
+        product = dump_world(LEG_MODEL, output, "fold-single-out")
+        worst_pos, worst_rot = compare_poses(source, product, "fold-single", skip_frames=[12])
+        self.assertLess(worst_pos[0], TOL_POSITION, proc.stdout)
+        self.assertLess(worst_rot[0], TOL_ROTATION_DEGREES, proc.stdout)
+        moved = changed_frames(source, product)
+        print("FOLD single frame 12: frames whose POSE differs beyond tolerance = %s" % moved)
+        self.assertEqual(moved, [12], "只接管了一帧 ⇒ 只有那一帧的姿势可以变")
+        self.assertIn("collapse.pmx_ik.whole_motion:", proc.stdout)
+        # 被接管的那一帧上目标真的被够到了（期望值 = 命令行给的点）
+        goal = tuple(float(v) for v in GOAL_MOVED.split(","))
+        reach = math.dist(world_position(product[(12, ANKLE_NAME)]), goal)
+        print("FOLD single frame 12: effector to the given goal=%.9g" % reach)
+        self.assertLess(reach, TOL_POSITION, proc.stdout)
+
+    def test_the_whole_motion_reproduces_the_source_pose_at_every_frame(self):
+        """整段接管（全部快照目标）= 一次"不移动任何东西"的编辑 ⇒ 产物逐帧等于源动作。"""
+        output, marks, proc = whole_motion_pipeline("fold-whole-snapshot", LEG_MOTION)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        source = dump_world(LEG_MODEL, LEG_MOTION, "fold-whole-src")
+        product = dump_world(LEG_MODEL, output, "fold-whole-out")
+        worst_pos, worst_rot = compare_poses(source, product, "fold-whole-snapshot")
+        self.assertLess(worst_pos[0], TOL_POSITION, proc.stdout)
+        self.assertLess(worst_rot[0], TOL_ROTATION_DEGREES, proc.stdout)
+        self.assertEqual(selfcheck(proc.stdout)["frames"], 31, proc.stdout)
+
+    def test_a_source_with_the_ik_on_the_whole_time_is_folded_too(self):
+        """模型自带 IK 全程开着（ik-toggle-on）：整段快照接管 ⇒ 产物逐帧等于源动作。"""
+        output, marks, proc = whole_motion_pipeline("fold-whole-toggle-on", TOGGLE_ON_MOTION)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        source = dump_world(LEG_MODEL, TOGGLE_ON_MOTION, "fold-toggle-src")
+        product = dump_world(LEG_MODEL, output, "fold-toggle-out")
+        worst_pos, worst_rot = compare_poses(source, product, "fold-whole-toggle-on")
+        self.assertLess(worst_pos[0], TOL_POSITION, proc.stdout)
+        self.assertLess(worst_rot[0], TOL_ROTATION_DEGREES, proc.stdout)
+
+    def test_one_goal_changes_exactly_that_frame_and_the_other_frames_keep_the_source_pose(self):
+        output, marks, proc = whole_motion_pipeline("fold-whole-goal", LEG_MOTION,
+                                                    goal_frame=12, goal=GOAL_MOVED)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        source = dump_world(LEG_MODEL, LEG_MOTION, "fold-goal-src")
+        product = dump_world(LEG_MODEL, output, "fold-goal-out")
+        moved = changed_frames(source, product)
+        print("FOLD goal at frame 12: frames whose POSE differs beyond tolerance = %s" % moved)
+        self.assertEqual(moved, [12])
+        goal = tuple(float(v) for v in GOAL_MOVED.split(","))
+        end_reach = math.dist(world_position(product[(12, ANKLE_NAME)]), goal)
+        ik_reach = math.dist(world_position(product[(12, IK_NAME)]), goal)
+        print("FOLD goal: effector(左足首) to goal=%.9g (the IK bone 左足ＩＫ to goal=%.9g)"
+              % (end_reach, ik_reach))
+        self.assertLess(end_reach, TOL_POSITION, proc.stdout)
+
+    def test_the_models_own_ik_is_off_at_every_frame_of_the_product(self):
+        """机器判据：产物里模型自带 IK 在 [0..max_frame] 上**每一帧**都是关的 ⇒ 消费者不会解算它。"""
+        for tag, motion in (("off-all-leg", LEG_MOTION), ("off-all-toggle", TOGGLE_ON_MOTION)):
+            output, marks, proc = whole_motion_pipeline(tag, motion)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            section = parse_vmd_ik(output)
+            states = [ik_state_at(section["records"], IK_NAME, frame) for frame in range(0, 31)]
+            print("PURE-FK %s: ik_frames=%d distinct states over 0..30=%s"
+                  % (tag, len(section["records"]), sorted(set(states))))
+            self.assertEqual(sorted(set(states)), [False], "整段都必须是 off（一次解算都不发生）")
+            self.assertIn("is OFF over the whole motion", proc.stdout)
+
+    def test_the_source_ik_records_are_kept_and_overridden_to_off(self):
+        """源动作自己的 IK 记录帧**还在**（只把 on 改成 off）：帧号与记录数不变。"""
+        output, marks, proc = whole_motion_pipeline("ik-override", LEG_MOTION)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        source = parse_vmd_ik(LEG_MOTION)
+        product = parse_vmd_ik(output)
+        self.assertEqual([r["frame"] for r in product["records"]], [r["frame"] for r in source["records"]])
+        self.assertEqual([r["visible"] for r in product["records"]], [r["visible"] for r in source["records"]])
+        print("IK-OVERRIDE source frames=%s states=%s | product frames=%s states=%s"
+              % ([r["frame"] for r in source["records"]],
+                 [r["entries"].get(IK_NAME) for r in source["records"]],
+                 [r["frame"] for r in product["records"]],
+                 [r["entries"].get(IK_NAME) for r in product["records"]]))
+        self.assertEqual([r["entries"].get(IK_NAME) for r in source["records"]], [False, True, False])
+        self.assertEqual([r["entries"].get(IK_NAME) for r in product["records"]], [False, False, False])
+
+    def test_no_ik_record_is_added_when_the_source_says_off_the_whole_time(self):
+        """源动作自己整段关着 ⇒ 让位不需要写任何东西（IK 段逐字节不变）。"""
+        output, marks, proc = whole_motion_pipeline("ik-off-source", TOGGLE_OFF_MOTION)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        source = parse_vmd_ik(TOGGLE_OFF_MOTION)
+        product = parse_vmd_ik(output)
+        print("IK-OFF-SOURCE source records=%d product records=%d (identical=%s)"
+              % (len(source["records"]), len(product["records"]), source["records"] == product["records"]))
+        self.assertEqual(source["records"], product["records"], "整段 off 的源动作不需要改 IK 段")
+
+    def test_collapsing_twice_with_the_fold_is_byte_identical(self):
+        output, marks, proc = whole_motion_pipeline("fold-determinism", LEG_MOTION, goal_frame=12,
+                                                    goal=GOAL_MOVED)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        first = read_bytes(output)
+        second_out = tmp_path("fold-determinism-2.vmd")
+        graph = tmp_path("fold-determinism.ikgraph")
+        again = collapse(LEG_MODEL, LEG_MOTION, second_out, "--bindings", graph)
+        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
+        self.assertEqual(read_bytes(second_out), first, "同一份输入两次塌陷必须逐字节相同")
+        print("FOLD determinism: %d bytes sha256=%s" % (len(first), sha256_file(output)))
+
+
+# ---------------------------------------------------------------- 零开销披露（ADR-0010 / MUST 4）
+
+class PureFkDisclosureTest(MmdmTestCase):
+    """产物里有哪几类**非骨键**的东西？消费者**不解算**它们会发生什么？每一类一条机器判据。
+
+    第 1 类：**IK 记录**（帧 0 一条 off + 源动作自己那几帧的 on 被改写成 off）。
+      * 消费者按 VMD 规范解释它（MMD / mmd_tools 都解释；ADR-0004 的 2026-09-28 补记在真 MMD 上验过）
+        ⇒ 模型自带 IK 在整段上都不解算，我们折进键里的姿态被原样播出来；
+      * 消费者**完全不解算 IK 段**（本用例把 IK 段整段删掉 = 模型自带 IK 全程活着，即 internal_ik 的
+        --pmx_ik on 那条路）⇒ 在**源动作里 IK 本来就开着**的帧上，折叠是不动点（键里写的就是那个解），
+        姿态不变；在**源动作里 IK 关着**的帧上，那根 IK 会**真的解一遍**，姿态会变 —— 判据就是下面
+        那两个断言（一个绿、一个红，红的那条量出数字）。
+    """
+
+    def test_the_ik_records_are_load_bearing_and_the_fold_is_a_fixed_point(self):
+        output, marks, proc = whole_motion_pipeline("disclosure", LEG_MOTION)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        killed = strip_ik_section(output, tmp_path("disclosure-no-ik-section.vmd"))
+        product = dump_world(LEG_MODEL, output, "disclosure-product")
+        no_ik = dump_world(LEG_MODEL, killed, "disclosure-no-ik")
+
+        section = parse_vmd_ik(LEG_MOTION)
+        live = [f for f in range(0, 31) if ik_state_at(section["records"], IK_NAME, f)]
+        idle = [f for f in range(0, 31) if not ik_state_at(section["records"], IK_NAME, f)]
+        print("DISCLOSURE single-leg-ik.vmd: model IK live on %d frame(s) [%d..%d], off on %d frame(s) [%s]"
+              % (len(live), live[0], live[-1], len(idle), ",".join(str(f) for f in idle)))
+        self.assertTrue(live and idle, "这条判据要两个集合都非空")
+
+        worst_live = max(math.dist(world_position(product[(f, ANKLE_NAME)]),
+                                    world_position(no_ik[(f, ANKLE_NAME)])) for f in live)
+        worst_idle = max(math.dist(world_position(product[(f, ANKLE_NAME)]),
+                                    world_position(no_ik[(f, ANKLE_NAME)])) for f in idle)
+        print("DISCLOSURE ankle delta when the consumer IGNORES the IK section: IK-live frames=%.9g "
+              "(fixed point) | IK-idle frames=%.9g (the off record is load bearing)" % (worst_live, worst_idle))
+        self.assertLess(worst_live, 1e-3, proc.stdout)
+        self.assertGreater(worst_idle, 0.05, proc.stdout)
+
+
+# ---------------------------------------------------------------- 反证：把让位/折叠拆掉必须红
+
+class CounterProofTest(MmdmTestCase):
+    """★ 票面第四条的会失败路径 ★：产物里出现"需要消费者解算 IK 才有意义"的东西 ⇒ 验收必须红。
+
+    --pmx_ik_fold off = 票 08 的行为（只在接管帧写 off@f + f+1 还原、不折叠）。它让**同一个**比对
+    helper 红，并且点名哪根骨、差多少。
+    """
+
+    def test_without_the_fold_the_untouched_frames_drift(self):
+        output, proc = single_frame_pipeline("no-fold", LEG_MOTION, 12, "--pmx_ik_fold", "off")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("pmx_ik_fold=off", proc.stdout)
+        # 旧自检（只看接管帧）在这里**是绿的** —— 这正是票 10 要闭合的洞：它看不见姿势漂了。
+        check = selfcheck(proc.stdout)
+        self.assertLess(check["position"], 1e-4, proc.stdout)
+        self.assertEqual(check["frames"], 1, proc.stdout)
+        source = dump_world(LEG_MODEL, LEG_MOTION, "no-fold-src")
+        product = dump_world(LEG_MODEL, output, "no-fold-out")
+        worst_pos, worst_rot = compare_poses(source, product, "no-fold")
+        # ★ 这条断言就是 WholeMotionFoldTest 那条的**反面**：同一个 helper，换成 --pmx_ik_fold off ⇒ 红 ★
+        self.assertGreater(worst_pos[0], 0.5, proc.stdout)
+        self.assertGreater(worst_rot[0], 90.0, proc.stdout)
+        self.assertEqual(worst_pos[2], LEGACY_DRIFT_BONE, "点名：漂得最狠的是这根骨")
+        self.assertEqual(worst_pos[1], LEGACY_DRIFT_FRAME)
+        self.assertAlmostEqual(worst_pos[0], LEGACY_DRIFT_UNITS, places=6,
+                               msg="实测的漂移量变了：这条判据要么跟着更新、要么说明实现变了")
+        self.assertAlmostEqual(worst_rot[0], LEGACY_DRIFT_DEGREES, places=4)
+        print("COUNTER-PROOF (--pmx_ik_fold off, only frame 12 taken over): %s at frame %d drifts %.9g MMD "
+              "units; %s rotates %.9g deg -- the old per-frame self check was GREEN here (%d frame checked)"
+              % (worst_pos[2], worst_pos[1], worst_pos[0], LEGACY_DRIFT_ROT_BONE, worst_rot[0], check["frames"]))
+        self.assertTrue(ik_state_at(parse_vmd_ik(output)["records"], IK_NAME, 20),
+                        "票 08 的行为：接管帧之外 IK 保持源动作的样子（所以消费者会解算）")
+
+    def test_the_counter_proof_knob_is_documented_and_typed(self):
+        proc = run_mmdm("collapse", "--help")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("--pmx_ik_fold", proc.stdout)
+        self.assertIn("COUNTER PROOF", proc.stdout)
+        graph = build_graph("bad-fold-value")
+        bad = collapse(LEG_MODEL, LEG_MOTION, tmp_path("bad-fold.vmd"), "--bindings", graph,
+                       "--pmx_ik_fold", "maybe")
+        self.assertNotEqual(bad.returncode, 0, bad.stdout + bad.stderr)
+        self.assertIn("--pmx_ik_fold must be 'on' or 'off'", bad.stdout)
+
+
+# ---------------------------------------------------------------- 不写回 PMX
+
+class PmxStaysUntouchedTest(MmdmTestCase):
+    """**PMX 是只读资产**（ADR-0010）：整条流水线前后 sha256 不变；连只读的 PMX 都不影响它 rc=0。
+
+    反证：对那份只读副本写一个字节**确实会失败** —— 证明"只读"这条守卫不是空的（若哪天有代码去写 PMX，
+    它会在同一处炸出来，而不是静默改掉用户的资产）。
+    """
+
+    def _read_only_copy(self, tag):
+        ensure_tmp()
+        copy = tmp_path(tag + ".pmx")
+        if os.path.exists(copy):          # 上一次跑留下的只读副本：先解掉只读再删
+            os.chmod(copy, 0o666)
+            os.remove(copy)
+        with open(LEG_MODEL, "rb") as src, open(copy, "wb") as dst:
+            dst.write(src.read())
+        os.chmod(copy, 0o444)
+        return copy
+
+    def test_the_whole_pipeline_leaves_a_read_only_pmx_byte_identical(self):
+        model = self._read_only_copy("read-only-model")
+        before = sha256_file(model)
+        graph = tmp_path("read-only.ikgraph")
+        steps = [
+            convert(model, LEG_MOTION, graph),
+            take_over(model, graph, "--motion", LEG_MOTION, "--frames", "all"),
+            take_over(model, graph, "--frame", "12", "--goal", GOAL_MOVED),
+        ]
+        output = tmp_path("read-only-out.vmd")
+        steps.append(collapse(model, LEG_MOTION, output, "--bindings", graph))
+        for step in steps:
+            self.assertEqual(step.returncode, 0, step.stdout + step.stderr)
+        after = sha256_file(model)
+        print("PMX read-only run: sha256 %s -> %s (unchanged=%s), product=%d bytes"
+              % (before, after, before == after, os.path.getsize(output)))
+        self.assertEqual(before, after, "整条流水线不许改 PMX 一个字节")
+        # 反证：这份副本**真的**写不进去（否则上面那条断言是空的）
+        with self.assertRaises(PermissionError):
+            open(model, "wb")
+        print("PMX read-only counter proof: opening it for writing raises PermissionError "
+              "(so 'nobody wrote it' is not vacuous)")
+
+
+# ---------------------------------------------------------------- 判据不许放宽
+
+class BaselineNotRelaxedTest(MmdmTestCase):
+    """collapse 的逐字节基线检查一个字不许动：折叠模式开不开都一样先验、照样拒。"""
+
+    def test_zero_takeover_is_still_byte_identical_with_the_fold_default_on(self):
+        cases = [("baseline-leg", LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END),
+                 ("baseline-append", APPEND_MODEL, os.path.join(FIXTURES, "append-chain.vmd"),
+                  "parent,rotate_child,move_child", "long_name")]
+        for tag, model, source, chain, end in cases:
+            graph = tmp_path(tag + ".ikgraph")
+            output = tmp_path(tag + ".vmd")
+            proc = run_mmdm("fk_to_ik", "--model", model, "--motion", source, "--chain", chain,
+                            "--end", end, "--bindings", graph)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            run = collapse(model, source, output, "--bindings", graph)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+            self.assertIn("collapse.baseline:", run.stdout)
+            self.assertIn("identical=true", run.stdout)
+            self.assertIn("collapse.takeover: frames=0", run.stdout)
+            self.assertEqual(read_bytes(source), read_bytes(output), "%s：没有接管 ⇒ 逐字节相同" % tag)
+            print("BASELINE %s: %d bytes byte-identical (fold default on, sha256=%s)"
+                  % (tag, os.path.getsize(output), sha256_file(output)))
+
+    def test_a_takeover_does_not_let_a_non_reproducible_source_through(self):
+        """交错的轨道（同一个骨的键被别的骨隔开）⇒ 基线检查拒绝，**即使这次要接管几帧**。"""
+        interleaved = write_vmd(tmp_path("interleaved-10.vmd"), "付与チェーン",
+                                bone_keys=[("親", 0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)),
+                                           ("abcd日本語ですテスト", 10, (0.0, 0.2, 0.0), (0.0, 0.0, 0.0, 1.0)),
+                                           ("親", 20, (0.0, -1.0, 0.5), (0.258819, 0.0, 0.0, 0.965926))])
+        graph = tmp_path("interleaved-10.ikgraph")
+        converted = run_mmdm("fk_to_ik", "--model", APPEND_MODEL, "--motion", interleaved,
+                             "--chain", "parent,rotate_child", "--end", "long_name",
+                             "--bindings", graph)
+        self.assertEqual(converted.returncode, 0, converted.stdout + converted.stderr)
+        self.assertEqual(take_over(APPEND_MODEL, graph, "--frames", "0-5").returncode, 0)
+        output = tmp_path("interleaved-10-out.vmd")
+        if os.path.exists(output):
+            os.remove(output)
+        proc = collapse(APPEND_MODEL, interleaved, output, "--bindings", graph)
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("collapse.source_not_reproducible", proc.stdout)
+        self.assertFalse(os.path.exists(output))
+        print("BASELINE guard with a takeover: refused (%s)" % proc.stdout.strip().splitlines()[-1][:140])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
