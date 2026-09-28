@@ -214,3 +214,41 @@ build          : FLAGS = /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++17 -
    ② 发行包把 Qt DLL 放到 exe 旁边这条路径**没有实际打包验证**（本票只提供 PATH 方式并跑通）；
    ③ Qt 的 debug DLL 也在安装树里（aqt 默认给），我们**刻意**不用它们（map 到 RELEASE），
    这条只在本机实测过 Debug 配置的链接与运行，没有跑 Debug 的全量测试。
+
+
+### 追加（同日，第三次提交）：`fetch_qt.bat` 的版本核对在一种路径形态下会**假红**
+
+**怎么发现的**：为了验证「提交里的脚本」也能从零跑通，我用 `MMDM_QT_OUT` 把它装到另一个目录
+（`<repo>\.dsh\qt-probe`，不动真安装）。它 **rc=4**：
+
+```
+[INFO] aqtinstall version: code (pinned git+7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4)
+[FAIL] pip install of the pinned aqtinstall failed (rc=0); installed=code
+'D:' is not recognized as an internal or external command,
+operable program or batch file.
+```
+
+**根因（已用最小复现钉死）**：原来那一行是
+`for /f "tokens=2" %%V in ('"%VPY%" -m pip show aqtinstall ^| findstr /b Version:')`。
+当**被引号包起来的解释器路径是正斜杠形态**（`MMDM_QT_OUT` 从 git-bash 传进来就会这样）时，
+cmd 对 `for /f` 内部 `cmd /c` 的引号处理会把它拆坏。同一个 `.bat` 实测：
+`VPY=D:/…/python.exe` ⇒ `GOT=[code]`（`findstr` 根本没跑，值是 cmd AutoRun 横幅
+「Active code page: 65001」的第 2 个 token）；`VPY=D:\…\python.exe` ⇒ `GOT=[3.3.1.dev79]`。
+即这是一个**假红**（合法配置被判失败），不会造成假绿 —— 但仍然是 bug。
+
+**修法**：不用 `for/f` + `findstr`，改成让 python 自己报版本并按 rc 判定：
+`"%VPY%" -c "import importlib.metadata as m,sys;v=m.version('aqtinstall');print('[INFO] aqtinstall version:',v,…);sys.exit(0 if v=='3.3.1.dev79' else 3)"`，
+不匹配走新的 `:version_mismatch`（rc=11）。两种路径形态都实测 rc=0 且版本正确；
+再用修好的脚本对 `MMDM_QT_OUT=<…>\.dsh\qt-probe2` 做了一次**完整从零安装**（`build/logs/fetch_qt-probe2.log`）：
+
+```
+[INFO] aqtinstall version: 3.3.1.dev79 (pinned git+7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4)
+INFO    : Finished installation
+[OK] Qt 校验通过：D:/…/.dsh/qt-probe2/6.11.2/msvc2022_64（Qt 6.11.2 / win64_msvc2022_64 / archives=['qtbase'] /
+     aqtinstall git+7e5a5c3d95cf (=3.3.1.dev79) / 13 个文件逐字节一致 / 许可正文 2 份 sha256 一致）
+[OK] Qt 6.11.2 win64_msvc2022_64 archives=qtbase installed at D:/…/.dsh/qt-probe2\6.11.2\msvc2022_64   (rc=0)
+```
+
+这一次同时验证了同一次提交里另外两处修复：`mkdir %QT_OUT%\downloads`（第一次探针正是死在缺这个目录，
+curl 报 `(23) client returned ERROR on write`）与 `pushd %QT_OUT%`（`aqtinstall.log` 不再落在仓库根：
+修完仓库根干净、日志落在安装树里）。两个探针安装目录在验证后已删除，只留日志。

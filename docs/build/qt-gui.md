@@ -46,8 +46,12 @@ build\mmdm_gui.exe --self-test
 ```
 
 `tools\fetch_qt.bat` 的每一步都有独立的退出码（1 缺 python、2 缺校验脚本、3 venv、4 pip、
-5 缺 aqt.exe、**6 aqt 安装失败**、7 装出来的 Qt 没通过校验、**8 下载失败**、9 tarball 哈希不符、10 建目录失败），
+5 缺 aqt.exe、**6 aqt 安装失败**、7 装出来的 Qt 没通过校验、**8 下载失败**、9 tarball 哈希不符、10 建目录失败、**11 安装器版本不符**），
 并且**任何一步失败都不会写安装记录**（`mmdm_qt_stamp.json`）—— 于是「装了一半的 Qt」进不了构建。
+
+（版本核对**不用** `for /f` + `findstr` 去解析 `pip show`：解释器路径是正斜杠形态时
+cmd 的引号处理会把它拆坏 —— 实测解析出来的是 AutoRun 横幅「Active code page: 65001」里的 token `code`。
+改成 python 一行报版本 + rc 判定。见票面 Comments 的追加段。）
 
 已经装过且**通过校验**时它会打印 `[INFO] … already installed and verified` 并 rc=0（要重装用 `MMDM_QT_FORCE=1`）。
 

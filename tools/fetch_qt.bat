@@ -108,9 +108,14 @@ set "PRC=%ERRORLEVEL%"
 if not "%PRC%"=="0" goto :pip_failed
 if not exist "%AQT%" goto :no_aqt
 
-for /f "tokens=2" %%V in ('"%VPY%" -m pip show aqtinstall ^| findstr /b Version:') do set "AQT_INSTALLED=%%V"
-echo [INFO] aqtinstall version: %AQT_INSTALLED% (pinned git+%AQT_COMMIT%)
-if not "%AQT_INSTALLED%"=="%AQT_SCM_VERSION%" goto :pip_failed
+rem Version cross-check. Deliberately NOT for/f + findstr: that construction breaks when the
+rem quoted interpreter path uses forward slashes (measured: the inner cmd reports
+rem "'D:' is not recognized as an internal or external command" and the parsed value ends up as
+rem the token "code" from the cmd AutoRun banner "Active code page: 65001"). A python -c call
+rem works for either path form and turns a version mismatch into its own exit code.
+"%VPY%" -c "import importlib.metadata as m,sys;v=m.version('aqtinstall');print('[INFO] aqtinstall version:',v,'(pinned git+%AQT_COMMIT%)');sys.exit(0 if v=='%AQT_SCM_VERSION%' else 3)"
+set "VRC2=%ERRORLEVEL%"
+if not "%VRC2%"=="0" goto :version_mismatch
 
 echo [INFO] aqt install-qt windows desktop %QT_VERSION% %QT_ARCH% --archives %QT_ARCHIVES%
 rem aqt writes aqtinstall.log into the CWD: run it inside the (gitignored) install tree so the
@@ -143,6 +148,10 @@ exit /b 3
 echo [FAIL] cannot create "%QT_OUT%\downloads" (rc=%MKD%) 1>&2
 exit /b 10
 
+:version_mismatch
+echo [FAIL] installed aqtinstall version is not the pinned %AQT_SCM_VERSION% (git+%AQT_COMMIT%) 1>&2
+exit /b 11
+
 :download_failed
 echo [FAIL] download failed (rc=%DRC%): %AQT_URL% 1>&2
 exit /b 8
@@ -150,7 +159,7 @@ exit /b 8
 echo [FAIL] the aqtinstall tarball does not match the pinned sha256 %AQT_SHA256% (rc=%HRC%) 1>&2
 exit /b 9
 :pip_failed
-echo [FAIL] pip install of the pinned aqtinstall failed (rc=%PRC%); installed=%AQT_INSTALLED% 1>&2
+echo [FAIL] pip install of the pinned aqtinstall source failed (rc=%PRC%) 1>&2
 exit /b 4
 :no_aqt
 echo [FAIL] aqt.exe is missing after pip install: "%AQT%" 1>&2
