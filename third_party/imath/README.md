@@ -68,3 +68,18 @@ Imath = **BSD-3-Clause**，零 copyleft 风险，允许静态链接进 MIT 产�
 > （三条条款 + 免责声明，见本目录 `LICENSE.md`）
 
 条款 3 的要求：不要用 OpenEXR/Imath 的名号背书。
+
+## 参考源的再生成（票 02 追加）
+
+参考 clone（tag `v3.2.1` → commit `fbcfb9833fe78277299080e8700fcf749a468bb0`）**不进 git**，
+走 `tools/vendor_refs.py` 的定位规则；取回时就把 tag→commit 核过（不符当场红）：
+
+```bat
+cmd //c "tools\fetch_vendor_refs.bat"                    rem 三个参考源一起取
+<python> tools\verify_alembic_vendor.py --fetch          rem 两个 tag 一起
+<python> tools\verify_alembic_vendor.py --fetch --only imath
+```
+
+逐字节比对的执行者在测试流程里：`tests/test_02_vendor_verify.py`（56 个文件；
+manifest sha256 `b6f8f4f635bc01965a6cd48407a01a44c901ff48d2c2984a5a46ad03996769df`）。
+细节见 `docs/build/vendor-refs.md`。

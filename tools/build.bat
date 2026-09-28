@@ -10,7 +10,7 @@ rem Therefore every step below: `call` cmake, capture %ERRORLEVEL% into a variab
 rem and compare with `if not "%RC%"=="0"`. Never use bare `if errorlevel 1` here.
 rem
 rem Environment overrides (for tests and non-standard installs; defaults below if unset):
-rem   MMDM_VCVARS / MMDM_CMAKE / MMDM_NINJA
+rem   MMDM_VCVARS / MMDM_CMAKE / MMDM_NINJA / MMDM_PYTHON_ROOT
 setlocal
 
 for %%I in ("%~dp0..") do set "ROOT=%%~fI"
@@ -23,18 +23,32 @@ set "CMAKE=%MMDM_CMAKE%"
 set "NINJA=%MMDM_NINJA%"
 
 rem Embedded CPython prefix (plan section 4: the PATH python is a broken mise shim).
+rem TICKET 02: this default is NOT "silently point at one machine's absolute path" any more.
+rem The pinned version lives in EXACTLY one place: tools/verify_python_pin.py (PIN_VERSION).
+rem The check below must pass BEFORE configure; cmake/mmdm_python.cmake repeats it during
+rem configure and turns a mismatch into FATAL_ERROR, naming found vs expected vs path.
 if not defined MMDM_PYTHON_ROOT set "MMDM_PYTHON_ROOT=C:\Users\korac\AppData\Local\Programs\Python\Python314"
 if not defined MMDM_QT_ROOT set "MMDM_QT_ROOT="
+set "PYTHON=%MMDM_PYTHON_ROOT%\python.exe"
+set "PYTHON_PIN_CHECK=%ROOT%\tools\verify_python_pin.py"
 
 if not exist "%VCVARS%" goto :no_vcvars
 if not exist "%CMAKE%" goto :no_cmake
 if not exist "%NINJA%" goto :no_cmake
+if not exist "%PYTHON%" goto :no_python
+if not exist "%PYTHON_PIN_CHECK%" goto :no_python_check
 
 call "%VCVARS%" >nul
 rem vcvars64.bat may leave a non-zero errorlevel behind; check the compiler instead.
 where cl.exe >nul 2>nul
 set "CL_RC=%ERRORLEVEL%"
 if not "%CL_RC%"=="0" goto :no_vcvars
+
+rem TICKET 02: pin the embedded CPython (TICKET 02 acceptance: a wrong pin must be RED, by name).
+echo [INFO] embedded CPython pin check: %PYTHON%
+"%PYTHON%" "%PYTHON_PIN_CHECK%" --root "%MMDM_PYTHON_ROOT%"
+set "PIN_RC=%ERRORLEVEL%"
+if not "%PIN_RC%"=="0" goto :python_pin_failed
 
 echo [INFO] configure %ROOT% -^> %BUILD_DIR%
 call "%CMAKE%" -S "%ROOT%" -B "%BUILD_DIR%" -G Ninja -DCMAKE_MAKE_PROGRAM="%NINJA%" -DCMAKE_BUILD_TYPE=Release -DPython3_ROOT_DIR="%MMDM_PYTHON_ROOT%" -DMMDM_PYTHON_ROOT="%MMDM_PYTHON_ROOT%" -DMMDM_QT_ROOT="%MMDM_QT_ROOT%" %*
@@ -56,6 +70,15 @@ exit /b 1
 :no_cmake
 echo [FAIL] the cmake/ninja shipped with VS were not found: "%CMAKE%" / "%NINJA%" 1>&2
 exit /b 1
+:no_python
+echo [FAIL] the pinned CPython was not found: "%PYTHON%" (MMDM_PYTHON_ROOT=%MMDM_PYTHON_ROOT%); tools\verify_python_pin.py pins the exact patch version 1>&2
+exit /b 5
+:no_python_check
+echo [FAIL] the CPython pin checker is missing: "%PYTHON_PIN_CHECK%"; refusing to build without checking the embedded interpreter 1>&2
+exit /b 5
+:python_pin_failed
+echo [FAIL] embedded CPython pin check failed (rc=%PIN_RC%): "%MMDM_PYTHON_ROOT%" is not the pinned interpreter; tools\verify_python_pin.py names the pinned version and the path it checked 1>&2
+exit /b 6
 :configure_failed
 echo [FAIL] cmake configure failed (rc=%CONFIGURE_RC%); no build was attempted 1>&2
 exit /b 2

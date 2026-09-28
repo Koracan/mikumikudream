@@ -1,26 +1,41 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """逐字节校验 vendored Bullet 2.76 与官方 tarball 完全一致（= 一行补丁都没打）。
 
 用法（PATH 上的 python 是坏的 mise shim，请用真解释器）：
-  C:/Users/korac/AppData/Local/Programs/Python/Python314/python.exe tools/verify_bullet_vendor.py [tarball] [vendor_dir]
+  <python> tools/verify_bullet_vendor.py [tarball] [vendor_dir]
+  <python> tools/verify_bullet_vendor.py --fetch    # 从零下载官方 tarball（下载完就核 sha256）再校验
 
-默认 tarball:    D:/Koracan/source/cpp/mikumikudream/.dsh/spike/bullet-2.76.tgz
-默认 vendor_dir: <repo>/third_party/bullet-2.76
+官方 tarball **不进版本库**，走 tools/vendor_refs.py 的定位规则：
+
+  <vendor 根>/bullet/bullet-2.76.tgz     pin 的 sha256 见下面的 TGZ_SHA256
+  取回：本脚本的 `--fetch`，或一条命令跑三个：`cmd //c "tools\\\\fetch_vendor_refs.bat"`
+
+上游没有 2.76 的 tag（bulletphysics/bullet3 最早是 2.82），Ubuntu pool / launchpad / PyPI 全 404，
+Debian snapshot 最早是 `2.81-rev2613` 且是 `+dfsg` 重打包。**唯一**能拿到的原始 tarball 是 Wayback Machine 的
+`.../20160101164118id_/http://bullet.googlecode.com/files/bullet-2.76.tgz`
+（`id_` = 取原始字节、不要 archive.org 的包装页；必须跟随 302）。实测 6193578 B，
+sha256 = 99276578f52b59a9f3873ac1f654668d81029443644796daaeecbaeae1618385a3。
 
 校验范围 = tarball 里 bullet-2.76/src/ 下的：三个模块目录全部文件 + src/ 根目录的几个头文件
 （btBulletDynamicsCommon.h / btBulletCollisionCommon.h / Bullet-C-Api.h —— 第一版 vendoring 漏了它们，
 Bullet-C-API.cpp 因此编不过）。tarball 自带的构建脚本（CMakeLists.txt / Makefile.am）我们不复制、不校验；
 BulletSoftBody / BulletMultiThreaded 是刻意不 vendoring 的（冒烟配方只用三个模块）。
 
-输出只有几行摘要；差异逐条打印（最多 20 条）。退出码 0 = 逐字节一致。
+输出只有几行摘要 + 一行 `[OK]`/`[FAIL]`；差异逐条打印（最多 20 条）。退出码 0 = 逐字节一致。
 """
+import argparse
 import hashlib
 import os
 import sys
 import tarfile
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import vendor_refs  # noqa: E402 —— 参考源的定位/取回只有这一份实现
+
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_TGZ = "D:/Koracan/source/cpp/mikumikudream/.dsh/spike/bullet-2.76.tgz"
+
+# ---- pin（唯一来源；「改一个字符必须红」的反证打的就是它）----
 TGZ_SHA256 = "99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3"
 MODULES = ("LinearMath", "BulletCollision", "BulletDynamics")
 SRC_ROOT_SKIP = {"CMakeLists.txt", "Makefile.am"}
@@ -36,29 +51,62 @@ def sha256_of(path):
     return h.hexdigest()
 
 
+def resolve_reference(explicit, fetch, vendor_root_arg):
+    """决定用哪份 tarball：显式给的 > 盘上解析到的；`--fetch` 就先取回（取回时核 sha256）。"""
+    if fetch:
+        root = vendor_root_arg or vendor_refs.target_root()
+        return vendor_refs.fetch_bullet(root, vendor_refs.URLS["bullet"], TGZ_SHA256)
+    if explicit:
+        return explicit
+    return vendor_refs.require("bullet")
+
+
 def main(argv):
-    tgz_path = argv[1] if len(argv) > 1 else DEFAULT_TGZ
-    vendor = argv[2] if len(argv) > 2 else os.path.join(REPO, "third_party", "bullet-2.76")
+    ap = argparse.ArgumentParser(description="逐字节校验 vendored Bullet 2.76 与官方 tarball 一致")
+    ap.add_argument("tarball", nargs="?", default=None,
+                    help="官方 bullet-2.76.tgz（默认 = 盘上解析到的 <vendor 根>/bullet/bullet-2.76.tgz）")
+    ap.add_argument("vendor_dir", nargs="?", default=None,
+                    help="被校验的 vendored 目录（默认 <repo>/third_party/bullet-2.76）")
+    ap.add_argument("--fetch", action="store_true",
+                    help="先从 Wayback Machine 下载官方 tarball（下载完就核 sha256，不符当场红），再校验")
+    ap.add_argument("--vendor-root", default=None, help="取回到哪个 vendor 根（默认按定位规则）")
+    args = ap.parse_args(argv[1:])
+
+    vendor = args.vendor_dir or os.path.join(REPO, "third_party", "bullet-2.76")
+    try:
+        tgz_path = resolve_reference(args.tarball, args.fetch, args.vendor_root)
+    except (vendor_refs.VendorRefUnavailable, vendor_refs.VendorRefBroken,
+            vendor_refs.VendorRefFetchError) as exc:
+        print("[FAIL] 参考源不可用：%s" % exc)
+        return 1
+    if not tgz_path:
+        print("[FAIL] %s" % vendor_refs.fetch_hint())
+        return 1
     problems = []
 
     if not os.path.exists(tgz_path):
-        print("FAIL  找不到 tarball: %s" % tgz_path)
+        print("[FAIL] 找不到 tarball: %s（%s）" % (tgz_path, vendor_refs.fetch_hint()))
         return 1
     actual_sha = sha256_of(tgz_path)
     if actual_sha != TGZ_SHA256:
         problems.append("tarball sha256 不是 %s（拿到 %s）" % (TGZ_SHA256, actual_sha))
 
     members = {}
-    with tarfile.open(tgz_path, "r:gz") as tf:
-        for m in tf.getmembers():
-            if not m.isfile():
-                continue
-            parts = m.name.replace("\\", "/").split("/")
-            if len(parts) < 3 or parts[0] != TAR_PREFIX or parts[1] != "src":
-                continue
-            top, rel = parts[2], "/".join(parts[2:])
-            if top in MODULES or (len(parts) == 3 and top not in SRC_ROOT_SKIP):
-                members[rel] = tf.extractfile(m).read()
+    try:
+        with tarfile.open(tgz_path, "r:gz") as tf:
+            for m in tf.getmembers():
+                if not m.isfile():
+                    continue
+                parts = m.name.replace("\\", "/").split("/")
+                if len(parts) < 3 or parts[0] != TAR_PREFIX or parts[1] != "src":
+                    continue
+                top, rel = parts[2], "/".join(parts[2:])
+                if top in MODULES or (len(parts) == 3 and top not in SRC_ROOT_SKIP):
+                    members[rel] = tf.extractfile(m).read()
+    except (tarfile.TarError, OSError) as exc:
+        # 坏输入（不是 gzip tar / 读不了）也要变成一条**干净的 FAIL**：这是"会失败的路"本身，
+        # 不许让脚本以 traceback 收场（那样的 rc 没有语义，也没人会去读）。
+        problems.append("tarball 打不开（不是 gzip tar？）：%s" % exc)
 
     src_root = os.path.join(vendor, "src")
     on_disk = set()
@@ -85,7 +133,9 @@ def main(argv):
     n_cpp = sum(1 for r in members if r.endswith(".cpp"))
     n_h = sum(1 for r in members if r.endswith(".h"))
     n_root = sum(1 for r in members if "/" not in r)
-    print("tarball : %s (sha256 %s)" % (tgz_path, actual_sha[:16] + "..."))
+    print("tarball : %s" % tgz_path)
+    print("sha256  : %s（pin %s）" % (actual_sha, TGZ_SHA256))
+    print("bytes   : %d" % os.path.getsize(tgz_path))
     print("vendor  : %s" % vendor)
     print("files   : tarball 校验 %d (.cpp %d / .h %d / 根头文件 %d) | disk %d"
           % (len(members), n_cpp, n_h, n_root, len(on_disk)))
@@ -94,6 +144,7 @@ def main(argv):
     if len(problems) > MAX_DIFF_LINES:
         print("  ! ... 还有 %d 条" % (len(problems) - MAX_DIFF_LINES))
     print("VERDICT : %s" % ("逐字节一致，未打补丁" if not problems else "有 %d 处不一致" % len(problems)))
+    print("%s 参考源 %s（sha256 %s）" % ("[OK]" if not problems else "[FAIL]", tgz_path, actual_sha))
     return 1 if problems else 0
 
 

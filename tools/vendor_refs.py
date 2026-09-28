@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""vendor 参考源（`.dsh/vendor/<name>/`）的定位、取回与 pin 核对 —— **唯一**实现。
+
+## 这是什么
+
+三个 vendor 校验脚本（`tools/verify_nanoem_vendor.py` / `verify_bullet_vendor.py` /
+`verify_alembic_vendor.py`）都要拿「上游原始产物」当参考：nanoem 的 pin 死 commit、
+Bullet 2.76 的官方 tarball、Alembic 1.8.12 / Imath 3.2.1 的 pin 死 tag。
+这些参考源**不进版本库**（第三方字节 + 体积），躺在仓库根的 `.dsh/vendor/` 下（`.dsh` 已 gitignore）。
+
+2026-09 的一次清理把旧的 `.dsh/vendor` 与 `.dsh/spike` 删掉之后，三个脚本全成了
+「参考源找不到就 FAIL」的死脚本 —— 本文件就是为了让它们的输入**可再生成**而加的：
+每个脚本都能 `--fetch` 自己取回来，并且**取回时就把 pin 核过**
+（nanoem 核 commit、alembic / imath 核 tag、bullet 核 tarball 的 sha256），pin 不符**当场红**。
+
+## 定位规则（顺序即优先级）
+
+  ① `$MMDM_VENDOR_DIR`（显式**目录**：整个 vendor 根）
+  ② `<anchor>/.dsh/vendor`
+  ③ 从 anchor 往上逐级找 `<p>/.dsh/vendor`（最多 `ANCESTOR_LOOKUPS` 级）
+
+anchor 默认 = 本文件所在仓库的根。集成工作树在 `<repo>/.dsh/wt/<name>` 下（本仓库的并行票就是这么摆的），
+所以祖先那一级会命中**主工作树**的 `<repo>/.dsh/vendor` —— 与真值现场（`tests/ground_truth.py`）
+同一套祖先查找：参考源是全机共用的一份，不按工作树各存一份。
+
+## 跳过 vs 红（与 `tests/ground_truth.py` 同一份契约）
+
+这里的「现场」就是**那一份参考源**（nanoem / bullet / alembic / imath 各算一个）：
+
+  | 情形 | 行为 |
+  |---|---|
+  | `$MMDM_VENDOR_DIR` 设了但**不是一个目录** | `VendorRefBroken`（AssertionError）⇒ **红** |
+  | `$MMDM_VENDOR_DIR` 设了、目录在，但**这一份参考源不在** | **红**（显式指定却不在 = 环境坏了） |
+  | 没显式指定，而**这一份参考源不在盘上** | `VendorRefUnavailable`（SkipTest）⇒ **跳过**，理由里带**取回命令**与**找过的所有候选路径** |
+  | 参考源在、但**类型不对**（该是目录却是个文件） | **红** |
+
+只取一部分参考源是**合法的工作状态**（三份由各自的脚本 `--fetch` 取回；本仓库还有并行 worktree），
+所以「这一份不在」是 skip —— 但它**不会静默溜走**：理由会进 `[SKIP-CENSUS]`（AGENTS.md 第 2 条）。
+`tools\fetch_vendor_refs.bat` 一次把三份都取回，并且**取回时就逐份核 pin**。
+
+「显式指定」永远优先于任何猜测：显式指定却不在 = 环境坏了，**不是**「没有参考源」。
+
+
+自证（把候选与结论直接打出来）：
+
+    <python> tools/vendor_refs.py
+"""
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+import urllib.request
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# 显式覆盖：指向 **vendor 根目录**（不是某个参考源）。
+VENDOR_DIR_ENV = "MMDM_VENDOR_DIR"
+# 从 anchor 往上找几级。6 级足够覆盖 <repo>/.dsh/wt/<name>（3 级）与将来更深的布局。
+ANCESTOR_LOOKUPS = 6
+
+# 唯一的取回命令（skip 理由与文档都引用它；改这里等于改所有提示）。
+FETCH_COMMAND = 'cmd //c "tools\\fetch_vendor_refs.bat"'
+
+# 上游地址。**pin 不在这里** —— pin 留在各自的校验脚本里（那里是反证的靶子）：
+#   nanoem -> tools/verify_nanoem_vendor.py 的 NANOEM_SHA
+#   bullet -> tools/verify_bullet_vendor.py 的 TGZ_SHA256
+#   alembic / imath -> tools/verify_alembic_vendor.py 的 VENDORS[*]["rev"] / ["commit"]
+URLS = {
+    "nanoem": "https://github.com/hkrn/nanoem.git",
+    "alembic": "https://github.com/alembic/alembic.git",
+    "imath": "https://github.com/AcademySoftwareFoundation/Imath.git",
+    # Wayback Machine 的 `id_` 形态 = 取原始字节、不要 archive.org 的包装页；必须跟随 302。
+    "bullet": ("https://web.archive.org/web/20160101164118id_/"
+               "http://bullet.googlecode.com/files/bullet-2.76.tgz"),
+}
+
+# 每个参考源在 vendor 根下的相对路径（`require()` 与 `--status` 都用它）。
+PATHS = {
+    "nanoem": os.path.join("nanoem"),                      # 只读 clone
+    "alembic": os.path.join("alembic"),                    # 只读 clone（tag）
+    "imath": os.path.join("imath"),                        # 只读 clone（tag）
+    "bullet": os.path.join("bullet", "bullet-2.76.tgz"),   # 官方 tarball
+}
+
+
+class VendorRefUnavailable(unittest.SkipTest):
+    """参考源**整体不在本机**（干净克隆 / 没取过）：合法状态 ⇒ 跳过（理由里带取回命令与全部候选）。
+
+    它是 unittest.SkipTest 的子类：用例里直接调用 require() 就行，不需要自己写 try/except。
+    """
+
+
+class VendorRefBroken(AssertionError):
+    """环境坏了，**必须红**：显式指定却不在，或 vendor 根在而要用的参考源不在。
+
+    它是 AssertionError 的子类 ⇒ 在用例里抛出来就是一条失败（不是 skip）。
+    """
+
+
+class VendorRefFetchError(RuntimeError):
+    """取回失败（网络 / git / 校验不过）——工具模式下变成一条 FAIL，绝不静默继续。"""
+
+
+class VendorSite(object):
+    """解析结果：vendor 根（没有就是 None）+ 找过的**全部**候选 + 是否显式指定过。"""
+
+    __slots__ = ("root", "candidates", "override")
+
+    def __init__(self, root, candidates, override=None):
+        self.root = root
+        self.candidates = list(candidates)
+        self.override = override
+
+    @property
+    def found(self):
+        return self.root is not None
+
+    def describe(self):
+        head = ("vendor 根 = %s" % self.root) if self.found else "vendor 根**没找到**"
+        if self.override is not None and not self.found:
+            head = "$%s=%s 不是一个目录" % (VENDOR_DIR_ENV, self.override)
+        return head + "；找过的候选（按查找顺序）：" + "; ".join(
+            "%s -> %s%s" % (label, path, "(存在)" if os.path.isdir(path) else "(不存在)")
+            for label, path in self.candidates)
+
+
+def vendor_candidates(anchor=REPO_ROOT):
+    """找过的**全部**候选，`(标签, 绝对路径)`，顺序 = 查找顺序。
+
+    ★ 与 `tests/ground_truth.py` 的 `candidates()` 同构：**每一条候选都必须出现在 skip 理由里**，
+    否则「跳过」就等于没人看见那个死掉的检查（票 02 的纪律）。
+    """
+    anchor = os.path.abspath(anchor)
+    found = []
+    override = os.environ.get(VENDOR_DIR_ENV)
+    if override:
+        found.append(("$%s（显式指定）" % VENDOR_DIR_ENV, os.path.abspath(override)))
+    found.append(("<anchor>/.dsh/vendor（anchor=%s）" % anchor, os.path.join(anchor, ".dsh", "vendor")))
+    directory = anchor
+    for _ in range(ANCESTOR_LOOKUPS):
+        parent = os.path.dirname(directory)
+        if parent == directory:
+            break
+        directory = parent
+        found.append(("祖先 %s 下的 .dsh/vendor" % directory, os.path.join(directory, ".dsh", "vendor")))
+    return found
+
+
+def vendor_site(anchor=REPO_ROOT):
+    """解析 vendor 根；解析不到时 root=None（**不抛**，由 require 决定是红还是 skip）。"""
+    all_candidates = vendor_candidates(anchor)
+    override = os.environ.get(VENDOR_DIR_ENV)
+    if override:
+        root = os.path.abspath(override)
+        # 显式指定：**就算它不存在**也照实记下来（require 会据此报红，并把这条列进诊断）。
+        return VendorSite(root if os.path.isdir(root) else None, all_candidates, override=root)
+    for _label, path in all_candidates:
+        if os.path.isdir(path):
+            return VendorSite(path, all_candidates)
+    return VendorSite(None, all_candidates)
+
+
+def nearest_dsh(anchor=REPO_ROOT):
+    """祖先链上最近的一个 `.dsh/` 目录（本机工作区，不是版本库内容）；没有就 None。"""
+    directory = os.path.abspath(anchor)
+    for _ in range(ANCESTOR_LOOKUPS + 1):
+        candidate = os.path.join(directory, ".dsh")
+        if os.path.isdir(candidate):
+            return candidate
+        parent = os.path.dirname(directory)
+        if parent == directory:
+            break
+        directory = parent
+    return None
+
+
+def target_root(site=None, anchor=REPO_ROOT):
+    """要用的 vendor 根：解析到的那个；都没有时落在**祖先链上已有的 `.dsh/`** 里。
+
+    为什么不落在 `<anchor>/.dsh/vendor`：本仓库的并行 worktree 就在 `<repo>/.dsh/wt/<name>`下，
+    落在 anchor 就等于每个 worktree 各克隆/各下载一份；参考源是**全机共用的一份**，
+    所以优先用已有的那个 `.dsh`（主工作树的 <repo>/.dsh/vendor）。
+    """
+    resolved = site or vendor_site(anchor)
+    if resolved.root:
+        return resolved.root
+    if resolved.override:
+        return resolved.override
+    dsh = nearest_dsh(anchor)
+    if dsh:
+        return os.path.join(dsh, "vendor")
+    return os.path.join(os.path.abspath(anchor), ".dsh", "vendor")
+
+
+def path_of(ref, site=None, anchor=REPO_ROOT):
+    """参考源 `ref`（见 PATHS）在解析到的 vendor 根下的绝对路径（**不判存在性**）。"""
+    return os.path.join(target_root(site, anchor), PATHS[ref])
+
+
+def fetch_hint():
+    return ("参考源可再生成：跑 %s（或 <python> tools/verify_<name>_vendor.py --fetch）"
+            % FETCH_COMMAND)
+
+
+def require(ref, anchor=REPO_ROOT, kind=None):
+    """要一个参考源：返回绝对路径。跳过还是红，见本文件头顶那张表。
+
+    一句话：**显式指定却不在 ⇒ 红**；**没显式指定而这一份参考源不在盘上 ⇒ skip**
+    （理由里带取回命令与**找过的所有候选路径** —— 那正是 `[SKIP-CENSUS]` 要打印的东西）。
+
+    `kind`：`"dir"` / `"file"`；默认按 PATHS 的语义（bullet 是 tarball，其余是 clone 目录）。
+    """
+    if ref not in PATHS:
+        raise KeyError("未知的参考源 %r（可选：%s）" % (ref, ", ".join(sorted(PATHS))))
+    if kind is None:
+        kind = "file" if ref == "bullet" else "dir"
+    resolved = vendor_site(anchor)
+    wanted = PATHS[ref]
+    hint = fetch_hint()
+    if resolved.override is not None and not resolved.found:
+        raise VendorRefBroken(
+            "$%s=%s 不是一个目录（显式指定却不在 = 环境坏了，不是「没有参考源」）。要参考源 %s。%s %s"
+            % (VENDOR_DIR_ENV, resolved.override, ref, resolved.describe(), hint))
+    path = os.path.join(target_root(resolved, anchor), wanted)
+    ok = os.path.isdir(path) if kind == "dir" else os.path.isfile(path)
+    if resolved.override is not None and not ok:
+        raise VendorRefBroken(
+            "$%s=%s 这个 vendor 根里没有这一份参考源：%s。%s %s"
+            % (VENDOR_DIR_ENV, resolved.override, path, resolved.describe(), hint))
+    if not ok:
+        raise VendorRefUnavailable(
+            "vendor 参考源不在本机（干净克隆 / 还没取？）：要参考源 %s -> %s。%s %s"
+            % (ref, path, resolved.describe(), hint))
+    return path
+
+
+# ---------------------------------------------------------------- 取回（pin 核对在取回里就做）
+
+def sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _git(args, cwd=None, check=True):
+    """跑一条 git 命令，返回 (rc, stdout, stderr)。check=True 时非零 rc 抛 VendorRefFetchError。"""
+    proc = subprocess.run(["git"] + list(args), cwd=cwd,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    out = proc.stdout.decode("utf-8", "replace")
+    err = proc.stderr.decode("utf-8", "replace").strip()
+    if check and proc.returncode != 0:
+        raise VendorRefFetchError("git %s 失败（rc=%d）：%s" % (" ".join(args), proc.returncode, err))
+    return proc.returncode, out, err
+
+
+def _clone(url, dest, depth=None, branch=None, log=print):
+    """把 url clone 到 dest（已存在就复用）。返回 True = 这次新克隆的。"""
+    if os.path.isdir(os.path.join(dest, ".git")):
+        log("[INFO] 已有只读 clone，不重新取：%s" % dest)
+        return False
+    parent = os.path.dirname(dest)
+    os.makedirs(parent, exist_ok=True)
+    args = ["clone", "--quiet"]
+    if depth:
+        args += ["--depth", str(depth)]
+    if branch:
+        args += ["--branch", branch]
+    args += [url, dest]
+    log("[INFO] git clone %s -> %s" % (url, dest))
+    try:
+        _git(args)
+    except VendorRefFetchError:
+        # 半成品 clone 不能留在盘上冒充参考源。
+        _discard(dest)
+        raise
+    return True
+
+
+def _discard(path):
+    """把半成品（目录或文件）从盘上删掉：它不能留在那里冒充参考源。"""
+    if os.path.isdir(path):
+        shutil.rmtree(path, ignore_errors=True)
+    elif os.path.exists(path):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def _check_commit(dest, rev, expect_commit, log=print, refetch_sha=None):
+    """核对 rev 在 clone 里解析到的 commit == expect_commit；不通过就抛。返回 commit。"""
+    rc, _out, _err = _git(["cat-file", "-e", "%s^{commit}" % rev], cwd=dest, check=False)
+    if rc != 0 and refetch_sha:
+        log("[INFO] clone 里没有 %s，按 sha 再取一次（--depth 1）" % rev)
+        _git(["fetch", "--quiet", "--depth", "1", "origin", refetch_sha], cwd=dest)
+        rc, _out, _err = _git(["cat-file", "-e", "%s^{commit}" % rev], cwd=dest, check=False)
+    if rc != 0:
+        raise VendorRefFetchError(
+            "pin 的 revision 不在 clone 里：%s（%s）—— pin 不符，当场红，不许继续" % (rev, dest))
+    _rc, out, _err = _git(["rev-parse", "%s^{commit}" % rev], cwd=dest)
+    commit = out.strip()
+    if commit != expect_commit:
+        raise VendorRefFetchError(
+            "pin 不符：%s 解析到 %s，pin 的是 %s（%s）" % (rev, commit, expect_commit, dest))
+    return commit
+
+
+def fetch_nanoem(vendor_root, expect_commit, log=print):
+    """取回（或复用）nanoem 的只读 clone，并核对 pin 的 commit 在里面。"""
+    dest = os.path.join(vendor_root, PATHS["nanoem"])
+    log("[INFO] 取回 nanoem：%s -> %s" % (URLS["nanoem"], dest))
+    _clone(URLS["nanoem"], dest, log=log)
+    commit = _check_commit(dest, expect_commit, expect_commit, log=log, refetch_sha=expect_commit)
+    log("[OK] nanoem pin 核对通过：git rev-parse %s^{commit} == %s" % (expect_commit, commit))
+    # 上游 HEAD 只是**信息**：pin 钉的是 commit，不是浮动的 HEAD（HEAD 将来会动，那不该让校验变红）。
+    rc, out, _err = _git(["ls-remote", URLS["nanoem"], "HEAD"], check=False)
+    head = out.split()[0] if (rc == 0 and out.split()) else "(查不到)"
+    if head == expect_commit:
+        log("[INFO] 上游 HEAD 恰好还是这个 pin：%s" % head)
+    else:
+        log("[WARN] 上游 HEAD 已不是 pin（HEAD=%s，pin=%s）；校验照旧对 pin 的 commit 做。"
+            % (head, expect_commit))
+    return dest
+
+
+def fetch_tag_clone(url, dest, tag, expect_commit, name, log=print):
+    """取回（或复用）某个上游 tag 的只读 clone，并核对 tag 解析到的 commit == pin。"""
+    log("[INFO] 取回 %s：%s（tag %s）-> %s" % (name, url, tag, dest))
+    _clone(url, dest, depth=1, branch=tag, log=log)
+    commit = _check_commit(dest, tag, expect_commit, log=log)
+    log("[OK] %s pin 核对通过：%s 解析到 %s == pin" % (name, tag, commit))
+    return dest
+
+
+def fetch_bullet(vendor_root, url, expect_sha256, log=print):
+    """下载官方 Bullet 2.76 tarball，**下载完就核 sha256**（不符就删掉半成品并红）。"""
+    dest = os.path.join(vendor_root, PATHS["bullet"])
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    if os.path.isfile(dest):
+        actual = sha256_file(dest)
+        if actual == expect_sha256:
+            log("[INFO] 已在盘上且 sha256 相符，不重新下载：%s" % dest)
+        else:
+            log("[WARN] 盘上那份 sha256 不符（%s），重新下载：%s" % (actual[:16] + "...", dest))
+    if not os.path.isfile(dest) or sha256_file(dest) != expect_sha256:
+        part = dest + ".part"
+        log("[INFO] 下载 %s -> %s" % (url, dest))
+        try:
+            with urllib.request.urlopen(url, timeout=120) as response, open(part, "wb") as handle:
+                while True:
+                    chunk = response.read(1 << 20)
+                    if not chunk:
+                        break
+                    handle.write(chunk)
+        except Exception as exc:  # noqa: BLE001 - 网络问题也要变成一条当场红
+            _discard(part)
+            raise VendorRefFetchError("下载失败：%s（%s）" % (exc, url))
+        actual = sha256_file(part)
+        if actual != expect_sha256:
+            os.remove(part)
+            raise VendorRefFetchError(
+                "bullet tarball sha256 不是 pin 的值：拿到 %s，pin %s（已删掉半成品 %s）"
+                % (actual, expect_sha256, part))
+        os.replace(part, dest)
+    size = os.path.getsize(dest)
+    actual = sha256_file(dest)
+    if actual != expect_sha256:
+        raise VendorRefFetchError("bullet tarball sha256 不符：拿到 %s，pin %s" % (actual, expect_sha256))
+    log("[OK] bullet tarball pin 核对通过：%d bytes，sha256 = %s" % (size, actual))
+    return dest
+
+
+def status(anchor=REPO_ROOT):
+    """诊断：vendor 根 + 每个参考源在不在（`--status` 与 skip 理由共用同一份候选）。"""
+    resolved = vendor_site(anchor)
+    print("[INFO] anchor = %s" % os.path.abspath(anchor))
+    print("[INFO] %s" % resolved.describe())
+    print("[INFO] 取回命令：%s" % FETCH_COMMAND)
+    for ref in sorted(PATHS):
+        site = vendor_site(anchor)
+        if not resolved.found and site.override is None:
+            print("[SKIP] %-8s %s（候选里没有 vendor 根）" % (ref, PATHS[ref]))
+            continue
+        try:
+            print("[OK] %-8s %s" % (ref, require(ref, anchor=anchor)))
+        except VendorRefUnavailable as exc:
+            print("[SKIP] %-8s %s" % (ref, exc))
+        except VendorRefBroken as exc:
+            print("[FAIL] %-8s %s" % (ref, exc))
+    return 0
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] not in ("--status", "-s"):
+        print("用法：%s [--status]" % os.path.basename(__file__), file=sys.stderr)
+        return 2
+    return status()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
