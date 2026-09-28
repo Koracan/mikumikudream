@@ -36,6 +36,12 @@
 //       **姿势层面**的「没被碰过的帧逐位不变」：整段稠密重写之后，未接管帧的采样值 == 源姿态的值。
 //       同一份实测也是反证开关的判据：`--pmx_ik_fold off`（票 08 的逐帧让位 + 不折叠）必须让
 //       tests/test_10_whole_motion_fold.py 的那条比对**变红**并点名上面那根骨与那个数。
+//   * **★ 票 31：折叠的前置条件（可判定 ⇒ 点名的拒绝）★**：上面两条只在「与影响集相交的**模型自带 IK**
+//     的**关节集 ⊆ 我们的链节集**」时才是可复现的。模型自带 IK 旋转的骨若落在链节之外，那份旋转
+//     **没有任何键承载**（键只写给链节）⇒ 消费者重放纯 FK 时复现不出源姿态。所以本算子在解算/写盘
+//     **之前**先判这条，不满足就点名拒绝（哪个 IK 骨、转到哪些链外的骨、为什么、能怎么办），而不是把
+//     两个数字（0.875 / 0.574）留给用户去猜。判据、数据来源、反证见下面 `FoldBoundaryViolation`
+//     那一段注释；自检阈值与基线检查**一个字节都没动**。
 //   * **自洽证据**（与 bake 同一条纪律）：写完之后把**盘上的那份文件**读回来，用我们自己的求值器重放每个
 //     接管帧，与解算结果逐骨对账（位置 + 旋转）。超差 ⇒ rc=1。这条同时证明了「写回 FK 的那套换算
 //     （动画旋转 → 世界姿态）真的能在消费者那一侧复现」。
@@ -496,6 +502,102 @@ Quat write_back_rotation(const BonePose& source_pose, const Quat& local_new) {
         quat_mul(local_new, quat_mul(quat_conjugate(append_old), quat_conjugate(base_old))));
 }
 
+// ---- 票 31：折叠正确性的**前置条件**（可判定 ⇒ 点名的拒绝）--------------------------------------
+//
+// **怎么判**：对每一根**模型自带 IK**（`Bone::ik`，`ik.enabled == true`），
+//   * `joints(b)` = `b.ik.joint_limits[*].bone` —— 这是求值器 `solve_link` **真正旋转**的那些骨
+//     （`skeleton_evaluator.cpp` 的 `chain.links` 就是这一份；**不是**它自己的 target）；
+//   * `affected` = `ik_constraint_affected_bones(skeleton, graph.constraints)` = 链节的子树；
+//   * **相交** = `b.ik.target ∈ affected` 或 `∃ j ∈ joints(b): j ∈ affected` —— 与下面 `conflicting_ik`
+//     用的是**同一个判定**（collapse 正是为这些 IK 整段让位：把它们在 [0..max_frame] 上关掉）；
+//   * **真的相交** = 这份动作里 `b` 至少在一帧上开着（`MotionSampler` 的 `ik_enabled`；VMD 表示枠里
+//     没有记录的骨默认 1 = 开）。整段关着的 `b` 一个骨都没转过（关掉它、不折它都不改变任何姿态），
+//     不是这条前提要拒的形状 —— 拒了会把本来能逐帧复现的产物弄红。
+// **判据**：`joints(b) ⊆ 链节集`。不满足 ⇒ **点名拒绝**（在解算 / 写盘之前，一个字节都不写）。
+//
+// **判据来自哪份数据**（都是别人造的，不是本算子自己算的期望值）：
+//   * 模型自带 IK 的关节集 / 末端骨 —— PMX 的 IK 定义，经 `io/pmx_reader` 读进 `core/scene.h` 的
+//     `BoneIk`（`ik.target` / `ik.joint_limits` / `ik.enabled`）；
+//   * 我们的影响集 —— `ik_constraint_affected_bones`（链节子树的**唯一**实现）；
+//   * 这一帧模型自带 IK 开着吗 —— VMD 表示枠的 IK 开关，经 `motion_sampler.h` 的
+//     `SampledMotion::ik_enabled`（默认 1 = 开）。
+//
+// **为什么必须是前提**：`collapse` 会让这些 IK 在整段 `[0..max_frame]` 上让位（off），并把它对链节的
+// 贡献折进**动画键**；而键**只写给链节**。`b` 旋转的骨若不在链节集里，那份旋转就没有任何键承载 ⇒
+// 消费者重放纯 FK 时复现不出源姿态（票 25 的实测：hutao + `左足,左ひざ / end 左足首`，
+// `左つま先ＩＫ` 旋转链外的 `左足首`，自检 0.875 MMD 单位 / 0.574 rad，全部落在
+// `左足首` / `左つま先` / `左足首D` / `左足先EX`）。
+// **判据本身一个字都没放宽**：自检阈值（1e-4 / 1e-4）与基线检查（重编码 vs 源文件原始字节）都没动，
+// 这里做的只是把「一个数字」换成「谁、转到谁、为什么、怎么办」。
+struct FoldBoundaryViolation {
+    BoneIndex ik_bone = -1;
+    std::vector<BoneIndex> rotates_outside;   // joints(b) \ 链节集：这些骨各自的旋转没有键承载
+    std::vector<BoneIndex> cannot_reproduce;  // 上面这些骨的子树（含自己）+ 付与闭包：重放时对不上的骨
+};
+
+// 名单最长列几个（超出的给 +N，免得一个全身骨架的 IK 把日志埋掉）。
+constexpr std::size_t kFoldBoundaryNameCap = 16;
+
+// 一根骨（含自己）的子树 —— 复用**唯一一份**子树实现（ik_constraint_affected_bones）：
+// 把它当成一条「只有一个链节」的约束传进去，不在本文件里再写一份父子遍历。
+std::vector<BoneIndex> subtree_including(const DeformSkeleton& skeleton, BoneIndex root) {
+    IkConstraint probe;
+    IkConstraintLink link;
+    link.bone = root;
+    probe.links.push_back(link);
+    const std::vector<IkConstraint> constraints{probe};
+    return ik_constraint_affected_bones(skeleton, constraints);
+}
+
+std::string bone_name_list(const DeformSkeleton& skeleton, const std::vector<BoneIndex>& bones, std::size_t cap) {
+    std::string text;
+    for (std::size_t i = 0; i < bones.size(); i++) {
+        if (i == cap) {
+            text += ",...(+";
+            text += std::to_string(bones.size() - cap);
+            text += " more)";
+            break;
+        }
+        if (!text.empty()) text += ",";
+        text += ik_bone_label(skeleton, bones[i]);
+    }
+    return text;
+}
+
+// 点名的拒绝文本：**谁**（哪个 IK 骨）、**转到谁**（链外的骨名 + 复现不出的骨名）、**为什么**、**能怎么办**。
+// 少任何一条，用户就只剩票 25 报的那两个数字（0.875 / 0.574），不知道该改什么。
+std::string fold_boundary_message(const DeformSkeleton& skeleton, const std::string& chain_labels,
+                                  const std::vector<FoldBoundaryViolation>& violations, FrameIndex max_frame) {
+    std::string text =
+        "collapse.fold_boundary: the model's own IK drives bones OUTSIDE the chain this graph folds, so a PURE FK "
+        "product cannot reproduce the source pose. ";
+    text += std::to_string(violations.size());
+    text += " IK bone(s) intersect the chain but rotate bones the fold never writes: ";
+    for (std::size_t i = 0; i < violations.size(); i++) {
+        const FoldBoundaryViolation& violation = violations[i];
+        if (i != 0) text += "; ";
+        text += ik_bone_label(skeleton, violation.ik_bone);
+        text += " rotates outside the chain [";
+        text += bone_name_list(skeleton, violation.rotates_outside, kFoldBoundaryNameCap);
+        text += "] and drags [";
+        text += bone_name_list(skeleton, violation.cannot_reproduce, kFoldBoundaryNameCap);
+        text += "] which no key can carry";
+    }
+    text += ". WHY: collapse folds the model's own IK away by switching it OFF over the whole motion [0..";
+    text += std::to_string(max_frame);
+    text += "] and writing each chain link's anim rotation, but keys are written ONLY for the chain links [";
+    text += chain_labels;
+    text += "] -- the rotation those IK bones applied to the bones named above lands in NO key a pure FK consumer "
+            "can read, so a consumer replaying this file drifts exactly there (that is the deviation the self check "
+            "used to report as bare numbers). WHAT TO DO: (1) fold those bones too -- add every bone in the "
+            "rotates-outside-the-chain list to --chain (root to tip), move --end to a descendant of the last link, "
+            "re-run fk_to_ik so the graph matches the model, then collapse again; (2) pick a chain the model's own IK does not drive outside of (the arm "
+            "chain of a model with no arm IK is the common case); (3) there is deliberately NO 'accept the "
+            "difference' switch: a product that cannot reproduce the source pose is not handed out, and the self "
+            "check would refuse it anyway (its tolerance is not a knob).";
+    return text;
+}
+
 }  // namespace
 
 Operator make_collapse_operator() {
@@ -702,6 +804,96 @@ Operator make_collapse_operator() {
                     if (std::find(affected.begin(), affected.end(), limit.bone) != affected.end()) intersects = true;
                 }
                 if (intersects) conflicting_ik.push_back(static_cast<BoneIndex>(b));
+            }
+
+            // ★ 票 31：折叠正确性的**前置条件**（可判定）——不满足就在解算/写盘**之前**点名拒绝 ★
+            // 判据 / 数据来源 / 为什么见文件头与函数上方那一大段注释：
+            //   模型自带 IK 的关节集（PMX 的 ik.joint_limits）是否 ⊆ 链节集。
+            // 只在真的有接管要折叠时判（没有 takeover 时本算子就是「读进来 + 写出去」，没有折叠这回事）。
+            {
+                std::set<BoneIndex> chain_links;
+                for (const IkConstraint& constraint : graph.constraints) {
+                    for (const IkConstraintLink& link : constraint.links) {
+                        if (link.bone < 0 || static_cast<std::size_t>(link.bone) >= skeleton.bones.size()) continue;
+                        chain_links.insert(link.bone);
+                    }
+                }
+                std::string chain_labels;
+                for (BoneIndex link : chain_links) {
+                    chain_labels += (chain_labels.empty() ? "" : ",") + ik_bone_label(skeleton, link);
+                }
+                std::vector<FoldBoundaryViolation> violations;
+                for (BoneIndex ik_bone : conflicting_ik) {
+                    const BoneIk& ik = skeleton.bones[static_cast<std::size_t>(ik_bone)].ik;
+                    FoldBoundaryViolation violation;
+                    violation.ik_bone = ik_bone;
+                    for (const IkJointLimit& limit : ik.joint_limits) {
+                        const BoneIndex joint = limit.bone;
+                        if (joint < 0 || static_cast<std::size_t>(joint) >= skeleton.bones.size()) continue;
+                        if (chain_links.count(joint) != 0) continue;   // 这一节会被折叠（键写给链节）⇒ 没问题
+                        if (std::find(violation.rotates_outside.begin(), violation.rotates_outside.end(), joint) ==
+                            violation.rotates_outside.end()) {
+                            violation.rotates_outside.push_back(joint);
+                        }
+                    }
+                    if (violation.rotates_outside.empty()) continue;   // joints(b) ⊆ 链节集 ⇒ 前提满足
+                    // 「相交」还必须是**真的**：这份动作整段都没开过这根 IK 时它一个骨都没转过。
+                    bool live = false;
+                    for (FrameIndex frame = 0; frame <= max_frame && !live; frame++) {
+                        live = sample_at(frame).ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
+                    }
+                    if (!live) {
+                        info("collapse.fold_boundary.skip: bone=" + ik_bone_label(skeleton, ik_bone) +
+                             " is never switched on anywhere in this motion, so it rotates no bone at all: the fold "
+                             "neither needs its contribution nor loses it, and this chain does not have to contain "
+                             "its joints for THIS motion");
+                        continue;
+                    }
+                    const auto remember = [&violation](BoneIndex bone) {
+                        if (std::find(violation.cannot_reproduce.begin(), violation.cannot_reproduce.end(), bone) ==
+                            violation.cannot_reproduce.end()) {
+                            violation.cannot_reproduce.push_back(bone);
+                        }
+                    };
+                    for (BoneIndex joint : violation.rotates_outside) {
+                        for (BoneIndex dragged : subtree_including(skeleton, joint)) remember(dragged);
+                    }
+                    // 骨架子树之外还有一类骨会被拖进同一份漂移：**付与子**（付与 = 从付与親复制旋转/平移，
+                    // 没有开关，ADR-0004 的原话）。hutao 的 左足首D 就是例子（append_parent = 左足首(98)，
+                    // 付与率 1）：它不在 98 的骨架子树上，但消费者重放时同样对不上；它的子树（左足先EX）
+                    // 也跟着对不上。这份闭包让「复现不出的骨」与实测漂移面同一批名字（票 25 的四个）。
+                    bool grew = true;
+                    while (grew) {
+                        grew = false;
+                        for (std::size_t b = 0; b < skeleton.bones.size(); b++) {
+                            const BoneAppend& append = skeleton.bones[b].append;
+                            if (append.external || append.parent < 0) continue;
+                            if (!append.orientation && !append.translation) continue;
+                            if (std::find(violation.cannot_reproduce.begin(), violation.cannot_reproduce.end(),
+                                          append.parent) == violation.cannot_reproduce.end()) {
+                                continue;
+                            }
+                            const std::size_t before = violation.cannot_reproduce.size();
+                            for (BoneIndex dragged : subtree_including(skeleton, static_cast<BoneIndex>(b))) {
+                                remember(dragged);
+                            }
+                            if (violation.cannot_reproduce.size() != before) grew = true;
+                        }
+                    }
+                    std::sort(violation.rotates_outside.begin(), violation.rotates_outside.end());
+                    std::sort(violation.cannot_reproduce.begin(), violation.cannot_reproduce.end());
+                    warn("collapse.fold_boundary.ik: bone=" + ik_bone_label(skeleton, ik_bone) +
+                         " target=" + ik_bone_label(skeleton, ik.target) + " rotates_outside_the_chain=[" +
+                         bone_name_list(skeleton, violation.rotates_outside, kFoldBoundaryNameCap) +
+                         "] cannot_reproduce=[" +
+                         bone_name_list(skeleton, violation.cannot_reproduce, kFoldBoundaryNameCap) +
+                         "] -- the fold switches this IK off over the whole motion but writes keys only for the "
+                         "chain links");
+                    violations.push_back(std::move(violation));
+                }
+                if (!violations.empty()) {
+                    return fail_with(fold_boundary_message(skeleton, chain_labels, violations, max_frame));
+                }
             }
 
             Scene scene;
