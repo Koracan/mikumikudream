@@ -55,8 +55,10 @@ REQUIRED_TRUTH_FILES = (
     ("hutao", "hutao.pmx"),                                     # test_03/05/06/07/08/18 / test_c3c5
     ("_recon", "hutao.json"),                                   # test_03_inspect（独立解析器的 oracle）
     ("oracle", "oracle.jsonl"),                                 # test_18（真实逐帧 oracle）
-    ("collect2", "cam-authored.vmd"),                           # test_24（真实 MMD 的相机块）
-    ("collect2", "cam-authored-2.vmd"),                         # test_24
+    ("collect2", "cam-authored.vmd"),                           # test_24（真实 MMD 的相机块）/
+                                                                #   test_04c_camera（相机段往返 + 采样解析解）
+    ("collect2", "cam-authored-2.vmd"),                         # test_24 /
+                                                                #   test_04c_camera（右端点曲线 + 相机段往返）
     ("collect2", "ikon-nocam", "ikon-nocam.vmd"),               # test_fixture_channel_discipline
     ("collect2", "ikoff-nocam", "ikoff-nocam.vmd"),             # test_fixture_channel_discipline
     ("collect", "append-translate", "out", "oracle.jsonl"),     # test_c3_append_translate
