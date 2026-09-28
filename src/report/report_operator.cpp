@@ -217,6 +217,17 @@ void push_summary_text(OperatorResult& result, const std::string& manifest_path,
                                       " gravity=(" + number_text(manifest.physics.gravity[0]) + "," +
                                       number_text(manifest.physics.gravity[1]) + "," +
                                       number_text(manifest.physics.gravity[2]) + ")"));
+    // 起始帧（ADR-0009）与它的**代价**：manifest 记了这一帧，报告就把这条语义连同代价一起说出来 ——
+    // 「我们交付的第 0 帧（起始帧）比 MMD 渲染路径少一步物理」是这条 ADR 明写的代价，不许只写在 ADR 里。
+    if (manifest.physics.has_start_frame) {
+        result.log.push_back(log_line(LogLevel::Info,
+                                      "physics.start_frame=" + std::to_string(manifest.physics.start_frame) +
+                                          " (ADR-0009): the physics world is rebuilt at that frame from THAT frame's "
+                                          "animated pose with zero velocities, and no physics is advanced within it -- "
+                                          "that frame's output is bit-equal to its FK pose. Cost: the delivered frame " +
+                                          std::to_string(manifest.physics.start_frame) +
+                                          " has one physics step less than MMD's render path"));
+    }
     const auto push_entries = [&](const char* label, const std::vector<ManifestEntry>& entries) {
         result.log.push_back(log_line(LogLevel::Info, std::string(label) + " (" + std::to_string(entries.size()) + "):"));
         for (const ManifestEntry& entry : entries) {

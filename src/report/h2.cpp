@@ -40,6 +40,12 @@ bool read_text_file(const std::string& path, std::string* out, std::string* err)
     return true;
 }
 
+// ★ 机器可断言的稳定串（票 03）★ 报告里必须出现这句话，而且**执行与否都要出现**。
+// 它是 H2 只在稳态窗上判定的理由：帧 0 的绝对量在两侧不是同一种东西。
+const char* const kFrameZeroNote =
+    "帧 0 的绝对量不可比：我们的起始帧按 ADR-0009 是作者写下的姿态 + 零速度，而 oracle 侧（MMD 预览态）的"
+    "帧 0 是采集历史量（速度/位置取决于用户从哪里开始拖），所以 H2 只在稳态窗上判定（丢掉的帧数见 window）。";
+
 // 未执行的那个状态（唯一的构造点：任何"不明确"都走这里，verdict 永远是 NOT_EXECUTED）。
 H2Status not_executed(const std::string& path, const std::string& reason, const std::string& detail) {
     H2Status status;
@@ -49,6 +55,7 @@ H2Status not_executed(const std::string& path, const std::string& reason, const 
     status.path = path;
     status.reason = reason;
     status.detail = detail;
+    status.frame_zero_note = kFrameZeroNote;
     return status;
 }
 
@@ -164,6 +171,23 @@ H2Status load_h2_status(const std::string& manifest_path, const std::string& h2_
             status.criteria.push_back(criterion);
         }
     }
+    // 稳态窗（票 03 给 h2.json 加的可选扩展）：老文件没有这一段 -> present=false，照常工作。
+    if (const json::Value* window = field(document, "window"); window != nullptr && window->is_object()) {
+        const auto number = [&](const char* key, long long* out) {
+            const json::Value* value = field(*window, key);
+            if (value != nullptr && value->is_number()) *out = value->integer;
+        };
+        status.window.present = true;
+        number("frames_dropped", &status.window.frames_dropped);
+        number("frames_aligned", &status.window.frames_aligned);
+        number("frames_analyzed", &status.window.frames_analyzed);
+        number("first_analyzed_frame", &status.window.first_analyzed_frame);
+        const json::Value* explicit_window = field(*window, "explicit");
+        status.window.explicit_window = explicit_window != nullptr && explicit_window->is_bool() &&
+                                        explicit_window->boolean;
+        status.window.rule = as_string(field(*window, "rule"));
+    }
+    status.frame_zero_note = kFrameZeroNote;
     return status;
 }
 
@@ -176,7 +200,18 @@ std::string h2_json(const H2Status& status) {
                       std::string(status.synthetic ? "true" : "false") + ",\"summary\":{\"criteria_total\":" +
                       std::to_string(status.criteria_total) + ",\"passed\":" + std::to_string(status.passed) +
                       ",\"failed\":" + std::to_string(status.failed) + ",\"not_executed\":" +
-                      std::to_string(status.not_executed_criteria) + "},\"criteria\":[";
+                      std::to_string(status.not_executed_criteria) + "},\"frame_zero_note\":" +
+                      json::quote(status.frame_zero_note) + ",\"window\":" +
+                      (status.window.present
+                           ? ("{\"frames_dropped\":" + std::to_string(status.window.frames_dropped) +
+                              ",\"frames_aligned\":" + std::to_string(status.window.frames_aligned) +
+                              ",\"frames_analyzed\":" + std::to_string(status.window.frames_analyzed) +
+                              ",\"first_analyzed_frame\":" +
+                              std::to_string(status.window.first_analyzed_frame) + ",\"explicit\":" +
+                              (status.window.explicit_window ? "true" : "false") + ",\"rule\":" +
+                              json::quote(status.window.rule) + "}")
+                           : std::string("null")) +
+                      ",\"criteria\":[";
     for (std::size_t i = 0; i < status.criteria.size(); ++i) {
         const H2Criterion& criterion = status.criteria[i];
         if (i != 0) out += ",";
@@ -197,6 +232,7 @@ std::vector<std::string> h2_text_lines(const H2Status& status) {
     std::vector<std::string> lines;
     if (!status.executed) {
         lines.push_back("[WARN] H2: not executed -- " + status.reason);
+        lines.push_back("[INFO] H2 window: " + status.frame_zero_note);
         if (!status.detail.empty()) lines.push_back("[INFO] H2 not executed: " + status.detail);
         lines.push_back("[INFO] H2 status NOT_EXECUTED (executed=false, summary.verdict=NOT_EXECUTED): this is the "
                         "honest default and it is never rendered as pass");
@@ -214,6 +250,26 @@ std::vector<std::string> h2_text_lines(const H2Status& status) {
         lines.push_back("[WARN] H2: provenance.synthetic = true -- this is a synthetic control, NOT real "
                         "MikuMikuDance data; do not read it as 'our physics matches MMD'");
     }
+    // 稳态窗（票 03）：判定的区间与理由都打出来 —— 「帧 0 的绝对量不可比」这句在**执行过**的报告里
+    // 同样必须在场（它是 window 的来源）。
+    char window_buffer[384];
+    if (status.window.present) {
+        const long long last_analyzed =
+            status.window.first_analyzed_frame + (status.window.frames_analyzed > 0 ? status.window.frames_analyzed - 1
+                                                                                    : 0);
+        std::snprintf(window_buffer, sizeof(window_buffer),
+                      "[INFO] H2 window: dropped the first %lld of %lld aligned frames; judged on frames %lld..%lld "
+                      "(%lld frames, %s)",
+                      status.window.frames_dropped, status.window.frames_aligned,
+                      status.window.first_analyzed_frame, last_analyzed, status.window.frames_analyzed,
+                      status.window.explicit_window ? "--window was given explicitly" : "default rule");
+        lines.push_back(window_buffer);
+        if (!status.window.rule.empty()) lines.push_back("[INFO] H2 window rule: " + status.window.rule);
+    } else {
+        lines.push_back("[INFO] H2 window: the h2.json carries no window section (an older file), so the judged "
+                        "range is the aligned range as-is");
+    }
+    lines.push_back("[INFO] H2 window note: " + status.frame_zero_note);
     char buffer[384];
     for (const H2Criterion& criterion : status.criteria) {
         std::snprintf(buffer, sizeof(buffer), "[INFO] H2 criterion %s: %s ours=%s oracle=%s ratio=%s%s",

@@ -23,10 +23,20 @@ ROOT = os.path.dirname(HERE)
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = os.path.join(ROOT, "build", "test-tmp", "cli-operator-help")
 
-# D2 给 bake / dump_bones 的 --start 写的那句话（两处字符串逐字相同）。
-START_HELP = ("first frame to simulate from (default 0); the physics world is REBUILT at this frame "
-              "(velocities start from zero), so this means 'start simulating here', NOT 'clip out a range' "
-              "-- to clip, bake/evaluate 0..end and cut afterwards")
+# ★ 票 03（ADR-0009）之后这两个算子的 --start 帮助文本**不再逐字相同** ★
+#   * bake 的 --start 把新的起始帧语义写明：初态取自**这一帧的动画姿态** + 零速度，
+#     而且**这一帧内不推进物理**（该帧输出逐位等于 FK 姿态），起始帧记进 manifest.physics.start_frame；
+#   * dump_bones 的 --start 还是一句"从这里开始模拟"（它的文件归票 04/11，本票不动）——
+#     那句话现在**不完整**（它没说起始帧内不推进物理），但也没有说错。
+# 这条差异是**本票有意留下的**（票面要求 bake 的帮助文本补上那一条），要统一得由 tech lead 派票。
+BAKE_START_HELP = ("the START FRAME (default 0, ADR-0009): the physics world is REBUILT here from THIS frame's "
+                   "animated pose with zero velocities, and physics is NOT advanced within the start frame -- "
+                   "that frame's output is bit-equal to its FK pose, so the physics starts on the next frame. "
+                   "This means 'start simulating here', NOT 'clip out a range' -- to clip, bake/evaluate 0..end "
+                   "and cut afterwards. The start frame is recorded in manifest.json physics.start_frame")
+DUMP_BONES_START_HELP = ("first frame to simulate from (default 0); the physics world is REBUILT at this frame "
+                         "(velocities start from zero), so this means 'start simulating here', NOT 'clip out a range' "
+                         "-- to clip, bake/evaluate 0..end and cut afterwards")
 
 
 def run_mmdm(*argv, cwd=None, timeout=300):
@@ -64,8 +74,9 @@ class OperatorHelpTest(unittest.TestCase):
         # 必填 / 可选
         self.assertRegex(out, r"--model <value>\s+required")
         self.assertRegex(out, r"--start <value>\s+optional")
-        # ★ help 文本本身（把渲染短路掉 -> 这里红）★
-        self.assertIn(START_HELP, out)
+        # ★ help 文本本身（把渲染短路掉 -> 这里红）★ 两个算子各自的 --start 文本都在全局帮助里。
+        self.assertIn(BAKE_START_HELP, out)
+        self.assertIn(DUMP_BONES_START_HELP, out)
 
     def test_every_operator_block_carries_a_params_section(self):
         """不许只给一部分算子渲染帮助：全局帮助里每个算子块都要有 params: 与小节里的 help 行。"""
@@ -96,12 +107,17 @@ class OperatorHelpTest(unittest.TestCase):
             self.assertIn("usage:", proc.stdout)
             self.assertIn("params:", proc.stdout)
             self.assertRegex(proc.stdout, r"--model <value>\s+required")
-            self.assertIn(START_HELP, proc.stdout)
+            self.assertIn(BAKE_START_HELP, proc.stdout)
+            # 票 03 的正向断言：起始帧语义（零速度 + 起始帧内不推进物理）必须在帮助里写出来。
+            self.assertIn("NOT advanced within the start frame", proc.stdout)
+            self.assertIn("manifest.json physics.start_frame", proc.stdout)
 
-    def test_dump_bones_help_carries_the_same_start_wording(self):
+    def test_dump_bones_help_carries_its_own_start_wording(self):
+        # 票 03 之后 bake 的 --start 文本变了（多了 ADR-0009 那一段），dump_bones 的还是老句子；
+        # 这条用例钉的是"每个算子都把自己的 --start 帮助渲染出来"，不是"两处逐字相同"。
         proc = run_mmdm("dump_bones", "--help")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn(START_HELP, proc.stdout)
+        self.assertIn(DUMP_BONES_START_HELP, proc.stdout)
         self.assertRegex(proc.stdout, r"--output <value>\s+required")
 
     def test_unknown_operator_for_help_is_an_error_not_a_silent_success(self):

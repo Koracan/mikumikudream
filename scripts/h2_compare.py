@@ -44,6 +44,30 @@ DEFAULT_FREQ_MAX = 2.0
 DEFAULT_SEGMENTS = 6
 DEFAULT_FPS = 30.0
 
+# ---- 稳态窗（票 03；ADR-0009）----
+#
+# 为什么必须有这个窗：H2 的三条判据（振幅 / tau / 主频）都是**稳态量**，而窗口最前面那一段是**暂态**，
+# 两侧的暂态根本不是同一件事：
+#   * 我们这一侧按 ADR-0009 从**起始帧的动画姿态 + 零速度**起步，前几帧是"从静止被重力/约束拉起来"
+#     的过程（起始帧的输出逐位等于作者写下的姿态）；
+#   * oracle 侧的帧 0 是 MMD **预览态**的采集历史量（实测：pendulum-free 的帧 0 已经带着 -1721 单位/s
+#     的速度、single-body-drop 的帧 0 已经落地静置）—— 它取决于用户从哪里开始拖、往哪个方向拖。
+#   => 帧 0 的**绝对量不可比**（这一条也写进 h2.json 与报告，见下面的 WINDOW_NOTE）。
+#   把暂态算进窗口，振幅会被暂态峰值污染、tau 的包络不再是指数衰减、主频会被暂态的宽频谱泄漏带走。
+#
+# 默认值 = **tau 判据自己的一段**：tau 把窗口等分成 --segments（默认 6）段做包络拟合，而第一段正是
+# 暂态所在的位置；所以默认丢掉 len(frames) // segments 帧（至少 1 帧，且至少留下 2 帧）。
+# 这样"丢多少"与"怎么拟合"用的是同一把尺子，不是拍脑袋的数字。
+# --window N 覆盖（--window 0 = 把暂态也算进来，等价于本票之前的行为）。
+DEFAULT_WINDOW = None          # None = 上面的 auto 规则；0 = 不丢暂态
+WINDOW_MIN_FRAMES = 2          # 丢完至少留这么多帧，否则判据在空窗口上会退化成"没有样本"
+
+WINDOW_NOTE = (
+    "帧 0 的绝对量不可比（ADR-0009）：我们的起始帧输出 = 作者写下的姿态 + 零速度，"
+    "而 oracle 侧（MMD 预览态）的帧 0 是采集历史量（速度/位置取决于用户从哪里开始拖）。"
+    "所以 H2 只在**稳态窗**上判定：默认丢弃最前面的一段暂态（--window N 覆盖，--window 0 = 把暂态也算进来）。"
+)
+
 # 我们（dump_bones）的矩阵布局：行主序 4x4，平移在 (0,3)/(1,3)/(2,3) -> 下标 3/7/11。
 # MMDBridge 的 get_bone_matrix 给的是 D3DMATRIX（行向量约定，平移在最后一行 -> 下标 12/13/14），
 # 采集脚本已转置。见 assets/oracle/README.md 与票 09 的 Comments。
@@ -396,6 +420,48 @@ def _verdict(ratio, low, high):
     return "PASS" if low <= ratio <= high else "FAIL"
 
 
+def resolve_window(args, count):
+    """稳态窗要丢掉最前面的多少帧（理由与默认值见 DEFAULT_WINDOW 上面那一段注释）。
+
+    --window 给了就用它（0 = 不丢暂态）；没给就 auto：丢掉 tau 包络的第一段 = count // segments（至少 1 帧）。
+    无论哪种口径，丢完都至少留 WINDOW_MIN_FRAMES 帧 —— 空窗口上三条判据都只是"没有样本"，
+    那是数据问题，不该伪装成判定结论。
+    """
+    if args.window is not None:
+        if args.window < 0:
+            raise H2DataError("--window 不许是负数（0 = 不丢暂态），得到 %d" % args.window)
+        window = args.window
+    else:
+        segments = max(2, args.segments)
+        window = count // segments
+        if window < 1:
+            window = 1
+    if window > max(0, count - WINDOW_MIN_FRAMES):
+        window = max(0, count - WINDOW_MIN_FRAMES)
+    return window
+
+
+def window_payload(args, window, aligned, first_analyzed, analyzed):
+    """h2.json 里的 window 段（票 03 加的**可选**扩展：老读者不看它也能工作，见 t09a4）。"""
+    auto = args.window is None
+    if auto:
+        rule = ("auto：丢掉 tau 包络的第一段 = len(frames)//segments（segments=%d，至少 1 帧，至少留 %d 帧）"
+                % (max(2, args.segments), WINDOW_MIN_FRAMES))
+    else:
+        rule = "--window %d（显式覆盖；0 = 把暂态也算进来）" % args.window
+    return {
+        "frames_dropped": window,
+        "frames_aligned": aligned,
+        "frames_analyzed": analyzed,
+        "first_analyzed_frame": first_analyzed,
+        "explicit": not auto,
+        "rule": rule,
+        "segments": max(2, args.segments),
+        "frame_zero_absolute_not_comparable": True,
+        "note": WINDOW_NOTE,
+    }
+
+
 def compare(args, ours_samples, oracle_samples):
     key = args.key
     ours_index = build_index(ours_samples, key, 0)
@@ -427,24 +493,57 @@ def compare(args, ours_samples, oracle_samples):
         frames = [frame for frame in frames if frame >= args.start]
     if args.end is not None:
         frames = [frame for frame in frames if frame <= args.end]
+    if not frames:
+        raise H2DataError(
+            "两侧按 (frame, %s) 对齐后没有共同帧（选择器 %r，--shift %d）。"
+            "骨名对不上时用 --key idx（配合 --bone-index），或核对 --shift。" % (key, selector, args.shift))
+
+    # --signal swing 还要支点骨在两侧都有：先把这些帧挑出来，**再**开稳态窗
+    # （否则窗口的第一帧可能没有支点，参考方向就没法算）。
+    pivot_selector = None
+    if args.signal == "swing":
+        pivot_selector = args.pivot_bone_index if args.pivot_bone_index is not None else args.pivot_bone
+        if pivot_selector is None:
+            raise H2DataError("--signal swing 需要 --pivot-bone（或 --pivot-bone-index）指定关节的支点骨")
+        pivot_frames = ({frame for (frame, ident) in ours_index if ident == pivot_selector}
+                        & {frame for (frame, ident) in oracle_index if ident == pivot_selector})
+        frames = [frame for frame in frames if frame in pivot_frames]
+        if not frames:
+            raise H2DataError("支点骨 %r 在两侧没有共同帧" % (pivot_selector,))
+
+    # ---- 稳态窗（票 03 / ADR-0009）：丢掉最前面的暂态段，只在稳态上判定 ----
+    # alignment 记的是**对齐**的事实（两侧共有哪些帧），window 记的是**判定**用了哪一段：
+    # 两者分开记，免得把"丢了多少"读成"对齐少了多少"。
+    aligned_frames = len(frames)
+    aligned_first, aligned_last = frames[0], frames[-1]
+    window = resolve_window(args, aligned_frames)
+    frames = frames[window:]
+    if len(frames) < 2:
+        raise H2DataError(
+            "稳态窗里只剩 %d 帧（对齐到 %d 帧，丢掉 %d 帧）：没有可判定的稳态段。"
+            "把 --window 调小（0 = 不丢暂态）或给更长的区间。" % (len(frames), aligned_frames, window))
+
     alignment = {
         "key": key,
         "shift": args.shift,
-        "matched_frames": len(frames),
-        "first_frame": frames[0] if frames else None,
-        "last_frame": frames[-1] if frames else None,
+        "matched_frames": aligned_frames,
+        "first_frame": aligned_first,
+        "last_frame": aligned_last,
+        "analyzed_frames": len(frames),
+        "analyzed_first_frame": frames[0],
+        "analyzed_last_frame": frames[-1],
+        "window_frames_dropped": window,
         "ours_samples": len(ours_samples),
         "oracle_samples": len(oracle_samples),
         "ours_keys": len({ident for (_, ident) in ours_index}),
         "oracle_keys": len({ident for (_, ident) in oracle_index}),
         "selector": selector,
     }
-    if not frames:
-        raise H2DataError(
-            "两侧按 (frame, %s) 对齐后没有共同帧（选择器 %r，--shift %d）。"
-            "骨名对不上时用 --key idx（配合 --bone-index），或核对 --shift。" % (key, selector, args.shift))
+    window_info = window_payload(args, window, aligned_frames, frames[0], len(frames))
 
     notes = []
+    # 帧 0 的绝对量不可比（ADR-0009）：这句话必须出现在结果里（报告侧也在自己的输出里再写一遍）。
+    notes.append(WINDOW_NOTE)
     axis_chosen = args.axis
     if args.signal == "pos":
         def position(index, frame):
@@ -463,14 +562,7 @@ def compare(args, ours_samples, oracle_samples):
         oracle_values = [position(oracle_index, frame)[axis] for frame in frames]
         unit = "MMD 世界单位（平移分量）"
     elif args.signal == "swing":
-        pivot = args.pivot_bone_index if args.pivot_bone_index is not None else args.pivot_bone
-        if pivot is None:
-            raise H2DataError("--signal swing 需要 --pivot-bone（或 --pivot-bone-index）指定关节的支点骨")
-        pivot_frames = ({frame for (frame, ident) in ours_index if ident == pivot}
-                        & {frame for (frame, ident) in oracle_index if ident == pivot})
-        frames = [frame for frame in frames if frame in pivot_frames]
-        if not frames:
-            raise H2DataError("支点骨 %r 在两侧没有共同帧" % (pivot,))
+        pivot = pivot_selector   # 共同帧与稳态窗都在上面处理过了
         ours_tip0 = translation(ours_index[(frames[0], selector)])
         ours_piv0 = translation(ours_index[(frames[0], pivot)])
         oracle_tip0 = translation(oracle_index[(frames[0], selector)])
@@ -577,6 +669,7 @@ def compare(args, ours_samples, oracle_samples):
 
     return {
         "alignment": alignment,
+        "window": window_info,
         "selection": selection,
         "signal": {
             "mode": args.signal,
@@ -630,6 +723,11 @@ def parse_args(argv):
                         help="--signal pos 用哪一轴；auto（默认）= 我们这侧 peak-to-peak 最大的轴")
     parser.add_argument("--start", type=int, default=None, help="只分析 >= 该帧")
     parser.add_argument("--end", type=int, default=None, help="只分析 <= 该帧")
+    parser.add_argument("--window", type=int, default=DEFAULT_WINDOW,
+                        help="稳态窗：丢掉对齐区间最前面的 N 帧再判定（默认 auto = 丢掉 tau 包络的第一段 = "
+                             "len(frames)//segments，至少 1 帧 —— 因为帧 0 的绝对量不可比：我们的起始帧按 "
+                             "ADR-0009 是作者姿态 + 零速度，而 oracle 侧 MMD 预览态的帧 0 是采集历史量）。"
+                             "--window 0 = 把暂态也算进来（等价于本票之前的行为，结论会随之变化）")
     parser.add_argument("--fps", type=float, default=DEFAULT_FPS, help="帧率（默认 30）")
     parser.add_argument("--amp-tol", type=float, default=DEFAULT_AMP_TOL, help="振幅相对容差（默认 0.20）")
     parser.add_argument("--tau-tol", type=float, default=DEFAULT_TAU_TOL, help="tau 相对容差（默认 0.30）")
@@ -782,6 +880,10 @@ def main(argv=None):
             payload["alignment"]["matched_frames"], payload["alignment"]["first_frame"],
             payload["alignment"]["last_frame"], payload["alignment"]["selector"],
             signal["mode"], signal["unit"]))
+        window_info = payload["window"]
+        print("[INFO] 稳态窗：丢掉最前面 %d 帧（%s），判定用 %d..%d 帧（对齐区间 %d 帧）" % (
+            window_info["frames_dropped"], window_info["rule"], window_info["first_analyzed_frame"],
+            payload["alignment"]["analyzed_last_frame"], window_info["frames_aligned"]))
         for note in payload["notes"]:
             print("[INFO] %s" % note)
         for criterion in payload["criteria"]:

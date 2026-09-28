@@ -177,9 +177,12 @@ class ExportAbcFixtureTest(unittest.TestCase):
         """给 --profile 与不给时，逐帧顶点必须真的不同（物理接线的硬证据）。
 
         两个已量化的性质（都在断言里，数字打印出来）：
-          * 第 0 帧相同：物理结果由 end_frame 写回 scene，而本帧的求值运行时是在那之前建的
-            —— 物理在这一版集成里是下一帧才在顶点上可见的（如实记在 Comments 的偏离一节）；
-          * 后面的帧差异随帧数增长（重力/关节把刚体拉开），最大超过 0.05。
+          * **起始帧（帧 0）逐位相同**：ADR-0009 说起始帧内不推进物理，它的输出就是作者写下的姿态
+            （票 03 之前这里的性质是"第 0 帧也相同"，但**理由**完全不同 —— 那时是票 05 把物理写回
+            Bone::origin、而本帧的求值运行时早于那次写回造成的偏离；票 11 之后帧 0 有差异，
+            票 03 之后又变成"必须逐位相同"，这次是**语义**，不是实现副作用）；
+          * **帧 1 起**差异随帧数增长（重力/关节把刚体拉开），最大超过 0.05。
+        实测（票 03 的构建）：帧 0 = 0、帧 1 = 0.074764639、worst = 0.28389448 @ 帧 5。
         """
         _, _, plain = self.export(self.chain_pmx, "chain-plain.abc", motion=self.chain_vmd,
                                   expected="chain-plain.json", extra=["--start", "0", "--end", "10"])
@@ -207,13 +210,18 @@ class ExportAbcFixtureTest(unittest.TestCase):
         # 数字因票 02 的样机返工而移动（其第 ③/④ 项：chain-hang 的铰链类型字节 6 -> 5、刚度从 X 轴挪到
         # 受载的 Y 轴 20000，下垂从「粘滑极限环」变成收敛的下垂）：帧 0 = 0.0815737、全程 worst = 0.28705
         # （票 11 那时记的是 0.089731 / 0.383692）。
-        # ★ 重锚（票 18，2026-09-28）★ worst 0.293744 -> 0.28705（帧 0 的 0.0815737 逐位未变）：
-        #   chain-hang 样机带非默认曲线，求值的归属一改，中间帧的物理轨迹跟着变。
-        #   三条断言都是**量级不变式**（帧 0 < 0.2、帧 0 不是最大、worst > 0.05），不是钉死的数字。
+        # ★ 重锚（票 18，2026-09-28）★ worst 0.293744 -> 0.28705。
+        # ★ 再重锚（票 03，2026-09-28 + ADR-0009）★ 起始帧内不推进物理 ⇒ **帧 0 的差异必须是 0**，
+        #   最早分歧帧是帧 1；worst 0.28705 -> 0.28389448（@ 帧 5，不再是帧 3），帧 1 = 0.074764639。
+        #   量级不变式的形状一条没放宽：帧 0 恰好为 0、（删掉的）"帧 0 < 0.2"换成"帧 0 == 0"、
+        #   worst > 0.05、worst 出现在起始帧**之后**（帧 0 不再是最大，因为它是 0）。
         #   复现：本用例会打印 `[INFO] chain-hang physics vs none: frame0=… worst frame …`。
-        self.assertGreater(per_frame[0][1], 0.0, "帧 0 的物理差异必须存在：它包含本帧自己的子步")
-        self.assertLess(per_frame[0][1], 0.2, "帧 0 只该积累一帧的物理：实测 %g" % per_frame[0][1])
+        self.assertEqual(per_frame[0][1], 0.0,
+                         "起始帧（帧 0）的导出顶点必须与 --physics off 逐位相同：实测差异 %g" % per_frame[0][1])
+        self.assertGreater(per_frame[1][1], 0.0, "起始帧之后必须真的动了：实测 %g" % per_frame[1][1])
+        self.assertLess(per_frame[1][1], 0.2, "帧 1 只该积累一帧的物理：实测 %g" % per_frame[1][1])
         self.assertLess(per_frame[0][1], worst, "帧 0 不该是全程最大（worst=%g 在第 %d 帧）" % (worst, worst_frame))
+        self.assertGreater(worst_frame, 0, "worst 必须在起始帧之后（帧 0 是 0）：实测在第 %d 帧" % worst_frame)
         self.assertGreater(worst, 0.05, "物理没有进产物：逐帧最大差异只有 %g" % worst)
         self.assertNotEqual(sha256_of(os.path.join(TMP, "chain-plain.abc")),
                             sha256_of(os.path.join(TMP, "chain-phys.abc")),

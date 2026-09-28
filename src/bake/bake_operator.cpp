@@ -220,6 +220,8 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, int substeps, c
     out.poses.assign(static_cast<std::size_t>(end - start + 1), std::vector<LocalPose>(bone_count));
     if (want_worlds) out.worlds.assign(static_cast<std::size_t>(end - start + 1), std::vector<Mat4>(bone_count));
     SkeletonEvaluator evaluator(stepper, substeps, profile_name);
+    // 起始帧是**显式**概念（ADR-0009）：这里不是"第一帧恰好是它"，而是把 --start 明确交给求值器。
+    evaluator.set_start_frame(static_cast<FrameIndex>(start));
     for (long long frame = start; frame <= end; frame++) {
         evaluator.evaluate(scene, static_cast<FrameIndex>(frame));
         if (evaluator.results().empty()) continue;
@@ -397,7 +399,12 @@ Operator make_bake_operator() {
         {"substeps", false, true,
          "physics substeps per frame (default: the profile's own default); only honored with --physics on -- "
          "with --physics off no stepper exists, so no substep is taken and giving both is refused with rc=2"},
-        {"start", false, true, "first frame to simulate from (default 0); the physics world is REBUILT at this frame (velocities start from zero), so this means 'start simulating here', NOT 'clip out a range' -- to clip, bake/evaluate 0..end and cut afterwards"},
+        {"start", false, true,
+         "the START FRAME (default 0, ADR-0009): the physics world is REBUILT here from THIS frame's animated pose "
+         "with zero velocities, and physics is NOT advanced within the start frame -- that frame's output is "
+         "bit-equal to its FK pose, so the physics starts on the next frame. This means 'start simulating here', NOT "
+         "'clip out a range' -- to clip, bake/evaluate 0..end and cut afterwards. The start frame is recorded in "
+         "manifest.json physics.start_frame"},
         {"end", false, true, "last baked frame (default: the motion's last keyframe)"},
         {"physics", false, true,
          "on (default) or off: 'off' detaches the physics stepper (this is the A/B evidence that the profile really "
@@ -564,6 +571,13 @@ Operator make_bake_operator() {
                       profile.name.c_str(), substeps, ground_truth.physics_steps,
                       static_cast<double>(profile.gravity.x), static_cast<double>(profile.gravity.y),
                       static_cast<double>(profile.gravity.z));
+        info(buffer);
+        std::snprintf(buffer, sizeof(buffer),
+                      "bake: start frame %lld (ADR-0009) -- the physics world is rebuilt here from THIS frame's "
+                      "animated pose with zero velocities, and this frame advances no physics: its output is "
+                      "bit-equal to its FK pose, so physics begins on frame %lld. The cost is recorded in the "
+                      "manifest: our delivered frame %lld has one physics step less than MMD's render path",
+                      start, start + 1, start);
         info(buffer);
         for (const std::string& line : ground_truth.stepper_warnings) result.log.push_back(line);
         for (const EvalWarning& warning : ground_truth.warnings) {
@@ -954,6 +968,10 @@ Operator make_bake_operator() {
         manifest.physics.gravity[0] = static_cast<double>(profile.gravity.x);
         manifest.physics.gravity[1] = static_cast<double>(profile.gravity.y);
         manifest.physics.gravity[2] = static_cast<double>(profile.gravity.z);
+        // 起始帧（ADR-0009）：机器可读的字段 + 它带来的那条代价。
+        // 代价如实记在这里：我们交付的第 0 帧（= 起始帧）比 MMD 渲染路径**少一步物理**，因为起始帧内不推进物理。
+        manifest.physics.has_start_frame = true;
+        manifest.physics.start_frame = start;
 
         std::string profile_sha;
         if (profile.origin != PhysicsProfile::Origin::BuiltinDefault && !profile.source_path.empty()) {

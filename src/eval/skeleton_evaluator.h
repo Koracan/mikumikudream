@@ -71,7 +71,32 @@ public:
     explicit SkeletonEvaluator(PhysicsStepper* stepper = nullptr, int substeps = 1,
                                std::string profile_name = std::string());
 
+    // ---- 起始帧（CONTEXT.md 的「起始帧」；ADR-0009）----
+    //
+    // 一次求值/烘焙的**起点帧**：物理世界的初态取自**这一帧的动画姿态**（零速度），而且**这一帧内不
+    // 推进物理** —— 它的输出逐位等于该帧的 FK 姿态，物理从**下一帧**开始。它与「帧 0」不是一回事：
+    // `bake --start 10` 的起始帧是 10。
+    //
+    // 字段为什么在求值器（运行期上下文）而不是 profiles/*.json：profile 是**参数集**（它由
+    // profiles/README.md 冻结、每个字段都必须出现、改动要连同 manifest 一起记），而起始帧是**这一次
+    // 运行**的上下文，随调用方的 --start 变。名字就叫 start_frame，不引入同义词（CONTEXT.md 的词表）。
+    //
+    // 显式设置用 set_start_frame()；**没有显式设置**时，本次求值的第一帧就是起始帧 —— 调用方
+    // （bake / dump_bones / export_abc / eval_probe）一律从它自己的 start 开始逐帧求值，所以两者同值；
+    // 之后若求值到**更小**的帧号（物理世界会在那里被重建），起始帧跟着下调到那一帧，与
+    // bullet_physics_stepper 的 world-rewound 语义一致。
+    static constexpr FrameIndex kStartFrameAuto = -1;   // 「还没定下来」的哨兵
+
+    void set_start_frame(FrameIndex frame);                   // 显式指定（bake 从 --start 给）
+    FrameIndex start_frame() const { return start_frame_; }   // 未求值过时是 kStartFrameAuto
+    bool start_frame_explicit() const { return start_frame_explicit_; }
+    bool is_start_frame(FrameIndex frame) const {
+        return start_frame_ != kStartFrameAuto && frame == start_frame_;
+    }
+
     // 求值整个场景的一帧（每个模型实例各跑一遍管线；物理是共享世界，按场景推进一步）。
+    // 起始帧上不推进物理（见上）：begin_frame 照常调用（世界要建起来、模式 0 的刚体要摆好），
+    // 但 substep 一次都不调，end_frame 因此也不回写 —— 输出就是该帧的 FK 姿态。
     void evaluate(Scene& scene, FrameIndex frame);
 
     // 顶点蒙皮（BDEF1/2/4 + SDEF 的真实球面形变，见 skinning.h）。票 07 的 ABC 会调它。
@@ -90,9 +115,15 @@ public:
     const std::string& profile_name() const { return profile_; }
 
 private:
+    // 起始帧的解析（ADR-0009）：显式给过就用它；否则把本次求值到的最小帧号定为起始帧。
+    FrameIndex resolve_start_frame(FrameIndex frame);
+
     PhysicsStepper* stepper_ = nullptr;
     int substeps_ = 1;
     std::string profile_;
+    // 起始帧（ADR-0009，见上面的说明）。kStartFrameAuto = 还没定下来。
+    FrameIndex start_frame_ = kStartFrameAuto;
+    bool start_frame_explicit_ = false;
     std::vector<EvalWarning> warnings_;
     std::vector<ModelEvaluation> results_;
     // bind 姿态的骨骼原点（**静置数据**的只读副本，第一次 evaluate() 时抓）。

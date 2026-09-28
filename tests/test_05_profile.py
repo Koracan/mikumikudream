@@ -29,6 +29,16 @@ GRAVITY = 98.0
 FRAME_RATE = 30.0
 
 
+def steps_after_the_start_frame(frames, substeps):
+    """ADR-0009（票 03）：**起始帧内不推进物理** ⇒ 跑过的子步 = (frames - 1) * N。
+
+    起始帧上跳过的那个 N 由 physics_probe 的 run.start_frame_substeps_skipped 如实报出来；
+    「跑过的 + 跳过的」才等于 frames * N（profile 的 N 与 dt 并没有被改）。这一条是本票的
+    行为变更，所以下面每一处步数断言都改成这个口径，而不是把阈值放松。
+    """
+    return (frames - 1) * substeps
+
+
 def run_mmdm(*args, env=None):
     full = dict(os.environ)
     if env:
@@ -151,10 +161,12 @@ class ProfileResolutionTest(ProfileCase):
                           env={"MMDM_PROFILES_DIR": os.path.join(VARIANT_DIR, "dir")})
         self.assertEqual(data["profile"]["origin"], "MMDM_PROFILES_DIR")
         self.assertEqual(data["profile"]["name"], "testenv")
-        # 文件里的 substeps.default = 4 必须真的生效（步数 = frames * 4）。
+        # 文件里的 substeps.default = 4 必须真的生效（N=4 与 dt 都是它的）。
         self.assertEqual(data["run"]["substeps"], 4)
-        self.assertEqual(data["run"]["steps"], 5 * 4)
         self.assertEqual(data["run"]["dt_text"], "1/(30*4)")
+        # 步数按 ADR-0009 算：起始帧不推进（跳过 4 个），剩下 4 帧 × 4。
+        self.assertEqual(data["run"]["steps"], steps_after_the_start_frame(5, 4))
+        self.assertEqual(data["run"]["start_frame_substeps_skipped"], 4, data["run"])
 
     def test_env_profiles_dir_without_the_file_warns_then_falls_back(self):
         data = self.probe("res-env-missing", "--synthetic", "three-modes", "--frames", "5", "--profile", "testenv",
@@ -173,9 +185,9 @@ class ProfileResolutionTest(ProfileCase):
         self.assertIn("using the built-in default, NOT a named profile", text)
         self.assertEqual(data["profile"]["origin"], "builtin-default")
         self.assertFalse(data["profile"]["named_file"])
-        # 回退之后照样跑：步数按内置默认的 N=2。
+        # 回退之后照样跑：N=2 按内置默认；步数按 ADR-0009 算（起始帧不推进）。
         self.assertEqual(data["run"]["substeps"], 2)
-        self.assertEqual(data["run"]["steps"], 10)
+        self.assertEqual(data["run"]["steps"], steps_after_the_start_frame(5, 2))
 
     def test_missing_path_is_an_error_and_never_a_silent_fallback(self):
         text = self.probe("res-badpath", "--synthetic", "three-modes", "--frames", "5", "--profile",
@@ -203,7 +215,8 @@ class ProfileStrictnessTest(ProfileCase):
         data = self.probe("strict-extra", "--synthetic", "three-modes", "--frames", "5", "--profile", path)
         self.assertIn("profile.not_a_field is not a known profile field and is ignored (typo?)", data["_stdout"])
         self.assertIn("profile.solver.bogus is not a known profile field and is ignored (typo?)", data["_stdout"])
-        self.assertEqual(data["run"]["steps"], 10)
+        # 未知字段只警告，不改步数口径：起始帧照样不推进（ADR-0009）。
+        self.assertEqual(data["run"]["steps"], steps_after_the_start_frame(5, 2))
 
     def test_bad_schema_is_an_error(self):
         path = write_variant("bad-schema", lambda p: p.update({"schema": "nope/2"}))
@@ -219,7 +232,7 @@ class ProfileStrictnessTest(ProfileCase):
 
 
 class SubstepsTest(ProfileCase):
-    """--substeps：步数 = 帧数 * N，dt = 1/(30*N)，并且**真的**用在物理上（不是只改个计数器）。"""
+    """--substeps：dt = 1/(30*N)、步数按 ADR-0009 的口径（起始帧不推进），并且**真的**用在物理上。"""
 
     def test_allowed_counts_change_the_step_count_and_dt(self):
         for n in (1, 2, 4):
@@ -227,7 +240,9 @@ class SubstepsTest(ProfileCase):
                 data = self.probe("substeps-%d" % n, "--synthetic", "three-modes", "--frames", "30",
                                   "--substeps", str(n))
                 self.assertEqual(data["run"]["substeps"], n)
-                self.assertEqual(data["run"]["steps"], 30 * n)
+                # ADR-0009（票 03）：起始帧内不推进物理 ⇒ 跑过的 = 29 * n、跳过的 = n（合计仍是 30 * n）。
+                self.assertEqual(data["run"]["steps"], steps_after_the_start_frame(30, n))
+                self.assertEqual(data["run"]["start_frame_substeps_skipped"], n, data["run"])
                 self.assertAlmostEqual(data["run"]["step_seconds"], 1.0 / (30.0 * n), places=9)
                 self.assertEqual(data["run"]["dt_text"], "1/(30*%d)" % n)
                 self.assertIn("steps_expected=%d" % (30 * n), data["_stdout"])
