@@ -8,7 +8,7 @@
 
 **Blocked by:** 无（样机与配置已就绪；判决需要真实 MMD 数据，数据在仓库外）
 
-**Status:** ready-for-agent（★ **资源已就绪、等真值**）
+**Status:** done（2026-09-28 实施：求值侧修好 + 12 个新用例；bake 的逆变换实测已覆盖、未改码；未证项见 Comments 末段）
 
 ---
 
@@ -127,3 +127,103 @@ mmdm dump_bones --model assets/fixtures/append-translate.pmx --motion assets/fix
 **结论：真值形状 = 票面 §3 的第 1 种。MMD 把付与親的动画平移按付与率传给子骨 ⇒ saba 的 `GetTranslate() − GetInitialTranslate()` 是对的口径，我们 `apply_append` 的 `base_translate − initial_translate` 错。** 落点仍是 §4.4 那一处；§4.5 的联动同时成立：**bake 的付与逆变换必须把动画平移一起减掉**，否则 ADR-0004 的 bake 在付与骨上是错的 —— 请一并回写 ADR-0004。
 
 **翻盘条件**：① 同一样机重采后 `子1` 的位移不再等于付与親的动画位移（或 `付与親` 自己的位移不是 9.0 ⇒ 模型/VMD 被换过）；② 发现子1/子2 的父骨其实挂在 `付与親` 上（本次实测父骨 = 0，已排除）；③ `付与親` 这一侧带了 `local`（本次实测它没开付与，两种口径同解）。
+
+### 2026-09-28 · **已修（分支 `fix-append-translate`，commit `3cc76f7`）**：平移源 = 付与親的**动画平移** + 骨骼形态位移
+
+#### 1. 根因（在样机上用 `dump_bones` 做 A/B 实测，不是读代码猜）
+
+`src/eval/skeleton_evaluator.cpp::apply_append` 的平移分支里，非链式的 `else` 取
+`ps.base_translate - ps.initial_translate`；而 `base_translate` 在 `prepare_frame` 里被重置成
+`initial_translate`、此后**只被骨骼形态（`apply_morphs`）改**。VMD 的动画平移在另一个字段
+`ps.anim_translate` 里（`recompute_local` 才把它加进局部平移）⇒ **这个源里根本没有动画平移**。
+样机上付与親 只有动画平移、没有骨骼形态平移 ⇒ 源恒为 0 ⇒ 付与量为 0。
+
+A/B（`dump_bones --format json`，帧 0..30，位移 = 帧 30 的世界 x − 帧 0 的世界 x）：
+
+| 骨 | 改前 | 改后 | 真实 MMD v9.32（真值） |
+|---|---|---|---|
+| `付与親` | +9.000000 | +9.000000 | +9.000000 |
+| `移動付与子1`（率 1.0） | **0.000000** | **+9.000000** | +9.000000 |
+| `移動付与子2`（率 0.5） | **0.000000** | **+4.500000** | +4.500000 |
+| `対照`（无付与标记，负控） | 0.000000 | 0.000000 | 0.000000 |
+
+改后与真值**逐帧逐轴**对齐（4 根骨 × 31 帧 × xyz）最大绝对差 **4.633e-09**；解析恒等式残差
+`max|c1 − (1.0 + p)| = 7.60e-07`、`max|c2 − (2.0 + 0.5·p)| = 3.80e-07`（float32 噪声）。
+
+#### 2. 改动
+
+1. `src/eval/skeleton_evaluator.cpp`（唯一的行为改动）：平移源的 `else` 分支改成
+   `source = ps.anim_translate + (ps.base_translate - ps.initial_translate);`（动画平移 + 形态位移）。
+   **没动**旋转付与、`ap.local` 的分支结构、以及「付与親自己也在吃付与」时的链式分支
+   （`source = ps.append_translate`）。
+2. `tests/test_c3_append_translate.py`（新增，12 个用例）。
+
+#### 3. bake（ADR-0004 的逆变换）：实测**不需要改码**，但必须有用例钉住
+
+bake 的逆变换就是 `src/bake/bake_operator.cpp` 里那个「写出 → 用自己的 reader + SkeletonEvaluator
+纯 FK 重放 → 逐键残差修正」的数值自洽环；它重放时**会**重新施加付与，所以付与親的动画平移会被自动减掉。
+实测（`bake --model append-translate.pmx --motion append-translate.vmd --start 0 --end 30 --ground-truth ...`）：
+迭代 1 `max |dpos| = 1.005e+01` → 迭代 2 `9.537e-07`（≤ 1e-6 收敛）→ 最终对账 `max |dpos| = 0.000e+00`。
+
+烘出的 VMD（按字节解析）：`移動付与子1` / `移動付与子2` 各 **31 个逐帧稠密键**、**局部平移全是 (0,0,0)**、
+旋转全是单位四元数；`対照` / `全ての親` **一个键都不写**；`付与親` 原样保留源动作的 31 个键（x = 0.3·f）。
+
+解析解（自己推的，没拿实现当期望值）：消费者的局部平移 = 静止偏移 + 自己的动画平移（源动作里子骨
+**0 键** ⇒ 0）+ 付与率 × 付与親的动画平移；要求它等于终值 `1.0 + 0.3·f`（子2 `2.0 + 0.15·f`）
+⇒ **写进 VMD 的 key 必须是 0**。若把终值直接写进去，消费者会再加一次付与：实测（反证 2）
+烘出的文件回放成 `子1` 世界 x 2.0 → **20.0**（真值 1.0 → 10.0，位移 19.0 而不是 9.0）、
+`子2` 13.0（真值 6.5）—— 这就是「位移翻倍」那类事故。
+
+#### 4. 新用例与两枚反证
+
+`tests/test_c3_append_translate.py`（12 个用例；全套 `tests/run_all.py` **412 个用例全绿**）：
+
+* `FixtureIsolationTest`：两个 sha256 锚（= `assets/fixtures/manifest.json` 与真值 `provenance.json`
+  里那两个）+ 用**独立**的 PMX 字节解析器（`test_c3c5_collect_assets.PmxWalker`，与 `src/io` 无关）
+  重推变量隔离：只开 0x0200、率 1.0 / 0.5、**层次父 = 全ての親**（⇒ 层级继承解释不了位移）、
+  VMD 只有 `付与親` 一条 31 键稠密轨、三根子骨 0 键。
+* `EvalAppendTranslateTest`：解析解逐帧（`子1 = 1.0 + 0.3f`、`子2 = 2.0 + 0.15f`、`対照 ≡ 1.0`）；
+  位移 `+9.0 / +4.5 / 0`；真值在场时逐帧对账（**先**核 provenance 的 model/motion sha256 与样机字节一致，
+  再比 4 根骨 × 31 帧，容差 1e-5，实测 4.633e-09；真值不在仓库里就 `skip`，不假装有证据）。
+* `BakeAppendReverseTransformTest`：烘出的子骨局部平移 = 0、31 帧稠密、旋转 = 单位四元数；
+  `対照` / `全ての親` 不写键；`付与親` 保留源键；**反证**：终值世界 x 确实 = `1.0 + 0.3f`（≠ 0）；
+  再用纯 FK 回放确认世界位置 = 解析解。
+
+**反证 1（把付与率的读取改错 ⇒ 用例必须红）**：临时把 `apply_append` 改成 `st.append_translate = source;`
+（忽略付与率 = 把率读成 1.0），重建后本用例 **5 条红**：
+`test_child_world_x_is_the_parent_animation_translation_times_the_ratio`（子2 实测 2.300000、期望 2.150000）、
+`test_control_bone_stays_put_and_the_ratio_is_actually_discriminating`（9.0 ≠ 4.5）、
+`test_matches_the_real_mmd_truth_all_four_bones`（与真值差 4.500e+00）、
+bake 两条（子2 的烘出键不再是 0；回放 2.300000 ≠ 2.150000）。
+
+**反证 2（把 bake 的逆变换拔掉 ⇒ 用例必须红）**：临时删掉残差修正（把求值终值直接留在 key 里），
+重建后 bake 两条红：`test_append_children_are_dense_and_written_as_the_inverse_transformed_value`
+（`移動付与子1` 帧 0 的局部平移实测 `(1.0, 1.0, 0.0)`，必须是 0）、
+`test_baked_vmd_replays_into_the_mmd_truth_world_positions`（回放帧 0 世界 x = 2.0，期望 1.0）；
+bake 自己的自洽环也 8 次迭代都停在 `max |dpos| = 1.005e+01`。
+
+两次反证做完后都用 `git checkout` 还原（`git status` 干净）并重建，然后重跑全套。
+
+#### 5. 未证 / 未做（记账）
+
+* **「付与親自己也在吃付与」的链式平移没有真值**：本票的真值里 `付与親` 自己不吃付与。本次**刻意保留**
+  saba 的链式语义（只传付与親的付与量、不叠加它的动画平移），**没有做 A/B**。要定案需要一份
+  「付与親 自己也吃平移付与、且它带动画平移」的样机 + 真值。
+* **形态位移与动画平移相加这一条没有真值**：样机的 `付与親` 全程没有骨骼形态平移（morph 权重 0）。
+  我按「源 = 付与親的局部平移相对静置的变化量」把两者相加（保住 §4.4 的「形态位移也不能丢」），
+  但 **MMD 是否也相加未被真值判定**。
+* ★ **票面 / plan 里「saba 的口径对」这句措辞不准确（读代码得出，未跑 saba harness）**：
+  saba 的 `PMXNode::UpdateAppendTransform` 取 `m_appendNode->GetTranslate() - GetInitialTranslate()`，
+  而 saba 的 `GetTranslate()` 返回 `m_translate` —— VMD 动画写的是**另一个字段** `m_animTranslate`
+  （`MMDNode.h:39/48`、`VMDAnimation.cpp:121/164/171`），只有骨骼形态才写 `m_translate`
+  （`PMXModel.cpp:1306` 的 `MorphBone`）⇒ **saba 的付与平移源也只含形态位移、不含动画平移**。
+  也就是说真值判的是 **MMD ≠ saba**，不是「saba 对、我们错」。
+  ⇒ plan §17 的 saba 适用域应加一条：**含平移付与、且付与親带动画平移的模型上 saba 不是有效 oracle**。
+  （`tests/test_04_eval.py::test_append_chain_matches_saba` 仍然绿，因为 append-chain 的付与子挂的是
+  「自己也在吃付与」的父骨、走链式分支。本条只读了代码，没有跑 saba harness。）
+* **ADR-0004 正文没改**（`docs/adr/**` 不在本票的改动边界内）：正文第 3 行「写入逆变换后的局部值」
+  应补一句「逆变换要减掉的量**包含付与親的动画平移**（票 C3 真值判定）」。本次只落进代码注释与本票，
+  建议由技术负责人在 ADR 流程里回写。
+* **真实 MMD 里的端到端重放没有做**（把烘出的 VMD 喂回 MMD，看世界位移是 9.0 而不是 19.0）：
+  要人工在 MMD 里跑（流程见 `.dsh/ground/collect/README.md`）。本票只做到「我们自己的纯 FK 回放
+  = 真值的解析解」这一层。
