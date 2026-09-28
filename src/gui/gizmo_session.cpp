@@ -33,6 +33,22 @@ Vec3 rest_local_translation(const DeformSkeleton &skeleton, BoneIndex index) {
     return bone.origin - parent_origin;
 }
 
+// ★ 票 19：一根骨的**键空间旋转** ★
+//
+// 与 rest_local_translation 是同一类换算，只是旋转那一半差得更多：
+//   * 键空间 = VMD 的旋转键里存的那个四元数 = 求值器的 BonePose::anim_rotate
+//     （skeleton_evaluator.h:52「动画旋转（VMD 采样值）」）；
+//   * 解算空间 = BonePose::rotate（:50）= ik_rotate * anim_rotate * append_rotate ——
+//     多出来的是**模型自带 IK 的解算结果**与**付与**。
+// 所以「把解算空间的值直接写进键」只在 ik_rotate 与 append_rotate 都为单位时成立
+//（PMX 的骨没有静置旋转 ⇒ 静置那一半恒为单位 —— 那是旧注释唯一说对的地方）。
+// 症状（票 19 实测）：在付与子 / 被 IK 驱动的骨上打键，写进去的是合成值，而导出后消费方会
+// **再解一次 IK、再付与一次** ⇒ 你看见的那个姿态在你自己的导出里不存在
+//（付与链样机：今天写的 (0.147000328, 0.337809324, -0.0535037443, 0.928123534)，
+//  盘上的键是 (0, 0.3420201539993286, 0, 0.9396926164627075)；重放 20/21 帧对不上）。
+// 唯一正确的换算就是取动画旋转：不做任何乘除，也不引入任何容差。
+Quat key_space_rotation(const BonePose &pose) { return pose.anim_rotate; }
+
 
 std::string float_text(float value) { return json::number(value); }
 
@@ -680,9 +696,10 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     //（正是 センター 的静置 y）—— "我往右拖，模型同时往上飘"，而"看见什么就得到什么"是这个闭环的**唯一理由**。
     // 同一个换算在 keypose op 里已经落地并被证过（打完键那一帧姿态 bit 级不变，docs §18.6）；
     // 它也只在这条路上做一次：缝交出去的永远是键空间的数，release() 不再换算。
-    // 旋转**不需要**换算：PMX 的骨没有静置旋转，未打键时的解算旋转就是单位四元数（实测）。
+    // 旋转**要**换算，而且比平移更狠（票 19）：平移差的只是静置偏移，旋转差的是
+    // 「IK 解算 + 付与」两层合成 —— 两个入口共用 key_space_rotation()，不许各写一份。
     const Vec3 rest_translation = rest_local_translation(skeleton, static_cast<BoneIndex>(selected));
-    drag_start_ = GizmoTransform{pose.translate - rest_translation, pose.rotate};
+    drag_start_ = GizmoTransform{pose.translate - rest_translation, key_space_rotation(pose)};
     transform_ = drag_start_;
 
     drag_request_ = GizmoDragRequest{};
@@ -1180,7 +1197,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     // 用绝对 origin 当静置是错的：頭 的 origin=(0,17.1969,-0.1184) 而 initial=(0,0.8576,-0.0083)，
     //  差 16.339 —— 实测踩过，姿态会整整跳 16.3 个单位）
     key_space.translate = pose.translate - rest_local_translation(skeleton, bone);
-    key_space.rotate = pose.rotate;                               // 旋转没有静置偏移（PMX 的骨没有静置旋转）
+    key_space.rotate = key_space_rotation(pose);   // 票 19：与拖拽种子**同一个定义**（旋转的键空间值）
     result.transform = key_space;
     result.transform_sha256 = gizmo_transform_sha256(key_space);
 
