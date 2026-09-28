@@ -7,6 +7,8 @@
 //
 // 姿道通道（票 11 起，core/scene.h 的 PoseChannel / ModelInstance::pose）：
 //   * 「骨骼当前姿态」的位置与旋转都从姿态通道读（求值器每帧发布），**静置数据 Bone::origin 只读**；
+//   * 姿态通道是**模型空间**的，而本文件的刚体/关节/bone_pose 都在**共享物理世界的世界空间**里：
+//     实例变换（ModelInstance::transform，票 05）只在「读通道」「写通道」「建世界」三处乘/乘逆；
 //   * 写回也写进姿态通道：模式 1 写位置 + 旋转，模式 2 只写旋转（位置留给求值发布的动画姿态）；
 //   * 通道为空（physics_probe 这类直接驱动物理世界的自检调用方）时退回静置 origin + 单位旋转，
 //     并保留步进器自己在上一帧的写回（内部 bone_pose / driven_* 仍是那条路径的载体）；
@@ -41,8 +43,8 @@ struct PhysicsBodyReport {
     float friction_file = 0.0f, friction_effective = 0.0f;
     float restitution_file = 0.0f, restitution_effective = 0.0f;
     bool damping_clamped = false;
-    Vec3 initial_position;               // 建模时的刚体位置（物理没动之前）
-    Vec4 initial_rotation;               // 建模时的刚体旋转（四元数）
+    Vec3 initial_position;               // 刚体在**场景世界**里的初始位置 = 实例变换 ∘ 建模位置（物理没动之前）
+    Vec4 initial_rotation;               // 刚体在场景世界里的初始旋转（四元数）
     std::vector<std::string> extreme;    // 合法但极端的取值（含后果），例如 "friction=0 (…)"
 };
 
@@ -58,12 +60,14 @@ struct PhysicsJointReport {
 };
 
 // 骨骼物理姿态（诊断用；权威数据是 scene 的姿态通道，这里只是它的文本化副本）。
+// ★ 位置/旋转是**场景世界**的（姿态通道是模型空间，两者相差实例变换）—— 与 current_body_samples
+//   同一套坐标，这样 physics_probe / eval_probe 的刚体轨迹与骨骼轨迹可以直接比。
 struct PhysicsBonePose {
     std::size_t model = 0;
     int bone = -1;
     std::string name;
-    Vec3 position;
-    Vec4 rotation;                       // 四元数 (x, y, z, w)
+    Vec3 position;                       // 场景世界
+    Vec4 rotation;                       // 场景世界的四元数 (x, y, z, w)
     bool physics_driven = false;         // 该骨是模式 1/2 刚体的宿主
 };
 

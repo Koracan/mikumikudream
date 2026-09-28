@@ -1,5 +1,6 @@
 #include "physics/physics_stepper_impl.h"
 
+#include "core/instance_transform.h"   // 票 05：实例变换的唯一实现（四元数 -> 旋转矩阵只有这一份）
 #include "operators/registry.h"   // log_line
 
 #include <btBulletDynamicsCommon.h>
@@ -71,6 +72,26 @@ btTransform translation_transform(const Vec3& origin) {
     transform.setIdentity();
     transform.setOrigin(to_bt(origin));
     return transform;
+}
+
+// 实例变换（票 05）→ btTransform（scene <- model）。旋转矩阵直接取 core 的 basis（**唯一**一份
+// 四元数→矩阵实现）；h1.cpp:67 用同样的行主序顺序拼 btMatrix3x3。
+btTransform instance_bt_transform(const InstanceTransform& transform) {
+    const InstanceTransformBasis basis = instance_transform_basis(transform);
+    btTransform out;
+    out.setBasis(btMatrix3x3(basis.rotation[0], basis.rotation[1], basis.rotation[2], basis.rotation[3],
+                             basis.rotation[4], basis.rotation[5], basis.rotation[6], basis.rotation[7],
+                             basis.rotation[8]));
+    out.setOrigin(to_bt(basis.translation));
+    return out;
+}
+
+// 姿态通道（模型空间）的一根骨 → 场景世界的 btTransform。
+btTransform pose_sample_to_world(const InstanceTransform& transform, const BonePoseSample& sample) {
+    btTransform local;
+    local.setOrigin(to_bt(sample.position));
+    local.setRotation(quaternion_from_vec4(sample.rotation));
+    return instance_bt_transform(transform) * local;
 }
 
 float axis_value(const Vec3& value, int axis) {
@@ -150,8 +171,15 @@ struct BulletPhysicsStepper::Impl {
     std::vector<std::unique_ptr<btTypedConstraint>> constraints;
     std::vector<std::unique_ptr<BodyBinding>> bindings;
 
-    // 骨骼当前姿态（内部缓存）：有姿态通道（scene.h 的 PoseChannel）时来自通道里的**动画姿态**，
-    // 没有通道时退回静置（origin + 单位旋转）。物理的写回结果也进这里（模式 1/2）。
+    // 每个实例的实例变换（票 05）：scene <- model 与它的逆，build() 时从 ModelInstance::transform 算一次。
+    // **本文件里的「世界」一律是共享物理世界的世界**：刚体、关节、bone_pose 都在场景世界里。
+    // 姿态通道（core/scene.h）是**模型空间**的，所以只有在「读通道」与「写通道」两处乘/乘逆。
+    std::vector<btTransform> instance_world;
+    std::vector<btTransform> instance_world_inverse;
+
+    // 骨骼当前姿态（内部缓存，**场景世界**）：有姿态通道（scene.h 的 PoseChannel）时来自通道里的
+    // **动画姿态**乘上实例变换；没有通道时退回静置（origin + 单位旋转）乘实例变换。
+    // 物理的写回结果也进这里（模式 1/2），所以模式 0 的刚体下一帧拿到的还是场景世界。
     std::vector<std::vector<btTransform>> bone_pose;
     std::vector<std::vector<char>> driven_position;   // 没有姿态通道时：模式 1 宿主的位置由物理写回
     std::vector<std::vector<char>> driven_rotation;   // 没有姿态通道时：模式 1/2 宿主的旋转由物理写回
@@ -180,6 +208,8 @@ struct BulletPhysicsStepper::Impl {
         broadphase.reset();
         dispatcher.reset();
         config.reset();
+        instance_world.clear();
+        instance_world_inverse.clear();
         bone_pose.clear();
         driven_position.clear();
         driven_rotation.clear();
@@ -200,6 +230,16 @@ struct BulletPhysicsStepper::Impl {
     void build_joint(Scene& scene, const PhysicsProfile& profile, std::size_t model_index, int joint_index,
                      PhysicsRunReport& report);
     btRigidBody* find_body(std::size_t model_index, int rigid_body_index) const;
+
+    // 实例变换（场景世界 <- 模型空间）。查不到时退回单位变换：只会发生在 build() 之外的防御路径上。
+    const btTransform& instance_of(std::size_t model) const {
+        static const btTransform identity = btTransform::getIdentity();
+        return model < instance_world.size() ? instance_world[model] : identity;
+    }
+    const btTransform& instance_inverse_of(std::size_t model) const {
+        static const btTransform identity = btTransform::getIdentity();
+        return model < instance_world_inverse.size() ? instance_world_inverse[model] : identity;
+    }
 };
 
 btRigidBody* BulletPhysicsStepper::Impl::find_body(std::size_t model_index, int rigid_body_index) const {
@@ -235,13 +275,21 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
     bone_pose.assign(scene.models.size(), {});
     driven_position.assign(scene.models.size(), {});
     driven_rotation.assign(scene.models.size(), {});
+    instance_world.assign(scene.models.size(), btTransform::getIdentity());
+    instance_world_inverse.assign(scene.models.size(), btTransform::getIdentity());
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
+        // 实例变换（票 05）：模型空间 -> 场景世界。单位变换下 instance_of() 是精确单位矩阵，
+        // 所以「没给 transform」的那些运行与改之前逐位相同（既有样机的数字不动）。
+        instance_world[model] = instance_bt_transform(scene.models[model].transform);
+        instance_world_inverse[model] = instance_world[model].inverse();
         const std::size_t bone_count = scene.models[model].skeleton.bones.size();
         bone_pose[model].resize(bone_count);
         driven_position[model].assign(bone_count, 0);
         driven_rotation[model].assign(bone_count, 0);
         for (std::size_t bone = 0; bone < bone_count; ++bone) {
-            bone_pose[model][bone] = translation_transform(scene.models[model].skeleton.bones[bone].origin);
+            // 内部缓存是**场景世界**的：静置原点（模型空间）乘实例变换。
+            bone_pose[model][bone] = instance_world[model] *
+                                     translation_transform(scene.models[model].skeleton.bones[bone].origin);
         }
     }
 
@@ -354,10 +402,13 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
                       "pose, and there is nowhere to write the physics result back. Consequence: mode-1/2 results for "
                       "this body are visible in the physics report but not in the deform skeleton.");
     }
-    const btTransform rb_mat = mmd_transform(rb.origin, rb.orientation);
-    entry.initial_position = rb.origin;
+    // ★ 票 05：offset 的两个因子都是**模型空间**的量。实例变换在两边同时出现、互相抵消，所以它
+    //   不进 offset —— 单位变换因此与「不乘」逐位相同，纯平移（--model2-offset）也不再改变 offset 的数值。
+    const btTransform rb_mat_model = mmd_transform(rb.origin, rb.orientation);
+    const btTransform rb_mat = instance_of(model_index) * rb_mat_model;   // 场景世界里的初始摆放
+    entry.initial_position = to_vec3(rb_mat.getOrigin());
     entry.initial_rotation = to_vec4(rb_mat.getRotation());
-    const btTransform offset = bone_world.inverse() * rb_mat;
+    const btTransform offset = bone_world.inverse() * rb_mat_model;
 
     // ---- 质量 / 惯量 ----
     btScalar mass = 0.0f;
@@ -568,7 +619,9 @@ void BulletPhysicsStepper::Impl::build_joint(Scene& scene, const PhysicsProfile&
 
     // 关节帧：两个刚体各拿「关节世界变换」在自己局部空间里的表示（PMX/saba 的语义：
     // 两个帧在初始姿态下重合，于是限位是相对**初始相对姿态**的）。
-    const btTransform joint_world = mmd_transform(joint.origin, joint.orientation);
+    // 关节帧在**场景世界**（刚体的世界变换就在那个空间里）：关节的建模位置乘实例变换。
+    // 关节的 origin/orientation 是**模型空间**的静置数据，本行只读它、不改它。
+    const btTransform joint_world = instance_of(model_index) * mmd_transform(joint.origin, joint.orientation);
     const btTransform frame_a = body_a->getWorldTransform().inverse() * joint_world;
     const btTransform frame_b = body_b->getWorldTransform().inverse() * joint_world;
 
@@ -769,17 +822,35 @@ void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
         for (std::size_t bone = 0; bone < skeleton.bones.size() && bone < impl_->bone_pose[model].size(); ++bone) {
             btTransform& pose = impl_->bone_pose[model][bone];
             if (posed) {
-                const BonePoseSample& sample = channel.bones[bone];
-                pose.setOrigin(to_bt(sample.position));
-                pose.setRotation(quaternion_from_vec4(sample.rotation));
+                // 姿态通道是**模型空间**的（core/scene.h）：乘上实例变换才是共享物理世界的姿态。
+                // ★ 单位实例变换必须**逐位**走回旧路径：旧代码是 setRotation(通道里的四元数)，
+                //   而「乘单位变换再 getRotation()」会把四元数从矩阵里重新提取、再按 length2 归一化一次，
+                //   两者差最后几位 —— 那会让「单位变换」也改数字（实测：hutao 烘焙产物的第 76 行起不同）。
+                if (instance_transform_is_identity(scene.models[model].transform)) {
+                    const BonePoseSample& sample = channel.bones[bone];
+                    pose.setOrigin(to_bt(sample.position));
+                    pose.setRotation(quaternion_from_vec4(sample.rotation));
+                } else {
+                    pose = pose_sample_to_world(scene.models[model].transform, channel.bones[bone]);
+                }
                 impl_->driven_position[model][bone] = 0;   // 通道是本帧的权威：上一帧的写回不延续
                 impl_->driven_rotation[model][bone] = 0;
             } else {
                 if (!impl_->driven_position[model][bone]) {
-                    pose.setOrigin(to_bt(skeleton.bones[bone].origin));
+                    // 没有姿态通道（physics_probe 这类直接驱动世界的自检调用方）：退回静置原点，
+                    // 但静置是模型空间的，所以照样要乘实例变换。
+                    pose.setOrigin(to_bt(instance_transform_point(scene.models[model].transform,
+                                                                  skeleton.bones[bone].origin)));
                 }
                 if (!impl_->driven_rotation[model][bone]) {
-                    pose.setRotation(btQuaternion(0.0f, 0.0f, 0.0f, 1.0f));
+                    // 静置旋转在模型空间里恒为单位，在场景世界里就是**实例自己的旋转**；单位实例变换下
+                    // 仍然是精确的单位四元数（与旧代码逐位相同 —— 这条路径是 physics_probe 那种
+                    // 「没有姿态通道」的调用方走的）。
+                    if (instance_transform_is_identity(scene.models[model].transform)) {
+                        pose.setRotation(btQuaternion(0.0f, 0.0f, 0.0f, 1.0f));
+                    } else {
+                        pose.setRotation(impl_->instance_of(model).getRotation());
+                    }
                 }
             }
         }
@@ -791,6 +862,8 @@ void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
         if (binding->bone < 0 || static_cast<std::size_t>(binding->bone) >= impl_->bone_pose[binding->model].size()) {
             continue;   // 没有宿主骨（建世界时已警告）：保持刚体自己的初始变换
         }
+        // bone_pose 是**场景世界**的骨骼姿态，offset 是模型空间的相对变换 —— 右乘它即得场景世界里的
+        // 刚体姿态（实例变换已经在 bone_pose 里，不在 offset 里，见 build_body 的注释）。
         const btTransform bone_world =
             impl_->bone_pose[binding->model][static_cast<std::size_t>(binding->bone)];
         binding->kinematic_state->set_world(bone_world * binding->offset);
@@ -844,6 +917,8 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
         if (binding->mode != RigidBodyMode::Physics && binding->mode != RigidBodyMode::PhysicsAndBone) {
             continue;   // 模式 0：骨骼驱动刚体，物理不反向写
         }
+        // body_world 是场景世界里的刚体，inverse_offset 是模型空间的相对变换（见 build_body）：
+        // 右乘它得到**场景世界**里的骨骼姿态。写回内部缓存的就是这一份，报告也用它。
         const btTransform body_world = binding->body->getWorldTransform();
         const btTransform bone_world = body_world * binding->inverse_offset;
         if (binding->bone < 0 || static_cast<std::size_t>(binding->bone) >= impl_->bone_pose[binding->model].size()) {
@@ -855,19 +930,28 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
         impl_->driven_rotation[binding->model][bone] = 1;
 
         // 写回的目标是**姿态通道**（票 11）：静置数据 Bone::origin 从此不再被物理改写。
+        // 姿态通道是**模型空间**的，所以写进去之前乘实例变换的逆（票 05）。
+        // ★ 逐位纪律：这份模型空间姿态必须与旧代码（没有实例变换时直接写 pose）**逐位相同**。
+        //   旧代码写的是 [bone_world.origin | setRotation(bone_world.getRotation())]，所以这里也走
+        //   setOrigin + setRotation(getRotation())：setRotation **会按 length2 再归一化一次**，
+        //   直接拿矩阵里的四元数会差最后几位（实测：hutao 的烘焙 VMD 从第 76 行起不同）。
         PoseChannel& channel = scene.models[binding->model].pose;
         const bool posed = channel.aligned(impl_->bone_pose[binding->model].size());
+        const btTransform in_model = impl_->instance_inverse_of(binding->model) * bone_world;
+        btTransform model_bone;
+        model_bone.setOrigin(in_model.getOrigin());
+        model_bone.setRotation(in_model.getRotation());
         if (binding->mode == RigidBodyMode::Physics) {
             // 模式 1「物理演算」：刚体（含旋转）整个写回骨骼姿态。
             pose.setOrigin(bone_world.getOrigin());
             impl_->driven_position[binding->model][bone] = 1;
-            if (posed) channel.bones[bone].position = to_vec3(bone_world.getOrigin());
+            if (posed) channel.bones[bone].position = to_vec3(model_bone.getOrigin());
         }
         // 模式 2「物理演算 + 骨骼位置合わせ」：旋转取物理，位置保持骨骼自己的（saba 的
         // DynamicAndBoneMergeMotionState 就是 btGlobal[3] = global[3]）：通道里的位置是求值发布的
         // **动画姿态**位置，这里不动它。
         if (posed) {
-            channel.bones[bone].rotation = to_vec4(pose.getRotation());
+            channel.bones[bone].rotation = to_vec4(model_bone.getRotation());
             channel.bones[bone].physics_driven = true;
         }
     }

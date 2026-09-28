@@ -3,6 +3,16 @@
 //   mmdm eval_probe --model <pmx> [--motion <vmd>] [--profile stable] [--substeps 2]
 //                   [--start 0] [--frames 30] [--output <json>]
 //                   [--shift-compare 0] [--corrupt-rest 0]
+//                   [--model2 <pmx>] [--instance_transform <spec>] [--dump_frames <jsonl>]
+//
+// 票 05 往这里加了实例变换的观测缝（tech lead 的交接：dump_bones 归别票，世界矩阵的 dump 走本算子）：
+//   * --model2：第二个模型实例（可以和 --model 是同一个文件）—— 同一个 PMX 的两个实例共处一个场景；
+//   * --instance_transform：逐实例的平移 + 旋转（语法与拒绝表见 core/instance_transform.h：非均匀缩放
+//     当场报错、rc≠0）；
+//   * --dump_frames：逐帧、逐实例的**世界矩阵**（求值输出，含实例变换）与**蒙皮顶点世界坐标**，
+//     一行一个 (frame, instance)；用例据此断言「都经过实例变换」与「改一个实例不影响另一个（逐位）」。
+//   * 「静置只读」这条检查（原票 11 的 rest data unchanged）扩到 RigidBody::origin / Joint::origin，
+//     反证开关 --corrupt-rest 也一并扩（否则那条检查对刚体/关节是空的）。
 //
 // 它回答的正是票 11 的验收问题（plan §7 的唯一测试缝是 CLI，所以判定必须能从命令行复现）：
 //   ① **求值幂等性**：同一个 Scene 从同一个起始帧连跑两次，逐帧骨骼世界矩阵**逐位相同**。
@@ -15,9 +25,11 @@
 //
 // 两个**反证开关**（没有它们，「检查通过」只是一句空话 —— 见 plan §11 的教训「验证工具本身也会骗人」）：
 //   --shift-compare K>0  故意拿第一遍的第 i 帧与第二遍的第 i+K 帧比 → 比较器必须报出差异（检查会 FAIL）；
-//   --corrupt-rest 1     刻意在产线之外改写一根骨的 origin（+1）→ 「静置未变」这条必须 FAIL。
+//   --corrupt_rest 1     刻意在产线之外改写每一根骨的 origin（+1，票 05 起再加上第一个刚体/关节）
+//                        → 「静置未变」这条必须 FAIL。
 #include "eval/skeleton_evaluator.h"
 
+#include "core/instance_transform.h"   // 票 05：实例变换的唯一实现（含解析与非均匀缩放的拒绝）
 #include "eval/skinning.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
@@ -57,6 +69,60 @@ double vec_distance(const Vec3& a, const Vec3& b) {
 }
 
 Vec3 translation_of(const Mat4& m) { return Vec3{m.m[3], m.m[7], m.m[11]}; }
+
+// ---- 静置（只读）数据的快照与逐位比对（票 05 把票 11 的「骨只读」扩到刚体与关节）----
+//
+// 旧 physics_probe 的 translate_instance() 把 --model2-offset 加进 Bone::origin / RigidBody::origin /
+// Joint::origin —— 为了让两个实例撞上而改写**静置数据**（CONTEXT.md 的「静置」是只读资产数据）。
+// 那条路径删掉之后，这里留一条**会失败**的检查（--corrupt_rest 反证）：骨、刚体、关节三样都要逐位不变。
+struct RestOrigins {
+    std::vector<Vec3> bones, bodies, joints;
+};
+
+RestOrigins snapshot_rest_origins(const ModelInstance& model) {
+    RestOrigins out;
+    for (const Bone& bone : model.skeleton.bones) out.bones.push_back(bone.origin);
+    for (const RigidBody& body : model.rigid_bodies) out.bodies.push_back(body.origin);
+    for (const Joint& joint : model.joints) out.joints.push_back(joint.origin);
+    return out;
+}
+
+struct RestDiff {
+    int bones_changed = 0, bodies_changed = 0, joints_changed = 0;
+    double bones_worst = 0.0, bodies_worst = 0.0, joints_worst = 0.0;
+    int total() const { return bones_changed + bodies_changed + joints_changed; }
+};
+
+void diff_origin_list(const std::vector<Vec3>& current, const std::vector<Vec3>& reference, int& changed,
+                      double& worst) {
+    if (current.size() != reference.size()) {
+        ++changed;                    // 数量都变了：必然不是「逐位相同」
+        worst = max_of(worst, 1.0);
+        return;
+    }
+    for (std::size_t i = 0; i < current.size(); ++i) {
+        const double d = vec_distance(current[i], reference[i]);
+        if (d != 0.0) ++changed;
+        worst = max_of(worst, d);
+    }
+}
+
+RestDiff diff_rest_origins(const RestOrigins& current, const RestOrigins& reference) {
+    RestDiff out;
+    diff_origin_list(current.bones, reference.bones, out.bones_changed, out.bones_worst);
+    diff_origin_list(current.bodies, reference.bodies, out.bodies_changed, out.bodies_worst);
+    diff_origin_list(current.joints, reference.joints, out.joints_changed, out.joints_worst);
+    return out;
+}
+
+void accumulate_rest_diff(RestDiff& into, const RestDiff& from) {
+    into.bones_changed += from.bones_changed;
+    into.bodies_changed += from.bodies_changed;
+    into.joints_changed += from.joints_changed;
+    into.bones_worst = max_of(into.bones_worst, from.bones_worst);
+    into.bodies_worst = max_of(into.bodies_worst, from.bodies_worst);
+    into.joints_worst = max_of(into.joints_worst, from.joints_worst);
+}
 
 // 静置姿态的世界位置（只用 Bone::origin 的层级，与求值无关）：姿态通道「确实在动」的对照。
 std::vector<Vec3> rest_world_positions(const DeformSkeleton& skeleton) {
@@ -151,11 +217,11 @@ bool parse_bool(const std::string& text, bool& out) {
 }
 
 struct FrameSample {
-    std::vector<Mat4> worlds;                  // 求值看到的逐骨世界矩阵
+    std::vector<std::vector<Mat4>> worlds;     // [实例][骨] 求值看到的逐骨**场景世界**矩阵（票 05：含实例变换）
     std::vector<PhysicsBodySample> bodies;     // 物理世界里的刚体
     std::vector<PhysicsBonePose> physics_bones;  // 物理报告的逐骨姿态
-    FrameIndex pose_frame = -1;                // 本帧结束时姿态通道属于哪一帧
-    std::vector<Vec3> pose_positions;          // 本帧结束时姿态通道里的世界位置（逐骨）
+    FrameIndex pose_frame = -1;                // 本帧结束时姿态通道属于哪一帧（实例 0）
+    std::vector<Vec3> pose_positions;          // 本帧结束时姿态通道里的位置（逐骨，实例 0；通道是模型空间）
 };
 
 struct CompareResult {
@@ -169,12 +235,15 @@ CompareResult compare_passes(const std::vector<FrameSample>& a, const std::vecto
     for (std::size_t i = 0; i < a.size(); i++) {
         const long long j = static_cast<long long>(i) + frame_shift;
         if (j < 0 || static_cast<std::size_t>(j) >= b.size()) continue;
-        const std::size_t bones = a[i].worlds.size() < b[static_cast<std::size_t>(j)].worlds.size()
-                                      ? a[i].worlds.size()
-                                      : b[static_cast<std::size_t>(j)].worlds.size();
+        if (a[i].worlds.empty() || b[static_cast<std::size_t>(j)].worlds.empty()) continue;
+        // 幂等/回退的逐位比对只看实例 0（多实例的「改一个不影响另一个」由 --dump_frames 的用例断言：
+        // 本算子的这些检查在票 11 里就是围绕实例 0 写的，擅自扩成全体会让数字失去可比性）。
+        const std::vector<Mat4>& wa = a[i].worlds.front();
+        const std::vector<Mat4>& wb = b[static_cast<std::size_t>(j)].worlds.front();
+        const std::size_t bones = wa.size() < wb.size() ? wa.size() : wb.size();
         for (std::size_t k = 0; k < bones; k++) {
             ++result.samples;
-            const double d = matrix_distance(a[i].worlds[k], b[static_cast<std::size_t>(j)].worlds[k]);
+            const double d = matrix_distance(wa[k], wb[k]);
             if (d != 0.0) ++result.differing;
             result.worst = max_of(result.worst, d);
         }
@@ -182,17 +251,58 @@ CompareResult compare_passes(const std::vector<FrameSample>& a, const std::vecto
     return result;
 }
 
+// 一帧一行（逐实例）：世界矩阵（求值输出）+ 蒙皮顶点（求值器自己的 skin()）。
+// 刻意**复用**同一次求值的结果，不另起一套蒙皮/矩阵算法 —— 「所见即所烘」的前提。
+void dump_frame_line(std::string& buffer, const Scene& scene, SkeletonEvaluator& evaluator, FrameIndex frame,
+                     const std::vector<std::vector<Mat4>>& worlds) {
+    for (std::size_t m = 0; m < scene.models.size(); m++) {
+        evaluator.skin(scene, m);
+        buffer += "{\"frame\":" + json::integer(frame) + ",\"instance\":" +
+                  json::integer(static_cast<long long>(m)) + ",\"name\":" + json::quote(scene.models[m].name) +
+                  ",\"transform\":{\"translation\":[" + json::number(scene.models[m].transform.translation.x) + "," +
+                  json::number(scene.models[m].transform.translation.y) + "," +
+                  json::number(scene.models[m].transform.translation.z) + "],\"rotation\":[" +
+                  json::number(scene.models[m].transform.rotation.x) + "," +
+                  json::number(scene.models[m].transform.rotation.y) + "," +
+                  json::number(scene.models[m].transform.rotation.z) + "," +
+                  json::number(scene.models[m].transform.rotation.w) + "]},\"bones\":[";
+        const std::vector<Mat4>& instance_worlds = m < worlds.size() ? worlds[m] : std::vector<Mat4>();
+        for (std::size_t b = 0; b < instance_worlds.size(); b++) {
+            if (b != 0) buffer += ",";
+            buffer += "[";
+            for (int k = 0; k < 16; k++) {
+                if (k != 0) buffer += ",";
+                buffer += json::number(instance_worlds[b].m[k]);
+            }
+            buffer += "]";
+        }
+        buffer += "],\"vertices\":[";
+        const std::vector<Vec3>& vertices = evaluator.results()[m].skinned_positions;
+        for (std::size_t v = 0; v < vertices.size(); v++) {
+            if (v != 0) buffer += ",";
+            buffer += "[" + json::number(vertices[v].x) + "," + json::number(vertices[v].y) + "," +
+                      json::number(vertices[v].z) + "]";
+        }
+        buffer += "]}\n";
+    }
+}
+
 void run_pass(Scene& scene, SkeletonEvaluator& evaluator, BulletPhysicsStepper& stepper, int start, int frames,
-              std::vector<FrameSample>& out) {
+              std::vector<FrameSample>& out, std::string* dump = nullptr) {
     for (int i = 0; i < frames; i++) {
-        evaluator.evaluate(scene, static_cast<FrameIndex>(start + i));
+        const FrameIndex frame = static_cast<FrameIndex>(start + i);
+        evaluator.evaluate(scene, frame);
         FrameSample sample;
-        for (const BonePose& pose : evaluator.results().front().bones) sample.worlds.push_back(pose.world);
+        sample.worlds.resize(evaluator.results().size());
+        for (std::size_t m = 0; m < evaluator.results().size(); m++) {
+            for (const BonePose& pose : evaluator.results()[m].bones) sample.worlds[m].push_back(pose.world);
+        }
         stepper.current_body_samples(sample.bodies);
         sample.physics_bones = stepper.report().bones;
         const PoseChannel& channel = scene.models[0].pose;
         sample.pose_frame = channel.frame;
         for (const BonePoseSample& bone : channel.bones) sample.pose_positions.push_back(bone.position);
+        if (dump != nullptr) dump_frame_line(*dump, scene, evaluator, frame, sample.worlds);
         out.push_back(std::move(sample));
     }
 }
@@ -250,12 +360,23 @@ Operator make_eval_probe_operator() {
         "same-frame physics writeback";
     op.params = {
         {"model", true, true, "PMX/PMD file to read"},
+        {"model2", false, true,
+         "second model instance (may be the same file): it is added to the same scene/physics world, so the two "
+         "instances' rigid bodies collide with each other"},
+        {"instance_transform", false, true,
+         "per-instance transform: <index>:t=x,y,z[;r=x,y,z,w][;s=x,y,z] with entries separated by '|' (e.g. "
+         "\"0:t=0,0,0|1:t=1,0,0\"). Semantics: p_scene = R * p_model + T. There is no scale: any s= other than "
+         "(1,1,1) -- non-uniform in particular -- is refused with rc!=0 instead of being silently averaged"},
         {"motion", false, true, "VMD motion file (optional; without it there is nothing to follow)"},
         {"profile", false, true, "physics profile name or path (default: stable)"},
         {"substeps", false, true, "physics substeps per frame (default: the profile's default)"},
         {"start", false, true, "first frame of a pass (default 0)"},
         {"frames", false, true, "how many frames each pass evaluates (default 30)"},
         {"output", false, true, "write the JSON result to this path"},
+        {"dump_frames", false, true,
+         "write per-frame per-instance JSONL: {\"frame\",\"instance\",\"name\",\"bones\":[[16 numbers]...],"
+         "\"vertices\":[[x,y,z]...]} -- the bone world matrices (evaluation output, instance transform included) "
+         "and the skinned vertex world positions of every instance, for the ticket 05 acceptance"},
         {"shift_compare", false, true,
          "self-check knob: compare pass-1 frame i against pass-2 frame i+K instead of i (K>0 must FAIL; proves "
          "the comparator is not vacuous)"},
@@ -340,6 +461,42 @@ Operator make_eval_probe_operator() {
 
         Scene scene;
         scene.models.push_back(std::move(model));
+        // ---- 第二个实例（票 05）：同一个 PMX 可以在场景里出现多次 ----
+        // 动作是按**实例**挂的（ModelInstance::motion），所以第二个实例也加载同一份 VMD：不给的话多实例
+        // 场景里只有实例 0 会动，「两个实例各自变换」就退化成一个有动作、一个停在静置。
+        if (const auto it = params.find("model2"); it != params.end() && !it->second.empty()) {
+            ModelInstance second;
+            LoadStats second_stats;
+            if (!load_model_file(it->second, second, error, &second_stats)) {
+                return fail("cannot read model '" + it->second + "': " + error);
+            }
+            for (const SceneWarning& warning : second.warnings) {
+                log.push_back(log_line(LogLevel::Warn, "model '" + second.name + "' (reader): " + warning.message));
+            }
+            if (!motion_path.empty()) {
+                Motion second_camera;
+                MotionLoadStats second_motion_stats;
+                if (!load_motion_file(motion_path, second, second_camera, error, &second_motion_stats)) {
+                    return fail("cannot read motion '" + motion_path + "' for instance 1: " + error);
+                }
+            }
+            scene.models.push_back(std::move(second));
+        }
+        // ---- 实例变换（票 05）----
+        // 解析与拒绝（非均匀缩放等）只有一份实现：core/instance_transform.h。空值也算给过（会报错），
+        // 不许静默忽略 —— 旗标存在就必须被履行（票 23/29 的纪律）。
+        if (const auto it = params.find("instance_transform"); it != params.end()) {
+            std::vector<InstanceTransform> transforms;
+            for (const ModelInstance& candidate : scene.models) transforms.push_back(candidate.transform);
+            const std::string problem = instance_transform_parse(it->second, scene.models.size(), transforms);
+            if (!problem.empty()) return fail(problem);
+            for (std::size_t i = 0; i < scene.models.size(); ++i) scene.models[i].transform = transforms[i];
+        }
+        for (std::size_t i = 0; i < scene.models.size(); ++i) {
+            log.push_back(log_line(LogLevel::Info, "instance " + std::to_string(i) + " '" + scene.models[i].name +
+                                                       "' transform: " +
+                                                       instance_transform_text(scene.models[i].transform)));
+        }
         ModelInstance& instance = scene.models[0];
         const std::size_t bone_count = instance.skeleton.bones.size();
         const std::vector<Vec3> rest_positions = rest_world_positions(instance.skeleton);
@@ -386,15 +543,21 @@ Operator make_eval_probe_operator() {
         }
 
         // ---- 第一遍 ----
-        std::vector<Vec3> rest_before;
-        for (const Bone& bone : instance.skeleton.bones) rest_before.push_back(bone.origin);
+        // 静置快照（**建场景之后、跑之前**）：票 11 的「骨只读」在票 05 扩到刚体与关节 —— 旧的
+        // physics_probe translate_instance() 正是把这三样一起改写的，所以三者都要被钉住。
+        std::vector<RestOrigins> rest_before;
+        for (const ModelInstance& candidate : scene.models) rest_before.push_back(snapshot_rest_origins(candidate));
+
+        std::string dump_buffer;
+        const bool dump_frames = params.find("dump_frames") != params.end() && !params.at("dump_frames").empty();
 
         auto stepper_a = make_bullet_physics_stepper(profile);
         BulletPhysicsStepper* bullets_a = dynamic_cast<BulletPhysicsStepper*>(stepper_a.get());
         if (bullets_a == nullptr) return fail("internal error: the profile did not produce a BulletPhysicsStepper");
         SkeletonEvaluator evaluator_a(bullets_a, substeps, profile.name);   // bind 快照在这一遍里被抓
         std::vector<FrameSample> pass1;
-        run_pass(scene, evaluator_a, *bullets_a, static_cast<int>(start), static_cast<int>(frames), pass1);
+        run_pass(scene, evaluator_a, *bullets_a, static_cast<int>(start), static_cast<int>(frames), pass1,
+                 dump_frames ? &dump_buffer : nullptr);
 
         // 姿态通道是否每帧都发布、是否真的与静置不同
         bool published_every_frame = true;
@@ -435,16 +598,17 @@ Operator make_eval_probe_operator() {
                 continue;
             }
             const std::size_t bone = static_cast<std::size_t>(binding.bone);
+            // 逐位比对的都是**实例 0** 的世界矩阵（票 11 的这些检查围绕实例 0 写的，见 compare_passes 的注释）。
             const Vec3 body0 = pass1.front().bodies[binding.body].position;
             const Vec3 body1 = pass1.back().bodies[binding.body].position;
-            const Vec3 bone0 = translation_of(pass1.front().worlds[bone]);
-            const Vec3 bone1 = translation_of(pass1.back().worlds[bone]);
+            const Vec3 bone0 = translation_of(pass1.front().worlds.front()[bone]);
+            const Vec3 bone1 = translation_of(pass1.back().worlds.front()[bone]);
             report.body_delta = vec_distance(body0, body1);
             report.bone_delta = vec_distance(bone0, bone1);
             double worst = 0.0;
             for (const FrameSample& frame : pass1) {
                 const Vec3 body_position = frame.bodies[binding.body].position;
-                const Vec3 bone_position = translation_of(frame.worlds[bone]);
+                const Vec3 bone_position = translation_of(frame.worlds.front()[bone]);
                 const Vec3 body_delta{body_position.x - body0.x, body_position.y - body0.y,
                                       body_position.z - body0.z};
                 const Vec3 bone_delta{bone_position.x - bone0.x, bone_position.y - bone0.y,
@@ -468,10 +632,15 @@ Operator make_eval_probe_operator() {
                 break;
             }
             for (const FrameSample& frame : pass1) {
-                if (bone >= frame.physics_bones.size() || bone >= frame.worlds.size()) continue;
+                // 求值输出的世界位置（场景世界）与物理报告的骨位置（场景世界）必须同一帧相等（票 11）。
+                // 票 05 之后两者都含实例变换，所以这条等式在多实例场景里同样成立。
+                if (frame.worlds.empty() || bone >= frame.physics_bones.size() ||
+                    bone >= frame.worlds.front().size()) {
+                    continue;
+                }
                 report.worst_distance =
-                    max_of(report.worst_distance,
-                           vec_distance(translation_of(frame.worlds[bone]), frame.physics_bones[bone].position));
+                    max_of(report.worst_distance, vec_distance(translation_of(frame.worlds.front()[bone]),
+                                                               frame.physics_bones[bone].position));
             }
             writeback_reports.push_back(report);
         }
@@ -494,8 +663,14 @@ Operator make_eval_probe_operator() {
         if (corrupt_rest) {
             // 反证用：产线之外刻意改写**每一根骨**的静置原点（+1）。
             // 只改一根不够：静置局部偏移是 origin - parent_origin，改父骨会在子骨里抵消掉，
-            // 只有「被改的那根骨自己承载的顶点」才会变；全改才能让这条检查在样机上也必然变红。
-            for (Bone& bone : instance.skeleton.bones) bone.origin.x += 1.0f;
+            // 只有「被改的那根骨自己承载的顶点」才会变，全改才能让这条检查在样机上也必然变红。
+            // 票 05：每个实例的第一个刚体与第一个关节也各 +1 —— 否则「刚体/关节只读」这两条是空的，
+            // 而旧 translate_instance() 改的恰恰是它们。
+            for (ModelInstance& candidate : scene.models) {
+                for (Bone& bone : candidate.skeleton.bones) bone.origin.x += 1.0f;
+                if (!candidate.rigid_bodies.empty()) candidate.rigid_bodies[0].origin.x += 1.0f;
+                if (!candidate.joints.empty()) candidate.joints[0].origin.x += 1.0f;
+            }
         }
 
         // ---- bind 快照 vs「当场读到的静置数据」（票 07b 与票 11 合流的关键验收点）----
@@ -532,13 +707,13 @@ Operator make_eval_probe_operator() {
             }
         }
 
-        int rest_changed = 0;
-        double rest_worst = 0.0;
-        for (std::size_t i = 0; i < bone_count; i++) {
-            const double d = vec_distance(rest_before[i], instance.skeleton.bones[i].origin);
-            if (d != 0.0) ++rest_changed;
-            rest_worst = max_of(rest_worst, d);
+        // 跑完之后逐位比对：骨 / 刚体 / 关节（与原票 11 的骨那一条同一个判据，只是覆盖面更宽）。
+        RestDiff rest;
+        for (std::size_t m = 0; m < scene.models.size(); ++m) {
+            accumulate_rest_diff(rest, diff_rest_origins(snapshot_rest_origins(scene.models[m]), rest_before[m]));
         }
+        const int rest_changed = rest.bones_changed;   // 保持票 11 的字段语义：这个数是**骨**
+        const double rest_worst = rest.bones_worst;
 
         // ---- 判定 ----
         std::vector<Check> checks;
@@ -560,12 +735,18 @@ Operator make_eval_probe_operator() {
                       buffer});
         }
         {
-            char buffer[400];
+            char buffer[560];
             std::snprintf(buffer, sizeof(buffer),
-                          "bones=%zu changed=%d max|d|=%.9g%s (the corruption bumps every bone by +1 in x)", bone_count,
-                          rest_changed, rest_worst,
+                          "instances=%zu bones=%zu changed=%d max|d|=%.9g | rigid bodies=%zu changed=%d max|d|=%.9g | "
+                          "joints=%zu changed=%d max|d|=%.9g%s (the corruption bumps every bone, the first rigid "
+                          "body and the first joint of every instance by +1 in x)",
+                          scene.models.size(), bone_count, rest.bones_changed, rest.bones_worst,
+                          instance.rigid_bodies.size(), rest.bodies_changed, rest.bodies_worst,
+                          instance.joints.size(), rest.joints_changed, rest.joints_worst,
                           corrupt_rest ? "; deliberately corrupted: this MUST fail" : "");
-            checks.push_back(Check{"rest data unchanged (Bone::origin is read-only)", rest_changed == 0, buffer});
+            checks.push_back(Check{"rest data unchanged (Bone::origin / RigidBody::origin / Joint::origin are "
+                                   "read-only)",
+                                   rest.total() == 0, buffer});
         }
         {
             char buffer[400];
@@ -654,7 +835,32 @@ Operator make_eval_probe_operator() {
                     json::integer(same.differing) + ",\"max_abs_diff\":" + json::number(same.worst) +
                     ",\"rewound\":" + std::string(rewound ? "true" : "false") + "}";
             json += ",\"rest\":{\"bones\":" + json::integer(static_cast<long long>(bone_count)) + ",\"changed\":" +
-                    json::integer(rest_changed) + ",\"max_abs_diff\":" + json::number(rest_worst) + "}";
+                    json::integer(rest_changed) + ",\"max_abs_diff\":" + json::number(rest_worst) +
+                    ",\"instances\":" + json::integer(static_cast<long long>(scene.models.size())) +
+                    ",\"rigid_bodies\":" + json::integer(static_cast<long long>(instance.rigid_bodies.size())) +
+                    ",\"rigid_bodies_changed\":" + json::integer(rest.bodies_changed) +
+                    ",\"rigid_bodies_max_abs_diff\":" + json::number(rest.bodies_worst) +
+                    ",\"joints\":" + json::integer(static_cast<long long>(instance.joints.size())) +
+                    ",\"joints_changed\":" + json::integer(rest.joints_changed) +
+                    ",\"joints_max_abs_diff\":" + json::number(rest.joints_worst) +
+                    ",\"changed_total\":" + json::integer(rest.total()) + "}";
+            json += ",\"instances\":[";
+            for (std::size_t i = 0; i < scene.models.size(); ++i) {
+                if (i != 0) json += ",";
+                json += "{\"index\":" + json::integer(static_cast<long long>(i)) + ",\"name\":" +
+                        json::quote(scene.models[i].name) + ",\"bones\":" +
+                        json::integer(static_cast<long long>(scene.models[i].skeleton.bones.size())) +
+                        ",\"rigid_bodies\":" +
+                        json::integer(static_cast<long long>(scene.models[i].rigid_bodies.size())) +
+                        ",\"transform\":{\"translation\":[" + json::number(scene.models[i].transform.translation.x) +
+                        "," + json::number(scene.models[i].transform.translation.y) + "," +
+                        json::number(scene.models[i].transform.translation.z) + "],\"rotation\":[" +
+                        json::number(scene.models[i].transform.rotation.x) + "," +
+                        json::number(scene.models[i].transform.rotation.y) + "," +
+                        json::number(scene.models[i].transform.rotation.z) + "," +
+                        json::number(scene.models[i].transform.rotation.w) + "]}}";
+            }
+            json += "]";
             json += ",\"bind_snapshot\":{\"checked\":" + std::string(bind_checked ? "true" : "false") +
                     ",\"max_vertex_delta\":" + json::number(bind_mismatch) + ",\"worst_vertex\":" +
                     json::integer(bind_worst_vertex) + "}";
@@ -694,6 +900,24 @@ Operator make_eval_probe_operator() {
             if (!file) return fail("failed while writing --output " + it->second);
             log.push_back(log_line(LogLevel::Info,
                                    "wrote " + it->second + " (" + std::to_string(json.size()) + " bytes)"));
+        }
+
+        // ---- --dump_frames 落盘（票 05 的观测缝：世界矩阵 + 蒙皮顶点，逐帧逐实例）----
+        if (dump_frames) {
+            const std::string& path = params.at("dump_frames");
+            std::error_code code;
+            const std::filesystem::path file(path);
+            if (!file.parent_path().empty()) std::filesystem::create_directories(file.parent_path(), code);
+            std::ofstream out(file, std::ios::binary | std::ios::trunc);
+            if (!out) return fail("cannot write --dump_frames " + path);
+            out << dump_buffer;
+            out.close();
+            if (!out) return fail("failed while writing --dump_frames " + path);
+            log.push_back(log_line(LogLevel::Info,
+                                   "wrote " + path + " (" + std::to_string(dump_buffer.size()) + " bytes, " +
+                                       std::to_string(pass1.size()) + " frame(s) x " +
+                                       std::to_string(scene.models.size()) + " instance(s): bone world matrices "
+                                       "(scene world, instance transform included) + skinned vertex positions)"));
         }
 
         if (ok) {

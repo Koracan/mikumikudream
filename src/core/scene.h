@@ -415,12 +415,16 @@ struct Motion {
 // 求值（票 04）每帧把求出来的姿态发布到这里；物理（票 05）读它驱动模式 0 的刚体，
 // 并把模式 1/2 的结果写回这里。两者因此都不需要碰 `Bone::origin`。
 //
-// 位置与旋转都是**世界**量（MMD 坐标与单位），与 `DeformSkeleton::bones` 的下标对齐。
+// 位置与旋转都是**模型空间**的世界量（MMD 坐标与单位），与 `DeformSkeleton::bones` 的下标对齐。
+// ★ 「世界」在这里指**模型自己的 MMD 世界空间**（Bone::origin 所在的那一套），**不含实例变换**：
+//   实例变换是场景对象的状态（`ModelInstance::transform`），谁把姿态变成场景世界的坐标谁就自己乘它
+//   （物理步进器在 begin_frame 读、end_frame 写；求值在 collect() 输出 BonePose::world 时乘）。
+//   这样分的好处是「通道的内容 = 资产的姿态」，与 `Bone::origin` 同一套坐标，单位变换下逐位不变。
 // 通道为空 = 本帧没有发布姿态，消费方按静置处理（origin + 单位旋转）；physics_probe 这类
 // 直接驱动物理世界的自检调用方走的就是这条。
 struct BonePoseSample {
-    Vec3 position;                          // 世界位置
-    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};  // 世界旋转：四元数 (x, y, z, w)
+    Vec3 position;                          // 模型空间的世界位置（不含实例变换）
+    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};  // 模型空间的世界旋转：四元数 (x, y, z, w)
     bool physics_driven = false;            // 本帧由物理写回（模式 1/2）：求值的「物理之后」那一遍以此为准
 };
 
@@ -440,6 +444,41 @@ struct SceneWarning {
     std::string message;                  // 人类可读，**必须写出后果**（不是「不支持」了事）
 };
 
+// ---- 实例变换（票 05）----
+
+// 模型实例在**场景世界**里的摆放：平移 + 旋转四元数。**没有缩放**——这是设计约束，不是待办
+// （CONTEXT.md 的阶段二 spec：「模型实例拥有真正的 transform（平移 + 旋转，不支持非均匀缩放）」）。
+//
+// 语义**写死**为「在模型自己的 MMD 世界空间里，先绕模型原点旋转、再平移」：
+//     p_scene = R * p_model + T
+//   * R 由 rotation（四元数 (x, y, z, w)，与 VMD/PMX 文件里的顺序一致）归一化后得到；
+//   * T 就是 translation（MMD 坐标与单位，ADR-0008，内部不做镜像）；
+//   * p_model 是**模型空间**的量：Bone::origin、RigidBody::origin、Joint::origin、静态顶点坐标、
+//     以及姿态通道（ModelInstance::pose）里的姿态——它们全部**不**含实例变换。
+// 于是「模型空间 = 场景世界」在 transform 为单位变换时逐位成立：既有资产与既有样机的输出不变。
+//
+// 为什么先旋转再平移、为什么没有缩放：
+//   * 这是 MMD/Blender 里「物体变换」的通用读法（Blender 的 matrix_world = T * R * S，S 本版恒为 1）；
+//     把 R 与 T 的先后反过来会让「实例绕自己的原点转」变成「绕场景原点转」，这是可观测的差异。
+//   * 非均匀缩放不是刚体变换：它会把模型剪切，而蒙皮矩阵（BonePose::world × bind⁻¹）里没有任何
+//     通道能把它带下去。所以 API 层（CLI flag / 算子参数 / 日后的工程文件）收到缩放必须**当场报错**，
+//     不许静默取平均或取 x —— 解析与拒绝的**唯一**实现在 src/core/instance_transform.cpp。
+//
+// 数据只有一个存放处：ModelInstance::transform。「把模型挪过去」在整条管线上也只有一处实现
+//（src/core/instance_transform.cpp 的 instance_transform_basis），求值、蒙皮、物理初值、dump 都调它。
+// 历史（票 05 修掉的路径）：physics_probe 曾经用 translate_instance() 把偏移**加进**
+// Bone::origin / RigidBody::origin / Joint::origin —— 那是改写静置数据（CONTEXT.md 的「静置」是只读
+// 资产数据，票 11 已把它立成纪律），本票把那条路径整个删掉。
+struct InstanceTransform {
+    Vec3 translation;                     // T：平移（MMD 坐标与单位，原样）
+    Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};  // R：旋转四元数 (x, y, z, w)；单位 = 不旋转
+
+    bool is_identity() const {
+        return translation.x == 0.0f && translation.y == 0.0f && translation.z == 0.0f &&
+               rotation.x == 0.0f && rotation.y == 0.0f && rotation.z == 0.0f && rotation.w == 1.0f;
+    }
+};
+
 struct ModelInstance {
     std::string name, name_en;
     std::string comment, comment_en;
@@ -453,8 +492,13 @@ struct ModelInstance {
     int text_encoding = 0;                // PMX 头的编码标志：0 = UTF-16LE，1 = UTF-8
     std::size_t additional_uv_count = 0;  // 追加 UV 个数（PMX 2.x）
 
-    DeformSkeleton skeleton;              // 形变骨架（含静置数据 Bone::origin，只读）
-    PoseChannel pose;                     // 姿态通道（逐帧当前姿态）；与静置数据分开，见上
+    // 实例变换（票 05）：这个实例在**场景世界**里的摆放。**唯一**存放处——场景对象（SceneObject）
+    // 只索引它、不另存一份（两份必然漂）。语义见 InstanceTransform 的注释：p_scene = R * p_model + T。
+    // 它是**场景对象**的状态（可编辑、日后进撤销栈与工程文件），不是资产数据：静置数据不许因为它而变。
+    InstanceTransform transform;
+
+    DeformSkeleton skeleton;              // 形变骨架（含静置数据 Bone::origin，只读；**模型空间**）
+    PoseChannel pose;                     // 姿态通道（逐帧当前姿态，**模型空间**：实例变换不进通道）
     std::vector<Vertex> vertices;
     std::vector<std::uint32_t> indices;   // 三角面索引（材质按 Material::vertex_index_count 分段）
     std::vector<Vec4> additional_uvs;     // 追加 UV，行优先：vertex * additional_uv_count + k
@@ -482,6 +526,8 @@ struct ModelInstance {
 
 struct SceneObject {
     // CONTEXT.md 的「场景对象」：模型实例与配件都属此类。第一版只实现模型实例，但数据模型保留这一位。
+    // 可独立变换的条目就是它；变换**存在被索引的模型实例上**（ModelInstance::transform），
+    // 本结构不复制一份 —— 两份变换必然漂，而「把模型挪过去」只允许有一条路径（ADR-0010 的精神）。
     enum class Kind { ModelInstance, Accessory };
     Kind kind = Kind::ModelInstance;
     std::size_t index = 0;                // 指向 models 下标（配件未实现）

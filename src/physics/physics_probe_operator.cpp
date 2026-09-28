@@ -8,12 +8,18 @@
 //   mmdm physics_probe --model assets/fixtures/chain-hang.pmx --frames 120 --output build/test-tmp/chain.json
 //   mmdm physics_probe --synthetic three-modes --output ...
 //   mmdm physics_probe --model a.pmx --model2 b.pmx --model2-offset -0.85,0,0   # 两份实例，一个世界
+//   mmdm physics_probe --model a.pmx --model2 b.pmx --instance_transform "1:t=0.05,0,0;r=0,0,0.383,0.924"
+//                       # 同上，但走的是**真正的实例变换**（票 05：平移 + 旋转四元数；--model2-offset
+//                       # 只是 "1:t=x,y,z" 的简写）。实例变换是**场景对象**的状态，不碰静态数据：
+//                       # 旧实现 translate_instance() 会把偏移加进 Bone::origin / RigidBody::origin /
+//                       # Joint::origin（= 改写只读的静置数据），那条路径本票已整个删除。
 //
 // 它依赖票 03 的读取路径（io/pmx_reader.h）把 PMX 读成场景模型；这不是运行时功能面，只是自检的输入方式。
 // 输出里**不放绝对路径**（只放模型名），这样同一份输入在不同 checkout 里跑出的 JSON 可以逐字节比对。
 #include "physics/physics_driver.h"
 #include "physics/physics_stepper_impl.h"
 
+#include "core/instance_transform.h"   // 票 05：实例变换的唯一实现（含解析与非均匀缩放的拒绝）
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
 #include "operators/registry.h"
@@ -360,16 +366,80 @@ std::string file_name_only(const std::string& path) {
     return name.empty() ? path : name.string();
 }
 
-void translate_instance(ModelInstance& instance, const Vec3& offset) {
-    for (auto& bone : instance.skeleton.bones) {
-        bone.origin = Vec3{bone.origin.x + offset.x, bone.origin.y + offset.y, bone.origin.z + offset.z};
+// ---- 静置数据的只读性（票 05 / 票 11）----
+//
+// 历史（必须留着这条检查的理由）：本算子原来用 translate_instance() 把 --model2_offset **加进**
+// Bone::origin / RigidBody::origin / Joint::origin —— 为了让两个实例撞上而改写**静置数据**。
+// CONTEXT.md 的「静置」是只读的资产数据（票 11 立成纪律），所以那条路径删掉了；这里留一条**会失败**的
+// 检查（--corrupt-rest 反证），否则「不再改静置数据」只是一句空话：
+//   * 跑完之后逐位等于**建场景时的快照**：本进程内没有任何东西改写它；
+//   * 快照逐位等于**重新读一遍同一个文件**的值：字面上的「等于文件里的值」（只对 PMX 来源的实例）。
+struct RestOrigins {
+    std::vector<Vec3> bone_origins;
+    std::vector<Vec3> body_origins;
+    std::vector<Vec3> joint_origins;
+};
+
+RestOrigins snapshot_rest_origins(const ModelInstance& model) {
+    RestOrigins out;
+    for (const Bone& bone : model.skeleton.bones) out.bone_origins.push_back(bone.origin);
+    for (const RigidBody& body : model.rigid_bodies) out.body_origins.push_back(body.origin);
+    for (const Joint& joint : model.joints) out.joint_origins.push_back(joint.origin);
+    return out;
+}
+
+bool vec3_bits_equal(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
+
+double vec3_distance(const Vec3& a, const Vec3& b) {
+    const double dx = static_cast<double>(a.x) - static_cast<double>(b.x);
+    const double dy = static_cast<double>(a.y) - static_cast<double>(b.y);
+    const double dz = static_cast<double>(a.z) - static_cast<double>(b.z);
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+struct RestDiff {
+    long long changed = 0;     // 逐位不同的 origin 个数（骨 / 刚体 / 关节合起来）
+    double worst = 0.0;        // 最大距离（诊断用）
+    std::vector<std::string> examples;
+};
+
+void diff_rest_list(const char* kind, std::size_t model_index, const std::vector<Vec3>& current,
+                    const std::vector<Vec3>& reference, const std::vector<std::string>& names, RestDiff& out) {
+    if (current.size() != reference.size()) {
+        ++out.changed;
+        out.examples.push_back("model " + std::to_string(model_index) + ": " + std::string(kind) + " count is " +
+                               std::to_string(current.size()) + ", the reference has " +
+                               std::to_string(reference.size()));
+        return;
     }
-    for (auto& body : instance.rigid_bodies) {
-        body.origin = Vec3{body.origin.x + offset.x, body.origin.y + offset.y, body.origin.z + offset.z};
+    for (std::size_t i = 0; i < current.size(); ++i) {
+        if (vec3_bits_equal(current[i], reference[i])) continue;
+        ++out.changed;
+        const double distance = vec3_distance(current[i], reference[i]);
+        if (distance > out.worst) out.worst = distance;
+        if (out.examples.size() < 6) {
+            out.examples.push_back("model " + std::to_string(model_index) + " " + std::string(kind) + " #" +
+                                   std::to_string(i) + (i < names.size() ? " '" + names[i] + "'" : std::string()) +
+                                   ": origin (" + std::to_string(current[i].x) + ", " + std::to_string(current[i].y) +
+                                   ", " + std::to_string(current[i].z) + ") != (" + std::to_string(reference[i].x) +
+                                   ", " + std::to_string(reference[i].y) + ", " + std::to_string(reference[i].z) +
+                                   ")");
+        }
     }
-    for (auto& joint : instance.joints) {
-        joint.origin = Vec3{joint.origin.x + offset.x, joint.origin.y + offset.y, joint.origin.z + offset.z};
-    }
+}
+
+// current 与 reference 的静置原点逐位比对（三个列表都过一遍）。names 取 current 的（同一份资产）。
+RestDiff diff_rest_origins(const RestOrigins& current, const RestOrigins& reference, std::size_t model_index,
+                           const ModelInstance& current_model) {
+    RestDiff out;
+    std::vector<std::string> bone_names, body_names, joint_names;
+    for (const Bone& bone : current_model.skeleton.bones) bone_names.push_back(bone.name);
+    for (const RigidBody& body : current_model.rigid_bodies) body_names.push_back(body.name.empty() ? body.name_en : body.name);
+    for (const Joint& joint : current_model.joints) joint_names.push_back(joint.name.empty() ? joint.name_en : joint.name);
+    diff_rest_list("bone", model_index, current.bone_origins, reference.bone_origins, bone_names, out);
+    diff_rest_list("rigid body", model_index, current.body_origins, reference.body_origins, body_names, out);
+    diff_rest_list("joint", model_index, current.joint_origins, reference.joint_origins, joint_names, out);
+    return out;
 }
 
 }  // namespace
@@ -385,8 +455,19 @@ Operator make_physics_probe_operator() {
         {"model", false, true, "PMX model path (instance 0)"},
         {"model2", false, true, "second PMX model path (instance 1, same physics world)"},
         {"model2_offset", false, true,
-         "x,y,z translation applied to instance 1 before stepping (self-check knob: collision-pair.pmx and "
-         "collision-pair.b.pmx sit 1.0 apart and both blocks are joint-locked, so they cannot touch as shipped)"},
+         "x,y,z translation of instance 1: shorthand for --instance_transform \"1:t=x,y,z\" (self-check knob to "
+         "place two instances' rigid bodies on top of each other, or to move them apart as a control). It sets the "
+         "instance transform; it does NOT touch the rest data (Bone/RigidBody/Joint origin), unlike the "
+         "translate_instance() path this replaced"},
+        {"instance_transform", false, true,
+         "per-instance transform, applied to the scene objects before stepping: <index>:t=x,y,z[;r=x,y,z,w][;s=x,y,z]"
+         " with entries separated by '|' (e.g. \"0:t=0,0,0;r=0,0,0,1|1:t=0.85,0,0\"). Semantics: p_scene = R * p_model"
+         " + T (rotate about the model's own origin, then translate). There is no scale: any s= other than "
+         "(1,1,1) -- non-uniform in particular -- is refused with rc!=0 instead of being silently averaged"},
+        {"corrupt_rest", false, true,
+         "self-check knob: after the scene is built, deliberately bump the first bone/rigid body/joint origin of "
+         "every instance by +1 outside the production path, so the 'rest data unchanged' check MUST fail (proof "
+         "that the check is not vacuous, and that it would catch the removed translate_instance() path)"},
         {"profile", false, true, "physics profile name or path (default: stable)"},
         {"substeps", false, true, "substeps per 30fps frame N; must be one of the profile's allowed values"},
         {"frames", false, true, "number of frames to simulate (default 90)"},
@@ -453,10 +534,16 @@ Operator make_physics_probe_operator() {
                 return fail("--instances must be an integer >= 1, got: " + *value);
             }
         }
+        bool corrupt_rest = false;   // 反证开关：刻意改写静置数据，让「静置只读」这条检查变红
+        if (const std::string* value = param(params, "corrupt_rest")) {
+            if (!parse_bool(*value, corrupt_rest)) return fail("--corrupt-rest must be 1/0, got: " + *value);
+        }
 
         // ---- 场景 ----
         Scene scene;
         std::vector<InstanceInfo> instances;
+        // 每个实例的 PMX 来源路径（合成场景是空串）：静置只读检查要拿它**重新读一遍文件**做参照。
+        std::vector<std::string> rest_source_paths;
         const std::string synthetic = param_or(params, "synthetic", "");
         if (!synthetic.empty()) {
             if (synthetic == "three-modes") {
@@ -494,6 +581,7 @@ Operator make_physics_probe_operator() {
             };
             std::vector<Source> sources{{*model_path}};
             if (const std::string* second = param(params, "model2")) sources.push_back(Source{*second});
+            for (const auto& source : sources) rest_source_paths.push_back(source.path);
             for (const auto& source : sources) {
                 ModelInstance instance;
                 std::string error;
@@ -508,6 +596,8 @@ Operator make_physics_probe_operator() {
                                                  instance.rigid_bodies.size(), instance.joints.size()});
                 scene.models.push_back(std::move(instance));
             }
+            // 实例变换（票 05）：**唯一**一条「把模型挪过去」的路径。旧实现 translate_instance() 把偏移
+            // 加进 Bone::origin / RigidBody::origin / Joint::origin（= 改写只读的静置数据），已整个删除。
             if (const std::string* offset_text = param(params, "model2_offset")) {
                 Vec3 offset;
                 if (!parse_vec3(*offset_text, offset)) {
@@ -516,13 +606,47 @@ Operator make_physics_probe_operator() {
                 if (scene.models.size() < 2) {
                     return fail("--model2_offset needs --model2");
                 }
-                translate_instance(scene.models[1], offset);
-                log.push_back(log_line(LogLevel::Info,
-                                       "instance 1 translated by (" + std::to_string(offset.x) + ", " +
-                                           std::to_string(offset.y) + ", " + std::to_string(offset.z) +
-                                           "): self-check knob to make two instances' rigid bodies touch"));
+                if (param(params, "instance_transform") != nullptr) {
+                    return fail("--model2_offset and --instance_transform were both given: both set instance 1's "
+                                "transform and there is no defensible winner between them, so this is refused "
+                                "instead of silently picking one (--model2_offset is exactly the shorthand "
+                                "--instance_transform \"1:t=<x>,<y>,<z>\")");
+                }
+                scene.models[1].transform.translation = offset;
             }
             if (scene.models.empty()) return fail("no model loaded");
+        }
+
+        // ---- 实例变换：解析 --instance_transform（合成场景也能用）----
+        if (const std::string* spec = param(params, "instance_transform")) {
+            std::vector<InstanceTransform> transforms;
+            for (const ModelInstance& model : scene.models) transforms.push_back(model.transform);
+            const std::string problem = instance_transform_parse(*spec, scene.models.size(), transforms);
+            if (!problem.empty()) return fail(problem);
+            for (std::size_t i = 0; i < scene.models.size(); ++i) scene.models[i].transform = transforms[i];
+        }
+        for (std::size_t i = 0; i < scene.models.size(); ++i) {
+            log.push_back(log_line(LogLevel::Info, "instance " + std::to_string(i) + " '" + scene.models[i].name +
+                                                       "' transform: " +
+                                                       instance_transform_text(scene.models[i].transform)));
+        }
+
+        // ---- 静置数据的快照 + 反证开关 ----
+        std::vector<RestOrigins> rest_before;
+        for (const ModelInstance& model : scene.models) rest_before.push_back(snapshot_rest_origins(model));
+        if (corrupt_rest) {
+            // 反证（必须在快照**之后**）：刻意在产线之外改写每个实例的第一个骨/刚体/关节的静置原点（+1）。
+            // 「静置只读」那条检查必须因此变红 —— 顺带证明它抓得住旧 translate_instance() 那一类改写。
+            for (ModelInstance& model : scene.models) {
+                if (!model.skeleton.bones.empty()) model.skeleton.bones[0].origin.x += 1.0f;
+                if (!model.rigid_bodies.empty()) model.rigid_bodies[0].origin.x += 1.0f;
+                if (!model.joints.empty()) model.joints[0].origin.x += 1.0f;
+            }
+            log.push_back(log_line(LogLevel::Warn,
+                                   "--corrupt-rest 1: the rest origins (first bone/rigid body/joint of every "
+                                   "instance) were deliberately bumped by +1 outside the production path, so the "
+                                   "'rest data unchanged' check MUST fail below (this is the counter-proof that the "
+                                   "check is not vacuous)"));
         }
 
         // ---- 跑物理 ----
@@ -601,6 +725,55 @@ Operator make_physics_probe_operator() {
         if (!non_finite.empty()) {
             return fail("physics produced non-finite " + non_finite + " values: the run diverged (NaN/inf)");
         }
+
+        // ---- 静置只读：跑完之后逐位比对（快照 + 重新读一遍文件）----
+        RestDiff rest_snapshot_diff;
+        RestDiff rest_file_diff;
+        std::vector<std::string> rest_file_labels;
+        for (std::size_t i = 0; i < scene.models.size(); ++i) {
+            const ModelInstance& model = scene.models[i];
+            const RestOrigins current = snapshot_rest_origins(model);
+            const RestDiff against_snapshot = diff_rest_origins(current, rest_before[i], i, model);
+            rest_snapshot_diff.changed += against_snapshot.changed;
+            rest_snapshot_diff.worst = std::max(rest_snapshot_diff.worst, against_snapshot.worst);
+            for (const std::string& example : against_snapshot.examples) {
+                if (rest_snapshot_diff.examples.size() < 6) rest_snapshot_diff.examples.push_back(example);
+            }
+            if (i >= rest_source_paths.size() || rest_source_paths[i].empty()) continue;   // 合成场景：没有文件
+            ModelInstance reference;
+            std::string error;
+            // 参照是**重新读一遍同一个文件**：这就是「逐位等于文件里的值」的字面做法。
+            if (!load_model_file(rest_source_paths[i], reference, error, nullptr)) {
+                return fail("rest check: cannot re-read '" + rest_source_paths[i] +
+                            "' to compare the rest data against the file: " + error);
+            }
+            const RestDiff against_file = diff_rest_origins(current, snapshot_rest_origins(reference), i, model);
+            rest_file_diff.changed += against_file.changed;
+            rest_file_diff.worst = std::max(rest_file_diff.worst, against_file.worst);
+            rest_file_labels.push_back("instance " + std::to_string(i) + "=" + file_name_only(rest_source_paths[i]));
+            for (const std::string& example : against_file.examples) {
+                if (rest_file_diff.examples.size() < 6) rest_file_diff.examples.push_back(example);
+            }
+        }
+        std::string rest_files_text;
+        for (std::size_t i = 0; i < rest_file_labels.size(); ++i) {
+            if (i != 0) rest_files_text += ", ";
+            rest_files_text += rest_file_labels[i];
+        }
+        if (rest_files_text.empty()) rest_files_text = "synthetic (no file to re-read)";
+        char rest_line[1024];
+        std::snprintf(rest_line, sizeof(rest_line),
+                      "rest data unchanged (Bone::origin / RigidBody::origin / Joint::origin are read-only): "
+                      "instances=%zu changed_vs_snapshot=%lld max|d|=%.9g changed_vs_re_read_file=%lld max|d|=%.9g "
+                      "files=[%s]%s",
+                      scene.models.size(), rest_snapshot_diff.changed, rest_snapshot_diff.worst,
+                      rest_file_diff.changed, rest_file_diff.worst, rest_files_text.c_str(),
+                      corrupt_rest ? "; deliberately corrupted: this MUST fail" : "");
+        std::string rest_text = rest_line;
+        for (const std::string& example : rest_snapshot_diff.examples) rest_text += " | " + example;
+        log.push_back((rest_snapshot_diff.changed == 0 && rest_file_diff.changed == 0)
+                          ? log_line(LogLevel::Ok, rest_text)
+                          : log_line(LogLevel::Fail, rest_text));
 
         // ---- 报告 ----
         std::vector<std::string> extreme_values;
@@ -701,12 +874,26 @@ Operator make_physics_probe_operator() {
 
             JsonList instance_list;
             for (std::size_t i = 0; i < instances.size(); ++i) {
+                // 实例变换也进 JSON：测试据此断言「刚体初值/骨骼世界位置就是这一份变换作用出来的」，
+                // 而不是靠命令行猜（票 05 的验收要能只读产物做判断）。
+                const InstanceTransform transform = i < scene.models.size() ? scene.models[i].transform
+                                                                            : InstanceTransform{};
                 instance_list.add("{\"index\":" + jint(static_cast<long long>(i)) + ",\"name\":" +
                                   jstr(instances[i].name) + ",\"source\":" + jstr(instances[i].source) +
                                   ",\"rigid_body_count\":" + jint(static_cast<long long>(instances[i].rigid_body_count)) +
-                                  ",\"joint_count\":" + jint(static_cast<long long>(instances[i].joint_count)) + "}");
+                                  ",\"joint_count\":" + jint(static_cast<long long>(instances[i].joint_count)) +
+                                  ",\"transform\":{\"translation\":" + jvec3(transform.translation) +
+                                  ",\"rotation\":" + jvec4(transform.rotation) + "}}");
             }
             json += ",\"instances\":" + instance_list.str();
+            // 静置只读（票 05）：两个数字 —— 与建场景时的快照比、与重新读一遍文件比。任何一个非 0
+            // 都意味着「静置被改写」，也意味着下面的 rc 不是 0。
+            json += ",\"rest\":{\"snapshot_changed\":" + jint(rest_snapshot_diff.changed) +
+                    ",\"snapshot_max_abs_diff\":" + jnum(rest_snapshot_diff.worst) + ",\"file_changed\":" +
+                    jint(rest_file_diff.changed) + ",\"file_max_abs_diff\":" + jnum(rest_file_diff.worst) +
+                    ",\"files\":" + jstr_list(rest_file_labels) + ",\"corrupt_rest\":" +
+                    jbool(corrupt_rest) + ",\"snapshot_examples\":" + jstr_list(rest_snapshot_diff.examples) +
+                    ",\"file_examples\":" + jstr_list(rest_file_diff.examples) + "}";
 
             JsonList body_list;
             for (const auto& body : report.bodies) {
@@ -791,13 +978,18 @@ Operator make_physics_probe_operator() {
             log.push_back(log_line(LogLevel::Info, "wrote " + *output + " (" + std::to_string(json.size()) + " bytes)"));
         }
 
-        log.push_back(log_line(LogLevel::Ok,
-                               "physics_probe: profile=" + profile.name + " frames=" + std::to_string(run.frames) +
-                                   " substeps=" + std::to_string(run.substeps) + " steps=" +
-                                   std::to_string(run.steps) + " bodies=" + std::to_string(report.bodies.size()) +
-                                   " joints=" + std::to_string(report.joints.size()) + " warnings=" +
-                                   std::to_string(report.warnings.size())));
-        return {true, log};
+        const bool rest_ok = rest_snapshot_diff.changed == 0 && rest_file_diff.changed == 0;
+        const std::string summary_text =
+            "physics_probe: profile=" + profile.name + " frames=" + std::to_string(run.frames) + " substeps=" +
+            std::to_string(run.substeps) + " steps=" + std::to_string(run.steps) + " bodies=" +
+            std::to_string(report.bodies.size()) + " joints=" + std::to_string(report.joints.size()) +
+            " warnings=" + std::to_string(report.warnings.size()) + " rest_changed=" +
+            std::to_string(rest_snapshot_diff.changed + rest_file_diff.changed);
+        // rc 的语义是判定结果（票 23/29 的纪律）：静置被改写时绝不能返回 0。
+        log.push_back(rest_ok ? log_line(LogLevel::Ok, summary_text)
+                              : log_line(LogLevel::Fail, summary_text + " -- at least one check FAILED (see the "
+                                                          "[FAIL] lines above)"));
+        return {rest_ok, log};
     };
     return op;
 }
