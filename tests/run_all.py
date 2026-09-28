@@ -3,17 +3,27 @@
 
 唯一的测试缝是 CLI（plan §7）：测试只通过 subprocess 跑 mmdm，断言退出码与 stdout/stderr。
 
-**陈旧二进制守卫（D3）**：直接跑本脚本时，若被测的 `build/mmdm.exe` 比它的**构建输入**还旧，
-默认**拒绝运行**（rc=2）并提示跑 `tools\\test.bat`。理由：`tools\\test.bat` 先 build 再跑，
+**陈旧二进制守卫（D3 + 票 22）**：直接跑本脚本时，若被测的二进制比**它自己的**构建输入还旧，
+默认**拒绝运行**（rc=2）并提示跑 `tools\test.bat`。理由：`tools\test.bat` 先 build 再跑，
 构建失败时连一行 `Ran N tests` 都不会有；而**直接跑本脚本**是"拿旧 exe 跑出假绿"的唯一入口。
 
+★ 票 22：判定**按二进制分别算**，输入**问构建图**（不是"src/** 全都是"）★
+仓库已经不是单二进制了（`src/gui` 只在设了 `MMDM_QT_ROOT` 时参与构建）。旧版把 `src/**` 下每个非文档
+文件都当成同一个 exe 的输入，于是**没装 Qt** 的机器上 `touch src/gui/main.cpp` 就会判 `mmdm.exe` 陈旧
+⇒ **拒绝运行整批用例**（rc=2，一行 `Ran N tests` 都没有）——而 ninja 本人说那文件不是它的输入
+（"no work to do"）。这是假红，而且硬阻塞（票 13～20 会持续改 `src/gui/**`）。
+判据见下面「构建图与陈旧判定」那段注释：每个被测二进制只与**它自己的**输入比 mtime；"谁喂谁"从
+`ninja -t inputs` + `ninja -t deps`（depfile 里的头）推导；构建图拿不到时**保守**（`src/` 下非文档
+文件全算作输入）并**明确打印**它试过什么 —— 与"确认不陈旧"分开说。
+
 三类文件三种判法（细节见下面 NON_BUILD_SUFFIXES 那段注释）：
-  * 源码/头（`src/**/*.cpp`、`*.h`）-> 跟 exe 比 mtime；
+  * 源码/头（`src/**/*.cpp`、`*.h`）-> 跟**它喂的那个**二进制比 mtime（输入集合来自构建图）；
   * 构建描述（`src/**/CMakeLists.txt`、`*.cmake`）-> 跟构建系统自己的产物 `build/build.ninja` 比 mtime
     （改描述但没 configure 会被抓到；改了描述又正常 build 过则不会永久卡住入口）；
   * 文档（`src/**/*.md`）-> 完全不参与判定（文档不进二进制；否则改一句 README 就会永久卡住入口：
     ninja 认为 "no work to do"、exe 的 mtime 不会变）。
-运行时输入（`profiles/*.json` 等，不在 `src/` 下）与本守卫无关。
+**边界（说清，别当盲区）**：本守卫只对 `src/` 下的文件负责 —— `third_party/**` 与
+`assets/**`、`profiles/**` 不是它判的对象（第三方与运行时输入各有各的来路）。
 特殊情况可用 `--allow-stale-binary` 显式放行（会打 WARN）。
 
 用法（PATH 上的 python 是坏的 mise shim，请用真解释器，或直接 cmd /c tools\\test.bat）：
@@ -22,6 +32,8 @@
 """
 import argparse
 import os
+import shutil
+import subprocess
 import sys
 import time
 import unittest
@@ -63,6 +75,254 @@ BUILD_DESCRIPTION_NAMES = ("cmakelists.txt",)
 BUILD_DESCRIPTION_SUFFIXES = (".cmake",)
 NINJA_STAMP = "build.ninja"   # 相对 build_dir（调用方传进来的就是 <repo>/build）
 
+# src/ 下的**目录**归谁（票 22）：census 用例会在出现没归类的目录时红，逼人在这里做决定，
+# 而不是默默把新目录当"没人要的源码"。值 = 消费这个目录的**被测二进制**（名字与 build/ 下的 .exe 同名）。
+# 实测（构建图，本机无 Qt）：mmdm.exe <- bake/cli/core/eval/export/fixtures/io/operators/physics/report；
+# mmdm_io_selftest.exe <- core/fixtures/io/operators；motion_sampler_key_order_test.exe <- core/eval/io/operators/physics；
+# gui 只有 mmdm_gui.exe 消费（没装 Qt 时那个目标根本不存在）。
+SOURCE_DIR_OWNERS = {
+    "bake": ("mmdm.exe",),
+    "cli": ("mmdm.exe",),
+    "core": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe"),
+    "eval": ("mmdm.exe", "motion_sampler_key_order_test.exe"),
+    "export": ("mmdm.exe",),
+    "fixtures": ("mmdm.exe", "mmdm_io_selftest.exe"),
+    "gui": ("mmdm_gui.exe",),
+    "io": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe"),
+    "operators": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe"),
+    "physics": ("mmdm.exe", "motion_sampler_key_order_test.exe"),
+    "report": ("mmdm.exe",),
+}
+
+# =====================================================================================
+# 票 22：陈旧判定按**被测二进制**分别算，输入**问构建图**（不再"src/** 全都是同一个 exe 的"）
+# =====================================================================================
+#
+# 现象（票 22，实测复现）：票 12 把 src/gui 接进构建，但只在设了 MMDM_QT_ROOT 时参与。
+# 没装 Qt 的机器上 touch src/gui/main.cpp 之后跑 tools\test.bat：
+#   ninja: no work to do + [OK] build/mmdm.exe，**然后**本脚本判 "mmdm.exe 陈旧" ⇒ rc=2，
+#   一行 Ran N tests 都没有。可 ninja 亲口说那文件不是 mmdm.exe 的输入（no work to do）。
+#   票 13～20 会持续改 src/gui/** ⇒ 每一步都被挡住。
+#
+# 判据（三条）：
+#   1. 每个被测二进制只与**它自己的**构建输入比 mtime；
+#   2. "谁喂谁"从**构建图**推导：`ninja -t inputs <target>`（源 + .obj）∪ 这些 .obj 的
+#      `ninja -t deps`（depfile 里的**头文件** —— `-t inputs` 只走 build.ninja 声明过的边，看不见头）；
+#   3. 构建图**拿不到**（没有 ninja / build.ninja 读不了 / 目标不在图里）⇒ **保守判定**：
+#      src/ 下非文档文件全部算作输入，并**打印它试过什么** —— 与"确认不陈旧"分开说，宁可拦。
+#
+# 实测（本机 ninja 1.13.2，本仓库 build/）：
+#   * `ninja -C build -t inputs mmdm.exe` -> 563 个节点（.obj 274 / .cpp 266 / .lib 14 / .c 8），头 0 个；
+#   * `ninja -C build -t deps`            -> 27504 行（每个 .obj 的 depfile 依赖，含 ../src/core/scene.h）；
+#   * 合起来 mmdm.exe 的 src/ 输入 = 77 个文件（43 源 + 34 头），**不含 src/gui/main.cpp**（Qt 没装，
+#     src/gui 根本没进构建）—— 这正是本票要的：假红消失，而 src/gui 一旦被某个二进制消费就自动生效；
+#   * 两次调用一共 0.33s（实测），比整套用例便宜三个数量级。
+NINJA_ENV = "MMDM_NINJA"
+# build.bat 用的就是这一个（VS 18 内置；PATH 上通常没有 ninja）；找不到再退 PATH。
+NINJA_FALLBACKS = (
+    r"C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe",
+    "ninja",
+)
+GRAPH_TIMEOUT_SECONDS = 120
+
+
+def find_ninja():
+    """(ninja 路径 或 None, 试过的候选)。顺序：$MMDM_NINJA -> VS 内置 -> PATH。"""
+    tried = []
+    for candidate in (os.environ.get(NINJA_ENV),) + NINJA_FALLBACKS:
+        if not candidate:
+            tried.append("$%s（未设）" % NINJA_ENV)
+            continue
+        resolved = candidate if os.path.isabs(candidate) else shutil.which(candidate)
+        tried.append("%s -> %s" % (candidate, resolved or "找不到"))
+        if resolved and os.path.isfile(resolved):
+            return resolved, tried
+    return None, tried
+
+
+def ninja_node_path(build_dir, name):
+    """ninja 节点名 -> 归一化绝对路径（相对名按 build_dir 解析；分隔符与大小写归一）。"""
+    return os.path.normcase(os.path.normpath(os.path.join(build_dir, name)))
+
+
+def is_under(path, directory):
+    """path 在 directory 里（不含 directory 自己）。"""
+    path = os.path.normcase(os.path.normpath(path))
+    directory = os.path.normcase(os.path.normpath(directory))
+    return path.startswith(directory + os.sep)
+
+
+class BuildGraph(object):
+    """某次构建的**图**：问 ninja 本人"这个二进制由哪些文件编出来"。
+
+    只实现本守卫要的两件事（`-t inputs` / `-t deps`）；失败一律**如实记账**（self.tried），
+    由调用方决定保守到什么程度 —— 这里绝不猜。
+    """
+
+    def __init__(self, build_dir, ninja=None, runner=None, timeout=GRAPH_TIMEOUT_SECONDS):
+        self.build_dir = os.path.abspath(build_dir) if build_dir else None
+        self.runner = runner or subprocess.run
+        self.timeout = timeout
+        if ninja is None:
+            self.ninja, self.ninja_tried = find_ninja()
+        else:
+            self.ninja, self.ninja_tried = ninja, ["%s（显式给定）" % ninja]
+        self.tried = []
+        self._inputs = {}
+        self._deps = None
+        self._deps_note = None
+
+    def _run(self, args):
+        """跑一次 ninja；返回 CompletedProcess 或 None（跑不动时把原因留在 self.tried）。"""
+        if not self.ninja:
+            self.tried.append("找不到 ninja（试过：%s）" % "; ".join(self.ninja_tried))
+            return None
+        if not self.build_dir or not os.path.isdir(self.build_dir):
+            self.tried.append("构建目录不存在：%r" % (self.build_dir,))
+            return None
+        command = [self.ninja, "-C", self.build_dir] + list(args)
+        self.tried.append(" ".join(command))
+        try:
+            return self.runner(command, capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", timeout=self.timeout)
+        except (OSError, subprocess.SubprocessError) as exc:
+            self.tried.append("跑不动：%s" % exc)
+            return None
+
+    @staticmethod
+    def _first_line(text):
+        for line in (text or "").splitlines():
+            if line.strip():
+                return line.strip()
+        return ""
+
+    def deps_map(self):
+        """{归一化输出节点: {归一化依赖}}（depfile 的头在这里）；拿不到就 ({}, 原因)。"""
+        if self._deps is None:
+            proc = self._run(["-t", "deps"])
+            if proc is None or proc.returncode != 0:
+                self._deps = {}
+                self._deps_note = "ninja -t deps 拿不到（rc=%s %s）" % (
+                    getattr(proc, "returncode", "?"),
+                    self._first_line((getattr(proc, "stderr", "") or "")
+                                     + (getattr(proc, "stdout", "") or "")))
+            else:
+                self._deps = self._parse_deps(proc.stdout)
+                self._deps_note = None
+        return self._deps, self._deps_note
+
+    def _parse_deps(self, text):
+        table = {}
+        current = None
+        for line in text.splitlines():
+            if line.startswith("    "):
+                if current is not None:
+                    table[current].add(ninja_node_path(self.build_dir, line.strip()))
+            elif line.strip():
+                current = ninja_node_path(self.build_dir, line.split(":", 1)[0].strip())
+                table.setdefault(current, set())
+        return table
+
+    def inputs_for(self, target):
+        """(status, {归一化路径}, 说明)；status ∈ {"ok", "unknown-target", "unavailable"}。
+
+        * "ok"            图里有这个目标 ⇒ 集合 = `-t inputs` ∪ 这些 .obj 的 depfile 头；
+        * "unknown-target" 图在，但这个目标不在图里（例如没装 Qt 时的 mmdm_gui.exe）；
+        * "unavailable"   图本身读不到（没有 ninja / build.ninja 被改名 / ninja 报错）。
+        """
+        if target in self._inputs:
+            return self._inputs[target]
+        proc = self._run(["-t", "inputs", target])
+        if proc is None:
+            result = ("unavailable", set(),
+                      "跑不动 ninja（%s）" % (self.tried[-1] if self.tried else "未知原因"))
+        elif proc.returncode != 0:
+            blob = (proc.stdout or "") + (proc.stderr or "")
+            if "unknown target" in blob:
+                result = ("unknown-target", set(), self._first_line(blob))
+            else:
+                result = ("unavailable", set(),
+                          "ninja rc=%d：%s" % (proc.returncode, self._first_line(blob)))
+        else:
+            nodes = {ninja_node_path(self.build_dir, line.strip())
+                     for line in proc.stdout.splitlines() if line.strip()}
+            objects = [node for node in nodes if node.lower().endswith((".obj", ".o"))]
+            deps, deps_note = self.deps_map()
+            for node in list(nodes):
+                nodes |= deps.get(node, set())
+            # 实测（本机 ninja 1.13.2）：把 build/.ninja_deps 挪走之后，`ninja -t deps` **rc=0 但一行都没有**
+            # —— 不是报错！那种形态下"头文件归谁"就是未知的：退成"半个图"（unavailable），不许冒充 ok，
+            # 否则改了头也看不见 = 盲区（票 22 的反证专门钉这条）。
+            if deps_note or (objects and not any(deps.get(node) for node in objects)):
+                why = deps_note or ("ninja -t deps 一条依赖都没有（例如 .ninja_deps 不在）"
+                                    "，%d 个 .obj 的头文件归属未知" % len(objects))
+                result = ("unavailable", set(), "ninja -t inputs 能走，但 %s" % why)
+            else:
+                result = ("ok", nodes, "ninja -t inputs + -t deps = %d 个节点" % len(nodes))
+        self._inputs[target] = result
+        return result
+
+
+def guarded_binaries(mmdm, build_dir):
+    """要判陈旧的二进制 = `--mmdm` + 它同目录下的**所有** `*.exe`。
+
+    为什么自动收同目录的 exe（票 13 的 mmdm_gui.exe 就是这么进来的）：测试缝消费的二进制不止一个
+    （mmdm.exe / mmdm_io_selftest.exe / motion_sampler_key_order_test.exe；票 13 再加 mmdm_gui.exe），
+    而"哪些是测试缝"没有一处显式登记。**新加一个 .exe 不需要改本文件**；只有"不是 .exe 的消费者"
+    （例如将来的 DLL）才需要在这里显式加一行。
+    """
+    candidates = []
+    if build_dir and os.path.isdir(build_dir):
+        candidates += [os.path.join(build_dir, name) for name in sorted(os.listdir(build_dir))
+                       if name.lower().endswith(".exe")]
+    candidates.append(os.path.abspath(mmdm))
+    found, seen = [], set()
+    for path in candidates:
+        key = os.path.normcase(os.path.abspath(path))
+        if key in seen or not os.path.isfile(path):
+            continue
+        seen.add(key)
+        found.append(os.path.abspath(path))
+    return found
+
+
+def iter_source_files(src_dir, predicate=None):
+    """src/** 下满足 predicate 的文件（递归）；predicate 默认"全部"。"""
+    for dirpath, _dirnames, filenames in os.walk(src_dir):
+        for name in filenames:
+            path = os.path.join(dirpath, name)
+            if predicate is None or predicate(path):
+                yield path
+
+
+def newest_file(paths):
+    """mtime 最新的那个（读不到 mtime 的跳过）；空集合 -> (None, None)。"""
+    newest_path, newest_mtime = None, None
+    for path in paths:
+        try:
+            mtime = os.path.getmtime(path)
+        except OSError:
+            continue
+        if newest_mtime is None or mtime > newest_mtime:
+            newest_mtime, newest_path = mtime, path
+    return newest_path, newest_mtime
+
+
+def check_binary_staleness(binary, graph, src_dir, conservative_files):
+    """**一个**二进制旧不旧；返回记账 dict（mode 分开写 graph / conservative，别混成一句）。"""
+    status, nodes, note = graph.inputs_for(os.path.basename(binary))
+    if status == "ok":
+        inputs = [path for path in nodes
+                  if is_under(path, src_dir) and os.path.isfile(path) and not is_documentation(path)]
+        mode = "graph"
+    else:
+        inputs, mode = conservative_files, "conservative"
+    newest, newest_mtime = newest_file(inputs)
+    exe_mtime = os.path.getmtime(binary)
+    return {"binary": binary, "mtime": exe_mtime, "mode": mode, "graph_status": status, "note": note,
+            "inputs_under_src": len(inputs), "newest": newest, "newest_mtime": newest_mtime,
+            "stale": newest is not None and exe_mtime < newest_mtime}
+
 
 def is_documentation(path):
     """任何构建规则都不会读的文件（*.md）—— 不参与陈旧判定。"""
@@ -101,27 +361,35 @@ def newest_source_file(src_dir, predicate=None):
     return newest_path, newest_mtime
 
 
-def check_stale_binary(mmdm, src_dir, build_dir=None):
-    """被测 exe 是否旧于它的构建输入。
+def check_stale_binary(mmdm, src_dir, build_dir=None, graph=None, binaries=None):
+    """被测二进制是否旧于**它自己的**构建输入（票 22）。
 
-    判据（三类文件三种判法，见上面 NON_BUILD_SUFFIXES 那段注释）：
-      * 源码/头 -> exe mtime 必须 >= 它；
-      * 构建描述 -> 必须 <= build/build.ninja 的 mtime（= 已经被 configure 消费过）；
-        没有 build.ninja 可比时（例如还没配过、或假仓库）退回跟 exe 比；
-      * 文档（*.md）-> 完全不看。
+    三类判法见文件头：源码/头 -> 跟**它喂的那个**二进制比 mtime（输入集合来自构建图）；
+    构建描述 -> 跟 build/build.ninja 比；文档 -> 不看。
+    构建图**拿不到**时保守（src/ 下非文档文件全算作输入），并把"试过什么"写进 reason。
 
-    返回 (stale, reason, detail)；detail 是给日志/断言用的 dict。src 不存在/没有构建输入时**不拦**
+    返回 (stale, reason, detail)；detail 是给日志/断言用的 dict。src 不存在/没有构建输入时不拦
     （那不是"旧"，是"这个树里没有可比的东西"），但仍然会打印出来。
     """
     if not os.path.isdir(src_dir):
         return False, "src 目录不存在，跳过陈旧检查", {"src_dir": src_dir, "checked": False}
-    code_predicate = lambda path: is_build_input(path) and not is_build_description(path)   # noqa: E731
-    code_path, code_mtime = newest_source_file(src_dir, code_predicate)
     desc_path, desc_mtime = newest_source_file(src_dir, is_build_description)
-    if code_path is None and desc_path is None:
+    # 保守集合 = "任何构建规则都可能读它"的文件（is_build_input 的口径：文档不算），再刨掉构建描述
+    # （描述走 build.ninja 那条规则，不跟 exe 比 mtime）。
+    conservative_files = sorted(iter_source_files(
+        src_dir, lambda path: is_build_input(path) and not is_build_description(path)))
+    if not conservative_files and desc_path is None:
         return False, "src 目录里没有构建输入（只剩文档？），跳过陈旧检查", {
             "src_dir": src_dir, "checked": False}
-    exe_mtime = os.path.getmtime(mmdm)
+    graph = graph if graph is not None else BuildGraph(build_dir)
+    if binaries is None:
+        binaries = guarded_binaries(mmdm, build_dir)
+    checks = [check_binary_staleness(binary, graph, src_dir, conservative_files)
+              for binary in binaries]
+    newest_src, newest_src_mtime = None, None
+    for check in checks:
+        if check["newest"] and (newest_src_mtime is None or check["newest_mtime"] > newest_src_mtime):
+            newest_src, newest_src_mtime = check["newest"], check["newest_mtime"]
     stamp_path = os.path.join(build_dir, NINJA_STAMP) if build_dir else None
     stamp_mtime = None
     if stamp_path and os.path.isfile(stamp_path):
@@ -132,34 +400,62 @@ def check_stale_binary(mmdm, src_dir, build_dir=None):
     detail = {
         "src_dir": src_dir,
         "checked": True,
-        "newest_src": code_path,
-        "newest_src_mtime": code_mtime,
+        "binaries": checks,
+        "graph_tried": list(graph.tried),
+        "graph_candidates": list(graph.ninja_tried),
+        "conservative_files": len(conservative_files),
+        "newest_src": newest_src,
+        "newest_src_mtime": newest_src_mtime,
         "newest_description": desc_path,
         "newest_description_mtime": desc_mtime,
         "ninja_stamp": stamp_path if stamp_mtime is not None else None,
         "ninja_stamp_mtime": stamp_mtime,
-        "exe_mtime": exe_mtime,
+        "exe_mtime": checks[0]["mtime"] if checks else None,
     }
-    if code_path is not None and exe_mtime < code_mtime:
-        reason = ("%s 比 src/ 里的源码/头还旧：exe mtime=%s < %s mtime=%s"
-                  % (mmdm, fmt_time(exe_mtime), code_path, fmt_time(code_mtime)))
+    stale_checks = [check for check in checks if check["stale"]]
+    if stale_checks:
+        parts = []
+        for check in stale_checks:
+            if check["mode"] == "graph":
+                how = "构建图：%s" % check["note"]
+            else:
+                how = ("**构建图不可用 ⇒ 保守判定（src/ 下非文档文件全部算作输入）**："
+                       "graph_status=%s %s" % (check["graph_status"], check["note"]))
+            parts.append("%s 比它的构建输入还旧（%s）：exe mtime=%s < %s mtime=%s"
+                         % (check["binary"], how, fmt_time(check["mtime"]),
+                            check["newest"], fmt_time(check["newest_mtime"])))
+        reason = "；".join(parts)
+        if any(check["mode"] == "conservative" for check in stale_checks):
+            reason += "；构建图试过：" + " | ".join(list(graph.ninja_tried) + list(graph.tried))
         return True, reason, detail
+    oldest_binary_mtime = min((check["mtime"] for check in checks), default=None)
     if desc_path is not None:
         if stamp_mtime is None:
-            if exe_mtime < desc_mtime:
-                reason = ("%s 比构建描述还旧，而且没有 build/build.ninja 可比（还没 configure 过）："
+            if oldest_binary_mtime is not None and oldest_binary_mtime < desc_mtime:
+                reason = ("被测二进制比构建描述还旧，而且没有 build/build.ninja 可比（还没 configure 过）："
                           "exe mtime=%s < %s mtime=%s"
-                          % (mmdm, fmt_time(exe_mtime), desc_path, fmt_time(desc_mtime)))
+                          % (fmt_time(oldest_binary_mtime), desc_path, fmt_time(desc_mtime)))
                 return True, reason, detail
         elif desc_mtime > stamp_mtime:
             reason = ("构建描述比 build/build.ninja 新（改了构建描述但还没 configure+build）："
                       "%s mtime=%s > %s mtime=%s"
                       % (desc_path, fmt_time(desc_mtime), stamp_path, fmt_time(stamp_mtime)))
             return True, reason, detail
-    return False, ("src/ 里的构建输入都不比 exe 新（文档 *.md 不参与判定，构建描述已被 build.ninja 消费）："
-                   "exe mtime=%s" % fmt_time(exe_mtime)), detail
-
-
+    modes = sorted({check["mode"] for check in checks})
+    if modes == ["graph"]:
+        how = "构建图（ninja -t inputs + -t deps）"
+    elif modes == ["conservative"]:
+        how = "**构建图不可用 ⇒ 保守判定**（src/ 下非文档文件全部算作输入）"
+    else:
+        how = "混合（部分二进制的构建图不可用 ⇒ 那部分保守）"
+    summary = "，".join("%s mtime=%s" % (os.path.basename(check["binary"]), fmt_time(check["mtime"]))
+                        for check in checks)
+    reason = ("每个被测二进制的构建输入都不比它新（%s；检查了 %s；只对 src/ 下的文件负责；"
+              "文档 *.md 不参与判定，构建描述已被 build.ninja 消费）：%s"
+              % (how, "、".join(os.path.basename(check["binary"]) for check in checks), summary))
+    if any(check["mode"] == "conservative" for check in checks):
+        reason += "；构建图试过：" + " | ".join(list(graph.ninja_tried) + list(graph.tried))
+    return False, reason, detail
 def fmt_time(seconds):
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(seconds))
 
