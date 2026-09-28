@@ -14,14 +14,22 @@ io/vmd_file.h 的字节布局读，不看被测程序的自我声明）。
                                      接管之后仍以那个姿态为初值（有初值 / 清空初值两组数字）
   * DirtyMarkIsLoadBearingTest       把所有帧标成已接管 ⇒ 「逐字节相同」那条断言**必须红**
   * CollapseGuardsTest               会失败的路径：源文件不可复现、约束图串模型、未知键、坏参数
+  * ClearedInitialIsChainScopedTest   tech lead 复核的修复：--initial cleared **只清空这条链**（链外的骨保持
+                                     源姿态、快照目标点也取源姿态），于是模型自带 IK 那根骨不再被点名
+  * RefusalLeavesNoProductTest        自检拒绝的运行**在盘上一份产物都不留**（连 .partial 都不留）；
+                                     成功时才把 <output>.partial 改名成 --output
 
 样机：assets/fixtures/single-leg-ik.pmx（腿链 hip(1)→knee(2)→ankle(3)，链长恰好 0.67，
 模型自带 IK 骨 左足ＩＫ(5) 的 effector 就是 ankle）与 assets/fixtures/append-chain.pmx（付与链，
 没有自带 IK）。样机的 sha256 被 provenance 钉着，本文件**只读**它们。
 
 反证（红 → 还原 → 绿）在报告里给：
-  * 把 collapse 的初值机制换成「清空状态」⇒ TwistAmbiguityTest 的 twist_is_initial_value_load_bearing 必须红；
-  * 把「未接管的帧逐字节沿用源动作」换成「一律自己重新编码」⇒ RoundTripByteIdentityTest 必须红。
+  * 把 collapse 的初值机制**整副骨架**换成「清空状态」⇒ ClearedInitialIsChainScopedTest 必须红
+    （selfcheck 点名的会是链外的 左足ＩＫ）；
+  * 把快照目标点改成从**初值**取 ⇒ test_the_snapshot_goal_comes_from_the_source_pose 必须红
+    （末端落到静置那个点上去）；
+  * 把「未接管的帧逐字节沿用源动作」换成「一律自己重新编码」⇒ RoundTripByteIdentityTest 必须红；
+  * 直接把产物写进 --output（不走 .partial + 改名）⇒ RefusalLeavesNoProductTest 必须红。
 """
 import hashlib
 import json
@@ -324,15 +332,32 @@ def twisted_leg_motion(path, rest, frames=(0, 30)):
 
     模型自带 IK 在帧 0 关掉（不然求值器会先按 MMD 的语义把腿解一遍，扭转就没了）。
 
-    **只给髋写键**（膝、足首都靠层级继承）：两条不同轨道在同一帧都有键时，读侧（nanoem 用 CRT 的
-    qsort 按帧号**全局**排序，见 nanoem.c:5322）给出的轨道顺序**不保证**与文件顺序一致，而写侧是按
-    轨道分组写的 ⇒ 读-写往返会重排键。本算子的基线检查会（正确地）拒绝那种文件；测试构造要避开它。
+    **只给髋写键**（膝、足首都靠层级继承）：写侧是按轨道分组写的，所以源文件里同一个骨的键**不能**被
+    别的骨的键隔开（票 23 让读侧保住了文件里的轨道顺序，但「按轨道分组」这条内部表示依然拼不回**交错**
+    的文件）。本算子的基线检查会（正确地）拒绝那种文件，测试构造要避开它。
     膝保持单位旋转不影响这条反证：腿是直的，扭转轴就是「髋→末端」，所以膝/末端的位置本来就不动
     （spec 的 Further Notes 里 0.083 的脚尖位移来自**不在轴上**的那根骨）。"""
     quat = twist_quaternion(rest)
     keys = []
     for frame in frames:
         keys.append((HIP_NAME, frame, (0.0, 0.0, 0.0), quat))
+    return write_vmd(path, "左脚ＩＫ", bone_keys=keys, ik_keys=[(0, [(IK_NAME, False)])])
+
+
+def folded_leg_motion(path, degrees=40.0, frames=(0, 30)):
+    """造一份「膝绕世界 X 轴折 degrees 度」的 FK 动作（末端被甩离链轴，而且落在可达域**内**）。
+
+    为什么需要它：--initial cleared 只该变**初值**，快照目标点仍取该帧**源姿态**里末端的世界位置。
+    腿是直的（末端在链轴上）时「源姿态的末端」与「静置的末端」是同一个点，判据没有分辨力；折膝之后
+    两点相距 0.23（用例先量这个距离并断言它够大）。
+    为什么折**膝**而不是转**髋**：绕髋旋转是刚体转动 ⇒ 末端恰好落在链长处（实测 root_to_goal 与
+    chain_length 只差 6e-8），解算器在够不着的边缘会 stalled（实测 residual 0.0072）—— 那样测的是
+    「边缘上的停滞」，不是本用例要测的东西。折膝把目标点放进可达域内部。
+    模型自带 IK 在帧 0 关掉（不然求值器会先按 MMD 的语义把腿解一遍）。
+    """
+    half = math.radians(degrees) / 2.0
+    quat = (math.sin(half), 0.0, 0.0, math.cos(half))
+    keys = [(KNEE_NAME, frame, (0.0, 0.0, 0.0), quat) for frame in frames]
     return write_vmd(path, "左脚ＩＫ", bone_keys=keys, ik_keys=[(0, [(IK_NAME, False)])])
 
 
@@ -824,9 +849,11 @@ class ModelOwnIkTest(unittest.TestCase):
 class CollapseGuardsTest(unittest.TestCase):
 
     def test_a_source_motion_that_cannot_be_reproduced_byte_for_byte_is_refused(self):
-        """轨道乱序的源文件（親@0, abcd@10, 親@20）：重编码会按轨道分组 ⇒ 基线 ≠ 源 ⇒ **必须拒绝**。
+        """轨道**交错**的源文件（親@0, abcd@10, 親@20：同一个骨的键被别的骨的键隔开）：内部表示按轨道
+        分组 ⇒ 重编码把两条轨道的记录排成 親@0 親@20 abcd@10 ⇒ 基线 ≠ 源 ⇒ **必须拒绝**。
 
-        静默接受就等于「未接管的帧逐字节」变成一句空话（用户的键被重排了）。
+        静默接受就等于「未接管的帧逐字节」变成一句空话（用户的键被重排了）。票 23 之后「轨道顺序」
+        （每条轨道的键连续，只是轨与轨的先后不是按帧号）已经能逐字节复现 —— 复现不了的只剩这种交错。
         """
         interleaved = write_vmd(tmp_path("interleaved.vmd"), "付与チェーン",
                                bone_keys=[("親", 0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)),
@@ -929,6 +956,125 @@ class DeterminismTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertNotIn("collapse.solve:", proc.stdout)
         self.assertIn("0 solve(s)", proc.stdout)
+
+
+# ------------------------------------------------ 复核修复：cleared 只清空这条链
+class ClearedInitialIsChainScopedTest(unittest.TestCase):
+    """tech lead 复核撞到的现象（票 08 的修复）：`--initial cleared` **只清空这条链**。
+
+    现象（修复前）：frames 10-12 快照接管 + `--initial cleared` ⇒ rc=1，自检点在 **左足ＩＫ**（index 5）
+    上，位置误差随帧号增长（0.105282567 / 0.118813314 / 0.132659808）。根因不在链上，而在「清空」清到了
+    链外：解算器对**没被它动**的骨原样拷贝初值，所以「解算的答案」里 左足ＩＫ = 静置姿态，而文件重放时
+    左足ＩＫ 由源动作驱动 ⇒ 两侧必然对不上。那三个数字正好等于源动作里 左足ＩＫ 的 |pos - 静置|
+    （本用例直接量它：期望值来自**源动作**，不是被测实现）。
+    """
+
+    def test_cleared_clears_only_the_chain_and_the_models_own_ik_keeps_its_animated_pose(self):
+        graph = tmp_path("cleared-scope.ikgraph")
+        source_out = tmp_path("cleared-scope-source.vmd")
+        cleared_out = tmp_path("cleared-scope-cleared.vmd")
+        # tech lead 复核时的原命令（逐字）
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph,
+                                 "--limits", "knee=-180,0,0,-0.5,0,0").returncode, 0)
+        self.assertEqual(take_over(LEG_MODEL, graph, "--frames", "10-12").returncode, 0)
+        cleared = collapse(LEG_MODEL, LEG_MOTION, cleared_out, "--bindings", graph, "--initial", "cleared")
+        self.assertEqual(cleared.returncode, 0, cleared.stdout + cleared.stderr)   # ← 修复前这里是 rc=1
+        source = collapse(LEG_MODEL, LEG_MOTION, source_out, "--bindings", graph)
+        self.assertEqual(source.returncode, 0, source.stdout + source.stderr)
+        # 1) 自检必须在门槛内，而且不许再点名任何骨（修复前它点名 左足ＩＫ）
+        check = selfcheck(cleared.stdout)
+        self.assertLess(check["position"], 1e-4, cleared.stdout)
+        self.assertLess(check["rotation"], 1e-4, cleared.stdout)
+        self.assertNotIn("collapse.selfcheck.bone", cleared.stdout, cleared.stdout)
+        # 2) 独立证据：源动作里 左足ＩＫ 离静置有多远 —— 修复前那三个误差就是它（量出来 > 0.1 才有分辨力）
+        rest = rest_positions()
+        source_world = dump_world_matrices(LEG_MODEL, LEG_MOTION, "cleared-scope-src", 10, 12)
+        for frame in (10, 11, 12):
+            drift = distance(world_position(source_world[frame][IK_BONE]), rest[IK_BONE])
+            print("CLEARED-SCOPE frame %d 左足ＩＫ |pos - 静置| = %.9f（修复前 selfcheck 点名的就是这个数）"
+                  % (frame, drift))
+            self.assertGreater(drift, 0.1, "这条判据要能分辨「清空链外」与「只清空链」")
+        # 3) 产物里链外的骨（模型自带 IK 骨、根骨）== 源动作自己的姿态
+        output_world = dump_world_matrices(LEG_MODEL, cleared_out, "cleared-scope-out", 10, 12)
+        for frame in (10, 11, 12):
+            self.assertEqual(output_world[frame][IK_BONE], source_world[frame][IK_BONE],
+                             "帧 %d：链外的 左足ＩＫ 必须保持源动作的动画姿态" % frame)
+            self.assertEqual(output_world[frame][0], source_world[frame][0], "帧 %d：根骨也该保持源动作" % frame)
+        # 4) 这个样机上源姿态 == 静置（腿是直的、IK 关）⇒ 两条初值给出同一份产物（逐字节）
+        assert_identical_bytes(self, source_out, cleared_out, "source vs cleared（本样机上同一份产物）")
+        print("CLEARED-SCOPE frames 10-12：两侧 rc=0，selfcheck=%.3g / %.3g，产物逐字节相同（%d bytes）"
+              % (check["position"], check["rotation"], os.path.getsize(cleared_out)))
+
+    def test_the_snapshot_goal_comes_from_the_source_pose_not_from_the_cleared_initial(self):
+        """★ 初值开关只该变**初值** ★ 快照目标点仍取该帧**源姿态**里末端的世界位置。
+
+        反证方向：目标点若跟着被清空的姿态走，解出来的末端会落到**静置**那个点上（本用例量两个候选点的
+        距离并断言它 > 0.1，证明判据有分辨力，再断言解落在源姿态那个点上）。
+        """
+        bent = folded_leg_motion(tmp_path("folded-leg.vmd"), degrees=40.0)
+        graph = tmp_path("folded-leg.ikgraph")
+        output = tmp_path("folded-leg-cleared.vmd")
+        self.assertEqual(convert(LEG_MODEL, bent, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        self.assertEqual(take_over(LEG_MODEL, graph, "--frame", "12").returncode, 0)   # 不带 --goal：快照
+        proc = collapse(LEG_MODEL, bent, output, "--bindings", graph, "--initial", "cleared")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        source_end = world_position(dump_world_matrices(LEG_MODEL, bent, "folded-src", 12, 12)[12][ANKLE])
+        rest_end = rest_positions()[ANKLE]
+        solved_end = world_position(dump_world_matrices(LEG_MODEL, output, "folded-out", 12, 12)[12][ANKLE])
+        separation = distance(source_end, rest_end)
+        print("FOLDED-LEG 末端候选点：源姿态=(%.6f,%.6f,%.6f) 静置=(%.6f,%.6f,%.6f) 相距=%.6f"
+              % (*source_end, *rest_end, separation))
+        print("FOLDED-LEG --initial cleared 解出来的末端=(%.6f,%.6f,%.6f)：到源姿态 %.9f，到静置 %.6f"
+              % (*solved_end, distance(solved_end, source_end), distance(solved_end, rest_end)))
+        self.assertGreater(separation, 0.1, "两个候选点太近，这条判据没有分辨力")
+        self.assertLess(distance(solved_end, source_end), 1e-3, proc.stdout)
+        self.assertGreater(distance(solved_end, rest_end), 0.1, proc.stdout)
+
+
+# ------------------------------------------------ 落盘纪律：拒绝的运行不留产物
+class RefusalLeavesNoProductTest(unittest.TestCase):
+    """自检拒绝的运行**在盘上一份产物都不留**（连 .partial 都不留）；成功时 .partial 才改名成 --output。
+
+    用具**现有样机**造出会失败的路径（不需要改代码）：append-chain.pmx 的 回転付与子(2) 的付与亲是 親(1)，
+    把 1 与 2 都放进链里时，链节 2 的局部姿态在重放时会随 1 的旋转**再变一次**（付与是求值器的语义，
+    解算器不知道它），于是按源姿态算出来的动画旋转复现不出来 ⇒ 自检必须拒（rc=1）并点名偏离量。
+    """
+
+    def test_a_refused_selfcheck_leaves_no_product_and_no_partial_file(self):
+        graph = tmp_path("append-in-chain.ikgraph")
+        output = tmp_path("append-in-chain.vmd")
+        for stale in (output, output + ".partial"):
+            if os.path.exists(stale):
+                os.remove(stale)
+        self.assertEqual(convert(APPEND_MODEL, APPEND_MOTION, "parent,rotate_child", APPEND_END, graph).returncode, 0)
+        self.assertEqual(take_over(APPEND_MODEL, graph, "--frame", "10", "--goal", "0.35,0.4,0.6").returncode, 0)
+        proc = collapse(APPEND_MODEL, APPEND_MOTION, output, "--bindings", graph)
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("collapse.selfcheck_failed", proc.stdout)
+        self.assertIn("collapse.selfcheck.bone", proc.stdout, "拒绝时要点名是哪根骨、差多少")
+        self.assertIn("was removed", proc.stdout)
+        self.assertFalse(os.path.exists(output), "自检拒绝了却把产物留在盘上：%s" % output)
+        self.assertFalse(os.path.exists(output + ".partial"), "自检拒绝了却把 .partial 留在盘上")
+        worst = max(float(value) for value in re.findall(r"position_error=(\S+)", proc.stdout))
+        print("REFUSAL append-chain（付与亲在链上）：rc=%d 最差位置差=%.6f，盘上无产物、无 .partial"
+              % (proc.returncode, worst))
+
+    def test_a_successful_collapse_replaces_an_existing_output_and_leaves_no_partial(self):
+        """同一个输出路径写两次都必须成功（改名要能替换已存在的文件），而且不留 .partial。"""
+        graph = tmp_path("replace.ikgraph")
+        output = tmp_path("replace.vmd")
+        partial = output + ".partial"
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        self.assertEqual(take_over(LEG_MODEL, graph, "--frame", "12", "--goal", GOAL_MOVED).returncode, 0)
+        first = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
+        self.assertEqual(first.returncode, 0, first.stdout + first.stderr)
+        first_bytes = read_bytes(output)
+        second = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        self.assertEqual(read_bytes(output), first_bytes, "写第二次的内容必须与第一次逐字节相同")
+        self.assertFalse(os.path.exists(partial), "成功之后不该留下 .partial")
+        print("PRODUCT 同名输出写了两次：都能替换（%d bytes，sha256=%s），无 .partial 残留"
+              % (len(first_bytes), sha256_file(output)))
 
 
 if __name__ == "__main__":

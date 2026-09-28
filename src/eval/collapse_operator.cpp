@@ -15,7 +15,12 @@
 //     写回**动画旋转**（VMD 的键值语义，见下面的 write_back_rotation）。初值来自求值器对**源动作**在该帧
 //     的求值结果 —— 不是静置姿态、不是单位状态。**这就是本票最承重的一条**：ADR-0011 的理由是
 //     「FK→IK 有损」，而「以源姿态为初值」让这份损失**连续退化**而不是跳到另一个分支（spec 的 Further
-//     Notes 里那条 35 度扭转歧义）。反证开关：--initial cleared（自检用，见参数表）。
+//     Notes 里那条 35 度扭转歧义）。
+//   * **--initial cleared 只清空「这条链」**（链节的子树回到静置）：链外的骨一律保持该帧的源姿态，
+//     **快照目标点也照旧取源姿态里那个骨的世界位置**。⇒ source / cleared 两条路径是**同一个编辑**
+//     （同一个目标点、同一份链外姿态）在**两种初值**下的解 —— 这才是反证开关要的那组可比数字
+//     （票 09 的「有初值 / 无初值」）；把整副骨架都清掉的话，解算的答案会描述一个**任何文件都产生不出来
+//     的姿态**（自检会正确地拒掉，而它点名的却是链外那根骨 —— 复核撞到的就是这个）。
 //   * **模型自带 IK 的语义不被本算子改写**（票 07 的「两条路分开」）：本算子**不解算**模型自带 IK，
 //     它只用求值器算出来的那一帧姿态（含模型自带 IK/付与的结果）当初值。但消费者重放时不区分两条路：
 //     一个按纯 FK 播我们产物的 MMD/Blender 会照 PMX 把模型自带 IK 再解一遍、覆盖我们写下的键。
@@ -26,6 +31,8 @@
 //   * **自洽证据**（与 bake 同一条纪律）：写完之后把**盘上的那份文件**读回来，用我们自己的求值器重放每个
 //     接管帧，与解算结果逐骨对账（位置 + 旋转）。超差 ⇒ rc=1。这条同时证明了「写回 FK 的那套换算
 //     （动画旋转 → 世界姿态）真的能在消费者那一侧复现」。
+//   * **落盘纪律**：产物先写成 `<output>.partial`，**自检通过之后才改名到 `--output`**；自检失败则把
+//     .partial 删掉。⇒ rc=1 的运行在盘上**一份产物都不留**（否则「忽略 rc」的下游脚本会把它当交付物）。
 //   * 本算子**不解算模型自带 IK**、不写 PMX、不写工程文件：产物只有一份纯 FK VMD（ADR-0010 的导出面）。
 #include "eval/ik_cli_text.h"
 #include "eval/ik_constraint_graph.h"
@@ -50,6 +57,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace mmdm {
@@ -398,12 +406,19 @@ Operator make_collapse_operator() {
          "the constraint graph (constraint set + per frame dirty mark) written by fk_to_ik / ik_takeover. OPTIONAL: "
          "without it nothing is taken over and the output IS the source motion byte for byte (that is also how "
          "'deleting the graph does not change the deliverable' is checked)"},
-        {"output", true, true, "write the collapsed pure FK VMD here (through io::write_vmd, the single VMD writer)"},
+        {"output", true, true,
+         "write the collapsed pure FK VMD here (through io::write_vmd, the single VMD writer). It is written as "
+         "'<output>.partial' first and only renamed onto <output> AFTER the self check passed, so a run that is "
+         "refused (rc=1) leaves NO product behind -- not even a partial one"},
         {"initial", false, true,
          "'source' (default) = the solver starts from THAT frame's source FK pose, which is what ADR-0011 requires "
          "(otherwise a drag would jump to a solution unrelated to the pose the author keyed). 'cleared' is the "
-         "COUNTER PROOF knob: it clears the state (rest pose) instead, so the 35 degree twist ambiguity test MUST go "
-         "red with it -- that is the evidence that the initial value is load bearing, not decoration"},
+         "COUNTER PROOF knob: it clears the state of THE CHAIN (the links' subtrees go to their rest pose) and "
+         "NOTHING ELSE -- the goal still comes from the frame's source pose and every bone outside the chain keeps "
+         "its source pose, so the two runs are the SAME edit solved from two different initial values. That is what "
+         "makes the 35 degree twist ambiguity test comparable: with the chain's initial cleared the twist is gone "
+         "from the solution and the test MUST go red. rc can be 1 in either mode when the self check refuses the "
+         "result (see --output)"},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
@@ -486,8 +501,9 @@ Operator make_collapse_operator() {
                           "%zu bytes against the source file's %zu, and the first difference is at byte %zu. The "
                           "untouched frames are promised to be handed back BYTE FOR BYTE (ADR-0011), so this operator "
                           "refuses instead of reordering keys or rewriting interpolation blocks behind your back. "
-                          "Typical causes: bone/morph keys that are not grouped per track in frame order, a non zero "
-                          "self shadow or light section, or an IK section whose 'visible' byte is not 1",
+                          "Typical causes: keys of DIFFERENT tracks interleaved in the file (the internal motion "
+                          "groups one bone's keys into one track; ticket 23 fixed the track ORDER, not interleaving), "
+                          "a non zero self shadow or light section, or an IK section whose 'visible' byte is not 1",
                           baseline_bytes.size(), source_bytes.size(), at);
             return fail_with(buffer);
         }
@@ -558,6 +574,14 @@ Operator make_collapse_operator() {
             // 的世界里求值，所以「链上有物理驱动的骨」这类资产在本算子这里看到的是动画姿态 —— 让物理结果
             // 参与塌陷是票 06/10 的事。不说出来就等于假装链上物理不存在。
             bool evaluator_warnings_logged = false;
+            // 同一条求解器警告在多个接管帧上重复时只打第一条 + 计数（SkeletonEvaluator::add_warning 的先例）：
+            // 静置姿态的膝角 0 度天然落在 PMX 的 [-180,-0.5] 盒外，逐帧重复同一条 WARN 会把每帧的数字埋掉。
+            struct SolveWarningSeen {
+                FrameIndex first_frame;
+                std::size_t count;
+                std::string code;
+            };
+            std::map<std::string, SolveWarningSeen> solve_warning_seen;
 
             for (const IkTakeoverFrame& entry : graph.takeover) {
                 const FrameIndex frame = entry.frame;
@@ -578,10 +602,19 @@ Operator make_collapse_operator() {
                         warn("evaluate: " + warning.code + ": " + warning.message);
                     }
                 }
-                // ★ 初值 = 该帧的**源 FK 姿态**（ADR-0011 的承重决定）。--initial cleared 是反证开关：
-                //   把初值换成清空状态（静置姿态），髋部那个 35 度的扭转就会从解里消失。
-                std::vector<IkBoneTransform> pose =
-                    initial_source == "cleared" ? rest_pose : ik_world_pose_from_evaluation(source_bones);
+                // ★ 初值 = 该帧的**源 FK 姿态**（ADR-0011 的承重决定）。
+                //   --initial cleared 是反证开关，它**只清空这条链**（链节的子树回到静置）：链外的骨在产物里
+                //   仍然由源动作驱动（写回的只有链节的键），把它们一起清掉就会让「解算的答案」描述一个任何文件
+                //   都产生不出来的姿态，自检于是（正确地）拒绝 —— 而它点名的是链外那根骨（复核撞到的就是这个：
+                //   single-leg-ik 的 左足ＩＫ 的位置误差与它 |pos - 静置| 逐帧同值到 8 位）。
+                const std::vector<IkBoneTransform> source_pose = ik_world_pose_from_evaluation(source_bones);
+                std::vector<IkBoneTransform> pose = source_pose;
+                if (initial_source == "cleared") {
+                    for (BoneIndex bone : affected) {
+                        const std::size_t index = static_cast<std::size_t>(bone);
+                        if (index < pose.size() && index < rest_pose.size()) pose[index] = rest_pose[index];
+                    }
+                }
 
                 for (const IkConstraint& base_constraint : graph.constraints) {
                     IkConstraint constraint = base_constraint;
@@ -589,10 +622,19 @@ Operator make_collapse_operator() {
                         // 用户动过这一帧的目标：显式点优先（goal_bone 必须是 -1，否则求解器会用骨的位置）。
                         constraint.goal_bone = -1;
                         constraint.goal_position = entry.goal;
-                    } else if (!constraint.has_goal_bone()) {
-                        // 快照语义（ADR-0011 的「把 IK 目标放在末端当前位置」）。
-                        constraint.goal_bone = constraint.end_bone;
-                        constraint.goal_position = Vec3{};
+                    } else {
+                        // 快照语义（ADR-0011 的「把 IK 目标放在末端当前位置」）。目标点**一律**取该帧**源姿态**里
+                        // 那个骨的世界位置：--initial cleared 要变的只有初值，目标点必须与 source 那条完全一样，
+                        // 否则两组数字比的不是同一件事（票 09 的「有初值 / 无初值」= 同一个编辑、两种初值）。
+                        const BoneIndex goal_bone =
+                            constraint.has_goal_bone() ? constraint.goal_bone : constraint.end_bone;
+                        if (goal_bone < 0 || static_cast<std::size_t>(goal_bone) >= source_pose.size()) {
+                            return fail_with("collapse: frame " + std::to_string(frame) +
+                                        " has no usable goal bone (" + std::to_string(goal_bone) +
+                                        ") for a snapshot goal of the constraint '" + constraint.name + "'");
+                        }
+                        constraint.goal_bone = -1;
+                        constraint.goal_position = source_pose[static_cast<std::size_t>(goal_bone)].position;
                     }
                     IkSolveResult solved;
                     if (!solve_internal_ik(skeleton, constraint, pose, solved)) {
@@ -614,7 +656,14 @@ Operator make_collapse_operator() {
                                   entry.has_goal ? "explicit" : "snapshot(end_effector)");
                     info(buffer);
                     for (const IkSolveWarning& warning : solved.warnings) {
-                        warn("frame " + std::to_string(frame) + ": " + warning.code + ": " + warning.message);
+                        const std::string key = warning.code + "|" + warning.message;
+                        auto seen = solve_warning_seen.find(key);
+                        if (seen == solve_warning_seen.end()) {
+                            solve_warning_seen.emplace(key, SolveWarningSeen{frame, 1, warning.code});
+                            warn("frame " + std::to_string(frame) + ": " + warning.code + ": " + warning.message);
+                        } else {
+                            seen->second.count++;
+                        }
                     }
                     // 链式：下一条约束以这一条的**解**为初值（约束集是「一套」，不是各自独立的一堆）。
                     pose = solved.bones;
@@ -695,6 +744,15 @@ Operator make_collapse_operator() {
                     info(buffer);
                 }
             }
+        for (const auto& repeated : solve_warning_seen) {
+            if (repeated.second.count <= 1) continue;
+            std::snprintf(buffer, sizeof(buffer),
+                          "collapse.solve_warning_repeat: %s fired on %zu frame(s) (first at frame %d); the line above "
+                          "with that code carries the detail, this is the same warning on the other frames",
+                          repeated.second.code.c_str(), repeated.second.count,
+                          static_cast<int>(repeated.second.first_frame));
+            warn(buffer);
+        }
         }
 
         // ---- 差异报告：只应该在本算子指名的那些帧上不同 ----
@@ -745,17 +803,21 @@ Operator make_collapse_operator() {
         }
 
         // ---- 写盘（唯一的 VMD 写盘实现：src/io/vmd_file.cpp）----
+        // **落盘纪律**：自检通过之前，盘上不会出现这份产物。先写 <output>.partial（同一目录 ⇒ 同一个卷上的
+        // 原子改名），自检通过之后才改名到 --output；自检失败就把 .partial 删掉。理由：rc=1 的产物是我们
+        // **没验证过**的一份文件，留在盘上会被「忽略 rc」的下游脚本当成交付物。
+        const std::string partial_path = output_path + ".partial";
         {
             std::string write_error;
             std::vector<std::string> write_warnings;
-            if (!io::write_vmd(output_path, output.to_vmd_file(), &write_error, &write_warnings)) {
-                return fail_with("cannot write '" + output_path + "': " + write_error);
+            if (!io::write_vmd(partial_path, output.to_vmd_file(), &write_error, &write_warnings)) {
+                return fail_with("cannot write '" + partial_path + "': " + write_error);
             }
             for (const std::string& text : write_warnings) warn("vmd: " + text);
         }
         std::vector<std::uint8_t> output_bytes;
-        if (!read_binary_file(output_path, output_bytes, error)) {
-            return fail_with("cannot read back the collapsed file '" + output_path + "': " + error);
+        if (!read_binary_file(partial_path, output_bytes, error)) {
+            return fail_with("cannot read back the collapsed file '" + partial_path + "': " + error);
         }
 
         // ---- 自洽证据：把**盘上的那份文件**读回来重放每个接管帧，与解算结果逐骨对账 ----
@@ -767,8 +829,8 @@ Operator make_collapse_operator() {
             replay.motion = Motion();
             replay.warnings.clear();
             Motion replay_camera;
-            if (!load_motion_file(output_path, replay, replay_camera, error)) {
-                return fail_with("cannot re-read the collapsed motion '" + output_path + "': " + error);
+            if (!load_motion_file(partial_path, replay, replay_camera, error)) {
+                return fail_with("cannot re-read the collapsed motion '" + partial_path + "': " + error);
             }
             Scene replay_scene;
             replay_scene.models.push_back(std::move(replay));
@@ -780,7 +842,7 @@ Operator make_collapse_operator() {
                 replay_evaluator.evaluate(replay_scene, entry.first);
                 if (replay_evaluator.results().empty() ||
                     replay_evaluator.results().front().bones.size() != skeleton.bones.size()) {
-                    return fail_with("the replay of '" + output_path +
+                    return fail_with("the replay of '" + partial_path +
                                 "' did not produce one world transform per bone for frame " +
                                 std::to_string(entry.first));
                 }
@@ -813,12 +875,26 @@ Operator make_collapse_operator() {
                       static_cast<double>(kSelfCheckRotationTolerance));
         info(buffer);
         if (worst_position > kSelfCheckPositionTolerance || worst_rotation > kSelfCheckRotationTolerance) {
+            std::error_code remove_error;
+            std::filesystem::remove(partial_path, remove_error);
             return fail_with("collapse.selfcheck_failed: replaying the collapsed file deviates from the solver's answer by "
                         "up to " + ik_text_number(worst_position) + " MMD units / " +
                         ik_text_number(worst_rotation) + " rad, above the tolerance " +
                         ik_text_number(kSelfCheckPositionTolerance) + " / " +
                         ik_text_number(kSelfCheckRotationTolerance) +
-                        ": the written back FK keys do not reproduce the solve, so this file is NOT handed out");
+                        ": the written back FK keys do not reproduce the solve, so this file is NOT handed out and the "
+                        "unverified '" + partial_path + "' was removed (nothing was left at '" + output_path + "')");
+        }
+        // 自检过了，才让它出现在 --output 这个名字上。
+        {
+            std::error_code rename_error;
+            std::filesystem::rename(partial_path, output_path, rename_error);
+            if (rename_error) {
+                std::error_code cleanup_error;
+                std::filesystem::remove(partial_path, cleanup_error);
+                return fail_with("cannot move '" + partial_path + "' onto '" + output_path + "': " +
+                            rename_error.message());
+            }
         }
 
         std::snprintf(buffer, sizeof(buffer),
