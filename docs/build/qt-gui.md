@@ -999,3 +999,109 @@ rc=1
 * **`--gizmo-probe` 不画 3D**：它只跑控件那三个鼠标处理函数（offscreen 下没有 RHI，视口本来就画不出来 ——
   那是票 14 的账）。所以「拖完之后画面跟着动」这件事**本票不证**（要重求值 + 上传，属于票 18/19 的闭环）。
 * `--profile` 默认 `none`（纯 FK/IK）：拾取与拖拽都用不到物理；给 `--profile stable` 也能跑，只是白花时间。
+
+---
+
+## 16. 会话相机（票 34）
+
+**Status:** 已实施；落地记录、逐条验收的原始输出与三条源码级反证见
+`.scratch/gui-motion-editing/issues/34-session-camera.md`。
+
+一句话：**「此刻该用哪台相机」在本仓只有一处实现** —— `src/gui/session_camera.{h,cpp}`。
+它把两件已经存在的东西合起来，自己一行采样、一行默认值都不写：
+
+| 输入 | 取谁 |
+|---|---|
+| 有相机轨 | `eval/motion_sampler.h` 的 `sample_camera(轨道, 帧)`（票 04 的**唯一**一份采样实现） |
+| 没有相机轨 | `viewport_default_camera(帧)`（票 14 的 VMD 相机键默认值，**唯一**一份） |
+
+### 16.1 为什么这不是洁癖
+
+票 16 的披露第 3 条（本文件 §15.8 第 2 条）登记过：拾取当时用 `viewport_default_camera()`、
+**不消费动作里的相机轨** ⇒ 带相机动作时「你点的地方」不是「你看见的地方」。票 18（关键帧编辑闭环）与
+票 19（GUI 里抓 IK）都要在视口里**指着看**去操作 —— 那不是精度问题，是**误导**。票 34 把两半接到
+同一台会话相机上：视口「画的那台」与拾取「算射线那台」是同一个函数在同一个帧上算出的同一个值。
+
+### 16.2 「会话持有当前相机」怎么落地（**按需算，不许存两份**）
+
+* **相机轨属场景**：`Scene::camera_keyframes`（`core/scene.h:585`）。`TimelineSession::open()` 把
+  `--motion` 的**相机段**搬进它，来源名记在 `camera_source_`（`"motion(<路径>)"`；空 = 这份动作里
+  一个相机键都没有）。另一条**也**叫 `camera_keyframes` 的轨是 `Motion::camera_keyframes`
+  （`core/scene.h:419`，模型动作那一份）—— 两条都要看清楚：MMD 的用法约定是**相机动作与模型动作是
+  两个文件**（ADR-0004 的补记），所以本会话的相机轨只能取**场景级**那一份。
+* **不存第二份**：`TimelineSession` 里没有 `camera_` 成员，`GizmoSession` 里也没有，帧缓存条目
+  （`TimelineSession::CacheEntry`）里**更没有相机字段**。三个消费者都是
+  `session_camera_at(轨道, 帧)` 现算一份（值语义）：
+  `TimelineSession::camera_at(frame)` / `build_viewport_scene()` / `GizmoSession::camera_view()`。
+* **也不缓存**：相机轨只有几个键，`sample_camera()` 是一次区间查找 —— 没有可坏的东西。于是票 15 的
+  「缓存只能是加速器」对会话相机**在结构上**成立，而且有一条会走的路：
+  `$MMDM_TIMELINE_CACHE_CORRUPT=off-by-one`（帧**数据**被换成前一帧）时会话相机**仍然**属于被请求的
+  那一帧（`tests/test_34_session_camera.py::NoSecondCameraCopyTest`）。
+* **跟着帧走**：`go_to()` 里相机与帧号走同一条路 —— 擦到第 5 帧与第 9 帧的相机**不同**，且各自
+  == `camera_dump` 在那一帧的输出；顺序播放与直接跳转在同一帧上逐位相同。
+
+### 16.3 命令（三条出口 + 一个独立生产者）
+
+```text
+> build\mmdm_gui.exe --timeline-dump out.json --model <pmx> --motion <带相机键的 vmd> \
+      --timeline-scrub 0,5,15,22,30 --camera-aspect 1.6
+> build\mmdm_gui.exe --viewport-dump vp.json --model <pmx> --motion <同一个 vmd> --frame 15 --viewport-size 1280x800
+> build\mmdm_gui.exe --gizmo-dump pick.json --model <pmx> --motion <同一个 vmd> --frame 15 \
+      --viewport-size 1280x800 --gizmo-op pick:640,400
+> build\mmdm.exe camera_dump --motion <同一个 vmd> --start 0 --end 30 --aspect 1.6 --output ref.jsonl
+```
+
+* `--camera-aspect <w/h>`（**新**，只属于时间轴模式）：会话相机**矩阵**用的 aspect（默认 `1.6f` =
+  1280/800，与票 14 的视口默认尺寸同一个数）。语义参数（`CameraParameters`）与它无关 —— 那是票 04
+  的硬边界（`--camera-aspect 0` ⇒ rc=2 点名，不静默夹取）。
+* 三条出口的 JSON 里都有 `camera_source` / `camera_from_track` / 相机矩阵 / `camera_matrix_sha256`。
+  `--gizmo-dump` 的相机语义对象里视野角的字段名仍是票 16 的 `fov_degrees`，另两条出口是 `fov`：
+  改别人的字段名不在本票边界内，测试按字段名各读各的。
+* `camera_matrix_sha256` = `view` 的 16 个 float32 + `projection` 的 16 个 float32（内存字节序）的 sha256。
+  「视口与拾取用的是同一台相机」这句话的字据就是它 —— 测试用 Python 从 dump 出来的矩阵**独立重算**一次。
+
+### 16.4 测试钉什么（`tests/test_34_session_camera.py`，22 个用例）
+
+| 用例类 | 钉什么 |
+|---|---|
+| `SessionCameraMatchesCameraDump` | 时间轴那半的 view/projection 与 `camera_dump --aspect` **逐位相同**（按 `struct.pack("<f")` 比字节）；矩阵指纹 == 它自己印出来的那两个矩阵的 sha256 |
+| `RealMmdProductSessionCameraTest` | 同一件事在**真实 MMD 产物** `.dsh/ground/collect2/cam-authored.vmd` 上（5 个键、文件里乱序 0,15,7,26,30）—— 现场整体不在 ⇒ skip（带全部候选），现场在而这份文件缺 ⇒ **红** |
+| `CameraAspectTest` | 换 aspect 只改矩阵、不改语义参数；`--camera-aspect 0` ⇒ rc=2 点名 |
+| `DefaultCameraFallbackTest` | 无相机轨 ⇒ `source == "vmd-key-defaults"`、语义参数逐位等于**独立写出的**票 14 默认值、日志里点名「一个相机键都没有」、且相机不跟着帧走（默认相机只跟 `frame` 字段） |
+| `ViewportEqualsPickingTest` | 视口 == 拾取（语义 + 两个矩阵 + 指纹）；两半都 == `camera_dump`；**拾取不许退回默认相机**（承重的那一条） |
+| `ViewportEqualsPickingWithoutTrackTest` | 没有相机轨时两半也一致（同一份默认相机） |
+| `CameraFollowsTheFrameTest` | 第 5 帧 != 第 9 帧且各自 == `camera_dump`；播放与擦洗在同一帧上逐位相同 |
+| `NoSecondCameraCopyTest` | 关缓存逐位相同（且真有缓存命中）；`off-by-one` 注入让帧数据变成前一帧时会话相机仍然是对的；同一帧问两次（第二次走缓存）相机相同 |
+| `ShellContractTest` | 票 13 的冒烟契约（`key widgets=13/13`、`menus=File,Edit,View,Help`）没被本票弄红 |
+
+**一个必须说的读法坑（实测）**：矩阵里的 **-0.0** 会被 `json::number` 印成 `-0`，而 Python 的
+`json` 把 `-0` 解析成 **int 0**（**符号没了**）。可是 float32 的 -0.0 与 +0.0 是**两个位模式**
+（`0x80000000` vs `0x00000000`），「逐位相同」必须带上符号 —— 所以测试里所有读 JSON 的地方都走
+`load_json_text()`（`json.loads(text, parse_int=float)`）。实测：`camera-only.vmd` 第 0 帧的
+`view[3]` 就是 -0.0，用默认解析时指纹重算给 `10813a69…` 而实现给 `2bcdd32b…`（差的正是这一个符号位）。
+
+### 16.5 反证（源码级，先红 -> 还原 + touch -> 重新构建 -> 绿）
+
+三条都**真的改掉了被测的那个数**（照 `docs/agents/test-disciplines.md` 最后一条：先问一句"这个改动
+真的会让被测的那个数变吗"）：① 拾取改用默认相机；② 视口改用默认相机（= 与拾取两台相机）；
+③ 会话相机永远用第 0 帧。失败用例名与三次原始输出见票面 §反证。附带一条：把视口改成"不消费相机轨"时，
+**票 14 既有的** `test_camera_matrices_match_the_camera_dump_export_path` 也当场红
+（`[1,0,0,0,0,1,0,-10,…] != [1,0,0,0,0,0.995004177,…]`）—— 那半的守卫不是本条新加的。
+
+### 16.6 记账 / 范围外（没做成什么）
+
+* **§15.8 第 2 条那句「拾取用票 14 的默认相机」现在过期了**（本票把它接上了）。本文件按"只许追加"的
+  边界**没有**回去改别人的 §15 —— 那句话由本节的这句注记认领。**要不要回改 §15.8 由 tech lead 裁决。**
+* **时间轴会话没有 `--camera`**：视口那半可以让 `--camera <vmd>` 覆盖动作里的相机轨，时间轴的会话
+  只有 `--motion` 一个动作槽。今天够用（相机轨属场景，来自 `--motion` 的相机段；而且没有任何一个
+  CLI 模式会同时给视口与拾取两个不同的相机来源），但将来若要"相机动作与模型动作分开喂"，就要给会话补
+  一个相机来源 —— 那时三条出口的 `camera_source` 必须一起改（它们是同一个字段）。
+* **GUI 里擦洗不会跟着换相机**：`Viewport` 渲染的是装配好的 `ViewportScene::matrices`（上传一次），
+  时间轴擦洗不重建场景 —— 那是票 18/19 的闭环（重求值 + 重新上传）。本票证到的是"会话相机**能**跟着
+  帧走"（`--timeline-dump` 逐帧），不是"GUI 画面跟着换相机"。
+* **`scene_edit_digest()` 不覆盖 `Scene::camera_keyframes`**（它覆盖的是 `ModelInstance::motion` 那一份
+  相机轨，见 `timeline.cpp` 的 `digest_motion`）。本票把场景那一份填上了，但**没有**动摘要的覆盖面：
+  动它会让票 15 记录里的摘要数值全部过期。登记为**范围声明**，不是"已被证明"。
+* 相机采样的两条已知限制照票 04 记账（欧拉合成次序 `Rx*Ry*Rz` 没有 MMD 渲染判据、插值曲线取右端点），
+  本票一个字节都没改它们 —— `sample_camera()` 是**被调用**的那一个。
+

@@ -24,6 +24,7 @@
 #include "core/scene.h"
 #include "eval/camera.h"
 #include "eval/math.h"
+#include "gui/session_camera.h"   // 票 34：会话相机（有相机轨用它、没有才退回默认值）的**唯一**实现
 
 #include <cstddef>
 #include <cstdint>
@@ -60,9 +61,13 @@ struct ViewportScene {
     int start_frame = 0;
     int frame = 0;
     float aspect = 1.6f;                    // 视口像素的宽/高（相机矩阵的唯一渲染细节）
+    // ---- 相机（票 34：**会话相机** —— gui/session_camera.h 是它的唯一实现）----
     CameraParameters camera;                // 票 04 的语义参数（导出契约那一套）
-    std::string camera_source;              // "motion" / "--camera" / "vmd-key-defaults"
-    CameraViewProjection matrices;          // 票 04 的语义参数→矩阵
+    std::string camera_source;              // "motion(<路径>)" / "camera(<路径>)" / "vmd-key-defaults"
+    bool camera_from_track = false;         // true = 这一帧真的来自相机轨；false = 没有轨道 ⇒ 默认相机
+    CameraViewProjection matrices;          // 票 04 的语义参数→矩阵（aspect = 上面那个）
+    // view+projection 的 sha256（票 34）：与 --gizmo-dump（拾取那一半）对账「是不是同一台相机」。
+    std::string camera_matrix_sha256;
     std::vector<ViewportInstanceData> instances;
     // 所有实例的顶点字节 + 索引字节的 sha256。**上传的那份数据**的指纹：dump 与渲染路径都印它。
     std::string fingerprint;
@@ -84,13 +89,9 @@ struct ViewportSceneRequest {
     std::string corrupt_vertex;             // $MMDM_VIEWPORT_CORRUPT_VERTEX（测试注入，见 .cpp）
 };
 
-// VMD 相机**键**的默认值 —— 一个键都没有时用它，并且**必须**在 camera_source / 日志里说出来
-//（sample_camera() 的注释明确要求调用方自己处理 has_keys == false，别把它当成默认相机）。
-// 数值出处 = nanoem 的相机键初始化（third_party/nanoem/vendor/nanoem/ext/document.c:549-556）：
-//   fov = 30, distance = -45, is_perspective_view = true, look_at.values[1] = 10。
-// 票 16：拾取的射线与视口用的是**同一个**默认相机 —— 提成公开函数，免得出现第二份默认值
-//（两份默认值必然漂，而"拾取看不见的东西"是最难查的一类假绿）。
-CameraParameters viewport_default_camera(FrameIndex frame);
+// 票 34：**默认相机**（viewport_default_camera）与「有相机轨就用轨道」这条选择现在同住
+// gui/session_camera.h —— 本文件只是它的一个消费者（--viewport-dump / 渲染路径都用同一份）。
+// 视口与拾取（gui/gizmo_session.h）因此不可能拿到两台不同的相机。
 
 // 求值一帧、蒙皮两个实例、算好相机与实例矩阵，产出「要上传的那份数据」。
 // 失败（读模型/动作失败、蒙皮结果不齐、实例规格坏、注入规格坏…）时 ok=false 且 error 点名。

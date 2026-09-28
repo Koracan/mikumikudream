@@ -11,11 +11,18 @@
 // 指纹逐位相同（gizmo_transform_sha256）。控件那一侧只做一件事：把像素喂进来。
 //
 // 会话自己**不写**编辑数据：拖拽的结果交给 gui/edit_seam.h 的唯一写回缝（算子）。
+//
+// ★ 票 34：拾取用的相机 = **会话相机** ★（不是"默认相机"）
+//   票 16 的披露第 3 条登记过：那时拾取用的是 viewport_default_camera()，**不消费动作里的相机轨**
+//   ⇒ 带相机动作时「点的地方」不是「你看见的地方」。本票把它接上：相机来自
+//   gui/session_camera.h 的**同一份**实现（场景相机轨 + 本会话的帧），视口（gui/viewport_scene.h）
+//   用的是它、拾取用的是它 —— 而且本类**不存**这份相机（camera() 每次现算），因为帧号会变。
 #pragma once
 
 #include "gui/edit_seam.h"
 #include "gui/gizmo.h"
 #include "gui/selection.h"
+#include "gui/session_camera.h"   // 票 34：会话相机（拾取与视口共用同一台）的**唯一**实现
 #include "gui/timeline.h"      // TimelineSession（装载 + 逐帧求值 + 蒙皮，票 15 的实现，本票复用）
 
 #include <cstddef>
@@ -125,7 +132,15 @@ struct GizmoRun {
     int width = 0, height = 0;
     float aspect = 1.6f;
     float radius = kBonePickRadius;
-    CameraParameters camera;             // 这一跑用的相机（与视口同一份默认相机）
+    // ★ 票 34：拾取用的**会话相机** ★ —— 与视口（gui/viewport_scene.h）用的是**同一台**：
+    // 由「场景相机轨（Scene::camera_keyframes，装载时来自 --motion 的相机段）+ 这一跑的帧」决定，
+    // 唯一实现在 gui/session_camera.h（有轨道用 sample_camera，没有才退回 viewport_default_camera）。
+    // 它**按需算**（camera() 每次现算一份），本结构里不留第二份 —— 见 GizmoSession::camera()。
+    CameraParameters camera;
+    std::string camera_source;           // "motion(<路径>)" / "vmd-key-defaults"（"读到"还是"没读到"，说清楚）
+    bool camera_from_track = false;
+    CameraViewProjection camera_matrices;   // 这一跑 aspect 下的 view/projection（与视口对账的那两个矩阵）
+    std::string camera_matrix_sha256;       // 上面那两个矩阵的 sha256（"是不是同一台相机"的一句话指纹）
     // 编辑数据的只读摘要（gui/timeline.h 的 scene_edit_digest）：整串 op 之前 / 之后各一次。
     // 票面第 4 条的守卫就是这三行：**变了 ⇒ 只能是因为算子跑过**（绕过去改 ⇒ 红）。
     std::string edit_before_sha256, edit_after_sha256;
@@ -148,7 +163,11 @@ public:
     const std::vector<std::string> &log() const { return log_; }
     const TimelineRun &meta() const { return timeline_.meta(); }   // 装载/帧范围的如实回显
     const Scene &scene() const { return timeline_.scene(); }
-    const CameraParameters &camera() const { return camera_; }
+    // ★ 票 34：会话相机**按需算**（场景相机轨 + 本会话的帧）★ 返回**值**、不是引用：
+    // 存下来就是第二份相机，而帧号一变它就过期（票面：不许存两份相机）。见 gui/session_camera.h。
+    CameraParameters camera() const;
+    std::string camera_source() const;
+    bool camera_from_track() const;
 
     // ★ 三条唯一的鼠标入口（控件与无头都走它们）★
     //   press   —— 先拾取像素下的骨（票面第 1 条），再按**已备好的手柄**开始拖拽（没备手柄 = 只是拾取）
@@ -173,13 +192,16 @@ public:
 private:
     bool ensure_frame(std::string *error);
     bool pixel_ray(float px, float py, Ray *out, std::string *error) const;
+    SessionCamera camera_view() const;          // 上面三个 accessor 的唯一实现（票 34）
+    float viewport_aspect() const { return static_cast<float>(request_.width) / static_cast<float>(request_.height); }
     GizmoOpResult prepare_result(const char *kind, int index) const;
     void note(const std::string &line);
 
     GizmoSessionRequest request_;
     TimelineSession timeline_;
-    CameraParameters camera_;
-    Vec3 view_forward_;
+    // 票 34：**没有** camera_ / view_forward_ 成员 —— 相机是按需算的（camera_view()），
+    // 存下来的那份会随帧号过期（"两份必然漂"）。view_forward 同理（drag_request_ 里那一份是
+    // 一次拖拽的**输入快照**，不是"当前相机"）。
     std::vector<std::string> log_;
     int evaluated_frame_ = -1;
     BoneSelection selection_;

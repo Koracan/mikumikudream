@@ -340,9 +340,21 @@ class PickTest(unittest.TestCase):
             worst_d = max(worst_d, max(abs(direction[i] - op["ray"]["direction"][i]) for i in range(3)))
         self.assertLess(worst_o, 1e-5, "射线起点与独立反解不符（最大偏差 %g）" % worst_o)
         self.assertLess(worst_d, 1e-5, "射线方向与独立反解不符（最大偏差 %g）" % worst_d)
-        # 相机也必须是同一份（票 14 的默认相机）
+        # 相机也必须是同一份。票 34 起这一份是**会话相机**（gui/session_camera.h 的唯一实现）：
+        # 有相机轨就取该帧、没有才退回默认相机；拾取与视口用的是**同一个函数**。
+        # 本用例两路都没给 --motion ⇒ 两边都退回同一份默认相机，所以下面比的是「两半用的是同一台
+        # 相机」，而**不是**「默认相机的数值」（票 14 的数值判据在 test_14 里，那里用的是带相机轨的
+        # chain-hang.vmd）。票 34 之前这里比的确实是"默认相机"：pick 那半**不消费相机轨**
+        # （票 16 的披露第 3 条），所以那时也只能比默认相机。
         self.assertEqual(self.dump["camera"]["eye"], self.vp["camera"]["eye"])
         self.assertEqual(self.dump["camera"]["look_at"], self.vp["camera"]["look_at"])
+        # 相机**来源**也要一致（票 34 的字段）：没有相机轨时两边都必须说 "vmd-key-defaults"
+        # —— 「没读到相机」不许被说成「读到了默认相机」（票 14 §13.7 的同一条记账）。
+        self.assertEqual(self.dump["camera_source"], "vmd-key-defaults")
+        self.assertEqual(self.dump["camera_source"], self.vp["camera_source"])
+        self.assertFalse(self.dump["camera_from_track"])
+        self.assertEqual(self.dump["camera_matrix_sha256"], self.vp["camera_matrix_sha256"],
+                         "拾取与视口报的相机矩阵指纹不同 ⇒ 它们不是同一台相机（票 34 第 3 条）")
 
     def test_every_candidate_and_the_decision_match_an_independent_recomputation(self):
         """判定规则（两条判据的并集 + 最小 t + 平局规则）在 Python 里独立重算一遍。"""

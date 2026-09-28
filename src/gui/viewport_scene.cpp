@@ -5,7 +5,8 @@
 // eval/camera（camera_view_projection）。这里只做：装载 → 逐帧求值 → 交错顶点 → 打指纹 → 写 JSON。
 #include "gui/viewport_scene.h"
 
-#include "eval/motion_sampler.h"
+// 票 34：相机采样（sample_camera）不再由本文件直接调 —— 它藏在 gui/session_camera.h 的唯一
+// 实现里（连同默认相机）。本文件只消费「会话相机」这一份结论。
 #include "eval/skeleton_evaluator.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
@@ -171,20 +172,8 @@ std::string sha256_of_instance_indices(const ViewportScene &scene) {
 
 }  // namespace
 
-// VMD 相机**键**的默认值（数值出处与"为什么必须说出来"写在 viewport_scene.h）。
-// 票 16：视口的相机与拾取的相机取的是**同一个**函数 —— 默认值只有这一份。
-CameraParameters viewport_default_camera(FrameIndex frame) {
-    CameraParameters camera;
-    camera.frame = frame;
-    camera.look_at = Vec3{0.0f, 10.0f, 0.0f};
-    camera.angle = Vec3{0.0f, 0.0f, 0.0f};
-    camera.distance = -45.0f;
-    camera.fov_degrees = 30.0f;
-    camera.perspective = true;
-    camera.eye = camera_eye(camera.look_at, camera.angle, camera.distance);
-    return camera;
-}
-
+// 票 34：viewport_default_camera() 搬到了 gui/session_camera.cpp（它现在与「有轨道就用轨道」那条
+// 选择住在一起，名字与数值一个字没变）—— 本文件是它的消费者，不是它的第二个家。
 std::string viewport_scene_fingerprint(const ViewportScene &scene) {
     Sha256 hash;
     for (const ViewportInstanceData &data : scene.instances) {
@@ -380,21 +369,24 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         scene.instances.push_back(std::move(data));
     }
 
-    // ---- 相机（票 04 的语义参数 → 矩阵，唯一一份）----
-    const SampledCamera sampled = sample_camera(camera_motion.camera_keyframes,
-                                                static_cast<FrameIndex>(request.frame));
-    if (sampled.has_keys) {
-        scene.camera = sampled.camera;
-    } else {
-        scene.camera = viewport_default_camera(static_cast<FrameIndex>(request.frame));
-        scene.camera_source = "vmd-key-defaults";
+    // ---- 相机：★ 会话相机（票 34）★ 唯一的实现是 gui/session_camera.h 的 session_camera_at() ----
+    // 它内部就是票 04 的那一份采样（sample_camera）+ 那一份默认值（viewport_default_camera）：
+    // 本文件不另算一份、不另写一个默认值 —— 拾取（gui/gizmo_session.h）走的是**同一个**函数，
+    // 所以「视口看到的」与「拾取算的」不可能是两台相机。
+    const SessionCamera session_camera =
+        session_camera_at(camera_motion.camera_keyframes, camera_source,
+                          static_cast<FrameIndex>(request.frame));
+    scene.camera = session_camera.camera;
+    scene.camera_source = session_camera.source;
+    scene.camera_from_track = session_camera.from_track;
+    if (!session_camera.from_track) {
         scene.log.push_back("[WARN] viewport: 这份动作里**一个相机键都没有**，视口用 VMD 相机**键的默认值**"
                             "（nanoem document.c:549-556：look_at=(0,10,0) angle=0 distance=-45 fov=30 "
                             "perspective=true）。这不是「读到了默认相机」，是「没读到相机」——"
                             "camera_source 字段与这行都在说这件事。");
     }
-    if (sampled.has_keys) scene.camera_source = camera_source;
     scene.matrices = camera_view_projection(scene.camera, scene.aspect);
+    scene.camera_matrix_sha256 = session_camera_matrix_sha256(scene.camera, scene.aspect);
 
     // ---- 指纹：**上传的那份字节**的 sha256（渲染路径上传后会调**同一个**函数再算一次）----
     scene.fingerprint = viewport_scene_fingerprint(scene);
@@ -406,13 +398,16 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                         std::to_string(request.start_frame) + ".." + std::to_string(request.frame) +
                         ", skin=SkeletonEvaluator::skin (read " + std::to_string(load_stats.total_ms()) +
                         " ms)");
-    scene.log.push_back("[INFO] viewport: camera source=" + scene.camera_source + " frame=" +
+    scene.log.push_back("[INFO] viewport: camera source=" + scene.camera_source + " from_track=" +
+                        (scene.camera_from_track ? "true" : "false") + " frame=" +
                         std::to_string(scene.camera.frame) + " look_at=" + jvec3(scene.camera.look_at) +
                         " angle=" + jvec3(scene.camera.angle) + " distance=" +
                         json::number(scene.camera.distance) + " fov=" +
                         json::number(scene.camera.fov_degrees) + " perspective=" +
                         (scene.camera.perspective ? "true" : "false") + " eye=" + jvec3(scene.camera.eye) +
-                        " aspect=" + json::number(scene.aspect));
+                        " aspect=" + json::number(scene.aspect) +
+                        " camera_matrix_sha256=" + scene.camera_matrix_sha256 +
+                        "（票 34：视口与拾取用的是同一台会话相机；这个指纹是与拾取对账用的）");
     scene.log.push_back(std::string("[INFO] viewport: vertex format=") + kViewportVertexFormat +
                         " stride=" + std::to_string(kViewportVertexStride) + " bytes, vertices " +
                         std::to_string(scene.vertex_bytes / sizeof(float) / kViewportVertexFloats) +
@@ -439,6 +434,8 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
     out += "  \"instance_count\": " + json::integer(static_cast<long long>(scene.instances.size())) +
            ",\n";
     out += "  \"camera_source\": " + json::quote(scene.camera_source) + ",\n";
+    out += "  \"camera_from_track\": " + std::string(scene.camera_from_track ? "true" : "false") + ",\n";
+    out += "  \"camera_matrix_sha256\": " + json::quote(scene.camera_matrix_sha256) + ",\n";
     out += "  \"camera\": {";
     out += "\"frame\": " + json::integer(scene.camera.frame);
     out += ", \"look_at\": " + jvec3(scene.camera.look_at);
