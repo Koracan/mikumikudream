@@ -214,6 +214,12 @@ def deploy_saba_source(log=print):
     log("[INFO] saba 源码已部署：%s（revision %s，来自 %s）" % (dest, SABA_REV, upstream))
 
 
+def deploy(log=print):
+    """只重新部署配方（改过 tools/saba_harness/** 之后跑这条；不 clone、不编译）。"""
+    deploy_recipe(log=log)
+    return verify()
+
+
 def fetch(log=print):
     root = vendor_root()
     os.makedirs(root, exist_ok=True)
@@ -260,7 +266,8 @@ def problems():
     if not clones and not explicit:
         tried = "; ".join("%s=%s" % (label, path) for label, path in upstream_candidates())
         print("[INFO] 没有上游 clone（找过：%s）⇒ 只做第一层校验（REVISION.txt + 部署==配方）" % tried)
-        print("[INFO] 要连源码字节一起核：%s（或用 $%s 指一个已有的干净 clone）" % (hint, SABA_UPSTREAM_ENV))
+        print("[INFO] 要连源码字节一起核，需要一份只读上游 clone：把 $%s 指过去，或跑 --fetch" % SABA_UPSTREAM_ENV)
+        print("[INFO] 取回命令：%s" % hint)
     for label, path in clones:
         head = git_head(path)
         if head != SABA_REV:
@@ -276,7 +283,8 @@ def problems():
     if not os.path.isfile(os.path.join(harness_dir(), "compare_bone_dumps.py")):
         bad.append("比较器不在：%s" % os.path.join(harness_dir(), "compare_bone_dumps.py"))
     for name, want, got in recipe_drift():
-        bad.append("部署的 harness 与仓库配方不一致：%s（配方 %s / 部署 %s）—— 改一边必须改另一边"
+        bad.append("部署的 harness 与仓库配方不一致：%s（配方 %s / 部署 %s）—— 改了一边必须重新部署"
+                   "（修法：<python> tools/verify_saba_harness.py --deploy）"
                    % (name, (want or "缺")[:12], (got or "缺")[:12]))
     return bad
 
@@ -311,10 +319,14 @@ def status():
 def main(argv=None):
     ap = argparse.ArgumentParser(description="saba oracle harness: pin / fetch / verify")
     ap.add_argument("--fetch", action="store_true", help="取回上游 + 部署配方 + 重建 + 校验")
+    ap.add_argument("--deploy", action="store_true",
+                    help="只重新部署配方（改过 tools/saba_harness/** 之后用）")
     ap.add_argument("--status", action="store_true", help="只打印状态（rc 永远 0）")
     args = ap.parse_args(argv)
     if args.status:
         return status()
+    if args.deploy:
+        return deploy()
     if args.fetch:
         try:
             return fetch()
