@@ -199,7 +199,18 @@ mmdm.execute_operator("no_such_operator")
 """)
         p = run_mmdm("-b", "--python", script)
         self.assertNotEqual(p.returncode, 0)
-        self.assertIn("KeyError", p.stderr)
+        # 票 27（tech lead 裁决）：老的 pin 是「stderr 里有 "KeyError" 子串」—— 那等于让 Python 的
+        # **基类名**决定我们公共 API 的名字（用户脚本的 traceback 里出现的是 mmdm.*Error）。
+        # 它退场了，换成更严的一条：点出**我们的**拒绝类型那一行，并且与 CLI 同码。
+        refusal_lines = [line for line in p.stderr.splitlines() if line.startswith("mmdm.")]
+        self.assertEqual(
+            refusal_lines, ["mmdm.UnknownOperatorError: [FAIL] unknown operator: no_such_operator"],
+            "Python 侧必须点出我们命名的拒绝类型（不是通用的 KeyError）且文本与 CLI 相同：" + p.stderr)
+        cli = run_mmdm("no_such_operator")
+        self.assertEqual(cli.returncode, 2, "CLI 对未知算子的拒绝码变了：" + cli.stdout + cli.stderr)
+        self.assertEqual(p.returncode, cli.returncode,
+                         "同一个拒绝在两条前端上必须同码（票 27）：Python=%d CLI=%d"
+                         % (p.returncode, cli.returncode))
 
     def test_failed_operator_raises_runtime_error_with_result(self):
         # 非法参数让算子返回 ok=false（而不是参数校验异常）-> 按约定抛 RuntimeError，result 挂在异常上。

@@ -43,14 +43,15 @@ namespace {
 // mmdm -b --python 这个进程也以 N 结束（见 uncaught_refusal_exit_code）：
 //
 //   mmdm.FlagScopeError          (RuntimeError)  rc=2  票 06：算子声明它不接受这个 flag 组合
-//   mmdm.InvalidParamsKeyError   (KeyError)      rc=2  票 27：参数表校验没过（validate_params）
-//   mmdm.UnknownOperatorKeyError (KeyError)      rc=2  票 27：注册表里没有这个名字
+//   mmdm.InvalidParamsError   (KeyError)      rc=2  票 27：参数表校验没过（validate_params）
+//   mmdm.UnknownOperatorError (KeyError)      rc=2  票 27：注册表里没有这个名字
 //
-// 后两个的基类是 **KeyError**（不是票 06 那样的 RuntimeError），因为改前它们抛的就是 KeyError：
-// 既有脚本的 except KeyError 与 tests/test_01_cli.py 里 "KeyError" 那个子串断言都得照旧成立
-// （类型名里保留 KeyError 正是为了后者 —— 名字也是兼容面）。它们**不**同时继承 RuntimeError：
-// 那会让"参数写错了"被 except RuntimeError 顺手接住，是改前没有的行为（票 06 的 RuntimeError
-// 基类要解决的是另一件事：算子执行失败与 flag 越界原本同族）。
+// 后两个的基类是 **KeyError**（不是票 06 那样的 RuntimeError）—— 这是**兼容**：改前它们抛的就是
+// KeyError，既有脚本的 except KeyError 不许被打破。但**名字才是契约**：用户脚本的 traceback 里
+// 出现的是 mmdm.InvalidParamsError / mmdm.UnknownOperatorError（ADR-0007：算子就是 API），
+// 名字描述**问题**，不描述 Python 的基类（tech lead 裁决 2026-09：测试不许再拿基类名当契约）。
+// 它们**不**同时继承 RuntimeError：那会让"参数写错了"被 except RuntimeError 顺手接住，是改前没有的
+// 行为（票 06 的 RuntimeError 基类要解决的是另一件事：算子执行失败与 flag 越界原本同族）。
 //
 // exit_code 是**类属性**（不是 raise 时挂在实例上的标记）：判"未捕获的拒绝该给几"问的是**异常的
 // 种类**，不是某次 raise 的记账。__str__ 只做一件事 —— 返回裸文本：KeyError 的默认 __str__ 是
@@ -74,9 +75,9 @@ const char kModuleDoc[] =
     "  dict; uncaught, they also exit the batch process with that code:\n"
     "    FlagScopeError          (RuntimeError) the operator does NOT accept this\n"
     "                            flag combination (rc=2; core/flag_scope.h)\n"
-    "    InvalidParamsKeyError   (KeyError)     validate_params refused the call\n"
+    "    InvalidParamsError   (KeyError)     validate_params refused the call\n"
     "                            (unknown --param / missing required one; rc=2)\n"
-    "    UnknownOperatorKeyError (KeyError)     no operator has that name (rc=2)\n"
+    "    UnknownOperatorError (KeyError)     no operator has that name (rc=2)\n"
     "invoke_operator(name, **params) -> dict\n"
     "  Reserved for interactive contexts (ADR-0007); not available headless.\n";
 
@@ -86,7 +87,7 @@ const char kModuleDoc[] =
 //     (0 given)"），而 KeyError 的默认 __str__ 是 repr(args[0])（带引号），与"文本和 CLI 逐字节
 //     相同"直接冲突。__str__ 只做一件事：返回裸文本。
 //   * exit_code 是**类属性** —— 判"未捕获的拒绝该给几"问的是异常的种类（见 refusal_exit_code）。
-// 名字/基类的理由见上面那段注释（兼容面：except KeyError 与既有的 "KeyError" 子串断言）。
+// 名字与基类的理由见上面那段注释：基类 KeyError 是**兼容**，名字（mmdm.*Error）才是**契约**。
 const char kRefusalTypes[] =
     "class FlagScopeError(RuntimeError):\n"
     "    \"\"\"The operator does NOT accept this flag combination (ticket 06).\"\"\"\n"
@@ -97,8 +98,11 @@ const char kRefusalTypes[] =
     "        return str(self.args[0]) if self.args else ''\n"
     "\n"
     "\n"
-    "class InvalidParamsKeyError(KeyError):\n"
-    "    \"\"\"validate_params refused the call (ticket 27): unknown --param or missing required.\"\"\"\n"
+    "class InvalidParamsError(KeyError):\n"
+    "    \"\"\"validate_params refused the call (ticket 27): unknown --param or missing required.\n"
+    "\n"
+    "    The KeyError base is backwards compatibility; the name is the contract.\n"
+    "    \"\"\"\n"
     "\n"
     "    exit_code = 2\n"
     "\n"
@@ -106,8 +110,8 @@ const char kRefusalTypes[] =
     "        return str(self.args[0]) if self.args else ''\n"
     "\n"
     "\n"
-    "class UnknownOperatorKeyError(KeyError):\n"
-    "    \"\"\"No operator has that name (ticket 27).\"\"\"\n"
+    "class UnknownOperatorError(KeyError):\n"
+    "    \"\"\"No operator has that name (ticket 27). KeyError base = compatibility.\"\"\"\n"
     "\n"
     "    exit_code = 2\n"
     "\n"
@@ -346,8 +350,8 @@ PyObject* PyInit_mmdm() {
     }
     Py_DECREF(defined);
     g_flag_scope_error = PyObject_GetAttrString(module, "FlagScopeError");
-    g_invalid_params_error = PyObject_GetAttrString(module, "InvalidParamsKeyError");
-    g_unknown_operator_error = PyObject_GetAttrString(module, "UnknownOperatorKeyError");
+    g_invalid_params_error = PyObject_GetAttrString(module, "InvalidParamsError");
+    g_unknown_operator_error = PyObject_GetAttrString(module, "UnknownOperatorError");
     if (g_flag_scope_error != nullptr && g_invalid_params_error != nullptr &&
         g_unknown_operator_error != nullptr) {
         g_refusal_types = PyTuple_Pack(3, g_flag_scope_error, g_invalid_params_error, g_unknown_operator_error);

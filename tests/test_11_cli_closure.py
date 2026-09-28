@@ -339,8 +339,9 @@ class DisclosedInvalidParamsAsymmetryTest(unittest.TestCase):
     exit_code（KeyError 上既没有那个属性，也没有"与 CLI 同码"的机制）。**文本是同一句**，码不是。
     票 11 当时的边界是"一个字节都不许改 src/**"，所以把现状钉住，并写明"哪天有人把两边对齐，
     这条用例会红"。票 27 就是那次对齐：参数表校验与未知算子各自有了带 exit_code 的异常类型
-    （mmdm.InvalidParamsKeyError / mmdm.UnknownOperatorKeyError，KeyError 的子类，exit_code = 2 =
-    CLI 的 rc），未捕获时进程退出码就是那个码，str(exc) 与 CLI 的 [FAIL] 行逐字节相同
+    （mmdm.InvalidParamsError / mmdm.UnknownOperatorError，基类仍是 KeyError 只是为了兼容既有
+    except KeyError，名字才是契约；exit_code = 2 = CLI 的 rc），未捕获时进程退出码就是那个码，
+    str(exc) 与 CLI 的 [FAIL] 行逐字节相同
     （见 src/cli/embedded_python.cpp；细则用例在 tests/test_27_invalid_params_exit_code.py）。
 
     这条用例改完之前的"先红"原始输出留在票 27 的报告里（AssertionError: 2 != 1）——
@@ -357,11 +358,11 @@ class DisclosedInvalidParamsAsymmetryTest(unittest.TestCase):
         caught = run_python_front_raw("invalid_params_caught",
             "try:\n"
             "    mmdm.execute_operator('fk_to_ik', chain=%r, end=%r, bindings=%r)\n" % (CHAIN, END, bindings)
-            + "except mmdm.InvalidParamsKeyError as exc:\n"
+            + "except mmdm.InvalidParamsError as exc:\n"
             "    print('[driver] exit_code=%d' % exc.exit_code)\n"
             "    print('[driver] str=%s' % exc)\n"
             "else:\n"
-            "    raise SystemExit('expected mmdm.InvalidParamsKeyError')\n")
+            "    raise SystemExit('expected mmdm.InvalidParamsError')\n")
         self.assertEqual(caught.returncode, 0, caught.stdout + caught.stderr)
         self.assertEqual(text_after(caught.stdout, "[driver] exit_code="), str(cli.returncode),
                          "Python 的 exit_code 必须与 CLI 的 rc 是同一个数（票 27 对齐的就是这一条）")

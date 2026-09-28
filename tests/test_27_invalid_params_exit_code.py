@@ -13,13 +13,14 @@
 改后：三种拒绝共用一条机制 —— 判定与文本来自唯一入口 src/operators/registry.cpp，
 码来自 src/cli/embedded_python.cpp 里的拒绝类（exit_code = CLI 的 rc）：
     mmdm.FlagScopeError          (RuntimeError)  rc=2  票 06
-    mmdm.InvalidParamsKeyError   (KeyError)      rc=2  票 27
-    mmdm.UnknownOperatorKeyError (KeyError)      rc=2  票 27
+    mmdm.InvalidParamsError   (KeyError)      rc=2  票 27
+    mmdm.UnknownOperatorError (KeyError)      rc=2  票 27
 
 本文件钉五件事：
   ① Python 侧的表达：三种拒绝都带 exit_code（**类属性**）、str(exc) 是裸文本（没有 KeyError 的
-     引号）、result 是同一个 ok=false 形状；两个新类型是 **KeyError 的子类**（既有脚本的
-     except KeyError 不许被打破，tests/test_01_cli.py 也钉着 "KeyError" 这个子串）；
+     引号）、result 是同一个 ok=false 形状；两个新类型的**名字**就是公共 API
+     （mmdm.InvalidParamsError / mmdm.UnknownOperatorError —— 用户脚本的 traceback 里出现的是它），
+     **基类仍是 KeyError**（兼容既有脚本的 except KeyError）：名字描述问题，不描述基类；
   ② **双前端**：CLI 的 rc 与 Python 的 exit_code 是同一个数，CLI 的 [FAIL] 行与 str(exc) 逐字节相同；
   ③ **未捕获 ⇒ 进程同码**（= CLI 的 rc，不是 Python 通用的 1）；捕获住之后进程码由脚本决定；
      catch 住拒绝再崩在别处 / 无关的 ValueError 仍然是 1 —— 反向的混淆同样不许；
@@ -139,7 +140,7 @@ def case_refusals():
             call="mmdm.execute_operator('fk_to_ik', chain=%r, end=%r, bindings=%r)"
                  % (CHAIN, END, bindings_py),
             cli_line="[FAIL] operator 'fk_to_ik' requires --model",
-            exception="InvalidParamsKeyError",
+            exception="InvalidParamsError",
             products=[bindings_cli, bindings_py],
         ),
         dict(
@@ -148,7 +149,7 @@ def case_refusals():
             script="invalid_param",
             call="mmdm.execute_operator('version', bogus='1')",
             cli_line="[FAIL] operator 'version' has no parameter --bogus",
-            exception="InvalidParamsKeyError",
+            exception="InvalidParamsError",
             products=[],
         ),
         dict(
@@ -157,7 +158,7 @@ def case_refusals():
             script="unknown_op",
             call="mmdm.execute_operator('no_such_operator_at_all')",
             cli_line="[FAIL] unknown operator: no_such_operator_at_all",
-            exception="UnknownOperatorKeyError",
+            exception="UnknownOperatorError",
             products=[],
         ),
     )
@@ -178,8 +179,8 @@ class PythonRefusalExpressionTest(unittest.TestCase):
                          "exit_code 必须是**类属性**（判据是异常的种类，不是 raise 时的记账）")
         self.assertEqual(fields["RESULT_OK"][0], "False", "拒绝必须是 ok=false")
         self.assertIn("KeyError", fields["BASES"][0],
-                      "必须是 KeyError 的子类：既有脚本的 except KeyError 与 tests/test_01_cli.py "
-                      "的 \"KeyError\" 子串断言不许被打破")
+                      "基类必须仍是 KeyError（兼容既有脚本的 except KeyError）；但名字（EXC 那行）"
+                      "必须是我们的拒绝类型 —— 名字描述问题，基类只是兼容")
         line = fields["TEXT"][0]
         self.assertTrue(line.startswith("[FAIL] "),
                         "拒绝文本必须是裸文本（KeyError 的默认 __str__ 会带引号）：%r" % line)
@@ -197,15 +198,15 @@ class PythonRefusalExpressionTest(unittest.TestCase):
         """类型层面的结构：两个新类型的基类与 exit_code（不靠调用算子，只读模块）。"""
         script = write_text(os.path.join(TMP, "refusal_types.py"), (
             "import mmdm\n"
-            "for name in ('InvalidParamsKeyError', 'UnknownOperatorKeyError'):\n"
+            "for name in ('InvalidParamsError', 'UnknownOperatorError'):\n"
             "    cls = getattr(mmdm, name)\n"
             "    print('TYPE', name, cls.exit_code, 'KeyError' in [b.__name__ for b in cls.__mro__])\n"
             "print('TYPE FlagScopeError', mmdm.FlagScopeError.exit_code,\n"
             "      'RuntimeError' in [b.__name__ for b in mmdm.FlagScopeError.__mro__])\n"))
         proc = run_mmdm("-b", "--python", script)
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertIn("TYPE InvalidParamsKeyError 2 True", proc.stdout, text_of(proc))
-        self.assertIn("TYPE UnknownOperatorKeyError 2 True", proc.stdout, text_of(proc))
+        self.assertIn("TYPE InvalidParamsError 2 True", proc.stdout, text_of(proc))
+        self.assertIn("TYPE UnknownOperatorError 2 True", proc.stdout, text_of(proc))
         self.assertIn("TYPE FlagScopeError 2 True", proc.stdout,
                       "票 06 的 FlagScopeError 必须仍是 RuntimeError 子类 + exit_code=2")
 
@@ -254,7 +255,8 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
                                  % (case["name"], cli.returncode, proc.returncode, text_of(proc)))
                 self.assertIn(case["cli_line"], proc.stderr,
                               "traceback 里必须有与 CLI 逐字相同的那一行：\n%s" % proc.stderr)
-                self.assertIn(case["exception"], proc.stderr, text_of(proc))
+                self.assertIn("mmdm." + case["exception"], proc.stderr,
+                              "traceback 里必须点出**我们的**拒绝类型（模块限定的名字）：\n" + proc.stderr)
                 for product in case["products"]:
                     self.assertFalse(os.path.exists(product),
                                      "被拒绝的运行留下了产物：%s" % product)
@@ -268,7 +270,7 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
         case = case_refusals()[0]
         proc = run_raw("catch_then_crash.py",
                        "try:\n    " + case["call"] + "\n"
-                       "except mmdm.InvalidParamsKeyError:\n    pass\n"
+                       "except mmdm.InvalidParamsError:\n    pass\n"
                        "raise ValueError('a different failure after catching the refusal')\n")
         self.assertEqual(proc.returncode, 1,
                          "catch 住拒绝之后再崩在别处必须还是 1（反向的混淆同样不许）：\n" + text_of(proc))
@@ -278,7 +280,7 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
         case = case_refusals()[0]
         proc = run_raw("caught.py",
                        "try:\n    " + case["call"] + "\n"
-                       "except mmdm.InvalidParamsKeyError as exc:\n"
+                       "except mmdm.InvalidParamsError as exc:\n"
                        "    print('[probe] caught exit_code=%s' % exc.exit_code)\n")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertIn("[probe] caught exit_code=2", proc.stdout)
@@ -352,8 +354,9 @@ class StructureTest(unittest.TestCase):
                        "raise_refusal(g_invalid_params_error, name, result);",
                        "raise_refusal(g_flag_scope_error, name, result);"):
             self.assertIn(needle, text, "三种拒绝必须是同一条表达：%s" % needle)
-        for name in ("class FlagScopeError(RuntimeError):", "class InvalidParamsKeyError(KeyError):",
-                     "class UnknownOperatorKeyError(KeyError):"):
+        # 基类 KeyError 是**兼容**（老行为就是 KeyError），名字才是契约（见票 27 的裁决）。
+        for name in ("class FlagScopeError(RuntimeError):", "class InvalidParamsError(KeyError):",
+                     "class UnknownOperatorError(KeyError):"):
             self.assertIn(name, text, "拒绝类的定义必须在嵌入 Python 前端里：%s" % name)
         self.assertEqual(text.count("exit_code = 2"), 3, "三种拒绝的码必须是同一个数（rc=2）")
 

@@ -69,7 +69,7 @@
 | 1 | src/operators/registry.cpp | 未知算子也由**唯一入口**填 out.log = {[FAIL] ...} 与 problem（改前两条前端各拼一份，一致靠巧合） |
 | 2 | src/operators/registry.h | 把"**拒绝 = rc 2 只有一份定义**（三种状态）"写进 RunStatus 的注释：换前端不许换码 |
 | 3 | src/cli/main.cpp | UnknownOperator 分支只翻译入口那行文本 + rc=2（不再自己拼文本）；注释里注明 Python 侧取同一个数 |
-| 4 | src/cli/embedded_python.cpp | 三个拒绝类（都是 CLI rc 的**等价表达**）：FlagScopeError(RuntimeError) 票 06、InvalidParamsKeyError(KeyError) 票 27、UnknownOperatorKeyError(KeyError) 票 27；每种都是 exit_code = 2（**类属性**）+ __str__ 返回裸文本 + .result 同一个 ok=false 形状 |
+| 4 | src/cli/embedded_python.cpp | 三个拒绝类（都是 CLI rc 的**等价表达**）：FlagScopeError(RuntimeError) 票 06、InvalidParamsError(KeyError) 票 27、UnknownOperatorError(KeyError) 票 27（基类 KeyError 是兼容，名字才是契约）；每种都是 exit_code = 2（**类属性**）+ __str__ 返回裸文本 + .result 同一个 ok=false 形状 |
 | 5 | src/cli/embedded_python.cpp | raise_refusal(type, name, result) 一条表达；refusal_exit_code(exc) / uncaught_refusal_exit_code() 的判据是**最后那个未捕获异常的种类**（PyObject_IsInstance(exc, g_refusal_types) 之后再读它的 exit_code），不是 raise 时记的标记 |
 
 为什么基类是 **KeyError**（票 06 那条是 RuntimeError）：改前抛的就是 KeyError，既有脚本的
@@ -91,10 +91,10 @@ KeyError 的默认 __str__ 是 repr(args[0])（带引号）—— 与"和 CLI �
         CLI | [FAIL] operator 'fk_to_ik' requires --model
     $ build/mmdm.exe -b --python .../py_invalid_uncaught.py
     Python(未捕获) 进程 rc = 2
-        PY  | mmdm.InvalidParamsKeyError: [FAIL] operator 'fk_to_ik' requires --model
+        PY  | mmdm.InvalidParamsError: [FAIL] operator 'fk_to_ik' requires --model
     ==> [1] 同码：rc 2 == 2  OK
     $ build/mmdm.exe -b --python .../py_invalid_str.py
-        probe | type=InvalidParamsKeyError
+        probe | type=InvalidParamsError
         probe | exit_code=2
         probe | str=[FAIL] operator 'fk_to_ik' requires --model
     $ cmp .../invalid_cli.line .../invalid_py.line
@@ -116,7 +116,7 @@ CLI rc = 2 / Python(未捕获) 进程 rc = 2 / cmp: BYTE-IDENTICAL。
 
 还原（cp 回原文件 + touch + 重建，sha256sum 与改前一致）后：test_27 Ran 12 / OK、test_11 Ran 17 / OK。
 
-**反证 B：把异常类型的 exit_code 改错**（InvalidParamsKeyError.exit_code = 2 → 1）
+**反证 B：把异常类型的 exit_code 改错**（InvalidParamsError.exit_code = 2 → 1）
 
     FAILED (failures=9)                                 # tests/test_27_invalid_params_exit_code.py
     AssertionError: '1' != '2'      # CLI rc=2 而 Python exit_code=1（① 类型表达、② 双前端、③ 进程码一起红）
@@ -145,13 +145,14 @@ CLI rc = 2 / Python(未捕获) 进程 rc = 2 / cmp: BYTE-IDENTICAL。
 ### 6) 全量
 
     $ cmd //c "tools\test.bat"        # MMDM_QT_ROOT=<.dsh/qt/6.11.2/msvc2022_64>（装了 Qt，GUI 用例真跑）
-    Ran 798 tests in 260.692s
+    Ran 798 tests in 285.416s   # 改名 + 收紧 test_01_cli 的 pin 之后重跑
     OK
     [SKIP-CENSUS] 跳过 0 条
     [SKIP-CENSUS]   0 条：本机所有用例都真的跑了
     [OK] 798 个用例全部通过
 
 786（基线）+ 12（本票新增 tests/test_27_invalid_params_exit_code.py）= 798；skip 未增（0 条）。
+这里是**改名 + 收紧 test_01_cli 的 pin 之后**重跑的那一次（裁决 1 落地后的最终二进制）。
 票面点名"不许弄红"的那几份也单独跑过：test_01_cli.py Ran 19 / OK、test_23_report_flag_scope.py Ran 10 / OK、
 test_29_silent_flags.py Ran 22 / OK、test_flag_scope_sinks_into_operators.py Ran 21 / OK、
 test_11_cli_closure.py Ran 17 / OK、test_13_gui_shell.py Ran 9 / OK（装了 Qt 才不 skip）。
@@ -171,11 +172,52 @@ test_11_cli_closure.py Ran 17 / OK、test_13_gui_shell.py Ran 9 / OK（装了 Qt
 
 ### 8) 需要裁决的问题
 
-1. **两个新异常类型的名字**：mmdm.InvalidParamsKeyError / mmdm.UnknownOperatorKeyError（而不是
-   InvalidParamsError / UnknownOperatorError）。原因：tests/test_01_cli.py:202 钉着 stderr 里要有
-   "KeyError" 子串，而那条断言不在本票"拥有"的文件里（不许弄红）。若 tech lead 更喜欢不带 KeyError
-   的名字，改名的同时必须把 test_01_cli.py:202 一起改（except KeyError 的兼容性由继承保证，不受名字影响）。
-2. FlagScopeError 的 exit_code 由"实例属性"改成"**类属性**"（三种拒绝统一；行为不变，
-   exc.exit_code 与 mmdm.FlagScopeError.exit_code 现在都是 2）。若要保持票 06 的写法原样，可以两者
-   都设 —— 没有测试依赖这个差别。
+1. ~~两个新异常类型的名字~~ —— **tech lead 已裁决**（见 §9）：改名成 mmdm.InvalidParamsError /
+   mmdm.UnknownOperatorError，基类保留 KeyError（兼容），并把 tests/test_01_cli.py:202 那条 pin
+   从"stderr 里有 KeyError 子串"**收紧**成"traceback 里点出我们的拒绝类型 + 与 CLI 同码"。
+2. ~~FlagScopeError 的 exit_code 由"实例属性"改成"**类属性**"~~ —— **tech lead 已裁决通过**（见 §9）：
+   三种拒绝统一成类属性、exc.exit_code 与 mmdm.FlagScopeError.exit_code 都是 2、行为不变，
+   注释里"**拒绝 = rc 2，这个数只有一份定义**"保留。
+### 9) tech lead 裁决落地：改名 + 收紧 test_01_cli 的 pin
+
+裁决：老的 pin「stderr 里要有 KeyError 子串」本身就是错的 —— 它让 **Python 的基类名**决定了我们公共
+API 的名字，而票 27 的意义正是"拒绝是**我们命名的**、带 exit_code 的东西"；用户脚本的 traceback 里
+出现的是 mmdm.*Error，那是公共 API（ADR-0007）。授权：改名、保留 KeyError 基类（兼容）、把那条 pin 收紧。
+
+**改名**：mmdm.InvalidParamsKeyError → **mmdm.InvalidParamsError**、mmdm.UnknownOperatorKeyError →
+**mmdm.UnknownOperatorError**（src/cli/embedded_python.cpp 的 kRefusalTypes + 测试里的引用；基类仍是
+KeyError，类注释写明"基类 KeyError 是兼容，名字才是契约"）。
+
+**pin 收紧（test_01_cli.py 只改那一条用例的那一处断言）**：老的 pin 在新二进制上先红 —— 这就是
+"它现在钉的是错的东西"的证据：
+
+    $ <python> tests/run_all.py --mmdm build/mmdm.exe --pattern test_01_cli.py    # 老 pin 原样，expect RED
+    FAIL: test_unknown_operator_raises (test_01_cli.BatchPythonTest.test_unknown_operator_raises)
+      File "tests/test_01_cli.py", line 202, in test_unknown_operator_raises
+        self.assertIn("KeyError", p.stderr)
+    AssertionError: 'KeyError' not found in 'Traceback (most recent call last): ...
+    mmdm.UnknownOperatorError: [FAIL] unknown operator: no_such_operator
+    [FAIL] python script failed: ... (exit 2)
+    '
+    Ran 19 tests / FAILED (failures=1)
+
+换成更严的一条（traceback 里那一行必须是**我们的**类型 **且** 与 CLI 同码）之后：
+
+    $ <python> tests/run_all.py --mmdm build/mmdm.exe --pattern test_01_cli.py    # expect GREEN
+    test_unknown_operator_raises (test_01_cli.BatchPythonTest.test_unknown_operator_raises) ... ok
+    Ran 19 tests / OK
+
+改名后的三条原始输出（build/logs/t27-acceptance-1-2.log，与 §3 同一个驱动脚本）：
+
+    ### case: invalid
+    CLI rc = 2 / Python(未捕获) 进程 rc = 2 / ==> [1] 同码：rc 2 == 2  OK
+        probe | type=InvalidParamsError   exit_code=2   str=[FAIL] operator 'fk_to_ik' requires --model
+    ==> [2] cmp: BYTE-IDENTICAL
+    ### case: param      同样 rc 2 == 2 + type=InvalidParamsError + BYTE-IDENTICAL
+    ### case: unknown    同样 rc 2 == 2 + type=UnknownOperatorError + BYTE-IDENTICAL
+
+回归（改名后单独跑）：test_23_report_flag_scope.py Ran 10 / OK、test_29_silent_flags.py Ran 22 / OK、
+test_flag_scope_sinks_into_operators.py Ran 21 / OK、test_13_gui_shell.py Ran 9 / OK。
+§6 的全量是改名后重跑的那一次。
+
 
