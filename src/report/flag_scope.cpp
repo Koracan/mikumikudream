@@ -84,6 +84,27 @@ bool has_value(const Params& params, const char* key) {
     return it != params.end() && !it->second.empty();
 }
 
+// 与 bake 的 parse_switch 同一组字面量，但只判"确定是 off"。值非法（"--physics maybe"）时不判：
+// 那条信息该由算子自己报（"--physics expects on/off"），本表不抢。
+bool is_explicitly_off(const std::string& text) {
+    return text == "0" || text == "off" || text == "false" || text == "no";
+}
+
+// 票 23/29 共用的一行拒绝文本：先点名每个被忽略的 flag 与它需要什么，再说怎么改，最后钉住 rc 的语义。
+std::string scope_refusal(const std::string& invocation, const std::vector<std::string>& ignored,
+                          const std::string& advice) {
+    if (ignored.empty()) return {};
+    std::string message = invocation +
+                          ": refusing to run because these flags would have no effect here, and the green exit "
+                          "code would then be read as a verdict that was never judged: ";
+    for (std::size_t i = 0; i < ignored.size(); ++i) {
+        if (i != 0) message += "; ";
+        message += ignored[i];
+    }
+    message += ". " + advice + " The CLI exits 2: rc is the judgement, not 'the run finished'.";
+    return message;
+}
+
 std::string mode_invocation(unsigned mode) {
     switch (mode) {
         case kManifest: return "report --manifest <manifest.json>";
@@ -144,18 +165,66 @@ std::string report_flag_scope_error(const Params& params) {
         text += ")";
         ignored.push_back(text);
     }
-    if (ignored.empty()) return {};
+    return scope_refusal(mode_invocation(mode), ignored,
+                         "Pass the entry point that honors them, or drop the flag(s).");
+}
 
-    std::string message = mode_invocation(mode) +
-                          ": refusing to run because these flags would have no effect here, and the green exit code "
-                          "would then be read as a verdict that was never judged: ";
-    for (std::size_t i = 0; i < ignored.size(); ++i) {
-        if (i != 0) message += "; ";
-        message += ignored[i];
+// ---- 票 29：票 23 审计表里留给 owner 的越界项 ----
+
+std::string bake_flag_scope_error(const Params& params) {
+    std::vector<std::string> ignored;
+    std::string advice;
+    // ① --output 与 --output-dir 同时给：算子是"output-dir 优先，否则退回 output"，两个都给它就静默丢掉
+    //    --output（实测：--output 指的目录连建都不建，rc=0）。别名与本体指向两个不同的目的地，
+    //    没有可辩护的优先级，所以拒绝而不是自己挑一个。
+    if (has_value(params, "output") && has_value(params, "output-dir")) {
+        ignored.push_back("--output and --output-dir were both given: bake takes exactly one output destination, "
+                          "and there is no defensible winner between two different ones (the old behaviour picked "
+                          "--output-dir and never created --output's directory)");
+        advice = "Give exactly one of --output / --output-dir.";
     }
-    message += ". Pass the entry point that honors them, or drop the flag(s). The CLI exits 2: rc is the judgement, "
-               "not 'the run finished'.";
-    return message;
+    // ② --substeps 与 --physics off 同时给：没有 stepper 就一步都不走，--substeps 只改记账（manifest 与日志里的
+    //    计数器），改不了任何一帧的结果。实测：physics OFF 那一行打印 "N substep(s), 0 step(s)"。
+    const bool physics_off = has_value(params, "physics") && is_explicitly_off(params.at("physics"));
+    if (has_value(params, "substeps") && physics_off) {
+        ignored.push_back("--substeps (it needs --physics on: with --physics off no stepper is supplied, so not a "
+                          "single substep is taken and the flag only changes the recorded counters)");
+        if (!advice.empty()) advice += " ";
+        advice += "Drop --substeps, or turn --physics on.";
+    }
+    return scope_refusal("bake", ignored, advice);
+}
+
+std::string dump_bones_flag_scope_error(const Params& params) {
+    std::vector<std::string> ignored;
+    // 不给 --profile 就走 NullPhysicsStepper：substeps 只会出现在那条"物理没推进"的 WARN 文字里，
+    // dump 出来的逐帧矩阵与不给 --substeps 逐位相同（票 29 复测：cmp 两份 JSONL -> identical）。
+    if (has_value(params, "substeps") && !has_value(params, "profile")) {
+        ignored.push_back("--substeps (it needs --profile <name|path>: without a profile dump_bones supplies no "
+                          "PhysicsStepper, so no substep is ever taken and the dumped samples are byte-identical "
+                          "to a run without --substeps)");
+    }
+    return scope_refusal("dump_bones", ignored, "Add --profile <name|path>, or drop --substeps.");
+}
+
+std::string physics_probe_flag_scope_error(const Params& params) {
+    std::vector<std::string> ignored;
+    if (has_value(params, "synthetic")) {
+        // --synthetic 从内置场景表建场景，PMX 那条分支根本不会走：--model/--model2/--model2_offset 全被丢掉。
+        for (const char* flag : {"model", "model2", "model2_offset"}) {
+            if (!has_value(params, flag)) continue;
+            ignored.push_back("--" + std::string(flag) +
+                              " (--synthetic <scene> builds a built-in scene, so no PMX file is opened at all and "
+                              "this flag is dropped)");
+        }
+    } else if (has_value(params, "instances")) {
+        // --instances 只在合成场景里裁剪实例表：model 模式下每个 PMX 恰好一个实例，K 没有意义。
+        ignored.push_back("--instances (synthetic scenes only: with --model/--model2 every PMX is exactly one "
+                          "instance, so K cannot change anything)");
+    }
+    return scope_refusal("physics_probe", ignored,
+                         "Use the combination that honors the flag(s), or drop them: --synthetic <scene> [--instances K]"
+                         " on one side, --model/--model2/--model2_offset on the other.");
 }
 
 }  // namespace mmdm

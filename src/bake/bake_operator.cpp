@@ -38,6 +38,7 @@
 #include "operators/registry.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_impl.h"
+#include "report/flag_scope.h"
 #include "report/manifest.h"
 #include "report/sha256.h"
 
@@ -387,11 +388,15 @@ Operator make_bake_operator() {
     op.params = {
         {"model", true, true, "PMX/PMD file to read (one model instance per run)"},
         {"motion", false, true, "VMD motion file to read (optional; without it the model stays at its rest pose)"},
-        {"output-dir", false, true, "output directory for the baked VMD + manifest.json"},
-        {"output", false, true, "alias of --output-dir"},
+        {"output-dir", false, true,
+         "output directory for the baked VMD + manifest.json (give exactly one of --output-dir / --output: giving "
+         "both is refused with rc=2, because there is no defensible winner between two destinations)"},
+        {"output", false, true, "alias of --output-dir (at most one of the two may be given)"},
         {"profile", false, true,
          "physics profile name or .json path (default: the built-in equivalent of profiles/stable.json, with a WARN)"},
-        {"substeps", false, true, "physics substeps per frame (default: the profile's own default)"},
+        {"substeps", false, true,
+         "physics substeps per frame (default: the profile's own default); only honored with --physics on -- "
+         "with --physics off no stepper exists, so no substep is taken and giving both is refused with rc=2"},
         {"start", false, true, "first frame to simulate from (default 0); the physics world is REBUILT at this frame (velocities start from zero), so this means 'start simulating here', NOT 'clip out a range' -- to clip, bake/evaluate 0..end and cut afterwards"},
         {"end", false, true, "last baked frame (default: the motion's last keyframe)"},
         {"physics", false, true,
@@ -413,6 +418,10 @@ Operator make_bake_operator() {
             result.log.push_back(log_line(LogLevel::Info, text));
         };
         auto warn = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Warn, text)); };
+
+        // 票 29：CLI 已经在 execute 之前拦过同一份表（-> rc=2）；这里再调一次是为了覆盖 Python 的
+        // execute_operator 与任何直接调用 bake 的人 —— 表只有一份（src/report/flag_scope.cpp），不会漂。
+        if (const std::string problem = bake_flag_scope_error(params); !problem.empty()) return fail(problem);
 
         const std::string model_path = get("model");
         if (model_path.empty()) return fail("bake requires --model <pmx>");

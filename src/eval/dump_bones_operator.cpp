@@ -14,7 +14,12 @@
 //            不给（默认 "none"）时仍用空实现（NullPhysicsStepper）并发出 eval.physics_not_advanced 警告，
 //            也就是「纯 FK/IK 求值」这条既有契约（票 04 的 oracle 对账测试依赖它）。
 // --substeps：给了 profile 时必须落在该 profile 的 substeps.allowed 里（步长是物理离散化的一部分，
-//            允许集合之外的值会让结果无法与记录过的任何东西比较）；不给 profile 时只影响 step_seconds。
+//            允许集合之外的值会让结果无法与记录过的任何东西比较）。
+//            票 29：不给 --profile 时它**没有效果**（没有 stepper，子步一步都不走；dump 出来的 JSONL/CSV
+//            与不给 --substeps 逐位相同，只在那条 "physics_not_advanced" 的 WARN 文字里带个数），所以
+//            CLI 在 execute 之前把 "--substeps 但没 --profile" 拦成 **rc=2 + 点名**（src/report/flag_scope.cpp
+//            是唯一的表）。守卫只放在 CLI：本模块（mmdm_eval）不能反向依赖 mmdm_report，而测试缝只有 CLI
+//            （plan §7）。
 //
 // 日志约定：进度/统计走 stdout 的 [INFO]/[WARN]/[OK] 行（CLI 统一打印 log）；失败行同时写 stderr，
 // 与 src/io/inspect_operator.cpp 的约定一致（出错的运行必须在 stderr 留话）。
@@ -120,7 +125,9 @@ Operator make_dump_bones_operator() {
          "physics profile name or path; giving it advances physics (bullets' rigid bodies/joints drive the "
          "physics bones). Omit it for the FK/IK-only evaluation (null physics stepper)"},
         {"substeps", false, true,
-         "physics substeps per frame (default 1); with --profile it must be one of that profile's allowed values"},
+         "physics substeps per frame (default 1); requires --profile (giving it without a profile is refused with "
+         "rc=2: there is no stepper, so no substep would be taken and the dump would be byte-identical), and with "
+         "--profile it must be one of that profile's allowed values"},
         {"vertices", false, true,
          "optional: also dump per-frame skinned vertices as JSONL ({\"frame\":N,\"count\":V,\"v\":[[x,y,z],...]})"},
     };
