@@ -236,8 +236,24 @@ motion_sampler_key_order_test.exe        图=5  登记(现状)=5  ok    登记(�
 
 * **census 那一条红**（§6）：功能交付完整，但守卫登记要你裁决。带 Qt 的全量入口现在是
   `Ran 737 tests … FAILED (failures=1)`，那 1 条就是它。
-* **骨架的"真窗口"样子没看过**：本机所有运行都是 offscreen（没有桌面会话）。窗口的几何、菜单的可点性
-  靠的是 offscreen 下的 `show()` + 事件处理 + 几何断言，**不是**眼睛。票 14 起会有人真的看它。
+* **骨架的"真窗口"样子我没看过**（原因**不是**环境，是**默认值**）：本机**有**交互式桌面会话
+  （`SESSIONNAME=Console`；`query session` = `console korac 1 Active`；`explorer.exe 988 Console` 在跑），
+  但 `src/gui/main.cpp`（票 12 写的）在 `QT_QPA_PLATFORM` **为空时自己设成 `offscreen`** ⇒ **默认路径就是
+  offscreen** —— 那是默认值，不是能力，也不是"这台机器没有桌面"。显式要 windows 平台就能建出真窗口：
+  ```
+  $ QT_QPA_PLATFORM=windows build\mmdm_gui.exe --self-test
+  [OK] gui self-test: … platform=windows, window=320x200, label(visible=1)=302x182, top-level widgets=1    rc=0
+  $ QT_QPA_PLATFORM=windows build\mmdm_gui.exe --smoke-test
+  [OK] gui smoke: … platform=windows, window=1280x800, key widgets=13/13（尺寸+可见性检查 8 个）, menus=File,Edit,View,Help    rc=0
+  [OK]   mmdm_viewport [视口占位]: visible=1 size=820x651      # 真窗口下几何也是非零的
+  [OK]   mmdm_timeline [时间轴占位]: visible=1 size=820x96
+  [OK]   mmdm_dock_outliner [面板：大纲（dock）]: visible=1 size=256x747
+  [OK]   mmdm_dock_properties [面板：属性（dock）]: visible=1 size=196x747
+  [OK]   mmdm_statusbar [状态栏]: visible=1 size=1280x20
+  ```
+  **仍然没证到的**是"用眼睛看"：我没截过图、没比对过像素，骨架在真窗口里长得好不好看没人看过
+  （那是票 28 的活）。验收走的仍然是 **offscreen**（本票的冒烟是无头冒烟），`main.cpp` 的默认值
+  **一个字没改**（票 12 的决定，有测试钉 `platform=offscreen`）。
 * **`mmdm_gui` 的构建输入现在包含 `src/cli/embedded_python.cpp`**（复用而非抄第二份）：改它会让
   `mmdm.exe` 与 `mmdm_gui.exe` 都变旧 —— 这是对的（两者真的都消费它），也是 §6 那个 census 的另一半原因。
 * 视口/时间轴是**占位**：`resizeGL`/`paintGL` 是空的，本票不画 3D（票 14/15）。占位 widget 里的
@@ -416,3 +432,18 @@ OK
 
 （755 = 合 master 后的 746 + 本票 9 条：冒烟 5 + 嵌入 CPython 2 + 反证 2 + 新加的脚本参数 1。
 预期你写的是 754 = 746 + 8；那 1 条差就是你裁决四里要的 `--python -- args` 用例。）
+
+### 10 更正（tech lead 指出）+ 真窗口实测
+
+**更正**：我在 §7 曾把"没看过骨架在真窗口里的样子"归因给"本机没有桌面会话" —— **那是错的**。
+本机实测（我重跑了这三条）：
+```
+$ echo $SESSIONNAME                    ->  Console
+$ query session                        ->  >console   korac   1  Active
+$ tasklist | grep -i explorer          ->  explorer.exe   988 Console   1   286,288 K
+```
+真正的原因是**代码里的默认值**：`src/gui/main.cpp` 在 `QT_QPA_PLATFORM` 为空时自己设 `offscreen`
+（票 12 的决定，注释写着"无头：qtbase 自带 offscreen 平台插件"），所以**默认路径**永远是 offscreen。
+显式要 windows 平台就能建出真窗口 —— 我按这个跑了 `--self-test` 与 `--smoke-test`，两条都 rc=0
+且几何非零（原始输出见 §7 的那段）。**没有改 `main.cpp` 的默认值**，验收也**继续走 offscreen**
+（本票的冒烟是无头冒烟）；要真窗口的调用者显式 `set QT_QPA_PLATFORM=windows` 即可。

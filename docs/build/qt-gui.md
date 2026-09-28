@@ -212,6 +212,12 @@ build\mmdm_gui.exe --version                 rem 编译期 / 运行期 Qt 版本
 
 ### 11.1 冒烟判什么（`--smoke-test`，**只读**、不显示窗口）
 
+* **默认是 offscreen，不是"这台机器没有桌面"**：`src/gui/main.cpp`（票 12 的决定）在
+  `QT_QPA_PLATFORM` 为空时自己设成 `offscreen`。本机**有**交互式桌面会话（`SESSIONNAME=Console` /
+  `query session` = `console korac 1 Active` / `explorer.exe` 在跑），要看真窗口就由**调用者**显式
+  `set QT_QPA_PLATFORM=windows`（实测 `--self-test` ⇒ `platform=windows`、`window=320x200`、rc=0；
+  `--smoke-test` 在 windows 平台同样 13/13 绿、几何非零）。**本票的验收仍走 offscreen**：冒烟是无头冒烟，
+  默认值不许改（有测试钉着 `platform=offscreen` 那条输出）。
 * **offscreen**：没设 `QT_QPA_PLATFORM` 时进程自己设 `offscreen`。不显示窗口也把**整棵控件树**建起来，
   并跑一次 `show()` + 事件处理 —— 不跑这一步，宽高还是惰性值，「尺寸非零」就成了空转。
 * 只按 **objectName** 逐条断言（findChild；不许靠指针 / 下标 / 截图）。清单**只有一份**：
