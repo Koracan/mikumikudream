@@ -73,11 +73,19 @@
   这是「把求值结果固化为纯 FK 关键帧」的字面意思；`collapse.selfcheck` 逐骨对账（盘上的文件重放 vs 解算结果）
   实测 3.4e-07 MMD 单位 / 2.4e-07 弧度（门槛 1e-4）。
 
-### 已知限制（票据边界，要裁决）
+### 已知限制（票据边界）
 
-* **轨道重排**：源 VMD 里两条不同轨道在同一帧都有键时，读侧（nanoem 用 CRT 的 qsort 按帧号**全局**排序，
-  nanoem.c:5322）给出的轨道顺序**不保证**与文件顺序一致，而写侧是按轨道分组写的 ⇒ 基线检查（正确地）拒绝。
-  要根治得让读侧保留文件里的轨道顺序，那是 src/io/（票 03）的事，不在本票的文件所有权里。
+* **轨道交错**：写侧按轨道分组写，所以源文件里同一个骨的键被别的骨的键**隔开**时（如 親@0, abcd@10, 親@20），
+  重编码拼不回原顺序 ⇒ 基线检查**拒绝**（Q1 的裁决：保持拒绝、修读侧）。
+  **票 23 已落地**（master `b6a7f3a`）：读侧现在按文件里的**原始次序**定序 ⇒ 「轨道顺序不对」（每条轨道的键
+  连续、只是轨与轨的先后不是按帧号）那一类**已经逐字节复现**（12 份样机全过，见 tests/test_23_vmd_key_order.py），
+  复现不了的只剩上面这种真·交错；本算子报错文本里的「典型成因」已按这个事实改写。
+* **链节上有付与亲（付与亲也在链上）**：付与是**求值器**的语义、解算器不知道它，所以链节骨的局部姿态在重放时
+  会随付与亲的旋转**再变一次**，按源姿态算出的动画旋转复现不出来 ⇒ 自检拒绝（实测 append-chain 的
+  親+回転付与子 一条链：rc=1，最差 0.918595 单位 / 1.101624 弧度）。**这是拒绝而不是静默交一份假货**，
+  用例 RefusalLeavesNoProductTest 把它钉住；要让这类链也能塌陷，得让写回迭代到不动点（票 09/10 的题目）。
+* 在**无物理**的世界里求值（`evaluate: eval.physics_not_advanced` 会打出来）：链上有物理驱动的骨时写回的是
+  动画姿态，让物理结果参与塌陷是票 06/10 的事。
 * 不写 PMX、不解算模型自带 IK、不产出工程文件；塌陷产物只有一份纯 FK VMD。
 
 ## Rulings (tech lead, 2026-09-28) —— 票 08 的五个待裁决问题
@@ -127,3 +135,46 @@
   给错了链名 —— 用 `hip,knee` 去要 `付与チェーン` 的骨，是我的命令错，不是实现错。）
 * 12 份样机的可复现性普查（见 Q1）。
 * 全量：合并进 master 后 `Ran 660 tests` / `OK (skipped=5)`（630 + 本票 30）。
+## 复核修复（tech lead 撞到的现象；分支 `impl/t08-fk-to-ik` 的后续提交）
+
+**现象**（tech lead 的原命令：`fk_to_ik --limits knee=-180,0,0,-0.5,0,0`、`ik_takeover --frames 10-12`、
+`collapse --initial cleared`）：`--initial source` 那条 rc=0、自检 0/0；`--initial cleared`
+那条 **rc=1**，自检点名的**只有链外那根模型自带 IK 骨**，误差随帧号增长：
+
+    [WARN] collapse.selfcheck.bone: frame=10 bone='左足ＩＫ' (index 5) position_error=0.105282567 rotation_error=0.130874559
+    [WARN] collapse.selfcheck.bone: frame=11 bone='左足ＩＫ' (index 5) position_error=0.118813314 rotation_error=0.148011893
+    [WARN] collapse.selfcheck.bone: frame=12 bone='左足ＩＫ' (index 5) position_error=0.132659808 rotation_error=0.165675536
+
+**根因（不是链，是「清空」清到了链外）**：`--initial cleared` 当时把**整副骨架**换成静置姿态；解算器对
+它**没动**的骨原样拷贝初值 ⇒ 「解算的答案」里 左足ＩＫ = 静置姿态，而文件重放时它由**源动作**驱动 ⇒ 两侧
+必然对不上。独立证据（期望值来自**源动作**，不是被测实现）：源动作里 左足ＩＫ 的世界位置离静置
+**0.105282571 / 0.118813315 / 0.132659805**（dump_bones 量的），与上面三个 position_error 逐帧同值到 8 位。
+另外，快照目标点当时也是从**被清空的姿态**取的。
+
+**修法（两处，都是一句话能说清的语义）**：
+
+1. `--initial cleared` **只清空这条链**（链节的子树回到静置）：链外的骨一律保持该帧的源姿态。
+2. **快照目标点一律取该帧源姿态里那个骨的世界位置**（与初值无关）⇒ source / cleared 两条路径是**同一个编辑**
+   （同一个目标点、同一份链外姿态）在**两种初值**下的解 —— 票 09 的「有初值 / 无初值」要的就是这个。
+
+于是这个场景：两侧 **rc=0**、`selfcheck: max_position_error=0 max_rotation_error=0`、产物**逐字节相同**。
+
+**落盘纪律（顺带修掉的一条）**：产物先写 `<output>.partial`，**自检通过之后才改名到 --output**；
+自检失败就把 .partial 删掉。之前自检失败会把**没验证过**的文件留在盘上（复核看到的就是它）。
+
+**新的会红路径（三组，原始输出在报告里）**：
+
+* 把「只清空链」换回「清空整副骨架」⇒ ClearedInitialIsChainScopedTest 红（三个 position_error 又出现，rc=1）；
+* 把快照目标点改成从**初值**取 ⇒ test_the_snapshot_goal_comes_from_the_source_pose 红
+  （折膝样机上末端落到**静置**那个点上：到源姿态 0.232573681、到静置 **0.000000000**）；
+* 直接把产物写进 --output（不走 .partial + 改名）⇒ RefusalLeavesNoProductTest 红
+  （「自检拒绝了却把产物留在盘上」）。
+
+**新增用例（4 条，票 08 的模块 30 → 34）**：ClearedInitialIsChainScopedTest 两条 +
+RefusalLeavesNoProductTest 两条（拒绝不留产物、同名输出可替换且不留 .partial）。
+
+**顺带**：同一条求解器警告在多个接管帧上重复时只打第一条 + 计数
+（`collapse.solve_warning_repeat`；静置姿态的膝角 0 度天然在 PMX 的 [-180,-0.5] 盒外，逐帧刷 31 条会把
+每帧的数字埋掉 —— 信息一条不少：首帧号、次数、细节都在）。`src/core/flag_scope.h` 里**没有** `--initial`
+条目（票 06 的表覆盖的是 dump_bones / camera_dump / bake / report / physics 的参数），所以说明只有一处：
+collapse 的参数表（已按上面的语义改写）。
