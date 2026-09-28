@@ -16,8 +16,9 @@
 | `tools/verify_nanoem_vendor.py` | 上游 nanoem 的只读 clone | commit `30acffaa29f5d2eb9e997d69418f2e4b97b5894f` | `<vendor 根>/nanoem` |
 | `tools/verify_bullet_vendor.py` | 官方 Bullet 2.76 tarball（6193578 B） | sha256 `99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3` | `<vendor 根>/bullet/bullet-2.76.tgz` |
 | `tools/verify_alembic_vendor.py` | Alembic / Imath 的只读 clone | tag `1.8.12` → `6f59e4d0c9012c67e242da510b31d96504db8e01`；tag `v3.2.1` → `fbcfb9833fe78277299080e8700fcf749a468bb0` | `<vendor 根>/alembic`、`<vendor 根>/imath` |
+| `tools/verify_saba_harness.py` | 上游 **saba** 的只读 clone（构建独立 oracle 用；见 §5） | commit `29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332` | `<vendor 根>/saba-upstream`（clone）、`<vendor 根>/saba`（子集）、`<vendor 根>/saba-harness`（配方副本 + `saba_dump.exe`）|
 
-**pin 只写在校验脚本里**（nanoem → `NANOEM_SHA`；bullet → `TGZ_SHA256`；alembic/imath → `VENDORS[*]["rev"]/["commit"]`）。
+**pin 只写在校验脚本里**（nanoem → `NANOEM_SHA`；bullet → `TGZ_SHA256`；alembic/imath → `VENDORS[*]["rev"]/["commit"]`；saba → `SABA_REV`）。
 `tools/vendor_refs.py` 只提供地址与机制 —— 反证的靶子是那几条 pin，不是机制。
 
 `<vendor 根>` 的解析**只有一份实现**（`tools/vendor_refs.py`）：
@@ -73,3 +74,43 @@ cmd //c "tools\fetch_vendor_refs.bat"
 * **文档/通报**：`THIRD_PARTY_NOTICES` 记录每份 vendored 代码的 pin 与这份取回配方；
   `third_party/*/README.md` 的「校验」小节写清怎么重跑。
 * **手工**：任何一次"上游换了版本"或"清理了 .dsh"之后，跑 §2 那条命令即可复现参考源。
+
+---
+
+## 5. saba oracle harness（票 26：**配方**进 git，产物不进）
+
+`tests/test_04_eval.py` 的交叉验证需要一个**独立 oracle**：上游 saba 的原封 MMD 求值器。它不在 §1 的表里，
+因为性质不同 —— §1 那三份是**上游原始产物**（用来证明「我们没改过 vendored 字节」），而 saba harness 是
+**我们写的**一层壳（`saba_dump` + 比较器）加上「按 pin 编译出来的 exe」。
+
+| 脚本 | 参考源 | pin | 落在哪 |
+|---|---|---|---|
+| `tools/verify_saba_harness.py` | 上游 saba 的只读 clone（构建 harness 用）| `SABA_REV` = `29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332` | `<vendor 根>/saba-upstream`（clone）、`<vendor 根>/saba`（子集）、`<vendor 根>/saba-harness`（配方副本 + `saba_dump.exe`）|
+
+**配方进 git**（`tools/saba_harness/**`：`saba_dump.cpp`、`saba_physics_stub.cpp`、`CMakeLists.txt`、`build.bat`、
+`compare_bone_dumps.py`、`README.md`、`selftest.py`、`fidelity.py`）；**产物不进**（`saba_dump.exe` 是构建产物）。
+为什么这么切：2026-09 的一次清理把 `.dsh/vendor/saba-harness` 整个删掉之后，5 条 saba 交叉验证用例
+**静默跳过**且无法重建 —— 因为源码与构建配方从来没进过 git。
+
+```bat
+cmd //c "tools\fetch_saba_harness.bat"          :: 取回 + 部署 + 编译 + 校验
+<python> tools\verify_saba_harness.py            :: 只校验
+<python> tools\verify_saba_harness.py --deploy   :: 改过配方后只重新部署（不 clone、不编译）
+<python> tools\verify_saba_harness.py --status   :: 只打印状态
+```
+
+校验分两层（强的在上）：
+
+1. 永远要：`REVISION.txt` 点名的 revision == pin；配方文件齐；产物在；**部署的副本 == 仓库配方**
+   （**内容**比较；行尾按 git 的规矩归一化 —— 仓库开着 `core.autocrlf`，检出的工作树是 CRLF、blob 是 LF；
+   不归一化会因为行尾假报漂移，2026-09-28 实测过）。
+2. 有上游 clone 时再核：clone 的 HEAD == pin，且部署的 `src/` 与 clone 的 `src/` **逐字节**相同
+   （源码被改过就说明 pin 是假的）。`$MMDM_SABA_UPSTREAM` 可以指一个已有的干净 clone；
+   **显式指定了却不可用 ⇒ 红**。
+
+**跳过契约**：`saba-harness` 登记在 `tools/vendor_refs.py` 的参考源表里，取回命令走
+`FETCH_COMMANDS["saba-harness"]`（每份参考源各带自己的取回命令）。缺它时那 4 条用例按票 01 的契约 skip
+（理由带**全部候选路径**与**取回命令**，由 `[SKIP-CENSUS]` 打出来）；`$MMDM_VENDOR_DIR` 显式指了却没有
+那份参考源 ⇒ **红**。守卫在 `tests/test_26_saba_harness_recipe.py`：配方必须**被 git 跟踪**
+（只在盘上而没进版本库 = 同一次事故会重演）、取回链路连通、沙箱里改一个部署字节必须红。
+
