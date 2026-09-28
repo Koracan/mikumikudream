@@ -267,3 +267,97 @@ mmdm.execute_operator("dump_bones", model="...", motion="...",
 `tests\run_all.py` 会以 rc=2 拒绝在旧 exe 上跑测试（看起来像红，其实是"你忘了重建"）。
 A/B 的原始输出与「先红 → 还原 → 绿」记在 `.scratch/gui-motion-editing/issues/13-gui-shell-and-headless-smoke.md` 的
 `## Comments`。
+
+---
+
+## 12. 窗口截图（票 28；**给眼睛用的**，不是验收）
+
+★ **这不是验收。** GUI 的验收是 §11 的无头冒烟（`--smoke-test`）。这一节的东西**不参与判定**：
+`tools\test.bat` 不为它红、仓库里**没有**基线 PNG、**不做**像素比对。理由：像素字节依赖
+**Qt 版本 / 字体 / DPI / 平台插件** ⇒ 拿 PNG 做金值比对**必然跨机假红**；按测试准则第 1 条，
+一条会假红的检查比没有检查更糟（它会训练人忽略红）。
+
+它**唯一**的用途：给人一双眼睛 —— 截一张图，看一眼"骨架看起来对不对"。
+
+### 12.1 怎么跑
+
+```bat
+rem 默认：无头（offscreen），产物落 build\screenshots\mmdm_gui.png（1280x800）
+cmd //c "tools\gui_screenshot.bat"
+
+rem 换尺寸 / 换产物路径
+cmd //c "tools\gui_screenshot.bat" --screenshot-size 640x480
+set MMDM_SCREENSHOT_OUT=D:\tmp\shell.png && cmd //c "tools\gui_screenshot.bat"
+
+rem 直接调 exe（自己把 <Qt>\bin 前置到 PATH）
+build\mmdm_gui.exe --screenshot build\screenshots\shell.png --screenshot-size 1280x800
+```
+
+* `--screenshot <path.png>`：建**与 `--smoke-test` 同一棵**控件树（同一个 `MainWindow`；
+  关键控件清单只有 `shell.cpp` 的 `key_widgets()` 一份）、`show()` + 抽干事件队列（布局落定）、
+  `grab()` 主窗口、编 PNG、原子落盘（`QSaveFile`：要么整份都在，要么一份都不留）。**rc=0**。
+* `--screenshot-size WxH`：默认 **1280x800**（`--help` 里写的是同一个数）。PNG 的宽高**必须**
+  等于它；两边都必须 > 0（`--screenshot-size 0x0` ⇒ rc=1 且点名"尺寸非法"）。
+* 失败一律 **rc=1 且点名**（写不进去 / 尺寸非法 / 外壳冒烟先红 / 与别的模式混用）；用法类未知参数 rc=2。
+
+### 12.2 两条平台路，一份实现
+
+* **默认 offscreen**（可复现、无人值守友好）：`main.cpp` 在 `QT_QPA_PLATFORM` 为空时**自己**设成
+  `offscreen`（票 12 的决定，`tests/test_13_gui_shell.py` 钉着）。Qt 把控件树直接渲染进 pixmap
+  —— 没有合成器 / 遮挡 / 缩放干扰，这是"看起来对"的忠实底片。
+* **真窗口**：`set QT_QPA_PLATFORM=windows` ⇒ **会真的短暂显示窗口**。两条路走的是**同一行**
+  `grab()`，没有分支。
+* 更正一句流传的说法：**本机是有桌面会话的**（实测 `QT_QPA_PLATFORM=windows` 下 `--self-test` 照样
+  `platform=windows, window=320x200, label(visible=1)=302x182`）。"看起来无头"是因为 `main.cpp`
+  在变量为空时自己选了 offscreen，**不是**因为没有桌面。
+* **两张底片不一样，而且都有用**（同一台机器、同一个 640x480 窗口实测）：
+
+  | 平台 | 观测 | 说明 |
+  |---|---|---|
+  | offscreen | 4269 字节 / 102 色 | 布局忠实；**文字是豆腐块**（Qt 6.11 不带字体，offscreen 插件没有字体库） |
+  | offscreen + `QT_QPA_FONTDIR=%SystemRoot%\Fonts` | 27011 字节 / 282 色 | `tools\gui_screenshot.bat` 默认就这么做，文字可读 |
+  | windows | 28630 字节 / 231 色 | 文字可读，但带**系统主题 / 缩放**（本机深色 + 125% ⇒ `scaled=1`） |
+
+  这三种"不一样"正好说明为什么**不能**做金值比对 —— 它们全是同一份代码画出来的。
+
+### 12.3 报告那一行（可核对）
+
+```
+[OK] gui screenshot: path=<绝对路径> size=1280x800 requested=1280x800 bytes=33378 sha256=335e52ef… colors=279 nonblank=true scaled=0 platform=offscreen
+```
+
+* `bytes` / `sha256` 是**从盘上读回来**算的 —— 报告里的值就是文件的值（测试独立复核）。
+* `colors` / `nonblank`（= 不同颜色数 > 1）是**弱**判据：只回答"是不是一片纯色"，别拿它当验收。
+* `scaled=1` 表示 `grab()` 给的像素尺寸 ≠ 请求尺寸（高 DPI 的真窗口 / 请求比窗口最小尺寸还小），
+  实现把它缩回请求尺寸 —— 缩的是我们自己刚画出来的画面，仍然不是金值比对。
+
+### 12.4 `tools\gui_screenshot.bat`
+
+默认产物 `%MMDM_SCREENSHOT_OUT%`（= `<repo>\build\screenshots\mmdm_gui.png`；`build\` 已 gitignore，
+**别往仓库根落 PNG**）。Qt 按 `$MMDM_QT_ROOT` → `<树>\.dsh\qt\<版本>\<arch>` →
+`<主检出>\.dsh\qt\...` 找，找到就把它的 `bin` 前置到 `PATH`（本机 PATH 上另一份 Qt 会遮蔽）。
+
+退出码：`0` 好；`1` 缺 `mmdm_gui.exe`；`2` 建不出产物目录；`3` 找不到 Qt（列出全部候选）；
+`4` `$MMDM_QT_ROOT` 显式给了却没有 `bin\`；**否则原样是 `mmdm_gui.exe` 的码**
+（1 = 截图失败、2 = 用法错）。
+
+### 12.5 测试钉什么（`tests/test_28_gui_screenshot.py`，**只钉接口**）
+
+* rc=0；文件在；**PNG 魔数 + IHDR 宽高 == 请求尺寸**（stdlib `struct` 读，不引第三方库）；
+  报告里的 sha256 / 字节数与盘上那份逐字节一致；报告里的路径是绝对路径且就是落盘那个；
+* 颜色数只钉**定义自洽**（`nonblank == (colors > 1)`），**不**钉数字；
+* 反证（会失败的路）：不可写路径 / 目标是目录 / `0x0` 等非法尺寸 / 与别的模式混用 /
+  bat 的 rc 透传 / bat 遇到错的 `$MMDM_QT_ROOT`。
+* **不比对像素、不存基线 PNG、不把截图接进 `tools\test.bat` 的判定。**
+
+### 12.6 反证：照着做就能看见红
+
+| 反证 | 动作 | 期望 |
+|---|---|---|
+| A 输出不可写 | `--screenshot <不存在的目录>\x.png` | rc=1 且点名"写不进去"，不留半成品 |
+| B 尺寸非法 | `--screenshot-size 0x0` | rc=1 且点名"尺寸非法"，不留文件 |
+| C 尺寸不等于请求 | 源码级：`screenshot.cpp` 里把要落盘的 `image` 换成固定尺寸（`image.scaled(333, 222)`） | 测试里"IHDR 宽高 == 请求尺寸"那条**红**；`touch` + 重建后转绿 |
+
+★ Windows 的 `CopyFile` **保留 mtime**：把源文件复制回去**不会**触发重链 ⇒ 必须 `touch` 再重建
+（工具坑记在 `docs/agents/test-disciplines.md` 末尾）。A/B/C 的原始输出见
+`.scratch/gui-motion-editing/issues/28-window-screenshot-for-eyeballing.md` 的 `## Comments`。
