@@ -86,12 +86,48 @@ NEW_FIXTURES = ("ik-toggle-on-nocam.vmd", "ik-toggle-off-nocam.vmd", "camera-onl
 
 # 真值**直接消费过**的那两份仓库样机（票 26）。它们不在冻结名单里（生成器能逐字节重现它们），
 # 但真值「腿动 / 腿不动」对仓库样机适用，靠的就是「仓库样机 == 采集时那份文件」这条**字节同一性**。
-# 路径是**采集现场**（仓库外的 .dsh/ground，不进仓库；缺失时用例跳过，不静默通过）。
-GROUND_COLLECT2 = os.path.join(os.path.dirname(os.path.dirname(ROOT)), "ground", "collect2")
+#
+# 采集现场在仓库外（`.dsh/ground/`），定位规则（2026-09-28 修正）：
+#   ① 环境变量 MMDM_GROUND_DIR；② `<仓库>/.dsh/ground`；③ 任意祖先目录下的 `<X>/.dsh/ground`；
+#   ④ 兼容旧布局 `<仓库>/../../ground`。
+# ★ 为什么要改：旧写法 `dirname(dirname(ROOT))/ground` 只在「工作树嵌在 `.dsh/wt/<name>`」时
+# **碰巧**指对（dirname 两次正好回到 `.dsh`）；在仓库根上跑会指向 `D:\Koracan\source\ground`
+# ⇒ 这条判据与它的反证在集成工作树里绿、在 master 上红 —— 典型的「测试假定自己的目录深度」。
+def _resolve_ground_dir():
+    override = os.environ.get("MMDM_GROUND_DIR")
+    if override:
+        return os.path.abspath(override)
+    candidates = [os.path.join(ROOT, ".dsh", "ground")]
+    d = ROOT
+    for _ in range(4):
+        parent = os.path.dirname(d)
+        if parent == d:
+            break
+        d = parent
+        candidates.append(os.path.join(d, ".dsh", "ground"))
+    candidates.append(os.path.join(os.path.dirname(os.path.dirname(ROOT)), "ground"))
+    for candidate in candidates:
+        if os.path.isdir(candidate):
+            return candidate
+    return candidates[0]
+
+
+GROUND_DIR = _resolve_ground_dir()
+GROUND_COLLECT2 = os.path.join(GROUND_DIR, "collect2")
 GROUND_CONSUMED = {
     "ik-toggle-on-nocam.vmd": os.path.join(GROUND_COLLECT2, "ikon-nocam", "ikon-nocam.vmd"),
     "ik-toggle-off-nocam.vmd": os.path.join(GROUND_COLLECT2, "ikoff-nocam", "ikoff-nocam.vmd"),
 }
+
+
+def require_ground_files(ground_paths):
+    """采集现场缺失时**跳过**（绝不静默通过）。
+
+    为什么单独抽出来：一条「数据不在就静默通过」的判据是假绿 —— 这类缺口在换机器时最容易发生。
+    """
+    missing = [path for path in ground_paths.values() if not os.path.isfile(path)]
+    if missing:
+        raise unittest.SkipTest("采集现场不在本机（无法比字节）：" + "; ".join(missing))
 
 
 def read_bytes(path):
@@ -430,9 +466,7 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
 
         采集现场（.dsh/ground/collect2/）在仓库外，缺失时**跳过**（并说明），不静默通过。
         """
-        missing = [path for path in GROUND_CONSUMED.values() if not os.path.isfile(path)]
-        if missing:
-            self.skipTest("采集现场不在本机（无法比字节）：" + "; ".join(missing))
+        require_ground_files(GROUND_CONSUMED)
         self.assertEqual([], ground_identity_problems(COMMITTED, GROUND_CONSUMED),
                          "仓库样机与真值消费过的那份文件不再逐字节相同 —— 真值对这份样机不再适用")
         # 登记表里记的 sha256 也就是那两份真值文件的 sha256（一个事实只有一份值）。
@@ -441,19 +475,39 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
             self.assertEqual(sha256_of(path), entries[name]["sha256"], name + " 的 manifest 记账对不上")
 
     def test_the_ground_identity_check_catches_one_flipped_byte(self):
-        """★ 反证 ★：把副本里的一个字节改掉 ⇒ 上一条判据必须红（**不动仓库里的字节**）。"""
+        """★ 反证 ★：副本改一个字节 ⇒ 同一性判据必须红（**不动仓库字节、也不依赖采集现场**）。
+
+        2026-09-28 改写：旧版拿**采集现场**当被比对象 ⇒ 这条反证自己依赖采集现场在不在，
+        换机器就只能跳过（反证跳过 = 那条断言没人证明它是有牙齿的）。现在改成**自给自足**：
+        用仓库里的字节现造一个「采集现场」副本，任何机器上都会真的跑。
+        """
         with tempfile.TemporaryDirectory() as tmp:
+            synthetic = {}
             for name in GROUND_CONSUMED:
-                shutil.copyfile(os.path.join(COMMITTED, name), os.path.join(tmp, name))
-            self.assertEqual([], ground_identity_problems(tmp, GROUND_CONSUMED), "先决条件：副本必须干净")
+                copy = os.path.join(tmp, "ground-" + name)
+                shutil.copyfile(os.path.join(COMMITTED, name), copy)
+                synthetic[name] = copy
+            self.assertEqual([], ground_identity_problems(COMMITTED, synthetic), "先决条件：副本必须干净")
             target = "ik-toggle-on-nocam.vmd"
-            mutated = bytearray(read_bytes(os.path.join(tmp, target)))
+            mutated = bytearray(read_bytes(synthetic[target]))
             mutated[20] ^= 0x01
-            with open(os.path.join(tmp, target), "wb") as handle:
+            with open(synthetic[target], "wb") as handle:
                 handle.write(mutated)
-            problems = ground_identity_problems(tmp, GROUND_CONSUMED)
+            problems = ground_identity_problems(COMMITTED, synthetic)
             self.assertTrue(problems, "改了一个字节却没红 —— 这条字节同一性断言是空的")
             self.assertIn(target, " ".join(problems))
+
+    def test_ground_checks_skip_instead_of_passing_silently(self):
+        """★ 反证 ★：采集现场缺失时必须**跳过**（SkipTest），不许静默通过。
+
+        这条守的是「换机器后判据不会假装绿」——一条静默通过的判据等于没有判据。
+        """
+        bogus = {name: os.path.join(WORK, "definitely-not-here", name) for name in GROUND_CONSUMED}
+        with self.assertRaises(unittest.SkipTest):
+            require_ground_files(bogus)
+        # 正对照：真实路径（存在时）不许抛 SkipTest。
+        if all(os.path.isfile(path) for path in GROUND_CONSUMED.values()):
+            self.assertIsNone(require_ground_files(GROUND_CONSUMED))
 
     # ---------------------------------------------------------------- 逐字节的单变量对照
 
