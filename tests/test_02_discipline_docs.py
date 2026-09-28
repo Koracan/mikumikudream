@@ -1,17 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""票 02：两条纪律写在 `AGENTS.md` 上，而且**它们的强制机制真的存在**。
+"""票 02：两条纪律写下来，而且**它们的强制机制真的存在**。
 
-纪律不是散文：每一条都点名了一个可执行的机制。所以这里两边都钉：
+★ 布局（2026-09-28 搬家，tech lead 修）★ 契约本体在 `docs/agents/test-disciplines.md`；
+`AGENTS.md` —— 会话**自动加载**的那个文件 —— 只保留**两条规矩的标题**与**指向那份文档的链接**。
+所以这里钉**两层**，缺哪一层都红：
 
-  * `AGENTS.md` 里必须有那两条（以及它们的名字：`[SKIP-CENSUS]`、反证/会失败的路径）；
-  * 被点名的机制**真的在代码里**：`tests/run_all.py` 的 `skip_census()` 会**逐条**打印
-    用例名与理由（不只是个数）；定位纪律只有 `tests/ground_truth.py` 与 `tools/vendor_refs.py` 两份实现；
-  * 三个 vendor 校验脚本的「输入可再生成」在**文档与通报里都记了账**
-    （`docs/build/vendor-refs.md`、`THIRD_PARTY_NOTICES`），不会随一次清理再变成死脚本。
-
-判据只查**结构与关键词**，不查文风（措辞会变，机制不会）。
+  * `AGENTS.md`：必须点到那份文档，且两条规矩的**标题**在（只加载 AGENTS.md 的 agent 也得知道有这两条防线）；
+  * `docs/agents/test-disciplines.md`：必须有那两条的**全文**（`[SKIP-CENSUS]`、反证/会失败的路径、跳过边界、基线）。
 """
+
 import os
 import sys
 import unittest
@@ -35,33 +33,48 @@ def flat(text):
 
 
 class AgentsMdStatesTheTwoDisciplinesTest(unittest.TestCase):
-    """★ 主钉 ★ 两条规矩必须在最显眼处，并点名各自的强制机制。"""
+    """★ 主钉 ★ 契约在文档里，**入口必须点到它** —— 两层都要在。"""
 
     @classmethod
     def setUpClass(cls):
-        cls.text = read("AGENTS.md")
-        cls.flat = flat(cls.text)
+        # 入口：会话自动加载的那个文件。它不必装全文，但必须点到契约、且让人看得见有哪两条规矩。
+        cls.agents_md = flat(read("AGENTS.md"))
+        # 契约本体。
+        cls.doc = flat(read("docs", "agents", "test-disciplines.md"))
+
+    def test_agents_md_points_at_the_contract_and_names_both_rules(self):
+        """只加载 AGENTS.md 的 agent 也必须知道「有这两条」，并找得到全文。"""
+        self.assertIn("test-disciplines.md", self.agents_md,
+                      "AGENTS.md 必须指向测试准则文档（否则全文没人找得到）")
+        for title in ("会失败的路径", "跳过用例必须打印"):
+            self.assertIn(title, self.agents_md,
+                          "AGENTS.md 必须写出这条规矩的标题：%r" % title)
 
     def test_rule_one_is_a_failing_path_for_every_guard(self):
         for needle in ("会失败的路径", "反证", "正控", "先红", "转绿", "自证不算证据"):
-            self.assertIn(needle, self.flat, "AGENTS.md 第 1 条缺 %r" % needle)
+            self.assertIn(needle, self.doc, "测试准则第 1 条缺 %r" % needle)
 
     def test_rule_two_is_the_skip_contract_with_reason_and_every_path(self):
         for needle in ("跳过用例必须打印", "找过的所有路径", "找过的全部候选路径", "取回命令"):
-            self.assertIn(needle, self.flat, "AGENTS.md 第 2 条缺 %r" % needle)
+            self.assertIn(needle, self.doc, "测试准则第 2 条缺 %r" % needle)
 
     def test_both_rules_name_their_enforcement_mechanism(self):
         """纪律要能被人拿去当验收依据 —— 所以必须点名机制，而不是"应当注意"。"""
-        self.assertIn("[SKIP-CENSUS]", self.flat, "第 2 条要点名 run_all.py 的 [SKIP-CENSUS]")
-        self.assertIn("tests/run_all.py", self.flat)
-        self.assertIn("tests/ground_truth.py", self.flat, "第 2 条要点名真值定位的唯一实现")
-        self.assertIn("tools/vendor_refs.py", self.flat, "第 2 条要点名 vendor 参考源定位的唯一实现")
+        self.assertIn("[SKIP-CENSUS]", self.doc, "第 2 条要点名 run_all.py 的 [SKIP-CENSUS]")
+        self.assertIn("tests/run_all.py", self.doc)
+        self.assertIn("tests/ground_truth.py", self.doc, "第 2 条要点名真值定位的唯一实现")
+        self.assertIn("tools/vendor_refs.py", self.doc, "第 2 条要点名 vendor 参考源定位的唯一实现")
 
     def test_the_skip_boundary_is_written_down(self):
         """跳过与红的分界必须写清楚（否则"跳过"迟早变成"看起来绿"）。"""
         # flat() 把空白全去掉，所以判据里也不许带空格。
-        for needle in ("显式指定了却不在", "整体不在本机", "skip数只许减不许增"):
-            self.assertIn(needle, self.flat, "AGENTS.md 缺 %r" % needle)
+        for needle in ("显式指定了却不在", "整体不在本机"):
+            self.assertIn(needle, self.doc, "测试准则缺 %r" % needle)
+
+    def test_the_skip_budget_is_written_down_and_is_zero(self):
+        """基线 0 条：skip 不许悄悄长回来（想加一条就得改这一行 —— 那是一次有意识的决定）。"""
+        self.assertIn("skip数当前基线0条", self.doc,
+                      "测试准则必须把 skip 基线写成「0 条」（当前契约）")
 
 
 class TheNamedMechanismsExistTest(unittest.TestCase):
