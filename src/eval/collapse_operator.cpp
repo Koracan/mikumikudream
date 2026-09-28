@@ -24,10 +24,18 @@
 //   * **模型自带 IK 的语义不被本算子改写**（票 07 的「两条路分开」）：本算子**不解算**模型自带 IK，
 //     它只用求值器算出来的那一帧姿态（含模型自带 IK/付与的结果）当初值。但消费者重放时不区分两条路：
 //     一个按纯 FK 播我们产物的 MMD/Blender 会照 PMX 把模型自带 IK 再解一遍、覆盖我们写下的键。
-//     所以：**被接管的帧**如果同时被模型自带 IK 驱动、且源动作在那一帧是开的，就在那一帧写下 IK 关，
-//     并在 f+1 把源动作自己的状态还回去（只动这一帧的语义，其余帧一律保持源动作的样子）。
-//     实测样本：single-leg-ik.vmd 的 左足ＩＫ 在帧 15..30 是开的、0..14 是关的 —— 接管帧 12 时
-//     **一个 IK 字节都不需要动**（collapse.pmx_ik: ... off_in_the_source）。
+//     ⇒ **票 10：整段让位 + 整段折叠**（默认；`--pmx_ik_fold off` 是那条会失败的反证开关）：
+//       ① **整段让位**：影响集与模型自带 IK 的链相交时，这些 IK 骨在 [0..max_frame] 上**一律 off**
+//          （帧 0 一条 off + 源动作自己每个记录帧的 on 改成 off）⇒ 消费者在整段上都不会解算它们；
+//       ② **整段折叠**：每个链节的**动画旋转**在整段 [0..max_frame] 上稠密写出来（模型自带 IK 的贡献
+//          折进键里，重放时 ik_new = 单位）⇒ 重放侧**不需要任何 IK** 就能逐帧复现我们看到的姿态。
+//     为什么必须**整段**（实测，single-leg-ik.pmx + single-leg-ik.vmd，只接管帧 12、模型自带 IK 关）：
+//       稀疏动作里链节本来**一个键都没有** ⇒ 新写的键成了那条轨的**第一个键** ⇒ 帧 0..11 的采样值
+//       变成「帧 12 的解」⇒ 姿势在整段上都变了（最差 左つま先 0.564432408 MMD 单位 / 94.6731228 度）。
+//       票 08 只保证「**键记录**逐字节」，并把姿势的漂移如实登记成「或该帧段」；票 10 把承诺升级成
+//       **姿势层面**的「没被碰过的帧逐位不变」：整段稠密重写之后，未接管帧的采样值 == 源姿态的值。
+//       同一份实测也是反证开关的判据：`--pmx_ik_fold off`（票 08 的逐帧让位 + 不折叠）必须让
+//       tests/test_10_whole_motion_fold.py 的那条比对**变红**并点名上面那根骨与那个数。
 //   * **自洽证据**（与 bake 同一条纪律）：写完之后把**盘上的那份文件**读回来，用我们自己的求值器重放每个
 //     接管帧，与解算结果逐骨对账（位置 + 旋转）。超差 ⇒ rc=1。这条同时证明了「写回 FK 的那套换算
 //     （动画旋转 → 世界姿态）真的能在消费者那一侧复现」。
@@ -300,6 +308,22 @@ BoneKeyGroup* find_group(VmdDraft& draft, const std::string& name) {
     return nullptr;
 }
 
+// 这条轨在帧号 frame 处**本来就有键**吗（票 10 的整段折叠）：有键、且折叠是恒等变换时**一个字节都不动**
+// —— 稠密动作的「其余帧逐字节相同」靠的就是这一条；只有真的要写新值 / 插新键时才碰这条轨。
+bool has_key_at(const BoneKeyGroup& group, FrameIndex frame) {
+    for (const io::VmdBoneKey& key : group.keys) {
+        if (static_cast<FrameIndex>(key.frame) == frame) return true;
+    }
+    return false;
+}
+
+// 单位四元数的**逐位**判定（票 10 的折叠用）：求值器把「没参与 IK」的 ik_rotate 写成 Quat{}()
+// （prepare_frame 与 solve_ik_for 里的重置都是这一个值），所以「逐位等于 Quat{}()」== 「模型自带 IK
+// 对这一节什么都没做」。这种帧上折叠是恒等变换 ⇒ 源动作自己的键值就是答案，一个 bit 都不改。
+bool is_unit_quat(const Quat& q) {
+    return q.x == 0.0f && q.y == 0.0f && q.z == 0.0f && q.w == 1.0f;
+}
+
 // 在组里写下 frame 处的键：**只换旋转**（平移与 64 字节插值块原样保留 —— 源动作里那些字节没有理由被我们动）；
 // 该帧本来没有键就插一个（平移取该帧的**采样值**，插值曲线取**右邻键**的那条 —— motion_sampler.h 的
 // 「插值曲线归属」说清了一件事：VMD 的曲线属于区间的**右端点**，所以新键要带的是「从 f 到下一个键」那一段）。
@@ -394,9 +418,12 @@ Operator make_collapse_operator() {
     Operator op;
     op.name = "collapse";
     op.summary =
-        "ticket 08 collapse (ADR-0011's acceptance): turn a model + motion + constraint graph into a PURE FK VMD. "
-        "Frames that were never taken over are handed back byte for byte (verified against the source file's own "
-        "bytes), frames that were taken over are solved from THAT frame's source FK pose and written back as FK keys";
+        "ticket 08 + 10 collapse (ADR-0011/ADR-0010's acceptance): turn a model + motion + constraint graph into a "
+        "PURE FK VMD. With no takeover the output IS the source motion byte for byte (verified against the source "
+        "file's own bytes). With a takeover the link bones are re-keyed DENSELY over the whole motion (untouched "
+        "frames keep the source pose -- at the POSE level, not just at the key level -- verified by re-reading the "
+        "file on disk), and when the model's own IK drives a taken over chain it is switched OFF over the whole "
+        "motion with its contribution folded into the FK keys, so a consumer that only plays FK reproduces every frame";
     op.params = {
         {"model", true, true, "PMX/PMD file to read (one model instance per run)"},
         {"motion", true, true,
@@ -419,6 +446,16 @@ Operator make_collapse_operator() {
          "makes the 35 degree twist ambiguity test comparable: with the chain's initial cleared the twist is gone "
          "from the solution and the test MUST go red. rc can be 1 in either mode when the self check refuses the "
          "result (see --output)"},
+        {"pmx_ik_fold", false, true,
+         "'on' (default, ticket 10) = the model's own IK is folded away over the WHOLE motion: if the constraint "
+         "graph's chains intersect a chain that the model's own IK drives, that IK bone is switched OFF over the "
+         "whole motion (an off record at frame 0 plus every ON of the source's own record frames overridden to off) "
+         "and each link's ANIM ROTATION carries the model's own IK contribution over the whole motion, written "
+         "densely so that every frame's sampled value is the intended value. 'off' is the COUNTER PROOF knob (ticket "
+         "08's behaviour): only the taken over frames get an IK off record (plus a restore at f+1) and nothing is "
+         "folded, so the consumer's own IK re-solves from the very keys this operator just re-keyed and the untouched frames drift "
+         "(measured on single-leg-ik.pmx + single-leg-ik.vmd: 0.564432408 MMD units / 94.6731228 degrees at frame 0). "
+         "tests/test_10_whole_motion_fold.py pins both sides of that pair"},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
@@ -450,6 +487,13 @@ Operator make_collapse_operator() {
         if (initial_source != "source" && initial_source != "cleared") {
             return fail_with("--initial must be 'source' or 'cleared', got '" + initial_source + "'");
         }
+        std::string pmx_ik_fold = ik_trim(param("pmx_ik_fold"));
+        if (pmx_ik_fold.empty()) pmx_ik_fold = "on";
+        if (pmx_ik_fold != "on" && pmx_ik_fold != "off") {
+            return fail_with("--pmx_ik_fold must be 'on' or 'off', got '" + pmx_ik_fold + "'");
+        }
+        // 整段折叠（票 10）的总开关：见文件头与 --pmx_ik_fold 的说明。off = 票 08 的逐帧让位 + 不折叠。
+        const bool fold_pmx_ik = pmx_ik_fold == "on";
 
         // ---- 模型 + 源动作（只读）----
         ModelInstance model;
@@ -535,7 +579,9 @@ Operator make_collapse_operator() {
         }
 
         VmdDraft output = baseline;
-        std::map<FrameIndex, std::vector<IkBoneTransform>> solved_poses;
+        // 每个「要对账的帧」的**意图姿态**：接管帧 = 解算器的答案；整段折叠模式下其余帧 = 该帧的源姿态。
+        // 产物写完读回来之后**每一帧**都要与它对账 —— 票 10 把自检从「接管帧」扩到「整段」。
+        std::map<FrameIndex, std::vector<IkBoneTransform>> intended_poses;
         std::size_t solves = 0;
 
         if (!graph.takeover.empty()) {
@@ -551,7 +597,9 @@ Operator make_collapse_operator() {
 
             // 被约束影响到（可能被解算移动）的骨集合：链节的子树。
             const std::vector<BoneIndex> affected = ik_constraint_affected_bones(skeleton, graph.constraints);
-            // 与影响集相交的模型自带 IK：**消费者重放时它会把我们写下的键覆盖掉**，所以接管的那些帧要让位。
+            // 与影响集相交的模型自带 IK：**消费者重放时它会把我们写下的键覆盖掉**，所以要让位。
+            // 票 10 默认是**整段**让位（collapse.pmx_ik.whole_motion）；`--pmx_ik_fold off` 退回票 08 的
+            // 逐帧让位（off@f + f+1 还原），那条路上未接管帧的姿势会漂（见文件头的实测数字）。
             std::vector<BoneIndex> conflicting_ik;
             for (std::size_t b = 0; b < skeleton.bones.size(); b++) {
                 const BoneIk& ik = skeleton.bones[b].ik;
@@ -583,8 +631,24 @@ Operator make_collapse_operator() {
             };
             std::map<std::string, SolveWarningSeen> solve_warning_seen;
 
-            for (const IkTakeoverFrame& entry : graph.takeover) {
-                const FrameIndex frame = entry.frame;
+            // ---- 帧表（票 10）----
+            // 折叠模式：走**整段** [0..max_frame]（外加越过末帧的接管帧），因为要让每一帧的采样值都是
+            // 「意图值」而不是某个新键的外推；不折叠（反证开关 off）：只走接管帧（票 08 的行为）。
+            std::set<FrameIndex> scheduled;
+            for (const IkTakeoverFrame& takeover_entry : graph.takeover) scheduled.insert(takeover_entry.frame);
+            if (fold_pmx_ik) {
+                for (FrameIndex frame = 0; frame <= max_frame; frame++) scheduled.insert(frame);
+            }
+            // 折叠的逐骨统计（日志用：写了多少键、其中新插了多少、其中真的折进了 IK 的有多少帧）。
+            struct FoldStats {
+                std::size_t written = 0;
+                std::size_t inserted = 0;
+                std::size_t folded = 0;
+            };
+            std::map<BoneIndex, FoldStats> fold_stats;
+
+            for (FrameIndex frame : scheduled) {
+                const IkTakeoverFrame* entry = graph.takeover_of(frame);
                 if (frame > max_frame) {
                     warn("collapse.takeover_beyond_the_motion: frame " + std::to_string(frame) +
                          " is beyond the motion's last frame (" + std::to_string(max_frame) +
@@ -602,12 +666,53 @@ Operator make_collapse_operator() {
                         warn("evaluate: " + warning.code + ": " + warning.message);
                     }
                 }
+                const std::vector<IkBoneTransform> source_pose = ik_world_pose_from_evaluation(source_bones);
+
+                if (entry == nullptr) {
+                    // ---- 未接管的帧：整段折叠（票 10）----
+                    // 把这一帧源姿态里**模型自带 IK 对链节的贡献**折进动画旋转（重放时 ik_new = 单位 ⇒
+                    // 局部姿态还原成我们看到的那个）。ik_rotate 是单位四元数时折叠是**恒等变换**：那条轨
+                    // 上本来就有键的话就**一个字节都不碰**（稠密动作的「其余帧逐字节相同」靠这一条）。
+                    // 没有键就插一个（值 = 该帧的采样值/折叠值）—— 这样**每一帧的采样值都是意图值**，
+                    // 不会出现「新键成了那条轨的第一个键 ⇒ 整段被它牵着走」。
+                    for (const IkConstraint& constraint : graph.constraints) {
+                        for (std::size_t k = 0; k < constraint.links.size(); k++) {
+                            const BoneIndex bone = constraint.links[k].bone;
+                            const std::size_t index = static_cast<std::size_t>(bone);
+                            if (index >= source_bones.size()) continue;
+                            const BonePose& source_bone = source_bones[index];
+                            const bool identity_fold = is_unit_quat(source_bone.ik_rotate);
+                            BoneKeyGroup* group = find_group(output, skeleton.bones[index].name);
+                            if (identity_fold && group != nullptr && has_key_at(*group, frame)) continue;
+                            if (group == nullptr) {
+                                BoneKeyGroup created;
+                                created.name = skeleton.bones[index].name;
+                                output.bone_groups.push_back(created);
+                                group = &output.bone_groups.back();
+                                info("collapse.track: created a key track for " + ik_bone_label(skeleton, bone) +
+                                     " (the source motion carries no key for it at all; the folded FK value needs one)");
+                            }
+                            const Quat anim_new =
+                                identity_fold ? source_bone.anim_rotate
+                                              : write_back_rotation(source_bone, quat_normalize(source_bone.rotate));
+                            const SampledBoneMotion& sampled_bone = sample_at(frame).bones[index];
+                            const Vec3 sampled_translate = sampled_bone.has_keys ? sampled_bone.translate : Vec3{};
+                            const bool inserted = write_link_key(*group, frame, anim_new, sampled_translate);
+                            FoldStats& stats = fold_stats[bone];
+                            stats.written++;
+                            if (inserted) stats.inserted++;
+                            if (!identity_fold) stats.folded++;
+                        }
+                    }
+                    intended_poses.emplace(frame, source_pose);
+                    continue;
+                }
+
                 // ★ 初值 = 该帧的**源 FK 姿态**（ADR-0011 的承重决定）。
                 //   --initial cleared 是反证开关，它**只清空这条链**（链节的子树回到静置）：链外的骨在产物里
                 //   仍然由源动作驱动（写回的只有链节的键），把它们一起清掉就会让「解算的答案」描述一个任何文件
                 //   都产生不出来的姿态，自检于是（正确地）拒绝 —— 而它点名的是链外那根骨（复核撞到的就是这个：
                 //   single-leg-ik 的 左足ＩＫ 的位置误差与它 |pos - 静置| 逐帧同值到 8 位）。
-                const std::vector<IkBoneTransform> source_pose = ik_world_pose_from_evaluation(source_bones);
                 std::vector<IkBoneTransform> pose = source_pose;
                 if (initial_source == "cleared") {
                     for (BoneIndex bone : affected) {
@@ -618,10 +723,10 @@ Operator make_collapse_operator() {
 
                 for (const IkConstraint& base_constraint : graph.constraints) {
                     IkConstraint constraint = base_constraint;
-                    if (entry.has_goal) {
+                    if (entry->has_goal) {
                         // 用户动过这一帧的目标：显式点优先（goal_bone 必须是 -1，否则求解器会用骨的位置）。
                         constraint.goal_bone = -1;
-                        constraint.goal_position = entry.goal;
+                        constraint.goal_position = entry->goal;
                     } else {
                         // 快照语义（ADR-0011 的「把 IK 目标放在末端当前位置」）。目标点**一律**取该帧**源姿态**里
                         // 那个骨的世界位置：--initial cleared 要变的只有初值，目标点必须与 source 那条完全一样，
@@ -653,7 +758,7 @@ Operator make_collapse_operator() {
                                   static_cast<double>(solved.residual), solved.iterations_used,
                                   solved.moved ? "true" : "false", solved.zero_displacement ? "true" : "false",
                                   static_cast<double>(solved.chain_length), static_cast<double>(solved.root_to_goal),
-                                  entry.has_goal ? "explicit" : "snapshot(end_effector)");
+                                  entry->has_goal ? "explicit" : "snapshot(end_effector)");
                     info(buffer);
                     for (const IkSolveWarning& warning : solved.warnings) {
                         const std::string key = warning.code + "|" + warning.message;
@@ -704,55 +809,112 @@ Operator make_collapse_operator() {
                         info(buffer);
                     }
                 }
-                solved_poses.emplace(frame, pose);
+                intended_poses.emplace(frame, pose);
 
-                // ---- 模型自带 IK：接管帧如果被它驱动就让它在这一帧关掉，并在 f+1 还回源动作的状态 ----
+                if (!fold_pmx_ik) {
+                    // ---- 票 08 的逐帧让位（反证开关 --pmx_ik_fold off 时才走）----
+                    // 接管帧如果被模型自带 IK 驱动就让它在这一帧关掉，并在 f+1 还回源动作的状态。
+                    for (BoneIndex ik_bone : conflicting_ik) {
+                        const std::string name = skeleton.bones[static_cast<std::size_t>(ik_bone)].name;
+                        const bool enabled_at_frame = sample_at(frame).ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
+                        if (!enabled_at_frame) {
+                            std::snprintf(buffer, sizeof(buffer),
+                                          "collapse.pmx_ik: frame=%d bone=%s state=off_in_the_source (nothing written: the "
+                                          "consumer's replay will not solve this chain on this frame)",
+                                          frame, ik_bone_label(skeleton, ik_bone).c_str());
+                            info(buffer);
+                            continue;
+                        }
+                        const FrameIndex restore_frame = frame + 1;
+                        const bool restore_state =
+                            sample_at(restore_frame).ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
+                        std::vector<std::pair<std::string, bool>>& at_frame = output.ik_frames[frame];
+                        std::vector<std::pair<std::string, bool>>& at_restore = output.ik_frames[restore_frame];
+                        const auto set_state = [&name](std::vector<std::pair<std::string, bool>>& list, bool value) {
+                            for (std::pair<std::string, bool>& state : list) {
+                                if (state.first == name) {
+                                    state.second = value;
+                                    return;
+                                }
+                            }
+                            list.push_back(std::make_pair(name, value));
+                        };
+                        set_state(at_frame, false);
+                        set_state(at_restore, restore_state);
+                        std::snprintf(buffer, sizeof(buffer),
+                                      "collapse.pmx_ik: frame=%d bone=%s state=on_in_the_source -> wrote off@%d and restored "
+                                      "the source state (%s)@%d, so ONLY this frame's semantics change: the model's own IK "
+                                      "would otherwise re-solve this chain when a consumer replays the file and overwrite "
+                                      "the FK keys we just wrote",
+                                      frame, ik_bone_label(skeleton, ik_bone).c_str(), frame,
+                                      restore_state ? "on" : "off", restore_frame);
+                        info(buffer);
+                    }
+                }
+            }
+
+            // ---- 整段让位（票 10 的 ①）----
+            // 影响集与模型自带 IK 相交时，这些 IK 骨在**整段** [0..max_frame] 上一律 off：
+            //   * 源动作自己那条 IK 轨的每个记录帧，状态里 ON 的一律改成 OFF（不改别的记录、不改顺序）；
+            //   * 帧 0 必须有一条 off：采样在第一个键之前取**第一个键**的值，所以「帧 0 = off」就保证
+            //     整段（含源动作一个记录都没有的那种动作）都不会解算它。
+            // 代价（票 08 Q2 已经把这件事登记过，票 10 把它从「只动接管帧」扩到「整段」）如实写在日志里。
+            if (fold_pmx_ik && !conflicting_ik.empty()) {
                 for (BoneIndex ik_bone : conflicting_ik) {
                     const std::string name = skeleton.bones[static_cast<std::size_t>(ik_bone)].name;
-                    const bool enabled_at_frame = sample_at(frame).ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
-                    if (!enabled_at_frame) {
-                        std::snprintf(buffer, sizeof(buffer),
-                                      "collapse.pmx_ik: frame=%d bone=%s state=off_in_the_source (nothing written: the "
-                                      "consumer's replay will not solve this chain on this frame)",
-                                      frame, ik_bone_label(skeleton, ik_bone).c_str());
-                        info(buffer);
-                        continue;
-                    }
-                    const FrameIndex restore_frame = frame + 1;
-                    const bool restore_state =
-                        sample_at(restore_frame).ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
-                    std::vector<std::pair<std::string, bool>>& at_frame = output.ik_frames[frame];
-                    std::vector<std::pair<std::string, bool>>& at_restore = output.ik_frames[restore_frame];
-                    const auto set_state = [&name](std::vector<std::pair<std::string, bool>>& list, bool value) {
-                        for (std::pair<std::string, bool>& state : list) {
-                            if (state.first == name) {
-                                state.second = value;
-                                return;
-                            }
+                    std::vector<FrameIndex> overridden;
+                    for (auto& record : output.ik_frames) {
+                        for (std::pair<std::string, bool>& state : record.second) {
+                            if (state.first != name || !state.second) continue;
+                            state.second = false;
+                            overridden.push_back(record.first);
                         }
-                        list.push_back(std::make_pair(name, value));
-                    };
-                    set_state(at_frame, false);
-                    set_state(at_restore, restore_state);
+                    }
+                    std::vector<std::pair<std::string, bool>>& at_zero = output.ik_frames[0];
+                    bool had_at_zero = false;
+                    for (std::pair<std::string, bool>& state : at_zero) {
+                        if (state.first != name) continue;
+                        had_at_zero = true;
+                        state.second = false;
+                    }
+                    if (!had_at_zero) at_zero.push_back(std::make_pair(name, false));
+                    std::string frame_list;
+                    for (FrameIndex f : overridden) {
+                        frame_list += (frame_list.empty() ? "" : ",") + std::to_string(f);
+                    }
                     std::snprintf(buffer, sizeof(buffer),
-                                  "collapse.pmx_ik: frame=%d bone=%s state=on_in_the_source -> wrote off@%d and restored "
-                                  "the source state (%s)@%d, so ONLY this frame's semantics change: the model's own IK "
-                                  "would otherwise re-solve this chain when a consumer replays the file and overwrite "
-                                  "the FK keys we just wrote",
-                                  frame, ik_bone_label(skeleton, ik_bone).c_str(), frame,
-                                  restore_state ? "on" : "off", restore_frame);
+                                  "collapse.pmx_ik.whole_motion: bone=%s is OFF over the whole motion "
+                                  "[0..%d] (an off record at frame 0%s); the source motion's own IK state was ON at %zu "
+                                  "record frame(s) [%s] and those were overridden to off, so a consumer replaying this "
+                                  "file NEVER solves this chain -- the model's own IK contribution lives in the FK keys "
+                                  "instead (collapse.fold). --pmx_ik_fold off is the counter proof knob: it leaves the "
+                                  "model's IK live and the untouched frames drift",
+                                  ik_bone_label(skeleton, ik_bone).c_str(), max_frame,
+                                  had_at_zero ? "" : ", added", overridden.size(), frame_list.c_str());
                     info(buffer);
                 }
             }
-        for (const auto& repeated : solve_warning_seen) {
-            if (repeated.second.count <= 1) continue;
-            std::snprintf(buffer, sizeof(buffer),
-                          "collapse.solve_warning_repeat: %s fired on %zu frame(s) (first at frame %d); the line above "
-                          "with that code carries the detail, this is the same warning on the other frames",
-                          repeated.second.code.c_str(), repeated.second.count,
-                          static_cast<int>(repeated.second.first_frame));
-            warn(buffer);
-        }
+            // ---- 折叠汇总（逐骨一行，别把 31 帧的键逐条刷出来埋掉数字）----
+            for (const auto& fold_entry : fold_stats) {
+                const BoneIndex bone = fold_entry.first;
+                std::snprintf(buffer, sizeof(buffer),
+                              "collapse.fold: bone=%s keys_written=%zu inserted=%zu "
+                              "ik_contribution_frames=%zu -- the model's own IK contribution is folded into this bone's "
+                              "anim rotation over the WHOLE motion [0..%d]; the keys are dense so that every frame's "
+                              "sampled value IS the intended value (no extrapolation of a newly inserted key)",
+                              ik_bone_label(skeleton, bone).c_str(), fold_entry.second.written,
+                              fold_entry.second.inserted, fold_entry.second.folded, max_frame);
+                info(buffer);
+            }
+            for (const auto& repeated : solve_warning_seen) {
+                if (repeated.second.count <= 1) continue;
+                std::snprintf(buffer, sizeof(buffer),
+                              "collapse.solve_warning_repeat: %s fired on %zu frame(s) (first at frame %d); the line above "
+                              "with that code carries the detail, this is the same warning on the other frames",
+                              repeated.second.code.c_str(), repeated.second.count,
+                              static_cast<int>(repeated.second.first_frame));
+                warn(buffer);
+            }
         }
 
         // ---- 差异报告：只应该在本算子指名的那些帧上不同 ----
@@ -771,11 +933,18 @@ Operator make_collapse_operator() {
         }
         std::set<FrameIndex> expected_frames;
         for (const IkTakeoverFrame& entry : graph.takeover) expected_frames.insert(entry.frame);
+        // 允许变的帧（票 10）：接管帧本身，以及整段折叠模式下 [0..max_frame] 上的**链节骨键**。
+        // 折叠只动链节（值 = 该帧的源姿态 / 解算结果）：别的骨、别的段的记录一个字节都不许变。
+        std::set<FrameIndex> allowed_frames = expected_frames;
+        if (fold_pmx_ik && !expected_frames.empty()) {
+            for (FrameIndex frame = 0; frame <= max_frame; frame++) allowed_frames.insert(frame);
+        }
         for (FrameIndex frame : changed_frames) {
-            if (expected_frames.count(frame) != 0) continue;
+            if (allowed_frames.count(frame) != 0) continue;
             return fail_with("internal error: the collapse changed " + std::to_string(changed_frames.size()) +
                         " frame(s) but frame " + std::to_string(frame) +
-                        " was never taken over -- 'untouched frames are byte identical' would be false");
+                        " was neither taken over nor a frame of the whole motion fold -- 'the untouched frames keep "
+                        "the source's own values' would be false");
         }
         {
             std::string frame_list;
@@ -820,7 +989,10 @@ Operator make_collapse_operator() {
             return fail_with("cannot read back the collapsed file '" + partial_path + "': " + error);
         }
 
-        // ---- 自洽证据：把**盘上的那份文件**读回来重放每个接管帧，与解算结果逐骨对账 ----
+        // ---- 自洽证据：把**盘上的那份文件**读回来，重放**每个要对账的帧**（接管帧 + 整段折叠模式下的整段），
+        //      与「意图姿态」逐骨对账 —— 接管帧 = 解算器的答案，其余帧 = 该帧的源姿态。超差 ⇒ rc=1。
+        //      票 10 把这里从「只对账接管帧」扩到「整段」：只对账接管帧的话，「未接管帧的姿势漂了」这件事
+        //      在自检里**看不见**（票 08 就是那样：实测帧 0 差 0.564 单位，自检照样绿）。
         float worst_position = 0.0f;
         float worst_rotation = 0.0f;
         std::size_t compared = 0;
@@ -838,7 +1010,7 @@ Operator make_collapse_operator() {
             replay_scene.timeline.end = max_frame;
             replay_scene.timeline.fps = kTimelineFPS;
             SkeletonEvaluator replay_evaluator(nullptr, 1, std::string());
-            for (const auto& entry : solved_poses) {
+            for (const auto& entry : intended_poses) {
                 replay_evaluator.evaluate(replay_scene, entry.first);
                 if (replay_evaluator.results().empty() ||
                     replay_evaluator.results().front().bones.size() != skeleton.bones.size()) {
@@ -868,16 +1040,16 @@ Operator make_collapse_operator() {
         }
         std::snprintf(buffer, sizeof(buffer),
                       "collapse.selfcheck: frames=%zu samples=%zu max_position_error=%.9g max_rotation_error=%.9g "
-                      "(the file ON DISK replayed through our own evaluator vs the solver's answer; tolerance %.9g / "
-                      "%.9g)",
-                      solved_poses.size(), compared, static_cast<double>(worst_position),
+                      "(the file ON DISK replayed through our own evaluator vs the INTENDED pose: the solver's answer "
+                      "on the taken over frames and the source pose everywhere else; tolerance %.9g / %.9g)",
+                      intended_poses.size(), compared, static_cast<double>(worst_position),
                       static_cast<double>(worst_rotation), static_cast<double>(kSelfCheckPositionTolerance),
                       static_cast<double>(kSelfCheckRotationTolerance));
         info(buffer);
         if (worst_position > kSelfCheckPositionTolerance || worst_rotation > kSelfCheckRotationTolerance) {
             std::error_code remove_error;
             std::filesystem::remove(partial_path, remove_error);
-            return fail_with("collapse.selfcheck_failed: replaying the collapsed file deviates from the solver's answer by "
+            return fail_with("collapse.selfcheck_failed: replaying the collapsed file deviates from the intended pose by "
                         "up to " + ik_text_number(worst_position) + " MMD units / " +
                         ik_text_number(worst_rotation) + " rad, above the tolerance " +
                         ik_text_number(kSelfCheckPositionTolerance) + " / " +
@@ -899,16 +1071,17 @@ Operator make_collapse_operator() {
 
         std::snprintf(buffer, sizeof(buffer),
                       "collapse.output: path=%s bytes=%zu (source=%zu bytes, difference=%+lld) bone_keys=%zu "
-                      "morph_keys=%zu camera_keys=%zu ik_frames=%zu",
+                      "morph_keys=%zu camera_keys=%zu ik_frames=%zu pmx_ik_fold=%s",
                       output_path.c_str(), output_bytes.size(), source_bytes.size(),
                       static_cast<long long>(output_bytes.size()) - static_cast<long long>(source_bytes.size()),
                       output.to_vmd_file().bone_keys.size(), output.morph_keys.size(), output.camera_keys.size(),
-                      output.ik_frames.size());
+                      output.ik_frames.size(), pmx_ik_fold.c_str());
         info(buffer);
         std::snprintf(buffer, sizeof(buffer),
-                      "collapse: %zu frame(s) taken over, %zu solve(s), %zu bone key change(s); the frames that were "
-                      "never taken over are the source file's own bytes",
-                      graph.takeover.size(), solves, changes.size());
+                      "collapse: %zu frame(s) taken over, %zu solve(s), %zu bone key change(s), pmx_ik_fold=%s; the "
+                      "frames that were never taken over keep the source pose (dense link keys, and the model's own "
+                      "IK off over the whole motion when it drives a taken over chain)",
+                      graph.takeover.size(), solves, changes.size(), pmx_ik_fold.c_str());
         result.log.push_back(log_line(LogLevel::Ok, buffer));
         return result;
     };
