@@ -43,8 +43,14 @@ struct PhysicsBodyReport {
     float friction_file = 0.0f, friction_effective = 0.0f;
     float restitution_file = 0.0f, restitution_effective = 0.0f;
     bool damping_clamped = false;
-    Vec3 initial_position;               // 刚体在**场景世界**里的初始位置 = 实例变换 ∘ 建模位置（物理没动之前）
-    Vec4 initial_rotation;               // 刚体在场景世界里的初始旋转（四元数）
+    // 刚体在**场景世界**里的初值（ADR-0009）：位置/旋转取自**起始帧的动画姿态**所驱动的骨骼位置
+    // （= bone_pose(start) * offset，与模式 0 每帧的摆位同一个公式；没有姿态通道时退回实例变换 ∘ 建模位置）。
+    Vec3 initial_position;
+    Vec4 initial_rotation;
+    // 线速度与角速度**显式清零**之后的读数（ADR-0009）。落点见 bullet_physics_stepper.cpp 的 build_body：
+    // 那个位置是"初态 = 该帧动画姿态 + 零速度"这条事实在代码里的出处，物理侧不允许靠引擎默认值。
+    Vec3 initial_linear_velocity;
+    Vec3 initial_angular_velocity;
     std::vector<std::string> extreme;    // 合法但极端的取值（含后果），例如 "friction=0 (…)"
 };
 
@@ -110,6 +116,11 @@ public:
     double step_seconds() const { return step_seconds_; }
     bool world_built() const;
     const PhysicsRunReport& report() const { return report_; }
+
+    // 最近一次 begin_frame 之后有没有真的推进过物理（ADR-0009：**起始帧上是 false**，因为求值器在起始帧
+    // 一次 substep 都不调用）。end_frame 在 false 时**不回写姿态通道** —— 起始帧的输出因此逐位等于该帧的
+    // FK 姿态（写回会动姿态通道，而起始帧上物理不许动它）。
+    bool last_frame_advanced() const;
 
     // 当前世界里的刚体状态（顺序与 report().bodies 一致）
     void current_body_samples(std::vector<PhysicsBodySample>& out) const;

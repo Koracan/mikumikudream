@@ -244,6 +244,32 @@
 | `tau-x2.0` | 合成 ours vs τ ×2.0 | 1 / **2.0** / 1 | 1.163 | **2.063** | 1.000 | τ FAIL | 1 |
 | `freq-x5` | 合成 ours vs 主频 ×5 | 1 / 1 / **5.0** | 1.122 | 0.935 | **5.000** | 主频 FAIL | 1 |
 
+> **★ 重锚（票 03，2026-09-28 + ADR-0009）★ 上面表 A 的行一个字都不删、数字不重写**（那一代是在
+> "窗口 = 整个对齐区间"下量出来的）。下面这张表是**同一批对照、同一批数据**，只加上票 03 的**稳态窗**：
+> 默认丢掉 tau 包络的第一段（61 帧 → 丢 10 帧 = `len(frames)//segments`，见 `scripts/h2_compare.py` 的
+> `DEFAULT_WINDOW` 注释与 `--help`；`--window N` 覆盖、`--window 0` = 不丢暂态）。
+>
+> 为什么必须有这个窗：帧 0 的绝对量不可比 —— 我们这一侧按 ADR-0009 从**起始帧的动画姿态 + 零速度**
+> 起步，oracle 侧（MMD 预览态）的帧 0 是**采集历史量**。把暂态算进窗口，振幅会被暂态峰值污染、
+> tau 的包络不再是指数衰减、主频会被暂态的宽频谱泄漏带走。
+>
+> 判定**一字未改**（rc 与每组的 PASS/FAIL 全同）；变的是 tau / 主频两组的**比值** —— 窗口按**共同的
+> 帧栅格**丢帧，而这两组的 oracle 侧做过时间重标定，它丢掉的**自身时间**与 ours 侧不同，于是比值
+> 不再精确等于注入的乘数（振幅两组仍然精确：`(max-min)/2` 是线性的，任何窗口都成比例）。
+> 票 03 留了一层保险：`--window 0` 下这六个比值**逐组精确回到注入的乘数**
+> （`tests/test_09_oracle.py::test_six_control_groups` 两种口径都断言）。
+
+**表 A′：表 A 的同一批对照 + 票 03 的默认稳态窗（丢前 10 帧，判定用帧 10..60）**
+
+| 组 | 注入的乘数 | 振幅比值 | τ 比值 | 主频比值 | 结论 | rc |
+|---|---|---|---|---|---|---|
+| `identity` | 1 / 1 / 1 | 1.000 | 1.000 | 1.000 | 3 PASS | 0 |
+| `amp-10pct` | 1.1 / 1 / 1 | **1.100** | 1.000 | 1.000 | 3 PASS | 0 |
+| `amp-50pct` | 1.5 / 1 / 1 | **1.500** | 1.000 | 1.000 | 振幅 FAIL | 1 |
+| `tau-x1.2` | 1 / 1.2 / 1 | 1.059801 | **1.255495** | 1.000 | 3 PASS | 0 |
+| `tau-x2.0` | 1 / 2.0 / 1 | 1.192109 | **2.576103** | 1.000 | τ FAIL | 1 |
+| `freq-x5` | 1 / 1 / 5.0 | 1.029759 | 0.745797 | **5.312500** | 主频 FAIL | 1 |
+
 ```bash
 # 表 B 那一组（真数据当 ours）用的是**真实 dump**，不是 control-ours.jsonl：
 "$P" scripts/h2_compare.py --ours $S/chain-hang.dump_bones.jsonl --oracle $S/control-ours.jsonl \
@@ -255,6 +281,15 @@
 | ours | oracle | 振幅比值 | τ 比值 | 主频比值 | 结论 | rc |
 |---|---|---|---|---|---|---|
 | **真实 dump**（FK 轨迹） | 合成衰减信号 | 1.079（PASS） | **不可测**（包络不衰减，斜率 b = **+0.0917**）→ FAIL | **2.125** → FAIL | **FAIL**（1 PASS / 2 FAIL） | **1** |
+| **真实 dump**（同一份，**加票 03 的默认稳态窗**：丢前 10 帧） | 合成衰减信号（同一份） | 1.110（PASS） | **可测**：10.9203 s（比值 **0.188904**）→ FAIL | **1.600** → **PASS** | **FAIL**（2 PASS / 1 FAIL） | **1** |
+
+> **★ 重锚（票 03，2026-09-28 + ADR-0009）★** 上一行（不加窗口）与这一行（加默认窗口）是**同一个输入**：
+> 只差"要不要把暂态算进来"。失效的判据集合因此变了 —— 不丢暂态时 tau 的包络整体还在上升阶段
+> （拟合斜率 b ≥ 0 ⇒ not_measurable ⇒ FAIL）、主频比值 2.125 落在容差外 ⇒ FAIL（1 PASS / 2 FAIL）；
+> 丢掉最前面 10 帧的暂态之后，tau 变成**可测**的 10.9203 s（比值 0.188904，仍然 FAIL）、主频比值
+> 1.600 ⇒ **PASS**（2 PASS / 1 FAIL）。**总体结论一个字没变：FAIL。**
+> 那句「只有 FK 轨迹时 H2 不可能 PASS，而且不该 PASS」仍然成立、也被测试钉着
+> （`tests/test_09_oracle.py::test_real_dump_as_ours_fails_until_physics_lands` 同时断言两种口径）。
 
 > **★ 重锚（票 18，2026-09-28）★** 上表里 **τ 的斜率**从 +0.8918 变成 +0.0917：斜率由 FK 轨迹的
 > **中间帧**决定，而票 18 改的正是中间帧的求值结果（帧 0 / 帧 60 是关键帧，值逐位未变）。
@@ -326,9 +361,29 @@
 | `control-tau-x2.0.jsonl` | `5e8fb1342bdfc1030576974612488cf2dd4b33f77f5c2fe9fd130e00dc998970` | `2cfbd3007c4c9695702cc91b87fb03c968a61fe999ee2ad615a6ddf4a11742ca` | `b37a51bbcdd217f606c0d224edb2cd734a30f2e6dc97584dbbc6bc0dd33608eb` |
 | `control-freq-x5.jsonl` | `34c5a3970d4eeb29c37d31a43c324bbcdd71edf13e935d745faa3f917284503a` | `38f6fd64e6f2f28b4383d740297b07a68c0f3e2caa50881759e4c905e75b570b` | `bd4904dd31bad50fe33b430c6fce7f3e7ce70f6f94f7772c325030b153965268` |
 
-同目录两份 JSON 的第 3 代 sha256（不在上面的表里，但也是逐字节记账的一部分）：
-`control-results.json` = `45119054d5f51b96da2e4b30feb7255e0149790d76a52320a1887dc86717ba18`、
-`provenance.json` = `815040ccf7ea0901f5ded26275ce58010dc5ba9f35f5bf3a718fd67556ae0c71`。
+同目录两份 JSON 的 sha256（不在上面的表里，但也是逐字节记账的一部分）：
+`control-results.json` 第 3 代 = `45119054d5f51b96da2e4b30feb7255e0149790d76a52320a1887dc86717ba18`、
+**第 4 代（当前，票 03 的稳态窗重锚）= `a4cbe138d159ac3ac009bb23c07621c5acf37ad5ddfed79f1bef220fe25b6c51`**、
+`provenance.json` = `815040ccf7ea0901f5ded26275ce58010dc5ba9f35f5bf3a718fd67556ae0c71`（未变）。
+
+> **★ 票 03 的账：哪一代动了、哪一代没动（2026-09-28）★**
+> 票 03 改的是**物理初值与起始帧语义**（ADR-0009：初值取自起始帧的动画姿态 + 零速度，且起始帧内不推进
+> 物理）与 **H2 的判定窗口**。对这份记账的影响是：
+>   * **上面 8 个 `.jsonl` 一个字节都没变**（sha256 与第 3 代逐位相同）：`chain-hang.dump_bones.jsonl`
+>     是 **FK 轨迹**（`dump_bones` **不带** `--profile` ⇒ 空物理步进器），物理语义的改动碰不到它；
+>     `control-*.jsonl` 是同一个生成器同一组参数产出的（生成器没改，重跑逐字节相同）。所以
+>     `tests/test_09_oracle.py` 的 `BASELINE_SHA256` **不变**、表里也不新增 `.jsonl` 的一代 ——
+>     这不是"漏记"，是**没变**（重跑生成器命令后逐字节核对过）。
+>   * **变了的是判定那一侧**：`scripts/h2_compare.py` 加了稳态窗 ⇒ `control-results.json` 记的实测值
+>     换了一代（第 4 代，上面的 sha），表 A′ / 表 B 的新行就是它的读数；
+>   * **受影响的其他 golden（都在测试里，已同批重锚并写明理由）**：
+>     `test_06_bake.py`（帧 0 的物理差异 0.128096 -> **恰好 0**、最早分歧帧 0 -> 1，峰值 1.14193@6 -> 1.151793@7）、
+>     `test_07_export_abc.py`（帧 0 差异 0.0815737 -> **恰好 0**、worst 0.28705 -> 0.28389448@5）、
+>     `test_08_h1.py`（落体样机最长连续穿透 2 -> 3；hutao 21 帧那一对 `带避<->L_belt_1_1` 21 帧 ->
+>     `R_belt_1_1<->带避` 11 帧，**样机与动作一个字节都没改**）、
+>     `test_08_e2e.py`（合成后的 physics 段多了 `start_frame`）、
+>     `test_05_profile.py`（physics_probe 的步数口径 = "跑过的 + 起始帧跳过的 = frames × N"）、
+>     `test_cli_operator_help.py`（bake 的 `--start` 帮助文本补上了起始帧语义）。
 
 **独立交叉验证（两代各留一次，值得留痕）**：
 
@@ -358,6 +413,16 @@
     `id` 取 `amplitude` / `decay_tau` / `dominant_frequency`。
   * `inputs.ours.sha256` / `inputs.oracle.sha256`、`alignment`、`signal`、`provenance`（可能是 `null`）。
   * `not_executed_reason`：未执行时的人类可读原因（`h2_executed=true` 时为 `null`）。
+  * **（票 03 追加的**可选**扩展，向后兼容）** `window`：稳态窗的说明
+    `{frames_dropped, frames_aligned, frames_analyzed, first_analyzed_frame, explicit, rule, segments,
+    frame_zero_absolute_not_comparable, note}`。**老 `h2.json` 没有这一段，报告照常工作**
+    （报告侧 `window` 渲染成 `null`；`tests/test_03_h2_window.py` 有一条老文件的兼容用例）。
+    语义：判定只在**丢掉最前面 `frames_dropped` 帧**之后的稳态窗（首帧 `first_analyzed_frame`）上做，
+    因为**帧 0 的绝对量不可比**（ADR-0009：我们这一侧是起始帧的动画姿态 + 零速度，oracle 侧是采集历史量）。
+  * **（票 03 的硬要求）** 报告的文本与 JSON 里必须出现**「帧 0 的绝对量不可比」这句话**
+    （JSON 字段 `h2.frame_zero_note`，文本行 `[INFO] H2 window: …`）—— **执行与否都要出现**：
+    本环境默认路径就是"未执行"，只有把它写进未执行那一路才真的看得见。
+    `alignment` 与 `window` 是**两件事**：前者是"两侧对齐到哪些帧"，后者是"判定用了哪一段"。
 * **判定规则（硬要求）**：
   1. `h2.json` 不存在 → 报告显示 **H2: not executed**（附"oracle 未采集"），**不是 pass**；
   2. `h2_executed == false` 或 `summary.verdict == "NOT_EXECUTED"` → 显示 **not executed**；

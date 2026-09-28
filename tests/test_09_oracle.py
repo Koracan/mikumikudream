@@ -333,7 +333,16 @@ class H2CompareTest(unittest.TestCase):
         self.assertEqual(payload["signal"]["mode"], "pos")
         self.assertEqual(payload["signal"]["axis"], "y")
         self.assertEqual(payload["signal"]["fps"], 30.0)
-        self.assertEqual(len(payload["signal"]["ours_series"]), 61)
+        # ★ 票 03（H2 稳态窗）★ 判定的信号序列是**窗口之后**的那一段：61 帧的对齐区间默认丢掉
+        #   tau 包络的第一段（61 // 6 = 10 帧），所以判定用 51 帧、从帧 10 起。
+        #   alignment 记的是**对齐**事实（0..60 / 61 帧），两者分开记。
+        self.assertEqual(len(payload["signal"]["ours_series"]), 51)
+        self.assertEqual(payload["window"]["frames_aligned"], 61, payload["window"])
+        self.assertEqual(payload["window"]["frames_dropped"], 10, payload["window"])
+        self.assertEqual(payload["window"]["frames_analyzed"], 51, payload["window"])
+        self.assertEqual(payload["window"]["first_analyzed_frame"], 10, payload["window"])
+        self.assertIs(payload["window"]["frame_zero_absolute_not_comparable"], True, payload["window"])
+        self.assertIn("帧 0 的绝对量不可比", payload["window"]["note"], payload["window"])
         # 每条判据都要有：定义、阈值、实测值、比值、判定
         self.assertEqual([item["id"] for item in payload["criteria"]],
                          ["amplitude", "decay_tau", "dominant_frequency"])
@@ -373,13 +382,37 @@ class H2CompareTest(unittest.TestCase):
             self.assertEqual(verdicts, expected, "%s 的三条判据判定不符" % name)
             self.assertEqual(payload["summary"]["verdict"], "PASS" if expected_rc == 0 else "FAIL")
             measured[name] = {item["id"]: item["ratio"] for item in payload["criteria"]}
-        # 比值必须**等于**我们注入的乘数（对照才有意义），不是"碰巧判对了"。
+        # ★ 重锚（票 03 / ADR-0009：H2 只在稳态窗上判定）★
+        #   上面这一轮跑的是**默认稳态窗**（61 帧的对齐区间丢掉前 10 帧）。窗口是按**共同的帧栅格**丢的，
+        #   而 tau / 主频两组的 oracle 侧做过时间重标定，于是它们丢掉的**自身时间**与 ours 侧不同 ⇒
+        #   这两个比值不再精确等于注入的乘数（实测：tau ×1.2 -> 1.2554948、tau ×2.0 -> 2.5761032、
+        #   主频 ×5 -> 5.3125）。判定一个字没改（见上面的 CONTROL_GROUPS 断言，rc 与三条 verdict 全同）。
+        #   振幅两组仍然**精确**等于注入的乘数 —— (max - min)/2 是线性的，任何窗口都成比例。
         self.assertAlmostEqual(measured["identity"]["amplitude"], 1.0, places=6)
         self.assertAlmostEqual(measured["amp-10pct"]["amplitude"], 1.1, places=3)
         self.assertAlmostEqual(measured["amp-50pct"]["amplitude"], 1.5, places=3)
-        self.assertAlmostEqual(measured["tau-x1.2"]["decay_tau"], 1.2, delta=0.05)
-        self.assertAlmostEqual(measured["tau-x2.0"]["decay_tau"], 2.0, delta=0.1)
-        self.assertAlmostEqual(measured["freq-x5"]["dominant_frequency"], 5.0, places=2)
+        self.assertAlmostEqual(measured["tau-x1.2"]["decay_tau"], 1.2554948, places=5)
+        self.assertAlmostEqual(measured["tau-x2.0"]["decay_tau"], 2.5761032, places=5)
+        self.assertAlmostEqual(measured["freq-x5"]["dominant_frequency"], 5.3125, places=6)
+
+        # 「比值必须等于注入的乘数」这条**性质本身**不能因为窗口而丢掉：--window 0（不丢暂态）下
+        # 六组逐一精确成立（下面这一轮就是它的锚）。
+        exact = {}
+        for name, extra, _expected, _rc in CONTROL_GROUPS:
+            fake = os.path.join(self.work, "ctl-nw-%s.jsonl" % name)
+            proc = run(FAKE_ORACLE, "--baseline", BASELINE, "--out", fake, *MODEL_ARGS, *extra)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            proc, payload = self.compare(fake, "--window", "0")
+            self.assertEqual(payload["window"]["frames_dropped"], 0, payload["window"])
+            exact[name] = {item["id"]: item["ratio"] for item in payload["criteria"]}
+        self.assertAlmostEqual(exact["identity"]["amplitude"], 1.0, places=6)
+        self.assertAlmostEqual(exact["identity"]["decay_tau"], 1.0, places=6)
+        self.assertAlmostEqual(exact["identity"]["dominant_frequency"], 1.0, places=6)
+        self.assertAlmostEqual(exact["amp-10pct"]["amplitude"], 1.1, places=3)
+        self.assertAlmostEqual(exact["amp-50pct"]["amplitude"], 1.5, places=3)
+        self.assertAlmostEqual(exact["tau-x1.2"]["decay_tau"], 1.2, delta=0.05)
+        self.assertAlmostEqual(exact["tau-x2.0"]["decay_tau"], 2.0, delta=0.1)
+        self.assertAlmostEqual(exact["freq-x5"]["dominant_frequency"], 5.0, places=2)
         # 生成器自洽那一组的 ours 侧确实**不是**真实 dump —— 防止以后被当成"真数据 PASS"。
         with open(self.ours, "rb") as handle:
             synthetic_ours = hashlib.sha256(handle.read()).hexdigest()
@@ -402,6 +435,12 @@ class H2CompareTest(unittest.TestCase):
           * `amplitude`：比值 ≈ 1.079 → PASS（这一条只是巧合地在容差内）。
             这三条的**实测值在票 18 前后逐位相同**：振幅 = (首帧 - 末帧)/2，而帧 0/60 是关键帧，
             票 18 不动关键帧的值；主频落在同一个 FFT bin 上。所以断言一个数都不用改。
+            ★ 再重锚（票 03，ADR-0009）★ H2 改成只在**稳态窗**上判定之后，这一组的数**全都变了**：
+            默认窗丢掉前 10 帧（61//6）⇒ tau 从"不可测"变成可测的 10.9203 s（比值 0.1889，仍 FAIL）、
+            主频从 2.125 变成 1.6（**翻成 PASS**），失效条数 2 -> 1。**总体结论一个字没变**：
+            拿 FK 轨迹当 ours 时 H2 必须 FAIL（下面逐条钉着）。同一个输入加 `--window 0`（不丢暂态）
+            就把上一代那套数（tau 不可测、主频 2.125、2 条失效）逐位带回来 —— 那既是向前兼容的锚，
+            也是"窗口真的被用上、且结论随之变化"的反证（票面要求的那条反证）。
 
         原因不是 bug：这份 dump 是 `dump_bones` 产出的 **FK 轨迹**
         （日志里有 `eval.physics_not_advanced`；`dump_bones` 不带 `--profile` 就推进不了物理），
@@ -427,7 +466,14 @@ class H2CompareTest(unittest.TestCase):
         payload = read_json(out)
         self.assertIs(payload["h2_executed"], True, "这组是真的做了判定，不是 NOT_EXECUTED")
         self.assertEqual(payload["summary"]["verdict"], "FAIL")
-        self.assertEqual(payload["summary"]["failed"], 2)
+        # ★ 重锚（票 03 / ADR-0009：H2 只在稳态窗上判定）★ 失效的判据集合变了，**总体结论没变**：
+        #   不丢暂态（--window 0）时 tau 不可测（包络不衰减）⇒ FAIL、主频比值 2.125 ⇒ FAIL，
+        #   即 1 PASS / **2 FAIL**（票 03 之前就是这个数）；
+        #   默认窗（丢前 10 帧）把暂态排除之后，tau 变成**可测**的 10.9203 s（比值 0.1889 ⇒ 仍然 FAIL）、
+        #   主频比值 1.6 ⇒ **PASS**，即 2 PASS / **1 FAIL**。
+        #   "拿 FK 轨迹做 ours 必须 FAIL"这条锁仍然成立（下面还逐条断言了 tau 的名字与结论）。
+        self.assertEqual(payload["summary"]["failed"], 1)
+        self.assertEqual(payload["window"]["frames_dropped"], 10, payload["window"])
         with open(BASELINE, "rb") as handle:
             self.assertEqual(payload["inputs"]["ours"]["sha256"],
                              hashlib.sha256(handle.read()).hexdigest(),
@@ -442,16 +488,35 @@ class H2CompareTest(unittest.TestCase):
                              "chain-hang.dump_bones.jsonl 变了：该基线在两次求值语义修正后各重新生成过一次"
                              "（票 10/11、票 18），请同步 assets/oracle/README.md 的记账表与 control-* 合成对照")
         by_id = {item["id"]: item for item in payload["criteria"]}
+        # ★ 重锚（票 03 / ADR-0009）★ 默认窗（丢掉前 10 帧的暂态）下的实测值：
+        #   amplitude 1.10976 PASS、tau **可测** 10.9203 s（比值 0.1889）FAIL、主频 1.6 PASS。
+        #   同一个输入在 --window 0 下的那一组（tau 不可测、主频 2.125）见下面的反证部分。
         self.assertEqual(by_id["amplitude"]["verdict"], "PASS")
-        self.assertAlmostEqual(by_id["amplitude"]["ratio"], 1.07912, places=4)
+        self.assertAlmostEqual(by_id["amplitude"]["ratio"], 1.10976, places=4)
         self.assertEqual(by_id["decay_tau"]["verdict"], "FAIL")
-        self.assertIsNone(by_id["decay_tau"]["ratio"])
-        self.assertIn("not_measurable", by_id["decay_tau"]["reason"])
-        self.assertIn("不衰减", by_id["decay_tau"]["reason"])
-        self.assertEqual(by_id["dominant_frequency"]["verdict"], "FAIL")
-        self.assertAlmostEqual(by_id["dominant_frequency"]["ratio"], 2.125, places=3)
-        self.assertAlmostEqual(by_id["dominant_frequency"]["ours"], 0.46875, places=6)
-        self.assertAlmostEqual(by_id["dominant_frequency"]["oracle"], 0.996094, places=6)
+        self.assertAlmostEqual(by_id["decay_tau"]["ours"], 10.9203, places=3)
+        self.assertAlmostEqual(by_id["decay_tau"]["ratio"], 0.188904, places=5)
+        self.assertAlmostEqual(by_id["dominant_frequency"]["ours"], 0.585938, places=6)
+        self.assertAlmostEqual(by_id["dominant_frequency"]["oracle"], 0.9375, places=6)
+        self.assertAlmostEqual(by_id["dominant_frequency"]["ratio"], 1.6, places=6)
+        self.assertEqual(by_id["dominant_frequency"]["verdict"], "PASS")
+        # 反证（票 03 的票面要求「覆盖后结论随之变化」）：--window 0 = 把暂态也算进来 ——
+        # 那时 tau 又变回"不可测"（包络不衰减），主频比值 2.125 又落到容差外 ⇒ 失效条数 1 -> 2。
+        zero_out = os.path.join(self.work, "h2-real-ours-window0.json")
+        proc = run(COMPARE, "--ours", BASELINE, "--oracle", self.ours, "--json", zero_out, "--window", "0",
+                   "--generated-at", "2026-01-01T00:00:00Z", *COMPARE_ARGS)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        zero = read_json(zero_out)
+        self.assertEqual(zero["window"]["frames_dropped"], 0, zero["window"])
+        self.assertEqual(zero["summary"]["failed"], 2, zero["summary"])
+        zero_by_id = {item["id"]: item for item in zero["criteria"]}
+        self.assertEqual(zero_by_id["decay_tau"]["verdict"], "FAIL")
+        self.assertIsNone(zero_by_id["decay_tau"]["ratio"])
+        self.assertIn("not_measurable", zero_by_id["decay_tau"]["reason"])
+        self.assertIn("不衰减", zero_by_id["decay_tau"]["reason"])
+        self.assertEqual(zero_by_id["dominant_frequency"]["verdict"], "FAIL")
+        self.assertAlmostEqual(zero_by_id["dominant_frequency"]["ratio"], 2.125, places=3)
+        self.assertAlmostEqual(zero_by_id["dominant_frequency"]["ours"], 0.46875, places=6)
 
     def test_key_idx_and_shift(self):
         # 骨名对不上（真实 MMD 与 PMX 原名的常见差异）时用 --key idx。

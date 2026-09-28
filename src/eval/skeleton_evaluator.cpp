@@ -512,6 +512,22 @@ struct Runtime {
 SkeletonEvaluator::SkeletonEvaluator(PhysicsStepper* stepper, int substeps, std::string profile_name)
     : stepper_(stepper), substeps_(substeps > 0 ? substeps : 1), profile_(std::move(profile_name)) {}
 
+// ADR-0009：显式指定起始帧（bake 从 --start 给）。负数与非显式设置一律不接受为"起始帧"，
+// 因为时间轴帧号是非负整数（CONTEXT.md 的「时间轴」）。
+void SkeletonEvaluator::set_start_frame(FrameIndex frame) {
+    start_frame_ = frame < 0 ? 0 : frame;
+    start_frame_explicit_ = true;
+}
+
+// 没有显式给起始帧时：本次求值的第一帧就是起始帧；求值到更小的帧号时跟着下调（物理世界会在那里重建）。
+// 调用方（bake / dump_bones / export_abc / eval_probe）一律从自己的 start 开始逐帧求值，因此两者同值。
+FrameIndex SkeletonEvaluator::resolve_start_frame(FrameIndex frame) {
+    if (start_frame_ == kStartFrameAuto || (!start_frame_explicit_ && frame < start_frame_)) {
+        start_frame_ = frame;
+    }
+    return start_frame_;
+}
+
 double SkeletonEvaluator::step_seconds() const {
     return 1.0 / (static_cast<double>(kTimelineFPS) * static_cast<double>(substeps_));
 }
@@ -563,11 +579,17 @@ void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
     //     而不是按静置姿态（票 11 的功能性修复）。每帧整体覆盖，通道不携带历史。
     for (Runtime& runtime : runtimes) runtime.publish_pose(frame);
 
-    // 2) 物理：按固定步长**逐子步**显式推进（ADR-0001；绝不让求解器自己累加时间）
+    // 2) 物理：按固定步长**逐子步**显式推进（ADR-0001；绝不让求解器自己累加时间）。
+    //
+    // ★ 起始帧例外（ADR-0009）★：起始帧内**不推进物理** —— 它的输出逐位等于该帧的 FK 姿态，物理从
+    //   下一帧开始。所以 begin_frame 照常调用（世界要在这一帧建起来、模式 0 的刚体要摆好），但 substep
+    //   一次都不调用（start_frame 由调用方显式给；没给时取本次求值的第一帧，见 resolve_start_frame）。
+    const FrameIndex start_frame = is_start_frame(frame) ? start_frame_ : resolve_start_frame(frame);
+    const bool advance_physics = (frame != start_frame);
     NullPhysicsStepper null_stepper;
     PhysicsStepper* stepper = stepper_ != nullptr ? stepper_ : &null_stepper;
     stepper->begin_frame(scene, frame);
-    for (int substep = 0; substep < substeps_; substep++) {
+    for (int substep = 0; advance_physics && substep < substeps_; substep++) {
         PhysicsStepContext context;
         context.frame = frame;
         context.substep_index = substep;

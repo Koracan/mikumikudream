@@ -351,7 +351,12 @@ std::string manifest_json(const Manifest& manifest, bool stamp) {
            ",\"profile_sha256\":" + json::quote(manifest.physics.profile_sha256) +
            ",\"substeps\":" + json::integer(manifest.physics.substeps) +
            ",\"gravity\":[" + json::number(manifest.physics.gravity[0]) + "," +
-           json::number(manifest.physics.gravity[1]) + "," + json::number(manifest.physics.gravity[2]) + "]}";
+           json::number(manifest.physics.gravity[1]) + "," + json::number(manifest.physics.gravity[2]) + "]";
+    // 起始帧（ADR-0009）是**可选字段**：只有写入方真的记过它才出现（见 manifest.h 的说明）。
+    if (manifest.physics.has_start_frame) {
+        out += ",\"start_frame\":" + json::integer(manifest.physics.start_frame);
+    }
+    out += "}";
     out += ",\"inputs\":" + list_json(manifest.inputs, entry_json);
     out += ",\"outputs\":" + list_json(manifest.outputs, entry_json);
     out += ",\"operators\":" + list_json(manifest.operators, operator_json);
@@ -474,6 +479,19 @@ bool read_manifest(const std::string& path, Manifest* out, std::string* err) {
             return false;
         }
         manifest.physics.gravity[i] = gravity->array[i].number;
+    }
+    // 起始帧（ADR-0009）：合法读者必须接受它**缺席**（老 manifest / 不驱动物理的写入方）。
+    if (const Value* start_frame = physics->find("start_frame"); start_frame != nullptr) {
+        if (!start_frame->is_number()) {
+            set_err(err, "manifest '" + path + "' physics.start_frame must be a number");
+            return false;
+        }
+        manifest.physics.has_start_frame = true;
+        manifest.physics.start_frame = start_frame->integer;
+        if (manifest.physics.start_frame < 0) {
+            set_err(err, "manifest '" + path + "' physics.start_frame must not be negative");
+            return false;
+        }
     }
 
     const Value* inputs = nullptr;

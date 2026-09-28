@@ -450,7 +450,8 @@ class TestBakeOutputs(unittest.TestCase):
         per_frame = per_frame_max_deviation(a, b)
         peak = max(per_frame.values())
         peak_frame = max(per_frame, key=lambda frame: per_frame[frame])
-        frame0 = per_frame[0]
+        frame0 = per_frame[0]          # 起始帧（--start 0）—— ADR-0009 之后它必须**逐位等于 FK 姿态**
+        first_moving = per_frame[1]    # 起始帧之后的第一帧：物理从这里开始积累
         self.assertGreater(peak, 1.0,
                            "expected the physics to move a physics bone a lot; got %.3f at frame %d"
                            % (peak, peak_frame))
@@ -460,22 +461,33 @@ class TestBakeOutputs(unittest.TestCase):
         #   峰值 1.150 -> 1.14193（帧 0 的 0.128 逐位未变）。三条断言都是**形状/量级**断言
         #   （最早分歧帧、帧 0 的上界、峰值位置、逐帧都有差异、尾部仍在动），一个都没放宽。
         #   复现：本用例把同一组数打成 `[INFO] pendulum physics vs none …`。
-        self.assertGreater(frame0, 1e-3, "帧 0 的物理差异必须存在：它包含本帧自己的子步")
-        self.assertLess(frame0, 0.2, "帧 0 只该积累一帧的物理：实测 %g" % frame0)
-        self.assertGreater(peak, 5.0 * frame0,
-                           "差异必须随时间长出来（帧 0 = %g，peak = %g）" % (frame0, peak))
-        # 形状（双向）：**每一帧**都有差异（不是"只在某一帧碰巧不同"），最早分歧帧就是帧 0；
-        # 峰值落在摆动最猛的早期（样机实测半周期 6~7 帧，峰值在帧 6），末帧仍远大于帧 0
-        # —— 这两条一起把"物理从第一帧起就在产物里、而且真的在演化"钉住。
-        self.assertEqual(min(per_frame), 0, "最早分歧帧应当是帧 0")
-        self.assertTrue(all(value > 1e-6 for value in per_frame.values()),
-                        "物理必须每一帧都在产物里：只有 %d/%d 帧有差异"
-                        % (sum(1 for value in per_frame.values() if value > 1e-6), len(per_frame)))
+        # ★ 重锚（票 03，ADR-0009）★ 起始帧内**不推进物理** ⇒ 帧 0 的物理差异必须**恰好是 0**
+        #   （这一帧的输出逐位等于作者写下的 FK 姿态），最早分歧帧因此是**帧 1**。
+        #   本用例在票 03 之前钉的是旧口径（"帧 k 含本帧自己的子步"，帧 0 实测 0.128096）。
+        #   实测（票 03 的构建，--substeps 2）：帧 0 = 0、帧 1 = 0.107812725、峰值 = 1.151793122 @ 帧 7、
+        #   末 10 帧峰值 = 1.031241805。形状断言（峰值在哪、逐帧都在动、尾部还很大）一条没放宽，
+        #   只是把"帧 0 有差异"换成了"帧 0 **必须没有**差异 + 帧 1 起才有"。
+        self.assertEqual(frame0, 0.0, "起始帧（帧 0）的输出必须逐位等于 FK 姿态：实测差值 %g" % frame0)
+        self.assertGreater(first_moving, 1e-3, "起始帧之后必须真的动了：实测 %g" % first_moving)
+        self.assertLess(first_moving, 0.2, "起始帧之后的第一帧只该积累一帧的物理：实测 %g" % first_moving)
+        self.assertGreater(peak, 5.0 * first_moving,
+                           "差异必须随时间长出来（帧 1 = %g，peak = %g）" % (first_moving, peak))
+        # ★ 顺手修掉一个**空转断言**（票 03 发现的）★ 旧写法是 `self.assertEqual(min(per_frame), 0)`，
+        #   而 `min(dict)` 取的是**最小的键**，永远是 0 —— 那条断言无论内容怎么变都不会红。
+        #   现在按"值 > 1e-6 的最小帧号"来判，并且要求它**恰好是 1**（帧 0 必须没有差异）。
+        earliest_differing = min(frame for frame, value in per_frame.items() if value > 1e-6)
+        self.assertEqual(earliest_differing, 1,
+                         "最早分歧帧应当是起始帧之后的那一帧（帧 0 不许有差异）：实测 %d" % earliest_differing)
+        self.assertTrue(all(value > 1e-6 for frame, value in per_frame.items() if frame >= 1),
+                        "物理必须从帧 1 起每一帧都在产物里：只有 %d/%d 帧有差异"
+                        % (sum(1 for frame, value in per_frame.items() if frame >= 1 and value > 1e-6),
+                           len(per_frame) - 1))
         self.assertLessEqual(peak_frame, 10,
                              "峰值应当落在摆动最猛的早期：实测在帧 %d" % peak_frame)
         tail = max(per_frame[frame] for frame in sorted(per_frame)[-10:])
-        self.assertGreater(tail, 2.0 * frame0,
-                           "差异必须延续到尾部，不只是开头动一下（帧 0 = %g，末 10 帧峰值 = %g）" % (frame0, tail))
+        self.assertGreater(tail, 2.0 * first_moving,
+                           "差异必须延续到尾部，不只是开头动一下（帧 1 = %g，末 10 帧峰值 = %g）"
+                           % (first_moving, tail))
         # 把实测值打出来，好让上面注释里的数字**可核对**（票 18 重锚时就是这么核的）：
         print("[INFO] pendulum physics vs none: frame0=%g peak=%g @ frame %d tail=%g (per frame %s)"
               % (frame0, peak, peak_frame, tail, ["%.4g" % per_frame[frame] for frame in sorted(per_frame)]))

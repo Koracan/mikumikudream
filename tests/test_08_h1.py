@@ -267,7 +267,11 @@ class H1ThresholdControlsTest(unittest.TestCase):
                               "penetration_not_persistent")
         persistent = document["h1"]["stats"]["max_persistent_penetration_frames"]
         # 票 02 返工后的实测值（旧值 3）：它必须大于这里注入的限位 1，否则这一条就不是反例了。
-        self.assertEqual(persistent, 2, "expected the reworked fixture's 2 frames; if the fixture changed, recalibrate")
+        # ★ 重锚（票 03，ADR-0009）★ 2 -> 3：起始帧内不再推进物理 ⇒ 这份产物在帧 0 上是作者写下的姿态，
+        #   后面的接触历史整体后移一帧，"最长连续穿透"从 2 帧变成 3 帧（默认容差下仍是 0 次）。
+        #   样机**一个字节都没改** —— 变的是求值语义（票面要求的行为变更）。
+        self.assertEqual(persistent, 3, "expected 3 frames after the ticket-03 start-frame change; if the physics "
+                                        "or the fixture changed, recalibrate")
 
     def test_thresholds_are_visible_in_the_report(self):
         for criterion in self.good["h1"]["criteria"]:
@@ -497,26 +501,29 @@ class H1RealMotionModeTest(unittest.TestCase):
         #   旧（票 08 t08d 的 A2 表）：`下半身 <-> L_belt_0_1` 21 帧、`带避 <-> L_belt_1_1` 21 帧
         #     —— **并列**，当时的 `max()` 取到的是前者，名字并不唯一；
         #   新：`带避 <-> L_belt_1_1` 21 帧、`下半身 <-> L_belt_0_1` 15 帧 ⇒ 并列消失。
-        # 语义没变：仍然是"身体 <-> 腰带"这类真实模型里的重叠，不是零厚度方块造成的。
-        # 明说一句：这不是放宽阈值 —— 21 帧这个数一条没动，变的只是**被点名的那一对**。
-        self.assertEqual(longest["a"], "带避")
-        self.assertEqual(longest["b"], "L_belt_1_1")
-        self.assertEqual(longest["max_run"], 21)
+        # ★ 再重锚（票 03，2026-09-28 + ADR-0009）★ 起始帧内不再推进物理 ⇒ **帧 0 是作者写下的姿态**，
+        #   于是这条穿透历史的起点整体后移：最长的一对变成 `R_belt_1_1 <-> 带避`、**11 帧**、
+        #   从帧 10 连到帧 20（仍然唯一、仍不是退化方块造成、帧数仍然非退化口径与全口径相同）。
+        #   样机与动作一个字节都没改；改的是求值语义（票面要求的行为变更）。
+        #   形状不变量一条没放宽：唯一性、非退化、起点/终点、深度 < 1.0、退化对必须更短。
+        self.assertEqual(longest["a"], "R_belt_1_1")
+        self.assertEqual(longest["b"], "带避")
+        self.assertEqual(longest["max_run"], 11)
         # 名字必须有定义：并列第一时 `max()` 只是"随手挑一条"，所以并列必须红，
         # 而不是静默换一个名字继续绿（票 18 之前这就是个潜伏的假绿）。
         self.assertEqual([p["max_run"] for p in pairs].count(longest["max_run"]), 1,
                          "最长穿透帧数并列：被点名的这一对不再是良定义的")
-        self.assertEqual(len(longest["frames_over_tolerance"]), 21)
-        self.assertEqual(longest["frames_over_tolerance"][0], 0)
+        self.assertEqual(len(longest["frames_over_tolerance"]), 11)
+        self.assertEqual(longest["frames_over_tolerance"][0], 10)
         self.assertEqual(longest["frames_over_tolerance"][-1], 20)
-        self.assertEqual((longest["run_first_frame"], longest["run_last_frame"]), (0, 20))
+        self.assertEqual((longest["run_first_frame"], longest["run_last_frame"]), (10, 20))
         self.assertIs(longest["degenerate"], False)
         self.assertLess(longest["max_depth"], 1.0)
-        # 涉及退化形状的对：存在、被点名、但都远短于 21 帧（所以 21 帧不是它们造成的）。
+        # 涉及退化形状的对：存在、被点名、但都远短于最长的那一对（所以最长的那一对不是它们造成的）。
         degenerate_pairs = [p for p in pairs if p["degenerate"]]
         self.assertGreater(len(degenerate_pairs), 0, "7 根零厚度方块至少该在 data 里留下痕迹")
         self.assertLess(max(p["max_run"] for p in degenerate_pairs), longest["max_run"])
-        # 判据口径没有被放宽：非退化口径与全口径是同一个数（21 帧来自非退化的一对）。
+        # 判据口径没有被放宽：非退化口径与全口径是同一个数（11 帧来自非退化的一对）。
         self.assertEqual(stats["max_persistent_penetration_frames_non_degenerate"],
                          stats["max_persistent_penetration_frames"])
 

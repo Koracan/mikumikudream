@@ -113,9 +113,16 @@ class EndToEndManifestTest(unittest.TestCase):
         self.assertGreaterEqual(physics["profile_version"], 1)
         self.assertEqual(len(physics["profile_sha256"]), 64)
         self.assertGreaterEqual(physics["substeps"], 1)
-        # 与上游 manifest 逐字段相同（合成不改写 physics）。
+        # 与上游 manifest 逐字段相同（合成不改写 physics）。**一个例外**（票 03 / ADR-0009）：
+        # physics.start_frame 是 bake 写出的**可选**语义字段（起始帧），export_abc 不写它 ——
+        # 它不认识"起始帧"这个概念，写个 0 就是把"没记过"伪装成"起始帧是 0"。
+        # 所以逐字段比 bake；对 export_abc 比"去掉 start_frame 之后的部分"，并显式断言它在 abc 那份里缺席。
         self.assertEqual(physics, read_json(self.bake_manifest)["physics"])
-        self.assertEqual(physics, read_json(self.abc_manifest)["physics"])
+        self.assertIn("start_frame", physics, physics)
+        self.assertEqual(physics["start_frame"], 0, physics)
+        abc_physics = read_json(self.abc_manifest)["physics"]
+        self.assertNotIn("start_frame", abc_physics, abc_physics)
+        self.assertEqual({key: value for key, value in physics.items() if key != "start_frame"}, abc_physics)
 
     def test_operators_list_both_upstream_operators(self):
         names = [entry["name"] for entry in self.manifest["operators"]]

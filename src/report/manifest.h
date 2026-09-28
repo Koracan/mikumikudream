@@ -77,6 +77,15 @@ struct ManifestPhysics {
     std::string profile_sha256;  // 只有名字不够：profile 是文件，文件会变（硬要求 3）
     int substeps = 1;
     double gravity[3] = {0.0, -98.0, 0.0};
+    // 起始帧（CONTEXT.md 的「起始帧」；ADR-0009）：物理世界的初态取自**这一帧的动画姿态 + 零速度**，
+    // 而且**这一帧内不推进物理** —— 它的输出逐位等于该帧的 FK 姿态，物理从下一帧开始。
+    // 它与「帧 0」不是一回事：bake --start 10 的起始帧是 10（这时 timeline.start 也是 10，但那是
+    // "烘了哪一段"的区间起点，这里是"物理从哪一帧起跑"的语义字段 —— ADR-0009 的代价正落在这里）。
+    // **可选**：只有真正按 ADR-0009 驱动物理、并且知道自己的起始帧的写入方（票 06 的 bake）才置位；
+    // 不置位时 JSON 里**不出现**这个字段 —— 让一个不认识它的写入方（export_abc）写个 0，
+    // 就是把"没记过"伪装成"起始帧是 0"。
+    bool has_start_frame = false;
+    long long start_frame = 0;
 };
 
 struct Manifest {

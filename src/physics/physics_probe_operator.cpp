@@ -471,7 +471,10 @@ Operator make_physics_probe_operator() {
         {"profile", false, true, "physics profile name or path (default: stable)"},
         {"substeps", false, true, "substeps per 30fps frame N; must be one of the profile's allowed values"},
         {"frames", false, true, "number of frames to simulate (default 90)"},
-        {"start", false, true, "first frame index (default 0)"},
+        {"start", false, true,
+         "the START FRAME (default 0): the rigid bodies are placed at the pose of this frame and the velocities are "
+         "zero (ADR-0009), and physics is NOT advanced within it -- the sample at this frame is the initial state "
+         "itself (run.start_frame_substeps_skipped tells how many substeps were skipped there)"},
         {"sample_every", false, true, "sample the per-frame dump every K frames (default 1)"},
         {"bones", false, true, "include per-frame bone poses in the dump (1/0, default 1)"},
         {"instances", false, true,
@@ -653,7 +656,8 @@ Operator make_physics_probe_operator() {
         char header[512];
         std::snprintf(header, sizeof(header),
                       "profile=%s origin=%s named_profile=%s substeps N=%d dt=1/(%g*%d) frames=%d start=%d "
-                      "steps_expected=%d gravity=(%g, %g, %g)",
+                      "steps_expected=%d (ADR-0009: the start frame advances no physics, so N of them are skipped) "
+                      "gravity=(%g, %g, %g)",
                       profile.name.c_str(), profile.origin_name(), profile.is_named_file() ? "yes" : "no", substeps,
                       static_cast<double>(profile.frame_rate), substeps, frames, start, frames * substeps,
                       static_cast<double>(profile.gravity.x), static_cast<double>(profile.gravity.y),
@@ -705,8 +709,11 @@ Operator make_physics_probe_operator() {
             samples.push_back(std::move(sample));
         };
         const PhysicsDriverResult run = drive_physics(stepper, scene, config);
-        if (run.steps != static_cast<long long>(frames) * substeps) {
-            return fail("internal invariant broken: steps=" + std::to_string(run.steps) + " but frames*N=" +
+        // 起始帧不推进物理（ADR-0009），所以"本帧一个子步都没跑"是**被核对**的，不是被假定的：
+        // 跑过的 + 在起始帧上跳过的，必须正好等于 frames*N。
+        if (run.steps + run.start_frame_substeps_skipped != static_cast<long long>(frames) * substeps) {
+            return fail("internal invariant broken: steps=" + std::to_string(run.steps) + " + start-frame-skipped=" +
+                        std::to_string(run.start_frame_substeps_skipped) + " but frames*N=" +
                         std::to_string(static_cast<long long>(frames) * substeps));
         }
         const PhysicsRunReport& report = stepper.report();
@@ -855,6 +862,8 @@ Operator make_physics_probe_operator() {
             json += ",\"gravity\":" + jvec3(profile.gravity) + ",\"notes\":" + jstr(profile.notes) + "}";
             json += ",\"run\":{\"start_frame\":" + jint(start) + ",\"frames\":" + jint(frames) +
                     ",\"substeps\":" + jint(substeps) + ",\"steps\":" + jint(run.steps) +
+                    ",\"start_frame_substeps_skipped\":" + jint(run.start_frame_substeps_skipped) +
+                    ",\"start_frame_advanced\":" + jbool(run.start_frame_substeps_skipped == 0) +
                     ",\"step_seconds\":" + jnum(run.step_seconds) + ",\"dt_text\":\"1/(30*" +
                     std::to_string(substeps) + ")\"}";
             json += ",\"solver\":{\"iterations\":" + jint(profile.solver.iterations) +
@@ -915,8 +924,10 @@ Operator make_physics_probe_operator() {
                               jnum(body.restitution_file) + ",\"restitution_effective\":" +
                               jnum(body.restitution_effective) + ",\"damping_clamped\":" +
                               jbool(body.damping_clamped) + ",\"initial_position\":" + jvec3(body.initial_position) +
-                              ",\"initial_rotation\":" + jvec4(body.initial_rotation) + ",\"extreme\":" +
-                              extreme.str() + "}");
+                              ",\"initial_rotation\":" + jvec4(body.initial_rotation) +
+                              ",\"initial_linear_velocity\":" + jvec3(body.initial_linear_velocity) +
+                              ",\"initial_angular_velocity\":" + jvec3(body.initial_angular_velocity) +
+                              ",\"extreme\":" + extreme.str() + "}");
             }
             json += ",\"rigid_bodies\":" + body_list.str();
 
@@ -981,7 +992,8 @@ Operator make_physics_probe_operator() {
         const bool rest_ok = rest_snapshot_diff.changed == 0 && rest_file_diff.changed == 0;
         const std::string summary_text =
             "physics_probe: profile=" + profile.name + " frames=" + std::to_string(run.frames) + " substeps=" +
-            std::to_string(run.substeps) + " steps=" + std::to_string(run.steps) + " bodies=" +
+            std::to_string(run.substeps) + " steps=" + std::to_string(run.steps) + " start_frame_skipped=" +
+            std::to_string(run.start_frame_substeps_skipped) + " bodies=" +
             std::to_string(report.bodies.size()) + " joints=" + std::to_string(report.joints.size()) +
             " warnings=" + std::to_string(report.warnings.size()) + " rest_changed=" +
             std::to_string(rest_snapshot_diff.changed + rest_file_diff.changed);

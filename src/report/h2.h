@@ -28,6 +28,19 @@ struct H2Criterion {
     bool has_range = false;
 };
 
+// 稳态窗（票 03）：h2.json 里的 window 段。**可选**——老 h2.json 没有它，present=false。
+// 语义：判定只在丢掉最前面 frames_dropped 帧之后的稳态窗（首帧 first_analyzed_frame）上做，
+// 因为帧 0 的绝对量不可比（ADR-0009：我们这一侧是作者姿态 + 零速度，oracle 侧是采集历史量）。
+struct H2Window {
+    bool present = false;
+    long long frames_dropped = 0;
+    long long frames_aligned = 0;
+    long long frames_analyzed = 0;
+    long long first_analyzed_frame = 0;
+    bool explicit_window = false;      // true = --window 显式覆盖；false = 默认 auto 规则
+    std::string rule;
+};
+
 struct H2Status {
     std::string schema = "mmdm.h2/1";
     std::string status = "NOT_EXECUTED";   // EXECUTED / NOT_EXECUTED
@@ -42,6 +55,12 @@ struct H2Status {
     long long failed = 0;
     long long not_executed_criteria = 0;
     std::vector<H2Criterion> criteria;
+    H2Window window;
+    // ★ 机器可断言的稳定串 ★ 「帧 0 的绝对量不可比」这句必须在报告里出现，而且**无论 H2 执行没执行**
+    //   都要出现（本环境默认路径就是"未执行"，只有把它写进未执行那一路才看得见）。理由见 ADR-0009 与
+    //   scripts/h2_compare.py 的 WINDOW_NOTE：我们的起始帧输出是作者写下的姿态 + 零速度，而 oracle 侧
+    //   （MMD 预览态）的帧 0 是采集历史量，两侧的帧 0 不是同一种东西。
+    std::string frame_zero_note;
 };
 
 // 找 <manifest dir>/h2.json（再退回 cwd）。h2_path_override 非空时只看它。
