@@ -51,9 +51,26 @@ struct ManifestEntry {
     std::string counts_json;
     // VMD 的关键帧号（按轨列出）：票 03/06 要对相机轨与 IK 键做逐帧断言。
     std::string key_frames_json;
+    // VMD 的**段记账**（plan §21.4 第 8 条）：本份实际含哪些段（由 tracks_of() 从内容推出，不手写）、
+    // 声明要测哪一段、以及（**只在历史负例上**）已知的污染。生成器拿它们做纪律检查，用例再独立断言。
+    // PMX 条目：下面这几个字段留默认值，manifest 里也不写它们（只对 VMD 写）。
+    // vmd_kind = 本份声明的类（模型动作 / 相机动作）：**用例据它断言类的硬约束**，不靠文件名约定。
+    VmdKind vmd_kind = VmdKind::kModelMotion;
+    std::vector<VmdSegment> tracks;
+    VmdSegment measures = VmdSegment::kNone;
+    std::string pollution;
     // 需要让读侧知道的坑（例如某根骨的名字超过 VMD 的 15 字节上限，任何 VMD 都引用不到它）。
     std::vector<std::string> notes;
     std::string sha256;
+};
+
+// README 的「受影响的样机」清单：只登记**含非空相机段**的 VMD（plan §21.4 的现实受害者）。
+struct AffectedRow {
+    std::string path;
+    std::string kind;       // 声明的类（model_motion / camera_motion）—— 违规与合法一眼可分
+    std::string camera;     // 相机段本身，如 "3 帧 [0, 15, 30]"
+    std::string blocked;    // 被相机段挡住的段（真实 MMD 读不到它）
+    std::string pollution;  // 空 = 合法（相机动作：相机段之后没有任何段），非空 = 登记在案的已知违规
 };
 
 struct MalformedEntry {
@@ -64,6 +81,13 @@ struct MalformedEntry {
 };
 
 std::string quote(const std::string& text) { return std::string("\"") + text + "\""; }
+
+std::string segments_json(const std::vector<VmdSegment>& tracks) {
+    std::string out = "[";
+    for (std::size_t i = 0; i < tracks.size(); ++i)
+        out += (i == 0 ? "" : ", ") + quote(segment_name(tracks[i]));
+    return out + "]";
+}
 
 std::string counts_json(const Counts& c) {
     return std::string("{\"vertices\": ") + std::to_string(c.vertices) + ", \"indices\": " + std::to_string(c.indices) +
@@ -93,6 +117,29 @@ std::string vmd_key_frames_json(const io::VmdFile& v) {
     for (const io::VmdIkKey& k : v.ik_keys) ik.push_back(k.frame);
     return std::string("{\"bone\": ") + frame_list(bone) + ", \"morph\": " + frame_list(morph) +
            ", \"camera\": " + frame_list(camera) + ", \"ik\": " + frame_list(ik) + "}";
+}
+
+// 「被相机段挡住的段」：相机段之后**非空**的段 + 它们的帧号。plan §21.4 实测：真实 MMD 读不到
+// 这些段 —— 这句话必须从**内容**自动推出来（README 的受影响清单靠它，不靠人抄）。
+// 自阴影段本工具不写出（恒为 0 键），所以这里只可能列出 light / ik。
+std::string blocked_by_camera_text(const io::VmdFile& vmd) {
+    if (vmd.camera_keys.empty()) return "";
+    std::string out;
+    const auto append = [&out](const std::string& name, const std::vector<std::uint32_t>& frames) {
+        if (!out.empty()) out += "；";
+        out += name + " 段 " + frame_list(frames);
+    };
+    if (!vmd.light_keys.empty()) {
+        std::vector<std::uint32_t> frames;
+        for (const io::VmdLightKey& key : vmd.light_keys) frames.push_back(key.frame);
+        append("light", frames);
+    }
+    if (!vmd.ik_keys.empty()) {
+        std::vector<std::uint32_t> frames;
+        for (const io::VmdIkKey& key : vmd.ik_keys) frames.push_back(key.frame);
+        append("ik", frames);
+    }
+    return out.empty() ? "（相机段之后没有别的段）" : out;
 }
 
 std::string escape_json(const std::string& s) {
@@ -359,6 +406,13 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
         out += "      \"serves\": " + quote(e.serves) + ",\n";
         out += "      \"counts\": " + e.counts_json + ",\n";
         out += "      \"key_frames\": " + e.key_frames_json + ",\n";
+        // 段的记账（plan §21.4 第 8 条 / 票 24 的更正）：只对 VMD 条目写；PMX 没有段的概念。
+        if (e.kind == "vmd") {
+            out += "      \"vmd_kind\": " + quote(vmd_kind_name(e.vmd_kind)) + ",\n";
+            out += "      \"tracks\": " + segments_json(e.tracks) + ",\n";
+            out += "      \"measures\": " + quote(segment_name(e.measures)) + ",\n";
+            out += "      \"pollution\": " + quote(escape_json(e.pollution)) + ",\n";
+        }
         out += "      \"notes\": [";
         for (std::size_t n = 0; n < e.notes.size(); ++n) out += (n == 0 ? "" : ", ") + quote(escape_json(e.notes[n]));
         out += "],\n";
@@ -381,7 +435,53 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
     return out;
 }
 
-std::string readme_md(const std::vector<ManifestEntry>& entries, const std::vector<MalformedEntry>& malformed) {
+// README 的纪律一节（plan §21.4 第 8 条 + 票 24 的更正）。
+//
+// ★ 这段话把「本次更正」写进文档 ★：模型动作与相机动作在 MMD 里是**两个文件**；把相机段塞进模型动作
+// 文件里**违反用法约定**，而 plan §21.4 的单变量实测（去掉相机段就翻结论）正是这一点的证据。
+// 受影响的历史样机（含非空相机段的 VMD）由 affected 自动列出来 —— 不靠人手抄。
+std::string discipline_md(const std::vector<ManifestEntry>& entries, const std::vector<AffectedRow>& affected) {
+    std::string out;
+    out += "## 纪律：模型动作与相机动作**分成两个文件**（plan §21.4 第 8 条 + 票 24 的更正）\n\n";
+    out += "**这条纪律的来由（实测，不是推断）**：`ik-toggle-off.vmd`（模型动作里带 3 键相机段）在真实\n";
+    out += "MikuMikuDance v9.32 里**照解 IK**，而 `ikoff-nocam.vmd`（只去掉那 3 键相机段，其余逐字节相同）\n";
+    out += "**遵守了 IK-off** ⇒ 非空的相机段让它**后面的段没被读到**（骨键在相机段之前，所以照常生效）。\n\n";
+    out += "正确解读**不是**「MMD 有个怪癖」，而是**样机生成器违反了 MMD 的用法约定**：\n";
+    out += "**相机动作与模型动作本来就是两个文件，模型动作里根本不该有相机帧**（「模型动作加相机帧\n";
+    out += "无论如何都不合理」）—— MMD 在相机段处不再往后读是**符合约定**的行为。\n\n";
+    out += "⇒ **一个文件里混装多个待测通道，会让「没被读到」伪装成「语义不同」**。\n";
+    out += "⇒ 样机按**待测通道**拆分，且**测某段时必须让它前面没有别的非必需段**：\n";
+    out += "   * 模型动作（`vmd_kind=model_motion`）：有骨键/形态键，**不许**有相机/光照帧；\n";
+    out += "   * 相机动作（`vmd_kind=camera_motion`）：只给相机打键，**不许**有骨/形态/IK 段\n";
+    out += "     （合法样本：`camera-only.vmd`）。\n\n";
+    out += "这条纪律是**可判定**的：每个 `Fixture` 显式声明自己的类（`vmd_kind`）与要测哪一段\n";
+    out += "（`measures`），`tracks_of()` 从实际内容推出本份含哪些段；违反时 `generate_fixtures`\n";
+    out += "**当场失败**。manifest 逐条记着 `vmd_kind` / `tracks` / `measures` / `pollution`，\n";
+    out += "由 `tests/test_fixture_channel_discipline.py` 独立断言（含反证：给模型动作加相机键必须红）。\n\n";
+    out += "### 含相机段的 VMD（清单）\n\n";
+    out += "下表列出**所有**含非空相机段的 VMD：违规的（模型动作里带相机帧）与合法的（相机动作单独成一份）\n";
+    out += "都在这里，一眼可分。违规的那些就是「模型动作里带相机帧」的混装，它们的字节被 manifest 与\n";
+    out += "**已入库的真值 provenance** 钉着，重造会同时动 manifest 与 provenance ⇒ 本轮**登记而不重造**\n";
+    out += "（要不要重造由 tech lead 定）。**新样机不再允许这么写**：生成器会当场失败。\n\n";
+    out += "| 文件 | 类 | 相机段 | 被相机段挡住的段（真实 MMD 读不到） | 记账 |\n|---|---|---|---|---|\n";
+    for (const AffectedRow& row : affected) {
+        out += "| " + row.path + " | " + row.kind + " | " + row.camera + " | " + row.blocked + " | " +
+               (row.pollution.empty()
+                    ? std::string("**合法**（相机动作单独成文件：骨/形态/IK 段都为空，相机段之后也没有别的段）")
+                    : "**已知违规**（历史负例，字节冻结）：" + row.pollution) +
+               " |\n";
+    }
+    out += "\n**已知违规清单**（`pollution` 非空、登记在案、字节冻结）——\n";
+    for (const ManifestEntry& e : entries) {
+        if (e.kind != "vmd" || e.pollution.empty()) continue;
+        out += "   * `" + e.logical_path + "`\n";
+    }
+    out += "\n";
+    return out;
+}
+
+std::string readme_md(const std::vector<ManifestEntry>& entries, const std::vector<MalformedEntry>& malformed,
+                      const std::vector<AffectedRow>& affected) {
     std::string out;
     out += "# 测试样机（自动生成，勿手改）\n\n";
     out += "由 mmdm generate_fixtures --output-dir assets/fixtures 生成：幂等、确定性\n";
@@ -389,13 +489,18 @@ std::string readme_md(const std::vector<ManifestEntry>& entries, const std::vect
     out += "VMD 没有注释字段，所以用途只在这里和 manifest.json 里。\n\n";
     out += "样机都是自造的极小模型（顶点几十、骨骼 ≤ 12、刚体 ≤ 6），不含任何第三方 EULA 资产，\n";
     out += "因此可以进仓库（ADR-0005 的「模型资产不进仓库」说的是作者 EULA 的第三方资产）。\n\n";
+    out += discipline_md(entries, affected);
+    out += "## 全部样机\n\n";
     out += "| 文件 | 类型 | 用途 | 服务票 | 计数 | 关键帧（bone/morph/camera/ik） | 备注 |\n";
     out += "|---|---|---|---|---|---|---|\n";
     for (const ManifestEntry& e : entries) {
         std::string note_text;
         for (std::size_t n = 0; n < e.notes.size(); ++n) note_text += (n == 0 ? "" : "; ") + e.notes[n];
-        out += "| " + e.logical_path + " | " + e.kind + " | " + e.purpose + " | " + e.serves + " | " + e.counts_json +
-               " | " + e.key_frames_json + " | " + note_text + " |\n";
+        // 类型列带上 VMD 的**类**：模型动作 / 相机动作一眼可见（纪律的声明面）。
+        const std::string kind_text =
+            e.kind == "vmd" ? std::string("vmd(") + vmd_kind_name(e.vmd_kind) + ")" : e.kind;
+        out += "| " + e.logical_path + " | " + kind_text + " | " + e.purpose + " | " + e.serves + " | " +
+               e.counts_json + " | " + e.key_frames_json + " | " + note_text + " |\n";
     }
     out += "\n## 畸变样本（触发解析失败与警告路径）\n\n| 文件 | 用途 | 校验器期望 | 实测 |\n|---|---|---|---|\n";
     for (const MalformedEntry& e : malformed) {
@@ -427,30 +532,78 @@ Operator make_generate_fixtures_operator() {
         result.log.push_back(log_line(LogLevel::Info, "output dir: " + output_dir));
 
         std::vector<ManifestEntry> entries;
+        // README 的「已知违规」清单：登记每一份含非空相机段的 VMD（plan §21.4 / 票 24 的更正）。
+        std::vector<AffectedRow> affected;
+
+        // 写一份 VMD + 独立校验 + 段的记账与纪律检查。两条调用路径（has_pmx=false 的「只写动作」条目
+        // 与普通条目）共用它，免得两边漂移。
+        auto record_vmd = [&](const Fixture& fixture) {
+            const std::string name = fixture.id + ".vmd";
+            const std::string path = path_join(output_dir, name);
+            std::string write_error;
+            std::vector<std::string> warnings;
+            if (!io::write_vmd(path, fixture.vmd, &write_error, &warnings)) {
+                result.log.push_back(log_line(LogLevel::Fail, name + ": " + write_error));
+                result.ok = false;
+                return;
+            }
+            for (const std::string& warning : warnings)
+                result.log.push_back(log_line(LogLevel::Warn, name + ": " + warning));
+
+            // ---- 段的记账与纪律（plan §21.4 第 8 条 / 票 24 的更正）--------------------------------
+            // tracks 从**实际内容**推出来（不手写），再与逐份的**声明**（vmd_kind / measures）对账：
+            //   * 模型动作里带相机/光照帧、或相机动作里带骨/形态/IK 段 ⇒ 违反 MMD 的用法约定
+            //     （相机动作与模型动作是两个文件）；
+            //   * 声明要测某段、却在它前面写了非空非必需段 ⇒ MMD 会读不到它
+            //     （于是「没被读到」伪装成「语义不同」）。
+            // 两者都**当场失败** —— 除非这份样机登记过 known_pollution（只允许历史负例：它们的字节被
+            // manifest 与已入库的真值 provenance 钉着，重造代价大）。那时只告警 + 记账。
+            const std::vector<VmdSegment> tracks = tracks_of(fixture.vmd);
+            std::vector<std::string> violations;
+            const std::string class_problem = vmd_class_problem(fixture.vmd_kind, fixture.vmd);
+            if (!class_problem.empty()) violations.push_back(class_problem);
+            const std::string discipline_problem = channel_discipline_problem(fixture.measures, tracks);
+            if (!discipline_problem.empty()) violations.push_back(discipline_problem);
+            for (const std::string& violation : violations) {
+                if (fixture.known_pollution.empty()) {
+                    result.log.push_back(log_line(LogLevel::Fail, name + ": " + violation));
+                    result.ok = false;
+                } else {
+                    result.log.push_back(log_line(LogLevel::Warn, name + ": " + violation +
+                                                                     "（已记账的历史负例：" +
+                                                                     fixture.known_pollution + "）"));
+                }
+            }
+
+            std::vector<std::uint8_t> bytes;
+            read_file_bytes(path, bytes, nullptr);
+            entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "vmd", fixture.purpose,
+                                            fixture.serves, vmd_counts_json(fixture.vmd),
+                                            vmd_key_frames_json(fixture.vmd), fixture.vmd_kind, tracks,
+                                            fixture.measures, fixture.known_pollution, fixture.notes,
+                                            sha256_hex(bytes)});
+            bool has_camera = false;
+            for (VmdSegment segment : tracks)
+                if (segment == VmdSegment::kCamera) has_camera = true;
+            if (has_camera) {
+                std::vector<std::uint32_t> frames;
+                for (const io::VmdCameraKey& key : fixture.vmd.camera_keys) frames.push_back(key.frame);
+                affected.push_back(AffectedRow{std::string(kLogicalPrefix) + name,
+                                               vmd_kind_name(fixture.vmd_kind),
+                                               std::to_string(frames.size()) + " 帧 " + frame_list(frames),
+                                               blocked_by_camera_text(fixture.vmd), fixture.known_pollution});
+            }
+            verify_vmd_file(path, "fixtures/" + name, fixture.vmd, &result);
+        };
+
         for (const Fixture& fixture : make_fixtures()) {
             std::string err;
             const std::string pmx_name = fixture.id + ".pmx";
             const std::string pmx_path = path_join(output_dir, pmx_name);
             // has_pmx=false 的条目只贡献一份动作（复用别的样机的 PMX，见 fixture_specs.h）：
-            // 写出来的 VMD 必须与它有 PMX 时逐字节相同，否则「唯一差别是 IK 轨」这句话就不成立。
+            // 写出来的 VMD 必须与它有 PMX 时逐字节相同，否则「唯一差别是相机段 / IK 轨」就不成立。
             if (!fixture.has_pmx) {
-                const std::string name = fixture.id + ".vmd";
-                const std::string path = path_join(output_dir, name);
-                std::vector<std::string> warnings;
-                if (!io::write_vmd(path, fixture.vmd, &err, &warnings)) {
-                    result.log.push_back(log_line(LogLevel::Fail, name + ": " + err));
-                    result.ok = false;
-                } else {
-                    for (const std::string& warning : warnings)
-                        result.log.push_back(log_line(LogLevel::Warn, name + ": " + warning));
-                    std::vector<std::uint8_t> bytes;
-                    read_file_bytes(path, bytes, nullptr);
-                    entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "vmd", fixture.purpose,
-                                                    fixture.serves, vmd_counts_json(fixture.vmd),
-                                                    vmd_key_frames_json(fixture.vmd), fixture.notes,
-                                                    sha256_hex(bytes)});
-                    verify_vmd_file(path, "fixtures/" + name, fixture.vmd, &result);
-                }
+                record_vmd(fixture);
                 continue;
             }
             if (!io::write_pmx(pmx_path, fixture.pmx, &err, nullptr)) {
@@ -460,8 +613,9 @@ Operator make_generate_fixtures_operator() {
                 std::vector<std::uint8_t> bytes;
                 read_file_bytes(pmx_path, bytes, nullptr);
                 entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + pmx_name, "pmx", fixture.purpose,
-                                                fixture.serves, counts_json(counts_of(fixture.pmx)), "{}", fixture.notes,
-                                                sha256_hex(bytes)});
+                                                fixture.serves, counts_json(counts_of(fixture.pmx)), "{}",
+                                                VmdKind::kModelMotion, {}, VmdSegment::kNone, std::string(),
+                                                fixture.notes, sha256_hex(bytes)});
                 verify_pmx_file(pmx_path, "fixtures/" + pmx_name, fixture.pmx, counts_of(fixture.pmx), &result);
             }
 
@@ -475,32 +629,15 @@ Operator make_generate_fixtures_operator() {
                     std::vector<std::uint8_t> bytes;
                     read_file_bytes(path, bytes, nullptr);
                     entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "pmx", fixture.purpose,
-                                                    fixture.serves, counts_json(counts_of(fixture.pmx_second)), "{}", fixture.notes,
-                                                    sha256_hex(bytes)});
+                                                    fixture.serves, counts_json(counts_of(fixture.pmx_second)), "{}",
+                                                    VmdKind::kModelMotion, {}, VmdSegment::kNone, std::string(),
+                                                    fixture.notes, sha256_hex(bytes)});
                     verify_pmx_file(path, "fixtures/" + name, fixture.pmx_second, counts_of(fixture.pmx_second),
                                     &result);
                 }
             }
 
-            if (fixture.has_vmd) {
-                const std::string name = fixture.id + ".vmd";
-                const std::string path = path_join(output_dir, name);
-                std::vector<std::string> warnings;
-                if (!io::write_vmd(path, fixture.vmd, &err, &warnings)) {
-                    result.log.push_back(log_line(LogLevel::Fail, name + ": " + err));
-                    result.ok = false;
-                } else {
-                    for (const std::string& warning : warnings)
-                        result.log.push_back(log_line(LogLevel::Warn, name + ": " + warning));
-                    std::vector<std::uint8_t> bytes;
-                    read_file_bytes(path, bytes, nullptr);
-                    entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "vmd", fixture.purpose,
-                                                    fixture.serves, vmd_counts_json(fixture.vmd),
-                                                        vmd_key_frames_json(fixture.vmd), fixture.notes,
-                                                        sha256_hex(bytes)});
-                    verify_vmd_file(path, "fixtures/" + name, fixture.vmd, &result);
-                }
-            }
+            if (fixture.has_vmd) record_vmd(fixture);
         }
 
         // 畸变样本：写出来，然后断言校验器按预期报错（而不是崩）。
@@ -550,7 +687,7 @@ Operator make_generate_fixtures_operator() {
         }
 
         const std::string manifest = manifest_json(entries, malformed_entries);
-        const std::string readme = readme_md(entries, malformed_entries);
+        const std::string readme = readme_md(entries, malformed_entries, affected);
         std::string err;
         const std::vector<std::uint8_t> manifest_bytes(manifest.begin(), manifest.end());
         const std::vector<std::uint8_t> readme_bytes(readme.begin(), readme.end());

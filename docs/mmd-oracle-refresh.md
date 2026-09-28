@@ -18,6 +18,14 @@
 * MMDBridge 已装好（`d3d9.dll` 与 `mmdbridge_scripts/` 在 MMD 目录下）；
 * **自造样机**：`assets/fixtures/chain-hang.pmx` + `assets/fixtures/chain-hang.vmd`
   （由 `mmdm generate_fixtures` 生成；不含任何受作者 EULA 限制的第三方模型）。
+* ★ **别拿「模型动作」去测「相机段之后的段」**：本页用的 `chain-hang.vmd` 与另外 6 份老样机的
+  **模型动作里带 3 条相机键** —— 那是**历史违规**（登记在 `assets/fixtures/README.md` 的清单里，字节冻结；
+  在 MMD 里相机动作与模型动作本来就是两个文件）。真实 MMD 实测：**非空相机段会让它读不到其后的段**
+  （plan §21.4；`ikoff-nocam` vs `ik-toggle-off` 的单变量对照）。所以：
+    * 只关心**骨键**（本页下面的 H2 流程就是这样）⇒ 不受影响；
+    * 要判**相机段之后的段**（IK 开关轨、光照、自阴影）⇒ 必须用**不带相机段**的样机
+      `assets/fixtures/ik-toggle-on-nocam.vmd` / `ik-toggle-off-nocam.vmd`；
+    * 相机动作本身另用 `assets/fixtures/camera-only.vmd`（只含相机段，骨/形态/IK 段全空）。
 * 真解释器：`C:/Users/korac/AppData/Local/Programs/Python/Python314/python.exe`（PATH 上的 `python` 是坏的 shim）。
 * （**只有**要采顶点级真值时才需要）带 `get_vertex*` 的 MMDBridge（`d3d9.cpp:840-861`）。
   老版本没有这三个函数：采集器会 WARN，并把顶点模式自动降级为不采 —— **骨骼采集不受影响**。
