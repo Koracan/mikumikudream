@@ -23,3 +23,11 @@
 2. **会话打开时应当跑一次载体自检，并把结论留在会话里**（票 32 的 §10.6）：
    否则 GUI 的保存路径没有**"只有你的编辑变了"**这条前提（票 25 的整文件逐字节往返、票 32 的
    `F' == apply_record_script(F, E)` 都建立在"源文件本来可复现"之上）。本票要决定这个前提在哪里表达/检查。
+
+
+## tech lead 记账（2026-09-29）：dump schema 里一个**恒为 null** 的字段
+
+票 19 差点读错：拖拽 op 的**种子不在顶层** —— 顶层那个 `start` **恒为 null**，真正的路径是
+`result.drag.start.rotate`（= `drag_start_.rotate`，`src/gui/gizmo_session.cpp:685` 的产物），交给写回缝的是 `result.edit_request.transform.rotate`。
+⇒ **下次动 dump schema 时把它删掉或填上**，不许留一个恒 null 的字段继续钓人（有意的对账字段要**点名**，见票 19 的 `start_transform`）。
+（本票若不动 schema，就在文档里写明它是空字段、别读；由票 19 在它的 docs 段里先写。）
