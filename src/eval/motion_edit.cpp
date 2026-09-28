@@ -4,12 +4,15 @@
 
 #include "eval/vmd_draft.h"   // 票 35：新插入键的曲线规则（inserted_key_curves）只有那一份实现
 
+#include "eval/ik_pose.h"     // 票 37：骨标签（ik_bone_label）只有那一份实现，collapse 也用它
 #include "eval/math.h"
 #include "eval/motion_sampler.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <string>
+#include <vector>
 
 namespace mmdm {
 namespace {
@@ -58,6 +61,195 @@ void fill_inserted_curves(BoneKeyframe& key, const BoneTrack& track, FrameIndex 
 
 bool same_vec3(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 bool same_vec4(const Vec4& a, const Vec4& b) { return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w; }
+
+// ---- ★ 票 37：结构性地判「这根骨在**这一帧**的局部旋转里有没有模型自带 IK 的贡献」★ -------------
+//
+// 为什么必须是结构性的（票 19 的裁决，tech lead 的票面补充）：求值器的局部变换是
+//   * skeleton_evaluator.cpp:261-265：local = ik_rotate * (anim * base) * append，而链节的 ik_rotate 是
+//     **逐帧解出来的**（:432-434；该 IK 在这一帧关着 ⇒ 早退，ik_rotate 留单位四元数 ⇒ 一个骨都没转）；
+//   * skeleton_evaluator.cpp:295-312（apply_append）：付与量 = slerp(单位, source, 率)，而 :310
+//     「if (is_ik_link[pi]) source = ps.ik_rotate * source」把**付与親的 ik_rotate** 混进付与量；
+//     非 local 且付与親自己也在吃付与时，source 取付与親的付与量（IK 贡献沿付与链继续传）。
+// ⇒ 「谁是链节 / 谁在吃谁的付与 / 这条 IK 这一帧开着吗」全是**模型与动作的数据**，判定里**没有任何浮点比较**。
+// **不是**判 pose.rotate != pose.anim_rotate：那条对付与/骨形態骨同样成立，而那些骨的键是承载得住的
+// （消费者自己会重算 append，见 skeleton_evaluator.h:50）—— 拿它当拒绝条件会过拒，并把票 19 的修复变成不可达。
+//
+// 数据源只有**既有实现**（不新写一份「谁被 IK 转到」，ADR-0010）：
+//   * PMX 的 IK 定义 —— core/scene.h:65 的 BoneIk（ik.enabled / joint_limits[*].bone）；
+//   * 付与 —— core/scene.h:55 的 BoneAppend；
+//   * 这一帧那条 IK 开着吗 —— motion_sampler.h:60 的 SampledMotion::ik_enabled（没有表示枠记录的骨默认 1）。
+struct IkLocalOwner {
+    BoneIndex ik_bone = -1;              // 贡献 ik_rotate 的那条模型自带 IK（-1 = 这一帧没有 IK 贡献）
+    BoneIndex joint = -1;                // 那条 IK 的链节（付与链的尽头）
+    std::vector<BoneIndex> append_path;  // 付与链：骨自己的付与親 → … → 链节（骨自己就是链节时为空）
+};
+
+bool ik_switch_on(const SampledMotion& sampled, BoneIndex ik_bone) {
+    if (ik_bone < 0 || static_cast<std::size_t>(ik_bone) >= sampled.ik_enabled.size()) return false;
+    return sampled.ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
+}
+
+// 骨**自己**是不是「该帧使能的某条模型自带 IK」的链节。
+// = skeleton_evaluator.cpp:186-200 的 is_ik_link（**那一份定义**），但按帧筛选：关着的 IK 一个骨都没转（:434）。
+IkLocalOwner joint_of_enabled_ik(const DeformSkeleton& skeleton, const SampledMotion& sampled, BoneIndex bone) {
+    IkLocalOwner out;
+    if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size()) return out;
+    for (std::size_t i = 0; i < skeleton.bones.size(); i++) {
+        const BoneIk& ik = skeleton.bones[i].ik;
+        if (!ik.enabled) continue;
+        if (!ik_switch_on(sampled, static_cast<BoneIndex>(i))) continue;
+        for (const IkJointLimit& limit : ik.joint_limits) {
+            if (limit.bone != bone) continue;
+            out.ik_bone = static_cast<BoneIndex>(i);
+            out.joint = bone;
+            return out;
+        }
+    }
+    return out;
+}
+
+// 求值器的 has_append（skeleton_evaluator.cpp:283-287）：付与親的量能不能被读。
+bool has_append_transform(const DeformSkeleton& skeleton, BoneIndex bone) {
+    if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size()) return false;
+    const BoneAppend& ap = skeleton.bones[static_cast<std::size_t>(bone)].append;
+    return (ap.translation || ap.orientation) && !ap.external && ap.parent >= 0 &&
+           static_cast<std::size_t>(ap.parent) < skeleton.bones.size();
+}
+
+// 骨（含自己的付与链）的局部旋转里有没有该帧使能的模型自带 IK 的贡献。
+IkLocalOwner ik_local_owner(const DeformSkeleton& skeleton, const SampledMotion& sampled, BoneIndex bone,
+                            std::size_t depth) {
+    IkLocalOwner own = joint_of_enabled_ik(skeleton, sampled, bone);
+    if (own.ik_bone >= 0) return own;   // 自己就是链节
+    // 付与链的深度以骨数为界（付与链成环是畸变输入；这里只需要回答「有没有」，不需要求值顺序）。
+    if (depth >= skeleton.bones.size()) return own;
+    const BoneAppend& ap = skeleton.bones[static_cast<std::size_t>(bone)].append;
+    if (!ap.orientation) return own;    // 只有**旋转**付与会把 ik_rotate 带进局部旋转
+    if (ap.ratio == 0.0f) return own;   // 率 0 ⇒ 付与量恒为单位（apply_append 的 slerp(单位, source, 0)）
+    if (ap.external) return own;        // 外部親：求值器不算（skeleton_evaluator.cpp:178-182）
+    if (!has_append_transform(skeleton, bone)) return own;
+    const BoneIndex parent = ap.parent;
+    // :310 —— 付与親自己是链节时，它的 ik_rotate **无条件**乘进 source（与付与率无关的那一条）。
+    IkLocalOwner source = joint_of_enabled_ik(skeleton, sampled, parent);
+    if (source.ik_bone < 0 && !ap.local && has_append_transform(skeleton, parent)) {
+        // :305-306 —— 非 local 且付与親自己吃付与 ⇒ source = 付与親的付与量（IK 贡献沿着传）。
+        source = ik_local_owner(skeleton, sampled, parent, depth + 1);
+    }
+    if (source.ik_bone < 0) return own;
+    IkLocalOwner out = source;
+    out.append_path.insert(out.append_path.begin(), parent);
+    return out;
+}
+
+std::string ik_joint_list(const DeformSkeleton& skeleton, const BoneIk& ik, std::size_t cap = 16) {
+    std::string text;
+    for (std::size_t i = 0; i < ik.joint_limits.size(); i++) {
+        if (i == cap) {
+            text += ",... (+" + std::to_string(ik.joint_limits.size() - cap) + " more)";
+            break;
+        }
+        text += (i == 0 ? "" : ", ") + ik_bone_label(skeleton, ik.joint_limits[i].bone);
+    }
+    return text.empty() ? std::string("(none)") : text;
+}
+
+std::string ik_append_path_text(const DeformSkeleton& skeleton, const IkLocalOwner& owner) {
+    std::string text;
+    for (std::size_t i = 0; i < owner.append_path.size(); i++) {
+        text += (i == 0 ? "" : " -> ") + ik_bone_label(skeleton, owner.append_path[i]);
+        if (owner.append_path[i] == owner.joint) text += " (the link that IK rotates)";
+    }
+    return text;
+}
+
+// 拒绝文本：**谁**（骨 + 下标 + 帧）、**哪条 IK**（名字 + 它的链节清单）、**为什么键写不下它**、
+// **怎么办**（两条可操作的路）。少任何一条，用户只看见「被拒」而不知道该抓哪个手柄（票 37 的票面）。
+std::string ik_solved_refusal_text(const DeformSkeleton& skeleton, const std::string& op, BoneKeyEditKind kind,
+                                   const std::string& bone, BoneIndex bone_index, FrameIndex frame,
+                                   const IkLocalOwner& owner) {
+    const BoneIk& ik = skeleton.bones[static_cast<std::size_t>(owner.ik_bone)].ik;
+    const std::string ik_label = ik_bone_label(skeleton, owner.ik_bone);
+    std::string text = op + ": refusing to " + (kind == BoneKeyEditKind::Delete ? "delete" : "write") +
+                       " a key on " + ik_bone_label(skeleton, bone_index) + " at frame " + std::to_string(frame) +
+                       ": its LOCAL ROTATION at THIS frame is produced by the model's own IK " + ik_label;
+    text += " (target " + ik_bone_label(skeleton, ik.target) + ", joints: " + ik_joint_list(skeleton, ik) +
+            "), which THIS motion has SWITCHED ON at frame " + std::to_string(frame);
+    if (owner.append_path.empty()) {
+        text += " -- the bone is one of that IK's links.";
+    } else {
+        text += " -- and " + bone + " is not the link itself: it takes that IK's rotation in through append "
+                "(付与), via " + ik_append_path_text(skeleton, owner) + ".";
+    }
+    text += " WHY a key cannot carry it: the evaluator builds local = ik_rotate * (anim * base) * append "
+            "(skeleton_evaluator.cpp:261-265) and ik_rotate is SOLVED from the IK goal on every frame this IK is "
+            "on (skeleton_evaluator.cpp:432-434), so the rotation you see at (" + bone + ", " +
+            std::to_string(frame) +
+            ") is decided by the file's IK section, not by any key you can put there -- a consumer RE-SOLVES it "
+            "with ITS OWN solver. Ticket 19 measured exactly this on this fixture: a sparse link key with the IK "
+            "left on moved 31/31 frames, worst 0.791981596 MMD units.";
+    if (kind == BoneKeyEditKind::Delete) {
+        text += " WHY a deletion is refused too: a bone record carries BOTH the translation and the rotation, so "
+                "there is no component to split off -- removing it takes away data whose visible effect is decided "
+                "by the re-solve anyway, so the pose you get back is not the pose you were looking at either.";
+    }
+    text += " WHAT TO DO: (1) grab the IK bone's OWN translate handle and key " + ik_label +
+            " instead -- the IK goal IS the world position of that bone (skeleton_evaluator.cpp:393), so that key "
+            "carries the pose and every consumer re-solves it natively (native MMD semantics); (2) or fold this "
+            "segment into PURE FK and key the links THEN: fk_to_ik --chain <root>,... --end <target> + ik_takeover "
+            "--frames <range> + collapse (or bake) switch the model's own IK OFF over the folded range and write "
+            "the folded ANIM rotation into DENSE link keys, so a consumer that only plays FK reproduces the pose "
+            "(ticket 19 measured this fixture's collapsed fold at <= 2.3e-07).";
+    if (kind == BoneKeyEditKind::Set) {
+        text += " --translation alone IS accepted here: MMD's IK only produces a LOCAL ROTATION on the link (its "
+                "goal is the IK bone's world POSITION), so the translation you give is carried by the key; a "
+                "ROTATION key is meaningful only on a frame where this IK is switched OFF (this motion's 表示枠 IK "
+                "track decides which frames those are -- with no record for it the default is ON on every frame).";
+    }
+    text += " Nothing was written.";
+    return text;
+}
+
+// 票 37 的裁决：拒绝 / 允许（+ 那条要说明的事实）。**只给平移** = 允许（见头文件的说明）。
+struct IkKeyVerdict {
+    bool refuse = false;
+    std::string message;
+    std::string note;
+};
+
+std::string ik_translation_only_note(const DeformSkeleton& skeleton, const std::string& op, const std::string& bone,
+                                     BoneIndex bone_index, FrameIndex frame, const IkLocalOwner& owner,
+                                     bool inserted) {
+    const BoneIk& ik = skeleton.bones[static_cast<std::size_t>(owner.ik_bone)].ik;
+    return op + ".ik_link_translation_only: " + ik_bone_label(skeleton, bone_index) + " at frame " +
+           std::to_string(frame) + " belongs to the model's own IK " + ik_bone_label(skeleton, owner.ik_bone) +
+           " (target " + ik_bone_label(skeleton, ik.target) + ", joints: " + ik_joint_list(skeleton, ik) +
+           "), which is SWITCHED ON at this frame, so a ROTATION key here could not carry the pose you see -- but "
+           "--translation alone IS carried: MMD's IK only produces a LOCAL ROTATION on the link (the goal is the IK "
+           "bone's world POSITION, skeleton_evaluator.cpp:393). The record's rotation stays the motion's own sampled "
+           "rotation" +
+           std::string(inserted ? " (taken from the sample, because this insert gave no --rotation)"
+                                : " (a replace leaves the untouched component alone)") +
+           ". If you meant to change the ROTATION instead: key " + ik_bone_label(skeleton, owner.ik_bone) +
+           "'s OWN translate handle, or fold this segment into pure FK (fk_to_ik + ik_takeover + collapse/bake)";
+}
+
+IkKeyVerdict judge_ik_solved_key(const DeformSkeleton& skeleton, const SampledMotion& sampled, BoneKeyEditKind kind,
+                                 const BoneKeyEdit& edit, bool will_insert) {
+    IkKeyVerdict verdict;
+    const BoneIndex bone = skeleton.find(edit.bone);
+    if (bone < 0) return verdict;   // 未知骨：核心更早就点名拒绝了，这里不重复判
+    const IkLocalOwner owner = ik_local_owner(skeleton, sampled, bone, 0);
+    if (owner.ik_bone < 0) return verdict;   // 这一帧没有模型自带 IK 的贡献 ⇒ 允许
+    if (kind == BoneKeyEditKind::Set && !edit.has_rotation) {
+        verdict.note = ik_translation_only_note(skeleton, bone_key_edit_operator_name(kind), edit.bone, bone,
+                                                edit.frame, owner, will_insert);
+        return verdict;
+    }
+    verdict.refuse = true;
+    verdict.message =
+        ik_solved_refusal_text(skeleton, bone_key_edit_operator_name(kind), kind, edit.bone, bone, edit.frame, owner);
+    return verdict;
+}
 
 }  // namespace
 
@@ -173,6 +365,14 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
     sampled.resize(model);
     sampler.sample(edit.frame, sampled);
     const SampledBoneMotion& sampled_bone = sampled.bones[static_cast<std::size_t>(bone)];
+
+    // ---- ★ 票 37：模型自带 IK 解出来的链节骨 ⇒ 点名拒绝 ★ --------------------------------
+    // 判定是**结构性**的（见文件顶部的说明），数据源全是既有实现；**只给平移** = 允许 + 一条说明。
+    // 位置：在所有「看数据就能判」的拒绝（未知骨 / 越界帧 / 同帧歧义）之后、任何改动之前 ——
+    // 拒绝一定「什么都没做」：一个字节都不改、一次 journal 都不调（下面的 refuse 就是这条）。
+    const IkKeyVerdict verdict = judge_ik_solved_key(model.skeleton, sampled, kind, edit, at.empty());
+    if (verdict.refuse) return refuse(verdict.message);
+    out.note = verdict.note;
 
     if (kind == BoneKeyEditKind::Delete) {
         if (at.empty()) {
