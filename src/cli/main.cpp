@@ -134,13 +134,25 @@ int run_operator(const std::string& name, const mmdm::Params& params) {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, problem) << "\n";
         return 2;
     }
-    // 票 23：操作子无法履行的 flag 不许静默忽略（实测事故：report --verify <m> --h1-mode replay 的
-    // rc=0 被读成"H1 replay PASS"，其实 --h1-mode 被丢弃、H1 根本没算）。report 有 5 个互斥的参数模式，
-    // 在某个模式下没有意义的 flag 一律在这里拦下 -> **rc=2** + 一行点名信息（rc 的语义是判定结果，
-    // 不是"跑完了"）。表与算子自己用的是同一份实现（src/report/flag_scope.cpp），不存在两份会漂的清单；
-    // 算子内部也调它，覆盖 Python 的 execute_operator 等非 CLI 入口。
-    if (name == "report") {
-        if (const std::string problem = mmdm::report_flag_scope_error(params); !problem.empty()) {
+    // 票 23 / 票 29：操作子无法履行的 flag 不许静默忽略（实测事故：report --verify <m> --h1-mode replay 的
+    // rc=0 被读成"H1 replay PASS"，其实 --h1-mode 被丢弃、H1 根本没算）。凡是在这个参数组合下没有意义的
+    // flag 一律在这里拦下 -> **rc=2** + 一行点名信息（rc 的语义是判定结果，不是"跑完了"）。
+    //
+    // 表只有一份（src/report/flag_scope.cpp）：CLI 与能链接到 mmdm_report 的算子（bake）都调它；
+    // dump_bones / physics_probe 的守卫只在这里 —— mmdm_eval 不能反向依赖 mmdm_report，而测试缝只有 CLI
+    // （plan §7），所以这两条就以 CLI 为准（见 flag_scope.h 的链接方向说明）。
+    {
+        std::string problem;
+        if (name == "report") {
+            problem = mmdm::report_flag_scope_error(params);
+        } else if (name == "bake") {
+            problem = mmdm::bake_flag_scope_error(params);
+        } else if (name == "dump_bones") {
+            problem = mmdm::dump_bones_flag_scope_error(params);
+        } else if (name == "physics_probe") {
+            problem = mmdm::physics_probe_flag_scope_error(params);
+        }
+        if (!problem.empty()) {
             std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, problem) << "\n";
             return 2;
         }

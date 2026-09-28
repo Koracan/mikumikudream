@@ -12,6 +12,7 @@
 // 模拟时长固定 = kFrames 帧 @30fps，总步数 = kFrames * N。
 // 默认 N=2 等价于 dt=1/60（MMD 自己的物理频率），也就是冒烟配方里的那个步长。
 #include "operators/registry.h"
+#include "report/flag_scope.h"   // 票 29：--profile 的适用域（文本 inline 在表里，实现只有一份）
 
 #include <cstdio>
 #include <cstdlib>
@@ -81,7 +82,9 @@ Operator make_physics_selftest_operator() {
     op.summary = "single-body drop + damping clamp assertions under MMD gravity";
     op.params = {
         {"profile", false, true,
-         "physics profile name; only the builtin MMD profile exists until ticket 05"},
+         "accepted but has NO effect: this operator always runs the compiled-in builtin-mmd recipe and never loads "
+         "a profile file, so any value (including 'stable') gives a WARN naming --profile and changes nothing; use "
+         "bake/export_abc/dump_bones/physics_probe when a named profile must really be resolved"},
         {"substeps", false, true,
          "substeps per 30fps frame N (1..64, default 2): dt = 1/(30*N), total steps = 90*N"},
     };
@@ -99,13 +102,12 @@ Operator make_physics_selftest_operator() {
             }
         }
         std::string profile_name = "builtin-mmd";
-        if (const auto it = params.find("profile"); it != params.end()) {
-            // 具名 profile（profiles/stable.json）是票 05 的产物；本票只有内置常量。
-            if (it->second != "builtin-mmd" && it->second != "builtin" && it->second != "stable") {
-                c.lines.push_back(log_line(LogLevel::Warn,
-                    "unknown profile '" + it->second + "': falling back to the builtin default "
-                    "(named profiles arrive with ticket 05)"));
-            }
+        // 票 29：--profile 从前是**静默**的（--profile stable 与不给：输出逐行相同，连 WARN 都没有）。
+        // 现在任何值都给一条**点名**的 WARN —— 但不升成 rc=2：仓库内既有调用方就是这么传的
+        // （tests/test_01_cli.py:116/126/175 断言 rc=0），改坏了既有脚本比静默忽略更糟。
+        // 文本与证据都在 src/report/flag_scope.h 的 physics_selftest_profile_warning 里。
+        if (const std::string warning = physics_selftest_profile_warning(params); !warning.empty()) {
+            c.lines.push_back(log_line(LogLevel::Warn, warning));
         }
 
         const float dt = 1.0f / (kFrameRate * static_cast<float>(substeps));
