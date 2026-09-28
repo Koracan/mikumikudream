@@ -125,17 +125,21 @@ bool parse_params(const std::vector<std::string>& args, std::size_t from,
 // mmdm::run_operator() 判定（算子在注册时声明自己的适用域），本函数只把那个判定翻译成
 // **退出码**与两路输出：
 //
-//   rc=2  = 拒绝：unknown operator / 参数表校验没过 / 算子声明它不接受这个 flag 组合；
+//   rc=2  = 拒绝（**三种**，票 27 把"这个码只有一份定义"钉在这里）：unknown operator /
+//           参数表校验没过 / 算子声明它不接受这个 flag 组合；
 //   rc=3  = 这个算子没有无头 execute()；
 //   rc=0/1 = execute 真的跑过了，rc 跟着**判定**走（rc 不是"跑完了"）。
 //
 // 拒绝时那行点名信息由入口放进 result.log，这里逐字原样写 stderr（既有测试钉着这段文本，
 // 也因为"rc=2 + 点名"是本仓库对"静默忽略"的唯一答复，见 core/flag_scope.h 的纪律）。
+// 票 27：Python 前端对同一批拒绝给**同一个码**（拒绝类上的 exit_code，见 embedded_python.cpp），
+// 两边的文本都取自入口那一行 —— 本函数只是把同一个数翻译成 rc=2，不是另一处定义。
 int run_operator_command(const std::string& name, const mmdm::Params& params) {
     mmdm::OperatorResult result;
     switch (mmdm::run_operator(name, params, result)) {
         case mmdm::RunStatus::UnknownOperator:
-            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown operator: " + name) << "\n";
+            // 票 27：点名文本来自唯一入口（不再在这里拼一份），本前端只翻译成输出与退出码。
+            for (const auto& line : result.log) std::cerr << line << "\n";
             std::cerr << mmdm::log_line(mmdm::LogLevel::Info, "run 'mmdm --help' to list operators") << "\n";
             return 2;
         case mmdm::RunStatus::InvalidParams:

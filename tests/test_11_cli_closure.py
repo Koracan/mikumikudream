@@ -9,7 +9,8 @@
 类与票面三条验收的对应：
   * OperatorDualPathTest          [验收 1] 三个算子两条路都能走，同一份参数下产物**逐字节相同**
   * FailureCodeParityTest         [验收 1/3] 同一个坏输入在两条路上的失败码与文本（票 06 的等价表达）
-  * DisclosedInvalidParamsAsymmetryTest  ★ 边界披露（不是辩护）★ 见它的 docstring 与票面文件的"没做成"
+  * DisclosedInvalidParamsAsymmetryTest  ★ 票 11 的边界披露；票 27 已把两条路对齐（同码 + 同文本）★
+                                         见它的 docstring（改前的"先红"原始输出在票 27 的报告里）
   * ExampleScriptTest             [验收 2] 示例脚本端到端真跑：四步都点名、PMX sha256 不变、产物 sha256 打出
   * ExampleScriptFailureTest      [验收 3] 三条**会失败**的路径：rc != 0、rc == 步号、点名第几步与原因
   * ScriptUsesBothFrontsTest      ★ 反证 ★ 把示例脚本改成只调 CLI（一份改动过的副本）⇒ 同一条守卫必须红
@@ -330,35 +331,49 @@ class FailureCodeParityTest(unittest.TestCase):
 
 
 class DisclosedInvalidParamsAsymmetryTest(unittest.TestCase):
-    """★ 边界披露（**不是**辩护）★ 参数表校验没过时，两条路的**码不一样**。
+    """★ 票 11 的边界披露，票 27 已关闭 ★ 参数表校验没过时，两条路现在**同码 + 同文本**。
 
-    同一个输入（fk_to_ik 不给 --model）：CLI 是 rc=2（main.cpp 的 InvalidParams -> return 2），
-    而 'mmdm -b --python' 里未捕获的 KeyError 让**进程**以 1 结束 —— embedded_python.cpp 把
-    InvalidParams 映射成 KeyError，而票 06 只给 **FlagScopeError** 定义了 exit_code（KeyError 上既没有
-    那个属性，也没有"与 CLI 同码"的机制）。**文本是同一句**，码不是。
+    改前（票 11 基线上实测）：同一个输入（fk_to_ik 不给 --model）CLI 是 rc=2（main.cpp 的
+    InvalidParams -> return 2），而 'mmdm -b --python' 里**未捕获**的 KeyError 让进程以 1 结束 ——
+    embedded_python.cpp 把 InvalidParams 映射成 KeyError，而票 06 只给 FlagScopeError 定义了
+    exit_code（KeyError 上既没有那个属性，也没有"与 CLI 同码"的机制）。**文本是同一句**，码不是。
+    票 11 当时的边界是"一个字节都不许改 src/**"，所以把现状钉住，并写明"哪天有人把两边对齐，
+    这条用例会红"。票 27 就是那次对齐：参数表校验与未知算子各自有了带 exit_code 的异常类型
+    （mmdm.InvalidParamsKeyError / mmdm.UnknownOperatorKeyError，KeyError 的子类，exit_code = 2 =
+    CLI 的 rc），未捕获时进程退出码就是那个码，str(exc) 与 CLI 的 [FAIL] 行逐字节相同
+    （见 src/cli/embedded_python.cpp；细则用例在 tests/test_27_invalid_params_exit_code.py）。
 
-    票 11 的边界是"只证明已有算子在两条路上都能用"，**一个字节都不许改 src/**，所以这里把**现状**钉住：
-    哪天有人把两边对齐（把 CLI 的 InvalidParams 也改成 1，或者给它一个带 exit_code 的异常），
-    这条用例会红，逼着他回来更新这里的披露与票面文件的「没做成 / 没证到」。
+    这条用例改完之前的"先红"原始输出留在票 27 的报告里（AssertionError: 2 != 1）——
+    那正是"这个守卫真的会红"的证据。
     """
 
-    def test_invalid_params_is_2_on_the_cli_and_1_from_the_python_process(self):
+    def test_invalid_params_is_the_same_code_and_text_on_both_fronts(self):
         bindings = os.path.join(ensure_tmp("parity"), "invalid.ikgraph")
         cli = run_mmdm("fk_to_ik", "--chain", CHAIN, "--end", END, "--bindings", bindings)
         self.assertEqual(cli.returncode, 2, cli.stdout + cli.stderr)
         cli_line = "[FAIL] operator 'fk_to_ik' requires --model"
         self.assertIn(cli_line, cli.stderr + cli.stdout, "CLI 的拒绝文本变了")
 
+        caught = run_python_front_raw("invalid_params_caught",
+            "try:\n"
+            "    mmdm.execute_operator('fk_to_ik', chain=%r, end=%r, bindings=%r)\n" % (CHAIN, END, bindings)
+            + "except mmdm.InvalidParamsKeyError as exc:\n"
+            "    print('[driver] exit_code=%d' % exc.exit_code)\n"
+            "    print('[driver] str=%s' % exc)\n"
+            "else:\n"
+            "    raise SystemExit('expected mmdm.InvalidParamsKeyError')\n")
+        self.assertEqual(caught.returncode, 0, caught.stdout + caught.stderr)
+        self.assertEqual(text_after(caught.stdout, "[driver] exit_code="), str(cli.returncode),
+                         "Python 的 exit_code 必须与 CLI 的 rc 是同一个数（票 27 对齐的就是这一条）")
+        self.assertEqual(text_after(caught.stdout, "[driver] str="), cli_line,
+                         "两条路的拒绝文本必须逐字节相同")
+
         py = run_python_front_raw("invalid_params",
             "mmdm.execute_operator('fk_to_ik', chain=%r, end=%r, bindings=%r)\n" % (CHAIN, END, bindings))
-        self.assertEqual(py.returncode, 1,
-                         "披露的前提变了：Python 侧现在以 %d 结束（这条用例就是为它存在的）" % py.returncode)
-        self.assertNotEqual(cli.returncode, py.returncode,
-                            "两条路在这个输入上同码了 —— 那是好事，但这条披露用例与票面文件都要跟着改")
-        key_error = first_line_with(py.stderr, "KeyError: ")
-        self.assertTrue(key_error, "Python 侧没有抛 KeyError：" + py.stderr)
-        self.assertIn(cli_line[len("[FAIL] "):], key_error,
-                      "文本也不一样了：CLI 是 %r，Python 是 %r" % (cli_line, key_error))
+        self.assertEqual(py.returncode, cli.returncode,
+                         "未捕获的拒绝必须让进程与 CLI 同码（不是 Python 通用的 1），实际 %d：%s"
+                         % (py.returncode, py.stdout + py.stderr))
+        self.assertIn(cli_line, py.stderr, "traceback 里必须有与 CLI 逐字相同的那一行：" + py.stderr)
         self.assertFalse(os.path.exists(bindings), "被拒绝的运行留下了产物：%s" % bindings)
 
 
