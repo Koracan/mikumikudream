@@ -37,6 +37,10 @@ const QVector<KeyWidget>& key_widgets();
 // 票 14：视口控件的类型（完整定义在 gui/viewport.h；这里只要一个前向声明）。
 class Viewport;
 
+// 票 15：时间轴控件的类型（完整定义在 gui/timeline_panel.h）。票 13 的占位换成了它，
+// objectName 仍然是 mmdm_timeline（冒烟契约一个字都没变）。
+class TimelinePanel;
+
 // 票 13 的主窗口骨架。
 class MainWindow : public QMainWindow {
 public:
@@ -48,8 +52,14 @@ public:
     // （findChild 的模板参数要求它），直接给指针比再找一次更诚实。
     Viewport* viewport() const { return viewport_; }
 
+    // 票 15：时间轴控件（objectName = mmdm_timeline）。理由同 viewport()：
+    // 本仓不开 AUTOMOC、控件类没有 Q_OBJECT，findChild<Viewport*> 过不了静态断言，
+    // 直接给指针比再找一次更诚实；冒烟仍然按 objectName 找（key_widgets() 那份清单）。
+    TimelinePanel* timeline() const { return timeline_; }
+
 private:
     Viewport* viewport_ = nullptr;
+    TimelinePanel* timeline_ = nullptr;
 };
 
 // 菜单栏上每个菜单的标题（去掉助记符 &），逗号分隔；没有菜单栏时空串。

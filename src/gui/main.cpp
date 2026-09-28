@@ -47,6 +47,7 @@
 
 #include "cli/embedded_python.h"   // 票 13：复用 CLI 那一份 CPython 嵌入（不抄第二份）
 #include "gui/screenshot.h"
+#include "gui/timeline_cli.h"   // 票 15：--timeline-dump / --timeline-scrub / --timeline-play / --timeline-window / --timeline-probe
 #include "gui/viewport_cli.h"   // 票 14：--viewport-dump / --viewport-render / --rhi-probe
 #include "gui/shell.h"
 
@@ -68,6 +69,8 @@ void printUsage()
 {
     std::printf("用法：mmdm_gui [--version|-v] [--self-test] [--smoke-test] "
                 "[--screenshot <path.png> [--screenshot-size WxH]] "
+                "[--timeline-dump <file.json>] [--timeline-scrub <帧[,帧...]>] [--timeline-play <首>-<末>] "
+                "[--timeline-window] [--timeline-probe] [--no-frame-cache] "
                 "[--viewport-dump <file.json>] [--viewport-render [--viewport-shot <png>]] "
                 "[--rhi-probe] [--rhi <name>] "
                 "[--python <script> [-- args...]] [--help|-h]\n"
@@ -82,6 +85,8 @@ void printUsage()
                 "  平台：没设 QT_QPA_PLATFORM 时默认 offscreen（无头）；设成 windows 就抓真窗口，实现同一份\n"
                 "  （不带参数 = 开一个窗口：菜单 / 面板 / 时间轴占位 / 视口占位）\n",
                 mmdm::gui::kDefaultScreenshotWidth, mmdm::gui::kDefaultScreenshotHeight);
+    // 票 15：时间轴模式的用法（--timeline-* 与它们的数据参数）。
+    std::fputs(mmdm::gui::timeline_usage_text().c_str(), stdout);
     // 票 14：视口模式的用法（--viewport-dump / --viewport-render / --rhi-probe 与它们的数据参数）。
     std::fputs(mmdm::gui::viewport_usage_text().c_str(), stdout);
 }
@@ -416,6 +421,25 @@ int main(int argc, char** argv)
         // （offscreen 平台插件没有 RhiBasedRendering 能力 ⇒ QRhiWidget 拿不到 RHI）。
         use_offscreen_unless_overridden();
         return mmdm::gui::run_viewport_mode(viewport, argc, argv);
+    }
+
+    // 票 15：时间轴模式（--timeline-dump / --timeline-window / --timeline-probe）。与票 14/28 的解析
+    // **同一条纪律**：本票的开关一个都不在命令行里时它完全不管命令行 —— 既有形状的语义一个字都没变。
+    const mmdm::gui::TimelineArgs timeline = mmdm::gui::parse_timeline_args(argc, argv);
+    if (timeline.requested) {
+        if (timeline.error) {
+            std::fprintf(stderr, "%s\n", timeline.message.c_str());
+            printUsage();
+            return timeline.exit_code;
+        }
+        if (timeline.help) {
+            printUsage();
+            return 0;
+        }
+        // 平台：没设 QT_QPA_PLATFORM 时默认 offscreen（票 12 的决定，一个字都没改）；
+        // 真窗口要**显式**设 QT_QPA_PLATFORM=windows。
+        use_offscreen_unless_overridden();
+        return mmdm::gui::run_timeline_mode(timeline, argc, argv);
     }
 
     for (int i = 1; i < argc; ++i) {

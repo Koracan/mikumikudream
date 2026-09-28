@@ -530,3 +530,151 @@ A/B 都是**源码级**反证：**改完必须重建**（Windows 的 `CopyFile` 
   用例更糟，而"grep 源码里有没有调用"那类**文本守卫**不跑行为、改名就能骗过，本仓不靠它。所以真窗口
   的断言输出（后端名 + 适配器描述 + rc）在票面 Comments 里逐条留档。
 
+---
+
+## 14. 时间轴与擦洗（票 15）
+
+**Status:** 已实施（落地记录、反证与原始输出见
+`.scratch/gui-motion-editing/issues/15-timeline-and-scrubbing.md` 的 `## Comments`）
+
+### 14.1 一句话语义：**擦洗到第 N 帧 ≠ 孤立地求值第 N 帧**
+
+按 ADR-0009 的锁定决定：**任意帧的结果 == 从起始帧连续跑到该帧的结果**（物理世界的状态是有历史的；
+起始帧内**不**推进物理，之后每帧推进它的那些 substep）。这一条在实现里落成三句话：
+
+* 擦洗到 N ⇒ 求值器**连续**跑 `起始帧..N`（`TimelineSession::seek_world`，**不许**「跳过去只算 N」）；
+* 往**回**擦（N → M，M < N）⇒ 从起始帧**重建**再连续跑到 M —— 走的是
+  `BulletPhysicsStepper::begin_frame` 的 world-rewound（`bullet_physics_stepper.cpp` 里那段
+  `frame <= last_frame` ⇒ `reset_world()` + `build()`），也就是 `eval_probe` 自检的那条能力。
+  本票**用它**，不绕开它：往回擦的请求上会打 `rewound=true`，并且重算出来的字节由
+  `frame_mismatch` 守卫追认（同一帧第二次算出来必须与第一次逐位相同）；
+* **帧缓存只是加速器**：缓存里存的就是「连续跑到那一帧」的结果；关掉缓存逐位相同（见 §14.5）。
+
+### 14.2 两半（与票 14 的视口**同一个形状**）
+
+控件那半（QRhiWidget 的邻居）在 offscreen 下没有窗口，所以时间轴同样拆两半，各有一条可验证的缝：
+
+| 半边 | 实现 | 怎么验 |
+|---|---|---|
+| **数据路径**（帧号 -> 求值 -> 骨/顶点指纹、帧缓存、编辑数据只读摘要、帧号->时刻） | `src/gui/timeline.{h,cpp}`、`src/gui/timeline_cli.{h,cpp}` | **无头**：`--timeline-dump <file.json>`；`tests/test_15_timeline.py` |
+| **控件**（帧号/时刻标签、逐帧擦洗滑块、播放/暂停、数据行） | `src/gui/timeline_panel.{h,cpp}`（objectName 仍是票 13 的 `mmdm_timeline`） | **无头探针** `--timeline-probe`（按 objectName 找控件 + 真的调 set_frame/play/tick/pause，把每一步的 report 原样打出来）；**真窗口** `--timeline-window`（人拖滑块/点播放，`--timeline-shot` 存 PNG 给眼睛） |
+
+票 13 的控件树与 objectName 契约**一个字都没变**：`mmdm_timeline` 还在、还在布局里、冒烟仍然 13/13
+（只是那个占位 `TimelinePlaceholder` 与 `mmdm_timeline_hint` 标签没了 —— 票 13 的 Comments 里就写着
+「票 15 接擦洗与播放」）。票 15 **没有**把新控件（滑块/按钮/标签）加进 `key_widgets()`，
+所以冒烟的输出形状与票 14 那份记录逐字相同。
+
+### 14.3 命令
+
+```bat
+rem 数据路径（无头，不需要窗口）—— 三条路径的指纹就是拿它比的
+build\mmdm_gui.exe --timeline-dump build\tl.json --model <pmx> --motion <vmd> --timeline-play 0-24
+build\mmdm_gui.exe --timeline-dump build\tl.json --model <pmx> --motion <vmd> --timeline-scrub 30,10,10
+build\mmdm_gui.exe --timeline-dump build\tl.json --model <pmx> --motion <vmd> --timeline-scrub 0,1,2 --no-frame-cache
+build\mmdm_gui.exe --timeline-dump build\tl.json --model <pmx> --motion <vmd> --frame 7 --end 40 --profile stable --substeps 2
+
+rem 控件那半的无头探针（不显示窗口；--timeline-scrub 在这里是探针的帧号脚本）
+build\mmdm_gui.exe --timeline-probe --model <pmx> --motion <vmd> --timeline-scrub 5,3,5
+
+rem 真窗口（人操作；--timeline-shot 是「拍一张就退出」）
+set QT_QPA_PLATFORM=windows
+build\mmdm_gui.exe --timeline-window --model <pmx> --motion <vmd> --frame 7 --timeline-shot build\shot.png
+```
+
+三个**注入**只走环境变量（故意不给命令行开关 —— 免得有人以为它们是功能）：
+
+```bat
+set MMDM_TIMELINE_CACHE_CORRUPT=off-by-one    rem 缓存查询键错开一位 ⇒ 命中时交回**前一帧**
+set MMDM_TIMELINE_TIME_BASE=float-fps         rem 帧号->时刻改成「每帧 += 1/fps」的浮点累加（会漂移）
+set MMDM_TIMELINE_WRITE_EDIT=2                rem 擦洗到第 2 帧时往动作里写一个键（票面第 5 条禁止的事）
+```
+
+### 14.4 「它实际会拿去显示的那份数据」是什么
+
+`--timeline-dump` 每个请求写一行，里面有六个**独立**的 sha256（都是 float32 原始字节）与一个合成指纹：
+
+| 字段 | 覆盖的字节 | 谁能独立对账 |
+|---|---|---|
+| `bone_sha256` | 每骨 `world` + `local` 共 32 个 float32 | —— |
+| `world_sha256` | 每骨 `world`（16 个 float32，顺序 = 骨下标） | **既有 CLI 出口** `dump_bones` 的 `{"frame","bone","idx","m"}` 流（`%.9g` 文本是 float32 的精确往返） |
+| `local_sha256` | 每骨 `local` | —— |
+| `vertex_sha256` | 蒙皮**位置**（每顶点 3 个 float32） | **既有 CLI 出口** `dump_bones --vertices` |
+| `normal_sha256` | 蒙皮法线 | —— |
+| `pose_sha256` | 姿态通道（每骨 position 3 + rotation 4 + `physics_driven` 1 字节） | 物理写回就落在它上面（「物理真的推进了没有」的见证） |
+| `fingerprint` | 上面六份摘要按**固定顺序**串起来再算一次 | —— |
+
+骨与顶点**只有一份实现**：`SkeletonEvaluator::evaluate/skin`（票 04）、物理走票 05 的
+`BulletPhysicsStepper`、起始帧走 `SkeletonEvaluator::set_start_frame`（ADR-0009）。
+`src/gui/timeline.cpp` 里一行蒙皮数学、一行四元数数学都没有。
+
+`tests/test_15_timeline.py` 用 Python 独立重算这两个摘要（`struct.pack("<16f"/"<3f")` + `hashlib`），
+逐帧与 `world_sha256` / `vertex_sha256` **逐位相同** —— 这是「两条路打的是同一份数据」的字据，
+不是「我没改求值器」的口号。
+
+### 14.5 帧缓存只是加速器（三句话都是可验的）
+
+1. **命中**：直接交回「当初连续跑到那一帧」的那份样本，**一次求值都不做**（世界停在原地不动 ——
+   `world_frame_before == world_frame_after`）。这是缓存真正的加速路径。
+2. **未命中**：往前逐帧推进；往回从起始帧重建后连续跑到目标帧。
+3. **关缓存**（`--no-frame-cache`）：整串请求的六个子摘要与指纹**逐位相同**（
+   `test_frame_cache_off_is_bit_identical_and_still_accelerates` 逐帧比）。
+   同时它**真的**省了求值：`--timeline-scrub 5,3,5` 实测 `evaluations=10`（1 次命中）vs
+   关缓存 `evaluations=12`（0 次命中），而两边的 `fingerprint` 相同。
+
+两条进程内的守卫（都会在违反时点名判红）：
+
+* `cache_mismatch`：缓存条目必须属于**被请求的那一帧**（请求第 N 帧却拿到第 N-1 帧 ⇒ 红）；
+* `frame_mismatch`：同一帧第二次被算出来（往回擦之后的重建）必须与第一次**逐位相同**（否则红）。
+
+### 14.6 帧号 -> 时刻：整数帧 / 整数 fps，绝不浮点累加
+
+MMD 的时间基就是**整数帧 + 30fps**（`core/scene.h` 的 `kTimelineFPS`）。唯一的映射实现在
+`gui/timeline.h` 的 `frame_time()`：它返回一个**有理数** `(frame, 30)`，dump 里逐请求打成
+`time={"frame":N,"fps":30,"numerator":N,"denominator":30,"seconds":"%.17g"}`，
+`seconds` 由那个有理数**一次除法**算出来（没有累加 ⇒ 不会漂移）。
+
+播放定时器的 33ms（`playback_timer_interval_ms()` = 1000/30）**只是 Qt 的节拍**：它不参与求值、
+不参与时刻，改它不会改变任何字节。
+
+反证（`$MMDM_TIMELINE_TIME_BASE=float-fps`）：把映射改成「每帧 += 1/fps」⇒ 第 6 帧起就与精确值不等
+（实测 **0.19999999999999998** vs 精确 **0.20000000000000001**），而测试里「每个请求的 seconds 必须
+逐位等于 Python 用整数除法算出的 frame/30」那条当场变红。`--start 100000 --timeline-scrub 100000`
+也逐位精确（100000/30），说明它**不**随帧数累积误差。
+
+### 14.7 擦洗不写编辑数据（记账与边界照实写）
+
+* `--timeline-dump` 每个请求都带 `edit_sha256`（编辑数据的只读摘要，覆盖面见下一段）；
+  整串请求的 `edit_before_sha256 == edit_after_sha256`、`edit_records_after == 0`。
+* **数据路径里没有任何写路径**：`go_to()` 只读会话（求值 -> 指纹 -> 缓存）。
+* `--timeline-probe` 的每一步都报 `edit_records=0`（控件同样只读会话）。
+* **未接上的那一半（如实登记）**：撤销栈是票 17 的活，所以「不进撤销栈」这条现在**没有**一条独立的
+  记录结构可以检查 —— 本票的判据是「编辑数据摘要逐位不变 + 编辑记录计数 0 + 注入写一个键会被抓住」
+  三条拼起来的。编辑记录计数的**唯一**生产者是测试注入 `$MMDM_TIMELINE_WRITE_EDIT`
+  （正常路径上一次都不进 `write_edit_record()`）—— 换句话说这一列现在还没有票 17 那个真生产者。
+* 编辑数据摘要的覆盖面（**登记的范围**，不是「完全证明」）：模型源字节（`source_bytes` = 盘上那份文件
+  的内容）、静置骨架（`Bone` 的全部字段，含 origin/付与/IK）、顶点与索引、材质、形态、
+  刚体/关节/软体、动作（全部关键帧的数字与原字节）、实例变换、场景对象表、时间轴范围。
+  **不**覆盖：姿态通道与物理世界状态（那是**运行期**状态，物理每帧都在写它，它不是编辑数据）、
+  纹理与显示枠与追加 UV（本仓没有任何写路径碰它们）。
+
+### 14.8 真窗口那半：证据的边界（与票 14 同一条纪律）
+
+* 控件的**游标/擦洗/播放暂停**由 `--timeline-probe` 在**无头**下覆盖（真的调 set_frame/play/tick/pause，
+  把每一步的 report 打出来，期望值由测试判）—— 这不是像素判据；
+* `--timeline-window --timeline-shot <png>` 只是**给眼睛**的（票 28 的纪律：不做金值比对、不存基线 PNG）；
+* 没覆盖到的：Qt 定时器**真的**按 33ms 起跳这件事（探针是直接调 `tick()`，不依赖真实时间）、
+  以及「人拖滑块时 Qt 的信号真的连上了」（那要用眼睛看窗口）。两者都是**有意**的取舍：
+  无桌面环境里必然红的用例更糟，而「grep 源码里有没有 connect」那种文本守卫不跑行为、改名就能骗过。
+
+### 14.9 记账 / 范围外
+
+* 时间轴控件**不含装载路径**：没有 `--model` 时它只显示帧号/时刻（那是票 20 的活 —— 本票不发明一条
+  假的装载路径）。会话只在 `--timeline-dump` / `--timeline-probe` / `--timeline-window` 里被建起来。
+* **没有**接视口：`--timeline-window` 不画模型（渲染是票 14 的活，两者的接线留给后续票）。
+* 只支持**一个**模型实例（不是票 14 的两个）：时间轴是「一个场景在时间上怎么走」，
+  多实例要等场景/工程文件（票 20）落地。
+* `--timeline-play` 的**第一帧**也走 `go_to(first)`（不是「从当前帧继续」）：一次运行 = 一串独立的
+  请求，这与控件的「播放」语义一致（滑块拖到哪里就从那里开始）。
+* 结束帧越界/坏语法一律**点名**：越界擦洗 rc=1、坏参数 rc=2、播放越过末帧 rc=1（不许回绕、不许夹取）。
+
+
