@@ -391,11 +391,100 @@ void verify_vmd_file(const std::string& real_path, const std::string& label, con
 
 // ------------------------------------------------- manifest / README
 
+// ------------------------------------------------- 冻结值登记表（票 26）
+
+// 历史负例（= 申报了 known_pollution 的那些）的**字节锚**。
+//
+// 为什么需要它（票 26）：票 24 修好了相机键 24 字节插值块的组内字节序，于是「提交的样机 == 当前
+// 生成器的输出」这条判据对这 9 份**前提本身不再成立** —— 它们的字节是**当时真正喂给 MMD 的字节**
+// （sha256 被 manifest 与已入库的真值 provenance 钉着），重造会断掉「真值 ↔ 它当时消费的输入」这条链；
+// 而「相机段的**内容**是否也参与决定 MMD 的读取行为」至今**没有定论**（plan §21.5：ikoff-goodcam 已取消），
+// 所以连「重造不影响采集结果」这句话都不能说。⇒ 锚从「生成器输出」换成「冻结常量」：
+// 提交的字节按这里的值断言，不重造、不手工改字节。
+//
+// **单一活副本**：值只写在这里 -> 写进 manifest 的 `pollution.frozen_sha256` -> 用例从 manifest 读
+// （用例里不许再抄一份）。生成器侧对账：申报了 known_pollution 的条目必须在这里有锚、这里有的锚必须有
+// 条目申报，少一边就**当场失败**并拒绝写出 manifest（见 frozen_anchors_match）。
+//
+// ⚠️ 这 9 份是**历史负例、不是模板**：它们的相机块里是**旧字节序**（(x1, y1, x2, y2)，票 24 之前的写法），
+// 照抄它们的形状写新样机会写出 MMD 不认的相机段。每份的**原因**写在它自己的 manifest 条目里
+// （pollution.note；README 只做索引）。
+struct FrozenAnchor {
+    const char* logical_path;
+    const char* sha256;
+};
+
+const FrozenAnchor kFrozenAnchors[] = {
+    {"assets/fixtures/single-body-drop.vmd", "2b453164b15c39cdf274f1aec16fe5c0de7d3f45d1483bfe9f2a1d46c29387f2"},
+    {"assets/fixtures/single-joint-pendulum.vmd",
+     "2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25"},
+    {"assets/fixtures/chain-hang.vmd", "6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de"},
+    {"assets/fixtures/single-leg-ik.vmd", "b8232d8c433840f145d43c23a76b4a98b285d212eb0ae7876d8eb110022a4ce7"},
+    {"assets/fixtures/append-chain.vmd", "d7db00874751b8ae0cecdaa9b84d38667d10b4347fe084116ab13feb3561e7fc"},
+    {"assets/fixtures/collision-pair.vmd", "f667e3675128d6918b14ffb0dd535ba68dc91c5a6f9aafc4412aa4df8d7c66c3"},
+    {"assets/fixtures/pmx21-soft-body.vmd", "edfbb15d7b3636e02efadaaaab9e2f2c9267dcf1afabf29e4f62128bc60d5e7d"},
+    {"assets/fixtures/ik-toggle-on.vmd", "ef6ca6894900d423e8610425ba199b57cd3df2edf1965d4976136c517f2cb90a"},
+    {"assets/fixtures/ik-toggle-off.vmd", "1c531c5b612d98ebd193f1a3800d73408a62d9bd3642090c7e25d7337d957799"},
+};
+
+const FrozenAnchor* find_frozen_anchor(const std::string& logical_path) {
+    for (const FrozenAnchor& anchor : kFrozenAnchors) {
+        if (logical_path == anchor.logical_path) return &anchor;
+    }
+    return nullptr;
+}
+
+// 冻结值登记表与**实际申报**（pollution 非空 = 登记在案的已知违规）必须一一对应。
+// 少一边都不写 manifest：锚没有条目 = 悬空的冻结值；条目没有锚 = 抓不到的漂移。
+bool frozen_anchors_match(const std::vector<ManifestEntry>& entries, std::string* error) {
+    std::vector<std::string> declared;
+    const auto add = [](std::vector<std::string>& list, const std::string& item) {
+        for (const std::string& existing : list)
+            if (existing == item) return;
+        list.push_back(item);
+    };
+    for (const ManifestEntry& entry : entries) {
+        if (!entry.pollution.empty()) add(declared, entry.logical_path);
+    }
+    std::vector<std::string> anchored;
+    std::vector<std::string> missing;
+    for (const FrozenAnchor& anchor : kFrozenAnchors) {
+        add(anchored, anchor.logical_path);
+        bool found = false;
+        for (const std::string& path : declared)
+            if (path == anchor.logical_path) found = true;
+        if (!found) missing.push_back(anchor.logical_path);
+    }
+    std::vector<std::string> unanchored;
+    for (const std::string& path : declared) {
+        if (find_frozen_anchor(path) == nullptr) unanchored.push_back(path);
+    }
+    if (missing.empty() && unanchored.empty()) return true;
+    std::string message = "登记（pollution 非空）与冻结值登记表不一致：";
+    if (!missing.empty()) {
+        message += "有锚但没有任何 Fixture 申报 pollution: ";
+        for (const std::string& path : missing) message += path + " ";
+    }
+    if (!unanchored.empty()) {
+        message += "有 Fixture 申报了 pollution 但登记表里没有冻结值: ";
+        for (const std::string& path : unanchored) message += path + " ";
+    }
+    if (error != nullptr) *error = message;
+    return false;
+}
+
 std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::vector<MalformedEntry>& malformed) {
     std::string out;
     out += "{\n";
     out += "  \"generator\": \"generate_fixtures\",\n";
-    out += "  \"note\": \"paths are logical (assets/fixtures/...); sha256 is over the exact file bytes\",\n";
+    // sha256 的语义要说清：它是**本次生成**的字节的摘要；冻结样机（pollution 非空）的**提交**字节是
+    // pollution.frozen_sha256（票 24 修了写侧的相机插值块之后，两者对这 9 份不再相同，见 kFrozenAnchors）。
+    out += "  \"note\": \"paths are logical (assets/fixtures/...); sha256 is over the exact bytes THIS RUN "
+           "produced. For entries whose pollution is non-empty (registered historical negatives) the committed "
+           "file keeps the frozen bytes: pollution.frozen_sha256 is what is committed (pinned by "
+           "assets/oracle/**/provenance.json), sha256 is what the current writer produces — the two differ "
+           "for those entries since t24 fixed the camera interpolation in-group byte order, and those bytes are "
+           "not regenerated\",\n";
     out += "  \"fixtures\": [\n";
     for (std::size_t i = 0; i < entries.size(); ++i) {
         const ManifestEntry& e = entries[i];
@@ -411,7 +500,18 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
             out += "      \"vmd_kind\": " + quote(vmd_kind_name(e.vmd_kind)) + ",\n";
             out += "      \"tracks\": " + segments_json(e.tracks) + ",\n";
             out += "      \"measures\": " + quote(segment_name(e.measures)) + ",\n";
-            out += "      \"pollution\": " + quote(escape_json(e.pollution)) + ",\n";
+            // pollution 是**登记条目**（不是一句自由文本）：有申报时带**冻结值**（唯一活副本在这里，
+            // 用例从 manifest 读，不许另抄一份清单）；没申报就是空串（合法样机）。
+            if (e.pollution.empty()) {
+                out += "      \"pollution\": \"\",\n";
+            } else {
+                const FrozenAnchor* anchor = find_frozen_anchor(e.logical_path);
+                out += "      \"pollution\": {\n";
+                out += "        \"note\": " + quote(escape_json(e.pollution)) + ",\n";
+                out += "        \"frozen_sha256\": " +
+                       quote(anchor != nullptr ? std::string(anchor->sha256) : std::string()) + "\n";
+                out += "      },\n";
+            }
         }
         out += "      \"notes\": [";
         for (std::size_t n = 0; n < e.notes.size(); ++n) out += (n == 0 ? "" : ", ") + quote(escape_json(e.notes[n]));
@@ -465,16 +565,47 @@ std::string discipline_md(const std::vector<ManifestEntry>& entries, const std::
     out += "（要不要重造由 tech lead 定）。**新样机不再允许这么写**：生成器会当场失败。\n\n";
     out += "| 文件 | 类 | 相机段 | 被相机段挡住的段（真实 MMD 读不到） | 记账 |\n|---|---|---|---|---|\n";
     for (const AffectedRow& row : affected) {
+        const FrozenAnchor* anchor = row.pollution.empty() ? nullptr : find_frozen_anchor(row.path);
         out += "| " + row.path + " | " + row.kind + " | " + row.camera + " | " + row.blocked + " | " +
                (row.pollution.empty()
                     ? std::string("**合法**（相机动作单独成文件：骨/形态/IK 段都为空，相机段之后也没有别的段）")
-                    : "**已知违规**（历史负例，字节冻结）：" + row.pollution) +
+                    : "**已知违规**（历史负例、按冻结值锚定）：" + row.pollution + "；冻结 sha256 " +
+                          (anchor != nullptr ? std::string("`") + anchor->sha256 + "`" : std::string("**缺失**")) ) +
                " |\n";
     }
-    out += "\n**已知违规清单**（`pollution` 非空、登记在案、字节冻结）——\n";
+    out += "\n### 冻结值锚定：这 9 份是**历史负例**，不是模板（票 26）\n\n";
+    out += "上表里标着**已知违规**的那些（7 份老样机 + `ik-toggle-on.vmd` / `ik-toggle-off.vmd`）的字节**不许变**，\n";
+    out += "判据是**按值锚定**、不是「等于生成器的输出」：\n\n";
+    out += "* 它们的字节是**当时真正喂给 MMD 的字节** —— sha256 同时被 manifest 的 `pollution.frozen_sha256`\n";
+    out += "  与已入库的真值 provenance（`assets/oracle/**/provenance.json`）钉着。重造会断掉「真值 ↔ 它当时\n";
+    out += "  消费的输入」这条链；而且「相机段的**内容**是否也参与决定 MMD 的读取行为」至今**没有定论**\n";
+    out += "  （plan §21.5：`ikoff-goodcam` 实验已取消），所以连「重造不影响采集结果」这句话都不能说。\n";
+    out += "* ⇒ 票 24 修好相机键 24 字节插值块的组内字节序之后，「提交的样机 == 当前生成器的输出」这条**前提\n";
+    out += "  本身不再成立**：这 9 份与生成器输出不再逐字节相同（每份差 32 字节、**全部**落在相机 24 字节块内，\n";
+    out += "  PMX 与其余段一字未动）。判据因此改成「**提交的字节 == 登记表里的冻结值**」——漂移照样被抓，\n";
+    out += "  只是锚从「生成器输出」换成了「冻结常量」。\n";
+    out += "* ⚠️ 这 9 份**不是模板**：它们相机块里是**旧字节序**（`(x1, y1, x2, y2)`，票 24 之前的写法）。照抄它们\n";
+    out += "  的形状写新样机会写出 MMD 不认的相机段；写侧现在的正确顺序见\n";
+    out += "  `tests/test_24_camera_interp_byte_order.py` 与 `src/io/README.md`。\n";
+    out += "* **每份的原因写在它自己的登记条目里**（manifest 的 `pollution.note`）：本节只做索引，\n";
+    out += "  理由不在这一层再抄一份。\n";
+    out += "* 登记表（manifest 的 `pollution.frozen_sha256`）是**唯一活副本**：用例从它读，测试里不许再写\n";
+    out += "  一份哈希清单。\n\n";
+    out += "顺带钉住的一条（同样决定「真值是否还适用」）：`ik-toggle-on-nocam.vmd` / `ik-toggle-off-nocam.vmd`\n";
+    out += "**不在**冻结名单里（生成器能逐字节重现它们），但它们的字节**就是那两次采集真正消费的输入** ——\n";
+    out += "与 `.dsh/ground/collect2/ikon-nocam/ikon-nocam.vmd` / `ikoff-nocam/ikoff-nocam.vmd` **逐字节相同**\n";
+    out += "（= manifest 里这两条各自的 `sha256`）。真值「腿动 / 腿不动」对仓库样机适用，靠的就是这条字节同一性；\n";
+    out += "生成器一旦改了 IK 段的形状，这条同一性就会断（那时真值不再适用）⇒\n";
+    out += "`tests/test_fixture_channel_discipline.py` 里有一条断言直接拿这两份真值文件与仓库样机逐字节比。\n\n";
+    out += "另外记一笔：`camera-only.vmd` **不是**历史负例 —— 它是票 25 在票 24 修好写侧**之前**生成的（生成\n";
+    out += "时机早于写侧修复），从未被 MMD 消费过（`assets/oracle/**` 与 `.dsh/ground/**` 都搜不到它），也没有\n";
+    out += "任何真值钉它的 sha256 ⇒ 本轮**重新生成**成写侧现在的正确字节（它就是「合法用法」的样本）。\n\n";
+    out += "**已知违规清单**（`pollution` 非空、登记在案、按冻结值锚定）—— 值 = 冻结的 sha256\n";
     for (const ManifestEntry& e : entries) {
         if (e.kind != "vmd" || e.pollution.empty()) continue;
-        out += "   * `" + e.logical_path + "`\n";
+        const FrozenAnchor* anchor = find_frozen_anchor(e.logical_path);
+        out += "   * `" + e.logical_path + "` — 冻结 sha256 `" +
+               (anchor != nullptr ? std::string(anchor->sha256) : std::string("（登记表里缺锚）")) + "`\n";
     }
     out += "\n";
     return out;
@@ -577,11 +708,21 @@ Operator make_generate_fixtures_operator() {
 
             std::vector<std::uint8_t> bytes;
             read_file_bytes(path, bytes, nullptr);
+            const std::string fresh_sha256 = sha256_hex(bytes);
+            // 票 26：历史负例（= 冻结值登记表里有锚的那些）的**提交**字节按冻结值锚定，生成器不再能重现
+            // 它们（票 24 改了相机插值块的组内字节序）。这件事必须在日志里看得见，否则「生成器输出 ≠
+            // 提交的字节」会被人当成缺陷去追。
+            const FrozenAnchor* anchor = find_frozen_anchor(std::string(kLogicalPrefix) + name);
+            if (anchor != nullptr && anchor->sha256 != fresh_sha256) {
+                result.log.push_back(log_line(LogLevel::Warn, name + ": 本次生成的字节与冻结值不同（登记 " +
+                                                                   anchor->sha256 + "，本次 " + fresh_sha256 +
+                                                                   "）—— 已记账的历史负例（票 26）按值锚定、不重造"));
+            }
             entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "vmd", fixture.purpose,
                                             fixture.serves, vmd_counts_json(fixture.vmd),
                                             vmd_key_frames_json(fixture.vmd), fixture.vmd_kind, tracks,
                                             fixture.measures, fixture.known_pollution, fixture.notes,
-                                            sha256_hex(bytes)});
+                                            fresh_sha256});
             bool has_camera = false;
             for (VmdSegment segment : tracks)
                 if (segment == VmdSegment::kCamera) has_camera = true;
@@ -686,6 +827,15 @@ Operator make_generate_fixtures_operator() {
             malformed_entries.push_back(entry);
         }
 
+        // 票 26：冻结值登记表与实际登记（pollution 非空）必须一一对应 —— 少一边都不写出 manifest。
+        {
+            std::string frozen_error;
+            if (!frozen_anchors_match(entries, &frozen_error)) {
+                result.log.push_back(log_line(LogLevel::Fail, "冻结值登记表: " + frozen_error));
+                result.ok = false;
+                return result;
+            }
+        }
         const std::string manifest = manifest_json(entries, malformed_entries);
         const std::string readme = readme_md(entries, malformed_entries, affected);
         std::string err;

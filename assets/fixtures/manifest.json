@@ -1,6 +1,6 @@
 {
   "generator": "generate_fixtures",
-  "note": "paths are logical (assets/fixtures/...); sha256 is over the exact file bytes",
+  "note": "paths are logical (assets/fixtures/...); sha256 is over the exact bytes THIS RUN produced. For entries whose pollution is non-empty (registered historical negatives) the committed file keeps the frozen bytes: pollution.frozen_sha256 is what is committed (pinned by assets/oracle/**/provenance.json), sha256 is what the current writer produces — the two differ for those entries since t24 fixed the camera interpolation in-group byte order, and those bytes are not regenerated",
   "fixtures": [
     {
       "path": "assets/fixtures/single-body-drop.pmx",
@@ -22,9 +22,12 @@
       "vmd_kind": "model_motion",
       "tracks": ["bone", "camera", "ik"],
       "measures": "none",
-      "pollution": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+        "frozen_sha256": "2b453164b15c39cdf274f1aec16fe5c0de7d3f45d1483bfe9f2a1d46c29387f2"
+      },
       "notes": ["口径先说清：地面**不是**“在世界系里静止”，而是“与根骨刚性绑定、在**骨架参照系**内静止” —— H1 的「会停」判据本身就是相对根骨的，两者不是一回事；这也是“世界里绝对静止的地面”与 H1 的那对断言不可能共存的原因。这条静止是**构造**上的：地面骨是 全ての親 的直接子骨且局部原点为 (0,0,0)，所以 ground_bone_world ≡ root_world 是恒等式（不是物理的巧合）；动作只有平移分量（旋转是单位四元数），所以地面刚体的世界变换 = root_world * 常量，平台永不倾斜。H1 的判据是**相对根骨**的：任何在世界里静止的刚体，其相对速度恰好等于根骨速度，所以「地面在世界上绝对静止」与 H1 的「相对末段速度 < 0.5 且绝对末段峰值 > 0.5」不可能同时成立 —— 整机必须一起平移。实测（bake 0..30 + report）：末段相对速度 0.000723、绝对末段峰值 0.701074、最大位移 0.7、最大穿透 0.0252、最长连续穿透 0 帧。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
-      "sha256": "2b453164b15c39cdf274f1aec16fe5c0de7d3f45d1483bfe9f2a1d46c29387f2"
+      "sha256": "6b3b82221fd783fa9631fa3f45feb74fcb58aae74a18affa75bcaf4d83fc495e"
     },
     {
       "path": "assets/fixtures/single-joint-pendulum.pmx",
@@ -46,9 +49,12 @@
       "vmd_kind": "model_motion",
       "tracks": ["bone", "camera", "ik"],
       "measures": "none",
-      "pollution": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+        "frozen_sha256": "2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25"
+      },
       "notes": ["票 02 返工：修前这份样机**没有静态支点**，两个动态刚体只用 P2P 互相钉住，于是整条“摆”自由落体（150 帧后整体落到 y = -1207.9），摆不起来。现在 支点 是一颗模式 0 的静态球刚体（质量 0，跟骨骼），P2P 把 棒 的支点钉在它上面：单摆从 45 度静止释放，摆长 0.424264、解析周期 2*pi*sqrt(I/(m*g*d)) ≈ 12.7 帧。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
-      "sha256": "2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25"
+      "sha256": "d9fe17228029facd29e739e14f4329f49ecbe1e3835c1a60e4b2687d6241aace"
     },
     {
       "path": "assets/fixtures/chain-hang.pmx",
@@ -70,9 +76,12 @@
       "vmd_kind": "model_motion",
       "tracks": ["bone", "camera", "ik"],
       "measures": "none",
-      "pollution": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+        "frozen_sha256": "6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de"
+      },
       "notes": ["票 02 返工：修前 4 个 6DOF 弹簧的刚度 100 给在 **X 轴**上、旋转刚度 10 给在 X 上，而载荷在竖直方向 ⇒ 竖直方向只剩 ±0.01 的平移限位硬撑，是物理上不可静态支撑的参数组合：实测粘滑极限环（末 60 帧平均速度 0.11、峰值 2.15 单位/帧，240 帧也不静止）。现在刚度给在 Y 轴（20000，与合成的 chain-clean 同量级），平移限位放宽到 ±0.1，角度方向刚度 100 让摆动衰减。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
-      "sha256": "6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de"
+      "sha256": "f8b795b839e8c3c3480dac22d24898b409ad396e7d8537ea6c80582b924b771f"
     },
     {
       "path": "assets/fixtures/single-leg-ik.pmx",
@@ -94,9 +103,12 @@
       "vmd_kind": "model_motion",
       "tracks": ["bone", "camera", "ik"],
       "measures": "ik",
-      "pollution": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它（票 19 的第一次 IK 对账就栽在这份上）",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它（票 19 的第一次 IK 对账就栽在这份上）",
+        "frozen_sha256": "b8232d8c433840f145d43c23a76b4a98b285d212eb0ae7876d8eb110022a4ce7"
+      },
       "notes": ["票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。", "★ 污染记账（plan §21.4 实测）：本份的相机段（3 键）非空，而 IK 段在它**之后** ⇒ 真实 MMD 读不到本份的 IK 段（只去掉相机段就翻成「遵守 IK-off」）。要判 IK 轨是否有效请用 ik-toggle-*-nocam.vmd（与它除相机段外逐字节相同）。"],
-      "sha256": "b8232d8c433840f145d43c23a76b4a98b285d212eb0ae7876d8eb110022a4ce7"
+      "sha256": "0042db1257b5b06fb63d09284d82d73a4beedb0d97f97e355dce8124441237a0"
     },
     {
       "path": "assets/fixtures/append-chain.pmx",
@@ -118,9 +130,12 @@
       "vmd_kind": "model_motion",
       "tracks": ["bone", "camera", "ik"],
       "measures": "none",
-      "pollution": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+        "frozen_sha256": "d7db00874751b8ae0cecdaa9b84d38667d10b4347fe084116ab13feb3561e7fc"
+      },
       "notes": ["骨骼原名 \"abcd日本語ですテスト\" 是 20 字节 CP932，超过 VMD 骨名字段的 15 字节上限：VMD 里只可能出现它的前 14 字节（字符边界截断，放不下的双字节字符整个丢掉），因此这根骨**无法被任何 VMD 引用**（VMD 表达能力的真实限制，不是缺陷）。付与链的动作由原名 \"親\" 承载。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
-      "sha256": "d7db00874751b8ae0cecdaa9b84d38667d10b4347fe084116ab13feb3561e7fc"
+      "sha256": "ba679324d288e0f7d47442c9e616c6a477442bcba83cda7aa2d235a1731c5a63"
     },
     {
       "path": "assets/fixtures/collision-pair.pmx",
@@ -152,9 +167,12 @@
       "vmd_kind": "model_motion",
       "tracks": ["bone", "morph", "camera", "ik"],
       "measures": "none",
-      "pollution": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+        "frozen_sha256": "f667e3675128d6918b14ffb0dd535ba68dc91c5a6f9aafc4412aa4df8d7c66c3"
+      },
       "notes": ["票 02 返工：修前 B 的方块在 x = 1.0（与 A 相距 1.0）而两块都被关节锁住，出厂位置碰不到；票 05 必须把 B 整体平移 -0.85 才撞得上。现在 B 的方块在 x = 0.20，与 A 的方块重叠 0.10；B 的锥形关节帧也落在自己的方块中心上（修前缺 position，关节世界位置是 (0,0,0)，方块会绕着模型原点摆下去）。"],
-      "sha256": "f667e3675128d6918b14ffb0dd535ba68dc91c5a6f9aafc4412aa4df8d7c66c3"
+      "sha256": "ce11ed48f070469e4ffc655cc6735aa784ee8fbe4ffe17c70a67a14c9f5f4846"
     },
     {
       "path": "assets/fixtures/pmx21-soft-body.pmx",
@@ -176,9 +194,12 @@
       "vmd_kind": "model_motion",
       "tracks": ["bone", "morph", "camera", "ik"],
       "measures": "none",
-      "pollution": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+        "frozen_sha256": "edfbb15d7b3636e02efadaaaab9e2f2c9267dcf1afabf29e4f62128bc60d5e7d"
+      },
       "notes": ["票 02c：表情 表示枠的元素数补成 == 形态数（フリップ / インパルス 2 个）。真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出；2.1 本身仍然被 MMD 按版本拒绝（这份样机就是那个负例）。"],
-      "sha256": "edfbb15d7b3636e02efadaaaab9e2f2c9267dcf1afabf29e4f62128bc60d5e7d"
+      "sha256": "b9463a2d65331b552499bf33af526469c046015dda9ce285f7329c44e21e0a90"
     },
     {
       "path": "assets/fixtures/append-translate.pmx",
@@ -214,9 +235,12 @@
       "vmd_kind": "model_motion",
       "tracks": ["bone", "camera", "ik"],
       "measures": "ik",
-      "pollution": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它",
+        "frozen_sha256": "ef6ca6894900d423e8610425ba199b57cd3df2edf1965d4976136c517f2cb90a"
+      },
       "notes": ["★ 判什么：与 ik-toggle-off.vmd **唯一差别是 IK 段**（其余键逐字节相同，用例逐字节比过前缀与 light/shadow/ik 后缀）。脚链的世界矩阵在帧 0..14 / 帧 30（我们写着关）里是否仍在变化，就是「MMD 到底理不理这个轨」的直接判据。", "★ 本份**带相机段**（cams=3），字节冻结。plan §21.4 实测：非空相机段让真实 MMD 读不到它后面的段 ⇒ 本份的 IK 段在 MMD 里**没被读到**，「MMD 照解 IK」因此**不能**当作「MMD 忽略 IK 轨」的证据。要判 IK 轨是否有效，必须用 ik-toggle-on-nocam.vmd / ik-toggle-off-nocam.vmd（与它除相机段外逐字节相同）。", "共用 single-leg-ik.pmx（has_pmx=false，所以本仓库里没有同名 PMX）。IK 段 3 帧（0/15/30）全部写成 enabled=1 ⇒ 「全程」而不是原来的 0/1/0。", "通道纪律（plan §21.4 第 8 条）：本份 measures=ik；污染已在 manifest 的 pollution 字段里记账（只有历史负例能这么写，用例把允许写它的文件钉死在清单上）。"],
-      "sha256": "ef6ca6894900d423e8610425ba199b57cd3df2edf1965d4976136c517f2cb90a"
+      "sha256": "c6add969b8d654049c6a896bc9aab0b086eff0bd68b9198deb7442d5424f56a8"
     },
     {
       "path": "assets/fixtures/ik-toggle-off.vmd",
@@ -228,9 +252,12 @@
       "vmd_kind": "model_motion",
       "tracks": ["bone", "camera", "ik"],
       "measures": "ik",
-      "pollution": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它",
+        "frozen_sha256": "1c531c5b612d98ebd193f1a3800d73408a62d9bd3642090c7e25d7337d957799"
+      },
       "notes": ["★ 判什么：与 ik-toggle-on.vmd **唯一差别是 IK 段**（其余键逐字节相同，用例逐字节比过前缀与 light/shadow/ik 后缀）。脚链的世界矩阵在帧 0..14 / 帧 30（我们写着关）里是否仍在变化，就是「MMD 到底理不理这个轨」的直接判据。", "★ 本份**带相机段**（cams=3），字节冻结。plan §21.4 实测：非空相机段让真实 MMD 读不到它后面的段 ⇒ 本份的 IK 段在 MMD 里**没被读到**，「MMD 照解 IK」因此**不能**当作「MMD 忽略 IK 轨」的证据。要判 IK 轨是否有效，必须用 ik-toggle-on-nocam.vmd / ik-toggle-off-nocam.vmd（与它除相机段外逐字节相同）。", "共用 single-leg-ik.pmx（has_pmx=false，所以本仓库里没有同名 PMX）。IK 段 3 帧（0/15/30）全部写成 enabled=0 ⇒ 「全程」而不是原来的 0/1/0。", "通道纪律（plan §21.4 第 8 条）：本份 measures=ik；污染已在 manifest 的 pollution 字段里记账（只有历史负例能这么写，用例把允许写它的文件钉死在清单上）。"],
-      "sha256": "1c531c5b612d98ebd193f1a3800d73408a62d9bd3642090c7e25d7337d957799"
+      "sha256": "807ca9a3ae0d770882c7f20cb5c508fc7060d30c6c64b427eaee8c5edf08fbf9"
     },
     {
       "path": "assets/fixtures/deform-after-physics.pmx",
@@ -368,7 +395,7 @@
       "measures": "camera",
       "pollution": "",
       "notes": ["★ 为什么单独一份：MMD 里相机动作与模型动作是两个文件 —— 「模型动作加相机帧无论如何都不合理」；而且 plan §21.4 的实测证据显示：非空相机段会让 MMD 读不到它后面的段。所以相机段只能按约定单独成文件。", "★ 本份是 measures=camera 的**干净通道**：相机段之前没有任何非空非必需段，之后也没有任何段。用例断言：相机动作里不许有骨/形态/IK 段，模型动作里不许有相机/光照段；违反就没法生成（除非登记为已知违规）。", "相机键沿用旧样机那 3 条（distance=-40 非默认、fov=45 非默认、6 条曲线不全是默认值）⇒ 读侧可以在**合法文件**上做逐字段断言，不必再去读那些已知违规的模型动作。"],
-      "sha256": "5d7d9827dd0dbd0158c4025912e25ca083c719393313ec24e2473b63e5523990"
+      "sha256": "d74d883335fe139cb2c58ce2c194bf05c39540b2dbe78d1677f4f9f2bec2bed7"
     }
   ],
   "malformed": [

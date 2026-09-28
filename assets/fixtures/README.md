@@ -37,27 +37,59 @@ MikuMikuDance v9.32 里**照解 IK**，而 `ikoff-nocam.vmd`（只去掉那 3 �
 
 | 文件 | 类 | 相机段 | 被相机段挡住的段（真实 MMD 读不到） | 记账 |
 |---|---|---|---|---|
-| assets/fixtures/single-body-drop.vmd | model_motion | 3 帧 [0, 15, 30] | ik 段 [0, 30] | **已知违规**（历史负例，字节冻结）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md） |
-| assets/fixtures/single-joint-pendulum.vmd | model_motion | 3 帧 [0, 20, 40] | ik 段 [0, 40] | **已知违规**（历史负例，字节冻结）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md） |
-| assets/fixtures/chain-hang.vmd | model_motion | 3 帧 [0, 30, 60] | ik 段 [0, 60] | **已知违规**（历史负例，字节冻结）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md） |
-| assets/fixtures/single-leg-ik.vmd | model_motion | 3 帧 [0, 15, 30] | ik 段 [0, 15, 30] | **已知违规**（历史负例，字节冻结）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它（票 19 的第一次 IK 对账就栽在这份上） |
-| assets/fixtures/append-chain.vmd | model_motion | 3 帧 [0, 10, 20] | ik 段 [0, 20] | **已知违规**（历史负例，字节冻结）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md） |
-| assets/fixtures/collision-pair.vmd | model_motion | 3 帧 [0, 15, 30] | ik 段 [0, 30] | **已知违规**（历史负例，字节冻结）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md） |
-| assets/fixtures/pmx21-soft-body.vmd | model_motion | 3 帧 [0, 15, 30] | ik 段 [0, 30] | **已知违规**（历史负例，字节冻结）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md） |
-| assets/fixtures/ik-toggle-on.vmd | model_motion | 3 帧 [0, 15, 30] | ik 段 [0, 15, 30] | **已知违规**（历史负例，字节冻结）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它 |
-| assets/fixtures/ik-toggle-off.vmd | model_motion | 3 帧 [0, 15, 30] | ik 段 [0, 15, 30] | **已知违规**（历史负例，字节冻结）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它 |
+| assets/fixtures/single-body-drop.vmd | model_motion | 3 帧 [0, 15, 30] | ik 段 [0, 30] | **已知违规**（历史负例、按冻结值锚定）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；冻结 sha256 `2b453164b15c39cdf274f1aec16fe5c0de7d3f45d1483bfe9f2a1d46c29387f2` |
+| assets/fixtures/single-joint-pendulum.vmd | model_motion | 3 帧 [0, 20, 40] | ik 段 [0, 40] | **已知违规**（历史负例、按冻结值锚定）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；冻结 sha256 `2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25` |
+| assets/fixtures/chain-hang.vmd | model_motion | 3 帧 [0, 30, 60] | ik 段 [0, 60] | **已知违规**（历史负例、按冻结值锚定）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；冻结 sha256 `6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de` |
+| assets/fixtures/single-leg-ik.vmd | model_motion | 3 帧 [0, 15, 30] | ik 段 [0, 15, 30] | **已知违规**（历史负例、按冻结值锚定）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它（票 19 的第一次 IK 对账就栽在这份上）；冻结 sha256 `b8232d8c433840f145d43c23a76b4a98b285d212eb0ae7876d8eb110022a4ce7` |
+| assets/fixtures/append-chain.vmd | model_motion | 3 帧 [0, 10, 20] | ik 段 [0, 20] | **已知违规**（历史负例、按冻结值锚定）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；冻结 sha256 `d7db00874751b8ae0cecdaa9b84d38667d10b4347fe084116ab13feb3561e7fc` |
+| assets/fixtures/collision-pair.vmd | model_motion | 3 帧 [0, 15, 30] | ik 段 [0, 30] | **已知违规**（历史负例、按冻结值锚定）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；冻结 sha256 `f667e3675128d6918b14ffb0dd535ba68dc91c5a6f9aafc4412aa4df8d7c66c3` |
+| assets/fixtures/pmx21-soft-body.vmd | model_motion | 3 帧 [0, 15, 30] | ik 段 [0, 30] | **已知违规**（历史负例、按冻结值锚定）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；冻结 sha256 `edfbb15d7b3636e02efadaaaab9e2f2c9267dcf1afabf29e4f62128bc60d5e7d` |
+| assets/fixtures/ik-toggle-on.vmd | model_motion | 3 帧 [0, 15, 30] | ik 段 [0, 15, 30] | **已知违规**（历史负例、按冻结值锚定）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它；冻结 sha256 `ef6ca6894900d423e8610425ba199b57cd3df2edf1965d4976136c517f2cb90a` |
+| assets/fixtures/ik-toggle-off.vmd | model_motion | 3 帧 [0, 15, 30] | ik 段 [0, 15, 30] | **已知违规**（历史负例、按冻结值锚定）：模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它；冻结 sha256 `1c531c5b612d98ebd193f1a3800d73408a62d9bd3642090c7e25d7337d957799` |
 | assets/fixtures/camera-only.vmd | camera_motion | 3 帧 [0, 15, 30] | （相机段之后没有别的段） | **合法**（相机动作单独成文件：骨/形态/IK 段都为空，相机段之后也没有别的段） |
 
-**已知违规清单**（`pollution` 非空、登记在案、字节冻结）——
-   * `assets/fixtures/single-body-drop.vmd`
-   * `assets/fixtures/single-joint-pendulum.vmd`
-   * `assets/fixtures/chain-hang.vmd`
-   * `assets/fixtures/single-leg-ik.vmd`
-   * `assets/fixtures/append-chain.vmd`
-   * `assets/fixtures/collision-pair.vmd`
-   * `assets/fixtures/pmx21-soft-body.vmd`
-   * `assets/fixtures/ik-toggle-on.vmd`
-   * `assets/fixtures/ik-toggle-off.vmd`
+### 冻结值锚定：这 9 份是**历史负例**，不是模板（票 26）
+
+上表里标着**已知违规**的那些（7 份老样机 + `ik-toggle-on.vmd` / `ik-toggle-off.vmd`）的字节**不许变**，
+判据是**按值锚定**、不是「等于生成器的输出」：
+
+* 它们的字节是**当时真正喂给 MMD 的字节** —— sha256 同时被 manifest 的 `pollution.frozen_sha256`
+  与已入库的真值 provenance（`assets/oracle/**/provenance.json`）钉着。重造会断掉「真值 ↔ 它当时
+  消费的输入」这条链；而且「相机段的**内容**是否也参与决定 MMD 的读取行为」至今**没有定论**
+  （plan §21.5：`ikoff-goodcam` 实验已取消），所以连「重造不影响采集结果」这句话都不能说。
+* ⇒ 票 24 修好相机键 24 字节插值块的组内字节序之后，「提交的样机 == 当前生成器的输出」这条**前提
+  本身不再成立**：这 9 份与生成器输出不再逐字节相同（每份差 32 字节、**全部**落在相机 24 字节块内，
+  PMX 与其余段一字未动）。判据因此改成「**提交的字节 == 登记表里的冻结值**」——漂移照样被抓，
+  只是锚从「生成器输出」换成了「冻结常量」。
+* ⚠️ 这 9 份**不是模板**：它们相机块里是**旧字节序**（`(x1, y1, x2, y2)`，票 24 之前的写法）。照抄它们
+  的形状写新样机会写出 MMD 不认的相机段；写侧现在的正确顺序见
+  `tests/test_24_camera_interp_byte_order.py` 与 `src/io/README.md`。
+* **每份的原因写在它自己的登记条目里**（manifest 的 `pollution.note`）：本节只做索引，
+  理由不在这一层再抄一份。
+* 登记表（manifest 的 `pollution.frozen_sha256`）是**唯一活副本**：用例从它读，测试里不许再写
+  一份哈希清单。
+
+顺带钉住的一条（同样决定「真值是否还适用」）：`ik-toggle-on-nocam.vmd` / `ik-toggle-off-nocam.vmd`
+**不在**冻结名单里（生成器能逐字节重现它们），但它们的字节**就是那两次采集真正消费的输入** ——
+与 `.dsh/ground/collect2/ikon-nocam/ikon-nocam.vmd` / `ikoff-nocam/ikoff-nocam.vmd` **逐字节相同**
+（= manifest 里这两条各自的 `sha256`）。真值「腿动 / 腿不动」对仓库样机适用，靠的就是这条字节同一性；
+生成器一旦改了 IK 段的形状，这条同一性就会断（那时真值不再适用）⇒
+`tests/test_fixture_channel_discipline.py` 里有一条断言直接拿这两份真值文件与仓库样机逐字节比。
+
+另外记一笔：`camera-only.vmd` **不是**历史负例 —— 它是票 25 在票 24 修好写侧**之前**生成的（生成
+时机早于写侧修复），从未被 MMD 消费过（`assets/oracle/**` 与 `.dsh/ground/**` 都搜不到它），也没有
+任何真值钉它的 sha256 ⇒ 本轮**重新生成**成写侧现在的正确字节（它就是「合法用法」的样本）。
+
+**已知违规清单**（`pollution` 非空、登记在案、按冻结值锚定）—— 值 = 冻结的 sha256
+   * `assets/fixtures/single-body-drop.vmd` — 冻结 sha256 `2b453164b15c39cdf274f1aec16fe5c0de7d3f45d1483bfe9f2a1d46c29387f2`
+   * `assets/fixtures/single-joint-pendulum.vmd` — 冻结 sha256 `2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25`
+   * `assets/fixtures/chain-hang.vmd` — 冻结 sha256 `6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de`
+   * `assets/fixtures/single-leg-ik.vmd` — 冻结 sha256 `b8232d8c433840f145d43c23a76b4a98b285d212eb0ae7876d8eb110022a4ce7`
+   * `assets/fixtures/append-chain.vmd` — 冻结 sha256 `d7db00874751b8ae0cecdaa9b84d38667d10b4347fe084116ab13feb3561e7fc`
+   * `assets/fixtures/collision-pair.vmd` — 冻结 sha256 `f667e3675128d6918b14ffb0dd535ba68dc91c5a6f9aafc4412aa4df8d7c66c3`
+   * `assets/fixtures/pmx21-soft-body.vmd` — 冻结 sha256 `edfbb15d7b3636e02efadaaaab9e2f2c9267dcf1afabf29e4f62128bc60d5e7d`
+   * `assets/fixtures/ik-toggle-on.vmd` — 冻结 sha256 `ef6ca6894900d423e8610425ba199b57cd3df2edf1965d4976136c517f2cb90a`
+   * `assets/fixtures/ik-toggle-off.vmd` — 冻结 sha256 `1c531c5b612d98ebd193f1a3800d73408a62d9bd3642090c7e25d7337d957799`
 
 ## 全部样机
 

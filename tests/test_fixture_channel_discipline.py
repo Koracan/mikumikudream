@@ -17,7 +17,11 @@
      伪装成「语义不同」）：ik-toggle-*-nocam.vmd 是这一条的正面样本；
   3. 既有 9 份混装样机（7 份老样机 + 票 16 的 IK 对照那一对）**登记为已知违规、字节冻结**
      （它们的 sha256 被 manifest 与已入库的真值 provenance 钉着 => 本轮不重造；取舍见
-     assets/fixtures/README.md）。
+     assets/fixtures/README.md）。**这 9 份的名字在本文件里写死（KNOWN_VIOLATIONS），sha256 只从
+     manifest 的 `pollution.frozen_sha256` 读**（票 26：写侧一改，它们的字节生成器再也重现不出来，
+     「提交 == 生成器输出」这条前提不再成立 ⇒ 锚换成冻结常量；哈希只有一份来源，不许在这里另抄）。
+  4. **真值直接消费过的两份样机**（ik-toggle-{on,off}-nocam.vmd）与采集现场那两份文件**逐字节相同**：
+     真值「腿动 / 腿不动」对仓库样机适用，靠的就是这条字节同一性（票 26）。
 
 **断言由生成器的声明驱动**（manifest 的 vmd_kind / tracks / measures / pollution：Fixture 显式声明
 自己的类与要测的段，tracks_of() 从**实际内容**推出段清单），**不靠文件名约定** —— 所以本文件里没有
@@ -34,6 +38,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -55,9 +60,12 @@ OPTIONAL_SEGMENTS = ("camera", "light")
 # 属于**模型动作**的通道：相机动作里不许出现它们。
 MODEL_CHANNELS = ("bone", "morph", "ik")
 
-# 既有混装样机 = **登记在案的已知违规**（值 = 该份声明要测的段；"none" = 不是为测某段而造）。
+# 既有混装样机 = **登记在案的已知违规 / 历史负例**（值 = 该份声明要测的段；"none" = 不是为测某段而造）。
 # 它们违反「模型动作里不许有相机帧」；字节与 sha256 都被 manifest 与已入库的真值 provenance 钉着
 # => 本轮选择「登记而不重造」（要不要重造由 tech lead 定，见 assets/fixtures/README.md）。
+#
+# **这里只写名字集合**（写死这 9 个）。哈希值一律从 manifest 的 `pollution.frozen_sha256` 读
+# （票 26：唯一活副本在登记表里，测试里不许再抄一份哈希清单）。
 KNOWN_VIOLATIONS = {
     "single-body-drop.vmd": "none",
     "single-joint-pendulum.vmd": "none",
@@ -70,24 +78,19 @@ KNOWN_VIOLATIONS = {
     "ik-toggle-off.vmd": "ik",
 }
 
-# 这 9 份的**字节**不许变（票面记账；生成器改造前后逐字节相同）。
-FROZEN_SHA256 = {
-    "single-body-drop.vmd": "2b453164b15c39cdf274f1aec16fe5c0de7d3f45d1483bfe9f2a1d46c29387f2",
-    "single-joint-pendulum.vmd": "2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25",
-    "chain-hang.vmd": "6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de",
-    "single-leg-ik.vmd": "b8232d8c433840f145d43c23a76b4a98b285d212eb0ae7876d8eb110022a4ce7",
-    "append-chain.vmd": "d7db00874751b8ae0cecdaa9b84d38667d10b4347fe084116ab13feb3561e7fc",
-    "collision-pair.vmd": "f667e3675128d6918b14ffb0dd535ba68dc91c5a6f9aafc4412aa4df8d7c66c3",
-    "pmx21-soft-body.vmd": "edfbb15d7b3636e02efadaaaab9e2f2c9267dcf1afabf29e4f62128bc60d5e7d",
-    "ik-toggle-on.vmd": "ef6ca6894900d423e8610425ba199b57cd3df2edf1965d4976136c517f2cb90a",
-    "ik-toggle-off.vmd": "1c531c5b612d98ebd193f1a3800d73408a62d9bd3642090c7e25d7337d957799",
-}
+# 本轮新增的样机（票面记账：**只写名字**）。哈希值不在这里写：唯一活副本是 manifest 的
+# `sha256`（票 26 —— 在测试里再写死一份就是第二份活副本，改了字节要手改两处；票 25 的
+# `camera-only.vmd` 正是这么飘掉的）。
+# 注意与上面那 9 份的区别：这 3 份**没有** pollution 登记，生成器能逐字节重现它们。
+NEW_FIXTURES = ("ik-toggle-on-nocam.vmd", "ik-toggle-off-nocam.vmd", "camera-only.vmd")
 
-# 本轮新增的三份（票面记账：名字 + sha256）。manifest 里的 sha256 必须等于实际字节，也等于这里。
-NEW_FIXTURES = {
-    "ik-toggle-on-nocam.vmd": "996e163ece356f12e553fe6303ce300c3ac7fd267ae63328a1dda7c3270b3a5c",
-    "ik-toggle-off-nocam.vmd": "aabae791aaf44fdc0e8ef2e80a8670988ac76c6f7ac801a3872ecda81707d4ea",
-    "camera-only.vmd": "5d7d9827dd0dbd0158c4025912e25ca083c719393313ec24e2473b63e5523990",
+# 真值**直接消费过**的那两份仓库样机（票 26）。它们不在冻结名单里（生成器能逐字节重现它们），
+# 但真值「腿动 / 腿不动」对仓库样机适用，靠的就是「仓库样机 == 采集时那份文件」这条**字节同一性**。
+# 路径是**采集现场**（仓库外的 .dsh/ground，不进仓库；缺失时用例跳过，不静默通过）。
+GROUND_COLLECT2 = os.path.join(os.path.dirname(os.path.dirname(ROOT)), "ground", "collect2")
+GROUND_CONSUMED = {
+    "ik-toggle-on-nocam.vmd": os.path.join(GROUND_COLLECT2, "ikon-nocam", "ikon-nocam.vmd"),
+    "ik-toggle-off-nocam.vmd": os.path.join(GROUND_COLLECT2, "ikoff-nocam", "ikoff-nocam.vmd"),
 }
 
 
@@ -115,6 +118,21 @@ def vmd_entries(manifest):
             for entry in manifest.get("fixtures", []) if entry.get("kind") == "vmd"}
 
 
+def pollution_record(entry):
+    """`pollution` 是「登记条目」：没申报 = 空串，申报了 = {"note","frozen_sha256"}（票 26）。"""
+    pollution = entry.get("pollution", "")
+    return pollution if isinstance(pollution, dict) else {}
+
+
+def frozen_registry(manifest):
+    """冻结样机的**冻结值**（名字 -> sha256）：**唯一活副本 = manifest 的 `pollution.frozen_sha256`**。
+
+    本文件里只写死**名字集合**（KNOWN_VIOLATIONS，见上）；哈希值一律从这里读（票 26）。
+    """
+    return {name: pollution_record(entry).get("frozen_sha256", "")
+            for name, entry in vmd_entries(manifest).items() if entry.get("pollution")}
+
+
 def channel_problems(manifest):
     """通道纪律的**唯一判据**（纯函数：反证的用例直接喂一份被篡改的 manifest 进来验它非空）。
 
@@ -129,6 +147,7 @@ def channel_problems(manifest):
         measures = entry.get("measures", "none")
         pollution = entry.get("pollution", "")
         known = KNOWN_VIOLATIONS.get(name)
+        frozen_sha = pollution_record(entry).get("frozen_sha256", "")
 
         # 0) 段清单本身要自洽：名字认识、顺序就是文件里的先后顺序（tracks 由内容推出，不手写）
         unknown = [segment for segment in tracks if segment not in SEGMENT_ORDER]
@@ -182,12 +201,37 @@ def channel_problems(manifest):
             elif known != measures:
                 problems.append("%s 的 pollution 记账与清单不一致：manifest 声明 measures=%s，"
                                 "清单记的是 %s" % (name, measures, known))
+            if not frozen_sha:
+                problems.append("%s 登记了 pollution 却没有**冻结值**（pollution.frozen_sha256 为空）——"
+                                "历史负例必须按值锚定，否则字节漂移抓不到（票 26）" % name)
 
     # 4) 冻结清单上的每一份都必须在 manifest 里登记着（少了 = 有人改了字节又没改清单）
     missing = sorted(set(KNOWN_VIOLATIONS) - registered)
     if missing:
         problems.append("已登记为已知违规的这些文件在 manifest 里没有 pollution 记账：%s"
                         % ", ".join(missing))
+    return problems
+
+
+def ground_identity_problems(fixture_dir, ground_paths):
+    """仓库样机 vs「采集现场真正喂给 MMD 的那份文件」的逐字节比对（纯函数：反证直接喂一份被改过的副本）。
+
+    ground_paths: 名字 -> 采集现场的文件路径。返回问题清单（空 = 逐字节相同）。
+    """
+    problems = []
+    for name, path in sorted(ground_paths.items()):
+        repo = os.path.join(fixture_dir, name)
+        if not os.path.isfile(repo):
+            problems.append("仓库里没有 " + name)
+            continue
+        if not os.path.isfile(path):
+            problems.append("找不到采集现场的文件 " + path)
+            continue
+        repo_bytes = read_bytes(repo)
+        ground_bytes = read_bytes(path)
+        if repo_bytes != ground_bytes:
+            problems.append("%s 与真值消费过的那份 %s 不再逐字节相同（%d vs %d 字节）"
+                            % (name, path, len(repo_bytes), len(ground_bytes)))
     return problems
 
 
@@ -318,28 +362,41 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
         self.assertIn("没有 pollution 记账", " ".join(problems))
 
     def test_known_violations_are_exactly_the_frozen_nine(self):
-        """已知违规清单与 manifest 的登记必须**一一对应**（既不许少登记，也不许多登记）。"""
+        """已知违规清单与 manifest 的登记必须**一一对应**（既不许少登记，也不许多登记）。
+
+        名字集合在这一份用例里**写死**（就是 KNOWN_VIOLATIONS 那 9 个）；sha256 不在这里写 ——
+        它只有一份来源：manifest 的 `pollution.frozen_sha256`（票 26）。
+        """
         entries = vmd_entries(self.committed_manifest)
         registered = {name for name, entry in entries.items() if entry.get("pollution")}
         self.assertEqual(set(KNOWN_VIOLATIONS), registered)
+        frozen = frozen_registry(self.committed_manifest)
+        self.assertEqual(sorted(KNOWN_VIOLATIONS), sorted(frozen), "冻结登记必须逐份带上冻结值")
         for name in sorted(KNOWN_VIOLATIONS):
             entry = entries[name]
             self.assertEqual("model_motion", entry["vmd_kind"], name)
             self.assertIn("camera", entry["tracks"], name + " 应当仍然含相机段（字节冻结）")
             self.assertNotIn("light", entry["tracks"], name)
             self.assertEqual(KNOWN_VIOLATIONS[name], entry["measures"], name)
+            self.assertEqual(64, len(frozen[name]), name + " 的冻结 sha256 长度不对")
+            self.assertTrue(pollution_record(entry).get("note"), name + " 的污染登记没有写明原因")
 
     # ---------------------------------------------------------------- 新样机的账目
 
     def test_new_fixtures_are_declared_and_accounted(self):
-        """三份新样机的 manifest 账目 + sha256（既与字节一致，也与票面记账一致）。"""
+        """三份新样机的 manifest 账目：哈希**只从 manifest 读**，与实际字节互核（票 26：不许第二份活副本）。
+
+        这里钉的是「manifest 的记账 == 仓库里那份字节」。这三份的**字节**本身由别处钉着：
+        两份 `-nocam` 在「与真值消费过的那份文件逐字节相同」那条上（见
+        test_nocam_fixtures_are_byte_identical_...），`camera-only.vmd` 在 test_02 的
+        「== 当前生成器的输出」上。
+        """
         entries = vmd_entries(self.committed_manifest)
-        for name, expected_sha in NEW_FIXTURES.items():
+        for name in NEW_FIXTURES:
             self.assertIn(name, entries, "manifest 里没有新样机 " + name)
             entry = entries[name]
             self.assertEqual("", entry["pollution"], name + " 不许写 pollution（新样机不是历史负例）")
             real_sha = sha256_of(os.path.join(COMMITTED, name))
-            self.assertEqual(expected_sha, real_sha, name + " 的字节与票面记账不一致")
             self.assertEqual(real_sha, entry["sha256"], name + " 的 manifest sha256 与实际字节不一致")
             self.assertEqual(["camera"] if name.startswith("camera") else ["bone", "ik"],
                              entry["tracks"], name)
@@ -359,6 +416,44 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
         self.assertEqual({"bone_keys": 0, "morph_keys": 0, "camera_keys": 3, "ik_keys": 0},
                          camera["counts"])
         self.assertEqual([0, 15, 30], camera["key_frames"]["camera"])
+
+    # ---------------------------------------------------------------- 真值消费过的那两份（票 26）
+
+    def test_nocam_fixtures_are_byte_identical_to_the_files_the_ground_truth_consumed(self):
+        """ik-toggle-{on,off}-nocam.vmd 与**采集时真正喂给 MMD 的那两份文件**逐字节相同。
+
+        为什么这条重要（票 26）：这两份仓库样机**不在**冻结名单里 —— 生成器能逐字节重现它们，所以
+        「提交 == 生成器输出」会自动绿。但真值「腿动 / 腿不动」之所以能直接套到仓库样机上，靠的是
+        「仓库样机 == 采集时那份文件」这条**字节同一性**：一旦有人改了生成器（例如 IK 段的形状）
+        又顺手重新生成，这两份样机就会漂移，而 pollution（只登记历史负例）**抓不到** —— 那时
+        「真值还适用」就是假的了。所以这里直接拿真值文件比字节。
+
+        采集现场（.dsh/ground/collect2/）在仓库外，缺失时**跳过**（并说明），不静默通过。
+        """
+        missing = [path for path in GROUND_CONSUMED.values() if not os.path.isfile(path)]
+        if missing:
+            self.skipTest("采集现场不在本机（无法比字节）：" + "; ".join(missing))
+        self.assertEqual([], ground_identity_problems(COMMITTED, GROUND_CONSUMED),
+                         "仓库样机与真值消费过的那份文件不再逐字节相同 —— 真值对这份样机不再适用")
+        # 登记表里记的 sha256 也就是那两份真值文件的 sha256（一个事实只有一份值）。
+        entries = vmd_entries(self.committed_manifest)
+        for name, path in sorted(GROUND_CONSUMED.items()):
+            self.assertEqual(sha256_of(path), entries[name]["sha256"], name + " 的 manifest 记账对不上")
+
+    def test_the_ground_identity_check_catches_one_flipped_byte(self):
+        """★ 反证 ★：把副本里的一个字节改掉 ⇒ 上一条判据必须红（**不动仓库里的字节**）。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in GROUND_CONSUMED:
+                shutil.copyfile(os.path.join(COMMITTED, name), os.path.join(tmp, name))
+            self.assertEqual([], ground_identity_problems(tmp, GROUND_CONSUMED), "先决条件：副本必须干净")
+            target = "ik-toggle-on-nocam.vmd"
+            mutated = bytearray(read_bytes(os.path.join(tmp, target)))
+            mutated[20] ^= 0x01
+            with open(os.path.join(tmp, target), "wb") as handle:
+                handle.write(mutated)
+            problems = ground_identity_problems(tmp, GROUND_CONSUMED)
+            self.assertTrue(problems, "改了一个字节却没红 —— 这条字节同一性断言是空的")
+            self.assertIn(target, " ".join(problems))
 
     # ---------------------------------------------------------------- 逐字节的单变量对照
 
@@ -454,10 +549,18 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
                 self.assertEqual([], ik_keys, name + " 是相机动作，不该带 IK 段")
 
     def test_existing_camera_mixing_fixtures_are_byte_frozen(self):
-        """既有 9 份的**字节**不许变（manifest 与已入库的真值 provenance 都钉着它们的 sha256）。"""
-        for name, expected in sorted(FROZEN_SHA256.items()):
+        """既有 9 份的**字节**不许变：锚 = 登记表里的冻结值（`pollution.frozen_sha256`）。
+
+        为什么不比「提交 == 当前生成器的输出」：票 24 修好相机插值块的组内字节序之后，那 9 份
+        （历史负例，字节是**当时真正喂给 MMD 的字节**）生成器再也重现不出来 —— 那条判据的**前提
+        本身不再成立**；重造会断掉「真值 ↔ 它当时消费的输入」这条链。所以锚换成冻结常量，
+        漂移照抓（改一个字节就红），只是不再以「生成器输出」为锚。
+        """
+        frozen = frozen_registry(self.committed_manifest)
+        self.assertEqual(sorted(KNOWN_VIOLATIONS), sorted(frozen))
+        for name, expected in sorted(frozen.items()):
             self.assertEqual(expected, sha256_of(os.path.join(COMMITTED, name)),
-                             name + " 的字节变了 —— 它是已定稿的历史负例，本轮只登记不重造")
+                             name + " 的字节变了 —— 它是已定稿的历史负例（不是模板），只登记不重造")
 
     # ---------------------------------------------------------------- README（纪律 + 清单）
 
