@@ -6,7 +6,9 @@
 #include "gui/timeline.h"
 
 #include "eval/motion_edit.h"   // 票 33：stale_max_frame_warning（"真实末帧"这条规则的**独立**实现，自检用）
+#include "eval/vmd_draft.h"      // ★ 票 36（i）：reproduce_motion（载体自检，与 CLI 的 execute 同一份实现）
 #include "io/json_writer.h"
+#include "io/nanoem_support.h"   // io::read_binary_file（读源动作的**原始字节**：自检的判据那一半）
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "physics/physics_profile.h"
@@ -494,6 +496,51 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                             std::to_string(scene_.models[0].motion.morph_keyframe_count()) +
                             " | camera keyframes " + std::to_string(camera_motion.camera_keyframes.size()) +
                             "（票 34：相机轨进**场景**（Scene::camera_keyframes）；视口与拾取都用它取样）");
+        // ★ 票 36（i）：**装载时跑一次载体自检**，结论留在会话里 ★
+        //
+        // 判据与 CLI 的 execute 是**同一份实现**（eval/vmd_draft.h 的 reproduce_motion："把刚读进来的
+        // 内部动作重新编码，与源文件的原始字节逐字节比"），连枚举值都一样（UnkeyedPlacement::Anchored
+        // —— 写回缝编产物用的也是它）。为什么要在**装载**时做：这是**源文件**的性质（"内部表示装不装得下
+        // 这份动作"），与用户后来编辑了什么无关；装载时算一次，之后写回时**照着念**（不许静默）。
+        //
+        // GUI 与 CLI 的**有意差别**（票面要求写明）：CLI 的 motion_set_key 不可复现时**拒绝**；
+        // GUI **不拒绝保存** —— 在 GUI 里把用户刚做的活弄没，比"几个字节变了、但说清楚了"更糟。
+        // 口径差异与理由写在 docs/build/qt-gui.md §19.2（本票的 (i) 那一条）。
+        {
+            std::vector<std::uint8_t> source_bytes;
+            std::string read_error;
+            if (nanoem_support::read_binary_file(request.motion_path, source_bytes, read_error)) {
+                const MotionReproduction reproduction = reproduce_motion(
+                    scene_.models[0], camera_motion, source_bytes, UnkeyedPlacement::Anchored);
+                carrier_.checked = true;
+                carrier_.ok = reproduction.ok;
+                carrier_.error = reproduction.error;
+                carrier_.matches_source = reproduction.matches_source;
+                carrier_.reencoded_bytes = reproduction.bytes.size();
+                carrier_.source_bytes = source_bytes.size();
+                carrier_.first_difference = reproduction.first_difference;
+                for (const std::string &text : reproduction.warnings) {
+                    meta_.log.push_back("[WARN] vmd: " + text);
+                }
+                if (!reproduction.ok) {
+                    meta_.log.push_back("[WARN] motion_edit.carrier: 载体自检跑不完（重编码失败：" +
+                                        reproduction.error +
+                                        "）⇒ 这份动作能不能逐字节复现**没有结论**（写回时也会如实这么说）");
+                } else if (reproduction.matches_source) {
+                    meta_.log.push_back("[INFO] " + carrier_identical_text(carrier_));
+                } else {
+                    // 响亮：点名首差偏移 + 两个长度（照 CLI 那句话的形状），并说明 GUI 不拒绝保存。
+                    meta_.log.push_back("[WARN] " + carrier_not_reproducible_text(carrier_));
+                    meta_.log.push_back("[WARN] timeline: 装载时的这条结论留在会话里（carrier），"
+                                        "写回路径会照念一遍 —— GUI **不**拒绝保存：把用户刚做的活弄没比"
+                                        "「几个字节变了但说清楚了」更糟（CLI 的 motion_set_key 对同一份"
+                                        "文件是拒绝的，那是有意的差别，见 docs/build/qt-gui.md §19.2）");
+                }
+            } else {
+                meta_.log.push_back("[WARN] motion_edit.carrier: 读不到源动作的原始字节（" + read_error +
+                                    "）⇒ 载体的可复现性**没有结论**（不是「通过了」）");
+            }
+        }
         if (scene_.camera_keyframes.empty()) {
             meta_.log.push_back("[INFO] timeline: 这份动作里一个相机键都没有 ⇒ 会话相机 = "
                                 "viewport_default_camera(帧)（source=vmd-key-defaults）。这不是"
@@ -604,6 +651,21 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         }
     }
 
+    // ★ 票 36（ii）：测试注入 —— 在「装载完成」这一刻就把**活**范围真的弄小 ★
+    // 为什么放在这里而不是驱动那一步：注入之后「装载记录 vs 活范围」的账（编辑数据摘要、
+    // 时间轴末帧、帧缓存）必须**自洽** —— 在别处偷偷改数据，后面的不变量会把它当成
+    // 「擦洗写进了编辑数据」（实测踩过：先在 run_timeline 里注入 ⇒ 一片红，红的原因还不是播放）。
+    if (const char *shrink = std::getenv("MMDM_TIMELINE_SHRINK_LAST_FRAME");
+        shrink != nullptr && std::strcmp(shrink, "1") == 0) {
+        std::vector<std::string> deleted;
+        std::string shrink_problem;
+        shrink_last_frame_keys(&deleted, &shrink_problem);
+        meta_.log.push_back("[INFO] timeline: $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 注入之后："
+                            "活范围 [start, end] = [" + std::to_string(request.start_frame) + ", " +
+                            std::to_string(scene_.timeline.end) + "]，删掉 " +
+                            std::to_string(deleted.size()) + " 条骨键" +
+                            (shrink_problem.empty() ? "" : ("（点名：" + shrink_problem + "）")));
+    }
     meta_.edit_before_sha256 = scene_edit_digest(scene_);
     meta_.log.push_back("[INFO] timeline: 编辑数据（只读摘要）before=" + meta_.edit_before_sha256);
     meta_.ok = true;
@@ -789,11 +851,17 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
         sample.cache = "none";
         return sample;
     }
+    // ★ 票 36（ii）：末帧的**定义**换成"活范围"（Scene::timeline.end）★
+    // 装载记录（meta_.end_frame）只作诊断：票 33 让活范围在编辑之后变（删掉末帧的键 ⇒ 它缩小），
+    // 那时"越界"的判据必须是活范围 —— 否则会话会拒绝显示它自己认为在范围内的帧。
+    // 票 15 记录过的那条边界语义（"末帧 = 装载记录"）由本行取代，理由写在这里与 docs §14.9/§19.3。
     if (frame < static_cast<FrameIndex>(request_.start_frame) ||
-        frame > static_cast<FrameIndex>(meta_.end_frame)) {
+        frame > scene_.timeline.end) {
         last_error_ = "[FAIL] timeline: 第 " + std::to_string(frame) + " 帧不在 [start, end] = [" +
-                      std::to_string(request_.start_frame) + ", " + std::to_string(meta_.end_frame) +
-                      "] 里（时间轴只有这一段；越界的擦洗不许静默夹取）";
+                      std::to_string(request_.start_frame) + ", " +
+                      std::to_string(scene_.timeline.end) +
+                      "] 里（时间轴只有这一段；越界的擦洗不许静默夹取。这里的 end 是**活**范围："
+                      "装载记录是 " + std::to_string(meta_.end_frame) + "，编辑之后两者会不同）";
         sample.cache = "out-of-range";
         log_.push_back(last_error_);
         return sample;
@@ -954,17 +1022,82 @@ MotionRange TimelineSession::refresh_after_edit() {
     return range;
 }
 
+MotionRange TimelineSession::shrink_last_frame_keys(std::vector<std::string> *deleted_bones,
+                                                         std::string *problem) {
+    if (problem != nullptr) problem->clear();
+    if (deleted_bones != nullptr) deleted_bones->clear();
+    if (scene_.models.empty()) {
+        if (problem != nullptr) *problem = "会话里没有模型实例（没有末帧可删）";
+        return refresh_after_edit();
+    }
+    const FrameIndex last = scene_.models[0].motion.max_frame;
+    std::vector<std::string> names;
+    for (const BoneTrack &track : scene_.models[0].motion.bone_tracks) {
+        for (const BoneKeyframe &key : track.keyframes) {
+            if (key.frame == last) {
+                names.push_back(track.bone_name);
+                break;
+            }
+        }
+    }
+    int removed = 0;
+    int refused = 0;
+    for (const std::string &name : names) {
+        EditRequest request;
+        request.kind = EditKind::Delete;
+        request.frame = static_cast<int>(last);
+        request.bone_name = name;
+        // 同一份载体自检结论交给缝（票 36 的 (i)：不可复现时它要响亮地点名）。
+        const EditOutcome outcome = apply_edit_request(scene_, request, nullptr, &carrier_);
+        if (outcome.ok) {
+            removed++;
+            // 记一笔（会话自己的账）：这一次写回**真的**走了算子 —— 注入不是"绕过缝直接改数据"。
+            edit_records_written_++;
+            if (deleted_bones != nullptr) deleted_bones->push_back(name);
+        } else {
+            refused++;
+            if (problem != nullptr && problem->empty()) *problem = outcome.problem;
+        }
+    }
+    const MotionRange range = refresh_after_edit();
+    // 两处日志都要有：log_ 是"跑起来之后给人看的"，meta_.log 是 --timeline-dump 的 JSON 里那份
+    //（注入发生在 open() 的末尾，那时两者还没合并）。
+    const std::string shrink_log = shrink_line(last, removed, refused, range);
+    log_.push_back(shrink_log);
+    meta_.log.push_back(shrink_log);
+    return range;
+}
+
+// 那一行注入点名（唯一一份文本；log_ 与 meta_.log 都打它）。
+std::string TimelineSession::shrink_line(FrameIndex last, int removed, int refused,
+                                         const MotionRange &range) {
+    return "[WARN] timeline: $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 已注入：删掉末帧（第 " +
+           std::to_string(last) + " 帧）上的 " + std::to_string(removed) + " 条骨键"
+           "（走的是**唯一**的写回缝 gui/edit_seam.h 的 apply_edit_request）" +
+           (refused != 0 ? "；另有 " + std::to_string(refused) + " 条被算子拒绝（点名见上）" : "") +
+           " ⇒ 活范围 timeline_end " + std::to_string(range.timeline_end_before) + " -> " +
+           std::to_string(range.timeline_end_after) + "；**装载记录 end_frame=" +
+           std::to_string(meta_.end_frame) + " 一个字没动**（它就是诊断那一份）。"
+           "这是**测试注入**（票 36 的 (ii) 反证：让播放仍按装载记录停 ⇒ 用例必须红），"
+           "不是正常路径。";
+}
+
 const TimelineFrameSample &TimelineSession::advance() {
     if (display_frame_ < 0) return go_to(static_cast<FrameIndex>(request_.start_frame));
     const FrameIndex next = static_cast<FrameIndex>(display_frame_ + 1);
-    if (next > static_cast<FrameIndex>(meta_.end_frame)) {
+    // ★ 票 36（ii）：播放的末帧也是**活**范围 ★（票 15 记录过的那条"末帧 = 装载记录"由这里取代）
+    // 为什么：删掉末帧的键之后装载记录还停在旧值 ⇒ 播放会跑到**已经没有键的帧**上（用户可见的错）。
+    // 装载记录仍然打出来（诊断：一眼看得出"这个会话被编辑过"）。
+    if (next > scene_.timeline.end) {
         scratch_ = TimelineFrameSample{};
         scratch_.frame = next;
         scratch_.kind = "play";
         scratch_.cache = "none";
         last_error_ = "[FAIL] timeline: 播放越过了最后一帧（第 " + std::to_string(next) +
-                      " 帧 > end=" + std::to_string(meta_.end_frame) +
-                      "）：播放到末尾必须**暂停**，不许继续（也不许回绕）";
+                      " 帧 > end=" + std::to_string(scene_.timeline.end) +
+                      "）：播放到末尾必须**暂停**，不许继续（也不许回绕）。这里的 end 是**活**范围"
+                      "（Scene::timeline.end）；装载记录是 " + std::to_string(meta_.end_frame) +
+                      "，编辑之后两者会不同（票 36 的 (ii)：播放范围跟随活范围）";
         log_.push_back(last_error_);
         return scratch_;
     }
@@ -1032,7 +1165,10 @@ TimelineRun run_timeline(const TimelineRequest &request) {
                       std::to_string(run.edit_records_after - run.edit_records_before));
     if (run.edit_unchanged) {
         run.log.push_back("[OK] timeline: 擦洗一个字节的编辑数据都没写（模型/动作/静置骨架/顶点/实例"
-                          "变换的只读摘要逐位不变，编辑记录 0 条）");
+                          "变换的只读摘要逐位不变，本次运行编辑记录 +" +
+                          std::to_string(run.edit_records_after - run.edit_records_before) +
+                          " 条 —— 注入的情形下那几条是**装载时**写的（$MMDM_TIMELINE_SHRINK_LAST_"
+                          "FRAME），不是擦洗写的）");
     } else {
         run.ok = false;
         run.error = "[FAIL] timeline: 擦洗**写进了编辑数据**（edit 摘要 " + run.edit_before_sha256 + " -> " +
@@ -1060,6 +1196,11 @@ TimelineRun run_timeline(const TimelineRequest &request) {
             }
         }
     }
+    // ★ 票 36：跑完之后把会话的两件事带上（编辑可能改过它们）★
+    //   * carrier：装载时那次载体自检的结论（源文件的性质，编辑改不了它）；
+    //   * live_end_frame：**活**末帧（编辑之后与装载记录 end_frame 不同 —— 两者都要能看见）。
+    run.carrier = session.carrier();
+    run.live_end_frame = static_cast<int>(session.timeline_end());
     return run;
 }
 
@@ -1136,6 +1277,25 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"motion\": " + json::quote(run.motion_path) + ",\n";
     out += "  \"start_frame\": " + json::integer(run.start_frame) + ",\n";
     out += "  \"end_frame\": " + json::integer(run.end_frame) + ",\n";
+    // ★ 票 36（ii）：活末帧（Scene::timeline.end）—— end_frame 是装载记录，编辑之后会不同 ★
+    out += "  \"live_end_frame\": " + json::integer(run.live_end_frame) + ",\n";
+    // ★ 票 36（i）：载体自检的结论（装载时算一次，写回路径照念的那一份）★
+    out += "  \"carrier\": {";
+    out += "\"checked\": " + std::string(run.carrier.checked ? "true" : "false");
+    out += ", \"ok\": " + std::string(run.carrier.ok ? "true" : "false");
+    out += ", \"matches_source\": " + std::string(run.carrier.matches_source ? "true" : "false");
+    out += ", \"not_reproducible\": " +
+           std::string(run.carrier.not_reproducible() ? "true" : "false");
+    out += ", \"reencoded_bytes\": " +
+           json::integer(static_cast<long long>(run.carrier.reencoded_bytes));
+    out += ", \"source_bytes\": " + json::integer(static_cast<long long>(run.carrier.source_bytes));
+    out += ", \"first_difference\": " +
+           json::integer(static_cast<long long>(run.carrier.first_difference));
+    out += ", \"error\": " + json::quote(run.carrier.error);
+    out += ", \"problem\": " +
+           json::quote(run.carrier.not_reproducible() ? carrier_not_reproducible_text(run.carrier)
+                                                      : std::string()) +
+           "},\n";
     out += "  \"fps\": " + json::integer(run.fps) + ",\n";
     out += "  \"instances\": 1,\n";
     out += "  \"frame_cache\": " + std::string(run.frame_cache ? "true" : "false") + ",\n";

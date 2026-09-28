@@ -50,7 +50,13 @@ public:
 
     void set_range(int start_frame, int end_frame);
     int start_frame() const { return start_; }
+    // ★ 票 36（ii）：end_frame() 现在是**活**范围的末帧（Scene::timeline.end）★
+    // 它跟着会话走（sync_range_from_session()，每个 refresh() 都看一次）：编辑让动作变短之后，
+    // 播放/擦洗就停在新末帧上，而不是停在**装载记录**上。
+    // 票 15 记录过的那条边界语义（"末帧 = 装载记录"）由这里取代 —— 理由与原始输出在
+    // docs/build/qt-gui.md §14.9 的更新段与 §19.3；装载记录仍然看得见（load_end_frame()，诊断用）。
     int end_frame() const { return end_; }
+    int load_end_frame() const { return load_end_frame_; }   // 装载记录（诊断；编辑之后与 end_frame() 不同）
 
     void set_frame(int frame);            // 擦洗（滑块与代码走同一条路）
     int frame() const { return frame_; }
@@ -64,7 +70,8 @@ public:
     struct Report {
         int frame = 0;
         int start_frame = 0;
-        int end_frame = 0;
+        int end_frame = 0;                // **活**范围（跟随会话）
+        int load_end_frame = 0;           // 装载记录（诊断；编辑之后两者会不同）
         bool playing = false;
         int interval_ms = 0;
         std::string time_text;            // "5/30"（秒是 frame_time_seconds_text 的 %.17g）
@@ -85,6 +92,8 @@ public:
 private:
     void apply_frame(int frame, bool sync_slider);
     void refresh();
+    // ★ 票 36（ii）：把可见范围拉回会话的**活**范围（每个 refresh() 都看一次；变了才动滑块）★
+    void sync_range_from_session();
 
     QSlider *slider_ = nullptr;
     QToolButton *play_button_ = nullptr;
@@ -94,7 +103,8 @@ private:
     QTimer *timer_ = nullptr;
     TimelineSession *session_ = nullptr;
     int start_ = 0;
-    int end_ = 0;
+    int end_ = 0;                     // 活范围（跟随会话）
+    int load_end_frame_ = 0;          // 装载记录（诊断）
     int frame_ = 0;
     bool playing_ = false;
     Report report_;

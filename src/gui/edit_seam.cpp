@@ -131,6 +131,34 @@ void bypass_direct_write(Scene &scene, const EditRequest &request) {
 
 }  // namespace
 
+// ★ 票 36（i）：不可复现时那句**响亮**的点名 —— 代码、数字、句式都照 CLI 的
+// motion_edit.source_not_reproducible（唯一的区别是尾巴：GUI **不拒绝保存**，而且要说出为什么）。★
+std::string carrier_not_reproducible_text(const CarrierVerdict &verdict) {
+    char buffer[2048];
+    std::snprintf(buffer, sizeof(buffer),
+                  "motion_edit.source_not_reproducible: re-encoding the source motion WITHOUT any edit gives "
+                  "%zu bytes against the source file's %zu, and the first difference is at byte %zu. The GUI "
+                  "does NOT refuse the save, and that is a DELIBERATE difference from the CLI's motion_set_key "
+                  "(which refuses the same file with the same judgement): in a GUI, losing the work you just "
+                  "did is worse than bytes changing WITH the reason named out loud. So the file this session "
+                  "writes is NOT byte-identical to the source in the sections the internal motion cannot carry. "
+                  "Typical causes: a light or self shadow section (the internal motion has no channel for "
+                  "them), an IK section whose 'visible' byte is not 0/1, or a file whose record order the "
+                  "internal representation cannot carry (vmd.file_order_unavailable). collapse and "
+                  "motion_set_key refuse the same files with the same judgement",
+                  verdict.reencoded_bytes, verdict.source_bytes, verdict.first_difference);
+    return std::string(buffer);
+}
+
+std::string carrier_identical_text(const CarrierVerdict &verdict) {
+    char buffer[512];
+    std::snprintf(buffer, sizeof(buffer),
+                  "motion_edit.carrier: re_encoded=%zu bytes source=%zu bytes identical=true (the untouched "
+                  "records are the source file's own bytes -- verified at load, not assumed)",
+                  verdict.reencoded_bytes, verdict.source_bytes);
+    return std::string(buffer);
+}
+
 const char *edit_kind_name(EditKind kind) { return kind == EditKind::Set ? "set" : "delete"; }
 
 const char *edit_operator_name(EditKind kind) {
@@ -155,15 +183,30 @@ bool edit_bypass_from_environment(std::string *warn_line) {
 }
 
 EditOutcome apply_edit_request(Scene &scene, const EditRequest &request,
-                               const mmdm::BoneSelection *selection) {
+                               const mmdm::BoneSelection *selection,
+                               const CarrierVerdict *carrier) {
     EditOutcome outcome;
     outcome.attempted = true;
+    outcome.carrier_checked = carrier != nullptr && carrier->checked;
+    outcome.carrier_not_reproducible = carrier != nullptr && carrier->not_reproducible();
+    if (carrier != nullptr && carrier->checked) {
+        // ★ 票 36（i）：写回路径**不许静默** ★ —— 不可复现就点名（首差偏移 + 两个长度），
+        // 但**照样写**（这是与 CLI 那条拒绝**有意**的差别，理由在那句话里与 docs §19.2）。
+        outcome.carrier_problem = outcome.carrier_not_reproducible
+                                      ? carrier_not_reproducible_text(*carrier)
+                                      : carrier_identical_text(*carrier);
+        // 信息级 vs 警告级：可复现是事实（INFO），不可复现是**必须响亮**的那一件事（WARN）。
+        outcome.log = log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info,
+                               outcome.carrier_problem);
+    }
     outcome.operator_name = edit_operator_name(request.kind);
     outcome.before_sha256 = scene_edit_digest(scene);
 
     std::string bypass_warning;
     const bool bypass = edit_bypass_from_environment(&bypass_warning);
-    if (!bypass_warning.empty()) outcome.log = bypass_warning;
+    if (!bypass_warning.empty()) {
+        outcome.log += (outcome.log.empty() ? "" : "\n") + bypass_warning;
+    }
 
     // ---- 参数表：**完全**按票 32 的算子面 ----
     //   --bone <名> / --frame <n> / --translation x,y,z / --rotation x,y,z,w
@@ -275,6 +318,9 @@ std::string edit_outcome_json(const EditOutcome &outcome) {
            ",\"problem\":" + json::quote(outcome.problem) +
            ",\"before_sha256\":" + json::quote(outcome.before_sha256) +
            ",\"after_sha256\":" + json::quote(outcome.after_sha256) +
+           ",\"carrier_checked\":" + std::string(outcome.carrier_checked ? "true" : "false") +
+           ",\"carrier_not_reproducible\":" + std::string(outcome.carrier_not_reproducible ? "true" : "false") +
+           ",\"carrier_problem\":" + json::quote(outcome.carrier_problem) +
            ",\"wrote_edit\":" + std::string(outcome.wrote_edit ? "true" : "false") +
            ",\"changed\":" + std::string(outcome.changed ? "true" : "false") +
            ",\"bypassed\":" + std::string(outcome.bypassed ? "true" : "false") +
