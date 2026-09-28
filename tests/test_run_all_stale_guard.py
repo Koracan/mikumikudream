@@ -21,6 +21,9 @@ import subprocess
 import sys
 import unittest
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import run_all   # noqa: E402 —— 主逻辑在 if __name__ == "__main__" 里，import 是安全的
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 RUN_ALL = os.path.join(HERE, "run_all.py")
@@ -36,11 +39,13 @@ class D3TrivialTest(unittest.TestCase):
 """
 
 
-def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None):
+def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None,
+                    description=None, stamp_mtime=None):
     """搭一个假仓库，返回 (repo_root, exe_path)。
 
     nested=(相对路径, mtime) 验"递归扫 src"；docs=(相对路径, mtime) 在 src/ 下放一个 Markdown
-    （用来验"文档不是构建输入"）。
+    （验"文档不是构建输入"）；description=(相对路径, mtime) 放一个 CMakeLists.txt（验构建描述那条规则）；
+    stamp_mtime 给 build/build.ninja 的 mtime（None = 不生成，模拟"还没 configure 过"）。
     """
     repo = os.path.join(TMP, name)
     shutil.rmtree(repo, ignore_errors=True)
@@ -69,6 +74,18 @@ def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None):
         with open(doc_path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write("# d3 doc\n")
         os.utime(doc_path, (mtime, mtime))
+    if description is not None:
+        rel, mtime = description
+        desc_path = os.path.join(repo, "src", *rel.split("/"))
+        os.makedirs(os.path.dirname(desc_path), exist_ok=True)
+        with open(desc_path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("# fake build description\n")
+        os.utime(desc_path, (mtime, mtime))
+    if stamp_mtime is not None:
+        stamp = os.path.join(repo, "build", "build.ninja")
+        with open(stamp, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("# fake ninja stamp\n")
+        os.utime(stamp, (stamp_mtime, stamp_mtime))
     exe = os.path.join(repo, "build", "mmdm.exe")
     with open(exe, "wb") as handle:
         handle.write(b"not a real exe; the trivial test never runs mmdm\n")
@@ -163,6 +180,60 @@ class StaleBinaryGuardTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
         self.assertIn("拒绝在陈旧二进制上跑测试", proc.stdout + proc.stderr)
         self.assertIn("impl.cpp", proc.stdout + proc.stderr)
+
+    def test_build_description_newer_than_exe_without_a_configure_stamp_is_stale(self):
+        """改了构建描述但**还没 configure**（没有 build.ninja 可比）-> 保守判陈旧。"""
+        repo, exe = build_fake_repo("desc-no-stamp", exe_mtime=self.now, newest_src_mtime=self.old,
+                                    description=("io/CMakeLists.txt", self.now + 60.0))
+        proc = run_fake(repo, exe)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("拒绝在陈旧二进制上跑测试", proc.stdout + proc.stderr)
+        self.assertIn("CMakeLists.txt", proc.stdout + proc.stderr)
+
+    def test_build_description_consumed_by_a_configure_is_not_stale(self):
+        """★ 坑的修复点 ★ 描述比 exe 新、但 build/build.ninja 比描述新（= 已经 configure 过）-> 不拦。
+
+        真实场景：改一句注释的 CMakeLists.txt -> 跑一遍 build（cmake 重写 build.ninja，ninja 无事可做，
+        exe 的 mtime 不动）-> 若不这样判，测试入口会被**永久**卡死（E7 在 *.md 上踩过的同一个坑）。
+        """
+        repo, exe = build_fake_repo("desc-consumed", exe_mtime=self.now, newest_src_mtime=self.old,
+                                    description=("io/CMakeLists.txt", self.now + 60.0),
+                                    stamp_mtime=self.now + 120.0)
+        proc = run_fake(repo, exe)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
+        self.assertIn("Ran 1 test", proc.stdout)
+
+    def test_newer_source_next_to_a_consumed_description_is_still_stale(self):
+        """反面：描述已被消费，但同一个 src/ 里还有比 exe 新的 .cpp -> 仍然必须拦（不许放过真陈旧）。"""
+        repo, exe = build_fake_repo("desc-consumed-src", exe_mtime=self.now,
+                                    newest_src_mtime=self.old,
+                                    nested=("io/impl.cpp", self.now + 30.0),
+                                    description=("io/CMakeLists.txt", self.now + 60.0),
+                                    stamp_mtime=self.now + 120.0)
+        proc = run_fake(repo, exe)
+        self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
+        self.assertIn("impl.cpp", proc.stdout + proc.stderr)
+
+    def test_suffix_census_forces_a_decision(self):
+        """src/** 下出现第四种后缀时这条会红（逼人来 run_all.py 里做决定，而不是默默放行/默默拦）。
+
+        现状（实测 census）：41 个 *.cpp / 31 个 *.h / 11 个 CMakeLists.txt / 1 个 *.md。
+        """
+        self.assertEqual(tuple(run_all.NON_BUILD_SUFFIXES), (".md",),
+                         "排除集合只能这么宽：宽一格就可能把构建输入漏掉")
+        # .cpp/.h = 源码与头；.txt = CMakeLists.txt（构建描述）；.md = 文档；.cmake = 构建描述（规则已备）
+        known = {".cpp", ".h", ".txt", ".md", ".cmake"}
+        unknown = {}
+        for dirpath, _dirnames, filenames in os.walk(os.path.join(ROOT, "src")):
+            for name in filenames:
+                suffix = os.path.splitext(name)[1].lower() or "(none)"
+                if suffix not in known:
+                    unknown[os.path.join(dirpath, name)] = suffix
+        self.assertEqual(unknown, {}, "src/ 下出现了没分类的后缀，请到 tests/run_all.py 里做决定")
+        self.assertTrue(run_all.is_build_description(os.path.join("src", "io", "CMakeLists.txt")))
+        self.assertTrue(run_all.is_documentation(os.path.join("src", "io", "README.md")))
+        self.assertFalse(run_all.is_documentation(os.path.join("src", "io", "vmd_file.h")))
 
     def test_the_real_test_entry_still_passes_its_own_guard(self):
         """真仓库里那条入口（本段改的 tests/run_all.py）必须自证不陈旧 —— 否则全量测试会当场红。"""
