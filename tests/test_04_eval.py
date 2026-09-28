@@ -32,14 +32,38 @@ if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
 
 import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
 
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import vendor_refs  # noqa: E402  —— vendor 参考源（含 saba oracle harness）定位的**唯一**实现
+
 # 真值现场与别的本机工作区（例如 saba-harness）都在仓库的 .dsh/ 下：定位走唯一实现，
 # 不许再写死 D:/Koracan/... 这种本机绝对路径（换机器/换检出位置就飘）。
 DSH = gt.dsh_dir()
 HUTAO = DSH + "/ground/hutao/hutao.pmx"
 TOK_BAKED = DSH + "/ground/tok-baked-hutao.vmd"
-SABA_DIR = DSH + "/vendor/saba-harness"
-SABA_DUMP = os.environ.get("MMDM_SABA_DUMP") or (SABA_DIR + "/saba_dump.exe")
-COMPARE = SABA_DIR + "/compare_bone_dumps.py"
+# saba oracle harness：**定位走 tools/vendor_refs.py**（AGENTS.md 第 2 条：定位与「跳过 vs 红」
+# 的分界只有两份实现）。缺这一份 ⇒ SkipTest（理由里带**全部候选路径** + 取回命令）；
+# $MMDM_VENDOR_DIR 显式指了却没有 ⇒ VendorRefBroken（AssertionError）⇒ **红**。
+SABA_DUMP_ENV = "MMDM_SABA_DUMP"
+
+
+def saba_oracle_paths():
+    """(saba_dump.exe, compare_bone_dumps.py)。缺 ⇒ SkipTest；显式指定却缺 ⇒ 红（不是 skip）。"""
+    override = os.environ.get(SABA_DUMP_ENV)
+    if override:
+        if not os.path.isfile(override):
+            raise AssertionError(
+                "%s=%s 显式指定了却不在（显式指定却不在 = 环境坏了，不是「没有 oracle」；取回：%s）"
+                % (SABA_DUMP_ENV, override, vendor_refs.fetch_hint("saba-harness")))
+        dump = override
+    else:
+        dump = vendor_refs.require("saba-harness")
+    compare = os.path.join(os.path.dirname(dump), "compare_bone_dumps.py")
+    if not os.path.isfile(compare):
+        raise AssertionError("比较器不在：%s（取回：%s）" % (compare, vendor_refs.fetch_hint("saba-harness")))
+    return dump, compare
 PYTHON = os.environ.get("MMDM_PYTHON") or "C:/Users/korac/AppData/Local/Programs/Python/Python314/python.exe"
 
 # 容差纪律（plan：不要用 1e-5/1e-6 去对 saba，它的 VMD 贝塞尔反解是 e=1e-5 的二分）：
@@ -1270,7 +1294,9 @@ class KeyOrderTest(unittest.TestCase):
 
 # ---------------------------------------------------------------- 验收 6：独立 oracle（saba）交叉验证
 
-SABA_OK = os.path.exists(SABA_DUMP) and os.path.exists(COMPARE)
+# 这个类**不用** @skipUnless 装饰器：装饰器在 import 时求值，那样「显式指定却缺」会变成
+# 模块级错误，而不是一条点名的失败。改成 setUp() 调 saba_oracle_paths()：
+# skip 时理由来自 vendor_refs（缺哪一份 + 全部候选 + 取回命令），红时也是一条点名失败。
 
 SABA_INTERPOLATION_NOTE = (
     "saba 有两个**它自己的**偏差，所以它不是通用 oracle（plan §17）："
@@ -1341,20 +1367,22 @@ def dual_read_motion(source, out_name):
 
 
 def saba_dump(out_name, pmx, vmd, start, end, extra=()):
+    dump_exe, _compare = saba_oracle_paths()   # 缺 ⇒ SkipTest；显式指错 ⇒ 红
     out = os.path.join(BUILD, out_name)
     if os.path.exists(out):
         os.remove(out)
-    proc = subprocess.run([SABA_DUMP, "--pmx", pmx, "--vmd", vmd, "--start", str(start), "--end", str(end),
+    proc = subprocess.run([dump_exe, "--pmx", pmx, "--vmd", vmd, "--start", str(start), "--end", str(end),
                            "--out", out, *extra], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=1800, cwd=SABA_DIR)
+                          errors="replace", timeout=1800, cwd=os.path.dirname(dump_exe))
     if proc.returncode != 0 or not os.path.exists(out):
         raise AssertionError("saba_dump failed (%s): %s" % (proc.returncode, proc.stdout + proc.stderr))
     return out
 
 
 def oracle_compare(a, b, tol, extra=()):
+    _dump_exe, compare = saba_oracle_paths()
     report_path = os.path.join(BUILD, "t04_compare_report.json")
-    proc = subprocess.run([PYTHON, COMPARE, a, b, "--tol", repr(tol), "--json", report_path, *extra],
+    proc = subprocess.run([PYTHON, compare, a, b, "--tol", repr(tol), "--json", report_path, *extra],
                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
     report = json.loads(read_text(report_path))
     return proc.returncode, proc.stdout, report
@@ -1394,7 +1422,6 @@ class DualReadBlockTest(unittest.TestCase):
         self.assertEqual(ik_before, ik_after)
 
 
-@unittest.skipUnless(SABA_OK, "saba oracle 不在本机（.dsh/vendor/saba-harness），跳过交叉验证")
 class OracleCrossCheckTest(unittest.TestCase):
     """验收 6：与 saba 逐帧世界矩阵比对 —— **在 saba 的适用域内**（plan §17，见 SABA_INTERPOLATION_NOTE）。
 
@@ -1414,6 +1441,9 @@ class OracleCrossCheckTest(unittest.TestCase):
     saba 可用 —— 默认块的 Z / 旋转 x1 位是填充字节，saba 照样读成 0，稀疏动作上仍差 0.1139
     （append-chain）/ 0.0363（chain-hang）。真正的条件是「插值曲线不参与结果」或「两种读法同解」。
     """
+
+    def setUp(self):
+        saba_oracle_paths()   # 缺 ⇒ SkipTest（带全部候选 + 取回命令）；显式指错 ⇒ 红
 
     def assert_saba_aligned(self, model, motion, start, end, tag, saba_extra=(), excludes=()):
         """在 saba 的适用域内逐样本比对：必须**一个超差样本都没有**（容差 SABA_ALIGNED_TOL）。
@@ -1510,30 +1540,10 @@ class OracleCrossCheckTest(unittest.TestCase):
         self.assert_saba_diverges(model, os.path.join(FIXTURES, "single-leg-ik.vmd"), 15, 29, "ik_chain_fixture",
                                   excludes=chain)
 
-    def test_hutao_baked_walk_is_within_bounded_residual(self):
-        """真值样本的钉子：不是逐点相等，而是「超差比例 / 最大绝对 / 最大相对」有界。
-
-        残差的来源是 saba 的贝塞尔二分（e=1e-5）在退化曲线上的残差，不是我们求值顺序的差异；
-        实测（见 Comments）超差样本 33/5250、最大绝对 2.07e-3（全在手指上）。这里把上界钉在
-        1% / 3e-3，并在超界时打印明细。
-        """
-        self.assertTrue(os.path.exists(HUTAO) and os.path.exists(TOK_BAKED),
-                        "真值样本缺失：%s / %s" % (HUTAO, TOK_BAKED))
-        # 这份 baked 动作把 4 条 IK 链在第 0 帧就关掉了 → 全骨骼的 FK 比对不需要 --exclude-bone
-        hutao = inspect_json(HUTAO, TOK_BAKED)
-        self.assertEqual(len(hutao["motion"]["ik_tracks"]), 4)
-        for track in hutao["motion"]["ik_tracks"]:
-            self.assertFalse(track["keyframes"][0]["enabled"], track["bone_name"])
-        ours, proc = dump_bones(HUTAO, "t04_oracle_hutao.jsonl", TOK_BAKED, 0, 20)
-        theirs = saba_dump("t04_oracle_hutao_saba.jsonl", HUTAO, TOK_BAKED, 0, 20)
-        code, out, report = oracle_compare(ours, theirs, ORACLE_TOL, ["--key", "idx"])
-        detail = json.dumps({k: report[k] for k in
-                             ("paired_samples", "over_tolerance", "max_abs_err", "max_abs_err_at",
-                              "max_rel_err", "max_rel_err_at")}, ensure_ascii=False)
-        self.assertGreater(report["paired_samples"], 4000)
-        self.assertLessEqual(report["over_tolerance"], max(1, report["paired_samples"] // 100), detail)
-        self.assertLessEqual(report["max_abs_err"], 3e-3, detail)
-        self.assertLessEqual(report["max_rel_err"], 1e-2, detail)
+    # 那一条**依赖第三方资产**（hutao.pmx / tok-baked-hutao.vmd）的用例搬去了
+    # tests/test_out_of_tree_hutao_oracle.py（**仓库外档**）：它与「仓库内档」分开摆 ——
+    # 缺资产时响亮 skip（理由 + 全部候选路径 + 取回命令），而不是混在这里悄悄跳过。
+    # 判据与容差一字未改。
 
 
 if __name__ == "__main__":

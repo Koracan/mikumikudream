@@ -38,7 +38,8 @@ PY = sys.executable
 TMP = os.path.join(ROOT, "build", "test-tmp", "vendor-verify")
 NANOEM = "verify_nanoem_vendor.py"
 BULLET = "verify_bullet_vendor.py"
-ALEMBIC = "verify_alembic_vendor.py"
+ALEMBIC = "verify_alembic_vendor.py"
+SABA = "verify_saba_harness.py"
 
 
 def run_script(name, *args):
@@ -124,7 +125,8 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
 
     def test_every_script_can_regenerate_its_own_input(self):
         """「输入可再生成」的静态面：三个脚本都暴露 `--fetch`，且取回走同一份实现。"""
-        for name, ref in ((NANOEM, "nanoem"), (BULLET, "bullet"), (ALEMBIC, "alembic")):
+        for name, ref in ((NANOEM, "nanoem"), (BULLET, "bullet"), (ALEMBIC, "alembic"),
+                          (SABA, "saba-harness")):
             text = read(os.path.join(TOOLS, name))
             self.assertIn("--fetch", text, "%s 没有 --fetch" % name)
             self.assertIn("import vendor_refs", text, "%s 没有走共享的取回实现" % name)
