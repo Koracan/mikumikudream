@@ -136,7 +136,11 @@ row3: Rx1 Xy1 Yy1 Zy1  Ry1 Xx2 Yx2 Zx2  Rx2 Xy2 Yy2 Zy2  Ry2   0   0   0
 
 ## 写侧支持范围
 
-- 顶点蒙皮：BDEF1 / BDEF2 / BDEF4。**SDEF / QDEF 只读不写**（写侧报错，不做静默降级）。
+- 顶点蒙皮：BDEF1 / BDEF2 / BDEF4 / **SDEF（可读可写）**。SDEF 的写侧按 PMX 布局写
+  「2 个骨索引 + 权重 + C/R0/R1 各一个 f3」，见 `src/io/pmx_file.cpp` 的 `put_vertex`；
+  C/R0/R1 由 `src/fixtures/probe.cpp` 的 `compare_pmx` 逐字段比对（只比 type 会漏掉 36 字节）。
+  写侧报错、不静默降级这件事只对 **QDEF** 成立：**QDEF 仍然只读不写**，理由照代码注释 ——
+  多写一种「没有真值对着」的格式等于多一个没人验证过的格式，等真有 QDEF 采集需求时按 SDEF 同一形状补。
 - 形态：Group / Vertex / Bone / UV（含追加 UV1-4）/ Flip / Impulse。
   **材质形态（type 8）暂不支持**（写侧报错）；t03 的读侧需要时再补结构体。
 - PMX 2.1：软体段可写出（票 03 必须对它发明确警告，那个格式我们不做仿真）。
