@@ -17,8 +17,10 @@
 namespace mmdm {
 namespace io {
 
-// VMD 一条插值曲线的四个控制点字节。x/y 都在 0..127，
-// 实际控制点 = (x/127, (107 - y)/107)：y 是「反着存」的（MMD 的 8 位量化曲线）。
+// VMD 一条插值曲线的四个控制点字节（MMD 的 8 位量化曲线）。x/y 都在 0..127，
+// 实际控制点 = (x/127, y/127)：x 与 y 用同一把尺子，**y 不反转**
+// （所以默认曲线 (20,20,107,107) 就是恒等/直线）。实测判定与证据见
+// tests/test_io_vmd_curve_semantics.py 与 src/io/README.md「字节值的语义」一节。
 struct VmdBezier {
     std::uint8_t x1 = 20;
     std::uint8_t y1 = 20;

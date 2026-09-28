@@ -108,6 +108,20 @@ def rotation_curve(block):
     return (block[48], block[52], block[56], block[60])
 
 
+def io_text_files():
+    """src/io/** 下的所有文件（递归）—— 文档钉要覆盖整棵子树，不能只查一个文件名。"""
+    for dirpath, _dirnames, filenames in os.walk(os.path.join(ROOT, "src", "io")):
+        for name in sorted(filenames):
+            yield os.path.join(dirpath, name)
+
+
+def normalize(text):
+    """Unicode 减号统一成 '-'，去掉所有空白 —— 让 `(107 - y)` / `107 − y` 这类写法无处可躲。"""
+    for dash in ("\u2212", "\u2013", "\u2014", "\uff0d"):
+        text = text.replace(dash, "-")
+    return "".join(text.split())
+
+
 class VmdCurveSemanticsTest(unittest.TestCase):
 
     def test_default_block_is_read_as_a_linear_curve(self):
@@ -145,15 +159,28 @@ class VmdCurveSemanticsTest(unittest.TestCase):
         self.assertLess(frames[15], 45.0)
         self.assertLess(frames[7], frames[15] / 2.0, "缓入：前段要明显慢")
 
-    def test_readme_states_the_measured_mapping(self):
-        """文档钉：README 必须写 (x/127, y/127)，不许再出现「(107 - y)/107 / y 反着存」。"""
+    def test_no_file_under_src_io_states_the_flipped_mapping(self):
+        """★ 文档钉（覆盖整个 src/io/**，不是单个文件）★
+
+        同一个规范句在仓库里不许出现两种说法：任何 src/io/** 下的文件（.md/.h/.cpp/...）
+        都不许再写出「y 反转」那条错公式；而正确的映射必须在 README 与 vmd_file.h 里都写着。
+        归一化：Unicode 减号/连字符都当成 '-'，空白全部去掉 —— 所以 `(107 - y)`、`(107-y)`、
+        `107 − y` 都跑不掉。
+        """
+        offenders = []
+        mentions = {}
+        for path in io_text_files():
+            with open(path, "r", encoding="utf-8", errors="replace") as handle:
+                text = normalize(handle.read())
+            if "107-y" in text:
+                offenders.append(path)
+            if "(x/127,y/127)" in text:
+                mentions[os.path.basename(path)] = True
+        self.assertEqual(offenders, [], "src/io/** 里又出现了「y 反转」那条错公式（见上面的文件）")
+        self.assertIn("README.md", mentions, "README 必须写明正确的映射")
+        self.assertIn("vmd_file.h", mentions, "头文件注释也必须写明正确的映射（否则就是下一个陷阱）")
         with open(README, "r", encoding="utf-8") as handle:
-            text = handle.read()
-        # 规范句必须是实测那一套（历史注记里允许引用旧公式，但旧公式不许再当结论写）
-        self.assertIn("实际控制点 = `(x/127, y/127)`", text)
-        self.assertIn("y 不反转", text)
-        self.assertNotIn("即 **y 是反着存的**", text, "README 又把 y 反转当成结论写了")
-        self.assertNotIn("实际控制点 = `(x/127, (107 - y)/107)`", text)
+            self.assertIn("y 不反转", handle.read())
 
 
 if __name__ == "__main__":
