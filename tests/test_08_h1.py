@@ -24,6 +24,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -434,41 +435,32 @@ class H1ModeTest(unittest.TestCase):
 
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
+
+# 真实 MMD 数据（hutao.pmx + tok.vmd）不在版本库里（ADR-0005）。原来本文件自己写了一份
+# 「往上找父目录」的副本 + 模块级 skipUnless；**那份已删**：门挪到 setUpClass 里，
+# 于是「现场在而文件缺」不再退化成 skip（见 tests/ground_truth.py 的三条纪律）。
+HUTAO_REL = ("hutao", "hutao.pmx")
+TOK_REL = ("tok.vmd",)
 
 
-def find_sample_asset():
-    """真实资产（hutao.pmx）不在仓库里：找不到就跳过，不假装有证据（沿用票 06 的找法：worktree 在
-    <repo>/.dsh/wt/<ticket>/ 下，所以要往上层找 .dsh/ground/）。"""
-    candidates = [os.environ.get("MMDM_HUTAO")]
-    directory = REPO_ROOT
-    for _ in range(4):
-        candidates.append(os.path.join(directory, "ground", "hutao", "hutao.pmx"))
-        candidates.append(os.path.join(directory, ".dsh", "ground", "hutao", "hutao.pmx"))
-        directory = os.path.dirname(directory)
-    for path in candidates:
-        if path and os.path.exists(path):
-            return os.path.abspath(path)
-    return None
-
-
-HUTAO = find_sample_asset()
-TOK = os.path.join(os.path.dirname(os.path.dirname(HUTAO)), "tok.vmd") if HUTAO else None
-if not (HUTAO and TOK and os.path.isfile(TOK)):
-    HUTAO = None
-    TOK = None
-
-
-@unittest.skipUnless(HUTAO and TOK,
-                     "真实 MMD 数据不在版本库里（.dsh/ground 是本机 ground 缓存）；本轮实测数字记在票面")
 class H1RealMotionModeTest(unittest.TestCase):
     """真实舞蹈动作（hutao + tok.vmd，0..20）：stability 红、replay 不红，且 21 帧穿透要查清是谁。"""
 
     @classmethod
     def setUpClass(cls):
+        # 现场整体不在本机 ⇒ gt.require 抛 SkipTest（整个类跳过，理由里带全部候选）；
+        # 现场在而这两份文件缺 ⇒ AssertionError ⇒ **红**（曾经是模块级 skipUnless + 静默跳过）。
+        cls.model = gt.require(*HUTAO_REL, env="MMDM_HUTAO")
+        cls.motion = gt.require(*TOK_REL)
         cls.dir = os.path.join(TMP, "flagship")
         cls.manifest = os.path.join(cls.dir, "manifest.json")
         if not os.path.isfile(cls.manifest):
-            proc = subprocess.run([MMDM, "bake", "--model", HUTAO, "--motion", TOK, "--output-dir", cls.dir,
+            proc = subprocess.run([MMDM, "bake", "--model", cls.model, "--motion", cls.motion,
+                                   "--output-dir", cls.dir,
                                    "--profile", "stable", "--substeps", "2", "--start", "0", "--end", "20"],
                                   capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900,
                                   cwd=ROOT)

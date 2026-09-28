@@ -74,6 +74,17 @@ class OracleSampleFilesTest(unittest.TestCase):
         self.assertEqual(checked, sum(count for _, count in counts), "检查过的记录数要对得上")
         thin = [name for name, count in counts if count < 2 and name != "synthetic"]
         self.assertEqual(thin, [], "这些 provenance 一条 model/motion 都没钉住（真值记账漏了）：%s" % thin)
+        # ★ 票 01：把门槛**找过哪些字段、解析出哪些文件**打出来（失败时一眼看出它查了什么），
+        # 并顺手过一遍输入记账的门槛（/2 才判；这 12 份是 /1 的历史记账 ⇒ 不报问题，见
+        # tests/test_27_collect_semantics.py::InputGateReadSideTest 的反证）。
+        gate_problems = []
+        for path in paths:
+            provenance = oc.load_json(path)
+            source = os.path.basename(os.path.dirname(path))
+            for line in oc.diagnostics_for_provenance_gate(provenance, FIXTURES, source=source):
+                print("[GATE] " + line)
+            gate_problems += oc.check_provenance_inputs(provenance, source=source)
+        self.assertEqual(gate_problems, [], "输入记账的门槛报问题了：\n  " + "\n  ".join(gate_problems))
 
     def test_a_tampered_provenance_sha256_is_caught(self):
         """反证（能红）：临时副本上改一个 hex 字符 / 指向不存在的文件 / 抹掉 sha ⇒ 必须报问题。"""

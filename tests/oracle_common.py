@@ -86,6 +86,30 @@ def provenance_switches(provenance):
     return {key: raw.get(key, UNKNOWN) for key in SWITCH_KEYS}
 
 
+def provenance_physics_reset(provenance):
+    """采集前**是否做过物理重置**（ADR-0009 的渲染路径：reset 物理 -> 播到 StartFrame -> 导）。
+
+    * /1（历史记账）⇒ UNKNOWN（那份文件根本没记过这条；**别去猜**）；
+    * /2 ⇒ provenance 里的布尔值。**不许用 null 冒充 false**：null 的意思是"没记"，
+      false 的意思是"确实没做"（那批数据的帧 0 就不能当初始条件用，见 docs/mmd-oracle-refresh.md §3.3）。
+    """
+    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:
+        return UNKNOWN
+    return provenance.get("physics_reset")
+
+
+def provenance_collector(provenance):
+    """采集器的 (sha256, path) 记账。
+
+    * /1 ⇒ UNKNOWN（历史记账里 `collector_sha256` 是 null —— 那是**未记**，不是"跑过这份采集器"）；
+    * /2 ⇒ {"sha256": ..., "path": ...}：采集器**自己算自己**的 sha256（不再是"从配置里抄一个可能为
+      null 的值"），path 是它算的是**哪一份副本**（MMDBridge 读的是 <MMD>/mmdbridge_scripts/ 下的副本）。
+    """
+    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:
+        return UNKNOWN
+    return {"sha256": provenance.get("collector_sha256"), "path": provenance.get("collector_path")}
+
+
 def provenance_vertex_stream(provenance):
     """顶点流的相位/首帧事实。
 
@@ -135,7 +159,15 @@ def iter_other_provenance_files(root=None):
 
 
 def provenance_pins(provenance):
-    """把一份 provenance 里的 (kind, path, sha256) 记录抽出来（兼容 dict / list / 单条三种写法）。"""
+    """把一份 provenance 里的 (kind, path, sha256) 记录抽出来（兼容 dict / list / 单条三种写法）。
+
+    ★ 票 01：**不再静默丢掉"字段不全"的记录** ★
+    旧版写的是 `if path or sha: records.append(...)` ⇒ 一条 `{"path": null, "sha256": null}`
+    （或一个只有注释的条目）会被**悄悄丢出记账**：`checked == 0`、门槛空转通过。
+    这正是"看起来绿"的形态 —— 门槛没红，是因为它根本没看那条记录。
+    现在字段不全的记录照样返回（path/sha256 可能是 None），由 check_provenance_pins /
+    check_provenance_inputs / check_provenance_inputs_report 报成**问题**。
+    """
     records = []
     for kind in _KINDS:
         value = provenance.get(kind)
@@ -150,9 +182,7 @@ def provenance_pins(provenance):
         for entry in entries:
             if not isinstance(entry, dict):
                 continue
-            path, sha = entry.get("path"), entry.get("sha256")
-            if path or sha:
-                records.append((kind, path, sha))
+            records.append((kind, entry.get("path"), entry.get("sha256")))
     return records
 
 
@@ -198,10 +228,63 @@ def check_provenance_schema(provenance, source="<in-memory>"):
     return ["%s 的 schema=%r 不认识（读侧只认 %s）" % (source, schema, " 与 ".join(PROVENANCE_SCHEMAS))]
 
 
+def check_provenance_inputs(provenance, source="<in-memory>"):
+    """**输入记账的硬门槛**：/2 的采集产物必须能回答「这份真值是关于哪份字节的」。返回问题列表。
+
+    为什么要有这条（票 01）：采集侧的输入哈希/采集器版本如果"缺了就跳过"，门槛就是空转的。
+    检查项（**只对 /2**；/1 是历史记账，读侧不许拿今天的新纪律回溯判它）：
+      * `physics_reset` 必须是**布尔** —— null 不是"没做物理重置"，是"没记"（ADR-0009）；
+      * `collector_sha256` 必须是 64 位十六进制、`collector_path` 必须非空字符串
+        （采集器自己算自己，不再是"从配置抄一个可能为 null 的值"）；
+      * 每一条 model/motion 记录必须**同时**有 path 与 sha256（拿不到输入哈希就不许写 provenance）。
+    失败时用 diagnostics_for_provenance_gate() 把"找过哪些字段、解析出哪些文件"一起打出来。
+    """
+    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:
+        return []
+    problems = []
+    reset = provenance.get("physics_reset")
+    if not isinstance(reset, bool):
+        problems.append("%s 的 physics_reset = %r 不是布尔（ADR-0009 的渲染路径要求按"
+                        "「reset 物理 -> 播到 StartFrame -> 导」；没做过记 false，**不许用 null 冒充**）"
+                        % (source, reset))
+    sha = provenance.get("collector_sha256")
+    if not isinstance(sha, str) or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha.lower()):
+        problems.append("%s 的 collector_sha256 = %r 不是 64 位十六进制（采集器必须自己算自己，"
+                        "不许从配置里抄）" % (source, sha))
+    path = provenance.get("collector_path")
+    if not isinstance(path, str) or not path.strip():
+        problems.append("%s 的 collector_path = %r 不是非空字符串（要说清算的是哪一份副本）" % (source, path))
+    for kind, pin_path, pin_sha in provenance_pins(provenance):
+        if not pin_path or not pin_sha:
+            problems.append("%s 的 %s 记录不完整：path=%r sha256=%r（输入路径/哈希缺失 ⇒ 红，"
+                            "不许静默省略）" % (source, kind, pin_path, pin_sha))
+    return problems
+
+
+def diagnostics_for_provenance_gate(provenance, fixtures_root=None, source="<in-memory>"):
+    """门槛**找过哪些字段、解析出哪些文件**（诊断行；失败时要能看出它到底查了什么）。"""
+    fixtures_root = fixtures_root or fixtures_dir()
+    lines = ["%s：schema=%r；找过的字段：switches / physics_reset / collector_sha256 / collector_path /"
+             " model / motion / models / motions" % (source, provenance_schema(provenance))]
+    lines.append("%s：physics_reset=%r，collector=%r（这四项是票 01 新增的输入记账）"
+                 % (source, provenance.get("physics_reset"), provenance.get("collector_sha256")))
+    pins = provenance_pins(provenance)
+    if not pins:
+        lines.append("%s：**一条 model/motion 记录都没有** —— 这条门槛对它无事可做（空转）" % source)
+    for kind, path, sha in pins:
+        name = os.path.basename(str(path).replace("\\", "/")) if path else None
+        target = os.path.join(fixtures_root, name) if name else None
+        lines.append("%s：%s path=%r -> 样机目录里的 %s（%s），sha256=%r"
+                     % (source, kind, path, target, "存在" if target and os.path.exists(target) else "不存在", sha))
+    return lines
+
+
 def check_all_provenances(oracle_root=None, fixtures_root=None):
     """走遍所有**真值记账** provenance。返回 (问题列表, 检查过的记录数, 文件数)。
 
     形状版本同时接受 /1 与 /2（见 check_provenance_schema）；逐条钉样机的那部分照旧。
+    票 01 起**多一道输入记账的门槛**（check_provenance_inputs，只对 /2）：字段缺了要报问题，
+    而不是因为"取不到值"就把那条记录跳过 —— 那会让整条门槛空转成绿。
     """
     oracle_root = oracle_root or oracle_dir()
     fixtures_root = fixtures_root or fixtures_dir()
@@ -212,6 +295,7 @@ def check_all_provenances(oracle_root=None, fixtures_root=None):
         files += 1
         source = os.path.basename(os.path.dirname(path))
         problems += check_provenance_schema(provenance, source=source)
+        problems += check_provenance_inputs(provenance, source=source)
         problems += check_provenance_pins(provenance, fixtures_root, source=source)
     return problems, checked, files
 

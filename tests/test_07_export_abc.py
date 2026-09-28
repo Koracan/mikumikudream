@@ -26,6 +26,10 @@ import unittest
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "mmdm.exe")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(MMDM)))
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
 TMP = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp", "export-abc")
 PYTHON = sys.executable
 
@@ -33,27 +37,23 @@ PYTHON = sys.executable
 OGAWA_MAGIC = b"Ogawa"
 OGAWA_VERSION = bytes([0xff, 0x00, 0x01])
 
-# 真资产样本（只读、不进仓库）；缺失时 skip 并打印理由。
+# 真资产样本（只读、不进仓库）。原来本文件自己写了一份「往上找 6 层父目录」的副本
+# （find_in_workspace）；**那份已删**，定位规则只剩 tests/ground_truth.py 一份。
+# *_ENV 是显式**文件**覆盖（设了却指不到文件 = 红）。
 HUTAO_PMX_ENV = "MMDM_HUTAO_PMX"
-HUTAO_PMX_REL = os.path.join(".dsh", "ground", "hutao", "hutao.pmx")
+HUTAO_PMX_REL = ("hutao", "hutao.pmx")
 HUTAO_VMD_ENV = "MMDM_HUTAO_VMD"
-HUTAO_VMD_REL = os.path.join(".dsh", "ground", "tok-baked-hutao.vmd")
+HUTAO_VMD_REL = ("tok-baked-hutao.vmd",)
 
 
-def find_in_workspace(env_name, relative):
-    override = os.environ.get(env_name)
-    if override:
-        return override if os.path.isfile(override) else None
-    here = os.path.dirname(os.path.abspath(__file__))
-    for _ in range(6):
-        candidate = os.path.join(here, relative)
-        if os.path.isfile(candidate):
-            return candidate
-        parent = os.path.dirname(here)
-        if parent == here:
-            break
-        here = parent
-    return None
+def require_hutao_pmx():
+    """现场整体不在 ⇒ SkipTest（带全部候选）；现场在而 hutao.pmx 不在 ⇒ **红**。"""
+    return gt.require(*HUTAO_PMX_REL, env=HUTAO_PMX_ENV)
+
+
+def require_hutao_vmd():
+    """同上，要的是 tok-baked-hutao.vmd（真动作样本）。"""
+    return gt.require(*HUTAO_VMD_REL, env=HUTAO_VMD_ENV)
 
 
 def run_mmdm(*argv, timeout=600, cwd=None):
@@ -358,10 +358,7 @@ class HutaoExportAbcTest(unittest.TestCase):
     """真资产（hutao.pmx + 真动作）上的 export_abc：资产锚点 + 多帧逐帧导出。"""
 
     def setUp(self):
-        self.pmx = find_in_workspace(HUTAO_PMX_ENV, HUTAO_PMX_REL)
-        if self.pmx is None:
-            self.skipTest("真值样本缺失：找不到 %s（设 %s=<pmx 路径> 可强制启用）；"
-                          "它是只读、不进仓库的本地样本。" % (HUTAO_PMX_REL, HUTAO_PMX_ENV))
+        self.pmx = require_hutao_pmx()
 
     def test_rest_pose_export_matches_the_raw_asset_vertices(self):
         """钩子：静置姿态导出的顶点 == PMX 文件里的原始静置顶点（不经过我们自己的任何一环）。
@@ -400,10 +397,7 @@ class HutaoExportAbcTest(unittest.TestCase):
 
     def test_animated_multi_frame_export(self):
         """真动作 + 物理的多帧导出：帧数/顶点数/面数、逐帧确实在动、绕向判据被明确跳过。"""
-        motion = find_in_workspace(HUTAO_VMD_ENV, HUTAO_VMD_REL)
-        if motion is None:
-            self.skipTest("真动作样本缺失：找不到 %s（设 %s=<vmd 路径> 可强制启用）"
-                          % (HUTAO_VMD_REL, HUTAO_VMD_ENV))
+        motion = require_hutao_vmd()
         tmp = tempfile.mkdtemp(prefix="mmdm-abc-anim-")
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         abc = os.path.join(tmp, "anim.abc")

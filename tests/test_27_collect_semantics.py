@@ -34,6 +34,7 @@
 （既有替身故意不带顶点 API，用它证明"老 MMDBridge 会降级为不采顶点"）。
 """
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -59,6 +60,9 @@ FAKE_DIR = os.path.join(HERE, "fake_mmdbridge_for_tests")
 FAKE_DOUBLE = os.path.join(FAKE_DIR, "mmdbridge.py")
 FAKE_RUNNER = os.path.join(FAKE_DIR, "run_fake_export.py")
 PYTHON = os.environ.get("MMDM_PYTHON") or sys.executable
+if FAKE_DIR not in sys.path:
+    sys.path.insert(0, FAKE_DIR)
+import fake_mmd_scene as fake_scene  # noqa: E402  —— 搭「假 MMD 现场」（采集器副本 + 模型/动作）
 TMP = os.path.join(ROOT, "build", "test-tmp", "t27")
 
 # 三个**必须**覆盖的开关键（采集器只原样抄，不猜）
@@ -70,6 +74,13 @@ SHORT_CIRCUIT_SWITCHES = (
     "def _switches_from_config(config):\n    return dict.fromkeys(SWITCH_KEYS)\n",
 )
 SHORT_CIRCUIT_LAG = ("VERTEX_STREAM_LAG_FRAMES = 1", "VERTEX_STREAM_LAG_FRAMES = 0")
+# ★ 票 01 的反证锚点：把「采集器自己算自己」改回「从配置里抄一个 collector_sha256」★
+# （旧实现就是这个；配置没写就是 null ⇒「钉住采集器版本」是空转的：钉的是那句手写字符串，不是代码）
+SHORT_CIRCUIT_COLLECTOR_PIN = ('        "collector_sha256": collector_sha256,',
+                               '        "collector_sha256": config.get("collector_sha256"),')
+# 把 physics_reset 改回「null 冒充没做」（旧形态：配置里没写就没有这条语义）
+SHORT_CIRCUIT_PHYSICS_RESET = ('        "physics_reset": _physics_reset_from_config(config),',
+                               '        "physics_reset": config.get("physics_reset"),')
 
 # 读侧反证的两处短路（原串必须在 tests/oracle_common.py 里**逐字**存在）
 NULL_FOR_V1 = (
@@ -130,12 +141,21 @@ def vertex_stream_problems(provenance, first_frame):
 
 
 # --------------------------------------------------------------------------- 两条测试缝
-def _write_config(base, config):
+def _write_config(base, config, script=None):
+    """写配置，并且把现场搭全（票 01）：采集器副本 + 模型/动作文件。
+
+    采集器现在要求 model_path / motion_path 可读（要算 sha256），而且它**自己算自己**的 sha256
+    ⇒ 现场必须像真的那样装着 <base>/mmdbridge_scripts/mmd_oracle_collect.py
+    （见 tests/fake_mmdbridge_for_tests/fake_mmd_scene.py；script= 用于"被测的是被改过的那份"）。
+    """
     scripts = os.path.join(base, "mmdbridge_scripts")
     os.makedirs(scripts, exist_ok=True)
     output_dir = os.path.join(base, "out")
+    model_path, motion_path, _collector_copy = fake_scene.prepare(base, script=script)
     payload = dict(config)
     payload.setdefault("output_dir", output_dir)
+    payload.setdefault("model_path", model_path)
+    payload.setdefault("motion_path", motion_path)
     config_path = os.path.join(scripts, "mmd_oracle_collect.config.json")
     with open(config_path, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(payload, handle, ensure_ascii=False)
@@ -146,7 +166,7 @@ def run_subprocess(name, config, start=0, end=2, fps=30, script=COLLECTOR):
     """用**仓库自带**的假 mmdbridge（subprocess 走 run_fake_export.py）跑一遍采集器。"""
     base = os.path.join(TMP, "subprocess", name)
     shutil.rmtree(base, ignore_errors=True)
-    output_dir, config_path = _write_config(base, config)
+    output_dir, config_path = _write_config(base, config, script=script)
     env = dict(os.environ)
     env["MMDM_ORACLE_CONFIG"] = config_path
     proc = subprocess.run([PYTHON, FAKE_RUNNER, script, base, str(start), str(end), str(fps)],
@@ -185,7 +205,7 @@ def run_in_process(name, config, start=0, end=2, fps=30.0, script=COLLECTOR, wit
     """
     base = os.path.join(TMP, "in-process", name)
     shutil.rmtree(base, ignore_errors=True)
-    output_dir, config_path = _write_config(base, config)
+    output_dir, config_path = _write_config(base, config, script=script)
     module, double = make_fake_module(with_vertex_api=with_vertex_api)
     os.environ["FAKE_MMD_BASE"] = base
     os.environ["FAKE_MMD_START"] = str(start)
@@ -215,6 +235,58 @@ def run_in_process(name, config, start=0, end=2, fps=30.0, script=COLLECTOR, wit
 def read_provenance(output_dir):
     with open(os.path.join(output_dir, "provenance.json"), "r", encoding="utf-8") as handle:
         return json.load(handle)
+
+
+def sha256_of_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def collector_pin_problems(provenance, installed_copy):
+    """采集器记账是不是**自己算出来**的？输入记账齐不齐？（返回问题列表，空 = 通过）
+
+    这就是「钉住采集器版本」那条断言的检查器：正例与反证用**同一个**函数，所以反证证明的是
+    「这条断言有牙齿」，不是"另写了一条会红的断言"。
+    """
+    problems = []
+    want = sha256_of_file(installed_copy)
+    if provenance.get("collector_sha256") != want:
+        problems.append("collector_sha256=%r 不等于**在跑的那份副本** %s 的 sha256=%r"
+                        % (provenance.get("collector_sha256"), installed_copy, want))
+    if not provenance.get("collector_path"):
+        problems.append("collector_path 缺失：不知道 sha256 算的是哪一份副本")
+    problems += oc.check_provenance_inputs(provenance, source="<test_27 fake run>")
+    return problems
+
+
+def input_hash_problems(provenance, model_path, motion_path):
+    """model/motion 的 sha256 是否等于**配置指的那两个文件**的真实 sha256（票 01）。"""
+    problems = []
+    model = provenance.get("model") or {}
+    if not model:
+        return ["provenance 里没有 model 记录"]
+    for _index, entry in sorted(model.items()):
+        if not isinstance(entry, dict) or entry.get("sha256") != sha256_of_file(model_path):
+            problems.append("model 记录 sha256=%r 与 %s 的真实 sha256=%r 不符"
+                            % (entry, model_path, sha256_of_file(model_path)))
+    motion = provenance.get("motion") or {}
+    if motion.get("sha256") != sha256_of_file(motion_path):
+        problems.append("motion 记录 sha256=%r 与 %s 的真实 sha256=%r 不符"
+                        % (motion.get("sha256"), motion_path, sha256_of_file(motion_path)))
+    return problems
+
+
+def physics_reset_problems(provenance, expected):
+    """physics_reset 必须是**布尔**且等于期望值（**不许用 null 冒充**）。"""
+    value = provenance.get("physics_reset")
+    if not isinstance(value, bool):
+        return ["physics_reset=%r 不是布尔（null 的意思是「没记」，不许拿来冒充「没做」）" % (value,)]
+    if value is not expected:
+        return ["physics_reset=%r 与配置里的声明不符（期望 %r）" % (value, expected)]
+    return []
 
 
 def write_mutated_collector(name, mutation):
@@ -387,6 +459,98 @@ class LegacyV1IsUnknownTest(unittest.TestCase):
 
 
 # --------------------------------------------------------------------------- 4. 反证（能红）
+# --------------------------------------------------------------------------- 5. 输入记账（票 01）
+def _config_of(output_dir):
+    """run_subprocess/run_in_process 写的配置路径（base/mmdbridge_scripts/...）。"""
+    return os.path.join(os.path.dirname(output_dir), "mmdbridge_scripts", "mmd_oracle_collect.config.json")
+
+
+def _installed_collector(output_dir):
+    """现场里那份**采集器副本**（= 采集器自己算 sha256 的那一份）。"""
+    return os.path.join(os.path.dirname(output_dir), "mmdbridge_scripts", "mmd_oracle_collect.py")
+
+
+class InputAccountingTest(unittest.TestCase):
+    """★ 票 01 ★ 采集器必须回答两件事：**这份真值是关于哪份字节的**、**采集器是哪一份**。
+
+    对应的读侧门槛是 tests/oracle_common.py::check_provenance_inputs（/2 才判；/1 是历史记账）。
+    """
+
+    def test_model_and_motion_hashes_are_the_real_files_hashes(self):
+        output_dir, proc = run_subprocess("input-hashes", {"sample": "fake"})
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        with open(_config_of(output_dir), encoding="utf-8") as handle:
+            config = json.load(handle)
+        provenance = read_provenance(output_dir)
+        self.assertEqual(input_hash_problems(provenance, config["model_path"], config["motion_path"]), [])
+        self.assertEqual(oc.check_provenance_inputs(provenance), [],
+                         "读侧门槛必须接受这份 /2 产物")
+
+    def test_a_missing_input_file_is_an_error_and_writes_nothing(self):
+        """★ 会失败的路径 ★：配置指的模型文件不存在 ⇒ **报错**（rc != 0），且一个字节都不写。
+
+        旧版这里会写 `"sha256": null`：provenance 看起来齐全，门槛（check_provenance_inputs）
+        却查不出任何东西 —— 那就是「空转」。
+        """
+        output_dir, proc = run_subprocess(
+            "missing-input", {"sample": "fake", "model_path": os.path.join(TMP, "no-such-model.pmx")})
+        self.assertNotEqual(proc.returncode, 0, "输入文件读不到时必须报错，不许静默写 null")
+        self.assertIn("sha256", proc.stdout + proc.stderr)
+        self.assertFalse(os.path.isfile(os.path.join(output_dir, "provenance.json")),
+                         "报错时不许留下半截 provenance")
+
+    def test_collector_sha256_is_computed_by_the_collector_itself(self):
+        """★ 票 01 ★ 配置里塞一个**假的** collector_sha256：抄配置的实现在这里就会露馅。"""
+        bogus = "0" * 64
+        output_dir, proc = run_subprocess("collector-pin", {"sample": "fake", "collector_sha256": bogus})
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        provenance = read_provenance(output_dir)
+        self.assertEqual(collector_pin_problems(provenance, _installed_collector(output_dir)), [])
+        self.assertNotEqual(provenance["collector_sha256"], bogus,
+                            "collector_sha256 等于配置里那句手写字符串 ⇒ 钉的是文字，不是代码")
+        self.assertEqual(provenance["collector_path"], _installed_collector(output_dir),
+                         "collector_path 必须指出算的是哪一份副本")
+
+    def test_physics_reset_is_a_boolean_never_null(self):
+        for declared, config in ((False, {"sample": "fake"}),
+                                 (True, {"sample": "fake", "physics_reset": True})):
+            with self.subTest(declared=declared):
+                output_dir, proc = run_subprocess("physics-reset-%s" % declared, config)
+                self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+                provenance = read_provenance(output_dir)
+                self.assertEqual(physics_reset_problems(provenance, declared), [])
+        # 没声明过的那一次必须打一行 WARN（"没做过就是 false"，不是静默）
+        output_dir, proc = run_subprocess("physics-reset-warn", {"sample": "fake"})
+        self.assertIn("physics_reset", proc.stderr)
+
+
+class InputGateReadSideTest(unittest.TestCase):
+    """读侧门槛自己也要能红：字段缺了要报问题，**不许**把记录悄悄丢掉（票 01）。"""
+
+    BROKEN = {"schema": "mmdm.oracle.provenance/2", "switches": {},
+              "model": {"0": {"path": None, "sha256": None}},
+              "motion": {"path": None, "sha256": None}}
+
+    def test_incomplete_pins_are_not_dropped_from_the_ledger(self):
+        """★ 反证 ★：字段不全的记录**不许**被丢掉 —— 旧版 `if path or sha` 会丢，
+        于是 checked==0、门槛"空转"成绿。"""
+        self.assertEqual(oc.provenance_pins(self.BROKEN), [("model", None, None), ("motion", None, None)])
+
+    def test_the_gate_lists_the_fields_and_files_it_looked_at(self):
+        problems = oc.check_provenance_inputs(self.BROKEN, source="<broken>")
+        joined = "\n".join(problems)
+        for field in ("physics_reset", "collector_sha256", "collector_path", "sha256"):
+            self.assertIn(field, joined, "门槛没提它找过的字段 %s" % field)
+        lines = "\n".join(oc.diagnostics_for_provenance_gate(self.BROKEN, source="<broken>"))
+        self.assertIn("physics_reset", lines)
+        self.assertIn("path=", lines)
+
+    def test_the_gate_does_not_judge_v1_history(self):
+        legacy = oc.load_json(LEGACY_V1_FILE)
+        self.assertEqual(oc.check_provenance_inputs(legacy, source="single-body-drop"), [],
+                         "/1 是历史记账：读侧不许拿今天的新纪律回溯判它")
+
+
 class MutationMustMakeItRedTest(unittest.TestCase):
     """★ 反证：把复制逻辑短路 ⇒ 上面那两条断言必须红（否则它们是假绿）。★
 
@@ -416,6 +580,36 @@ class MutationMustMakeItRedTest(unittest.TestCase):
                                           script=mutated)
         problems = vertex_stream_problems(read_provenance(output_dir), 15)
         self.assertTrue(problems, "把 VERTEX_STREAM_LAG_FRAMES 改成 0 却没问题 ⇒ 反证是废的")
+
+    def test_reverting_the_collector_pin_to_the_config_value_turns_the_check_red(self):
+        """★ 反证（票 01）★：把「自己算自己」改回「从配置里抄」⇒ 上面的钉版断言必须红。
+
+        配置里塞一个假的 collector_sha256（64 个 0）：抄配置的实现会把它原样写进 provenance，
+        而检查器比的是**在跑的那份副本**的 sha256 ⇒ 红。正例/反证用**同一个检查器**。
+        """
+        config = {"sample": "fake", "collector_sha256": "0" * 64}
+        # 正对照：原封不动的采集器必须绿（否则下面的"红"说明不了什么）
+        output_dir, _, _ = run_in_process("control-collector-pin", config)
+        self.assertEqual(collector_pin_problems(read_provenance(output_dir),
+                                                _installed_collector(output_dir)), [],
+                         "正对照不绿 ⇒ 这条反证是废的")
+        mutated = write_mutated_collector("collector-pin-short-circuit", SHORT_CIRCUIT_COLLECTOR_PIN)
+        output_dir, _, _ = run_in_process("mutated-collector-pin", config, script=mutated)
+        problems = collector_pin_problems(read_provenance(output_dir), _installed_collector(output_dir))
+        self.assertTrue(problems, "把采集器版本改回「抄配置」却没红 ⇒ 这条反证是废的")
+        self.assertIn("collector_sha256", "\n".join(problems))
+
+    def test_writing_null_for_physics_reset_turns_the_check_red(self):
+        """★ 反证（票 01）★：把 physics_reset 改回 config.get("physics_reset")（没写就是 null）
+        ⇒ 上面那条「必须是布尔」的断言必须红。"""
+        config = {"sample": "fake"}                     # 没声明 ⇒ 必须记 false，不是 null
+        output_dir, _, _ = run_in_process("control-physics-reset", config)
+        self.assertEqual(physics_reset_problems(read_provenance(output_dir), False), [],
+                         "正对照不绿 ⇒ 这条反证是废的")
+        mutated = write_mutated_collector("physics-reset-short-circuit", SHORT_CIRCUIT_PHYSICS_RESET)
+        output_dir, _, _ = run_in_process("mutated-physics-reset", config, script=mutated)
+        self.assertTrue(physics_reset_problems(read_provenance(output_dir), False),
+                        "用 null 冒充「没做过物理重置」却没红 ⇒ 这条反证是废的")
 
 
 if __name__ == "__main__":

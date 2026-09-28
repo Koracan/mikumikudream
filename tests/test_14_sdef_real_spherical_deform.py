@@ -42,11 +42,16 @@ import math
 import os
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "sdef-skin.pmx")
@@ -54,7 +59,10 @@ MOTION = os.path.join(FIXTURES, "sdef-skin.vmd")
 
 MODEL_SHA256 = "2e2feea9dbc4379468b4baf84f85f761d65af99098731486b9cb63d81a4bd09e"
 MOTION_SHA256 = "d8dcf289db147ac409010bdb942b1fee119efc1898e6b92c48499df28a4fb35e"
-TRUTH_SOURCE = ".dsh/ground/collect/sdef-skin/out/oracle.vertices.jsonl"
+# 真值文件（仓库外）。原来是相对 cwd 的 `.dsh/ground/...`：本测试树的根下没有 .dsh/，
+# 所以那条路径**从来没被读过**（sha256 只是纸面记账）。现在改成走唯一的定位实现 + 真读真核 sha256
+# （见 test_sdef_correction_matches_mmd_truth_anchors）。
+TRUTH_SOURCE_REL = ("collect", "sdef-skin", "out", "oracle.vertices.jsonl")
 TRUTH_SOURCE_SHA256 = "7f5247a7c21f0d5fb4f9d49cf2a13972e6571ab09713543bc152b7b6344065aa"
 
 # 真值 |v21 - v22|，真值**顶点帧** 0..40（= 姿态帧 -1）；来源见模块 docstring。
@@ -304,6 +312,10 @@ class SdefRealSphericalDeformTest(unittest.TestCase):
 
         顶点流比骨骼流晚 1 帧（模块 docstring / 票 14 Comment 2）⇒ 我们第 f 帧 ↔ 真值第 f+1 帧。
         """
+        # 先证「这份真值是**关于这份字节**的」：现场在而文件不在 ⇒ 红（不再是一条从不执行的记账）。
+        truth_path = gt.require(*TRUTH_SOURCE_REL)
+        self.assertEqual(hashlib.sha256(read_bytes(truth_path)).hexdigest(), TRUTH_SOURCE_SHA256,
+                         "真值文件被改动过：%s ⇒ 本文件的真值锚点（TRUTH_ABS_DELTA）不再适用" % truth_path)
         self.assertEqual(len(self.our_vertices), 41, "必须覆盖帧 0..40")
         ours = [dist(row[21], row[22]) for row in self.our_vertices]
         # 静置帧：两条公式都还原成原始顶点 ⇒ 差必须是 0（实测逐位 0；这里留 1e-9 的浮点余地）

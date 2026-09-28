@@ -18,15 +18,24 @@ import os
 import struct
 import subprocess
 import glob
+import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 BUILD_DIR = os.path.join(ROOT, "build")
-SAMPLES = "D:/Koracan/source/cpp/mikumikudream/.dsh/ground"
-HUTAO = SAMPLES + "/hutao/hutao.pmx"
-TOK = SAMPLES + "/tok.vmd"
-TOK_BAKED = SAMPLES + "/tok-baked-hutao.vmd"
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
+
+# 真值样本是**只读**的。定位规则只有一份：原先这里写死的是本机绝对路径
+# `D:/Koracan/source/cpp/mikumikudream/.dsh/ground`。expected_path() **不判存在性**
+# （缺文件时用例自己抛 AssertionError ⇒ 红），见 tests/ground_truth.py。
+SAMPLES = gt.expected_path()
+HUTAO = gt.expected_path("hutao", "hutao.pmx")
+TOK = gt.expected_path("tok.vmd")
+TOK_BAKED = gt.expected_path("tok-baked-hutao.vmd")
 DEFAULT_CURVE = [20, 20, 107, 107]
 VMD_HEADER = 50
 BONE_KEYFRAME_STRIDE = 111

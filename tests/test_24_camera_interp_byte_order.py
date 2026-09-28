@@ -51,17 +51,25 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 IO_SELFTEST = os.path.join(ROOT, "build", "mmdm_io_selftest.exe")
 WORK = os.path.join(ROOT, "build", "t24_camera_interp")
-# 仓库外的真实 MMD 产物：<repo>/.dsh/ground/collect2/（ROOT 是 <repo>/.dsh/wt/<worktree>）
-GROUND = os.path.join(os.path.dirname(os.path.dirname(ROOT)), "ground", "collect2")
-CAM_AUTHORED = os.path.join(GROUND, "cam-authored.vmd")
-CAM_AUTHORED_2 = os.path.join(GROUND, "cam-authored-2.vmd")
+# 仓库外的真实 MMD 产物：<repo>/.dsh/ground/collect2/。**不许**在这里写
+# `join(dirname(dirname(ROOT)), "ground", ...)`：那只在「工作树嵌在 <repo>/.dsh/wt/<name>」时碰巧指对，
+# 在仓库根上会解析到仓库的**父目录**（实测 D:/Koracan/source/ground）⇒ 这两条用例永远 skip。
+# 候选顺序与「现场在而文件缺 = 红」的纪律见 tests/ground_truth.py；可用 $MMDM_GROUND_DIR 显式换现场。
+CAM_AUTHORED_REL = ("collect2", "cam-authored.vmd")
+CAM_AUTHORED_2_REL = ("collect2", "cam-authored-2.vmd")
 CAM_AUTHORED_SHA = "63d71f8498328b3601057d551db55a716c6eb653d8195310dc7aaad67419b063"
 CAM_AUTHORED_2_SHA = "f060b2e3195af399212295158be020c6507275100e3a91eac175db9344afbc55"
 
@@ -163,11 +171,13 @@ def semantic_groups_of(interp):
 class CameraInterpByteOrderTest(unittest.TestCase):
     """A. 外部消费者（真实 MMD v9.32）的字节。"""
 
-    @unittest.skipUnless(os.path.isfile(CAM_AUTHORED), "需要仓库外的真实 MMD 产物 .dsh/ground/collect2/cam-authored.vmd")
     def test_real_mmd_default_camera_block_is_14_6b_14_6b(self):
-        self.assertEqual(sha256_of(CAM_AUTHORED), CAM_AUTHORED_SHA,
+        # 现场整体不在本机 ⇒ gt.require 抛 SkipTest（理由里带全部候选）；
+        # 现场在而这份文件不在 ⇒ 抛 AssertionError ⇒ **红**（曾经是静默 skip）。
+        path = gt.require(*CAM_AUTHORED_REL)
+        self.assertEqual(sha256_of(path), CAM_AUTHORED_SHA,
                          "外部产物被改动过：先确认这份文件还是那次的 MMD v9.32 产物")
-        keys = camera_keys(CAM_AUTHORED)
+        keys = camera_keys(path)
         self.assertEqual(len(keys), 5, "真实产物是 5 个相机键")
         for key in keys:
             self.assertEqual(hexx(key["interp"]), hexx(MMD_DEFAULT_GROUP * 6),
@@ -175,11 +185,11 @@ class CameraInterpByteOrderTest(unittest.TestCase):
             self.assertEqual(semantic_groups_of(key["interp"]), [DEFAULT_CURVE] * 6,
                              "帧 %d：按 (x1,x2,y1,y2) 解出来必须是线性默认 (20,20,107,107)" % key["frame"])
 
-    @unittest.skipUnless(os.path.isfile(CAM_AUTHORED_2), "需要仓库外的真实 MMD 产物 .dsh/ground/collect2/cam-authored-2.vmd")
     def test_real_mmd_x_tweak_changes_only_group_0_contiguously(self):
-        self.assertEqual(sha256_of(CAM_AUTHORED_2), CAM_AUTHORED_2_SHA,
+        path = gt.require(*CAM_AUTHORED_2_REL)
+        self.assertEqual(sha256_of(path), CAM_AUTHORED_2_SHA,
                          "外部产物被改动过：先确认这份文件还是那次的 MMD v9.32 产物")
-        keys = camera_keys(CAM_AUTHORED_2)
+        keys = camera_keys(path)
         self.assertEqual(len(keys), 2, "这份真实产物是 2 个相机键（与 cam-authored.vmd 不是同一套动作，别做两文件对比）")
         self.assertEqual(hexx(keys[0]["interp"]), hexx(MMD_DEFAULT_GROUP * 6), "帧 0 那个键全默认")
         block = keys[1]["interp"]
@@ -198,10 +208,9 @@ class CameraInterpByteOrderTest(unittest.TestCase):
         self.assertNotEqual(swap_in_group(MMD_DEFAULT_GROUP), MMD_DEFAULT_GROUP,
                             "默认块 14 6b 14 6b 有判别力：交换中间两字节会变成 14 14 6b 6b")
 
-    @unittest.skipUnless(os.path.isfile(CAM_AUTHORED_2), "需要真实 MMD 产物 cam-authored-2.vmd")
     def test_the_x_golden_block_matches_the_mmd_tools_semantics(self):
         """`00 7f 7f 00` 按 (x1,x2,y1,y2) 读 = (x1,y1,x2,y2) 的 (0,127,127,0)：强反 S。"""
-        keys = camera_keys(CAM_AUTHORED_2)
+        keys = camera_keys(gt.require(*CAM_AUTHORED_2_REL))
         self.assertEqual(semantic_groups_of(keys[1]["interp"])[0], (0, 127, 127, 0))
 
     """B. 我们的写侧（走 generate_fixtures 这个 CLI 门）。"""
