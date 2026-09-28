@@ -1,0 +1,433 @@
+{
+  "generator": "generate_fixtures",
+  "note": "paths are logical (assets/fixtures/...); sha256 is over the exact bytes THIS RUN produced. For entries whose pollution is non-empty (registered historical negatives) the committed file keeps the frozen bytes: pollution.frozen_sha256 is what is committed (pinned by assets/oracle/**/provenance.json), sha256 is what the current writer produces — the two differ for those entries since t24 fixed the camera interpolation in-group byte order, and those bytes are not regenerated",
+  "fixtures": [
+    {
+      "path": "assets/fixtures/single-body-drop.pmx",
+      "kind": "pmx",
+      "purpose": "单刚体下落：地面刚体（模式 0，随根骨刚性平移、在**骨架参照系**内静止）+ 1 动态刚体（模式 1）+ 物理骨骼，检验重力/落地/阻尼与固定步长推进；动作是整机竖直纯平移（向上 0.7 单位/秒，无旋转）",
+      "serves": "05,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "notes": ["口径先说清：地面**不是**“在世界系里静止”，而是“与根骨刚性绑定、在**骨架参照系**内静止” —— H1 的「会停」判据本身就是相对根骨的，两者不是一回事；这也是“世界里绝对静止的地面”与 H1 的那对断言不可能共存的原因。这条静止是**构造**上的：地面骨是 全ての親 的直接子骨且局部原点为 (0,0,0)，所以 ground_bone_world ≡ root_world 是恒等式（不是物理的巧合）；动作只有平移分量（旋转是单位四元数），所以地面刚体的世界变换 = root_world * 常量，平台永不倾斜。H1 的判据是**相对根骨**的：任何在世界里静止的刚体，其相对速度恰好等于根骨速度，所以「地面在世界上绝对静止」与 H1 的「相对末段速度 < 0.5 且绝对末段峰值 > 0.5」不可能同时成立 —— 整机必须一起平移。实测（bake 0..30 + report）：末段相对速度 0.000723、绝对末段峰值 0.701074、最大位移 0.7、最大穿透 0.0252、最长连续穿透 0 帧。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "00045dd945e2fd381d92356d7b0bc8ffcd310235d4f9449b4c9aabfb736b1765"
+    },
+    {
+      "path": "assets/fixtures/single-body-drop.vmd",
+      "kind": "vmd",
+      "purpose": "单刚体下落：地面刚体（模式 0，随根骨刚性平移、在**骨架参照系**内静止）+ 1 动态刚体（模式 1）+ 物理骨骼，检验重力/落地/阻尼与固定步长推进；动作是整机竖直纯平移（向上 0.7 单位/秒，无旋转）",
+      "serves": "05,06",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 2},
+      "key_frames": {"bone": [0, 30], "morph": [], "camera": [0, 15, 30], "ik": [0, 30]},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone", "camera", "ik"],
+      "measures": "none",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+        "frozen_sha256": "2b453164b15c39cdf274f1aec16fe5c0de7d3f45d1483bfe9f2a1d46c29387f2"
+      },
+      "notes": ["口径先说清：地面**不是**“在世界系里静止”，而是“与根骨刚性绑定、在**骨架参照系**内静止” —— H1 的「会停」判据本身就是相对根骨的，两者不是一回事；这也是“世界里绝对静止的地面”与 H1 的那对断言不可能共存的原因。这条静止是**构造**上的：地面骨是 全ての親 的直接子骨且局部原点为 (0,0,0)，所以 ground_bone_world ≡ root_world 是恒等式（不是物理的巧合）；动作只有平移分量（旋转是单位四元数），所以地面刚体的世界变换 = root_world * 常量，平台永不倾斜。H1 的判据是**相对根骨**的：任何在世界里静止的刚体，其相对速度恰好等于根骨速度，所以「地面在世界上绝对静止」与 H1 的「相对末段速度 < 0.5 且绝对末段峰值 > 0.5」不可能同时成立 —— 整机必须一起平移。实测（bake 0..30 + report）：末段相对速度 0.000723、绝对末段峰值 0.701074、最大位移 0.7、最大穿透 0.0252、最长连续穿透 0 帧。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "6b3b82221fd783fa9631fa3f45feb74fcb58aae74a18affa75bcaf4d83fc495e"
+    },
+    {
+      "path": "assets/fixtures/single-joint-pendulum.pmx",
+      "kind": "pmx",
+      "purpose": "单关节摆动：1 静态支点刚体（模式 0）+ 1 动态刚体（模式 1）+ 1 个 P2P 关节，检验关节约束与摆动周期（末端骨 先端 没有刚体，随宿主骨 棒 刚性跟随）",
+      "serves": "05,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 4, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 1, "soft_bodies": 0},
+      "key_frames": {},
+      "notes": ["票 02 返工：修前这份样机**没有静态支点**，两个动态刚体只用 P2P 互相钉住，于是整条“摆”自由落体（150 帧后整体落到 y = -1207.9），摆不起来。现在 支点 是一颗模式 0 的静态球刚体（质量 0，跟骨骼），P2P 把 棒 的支点钉在它上面：单摆从 45 度静止释放，摆长 0.424264、解析周期 2*pi*sqrt(I/(m*g*d)) ≈ 12.7 帧。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "04ee089194523b64d0ff3e64b05d6d0ed745a77bd9bc45d2adf842c30deb00f9"
+    },
+    {
+      "path": "assets/fixtures/single-joint-pendulum.vmd",
+      "kind": "vmd",
+      "purpose": "单关节摆动：1 静态支点刚体（模式 0）+ 1 动态刚体（模式 1）+ 1 个 P2P 关节，检验关节约束与摆动周期（末端骨 先端 没有刚体，随宿主骨 棒 刚性跟随）",
+      "serves": "05,06",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 2},
+      "key_frames": {"bone": [0, 40], "morph": [], "camera": [0, 20, 40], "ik": [0, 40]},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone", "camera", "ik"],
+      "measures": "none",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+        "frozen_sha256": "2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25"
+      },
+      "notes": ["票 02 返工：修前这份样机**没有静态支点**，两个动态刚体只用 P2P 互相钉住，于是整条“摆”自由落体（150 帧后整体落到 y = -1207.9），摆不起来。现在 支点 是一颗模式 0 的静态球刚体（质量 0，跟骨骼），P2P 把 棒 的支点钉在它上面：单摆从 45 度静止释放，摆长 0.424264、解析周期 2*pi*sqrt(I/(m*g*d)) ≈ 12.7 帧。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "d9fe17228029facd29e739e14f4329f49ecbe1e3835c1a60e4b2687d6241aace"
+    },
+    {
+      "path": "assets/fixtures/chain-hang.pmx",
+      "kind": "pmx",
+      "purpose": "链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），4 个弹簧的刚度给在竖直（受载）方向上，检验多关节链的下垂与收敛",
+      "serves": "05,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 7, "morphs": 1, "frames": 2, "rigid_bodies": 6, "joints": 5, "soft_bodies": 0},
+      "key_frames": {},
+      "notes": ["票 02 返工：修前 4 个 6DOF 弹簧的刚度 100 给在 **X 轴**上、旋转刚度 10 给在 X 上，而载荷在竖直方向 ⇒ 竖直方向只剩 ±0.01 的平移限位硬撑，是物理上不可静态支撑的参数组合：实测粘滑极限环（末 60 帧平均速度 0.11、峰值 2.15 单位/帧，240 帧也不静止）。现在刚度给在 Y 轴（20000，与合成的 chain-clean 同量级），平移限位放宽到 ±0.1，角度方向刚度 100 让摆动衰减。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "d97374c95511b6db642b8e8aa8e5ef8f75b8d41f881a6359371aaac2325313da"
+    },
+    {
+      "path": "assets/fixtures/chain-hang.vmd",
+      "kind": "vmd",
+      "purpose": "链式下垂：1 静态锚 + 5 刚体用关节串起来（Hinge + 4 个 6DOF 弹簧），4 个弹簧的刚度给在竖直（受载）方向上，检验多关节链的下垂与收敛",
+      "serves": "05,06",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 2},
+      "key_frames": {"bone": [0, 60], "morph": [], "camera": [0, 30, 60], "ik": [0, 60]},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone", "camera", "ik"],
+      "measures": "none",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+        "frozen_sha256": "6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de"
+      },
+      "notes": ["票 02 返工：修前 4 个 6DOF 弹簧的刚度 100 给在 **X 轴**上、旋转刚度 10 给在 X 上，而载荷在竖直方向 ⇒ 竖直方向只剩 ±0.01 的平移限位硬撑，是物理上不可静态支撑的参数组合：实测粘滑极限环（末 60 帧平均速度 0.11、峰值 2.15 单位/帧，240 帧也不静止）。现在刚度给在 Y 轴（20000，与合成的 chain-clean 同量级），平移限位放宽到 ±0.1，角度方向刚度 100 让摆动衰减。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "f8b795b839e8c3c3480dac22d24898b409ad396e7d8537ea6c80582b924b771f"
+    },
+    {
+      "path": "assets/fixtures/single-leg-ik.pmx",
+      "kind": "pmx",
+      "purpose": "单条腿 IK：髋/膝/足链 + IK 目标骨（左足ＩＫ）+ 膝的角度限制，IK 必须真的能收敛",
+      "serves": "04,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 6, "morphs": 1, "frames": 2, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "notes": ["票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。", "★ 污染记账（plan §21.4 实测）：本份的相机段（3 键）非空，而 IK 段在它**之后** ⇒ 真实 MMD 读不到本份的 IK 段（只去掉相机段就翻成「遵守 IK-off」）。要判 IK 轨是否有效请用 ik-toggle-*-nocam.vmd（与它除相机段外逐字节相同）。"],
+      "sha256": "8d9bb787ab67fc7c0654169ae0d8c34ec1492c58689e47172613b7d60785cc9d"
+    },
+    {
+      "path": "assets/fixtures/single-leg-ik.vmd",
+      "kind": "vmd",
+      "purpose": "单条腿 IK：髋/膝/足链 + IK 目标骨（左足ＩＫ）+ 膝的角度限制，IK 必须真的能收敛",
+      "serves": "04,06",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 3},
+      "key_frames": {"bone": [0, 30], "morph": [], "camera": [0, 15, 30], "ik": [0, 15, 30]},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone", "camera", "ik"],
+      "measures": "ik",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它（票 19 的第一次 IK 对账就栽在这份上）",
+        "frozen_sha256": "b8232d8c433840f145d43c23a76b4a98b285d212eb0ae7876d8eb110022a4ce7"
+      },
+      "notes": ["票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。", "★ 污染记账（plan §21.4 实测）：本份的相机段（3 键）非空，而 IK 段在它**之后** ⇒ 真实 MMD 读不到本份的 IK 段（只去掉相机段就翻成「遵守 IK-off」）。要判 IK 轨是否有效请用 ik-toggle-*-nocam.vmd（与它除相机段外逐字节相同）。"],
+      "sha256": "0042db1257b5b06fb63d09284d82d73a4beedb0d97f97e355dce8124441237a0"
+    },
+    {
+      "path": "assets/fixtures/append-chain.pmx",
+      "kind": "pmx",
+      "purpose": "付与/付与親链：4 根骨骼、旋转付与 + 位置付与、付与率不为 1（0.6 / 0.35），检验传播语义",
+      "serves": "04,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 5, "morphs": 1, "frames": 2, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "notes": ["骨骼原名 \"abcd日本語ですテスト\" 是 20 字节 CP932，超过 VMD 骨名字段的 15 字节上限：VMD 里只可能出现它的前 14 字节（字符边界截断，放不下的双字节字符整个丢掉），因此这根骨**无法被任何 VMD 引用**（VMD 表达能力的真实限制，不是缺陷）。付与链的动作由原名 \"親\" 承载。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "ba5e8256d0f97c2f989dabd0dc6c7d0a3de96a0c52220d879519504dab0be9e7"
+    },
+    {
+      "path": "assets/fixtures/append-chain.vmd",
+      "kind": "vmd",
+      "purpose": "付与/付与親链：4 根骨骼、旋转付与 + 位置付与、付与率不为 1（0.6 / 0.35），检验传播语义",
+      "serves": "04,06",
+      "counts": {"bone_keys": 3, "morph_keys": 0, "camera_keys": 3, "ik_keys": 2},
+      "key_frames": {"bone": [0, 20, 10], "morph": [], "camera": [0, 10, 20], "ik": [0, 20]},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone", "camera", "ik"],
+      "measures": "none",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+        "frozen_sha256": "d7db00874751b8ae0cecdaa9b84d38667d10b4347fe084116ab13feb3561e7fc"
+      },
+      "notes": ["骨骼原名 \"abcd日本語ですテスト\" 是 20 字节 CP932，超过 VMD 骨名字段的 15 字节上限：VMD 里只可能出现它的前 14 字节（字符边界截断，放不下的双字节字符整个丢掉），因此这根骨**无法被任何 VMD 引用**（VMD 表达能力的真实限制，不是缺陷）。付与链的动作由原名 \"親\" 承载。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "ba679324d288e0f7d47442c9e616c6a477442bcba83cda7aa2d235a1731c5a63"
+    },
+    {
+      "path": "assets/fixtures/collision-pair.pmx",
+      "kind": "pmx",
+      "purpose": "多模型碰撞对：两份 PMX + 一份动作；两个实例的方块在**出厂位置**就重叠（中心距 0.20、半宽 0.15），所以装进同一个物理世界就会立刻撞上",
+      "serves": "05,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 2, "soft_bodies": 0},
+      "key_frames": {},
+      "notes": ["票 02 返工：修前 B 的方块在 x = 1.0（与 A 相距 1.0）而两块都被关节锁住，出厂位置碰不到；票 05 必须把 B 整体平移 -0.85 才撞得上。现在 B 的方块在 x = 0.20，与 A 的方块重叠 0.10；B 的锥形关节帧也落在自己的方块中心上（修前缺 position，关节世界位置是 (0,0,0)，方块会绕着模型原点摆下去）。"],
+      "sha256": "be506124ba490f35148de20d2709a69ebc038cc16b9b68fa666e3d840f60381f"
+    },
+    {
+      "path": "assets/fixtures/collision-pair.b.pmx",
+      "kind": "pmx",
+      "purpose": "多模型碰撞对：两份 PMX + 一份动作；两个实例的方块在**出厂位置**就重叠（中心距 0.20、半宽 0.15），所以装进同一个物理世界就会立刻撞上",
+      "serves": "05,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 1, "soft_bodies": 0},
+      "key_frames": {},
+      "notes": ["票 02 返工：修前 B 的方块在 x = 1.0（与 A 相距 1.0）而两块都被关节锁住，出厂位置碰不到；票 05 必须把 B 整体平移 -0.85 才撞得上。现在 B 的方块在 x = 0.20，与 A 的方块重叠 0.10；B 的锥形关节帧也落在自己的方块中心上（修前缺 position，关节世界位置是 (0,0,0)，方块会绕着模型原点摆下去）。"],
+      "sha256": "54d184162f68146909d46abab63e6d070b2aedb75196081d6450ee841e198589"
+    },
+    {
+      "path": "assets/fixtures/collision-pair.vmd",
+      "kind": "vmd",
+      "purpose": "多模型碰撞对：两份 PMX + 一份动作；两个实例的方块在**出厂位置**就重叠（中心距 0.20、半宽 0.15），所以装进同一个物理世界就会立刻撞上",
+      "serves": "05,06",
+      "counts": {"bone_keys": 2, "morph_keys": 1, "camera_keys": 3, "ik_keys": 2},
+      "key_frames": {"bone": [0, 30], "morph": [15], "camera": [0, 15, 30], "ik": [0, 30]},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone", "morph", "camera", "ik"],
+      "measures": "none",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+        "frozen_sha256": "f667e3675128d6918b14ffb0dd535ba68dc91c5a6f9aafc4412aa4df8d7c66c3"
+      },
+      "notes": ["票 02 返工：修前 B 的方块在 x = 1.0（与 A 相距 1.0）而两块都被关节锁住，出厂位置碰不到；票 05 必须把 B 整体平移 -0.85 才撞得上。现在 B 的方块在 x = 0.20，与 A 的方块重叠 0.10；B 的锥形关节帧也落在自己的方块中心上（修前缺 position，关节世界位置是 (0,0,0)，方块会绕着模型原点摆下去）。"],
+      "sha256": "ce11ed48f070469e4ffc655cc6735aa784ee8fbe4ffe17c70a67a14c9f5f4846"
+    },
+    {
+      "path": "assets/fixtures/pmx21-soft-body.pmx",
+      "kind": "pmx",
+      "purpose": "合法的 PMX 2.1：软体段 + Flip/Impulse 形态 + 2 个追加 UV；票 03 读到软体必须发明确警告",
+      "serves": "03,06",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 2, "frames": 2, "rigid_bodies": 1, "joints": 0, "soft_bodies": 1},
+      "key_frames": {},
+      "notes": ["票 02c：表情 表示枠的元素数补成 == 形态数（フリップ / インパルス 2 个）。真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出；2.1 本身仍然被 MMD 按版本拒绝（这份样机就是那个负例）。"],
+      "sha256": "f7c324189a9aeb5980b4fb2e1dbcb2efc579505ca824978994d5010de48aa9c9"
+    },
+    {
+      "path": "assets/fixtures/pmx21-soft-body.vmd",
+      "kind": "vmd",
+      "purpose": "合法的 PMX 2.1：软体段 + Flip/Impulse 形态 + 2 个追加 UV；票 03 读到软体必须发明确警告",
+      "serves": "03,06",
+      "counts": {"bone_keys": 2, "morph_keys": 1, "camera_keys": 3, "ik_keys": 2},
+      "key_frames": {"bone": [0, 30], "morph": [10], "camera": [0, 15, 30], "ik": [0, 30]},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone", "morph", "camera", "ik"],
+      "measures": "none",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）",
+        "frozen_sha256": "edfbb15d7b3636e02efadaaaab9e2f2c9267dcf1afabf29e4f62128bc60d5e7d"
+      },
+      "notes": ["票 02c：表情 表示枠的元素数补成 == 形态数（フリップ / インパルス 2 个）。真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出；2.1 本身仍然被 MMD 按版本拒绝（这份样机就是那个负例）。"],
+      "sha256": "b9463a2d65331b552499bf33af526469c046015dda9ce285f7329c44e21e0a90"
+    },
+    {
+      "path": "assets/fixtures/append-translate.pmx",
+      "kind": "pmx",
+      "purpose": "移動付与（平移付与）语义：付与親 有**逐帧 VMD 平移**（每帧 +0.3 X）、付与子 完全没有键；付与率 1.0 / 0.5 各一根，另加一根无付与标记的对照骨；判定「父骨的动画平移是否被传给付与子」",
+      "serves": "C3",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 5, "morphs": 1, "frames": 2, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "notes": ["★ 判什么：付与子1（率 1.0）与 付与子2（率 0.5）的**世界平移**。MMD 若把付与親的动画平移传下去，子1 会与付与親同步位移、子2 走一半；若只传「骨骼形态带来的变化」（= 我们现在 apply_append 的实现），三根无键的骨全程不动 ⇒ 两种口径零位移、可直接分辨。", "变量隔离：子1/子2 只开 移動付与（0x0200）、**不开** 回転付与（0x0100），付与親的旋转全程为单位四元数；因此观测到的位移只能来自平移付与。対照 骨与子1 左右对称但没有付与标记，是**样机内部负控**（必须全程不动）。", "动作是逐帧稠密键（0..30，每帧 +0.3 X）⇒ 插值不参与求值，saba 在这份动作上仍是有效 oracle（plan §17 的有效条件）。本样机**不含**刚体/关节。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "cda86219d76119d9a7edeb4af87a78f0afae4892727f85592e169c3b344c648e"
+    },
+    {
+      "path": "assets/fixtures/append-translate.vmd",
+      "kind": "vmd",
+      "purpose": "移動付与（平移付与）语义：付与親 有**逐帧 VMD 平移**（每帧 +0.3 X）、付与子 完全没有键；付与率 1.0 / 0.5 各一根，另加一根无付与标记的对照骨；判定「父骨的动画平移是否被传给付与子」",
+      "serves": "C3",
+      "counts": {"bone_keys": 31, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "notes": ["★ 判什么：付与子1（率 1.0）与 付与子2（率 0.5）的**世界平移**。MMD 若把付与親的动画平移传下去，子1 会与付与親同步位移、子2 走一半；若只传「骨骼形态带来的变化」（= 我们现在 apply_append 的实现），三根无键的骨全程不动 ⇒ 两种口径零位移、可直接分辨。", "变量隔离：子1/子2 只开 移動付与（0x0200）、**不开** 回転付与（0x0100），付与親的旋转全程为单位四元数；因此观测到的位移只能来自平移付与。対照 骨与子1 左右对称但没有付与标记，是**样机内部负控**（必须全程不动）。", "动作是逐帧稠密键（0..30，每帧 +0.3 X）⇒ 插值不参与求值，saba 在这份动作上仍是有效 oracle（plan §17 的有效条件）。本样机**不含**刚体/关节。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "c32657511611a90af3601919c0e11dc10641dafe4362fa74d5e4a8e1096ff303"
+    },
+    {
+      "path": "assets/fixtures/ik-toggle-on.vmd",
+      "kind": "vmd",
+      "purpose": "IK 开关轨对照（全程 enabled=1，带 3 键相机段（历史负例））：与另一份的唯一差别是 IK 段，其余键逐字节相同；共用 single-leg-ik.pmx。本份的待测通道声明在 manifest 的 measures 字段（ik），段清单在 tracks 字段。",
+      "serves": "16",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 3},
+      "key_frames": {"bone": [0, 30], "morph": [], "camera": [0, 15, 30], "ik": [0, 15, 30]},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone", "camera", "ik"],
+      "measures": "ik",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它",
+        "frozen_sha256": "ef6ca6894900d423e8610425ba199b57cd3df2edf1965d4976136c517f2cb90a"
+      },
+      "notes": ["★ 判什么：与 ik-toggle-off.vmd **唯一差别是 IK 段**（其余键逐字节相同，用例逐字节比过前缀与 light/shadow/ik 后缀）。脚链的世界矩阵在帧 0..14 / 帧 30（我们写着关）里是否仍在变化，就是「MMD 到底理不理这个轨」的直接判据。", "★ 本份**带相机段**（cams=3），字节冻结。plan §21.4 实测：非空相机段让真实 MMD 读不到它后面的段 ⇒ 本份的 IK 段在 MMD 里**没被读到**，「MMD 照解 IK」因此**不能**当作「MMD 忽略 IK 轨」的证据。要判 IK 轨是否有效，必须用 ik-toggle-on-nocam.vmd / ik-toggle-off-nocam.vmd（与它除相机段外逐字节相同）。", "共用 single-leg-ik.pmx（has_pmx=false，所以本仓库里没有同名 PMX）。IK 段 3 帧（0/15/30）全部写成 enabled=1 ⇒ 「全程」而不是原来的 0/1/0。", "通道纪律（plan §21.4 第 8 条）：本份 measures=ik；污染已在 manifest 的 pollution 字段里记账（只有历史负例能这么写，用例把允许写它的文件钉死在清单上）。"],
+      "sha256": "c6add969b8d654049c6a896bc9aab0b086eff0bd68b9198deb7442d5424f56a8"
+    },
+    {
+      "path": "assets/fixtures/ik-toggle-off.vmd",
+      "kind": "vmd",
+      "purpose": "IK 开关轨对照（全程 enabled=0，带 3 键相机段（历史负例））：与另一份的唯一差别是 IK 段，其余键逐字节相同；共用 single-leg-ik.pmx。本份的待测通道声明在 manifest 的 measures 字段（ik），段清单在 tracks 字段。",
+      "serves": "16",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 3, "ik_keys": 3},
+      "key_frames": {"bone": [0, 30], "morph": [], "camera": [0, 15, 30], "ik": [0, 15, 30]},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone", "camera", "ik"],
+      "measures": "ik",
+      "pollution": {
+        "note": "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造（清单见 assets/fixtures/README.md）；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它",
+        "frozen_sha256": "1c531c5b612d98ebd193f1a3800d73408a62d9bd3642090c7e25d7337d957799"
+      },
+      "notes": ["★ 判什么：与 ik-toggle-on.vmd **唯一差别是 IK 段**（其余键逐字节相同，用例逐字节比过前缀与 light/shadow/ik 后缀）。脚链的世界矩阵在帧 0..14 / 帧 30（我们写着关）里是否仍在变化，就是「MMD 到底理不理这个轨」的直接判据。", "★ 本份**带相机段**（cams=3），字节冻结。plan §21.4 实测：非空相机段让真实 MMD 读不到它后面的段 ⇒ 本份的 IK 段在 MMD 里**没被读到**，「MMD 照解 IK」因此**不能**当作「MMD 忽略 IK 轨」的证据。要判 IK 轨是否有效，必须用 ik-toggle-on-nocam.vmd / ik-toggle-off-nocam.vmd（与它除相机段外逐字节相同）。", "共用 single-leg-ik.pmx（has_pmx=false，所以本仓库里没有同名 PMX）。IK 段 3 帧（0/15/30）全部写成 enabled=0 ⇒ 「全程」而不是原来的 0/1/0。", "通道纪律（plan §21.4 第 8 条）：本份 measures=ik；污染已在 manifest 的 pollution 字段里记账（只有历史负例能这么写，用例把允许写它的文件钉死在清单上）。"],
+      "sha256": "807ca9a3ae0d770882c7f20cb5c508fc7060d30c6c64b427eaee8c5edf08fbf9"
+    },
+    {
+      "path": "assets/fixtures/deform-after-physics.pmx",
+      "kind": "pmx",
+      "purpose": "物理後変形（0x1000）的两遍次序：一根开标记、一根不开（否则完全相同）的骨各被一个模式 2 刚体驱动，各带一根会形变的下游骨与顶点；判「MMD 在第二遍怎么处理这两根骨」",
+      "serves": "C5",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 5, "morphs": 1, "frames": 2, "rigid_bodies": 3, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "notes": ["★ 判什么：物理親あり / 下游あり 与 物理親なし / 下游なし 的**世界矩阵逐帧差**。两根父骨除 0x1000 以外逐字段相同、刚体参数相同、动作相同，所以差值只能归因于「物理後変形」这个标记。", "为什么是模式 2（不是模式 1）：模式 2 = 物理演算 + ボーン位置合わせ，它每帧都要用**骨骼的姿态**去对齐刚体 —— 「物理後変形」正是在第一遍里**不算**这根骨自己的局部变换，所以两遍次序的差别必然从模式 2 的这条对齐路径上漏出来。动作给两根父骨逐帧 +0.04 X（0..1.2），对齐效果足够大。", "写侧不需要任何扩展：0x1000 是 flags 里的一个位，src/io/pmx_file.cpp 的 put_bone 无条件写 u16 flags（见票 C5 的记账）。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "e0cf0bb7338176589567322d8dd8af1c05963a98ba4681057ba5bcbe5c11da27"
+    },
+    {
+      "path": "assets/fixtures/deform-after-physics.vmd",
+      "kind": "vmd",
+      "purpose": "物理後変形（0x1000）的两遍次序：一根开标记、一根不开（否则完全相同）的骨各被一个模式 2 刚体驱动，各带一根会形变的下游骨与顶点；判「MMD 在第二遍怎么处理这两根骨」",
+      "serves": "C5",
+      "counts": {"bone_keys": 124, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "notes": ["★ 判什么：物理親あり / 下游あり 与 物理親なし / 下游なし 的**世界矩阵逐帧差**。两根父骨除 0x1000 以外逐字段相同、刚体参数相同、动作相同，所以差值只能归因于「物理後変形」这个标记。", "为什么是模式 2（不是模式 1）：模式 2 = 物理演算 + ボーン位置合わせ，它每帧都要用**骨骼的姿态**去对齐刚体 —— 「物理後変形」正是在第一遍里**不算**这根骨自己的局部变换，所以两遍次序的差别必然从模式 2 的这条对齐路径上漏出来。动作给两根父骨逐帧 +0.04 X（0..1.2），对齐效果足够大。", "写侧不需要任何扩展：0x1000 是 flags 里的一个位，src/io/pmx_file.cpp 的 put_bone 无条件写 u16 flags（见票 C5 的记账）。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "39c1739b32c77cc5badfdc8ce56a0fd1461139db5e98eb7fda040ab66ee3a308"
+    },
+    {
+      "path": "assets/fixtures/sdef-skin.pmx",
+      "kind": "pmx",
+      "purpose": "含 SDEF 顶点的两骨手肘：顶点 21 = BDEF2(0.5/0.5)、顶点 22 = SDEF(0.5/0.5)，两者静置位置/骨/权重完全相同；动作把 肘 从 0° 逐帧转到 120°，判「MMD 的 SDEF 与 BDEF2 差多少」",
+      "serves": "14",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 3, "morphs": 1, "frames": 2, "rigid_bodies": 0, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "notes": ["★ 判什么：顶点 21（BDEF2 0.5/0.5）与顶点 22（SDEF 0.5/0.5）的**逐帧世界坐标差**。两个顶点除蒙皮类型与 C/R0/R1 外逐字段相同（同静置位置 (0.35,1,0)、同骨 (1,2)、同权重 0.5/0.5），所以差值就是 SDEF 补正在 MMD 里的实际大小。", "C/R0/R1 取值：C = 肘 的静置原点 (0.5,1,0)；R0 = R1 = 顶点静置位置 (0.35,1,0)。理由见 fixture_specs.cpp 的 make_sdef_skin() 注释（照 saba 的 SDEF 公式与 mmd_tools 的导出取法）。", "为什么能触发差异：SDEF 与 BDEF2 只在「两根骨的相对旋转大」时分开，而动作把 肘 逐帧转 0°→120°（每帧 3°，41 个键，插值不参与）。顶点离关节只有 0.15~0.35，旋转 90° 时两条公式的差是同一个量级。", "★ 写侧扩展：为了造这份资产，src/io/pmx_file.cpp 的 put_vertex 新增了 SDEF 分支（此前 SDEF/QDEF 一律 fail）。QDEF 仍然拒绝。SDEF 的字节 = 2 个骨索引 + 权重 + C/R0/R1 各 f3，读回来由 probe.cpp 的 case 3 与 tools/pmx_strict_parser.py 双向核验。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "2e2feea9dbc4379468b4baf84f85f761d65af99098731486b9cb63d81a4bd09e"
+    },
+    {
+      "path": "assets/fixtures/sdef-skin.vmd",
+      "kind": "vmd",
+      "purpose": "含 SDEF 顶点的两骨手肘：顶点 21 = BDEF2(0.5/0.5)、顶点 22 = SDEF(0.5/0.5)，两者静置位置/骨/权重完全相同；动作把 肘 从 0° 逐帧转到 120°，判「MMD 的 SDEF 与 BDEF2 差多少」",
+      "serves": "14",
+      "counts": {"bone_keys": 41, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "notes": ["★ 判什么：顶点 21（BDEF2 0.5/0.5）与顶点 22（SDEF 0.5/0.5）的**逐帧世界坐标差**。两个顶点除蒙皮类型与 C/R0/R1 外逐字段相同（同静置位置 (0.35,1,0)、同骨 (1,2)、同权重 0.5/0.5），所以差值就是 SDEF 补正在 MMD 里的实际大小。", "C/R0/R1 取值：C = 肘 的静置原点 (0.5,1,0)；R0 = R1 = 顶点静置位置 (0.35,1,0)。理由见 fixture_specs.cpp 的 make_sdef_skin() 注释（照 saba 的 SDEF 公式与 mmd_tools 的导出取法）。", "为什么能触发差异：SDEF 与 BDEF2 只在「两根骨的相对旋转大」时分开，而动作把 肘 逐帧转 0°→120°（每帧 3°，41 个键，插值不参与）。顶点离关节只有 0.15~0.35，旋转 90° 时两条公式的差是同一个量级。", "★ 写侧扩展：为了造这份资产，src/io/pmx_file.cpp 的 put_vertex 新增了 SDEF 分支（此前 SDEF/QDEF 一律 fail）。QDEF 仍然拒绝。SDEF 的字节 = 2 个骨索引 + 权重 + C/R0/R1 各 f3，读回来由 probe.cpp 的 case 3 与 tools/pmx_strict_parser.py 双向核验。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "d8dcf289db147ac409010bdb942b1fee119efc1898e6b92c48499df28a4fb35e"
+    },
+    {
+      "path": "assets/fixtures/pendulum-tilt.pmx",
+      "kind": "pmx",
+      "purpose": "单摆（静置支点 + 摆臂初始水平 90°）：1 静态支点刚体 + 1 动态胶囊 + 1 个 P2P 关节；判「MMD 是否在这条 P2P 链上推进物理」",
+      "serves": "C5",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 4, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 1, "soft_bodies": 0},
+      "key_frames": {},
+      "notes": ["★ 判什么：棒 与 先端 的**逐帧世界旋转/位置**。摆臂初始离重力方向正好 90°、重力矩最大，所以只要 MMD 真的在推进这条链，前几帧就必须甩起来；若真值仍只有几度，就是「这条链在 MMD 里没被推进」的直接证据。", "与既有 single-joint-pendulum 的两点差别（就是缺口 5 要分离的变量）：① 支点**静置**（旧样机的动作在平移+旋转支点，把「锚点在动」与「摆没摆起来」混在一起）；② 初始角从 45° 改成 90°（水平），让重力矩取到最大。", "动作只有帧 0 的两个单位键（支点 + 棒）⇒ 全程常量、插值不参与；支点全程静置是本样机的前提。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "f4d66facab52da7d0c1d9f91e7e00a83d8f67b54abac87b5a24ab5b3bb6dbdaa"
+    },
+    {
+      "path": "assets/fixtures/pendulum-tilt.vmd",
+      "kind": "vmd",
+      "purpose": "单摆（静置支点 + 摆臂初始水平 90°）：1 静态支点刚体 + 1 动态胶囊 + 1 个 P2P 关节；判「MMD 是否在这条 P2P 链上推进物理」",
+      "serves": "C5",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0, 0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "notes": ["★ 判什么：棒 与 先端 的**逐帧世界旋转/位置**。摆臂初始离重力方向正好 90°、重力矩最大，所以只要 MMD 真的在推进这条链，前几帧就必须甩起来；若真值仍只有几度，就是「这条链在 MMD 里没被推进」的直接证据。", "与既有 single-joint-pendulum 的两点差别（就是缺口 5 要分离的变量）：① 支点**静置**（旧样机的动作在平移+旋转支点，把「锚点在动」与「摆没摆起来」混在一起）；② 初始角从 45° 改成 90°（水平），让重力矩取到最大。", "动作只有帧 0 的两个单位键（支点 + 棒）⇒ 全程常量、插值不参与；支点全程静置是本样机的前提。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "3c7c89eb9f0f5f480fd979a91c6da66adec005bb3a74b8ea3c4ec1c9e0c550f5"
+    },
+    {
+      "path": "assets/fixtures/pendulum-free.pmx",
+      "kind": "pmx",
+      "purpose": "单摆的负控（**去掉 P2P 关节**，只有刚体）：与 pendulum-tilt 除关节数（1 -> 0）外完全相同；判「MMD 在这个模型上到底有没有推进物理」",
+      "serves": "C5",
+      "counts": {"vertices": 24, "indices": 72, "materials": 1, "bones": 4, "morphs": 1, "frames": 2, "rigid_bodies": 2, "joints": 0, "soft_bodies": 0},
+      "key_frames": {},
+      "notes": ["★ 判什么：棒的动态胶囊**没有任何约束**，所以只要 MMD 在推进物理，它必须下落（y 显著下降）。这一份把「物理根本没跑」与「关节/锚点/限位/阻尼语义不同」分开：若 free 会掉而 tilt 不甩 ⇒ 物理在跑，问题在 P2P 语义；若 free 也不掉 ⇒ MMD 在这个模型上没推进物理。", "与 pendulum-tilt 的唯一差别：joints 为空（1 -> 0）。骨/刚体/顶点/形态/动作逐字段相同。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "3d3e430a801d2749963c0986ac328a3352e7f218dfb23feb73e53802eb1780c1"
+    },
+    {
+      "path": "assets/fixtures/pendulum-free.vmd",
+      "kind": "vmd",
+      "purpose": "单摆的负控（**去掉 P2P 关节**，只有刚体）：与 pendulum-tilt 除关节数（1 -> 0）外完全相同；判「MMD 在这个模型上到底有没有推进物理」",
+      "serves": "C5",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 0, "ik_keys": 0},
+      "key_frames": {"bone": [0, 0], "morph": [], "camera": [], "ik": []},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone"],
+      "measures": "none",
+      "pollution": "",
+      "notes": ["★ 判什么：棒的动态胶囊**没有任何约束**，所以只要 MMD 在推进物理，它必须下落（y 显著下降）。这一份把「物理根本没跑」与「关节/锚点/限位/阻尼语义不同」分开：若 free 会掉而 tilt 不甩 ⇒ 物理在跑，问题在 P2P 语义；若 free 也不掉 ⇒ MMD 在这个模型上没推进物理。", "与 pendulum-tilt 的唯一差别：joints 为空（1 -> 0）。骨/刚体/顶点/形态/动作逐字段相同。", "票 02c：补了 1 个顶点形态 \"テスト押上\"（顶点 0 沿 +Y 抬 0.05、顶点 5 沿 -Y 压 0.05）与一个 表情 表示枠（元素数 == 形态数）。原因：真实 MMD 9.32 对「0 形态 + 只有 Root 一个表示枠」的模型会在模型信息对话框之后挂住几秒然后退出（真实 MMD 实测；mmd_tools 4.5.14 独立导出的同形状文件一样崩）。这是模型内容完整性问题，不是编码问题。"],
+      "sha256": "3c7c89eb9f0f5f480fd979a91c6da66adec005bb3a74b8ea3c4ec1c9e0c550f5"
+    },
+    {
+      "path": "assets/fixtures/ik-toggle-on-nocam.vmd",
+      "kind": "vmd",
+      "purpose": "IK 开关轨对照（全程 enabled=1，**不带相机段**（cams=0））：与另一份的唯一差别是 IK 段，其余键逐字节相同；共用 single-leg-ik.pmx。本份的待测通道声明在 manifest 的 measures 字段（ik），段清单在 tracks 字段。",
+      "serves": "16,24",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 0, "ik_keys": 3},
+      "key_frames": {"bone": [0, 30], "morph": [], "camera": [], "ik": [0, 15, 30]},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone", "ik"],
+      "measures": "ik",
+      "pollution": "",
+      "notes": ["★ 判什么：与 ik-toggle-off.vmd **唯一差别是 IK 段**（除相机段外其余键逐字节相同，用例逐字节比过前缀与 light/shadow/ik 后缀）。脚链的世界矩阵在帧 0..14 / 帧 30（我们写着关）里是否仍在变化，就是「MMD 到底理不理这个轨」的直接判据。", "★ 本份**不带相机段**（cams=0）：IK 段之前没有任何非必需段 ⇒ MMD 读得到它。这是「IK 开关轨在真实 MMD 里到底算不算数」的**干净单变量对照** —— 与 ik-toggle-off.vmd 的差别**只有**那 3 键相机段（用例逐字节验证）。", "共用 single-leg-ik.pmx（has_pmx=false，所以本仓库里没有同名 PMX）。IK 段 3 帧（0/15/30）全部写成 enabled=1 ⇒ 「全程」而不是原来的 0/1/0。", "通道纪律（plan §21.4 第 8 条）：本份 measures=ik；它前面没有别的非必需段 —— 生成器与 tests/test_fixture_channel_discipline.py 都会断言这一条。"],
+      "sha256": "996e163ece356f12e553fe6303ce300c3ac7fd267ae63328a1dda7c3270b3a5c"
+    },
+    {
+      "path": "assets/fixtures/ik-toggle-off-nocam.vmd",
+      "kind": "vmd",
+      "purpose": "IK 开关轨对照（全程 enabled=0，**不带相机段**（cams=0））：与另一份的唯一差别是 IK 段，其余键逐字节相同；共用 single-leg-ik.pmx。本份的待测通道声明在 manifest 的 measures 字段（ik），段清单在 tracks 字段。",
+      "serves": "16,24",
+      "counts": {"bone_keys": 2, "morph_keys": 0, "camera_keys": 0, "ik_keys": 3},
+      "key_frames": {"bone": [0, 30], "morph": [], "camera": [], "ik": [0, 15, 30]},
+      "vmd_kind": "model_motion",
+      "tracks": ["bone", "ik"],
+      "measures": "ik",
+      "pollution": "",
+      "notes": ["★ 判什么：与 ik-toggle-on.vmd **唯一差别是 IK 段**（除相机段外其余键逐字节相同，用例逐字节比过前缀与 light/shadow/ik 后缀）。脚链的世界矩阵在帧 0..14 / 帧 30（我们写着关）里是否仍在变化，就是「MMD 到底理不理这个轨」的直接判据。", "★ 本份**不带相机段**（cams=0）：IK 段之前没有任何非必需段 ⇒ MMD 读得到它。这是「IK 开关轨在真实 MMD 里到底算不算数」的**干净单变量对照** —— 与 ik-toggle-on.vmd 的差别**只有**那 3 键相机段（用例逐字节验证）。", "共用 single-leg-ik.pmx（has_pmx=false，所以本仓库里没有同名 PMX）。IK 段 3 帧（0/15/30）全部写成 enabled=0 ⇒ 「全程」而不是原来的 0/1/0。", "通道纪律（plan §21.4 第 8 条）：本份 measures=ik；它前面没有别的非必需段 —— 生成器与 tests/test_fixture_channel_discipline.py 都会断言这一条。"],
+      "sha256": "aabae791aaf44fdc0e8ef2e80a8670988ac76c6f7ac801a3872ecda81707d4ea"
+    },
+    {
+      "path": "assets/fixtures/camera-only.vmd",
+      "kind": "vmd",
+      "purpose": "相机动作（**合法的相机段用法**）：只含相机段 —— 骨键/形态键/IK 段全为空，camera_keys 3 键（帧 0/15/30、非默认距离 -40 与视野角 45、6 条插值曲线不全是默认值）；模型动作**绝不**再带相机帧（见 VmdKind / vmd_class_problem）",
+      "serves": "03,24",
+      "counts": {"bone_keys": 0, "morph_keys": 0, "camera_keys": 3, "ik_keys": 0},
+      "key_frames": {"bone": [], "morph": [], "camera": [0, 15, 30], "ik": []},
+      "vmd_kind": "camera_motion",
+      "tracks": ["camera"],
+      "measures": "camera",
+      "pollution": "",
+      "notes": ["★ 为什么单独一份：MMD 里相机动作与模型动作是两个文件 —— 「模型动作加相机帧无论如何都不合理」；而且 plan §21.4 的实测证据显示：非空相机段会让 MMD 读不到它后面的段。所以相机段只能按约定单独成文件。", "★ 本份是 measures=camera 的**干净通道**：相机段之前没有任何非空非必需段，之后也没有任何段。用例断言：相机动作里不许有骨/形态/IK 段，模型动作里不许有相机/光照段；违反就没法生成（除非登记为已知违规）。", "相机键沿用旧样机那 3 条（distance=-40 非默认、fov=45 非默认、6 条曲线不全是默认值）⇒ 读侧可以在**合法文件**上做逐字段断言，不必再去读那些已知违规的模型动作。"],
+      "sha256": "d74d883335fe139cb2c58ce2c194bf05c39540b2dbe78d1677f4f9f2bec2bed7"
+    }
+  ],
+  "malformed": [
+    {
+      "path": "assets/fixtures/malformed/truncated-bone.pmx",
+      "purpose": "截断的 PMX：在骨骼段中间断掉，解析器必须报出「需要 N 字节但只剩 M」",
+      "expected": "parse-error",
+      "observed": "at byte 1577 (bones[0].name_en): needs 8 bytes but only 0 of 1577 remain (truncated?)"
+    },
+    {
+      "path": "assets/fixtures/malformed/bad-bone-ref.pmx",
+      "purpose": "骨骼索引越界的 PMX：刚体指向不存在的骨骼，结构合法但语义非法",
+      "expected": "semantic-problem",
+      "observed": "rigid_bodies[0].bone_index 200 is out of range (bone count 2)"
+    },
+    {
+      "path": "assets/fixtures/malformed/width-mismatch.pmx",
+      "purpose": "头部声明与字段宽度不一致的 PMX：material_index_size 改成 4，而软体段的材质索引只有 1 字节",
+      "expected": "parse-error",
+      "observed": "at byte 2943 (soft_bodies[0].pin_vertex): needs 2 bytes but only 1 of 2944 remain (truncated?)"
+    },
+    {
+      "path": "assets/fixtures/malformed/old-soft-body-width-bug.pmx",
+      "purpose": "票 02 修复前的缺陷形状：头部声明 material_index 1 字节、实际写了 4 字节（回归锁）",
+      "expected": "parse-error",
+      "observed": "at byte 2926 (soft_bodies[0].anchor_count): unreasonable"
+    },
+    {
+      "path": "assets/fixtures/malformed/bad-vmd-counts.vmd",
+      "purpose": "帧数与实际字节不符的 VMD：骨骼键数写成 10，实际只有 4 键的数据",
+      "expected": "parse-error",
+      "observed": "at byte 517 (bone_keys[4].position): needs 4 bytes but only 1 of 518 remain (truncated?)"
+    }
+  ]
+}

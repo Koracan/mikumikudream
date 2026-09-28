@@ -1,0 +1,98 @@
+// 动作采样（票 04）：把「动作」（时间轴上按骨骼名/形态名索引的关键帧）在某一整数帧上求成
+// 动画用的骨骼 TRS 与形态权重。
+//
+// 语义来源（剥掉 saba 的 InvZ 镜像后照搬语义，见 plan §10）：
+//   * 骨键的 4 组 8 位量化插值曲线（x1,y1,x2,y2）：x 用二分反解（`FindBezierX`，容差 1e-5），
+//     再取 y；平移三轴各一条曲线，旋转一条（作用在 slerp 参数上）。**不在读入时采样**——采样是求值的事
+//     （core/scene.h 的 InterpolationCurve 注释）。
+//   * **插值曲线的归属（票 18）**：64 字节插值块里的 4 条曲线（X/Y/Z 平移 + 旋转）描述的是一段**区间**的形状，
+//     而这段区间的曲线来自**右端点（目标键，帧号最小的 > 目标帧 的那个键）**，不是左端点。
+//     证据（三条独立）：
+//       (a) 真实 MMD 的逐帧 oracle（hutao.pmx + tok.vmd，MMD v9.32 + MMDBridge 1.2.4）：把 右ひじ 的逐帧
+//           世界矩阵反解成局部旋转后，用「右键曲线 + slerp」复现的最大误差 **0.0201°**（均值 0.0022°），
+//           而「左键曲线 + slerp」是 78.49° / 均值 7.83°；右腕 48.59° -> 0.0113°、上半身3 0.88° -> 0.0056°。
+//           世界平移同样：右ひじ 子树 42 骨 x 121 帧，左键中位 3.25 / 最大 4.85 -> 右键中位 0.042 / 最大 0.058；
+//           连 センター 都是 0.727 -> 0.0003。所以**平移三条曲线也一并归属右键**。
+//       (b) mmd_tools core/vmd/importer.py：for k, ... in zip(keyFrames, ...) 里
+//           interp = k.interp; __setInterpolation(interp[idx:idx+16:4], prev_kp, kp) —— 用**当前（目标）键**
+//           的插值去设置 prev -> curr 这一段的把手。
+//       (c) mmd_tools 同一处的注释：MMD 内部就是 "Quaternion + Slerp"（Blender 只支持 Quaternion+Nlerp
+//           或 Euler+Slerp，所以 mmd_tools 才退而用 Nlerp）。这与 (a) 的 slerp 侧吻合。
+//     **与票 10 的区别**：票 10 修的是 64 字节块内部的**布局**（通道 c 的四个参数在 16c+{0,4,8,12}）；
+//     票 18 修的是**用哪个键的那条曲线**。两条都要对。
+//   * 键的定位：取「帧号 <= 目标帧」里**帧号最大**的键做左端点，与「帧号最小的 > 目标帧 的键」插值；
+//     目标帧早于全部键时用帧号最小的键、晚于全部键时用左端点的值（常数外推，同 saba 的 FindBoundKey）。
+//     **不假定文件里的键按帧号升序**（票 12）：真实 tok.vmd 的 `右ひじ` 在文件里是 …61, 74, 69, 87…，
+//     按文件顺序扫会在 74 处提前停下。轨道本来就升序时这一条与「扫到第一个 frame > 目标帧 就停」逐位等价。
+//     目前读侧（nanoem 的 qsort）已经给升序，这里是防御性的：取样不依赖读侧的排序。
+//   * 形态键是线性插值（VMD 的形态键没有曲线）。
+//   * IK 开关键取「帧号 <= 目标帧」的最后一个键，早于第一个键时用第一个键的值。
+//
+// 骨名匹配**只按模型里的原名（Bone::name）**：VMD 是 CP932 的 15 字节定长名字，长骨名会被截断而匹配不上，
+// 那是真实语义（票 02 的样机专门覆盖这个边界），本模块**不做**英语名回退。
+#pragma once
+
+#include "core/scene.h"
+#include "eval/math.h"
+
+#include <cstddef>
+#include <vector>
+
+namespace mmdm {
+
+// VMD 的贝塞尔：控制点用 127 量化。
+float vmd_bezier_eval_x(const InterpolationCurve& curve, float t);
+float vmd_bezier_eval_y(const InterpolationCurve& curve, float t);
+float vmd_bezier_find_x(const InterpolationCurve& curve, float time);
+// 给定键区间内的归一化时间 time ∈ [0,1]，返回曲线上的 y（线性曲线时 y == time）。
+float vmd_bezier_eval(const InterpolationCurve& curve, float time);
+
+struct SampledBoneMotion {
+    bool has_keys = false;
+    Vec3 translate;   // 动画平移（VMD 原值，MMD 坐标与单位）
+    Quat rotate;      // 动画旋转（VMD 原值）
+};
+
+struct SampledMotion {
+    std::vector<SampledBoneMotion> bones;   // 与 skeleton.bones 对齐
+    std::vector<float> morph_weights;       // 与 model.morphs 对齐，默认 0
+    std::vector<char> ik_enabled;           // 与 skeleton.bones 对齐，默认 1
+
+    void resize(const ModelInstance& model) {
+        bones.assign(model.skeleton.bones.size(), SampledBoneMotion{});
+        morph_weights.assign(model.morphs.size(), 0.0f);
+        ik_enabled.assign(model.skeleton.bones.size(), 1);
+    }
+};
+
+// 动作轨道的归属统计（写进日志：有多少轨道其实没作用于本模型）。
+struct MotionMatchStats {
+    std::size_t bone_tracks = 0;
+    std::size_t bone_tracks_unmatched = 0;
+    std::size_t ik_tracks = 0;
+    std::size_t ik_tracks_unmatched = 0;
+    std::size_t morph_tracks = 0;
+    std::size_t morph_tracks_unmatched = 0;
+    std::size_t driven_bones = 0;   // 真正会被动画键驱动的骨骼数
+};
+
+// 把「动作」预先解析成「哪条轨道作用于哪根骨 / 哪个形态」，避免逐帧按名线性查找。
+class MotionSampler {
+public:
+    explicit MotionSampler(const ModelInstance& model);
+
+    void sample(FrameIndex frame, SampledMotion& out) const;
+
+    const MotionMatchStats& stats() const { return stats_; }
+    const ModelInstance& model() const { return model_; }
+
+private:
+    const ModelInstance& model_;
+    // 与 model_.motion.*_tracks 对齐；-1 = 本模型没有这个名字（轨道保留但作用于空气）。
+    std::vector<int> bone_track_bone_;
+    std::vector<int> morph_track_morph_;
+    std::vector<int> ik_track_bone_;
+    MotionMatchStats stats_;
+};
+
+}  // namespace mmdm

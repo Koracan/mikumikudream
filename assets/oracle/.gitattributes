@@ -1,0 +1,5 @@
+# oracle 资产是逐字节记账的（README 与 provenance.json 里有 sha256），
+# core.autocrlf=true 会「帮忙」把 LF 换成 CRLF，那样对账就全错 —— 强制原样入库。
+*.jsonl -text
+*.json  -text
+*.md    -text

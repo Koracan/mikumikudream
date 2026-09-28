@@ -1,0 +1,322 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""票 13 / 票 19 共用的 **oracle 记账核对**工具（不是测试模块，run_all 只收集 test_*.py）。
+
+### 为什么要有这个模块
+
+原来两个用例各自钉了一个「样机集合摘要」常量（`MANIFEST_SHA256 = "4bda8ad7…"`）。
+**那个断言钉错了对象**：它钉的是「样机集合永不增长」，而它真正想表达的是
+「已入库的 provenance 钉住了仓库里**真实存在**的那些样机文件」。两者在「加了一份新样机」时
+行为完全相反：前者会**假红**（采集资源那批把 manifest 从 15 条加到 27 条、既有样机
+一个字节都没变，两条用例却都红了），后者应当继续绿。
+
+所以断言改成 —— **逐条 provenance 记录**断言：
+  * 它的 `path` 指向的文件在 `assets/fixtures/` 里**存在**（按 basename 解析：provenance 里
+    记的是采集当时机器上的绝对路径，换 worktree / 换机器后只有 basename 是稳定的）；
+  * 它的 `sha256` **等于那个文件的真实 sha256**。
+`assets/fixtures/manifest.json` 只当**诊断量**打印（`fixture_census` / `census_message`），
+**不作为失败条件**：样机集合变了本身不是失败。
+
+### 环境变量
+
+`MMDM_ORACLE_FIXTURES_DIR`：换掉「样机根」，**只用于验证**（例如在还没并到新样机的分支上
+复现/验证「manifest 变大」这一情形）。CI 与日常运行都不设它。
+"""
+import glob
+import hashlib
+import json
+import os
+import shutil
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+DEFAULT_ORACLE_DIR = os.path.join(ROOT, "assets", "oracle")
+DEFAULT_FIXTURES_DIR = os.path.join(ROOT, "assets", "fixtures")
+
+_KINDS = ("model", "motion", "models", "motions")
+SAMPLE_SUFFIXES = (".pmx", ".vmd")
+
+# ★ provenance 的两代形状（**只有一条版本轴：schema 字符串**）★
+#   * "/1" = 12 份**已入库的历史记账** + 合成对照：没有 switches / vertex_stream 这两个块；
+#   * "/2" = 采集器 scripts/mmd_oracle_collect.py 现在写的形状：多了这两个块。
+# 读侧**必须同时接受**两代；/1 的开关值与顶点流事实一律记成 UNKNOWN（**未知**）——
+# **不许**用 None 冒充（None 在 /2 里的意思是「采集时配置里确实没声明这个开关」）。
+PROVENANCE_SCHEMA_V1 = "mmdm.oracle.provenance/1"
+PROVENANCE_SCHEMA_V2 = "mmdm.oracle.provenance/2"
+PROVENANCE_SCHEMAS = (PROVENANCE_SCHEMA_V1, PROVENANCE_SCHEMA_V2)
+SWITCH_KEYS = ("physics_enabled", "morph_weights", "ik_tracks")
+
+
+class _UnknownSwitch(object):
+    """**未知**哨兵（/1 的历史文件根本没记过开关值）。只在读侧产生，不会出现在 JSON 里。
+
+    与 None 的差别是这条纪律的全部要点：
+      * None（/2 里）= 「采集时配置里**确实没声明**」；
+      * UNKNOWN      = 「这份文件**没记**，当时是什么状态**不知道**」。
+    """
+
+    __slots__ = ()
+
+    def __repr__(self):
+        return "UNKNOWN"
+
+    def __bool__(self):
+        return False
+
+
+UNKNOWN = _UnknownSwitch()
+
+
+def provenance_schema(provenance):
+    """provenance 的形状版本字符串（可能不在 PROVENANCE_SCHEMAS 里 —— 由调用方判）。"""
+    return provenance.get("schema") if isinstance(provenance, dict) else None
+
+
+def provenance_switches(provenance):
+    """开关值 -> {physics_enabled, morph_weights, ik_tracks}；**不知道**的键是 UNKNOWN。
+
+    * /1（历史文件）或根本没有 switches 块 ⇒ 三个键全是 UNKNOWN；
+    * /2 ⇒ 逐键取值；值原样返回（采集器只原样抄，读侧不改写）。
+    """
+    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:
+        return dict.fromkeys(SWITCH_KEYS, UNKNOWN)
+    raw = provenance.get("switches")
+    if not isinstance(raw, dict):
+        return dict.fromkeys(SWITCH_KEYS, UNKNOWN)
+    return {key: raw.get(key, UNKNOWN) for key in SWITCH_KEYS}
+
+
+def provenance_vertex_stream(provenance):
+    """顶点流的相位/首帧事实。
+
+    * /1 ⇒ UNKNOWN（那份文件没记过这条；**也别去猜**）；
+    * /2 且本次没采顶点 ⇒ None（= 本次**没有**顶点流，这是合法状态，不是未知）；
+    * /2 且采了顶点 ⇒ 那个 dict（lags_bone_stream_by_frames / first_sample_is_garbage /
+      first_sample_frame / note）。
+    """
+    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:
+        return UNKNOWN
+    return provenance.get("vertex_stream")
+
+
+def oracle_dir():
+    """仓库内 oracle 资产根。"""
+    return DEFAULT_ORACLE_DIR
+
+
+def fixtures_dir():
+    """样机根；可用 MMDM_ORACLE_FIXTURES_DIR 覆盖（**只为验证用**）。"""
+    override = os.environ.get("MMDM_ORACLE_FIXTURES_DIR")
+    return os.path.abspath(override) if override else DEFAULT_FIXTURES_DIR
+
+
+def sha256_of(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def load_json(path):
+    with open(path, "r", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def iter_provenance_files(root=None):
+    """`assets/oracle/<样机或运行>/provenance.json`（真值记账；**不含**根下的模板）。"""
+    return sorted(glob.glob(os.path.join(root or oracle_dir(), "*", "provenance.json")))
+
+
+def iter_other_provenance_files(root=None):
+    """根下的 `provenance*.json`（如 `provenance.template.json`）：只做**诊断**打印，不参与断言。"""
+    return sorted(path for path in glob.glob(os.path.join(root or oracle_dir(), "provenance*.json"))
+                  if os.path.isfile(path))
+
+
+def provenance_pins(provenance):
+    """把一份 provenance 里的 (kind, path, sha256) 记录抽出来（兼容 dict / list / 单条三种写法）。"""
+    records = []
+    for kind in _KINDS:
+        value = provenance.get(kind)
+        if value is None:
+            continue
+        if isinstance(value, dict):
+            entries = [value] if "path" in value else [item for _, item in sorted(value.items())]
+        elif isinstance(value, list):
+            entries = value
+        else:
+            continue
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            path, sha = entry.get("path"), entry.get("sha256")
+            if path or sha:
+                records.append((kind, path, sha))
+    return records
+
+
+def check_provenance_pins(provenance, fixtures_root=None, source="<in-memory>"):
+    """逐条断言「path 存在 + sha256 命中」。返回问题列表（空 = 通过）。"""
+    fixtures_root = fixtures_root or fixtures_dir()
+    problems = []
+    for kind, path, sha in provenance_pins(provenance):
+        label = "%s 的 %s" % (source, kind)
+        if not path or not sha:
+            problems.append("%s 记录不完整：path=%r sha256=%r" % (label, path, sha))
+            continue
+        name = os.path.basename(str(path).replace("\\", "/"))
+        target = os.path.join(fixtures_root, name)
+        if not os.path.exists(target):
+            problems.append("%s 指向 %s，但样机目录里没有 %s" % (label, path, name))
+            continue
+        actual = sha256_of(target)
+        if actual != sha:
+            problems.append("%s 的 sha256 不命中：provenance=%s 实际=%s（%s）" % (label, sha, actual, name))
+    return problems
+
+
+def check_provenance_schema(provenance, source="<in-memory>"):
+    """形状版本的门槛（读侧同时接受 /1 与 /2）。返回问题列表（空 = 通过）。
+
+    * /1：**合法的历史文件**（12 份入库记账 + 合成对照）。它们没记过开关值 ⇒ 读侧按 UNKNOWN 处理，
+      这里**不报问题**（不许因为"旧"就报红，更不许被悄悄升版 —— 见 check_all_provenances 的"恰好 /1"）。
+    * /2：新形状。switches **必填**（清单要求：没有 switches 块的 /2 文件 = 采集器没按纪律跑）；
+      vertex_stream 只在采了顶点时出现，所以这里只查 switches。
+    * 其它：不认识 ⇒ 报问题（别把未来版本当今天的数据读）。
+    """
+    schema = provenance_schema(provenance)
+    if schema == PROVENANCE_SCHEMA_V2:
+        problems = []
+        if not isinstance(provenance.get("switches"), dict):
+            problems.append("%s 是 /2 形状但**没有** switches 块：开关值记不下来，采集流程没按纪律跑" % source)
+        if provenance.get("vertices") is not None and provenance.get("vertex_stream") is None:
+            problems.append("%s 采了顶点却没有 vertex_stream 块：顶点流的相位/首帧事实没记下来" % source)
+        return problems
+    if schema == PROVENANCE_SCHEMA_V1:
+        return []
+    return ["%s 的 schema=%r 不认识（读侧只认 %s）" % (source, schema, " 与 ".join(PROVENANCE_SCHEMAS))]
+
+
+def check_all_provenances(oracle_root=None, fixtures_root=None):
+    """走遍所有**真值记账** provenance。返回 (问题列表, 检查过的记录数, 文件数)。
+
+    形状版本同时接受 /1 与 /2（见 check_provenance_schema）；逐条钉样机的那部分照旧。
+    """
+    oracle_root = oracle_root or oracle_dir()
+    fixtures_root = fixtures_root or fixtures_dir()
+    problems, checked, files = [], 0, 0
+    for path in iter_provenance_files(oracle_root):
+        provenance = load_json(path)
+        checked += len(provenance_pins(provenance))
+        files += 1
+        source = os.path.basename(os.path.dirname(path))
+        problems += check_provenance_schema(provenance, source=source)
+        problems += check_provenance_pins(provenance, fixtures_root, source=source)
+    return problems, checked, files
+
+
+def diagnostics_for_other_provenances(oracle_root=None, fixtures_root=None):
+    """根下模板之类的**诊断**行（不参与断言）。"""
+    lines = []
+    for path in iter_other_provenance_files(oracle_root):
+        provenance = load_json(path)
+        records = provenance_pins(provenance)
+        problems = check_provenance_pins(provenance, fixtures_root, source=os.path.basename(path))
+        lines.append("%s：%d 条记录，%s" % (os.path.basename(path), len(records),
+                                          "全部命中" if not problems else "；".join(problems)))
+    return lines
+
+
+def fixture_census(oracle_root=None, fixtures_root=None):
+    """样机普查：**诊断量**（打印用），任何一条都不作为失败条件。"""
+    fixtures_root = fixtures_root or fixtures_dir()
+    census = {"root": fixtures_root}
+    manifest_path = os.path.join(fixtures_root, "manifest.json")
+    if os.path.exists(manifest_path):
+        manifest = load_json(manifest_path)
+        entries = manifest.get("fixtures", []) if isinstance(manifest, dict) else []
+        census["manifest_sha256"] = sha256_of(manifest_path)
+        census["manifest_fixtures"] = len(entries) if isinstance(entries, list) else None
+    on_disk = sorted(name for name in os.listdir(fixtures_root)
+                     if name.lower().endswith(SAMPLE_SUFFIXES)
+                     and os.path.isfile(os.path.join(fixtures_root, name)))
+    referenced = set()
+    for path in iter_provenance_files(oracle_root):
+        for _, raw, _ in provenance_pins(load_json(path)):
+            referenced.add(os.path.basename(str(raw).replace("\\", "/")))
+    census["samples_on_disk"] = len(on_disk)
+    census["referenced_by_provenance"] = len(referenced)
+    census["without_provenance"] = sorted(set(on_disk) - referenced)
+    return census
+
+
+def census_message(census):
+    return ("样机普查（**诊断量，不是失败条件**）：manifest sha256=%s（%s 条），目录里 %d 个样机文件，"
+            "被 provenance 引用 %d 个，**没有任何 provenance 引用的 %d 个**%s —— "
+            "样机集合变了（变多/变少）本身**不是**失败。" % (
+                census.get("manifest_sha256", "<无 manifest>"), census.get("manifest_fixtures"),
+                census["samples_on_disk"], census["referenced_by_provenance"],
+                len(census["without_provenance"]),
+                ("（例如 %s 等）" % ", ".join(census["without_provenance"][:3])) if census["without_provenance"] else ""))
+
+def make_tampered_oracle_root(tmp_root, source=None, mode="sha"):
+    """在**临时目录**里造一个被改过的 oracle 根（不动仓库文件），用于反证。
+
+    mode="sha"：把某一份 provenance 的一个 sha256 改掉一个十六进制字符；
+    mode="missing"：把 path 指向一个不存在的样机文件；
+    mode="truncated"：把 sha256 抹成 null。
+    返回 (临时 oracle 根, 被改的那份 provenance 的路径)。
+    """
+    source = source or iter_provenance_files()[0]
+    name = os.path.basename(os.path.dirname(source))
+    target_dir = os.path.join(tmp_root, name)
+    os.makedirs(target_dir, exist_ok=True)
+    provenance = load_json(source)
+    for kind, path, sha in provenance_pins(provenance):
+        if mode == "missing":
+            _set_pin(provenance, kind, path, sha, new_path=os.path.join(os.path.dirname(str(path)), "no-such-sample.pmx"))
+        elif mode == "truncated":
+            _set_pin(provenance, kind, path, sha, new_sha=None)
+        else:
+            flipped = ("0" if sha[0] != "0" else "1") + sha[1:]
+            _set_pin(provenance, kind, path, sha, new_sha=flipped)
+        break  # 只改第一条，够证明"能红"
+    target = os.path.join(target_dir, "provenance.json")
+    with open(target, "w", encoding="utf-8") as handle:
+        json.dump(provenance, handle, ensure_ascii=False)
+    return tmp_root, target
+
+
+def _set_pin(provenance, kind, path, sha, new_path=None, new_sha="__keep__"):
+    """把 (kind, path, sha256) 那条记录改写（就地）。"""
+    value = provenance.get(kind)
+    entries = value if isinstance(value, list) else list(value.values()) if isinstance(value, dict) and "path" not in value else [value]
+    for entry in entries:
+        if isinstance(entry, dict) and entry.get("path") == path and entry.get("sha256") == sha:
+            if new_path is not None:
+                entry["path"] = new_path
+            if new_sha != "__keep__":
+                entry["sha256"] = new_sha
+            return True
+    return False
+
+
+def make_grown_fixtures(tmp_root, extra=12, source=None):
+    """在**临时目录**里造一个"样机集合长大了"的样机根：真样机全拷过去 + 再加 extra 份新样机。
+
+    这些新样机**不在任何 provenance 里**（真值只对已采集的那些存在）——
+    用来证明「样机集合变多」不会让逐条断言红。
+    """
+    source = source or fixtures_dir()
+    grown = os.path.join(tmp_root, "fixtures")
+    os.makedirs(grown, exist_ok=True)
+    for name in os.listdir(source):
+        src = os.path.join(source, name)
+        if os.path.isfile(src):
+            shutil.copy2(src, os.path.join(grown, name))
+    for index in range(extra):
+        for suffix in SAMPLE_SUFFIXES:
+            with open(os.path.join(grown, "new-sample-%02d%s" % (index, suffix)), "wb") as handle:
+                handle.write(b"not a real sample file\n")
+    return grown

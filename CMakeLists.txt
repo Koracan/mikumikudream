@@ -1,0 +1,42 @@
+# MikuMikuDream 顶层构建入口（票 01 拥有）。
+# 约定见 .scratch/cli-bake-pipeline/plan.md §2/§3：模块目录用存在性检查注册，
+# 每个模块自带 CMakeLists.txt，顶层不碰别人的目录。
+cmake_minimum_required(VERSION 3.20)
+
+project(MikuMikuDream VERSION 0.1.0 LANGUAGES CXX)
+
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+include(mmdm_common)
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+# 运行时库：显式 /MD。cl 默认是 /MT，与 Bullet 的 /MD 混链会报一屏 LNK2038。
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE Release CACHE STRING "构建类型" FORCE)
+endif()
+
+# 单配置生成器默认把 exe 放到 <build>/src/cli/；统一到 <build>/，即 build/mmdm.exe。
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+
+message(STATUS "MikuMikuDream ${PROJECT_VERSION} | ${CMAKE_BUILD_TYPE} | runtime=${CMAKE_MSVC_RUNTIME_LIBRARY}")
+
+add_subdirectory(third_party/bullet-2.76)
+
+# 后续票的模块：目录/CMakeLists.txt 不存在就跳过（并行分支互不冲突，plan §2）。
+foreach(module core io eval physics bake export report fixtures)
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/${module}/CMakeLists.txt")
+    add_subdirectory("src/${module}")
+  else()
+    message(STATUS "跳过未实现的模块 src/${module}")
+  endif()
+endforeach()
+
+add_subdirectory(src/operators)
+
+# 在 add_subdirectory(src/cli) 之前把模块库列表取成普通变量（plan §2）。
+get_property(MMDM_MODULE_LIBS GLOBAL PROPERTY MMDM_MODULE_LIBS)
+add_subdirectory(src/cli)

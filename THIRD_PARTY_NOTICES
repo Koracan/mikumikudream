@@ -1,0 +1,423 @@
+# THIRD_PARTY_NOTICES
+
+本仓库（MikuMikuDream）自身以 **MIT** 发布（见仓库根 `LICENSE`）。本文件是 ADR-0005 要求
+**随二进制发行包一起附上**的第三方声明：凡是本仓库 vendored、进了链接产物、或随发行包分发的第三方代码，
+都在下面逐条列出 —— **没有列在这里的东西，我们没有分发**。
+
+## 怎么读这份文件
+
+每条 entry 的字段固定：
+
+1. **名称 + 版本 / commit pin**：照抄 `third_party/<lib>/PROVENANCE.txt` 或 `README.md` 里已经钉死的值，
+   不在这里另算一套。
+2. **SPDX 许可标识** + 该许可证正文文件**在本仓库内**的路径。
+3. 该许可证正文文件的 **sha256**。算法：对 `git cat-file blob <rev>:<path>` 的**字节**取 sha256
+   （也就是提交里的 blob，不是编辑器打开时的文本）。重算方式：
+   `git cat-file blob HEAD:<path> | sha256sum`。
+   本仓库的四棵 vendored 第三方目录各自带一份 `* -text` 的 `.gitattributes`
+   （`third_party/{bullet-2.76,nanoem,alembic,imath}/.gitattributes`），所以 blob 的字节与其检出后的字节
+   相同 —— 直接 `sha256sum <path>` 也能对上（没有这一步，`core.autocrlf=true` 会让检出字节与 blob 不符）。
+4. **是否需要额外条款 / 边界**（Alembic 的 `ALEMBIC ATTACHMENT A` 是最主要的例子；nanoem 的
+   `emapp/` 边界是另一个）。
+
+覆盖的产物：本里程碑（H1）的 `mmdm.exe`。它**静态链接** Bullet 2.76 与 nanoem；
+票 07（ABC 导出）合入后还会**静态链接** Alembic 1.8.12 与 Imath 3.2.1。
+
+## 1. Bullet 2.76 — Zlib
+
+| 字段 | 值 |
+|---|---|
+| 名称 | Bullet Continuous Collision Detection and Physics Library（Bullet Physics SDK） |
+| 版本 / pin | **2.76**，官方源码 tarball。该版本没有可用的 git commit / tag 当锚点，**pin 就是 tarball 的 sha256**：<br>`bullet-2.76.tgz`，6193578 B，sha256 `99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3`<br>（照抄 `third_party/bullet-2.76/README.md` 的「来源」表） |
+| SPDX | `Zlib` |
+| 许可证文件（仓库内） | `third_party/bullet-2.76/LICENSE` —— zlib 正文（上游根 `LICENSE` 原样）<br>另有一版同义的 zlib 正文：`third_party/bullet-2.76/BulletLicense.txt` |
+| sha256 | `third_party/bullet-2.76/LICENSE` = `2a37da52f3f9134d50e5320f68854cfe2dea8708ff98336d08c60146d582eeb3`<br>`third_party/bullet-2.76/BulletLicense.txt` = `95ec743b1c2f071b207c5840d52ac44b9b0f2222eb814a6de6a10867e4bb6672` |
+| 打过补丁吗 | **零补丁**。理由见 `third_party/bullet-2.76/README.md`；逐字节校验由 `tools/verify_bullet_vendor.py` 执行。<br>写本文件时又独立复核过一次：**295 个文件（115 个 `.cpp` + 173 个 `.h` + 7 个构建 / Doxygen 文件）全部与 `bullet-2.76.tgz` 逐字节一致**，MISSING / DIFFER / EXTRA 全为 0。（`third_party/bullet-2.76/README.md` 里沿用的「170 个 `.h`」是旧数，实际 173。） |
+| vendored 范围 | `third_party/bullet-2.76/src/{LinearMath,BulletCollision,BulletDynamics}/**` + `src/` 根下 3 个头文件（`Bullet-C-Api.h`、`btBulletCollisionCommon.h`、`btBulletDynamicsCommon.h`）。<br>tarball 里的 `BulletSoftBody` / `BulletMultiThreaded` / `Extras` **没有** vendoring。 |
+| 链接方式 | 静态库 `bullet276`，115 个 `.cpp`（`third_party/bullet-2.76/CMakeLists.txt`） |
+| 额外条款 | **有**，见 §1.1（GIMPACT 是三方许可，我们选 zlib/libpng）。 |
+
+许可证正文（`third_party/bullet-2.76/LICENSE`，上游原样）：
+
+```text
+/*
+Bullet Continuous Collision Detection and Physics Library
+Copyright (c) 2003-2006 Erwin Coumans  http://continuousphysics.com/Bullet/
+
+This software is provided 'as-is', without any express or implied warranty.
+In no event will the authors be held liable for any damages arising from the use of this software.
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it freely,
+subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+3. This notice may not be removed or altered from any source distribution.
+*/
+```
+
+上游在同一文件里另注（原样引用，不是我们的声明）：
+「All files in the Bullet/src folder are under this Zlib license. Optional Extras/GIMPACT and
+Extras/GIMPACTBullet is also under ZLib license.」
+
+### 1.1 内嵌组件：GIMPACT（`third_party/bullet-2.76/src/BulletCollision/Gimpact/`）
+
+**这是 Bullet 2.76 里唯一带「多选一」许可的部分，必须单独说清。**
+
+Bullet 2.76 的 `src/BulletCollision/Gimpact/` 里共 38 个 `.h`/`.cpp` 文件
+（其中 11 个 `.cpp` 进了 `bullet276` 的源集合），分两类：
+
+- **19 个 `gim_*.h` / `gim_*.cpp`** —— GIMPACT 原生文件，文件头写的是**三方选择**许可：
+
+  > This library is free software; you can redistribute it and/or modify it under the terms of EITHER:
+  >   (1) The GNU Lesser General Public License ... either version 2.1 of the License, or (at your
+  >       option) any later version. The text of the GNU Lesser General Public License is included
+  >       with this library in the file GIMPACT-LICENSE-LGPL.TXT.
+  >   (2) The BSD-style license that is included with this library in the file GIMPACT-LICENSE-BSD.TXT.
+  >   (3) The zlib/libpng license that is included with this library in the file GIMPACT-LICENSE-ZLIB.TXT.
+
+  Copyright 行：`Copyright (c) 2006 Francisco Leon Najera. C.C. 80087371.` /
+  `email: projectileman@yahoo.com`
+
+- **另外 19 个 `btGImpact*.h` / `.cpp`** —— 直接内嵌 GIMPACT 的 **zlib 风格**正文（三条限制，
+  与 §1 的 Bullet zlib 正文同文），Copyright 行 `Copyright (c) 2007 Francisco Leon Najera.`。
+
+**我们选的是第 (3) 项：zlib/libpng。** 依据两条：① 三方许可是「选一」，我们明确选最松的一项；
+② Bullet 自己的根 `LICENSE` 写着「Optional Extras/GIMPACT and Extras/GIMPACTBullet is also under
+ZLib license」。因此 GIMPACT 的法律依据就是 §1 里已经完整重现的那份 zlib 正文，
+权威字节与 sha256 即 `third_party/bullet-2.76/LICENSE` 那一行。
+
+**已知的上游缺陷（照实记录，不是我们改的）**：GIMPACT 文件头指向的
+`GIMPACT-LICENSE-LGPL.TXT`、`GIMPACT-LICENSE-BSD.TXT`、`GIMPACT-LICENSE-ZLIB.TXT`
+**在官方 Bullet 2.76 tarball 里根本不存在**（实测：tarball 里的 license 只有 `BulletLicense.txt`、
+`LICENSE`，以及 `Extras/{vectormathlibrary,simdmathlibrary,CDTestFramework,AntTweakBar}`
+各自的 license）。所以我们既没有、也无法「原样 vendoring」这三份文件；
+本文件的作用就是把这个悬空引用用「已选 zlib/libpng + 重现 zlib 正文」的方式收口。
+
+**发布阻断项**：LGPL 选项**不被采用**。若将来有人改用 LGPL 形态的 GIMPACT（或把
+`GIMPACT-LICENSE-LGPL.TXT` 引进来），那就不再是「MIT 发布物 + 静态链接」能覆盖的组合，
+必须回到 ADR-0005 重新决策（LGPL 静态链接要求提供可重链接的目标文件，与现有发布方式冲突）。
+
+
+### 1.2 GIMPACT 是否真的进了产物？（tech lead 复核，2026-09-28：**这一版没有**）
+
+上面 §1.1 的选法（zlib/libpng）覆盖「万一进了产物」的情况。但**当前产物里根本没有 GIMPACT**，
+这是实测结论，不是推理：
+
+- 控制组（我们真正用到的 Bullet 类，靠 RTTI 类型名出现在 release 二进制里）：
+  `btRigidBody`、`btDiscreteDynamicsWorld`、`btCollisionDispatcher`、`btSequentialImpulseConstraintSolver` —— **都找得到**；
+- GIMPACT 侧（`src/BulletCollision/Gimpact/` 里的类）：
+  `btGImpactShapeInterface`、`btGImpactMeshShape`、`btGImpactCompoundShape` —— **一个都找不到**（`gim_box_set` 同样为 0）。
+
+原因：`bullet276` 是**静态库且不是 `/WHOLEARCHIVE`**，链接器只拉进被引用的成员；而 GIMPACT 的入口
+（`btGImpactCollisionAlgorithm`）在 `Extras/GIMPACTUtils/`，**我们根本没有 vendor `Extras/`**，所以没人能引用到它。
+
+**结论**：这一版的 `mmdm.exe` 不含 GIMPACT 代码（因此 §1.1 的许可选择在这一版上没有实际作用，但有备无患地保留了）。
+如果将来有人 vendor `Extras/` 或引用 GIMPACT 形状，§1.1 的 zlib 选法即生效；**改用 LGPL 形态则触发那条发布阻断项**。
+## 2. nanoem — MIT（**只取 `nanoem/` 子目录**）
+
+| 字段 | 值 |
+|---|---|
+| 名称 | nanoem（MMD 文件格式读写库） |
+| 版本 / pin | commit `30acffaa29f5d2eb9e997d69418f2e4b97b5894f`（`git describe` = `v34.10.0-134-g30acffa`，2025-03-03）<br>照抄 `third_party/nanoem/PROVENANCE.txt` 的「上游 commit」行与 `third_party/nanoem/README.md` |
+| SPDX | `MIT` |
+| 许可证文件（仓库内） | `third_party/nanoem/LICENSE.MIT`（nanoem 组件本体）<br>边界说明：`third_party/nanoem/LICENSE.md`（上游的许可总览，写明 `emapp/` 等组件是 MPL） |
+| sha256 | `third_party/nanoem/LICENSE.MIT` = `4b5a6584f84f1f49b9e43440674d1b85817172cfa3a41fda91e625b443acc037`<br>`third_party/nanoem/LICENSE.md` = `bb379cc488b532eb9acb6706d771811718ed8967dcf6a3e5e0f9783a5b1eb2e9`<br>（与 `PROVENANCE.txt` 文件清单里的值一致，独立重算过） |
+| vendored 范围 | **只有上游的 `nanoem/` 子目录**（63 个文件，含 `nanoem/ext/`、`nanoem/fuzz/`、`nanoem/test/`、`nanoem/proto/`），落在 `third_party/nanoem/vendor/nanoem/`；加上上游仓库根的两份 license（`LICENSE.MIT`、`LICENSE.md`）。<br>排除项全表见 `third_party/nanoem/PROVENANCE.txt` 的「排除了哪些路径」。 |
+| 链接方式 | 静态库 `nanoem`（`NANOEM_MINIMAL=ON`、`-DNANOEM_ENABLE_BULLET=OFF`、`-DNANOEM_ENABLE_NMD=OFF`），只用于**读侧**（ADR-0002 2026-09-28 修订） |
+| 额外条款 | **无**（MIT 单许可）。但有一条**必须写明的边界**，见 §2.1。 |
+| 逐字节校验 | `tools/verify_nanoem_vendor.py`（对上游 `git archive` 的字节逐个比对） |
+
+### 2.1 边界：`emapp/`（以及 `win32/`、`macos/`、`glfw/`、`sapp/`）是 **MPL-2.0**，我们**没有** vendor、没有链接、没有分发
+
+上游 `LICENSE.md` 的原文是：
+
+> - nanoem component is licensed under [MIT/X11 License](LICENSE.MIT).
+> - emapp/win32/macos/glfw/sapp components are licensed under [Mozilla Public License](LICENSE.MPL).
+
+也就是说：**nanoem 这个上游仓库不是「一个 MIT 库」，而是「MIT 的核心 + MPL-2.0 的应用层」**。
+本仓库只取了 MIT 的那一半：
+
+- `emapp/`（以及 `sapp/`、`sandbox/`、`win32/`、`glfw/`、`macos/`、`rust/`）**不在本仓库里**，
+  也没有任何一行进产物。证据：`third_party/nanoem/PROVENANCE.txt` 的「排除了哪些路径 / 排除原因」，
+  以及 `third_party/nanoem/vendor/nanoem/` 下的文件清单（只有核心库的 63 个文件）。
+- 上游的 `LICENSE.MPL` **故意没有复制进来** —— 仓库里不出现它的副本，因为 MPL-2.0 覆盖的
+  那部分代码本身不存在于本仓库（`PROVENANCE.txt` 末行有这句话）。因此本文件里
+  **没有任何 MPL 义务**。
+- **不要把 `emapp/` 的「行为参考」误读成「引用了 MPL 代码」**：ADR-0002 修订写明它只作
+  行为参考、**不复制其代码**（MPL 是文件级 copyleft，搬进来之后「整个项目 MIT」就不再成立）。
+- **将来若引入 `emapp/`（或任何 MPL-2.0 文件），必须改按 MPL-2.0 处理**：被覆盖的文件要保留
+  MPL、提供其源码并允许替换/重链接。「MIT 发布」这个前提随之不再成立。
+  这属于 ADR-0005 的发布阻断项级别，不要顺手搬进来。
+- 同理，`third_party/nanoem/vendor/nanoem/ext/qt.cc` / `qt.h` 虽然进了 vendored 树，
+  但当前开关（`NANOEM_ENABLE_QT=OFF`）下**不参与编译**，不构成 Qt 依赖（见 §7）。
+
+### 2.2 内嵌组件：nanoem 自带的两份 MIT 代码（随 nanoem 一起 vendored 并参与链接）
+
+这两个不是独立库，是 nanoem 源码树里直接内置的第三方文件，**随 nanoem 一起进了产物**，
+所以在这里点名并保留各自的版权行：
+
+| 组件 | 路径（仓库内） | 版权行 | sha256 | 是否进产物 |
+|---|---|---|---|---|
+| Parson（JSON 解析，nanoem `ext/json.c` 用它） | `third_party/nanoem/vendor/nanoem/ext/parson/parson.c`<br>`third_party/nanoem/vendor/nanoem/ext/parson/parson.h` | `Copyright (c) 2012 - 2016 Krzysztof Gabis` | `parson.c` = `216de8767083b2a8163fd3b55ffa813b4f80718bcadd62f678dd0b4e0ad203f9`<br>`parson.h` = `3e918b8a2e62a7f3708ed9483378ec639f1b487f47f21f083c9bb3ec5864fd66` | 是（`NANOEM_ENABLE_JSON=ON`） |
+| khash（哈希表宏，header-only） | `third_party/nanoem/vendor/nanoem/khash.h` | `Copyright (c) 2008, 2009, 2011 by Attractive Chaos <attractor@live.co.uk>` | `41e778a9b0d79addccb83263667533ff2af81a8836da7edc6160dfade150968a` | 是（nanoem 内部 `#include`） |
+
+两者都是 **MIT**，与下面的正文同文（只有版权行不同），因此 §2 的 MIT 正文即为它们的许可正文；
+各自的版权行如上表所列。两份文件都由 `third_party/nanoem/.gitattributes`（`* -text`）保证字节不变。
+
+许可证正文（`third_party/nanoem/LICENSE.MIT`，上游原样；该文件在上游是 CRLF 换行，
+下面的重现按它的文本内容抄，权威字节以上面的 sha256 为准）：
+
+```text
+Copyright (c) 2015-2021 hkrn
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+## 3. Alembic 1.8.12 — BSD-3-Clause
+
+| 字段 | 值 |
+|---|---|
+| 名称 | Alembic（ABC 文件格式的官方 SDK） |
+| 版本 / pin | tag `1.8.12`，commit `6f59e4d0c9012c67e242da510b31d96504db8e01`（2026-07-01）<br>照抄 `third_party/alembic/README.md` 的「tag / commit」行 |
+| SPDX | `BSD-3-Clause`（注意：**不是** MPL-2.0；「MPL」这个说法在本仓库找不到任何依据） |
+| 许可证文件（仓库内） | `third_party/alembic/LICENSE.txt`（含 `SPDX-License-Identifier: BSD 3-Clause` 行） |
+| sha256 | `third_party/alembic/LICENSE.txt` = `f432074fd6b2408c2e696cf0dc697b4e5efb71c093bb9acdd4dfec4d492b35f9` |
+| vendored 范围 | `lib/Alembic/{Util,AbcCoreAbstract,AbcCoreOgawa,Abc,AbcCoreFactory,AbcCoreLayer,AbcGeom,AbcCollection,AbcMaterial,Ogawa}` + 根 `CMakeLists.txt` + `lib/**/CMakeLists.txt`。排除项全表见 `third_party/alembic/README.md`。 |
+| 链接方式 | 静态库 `Alembic` + `Imath`（`-DALEMBIC_SHARED_LIBS=OFF -DUSE_HDF5=OFF`；只用内建 Ogawa 后端，不需要 zlib / HDF5 / Boost / Python） |
+| 额外条款 | **有**：`ALEMBIC ATTACHMENT A` —— 见 §3.1，**整段重现**在这里，发行包不需要再带别的文件。 |
+| 逐字节校验 | `tools/verify_alembic_vendor.py`（275 个文件；manifest sha256 `1071653cd733dc421a18780b82b41a67dd812ddc129819bd7d4015614ecee33a`） |
+
+许可证正文（`third_party/alembic/LICENSE.txt`，上游原样全文）：
+
+```text
+SPDX-License-Identifier: BSD 3-Clause
+
+TM & © 2009-2015 Lucasfilm Entertainment Company Ltd. or Lucasfilm Ltd.
+All rights reserved.
+
+Industrial Light & Magic, ILM and the Bulb and Gear design logo are all
+registered trademarks or service marks of Lucasfilm Ltd.
+
+© 2009-2015 Sony Pictures Imageworks Inc.  All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are
+met:
+* Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above
+copyright notice, this list of conditions and the following disclaimer
+in the documentation and/or other materials provided with the
+distribution.
+* Neither the name of Industrial Light & Magic nor the names of
+its contributors may be used to endorse or promote products derived
+from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+### 3.1 额外条款：`ALEMBIC ATTACHMENT A — REQUIRED NOTICES FOR DISTRIBUTION`（整段，上游原样）
+
+原文出处：上游 vendoring 副本 `third_party/alembic/THIRD-PARTY.txt`
+（sha256 `6086e20867c030575d3d8f59a1c34e0ca2342c9eb4f8ce824719eb404a32c532`）。
+按 ADR-0005 的要求在这里**整段出现**，因此发行包只带本文件即可，不必再带 `THIRD-PARTY.txt`。
+
+```text
+ALEMBIC ATTACHMENT A — 
+REQUIRED NOTICES FOR DISTRIBUTION
+
+The Alembic Software is distributed along with certain third party 
+components licensed under various open source software licenses ("Open 
+Source Components"). In addition to the warranty disclaimers contained 
+in the open source licenses found below, Industrial Light & Magic, a 
+division of Lucasfilm Entertainment Company Ltd. ("ILM") makes the 
+following disclaimers regarding the Open Source Components on behalf of 
+itself, the copyright holders, contributors, and licensors of such Open 
+Source Components: 
+
+TO THE FULLEST EXTENT PERMITTED UNDER APPLICABLE LAW, THE OPEN SOURCE 
+COMPONENTS ARE PROVIDED BY THE COPYRIGHT HOLDERS, CONTRIBUTORS, 
+LICENSORS, AND ILM "AS IS" AND ANY REPRESENTATIONS OR WARRANTIES OF ANY 
+KIND, WHETHER ORAL OR WRITTEN, WHETHER EXPRESS, IMPLIED, OR ARISING BY 
+STATUTE, CUSTOM, COURSE OF DEALING, OR TRADE USAGE, INCLUDING WITHOUT 
+LIMITATION THE IMPLIED WARRANTIES OF TITLE, MERCHANTABILITY, FITNESS FOR 
+A PARTICULAR PURPOSE, AND NON-INFRINGEMENT, ARE DISCLAIMED. IN NO EVENT 
+WILL THE COPYRIGHT OWNER, CONTRIBUTORS, LICENSORS, OR ILM AND/OR ITS 
+AFFILIATES BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, 
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, 
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR 
+PROFITS; OR BUSINESS INTERRUPTION), HOWEVER CAUSED AND ON ANY THEORY OF 
+LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING 
+NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THE OPEN 
+SOURCE COMPONENTS, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE. 
+```
+
+同一文件里还剩一段 **Boost Software License** 声明。我们**不**重现它，理由照抄上游自己的话
+（`THIRD-PARTY.txt` 开头）：
+
+> There is not actually any Boost licensed code in this repository.  We don't think there's anything
+> in this repo that this notice applies to, but it is here for legacy reasons until we check that it
+> is okay to remove.
+
+我们的 vendoring 范围里确实没有任何 Boost 代码（`third_party/alembic/README.md` 的排除表：
+`lib/python`、`arnold/`、`maya/`、`prman/`、`houdini/`、`AbcCoreHDF5` 等全部未复制）。
+若将来真的引入 Boost 代码，这一段必须补进本文件。
+
+## 4. Imath 3.2.1 — BSD-3-Clause
+
+| 字段 | 值 |
+|---|---|
+| 名称 | Imath（Alembic 的硬依赖：公共头直接 `#include <Imath/...>`，并且 `LINK_PUBLIC Imath::Imath`） |
+| 版本 / pin | tag `v3.2.1`，commit `fbcfb9833fe78277299080e8700fcf749a468bb0`<br>照抄 `third_party/imath/README.md` 的「tag / commit」行 |
+| SPDX | `BSD-3-Clause` |
+| 许可证文件（仓库内） | `third_party/imath/LICENSE.md` |
+| sha256 | `third_party/imath/LICENSE.md` = `c20236d3b39fd20eba8e3d1fb3b892a5483df2e7d8d61bf43f165d3fac22f601` |
+| vendored 范围 | 根 `CMakeLists.txt` + `config/` + `cmake/` + `src/Imath/**`（6 个 `.cpp` / 41 个 `.h`）。排除 `src/ImathTest`、`src/python`、`src/pybind11`、`website/`、`.github/`。 |
+| 链接方式 | 静态库 `Imath`（`BUILD_SHARED_LIBS=OFF`；共享构建会带 `IMATH_DLL` 与运行时要找的 `Imath-3_2.dll`） |
+| 额外条款 | **无**（BSD-3 单许可，正文即下面这一份）。 |
+| 逐字节校验 | `tools/verify_alembic_vendor.py`（56 个文件；manifest sha256 `b6f8f4f635bc01965a6cd48407a01a44c901ff48d2c2984a5a46ad03996769df`） |
+
+许可证正文（`third_party/imath/LICENSE.md`，上游原样全文）：
+
+```text
+Copyright Contributors to the OpenEXR Project. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## 5. saba — MIT（**语义参考**：未 vendor、未链接、未分发）
+
+**这一节与前四节的性质不同，请先读这段**：前四节（Bullet / nanoem / Alembic / Imath）是我们
+**vendor 进仓库、编进产物、随发行包分发**的第三方代码；saba **三样都没有**。
+它进这份文件的理由是另一条法律事实：MIT 的「保留版权与许可声明」义务跟着
+**「软件的副本或实质部分」**走，**不只跟二进制链接走** —— 我们的求值器（`src/eval/`）与物理步进
+（`src/physics/`）在**语义**上参照 saba 的实现改写，所以在**源码层面**保留它的声明。
+这一节**不**声称 saba 进了产物或发行包（见本节末）。
+
+| 字段 | 值 |
+|---|---|
+| 名称 | saba（MMD 模型 / 动作求值器与查看器；我们只把它的**语义**当参考） |
+| 版本 / pin | 上游 clone `D:\Koracan\source\cpp\mikumikudream\.dsh\vendor\saba`（**在仓库外**，`.dsh/` 被 gitignore），commit `29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332`（2023-09-21） |
+| SPDX | `MIT` |
+| 许可证文件（**仓库内**） | **无** —— saba **没有 vendoring**，所以仓库里没有它的 license 副本（这是它与上面四节最重要的区别）。上游文件是 clone 根目录的 `LICENCE`（英式拼写、无扩展名）：检出为 1104 B / CRLF，提交里的 blob 为 1083 B / LF。 |
+| sha256 | 上游 `LICENCE` 的**提交内字节**（LF）= `11a52e2589953f2ac9b552aefb4630a0a940d0472dd2dc04a39287fe111e2a32`<br>**这是仓库外文件的哈希，不是仓库内路径的哈希**；它只为把「我们引用的是哪一版许可正文」钉死。重算：`git -C .dsh/vendor/saba show 29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332:LICENCE | sha256sum`<br>（别直接对检出文件跑 `sha256sum`：那个 clone 是 CRLF，会得到 `940b824d6b1a4dffbcb6a4faa4d7c84a60d7695ea892ad1a343653ed84aceaea` —— 正是本文件开头说的那个 autocrlf 坑。） |
+| 我们怎么用它 | **语义参考；未链接、未分发。** `saba` 出现在 `src/eval/**` 与 `src/physics/**` 共 **48 行**（按行计），多数带**源文件行号引用**。参照的面：求值顺序、VMD 贝塞尔取样、IK 迭代、付与（append）语义、变形层级。原样引用三处（**内容一字未改**，只去掉了源码注释的 `//`、markdown 粗体标记与行尾的冒号 / 句号）：<br>· `src/eval/motion_sampler.h:4`「语义来源（剥掉 saba 的 InvZ 镜像后照搬语义，见 plan §10）」<br>· `src/eval/motion_sampler.cpp:32`「saba 的 `VMDBezier::FindBezierX`：e = 1e-5 的二分（**VMDAnimation.cpp:77-99**）」<br>· `src/eval/skeleton_evaluator.cpp:3`「语义出处（**只搬语义，不搬坐标系**：saba 内部到处 InvZ 把 z 取反，我们一律 MMD 左手系，ADR-0008）」 |
+| 「未复制代码文本」这句能写吗？ | **不能确定，所以本文件不写。** 本仓库**没有做过 saba ↔ `src/eval` 的逐行 / 结构比对**，因此**既不断言抄了、也不断言没抄**。能确定的只有三条事实：① **saba 的源代码树不在本仓库**（`git ls-files` 里没有它的任何源文件）；② **没有任何 target 链接 saba**（它只以 `saba_dump.exe` 的形式跑在仓库外，供 oracle 流程手工调用，证据：`.scratch/cli-bake-pipeline/plan.md` §12）；③ 上述 48 处的形态是**注释里的语义与行号引用** —— 那是「我们说明了来源」，不是「我们证明了没有抄」。**要收口这一条只有一条路：做一次逐行 / 结构比对，把结论写回本节。** |
+| 额外条款 | **无**（MIT 单许可）。saba 自己的 `license/` 目录里有 15 份第三方许可（`ImGuizmo`、`bullet`、`fcpp`、`glfw`、`gli`、`glm`、`glslang`、`googletest`、`imgui`、`json`、`lua`、`mgenplus`（SIL OFL 字体许可）、`sol2`、`spdlog`、`tinyobjloader`）。**因为我们没有 vendor saba，这些一律不适用于本产物**，也不进本文件。 |
+
+保留其 MIT 声明（上游 `LICENCE` 全文，原样；权威字节以上面的 sha256 为准）：
+
+```text
+The MIT License (MIT)
+
+Copyright (c) 2016-2017 benikabocha
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
+
+**与二进制分发的关系（别误读）**：本节**不改变** ADR-0005 关于二进制分发的结论，也**不**声称 saba 进了
+链接产物或发行包 —— saba 既不在 `mmdm.exe` 里，也不在发行包里。发行包附带本文件时，这一节的作用
+就是上面说的**源码层面归属声明**：读者能从这里知道求值器的语义来源是 saba，并按 MIT 的要求看到它的
+版权行与许可正文。
+
+## 6. 不背书声明（BSD-3 条款 3）
+
+Alembic 与 Imath 都是 BSD-3-Clause，两者的**第 3 条**都禁止用上游名号背书。因此，明确写下：
+
+- 本项目**没有**得到 Industrial Light & Magic、Lucasfilm Ltd.、Sony Pictures Imageworks Inc.、
+  Academy Software Foundation、OpenEXR Project、Imath 项目的任何形式的**背书、赞助或认证**；
+- 不要在发行包、商店页面、宣传材料里使用 ILM / Lucasfilm / Bulb and Gear logo /
+  Sony Pictures Imageworks / OpenEXR / Imath 的名称或商标来暗示合作或认可；
+- 上游名称只允许出现在「本产物包含 xx 的代码，按其许可分发」这类**事实陈述**里。
+
+同理，Bullet 与 nanoem 的许可里也写着「不得曲解软件来源、不得声称自己写了原软件」
+（zlib 第 1、2 条；MIT 的「保留本声明」）。
+
+## 7. 将来会加入（**现在还没有 vendor、没有链接、没有分发**）
+
+这一节是**前瞻清单**，不是当前义务。里面的东西一旦真的进了链接产物，就要按上面的字段规格
+补成正式条目。
+
+- **Qt 6 — LGPLv3**（GUI 里程碑，ADR-0003）。届时：
+  - **必须动态链接**（ADR-0005：静态链接 Qt 是发布阻断项）。发行包须附 LGPLv3 正文与 Qt 的版权声明，
+    并保证终端用户能替换 Qt 库（提供 Qt 版本 pin、允许替换 `.dll`）。
+  - 只能引入 LGPLv3 兼容的模块；GPL-only 的附加模块不得进入依赖（ADR-0005 原文）。
+  - 版本要可复现地钉死（`aqtinstall` 的 Qt 版本进 pin）。
+  - 注意：`third_party/nanoem/vendor/nanoem/ext/qt.cc` 是 nanoem 里**可选的** Qt 胶水，
+    当前开关（`NANOEM_ENABLE_QT=OFF`）下**不参与编译**，所以它现在**不是** Qt 依赖，
+    也不构成任何 LGPL 义务。别把它误读成「已经在用 Qt 了」。
+
+## 8. 为什么**不**列 MikuMikuFormats（以及「saba 内 vendored 的那一堆」）
+
+ADR-0005 的原文要求 NOTICES「至少覆盖 saba（MIT）、MikuMikuFormats（CC0）、Bullet（zlib）、Qt（LGPLv3），
+以及 saba 内 vendored 的 glm / spdlog / sol2+lua / imgui / stb / tinyxfileloader 等」。
+这个清单在 2026-09-28 改过两次，**现在以本文件为准**（两次改动见 ADR-0005 的两个「修订」段落）。逐条对账：
+
+- **saba（MIT）—— 已单列，见 §5**（不在这一节）。ADR-0005 的第一个修订段把它移出，
+  第二个修订段又把它加回：理由是 MIT 的声明义务跟着**在源码里的归属**走，而不只跟二进制链接走。
+- **saba 内 vendored 的 glm / spdlog / sol2+lua / imgui / stb / tinyxfileloader —— 一条都不用列。**
+  那些库只存在于 saba 自己的构建里；我们**没有 vendor saba，也没有分发它们**。
+  （saba 自己的 `license/` 目录那 15 份许可同理，见 §5 的最后一行。）
+- **MikuMikuFormats（CC0）—— 只读参考，不列。** 它**从未 vendor、从未链接**：只读参考的是
+  MMDBridge 的 `MikuMikuFormats/Pmx.h` / `Pmx.cpp` / `Vmd.h`（在别人的目录
+  `D:\Koracan\source\cpp\mmdbridge` 里），用来交叉核对字段顺序与分支条件，且
+  `src/io/README.md` 明确写着「**没有直接复制代码**」（`src/io/pmx_file.h`、
+  `src/io/vmd_file.h` 的注释同）。另外 CC0 本身是公有领域贡献声明，即便真抄了也不产生署名义务 ——
+  但我们并没有抄。
+- **MikuMikuFormats 是否被「借」过代码**：本节只说「从未 vendor、从未链接」，依据是
+  `src/io/README.md` 与 `src/io/pmx_file.h` / `vmd_file.h` 的注释（「只读参考，没有直接复制代码」）。
+  **这是那几张票作者的自述，我没有独立复核**；同理也没有做过 MMDBridge ↔ `src/io` 的逐行比对。
+  与 §5 的 saba 条目一样，这里**只记来源与边界，不替没做的比对下结论**。
+- **收口状态（2026-09-28，tech lead 裁决后）**：曾经写在这一节的「待收口：saba 尚未单列」**已收口** ——
+  saba 现在按 **§5** 单列，其 MIT 声明已在本文件里完整保留。**仍未做的**只剩 §5 表里写明的
+  **saba ↔ `src/eval` 的逐行 / 结构比对**（从头没有做过，所以本文件既不声称抄了、也不声称没抄）。
+
+## 9. 分发时的硬约束（本文件的用法）
+
+1. **任何二进制发行包必须附本文件**（ADR-0005）。本文件自带全部 license 正文，
+   因此发行包不需要再带 `third_party/**` 下的 license 文件。
+2. **Qt 必须动态链接**；静态链接 Qt 是发布阻断项（ADR-0005）。
+3. **不得声称上游背书**（见 §6）。
+4. 依赖必须可复现地钉死：本文件里每一条的 pin（commit / tarball sha256）就是「分发的二进制」与
+   「仓库里的源码」对得上的依据。改了 vendoring 就同步改这里。
+5. 新增第三方代码时，**先补本文件再合并**：名称 + pin、SPDX、仓库内 license 路径 + sha256、
+   额外条款，四样缺一不可。

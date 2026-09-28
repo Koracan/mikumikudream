@@ -1,0 +1,31 @@
+{
+  "schema": "mmdm.oracle.status/1",
+  "collected": true,
+  "manual_step": true,
+  "reason": "自造样机真值已入库：四份骨骼级（assets/oracle/{single-body-drop,single-joint-pendulum,single-leg-ik,chain-hang}/oracle.jsonl，共 870 样本）+ 七次顶点级（assets/oracle/{chain-hang-vertex-0,chain-hang-vertex-0-another,chain-hang-vertex-1,single-leg-ik-vertex-0,single-leg-ik-vertex-1,single-leg-ik-vertex-full-0,single-leg-ik-vertex-full-1}/oracle.vertices.jsonl，各帧 0）。MMDBridge 1.2.4 + MMD v9.32 x64。自造样机是我们自己的资产 ⇒ 按 ADR-0005 可进仓库；入库前已逐字节核对 provenance 里的模型/动作 sha256 与 assets/fixtures/ 实际文件一致（manifest.json 4bda8ad7b43340bc0b737f3d9975d7fbc596fe5387a1779f67617396f5959eac），复制后 cmp 逐字节相同。第三方模型样本（hutao+tok.vmd，30250 样本）仍只能在仓库外 .dsh/ground/oracle/。",
+  "collected_samples": [
+    {"sample": "single-body-drop", "oracle": "assets/oracle/single-body-drop/oracle.jsonl", "sha256": "92538a98353bcc119bb79ac42b73c4f164dcf7e5bda511f203cdaa66cb3ee8ed", "frames": "0..30", "samples": 93},
+    {"sample": "single-joint-pendulum", "oracle": "assets/oracle/single-joint-pendulum/oracle.jsonl", "sha256": "d74b78d5af28d20b026c47171ae4842eda2fcdc396f84f12a75353587ade4455", "frames": "0..40", "samples": 164},
+    {"sample": "single-leg-ik", "oracle": "assets/oracle/single-leg-ik/oracle.jsonl", "sha256": "885dedc5eeb8ed4ccbb0dbc4e3eed0041b1fe99b124eb97dcb4b7dff29296fc2", "frames": "0..30", "samples": 186},
+    {"sample": "chain-hang", "oracle": "assets/oracle/chain-hang/oracle.jsonl", "sha256": "3f348c18492fb9e67e3565c602ff24ac3d3cc39e2c81da8a29c7e6e57782487b", "frames": "0..60", "samples": 427}
+  ],
+  "collected_vertex_samples": [
+    {"run": "chain-hang-vertex-0", "sample": "chain-hang", "mode": "indices", "indices": [0, 5], "frames": "0..0", "samples": 2, "vertices_sha256": "668081e8411c87b5da38bf5c4381e4cac76dba39a0c49e9a35407db06b3c41b4", "oracle_sha256": "fd04137d16410b4c8627c81eba3041a0c27425be6cbde3425d36f9cf43c16913", "provenance_sha256": "83809cfb3cd9c6124d270638607806aa57b517e7b6cf51486a4bc5d2f0f08d6b", "morph_applied": false},
+    {"run": "chain-hang-vertex-0-another", "sample": "chain-hang", "mode": "indices", "indices": [0, 5], "frames": "0..0", "samples": 2, "vertices_sha256": "668081e8411c87b5da38bf5c4381e4cac76dba39a0c49e9a35407db06b3c41b4", "oracle_sha256": "fd04137d16410b4c8627c81eba3041a0c27425be6cbde3425d36f9cf43c16913", "provenance_sha256": "60914a2cc4bd713358e2377151a9caf276ade059d992f72ee1ae0edb1b20eb87", "morph_applied": false, "run_repeat_of": "chain-hang-vertex-0", "noise": "0（两个 jsonl 与 oracle.jsonl 逐字节相同）"},
+    {"run": "chain-hang-vertex-1", "sample": "chain-hang", "mode": "indices", "indices": [0, 5], "frames": "0..0", "samples": 2, "vertices_sha256": "7f8be905ae09eb03891f5fb8f5b662567d3dc669d79e18c0b3e95be56a8aa93f", "oracle_sha256": "6b0cd2c1e083d84288202c058318349f8f3a57ee07f535535d86850df300cc41", "provenance_sha256": "b1fd270f6b6a2fbee625f3b366aa6b77ac85703029c01fc5e25563c2b28305b6", "morph_applied": true, "differs_from_0_by": "状态差（骨矩阵 sha 与形态权重都不同），不是噪声"},
+    {"run": "single-leg-ik-vertex-0", "sample": "single-leg-ik", "mode": "indices", "indices": [0, 5], "frames": "0..0", "samples": 2, "vertices_sha256": "6bffbd714ba9269a648a931c9eed163e85dfd1e0db686cdd7f779642405ce7cd", "oracle_sha256": "d05a3ed6a266962543ced11320cacd68a50aac89790790600252d96c3f1555f6", "provenance_sha256": "f656a6e811bf453336d98f4648fcf66df78faa110077748b198f7bb982b2e811", "morph_applied": false},
+    {"run": "single-leg-ik-vertex-1", "sample": "single-leg-ik", "mode": "indices", "indices": [0, 5], "frames": "0..0", "samples": 2, "vertices_sha256": "bbf049c5248a73cadcfdcbaec2ce84c15578a2d99de3c0bda38dec8227a90655", "oracle_sha256": "d05a3ed6a266962543ced11320cacd68a50aac89790790600252d96c3f1555f6", "provenance_sha256": "e727b1409a717e164203374b7831adbb926f72d282b97097f3baa14d8d3e888d", "morph_applied": true, "note": "与 -0 的 oracle.jsonl 逐字节相同 ⇒ 骨姿态相同，顶点差异纯来自形态"},
+    {"run": "single-leg-ik-vertex-full-0", "sample": "single-leg-ik", "mode": "all", "indices": null, "frames": "0..0", "samples": 24, "vertices_sha256": "62098fd527ab7bbaed0fa423ab379556f19778fda1f916c221d0ac4c78ada6fe", "oracle_sha256": "d05a3ed6a266962543ced11320cacd68a50aac89790790600252d96c3f1555f6", "provenance_sha256": "a433d9b401353c02d11dd115349a2d115dd2782e02a67b8d2ed0fd8b41e03f2d", "morph_applied": false},
+    {"run": "single-leg-ik-vertex-full-1", "sample": "single-leg-ik", "mode": "all", "indices": null, "frames": "0..0", "samples": 24, "vertices_sha256": "a2cccf13427e62fa3a4a53b5a43c97c107f032279fe7a75ba01d1b18e4dd461c", "oracle_sha256": "d05a3ed6a266962543ced11320cacd68a50aac89790790600252d96c3f1555f6", "provenance_sha256": "fa2a5a291471c19fff690049411cea434ebe3904b35edc6da21b81c6977c70de", "morph_applied": true, "note": "与 full-0 只有顶点 0/5 不同（差异 = 形态偏移的混合结果），其余 22 个逐位相同"}
+  ],
+  "vertex_truth_usage": "顶点级真值的 p 是「变形之后的世界坐标」，不是形态偏移：world = Σ_i w_i · (M_i^cur · M_i^rest^-1) · (v_rest + w_morph · offset)。单骨权重(w=1)的顶点世界位移才逐位等于形态偏移；多骨顶点会被混合缩放/反向（single-leg-ik 的顶点 5：偏移 (0,-0.05,0) -> 世界 (0,+0.04,0)）。buffer 下标 ≡ PMX 顶点号（full-0/full-1 里 24 个顶点只有 2 个不同）。完整实测见 assets/oracle/README.md 的「使用须知」与票 19。",
+  "collected_flag_history": "collected 从 false 翻到 true 只有这一次合法时机：真实 MMD 数据第一次进了仓库（票 13）。此前 collected=false 表示「仓库内没有任何真实 MMD 数据」，这个含义现在由 default_oracle_missing 表达。票 19 只是往同一个 true 上补顶点级样本，**没有**再翻一次标志。",
+  "requires_manual_step": true,
+  "manual_procedure": "docs/mmd-oracle-refresh.md",
+  "collector": "scripts/mmd_oracle_collect.py",
+  "expected_oracle_path": "assets/oracle/oracle.jsonl",
+  "default_oracle_missing": true,
+  "default_oracle_note": "collected=true **不等于**默认调用会拿到数据：scripts/h2_compare.py 的默认 oracle 路径是单文件 assets/oracle/oracle.jsonl，它仍然不存在（第三方 hutao 样本不得入库）。要在仓库内跑真值必须显式给 --oracle assets/oracle/<sample>/oracle.jsonl；不给 --oracle 时仍是 rc=3 / NOT_EXECUTED（正确状态）。",
+  "h2_effect": "scripts/h2_compare.py 在缺 oracle 时返回 rc=3，并把 h2.json 写成 h2_executed=false / summary.verdict=NOT_EXECUTED；消费方（票 08 的报告）必须显示 not executed，绝不能显示 pass。",
+  "synthetic_controls": "assets/oracle/synthetic/ 是合成对照（负向自证），不是真实 MMD 数据。"
+}
