@@ -124,75 +124,33 @@ void accumulate_rest_diff(RestDiff& into, const RestDiff& from) {
     into.joints_worst = max_of(into.joints_worst, from.joints_worst);
 }
 
-// 静置姿态的世界位置（只用 Bone::origin 的层级，与求值无关）：姿态通道「确实在动」的对照。
+// 静置姿态的世界位置（= 每根骨的绝对 origin）：姿态通道「确实在动」的对照。
+//
+// 票 21：这里原本自己走了一遍「沿骨链累加 (origin - parent_origin)」的层级。那条路在实数上等于
+// 直接读绝对 origin，在 float32 里**不**等于（每次减法与加法各舍入一次）—— 它是仓库里第三条
+// 「静置姿态」的算法。收敛成唯一实现（skinning.h 的 bind_world_matrices）之后这里只剩取平移分量。
 std::vector<Vec3> rest_world_positions(const DeformSkeleton& skeleton) {
-    const std::size_t count = skeleton.bones.size();
-    std::vector<BoneIndex> parent(count, -1);
-    for (std::size_t i = 0; i < count; i++) {
-        const BoneIndex p = skeleton.bones[i].parent;
-        if (p >= 0 && static_cast<std::size_t>(p) < count && static_cast<std::size_t>(p) != i) parent[i] = p;
-    }
-    std::vector<Vec3> out(count);
-    std::vector<char> done(count, 0);
-    for (std::size_t i = 0; i < count; i++) {
-        std::vector<std::size_t> pending;
-        std::size_t walk = i;
-        std::size_t steps = 0;
-        while (!done[walk] && steps++ <= count) {
-            pending.push_back(walk);
-            const BoneIndex p = parent[walk];
-            if (p < 0) break;   // 根：其世界位置就是自己的 origin
-            walk = static_cast<std::size_t>(p);
-        }
-        for (std::size_t k = pending.size(); k-- > 0;) {
-            const std::size_t index = pending[k];
-            const BoneIndex p = parent[index];
-            // PMX 的 Bone::origin 是**绝对**模型坐标：静置局部偏移是 origin - parent_origin，
-            // 沿层级累加之后正好回到 origin 本身（与 Runtime 的 initial_translate 同义）。
-            const Vec3 parent_position =
-                (p >= 0 && done[static_cast<std::size_t>(p)]) ? out[static_cast<std::size_t>(p)] : Vec3{};
-            const Vec3 parent_origin =
-                (p >= 0 && static_cast<std::size_t>(p) < count) ? skeleton.bones[static_cast<std::size_t>(p)].origin
-                                                               : Vec3{};
-            out[index] = parent_position + (skeleton.bones[index].origin - parent_origin);
-            done[index] = 1;
-        }
-    }
+    std::vector<Vec3> origins;
+    origins.reserve(skeleton.bones.size());
+    for (const Bone& bone : skeleton.bones) origins.push_back(bone.origin);
+    const std::vector<Mat4> worlds = bind_world_matrices(origins);
+    std::vector<Vec3> out(worlds.size());
+    for (std::size_t i = 0; i < worlds.size(); i++) out[i] = translation_of(worlds[i]);
     return out;
 }
 
-// 静置（bind）世界矩阵：旋转恒为单位，平移沿层级累加（与 SkeletonEvaluator::skin 里的 bind 姿态同义）。
+// 静置（bind）世界矩阵 —— **不再自己算**，读「跑完之后当场看到的 origin」再交给唯一实现
+// （skinning.h 的 bind_world_matrices）；SkeletonEvaluator::skin() 走同一个函数、只是数据换成它
+// 建场景时抓的 bind 快照。于是这条自检剩下的唯一差别只可能是**数据**被改写（这正是它要钉的东西）。
+//
+// 票 21 之前这里是自己的一份「沿骨链累加 fl(fl(origin - parent_origin) + parent_t)」实现，
+// 与 skin() 的「T(绝对 origin)」在 single-leg-ik 上差 1.49011612e-08（= 检查里的
+// max|delta| / worst_vertex=1）——成因的逐位证据（哪根骨、哪个分量、几次舍入）写在 skinning.h。
 std::vector<Mat4> rest_world_matrices(const DeformSkeleton& skeleton) {
-    const std::size_t count = skeleton.bones.size();
-    std::vector<Mat4> out(count);
-    std::vector<char> done(count, 0);
-    for (std::size_t i = 0; i < count; i++) {
-        std::vector<std::size_t> pending;
-        std::size_t walk = i;
-        std::size_t steps = 0;
-        while (!done[walk] && steps++ <= count) {
-            pending.push_back(walk);
-            const BoneIndex p = skeleton.bones[walk].parent;
-            if (p < 0 || static_cast<std::size_t>(p) >= count || static_cast<std::size_t>(p) == walk) break;
-            walk = static_cast<std::size_t>(p);
-        }
-        for (std::size_t k = pending.size(); k-- > 0;) {
-            const std::size_t index = pending[k];
-            const BoneIndex p = skeleton.bones[index].parent;
-            const Mat4 parent_world =
-                (p >= 0 && static_cast<std::size_t>(p) < count && done[static_cast<std::size_t>(p)])
-                    ? out[static_cast<std::size_t>(p)]
-                    : Mat4{};
-            const Vec3 parent_origin =
-                (p >= 0 && static_cast<std::size_t>(p) < count) ? skeleton.bones[static_cast<std::size_t>(p)].origin
-                                                               : Vec3{};
-            // 静置局部偏移 = origin - parent_origin（PMX 的 origin 是绝对坐标），累加后 bind_world[i] = T(origin_i)。
-            out[index] = mat4_mul(parent_world,
-                                  mat4_from_trs(skeleton.bones[index].origin - parent_origin, Quat{}));
-            done[index] = 1;
-        }
-    }
-    return out;
+    std::vector<Vec3> origins;
+    origins.reserve(skeleton.bones.size());
+    for (const Bone& bone : skeleton.bones) origins.push_back(bone.origin);
+    return bind_world_matrices(origins);
 }
 
 bool parse_int(const std::string& text, long long& out) {
@@ -680,6 +638,9 @@ Operator make_eval_probe_operator() {
         // 票 11 之后 origin 只读，快照与「当场读 origin」必须**逐位相同** —— 这条检查就是在钉它：
         // 用**跑完之后**的 origin（若被任何东西改写就会变）重算 bind 世界矩阵，自己做一遍蒙皮，
         // 与 evaluator_a.skin()（用内部快照）的输出逐位比对。--corrupt_rest 1 会把这条打红（反证）。
+        // 票 21：两边现在都调用**同一个** bind 世界矩阵实现（skinning.h 的 bind_world_matrices），
+        // 所以这条检查不再受「两份公式各舍入各的」干扰：剩下的唯一差别就是**数据**被改写 ——
+        // 收敛前这里是「沿骨链累加」那一份实现，在 single-leg-ik 上恒差 1.49e-08（长期红、没人看见）。
         double bind_mismatch = 0.0;
         long long bind_worst_vertex = -1;
         bool bind_checked = false;
@@ -749,10 +710,12 @@ Operator make_eval_probe_operator() {
                                    rest.total() == 0, buffer});
         }
         {
-            char buffer[400];
+            char buffer[520];
             std::snprintf(buffer, sizeof(buffer),
                           "checked=%s vertices=%zu max|delta|=%.9g worst_vertex=%lld (skin() with its bind snapshot vs "
-                          "the same skinning rebuilt from the live Bone::origin; the snapshot is not load-bearing)",
+                          "the same skinning rebuilt from the live Bone::origin; both sides go through the single "
+                          "bind_world_matrices() implementation, so only mutated data can differ; the snapshot is "
+                          "not load-bearing)",
                           bind_checked ? "yes" : "no", evaluator_a.results().empty()
                                                                ? static_cast<std::size_t>(0)
                                                                : evaluator_a.results().front().skinned_positions.size(),

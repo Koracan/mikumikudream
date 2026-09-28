@@ -79,6 +79,17 @@ Vec3 sdef_point(const Vertex& vertex, const Vec3& position, const Mat4& m0, cons
 
 }  // namespace
 
+// bind（静置）姿态的骨骼世界矩阵 —— 唯一实现（票 21）。为什么只有这一条、以及「沿骨链累加」那条
+// 在 float32 里为什么与它不等（single-leg-ik 实测 1.49011612e-08），见 skinning.h 的说明。
+// 公式就是「T(绝对 origin)」：Bone::origin 是 PMX 的模型空间**绝对**坐标，静置旋转恒为单位
+// （PMX 没有静置旋转），所以 bind 世界矩阵只有平移分量。
+std::vector<Mat4> bind_world_matrices(const std::vector<Vec3>& bind_origins) {
+    std::vector<Mat4> out;
+    out.reserve(bind_origins.size());
+    for (const Vec3& origin : bind_origins) out.push_back(mat4_from_trs(origin, Quat{}));
+    return out;
+}
+
 void skin_vertices(const ModelInstance& model, const std::vector<Mat4>& worlds,
                    const std::vector<float>& morph_weights,
                    std::vector<Vec3>& out_positions, std::vector<Vec3>* out_normals) {
