@@ -451,11 +451,20 @@ Operator make_collapse_operator() {
          "graph's chains intersect a chain that the model's own IK drives, that IK bone is switched OFF over the "
          "whole motion (an off record at frame 0 plus every ON of the source's own record frames overridden to off) "
          "and each link's ANIM ROTATION carries the model's own IK contribution over the whole motion, written "
-         "densely so that every frame's sampled value is the intended value. 'off' is the COUNTER PROOF knob (ticket "
-         "08's behaviour): only the taken over frames get an IK off record (plus a restore at f+1) and nothing is "
-         "folded, so the consumer's own IK re-solves from the very keys this operator just re-keyed and the untouched frames drift "
-         "(measured on single-leg-ik.pmx + single-leg-ik.vmd: 0.564432408 MMD units / 94.6731228 degrees at frame 0). "
-         "tests/test_10_whole_motion_fold.py pins both sides of that pair"},
+                  "densely so that every frame's sampled value is the intended value. "
+         "'off' is the ticket 08 path (an off record at every TAKEN OVER frame plus a restore at f+1, nothing "
+         "folded). IT IS ONLY A COUNTER PROOF WHEN THE GRAPH DOES NOT TAKE OVER THE WHOLE MOTION: with a few "
+         "taken over frames the product leans on the consumer's own IK re-solving from the very keys this "
+         "operator just re-keyed and the untouched frames drift (measured on single-leg-ik.pmx + "
+         "single-leg-ik.vmd: 0.564432408 MMD units / 94.6731237 degrees at frame 0 under our own replay, and "
+         "on Blender + mmd_tools 60 of 155 samples over tolerance with the worst at 1.336e+00). With --frames "
+         "all the SAME flag is INERT -- every frame is a taken over frame, so the whole motion concession "
+         "happens through the per frame off/restore path anyway and a consumer sees the same numbers as with "
+         "'on' (measured: Blender + mmd_tools worst deformation 4.467e-07, 0 samples over tolerance, rc=0; "
+         "that configuration cannot fail, so it is not evidence). REGRESSION RECIPE: take over a FEW frames "
+         "(e.g. --frame 12), never an '--frames all' graph. "
+         "tests/test_10_whole_motion_fold.py pins both configurations (the sparse one MUST go red, the whole "
+         "motion one MUST stay green)"},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
