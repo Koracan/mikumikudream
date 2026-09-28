@@ -4,8 +4,10 @@
 // 因此能抓住写侧写错字段/写错顺序/写未初始化字节的问题。用法：
 //   mmdm_io_selftest.exe <绝对路径的输出目录>
 // 退出码 0 = 全绿；1 = 有 [FAIL]；2 = 参数/环境错误。
+#include "core/scene.h"        // 读写往返用：load_motion_file 需要一个模型实例
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
+#include "io/vmd_reader.h"     // load_motion_file：把写出去的文件读回来，钉住读写互为逆
 
 #include <algorithm>
 #include <cstdint>
@@ -35,6 +37,17 @@ std::string hex(const std::vector<std::uint8_t>& d, std::size_t from, std::size_
     for (std::size_t i = 0; i < n && from + i < d.size(); ++i) {
         char buf[4];
         std::snprintf(buf, sizeof(buf), "%02x", d[from + i]);
+        s += buf;
+    }
+    return s;
+}
+
+// 带空格的十六进制：失败信息里要能直接看见 `14 14 6b 6b` 这种字节（无空格的那份用干别的）。
+std::string hex_spaced(const std::vector<std::uint8_t>& d, std::size_t from, std::size_t n) {
+    std::string s;
+    for (std::size_t i = 0; i < n && from + i < d.size(); ++i) {
+        char buf[8];
+        std::snprintf(buf, sizeof(buf), i == 0 ? "%02x" : " %02x", d[from + i]);
         s += buf;
     }
     return s;
@@ -170,6 +183,15 @@ int main(int argc, char** argv) {
     cam.projection = 0;
     spec.camera_keys.push_back(cam);
 
+    // 第二把相机键：**全部默认（线性）曲线** —— 它的 24 字节块必须逐字节等于真实 MMD 的默认块
+    // `14 6b 14 6b` × 6（见下面的黄金字节断言与票 24）。
+    mmdm::io::VmdCameraKey cam_default;
+    cam_default.frame = 45;
+    cam_default.distance = -20.0f;
+    cam_default.fov_degrees = 30;
+    for (int c = 0; c < 6; ++c) cam_default.curve[c] = mmdm::io::VmdBezier{20, 20, 107, 107};
+    spec.camera_keys.push_back(cam_default);
+
     mmdm::io::VmdLightKey light;
     light.frame = 5;
     light.color[0] = 0.6f; light.color[1] = 0.6f; light.color[2] = 0.6f;
@@ -271,13 +293,15 @@ int main(int argc, char** argv) {
         check(pos_ok && rot_ok, name_of(i) + " camera position/rotation");
         const std::size_t interp = r.o;
         r.skip(24);
-        bool curves_ok = true;
+        // 相机是**连续**布局：每组 4 字节 = (x1, x2, y1, y2)。这里按字段反向抽取（与写侧的排列方向独立），
+        // 失败信息里带上实际字节，正是 `14 14 6b 6b`（旧顺序）这种回归要露出来的地方。
         for (int c = 0; c < 6; ++c) {
             const std::size_t p = interp + std::size_t(c) * 4;
-            curves_ok = curves_ok && bytes[p + 0] == key.curve[c].x1 && bytes[p + 1] == key.curve[c].y1 &&
-                        bytes[p + 2] == key.curve[c].x2 && bytes[p + 3] == key.curve[c].y2;
+            const bool ok = bytes[p + 0] == key.curve[c].x1 && bytes[p + 1] == key.curve[c].x2 &&
+                            bytes[p + 2] == key.curve[c].y1 && bytes[p + 3] == key.curve[c].y2;
+            check(ok, name_of(i) + " camera bezier curve " + std::to_string(c) + " (x1,x2,y1,y2) bytes = " +
+                          hex_spaced(bytes, p, 4));
         }
-        check(curves_ok, name_of(i) + " camera 6 bezier curves (24 bytes)");
         check(r.i32() == key.fov_degrees, name_of(i) + " camera fov");
         check(r.u8() == key.projection, name_of(i) + " camera projection flag");
     }
@@ -342,6 +366,105 @@ int main(int argc, char** argv) {
           "key[0] interpolation block carries a real custom curve (not the constant default block)");
     check(hex(bytes, first_interp, 8) == hex(bytes, first_interp, 8), "interpolation hex dump available for t03/t04");
     std::printf("[INFO] key[0] interpolation block = %s\n", hex(bytes, first_interp, 64).c_str());
+
+    // ---- 相机插值块的**黄金字节**（外部消费者，不是我们自己的期望值） ----
+    //
+    // 为什么要单独立一条：上面那条相机块检查是「按字段反向抽取」，写读两侧顺序自洽就会绿。
+    // 这里把**真实 MMD 产物里的字节**写死成断言：
+    //   * 默认（线性）曲线 (x1,y1,x2,y2)=(20,20,107,107) ⇒ 每组 4 字节 = `14 6b 14 6b`
+    //     来源 .dsh/ground/collect2/cam-authored.vmd（真实 MMD v9.32 导出；5 个相机键 × 6 组
+    //     全是这 4 字节。sha256 63d71f8498328b3601057d551db55a716c6eb653d8195310dc7aaad67419b063）
+    //   * X 被拉成反 S（(x1,y1,x2,y2)=(0,127,127,0)）⇒ `00 7f 7f 00`，其余 5 组保持默认
+    //     来源 .dsh/ground/collect2/cam-authored-2.vmd（同一台 MMD v9.32。
+    //     sha256 f060b2e3195af399212295158be020c6507275100e3a91eac175db9344afbc55）
+    //     注意 `00 7f 7f 00` 交换中间两字节后不变（回文）⇒ 它只证明**组序**，不证明组内字节序。
+    //   * 组内字节序 (x1, x2, y1, y2) 的**判别值**：(x1,y1,x2,y2)=(10,30,120,100) ⇒ `0a 78 1e 64`
+    //     来源 mmd_tools（core/vmd/exporter.py::__exportCameraAnimation 的打包规则 (x1,x2,y1,y2)；
+    //     它的导入侧 importer.py:716 按字节 0,2,1,3 解回 (x1,y1,x2,y2)，两条路径互为逆）。
+    {
+        const std::string mmd_default_hex =
+            "14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b";
+        const std::string mmd_x_reverse_s_hex =
+            "00 7f 7f 00 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b";
+        const std::string mmd_tools_discriminating_hex =
+            "0a 78 1e 64 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b";
+        // 只带一把相机键的 VMD：30 签名 + 20 模型名 + 4 骨数(0) + 4 形态数(0) + 4 相机数(1) + 32 相机键头。
+        const std::size_t golden_interp = 30 + 20 + 4 + 4 + 4 + 32;
+
+        mmdm::io::VmdFile golden;
+        golden.version = 2;
+        golden.model_name = "golden";
+        mmdm::io::VmdCameraKey golden_key;
+        golden_key.frame = 0;
+        golden_key.distance = -25.0f;
+        golden_key.fov_degrees = 30;
+        for (int c = 0; c < 6; ++c) golden_key.curve[c] = mmdm::io::VmdBezier{20, 20, 107, 107};
+        golden.camera_keys.push_back(golden_key);
+
+        const auto write_golden = [&]() {
+            std::vector<std::uint8_t> out;
+            std::string err;
+            if (!mmdm::io::write_vmd_bytes(golden, out, &err, nullptr)) {
+                check(false, "golden camera block: write_vmd_bytes failed (" + err + ")");
+                return std::string("<write failed>");
+            }
+            return hex_spaced(out, golden_interp, 24);
+        };
+
+        std::string got = write_golden();
+        check(got == mmd_default_hex,
+              "camera default (linear) 24 bytes == real MMD block (expected " + mmd_default_hex + ", got " + got + ")");
+
+        golden.camera_keys[0].curve[mmdm::io::kVmdCameraX] = mmdm::io::VmdBezier{0, 127, 127, 0};
+        got = write_golden();
+        check(got == mmd_x_reverse_s_hex,
+              "camera X pulled into a reverse S == real MMD bytes (expected " + mmd_x_reverse_s_hex + ", got " + got + ")");
+
+        golden.camera_keys[0].curve[mmdm::io::kVmdCameraX] = mmdm::io::VmdBezier{10, 30, 120, 100};
+        got = write_golden();
+        check(got == mmd_tools_discriminating_hex,
+              "camera non-palindromic group == mmd_tools order (x1,x2,y1,y2) (expected " + mmd_tools_discriminating_hex +
+                  ", got " + got + ")");
+    }
+
+    // ---- 读侧往返：写 -> load_motion_file 读回 -> 逐字段相同 ----
+    //
+    // 「写→读→逐字段相同」钉在这里的原因：相机插值曲线没有 CLI 出口（inspect 的 camera_keyframes 不打印
+    // 插值）。读侧不能直接用 nanoem 给的值（nanoem 按列读那 24 字节），必须与写侧的 (x1,x2,y1,y2) 互为逆。
+    {
+        mmdm::ModelInstance round_trip_model;
+        mmdm::Motion camera_motion;
+        std::string read_error;
+        const bool loaded = mmdm::load_motion_file(vmd_path.string(), round_trip_model, camera_motion, read_error, nullptr);
+        check(loaded, "round trip: load_motion_file (" + read_error + ")");
+        check(camera_motion.camera_keyframes.size() == spec.camera_keys.size(),
+              "round trip: camera key count " + std::to_string(camera_motion.camera_keyframes.size()) + " == " +
+                  std::to_string(spec.camera_keys.size()));
+        for (std::size_t i = 0; i < camera_motion.camera_keyframes.size() && i < spec.camera_keys.size(); ++i) {
+            const mmdm::CameraKeyframe& got_key = camera_motion.camera_keyframes[i];
+            const mmdm::io::VmdCameraKey& want = spec.camera_keys[i];
+            check(got_key.frame == static_cast<mmdm::FrameIndex>(want.frame), name_of(i) + " round trip: camera frame");
+            check(got_key.distance == want.distance, name_of(i) + " round trip: camera distance");
+            check(got_key.fov == want.fov_degrees, name_of(i) + " round trip: camera fov");
+            check(got_key.perspective == (want.projection == 0), name_of(i) + " round trip: camera perspective flag");
+            const bool vectors_ok =
+                got_key.look_at.x == want.position[0] && got_key.look_at.y == want.position[1] &&
+                got_key.look_at.z == want.position[2] && got_key.angle.x == want.rotation[0] &&
+                got_key.angle.y == want.rotation[1] && got_key.angle.z == want.rotation[2];
+            check(vectors_ok, name_of(i) + " round trip: camera look_at/angle");
+            const mmdm::InterpolationCurve* got_curves[6] = {&got_key.ix,     &got_key.iy,        &got_key.iz,
+                                                            &got_key.irotation, &got_key.idistance, &got_key.ifov};
+            for (int c = 0; c < 6; ++c) {
+                const bool ok = got_curves[c]->x1 == want.curve[c].x1 && got_curves[c]->y1 == want.curve[c].y1 &&
+                                got_curves[c]->x2 == want.curve[c].x2 && got_curves[c]->y2 == want.curve[c].y2;
+                check(ok, name_of(i) + " round trip: camera curve " + std::to_string(c) + " (read " +
+                              std::to_string(got_curves[c]->x1) + "," + std::to_string(got_curves[c]->y1) + "," +
+                              std::to_string(got_curves[c]->x2) + "," + std::to_string(got_curves[c]->y2) + " / wrote " +
+                              std::to_string(want.curve[c].x1) + "," + std::to_string(want.curve[c].y1) + "," +
+                              std::to_string(want.curve[c].x2) + "," + std::to_string(want.curve[c].y2) + ")");
+            }
+        }
+    }
 
     (void)pmx_selftest(out_dir.string().c_str(), &g_ok, &g_fail);
 
