@@ -9,6 +9,10 @@
 //     invoke 需要交互上下文（ADR-0007），无头模式下直接抛 NotImplementedError。
 //   * 算子返回 ok=false 时抛 RuntimeError，异常对象上挂 result 属性（含 ok/log），
 //     这样脚本既能 fail fast，也拿得到日志。
+//   * **拒绝**（参数表校验没过 / 没有这个算子 / 算子不接受这个 flag 组合）抛**带 exit_code** 的
+//     专用异常：码就是 CLI 在同一个拒绝上的 rc，文本与 CLI 的 [FAIL] 行逐字节相同；**未捕获**时
+//     本进程也以那个码结束（票 06 建机制，票 27 把参数表校验与未知算子纳进来）。见文件里的
+//     kRefusalTypes 与 uncaught_refusal_exit_code()。
 #include "cli/embedded_python.h"
 
 #include <cstdio>
@@ -33,9 +37,30 @@
 namespace mmdm {
 namespace {
 
-// 票 06：flag 适用域被拒绝的专用异常类型（mmdm.FlagScopeError，RuntimeError 的子类）。
-// PyInit_mmdm() 里建一次；在那之前（或建失败时）退化成 RuntimeError。
+// ---- 三个拒绝类：同一个机制，三种拒绝（票 06 建，票 27 扩到参数表校验与未知算子）----
+//
+// CLI 在某种状态下给 rc=N，Python 侧就给一个带 exit_code == N 的异常类型；**未捕获**时
+// mmdm -b --python 这个进程也以 N 结束（见 uncaught_refusal_exit_code）：
+//
+//   mmdm.FlagScopeError          (RuntimeError)  rc=2  票 06：算子声明它不接受这个 flag 组合
+//   mmdm.InvalidParamsError   (KeyError)      rc=2  票 27：参数表校验没过（validate_params）
+//   mmdm.UnknownOperatorError (KeyError)      rc=2  票 27：注册表里没有这个名字
+//
+// 后两个的基类是 **KeyError**（不是票 06 那样的 RuntimeError）—— 这是**兼容**：改前它们抛的就是
+// KeyError，既有脚本的 except KeyError 不许被打破。但**名字才是契约**：用户脚本的 traceback 里
+// 出现的是 mmdm.InvalidParamsError / mmdm.UnknownOperatorError（ADR-0007：算子就是 API），
+// 名字描述**问题**，不描述 Python 的基类（tech lead 裁决 2026-09：测试不许再拿基类名当契约）。
+// 它们**不**同时继承 RuntimeError：那会让"参数写错了"被 except RuntimeError 顺手接住，是改前没有的
+// 行为（票 06 的 RuntimeError 基类要解决的是另一件事：算子执行失败与 flag 越界原本同族）。
+//
+// exit_code 是**类属性**（不是 raise 时挂在实例上的标记）：判"未捕获的拒绝该给几"问的是**异常的
+// 种类**，不是某次 raise 的记账。__str__ 只做一件事 —— 返回裸文本：KeyError 的默认 __str__ 是
+// repr(args[0])（带引号），而拒绝文本必须与 CLI 的 [FAIL] 行**逐字节相同**（票 27 验收 2）。
+// 三个类由 kRefusalTypes（一段 Python 源码）在 PyInit_mmdm() 里建一次。
 PyObject* g_flag_scope_error = nullptr;
+PyObject* g_invalid_params_error = nullptr;
+PyObject* g_unknown_operator_error = nullptr;
+PyObject* g_refusal_types = nullptr;   // (上面三个,) —— "这是不是拒绝"只问这一句
 
 const char kModuleDoc[] =
     "mmdm: headless access to MikuMikuDream operators.\n"
@@ -44,12 +69,54 @@ const char kModuleDoc[] =
     "  Runs an operator with pure parameters (the same code path the CLI uses).\n"
     "  Raises TypeError/KeyError for a bad call, RuntimeError when the operator\n"
     "  reports failure; the RuntimeError carries the result dict in .result.\n"
-    "  Raises FlagScopeError (a RuntimeError subclass) when the operator does NOT\n"
-    "  accept this flag combination: str(exc) is the very [FAIL] line the CLI\n"
-    "  prints, exc.result is the same ok=false dict, and exc.exit_code is 2 (the\n"
-    "  CLI's rc for that same refusal). See core/flag_scope.h for the discipline.\n"
+    "  Three REFUSALS (the table said no, so execute never ran) are subclasses\n"
+    "  carrying .exit_code == the CLI's rc for that same refusal, with str(exc)\n"
+    "  being the very [FAIL] line the CLI prints and .result the same ok=false\n"
+    "  dict; uncaught, they also exit the batch process with that code:\n"
+    "    FlagScopeError          (RuntimeError) the operator does NOT accept this\n"
+    "                            flag combination (rc=2; core/flag_scope.h)\n"
+    "    InvalidParamsError   (KeyError)     validate_params refused the call\n"
+    "                            (unknown --param / missing required one; rc=2)\n"
+    "    UnknownOperatorError (KeyError)     no operator has that name (rc=2)\n"
     "invoke_operator(name, **params) -> dict\n"
     "  Reserved for interactive contexts (ADR-0007); not available headless.\n";
+
+// 三个拒绝类（票 06 + 票 27）。用 Python 源码的 class 语句定义，而不是从 C 里往 dict 里塞函数：
+//   * __str__ 是**槽** —— 找到的可调用要不要带 self 调由描述符规则决定；从 C 塞一个 PyCFunction
+//     进 dict，槽会按"无 self"调它（实测：把 len 当 __str__ ⇒ "len() takes exactly one argument
+//     (0 given)"），而 KeyError 的默认 __str__ 是 repr(args[0])（带引号），与"文本和 CLI 逐字节
+//     相同"直接冲突。__str__ 只做一件事：返回裸文本。
+//   * exit_code 是**类属性** —— 判"未捕获的拒绝该给几"问的是异常的种类（见 refusal_exit_code）。
+// 名字与基类的理由见上面那段注释：基类 KeyError 是**兼容**，名字（mmdm.*Error）才是**契约**。
+const char kRefusalTypes[] =
+    "class FlagScopeError(RuntimeError):\n"
+    "    \"\"\"The operator does NOT accept this flag combination (ticket 06).\"\"\"\n"
+    "\n"
+    "    exit_code = 2\n"
+    "\n"
+    "    def __str__(self):\n"
+    "        return str(self.args[0]) if self.args else ''\n"
+    "\n"
+    "\n"
+    "class InvalidParamsError(KeyError):\n"
+    "    \"\"\"validate_params refused the call (ticket 27): unknown --param or missing required.\n"
+    "\n"
+    "    The KeyError base is backwards compatibility; the name is the contract.\n"
+    "    \"\"\"\n"
+    "\n"
+    "    exit_code = 2\n"
+    "\n"
+    "    def __str__(self):\n"
+    "        return str(self.args[0]) if self.args else ''\n"
+    "\n"
+    "\n"
+    "class UnknownOperatorError(KeyError):\n"
+    "    \"\"\"No operator has that name (ticket 27). KeyError base = compatibility.\"\"\"\n"
+    "\n"
+    "    exit_code = 2\n"
+    "\n"
+    "    def __str__(self):\n"
+    "        return str(self.args[0]) if self.args else ''\n";
 
 // 参数值统一按字符串传（算子自己解析），和命令行一致。
 bool params_from_kwargs(PyObject* kwargs, Params& out) {
@@ -121,69 +188,78 @@ void raise_operator_failure(const std::string& name, const OperatorResult& resul
     Py_XDECREF(dict);
 }
 
-// 票 06：flag 适用域被拒绝在 Python 侧的**等价表达**（"等价"这件事必须说清楚，否则就是一句口号）：
+// 拒绝在 Python 侧的**等价表达**（"等价"这件事必须说清楚，否则就是一句口号）。三种拒绝共用这一条：
 //
-//   CLI    : rc = 2，stderr 一行 "[FAIL] <点名那个 flag 与它需要什么>"
-//   Python : FlagScopeError（RuntimeError 的**子类** —— `except RuntimeError` 照旧接得住，
-//            算子失败与"算子不接受这个 flag"的既有写法都不受影响）
+//   CLI    : rc = 2，stderr 一行 "[FAIL] <点名>"
+//   Python : 上面那三个拒绝类之一（见文件头）
 //              * str(exc)        == CLI 那行文本（逐字相同：两侧都取入口放进 result.log 的同一行）
 //              * exc.result      == {'operator', 'ok': False, 'log': [那行]}（与 ok=false 的算子同一形状）
-//              * exc.exit_code   == 2 == CLI 在这个状态下的 rc
+//              * exc.exit_code   == 2 == CLI 在这个状态下的 rc（**类属性**，见 kRefusalTypes）
 //
-// 三层等价（tech lead 裁决 1 之后）：
-//   * 异常对象上：exc.exit_code == 2，且 str(exc) 与 CLI 的 stderr 逐字相同（同一个判定、同一段文本）；
-//   * **进程**上：未捕获时 mmdm -b --python 的退出码也是 2（与 CLI 同码，见下面的
-//     last_uncaught_exception_is_flag_scope_refusal）；
+// 三层等价（票 06 的 tech lead 裁决 1；票 27 把参数表校验与未知算子也纳进来）：
+//   * 异常对象上：exc.exit_code == CLI 的 rc，且 str(exc) 与 CLI 的 stderr 逐字相同（同一个判定、同一段文本）；
+//   * **进程**上：未捕获时 mmdm -b --python 的退出码也是那个码（见下面的 uncaught_refusal_exit_code）；
 //   * 捕获住之后：进程码由脚本自己决定（逃生口，刻意不干预）。
-// 用例：tests/test_flag_scope_sinks_into_operators.py（UncaughtRefusalExitCodeTest 等）。
-PyObject* flag_scope_error_type() {
-    return g_flag_scope_error != nullptr ? g_flag_scope_error : PyExc_RuntimeError;
+// 用例：tests/test_flag_scope_sinks_into_operators.py（票 06）、
+//       tests/test_27_invalid_params_exit_code.py（票 27：三种拒绝 + 双前端 + 进程码 + 反证）。
+void raise_refusal(PyObject* type, const std::string& name, const OperatorResult& result) {
+    const std::string line = result.log.empty() ? std::string("refusal") : result.log.front();
+    PyObject* dict = make_result_dict(name, result);
+    PyObject* exc = PyObject_CallFunction(type, "s", line.c_str());
+    if (exc != nullptr && dict != nullptr) {
+        if (PyObject_SetAttrString(exc, "result", dict) != 0) PyErr_Clear();
+        PyErr_SetObject(type, exc);
+    }
+    Py_XDECREF(exc);
+    Py_XDECREF(dict);
 }
 
-// 票 06（tech lead 裁决 1）：**未捕获**的 FlagScopeError 是"拒绝"，所以 mmdm -b --python script.py
-// 这个进程必须与 CLI 同码结束：rc=2（而不是 Python 未捕获异常的通用码 1 —— 那会让"拒绝"与"脚本自己
-// 崩了"混成一类）。捕获住之后脚本自己决定退出码（rc 由脚本负责），这是刻意的逃生口。
+// 一个异常对象对应的拒绝退出码（不是拒绝 -> 0）。判据是**异常的种类**：只有上面那三个拒绝类才算
+// 拒绝 —— 用户自己造的、恰好带 exit_code 属性的异常不算（否则"脚本自己崩了"又能伪装成拒绝）。
+int refusal_exit_code(PyObject* exc) {
+    if (exc == nullptr || g_refusal_types == nullptr) return 0;
+    const int matches = PyObject_IsInstance(exc, g_refusal_types);
+    if (matches <= 0) {
+        if (matches < 0) PyErr_Clear();   // 判不出来 => 不是拒绝；别把错误状态留给后面
+        return 0;
+    }
+    PyObject* code = PyObject_GetAttrString(exc, "exit_code");
+    if (code == nullptr) {
+        PyErr_Clear();
+        return 0;
+    }
+    long value = 0;
+    if (PyLong_Check(code)) value = PyLong_AsLong(code);
+    if (PyErr_Occurred() != nullptr) PyErr_Clear();
+    Py_DECREF(code);
+    return value > 0 ? static_cast<int>(value) : 0;
+}
+
+// 票 06（tech lead 裁决 1）+ 票 27：**未捕获**的拒绝是"拒绝"，所以 mmdm -b --python script.py 这个进程
+// 必须与 CLI 同码结束（rc = 那个拒绝的码，而不是 Python 未捕获异常的通用码 1 —— 那会让"拒绝"与
+// "脚本自己崩了"混成一类）。捕获住之后脚本自己决定退出码（rc 由脚本负责），这是刻意的逃生口。
 //
-// 判据必须是**最后那个未捕获异常的种类**，不能在 raise 时记一个标记就完事：脚本 catch 住拒绝之后再崩在
-// 别处（ValueError）时，"标记法"会错报 2 —— 那正好是反向的同一类混淆。
-// PyErr_Print()（PyRun_SimpleFileExFlags 内部调的就是它）把未捕获异常记进 sys.last_exc，于是问它一次即可。
-bool last_uncaught_exception_is_flag_scope_refusal() {
-    if (g_flag_scope_error == nullptr) return false;
+// 判据必须是**最后那个未捕获异常的种类**（它的 exit_code 类属性），不能在 raise 时记一个标记就完事：
+// 脚本 catch 住拒绝之后再崩在别处（ValueError）时，"标记法"会错报 2 —— 那正好是反向的同一类混淆。
+// 两条路都覆盖：异常还挂着 -> 直接问它；CPython 已经打印过（异常已清，PyRun_SimpleFileExFlags 内部调的
+// PyErr_Print 把未捕获异常记进 sys.last_exc）-> 问 sys.last_exc 一次。
+// 返回 0 = 不是拒绝（调用方按通用码 1 处理）。
+int uncaught_refusal_exit_code() {
+    if (PyObject* pending = PyErr_Occurred()) return refusal_exit_code(pending);
     PyObject* sys_module = PyImport_ImportModule("sys");
     if (sys_module == nullptr) {
         PyErr_Clear();
-        return false;
+        return 0;
     }
     PyObject* last = PyObject_GetAttrString(sys_module, "last_exc");
     Py_DECREF(sys_module);
     if (last == nullptr) {
         PyErr_Clear();
-        return false;
+        return 0;
     }
-    const int matches = PyObject_IsInstance(last, g_flag_scope_error);
+    const int code = refusal_exit_code(last);
     Py_DECREF(last);
-    if (matches < 0) {
-        PyErr_Clear();
-        return false;
-    }
-    return matches == 1;
-}
-
-void raise_flag_scope_refusal(const std::string& name, const OperatorResult& result) {
-    const std::string line = result.log.empty() ? std::string("flag scope refusal") : result.log.front();
-    PyObject* dict = make_result_dict(name, result);
-    PyObject* exc = PyObject_CallFunction(flag_scope_error_type(), "s", line.c_str());
-    if (exc != nullptr && dict != nullptr) {
-        PyObject* code = PyLong_FromLong(2);
-        if (code != nullptr) {
-            if (PyObject_SetAttrString(exc, "exit_code", code) != 0) PyErr_Clear();
-            Py_DECREF(code);
-        }
-        if (PyObject_SetAttrString(exc, "result", dict) != 0) PyErr_Clear();
-        PyErr_SetObject(flag_scope_error_type(), exc);
-    }
-    Py_XDECREF(exc);
-    Py_XDECREF(dict);
+    return code;
 }
 
 PyObject* run_operator_from_python(PyObject* args, PyObject* kwargs) {
@@ -200,18 +276,22 @@ PyObject* run_operator_from_python(PyObject* args, PyObject* kwargs) {
     // 票 06：与 CLI 走**同一个入口**（ADR-0007：GUI 与 Python 是同一个算子的两个前端）。
     // 参数表校验与 flag 适用域都在 mmdm::run_operator() 里判 —— 所以"这个算子不接受这个 flag"
     // 不可能只在命令行上被拦下（改之前 dump_bones/physics_probe 从这里调用是**静默成功**的）。
+    // 票 27：**三种拒绝**（未捕获、参数表校验、flag 越界）都从这一条路出去 —— 文本取入口放进
+    // result.log 的那一行（与 CLI 打印的逐字节相同），码取拒绝类的 exit_code（与 CLI 的 rc 相同）。
     OperatorResult result;
     std::string problem;
     switch (const RunStatus status = run_operator(name, params, result, &problem); status) {
         case RunStatus::UnknownOperator:
-            PyErr_Format(PyExc_KeyError, "unknown operator: %s", name);
+            // 票 27：改前这里是 PyExc_KeyError（未捕获 ⇒ 进程 rc=1）；现在与 CLI 同码（2）同文本。
+            raise_refusal(g_unknown_operator_error, name, result);
             return nullptr;
         case RunStatus::InvalidParams:
-            // 文本与改前逐字相同（problem 是入口里那行的裸文本）。
-            PyErr_SetString(PyExc_KeyError, problem.c_str());
+            // 票 27：文本与改前逐字相同（入口放进 result.log 的就是 problem 那一行），
+            // 但异常换成带 exit_code 的类型 —— 未捕获时进程码不再是通用的 1。
+            raise_refusal(g_invalid_params_error, name, result);
             return nullptr;
         case RunStatus::FlagScopeRefused:
-            raise_flag_scope_refusal(name, result);
+            raise_refusal(g_flag_scope_error, name, result);
             return nullptr;
         case RunStatus::NoExecute:
             PyErr_Format(PyExc_RuntimeError, "operator '%s' has no headless execute()", name);
@@ -260,15 +340,29 @@ PyModuleDef kModuleDef = {
 PyObject* PyInit_mmdm() {
     PyObject* module = PyModule_Create(&kModuleDef);
     if (module == nullptr) return nullptr;
-    // 票 06：flag 适用域拒绝的专用异常，基类是 RuntimeError（既有脚本的 `except RuntimeError` 照旧成立）。
-    g_flag_scope_error = PyErr_NewException("mmdm.FlagScopeError", PyExc_RuntimeError, nullptr);
-    if (g_flag_scope_error == nullptr) {
+    // 票 06/27：三个拒绝类由 kRefusalTypes 的 class 语句定义在**模块自己的 dict** 里 —— 于是
+    // mmdm.FlagScopeError（等等）由模块持有，下面的全局只是各拿一份自己的引用（进程活多久它活多久）。
+    PyObject* module_dict = PyModule_GetDict(module);   // 借用引用（module 自己拥有它）
+    PyObject* defined = PyRun_String(kRefusalTypes, Py_file_input, module_dict, module_dict);
+    if (defined == nullptr) {
         Py_DECREF(module);
         return nullptr;
     }
-    Py_INCREF(g_flag_scope_error);   // PyModule_AddObject 会偷走一个引用
-    if (PyModule_AddObject(module, "FlagScopeError", g_flag_scope_error) != 0) {
-        Py_DECREF(g_flag_scope_error);
+    Py_DECREF(defined);
+    g_flag_scope_error = PyObject_GetAttrString(module, "FlagScopeError");
+    g_invalid_params_error = PyObject_GetAttrString(module, "InvalidParamsError");
+    g_unknown_operator_error = PyObject_GetAttrString(module, "UnknownOperatorError");
+    if (g_flag_scope_error != nullptr && g_invalid_params_error != nullptr &&
+        g_unknown_operator_error != nullptr) {
+        g_refusal_types = PyTuple_Pack(3, g_flag_scope_error, g_invalid_params_error, g_unknown_operator_error);
+    }
+    if (g_refusal_types == nullptr) {
+        Py_XDECREF(g_flag_scope_error);
+        Py_XDECREF(g_invalid_params_error);
+        Py_XDECREF(g_unknown_operator_error);
+        g_flag_scope_error = nullptr;
+        g_invalid_params_error = nullptr;
+        g_unknown_operator_error = nullptr;
         Py_DECREF(module);
         return nullptr;
     }
@@ -349,15 +443,11 @@ int run_python_script(const std::string& script_path, const std::vector<std::str
     int rc = PyRun_SimpleFileExFlags(fp, script_path.c_str(), 0, nullptr);
     std::fclose(fp);
     if (rc == -1) {
-        // 脚本异常：traceback 已经打到 stderr。默认 rc=1，但"未捕获的 FlagScopeError"是**拒绝**，
-        // 与 CLI 同一个码：rc=2（见 last_uncaught_exception_is_flag_scope_refusal 的注释）。
-        // 两条路都覆盖：CPython 已打印过（异常已清）-> 看 sys.last_exc；异常还挂着 -> 直接问它。
-        const bool refusal = (PyErr_Occurred() != nullptr)
-                                 ? (g_flag_scope_error != nullptr &&
-                                    PyErr_ExceptionMatches(g_flag_scope_error) != 0)
-                                 : last_uncaught_exception_is_flag_scope_refusal();
+        // 脚本异常：traceback 已经打到 stderr。默认 rc=1，但"未捕获的**拒绝**"（三种，见文件头）
+        // 是拒绝：与 CLI 同一个码（见 uncaught_refusal_exit_code 的注释）。
+        const int refusal = uncaught_refusal_exit_code();
         if (PyErr_Occurred() != nullptr) PyErr_Print();   // 与 PyRun_SimpleFileExFlags 同一处理
-        rc = refusal ? 2 : 1;
+        rc = refusal > 0 ? refusal : 1;
     }
     if (rc != 0) std::fprintf(stderr, "[FAIL] python script failed: %s (exit %d)\n", script_path.c_str(), rc);
 

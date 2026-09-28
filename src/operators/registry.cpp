@@ -64,7 +64,16 @@ RunStatus run_operator(const std::string& name, const Params& params, OperatorRe
                        std::string* problem) {
     if (problem != nullptr) problem->clear();
     const Operator* op = Registry::instance().find(name);
-    if (op == nullptr) return RunStatus::UnknownOperator;
+    if (op == nullptr) {
+        // 票 27：未知算子也是**同一种拒绝**（rc=2），所以点名文本也只在这里拼一份 —— 改前
+        // main.cpp 与 embedded_python.cpp 各拼一份（"unknown operator: <name>"），两边一致
+        // 靠的是巧合而不是结构。
+        const std::string reason = "unknown operator: " + name;
+        if (problem != nullptr) *problem = reason;
+        out.ok = false;
+        out.log = {log_line(LogLevel::Fail, reason)};
+        return RunStatus::UnknownOperator;
+    }
 
     if (const std::string reason = validate_params(*op, params); !reason.empty()) {
         if (problem != nullptr) *problem = reason;
