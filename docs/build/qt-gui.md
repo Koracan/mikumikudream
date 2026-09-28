@@ -684,7 +684,7 @@ MMD 的时间基就是**整数帧 + 30fps**（`core/scene.h` 的 `kTimelineFPS`�
 * 只走**环境变量**（故意不做成命令行开关，免得被当成功能）；默认全部**不生效**；
 * 生效时**必须打一行 `[WARN]` 点名它是测试注入**（「响亮」是要求，不是礼貌）；
 * **只在测试里用**：正常路径一次都不许依赖它们；变量未设时输出与「注入这条路」无关
-  （`tests/test_15_timeline.py::TimeBaseTest::test_without_injection_variables_the_output_is_the_clean_one`
+  （`tests/test_15_timeline.py::CacheCorruptionProofTest::test_without_injection_variables_the_output_is_the_clean_one`
   钉这一条：显式给「默认值」与不给，逐位相同）。
 
 | 环境变量 | 注入什么 | 默认（不设时） | 谁在验 |
