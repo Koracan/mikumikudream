@@ -9,7 +9,8 @@
 可选上游 clone：`<vendor>/saba-upstream`（`--fetch` 会建；也可用 `$MMDM_SABA_UPSTREAM` 指一个已有的干净 clone）
 
 校验分两层（强的在上）：
-  ① 永远要：`REVISION.txt` 点名的 revision == pin；配方文件齐；产物在；**部署的副本逐字节 == 仓库配方**。
+  ① 永远要：`REVISION.txt` 点名的 revision == pin；配方文件齐；产物在；**部署的副本 == 仓库配方**
+     （内容比较；行尾按 git 的规矩归一化 —— 仓库开着 core.autocrlf，检出的工作树是 CRLF、blob 是 LF）。
   ② 有上游 clone 时额外要：clone 的 HEAD == pin，且部署的 `src/` 与 clone 的 `src/` **逐字节相同**
      （只信一个自述文件是不够的；这条能抓住「源码被改过」）。
 
@@ -111,7 +112,7 @@ def tree_hashes(root):
     for dirpath, _dirnames, filenames in os.walk(root):
         for name in filenames:
             full = os.path.join(dirpath, name)
-            out[os.path.relpath(full, root).replace(os.sep, "/")] = sha256_file(full)
+            out[os.path.relpath(full, root).replace(os.sep, "/")] = normalized_sha256(full)
     return out
 
 
@@ -137,13 +138,25 @@ def recorded_revision():
     return (match.group(0) if match else None), path, first
 
 
+def normalized_sha256(path):
+    """行尾归一化后的 sha256（CRLF -> LF）。
+
+    仓库开着 core.autocrlf：同一份文本在**检出**的工作树里是 CRLF、blob 里是 LF；而部署的副本是
+    shutil.copyfile 的字节拷贝。逐字节比会因为**行尾**（不是内容）假报漂移（2026-09-28 实测：
+    集成工作树里绿、合并到主干后红，唯一差别就是检出）。归一化之后比的仍是内容：真实编辑照样红。
+    """
+    with open(path, "rb") as handle:
+        data = handle.read().replace(b"\r\n", b"\n")
+    return hashlib.sha256(data).hexdigest()
+
+
 def recipe_drift():
     drift = []
     for name in RECIPE_FILES:
         src = os.path.join(recipe_dir(), name)
         dst = os.path.join(harness_dir(), name)
-        want = sha256_file(src) if os.path.isfile(src) else None
-        got = sha256_file(dst) if os.path.isfile(dst) else None
+        want = normalized_sha256(src) if os.path.isfile(src) else None
+        got = normalized_sha256(dst) if os.path.isfile(dst) else None
         if want != got:
             drift.append((name, want, got))
     return drift
@@ -283,7 +296,7 @@ def problems():
     if not os.path.isfile(os.path.join(harness_dir(), "compare_bone_dumps.py")):
         bad.append("比较器不在：%s" % os.path.join(harness_dir(), "compare_bone_dumps.py"))
     for name, want, got in recipe_drift():
-        bad.append("部署的 harness 与仓库配方不一致：%s（配方 %s / 部署 %s）—— 改了一边必须重新部署"
+        bad.append("部署的 harness 与仓库配方不一致：%s（配方 %s / 部署 %s）—— 内容不一致（行尾已按 git 的规矩归一化），改了一边必须重新部署"
                    "（修法：<python> tools/verify_saba_harness.py --deploy）"
                    % (name, (want or "缺")[:12], (got or "缺")[:12]))
     return bad

@@ -181,3 +181,25 @@ B) 部署的 src 加一行（有上游 clone 时）：
 **⑧ 本票自己抓到的一次真实漂移（不是我事后编的例子）**：给配方 README 加了「本目录是配方」的头之后，
 校验器当场红 —— `[FAIL] 部署的 harness 与仓库配方不一致：README.md（配方 9d07186d2b1e / 部署 1c4322722c29）`，
 `--deploy` 重新部署后转绿。这条正是「部署 == 配方」检查存在的意义。
+
+### 2026-09-28 合并到主干后的一次真实发现（留档）
+
+把票 26 合并进 `master` 后跑全量，`test_the_verifier_is_green_on_this_machine` **红了**，红信息指名 7 个配方
+文件「部署 != 配方」。原因不是内容，而是**行尾**：仓库开着 `core.autocrlf=true`（且没有 `.gitattributes`），
+同一份文本在**检出**的工作树里是 CRLF、在 blob 里是 LF；而部署的副本是 `shutil.copyfile` 的字节拷贝。
+集成工作树里配方是 LF（我的工具写进去的）⇒ 绿；合并到主干后 git 重新检出、配方变 CRLF ⇒ **假报漂移**。
+
+修法：比较时**按 git 的规矩归一化行尾**（CRLF -> LF）再算 sha256（`normalized_sha256`；配方比较与
+「部署 src == 上游 src」两处都用它）。归一化之后比的仍是**内容** —— 反证照旧会红：
+
+```
+（master，配方 CRLF / 部署 LF）      $ python tools/verify_saba_harness.py   ->  rc=0  [OK] 部署==配方
+（反证：往部署副本尾部加一行内容）   $ python tools/verify_saba_harness.py   ->  rc=1
+   [FAIL] 部署的 harness 与仓库配方不一致：saba_dump.cpp（配方 aa8cb6b8b16f / 部署 b2b244fd3abe）
+          —— 内容不一致（行尾已按 git 的规矩归一化），改了一边必须重新部署（修法：… --deploy）
+```
+
+同时修掉我在本票里引入的一处**行尾噪声**：`tests/test_02_vendor_verify.py` 的 blob 被我改成了 CRLF
+（仓库里抽查 300 个文件只有它一个是 CRLF，其余全是 LF）⇒ 已改回 LF。教训：在 `core.autocrlf=true` 的仓库里
+用脚本原地改文件时，必须按**那份文件当时的行尾**构造锚点与写入内容；否则要么锚点匹配不上（我这次踩了两遍），
+要么把行尾带偏。
