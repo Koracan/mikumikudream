@@ -26,7 +26,12 @@
 //    mat4_transform_point 就是 M*v），所以 cbuffer 里声明 row_major float4x4 viewproj
 //    （row_major 让 HLSL 的内存布局与我们的行主序一致 —— 默认的 column_major 会把矩阵转置着读），
 //    用 mul(viewproj, float4(p,1))（HLSL 的 mul(矩阵, 向量) 把向量当**列**向量），
-//    上传的是 P*V（列向量约定下 p_clip = P*(V*p)）。
+//    上传的是 P*V（列向量约定下 p_clip = P*(V*p)；视口是**唯一**一处 P*V）。
+//
+//    ★ 上面三条（运行期 D3DCompile / 语义名 TEXCOORD<location> / 无 native map 时 bN 映射）是
+//    **换 Qt 大版本时的核对清单**，不是背景说明：出处 = qrhid3d11.cpp 的 compileHlslShaderSource()、
+//    建 input layout 的那段（6.11.2 的 4878-4891）、mapBinding()。同一张清单也抄在 viewport.cpp 的
+//    着色器注释里（改着色器的人第一眼就能看到）。
 //    顶点已经是**场景世界**坐标（蒙皮矩阵含实例变换，见 eval/skeleton_evaluator.h），
 //    因此每次 draw 只需要一个 view*projection，不需要 per-instance 矩阵 —— 两个实例各自摆位
 //    体现在**它们自己的顶点值**里（--viewport-dump 里能直接看出来）。
