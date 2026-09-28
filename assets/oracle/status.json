@@ -1,12 +1,21 @@
 {
   "schema": "mmdm.oracle.status/1",
-  "collected": false,
+  "collected": true,
   "manual_step": true,
-  "reason": "尚未在真实 MikuMikuDance 里人工执行采集：MMDBridge 是 MMD 的 D3D9 GUI 插件，脚本只在「渲染到 AVI 文件」期间被调用，本仓库的 CI / 测试环境驱动不了 MMD。",
+  "reason": "四份自造样机真值已入库：assets/oracle/{single-body-drop,single-joint-pendulum,single-leg-ik,chain-hang}/oracle.jsonl（MMDBridge 1.2.4 + MMD v9.32 x64，共 870 样本）。自造样机是我们自己的资产 ⇒ 按 ADR-0005 可进仓库；入库前已逐字节核对 provenance 里的模型/动作 sha256 与 assets/fixtures/ 实际文件一致（manifest.json 4bda8ad7b43340bc0b737f3d9975d7fbc596fe5387a1779f67617396f5959eac）。第三方模型样本（hutao+tok.vmd，30250 样本）仍只能在仓库外 .dsh/ground/oracle/。",
+  "collected_samples": [
+    {"sample": "single-body-drop", "oracle": "assets/oracle/single-body-drop/oracle.jsonl", "sha256": "92538a98353bcc119bb79ac42b73c4f164dcf7e5bda511f203cdaa66cb3ee8ed", "frames": "0..30", "samples": 93},
+    {"sample": "single-joint-pendulum", "oracle": "assets/oracle/single-joint-pendulum/oracle.jsonl", "sha256": "d74b78d5af28d20b026c47171ae4842eda2fcdc396f84f12a75353587ade4455", "frames": "0..40", "samples": 164},
+    {"sample": "single-leg-ik", "oracle": "assets/oracle/single-leg-ik/oracle.jsonl", "sha256": "885dedc5eeb8ed4ccbb0dbc4e3eed0041b1fe99b124eb97dcb4b7dff29296fc2", "frames": "0..30", "samples": 186},
+    {"sample": "chain-hang", "oracle": "assets/oracle/chain-hang/oracle.jsonl", "sha256": "3f348c18492fb9e67e3565c602ff24ac3d3cc39e2c81da8a29c7e6e57782487b", "frames": "0..60", "samples": 427}
+  ],
+  "collected_flag_history": "collected 从 false 翻到 true 只有这一次合法时机：真实 MMD 数据第一次进了仓库（票 13）。此前 collected=false 表示「仓库内没有任何真实 MMD 数据」，这个含义现在由 default_oracle_missing 表达。",
   "requires_manual_step": true,
   "manual_procedure": "docs/mmd-oracle-refresh.md",
   "collector": "scripts/mmd_oracle_collect.py",
   "expected_oracle_path": "assets/oracle/oracle.jsonl",
+  "default_oracle_missing": true,
+  "default_oracle_note": "collected=true **不等于**默认调用会拿到数据：scripts/h2_compare.py 的默认 oracle 路径是单文件 assets/oracle/oracle.jsonl，它仍然不存在（第三方 hutao 样本不得入库）。要在仓库内跑真值必须显式给 --oracle assets/oracle/<sample>/oracle.jsonl；不给 --oracle 时仍是 rc=3 / NOT_EXECUTED（正确状态）。",
   "h2_effect": "scripts/h2_compare.py 在缺 oracle 时返回 rc=3，并把 h2.json 写成 h2_executed=false / summary.verdict=NOT_EXECUTED；消费方（票 08 的报告）必须显示 not executed，绝不能显示 pass。",
   "synthetic_controls": "assets/oracle/synthetic/ 是合成对照（负向自证），不是真实 MMD 数据。"
 }

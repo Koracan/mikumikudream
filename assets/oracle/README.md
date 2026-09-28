@@ -3,17 +3,25 @@
 这个目录放的是**票 09 的 H2 对照数据**：用 MMDBridge 的 `get_bone_matrix` 在**真实 MikuMikuDance**
 里逐帧采集自造样机的骨骼世界矩阵，供 `scripts/h2_compare.py` 做量级对比。
 
-> **未执行（NOT EXECUTED）**：本仓库到目前为止**没有采到任何真实 MMD 数据**。
-> 机器可见的标记在 `status.json`（`collected: false`）。
-> 缺数据时 `scripts/h2_compare.py` 返回 **rc=3** 且把 `h2.json` 写成
-> `h2_executed=false` / `summary.verdict="NOT_EXECUTED"` —— 它不是 PASS，也不许被当成 PASS。
-> 目录里的 `synthetic/` 是**合成对照**（负向自证），**不是** MMD 数据。
+> **已采集（collected: true，票 13）**：**四份自造样机的真值已入库**
+> `assets/oracle/{single-body-drop,single-joint-pendulum,single-leg-ik,chain-hang}/oracle.jsonl`
+> （MMDBridge 1.2.4 + MMD v9.32 x64，帧范围见下面的记账表，共 **870 样本**）。
+> 机器可见的标记在 `status.json`（`collected: true`）。自造样机是我们自己的资产 ⇒
+> 按 ADR-0005 **可以进仓库**；入库前已逐字节核对"用户当时载入的模型/动作 == 仓库里这份"
+> （`provenance.json` 里的 sha256 与 `assets/fixtures/` 实际文件逐项相同，
+> 且 `assets/fixtures/manifest.json` = `4bda8ad7b43340bc0b737f3d9975d7fbc596fe5387a1779f67617396f5959eac`）。
 >
-> **真实数据已采到**（MMDBridge 1.2.4 + MMD v9.32 x64，`hutao` + `tok.vmd`，帧 0..120 @30fps，
-> 250 骨 × 121 帧 = **30250 样本**），但 `hutao.pmx` 是第三方模型（ADR-0005），
-> **它只能放在仓库外**（`.dsh/ground/oracle/`）；因此 `scripts/h2_compare.py` **在仓库内仍然**
-> 返回 rc=3 / `NOT_EXECUTED` —— **这是正确状态，不是缺陷**（真数据在仓库外，仓库内的
-> `assets/oracle/oracle.jsonl` 仍然不存在）。
+> **注意 `collected: true` 不等于"默认调用的 H2 会 PASS"**：
+> `scripts/h2_compare.py` 的**默认** oracle 路径是单文件 `assets/oracle/oracle.jsonl`，
+> 它仍然不存在（第三方 `hutao` 样本只能待在仓库外 `.dsh/ground/oracle/`）。
+> 跑真值要**显式**给路径：`--oracle assets/oracle/chain-hang/oracle.jsonl`；
+> 不给 `--oracle` 时仍然是 rc=3 / `NOT_EXECUTED` —— 这是正确状态，不是缺陷。
+>
+> **真实数据还采到过一份第三方模型的**（MMDBridge 1.2.4 + MMD v9.32 x64，`hutao` + `tok.vmd`，
+> 帧 0..120 @30fps，250 骨 × 121 帧 = **30250 样本**）：因为 `hutao.pmx` 是第三方模型（ADR-0005），
+> **它只能放在仓库外**（`.dsh/ground/oracle/`）。
+>
+> 目录里的 `synthetic/` 是**合成对照**（负向自证），**不是** MMD 数据。
 
 ## ★ 使用前必读：saba 的适用域（plan §17）★
 
@@ -105,7 +113,11 @@
 
 | 文件 | 样机 + sha256 | 动作 + sha256 | 帧范围 | MMDBridge / MMD | 执行人 | 采集时间 | oracle.jsonl sha256 |
 |---|---|---|---|---|---|---|---|
-| *（未采集）* | chain-hang.pmx `02b08eee0cf346a3b0654fb74cacdb89e3e7fac6e76871fdaddb3380b2c5f7c2` | chain-hang.vmd `6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de` | 0..60 @30fps | — | — | — | — |
+| `single-body-drop/oracle.jsonl` | single-body-drop.pmx `00045dd945e2fd381d92356d7b0bc8ffcd310235d4f9449b4c9aabfb736b1765` | single-body-drop.vmd `2b453164b15c39cdf274f1aec16fe5c0de7d3f45d1483bfe9f2a1d46c29387f2` | 0..30 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T23:39:37Z | **93 样本（3 骨 × 31 帧）**，sha256 `92538a98353bcc119bb79ac42b73c4f164dcf7e5bda511f203cdaa66cb3ee8ed`；provenance `2d6627dfcafd39b9895536daaa875bdad47b793a9b94e0c440bda29a85a9828a` |
+| `single-joint-pendulum/oracle.jsonl` | single-joint-pendulum.pmx `04ee089194523b64d0ff3e64b05d6d0ed745a77bd9bc45d2adf842c30deb00f9` | single-joint-pendulum.vmd `2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25` | 0..40 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T23:40:52Z | **164 样本（4 骨 × 41 帧）**，sha256 `d74b78d5af28d20b026c47171ae4842eda2fcdc396f84f12a75353587ade4455`；provenance `df104eba9bbc250b85bb51320e0c06961449484396d1f96f1ddc52dcc03214f7` |
+| `single-leg-ik/oracle.jsonl` | single-leg-ik.pmx `8d9bb787ab67fc7c0654169ae0d8c34ec1492c58689e47172613b7d60785cc9d` | single-leg-ik.vmd `b8232d8c433840f145d43c23a76b4a98b285d212eb0ae7876d8eb110022a4ce7` | 0..30 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T23:42:06Z | **186 样本（6 骨 × 31 帧）**，sha256 `885dedc5eeb8ed4ccbb0dbc4e3eed0041b1fe99b124eb97dcb4b7dff29296fc2`；provenance `532adcb362c101d5a70f41cda8a2d269305518e265574f2285a3b5f69c0ca364` |
+| `chain-hang/oracle.jsonl` | chain-hang.pmx `d97374c95511b6db642b8e8aa8e5ef8f75b8d41f881a6359371aaac2325313da` | chain-hang.vmd `6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de` | 0..60 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T23:43:31Z | **427 样本（7 骨 × 61 帧）**，sha256 `3f348c18492fb9e67e3565c602ff24ac3d3cc39e2c81da8a29c7e6e57782487b`；provenance `e8d40ee32e299d561a83f892639e579b31a165653f688808386bb0badcdf4681` |
+| ~~（旧的"未采集"行）~~ chain-hang 的行曾写 pmx `02b08eee0cf346a3b0654fb74cacdb89e3e7fac6e76871fdaddb3380b2c5f7c2` —— 那是 **t02c 重新生成样机之前**的 sha（票 13 核对时发现已过期，已按当前样机改正为 `d97374c9…`）。 | | | | | | | |
 | **（仓库内：缺位）** | — | — | — | — | — | — | **`assets/oracle/oracle.jsonl` 不存在** ⇒ `scripts/h2_compare.py` 在仓库内仍是 **rc=3 / NOT_EXECUTED**（正确状态） |
 | **（仓库外：已采集）** | hutao.pmx `bdb8fffde42f7527a72f31d670aed8245092a9991a78530a9104599e2a6b104f` | tok.vmd `7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184` | 0..120 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T22:45:47Z | **30250 样本（250 骨 × 121 帧）**；落在仓库外 `.dsh/ground/oracle/oracle.jsonl`（第三方模型资产不得入库，ADR-0005）；provenance 见 `.dsh/ground/oracle/provenance.json` |
 
