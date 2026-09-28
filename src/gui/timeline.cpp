@@ -439,6 +439,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     meta_.time_base = request.time_base.empty() ? std::string(kTimeBaseInteger) : request.time_base;
     meta_.write_edit = request.write_edit_frame >= 0 ? std::to_string(request.write_edit_frame)
                                                      : std::string("none");
+    // 票 34：会话相机矩阵的 aspect（与 --motion 无关，任何时候都要如实回显）。
+    meta_.camera_aspect = request.camera_aspect;
 
     const auto fail = [&](const std::string &message) {
         last_error_ = message;
@@ -473,12 +475,29 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             return fail("读不了动作 '" + request.motion_path + "'：" + motion_error);
         }
         motion_frames = static_cast<long long>(scene_.models[0].motion.max_frame);
+        // ★ 票 34：相机轨属**场景**（core/scene.h:585），不属模型实例 —— 把它放进**会话的场景**里。
+        // 这就是「会话当前的场景相机轨从哪来」的答案：本会话的动作文件（--motion）的相机段。
+        // （装载器把相机段交在 camera_out 里，模型动作那一半留在 scene_.models[0].motion —— 两条都看过。
+        //  这里**只**搬进场景那一份；Scene::models[i].motion.camera_keyframes 仍然是空的：
+        //  「模型动作里不该有相机帧」是 MMD 的用法约定，相机是场景的。）
+        scene_.camera_keyframes = camera_motion.camera_keyframes;
+        camera_source_ = scene_.camera_keyframes.empty()
+                             ? std::string()
+                             : ("motion(" + request.motion_path + ")");
+        meta_.camera_track_source = camera_source_;
+        meta_.camera_keyframes = scene_.camera_keyframes.size();
         meta_.log.push_back("[INFO] timeline: motion '" + request.motion_path + "' parsed in " +
                             std::to_string(motion_stats.total_ms()) + " ms | bone keyframes " +
                             std::to_string(scene_.models[0].motion.bone_keyframe_count()) +
                             " | morph keyframes " +
                             std::to_string(scene_.models[0].motion.morph_keyframe_count()) +
-                            " | camera keyframes " + std::to_string(camera_motion.camera_keyframes.size()));
+                            " | camera keyframes " + std::to_string(camera_motion.camera_keyframes.size()) +
+                            "（票 34：相机轨进**场景**（Scene::camera_keyframes）；视口与拾取都用它取样）");
+        if (scene_.camera_keyframes.empty()) {
+            meta_.log.push_back("[INFO] timeline: 这份动作里一个相机键都没有 ⇒ 会话相机 = "
+                                "viewport_default_camera(帧)（source=vmd-key-defaults）。这不是"
+                                "「读到了默认相机」，是「没读到相机」（票 14 §13.7 的同一条记账）。");
+        }
     }
     for (const SceneWarning &warning : scene_.models[0].warnings) {
         meta_.log.push_back("[WARN] " + warning.code + ": " + warning.message);
@@ -592,6 +611,13 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
 }
 
 // 缓存**写入**用的键：永远是帧号本身。
+// ★ 票 34：会话相机的唯一出口（本类）★
+// 只调 gui/session_camera.h 的唯一实现（轨道 → sample_camera；空轨道 → viewport_default_camera）。
+// 本类**不存**相机：这里没有 camera_ 成员、帧缓存条目里也没有相机字段（缓存只装帧数据）。
+SessionCamera TimelineSession::camera_at(FrameIndex frame) const {
+    return session_camera_at(scene_.camera_keyframes, camera_source_, frame);
+}
+
 int TimelineSession::cache_key(FrameIndex frame) const { return static_cast<int>(frame); }
 
 // 缓存**查询**用的键：正常路径 = 帧号本身。注入 off-by-one 时 = 帧号 - 1 ⇒ 从第 1 帧起，
@@ -751,6 +777,11 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     sample.kind = "scrub";
     sample.time = frame_time(frame);
     sample.seconds_text = frame_time_seconds_text(frame, request_.time_base);
+    // ★ 票 34：会话相机**跟着帧走** ★ 每一次请求（擦洗 / 播放 / 缓存命中）都按
+    // (场景相机轨, 这一帧) **现算**一份 —— 它不取自帧缓存，所以「缓存只是加速器」对它天然成立
+    // （$MMDM_TIMELINE_CACHE_CORRUPT=off-by-one 让帧数据变成前一帧时，相机仍然属于被请求那一帧）。
+    sample.camera = camera_at(frame);
+    sample.camera_matrix_sha256 = session_camera_matrix_sha256(sample.camera.camera, request_.camera_aspect);
     last_error_.clear();
     if (evaluator_ == nullptr) {
         last_error_ = "[FAIL] timeline: 会话没打开就擦洗了";
@@ -979,6 +1010,44 @@ std::string frames_json(const TimelineFrameFingerprints &frames) {
            ", \"vertex_count\": " + json::integer(static_cast<long long>(frames.vertex_count)) + "}";
 }
 
+// 票 34：16 个 float 的逗号串（调用方自己补方括号）。精度与 --viewport-dump / camera_dump --aspect
+// 相同（json::number = %.9g ⇒ float32 逐位往返），所以「会话相机 == camera_dump --aspect」这条
+// 可以逐字比较，也可以按 float32 位比。
+std::string matrix_json(const Mat4 &matrix) {
+    std::string out;
+    for (int i = 0; i < 16; i++) {
+        if (i != 0) out += ",";
+        out += json::number(matrix.m[i]);
+    }
+    return out;
+}
+
+std::string vec3_json(const Vec3 &value) {
+    return "[" + json::number(value.x) + "," + json::number(value.y) + "," + json::number(value.z) + "]";
+}
+
+// 票 34：这一帧的会话相机（语义参数 + 来源 + 它在这一跑 aspect 下的两个矩阵 + 指纹）。
+// 「有相机轨 ⇒ 取该帧；没有 ⇒ 默认相机」这句话的可核对形式就是 camera_source 这一个字段。
+std::string camera_json(const TimelineFrameSample &sample, float aspect) {
+    const CameraParameters &camera = sample.camera.camera;
+    const CameraViewProjection matrices = camera_view_projection(camera, aspect);
+    std::string out = "{\"source\": " + json::quote(sample.camera.source);
+    out += ", \"from_track\": " + std::string(sample.camera.from_track ? "true" : "false");
+    out += ", \"frame\": " + json::integer(camera.frame);
+    out += ", \"look_at\": " + vec3_json(camera.look_at);
+    out += ", \"angle\": " + vec3_json(camera.angle);
+    out += ", \"distance\": " + json::number(camera.distance);
+    out += ", \"fov\": " + json::number(camera.fov_degrees);
+    out += ", \"perspective\": " + std::string(camera.perspective ? "true" : "false");
+    out += ", \"eye\": " + vec3_json(camera.eye);
+    out += ", \"aspect\": " + json::number(aspect);
+    out += ", \"view\": [" + matrix_json(matrices.view) + "]";
+    out += ", \"projection\": [" + matrix_json(matrices.projection) + "]";
+    out += ", \"matrix_sha256\": " + json::quote(sample.camera_matrix_sha256);
+    out += "}";
+    return out;
+}
+
 std::string time_json(const TimelineFrameSample &sample) {
     return "{\"frame\": " + json::integer(sample.frame) +
            ", \"fps\": " + json::integer(kTimelineFPS) +
@@ -1004,6 +1073,9 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"cache_corrupt\": " + json::quote(run.cache_corrupt) + ",\n";
     out += "  \"time_base\": " + json::quote(run.time_base) + ",\n";
     out += "  \"write_edit\": " + json::quote(run.write_edit) + ",\n";
+    out += "  \"camera_track_source\": " + json::quote(run.camera_track_source) + ",\n";
+    out += "  \"camera_keyframes\": " + json::integer(static_cast<long long>(run.camera_keyframes)) + ",\n";
+    out += "  \"camera_aspect\": " + json::number(run.camera_aspect) + ",\n";
     out += "  \"profile\": " + json::quote(run.profile) + ",\n";
     out += "  \"profile_origin\": " + json::quote(run.profile_origin) + ",\n";
     out += "  \"substeps\": " + json::integer(run.substeps) + ",\n";
@@ -1038,6 +1110,7 @@ std::string timeline_run_json(const TimelineRun &run) {
         out += ", \"frame_mismatch\": " + std::string(sample.frame_mismatch ? "true" : "false");
         out += ", \"cache_mismatch\": " + std::string(sample.cache_mismatch ? "true" : "false");
         out += ", \"edit_sha256\": " + json::quote(sample.edit_sha256);
+        out += ", \"camera\": " + camera_json(sample, run.camera_aspect);
         out += ", \"time\": " + time_json(sample);
         out += ", \"frames\": " + frames_json(sample.frames);
         out += "}";
@@ -1068,6 +1141,9 @@ std::string timeline_run_summary(const TimelineRun &run) {
         out += "\n";
     }
     for (const TimelineFrameSample &sample : run.samples) {
+        // 票 34：这一帧的会话相机矩阵只算一次（日志里要把它打出来 —— 对账对象是 camera_dump --aspect）。
+        const CameraViewProjection camera_matrices =
+            camera_view_projection(sample.camera.camera, run.camera_aspect);
         out += "[INFO] timeline: request " + std::to_string(sample.request_index) + " " + sample.kind +
                " frame=" + std::to_string(sample.frame) + " cache=" + sample.cache + " key=" +
                std::to_string(sample.cache_key_frame) + " world=" +
@@ -1084,7 +1160,23 @@ std::string timeline_run_summary(const TimelineRun &run) {
                "\n         fingerprint=" + sample.frames.fingerprint +
                "\n         time=" + std::to_string(sample.time.numerator) + "/" +
                std::to_string(sample.time.denominator) + " seconds=" + sample.seconds_text +
-               " edit_sha256=" + sample.edit_sha256 + "\n";
+               " edit_sha256=" + sample.edit_sha256 +
+               // ★ 票 34：会话相机（视口与拾取用的那一台）★ 矩阵打出来 ——
+               // 对账对象是既有 CLI 出口 mmdm camera_dump --aspect（独立生产者，见票面第 1 条）。
+               "\n         camera_source=" + sample.camera.source + " from_track=" +
+               (sample.camera.from_track ? "true" : "false") + " camera_frame=" +
+               std::to_string(sample.camera.camera.frame) + " look_at=" +
+               std::to_string(sample.camera.camera.look_at.x) + "," +
+               std::to_string(sample.camera.camera.look_at.y) + "," +
+               std::to_string(sample.camera.camera.look_at.z) + " distance=" +
+               std::to_string(sample.camera.camera.distance) + " fov=" +
+               std::to_string(sample.camera.camera.fov_degrees) + " eye=" +
+               std::to_string(sample.camera.camera.eye.x) + "," +
+               std::to_string(sample.camera.camera.eye.y) + "," +
+               std::to_string(sample.camera.camera.eye.z) +
+               "\n         camera_matrix_sha256=" + sample.camera_matrix_sha256 +
+               "\n         view=[" + matrix_json(camera_matrices.view) + "]" +
+               "\n         projection=[" + matrix_json(camera_matrices.projection) + "]\n";
     }
     return out;
 }

@@ -29,6 +29,7 @@
 
 #include "core/scene.h"
 #include "eval/skeleton_evaluator.h"
+#include "gui/session_camera.h"   // 票 34：会话相机（视口与拾取共用的那一台）的唯一实现
 
 #include <cstddef>
 #include <map>
@@ -120,6 +121,13 @@ struct TimelineRequest {
     std::string cache_corrupt;                 // "off-by-one"：缓存**查询**键 = 帧号 - 1 ⇒ 命中时交回前一帧
     std::string time_base = kTimeBaseInteger;  // kTimeBaseFloat：帧号->时刻改成浮点 fps 累加
     int write_edit_frame = -1;                 // >= 0：擦洗到这一帧时往动作里**写一个键**（反证：必须被抓住）
+
+    // ★ 票 34：会话相机**矩阵**用的 aspect（宽/高）★
+    // 语义参数（CameraParameters）与 aspect 无关；矩阵才需要它（票 04 的硬边界）。这里给一个**显式**的
+    // 默认值 1.6f = 1280/800 —— 与票 14 的视口默认尺寸（ViewportScene::aspect / --viewport-size 的默认）
+    // 同一个数，所以「同一个模型/动作/帧」上的三条出口（--timeline-dump / --viewport-dump /
+    // --gizmo-dump）默认说的是同一台相机的同一组矩阵。命令行开关：--camera-aspect <w/h>。
+    float camera_aspect = 1.6f;
 };
 
 struct TimelineFrameSample {
@@ -139,6 +147,15 @@ struct TimelineFrameSample {
     std::string edit_sha256;                   // 这一帧之后编辑数据的摘要（逐请求）
     FrameTime time;                            // 帧号 -> 时刻（有理数）
     std::string seconds_text;                  // 时刻的十进制（%.17g）
+
+    // ★ 票 34：这一帧的**会话相机** ★（视口与拾取用的就是它）。
+    // 有相机轨 ⇒ sample_camera(轨道, 这一帧)；没有 ⇒ viewport_default_camera(这一帧)。
+    // 它**不是**会话里存的第二份相机：每一次请求按 (场景相机轨, 帧号) 现算一份，随样本回显。
+    // 它也**不进帧缓存**（缓存条目里根本没有相机字段）⇒ 票 15 的「缓存只是加速器」对它天然成立：
+    // 关掉缓存逐位相同，而 $MMDM_TIMELINE_CACHE_CORRUPT=off-by-one（帧数据被换成前一帧）时，
+    // 相机**仍然**是被请求那一帧的（tests/test_34_session_camera.py 钉着这条）。
+    SessionCamera camera;
+    std::string camera_matrix_sha256;          // 这台相机在 request.camera_aspect 下的 view+projection 指纹
 };
 
 struct TimelineRun {
@@ -158,6 +175,12 @@ struct TimelineRun {
     std::string cache_corrupt;                 // 注入状态（如实回显："none" = 没注入）
     std::string time_base;
     std::string write_edit;                    // 注入状态（如实回显："none" = 没注入）
+    // ★ 票 34：会话相机的来源与规模（如实回显）★
+    // camera_track_source = **轨道**从哪读来的（"motion(<路径>)"；空 = 这份动作里一个相机键都没有）；
+    // 每个请求的**生效**来源在 TimelineFrameSample::camera.source（"motion(...)"/"vmd-key-defaults"）。
+    std::string camera_track_source;
+    std::size_t camera_keyframes = 0;
+    float camera_aspect = 1.6f;
     long long evaluations = 0;                 // 真的调了多少次 evaluate()（缓存加速的**可数**证据）
     long long cache_hits = 0;
     long long cache_misses = 0;
@@ -217,6 +240,22 @@ public:
     const Scene &scene() const { return scene_; }
     const SkeletonEvaluator &evaluator() const { return *evaluator_; }
 
+    // ★ 票 34：**会话相机**（视口与拾取用的那一台）★
+    //
+    // 有相机轨 ⇒ sample_camera(轨道, frame)；没有 ⇒ viewport_default_camera(frame) —— 两样都在
+    // gui/session_camera.h 的**唯一**实现里（本函数只把「轨道 + 帧」喂给它，一行采样/默认值都不写）。
+    //
+    // 「轨道」= scene_.camera_keyframes（core/scene.h:585，**场景级**；装载时来自 --motion 的相机段，
+    // 见 TimelineSession::open）。它**不是** ModelInstance::motion.camera_keyframes（那是模型动作那一份，
+    // scene.h:419 —— 两条都看清楚：本会话的相机轨只能是场景级那一份）。
+    //
+    // ★ 它是**按需算**的：不缓存、不持有、返回一份值 ★ 存一份就会漂（帧号一变它就过期）。
+    SessionCamera camera_at(FrameIndex frame) const;
+    // 轨道的来源名（"" = 这份动作里一个相机键都没有）。要的是**生效**来源时看 SessionCamera::source。
+    const std::string &camera_source() const { return camera_source_; }
+    std::size_t camera_keyframes() const { return scene_.camera_keyframes.size(); }
+    float camera_aspect() const { return request_.camera_aspect; }
+
     // ★ 票 16：**唯一的写回点** ★
     //
     // 编辑数据的写回只允许经由 gui/edit_seam.h 的 apply_edit_request()（它做的事就是"一次对算子核心的
@@ -240,6 +279,7 @@ private:
     TimelineRequest request_;
     TimelineRun meta_;
     Scene scene_;
+    std::string camera_source_;      // 票 34：相机轨的来源名（"" = 没有相机轨）；见 camera_source()
     std::unique_ptr<PhysicsStepper> owned_stepper_;
     BulletPhysicsStepper *bullet_ = nullptr;    // 只有 profile != none 时非空（world-rewound 的见证）
     std::unique_ptr<SkeletonEvaluator> evaluator_;

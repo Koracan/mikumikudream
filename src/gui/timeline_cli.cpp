@@ -4,6 +4,7 @@
 #include "gui/screenshot.h"   // capture_screenshot / parse_screenshot_size（票 28 的实现，不另写一份）
 #include "gui/shell.h"
 #include "gui/timeline_panel.h"
+#include "io/json_writer.h"      // json::number（票 34 的 [INFO] 行打印会话相机参数/指纹）
 
 #include <QtCore/QByteArray>
 #include <QtCore/QDir>
@@ -32,6 +33,17 @@ bool parse_int_arg(const std::string &text, long long *out) {
     if (text.empty()) return false;
     char *end = nullptr;
     const long long value = std::strtoll(text.c_str(), &end, 10);
+    if (end == nullptr || *end != '\0') return false;
+    *out = value;
+    return true;
+}
+
+// 票 34：--camera-aspect <w/h> —— 会话相机**矩阵**的 aspect（宽/高），判据只有一条：> 0。
+// 语义参数（CameraParameters）与 aspect 无关，只有矩阵需要它（票 04 的硬边界）。
+bool parse_float_arg(const std::string &text, float *out) {
+    if (text.empty()) return false;
+    char *end = nullptr;
+    const float value = std::strtof(text.c_str(), &end);
     if (end == nullptr || *end != '\0') return false;
     *out = value;
     return true;
@@ -78,6 +90,9 @@ std::string timeline_usage_text() {
                "                                ★截图给眼睛用的，不是验收★\n"
                "  --timeline-shot <file.png>    只在 --timeline-window 下：把窗口 grab() 成 PNG\n"
                "  --no-frame-cache              关掉帧缓存（它**只是加速器**：关掉之后每个字节都必须一样）\n"
+               "  --camera-aspect <w/h>         票 34 的**会话相机**矩阵用的 aspect（默认 1.6 = 1280/800，与票 14 的\n"
+               "                                视口默认尺寸同一个数）。相机本身（有相机轨 ⇒ 取该帧；没有 ⇒ 默认\n"
+               "                                相机）与 aspect 无关：这个数只进 camera_view_projection\n"
                "  --model <pmx>                 模型（骨/顶点指纹来自求值器自己的蒙皮结果）\n"
                "  --motion <vmd>                动作（可选；决定时间轴的末帧 = 动作的最后一帧）\n"
                "  --start <n>                   起始帧（默认 0；ADR-0009：起始帧内不推进物理）\n"
@@ -232,6 +247,19 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
         }
         if (arg == "--profile") {
             if (!value("--profile", &args.request.profile)) return args;
+            continue;
+        }
+        if (arg == "--camera-aspect") {
+            if (!value("--camera-aspect", &text)) return args;
+            float aspect = 0.0f;
+            if (!parse_float_arg(text, &aspect) || !(aspect > 0.0f)) {
+                args.error = true;
+                args.exit_code = 2;
+                args.message = "[FAIL] --camera-aspect 需要一个 > 0 的数（宽/高，例如 1.6），拿到 '" + text +
+                               "'：会话相机矩阵的 aspect 是渲染细节，坏值不许静默夹取";
+                return args;
+            }
+            args.request.camera_aspect = aspect;
             continue;
         }
         if (arg == "--start" || arg == "--end" || arg == "--frame" || arg == "--substeps") {
@@ -648,6 +676,16 @@ int run_timeline_mode(const TimelineArgs &args, int argc, char **argv) {
         std::printf("[INFO] gui timeline dump: 帧号 -> 时刻 = 帧号/%d（有理数，绝不做浮点累加）；"
                     "越界/坏参数一律点名，不静默夹取。\n",
                     run.fps);
+        // ★ 票 34：会话相机 ★ 它由「场景相机轨 + 帧号」现算（不许存两份）；视口与拾取用的是同一台。
+        std::printf("[INFO] gui timeline dump: 会话相机：camera_track_source=%s camera_keyframes=%zu "
+                    "camera_aspect=%s；最后一个请求 frame=%d source=%s from_track=%s eye=(%s, %s, %s) "
+                    "camera_matrix_sha256=%s\n",
+                    run.camera_track_source.empty() ? "<none>" : run.camera_track_source.c_str(),
+                    run.camera_keyframes, json::number(run.camera_aspect).c_str(),
+                    static_cast<int>(last.camera.camera.frame), last.camera.source.c_str(),
+                    last.camera.from_track ? "true" : "false", json::number(last.camera.camera.eye.x).c_str(),
+                    json::number(last.camera.camera.eye.y).c_str(),
+                    json::number(last.camera.camera.eye.z).c_str(), last.camera_matrix_sha256.c_str());
         std::fflush(stdout);
         return 0;
     }

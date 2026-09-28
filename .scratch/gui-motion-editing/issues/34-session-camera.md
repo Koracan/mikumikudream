@@ -31,3 +31,264 @@
 
 ## 与票 18/19 的关系
 18/19 需要"指着看"操作；**本票未落地之前，18/19 必须把「拾取用默认相机」这条披露留在票面**，不许当成没这回事。
+
+## Comments
+
+**分支:** `impl/t34-session-camera`　**基线:** master `9c016fa`
+**实现 commit:** `ad77b8ef0ba9d832ea81d209eac795c18f94132d`（`src/gui/**`、`tests/test_34_session_camera.py`、`tests/test_16_selection.py` 的相机来源那一条、`docs/build/qt-gui.md` §16）
+**本票面 commit:** 这一条（只动票面）
+**说明:** 所有命令都在工作树 `D:\Koracan\source\cpp\mikumikudream\.dsh\wt\t34` 下跑；Qt 用
+`D:\Koracan\source\cpp\mikumikudream\.dsh\qt\6.11.2\msvc2022_64`（`$MMDM_QT_ROOT`）；
+解释器用钉死的 CPython 3.14.6。原始输出留在 `build/acc/`、`build/t34-*.txt`（gitignore，不进 git）。
+
+### 0. 一句话结构：**相机只有一处实现**
+
+| | 内容 | 文件 |
+|---|---|---|
+| **唯一实现** | 有相机轨 ⇒ `sample_camera(轨道, 帧)`（票 04）；没有 ⇒ `viewport_default_camera(帧)`（票 14） | `src/gui/session_camera.h/.cpp`（新） |
+| 会话那半 | `TimelineSession::camera_at(frame)`（`go_to()` 每一次请求都现算一份） | `src/gui/timeline.{h,cpp}` |
+| 视口那半 | `build_viewport_scene()` 的相机块 | `src/gui/viewport_scene.{h,cpp}` |
+| 拾取那半 | `GizmoSession::camera_view()`（`camera_/view_forward_` 两个成员**删掉了**） | `src/gui/gizmo_session.{h,cpp}` |
+
+「不许存两份相机」的落法：**三个消费者都不持有相机**，每次按 `(场景相机轨, 帧号)` 现算一份值；
+帧缓存条目（`TimelineSession::CacheEntry`）里**没有**相机字段。相机轨属**场景**
+（`Scene::camera_keyframes`，`core/scene.h:585`）——`TimelineSession::open()` 把 `--motion` 的相机段搬进去；
+另一条同名轨道 `Motion::camera_keyframes`（`core/scene.h:419`）是**模型动作**那一份，本票不碰它
+（ADR-0004 的补记：相机动作与模型动作是两个文件）。
+
+### 1. 交付物
+
+| 文件 | 作用 |
+|---|---|
+| `src/gui/session_camera.h/.cpp`（新） | `SessionCamera` + `session_camera_at()` + `viewport_default_camera()`（**从 viewport_scene 搬过来**，名字与数值一个字没变）+ `session_camera_matrix_sha256()` |
+| `src/gui/timeline.h/.cpp`（改） | 装载时填 `Scene::camera_keyframes`；`camera_at()`；`go_to()` 逐请求算相机；`camera_track_source/camera_keyframes/camera_aspect` 回显；JSON/日志打相机矩阵与指纹 |
+| `src/gui/timeline_cli.cpp`（改） | `--camera-aspect <w/h>`（**新**，默认 1.6f = 1280/800）+ `[OK]/[INFO]` 行 |
+| `src/gui/viewport_scene.h/.cpp`（改） | 相机块改调 `session_camera_at()`；`camera_from_track` / `camera_matrix_sha256` 进 JSON |
+| `src/gui/gizmo_session.h/.cpp`（改） | 拾取用 `camera_view()`；`GizmoRun` 加 `camera_source/camera_from_track/camera_matrices/camera_matrix_sha256`；JSON 打出来 |
+| `tests/test_34_session_camera.py`（新，22 条） | 五条验收 + 三条反证的判据 |
+| `tests/test_16_selection.py`（**只改与相机来源直接相关的那一条**） | 「同一份默认相机」-> 「同一份**会话相机**」+ 3 条新断言（见 §7） |
+| `docs/build/qt-gui.md`（**只追加** §16） | 语义、命令、读法坑（-0.0）、反证、记账 |
+
+**没有**新增可执行目标、**没有**新增 `src/<dir>`（`file(GLOB CONFIGURE_DEPENDS)` 自动收新 .cpp），
+`cmake/**` 与顶层 `CMakeLists.txt` 一个字没动。`assets/**` 一个字节没动。
+
+### 2. 验收① 会话相机 == `camera_dump --aspect`（**独立生产者**，逐位）
+
+```text
+> build\mmdm.exe camera_dump --motion assets\fixtures\camera-only.vmd --start 0 --end 30 --aspect 1.6 --output build\acc\ref.jsonl
+camera_dump rc=0 [OK] camera_dump (31 frames, 3 keys)
+> build\mmdm_gui.exe --timeline-dump build\acc\tl.json --model assets\fixtures\single-joint-pendulum.pmx ^
+      --motion assets\fixtures\camera-only.vmd --timeline-scrub 0,5,15,22,30 --camera-aspect 1.6
+--timeline-dump rc=0 camera_track_source=motion(…\camera-only.vmd) camera_keyframes=3 camera_aspect=1.60000002
+帧 0   会话 view      = [1.0, 0.0, 0.0, -0.0, 0.0, 0.995004177, 0.099833414, -7.96003342, 0.0, -0.099833414, 0.995004177, 25.7986679, 0.0, 0.0, 0.0, 1.0]
+        camera_dump  = [1.0, 0.0, 0.0, -0.0, 0.0, 0.995004177, 0.099833414, -7.96003342, 0.0, -0.099833414, 0.995004177, 25.7986679, 0.0, 0.0, 0.0, 1.0]
+        会话 proj    = [2.33253169, 0.0, 0.0, 0.0, 0.0, 3.7320509, 0.0, 0.0, 0.0, 0.0, 1.00250626, -1.25313282, 0.0, 0.0, 1.0, 0.0]
+        camera_dump  = [2.33253169, 0.0, 0.0, 0.0, 0.0, 3.7320509, 0.0, 0.0, 0.0, 0.0, 1.00250626, -1.25313282, 0.0, 0.0, 1.0, 0.0]
+        逐位相同: view=True projection=True；指纹 2bcdd32b78b6b121（python 独立重算 2bcdd32b78b6b121）
+帧 5   …（同上，逐位相同；指纹 06f2a378e8db747a）
+帧 15  …（同上，逐位相同；指纹 d7e1dade07990224）
+帧 22  …（同上，逐位相同；指纹 c8b295992f4ac30e）
+帧 30  …（同上，逐位相同；指纹 f939f9a77d2cc082）
+全部帧逐位相同: True
+```
+
+* 比较是 `struct.pack("<f")` 的**字节**，不是"差不多"；`--camera-aspect 1.6` 与 `--aspect 1.6` 是同一个数
+  （1280/800）。
+* 真实 MMD 产物那一条（`.dsh\ground\collect2\cam-authored.vmd`，5 个键、文件里乱序 0,15,7,26,30）由
+  `RealMmdProductSessionCameraTest` 钉着，帧 0/5/15/26/30 全部逐位相同（现场不在 ⇒ skip 带全部候选；
+  现场在而这份文件缺 ⇒ **红**）。
+
+### 3. 验收② 无相机轨 ⇒ 退回默认相机（`pendulum-tilt.vmd`）
+
+```text
+> build\mmdm_gui.exe --timeline-dump build\acc\notrack.json --model assets\fixtures\pendulum-tilt.pmx ^
+      --motion assets\fixtures\pendulum-tilt.vmd --timeline-scrub 0,3 --end 3 --camera-aspect 1.6
+rc=0  camera_track_source=''  camera_keyframes=0
+帧 0   source=vmd-key-defaults from_track=False look_at=[0.0, 10.0, 0.0] angle=[0.0, 0.0, 0.0] distance=-45.0 fov=30.0 perspective=True eye=[0.0, 10.0, -45.0]
+帧 3   source=vmd-key-defaults from_track=False look_at=[0.0, 10.0, 0.0] angle=[0.0, 0.0, 0.0] distance=-45.0 fov=30.0 perspective=True eye=[0.0, 10.0, -45.0]
+独立写出的票 14 默认值（nanoem document.c:549-556）: look_at=[0,10,0] angle=[0,0,0] distance=-45 fov=30 perspective=True eye=[0,10,-45]
+日志点名: 有（"一个相机键都没有 ⇒ 会话相机 = viewport_default_camera(帧)（source=vmd-key-defaults）"）
+```
+
+期望值是测试**独立写出**的常数（不是从实现里抄的）。另有一条：默认相机不跟着帧走
+（`frame` 字段变了，`view/projection/指纹` (`%s`) 逐位不变）。
+
+### 4. 验收③ 视口 == 拾取（同一帧 15、同一 motion、1280x800）
+
+```text
+> build\mmdm_gui.exe --viewport-dump build\acc\vp.json   --model … --motion assets\fixtures\camera-only.vmd --frame 15 --viewport-size 1280x800
+> build\mmdm_gui.exe --gizmo-dump   build\acc\pick.json --model … --motion assets\fixtures\camera-only.vmd --frame 15 --viewport-size 1280x800 --gizmo-op pick:640,400
+--viewport-dump rc=0 camera_source=motion(…\camera-only.vmd) from_track=True
+--gizmo-dump    rc=0 camera_source=motion(…\camera-only.vmd) from_track=True
+视口 view      = [0.730774403, 0.120003916, -0.671987891, -12.4431248, …, 45.3013611, 0.0, 0.0, 0.0, 1.0]
+拾取 view      = [0.730774403, 0.120003916, -0.671987891, -12.4431248, …, 45.3013611, 0.0, 0.0, 0.0, 1.0]
+视口 projection= [1.50888336, 0.0, 0.0, 0.0, 0.0, 2.41421342, …, 1.0, 0.0]
+拾取 projection= [1.50888336, 0.0, 0.0, 0.0, 0.0, 2.41421342, …, 1.0, 0.0]
+逐位相同: view=True projection=True
+矩阵指纹: 视口=d7e1dade07990224 拾取=d7e1dade07990224 相同=True
+两半 == camera_dump 第 15 帧: 视口=True 拾取=True
+拾取 != 默认相机: eye [-21.7655506, 10.2409077, -40.3576965] vs [0,10,-45]；distance -40.0 vs -45
+```
+
+### 5. 验收④ 跟着帧走（擦到第 5 帧与第 9 帧）
+
+```text
+> build\mmdm_gui.exe --timeline-dump … --timeline-scrub 5,9 --camera-aspect 1.6
+rc=0
+帧 5   view=[0.993782878, 0.00618235581, -0.111163937, -2.4357326, …, 36.6109962, 0.0, 0.0, 0.0, 1.0]
+        指纹 06f2a378e8db747a ；== camera_dump 第 5 帧: True
+帧 9   view=[0.945907831, 0.0317906402, -0.322874218, -5.74452066, …, 42.0595589, 0.0, 0.0, 0.0, 1.0]
+        指纹 d8a1efc599b53b5f ；== camera_dump 第 9 帧: True
+两帧相机不同: True（view 逐位相同=False）
+```
+
+还有两条（同一用例类里）：`--timeline-play 0-9` 的**每一帧**相机与逐个 `--timeline-scrub` 逐位相同；
+`--no-frame-cache` 与开缓存逐位相同（且序列里真的有一次 `cache=hit`）。
+
+### 6. 验收⑤ 反证（源码级：先红 → 还原 + `touch` + 重建 → 绿）
+
+三次都**真的改掉了被测的那个数**（照 `docs/agents/test-disciplines.md` 最后一条问过："这个改动真的会让
+被测的那个数变吗"）：
+
+**a. 拾取在动作带相机轨时仍用默认相机**（`GizmoSession::camera_view()` 改成 `session_camera_at({}, "", frame)`）
+
+```text
+[P-a 拾取不消费相机轨]
+   RED rc=1  失败的用例 4 条
+     FAIL: test_both_dumps_are_green / test_both_halves_agree_with_the_camera_dump_and_with_each_other
+     FAIL: test_picking_with_a_camera_track_is_not_the_default_camera
+     FAIL: test_viewport_and_picking_camera_matrices_are_bit_identical
+     AssertionError: 'vmd-key-defaults' != 'motion(…camera-only.vmd)'
+     AssertionError: [b'\x00\x00\x00\x00', b'\x00\x00 A', b'\x00\x00\x00\x00'] == … : 拾取用了默认相机的 eye ⇒ 它没消费动作里的相机轨
+     AssertionError: b'\x08\x14;?' != b'\x00\x00\x80?' : view 的第 0 个分量**不是逐位相同**：0.730774403 vs 1.0（视口（--viewport-dump）vs 拾取（--gizmo-dump））
+   还原（touch src/gui/gizmo_session.cpp）+ 重建后：
+   GREEN rc=0 Ran 22 tests … OK
+```
+
+**b. 视口与拾取用两台不同的相机**（`build_viewport_scene()` 改成不消费相机轨）
+
+```text
+[P-b 视口不消费相机轨（= 两台相机）]
+   RED rc=1  失败的用例 3 条
+     FAIL: test_both_dumps_are_green / test_both_halves_agree_with_the_camera_dump_and_with_each_other
+     FAIL: test_viewport_and_picking_camera_matrices_are_bit_identical
+     AssertionError: b'\x00\x00\x80?' != b'\x08\x14;?' : view 的第 0 个分量**不是逐位相同**：1.0 vs 0.730774403（视口（--viewport-dump）vs 拾取（--gizmo-dump））
+   同一次坏二进制上**票 14 既有的**那条也红（不是本条新加的守卫）：
+     FAIL: test_camera_matrices_match_the_camera_dump_export_path (tests.test_14_viewport.…)
+     AssertionError: Lists differ: [1, 0, 0, 0, 0, 1, 0, -10, …] != [1, 0, 0, 0, 0, 0.995004177, …]
+   Ran 25 tests … FAILED (failures=1)
+   还原（touch src/gui/viewport_scene.cpp）+ 重建后：
+   GREEN rc=0 Ran 22 tests … OK ；test_14_viewport Ran 25 tests … OK
+```
+
+**c. 会话相机忽略帧号（永远用第 0 帧）**（`TimelineSession::camera_at()` 改成 `…, 0)`）
+
+```text
+[P-c 会话相机永远用第 0 帧]
+   RED rc=1  失败的用例 8 条
+     FAIL: test_scrubbing_moves_the_session_camera
+     FAIL: test_every_frame_matches_the_camera_dump_export_path（时间轴那半 + 真实产物那半）
+     FAIL: test_the_camera_actually_moves_between_those_frames / test_the_aspect_reaches_the_projection_and_the_reference_path
+     FAIL: test_without_a_track_the_camera_does_not_move_with_the_frame / test_the_camera_does_not_come_from_the_cache
+     AssertionError: … : 第 5 帧与第 9 帧的相机一模一样 ⇒ 会话相机没有跟着帧走
+     AssertionError: 0.0 != 5.0 : 第 5 帧（真实 MMD 产物 cam-authored.vmd） 的 frame 不同（frame）
+   还原（touch src/gui/timeline.cpp）+ 重建后：
+   GREEN rc=0 Ran 22 tests … OK ；test_15_timeline Ran 32 tests … OK
+```
+
+（工具坑照票 13/14/15 的记账：Windows 的复制会保留 mtime ⇒ 还原之后**必须 `touch` 源文件再重建**；
+上面三次都做了，并且重建日志里能看到那个 `.obj` 真的被重编了（`grep -c …obj` = 1）。）
+
+### 7. 全量（**带 Qt**）
+
+```text
+> set MMDM_QT_ROOT=D:\Koracan\source\cpp\mikumikudream\.dsh\qt\6.11.2\msvc2022_64
+> cmd //c "tools\test.bat"
+…
+Ran 932 tests in 290.005s
+
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 932 个用例全部通过
+[OK] tests
+```
+
+932 = 基线 **910** + 本票 **22**（`grep -c 'test_34_session_camera[.]' build/log-full.txt` = 22）；
+`[SKIP-CENSUS] 0 条` 不变（本票**没有**新增任何 skip —— 真实产物那条走的是 `tests/ground_truth.py` 的
+`require()`：现场在、文件在 ⇒ 真跑；现场整体不在 ⇒ skip 带全部候选）。
+日志里 `^(FAIL|ERROR):` **0 行**。
+
+六个必须全绿的模块（也在上面那次全量里；下面这几行是**单独**再跑一遍取干净输出）：
+
+```text
+=== test_13_gui_shell.py      Ran 9 tests  … OK   （冒烟 13/13）
+=== test_14_viewport.py       Ran 25 tests … OK
+=== test_15_timeline.py       Ran 32 tests … OK
+=== test_16_selection.py      Ran 23 tests … OK   （用例数没变：改的是同一个用例里的断言）
+=== test_28_gui_screenshot.py Ran 19 tests … OK
+=== test_04c_camera.py        Ran 19 tests … OK
+=== test_34_session_camera.py Ran 22 tests … OK   （本票新增）
+```
+
+### 8. `tests/test_16_selection.py` 改了什么、为什么
+
+**只改了一条、只加不加减**（票 16 自己的披露第 3 条就是本票的由来）：
+
+* `test_ray_matches_an_independent_unprojection` 里那两行断言没动（它们仍然是 `assertEqual`），
+  改的是**它们说明的那件事**与**加在上面的三条**：
+  `camera_source == "vmd-key-defaults"`、`dump.camera_source == vp.camera_source`、
+  `not camera_from_track`、以及 `dump.camera_matrix_sha256 == vp.camera_matrix_sha256`。
+* 理由：本用例两路都**没有** `--motion` ⇒ 会话相机退回**同一份**默认相机，所以那两行比的是
+  「两半用的是**同一台相机**」，而**不是**「默认相机的数值」（数值判据在 `test_14`，那里用的是带相机轨的
+  `chain-hang.vmd`）。票 34 之前这里比的**确实**是"默认相机"—— 因为拾取那半不消费相机轨
+  （票 16 的披露第 3 条），那时也只能比默认相机。
+* 该文件仍然 `Ran 23 tests … OK`（**用例数没变**：加的是同一个用例里的断言，不是新用例）。
+* `key_widgets()` 一个字没动；`tests/test_13_gui_shell.py` 仍 9/9 绿（`tests/test_34_session_camera.py`
+  的 `ShellContractTest` 也再钉了一次冒烟契约）。
+
+### 9. 「不许存两份相机」的判据（票面口径）
+
+* **结构上**：`TimelineSession`/`GizmoSession`/`ViewportScene` 都不持有"第二个相机"；
+  帧缓存条目里没有相机字段；`GizmoSession` 把票 16 的 `camera_`/`view_forward_` 两个成员**删掉了**。
+* **可验**：`--no-frame-cache` 与开缓存逐位相同（且序列里真有一次命中 ⇒ 不是空转）；
+  `$MMDM_TIMELINE_CACHE_CORRUPT=off-by-one`（票 15 的反证③：帧**数据**变成前一帧）时，进程**照样红**
+  （票 15 的守卫还在），而**会话相机仍然属于被请求的那一帧** ⇒ 相机不是从缓存里来的。
+* **不缓存**：`sample_camera()` 是一次区间查找、相机轨只有几个键 —— 没有可坏的东西，
+  所以"缓存只能是加速器"这条不变量对相机**在结构上**成立。
+
+### 10. 没做成 / 没证到（照实说）
+
+1. **§15.8 第 2 条那句「拾取用票 14 的默认相机」现在过期了**（`docs/build/qt-gui.md`）。文档的边界是
+   "只许追加"，所以我没有回改别人的 §15 —— 那句话由新的 §16.6 认领。要不要回改 §15.8，请你裁决。
+2. **`GizmoRun.camera.fov_degrees` 与新两个出口的 `fov` 字段名不同**（票 16 的既有形状）。没有改它：
+   改字段名要动 test_16 的判据形状，而本票的边界是"只许改 test_16 里与相机**来源**直接相关的那几条"。
+   测试按字段名各读各的（`camera_fov()` 一行）。
+3. **时间轴会话没有 `--camera`**：视口那半可以让 `--camera <vmd>` 覆盖动作里的相机轨，时间轴的会话只有
+   `--motion` 一个动作槽。今天够用（相机轨属场景；没有任何一个 CLI 模式会同时给视口与拾取两个不同的
+   相机来源），但"相机动作与模型动作分开喂"这件事在会话侧**还没有入口**。
+4. **GUI 里擦洗不会跟着换相机**：`Viewport` 渲染的是装配好的 `ViewportScene::matrices`（上传一次），
+   时间轴擦洗不重建场景（那是票 18/19 的闭环）。本票证到的是"会话相机**能**跟着帧走"
+   （`--timeline-dump` 逐帧 + 与 camera_dump 对账），**不是**"GUI 画面跟着换相机"。
+5. **`scene_edit_digest()` 不覆盖 `Scene::camera_keyframes`**（它覆盖的是 `ModelInstance::motion` 那一份，
+   `timeline.cpp` 的 `digest_motion`）。本票把场景那一份填上了，但**没有**动摘要的覆盖面 —— 动它会让
+   票 15 记录里的摘要数值全部过期。这是**范围声明**，不是"已被证明安全"。
+6. **相机采样本身的限制一个字节都没改**：欧拉合成次序（`Rx*Ry*Rz`，没有 MMD 渲染判据）与插值曲线取
+   右端点这两条照票 04 记账 —— 本票是**被调用**方，没有第二份采样。
+7. **真窗口那张截图没有做**：本票没有新的"给眼睛"的产物（票面没要求，而且相机本来就在视口里看得到 ——
+   票 14 的 `--viewport-render`/`--viewport-shot` 那两条是真窗口路）。
+
+### 11. 需要裁决的问题
+
+1. **`docs/build/qt-gui.md` §15.8 第 2 条要不要回改**（本票把那条披露兑现了，但那句话仍写着"拾取用的是
+   默认相机、不读相机轨"）。我的边界是"只许追加"，所以只在新 §16.6 里认领；如果你要就地改正，
+   说一声，那是一处两行的改动（不属于本票的已交付内容）。
+2. **`GizmoRun.camera` 的字段名要不要统一成 `fov`**（另两条出口是 `fov`，它是票 16 的 `fov_degrees`）。
+   统一会动 test_16 的键名读取（两条断言），不在本票边界内。
+3. **时间轴会话要不要补一个相机来源开关**（`--camera <vmd>`，与视口同形）：
+   现在只有 `--motion`。相机轨属场景，所以将来"相机动作与模型动作分开喂"只会多一条装载路径、
+   不会多一台相机 —— 但那条路要现在补还是等票 18/19 说，我不自己定。
+4. **`--camera-aspect <w/h>` 这个开关名**：我按 `camera_dump --aspect` 的名字起（一个正浮点、宽/高），
+   好处是同一条参数在两边是同一个数、测试可以直接把值搬过去。如果你偏好 `--viewport-size WxH` 那种形状，
+   说一声（注意：`--viewport-size` 在时间轴模式下**是被点名拒绝**的，`tests/test_15_timeline.py` 钉着
+   那条互斥，所以本票没有复用它）。

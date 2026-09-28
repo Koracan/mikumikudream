@@ -4,7 +4,7 @@
 // 纯函数（gui/gizmo.h）-> 写回请求（gui/edit_seam.h 的唯一缝）。**没有**第二条算法。
 #include "gui/gizmo_session.h"
 
-#include "gui/viewport_scene.h"   // viewport_default_camera（默认相机的唯一一份）
+#include "gui/viewport_scene.h"   // 票 34：只是为了 log 里那句人话与 viewport_default_camera 的历史注释
 #include "io/json_writer.h"
 #include "operators/registry.h"     // log_line（日志前缀的唯一实现）
 
@@ -86,6 +86,17 @@ bool env_bool(const char *name, bool *out) {
 
 std::string vec3_values_to_text(const Vec3 &value) {
     return float_text(value.x) + ", " + float_text(value.y) + ", " + float_text(value.z);
+}
+
+// 16 个 float 的逗号串（调用方自己补方括号）。精度与 --viewport-dump / camera_dump --aspect 相同
+//（json::number = %.9g ⇒ float32 逐位往返），所以两边的矩阵文本可以**逐字**比较（票 34 的第 1 条）。
+std::string matrix_json(const Mat4 &matrix) {
+    std::string out;
+    for (int i = 0; i < 16; i++) {
+        if (i != 0) out += ",";
+        out += float_text(matrix.m[i]);
+    }
+    return out;
 }
 
 }  // namespace
@@ -194,18 +205,29 @@ bool GizmoSession::open(const GizmoSessionRequest &request, std::string *error) 
     if (!timeline_.open(timeline, &timeline_error)) return fail("开不了求值会话：" + timeline_error);
     for (const std::string &line : timeline_.meta().log) note(line);
 
-    camera_ = viewport_default_camera(static_cast<FrameIndex>(request_.frame));
-    const float aspect = static_cast<float>(request_.width) / static_cast<float>(request_.height);
-    view_forward_ = camera_forward(camera_, aspect);
+    // ★ 票 34：拾取的相机 = **会话相机**（有相机轨就取那一帧；没有才退回默认相机）★
+    // 它由 gui/session_camera.h 的唯一实现算出来，视口用的是同一个函数 —— 本类**不存**它
+    //（camera_view() 每次现算：帧号变了结果就变，存一份必然漂）。
+    const SessionCamera first_frame = camera_view();
     note("[INFO] gizmo: model '" + timeline_.meta().model_name + "', frames " +
          std::to_string(timeline_.meta().start_frame) + ".." + std::to_string(timeline_.meta().end_frame) +
          "（拾取到第 " + std::to_string(request_.frame) + " 帧）");
-    note("[INFO] gizmo: 相机 = viewport_default_camera(帧 " + std::to_string(request_.frame) +
-         ")（票 14 的默认相机，与视口同一份：look_at=" + vec3_values_to_text(camera_.look_at) +
-         " distance=" + float_text(camera_.distance) + " fov=" + float_text(camera_.fov_degrees) +
-         "），前向=" + vec3_values_to_text(view_forward_));
+    note("[INFO] gizmo: 会话相机 source=" + first_frame.source + " from_track=" +
+         (first_frame.from_track ? "true" : "false") + " frame=" + std::to_string(request_.frame) +
+         "（票 34：视口与拾取用的是**同一台**会话相机 —— 有相机轨就取那一帧，没有才退回默认相机；"
+         "采样只有一份 eval/motion_sampler.h 的 sample_camera()）" + " look_at=" +
+         vec3_values_to_text(first_frame.camera.look_at) + " distance=" +
+         float_text(first_frame.camera.distance) + " fov=" +
+         float_text(first_frame.camera.fov_degrees) + " eye=" +
+         vec3_values_to_text(first_frame.camera.eye) + " 前向=" +
+         vec3_values_to_text(camera_forward(first_frame.camera, viewport_aspect())));
+    if (!first_frame.from_track) {
+        note("[WARN] gizmo: 动作里**一个相机键都没有** ⇒ 拾取用 VMD 相机**键的默认值**"
+             "（viewport_default_camera：look_at=(0,10,0) distance=-45 fov=30）。这不是「读到了默认相机」，"
+             "是「没读到相机」—— source 与这一行都在说这件事（票 14 §13.7 的同一条记账）。");
+    }
     note("[INFO] gizmo: 视口 " + std::to_string(request_.width) + "x" + std::to_string(request_.height) +
-         " aspect=" + float_text(aspect) + "，骨骼胶囊半径 " + float_text(request_.radius) +
+         " aspect=" + float_text(viewport_aspect()) + "，骨骼胶囊半径 " + float_text(request_.radius) +
          " 单位（dump 与判定都用这一个数）");
     note("[INFO] gizmo: 写回只走算子 '" + std::string(kEditOperatorName) +
          "'（唯一的写回缝，gui/edit_seam.h）；GUI 侧没有第二条改数据的路");
@@ -223,9 +245,23 @@ bool GizmoSession::ensure_frame(std::string *error) {
     return true;
 }
 
+// ★ 票 34：会话相机的唯一出口（本类）★
+// 轨道 = TimelineSession 的场景（core/scene.h 的 Scene::camera_keyframes，场景级；装载时来自
+// --motion 的相机段 —— 见 TimelineSession::open），帧 = 本会话的 request_.frame（本会话的每一个 op
+// 都在这一帧上求值）。两样都只是**输入**：这里不存相机。
+SessionCamera GizmoSession::camera_view() const {
+    return session_camera_at(timeline_.scene().camera_keyframes, timeline_.camera_source(),
+                             static_cast<FrameIndex>(request_.frame));
+}
+
+CameraParameters GizmoSession::camera() const { return camera_view().camera; }
+std::string GizmoSession::camera_source() const { return camera_view().source; }
+bool GizmoSession::camera_from_track() const { return camera_view().from_track; }
+
 bool GizmoSession::pixel_ray(float px, float py, Ray *out, std::string *error) const {
-    const float aspect = static_cast<float>(request_.width) / static_cast<float>(request_.height);
-    if (!viewport_pixel_ray(camera_, aspect, request_.width, request_.height, px, py, out, error)) {
+    const float aspect = viewport_aspect();
+    const CameraParameters camera = camera_view().camera;   // 现算一份（存下来就是第二份相机）
+    if (!viewport_pixel_ray(camera, aspect, request_.width, request_.height, px, py, out, error)) {
         if (error != nullptr) *error = "[FAIL] gizmo: 建不出像素 (" + float_text(px) + ", " +
                                        float_text(py) + ") 的射线：" + *error;
         return false;
@@ -262,8 +298,10 @@ GizmoOpResult GizmoSession::press(float px, float py) {
     result.ray = ray;
     const Scene &scene = timeline_.scene();
     const ModelEvaluation &eval = timeline_.evaluator().results().front();
+    // ★ 票 34：拾取用**会话相机**（与视口同一台）★ —— 现算一份，不存第二份。
+    const CameraParameters camera = camera_view().camera;
     const PickResult pick =
-        pick_bone(scene, eval, camera_, request_.width, request_.height, px, py, request_.radius);
+        pick_bone(scene, eval, camera, request_.width, request_.height, px, py, request_.radius);
     result.candidates = pick.pickable_count;
     result.hits = pick.hit_count;
     result.pick_detail = pick.candidates;
@@ -304,7 +342,9 @@ GizmoOpResult GizmoSession::press(float px, float py) {
     drag_request_.pivot = world_translation(pose.world);
     drag_request_.start = drag_start_;
     drag_request_.start_ray = ray;
-    drag_request_.view_forward = view_forward_;
+    // 前向由**同一台**会话相机算（票 34）：drag_request_ 里这一份是一次拖拽的**输入快照**，
+    // 不是「当前相机」的第二个家（那条由 camera_view() 每次按需给）。
+    drag_request_.view_forward = camera_forward(camera, viewport_aspect());
     if (drag_spec_.space == GizmoSpace::Local) {
         const Bone &bone = skeleton.bones[static_cast<std::size_t>(selected)];
         if (bone.parent >= 0 && static_cast<std::size_t>(bone.parent) < eval.bones.size()) {
@@ -550,7 +590,13 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.model_name = session.meta().model_name;
     run.end_frame = session.meta().end_frame;
     run.profile = session.meta().profile;
+    // ★ 票 34：会话相机（有相机轨 ⇒ 那一帧；没有 ⇒ 默认相机）。矩阵用**这一跑**的 aspect 算，
+    // 因此与 --viewport-dump 的 view/projection 可以在 Python 里逐位对账（票面第 1/3 条）。
     run.camera = session.camera();
+    run.camera_source = session.camera_source();
+    run.camera_from_track = session.camera_from_track();
+    run.camera_matrices = camera_view_projection(run.camera, run.aspect);
+    run.camera_matrix_sha256 = session_camera_matrix_sha256(run.camera, run.aspect);
 
     run.edit_before_sha256 = scene_edit_digest(session.scene());
     std::string first_error;
@@ -584,6 +630,9 @@ std::string gizmo_run_json(const GizmoRun &run) {
     out += ",\"viewport\":{\"width\":" + json::integer(run.width) + ",\"height\":" +
            json::integer(run.height) + ",\"aspect\":" + json::number(run.aspect) + "}";
     out += ",\"radius\":" + json::number(run.radius);
+    out += ",\"camera_source\":" + json::quote(run.camera_source);
+    out += ",\"camera_from_track\":" + std::string(run.camera_from_track ? "true" : "false");
+    out += ",\"camera_matrix_sha256\":" + json::quote(run.camera_matrix_sha256);
     out += ",\"camera\":{\"frame\":" + json::integer(run.camera.frame);
     out += ",\"look_at\":[" + json::number(run.camera.look_at.x) + "," + json::number(run.camera.look_at.y) +
            "," + json::number(run.camera.look_at.z) + "]";
@@ -593,7 +642,10 @@ std::string gizmo_run_json(const GizmoRun &run) {
     out += ",\"fov_degrees\":" + json::number(run.camera.fov_degrees);
     out += ",\"perspective\":" + std::string(run.camera.perspective ? "true" : "false");
     out += ",\"eye\":[" + json::number(run.camera.eye.x) + "," + json::number(run.camera.eye.y) + "," +
-           json::number(run.camera.eye.z) + "]}";
+           json::number(run.camera.eye.z) + "]";
+    // 票 34：矩阵也打出来 —— 「视口 == 拾取」与「与 camera_dump --aspect 逐位相同」这两条都拿它对账。
+    out += ",\"view\":[" + matrix_json(run.camera_matrices.view) + "]";
+    out += ",\"projection\":[" + matrix_json(run.camera_matrices.projection) + "]}";
     out += ",\"write_back_operator\":" + json::quote(kEditOperatorName);
     out += ",\"edit_before_sha256\":" + json::quote(run.edit_before_sha256);
     out += ",\"edit_after_sha256\":" + json::quote(run.edit_after_sha256);
