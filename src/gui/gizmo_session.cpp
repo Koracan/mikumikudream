@@ -130,6 +130,29 @@ std::string matrix_json(const Mat4 &matrix) {
     return out;
 }
 
+// 票 18：一次「要上传给渲染的那批字节」的账（字段与 --viewport-dump 的口径同一套，好逐位对账）。
+std::string upload_evidence_json(const GizmoUploadEvidence &evidence) {
+    std::string out = "{";
+    out += "\"attempted\":" + std::string(evidence.attempted ? "true" : "false");
+    out += ",\"ok\":" + std::string(evidence.ok ? "true" : "false");
+    out += ",\"frame\":" + json::integer(evidence.frame);
+    out += ",\"instances\":" + json::integer(static_cast<long long>(evidence.instances));
+    out += ",\"fingerprint\":" + json::quote(evidence.fingerprint);
+    out += ",\"vertex_bytes\":" + json::integer(static_cast<long long>(evidence.vertex_bytes));
+    out += ",\"index_bytes\":" + json::integer(static_cast<long long>(evidence.index_bytes));
+    out += ",\"camera_matrix_sha256\":" + json::quote(evidence.camera_matrix_sha256);
+    out += ",\"instance0_vertex_sha256\":" + json::quote(evidence.instance0_vertex_sha256);
+    out += ",\"instance0_index_sha256\":" + json::quote(evidence.instance0_index_sha256);
+    out += ",\"instance0_vertex_count\":" +
+           json::integer(static_cast<long long>(evidence.instance0_vertex_count));
+    out += ",\"instance0_index_count\":" +
+           json::integer(static_cast<long long>(evidence.instance0_index_count));
+    out += ",\"instance0_transform\":" + json::quote(evidence.instance0_transform);
+    out += ",\"error\":" + json::quote(evidence.error);
+    out += "}";
+    return out;
+}
+
 }  // namespace
 
 bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
@@ -195,6 +218,70 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
         }
         return true;
     }
+    if (parts[0] == "keypose") {
+        // keypose:<骨名>:<帧> —— 把**这一帧看见的姿态**写成键（"摆好姿势打键"）
+        if (parts.size() != 3) {
+            *error = "keypose 的语法是 keypose:<骨名>:<帧>（按 ':' 切成 3 段，拿到 " +
+                     std::to_string(parts.size()) + " 段；骨名里不能有 ':'）";
+            return false;
+        }
+        op->kind = GizmoOp::Kind::KeyPose;
+        op->edit_bone = parts[1];
+        if (!parse_int_text(parts[2], &op->edit_frame)) {
+            *error = "'" + parts[2] + "' 不是整数帧号（语法：keypose:<骨名>:<帧>）";
+            return false;
+        }
+        return true;
+    }
+    if (parts[0] == "hit") {
+        // hit:<mode>:<x>,<y> —— 只报"这个像素抓住了哪一根手柄"（不拖、不写）
+        if (parts.size() != 3) {
+            *error = "hit 的语法是 hit:<mode>:<x>,<y>（按 ':' 切成 3 段，拿到 " +
+                     std::to_string(parts.size()) + " 段；mode=" + gizmo_handle_mode_list() +
+                     "；像素里不能有 ':'）";
+            return false;
+        }
+        op->kind = GizmoOp::Kind::Hit;
+        if (!parse_gizmo_handle_mode(parts[1], &op->mode)) {
+            *error = "认不出来的手柄模式 '" + parts[1] + "'（只认 " + gizmo_handle_mode_list() + "）";
+            return false;
+        }
+        return parse_pixel(parts[2], &op->px, &op->py, error);
+    }
+    if (parts[0] == "grab") {
+        // grab:<mode>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>
+        if (parts.size() != 7) {
+            *error = "grab 的语法是 grab:<mode>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>"
+                     "（按 ':' 切成 7 段，拿到 " + std::to_string(parts.size()) + " 段；mode=" +
+                     gizmo_handle_mode_list() + "；space=world|local；constraint=axis|plane|view；"
+                     "snap=0 表示不吸附）";
+            return false;
+        }
+        op->kind = GizmoOp::Kind::Grab;
+        if (!parse_gizmo_handle_mode(parts[1], &op->mode)) {
+            *error = "认不出来的手柄模式 '" + parts[1] + "'（只认 " + gizmo_handle_mode_list() + "）";
+            return false;
+        }
+        if (!parse_gizmo_space(parts[2], &op->space)) {
+            *error = "认不出来的轴系 '" + parts[2] + "'（只认 world / local）";
+            return false;
+        }
+        if (!parse_gizmo_constraint(parts[3], &op->constraint)) {
+            *error = "认不出来的约束模式 '" + parts[3] + "'（只认 axis / plane / view）";
+            return false;
+        }
+        if (!parse_float_text(parts[4], &op->snap) || op->snap < 0.0f) {
+            *error = "吸附步长 '" + parts[4] + "' 不是非负十进制数";
+            return false;
+        }
+        std::string why;
+        if (!parse_pixel(parts[5], &op->x0, &op->y0, &why) ||
+            !parse_pixel(parts[6], &op->x1, &op->y1, &why)) {
+            *error = "grab 的两对像素有问题：" + why;
+            return false;
+        }
+        return true;
+    }
     if (parts[0] == "scrub") {
         if (parts.size() != 2) {
             *error = "scrub 的语法是 scrub:<帧>（拿到 " + std::to_string(parts.size() - 1) + " 段）";
@@ -247,7 +334,7 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
         return true;
     }
     *error = "认不出来的 op '" + parts[0] +
-             "'（只认 pick / select / drag / scrub / setkey / delkey）";
+             "'（只认 pick / select / drag / hit / grab / scrub / setkey / delkey / keypose）";
     return false;
 }
 
@@ -388,7 +475,31 @@ std::string GizmoSession::pose_fingerprint_at(int frame, int bone, std::string *
 }
 
 void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
-    if (!result.edit.wrote_edit) return;        // no-op：什么都没改，没有要重算的东西（也不许假装重算过）
+    // ★ 票 18：编辑**之后**要上传给渲染的那批字节 ★ —— 这一段**不管** no-op 都要做：
+    //   * 真的改了：先 refresh_after_edit()（重算派生量 + 帧缓存失效 + 世界作废），
+    //     upload_evidence() 内部的 evaluate_at(frame) 因此**真的重跑**了求值（不是交回编辑前那份）；
+    //   * no-op：什么都没改 ⇒ 装配出来的指纹应当与 before **逐位相同**（那是"没变"的字据，不是跳过）。
+    const auto finish_upload = [&]() {
+        result.upload_after = upload_evidence(result.frame, request_.width, request_.height);
+        result.upload_changed = (result.upload_before.ok && result.upload_after.ok &&
+                                 !result.upload_before.fingerprint.empty() &&
+                                 result.upload_before.fingerprint != result.upload_after.fingerprint);
+        if (result.upload_after.attempted && !result.upload_after.ok) {
+            note("[FAIL] gizmo: 编辑之后装配不出「要上传的那批字节」：" + result.upload_after.error);
+            return;
+        }
+        note("[INFO] gizmo: 上传的那批字节 frame=" + std::to_string(result.upload_after.frame) + " sha256=" +
+             result.upload_before.fingerprint + " -> " + result.upload_after.fingerprint + " 变了=" +
+             (result.upload_changed ? "true" : "false") + "（实例 0 顶点 sha256=" +
+             result.upload_before.instance0_vertex_sha256 + " -> " +
+             result.upload_after.instance0_vertex_sha256 + "；" +
+             std::to_string(result.upload_after.vertex_bytes) + " 字节顶点 + " +
+             std::to_string(result.upload_after.index_bytes) + " 字节索引）");
+    };
+    if (!result.edit.wrote_edit) {   // no-op：什么都没改，没有要重算的东西（也不许假装重算过）
+        finish_upload();
+        return;
+    }
     const MotionRange range = timeline_.refresh_after_edit();
     result.range_recomputed = true;
     result.max_frame_before = static_cast<int>(range.max_frame_before);
@@ -413,6 +524,41 @@ void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
          std::to_string(result.max_frame_after) + "、时间轴末帧 " + std::to_string(result.timeline_end_before) +
          " -> " + std::to_string(result.timeline_end_after) + "（帧缓存失效 " +
          std::to_string(result.cache_entries_dropped) + " 条）");
+    finish_upload();
+}
+
+// ★ 票 18：把会话**当前**（frame）这一帧的求值结果装配成「要上传给渲染的那批字节」★
+// 内部：先把会话求值到 frame（= **同一帧重求值**：refresh_after_edit 已经把帧缓存与世界作废，
+// 所以这一次真的会重跑 start..frame），再走 gui/viewport_scene.h 的 build_viewport_scene_from_session()
+// —— 装配（交错 / 索引 / 指纹 / 相机）只有那一份实现。
+ViewportScene GizmoSession::assemble_upload_scene(int frame, int width, int height, std::string *error) {
+    ViewportScene scene;
+    scene.frame = frame;
+    std::string eval_error;
+    if (!evaluate_at(frame, &eval_error)) {
+        scene.error = eval_error;
+        if (error != nullptr) *error = eval_error;
+        return scene;
+    }
+    SessionSceneRequest request;
+    request.frame = frame;
+    request.width = width;
+    request.height = height;
+    scene = build_viewport_scene_from_session(request, timeline_);
+    for (const std::string &line : scene.log) note(line);
+    if (!scene.ok && error != nullptr) *error = scene.error;
+    return scene;
+}
+
+GizmoUploadEvidence GizmoSession::upload_evidence(int frame, int width, int height) {
+    const ViewportScene scene = assemble_upload_scene(frame, width, height, nullptr);
+    return upload_evidence_of(scene);
+}
+
+// 编辑**之前**那一帧要上传的那批字节（写回之前调）。装配不出来时如实记下来（attempted=true, ok=false）：
+// 调用方（run_gizmo_session）把它当**违规**判红 —— "画面对不上"不许静默。
+void GizmoSession::capture_upload_before(GizmoOpResult &result) {
+    result.upload_before = upload_evidence(result.frame, request_.width, request_.height);
 }
 
 GizmoOpResult GizmoSession::prepare_result(const char *kind, int index) const {
@@ -474,28 +620,70 @@ GizmoOpResult GizmoSession::press(float px, float py) {
         return result;
     }
 
+    // 拖拽的起点：唯一的实现是 begin_drag()（press 与 press_grab 共用它 —— "起始变换 / 枢轴 /
+    // 轴系 / 前向"只可能有一份口径）。
+    if (!begin_drag(drag_spec_, ray, &result)) return result;
+    result.ok = true;
+    return result;
+}
+
+// ★ 票 18：开始一次拖拽 ★ —— pick 之后（手柄可能来自 set_drag_spec，也可能来自屏幕空间命中）调它。
+// 它把 drag_request_（一次拖拽的**输入快照**）、transform_、dragging_ 立起来，并把这一段的账填进 result。
+// 返回 false + result->error = 起不来（点名）。
+bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOpResult *result) {
+    if (result == nullptr) return false;
+    if (selection_.bones.empty()) {
+        result->error = "[FAIL] gizmo: begin_drag 时没有选中的骨（状态机错位）";
+        return false;
+    }
+    const Scene &scene = timeline_.scene();
+    if (scene.models.empty()) {
+        result->error = "[FAIL] gizmo: 会话里没有模型实例";
+        return false;
+    }
+    const std::vector<ModelEvaluation> &results = timeline_.evaluator().results();
+    if (results.empty()) {
+        result->error = "[FAIL] gizmo: 求值器还没有结果（这一帧没求值过）";
+        return false;
+    }
+    const std::vector<ModelEvaluation> &eval = results;
     const int selected = selection_.bones.front();
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
-    const BonePose &pose = eval.bones[static_cast<std::size_t>(selected)];
+    const BonePose &pose = eval[0].bones[static_cast<std::size_t>(selected)];
+    const Bone &selected_bone = skeleton.bones[static_cast<std::size_t>(selected)];
+    drag_spec_ = spec;              // release() 从这里取"这一次拖拽覆盖了哪个分量"（平移 / 旋转）
+    // ★ 票 18 实测、**登记为缺陷、本票没有改**：拖拽活在"解算后的局部平移"空间里 ★
+    //
+    // 求值器的 BonePose::translate 是**解算后**的局部平移 = 资产的静置平移（Bone::origin）+ 键的位移；
+    // 而写回缝交出去的 GizmoTransform 是**VMD 键里的那三个数**（票 32 的算子契约："按你给的数字写"，
+    // 与 CLI 的 --translation 同源）。两者差的就是这根骨的静置平移 ⇒ 拖出来的键多带一份静置偏移。
+    // 实测（票 18，有截图）：在 センター 上沿 x 拖 100 像素（像素 723,489 -> 823,489，帧 518），
+    // 世界矩阵从 (1.0026, 7.65, -5.5129) 变成 (3.6477, 15.65, -5.5129) —— x 动了 2.6451（对），
+    // **y 同时跳了 +8**（正是 センター 的静置 y），画面因此整体上移出画框。
+    // 为什么本票**没有**在这里换算：换算会改动"拖拽写出来的那七个数的语义"，而 tests/test_16 的
+    // 用例序列（同一个像素连拖两次）是按现状钉的 —— 那不是本票可以动的批次（见票面的"边界"）。
+    // 换算**在 keypose op 里已经落地并被证过**（"摆好姿势打键"：写出来的键让那一帧的姿态**一点不变**，
+    // 见 docs/build/qt-gui.md §18.6）—— 需要一次裁决把这个换算搬进拖拽（或搬进算子/求值器的口径）。
+    // 旋转**不需要**换算：PMX 的骨没有静置旋转，未打键时的解算旋转就是单位四元数（实测），
+    // 所以 rotate 手柄的拖拽写出来的旋转是**对的**（本票的真窗口截图与逐位对账用的都是它）。
     drag_start_ = GizmoTransform{pose.translate, pose.rotate};
     transform_ = drag_start_;
 
     drag_request_ = GizmoDragRequest{};
-    drag_request_.handle = drag_spec_.handle;
-    drag_request_.space = drag_spec_.space;
-    drag_request_.constraint = drag_spec_.constraint;
-    drag_request_.snap = drag_spec_.snap;
+    drag_request_.handle = spec.handle;
+    drag_request_.space = spec.space;
+    drag_request_.constraint = spec.constraint;
+    drag_request_.snap = spec.snap;
     drag_request_.pivot = world_translation(pose.world);
     drag_request_.start = drag_start_;
     drag_request_.start_ray = ray;
     // 前向由**同一台**会话相机算（票 34）：drag_request_ 里这一份是一次拖拽的**输入快照**，
     // 不是「当前相机」的第二个家（那条由 camera_view() 每次按需给）。
-    drag_request_.view_forward = camera_forward(camera, viewport_aspect());
-    if (drag_spec_.space == GizmoSpace::Local) {
-        const Bone &bone = skeleton.bones[static_cast<std::size_t>(selected)];
-        if (bone.parent >= 0 && static_cast<std::size_t>(bone.parent) < eval.bones.size()) {
-            drag_request_.basis =
-                quat_normalize(quat_from_mat4(eval.bones[static_cast<std::size_t>(bone.parent)].world));
+    drag_request_.view_forward = camera_forward(camera_view().camera, viewport_aspect());
+    if (spec.space == GizmoSpace::Local) {
+        if (selected_bone.parent >= 0 && static_cast<std::size_t>(selected_bone.parent) < eval[0].bones.size()) {
+            drag_request_.basis = quat_normalize(
+                quat_from_mat4(eval[0].bones[static_cast<std::size_t>(selected_bone.parent)].world));
         }
     }
     if (const char *flip = std::getenv("MMDM_GIZMO_FLIP_AXIS")) {
@@ -513,22 +701,139 @@ GizmoOpResult GizmoSession::press(float px, float py) {
 
     dragging_ = true;
     drag_violated_ = false;
-    result.pivot = drag_request_.pivot;
-    result.basis = drag_request_.basis;
-    result.view_forward = drag_request_.view_forward;
-    result.start_transform = drag_start_;
-    result.snap = drag_request_.snap;
-    result.transform = transform_;
-    result.transform_sha256 = gizmo_transform_sha256(transform_);
-    result.axis_name = gizmo_handle_name(drag_request_.handle);
-    note("[INFO] gizmo: 拖拽开始 bone #" + std::to_string(selected) + " '" + result.bone_name +
+    result->pivot = drag_request_.pivot;
+    result->basis = drag_request_.basis;
+    result->view_forward = drag_request_.view_forward;
+    result->start_transform = drag_start_;
+    result->snap = drag_request_.snap;
+    result->transform = transform_;
+    result->transform_sha256 = gizmo_transform_sha256(transform_);
+    result->axis_name = gizmo_handle_name(drag_request_.handle);
+    note("[INFO] gizmo: 拖拽开始 bone #" + std::to_string(selected) + " '" + result->bone_name +
          "' handle=" + gizmo_handle_name(drag_request_.handle) + " space=" +
          gizmo_space_name(drag_request_.space) + " constraint=" +
          gizmo_constraint_name(drag_request_.constraint) + " pivot=(" + vec3_values_to_text(drag_request_.pivot) +
          ") 起始变换 translate=(" + vec3_values_to_text(drag_start_.translate) + ") rotate=(" +
          float_text(drag_start_.rotate.x) + ", " + float_text(drag_start_.rotate.y) + ", " +
          float_text(drag_start_.rotate.z) + ", " + float_text(drag_start_.rotate.w) + ")");
-    return result;
+    return true;
+}
+
+// ★ 票 18：屏幕空间的手柄命中（会话侧入口）★
+// 相机 = **会话相机**（与视口同一台）；枢轴 = **当前选中骨**的世界位置；轴系 = grab_spec_.space。
+// 几何与判定全在 gui/gizmo.h 的 gizmo_hit_handle()（唯一一份）—— 这里只负责"喂什么进去"。
+GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, std::string *error) {
+    GizmoHitRequest request;
+    const CameraViewProjection matrices = camera_view_projection(camera_view().camera, viewport_aspect());
+    request.view = matrices.view;
+    request.projection = matrices.projection;
+    request.width = request_.width;
+    request.height = request_.height;
+    request.mode = mode;
+    const auto fail = [error](GizmoHandleHit hit) {
+        hit.ok = false;
+        if (error != nullptr) *error = hit.error;
+        return hit;
+    };
+    if (selection_.bones.empty()) {
+        GizmoHandleHit hit;
+        hit.error = "[FAIL] gizmo hit: 还没有选中任何骨 —— 手柄的原点就是那根骨的世界位置，"
+                    "先 pick/select 一根骨再来抓手柄（没有骨就没有「点的是哪一根」）";
+        return fail(hit);
+    }
+    const std::vector<ModelEvaluation> &results = timeline_.evaluator().results();
+    if (results.empty()) {
+        GizmoHandleHit hit;
+        hit.error = "[FAIL] gizmo hit: 求值器还没有结果（这一帧没求值过）";
+        return fail(hit);
+    }
+    const Scene &scene = timeline_.scene();
+    if (scene.models.empty()) {
+        GizmoHandleHit hit;
+        hit.error = "[FAIL] gizmo hit: 会话里没有模型实例";
+        return fail(hit);
+    }
+    const int selected = selection_.bones.front();
+    const DeformSkeleton &skeleton = scene.models[0].skeleton;
+    if (static_cast<std::size_t>(selected) >= results[0].bones.size() ||
+        static_cast<std::size_t>(selected) >= skeleton.bones.size()) {
+        GizmoHandleHit hit;
+        hit.error = "[FAIL] gizmo hit: 选中的骨下标 " + std::to_string(selected) + " 越界";
+        return fail(hit);
+    }
+    request.pivot = world_translation(results[0].bones[static_cast<std::size_t>(selected)].world);
+    // 轴系与拖拽用的是同一条规则（gizmo.h 的 GizmoSpace）：Local = 该骨**父链的世界旋转**。
+    if (grab_spec_.space == GizmoSpace::Local) {
+        const Bone &bone = skeleton.bones[static_cast<std::size_t>(selected)];
+        if (bone.parent >= 0 && static_cast<std::size_t>(bone.parent) < results[0].bones.size()) {
+            request.basis = quat_normalize(
+                quat_from_mat4(results[0].bones[static_cast<std::size_t>(bone.parent)].world));
+        }
+    }
+    std::string injection_warning;
+    if (gizmo_hit_injection_active(&injection_warning)) note(injection_warning);
+    const GizmoHandleHit hit = gizmo_hit_handle(request, px, py);
+    if (!hit.ok) return fail(hit);
+    note("[INFO] gizmo hit: mode=" + std::string(gizmo_handle_mode_name(mode)) + " 像素 (" + float_text(px) + ", " +
+         float_text(py) + ") 骨 #" + std::to_string(selected) + " '" + skeleton.bones[static_cast<std::size_t>(selected)].name +
+         "' 枢轴=" + vec3_values_to_text(request.pivot) + " -> " +
+         (hit.hit ? ("抓住 " + hit.handle_name + "（距 " + float_text(hit.distance) + " 像素，容差 " +
+                     float_text(hit.tolerance_pixels) + "）")
+                  : ("**没抓住任何手柄**（最近 " +
+                     (hit.winner_index >= 0 ? (hit.candidates[static_cast<std::size_t>(hit.winner_index)].name +
+                                               " 距 " + float_text(hit.distance) + " 像素 > 容差 " +
+                                               float_text(hit.tolerance_pixels) + " 像素")
+                                            : std::string("—— 没有候选")) + "）")) +
+         "；候选 " + std::to_string(hit.candidates.size()) + " 根（退化退场 " +
+         std::to_string(hit.degenerate_count) + " 根）");
+    if (!hit.violation.empty()) note(hit.violation);
+    return hit;
+}
+
+// ★ 票 18：一次"按下"的**抓取语义** ★
+//   ① 已经选中了骨 ⇒ 先拿**它的**枢轴做屏幕空间命中：抓住了就带着那根手柄真的开始拖；
+//   ② 没抓住（或还没选骨）⇒ 退回**拾取**（票 16 的第 1 条：点谁选谁，点空就是清空选择）。
+// 为什么①要"先选后抓"而不是"先拾取再抓"：手柄在屏幕上离骨最远有 handle_pixels（默认 90）像素 ——
+// "点箭头"与"点骨"本来就不是同一个像素；先拾取会把"点箭头"变成"点空 = 清空选择"，抓着的手柄就飞了。
+GizmoOpResult GizmoSession::press_grab(float px, float py) {
+    GizmoOpResult result = prepare_result("press", -1);
+    result.px = px;
+    result.py = py;
+    std::string error;
+    if (!ensure_frame(&error)) {
+        result.error = error;
+        return result;
+    }
+    Ray ray;
+    if (!pixel_ray(px, py, &ray, &error)) {
+        result.error = error;
+        return result;
+    }
+    result.ray = ray;
+    if (!selection_.bones.empty()) {
+        const GizmoHandleHit hit = hit_test(px, py, grab_mode_, &error);
+        result.handle_hit = hit;
+        if (!hit.ok || !hit.error.empty()) {   // 例：注入命中的不变量失败 —— 当场点名，不装作没发生
+            result.error = hit.ok ? hit.error : (hit.error.empty() ? error : hit.error);
+            return result;
+        }
+        if (hit.hit) {
+            GizmoDragSpec spec = grab_spec_;
+            spec.handle = hit.handle;   // ★ 手柄由**屏幕空间命中**决定 ★（不是 UI/脚本点名）
+            const int selected = selection_.bones.front();
+            result.bone = selected;
+            result.bone_name = timeline_.scene().models[0].skeleton.bones[static_cast<std::size_t>(selected)].name;
+            if (!begin_drag(spec, ray, &result)) return result;
+            result.ok = true;
+            return result;
+        }
+    }
+    // 退回拾取：这一路**不**开始拖拽（drag_armed_ 先收起来，免得拿着上一次的手柄开始拖）
+    disarm_drag();
+    GizmoOpResult picked = press(px, py);
+    picked.kind = "press";
+    picked.handle_hit = result.handle_hit;   // 可能没跑过命中（还没有选中的骨）—— attempted 会如实说
+    return picked;
 }
 
 GizmoOpResult GizmoSession::move(float px, float py) {
@@ -599,6 +904,8 @@ GizmoOpResult GizmoSession::release() {
     result.frame = request_.frame;
     // ★ 编辑**之前**那一帧的姿态（同一帧、同一根骨）★ —— 编辑之后的对照就是"可见性"的字据。
     result.pose_before_sha256 = pose_fingerprint_at(request_.frame, selected, &result.bone_world_before);
+    // ★ 票 18：编辑**之前**要上传给渲染的那批字节 ★（编辑之后的那一份由 fill_range_after_edit 取）
+    capture_upload_before(result);
 
     // ★ 票 33：这一次拖拽覆盖了哪个分量 ★ —— 拉平移手柄只写平移、拉旋转手柄只写旋转。
     // 这是**这一次拖拽的事实**（手柄由 UI/脚本给），不是"怎么落到键上"的判断：曲线、file_record、
@@ -612,6 +919,11 @@ GizmoOpResult GizmoSession::release() {
     edit.transform = transform_;
     edit.has_translation = !rotates;
     edit.has_rotation = rotates;
+    // ★ 票 18：交给写回缝的那组数（与 CLI 的 motion_set_key 同源）★
+    result.edit_transform_given = true;
+    result.edit_transform = edit.transform;
+    result.edit_has_translation = edit.has_translation;
+    result.edit_has_rotation = edit.has_rotation;
     // ★ 唯一写回点 ★：可变 Scene 只交给写回缝，别处一律 const。
     const mmdm::BoneSelection view = selection_view();
     result.edit = apply_edit_request(timeline_.scene_for_write_back(), edit, &view);
@@ -671,6 +983,9 @@ GizmoOpResult GizmoSession::run_op(const GizmoOp &op, int index) {
     if (op.kind == GizmoOp::Kind::SetKey || op.kind == GizmoOp::Kind::DeleteKey) {
         return run_edit_op(op, index);
     }
+    if (op.kind == GizmoOp::Kind::Hit) return run_hit_op(op, index);
+    if (op.kind == GizmoOp::Kind::Grab) return run_grab_op(op, index);
+    if (op.kind == GizmoOp::Kind::KeyPose) return run_keypose_op(op, index);
     // drag = press（拾取 + 开始拖拽） + move + release
     GizmoDragSpec spec;
     spec.handle = op.handle;
@@ -763,6 +1078,8 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     selection_.bones.assign(1, bone);
 
     result.pose_before_sha256 = pose_fingerprint_at(op.edit_frame, result.bone, &result.bone_world_before);
+    // ★ 票 18：编辑**之前**要上传给渲染的那批字节 ★
+    capture_upload_before(result);
 
     EditRequest edit;
     edit.kind = removing ? EditKind::Delete : EditKind::Set;
@@ -772,6 +1089,11 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     edit.transform = op.edit_transform;
     edit.has_translation = !removing;
     edit.has_rotation = !removing;
+    // ★ 票 18：交给写回缝的那组数（这几种 op 给的数与 CLI 的参数同源）★
+    result.edit_transform_given = true;
+    result.edit_transform = edit.transform;
+    result.edit_has_translation = edit.has_translation;
+    result.edit_has_rotation = edit.has_rotation;
 
     const mmdm::BoneSelection view = selection_view();
     result.edit = apply_edit_request(timeline_.scene_for_write_back(), edit, &view);
@@ -791,6 +1113,194 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     return result;
 }
 
+// ★ 票 18：keypose op —— 把**这一帧看见的姿态**写成键（票面："在某一帧摆好姿势打键"）★
+//
+// 它补的是"打键"这件事里最容易做错的那一步：**键里的数**与**你看见的姿态**不是一个空间。
+//   * 求值器的 BonePose::translate 是**解算后**的局部平移 = 资产的静置平移（Bone::origin）+ 键的位移；
+//   * VMD 键里的那三个数（写回缝的输入，与 CLI 的 --translation 同源）是**相对静置的位移**。
+// 直接拿 pose.translate 去打键，那一帧的姿态会**平移一份静置偏移**（票 18 实测：センター 上 +8 的 y 跳；
+// 见 docs/build/qt-gui.md §18.6 的原始输出）。本 op 做减法把它换算回键空间，于是
+// **打完键之后那一帧的姿态一个 bit 都不变**（pose_before == pose_after，‘看见的东西没被你自己的打键改掉’）。
+// 旋转不需要换算（PMX 的骨没有静置旋转，未打键时的解算旋转是单位四元数，实测）。
+GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
+    GizmoOpResult result = prepare_result("keypose", index);
+    result.frame = op.edit_frame;
+    std::string error;
+    if (!evaluate_at(op.edit_frame, &error)) {
+        result.error = error;
+        return result;
+    }
+    const Scene &scene = timeline_.scene();
+    if (scene.models.empty()) {
+        result.error = "[FAIL] gizmo: 会话里没有模型实例";
+        return result;
+    }
+    const DeformSkeleton &skeleton = scene.models[0].skeleton;
+    const BoneIndex bone = skeleton.find(op.edit_bone);
+    if (bone < 0) {
+        result.error = "[FAIL] gizmo: keypose 点名的骨 '" + op.edit_bone + "' 不在模型里（这个模型有 " +
+                       std::to_string(skeleton.bones.size()) + " 根骨）";
+        return result;
+    }
+    const std::vector<ModelEvaluation> &results = timeline_.evaluator().results();
+    if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
+        result.error = "[FAIL] gizmo: keypose 取不到第 " + std::to_string(op.edit_frame) + " 帧的求值结果";
+        return result;
+    }
+    result.bone = static_cast<int>(bone);
+    result.bone_name = op.edit_bone;
+    selection_.model = 0;
+    selection_.bones.assign(1, bone);
+
+    const BonePose &pose = results[0].bones[static_cast<std::size_t>(bone)];
+    const Bone &selected_bone = skeleton.bones[static_cast<std::size_t>(bone)];
+    GizmoTransform key_space;
+    key_space.translate = pose.translate - selected_bone.origin;   // ★ 唯一的换算：解算空间 -> 键空间
+    key_space.rotate = pose.rotate;                               // 旋转没有静置偏移（PMX 的骨没有静置旋转）
+    result.transform = key_space;
+    result.transform_sha256 = gizmo_transform_sha256(key_space);
+
+    result.pose_before_sha256 = pose_fingerprint_at(op.edit_frame, result.bone, &result.bone_world_before);
+    capture_upload_before(result);
+
+    EditRequest edit;
+    edit.kind = EditKind::Set;
+    edit.frame = op.edit_frame;
+    edit.bone = result.bone;
+    edit.bone_name = op.edit_bone;
+    edit.transform = key_space;
+    edit.has_translation = true;
+    edit.has_rotation = true;
+    result.edit_transform_given = true;
+    result.edit_transform = key_space;
+    result.edit_has_translation = true;
+    result.edit_has_rotation = true;
+
+    const mmdm::BoneSelection view = selection_view();
+    result.edit = apply_edit_request(timeline_.scene_for_write_back(), edit, &view);
+    fill_range_after_edit(result);
+
+    result.ok = result.edit.ok && !result.edit.bypassed;
+    result.error = result.ok ? std::string() : result.edit.problem;
+    note("[INFO] gizmo: keypose bone #" + std::to_string(result.bone) + " '" + result.bone_name + "' frame=" +
+         std::to_string(op.edit_frame) + " 看见的姿态 translate=(" +
+         vec3_values_to_text(pose.translate) + ") -> 键空间的数 (" + vec3_values_to_text(key_space.translate) +
+         ")" + "（静置平移 (" + vec3_values_to_text(selected_bone.origin) + ")，这就是那一次减法）；写回缝：" +
+         "算子 '" + result.edit.operator_name + "' status=" + result.edit.status + " wrote_edit=" +
+         (result.edit.wrote_edit ? "1" : "0") + " 产物 " + std::to_string(result.edit.product_bytes) +
+         " 字节 sha256=" + result.edit.product_sha256);
+    for (const std::string &line : split(result.edit.log, '\n')) {
+        if (!line.empty()) note(line);
+    }
+    return result;
+}
+
+// ★ 票 18：hit op —— 只报"这个像素抓住了哪一根手柄"（不拖、不写）★
+// 未命中**不是**失败（ok=true，hit=false）：判据是"像素 -> 命中哪根手柄"，未命中就是它的一个正当取值。
+GizmoOpResult GizmoSession::run_hit_op(const GizmoOp &op, int index) {
+    GizmoOpResult result = prepare_result("hit", index);
+    result.px = op.px;
+    result.py = op.py;
+    result.handle = gizmo_handle_mode_name(op.mode);
+    std::string error;
+    if (!ensure_frame(&error)) {
+        result.error = error;
+        return result;
+    }
+    const GizmoHandleHit hit = hit_test(op.px, op.py, op.mode, &error);
+    result.handle_hit = hit;
+    // 建不出来（几何退化 / 没选骨）**或**不变量失败（注入命中）都是这一步失败：点名，不许静默。
+    if (!hit.ok || !hit.error.empty()) {
+        result.error = hit.ok ? hit.error : (hit.error.empty() ? error : hit.error);
+        return result;
+    }
+    result.bone = selected_bone();
+    if (result.bone >= 0) {
+        result.bone_name = timeline_.scene().models[0].skeleton.bones[static_cast<std::size_t>(result.bone)].name;
+    }
+    result.ok = true;
+    return result;
+}
+
+// ★ 票 18：grab op —— 按下 -> **抓住手柄**（屏幕空间命中）-> 拖动 -> 写入 -> 同一帧重求值 ★
+// 这条链与真窗口里鼠标做的是**同一条**（控件那条路走 press_grab / move / release，同一个会话）。
+GizmoOpResult GizmoSession::run_grab_op(const GizmoOp &op, int index) {
+    GizmoDragSpec spec;
+    spec.space = op.space;
+    spec.constraint = op.constraint;
+    spec.snap = op.snap;
+    spec.handle = GizmoHandle::TranslateX;   // 占位：真正的手柄由屏幕空间命中决定
+    set_grab_spec(spec, op.mode);
+    GizmoOpResult result = press_grab(op.x0, op.y0);
+    result.index = index;
+    result.kind = "grab";
+    result.px = op.x0;
+    result.py = op.y0;
+    const auto fail = [&](const std::string &why) {
+        disarm_grab();
+        dragging_ = false;
+        result.ok = false;
+        result.error = why;
+        return result;
+    };
+    if (!result.ok) {
+        disarm_grab();
+        return result;
+    }
+    if (!result.handle_hit.attempted) {
+        return fail("[FAIL] gizmo: grab 在像素 (" + float_text(op.x0) + ", " + float_text(op.y0) +
+                    ") 下既没抓住手柄、也没拾取到骨（候选 " + std::to_string(result.candidates) + " 根、命中 " +
+                    std::to_string(result.hits) + " 根）：grab 要的是\"按下 -> 抓住手柄\"这条链 ——"
+                    "先把像素点在骨上（先选中它），或者把像素点在手柄上。");
+    }
+    if (!result.handle_hit.hit) {
+        const GizmoHitCandidate *nearest = nullptr;
+        if (result.handle_hit.winner_index >= 0) {
+            nearest = &result.handle_hit.candidates[static_cast<std::size_t>(result.handle_hit.winner_index)];
+        }
+        return fail("[FAIL] gizmo: grab 在像素 (" + float_text(op.x0) + ", " + float_text(op.y0) +
+                    ") 没抓住任何手柄：最近的是 " +
+                    (nearest != nullptr ? (nearest->name + "（距 " + float_text(result.handle_hit.distance) +
+                                          " 像素 > 容差 " + float_text(result.handle_hit.tolerance_pixels) + " 像素）")
+                                        : std::string("—— 一个候选都没有")) +
+                    "。票 18 的 grab 要的就是\"鼠标真的抓住了那根手柄\"（容差与手柄长度都印在 dump 里）。");
+    }
+    const GizmoOpResult moved = move(op.x1, op.y1);
+    if (!moved.ok) return fail(moved.error);
+    const GizmoOpResult released = release();
+    disarm_grab();
+    GizmoOpResult combined = combine_drag_results(result, released, index);
+    combined.kind = "grab";
+    combined.px = op.x0;
+    combined.py = op.y0;
+    combined.px2 = op.x1;
+    combined.py2 = op.y1;
+    return combined;
+}
+
+// 一次装配出来的 ViewportScene -> 账（字段与 --viewport-dump 的口径同一套）。
+GizmoUploadEvidence upload_evidence_of(const ViewportScene &scene) {
+    GizmoUploadEvidence evidence;
+    evidence.attempted = true;
+    evidence.ok = scene.ok;
+    evidence.error = scene.error;
+    evidence.frame = scene.frame;
+    evidence.instances = scene.instances.size();
+    evidence.fingerprint = scene.fingerprint;
+    evidence.vertex_bytes = scene.vertex_bytes;
+    evidence.index_bytes = scene.index_bytes;
+    evidence.camera_matrix_sha256 = scene.camera_matrix_sha256;
+    if (!scene.instances.empty()) {
+        const ViewportInstanceData &first = scene.instances.front();
+        evidence.instance0_vertex_sha256 = first.vertex_bytes_sha256;
+        evidence.instance0_index_sha256 = first.index_bytes_sha256;
+        evidence.instance0_vertex_count = first.vertex_count;
+        evidence.instance0_index_count = first.indices.size();
+        evidence.instance0_transform = instance_transform_text(first.transform);
+    }
+    return evidence;
+}
+
 GizmoOpResult combine_drag_results(const GizmoOpResult &press, const GizmoOpResult &released, int index) {
     GizmoOpResult combined = released;
     combined.index = index;
@@ -805,6 +1315,8 @@ GizmoOpResult combine_drag_results(const GizmoOpResult &press, const GizmoOpResu
     combined.view_forward = press.view_forward;
     combined.start_transform = press.start_transform;
     combined.snap = press.snap;
+    // ★ 票 18：这一次按下"抓住了哪一根手柄"的字据要跟着走（拖拽收尾的那一格由 released 给）★
+    combined.handle_hit = press.handle_hit;
     if (combined.bone < 0) {
         combined.bone = press.bone;
         combined.bone_name = press.bone_name;
@@ -847,11 +1359,28 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.camera_matrix_sha256 = session_camera_matrix_sha256(run.camera, run.aspect);
 
     run.edit_before_sha256 = scene_edit_digest(session.scene());
+    // ★ 票 18：整跑之前（第 request.frame 帧、一个 op 都还没跑）「要上传的那批字节」★
+    run.upload_before = session.upload_evidence(request.frame, request.width, request.height);
+    if (run.upload_before.attempted && !run.upload_before.ok && run.violation.empty()) {
+        run.violation = "装配不出「要上传的那批字节」（票 18 的闭环在它上面）：" + run.upload_before.error;
+    }
     std::string first_error;
     for (std::size_t i = 0; i < request.ops.size(); i++) {
         const GizmoOpResult result = session.run_op(request.ops[i], static_cast<int>(i));
         if (!result.ok && first_error.empty()) first_error = result.error;
+        // ★ 票 18：编辑之后装配不出上传的字节 ⇒ **会话**的缺陷，当场判红（"画面对不上"不许静默）★
+        if (result.upload_after.attempted && !result.upload_after.ok && run.violation.empty()) {
+            run.violation = "编辑之后装配不出「要上传的那批字节」：" + result.upload_after.error;
+        }
+        if (result.upload_before.attempted && !result.upload_before.ok && run.violation.empty()) {
+            run.violation = "编辑之前装配不出「要上传的那批字节」：" + result.upload_before.error;
+        }
         if (result.edit.bypassed && run.violation.empty()) run.violation = result.edit.problem;
+        // ★ 票 18：手柄命中的不变量失败（例：$MMDM_GIZMO_HIT_NEAREST 注入）也是**违规** ——
+        // 光把 op 判失败还不够：整跑必须点名（"恒返回最近的手柄"是票面点名要能抓住的那种坏法）。
+        if (!result.handle_hit.violation.empty() && run.violation.empty()) {
+            run.violation = result.handle_hit.violation;
+        }
         // ★ 票 33：会话自己报"重算之后仍然陈旧" ⇒ 那是**会话**的缺陷（不是算子的），当场判红。
         // 判据来自 eval/motion_edit.h 的 stale_max_frame_warning（"真实末帧"那条规则的独立实现）。
         if (!result.stale_max_frame_after.empty() && run.violation.empty()) {
@@ -865,6 +1394,16 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     }
     run.max_frame = static_cast<int>(session.motion_end());        // 现读（编辑之后是重算过的那个值）
     run.timeline_end = static_cast<int>(session.timeline_end());
+    // ★ 票 18：整跑之后的那批字节（会话停在最后一帧）★ —— 与 before 比"变了没有"；
+    // 编辑 op 自己的**同帧**前后对在 result.upload_before/after（判据用它，别用这一对）。
+    const int last_frame = session.display_frame() >= 0 ? session.display_frame() : request.frame;
+    run.upload_after = session.upload_evidence(last_frame, request.width, request.height);
+    run.upload_changed = (run.upload_before.ok && run.upload_after.ok &&
+                          !run.upload_before.fingerprint.empty() &&
+                          run.upload_before.fingerprint != run.upload_after.fingerprint);
+    if (run.upload_after.attempted && !run.upload_after.ok && run.violation.empty()) {
+        run.violation = "跑完之后装配不出「要上传的那批字节」：" + run.upload_after.error;
+    }
     run.edit_after_sha256 = scene_edit_digest(session.scene());
     run.edit_unchanged = (run.edit_before_sha256 == run.edit_after_sha256);
     run.log = session.log();
@@ -913,6 +1452,10 @@ std::string gizmo_run_json(const GizmoRun &run) {
     // 编辑之后两者会不同，而"时间轴范围变小了"这条判据看的就是这里。
     out += ",\"max_frame\":" + json::integer(run.max_frame);
     out += ",\"timeline_end\":" + json::integer(run.timeline_end);
+    // ★ 票 18：整跑之前 / 之后要上传的那批字节 ★（编辑 op 的同帧前后对在 result 里）
+    out += ",\"upload_before\":" + upload_evidence_json(run.upload_before);
+    out += ",\"upload_after\":" + upload_evidence_json(run.upload_after);
+    out += ",\"upload_changed\":" + std::string(run.upload_changed ? "true" : "false");
     out += ",\"results\":[";
     for (std::size_t i = 0; i < run.results.size(); i++) {
         const GizmoOpResult &result = run.results[i];
@@ -971,6 +1514,22 @@ std::string gizmo_run_json(const GizmoRun &run) {
         out += ",\"bone_world_before\":" + json::quote(result.bone_world_before);
         out += ",\"bone_world_after\":" + json::quote(result.bone_world_after);
         out += ",\"pose_changed\":" + std::string(result.pose_changed ? "true" : "false");
+        // ★ 票 18：屏幕空间手柄命中的账 + 编辑前后「要上传的那批字节」的账 ★
+        out += ",\"handle_hit\":" + gizmo_hit_json(result.handle_hit);
+        // ★ 票 18：交给写回缝的那组数（与 CLI 的 motion_set_key 同源）★ —— 逐位对账的输入
+        out += ",\"edit_request\":";
+        if (result.edit_transform_given) {
+            out += "{\"transform\":" + gizmo_transform_json(result.edit_transform) +
+                   ",\"has_translation\":" + std::string(result.edit_has_translation ? "true" : "false") +
+                   ",\"has_rotation\":" + std::string(result.edit_has_rotation ? "true" : "false") +
+                   ",\"frame\":" + json::integer(result.frame) + ",\"bone\":" +
+                   json::integer(result.bone) + ",\"bone_name\":" + json::quote(result.bone_name) + "}";
+        } else {
+            out += "null";
+        }
+        out += ",\"upload_before\":" + upload_evidence_json(result.upload_before);
+        out += ",\"upload_after\":" + upload_evidence_json(result.upload_after);
+        out += ",\"upload_changed\":" + std::string(result.upload_changed ? "true" : "false");
         out += ",\"error\":" + json::quote(result.error);
         out += "}";
     }
@@ -1011,6 +1570,49 @@ std::string gizmo_run_summary(const GizmoRun &run) {
                                                      (result.edit.operator_found ? "1" : "0") + " status=" +
                                                      result.edit.status + " wrote_edit=" +
                                                      (result.edit.wrote_edit ? "1" : "0") + "]")));
+        } else if (result.kind == "keypose") {
+            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " keypose: bone #" +
+                                              std::to_string(result.bone) + " '" + result.bone_name +
+                                              "' frame=" + std::to_string(result.frame) + " 键空间的数 " +
+                                              gizmo_transform_json(result.transform) + " 写回[算子 " +
+                                              result.edit.operator_name + " status=" + result.edit.status +
+                                              " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
+                                              "] 姿态不变=" +
+                                              (result.pose_before_sha256 == result.pose_after_sha256 ? "true"
+                                                                                                     : "false") +
+                                              " 上传 " + result.upload_before.fingerprint + " -> " +
+                                              result.upload_after.fingerprint + " 变了=" +
+                                              (result.upload_changed ? "true" : "false"));
+        } else if (result.kind == "hit") {
+            // 票 18：像素 -> 命中了哪一根手柄（未命中也是它的一个正当取值）
+            const GizmoHandleHit &hit = result.handle_hit;
+            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " hit: mode=" +
+                                              hit.mode_name + " 像素(" + float_text(result.px) + ", " +
+                                              float_text(result.py) + ") -> " +
+                                              (hit.hit ? ("抓住 " + hit.handle_name + "（距 " +
+                                                          float_text(hit.distance) + " 像素 / 容差 " +
+                                                          float_text(hit.tolerance_pixels) + "）")
+                                                       : ("未命中（最近 " +
+                                                          (hit.winner_index >= 0
+                                                               ? (hit.candidates[static_cast<std::size_t>(hit.winner_index)].name +
+                                                                  " 距 " + float_text(hit.distance))
+                                                               : std::string("——")) +
+                                                          " 像素 / 容差 " + float_text(hit.tolerance_pixels) + "）")) +
+                                              "；候选 " + std::to_string(hit.candidates.size()) + " 根");
+        } else if (result.kind == "grab") {
+            // 票 18：一次抓取 = 命中 + 变换 + 写回 + "上传的那批字节变了没有"
+            const GizmoHandleHit &hit = result.handle_hit;
+            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " grab: bone #" +
+                                              std::to_string(result.bone) + " '" + result.bone_name +
+                                              "' 抓住 " + hit.handle_name + "（距 " + float_text(hit.distance) +
+                                              " 像素） transform_sha256=" + result.transform_sha256 +
+                                              " 写回[算子 " + result.edit.operator_name + " status=" +
+                                              result.edit.status + " wrote_edit=" +
+                                              (result.edit.wrote_edit ? "1" : "0") + "]" + " 上传 " +
+                                              result.upload_before.fingerprint + " -> " +
+                                              result.upload_after.fingerprint + " 变了=" +
+                                              (result.upload_changed ? "true" : "false") + " 可见=" +
+                                              (result.pose_changed ? "true" : "false"));
         } else if (result.kind == "scrub") {
             line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " scrub: frame=" +
                                               std::to_string(result.frame) + " pose_sha256=" +
@@ -1029,7 +1631,10 @@ std::string gizmo_run_summary(const GizmoRun &run) {
                                               result.edit.product_sha256 + "]" + " 范围 " +
                                               std::to_string(result.max_frame_before) + "->" +
                                               std::to_string(result.max_frame_after) + " 可见=" +
-                                              (result.pose_changed ? "true" : "false"));
+                                              (result.pose_changed ? "true" : "false")) + " 上传 " +
+                                               result.upload_before.fingerprint + " -> " +
+                                               result.upload_after.fingerprint + " 变了=" +
+                                               (result.upload_changed ? "true" : "false");
         } else {
             line = log_line(LogLevel::Info, "gizmo op " + std::to_string(result.index) + " " + result.kind +
                                                 ": ok");

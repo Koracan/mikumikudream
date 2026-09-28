@@ -8,7 +8,9 @@
 #include "report/sha256.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
+#include <vector>
 
 namespace mmdm {
 namespace gui {
@@ -370,6 +372,325 @@ std::string gizmo_transform_json(const GizmoTransform &transform) {
            json::number(transform.translate.y) + "," + json::number(transform.translate.z) +
            "],\"rotate\":[" + json::number(transform.rotate.x) + "," + json::number(transform.rotate.y) +
            "," + json::number(transform.rotate.z) + "," + json::number(transform.rotate.w) + "]}";
+}
+
+// ================================ 票 18：屏幕空间的手柄命中 ================================
+// （几何与判定的定义写在 gizmo.h 的那一节；这里只写实现。）
+
+namespace {
+
+// 候选退场阈值：投影出来的轴向长度小于它 = 轴几乎与视线平行（分不清方向）。
+constexpr float kDegeneratePixels = 1.0f;
+
+// 点到**线段**的距离（像素）。线段退化成一个点时就是点到点的距离。
+float distance_point_segment_pixels(const Vec2 &p, const Vec2 &a, const Vec2 &b) {
+    const float vx = b.x - a.x;
+    const float vy = b.y - a.y;
+    const float wx = p.x - a.x;
+    const float wy = p.y - a.y;
+    const float vv = vx * vx + vy * vy;
+    float s = 0.0f;
+    if (vv > kEpsilon) {
+        s = (wx * vx + wy * vy) / vv;
+        if (s < 0.0f) s = 0.0f;
+        if (s > 1.0f) s = 1.0f;
+    }
+    const float dx = p.x - (a.x + vx * s);
+    const float dy = p.y - (a.y + vy * s);
+    return std::sqrt(dx * dx + dy * dy);
+}
+
+bool parse_bool_env(const char *name, bool *out) {
+    const char *text = std::getenv(name);
+    if (text == nullptr || *text == '\0') return false;
+    if (std::strcmp(text, "1") == 0 || std::strcmp(text, "true") == 0) { *out = true; return true; }
+    if (std::strcmp(text, "0") == 0 || std::strcmp(text, "false") == 0) { *out = false; return true; }
+    return false;   // 拼错的注入值不许静默当成"开"
+}
+
+std::string decision_text(const GizmoHandleHit &hit) {
+    if (!hit.hit) return "未命中";
+    return std::string(gizmo_handle_name(hit.handle)) + " d=" + float_text(hit.distance) + " 像素";
+}
+
+}  // namespace
+
+bool parse_gizmo_handle_mode(const std::string &text, GizmoHandleMode *out) {
+    if (text == "translate") { *out = GizmoHandleMode::Translate; return true; }
+    if (text == "rotate") { *out = GizmoHandleMode::Rotate; return true; }
+    return false;
+}
+const char *gizmo_handle_mode_name(GizmoHandleMode mode) {
+    return mode == GizmoHandleMode::Translate ? "translate" : "rotate";
+}
+std::string gizmo_handle_mode_list() { return "translate|rotate"; }
+std::vector<GizmoHandle> gizmo_handle_mode_handles(GizmoHandleMode mode) {
+    if (mode == GizmoHandleMode::Translate) {
+        return {GizmoHandle::TranslateX, GizmoHandle::TranslateY, GizmoHandle::TranslateZ};
+    }
+    return {GizmoHandle::RotateX, GizmoHandle::RotateY, GizmoHandle::RotateZ, GizmoHandle::RotateView};
+}
+
+// 世界点 -> 像素。只读投影矩阵**自己的项**（m[0] / m[5] / m[15]）：与 viewport_pixel_ray() 的反解
+// 用的是同一组项、同一条"这是透视还是正交"的判据（m[15]），所以两边的约定不可能漂。
+bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width, int height,
+                            const Vec3 &point, Vec2 *out, std::string *error) {
+    const auto fail = [error](const std::string &message) {
+        if (error != nullptr) *error = message;
+        return false;
+    };
+    if (out == nullptr) return fail("没有给输出像素");
+    if (width <= 0 || height <= 0)
+        return fail("视口像素必须非零，拿到 " + std::to_string(width) + "x" + std::to_string(height));
+    const float p00 = projection.m[0];
+    const float p11 = projection.m[5];
+    if (p00 == 0.0f || p11 == 0.0f) return fail("投影矩阵退化（m[0] 或 m[5] 为 0）：投不出来");
+
+    const Vec3 camera = mat4_transform_point(view, point);
+    const bool orthographic = (projection.m[15] != 0.0f);
+    float ndc_x = 0.0f;
+    float ndc_y = 0.0f;
+    if (orthographic) {
+        ndc_x = p00 * camera.x;
+        ndc_y = p11 * camera.y;
+    } else {
+        if (!(camera.z > 0.0f)) {
+            return fail("点 (" + float_text(point.x) + ", " + float_text(point.y) + ", " +
+                        float_text(point.z) + ") 在**相机背后**（相机空间 z = " + float_text(camera.z) +
+                        " <= 0）：透视投影下它没有像素");
+        }
+        ndc_x = p00 * camera.x / camera.z;
+        ndc_y = p11 * camera.y / camera.z;
+    }
+    out->x = (ndc_x + 1.0f) * 0.5f * static_cast<float>(width);
+    out->y = (1.0f - ndc_y) * 0.5f * static_cast<float>(height);
+    return true;
+}
+
+GizmoHandleHit decide_handle_hit_core(const GizmoHitRequest &request,
+                                      const std::vector<GizmoHitCandidate> &candidates,
+                                      bool ignore_tolerance) {
+    GizmoHandleHit out;
+    out.attempted = true;
+    out.ok = true;
+    out.mode = request.mode;
+    out.mode_name = gizmo_handle_mode_name(request.mode);
+    out.width = request.width;
+    out.height = request.height;
+    out.handle_pixels = request.handle_pixels;
+    out.tolerance_pixels = request.tolerance_pixels;
+    out.pivot = request.pivot;
+    out.basis = request.basis;
+    out.candidates = candidates;
+
+    int best = -1;
+    float best_distance = 0.0f;
+    for (std::size_t i = 0; i < candidates.size(); i++) {
+        const GizmoHitCandidate &candidate = candidates[i];
+        if (candidate.degenerate || candidate.distance < 0.0f) continue;
+        // 距离严格更小才换人 ⇒ 相等时**先到先得**（候选顺序固定：x, y, z, rotate_view）。
+        if (best < 0 || candidate.distance < best_distance) {
+            best = static_cast<int>(i);
+            best_distance = candidate.distance;
+        }
+    }
+    if (best >= 0 && (ignore_tolerance || best_distance <= request.tolerance_pixels)) {
+        out.hit = true;
+        out.handle = candidates[static_cast<std::size_t>(best)].handle;
+        out.handle_name = candidates[static_cast<std::size_t>(best)].name;
+        out.distance = best_distance;
+        out.winner_index = best;
+    } else if (best >= 0) {
+        // 未命中也要说"差多少、最近的是谁"：判据是**没命中**，而点名的对象仍要能读出来。
+        out.distance = best_distance;
+        out.winner_index = best;
+    }
+    return out;
+}
+
+bool gizmo_hit_injection_active(std::string *warn_line) {
+    bool nearest = false;
+    parse_bool_env("MMDM_GIZMO_HIT_NEAREST", &nearest);
+    if (warn_line != nullptr) {
+        warn_line->clear();
+        if (nearest) {
+            *warn_line = "[WARN] gizmo hit: $MMDM_GIZMO_HIT_NEAREST=1 已注入：判定**忽略容差**、"
+                         "恒返回最近的那一根手柄（连「没抓住任何手柄」都被忽略）。这是**测试注入**"
+                         "（票 18 的反证：恒返回最近的手柄必须红），不是正常路径。";
+        }
+    }
+    return nearest;
+}
+
+GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float py) {
+    GizmoHandleHit hit;
+    hit.attempted = true;
+    hit.px = px;
+    hit.py = py;
+    hit.mode = request.mode;
+    hit.mode_name = gizmo_handle_mode_name(request.mode);
+    hit.width = request.width;
+    hit.height = request.height;
+    hit.handle_pixels = request.handle_pixels;
+    hit.tolerance_pixels = request.tolerance_pixels;
+    hit.pivot = request.pivot;
+    hit.basis = request.basis;
+
+    const auto fail = [&hit](const std::string &message) {
+        hit.error = message;
+        return hit;
+    };
+    if (!(request.handle_pixels > 0.0f)) {
+        return fail("[FAIL] gizmo hit: 手柄长度必须 > 0 像素（拿到 " + float_text(request.handle_pixels) + "）");
+    }
+    if (!(request.tolerance_pixels >= 0.0f)) {
+        return fail("[FAIL] gizmo hit: 命中容差必须 >= 0 像素（拿到 " +
+                    float_text(request.tolerance_pixels) + "）");
+    }
+    std::string why;
+    if (!project_world_to_pixel(request.view, request.projection, request.width, request.height,
+                                request.pivot, &hit.pivot_screen, &why)) {
+        return fail("[FAIL] gizmo hit: 枢轴 (" + vec3_text(request.pivot) + ") 投不出屏幕坐标：" + why);
+    }
+    // 视线方向（世界，单位）：view 的刚体逆的 +Z —— 与 eval/camera.h 的"相机看向 +Z"同一条约定
+    //（gizmo_session.cpp 的 camera_forward() 走的是同一个式子，两处都只读 view）。
+    const Mat4 world = mat4_inverse_rigid(request.view);
+    hit.view_forward = normalize(mat4_transform_direction(world, Vec3{0.0f, 0.0f, 1.0f}));
+
+    // 枢轴处的"世界/像素比"：只用投影矩阵自己的 p11（m[5]）与相机空间 z（view * P）——
+    // 与 viewport_pixel_ray() 的反解同一组项、同一条透视/正交判据（m[15]）。
+    const Vec3 pivot_camera = mat4_transform_point(request.view, request.pivot);
+    const float p11 = request.projection.m[5];
+    const bool orthographic = (request.projection.m[15] != 0.0f);
+    const float height_f = static_cast<float>(request.height);
+    if (p11 == 0.0f || height_f <= 0.0f) {
+        return fail("[FAIL] gizmo hit: 投影矩阵 / 视口高度退化（p11 = " + float_text(p11) + ", height = " +
+                    std::to_string(request.height) + "）：算不出手柄的世界长度");
+    }
+    const float world_per_pixel =
+        orthographic ? (2.0f / (p11 * height_f)) : (2.0f * pivot_camera.z / (p11 * height_f));
+    if (!(world_per_pixel > 0.0f)) {
+        return fail("[FAIL] gizmo hit: 枢轴在**相机背后**（相机空间 z = " + float_text(pivot_camera.z) +
+                    " <= 0）：透视投影下算不出手柄的世界长度，也没有像素可点");
+    }
+    const float handle_world_length = request.handle_pixels * world_per_pixel;
+
+    for (GizmoHandle handle : gizmo_handle_mode_handles(request.mode)) {
+        GizmoHitCandidate candidate;
+        candidate.handle = handle;
+        candidate.name = gizmo_handle_name(handle);
+        if (handle == GizmoHandle::RotateView) {
+            // 外圈：圆心 = 枢轴的屏幕位置、半径 = handle_pixels。距离 = |点到圆心的距离 - 半径|。
+            candidate.axis = hit.view_forward;
+            candidate.screen_a = hit.pivot_screen;
+            candidate.radius = request.handle_pixels;
+            candidate.screen_b = Vec2{hit.pivot_screen.x + request.handle_pixels, hit.pivot_screen.y};
+            const float dx = px - hit.pivot_screen.x;
+            const float dy = py - hit.pivot_screen.y;
+            candidate.distance =
+                std::fabs(std::sqrt(dx * dx + dy * dy) - request.handle_pixels);
+            hit.candidates.push_back(candidate);
+            continue;
+        }
+        candidate.axis = gizmo_handle_axis(handle, request.basis);
+        Vec2 endpoint;
+        if (!project_world_to_pixel(request.view, request.projection, request.width, request.height,
+                                    request.pivot + candidate.axis * handle_world_length, &endpoint, &why)) {
+            candidate.degenerate = true;   // 轴端点投不出来（例如枢轴贴边）⇒ 这根退场
+            candidate.distance = -1.0f;
+            hit.degenerate_count++;
+            hit.candidates.push_back(candidate);
+            continue;
+        }
+        const float dx = endpoint.x - hit.pivot_screen.x;
+        const float dy = endpoint.y - hit.pivot_screen.y;
+        const float length_pixels = std::sqrt(dx * dx + dy * dy);
+        candidate.screen_a = hit.pivot_screen;
+        candidate.screen_b = endpoint;
+        if (length_pixels < kDegeneratePixels) {
+            // 轴几乎与视线平行：投影到屏幕上短得**分不清方向** ⇒ 这根候选退场。
+            // ★ 不许把投影出来的方向归一化成一根固定长度的箭头 ★ —— 那会把一根与视线几乎平行的轴
+            // 放大成 90 像素（实测过：默认相机下 +Z 的 1.4 像素投影变成了与 +Y 一模一样的竖线，
+            // 于是"点的是哪一根"有两义）。定义见 gizmo.h 的几何一节。
+            candidate.degenerate = true;
+            candidate.distance = -1.0f;
+            hit.degenerate_count++;
+            hit.candidates.push_back(candidate);
+            continue;
+        }
+        candidate.distance = distance_point_segment_pixels(Vec2{px, py}, candidate.screen_a, candidate.screen_b);
+        hit.candidates.push_back(candidate);
+    }
+
+    // ★ 判定 ★：先算**正确判定**（容差生效），再（只有注入时）算被注入的判定。
+    // 正确判定永远是按 request.tolerance_pixels 判的 —— 注入改不了它，所以注入不可能悄悄成功。
+    const GizmoHandleHit correct = decide_handle_hit_core(request, hit.candidates, false);
+    std::string injection_warning;
+    const bool nearest = gizmo_hit_injection_active(&injection_warning);
+    hit.injected = nearest;
+    const GizmoHandleHit decided =
+        nearest ? decide_handle_hit_core(request, hit.candidates, true) : correct;
+    hit.hit = decided.hit;
+    hit.handle = decided.handle;
+    hit.handle_name = decided.handle_name;
+    hit.distance = decided.distance;
+    hit.winner_index = decided.winner_index;
+    if (nearest && (decided.hit != correct.hit || decided.handle != correct.handle)) {
+        hit.violation = "[FAIL] gizmo hit: 注入让判定偏离了正确判定（$MMDM_GIZMO_HIT_NEAREST）："
+                        "正确判定 = " + decision_text(correct) + "，注入后的判定 = " + decision_text(decided) +
+                        "（容差 " + float_text(request.tolerance_pixels) + " 像素）。"
+                        "票面（票 18 验收 5b 的反证：恒返回最近的手柄）要求这条注入**必须**被抓住。";
+        hit.error = hit.violation;
+    }
+    hit.ok = true;
+    return hit;
+}
+
+std::string gizmo_hit_json(const GizmoHandleHit &hit) {
+    std::string out = "{";
+    out += "\"ok\":" + std::string(hit.ok ? "true" : "false");
+    out += ",\"mode\":" + json::quote(hit.mode_name);
+    out += ",\"px\":" + json::number(hit.px) + ",\"py\":" + json::number(hit.py);
+    out += ",\"width\":" + json::integer(hit.width) + ",\"height\":" + json::integer(hit.height);
+    out += ",\"handle_pixels\":" + json::number(hit.handle_pixels);
+    out += ",\"tolerance_pixels\":" + json::number(hit.tolerance_pixels);
+    out += ",\"pivot\":[" + json::number(hit.pivot.x) + "," + json::number(hit.pivot.y) + "," +
+           json::number(hit.pivot.z) + "]";
+    out += ",\"pivot_screen\":[" + json::number(hit.pivot_screen.x) + "," +
+           json::number(hit.pivot_screen.y) + "]";
+    out += ",\"view_forward\":[" + json::number(hit.view_forward.x) + "," +
+           json::number(hit.view_forward.y) + "," + json::number(hit.view_forward.z) + "]";
+    out += ",\"hit\":" + std::string(hit.hit ? "true" : "false");
+    out += ",\"handle\":" + json::quote(hit.hit ? hit.handle_name : std::string());
+    out += ",\"distance\":";
+    out += (hit.distance >= 0.0f) ? json::number(hit.distance) : std::string("null");
+    out += ",\"winner_index\":" + json::integer(hit.winner_index);
+    out += ",\"degenerate_count\":" + json::integer(hit.degenerate_count);
+    out += ",\"injected\":" + std::string(hit.injected ? "true" : "false");
+    out += ",\"candidates\":[";
+    for (std::size_t i = 0; i < hit.candidates.size(); i++) {
+        const GizmoHitCandidate &candidate = hit.candidates[i];
+        if (i != 0) out += ",";
+        out += "{\"name\":" + json::quote(candidate.name);
+        out += ",\"index\":" + json::integer(static_cast<long long>(i));
+        out += ",\"axis\":[" + json::number(candidate.axis.x) + "," + json::number(candidate.axis.y) +
+               "," + json::number(candidate.axis.z) + "]";
+        out += ",\"screen_a\":[" + json::number(candidate.screen_a.x) + "," +
+               json::number(candidate.screen_a.y) + "]";
+        out += ",\"screen_b\":[" + json::number(candidate.screen_b.x) + "," +
+               json::number(candidate.screen_b.y) + "]";
+        out += ",\"radius\":";
+        out += (candidate.radius >= 0.0f) ? json::number(candidate.radius) : std::string("null");
+        out += ",\"distance\":";
+        out += (candidate.distance >= 0.0f) ? json::number(candidate.distance) : std::string("null");
+        out += ",\"degenerate\":" + std::string(candidate.degenerate ? "true" : "false");
+        out += "}";
+    }
+    out += "]";
+    out += ",\"error\":" + json::quote(hit.error);
+    out += ",\"violation\":" + json::quote(hit.violation);
+    out += "}";
+    return out;
 }
 
 }  // namespace gui

@@ -19,6 +19,7 @@
 #include "gui/viewport_rhi.h"
 #include "gui/viewport_scene.h"
 
+#include <QImage>
 #include <QString>
 
 #include <string>
@@ -58,6 +59,19 @@ std::string viewport_usage_text();
 
 // 执行（按 mode 分派；需要 Qt 的模式自己建 QApplication）。返回值就是进程退出码。
 int run_viewport_mode(const ViewportArgs &args, int argc, char **argv);
+
+// ★ 票 18：把 QRhiWidget::grabFramebuffer() 的那张图存成 PNG ★
+// 它原来是本文件 .cpp 里匿名 namespace 的私有实现（票 14 的 --viewport-shot）；票 18 的
+// --gizmo-shot 要的正是同一件事，所以提成**导出**的一份 —— 两条真窗口路的 PNG 口径（编码、原子落盘、
+// 回读 sha256/颜色数、失败不留半个文件）必须一字不差，不许各写一份。
+struct FramebufferShot {
+    bool ok = false;
+    QString line;        // 成功的一条 [OK]（path/size/bytes/sha256/colors/nonblank/platform）
+    QString failure;     // 失败的点名
+};
+// flag = 失败文本里点名的那个开关（"--viewport-shot" / "--gizmo-shot"）—— 两条路的产物口径一样，
+// 只有"谁在说话"不同。
+FramebufferShot save_framebuffer_png(const QImage &image, const QString &path, const QString &flag);
 
 }  // namespace gui
 }  // namespace mmdm

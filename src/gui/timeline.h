@@ -252,6 +252,16 @@ public:
     const Scene &scene() const { return scene_; }
     const SkeletonEvaluator &evaluator() const { return *evaluator_; }
 
+    // ★ 票 18：蒙皮**当前那一帧**的实例 i ★（透传到 SkeletonEvaluator::skin —— 仓库里唯一一套蒙皮；
+    // 票 14 的视口装配段走的是同一个函数）。为什么本类要开这一格：视口要上传的那批字节必须来自
+    // **这个会话**当前这一帧的求值结果（gui/viewport_scene.h 的 build_viewport_scene_from_session），
+    // 而"编辑之后画面跟着动"要的正是这件事。
+    // 它**不是**第二个"可变 Scene 出口"：skin() 写的是求值器自己的 skinned_positions/normals 缓存，
+    // 不碰编辑数据、不改帧号、不改时间轴（唯一的写回点仍是 scene_for_write_back()）。
+    void skin_for_render(std::size_t instance) {
+        if (evaluator_ != nullptr) evaluator_->skin(scene_, instance);
+    }
+
     // ★ 票 34：**会话相机**（视口与拾取用的那一台）★
     //
     // 有相机轨 ⇒ sample_camera(轨道, frame)；没有 ⇒ viewport_default_camera(frame) —— 两样都在

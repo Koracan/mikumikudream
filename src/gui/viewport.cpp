@@ -94,7 +94,14 @@ Viewport::~Viewport() {
     // 所以这里不需要再做别的；资源清理由 reset_resources() 负责。
 }
 
-void Viewport::set_scene(ViewportScene scene) { scene_ = std::move(scene); }
+// ★ 票 18：换一份要画的东西 = **标脏** ★
+// 已经建过资源的控件会在下一帧 render() 里先重建顶点/索引缓冲（= 真的把它再上传一次），再画。
+// update() 只是"请再来一帧"（真窗口下 WM_PAINT 不是必然来的，票 14 的渲染循环里也有这一步）。
+void Viewport::set_scene(ViewportScene scene) {
+    scene_ = std::move(scene);
+    resources_dirty_ = true;
+    update();
+}
 
 void Viewport::set_rhi_policy(const RhiRequest &request, bool enforce) {
     request_ = request;
@@ -124,8 +131,10 @@ void Viewport::releaseResources() {
     reset_resources();
     report_.ok = false;
     report_.line.clear();
-    report_.fingerprint.clear();
     report_.frames = 0;
+    // 注意：**不**清 report_.fingerprint / uploads_ —— 那是"上传过什么"的**账本**（票 18）；
+    // RHI 被释放（例如窗口重建）之后它仍然是发生过的事实。
+    resources_dirty_ = true;
 }
 
 bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
@@ -149,6 +158,14 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
                 delete vertex_buffer;
                 return false;
             }
+            // 票 18：缓冲的字节数必须就是**这批**顶点字节数 —— 上传"半份几何"是缺陷，不许静默。
+            if (static_cast<std::size_t>(vertex_buffer->size()) != data.vertices.size() * sizeof(float)) {
+                *failure = "[FAIL] viewport: 实例 " + std::to_string(data.index) + " 的顶点缓冲大小 " +
+                           std::to_string(vertex_buffer->size()) + " 与要上传的 " +
+                           std::to_string(data.vertices.size() * sizeof(float)) + " 字节不一致";
+                delete vertex_buffer;
+                return false;
+            }
             // ★ 上传的就是 ViewportInstanceData::vertices 本身（同一个 vector 的数据指针）。
             batch->uploadStaticBuffer(vertex_buffer, data.vertices.data());
             vertex_buffers_.push_back(vertex_buffer);
@@ -163,6 +180,13 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
                 *failure = "[FAIL] viewport: 索引缓冲建不出来（" +
                            std::to_string(data.indices.size() * sizeof(std::uint32_t)) + " 字节，实例 " +
                            std::to_string(data.index) + "）";
+                delete index_buffer;
+                return false;
+            }
+            if (static_cast<std::size_t>(index_buffer->size()) != data.indices.size() * sizeof(std::uint32_t)) {
+                *failure = "[FAIL] viewport: 实例 " + std::to_string(data.index) + " 的索引缓冲大小 " +
+                           std::to_string(index_buffer->size()) + " 与要上传的 " +
+                           std::to_string(data.indices.size() * sizeof(std::uint32_t)) + " 字节不一致";
                 delete index_buffer;
                 return false;
             }
@@ -224,6 +248,22 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
 
     cb->resourceUpdate(batch);
     resources_ready_ = true;
+
+    // ★ 票 18：记账 —— 这一次**真的**把 scene_.instances[i].vertices/indices 交给了 uploadStaticBuffer。★
+    // 指纹是在**此刻**按同一批字节算的（与 --viewport-dump 印的是同一个函数）；"上传的那批字节变了没有"
+    // 这句话的字据就是这条记录的序列，不是"后来再算一遍 scene_ 的指纹"。
+    UploadRecord record;
+    record.fingerprint = viewport_scene_fingerprint(scene_);
+    record.instances = scene_.instances.size();
+    record.frame = scene_.frame;
+    for (const ViewportInstanceData &data : scene_.instances) {
+        record.vertex_bytes += data.vertices.size() * sizeof(float);
+        record.index_bytes += data.indices.size() * sizeof(std::uint32_t);
+    }
+    uploads_.push_back(record);
+    report_.uploads = uploads_.size();
+    report_.fingerprint = record.fingerprint;
+    resources_dirty_ = false;
     return true;
 }
 
@@ -289,6 +329,30 @@ void Viewport::render(QRhiCommandBuffer *cb) {
     QRhi *graphics = rhi();
     if (graphics == nullptr || renderTarget() == nullptr || pipeline_ == nullptr) return;
 
+    // ★ 票 18：要画的东西换过 ⇒ **先重传**，再画 ★（编辑之后"画面跟着动"的那一步就是它）
+    if (resources_dirty_) {
+        std::string failure;
+        reset_resources();
+        resources_ready_ = false;
+        if (!build_resources(cb, &failure)) {
+            report_.ok = false;              // 重传失败 = 这一次渲染没成：调用方按已有的口径判红
+            report_.failure = failure + "\n       " + rhi_environment_report();
+            return;
+        }
+    }
+
+    // ★ 守卫 ★：要画的那批字节必须就是**最后一次上传**的那一批。谁换了 scene_ 又没走 set_scene()
+    // （=> 没标脏、没重传），这里当场点名 —— 否则"画面上还是旧几何"看起来会像绿的。
+    if (!uploads_.empty()) {
+        const std::string current = viewport_scene_fingerprint(scene_);
+        if (current != uploads_.back().fingerprint) {
+            report_.violation = "[FAIL] viewport: 要画的字节（" + current +
+                                "）不是最后一次上传的那一批（" + uploads_.back().fingerprint +
+                                "）：有人换了场景却没让资源重传（set_scene() 才是那条路）。"
+                                "这一次画出来的是**旧几何**。";
+        }
+    }
+
     // ★ 列向量约定（eval/math.h：平移在**最后列**，mat4_transform_point 就是 M*v）⇒ p_clip = (P*V)*p。
     const Mat4 view_projection = mat4_mul(scene_.matrices.projection, scene_.matrices.view);
     float uniform[16];
@@ -315,8 +379,8 @@ void Viewport::render(QRhiCommandBuffer *cb) {
     cb->endPass();
 
     report_.frames += 1;
-    // ★ 上传**之后**按同一批 vector 再算一次指纹：它与 --viewport-dump 印出来的必须逐字相同。
-    report_.fingerprint = viewport_scene_fingerprint(scene_);
+    // 票 18：report_.fingerprint 现在由 build_resources() 在**上传那一刻**写（票 14 的同一个函数）。
+    // 这里**不再**重算一遍 —— 重算会把"要画的那批字节与上传过的那批不一样"这件事抹平（上面的守卫）。
 }
 
 // ---- 票 16：鼠标 -> 会话 ----
@@ -352,6 +416,23 @@ void Viewport::deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pre
     const Qt::MouseButton button = (type == QEvent::MouseMove) ? Qt::NoButton : Qt::LeftButton;
     const Qt::MouseButtons buttons = pressed ? Qt::LeftButton : Qt::NoButton;
     QMouseEvent event(type, local, global, button, buttons, Qt::NoModifier);
+    if (gizmo_delivery_ == GizmoMouseDelivery::QtEvent) {
+        // ★ 票 18：真窗口那条路 —— 交给 Qt 自己投递（sendEvent -> QApplication::notify -> QWidget::event
+        //   -> 本类的 virtual override）。投递**没进 handler** 时不许静默退回直接调用：
+        //   那把"Qt 真的把事件送到控件"这条链悄悄换成了另一条，"真窗口里按下"就成了空话。
+        const int before = gizmo_events_.events;
+        QCoreApplication::sendEvent(this, &event);
+        if (gizmo_events_.events == before) {
+            gizmo_events_.delivery_failures += 1;
+            delivery_failure_ =
+                std::string("[FAIL] viewport: Qt 没有把合成的鼠标事件投递给控件（type=") +
+                std::to_string(static_cast<int>(type)) + "，像素 (" + std::to_string(x) + ", " +
+                std::to_string(y) + ")）：控件留下的字据里事件计数一个都没涨。"
+                "这条路要么换平台插件、要么走 GizmoMouseDelivery::Direct（--gizmo-probe 那条）。"
+                "不静默退回：投递方式是被调用方点名的。";
+        }
+        return;
+    }
     switch (type) {
         case QEvent::MouseButtonPress: mousePressEvent(&event); break;
         case QEvent::MouseMove: mouseMoveEvent(&event); break;
@@ -370,8 +451,11 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
     gizmo_events_.has_session = true;
     gizmo_events_.width = width();
     gizmo_events_.height = height();
-    gizmo_events_.press =
-        gizmo_->press(static_cast<float>(position.x()) + offset, static_cast<float>(position.y()) + offset);
+    // ★ 票 18：会话处在"抓取模式"时，按下走的是 press_grab()（先按选中的骨做**屏幕空间手柄命中**，
+    //   抓住了才开始拖）★ —— 于是真窗口里"鼠标真的抓住了红箭头"这句话由控件这一条路自己完成。
+    const float px = static_cast<float>(position.x()) + offset;
+    const float py = static_cast<float>(position.y()) + offset;
+    gizmo_events_.press = gizmo_->grab_armed() ? gizmo_->press_grab(px, py) : gizmo_->press(px, py);
     gizmo_events_.events += 1;
     event->accept();
 }
@@ -422,8 +506,15 @@ std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &o
             out.push_back(gizmo_->run_op(op, index));
             continue;
         }
-        if (op.kind == GizmoOp::Kind::Pick) {
+        if (op.kind == GizmoOp::Kind::Pick || op.kind == GizmoOp::Kind::Hit) {
             gizmo_->disarm_drag();
+            gizmo_->disarm_grab();   // 纯拾取/命中：不备手柄
+            if (op.kind == GizmoOp::Kind::Hit) {
+                // 票 18：屏幕空间命中是**会话级**的查询（没有"鼠标事件"这一步）——
+                // 控件这一路要的是"按下 -> 抓住手柄 -> 拖动"，那是 Grab（见下）。
+                out.push_back(gizmo_->run_op(op, index));
+                continue;
+            }
             deliver_gizmo_mouse(QEvent::MouseButtonPress, op.px, op.py, true);
             GizmoOpResult result = gizmo_events_.press;
             result.index = index;
@@ -438,36 +529,60 @@ std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &o
         spec.space = op.space;
         spec.constraint = op.constraint;
         spec.snap = op.snap;
-        gizmo_->set_drag_spec(spec);
+        const bool grab = (op.kind == GizmoOp::Kind::Grab);
+        if (grab) {
+            // ★ 票 18：抓取 —— 手柄**不由脚本点名**（spec.handle 是占位），由控件这一路的
+            //   press_grab() 在屏幕空间里决定（这正是本票补上的那一段）。
+            gizmo_->set_grab_spec(spec, op.mode);
+        } else {
+            gizmo_->disarm_grab();
+            gizmo_->set_drag_spec(spec);
+        }
         deliver_gizmo_mouse(QEvent::MouseButtonPress, op.x0, op.y0, true);
         const GizmoOpResult press = gizmo_events_.press;
         if (!press.ok) {
             gizmo_->disarm_drag();
+            gizmo_->disarm_grab();
             GizmoOpResult failed = press;
             failed.index = index;
-            failed.kind = "drag";
+            failed.kind = grab ? "grab" : "drag";
+            failed.px = op.x0;
+            failed.py = op.y0;
             out.push_back(failed);
             continue;
         }
-        deliver_gizmo_mouse(QEvent::MouseMove, op.x1, op.y1, false);
+        // 拖拽中的 move：**按键是按下的**（buttons = LeftButton）—— 真实鼠标拖拽就是这样，
+        // 而且 Qt 自己分发时看得见这一点（票 18 实测：真窗口下按下的 move 才被投递到控件）。
+        deliver_gizmo_mouse(QEvent::MouseMove, op.x1, op.y1, true);
         const GizmoOpResult moved = gizmo_events_.move;
         if (!moved.ok) {
             gizmo_->disarm_drag();
+            gizmo_->disarm_grab();
             GizmoOpResult failed = press;
             failed.ok = false;
             failed.error = moved.error;
             failed.index = index;
-            failed.kind = "drag";
+            failed.kind = grab ? "grab" : "drag";
             out.push_back(failed);
             continue;
         }
         deliver_gizmo_mouse(QEvent::MouseButtonRelease, op.x1, op.y1, false);
         gizmo_->disarm_drag();
+        gizmo_->disarm_grab();
         GizmoOpResult combined = combine_drag_results(press, gizmo_events_.release, index);
+        combined.kind = grab ? "grab" : "drag";
         combined.px = op.x0;
         combined.py = op.y0;
         combined.px2 = op.x1;
         combined.py2 = op.y1;
+        // 票 18：抓取这条路上"没抓住手柄"= 这一步失败（脚本要的就是"真的抓住了"）。
+        if (grab && !combined.handle_hit.hit) {
+            combined.ok = false;
+            combined.error = press.error.empty()
+                                 ? ("[FAIL] viewport grab: 像素 (" + std::to_string(op.x0) + ", " +
+                                    std::to_string(op.y0) + ") 没抓住任何手柄（脚本要的是\"按下 -> 抓住手柄\"）")
+                                 : press.error;
+        }
         out.push_back(combined);
     }
     return out;

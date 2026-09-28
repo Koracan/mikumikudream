@@ -29,16 +29,21 @@
 namespace mmdm {
 namespace gui {
 
-enum class GizmoMode { None, Dump, Probe };
+// 本文件的模式选择（票 18 加了 Window；名字与 gui/gizmo.h 的 GizmoHandleMode（平移/旋转手柄）
+// **不是**一回事：这个是"跑哪一个子命令"）。
+enum class GizmoMode { None, Dump, Probe, Window };
 
 struct GizmoArgs {
-    bool requested = false;      // 命令行里真的有本票的两个模式开关之一
+    bool requested = false;      // 命令行里真的有本票的模式开关之一
     bool help = false;           // --help 优先
     bool error = false;          // 解析失败（message + exit_code）
     int exit_code = 2;
     std::string message;
     GizmoMode mode = GizmoMode::None;
     QString dump_path;
+    // ★ 票 18：真窗口那条路的两张图（**给眼睛用的**，不是判据；判据是上传字节的 sha256）★
+    QString shot_path;           // --gizmo-shot <png>：跑完所有 op 之后那张
+    QString shot_before_path;    // --gizmo-shot-before <png>：第一个 op 之前那张
     GizmoSessionRequest session;
 };
 

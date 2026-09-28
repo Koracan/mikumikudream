@@ -65,84 +65,6 @@ bool write_text_file(const QString &path, const std::string &text, std::string *
     return true;
 }
 
-// PNG 落盘（与票 28 的截图**同一条纪律**：先编到内存、QSaveFile 原子落盘、从盘上读回来算 sha256/
-// 颜色数，失败要么响亮要么什么都不留）。这不是 --screenshot：这里存的是 **QRhiWidget 的
-// grabFramebuffer()**，也就是 D3D11 真的画出来的那张图（窗口 grab() 拿不到 RHI 纹理的内容）。
-struct PngOutcome {
-    bool ok = false;
-    QString line;
-    QString failure;
-};
-
-PngOutcome save_viewport_png(const QImage &image, const QString &path) {
-    PngOutcome outcome;
-    if (path.isEmpty()) {
-        outcome.failure = QString::fromUtf8("[FAIL] --viewport-shot 没有给输出路径");
-        return outcome;
-    }
-    if (image.isNull() || image.width() <= 0 || image.height() <= 0) {
-        outcome.failure = QString::fromUtf8(
-            "[FAIL] --viewport-shot：grabFramebuffer() 给的是空图（RHI 没把视口画出来？）");
-        return outcome;
-    }
-    const QImage converted = image.convertToFormat(QImage::Format_ARGB32);
-    QByteArray bytes;
-    QBuffer buffer(&bytes);
-    if (!buffer.open(QIODevice::WriteOnly) || !converted.save(&buffer, "PNG")) {
-        outcome.failure = QString::fromUtf8("[FAIL] --viewport-shot：PNG 编码失败");
-        return outcome;
-    }
-    buffer.close();
-
-    const QString absolute = QFileInfo(path).absoluteFilePath();
-    const QString display = QDir::toNativeSeparators(absolute);
-    QSaveFile file(absolute);
-    if (!file.open(QIODevice::WriteOnly)) {
-        outcome.failure = QString::fromUtf8("[FAIL] --viewport-shot：写不进去 %1（%2）")
-                              .arg(display, file.errorString());
-        return outcome;
-    }
-    if (file.write(bytes) != static_cast<qint64>(bytes.size()) || !file.commit()) {
-        file.cancelWriting();
-        outcome.failure = QString::fromUtf8("[FAIL] --viewport-shot：写不进去 %1（%2；半成品已丢弃）")
-                              .arg(display, file.errorString());
-        return outcome;
-    }
-
-    QFile readback(absolute);
-    if (!readback.open(QIODevice::ReadOnly)) {
-        QFile::remove(absolute);
-        outcome.failure = QString::fromUtf8("[FAIL] --viewport-shot：产物读不回来 %1（%2）")
-                              .arg(display, readback.errorString());
-        return outcome;
-    }
-    const QByteArray on_disk = readback.readAll();
-    readback.close();
-    if (on_disk.size() != bytes.size()) {
-        QFile::remove(absolute);
-        outcome.failure = QString::fromUtf8("[FAIL] --viewport-shot：产物不完整 %1").arg(display);
-        return outcome;
-    }
-    QSet<QRgb> seen;
-    for (int y = 0; y < converted.height(); ++y) {
-        const QRgb *row = reinterpret_cast<const QRgb *>(converted.constScanLine(y));
-        for (int x = 0; x < converted.width(); ++x) seen.insert(row[x]);
-    }
-    const QByteArray sha256 = QCryptographicHash::hash(on_disk, QCryptographicHash::Sha256).toHex();
-    outcome.ok = true;
-    outcome.line = QString::fromUtf8(
-                       "[OK] gui viewport shot: path=%1 size=%2x%3 bytes=%4 sha256=%5 colors=%6 "
-                       "nonblank=%7 platform=%8")
-                       .arg(display)
-                       .arg(converted.width())
-                       .arg(converted.height())
-                       .arg(static_cast<qulonglong>(on_disk.size()))
-                       .arg(QString::fromUtf8(sha256))
-                       .arg(seen.size())
-                       .arg(seen.size() > 1 ? QString::fromUtf8("true") : QString::fromUtf8("false"))
-                       .arg(QGuiApplication::platformName());
-    return outcome;
-}
 
 void print_scene_log(const ViewportScene &scene) {
     for (const std::string &line : scene.log) {
@@ -191,6 +113,81 @@ void print_backend_notes(const ViewportArgs &args) {
 }
 
 }  // namespace
+
+// 票 18：上面那个函数现在是**导出**的（票 14 的 --viewport-shot 与票 18 的 --gizmo-shot 共用它）。
+// PNG 落盘（与票 28 的截图**同一条纪律**：先编到内存、QSaveFile 原子落盘、从盘上读回来算 sha256/
+// 颜色数，失败要么响亮要么什么都不留）。这不是 --screenshot：这里存的是 **QRhiWidget 的
+// grabFramebuffer()**，也就是 D3D11 真的画出来的那张图（窗口 grab() 拿不到 RHI 纹理的内容）。
+FramebufferShot save_framebuffer_png(const QImage &image, const QString &path,
+                                          const QString &flag) {
+    FramebufferShot outcome;
+    if (path.isEmpty()) {
+        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8(" 没有给输出路径");
+        return outcome;
+    }
+    if (image.isNull() || image.width() <= 0 || image.height() <= 0) {
+        outcome.failure = QString::fromUtf8(
+            "[FAIL] ") + flag + QString::fromUtf8("：grabFramebuffer() 给的是空图（RHI 没把视口画出来？）");
+        return outcome;
+    }
+    const QImage converted = image.convertToFormat(QImage::Format_ARGB32);
+    QByteArray bytes;
+    QBuffer buffer(&bytes);
+    if (!buffer.open(QIODevice::WriteOnly) || !converted.save(&buffer, "PNG")) {
+        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8("：PNG 编码失败");
+        return outcome;
+    }
+    buffer.close();
+
+    const QString absolute = QFileInfo(path).absoluteFilePath();
+    const QString display = QDir::toNativeSeparators(absolute);
+    QSaveFile file(absolute);
+    if (!file.open(QIODevice::WriteOnly)) {
+        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8("：写不进去 %1（%2）")
+                              .arg(display, file.errorString());
+        return outcome;
+    }
+    if (file.write(bytes) != static_cast<qint64>(bytes.size()) || !file.commit()) {
+        file.cancelWriting();
+        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8("：写不进去 %1（%2；半成品已丢弃）")
+                              .arg(display, file.errorString());
+        return outcome;
+    }
+
+    QFile readback(absolute);
+    if (!readback.open(QIODevice::ReadOnly)) {
+        QFile::remove(absolute);
+        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8("：产物读不回来 %1（%2）")
+                              .arg(display, readback.errorString());
+        return outcome;
+    }
+    const QByteArray on_disk = readback.readAll();
+    readback.close();
+    if (on_disk.size() != bytes.size()) {
+        QFile::remove(absolute);
+        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8("：产物不完整 %1").arg(display);
+        return outcome;
+    }
+    QSet<QRgb> seen;
+    for (int y = 0; y < converted.height(); ++y) {
+        const QRgb *row = reinterpret_cast<const QRgb *>(converted.constScanLine(y));
+        for (int x = 0; x < converted.width(); ++x) seen.insert(row[x]);
+    }
+    const QByteArray sha256 = QCryptographicHash::hash(on_disk, QCryptographicHash::Sha256).toHex();
+    outcome.ok = true;
+    outcome.line = QString::fromUtf8(
+                       "[OK] gui viewport shot: path=%1 size=%2x%3 bytes=%4 sha256=%5 colors=%6 "
+                       "nonblank=%7 platform=%8")
+                       .arg(display)
+                       .arg(converted.width())
+                       .arg(converted.height())
+                       .arg(static_cast<qulonglong>(on_disk.size()))
+                       .arg(QString::fromUtf8(sha256))
+                       .arg(seen.size())
+                       .arg(seen.size() > 1 ? QString::fromUtf8("true") : QString::fromUtf8("false"))
+                       .arg(QGuiApplication::platformName());
+    return outcome;
+}
 
 std::string viewport_usage_text() {
     std::string names;
@@ -540,7 +537,8 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
 
     if (!args.shot_path.isEmpty()) {
         const QImage image = viewport->grabFramebuffer();
-        const PngOutcome shot = save_viewport_png(image, args.shot_path);
+        const FramebufferShot shot =
+            save_framebuffer_png(image, args.shot_path, QString::fromUtf8("--viewport-shot"));
         if (!shot.ok) {
             std::fprintf(stderr, "%s\n", shot.failure.toStdString().c_str());
             std::fprintf(stderr, "[FAIL] gui viewport render: 截图失败（渲染本身是好的，见上一行）\n");
