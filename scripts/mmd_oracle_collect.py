@@ -78,6 +78,14 @@ _USAGE = """
      导出后**额外**得到 oracle.vertices.jsonl（每行 {"frame","buffer","vertex","p":[x,y,z]}）。
      **注意体积**：hutao.pmx 18609 个顶点 × 121 帧 ≈ 225 万行、几百 MB；
      建议只采关心的索引列表，而且先用很少的帧试采（步骤见 docs/mmd-oracle-refresh.md）。
+     顶点真值的两条硬语义（本脚本会记进 provenance["vertex_stream"]）：
+       * 顶点流比骨骼流**晚 1 帧**（V(f) = skin(A(f-1))）⇒ 分析侧必须错位对齐；
+       * 本次窗口的**第一个采样**疑似导出前缓冲区残留 ⇒ 丢弃（属正常）。
+  7. **开关值别只写进 notes**：在配置里写结构化字段 switches（物理演算开/关、形态权重、IK 轨状态），
+     本脚本会原样抄进 provenance；没写就记 null（清单要求必填）。
+  8. ★ **模型动作文件里不许有相机帧** ★（MMD 的模型动作与相机动作是两回事）：带非空相机段的动作
+     会让 MMD 读不到它**之后**的段（IK 段就在其后）⇒ 本轮那 7 份历史样机的动作都有这个污染，
+     受影响的行见 .dsh/ground/collect/README.md 的「采集语义须知」。
 
 配置文件的键（都有默认值）：
   output_dir         必填/默认 <MMD>/out/oracle/      产物目录（oracle.jsonl + provenance.json）
@@ -91,8 +99,29 @@ _USAGE = """
   sample             样机名，默认取 output_dir 的最后一段，写进 provenance
   operator           执行人（人工步骤必须留名）
   model_path / motion_path / mmdbridge_version / mmd_version / notes   写进 provenance；能自动填的会覆盖
+  switches           **机器可读**的开关值（清单要求必填；见下面「采集语义」第 4 条）：
+                       {"physics_enabled": true|false|null,   「物理演算」菜单开/关
+                        "morph_weights":    0|1|...,         形态权重（尤其是 w_morph 0/1）
+                        "ik_tracks":        "on"|"off"|"untouched",  IK 轨的状态
+                        ...其余键原样抄}                     本脚本**只原样复制**，不猜任何值
 
 在普通解释器里跑（包括 --help / 无参数）都会打印上面这段话并以 rc=3 退出。
+
+★ 采集语义（本轮在真实 MMD v9.32 上实测，全部写进 provenance；分析侧照此办）★
+  1. **顶点流比骨骼流晚 1 帧**：三份带顶点的真值都满足 V(f) = skin(A(f-1))
+     （残差 8.14e-08 / 7.19e-08 / 1.35e-07），按**同帧**读则差 2.6e-02…4.95e-01。
+     ⇒ 本脚本把 `vertex_stream.lags_bone_stream_by_frames = 1` 记进 provenance，
+     分析侧必须**错位一帧**再对账（什么原因——采集读时机还是渲染相位——本数据分不出来，别猜）。
+  2. **顶点窗口的第一个采样可能是坏样本**：`ik-vertex-window` 的首帧 f=15 不匹配任何姿态
+     （最好 0.468，疑似导出前缓冲区残留）⇒ 第一个采样应当**丢弃**（属正常，不是采集失败）。
+     本脚本把 `vertex_stream.first_sample_is_garbage = true` 与 `first_sample_frame` 记进 provenance。
+  3. **帧 0 的物理状态是历史量**：`pendulum-free` 帧 0 已带 -1721 单位/s 的速度，`single-body-drop`
+     帧 0 已经落地静置 ⇒ 采集流程必须写死「**先 reset 物理 → 播到第 0 帧 → 再导**」
+     （按键路径见 .dsh/ground/collect/README.md 的「采集语义须知」）。
+  4. **开关值必须机器可读**：配置里的 `switches` 会被**原样**抄进 provenance[`switches`]；
+     配置里没写（或写得不是对象）就三个已知键都记 `null` 并 WARN —— **本脚本绝不自己猜**。
+  5. **模型动作文件里不许有相机帧**（用户裁决的 MMD 约定）：模型动作与相机动作是两回事；
+     带非空相机段的动作会让 MMD 读不到它**之后**的段（IK 段就在其后，plan §21.4/§21.5）。
 """
 
 # MMDBridge 用 PyImport_AppendInittab 注册内建模块 mmdbridge（d3d9.cpp:1599），
@@ -137,7 +166,18 @@ import time
 
 MMD_FPS = 30.0
 DEFAULT_CONFIG_FILENAME = "mmd_oracle_collect.config.json"
-PROVENANCE_SCHEMA = "mmdm.oracle.provenance/1"
+# ★ provenance 的形状版本（**只有这一条版本轴**）★
+#   * "/2" = 本脚本现在写的形状：多了 switches（原样抄配置）与 vertex_stream（顶点流相位/首帧事实）；
+#   * "/1" = 12 份**已入库的历史记账**（assets/oracle/**/provenance.json）与合成对照——**不许悄悄升版**，
+#          它们没记过开关值 ⇒ 读侧一律按「**未知**」处理（**不是** null）。
+# 读侧必须同时接受 /1 与 /2：见 tests/oracle_common.py 的 provenance_switches / provenance_vertex_stream。
+PROVENANCE_SCHEMA = "mmdm.oracle.provenance/2"
+# 顶点流的相位事实（三份带顶点的真值实测：V(f) = skin(A(f-1))，残差 8.14e-08 / 7.19e-08 / 1.35e-07；
+# 按同帧读差 2.6e-02…4.95e-01）。**这是采集侧对观测的记账，不是配置项**。
+VERTEX_STREAM_LAG_FRAMES = 1
+VERTEX_STREAM_FIRST_SAMPLE_IS_GARBAGE = True
+# 分析方明确要求的三个开关值（配置里写、原样抄进 provenance；没写记 null）
+SWITCH_KEYS = ("physics_enabled", "morph_weights", "ik_tracks")
 # 帧与帧之间保留的状态：脚本被整份重跑，但 __main__ 字典是同一个，
 # 所以用 globals().setdefault 拿回上一帧写进去的那个 dict。
 _STATE = globals().setdefault("MMDM_ORACLE_COLLECT_STATE", {})
@@ -189,6 +229,31 @@ def _load_config():
     else:
         _warn("没有配置文件 %s：按全默认跑（output_dir = <MMD>/out/oracle）" % path)
     return {}, path
+
+
+def _switches_from_config(config):
+    """把配置里的开关值**原样**抄一份（绝不推断）；配置里没写就记 null。
+
+    形状（==== 分析方明确要求的三个键 ====）：
+        {"physics_enabled": ..., "morph_weights": ..., "ik_tracks": ...}
+    三个键**永远在**（没写 = null）；配置里多写的键也原样抄过去（向前兼容，分析方自己解读）。
+    `switches` 不是对象（或不是 dict）时三个键都记 null，并 WARN 一次 —— 不静默、也不崩。
+    """
+    switches = dict.fromkeys(SWITCH_KEYS)          # 三个键固定在前，值为 None
+    raw = config.get("switches")
+    if raw is None:
+        if not _STATE.get("no_switches_reported"):
+            _STATE["no_switches_reported"] = True
+            _warn("配置里没有 switches（物理演算/形态权重/IK 轨的开关值）：provenance 里一律记 null。"
+                  "清单要求必填 —— 请把本次实际改过的开关写成结构化字段，别只写在 notes 散文里。")
+    elif isinstance(raw, dict):
+        for key, value in raw.items():
+            switches[str(key)] = value
+    elif not _STATE.get("bad_switches_reported"):
+        _STATE["bad_switches_reported"] = True
+        _warn("配置里的 switches=%r 不是对象（要形如 {'physics_enabled':..., 'morph_weights':..., "
+              "'ik_tracks':...}）：按全 null 记账，**不猜**。" % (raw,))
+    return switches
 
 
 def _sha256_file(path):
@@ -339,6 +404,29 @@ def _vertex_info():
     }
 
 
+def _vertex_stream_info():
+    """写进 provenance 的**顶点流相位/首帧**事实（机器可读）；顶点模式关闭时返回 None。
+
+    这两条都是**采集侧对观测的记账**，不是配置项（实测见 .scratch/cli-bake-pipeline/issues/27-collect-semantics.md）：
+      * lags_bone_stream_by_frames = 1：V(f) = skin(A(f-1))；
+      * first_sample_is_garbage = true：本次窗口的第一个采样疑似导出前缓冲区残留，分析侧丢弃。
+    """
+    mode = _STATE.get("vertex_mode", "none")
+    if mode not in ("all", "indices"):
+        return None
+    first_frame = _STATE.get("start_frame")
+    return {
+        "lags_bone_stream_by_frames": VERTEX_STREAM_LAG_FRAMES,
+        "first_sample_is_garbage": VERTEX_STREAM_FIRST_SAMPLE_IS_GARBAGE,
+        "first_sample_frame": first_frame,
+        "note": ("顶点流比骨骼流**晚 %d 帧**：三份带顶点的真值满足 V(f) = skin(A(f-1))"
+                 "（残差 8.14e-08 / 7.19e-08 / 1.35e-07），按同帧读差 2.6e-02…4.95e-01"
+                 "⇒ 分析侧必须**错位 %d 帧**再对账；本次窗口的第一个采样（帧 %s）疑似导出前"
+                 "缓冲区残留（best-match 0.468）⇒ 分析侧丢弃，属正常。"
+                 % (VERTEX_STREAM_LAG_FRAMES, VERTEX_STREAM_LAG_FRAMES, first_frame)),
+    }
+
+
 def _append_vertices(frame, output_dir, mode, indices, buffers):
     """顶点级采样：每行 {"frame","buffer","vertex","p":[x,y,z]}（与骨骼级同构的 JSONL 风格）。"""
     rows = []
@@ -399,6 +487,8 @@ def _provenance(config, config_path, base_path, output_dir, objects, bones_by_ob
                           if layout != "d3dmatrix" else "d3dmatrix（原样，平移 12/13/14）"),
         "model": model_paths,
         "motion": {"path": motion_path, "sha256": _sha256_file(motion_path)},
+        # ★ 开关值：**原样**抄配置，没写就 null（采集器不猜）★
+        "switches": _switches_from_config(config),
         "notes": config.get("notes"),
         "written_at": finished_at,
         "samples": samples,
@@ -406,6 +496,10 @@ def _provenance(config, config_path, base_path, output_dir, objects, bones_by_ob
     # ★ 顶点块只在顶点模式打开时出现 ★（默认配置下 provenance 里**一个顶点字段都没有**）
     if vertex_info is not None:
         payload["vertices"] = vertex_info
+        # 顶点流的相位/首帧事实：与 `vertices` 同一道门槛（默认路径仍旧一个顶点字段都不多）
+        stream = _vertex_stream_info()
+        if stream is not None:
+            payload["vertex_stream"] = stream
     return payload
 
 

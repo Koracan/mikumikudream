@@ -36,6 +36,68 @@ DEFAULT_FIXTURES_DIR = os.path.join(ROOT, "assets", "fixtures")
 _KINDS = ("model", "motion", "models", "motions")
 SAMPLE_SUFFIXES = (".pmx", ".vmd")
 
+# ★ provenance 的两代形状（**只有一条版本轴：schema 字符串**）★
+#   * "/1" = 12 份**已入库的历史记账** + 合成对照：没有 switches / vertex_stream 这两个块；
+#   * "/2" = 采集器 scripts/mmd_oracle_collect.py 现在写的形状：多了这两个块。
+# 读侧**必须同时接受**两代；/1 的开关值与顶点流事实一律记成 UNKNOWN（**未知**）——
+# **不许**用 None 冒充（None 在 /2 里的意思是「采集时配置里确实没声明这个开关」）。
+PROVENANCE_SCHEMA_V1 = "mmdm.oracle.provenance/1"
+PROVENANCE_SCHEMA_V2 = "mmdm.oracle.provenance/2"
+PROVENANCE_SCHEMAS = (PROVENANCE_SCHEMA_V1, PROVENANCE_SCHEMA_V2)
+SWITCH_KEYS = ("physics_enabled", "morph_weights", "ik_tracks")
+
+
+class _UnknownSwitch(object):
+    """**未知**哨兵（/1 的历史文件根本没记过开关值）。只在读侧产生，不会出现在 JSON 里。
+
+    与 None 的差别是这条纪律的全部要点：
+      * None（/2 里）= 「采集时配置里**确实没声明**」；
+      * UNKNOWN      = 「这份文件**没记**，当时是什么状态**不知道**」。
+    """
+
+    __slots__ = ()
+
+    def __repr__(self):
+        return "UNKNOWN"
+
+    def __bool__(self):
+        return False
+
+
+UNKNOWN = _UnknownSwitch()
+
+
+def provenance_schema(provenance):
+    """provenance 的形状版本字符串（可能不在 PROVENANCE_SCHEMAS 里 —— 由调用方判）。"""
+    return provenance.get("schema") if isinstance(provenance, dict) else None
+
+
+def provenance_switches(provenance):
+    """开关值 -> {physics_enabled, morph_weights, ik_tracks}；**不知道**的键是 UNKNOWN。
+
+    * /1（历史文件）或根本没有 switches 块 ⇒ 三个键全是 UNKNOWN；
+    * /2 ⇒ 逐键取值；值原样返回（采集器只原样抄，读侧不改写）。
+    """
+    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:
+        return dict.fromkeys(SWITCH_KEYS, UNKNOWN)
+    raw = provenance.get("switches")
+    if not isinstance(raw, dict):
+        return dict.fromkeys(SWITCH_KEYS, UNKNOWN)
+    return {key: raw.get(key, UNKNOWN) for key in SWITCH_KEYS}
+
+
+def provenance_vertex_stream(provenance):
+    """顶点流的相位/首帧事实。
+
+    * /1 ⇒ UNKNOWN（那份文件没记过这条；**也别去猜**）；
+    * /2 且本次没采顶点 ⇒ None（= 本次**没有**顶点流，这是合法状态，不是未知）；
+    * /2 且采了顶点 ⇒ 那个 dict（lags_bone_stream_by_frames / first_sample_is_garbage /
+      first_sample_frame / note）。
+    """
+    if provenance_schema(provenance) != PROVENANCE_SCHEMA_V2:
+        return UNKNOWN
+    return provenance.get("vertex_stream")
+
 
 def oracle_dir():
     """仓库内 oracle 资产根。"""
@@ -114,8 +176,33 @@ def check_provenance_pins(provenance, fixtures_root=None, source="<in-memory>"):
     return problems
 
 
+def check_provenance_schema(provenance, source="<in-memory>"):
+    """形状版本的门槛（读侧同时接受 /1 与 /2）。返回问题列表（空 = 通过）。
+
+    * /1：**合法的历史文件**（12 份入库记账 + 合成对照）。它们没记过开关值 ⇒ 读侧按 UNKNOWN 处理，
+      这里**不报问题**（不许因为"旧"就报红，更不许被悄悄升版 —— 见 check_all_provenances 的"恰好 /1"）。
+    * /2：新形状。switches **必填**（清单要求：没有 switches 块的 /2 文件 = 采集器没按纪律跑）；
+      vertex_stream 只在采了顶点时出现，所以这里只查 switches。
+    * 其它：不认识 ⇒ 报问题（别把未来版本当今天的数据读）。
+    """
+    schema = provenance_schema(provenance)
+    if schema == PROVENANCE_SCHEMA_V2:
+        problems = []
+        if not isinstance(provenance.get("switches"), dict):
+            problems.append("%s 是 /2 形状但**没有** switches 块：开关值记不下来，采集流程没按纪律跑" % source)
+        if provenance.get("vertices") is not None and provenance.get("vertex_stream") is None:
+            problems.append("%s 采了顶点却没有 vertex_stream 块：顶点流的相位/首帧事实没记下来" % source)
+        return problems
+    if schema == PROVENANCE_SCHEMA_V1:
+        return []
+    return ["%s 的 schema=%r 不认识（读侧只认 %s）" % (source, schema, " 与 ".join(PROVENANCE_SCHEMAS))]
+
+
 def check_all_provenances(oracle_root=None, fixtures_root=None):
-    """走遍所有**真值记账** provenance。返回 (问题列表, 检查过的记录数, 文件数)。"""
+    """走遍所有**真值记账** provenance。返回 (问题列表, 检查过的记录数, 文件数)。
+
+    形状版本同时接受 /1 与 /2（见 check_provenance_schema）；逐条钉样机的那部分照旧。
+    """
     oracle_root = oracle_root or oracle_dir()
     fixtures_root = fixtures_root or fixtures_dir()
     problems, checked, files = [], 0, 0
@@ -123,8 +210,9 @@ def check_all_provenances(oracle_root=None, fixtures_root=None):
         provenance = load_json(path)
         checked += len(provenance_pins(provenance))
         files += 1
-        problems += check_provenance_pins(provenance, fixtures_root,
-                                          source=os.path.basename(os.path.dirname(path)))
+        source = os.path.basename(os.path.dirname(path))
+        problems += check_provenance_schema(provenance, source=source)
+        problems += check_provenance_pins(provenance, fixtures_root, source=source)
     return problems, checked, files
 
 

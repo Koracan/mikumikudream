@@ -54,9 +54,19 @@
   "motion_path": "D:/Koracan/source/cpp/mikumikudream/assets/fixtures/chain-hang.vmd",
   "mmdbridge_version": "<MMDBridge 的版本号：它没有暴露版本 API，必须人工填>",
   "mmd_version": "MikuMikuDance v9.32 x64",
+  "switches": {
+    "physics_enabled": true,
+    "morph_weights": 0,
+    "ik_tracks": "untouched"
+  },
   "notes": "链式下垂样机，帧 0..60"
 }
 ```
+
+`switches` 是**机器可读**的开关值（清单要求必填；本轮实测口径：物理演算**开**、形态权重 **0**）：
+采集器**只原样复制**它到 `provenance.json` 的 `switches` 块，**绝不自己猜**；配置里没写就三个键都记 `null`
+并打一行 WARN。三个键：`physics_enabled`（菜单「物理演算」开/关）、`morph_weights`（形态权重，尤其是
+w_morph 0/1）、`ik_tracks`（IK 轨是 `"on"` / `"off"` / `"untouched"`）；额外键也一并原样抄过去。
 
 `matrix_layout` 保持默认（`dump_bones`）：采集器会把 MMDBridge 的 **D3DMATRIX**（行向量约定，
 平移在摊平后的 12/13/14）**转置**成我们 `dump_bones` 的布局（平移在 3/7/11）。
@@ -115,30 +125,91 @@ pybind 注册点 `:1513-1515`；官方样例的用法就是双层循环（`packa
 
 顶点模式**默认关**，就是为了不动已经发布过的采集流程与已有记账（见 `assets/oracle/README.md` 的适用域一节）。
 
-## 3. 在 MMD 里采集
+---
 
+## 3. ★ 分析时必须遵守的三条（采集器已把它们记进 provenance）★
+
+这三条都是**本轮在真实 MMD v9.32 上的实测结论**（票 27，依据见
+`.scratch/cli-bake-pipeline/issues/27-collect-semantics.md`）。它们不是“注意事项”，是**读数据的规矩**：
+不照做会得出**错误结论**（而不是“数据缺失”）。
+
+### 3.1 顶点流比骨骼流**晚 1 帧** ⇒ 对账时必须错位
+
+三份带顶点的真值都满足 `V(f) = skin(A(f-1))`：残差 **8.14e-08 / 7.19e-08 / 1.35e-07**；
+按**同帧**读同一个窗口则差 **2.6e-02…4.95e-01**（差两个数量级）。
+⇒ 拿顶点真值对账时，**顶点第 f 帧 = 骨骼第 f-1 帧**。采集器会写进 provenance：
+
+```json
+"vertex_stream": {
+  "lags_bone_stream_by_frames": 1,
+  "first_sample_is_garbage": true,
+  "first_sample_frame": 15
+}
+```
+
+> **未证**：这条到底是“采集器读的时机”还是“MMD 的渲染相位”，本数据**分不出来** ——
+> 不许把它写成结论。
+
+### 3.2 顶点窗口的**第一个采样可能是残留** ⇒ 丢弃
+
+`ik-vertex-window` 的首帧 f=15 不匹配任何姿态（最好 0.468，疑似导出前缓冲区残留）。采集器把
+`vertex_stream.first_sample_is_garbage = true` 与 `first_sample_frame`（= 本次 StartFrame）记下来；
+**分析时把那一帧的顶点采样丢掉**（属正常，不是采集失败）。骨骼级采样不受影响。
+
+### 3.3 帧 0 的物理状态是**历史量** ⇒ 采集前必须先 reset 物理
+
+`pendulum-free` 的帧 0 已经带着 **-1721 单位/s** 的速度（隐含 a ≈ -80.2，不是干净的 g=98）；
+`single-body-drop` 的帧 0 已经落地静置。⇒ **帧 0 不是“初始条件”，是上一段状态的遗留**。
+分析帧 0 的物理量（速度 / 位置 / 反解初值）之前，先确认采集时做过 §4 的第 2-3 步
+（reset 物理 → 播到第 0 帧 → 再导）；没做过就**别把帧 0 当基准**。
+我们这一侧“帧 0 是否从动画姿态起步”是**未决的语义选择**（plan §15.2 第 3 条）：
+裁决之前，**两侧都不许写成普遍口径**。
+
+### 3.4（同一条纪律）模型动作文件里**不许有相机帧**
+
+MMD 里模型动作与相机动作是**两回事**（用户裁决，plan §21.4/§21.5）。非空相机段会让 MMD
+**读不到它之后的段**（IK 段就在其后：`ik-toggle-off` 与 `ikoff-nocam` 只差 183 字节的相机段，
+结果从“照解 IK”翻成“遵守 IK-off”）⇒ 拖进 MMD 的模型动作 VMD 必须 **0 个相机键**。
+带相机段的样机清单与受影响的行见 `.dsh/ground/collect/README.md` §7.5。
+
+## 4. 在 MMD 里采集
+
+0. **先确认这份 VMD 0 个相机键**（§3.4：模型动作文件里不许有相机帧；带相机段会让 MMD 读不到其后的段）；
 1. 打开 MMD，载入 `assets/fixtures/chain-hang.pmx`，再把 `chain-hang.vmd` 拖到模型上；
-2. 菜单 **MMDBridge -> 插件设置**：
+2. ★ **先 reset 物理 → 播到第 0 帧 → 再导**（§3.3；每一份都要做）★：菜单 **`物理演算`**（CHS `物理运算`）
+   **先取消勾选、再重新勾上**（丢掉旧物理状态；之后保持**开**）；把时间轴 / `フレーム` 输入框设成 **0**，
+   点帧控制条的 **▶ 再生** 让它从第 0 帧真的走一遍，再按 **■ 停止**。**不要**直接拖到中间帧就导；
+3. 菜单 **MMDBridge -> 插件设置**：
    * ScriptName = `mmd_oracle_collect.py`
    * StartFrame = `0`，EndFrame = `60`
    * **ExportFPS = 30**（采集器只在 ExportFPS=30 时工作：它采的是逐 MMD 帧的帧号，
      和 `mmdm dump_bones --start/--end` 同一把尺子；不是 30 会拒绝写出数据并弹框提醒）；
    * ScriptCallSetting 勾上（`ScriptCallSetting=1`）；
-3. 关掉插件设置，点 **文件 -> 渲染到 AVI 文件**（脚本**只**在 AVI 导出期间被调用）；
+4. 关掉插件设置，点 **文件 -> 渲染到 AVI 文件**（脚本**只**在 AVI 导出期间被调用）；
    导出过程会逐帧跑，MMD 会正常往前走；
-4. 导出结束时会弹一个 messagebox 告诉你写了多少采样、写到哪。
+5. 导出结束时会弹一个 messagebox 告诉你写了多少采样、写到哪。
 
 产物在 `output_dir` 下：
 
 * `oracle.jsonl` —— 逐帧逐骨的 JSONL，与 `mmdm dump_bones --format json` **同构**：
   `{"frame":N,"bone":"<PMX 原名>","idx":<序号>,"m":[16 个数，行主序，平移在 3/7/11，MMD 左手系]}`
 * `provenance.json` —— MMDBridge/MMD 版本、样机与动作路径 + **sha256**、帧范围、执行人、
-  执行时间、`manual_step: true`、矩阵布局、探测到的 MMD 可执行文件名与哈希。
+  执行时间、`manual_step: true`、矩阵布局、探测到的 MMD 可执行文件名与哈希；另外还有本轮新增的
+  两个**机器可读**块（分析侧就靠它们，别去猜）：
+  * `switches` —— 配置里 `switches` 的**逐字副本**（`physics_enabled` / `morph_weights` / `ik_tracks`；
+    配置没写就是 `null`，采集器会 WARN）；
+  * `vertex_stream` —— 只在采了顶点时出现：`lags_bone_stream_by_frames`（=1）、
+    `first_sample_is_garbage`（=true）、`first_sample_frame`（= 本次 StartFrame）。
+  * `schema` —— 新写入的产物自称 **`"mmdm.oracle.provenance/2"`**；**12 份已入库的历史记账**
+    （`assets/oracle/**/provenance.json`，含 `synthetic/`）**留在 `/1`**，不许被悄悄升版。
+    读侧（`tests/oracle_common.py` 的 `provenance_switches` / `provenance_vertex_stream`）
+    **同时接受两代**，而且 `/1` 的开关值/顶点流事实一律是 **UNKNOWN（未知）** ——
+    **不是** `null`（`null` 在 `/2` 里的意思是“采集时确实没声明”）。
 * 选了多个模型实例时，每个实例一个 `oracle.obj<N>.jsonl`（骨名/序号会在实例间撞车，
   所以多实例不合并到一个文件里）。单实例时额外复制一份 `oracle.jsonl`。
 * （只在配置了 `vertices` 时）`oracle.vertices.jsonl` —— 逐帧逐顶点的世界坐标，见上面「顶点模式」。
 
-## 4. 记账
+## 5. 记账
 
 1. 把 `oracle.jsonl` 与 `provenance.json` 放进 `assets/oracle/`；
 2. 把 `assets/oracle/status.json` 的 `collected` 改成 `true`，并更新 `reason`；
@@ -147,7 +218,7 @@ pybind 注册点 `:1513-1515`；官方样例的用法就是双层循环（`packa
    （`certutil -hashfile <file> SHA256` 或 `sha256sum`）；
 4. 提交：`assets/oracle/**` 可以进仓库（自造样机的结果）。
 
-## 5. 跑 H2
+## 6. 跑 H2
 
     P=/c/Users/korac/AppData/Local/Programs/Python/Python314/python.exe
     "$P" scripts/h2_compare.py \
@@ -165,7 +236,7 @@ pybind 注册点 `:1513-1515`；官方样例的用法就是双层循环（`packa
   骨名对不上（MMD 显示名 vs PMX 原名）时用 `--key idx --bone-index N`。
 * 判定与理由写进 `h2.json`，票 08 的报告按 `assets/oracle/README.md` 的接口说明消费它。
 
-## 6. 出问题时
+## 7. 出问题时
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
@@ -177,5 +248,10 @@ pybind 注册点 `:1513-1515`；官方样例的用法就是双层循环（`packa
 | 顶点模式被跳过，只有一行 warning | 这个 MMDBridge 没有 `get_vertex*`（老版本） | 升级 MMDBridge，或只用骨骼级真值 |
 | 顶点文件巨大 / 导得很慢 | `vertices = "all"` 是逐帧全顶点 | 收窄成 `[索引...]`，并只跑需要的帧 |
 | 顶点行的 `buffer` 和模型实例序号对不上 | `buffer` 是**顶点缓冲**下标，不是模型实例序号 | 见「顶点模式」小节：先导 1 帧确认编号 |
+| provenance 里 `switches` 三个键都是 `null` | 配置里没写 `switches`（清单要求必填） | 按 §2 的样例补上结构化字段（采集器不猜） |
+| 读侧说 `/1` 的开关值是 UNKNOWN | 那是**历史记账**，它确实没记过开关值 | 正常（票 27）：`UNKNOWN` ≠ `null`；要开关值就重新采一份（`/2`） |
+| 顶点对账总是差一帧 | 顶点流比骨骼流**晚 1 帧**（§3.1） | 按 `vertex_stream.lags_bone_stream_by_frames` 错位 |
+| 顶点窗口第一帧对不上 | 首个采样疑似导出前缓冲区残留（§3.2） | 丢掉那一帧（`first_sample_frame`） |
+| 帧 0 的物理量像是接着上一段算的 | 帧 0 是**历史量**（§3.3） | 采集时先 reset 物理 → 播到第 0 帧 → 再导 |
 | `h2_compare.py` 说对齐不到共同帧 | 骨名不同 / 帧号整体偏移 | `--key idx`、`--shift`、`--bone-index` |
 | 报告里 H2 显示 not executed | `h2.json` 不存在或 `h2_executed=false` | 正常，说明还没采；按本文档采完即可 |
