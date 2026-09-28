@@ -81,6 +81,16 @@ DRAGS = [
     "drag:translate_x:world:view:0:600,150:700,180",
 ]
 
+# ★ 票 18（tech lead 裁决）之后：一串拖拽**接着跑**时用的脚本 ★
+# 第 1 条拖拽现在只按拖拽量移动骨头（沿 x 拖 100 像素 ⇒ 世界只动 +3.00301218 的 x，不再多带静置偏移），
+# 骨头因此整体右移 100 像素 —— 第 2 条若还按 (600,150)，那个像素下面已经没有骨了（实测命中 0 根）。
+# 所以第 2 条的按压像素换成**第 1 条把骨挪到哪就从哪里按**：(740,161) = 那条骨拖完之后的世界位置投影
+#（用 dump 的 camera 矩阵算的），像素增量保持 100 像素。**判据、容差一个都没动**。
+DRAGS_AFTER_A_TRANSLATE = [
+    "drag:translate_x:world:axis:0:600,150:700,150",
+    "drag:translate_y:world:axis:0:740,161:740,261",
+]
+
 
 # ---------------------------------------------------------------- 环境与定位
 
@@ -689,10 +699,17 @@ def plane_hit(origin, direction, point, normal):
 
 class HeadlessEqualsGuiTest(unittest.TestCase):
 
+    # ★ 票 18（tech lead 裁决：拖拽的平移换算进键空间）之后改过的**像素**，判据一个字没动 ★
+    # 为什么动：第 1 条拖拽现在**只**按拖拽量移动骨头（沿 x 拖 100 像素 ⇒ 世界只动了 +3.00301218 的 x，
+    # 不再多带一份静置偏移），于是骨头按 100 像素整体右移 —— 老的第 2、3 条按 (600,150) 时，
+    # 那个像素下面**已经没有骨了**（实测 "候选 166 根、命中 0 根"）。
+    # 新像素 (740,161) 是**第 1 条拖拽之后那根骨自己的世界位置投影回屏幕**的像素
+    #（用 dump 的 camera 矩阵 + 骨头的新世界矩阵算出来的，实测 pick 命中的就是同一根骨 #19 '頭'）；
+    # 第 3 条的像素增量保持原样（104,74）。
     OPS = ["pick:640,300",
            "drag:translate_x:world:axis:0:600,150:700,150",
-           "drag:rotate_z:world:axis:0:600,150:700,150",
-           "drag:translate_xy:world:plane:5:600,150:704,224"]
+           "drag:rotate_z:world:axis:0:740,161:840,161",
+           "drag:translate_xy:world:plane:5:740,161:844,235"]
 
     @classmethod
     def setUpClass(cls):
@@ -778,7 +795,8 @@ class WriteBackSeamTest(unittest.TestCase):
         global MODEL
         MODEL = require_miku()
         os.makedirs(TMP, exist_ok=True)
-        cls.proc, cls.dump = gizmo_dump("writeback.json", DRAGS[:2])
+        # ★ 票 18 之后：两条拖拽接着跑 ⇒ 第 2 条的按压像素跟着第 1 条把骨挪到哪走（见那个常量的注释）★
+        cls.proc, cls.dump = gizmo_dump("writeback.json", DRAGS_AFTER_A_TRANSLATE)
 
     def test_write_back_goes_through_the_operator_and_lands(self):
         """拖拽 -> 唯一的缝 -> 算子（invoke）-> 编辑数据真的变了、且产物字节有指纹。"""

@@ -282,3 +282,62 @@ OK
   改动时请把它们继续钉住。
 * 若采纳"把换算搬进拖拽"的裁决，动的是 `src/gui/gizmo_session.cpp` 的 `begin_drag`（一行）＋
   `tests/test_16_selection.py` 的用例序列（那不是本票可以动的批次）。
+
+### 裁决后的那一轮：平移换算搬进拖拽（tech lead, 2026-09-30）
+
+**裁决**：坐标空间混用是一条**真 bug**（不是"约定不同"）—— 算子 `motion_set_key --translation` 的数在**键空间**（"按你给的数字写"），拖拽交出去的是**解算空间**的数。用户看见的是"我往右拖，模型同时往上飘"，而"**看见什么就得到什么**"是这个闭环存在的唯一理由。
+
+**改了什么**（都在票面的边界内，没有碰 `src/eval/**`、`src/operators/**`）：
+
+* `src/gui/gizmo_session.cpp` 新增 `rest_local_translation(skeleton, bone) = origin - 父骨 origin`（**与求值器同一份定义**：`skeleton_evaluator.cpp` 的 `initial_translate`），拖拽的起点（`begin_drag`）与 `keypose` **共用**它；`release()` 不再换算（缝交出去的永远是键空间的数）。
+* 旋转**没有动**：PMX 的骨没有静置旋转 ⇒ `rotate`/`rotate_view` 交出去的旋转本来就是键空间的数（真窗口截图与逐位对账用的就是它）。
+
+**第一版修错了、被自己的锚抓住**：先用 `Bone::origin`（**绝对**位置）当静置 —— 对 `センター`（父骨 全ての親 在原点）恰好也对，所以当时的 keypose 用例是绿的；换成 `頭`（父骨 `首` 在 `(0, 16.339260, -0.109950)`）就露出来：头整整往下跌 **16.339** 个单位。**差的那一份是父骨的绝对位置。** 这也说明"期望值必须绑在真值上、骨头要挑一根会把口径错误放大的"是**必要的**（tech lead 的条件 2 救了一次）。
+
+**新的锚**（`tests/test_18_keyframing_loop.py` 的 `KeySpaceAnchorTest`，4 条，骨头选 `頭`）：
+
+| 用例 | 判据 | 期望值来源 |
+|---|---|---|
+| `test_a_translate_drag_moves_the_bone_along_its_axis_only` | 沿 x 拖 100 像素 ⇒ 世界**只**沿 +x 走；位移 == 100 像素对应的世界尺度；键里的数 == 那个位移；拖之前的世界位置 == 静置 | CLI `dump_bones`（无动作）＋ dump 的 camera 矩阵（世界/像素比） |
+| `test_keypose_in_the_rest_pose_writes_zero` | 静止姿态上打键 ⇒ 键里的三个数必须是 0 | 第一性（"键 = 相对静置的位移"）；并用 CLI 确认那根骨的父骨离原点很远（不是空断言） |
+| `test_keypose_on_the_head_at_an_interpolated_frame_changes_nothing` | 帧 517 的 `頭` 打键之后姿态 bit 级不变 | 会话自己的姿态指纹（前后逐位比） |
+| `test_keypose_reproduces_the_authors_numbers` | 帧 518 的 `センター`：写回去的三个数 == 文件里作者的键 | 测试自己按 VMD 格式解出来的 `tok.vmd` 字节 |
+
+反证（先红 -> 还原 -> 绿，原始输出 `build/logs/t18-red-anchor-build.txt` / `t18-green-anchor.txt`）：
+把 `rest_local_translation` 换成"返回绝对 `origin`" ⇒ **锚 3 条红**（`沿 x 拖 100 像素，y 却动了 -16.339260`、`静止姿态上打键，键里的 y 不是 0`、`打键改了姿态`）**＋ `test_16` 3 条红**；还原之后两边全绿。
+
+### 动过的 `tests/test_16_selection.py`：只有**像素**，判据一个字没动
+
+tech lead 批准动这批像素（条件 1：变的只能是期望值/像素本身，因为中间状态合法地变了）。逐条交代：
+
+1. `HeadlessEqualsGuiTest.OPS` 的第 2、3 条：按压像素 `(600,150)` -> `(740,161)`（第 3 条的像素增量保持原来的 `(104,74)`）。
+   **为什么**：第 1 条拖拽现在**只**按拖拽量移动骨头（沿 x 拖 100 像素 ⇒ 世界只动了 `+3.00301218` 的 x，不再多带一份静置偏移），那根骨（`#19 頭`）因此整体右移 100 像素 —— 老的第 2 条按 `(600,150)` 时，那个像素下面**已经没有骨了**（实测 `候选 166 根、命中 0 根`）。
+   **新像素怎么来的**：`(740,161)` = 第 1 条拖拽之后**那根骨自己的世界位置投影回屏幕**的像素（用 dump 的 camera 矩阵算出来的）；实测在那个像素 `pick` 命中的就是同一根骨 `#19 頭`。
+2. `WriteBackSeamTest`：`DRAGS[:2]` -> 新常量 `DRAGS_AFTER_A_TRANSLATE`（第 2 条也是 `(740,161)` -> `(740,261)`，增量保持 100 像素）。
+   **为什么**：同上（两条拖拽接着跑，按压像素必须跟着第 1 条把骨挪到哪走）。`test_write_back_bypass_is_caught` 用的 `DRAGS[:1]` 没动。
+3. `DRAGS` 本身（`DragMathTest` 里每条**各起一个新会话**跑的那 8 条）**一个字没改**。
+4. ▶ 断言、容差、期望值、用例的**意义**：**一条都没动**（不是我放宽了什么，是那个像素下面真的换了东西）。
+
+### 平面手柄：**没有暴露**（tech lead 的第二个问题）
+
+逐条查过：
+
+* `key_widgets()`（票 13 的控件树，13 个键位控件）里**没有**任何手柄控件；`shell.cpp` 里没有一行画手柄的代码；视口只画模型（真窗口截图里一根箭头都没有）。
+* 鼠标那条路（`grab:` / 控件收到鼠标事件 -> `gizmo_hit_handle`）的候选集**只有**轴手柄（`translate_x/y/z`、`rotate_x/y/z`）与 rotate 模式的 `rotate_view` ⇒ 用户**指不到**平面手柄。
+* 平面手柄只通过"**点名**"可达：`set_drag_spec()`（票 16 的 UI/脚本路径）<- `--gizmo-op "drag:translate_xy:..."`（脚本/无头路径，测试在跑）。
+
+⇒ **不加**命中判据（不为"看起来完整"写一条没人能触发的判据）。**规则**写进了 `src/gui/gizmo.h` 的几何注释与 `docs/build/qt-gui.md` §18.2：**谁把平面手柄暴露到画面上（画出来 / 让用户点到），谁就要带上屏幕空间命中判据**。
+### 裁决后那一轮的全量套件（带 Qt）
+
+```
+> set MMDM_QT_ROOT=<repo>\.dsh\qt\6.11.2\msvc2022_64 && set PATH=<Qt>\bin;%PATH%
+> cmd //c "tools\test.bat"
+Ran 1010 tests in 355.108s
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 1010 个用例全部通过
+# 988（master 基线） + 22（本票：18 + 裁决要求的 4 条锚）= 1010；单文件计数见 build/logs/t18-perfile2.txt
+```
+
+（`test_16_selection.py` 仍然是 23 条全绿 —— 那一批只换了像素；`test_33_write_back.py` 22 条全绿。）
