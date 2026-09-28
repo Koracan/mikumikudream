@@ -233,4 +233,73 @@ void MotionSampler::sample(FrameIndex frame, SampledMotion& out) const {
     }
 }
 
+
+// ---- 相机键的采样（票 04 追加）----
+//
+// 与骨骼采样共用同一批语义函数：KeySpan/locate_span（不假定文件升序、区间外常数外推）与
+// vmd_bezier_eval（控制点 (x/127, y/127)、y 不反转、落在键上时直接给键值）。曲线归属取**右端点
+// （目标键）**，与骨骼一致：证据是 mmd_tools 的相机导入侧（core/vmd/importer.py:712-717 用**当前
+// （目标）键** k.interp 设置 prev -> curr 这一段的把手，与骨骼侧 importer.py:546-547 同一写法）。
+// 反例登记：saba 的相机控制器用的是**左端点**的曲线（VMDCameraAnimation.cpp: "float ix_x = key0.m_ixBezier..."），
+// 与 mmd_tools 相反；本仓没有相机逐帧 oracle，跑不了 MMD 渲染，所以这里跟 mmd_tools（以及本仓骨骼侧
+// 已被真实 oracle 钉住的归属）走，并把 saba 的差异记在账上（见 .scratch/gui-motion-editing/issues/04-*.md）。
+SampledCamera sample_camera(const std::vector<CameraKeyframe>& keys, FrameIndex frame) {
+    SampledCamera out;
+    out.camera.frame = frame;
+    if (keys.empty()) {
+        return out;   // has_keys = false：调用方不许把默认值当"解出来的相机"
+    }
+    out.has_keys = true;
+
+    const KeySpan span = locate_span(keys, frame);
+    const CameraKeyframe* k0 = nullptr;   // 左端点（或唯一的那个端点）
+    const CameraKeyframe* k1 = nullptr;   // 右端点（目标键；它的曲线描述这一段）
+    if (!span.has_left) {
+        k0 = &keys[span.first];           // 目标帧早于全部键：常数外推（帧号最小的键）
+    } else if (!span.has_right) {
+        k0 = &keys[span.left];            // 目标帧在最后一个键之后：常数外推（左端点）
+    } else {
+        k0 = &keys[span.left];
+        k1 = &keys[span.right];
+    }
+
+    // 透视开关不插值：区间内保持左端点（mmd_tools importer.py:710 把 persp 设成 CONSTANT）。
+    out.camera.perspective = k0->perspective;
+
+    if (k1 == nullptr) {
+        out.camera.look_at = k0->look_at;
+        out.camera.angle = k0->angle;
+        out.camera.distance = k0->distance;
+        out.camera.fov_degrees = static_cast<float>(k0->fov);
+        out.camera.eye = camera_eye(out.camera.look_at, out.camera.angle, out.camera.distance);
+        return out;
+    }
+
+    const float range = static_cast<float>(k1->frame - k0->frame);
+    const float time = range > 0.0f ? (static_cast<float>(frame) - static_cast<float>(k0->frame)) / range : 0.0f;
+    const float yx = vmd_bezier_eval(k1->ix, time);
+    const float yy = vmd_bezier_eval(k1->iy, time);
+    const float yz = vmd_bezier_eval(k1->iz, time);
+    const float yr = vmd_bezier_eval(k1->irotation, time);   // 相机只有一个旋转通道，三个分量共用它
+    const float yd = vmd_bezier_eval(k1->idistance, time);
+    const float yf = vmd_bezier_eval(k1->ifov, time);
+
+    out.camera.look_at = Vec3{
+        k0->look_at.x + (k1->look_at.x - k0->look_at.x) * yx,
+        k0->look_at.y + (k1->look_at.y - k0->look_at.y) * yy,
+        k0->look_at.z + (k1->look_at.z - k0->look_at.z) * yz,
+    };
+    // 欧拉角按分量线性插值（不是 slerp）：saba MMDCamera 的 m_rotate = glm::mix(...)、
+    // mmd_tools importer.py:705 三个分量共用同一条曲线。
+    out.camera.angle = Vec3{
+        k0->angle.x + (k1->angle.x - k0->angle.x) * yr,
+        k0->angle.y + (k1->angle.y - k0->angle.y) * yr,
+        k0->angle.z + (k1->angle.z - k0->angle.z) * yr,
+    };
+    out.camera.distance = k0->distance + (k1->distance - k0->distance) * yd;
+    out.camera.fov_degrees = static_cast<float>(k0->fov) + (static_cast<float>(k1->fov) - static_cast<float>(k0->fov)) * yf;
+    out.camera.eye = camera_eye(out.camera.look_at, out.camera.angle, out.camera.distance);
+    return out;
+}
+
 }  // namespace mmdm
