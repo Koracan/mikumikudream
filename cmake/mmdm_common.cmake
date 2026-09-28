@@ -24,3 +24,19 @@ endfunction()
 function(mmdm_register_module name)
   set_property(GLOBAL APPEND PROPERTY MMDM_MODULE_LIBS mmdm_${name})
 endfunction()
+
+# 票 12：运行时库必须是 /MD（MultiThreadedDLL）。这条**不是**「设了就算」—— 顶层设完立刻调它，
+# 于是「有人把它改成 MultiThreaded（/MT）或 MultiThreadedDebugDLL（/MDd）」会当场 configure 失败，
+# 而不是留到链接期报一屏 LNK2038。
+# 为什么这几种混不得：Qt 官方 win64_msvc2022_64 的二进制是 Release /MD；我们嵌入的 CPython 3.14
+# 只有 release 导入库（python314.lib）；cl 自己的默认值是 /MT。Debug 配置同样成立 —— 这里的判据
+# 是变量值（与配置无关），而 /MDd 用的是 ucrtbased，与 Qt/CPython 的 ucrt 不是同一套。
+function(mmdm_assert_md_runtime_library)
+  if(NOT MSVC)
+    return()
+  endif()
+  if(NOT CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "MultiThreadedDLL")
+    set(_mmdm_bad_runtime "${CMAKE_MSVC_RUNTIME_LIBRARY}")
+    message(FATAL_ERROR "运行时库必须是 MultiThreadedDLL（/MD），现在是 '${_mmdm_bad_runtime}'：Qt 6 的官方二进制与嵌入的 CPython 都是 /MD，改成 /MT 或 /MDd 会在链接期报 LNK2038（或运行期混 CRT）。见 docs/build/qt-gui.md")
+  endif()
+endfunction()

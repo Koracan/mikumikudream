@@ -24,6 +24,7 @@ set "NINJA=%MMDM_NINJA%"
 
 rem Embedded CPython prefix (plan section 4: the PATH python is a broken mise shim).
 if not defined MMDM_PYTHON_ROOT set "MMDM_PYTHON_ROOT=C:\Users\korac\AppData\Local\Programs\Python\Python314"
+if not defined MMDM_QT_ROOT set "MMDM_QT_ROOT="
 
 if not exist "%VCVARS%" goto :no_vcvars
 if not exist "%CMAKE%" goto :no_cmake
@@ -36,7 +37,7 @@ set "CL_RC=%ERRORLEVEL%"
 if not "%CL_RC%"=="0" goto :no_vcvars
 
 echo [INFO] configure %ROOT% -^> %BUILD_DIR%
-call "%CMAKE%" -S "%ROOT%" -B "%BUILD_DIR%" -G Ninja -DCMAKE_MAKE_PROGRAM="%NINJA%" -DCMAKE_BUILD_TYPE=Release -DPython3_ROOT_DIR="%MMDM_PYTHON_ROOT%" -DMMDM_PYTHON_ROOT="%MMDM_PYTHON_ROOT%" %*
+call "%CMAKE%" -S "%ROOT%" -B "%BUILD_DIR%" -G Ninja -DCMAKE_MAKE_PROGRAM="%NINJA%" -DCMAKE_BUILD_TYPE=Release -DPython3_ROOT_DIR="%MMDM_PYTHON_ROOT%" -DMMDM_PYTHON_ROOT="%MMDM_PYTHON_ROOT%" -DMMDM_QT_ROOT="%MMDM_QT_ROOT%" %*
 set "CONFIGURE_RC=%ERRORLEVEL%"
 if not "%CONFIGURE_RC%"=="0" goto :configure_failed
 

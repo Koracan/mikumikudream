@@ -14,6 +14,9 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 # 运行时库：显式 /MD。cl 默认是 /MT，与 Bullet 的 /MD 混链会报一屏 LNK2038。
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")
+# 票 12：这条不是「设了就算」—— mmdm_assert_md_runtime_library() 让「有人改回 /MT 或 /MDd」
+# 当场红（Debug 配置同样成立：这个变量与配置无关）。理由见那个函数的注释。
+mmdm_assert_md_runtime_library()
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "构建类型" FORCE)
@@ -40,3 +43,10 @@ add_subdirectory(src/operators)
 # 在 add_subdirectory(src/cli) 之前把模块库列表取成普通变量（plan §2）。
 get_property(MMDM_MODULE_LIBS GLOBAL PROPERTY MMDM_MODULE_LIBS)
 add_subdirectory(src/cli)
+
+# ---- GUI（票 12）：Qt 由 MMDM_QT_ROOT 带进来；没设就整体跳过；设了但校验不过就是红 ----
+include(mmdm_qt)
+mmdm_setup_qt()
+if(MMDM_QT_AVAILABLE)
+  add_subdirectory(src/gui)
+endif()
