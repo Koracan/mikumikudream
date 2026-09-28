@@ -191,3 +191,79 @@ cmd 的引号处理会把它拆坏 —— 实测解析出来的是 AutoRun 横�
 - 没有在第二台物理机器上跑过完整的「从零」流程；本票的「从零」是**删掉 `.dsh\qt` 与 `build\` 之后
   在本机重跑**（这能覆盖网络下载、venv、aqt 解包、许可哈希与构建判定，但不覆盖「另一台机器上的
   VS/SDK/Python 版本不同」这一类差异）。
+
+---
+
+## 11. GUI 外壳与无头冒烟（票 13；只读自检）
+
+票 12 的 `mmdm_gui` 能起来，但只有一个空窗口。票 13 给它长出壳子的一半：**菜单栏（File / Edit / View /
+Help）、两个 dock 面板（大纲 / 属性）、时间轴占位、视口占位** —— 视口与时间轴都是占位 widget
+（`resizeGL` / `paintGL` 的空等价实现，票 14/15 只换实现、不动控件树，本票**不画 3D**）。
+票 12 的 `--self-test` 输出**一个字都没改**（`window=320x200` / `label=302x182` 是票 12 的回归数字，
+`tests/test_13_gui_shell.py` 有专门一条测试钉着）。
+
+```bat
+set PATH=<repo>\.dsh\qt\6.11.2\msvc2022_64\bin;%PATH%
+build\mmdm_gui.exe --smoke-test              rem 票 13：无头冒烟（整个控件树 + 按 objectName 的断言）
+build\mmdm_gui.exe --python script.py -- a b rem 票 13：无头建起外壳后跑一段嵌入 CPython 脚本
+build\mmdm_gui.exe --self-test               rem 票 12 的原样自检（回归钉，不许改）
+build\mmdm_gui.exe --version                 rem 编译期 / 运行期 Qt 版本
+```
+
+### 11.1 冒烟判什么（`--smoke-test`，**只读**、不显示窗口）
+
+* **offscreen**：没设 `QT_QPA_PLATFORM` 时进程自己设 `offscreen`。不显示窗口也把**整棵控件树**建起来，
+  并跑一次 `show()` + 事件处理 —— 不跑这一步，宽高还是惰性值，「尺寸非零」就成了空转。
+* 只按 **objectName** 逐条断言（findChild；不许靠指针 / 下标 / 截图）。清单**只有一份**：
+  `src/gui/shell.cpp` 的 `key_widgets()`（13 条）。绿的时候每个控件印一行；不通过就**点名**那个
+  objectName 并让进程 **rc=1**（这就是「冒烟可被测试入口调用、失败时非零退出码」那条缝）。
+* 判据分三类，别混：`Node`（菜单栏 / 菜单）判「挂了几项」，**不判几何**（QMenu 只有弹出时才有几何）；
+  `Widget` 判「可见 + 尺寸非零 + **在父控件的布局里**」。第三条不是多余的：把视口从布局里摘掉之后
+  Qt 会给它一个默认几何（实测 `visible=1 size=100x64`）—— 只判「尺寸非零」会**漏掉**这种
+  「看起来有尺寸、其实不在该在的位置」的坏法。
+
+### 11.2 冒烟怎么被测试入口调用（`tests/test_13_gui_shell.py`）
+
+* 缝是**子进程**：`mmdm_gui --smoke-test`（看 rc、stdout 里的逐条报告）与 `mmdm_gui --python`
+  （看 rc、stdout/stderr、产物落盘）。不看像素、不显示窗口、没有第二条缝。
+* 环境：Qt 从 `$MMDM_QT_ROOT` 取；**测试自己把 `<Qt>\bin` 前置到子进程 PATH** —— 本机 PATH 上
+  还可能有另一份 Qt（票 12 实测是 6.8.1），遮蔽了钉死的那份就是**假红**。
+* 找不到 `build\mmdm_gui.exe` 时**skip**（干净克隆 / 没装 Qt 的机器上它本来就不该在），理由里列出：
+  缺哪个具体文件、**按顺序的全部候选路径**（`$MMDM_GUI_EXE` → `<树根>\build\mmdm_gui.exe`；
+  `$MMDM_QT_ROOT` → `<树根>\.dsh\qt\6.11.2\msvc2022_64` → `<主检出>\.dsh\qt\6.11.2\msvc2022_64`）、
+  以及取回命令（`cmd //c "tools\fetch_qt.bat"` + 带 `MMDM_QT_ROOT` 重建）。
+  **显式指定了 `$MMDM_GUI_EXE` / `$MMDM_QT_ROOT` 却指空 ⇒ 红**（路径写错必须当场看得见，不许退化成 skip）。
+* 本机跑法（工作树在 `.dsh\wt\<id>` 下，Qt 装在**主检出**的 `.dsh\qt`；指绝对路径最省事）：
+
+```bat
+set MMDM_QT_ROOT=D:\Koracan\source\cpp\mikumikudream\.dsh\qt\6.11.2\msvc2022_64
+cmd //c "tools\test.bat"
+```
+
+### 11.3 嵌入 CPython（`--python`，ADR-0007）
+
+无头建起外壳 + 跑冒烟（冒烟红就不跑脚本：树都没建好时脚本的结论没有意义），然后执行脚本。
+`mmdm_gui` 与 `mmdm` **复用同一份实现**（`src/cli/embedded_python.cpp`）与**同一套算子注册表**
+（`/WHOLEARCHIVE` 整档链接；不整档链接的话 GUI 里的注册表是空的），所以
+`mmdm.execute_operator(...)`、`mmdm.FlagScopeError`、退出码约定在两条路上**逐字相同**：
+
+```python
+import mmdm
+print(mmdm.execute_operator("version")["ok"])          # True
+mmdm.execute_operator("dump_bones", model="...", motion="...",
+                      start="0", end="10", output="...")   # 真的算子、真的产物
+```
+
+### 11.4 反证：照着做就能看见红
+
+| 反证 | 动作（源码级） | 期望 |
+|---|---|---|
+| A 删掉一个关键控件 | `src/gui/shell.cpp` 里把**时间轴占位**那三行（`new TimelinePlaceholder` / `setObjectName` / `addWidget`）注掉 | 重新 build 后 `--smoke-test` **rc=1** 且点名 `mmdm_timeline` |
+| B 控件不进布局 | 注掉 `central_layout->addWidget(viewport, 1);` | rc=1 且点名 `mmdm_viewport`（「不在父控件的布局里」） |
+| C 算子不存在 | 脚本里 `mmdm.execute_operator("no_such_operator_at_all")` | 进程非零 + `unknown operator` + 点名那个名字 |
+| D 越界 flag | 脚本里 `dump_bones ... substeps="4"`（不给 `--profile`） | rc=2（与 CLI 同码）+ 点名 `--substeps` / `--profile` |
+
+每一步都要**重新 build**：陈旧守卫把 `build\mmdm_gui.exe` 当受守卫的二进制，直接跑
+`tests\run_all.py` 会以 rc=2 拒绝在旧 exe 上跑测试（看起来像红，其实是"你忘了重建"）。
+A/B 的原始输出与「先红 → 还原 → 绿」记在 `.scratch/gui-motion-editing/issues/13-gui-shell-and-headless-smoke.md` 的
+`## Comments`。
