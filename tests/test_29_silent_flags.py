@@ -210,7 +210,12 @@ class PhysicsSelftestProfileTest(unittest.TestCase):
 
 
 class PhysicsProbeFlagScopeTest(unittest.TestCase):
-    """⑤ physics_probe：--synthetic 与 PMX 参数同给、--instances 不给 --synthetic —— 都 rc=2 + 点名。"""
+    """⑤ physics_probe：--synthetic 与 PMX 参数同给、--instances 不给 --synthetic —— 都 rc=2 + 点名。
+
+    票 05 加进来的一条**反方向**断言（--instance_transform 必须在 --synthetic 那条路上真的生效）：
+    它**不**在"被丢弃"名单里（合成场景也有实例，可以变换），所以给它是被履行的、不是被静默忽略的。
+    守卫的失败路径：谁把它加进 flag_scope 的丢弃名单、或者把解析挪到 PMX 分支里，这条就红。
+    """
 
     def probe(self, *argv):
         return run_mmdm("physics_probe", *argv, "--output", out_path("probe.json"))
@@ -250,6 +255,19 @@ class PhysicsProbeFlagScopeTest(unittest.TestCase):
         self.assertEqual(one.returncode, 0, text_of(one))
         with open(out_path("probe.json"), encoding="utf-8") as fh:
             self.assertEqual(len(json.load(fh)["instances"]), 1)
+
+    def test_instance_transform_is_honored_on_synthetic_scenes_too(self):
+        # 合成场景虽然不带 PMX，但实例是真的（collision-demo 有两个）：实例变换必须真的作用上去，
+        # 而不是"接受了但丢掉"（旧 translate_instance() 时代就是这么丢掉一条路径的）。
+        proc = self.probe("--synthetic", "collision-demo", "--instance_transform", "0:t=5,0,0", "--frames", "3")
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        with open(out_path("probe.json"), encoding="utf-8") as fh:
+            data = json.load(fh)
+        self.assertEqual(data["instances"][0]["transform"]["translation"], [5.0, 0.0, 0.0],
+                         data["instances"])
+        # 刚体初值必须落在 x=5（合成场景里实例 0 的球在 x=0）。
+        first = [b for b in data["rigid_bodies"] if b["model"] == 0][0]
+        self.assertAlmostEqual(first["initial_position"][0], 5.0, places=5, msg=first)
 
     def test_pmx_path_still_works_with_and_without_model2(self):
         # 正对照：model / model2 / model2_offset 这条路也只在不跟 --synthetic 同给时才拦。

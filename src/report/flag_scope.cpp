@@ -209,6 +209,8 @@ std::string dump_bones_flag_scope_error(const Params& params) {
 
 std::string physics_probe_flag_scope_error(const Params& params) {
     std::vector<std::string> ignored;
+    // 票 05 新加的 --instance_transform **不在**下面任何一张"被丢弃"名单里：它在合成场景与 PMX 场景里
+    // 都真的生效（票 05 把它放在两条分支合流之后解析），所以给它是被履行的，不是被静默忽略的。
     if (has_value(params, "synthetic")) {
         // --synthetic 从内置场景表建场景，PMX 那条分支根本不会走：--model/--model2/--model2_offset 全被丢掉。
         for (const char* flag : {"model", "model2", "model2_offset"}) {

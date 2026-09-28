@@ -15,6 +15,7 @@
 // 另外：不按 PMX 的 kMovable/kRotateable 门控动画（与 saba 一致）——这条缺硬证据，见 Comments。
 #include "eval/skeleton_evaluator.h"
 
+#include "core/instance_transform.h"   // 票 05：实例变换的唯一实现
 #include "eval/skinning.h"
 
 #include <algorithm>
@@ -59,6 +60,26 @@ struct IkChain {
 };
 
 Vec3 world_position(const Mat4& m) { return Vec3{m.m[3], m.m[7], m.m[11]}; }
+
+// 实例变换 -> 行主序 4x4（平移在 3/7/11）。旋转部分取 core 的 basis，也就是**唯一**一份
+// 「四元数 → 旋转矩阵」（物理侧拼的是同一组浮点值的 btMatrix3x3）。
+Mat4 mat4_from_instance_transform(const InstanceTransform& transform) {
+    const InstanceTransformBasis basis = instance_transform_basis(transform);
+    Mat4 m;   // Mat4 的默认构造是单位阵：只需盖住左上 3x3 与第 4 列的平移。
+    m.m[0] = basis.rotation[0];
+    m.m[1] = basis.rotation[1];
+    m.m[2] = basis.rotation[2];
+    m.m[3] = basis.translation.x;
+    m.m[4] = basis.rotation[3];
+    m.m[5] = basis.rotation[4];
+    m.m[6] = basis.rotation[5];
+    m.m[7] = basis.translation.y;
+    m.m[8] = basis.rotation[6];
+    m.m[9] = basis.rotation[7];
+    m.m[10] = basis.rotation[8];
+    m.m[11] = basis.translation.z;
+    return m;
+}
 
 // 姿态通道（core/scene.h 的 PoseChannel）用 Vec4 表示旋转（core 层不引用 eval 的 Quat）。
 Vec4 vec4_from_quat(const Quat& q) { return Vec4{q.x, q.y, q.z, q.w}; }
@@ -422,6 +443,8 @@ struct Runtime {
     // 静置数据（Bone::origin）在整条路径上**只读**，因此「从哪一帧开始跑」不再改变结果。
 
     // 把本帧求出来的姿态整体覆盖到通道上（不是累积历史）。
+    // ★ 通道是**模型空间**的（core/scene.h 的 PoseChannel 注释）：这里刻意**不**乘实例变换，
+    //   因为静置数据 Bone::origin 也在模型空间，物理按「通道的骨姿态驱动模式 0」时用的是通道 + 实例变换。
     void publish_pose(FrameIndex frame) {
         PoseChannel& channel = model.pose;
         channel.bones.resize(bone_count);
@@ -462,7 +485,12 @@ struct Runtime {
         }
     }
 
+    // 求值结果（BonePose）。**唯一**把实例变换加进世界矩阵的地方（票 05）：
+    // 内部（state[i].world / local / IK / 付与）全程是模型空间，输出的 world 才是场景世界。
+    // 单位变换走「原样返回」这条短路，于是「没给 transform」与「给了单位 transform」逐位相同。
     void collect(std::vector<BonePose>& out) const {
+        const bool identity = instance_transform_is_identity(model.transform);
+        const Mat4 instance = identity ? Mat4{} : mat4_from_instance_transform(model.transform);
         out.resize(bone_count);
         for (std::size_t i = 0; i < bone_count; i++) {
             BonePose& pose = out[i];
@@ -474,7 +502,7 @@ struct Runtime {
             pose.append_translate = state[i].append_translate;
             pose.append_rotate = state[i].append_rotate;
             pose.local = state[i].local;
-            pose.world = state[i].world;
+            pose.world = identity ? state[i].world : mat4_mul(instance, state[i].world);
         }
     }
 };
