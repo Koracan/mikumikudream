@@ -428,7 +428,8 @@ def pmx_bytes(bones, vertices=(), triangles=(), model_name="test", index_sizes=(
                 out += struct.pack("<B", weights[i][0] if i < len(weights) else 0)
             for i in range(4):
                 out += struct.pack("<f", weights[i][1] if i < len(weights) else 0.0)
-        else:   # SDEF：先按 BDEF2 语义求值（票面允许的缺口），C/R0/R1 写 0
+        else:   # SDEF：布局 = BDEF2 + 9 个 float（C/R0/R1）。这里写 0 是**退化参数**：只用它钉
+                # 「SDEF 不再按 BDEF2 求值」；真实语义的验证在票 14 的真值用例（test_14_...）里。
             out += struct.pack("<BB", weights[0][0], weights[1][0])
             out += struct.pack("<f", weights[0][1])
             out += struct.pack("<9f", *([0.0] * 9))
@@ -1057,7 +1058,8 @@ def skinning_model():
       v0 BDEF1 只挂 B0                 → 期望 p
       v1 BDEF2 B0 0.25 + B1 0.75       → 0.25*p + 0.75*S1(p)
       v2 BDEF4 B0/B1/B2/B3 = .5/.25/.125/.125（B0/B2/B3 没有动画 → 它们的蒙皮矩阵是单位阵）
-      v3 SDEF  B0 0.5 + B1 0.5         → 按 BDEF2 语义（票面允许的缺口）
+      v3 SDEF  B0 0.5 + B1 0.5         → 票 14 的真实球面形变；本样机 C/R0/R1 = 0（**退化参数**，
+                                         期望值见 degenerate_sdef_expected()，不是 BDEF2）
     """
     bones = [
         PmxBone("B0", -1, (0.0, 0.0, 0.0)),
@@ -1078,15 +1080,38 @@ def skinning_model():
     return path
 
 
+def degenerate_sdef_expected(point, angle_deg_x=30.0):
+    """**退化参数**（C=R0=R1=0）的 SDEF 期望值 —— 解析手推，不是把公式再实现一遍。
+
+    推导（票 14 的实现 + saba PMXModel.cpp:396-410 / :1032-1056）：
+      C=R0=R1=0、w0=w1=0.5 ⇒ 读入变换给 rw = R0*w0 + R1*w1 = 0、
+      R0' = C + R0 - rw = 0、R1' = 0、cr0 = (C + R0')/2 = 0、cr1 = 0；
+      运行期 p' = rot·(p - C) + (M0·cr0)·w0 + (M1·cr1)·w1 的后两项于是退化成
+      **蒙皮矩阵的平移列**（M·(0,0,0,1) 就是 M 的平移），即 0.5·t0 + 0.5·t1：
+        t0 = B0 的平移 = 0（B0 没有动画 ⇒ 蒙皮矩阵是单位阵）；
+        t1 = B1 的平移 = origin1 - Rx(30°)·origin1 = (0, 1 - cos30°, -sin30°)；
+        rot = slerp(单位旋转, Rx(30°), 0.5) = Rx(15°)。
+      ⇒ p' = Rx(15°)·p + 0.5·(0, 1 - cos30°, -sin30°)。
+
+    ★ 这是**退化输入**（真实 SDEF 顶点是 C = 中心、R0 = R1 = 顶点的静置位置），
+      它**不构成对 SDEF 语义的验证**；真实语义由
+      tests/test_14_sdef_real_spherical_deform.py 的真值锚点承担（票 14）。
+      这里只用它钉住「SDEF 不再按 BDEF2 求值」+「退化参数下公式的自洽」。
+    """
+    rotated = skin_point(point, (0.0, 0.0, 0.0), 0.5 * angle_deg_x)   # rot = Rx(15°)，绕原点
+    t1 = (0.0, 1.0 - math.cos(math.radians(angle_deg_x)), -math.sin(math.radians(angle_deg_x)))
+    return tuple(rotated[i] + 0.5 * t1[i] for i in range(3))
+
+
 def expected_skinned(point, angle_deg_x=30.0):
-    """四种权重下、手算的蒙皮结果（独立算法，见 skin_point）。"""
+    """四种权重下、手算的蒙皮结果（独立算法，见 skin_point / degenerate_sdef_expected）。"""
     moved = skin_point(point, (0.0, 1.0, 0.0), angle_deg_x)      # B1 的蒙皮矩阵作用在 point 上
     p = point
     return [
         p,                                                          # BDEF1 B0（没有动画 → 单位阵）
         tuple(0.25 * p[i] + 0.75 * moved[i] for i in range(3)),     # BDEF2 0.25/0.75
         tuple(0.5 * p[i] + 0.25 * moved[i] + 0.125 * p[i] + 0.125 * p[i] for i in range(3)),  # BDEF4
-        tuple(0.5 * p[i] + 0.5 * moved[i] for i in range(3)),       # SDEF 按 BDEF2
+        degenerate_sdef_expected(p, angle_deg_x),                   # SDEF（退化参数，见上）
     ]
 
 
@@ -1124,29 +1149,46 @@ class SkinningTest(unittest.TestCase):
                                      "vertex %d got %s want %s" % (offset + index, got, want))
 
     def test_rotation_about_a_bone_origin_does_not_move_a_vertex_at_that_origin(self):
-        """落在 B1 原点上的四个顶点一步都不该动（B1 是绕自己的原点转的）。
+        """落在 B1 原点上的顶点在**既有的 BDEF1/2/4 路径**上一步都不该动（B1 是绕自己的原点转的）。
 
-        这条是**反证**：少了 bind 逆的实现会把 v1/v2/v3 挪到 (0, 1.6495, 0.375) 一类的值
+        这条是**反证**：少了 bind 逆的实现会把 v1/v2 挪到 (0, 1.6495, 0.375) 一类的值
         （1.6495 = 0.25*1 + 0.75*(1+cos30)，0.375 = 0.75*sin30），而它看起来仍然"像是转了一下"。
+        v3 是 SDEF 顶点：它走的是另一条公式（票 14 已实现真实球面形变），在**本样机的退化参数**
+        （C=R0=R1=0）下它不再停在原点，而是 Rx(15°)·p + 0.5·(B1 蒙皮矩阵的平移)
+        = (0, 1.0329131, 0.0088191) —— 推导见 degenerate_sdef_expected()。所以这里对 v3 断言
+        **那个解析值**（保持 range(4) 的覆盖；少了 bind 逆时它会变成 (0, 1.4659258, 0.2588190)，
+        仍然抓得住）。
         """
-        for index in range(4):
+        expected = [degenerate_sdef_expected((0.0, 1.0, 0.0), 30.0) if index == 3 else (0.0, 1.0, 0.0)
+                    for index in range(4)]
+        for index, want in enumerate(expected):
             got = self.verts[0]["v"][index]
-            self.assertLessEqual(max(abs(a - b) for a, b in zip(got, (0.0, 1.0, 0.0))), 1e-5,
-                                 "vertex %d moved to %s: the bind inverse is not applied" % (index, got))
+            self.assertLessEqual(max(abs(a - b) for a, b in zip(got, want)), 1e-5,
+                                 "vertex %d moved to %s want %s: the bind inverse is not applied"
+                                 % (index, got, want))
 
-    def test_sdef_falls_back_to_bdef2_documented_gap(self):
-        """票面允许：「SDEF 至少按 BDEF 语义」。v7（SDEF 0.5/0.5）必须等于按 BDEF2 语义的 0.5/0.5 线性混合。
+    def test_sdef_does_not_fall_back_to_bdef2(self):
+        """票 14 落地后：v7（SDEF 0.5/0.5）**不再**等于 BDEF2 的 0.5/0.5 线性混合。
 
-        期望值仍然是**独立手算**的（先减骨骼原点再转再加回来，见 skin_point）。
-        这是**已知缺口**：真正的 SDEF 有 C/R0/R1 的球面补正，本票不实现；
-        一旦实现，这条断言要改成「与 BDEF2 语义不同」。
+        这条原来是 test_sdef_falls_back_to_bdef2_documented_gap（名字本身编码了那条已记录的缺口）。
+        票 14 实现了真实球面形变（saba / mmd_tools 的公式，含读入变换），所以断言反过来：
+        必须**不等于**同一份 BDEF2 混合（实测差 0.0463），并且等于 degenerate_sdef_expected() 的解析值。
+
+        ★ 覆盖边界：本样机的 SDEF 顶点是**退化参数**（C=R0=R1=0，见 pmx_bytes()），
+          所以这条只钉「没再按 BDEF2 求值」这件事；**SDEF 的真实语义**由
+          tests/test_14_sdef_real_spherical_deform.py 的 MMD 真值锚点承担（最大差 7.05e-08）。
         """
         point = (0.2, 1.3, -0.4)
         moved = skin_point(point, (0.0, 1.0, 0.0), 30.0)
         bdef2 = tuple(0.5 * point[i] + 0.5 * moved[i] for i in range(3))
         sdef = self.verts[0]["v"][7]
-        self.assertLessEqual(max(abs(a - b) for a, b in zip(sdef, bdef2)), 1e-5,
-                             "SDEF got %s want %s (BDEF2 semantics with its own 0.5/0.5 weights)" % (sdef, bdef2))
+        deviation = max(abs(a - b) for a, b in zip(sdef, bdef2))
+        self.assertGreaterEqual(deviation, 1e-3,
+                                "SDEF 顶点又变回 BDEF2 语义了（got %s == BDEF2 %s，差 %.3e）"
+                                % (sdef, bdef2, deviation))
+        want = degenerate_sdef_expected(point, 30.0)
+        self.assertLessEqual(max(abs(a - b) for a, b in zip(sdef, want)), 1e-5,
+                             "SDEF got %s want %s（退化参数下的解析期望值）" % (sdef, want))
 
 
 # ---------------------------------------------------------------- 票 12：键序非单调时的取段
