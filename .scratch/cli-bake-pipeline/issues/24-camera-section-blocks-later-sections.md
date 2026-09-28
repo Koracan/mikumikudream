@@ -100,3 +100,9 @@
   修复方向是「重新生成样机 + 更新 manifest」（`mmdm generate_fixtures --output-dir assets/fixtures`），
   但那些 sha256 被 manifest 与已入库 provenance 钉着，属于 tech lead 的决策（可能与 §21.5 行动 1
   「样机不再写相机帧」一起做更省事：那一步同样要重造这批文件）。本票**没有**碰它们。
+
+  **后续（票 26，已收尾）**：上面那条「留给 tech lead 的一条」已由票 26 处置 —— 那 9 份历史负例**不重造**，
+  锚从「等于生成器输出」改成**按值锚定**（冻结值唯一活副本 = manifest 的 `pollution.frozen_sha256`；
+  生成器侧 `kFrozenAnchors[]` + 对账门 `frozen_anchors_match()`）；唯一**再生**的是 `camera-only.vmd`
+  （未冻结、无真值引用、是下一次 oracle 采集要用的合法相机动作）。见
+  `.scratch/cli-bake-pipeline/issues/26-frozen-fixture-value-anchoring.md`（提交 `3aa98b3` / `a482e3b`）。
