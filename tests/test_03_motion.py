@@ -345,19 +345,82 @@ class InterpolationBlockTest(unittest.TestCase):
         self.assertEqual(skipped, 0)
         self.assertEqual(non_default, 0)
 
+    @staticmethod
+    def vmd_segment_counts(path):
+        """**从字节自己推**每一段的键数（骨 / 形态 / 相机 / 光照 / 自阴影 / IK）。
+
+        为什么不能用 manifest 的 vmd_kind 当唯一判据：manifest 是**生成器的输出**。若生成器把某份
+        模型动作贴错标签，拿声明当判据的测试就会被它骗过去（校验者与被校验者共用同一个假设）——
+        所以这里只按 VMD 的分段结构数键，声明只用来**交叉核对**（不一致就红）。
+        """
+        with open(path, "rb") as handle:
+            raw = handle.read()
+        counts = {}
+        at = VMD_HEADER
+        for name, stride in (("bone", BONE_KEYFRAME_STRIDE), ("morph", 23), ("camera", 61), ("light", 28)):
+            if at + 4 > len(raw):
+                raise AssertionError("%s: 读到 %s 段之前文件就结束了（截断？）" % (path, name))
+            counts[name] = struct.unpack_from("<i", raw, at)[0]
+            at += 4 + counts[name] * stride
+        counts["shadow"] = struct.unpack_from("<i", raw, at)[0]
+        if counts["shadow"] != 0:
+            raise AssertionError("%s: 自阴影段有 %d 条键 —— 本工具不产出它，本用例的字节步长里也没有它"
+                                 % (path, counts["shadow"]))
+        at += 4
+        counts["ik"] = struct.unpack_from("<i", raw, at)[0]
+        return counts
+
     def test_fixture_motions_match_the_true_layout(self):
+        """对样机逐键对账；样机的**类**决定对账什么。
+
+        这条断言原来的前提是「**每份** VMD 都有骨键」，那是**错的前提**（plan 21.4 的更正）：合法的
+        VMD 可以只有相机段 —— 在 MMD 里相机动作与模型动作本来就是两个文件（见
+        assets/fixtures/README.md 的纪律）。所以这里按类分开：
+          * 模型动作（骨键段非空）：逐键对账插值块的真实布局（原来的断言，强度不变）；
+          * 相机动作（骨键段为空、相机段非空）：改判「相机段有键 + 骨/形态/IK 段全空」。
+        类的判据**从字节推**，再与 manifest 的 vmd_kind 交叉断言；走相机分支的集合必须**恰好**等于
+        声明为相机动作的集合（某份模型动作丢了骨键也走不到这条路上）。这属于「旧前提被新事实修掉」，
+        不是「数字过期」。
+        """
         if not os.path.isdir(self.FIXTURES):
             self.skipTest("fixtures not present (%s)" % self.FIXTURES)
         motions = sorted(glob.glob(os.path.join(self.FIXTURES, "*.vmd")))
         if not motions:
             self.skipTest("fixtures not present (no .vmd in %s)" % self.FIXTURES)
+
+        with open(os.path.join(self.FIXTURES, "manifest.json"), "r", encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        declared_camera = {entry["path"].rsplit("/", 1)[1] for entry in manifest["fixtures"]
+                           if entry.get("kind") == "vmd" and entry.get("vmd_kind") == "camera_motion"}
+
         total = 0
         non_default = 0
+        camera_checked = []
         for motion in motions:
+            name = os.path.basename(motion)
+            counts = self.vmd_segment_counts(motion)
+            measured_camera = counts["bone"] == 0 and counts["camera"] > 0
+            self.assertEqual(
+                "camera_motion" if measured_camera else "model_motion",
+                "camera_motion" if name in declared_camera else "model_motion",
+                "%s 的类：字节读出来是 %s 动作，manifest 声明的是 %s 动作（生成器贴错标签？）"
+                % (name, "相机" if measured_camera else "模型",
+                   "相机" if name in declared_camera else "模型"))
+            if measured_camera:
+                # 相机动作**不是跳过不检查**，而是换一条断言：相机段必须有键、模型通道必须全空。
+                self.assertGreater(counts["camera"], 0, motion)
+                self.assertEqual(0, counts["bone"], "%s 是相机动作，不许有骨键" % name)
+                self.assertEqual(0, counts["morph"], "%s 是相机动作，不许有形态键" % name)
+                self.assertEqual(0, counts["ik"], "%s 是相机动作，不许有 IK 段" % name)
+                camera_checked.append(name)
+                continue
             checked, _skipped, keys_non_default = self.check_motion(HUTAO, motion)
             self.assertGreater(checked, 0, motion)
             total += checked
             non_default += keys_non_default
+
+        # 走相机分支的集合必须**恰好**等于声明为相机动作的集合（多一个少一个都红）
+        self.assertEqual(sorted(declared_camera), sorted(camera_checked))
         self.assertGreater(total, 0)
         self.assertGreater(non_default, 0, "样机里应当有非默认曲线（否则这条修正没有被覆盖）")
 

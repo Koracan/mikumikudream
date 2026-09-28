@@ -13,6 +13,7 @@
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -144,6 +145,109 @@ io::VmdFile expected_vmd(const io::VmdFile& spec) {
     for (io::VmdIkKey& key : out.ik_keys)
         for (io::VmdIkEnable& entry : key.ik_enables) entry.bone_name = truncate_name(entry.bone_name, 15);
     return out;
+}
+
+// ---------------------------------------------------------------- VMD 的段（plan §21.4 第 8 条）
+
+const char* segment_name(VmdSegment segment) {
+    switch (segment) {
+        case VmdSegment::kBone: return "bone";
+        case VmdSegment::kMorph: return "morph";
+        case VmdSegment::kCamera: return "camera";
+        case VmdSegment::kLight: return "light";
+        case VmdSegment::kIk: return "ik";
+        case VmdSegment::kNone: break;
+    }
+    return "none";
+}
+
+bool is_optional_segment(VmdSegment segment) {
+    return segment == VmdSegment::kCamera || segment == VmdSegment::kLight;
+}
+
+// 段的先后顺序就是枚举的序号（见 fixture_specs.h）：文件里 bone → morph → camera → light → ik。
+std::vector<VmdSegment> optional_segments_before(VmdSegment segment) {
+    std::vector<VmdSegment> out;
+    const std::vector<VmdSegment> order = {VmdSegment::kBone, VmdSegment::kMorph, VmdSegment::kCamera,
+                                           VmdSegment::kLight, VmdSegment::kIk};
+    for (VmdSegment candidate : order) {
+        if (static_cast<int>(candidate) >= static_cast<int>(segment)) break;
+        if (is_optional_segment(candidate)) out.push_back(candidate);
+    }
+    return out;
+}
+
+// 「段」= **非空**段（键数 > 0）：cams=0 与 cams=3 的文件都有那个 4 字节段计数，唯一的差别是段里
+// 有没有键 —— 实验里翻转结论的正是这个差别。
+std::vector<VmdSegment> tracks_of(const io::VmdFile& vmd) {
+    std::vector<VmdSegment> out;
+    if (!vmd.bone_keys.empty()) out.push_back(VmdSegment::kBone);
+    if (!vmd.morph_keys.empty()) out.push_back(VmdSegment::kMorph);
+    if (!vmd.camera_keys.empty()) out.push_back(VmdSegment::kCamera);
+    if (!vmd.light_keys.empty()) out.push_back(VmdSegment::kLight);
+    if (!vmd.ik_keys.empty()) out.push_back(VmdSegment::kIk);
+    return out;
+}
+
+std::string channel_discipline_problem(VmdSegment measures, const std::vector<VmdSegment>& tracks) {
+    if (measures == VmdSegment::kNone) return {};
+    const std::string name = segment_name(measures);
+    if (std::find(tracks.begin(), tracks.end(), measures) == tracks.end())
+        return "声明测 " + name + " 段，但这份 VMD 里**没有**这个段（声明与内容不符）";
+    std::string blocking;
+    for (VmdSegment candidate : optional_segments_before(measures)) {
+        if (std::find(tracks.begin(), tracks.end(), candidate) == tracks.end()) continue;
+        if (!blocking.empty()) blocking += " / ";
+        blocking += segment_name(candidate);
+    }
+    if (blocking.empty()) return {};
+    return "声明测 " + name + " 段，但它前面有**非空的 " + blocking +
+           " 段** —— plan §21.4 的实测因果：非空相机段会让真实 MMD 读不到它后面的段，"
+           "于是「" + name + " 段没被读到」会伪装成「语义不同」";
+}
+
+const char* vmd_kind_name(VmdKind kind) {
+    switch (kind) {
+        case VmdKind::kModelMotion: return "model_motion";
+        case VmdKind::kCameraMotion: return "camera_motion";
+    }
+    return "none";
+}
+
+// 类的硬约束（内容侧）。这是本次更正的**主判据**：模型动作里不许有相机/光照帧（那属于相机动作），
+// 相机动作里不许有骨/形态/IK 段（那属于模型动作）。违反 = 生成器当场失败（除非登记在 known_pollution 里）。
+std::string vmd_class_problem(VmdKind kind, const io::VmdFile& vmd) {
+    const std::vector<VmdSegment> tracks = tracks_of(vmd);
+    const auto has = [&tracks](VmdSegment segment) {
+        return std::find(tracks.begin(), tracks.end(), segment) != tracks.end();
+    };
+    if (kind == VmdKind::kCameraMotion) {
+        std::string model_channels;
+        for (VmdSegment segment : {VmdSegment::kBone, VmdSegment::kMorph, VmdSegment::kIk}) {
+            if (!has(segment)) continue;
+            if (!model_channels.empty()) model_channels += " / ";
+            model_channels += segment_name(segment);
+        }
+        if (!model_channels.empty())
+            return "声明是**相机动作**，却带了模型通道 " + model_channels +
+                   " 段 —— 相机动作与模型动作在 MMD 里是两个文件（模型动作里不该有相机帧，"
+                   "相机动作里也不该有骨/形态/IK 段）";
+        if (!has(VmdSegment::kCamera)) return "声明是**相机动作**，但一条相机键都没有（声明与内容不符）";
+        return {};
+    }
+    std::string optional;
+    for (VmdSegment segment : {VmdSegment::kCamera, VmdSegment::kLight}) {
+        if (!has(segment)) continue;
+        if (!optional.empty()) optional += " / ";
+        optional += segment_name(segment);
+    }
+    if (!optional.empty())
+        return "声明是**模型动作**，却带了 " + optional +
+               " 段 —— MMD 的用法约定是相机动作**单独成文件**（模型动作加相机帧无论如何都不合理），"
+               "而且 plan §21.4 实测：非空相机段会让 MMD 读不到它后面的段";
+    if (!has(VmdSegment::kBone) && !has(VmdSegment::kMorph))
+        return "声明是**模型动作**，但骨键与形态键都是空的（声明与内容不符）";
+    return {};
 }
 
 namespace {
@@ -309,6 +413,20 @@ std::string original_bone_name(const io::PmxFile& model, const std::string& name
     return name_en;  // 兜底：找不到就把英语名原样用（测试会抓出来）
 }
 
+// 7 份历史样机（+ 票 16 那对 = 共 9 份）的相机轨是**已知违规**：模型动作文件里不该有相机帧
+// （MMD 的用法约定；本次更正的要点）。它们的字节被 manifest 与**已入库的真值 provenance** 钉着，
+// 重造会同时动 manifest 与 provenance ⇒ 本轮**登记而不重造**（取舍与清单见 assets/fixtures/README.md）。
+const char* const kLegacyCameraViolation =
+    "模型动作 VMD 里带了 3 键相机段：违反 MMD 的用法约定（相机动作该单独成文件），"
+    "且 plan §21.4 实测证据显示：非空相机段会让 MMD 读不到它后面的段。"
+    "字节被 manifest 与已入库的真值 provenance 钉着 ⇒ 登记为已知违规、本轮不重造"
+    "（清单见 assets/fixtures/README.md）";
+
+// 同上，但本份的 IK 段**就在相机段之后** ⇒ 真实 MMD 读不到它（票 19 的第一次 IK 对账就栽在这份上）。
+std::string legacy_camera_violation_with_ik() {
+    return std::string(kLegacyCameraViolation) + "；本份的 IK 段在相机段之后 ⇒ 真实 MMD 读不到它";
+}
+
 // 相机轨：帧号稀疏（0 / 中段 / 末帧）、位置与旋转都有变化、距离与视野角用非默认值
 // （-40.0 / 45），6 条插值曲线不全是默认值 —— 这样读侧可以对相机段做**逐字段**断言，
 // 而不是只数个数（票 03 的实测缺口：手上四份 VMD 的相机键数都是 0）。
@@ -366,8 +484,14 @@ void add_camera_track(io::VmdFile& vmd, std::uint32_t last_frame) {
     vmd.camera_keys.push_back(last);
 }
 
-// 每个样机都带一份动作：骨骼键 + 相机轨 + IK 开关键，覆盖 VMD 的几类字段。
-io::VmdFile make_basic_motion(const std::string& model_name, const std::string& bone, std::uint32_t last_frame) {
+// 每个样机都带一份动作：骨骼键 + IK 开关键（相机轨**默认不写**），覆盖 VMD 的几类字段。
+//
+// ★ 相机轨默认不写（票 24 的更正）★：在 MMD 里**相机动作与模型动作本来就是两个文件**，
+// 模型动作文件里根本不该有相机帧。所以这个参数是**只为 7 份历史样机**（它们的字节被 manifest 与
+// 已入库的真值 provenance 钉着，不能重造）留的；调用方传 true 时，那份样机必须在 Fixture 里
+// 用 known_pollution 记账，否则生成器当场失败（见 vmd_class_problem）。**新样机不许传 true。**
+io::VmdFile make_basic_motion(const std::string& model_name, const std::string& bone, std::uint32_t last_frame,
+                              bool legacy_camera_violation = false) {
     io::VmdFile vmd;
     vmd.version = 2;
     vmd.model_name = model_name;
@@ -382,7 +506,7 @@ io::VmdFile make_basic_motion(const std::string& model_name, const std::string& 
     k1.rotation[0] = 0.25881905f;
     k1.rotation[3] = 0.96592583f;
     vmd.bone_keys.push_back(k1);
-    add_camera_track(vmd, last_frame);
+    if (legacy_camera_violation) add_camera_track(vmd, last_frame);
     io::VmdIkKey ik;
     ik.frame = 0;
     ik.visible = true;
@@ -414,7 +538,8 @@ io::VmdFile make_basic_motion(const std::string& model_name, const std::string& 
 // 落体滚下平台并一路自由落体（实测末段相对速度 18.8965、最大位移 7.6382），
 // 「会停」判据正确地红了 —— 判据没错，样机错了。
 io::VmdFile make_translation_motion(const std::string& model_name, const std::string& bone,
-                                    std::uint32_t last_frame, float x, float y, float z) {
+                                    std::uint32_t last_frame, float x, float y, float z,
+                                    bool legacy_camera_violation = false) {
     io::VmdFile vmd;
     vmd.version = 2;
     vmd.model_name = model_name;
@@ -430,7 +555,7 @@ io::VmdFile make_translation_motion(const std::string& model_name, const std::st
     for (int c = 0; c < 4; ++c) k1.curve[c] = curve(20, 20, 107, 107);
     // k1.rotation 保持单位四元数：整机平移，不旋转。
     vmd.bone_keys.push_back(k1);
-    add_camera_track(vmd, last_frame);
+    if (legacy_camera_violation) add_camera_track(vmd, last_frame);
     io::VmdIkKey ik;
     ik.frame = 0;
     ik.visible = true;
@@ -528,7 +653,9 @@ Fixture make_single_body_drop() {
     //     （实测比值 0.286），相对速度收敛不到阈值；
     //   * 竖直**向上**平移：地面朝落体走，接触始终受压，落体落上去就被托住，
     //     末段相对速度 0.0018（阈值 0.5）、绝对末段峰值 0.8016（阈值 0.5）—— 两个口径同时成立。
-    f.vmd = make_translation_motion(m.model_name, original_bone_name(m, "root"), 30, 0.0f, 0.7f, 0.0f);
+    f.known_pollution = kLegacyCameraViolation;
+    f.vmd = make_translation_motion(m.model_name, original_bone_name(m, "root"), 30, 0.0f, 0.7f, 0.0f,
+                                   true);  // 历史相机轨（字节冻结）
     return f;
 }
 
@@ -599,7 +726,10 @@ Fixture make_single_joint_pendulum() {
     joint.rigidbody_b = 1;
     joint.position[1] = 1.0f;   // 关节在支点骨上（修前写在 (0.3, 1.0, 0)，离支点 0.3）
     m.joints.push_back(joint);
-    f.vmd = make_basic_motion(m.model_name, original_bone_name(m, "pivot"), 40);
+    // 历史相机轨：字节冻结（见 kLegacyCameraViolation），已在 Fixture 里登记为 known_pollution。
+    f.known_pollution = kLegacyCameraViolation;
+    // true = 保留历史样机的 3 键相机轨。
+    f.vmd = make_basic_motion(m.model_name, original_bone_name(m, "pivot"), 40, true);
     return f;
 }
 
@@ -697,7 +827,8 @@ Fixture make_chain_hang() {
         spring.spring_rotation[2] = 100.0f;
         m.joints.push_back(spring);
     }
-    f.vmd = make_basic_motion(m.model_name, original_bone_name(m, "anchor"), 60);
+    f.known_pollution = kLegacyCameraViolation;
+    f.vmd = make_basic_motion(m.model_name, original_bone_name(m, "anchor"), 60, true);  // 历史相机轨
     return f;
 }
 
@@ -743,8 +874,19 @@ Fixture make_single_leg_ik() {
     add_test_vertex_morph(m);
     add_root_frame(m, true);
     f.notes.push_back(kMorphNote);
+    // ---- 段的声明与污染记账（plan §21.4 第 8 条）--------------------------------------------------
+    // 本份的存在理由是「IK 必须真的能收敛」（票 04/06 在我们自己的求值里），但它同时被拿去采过真实
+    // MMD 的真值（票 19 的第一次 IK 对账）。它的 VMD 带 3 键相机段，而 IK 段在相机段**之后** ⇒
+    // 真实 MMD **读不到**这份的 IK 段（plan §21.4 实测：只去掉相机段就翻成「遵守 IK-off」）。
+    // 污染**显式记账**（不悄悄改掉：这份文件同时是「相机段存在」这一情形本身，是宝贵的负例）。
+    f.measures = VmdSegment::kIk;
+    f.known_pollution = legacy_camera_violation_with_ik() +
+                        "（票 19 的第一次 IK 对账就栽在这份上）";
+    f.notes.push_back("★ 污染记账（plan §21.4 实测）：本份的相机段（3 键）非空，而 IK 段在它**之后** ⇒ "
+                      "真实 MMD 读不到本份的 IK 段（只去掉相机段就翻成「遵守 IK-off」）。"
+                      "要判 IK 轨是否有效请用 ik-toggle-*-nocam.vmd（与它除相机段外逐字节相同）。");
     // 让 IK 真的动起来：把 IK 骨往下、往前拖（踝要跟着走）。
-    io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "leg_ik"), 30);
+    io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "leg_ik"), 30, true);  // 历史相机轨
     vmd.bone_keys[1].position[0] = 0.1f;
     vmd.bone_keys[1].position[1] = -0.3f;
     vmd.bone_keys[1].position[2] = 0.25f;
@@ -809,7 +951,8 @@ Fixture make_append_chain() {
     add_test_vertex_morph(m);
     add_root_frame(m, true);
     f.notes.push_back(kMorphNote);
-    io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "parent"), 20);
+    f.known_pollution = kLegacyCameraViolation;
+    io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "parent"), 20, true);  // 历史相机轨
     io::VmdBoneKey long_key = bone_key(long_name, 10, 0.0f, 0.2f, 0.0f);
     long_key.curve[io::kVmdChannelY] = curve(50, 30, 90, 70);
     vmd.bone_keys.push_back(long_key);
@@ -913,7 +1056,8 @@ Fixture make_collision_pair() {
         }
     }
     f.has_second_pmx = true;
-    f.vmd = make_basic_motion(f.pmx.model_name, original_bone_name(f.pmx, "root"), 30);
+    f.known_pollution = kLegacyCameraViolation;
+    f.vmd = make_basic_motion(f.pmx.model_name, original_bone_name(f.pmx, "root"), 30, true);  // 历史相机轨
     io::VmdMorphKey morph_key;
     morph_key.morph_name = "にっこり";
     morph_key.frame = 15;
@@ -1020,7 +1164,8 @@ Fixture make_pmx21_soft_body() {
     soft.pinned_vertices.push_back(0);
     soft.pinned_vertices.push_back(1);
     m.soft_bodies.push_back(soft);
-    io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "cloth"), 30);
+    f.known_pollution = kLegacyCameraViolation;
+    io::VmdFile vmd = make_basic_motion(m.model_name, original_bone_name(m, "cloth"), 30, true);  // 历史相机轨
     io::VmdMorphKey morph_key;
     morph_key.morph_name = "フリップ";
     morph_key.frame = 10;
@@ -1210,27 +1355,66 @@ Fixture make_append_translate() {
     return f;
 }
 
-// ---- 缺口 2 / 票 16：同一 PMX 的 all-on / all-off 两份 VMD（唯一差别是 IK 轨） ---------------
+// ---- 缺口 2 / 票 16 + 通道纪律（plan §21.4 第 8 条）：all-on / all-off 两份 VMD（唯一差别是 IK 轨） --
 //
-// 真值已经显示「MMD 每帧都解 IK，不理会 VMD 的 IK 开关轨」（single-leg-ik 的真值：帧 0..14 与帧 30
+// 真值曾经显示「MMD 每帧都解 IK，不理会 VMD 的 IK 开关轨」（single-leg-ik 的真值：帧 0..14 与帧 30
 // 我们写着 enabled=0，MMD 仍然在解）。要分清「MMD 忽略该轨」与「我们读/写侧有问题」，需要两份
 // **除 IK 轨外逐字节相同**的 VMD。做法：复用 single-leg-ik.pmx，只把 IK 段的 enabled 全改 0/全改 1。
-// has_pmx=false ⇒ 不写 <id>.pmx（manifest 里只有 VMD，两份动作共用同一份 PMX）。
-Fixture make_ik_toggle(bool enabled, const std::string& id) {
+//
+// **但** plan §21.4 的实测把上面那个观测的根因定死了：**非空的相机段让 MMD 读不到它后面的段**
+// （`ikoff-nocam` 与 `ik-toggle-off` 只差那 3 键相机段，结果就从「照解 IK」翻成「遵守 IK-off」）。
+// 所以这一族按两个档给，**一个文件里只放一个待测通道**：
+//   * `ik-toggle-on/off.vmd`       —— **带**相机段（3 键）。保留不动（字节冻结）：它们是「相机段存在」
+//     这一情形**本身**，是宝贵的负例，也是「混装通道会把『没被读到』伪装成『语义不同』」的物证；
+//   * `ik-toggle-on/off-nocam.vmd` —— **不带**相机段（cams=0），与上面两份**除相机段外逐字节相同**。
+//     它才是测 IK 开关轨（= 相机段**之后**的段）的干净对照。
+//
+// has_pmx=false ⇒ 不写 <id>.pmx（manifest 里只有 VMD，四份动作共用同一份 single-leg-ik.pmx）。
+Fixture make_ik_toggle(bool enabled, bool with_camera, const std::string& id) {
     Fixture f = make_single_leg_ik();
     f.id = id;
     f.has_pmx = false;
-    f.serves = "16";
-    f.purpose = std::string("IK 开关轨对照（") + (enabled ? "全程 enabled=1" : "全程 enabled=0") +
-                "）：与另一份的唯一差别是 IK 段，其余键逐字节相同；共用 single-leg-ik.pmx";
+    // 历史那两份的 serves 保持 "16" 不变（test_c3c5_collect_assets.py 钉着它，别改既有元数据）；
+    // 新增的 -nocam 两份服务「票 16 的干净对照 + 本次通道纪律」。
+    f.serves = with_camera ? "16" : "16,24";
+    // 本份存在的理由就是测 IK 段（它在文件里排在相机段**之后**）：生成器与用例据此断言
+    // 「它前面没有别的非空非必需段」（plan §21.4 第 8 条）—— 与文件名无关。
+    f.measures = VmdSegment::kIk;
+    f.purpose = std::string("IK 开关轨对照（全程 enabled=") + (enabled ? "1" : "0") +
+                (with_camera ? "，带 3 键相机段（历史负例）" : "，**不带相机段**（cams=0）") +
+                "）：与另一份的唯一差别是 IK 段，其余键逐字节相同；共用 single-leg-ik.pmx。"
+                "本份的待测通道声明在 manifest 的 measures 字段（ik），段清单在 tracks 字段。";
     f.notes.clear();
-    f.notes.push_back(std::string("★ 判什么：与 ") + (enabled ? "ik-toggle-off" : "ik-toggle-on") +
-                      ".vmd **唯一差别是 IK 段**（其余键逐字节相同，用例逐字节比过前缀）。"
+    const std::string counterpart = std::string("ik-toggle-") + (enabled ? "off" : "on");
+    f.notes.push_back("★ 判什么：与 " + counterpart +
+                      ".vmd **唯一差别是 IK 段**（" + (with_camera ? "" : "除相机段外") +
+                      "其余键逐字节相同，用例逐字节比过前缀与 light/shadow/ik 后缀）。"
                       "脚链的世界矩阵在帧 0..14 / 帧 30（我们写着关）里是否仍在变化，"
                       "就是「MMD 到底理不理这个轨」的直接判据。");
+    if (with_camera) {
+        // 历史负例：污染**显式记账**（不许悄悄改掉 —— 它就是「相机段存在」这一情形本身）。
+        f.known_pollution = legacy_camera_violation_with_ik();
+        f.notes.push_back("★ 本份**带相机段**（cams=3），字节冻结。plan §21.4 实测：非空相机段让真实 MMD "
+                          "读不到它后面的段 ⇒ 本份的 IK 段在 MMD 里**没被读到**，「MMD 照解 IK」因此"
+                          "**不能**当作「MMD 忽略 IK 轨」的证据。要判 IK 轨是否有效，必须用 "
+                          "ik-toggle-on-nocam.vmd / ik-toggle-off-nocam.vmd（与它除相机段外逐字节相同）。");
+    } else {
+        // **唯一的差别**：把相机段清空（cams 3 -> 0）。骨键/形态键/IK 段一字不动 —— 这两份文件除了
+        // 那 3 键相机段之外必须逐字节相同（用例逐字节比前缀与后缀）。
+        f.vmd.camera_keys.clear();
+        f.known_pollution.clear();
+        f.notes.push_back("★ 本份**不带相机段**（cams=0）：IK 段之前没有任何非必需段 ⇒ MMD 读得到它。"
+                          "这是「IK 开关轨在真实 MMD 里到底算不算数」的**干净单变量对照** —— "
+                          "与 " + counterpart + ".vmd 的差别**只有**那 3 键相机段（用例逐字节验证）。");
+    }
     f.notes.push_back("共用 single-leg-ik.pmx（has_pmx=false，所以本仓库里没有同名 PMX）。"
                       "IK 段 3 帧（0/15/30）全部写成 enabled=" + std::string(enabled ? "1" : "0") +
                       " ⇒ 「全程」而不是原来的 0/1/0。");
+    f.notes.push_back(std::string("通道纪律（plan §21.4 第 8 条）：本份 measures=ik；") +
+                      (with_camera ? "污染已在 manifest 的 pollution 字段里记账（只有历史负例能这么写，"
+                                     "用例把允许写它的文件钉死在清单上）。"
+                                   : "它前面没有别的非必需段 —— 生成器与 "
+                                     "tests/test_fixture_channel_discipline.py 都会断言这一条。"));
     for (io::VmdIkKey& key : f.vmd.ik_keys)
         for (io::VmdIkEnable& entry : key.ik_enables) entry.enabled = enabled;
     return f;
@@ -1466,16 +1650,58 @@ Fixture make_pendulum_free() {
     return f;
 }
 
+// ---- 相机动作（**合法用法**）：只含相机段（本次更正 / plan §21.4 第 8 条）-------------------------
+//
+// 在 MMD 里相机动作与模型动作本来就是**两个文件**：模型动作里不该有相机帧，相机动作里不该有
+// 骨/形态/IK 段。所以「相机段」的测试覆盖必须来自这一份**只含相机段**的文件
+// （bone_keys / morph_keys 为空、camera_keys 非空）—— 它同时也是 measures=camera 的**干净通道**样本
+// （相机段之前没有任何非空非必需段，之后也没有任何段）。
+//
+// 相机键沿用旧样机那 3 条（稀疏帧 0/15/30、非默认距离 -40 与视野角 45、6 条曲线不全是默认值），
+// 所以读侧的逐字段断言（票 03/06 在 collision-pair.vmd 上做的那些）在这一份上照样有效 ——
+// **只是这次是在合法文件上**。
+// has_pmx=false ⇒ manifest 里只有这一份 VMD：相机动作不与任何模型绑定。
+Fixture make_camera_motion() {
+    Fixture f;
+    f.id = "camera-only";
+    f.has_pmx = false;
+    f.serves = "03,24";
+    f.vmd_kind = VmdKind::kCameraMotion;
+    f.measures = VmdSegment::kCamera;
+    f.purpose = "相机动作（**合法的相机段用法**）：只含相机段 —— 骨键/形态键/IK 段全为空，"
+                "camera_keys 3 键（帧 0/15/30、非默认距离 -40 与视野角 45、6 条插值曲线不全是默认值）；"
+                "模型动作**绝不**再带相机帧（见 VmdKind / vmd_class_problem）";
+    f.notes.push_back("★ 为什么单独一份：MMD 里相机动作与模型动作是两个文件 —— 「模型动作加相机帧"
+                      "无论如何都不合理」；而且 plan §21.4 的实测证据显示：非空相机段会让 MMD 读不到"
+                      "它后面的段。所以相机段只能按约定单独成文件。");
+    f.notes.push_back("★ 本份是 measures=camera 的**干净通道**：相机段之前没有任何非空非必需段，"
+                      "之后也没有任何段。用例断言：相机动作里不许有骨/形态/IK 段，"
+                      "模型动作里不许有相机/光照段；违反就没法生成（除非登记为已知违规）。");
+    f.notes.push_back("相机键沿用旧样机那 3 条（distance=-40 非默认、fov=45 非默认、6 条曲线不全是默认值）"
+                      "⇒ 读侧可以在**合法文件**上做逐字段断言，不必再去读那些已知违规的模型动作。");
+    f.vmd.version = 2;
+    f.vmd.model_name = "カメラ";   // 相机动作不与任何模型绑定，这只是 VMD 的模型名字段
+    add_camera_track(f.vmd, 30);
+    return f;
+}
+
 std::vector<Fixture> make_fixtures() {
     // 前 7 条是既有的（顺序**不能动**：make_malformed() 用下标 3 / 6 定位它们的字节）；
     // 后面的是下一轮真值采集用的新资源（票 C3 / C5 / 14 / 16）。
     return {make_single_body_drop(),  make_single_joint_pendulum(), make_chain_hang(),
             make_single_leg_ik(),     make_append_chain(),         make_collision_pair(),
             make_pmx21_soft_body(),
-            make_append_translate(),  make_ik_toggle(true, "ik-toggle-on"),
-            make_ik_toggle(false, "ik-toggle-off"),
+            make_append_translate(),  make_ik_toggle(true, true, "ik-toggle-on"),
+            make_ik_toggle(false, true, "ik-toggle-off"),
             make_deform_after_physics(), make_sdef_skin(),
-            make_pendulum_tilt(),     make_pendulum_free()};
+            make_pendulum_tilt(),     make_pendulum_free(),
+            // plan §21.4 第 8 条 / 票 24：**干净通道**（cams=0）的 IK 开关对照 —— 与上面那两份
+            // 除相机段外逐字节相同。测「相机段之后的段」（IK 段）只能用这两份。
+            // 追加在**末尾**：前面的下标被 make_malformed() 钉着（见上面的注释）。
+            make_ik_toggle(true, false, "ik-toggle-on-nocam"),
+            make_ik_toggle(false, false, "ik-toggle-off-nocam"),
+            // 相机段的**合法**载体：只含相机段的那一份（模型动作不再带相机帧）。
+            make_camera_motion()};
 }
 
 }  // namespace fixtures
