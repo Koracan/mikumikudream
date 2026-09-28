@@ -1,0 +1,935 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""票 08（FK→IK 快照与惰性接管）的 CLI 缝测试 —— 本阶段的核心票。
+
+唯一的测试缝是 CLI：全部断言都通过 subprocess 跑 mmdm 的 fk_to_ik / ik_takeover / collapse /
+internal_ik / dump_bones，只看退出码与 stdout / JSON，外加**独立**解析 VMD 的字节（本文件自己按
+io/vmd_file.h 的字节布局读，不看被测程序的自我声明）。
+
+票面的六条验收各自对应一个类：
+  * ConversionIsConstraintOnlyTest   转换只建立约束、一个字节的 FK 值都不改写（含「删除约束图不影响交付物」）
+  * RoundTripByteIdentityTest        转换 → 立刻塌陷 → 与输入 VMD 逐字节相同（ADR-0011 的验收；两份输入）
+  * TakeoverBoundaryTest             只动一帧的 IK 目标 ⇒ 恰好该帧（或该帧段）变化，其余帧逐字节不变
+  * TwistAmbiguityTest               髋绕「髋→末端」轴后旋 35 度（末端位置差 < 1e-7）⇒ 转换逐位保留，
+                                     接管之后仍以那个姿态为初值（有初值 / 清空初值两组数字）
+  * DirtyMarkIsLoadBearingTest       把所有帧标成已接管 ⇒ 「逐字节相同」那条断言**必须红**
+  * CollapseGuardsTest               会失败的路径：源文件不可复现、约束图串模型、未知键、坏参数
+
+样机：assets/fixtures/single-leg-ik.pmx（腿链 hip(1)→knee(2)→ankle(3)，链长恰好 0.67，
+模型自带 IK 骨 左足ＩＫ(5) 的 effector 就是 ankle）与 assets/fixtures/append-chain.pmx（付与链，
+没有自带 IK）。样机的 sha256 被 provenance 钉着，本文件**只读**它们。
+
+反证（红 → 还原 → 绿）在报告里给：
+  * 把 collapse 的初值机制换成「清空状态」⇒ TwistAmbiguityTest 的 twist_is_initial_value_load_bearing 必须红；
+  * 把「未接管的帧逐字节沿用源动作」换成「一律自己重新编码」⇒ RoundTripByteIdentityTest 必须红。
+"""
+import hashlib
+import json
+import math
+import os
+import re
+import shutil
+import struct
+import subprocess
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
+BUILD = os.path.join(ROOT, "build")
+TMP = os.path.join(BUILD, "test-tmp", "fk-to-ik")
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+
+LEG_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
+LEG_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
+APPEND_MODEL = os.path.join(FIXTURES, "append-chain.pmx")
+APPEND_MOTION = os.path.join(FIXTURES, "append-chain.vmd")
+
+# single-leg-ik.pmx 的骨下标与名字（inspect 的输出；test_30_internal_ik.py 用同一批常量）。
+HIP, KNEE, ANKLE, TOE, IK_BONE = 1, 2, 3, 4, 5
+HIP_NAME, KNEE_NAME, ANKLE_NAME, IK_NAME = "左足", "左ひざ", "左足首", "左足ＩＫ"
+LEG_CHAIN, LEG_END = "hip,knee", "ankle"
+# append-chain.pmx 的付与链：親(1) → 回転付与子(2) → 移動付与子(3) → abcd日本語ですテスト(4)。
+APPEND_CHAIN, APPEND_END = "parent,rotate_child,move_child", "long_name"
+
+# 目标点：髋在 (0.5,0.75,0)，所以到它的距离是 0.4243 < 链长 0.67（可达），且方向偏离链轴（非共线）。
+GOAL_MOVED = "0.8,0.45,0"
+# 模型自带 IK 的开关：single-leg-ik.vmd 是 帧 0 关、15 开、30 关（见下面 parse 出来的 ik_keys）。
+IK_OFF_FRAME, IK_ON_FRAME = 12, 20
+TWIST_DEGREES = 35.0
+
+RESIDUAL_RE = re.compile(r"collapse\.solve: frame=(-?\d+) constraint=(\S+) outcome=(\w+) residual=(\S+) "
+                         r"iterations=(\d+) moved=(\w+) zero_displacement=(\w+)")
+SELFCHECK_RE = re.compile(r"collapse\.selfcheck: frames=(\d+) samples=(\d+) max_position_error=(\S+) "
+                          r"max_rotation_error=(\S+)")
+DIFF_RE = re.compile(r"collapse\.diff: added=(\d+) changed=(\d+) removed=(\d+) frames=\[([^\]]*)\]")
+
+
+def ensure_tmp():
+    os.makedirs(TMP, exist_ok=True)
+
+
+def tmp_path(name):
+    ensure_tmp()
+    return os.path.join(TMP, name)
+
+
+def run_mmdm(*argv, timeout=600):
+    return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=timeout, cwd=ROOT)
+
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        digest.update(handle.read())
+    return digest.hexdigest()
+
+
+def read_bytes(path):
+    with open(path, "rb") as handle:
+        return handle.read()
+
+
+def convert(model, motion, chain, end, bindings, *extra):
+    return run_mmdm("fk_to_ik", "--model", model, "--motion", motion, "--chain", chain, "--end", end,
+                    "--bindings", bindings, *extra)
+
+
+def take_over(model, bindings, *argv):
+    return run_mmdm("ik_takeover", "--model", model, "--bindings", bindings, *argv)
+
+
+def collapse(model, motion, output, *argv):
+    return run_mmdm("collapse", "--model", model, "--motion", motion, "--output", output, *argv)
+
+
+def assert_identical_bytes(case, first_path, second_path, what):
+    """逐字节相同**必须**断言（本票的验收就是它）。红了要给出第一处不同的偏移与两边的大小/sha256。"""
+    a = read_bytes(first_path)
+    b = read_bytes(second_path)
+    case.assertEqual(len(a), len(b), "%s：大小不同 %d vs %d" % (what, len(a), len(b)))
+    if a != b:
+        at = next(i for i in range(len(a)) if a[i] != b[i])
+        case.fail("%s：字节不同（第一处偏移 %d：%02x vs %02x；大小 %d/%d；sha256 %s vs %s）"
+                  % (what, at, a[at], b[at], len(a), len(b), sha256_file(first_path), sha256_file(second_path)))
+
+
+# ---------------------------------------------------------------- VMD 的**独立**解析（测试自用）
+#
+# 布局来源：src/io/vmd_file.h / .cpp（写侧）与 src/io/vmd_reader.cpp（读侧重走原始字节的那几段）。
+# 本文件用它做两件被测程序管不着的事：① 逐字节比对某个 111 字节骨键记录；② 数出「哪几帧的键不同」。
+
+VMD_BONE_STRIDE = 111
+
+
+def vmd_name(text):
+    """VMD 的骨名字段是 CP932 定长 15 字节。"""
+    return text.encode("cp932")[:15].ljust(15, b"\x00")
+
+
+def write_vmd(path, model_name, bone_keys=(), morph_keys=(), ik_keys=()):
+    """只写骨键 / 形态键 / IK 段（其余段写 0 键），够构造「源动作」与「不可复现的源动作」。
+
+    bone_keys: (name, frame, (x,y,z), (x,y,z,w))，**按给定顺序**写进文件（本文件要用乱序键构造反证）。
+    ik_keys:   (frame, [(name, enabled), ...])。
+    64 字节插值块写全 0：它与写侧的重排互为逆（全 0 曲线 ⇒ 写侧那一堆滑动副本也全是 0），
+    所以这种源文件是「可复现」的；本文件另有一条反证用**乱序的轨道**让基线检查必须红。
+    """
+    ensure_tmp()
+    out = bytearray()
+    out += b"Vocaloid Motion Data 0002".ljust(30, b"\x00")
+    out += model_name.encode("cp932")[:20].ljust(20, b"\x00")
+    out += struct.pack("<I", len(bone_keys))
+    for name, frame, position, quat in bone_keys:
+        out += vmd_name(name)
+        out += struct.pack("<I", frame)
+        out += struct.pack("<3f", *position)
+        out += struct.pack("<4f", *quat)
+        out += bytes(64)
+    out += struct.pack("<I", len(morph_keys))
+    for name, frame, weight in morph_keys:
+        out += vmd_name(name)
+        out += struct.pack("<I", frame)
+        out += struct.pack("<f", weight)
+    for _ in range(3):   # camera / light / self shadow：都写 0 键
+        out += struct.pack("<I", 0)
+    out += struct.pack("<I", len(ik_keys))
+    for frame, states in ik_keys:
+        out += struct.pack("<IBi", frame, 1, len(states))
+        for name, enabled in states:
+            out += vmd_name(name).ljust(20, b"\x00")
+            out += struct.pack("<B", 1 if enabled else 0)
+    with open(path, "wb") as handle:
+        handle.write(bytes(out))
+    return path
+
+
+def parse_vmd(path):
+    """独立解析一份 VMD：骨键（含 111 字节原记录）与其余各段。"""
+    data = read_bytes(path)
+    assert data[0:20] == b"Vocaloid Motion Data", "不是 VMD：%r" % data[0:20]
+    offset = 50
+    model_name = data[30:50].split(b"\x00")[0].decode("cp932", "replace")
+    bone_count, = struct.unpack_from("<I", data, offset)
+    offset += 4
+    bones = []
+    for _ in range(bone_count):
+        raw = data[offset:offset + VMD_BONE_STRIDE]
+        offset += VMD_BONE_STRIDE
+        name = raw[0:15].split(b"\x00")[0].decode("cp932", "replace")
+        frame, = struct.unpack_from("<I", raw, 15)
+        bones.append({"name": name, "frame": frame, "raw": raw,
+                      "position": struct.unpack_from("<3f", raw, 19),
+                      "rotation": struct.unpack_from("<4f", raw, 31),
+                      "curve": raw[47:111]})
+    bone_section_end = offset
+    morph_count, = struct.unpack_from("<I", data, offset)
+    offset += 4
+    morphs = []
+    for _ in range(morph_count):
+        name = data[offset:offset + 15].split(b"\x00")[0].decode("cp932", "replace")
+        frame, = struct.unpack_from("<I", data, offset + 15)
+        weight, = struct.unpack_from("<f", data, offset + 19)
+        morphs.append({"name": name, "frame": frame, "weight": weight,
+                       "raw": data[offset:offset + 23]})
+        offset += 23
+    camera_count, = struct.unpack_from("<I", data, offset)
+    offset += 4
+    cameras = []
+    for _ in range(camera_count):
+        cameras.append(data[offset:offset + 61])
+        offset += 61
+    light_count, = struct.unpack_from("<I", data, offset)
+    offset += 4 + light_count * 28
+    self_shadow_count, = struct.unpack_from("<I", data, offset)
+    offset += 4 + self_shadow_count * 6
+    ik_count, = struct.unpack_from("<I", data, offset)
+    offset += 4
+    iks = []
+    for _ in range(ik_count):
+        frame, visible, states = struct.unpack_from("<IBi", data, offset)
+        offset += 9
+        entries = {}
+        for _ in range(states):
+            name = data[offset:offset + 20].split(b"\x00")[0].decode("cp932", "replace")
+            enabled = data[offset + 20]
+            offset += 21
+            entries[name] = enabled
+        iks.append({"frame": frame, "visible": visible, "entries": entries})
+    return {
+        "size": len(data),
+        "model_name": model_name,
+        "bones": bones,
+        "morphs": morphs,
+        "cameras": cameras,
+        "light_count": light_count,
+        "self_shadow_count": self_shadow_count,
+        "iks": iks,
+        "bone_section_end": bone_section_end,
+        "tail": data[bone_section_end:],
+        "trailing": len(data) - offset,
+    }
+
+
+def bone_key_diff(first, second):
+    """两份 VMD 的骨键差异：按 (骨名, 帧号) 配对，返回 (变化的帧号列表, 明细列表)。"""
+    old = {(k["name"], k["frame"]): k for k in parse_vmd(first)["bones"]}
+    new = {(k["name"], k["frame"]): k for k in parse_vmd(second)["bones"]}
+    details = []
+    for key in sorted(set(old) | set(new), key=lambda item: (item[1], item[0])):
+        if key not in old:
+            details.append((key[0], key[1], "added"))
+        elif key not in new:
+            details.append((key[0], key[1], "removed"))
+        elif old[key]["raw"] != new[key]["raw"]:
+            details.append((key[0], key[1], "changed"))
+    frames = sorted({frame for _, frame, _ in details})
+    return frames, details
+
+
+def dump_world_matrices(model, motion, tag, start, end):
+    ensure_tmp()
+    out = tmp_path(tag + ".jsonl")
+    proc = run_mmdm("dump_bones", "--model", model, "--motion", motion, "--start", str(start), "--end", str(end),
+                    "--output", out, "--format", "json")
+    if proc.returncode != 0:
+        raise AssertionError("dump_bones failed: %s%s" % (proc.stdout, proc.stderr))
+    rows = {}
+    with open(out, encoding="utf-8") as handle:
+        for line in handle:
+            row = json.loads(line)
+            rows.setdefault(row["frame"], {})[row["idx"]] = row["m"]
+    return rows
+
+
+def quat_from_matrix(m):
+    """行主序 4x4 的左上 3x3 → 四元数 (x, y, z, w)（与 eval/math.cpp 同一套分支）。"""
+    trace = m[0] + m[5] + m[10]
+    if trace > 0.0:
+        s = math.sqrt(trace + 1.0) * 2.0
+        return ((m[9] - m[6]) / s, (m[2] - m[8]) / s, (m[4] - m[1]) / s, 0.25 * s)
+    if m[0] > m[5] and m[0] > m[10]:
+        s = math.sqrt(1.0 + m[0] - m[5] - m[10]) * 2.0
+        return (0.25 * s, (m[1] + m[4]) / s, (m[2] + m[8]) / s, (m[9] - m[6]) / s)
+    if m[5] > m[10]:
+        s = math.sqrt(1.0 + m[5] - m[0] - m[10]) * 2.0
+        return ((m[1] + m[4]) / s, 0.25 * s, (m[6] + m[9]) / s, (m[2] - m[8]) / s)
+    s = math.sqrt(1.0 + m[10] - m[0] - m[5]) * 2.0
+    return ((m[2] + m[8]) / s, (m[6] + m[9]) / s, 0.25 * s, (m[4] - m[1]) / s)
+
+
+def quat_angle_degrees(a, b):
+    """两个四元数之间的测地角（度）；四元数双覆盖取 |dot|。"""
+    dot = abs(sum(a[i] * b[i] for i in range(4)))
+    return math.degrees(2.0 * math.acos(max(-1.0, min(1.0, dot))))
+
+
+def distance(a, b):
+    return math.sqrt(sum((a[i] - b[i]) ** 2 for i in range(3)))
+
+
+def world_position(matrix):
+    return (matrix[3], matrix[7], matrix[11])
+
+
+def rest_positions():
+    """静置姿态的逐骨世界位置：由 internal_ik 的 --initial rest 交出来（**不**自己算几何）。
+
+    返回 {骨下标: (x,y,z)}；顺带把链长（髋→足首）与轴一起算出来，供 35 度扭转用。
+    """
+    out = tmp_path("rest-pose.json")
+    proc = run_mmdm("internal_ik", "--model", LEG_MODEL, "--chain", LEG_CHAIN, "--end", LEG_END,
+                    "--goal_bone", LEG_END, "--initial", "rest", "--output", out)
+    if proc.returncode != 0:
+        raise AssertionError("internal_ik failed: %s%s" % (proc.stdout, proc.stderr))
+    with open(out, encoding="utf-8") as handle:
+        data = json.load(handle)
+    names = {bone["index"]: bone["name"] for bone in data["result"]["bones"]}
+    assert names[HIP] == HIP_NAME and names[KNEE] == KNEE_NAME and names[ANKLE] == ANKLE_NAME, names
+    return {bone["index"]: tuple(bone["initial"]["position"]) for bone in data["result"]["bones"]}
+
+
+def twist_quaternion(rest):
+    """绕「髋→末端」轴后旋 35 度的四元数（轴由静置姿态算出来，不是拍脑袋写的常量）。"""
+    axis = [rest[ANKLE][i] - rest[HIP][i] for i in range(3)]
+    length = math.sqrt(sum(value * value for value in axis))
+    axis = [value / length for value in axis]
+    half = math.radians(TWIST_DEGREES) / 2.0
+    return (axis[0] * math.sin(half), axis[1] * math.sin(half), axis[2] * math.sin(half), math.cos(half))
+
+
+def twisted_leg_motion(path, rest, frames=(0, 30)):
+    """造一份 FK 动作：髋绕「髋→末端」轴后旋 35 度（末端位置不变）。
+
+    模型自带 IK 在帧 0 关掉（不然求值器会先按 MMD 的语义把腿解一遍，扭转就没了）。
+
+    **只给髋写键**（膝、足首都靠层级继承）：两条不同轨道在同一帧都有键时，读侧（nanoem 用 CRT 的
+    qsort 按帧号**全局**排序，见 nanoem.c:5322）给出的轨道顺序**不保证**与文件顺序一致，而写侧是按
+    轨道分组写的 ⇒ 读-写往返会重排键。本算子的基线检查会（正确地）拒绝那种文件；测试构造要避开它。
+    膝保持单位旋转不影响这条反证：腿是直的，扭转轴就是「髋→末端」，所以膝/末端的位置本来就不动
+    （spec 的 Further Notes 里 0.083 的脚尖位移来自**不在轴上**的那根骨）。"""
+    quat = twist_quaternion(rest)
+    keys = []
+    for frame in frames:
+        keys.append((HIP_NAME, frame, (0.0, 0.0, 0.0), quat))
+    return write_vmd(path, "左脚ＩＫ", bone_keys=keys, ik_keys=[(0, [(IK_NAME, False)])])
+
+
+def dense_leg_motion(path, frames=range(0, 31)):
+    """造一份**逐帧都有键**的 FK 动作（髋与膝各 31 个键，姿态=静置）。
+
+    为什么需要它：「只动一帧 ⇒ 恰好那一帧变」在**稀疏**动作上只能保证「键逐字节相同」，
+    姿势会在整段上变（新键成了那条轨的第一个键，区间端点变了）。逐帧有键时两件事同时成立。
+    """
+    keys = []
+    for frame in frames:
+        keys.append((HIP_NAME, frame, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)))
+    for frame in frames:
+        keys.append((KNEE_NAME, frame, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)))
+    return write_vmd(path, "左脚ＩＫ", bone_keys=keys, ik_keys=[(0, [(IK_NAME, False)])])
+
+
+def solve_lines(stdout):
+    return [{"frame": int(m.group(1)), "constraint": m.group(2), "outcome": m.group(3),
+             "residual": float(m.group(4)), "iterations": int(m.group(5)), "moved": m.group(6) == "true",
+             "zero_displacement": m.group(7) == "true"}
+            for m in RESIDUAL_RE.finditer(stdout)]
+
+
+def selfcheck(stdout):
+    match = SELFCHECK_RE.search(stdout)
+    if match is None:
+        raise AssertionError("没有 collapse.selfcheck 行：%s" % stdout)
+    return {"frames": int(match.group(1)), "samples": int(match.group(2)),
+            "position": float(match.group(3)), "rotation": float(match.group(4))}
+
+
+def tool_diff(stdout):
+    match = DIFF_RE.search(stdout)
+    if match is None:
+        raise AssertionError("没有 collapse.diff 行：%s" % stdout)
+    frames = [int(text) for text in match.group(4).split(",") if text != ""]
+    return {"added": int(match.group(1)), "changed": int(match.group(2)), "removed": int(match.group(3)),
+            "frames": frames}
+
+
+def read_text(path):
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+def write_text(path, text):
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+# ---------------------------------------------------------------- 转换 = 只建立约束（验收 5 的一半）
+
+class ConversionIsConstraintOnlyTest(unittest.TestCase):
+    """转换只建立约束、一个字节的 FK 值都不改写；约束图是**本工具自己的**工程内文件。"""
+
+    def setUp(self):
+        self.graph = tmp_path("convert.ikgraph")
+
+    def test_conversion_writes_only_the_constraint_graph_and_leaves_the_motion_bytes_alone(self):
+        before = sha256_file(LEG_MOTION)
+        proc = convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, self.graph,
+                       "--limits", "knee=-180,0,0,-0.5,0,0")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("fk_to_ik.takeover: frames=0", proc.stdout)
+        after = sha256_file(LEG_MOTION)
+        print("CONVERT motion sha256 %s -> %s (unchanged=%s)" % (before, after, before == after))
+        self.assertEqual(before, after, "转换改写了动作文件的字节：它只允许写约束图")
+        text = read_text(self.graph)
+        raw = read_bytes(self.graph)
+        print("GRAPH %d bytes %d lines, head=%r" % (len(raw), text.count("\n"), text.splitlines()[0]))
+        self.assertTrue(text.startswith("mmdm.ik.constraint-graph/1\n"))
+        self.assertIn("takeover.count=0\n", text)
+        self.assertIn("constraint.0.link.1.lower.degrees=-180,0,0\n", text)
+        # 它**只有本算子认识**：既不是 VMD 也不是 PMX（导出面零开销的载体，ADR-0010）
+        self.assertNotIn(b"Vocaloid Motion Data", raw)
+        self.assertFalse(raw.startswith(b"Pmx "), raw[:4])
+        # 转换是确定的：同一份输入两次转换，约束图逐字节相同
+        again = tmp_path("convert-again.ikgraph")
+        second = convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, again, "--limits", "knee=-180,0,0,-0.5,0,0")
+        self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
+        assert_identical_bytes(self, self.graph, again, "同一份输入的两次转换")
+
+    def test_deleting_the_constraint_graph_does_not_change_the_deliverable(self):
+        """删掉约束图不影响交付物：三份产物（带图 / 不带图 / 删图之后）都与输入逐字节相同。"""
+        with_graph = tmp_path("delete-with-graph.vmd")
+        without_graph = tmp_path("delete-without-graph.vmd")
+        after_delete = tmp_path("delete-after.vmd")
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, self.graph).returncode, 0)
+        first = collapse(LEG_MODEL, LEG_MOTION, with_graph, "--bindings", self.graph)
+        second = collapse(LEG_MODEL, LEG_MOTION, without_graph)
+        for proc in (first, second):
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        os.remove(self.graph)
+        third = collapse(LEG_MODEL, LEG_MOTION, after_delete)
+        self.assertEqual(third.returncode, 0, third.stdout + third.stderr)
+        print("DELETE-GRAPH sizes=%s" % [os.path.getsize(p) for p in (LEG_MOTION, with_graph, without_graph,
+                                                                     after_delete)])
+        assert_identical_bytes(self, LEG_MOTION, with_graph, "带约束图塌陷 vs 输入")
+        assert_identical_bytes(self, LEG_MOTION, without_graph, "不带约束图塌陷 vs 输入")
+        assert_identical_bytes(self, LEG_MOTION, after_delete, "删掉约束图之后塌陷 vs 输入")
+        # 交付物里不许出现工程内数据（约束图的文本 / 它的 magic）
+        self.assertNotIn(b"mmdm.ik.constraint-graph", read_bytes(with_graph))
+        self.assertNotIn(b"constraint.0.link", read_bytes(with_graph))
+
+    def test_conversion_refuses_an_illegal_chain_and_writes_no_graph(self):
+        illegal = tmp_path("illegal.ikgraph")
+        if os.path.exists(illegal):
+            os.remove(illegal)
+        proc = convert(LEG_MODEL, LEG_MOTION, "knee,hip", LEG_END, illegal)
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("internal_ik.invalid_constraint", proc.stdout)
+        self.assertFalse(os.path.exists(illegal), "跑不了的约束不许留下约束图")
+
+    def test_conversion_refuses_a_goal_and_a_goal_bone_together(self):
+        proc = convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, tmp_path("both-goals.ikgraph"),
+                       "--goal", GOAL_MOVED, "--goal_bone", "ankle")
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("at most one of --goal", proc.stdout)
+
+    def test_conversion_requires_a_bindings_path(self):
+        """转换的唯一产物是约束图：没有 --bindings 就没有「转换」这回事（故意的：没有 --output 这条路）。"""
+        proc = run_mmdm("fk_to_ik", "--model", LEG_MODEL, "--motion", LEG_MOTION, "--chain", LEG_CHAIN,
+                        "--end", LEG_END)
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("--bindings", proc.stdout + proc.stderr)
+
+
+# ---------------------------------------------------------------- 验收 2：往返逐字节恒等（ADR-0011）
+
+class RoundTripByteIdentityTest(unittest.TestCase):
+    """转换 → 立刻塌陷 → 与输入 VMD 逐字节相同。两份输入：仓库样机 + 键更稀疏的付与链。"""
+
+    def _round_trip(self, tag, model, motion, chain, end):
+        graph = tmp_path(tag + ".ikgraph")
+        output = tmp_path(tag + "-collapsed.vmd")
+        conversion = convert(model, motion, chain, end, graph)
+        self.assertEqual(conversion.returncode, 0, conversion.stdout + conversion.stderr)
+        proc = collapse(model, motion, output, "--bindings", graph)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("collapse.baseline:", proc.stdout)
+        self.assertIn("identical=true", proc.stdout)
+        self.assertIn("collapse.takeover: frames=0", proc.stdout)
+        return output, proc
+
+    def _assert_round_trip_identity(self, tag, model, motion, chain, end):
+        output, proc = self._round_trip(tag, model, motion, chain, end)
+        print("ROUNDTRIP %-14s source=%d bytes sha256=%s | collapsed=%d bytes sha256=%s"
+              % (tag, os.path.getsize(motion), sha256_file(motion), os.path.getsize(output), sha256_file(output)))
+        assert_identical_bytes(self, motion, output, "转换 → 立刻塌陷（%s）" % tag)
+
+    def test_repo_fixture_single_leg_ik(self):
+        self._assert_round_trip_identity("single-leg-ik", LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END)
+
+    def test_repo_fixture_append_chain(self):
+        self._assert_round_trip_identity("append-chain", APPEND_MODEL, APPEND_MOTION, APPEND_CHAIN, APPEND_END)
+
+    def test_the_untouched_frames_are_the_sources_own_111_byte_records(self):
+        """把「逐字节」落到**每一个骨键记录**上（不只看整份文件的 sha256）。"""
+        dense = dense_leg_motion(tmp_path("dense-identity.vmd"))
+        output, _ = self._round_trip("dense-identity", LEG_MODEL, dense, LEG_CHAIN, LEG_END)
+        source_records = {(k["name"], k["frame"]): k["raw"] for k in parse_vmd(dense)["bones"]}
+        output_records = {(k["name"], k["frame"]): k["raw"] for k in parse_vmd(output)["bones"]}
+        self.assertEqual(len(source_records), 62)
+        self.assertEqual(source_records, output_records)
+        print("ROUNDTRIP %d bone records identical byte for byte (111 bytes each)" % len(source_records))
+
+
+# ---------------------------------------------------------------- 验收 3：接管边界
+
+class TakeoverBoundaryTest(unittest.TestCase):
+    """只动一帧的 IK 目标 ⇒ 恰好该帧（或该帧段）的键不同，其余帧逐字节相同。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dense = dense_leg_motion(tmp_path("dense-boundary.vmd"))
+
+    def _takeover(self, tag, motion, *argv):
+        graph = tmp_path(tag + ".ikgraph")
+        output = tmp_path(tag + "-collapsed.vmd")
+        self.assertEqual(convert(LEG_MODEL, motion, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        marked = take_over(LEG_MODEL, graph, *argv)
+        self.assertEqual(marked.returncode, 0, marked.stdout + marked.stderr)
+        proc = collapse(LEG_MODEL, motion, output, "--bindings", graph)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        print("TAKEOVER %s mark=%s" % (tag, marked.stdout.strip().splitlines()[-1]))
+        return output, proc
+
+    def test_dense_motion_only_that_frames_keys_change(self):
+        """逐帧有键的动作：帧 12 的两个键被改写，其余 60 个键（连同 64 字节插值块）逐字节相同。"""
+        output, proc = self._takeover("dense-mark12", self.dense, "--frame", "12", "--goal", GOAL_MOVED)
+        frames, details = bone_key_diff(self.dense, output)
+        print("BOUNDARY dense changed frames=%s details=%s" % (frames, details))
+        print("BOUNDARY tool said %s" % tool_diff(proc.stdout))
+        self.assertEqual(frames, [12], "只有帧 12 的键可以不同")
+        self.assertEqual(sorted(d[0] for d in details), sorted([HIP_NAME, KNEE_NAME]))
+        self.assertEqual({d[2] for d in details}, {"changed"})
+        # 文件大小不变（没有插入/删除键），骨段之外的字节逐字节相同
+        source, collapsed = parse_vmd(self.dense), parse_vmd(output)
+        self.assertEqual(source["size"], collapsed["size"])
+        self.assertEqual(source["tail"], collapsed["tail"], "骨段之后的字节不许变")
+        untouched = {(k["name"], k["frame"]): k["raw"] for k in source["bones"] if k["frame"] != 12}
+        after = {(k["name"], k["frame"]): k["raw"] for k in collapsed["bones"] if k["frame"] != 12}
+        self.assertEqual(untouched, after)
+        print("BOUNDARY %d untouched records byte identical; %d changed records at frame 12"
+              % (len(untouched), len(details)))
+        self.assertEqual(tool_diff(proc.stdout)["frames"], [12])
+        self.assertEqual(tool_diff(proc.stdout)["changed"], 2)
+        self.assertEqual(tool_diff(proc.stdout)["added"], 0)
+
+    def test_dense_motion_only_that_frames_pose_changes(self):
+        """逐帧有键时连**姿势**都只有那一帧变（这才是「其余帧逐位不变」的完整形态）。"""
+        output, proc = self._takeover("dense-pose12", self.dense, "--frame", "12", "--goal", GOAL_MOVED)
+        source_world = dump_world_matrices(LEG_MODEL, self.dense, "dense-pose-src", 0, 30)
+        output_world = dump_world_matrices(LEG_MODEL, output, "dense-pose-out", 0, 30)
+        changed = sorted(frame for frame in source_world if source_world[frame] != output_world[frame])
+        print("BOUNDARY dense pose changed frames=%s (of %d)" % (changed, len(source_world)))
+        self.assertEqual(changed, [12])
+        # 帧 11 与帧 13 的每一根骨的世界矩阵**逐位**相同（打印一根作为证据）
+        for frame in (0, 11, 13, 30):
+            self.assertEqual(source_world[frame], output_world[frame], "帧 %d 的姿势必须逐位相同" % frame)
+        print("BOUNDARY frame 11 hip matrix identical: %s" % (source_world[11][HIP] == output_world[11][HIP]))
+        # 帧 12 上目标真的被够到了（残差是判定量），而且变了的那几帧不是我们接管的那一帧
+        solves = solve_lines(proc.stdout)
+        self.assertEqual([entry["frame"] for entry in solves], [12])
+        self.assertLess(solves[0]["residual"], 1e-4)
+        self.assertTrue(solves[0]["moved"])
+        self.assertLess(selfcheck(proc.stdout)["position"], 1e-4)
+
+    def test_sparse_repo_fixture_changes_only_that_frames_keys_and_reports_the_segment(self):
+        """稀疏动作（链上本来一个键都没有）：**键**层面仍然只有帧 12 变（新增两个键），
+        但姿势会在那一段上变 —— 票面写了「或该帧段」，这里把两件事都量出来。"""
+        output, proc = self._takeover("sparse-mark12", LEG_MOTION, "--frame", "12", "--goal", GOAL_MOVED)
+        frames, details = bone_key_diff(LEG_MOTION, output)
+        print("BOUNDARY sparse changed frames=%s details=%s" % (frames, details))
+        self.assertEqual(frames, [12])
+        self.assertEqual({d[2] for d in details}, {"added"})
+        self.assertEqual(sorted(d[0] for d in details), sorted([HIP_NAME, KNEE_NAME]))
+        source, collapsed = parse_vmd(LEG_MOTION), parse_vmd(output)
+        self.assertEqual(source["tail"], collapsed["tail"], "骨段之后的字节不许变")
+        untouched = {(k["name"], k["frame"]): k["raw"] for k in source["bones"]}
+        for record in collapsed["bones"]:
+            key = (record["name"], record["frame"])
+            if key in untouched:
+                self.assertEqual(record["raw"], untouched[key], "%s 的原记录被改了" % (key,))
+        # 姿势层面：链上原本没有键，新键成了那条轨的第一个键 ⇒ 整段都被它牵着走（如实报数）
+        source_world = dump_world_matrices(LEG_MODEL, LEG_MOTION, "sparse-pose-src", 0, 30)
+        output_world = dump_world_matrices(LEG_MODEL, output, "sparse-pose-out", 0, 30)
+        changed = sorted(frame for frame in source_world if source_world[frame] != output_world[frame])
+        print("BOUNDARY sparse pose changed frames=%s (the new keys become the first key of their track, so the "
+              "constant extrapolation before frame 12 moves with them)" % changed)
+        self.assertEqual(changed, list(range(0, 31)), "链上本来一个键都没有 ⇒ 整段都被新键牵着走")
+        # 但变的只有那条腿的四根骨：根与 左足ＩＫ 逐位不动（它们不在链节的子树里）
+        touched = set()
+        for frame in changed:
+            for index in source_world[frame]:
+                if source_world[frame][index] != output_world[frame][index]:
+                    touched.add(index)
+        print("BOUNDARY sparse pose changed bones=%s (root=%d and the IK bone=%d must not move)"
+              % (sorted(touched), 0, IK_BONE))
+        self.assertEqual(touched, {HIP, KNEE, ANKLE, TOE})
+        self.assertEqual(source_world[12][0], output_world[12][0])
+
+
+# ---------------------------------------------------------------- 验收 4：扭转歧义反证
+
+class TwistAmbiguityTest(unittest.TestCase):
+    """髋绕「髋→末端」轴后旋 35 度：末端位置不变（差 < 1e-7），姿态差 35 度。
+
+    * 转换 → 塌陷：**逐位保留**（与输入逐字节相同，且 35 度还在）；
+    * 接管那一帧：解算仍以**那个姿态**为初值（有初值 / 清空初值两组数字打出来）；
+    * 反证：把初值机制换成「清空状态」⇒ 下面 test_twist_is_the_initial_value_of_the_solve 必须红
+      （报告里有先红 → 还原 → 绿三份输出）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.rest = rest_positions()
+        cls.baseline = write_vmd(tmp_path("baseline-leg.vmd"), "左脚ＩＫ",
+                                 bone_keys=[(HIP_NAME, 0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)),
+                                            (HIP_NAME, 30, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0))],
+                                 ik_keys=[(0, [(IK_NAME, False)])])
+        cls.twist = twisted_leg_motion(tmp_path("twist-leg.vmd"), cls.rest)
+        cls.quat = twist_quaternion(cls.rest)
+
+    def test_the_twisted_pose_keeps_the_end_position_and_rolls_the_hip_35_degrees(self):
+        base = dump_world_matrices(LEG_MODEL, self.baseline, "twist-base", 0, 30)
+        twisted = dump_world_matrices(LEG_MODEL, self.twist, "twist-pose", 0, 30)
+        worst = 0.0
+        for frame in base:
+            worst = max(worst, distance(world_position(base[frame][ANKLE]), world_position(twisted[frame][ANKLE])))
+        hip_roll = quat_angle_degrees(quat_from_matrix(base[0][HIP]), quat_from_matrix(twisted[0][HIP]))
+        print("TWIST end position max delta=%.9g (acceptance: < 1e-7) hip roll=%.6f deg (acceptance: ~35)"
+              % (worst, hip_roll))
+        self.assertLess(worst, 1e-7)
+        self.assertAlmostEqual(hip_roll, TWIST_DEGREES, places=3)
+        # 扭转不是「什么都没变」：不在轴上的骨（脚尖）位置会动，膝的**朝向**也跟着转了 35 度
+        # （膝/末端在轴上，所以它们的位置本来就不动 —— 这正是「末端位置相同」的来源）。
+        toe_delta = max(distance(world_position(base[f][TOE]), world_position(twisted[f][TOE])) for f in base)
+        knee_roll = quat_angle_degrees(quat_from_matrix(base[0][KNEE]), quat_from_matrix(twisted[0][KNEE]))
+        knee_position = max(distance(world_position(base[f][KNEE]), world_position(twisted[f][KNEE])) for f in base)
+        print("TWIST toe position delta=%.6f (spec 的 Further Notes: 0.083) | knee roll=%.6f deg | "
+              "knee position delta=%.9g (膝在轴上，本来就不动)" % (toe_delta, knee_roll, knee_position))
+        self.assertGreater(toe_delta, 0.05)
+        self.assertAlmostEqual(knee_roll, TWIST_DEGREES, places=3)
+        self.assertLess(knee_position, 1e-7)
+
+    def test_conversion_and_collapse_keep_the_twist_bit_for_bit(self):
+        graph = tmp_path("twist.ikgraph")
+        output = tmp_path("twist-collapsed.vmd")
+        self.assertEqual(convert(LEG_MODEL, self.twist, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        proc = collapse(LEG_MODEL, self.twist, output, "--bindings", graph)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        print("TWIST roundtrip sha256 %s == %s" % (sha256_file(self.twist), sha256_file(output)))
+        assert_identical_bytes(self, self.twist, output, "扭转动作的转换 → 塌陷")
+        # 35 度还在（键的原始字节与姿势两处都对上）
+        source_record = [k for k in parse_vmd(self.twist)["bones"] if k["name"] == HIP_NAME and k["frame"] == 0][0]
+        output_record = [k for k in parse_vmd(output)["bones"] if k["name"] == HIP_NAME and k["frame"] == 0][0]
+        self.assertEqual(source_record["raw"], output_record["raw"])
+        rolled = quat_from_matrix(dump_world_matrices(LEG_MODEL, output, "twist-out-pose", 0, 30)[0][HIP])
+        print("TWIST hip roll after the round trip=%.6f deg (quat=%s)"
+              % (quat_angle_degrees(rolled, (0.0, 0.0, 0.0, 1.0)), rolled))
+        self.assertAlmostEqual(quat_angle_degrees(rolled, (0.0, 0.0, 0.0, 1.0)), TWIST_DEGREES, places=2)
+
+    def test_twist_is_the_initial_value_of_the_solve(self):
+        """★ 承重的一条 ★：接管帧之后，解算以**该帧的源 FK 姿态**（带 35 度扭转）为初值。
+
+        三份产物用同一个目标点（0.8,0.45,0，可达、非共线）：
+          * baseline + 接管（无扭转的基准动作）；
+          * twist + 接管（有扭转的源姿态）—— 默认 --initial source；
+          * twist + 接管 + --initial cleared（把初值换成清空状态的自检开关）。
+        「源姿态」那一份必须**带着那 35 度**落到解上（它与 cleared 的髋部姿态差 ~35 度），
+        而它与 baseline 的解**彼此相同**（同一条腿、同一个目标、同一个起始姿态）。
+        把初值机制换成清空 ⇒ source 那一份退化成 cleared ⇒ 这条断言红。
+        """
+        goal = ("--frame", "12", "--goal", GOAL_MOVED)
+
+        def solve_with(tag, motion, *extra):
+            graph = tmp_path(tag + ".ikgraph")
+            output = tmp_path(tag + "-collapsed.vmd")
+            self.assertEqual(convert(LEG_MODEL, motion, LEG_CHAIN, LEG_END, graph).returncode, 0)
+            marked = take_over(LEG_MODEL, graph, *goal)
+            self.assertEqual(marked.returncode, 0, marked.stdout + marked.stderr)
+            proc = collapse(LEG_MODEL, motion, output, "--bindings", graph, *extra)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            solves = solve_lines(proc.stdout)
+            self.assertEqual(len(solves), 1, proc.stdout)
+            world = dump_world_matrices(LEG_MODEL, output, tag + "-world", 12, 12)[12]
+            return {"output": output, "proc": proc, "solve": solves[0], "world": world,
+                    "hip": quat_from_matrix(world[HIP]), "end": world_position(world[ANKLE])}
+
+        baseline = solve_with("initial-baseline", self.baseline)
+        source = solve_with("initial-source", self.twist)
+        cleared = solve_with("initial-cleared", self.twist, "--initial", "cleared")
+        print("INITIAL residual: baseline=%.9g source=%.9g cleared=%.9g"
+              % (baseline["solve"]["residual"], source["solve"]["residual"], cleared["solve"]["residual"]))
+        print("INITIAL hip roll: source vs cleared=%.6f deg | source vs baseline=%.6f deg | cleared vs baseline=%.6f deg"
+              % (quat_angle_degrees(source["hip"], cleared["hip"]),
+                 quat_angle_degrees(source["hip"], baseline["hip"]),
+                 quat_angle_degrees(cleared["hip"], baseline["hip"])))
+        print("INITIAL end position delta: source vs cleared=%.9g | source vs baseline=%.9g"
+              % (distance(source["end"], cleared["end"]), distance(source["end"], baseline["end"])))
+        for entry in (baseline, source, cleared):
+            self.assertEqual(entry["solve"]["outcome"], "converged")
+            self.assertLess(entry["solve"]["residual"], 1e-4)
+        # 位置保留：三份解都把末端解到同一个点（这就是「有损但连续」的意思）
+        self.assertLess(distance(source["end"], cleared["end"]), 1e-5)
+        self.assertLess(distance(source["end"], baseline["end"]), 1e-5)
+        # ★ 姿态由初值决定：源姿态那一份带着 35 度，清空那一份没有 ★
+        self.assertGreater(quat_angle_degrees(source["hip"], cleared["hip"]), 30.0)
+        self.assertGreater(quat_angle_degrees(source["hip"], baseline["hip"]), 30.0)
+        self.assertLess(quat_angle_degrees(cleared["hip"], baseline["hip"]), 1.0)
+
+    def test_the_counter_proof_knob_documentation_is_reachable_from_help(self):
+        proc = run_mmdm("collapse", "--help")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("COUNTER PROOF", proc.stdout)
+        self.assertIn("--initial", proc.stdout)
+
+
+# ---------------------------------------------------------------- 验收 6：脏标记是承重的
+
+class DirtyMarkIsLoadBearingTest(unittest.TestCase):
+    """把所有帧标成「已接管」再塌陷 ⇒ 验收 2 的那条断言**必须红**（说明它不是恒等地在抄）。"""
+
+    def test_taking_over_every_frame_is_not_a_verbatim_copy(self):
+        graph = tmp_path("all-frames.ikgraph")
+        output = tmp_path("all-frames-collapsed.vmd")
+        clean = tmp_path("all-frames-clean.vmd")
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        green = collapse(LEG_MODEL, LEG_MOTION, clean, "--bindings", graph)
+        self.assertEqual(green.returncode, 0, green.stdout + green.stderr)
+        # 对照组（绿）：一帧都没接管 ⇒ 与输入逐字节相同
+        assert_identical_bytes(self, LEG_MOTION, clean, "对照组：没有接管")
+        marked = take_over(LEG_MODEL, graph, "--frames", "0-30")
+        self.assertEqual(marked.returncode, 0, marked.stdout + marked.stderr)
+        proc = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        frames, details = bone_key_diff(LEG_MOTION, output)
+        print("ALL-FRAMES dirty: %s" % tool_diff(proc.stdout))
+        print("ALL-FRAMES changed frames=%d first=%s last=%s" % (len(frames), frames[:4], frames[-4:]))
+        print("ALL-FRAMES collapsed=%d bytes vs source=%d bytes"
+              % (os.path.getsize(output), os.path.getsize(LEG_MOTION)))
+        self.assertGreater(len(frames), 20, "全帧接管必须真的写出东西来")
+        # ★ 验收 2 的那条断言在这里**必须红** ★（同一个 helper，同一个输入文件）
+        with self.assertRaises(AssertionError):
+            assert_identical_bytes(self, LEG_MOTION, output, "全帧接管：这条本该红")
+        print("ALL-FRAMES the byte identity assertion is RED for the all-frames case (as required)")
+
+    def test_taking_over_a_single_frame_is_the_green_control(self):
+        graph = tmp_path("one-frame.ikgraph")
+        output = tmp_path("one-frame-collapsed.vmd")
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        self.assertEqual(take_over(LEG_MODEL, graph, "--frame", "12").returncode, 0)
+        proc = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        frames, details = bone_key_diff(LEG_MOTION, output)
+        self.assertEqual(frames, [12])
+        print("ONE-FRAME dirty: %s (added keys carry the snapshot goal: the end's own position)" % tool_diff(proc.stdout))
+        self.assertEqual(tool_diff(proc.stdout)["added"], 2)
+        # 快照语义：目标就在末端当前位置 ⇒ 解出来的动画旋转与源姿态一致（自检的误差量级即可判定）
+        self.assertLess(solve_lines(proc.stdout)[0]["residual"], 1e-5)
+
+
+# ---------------------------------------------------------------- 模型自带 IK（我的补充，票面的边界）
+
+class ModelOwnIkTest(unittest.TestCase):
+    """模型自带 IK 与我们的约束是两条路（票 07），但消费者重放时不区分 —— 接管帧要让位给它。"""
+
+    def test_a_taken_over_frame_that_the_models_own_ik_drives_gets_an_ik_off_key(self):
+        graph = tmp_path("pmxik-on.ikgraph")
+        output = tmp_path("pmxik-on-collapsed.vmd")
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        self.assertEqual(take_over(LEG_MODEL, graph, "--frame", str(IK_ON_FRAME), "--goal", GOAL_MOVED).returncode, 0)
+        proc = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("collapse.pmx_ik: frame=%d" % IK_ON_FRAME, proc.stdout)
+        self.assertIn("wrote off@%d" % IK_ON_FRAME, proc.stdout)
+        records = {entry["frame"]: entry["entries"] for entry in parse_vmd(output)["iks"]}
+        print("PMX-IK output ik frames: %s" % sorted(records))
+        self.assertEqual(records[IK_ON_FRAME][IK_NAME], 0, "接管帧必须把模型自带 IK 关掉")
+        self.assertEqual(records[IK_ON_FRAME + 1][IK_NAME], 1, "f+1 必须把源动作自己的状态还回去")
+        self.assertEqual(records[15][IK_NAME], 1, "源动作自己的开关不许被改")
+        self.assertEqual(records[30][IK_NAME], 0)
+        self.assertLess(selfcheck(proc.stdout)["position"], 1e-4)
+        # 盘上的文件按纯 FK 重放时，目标真的被末端够到（模型自带 IK 没有把我们写下的键解掉）
+        world = dump_world_matrices(LEG_MODEL, output, "pmxik-on-world", IK_ON_FRAME, IK_ON_FRAME)[IK_ON_FRAME]
+        reach = distance(world_position(world[ANKLE]), tuple(float(v) for v in GOAL_MOVED.split(",")))
+        print("PMX-IK replay: end position error to the goal=%.9g" % reach)
+        self.assertLess(reach, 1e-4)
+
+    def test_without_the_ik_off_key_the_consumers_replay_would_not_reach_the_goal(self):
+        """反证（不写 C++ 的版本）：把同一批骨键配上**源动作**的 IK 段 ⇒ 模型自带 IK 把我们解出来的
+        链再解一遍，末端就不在目标上了。这条证明「接管帧写 IK 关」是**必要**的，不是装饰。"""
+        graph = tmp_path("pmxik-on-b.ikgraph")
+        output = tmp_path("pmxik-on-collapsed-b.vmd")
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        self.assertEqual(take_over(LEG_MODEL, graph, "--frame", str(IK_ON_FRAME), "--goal", GOAL_MOVED).returncode, 0)
+        self.assertEqual(collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph).returncode, 0)
+        # 重造一份：骨键照抄产物，IK 段照抄**源动作**
+        source = parse_vmd(LEG_MOTION)
+        keys = [(record["name"], record["frame"], record["position"], record["rotation"])
+                for record in parse_vmd(output)["bones"]]
+        ik_keys = [(entry["frame"], [(name, enabled != 0) for name, enabled in entry["entries"].items()])
+                   for entry in source["iks"]]
+        rebuilt = write_vmd(tmp_path("pmxik-rebuilt.vmd"), "左脚ＩＫ", bone_keys=keys, ik_keys=ik_keys)
+        kept = dump_world_matrices(LEG_MODEL, output, "pmxik-kept", IK_ON_FRAME, IK_ON_FRAME)[IK_ON_FRAME]
+        replayed = dump_world_matrices(LEG_MODEL, rebuilt, "pmxik-replayed", IK_ON_FRAME, IK_ON_FRAME)[IK_ON_FRAME]
+        goal = tuple(float(v) for v in GOAL_MOVED.split(","))
+        print("PMX-IK counter proof: end-to-goal with the off key=%.9g, without it=%.9g"
+              % (distance(world_position(kept[ANKLE]), goal), distance(world_position(replayed[ANKLE]), goal)))
+        self.assertLess(distance(world_position(kept[ANKLE]), goal), 1e-4)
+        self.assertGreater(distance(world_position(replayed[ANKLE]), goal), 1e-2)
+
+    def test_a_taken_over_frame_that_is_already_ik_off_leaves_the_ik_section_alone(self):
+        graph = tmp_path("pmxik-off.ikgraph")
+        output = tmp_path("pmxik-off-collapsed.vmd")
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        self.assertEqual(take_over(LEG_MODEL, graph, "--frame", str(IK_OFF_FRAME), "--goal", GOAL_MOVED).returncode, 0)
+        proc = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("state=off_in_the_source", proc.stdout)
+        source, collapsed = parse_vmd(LEG_MOTION), parse_vmd(output)
+        self.assertEqual(source["iks"], collapsed["iks"], "IK 段一个字节都不该动")
+        self.assertEqual(source["cameras"], collapsed["cameras"])
+        print("PMX-IK frame %d: the IK section is untouched (%d entries)" % (IK_OFF_FRAME, len(collapsed["iks"])))
+
+
+# ---------------------------------------------------------------- 会失败的路径
+
+class CollapseGuardsTest(unittest.TestCase):
+
+    def test_a_source_motion_that_cannot_be_reproduced_byte_for_byte_is_refused(self):
+        """轨道乱序的源文件（親@0, abcd@10, 親@20）：重编码会按轨道分组 ⇒ 基线 ≠ 源 ⇒ **必须拒绝**。
+
+        静默接受就等于「未接管的帧逐字节」变成一句空话（用户的键被重排了）。
+        """
+        interleaved = write_vmd(tmp_path("interleaved.vmd"), "付与チェーン",
+                               bone_keys=[("親", 0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)),
+                                          ("abcd日本語ですテスト", 10, (0.0, 0.2, 0.0), (0.0, 0.0, 0.0, 1.0)),
+                                          ("親", 20, (0.0, -1.0, 0.5), (0.258819, 0.0, 0.0, 0.965926))])
+        output = tmp_path("interleaved-collapsed.vmd")
+        if os.path.exists(output):
+            os.remove(output)
+        proc = collapse(APPEND_MODEL, interleaved, output)
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("collapse.source_not_reproducible", proc.stdout)
+        self.assertFalse(os.path.exists(output), "拒绝的时候不许留下产物")
+        print("GUARD interleaved source refused: %s" % proc.stdout.strip().splitlines()[-1][:150])
+
+    def test_initial_must_be_source_or_cleared(self):
+        proc = collapse(LEG_MODEL, LEG_MOTION, tmp_path("bogus-initial.vmd"), "--initial", "rest")
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("--initial must be", proc.stdout)
+
+    def test_a_constraint_graph_built_for_another_model_is_refused(self):
+        graph = tmp_path("cross-model.ikgraph")
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        proc = collapse(APPEND_MODEL, APPEND_MOTION, tmp_path("cross-model.vmd"), "--bindings", graph)
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("does not match", proc.stdout)
+        proc2 = take_over(APPEND_MODEL, graph, "--frame", "1")
+        self.assertNotEqual(proc2.returncode, 0, proc2.stdout + proc2.stderr)
+        self.assertIn("does not match", proc2.stdout)
+
+    def test_an_unknown_key_in_the_constraint_graph_is_refused(self):
+        """多一行没人认识的键（例如把脏标记写成了别的名字）：必须红，不许静默忽略。"""
+        graph = tmp_path("typo.ikgraph")
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        write_text(graph, read_text(graph) + "takeover.frames=0\n")
+        proc = collapse(LEG_MODEL, LEG_MOTION, tmp_path("typo.vmd"), "--bindings", graph)
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("unknown key 'takeover.frames'", proc.stdout)
+
+    def test_a_misspelled_required_key_is_refused_instead_of_silently_dropping_a_dirty_mark(self):
+        """把 takeover.count 拼错：报 missing key（不是「无事发生地」按 0 帧接管）。"""
+        graph = tmp_path("misspelled.ikgraph")
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        write_text(graph, read_text(graph).replace("takeover.count=0", "takeover.cout=0"))
+        proc = collapse(LEG_MODEL, LEG_MOTION, tmp_path("misspelled.vmd"), "--bindings", graph)
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("missing key 'takeover.count'", proc.stdout)
+
+    def test_a_dropped_dirty_mark_line_is_refused(self):
+        """脏标记那一行被删掉（不是被改错）：也必须红 —— 少一帧接管就等于少写一帧的 FK。"""
+        graph = tmp_path("dropped-mark.ikgraph")
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        self.assertEqual(take_over(LEG_MODEL, graph, "--frame", "12", "--goal", GOAL_MOVED).returncode, 0)
+        write_text(graph, read_text(graph).replace("takeover.count=1", "takeover.count=2"))
+        proc = collapse(LEG_MODEL, LEG_MOTION, tmp_path("dropped-mark.vmd"), "--bindings", graph)
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("missing key 'takeover.1.frame'", proc.stdout)
+
+    def test_ik_takeover_refuses_a_goal_with_a_multi_frame_list(self):
+        graph = tmp_path("multi-goal.ikgraph")
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        proc = take_over(LEG_MODEL, graph, "--frames", "1-3", "--goal", GOAL_MOVED)
+        self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("single frame", proc.stdout)
+
+    def test_ik_takeover_refuses_both_frame_forms_and_neither(self):
+        graph = tmp_path("frame-forms.ikgraph")
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        neither = take_over(LEG_MODEL, graph)
+        self.assertNotEqual(neither.returncode, 0, neither.stdout + neither.stderr)
+        self.assertIn("exactly one of --frame", neither.stdout)
+        both = take_over(LEG_MODEL, graph, "--frame", "1", "--frames", "2")
+        self.assertNotEqual(both.returncode, 0, both.stdout + both.stderr)
+        self.assertIn("exactly one of --frame", both.stdout)
+
+
+class DeterminismTest(unittest.TestCase):
+
+    def test_collapse_twice_is_byte_identical(self):
+        graph = tmp_path("determinism.ikgraph")
+        first = tmp_path("determinism-a.vmd")
+        second = tmp_path("determinism-b.vmd")
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        self.assertEqual(take_over(LEG_MODEL, graph, "--frame", "12", "--goal", GOAL_MOVED).returncode, 0)
+        a = collapse(LEG_MODEL, LEG_MOTION, first, "--bindings", graph)
+        b = collapse(LEG_MODEL, LEG_MOTION, second, "--bindings", graph)
+        for proc in (a, b):
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        assert_identical_bytes(self, first, second, "塌陷两次")
+        normalize = lambda text: text.replace(first, "<out>").replace(second, "<out>")
+        self.assertEqual(normalize(a.stdout), normalize(b.stdout),
+                         "同一份输入两次塌陷的日志也该相同（确定性；把输出路径归一化之后再比）")
+        print("DETERMINISM collapse twice: %d bytes, sha256=%s" % (os.path.getsize(first), sha256_file(first)))
+
+    def test_the_solver_is_not_reached_when_nothing_is_taken_over(self):
+        """没有接管 ⇒ 连一次解算都不发生（solves=0）：转换之后的塌陷是纯粹的复制 + 验证。"""
+        graph = tmp_path("no-solve.ikgraph")
+        output = tmp_path("no-solve.vmd")
+        self.assertEqual(convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, graph).returncode, 0)
+        proc = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertNotIn("collapse.solve:", proc.stdout)
+        self.assertIn("0 solve(s)", proc.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
