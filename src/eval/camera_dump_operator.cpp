@@ -17,7 +17,15 @@
 //
 // --rewrite <out.vmd>：把这份动作里的**相机关键帧**原样写回一份 camera-only 的 VMD（读 -> 写往返；
 //   插值块 6 条曲线逐字节带着走）。它的用途是让「语义参数与 VMD 相机轨往返逐字节一致」这条可被
-//   命令行验证：测试拿真实 MMD 产物跑一遍再逐字节比对相机段。写回的是**关键帧**，不是采样值。
+//   命令行验证：测试拿真实 MMD 产物跑一遍再**整文件**逐字节比对。写回的是**关键帧**，不是采样值。
+//
+//   票 24：读侧改成**文件级**（io::read_vmd_file —— 唯一写侧 io::write_vmd 的读半边）。从前这条路径
+//   从内部动作模型出发，于是丢掉内部模型装不下的东西：① 模型名字段里 NUL 之后的残串（真实产物是
+//   「カメラ・照明」+ 0x00 + "on Data"）、② 灯光段（4 + 28 = 32 字节）、③ 自阴影段（4 + 9 = 13 字节）
+//   —— 净少 37 字节。现在相机段仍然从**内部动作模型**改写（那正是本算子要验证的那条往返），其余段与
+//   字节原样带过；改写与「文件级模型自己重编码」逐字节比一次，不是恒等就点名首差偏移
+//   （camera_dump.rewrite_camera_section_not_identity），不静默换字节。
+//
 //   输入里若还带骨/形态/IK 段则**拒绝**（rc=1）：MMD 的相机动作与模型动作本来就是两个文件
 //   （.scratch/cli-bake-pipeline/issues/25 的用户裁决），混装的输入不在本算子的表达能力内。
 //
@@ -209,9 +217,10 @@ Operator make_camera_dump_operator() {
          "width/height; when given, each row also carries the view and projection matrices. It only ADDS "
          "fields at the end: the semantic fields before them are byte-identical with and without it"},
         {"rewrite", false, true,
-         "also write the camera keyframes back out as a camera-only VMD (the read -> write round trip with "
-         "its 24 byte interpolation blocks). Inputs that also carry bone/morph/IK keys are refused: an MMD "
-         "camera action is camera-only"},
+         "also write the camera keyframes back out as a camera-only VMD (the read -> write round trip, read at "
+         "the file level, with its 24 byte interpolation blocks; the model name field, the light and the "
+         "self-shadow sections are handed through byte for byte). Inputs that also carry bone/morph/IK keys are "
+         "refused: an MMD camera action is camera-only"},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
@@ -279,13 +288,30 @@ Operator make_camera_dump_operator() {
 
         // ---- --rewrite：写回一份 camera-only 的 VMD ----
         std::string rewrite_path;
+        io::VmdFile rewrite_source;   // 文件级读入的结果（票 24：写侧唯一实现的读半边）
         if (const auto it = params.find("rewrite"); it != params.end() && !it->second.empty()) {
             rewrite_path = it->second;
+            // 票 24：从**文件级**读入起手。为什么不直接从内部动作模型拼一份 VmdFile：内部动作模型
+            // （core/scene.h 的 Motion）装不下 ① 模型名字段里 NUL 之后的残串、② 灯光段、③ 自阴影段
+            // —— 真实 MMD 产物三样都有（从前 --rewrite 因此少写 37 字节）。文件级读入拿到整份文件的
+            // 每一段，相机段改写只动相机键，其余段与字节原样带过（见下面构建 out_file 的地方）。
+            std::string read_error;
+            std::vector<std::string> read_warnings;
+            if (!io::read_vmd_file(motion_param->second, rewrite_source, &read_error, &read_warnings)) {
+                return fail("cannot read motion '" + motion_param->second + "' at the file level: " + read_error);
+            }
+            for (const std::string& warning : read_warnings) {
+                result.log.push_back(log_line(LogLevel::Warn, warning));
+            }
             // 骨/形态/IK 段落进**模型实例的**动作（读侧按骨名索引，见 io/vmd_reader.h），相机段落进
             // camera_motion —— 两处都要看：只看 camera_motion 会让这条守卫永远不触发（实测过）。
-            if (!model.motion.bone_tracks.empty() || !model.motion.morph_tracks.empty() ||
-                !model.motion.ik_tracks.empty() || !camera_motion.bone_tracks.empty() ||
-                !camera_motion.morph_tracks.empty() || !camera_motion.ik_tracks.empty()) {
+            // 票 24 之后还要看**文件级**的三个段：那份视图才是「原样带过」的东西（内部模型漏掉的段在
+            // 文件里仍然在），所以文件级为空的判断比内部模型更靠近真值。
+            if (!rewrite_source.bone_keys.empty() || !rewrite_source.morph_keys.empty() ||
+                !rewrite_source.ik_keys.empty() || !model.motion.bone_tracks.empty() ||
+                !model.motion.morph_tracks.empty() || !model.motion.ik_tracks.empty() ||
+                !camera_motion.bone_tracks.empty() || !camera_motion.morph_tracks.empty() ||
+                !camera_motion.ik_tracks.empty()) {
                 return fail("--rewrite refuses '" + motion_param->second +
                             "': it also carries bone/morph/IK tracks, and this operator only writes the camera "
                             "section (an MMD camera action is camera-only: see "
@@ -346,24 +372,54 @@ Operator make_camera_dump_operator() {
         result.log.push_back(log_line(LogLevel::Info, summary));
 
         if (!rewrite_path.empty()) {
-            io::VmdFile vmd;
-            vmd.version = 2;
-            vmd.model_name = camera_motion.target_model_name;
+            // 相机段按**内部求值模型**重写（那正是本算子要验证的往返）；其余段与字节原样带过：
+            // 模型名字段（含 NUL 之后的残串）、灯光段、自阴影段、表示枠段、版本都来自文件级读入。
+            io::VmdFile out_file = rewrite_source;
+            out_file.camera_keys.clear();
+            out_file.camera_keys.reserve(keys.size());
             for (const CameraKeyframe& key : keys) {
-                vmd.camera_keys.push_back(to_vmd_camera_key(key));
+                out_file.camera_keys.push_back(to_vmd_camera_key(key));
             }
+            // 「这次改写是不是恒等」要**验证**出来，不许假设（与 src/io 读侧的自检同一条纪律）：
+            // 把文件级模型自己重编码一遍，与改写后的重编码逐字节比。不一致 ⇒ 点名首差偏移与两条已知
+            // 成因，绝不静默换掉相机段的字节（会红的路：投影字节不是 0/1 时内部模型那边是 bool）。
+            std::vector<std::uint8_t> as_read_bytes;
+            std::vector<std::uint8_t> rewritten_bytes;
+            std::string encode_error;
+            if (io::write_vmd_bytes(rewrite_source, as_read_bytes, &encode_error, nullptr) &&
+                io::write_vmd_bytes(out_file, rewritten_bytes, &encode_error, nullptr) &&
+                as_read_bytes != rewritten_bytes) {
+                const std::size_t common = as_read_bytes.size() < rewritten_bytes.size()
+                                               ? as_read_bytes.size()
+                                               : rewritten_bytes.size();
+                std::size_t at = 0;
+                while (at < common && as_read_bytes[at] == rewritten_bytes[at]) at++;
+                result.log.push_back(log_line(
+                    LogLevel::Warn,
+                    "camera_dump.rewrite_camera_section_not_identity: rewriting the camera keys does not reproduce "
+                    "this file's own camera bytes (first difference at byte " + std::to_string(at) + "; file level "
+                    "model gives " + std::to_string(as_read_bytes.size()) + " bytes, rewritten gives " +
+                    std::to_string(rewritten_bytes.size()) + " bytes): the internal motion model cannot carry "
+                    "every byte of a camera key (a projection byte other than 0/1, or two camera keys on one "
+                    "frame, do this)"));
+            }
+
             std::vector<std::string> warnings;
             std::string write_error;
-            if (!io::write_vmd(rewrite_path, vmd, &write_error, &warnings)) {
+            if (!io::write_vmd(rewrite_path, out_file, &write_error, &warnings)) {
                 return fail("cannot write '" + rewrite_path + "': " + write_error);
             }
             for (const std::string& warning : warnings) {
                 result.log.push_back(log_line(LogLevel::Warn, warning));
             }
             std::snprintf(summary, sizeof(summary),
-                          "rewrote %zu camera keyframes to %s (camera-only VMD: 0 bone, 0 morph, 0 light, "
-                          "0 shadow, 0 IK keys; the 24 byte interpolation blocks are carried through)",
-                          vmd.camera_keys.size(), rewrite_path.c_str());
+                          "rewrote %zu camera keyframes to %s (read at the file level; only the camera section was "
+                          "rewritten, the model name field and the %zu light / %zu self shadow / %zu IK / %zu bone "
+                          "/ %zu morph key(s) were handed through byte for byte; the 24 byte interpolation blocks "
+                          "are carried through)",
+                          out_file.camera_keys.size(), rewrite_path.c_str(), out_file.light_keys.size(),
+                          out_file.self_shadow_keys.size(), out_file.ik_keys.size(), out_file.bone_keys.size(),
+                          out_file.morph_keys.size());
             result.log.push_back(log_line(LogLevel::Info, summary));
         }
 
