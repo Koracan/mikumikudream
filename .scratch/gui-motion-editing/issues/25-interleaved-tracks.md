@@ -34,3 +34,20 @@
 - **不许碰**：`src/cli/**`、`src/operators/**`、`src/bake/**`、`src/physics/**`、`src/report/**`、`src/gui/**`、
   `src/eval/internal_ik.*`、`cmake/**`、`tools/**`、`scripts/**`、`assets/**`、`profiles/**`、`docs/adr/**`、
   `tests/run_all.py`、`tests/ground_truth.py`。
+
+
+## 从票 10 折过来的一项（tech leader 记账，2026-09-28）
+
+票 10 的「规模账」要求**在真资产上量一次产物体积与写入耗时**。票 11 试了，结论是**量不出来，而且卡在本票**：
+
+* 真采集 `tok.vmd`（519 帧 / 228034 字节）在塌陷那一步被**正当地拒绝**：
+  `collapse.source_not_reproducible ... first difference is at byte 354 ... tracks interleaved`
+  （票 23 修的是轨道**顺序**，不是**交错**）；`tok-baked-hutao.vmd`（13.7 MB）同样在 byte 46 被拒。
+  ⇒ **真资产连塌陷都进不去**。
+* 能量到的是前两步（hutao 250 骨 + `tok.vmd`）：`fk_to_ik` **166 ms**、`ik_takeover --frames all` **103 ms**；
+  约束图 635 → 12379 字节（约 22.6 B/帧）。
+* 公式仍是线性的：约等于（链节骨数）x（帧数）x 111 字节 ⇒ 真实 2 节链 + 519 帧约 **+115 KB**
+  （票 10 的 "~0.6 MB" 对应 ~6 节链）。
+
+**所以：体积/耗时那条验收跟着本票走** —— 本票让交错文件能塌陷之后，顺手在真资产上量一次并写回票面。
+在那之前保持稠密写（票 10 裁决 2），不要为了省体积去收窄。
