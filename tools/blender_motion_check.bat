@@ -54,7 +54,10 @@ if not "%RC%"=="0" goto :failed
 set "RC=%ERRORLEVEL%"
 if not "%RC%"=="0" goto :failed
 
-echo [INFO] compare (world matrices -> deformation matrices, tolerance %TOL%)
+rem NOTE: no '->' on purpose: cmd treats an unescaped '>' as a REDIRECTION, so an arrow here would
+rem       write the file named by the next word into the CALLER's directory and print NOTHING
+rem       (that bug shipped once; tests/test_10_whole_motion_fold.py HarnessBatchHygieneTest pins it).
+echo [INFO] compare (world matrices to deformation matrices, tolerance %TOL%)
 "%PY%" "%COMPARE%" --ours-rest "%WORK%\ours-rest.jsonl" --ours-pose "%WORK%\ours-pose.jsonl" --blender-rest "%WORK%\blender-rest.jsonl" --blender-pose "%WORK%\blender-pose.jsonl" --tol %TOL% --scale %SCALE% %EXCLUDE_ARGS%
 set "RC=%ERRORLEVEL%"
 if not "%RC%"=="0" goto :failed

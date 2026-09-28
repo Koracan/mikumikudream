@@ -11,8 +11,12 @@
                                让位是承重的）
   * CounterProofTest           ★ 会失败的那条 ★ 把 IK 让位/折叠拆掉（--pmx_ik_fold off = 票 08 的行为）
                                ⇒ WholeMotionFoldTest 用的**同一个**比对 helper 必须红，并点名哪根骨、差多少
+  * CounterProofIsSparseOnlyTest  ★ tech lead 复核要求的区别 ★ --pmx_ik_fold off 只在**没把整段**标成
+                                接管的图上才是反证（--frames all 时它 inert：那一格不能失败，也就不是证据）
   * PmxStaysUntouchedTest      **不写回 PMX**：整条流水线在**只读**的 PMX 副本上照样 rc=0，sha256 前后不变；
                                反证：对那份副本写一个字节确实会失败（判据不是空的）
+  * HarnessBatchHygieneTest    ★ 真缺陷的钉子 ★ tools/blender_motion_check.bat 的 echo 行里出现 cmd
+                               元字符（'->' 被当成重定向：吞掉 compare 横幅 + 在调用者目录里造文件）
   * BaselineNotRelaxedTest     判据不许放宽：没有接管时仍然与源文件**逐字节**相同；基线检查在折叠模式下
                                照样先拒不可复现的源文件；--pmx_ik_fold 的坏值被拒
 
@@ -24,6 +28,7 @@ Blender + mmd_tools 的离线验收（本文件不跑，见报告的原始输出
     cmd //c "tools\\blender_motion_check.bat" assets\\fixtures\\single-leg-ik.pmx <out.vmd> 0 30
 """
 import hashlib
+import io
 import json
 import math
 import os
@@ -592,6 +597,56 @@ class CounterProofTest(MmdmTestCase):
         self.assertIn("--pmx_ik_fold must be 'on' or 'off'", bad.stdout)
 
 
+class CounterProofIsSparseOnlyTest(MmdmTestCase):
+    """★ tech lead 复核（票 10 合并时）要求钉住的区别 ★：--pmx_ik_fold off **只在约束图没有把整段标成
+    接管时**才是反证。
+
+    他第一次复现时把反证产物建在 --frames all 的流上，在 Blender + mmd_tools 上与 fold-on **逐字节同结果**
+    ⇒ "分辨不出来"。原因是那种配置下**整段让位由另一条路径完成**：每一帧都是接管帧 ⇒ 逐帧 off@f + f+1
+    还原在整段上都成立（采样口径是"帧号 <= f 的最后一个键"），键也由解算路径逐帧稠密写出。⇒ 两种配置的
+    语义都必须被钉住，否则下一个人会把"这个开关是死的"当成结论。
+    """
+
+    def test_with_the_whole_motion_taken_over_the_knob_is_inert_and_the_product_stays_correct(self):
+        # 全位置参数：helper 的签名是 (tag, motion, goal_frame, goal, *extra)，关键字参数后面不能再跟位置参数
+        output, marks, proc = whole_motion_pipeline("inert", LEG_MOTION, 12, GOAL_MOVED, "--pmx_ik_fold", "off")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("pmx_ik_fold=off", proc.stdout)
+        # 机制：整段上没有一个帧是"模型自带 IK 开着"的（逐帧 off@f 在整段上成立）
+        records = parse_vmd_ik(output)["records"]
+        states = sorted({ik_state_at(records, IK_NAME, frame) for frame in range(0, 31)})
+        print("INERT (--frames all + --pmx_ik_fold off): sampled IK state over 0..30 = %s, ik record frames = %s"
+              % (states, sorted({entry["frame"] for entry in records})))
+        self.assertEqual(states, [False], "整段都不解算那根模型自带 IK（所以消费者看到的还是纯 FK）")
+        # 姿势：除被改的那一帧外逐帧等于源动作 ⇒ 消费者侧是对的 ⇒ 这个配置**不是**反证
+        source = dump_world(LEG_MODEL, LEG_MOTION, "inert-src")
+        product = dump_world(LEG_MODEL, output, "inert-out")
+        worst_pos, worst_rot = compare_poses(source, product, "inert", skip_frames=[12])
+        moved = changed_frames(source, product)
+        print("INERT: frames whose POSE differs = %s; worst elsewhere position=%.9g units rotation=%.9g deg"
+              % (moved, worst_pos[0], worst_rot[0]))
+        self.assertEqual(moved, [12])
+        self.assertLess(worst_pos[0], TOL_POSITION, proc.stdout)
+        self.assertLess(worst_rot[0], TOL_ROTATION_DEGREES, proc.stdout)
+
+    def test_the_same_knob_breaks_a_sparse_graph_and_this_is_the_regression_recipe(self):
+        """反面（回归就用这条口径）：只接管一帧 + 同一个开关 ⇒ 整段漂，数字与 CounterProofTest 同源。"""
+        output, proc = single_frame_pipeline("sparse-recipe", LEG_MOTION, 12, "--pmx_ik_fold", "off")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("pmx_ik_fold=off", proc.stdout)
+        source = dump_world(LEG_MODEL, LEG_MOTION, "sparse-recipe-src")
+        product = dump_world(LEG_MODEL, output, "sparse-recipe-out")
+        worst_pos, worst_rot = compare_poses(source, product, "sparse-recipe")
+        moved = changed_frames(source, product)
+        print("SPARSE RECIPE (--frame 12 + --pmx_ik_fold off): %d frame(s) drift, worst = %s at frame %d "
+              "position=%.9g units rotation=%.9g deg -- take over a FEW frames to regression this, never an "
+              "'--frames all' graph" % (len(moved), worst_pos[2], worst_pos[1], worst_pos[0], worst_rot[0]))
+        self.assertGreater(len(moved), 1, "只接管一帧却整段漂：这就是反证要用的配置")
+        self.assertEqual(worst_pos[2], LEGACY_DRIFT_BONE, "点名漂得最狠的那根骨")
+        self.assertAlmostEqual(worst_pos[0], LEGACY_DRIFT_UNITS, places=6)
+        self.assertGreater(worst_rot[0], 90.0)
+
+
 # ---------------------------------------------------------------- 不写回 PMX
 
 class PmxStaysUntouchedTest(MmdmTestCase):
@@ -681,6 +736,136 @@ class BaselineNotRelaxedTest(MmdmTestCase):
         self.assertFalse(os.path.exists(output))
         print("BASELINE guard with a takeover: refused (%s)" % proc.stdout.strip().splitlines()[-1][:140])
 
+
+
+class HarnessBatchHygieneTest(MmdmTestCase):
+    """★ tech lead 复核时抓到的**真缺陷**★：tools/blender_motion_check.bat 的 echo 行 + cmd 的元字符。
+
+    那条（修之前的） echo [INFO] compare (world matrices -> deformation matrices, tolerance %TOL%) 里的
+    '>' 被 cmd.exe 当成**重定向**：调用者的目录里冒出未跟踪文件 deformation（60 字节 = 那行被吞掉的
+    文字），而那行 compare 消息**一个字都没打进日志**。两件事都不是"无害"：污染调用者目录，
+    以及一条用户可见的消息悄悄变成没有的。
+
+    判据（**不需要 Blender**：用真实 cmd.exe 逐条执行 bat 里的 echo 行，再整只 bat 在临时 cwd 里跑一遍）：
+      * 每条 echo 行的**文本真的出现在输出里**（stdout + stderr 合起来看； 1>&2 是本仓库有意的 stderr
+        重定向，白名单式地先剥掉再比）；
+      * 跑完**调用者的目录里不许出现新文件**（重定向的硬症状：目录前后文件集合必须相同）；
+      * compare 那行**必须带容差数字**（用 TOL=1e-4 再跑一遍那行，断言渲染出来的文本含 "tolerance 1e-4"）；
+      * 文本层面再把 bat 里每个 --out/--output/--output-dir 的落点钉在 %WORK% 里。
+    反证（报告里给三次原始输出）：把那条 echo 行换回 '->' ⇒ 前两条用例都红（文本没打出来 + 目录里多了
+    deformation）。
+    """
+
+    HARNESS = os.path.join(ROOT, "tools", "blender_motion_check.bat")
+    COMPARE_BANNER = "compare (world matrices to deformation matrices, tolerance "
+    REDIRECT_TAIL = re.compile(r"[ ]+1>&2[ ]*$")
+
+    def _env(self, extra=None):
+        """最小环境：cmd.exe 要的几项 + 让 %VAR% 保持字面（不然期望文本没法独立算出来）。"""
+        env = {
+            "SystemRoot": os.environ.get("SystemRoot", "C:\\Windows"),
+            "PATH": os.environ.get("PATH", ""),
+            "PATHEXT": os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD"),
+            "COMSPEC": os.environ.get("COMSPEC", "C:\\Windows\\System32\\cmd.exe"),
+        }
+        env.update(extra or {})
+        return env
+
+    def _echo_lines(self, path):
+        """整行（含 echo 关键字）：要把它交给 cmd 跑，光有文本会被 cmd 当成命令去执行。"""
+        lines = []
+        for raw in io.open(path, encoding="utf-8").read().splitlines():
+            stripped = raw.strip()
+            if stripped.lower() == "echo":
+                continue
+            if stripped.lower().startswith("echo "):
+                lines.append(stripped)
+        return lines
+
+    def _expected_text(self, line):
+        """cmd 会剥掉 ^ 转义、把 1>&2 当重定向：两者都先还原成"应该打出来的文本"。"""
+        return self.REDIRECT_TAIL.sub("", line[5:]).replace("^", "")
+
+    def _probe_line(self, line, work, extra_env=None):
+        before = sorted(os.listdir(work))
+        # 字符串形式（不是 argv 列表）逐字交给 CreateProcess：列表形式会让 Python 把行里的双引号转义成
+        # "（cmd 会把它原样打出来），而这里要判的正是 cmd 怎么解析这一行。
+        proc = subprocess.run("cmd /c " + line, cwd=work, env=self._env(extra_env),
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        after = sorted(os.listdir(work))
+        return proc, before, after
+
+    def test_every_echo_line_prints_its_text_and_creates_no_file(self):
+        """反证前必须红的那条：cmd 的元字符（> < | &）会把 echo 变成重定向/管道。"""
+        work = tmp_path("bat-probe")
+        os.makedirs(work, exist_ok=True)
+        for stale in os.listdir(work):
+            os.remove(os.path.join(work, stale))
+        lines = self._echo_lines(self.HARNESS)
+        # 正控：真的读到了 echo 行（否则"没东西可查"会假装绿）
+        self.assertGreaterEqual(len(lines), 5, "bat 里的 echo 行没读到：检查被改了？")
+        print("BAT-PROBE: %d echo line(s) in %s" % (len(lines), os.path.relpath(self.HARNESS, ROOT)))
+        for line in lines:
+            proc, before, after = self._probe_line(line, work)
+            expected = self._expected_text(line)
+            combined = proc.stdout.decode("utf-8", "replace") + proc.stderr.decode("utf-8", "replace")
+            print("BAT-PROBE: %-26s -> rc=%d %s" % (expected[:26], proc.returncode,
+                                                    "text printed" if expected in combined else
+                                                    "TEXT LOST (cmd ate it: metacharacter?)"))
+            self.assertIn(expected, combined,
+                          "echo 行的文本没打出来（cmd 把元字符当成了重定向/管道）：%r" % line)
+            self.assertEqual(before, after,
+                             "echo 行在调用者目录里造了文件（%r）：新增 %s"
+                             % (line, sorted(set(after) - set(before))))
+
+    def test_the_compare_banner_reaches_the_log_with_the_tolerance(self):
+        """那行 compare 横幅必须在、而且带容差数字（修之前它被整行吞掉）。"""
+        banners = [line for line in self._echo_lines(self.HARNESS) if self.COMPARE_BANNER in line]
+        self.assertEqual(len(banners), 1,
+                         "bat 里必须正好有一条 compare 横幅 %r（现在 %d 条：%s）"
+                         % (self.COMPARE_BANNER, len(banners), banners))
+        work = tmp_path("bat-probe")
+        os.makedirs(work, exist_ok=True)
+        proc, before, after = self._probe_line(banners[0], work, {"TOL": "1e-4"})
+        combined = proc.stdout.decode("utf-8", "replace") + proc.stderr.decode("utf-8", "replace")
+        print("BAT-PROBE banner with the tolerance set to 1e-4: %s" % combined.strip())
+        self.assertIn(self.COMPARE_BANNER + "1e-4)", combined,
+                      "compare 横幅没有把容差数字打出来：%r" % banners[0])
+        self.assertEqual(before, after)
+
+    def test_the_whole_harness_leaves_the_callers_directory_alone(self):
+        """整只 bat 在一个临时 cwd 里跑：**不管 rc 是多少**，调用者目录的文件集合不许变。
+
+        （Blender 不在本机时 bat 会在 :no_blender 退出；在的话会真跑完 —— 两种情况下这条判据都成立，
+        所以它不 skip、也不随机器变严。）"""
+        work = tmp_path("bat-cwd")
+        os.makedirs(work, exist_ok=True)
+        for stale in os.listdir(work):
+            os.remove(os.path.join(work, stale))
+        before = sorted(os.listdir(work))
+        # argv 列表 + cmd /c <bat> <args>：实测过的形式。字符串形式带引号会被 cmd 的引号规则弄坏
+        # （"The filename, directory name, or volume label syntax is incorrect."，rc=1、bat 没跑起来）。
+        proc = subprocess.run(["cmd", "/c", self.HARNESS, LEG_MODEL, LEG_MOTION, "0", "30"], cwd=work,
+                              env=self._env(), stdout=subprocess.PIPE,
+                              stderr=subprocess.PIPE, timeout=900)
+        after = sorted(os.listdir(work))
+        out = (proc.stdout + proc.stderr).decode("utf-8", "replace")
+        banner = [line for line in out.splitlines() if self.COMPARE_BANNER in line]
+        print("BAT-CWD: rc=%d | caller dir before=%s after=%s | compare banner in the log: %s"
+              % (proc.returncode, before, after, banner[:1] or "no (Blender missing, or the banner is eaten)"))
+        if not banner:
+            print("BAT-CWD log tail:" + chr(10) + chr(10).join(out.strip().splitlines()[-8:]))
+        self.assertEqual(before, after, "整只 bat 在调用者目录里造了文件：%s" % sorted(set(after) - set(before)))
+
+    def test_every_output_path_of_the_harness_is_under_work(self):
+        """文本层面：bat 里每个 --out/--output/--output-dir 的落点都必须在 %WORK% 下（不许是相对路径）。"""
+        text = io.open(self.HARNESS, encoding="utf-8").read()
+        hits = re.findall(r"--(?:out|output|output-dir)[ ]+(\"[^\"]*\"|[^ \r\n]+)", text)
+        self.assertGreaterEqual(len(hits), 4, "没读到 --out/--output 的落点（bat 被改了？）：%s" % hits)
+        for target in hits:
+            print("BAT-PATHS: --out/--output -> %s" % target)
+            self.assertTrue(target.startswith('"%WORK%\\'),
+                            "输出落点不在 %%WORK%% 下（会把文件写进调用者目录）：%s" % target)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
