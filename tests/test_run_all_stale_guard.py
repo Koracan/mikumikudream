@@ -392,6 +392,63 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         self.assertIn("保守", blob)
         self.assertIn("头文件归", blob, "要说清为什么退成保守，别默默放过")
 
+
+    def _repo_with_a_foreign_gui_exe(self, name, cli_src_newer=False):
+        """一棵「上一次带 Qt 配过、这次 GUI 是 OFF」形状的树：build/mmdm_gui.exe 在盘上但**不在图里**。"""
+        repo, exe, _gui = self._repo_with_gui_source(name)
+        gui_exe = os.path.join(repo, "build", "mmdm_gui.exe")
+        with open(gui_exe, "wb") as handle:
+            handle.write(b"left over from another configuration\n")
+        os.utime(gui_exe, (self.now, self.now))
+        if cli_src_newer:
+            main_cpp = os.path.join(repo, "src", "main.cpp")
+            os.utime(main_cpp, (self.newer + 30.0, self.newer + 30.0))
+        return repo, exe, gui_exe
+
+    def test_a_binary_from_another_configuration_is_not_guarded_but_warns(self):
+        """★ 本票核心（第二种假红）★ build/mmdm_gui.exe 在盘上，但 @BT@-t inputs@BT@ 报 unknown target
+        （= 这次配置 GUI 是 OFF，它是上一次带 Qt 配置留下的产物）⇒ **不许判陈旧**（否则 src/gui/** 一改
+        就永久挡住整批用例），但**必须**有一条 [WARN] 点名那个文件与原因 —— 绝不静默忽略。"""
+        repo, exe, _gui_exe = self._repo_with_a_foreign_gui_exe("foreign-gui")
+        env = fake_ninja_env(repo, {"mmdm.exe": ["../src/main.cpp"]})
+        proc = run_fake(repo, exe, env=env)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, blob)
+        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
+        self.assertIn("Ran 1 test", proc.stdout)
+        self.assertNotIn("拒绝在陈旧二进制上跑测试", blob)
+        self.assertIn("[WARN]", blob)
+        self.assertIn("mmdm_gui.exe", blob)
+        self.assertIn("不是当前构建图的 target", blob)
+        self.assertIn("unknown target", blob, "要说清是 ninja 这么说的")
+        self.assertIn("不参与陈旧判定", blob)
+        self.assertIn("未判", blob, "汇总里也要标明它没被判过")
+
+    def test_a_foreign_binary_does_not_shadow_a_real_staleness(self):
+        """反面：foreign 的只是**它自己**不判，不许把别的二进制的真陈旧一起放过去。"""
+        repo, exe, _gui_exe = self._repo_with_a_foreign_gui_exe("foreign-gui-stale", cli_src_newer=True)
+        env = fake_ninja_env(repo, {"mmdm.exe": ["../src/main.cpp"]})
+        proc = run_fake(repo, exe, env=env)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("拒绝在陈旧二进制上跑测试", blob)
+        self.assertIn("main.cpp", blob)
+        self.assertNotIn("Ran 1 test", blob, "拒绝运行就必须一行用例都没跑")
+        self.assertIn("[WARN]", blob, "即使拒绝了，也要说清哪个产物没被判")
+        self.assertIn("mmdm_gui.exe", blob)
+
+    def test_a_graph_that_knows_nothing_is_conservative_not_foreign(self):
+        """★ 两种「unknown target」必须分清 ★ 图**有别的节点**而不含这个 exe = 确定的事实（foreign）；
+        图**一个节点都没有**（build.ninja 空的 / 被改坏）= 「我不知道」⇒ 保守（宁可拦）。"""
+        repo, exe, _gui = self._repo_with_gui_source("empty-graph")
+        env = fake_ninja_env(repo, {})          # 图文件在，但里面没有任何 target / 节点
+        proc = run_fake(repo, exe, env=env)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("保守", blob)
+        self.assertIn("一个节点都没有", blob)
+        self.assertNotIn("不是当前构建图的 target", blob, "这不叫 foreign，别混")
+
 class RealBuildGraphTest(unittest.TestCase):
     """真仓库上的两件事：① 构建图把源/头**按二进制**分对；② census（后缀 + **目录**）逼人做决定。"""
 

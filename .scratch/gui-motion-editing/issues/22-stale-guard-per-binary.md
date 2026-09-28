@@ -87,3 +87,48 @@
   构建描述那条规则（`CMakeLists.txt` vs `build.ninja`）与 `--allow-stale-binary` 语义未动。
 * `tests/fake_ninja_for_tests/fake_ninja.py`：测试替身（只实现 `-t inputs` / `-t deps`）。
 * `tests/test_run_all_stale_guard.py`：+7 条用例（合成树 5 条 + 真仓库 2 条），原有用例全部保持绿。
+
+### 第二种假红：foreign target（分支 `impl/t22b-stale-guard-foreign-target`）
+
+**现象（tech lead 三步实测，原始日志 `.dsh/t22_probe.out` / `t22-a-build-qt.log` / `t22-b-noqt.log` / `t22-c-qt.log`）**：
+
+    A: MMDM_QT_ROOT=<Qt> cmd //c "tools\build.bat"        rc=0  -> build/mmdm_gui.exe 出现（29184 B）
+    B: touch src/gui/main.cpp ; （不设 MMDM_QT_ROOT）cmd //c "tools\test.bat"
+       rc=3  ← 假红
+       [FAIL] 拒绝在陈旧二进制上跑测试：...\build\mmdm_gui.exe 比它的构建输入还旧
+              （**构建图不可用 ⇒ 保守判定（src/ 下非文档文件全部算作输入）**：
+               graph_status=unknown-target ninja: error: unknown target 'mmdm_gui.exe'）
+              exe mtime=16:46:36 < ...\src\gui\main.cpp mtime=16:46:37
+    C: 同一次 touch，（设 MMDM_QT_ROOT）cmd //c "tools\test.bat"   rc=0 / Ran 565 / OK (skipped=5)
+
+**根因**：`build/mmdm_gui.exe` 是**上一次带 Qt 配置**留下的产物；这次配置 GUI 是 OFF，它在构建图里
+根本不是 target（`ninja -t inputs mmdm_gui.exe` 报 `unknown target`）。旧判定把 `unknown-target`
+并进了"构建图不可用 ⇒ 保守"，于是"src/ 下非文档文件全部算作它的输入"，`src/gui/main.cpp` 一被 touch
+就判它陈旧 ⇒ 拒绝运行整套用例。后果：同一棵树"带 Qt 建过一次、之后不带 Qt 跑"就**永久**被挡住
+（除非每次设 `MMDM_QT_ROOT`），而票 13～20 天天要动 `src/gui/**`。
+
+**判据（把"我不知道"和"确定的事实"分开 —— 三态）**：
+
+| 构建图问下来的结果 | 怎么办 |
+|---|---|
+| `-t inputs <exe>` **成功**（target 在） | **照旧守卫**：比它自己的输入（盲区保护不变） |
+| 报 **unknown target**，而图里**有别的节点** | 这个 exe **不属于这次配置** = 确定的事实 ⇒ **不守卫**，但**必须**打一条 `[WARN]` 点名文件与原因（**绝不静默忽略**） |
+| 构建图**真不可用 / 不完整**（`build.ninja` 不在、`-t deps` 零行…） | **保守**（src/ 下非文档文件全算输入）+ 打印试过的一切 |
+| 报 unknown target，而图里**一个节点都没有**（build.ninja 是空的 / 被改坏） | 不是"确定的事实"而是"我不知道" ⇒ **保守** |
+
+**实现**：`BuildGraph.inputs_for()` 的三态判定；`check_binary_staleness()` 的 `mode` 从两态变
+`graph / foreign / conservative`；`FOREIGN_WARNING` 由 `main()` 打到 stderr（拒绝时也打）；
+"构建描述 vs build.ninja"那条规则只跟**受守卫**的二进制比（foreign 的不是这次配置的产物）。
+另加 `BuildGraph.target_nodes()` / `mentions()`（`-t targets all`）：兜"目标名不是 basename"
+的形态（图里有同名节点但 `-t inputs` 认不出 ⇒ 退成保守，盲区优先），并用来区分"图是空的"。
+还顺手滤掉 `cmd.exe` AutoRun（本机 `chcp 65001`）塞进 stdout 的 `Active code page:` 噪声行 ——
+真 ninja 是 .exe 不会被塞，测试替身是 .cmd 会被塞，不滤的话它会被当成**一个节点**（把空图变成"非空图"）。
+
+**反证（合成树 + 假 ninja，不需要 Qt；同一棵树跑"旧实现 / 新实现"）**：
+
+* `ev-foreign`（`mmdm_gui.exe` 在盘上、**不在图里**）：旧实现 `rc=2`（假红，正是 lead 的 B 形态）；
+  新实现 `rc=0` + `Ran 1 test` + `[WARN] ...mmdm_gui.exe **不是当前构建图的 target**（ninja: error: unknown
+  target 'mmdm_gui.exe'）... 不参与陈旧判定`。
+* `ev-blindspot`（`mmdm_gui.exe` **在图里**且比输入旧）：旧 `rc=2` / 新 `rc=2` —— 盲区保护没松。
+* 另有用例钉住：foreign 不许**遮蔽**别的二进制的真陈旧（`rc=2` 且仍打 WARN）；图"一个节点都没有"时
+  不许叫 foreign（保守 + 说清）。
