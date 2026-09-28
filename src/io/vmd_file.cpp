@@ -53,13 +53,25 @@ void put_bone_interpolation(ByteSink& out, const VmdBezier curve[4]) {
         for (int c = 0; c < 16; ++c) out.u8(rows[r][c]);
 }
 
-// 相机键的 24 字节插值：6 条曲线，每条连续 4 字节 (x1, y1, x2, y2)。
-// 顺序 X, Y, Z, 旋转, 距离, 视野角（与真实产物一致）。
+// 相机键的 24 字节插值：6 条曲线，每条连续 4 字节，**组内字节序是 (x1, x2, y1, y2)**。
+// 曲线顺序 X, Y, Z, 旋转, 距离, 视野角（组序见 vmd_file.h 的 VmdCameraChannel）。
+//
+// 为什么不是直觉的 (x1, y1, x2, y2)：两条独立权威都这么说（票 24）——
+//   * mmd_tools 的导出侧（core/vmd/exporter.py::__exportCameraAnimation）把语义元组
+//     ((x1,y1),(x2,y2)) 打成 `ix[0][0], ix[1][0], ix[0][1], ix[1][1]` = (x1, x2, y1, y2)；
+//     它的导入侧（core/vmd/importer.py:716）按 `interp[idx:idx+4:2] + interp[idx+1:idx+4:2]`
+//     取字节 0,2,1,3 解回 (x1, y1, x2, y2) —— 两条路径互为逆；
+//   * 真实 MMD v9.32 的默认（线性）相机曲线在文件里是 `14 6b 14 6b`，只有按 (x1,x2,y1,y2) 读
+//     才是 (x1,y1,x2,y2) = (20,20,107,107)（另一种读法会解出 S 形，与「默认是线性」矛盾）。
+//     产物：.dsh/ground/collect2/cam-authored.vmd（sha256 63d71f84…，5 键 × 6 组全是这 4 字节）。
+// 写反（旧的 (x1,y1,x2,y2)）会让默认块变成 `14 14 6b 6b`，MMD 读到的曲线就不是线性。
+// 锚点：tests/test_24_camera_interp_byte_order.py（黄金字节）与 src/io/selftest/io_selftest.cpp。
+// 注意：骨骼键的 64 字节滑窗块是另一套布局（见下面 put_bone_interpolation），不受此影响。
 void put_camera_interpolation(ByteSink& out, const VmdBezier curve[6]) {
     for (int i = 0; i < 6; ++i) {
         out.u8(curve[i].x1);
-        out.u8(curve[i].y1);
         out.u8(curve[i].x2);
+        out.u8(curve[i].y1);
         out.u8(curve[i].y2);
     }
 }

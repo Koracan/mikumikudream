@@ -169,6 +169,74 @@ InterpolationCurve curve_of_block(const std::array<std::uint8_t, 64>& block, std
     return curve;
 }
 
+// 相机键的原始 24 字节块（真实布局：每条曲线连续 4 字节，组内 (x1, x2, y1, y2)）。
+//
+// 为什么要重走原始字节：nanoem 按「列」读这 24 字节（nanoem.c::nanoemMotionCameraKeyframeParseVMD：
+// 字节 6*i + j 进通道 j 的第 i 个参数），于是通道 j 拿到 b_j, b_{6+j}, b_{12+j}, b_{18+j} 四个互不
+// 相邻的字节。默认块两种读法都得到恒等曲线、看不出来，任何非默认曲线就与真实 MMD 不同。
+// 相机键也是定长记录（帧 4 + 距离 4 + 位置 12 + 旋转 12 + 插值 24 + 视野角 4 + 投影 1 = 61），
+// 所以按偏移重走一遍即可，不必碰 vendored 的 nanoem。
+constexpr std::size_t kMorphKeyframeStride = 23;
+constexpr std::size_t kCameraKeyframeStride = 61;
+constexpr std::size_t kCameraInterpolationOffset = 32;   // 4 帧 + 4 距离 + 12 位置 + 12 旋转
+
+struct CameraInterpolationBlock {
+    std::uint32_t frame = 0;
+    std::array<std::uint8_t, 24> bytes{};
+};
+
+std::vector<CameraInterpolationBlock> collect_camera_interpolation_blocks(const std::vector<std::uint8_t>& bytes) {
+    std::vector<CameraInterpolationBlock> blocks;
+    if (bytes.size() < kVmdHeaderSize + 4) {
+        return blocks;
+    }
+    const std::int32_t bone_count = read_le_int32(bytes.data() + kVmdHeaderSize);
+    if (bone_count < 0) {
+        return blocks;
+    }
+    // 骨段与形态段都是定长记录，直接走过去；任何一段的键数与剩余字节对不上就返回空表，
+    // 调用方退回 nanoem 的列读法（并记一次缺块），绝不假装拿到的是真实曲线。
+    std::size_t offset = kVmdHeaderSize + 4 + static_cast<std::size_t>(bone_count) * kBoneKeyframeStride;
+    if (offset + 4 > bytes.size()) {
+        return blocks;
+    }
+    const std::int32_t morph_count = read_le_int32(bytes.data() + offset);
+    if (morph_count < 0) {
+        return blocks;
+    }
+    offset += 4 + static_cast<std::size_t>(morph_count) * kMorphKeyframeStride;
+    if (offset + 4 > bytes.size()) {
+        return blocks;
+    }
+    const std::int32_t camera_count = read_le_int32(bytes.data() + offset);
+    if (camera_count < 0) {
+        return blocks;
+    }
+    offset += 4;
+    if (static_cast<std::size_t>(camera_count) * kCameraKeyframeStride > bytes.size() - offset) {
+        return blocks;
+    }
+    blocks.reserve(static_cast<std::size_t>(camera_count));
+    for (std::int32_t i = 0; i < camera_count; i++) {
+        CameraInterpolationBlock block;
+        block.frame = static_cast<std::uint32_t>(read_le_int32(bytes.data() + offset));
+        std::memcpy(block.bytes.data(), bytes.data() + offset + kCameraInterpolationOffset, block.bytes.size());
+        blocks.push_back(block);
+        offset += kCameraKeyframeStride;
+    }
+    return blocks;
+}
+
+// 真实布局里通道 c 的 4 个参数 = 连续字节 4c + {0,1,2,3}，含义 (x1, x2, y1, y2)。
+InterpolationCurve camera_curve_of_block(const std::array<std::uint8_t, 24>& block, std::size_t channel) {
+    InterpolationCurve curve;
+    curve.x1 = block[4 * channel + 0];
+    curve.x2 = block[4 * channel + 1];
+    curve.y1 = block[4 * channel + 2];
+    curve.y2 = block[4 * channel + 3];
+    return curve;
+}
+
 InterpolationCurve curve_of(const nanoem_u8_t* values) {
     InterpolationCurve curve;
     if (values != nullptr) {
@@ -281,6 +349,15 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
     }
     std::size_t interpolation_block_misses = 0;
 
+    // 相机键的原始 24 字节块按**帧号**配对（相机键没有名字；nanoem 的对象顺序是按帧排的，
+    // 文件里却可能不是）。同一帧出现两个相机键时第一个赢，第二个记一次缺块。
+    const std::vector<CameraInterpolationBlock> camera_blocks = collect_camera_interpolation_blocks(bytes);
+    std::map<std::uint32_t, std::size_t> camera_block_of;
+    for (std::size_t i = 0; i < camera_blocks.size(); i++) {
+        camera_block_of.emplace(camera_blocks[i].frame, i);
+    }
+    std::size_t camera_interpolation_block_misses = 0;
+
     // ---- 骨骼键（含真实贝塞尔插值：X/Y/Z/旋转四条曲线各 4 组参数）----
     std::map<std::string, std::size_t> bone_index_of;
     nanoem_rsize_t count = 0;
@@ -361,13 +438,35 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
         keyframe.distance = nanoemMotionCameraKeyframeGetDistance(source);
         keyframe.fov = nanoemMotionCameraKeyframeGetFov(source);
         keyframe.perspective = nanoemMotionCameraKeyframeIsPerspectiveView(source) != 0;
-        keyframe.ix = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_LOOKAT_X));
-        keyframe.iy = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_LOOKAT_Y));
-        keyframe.iz = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_LOOKAT_Z));
-        keyframe.irotation = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_ANGLE));
-        keyframe.idistance = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_DISTANCE));
-        keyframe.ifov = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_FOV));
+        const auto camera_block_it = camera_block_of.find(static_cast<std::uint32_t>(keyframe.frame));
+        if (camera_block_it != camera_block_of.end()) {
+            // 真实布局：通道 c = 连续字节 4c + {0,1,2,3}，组内 (x1, x2, y1, y2)——与写侧 put_camera_interpolation 互为逆。
+            const std::array<std::uint8_t, 24>& block = camera_blocks[camera_block_it->second].bytes;
+            keyframe.ix = camera_curve_of_block(block, 0);          // 位置 X
+            keyframe.iy = camera_curve_of_block(block, 1);          // 位置 Y
+            keyframe.iz = camera_curve_of_block(block, 2);          // 位置 Z
+            keyframe.irotation = camera_curve_of_block(block, 3);   // 旋转
+            keyframe.idistance = camera_curve_of_block(block, 4);   // 距离
+            keyframe.ifov = camera_curve_of_block(block, 5);        // 视野角
+        } else {
+            // 理论上不该发生（同一帧出现两个相机键才会）：退回 nanoem 的列读法并记一次缺块，绝不假装。
+            camera_interpolation_block_misses++;
+            keyframe.ix = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_LOOKAT_X));
+            keyframe.iy = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_LOOKAT_Y));
+            keyframe.iz = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_LOOKAT_Z));
+            keyframe.irotation = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_ANGLE));
+            keyframe.idistance = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_DISTANCE));
+            keyframe.ifov = curve_of(nanoemMotionCameraKeyframeGetInterpolation(source, NANOEM_MOTION_CAMERA_KEYFRAME_INTERPOLATION_TYPE_FOV));
+        }
         camera_out.camera_keyframes.push_back(keyframe);
+    }
+    if (camera_interpolation_block_misses > 0) {
+        model.warn("vmd.camera_interpolation_block_not_found",
+                   std::to_string(camera_interpolation_block_misses) +
+                       " camera keyframes could not be paired with a raw 24 byte interpolation block (a file that "
+                       "repeats the same camera frame does this); those keys fall back to nanoem's column read, where "
+                       "one curve's four parameters are not the four bytes the file stores, so their curves are not "
+                       "the real ones");
     }
 
     // ---- IK 开关：VMD 的「表示枠」段里逐骨记录的开/关（nanoem 把它叫 model keyframe 的约束状态）----

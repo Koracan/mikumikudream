@@ -35,3 +35,68 @@
 ## Comments
 
 - 2026-09-28 建档（tech lead）：来自 `ikoff-nocam` vs `ik-toggle-off` 的单变量对照（plan §21.4）。**这是本会话唯一一次"改一个变量就翻转结论"的干净实验**。
+
+- 2026-09-28 定案 + 落地（fix-camera-interp-order）：**相机键 24 字节块的组内字节序 = `(x1, x2, y1, y2)`**，
+  我们先前按直觉写的 `(x1, y1, x2, y2)` 把每组的第 2、3 字节换位了（`y1` <-> `x2`）。证据链如下（两条代码路径 + 真实产物，
+  真实产物是用户的 MMD v9.32 导出的相机动作）：
+
+  **A. 组内字节序 `(x1, x2, y1, y2)`**（两条独立依据，都不依赖「两份文件对比」）：
+  1. **mmd_tools 的两条独立代码路径互为逆**（本机装在 Blender 5.2 的 extensions 里）：
+     - 导出 `core/vmd/exporter.py::__exportCameraAnimation`：语义控制点 `((x1,y1),(x2,y2))` 被打成
+       `ix[0][0], ix[1][0], ix[0][1], ix[1][1]` ⇒ 文件里每组 4 字节 = **(x1, x2, y1, y2)**；
+     - 导入 `core/vmd/importer.py:716`：`interp[idx:idx+4:2] + interp[idx+1:idx+4:2]` = 取字节 0,2,1,3
+       ⇒ 还原成 (x1, y1, x2, y2)。两条路径互相独立且互为逆。
+  2. **「MMD 的相机默认插值 = 线性」这条事实 + 默认块的字节**：线性在语义上是 (x1,y1,x2,y2)=(20,20,107,107)；
+     文件里的 `14 6b 14 6b` = (20,107,20,107) **只有**按 (x1,x2,y1,y2) 读才能得到它 ——
+     另一种读法解出 P1=(20,107)、P2=(20,107) 的 S 形，与「默认是线性」矛盾。
+
+  **B. 组序 = X, Y, Z, 旋转, 距离, FOV**（依据 `cam-authored-2.vmd` **键内**的观察，与"两份是不是同一套动作"无关）：
+  `.dsh/ground/collect2/cam-authored-2.vmd`（sha256 `f060b2e3195af399212295158be020c6507275100e3a91eac175db9344afbc55`）
+  里帧 20 那个键：用户在 MMD 的相机插值面板只把 X 拉成反 S，**只有第 0 组（连续 4 字节）**从 `14 6b 14 6b`
+  变成 `00 7f 7f 00`，其余 5 组不动。这同时也**否掉了「按列/转置」的读法**：单通道的改动落在连续 4 字节上，
+  而不是转置读法会给出的字节 0/6/12/18。（nanoem 的 `nanoemMotionCameraKeyframeParseVMD` 走的正是转置读法。）
+
+  **C. 如实登记的两条限制**：
+  - `00 7f 7f 00` 交换中间两字节后**是同一个字节串（回文）** ⇒ 它对「组内字节序」**没有判别力**，只证明组序。
+    组内字节序只由 A 支撑。
+  - `.dsh/ground/collect2/cam-authored.vmd`（sha256 `63d71f8498328b3601057d551db55a716c6eb653d8195310dc7aaad67419b063`，
+    5 个相机键）与 `cam-authored-2.vmd`（2 个相机键）**不是同一套相机动作**（用户在不同场景导的），
+    所以两份之间**不做任何按键位对齐的比较**。
+  - 还没有实物：MMD 产的**非默认且非回文**的相机曲线。所以组内字节序没有"MMD 文件级"的判别证据 ——
+    它靠 A 的两条。这一点在用例里也写着，不许当成已验证。
+
+  **修了什么**：
+  - 写侧 `src/io/vmd_file.cpp::put_camera_interpolation`：`(x1, y1, x2, y2)` -> `(x1, x2, y1, y2)`（只动相机路径；
+    骨骼的 64 字节滑窗块**一字未动**）。
+  - 读侧 `src/io/vmd_reader.cpp` 的相机键解包：nanoem 是按「列」读那 24 字节的（不能直接用），所以和骨键一样
+    按偏移重走原始字节（相机键定长 61 字节），再按 (x1, x2, y1, y2) 解成 (x1,y1,x2,y2)；同帧重复的相机键记一次缺块
+    并**明确告警** `vmd.camera_interpolation_block_not_found`（绝不假装）。读写两侧现在互为逆。
+  - `src/io/README.md`「相机键的插值（24 字节）」一节按上面改写（组内字节序 + 读侧为什么不能直接用 nanoem）。
+
+  **黄金字节（外部消费者，不是我们自己的期望值）**：
+  - 默认（线性）曲线 ⇒ 每组 `14 6b 14 6b`（6 组 24 字节全等），来自 `cam-authored.vmd`（真实 MMD v9.32，
+    5 键 × 6 组全是这 4 字节）；
+  - X 取反 S `(x1,y1,x2,y2)=(0,127,127,0)` ⇒ `00 7f 7f 00`，其余 5 组保持默认，来自 `cam-authored-2.vmd`（同上，回文限制见 C）；
+  - 有判别力的非回文值（mmd_tools 的打包规则，不是某份 MMD 文件）：语义 (10,30,120,100) ⇒ `0a 78 1e 64`
+    （写反会得到 `0a 1e 78 64`）。
+
+  **锚点用例**：`tests/test_24_camera_interp_byte_order.py`（8 个用例）
+  - 三种状态都实测过：**改前红** `AssertionError: '14 14 6b 6b' != '14 6b 14 6b'`（整个 24 字节版：
+    `14 14 6b 6b ...` vs `14 6b 14 6b ...`）；**改后绿**；用例里还带一条**判别力自检**（旧顺序必然被拒）。
+  - 读写互为逆由 `src/io/selftest/io_selftest.cpp` 的往返段钉：写 VMD -> `load_motion_file` 读回 ->
+    帧/距离/FOV/投影/look_at/angle + 6 条曲线逐字段相同（`mmdm_io_selftest.exe` 111 OK / 0 FAIL）；
+    该 python 用例会把这个二进制一起跑掉。
+  - 相机插值曲线目前**没有 CLI 出口**（`inspect` 的 camera_keyframes 不打印插值），所以往返只能钉在 io 自检里。
+  - 骨骼曲线用例全绿：`tests/test_io_vmd_curve_semantics.py`（5/5）、`tests/test_io_docs_pins.py`（6/6）。
+
+  **这条与「模型动作不该带相机帧」是两件独立的事**：后者是**约定**问题（MMD 的相机动作与模型动作本来就分开，
+  plan §21.5 已由用户裁决，样机层面由另一票处理）；本票修的是**格式错误** —— 既然写了相机键，24 字节块的
+  组内字节序就必须是 (x1, x2, y1, y2)。本票**不动**样机生成器、**不改**任何既有样机的字节。
+
+  **⚠️ 留给 tech lead 的一条（本票没有越界处理）**：`tests/test_02_fixtures.py::test_committed_assets_match_the_current_code`
+  现在红灯，因为 9 份 `assets/fixtures/*.vmd`（7 份样机 + `ik-toggle-on/off.vmd`）里嵌着相机段。逐字节核对过：
+  每份**只差 32 个字节**，全部落在相机 24 字节块内（`14 14 6b 6b` -> `14 6b 14 6b`、距离通道
+  `0c 2c 58 64` -> `0c 58 2c 64`），PMX 一个字节没变，`manifest.json` 因 sha256 而变化（532 字节）。
+  修复方向是「重新生成样机 + 更新 manifest」（`mmdm generate_fixtures --output-dir assets/fixtures`），
+  但那些 sha256 被 manifest 与已入库 provenance 钉着，属于 tech lead 的决策（可能与 §21.5 行动 1
+  「样机不再写相机帧」一起做更省事：那一步同样要重造这批文件）。本票**没有**碰它们。
