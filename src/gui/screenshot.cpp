@@ -182,11 +182,14 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
     }
     const QByteArray sha256 = QCryptographicHash::hash(on_disk, QCryptographicHash::Sha256).toHex();
     const ColorStats colors = count_colors(image);
+    // 字体目录：offscreen 插件没有自己的字体库（Qt 6.11 不带字体），没有提示时文字全是豆腐块。
+    // 这一格只是**如实回显**调用者给 Qt 的那个提示（原样，不改分隔符），人看图时不用猜。
+    const QString fontdir = qEnvironmentVariable("QT_QPA_FONTDIR");
 
     outcome.ok = true;
     outcome.line =
         QString::fromUtf8("[OK] gui screenshot: path=%1 size=%2 requested=%3 bytes=%4 sha256=%5 "
-                          "colors=%6 nonblank=%7 scaled=%8 platform=%9")
+                          "colors=%6 nonblank=%7 scaled=%8 platform=%9 fontdir=%10")
             .arg(display, size_text(image.width(), image.height()),
                  size_text(request.width, request.height))
             .arg(static_cast<qulonglong>(on_disk.size()))
@@ -194,7 +197,8 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
             .arg(colors.colors)
             .arg(colors.nonblank ? QString::fromUtf8("true") : QString::fromUtf8("false"))
             .arg(scaled ? 1 : 0)
-            .arg(QGuiApplication::platformName());
+            .arg(QGuiApplication::platformName())
+            .arg(fontdir.isEmpty() ? QString::fromUtf8("none") : fontdir);
     return outcome;
 }
 

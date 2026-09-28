@@ -70,7 +70,7 @@
 | `src/gui/screenshot.{h,cpp}`（新） | `grab()` 主窗口 → **内存里**编 PNG → `QSaveFile` 原子落盘（要么整份都在，要么一份都不留）→ **从盘上读回来**算字节数 / sha256 / 颜色数 → 一行可核对报告 |
 | `src/gui/main.cpp` | `--screenshot <path.png> [--screenshot-size WxH]`（默认 **1280x800**，写进 `--help`）；建**与 `--smoke-test` 同一棵**控件树（同一个 `MainWindow`，清单只有 `shell.cpp` 的 `key_widgets()`） |
 | `tools/gui_screenshot.bat`（新） | 默认 offscreen（调用者设过 `QT_QPA_PLATFORM` 就不覆盖 ⇒ 真窗口**同一份实现**）、按 `$MMDM_QT_ROOT` → `<树>\.dsh\qt\...` → `<主检出>\.dsh\qt\...` 找 Qt 并把 `bin` 前置到 `PATH`、默认产物 `build\screenshots\mmdm_gui.png`、**rc 原样透传** |
-| `tests/test_28_gui_screenshot.py`（新，16 条） | 只钉**接口**：rc / PNG 魔数 / **IHDR 宽高 == 请求尺寸** / sha256 与字节数与盘上那份一致 / 弱判据只钉定义 |
+| `tests/test_28_gui_screenshot.py`（新，19 条） | 只钉**接口**：rc / PNG 魔数 / **IHDR 宽高 == 请求尺寸** / sha256 与字节数与盘上那份一致 / 弱判据只钉定义 / **报告字段 schema**（`requested=` `scaled=` `fontdir=` 必须在）/ 相对路径按 cwd 解析（后三条是 tech lead 裁决补的，见 §11） |
 | `docs/build/qt-gui.md` §12（追加） | 怎么跑 / 产物落哪 / 两条平台路 / 失败语义 / 反证 / 「这不是验收，验收是无头冒烟」 |
 
 流程：`resize(请求尺寸)` → `show()` → 抽干事件队列（布局落定，报告里印抽了几轮）→
@@ -161,7 +161,7 @@ Ran 1 test in 1.012s
 FAILED (failures=1)
 ```
 
-**② 还原**（⚠️ Windows 的 `CopyFile` / `cp@@ 会让"复制回去"不触发重链 ⇒ **必须 `touch`**）：
+**② 还原**（⚠️ Windows 的 `CopyFile` / `cp` 会让"复制回去"不触发重链 ⇒ **必须 `touch`**）：
 
 ```
 $ cp build/test-tmp/t28-patch/screenshot.cpp.orig src/gui/screenshot.cpp && touch src/gui/screenshot.cpp
@@ -215,7 +215,8 @@ OK
 [OK] tests
 ```
 
-本票自己那 16 条单独跑：`Ran 16 … OK … [SKIP-CENSUS] 0 条`；
+本票自己那 19 条单独跑：`Ran 19 … OK … [SKIP-CENSUS] 0 条`；
+**按裁决补完 §11 的三处之后**再全量一次：`Ran 786 tests in 225.285s / OK / [SKIP-CENSUS] 0 条`；
 票 22 的 census（`test_directory_census_forces_a_decision`）在合并后是 **ok**（见下）。
 
 **合 master 之前那条 census 红是"基线陈旧"，不是本票的**（我做了源码级实验，结论与 tech lead 一致）：
@@ -243,11 +244,12 @@ OK
   失败（把 PNG 插件拿掉）/ 产物读回来大小不一致。它们的作用是"失败时不留半成品"，不是本票的判据。
 * **真窗口那条路没有进自动化测试**（只在验收里手工跑）：CI / 无桌面机器上它会变成假依赖 ⇒ 测试一律强制
   `offscreen`。这是有意的取舍，请知悉。
-* `QT_QPA_FONTDIR` 那个回退**没有**自动化断言（只有上面那组"指 / 不指"的实测对比）。
+* `QT_QPA_FONTDIR` 那个回退：**已按裁决补上**（报告里的 `fontdir=` 字段 + 它自己的用例，见 §11 第 2 条）。
+  仍然**不**断言"颜色数变多" —— 那依赖机器，钉它会假红。
 * 请求尺寸**小于窗口最小宽度**时画面是被**缩过**的（本机最小宽 517：请求 320x240 得到 `window=517x240`、
   `scaled=1`）。契约（PNG 尺寸 == 请求）成立、报告如实写了 `scaled`，但"看起来对"的忠实度不如
   1:1。要不要改成"请求过小就响亮失败"，我倾向保留现状（**请裁决**）。
-* 相对路径的 `--screenshot` 按进程 cwd 解析（文档写了），测试全用绝对路径 ⇒ 这条没钉。
+* 相对路径的 `--screenshot` 按进程 cwd 解析：**已按裁决补上**（见 §11 第 3 条）。
 * 没有在第二台机器上跑过；offscreen 的像素在别的字体 / 主题下会不一样（这正是本票不做金值比对的原因）。
 
 ### 10) 三个实测坑（记账，免得下一个人再踩）
@@ -256,7 +258,67 @@ OK
    后面的行**泄漏到顶层**。实测：`tools\gui_screenshot.bat` 的 `mmdm_gui.exe not found` 提示块里
    有一句带括号的提示 ⇒ 那句之后的 `exit /b 1` 变成无条件执行 ⇒ exe 明明在却 rc=1、而且两条提示一行都没打。
    修法：块内提示文本不用圆括号。
-2. **复制回去不触发重链**（Windows `CopyFile` 保 mtime；`cp@@ 某些顺序也一样）⇒ 源码级反证必须
+2. **复制回去不触发重链**（Windows `CopyFile` 保 mtime；`cp` 某些顺序也一样）⇒ 源码级反证必须
    `cp` + **`touch`** + 重建（见 §5 ②），否则测的是旧二进制。
 3. **offscreen 的字体**（见 §8 第 1 条）：不设 `QT_QPA_FONTDIR` 时"布局对、文字全是方块"，很容易被
    误读成"控件树没建好"。
+
+### 11) 裁决落地（tech lead：维持"缩回请求尺寸 + scaled=1"，但补三处小东西）
+
+裁决原文的要点：截图是**给人看**的，拿一张 320x240 的缩略图是合法请求 ⇒ 不为它报错；
+关键是**不许默默和请求不一样** —— 报告里 `size=` 与 `requested=`/`scaled=` 都在，人一眼能看出被缩过，
+**"如实报告偏离"就是这个契约的正确形状**。
+
+**(1) 报告字段 schema 钉住（钉字段，不钉值）** —— 新用例
+`test_the_report_line_keeps_the_deviation_fields_verbatim`：那一行必须同时带
+`path= size= requested= bytes= sha256= colors= nonblank= scaled= platform= fontdir=`。
+**值不钉**（窗口最小尺寸依赖字体度量：本机实测 517，换个字体就变 ⇒ 钉值就是跨机假红）。
+
+反证（**源码级**：把报告里的 `scaled=%8` 与 `.arg(scaled ? 1 : 0)` 删掉 = 变成**默默缩放**）⇒ 重建 ⇒
+
+```
+FAIL: test_the_report_line_keeps_the_deviation_fields_verbatim (...)
+AssertionError: 'scaled=' not found in '[OK] gui screenshot: path=…\schema-320x240.png size=320x240
+requested=320x240 bytes=6940 sha256=cf0ebd10ada5… colors=299 nonblank=true platform=offscreen fontdir=none'
+: 报告那一行缺字段 'scaled='（schema 固定；删掉它 = 默默把偏离藏起来）：
+Ran 1 test in 0.986s
+FAILED (failures=1)
+```
+
+还原（`cp` + **`touch`** + 重建；`sha256sum src/gui/screenshot.cpp` 回到
+`9657984b884e9bf4be5e2a84a8ed78de5e1b1e484bf35c3dbe54a2d70c4b51ab`）⇒ 转绿：
+
+```
+test_the_report_line_keeps_the_deviation_fields_verbatim (...) ... ok
+Ran 1 test in 1.043s
+OK
+```
+
+**(2) 报告里加 `fontdir=<路径|none>`**（**如实回显**调用者给 Qt 的提示，原样不改分隔符）：
+
+```
+$ ./build/mmdm_gui.exe --screenshot … --screenshot-size 640x480                  # 没设 → none
+[OK] gui screenshot: path=…\schema-demo-640x480.png size=640x480 requested=640x480 bytes=4269 sha256=01710112d832… colors=102 nonblank=true scaled=0 platform=offscreen fontdir=none
+
+$ QT_QPA_FONTDIR=C:/Windows/Fonts ./build/mmdm_gui.exe --screenshot … --screenshot-size 640x480
+[OK] gui screenshot: path=…\schema-demo-fontdir-640x480.png size=640x480 requested=640x480 bytes=27011 sha256=b449d08398de… colors=282 nonblank=true scaled=0 platform=offscreen fontdir=C:/Windows/Fonts
+
+$ cmd //c "tools\gui_screenshot.bat"                                            # bat 的默认路
+[INFO] QT_QPA_FONTDIR=C:\WINDOWS\Fonts
+[OK] gui screenshot: path=…\mmdm_gui.png size=1280x800 requested=1280x800 bytes=… colors=279 nonblank=true scaled=0 platform=offscreen fontdir=C:\WINDOWS\Fonts
+```
+
+用例：`test_the_report_says_which_font_directory_it_was_given`（没给 ⇒ `none`；给了 ⇒ 原样写出来）。
+注意这两行的对比（4269 B/102 色 vs 27011 B/282 色）就是"豆腐块 vs 可读" —— 但**没有**断言它（依赖机器）。
+
+**(3) 相对路径按进程 cwd 解析**（文档承诺 ⇒ 现在也钉了）：
+
+```
+$ cd build/test-tmp/t28-proof/rel-cwd && <exe> --screenshot rel.png --screenshot-size 320x240
+[OK] gui screenshot: path=D:\Koracan\source\cpp\mikumikudream\.dsh\wt\t28\build\test-tmp\t28-proof\rel-cwd\rel.png size=320x240 requested=320x240 bytes=6940 sha256=cf0ebd10ada5… colors=299 nonblank=true scaled=1 platform=offscreen fontdir=none
+$ ls -la rel.png   →   -rw-r--r-- … 6940 … rel.png
+```
+
+用例：`test_a_relative_path_resolves_against_the_working_directory`（产物落在 cwd 下 / 报告里是绝对路径且就是它 / `sha256` 与那份文件一致）。
+
+**补完后的全量**：`Ran 786 tests in 225.285s / OK / [SKIP-CENSUS] 0 条`（本票 19 条）。

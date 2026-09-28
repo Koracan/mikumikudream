@@ -342,13 +342,22 @@ build\mmdm_gui.exe --screenshot build\screenshots\shell.png --screenshot-size 12
 ### 12.3 报告那一行（可核对）
 
 ```
-[OK] gui screenshot: path=<绝对路径> size=1280x800 requested=1280x800 bytes=33378 sha256=335e52ef… colors=279 nonblank=true scaled=0 platform=offscreen
+[OK] gui screenshot: path=<绝对路径> size=1280x800 requested=1280x800 bytes=33378 sha256=335e52ef… colors=279 nonblank=true scaled=0 platform=offscreen fontdir=none
 ```
+
+**字段 schema 固定**（键名与顺序）：`path= size= requested= bytes= sha256= colors= nonblank= scaled=
+platform= fontdir=`。测试钉的是**schema**（`requested=` / `scaled=` / `fontdir=` 必须在），
+**不是值** —— 钉值会假红（窗口最小尺寸依赖字体度量，本机实测 517，换字体就变）。
 
 * `bytes` / `sha256` 是**从盘上读回来**算的 —— 报告里的值就是文件的值（测试独立复核）。
 * `colors` / `nonblank`（= 不同颜色数 > 1）是**弱**判据：只回答"是不是一片纯色"，别拿它当验收。
 * `scaled=1` 表示 `grab()` 给的像素尺寸 ≠ 请求尺寸（高 DPI 的真窗口 / 请求比窗口最小尺寸还小），
   实现把它缩回请求尺寸 —— 缩的是我们自己刚画出来的画面，仍然不是金值比对。
+  **"被缩过"这件事不许默默发生**：`size=` 与 `requested=` 两个数都在同一行里，谁删掉 `requested=` /
+  `scaled=` 谁就红（那条 schema 断言有会失败的路）。
+* `fontdir=` 是**如实回显**调用者给 Qt 的字体目录提示（没给就写 `none`）。它回答的是
+  "画面里的文字为什么是豆腐块" —— offscreen 插件没有自己的字体库（§12.2）。
+* 相对 `--screenshot` 按**进程 cwd** 解析（报告里印的仍然是绝对路径）。
 
 ### 12.4 `tools\gui_screenshot.bat`
 
@@ -365,8 +374,10 @@ build\mmdm_gui.exe --screenshot build\screenshots\shell.png --screenshot-size 12
 * rc=0；文件在；**PNG 魔数 + IHDR 宽高 == 请求尺寸**（stdlib `struct` 读，不引第三方库）；
   报告里的 sha256 / 字节数与盘上那份逐字节一致；报告里的路径是绝对路径且就是落盘那个；
 * 颜色数只钉**定义自洽**（`nonblank == (colors > 1)`），**不**钉数字；
+* 报告那一行的**字段 schema**（`requested=` / `scaled=` / `fontdir=` 必须在）与
+  "相对路径按 cwd 解析"也钉住；
 * 反证（会失败的路）：不可写路径 / 目标是目录 / `0x0` 等非法尺寸 / 与别的模式混用 /
-  bat 的 rc 透传 / bat 遇到错的 `$MMDM_QT_ROOT`。
+  bat 的 rc 透传 / bat 遇到错的 `$MMDM_QT_ROOT` / **删掉报告里的 `scaled=`（= 默默缩放）**。
 * **不比对像素、不存基线 PNG、不把截图接进 `tools\test.bat` 的判定。**
 
 ### 12.6 反证：照着做就能看见红

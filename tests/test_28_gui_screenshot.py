@@ -11,6 +11,10 @@
     读，不引第三方库）/ 报告里的 sha256 与字节数和**盘上那份**逐字节一致；
   * 颜色数与 nonblank 只钉"定义自洽"（nonblank == (colors > 1)）—— 它是**弱**判据。
     「看起来对不对」由**人看图**判断；GUI 的**验收**是票 13 的 --smoke-test。
+  * 报告那一行的**字段 schema**（钉字段，不钉值）也钉住：`requested=` 与 `scaled=` 必须永远都在 ——
+    谁删掉「偏离被说出来」的那半句（= 变成**默默缩放**），那条断言就红（原始输出见票面 Comments）；
+  * `fontdir=` 是**如实回显**（没给就是 `none`）—— 人看到豆腐块时的第一个问题；
+  * 相对 `--screenshot` 按**进程 cwd** 解析（文档承诺）也钉住。
 
 跳过与红的分界（docs/agents/test-disciplines.md §2）：
   * build/mmdm_gui.exe 不在（干净克隆 / 没装 Qt）⇒ **skip**：理由里给出缺哪个具体文件、
@@ -56,14 +60,16 @@ FETCH_QT = 'cmd //c "tools\\fetch_qt.bat"'
 BUILD_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && cmd //c "tools\\build.bat"'
 TEST_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && cmd //c "tools\\test.bat"'
 
-# 成功那行的形状（src/gui/screenshot.h 的契约）：
-#   [OK] gui screenshot: path=... size=WxH requested=WxH bytes=N sha256=<64hex> colors=C
-#       nonblank=true|false scaled=0|1 platform=<name>
+# 成功那行的**字段 schema**（src/gui/screenshot.h 的契约；键名与顺序都固定）：
+#   [OK] gui screenshot: path=<绝对路径> size=WxH requested=WxH bytes=N sha256=<64hex> colors=C
+#       nonblank=true|false scaled=0|1 platform=<name> fontdir=<字体目录|none>
+# `requested=` 与 `scaled=` 是「**偏离永远被说出来**」的那两个字段：谁删掉它，这里就 red。
+# `fontdir=` 必须放最后：字体目录路径里可以有空格（`C:\Program Files\...`），所以它吃到行尾。
 SHOT_LINE = re.compile(
     r"^\[OK\] gui screenshot: path=(?P<path>.+?) size=(?P<width>\d+)x(?P<height>\d+) "
     r"requested=(?P<req_w>\d+)x(?P<req_h>\d+) bytes=(?P<bytes>\d+) sha256=(?P<sha256>[0-9a-f]{64}) "
     r"colors=(?P<colors>\d+) nonblank=(?P<nonblank>true|false) scaled=(?P<scaled>[01]) "
-    r"platform=(?P<platform>\S+)$")
+    r"platform=(?P<platform>\S+) fontdir=(?P<fontdir>.+)$")
 KEY_WIDGETS = re.compile(r"key widgets=(\d+)/(\d+)")
 
 
@@ -216,16 +222,17 @@ def _subprocess_env(**overrides):
 
 
 def run_gui(*argv, **kwargs):
-    """跑一次 mmdm_gui（默认强制 offscreen：无头、可复现）。"""
+    """跑一次 mmdm_gui（默认强制 offscreen：无头、可复现；cwd 默认树根 —— 相对路径那条用例要换 cwd）。"""
     overrides = kwargs.pop("env", {})
     timeout = kwargs.pop("timeout", 300)
+    cwd = kwargs.pop("cwd", ROOT)
     if kwargs:
         raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
     merged = {"QT_QPA_PLATFORM": "offscreen"}
     merged.update(overrides)
     env = _subprocess_env(**merged)
     return subprocess.run([gui_environment().exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=cwd)
 
 
 def run_bat(*argv, **kwargs):
@@ -381,6 +388,75 @@ class ScreenshotInterfaceTest(unittest.TestCase):
         self.assertIn("gui smoke", proc.stdout,
                       "截图前必须先跑一遍外壳冒烟（树都没建好时截图没有意义）：\n%s" % blob)
 
+    def test_the_report_line_keeps_the_deviation_fields_verbatim(self):
+        """★ schema 钉（钉**字段**，不钉值）★ 报告那一行必须**永远**同时带 `requested=` 与 `scaled=`：
+        「被缩过」这件事不许只留在实现里。谁删掉那半句（= 变成**默默缩放**），这条**必须红**
+        （源码级反证的原始输出见票面 Comments）。**值**不钉：窗口最小尺寸依赖字体度量
+        （本机实测 517，换个字体就变），钉值就是跨机假红。"""
+        out = _p("schema-320x240.png")
+        _rm(out)
+        proc = run_gui("--screenshot", out, "--screenshot-size", "320x240")
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 0, blob)
+        line = next((candidate.strip() for candidate in (proc.stdout or "").splitlines()
+                     if candidate.strip().startswith("[OK] gui screenshot:")), None)
+        self.assertIsNotNone(line, "没有那行 [OK] gui screenshot: …：\n%s" % blob)
+        for key in ("path=", "size=", "requested=", "bytes=", "sha256=", "colors=", "nonblank=",
+                    "scaled=", "platform=", "fontdir="):
+            self.assertIn(key, line,
+                          "报告那一行缺字段 %r（schema 固定；删掉它 = 默默把偏离藏起来）：\n%s"
+                          % (key, line))
+        fields = shot_line_of(proc)          # 顺序也钉住：解析得出来才算 schema 没漂
+        self.assertIn(fields["scaled"], ("0", "1"))
+        self.assertEqual((int(fields["width"]), int(fields["height"])),
+                         (int(fields["req_w"]), int(fields["req_h"])))
+        self.assertTrue(fields["fontdir"])
+
+    def test_the_report_says_which_font_directory_it_was_given(self):
+        """`fontdir=` 是**如实回显**（不是猜）：没给就写 `none`，给了就原样写出那个路径 ——
+        offscreen 插件没有自己的字体库（Qt 6.11 不带字体），人看到豆腐块时第一个问题就是它
+        （见 docs/build/qt-gui.md §12.2）。"""
+        out = _p("fontdir-none-320x240.png")
+        _rm(out)
+        proc = run_gui("--screenshot", out, "--screenshot-size", "320x240",
+                       env={"QT_QPA_FONTDIR": None})
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        self.assertEqual(shot_line_of(proc)["fontdir"], "none",
+                         "没有字体目录提示时必须写 none（不许装作找到了）：\n%s" % text_of(proc))
+
+        given = _p("fonts-dir")              # 这一格是回显，不与"Qt 是否真的用它"绑定
+        os.makedirs(given, exist_ok=True)
+        out2 = _p("fontdir-given-320x240.png")
+        _rm(out2)
+        proc2 = run_gui("--screenshot", out2, "--screenshot-size", "320x240",
+                        env={"QT_QPA_FONTDIR": given})
+        blob2 = text_of(proc2)
+        self.assertEqual(proc2.returncode, 0, blob2)
+        self.assertEqual(os.path.normcase(os.path.normpath(shot_line_of(proc2)["fontdir"])),
+                         os.path.normcase(os.path.normpath(given)),
+                         "给了字体目录就要原样写出来：\n%s" % blob2)
+
+    def test_a_relative_path_resolves_against_the_working_directory(self):
+        """文档承诺：相对 `--screenshot` 按**进程 cwd** 解析。三条断言：产物落在 cwd 下、
+        报告里的 `path=` 是绝对路径且就是它、`sha256` 与那份文件一致。"""
+        workdir = _p("relative-cwd")
+        os.makedirs(workdir, exist_ok=True)
+        relative = "relative-product.png"
+        product = os.path.join(workdir, relative)
+        _rm(product)
+        proc = run_gui("--screenshot", relative, "--screenshot-size", "320x240", cwd=workdir)
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 0, blob)
+        self.assertTrue(os.path.isfile(product),
+                        "相对路径必须按 cwd 解析：期望 %s，那里什么都没有：\n%s" % (product, blob))
+        fields = shot_line_of(proc)
+        self.assertTrue(os.path.isabs(fields["path"]),
+                        "报告里必须是绝对路径：%r" % fields["path"])
+        self.assertEqual(os.path.normcase(os.path.normpath(fields["path"])),
+                         os.path.normcase(os.path.normpath(product)),
+                         "报告里的绝对路径不是 cwd 下那份：%r vs %r" % (fields["path"], product))
+        self.assertEqual(fields["sha256"], sha256_of(product), blob)
+
 
 # ---------------------------------------------------------------- ② 反证 A/B：失败要响亮
 class ScreenshotFailurePathsTest(unittest.TestCase):
@@ -460,7 +536,8 @@ class HelpAndDocPinsTest(unittest.TestCase):
             doc = handle.read()
         for needle in ("--screenshot", "--screenshot-size", "gui_screenshot.bat",
                        "build\\screenshots", "1280x800", "这不是验收", "无头冒烟",
-                       "QT_QPA_PLATFORM", "offscreen", "windows"):
+                       "QT_QPA_PLATFORM", "offscreen", "windows", "fontdir", "requested=",
+                       "scaled="):
             self.assertIn(needle, doc, "docs/build/qt-gui.md 的截图那节缺 %r" % needle)
         self.assertIn("不做", doc, "要写清**不做**像素金值比对")
         self.assertIn("基线 PNG", doc, "要写清不往仓库放基线 PNG")

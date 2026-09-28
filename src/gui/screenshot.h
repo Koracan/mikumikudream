@@ -39,8 +39,15 @@ struct ScreenshotRequest {
 };
 
 // 一次截图的结果。
-//   ok=true  -> line 是**一行可核对**的信息（绝对路径 / PNG 宽高 / 字节数 / 文件 sha256 /
-//               不同颜色数 / nonblank / 是否缩过 / 平台），调用方原样打出来即可；
+//   ok=true  -> line 是**一行可核对**的信息，**字段 schema 固定**（键名与顺序都固定）：
+//                 path=<绝对路径> size=WxH requested=WxH bytes=<N> sha256=<64hex>
+//                 colors=<C> nonblank=<true|false> scaled=<0|1> platform=<name>
+//                 fontdir=<字体目录|none>
+//               其中 requested= 与 scaled= 是「**偏离永远被说出来**」的那两个字段：谁把它们
+//               删掉（= 变成默默缩放），tests/test_28_gui_screenshot.py 里那条 schema 断言就红。
+//               fontdir= 回答的是"它到底有没有被指到字体目录"（offscreen 插件没有自己的字体库，
+//               没有这个提示时画面文字全是豆腐块；见 docs/build/qt-gui.md §12.2）。
+//               调用方原样打出来即可；
 //   ok=false -> failure 里**点名**是哪一种失败（尺寸非法 / 写不进去 / 截图失败 / 编码失败…），
 //               调用方据此给 rc=1。
 struct ScreenshotOutcome {
