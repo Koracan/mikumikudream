@@ -244,3 +244,71 @@ motion_sampler_key_order_test.exe        图=5  登记(现状)=5  ok    登记(�
   提示文字（`mmdm_viewport_hint` / `mmdm_timeline_hint`）**不在**关键控件清单里（它们不是骨架的契约）。
 * 票 12 那行 printf 的 **C4477 警告（qsizetype 当 %d 用）保留原样**：它在基线就存在，改它就是改别人的行；
   本票新写的 printf 都做了 `static_cast<int>`，所以构建警告数**没有增加**（仍是 1 条）。
+
+### 8 skip 与红的分界：现场（票面第 3 条最容易做错的地方）
+
+**skip 的现场**：把本模块拷到一棵"没有 `build/mmdm_gui.exe`"的树里跑（`build/logs/skipdemo/`，
+就是干净克隆 / 没装 Qt 机器的形态）——**每条用例各自 skip 一次**，8 条**理由完全一样**且都带全：
+
+```
+test_smoke_is_green_and_names_every_key_widget (...) ... skipped '缺 D:\Koracan\…\skipdemo\build\mmdm_gui.exe（或它运行所需的 <Qt>/bin）：GUI 目标只在 MMDM_QT_ROOT 通过 tools/verify_qt.py 的钉死校验并被构建过之后才存在 —— 干净克隆 / 没装 Qt 的机器上它本来就不该在。
+     <树根>/build/mmdm_gui.exe 的候选路径（按顺序找）：
+       1) D:\…\skipdemo\build\mmdm_gui.exe -> 不存在（<树根>/build/mmdm_gui.exe（tools\build.bat 的产物））
+     <Qt 安装根> 的候选路径（按顺序找）：
+       1) D:\…\skipdemo\.dsh\qt\6.11.2\msvc2022_64 -> 不存在（<树根>/.dsh/qt/6.11.2/msvc2022_64（docs/build/qt-gui.md §1 的安装位置））
+       2) D:\Koracan\…\mikumikudream\.dsh\qt\6.11.2\msvc2022_64 -> 存在（<主检出>/.dsh/qt/6.11.2/msvc2022_64（git worktree 与主检出共享 .dsh））
+     怎么补：
+       1) cmd //c "tools\fetch_qt.bat"        （装钉死的 Qt 6.11.2 / win64_msvc2022_64；<repo>\.dsh 已 gitignore，不进 git）
+       2) set MMDM_QT_ROOT=<Qt 安装根> && cmd //c "tools\build.bat"
+       3) set MMDM_QT_ROOT=<Qt 安装根> && cmd //c "tools\test.bat"'
+…
+Ran 8 tests … OK (skipped=8)
+```
+
+（形态取舍：8 条各自 skip 一次、理由逐字重复，而不是"1 条 skip + 7 条静默返回" —— 后者会让 7 条用例
+在环境缺失时**看起来是绿的**，正是纪律第 2 条要防的事。如果你嫌日志长，可以把 8 条收成 1 条 + `subTest`，
+那是一句改动。本机（Qt 在）实测 **8 条全跑、0 条 skip**。）
+
+**红的两条现场**（`$MMDM_GUI_EXE` / `$MMDM_QT_ROOT` **显式指定却指空**）：
+
+```
+$ MMDM_GUI_EXE=D:/no/such/mmdm_gui.exe <python> tests/test_13_gui_shell.py
+AssertionError: $MMDM_GUI_EXE 显式指定了，但它不是一个文件：D:/no/such/mmdm_gui.exe
+**显式指定却指空 = 红**（不是 skip）：要嘛改成真的路径，要嘛 unset 它。
+     build/mmdm_gui.exe 的候选路径（按顺序找）：
+       1) D:/no/such/mmdm_gui.exe -> 不存在（$MMDM_GUI_EXE（显式指定））
+       2) D:\Koracan\…\t13\build\mmdm_gui.exe -> 存在（<树根>/build/mmdm_gui.exe（tools\build.bat 的产物））
+Ran 8 tests … FAILED (failures=8)     # 退出码 1
+
+$ MMDM_QT_ROOT=D:/no/such/qt <python> tests/test_13_gui_shell.py
+AssertionError: $MMDM_QT_ROOT 显式指定了，但它下面没有 bin/：D:/no/such/qt
+**显式指定却指空 = 红**（不是 skip）：换机器时路径写错必须当场看得见。
+     <Qt 安装根> 的候选路径（按顺序找）：
+       1) D:/no/such/qt -> 不存在（$MMDM_QT_ROOT（显式指定））
+       2) D:\…\t13\.dsh\qt\6.11.2\msvc2022_64 -> 不存在（<树根>/.dsh/qt/…）
+       3) D:\Koracan\…\mikumikudream\.dsh\qt\6.11.2\msvc2022_64 -> 存在（<主检出>/.dsh/qt/…）
+Ran 8 tests … FAILED (failures=8)
+```
+
+顺带验一次文档里写的那条命令行形状（`--` 之后的参数进脚本的 `sys.argv`）：
+
+```
+$ build\mmdm_gui.exe --python …/args.py -- alpha beta
+[INFO] gui shell 无头建起（13 个关键控件按 objectName 全在）；下面跑脚本：…
+[INFO] embedded CPython 3.14.6 … (home=C:/Users/korac/AppData/Local/Programs/Python/Python314)
+ARGV ['alpha', 'beta']
+RC=0
+```
+
+**最终全量（带 Qt 的测试入口，committed HEAD 上重跑一次）**：
+
+```
+$ set MMDM_QT_ROOT=D:\Koracan\source\cpp\mikumikudream\.dsh\qt\6.11.2\msvc2022_64
+$ cmd //c "tools\test.bat"
+…
+Ran 737 tests in 196.671s
+FAILED (failures=1)          <- 就是 §6 那条 census
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[FAIL] 737 个用例，1 个失败/出错
+```
