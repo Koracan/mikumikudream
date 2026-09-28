@@ -6,6 +6,7 @@
 // 这里**只读注册表**，绝不 execute 任何算子 —— help 不许有副作用。
 #include "cli/embedded_python.h"
 #include "operators/registry.h"
+#include "report/flag_scope.h"
 
 #include <algorithm>
 #include <iostream>
@@ -133,6 +134,17 @@ int run_operator(const std::string& name, const mmdm::Params& params) {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, problem) << "\n";
         return 2;
     }
+    // 票 23：操作子无法履行的 flag 不许静默忽略（实测事故：report --verify <m> --h1-mode replay 的
+    // rc=0 被读成"H1 replay PASS"，其实 --h1-mode 被丢弃、H1 根本没算）。report 有 5 个互斥的参数模式，
+    // 在某个模式下没有意义的 flag 一律在这里拦下 -> **rc=2** + 一行点名信息（rc 的语义是判定结果，
+    // 不是"跑完了"）。表与算子自己用的是同一份实现（src/report/flag_scope.cpp），不存在两份会漂的清单；
+    // 算子内部也调它，覆盖 Python 的 execute_operator 等非 CLI 入口。
+    if (name == "report") {
+        if (const std::string problem = mmdm::report_flag_scope_error(params); !problem.empty()) {
+            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, problem) << "\n";
+            return 2;
+        }
+    }
     if (!op->execute) {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "operator '" + name + "' has no headless execute()") << "\n";
         return 3;
@@ -182,6 +194,16 @@ int main(int argc, char** argv) {
     }
     const std::string& first = args[0];
     if (first == "--help" || first == "-h" || first == "help") {
+        // 票 23 的同一纪律：--help 之外多出来的参数过去会被**静默丢弃**（"mmdm --help bake junk" 照旧 rc=0）。
+        // 这里直接拒绝 —— 与"未知全局选项"同一处理。
+        if (args.size() > 2) {
+            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
+                                        "unexpected argument after '" + first + " " + args[1] + "': " + args[2] +
+                                            " (--help takes at most one operator name; an extra argument would be "
+                                            "silently ignored, so it is rejected)")
+                      << "\n";
+            return 2;
+        }
         // mmdm --help [<operator>]：给了算子名就只渲染它（只读注册表）。
         if (args.size() >= 2) {
             const mmdm::Operator* op = mmdm::Registry::instance().find(args[1]);
