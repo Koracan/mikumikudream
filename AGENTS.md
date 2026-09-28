@@ -35,7 +35,11 @@ provenance 门、不变量断言）交付时都必须成对给出：
 * 现场在、而这次要用的**具体文件**不在 ⇒ **红**（真值现场）；
   vendor 参考源按"那一份参考源在不在"判 —— 缺一份就为那一份 skip，仍然进 `[SKIP-CENSUS]`。
 
-skip 数只许减不许增（当前基线 **5** 条，全部是 saba harness 不在本机）。
+skip 数只许减不许增（当前基线 **0** 条：本机所有用例都真的跑了）。此前那 5 条全部因为
+**saba oracle harness 不在本机** —— 它的配方与取回脚本现在进了 git（票 26），取回：
+`cmd //c "tools\fetch_saba_harness.bat"`，校验：`<python> tools/verify_saba_harness.py`。
+唯一仍可能 skip 的是**仓库外档** `tests/test_out_of_tree_hutao_oracle.py`（它要第三方模型 hutao.pmx，
+按 ADR-0005 不进仓库），以及还没取回 harness 的机器上那 4 条 saba 交叉验证用例。
 
 ## Agent skills
 
