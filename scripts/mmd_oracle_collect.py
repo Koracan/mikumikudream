@@ -99,6 +99,17 @@ _USAGE = """
   sample             样机名，默认取 output_dir 的最后一段，写进 provenance
   operator           执行人（人工步骤必须留名）
   model_path / motion_path / mmdbridge_version / mmd_version / notes   写进 provenance；能自动填的会覆盖
+                     ★ model_path 与 motion_path 是**必填**（票 01）：两者的 sha256 必须进 provenance；
+                       路径取不到/文件读不了 ⇒ **采集流程报错并停**（不许静默写 null —— 那样
+                       "这份真值是关于哪份字节的"就没有证据了）。
+  physics_reset      ★ **是否做过物理重置**（票 01，机器可读）★ 布尔。语义照 ADR-0009 的渲染路径：
+                       菜单「物理演算」先取消勾选再重新勾上（丢掉旧状态）→ 时间轴设到 StartFrame →
+                       点再生让它真的走一遍 → 再开 AVI 导出。**做过才写 true**；没写/不是布尔
+                       一律记 `false` 并 WARN（"没做过就是 false"，**不许用 null 冒充**：
+                       null 的意思是"没记"，而这条数据必须能回答"帧 0 能不能当初始条件"）。
+  collector_path     可选：显式指定"我这次在跑的是哪一份副本"。采集器的 sha256 由它**自己算自己**
+                     （见下），默认按「配置同目录 -> <base_path>/mmdbridge_scripts/ -> __file__」
+                     的顺序找；一处都找不到就报错（**不许**再从配置里抄一个 collector_sha256）。
   switches           **机器可读**的开关值（清单要求必填；见下面「采集语义」第 4 条）：
                        {"physics_enabled": true|false|null,   「物理演算」菜单开/关
                         "morph_weights":    0|1|...,         形态权重（尤其是 w_morph 0/1）
@@ -122,6 +133,11 @@ _USAGE = """
      配置里没写（或写得不是对象）就三个已知键都记 `null` 并 WARN —— **本脚本绝不自己猜**。
   5. **模型动作文件里不许有相机帧**（用户裁决的 MMD 约定）：模型动作与相机动作是两回事；
      带非空相机段的动作会让 MMD 读不到它**之后**的段（IK 段就在其后，plan §21.4/§21.5）。
+  6. **输入记账是硬要求**（票 01）：provenance 必须回答两件事 ——
+     ① "这份真值是关于哪份字节的"：model_path / motion_path 的 sha256（读不到就报错，不写 null）；
+     ② "采集器是哪一份"：`collector_sha256` **由采集器自己算自己**（算的是它真正在跑的那份副本，
+     路径记进 `collector_path`）。旧版是从配置里抄一个 `collector_sha256`（配置没写就是
+     null）⇒「钉住采集器版本」是空转的：钉的是配置里那句手写字符串，不是代码。
 """
 
 # MMDBridge 用 PyImport_AppendInittab 注册内建模块 mmdbridge（d3d9.cpp:1599），
@@ -166,6 +182,10 @@ import time
 
 MMD_FPS = 30.0
 DEFAULT_CONFIG_FILENAME = "mmd_oracle_collect.config.json"
+# 采集器在 MMD 目录下的**固定文件名**（docs/mmd-oracle-refresh.md 第 1 节让操作者复制成这个名字）：
+# 它是 _collector_identity() 在 MMDBridge 环境里唯一能可靠找到「正在跑的这份副本」的地方
+# （脚本被 exec 到 __main__.__dict__，没有 __file__）。
+COLLECTOR_FILENAME = "mmd_oracle_collect.py"
 # ★ provenance 的形状版本（**只有这一条版本轴**）★
 #   * "/2" = 本脚本现在写的形状：多了 switches（原样抄配置）与 vertex_stream（顶点流相位/首帧事实）；
 #   * "/1" = 12 份**已入库的历史记账**（assets/oracle/**/provenance.json）与合成对照——**不许悄悄升版**，
@@ -267,6 +287,115 @@ def _sha256_file(path):
         return digest.hexdigest()
     except OSError:
         return None
+
+
+def _sha256_required(path, what):
+    """**必须读得到**的文件的 sha256：路径取不到或读不了 ⇒ 抛（采集流程停）。
+
+    为什么不用 _sha256_file()：那个读不了就返回 None，调用处会把 None 写进 provenance ——
+    门槛（tests/oracle_common.py::check_provenance_inputs）从此空转。票 01 的纪律是
+    **缺了就红**，所以这里直接抛：宁可采不到，也不产出一份"不知道是关于哪份字节的"真值。
+    """
+    if not path:
+        raise RuntimeError("%s 没有路径：输入文件哈希写不进 provenance，本次不写任何数据（不许静默省略）"
+                           % what)
+    digest = _sha256_file(path)
+    if not digest:
+        raise RuntimeError("%s 读不了：%s（输入文件哈希是硬要求：文件不存在/读不了 ⇒ 采集流程报错）"
+                           % (what, path))
+    return digest
+
+
+def _input_hashes(config, objects):
+    """provenance 里的 model / motion 输入记账：{索引/名字: {"path": ..., "sha256": ...}}。
+
+    * model：配置里的 `model_path`（只在单实例时用）优先，否则用 `get_object_filename`
+      （MMD 自己知道载入的是哪份 PMX）；**取不到路径就报错**。
+    * motion：`motion_path` **必填**（本次采集用了哪份动作是"这份真值关于哪份字节"的一半）。
+    """
+    declared_model = config.get("model_path")
+    motion_path = config.get("motion_path")
+    if not motion_path:
+        raise RuntimeError("配置里没有 motion_path：输入文件哈希写不进 provenance（不许静默省略）。"
+                           "请把本次采集真正用到的动作文件写进配置；确实没有动作的场景必须由 tech lead"
+                           "先定一个显式约定，别用 null 冒充。")
+    payload = {
+        "model": {},
+        "motion": {"path": str(motion_path), "sha256": _sha256_required(motion_path, "motion_path")},
+    }
+    for index in objects:
+        path = declared_model if (declared_model and len(objects) == 1) else None
+        if not path:
+            try:
+                path = str(get_object_filename(index)) or None
+            except Exception:
+                path = None
+        payload["model"][index] = {"path": path,
+                                   "sha256": _sha256_required(path, "对象 %s 的模型" % index)}
+    return payload
+
+
+def _collector_candidates(base_path, config):
+    """「我这次在跑的是哪一份采集器副本」的候选（按优先级）。
+
+    ★ 为什么不能只靠 __file__：MMDBridge 是把脚本**整份文本** exec 到 `__main__.__dict`
+    （d3d9.cpp:1627-1632），脚本里**没有 __file__、没有 argv**。所以"真正在跑的那份"是
+    <MMD>/mmdbridge_scripts/ 下的副本（docs/mmd-oracle-refresh.md §1 让操作者复制到那里）。
+    __file__ 只在有人用普通解释器直接跑它时才存在，排最后。
+    """
+    found = []
+    explicit = config.get("collector_path")
+    if explicit:
+        found.append(("配置里的 collector_path", os.path.abspath(str(explicit))))
+    found.append(("与配置同目录", os.path.join(os.path.dirname(os.path.abspath(_config_path())),
+                                              COLLECTOR_FILENAME)))
+    found.append(("$base_path/mmdbridge_scripts",
+                  os.path.join(str(base_path), "mmdbridge_scripts", COLLECTOR_FILENAME)))
+    here = globals().get("__file__")
+    if here:
+        found.append(("正在执行的 __file__", os.path.abspath(str(here))))
+    return found
+
+
+def _collector_identity(base_path, config):
+    """**自己算自己**的 sha256 -> (sha256, 算的是哪一份副本, 找过的所有候选)。
+
+    找不到任何一份副本 ⇒ 抛：钉不住采集器版本时**不许**写 provenance（旧版从配置里抄一个
+    可能是 null 的字符串，"看起来 pin 了"）。找过的候选一并给出（换机器时一眼看出该往哪放）。
+    """
+    tried = []
+    for label, path in _collector_candidates(base_path, config):
+        tried.append("%s -> %s" % (label, path))
+        if os.path.isfile(path):
+            digest = _sha256_file(path)
+            if digest:
+                return digest, path, tried
+    raise RuntimeError(
+        "找不到采集器自己的副本，钉不住采集器版本（本次不写任何数据）：\n  " + "\n  ".join(tried) +
+        "\n把 scripts/mmd_oracle_collect.py 复制成 <MMD>/mmdbridge_scripts/%s（docs/mmd-oracle-refresh.md §1），"
+        "或在配置里用 collector_path 显式指定你在跑的那份。" % COLLECTOR_FILENAME)
+
+
+def _physics_reset_from_config(config):
+    """**是否做过物理重置**：返回布尔，**永远不是 null**（票 01 / ADR-0009）。
+
+    语义（docs/mmd-oracle-refresh.md §3.3）：帧 0 的物理状态是**历史量** —— 不先 reset 再播到
+    StartFrame 就导，帧 0 带着上一段的状态（实测：pendulum-free 帧 0 已带 -1721 单位/s）。
+    所以这条必须能回答"帧 0 能不能当初始条件"：没做过就是 `false`，**不许用 null 冒充**。
+    """
+    if "physics_reset" not in config:
+        if not _STATE.get("no_physics_reset_reported"):
+            _STATE["no_physics_reset_reported"] = True
+            _warn("配置里没有 physics_reset：按 false 记（= 本次没做过「reset 物理 -> 播到 StartFrame -> 导」）。"
+                  "那批数据的帧 0 **不能**当初始条件（ADR-0009）；做过就写 \"physics_reset\": true。")
+        return False
+    raw = config.get("physics_reset")
+    if raw is True:
+        return True
+    if raw is not False and not _STATE.get("bad_physics_reset_reported"):
+        _STATE["bad_physics_reset_reported"] = True
+        _warn("配置里的 physics_reset=%r 不是布尔：按 false 记（**不写 null**）。" % (raw,))
+    return False
 
 
 def _detect_mmd_executables(base_path):
@@ -446,22 +575,29 @@ def _append_vertices(frame, output_dir, mode, indices, buffers):
     return len(rows)
 
 
+def _cached_inputs(config, base_path, objects):
+    """每次导出只算一次输入记账（脚本每帧整份重跑；重复哈希 1.27 MB 的模型是白扔的时间）。
+
+    抛错时**一个字节都没写**（调用点在 _begin 之前）—— 缺输入哈希时宁可采不到。
+    """
+    if "input_hashes" not in _STATE:
+        _STATE["input_hashes"] = _input_hashes(config, objects)
+        digest, path, tried = _collector_identity(base_path, config)
+        _STATE["collector_sha256"] = digest
+        _STATE["collector_path"] = path
+        _STATE["collector_candidates"] = tried
+        _log("输入记账：model=%s；motion=%s；采集器 sha256=%s（%s）"
+             % ([entry["sha256"] for _, entry in sorted(_STATE["input_hashes"]["model"].items())],
+                _STATE["input_hashes"]["motion"]["sha256"], digest, path))
+    return _STATE["input_hashes"]
+
+
 def _provenance(config, config_path, base_path, output_dir, objects, bones_by_object,
                 start_frame, end_frame, export_fps, layout, finished_at, samples, vertex_info=None):
-    model_paths = {}
-    for index in objects:
-        path = config.get("model_path") if len(objects) == 1 else None
-        if not path:
-            try:
-                path = str(get_object_filename(index))
-            except Exception:
-                path = None
-        model_paths[index] = {"path": path, "sha256": _sha256_file(path)}
-    configured_model = config.get("model_path")
-    if configured_model and len(objects) == 1:
-        model_paths[objects[0]] = {"path": configured_model,
-                                   "sha256": _sha256_file(configured_model)}
-    motion_path = config.get("motion_path")
+    # ★ 票 01：输入记账是**硬要求**（model/motion 的 sha256；读不到就抛，不写 null）★
+    inputs = _cached_inputs(config, base_path, objects)
+    collector_sha256 = _STATE.get("collector_sha256")
+    collector_path = _STATE.get("collector_path")
     payload = {
         "schema": PROVENANCE_SCHEMA,
         "manual_step": True,
@@ -469,7 +605,14 @@ def _provenance(config, config_path, base_path, output_dir, objects, bones_by_ob
         "note": ("本文件由人工在真实 MikuMikuDance 里跑 MMDBridge 采集得到；"
                  "采集步骤见 docs/mmd-oracle-refresh.md"),
         "collector": "scripts/mmd_oracle_collect.py",
-        "collector_sha256": config.get("collector_sha256"),
+        # ★ 票 01：采集器**自己算自己**（算的是它真正在跑的那份副本：collector_path），
+        # 不再从配置里抄 ★。旧版 `config.get("collector_sha256")` 让「钉住采集器版本」变成空转：
+        # 钉的是配置里那句手写字符串（没写就是 null），不是代码。算不出来就抛，根本不写 provenance。
+        "collector_sha256": collector_sha256,
+        "collector_path": collector_path,
+        "collector_note": ("collector_sha256 由采集器自己算自己（在跑的那份副本，见 collector_path）；"
+                           "找不到副本就报错，不从配置里抄。找过的候选：" +
+                           "; ".join(_STATE.get("collector_candidates", []))),
         "config_path": config_path,
         "output_dir": output_dir,
         "sample": config.get("sample") or os.path.basename(output_dir.rstrip("/\\")),
@@ -485,8 +628,14 @@ def _provenance(config, config_path, base_path, output_dir, objects, bones_by_ob
         "bones": {str(index): sorted(bones_by_object[index]) for index in sorted(bones_by_object)},
         "matrix_layout": ("dump_bones（已从 D3DMATRIX 转置：平移 3/7/11）"
                           if layout != "d3dmatrix" else "d3dmatrix（原样，平移 12/13/14）"),
-        "model": model_paths,
-        "motion": {"path": motion_path, "sha256": _sha256_file(motion_path)},
+        "model": inputs["model"],
+        "motion": inputs["motion"],
+        # ★ 是否做过物理重置（票 01）：**布尔，永远不是 null**（ADR-0009 的渲染路径）★
+        "physics_reset": _physics_reset_from_config(config),
+        "physics_reset_note": ("true = 采集前做过「reset 物理 -> 播到 StartFrame -> 导」"
+                               "（docs/mmd-oracle-refresh.md 第 4 节第 2 步）；false = 没做过 ⇒ 帧 0 是"
+                               "**历史量**，不能当初始条件（ADR-0009）。这条永远是布尔：null 的意思是"
+                               "「没记」，不许拿来冒充「没做」。"),
         # ★ 开关值：**原样**抄配置，没写就 null（采集器不猜）★
         "switches": _switches_from_config(config),
         "notes": config.get("notes"),
@@ -645,6 +794,9 @@ else:
                 _messagebox("采集配置里的 objects 没有对应模型；请在 MMD 里先载入自造样机。")
         else:
             if _FRAME == _START:
+                # ★ 输入记账先于写盘（票 01）：model/motion 读不了、或找不到采集器自己的副本 ⇒
+                # 在**这里**就抛，于是 _begin 的 makedirs/截断一个都不会发生（不产出半截数据）。
+                _cached_inputs(_CONFIG, _BASE_PATH, _OBJECTS)
                 _begin(_CONFIG, _OUTPUT_DIR, _OBJECTS, _START, _END, _EXPORT_FPS, _LAYOUT,
                        _VERTEX_MODE, _VERTEX_INDICES, _VERTEX_BUFFERS)
             count = _append_frame(_FRAME, _OUTPUT_DIR, _OBJECTS, _LAYOUT)

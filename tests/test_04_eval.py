@@ -20,14 +20,21 @@ import math
 import os
 import struct
 import subprocess
+import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 BUILD = os.path.join(ROOT, "build")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-DSH = "D:/Koracan/source/cpp/mikumikudream/.dsh"
+import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
+
+# 真值现场与别的本机工作区（例如 saba-harness）都在仓库的 .dsh/ 下：定位走唯一实现，
+# 不许再写死 D:/Koracan/... 这种本机绝对路径（换机器/换检出位置就飘）。
+DSH = gt.dsh_dir()
 HUTAO = DSH + "/ground/hutao/hutao.pmx"
 TOK_BAKED = DSH + "/ground/tok-baked-hutao.vmd"
 SABA_DIR = DSH + "/vendor/saba-harness"

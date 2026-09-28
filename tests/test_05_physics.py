@@ -20,6 +20,7 @@ import json
 import math
 import os
 import subprocess
+import sys
 import unittest
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -27,27 +28,21 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(REPO_ROOT, "build", "mmdm.exe"
 FIXTURES = os.path.join(REPO_ROOT, "assets", "fixtures")
 PROFILE = os.path.join(REPO_ROOT, "profiles", "stable.json")
 TMP = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp")
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
+
+# 真实资产（hutao.pmx）不在仓库里（ADR-0005:第三方模型资产不进仓库）。原来本文件自己写了一份
+# 「往上找父目录」的副本（4 种候选、找不到返回 None ⇒ 调用处静默 skip）；**那份已删**，
+# 定位规则只剩 tests/ground_truth.py 一份。$MMDM_HUTAO 是显式**文件**覆盖（设了却指不到 = 红）。
+HUTAO_REL = ("hutao", "hutao.pmx")
+HUTAO_ENV = "MMDM_HUTAO"
 
 
-def find_sample_asset():
-    """真实资产（hutao.pmx）不在仓库里：找不到就跳过相关测试，不假装有证据。
-
-    worktree 通常在 <repo>/.dsh/wt/<ticket>/ 下，所以顺手往上层找 .dsh/ground/。
-    """
-    candidates = [os.environ.get("MMDM_HUTAO")]
-    directory = REPO_ROOT
-    for _ in range(4):
-        candidates.append(os.path.join(directory, "ground", "hutao", "hutao.pmx"))
-        candidates.append(os.path.join(directory, ".dsh", "ground", "hutao", "hutao.pmx"))
-        directory = os.path.dirname(directory)
-    for path in candidates:
-        if path and os.path.exists(path):
-            return os.path.abspath(path)
-    return None
-
-
-HUTAO = find_sample_asset()
-HUTAO_MISSING = "sample asset not present (hutao.pmx is not in the repo; set MMDM_HUTAO or place it under .dsh/ground/hutao/)"
+def require_hutao():
+    """要 hutao.pmx：**现场整体不在本机 ⇒ 跳过**（理由里带它找过的全部候选）；**现场在而文件不在 ⇒ 红**。"""
+    return gt.require(*HUTAO_REL, env=HUTAO_ENV)
 
 # 重力沿用 MMD 约定（core/scene.h）：1 单位 = 8cm，所以是 -98 单位/s^2 而不是 -9.8。
 GRAVITY = 98.0
@@ -530,9 +525,8 @@ class DeterminismTest(PhysicsCase):
                 self.assertEqual(a, b, "%s: sha256 differs" % name)
 
     def test_real_asset_repeat_runs_are_bit_identical(self):
-        if HUTAO is None:
-            self.skipTest(HUTAO_MISSING)
-        args = ["--model", HUTAO, "--frames", "30", "--sample_every", "5", "--bones", "0"]
+        model = require_hutao()
+        args = ["--model", model, "--frames", "30", "--sample_every", "5", "--bones", "0"]
         a = self.digest("hutao", args, "a")
         b = self.digest("hutao", args, "b")
         self.assertEqual(a, b)
@@ -614,9 +608,8 @@ class ClampWarningTest(PhysicsCase):
         self.assertEqual(control["angular_damping_effective"], control["angular_damping_file"])
 
     def test_real_asset_clamp_warnings_match_the_file_values(self):
-        if HUTAO is None:
-            self.skipTest(HUTAO_MISSING)
-        data = probe_json("hutao-clamp", "--model", HUTAO, "--frames", "10", "--sample_every", "10", "--bones", "0")
+        model = require_hutao()
+        data = probe_json("hutao-clamp", "--model", model, "--frames", "10", "--sample_every", "10", "--bones", "0")
         out_of_range = [b for b in data["rigid_bodies"] if b["angular_damping_file"] > 1.0]
         self.assertEqual(len(out_of_range), 6, [b["name"] for b in out_of_range])
         clipped = [w for w in data["warnings"] if "out of range and Bullet 2.76 clamps it" in w]
@@ -665,9 +658,8 @@ class ExtremeValueTest(PhysicsCase):
         self.assertIn(ground["restitution_effective"], (0.0,))
         self.assertTrue(any("restitution=0" in item and "地面" in item for item in data["extreme_values"]),
                         data["extreme_values"][:5])
-        if HUTAO is None:
-            self.skipTest(HUTAO_MISSING)
-        hutao = probe_json("hutao-extreme", "--model", HUTAO, "--frames", "10", "--sample_every", "10", "--bones", "0")
+        hutao = probe_json("hutao-extreme", "--model", require_hutao(), "--frames", "10",
+                           "--sample_every", "10", "--bones", "0")
         self.assertEqual(len(hutao["rigid_bodies"]), 159)
         clamped = 0
         for body in hutao["rigid_bodies"]:

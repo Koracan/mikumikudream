@@ -33,10 +33,18 @@ ROOT_BONE = "全ての親"          # single-body-drop.pmx 的根骨，origin (0
 DEFAULT_CURVE = (20, 20, 107, 107)      # 线性（x1=20/127, y1=20/127, ...）
 SHARP_CURVE = (110, 10, 120, 120)       # 强非线性，和默认曲线在 t=0.5 上差得很远
 
-# 真实 oracle（仓库外，只读）
-GROUND = os.environ.get("MMDM_GROUND") or os.path.join(
-    os.path.dirname(os.path.dirname(ROOT)), "mikumikudream", ".dsh", "ground")
-ABS_GROUND = "D:/Koracan/source/cpp/mikumikudream/.dsh/ground"
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
+
+# 真实 oracle（仓库外，只读）：定位规则只有一份。本文件原来写的是
+# `join(dirname(dirname(ROOT)), "mikumikudream", ".dsh", "ground")` 加一条本机绝对路径
+# `D:/Koracan/...` —— 前者写死了「工作树比仓库根深一层」，后者写死了这台机器，两条都删了。
+# 换现场的显式入口是 $MMDM_GROUND_DIR（见 tests/ground_truth.py）。
+ORACLE_REL = ("oracle", "oracle.jsonl")
+MODEL_REL = ("hutao", "hutao.pmx")
+MOTION_REL = ("tok.vmd",)
 
 
 # --------------------------------------------------------------- 独立参考实现
@@ -171,23 +179,17 @@ class RealOracleTest(unittest.TestCase):
     """真值锚点：真实 MMD 的逐帧 oracle（仓库外，只读）。缺数据就 skip 并打印理由。"""
 
     def _paths(self):
-        for base in (GROUND, ABS_GROUND):
-            oracle = os.path.join(base, "oracle", "oracle.jsonl")
-            model = os.path.join(base, "hutao", "hutao.pmx")
-            motion = os.path.join(base, "tok.vmd")
-            if os.path.isfile(oracle) and os.path.isfile(model) and os.path.isfile(motion):
-                return oracle, model, motion
-        return None, None, None
+        """三份真值文件（oracle.jsonl / hutao.pmx / tok.vmd）。
+
+        现场整体不在 ⇒ gt.require 抛 SkipTest（理由里带它找过的**所有候选**）；
+        现场在而其中任何一份不在 ⇒ AssertionError ⇒ **红**（曾经是 _paths() 返回 None + 静默 skip）。
+        ADR-0005 规定第三方模型资产不进仓库，采集要人工在真实 MikuMikuDance 里跑 MMDBridge
+        （docs/mmd-oracle-refresh.md）。
+        """
+        return (gt.require(*ORACLE_REL), gt.require(*MODEL_REL), gt.require(*MOTION_REL))
 
     def test_right_key_curve_matches_mmd_on_a_real_bone(self):
         oracle_path, model, motion = self._paths()
-        if oracle_path is None:
-            reason = ("真实 MMD 的 oracle 不在本环境：找过 %s 与 %s 下的 oracle/oracle.jsonl、"
-                      "hutao/hutao.pmx、tok.vmd。ADR-0005 规定第三方模型资产不进仓库，"
-                      "采集需要人工在真实 MikuMikuDance 里跑 MMDBridge（assets/oracle/README.md）。"
-                      % (GROUND, ABS_GROUND))
-            print("[SKIP] %s" % reason)
-            self.skipTest(reason)
         os.makedirs(TMP, exist_ok=True)
         out = os.path.join(TMP, "t18-real.jsonl")
         proc = subprocess.run([MMDM, "dump_bones", "--model", model, "--motion", motion,

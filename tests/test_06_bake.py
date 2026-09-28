@@ -45,23 +45,20 @@ DEFAULT_BLOCK = bytes(
 )
 
 
-def find_sample_asset():
-    """真实资产（hutao.pmx）不在仓库里：找不到就跳过，不假装有证据。"""
-    candidates = [os.environ.get("MMDM_HUTAO")]
-    directory = REPO_ROOT
-    for _ in range(4):
-        candidates.append(os.path.join(directory, "ground", "hutao", "hutao.pmx"))
-        candidates.append(os.path.join(directory, ".dsh", "ground", "hutao", "hutao.pmx"))
-        directory = os.path.dirname(directory)
-    for path in candidates:
-        if path and os.path.exists(path):
-            return os.path.abspath(path)
-    return None
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
+
+# 真实资产（hutao.pmx）不在仓库里（ADR-0005）。原来本文件自己写了一份「往上找父目录」的副本
+# （4 种候选、找不到返回 None ⇒ 调用处静默 skip）；**那份已删**，定位规则只剩 tests/ground_truth.py 一份。
+HUTAO_REL = ("hutao", "hutao.pmx")
+HUTAO_ENV = "MMDM_HUTAO"
 
 
-HUTAO = find_sample_asset()
-HUTAO_MISSING = ("sample asset not present (hutao.pmx is not in the repo; set MMDM_HUTAO or put it under "
-                 ".dsh/ground/hutao/)")
+def require_hutao():
+    """要 hutao.pmx：**现场整体不在本机 ⇒ 跳过**（理由里带它找过的全部候选）；**现场在而文件不在 ⇒ 红**。"""
+    return gt.require(*HUTAO_REL, env=HUTAO_ENV)
 
 
 def run_mmdm(*args):
@@ -561,10 +558,14 @@ class TestBakeOutputs(unittest.TestCase):
             self.assertIn("[FAIL]", combined(process))
             self.assertIn(needle, combined(process), "unexpected message for %r:\n%s" % (args, combined(process)))
 
-    @unittest.skipUnless(HUTAO, HUTAO_MISSING)
     def test_real_asset_end_to_end(self):
-        """真资产：hutao + tok.vmd（**稀疏**源动作）烘一遍，自洽 + 稀疏性数字。"""
-        model_dir = os.path.dirname(HUTAO)
+        """真资产：hutao + tok.vmd（**稀疏**源动作）烘一遍，自洽 + 稀疏性数字。
+
+        门在用例里（不是模块级 skipUnless）：现场整体不在 ⇒ gt.require 抛 SkipTest（带全部候选）；
+        现场在而 hutao.pmx 不在 ⇒ **红**。
+        """
+        model = require_hutao()
+        model_dir = os.path.dirname(model)
         motion = None
         for directory in (model_dir, os.path.dirname(model_dir), REPO_ROOT):
             for name in ("tok.vmd", "tok-baked-hutao.vmd"):
@@ -578,7 +579,7 @@ class TestBakeOutputs(unittest.TestCase):
             self.skipTest("no tok.vmd / tok-baked-hutao.vmd near hutao.pmx")
         out = case_dir("hutao")
         ground_truth = os.path.join(out, "gt.jsonl")
-        process = run_mmdm("bake", "--model", HUTAO, "--motion", motion, "--output-dir", out,
+        process = run_mmdm("bake", "--model", model, "--motion", motion, "--output-dir", out,
                            "--ground-truth", ground_truth, "--profile", PROFILE)
         self.assertEqual(process.returncode, 0, combined(process))
         text = combined(process)
@@ -586,7 +587,7 @@ class TestBakeOutputs(unittest.TestCase):
         self.assertIn("need per-frame keys", text)
 
         replay_path = os.path.join(out, "replay.jsonl")
-        replay = run_mmdm("dump_bones", "--model", HUTAO, "--motion", os.path.join(out, vmd_name(HUTAO)),
+        replay = run_mmdm("dump_bones", "--model", model, "--motion", os.path.join(out, vmd_name(model)),
                           "--output", replay_path)
         self.assertEqual(replay.returncode, 0, combined(replay))
         (worst, key), common = world_max_deviation(load_world_matrices(ground_truth),

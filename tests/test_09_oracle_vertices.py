@@ -30,7 +30,11 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 COLLECTOR = os.path.join(ROOT, "scripts", "mmd_oracle_collect.py")
-FAKE_RUNNER = os.path.join(HERE, "fake_mmdbridge_for_tests", "run_fake_export.py")
+FAKE_DIR = os.path.join(HERE, "fake_mmdbridge_for_tests")
+FAKE_RUNNER = os.path.join(FAKE_DIR, "run_fake_export.py")
+if FAKE_DIR not in sys.path:
+    sys.path.insert(0, FAKE_DIR)
+import fake_mmd_scene as fake_scene  # noqa: E402  —— 搭"假 MMD 现场"（采集器副本 + 模型/动作）
 PYTHON = sys.executable
 TMP = os.path.join(ROOT, "build", "test-tmp", "t09-vertices")
 
@@ -116,8 +120,13 @@ def run_export(name, config, start=0, end=2, fps=30.0, with_vertex_api=True):
     scripts = os.path.join(base, "mmdbridge_scripts")
     os.makedirs(scripts)
     output_dir = os.path.join(base, "out")
+    # ★ 票 01：现场要像真的（采集器副本 + 模型/动作文件）——采集器现在要求输入哈希可算、
+    # 而且它**自己算自己**的 sha256（见 tests/fake_mmdbridge_for_tests/fake_mmd_scene.py）。
+    model_path, motion_path, _collector = fake_scene.prepare(base)
     payload = dict(config)
     payload.setdefault("output_dir", output_dir)
+    payload.setdefault("model_path", model_path)
+    payload.setdefault("motion_path", motion_path)
     config_path = os.path.join(scripts, "mmd_oracle_collect.config.json")
     with open(config_path, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(payload, handle, ensure_ascii=False)
@@ -265,9 +274,12 @@ class ExistingFakeDoubleStillWorksTest(unittest.TestCase):
         scripts = os.path.join(base, "mmdbridge_scripts")
         os.makedirs(scripts)
         output_dir = os.path.join(base, "out")
+        # 票 01：现场要像真的（采集器副本 + 模型/动作），否则测的是"没有 MMD 现场"的失败路径。
+        model_path, motion_path, _collector = fake_scene.prepare(base)
         config_path = os.path.join(scripts, "mmd_oracle_collect.config.json")
         with open(config_path, "w", encoding="utf-8", newline="\n") as handle:
-            json.dump({"output_dir": output_dir, "sample": "fake"}, handle)
+            json.dump({"output_dir": output_dir, "sample": "fake",
+                       "model_path": model_path, "motion_path": motion_path}, handle)
         env = dict(os.environ)
         env["MMDM_ORACLE_CONFIG"] = config_path
         proc = subprocess.run([PYTHON, FAKE_RUNNER, COLLECTOR, base, "0", "2", "30"],

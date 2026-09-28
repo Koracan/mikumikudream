@@ -47,6 +47,7 @@ sys.path.insert(0, HERE)
 
 # 独立的字节级 VMD 段解析器（票 02 的文件里那份：纯 Python 按字段宽度读，不调用 C++ 校验器）。
 import test_02_fixtures as t02   # noqa: E402
+import ground_truth as gt        # noqa: E402  —— 真值现场定位的**唯一**实现
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 WORK = os.path.join(ROOT, "build", "t_fixture_channel_discipline")
@@ -87,47 +88,23 @@ NEW_FIXTURES = ("ik-toggle-on-nocam.vmd", "ik-toggle-off-nocam.vmd", "camera-onl
 # 真值**直接消费过**的那两份仓库样机（票 26）。它们不在冻结名单里（生成器能逐字节重现它们），
 # 但真值「腿动 / 腿不动」对仓库样机适用，靠的就是「仓库样机 == 采集时那份文件」这条**字节同一性**。
 #
-# 采集现场在仓库外（`.dsh/ground/`），定位规则（2026-09-28 修正）：
-#   ① 环境变量 MMDM_GROUND_DIR；② `<仓库>/.dsh/ground`；③ 任意祖先目录下的 `<X>/.dsh/ground`；
-#   ④ 兼容旧布局 `<仓库>/../../ground`。
-# ★ 为什么要改：旧写法 `dirname(dirname(ROOT))/ground` 只在「工作树嵌在 `.dsh/wt/<name>`」时
-# **碰巧**指对（dirname 两次正好回到 `.dsh`）；在仓库根上跑会指向 `D:\Koracan\source\ground`
-# ⇒ 这条判据与它的反证在集成工作树里绿、在 master 上红 —— 典型的「测试假定自己的目录深度」。
-def _resolve_ground_dir():
-    override = os.environ.get("MMDM_GROUND_DIR")
-    if override:
-        return os.path.abspath(override)
-    candidates = [os.path.join(ROOT, ".dsh", "ground")]
-    d = ROOT
-    for _ in range(4):
-        parent = os.path.dirname(d)
-        if parent == d:
-            break
-        d = parent
-        candidates.append(os.path.join(d, ".dsh", "ground"))
-    candidates.append(os.path.join(os.path.dirname(os.path.dirname(ROOT)), "ground"))
-    for candidate in candidates:
-        if os.path.isdir(candidate):
-            return candidate
-    return candidates[0]
-
-
-GROUND_DIR = _resolve_ground_dir()
-GROUND_COLLECT2 = os.path.join(GROUND_DIR, "collect2")
-GROUND_CONSUMED = {
-    "ik-toggle-on-nocam.vmd": os.path.join(GROUND_COLLECT2, "ikon-nocam", "ikon-nocam.vmd"),
-    "ik-toggle-off-nocam.vmd": os.path.join(GROUND_COLLECT2, "ikoff-nocam", "ikoff-nocam.vmd"),
+# 采集现场在仓库外（`.dsh/ground/collect2/`）。定位规则只有一份：**tests/ground_truth.py**
+# （本文件原先自己写了一份 `_resolve_ground_dir()` 的副本，2026-09-28 为修「写死工作树深度」加的；
+#  现在那份已删 —— 两条实现就是两次机会让它跑偏）。可用 $MMDM_GROUND_DIR 显式换现场。
+GROUND_CONSUMED_REL = {
+    "ik-toggle-on-nocam.vmd": ("collect2", "ikon-nocam", "ikon-nocam.vmd"),
+    "ik-toggle-off-nocam.vmd": ("collect2", "ikoff-nocam", "ikoff-nocam.vmd"),
 }
 
 
-def require_ground_files(ground_paths):
-    """采集现场缺失时**跳过**（绝不静默通过）。
+def require_ground_files(relative_paths):
+    """采集现场的门槛：**现场整体不在 ⇒ 跳过**（绝不静默通过）；**现场在而文件不在 ⇒ 红**。
 
-    为什么单独抽出来：一条「数据不在就静默通过」的判据是假绿 —— 这类缺口在换机器时最容易发生。
+    为什么「现场在而文件不在」必须是红：这条判据比的是「仓库样机 == 真值**消费过**的那份文件」的
+    **字节同一性**。文件缺了还 skip，就等于宣布「这条判据在本机不存在」——而它本来是能判的。
+    返回 {名字: 绝对路径}，调用方不用自己拼路径（拼路径就是第二次实现）。
     """
-    missing = [path for path in ground_paths.values() if not os.path.isfile(path)]
-    if missing:
-        raise unittest.SkipTest("采集现场不在本机（无法比字节）：" + "; ".join(missing))
+    return {name: gt.require(*relative) for name, relative in relative_paths.items()}
 
 
 def read_bytes(path):
@@ -464,14 +441,15 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
         又顺手重新生成，这两份样机就会漂移，而 pollution（只登记历史负例）**抓不到** —— 那时
         「真值还适用」就是假的了。所以这里直接拿真值文件比字节。
 
-        采集现场（.dsh/ground/collect2/）在仓库外，缺失时**跳过**（并说明），不静默通过。
+        采集现场（.dsh/ground/collect2/）在仓库外：**整体不在 ⇒ 跳过**（并打印它找过的所有候选）；
+        **现场在而这两份文件不在 ⇒ 红**（见 tests/ground_truth.py 的三条纪律）。
         """
-        require_ground_files(GROUND_CONSUMED)
-        self.assertEqual([], ground_identity_problems(COMMITTED, GROUND_CONSUMED),
+        ground = require_ground_files(GROUND_CONSUMED_REL)
+        self.assertEqual([], ground_identity_problems(COMMITTED, ground),
                          "仓库样机与真值消费过的那份文件不再逐字节相同 —— 真值对这份样机不再适用")
         # 登记表里记的 sha256 也就是那两份真值文件的 sha256（一个事实只有一份值）。
         entries = vmd_entries(self.committed_manifest)
-        for name, path in sorted(GROUND_CONSUMED.items()):
+        for name, path in sorted(ground.items()):
             self.assertEqual(sha256_of(path), entries[name]["sha256"], name + " 的 manifest 记账对不上")
 
     def test_the_ground_identity_check_catches_one_flipped_byte(self):
@@ -483,7 +461,7 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
         """
         with tempfile.TemporaryDirectory() as tmp:
             synthetic = {}
-            for name in GROUND_CONSUMED:
+            for name in GROUND_CONSUMED_REL:
                 copy = os.path.join(tmp, "ground-" + name)
                 shutil.copyfile(os.path.join(COMMITTED, name), copy)
                 synthetic[name] = copy
@@ -497,17 +475,37 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
             self.assertTrue(problems, "改了一个字节却没红 —— 这条字节同一性断言是空的")
             self.assertIn(target, " ".join(problems))
 
-    def test_ground_checks_skip_instead_of_passing_silently(self):
-        """★ 反证 ★：采集现场缺失时必须**跳过**（SkipTest），不许静默通过。
+    def test_ground_checks_are_red_when_the_file_is_missing_and_skip_when_the_site_is_absent(self):
+        """★ 反证 ★：**现场在而文件不在 ⇒ 红**；**现场整体不在 ⇒ 跳过**（理由里带全部候选）。
 
-        这条守的是「换机器后判据不会假装绿」——一条静默通过的判据等于没有判据。
+        这条守的是「换机器/被删文件时判据不会假装绿」——一条静默通过的判据等于没有判据。
+        2026-09-29 改：旧版把「文件不在」也当成 SkipTest，于是**真值现场在、文件被删**这种最常见的
+        坏环境会静默跳过；现在只有「现场整体不在」才跳过。
         """
-        bogus = {name: os.path.join(WORK, "definitely-not-here", name) for name in GROUND_CONSUMED}
-        with self.assertRaises(unittest.SkipTest):
+        bogus = {name: ("definitely-not-here", name) for name in GROUND_CONSUMED_REL}
+        with self.assertRaises(gt.GroundTruthBroken) as caught:
             require_ground_files(bogus)
-        # 正对照：真实路径（存在时）不许抛 SkipTest。
-        if all(os.path.isfile(path) for path in GROUND_CONSUMED.values()):
-            self.assertIsNone(require_ground_files(GROUND_CONSUMED))
+        self.assertIn("definitely-not-here", str(caught.exception))
+        # 显式指定（$MMDM_GROUND_DIR）到一个不存在的目录 ⇒ 也是红，不是 skip。
+        saved = os.environ.get(gt.GROUND_DIR_ENV)
+        os.environ[gt.GROUND_DIR_ENV] = os.path.join(WORK, "definitely-not-a-ground-site")
+        try:
+            with self.assertRaises(gt.GroundTruthBroken):
+                gt.require("collect2", "ikon-nocam", "ikon-nocam.vmd")
+        finally:
+            if saved is None:
+                del os.environ[gt.GROUND_DIR_ENV]
+            else:
+                os.environ[gt.GROUND_DIR_ENV] = saved
+        # 现场整体不在（anchor 指到一个没有 .dsh/ground 的临时树）⇒ 跳过，且理由里带候选。
+        with tempfile.TemporaryDirectory() as lonely:
+            with self.assertRaises(gt.GroundTruthUnavailable) as skipped:
+                gt.require("collect2", "ikon-nocam", "ikon-nocam.vmd", anchor=lonely)
+            self.assertIn("找过的候选", str(skipped.exception))
+        # 正对照：真实现场在时这两条路径必须真的解析出来（否则上面的红说明不了什么）。
+        if gt.available():
+            ground = require_ground_files(GROUND_CONSUMED_REL)
+            self.assertEqual(sorted(ground), sorted(GROUND_CONSUMED_REL))
 
     # ---------------------------------------------------------------- 逐字节的单变量对照
 

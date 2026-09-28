@@ -60,14 +60,25 @@
     "morph_weights": 0,
     "ik_tracks": "untouched"
   },
+  "physics_reset": true,
   "notes": "链式下垂样机，帧 0..60"
 }
-```
+``
+
+★ **`model_path` / `motion_path` 是必填**（票 01）：它们（而不是 MMD 当前打开的什么）就是
+「这份真值是关于哪份字节的」那一半，采集器会把两者的 **sha256** 写进 `provenance.json`。路径取不到、
+或者文件读不了 ⇒ **采集流程报错并停**，一个字节都不写 —— 旧版会写 `"sha256": null`，那份 provenance
+看着齐全，读侧的门槛（`tests/oracle_common.py::check_provenance_inputs`）却查不出任何东西。`
 
 `switches` 是**机器可读**的开关值（清单要求必填；本轮实测口径：物理演算**开**、形态权重 **0**）：
 采集器**只原样复制**它到 `provenance.json` 的 `switches` 块，**绝不自己猜**；配置里没写就三个键都记 `null`
 并打一行 WARN。三个键：`physics_enabled`（菜单「物理演算」开/关）、`morph_weights`（形态权重，尤其是
 w_morph 0/1）、`ik_tracks`（IK 轨是 `"on"` / `"off"` / `"untouched"`）；额外键也一并原样抄过去。
+
+`physics_reset` 是**布尔**（票 01，ADR-0009）：`true` = 本次采集前做过下面第 4 节第 2 步的
+「**reset 物理 → 播到 StartFrame → 导**」；没写 / 不是布尔一律记 **`false` 并打 WARN** ——
+**不许用 `null` 冒充**（`null` 的意思是「没记」，而这条数据要回答「帧 0 能不能当初始条件」）。
+**配置里不要声明 `collector_sha256`**：那个值由采集器**自己算自己**（见第 5 节的产物说明）。
 
 `matrix_layout` 保持默认（`dump_bones`）：采集器会把 MMDBridge 的 **D3DMATRIX**（行向量约定，
 平移在摊平后的 12/13/14）**转置**成我们 `dump_bones` 的布局（平移在 3/7/11）。
@@ -157,7 +168,7 @@ pybind 注册点 `:1513-1515`；官方样例的用法就是双层循环（`packa
 `vertex_stream.first_sample_is_garbage = true` 与 `first_sample_frame`（= 本次 StartFrame）记下来；
 **分析时把那一帧的顶点采样丢掉**（属正常，不是采集失败）。骨骼级采样不受影响。
 
-### 3.3 帧 0 的物理状态是**历史量** ⇒ 采集前必须先 reset 物理
+### 3.3 帧 0 的物理状态是**历史量** ⇒ 采集前必须先 reset 物理（采集器把它记进 `physics_reset`）
 
 `pendulum-free` 的帧 0 已经带着 **-1721 单位/s** 的速度（隐含 a ≈ -80.2，不是干净的 g=98）；
 `single-body-drop` 的帧 0 已经落地静置。⇒ **帧 0 不是“初始条件”，是上一段状态的遗留**。
@@ -165,6 +176,9 @@ pybind 注册点 `:1513-1515`；官方样例的用法就是双层循环（`packa
 （reset 物理 → 播到第 0 帧 → 再导）；没做过就**别把帧 0 当基准**。
 我们这一侧“帧 0 是否从动画姿态起步”是**未决的语义选择**（plan §15.2 第 3 条）：
 裁决之前，**两侧都不许写成普遍口径**。
+
+★ 采集器从票 01 起把这条记成机器可读的 **`physics_reset`（布尔）**：做过下面第 4 节第 2 步才写
+`true`；没写/不是布尔一律记 `false` 并 WARN —— **不许用 `null` 冒充**（见第 5 节的产物说明）。
 
 ### 3.4（同一条纪律）模型动作文件里**不许有相机帧**
 
@@ -195,8 +209,16 @@ MMD 里模型动作与相机动作是**两回事**（用户裁决，plan §21.4/
 * `oracle.jsonl` —— 逐帧逐骨的 JSONL，与 `mmdm dump_bones --format json` **同构**：
   `{"frame":N,"bone":"<PMX 原名>","idx":<序号>,"m":[16 个数，行主序，平移在 3/7/11，MMD 左手系]}`
 * `provenance.json` —— MMDBridge/MMD 版本、样机与动作路径 + **sha256**、帧范围、执行人、
-  执行时间、`manual_step: true`、矩阵布局、探测到的 MMD 可执行文件名与哈希；另外还有本轮新增的
-  两个**机器可读**块（分析侧就靠它们，别去猜）：
+  执行时间、`manual_step: true`、矩阵布局、探测到的 MMD 可执行文件名与哈希；另外还有这些
+  **机器可读**字段（分析侧就靠它们，别去猜）：
+  * `physics_reset` —— **布尔**（票 01）：本次采集前是否做过「reset 物理 → 播到 StartFrame → 导」。
+    没做过就是 `false` ⇒ **别把帧 0 当初始条件**（见 §3.3）；**永远不会是 `null`**。
+  * `collector_sha256` + `collector_path` —— 采集器**自己算自己**的 sha256（票 01）。算的是
+    `collector_path` 指的那份**副本**：MMDBridge 执行的是 `<MMD>/mmdbridge_scripts/` 下那份（脚本被
+    整份 exec 到 `__main__`，它自己没有 `__file__`）。配置里写 `collector_sha256` **没有任何作用**
+    —— 旧版就是"从配置里抄一个可能为 null 的字符串"，于是「钉住采集器版本」是空转的：钉的是那句手写
+    字符串，不是代码。找不到副本 ⇒ 采集器报错并停（也可以用配置键 `collector_path` 显式指定你在跑
+    哪一份）；找过的候选会写进 `collector_note`。
   * `switches` —— 配置里 `switches` 的**逐字副本**（`physics_enabled` / `morph_weights` / `ik_tracks`；
     配置没写就是 `null`，采集器会 WARN）；
   * `vertex_stream` —— 只在采了顶点时出现：`lags_bone_stream_by_frames`（=1）、
@@ -250,6 +272,9 @@ MMD 里模型动作与相机动作是**两回事**（用户裁决，plan §21.4/
 | 顶点文件巨大 / 导得很慢 | `vertices = "all"` 是逐帧全顶点 | 收窄成 `[索引...]`，并只跑需要的帧 |
 | 顶点行的 `buffer` 和模型实例序号对不上 | `buffer` 是**顶点缓冲**下标，不是模型实例序号 | 见「顶点模式」小节：先导 1 帧确认编号 |
 | provenance 里 `switches` 三个键都是 `null` | 配置里没写 `switches`（清单要求必填） | 按 §2 的样例补上结构化字段（采集器不猜） |
+| 采集器抛「找不到采集器自己的副本」 | 它没装在 `<MMD>/mmdbridge_scripts/` 下（或名字不是 `mmd_oracle_collect.py`） | 按 §1 复制成那个名字，或用配置键 `collector_path` 指定你在跑的那一份 |
+| 采集器抛「`motion_path` 读不了 / 没有 `motion_path`」 | 配置里的 `model_path` / `motion_path` 不是本次真正喂给 MMD 的那两份文件 | 按 §2 改成真实路径（两者的 sha256 必须进 provenance，**不许**让采集器写 null） |
+| provenance 里 `physics_reset` 是 `false` | 采集前没做「reset 物理 → 播到 StartFrame → 导」 | 按 §4 第 2 步做一遍再采；那一批数据的帧 0 **不能**当初始条件 |
 | 读侧说 `/1` 的开关值是 UNKNOWN | 那是**历史记账**，它确实没记过开关值 | 正常（票 27）：`UNKNOWN` ≠ `null`；要开关值就重新采一份（`/2`） |
 | 顶点对账总是差一帧 | 顶点流比骨骼流**晚 1 帧**（§3.1） | 按 `vertex_stream.lags_bone_stream_by_frames` 错位 |
 | 顶点窗口第一帧对不上 | 首个采样疑似导出前缓冲区残留（§3.2） | 丢掉那一帧（`first_sample_frame`） |

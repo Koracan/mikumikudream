@@ -40,10 +40,15 @@ import json
 import os
 import struct
 import subprocess
+import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 TMP = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp", "c3")
@@ -146,21 +151,16 @@ def load_world_positions(path):
     return table
 
 
-def find_mmd_truth():
-    """真实 MMD 的采集物（仓库外，跟着主仓的 .dsh 走）：找不到就 skip，不假装有证据。"""
-    candidates = [os.environ.get("MMDM_APPEND_TRANSLATE_TRUTH")]
-    directory = ROOT
-    for _ in range(4):
-        candidates.append(os.path.join(directory, ".dsh", "ground", "collect", "append-translate",
-                                       "out", "oracle.jsonl"))
-        directory = os.path.dirname(directory)
-    for path in candidates:
-        if path and os.path.isfile(path):
-            return os.path.abspath(path)
-    return None
+# 真实 MMD 的采集物在仓库外（.dsh/ground/collect/append-translate/out）。原来本文件自己写了一份
+# 「往上找父目录」的副本 + 模块级 skipUnless；**那份已删**，定位规则只剩 tests/ground_truth.py 一份。
+# $MMDM_APPEND_TRANSLATE_TRUTH 是显式**文件**覆盖（设了却指不到文件 = 红）。
+TRUTH_REL = ("collect", "append-translate", "out", "oracle.jsonl")
+TRUTH_ENV = "MMDM_APPEND_TRANSLATE_TRUTH"
 
 
-TRUTH = find_mmd_truth()
+def require_mmd_truth():
+    """要采集物：**现场整体不在本机 ⇒ 跳过**（理由里带全部候选）；**现场在而采集物不在 ⇒ 红**。"""
+    return gt.require(*TRUTH_REL, env=TRUTH_ENV)
 
 
 class FixtureIsolationTest(unittest.TestCase):
@@ -260,9 +260,9 @@ class EvalAppendTranslateTest(unittest.TestCase):
                 self.assertAlmostEqual(y, rest_y, delta=POS_TOL, msg="%s 帧 %d 的 y" % (name, frame))
                 self.assertAlmostEqual(z, rest_z, delta=POS_TOL, msg="%s 帧 %d 的 z" % (name, frame))
 
-    @unittest.skipUnless(TRUTH, "真实 MMD 的采集物不在（.dsh/ground/collect/append-translate/out）")
     def test_matches_the_real_mmd_truth_all_four_bones(self):
-        provenance_path = os.path.join(os.path.dirname(TRUTH), "provenance.json")
+        truth_path = require_mmd_truth()
+        provenance_path = os.path.join(os.path.dirname(truth_path), "provenance.json")
         with open(provenance_path, encoding="utf-8") as handle:
             provenance = json.load(handle)
         self.assertEqual(provenance["model"]["0"]["sha256"], sha256_file(MODEL),
@@ -270,7 +270,7 @@ class EvalAppendTranslateTest(unittest.TestCase):
         self.assertEqual(provenance["motion"]["sha256"], sha256_file(MOTION),
                          "真值采集时用的 VMD 与本仓库的样机不是同一份字节 ⇒ 不能拿来对账")
         self.assertEqual(provenance["mmd_version"], "MikuMikuDance v9.32 x64")
-        truth = load_world_positions(TRUTH)
+        truth = load_world_positions(truth_path)
         worst = 0.0
         worst_key = None
         samples = 0

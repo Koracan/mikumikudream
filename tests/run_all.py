@@ -164,6 +164,25 @@ def fmt_time(seconds):
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(seconds))
 
 
+def skip_census(result):
+    """skip 普查（票 01）：把 result.skipped 的**每一条**打出来（用例名 + 原因），不只给一个数。
+
+    为什么要它：unittest 自己的 `OK (skipped=N)` 只有一个**数**。数变了没人知道少了/多了哪一条、
+    为什么 —— 一条"没人看见的 skip"和一条"通过的用例"在日志里长得一样。所以每次跑完都逐条打印。
+    **rc 语义不变**：skip 不是失败（rc 仍只由失败/出错决定），但它必须**被数出来**。
+    每条 skip 的 reason 由抛它的地方给出；真值现场那几条的理由里带**它找过的所有候选路径**
+    （见 tests/ground_truth.py 的 require()）。
+    """
+    skipped = list(getattr(result, "skipped", []) or [])
+    lines = ["[SKIP-CENSUS] 跳过 %d 条（skip 不是失败；rc 仍只由失败/出错决定）" % len(skipped)]
+    if not skipped:
+        lines.append("[SKIP-CENSUS]   0 条：本机所有用例都真的跑了")
+    for case, reason in skipped:
+        flat = " ".join(str(reason).split())
+        lines.append("[SKIP-CENSUS]   %s :: %s" % (case, flat))
+    return lines
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--mmdm", default=os.path.join(ROOT, "build", "mmdm.exe"),
@@ -218,6 +237,9 @@ def main(argv=None):
     result = unittest.TextTestRunner(verbosity=2, stream=sys.stdout).run(suite)
     n_run = result.testsRun
     n_bad = len(result.failures) + len(result.errors)
+    # 票 01：skip 普查在**两种结局**下都要打印（失败时更需要知道哪些根本没跑）。
+    for line in skip_census(result):
+        print(line)
     if result.wasSuccessful():
         print("[OK] %d 个用例全部通过" % n_run)
         return 0

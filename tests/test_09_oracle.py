@@ -37,7 +37,11 @@ BASELINE = os.path.join(SYNTHETIC, "chain-hang.dump_bones.jsonl")
 #        "三个理由"里的第三个；前两个是票 10 与票 11）。
 # 每次都用 assets/oracle/README.md 里那条复现命令（一字未变）重新生成。
 BASELINE_SHA256 = "c927da2fc9cde42dccf7666cbeb97a0790feb08a477767e0c3487922d9bbd695"
-FAKE_MMD = os.path.join(HERE, "fake_mmdbridge_for_tests", "run_fake_export.py")
+FAKE_DIR = os.path.join(HERE, "fake_mmdbridge_for_tests")
+FAKE_MMD = os.path.join(FAKE_DIR, "run_fake_export.py")
+if FAKE_DIR not in sys.path:
+    sys.path.insert(0, FAKE_DIR)
+import fake_mmd_scene as fake_scene  # noqa: E402  —— 搭"假 MMD 现场"（采集器副本 + 模型/动作）
 COLLECTOR = os.path.join(SCRIPTS, "mmd_oracle_collect.py")
 COMPARE = os.path.join(SCRIPTS, "h2_compare.py")
 FAKE_ORACLE = os.path.join(SCRIPTS, "h2_make_fake_oracle.py")
@@ -117,6 +121,9 @@ class OracleCollectorTest(unittest.TestCase):
         model = os.path.join(base, "model.pmx")
         shutil.copyfile(os.path.join(ROOT, "assets", "fixtures", "chain-hang.pmx"), model)
         motion = os.path.join(ROOT, "assets", "fixtures", "chain-hang.vmd")
+        # ★ 票 01：采集器**自己算自己**的 sha256 ⇒ 现场必须像真流程那样装着它那份副本
+        # （docs/mmd-oracle-refresh.md §1：复制到 <MMD>/mmdbridge_scripts/mmd_oracle_collect.py）。
+        collector_copy = fake_scene.install_collector(base)
         config = os.path.join(work, "config.json")
         with open(config, "w", encoding="utf-8") as handle:
             json.dump({"output_dir": out, "objects": [0], "bones": "all",
@@ -174,6 +181,13 @@ class OracleCollectorTest(unittest.TestCase):
         self.assertEqual(len(provenance["model"]["0"]["sha256"]), 64)
         self.assertEqual(len(provenance["motion"]["sha256"]), 64)
         self.assertIsNotNone(provenance["written_at"])
+        # ★ 票 01：采集器自己算自己的 sha256（算的是**在跑的那份副本**），且 physics_reset 是布尔 ★
+        with open(collector_copy, "rb") as handle:
+            self.assertEqual(provenance["collector_sha256"], hashlib.sha256(handle.read()).hexdigest(),
+                             "collector_sha256 必须是现场那份副本的 sha256（自己算自己）")
+        self.assertEqual(provenance["collector_path"], collector_copy)
+        self.assertIsInstance(provenance["physics_reset"], bool,
+                              "physics_reset 永远是布尔（null 不许冒充「没做过」）")
 
         # 采出来的文件必须能被比较器直接吃（同构 -> 对齐成功、三条判据都算得出来）。
         # 替身造的是线性斜坡，所以 τ 不可测（FAIL）是**正确**的判定；这里要证的是"同构、能对齐"。

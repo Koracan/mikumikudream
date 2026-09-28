@@ -16,15 +16,24 @@ import json
 import os
 import struct
 import subprocess
+import sys
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 BUILD_DIR = os.path.join(ROOT, "build")
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-SAMPLES = "D:/Koracan/source/cpp/mikumikudream/.dsh/ground"
-HUTAO = SAMPLES + "/hutao/hutao.pmx"
-ORACLE = SAMPLES + "/_recon/hutao.json"
+import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
+
+# 真值样本是**只读**的（不得写入）。定位规则只有一份（tests/ground_truth.py）：原先这里写死的是
+# 本机绝对路径 `D:/Koracan/source/cpp/mikumikudream/.dsh/ground`（换机器/换检出位置就飘）。
+# 用 expected_path()（**不判存在性**）是为了保住原来的语义：这几条用例缺文件时是
+# `raise AssertionError` ⇒ **红**（不是 skip），判定留给用例自己。
+SAMPLES = gt.expected_path()
+HUTAO = gt.expected_path("hutao", "hutao.pmx")
+ORACLE = gt.expected_path("_recon", "hutao.json")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 
 # oracle 里 rigid body 的 op 字段 = PMX 的「物理演算」字节（0=追従 1=物理演算 2=物理演算+位置合わせ）。

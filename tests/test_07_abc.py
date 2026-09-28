@@ -16,11 +16,16 @@ import os
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "mmdm.exe")
+if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
 
 # Ogawa 流头：5 字节魔数 + 3 字节版本（实测 .dsh/vendor/abc-recon/out/min.abc 与我们的产物一致）。
 OGAWA_MAGIC = b"Ogawa"
@@ -31,25 +36,15 @@ EXPECTED_SCHEMA = "mmdm-abc-selftest-expected/1"
 EXPECTED_SCHEMA_MODEL = "mmdm-abc-selftest-expected/2"
 
 # 真模型样本：只读、不进仓库的本地真值（.dsh/ground/... 属于工作区，不入 git）。
+# 原来本文件自己写了一份「往上找 6 层父目录」的副本；**那份已删**，定位规则只剩
+# tests/ground_truth.py 一份。$MMDM_HUTAO_PMX 是显式**文件**覆盖（设了却指不到文件 = 红）。
 HUTAO_ENV = "MMDM_HUTAO_PMX"
-HUTAO_REL = os.path.join(".dsh", "ground", "hutao", "hutao.pmx")
+HUTAO_REL = ("hutao", "hutao.pmx")
 
 
-def find_real_model():
-    """往上找 .dsh/ground/hutao/hutao.pmx；这里只判存在性，不存在就由用例 skip（理由要打出来）。"""
-    override = os.environ.get(HUTAO_ENV)
-    if override:
-        return override if os.path.isfile(override) else None
-    here = os.path.dirname(os.path.abspath(__file__))
-    for _ in range(6):
-        candidate = os.path.join(here, HUTAO_REL)
-        if os.path.isfile(candidate):
-            return candidate
-        parent = os.path.dirname(here)
-        if parent == here:
-            break
-        here = parent
-    return None
+def require_real_model():
+    """要 hutao.pmx：**现场整体不在本机 ⇒ 跳过**（理由里带全部候选）；**现场在而文件不在 ⇒ 红**。"""
+    return gt.require(*HUTAO_REL, env=HUTAO_ENV)
 
 
 def run_mmdm(*argv, timeout=300):
@@ -208,12 +203,9 @@ class RealModelRestPoseTest(unittest.TestCase):
     """
 
     def test_model_rest_pose_abc_and_expected_json(self):
-        sample = find_real_model()
-        if sample is None:
-            self.skipTest("真值样本缺失：找不到 %s（或在 6 层父目录内没找到）；"
-                          "它是只读、不进仓库的本地样本，设 %s=<pmx 路径> 可强制启用。"
-                          "真模型绕向的 Blender A/B 数字见 .scratch/cli-bake-pipeline/issues/"
-                          "07-abc-export.md 的 Comments。" % (HUTAO_REL, HUTAO_ENV))
+        # 现场整体不在 ⇒ SkipTest；现场在而 hutao.pmx 不在 ⇒ **红**（真模型绕向的 Blender A/B
+        # 数字见 .scratch/cli-bake-pipeline/issues/07-abc-export.md 的 Comments）。
+        sample = require_real_model()
         tmp = tempfile.mkdtemp(prefix="mmdm-abc-model-")
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         abc = os.path.join(tmp, "rest.abc")

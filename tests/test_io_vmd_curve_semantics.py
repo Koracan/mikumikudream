@@ -22,16 +22,24 @@ import math
 import os
 import struct
 import subprocess
+import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 BONE = "支点"
 TMP = os.path.join(ROOT, "build", "test-tmp", "vmd-curve-semantics")
-# 仓库外的真实 MMD 产物：<repo>/.dsh/ground/tok.vmd（ROOT = <repo>/.dsh/wt/chores）
-TOK_VMD = os.path.join(os.path.dirname(os.path.dirname(ROOT)), "ground", "tok.vmd")
+# 仓库外的真实 MMD 产物：<repo>/.dsh/ground/tok.vmd。**不许**写
+# `join(dirname(dirname(ROOT)), "ground", ...)`（写死工作树深度；在仓库根上指向仓库的父目录 ⇒ 永远 skip）。
+# 定位规则见 tests/ground_truth.py；可用 $MMDM_GROUND_DIR 显式换现场。
+TOK_VMD_REL = ("tok.vmd",)
 README = os.path.join(ROOT, "src", "io", "README.md")
 
 
@@ -86,9 +94,9 @@ def angles_for(tag, block):
     return frames
 
 
-def real_tok_blocks():
+def real_tok_blocks(path):
     """从真实 MMD 产物 tok.vmd 里抽出骨骼键的 (名字, 帧, 64 字节块)。"""
-    with open(TOK_VMD, "rb") as handle:
+    with open(path, "rb") as handle:
         data = handle.read()
     offset = 30 + 20
     count = struct.unpack_from("<i", data, offset)[0]
@@ -138,10 +146,13 @@ class VmdCurveSemanticsTest(unittest.TestCase):
                            "如果这里也给出 45°，说明实现走的是 (x/127,(107-y)/107)，与实测和 MMD 产物都相反")
         self.assertAlmostEqual(frames[15], 39.685, delta=0.05)
 
-    @unittest.skipUnless(os.path.isfile(TOK_VMD), "需要仓库外的真实 MMD 产物 .dsh/ground/tok.vmd")
     def test_real_mmd_default_block_is_linear(self):
-        """真实 MMD 写的 64 字节块原样喂进去：同样必须线性。"""
-        blocks = real_tok_blocks()
+        """真实 MMD 写的 64 字节块原样喂进去：同样必须线性。
+
+        真值现场**整体**不在本机 ⇒ gt.require 抛 SkipTest（理由里带全部候选）；
+        现场在而 tok.vmd 不在 ⇒ 抛 AssertionError ⇒ **红**（曾经是静默 skip）。
+        """
+        blocks = real_tok_blocks(gt.require(*TOK_VMD_REL))
         defaults = [b for b in blocks if rotation_curve(b[2]) == (20, 20, 107, 107)]
         self.assertGreater(len(defaults), 100, "tok.vmd 里应该有大量默认块")
         name, frame, block = defaults[len(defaults) // 2]
@@ -150,9 +161,9 @@ class VmdCurveSemanticsTest(unittest.TestCase):
         self.assertAlmostEqual(frames[15], 45.0, delta=2e-3)
         self.assertAlmostEqual(frames[22], 66.0, delta=2e-3)
 
-    @unittest.skipUnless(os.path.isfile(TOK_VMD), "需要仓库外的真实 MMD 产物 .dsh/ground/tok.vmd")
     def test_real_mmd_ease_block_behaves_like_a_real_ease_curve(self):
         """真实非默认块 (66,0,66,127)：按不反转读是缓入缓出（中点 42.35）；按反转读会顶到 ~90。"""
+        gt.require(*TOK_VMD_REL)          # 与上一条同一套门槛：现场在而 tok.vmd 不在 ⇒ **红**
         block = default_block(66, 0, 66, 127)
         frames = angles_for("real-ease", block)
         self.assertGreater(frames[15], 40.0)
