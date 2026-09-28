@@ -79,6 +79,29 @@
 [docs/mmd-oracle-refresh.md](../../docs/mmd-oracle-refresh.md) 的「顶点模式」小节；
 实现与「默认行为逐字节不变」的用例见 `tests/test_09_oracle_vertices.py`。
 
+### ★★ 分析时必须遵守的三条（票 25 实测）★★
+
+采集器把这**三条**已经**机器可读**地写进 `provenance.json` 的 `vertex_stream` 块；分析侧照它办 ——
+它们不是“注意事项”，不照做会得出**错误结论**（而不是“数据缺失”）：
+
+1. **顶点流比骨骼流晚 1 帧**：三份带顶点的真值都满足 `V(f) = skin(A(f-1))`（残差 **8.14e-08 /
+   7.19e-08 / 1.35e-07**），按**同帧**读则差 **2.6e-02…4.95e-01**（两个数量级）。
+   ⇒ **顶点第 f 帧对应骨骼第 f-1 帧**（`vertex_stream.lags_bone_stream_by_frames = 1`）。
+   > **未证**：这条到底是“采集器读的时机”还是“MMD 的渲染相位”，本数据**分不出来** —— 别猜。
+2. **顶点窗口的第一个采样可能是残留**：`ik-vertex-window` 的首帧 f=15 不匹配任何姿态（最好 **0.468**，
+   疑似导出前缓冲区残留）⇒ 分析时**丢弃那一帧的顶点采样**（`first_sample_is_garbage = true`、
+   `first_sample_frame` = 本次 StartFrame）。**属正常，不是采集失败**；骨骼级采样不受影响。
+3. **帧 0 的物理状态是历史量**：`pendulum-free` 的帧 0 已经带着 **−1721 单位/s** 的速度
+   （隐含 a ≈ −80.2，不是干净的 g=98）；`single-body-drop` 的帧 0 已经落地静置。
+   ⇒ **别把帧 0 当初始条件/基准** —— 除非采集时确实做过“reset 物理 → 播到第 0 帧 → 再导”
+   （按键路径见 `.dsh/ground/collect/README.md` §7.4 与 `docs/mmd-oracle-refresh.md` §3.3）。
+   我们这一侧“帧 0 是否从动画姿态起步”仍是**未决的语义选择**（plan §15.2 第 3 条）：
+   裁决之前**两侧都不许写成普遍口径**。
+
+> 另外两条同源的纪律（细节见 `docs/mmd-oracle-refresh.md` §3.4 与 `.dsh/ground/collect/README.md` §7.5）：
+> **模型动作文件里不许有相机帧**（非空相机段会让 MMD 读不到其后的段，IK 段就在其后；仓库里 9 份
+> 带相机段的样机 VMD 已列清单）；**开关值必须机器可读**（配置写 `switches`，采集器原样抄进 provenance）。
+
 ### ★ 顶点级真值的**使用须知**（票 19 在入库的 7 份真值上实测；7 份 / 62 个顶点逐点复现，最大误差 4.27e-08）★
 
 1. **`p` 是「变形之后的世界坐标」，不是「形态偏移」。** 判形态/蒙皮时必须按
@@ -100,14 +123,28 @@
 4. 这 7 份**只采了帧 0**（`frames 0..0`）。要判「逐帧蒙皮」需要另采多帧；且在**IK 开关语义**
    （票 19 第 2 节）定案之前，腿链顶点会被那条分歧主导。
 
+### ★ provenance 的两代形状（只有一条版本轴：`schema`）★
+
+| `schema` | 谁 |
+|---|---|
+| `"mmdm.oracle.provenance/1"` | **12 份已入库的历史记账**（4 骨骼级 + 7 顶点级 + `synthetic/`）——
+它们是本目录的记账，**不许被悄悄升版**（字节都钉在下面的记账表里） |
+| `"mmdm.oracle.provenance/2"` | 采集器 `scripts/mmd_oracle_collect.py` **现在**写的形状（多了 `switches` 与
+`vertex_stream` 两个机器可读块）；根下的 `provenance.template.json` 也是 `/2` |
+
+读侧（`tests/oracle_common.py` 的 `provenance_switches` / `provenance_vertex_stream`）**同时接受两代**，
+而且：`/1` 的开关值与顶点流事实一律是 **UNKNOWN（未知）**，**不是** `null` ——
+`null` 在 `/2` 里的意思是“采集时**确实没声明**”，两者混起来就把“不知道”读成了“当时是关的”。
+`/2` 缺 `switches` 块、或采了顶点却没有 `vertex_stream` ⇒ 读侧报问题（清单要求把开关值写进配置）。
+
 ## 目录内容
 
 | 路径 | 是什么 | 能不能进仓库 |
 |---|---|---|
 | `status.json` | 机器可见的采集状态（现在是 `collected: true`，见下面"collected 翻转"那条） | 是 |
-| `provenance.template.json` | 采集时 `provenance.json` 的字段模板 + 当前自造样机的 sha256 | 是 |
+| `provenance.template.json` | 采集时 `provenance.json` 的字段模板（**`/2`**：`switches` 是每份必填、`vertex_stream` 采了顶点就必有；缺字段的后果写在文件里的 `_template_note`）+ 当前自造样机的 sha256 | 是 |
 | `oracle.jsonl` | **真实 oracle 的落点；现在不存在**（`h2_compare.py` 的默认 `--oracle`） | 采集后是（只放自造样机） |
-| 同目录的 `provenance.json` | 采集脚本自动写出：MMDBridge/MMD 版本、样机与动作路径 + sha256、帧范围、执行人、时间、`manual_step: true` | 是 |
+| 同目录的 `provenance.json` | 采集脚本自动写出：MMDBridge/MMD 版本、样机与动作路径 + sha256、帧范围、执行人、时间、`manual_step: true`；**`/2` 起**还有 `switches`（开关值逐字副本）与（采了顶点时的）`vertex_stream` | 是 |
 | `oracle.vertices.jsonl` | **顶点级真值的落点**（只在配置了 `vertices` 时产出；现状：仓库内不存在） | 采集后是（只放自造样机） |
 | `synthetic/` | 合成对照（六组），证明比较器会 FAIL 也会 PASS | 是（**注明是合成**） |
 
