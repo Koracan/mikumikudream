@@ -130,3 +130,9 @@
 - **没在真实 MMD 里实测**新写的相机段被认（本会话跑不了 MMD）。
 - `src/fixtures/probe.cpp::compare_vmd` 的相机逐字段比对**只比 `curve[ch].x1`** ⇒ 样机内置校验器抓不到这类回归（本票未动它，新黄金字节用例补的就是这个缺口）。
 - distance 符号 / FOV / 尾部投影字节**未复核**。
+
+  **后续（票 26，已收尾）**：上面那条「留给 tech lead 的一条」已由票 26 处置 —— 那 9 份历史负例**不重造**，
+  锚从「等于生成器输出」改成**按值锚定**（冻结值唯一活副本 = manifest 的 `pollution.frozen_sha256`；
+  生成器侧 `kFrozenAnchors[]` + 对账门 `frozen_anchors_match()`）；唯一**再生**的是 `camera-only.vmd`
+  （未冻结、无真值引用、是下一次 oracle 采集要用的合法相机动作）。见
+  `.scratch/cli-bake-pipeline/issues/26-frozen-fixture-value-anchoring.md`（提交 `3aa98b3` / `a482e3b`）。

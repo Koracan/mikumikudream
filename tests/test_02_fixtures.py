@@ -3,7 +3,8 @@
 
 覆盖：生成的样机存在且非空、魔数正确、生成器内置的**独立字节校验器**全绿、
 畸变样本按预期被拒、两次生成逐位相同（确定性）、以及「落进仓库的 assets/fixtures 与
-当前代码生成出来的字节完全一致」。
+当前代码生成出来的字节完全一致」——**除了登记在案的历史负例**（票 26：它们的锚是 manifest 的
+`pollution.frozen_sha256`，不是生成器的输出；理由见用例与 assets/fixtures/README.md）。
 
 跑法：<python> tests/run_all.py（或 cmd /c tools\test.bat）。
 """
@@ -52,6 +53,38 @@ def run_generate(out_dir):
 def read_bytes(path):
     with open(path, "rb") as handle:
         return handle.read()
+
+
+def polluted_entries(fixtures_dir):
+    """manifest 里 `pollution` 非空的条目（= 登记在案的**历史负例**，也就是被冻结的那些），名字 -> 条目。
+
+    冻结名单**不在这里另写**：它就是 manifest 的这个字段（票 26 的口径 —— 一个事实只有一份活副本）。
+    """
+    manifest = json.loads(read_bytes(os.path.join(fixtures_dir, "manifest.json")).decode("utf-8"))
+    return {entry["path"].split("assets/fixtures/", 1)[1]: entry
+            for entry in manifest["fixtures"] if entry.get("pollution")}
+
+
+def frozen_fixture_registry(fixtures_dir):
+    """冻结样机的登记表（名字 -> **冻结 sha256**）：manifest 的 `pollution.frozen_sha256`。
+
+    为什么锚必须换（票 26 / 票 24 的后果）：票 24 修好了相机键 24 字节插值块的**组内字节序**，
+    于是「提交的样机 == 当前代码生成出来的字节」这条判据对这 9 份**前提本身不再成立** —— 它们的
+    字节是**当时真正喂给 MMD 的字节**（sha256 被 manifest 与已入库的真值 provenance 钉着），
+    写侧一改，当前代码就再也生成不出它们；而重造会断掉「真值 ↔ 它当时消费的输入」这条链
+    （相机段的**内容**是否也参与决定 MMD 的读取行为至今没有定论：plan §21.5 的 `ikoff-goodcam`
+    实验已取消）。⇒ 锚从「生成器输出」换成「冻结常量」：不再重造、也不许手工改字节。
+
+    注意 manifest 条目里的 `sha256` 是**另**一个东西：本次生成器运行产出的字节的摘要
+    （manifest 的 `note` 写着）。对冻结的那 9 份它与提交字节**本来就不同**，那正是「生成器再也
+    重现不了它们」的可核查记录；**提交字节的锚是 `pollution.frozen_sha256`**。
+    """
+    registry = {}
+    for name, entry in polluted_entries(fixtures_dir).items():
+        pollution = entry["pollution"]
+        value = pollution.get("frozen_sha256") if isinstance(pollution, dict) else ""
+        registry[name] = value or ""
+    return registry
 
 
 def read_pmx_bones(path):
@@ -283,15 +316,42 @@ class FixtureGenerationTest(unittest.TestCase):
                              "两次生成的字节不同: " + rel)
 
     def test_committed_assets_match_the_current_code(self):
+        """仓库里的 assets/fixtures 必须与**当前代码**一致 —— 除了登记在案的冻结样机。
+
+        两类文件的锚不同（票 24 修好相机插值块的组内字节序之后，这一条才成立）：
+          * **未冻结**样机：锚 = 当前代码的生成器输出（本用例的原强度，一个字没松）；
+          * **登记在案的冻结样机**（manifest 的 `pollution` 非空 = 历史负例）：锚 = **登记表里的
+            冻结值**（`pollution.frozen_sha256`）。理由：它们的字节是**当时真正喂给 MMD 的字节**
+            （sha256 被 manifest 与已入库的真值 provenance 钉着），而写侧一改，生成器就不再能重现
+            它们 ——「提交的样机 == 生成器输出」这条**前提本身**不再成立，不能靠重造来凑绿（重造会
+            断掉「真值 ↔ 它当时消费的输入」这条链；相机段**内容**是否参与决定 MMD 的读取行为至今
+            没有定论）。
+        判据不另写清单：冻结名单与冻结值都只从 manifest 的 `pollution` 字段读（一个事实只有一份
+        活副本）；名字集合写死的那一份在 tests/test_fixture_channel_discipline.py 里。
+        """
         self.assertTrue(os.path.isdir(COMMITTED), "仓库里没有 assets/fixtures")
         # .gitattributes 是仓库的一部分，不是生成物。
         tree_committed = [f for f in self._tree(COMMITTED) if not f.startswith(".")]
         tree_fresh = self._tree(self.out_a)
         self.assertEqual(sorted(tree_committed), sorted(tree_fresh),
                          "assets/fixtures 与刚生成的文件集合不同（需要重新生成并提交）")
+        frozen = frozen_fixture_registry(COMMITTED)
+        registered = polluted_entries(COMMITTED)
+        self.assertEqual(sorted(frozen), sorted(registered),
+                         "冻结整份名单自相矛盾：manifest 的 pollution 条目与其中的冻结值对不上")
+        self.assertTrue(frozen, "manifest 里一条冻结登记都没有？历史负例必须按值锚定")
+        dangling = sorted(name for name in frozen if name not in set(tree_fresh))
+        self.assertEqual([], dangling, "登记表里的冻结样机在产物里根本不存在: " + ", ".join(dangling))
         for rel in sorted(tree_fresh):
-            self.assertEqual(read_bytes(os.path.join(COMMITTED, rel)),
-                             read_bytes(os.path.join(self.out_a, rel)),
+            committed_bytes = read_bytes(os.path.join(COMMITTED, rel))
+            if rel in frozen:
+                self.assertTrue(frozen[rel], rel + " 登记在案却没有冻结值（pollution.frozen_sha256 为空）")
+                self.assertEqual(frozen[rel], hashlib.sha256(committed_bytes).hexdigest(),
+                                 rel + " 的字节漂了 —— 它是登记在案的历史负例（不是模板，相机块里是"
+                                       "票 24 之前的旧字节序）：只许按登记表里的冻结值锚定，不许重造，"
+                                       "也不许手工改字节")
+                continue
+            self.assertEqual(committed_bytes, read_bytes(os.path.join(self.out_a, rel)),
                              "assets/fixtures 与当前代码生成的不一致: " + rel)
 
     def test_manifest_matches_the_files_it_describes(self):
@@ -304,6 +364,14 @@ class FixtureGenerationTest(unittest.TestCase):
             seen.add(rel)
             data = read_bytes(os.path.join(self.out_a, rel))
             self.assertEqual(hashlib.sha256(data).hexdigest(), entry["sha256"], rel + " 的 sha256 对不上")
+            # 登记在案的历史负例必须**带锚**（票 26）：没有冻结值 = 漂移抓不到，这条登记是空的。
+            # 注意这里比的是**本次生成**的字节；提交字节的锚由 test_committed_assets_match_the_current_code 验。
+            if entry.get("pollution"):
+                pollution = entry["pollution"]
+                value = pollution.get("frozen_sha256") if isinstance(pollution, dict) else ""
+                self.assertTrue(value, rel + " 登记了 pollution 却没有 pollution.frozen_sha256")
+                self.assertEqual(64, len(value), rel + " 的冻结 sha256 长度不对")
+                self.assertTrue(pollution.get("note"), rel + " 的 pollution 没有写明原因（note 为空）")
             self.assertIn("counts", entry)
             self.assertTrue(entry["purpose"], rel + " 没有用途说明")
         for entry in manifest["malformed"]:
