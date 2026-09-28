@@ -431,6 +431,28 @@ Operator make_generate_fixtures_operator() {
             std::string err;
             const std::string pmx_name = fixture.id + ".pmx";
             const std::string pmx_path = path_join(output_dir, pmx_name);
+            // has_pmx=false 的条目只贡献一份动作（复用别的样机的 PMX，见 fixture_specs.h）：
+            // 写出来的 VMD 必须与它有 PMX 时逐字节相同，否则「唯一差别是 IK 轨」这句话就不成立。
+            if (!fixture.has_pmx) {
+                const std::string name = fixture.id + ".vmd";
+                const std::string path = path_join(output_dir, name);
+                std::vector<std::string> warnings;
+                if (!io::write_vmd(path, fixture.vmd, &err, &warnings)) {
+                    result.log.push_back(log_line(LogLevel::Fail, name + ": " + err));
+                    result.ok = false;
+                } else {
+                    for (const std::string& warning : warnings)
+                        result.log.push_back(log_line(LogLevel::Warn, name + ": " + warning));
+                    std::vector<std::uint8_t> bytes;
+                    read_file_bytes(path, bytes, nullptr);
+                    entries.push_back(ManifestEntry{std::string(kLogicalPrefix) + name, "vmd", fixture.purpose,
+                                                    fixture.serves, vmd_counts_json(fixture.vmd),
+                                                    vmd_key_frames_json(fixture.vmd), fixture.notes,
+                                                    sha256_hex(bytes)});
+                    verify_vmd_file(path, "fixtures/" + name, fixture.vmd, &result);
+                }
+                continue;
+            }
             if (!io::write_pmx(pmx_path, fixture.pmx, &err, nullptr)) {
                 result.log.push_back(log_line(LogLevel::Fail, pmx_name + ": " + err));
                 result.ok = false;

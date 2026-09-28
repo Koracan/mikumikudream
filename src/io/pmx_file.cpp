@@ -87,9 +87,20 @@ void put_vertex(Writer& w, const PmxVertex& vertex, std::size_t vertex_index) {
             for (int i = 0; i < 4; ++i) w.out.f32(skin.bone_weight[i]);
             break;
         case PmxSkinningType::SDef:
+            // SDEF 的字节布局（PMX 2.0/2.1 一致）：两个骨索引 + 权重 + C/R0/R1（各 f3）。
+            // 与 BDEF2 的唯一不同就是尾部多 9 个 float；**读回来确实是 SDEF** 由独立字节解析器
+            // src/fixtures/probe.cpp 的 case 3 与 tools/pmx_strict_parser.py 双向证明。
+            w.index(skin.bone_index[0], w.setting.bone_index_size, "SDEF bone 1");
+            w.index(skin.bone_index[1], w.setting.bone_index_size, "SDEF bone 2");
+            w.out.f32(skin.bone_weight[0]);
+            w.vec3(skin.sdef_c);
+            w.vec3(skin.sdef_r0);
+            w.vec3(skin.sdef_r1);
+            break;
         case PmxSkinningType::QDef:
-            // 「SDEF / QDEF 只读不写」：不静默降级成别的蒙皮类型。
-            w.fail(where + ": SDEF/QDEF skinning is read-only; the write side refuses to emit it");
+            // QDEF 仍然拒绝（不是静默降级）：本轮没有 QDEF 的采集需求，多写一种类型等于多一个
+            // 没有真值对着的格式；留到有需求时按 SDEF 同一形状补。
+            w.fail(where + ": QDEF skinning is read-only; the write side refuses to emit it");
             break;
     }
     w.out.f32(vertex.edge);
