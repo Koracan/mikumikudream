@@ -1355,6 +1355,105 @@ Fixture make_append_translate() {
     return f;
 }
 
+// ---- 票 39：付与子**自己带非单位动画键**（旋转支 + 平移支）---------------------------------------
+//
+// 为什么需要（票 19 的 §R3 与它后来的穷尽扫描）：13 份旧样机里只有 2 份有付与子，而**那两处的付与子
+// 都是 0 条键**（append-chain 的 回転付与子/移動付与子、append-translate 的 移動付与子1/2 在配套动作里
+// 一条键都没有）⇒「付与子的**期望值非单位**」这条用例在 tracked 样机里**一直没有载体**，今天只能由
+// 测试**临时自造 VMD**（临时文件：评审看不见、没有 sha 记账）。票 38（付与**平移**的键空间缺口）
+// 同样需要这个形状，而 append-translate.pmx 的付与子也都没有键。
+//
+// 本份的形状（人打开就懂）：
+//   * 付与親 在帧 20 转了 **30°x**、并平移到 **+0.5x**；
+//   * 回転付与子（**只开** 回転付与 0x0100，率 **0.6**）**自己也转了**：帧 20 = **45°y**
+//     —— 与父骨的键**不同**（同一帧、不同的值）；
+//   * 移動付与子（**只开** 移動付与 0x0200，率 **0.5**）**自己也走了**：帧 20 的平移 = (0, 0, 0.25)；
+//   * 対照（**没有**付与标记）与 回転付与子 **逐键相同** ⇒ 样机内部的负控：两者只差那一个付与标记。
+// 两支**各自只开一个付与位**（沿用 append-translate.pmx 的隔离纪律）⇒ 观测到的变化只能来自那一支。
+//
+// IK 骨 **0 根**（本份**不**牵票 37 的 IK 拒绝路径）；动作里 **0 个相机键**（通道纪律，plan §21.4）。
+// 键是**稀疏**的（帧 0 / 20）⇒ 插值本身不在这份样机的主张里；本份**不**用于任何「跨软件所见即所得」
+// 的验收（适用域见 assets/fixtures/README.md 与 docs/gui-motion-editing-fixtures.md）。
+Fixture make_append_keys() {
+    Fixture f;
+    f.id = "append-keys";
+    f.purpose = "付与子自带**非单位动画键**：付与親 帧 20 转 30°x 且平移到 +0.5x；回転付与子（率 0.6）"
+                "自己的键 = 45°y、移動付与子（率 0.5）自己的键 = 平移 (0,0,0.25) —— 父骨与子骨的键不同；"
+                "另加一根与回転付与子逐键相同、但**没有**付与标记的 対照 骨（样机内部负控）";
+    f.serves = "19,38,39";
+    f.notes.push_back("★ 判什么：**付与子自己的键非单位**，而且它与付与親的键**不同**。旧样机的付与子"
+                      "（append-chain / append-translate）都是 0 条键 ⇒「付与子的期望值非单位」这条用例"
+                      "在 tracked 样机里一直没有载体，只能靠测试临时自造 VMD（评审看不见、没有 sha 记账）。"
+                      "判据见 tests/test_39_append_fixture_shape.py（键值非单位 / 付与率非 0 / 父骨与子骨的"
+                      "键不同 / IK 骨数 = 0），反证是「把子骨的键改成单位」与「把付与率改成 0」。");
+    f.notes.push_back("变量隔离：回転付与子 **只开** 回転付与（0x0100）、移動付与子 **只开** 移動付与（0x0200）"
+                      "—— 两支各自只有一个付与位 ⇒ 观测到的变化只能来自那一支。"
+                      "対照 与 回転付与子 **逐键相同**、只有模型里那份付与标记不同，是**样机内部负控**。");
+    f.notes.push_back("IK 骨 0 根（本份不牵票 37 的 IK 拒绝路径）；模型动作里 0 个相机键（通道纪律）。"
+                      "键在帧 0 / 20 上，**稀疏** —— 本份不是为真实 MMD 采集造的。");
+    f.notes.push_back("★ 适用域：本份是为**编辑/求值管线**的结构用例造的，**不**用于任何「跨软件所见即"
+                      "所得」的验收（不拿它去和真实 MMD / 外部工具的渲染或姿态做逐帧一致性的判定）。");
+    io::PmxFile& m = f.pmx;
+    m.model_name = "付与鍵";
+    m.model_name_en = f.id;
+    m.model_comment = "用途：" + f.purpose;
+    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone("付与親", "append_parent", 0, 0.0f, 1.0f, 0.0f));
+    io::PmxBone rotate_child = make_bone("回転付与子", "append_rotate_child", 1, 0.0f, 2.0f, 0.0f);
+    rotate_child.flags |= io::pmx_bone_flag::kAppendRotate;   // 只开 回転付与
+    rotate_child.append_parent_index = 1;                     // 付与親
+    rotate_child.append_weight = 0.6f;                        // 付与率 != 0（也 != 1）
+    m.bones.push_back(rotate_child);
+    io::PmxBone move_child = make_bone("移動付与子", "append_move_child", 1, 0.6f, 1.6f, 0.0f);
+    move_child.flags |= io::pmx_bone_flag::kAppendMove;       // 只开 移動付与
+    move_child.append_parent_index = 1;
+    move_child.append_weight = 0.5f;
+    m.bones.push_back(move_child);
+    // 内部负控：与 回転付与子 逐键相同，唯独**没有**付与标记。
+    m.bones.push_back(make_bone("対照", "control", 1, -0.6f, 1.6f, 0.0f));
+    make_tube(m, 1, 4, 0.2f);   // 顶点蒙在 1..4 上：付与子上的顶点也会跟着动
+    m.textures.push_back("tex/fixture.png");
+    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_test_vertex_morph(m);
+    add_root_frame(m, true);
+    f.notes.push_back(kMorphNote);
+
+    // 期望值从**规范**来：VMD 的旋转就是一个单位四元数，把 30° 绕 X / 45° 绕 Y 按
+    // q = (sin(θ/2)·轴, cos(θ/2)) 写出来 —— 不抄任何实现里的数。
+    const float rot30x = 0.25881905f;   // sin(15°)
+    const float cos30x = 0.96592583f;   // cos(15°)
+    const float rot45y = 0.38268343f;   // sin(22.5°)
+    const float cos45y = 0.92387953f;   // cos(22.5°)
+    const std::uint32_t last = 20;
+
+    io::VmdFile vmd;
+    vmd.version = 2;
+    vmd.model_name = m.model_name;
+    // 付与親：帧 20 转 30°x，并且平移到 +0.5x（父骨既转了也走了）。
+    vmd.bone_keys.push_back(bone_key(original_bone_name(m, "append_parent"), 0, 0.0f, 0.0f, 0.0f));
+    io::VmdBoneKey parent_end = bone_key(original_bone_name(m, "append_parent"), last, 0.5f, 0.0f, 0.0f);
+    parent_end.rotation[0] = rot30x;
+    parent_end.rotation[3] = cos30x;
+    vmd.bone_keys.push_back(parent_end);
+    // 回転付与子：**自己**在帧 20 转 45°y（与父骨在同一帧、值不同）。
+    vmd.bone_keys.push_back(bone_key(original_bone_name(m, "append_rotate_child"), 0, 0.0f, 0.0f, 0.0f));
+    io::VmdBoneKey rotate_end = bone_key(original_bone_name(m, "append_rotate_child"), last, 0.0f, 0.0f, 0.0f);
+    rotate_end.rotation[1] = rot45y;
+    rotate_end.rotation[3] = cos45y;
+    vmd.bone_keys.push_back(rotate_end);
+    // 移動付与子：**自己**在帧 20 平移到 (0, 0, 0.25)；旋转全程单位（平移支的隔离）。
+    vmd.bone_keys.push_back(bone_key(original_bone_name(m, "append_move_child"), 0, 0.0f, 0.0f, 0.0f));
+    vmd.bone_keys.push_back(bone_key(original_bone_name(m, "append_move_child"), last, 0.0f, 0.0f, 0.25f));
+    // 対照：与 回転付与子 **逐键相同**（唯一差别在模型里 —— 它没有付与标记）。
+    vmd.bone_keys.push_back(bone_key(original_bone_name(m, "control"), 0, 0.0f, 0.0f, 0.0f));
+    io::VmdBoneKey control_end = bone_key(original_bone_name(m, "control"), last, 0.0f, 0.0f, 0.0f);
+    control_end.rotation[1] = rot45y;
+    control_end.rotation[3] = cos45y;
+    vmd.bone_keys.push_back(control_end);
+    f.vmd = vmd;
+    return f;
+}
+
 // ---- 缺口 2 / 票 16 + 通道纪律（plan §21.4 第 8 条）：all-on / all-off 两份 VMD（唯一差别是 IK 轨） --
 //
 // 真值曾经显示「MMD 每帧都解 IK，不理会 VMD 的 IK 开关轨」（single-leg-ik 的真值：帧 0..14 与帧 30
@@ -1701,7 +1800,10 @@ std::vector<Fixture> make_fixtures() {
             make_ik_toggle(true, false, "ik-toggle-on-nocam"),
             make_ik_toggle(false, false, "ik-toggle-off-nocam"),
             // 相机段的**合法**载体：只含相机段的那一份（模型动作不再带相机帧）。
-            make_camera_motion()};
+            make_camera_motion(),
+            // 票 39：付与子**自己带非单位动画键**（旋转支 + 平移支）。追加在**末尾**：前面的下标被
+            // make_malformed() 钉着（见上面的注释），而且既有样机的字节一个都不许动。
+            make_append_keys()};
 }
 
 }  // namespace fixtures
