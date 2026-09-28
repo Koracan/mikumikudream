@@ -2,7 +2,7 @@
 
 **What to build:** 把「无损兼容」里那句「**不重排序**」变成真的：`src/io` 的读→写往返必须对**任何**输入文件逐字节相同。
 
-**Status:** open （**阻塞票 10/11**：源文件不可复现时 `collapse` 会正当地拒绝，于是真实动作跑不通）
+**Status:** resolved
 
 **Blocked by:** None（`src/io` 与在飞的票 06 不重叠）
 
@@ -194,3 +194,5 @@
   并且**没有**把断言放宽，而是把「模型名残串 + 灯光/自阴影两段」**逐字节算清**（少了 37 字节 = 32 + 13 − 8）—— 这是对的做法。
 * 「最坏情况样机写在测试里而不进 `assets/fixtures`」的理由（sha 被 manifest 钉着、且会被全目录纪律用例扫）成立，
   `manifest.json` 没动是对的。
+
+## tech lead 收尾记账：已合并（merge commit b6a7f3a），集成后 Ran 690 tests / OK (skipped=5)。我独立复核：12/12 样机 collapse 逐字节相同（此前 9/12）。
