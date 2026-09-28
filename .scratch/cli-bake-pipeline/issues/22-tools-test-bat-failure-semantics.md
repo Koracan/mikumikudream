@@ -1,4 +1,4 @@
-# 19: `tools/test.bat` 在 build 失败时的行为（与 E5 配套）
+# 22: `tools/test.bat` 在 build 失败时的行为（与 E5 配套）
 
 **What to build:** 确认「构建失败」绝不会被读成「测试通过」：rc=2、一行测试都不跑、stderr 写清原因。
 

@@ -1,4 +1,4 @@
-# 17: 测试入口的陈旧守卫：到底哪些文件算「构建输入」
+# 20: 测试入口的陈旧守卫：到底哪些文件算「构建输入」
 
 **What to build:** 把 D3/D7 的陈旧守卫从「按后缀猜」改成「从构建系统本身推导」，并逐个文件类型给出结论；
 顺手加一条 census 用例，src/ 出现新后缀时必须有人来做决定。
@@ -41,5 +41,5 @@
 
 * 反证：把 `check_stale_binary` 里「与 build.ninja 比」那一支去掉 ->
   `test_build_description_consumed_by_a_configure_is_not_stale` 当场红；还原后 12/12 绿。
-* `tools\test.bat` 在 build 失败时的行为单独复核（rc=2、一行不跑、stderr 写清原因），见票 19。
+* `tools\test.bat` 在 build 失败时的行为单独复核（rc=2、一行不跑、stderr 写清原因），见票 22。
 
