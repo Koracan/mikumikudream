@@ -3,9 +3,11 @@
 这个目录放的是**票 09 的 H2 对照数据**：用 MMDBridge 的 `get_bone_matrix` 在**真实 MikuMikuDance**
 里逐帧采集自造样机的骨骼世界矩阵，供 `scripts/h2_compare.py` 做量级对比。
 
-> **已采集（collected: true，票 13）**：**四份自造样机的真值已入库**
+> **已采集（collected: true，票 13/19）**：**四份自造样机的骨骼级真值 + 七次顶点级采集已入库**
 > `assets/oracle/{single-body-drop,single-joint-pendulum,single-leg-ik,chain-hang}/oracle.jsonl`
-> （MMDBridge 1.2.4 + MMD v9.32 x64，帧范围见下面的记账表，共 **870 样本**）。
+> （MMDBridge 1.2.4 + MMD v9.32 x64，帧范围见下面的记账表，共 **870 骨骼样本**），
+> 以及 **7 次顶点级采集**（`chain-hang-vertex-0/-0-another/-1`、`single-leg-ik-vertex-0/-1`、
+> `single-leg-ik-vertex-full-0/-1`，各帧 0 的 2 或 24 个顶点；**顶点级的语义与坑见下面「使用须知」**）。
 > 机器可见的标记在 `status.json`（`collected: true`）。自造样机是我们自己的资产 ⇒
 > 按 ADR-0005 **可以进仓库**；入库前已逐字节核对"用户当时载入的模型/动作 == 仓库里这份"
 > （`provenance.json` 里的 sha256 与 `assets/fixtures/` 实际文件逐项相同，
@@ -62,11 +64,32 @@
 [docs/mmd-oracle-refresh.md](../../docs/mmd-oracle-refresh.md) 的「顶点模式」小节；
 实现与「默认行为逐字节不变」的用例见 `tests/test_09_oracle_vertices.py`。
 
+### ★ 顶点级真值的**使用须知**（票 19 在入库的 7 份真值上实测；7 份 / 62 个顶点逐点复现，最大误差 4.27e-08）★
+
+1. **`p` 是「变形之后的世界坐标」，不是「形态偏移」。** 判形态/蒙皮时必须按
+   `world = Σ_i w_i · (M_i^cur · M_i^rest^-1) · (v_rest + w_morph · offset)` 算 ——
+   **逆绑定**与**多骨混合**都在里面。实测（`single-leg-ik` 的形态 `テスト押上`）：
+   * 顶点 0 偏移 `(0,+0.05,0)`，它是**单骨权重 w=1.0** ⇒ 世界位移**逐位**等于 `(0,+0.05,0)`；
+   * 顶点 5 偏移 `(0,-0.05,0)`，它是 **4 骨权重**(0.4/0.3/0.2/0.1) ⇒ 世界位移是 `(0,+0.04,0)`，
+     **不是** −0.05：多骨混合把偏移**缩放（这份姿态下等效 ×0.8）甚至反向**，系数随骨姿态变，不是常数。
+   * ⇒ **只有单骨权重(w=1)的顶点，世界位移才逐位等于形态偏移**；多骨顶点必须用上面的公式，
+     否则会得出「形态错了」的**错误**结论。
+2. **`buffer` 下标 ≡ PMX 顶点号**（这两份样机上恒等）：`single-leg-ik-vertex-full-0` vs `-full-1`
+   两份「全缓冲」真值里 **24 个顶点只有 2 个不同**（正是形态表列出的 0 与 5），其余 **22 个逐位相同**。
+   ⇒ 可以直接拿顶点号对 PMX 的顶点表（前提是 `buffer` 与模型一一对应，见上面「`buf` 不是模型实例序号」）。
+3. **运行间噪声 = 0**：`chain-hang-vertex-0` 与 `chain-hang-vertex-0-another` 的
+   `oracle.jsonl` 与 `oracle.vertices.jsonl` **逐字节相同**。所以 `chain-hang-vertex-1`（早 34 秒那次）
+   与 `-0` 的差异**不是噪声**，而是**状态差**：那份的**骨矩阵**（`oracle.jsonl` 的 sha 就不同）与
+   **形态权重**都和 `-0` 不同 —— 按上面的公式，`-0`/`-another` 是 `w_morph=0`、
+   `-1`/`-full-1` 是 `w_morph=1`，两次都能逐点复现到 1e-8。
+4. 这 7 份**只采了帧 0**（`frames 0..0`）。要判「逐帧蒙皮」需要另采多帧；且在**IK 开关语义**
+   （票 19 第 2 节）定案之前，腿链顶点会被那条分歧主导。
+
 ## 目录内容
 
 | 路径 | 是什么 | 能不能进仓库 |
 |---|---|---|
-| `status.json` | 机器可见的采集状态（现在是 `collected: false`） | 是 |
+| `status.json` | 机器可见的采集状态（现在是 `collected: true`，见下面"collected 翻转"那条） | 是 |
 | `provenance.template.json` | 采集时 `provenance.json` 的字段模板 + 当前自造样机的 sha256 | 是 |
 | `oracle.jsonl` | **真实 oracle 的落点；现在不存在**（`h2_compare.py` 的默认 `--oracle`） | 采集后是（只放自造样机） |
 | 同目录的 `provenance.json` | 采集脚本自动写出：MMDBridge/MMD 版本、样机与动作路径 + sha256、帧范围、执行人、时间、`manual_step: true` | 是 |
@@ -102,6 +125,22 @@
 | `single-joint-pendulum/oracle.jsonl` | single-joint-pendulum.pmx `04ee089194523b64d0ff3e64b05d6d0ed745a77bd9bc45d2adf842c30deb00f9` | single-joint-pendulum.vmd `2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25` | 0..40 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T23:40:52Z | **164 样本（4 骨 × 41 帧）**，sha256 `d74b78d5af28d20b026c47171ae4842eda2fcdc396f84f12a75353587ade4455`；provenance `df104eba9bbc250b85bb51320e0c06961449484396d1f96f1ddc52dcc03214f7` |
 | `single-leg-ik/oracle.jsonl` | single-leg-ik.pmx `8d9bb787ab67fc7c0654169ae0d8c34ec1492c58689e47172613b7d60785cc9d` | single-leg-ik.vmd `b8232d8c433840f145d43c23a76b4a98b285d212eb0ae7876d8eb110022a4ce7` | 0..30 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T23:42:06Z | **186 样本（6 骨 × 31 帧）**，sha256 `885dedc5eeb8ed4ccbb0dbc4e3eed0041b1fe99b124eb97dcb4b7dff29296fc2`；provenance `532adcb362c101d5a70f41cda8a2d269305518e265574f2285a3b5f69c0ca364` |
 | `chain-hang/oracle.jsonl` | chain-hang.pmx `d97374c95511b6db642b8e8aa8e5ef8f75b8d41f881a6359371aaac2325313da` | chain-hang.vmd `6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de` | 0..60 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T23:43:31Z | **427 样本（7 骨 × 61 帧）**，sha256 `3f348c18492fb9e67e3565c602ff24ac3d3cc39e2c81da8a29c7e6e57782487b`；provenance `e8d40ee32e299d561a83f892639e579b31a165653f688808386bb0badcdf4681` |
+
+**顶点级真值**（每个目录 = 一次采集运行；`oracle.jsonl` 是同一帧的骨骼级 dump，用于核对骨姿态）：
+
+| 文件 | 样机 + sha256 | 动作 + sha256 | 帧范围 | MMDBridge / MMD | 执行人 | 采集时间 | oracle.vertices.jsonl sha256（+ oracle.jsonl / provenance） |
+|---|---|---|---|---|---|---|---|
+| `chain-hang-vertex-0/` | chain-hang.pmx `d97374c9…325313da` | chain-hang.vmd `6293cb57…7cb370de` | 0..0 @30fps（帧 0，骨架 7 骨） | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T23:54:02Z | **indices [0,5]，2 样本**，`668081e8411c87b5da38bf5c4381e4cac76dba39a0c49e9a35407db06b3c41b4`；oracle.jsonl `fd04137d16410b4c8627c81eba3041a0c27425be6cbde3425d36f9cf43c16913`；provenance `83809cfb3cd9c6124d270638607806aa57b517e7b6cf51486a4bc5d2f0f08d6b` |
+| `chain-hang-vertex-0-another/` | 同上 | 同上 | 0..0 @30fps | 同上 | Koracan | 2026-09-27T23:57:11Z | `668081e8411c87b5da38bf5c4381e4cac76dba39a0c49e9a35407db06b3c41b4`（**与 `-0` 逐字节相同 ⇒ 噪声 0**）；oracle.jsonl `fd04137d…43c16913`（同）；provenance `60914a2cc4bd713358e2377151a9caf276ade059d992f72ee1ae0edb1b20eb87` |
+| `chain-hang-vertex-1/` | 同上 | 同上 | 0..0 @30fps | 同上 | Koracan | 2026-09-27T23:53:27Z | `7f8be905ae09eb03891f5fb8f5b662567d3dc669d79e18c0b3e95be56a8aa93f`（**与 `-0` 不同：状态差，不是噪声**）；oracle.jsonl `6b0cd2c1e083d84288202c058318349f8f3a57ee07f535535d86850df300cc41`；provenance `b1fd270f6b6a2fbee625f3b366aa6b77ac85703029c01fc5e25563c2b28305b6` |
+| `single-leg-ik-vertex-0/` | single-leg-ik.pmx `8d9bb787…785cc9d` | single-leg-ik.vmd `b8232d8c…022a4ce7` | 0..0 @30fps（骨架 6 骨） | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T23:58:34Z | **indices [0,5]，2 样本**，`6bffbd714ba9269a648a931c9eed163e85dfd1e0db686cdd7f779642405ce7cd`；oracle.jsonl `d05a3ed6a266962543ced11320cacd68a50aac89790790600252d96c3f1555f6`；provenance `f656a6e811bf453336d98f4648fcf66df78faa110077748b198f7bb982b2e811` |
+| `single-leg-ik-vertex-1/` | 同上 | 同上 | 0..0 @30fps | 同上 | Koracan | 2026-09-27T23:59:03Z | `bbf049c5248a73cadcfdcbaec2ce84c15578a2d99de3c0bda38dec8227a90655`；oracle.jsonl `d05a3ed6…f1555f6`（**与 `-0` 相同 ⇒ 骨姿态相同，差异纯来自形态**）；provenance `e727b1409a717e164203374b7831adbb926f72d282b97097f3baa14d8d3e888d` |
+| `single-leg-ik-vertex-full-0/` | 同上 | 同上 | 0..0 @30fps | 同上 | Koracan | 2026-09-28T00:02:48Z | **mode=all，24 样本**，`62098fd527ab7bbaed0fa423ab379556f19778fda1f916c221d0ac4c78ada6fe`；oracle.jsonl `d05a3ed6…f1555f6`；provenance `a433d9b401353c02d11dd115349a2d115dd2782e02a67b8d2ed0fd8b41e03f2d` |
+| `single-leg-ik-vertex-full-1/` | 同上 | 同上 | 0..0 @30fps | 同上 | Koracan | 2026-09-28T00:03:18Z | **mode=all，24 样本**，`a2cccf13427e62fa3a4a53b5a43c97c107f032279fe7a75ba01d1b18e4dd461c`（与 `full-0` **只有顶点 0/5 不同**，其余 22 个逐位相同）；oracle.jsonl `d05a3ed6…f1555f6`；provenance `fa2a5a291471c19fff690049411cea434ebe3904b35edc6da21b81c6977c70de` |
+
+顶点级入库核验与骨骼级同一套门槛：provenance 里 4 个样机的 pmx + vmd sha256 逐项对上
+`assets/fixtures/`（manifest `4bda8ad7…`），21 个文件复制后 `cmp` 逐字节相同。
+用法与坑见上面「顶点级真值的**使用须知**」；完整语义验证见票 19。
 | ~~（旧的"未采集"行）~~ chain-hang 的行曾写 pmx `02b08eee0cf346a3b0654fb74cacdb89e3e7fac6e76871fdaddb3380b2c5f7c2` —— 那是 **t02c 重新生成样机之前**的 sha（票 13 核对时发现已过期，已按当前样机改正为 `d97374c9…`）。 | | | | | | | |
 | **（仓库内：缺位）** | — | — | — | — | — | — | **`assets/oracle/oracle.jsonl` 不存在** ⇒ `scripts/h2_compare.py` 在仓库内仍是 **rc=3 / NOT_EXECUTED**（正确状态） |
 | **（仓库外：已采集）** | hutao.pmx `bdb8fffde42f7527a72f31d670aed8245092a9991a78530a9104599e2a6b104f` | tok.vmd `7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184` | 0..120 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T22:45:47Z | **30250 样本（250 骨 × 121 帧）**；落在仓库外 `.dsh/ground/oracle/oracle.jsonl`（第三方模型资产不得入库，ADR-0005）；provenance 见 `.dsh/ground/oracle/provenance.json` |
