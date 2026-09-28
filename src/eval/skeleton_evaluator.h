@@ -12,6 +12,13 @@
 //     因此它能看见第一遍里已经算好的付与/IK 结果。物理本身由 mmdm::PhysicsStepper 接口推进
 //     （core/physics_stepper.h，票 04/05 的冻结接口）；没给 stepper 时用 NullPhysicsStepper，
 //     并且**必须**发一条说明后果的警告（见 warnings()）。
+//   * ★ 票 30（两遍的**边界**）★：`deform_after_physics` **只**决定「第二遍（物理之后）重算哪些骨」，
+//     它**不**决定「第一遍算不算这根骨」。第一遍的产物是**本帧的动画姿态**，而它要经 publish_pose()
+//     发布到姿态通道给物理读（模式 0 摆刚体 / 模式 2 对位置 / 刚体初值）与报告读；第一遍跳过标记骨会让
+//     通道里那根骨的世界变换退化成**父骨**的世界变换（state.local 还是默认单位阵），物理因此看到错的位置
+//     —— `eval_probe` 的「mode-1/2 results reach the evaluation in the same frame」就是在
+//     deform-after-physics.pmx 上抓这条（起始帧上报 |本骨动画位置 − 父骨位置|）。修法与证据见
+//     skeleton_evaluator.cpp 的 evaluate_pass()。
 //   * **静置数据只读**（票 11）：求值只读 `Bone::origin`（静置局部偏移），当前姿态写在场景的
 //     **姿态通道**（`ModelInstance::pose`，core/scene.h 的 PoseChannel）里。物理读通道驱动模式 0、
 //     把模式 1/2 的结果写回通道，求值再把它吃进「物理之后」那一遍。因此「从哪一帧开始跑」不改变结果。

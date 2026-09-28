@@ -327,15 +327,52 @@ struct Runtime {
         }
     }
 
-    void evaluate_pass(bool after) {
+    // ---- 两遍求值（saba 的 MMDModel.cpp:165/169 同序）----
+    //
+    // ★ 票 30 的修正（deform-after-physics 上那条 1.07703296 的红的根因）★
+    //
+    // 判据：`after_physics` 只回答「**第二遍**（物理之后）重算哪些骨」，它**不**回答「第一遍算不算这根骨」。
+    // 第一遍的产物是**本帧的动画姿态**，而它要经 publish_pose() 发布到姿态通道给物理读（模式 0 跟随骨骼、
+    // 模式 2 拿骨骼姿态对齐刚体、模式 1/2 的刚体初值）。所以「第一遍跳过这根骨」的后果**不是**
+    // 「这根骨等一等再算」，而是「**通道里这根骨的世界变换是假的**」：state[i].local 还是默认的单位阵
+    // ⇒ update_all_globals() 给出 world = 父骨的 world ⇒ 通道里这根骨的位置 = **父骨**的位置
+    // （本骨的静止偏移与动画平移全丢了）。
+    //
+    // 实测（工作树 t30，基线 afa8b0c，本修正前）：
+    //   $ build/mmdm.exe eval_probe --model assets/fixtures/deform-after-physics.pmx --motion assets/fixtures/deform-after-physics.vmd --frames 5
+    //   [FAIL] mode-1/2 results reach the evaluation in the same frame: physics-driven bones=2
+    //          max|eval world position - physics position|=1.07703296
+    //   [OK]   pose channel published every frame: ... max|pose-rest|=1.077033 at frame 0 bone '物理親あり'
+    //   样机（src/fixtures/fixture_specs.cpp 的 make_deform_after_physics）：bone[1] '物理親あり' 是本模型
+    //   **唯一**的 0x1000 骨（mmdm inspect: deform_after_physics=yes），父骨 全ての親 = (0,0,0)，自身静置
+    //   原点 (0,1,-0.4)（|(0,1,-0.4)| = 1.07703296），带模式 2 刚体 剛体あり，动作每帧 +0.04 X；对照骨
+    //   bone[3] '物理親なし' 除 0x1000 以外逐字段相同。dump 出来的**求值世界位置**（帧 0..4）：
+    //     frame 0    flagged(0, 1, -0.4)  ← 起始帧不推进物理 ⇒ 第二遍按动画重算，对
+    //     frame 1..4 flagged(0, 0, 0)    ← 物理写回之后：模式 2 的位置取通道里的值 = **父骨的位置**，
+    //                                      一直钉在 (0,0,0)、压根不跟动作走
+    //     frame 1..4 plain  (0.04f, 1, 0.4)（同动作、同参数，只少了 0x1000）
+    //   于是那条自检在**起始帧**上给 1.07703296 = |本骨 FK 位置 − 父骨位置|（一边来自第二遍的 FK 重算，
+    //   一边来自被污染成父骨位置的通道缓存）；帧 ≥1 时**两边读同一个（错的）通道值** ⇒ 差 0。
+    //   窗口实验（`--start f --frames 1`，单帧窗口 = 该帧自己的差）：f=0 → 1.07703296（=sqrt(1.16)）、
+    //   f=1 → 1.07777549（=sqrt(1.16+0.04²)）、f=3 → 1.08369738（=sqrt(1.16+0.12²)）
+    //   —— 差恰好 = |本骨的动画世界位置 − 父骨世界位置|。
+    //
+    // 归族（票 30 的诊断结论）：这是**次序/时机**错（C5 族：物理後変形 0x1000 的两遍次序），**不是**
+    // 「我们没做第二遍 deform」—— 第二遍一直在跑（见 evaluate() 的 3），也**不是**判据本身不成立。
+    // 修法 = 把标记的作用收回到它该管的范围：第一遍算**每一根**骨（通道里因此每根骨都是本帧的动画姿态），
+    // 第二遍只重算 deform_after_physics 的骨（那时父世界已含物理写回，标记的真正后果不变）。第二遍对标记骨
+    // 的局部变换是**整个**重算的（has_physics_world 那条分支只是让物理写回的骨不被覆盖），所以
+    // 「第二遍看到第一遍的付与/IK」这条既定语义（tests/test_04_eval.py 的 DeformAfterPhysicsTest）与本修正
+    // 无关、逐位不变。
+    void evaluate_pass(bool after_physics_pass) {
         for (BoneIndex i : order) {
-            if (after_physics[static_cast<std::size_t>(i)] != after) continue;
+            if (after_physics_pass && !after_physics[static_cast<std::size_t>(i)]) continue;
             recompute_local(static_cast<std::size_t>(i));
         }
         update_all_globals();
         for (BoneIndex i : order) {
             const std::size_t index = static_cast<std::size_t>(i);
-            if (after_physics[index] != after) continue;
+            if (after_physics_pass && !after_physics[index]) continue;
             if (has_append(index)) {
                 apply_append(index);
                 recompute_local(index);
@@ -445,6 +482,10 @@ struct Runtime {
     // 把本帧求出来的姿态整体覆盖到通道上（不是累积历史）。
     // ★ 通道是**模型空间**的（core/scene.h 的 PoseChannel 注释）：这里刻意**不**乘实例变换，
     //   因为静置数据 Bone::origin 也在模型空间，物理按「通道的骨姿态驱动模式 0」时用的是通道 + 实例变换。
+    // ★ 票 30：通道的内容必须对**每一根**骨都是"本骨自己的本帧动画姿态" —— 物理的
+    //   refresh_bone_poses()（bullet_physics_stepper.cpp）把通道整体当成骨骼当前姿态，模式 0 拿它摆刚体、
+    //   模式 2 拿它对位置、报告（PhysicsBonePose）也直接从这份缓存取位置。任何一根骨在这里"缺了姿势"，
+    //   物理看到的就不是那根骨的姿态。见 evaluate_pass 的注释与票 30 的实测。
     void publish_pose(FrameIndex frame) {
         PoseChannel& channel = model.pose;
         channel.bones.resize(bone_count);
@@ -572,11 +613,16 @@ void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
     for (ModelInstance& model : scene.models) runtimes.emplace_back(model, &warnings_);
     for (Runtime& runtime : runtimes) runtime.prepare_frame(frame);
 
-    // 1) 动画 + 付与/付与親 + IK（物理之前那一遍）
+    // 1) 动画 + 付与/付与親 + IK（物理之前那一遍）。
+    //    ★ 票 30：这一遍算**每一根**骨（含 deform_after_physics 的）—— 它就是「本帧的动画姿态」，
+    //    下一步要把它发布给物理。跳过标记骨会让通道里那根骨的位置退化成**父骨**的位置（证据与后果
+    //    写在 evaluate_pass 的注释里）；标记只决定第二遍重算谁，见 3)。
     for (Runtime& runtime : runtimes) runtime.evaluate_pass(false);
 
     // 1b) 把「物理之前」的姿态发布到姿态通道：物理的模式 0（跟随骨骼）刚体按**动画姿态**摆位，
     //     而不是按静置姿态（票 11 的功能性修复）。每帧整体覆盖，通道不携带历史。
+    //     票 30 之后这里对**每一根**骨都是"本骨自己的动画姿态"（此前 deform_after_physics 的骨在通道里
+    //     是父骨的位置 —— 模式 2 的位置对齐与写回因此都拿到错的位置）。
     for (Runtime& runtime : runtimes) runtime.publish_pose(frame);
 
     // 2) 物理：按固定步长**逐子步**显式推进（ADR-0001；绝不让求解器自己累加时间）。
@@ -602,6 +648,9 @@ void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
     // 3) 物理写回：模式 1/2 的结果落在姿态通道里，先把它吃进来（物理姿态胜过动画姿态），
     //    再做「物理之后」那一遍 —— deform_after_physics 的骨骼因此能看到第一遍算好的付与/IK，
     //    也能看到被物理驱动的父骨的最新世界变换。
+    //    ★ 票 30：这一遍**只**重算 deform_after_physics 的骨（evaluate_pass(true)）。它重算的是这些骨的
+    //    局部变换/世界矩阵，**不含**上面 1b 的"发布给物理"这一步 —— 起始帧不推进物理时它给出的就是
+    //    1) 算好的动画姿态（ADR-0009 的逐位要求），物理写回过的骨则以物理写回的 world 为准。
     for (Runtime& runtime : runtimes) runtime.apply_physics_pose();
     for (Runtime& runtime : runtimes) runtime.evaluate_pass(true);
 
