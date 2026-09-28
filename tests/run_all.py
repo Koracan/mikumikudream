@@ -84,19 +84,31 @@ NINJA_STAMP = "build.ninja"   # 相对 build_dir（调用方传进来的就是 <
 # 票 13 让 GUI 外壳**链算子注册表 + 嵌 CPython**（src/cli/embedded_python.cpp 是同一份实现，不是第二份），
 # 于是 ADR-0007 的「算子表在 GUI 里是同一套」在构建图上就表现为「mmdm_gui.exe 的输入覆盖算子与它依赖的
 # 全部模块」——不是抄漏，是真实依赖（`mmdm_gui --python script.py` 能在无头下真的调 execute_operator）。
+# ★ 票 32 的裁决（tech lead 2026-09-29 明确授权，越界记录在票面）★
+# motion_edit_invoke_identity_test.exe 为什么也进这张表：它是「**两条入口产出的动作逐位相同**」的 C++ 单测
+# （源文件 tests/test_32_invoke_identity.cpp，目标声明在 src/operators/CMakeLists.txt），与
+# motion_sampler_key_order_test.exe（票 12）**同一个形状** —— 一条 CLI 缝测不出来的判据要一个自己的进程。
+# 为什么**必须独立成进程**：CLI 只走 execute，而 Python 的 invoke_operator 是 NotImplementedError
+# （src/cli/embedded_python.cpp:313-324），于是「两个入口」这个判据要**两条路各自产出一份字节**来对账；
+# 放进同一个进程（例如做成一个 *_selftest 算子）拿同一份内存对同一份内存，就是自证。
+# 它读 src/{core,eval,io,operators,physics}，与 motion_sampler_key_order_test.exe 是同一批目录。
 # 改动这张表之前先读 census 用例（test_run_all_stale_guard.py::test_directory_census_forces_a_decision）：
 # 它存在的唯一目的就是「谁让某个二进制的构建图多出一个 src/<dir>，谁就在这张表里做一次有意识的决定」。
 SOURCE_DIR_OWNERS = {
     "bake": ("mmdm.exe", "mmdm_gui.exe"),
     "cli": ("mmdm.exe", "mmdm_gui.exe"),
-    "core": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe", "mmdm_gui.exe"),
-    "eval": ("mmdm.exe", "motion_sampler_key_order_test.exe", "mmdm_gui.exe"),
+    "core": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
+             "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe"),
+    "eval": ("mmdm.exe", "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe"),
     "export": ("mmdm.exe", "mmdm_gui.exe"),
     "fixtures": ("mmdm.exe", "mmdm_io_selftest.exe", "mmdm_gui.exe"),
     "gui": ("mmdm_gui.exe",),
-    "io": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe", "mmdm_gui.exe"),
-    "operators": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe", "mmdm_gui.exe"),
-    "physics": ("mmdm.exe", "motion_sampler_key_order_test.exe", "mmdm_gui.exe"),
+    "io": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
+           "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe"),
+    "operators": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe",
+                  "motion_edit_invoke_identity_test.exe", "mmdm_gui.exe"),
+    "physics": ("mmdm.exe", "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe",
+                "mmdm_gui.exe"),
     "report": ("mmdm.exe", "mmdm_gui.exe"),
 }
 
