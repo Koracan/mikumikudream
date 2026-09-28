@@ -19,6 +19,20 @@ mmdm_apply_common_settings(mmdm_gui)  # /MD（MultiThreadedDLL）+ /utf-8，见 
 # 运行期用 <Qt>/bin 下的 DLL ⇒ 终端用户可以替换 Qt 库。
 target_link_libraries(mmdm_gui PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
 
+# 票 14：视口要用 Qt 的 RHI —— QRhiWidget 在 QtWidgets，而 QRhi / QShader / QRhiDriverInfo
+# 在 QtGui。RHI 是**公开 API 但住在模块的私有 include 布局**里
+# （<Qt>/include/QtGui/6.11.2/QtGui/rhi/qrhi.h），只有 Qt6::GuiPrivate 会把那个目录带进来
+# （Qt 自己的 RHI 例子 rhiwindow 也是这么链的）。
+# 纪律：本目标只借它的 **include 路径** —— src/gui 里一行 Qt 私有 API 都没用（viewport_rhi.h 的注释写着）。
+# 这一条是**构建期**的依赖，运行期仍然只有 Qt6Core/Gui/Widgets 三个 DLL（ADR-0005 的可替换性不变）。
+if(NOT TARGET Qt6::GuiPrivate)
+  # Qt6_DIR = <Qt>/lib/cmake/Qt6（cmake/mmdm_qt.cmake 已经找到的那一份）；Qt6GuiPrivate 就在它的隔壁。
+  # 用 PATHS + NO_DEFAULT_PATH：不重新发明 Qt 的定位，也不受 PATH / CMAKE_PREFIX_PATH 影响。
+  get_filename_component(_mmdm_qt_cmake_dir "${Qt6_DIR}/.." ABSOLUTE)
+  find_package(Qt6GuiPrivate REQUIRED PATHS "${_mmdm_qt_cmake_dir}/Qt6GuiPrivate" NO_DEFAULT_PATH)
+endif()
+target_link_libraries(mmdm_gui PRIVATE Qt6::GuiPrivate)
+
 # ---- 算子与模块库：与 CLI 同样的 /WHOLEARCHIVE 整档链接 ----
 # 算子靠静态初始化期注册（每个 .cpp 自己 add_operator），而静态库默认只拉被引用的目标文件 ——
 # 不整档链接的话 mmdm_gui 里的注册表是**空的**，--python 里每一次 execute_operator 都会

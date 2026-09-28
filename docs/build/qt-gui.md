@@ -391,3 +391,128 @@ platform= fontdir=`。测试钉的是**schema**（`requested=` / `scaled=` / `fo
 ★ Windows 的 `CopyFile` **保留 mtime**：把源文件复制回去**不会**触发重链 ⇒ 必须 `touch` 再重建
 （工具坑记在 `docs/agents/test-disciplines.md` 末尾）。A/B/C 的原始输出见
 `.scratch/gui-motion-editing/issues/28-window-screenshot-for-eyeballing.md` 的 `## Comments`。
+
+
+---
+
+## 13. 视口（票 14）
+
+**Status:** 已实施（落地记录、反证与原始输出见
+`.scratch/gui-motion-editing/issues/14-viewport.md` 的 `## Comments`）
+
+视口按**两半**交付 —— 因为 **QRhiWidget 在 `QT_QPA_PLATFORM=offscreen` 下拿不到 RHI**：顶层窗口的
+RHI 由 `QBackingStoreRhiSupport::create()` 建，而它要求平台插件有
+`QPlatformIntegration::RhiBasedRendering` 能力（offscreen 没有）⇒ `QRhiWidget::paintEvent` 在
+`ensureRhi()` 拿不到 `rhi()` 时直接 `renderFailed()` 返回，连 `initialize()` 都不进。
+
+| 半边 | 实现 | 怎么验 |
+|---|---|---|
+| **数据路径**（相机语义参数→矩阵、实例变换、蒙皮顶点缓冲） | `src/gui/viewport_scene.{h,cpp}` | **无头**：`--viewport-dump <file.json>`；`tests/test_14_viewport.py` |
+| **渲染路径**（QRhiWidget + D3D11 断言 + 一条 view*projection 的管线） | `src/gui/viewport.{h,cpp}`、`src/gui/viewport_rhi.{h,cpp}` | **真窗口**（`QT_QPA_PLATFORM=windows`）：`--viewport-render [--viewport-shot <png>]`；后端判定的**无头**版本=`--rhi-probe` |
+
+### 13.1 只有一套蒙皮实现
+
+视口的顶点**只**来自 `SkeletonEvaluator::skin()`（`src/eval/skeleton_evaluator.cpp`，票 04 那一份，
+CLI 的 `dump_bones --vertices` 走的是同一行）。`src/gui/**` 里一行蒙皮数学都没有；
+`tests/test_14_viewport.py` 用**既有 CLI 出口**当独立生产者对账：同一个模型/动作/帧上
+`--viewport-dump` 的实例 0 顶点与 `dump_bones --vertices` 的最后一行**逐顶点相同**（实测最大偏差 0，
+文本是同一批 `%.9g`）。实例 0 的变换是单位阵，所以"场景世界 = 模型空间"，两边可比。
+
+### 13.2 两条路打的是同一份数据
+
+`viewport_scene_fingerprint()` 对**上传的那批字节**（所有实例的顶点 float32 紧接索引 u32）算 sha256：
+
+* 数据路径：`--viewport-dump` 报告行与 JSON 的 `fingerprint` 就是这个函数的返回值；
+* 渲染路径：`Viewport::render()` 把 `ViewportScene::instances[i].vertices / ::indices` 这**两个
+  vector 本身**交给 `QRhiBuffer::uploadStaticBuffer()`（没有第二份拷贝），上传之后调**同一个**
+  函数再算一次并打在 `uploaded_fingerprint=` 上。两者必须逐字相同 —— 实测（miku，无动作）：
+
+```
+headless dump fingerprint : d84bf786eca3d08c222bf52c63aa0196f0631d07a94b4328ac66d0fa3329e622
+render   fingerprint      : d84bf786eca3d08c222bf52c63aa0196f0631d07a94b4328ac66d0fa3329e622
+```
+
+`--viewport-render --viewport-dump <file>` 还能把渲染路径的**那一份**也写成 JSON（同一个函数、
+同一批 vector），两条路的 `view` 也逐位相同（`projection` 只在 aspect 上不同：dump 用
+`--viewport-size`、渲染路径用视口的**实际像素**尺寸，报告里印 `viewport_pixels=`/`aspect=`）。
+
+### 13.3 D3D11 断言与"不许静默退回软件光栅"
+
+`src/gui/viewport_rhi.{h,cpp}` 是**唯一**一处判定，三个消费方共用它（控件的 `initialize()`、
+真窗口模式的退出码、`--rhi-probe`）。判据两条：
+
+1. **环境变量层面的强制**（建任何东西之前）：`QT_WIDGETS_RHI_BACKEND` 与请求不一致 ⇒ 红；
+   `QSG_RHI_PREFER_SOFTWARE_RENDERER` 非零 ⇒ 红（它给 QRhi 加 `PreferSoftwareRenderer`）；
+2. **运行期**：`rhi->backend()` 必须逐字等于请求的后端；`driverInfo()` 的 `deviceType` 不许是
+   `CpuDevice`（= DXGI 的软件适配器，WARP 的 `Microsoft Basic Render Driver` 就是它），
+   适配器名里出现 WARP / Basic Render / Software 也拒。
+
+第 2 条是**承重**的：Qt 自己在 D3D11 建不出来时会**静默**改用软件光栅
+（`qbackingstorerhisupport.cpp:88-93` "attempting to get a software rasterizer backed device instead"）。
+报告行固定带六个环境变量的**如实回显**（`env.*` 字段），"我没被带偏"这句话有字据。
+
+失败一律**点名**（请求什么、实际什么、后果什么）并且**一个像素都不画**、rc≠0。
+
+### 13.4 命令
+
+```bat
+rem 后端判定（无头，offline 也能跑）—— 这是"后端不可用必须失败"那条反证的无头版本
+build\mmdm_gui.exe --rhi-probe
+build\mmdm_gui.exe --rhi-probe --rhi metal                      rem 本构建的 Qt 没有 Metal ⇒ rc=1 点名 metal
+set QSG_RHI_PREFER_SOFTWARE_RENDERER=1
+build\mmdm_gui.exe --rhi-probe                                  rem WARP ⇒ rc=1 点名 Microsoft Basic Render Driver
+set QSG_RHI_PREFER_SOFTWARE_RENDERER=
+
+rem 数据路径（无头、不需要窗口）
+build\mmdm_gui.exe --viewport-dump build\vp.json --model <pmx> --motion <vmd> --viewport-print-vertices 0
+build\mmdm_gui.exe --viewport-dump build\vp.json --model <pmx> --instances "1:t=12,0,0" --frame 5 --start 0
+
+rem 渲染路径（**必须**显式给平台：main.cpp 在 QT_QPA_PLATFORM 为空时按票 12 的决定设 offscreen）
+set QT_QPA_PLATFORM=windows
+build\mmdm_gui.exe --viewport-render --model <pmx> --viewport-shot build\shot.png --viewport-dump build\vp-render.json
+```
+
+### 13.5 测试钉什么（`tests/test_14_viewport.py`，25 个用例）
+
+* 数据路径：dump 的 schema / 两个实例 / 顶点来自蒙皮（与 `dump_bones --vertices` 对账）/
+  实例矩阵能解释顶点（平移与旋转各一条）/ 指纹是 float32 字节的 sha256（Python 独立重算）/
+  相机矩阵与 `camera_dump --aspect` 逐位相同 / 没有相机键时 `camera_source` + WARN 都说出来 /
+  `--viewport-size` 改 aspect 就改投影；
+* 反证（**都有会失败的路**）：注入一个蒙皮顶点 ⇒ 顶点值与指纹跟着变（且只有那一个顶点变）/
+  注入语法错与越界 ⇒ 点名 / 坏 `--instances` ⇒ 点名 / `--rhi metal` ⇒ rc≠0 点名 /
+  WARP ⇒ rc≠0 点名设备 / `QT_WIDGETS_RHI_BACKEND` 带偏 ⇒ rc≠0 点名变量 /
+  认不出的后端名 ⇒ rc=2 / `--rhi` 与 `$MMDM_RHI_BACKEND` 不一致 ⇒ rc=2 /
+  offscreen 下 `--viewport-render` ⇒ rc≠0 点名"根本没有 RHI"且**不留半个 PNG**；
+* 票 13/28 的契约没被改坏：`--smoke-test` 仍绿（`mmdm_viewport` 还在）、
+  `--screenshot` 仍按请求尺寸落 PNG。
+
+### 13.6 反证：照着做就能看见红
+
+| 反证 | 动作（源码级） | 期望（实测） |
+|---|---|---|
+| A 视口在用另一套几何 | `viewport_scene.cpp` 里把 `vertex_positions = positions`（蒙皮结果）换成资产的静置顶点 `instance.vertices[v].origin` | "与 dump_bones --vertices 逐顶点相同"那条**红**（实测最大偏差 0.0512399，且报错里写"视口在用另一套几何？"）；还原 + 重建 ⇒ 25/25 绿 |
+| B 相机不是 04 的那一份 | `viewport_scene.cpp` 里把 `camera_view_projection(...)` 换成自己写的单位阵 | "与 camera_dump --aspect 逐位相同"那条**红**（实际拿到单位阵）；还原 + 重建 ⇒ 绿 |
+| C 后端不可用 | 命令行 `--rhi metal`（不用改源码） | rc=1，点名 metal（"QRhi::create() 返回 nullptr"）；不带 `--rhi` ⇒ rc=0 |
+| D 软件光栅 | `set QSG_RHI_PREFER_SOFTWARE_RENDERER=1` | rc=1，两条判定各点一次名：环境变量 + `adapter="Microsoft Basic Render Driver" type=cpu-software` |
+
+A/B 都是**源码级**反证：**改完必须重建**（Windows 的 `CopyFile` 保留 mtime，复制回去不触发重链 ⇒
+必须 `touch`/改写源文件再重建；见 `docs/agents/test-disciplines.md` 的工具坑）。
+
+### 13.7 记账 / 已知边界（**都不是**"以后再说"，是范围外）
+
+* **材质/贴图/球面贴图/描边/阴影**：票面与 spec 的 Out of Scope。视口现在只有一条
+  Lambert 着色的实心管线（无贴图、无材质），它的存在理由是"看见求值器的几何"。
+* **视口里没有物理**：`SkeletonEvaluator` 没有 `PhysicsStepper`，日志里有一条
+  `[WARN] eval.physics_not_advanced`（照实说）。带 profile 的视口留给后续票。
+* **着色器是运行时 HLSL**，不是 `.qsb`：钉死的 Qt 只装了 qtbase（没有 qsb / Qt6ShaderTools），
+  而 D3D11 后端本来就用 `D3DCompile` 在运行期编 HLSL（`qrhid3d11.cpp` 的
+  `compileHlslShaderSource()`：key = `{HlslShader, 50}` ⇒ `vs_5_0`/`ps_5_0`）。
+  两条上游约定照做：顶点输入语义名固定 `TEXCOORD<location>`、资源绑定无 native map 时按 1:1
+  （binding 0 → `register(b0)`）。矩阵按本仓约定：**行主序内存布局 + 列向量**
+  ⇒ cbuffer 里 `row_major float4x4` + `mul(viewproj, float4(p,1))`，上传 `P*V`。
+* **RHI 头住在 Qt 的私有 include 布局**里（`include/QtGui/6.11.2/QtGui/rhi/qrhi.h`）
+  ⇒ `src/gui/CMakeLists.txt` 链了 `Qt6::GuiPrivate`：**只借 include 路径**，一行 Qt 私有 API 都没用
+  （运行期仍然只有 Qt6Core/Gui/Widgets 三个 DLL，ADR-0005 的可替换性不变）。
+* offscreen 下视口**画不出来**（Qt 的平台能力），所以真窗口那条路是**手工验收**：
+  命令与原始输出在票面 Comments。
+
