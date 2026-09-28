@@ -34,6 +34,9 @@ import struct
 import subprocess
 import unittest
 
+import ground_truth as gt  # 真值现场定位的**唯一**实现（tests/ground_truth.py，票 01 的纪律）：本文件原来自己拼了一遍，
+                           # 是票 01 静态守卫里漏网的那一处。
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -66,7 +69,9 @@ def _resolve_ground_dir():
         if os.path.isdir(candidate):
             return candidate
         directory = parent
-    legacy = os.path.join(os.path.dirname(os.path.dirname(ROOT)), "ground")
+    # 旧布局（写死深度）只能用 ground_truth 里那一份实现：tests/ 下不许再自己拼真值路径
+    # （票 01 的静态守卫 tests/test_ground_truth_location.py 会抓 —— 本文件原来是漏网的那一处）。
+    legacy = gt.legacy_ground_dir(ROOT)
     GROUND_CANDIDATES.append(legacy)
     return legacy
 
