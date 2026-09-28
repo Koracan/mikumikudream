@@ -80,18 +80,24 @@ NINJA_STAMP = "build.ninja"   # 相对 build_dir（调用方传进来的就是 <
 # 实测（构建图，本机无 Qt）：mmdm.exe <- bake/cli/core/eval/export/fixtures/io/operators/physics/report；
 # mmdm_io_selftest.exe <- core/fixtures/io/operators；motion_sampler_key_order_test.exe <- core/eval/io/operators/physics；
 # gui 只有 mmdm_gui.exe 消费（没装 Qt 时那个目标根本不存在）。
+# ★ 票 13 的裁决（tech lead 2026-09-28 明确授权）★ mmdm_gui.exe 为什么**合法地**消费下面 11 个目录：
+# 票 13 让 GUI 外壳**链算子注册表 + 嵌 CPython**（src/cli/embedded_python.cpp 是同一份实现，不是第二份），
+# 于是 ADR-0007 的「算子表在 GUI 里是同一套」在构建图上就表现为「mmdm_gui.exe 的输入覆盖算子与它依赖的
+# 全部模块」——不是抄漏，是真实依赖（`mmdm_gui --python script.py` 能在无头下真的调 execute_operator）。
+# 改动这张表之前先读 census 用例（test_run_all_stale_guard.py::test_directory_census_forces_a_decision）：
+# 它存在的唯一目的就是「谁让某个二进制的构建图多出一个 src/<dir>，谁就在这张表里做一次有意识的决定」。
 SOURCE_DIR_OWNERS = {
-    "bake": ("mmdm.exe",),
-    "cli": ("mmdm.exe",),
-    "core": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe"),
-    "eval": ("mmdm.exe", "motion_sampler_key_order_test.exe"),
-    "export": ("mmdm.exe",),
-    "fixtures": ("mmdm.exe", "mmdm_io_selftest.exe"),
+    "bake": ("mmdm.exe", "mmdm_gui.exe"),
+    "cli": ("mmdm.exe", "mmdm_gui.exe"),
+    "core": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe", "mmdm_gui.exe"),
+    "eval": ("mmdm.exe", "motion_sampler_key_order_test.exe", "mmdm_gui.exe"),
+    "export": ("mmdm.exe", "mmdm_gui.exe"),
+    "fixtures": ("mmdm.exe", "mmdm_io_selftest.exe", "mmdm_gui.exe"),
     "gui": ("mmdm_gui.exe",),
-    "io": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe"),
-    "operators": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe"),
-    "physics": ("mmdm.exe", "motion_sampler_key_order_test.exe"),
-    "report": ("mmdm.exe",),
+    "io": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe", "mmdm_gui.exe"),
+    "operators": ("mmdm.exe", "mmdm_io_selftest.exe", "motion_sampler_key_order_test.exe", "mmdm_gui.exe"),
+    "physics": ("mmdm.exe", "motion_sampler_key_order_test.exe", "mmdm_gui.exe"),
+    "report": ("mmdm.exe", "mmdm_gui.exe"),
 }
 
 # =====================================================================================

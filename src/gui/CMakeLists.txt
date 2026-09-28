@@ -5,15 +5,63 @@ if(NOT TARGET Qt6::Widgets)
                       "（见 cmake/mmdm_qt.cmake：没验证通过的 Qt 不许进来）")
 endif()
 
-add_executable(mmdm_gui main.cpp)
+# 票 13：主窗口骨架（shell.cpp/h）+ 入口（main.cpp）。GLOB CONFIGURE_DEPENDS ——
+# 本目录后续的票（14 视口 / 15 时间轴 / …）加 .cpp 自动进目标，不必来改这一行。
+file(GLOB MMDM_GUI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+
+# 票 13：嵌入 CPython。**复用 src/cli 的同一份实现**（embedded_python.cpp），不抄第二份 ——
+# 于是 GUI 侧脚本的 mmdm 模块（execute_operator 的语义、FlagScopeError、退出码）与 CLI
+# 不可能漂：这就是 ADR-0007「GUI 与 Python 是同一批算子的两个前端」在构建层的表达。
+add_executable(mmdm_gui ${MMDM_GUI_SOURCES} "${CMAKE_SOURCE_DIR}/src/cli/embedded_python.cpp")
 mmdm_apply_common_settings(mmdm_gui)  # /MD（MultiThreadedDLL）+ /utf-8，见 cmake/mmdm_common.cmake
 
 # **动态链接**（ADR-0005：静态链接 Qt 是发布阻断项）。链接 Qt6Core/Gui/Widgets 的导入库，
 # 运行期用 <Qt>/bin 下的 DLL ⇒ 终端用户可以替换 Qt 库。
 target_link_libraries(mmdm_gui PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
 
+# ---- 算子与模块库：与 CLI 同样的 /WHOLEARCHIVE 整档链接 ----
+# 算子靠静态初始化期注册（每个 .cpp 自己 add_operator），而静态库默认只拉被引用的目标文件 ——
+# 不整档链接的话 mmdm_gui 里的注册表是**空的**，--python 里每一次 execute_operator 都会
+# 报 unknown operator（票 13 的反证②正好钉这条：注册表必须是真的那份）。
+set(MMDM_GUI_ALL_LIBS mmdm_operators ${MMDM_MODULE_LIBS})
+target_link_libraries(mmdm_gui PRIVATE ${MMDM_GUI_ALL_LIBS})
+if(MSVC)
+  foreach(lib IN LISTS MMDM_GUI_ALL_LIBS)
+    target_link_options(mmdm_gui PRIVATE "/WHOLEARCHIVE:$<TARGET_FILE:${lib}>")
+  endforeach()
+endif()
+
+# ---- 嵌入 CPython 的链接与运行期（与 src/cli/CMakeLists.txt 同一个纪律）----
+# Python3_ROOT_DIR 由 tools/build.bat 传进来（环境事实写在配方里，不靠 PATH）。
+find_package(Python3 COMPONENTS Development REQUIRED)
+target_link_libraries(mmdm_gui PRIVATE Python3::Python)
+
+if(NOT MMDM_PYTHON_ROOT)
+  set(MMDM_PYTHON_ROOT "${Python3_ROOT_DIR}")
+endif()
+if(NOT MMDM_PYTHON_ROOT OR NOT IS_DIRECTORY "${MMDM_PYTHON_ROOT}")
+  message(FATAL_ERROR
+    "需要 MMDM_PYTHON_ROOT（Python 安装前缀，用作解释器 home）。tools/build.bat 会传，或自己 -DMMDM_PYTHON_ROOT=...")
+endif()
+file(TO_CMAKE_PATH "${MMDM_PYTHON_ROOT}" MMDM_PYTHON_ROOT)
+target_compile_definitions(mmdm_gui PRIVATE MMDM_PYTHON_HOME="${MMDM_PYTHON_ROOT}")
+
+# python3XX.dll 必须能被加载：拷到 mmdm_gui.exe 旁边（不然跑不跑得起来全看运气/PATH）。
+if(WIN32)
+  file(GLOB MMDM_GUI_PYTHON_DLLS "${MMDM_PYTHON_ROOT}/python3*.dll" "${MMDM_PYTHON_ROOT}/DLLs/python3*.dll")
+  if(NOT MMDM_GUI_PYTHON_DLLS)
+    message(FATAL_ERROR "在 ${MMDM_PYTHON_ROOT} 里找不到 python3*.dll，mmdm_gui.exe 运行时加载不了 CPython")
+  endif()
+  foreach(dll IN LISTS MMDM_GUI_PYTHON_DLLS)
+    add_custom_command(TARGET mmdm_gui POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${dll}" "$<TARGET_FILE_DIR:mmdm_gui>"
+      COMMENT "copy ${dll} next to mmdm_gui.exe")
+  endforeach()
+endif()
+
 # 运行期搜索路径：把 Qt 的 bin 放进 PATH（SDK 布局下 Qt 自己会从 DLL 位置推出 plugins 目录，
-# 所以 offscreen 平台插件不需要额外设置；票 13 的视口要多一条 RHI 后端断言）。
+# 所以 offscreen 平台插件不需要额外设置；票 14 的视口要多一条 RHI 后端断言）。
 get_filename_component(_mmdm_qt_root "${Qt6_DIR}/../../.." ABSOLUTE)
 message(STATUS "[INFO] mmdm_gui 运行前把 ${_mmdm_qt_root}/bin 放进 PATH"
                "（发布包则把 Qt6Core/Gui/Widgets 的 DLL 放到 exe 旁边；见 docs/build/qt-gui.md）")
+message(STATUS "embedded CPython home: ${MMDM_PYTHON_ROOT}（mmdm_gui；实现复用 src/cli/embedded_python.cpp）")
