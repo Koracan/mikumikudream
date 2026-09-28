@@ -77,6 +77,17 @@ struct VmdIkEnable {
     bool enabled = false;
 };
 
+// 自阴影键（VMD 的 自阴影 段）：帧 4 + 模式 1 + 距离 4 = 9 字节。
+//
+// 为什么要有它（票 23）：「无损兼容」承诺「未识别字段原样保留」——真实 MMD 产物里这两段很常见
+// （.dsh/ground/collect2/cam-authored.vmd 就有 1 条灯光 + 1 条自阴影），而写侧原来硬写 0 条，
+// 于是「载入后未加修改即写出」在这些文件上少了 37 字节。默认为空 = 写 0 条，与旧行为逐字节相同。
+struct VmdSelfShadowKey {
+    std::uint32_t frame = 0;
+    std::uint8_t mode = 0;       // MMD 的「影」模式字节（真实产物是 1）
+    float distance = 0.0f;
+};
+
 struct VmdIkKey {
     std::uint32_t frame = 0;
     bool visible = true;        // 模型显示/隐藏
@@ -90,6 +101,7 @@ struct VmdFile {
     std::vector<VmdMorphKey> morph_keys;
     std::vector<VmdCameraKey> camera_keys;
     std::vector<VmdLightKey> light_keys;
+    std::vector<VmdSelfShadowKey> self_shadow_keys;
     std::vector<VmdIkKey> ik_keys;
 };
 
@@ -104,6 +116,23 @@ bool write_vmd(const std::string& path, const VmdFile& motion, std::string* err 
 
 // 定长骨名/形态名的 CP932 编码（截断到 15 字节）。校验器与生成器用它算期望字节。
 std::string vmd_bone_name_bytes(const std::string& utf8_name);
+
+// ---- 文件级读入（票 23）：写侧的读半边 ----
+//
+// 把整份 VMD 读进文件级模型，**保持文件里的出现顺序**（不排序、不按轨道重新分组、不丢段）。
+// 为什么需要它：内部动作模型（core/scene.h 的 Motion）装不下灯光段、自阴影段、模型名字段里 NUL 之后的
+// 残串、表示枠每一条的 visible 字节 —— 而「无损兼容」承诺的是「载入后未加修改即写出」逐字节可复现
+// （CONTEXT.md）。这条承诺只能在**文件级**兑现：read_vmd_file 读进来 → write_vmd 写出去。
+//
+// warnings 里会带上一条**自检**结论：把刚读到的结构重新编码，与输入逐字节比对；不一致时那条 warning
+// 会给出两个长度与首差偏移（「未加修改即写出」是验证出来的，不是假设出来的）。已知不能逐字节的情形见
+// vmd_file.cpp 的说明（64 字节骨插值块里只有 16 个字节被建模、非法 CP932 名字、非 0/1 的 visible 字节）。
+//
+// err 非空时是给人读的一句话：那不是一份能读的 VMD（签名/长度/段计数与文件大小对不上）。
+bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, std::string* err = nullptr,
+                     std::vector<std::string>* warnings = nullptr);
+bool read_vmd_file(const std::string& path, VmdFile& out, std::string* err = nullptr,
+                   std::vector<std::string>* warnings = nullptr);
 
 }  // namespace io
 }  // namespace mmdm

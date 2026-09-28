@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <vector>
 
@@ -123,12 +124,148 @@ std::string name_of(std::size_t i) { return "key[" + std::to_string(i) + "]"; }
 
 }  // namespace
 
+// ---- 票 23：文件级读 → 写往返（read_vmd_file → write_vmd）必须逐字节相同 ----
+//
+// 为什么单独立一段：内部动作模型（core/scene.h 的 Motion）装不下 VMD 的灯光段、自阴影段、模型名字段里
+// NUL 之后的残串、表示枠每条记录的 visible 字节 —— 所以「载入后未加修改即写出逐字节可复现」这条
+// （CONTEXT.md 的无损兼容）只能在**文件级**兑现。每个额外参数都是一份只做「读进来 + 写出去」的样机：
+//   ① read_vmd_file 要成功，且它自己的重编码自检（与源字节比）不许有话说；
+//   ② write_vmd 写出的字节必须与源文件**逐字节**相同；
+//   ③ 顺带钉住内部动作模型那一侧也保住了顺序：骨/形态键按轨道拼起来必须与文件里的记录序列同名同帧同序，
+//      相机键的帧序列必须与文件里的相同 —— 这正是 collapse 的 draft_from_motion（按轨道分组写出）
+//      能逐字节复现源文件的前提（票 23 的 collapse.baseline 就在验这一条）。
+//
+// ★ 会红的路径 ★：把 vmd_reader.cpp 的 order_by_file_index 换成「按帧号排序」⇒ ②③ 立刻红
+//   （样例：cam-authored.vmd 的相机键 0,15,7,26,30 会被排成 0,7,15,26,30；两条轨道同帧的样机会被交错）。
+namespace {
+
+std::string trimmed_name(const std::string& name) {
+    const std::size_t nul = name.find('\0');
+    return nul == std::string::npos ? name : name.substr(0, nul);
+}
+
+std::string join_bone_keys(const std::vector<mmdm::io::VmdBoneKey>& keys) {
+    std::string text;
+    for (const mmdm::io::VmdBoneKey& key : keys) {
+        text += trimmed_name(key.bone_name) + "@" + std::to_string(key.frame) + " ";
+    }
+    return text;
+}
+
+std::string join_morph_keys(const std::vector<mmdm::io::VmdMorphKey>& keys) {
+    std::string text;
+    for (const mmdm::io::VmdMorphKey& key : keys) {
+        text += trimmed_name(key.morph_name) + "@" + std::to_string(key.frame) + " ";
+    }
+    return text;
+}
+
+std::string join_frames(const std::vector<std::uint32_t>& frames) {
+    std::string text;
+    for (const std::uint32_t frame : frames) text += std::to_string(frame) + " ";
+    return text;
+}
+
+bool read_file_bytes(const std::string& path, std::vector<std::uint8_t>& out) {
+    std::ifstream file(std::filesystem::path(path), std::ios::binary);
+    if (!file) return false;
+    file.seekg(0, std::ios::end);
+    const std::streamoff length = file.tellg();
+    file.seekg(0, std::ios::beg);
+    if (length < 0) return false;
+    out.assign(static_cast<std::size_t>(length), 0);
+    if (length > 0) file.read(reinterpret_cast<char*>(out.data()), length);
+    return static_cast<bool>(file);
+}
+
+}  // namespace
+
+// 一份样机走一遍「读进来 + 写出去」，再核对内部动作模型的顺序。
+void round_trip_file(const std::filesystem::path& out_dir, const std::string& path) {
+    const std::string label = std::filesystem::path(path).filename().string();
+    std::vector<std::uint8_t> source;
+    check(read_file_bytes(path, source), label + ": read the source file");
+    if (source.empty()) return;
+
+    mmdm::io::VmdFile file;
+    std::vector<std::string> warnings;
+    std::string read_error;
+    const bool parsed = mmdm::io::read_vmd_file(path, file, &read_error, &warnings);
+    check(parsed, label + ": read_vmd_file (" + read_error + ")");
+    if (!parsed) return;
+    check(warnings.empty(), label + ": the read side's own re-encode check has nothing to report" +
+                                   (warnings.empty() ? std::string() : (" -- it says: " + warnings.front())));
+
+    std::vector<std::uint8_t> again;
+    std::string write_error;
+    const bool written = mmdm::io::write_vmd_bytes(file, again, &write_error, nullptr);
+    check(written, label + ": write_vmd_bytes (" + write_error + ")");
+    if (!written) return;
+    std::size_t first = 0;
+    const std::size_t common = again.size() < source.size() ? again.size() : source.size();
+    while (first < common && again[first] == source[first]) ++first;
+    const std::string verdict =
+        again == source
+            ? (label + ": file level read then write is byte for byte (" + std::to_string(source.size()) +
+               " bytes)")
+            : (label + ": file level read then write is NOT byte for byte (source " + std::to_string(source.size()) +
+               " bytes, written " + std::to_string(again.size()) + " bytes, first difference at byte " +
+               std::to_string(first) + ")");
+    check(again == source, verdict);
+    if (again == source) std::printf("[INFO] %s: %zu bytes, byte for byte identical\n", label.c_str(), source.size());
+
+    // ③ 内部动作模型那一侧：骨/形态按轨道拼起来必须与文件里的记录序列一致；相机键的帧序列必须一致。
+    mmdm::ModelInstance model;
+    mmdm::Motion camera;
+    mmdm::io::VmdFile snapshot;
+    const bool loaded = mmdm::load_motion_file(path, model, camera, read_error, nullptr, &snapshot);
+    check(loaded, label + ": load_motion_file (" + read_error + ")");
+    if (!loaded) return;
+    std::string got_bones;
+    std::string got_morphs;
+    for (const mmdm::BoneTrack& track : model.motion.bone_tracks) {
+        for (const mmdm::BoneKeyframe& key : track.keyframes) {
+            got_bones += trimmed_name(track.bone_name) + "@" + std::to_string(key.frame) + " ";
+        }
+    }
+    for (const mmdm::MorphTrack& track : model.motion.morph_tracks) {
+        for (const mmdm::MorphKeyframe& key : track.keyframes) {
+            got_morphs += trimmed_name(track.morph_name) + "@" + std::to_string(key.frame) + " ";
+        }
+    }
+    check(got_bones == join_bone_keys(file.bone_keys),
+          label + ": the internal motion keeps the file's bone record order\n           file: " +
+              join_bone_keys(file.bone_keys) + "\n           got : " + got_bones);
+    check(got_morphs == join_morph_keys(file.morph_keys),
+          label + ": the internal motion keeps the file's morph record order\n           file: " +
+              join_morph_keys(file.morph_keys) + "\n           got : " + got_morphs);
+    std::vector<std::uint32_t> got_cameras;
+    for (const mmdm::CameraKeyframe& key : camera.camera_keyframes) {
+        got_cameras.push_back(static_cast<std::uint32_t>(key.frame));
+    }
+    std::vector<std::uint32_t> file_cameras;
+    for (const mmdm::io::VmdCameraKey& key : file.camera_keys) file_cameras.push_back(key.frame);
+    check(join_frames(got_cameras) == join_frames(file_cameras),
+          label + ": the internal motion keeps the file's camera key order (file: " + join_frames(file_cameras) +
+              " / got: " + join_frames(got_cameras) + ")");
+
+    // 也要把重编码的字节**落到盘上**（走公开的 io::write_vmd 入口）：调用方就能自己 cmp 两个真实文件
+    // （票 23 的验收要的是「整文件读→写 cmp」，不是只信这里的一句话）。
+    const std::filesystem::path written_path = out_dir / (label + ".roundtrip.vmd");
+    std::string disk_error;
+    check(mmdm::io::write_vmd(written_path.string(), file, &disk_error, nullptr),
+          label + ": write_vmd to " + written_path.filename().string() + " (" + disk_error + ")");
+    check(read_file_bytes(written_path.string(), again) && again == source,
+          label + ": the file written to disk (" + written_path.filename().string() +
+              ") is byte for byte the source file");
+}
+
 // 定义在 pmx_selftest.cpp：PMX 写侧的自检（用 src/fixtures 的独立字节校验器）。
 int pmx_selftest(const char* out_dir, int* ok, int* fail);
 
 int main(int argc, char** argv) {
     if (argc < 2) {
-        std::printf("[FAIL] usage: io_selftest <output-dir>\n");
+        std::printf("[FAIL] usage: io_selftest <output-dir> [<vmd to round-trip> ...]\n");
         return 2;
     }
     const std::filesystem::path out_dir(argv[1]);
@@ -467,6 +604,9 @@ int main(int argc, char** argv) {
     }
 
     (void)pmx_selftest(out_dir.string().c_str(), &g_ok, &g_fail);
+
+    // 票 23：每个额外参数 = 一份「只做读进来 + 写出去」的样机（见 round_trip_file 的说明）。
+    for (int i = 2; i < argc; ++i) round_trip_file(out_dir, argv[i]);
 
     std::printf("[INFO] %d OK, %d FAIL (%zu bytes)\n", g_ok, g_fail, bytes.size());
     return g_fail == 0 ? 0 : 1;

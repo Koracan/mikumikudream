@@ -2,6 +2,7 @@
 
 #include "io/nanoem_support.h"
 #include "io/text_encoding.h"
+#include "io/vmd_file.h"
 
 #include <array>
 #include <chrono>
@@ -265,6 +266,65 @@ std::size_t track_index(std::vector<T>& tracks, std::map<std::string, std::size_
     return index;
 }
 
+// ---- 原始出现顺序（票 23）----
+//
+// **缺陷**：nanoem 解析 VMD 时对每个键段做了一次**按帧号的全局非稳定 qsort**
+// （third_party/nanoem/vendor/nanoem/nanoem.c:5322/5354/5384/5412/5444/5476；
+// nanoemMotionCompareKeyframe 只比 frame_index，相等时先后由 qsort 定），
+// 于是「文件里的第几条」在解析之后就没了 —— 两条轨道在同一帧各有键时（样机 pendulum-free /
+// pendulum-tilt：2 条键、2 条轨道、都在帧 0，首差 byte 54）轨道的先后会被 qsort 打乱，
+// 相机键的乱序（.dsh/ground/collect2/cam-authored.vmd：0,15,7,26,30）会被排成升序。
+//
+// **修法**：nanoem 在排序**之前**已经把文件序号记在每个对象上（nanoem.c 的
+// `keyframe->base.index = (int) i`，i = 该记录在段里的下标），公开 API 是
+// nanoemMotionKeyframeObjectGetIndex()。我们把它读回来当**定序依据**（不是接受 qsort 的结果），
+// 并用**我们自己的字节走法**（io::VmdFile 那份快照，见 vmd_reader.h）逐条核对「第 i 条记录是不是这一帧」——
+// 两个来源不一致就不用它，退回 nanoem 的顺序并记一次 warning（宁可不改顺序，也不假装知道）。
+//
+// 为什么这样够：VMD 每个键段的记录数、每条记录的帧号都是定长字段，我们的字节走法能独立数出来；
+// 序号在段内是**全序**（一一对应），所以「按序号排」等价于「按文件里的字节顺序排」，与帧号大小无关 ——
+// 这正是「不重排序」要的那件事（而「按帧号再排一次」是缺陷本身，不许用）。
+template <typename T, typename BaseObject, typename FrameObject>
+bool order_by_file_index(const std::vector<const T*>& objects, BaseObject base_object, FrameObject frame_object,
+                         const std::vector<std::uint32_t>& file_frames, std::vector<const T*>& out) {
+    const std::size_t count = objects.size();
+    out.clear();
+    if (count == 0) {
+        return true;
+    }
+    out.assign(count, nullptr);
+    const bool verify = file_frames.size() == count;
+    for (std::size_t i = 0; i < count; i++) {
+        const int index = nanoemMotionKeyframeObjectGetIndex(base_object(objects[i]));
+        if (index < 0 || static_cast<std::size_t>(index) >= count) {
+            out.clear();
+            return false;
+        }
+        const std::size_t at = static_cast<std::size_t>(index);
+        if (out[at] != nullptr) {
+            out.clear();   // 同一序号出现两次：这份序号不是「文件里的第几条」
+            return false;
+        }
+        if (verify && static_cast<std::uint32_t>(frame_object(objects[i])) != file_frames[at]) {
+            out.clear();   // 序号对上了、帧号对不上：两个来源不一致，宁可不改顺序
+            return false;
+        }
+        out[at] = objects[i];
+    }
+    return true;
+}
+
+// 我们自己的字节走法数出来的帧号序列（按文件顺序），用来核对 nanoem 记的序号。
+// 快照不可用时返回空表 ⇒ order_by_file_index 只做「序号在范围内且不重复」这一半的检查。
+template <typename Key>
+std::vector<std::uint32_t> file_frame_sequence(const std::vector<Key>& keys, bool usable) {
+    std::vector<std::uint32_t> frames;
+    if (!usable) return frames;
+    frames.reserve(keys.size());
+    for (const Key& key : keys) frames.push_back(key.frame);
+    return frames;
+}
+
 void set_bone_track_name(BoneTrack& track, const std::string& name) { track.bone_name = name; }
 void set_morph_track_name(MorphTrack& track, const std::string& name) { track.morph_name = name; }
 void set_ik_track_name(IkTrack& track, const std::string& name) { track.bone_name = name; }
@@ -272,7 +332,7 @@ void set_ik_track_name(IkTrack& track, const std::string& name) { track.bone_nam
 }  // namespace
 
 bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motion& camera_out, std::string& error,
-                      MotionLoadStats* stats) {
+                      MotionLoadStats* stats, io::VmdFile* file_out) {
     using clock = std::chrono::steady_clock;
     const auto t_start = clock::now();
 
@@ -290,6 +350,19 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
     if (!check_fixed_names(bytes, &invalid_bone_names, &invalid_morph_names, error)) {
         return false;
     }
+
+    // ---- 文件级快照（票 23）----
+    // 两个用途：① 给下面四类记录定序，并用**我们自己的字节走法**独立核对 nanoem 记的序号；
+    // ② 交给调用方（可选）—— 内部动作模型装不下 VMD 的灯光段、自阴影段、模型名字段里 NUL 之后的残串、
+    // 表示枠每条记录的 visible 字节，所以「载入后未加修改即写出逐字节可复现」这条承诺（CONTEXT.md 的
+    // 无损兼容）由 io::write_vmd(这份快照) 在**文件级**兑现（见 vmd_reader.h 与 vmd_file.h）。
+    io::VmdFile file_snapshot;
+    std::string snapshot_error;
+    const bool snapshot_ok = io::parse_vmd_bytes(bytes.data(), bytes.size(), file_snapshot, &snapshot_error, nullptr);
+    if (file_out != nullptr) {
+        *file_out = snapshot_ok ? file_snapshot : io::VmdFile();
+    }
+    std::size_t order_fallbacks = 0;
 
     Factory factory;
     if (!factory.ok()) {
@@ -362,8 +435,23 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
     std::map<std::string, std::size_t> bone_index_of;
     nanoem_rsize_t count = 0;
     const auto* bone_keyframes = nanoemMotionGetAllBoneKeyframeObjects(nanoem_motion.get(), &count);
+    // 按**文件里的出现顺序**（不是 nanoem 那次 qsort 的结果）遍历；见 order_by_file_index 的说明。
+    const std::vector<std::uint32_t> file_frames = file_frame_sequence(file_snapshot.bone_keys, snapshot_ok);
+    const std::vector<const nanoem_motion_bone_keyframe_t*> bone_source_order(bone_keyframes, bone_keyframes + count);
+    std::vector<const nanoem_motion_bone_keyframe_t*> bone_in_file_order;
+    const bool bone_file_order = order_by_file_index(
+        bone_source_order,
+        [](const nanoem_motion_bone_keyframe_t* keyframe) {
+            return nanoemMotionBoneKeyframeGetKeyframeObject(keyframe);
+        },
+        [](const nanoem_motion_bone_keyframe_t* keyframe) {
+            return nanoemMotionKeyframeObjectGetFrameIndex(nanoemMotionBoneKeyframeGetKeyframeObject(keyframe));
+        },
+        file_frames, bone_in_file_order);
+    if (!bone_file_order) order_fallbacks++;
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_motion_bone_keyframe_t* source = bone_keyframes[i];
+        const nanoem_motion_bone_keyframe_t* source =
+            bone_file_order ? bone_in_file_order[static_cast<std::size_t>(i)] : bone_keyframes[i];
         const std::string name = to_utf8(factory.get(), nanoemMotionBoneKeyframeGetName(source));
         if (name.empty()) {
             // 名字字段全空的骨键是坏记录：MMD 也不会拿它去驱动骨骼。记数，最后一起警告（不因此拒绝整份文件）。
@@ -405,8 +493,22 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
     // ---- 形态键 ----
     std::map<std::string, std::size_t> morph_index_of;
     const auto* morph_keyframes = nanoemMotionGetAllMorphKeyframeObjects(nanoem_motion.get(), &count);
+    const std::vector<std::uint32_t> morph_file_frames = file_frame_sequence(file_snapshot.morph_keys, snapshot_ok);
+    const std::vector<const nanoem_motion_morph_keyframe_t*> morph_source_order(morph_keyframes, morph_keyframes + count);
+    std::vector<const nanoem_motion_morph_keyframe_t*> morph_in_file_order;
+    const bool morph_file_order = order_by_file_index(
+        morph_source_order,
+        [](const nanoem_motion_morph_keyframe_t* keyframe) {
+            return nanoemMotionMorphKeyframeGetKeyframeObject(keyframe);
+        },
+        [](const nanoem_motion_morph_keyframe_t* keyframe) {
+            return nanoemMotionKeyframeObjectGetFrameIndex(nanoemMotionMorphKeyframeGetKeyframeObject(keyframe));
+        },
+        morph_file_frames, morph_in_file_order);
+    if (!morph_file_order) order_fallbacks++;
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_motion_morph_keyframe_t* source = morph_keyframes[i];
+        const nanoem_motion_morph_keyframe_t* source =
+            morph_file_order ? morph_in_file_order[static_cast<std::size_t>(i)] : morph_keyframes[i];
         const std::string name = to_utf8(factory.get(), nanoemMotionMorphKeyframeGetName(source));
         if (name.empty()) {
             empty_morph_names++;
@@ -422,8 +524,26 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
 
     // ---- 相机键 ----
     const auto* camera_keyframes = nanoemMotionGetAllCameraKeyframeObjects(nanoem_motion.get(), &count);
+    // 相机轨是**场景**的（CONTEXT.md），内部形态是一个扁平 vector：这里同样按文件顺序排，
+    // 于是 .dsh/ground/collect2/cam-authored.vmd 的 0,15,7,26,30 原样保留（不再是升序）。
+    // 采样侧不依赖这个顺序（src/eval/motion_sampler.h 的 locate_span 不假定升序），所以求值逐位不变。
+    const std::vector<std::uint32_t> camera_file_frames = file_frame_sequence(file_snapshot.camera_keys, snapshot_ok);
+    const std::vector<const nanoem_motion_camera_keyframe_t*> camera_source_order(camera_keyframes,
+                                                                                camera_keyframes + count);
+    std::vector<const nanoem_motion_camera_keyframe_t*> camera_in_file_order;
+    const bool camera_file_order = order_by_file_index(
+        camera_source_order,
+        [](const nanoem_motion_camera_keyframe_t* keyframe) {
+            return nanoemMotionCameraKeyframeGetKeyframeObject(keyframe);
+        },
+        [](const nanoem_motion_camera_keyframe_t* keyframe) {
+            return nanoemMotionKeyframeObjectGetFrameIndex(nanoemMotionCameraKeyframeGetKeyframeObject(keyframe));
+        },
+        camera_file_frames, camera_in_file_order);
+    if (!camera_file_order) order_fallbacks++;
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_motion_camera_keyframe_t* source = camera_keyframes[i];
+        const nanoem_motion_camera_keyframe_t* source =
+            camera_file_order ? camera_in_file_order[static_cast<std::size_t>(i)] : camera_keyframes[i];
         CameraKeyframe keyframe;
         keyframe.frame = static_cast<FrameIndex>(nanoemMotionKeyframeObjectGetFrameIndex(
             nanoemMotionCameraKeyframeGetKeyframeObject(source)));
@@ -472,8 +592,22 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
     // ---- IK 开关：VMD 的「表示枠」段里逐骨记录的开/关（nanoem 把它叫 model keyframe 的约束状态）----
     std::map<std::string, std::size_t> ik_index_of;
     const auto* model_keyframes = nanoemMotionGetAllModelKeyframeObjects(nanoem_motion.get(), &count);
+    const std::vector<std::uint32_t> ik_file_frames = file_frame_sequence(file_snapshot.ik_keys, snapshot_ok);
+    const std::vector<const nanoem_motion_model_keyframe_t*> ik_source_order(model_keyframes, model_keyframes + count);
+    std::vector<const nanoem_motion_model_keyframe_t*> ik_in_file_order;
+    const bool ik_file_order = order_by_file_index(
+        ik_source_order,
+        [](const nanoem_motion_model_keyframe_t* keyframe) {
+            return nanoemMotionModelKeyframeGetKeyframeObject(keyframe);
+        },
+        [](const nanoem_motion_model_keyframe_t* keyframe) {
+            return nanoemMotionKeyframeObjectGetFrameIndex(nanoemMotionModelKeyframeGetKeyframeObject(keyframe));
+        },
+        ik_file_frames, ik_in_file_order);
+    if (!ik_file_order) order_fallbacks++;
     for (nanoem_rsize_t i = 0; i < count; i++) {
-        const nanoem_motion_model_keyframe_t* source = model_keyframes[i];
+        const nanoem_motion_model_keyframe_t* source =
+            ik_file_order ? ik_in_file_order[static_cast<std::size_t>(i)] : model_keyframes[i];
         const FrameIndex frame = static_cast<FrameIndex>(
             nanoemMotionKeyframeObjectGetFrameIndex(nanoemMotionModelKeyframeGetKeyframeObject(source)));
         nanoem_rsize_t num_states = 0;
@@ -489,6 +623,17 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
             keyframe.enabled = nanoemMotionModelKeyframeConstraintStateIsEnabled(states[k]) != 0;
             result.ik_tracks[ik_at].keyframes.push_back(keyframe);
         }
+    }
+
+    // 序号用不上时只可能有一条路：nanoem 记的「文件里的第几条」与我们自己扫出来的字节对不上
+    // （或者快照没能读出来）。这时退回 nanoem 的顺序 —— 但要说出来，别让「顺序没保住」静默发生。
+    if (order_fallbacks > 0) {
+        model.warn("vmd.file_order_unavailable",
+                   std::to_string(order_fallbacks) +
+                       " of the four keyframe classes could not be put back into the source file's order: nanoem's "
+                       "recorded file index disagrees with the records our own byte scan of the same file saw (or "
+                       "that scan failed). Those keys keep nanoem's order, which sorts every track's keys by frame "
+                       "index and may therefore reorder keys that share a frame or are not ascending in the file");
     }
 
     const auto t_convert = clock::now();

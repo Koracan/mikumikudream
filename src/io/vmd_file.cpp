@@ -4,8 +4,11 @@
 #include "io/text_encoding.h"
 
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <string>
+#include <vector>
 
 namespace mmdm {
 namespace io {
@@ -152,8 +155,14 @@ bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std:
         sink.vec3(key.position);
     }
 
-    // 自阴影数据：本工具不产生，写 0 条（字段仍然存在）。
-    sink.i32(0);
+    // 自阴影段：帧 4 + 模式 1 + 距离 4。默认为空 ⇒ 写 0 条（与票 23 之前的字节完全相同），
+    // 非空时逐条写回 —— 「未识别字段原样保留」需要在文件级往返里兑现（见 vmd_file.h 的 read_vmd_file）。
+    sink.i32(static_cast<std::int32_t>(motion.self_shadow_keys.size()));
+    for (const VmdSelfShadowKey& key : motion.self_shadow_keys) {
+        sink.u32(key.frame);
+        sink.u8(key.mode);
+        sink.f32(key.distance);
+    }
 
     sink.i32(static_cast<std::int32_t>(motion.ik_keys.size()));
     for (const VmdIkKey& key : motion.ik_keys) {
@@ -190,6 +199,312 @@ bool write_vmd(const std::string& path, const VmdFile& motion, std::string* err,
         return false;
     }
     return true;
+}
+
+// ---- 文件级读入（票 23）：字节 → io::VmdFile，**保持文件里的出现顺序** ----
+//
+// 为什么需要它（而不是只用 load_motion_file）：内部动作模型（core/scene.h 的 Motion）装不下 VMD 的
+// 灯光段、自阴影段、模型名字段里 NUL 之后的残串、表示枠每一条的 visible 字节 —— 而「无损兼容」
+// （CONTEXT.md）承诺的是「载入后未加修改即写出」逐字节可复现 +「未识别字段原样保留」。
+// 这条承诺只能在**文件级**兑现：read_vmd_file → write_vmd。写侧仍然只有一份实现（本文件的
+// write_vmd_bytes），这里补的是它的读半边。
+//
+// 顺序：本函数**不排序、不按轨道重新分组**（缺陷来自 nanoem 的全局非稳定 qsort，
+// third_party/nanoem/vendor/nanoem/nanoem.c:5322/5354/5384/5412/5444/5476 —— 它按帧号混排全部轨道）。
+// 每个段内的记录按**文件里的字节顺序**进 vector；同一段里出现两次的记录也各自保留（不去重）。
+//
+// 已知的不逐字节情形（都在下一条自检里如实报出来，不假装成功）：
+//   * 骨键的 64 字节插值块只有 16 个值是**被建模**的（通道 c 的 16c + {0,4,8,12}），其余 48 个字节是
+//     它们的滑窗副本 + 固定 0。块里那 48 个位置上有非规范字节（例如 byte 63 的「物理演算後」位）时，
+//     重编码写回的是规范块 ⇒ 与源文件不同；
+//   * 定长名字段不是合法 CP932 时（真实产物有，例如 tok.vmd），解码成 UTF-8 再编码回不去；
+//   * 名超过 15 字节字段、visible/enabled 字节不是 0/1 时同理。
+namespace {
+
+// 定长文本字段：**整段**（连 NUL 与 NUL 之后的残串）解码成 UTF-8。
+// 真实产物的模型名字段就长这样：.dsh/ground/collect2/cam-authored.vmd 的 20 字节 =
+// "カメラ・照明" + 0x00 + "on Data"；写侧的 put_fixed_text 是它的逆（UTF-8 → CP932 再补 0）。
+std::string read_fixed_text(const std::uint8_t* data, std::size_t size) {
+    return ansi_to_utf8(std::string(reinterpret_cast<const char*>(data), size));
+}
+
+constexpr std::size_t kBoneKeyStride = 111;        // 15 名字 + 4 帧 + 12 平移 + 16 旋转 + 64 插值
+constexpr std::size_t kBoneInterpolationSize = 64;
+constexpr std::size_t kMorphKeyStride = 23;        // 15 名字 + 4 帧 + 4 权重
+constexpr std::size_t kCameraKeyStride = 61;       // 4 帧 + 4 距离 + 12 位置 + 12 旋转 + 24 插值 + 4 视野角 + 1 投影
+constexpr std::size_t kLightKeyStride = 28;        // 4 帧 + 12 颜色 + 12 位置
+constexpr std::size_t kSelfShadowKeyStride = 9;    // 4 帧 + 1 模式 + 4 距离
+constexpr std::size_t kIkRecordStride = 9;         // 4 帧 + 1 visible + 4 计数（后面才是逐条 20+1）
+constexpr std::size_t kIkEnableStride = 21;        // 20 名字 + 1 开/关
+
+// 字节游标：**每个字段都先问「真的还在文件里吗」**（nanoem 对畸形数据没有失败保护，见 ADR-0002 修订）。
+struct VmdCursor {
+    const std::uint8_t* data = nullptr;
+    std::size_t size = 0;
+    std::size_t offset = 0;
+    std::string error;
+
+    bool need(std::size_t n, const char* what) {
+        if (offset + n <= size) return true;
+        if (error.empty()) {
+            error = std::string("the file ends inside ") + what + " (offset " + std::to_string(offset) + ", " +
+                    std::to_string(n) + " bytes needed, " + std::to_string(size - offset) + " left)";
+        }
+        return false;
+    }
+    std::uint8_t u8() {
+        if (!need(1, "a byte")) return 0;
+        return data[offset++];
+    }
+    std::uint32_t u32() {
+        if (!need(4, "a 32 bit field")) return 0;
+        std::uint32_t v = 0;
+        for (int i = 0; i < 4; ++i) {
+            v |= static_cast<std::uint32_t>(data[offset + static_cast<std::size_t>(i)]) << (8 * i);
+        }
+        offset += 4;
+        return v;
+    }
+    std::int32_t i32() { return static_cast<std::int32_t>(u32()); }
+    float f32() {
+        const std::uint32_t bits = u32();
+        float v = 0.0f;
+        std::memcpy(&v, &bits, sizeof(v));
+        return v;
+    }
+    void vec3(float* out) {
+        for (int i = 0; i < 3; ++i) out[i] = f32();
+    }
+    void vec4(float* out) {
+        for (int i = 0; i < 4; ++i) out[i] = f32();
+    }
+    std::string fixed(std::size_t n) {
+        if (!need(n, "a fixed size text field")) return std::string();
+        const std::string text = read_fixed_text(data + offset, n);
+        offset += n;
+        return text;
+    }
+    // 「那么多条真的放得下吗」。绝不为一份声称有一亿条键的文件分配内存，也绝不越界读。
+    bool fits(std::size_t stride, const char* what, std::int32_t declared) {
+        if (declared < 0) {
+            if (error.empty()) error = std::string("the declared ") + what + " count is negative";
+            return false;
+        }
+        const std::size_t n = static_cast<std::size_t>(declared);
+        if (n != 0 && stride > (size - offset) / n) {
+            if (error.empty()) {
+                error = "the declared " + std::to_string(declared) + " " + what + " records (" +
+                        std::to_string(n * stride) + " bytes) do not fit in the " + std::to_string(size - offset) +
+                        " bytes left";
+            }
+            return false;
+        }
+        return true;
+    }
+    // 段头的计数（读 4 字节）+ 上面的放得下检查。
+    bool count(std::size_t stride, const char* what, std::int32_t& out_count) {
+        out_count = i32();
+        return fits(stride, what, out_count);
+    }
+};
+
+// 把一条骨键的 64 字节插值块按**真实布局**（通道 c 的 16c + {0,4,8,12}）解成 4 条曲线。
+// 与写侧 put_bone_interpolation 互为逆（两个方向互相独立、且与真实产物 tok.vmd 逐字节对齐）。
+void read_bone_interpolation(const std::uint8_t* block, VmdBezier curve[4]) {
+    for (int ch = 0; ch < 4; ++ch) {
+        const std::uint8_t* values = block + static_cast<std::size_t>(ch) * 16;
+        curve[ch].x1 = values[0];
+        curve[ch].y1 = values[4];
+        curve[ch].x2 = values[8];
+        curve[ch].y2 = values[12];
+    }
+}
+
+// 相机键的 24 字节块：6 组连续 4 字节，组内序 (x1, x2, y1, y2)（票 24）。
+// 与写侧 put_camera_interpolation 互为逆。
+void read_camera_interpolation(const std::uint8_t* block, VmdBezier curve[6]) {
+    for (int ch = 0; ch < 6; ++ch) {
+        const std::uint8_t* values = block + static_cast<std::size_t>(ch) * 4;
+        curve[ch].x1 = values[0];
+        curve[ch].x2 = values[1];
+        curve[ch].y1 = values[2];
+        curve[ch].y2 = values[3];
+    }
+}
+
+}  // namespace
+
+bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, std::string* err,
+                     std::vector<std::string>* warnings) {
+    const auto fail = [err](const std::string& message) {
+        if (err != nullptr) *err = message;
+        return false;
+    };
+    out = VmdFile();
+    if (data == nullptr || size < kSignatureSize + kModelNameSize) {
+        return fail("file is shorter than a VMD header (" + std::to_string(size) + " bytes, need " +
+                    std::to_string(kSignatureSize + kModelNameSize) + ")");
+    }
+    if (std::memcmp(data, "Vocaloid Motion Data", 20) != 0) {
+        return fail("not a VMD file: the 30 byte signature is not 'Vocaloid Motion Data ...'");
+    }
+    // 版本位：'2' = 0002（写侧唯一的版本），'1' = 旧版 0001（写侧会拒绝，自检会把这件事报出来）。
+    out.version = data[24] == '1' ? 1 : 2;
+
+    VmdCursor c;
+    c.data = data;
+    c.size = size;
+    c.offset = kSignatureSize;
+    out.model_name = c.fixed(kModelNameSize);
+    if (!c.error.empty()) return fail(c.error);
+
+    std::int32_t count = 0;
+    const auto section_failed = [&]() { return !c.error.empty(); };
+
+    // ---- 骨 ----
+    if (!c.count(kBoneKeyStride, "bone keyframe", count)) return fail(c.error);
+    out.bone_keys.reserve(static_cast<std::size_t>(count));
+    for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
+        VmdBoneKey key;
+        key.bone_name = c.fixed(kBoneNameSize);
+        key.frame = c.u32();
+        c.vec3(key.position);
+        c.vec4(key.rotation);
+        if (!c.need(kBoneInterpolationSize, "a bone interpolation block")) break;
+        read_bone_interpolation(c.data + c.offset, key.curve);
+        c.offset += kBoneInterpolationSize;
+        out.bone_keys.push_back(key);
+    }
+    if (section_failed()) return fail(c.error);
+
+    // ---- 形态 ----
+    if (!c.count(kMorphKeyStride, "morph keyframe", count)) return fail(c.error);
+    out.morph_keys.reserve(static_cast<std::size_t>(count));
+    for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
+        VmdMorphKey key;
+        key.morph_name = c.fixed(kBoneNameSize);
+        key.frame = c.u32();
+        key.weight = c.f32();
+        out.morph_keys.push_back(key);
+    }
+    if (section_failed()) return fail(c.error);
+
+    // ---- 相机 ----
+    if (!c.count(kCameraKeyStride, "camera keyframe", count)) return fail(c.error);
+    out.camera_keys.reserve(static_cast<std::size_t>(count));
+    for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
+        VmdCameraKey key;
+        key.frame = c.u32();
+        key.distance = c.f32();
+        c.vec3(key.position);
+        c.vec3(key.rotation);
+        if (!c.need(24, "a camera interpolation block")) break;
+        read_camera_interpolation(c.data + c.offset, key.curve);
+        c.offset += 24;
+        key.fov_degrees = c.i32();
+        key.projection = c.u8();
+        out.camera_keys.push_back(key);
+    }
+    if (section_failed()) return fail(c.error);
+
+    // ---- 灯光（内部动作模型没有这一段：只在文件级往返里保留）----
+    if (!c.count(kLightKeyStride, "light keyframe", count)) return fail(c.error);
+    out.light_keys.reserve(static_cast<std::size_t>(count));
+    for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
+        VmdLightKey key;
+        key.frame = c.u32();
+        c.vec3(key.color);
+        c.vec3(key.position);
+        out.light_keys.push_back(key);
+    }
+    if (section_failed()) return fail(c.error);
+
+    // ---- 自阴影 ----
+    if (!c.count(kSelfShadowKeyStride, "self shadow keyframe", count)) return fail(c.error);
+    out.self_shadow_keys.reserve(static_cast<std::size_t>(count));
+    for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
+        VmdSelfShadowKey key;
+        key.frame = c.u32();
+        key.mode = c.u8();
+        key.distance = c.f32();
+        out.self_shadow_keys.push_back(key);
+    }
+    if (section_failed()) return fail(c.error);
+
+    // ---- 表示枠（IK 开关 + visible）----
+    if (!c.count(kIkRecordStride, "ik keyframe", count)) return fail(c.error);
+    out.ik_keys.reserve(static_cast<std::size_t>(count));
+    for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
+        VmdIkKey key;
+        key.frame = c.u32();
+        key.visible = c.u8() != 0;
+        const std::int32_t enables = c.i32();
+        if (enables < 0) {
+            if (c.error.empty()) c.error = "the declared ik enable count is negative";
+            break;
+        }
+        if (!c.fits(kIkEnableStride, "ik enable", enables)) break;
+        key.ik_enables.reserve(static_cast<std::size_t>(enables));
+        for (std::int32_t k = 0; k < enables && !section_failed(); ++k) {
+            VmdIkEnable entry;
+            entry.bone_name = c.fixed(20);   // 15 字节名字 + 5 字节 0（字段共 20 字节）
+            entry.enabled = c.u8() != 0;
+            key.ik_enables.push_back(entry);
+        }
+        out.ik_keys.push_back(key);
+    }
+    if (section_failed()) return fail(c.error);
+
+    if (c.offset != size) {
+        return fail("trailing bytes: parsed " + std::to_string(c.offset) + " of " + std::to_string(size) +
+                    " bytes: the declared section counts do not add up to the file size (the rest would be silently "
+                    "dropped), so we refuse the file");
+    }
+
+    // ---- 自检：把刚读到的结构**重新编码**，与输入逐字节比对（与 collapse.baseline 同一条判据：
+    //      「未加修改即写出」是**验证**出来的，不是假设出来的）。不一致就如实报出来，绝不假装成功。
+    if (warnings != nullptr) {
+        std::vector<std::uint8_t> again;
+        std::string write_error;
+        std::vector<std::string> write_warnings;
+        if (!write_vmd_bytes(out, again, &write_error, &write_warnings)) {
+            warnings->push_back("cannot re-encode this file (" + write_error + "): 'load then write' is not a byte "
+                                "for byte copy of it (VMD version " + std::to_string(out.version) + " is not the one "
+                                "this writer produces)");
+        } else if (again.size() != size || std::memcmp(again.data(), data, size) != 0) {
+            std::size_t at = 0;
+            const std::size_t common = again.size() < size ? again.size() : size;
+            while (at < common && again[at] == data[at]) ++at;
+            warnings->push_back("re-encoding this file gives " + std::to_string(again.size()) + " bytes against the "
+                                "source file's " + std::to_string(size) + " and the first difference is at byte " +
+                                std::to_string(at) + ": 'load then write' is NOT byte for byte here (the 64 byte bone "
+                                "interpolation block only models 16 of its 64 bytes, non CP932 name fields and non 0/1 "
+                                "visible/enabled bytes cannot come back unchanged)");
+        }
+    }
+    return true;
+}
+
+bool read_vmd_file(const std::string& path, VmdFile& out, std::string* err, std::vector<std::string>* warnings) {
+    std::ifstream file(std::filesystem::path(utf8_to_wide(path)), std::ios::binary);
+    if (!file) {
+        if (err != nullptr) *err = "cannot open for reading: " + path;
+        return false;
+    }
+    file.seekg(0, std::ios::end);
+    const std::streamoff length = file.tellg();
+    file.seekg(0, std::ios::beg);
+    if (length < 0) {
+        if (err != nullptr) *err = "cannot measure the size of " + path;
+        return false;
+    }
+    std::vector<std::uint8_t> bytes(static_cast<std::size_t>(length));
+    if (length > 0) file.read(reinterpret_cast<char*>(bytes.data()), length);
+    if (!file) {
+        if (err != nullptr) *err = "read failed: " + path;
+        return false;
+    }
+    return parse_vmd_bytes(bytes.data(), bytes.size(), out, err, warnings);
 }
 
 }  // namespace io

@@ -258,13 +258,25 @@ class CameraDumpRoundTripTest(unittest.TestCase):
                      if source_bytes[i] != out_bytes[i]]
         self.assertEqual(len(differing), 12, "差字节数变了：%s" % differing)
 
-    def test_real_mmd_unsorted_camera_keys_round_trip_as_records_but_get_reordered(self):
+    def test_real_mmd_unsorted_camera_keys_are_handed_back_in_file_order(self):
         """真实 MMD 产物 cam-authored.vmd 的相机键**在文件里是乱序的**（0,15,7,26,30）。
 
-        nanoem 解析 VMD 时对相机键做了 qsort（third_party/nanoem/vendor/nanoem/nanoem.c:5384），
-        所以读侧拿到的是升序、文件顺序在读入那一刻就丢了 ⇒ 读 -> 写不可能是同一条字节串。
-        本用例把这件事钉成三条：① 输入确实是乱序；② 写回的是升序；③ 除顺序之外**逐字节相同**
-        （61 字节记录 + 24 字节插值块按帧号一一对应）。整文件 cmp 因此不适用（见上一条用例的两条缺口）。
+        ★ 票 23 撤销了这条降级断言 ★ 之前这里写的是「nanoem 的 qsort 把顺序丢了 ⇒ 写回必然升序，
+        整文件 cmp 不可能相同，所以退而只断言逐键记录相同」。票 23 把读侧改成按**文件里的原始出现
+        顺序**建相机轨（src/io/vmd_reader.cpp 的 order_by_file_index），于是：
+          ① 输入确实是乱序（前提仍在；前提变了就要重写本用例）；
+          ② 写回的帧序列**必须与文件里的一模一样**（0,15,7,26,30 —— 不再是升序）；
+          ③ 61 字节记录与 24 字节插值块按下标一一相同（顺序一致之后连「按帧号配对」都不再需要）。
+
+        整文件为什么**仍然不是**同一条字节串：与键顺序无关的两条信息损失还在，它们属于这条算子路径
+        （src/eval/camera_dump_operator.cpp 的 --rewrite：从内部动作模型出发、只写相机段的 VmdFile）：
+          * 模型名字段里 NUL 之后的残串（源文件 = 「カメラ・照明」+ 0x00 + "on Data"；内部是 C 字符串）；
+          * 灯光段 1 条 + 自阴影段 1 条（内部动作模型 core/scene.h 的 Motion 没有这两个通道）。
+        下面不满足于「assertNotEqual」，而是把这两条**逐字节算清楚**：把源文件的模型名字段换成我们
+        写出的那 20 字节、把灯光与自阴影两段整段删掉之后，剩下的字节必须与写回产物**逐字节相同**
+        —— 也就是「除这两条之外没有别的差别」。要整文件逐字节相同，得从 io::read_vmd_file 起手
+        （票 23 已经把这条读半边交出来了，走法见 tests/test_23_vmd_key_order.py）；那是 src/eval 的
+        改动，不在票 23 的边界内。
         """
         source = ground_truth_file(*CAM_AUTHORED_REL)
         self.assertEqual(sha256_of(source), CAM_AUTHORED_SHA, "外部产物被改动过")
@@ -278,15 +290,30 @@ class CameraDumpRoundTripTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         out_bytes = read_bytes(out)
         out_records, out_frames = camera_records(out_bytes)
-        self.assertEqual(out_frames, sorted(source_frames), "写回的是升序（nanoem 已经排过）")
-        by_frame = dict(zip(source_frames, source_records))
-        for frame, record in zip(out_frames, out_records):
-            self.assertEqual(record, by_frame[frame], "帧 %d 的 61 字节记录必须逐字节相同" % frame)
-        for frame, block in zip(out_frames, camera_interp_blocks(out_bytes)):
-            index = source_frames.index(frame)
+        # ② 票 23 撤销的那一条：顺序必须原样保留。
+        self.assertEqual(out_frames, source_frames,
+                         "写回的相机键必须与文件里同一个顺序（升序化 = 票 23 修掉的那个缺陷）")
+        # ③ 顺序一致之后，按**下标**逐条比对（不再按帧号配对）。
+        for index, (record, block) in enumerate(zip(out_records, camera_interp_blocks(out_bytes))):
+            self.assertEqual(record, source_records[index], "第 %d 条 61 字节记录必须逐字节相同" % index)
             self.assertEqual(block, camera_interp_blocks(source_bytes)[index],
-                             "帧 %d 的 24 字节插值块必须逐字节相同" % frame)
-        self.assertNotEqual(source_bytes, out_bytes, "顺序不同 ⇒ 整条字节串必然不同（这不是缺陷，是读侧的既有行为）")
+                             "第 %d 条 24 字节插值块必须逐字节相同" % index)
+        # ④ 整文件：只剩「模型名残串」与「灯光/自阴影两段」这两条差别（逐字节算出来的）。
+        source_layout, out_layout = vmd_layout(source_bytes), vmd_layout(out_bytes)
+        camera_end = source_layout["camera_off"] + source_layout["camera_count"] * CAMERA_STRIDE
+        expected = (source_bytes[:30]                       # 签名（30 字节，两边一样）
+                    + out_layout["model_name"]              # 我们写的模型名 20 字节（源文件那 7 字节残串没了）
+                    + source_bytes[30 + 20:camera_end]      # 骨/形态/相机三段（计数 0/0/5 + 5 条记录，原样）
+                    + out_layout["tail"])                   # 我们的尾段（灯光 0 / 自阴影 0 / IK 0 = 12 字节）
+        self.assertEqual(out_bytes, expected,
+                         "除「模型名残串 + 灯光/自阴影两段」之外还有别的差别 —— 那就要重新解释这条路径")
+        self.assertNotEqual(source_bytes, out_bytes, "与顺序无关的两条信息损失还在 ⇒ 整文件仍不是同一条字节串")
+        self.assertEqual(source_layout["model_name"],
+                         b"\x83J\x83\x81\x83\x89\x81E\x8f\xc6\x96\xbe" + b"\x00" + b"on Data")
+        self.assertEqual(len(source_layout["tail"]), 49, "源文件的尾段 = 1 条灯光(32) + 1 条自阴影(13) + IK 计数(4)")
+        self.assertEqual(len(out_layout["tail"]), 12, "我们只写 0/0/0 三个段计数")
+        self.assertEqual(len(source_bytes) - len(out_bytes), 37,
+                         "少的 37 字节 = 灯光段 32 + 自阴影段 13 - 两个段计数 8")
 
     def test_the_round_trip_check_catches_one_flipped_byte(self):
         """反证：把写回产物里插值块的第 2 个字节改掉，逐字节比对必须红。"""
