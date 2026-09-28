@@ -32,6 +32,17 @@
     重算 float32 字节的 sha256，必须与 dump 的 `vertex_sha256` 逐位相同；`dump_bones` 的
     `m`（world 矩阵）重算同样必须与 `world_sha256` 逐位相同 —— 骨与顶点都来自**同一份**求值结果。
 
+三个注入的纪律（tech lead 裁决①的三条要求，都落在这份文件里）：
+
+  * **响亮**：注入生效时 dump 的日志里**必须**有一行点名「这是**测试注入**」的 [WARN] ——
+    三条反证用例各自断言了它（把那一行 WARN 删掉 ⇒ 用例红）；
+  * **归档一处**：**所有** `MMDM_*` 注入的总表在 `docs/build/qt-gui.md` §14.10（含票 14 的
+    `MMDM_VIEWPORT_CORRUPT_VERTEX`），写明注入什么 / 默认值 / 只在测试里用 —— 不许散落；
+  * **默认路径不受影响**：三个变量都没设时回显必须是
+    `cache_corrupt=none / time_base=integer-frame-over-integer-fps / write_edit=none`，
+    而且「显式设成默认值」与「不设」逐位相同
+    （`test_without_injection_variables_the_output_is_the_clean_one`）。
+
 跳过与红的分界（与票 13/14 **同一份定位实现**，不抄第二份）：
   * build/mmdm_gui.exe 或它要的 <Qt>/bin 不在（干净克隆 / 没装 Qt）⇒ **skip**，理由里给全部候选
     路径与取回命令；
@@ -416,6 +427,10 @@ class TimeBaseTest(unittest.TestCase):
         proc, data = timeline_dump("timebase-float", "--timeline-scrub", "0,1,2,3,4,5,6",
                                    env={"MMDM_TIMELINE_TIME_BASE": TIME_BASE_FLOAT})
         self.assertEqual(proc.returncode, 0, text_of(proc))
+        self.assertTrue(any("$MMDM_TIMELINE_TIME_BASE=float-fps" in line and "测试注入" in line
+                            for line in data["log"]),
+                        "注入生效时没有一行点名「这是测试注入」的 [WARN]（裁决①：必须响亮）：%r"
+                        % (data["log"],))
         # 注入的语义：跑到第 k 帧 = 累加 k 次 1/fps（第 0 帧是 0 次 ⇒ 0.0）。
         accumulated = 0.0
         expected_accumulated = [0.0]
@@ -463,6 +478,10 @@ class EditDataTest(unittest.TestCase):
                                    env={"MMDM_TIMELINE_WRITE_EDIT": "2"})
         self.assertEqual(proc.returncode, 1, "擦洗写了编辑数据却没有红：%s" % text_of(proc))
         self.assertIsNotNone(data, "红的时候 JSON 必须留着（它就是「红在哪」的字据）")
+        self.assertTrue(any("$MMDM_TIMELINE_WRITE_EDIT=2" in line and "测试注入" in line
+                            for line in data["log"]),
+                        "注入生效时没有一行点名「这是测试注入」的 [WARN]（裁决①：必须响亮）：%r"
+                        % (data["log"],))
         self.assertFalse(data["edit_unchanged"])
         self.assertNotEqual(data["edit_before_sha256"], data["edit_after_sha256"])
         self.assertEqual(data["edit_records_after"], 1)
@@ -481,6 +500,10 @@ class CacheCorruptionProofTest(unittest.TestCase):
         self.assertIsNotNone(data)
         text = text_of(proc)
         self.assertIn("帧缓存交回的是**别的帧**的数据", text)
+        self.assertTrue(any("$MMDM_TIMELINE_CACHE_CORRUPT=off-by-one" in line and "测试注入" in line
+                            for line in data["log"]),
+                        "注入生效时没有一行点名「这是测试注入」的 [WARN]（裁决①：必须响亮）：%r"
+                        % (data["log"],))
         self.assertTrue(any(s["cache_mismatch"] for s in data["requests"]))
         # 那"前一帧"这件事要看得见：第 1 帧的指纹 == 第 0 帧的指纹。
         corrupted = fingerprint_map(data)
@@ -491,12 +514,31 @@ class CacheCorruptionProofTest(unittest.TestCase):
         self.assertEqual(proc_direct.returncode, 0, text_of(proc_direct))
         self.assertNotEqual(corrupted[1], frames_of(direct, 1)["fingerprint"])
 
-    def test_clean_run_of_the_same_sequence_is_green(self):
-        """正控：同一个序列、没有注入 ⇒ 绿，而且逐帧与直接跳转相同。"""
+    def test_without_injection_variables_the_output_is_the_clean_one(self):
+        """正控：**三个注入变量都没设** ⇒ 输出就是干净那份（回显全 none、没有一行「测试注入」WARN），
+        而且「显式把 time_base 设成它的默认值」与「根本不设」逐位相同 —— 这就是裁决①第 3 条
+        「默认路径不受影响」的字据（用例名就说清它判的是什么）。"""
         proc, data = timeline_dump("cache-clean", "--timeline-play", "0-8")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertFalse(any(s["cache_mismatch"] for s in data["requests"]))
         self.assertEqual(data["cache_corrupt"], "none")
+        self.assertEqual(data["time_base"], TIME_BASE_INTEGER)
+        self.assertEqual(data["write_edit"], "none")
+        self.assertEqual(data["edit_records_after"], 0)
+        self.assertFalse(any("测试注入" in line for line in data["log"]),
+                         "没设任何注入变量，却出现了「这是测试注入」的 WARN：%r" % (data["log"],))
+        self.assertNotIn("测试注入", text_of(proc))
+        # 显式给「默认值」== 不给（帧数据与时刻逐位相同）。
+        proc_explicit, explicit = timeline_dump(
+            "cache-clean-explicit-default", "--timeline-play", "0-8",
+            env={"MMDM_TIMELINE_TIME_BASE": TIME_BASE_INTEGER})
+        self.assertEqual(proc_explicit.returncode, 0, text_of(proc_explicit))
+        self.assertEqual(explicit["time_base"], TIME_BASE_INTEGER)
+        self.assertEqual([s["frames"] for s in explicit["requests"]],
+                         [s["frames"] for s in data["requests"]])
+        self.assertEqual([s["time"] for s in explicit["requests"]],
+                         [s["time"] for s in data["requests"]])
+        self.assertFalse(any("测试注入" in line for line in explicit["log"]))
 
 
 class CliDisciplineTest(unittest.TestCase):

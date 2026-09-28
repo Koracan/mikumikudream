@@ -677,4 +677,56 @@ MMD 的时间基就是**整数帧 + 30fps**（`core/scene.h` 的 `kTimelineFPS`�
   请求，这与控件的「播放」语义一致（滑块拖到哪里就从那里开始）。
 * 结束帧越界/坏语法一律**点名**：越界擦洗 rc=1、坏参数 rc=2、播放越过末帧 rc=1（不许回绕、不许夹取）。
 
+### 14.10 测试注入总表（**所有** MMDM_* 注入都在这一张表里）
+
+将来审计要能一眼找全 —— 注入**不许散落**在别处。纪律（与票 14 的注入同一条）：
+
+* 只走**环境变量**（故意不做成命令行开关，免得被当成功能）；默认全部**不生效**；
+* 生效时**必须打一行 `[WARN]` 点名它是测试注入**（「响亮」是要求，不是礼貌）；
+* **只在测试里用**：正常路径一次都不许依赖它们；变量未设时输出与「注入这条路」无关
+  （`tests/test_15_timeline.py::TimeBaseTest::test_without_injection_variables_the_output_is_the_clean_one`
+  钉这一条：显式给「默认值」与不给，逐位相同）。
+
+| 环境变量 | 注入什么 | 默认（不设时） | 谁在验 |
+|---|---|---|---|
+| `MMDM_TIMELINE_CACHE_CORRUPT=off-by-one` | 帧缓存的**查询**键 = 帧号 - 1 ⇒ 命中时交回**前一帧**的数据（「缓存不是加速器」） | 空 = 正常缓存（查询键 = 帧号） | `tests/test_15_timeline.py` 的 `CacheCorruptionProofTest`（rc=1 + 点名 + 第 1 帧指纹 == 第 0 帧指纹） |
+| `MMDM_TIMELINE_TIME_BASE=float-fps` | 帧号 -> 时刻改成「每帧 += 1/fps」的**浮点累加**（从第 6 帧起漂移） | 空 = 有理数一次除法（`frame_time()`） | 同文件的 `TimeBaseTest` |
+| `MMDM_TIMELINE_WRITE_EDIT=<帧>` | 擦洗到那一帧时往动作里**写一个键**（票面第 5 条禁止的事） | 空 = 一次都不写（`edit_unchanged=true`、编辑记录 0） | 同文件的 `EditDataTest`（rc=1 + 点名 + 记录 +1） |
+| `MMDM_VIEWPORT_CORRUPT_VERTEX=<实例号>:<顶点号>:<dx>,<dy>,<dz>`（**票 14**） | 把那个**蒙皮**顶点挪一下（证明视口用的就是求值器那份几何） | 空 = 不注入 | `tests/test_14_viewport.py`（见 §13.5/§13.6） |
+
+三个时间轴注入的「响亮」原始输出（各自跑一次，只摘那行 `[WARN]`）：
+
+```text
+$ set MMDM_TIMELINE_CACHE_CORRUPT=off-by-one && build\mmdm_gui.exe --timeline-dump … --timeline-scrub 0,1
+[WARN] timeline: $MMDM_TIMELINE_CACHE_CORRUPT=off-by-one 已注入：帧缓存的**查询**键错开了一位（查询第 N 帧时用的是第 N-1 帧的键）⇒ 命中时交回的是**前一帧**的数据。这是**测试注入**（票 15 的反证③），不是正常路径。
+
+$ set MMDM_TIMELINE_TIME_BASE=float-fps && build\mmdm_gui.exe --timeline-dump … --timeline-scrub 6
+[WARN] timeline: $MMDM_TIMELINE_TIME_BASE=float-fps 已注入：帧号 -> 时刻改成了「每帧 += 1/fps」的**浮点累加**（会漂移）。这是**测试注入**（票 15 的反证④），不是正常路径。
+
+$ set MMDM_TIMELINE_WRITE_EDIT=2 && build\mmdm_gui.exe --timeline-dump … --timeline-scrub 0,1,2
+[WARN] timeline: $MMDM_TIMELINE_WRITE_EDIT=2 已注入：擦洗到这一帧时会往动作里**写一个键**（= 擦洗写了编辑数据，票面第 5 条禁止的事）。这是**测试注入**（票 15 的反证⑤），不是正常路径。
+
+（三个变量都不设时：dump 里 `cache_corrupt=none / time_base=integer-frame-over-integer-fps / write_edit=none`，
+一行 `这是**测试注入**` 的 WARN 都没有。）
+```
+
+### 14.11 三处「有意的形状」（读代码的人必须能一眼看到原因，别把它们「修」成一致）
+
+1. **`--profile` 默认值故意与 `dump_bones` 不一样**：时间轴默认 `stable`（**物理真的推进**），
+   而 `dump_bones` 默认是 `none`（纯 FK/IK）。理由：ADR-0009 那条语义（「任意帧 == 从起始帧连续跑到
+   该帧」）**只有物理真的跑起来才可观测** —— 证据就是票 15 的两条对照：起始帧带物理 vs `--profile none`
+   的六个子摘要**逐位相同**（起始帧内不推进物理），而第 1 帧起就不同。
+   两个不同的默认值是**有意的**，不是疏漏。把 GUI 默认与 `dump_bones` 对齐的代价是：时间轴上的预览
+   会缺物理（而那正是 MMD 用户要看的东西），所以不这么选。要纯 FK/IK 就显式 `--profile none`。
+2. **`--timeline-play <首>-<末>` 的语法由票 15 定**（它是工具/测试面的形状，不是用户契约：
+   票面的用户故事只说「播放/暂停」）。控件那一侧的播放是 QTimer 每滴答 `advance()`（= `go_to(上一帧 + 1)`），
+   与 `--timeline-play` 走的是同一条路。
+3. **票 13 的冒烟契约是什么**：**`objectName` + 那 13 条**（名字、清单长度、可见性/尺寸判据、
+   `menus=File,Edit,View,Help`），**不是方括号里的文案**。票 15 把 `mmdm_timeline` 那条的人话从
+   「时间轴占位」改成「时间轴（票 15：帧号/时刻/擦洗/播放）」（它不再是占位控件了），
+   `tests/test_13_gui_shell.py` 只按 `objectName` 匹配 ⇒ 9/9 照样绿。
+   新控件（`mmdm_timeline_slider` / `_play` / `_frame` / `_time` / `_data`）**没有**进 `key_widgets()`：
+   它们是控件内部结构，不是主窗口骨架的契约。
+
+
 
