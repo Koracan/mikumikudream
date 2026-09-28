@@ -1,6 +1,6 @@
 # 24: 非空相机段会让 MMD 读不到其后的段？（相机写侧的格式问题？）
 
-**Status:** ready-for-agent（需要一份真实 MMD 的**相机动作** VMD 才能定案）
+**Status:** done（写侧字节序已修 `527a445`；用户裁决：混装相机帧违反 MMD 用法约定，见票 25 与 plan §21.5）
 
 ## 已确证的因果（plan §21.4，实测）
 
@@ -100,3 +100,33 @@
   修复方向是「重新生成样机 + 更新 manifest」（`mmdm generate_fixtures --output-dir assets/fixtures`），
   但那些 sha256 被 manifest 与已入库 provenance 钉着，属于 tech lead 的决策（可能与 §21.5 行动 1
   「样机不再写相机帧」一起做更省事：那一步同样要重造这批文件）。本票**没有**碰它们。
+
+## Comments（2026-09-28 收尾）
+
+**写侧已修 + 约定已判**，票可关。
+
+### 1. 写侧修复（票 24 的实现部分）
+
+`src/io/vmd_file.cpp::put_camera_interpolation`：每组 4 字节由 `(x1,y1,x2,y2)` 改为 **`(x1,x2,y1,y2)`**（等价 `(v0,v1,v2,v3)→(v0,v2,v1,v3)`）；**骨骼 64 字节滑窗块一字未动**。默认线性曲线现在写 `14 6b 14 6b`（旧代码 `14 14 6b 6b`）。
+证据链（三方）：① **mmd_tools 导出/导入两条互为逆的路径**（`core/vmd/exporter.py::__exportCameraAnimation` 打 `[x1,x2,y1,y2]`；`core/vmd/importer.py:716` 解包取字节 0,2,1,3）；② **MMD 自己的默认块 + 「默认是线性」**：`cam-authored.vmd`（sha256 `63d71f84…`，真实 MMD v9.32）5 键 × 6 组全是 `14 6b 14 6b`，线性要求 x1==y1 且 x2==y2，只有 `(x1,x2,y1,y2)` 这一种读法自洽；③ **组序 X/Y/Z/旋转/距离/FOV** 来自 `cam-authored-2.vmd` 的**键内**观察（用户只动了 X ⇒ 只有第 0 组变）。
+**限制（必须记住）**：`cam-authored-2.vmd` 里那个 X 值是 `00 7f 7f 00`，**交换中间两字节后是同一个字节串（回文）** ⇒ 它对**组内字节序没有判别力**，不许当字节序证据。**仍缺**一份 MMD 产的「非默认且非回文」相机曲线实物。
+
+### 2. ★ 读侧也有假设，方向相反（比「换两个字节」更严重）
+
+读侧走 nanoem，而 `third_party/nanoem/vendor/nanoem/nanoem.c::nanoemMotionCameraKeyframeParseVMD` 是**按列**读那 24 字节的（字节 `6*i + j` 进通道 `j` 的 `values[i]`）⇒ 通道 `j` 拿到 `b_j, b_{6+j}, b_{12+j}, b_{18+j}` 四个**互不相邻**的字节，**不是**真实布局。（nanoem 在插值块上**第二次**出错：第一次是骨骼块的 16 字节/滑窗布局。）
+⇒ `src/io/vmd_reader.cpp` 新增 `collect_camera_interpolation_blocks`（相机键定长 61、块在记录内偏移 32、按**帧号**配对；配对失败退回 nanoem 的列读法并告警 `vmd.camera_interpolation_block_not_found`）+ `camera_curve_of_block`。读写互逆钉在 `src/io/selftest/io_selftest.cpp` 的往返段（相机插值**没有 CLI 出口**，故只能钉在 io 自检里）：`mmdm_io_selftest.exe` = **111 OK / 0 FAIL**。
+
+### 3. 黄金字节用例与三态
+
+`tests/test_24_camera_interp_byte_order.py`（8 条）：**改前红** `14 14 6b 6b != 14 6b 14 6b`；**反证红**（还原旧顺序重建）同 3 条红 + io 自检 **84 OK / 27 FAIL**（含 `camera default (linear) 24 bytes == real MMD block` 与往返 `read 20,107,20,107 / wrote 20,20,107,107`）；**改后绿** 8 OK + io 自检 111 OK。非回文判别值 `(10,30,120,100) ⇒ 0a 78 1e 64`，注明来自 **mmd_tools 的打包规则**（不是某份 MMD 文件）。
+
+### 4. 「非空相机段挡住其后的段」这条：**不是 MMD 的怪癖，是我们违反了约定**
+
+用户裁决：MMD 里**相机动作与模型动作是两个文件，模型动作里不该有相机帧** ⇒ MMD 在相机段处不再往后读是**符合约定**的行为。⇒ 本票里「任何非空相机段都会这样 vs 我们写错」这个二选一**作废**（`ikoff-goodcam` 那次采集已取消，不再需要用户时间）；相机字节序是**另一件独立的格式问题**，由本票修复。
+
+### 5. 未证项
+
+- 组内字节序**没有 MMD 文件级的判别证据**（缺「非默认且非回文」的真实相机曲线）。
+- **没在真实 MMD 里实测**新写的相机段被认（本会话跑不了 MMD）。
+- `src/fixtures/probe.cpp::compare_vmd` 的相机逐字段比对**只比 `curve[ch].x1`** ⇒ 样机内置校验器抓不到这类回归（本票未动它，新黄金字节用例补的就是这个缺口）。
+- distance 符号 / FOV / 尾部投影字节**未复核**。
