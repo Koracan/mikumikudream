@@ -321,6 +321,10 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
 void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene& scene) {
     // 1) 刷新内部骨骼姿态：优先用**姿态通道**（求值每帧发布的动画姿态）—— 模式 0（跟随骨骼）的刚体
     //    因此跟随的是**动画骨骼**，而不是静置骨骼（票 11 修复的功能性错误），动态刚体的初值也取自它。
+    //    ★ 这里是通道契约的**读侧**（票 30）：通道必须对每一根骨都带"本骨自己的本帧姿态"。求值侧曾经对
+    //    deform_after_physics 的骨在第一遍跳过计算，于是通道里那根骨带着**父骨**的世界变换来到这里 ——
+    //    模式 0 把刚体摆到父骨处、模式 2 拿父骨的位置去对位置、报告里那根骨的位置也是父骨的。
+    //    修法在求值侧（skeleton_evaluator.cpp 的 evaluate_pass），本文件的读写语义一个字都没改。
     //    没有姿态通道时（physics_probe 这类直接驱动物理世界的自检调用方）退回静置 origin + 单位旋转，
     //    并保留物理自己在上一帧写回的结果（那些调用方没有求值器来每帧重新发布姿态）。
     for (std::size_t model = 0; model < scene.models.size() && model < bone_pose.size(); ++model) {

@@ -749,6 +749,21 @@ Operator make_eval_probe_operator() {
                                    asserted == 0 || worst <= 1.0e-5, buffer});
         }
         {
+            // ---- 这一条的两边分别来自哪里（票 30 追问过；出处写在这里，免得再猜一遍）----
+            //   * 「eval world position」= frame.worlds.front()[bone] 的平移分量 = BonePose::world
+            //     （求值的输出，**场景世界**、含实例变换）。
+            //   * 「physics position」= frame.physics_bones[bone].position = BulletPhysicsStepper 的
+            //     report().bones[bone].position（在 bullet_physics_stepper.cpp 的 end_frame 里刷）。
+            //     ★ 这条路径上**没有** NullPhysicsStepper：本算子不给 --profile 时默认 'stable'
+            //     （见上面的 profile_request），并且**总是**用 make_bullet_physics_stepper() 建真 stepper
+            //     （bullets_a/bullets_b；dynamic_cast 失败就直接 fail）。SkeletonEvaluator(stepper=nullptr)
+            //     那条空实现只出现在 collapse / fk_to_ik / h1 的纯 FK 路径上：它们不跑本自检，也没有报告可读。
+            //     stepper 报的那份位置是它的**骨骼姿态缓存**（impl_->bone_pose，场景世界）：begin_frame 里由
+            //     refresh_bone_poses() 从**姿态通道**整体刷新（= 求值刚发布的"本帧动画姿态"），end_frame 里
+            //     模式 1 被物理结果整个覆盖、模式 2 **只覆盖旋转**（位置留通道里的值）。所以这条断言真正钉的是
+            //     「通道里的骨姿态」与「求值最终输出的骨世界位置」在同一帧是同一个值 —— 物理的写回既没有迟到一
+            //     帧，也没有被一个假姿态喂进去。票 30 的红就是后者：deform_after_physics 的骨在第一遍被跳过
+            //     ⇒ 通道里它的位置是**父骨**的位置（详见 skeleton_evaluator.cpp 的 evaluate_pass()）。
             double worst = 0.0;
             for (const WritebackReport& report : writeback_reports) worst = max_of(worst, report.worst_distance);
             char buffer[320];

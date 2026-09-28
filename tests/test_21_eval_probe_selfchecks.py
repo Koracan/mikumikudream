@@ -37,13 +37,14 @@ MIN_FIXTURES = 10
 
 # 登记在案的**红**（不是「放宽断言」：新红会失败，修好后不删登记也会失败）。
 # key = (样机文件名, eval_probe 那条 check 的**全名**)，value = 为什么红 / 归谁。
-KNOWN_RED = {
-    ("deform-after-physics.pmx", "mode-1/2 results reach the evaluation in the same frame"):
-        "票 21 跑全样机时**新暴露**的第二条长期红（实测 max|eval world position - physics position| = 1.07703296，"
-        "physics-driven bones=2）：它对「模式 2（物理演算 + ボーン位置合わせ）+ deform_after_physics（0x1000）」"
-        "的写回语义下手，**不在票 21 的边界内**（票 21 只管 rest/bind 世界矩阵那两条路）。它需要单独裁决："
-        "修它等于改被测行为去迁就断言，所以本票只把它**看得见**（登记在这里 + 报给 tech lead）。",
-}
+#
+# 票 30 之后这里是**空的**：唯一的那条登记
+# （("deform-after-physics.pmx", "mode-1/2 results reach the evaluation in the same frame")，实测
+# max|eval world position - physics position| = 1.07703296）已在票 30 修好 —— 根因是求值的第一遍
+# 把 deform_after_physics 的骨整个跳过，于是发布给物理的姿态通道里那根骨的世界变换退化成**父骨**的
+# 世界变换（0x1000 的骨「物理之後變形」不等于「第一遍不算它」）。修法与三次反证见票 30 的票面与
+# src/eval/skeleton_evaluator.cpp 的 evaluate_pass()；登记删掉是**必须**的：表两头都钉。
+KNOWN_RED = {}
 
 
 def run_mmdm(*args):
