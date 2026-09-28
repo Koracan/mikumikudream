@@ -6,7 +6,6 @@
 // 这里**只读注册表**，绝不 execute 任何算子 —— help 不许有副作用。
 #include "cli/embedded_python.h"
 #include "operators/registry.h"
-#include "report/flag_scope.h"
 
 #include <algorithm>
 #include <iostream>
@@ -122,46 +121,34 @@ bool parse_params(const std::vector<std::string>& args, std::size_t from,
     return true;
 }
 
-int run_operator(const std::string& name, const mmdm::Params& params) {
-    const mmdm::Operator* op = mmdm::Registry::instance().find(name);
-    if (op == nullptr) {
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown operator: " + name) << "\n";
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Info, "run 'mmdm --help' to list operators") << "\n";
-        return 2;
-    }
-    // 参数表里没声明的 key 一律拒绝（校验逻辑与 Python 模块共用）
-    if (const std::string problem = mmdm::validate_params(*op, params); !problem.empty()) {
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, problem) << "\n";
-        return 2;
-    }
-    // 票 23 / 票 29：操作子无法履行的 flag 不许静默忽略（实测事故：report --verify <m> --h1-mode replay 的
-    // rc=0 被读成"H1 replay PASS"，其实 --h1-mode 被丢弃、H1 根本没算）。凡是在这个参数组合下没有意义的
-    // flag 一律在这里拦下 -> **rc=2** + 一行点名信息（rc 的语义是判定结果，不是"跑完了"）。
-    //
-    // 表只有一份（src/report/flag_scope.cpp）：CLI 与能链接到 mmdm_report 的算子（bake）都调它；
-    // dump_bones / physics_probe 的守卫只在这里 —— mmdm_eval 不能反向依赖 mmdm_report，而测试缝只有 CLI
-    // （plan §7），所以这两条就以 CLI 为准（见 flag_scope.h 的链接方向说明）。
-    {
-        std::string problem;
-        if (name == "report") {
-            problem = mmdm::report_flag_scope_error(params);
-        } else if (name == "bake") {
-            problem = mmdm::bake_flag_scope_error(params);
-        } else if (name == "dump_bones") {
-            problem = mmdm::dump_bones_flag_scope_error(params);
-        } else if (name == "physics_probe") {
-            problem = mmdm::physics_probe_flag_scope_error(params);
-        }
-        if (!problem.empty()) {
-            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, problem) << "\n";
+// 票 06：命令行前端**不再**自己按算子名字查表。参数表校验与 flag 适用域都由唯一的入口
+// mmdm::run_operator() 判定（算子在注册时声明自己的适用域），本函数只把那个判定翻译成
+// **退出码**与两路输出：
+//
+//   rc=2  = 拒绝：unknown operator / 参数表校验没过 / 算子声明它不接受这个 flag 组合；
+//   rc=3  = 这个算子没有无头 execute()；
+//   rc=0/1 = execute 真的跑过了，rc 跟着**判定**走（rc 不是"跑完了"）。
+//
+// 拒绝时那行点名信息由入口放进 result.log，这里逐字原样写 stderr（既有测试钉着这段文本，
+// 也因为"rc=2 + 点名"是本仓库对"静默忽略"的唯一答复，见 core/flag_scope.h 的纪律）。
+int run_operator_command(const std::string& name, const mmdm::Params& params) {
+    mmdm::OperatorResult result;
+    switch (mmdm::run_operator(name, params, result)) {
+        case mmdm::RunStatus::UnknownOperator:
+            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown operator: " + name) << "\n";
+            std::cerr << mmdm::log_line(mmdm::LogLevel::Info, "run 'mmdm --help' to list operators") << "\n";
             return 2;
-        }
+        case mmdm::RunStatus::InvalidParams:
+        case mmdm::RunStatus::FlagScopeRefused:
+            for (const auto& line : result.log) std::cerr << line << "\n";
+            return 2;
+        case mmdm::RunStatus::NoExecute:
+            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "operator '" + name + "' has no headless execute()")
+                      << "\n";
+            return 3;
+        case mmdm::RunStatus::Ok:
+            break;
     }
-    if (!op->execute) {
-        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "operator '" + name + "' has no headless execute()") << "\n";
-        return 3;
-    }
-    const mmdm::OperatorResult result = op->execute(params);
     for (const auto& line : result.log) std::cout << line << "\n";
     std::cout.flush();
     return result.ok ? 0 : 1;
@@ -234,7 +221,7 @@ int main(int argc, char** argv) {
             std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "--version takes no arguments") << "\n";
             return 2;
         }
-        return run_operator("version", mmdm::Params{});
+        return run_operator_command("version", mmdm::Params{});
     }
     if (first == "-b" || first == "--batch") {
         return run_batch(args);
@@ -256,5 +243,5 @@ int main(int argc, char** argv) {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, err) << "\n";
         return 2;
     }
-    return run_operator(first, params);
+    return run_operator_command(first, params);
 }

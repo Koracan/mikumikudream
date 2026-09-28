@@ -16,13 +16,16 @@
 // --substeps：给了 profile 时必须落在该 profile 的 substeps.allowed 里（步长是物理离散化的一部分，
 //            允许集合之外的值会让结果无法与记录过的任何东西比较）。
 //            票 29：不给 --profile 时它**没有效果**（没有 stepper，子步一步都不走；dump 出来的 JSONL/CSV
-//            与不给 --substeps 逐位相同，只在那条 "physics_not_advanced" 的 WARN 文字里带个数），所以
-//            CLI 在 execute 之前把 "--substeps 但没 --profile" 拦成 **rc=2 + 点名**（src/report/flag_scope.cpp
-//            是唯一的表）。守卫只放在 CLI：本模块（mmdm_eval）不能反向依赖 mmdm_report，而测试缝只有 CLI
-//            （plan §7）。
+//            与不给 --substeps 逐位相同，只在那条 "physics_not_advanced" 的 WARN 文字里带个数）。于是本算子
+//            **声明**这个适用域（op.flag_scope_error，表在 src/core/flag_scope.cpp），由唯一的入口
+//            mmdm::run_operator() 在 execute 之前拦成"拒绝 + 一行点名"。
+//            票 06：这段声明原来只写在 CLI 前端（mmdm_eval 当时不能反向依赖 mmdm_report），于是**从 Python
+//            的 execute_operator 调用时被静默忽略**（实测：ok=true、产物与不给 --substeps 逐位相同）；
+//            表搬进 mmdm_core 之后声明跟着算子走，CLI 与 Python 得到同一个拒绝。
 //
 // 日志约定：进度/统计走 stdout 的 [INFO]/[WARN]/[OK] 行（CLI 统一打印 log）；失败行同时写 stderr，
 // 与 src/io/inspect_operator.cpp 的约定一致（出错的运行必须在 stderr 留话）。
+#include "core/flag_scope.h"   // 票 06：flag 适用域表在 mmdm_core（声明贴在本算子的工厂里）
 #include "eval/skeleton_evaluator.h"
 
 #include "io/json_writer.h"
@@ -131,6 +134,10 @@ Operator make_dump_bones_operator() {
         {"vertices", false, true,
          "optional: also dump per-frame skinned vertices as JSONL ({\"frame\":N,\"count\":V,\"v\":[[x,y,z],...]})"},
     };
+    // 票 06：算子在注册时**声明**自己接受哪些 flag（表在 src/core/flag_scope.cpp，唯一一份实现）。
+    // 声明非空 => run_operator() 在 execute 之前拒绝（ok=false + 一行 [FAIL]，execute 一次都不跑），
+    // 所以 CLI（rc=2）与 Python（同样的点名文本）走的是同一个判定。
+    op.flag_scope_error = dump_bones_flag_scope_error;
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
 

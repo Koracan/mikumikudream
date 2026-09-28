@@ -19,6 +19,7 @@
 #include "physics/physics_driver.h"
 #include "physics/physics_stepper_impl.h"
 
+#include "core/flag_scope.h"          // 票 06：flag 适用域表在 mmdm_core（声明贴在本算子的工厂里）
 #include "core/instance_transform.h"   // 票 05：实例变换的唯一实现（含解析与非均匀缩放的拒绝）
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
@@ -482,6 +483,10 @@ Operator make_physics_probe_operator() {
          "collision-demo)"},
         {"output", false, true, "write the JSON result (per-frame bodies/bones + reports) to this path"},
     };
+    // 票 06：算子在注册时**声明**自己接受哪些 flag（表在 src/core/flag_scope.cpp，唯一一份实现）。
+    // 声明非空 => run_operator() 在 execute 之前拒绝（ok=false + 一行 [FAIL]，execute 一次都不跑）；
+    // 声明本身也是"哪些 flag 在这个组合下没有效果"的**唯一**出处，不再有 CLI 前端那份 if/else。
+    op.flag_scope_error = physics_probe_flag_scope_error;
     op.execute = [](const Params& params) -> OperatorResult {
         std::vector<std::string> log;
         const auto fail = [&log](const std::string& message) {

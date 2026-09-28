@@ -55,4 +55,36 @@ std::string validate_params(const Operator& op, const Params& params) {
     return {};
 }
 
+// ---- 票 06：运行一个算子的唯一入口（顺序与理由写在 registry.h）----
+//
+// 这是**三个前端的共用入口**：CLI 与 Python 都调它，"同一个判定、同一段文本"只有在这里成立。
+// 特别地：算子注册时的 flag 适用域声明（op.flag_scope_error）在 execute **之前**判 —— 拒绝就意味着
+// execute 一次都没跑，所以"被拒绝的运行"不会留下半个产物（票 29 的同一纪律）。
+RunStatus run_operator(const std::string& name, const Params& params, OperatorResult& out,
+                       std::string* problem) {
+    if (problem != nullptr) problem->clear();
+    const Operator* op = Registry::instance().find(name);
+    if (op == nullptr) return RunStatus::UnknownOperator;
+
+    if (const std::string reason = validate_params(*op, params); !reason.empty()) {
+        if (problem != nullptr) *problem = reason;
+        out.ok = false;
+        out.log = {log_line(LogLevel::Fail, reason)};
+        return RunStatus::InvalidParams;
+    }
+
+    if (op->flag_scope_error) {
+        if (const std::string reason = op->flag_scope_error(params); !reason.empty()) {
+            if (problem != nullptr) *problem = reason;
+            out.ok = false;
+            out.log = {log_line(LogLevel::Fail, reason)};
+            return RunStatus::FlagScopeRefused;
+        }
+    }
+
+    if (!op->execute) return RunStatus::NoExecute;
+    out = op->execute(params);
+    return RunStatus::Ok;
+}
+
 }  // namespace mmdm

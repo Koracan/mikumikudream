@@ -1,5 +1,6 @@
-// report 的 flag 适用域表 + 一行报错（票 23）。表怎么来的见 flag_scope.h 与票面的审计表。
-#include "report/flag_scope.h"
+// 算子的 flag 适用域表 + 一行报错（票 23 建表，票 29 扩表，票 06 从 src/report 搬到 src/core）。
+// 表怎么来的、为什么放在 mmdm_core，见 core/flag_scope.h 的文件头。
+#include "core/flag_scope.h"
 
 #include <cstddef>
 #include <string>
@@ -227,6 +228,29 @@ std::string physics_probe_flag_scope_error(const Params& params) {
     return scope_refusal("physics_probe", ignored,
                          "Use the combination that honors the flag(s), or drop them: --synthetic <scene> [--instances K]"
                          " on one side, --model/--model2/--model2_offset on the other.");
+}
+
+// ---- 唯一一条"点名的 WARN"（票 29 的决定 + 证据在 core/flag_scope.h 的文件头/注释里）----
+// 票 06 之前它是头里的 inline 函数（当时 mmdm_operators 不能反向依赖 mmdm_report）；现在表住在 mmdm_core，
+// mmdm_operators 公开链接它，于是这里就是普通的 .cpp 定义 —— 实现仍然只有一份，_文本逐字未变_。
+std::string physics_selftest_profile_warning(const Params& params) {
+    const auto it = params.find("profile");
+    if (it == params.end()) return {};
+    const std::string& requested = it->second;
+    if (requested.empty()) {
+        return "--profile was given with an empty value, so it has NO effect on physics_selftest: this operator "
+               "always runs the compiled-in builtin-mmd recipe";
+    }
+    std::string text = "--profile '" + requested +
+                       "' has NO effect on physics_selftest: this operator always runs the compiled-in "
+                       "builtin-mmd recipe (it never loads a profile file), so the result is the same as without "
+                       "the flag";
+    if (requested != "builtin-mmd" && requested != "builtin" && requested != "stable") {
+        // 既有测试断言这两段子串（tests/test_01_cli.py:121-122），别改词。
+        text += "; unknown profile '" + requested + "': falling back to the builtin default "
+                "(named profiles arrive with ticket 05)";
+    }
+    return text;
 }
 
 }  // namespace mmdm
