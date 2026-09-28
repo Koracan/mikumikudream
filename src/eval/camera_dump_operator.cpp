@@ -23,8 +23,10 @@
 //   从内部动作模型出发，于是丢掉内部模型装不下的东西：① 模型名字段里 NUL 之后的残串（真实产物是
 //   「カメラ・照明」+ 0x00 + "on Data"）、② 灯光段（4 + 28 = 32 字节）、③ 自阴影段（4 + 9 = 13 字节）
 //   —— 净少 37 字节。现在相机段仍然从**内部动作模型**改写（那正是本算子要验证的那条往返），其余段与
-//   字节原样带过；改写与「文件级模型自己重编码」逐字节比一次，不是恒等就点名首差偏移
-//   （camera_dump.rewrite_camera_section_not_identity），不静默换字节。
+//   字节原样带过。相机段仍然从**内部动作模型**改写 —— 若连相机键也原样拷回，这个算子就只剩「复制文件」，
+//   这条往返断言会退化成**恒真**（自证不算证据）。改写之后与「文件级模型自己重编码」逐字节比一次：不是恒等就
+//   **rc=1 拒绝**并点名首差偏移（camera_dump.rewrite_camera_section_not_identity）—— 要么原样带过、要么点名
+//   拒绝，不许静默改字节（判据与 collapse.source_not_reproducible 同一形状）。
 //
 //   输入里若还带骨/形态/IK 段则**拒绝**（rc=1）：MMD 的相机动作与模型动作本来就是两个文件
 //   （.scratch/cli-bake-pipeline/issues/25 的用户裁决），混装的输入不在本算子的表达能力内。
@@ -289,14 +291,20 @@ Operator make_camera_dump_operator() {
         // ---- --rewrite：写回一份 camera-only 的 VMD ----
         std::string rewrite_path;
         io::VmdFile rewrite_source;   // 文件级读入的结果（票 24：写侧唯一实现的读半边）
+        io::VmdFile rewrite_output;   // 改写后的产物：相机段来自内部求值模型，其余段与字节原样带过
         if (const auto it = params.find("rewrite"); it != params.end() && !it->second.empty()) {
             rewrite_path = it->second;
             // 票 24：从**文件级**读入起手。为什么不直接从内部动作模型拼一份 VmdFile：内部动作模型
             // （core/scene.h 的 Motion）装不下 ① 模型名字段里 NUL 之后的残串、② 灯光段、③ 自阴影段
             // —— 真实 MMD 产物三样都有（从前 --rewrite 因此少写 37 字节）。文件级读入拿到整份文件的
-            // 每一段，相机段改写只动相机键，其余段与字节原样带过（见下面构建 out_file 的地方）。
+            // 每一段，相机段改写只动相机键，其余段与字节原样带过（见下面构建 rewrite_output 的地方）。
             std::string read_error;
             std::vector<std::string> read_warnings;
+            // 这条失败分支**今天从 CLI 走不到**（如实登记，不是"被覆盖过的路"）：VMD 0001 与「尾部有多余
+            // 字节 / 段计数与文件大小对不上」这两类，在上一步 load_motion_file（nanoem 的解析 + 消费字节数
+            // 校验）就已经被点名拒绝了 —— 票 24 的实测：NANOEM_STATUS_ERROR_INVALID_SIGNATURE (100)、
+            // "nanoem consumed only N of M bytes"。留着它是防守性的：文件级读入失败绝不静默退回内部动作
+            // 模型那条路。
             if (!io::read_vmd_file(motion_param->second, rewrite_source, &read_error, &read_warnings)) {
                 return fail("cannot read motion '" + motion_param->second + "' at the file level: " + read_error);
             }
@@ -316,6 +324,42 @@ Operator make_camera_dump_operator() {
                             "': it also carries bone/morph/IK tracks, and this operator only writes the camera "
                             "section (an MMD camera action is camera-only: see "
                             ".scratch/cli-bake-pipeline/issues/25). Split the file first");
+            }
+            // 相机段按**内部求值模型**重写（那正是本算子要验证的往返；若连相机键也原样拷回，这个算子就只剩
+            // 「复制文件」，这条往返断言会退化成恒真 —— 自证不算证据）；其余段与字节原样带过：模型名字段
+            // （含 NUL 之后的残串）、灯光段、自阴影段、表示枠段、版本都来自文件级读入。
+            rewrite_output = rewrite_source;
+            rewrite_output.camera_keys.clear();
+            rewrite_output.camera_keys.reserve(keys.size());
+            for (const CameraKeyframe& key : keys) {
+                rewrite_output.camera_keys.push_back(to_vmd_camera_key(key));
+            }
+            // 「这次改写是不是恒等」要**验证**出来，不许假设（与 src/io 读侧自检、collapse 基线同一条纪律）：
+            // 把文件级模型自己重编码一遍，与改写后的重编码逐字节比。不一致 ⇒ **拒绝**（rc=1 + 点名首差偏移）：
+            // 要么原样带过、要么点名拒绝，不许静默改字节。会红的路：投影字节不是 0/1（内部模型那边是 bool）、
+            // 或同一帧两个相机键。判据放在这里 ⇒ 在写出**任何**产物之前就返回（不留半截产物）。
+            std::vector<std::uint8_t> as_read_bytes;
+            std::vector<std::uint8_t> rewritten_bytes;
+            std::string encode_error;
+            if (io::write_vmd_bytes(rewrite_source, as_read_bytes, &encode_error, nullptr) &&
+                io::write_vmd_bytes(rewrite_output, rewritten_bytes, &encode_error, nullptr) &&
+                as_read_bytes != rewritten_bytes) {
+                const std::size_t common = as_read_bytes.size() < rewritten_bytes.size()
+                                               ? as_read_bytes.size()
+                                               : rewritten_bytes.size();
+                std::size_t at = 0;
+                while (at < common && as_read_bytes[at] == rewritten_bytes[at]) at++;
+                char refusal[1024];
+                std::snprintf(refusal, sizeof(refusal),
+                              "camera_dump.rewrite_camera_section_not_identity: rewriting the camera keys gives "
+                              "%zu bytes against the file's own %zu, and the first difference is at byte %zu. "
+                              "--rewrite promises the camera section back BYTE FOR BYTE, so this operator refuses "
+                              "instead of writing a file whose camera bytes differ from the source. Typical causes: "
+                              "a projection byte other than 0/1 (the internal motion model's switch is a bool), or "
+                              "two camera keys on the same frame (their 24 byte interpolation blocks cannot be "
+                              "paired)",
+                              rewritten_bytes.size(), as_read_bytes.size(), at);
+                return fail(refusal);
             }
         }
 
@@ -372,41 +416,10 @@ Operator make_camera_dump_operator() {
         result.log.push_back(log_line(LogLevel::Info, summary));
 
         if (!rewrite_path.empty()) {
-            // 相机段按**内部求值模型**重写（那正是本算子要验证的往返）；其余段与字节原样带过：
-            // 模型名字段（含 NUL 之后的残串）、灯光段、自阴影段、表示枠段、版本都来自文件级读入。
-            io::VmdFile out_file = rewrite_source;
-            out_file.camera_keys.clear();
-            out_file.camera_keys.reserve(keys.size());
-            for (const CameraKeyframe& key : keys) {
-                out_file.camera_keys.push_back(to_vmd_camera_key(key));
-            }
-            // 「这次改写是不是恒等」要**验证**出来，不许假设（与 src/io 读侧的自检同一条纪律）：
-            // 把文件级模型自己重编码一遍，与改写后的重编码逐字节比。不一致 ⇒ 点名首差偏移与两条已知
-            // 成因，绝不静默换掉相机段的字节（会红的路：投影字节不是 0/1 时内部模型那边是 bool）。
-            std::vector<std::uint8_t> as_read_bytes;
-            std::vector<std::uint8_t> rewritten_bytes;
-            std::string encode_error;
-            if (io::write_vmd_bytes(rewrite_source, as_read_bytes, &encode_error, nullptr) &&
-                io::write_vmd_bytes(out_file, rewritten_bytes, &encode_error, nullptr) &&
-                as_read_bytes != rewritten_bytes) {
-                const std::size_t common = as_read_bytes.size() < rewritten_bytes.size()
-                                               ? as_read_bytes.size()
-                                               : rewritten_bytes.size();
-                std::size_t at = 0;
-                while (at < common && as_read_bytes[at] == rewritten_bytes[at]) at++;
-                result.log.push_back(log_line(
-                    LogLevel::Warn,
-                    "camera_dump.rewrite_camera_section_not_identity: rewriting the camera keys does not reproduce "
-                    "this file's own camera bytes (first difference at byte " + std::to_string(at) + "; file level "
-                    "model gives " + std::to_string(as_read_bytes.size()) + " bytes, rewritten gives " +
-                    std::to_string(rewritten_bytes.size()) + " bytes): the internal motion model cannot carry "
-                    "every byte of a camera key (a projection byte other than 0/1, or two camera keys on one "
-                    "frame, do this)"));
-            }
-
+            // 相机段与其余段的构建、以及「这次改写是不是恒等」的判据都在上面做过了 —— 在写出**任何**产物之前。
             std::vector<std::string> warnings;
             std::string write_error;
-            if (!io::write_vmd(rewrite_path, out_file, &write_error, &warnings)) {
+            if (!io::write_vmd(rewrite_path, rewrite_output, &write_error, &warnings)) {
                 return fail("cannot write '" + rewrite_path + "': " + write_error);
             }
             for (const std::string& warning : warnings) {
@@ -417,9 +430,10 @@ Operator make_camera_dump_operator() {
                           "rewritten, the model name field and the %zu light / %zu self shadow / %zu IK / %zu bone "
                           "/ %zu morph key(s) were handed through byte for byte; the 24 byte interpolation blocks "
                           "are carried through)",
-                          out_file.camera_keys.size(), rewrite_path.c_str(), out_file.light_keys.size(),
-                          out_file.self_shadow_keys.size(), out_file.ik_keys.size(), out_file.bone_keys.size(),
-                          out_file.morph_keys.size());
+                          rewrite_output.camera_keys.size(), rewrite_path.c_str(),
+                          rewrite_output.light_keys.size(), rewrite_output.self_shadow_keys.size(),
+                          rewrite_output.ik_keys.size(), rewrite_output.bone_keys.size(),
+                          rewrite_output.morph_keys.size());
             result.log.push_back(log_line(LogLevel::Info, summary));
         }
 
