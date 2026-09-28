@@ -347,11 +347,31 @@ struct BoneKeyframe {
     Vec4 rotation;                        // 四元数
     InterpolationCurve ix, iy, iz, irotation;
     bool physics_simulation_enabled = true;  // VMD 的「物理演算後」标志（见 cmake/README 的说明）
+
+    // ---- 票 25：文件里的**扁平记录顺序** + 语义字段装不下的那些原字节（都只许追加）----
+    //
+    // 为什么需要 file_record：真实 MMD 动作把**不同骨名的记录交错**写 —— tok.vmd 的 2028 条骨记录
+    // 只有 366 个骨名、拼成 1894 段（MMD 是「按帧」写的：同一帧上所有有键的骨挨着出现）。内部表示是
+    // 「按骨名分轨」的，所以光靠「每条轨道内部按文件顺序」复原不出文件里的扁平顺序 ⇒ 重编码必然与源
+    // 文件不同 ⇒ collapse 的「先重编码、再与源字节逐字节比」基线检查会**正当地拒绝**（票 23 的遗留）。
+    // file_record = 这条键在源文件**骨段**里的记录下标（0 起；-1 = 不是从文件读来的/未知）。
+    // 它是**数据**、不是排序提示：写侧（collapse 的 VmdDraft::to_vmd_file）按它把记录摆回文件顺序。
+    int file_record = -1;
+    // 定长 15 字节名字段的原字节（空 = 由 bone_name 重新编码就够）。只有「解码再编码回不去」的记录才带它
+    // （tok.vmd 的 2028 条里有 4 条名字字段不是合法 CP932）—— 无损兼容要的是**原样交还**，不是近似。
+    std::vector<std::uint8_t> raw_name_field;
+    // 64 字节插值块的原字节（空 = 由 ix/iy/iz/irotation 规范重建）。块里只有 16 个字节是曲线参数，
+    // 其余 48 个是滑动副本 + 固定 0，而真实产物在 6 个「松弛」位置上有非零字节（tok.vmd 146/2028；
+    // byte 63 的「物理演算後」位也在其中）⇒ 那些记录必须把原块原样带着，否则 byte 354 就对不上。
+    std::vector<std::uint8_t> raw_interpolation;
 };
 
 struct MorphKeyframe {
     FrameIndex frame = 0;
     float weight = 0.0f;
+    // 票 25：同骨键 —— 形态段也是**扁平交错**的（tok.vmd 124 条 / 62 个形态名 / 79 段）。
+    int file_record = -1;
+    std::vector<std::uint8_t> raw_name_field;
 };
 
 struct CameraKeyframe {
@@ -397,6 +417,11 @@ struct Motion {
     // 真实 MMD 产物 .dsh/ground/collect2/cam-authored.vmd 的键在文件里就是 0,15,7,26,30（不升序）。
     // 采样同样按帧号定位（sample_camera → locate_span），与顺序无关。
     std::vector<CameraKeyframe> camera_keyframes;
+
+    // 票 25：VMD 头里 20 字节模型名字段的**原字节**（空 = 由 target_model_name 重新编码就够）。
+    // 真实产物里 NUL 之后可能有残串（tok-baked-hutao.vmd 的 byte 46 = 0x05 就是它，基线检查正是在
+    // byte 46 拒的），而那条残串在语义上不属于模型名 —— 装不进 target_model_name，只能原样带着。
+    std::vector<std::uint8_t> raw_model_name_field;
 
     bool empty() const {
         return bone_tracks.empty() && morph_tracks.empty() && ik_tracks.empty() && camera_keyframes.empty();

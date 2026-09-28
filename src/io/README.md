@@ -175,21 +175,27 @@ row3: Rx1 Xy1 Yy1 Zy1  Ry1 Xx2 Yx2 Zx2  Rx2 Xy2 Yy2 Zy2  Ry2   0   0   0
 
 | 缝 | 入口 | 保证 |
 |---|---|---|
-| 内部动作模型 | `load_motion_file` →（eval 的 `draft_from_motion`）→ `io::write_vmd` | 骨/形态/相机/IK 四类都按文件里的原始出现顺序建；轨道**按骨名分组**的源文件逐字节可复现（12 份样机全绿，见 `tests/test_23_vmd_key_order.py`） |
+| 内部动作模型 | `load_motion_file` →（eval 的 `draft_from_motion`）→ `io::write_vmd` | 骨/形态/相机/IK 四类都按文件里的原始出现顺序建，**并且每条骨/形态键都带着它在源文件段里的记录下标**（`BoneKeyframe::file_record`，票 25）⇒ 写侧能把记录摆回文件里的**扁平顺序**，于是**交错轨道**的源文件也逐字节可复现（12 份样机 + `tok.vmd` + `tok-baked-hutao.vmd` 全绿，见 `tests/test_23_vmd_key_order.py` / `tests/test_25_interleaved_tracks.py`） |
 | 文件级 | `io::read_vmd_file` → `io::write_vmd` | 段内**扁平顺序**原样（含交错轨道的文件），并保留内部动作模型装不下的段：灯光 / 自阴影 / 模型名字段里 NUL 之后的残串 / 表示枠的 `visible` 字节 |
 
 文件级读入自带一条**自检**：把刚读到的结构重新编码，与输入的原始字节逐字节比对；不一致时
 `read_vmd_file` 的 `warnings` 里会给出两个长度与首差偏移（「未加修改即写出」是**验证**出来的，
-不是假设出来的 —— 与 `collapse.baseline` 同一条判据）。**已知不能逐字节**的三种情形：
+不是假设出来的 —— 与 `collapse.baseline` 同一条判据）。**已知不能逐字节**的情形（票 25 之后只剩两条）：
 
-* 骨键的 64 字节插值块只有 16 个字节被建模（通道 c 的 `16c + {0,4,8,12}`），块里其余 48 个位置上的
-  非规范字节（例如 byte 63 的「物理演算後」位）写不回原样；
-* 定长名字段不是合法 CP932（真实产物 `.dsh/ground/tok.vmd` 就有）—— 解码成 UTF-8 再编码回不去；
-* `visible` / `enabled` 字节不是 0/1 时会归一化成 0/1。
+* `visible` / `enabled` 字节不是 0/1 时会归一化成 0/1（内部表示只有 `bool`）；
+* VMD **0001**（写侧只产 0002；nanoem 在解析那一步就拒）。
 
-内部动作模型是**按骨名分轨**的，所以**交错轨道**的源文件（真实产物 `tok.vmd` 就是）拼不回文件顺序：
-`collapse` 会在基线那一步**正当地拒绝**（`collapse.source_not_reproducible`，首差点名到字节）——
-这是内部表示的能力边界，不是把判据放宽的理由。
+票 25 把另外两处从「不能逐字节」改成「**原样交还**」，因为真实产物必须能整文件往返：
+骨键 64 字节插值块里的非规范字节（`VmdBoneKey::raw_interpolation`：tok.vmd 的 2028 条里有 146 条），
+以及不是合法 CP932 的定长名字段与模型名字段残串（`raw_name_field` / `VmdFile::raw_model_name_field`：
+tok.vmd 有 4 条骨名，tok-baked-hutao.vmd 的 byte 46 是模型名残串）。**只在真的对不上时才带原字节**
+（规范编码能回到原字节的记录不占内存），判据（重编码 vs 源文件原始字节）一个字没动。
+
+内部动作模型是**按骨名分轨**的，所以「文件里的扁平记录顺序」必须**额外携带**：每条骨/形态键的
+`file_record` 就是它在源文件段里的记录下标（票 25），写侧（`collapse` 的
+`VmdDraft::to_vmd_file`）按它把记录摆回文件顺序。真实产物 `tok.vmd` 的 2028 条骨记录
+拼成 1894 段（MMD 是**按帧**写的），`tok-baked-hutao.vmd` 的 123280 条拼成 123274 段 ——
+两条现在都整文件逐字节交还。
 
 ## 自检程序
 

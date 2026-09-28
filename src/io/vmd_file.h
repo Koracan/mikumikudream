@@ -10,7 +10,9 @@
 // 确定性：write_vmd 绝不写时间戳/随机数/未初始化字节；同一输入 → 逐位相同的输出。
 #pragma once
 
+#include <array>
 #include <cstdint>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -41,18 +43,36 @@ enum VmdCameraChannel {
     kVmdCameraFov = 5,
 };
 
+// 定长字段的字节数（票 25 的「原字节」通道按这些长度校验）。
+constexpr std::size_t kVmdModelNameFieldSize = 20;
+constexpr std::size_t kVmdNameFieldSize = 15;
+constexpr std::size_t kVmdBoneInterpolationSize = 64;
+
 struct VmdBoneKey {
     std::string bone_name;                      // CP932，固定 15 字节，按字节截断
     std::uint32_t frame = 0;                    // 整数帧
     float position[3] = {0.0f, 0.0f, 0.0f};
     float rotation[4] = {0.0f, 0.0f, 0.0f, 1.0f};  // 四元数 (x, y, z, w)
     VmdBezier curve[4];                         // 真实曲线，绝不是常量默认块
+
+    // ---- 票 25：语义字段装不下的**原字节**（两个都是「空 = 不需要」，与旧行为逐字节相同）----
+    // 为什么需要它：真实 MMD 产物里
+    //   ① 定长名字段可能不是合法 CP932（tok.vmd 的 2028 条里有 4 条）—— 解码成 UTF-8 再编码**回不去**
+    //      原字节；
+    //   ② 64 字节插值块里只有 16 个字节是曲线参数，其余 48 个是滑动副本 + 固定 0，真实产物在 6 个松弛
+    //      位置上带非零字节（tok.vmd 146/2028，首差 byte 354）—— 规范块重建不出它们。
+    // 所以这两处只能原样带着（「未识别字段原样保留」，CONTEXT.md 的无损兼容）。
+    // 非空时长度必须分别正好是 kVmdNameFieldSize / kVmdBoneInterpolationSize，写侧**原样写出**、不重新编码。
+    std::vector<std::uint8_t> raw_name_field;
+    std::vector<std::uint8_t> raw_interpolation;
 };
 
 struct VmdMorphKey {
     std::string morph_name;   // CP932，固定 15 字节
     std::uint32_t frame = 0;
     float weight = 0.0f;
+    // 票 25：与骨键同理（形态段也是扁平交错的：tok.vmd 124 条 / 79 段）。
+    std::vector<std::uint8_t> raw_name_field;
 };
 
 struct VmdCameraKey {
@@ -97,6 +117,9 @@ struct VmdIkKey {
 struct VmdFile {
     int version = 2;            // 只支持 2（"Vocaloid Motion Data 0002"）
     std::string model_name;     // CP932，固定 20 字节
+    // 票 25：20 字节模型名字段的原字节（空 = 由 model_name 重新编码就够）。真实产物里 NUL 之后可能有
+    // 残串（tok-baked-hutao.vmd 的 byte 46 = 0x05），它不属于模型名，只能原样带着。
+    std::vector<std::uint8_t> raw_model_name_field;
     std::vector<VmdBoneKey> bone_keys;
     std::vector<VmdMorphKey> morph_keys;
     std::vector<VmdCameraKey> camera_keys;
@@ -116,6 +139,16 @@ bool write_vmd(const std::string& path, const VmdFile& motion, std::string* err 
 
 // 定长骨名/形态名的 CP932 编码（截断到 15 字节）。校验器与生成器用它算期望字节。
 std::string vmd_bone_name_bytes(const std::string& utf8_name);
+
+// ---- 票 25：规范字节的**唯一**实现（写侧与「要不要带原字节」的判断共用，不另写一份）----
+
+// 定长文本字段的规范字节 = 写侧 put_fixed_text 会写出的那 field_size 个字节
+// （CP932 + 按字符边界截断到 limit + 补 0）。原字节与它不同时，那条记录才需要 raw_*_field。
+std::vector<std::uint8_t> canonical_fixed_text_field(const std::string& utf8, std::size_t limit, std::size_t field_size);
+
+// 骨键 64 字节插值块的规范字节 = 写侧 put_bone_interpolation 会写出的那 64 个字节
+// （4 个通道的滑动副本 + 固定 0）。原块与它不同时，那条记录才需要 raw_interpolation。
+std::array<std::uint8_t, kVmdBoneInterpolationSize> canonical_bone_interpolation_block(const VmdBezier curve[4]);
 
 // ---- 文件级读入（票 23）：写侧的读半边 ----
 //

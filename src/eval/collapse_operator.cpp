@@ -122,18 +122,63 @@ std::size_t first_difference(const std::vector<std::uint8_t>& a, const std::vect
     return common;
 }
 
-// ---- 写侧的草稿：骨键按**轨道分组**（写侧的字节布局是「一条轨道一段」，见 io/vmd_file.cpp）。
-// 为什么不直接摆弄 io::VmdFile 那个扁平数组：往一条轨道的中间插一个键、后面的轨道整体后移，
-// 一不小心就会把键插到别的轨道里（那正是「其余帧逐字节相同」最容易被破坏的地方）。
+// ---- 写侧的草稿：骨键**按轨道攒**（往一条轨道的中间插键、后面的轨道整体后移，一不小心就会把键插到
+// 别的轨道里），但**写出去时按源文件里的扁平记录顺序摆**（票 25）。★ 这两件事必须分开 ★
+//
+// 为什么要按文件顺序摆：真实 MMD 动作把**不同骨名的记录交错**写（tok.vmd：2028 条骨记录 / 366 个骨名 /
+// 1894 段），而内部动作模型是「按骨名分轨」的 —— 按轨道分组写出去必然与源文件不同，基线检查于是
+// 正当地拒绝（票 23 登记的「交错」那条边界）。order 就是「摆回文件顺序」用的排序键。
+struct DraftBoneKey {
+    io::VmdBoneKey key;
+    int file_record = -1;    // 源文件骨段里的记录下标（-1 = 本算子新插的键）
+    std::int64_t order = 0;  // 扁平顺序的排序键（to_vmd_file 按它 stable_sort）
+};
+
 struct BoneKeyGroup {
     std::string name;
-    std::vector<io::VmdBoneKey> keys;
+    std::vector<DraftBoneKey> keys;
+};
+
+// 新插的键的 order：**继承同轨前一条邻居的 order**（没有前一条就用后一条的 order - 1；这条轨一个键都
+// 没有就用 kAppendedOrder）。
+// 为什么是「继承」而不是「折半」：整段折叠会在一条轨上插几百个新键，折半几十次之后就撞成同一个值、
+// 反而要把顺序交给运气；继承则让「同一个邻域里的新键」全部相等，由 to_vmd_file 的 stable_sort 兜住
+// —— 组内顺序 = 插入顺序 = 帧号顺序（这正是要的）。
+// 为什么邻居用 order 而不是 file_record：读侧没给出记录下标时（vmd.file_order_unavailable）order 是
+// 分组顺序（见 draft_from_motion 的兜底），继承同样把新键留在它那条轨的邻域里。
+constexpr std::int64_t kAppendedOrder = std::int64_t(1) << 40;        // 这条轨一个源键都没有
+constexpr std::int64_t kGroupedOrderBase = std::int64_t(1) << 41;     // 读侧没给出记录下标时的兜底顺序
+
+std::int64_t draft_order_for_insert(const std::vector<DraftBoneKey>& keys, FrameIndex frame) {
+    std::int64_t previous = -1;
+    FrameIndex previous_frame = 0;
+    std::int64_t next = -1;
+    FrameIndex next_frame = 0;
+    for (const DraftBoneKey& entry : keys) {
+        const FrameIndex at = static_cast<FrameIndex>(entry.key.frame);
+        if (at < frame && (previous < 0 || at > previous_frame)) {
+            previous = entry.order;
+            previous_frame = at;
+        } else if (at > frame && (next < 0 || at < next_frame)) {
+            next = entry.order;
+            next_frame = at;
+        }
+    }
+    if (previous >= 0) return previous;
+    if (next >= 0) return next - 1;
+    return kAppendedOrder;
+}
+
+struct DraftMorphKey {
+    io::VmdMorphKey key;
+    int file_record = -1;
 };
 
 struct VmdDraft {
     std::string model_name;
+    std::vector<std::uint8_t> raw_model_name_field;   // 票 25：模型名字段的原字节（NUL 之后的残串装不下）
     std::vector<BoneKeyGroup> bone_groups;
-    std::vector<io::VmdMorphKey> morph_keys;
+    std::vector<DraftMorphKey> morph_keys;
     std::vector<io::VmdCameraKey> camera_keys;
     std::map<FrameIndex, std::vector<std::pair<std::string, bool>>> ik_frames;   // 逐帧的 IK 开关实体
 
@@ -141,11 +186,33 @@ struct VmdDraft {
         io::VmdFile file;
         file.version = 2;
         file.model_name = model_name;
+        file.raw_model_name_field = raw_model_name_field;
+        // ★ 票 25 的承重一条：骨键按**源文件里的扁平记录顺序**摆回去（不是按轨道分组）★
+        // stable_sort：order 相同的键保持「组↔组内」的顺序（同一个邻域里的新键于是按帧号排）。
+        std::vector<const DraftBoneKey*> flat;
+        flat.reserve(bone_groups.size() * 4);
         for (const BoneKeyGroup& group : bone_groups) {
-            for (const io::VmdBoneKey& key : group.keys) file.bone_keys.push_back(key);
+            for (const DraftBoneKey& key : group.keys) flat.push_back(&key);
         }
-        file.morph_keys = morph_keys;
+        std::stable_sort(flat.begin(), flat.end(), [](const DraftBoneKey* a, const DraftBoneKey* b) {
+            return a->order < b->order;
+        });
+        file.bone_keys.reserve(flat.size());
+        for (const DraftBoneKey* entry : flat) file.bone_keys.push_back(entry->key);
+        // 形态键：本算子不插形态键，所以就是一个「按源文件记录下标排」的稳定排序
+        // （读侧没给出下标时 file_record 全是 -1 ⇒ 保持原顺序 = 旧行为）。
+        std::vector<const DraftMorphKey*> morphs;
+        morphs.reserve(morph_keys.size());
+        for (const DraftMorphKey& key : morph_keys) morphs.push_back(&key);
+        std::stable_sort(morphs.begin(), morphs.end(), [](const DraftMorphKey* a, const DraftMorphKey* b) {
+            return a->file_record < b->file_record;
+        });
+        file.morph_keys.reserve(morphs.size());
+        for (const DraftMorphKey* entry : morphs) file.morph_keys.push_back(entry->key);
         file.camera_keys = camera_keys;
+        // 表示枠段：本算子按帧重组（内部表示是「逐骨一条轨」），下面这几行没有变 —— 也正因为如此，
+        // IK 段**不是**逐记录交还的（源文件的 IK 记录顺序 / 非 0/1 的 visible 都装不进内部表示），
+        // 这类源文件仍然会被基线的逐字节比对正当地拒绝（见 tests/test_25_interleaved_tracks.py）。
         for (const auto& entry : ik_frames) {
             io::VmdIkKey frame;
             frame.frame = static_cast<std::uint32_t>(entry.first);
@@ -172,17 +239,23 @@ io::VmdBezier to_vmd_curve(const InterpolationCurve& curve) {
 }
 
 // 动作（读进来的内部形态）+ 相机轨 → 写侧草稿。
-// 键的顺序**就是**读侧给出来的顺序（源文件的轨道顺序 / 键的帧序）：于是「没接管」的那份产物
-// 与源文件逐字节相同（由 collapse.baseline 当场验证）。
+// 键的**记录顺序**由读侧给的 file_record 决定（票 25）：没接管的那份产物于是与源文件逐字节相同
+// （由 collapse.baseline 当场验证），**交错轨道**的源文件也一样。
 VmdDraft draft_from_motion(const ModelInstance& model, const Motion& camera_motion) {
     VmdDraft draft;
     draft.model_name = model.motion.target_model_name.empty() ? model.name : model.motion.target_model_name;
+    draft.raw_model_name_field = model.motion.raw_model_name_field;
+    // 兜底：读侧没给出记录下标时（vmd.file_order_unavailable：nanoem 记的文件序号与我们自己的字节扫描
+    // 对不上），按「轨道分组 + 组内文件顺序」摆 —— 那就是票 23 的行为，写出来的东西与源文件不同，
+    // 但读侧已经点名报过（不静默降级），基线检查也会如实拒绝。
+    std::int64_t grouped_order = kGroupedOrderBase;
     for (const BoneTrack& track : model.motion.bone_tracks) {
         BoneKeyGroup group;
         group.name = track.bone_name;
         group.keys.reserve(track.keyframes.size());
         for (const BoneKeyframe& keyframe : track.keyframes) {
-            io::VmdBoneKey key;
+            DraftBoneKey entry;
+            io::VmdBoneKey& key = entry.key;
             key.bone_name = track.bone_name;
             key.frame = static_cast<std::uint32_t>(keyframe.frame);
             key.position[0] = keyframe.translation.x;
@@ -196,17 +269,24 @@ VmdDraft draft_from_motion(const ModelInstance& model, const Motion& camera_moti
             key.curve[1] = to_vmd_curve(keyframe.iy);
             key.curve[2] = to_vmd_curve(keyframe.iz);
             key.curve[3] = to_vmd_curve(keyframe.irotation);
-            group.keys.push_back(key);
+            // 票 25：重建不出来的原字节（非法 CP932 的名字段 / 非规范的 64 字节插值块）原样带出去。
+            key.raw_name_field = keyframe.raw_name_field;
+            key.raw_interpolation = keyframe.raw_interpolation;
+            entry.file_record = keyframe.file_record;
+            entry.order = keyframe.file_record >= 0 ? static_cast<std::int64_t>(keyframe.file_record) : grouped_order++;
+            group.keys.push_back(entry);
         }
-        draft.bone_groups.push_back(group);
+        draft.bone_groups.push_back(std::move(group));
     }
     for (const MorphTrack& track : model.motion.morph_tracks) {
         for (const MorphKeyframe& keyframe : track.keyframes) {
-            io::VmdMorphKey key;
-            key.morph_name = track.morph_name;
-            key.frame = static_cast<std::uint32_t>(keyframe.frame);
-            key.weight = keyframe.weight;
-            draft.morph_keys.push_back(key);
+            DraftMorphKey entry;
+            entry.key.morph_name = track.morph_name;
+            entry.key.frame = static_cast<std::uint32_t>(keyframe.frame);
+            entry.key.weight = keyframe.weight;
+            entry.key.raw_name_field = keyframe.raw_name_field;
+            entry.file_record = keyframe.file_record;
+            draft.morph_keys.push_back(std::move(entry));
         }
     }
     for (const CameraKeyframe& keyframe : camera_motion.camera_keyframes) {
@@ -271,13 +351,13 @@ std::vector<BoneKeyChange> diff_bone_keys(const std::vector<BoneKeyGroup>& befor
     std::map<std::pair<std::string, FrameIndex>, const io::VmdBoneKey*> old_keys;
     std::map<std::pair<std::string, FrameIndex>, const io::VmdBoneKey*> new_keys;
     for (const BoneKeyGroup& group : before) {
-        for (const io::VmdBoneKey& key : group.keys) {
-            old_keys[std::make_pair(group.name, static_cast<FrameIndex>(key.frame))] = &key;
+        for (const DraftBoneKey& entry : group.keys) {
+            old_keys[std::make_pair(group.name, static_cast<FrameIndex>(entry.key.frame))] = &entry.key;
         }
     }
     for (const BoneKeyGroup& group : after) {
-        for (const io::VmdBoneKey& key : group.keys) {
-            new_keys[std::make_pair(group.name, static_cast<FrameIndex>(key.frame))] = &key;
+        for (const DraftBoneKey& entry : group.keys) {
+            new_keys[std::make_pair(group.name, static_cast<FrameIndex>(entry.key.frame))] = &entry.key;
         }
     }
     std::vector<BoneKeyChange> changes;
@@ -311,8 +391,8 @@ BoneKeyGroup* find_group(VmdDraft& draft, const std::string& name) {
 // 这条轨在帧号 frame 处**本来就有键**吗（票 10 的整段折叠）：有键、且折叠是恒等变换时**一个字节都不动**
 // —— 稠密动作的「其余帧逐字节相同」靠的就是这一条；只有真的要写新值 / 插新键时才碰这条轨。
 bool has_key_at(const BoneKeyGroup& group, FrameIndex frame) {
-    for (const io::VmdBoneKey& key : group.keys) {
-        if (static_cast<FrameIndex>(key.frame) == frame) return true;
+    for (const DraftBoneKey& entry : group.keys) {
+        if (static_cast<FrameIndex>(entry.key.frame) == frame) return true;
     }
     return false;
 }
@@ -329,15 +409,19 @@ bool is_unit_quat(const Quat& q) {
 // 「插值曲线归属」说清了一件事：VMD 的曲线属于区间的**右端点**，所以新键要带的是「从 f 到下一个键」那一段）。
 // 返回 true = 新插了一个键，false = 改的是已有的键。
 bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation, const Vec3& sampled_translate) {
-    for (io::VmdBoneKey& key : group.keys) {
-        if (static_cast<FrameIndex>(key.frame) != frame) continue;
-        key.rotation[0] = rotation.x;
-        key.rotation[1] = rotation.y;
-        key.rotation[2] = rotation.z;
-        key.rotation[3] = rotation.w;
+    for (DraftBoneKey& entry : group.keys) {
+        if (static_cast<FrameIndex>(entry.key.frame) != frame) continue;
+        // 改的是**已经存在**的那条记录：只换旋转，名字段 / 64 字节插值块（含票 25 的原字节）一个字节都不碰。
+        entry.key.rotation[0] = rotation.x;
+        entry.key.rotation[1] = rotation.y;
+        entry.key.rotation[2] = rotation.z;
+        entry.key.rotation[3] = rotation.w;
         return false;
     }
-    io::VmdBoneKey key;
+    DraftBoneKey entry;
+    entry.file_record = -1;                                    // 新插的键在源文件里没有记录下标
+    entry.order = draft_order_for_insert(group.keys, frame);    // 票 25：它落在这条轨的邻域里
+    io::VmdBoneKey& key = entry.key;
     key.bone_name = group.name;
     key.frame = static_cast<std::uint32_t>(frame);
     key.position[0] = sampled_translate.x;
@@ -349,17 +433,17 @@ bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation,
     key.rotation[3] = rotation.w;
     // 曲线：右邻（帧号 > f 里最小的）优先，其次左邻（帧号 < f 里最大的），都没有就用默认曲线。
     const io::VmdBoneKey* source = nullptr;
-    for (const io::VmdBoneKey& candidate : group.keys) {
-        if (static_cast<FrameIndex>(candidate.frame) > frame &&
-            (source == nullptr || candidate.frame < source->frame)) {
-            source = &candidate;
+    for (const DraftBoneKey& candidate : group.keys) {
+        if (static_cast<FrameIndex>(candidate.key.frame) > frame &&
+            (source == nullptr || candidate.key.frame < source->frame)) {
+            source = &candidate.key;
         }
     }
     if (source == nullptr) {
-        for (const io::VmdBoneKey& candidate : group.keys) {
-            if (static_cast<FrameIndex>(candidate.frame) < frame &&
-                (source == nullptr || candidate.frame > source->frame)) {
-                source = &candidate;
+        for (const DraftBoneKey& candidate : group.keys) {
+            if (static_cast<FrameIndex>(candidate.key.frame) < frame &&
+                (source == nullptr || candidate.key.frame > source->frame)) {
+                source = &candidate.key;
             }
         }
     }
@@ -368,12 +452,12 @@ bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation,
     }
     std::size_t at = group.keys.size();
     for (std::size_t i = 0; i < group.keys.size(); i++) {
-        if (static_cast<FrameIndex>(group.keys[i].frame) > frame) {
+        if (static_cast<FrameIndex>(group.keys[i].key.frame) > frame) {
             at = i;
             break;
         }
     }
-    group.keys.insert(group.keys.begin() + static_cast<std::ptrdiff_t>(at), key);
+    group.keys.insert(group.keys.begin() + static_cast<std::ptrdiff_t>(at), entry);
     return true;
 }
 

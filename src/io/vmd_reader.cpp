@@ -325,6 +325,66 @@ std::vector<std::uint32_t> file_frame_sequence(const std::vector<Key>& keys, boo
     return frames;
 }
 
+// ---- 票 25：扁平记录顺序 + 语义字段装不下的原字节 ----
+//
+// 内部动作模型是「按骨名分轨」的，而真实 MMD 动作把**不同骨名的记录交错**写（tok.vmd：2028 条记录 /
+// 366 个骨名 / 1894 段）。所以每条键都要带上它在源文件段里的**记录下标**（file_record），写侧才能把
+// 记录摆回文件顺序（collapse 的 VmdDraft::to_vmd_file 就按它排）。
+//
+// 另外两处「装不下」的原字节也在这里搬过来：定长名字段（非法 CP932 时解码→编码回不去原字节）与
+// 64 字节插值块（48 个非参数位置上有非规范字节时规范块重建不出来）。原字节的**判定**只有一份实现
+// （io::parse_vmd_bytes，它按「原字节 vs 规范字节」决定留不留），这里只做搬运。
+//
+// 对齐方式：记录下标 at + 帧号核对。为什么可信：order_by_file_index 已经用**我们自己的字节扫描**
+// （file_frame_sequence）逐条核对过「第 i 条记录是不是这一帧」；这里再核一次帧号，对不上就不搬、只计数
+// （宁可不搬 + 警告，也不假装知道是哪条记录）。
+constexpr std::size_t kRawNameFieldSize = 15;
+constexpr std::size_t kRawModelNameFieldSize = 20;
+
+// 文件级快照里那条记录的**名字段原字节**：快照已经判过「规范编码能不能回到原字节」（不能才留 raw），
+// 所以 raw 空的时候，规范编码出来的就是文件里的那 15 个字节。
+std::vector<std::uint8_t> file_name_field(const std::vector<std::uint8_t>& raw, const std::string& decoded,
+                                          std::size_t size) {
+    if (!raw.empty()) return raw;
+    return io::canonical_fixed_text_field(decoded, size, size);
+}
+
+// 名字段要不要留原字节：判据是「**内部**名字（来自 nanoem 的解码）重建出来的 15 个字节」能不能回到源文件
+// 那 15 个字节。为什么不能只看快照留没留：快照的名字来自**我们自己的**解码（整段 15 字节，含 NUL 之后的
+// 残串），而内部名字来自 nanoem 的解码（到 NUL 为止）—— 两套解码对同一段字节可以给出不同的 UTF-8，
+// 于是「文件级能逐字节」不等于「内部表示能逐字节」（tok-baked-hutao.vmd 的模型名残串就是这一形状：
+// 文件级早就绿了，内部那条路在 byte 46 上还差一个字节）。
+void keep_raw_name_field(const std::vector<std::uint8_t>& raw, const std::string& decoded, const std::string& name,
+                         std::vector<std::uint8_t>& out) {
+    const std::vector<std::uint8_t> field = file_name_field(raw, decoded, kRawNameFieldSize);
+    if (field.size() != kRawNameFieldSize) return;
+    if (field == io::canonical_fixed_text_field(name, kRawNameFieldSize, kRawNameFieldSize)) return;
+    out = field;
+}
+
+void carry_raw_bone_record(const io::VmdFile& snapshot, bool snapshot_ok, std::size_t at, const std::string& name,
+                           BoneKeyframe& keyframe, std::size_t& mismatches) {
+    if (!snapshot_ok || at >= snapshot.bone_keys.size()) return;
+    const io::VmdBoneKey& record = snapshot.bone_keys[at];
+    if (record.frame != static_cast<std::uint32_t>(keyframe.frame)) {
+        mismatches++;
+        return;
+    }
+    keep_raw_name_field(record.raw_name_field, record.bone_name, name, keyframe.raw_name_field);
+    keyframe.raw_interpolation = record.raw_interpolation;
+}
+
+void carry_raw_morph_record(const io::VmdFile& snapshot, bool snapshot_ok, std::size_t at, const std::string& name,
+                            MorphKeyframe& keyframe, std::size_t& mismatches) {
+    if (!snapshot_ok || at >= snapshot.morph_keys.size()) return;
+    const io::VmdMorphKey& record = snapshot.morph_keys[at];
+    if (record.frame != static_cast<std::uint32_t>(keyframe.frame)) {
+        mismatches++;
+        return;
+    }
+    keep_raw_name_field(record.raw_name_field, record.morph_name, name, keyframe.raw_name_field);
+}
+
 void set_bone_track_name(BoneTrack& track, const std::string& name) { track.bone_name = name; }
 void set_morph_track_name(MorphTrack& track, const std::string& name) { track.morph_name = name; }
 void set_ik_track_name(IkTrack& track, const std::string& name) { track.bone_name = name; }
@@ -405,6 +465,16 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
     result = mmdm::Motion();
     camera_out = mmdm::Motion();
     result.target_model_name = to_utf8(factory.get(), nanoemMotionGetTargetModelName(nanoem_motion.get()));
+    // 票 25：头里 20 字节模型名字段的原字节。判据与骨名同一条：**内部**模型名（nanoem 解出来的，
+    // NUL 之后的残串不在里面）重建不出源文件那 20 个字节时，才把源字节留着
+    // （tok-baked-hutao.vmd 的 byte 46 = 0x05 就是这条残串，内部那条路原先正是在 byte 46 被拒）。
+    if (snapshot_ok) {
+        const std::vector<std::uint8_t> field =
+            file_name_field(file_snapshot.raw_model_name_field, file_snapshot.model_name, kRawModelNameFieldSize);
+        const std::vector<std::uint8_t> rebuilt =
+            io::canonical_fixed_text_field(result.target_model_name, kRawModelNameFieldSize, kRawModelNameFieldSize);
+        if (field.size() == kRawModelNameFieldSize && field != rebuilt) result.raw_model_name_field = field;
+    }
     result.preferred_fps = nanoemMotionGetPreferredFPS(nanoem_motion.get());
     result.max_frame = nanoemMotionGetMaxFrameIndex(nanoem_motion.get());
     camera_out.preferred_fps = result.preferred_fps;
@@ -421,6 +491,8 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
         block_of.emplace(std::make_pair(interpolation_blocks[i].name, interpolation_blocks[i].frame), i);
     }
     std::size_t interpolation_block_misses = 0;
+    // 票 25：原字节「该搬却没搬成」的计数（帧号核对失败/快照不可用）。不静默 —— 最后一起警告。
+    std::size_t raw_record_mismatches = 0;
 
     // 相机键的原始 24 字节块按**帧号**配对（相机键没有名字；nanoem 的对象顺序是按帧排的，
     // 文件里却可能不是）。同一帧出现两个相机键时第一个赢，第二个记一次缺块。
@@ -460,8 +532,15 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
         }
         const std::size_t bone_at = track_index(result.bone_tracks, bone_index_of, name, set_bone_track_name);
         BoneKeyframe keyframe;
+        // 票 25：文件里的扁平记录顺序。只有真的按文件顺序遍历时才知道下标（退回 nanoem 的顺序时是 -1，
+        // 那种情形写侧会退回「按轨道分组」的旧行为，且 vmd.file_order_unavailable 已经报过）。
+        keyframe.file_record = bone_file_order ? static_cast<int>(i) : -1;
         keyframe.frame = static_cast<FrameIndex>(nanoemMotionKeyframeObjectGetFrameIndex(
             nanoemMotionBoneKeyframeGetKeyframeObject(source)));
+        if (keyframe.file_record >= 0) {
+            carry_raw_bone_record(file_snapshot, snapshot_ok, static_cast<std::size_t>(i), name, keyframe,
+                                  raw_record_mismatches);
+        }
         const nanoem_f32_t* translation = nanoemMotionBoneKeyframeGetTranslation(source);
         if (translation != nullptr) {
             keyframe.translation = Vec3{translation[0], translation[1], translation[2]};
@@ -516,9 +595,14 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
         }
         const std::size_t morph_at = track_index(result.morph_tracks, morph_index_of, name, set_morph_track_name);
         MorphKeyframe keyframe;
+        keyframe.file_record = morph_file_order ? static_cast<int>(i) : -1;
         keyframe.frame = static_cast<FrameIndex>(nanoemMotionKeyframeObjectGetFrameIndex(
             nanoemMotionMorphKeyframeGetKeyframeObject(source)));
         keyframe.weight = nanoemMotionMorphKeyframeGetWeight(source);
+        if (keyframe.file_record >= 0) {
+            carry_raw_morph_record(file_snapshot, snapshot_ok, static_cast<std::size_t>(i), name, keyframe,
+                                   raw_record_mismatches);
+        }
         result.morph_tracks[morph_at].keyframes.push_back(keyframe);
     }
 
@@ -634,6 +718,15 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
                        "recorded file index disagrees with the records our own byte scan of the same file saw (or "
                        "that scan failed). Those keys keep nanoem's order, which sorts every track's keys by frame "
                        "index and may therefore reorder keys that share a frame or are not ascending in the file");
+    }
+
+    if (raw_record_mismatches > 0) {
+        model.warn("vmd.raw_record_not_carried",
+                   std::to_string(raw_record_mismatches) +
+                       " keyframe record(s) could not be paired with their raw record in the same file (the record "
+                       "index our byte scan and nanoem's file index agreed on points at a different frame): those "
+                       "keys keep the rebuilt name field / interpolation block, so 'load then write' is not byte for "
+                       "byte for them");
     }
 
     const auto t_convert = clock::now();

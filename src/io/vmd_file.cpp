@@ -41,19 +41,10 @@ void put_signature(ByteSink& out, int version) {
 //   - 真实 MMD 产物 .dsh/ground/tok.vmd 的默认块（2028 个键逐字节比对）
 // 完全一致；默认曲线（各通道 20,20,107,107）能逐字节复现真实产物的块。
 void put_bone_interpolation(ByteSink& out, const VmdBezier curve[4]) {
-    const std::uint8_t xx1 = curve[0].x1, yx1 = curve[1].x1, zx1 = curve[2].x1, rx1 = curve[3].x1;
-    const std::uint8_t xy1 = curve[0].y1, yy1 = curve[1].y1, zy1 = curve[2].y1, ry1 = curve[3].y1;
-    const std::uint8_t xx2 = curve[0].x2, yx2 = curve[1].x2, zx2 = curve[2].x2, rx2 = curve[3].x2;
-    const std::uint8_t xy2 = curve[0].y2, yy2 = curve[1].y2, zy2 = curve[2].y2, ry2 = curve[3].y2;
-
-    const std::uint8_t rows[4][16] = {
-        {xx1, yx1, 0, 0, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2},
-        {yx1, zx1, rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0},
-        {zx1, rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0, 0},
-        {rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0, 0, 0},
-    };
-    for (int r = 0; r < 4; ++r)
-        for (int c = 0; c < 16; ++c) out.u8(rows[r][c]);
+    // 票 25：布局的**唯一**实现搬到公开的 canonical_bone_interpolation_block（读侧要用它判断
+    // 「这条记录的原块是不是规范块」），这里只负责写出去。
+    const std::array<std::uint8_t, kVmdBoneInterpolationSize> block = canonical_bone_interpolation_block(curve);
+    for (std::size_t i = 0; i < block.size(); ++i) out.u8(block[i]);
 }
 
 // 相机键的 24 字节插值：6 条曲线，每条连续 4 字节，**组内字节序是 (x1, x2, y1, y2)**。
@@ -94,6 +85,31 @@ void note_truncation(std::vector<std::string>* warnings, const char* field, cons
 
 }  // namespace
 
+std::vector<std::uint8_t> canonical_fixed_text_field(const std::string& utf8, std::size_t limit,
+                                                     std::size_t field_size) {
+    ByteSink sink;
+    put_fixed_text(sink, utf8, limit, field_size);
+    return std::vector<std::uint8_t>(sink.data().begin(), sink.data().end());
+}
+
+std::array<std::uint8_t, kVmdBoneInterpolationSize> canonical_bone_interpolation_block(const VmdBezier curve[4]) {
+    const std::uint8_t xx1 = curve[0].x1, yx1 = curve[1].x1, zx1 = curve[2].x1, rx1 = curve[3].x1;
+    const std::uint8_t xy1 = curve[0].y1, yy1 = curve[1].y1, zy1 = curve[2].y1, ry1 = curve[3].y1;
+    const std::uint8_t xx2 = curve[0].x2, yx2 = curve[1].x2, zx2 = curve[2].x2, rx2 = curve[3].x2;
+    const std::uint8_t xy2 = curve[0].y2, yy2 = curve[1].y2, zy2 = curve[2].y2, ry2 = curve[3].y2;
+
+    const std::uint8_t rows[4][16] = {
+        {xx1, yx1, 0, 0, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2},
+        {yx1, zx1, rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0},
+        {zx1, rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0, 0},
+        {rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0, 0, 0},
+    };
+    std::array<std::uint8_t, kVmdBoneInterpolationSize> out{};
+    for (int r = 0; r < 4; ++r)
+        for (int c = 0; c < 16; ++c) out[static_cast<std::size_t>(r * 16 + c)] = rows[r][c];
+    return out;
+}
+
 std::string vmd_bone_name_bytes(const std::string& utf8_name) {
     const std::string code = utf8_to_ansi(utf8_name);
     if (code.size() <= kBoneNameSize) return code;
@@ -114,25 +130,44 @@ bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std:
     {
         const std::string model_code = utf8_to_ansi(motion.model_name);
         note_truncation(warnings, "model name", motion.model_name, kModelNameSize, model_code.size());
-        put_fixed_text(sink, motion.model_name, kModelNameSize, kModelNameSize);
+        // 票 25：原字节优先 —— 真实产物里 NUL 之后的残串语义上不属于模型名（tok-baked-hutao.vmd 的
+        // byte 46 = 0x05），重建不出来，只能原样写出。
+        if (motion.raw_model_name_field.size() == kModelNameSize) {
+            sink.bytes(motion.raw_model_name_field.data(), kModelNameSize);
+        } else {
+            put_fixed_text(sink, motion.model_name, kModelNameSize, kModelNameSize);
+        }
     }
 
     sink.i32(static_cast<std::int32_t>(motion.bone_keys.size()));
     for (const VmdBoneKey& key : motion.bone_keys) {
         const std::string name = utf8_to_ansi(key.bone_name);
         note_truncation(warnings, "bone name", key.bone_name, kBoneNameSize, name.size());
-        put_fixed_text(sink, key.bone_name, kBoneNameSize, kBoneNameSize);
+        // 票 25：名字段 / 64 字节插值块都是「原字节优先」（见 vmd_file.h 的说明）。
+        if (key.raw_name_field.size() == kBoneNameSize) {
+            sink.bytes(key.raw_name_field.data(), kBoneNameSize);
+        } else {
+            put_fixed_text(sink, key.bone_name, kBoneNameSize, kBoneNameSize);
+        }
         sink.u32(key.frame);
         sink.vec3(key.position);
         sink.vec4(key.rotation);
-        put_bone_interpolation(sink, key.curve);
+        if (key.raw_interpolation.size() == kVmdBoneInterpolationSize) {
+            sink.bytes(key.raw_interpolation.data(), kVmdBoneInterpolationSize);
+        } else {
+            put_bone_interpolation(sink, key.curve);
+        }
     }
 
     sink.i32(static_cast<std::int32_t>(motion.morph_keys.size()));
     for (const VmdMorphKey& key : motion.morph_keys) {
         const std::string name = utf8_to_ansi(key.morph_name);
         note_truncation(warnings, "morph name", key.morph_name, kBoneNameSize, name.size());
-        put_fixed_text(sink, key.morph_name, kBoneNameSize, kBoneNameSize);
+        if (key.raw_name_field.size() == kBoneNameSize) {
+            sink.bytes(key.raw_name_field.data(), kBoneNameSize);
+        } else {
+            put_fixed_text(sink, key.morph_name, kBoneNameSize, kBoneNameSize);
+        }
         sink.u32(key.frame);
         sink.f32(key.weight);
     }
@@ -213,12 +248,13 @@ bool write_vmd(const std::string& path, const VmdFile& motion, std::string* err,
 // third_party/nanoem/vendor/nanoem/nanoem.c:5322/5354/5384/5412/5444/5476 —— 它按帧号混排全部轨道）。
 // 每个段内的记录按**文件里的字节顺序**进 vector；同一段里出现两次的记录也各自保留（不去重）。
 //
-// 已知的不逐字节情形（都在下一条自检里如实报出来，不假装成功）：
-//   * 骨键的 64 字节插值块只有 16 个值是**被建模**的（通道 c 的 16c + {0,4,8,12}），其余 48 个字节是
-//     它们的滑窗副本 + 固定 0。块里那 48 个位置上有非规范字节（例如 byte 63 的「物理演算後」位）时，
-//     重编码写回的是规范块 ⇒ 与源文件不同；
-//   * 定长名字段不是合法 CP932 时（真实产物有，例如 tok.vmd），解码成 UTF-8 再编码回不去；
-//   * 名超过 15 字节字段、visible/enabled 字节不是 0/1 时同理。
+// 已知的不逐字节情形（都在下一条自检里如实报出来，不假装成功）。票 25 把清单**缩短**成两条 ——
+// 前两条（64 字节插值块的非规范字节、非法 CP932 的定长名字段）现在是**原样带着**的
+// （VmdBoneKey::raw_interpolation / raw_name_field、VmdFile::raw_model_name_field）：真实产物
+// tok.vmd 的 2028 条骨记录里有 146 条块非规范、4 条名字非法，不带它们就「整文件读→写 cmp」不了，
+// 而那是票 25 的头号验收。剩下的两条：
+//   * visible / enabled 字节不是 0/1（表示枠段：内部表示只有 bool，写出去只能是 0/1）；
+//   * VMD 0001（写侧只产 0002）。
 namespace {
 
 // 定长文本字段：**整段**（连 NUL 与 NUL 之后的残串）解码成 UTF-8。
@@ -226,6 +262,16 @@ namespace {
 // "カメラ・照明" + 0x00 + "on Data"；写侧的 put_fixed_text 是它的逆（UTF-8 → CP932 再补 0）。
 std::string read_fixed_text(const std::uint8_t* data, std::size_t size) {
     return ansi_to_utf8(std::string(reinterpret_cast<const char*>(data), size));
+}
+
+// 票 25：定长名字段的**原字节**要不要留着。判据 = 「解码成 UTF-8 再按规范编码，能不能回到原字节」：
+// 能回到（绝大多数文件）就不留（空 = 与旧行为逐字节相同），回不到（非法 CP932：tok.vmd 4 条）就留原字节。
+// 「内存代价」因此只落在真正需要的记录上：tok.vmd 2028 条骨键里 4 条（名字）+ 146 条（插值块）。
+void keep_raw_fixed_name(const std::uint8_t* field, std::size_t size, std::size_t limit,
+                         const std::string& utf8_name, std::vector<std::uint8_t>& raw) {
+    const std::vector<std::uint8_t> canonical = canonical_fixed_text_field(utf8_name, limit, size);
+    if (canonical.size() == size && std::memcmp(canonical.data(), field, size) == 0) return;
+    raw.assign(field, field + size);
 }
 
 constexpr std::size_t kBoneKeyStride = 111;        // 15 名字 + 4 帧 + 12 平移 + 16 旋转 + 64 插值
@@ -355,8 +401,11 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
     c.data = data;
     c.size = size;
     c.offset = kSignatureSize;
+    if (!c.need(kModelNameSize, "the model name field")) return fail(c.error);   // 上面已按长度检查过，这里只是取指针
+    const std::uint8_t* model_name_field = c.data + c.offset;
     out.model_name = c.fixed(kModelNameSize);
     if (!c.error.empty()) return fail(c.error);
+    keep_raw_fixed_name(model_name_field, kModelNameSize, kModelNameSize, out.model_name, out.raw_model_name_field);
 
     std::int32_t count = 0;
     const auto section_failed = [&]() { return !c.error.empty(); };
@@ -366,12 +415,20 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
     out.bone_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
         VmdBoneKey key;
+        const std::uint8_t* record = c.data + c.offset;
         key.bone_name = c.fixed(kBoneNameSize);
+        keep_raw_fixed_name(record, kBoneNameSize, kBoneNameSize, key.bone_name, key.raw_name_field);
         key.frame = c.u32();
         c.vec3(key.position);
         c.vec4(key.rotation);
         if (!c.need(kBoneInterpolationSize, "a bone interpolation block")) break;
-        read_bone_interpolation(c.data + c.offset, key.curve);
+        const std::uint8_t* block = c.data + c.offset;
+        read_bone_interpolation(block, key.curve);
+        // 票 25：块里那 48 个「非参数」位置上有非规范字节时（真实产物有：tok.vmd 146/2028）原块留着。
+        const std::array<std::uint8_t, kBoneInterpolationSize> canonical = canonical_bone_interpolation_block(key.curve);
+        if (std::memcmp(canonical.data(), block, canonical.size()) != 0) {
+            key.raw_interpolation.assign(block, block + canonical.size());
+        }
         c.offset += kBoneInterpolationSize;
         out.bone_keys.push_back(key);
     }
@@ -382,7 +439,9 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
     out.morph_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
         VmdMorphKey key;
+        const std::uint8_t* record = c.data + c.offset;
         key.morph_name = c.fixed(kBoneNameSize);
+        keep_raw_fixed_name(record, kBoneNameSize, kBoneNameSize, key.morph_name, key.raw_name_field);
         key.frame = c.u32();
         key.weight = c.f32();
         out.morph_keys.push_back(key);
@@ -477,9 +536,11 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
             while (at < common && again[at] == data[at]) ++at;
             warnings->push_back("re-encoding this file gives " + std::to_string(again.size()) + " bytes against the "
                                 "source file's " + std::to_string(size) + " and the first difference is at byte " +
-                                std::to_string(at) + ": 'load then write' is NOT byte for byte here (the 64 byte bone "
-                                "interpolation block only models 16 of its 64 bytes, non CP932 name fields and non 0/1 "
-                                "visible/enabled bytes cannot come back unchanged)");
+                                std::to_string(at) + ": 'load then write' is NOT byte for byte here. The 64 byte bone "
+                                "interpolation block, the fixed name fields and the model name field are carried "
+                                "verbatim (ticket 25), so what is left is: the VMD version (0001 is not the one this "
+                                "writer produces) and a non 0/1 visible/enabled byte in the model section, which the "
+                                "internal representation keeps as a bool and can therefore only write back as 0/1");
         }
     }
     return true;

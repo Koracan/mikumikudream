@@ -25,11 +25,15 @@
   1. 把 src/io/vmd_reader.cpp 的 order_by_file_index 换成「按帧号排序」⇒
      HandmadeWorstCaseTest 红（两条轨道会被交错成 支点@0 棒@0 支点@15 棒@30），
      12 份样机里的 deform-after-physics（4 条轨道同帧各有一条键）与 cam-authored.vmd 也红。
-  2. test_collapse_still_refuses_a_source_it_cannot_reproduce：交错轨道的文件**必须**被拒 ——
-     这条挡住「把判据放宽成记录级相同」这条路（票面第 1 条纪律：判据不许放宽）。
-  3. test_the_self_check_reports_a_real_product_it_cannot_reproduce：真实产物 tok.vmd
-     的 64 字节骨插值块里只有 16 个字节被建模、名字段有非法 CP932 ⇒ 文件级自检**必须点名报出来**
-     （长度 + 首差偏移），不许静默声称成功。
+  2. test_collapse_still_refuses_a_source_it_cannot_reproduce：**判据一个字都没放宽** ——
+     内部表示**装不下**的形状（表示枠记录的 visible 字节 = 2）仍然必须被拒，并点名首差偏移。
+     票 23 这条用的是**交错**的源文件；票 25 把交错改成逐字节交还（BoneKeyframe::file_record，
+     见 tests/test_25_interleaved_tracks.py），所以反证的形态换成「内部表示装不下」那一类。
+  3. test_the_self_check_still_reports_what_it_cannot_reproduce：文件级自检**必须点名报出来**
+     （长度 + 首差偏移），不许静默声称成功 —— 同一条判据的同一个反证形态。
+     票 23 用的是真实产物 tok.vmd；票 25 把它的 146 条非规范插值块 + 4 条非法 CP932 名字段改成
+     **原样交还**（tok.vmd 的 228034 个字节现在整文件读→写逐字节相同，见正向那条
+     test_the_self_check_reports_a_real_product_it_now_reproduces），所以反证换成手写的样机。
 
 跑法：<python> tests/run_all.py（或 cmd //c tools\test.bat）
 """
@@ -150,13 +154,15 @@ def worst_case_bytes():
 
 
 def interleaved_bytes():
-    """交错轨道，而且**两条路都复现不了它**： 棒@10 支点@0 棒@0 支点@10。
+    """**交错**的样机： 棒@10 支点@0 棒@0 支点@10（两条轨道交替、棒 这条轨内部 10 在 0 之前）。
 
-      * 内部动作模型是**按骨名分轨**的（core/scene.h 的 BoneTrack）⇒ 它写回去必然按轨道分组：
+    票 23 时这份样机是「两条路都复现不了它」的形态：
+      * 内部动作模型**按骨名分轨**（core/scene.h 的 BoneTrack）⇒ 按轨道分组写回去：
         棒@10 棒@0 支点@0 支点@10；
       * 「按帧号排序」那条绕路 ⇒ 支点@0 棒@0 支点@10 棒@10。
-    两者都不是源文件那条字节串，所以这份样机用来证明 collapse 的基线判据
-    （重编码 vs 源文件原始字节）**仍然会拒**：本票没有把判据放宽成「记录级相同即可」。
+    票 25 给每条键加了「源文件段里的记录下标」（BoneKeyframe::file_record），写侧按它摆回去，
+    所以现在**逐字节交还**（正向那两条用例钉住）；「仍然会被拒」的反证换成了**内部表示装不下**的
+    形态（见 ik_visible_bytes 与 test_collapse_still_refuses_a_source_it_cannot_reproduce）。
     """
     return build_file("t23-interleaved", (
         ("棒", 10, (0.0, 1.0, 0.0)),
@@ -164,6 +170,26 @@ def interleaved_bytes():
         ("棒", 0, (0.0, 0.0, 0.0)),
         ("支点", 10, (0.0, 1.0, 0.0)),
     ))
+
+
+def ik_visible_bytes():
+    """内部表示**装不下**的形状：表示枠记录的 visible 字节 = 2（内部只有 bool ⇒ 写回去只能是 0/1）。
+
+    骨段（1 条骨记录）本身是可复现的 ⇒ 首差必然落在骨段**之后**（IK 段里）。这份样机是票 25 的
+    「判据没放宽」反证：把基线判据放宽成「骨集合相同就算过」的话，这条会变绿。
+    """
+    out = bytearray()
+    out += SIGNATURE
+    raw = "t23-refuse-visible".encode("cp932")
+    out += raw + b"\x00" * (20 - len(raw))
+    out += struct.pack("<i", 1)
+    out += bone_record("棒", 0, (0.0, 0.0, 0.0))
+    out += struct.pack("<i", 0) * 4                    # 形态 / 相机 / 灯光 / 自阴影
+    out += struct.pack("<i", 1)                        # 表示枠：1 条
+    out += struct.pack("<IBi", 0, 2, 1)                # 帧 0 / **visible = 2** / 1 个状态
+    out += "棒".encode("cp932").ljust(20, b"\x00")   # IK 名字段共 20 字节（15 名字 + 5 个 0）
+    out += struct.pack("<B", 1)
+    return bytes(out)
 
 
 def camera_frames(data):
@@ -331,52 +357,97 @@ class TheJudgementWasNotRelaxedTest(unittest.TestCase):
         cls.interleaved_path = os.path.join(WORK, "interleaved.vmd")
         with open(cls.interleaved_path, "wb") as handle:
             handle.write(interleaved_bytes())
+        cls.visible_path = os.path.join(WORK, "ik-visible.vmd")
+        with open(cls.visible_path, "wb") as handle:
+            handle.write(ik_visible_bytes())
+
+    def test_collapse_now_accepts_interleaved_tracks(self):
+        """★ 票 25 的正向那一条 ★ 交错轨道的文件不再被拒：rc=0 且产物逐字节相同。
+
+        （票 23 时这条是**反向**的：内部表示按骨名分轨、拼不回文件顺序 ⇒ 基线检查正当地拒绝。）
+        """
+        output = os.path.join(WORK, "interleaved.collapsed.vmd")
+        if os.path.exists(output):
+            os.remove(output)
+        proc = run_mmdm("collapse", "--model", WORST_CASE_MODEL, "--motion", self.interleaved_path,
+                        "--output", output)
+        self.assertEqual(proc.returncode, 0, "collapse 拒绝了交错轨道的文件：\n%s%s" % (proc.stdout, proc.stderr))
+        self.assertIn("collapse.baseline:", proc.stdout)
+        self.assertIn("identical=true", proc.stdout)
+        source = read_bytes(self.interleaved_path)
+        self.assertEqual(read_bytes(output), source, "交错轨道的源文件必须逐字节交还")
+        print("[INFO] interleaved.vmd %d bytes: collapse rc=0 cmp=identical sha256=%s"
+              % (len(source), sha256_of(output)))
 
     def test_collapse_still_refuses_a_source_it_cannot_reproduce(self):
-        """交错轨道的文件：按骨名分轨的内部表示写不回原顺序 ⇒ collapse **必须拒**，并点名首差字节。"""
-        output = os.path.join(WORK, "interleaved.collapsed.vmd")
-        proc = run_mmdm("collapse", "--model", WORST_CASE_MODEL, "--motion", self.interleaved_path,
+        """★ 判据一个字都没放宽 ★ 表示枠记录的 visible 字节 = 2（内部只有 bool ⇒ 写回去只能 0/1）
+        ⇒ collapse **必须拒**，并点名首差字节（落在骨段**之后**：骨段本身是可复现的）。"""
+        output = os.path.join(WORK, "ik-visible.collapsed.vmd")
+        if os.path.exists(output):
+            os.remove(output)
+        proc = run_mmdm("collapse", "--model", WORST_CASE_MODEL, "--motion", self.visible_path,
                         "--output", output)
         text = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0,
-                            "交错的源文件被当成可复现了 —— 判据被放宽成「记录级相同即可」了？\n" + text)
+                            "装不下的源文件被当成可复现了 —— 判据被放宽成「记录级相同即可」了？\n" + text)
         self.assertIn("collapse.source_not_reproducible", text)
         # 报错必须点名**首差字节**（这条判据的核心就是「拿源文件的原始字节逐字节比」）。
-        # 具体的偏移不做死钉（它取决于读侧当前的顺序策略）：只要求它落在骨段里
-        # （54 = 30 签名 + 20 模型名 + 4 计数，4 条骨记录 x 111 字节）。
         match = re.search(r"first difference is at byte (\d+)", text)
         self.assertIsNotNone(match, "报错必须点名首差偏移\n" + text)
         at = int(match.group(1))
-        self.assertTrue(54 <= at < 54 + 4 * 111,
-                        "首差应当落在骨段里（54..498），实际 byte %d\n%s" % (at, text))
-        print("[INFO] interleaved.vmd: collapse 拒绝，首差 byte %d（骨段内）" % at)
+        bone_end = 54 + 1 * 111       # 这份样机只有 1 条骨记录
+        self.assertGreaterEqual(at, bone_end,
+                                "首差应当落在骨段（到 byte %d）**之后**，实际 byte %d\n%s" % (bone_end, at, text))
+        print("[INFO] ik-visible.vmd: collapse 拒绝，首差 byte %d（骨段到 byte %d）" % (at, bone_end))
         for line in text.splitlines():
             if "source_not_reproducible" in line:
                 print("[INFO] " + line.strip()[:400])
         self.assertFalse(os.path.isfile(output), "拒绝时不许留下半成品输出")
 
-    def test_the_self_check_reports_a_real_product_it_cannot_reproduce(self):
-        """真实产物 tok.vmd：写侧只建模了 64 字节块里的 16 个字节 + 名字段有非法 CP932 ⇒ 自检必须报出来。"""
+    def test_the_self_check_reports_a_real_product_it_now_reproduces(self):
+        """★ 票 25 的第二条正向 ★ 真实产物 tok.vmd 整文件读→写**逐字节相同**。
+
+        票 23 时它是红的（64 字节插值块里只有 16 个字节被建模、4 条名字段不是合法 CP932）；
+        票 25 把那两处原样交还（BoneKeyframe::raw_interpolation / raw_name_field）之后，文件级自检
+        **没有话说**，而且内部动作模型按 file_record 重排之后与文件里的记录序列一致。
+        """
         if not os.path.isfile(IO_SELFTEST):
             raise unittest.SkipTest("没有 build/mmdm_io_selftest.exe（先 cmd //c tools\\build.bat）")
         source = gt.require(*TOK_VMD_REL)
         out_dir = os.path.join(WORK, "tok")
+        shutil.rmtree(out_dir, ignore_errors=True)
         os.makedirs(out_dir, exist_ok=True)
         proc = subprocess.run([IO_SELFTEST, out_dir, source], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=900)
         text = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "tok.vmd 被当成逐字节可复现了（自检没有牙）")
-        self.assertIn("[FAIL] tok.vmd: the read side's own re-encode check has nothing to report", text)
+        self.assertEqual(proc.returncode, 0, "tok.vmd 的文件级自检红了：\n" + text[-4000:])
+        self.assertNotIn("[FAIL]", text)
+        self.assertIn("tok.vmd: file level read then write is byte for byte", text)
+        self.assertIn("tok.vmd: the internal motion keeps the file's bone record order", text)
+        roundtrip = os.path.join(out_dir, "tok.vmd.roundtrip.vmd")
+        self.assertEqual(read_bytes(roundtrip), read_bytes(source), "整文件读->写必须逐字节相同")
+        print("[INFO] tok.vmd %d bytes: 文件级自检全绿（file level byte for byte + 内部扁平顺序）"
+              % len(read_bytes(source)))
+
+    def test_the_self_check_still_reports_what_it_cannot_reproduce(self):
+        """★ 判据没放宽（文件级那一半）★ visible = 2 的样机：read_vmd_file → write_vmd **不是**逐字节，
+        自检必须点名两个长度与首差偏移（不许静默声称成功）。"""
+        if not os.path.isfile(IO_SELFTEST):
+            raise unittest.SkipTest("没有 build/mmdm_io_selftest.exe（先 cmd //c tools\\build.bat）")
+        out_dir = os.path.join(WORK, "selftest-refused")
+        shutil.rmtree(out_dir, ignore_errors=True)
+        os.makedirs(out_dir, exist_ok=True)
+        proc = subprocess.run([IO_SELFTEST, out_dir, self.visible_path], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=900)
+        text = proc.stdout + proc.stderr
+        self.assertNotEqual(proc.returncode, 0, "装不下的文件被当成逐字节可复现了（自检没有牙）")
+        self.assertIn("[FAIL]", text)
+        self.assertIn("the read side's own re-encode check has nothing to report", text)
         self.assertIn("first difference is at byte", text, "报错必须点名首差偏移")
         self.assertIn("NOT byte for byte here", text)
         for line in text.splitlines():
-            if "[FAIL] tok.vmd" in line:
+            if "[FAIL]" in line and "ik-visible" in line:
                 print("[INFO] " + line.strip()[:500])
-        # 名字段里的非法 CP932 与「只建模了 16 个字节的插值块」是两条**已知**的不能逐字节情形：
-        # 这里只要求它们被如实报出来，不要求它们被修好（修它们要动 vendored 的 nanoem 或改内部表示）。
-        self.assertIn("[FAIL] tok.vmd: the internal motion keeps the file's bone record order", text,
-                      "tok.vmd 的轨道是**交错**的（不是按轨道分组），按骨名分轨的内部表示拼不回文件顺序 —— "
-                      "这条要如实红（它说明内部表示的能力边界，见报告）")
 
 
 if __name__ == "__main__":
