@@ -84,6 +84,14 @@ struct ViewportSceneRequest {
     std::string corrupt_vertex;             // $MMDM_VIEWPORT_CORRUPT_VERTEX（测试注入，见 .cpp）
 };
 
+// VMD 相机**键**的默认值 —— 一个键都没有时用它，并且**必须**在 camera_source / 日志里说出来
+//（sample_camera() 的注释明确要求调用方自己处理 has_keys == false，别把它当成默认相机）。
+// 数值出处 = nanoem 的相机键初始化（third_party/nanoem/vendor/nanoem/ext/document.c:549-556）：
+//   fov = 30, distance = -45, is_perspective_view = true, look_at.values[1] = 10。
+// 票 16：拾取的射线与视口用的是**同一个**默认相机 —— 提成公开函数，免得出现第二份默认值
+//（两份默认值必然漂，而"拾取看不见的东西"是最难查的一类假绿）。
+CameraParameters viewport_default_camera(FrameIndex frame);
+
 // 求值一帧、蒙皮两个实例、算好相机与实例矩阵，产出「要上传的那份数据」。
 // 失败（读模型/动作失败、蒙皮结果不齐、实例规格坏、注入规格坏…）时 ok=false 且 error 点名。
 ViewportScene build_viewport_scene(const ViewportSceneRequest &request);

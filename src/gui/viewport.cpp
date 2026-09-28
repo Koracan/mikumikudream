@@ -1,8 +1,13 @@
 // 票 14：视口渲染路径的实现（设计理由与上游证据见 viewport.h）。
 #include "gui/viewport.h"
 
+#include <QtCore/QCoreApplication>
+#include <QtCore/QPoint>
 #include <QtGui/QColor>
+#include <QtGui/QMouseEvent>
 
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 namespace mmdm {
@@ -312,6 +317,160 @@ void Viewport::render(QRhiCommandBuffer *cb) {
     report_.frames += 1;
     // ★ 上传**之后**按同一批 vector 再算一次指纹：它与 --viewport-dump 印出来的必须逐字相同。
     report_.fingerprint = viewport_scene_fingerprint(scene_);
+}
+
+// ---- 票 16：鼠标 -> 会话 ----
+//
+// 这个文件在"选择与操作器"里的**全部**职责就是下面这三个函数：把 Qt 给的像素转成 float 喂给会话，
+// 再把会话留下的那份结果存进 gizmo_events_（探针读回）。**一行拾取/拖拽数学都没有** ——
+// 那种"GUI 里另有一条算法"的情形在本仓是缺陷（票面第 3 条），而且有会失败的路钉着它：
+// --gizmo-probe 会把控件这一路算出来的 transform 指纹与无头那一路的逐位比较。
+namespace {
+
+// 测试注入（票 16 的头号验收要有一条会失败的路）：$MMDM_GIZMO_WIDGET_CORRUPT=off-by-one-pixel
+// 让**控件这一路**喂进去的像素偏一个像素 —— 于是"无头 == GUI 逐位相同"当场红
+//（证明那条对账真的在看像素级的东西，而不是只比了个名字）。**只有**控件这一路受影响：
+// 无头孪生读的是命令行给的像素，正好用来对照。
+bool widget_pixel_corrupt() {
+    const char *text = std::getenv("MMDM_GIZMO_WIDGET_CORRUPT");
+    if (text == nullptr || *text == '\0') return false;
+    return std::strcmp(text, "off-by-one-pixel") == 0;
+}
+
+}  // namespace
+
+// 票 16：把一次**合成的**鼠标事件交给本控件自己的鼠标处理函数（--gizmo-probe 的 GUI 路径）。
+//
+// 为什么不是 QApplication::sendEvent：**实测**（offscreen，本机 Qt 6.11.2）非自发的 MouseMove /
+// MouseButtonRelease 不会被投递到控件 —— 探针里 sendEvent 之后 mouseMoveEvent / mouseReleaseEvent
+// 一次都没进（自发事件只有真窗口 + 窗口系统那条路才有）。所以这里直接调用**同一批**处理函数
+//（它们就是 QWidget 那三个 virtual 的 override，真窗口里由 Qt 调用的也正是它们）。
+// 探针因此无头可跑，而"喂进去的那条链"与真鼠标一字不差。
+void Viewport::deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pressed) {
+    const QPointF local(static_cast<double>(x), static_cast<double>(y));
+    const QPointF global(mapToGlobal(local.toPoint()));
+    const Qt::MouseButton button = (type == QEvent::MouseMove) ? Qt::NoButton : Qt::LeftButton;
+    const Qt::MouseButtons buttons = pressed ? Qt::LeftButton : Qt::NoButton;
+    QMouseEvent event(type, local, global, button, buttons, Qt::NoModifier);
+    switch (type) {
+        case QEvent::MouseButtonPress: mousePressEvent(&event); break;
+        case QEvent::MouseMove: mouseMoveEvent(&event); break;
+        case QEvent::MouseButtonRelease: mouseReleaseEvent(&event); break;
+        default: break;
+    }
+}
+
+void Viewport::mousePressEvent(QMouseEvent *event) {
+    if (gizmo_ == nullptr) {
+        QRhiWidget::mousePressEvent(event);
+        return;
+    }
+    const QPointF position = event->position();
+    const float offset = widget_pixel_corrupt() ? 1.0f : 0.0f;   // 测试注入（默认 0）
+    gizmo_events_.has_session = true;
+    gizmo_events_.width = width();
+    gizmo_events_.height = height();
+    gizmo_events_.press =
+        gizmo_->press(static_cast<float>(position.x()) + offset, static_cast<float>(position.y()) + offset);
+    gizmo_events_.events += 1;
+    event->accept();
+}
+
+void Viewport::mouseMoveEvent(QMouseEvent *event) {
+    if (gizmo_ == nullptr) {
+        QRhiWidget::mouseMoveEvent(event);
+        return;
+    }
+    // 只在拖拽中喂给会话（悬停时的 move 不是编辑动作，会话也会拒）。
+    if (gizmo_->dragging()) {
+        const QPointF position = event->position();
+        gizmo_events_.has_session = true;
+        gizmo_events_.width = width();
+        gizmo_events_.height = height();
+        const float offset = widget_pixel_corrupt() ? 1.0f : 0.0f;   // 测试注入（默认 0）
+        gizmo_events_.move = gizmo_->move(static_cast<float>(position.x()) + offset,
+                                          static_cast<float>(position.y()) + offset);
+        gizmo_events_.events += 1;
+    }
+    event->accept();
+}
+
+void Viewport::mouseReleaseEvent(QMouseEvent *event) {
+    if (gizmo_ == nullptr) {
+        QRhiWidget::mouseReleaseEvent(event);
+        return;
+    }
+    if (gizmo_->dragging()) {
+        gizmo_events_.has_session = true;
+        gizmo_events_.width = width();
+        gizmo_events_.height = height();
+        gizmo_events_.release = gizmo_->release();
+        gizmo_events_.events += 1;
+    }
+    event->accept();
+}
+
+std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &ops) {
+    std::vector<GizmoOpResult> out;
+    if (gizmo_ == nullptr) return out;
+    for (std::size_t i = 0; i < ops.size(); i++) {
+        const GizmoOp &op = ops[i];
+        const int index = static_cast<int>(i);
+        if (op.kind == GizmoOp::Kind::SelectBone) {
+            // 直接点名一根骨：它不是鼠标动作（无头脚本用），走会话自己的那条路。
+            gizmo_->disarm_drag();
+            out.push_back(gizmo_->run_op(op, index));
+            continue;
+        }
+        if (op.kind == GizmoOp::Kind::Pick) {
+            gizmo_->disarm_drag();
+            deliver_gizmo_mouse(QEvent::MouseButtonPress, op.px, op.py, true);
+            GizmoOpResult result = gizmo_events_.press;
+            result.index = index;
+            result.kind = "pick";
+            result.px = op.px;
+            result.py = op.py;
+            out.push_back(result);
+            continue;
+        }
+        GizmoDragSpec spec;
+        spec.handle = op.handle;
+        spec.space = op.space;
+        spec.constraint = op.constraint;
+        spec.snap = op.snap;
+        gizmo_->set_drag_spec(spec);
+        deliver_gizmo_mouse(QEvent::MouseButtonPress, op.x0, op.y0, true);
+        const GizmoOpResult press = gizmo_events_.press;
+        if (!press.ok) {
+            gizmo_->disarm_drag();
+            GizmoOpResult failed = press;
+            failed.index = index;
+            failed.kind = "drag";
+            out.push_back(failed);
+            continue;
+        }
+        deliver_gizmo_mouse(QEvent::MouseMove, op.x1, op.y1, false);
+        const GizmoOpResult moved = gizmo_events_.move;
+        if (!moved.ok) {
+            gizmo_->disarm_drag();
+            GizmoOpResult failed = press;
+            failed.ok = false;
+            failed.error = moved.error;
+            failed.index = index;
+            failed.kind = "drag";
+            out.push_back(failed);
+            continue;
+        }
+        deliver_gizmo_mouse(QEvent::MouseButtonRelease, op.x1, op.y1, false);
+        gizmo_->disarm_drag();
+        GizmoOpResult combined = combine_drag_results(press, gizmo_events_.release, index);
+        combined.px = op.x0;
+        combined.py = op.y0;
+        combined.px2 = op.x1;
+        combined.py2 = op.y1;
+        out.push_back(combined);
+    }
+    return out;
 }
 
 }  // namespace gui

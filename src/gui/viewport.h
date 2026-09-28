@@ -37,9 +37,11 @@
 //    体现在**它们自己的顶点值**里（--viewport-dump 里能直接看出来）。
 #pragma once
 
+#include "gui/gizmo_session.h"   // 票 16：选择/操作器会话（控件只把鼠标像素喂给它）
 #include "gui/viewport_rhi.h"
 #include "gui/viewport_scene.h"
 
+#include <QtCore/QEvent>
 #include <QRhiWidget>
 #include <rhi/qrhi.h>
 
@@ -76,10 +78,50 @@ public:
     const Report &report() const { return report_; }
     bool resources_ready() const { return resources_ready_; }
 
+    // ---- 票 16：选择与操作器（控件这一侧**只**把鼠标像素喂给会话）----
+    //
+    // 控件**没有**任何拾取/拖拽数学：mousePressEvent -> GizmoSession::press(x, y)，
+    // mouseMoveEvent -> ::move，mouseReleaseEvent -> ::release。会话的另一半是无头的
+    // （--gizmo-dump），两条路喂的是同一组像素、跑的是同一个函数。
+    //
+    // 记账（没做成的那一条，见 docs/build/qt-gui.md §15.8）：**"鼠标抓住了哪个手柄"没有做屏幕
+    // 空间的手柄命中测试** —— 手柄由 UI/脚本点名（set_gizmo_session 之后用 session 的
+    // set_drag_spec）。所以本票证到的是"手柄 -> 变换"这一段，不是"点到手柄"那一段。
+    void set_gizmo_session(GizmoSession *session) { gizmo_ = session; }
+    GizmoSession *gizmo_session() const { return gizmo_; }
+
+    // 控件这一路的字据：喂进去的每一个鼠标事件都留下它自己的那一份结果（探针原样读回）。
+    // width/height 是**控件自己的**像素尺寸（Qt 布局给的），不是请求里写的那两个数。
+    struct GizmoEvents {
+        bool has_session = false;
+        int events = 0;
+        int width = 0;
+        int height = 0;
+        GizmoOpResult press;
+        GizmoOpResult move;
+        GizmoOpResult release;
+    };
+    const GizmoEvents &gizmo_events() const { return gizmo_events_; }
+
+    // 用**真的** QMouseEvent 跑一串脚本 op（--gizmo-probe 的无头 GUI 路径）：
+    // 每个事件都由 deliver_gizmo_mouse() 交给下面那三个**同一批**处理函数（QWidget 的 virtual
+    // override）—— 也就是"GUI 路径"本身，不是一条绕开控件的旁路。
+    //（为什么不是 QApplication::sendEvent：见 deliver_gizmo_mouse 的注释 —— 实测 offscreen 下
+    // 非自发的 MouseMove / MouseButtonRelease 不会被投递。）
+    std::vector<GizmoOpResult> run_gizmo_ops(const std::vector<GizmoOp> &ops);
+
+    // 把一次合成的鼠标事件交给本控件自己的鼠标处理函数（run_gizmo_ops 与探针用它）。
+    // 参数是**控件局部像素**（左上角原点、y 向下），与真 QMouseEvent 的 position() 同一套。
+    void deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pressed);
+
 protected:
     void initialize(QRhiCommandBuffer *cb) override;
     void render(QRhiCommandBuffer *cb) override;
     void releaseResources() override;
+    // 票 16：鼠标 -> 会话（**没有**第二条算法：这三个函数里只有一行"喂像素"）
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
     void reset_resources();
@@ -96,6 +138,10 @@ private:
     QRhiBuffer *uniform_buffer_ = nullptr;
     QRhiShaderResourceBindings *shader_resources_ = nullptr;
     QRhiGraphicsPipeline *pipeline_ = nullptr;
+
+    // 票 16：会话（**不拥有**；调用方保证活到窗口关闭）与它留下的字据。
+    GizmoSession *gizmo_ = nullptr;
+    GizmoEvents gizmo_events_;
 };
 
 }  // namespace gui

@@ -46,6 +46,7 @@
 #include <vector>
 
 #include "cli/embedded_python.h"   // 票 13：复用 CLI 那一份 CPython 嵌入（不抄第二份）
+#include "gui/gizmo_cli.h"    // 票 16：--gizmo-dump / --gizmo-probe
 #include "gui/screenshot.h"
 #include "gui/timeline_cli.h"   // 票 15：--timeline-dump / --timeline-scrub / --timeline-play / --timeline-window / --timeline-probe
 #include "gui/viewport_cli.h"   // 票 14：--viewport-dump / --viewport-render / --rhi-probe
@@ -87,6 +88,8 @@ void printUsage()
                 mmdm::gui::kDefaultScreenshotWidth, mmdm::gui::kDefaultScreenshotHeight);
     // 票 15：时间轴模式的用法（--timeline-* 与它们的数据参数）。
     std::fputs(mmdm::gui::timeline_usage_text().c_str(), stdout);
+    // 票 16：选择/操作器模式的用法（--gizmo-dump / --gizmo-probe 与它们的数据参数）。
+    std::fputs(mmdm::gui::gizmo_usage_text().c_str(), stdout);
     // 票 14：视口模式的用法（--viewport-dump / --viewport-render / --rhi-probe 与它们的数据参数）。
     std::fputs(mmdm::gui::viewport_usage_text().c_str(), stdout);
 }
@@ -400,6 +403,22 @@ int main(int argc, char** argv)
     }
     if (shot.requested) {
         return runScreenshot(shot.request, argc, argv);
+    }
+
+    // 票 16：选择/操作器模式（--gizmo-dump / --gizmo-probe）。与票 28/14/15 的解析**同一条纪律**：
+    // 本票的开关一个都不在命令行里时它完全不管命令行 —— 既有形状的语义一个字都没变。
+    const mmdm::gui::GizmoArgs gizmo = mmdm::gui::parse_gizmo_args(argc, argv);
+    if (gizmo.requested) {
+        if (gizmo.error) {
+            std::fprintf(stderr, "%s\n", gizmo.message.c_str());
+            printUsage();
+            return gizmo.exit_code;
+        }
+        if (gizmo.help) {
+            printUsage();
+            return 0;
+        }
+        return mmdm::gui::run_gizmo_mode(gizmo, argc, argv);
     }
 
     // 票 14：视口模式（--viewport-dump / --viewport-render / --rhi-probe）。与票 28 的截图解析**同一
