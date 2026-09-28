@@ -312,3 +312,107 @@ FAILED (failures=1)          <- 就是 §6 那条 census
 [SKIP-CENSUS]   0 条：本机所有用例都真的跑了
 [FAIL] 737 个用例，1 个失败/出错
 ```
+
+### 9 tech lead 裁决落地（2026-09-28）：补登记 + 三处补强 + 先合 master 再验
+
+**裁决一（授权选项 1）**：补 `tests/run_all.py` 的 `SOURCE_DIR_OWNERS` —— 给
+bake/cli/core/eval/export/fixtures/io/operators/physics/report 各加 `mmdm_gui.exe`（含原有的 gui 共 11 个目录），
+并**在表旁留一句为什么**（GUI 链算子注册表 + 嵌 CPython ⇒ ADR-0007 的算子表在 GUI 里是同一套）。
+裁决二（砍掉 CPython 换全绿）**否决** —— 第 5 条勾选项保留。裁决三：先合 master。裁决四：三处补强。
+（详细裁决文本见本票的会话记录；下面只记**做了什么 + 原始输出**。）
+
+#### 9.1 合 master（master 已前进到 `813f841`）
+
+```
+$ git merge --no-edit master
+Merge made by the 'ort' strategy.
+ .scratch/gui-motion-editing/issues/11-cli-and-operator-closure.md | 208 +++++++-
+ .scratch/gui-motion-editing/issues/25-interleaved-tracks.md       |  17 +
+ .scratch/gui-motion-editing/issues/27-invalid-params-exit-code.md |  42 ++
+ docs/agents/test-disciplines.md                                   |   5 +
+ docs/build/fk-ik-edit-pipeline.md                                 |  78 +++
+ tests/test_11_cli_closure.py                                      | 581 +++++++++++++++++++++
+ tools/fk_ik_edit_pipeline.bat                                     |  28 +
+ tools/fk_ik_edit_pipeline.py                                      | 320 ++++++++++
+ 8 files changed, 1275 insertions(+), 4 deletions(-)
+```
+
+零冲突（票 11 那一坨与 `src/gui/**` / `tests/test_13_gui_shell.py` 零重叠）。
+
+#### 9.2 补登记之后：census 的两个集合**直接印出来**（可重放）
+
+```
+$ <python> build/logs/census-report.py         # 用仓库里那份 run_all.py + 真的构建图
+ninja 候选：$MMDM_NINJA（未设）; C:\Program Files\Microsoft Visual Studio\18\…\Ninja\ninja.exe -> …
+mmdm.exe                               图=10 ok   登记=10  节点=1265  一致
+mmdm_gui.exe                           图=11 ok   登记=11  节点=1511  一致
+mmdm_io_selftest.exe                   图= 4 ok   登记= 4  节点= 193  一致
+motion_sampler_key_order_test.exe      图= 5 ok   登记= 5  节点= 637  一致
+
+对不上的二进制数 = 0（0 = census 用例的 assertEqual 会通过）
+```
+
+（补登记之前那一组：`mmdm_gui.exe 图=11 登记=1 RED`，其余三个 exe 不变 —— 见 §6 的模拟输出；
+现在 `图=11 登记=11 ok`。）
+
+#### 9.3 守卫的会失败的路径**一个字都没松**（三次原始输出 ×2）
+
+跑的是**真的** census 用例（`<python> tests/run_all.py --pattern test_run_all_stale_guard.py`，
+23 条全跑），驱动 `build/logs/ruling1-driver.py` / `ruling1b-driver.py`（**不进 git**）：
+
+**① 正控 → 从 11 个里删掉一个（eval）→ 还原**
+```
+[patched-green]               rc=0   ★…census… ... ok        Ran 23 tests / OK
+[cp1-eval-unregistered-red]   rc=1
+    AssertionError: Items in the first set but not the second: 'eval' :
+      mmdm_gui.exe 的构建图与 SOURCE_DIR_OWNERS 对不上
+      （图=['bake','cli','core','eval','export','fixtures','gui','io','operators','physics','report']
+        登记=['bake','cli','core','export','fixtures','gui','io','operators','physics','report']）
+    Ran 23 tests / FAILED (failures=1)
+[cp1-restored-green]          rc=0   Ran 23 tests / OK
+```
+
+**② 造一个真的新依赖（新 src 目录 `src/gui_dep/` 进 `mmdm_gui` 的源表）→ 还原**
+```
+[cp2-new-dep]                 build rc=0
+[cp2-new-dep-red]             rc=1
+    File "…\tests\test_run_all_stale_guard.py", line 487, in test_directory_census_forces_a_decision
+      "src/ 下出现了没归类的目录：到 tests/run_all.py 的 SOURCE_DIR_OWNERS 里做决定"
+    AssertionError: Lists differ: ['gui_dep'] != []
+    Ran 23 tests / FAILED (failures=1)
+[cp2-restored]                build rc=0
+[cp2-restored-green]          rc=0   Ran 23 tests / OK
+```
+
+（第一次做②时我把新源码写在 `add_executable(...)` 的**右括号之后** ⇒ cmake 语法错、build rc=2 ——
+那是我的脚本写错，不是守卫在红；改正后才有上面这组。原始记录留在 `build/logs/ruling1-all.txt` 里，
+免得下次有人把"脚本写错"当"守卫抓到了"。）
+
+#### 9.4 三处补强
+
+1. `tests/test_13_gui_shell.py` 新增 `test_script_arguments_after_the_separator_reach_the_script`：
+   `mmdm_gui --python script.py -- alpha beta` ⇒ 脚本 `sys.argv[1:] == ['alpha','beta']` 且 rc=0
+   （手工证据不算证据，这条现在有测试）。
+2. 没装 Qt 的机器上**保持 8 条 skip**（不改成"1 条 skip + 7 条静默返回"）—— 裁决确认这个选择对。
+3. `docs/build/qt-gui.md` 新增 **§11.4 构建图与守卫登记**：`mmdm_gui.exe` 的构建输入覆盖 11 个
+   `src/<dir>`，census 要求构建图与 `SOURCE_DIR_OWNERS` 精确相等，改了 GUI 的依赖就顺手改登记
+   （并指向票 22/22b 的那条守卫）。原 §11.4「反证」顺延为 §11.5。
+
+#### 9.5 验收（合 master + 补登记 + 三处补强之后）：**全绿**
+
+```
+$ set MMDM_QT_ROOT=D:\Koracan\source\cpp\mikumikudream\.dsh\qt\6.11.2\msvc2022_64
+$ cmd //c "tools\test.bat"
+…
+test_directory_census_forces_a_decision (…RealBuildGraphTest…) ... ok
+…
+Ran 755 tests in 215.153s
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 755 个用例全部通过
+[OK] tests
+```
+
+（755 = 合 master 后的 746 + 本票 9 条：冒烟 5 + 嵌入 CPython 2 + 反证 2 + 新加的脚本参数 1。
+预期你写的是 754 = 746 + 8；那 1 条差就是你裁决四里要的 `--python -- args` 用例。）

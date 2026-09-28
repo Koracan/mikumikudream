@@ -254,7 +254,20 @@ mmdm.execute_operator("dump_bones", model="...", motion="...",
                       start="0", end="10", output="...")   # 真的算子、真的产物
 ```
 
-### 11.4 反证：照着做就能看见红
+### 11.4 构建图与守卫登记（**动 GUI 的依赖之前先读这条**）
+
+`mmdm_gui.exe` 是**链了算子与全部模块库**的（见 §11.3 的整档链接），所以它的构建输入覆盖
+`bake / cli / core / eval / export / fixtures / gui / io / operators / physics / report` 这 **11 个 `src/<dir>`**。
+票 22/22b 的 census 守卫（`tests/test_run_all_stale_guard.py::test_directory_census_forces_a_decision`，
+表在 `tests/run_all.py` 的 `SOURCE_DIR_OWNERS`）要求**构建图与登记表精确相等**：
+
+* 让 `mmdm_gui` 多消费一个目录（或新加一个 `src/<dir>`）而**忘了登记** ⇒ 那条用例**红**（不是警告）；
+* 从登记里删掉一个它**真的**消费的目录 ⇒ 同样红。
+
+所以：**改 GUI 的依赖就顺手把 `SOURCE_DIR_OWNERS` 里 `mmdm_gui.exe` 那一行改掉**，理由写在表旁边。
+这不是形式主义：那张表是「哪个 exe 由哪些 `src/` 文件喂出来」的唯一登记，陈旧守卫按它判断该重建谁。
+
+### 11.5 反证：照着做就能看见红
 
 | 反证 | 动作（源码级） | 期望 |
 |---|---|---|
