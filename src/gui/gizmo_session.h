@@ -39,10 +39,18 @@ constexpr const char *kGizmoSchema = "mmdm_gui.gizmo.dump/1";
 //   pick:<x>,<y>
 //   select:<骨下标>
 //   drag:<handle>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>
+//   scrub:<帧>                                              （票 33：擦洗到某一帧，报那一帧的姿态指纹）
+//   setkey:<骨名>:<帧>:<tx,ty,tz>:<rx,ry,rz,rw>             （票 33：一次写回请求；平移 + 旋转都给）
+//   delkey:<骨名>:<帧>                                      （票 33：删掉那一条键）
 // handle / space / constraint 的取值见 gui/gizmo.h 的 gizmo_handle_list()。
 // snap = 0 表示不吸附；否则是平移的步长（MMD 单位）/ 旋转的步长（度）。
+//
+// 票 33 加的三种 op 是**数据路径**的 op（不经过鼠标）：它们让"写回缝 + 会话重算"能被无头地驱动，
+// 而 setkey 的参数与 CLI 的 motion_set_key 一模一样 —— 这就是"同一条编辑请求"那条判据的字面意思。
+// 探针（--gizmo-probe）只跑鼠标 op：它比的是"控件那一路与无头那一路"，而数据路径的 op 没有控件那一路
+// （见 gizmo_cli.cpp 的检查：探针收到数据路径 op 会点名拒绝，不猜）。
 struct GizmoOp {
-    enum class Kind { Pick, Drag, SelectBone };
+    enum class Kind { Pick, Drag, SelectBone, Scrub, SetKey, DeleteKey };
     Kind kind = Kind::Pick;
     float px = 0.0f, py = 0.0f;          // Pick：要拾取的像素
     int bone = -1;                       // SelectBone：直接点名一根骨（无头脚本用；GUI 路径走拾取）
@@ -52,6 +60,10 @@ struct GizmoOp {
     float snap = 0.0f;
     float x0 = 0.0f, y0 = 0.0f;          // Drag：按下的像素
     float x1 = 0.0f, y1 = 0.0f;          // Drag：移动到的像素
+    // 票 33：数据路径的 op（Scrub / SetKey / DeleteKey）
+    std::string edit_bone;               // SetKey / DeleteKey：骨名（算子按名字找；与 VMD 名字段同一把尺子）
+    int edit_frame = 0;                  // Scrub / SetKey / DeleteKey：帧号
+    GizmoTransform edit_transform;       // SetKey：目标变换（算子只改被点到的分量；这里两个都给）
 };
 
 // 一次 op 的结果（无头 dump 与控件报告**同一份结构**）。
@@ -88,13 +100,28 @@ struct GizmoOpResult {
     std::string axis_name;
     float amount = 0.0f;
     bool snapped = false;
-    // 写回（只有 release 有）
+    // 写回（release 与 SetKey/DeleteKey 有）
     EditOutcome edit;
+    // ★ 票 33：编辑之后**会话重算**出来的范围（现读，不是会话里存的第二份）+ 这一次编辑是否可见 ★
+    // 擦洗/编辑的 op 都会填这几格；set_key / delete_key 还会给出"同一帧重算前后"的姿态证据。
+    bool range_recomputed = false;
+    int max_frame_before = 0, max_frame_after = 0;
+    int timeline_end_before = 0, timeline_end_after = 0;
+    std::size_t cache_entries_dropped = 0;
+    std::string stale_max_frame_before;    // 重算**之前**独立判据（eval/motion_edit.h）的点名（空 = 本来就一致）
+    std::string stale_max_frame_after;     // 重算**之后**（非空 = 会话的重算没做对 ⇒ 判红）
+    std::string pose_before_sha256;        // 同一帧（这一次 op 的帧）重算前后的姿态指纹
+    std::string pose_after_sha256;
+    std::string bone_world_before;         // 那根骨的世界矩阵（%.9g 十六个数，与 CLI 的 motion_edit.eval 行同格式）
+    std::string bone_world_after;
+    bool pose_changed = false;
 };
 
-// 选择状态（**归票 16**；形状与票 32 的 BoneSelection 对齐：模型号 + 骨下标数组，只定义只读形状）。
+// 选择状态（**归票 16**；形状与票 32 的 mmdm::BoneSelection 对齐：模型号 + 骨下标数组）。
 // 这一版只会选一根骨（票面第 1 条：视口拾取骨骼），数组留着是因为票 32/19 会要多选。
-struct BoneSelection {
+// ★ 名字叫 GizmoSelection 而不是 BoneSelection ★：票 32 在**算子层**已经有一个 mmdm::BoneSelection
+// （只读视图），两个同名类型在 namespace gui 里会互相遮蔽 —— 写回缝要的是算子层那一个。
+struct GizmoSelection {
     std::size_t model = 0;
     std::vector<BoneIndex> bones;
     bool empty() const { return bones.empty(); }
@@ -145,6 +172,9 @@ struct GizmoRun {
     // 票面第 4 条的守卫就是这三行：**变了 ⇒ 只能是因为算子跑过**（绕过去改 ⇒ 红）。
     std::string edit_before_sha256, edit_after_sha256;
     bool edit_unchanged = false;
+    // ★ 票 33：跑完之后会话的活范围 ★（meta().end_frame 是**装载时**那个记录，两者都要能看见）
+    int max_frame = 0;                   // == Motion::max_frame（现读；编辑之后是重算过的那个值）
+    int timeline_end = 0;                // == Scene::timeline.end（现读）
     std::vector<GizmoOpResult> results;
     std::vector<std::string> log;
 };
@@ -162,6 +192,10 @@ public:
     const GizmoSessionRequest &request() const { return request_; }
     const std::vector<std::string> &log() const { return log_; }
     const TimelineRun &meta() const { return timeline_.meta(); }   // 装载/帧范围的如实回显
+    // ★ 票 33：**活**的动作末帧 / 时间轴末帧（现读；编辑之后是重算过的那个值）★
+    // meta().end_frame 是**装载时**那个记录 —— 两者都要能看见（"这个会话被编辑过"一眼看得出来）。
+    int motion_end() const { return static_cast<int>(timeline_.motion_end()); }
+    int timeline_end() const { return static_cast<int>(timeline_.timeline_end()); }
     const Scene &scene() const { return timeline_.scene(); }
     // ★ 票 34：会话相机**按需算**（场景相机轨 + 本会话的帧）★ 返回**值**、不是引用：
     // 存下来就是第二份相机，而帧号一变它就过期（票面：不许存两份相机）。见 gui/session_camera.h。
@@ -183,14 +217,33 @@ public:
     bool dragging() const { return dragging_; }
     const GizmoTransform &transform() const { return transform_; }
     // 选择状态（只读形状；票 32 的 InteractionContext 只借它的地址，不读它）
-    const BoneSelection &selection() const { return selection_; }
+    const GizmoSelection &selection() const { return selection_; }
     int selected_bone() const { return selection_.bones.empty() ? -1 : selection_.bones.front(); }
 
     // 脚本 op 的执行（= 上面三条入口的组合；drag 是 press + move + release 三步）。
     GizmoOpResult run_op(const GizmoOp &op, int index);
+    // ★ 票 33：把**时间轴**那一侧新产生的日志搬进本会话的日志 ★
+    // 为什么需要它："编辑之后同一帧真的**重新求值**了"这件事的字据在时间轴那一侧
+    //（cache=miss / 往回擦 / 重算范围），而 --gizmo-dump 打的是本会话的日志。
+    // 每个 op 之后调一次（不重复搬已经搬过的：timeline_log_seen_ 记住位置）。
+    void drain_timeline_log();
 
 private:
     bool ensure_frame(std::string *error);
+    // 票 33：把会话求值到**指定帧**（ensure_frame 是它的 request_.frame 特例）。
+    // 编辑之后要"同一帧重跑求值"，所以帧号必须能点名（不能只跟着 request_.frame 走）。
+    bool evaluate_at(int frame, std::string *error);
+    // 票 33：数据路径的 op（不经过鼠标；参数与 CLI 的 motion_set_key / motion_delete_key 逐字同源）。
+    GizmoOpResult run_edit_op(const GizmoOp &op, int index);
+    GizmoOpResult run_scrub_op(const GizmoOp &op, int index);
+    // 票 32 的 InteractionContext.selection 那一格要的只读视图（形状在 operators/interaction_context.h）。
+    // 两个编辑算子**不读**它（骨名走参数），但那一格不该是"没人接的 nullptr"。
+    mmdm::BoneSelection selection_view() const;
+    // 同一帧的姿态指纹（可顺带取那根骨的世界矩阵文本）。调用前那一帧必须已经求值过（go_to 缓存命中即可）。
+    std::string pose_fingerprint_at(int frame, int bone, std::string *bone_world);
+    // 票 33：编辑之后让会话重算派生量（max_frame / 时间轴末帧）+ 让帧缓存失效 + 同一帧重跑求值，
+    // 并把"重算前后"的账填进 result（可见性那一条的原始输出就是它）。
+    void fill_range_after_edit(GizmoOpResult &result);
     bool pixel_ray(float px, float py, Ray *out, std::string *error) const;
     SessionCamera camera_view() const;          // 上面三个 accessor 的唯一实现（票 34）
     float viewport_aspect() const { return static_cast<float>(request_.width) / static_cast<float>(request_.height); }
@@ -203,8 +256,9 @@ private:
     // 存下来的那份会随帧号过期（"两份必然漂"）。view_forward 同理（drag_request_ 里那一份是
     // 一次拖拽的**输入快照**，不是"当前相机"）。
     std::vector<std::string> log_;
+    std::size_t timeline_log_seen_ = 0;
     int evaluated_frame_ = -1;
-    BoneSelection selection_;
+    GizmoSelection selection_;
     GizmoTransform transform_;           // 当前拖拽的输出（drag 期间）
     GizmoDragRequest drag_request_;
     GizmoTransform drag_start_;

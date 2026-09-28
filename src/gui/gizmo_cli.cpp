@@ -133,15 +133,24 @@ std::string gizmo_usage_text() {
                "  --gizmo-dump <file.json>   票 16 的选择/操作器**数据路径**（无头）：\n"
                "                             把 --gizmo-op 里的脚本逐条跑一遍，报「命中了哪根骨、\n"
                "                             走的是哪个判据（bone/bounds）、拖拽输出变换的指纹、\n"
-               "                             写回缝（算子 set_bone_key）的结论」，并写成 JSON\n"
+               "                             写回缝（票 32 的算子 motion_set_key / motion_delete_key，\n"
+               "                             票 33 起走它们的 invoke 入口）的结论与**产物字节的 sha256**，\n"
+               "                             并写成 JSON\n"
                "  --gizmo-probe              票 16 的**控件路径**（无头）：同一棵骨架 + 真的 QMouseEvent\n"
                "                             喂给视口控件，然后再跑一次无头孪生并**逐位对照**指纹\n"
+               "                             （只跑鼠标 op：pick / select / drag —— 数据路径的 op 没有\n"
+               "                             控件那一路，给了会点名拒绝）\n"
                "  --gizmo-op <op>            脚本 op（可重复、按顺序执行）：\n"
                "                               pick:<x>,<y>\n"
                "                               select:<骨下标>\n"
                "                               drag:<handle>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>\n"
+               "                               scrub:<帧>\n"
+               "                               setkey:<骨名>:<帧>:<tx,ty,tz>:<rx,ry,rz,rw>\n"
+               "                               delkey:<骨名>:<帧>\n"
                "                             handle=" + gizmo_handle_list() + " space=world|local constraint=axis|plane|view\n"
                "                             snap=0 表示不吸附（否则是平移步长 / 旋转度数的步长）\n"
+               "                             setkey/delkey 的参数与 CLI 的 motion_set_key / motion_delete_key\n"
+               "                             **逐字同源**（这是「同一条编辑请求」那条判据的字面意思）\n"
                "  --gizmo-radius <f>         骨骼胶囊半径（MMD 单位；默认 " + json::number(kBonePickRadius) + "）\n"
                "  --model/--motion/--start/--end/--frame/--profile/--substeps/--viewport-size  与票 15 同义\n"
                "                             （--frame 默认 = --start；--profile 默认 none = 纯 FK 求值）\n");
@@ -287,9 +296,25 @@ GizmoArgs parse_gizmo_args(int argc, char **argv) {
                        std::to_string(args.session.start_frame) + "）";
         return args;
     }
+    // ★ 票 33：探针只跑**鼠标 op** ★ —— 它比的是"控件那一路与无头那一路"，而 scrub/setkey/delkey
+    // 是数据路径的 op（会话级，没有控件那一路）。给了就点名拒绝：不许"顺手帮它跑一下"然后拿一个
+    // 缺了半边的东西当"两路相同"的证据。
+    if (args.mode == GizmoMode::Probe) {
+        for (const GizmoOp &op : args.session.ops) {
+            if (op.kind == GizmoOp::Kind::Scrub || op.kind == GizmoOp::Kind::SetKey ||
+                op.kind == GizmoOp::Kind::DeleteKey) {
+                args.error = true;
+                args.message = "[FAIL] --gizmo-probe 不接数据路径的 op（scrub / setkey / delkey）："
+                               "探针比的是控件那一路与无头那一路，而这三种 op 是会话级的、没有控件那一路。"
+                               "要跑它们用 --gizmo-dump。";
+                return args;
+            }
+        }
+    }
     if (args.session.ops.empty() && !args.help) {
         args.error = true;
-        args.message = "[FAIL] 一个 --gizmo-op 都没给：要说清楚拾取哪几个像素、拖哪个手柄（见 --help）";
+        args.message = "[FAIL] 一个 --gizmo-op 都没给：要说清楚拾取哪几个像素、拖哪个手柄、"
+                       "或者在哪个（骨, 帧）上写/删一个键（见 --help）";
         return args;
     }
     return args;

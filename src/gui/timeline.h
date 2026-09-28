@@ -204,6 +204,18 @@ struct TimelineRun {
 // 材质/纹理/显示枠/追加 UV（本仓没有任何写路径碰它们 —— 这是登记的范围，不是"完全证明"）。
 std::string scene_edit_digest(const Scene &scene);
 
+// 票 33：一次"编辑之后重算"的前后账（每一格都是**实测值**，不是缓存）。
+struct MotionRange {
+    FrameIndex max_frame_before = 0;      // Motion::max_frame（模型动作的末帧字段）
+    FrameIndex max_frame_after = 0;
+    FrameIndex timeline_end_before = 0;   // Scene::timeline.end（会话的时间轴末帧）
+    FrameIndex timeline_end_after = 0;
+    bool changed = false;                 // 真的重算出了不同的值
+    std::string stale_before;             // 重算**之前**独立判据说的话（空 = 本来就一致）
+    std::string stale_after;              // 重算**之后**（非空 = 本函数没做对 ⇒ 调用方判红）
+    std::size_t cache_entries_dropped = 0;   // 失效掉的帧缓存条数
+};
+
 // ---- 会话：一个场景 + 一个求值器 + 一个可关掉的帧缓存 ----
 
 class TimelineSession {
@@ -264,6 +276,29 @@ public:
     // 票 16 的反证钉着这件事（$MMDM_EDIT_BYPASS=direct-write ⇒ 对账用例必须红；源码级反证见票面）。
     // 票 15 的擦洗路径**不**碰它（擦洗不写编辑数据）。
     Scene &scene_for_write_back() { return scene_; }
+
+    // ★ 票 33：编辑之后**重算派生量**（max_frame / 时间轴末帧），并让帧缓存失效 ★
+    //
+    // max_frame 是**派生量**（VMD 里没有这个字段：它是关键帧帧号的最大值），时间轴的末帧也是从它来的。
+    // 编辑（尤其是**删掉末帧的键**）之后它会偏大 —— 票 32 的核心**故意不重算**（重算 = 改场景时间轴，
+    // 是第二件事），只打一条 motion_edit.stale_max_frame 的点名 WARN。**重算是本会话的事**（票 33 的
+    // 追加条目）：这个函数就是它，而且**不存第二份真值** —— 真实末帧写回 model.motion.max_frame（那本来
+    // 就是它的字段）与 scene_.timeline.end，别处一律现读这两个。
+    //
+    // 自检用的是**独立**实现：eval/motion_edit.h 的 stale_max_frame_warning（它是"真实末帧"这条规则的
+    // 另一份实现，判据是"真实末帧 >= max_frame 才算一致"）。重算之后它必须闭嘴；还在说话 ⇒ 本函数
+    // 没做对，调用方判红（stale_after 非空）。
+    //
+    // **让帧缓存失效**是同一条命令的一半：缓存里那份是**编辑前**求值出来的数据，不清就会把旧姿态
+    // 当成"编辑后的样子"（缓存只是加速器 ⇒ 清掉只影响速度，不影响任何字节）。
+    MotionRange refresh_after_edit();
+
+    // 活的动作末帧 / 时间轴末帧（**现读**，不是会话里存的第二份）。
+    // meta().end_frame 是**装载时**那个记录（"读到的是多少"），两者在编辑之后会不同 —— 都要能看见。
+    FrameIndex motion_end() const {
+        return scene_.models.empty() ? 0 : scene_.models[0].motion.max_frame;
+    }
+    FrameIndex timeline_end() const { return scene_.timeline.end; }
 
 private:
     // 把物理世界弄到 target：往前往后两条路（往回就是 ADR-0009 的「重建 + 连续跑」）。

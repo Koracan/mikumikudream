@@ -324,7 +324,7 @@ class PickTest(unittest.TestCase):
     def test_dump_is_green_and_schema_is_pinned(self):
         self.assertEqual(self.proc.returncode, 0, self.proc.stdout + self.proc.stderr)
         self.assertEqual(self.dump["schema"], DUMP_SCHEMA)
-        self.assertEqual(self.dump["write_back_operator"], "set_bone_key")
+        self.assertEqual(self.dump["write_back_operator"], "motion_set_key")
         self.assertEqual(len(self.dump["results"]), len(PICK_PIXELS))
         self.assertEqual(self.dump["viewport"]["width"], 1280)
         self.assertEqual(self.dump["viewport"]["height"], 800)
@@ -450,26 +450,42 @@ class PickTest(unittest.TestCase):
 # ---------------------------------------------------------------- ② 拖拽数学
 
 class DragMathTest(unittest.TestCase):
+    """拖拽的数学：**每一条手柄各起一个新会话**。
+
+    为什么不是"8 条 op 挤在一个会话里"（票 16 时是那样）：票 33 起拖拽**真的落地**了 ——
+    release() 走算子把键写进会话那份动作，于是**会话是有状态的**：后一条 op 的 press 看到的是
+    前一条编辑**之后**的姿态，"同一个像素还能不能拾取到骨"因此不再有保证。
+    要按**同一条基线**（没被编辑过的动作）对账这 8 条手柄的数学，就让每条拖拽各起一个新会话。
+    这不是放宽：断言的期望值、容差、逐条独立重算一个字都没改，改的只是"几条 op 共用一个会话"。
+
+    （票 33 的"编辑可见"反过来说明这件事是真的：guizmo/编辑路径确实改了会话的姿态。）
+    """
 
     @classmethod
     def setUpClass(cls):
         global MODEL
         MODEL = require_miku()
         os.makedirs(TMP, exist_ok=True)
-        cls.proc, cls.dump = gizmo_dump("drag.json", DRAGS)
+        cls.runs = []
+        for index, spec in enumerate(DRAGS):
+            proc, dump = gizmo_dump("drag-%d.json" % index, [spec])
+            cls.runs.append((proc, dump, dump["results"][0] if dump else None))
+
+    def results(self):
+        return [result for _proc, _dump, result in self.runs]
 
     def test_translate_and_rotate_match_an_independent_recomputation(self):
         """每一条拖拽都用 Python 独立重算：轴-射线最近点 / 平面交点 / 平面夹角 / 左乘合成。"""
-        self.assertEqual(self.proc.returncode, 0, self.proc.stdout + self.proc.stderr)
-        view = None
-        for op in self.dump["results"]:
+        for proc, dump, _result in self.runs:
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        for proc, dump, op in self.runs:
             self.assertTrue(op["ok"], "op %d 失败：%s" % (op["index"], op["error"]))
             origin0, direction0 = op["ray"]["origin"], op["ray"]["direction"]
-            # move 那一帧的射线：用**同一份**相机（dump 里的 camera）独立反解
-            camera = self.dump["camera"]
-            view_matrix, projection = self.view_projection(camera)
-            origin1, direction1 = ray_from_pixel(view_matrix, projection, self.dump["viewport"]["width"],
-                                                self.dump["viewport"]["height"], op["px2"], op["py2"])
+            # move 那一帧的射线：用**这一跑自己的**相机（dump 里的 camera）独立反解
+            camera = dump["camera"]
+            view_matrix, projection = self.view_projection(camera, dump)
+            origin1, direction1 = ray_from_pixel(view_matrix, projection, dump["viewport"]["width"],
+                                                dump["viewport"]["height"], op["px2"], op["py2"])
             same_as_op = max(abs(origin1[i] - origin0[i]) for i in range(3))
             self.assertLess(same_as_op, 1e-3, "op %d：两次像素的射线起点竟然不同" % op["index"])
             want = self.recompute(op, origin0, direction0, origin1, direction1)
@@ -495,7 +511,7 @@ class DragMathTest(unittest.TestCase):
             self.assertEqual(hashlib.sha256(payload).hexdigest(), op["transform_sha256"],
                              "op %d 的 transform_sha256 不是它自己印出来的那份变换的 sha256" % op["index"])
 
-    def view_projection(self, camera):
+    def view_projection(self, camera, dump):
         """从 dump 里的语义参数重算 view/projection：**独立**于实现（Python 自己一份）。"""
         angle, distance = camera["angle"], camera["distance"]
         # R = Rx*Ry*Rz（与 eval/camera.h 的 quat_from_euler_xyz 同一套构造，独立写一遍）
@@ -513,7 +529,7 @@ class DragMathTest(unittest.TestCase):
         world[3], world[7], world[11] = camera["eye"]
         view = rigid_inverse(world)
         fov = camera["fov_degrees"]
-        aspect = self.dump["viewport"]["aspect"]
+        aspect = dump["viewport"]["aspect"]
         f = 1.0 / math.tan(fov * math.pi / 360.0)
         near, far = 1.25, 500.0
         projection = [0.0] * 16
@@ -591,7 +607,7 @@ class DragMathTest(unittest.TestCase):
 
     def test_axis_handle_moves_along_its_axis_only(self):
         """translate_x / world / axis：世界位移必须平行于 +X（把变换反解回世界再判）。"""
-        op = next(o for o in self.dump["results"] if o["index"] == 0)
+        op = self.results()[0]
         drag = op["drag"]
         delta = sub(op["transform"]["translate"], drag["start"]["translate"])
         world = rotate(drag["basis"], delta)          # 局部 -> 世界
@@ -603,14 +619,14 @@ class DragMathTest(unittest.TestCase):
 
     def test_constraint_mode_changes_the_result(self):
         """同一个手柄 + 同一组像素，constraint=axis / view 必须给出**不同**的变换。"""
-        axis_op = next(o for o in self.dump["results"] if o["index"] == 0)
-        view_op = next(o for o in self.dump["results"] if o["index"] == 7)
+        axis_op = self.results()[0]
+        view_op = self.results()[7]
         self.assertNotEqual(axis_op["transform_sha256"], view_op["transform_sha256"],
                             "constraint 换了结果没变 ⇒ 约束模式被忽略了")
         self.assertNotEqual(axis_op["transform"], view_op["transform"])
 
     def test_snap_quantizes_the_delta(self):
-        op = next(o for o in self.dump["results"] if o["index"] == 6)
+        op = self.results()[6]
         drag = op["drag"]
         self.assertEqual(drag["snap"], 10.0)
         self.assertTrue(op["snapped"], "snap=10 的拖拽没有报 snapped")
@@ -619,7 +635,7 @@ class DragMathTest(unittest.TestCase):
         self.assertLess(abs(abs(world[0]) % 10.0), 1e-3, "吸附后的位移 %.6g 不是 10 的整数倍" % world[0])
 
     def test_all_handle_kinds_produce_distinct_results(self):
-        shas = [o["transform_sha256"] for o in self.dump["results"]]
+        shas = [o["transform_sha256"] for o in self.results()]
         self.assertEqual(len(set(shas)), len(shas), "有两个 op 给出了同一个变换（手柄/约束没生效？）")
 
     def test_undefined_combinations_are_refused_by_name(self):
@@ -738,17 +754,23 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
         self.assertIn("transform_sha256", text)
 
 
-# ---------------------------------------------------------------- ④ 写回只走算子（阻塞于票 32）
+# ---------------------------------------------------------------- ④ 写回只走算子（票 33 起**成绿**）
 
 class WriteBackSeamTest(unittest.TestCase):
     """票面第 4 条：拖拽的结果通过**算子**写回，不直接改数据。
 
-    ★ 今天是**阻塞**状态 ★：写回算子（票 32 的 motion_set_key）还不存在，而且 ADR-0007 的后半
-    （invoke / InteractionContext）只是一个预留槽位 —— 内存内的编辑**无法**经由算子 API 回写。
-    所以本文件只钉两件**可证**的事：
-      ① 写回**只**发生在唯一的缝里（gui/edit_seam.h），且它只调 run_operator(名字, 参数)；
-      ② 不变量：**编辑数据变了 ⇒ 只能是算子跑过**（变了却没算子 = 有人绕过了缝 ⇒ 必须红）。
-    「写回成功 == 算子产物字节逐位相同」那半在算子落地后由票 32 的收尾点亮，本文件**不**假装它绿。
+    ★ 票 33 起**成绿** ★：票 32 交付了算子的 invoke 入口（InteractionContext +
+    motion_set_key / motion_delete_key，两条入口共用 eval/motion_edit.h 的唯一核心），本簇从
+    "阻塞"改成"成绿"。这一簇的改动只有第 4 条那批（算子名 + 现在真的写成功了）；
+    其余断言一个字都没放宽。
+
+    这一簇钉四件事：
+      ① 写回**只**发生在唯一的缝里（gui/edit_seam.h），走的是**算子的交互入口**；
+      ② 不变量：**编辑数据变了 ⇒ 只能是算子成功跑过**（变了却没跑成 = 有人绕过了缝 ⇒ 必须红）；
+      ③ 真的改了：算子报 ok、编辑数据摘要变了、而且**产品字节**有 sha256（会话自己按
+         eval/vmd_draft.h 的唯一编码器编的；"GUI 写回 == CLI 产物字节"那条**逐位对账**在
+         tests/test_33_write_back.py 里由测试自己比两个 sha256）；
+      ④ 反证：$MMDM_EDIT_BYPASS=direct-write 绕开算子直接改数据 ⇒ rc=1 + 点名。
     """
 
     @classmethod
@@ -758,24 +780,39 @@ class WriteBackSeamTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.proc, cls.dump = gizmo_dump("writeback.json", DRAGS[:2])
 
-    def test_write_back_is_a_single_operator_call_and_todays_refusal_names_it(self):
+    def test_write_back_goes_through_the_operator_and_lands(self):
+        """拖拽 -> 唯一的缝 -> 算子（invoke）-> 编辑数据真的变了、且产物字节有指纹。"""
         self.assertEqual(self.proc.returncode, 0, self.proc.stdout + self.proc.stderr)
-        self.assertTrue(self.dump["edit_unchanged"],
-                        "拖拽之后编辑数据的只读摘要变了 —— 有人绕过了写回缝（票面第 4 条禁止）")
-        self.assertEqual(self.dump["edit_before_sha256"], self.dump["edit_after_sha256"])
+        # 编辑数据**真的变了**（票 16 时这里是 True：算子不存在，所以拒绝 = 什么都没做）。
+        # 变了**不是**"绕过"的证据：下面逐条钉住"变的原因是算子成功跑过"。
+        self.assertFalse(self.dump["edit_unchanged"],
+                         "拖拽之后编辑数据的只读摘要没变 —— 编辑没落地（要么算子没跑，要么它被拒绝了）")
+        self.assertNotEqual(self.dump["edit_before_sha256"], self.dump["edit_after_sha256"])
         for op in self.dump["results"]:
             edit = op["edit"]
             self.assertTrue(edit["attempted"], "op %d 根本没有走写回缝" % op["index"])
-            self.assertEqual(edit["operator"], "set_bone_key", "写回的算子名不是钉死的那个")
-            # 不变量：写入过编辑数据 ⇒ 必然是算子跑过（反过来说，没算子就不许变）
+            self.assertEqual(edit["operator"], "motion_set_key", "写回的算子名不是钉死的那个")
+            self.assertTrue(edit["operator_found"], "算子不在注册表里（票 32 的交付没进来？）")
+            # ★ 不变量（票 33 起是「算子**成功跑过**」而不是「注册表里有」）★
             self.assertFalse(edit["wrote_edit"] and not edit["operator_found"],
                              "编辑数据变了、算子却没跑 ⇒ 绕过了唯一的写回缝")
             self.assertFalse(edit["bypassed"])
-            if not edit["operator_found"]:
-                self.assertEqual(edit["status"], "unknown-operator")
-                self.assertIn("set_bone_key", edit["problem"] + self.proc.stdout + self.proc.stderr,
-                              "拒绝的理由里必须点名那个不存在的算子（不然没人知道阻塞在哪）")
-                self.assertFalse(edit["wrote_edit"], "算子不在，写回却改了数据")
+            # ① 算子真的接受并改了（invoke 入口成功）
+            self.assertEqual(edit["status"], "ok", "写回没走到底：" + edit["problem"])
+            self.assertTrue(edit["ok"])
+            self.assertTrue(edit["wrote_edit"])
+            self.assertTrue(edit["changed"])
+            # ② "走的是算子"的**算子侧**字据：它自己把交互入口打进了日志（不是本缝自述的）
+            self.assertIn("interactive entry", edit["log"],
+                          "算子的日志里没有交互入口那一行 —— 这条缝可能走的是 execute（CLI 那条路）")
+            # ③ 产品字节：会话按 eval/vmd_draft.h 的唯一编码器编出来的那份（逐位对账在 test_33）
+            self.assertGreater(edit["product_bytes"], 0, "写回成功了却没有产物字节")
+            self.assertEqual(len(edit["product_sha256"]), 64, "产品字节没有 sha256")
+            self.assertEqual(edit["product_error"], "")
+            # ④ max_frame 是派生量：编辑之后会话必须重算（票 33 的追加条目；细节在 test_33）
+            self.assertTrue(op["range_recomputed"])
+            self.assertEqual(op["stale_max_frame_after"], "",
+                             "会话重算之后独立判据还在喊陈旧 ⇒ 重算没做对")
 
     def test_bypass_injection_is_caught_and_named(self):
         """反证：让 GUI 绕过算子**直接改数据** ⇒ 那条对账用例必须红（先红在这里、且点名）。"""

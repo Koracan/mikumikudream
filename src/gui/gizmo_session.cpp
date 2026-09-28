@@ -76,6 +76,37 @@ bool parse_pixel(const std::string &text, float *x, float *y, std::string *error
     return true;
 }
 
+// 三个 float（"--translation" / 键的平移分量那个形状）。空段/多段/非数都点名。
+bool parse_vec3_text(const std::string &text, Vec3 *out, std::string *error) {
+    const std::vector<std::string> parts = split(text, ',');
+    if (parts.size() != 3) {
+        *error = "'" + text + "' 不是三个十进制数（语法：x,y,z）";
+        return false;
+    }
+    if (!parse_float_text(parts[0], &out->x) || !parse_float_text(parts[1], &out->y) ||
+        !parse_float_text(parts[2], &out->z)) {
+        *error = "'" + text + "' 里有一个不是十进制数（语法：x,y,z）";
+        return false;
+    }
+    return true;
+}
+
+// 四个 float（四元数 x,y,z,w，**与 VMD 文件里同序** —— 也是算子的 --rotation 那个形状）。
+// 解析到 Quat（GizmoTransform 用的那个类型）；**不归一化**（口径由算子定：票 32 的"按你给的数字写"）。
+bool parse_quat_text(const std::string &text, Quat *out, std::string *error) {
+    const std::vector<std::string> parts = split(text, ',');
+    if (parts.size() != 4) {
+        *error = "'" + text + "' 不是四个十进制数（语法：x,y,z,w —— 四元数，与 VMD 文件里同序）";
+        return false;
+    }
+    if (!parse_float_text(parts[0], &out->x) || !parse_float_text(parts[1], &out->y) ||
+        !parse_float_text(parts[2], &out->z) || !parse_float_text(parts[3], &out->w)) {
+        *error = "'" + text + "' 里有一个不是十进制数（语法：x,y,z,w）";
+        return false;
+    }
+    return true;
+}
+
 bool env_bool(const char *name, bool *out) {
     const char *text = std::getenv(name);
     if (text == nullptr || *text == '\0') return false;
@@ -164,7 +195,59 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
         }
         return true;
     }
-    *error = "认不出来的 op '" + parts[0] + "'（只认 pick / select / drag）";
+    if (parts[0] == "scrub") {
+        if (parts.size() != 2) {
+            *error = "scrub 的语法是 scrub:<帧>（拿到 " + std::to_string(parts.size() - 1) + " 段）";
+            return false;
+        }
+        op->kind = GizmoOp::Kind::Scrub;
+        if (!parse_int_text(parts[1], &op->edit_frame) || op->edit_frame < 0) {
+            *error = "scrub 的帧号 '" + parts[1] + "' 不是非负十进制整数";
+            return false;
+        }
+        return true;
+    }
+    if (parts[0] == "setkey") {
+        // setkey:<骨名>:<帧>:<tx,ty,tz>:<rx,ry,rz,rw>
+        if (parts.size() != 5) {
+            *error = "setkey 的语法是 setkey:<骨名>:<帧>:<tx,ty,tz>:<rx,ry,rz,rw>（按 ':' 切成 5 段，拿到 " +
+                     std::to_string(parts.size()) + " 段；骨名里不能有 ':'；四元数与 VMD 文件里同序）";
+            return false;
+        }
+        op->kind = GizmoOp::Kind::SetKey;
+        if (parts[1].empty()) {
+            *error = "setkey 的骨名是空的";
+            return false;
+        }
+        op->edit_bone = parts[1];
+        if (!parse_int_text(parts[2], &op->edit_frame) || op->edit_frame < 0) {
+            *error = "setkey 的帧号 '" + parts[2] + "' 不是非负十进制整数";
+            return false;
+        }
+        if (!parse_vec3_text(parts[3], &op->edit_transform.translate, error)) return false;
+        if (!parse_quat_text(parts[4], &op->edit_transform.rotate, error)) return false;
+        return true;
+    }
+    if (parts[0] == "delkey") {
+        if (parts.size() != 3) {
+            *error = "delkey 的语法是 delkey:<骨名>:<帧>（按 ':' 切成 3 段，拿到 " + std::to_string(parts.size()) +
+                     " 段）";
+            return false;
+        }
+        op->kind = GizmoOp::Kind::DeleteKey;
+        if (parts[1].empty()) {
+            *error = "delkey 的骨名是空的";
+            return false;
+        }
+        op->edit_bone = parts[1];
+        if (!parse_int_text(parts[2], &op->edit_frame) || op->edit_frame < 0) {
+            *error = "delkey 的帧号 '" + parts[2] + "' 不是非负十进制整数";
+            return false;
+        }
+        return true;
+    }
+    *error = "认不出来的 op '" + parts[0] +
+             "'（只认 pick / select / drag / scrub / setkey / delkey）";
     return false;
 }
 
@@ -172,6 +255,12 @@ GizmoSession::GizmoSession() = default;
 GizmoSession::~GizmoSession() = default;
 
 void GizmoSession::note(const std::string &line) { log_.push_back(line); }
+
+void GizmoSession::drain_timeline_log() {
+    const std::vector<std::string> &lines = timeline_.log();
+    for (std::size_t i = timeline_log_seen_; i < lines.size(); i++) note(lines[i]);
+    timeline_log_seen_ = lines.size();
+}
 
 bool GizmoSession::open(const GizmoSessionRequest &request, std::string *error) {
     request_ = request;
@@ -229,21 +318,25 @@ bool GizmoSession::open(const GizmoSessionRequest &request, std::string *error) 
     note("[INFO] gizmo: 视口 " + std::to_string(request_.width) + "x" + std::to_string(request_.height) +
          " aspect=" + float_text(viewport_aspect()) + "，骨骼胶囊半径 " + float_text(request_.radius) +
          " 单位（dump 与判定都用这一个数）");
-    note("[INFO] gizmo: 写回只走算子 '" + std::string(kEditOperatorName) +
-         "'（唯一的写回缝，gui/edit_seam.h）；GUI 侧没有第二条改数据的路");
+    note("[INFO] gizmo: 写回只走算子 '" + std::string(kEditOperatorSetName) + "' / '" +
+         std::string(kEditOperatorDeleteName) +
+         "'（唯一的写回缝，gui/edit_seam.h；票 33 起走票 32 的 invoke 入口 —— 会话那份 Scene 借用给算子，"
+         "产物由会话自己按 eval/vmd_draft.h 的唯一编码器写）；GUI 侧没有第二条改数据的路");
     return true;
 }
 
-bool GizmoSession::ensure_frame(std::string *error) {
-    if (evaluated_frame_ == request_.frame) return true;
-    timeline_.go_to(static_cast<FrameIndex>(request_.frame));
+bool GizmoSession::evaluate_at(int frame, std::string *error) {
+    if (evaluated_frame_ == frame) return true;
+    timeline_.go_to(static_cast<FrameIndex>(frame));
     if (!timeline_.last_error().empty()) {
         if (error != nullptr) *error = timeline_.last_error();
         return false;
     }
-    evaluated_frame_ = request_.frame;
+    evaluated_frame_ = frame;
     return true;
 }
+
+bool GizmoSession::ensure_frame(std::string *error) { return evaluate_at(request_.frame, error); }
 
 // ★ 票 34：会话相机的唯一出口（本类）★
 // 轨道 = TimelineSession 的场景（core/scene.h 的 Scene::camera_keyframes，场景级；装载时来自
@@ -267,6 +360,59 @@ bool GizmoSession::pixel_ray(float px, float py, Ray *out, std::string *error) c
         return false;
     }
     return true;
+}
+
+mmdm::BoneSelection GizmoSession::selection_view() const {
+    mmdm::BoneSelection view;
+    view.model = selection_.model;
+    view.bones = selection_.bones;
+    return view;
+}
+
+// 票 33：同一帧的姿态证据（"编辑真的可见"那一条的原始输出）。
+// pose = 整具骨架的姿态通道指纹（gui/timeline.h 的 TimelineFrameFingerprints::pose_sha256）；
+// bone_world = 那一根骨的 16 个 float32（%.9g 逗号串）—— 与 CLI 的 motion_edit.eval 行**同格式**，
+// 所以两侧的文本可以逐字比（Python 那边就是这么比的）。
+std::string GizmoSession::pose_fingerprint_at(int frame, int bone, std::string *bone_world) {
+    const TimelineFrameSample &sample = timeline_.go_to(static_cast<FrameIndex>(frame));
+    if (bone_world != nullptr) {
+        Mat4 world = Mat4{};
+        const std::vector<ModelEvaluation> &results = timeline_.evaluator().results();
+        if (!results.empty() && bone >= 0 &&
+            static_cast<std::size_t>(bone) < results[0].bones.size()) {
+            world = results[0].bones[static_cast<std::size_t>(bone)].world;
+        }
+        *bone_world = matrix_json(world);
+    }
+    return sample.frames.pose_sha256;
+}
+
+void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
+    if (!result.edit.wrote_edit) return;        // no-op：什么都没改，没有要重算的东西（也不许假装重算过）
+    const MotionRange range = timeline_.refresh_after_edit();
+    result.range_recomputed = true;
+    result.max_frame_before = static_cast<int>(range.max_frame_before);
+    result.max_frame_after = static_cast<int>(range.max_frame_after);
+    result.timeline_end_before = static_cast<int>(range.timeline_end_before);
+    result.timeline_end_after = static_cast<int>(range.timeline_end_after);
+    result.cache_entries_dropped = range.cache_entries_dropped;
+    result.stale_max_frame_before = range.stale_before;
+    result.stale_max_frame_after = range.stale_after;
+    evaluated_frame_ = -1;   // 编辑换了动作 ⇒ 本会话"这一帧求过值了"这个判断也作废（下一步必须重求）
+    // 同一帧**重跑求值**（帧缓存与世界都被作废 ⇒ 这一次真的是重算，不是交回编辑前那一份）。
+    // 编辑之后求值器算出来的那根骨的姿态就是"编辑可见"的字据。
+    const int frame = result.frame;
+    result.pose_after_sha256 = pose_fingerprint_at(frame, result.bone, &result.bone_world_after);
+    result.pose_changed = (!result.pose_before_sha256.empty() && !result.pose_after_sha256.empty() &&
+                           result.pose_before_sha256 != result.pose_after_sha256);
+    note("[INFO] gizmo: 编辑可见 frame=" + std::to_string(frame) + " bone #" + std::to_string(result.bone) +
+         " '" + result.bone_name + "' world=(" + result.bone_world_before + ") -> (" + result.bone_world_after +
+         ") pose_sha256=" + result.pose_before_sha256 + " -> " + result.pose_after_sha256 +
+         " pose_changed=" + (result.pose_changed ? "true" : "false") +
+         "；范围 max_frame " + std::to_string(result.max_frame_before) + " -> " +
+         std::to_string(result.max_frame_after) + "、时间轴末帧 " + std::to_string(result.timeline_end_before) +
+         " -> " + std::to_string(result.timeline_end_after) + "（帧缓存失效 " +
+         std::to_string(result.cache_entries_dropped) + " 条）");
 }
 
 GizmoOpResult GizmoSession::prepare_result(const char *kind, int index) const {
@@ -445,19 +591,31 @@ GizmoOpResult GizmoSession::release() {
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
     const std::string bone_name = skeleton.bones[static_cast<std::size_t>(selected)].name;
 
-    EditRequest edit;
-    edit.frame = request_.frame;
-    edit.bone = selected;
-    edit.bone_name = bone_name;
-    edit.transform = transform_;
-    edit.model_path = request_.model_path;
-    edit.motion_path = request_.motion_path;
-    // ★ 唯一写回点 ★：可变 Scene 只交给写回缝，别处一律 const。
-    result.edit = apply_edit_request(timeline_.scene_for_write_back(), edit);
+    // result 的这几格在写回**之前**就要立起来：编辑之后的"同一帧重跑求值"要用它们（帧号 + 骨）。
     result.transform = transform_;
     result.transform_sha256 = gizmo_transform_sha256(transform_);
     result.bone = selected;
     result.bone_name = bone_name;
+    result.frame = request_.frame;
+    // ★ 编辑**之前**那一帧的姿态（同一帧、同一根骨）★ —— 编辑之后的对照就是"可见性"的字据。
+    result.pose_before_sha256 = pose_fingerprint_at(request_.frame, selected, &result.bone_world_before);
+
+    // ★ 票 33：这一次拖拽覆盖了哪个分量 ★ —— 拉平移手柄只写平移、拉旋转手柄只写旋转。
+    // 这是**这一次拖拽的事实**（手柄由 UI/脚本给），不是"怎么落到键上"的判断：曲线、file_record、
+    // 记录序一律由算子按票 25/32 的规则定，GUI 侧一个字都不写。
+    const bool rotates = gizmo_handle_is_rotate(drag_spec_.handle);
+    EditRequest edit;
+    edit.kind = EditKind::Set;
+    edit.frame = request_.frame;
+    edit.bone = selected;
+    edit.bone_name = bone_name;
+    edit.transform = transform_;
+    edit.has_translation = !rotates;
+    edit.has_rotation = rotates;
+    // ★ 唯一写回点 ★：可变 Scene 只交给写回缝，别处一律 const。
+    const mmdm::BoneSelection view = selection_view();
+    result.edit = apply_edit_request(timeline_.scene_for_write_back(), edit, &view);
+    fill_range_after_edit(result);
     result.amount = move_amount_;
     result.snapped = move_snapped_;
     result.axis_name = move_axis_name_;
@@ -468,6 +626,7 @@ GizmoOpResult GizmoSession::release() {
          "' transform_sha256=" + result.transform_sha256 + "；写回缝：算子 '" +
          result.edit.operator_name + "' found=" + (result.edit.operator_found ? "1" : "0") +
          " status=" + result.edit.status + " wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
+         " 产物 " + std::to_string(result.edit.product_bytes) + " 字节 sha256=" + result.edit.product_sha256 +
          "（编辑数据摘要 " + result.edit.before_sha256 + " -> " + result.edit.after_sha256 + "）");
     if (result.edit.bypassed) {
         result.ok = false;
@@ -508,6 +667,10 @@ GizmoOpResult GizmoSession::run_op(const GizmoOp &op, int index) {
         result.bone_name = skeleton.bones[static_cast<std::size_t>(op.bone)].name;
         return result;
     }
+    if (op.kind == GizmoOp::Kind::Scrub) return run_scrub_op(op, index);
+    if (op.kind == GizmoOp::Kind::SetKey || op.kind == GizmoOp::Kind::DeleteKey) {
+        return run_edit_op(op, index);
+    }
     // drag = press（拾取 + 开始拖拽） + move + release
     GizmoDragSpec spec;
     spec.handle = op.handle;
@@ -541,6 +704,91 @@ GizmoOpResult GizmoSession::run_op(const GizmoOp &op, int index) {
     combined.px2 = op.x1;
     combined.py2 = op.y1;
     return combined;
+}
+
+// 票 33：数据路径的两种 op。
+//
+// 为什么它们值得存在（而不是"测试自己去调算子"）：本票的两条判据都要**经过会话**才算数 ——
+//   * "GUI 写回 == 算子产物"：走 GUI 缝 = 会话那份 Scene + invoke + 会话自己编码的产物；
+//   * "编辑之后重算 max_frame / 时间轴末帧 + 同一帧重跑求值"：那是**会话**的行为，不是算子的。
+// 所以它们是会话的入口，不是旁路：走的还是同一个 EditRequest / 同一个 apply_edit_request()。
+GizmoOpResult GizmoSession::run_scrub_op(const GizmoOp &op, int index) {
+    GizmoOpResult result = prepare_result("scrub", index);
+    result.frame = op.edit_frame;
+    std::string error;
+    if (!evaluate_at(op.edit_frame, &error)) {
+        result.error = error;
+        return result;
+    }
+    const TimelineFrameSample &sample = timeline_.go_to(static_cast<FrameIndex>(op.edit_frame));
+    result.pose_after_sha256 = sample.frames.pose_sha256;
+    result.max_frame_before = static_cast<int>(timeline_.motion_end());
+    result.timeline_end_before = static_cast<int>(timeline_.timeline_end());
+    result.max_frame_after = result.max_frame_before;
+    result.timeline_end_after = result.timeline_end_before;
+    result.ok = true;
+    note("[INFO] gizmo: 擦洗到第 " + std::to_string(op.edit_frame) + " 帧 pose_sha256=" +
+         result.pose_after_sha256 + "（动作末帧 " + std::to_string(timeline_.motion_end()) +
+         "、时间轴末帧 " + std::to_string(timeline_.timeline_end()) + "）");
+    return result;
+}
+
+GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
+    const bool removing = (op.kind == GizmoOp::Kind::DeleteKey);
+    GizmoOpResult result = prepare_result(removing ? "delete_key" : "set_key", index);
+    result.frame = op.edit_frame;
+    std::string error;
+    if (!evaluate_at(op.edit_frame, &error)) {
+        result.error = error;
+        return result;
+    }
+    const Scene &scene = timeline_.scene();
+    if (scene.models.empty()) {
+        result.error = "[FAIL] gizmo: 会话里没有模型实例";
+        return result;
+    }
+    // 骨名 -> 骨下标。算子按**名字**找（与 VMD 的名字段同一把尺子）；这里查下标只为日志与"可见性"
+    // 取那根骨的世界矩阵。找不到 = 点名拒绝（不猜、不静默当作 no-op）。
+    const DeformSkeleton &skeleton = scene.models[0].skeleton;
+    const BoneIndex bone = skeleton.find(op.edit_bone);
+    if (bone < 0) {
+        result.error = "[FAIL] gizmo: 编辑点名的骨 '" + op.edit_bone + "' 不在模型里（这个模型有 " +
+                       std::to_string(skeleton.bones.size()) + " 根骨）";
+        return result;
+    }
+    result.bone = static_cast<int>(bone);
+    result.bone_name = op.edit_bone;
+    // 选择状态跟着这次编辑走（GUI 的真实流程是"先选中、再改"）；算子**不读**它（票 32 的设计）。
+    selection_.model = 0;
+    selection_.bones.assign(1, bone);
+
+    result.pose_before_sha256 = pose_fingerprint_at(op.edit_frame, result.bone, &result.bone_world_before);
+
+    EditRequest edit;
+    edit.kind = removing ? EditKind::Delete : EditKind::Set;
+    edit.frame = op.edit_frame;
+    edit.bone = result.bone;
+    edit.bone_name = op.edit_bone;
+    edit.transform = op.edit_transform;
+    edit.has_translation = !removing;
+    edit.has_rotation = !removing;
+
+    const mmdm::BoneSelection view = selection_view();
+    result.edit = apply_edit_request(timeline_.scene_for_write_back(), edit, &view);
+    fill_range_after_edit(result);
+
+    result.ok = result.edit.ok && !result.edit.bypassed;
+    result.error = result.ok ? std::string() : result.edit.problem;
+    note(std::string("[INFO] gizmo: ") + (removing ? "删键" : "写键") + " bone #" +
+         std::to_string(result.bone) + " '" + result.bone_name + "' frame=" + std::to_string(op.edit_frame) +
+         "；写回缝：算子 '" + result.edit.operator_name + "' found=" +
+         (result.edit.operator_found ? "1" : "0") + " status=" + result.edit.status + " wrote_edit=" +
+         (result.edit.wrote_edit ? "1" : "0") + " 产物 " + std::to_string(result.edit.product_bytes) +
+         " 字节 sha256=" + result.edit.product_sha256);
+    for (const std::string &line : split(result.edit.log, '\n')) {
+        if (!line.empty()) note(line);
+    }
+    return result;
 }
 
 GizmoOpResult combine_drag_results(const GizmoOpResult &press, const GizmoOpResult &released, int index) {
@@ -604,8 +852,19 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
         const GizmoOpResult result = session.run_op(request.ops[i], static_cast<int>(i));
         if (!result.ok && first_error.empty()) first_error = result.error;
         if (result.edit.bypassed && run.violation.empty()) run.violation = result.edit.problem;
+        // ★ 票 33：会话自己报"重算之后仍然陈旧" ⇒ 那是**会话**的缺陷（不是算子的），当场判红。
+        // 判据来自 eval/motion_edit.h 的 stale_max_frame_warning（"真实末帧"那条规则的独立实现）。
+        if (!result.stale_max_frame_after.empty() && run.violation.empty()) {
+            run.violation = "编辑之后 max_frame 仍然陈旧（会话的重算没做对）：" + result.stale_max_frame_after;
+        }
+        if (!result.edit.product_error.empty() && run.violation.empty()) {
+            run.violation = result.edit.product_error;
+        }
         run.results.push_back(result);
+        session.drain_timeline_log();   // 票 33：时间轴那一侧的日志（求值与重算的字据）搬进来
     }
+    run.max_frame = static_cast<int>(session.motion_end());        // 现读（编辑之后是重算过的那个值）
+    run.timeline_end = static_cast<int>(session.timeline_end());
     run.edit_after_sha256 = scene_edit_digest(session.scene());
     run.edit_unchanged = (run.edit_before_sha256 == run.edit_after_sha256);
     run.log = session.log();
@@ -650,6 +909,10 @@ std::string gizmo_run_json(const GizmoRun &run) {
     out += ",\"edit_before_sha256\":" + json::quote(run.edit_before_sha256);
     out += ",\"edit_after_sha256\":" + json::quote(run.edit_after_sha256);
     out += ",\"edit_unchanged\":" + std::string(run.edit_unchanged ? "true" : "false");
+    // ★ 票 33：跑完之后会话的**活**范围（现读）★。end（= 装载时那个记录）与它分开：
+    // 编辑之后两者会不同，而"时间轴范围变小了"这条判据看的就是这里。
+    out += ",\"max_frame\":" + json::integer(run.max_frame);
+    out += ",\"timeline_end\":" + json::integer(run.timeline_end);
     out += ",\"results\":[";
     for (std::size_t i = 0; i < run.results.size(); i++) {
         const GizmoOpResult &result = run.results[i];
@@ -694,6 +957,20 @@ std::string gizmo_run_json(const GizmoRun &run) {
                json::number(result.axis_vector.y) + "," + json::number(result.axis_vector.z) + "]}";
         out += ",\"transform_sha256\":" + json::quote(result.transform_sha256);
         out += ",\"edit\":" + edit_outcome_json(result.edit);
+        // ★ 票 33：编辑之后会话重算出来的账 + "编辑真的可见"的证据 ★
+        out += ",\"range_recomputed\":" + std::string(result.range_recomputed ? "true" : "false");
+        out += ",\"max_frame_before\":" + json::integer(result.max_frame_before);
+        out += ",\"max_frame_after\":" + json::integer(result.max_frame_after);
+        out += ",\"timeline_end_before\":" + json::integer(result.timeline_end_before);
+        out += ",\"timeline_end_after\":" + json::integer(result.timeline_end_after);
+        out += ",\"cache_entries_dropped\":" + json::integer(static_cast<long long>(result.cache_entries_dropped));
+        out += ",\"stale_max_frame_before\":" + json::quote(result.stale_max_frame_before);
+        out += ",\"stale_max_frame_after\":" + json::quote(result.stale_max_frame_after);
+        out += ",\"pose_before_sha256\":" + json::quote(result.pose_before_sha256);
+        out += ",\"pose_after_sha256\":" + json::quote(result.pose_after_sha256);
+        out += ",\"bone_world_before\":" + json::quote(result.bone_world_before);
+        out += ",\"bone_world_after\":" + json::quote(result.bone_world_after);
+        out += ",\"pose_changed\":" + std::string(result.pose_changed ? "true" : "false");
         out += ",\"error\":" + json::quote(result.error);
         out += "}";
     }
@@ -734,6 +1011,25 @@ std::string gizmo_run_summary(const GizmoRun &run) {
                                                      (result.edit.operator_found ? "1" : "0") + " status=" +
                                                      result.edit.status + " wrote_edit=" +
                                                      (result.edit.wrote_edit ? "1" : "0") + "]")));
+        } else if (result.kind == "scrub") {
+            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " scrub: frame=" +
+                                              std::to_string(result.frame) + " pose_sha256=" +
+                                              result.pose_after_sha256 + "（动作末帧 " +
+                                              std::to_string(result.max_frame_after) + "、时间轴末帧 " +
+                                              std::to_string(result.timeline_end_after) + "）");
+        } else if (result.kind == "set_key" || result.kind == "delete_key") {
+            // 票 33：数据路径的 op —— 一行里放齐"改了没有 / 产物 / 重算 / 可见性"四件事。
+            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " " + result.kind +
+                                              ": bone #" + std::to_string(result.bone) + " '" +
+                                              result.bone_name + "' frame=" + std::to_string(result.frame) +
+                                              " 写回[算子 " + result.edit.operator_name + " status=" +
+                                              result.edit.status + " wrote_edit=" +
+                                              (result.edit.wrote_edit ? "1" : "0") + " 产物 " +
+                                              std::to_string(result.edit.product_bytes) + " 字节 sha256=" +
+                                              result.edit.product_sha256 + "]" + " 范围 " +
+                                              std::to_string(result.max_frame_before) + "->" +
+                                              std::to_string(result.max_frame_after) + " 可见=" +
+                                              (result.pose_changed ? "true" : "false"));
         } else {
             line = log_line(LogLevel::Info, "gizmo op " + std::to_string(result.index) + " " + result.kind +
                                                 ": ok");

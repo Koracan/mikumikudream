@@ -1105,3 +1105,164 @@ rc=1
 * 相机采样的两条已知限制照票 04 记账（欧拉合成次序 `Rx*Ry*Rz` 没有 MMD 渲染判据、插值曲线取右端点），
   本票一个字节都没改它们 —— `sample_camera()` 是**被调用**的那一个。
 
+
+---
+
+## 17. 写回接上算子：两条入口、逐位对账、以及编辑之后的会话（票 33）
+
+**Status:** 已实施 —— 票 16 的**第 4 条**（拖拽结果通过算子写回）从「阻塞于票 32」变成**成绿**。
+落地记录、逐条验收的原始输出、四条源码级反证见
+`.scratch/gui-motion-editing/issues/33-finish-t16-write-back.md` 的 `## Comments`。
+
+### 17.1 一句话：缝的**形状**没变，它指向的东西变了
+
+票 16 的缝（`src/gui/edit_seam.{h,cpp}`）过去调的是 `run_operator("set_bone_key", …)` —— 那个算子
+**不存在**（票 16 的票面与 §15.6 都写着「阻塞、不许读成绿」）。票 33 把它换成票 32 的**交互入口**：
+
+| 项 | 票 16（阻塞） | 票 33（成绿） |
+|---|---|---|
+| 入口 | `run_operator(名字, 参数)`（execute：只认字符串） | `run_operator_invoke(名字, 参数, ctx)`（ctx 里 **借用**会话那一份 `Scene`，不拷贝） |
+| 算子名 | `set_bone_key`（不存在） | `motion_set_key` / `motion_delete_key`（票 32 交付） |
+| 参数表 | `frame/bone/translate/rotate/interp[/model/motion/output]` | `bone/frame/translation/rotation` —— **没有** `model/motion/output`（invoke 会点名拒绝它们），也**没有** interp |
+| 插值曲线 | 请求里带一个 `InterpolationCurve` | **字段被删掉**：曲线是「新插的键」的**算子规则**（票 35 的 `inserted_key_curves` 唯一实现），GUI 侧不再有这个概念 |
+| 产物字节 | 无（算子不存在） | 宿主自己编码：`eval/vmd_draft.h` 的唯一草稿 + `io::write_vmd_bytes` |
+| 编辑之后 | —— | 会话**重算**派生的 max_frame / 时间轴末帧，并让帧缓存与世界作废（§17.3） |
+
+⇒ **§15.6 里「★ 阻塞 ★」那一段由本节取代**（那份记录保留原样，因为它如实记的是票 16 当时的状态）。
+
+`has_translation / has_rotation` 两格是**这一次拖拽的事实**（拉平移手柄只写平移、拉旋转手柄只写旋转），
+不是「怎么落到键上」的判断：曲线、`file_record`、扁平记录序一律由算子按票 25/32 的规则定，
+`src/gui/**` 里一个判断都没有。
+
+### 17.2 产品字节从哪来（invoke 不写文件）
+
+票 32 的 invoke 入口**不读文件、不写文件**（会话自带数据，产物由宿主保存）。所以宿主这一侧要把编辑后的
+动作编码成字节，用的还是**同一份**实现：
+
+```cpp
+const VmdDraft draft = draft_from_motion(scene.models[0], camera_motion, UnkeyedPlacement::Anchored);
+io::write_vmd_bytes(draft.to_vmd_file(), bytes, &write_error, &write_warnings);   // 写字节只有一份
+```
+
+相机段来自**场景级**的相机轨（`Scene::camera_keyframes`）；`UnkeyedPlacement::Anchored` 与 CLI 的
+execute 用的是**同一个枚举值**。因此「GUI 写回 == CLI 产物」这条判据可以**无头**地被比：把两个
+sha256 都打出来，**由测试自己比**（`tests/test_33_write_back.py` —— 期望值是盘上那份产物的
+hashlib 结果，不是实现印的 `same=…`）。
+
+### 17.3 编辑之后的会话：重算派生量 + 让缓存与世界作废
+
+`max_frame` 是**派生量**（VMD 里没有这个字段）。票 32 的核心**故意不重算**它（重算 = 改场景时间轴，
+是第二件事），只打一条 `motion_edit.stale_max_frame` 的点名 WARN。**重算是会话的事**：
+
+* `TimelineSession::refresh_after_edit()`（票 33 新增）：真实末帧 = 模型动作全部关键帧（骨/形态/IK）
+  **与场景相机轨**帧号的最大值；写回 `Motion::max_frame` 与 `Scene::timeline.end`；**不存第二份真值**
+  （`meta().end_frame` 仍是「装载时读到多少」那个记录 —— dump 把 `end` 与 `max_frame/timeline_end`
+  两个都打出来，编辑之后它们**不同**，这条也在用例里）。
+  自检用 `eval/motion_edit.h` 的 `stale_max_frame_warning`（「真实末帧」这条规则的**另一份**实现）：
+  重算之后它必须闭嘴（还在说话 ⇒ 判红）。
+* **帧缓存失效**（`cache_` / `frames_` 清掉）：缓存里那份是**编辑前**求值出来的数据。
+* ★ **世界也要打回「还没建起来」**（`world_frame_ = -1`）★：动画变了，「第 N 帧的世界」就必须
+  **从起始帧连续跑到 N** 重新得到（ADR-0009 的本义）。为什么不能只重算目标那一帧 ——
+  `seek_world` 在「世界已经停在这一帧」时会**一次 evaluate 都不做**（那是擦洗的正当加速），
+  而编辑之后求值器里那份结果是**编辑前**的。**实测踩过这个坑**：只清缓存不动世界时，
+  「编辑可见」那一行的世界矩阵与姿态指纹**一个字节都没变**（pose_changed=false）——
+  于是「编辑真的可见」会变成假绿。代价是这一帧要重跑 start..target（无头测试里几百次求值；
+  真 GUI 里一次编辑本来也要重放）。
+
+### 17.4 命令
+
+```bat
+rem 数据路径（无头）：一次写回。setkey/delkey 的参数与 CLI 的 motion_set_key / motion_delete_key 逐字同源
+build\mmdm_gui.exe --gizmo-dump build\wb.json --model <pmx> --motion <vmd> --frame 518 ^
+    --gizmo-op setkey:センター:518:1.5,-2.25,3.125:0.1825741858,0.3651483717,0.5477225575,0.7302967433
+
+rem 删键（末帧的两条骨键）+ 擦洗到新的末帧
+build\mmdm_gui.exe --gizmo-dump build\range.json --model <pmx> --motion <vmd> --frame 518 ^
+    --gizmo-op delkey:センター:518 --gizmo-op delkey:右足ＩＫ:518 --gizmo-op scrub:515
+
+rem CLI 那条路（逐位对账的另一半：文件进 / 文件出）
+build\mmdm.exe motion_set_key --model <pmx> --motion <vmd> --output out.vmd ^
+    --bone センター --frame 518 --translation 1.5,-2.25,3.125 ^
+    --rotation 0.1825741858,0.3651483717,0.5477225575,0.7302967433
+```
+
+`--gizmo-probe` 只跑鼠标 op（`pick/select/drag`）：数据路径的三种 op（`scrub/setkey/delkey`）
+没有「控件那一路」，给了会**点名拒绝**（rc=2）—— 不许"顺手帮它跑一下"再拿一个缺了半边的东西当证据。
+
+### 17.5 编辑真的可见 + 范围真的变小（原始输出）
+
+```text
+> build\mmdm_gui.exe --gizmo-dump build\tmp\t33\e1.json --model <miku.pmx> --motion <tok.vmd> --frame 518 ^
+>     --gizmo-op setkey:センター:518:1.5,-2.25,3.125:0.1825741858,0.3651483717,0.5477225575,0.7302967433
+rc=0
+[INFO] gizmo: 编辑可见 frame=518 bone #2 'センター'
+       world=(1,0,0,1.00262797,0,1,0,7.6500001,0,0,1,-5.51296759,0,0,0,1)
+          -> (0.133333325,-0.666666687,0.73333329,1.5,0.933333337,0.333333313,0.133333355,5.75,-0.333333313,0.666666627,0.666666687,3.125,0,0,0,1)
+       pose_sha256=cac0ad90abcde6cec7400d74c21cfe568212844685b108205d522f757c39208a
+                 -> 5f16cf85884143381958aa40a79eb85d80e257fa05771e7e72ce6cab9e67fd81 pose_changed=true
+[INFO] gizmo: 写键 bone #2 'センター' frame=518；写回缝：算子 'motion_set_key' found=1 status=ok wrote_edit=1
+       产物 228034 字节 sha256=2d13daab23c681fab53d3cf6512d4d4cc76b65e5dd2086fbc57b537fda6f7f09
+[OK] motion_set_key (interactive entry)
+
+# CLI 那条路的同一行（独立对照：世界矩阵逐字相同）
+[INFO] motion_edit.eval: frame=518 bone='センター' idx=2 kind=changed
+       anim_rotate=(0,0,0,1) -> (0.182574183,0.365148365,0.547722578,0.730296731)
+       anim_translate=(1.00262797,-0.349999994,-5.51296759) -> (1.5,-2.25,3.125)
+       world=(1,0,0,1.00262797,0,1,0,7.6500001,0,0,1,-5.51296759,0,0,0,1)
+          -> (0.133333325,-0.666666687,0.73333329,1.5,0.933333337,0.333333313,0.133333355,5.75,-0.333333313,0.666666627,0.666666687,3.125,0,0,0,1)
+       pose_changed=true
+
+# 两侧产品字节（GUI 印的 sha256 == CLI 产物文件的 sha256；测试自己比）
+GUI product_sha256 : 2d13daab23c681fab53d3cf6512d4d4cc76b65e5dd2086fbc57b537fda6f7f09（228034 字节）
+CLI 文件 sha256    : 2d13daab23c681fab53d3cf6512d4d4cc76b65e5dd2086fbc57b537fda6f7f09
+源文件 sha256      : 7f3ccf050cb376c1917261d32bb003b2…（两边都不等于源 ⇒ 不是「都没改」骗过去的）
+```
+
+两份世界矩阵文本与 CLI 的 `motion_edit.eval` 行**逐字相同**（同一个求值器、同一帧）—— 用例
+`test_the_before_after_world_matrices_equal_the_cli_eval_line` 比的就是这两串字。
+
+删掉末帧（518）上的两条**骨**键之后，末帧落到**形态段**的 515 上（三处独立来源一致）：
+
+```text
+op 1 delete_key range 518 -> 515 end 518 -> 515 pose f18e880fa881effe…
+op 2 scrub      range 515 -> 515 end 515 -> 515 pose f18e880fa881effe…
+run max_frame 515 timeline_end 515        # 活的（重算过的）两个值
+end(loaded)   518                         # 装载时那个记录：两者刻意分开
+[INFO] motion_edit.stale_max_frame: … the motion's keys now end at frame 515 but Motion::max_frame is
+       still 518. max_frame is DERIVED (VMD has no such field: it is the max over the keyframes) …
+（重算之后这一条必须闭嘴 —— 还在说话就是会话重算没做对）
+build\mmdm.exe inspect --model <pmx> --motion cli-del2.vmd --format json   ->   "max_frame": 515
+```
+
+「擦洗到新的末帧仍然逐位正确」的判据：**编辑过的会话**（内存）与新起的、装载**写出来的文件**的会话
+在同一帧上逐位相同（用例 `test_scrubbing_to_the_new_last_frame_matches_the_file_round_trip`），
+并且先确认这一帧在"编辑前"与"编辑后"**确实不同**（否则这条判据是空转的）。
+
+### 17.6 反证（源码级四条 + 注入一条）
+
+| 反证 | 改哪一行 | 红在哪 |
+|---|---|---|
+| A 缝直接改会话数据（绕开 invoke） | `edit_seam.cpp` 不调 `run_operator_invoke`，直接 `bypass_direct_write` | 逐位对账那条（产物 sha256 不同 + 算子的 `interactive entry` 字据没了） |
+| B 产物从**另一份**数据取 | `edit_seam.cpp` 在编辑前拷一份 `Scene shadow`，产物从那上面编 | 逐位对账那条（产物 == 源文件字节，sha256 与 CLI 产物不同） |
+| C 编辑后不重算 max_frame / 时间轴末帧 | `timeline.cpp` 的 `refresh_after_edit` 不写回派生量 | 范围那条（`timeline_end_after` 留在 518）+ 自检点名（`stale_max_frame_after` 非空 ⇒ rc=1） |
+| D 编辑后不重跑求值（不动世界） | `timeline.cpp` 把 `world_frame_ = -1` 注掉 | 可见性那条（`pose_changed=false`、前后世界矩阵相同） |
+| 注入 `$MMDM_EDIT_BYPASS=direct-write` | 运行时 | rc=1 + 点名；★ 判据必须是**算子成功跑过**，不能是「注册表里有这个名字」★ |
+
+**那条踩过的坑（值得单独写）**：票 33 把不变量从「编辑数据变了 ⇒ 注册表里必须有那个算子」升级成
+「⇒ **算子必须成功跑过**」。原因是算子现在**存在**了：`$MMDM_EDIT_BYPASS` 那条注入一度因为
+「算子确实在注册表里」而**溜过去**（rc=0，数据被直接改了）—— 名字在不在再也兜不住「有人绕开算子改数据」。
+
+源码级反证的原始日志（先红 -> 还原 + touch -> 重建 -> 绿）在 `build/tmp/t33/proof-out.txt`（**不进 git**）。
+
+### 17.7 记账 / 范围外（没做成什么）
+
+* **真窗口里拖、画面跟着动**不在本票（数据路径 vs 票 18 的闭环）：本票证的是"内存里编辑 + 产物字节
+  逐位对账 + 会话重算"，控件那一侧仍然只喂像素。
+* **不进撤销栈**：`InteractionContext::journal` 那一格本票仍然传 `nullptr`（策略属票 17）。
+* **多实例**：`ctx.active_model = 0`（单实例的会话形状；多实例是票 20）。
+* **no-op 编辑没有产物**：算子报 `unchanged` 时数据一个字节没动，本缝**不**编码产物
+  （`product_sha256` 为空、`range_recomputed=false`）—— 用例 `test_a_no_op_edit_reports_exactly_that`
+  钉着这件事，免得「空产物」被读成「产物相同」。
+* **拒绝的两种来源分开记**：`problem` 只在「参数/名字」那三种拒绝里由票 32 的入口填；算子的**判定**
+  失败（没有键可删 / 未知骨 / 越界帧 / 载体不可复现 / 退化四元数）只写在日志里，本缝把
+  `[FAIL] ` 那一行取出来当 `problem`（不然 rc 红了却没有点名 —— 实测踩过）。
