@@ -34,7 +34,8 @@
 
 把 `scripts/mmd_oracle_collect.py` 复制到 `<MMD>/mmdbridge_scripts/`：
 
-    copy scripts\mmd_oracle_collect.py "<MMD>\mmdbridge_scripts\mmd_oracle_collect.py"
+
+
 
 **不要**直接改仓库里的那份去跑：MMDBridge 读的是 MMD 目录下的副本。
 
