@@ -241,6 +241,9 @@ OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params& params
         const std::string warning = rotation_norm_warning(request.rotation);
         if (!warning.empty()) result.log.push_back(log_line(LogLevel::Warn, warning));
     }
+    // ★ 票 37：**允许**但要说明的那一条事实（链节骨 + 这条 IK 在这一帧开着 + 只给了 --translation）。
+    // 它是判据的一部分（「位置与旋转分开判」那条的可见面），不是装饰。
+    if (!outcome.note.empty()) result.log.push_back(log_line(LogLevel::Info, outcome.note));
     result.log.push_back(log_line(LogLevel::Ok, op + " (interactive entry)"));
     return result;
 }
@@ -387,6 +390,8 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
         const std::string warning = rotation_norm_warning(request.rotation);
         if (!warning.empty()) result.log.push_back(log_line(LogLevel::Warn, warning));
     }
+    // ★ 票 37：**允许**但要说明的那一条事实（见 invoke 入口同一处）。
+    if (!outcome.note.empty()) result.log.push_back(log_line(LogLevel::Info, outcome.note));
 
     // ---- 陈旧 max_frame（D4）：只报，不改 ----
     const std::string stale = stale_max_frame_warning(scene.models[0].motion, camera_motion);
@@ -422,7 +427,10 @@ Operator make_motion_set_key_operator() {
         "insert or replace ONE bone keyframe at (--bone, --frame) in a motion, touching nothing else: every other "
         "record keeps its bytes and the file's flat record order is preserved (verified against the source file's "
         "own bytes). The headless entry reads --model/--motion and writes --output; the interactive entry edits the "
-        "session's own Scene and writes nothing";
+        "session's own Scene and writes nothing. TICKET 37: a bone whose LOCAL ROTATION is produced by the model's "
+        "own IK at that frame (a link of an IK this motion has switched ON, or an append child of such a link) is "
+        "refused BY NAME, with the two ways out (key the IK bone's own translate handle, or fold the segment into "
+        "pure FK); --translation alone is still accepted";
     op.params = {
         {"model", false, true,
          "PMX/PMD file to read (the skeleton: an unknown --bone must be named, and the pose is evaluated for the "
@@ -444,7 +452,10 @@ Operator make_motion_set_key_operator() {
         {"rotation", false, true,
          "x,y,z,w quaternion (the VMD order), written VERBATIM -- this operator never normalizes silently "
          "(a degenerate quaternion is refused, a non unit one is a named WARN). On a new key the translation is "
-         "taken from the motion's sampled value at that frame"},
+         "taken from the motion's sampled value at that frame. TICKET 37: a rotation on a bone whose local "
+         "rotation is produced by the model's own IK (the bone is a link of an IK this motion has switched ON at "
+         "that frame, or it appends one) is REFUSED by name -- a key cannot carry that pose. --translation alone "
+         "is still accepted (the IK only produces a local rotation on the link)"},
     };
     op.flag_scope_error = motion_set_key_flag_scope_error;
     op.execute = [](const Params& params) { return run_motion_edit_execute(BoneKeyEditKind::Set, params); };
@@ -460,7 +471,9 @@ Operator make_motion_delete_key_operator() {
     op.summary =
         "delete ONE bone keyframe at (--bone, --frame), touching nothing else: every other record keeps its bytes "
         "and the file's flat record order is preserved. Inserting and then deleting the same key gives the source "
-        "file back byte for byte. No key at that frame (or more than one) is a NAMED refusal, not a silent rc=0";
+        "file back byte for byte. No key at that frame (or more than one) is a NAMED refusal, not a silent rc=0. "
+        "TICKET 37: a bone whose LOCAL ROTATION is produced by the model's own IK at that frame is refused BY NAME "
+        "too -- a bone record carries BOTH components, so there is no translation-only half to delete";
     op.params = {
         {"model", false, true, "PMX/PMD file to read (the skeleton). REQUIRED by the headless entry; the "
                                "interactive entry takes the model from the session and refuses the flag"},

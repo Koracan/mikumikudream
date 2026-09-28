@@ -228,25 +228,35 @@ class FixtureRecordScriptTest(unittest.TestCase):
 
         期望值不来自被测实现：默认块按 src/io/vmd_file.cpp 的 canonical 布局在本文件里重写一遍
         （canonical_block(DEFAULT_CURVES)，布局本身另有黄金字节自检）。
+
+        **载体由票 37 换过（原载体 左足）**：票 37 之后，帧 15 上的 **左足** 是被模型自带 IK（左足ＩＫ）
+        解出来的**链节骨**，往它上面写旋转键会被算子**点名拒绝**（键承载不住那个姿态）—— 那是被测行为
+        真的变严了，所以换脚手架、不换判据。本用例的前提与判据一字未改，只有**一个常量**跟着动了：
+        记录里那 15 字节的名字段（左足 -> 左つま先，故 expected_record 的字节与长度跟着变）。
+        新载体 左つま先 的前提由 tests/test_37_refuse_ik_solved_keys.py 的
+        test_the_new_carrier_keeps_the_premise 逐条钉住：(a) 这份动作里没有 左つま先 的轨、
+        (b) 它自己的局部旋转里没有 IK 贡献（IK 开/关两份动作里它与父骨的**相对**变换在 1e-6 量级内不变，
+            而对照 左ひざ 差 2.0 —— 见那条用例打印的数字）、
+        (c) 它不是付与子（这份模型一根付与骨都没有）、(d) 帧 15 上一条键都没有。
         """
         work = ensure_work()
         out = os.path.join(work, "fixture-insert-default.vmd")
         if os.path.exists(out):
             os.remove(out)
-        # 左足 在这份样机的动作里一条键都没有（只有 左足ＩＫ 有）⇒ 新键没有任何邻居。
-        self.assertEqual([r for r in self.records if r[0].decode("cp932", "replace") == "左足"], [],
-                         "这份样机的 左足 居然有键 ⇒ 它不是「没有邻居」那个档")
+        # 左つま先 在这份样机的动作里一条键都没有（只有 左足ＩＫ 有）⇒ 新键没有任何邻居。
+        self.assertEqual([r for r in self.records if r[0].decode("cp932", "replace") == "左つま先"], [],
+                         "这份样机的 左つま先 居然有键 ⇒ 它不是「没有邻居」那个档")
         proc = run_mmdm("motion_set_key", "--model", self.model, "--motion", self.source,
-                        "--bone", "左足", "--frame", "15", "--rotation", "0,0,0,1", "--output", out)
+                        "--bone", "左つま先", "--frame", "15", "--rotation", "0,0,0,1", "--output", out)
         self.assertEqual(proc.returncode, 0, output_text(proc))
         got = read_bytes(out)
         bones_end = HEADER + 4 + BONE_STRIDE * len(self.records)
-        expected_record = record_bytes("左足", 15, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0),
+        expected_record = record_bytes("左つま先", 15, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0),
                                        canonical_block(DEFAULT_CURVES))
         expected = with_bone_count(self.blob[:bones_end] + expected_record + self.blob[bones_end:],
                                    len(self.records) + 1)
         self.assertEqual(got, expected,
-                         "没有邻居的新键没有取默认曲线（左足@15 落在骨段末尾）")
+                         "没有邻居的新键没有取默认曲线（左つま先@15 落在骨段末尾）")
 
     def test_a_key_inserted_after_the_last_key_takes_the_left_neighbour(self):
         """★ 票 35 的牙口（编辑这一侧，第二档）★：没有右邻 ⇒ 取**左邻**的曲线。

@@ -14,6 +14,16 @@
 //     一次 journal 都没调。拒绝的码由前端翻译（见 src/eval/motion_edit_operator.cpp 的说明）。
 //   * **幂等**：同一条 Set 再来一次 ⇒ 数据已经等于参数值 ⇒ changed=false（写出的字节与上一次相同），
 //     而且**不调 journal**（真的没改）。Delete 第二次是点名拒绝（没有键可删，而不是静默 rc=0）。
+//   * ★ 票 37：模型自带 IK 解出来的链节骨 ⇒ 点名拒绝（**结构性判定**，不是数值比较）★
+//     判据：该骨在**这一帧**的**局部旋转**里有「该帧使能的模型自带 IK」的贡献 ——
+//     即 骨 ∈ joints(b) 且 b 在该帧开着（skeleton_evaluator.cpp:261-265：local = ik*(anim*base)*append），
+//     或者骨的**付与量**里混进了链节的 ik_rotate（skeleton_evaluator.cpp:310）。数据源只有三处既有实现：
+//     PMX 的 BoneIk（core/scene.h:65）、BoneAppend（core/scene.h:55）、MotionSampler 的 ik_enabled
+//     （motion_sampler.h:60：没有表示枠记录的骨默认 1 = 开）。**故意不判** pose.rotate != pose.anim_rotate：
+//     那条对付与/骨形態骨同样成立，而那些骨的键是承载得住的（consumers 自己重算 append）⇒ 拿它当拒绝条件会过拒
+//     （票 19 的裁决）。**位置与旋转分开**：只给 --translation ⇒ 允许（IK 只给链节贡献**局部旋转**；平移 =
+//     静置 + 动画平移 + 付与平移，键承载得住），并在 EditOutcome::note 里说明；给了 --rotation ⇒ 拒绝。
+//     Delete 没有分量可拆（一条记录同时带平移与旋转）⇒ 一律拒绝（理由写进拒绝文本）。
 #pragma once
 
 #include "core/scene.h"
@@ -29,6 +39,9 @@ struct EditOutcome {
     std::string message;        // 拒绝时非空（点名：谁、期望什么、实际拿到什么）
     BoneKeyEditRecord record;   // changed=true 时有效
     bool changed = false;
+    // ★ 票 37 ★：**允许**但要说明的那一条事实（当前只有一种：链节骨在 IK 开着的那一帧上只给了
+    // --translation）。空 = 没有要说的。两条入口把它原样打进日志（它是判据的一部分，不是装饰）。
+    std::string note;
 };
 
 // ★ 唯一的编辑核心 ★（execute 与 invoke 都只调它，没有第二条写路径）
