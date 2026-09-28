@@ -104,12 +104,20 @@ SOURCE_DIR_OWNERS = {
 #   一行 Ran N tests 都没有。可 ninja 亲口说那文件不是 mmdm.exe 的输入（no work to do）。
 #   票 13～20 会持续改 src/gui/** ⇒ 每一步都被挡住。
 #
-# 判据（三条）：
+# 判据（**按二进制三态** —— 别把两种"不知道"混成一种：票 22 的第二种假红就是混出来的）：
 #   1. 每个被测二进制只与**它自己的**构建输入比 mtime；
 #   2. "谁喂谁"从**构建图**推导：`ninja -t inputs <target>`（源 + .obj）∪ 这些 .obj 的
 #      `ninja -t deps`（depfile 里的**头文件** —— `-t inputs` 只走 build.ninja 声明过的边，看不见头）；
-#   3. 构建图**拿不到**（没有 ninja / build.ninja 读不了 / 目标不在图里）⇒ **保守判定**：
-#      src/ 下非文档文件全部算作输入，并**打印它试过什么** —— 与"确认不陈旧"分开说，宁可拦。
+#   3. 问下来有三种结果，**分别对待**：
+#        * `-t inputs <exe>` 成功  -> **照旧守卫**：比它自己的输入（盲区保护不变）；
+#        * 报 **unknown target**          -> **确定的事实**：这个 exe 不属于**这次配置**（多半是上一次
+#                                            带 Qt 配置留下的产物，这次 GUI 是 OFF）⇒ **不守卫**，但
+#                                            **必须打一条 [WARN] 点名文件与原因**，绝不静默忽略；
+#        * 图真不可用 / 不完整           -> "我不知道"（没有 ninja、build.ninja 读不了、`-t deps`
+#                                            零行…）⇒ **保守**（src/ 下非文档文件全算输入）+ 打印它
+#                                            试过什么，宁可拦。
+#      为什么 unknown target 不能走保守那条：那会让"同一棵树带 Qt 建过一次、之后不带 Qt 跑"**永久**被挡住
+#      （src/gui/** 一改就判那个旧产物陈旧 ⇒ 整套用例一行都不跑），而票 13～20 天天要动 src/gui/**。
 #
 # 实测（本机 ninja 1.13.2，本仓库 build/）：
 #   * `ninja -C build -t inputs mmdm.exe` -> 563 个节点（.obj 274 / .cpp 266 / .lib 14 / .c 8），头 0 个；
@@ -138,6 +146,20 @@ def find_ninja():
         if resolved and os.path.isfile(resolved):
             return resolved, tried
     return None, tried
+
+
+# cmd.exe 的 AutoRun（本机注册了 `chcp 65001`）会在**任何** .cmd 的 stdout 前面塞一行
+# "Active code page: N"。真 ninja 是 .exe，不会被塞；测试替身（tests/fake_ninja_for_tests）是 .cmd，
+# 会被塞 —— 它会变成一个**假节点**（甚至把空图变成"非空图"），所以统一滤掉。
+NINJA_STDOUT_NOISE = ("Active code page:",)
+
+
+def ninja_stdout_lines(text):
+    """ninja 的 stdout -> 行（保留缩进；滤掉 cmd.exe AutoRun 的噪声行）。"""
+    for line in (text or "").splitlines():
+        stripped = line.strip()
+        if stripped and not stripped.startswith(NINJA_STDOUT_NOISE):
+            yield line
 
 
 def ninja_node_path(build_dir, name):
@@ -171,6 +193,7 @@ class BuildGraph(object):
         self._inputs = {}
         self._deps = None
         self._deps_note = None
+        self._targets = None
 
     def _run(self, args):
         """跑一次 ninja；返回 CompletedProcess 或 None（跑不动时把原因留在 self.tried）。"""
@@ -191,7 +214,7 @@ class BuildGraph(object):
 
     @staticmethod
     def _first_line(text):
-        for line in (text or "").splitlines():
+        for line in ninja_stdout_lines(text):
             if line.strip():
                 return line.strip()
         return ""
@@ -214,7 +237,7 @@ class BuildGraph(object):
     def _parse_deps(self, text):
         table = {}
         current = None
-        for line in text.splitlines():
+        for line in ninja_stdout_lines(text):
             if line.startswith("    "):
                 if current is not None:
                     table[current].add(ninja_node_path(self.build_dir, line.strip()))
@@ -222,6 +245,34 @@ class BuildGraph(object):
                 current = ninja_node_path(self.build_dir, line.split(":", 1)[0].strip())
                 table.setdefault(current, set())
         return table
+
+    def target_nodes(self):
+        """`-t targets all` 里的节点名（缓存）；拿不到就空集合（调用方按"不知道"处理）。
+
+        实测形态（ninja 1.13.2 + CMake）是每行 `<节点>: <rule>`，例如
+          `mmdm.exe: CXX_EXECUTABLE_LINKER__mmdm_Release`
+          `src/core/CMakeFiles/mmdm_core.dir/scene.cpp.obj: CXX_COMPILER__...`
+        """
+        if self._targets is None:
+            proc = self._run(["-t", "targets", "all"])
+            if proc is None or proc.returncode != 0:
+                self._targets = set()
+            else:
+                self._targets = {line.split(": ", 1)[0].strip()
+                                 for line in ninja_stdout_lines(proc.stdout) if line.strip()}
+        return self._targets
+
+    def mentions(self, name):
+        """图里有没有跟 name 对应的节点（兜"目标名不是 basename"：带目录前缀 / 不带扩展名 / `<stem>.dir`）。
+
+        只在 `-t inputs` 报 unknown target 时问一次：**盲区优先** —— 认不出名字不等于"它不属于这次配置"。
+        """
+        stem = os.path.splitext(name)[0].lower()
+        for node in self.target_nodes():
+            tail = node.replace("/", "\\").split("\\")[-1].strip().lower()
+            if tail in (name.lower(), stem) or tail == stem + ".dir":
+                return True
+        return False
 
     def inputs_for(self, target):
         """(status, {归一化路径}, 说明)；status ∈ {"ok", "unknown-target", "unavailable"}。
@@ -238,14 +289,27 @@ class BuildGraph(object):
                       "跑不动 ninja（%s）" % (self.tried[-1] if self.tried else "未知原因"))
         elif proc.returncode != 0:
             blob = (proc.stdout or "") + (proc.stderr or "")
-            if "unknown target" in blob:
-                result = ("unknown-target", set(), self._first_line(blob))
-            else:
+            if "unknown target" not in blob:
                 result = ("unavailable", set(),
                           "ninja rc=%d：%s" % (proc.returncode, self._first_line(blob)))
+            elif self.mentions(target):
+                # 兜一手"目标名不是 basename"（图里有同名节点，而 `-t inputs` 认不出这个名字）：
+                # 那不是"外来产物"而是"我没问到点上" ⇒ 退成保守（盲区优先）。
+                result = ("unavailable", set(),
+                          "ninja -t inputs 报 unknown target，但图里有同名节点（%s）⇒ 名字对不上，退成保守"
+                          % self._first_line(blob))
+            elif not self.target_nodes():
+                # "unknown target" 有两种含义，**必须分清**（票 22 第二种假红）：
+                #   图里**有别的**节点 ⇒ 这套配置只是不建这个 exe（这次 GUI 是 OFF）= **确定的事实** ⇒ foreign；
+                #   图里**一个节点都没有**（build.ninja 是空的 / 被改坏 / 压根没配过）= **我不知道** ⇒ 保守。
+                result = ("unavailable", set(),
+                          "ninja -t inputs 报 unknown target（%s），而且图里连一个节点都没有"
+                          "（build.ninja 是空的 / 被改坏了？）⇒ 退成保守" % self._first_line(blob))
+            else:
+                result = ("unknown-target", set(), self._first_line(blob))
         else:
             nodes = {ninja_node_path(self.build_dir, line.strip())
-                     for line in proc.stdout.splitlines() if line.strip()}
+                     for line in ninja_stdout_lines(proc.stdout) if line.strip()}
             objects = [node for node in nodes if node.lower().endswith((".obj", ".o"))]
             deps, deps_note = self.deps_map()
             for node in list(nodes):
@@ -308,20 +372,35 @@ def newest_file(paths):
     return newest_path, newest_mtime
 
 
+# 不属于**当前配置**的二进制要说的话（票 22 第二种假红：绝不静默忽略）。
+FOREIGN_WARNING = ("[WARN] %s **不是当前构建图的 target**（%s）：它多半是**另一次配置**（例如带 Qt 建过一次、"
+                   "这次 GUI 是 OFF）留下的产物，本次配置根本不会重建它 ⇒ **不参与陈旧判定**。"
+                   "要让它重新受守卫，就用同一套配置 build 一次；不再需要它就删掉。")
+
+
 def check_binary_staleness(binary, graph, src_dir, conservative_files):
-    """**一个**二进制旧不旧；返回记账 dict（mode 分开写 graph / conservative，别混成一句）。"""
+    """**一个**二进制旧不旧。mode **三态**，别把两种"不知道"混成一种（票 22 第二种假红）：
+
+      * "graph"        图里有它 ⇒ 照旧守卫：比**它自己的**输入；
+      * "foreign"      `-t inputs` 报 unknown target = **确定的事实**：它不属于这次配置
+                       （上次带 Qt 建过、这次 GUI 是 OFF）⇒ **不守卫**（否则 src/gui/** 一改就永久挡住），
+                       但调用方**必须**用 FOREIGN_WARNING 点名（不静默、不假装比过）；
+      * "conservative" 构建图**真不可用 / 不完整** = "我不知道" ⇒ 保守：src/ 下非文档文件全算输入。
+    """
     status, nodes, note = graph.inputs_for(os.path.basename(binary))
-    if status == "ok":
+    mode = {"ok": "graph", "unknown-target": "foreign"}.get(status, "conservative")
+    if mode == "graph":
         inputs = [path for path in nodes
                   if is_under(path, src_dir) and os.path.isfile(path) and not is_documentation(path)]
-        mode = "graph"
+    elif mode == "foreign":
+        inputs = []
     else:
-        inputs, mode = conservative_files, "conservative"
+        inputs = conservative_files
     newest, newest_mtime = newest_file(inputs)
     exe_mtime = os.path.getmtime(binary)
     return {"binary": binary, "mtime": exe_mtime, "mode": mode, "graph_status": status, "note": note,
             "inputs_under_src": len(inputs), "newest": newest, "newest_mtime": newest_mtime,
-            "stale": newest is not None and exe_mtime < newest_mtime}
+            "stale": mode != "foreign" and newest is not None and exe_mtime < newest_mtime}
 
 
 def is_documentation(path):
@@ -412,6 +491,11 @@ def check_stale_binary(mmdm, src_dir, build_dir=None, graph=None, binaries=None)
         "ninja_stamp_mtime": stamp_mtime,
         "exe_mtime": checks[0]["mtime"] if checks else None,
     }
+    # 不属于当前配置的二进制（"foreign"）：**不判**，但必须**看得见**（绝不静默忽略）。
+    foreign = [check for check in checks if check["mode"] == "foreign"]
+    guarded = [check for check in checks if check["mode"] != "foreign"]
+    detail["foreign"] = foreign
+    detail["warnings"] = [FOREIGN_WARNING % (check["binary"], check["note"]) for check in foreign]
     stale_checks = [check for check in checks if check["stale"]]
     if stale_checks:
         parts = []
@@ -428,7 +512,8 @@ def check_stale_binary(mmdm, src_dir, build_dir=None, graph=None, binaries=None)
         if any(check["mode"] == "conservative" for check in stale_checks):
             reason += "；构建图试过：" + " | ".join(list(graph.ninja_tried) + list(graph.tried))
         return True, reason, detail
-    oldest_binary_mtime = min((check["mtime"] for check in checks), default=None)
+    # 构建描述那条规则只跟**受守卫**的二进制比（foreign 的不是本次配置的产物）。
+    oldest_binary_mtime = min((check["mtime"] for check in guarded), default=None)
     if desc_path is not None:
         if stamp_mtime is None:
             if oldest_binary_mtime is not None and oldest_binary_mtime < desc_mtime:
@@ -441,16 +526,21 @@ def check_stale_binary(mmdm, src_dir, build_dir=None, graph=None, binaries=None)
                       "%s mtime=%s > %s mtime=%s"
                       % (desc_path, fmt_time(desc_mtime), stamp_path, fmt_time(stamp_mtime)))
             return True, reason, detail
-    modes = sorted({check["mode"] for check in checks})
-    if modes == ["graph"]:
+    modes = sorted({check["mode"] for check in guarded})
+    if not guarded:
+        how = "本次没有属于**当前配置**的被测二进制（见上面的 [WARN]：它们都不在这套构建图里）"
+    elif modes == ["graph"]:
         how = "构建图（ninja -t inputs + -t deps）"
     elif modes == ["conservative"]:
         how = "**构建图不可用 ⇒ 保守判定**（src/ 下非文档文件全部算作输入）"
     else:
-        how = "混合（部分二进制的构建图不可用 ⇒ 那部分保守）"
-    summary = "，".join("%s mtime=%s" % (os.path.basename(check["binary"]), fmt_time(check["mtime"]))
-                        for check in checks)
-    reason = ("每个被测二进制的构建输入都不比它新（%s；检查了 %s；只对 src/ 下的文件负责；"
+        how = "混合（每个二进制分别记 mode：graph / conservative；见上面）"
+    summary = "，".join(
+        "%s%s mtime=%s" % (os.path.basename(check["binary"]),
+                           "（foreign：不在这套构建图里，**未判**）" if check["mode"] == "foreign" else "",
+                           fmt_time(check["mtime"]))
+        for check in checks)
+    reason = ("每个**受守卫**的被测二进制的构建输入都不比它新（%s；检查了 %s；只对 src/ 下的文件负责；"
               "文档 *.md 不参与判定，构建描述已被 build.ninja 消费）：%s"
               % (how, "、".join(os.path.basename(check["binary"]) for check in checks), summary))
     if any(check["mode"] == "conservative" for check in checks):
@@ -501,6 +591,9 @@ def main(argv=None):
         # ---- 陈旧二进制守卫：直接跑本脚本也必须挡住"拿旧 exe 跑出假绿" ----
         stale, reason, detail = check_stale_binary(mmdm, os.path.join(ROOT, "src"),
                                                     os.path.join(ROOT, "build"))
+        # "不属于当前配置"的二进制必须**看得见**（票 22 第二种假红）：不判它，但绝不静默忽略。
+        for warning in detail.get("warnings", []):
+            print(warning, file=sys.stderr)
         if stale:
             if args.allow_stale_binary:
                 print("[WARN] 陈旧二进制：%s" % reason, file=sys.stderr)

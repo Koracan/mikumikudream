@@ -18,6 +18,7 @@
   * `-C <dir> -t inputs <target>`：图里有 ⇒ 逐行打印节点、rc=0；
     没有 ⇒ rc=1 + `ninja: error: unknown target '<t>'`（真 ninja 就是这两句）；
   * `-C <dir> -t deps`：逐行 `<out>: #deps N, deps mtime 1 (VALID)` + 缩进的依赖行；
+  * `-C <dir> -t targets all`：`<节点>: phony` —— 守卫拿它区分「图里有别的节点」与「图是空的」；
   * 图文件读不到 ⇒ rc=1 + `ninja: error: loading 'build.ninja': ...`（模拟"构建图不可用"）；
   * 别的用法 ⇒ rc=2 + usage（本守卫不该用到）。
 
@@ -48,7 +49,7 @@ def _load_graph():
 def main(argv):
     args = argv[1:]
     if len(args) < 4 or args[0] != "-C" or args[2] != "-t":
-        sys.stderr.write("fake-ninja: usage: fake_ninja.py -C <dir> -t <inputs|deps> [target]\n")
+        sys.stderr.write("fake-ninja: usage: fake_ninja.py -C <dir> -t <inputs|deps|targets> [target]\n")
         return 2
     tool = args[3]
     graph = _load_graph()
@@ -63,13 +64,27 @@ def main(argv):
         for node in targets[target]:
             sys.stdout.write(node + "\n")
         return 0
+    if tool == "targets":
+        # `-t targets all`：把图里出现过的**节点**都列出来（形态照真 ninja：`<节点>: <rule>`）。
+        # 守卫用它区分两种 "unknown target"：图里有别的节点（= 这次配置不建这个 exe ⇒ foreign）
+        # vs 图里一个节点都没有（= build.ninja 是空的 / 被改坏 ⇒ 保守）。
+        nodes = []
+        for target, deps in sorted(targets.items()):
+            nodes.append(target)
+            nodes.extend(deps)
+        for output, deps in sorted((graph.get("deps") or {}).items()):
+            nodes.append(output)
+            nodes.extend(deps)
+        for node in sorted(set(nodes)):
+            sys.stdout.write("%s: phony\n" % node)
+        return 0
     if tool == "deps":
         for output, deps in sorted((graph.get("deps") or {}).items()):
             sys.stdout.write("%s: #deps %d, deps mtime 1 (VALID)\n" % (output, len(deps)))
             for dep in deps:
                 sys.stdout.write("    %s\n" % dep)
         return 0
-    sys.stderr.write("fake-ninja: unknown tool %r（只实现 inputs / deps）\n" % tool)
+    sys.stderr.write("fake-ninja: unknown tool %r（只实现 inputs / deps / targets）\n" % tool)
     return 2
 
 
