@@ -18,6 +18,7 @@
 #include "io/json_writer.h"
 #include "operators/registry.h"
 #include "report/compose.h"
+#include "report/flag_scope.h"
 #include "report/h1.h"
 #include "report/h2.h"
 #include "report/manifest.h"
@@ -257,61 +258,69 @@ Operator make_report_operator() {
     op.name = "report";
     op.summary = "summarize / verify / write a manifest.json (determinism and traceability for a bake)";
     op.params = {
-        {"manifest", false, true, "print a human-readable summary of this manifest.json"},
+        {"manifest", false, true, "print a human-readable summary of this manifest.json (this mode honors nothing else but --format; any other flag is rejected with rc=2 instead of being silently ignored)"},
         {"verify", false, true,
-         "re-hash every input/output of this manifest.json; any mismatch -> non-zero exit code"},
+         "re-hash every input/output of this manifest.json; any mismatch -> non-zero exit code (this mode honors nothing else but --format; any other flag is rejected with rc=2 instead of being silently ignored)"},
         {"compose", false, true,
          "compose one manifest.json covering the whole pipeline out of the manifests written by the upstream "
          "operators (--from <a.json[,b.json...]>); entry paths are rewritten relative to the new manifest's own "
-         "directory and every entry is re-hashed"},
-        {"from", false, true, "comma-separated upstream manifest.json files (or directories holding manifest.json)"},
+         "directory and every entry is re-hashed (honors --from/--inputs/--outputs/--operators/--stamp/--format; any other flag is rejected with rc=2 instead of being silently ignored)"},
+        {"from", false, true, "comma-separated upstream manifest.json files (or directories holding manifest.json); only honored by --compose <out.json>"},
         {"artifacts", false, true,
          "recompute the H1 stability statistics and verdict from the products this manifest.json points at "
-         "(PMX + baked VMD), and report the H2 status; a directory is taken as <dir>/manifest.json"},
-        {"output", false, true, "write the machine-readable report (H1 + H2) to this file"},
+         "(PMX + baked VMD), and report the H2 status; a directory is taken as <dir>/manifest.json. This is the ONLY entry point that computes H1, and the only one that honors --model/--samples/--output/--h2/--require-h2/--start/--end/the H1 thresholds/--h1-mode: with any other entry point those flags are rejected with rc=2 instead of being silently ignored"},
+        {"output", false, true, "write the machine-readable report (H1 + H2) to this file; only honored by --artifacts <manifest.json>"},
         {"h2", false, true,
-         "path of the ticket 09 result file (default: h2.json next to the manifest, then the cwd). Missing or "
+         "only honored by --artifacts <manifest.json>: path of the ticket 09 result file (default: h2.json next to the manifest, then the cwd). Missing or "
          "empty -> the report must say NOT_EXECUTED / not executed, never pass"},
         {"require-h2", false, true,
-         "1 = also fail the exit code when H2 is FAIL or NOT_EXECUTED (default 0: the exit code follows H1 only, "
+         "only honored by --artifacts <manifest.json>: 1 = also fail the exit code when H2 is FAIL or NOT_EXECUTED (default 0: the exit code follows H1 only, "
          "which is ADR-0001's 'H1 hard, H2 lenient'). NOT_EXECUTED counts as a failure too: 'never ran' is the state "
          "most easily mistaken for 'no problem'. The value is recorded in the report JSON as require_h2"},
         {"samples", false, true,
-         "use this dump_bones JSONL (per-frame world matrices) instead of replaying the baked VMD"},
-        {"model", false, true, "override the PMX the artifacts manifest points at"},
-        {"velocity-limit", false, true, "H1 threshold: max speed in mmd units/s (default: |gravity|, i.e. one second of free fall)"},
-        {"converge-limit", false, true, "H1 threshold: max speed in the last 25% of the frames (default 0.5)"},
-        {"displacement-limit", false, true, "H1 threshold: max displacement from the first frame (default 4 x model extent + 1)"},
-        {"penetration-limit", false, true, "H1 threshold: deepest penetration in mmd units (default 1)"},
-        {"penetration-tolerance", false, true, "H1 threshold: depth that counts as penetrating at all (default 0.05)"},
-        {"persistent-frames", false, true, "H1 threshold: longest allowed run of penetrating frames (default 10)"},
+         "only honored by --artifacts <manifest.json>: use this dump_bones JSONL (per-frame world matrices) instead of replaying the baked VMD"},
+        {"model", false, true, "only honored by --artifacts <manifest.json>: override the PMX the artifacts manifest points at"},
+        {"velocity-limit", false, true, "only honored by --artifacts <manifest.json>: H1 threshold: max speed in mmd units/s (default: |gravity|, i.e. one second of free fall)"},
+        {"converge-limit", false, true, "only honored by --artifacts <manifest.json>: H1 threshold: max speed in the last 25% of the frames (default 0.5)"},
+        {"displacement-limit", false, true, "only honored by --artifacts <manifest.json>: H1 threshold: max displacement from the first frame (default 4 x model extent + 1)"},
+        {"penetration-limit", false, true, "only honored by --artifacts <manifest.json>: H1 threshold: deepest penetration in mmd units (default 1)"},
+        {"penetration-tolerance", false, true, "only honored by --artifacts <manifest.json>: H1 threshold: depth that counts as penetrating at all (default 0.05)"},
+        {"persistent-frames", false, true, "only honored by --artifacts <manifest.json>: H1 threshold: longest allowed run of penetrating frames (default 10)"},
         {"absolute-speed", false, true,
-         "1 = judge the tail convergence on absolute speed instead of speed relative to the root bone (default 0)"},
+         "only honored by --artifacts <manifest.json>: 1 = judge the tail convergence on absolute speed instead of speed relative to the root bone (default 0)"},
         {"h1-mode", false, true,
-         "applicability domain of the H1 judgement: 'stability' (default) judges all seven criteria; 'replay' is for "
+         "only honored by --artifacts <manifest.json> (it needs the H1 computation to exist at all): applicability domain of the H1 judgement: 'stability' (default) judges all seven criteria; 'replay' is for "
          "animation replays, where 'final_velocity_converged' and 'penetration_not_persistent' are physics-stability "
          "criteria that by definition cannot hold, so they are listed as NOT_APPLICABLE (never PASS) and do not decide "
          "the verdict. Thresholds are identical in both modes"},
         {"write-manifest", false, true,
-         "write a manifest.json describing --inputs/--outputs (CLI front end for report/manifest.h; "
+         "write a manifest.json describing --inputs/--outputs (CLI front end for report/manifest.h; honors --inputs/--outputs/--profile/--profile-name/--profile-version/--substeps/--gravity/--fps/--start/--end/--operators/--stamp/--format, and rejects any other flag with rc=2 instead of silently ignoring it; "
          "tickets 06/07 call the C++ API directly)"},
-        {"format", false, true, "text (default) or json"},
-        {"inputs", false, true, "role=path[,role=path...] input artifacts to record"},
-        {"outputs", false, true, "role=path[,role=path...] output artifacts to record"},
-        {"profile", false, true, "physics profile file; its sha256 goes into the manifest (required by --write-manifest)"},
-        {"profile-name", false, true, "profile name (default: the profile file name without extension)"},
-        {"profile-version", false, true, "profile version, integer >= 1 (default 1)"},
-        {"substeps", false, true, "physics substeps per frame (default 1)"},
-        {"gravity", false, true, "gravity vector x,y,z (default 0,-98,0)"},
-        {"fps", false, true, "timeline fps (default 30)"},
-        {"start", false, true, "first frame (default 0)"},
-        {"end", false, true, "last frame, inclusive (required by --write-manifest)"},
-        {"operators", false, true, "comma-separated operator names to record in the manifest"},
+        {"format", false, true, "text (default) or json; honored by every entry point"},
+        {"inputs", false, true, "only honored by --compose / --write-manifest: role=path[,role=path...] input artifacts to record"},
+        {"outputs", false, true, "only honored by --compose / --write-manifest: role=path[,role=path...] output artifacts to record"},
+        {"profile", false, true, "only honored by --write-manifest: physics profile file; its sha256 goes into the manifest (required by --write-manifest)"},
+        {"profile-name", false, true, "only honored by --write-manifest: profile name (default: the profile file name without extension)"},
+        {"profile-version", false, true, "only honored by --write-manifest: profile version, integer >= 1 (default 1)"},
+        {"substeps", false, true, "only honored by --write-manifest: physics substeps per frame (default 1)"},
+        {"gravity", false, true, "only honored by --write-manifest: gravity vector x,y,z (default 0,-98,0)"},
+        {"fps", false, true, "only honored by --write-manifest: timeline fps (default 30)"},
+        {"start", false, true, "first frame (default 0); honored by --artifacts (H1 frame range) and --write-manifest (timeline)"},
+        {"end", false, true, "last frame, inclusive (required by --write-manifest); honored by --artifacts (H1 frame range) and --write-manifest (timeline)"},
+        {"operators", false, true, "only honored by --compose / --write-manifest: comma-separated operator names to record in the manifest"},
         {"stamp", false, true,
-         "1 = also write generated_at_utc (human-facing; never part of determinism checks), 0 = default"},
+         "only honored by --compose / --artifacts / --write-manifest: 1 = also write generated_at_utc (human-facing; never part of determinism checks), 0 = default"},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
+
+        // 票 23：同一个 flag 适用域守卫在算子内部也跑一遍。CLI 走 main.cpp 的检查拿到 **rc=2**；
+        // 这里覆盖 Python 的 execute_operator 与任何直接调用 C++ 的路径（那边拿到 ok=false）。
+        // 两边调的是同一个函数（report/flag_scope.cpp），不存在两份会漂的清单。
+        if (const std::string problem = report_flag_scope_error(params); !problem.empty()) {
+            push_fail(result, false, problem);
+            return result;
+        }
 
         const auto get = [&params](const char* key) -> std::string {
             const auto it = params.find(key);
