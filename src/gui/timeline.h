@@ -29,6 +29,7 @@
 
 #include "core/scene.h"
 #include "eval/skeleton_evaluator.h"
+#include "gui/edit_seam.h"        // 票 36：载体自检的结论（CarrierVerdict）只有一份定义（缝那边）
 #include "gui/session_camera.h"   // 票 34：会话相机（视口与拾取共用的那一台）的唯一实现
 
 #include <cstddef>
@@ -191,6 +192,14 @@ struct TimelineRun {
     bool edit_unchanged = false;
     long long edit_records_before = 0;
     long long edit_records_after = 0;
+    // ★ 票 36（i）：装载时那次**载体自检**的结论（与会话里 carrier() 是同一份）★
+    // 它回答的是"这份动作能不能逐字节复现"；装载时算一次，写回路径照念（不可复现 ⇒ 响亮地点名，
+    // 但**不拒绝保存** —— 理由在 docs/build/qt-gui.md §19.2）。
+    CarrierVerdict carrier;
+    // ★ 票 36（ii）：跑完之后会话的**活**末帧（Scene::timeline.end）★
+    // end_frame 仍然是**装载记录**（"装载时读到多少"）。编辑之后两者会不同：
+    // 播放/擦洗/越界判据跟的是 **live_end_frame**，end_frame 只作诊断（docs §19.3）。
+    int live_end_frame = 0;
     std::vector<TimelineFrameSample> samples;  // 每个请求一条（播放会展开成逐帧）
     // 每一帧**最后一次**看到的那份指纹（键 = 帧号）：三条路径比较的就是它。
     std::map<int, TimelineFrameFingerprints> frames;
@@ -303,6 +312,13 @@ public:
     // 当成"编辑后的样子"（缓存只是加速器 ⇒ 清掉只影响速度，不影响任何字节）。
     MotionRange refresh_after_edit();
 
+    // ★ 票 36（ii）：删掉"末帧上的全部骨键"★ —— 这是**一个真实动作**（用户也能这么做），
+    // 走的是唯一的写回缝（gui/edit_seam.h 的 apply_edit_request），然后重算派生量（refresh_after_edit）。
+    // 它存在的理由：它是"**活**范围真的比装载记录小"那个场景的构造器 —— 票 36 的 (ii) 要证明
+    // "播放按活范围停"，就必须先造出这种场景（装载记录 meta().end_frame **不动**，这正是诊断价值）。
+    // 测试注入 $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 只是把它自动化（注入的 WARN 由本函数打）。
+    MotionRange shrink_last_frame_keys(std::vector<std::string> *deleted_bones, std::string *problem);
+
     // 活的动作末帧 / 时间轴末帧（**现读**，不是会话里存的第二份）。
     // meta().end_frame 是**装载时**那个记录（"读到的是多少"），两者在编辑之后会不同 —— 都要能看见。
     FrameIndex motion_end() const {
@@ -310,7 +326,18 @@ public:
     }
     FrameIndex timeline_end() const { return scene_.timeline.end; }
 
+    // ★ 票 36（i）：装载时那次**载体自检**的结论（会话自己存着；写在 timeline.cpp 的 open 里）★
+    //
+    // 判据与 CLI 的 execute 同一份实现（eval/vmd_draft.h 的 reproduce_motion）："把刚读进来的内部动作
+    // 重新编码，与源文件的原始字节逐字节比"。**结论留在会话里**是票面的要求之一：
+    //   * --timeline-dump 的 JSON 里有它（carrier 那个对象）；
+    //   * 写回路径（gui/edit_seam.h）拿到同一份结论 ⇒ 不可复现时**响亮地点名**（不许静默），
+    //     但**不拒绝保存**（与 CLI 那条拒绝**有意**不同，理由写在 docs/build/qt-gui.md §19.2）。
+    const CarrierVerdict &carrier() const { return carrier_; }
+
 private:
+    // 票 36（ii）注入那一行的点名文本（唯一一份；log_ 与 meta_.log 都打它）。
+    std::string shrink_line(FrameIndex last, int removed, int refused, const MotionRange &range);
     // 把物理世界弄到 target：往前往后两条路（往回就是 ADR-0009 的「重建 + 连续跑」）。
     // 返回 false + last_error_ = 出不来（例如 target < 起始帧）。
     bool seek_world(FrameIndex target, TimelineFrameSample *sample);
@@ -325,6 +352,9 @@ private:
     TimelineRun meta_;
     Scene scene_;
     std::string camera_source_;      // 票 34：相机轨的来源名（"" = 没有相机轨）；见 camera_source()
+    // ★ 票 36（i）：装载时那次载体自检的结论（源动作的原始字节 vs 内部表示重编码出来的字节）★
+    // 它是**源文件**的性质，与用户后来编辑了什么无关 ⇒ 装载时算一次、留在会话里（carrier()）。
+    CarrierVerdict carrier_;
     std::unique_ptr<PhysicsStepper> owned_stepper_;
     BulletPhysicsStepper *bullet_ = nullptr;    // 只有 profile != none 时非空（world-rewound 的见证）
     std::unique_ptr<SkeletonEvaluator> evaluator_;

@@ -676,6 +676,20 @@ MMD 的时间基就是**整数帧 + 30fps**（`core/scene.h` 的 `kTimelineFPS`�
 * `--timeline-play` 的**第一帧**也走 `go_to(first)`（不是「从当前帧继续」）：一次运行 = 一串独立的
   请求，这与控件的「播放」语义一致（滑块拖到哪里就从那里开始）。
 * 结束帧越界/坏语法一律**点名**：越界擦洗 rc=1、坏参数 rc=2、播放越过末帧 rc=1（不许回绕、不许夹取）。
+  ★ **票 36 显式更新（取代）**：上面这句里的「末帧」原来指**装载记录**
+  （`TimelineRun::end_frame` = 会话装载时读到的那个 --end 值），从票 36 起指**活**范围
+  （`Scene::timeline.end`）；装载记录只作**诊断**（`--timeline-dump` 的 `end_frame`、
+  控件报告的 `load_end`、点名文本里那句话）。**谁取代谁**：票 15 锁的「按装载记录停 / 按装载记录判越界」
+  由票 36 的「按活范围停 / 按活范围判越界」取代（`TimelineSession::advance()`、
+  `TimelineSession::go_to()` 的上界、`TimelinePanel::tick()` 的末尾、
+  `TimelinePanel::sync_range_from_session()`）。
+  **为什么**：票 33 让活范围在编辑之后**真的会变**（删掉末帧的键 ⇒ 它变小；在更后面打键 ⇒ 它变大），
+  而装载记录是「装载时读到多少」的历史值；按历史值停会让用户播到**已经没有键的帧**上（票面点名的那个错），
+  按历史值判越界则会让会话拒绝显示它**自己**认为在范围内的帧。
+  详细记录与原始输出：§19.3（本文件）与 `.scratch/gui-motion-editing/issues/15-timeline-and-scrubbing.md`
+  的「★ 票 36 的更新：这条边界语义被**显式取代**」那一节。
+  ★ 票 15 的**其余**语义一个字都没改：不静默夹取、不回绕、起始帧内不推进物理、同一帧三条路逐位相同、
+  坏语法 rc=2（`tests/test_15_timeline.py` 的断言原样绿）。★
 
 ### 14.10 测试注入总表（**所有** MMDM_* 注入都在这一张表里）
 
@@ -692,6 +706,7 @@ MMD 的时间基就是**整数帧 + 30fps**（`core/scene.h` 的 `kTimelineFPS`�
 | `MMDM_TIMELINE_CACHE_CORRUPT=off-by-one` | 帧缓存的**查询**键 = 帧号 - 1 ⇒ 命中时交回**前一帧**的数据（「缓存不是加速器」） | 空 = 正常缓存（查询键 = 帧号） | `tests/test_15_timeline.py` 的 `CacheCorruptionProofTest`（rc=1 + 点名 + 第 1 帧指纹 == 第 0 帧指纹） |
 | `MMDM_TIMELINE_TIME_BASE=float-fps` | 帧号 -> 时刻改成「每帧 += 1/fps」的**浮点累加**（从第 6 帧起漂移） | 空 = 有理数一次除法（`frame_time()`） | 同文件的 `TimeBaseTest` |
 | `MMDM_TIMELINE_WRITE_EDIT=<帧>` | 擦洗到那一帧时往动作里**写一个键**（票面第 5 条禁止的事） | 空 = 一次都不写（`edit_unchanged=true`、编辑记录 0） | 同文件的 `EditDataTest`（rc=1 + 点名 + 记录 +1） |
+| `MMDM_TIMELINE_SHRINK_LAST_FRAME=1` | 装载的**最后一步**删掉末帧上的全部骨键（走唯一的写回缝 `gui/edit_seam.h` + 重算派生量）⇒ 造出「**活**范围 < 装载记录」这个场景（票 36 的 (ii) 要它） | 空 = 一个字节都不动（装载只读） | `tests/test_36_session_honesty.py` 的 `LiveEndBoundaryTest`（活范围 518 -> 515、装载记录不动、播放/擦洗按 515 停或判越界） |
 | `MMDM_VIEWPORT_CORRUPT_VERTEX=<实例号>:<顶点号>:<dx>,<dy>,<dz>`（**票 14**） | 把那个**蒙皮**顶点挪一下（证明视口用的就是求值器那份几何） | 空 = 不注入 | `tests/test_14_viewport.py`（见 §13.5/§13.6） |
 
 三个时间轴注入的「响亮」原始输出（各自跑一次，只摘那行 `[WARN]`）：
@@ -1579,3 +1594,207 @@ Vec3 rest_local_translation(const DeformSkeleton &skeleton, BoneIndex index) {
 6. 票 16 的第 2 条缺口（**拾取用默认相机**）由票 34 处理：会话装配、拾取与 `hit:` 都走同一台会话相机，但"消费动作里的相机轨"的完整证据在票 34 的地盘上。
 7. `--gizmo-window` 只接**鼠标** op（pick/select/hit/drag/grab）；数据路径的 op（scrub/setkey/delkey/keypose）在它和 `--gizmo-probe` 下都被点名拒绝（rc=2，与 `tests/test_33_write_back.py` 钉的那个码一致）。
 8. **付与（append）骨的拖拽换算没有被证**：`rest_local_translation()` 只对"解算平移 = 静置局部 + 键的位移"成立；带付与/IK 的骨那一份可能还含别的贡献（本票没测，登记在此）。
+
+## 19. 会话的诚实：装载时的载体自检 + 播放范围跟随**活**范围（票 36）
+
+票 33 之后，GUI 会自己把编辑后的动作编成字节（§17.2）。票 36 补的是同一件事的**另一半**：
+会话不能对下面两件事保持沉默 ——
+
+1. **(i) 它装载的动作能不能逐字节复现**。只有 CLI 的 `motion_set_key` 有载体自检（票 32）；
+   GUI 缝遇到「内部表示装不下这份动作」的输入时，会**静默**产出一份与源文件不同的字节 ——
+   用户会拿到一份**他自己没碰过的字节被改掉**的文件。
+2. **(ii) 编辑让动作变短之后，播放范围必须跟着变**。票 33 让 `Scene::timeline.end` 活了，
+   但播放仍按**装载记录**（`TimelineRun::end_frame`）停 —— 删掉末帧的键之后，
+   播放会跑到**已经没有键的帧**上（用户可见的错）。
+
+### 19.1 一句话
+
+* (i)：**装载时**用与 CLI 同一份实现跑一次载体自检（`eval/vmd_draft.h` 的 `reproduce_motion`），
+  结论（`CarrierVerdict`）留在会话里、在 `--timeline-dump` 的 JSON 的 `carrier` 对象里可见；
+  **写回路径撞上「不可复现」时响亮地点名首差偏移 + 两个长度**（照 CLI `motion_edit.source_not_reproducible`
+  那句话的形状），**但照样保存**（与 CLI 的 `execute` **有意**不同 —— 理由见 §19.2 末尾）。
+* (ii)：数据路径与控件路径的**末帧**都改成 `Scene::timeline.end`（**活**范围）；
+  装载记录 `end_frame` 只作**诊断**（`--timeline-dump` 的 `end_frame`、控件报告的 `load_end`、
+  点名文本里的那句话）。这条**显式取代**票 15 锁过的一条边界语义（见 §19.3 与票 15 票面的更新段）。
+
+### 19.2 (i) 载体自检：判据、谁算、结论放在哪
+
+**判据（唯一一份实现）**：`eval/vmd_draft.h` 的 `reproduce_motion(model, camera_motion, source_bytes,
+UnkeyedPlacement::Anchored)` —— 「把刚读进来的内部动作重新编码，与源文件的**原始字节**逐字节比」。
+它与 CLI 的 `execute` 用的是**同一个函数、同一个枚举值**（`Anchored`），所以「两句判据」不存在第二条实现。
+
+**谁算、什么时候算**：`TimelineSession::open()` 装载动作的那一段（`src/gui/timeline.cpp`）。
+读源文件的原始字节走 `io::read_binary_file`（`io/nanoem_support.h`），**只读**。
+为什么放在装载时：这是**源文件**的性质（「内部表示装不装得下这份动作」），与用户后来编辑了什么无关；
+装载时算一次，之后写回时**照着念**（不然每次写回都要重读一遍盘上的文件）。
+
+**结论是什么**（`gui/edit_seam.h` 的 `CarrierVerdict`，会话用 `carrier()` 交出来）：
+
+| 字段 | 含义 |
+|---|---|
+| `checked` | 装载时真的跑过（没有动作文件 / 读不到源字节 ⇒ false，「没有结论」≠「通过了」） |
+| `ok` | 重编码本身成功（false 时 `error` 点名） |
+| `matches_source` | 重编码的字节 == 源文件字节 |
+| `not_reproducible()` | `checked && ok && !matches_source` |
+| `reencoded_bytes` / `source_bytes` / `first_difference` | 两个长度 + 首差偏移（「响亮」要的三个数字） |
+
+**写回路径不许静默**（`gui/edit_seam.h` 的第四个参数 + `EditOutcome`）：
+
+* `apply_edit_request(scene, request, selection, carrier)` —— 宿主（会话）把同一份 `CarrierVerdict` 交给缝；
+  `gizmo_session.cpp` 的三个入口都传 `&timeline_.carrier()`。
+* 不可复现时：把那句点名放进 `outcome.log`（`[WARN]` 级别，人看的控制台上就有），
+  并把原文填进 `outcome.carrier_problem`、`carrier_not_reproducible=true`（结果 JSON 里也有）；
+  **不动** `ok` / `status` / 产品字节 —— **保存照旧**。
+* 可复现时：`[INFO] motion_edit.carrier: re_encoded=N bytes source=M bytes identical=true (...)`。
+  （「可复现也要有那句话」是一条独立的判据：不然「喊了没有」就无从判起。）
+
+**为什么与 CLI 不同（这条口径差异是**有意**的）**：CLI 的 `motion_set_key` 在不可复现时**拒绝**
+（「不许在用户背后改字节」，ADR-0010 的零开销导出面 + ADR-0011 的逐字节纪律）。GUI **不拒绝保存**：
+
+* 在 GUI 里，用户刚做完的活就在**这一次写回**的产物里；拒绝保存 = 把这份活弄没。
+  「几个字节变了、而且**说清楚了哪几个字节、为什么**」比「你的活没了」轻；
+* 那条硬纪律（「一个字节都不许在背后改」）在 GUI 里的落点因此从**拒绝**移到**点名 + 记账**：
+  点名是那句 CLI 形状的话，记账是结果 JSON 的三个数字与 `--timeline-dump` 的 `carrier` 对象；
+* 反过来说：**任何**把这条点名去掉、或把它降级成「拒绝保存」的改动，都会让
+  `tests/test_36_session_honesty.py` 的 `CarrierSelfCheckTest` 红（§19.6 的 A1/A2/A3）。
+
+实测（本机，真实 MMD 产物 `collect2/cam-authored.vmd`：只有相机/灯光/自阴影段，
+内部动作没有后两个通道）：
+
+```
+[WARN] motion_edit.source_not_reproducible: re-encoding the source motion WITHOUT any edit gives 379 bytes against the source file's 416, and the first difference is at byte 367. The GUI does NOT refuse the save, and that is a DELIBERATE difference from the CLI's motion_set_key (which refuses the same file with the same judgement): in a GUI, losing the work you just did is worse than bytes changing WITH the reason named out loud. So the file this session writes is NOT byte-identical to the source in the sections the internal motion cannot carry. Typical causes: a light or self shadow section (the internal motion has no channel for them), an IK section whose 'visible' byte is not 0/1, or a file whose record order the internal representation cannot carry (vmd.file_order_unavailable). collapse and motion_set_key refuse the same files with the same judgement
+```
+
+（三个数字与票 32 的实测表**同一个常数**：`tests/test_36_session_honesty.py` 里**再钉一次**，
+所以它不是「实现自己印的数字」。可复现那一侧：`tok.vmd` ⇒
+`re_encoded=228034 bytes source=228034 bytes identical=true`。）
+
+### 19.3 (ii) 末帧 = **活**范围：谁取代谁、为什么（票 15 的记录更新）
+
+**票 15 锁过的语义**（原文留在 `.scratch/gui-motion-editing/issues/15-timeline-and-scrubbing.md`
+与 §14.9）：「播放/擦洗的末帧 = 会话装载时那个范围（`TimelineRun::end_frame`，来自 `--end`）」，
+越界擦洗 rc=1、播放越过末帧 rc=1、不许回绕、不许静默夹取。
+
+**取代它的那条**：末帧 = `Scene::timeline.end`（**活**范围），装载记录只作诊断。落点四处：
+
+| 落点 | 票 15 的语义（旧） | 票 36（新） |
+|---|---|---|
+| `TimelineSession::advance()` 的上界 | `meta_.end_frame` | `scene_.timeline.end`（点名里两个末帧都打） |
+| `TimelineSession::go_to()` 的范围守卫 | `meta_.end_frame` | `scene_.timeline.end`（同上） |
+| `TimelinePanel::tick()` 的末帧 | attach 时抄下来的 `end_`（= 装载记录） | 现读 `session_->timeline_end()` |
+| `TimelinePanel` 的可见范围 | `attach_session(..., end_frame, ...)` 那一格 | `sync_range_from_session()` 每次 `refresh()` 现读活范围；`end_frame` 参数只落到 `load_end_frame_`（诊断） |
+
+**为什么**：票 33 让活范围在编辑之后**真的会变**（删掉末帧的键 ⇒ 变小；在更后面打键 ⇒ 变大）。
+装载记录是「装载时读到多少」的**历史值**：
+
+* 按历史值**停**：删掉末帧的键之后，用户会播到**已经没有键的帧**上（票面点名的那个错）；
+* 按历史值**判越界**：活范围变大之后（在更后面打了键），会话会拒绝显示它**自己**认为在范围内的帧
+  —— 同一条纪律的两半必须用同一个定义。
+
+**没有变的**（`tests/test_15_timeline.py` 的断言原样绿）：不静默夹取（越界擦洗 rc=1，点名的形状没变）、
+不回绕、起始帧内不推进物理、同一帧三条路逐位相同、坏语法 rc=2、探针每一步的 report 字段名与顺序
+（票 36 只在**末尾**追加了一个 `load_end=`）。
+
+**没有编辑时两条路给出同一批数字**（这是「旧语义在它自己的定义域里一个字没变」的证明）：
+`--timeline-dump` 的 `end_frame == live_end_frame`，控件的 `end == load_end`。
+
+### 19.4 命令与 JSON 字段（`--timeline-dump` 的 `mmdm_gui.timeline.dump/1`）
+
+新增/变化的字段（schema 名字没变；只追加）：
+
+```json
+"end_frame": 518,              // **装载记录**（「装载时读到多少」）—— 诊断
+"live_end_frame": 515,         // **活**末帧（Scene::timeline.end）—— 播放/擦洗/越界的判据
+"carrier": {                   // 装载时那次载体自检（票 36 的 (i)）
+  "checked": true, "ok": true, "matches_source": false, "not_reproducible": true,
+  "reencoded_bytes": 379, "source_bytes": 416, "first_difference": 367,
+  "error": "", "problem": "motion_edit.source_not_reproducible: ..."   // 与日志里那行同字
+}
+```
+
+`--gizmo-dump` 的结果里，每一次写回的 `edit` 对象新增
+`carrier_checked` / `carrier_not_reproducible` / `carrier_problem`（「缝照念了那句话」的字据）。
+
+### 19.5 测试钉什么（`tests/test_36_session_honesty.py`，8 个用例）
+
+| 用例 | 钉什么 |
+|---|---|
+| `CarrierSelfCheckTest.test_reproducible_source_says_identical` | 正控：`tok.vmd` ⇒ `matches_source=true`、长度 == 盘上文件的长度、日志里有 `motion_edit.carrier` 那句 INFO、**没有**不可复现那句 |
+| `...test_not_reproducible_source_is_named_with_offset_and_both_lengths` | 反例：`cam-authored.vmd` ⇒ `not_reproducible=true`、367/379/416 三个数字都在（与票 32 的实测表一致）、`source_bytes` == `os.path.getsize()`、装载日志里有那条 `[WARN] motion_edit.source_not_reproducible` |
+| `...test_write_back_names_it_loudly_and_still_saves` | ★ 核心 ★：同一次编辑（`setkey`）⇒ `rc=0`、`status=ok`、`wrote_edit=true`、`product_bytes>0`（**没拒绝保存**）、`carrier_not_reproducible=true`、点名里有三个数字与 `does NOT refuse`、**控制台上**也有那句话 |
+| `...test_reproducible_write_back_is_not_noisy` | 正控：可复现的动作写回时**不许**喊「不可复现」（不然这条守卫就成了噪声） |
+| `LiveEndBoundaryTest.test_play_refused_only_outside_the_live_end` | 数据路径：注入把活范围缩到 515 ⇒ 播到 516 必须 rc=1 + 点名里 `end=515` 与「装载记录是 518」；`edit_records_after == 2`（注入**真的走了写回缝**）；不注入时同一段是绿的 |
+| `...test_scrub_refused_only_outside_the_live_end` | 擦洗那一半：注入之后擦到 516 rc=1 + `[start, end] = [0, 515]` + 装载记录仍在点名里 |
+| `...test_probe_play_stops_at_the_live_end` | ★ 控件 ★：每一项 report 里 `end=515` / `load_end=518`、帧号**绝不超过** 515、到达 515 后**必须暂停**且不再推进 |
+| `...test_probe_without_the_injection_keeps_the_record_end` | 正控：没有编辑时 `end == load_end == 518`，播放照样能到 516（旧语义在「没有编辑」这一侧没变） |
+
+### 19.6 反证（源码级 6 条，先红 -> 还原 + 重建 -> 绿；原始输出见 `build/logs/t36-counterproofs.txt`）
+
+| # | 把源码打到错的那一侧 | 跑哪条用例 | 实测 |
+|---|---|---|---|
+| A1 | 缝**静默**（不写日志、不填 `carrier_problem`） | `...test_write_back_names_it_loudly_and_still_saves` | rc=1 `AssertionError: 'motion_edit.source_not_reproducible' not found in ''` |
+| A2 | 缝**拒绝保存**（跟 CLI 一样） | 同上 | rc=1 `1 != 0 : GUI **不**拒绝保存（与 CLI 的 execute 有意不同）` |
+| A3 | 装载时**不给结论**（`carrier_.checked = false`） | `...test_not_reproducible_source_is_named_...` | rc=1 `False is not true : 装载时没有跑载体自检：{'checked': False, ...}` |
+| B1 | 控件按**装载记录**停（`tick()` 的末帧换回 `load_end_frame_`） | `...test_probe_play_stops_at_the_live_end` | rc=1 `'1' != '0' : 播放到活范围的末帧必须暂停`（而且**永远不暂停**：帧被夹在 515、`playing` 一直是 1） |
+| B2 | `advance()` 的上界换回 `meta_.end_frame` | `...test_play_refused_only_outside_the_live_end` | rc=1 `'播放越过了最后一帧' not found`（516 被放行） |
+| B3 | `go_to()` 的上界换回 `meta_.end_frame` | `...test_scrub_refused_only_outside_the_live_end` | rc=1 `0 != 1 : 注入让活范围缩到 515，擦洗到 516 必须点名` |
+
+六条都是「当次构建的二进制」跑的（每条之前 `cmd /c tools\build.bat` 重建、之后还原再重建）。
+
+### 19.7 记账 / 范围外（没做成什么）
+
+* **没有**给 GUI 加「导出前再自检一次」的额外关卡：判据与结论都是**源文件**的性质，装载时算一次就够；
+  真正逐字节的复现要等「把产物写回盘」的导出路径（本仓 GUI 目前不写文件，产物字节只在会话/测试里对账）。
+* **没有**做「不可复现时把差异**修掉**」（那是改用户数据）；点名 + 如实写出是这一格的边界。
+* **没有**给 `CarrierVerdict` 的 `ok == false`（重编码本身失败）造真实反例：本机两份真值都能编码，
+  那条路只有「点名 + 声明没有结论」（用例里没有假装覆盖它）。
+* **没有**改票 18 的三条诚实不变量（`uploads()` 账本、结果 JSON 里的 `edit_request`、
+  「要画的字节 != 上一次上传的那批」那条点名）—— 它们仍然由 `tests/test_18_keyframing_loop.py` 钉着。
+* **没有**碰 `src/eval/**`：自检用的是 CLI 那一份实现（`reproduce_motion`），一个字都没改。
+
+### 19.8 测试注入（§14.10 那张表里新增一行）
+
+`MMDM_TIMELINE_SHRINK_LAST_FRAME=1`：装载的**最后一步**删掉末帧上的全部骨键
+（走**唯一**的写回缝 `gui/edit_seam.h` 的 `apply_edit_request` + `refresh_after_edit()`），
+于是「**活**范围 < 装载记录」这个场景可复现。它**默认不生效**、生效时打一行 `[WARN]` 点名它是
+**测试注入**、并且**只在 `TimelineSession::open()` 里注入一次**（这样「装载记录 vs 活范围」的账
+—— 编辑数据摘要、时间轴末帧、帧缓存 —— 是**自洽**的；在驱动那一步偷偷改数据会让后面的不变量
+把它当成「擦洗写了编辑数据」，实测踩过）。
+
+会话自己的账也跟着记：每删一条键 `edit_records_written_` +1
+（`--timeline-dump` 的 `edit_records_after == 2`），这条本身也是一条判据 ——
+「注入走的是缝，不是绕过缝直接改数据」。
+
+### 19.9 验收（原始输出）
+
+全量（带 Qt：`MMDM_QT_ROOT=<Qt 根> cmd //c "tools\test.bat"`，日志
+`build/logs/t36-full-suite-final.txt`；另有一次 run1 因为「跑到一半我又改了源码」被
+`test_run_all_stale_guard` 当场判红 —— 那条守卫是好的，最终这一次是在**不再改源码**之后跑的）：
+
+```text
+Ran 1018 tests in 380.558s
+
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 1018 个用例全部通过
+[OK] tests
+```
+
+逐文件（票面点名的那 8 个 + 本票的新文件，全部绿）：
+
+| 文件 | 用例数 |
+|---|---|
+| `tests/test_13_gui_shell.py` | 9 |
+| `tests/test_14_viewport.py` | 25 |
+| `tests/test_15_timeline.py` | 32 |
+| `tests/test_16_selection.py` | 23 |
+| `tests/test_18_keyframing_loop.py` | 22 |
+| `tests/test_28_gui_screenshot.py` | 19 |
+| `tests/test_33_write_back.py` | 22 |
+| `tests/test_34_session_camera.py` | 22 |
+| `tests/test_36_session_honesty.py` | **8（新）** |
+
+（基线 = 票 18 落地之后的 1010 + 本票 8 = 1018。`tests/test_15_timeline.py` 与
+`tests/test_33_write_back.py` **一字未改** —— 本票的判据全部在新文件里；这两条"不动旧断言"本身
+也是这条边界语义更新的证据：旧语义在它自己的定义域里（没有编辑）给出同一批数字。）

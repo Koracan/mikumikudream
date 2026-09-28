@@ -942,7 +942,9 @@ GizmoOpResult GizmoSession::release() {
     result.edit_has_rotation = edit.has_rotation;
     // ★ 唯一写回点 ★：可变 Scene 只交给写回缝，别处一律 const。
     const mmdm::BoneSelection view = selection_view();
-    result.edit = apply_edit_request(timeline_.scene_for_write_back(), edit, &view);
+    // ★ 票 36（i）：把**装载时那次载体自检的结论**交给缝 —— 不可复现时缝要响亮地点名
+    //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别，见 docs §19.2）。
+    result.edit = apply_edit_request(timeline_.scene_for_write_back(), edit, &view, &timeline_.carrier());
     fill_range_after_edit(result);
     result.amount = move_amount_;
     result.snapped = move_snapped_;
@@ -1112,7 +1114,9 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     result.edit_has_rotation = edit.has_rotation;
 
     const mmdm::BoneSelection view = selection_view();
-    result.edit = apply_edit_request(timeline_.scene_for_write_back(), edit, &view);
+    // ★ 票 36（i）：把**装载时那次载体自检的结论**交给缝 —— 不可复现时缝要响亮地点名
+    //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别，见 docs §19.2）。
+    result.edit = apply_edit_request(timeline_.scene_for_write_back(), edit, &view, &timeline_.carrier());
     fill_range_after_edit(result);
 
     result.ok = result.edit.ok && !result.edit.bypassed;
@@ -1197,7 +1201,9 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     result.edit_has_rotation = true;
 
     const mmdm::BoneSelection view = selection_view();
-    result.edit = apply_edit_request(timeline_.scene_for_write_back(), edit, &view);
+    // ★ 票 36（i）：把**装载时那次载体自检的结论**交给缝 —— 不可复现时缝要响亮地点名
+    //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别，见 docs §19.2）。
+    result.edit = apply_edit_request(timeline_.scene_for_write_back(), edit, &view, &timeline_.carrier());
     fill_range_after_edit(result);
 
     result.ok = result.edit.ok && !result.edit.bypassed;

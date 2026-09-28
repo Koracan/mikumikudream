@@ -452,3 +452,60 @@ $ set MMDM_TIMELINE_WRITE_EDIT=2 && build\mmdm_gui.exe --timeline-dump … --tim
 记进 `.scratch/gui-motion-editing/issues/17-undo-stack.md`：**撤销栈存在之后必须补一条直接判据 ——
 擦洗不推撤销记录**。本票不做任何事。
 
+
+
+## ★ 票 36 的更新：这条边界语义被**显式取代**（2026-09-29，票 36 交付）★
+
+**被取代的那一条**（本文件 §13 的第 3 行原文）：
+
+```text
+play 39-41 (越过末帧)         rc=1  [FAIL] timeline: 播放越过了最后一帧（第 41 帧 > end=40）：播放到末尾必须**暂停**，不许继续（也不许回绕）
+```
+
+以及同一段里的越界擦洗那一行 —— 两句里的 `end` / 「末帧」当时指的是**装载记录**
+（`TimelineRun::end_frame`，来自命令行 `--end` 或装载时读到的动作长度）。
+
+**由谁取代**：票 36 把「末帧」的定义换成 `Scene::timeline.end`（**活**范围），
+装载记录只作**诊断**。落点四处（都在 `src/gui/**`，本票不碰别处）：
+
+| 落点 | 票 15（旧） | 票 36（新） |
+|---|---|---|
+| `TimelineSession::advance()` 的上界 | `meta_.end_frame` | `scene_.timeline.end` |
+| `TimelineSession::go_to()` 的范围守卫 | `meta_.end_frame` | `scene_.timeline.end` |
+| `TimelinePanel::tick()` 的末帧 | attach 时抄下来的 `end_`（= 装载记录） | 现读 `session_->timeline_end()` |
+| `TimelinePanel` 的可见范围 | `attach_session(..., end_frame, ...)` 那一格 | `sync_range_from_session()`（每次 `refresh()` 现读活范围）+ `load_end_frame_`（诊断） |
+
+报告与 JSON 里的**新增字段**（只追加，不删不改名）：`--timeline-dump` 多一个 `live_end_frame`
+（`end_frame` 仍是装载记录）；`--timeline-probe` 每一步的 report 末尾多一个 `load_end=`
+（票 15 的解析器只认到 `interval_ms`，所以原断言一字未改）。
+
+**为什么**（票 33 把活范围变成**真的会变**的量之后，旧定义会自己咬自己）：
+
+* 按装载记录**停**：删掉末帧的键 ⇒ 活范围变小，而记录停在旧值 ⇒ 播放跑到**已经没有键的帧**上
+  （用户可见的错，票 36 票面点名的那个）。反过来在更后面打键 ⇒ 活范围变大，播放却到不了新的末帧。
+* 按装载记录**判越界**：活范围变大之后，会话会拒绝显示它**自己**（`refresh_after_edit()`）
+  认为在范围内的帧 —— 同一条纪律的两半必须用**同一个**定义。
+* 装载记录本身没有失去意义：它是「装载时读到多少」的**历史**，是"这个会话被编辑过"一眼可辨的诊断
+  （`end_frame != live_end_frame`、探针里 `end != load_end`）。
+
+**哪些字没变**（本文件的断言与实测表原样有效）：不静默夹取、不回绕、起始帧内不推进物理、
+同一帧三条路逐位相同、坏语法 rc=2、点名文本的形状（只是数字来源换成活范围、并把装载记录一并打出来）、
+探针每一步的 report 字段顺序。`tests/test_15_timeline.py` 的 32 个用例**一字未改**、实测全绿
+（票 36 没有改过那个文件）；新的判据（含反证）在 `tests/test_36_session_honesty.py`
+的 `LiveEndBoundaryTest`（4 条：播放/擦洗/控件/正控），反证 3 条（B1/B2/B3）先红 -> 还原 + 重建 -> 绿。
+
+**原始输出**（票 36 的实测，活范围被真的弄小：518 -> 515；见 `docs/build/qt-gui.md` §19.3/§19.6）：
+
+```text
+$ MMDM_TIMELINE_SHRINK_LAST_FRAME=1 mmdm_gui --timeline-dump ... --model miku.pmx --motion tok.vmd --timeline-play 514-516
+[FAIL] timeline: 播放越过了最后一帧（第 516 帧 > end=515）：播放到末尾必须**暂停**，不许继续（也不许回绕）。这里的 end 是**活**范围（Scene::timeline.end）；装载记录是 518，编辑之后两者会不同（票 36 的 (ii)：播放范围跟随活范围）
+rc=1（没有注入时：rc=0 —— 这段播放本来就在装载记录 518 里）
+
+$ MMDM_TIMELINE_SHRINK_LAST_FRAME=1 mmdm_gui --timeline-probe ... --timeline-scrub 514
+[OK] gui timeline panel: ... frame=514 ... end=515 playing=1 ... load_end=518
+[OK] gui timeline panel: ... frame=515 ... end=515 playing=1 ... load_end=518
+[OK] gui timeline panel: ... frame=515 ... end=515 playing=0 ... load_end=518    <- 到活范围的末帧就暂停（下一滴答才停，与该票原来的纪律一致）
+```
+
+（票 36 的完整证据、反证与"没做成什么"在 `.scratch/gui-motion-editing/issues/36-session-honesty.md`
+与 `docs/build/qt-gui.md` §19。）

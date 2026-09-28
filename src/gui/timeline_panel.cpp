@@ -81,9 +81,33 @@ TimelinePanel::~TimelinePanel() = default;
 void TimelinePanel::attach_session(TimelineSession *session, int start_frame, int end_frame,
                                    int initial_frame) {
     session_ = session;
-    set_range(start_frame, end_frame);
+    // ★ 票 36（ii）：end_frame 参数是**装载记录**（调用方给了会话刚装载时那个值）★
+    // 它是诊断；可见范围取**活**范围（装载这一刻两者相同，编辑之后才会分开 —— 见
+    // sync_range_from_session()）。这样"调用方传进来的是记录"这件事再也咬不到播放范围。
+    load_end_frame_ = end_frame;
+    set_range(start_frame, session != nullptr ? static_cast<int>(session->timeline_end()) : end_frame);
     frame_ = std::max(start_, std::min(end_, initial_frame));
     apply_frame(frame_, /*sync_slider=*/true);
+}
+
+// ★ 票 36（ii）：可见范围 = 会话的**活**范围（Scene::timeline 的 start/end）★
+//
+// 每一次 refresh() 都看一次；只有变了才动（免得每滴答都去碰滑块，也免得和用户抢滑块）。
+// 为什么是"每次看"而不是"编辑的时候通知"：控件不该知道"谁改了动作"（那是会话/缝的事），
+// 而活范围是会话**现读**的派生量（timeline.h：不存第二份真值）—— 看它就是看真值。
+void TimelinePanel::sync_range_from_session() {
+    if (session_ == nullptr) return;
+    const Scene &scene = session_->scene();
+    const int start = static_cast<int>(scene.timeline.start);
+    const int end = static_cast<int>(scene.timeline.end);
+    if (start == start_ && end == end_) return;
+    start_ = start;
+    end_ = std::max(start_, end);
+    if (slider_ != nullptr) {
+        const QSignalBlocker blocker(*slider_);       // 程序改范围时不许弹回去（同 apply_frame 的理由）
+        slider_->setRange(start_, end_);
+    }
+    frame_ = std::max(start_, std::min(end_, frame_));
 }
 
 void TimelinePanel::detach_session() {
@@ -142,8 +166,11 @@ void TimelinePanel::toggle_play() {
 
 void TimelinePanel::tick() {
     if (!playing_) return;   // 暂停之后定时器就算漏了一拍也不许推进（游标留在原地）
-    if (frame_ >= end_) {
-        // 播放到末尾必须**暂停**（不回绕、不越界）—— 与数据路径的 advance() 同一条纪律。
+    // ★ 票 36（ii）：末尾取**活**范围 ★（不是 attach 时抄下来的装载记录）
+    // 删掉末帧的键之后装载记录还停在旧值 ⇒ 播放会跑到**已经没有键的帧**上（用户可见的错）。
+    // 「播放到末尾必须暂停（不回绕、不越界）」这条纪律没变 —— 变的只是"末尾"的定义。
+    const int live_end = session_ != nullptr ? static_cast<int>(session_->timeline_end()) : end_;
+    if (frame_ >= live_end) {
         pause();
         return;
     }
@@ -151,9 +178,11 @@ void TimelinePanel::tick() {
 }
 
 void TimelinePanel::refresh() {
+    sync_range_from_session();      // ★ 票 36（ii）：可见范围跟着会话的活范围走 ★
     report_.frame = frame_;
     report_.start_frame = start_;
     report_.end_frame = end_;
+    report_.load_end_frame = load_end_frame_;
     report_.playing = playing_;
     report_.interval_ms = playback_timer_interval_ms();
     report_.has_session = session_ != nullptr;
@@ -199,7 +228,10 @@ QString TimelinePanel::report_line() const {
     return QString::fromUtf8(
                "[OK] gui timeline panel: slider=%1 value=%2 frame=%3 start=%4 end=%5 playing=%6 "
                "interval_ms=%7 time=%8 seconds=%9 cache=%10 has_session=%11 edit_records=%12 "
-               "bone=%13 vertex=%14 fingerprint=%15 error=%16")
+               "bone=%13 vertex=%14 fingerprint=%15 error=%16 load_end=%17 "
+               // ★ 票 36（ii）：load_end = **装载记录**的末帧（end 那个是**活**范围）★
+               // 放在**最后**：票 15 的解析器只认到 interval_ms，追加字段不会动它。
+               )
         .arg(slider_ == nullptr ? 0 : 1)
         .arg(report_.slider_value)
         .arg(report_.frame)
@@ -215,7 +247,8 @@ QString TimelinePanel::report_line() const {
         .arg(QString::fromStdString(report_.bone_sha256))
         .arg(QString::fromStdString(report_.vertex_sha256))
         .arg(QString::fromStdString(report_.fingerprint))
-        .arg(QString::fromStdString(report_.error));
+        .arg(QString::fromStdString(report_.error))
+        .arg(report_.load_end_frame);
 }
 
 }  // namespace gui

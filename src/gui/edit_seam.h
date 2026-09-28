@@ -92,6 +92,34 @@ struct EditRequest {
     // Delete 不看 transform 与上面两个开关（它只按 (骨, 帧) 删）。
 };
 
+// ★ 票 36（i）：**载体自检**的结论 ★
+//
+// 判据与 CLI 的 execute **同一份实现**（eval/vmd_draft.h 的 reproduce_motion："把刚读进来的内部动作
+// 重新编码，与源文件的原始字节逐字节比"）。差别只有一处，而且是有意的：
+//
+//   * CLI 的 motion_set_key 在不可复现时**拒绝**（"不许在用户背后改字节"）；
+//   * GUI 的缝**不拒绝保存**，但**响亮地点名**（首差偏移 + 两个长度 + 那条 CLI 的句式）。
+//
+// 为什么不一样：在 GUI 里把用户刚做的活弄没，比"几个字节变了、而且说清楚了"更糟 —— 那条口径差异写在
+// docs/build/qt-gui.md §19.2（本票要求写明理由）。**结论是装载时算一次、留在会话里**的：
+// 载体不可复现是**源文件**的性质，与用户后来编辑了什么无关。
+struct CarrierVerdict {
+    bool checked = false;                       // 装载时真的跑过（没有动作文件 / 读不到字节 ⇒ false）
+    bool ok = false;                            // 重编码本身成功（false 时 error 非空）
+    std::string error;                          // ok=false 时的点名
+    bool matches_source = false;                // 重编码的字节 == 源文件字节
+    std::size_t reencoded_bytes = 0;             // 重编码产物长度
+    std::size_t source_bytes = 0;                // 源文件长度
+    std::size_t first_difference = 0;            // 第一处不同的偏移（相等时 = 公共长度）
+    // "不可复现" = 自检跑过、编码成功、但字节不等于源文件。
+    bool not_reproducible() const { return checked && ok && !matches_source; }
+};
+
+// 不可复现时那句**响亮**的点名（唯一的实现：装载时与写回时打的是同一句话）。
+std::string carrier_not_reproducible_text(const CarrierVerdict &verdict);
+// 可复现时那句 INFO（形状照 CLI 的 motion_edit.carrier 行）。
+std::string carrier_identical_text(const CarrierVerdict &verdict);
+
 struct EditOutcome {
     bool attempted = false;
     bool operator_found = false;         // 注册表里有这个名字
@@ -109,13 +137,20 @@ struct EditOutcome {
     std::size_t product_bytes = 0;       // 会话自己编码出来的产品字节数（编码器只有一份：eval/vmd_draft.h）
     std::string product_sha256;          // 它的 sha256（"GUI 写回 == 算子产物"这条判据的通货）
     std::string product_error;           // 编码失败时的点名（非空 ⇒ ok=false）
+    // ★ 票 36（i）：这一次写回有没有撞上"载体不可复现"★（撞上了**照样写**，只是**不许静默**）
+    bool carrier_checked = false;        // 装载时自检跑过（会话给得起结论）
+    bool carrier_not_reproducible = false;   // 结论 = 不可复现（"用户没碰过的字节会被改"）
+    std::string carrier_problem;         // 那句点名的原文（与日志里那行同字）
 };
 
 // 一次写回。**唯一**的入口：GUI 的其它地方不许改编辑数据。
 // selection：宿主的选择状态只读视图（票 32 的 ctx.selection 一格；两个编辑算子**不读**它，
 // 但那一格不该是"没人接的 nullptr"—— 调用方给不出选择时传 nullptr 也在契约里）。
+// carrier：装载时那次自检的结论（宿主也就是会话持有它）。nullptr = 这次写回没有源动作文件可对
+//（例如会话是 --model + --timeline-scrub 而没有 --motion）—— 那时只是没有结论可报，不是"通过了"。
 EditOutcome apply_edit_request(Scene &scene, const EditRequest &request,
-                               const mmdm::BoneSelection *selection = nullptr);
+                               const mmdm::BoneSelection *selection = nullptr,
+                               const CarrierVerdict *carrier = nullptr);
 
 // 环境注入（只有测试会用）：$MMDM_EDIT_BYPASS=direct-write。
 bool edit_bypass_from_environment(std::string *warn_line);
