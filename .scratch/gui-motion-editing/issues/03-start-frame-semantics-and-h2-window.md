@@ -81,6 +81,25 @@
    改回 ⇒ 绿（同 6 的 green 日志）。
 8. `git status --short` 干净、`git diff --numstat`（相对 master）见报告。
 
+
+### 3b. 额外证据（不在票面要求里）：**真实 MMD oracle + 物理轨迹**的 H2 首跑
+
+仓库内有一份真实 MMD 采集的真值（`assets/oracle/single-joint-pendulum/oracle.jsonl`，0..40，4 骨，
+MMDBridge + MMD v9.32）。把**物理轨迹**（`bake --ground-truth`，`--profile stable --substeps 2`，0..40）
+当 ours 去对它，两种窗口口径：
+
+    "$P" scripts/h2_compare.py --ours build/tmp/real-h2/gt.jsonl \
+         --oracle assets/oracle/single-joint-pendulum/oracle.jsonl --bone 棒 --axis y --json h2.json
+
+* 默认窗（丢 6 帧，判定 6..40）：amplitude 0.949098 PASS / `dominant_frequency` **0.820312 vs 0.820312**
+  （比值 **1.000000**，同一个 FFT bin）PASS / _oracle 侧_ tau 不可测（包络不衰减，斜率 b = 0.342252 ≥ 0）FAIL；
+* `--window 0`（不丢暂态）：amplitude 0.917747 PASS / 主频同样 1.000000 PASS / _oracle 侧_ tau 不可测
+  （b = 0.469175 ≥ 0）FAIL。
+
+两点值得记下来（都**不由本票裁决**）：① 这是第一次拿**物理轨迹对真实 MMD 数据**跑 H2，主频与真值
+逐位落在同一个 bin、振幅差 5%；② H2 这次 FAIL 在 **oracle 侧**（MMD 预览态的包络在这 41 帧里不衰减），
+不是我们这一侧 —— tau 判据的宽容差/窗口长度对真实数据是否合适，属于票 09 的口径问题。
+
 ### 4. 设计上的两个判断（请裁决）
 
 * **起始帧字段落在求值器（运行期上下文），不在 `profiles/*.json`**：profile 是参数集（`profiles/README.md` 冻结、
