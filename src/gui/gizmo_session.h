@@ -24,6 +24,7 @@
 #include "gui/selection.h"
 #include "gui/session_camera.h"   // 票 34：会话相机（拾取与视口共用同一台）的**唯一**实现
 #include "gui/timeline.h"      // TimelineSession（装载 + 逐帧求值 + 蒙皮，票 15 的实现，本票复用）
+#include "gui/viewport_scene.h"   // 票 18：要上传的那批字节（装配只有一份实现）
 
 #include <cstddef>
 #include <string>
@@ -42,6 +43,14 @@ constexpr const char *kGizmoSchema = "mmdm_gui.gizmo.dump/1";
 //   scrub:<帧>                                              （票 33：擦洗到某一帧，报那一帧的姿态指纹）
 //   setkey:<骨名>:<帧>:<tx,ty,tz>:<rx,ry,rz,rw>             （票 33：一次写回请求；平移 + 旋转都给）
 //   delkey:<骨名>:<帧>                                      （票 33：删掉那一条键）
+//   keypose:<骨名>:<帧>                                     （票 18：把**这一帧看见的姿态**写成键 ——
+//                                                            "摆好姿势打键"；写出来的键让那一帧的姿态一点不变）
+//   hit:<mode>:<x>,<y>                                      （票 18：屏幕空间的手柄命中 —— 只报"抓住了哪一根"）
+//   grab:<mode>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>
+//                                                           （票 18：按下 -> **抓住手柄** -> 拖动 -> 写入
+//                                                            -> 同一帧重求值 -> 要上传的那批字节变了）
+// mode = translate|rotate（见 gui/gizmo.h 的 gizmo_handle_mode_list()）；它是"这一次摆出来的是平移手柄还是
+// 旋转手柄"，也是同一根轴上平移/旋转屏幕几何重合时唯一能区分它们的东西。
 // handle / space / constraint 的取值见 gui/gizmo.h 的 gizmo_handle_list()。
 // snap = 0 表示不吸附；否则是平移的步长（MMD 单位）/ 旋转的步长（度）。
 //
@@ -50,10 +59,12 @@ constexpr const char *kGizmoSchema = "mmdm_gui.gizmo.dump/1";
 // 探针（--gizmo-probe）只跑鼠标 op：它比的是"控件那一路与无头那一路"，而数据路径的 op 没有控件那一路
 // （见 gizmo_cli.cpp 的检查：探针收到数据路径 op 会点名拒绝，不猜）。
 struct GizmoOp {
-    enum class Kind { Pick, Drag, SelectBone, Scrub, SetKey, DeleteKey };
+    enum class Kind { Pick, Drag, SelectBone, Scrub, SetKey, DeleteKey, Hit, Grab, KeyPose };
     Kind kind = Kind::Pick;
-    float px = 0.0f, py = 0.0f;          // Pick：要拾取的像素
+    float px = 0.0f, py = 0.0f;          // Pick / Hit：像素
     int bone = -1;                       // SelectBone：直接点名一根骨（无头脚本用；GUI 路径走拾取）
+    // 票 18：Hit / Grab 的手柄模式（"这一次摆出来的是平移手柄还是旋转手柄"）。
+    GizmoHandleMode mode = GizmoHandleMode::Translate;
     GizmoHandle handle = GizmoHandle::TranslateX;
     GizmoSpace space = GizmoSpace::World;
     GizmoConstraint constraint = GizmoConstraint::Axis;
@@ -64,6 +75,27 @@ struct GizmoOp {
     std::string edit_bone;               // SetKey / DeleteKey：骨名（算子按名字找；与 VMD 名字段同一把尺子）
     int edit_frame = 0;                  // Scrub / SetKey / DeleteKey：帧号
     GizmoTransform edit_transform;       // SetKey：目标变换（算子只改被点到的分量；这里两个都给）
+};
+
+// ★ 票 18：编辑前后「要上传给渲染的那批字节」的账 ★
+//
+// 它由 gui/viewport_scene.h 的 build_viewport_scene_from_session() 装配 —— 数据来自**本会话**
+// 当前那一帧的求值结果（编辑之后 = 写回缝改过的那份 Scene 重新求值 + 重新蒙皮）。
+// 一句话判据：`fingerprint`（viewports 的"上传字节 sha256"）在编辑之后**必须变**，而且必须等于
+// **新求值**出来的那一批（与 CLI 产物 VMD 的 --viewport-dump 按实例 0 逐位对账，见 §18）。
+struct GizmoUploadEvidence {
+    bool attempted = false;              // 真的装配过（装配不出来时 ok=false + error 点名）
+    bool ok = false;
+    std::string error;
+    int frame = 0;                       // 这一批字节属于哪一帧
+    std::size_t instances = 0;           // 实例数（时间轴会话是 1；--viewport-dump 是 2 ⇒ 只比实例 0）
+    std::string fingerprint;             // viewport_scene_fingerprint（**上传的那批字节**的 sha256）
+    std::size_t vertex_bytes = 0, index_bytes = 0;
+    std::string camera_matrix_sha256;    // 相机矩阵指纹（与 --viewport-dump / --gizmo-dump 对账）
+    // 实例 0：两份字节摘要 + 计数 + 摆放（名字与 --viewport-dump 的字段同一套口径）
+    std::string instance0_vertex_sha256, instance0_index_sha256;
+    std::size_t instance0_vertex_count = 0, instance0_index_count = 0;
+    std::string instance0_transform;
 };
 
 // 一次 op 的结果（无头 dump 与控件报告**同一份结构**）。
@@ -115,6 +147,18 @@ struct GizmoOpResult {
     std::string bone_world_before;         // 那根骨的世界矩阵（%.9g 十六个数，与 CLI 的 motion_edit.eval 行同格式）
     std::string bone_world_after;
     bool pose_changed = false;
+    // ★ 票 18：这一次 op 的屏幕空间手柄命中（hit / grab / press_grab 有）★
+    GizmoHandleHit handle_hit;
+    // ★ 票 18：**交给写回缝的那组数** ★（与 CLI 的 motion_set_key / motion_delete_key 同源 ——
+    // "GUI 写回的那批数" 与 "CLI 产物" 的逐位对账看的正是它；edit_transform_given=false = 这一步没写回）
+    bool edit_transform_given = false;
+    GizmoTransform edit_transform;
+    bool edit_has_translation = false;
+    bool edit_has_rotation = false;
+    // ★ 票 18：编辑前后「要上传的那批字节」★（写/删键与拖拽收尾都填；upload_changed = 那批字节真的变了）
+    GizmoUploadEvidence upload_before;
+    GizmoUploadEvidence upload_after;
+    bool upload_changed = false;
 };
 
 // 选择状态（**归票 16**；形状与票 32 的 mmdm::BoneSelection 对齐：模型号 + 骨下标数组）。
@@ -175,6 +219,10 @@ struct GizmoRun {
     // ★ 票 33：跑完之后会话的活范围 ★（meta().end_frame 是**装载时**那个记录，两者都要能看见）
     int max_frame = 0;                   // == Motion::max_frame（现读；编辑之后是重算过的那个值）
     int timeline_end = 0;                // == Scene::timeline.end（现读）
+    // ★ 票 18：整跑之前（第 --frame 帧、一个 op 还没跑）与之后（跑完所有 op）的上传账 ★
+    // 每个 op 自己那一对在同名的两格上（编辑 op 与拖拽收尾才有）—— 同帧比较要看 op 级那一对。
+    GizmoUploadEvidence upload_before, upload_after;
+    bool upload_changed = false;
     std::vector<GizmoOpResult> results;
     std::vector<std::string> log;
 };
@@ -195,6 +243,9 @@ public:
     // ★ 票 33：**活**的动作末帧 / 时间轴末帧（现读；编辑之后是重算过的那个值）★
     // meta().end_frame 是**装载时**那个记录 —— 两者都要能看见（"这个会话被编辑过"一眼看得出来）。
     int motion_end() const { return static_cast<int>(timeline_.motion_end()); }
+    // 票 18：本会话现在停在哪一帧（= 时间轴会话最后一次求值的那一帧；-1 = 还没求值过）。
+    // 上传账（"跑完之后会话在哪一帧"）与真窗口那条路的重装配都要它。
+    int display_frame() const { return timeline_.display_frame(); }
     int timeline_end() const { return static_cast<int>(timeline_.timeline_end()); }
     const Scene &scene() const { return timeline_.scene(); }
     // ★ 票 34：会话相机**按需算**（场景相机轨 + 本会话的帧）★ 返回**值**、不是引用：
@@ -215,6 +266,35 @@ public:
     void set_drag_spec(const GizmoDragSpec &spec) { drag_spec_ = spec; drag_armed_ = true; }
     void disarm_drag() { drag_armed_ = false; }
     bool dragging() const { return dragging_; }
+
+    // ---- ★ 票 18：屏幕空间的手柄命中（"鼠标真的抓住了红箭头"）★ ----
+    //
+    // 票 16 的手柄是**由 UI/脚本点名**的（set_drag_spec）；本票把"点到哪一根"接上：
+    //   ① hit_test(px, py, mode) —— 纯函数 gizmo_hit_handle() 的会话侧入口（相机 = 会话相机、
+    //      枢轴 = **当前选中骨**的世界位置、轴系 = grab_spec_ 的 space）；
+    //   ② press_grab(px, py) —— 按下：先按已选中的骨试抓手柄，抓住了就真的开始拖；没抓住 ⇒ 退回拾取。
+    // 两条都不自己算数学：几何与判定全在 gui/gizmo.h 的 gizmo_hit_handle()（唯一一份）。
+    GizmoHandleHit hit_test(float px, float py, GizmoHandleMode mode, std::string *error);
+
+    // 这一次摆出来的是哪种手柄（translate / rotate），以及那一次的 space / constraint / snap。
+    // handle 那一格**被忽略**：手柄由屏幕空间命中决定（这正是票 18 补上的那一段）。
+    void set_grab_spec(const GizmoDragSpec &spec, GizmoHandleMode mode) {
+        grab_spec_ = spec;
+        grab_mode_ = mode;
+        grab_armed_ = true;
+    }
+    void disarm_grab() { grab_armed_ = false; }
+    bool grab_armed() const { return grab_armed_; }
+    GizmoHandleMode grab_mode() const { return grab_mode_; }
+    const GizmoDragSpec &grab_spec() const { return grab_spec_; }
+    GizmoOpResult press_grab(float px, float py);
+
+    // ★ 票 18：把会话**当前**（frame）这一帧的求值结果装配成「要上传给渲染的那批字节」★
+    // 内部：先把会话求值到 frame（= 同一帧重求值；refresh_after_edit 已经把帧缓存与世界作废 ⇒
+    // 这一次真的会重算），再走 gui/viewport_scene.h 的 build_viewport_scene_from_session()（唯一装配）。
+    ViewportScene assemble_upload_scene(int frame, int width, int height, std::string *error);
+    // 上面那件事的"只要账"版本（dump 用）：失败时 attempted=true + ok=false + error 点名。
+    GizmoUploadEvidence upload_evidence(int frame, int width, int height);
     const GizmoTransform &transform() const { return transform_; }
     // 选择状态（只读形状；票 32 的 InteractionContext 只借它的地址，不读它）
     const GizmoSelection &selection() const { return selection_; }
@@ -236,6 +316,16 @@ private:
     // 票 33：数据路径的 op（不经过鼠标；参数与 CLI 的 motion_set_key / motion_delete_key 逐字同源）。
     GizmoOpResult run_edit_op(const GizmoOp &op, int index);
     GizmoOpResult run_scrub_op(const GizmoOp &op, int index);
+    // 票 18：屏幕空间命中 / 抓取两种 op 的实现（都走上面的唯一入口）。
+    GizmoOpResult run_hit_op(const GizmoOp &op, int index);
+    GizmoOpResult run_grab_op(const GizmoOp &op, int index);
+    // 票 18：把**这一帧看见的姿态**写成键（"摆好姿势打键"）。
+    GizmoOpResult run_keypose_op(const GizmoOp &op, int index);
+    // ★ 票 18：开始一次拖拽（pick / 抓到手柄之后）★ —— press() 与 press_grab() 共用它，
+    // 所以"拖拽的起点、枢轴、轴系、起始变换"只有一份实现。
+    bool begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOpResult *result);
+    // 票 18：编辑**之前**那一帧要上传的那批字节（写回之前调；release 与 run_edit_op 都调它）。
+    void capture_upload_before(GizmoOpResult &result);
     // 票 32 的 InteractionContext.selection 那一格要的只读视图（形状在 operators/interaction_context.h）。
     // 两个编辑算子**不读**它（骨名走参数），但那一格不该是"没人接的 nullptr"。
     mmdm::BoneSelection selection_view() const;
@@ -264,6 +354,10 @@ private:
     GizmoTransform drag_start_;
     GizmoDragSpec drag_spec_;
     bool drag_armed_ = false;
+    // 票 18：屏幕空间抓取的设置（手柄由命中决定 ⇒ handle 那一格是占位）。
+    GizmoDragSpec grab_spec_;
+    GizmoHandleMode grab_mode_ = GizmoHandleMode::Translate;
+    bool grab_armed_ = false;
     bool dragging_ = false;
     bool drag_violated_ = false;
     // 最近一次 move 的结果里的几个量（release 要把它们带进合成结果 —— op 级的"这一次拖拽"才完整）
@@ -276,6 +370,9 @@ private:
 // 把 press / release 两份结果合成一个 drag op 的结果。**口径只有一份**：
 // 无头脚本（run_op）与控件（Viewport::run_gizmo_ops）都走它 —— 两条路印出来的东西必须逐字同形。
 GizmoOpResult combine_drag_results(const GizmoOpResult &press, const GizmoOpResult &released, int index);
+
+// 票 18：一次装配出来的 ViewportScene -> 账（字段与 --viewport-dump 的口径同一套）。
+GizmoUploadEvidence upload_evidence_of(const ViewportScene &scene);
 
 // 跑完 request.ops 里的全部 op（数据路径的唯一驱动）。
 GizmoRun run_gizmo_session(const GizmoSessionRequest &request);

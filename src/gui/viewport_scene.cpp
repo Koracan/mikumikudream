@@ -8,6 +8,7 @@
 // 票 34：相机采样（sample_camera）不再由本文件直接调 —— 它藏在 gui/session_camera.h 的唯一
 // 实现里（连同默认相机）。本文件只消费「会话相机」这一份结论。
 #include "eval/skeleton_evaluator.h"
+#include "gui/timeline.h"   // 票 18：从**会话**（可能被编辑过的那份 Scene + 求值器）装配要上传的数据
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
@@ -170,6 +171,58 @@ std::string sha256_of_instance_indices(const ViewportScene &scene) {
     return hash.hex_digest();
 }
 
+// 一个实例的**蒙皮结果** -> 要上传的那块数据（交错顶点 + 索引 + 两个 sha + 计数）。
+// ★ 唯一一份 ★：票 14 的（按路径装载的）那条路与票 18 的（会话那条）路都调它 ——
+// 两条路的字节因此**不可能**是两套交错 / 两套校验 / 两套指纹。
+// positions/normals 必须已经与该实例的资产顶点数对齐（调用方先查过）。
+bool fill_instance_data(std::size_t index, const ModelInstance &instance,
+                        const std::vector<Vec3> &positions, const std::vector<Vec3> &normals,
+                        ViewportInstanceData *data, std::string *error) {
+    if (positions.size() != instance.vertices.size() || normals.size() != positions.size()) {
+        *error = "[FAIL] viewport: 实例 " + std::to_string(index) +
+                 " 的蒙皮结果与资产顶点数不一致（资产 " + std::to_string(instance.vertices.size()) +
+                 " 个顶点，蒙皮位置 " + std::to_string(positions.size()) + "、法线 " +
+                 std::to_string(normals.size()) + "）：拒绝上传半份几何";
+        return false;
+    }
+    if (instance.indices.size() % 3 != 0) {
+        *error = "[FAIL] viewport: 实例 " + std::to_string(index) + " 的索引数 " +
+                 std::to_string(instance.indices.size()) +
+                 " 不是 3 的倍数（PMX 的三角面索引应当是）：拒绝当成 TriangleList 上传";
+        return false;
+    }
+    data->index = index;
+    data->name = instance.name + " #" + std::to_string(index);
+    data->transform = instance.transform;
+    data->model_matrix = instance_matrix(instance.transform);
+    data->vertices.resize(positions.size() * kViewportVertexFloats);
+    for (std::size_t v = 0; v < positions.size(); v++) {
+        float *out = data->vertices.data() + v * kViewportVertexFloats;
+        out[0] = positions[v].x;
+        out[1] = positions[v].y;
+        out[2] = positions[v].z;
+        out[3] = normals[v].x;
+        out[4] = normals[v].y;
+        out[5] = normals[v].z;
+    }
+    data->indices = instance.indices;
+    data->vertex_count = positions.size();
+    data->triangle_count = instance.indices.size() / 3;
+    data->vertex_bytes_sha256 = sha256_floats(data->vertices);
+    data->index_bytes_sha256 = sha256_u32(data->indices);
+    return true;
+}
+
+// 相机那一格（票 34 的会话相机 + 票 04 的矩阵）：两条装配路共用它，免得在"视口看到的"与
+// "拾取算的"之外再多出第三个相机来源。
+void fill_camera(ViewportScene *scene, const SessionCamera &session_camera, float aspect) {
+    scene->camera = session_camera.camera;
+    scene->camera_source = session_camera.source;
+    scene->camera_from_track = session_camera.from_track;
+    scene->matrices = camera_view_projection(scene->camera, aspect);
+    scene->camera_matrix_sha256 = session_camera_matrix_sha256(scene->camera, aspect);
+}
+
 }  // namespace
 
 // 票 34：viewport_default_camera() 搬到了 gui/session_camera.cpp（它现在与「有轨道就用轨道」那条
@@ -315,24 +368,6 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         const ModelInstance &instance = world.models[i];
 
         ViewportInstanceData data;
-        data.index = i;
-        data.name = instance.name + " #" + std::to_string(i);
-        data.transform = instance.transform;
-        data.model_matrix = instance_matrix(instance.transform);
-        if (positions.size() != instance.vertices.size() || normals.size() != positions.size()) {
-            scene.error = "[FAIL] viewport: 实例 " + std::to_string(i) +
-                          " 的蒙皮结果与资产顶点数不一致（资产 " +
-                          std::to_string(instance.vertices.size()) + " 个顶点，蒙皮位置 " +
-                          std::to_string(positions.size()) + "、法线 " + std::to_string(normals.size()) +
-                          "）：拒绝上传半份几何";
-            return scene;
-        }
-        if (instance.indices.size() % 3 != 0) {
-            scene.error = "[FAIL] viewport: 实例 " + std::to_string(i) + " 的索引数 " +
-                          std::to_string(instance.indices.size()) +
-                          " 不是 3 的倍数（PMX 的三角面索引应当是）：拒绝当成 TriangleList 上传";
-            return scene;
-        }
 
         // 顶点值从**求值器的蒙皮结果**来；注入改的就是它（所以 dump/渲染/指纹三者一起变）。
         std::vector<Vec3> vertex_positions = positions;
@@ -349,21 +384,11 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
             target.z += corrupt.delta.z;
         }
 
-        data.vertices.resize(vertex_positions.size() * kViewportVertexFloats);
-        for (std::size_t v = 0; v < vertex_positions.size(); v++) {
-            float *out = data.vertices.data() + v * kViewportVertexFloats;
-            out[0] = vertex_positions[v].x;
-            out[1] = vertex_positions[v].y;
-            out[2] = vertex_positions[v].z;
-            out[3] = normals[v].x;
-            out[4] = normals[v].y;
-            out[5] = normals[v].z;
+        std::string fill_error;
+        if (!fill_instance_data(i, instance, vertex_positions, normals, &data, &fill_error)) {
+            scene.error = fill_error;      // 装配只有一份实现 ⇒ 它与票 18 那条路报的是同一句话
+            return scene;
         }
-        data.indices = instance.indices;
-        data.vertex_count = vertex_positions.size();
-        data.triangle_count = instance.indices.size() / 3;
-        data.vertex_bytes_sha256 = sha256_floats(data.vertices);
-        data.index_bytes_sha256 = sha256_u32(data.indices);
         scene.vertex_bytes += data.vertices.size() * sizeof(float);
         scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
         scene.instances.push_back(std::move(data));
@@ -376,17 +401,13 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     const SessionCamera session_camera =
         session_camera_at(camera_motion.camera_keyframes, camera_source,
                           static_cast<FrameIndex>(request.frame));
-    scene.camera = session_camera.camera;
-    scene.camera_source = session_camera.source;
-    scene.camera_from_track = session_camera.from_track;
     if (!session_camera.from_track) {
         scene.log.push_back("[WARN] viewport: 这份动作里**一个相机键都没有**，视口用 VMD 相机**键的默认值**"
                             "（nanoem document.c:549-556：look_at=(0,10,0) angle=0 distance=-45 fov=30 "
                             "perspective=true）。这不是「读到了默认相机」，是「没读到相机」——"
                             "camera_source 字段与这行都在说这件事。");
     }
-    scene.matrices = camera_view_projection(scene.camera, scene.aspect);
-    scene.camera_matrix_sha256 = session_camera_matrix_sha256(scene.camera, scene.aspect);
+    fill_camera(&scene, session_camera, scene.aspect);
 
     // ---- 指纹：**上传的那份字节**的 sha256（渲染路径上传后会调**同一个**函数再算一次）----
     scene.fingerprint = viewport_scene_fingerprint(scene);
@@ -489,6 +510,80 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
     out += "  \"fingerprint\": " + json::quote(scene.fingerprint) + "\n";
     out += "}\n";
     return out;
+}
+
+// ================================ 票 18：从**会话**装配要上传的那份数据 ================================
+// （契约与口径写在 viewport_scene.h 的那一节；这里只写实现。）
+ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session) {
+    ViewportScene scene;
+    scene.frame = request.frame;
+    scene.start_frame = session.meta().start_frame;
+    scene.aspect = (request.width > 0 && request.height > 0)
+                       ? static_cast<float>(request.width) / static_cast<float>(request.height)
+                       : 1.6f;
+
+    // ★ 守卫 ★：会话必须**已经停在**这一帧。不满足就点名拒绝 —— 悄悄上传"会话上次求值那一帧"的字节
+    // 会画出与编辑无关的画面，而那种错看起来像绿的（票 18 的整条链最不能出的错就是它）。
+    if (session.display_frame() != request.frame) {
+        scene.error = "[FAIL] viewport: 会话现在停在 " +
+                      (session.display_frame() < 0 ? std::string("（还没求值过任何一帧）")
+                                                   : ("第 " + std::to_string(session.display_frame()) + " 帧")) +
+                      "，要装配的是第 " + std::to_string(request.frame) +
+                      " 帧：先把会话求值到目标帧（go_to）再来装配 —— 上传别的帧的字节是最难查的一类假绿。";
+        return scene;
+    }
+    const Scene &world = session.scene();
+    if (world.models.empty()) {
+        scene.error = "[FAIL] viewport: 会话里没有模型实例（没有几何可装配）";
+        return scene;
+    }
+    const std::size_t instance_count = world.models.size();
+    if (session.evaluator().results().size() != instance_count) {
+        scene.error = "[FAIL] viewport: 求值结果与场景实例不对齐（" +
+                      std::to_string(session.evaluator().results().size()) + " vs " +
+                      std::to_string(instance_count) + "）：拒绝上传错位的几何";
+        return scene;
+    }
+
+    for (std::size_t i = 0; i < instance_count; i++) {
+        // ★ 蒙皮：**只**走 SkeletonEvaluator::skin()（票 04 的唯一一套蒙皮；票 14 的装配段用的是同一行）。
+        session.skin_for_render(i);
+        const ModelEvaluation &evaluation = session.evaluator().results()[i];
+        ViewportInstanceData data;
+        std::string fill_error;
+        if (!fill_instance_data(i, world.models[i], evaluation.skinned_positions,
+                                evaluation.skinned_normals, &data, &fill_error)) {
+            scene.error = fill_error;   // 与票 14 那条路**同一句话**（装配只有一份实现）
+            return scene;
+        }
+        scene.vertex_bytes += data.vertices.size() * sizeof(float);
+        scene.index_bytes += data.indices.size() * sizeof(std::uint32_t);
+        scene.instances.push_back(std::move(data));
+    }
+
+    // 相机：**会话相机**（有相机轨取那一帧、没有才退回默认值）—— 与视口/拾取用的是同一个函数。
+    const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
+    fill_camera(&scene, camera, scene.aspect);
+    if (!camera.from_track) {
+        scene.log.push_back("[WARN] viewport: 这份动作里**一个相机键都没有**，视口用 VMD 相机**键的默认值**"
+                            "（viewport_default_camera）。这不是「读到了默认相机」，是「没读到相机」"
+                            "—— camera_source 字段与这行都在说这件事。");
+    }
+    scene.fingerprint = viewport_scene_fingerprint(scene);
+    scene.log.push_back("[INFO] viewport(session): 会话第 " + std::to_string(request.frame) + " 帧的**当前**求值结果"
+                        "（model '" + world.models[0].name + "', instances " +
+                        std::to_string(instance_count) + "），条带与指纹走的是与票 14 同一条装配实现"
+                        "（fill_instance_data）");
+    scene.log.push_back("[INFO] viewport(session): camera source=" + scene.camera_source + " from_track=" +
+                        (scene.camera_from_track ? "true" : "false") + " aspect=" +
+                        json::number(scene.aspect) + " camera_matrix_sha256=" + scene.camera_matrix_sha256);
+    scene.log.push_back("[INFO] viewport(session): vertices " +
+                        std::to_string(scene.vertex_bytes / sizeof(float) / kViewportVertexFloats) +
+                        " + indices " + std::to_string(scene.index_bytes / sizeof(std::uint32_t)) + " (" +
+                        std::to_string(scene.vertex_bytes) + " + " + std::to_string(scene.index_bytes) +
+                        " bytes), fingerprint=" + scene.fingerprint);
+    scene.ok = true;
+    return scene;
 }
 
 }  // namespace gui

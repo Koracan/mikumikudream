@@ -49,6 +49,7 @@
 #include "gui/selection.h"   // Ray（像素 -> 射线的唯一实现）
 
 #include <string>
+#include <vector>
 
 namespace mmdm {
 namespace gui {
@@ -120,6 +121,129 @@ Vec3 gizmo_handle_axis(GizmoHandle handle, const Quat &basis);
 // 无头 dump 与视口控件各自印它，逐位相同才算"两条路给出同一个结果"。
 std::string gizmo_transform_sha256(const GizmoTransform &transform);
 std::string gizmo_transform_json(const GizmoTransform &transform);
+
+// ================================ 票 18：屏幕空间的手柄命中 ================================
+//
+// ★ 这一节补的是票 16 登记的那条缺口（`docs/build/qt-gui.md` §15.8 第 2 条 / 票 18 的交接）：
+//   票 16 的手柄是**由 UI/脚本点名**的（set_drag_spec），"鼠标真的抓住了红箭头"这件事没证过。
+//   本节就是那件事的**唯一实现**：像素 -> 命中哪个手柄（纯函数、无头可调、由 Python 独立重算）。
+//
+// ---- 手柄在屏幕上的几何（唯一定义；测试按它独立重算，不许在别处再写一份）----
+//
+//   * 枢轴 P = 选中骨的**世界位置**（BonePose::world 的平移列）；P_screen = project(P)；
+//   * 一根**轴手柄**（translate_x/y/z 或 rotate_x/y/z）的屏幕几何 = 线段
+//         [P_screen, project(P + a * L)]
+//     其中 a = 那根手柄的**世界轴**（`gizmo_handle_axis()` —— 与拖拽用的是**同一个**函数，
+//     所以"抓到的手柄"与"拖的轴"不可能漂），L = handle_pixels × **枢轴处的世界/像素比**：
+//         L = handle_pixels * (2 * z_cam / (p11 * height))      （透视；z_cam = view * P 的 z）
+//         L = handle_pixels * (2 / (p11 * height))              （正交）
+//     也就是"手柄的**世界**长度取得让一根**垂直于视线**的轴在屏幕上正好 handle_pixels 像素长"。
+//     于是轴越接近视线方向，线段越短（真实的透视缩短）——短到 < 1 像素就**退场**（degenerate，
+//     屏幕上分不清方向）。**注意**：不许把投影出来的方向"归一化"成固定长度 —— 那会把一根
+//     几乎与视线平行的轴放大成一根 90 像素的箭头（实测过：默认相机下 +Z 轴 1.4 像素的投影
+//     被放大成与 +Y 轴一模一样的一根竖线，于是"点哪根手柄"变成两义）；
+//   * **rotate_view** 的屏幕几何 = 圆心 P_screen、半径 handle_pixels 的**圆环**（屏幕上的外圈）；
+//   * **候选集** = 当前 `GizmoHandleMode` 的三根轴手柄（translate -> translate_x/y/z；rotate -> rotate_x/y/z），
+//     rotate 模式再加 rotate_view。**平面手柄**（translate_yz/zx/xy）没有屏幕命中判据 —— 登记的范围，
+//     见 docs/build/qt-gui.md §18（它们仍然可以由 UI/脚本点名去拖，只是不参与"点到哪一根"）；
+//   * 每根候选的**距离** = 点击像素到它几何的欧氏距离（像素）；
+//   * **判定** = 距离**最小**的候选；最小距离 > tolerance_pixels ⇒ **未命中**
+//     （`hit=false`）—— 不许退化成"最近的那一根"（那是反证要破坏的规则，见 $MMDM_GIZMO_HIT_NEAREST）。
+//     距离完全相等时按候选的固定顺序（x, y, z, rotate_view）先到先得。
+//
+// ---- 投影（唯一一份）----
+//
+// `project_world_to_pixel()` 只读**投影矩阵自己的项**（m[0] / m[5] / m[15]）—— 与拾取的
+// `viewport_pixel_ray()` 反解用的是同一组项、同一条纪律（fov / aspect / near / far 的约定**没有**在
+// 这里重写；唯一那份约定在 eval/camera.cpp）。m[15] != 0 ⇒ 正交，否则透视（与反解判据同一个）。
+struct Vec2 {
+    float x = 0.0f, y = 0.0f;
+};
+
+// 手柄在屏幕上的长度（像素）与命中容差（像素）。**声明**在这里，dump 与日志都印它 ——
+// 判据里的这两个数是"说出来的话"，不是藏在实现里的魔数。
+constexpr float kGizmoHandlePixels = 90.0f;
+constexpr float kGizmoHitTolerancePixels = 8.0f;
+
+// 手柄的两种模式（"这一次是平移手柄还是旋转手柄"）。为什么需要它：同一根轴上平移与旋转的
+// 屏幕几何重合，只有模式能区分 —— 它就是 GUI 里那排"平移 / 旋转"按钮的状态。
+enum class GizmoHandleMode { Translate, Rotate };
+bool parse_gizmo_handle_mode(const std::string &text, GizmoHandleMode *out);
+const char *gizmo_handle_mode_name(GizmoHandleMode mode);
+std::string gizmo_handle_mode_list();
+// 这个模式下有哪几根候选手柄（固定顺序；轴手柄在前，rotate_view 在最后）。
+std::vector<GizmoHandle> gizmo_handle_mode_handles(GizmoHandleMode mode);
+
+// 世界点 -> 视口像素（左上角原点、y 向下）。失败（矩阵退化 / 点在相机背后）⇒ false + error 点名。
+bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width, int height,
+                            const Vec3 &point, Vec2 *out, std::string *error);
+
+struct GizmoHitRequest {
+    Mat4 view;                 // 会话相机的 view（朝向与眼位都在里面）
+    Mat4 projection;           // 会话相机的 projection（aspect 已经算进去）
+    int width = 0, height = 0; // 视口像素
+    Vec3 pivot;                // 手柄原点（选中骨的世界位置）
+    Quat basis;                // 轴系：World -> 单位阵；Local -> 该骨父链的世界旋转
+    GizmoHandleMode mode = GizmoHandleMode::Translate;
+    float handle_pixels = kGizmoHandlePixels;
+    float tolerance_pixels = kGizmoHitTolerancePixels;
+};
+
+// 一根候选手柄的屏幕几何与距离（**全部**打出来：对账的人要能按它独立重算）。
+struct GizmoHitCandidate {
+    GizmoHandle handle = GizmoHandle::TranslateX;
+    std::string name;
+    Vec3 axis;                 // 世界轴（单位；rotate_view = 视线方向）
+    Vec2 screen_a;             // 轴手柄 = 线段起点（= 枢轴的屏幕位置）；圆环 = 圆心
+    Vec2 screen_b;             // 轴手柄 = 线段终点；圆环 = 圆心 + (半径, 0)（配合 radius 读）
+    float radius = -1.0f;      // >= 0 = 圆环半径（像素）；-1 = 轴手柄（线段）
+    float distance = -1.0f;    // 点击像素到它的距离（像素）
+    bool degenerate = false;   // 轴与视线平行（投影退化成一个点）⇒ 这根退场，不参与判定
+};
+
+struct GizmoHandleHit {
+    bool attempted = false;        // 真的跑过命中（只有一个像素反过来问过它）—— 没跑过时下面几格没有意义
+    bool ok = false;               // 建得出来（矩阵/像素/枢轴都在可投的范围内）
+    std::string error;             // 非空 = 建不出来（点名）
+    std::string violation;         // 非空 = 跑起来了但判定不自洽（注入命中）—— 调用方判红
+    float px = 0.0f, py = 0.0f;
+    GizmoHandleMode mode = GizmoHandleMode::Translate;
+    std::string mode_name;
+    int width = 0, height = 0;
+    float handle_pixels = kGizmoHandlePixels;
+    float tolerance_pixels = kGizmoHitTolerancePixels;
+    Vec3 pivot;                    // 手柄原点的世界位置（判定用的是它）
+    Quat basis;
+    Vec2 pivot_screen;
+    Vec3 view_forward;             // 视线方向（世界，单位）—— rotate_view 的轴与"轴是否退化"看它
+    bool hit = false;              // 命中（false = 没抓住任何手柄）
+    GizmoHandle handle = GizmoHandle::TranslateX;   // hit 为真时有效
+    std::string handle_name;
+    float distance = -1.0f;        // 离得最近的那根候选到点击像素的距离（像素；未命中时也填）
+    // 最近的那根候选在 candidates 里的下标（-1 = 一个候选都没跑出来）。
+    // **不**等于"命中"：hit=false 时它只是"离得最近的那一根"（报告与点名要用它）。
+    int winner_index = -1;
+    int degenerate_count = 0;      // 退场的候选数
+    bool injected = false;         // $MMDM_GIZMO_HIT_NEAREST 注入过（**测试注入**）
+    std::vector<GizmoHitCandidate> candidates;
+};
+
+// 判定核心（**唯一一份**）：ignore_tolerance = true 就是"恒返回最近的那一根"（注入走的正是它）。
+// 它只做判定（几何原样带回去），轴的"退化"候选在这里退场。
+GizmoHandleHit decide_handle_hit_core(const GizmoHitRequest &request,
+                                      const std::vector<GizmoHitCandidate> &candidates,
+                                      bool ignore_tolerance);
+// 命中报告的"跑过了没有"：点名的入口会把它置真（attempted=true 之后 ok/hit 才有意义）。
+
+// 测试注入（命令行没有开关，只有环境变量；默认关）：$MMDM_GIZMO_HIT_NEAREST=1 —— 判定**忽略容差**、
+// 恒返回最近的那一根手柄。命中时 warn_line 是那条 [WARN]（"这是测试注入，不是正常路径"）。
+bool gizmo_hit_injection_active(std::string *warn_line);
+
+// ★ 唯一的命中入口 ★ 像素 -> 命中哪一根手柄（或"没命中"）。
+GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float py);
+
+// 命中报告的 JSON（字段固定；tests/test_18_*.py 与 Python 独立重算都读它）。
+std::string gizmo_hit_json(const GizmoHandleHit &hit);
 
 }  // namespace gui
 }  // namespace mmdm

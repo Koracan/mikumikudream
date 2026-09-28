@@ -4,10 +4,14 @@
 #include "gui/screenshot.h"   // parse_screenshot_size：WxH 的唯一判据（票 28 的实现，不另写一份）
 #include "gui/shell.h"
 #include "gui/viewport.h"
+#include "gui/viewport_cli.h"   // 票 18：--gizmo-window 复用票 14 的 framebuffer 截图（save_framebuffer_png）
+#include "gui/viewport_rhi.h"   // 票 18：真窗口那条路的后端断言与票 14 是同一份实现
 #include "io/json_writer.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QEventLoop>
+#include <QtCore/QThread>
 #include <QtWidgets/QApplication>
 
 #include <cstdio>
@@ -138,8 +142,17 @@ std::string gizmo_usage_text() {
                "                             并写成 JSON\n"
                "  --gizmo-probe              票 16 的**控件路径**（无头）：同一棵骨架 + 真的 QMouseEvent\n"
                "                             喂给视口控件，然后再跑一次无头孪生并**逐位对照**指纹\n"
-               "                             （只跑鼠标 op：pick / select / drag —— 数据路径的 op 没有\n"
-               "                             控件那一路，给了会点名拒绝）\n"
+               "                             （只跑鼠标 op：pick / select / hit / drag / grab —— 数据路径的 op\n"
+               "                             没有控件那一路，给了会点名拒绝）\n"
+               "  --gizmo-window             票 18 的**真窗口闭环**：真窗口 + QRhiWidget（与 --viewport-render\n"
+               "                             同一条后端断言），鼠标事件交给 Qt 自己投递，逐条跑\n"
+               "                             pick / select / hit / drag / grab；每一条**编辑**之后重新装配\n"
+               "                             （会话当前那一帧的求值结果）并**重传**给渲染 ⇒ 「画面跟着动」。\n"
+               "                             需要真窗口（QT_QPA_PLATFORM=windows；offscreen 下拿不到 RHI ⇒\n"
+               "                             点名失败、不写任何 PNG）\n"
+               "  --gizmo-shot <file.png>     只在 --gizmo-window 下：跑完之后那张 grabFramebuffer() 的 PNG\n"
+               "                             （★给眼睛用的，不是判据；判据是上传字节的 sha256）\n"
+               "  --gizmo-shot-before <file.png>  只在 --gizmo-window 下：**第一个 op 之前**那张（给眼睛对比）\n"
                "  --gizmo-op <op>            脚本 op（可重复、按顺序执行）：\n"
                "                               pick:<x>,<y>\n"
                "                               select:<骨下标>\n"
@@ -147,6 +160,11 @@ std::string gizmo_usage_text() {
                "                               scrub:<帧>\n"
                "                               setkey:<骨名>:<帧>:<tx,ty,tz>:<rx,ry,rz,rw>\n"
                "                               delkey:<骨名>:<帧>\n"
+               "                               hit:<mode>:<x>,<y>\n"
+               "                               keypose:<骨名>:<帧>\n"
+               "                               grab:<mode>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>\n"
+               "                             mode=" + gizmo_handle_mode_list() +
+               "（平移手柄 / 旋转手柄；hit 与 grab 用它）\n"
                "                             handle=" + gizmo_handle_list() + " space=world|local constraint=axis|plane|view\n"
                "                             snap=0 表示不吸附（否则是平移步长 / 旋转度数的步长）\n"
                "                             setkey/delkey 的参数与 CLI 的 motion_set_key / motion_delete_key\n"
@@ -160,12 +178,14 @@ GizmoArgs parse_gizmo_args(int argc, char **argv) {
     GizmoArgs args;
     bool has_dump = false;
     bool has_probe = false;
+    bool has_window = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg(argv[i]);
         if (arg == "--gizmo-dump") has_dump = true;
         if (arg == "--gizmo-probe") has_probe = true;
+        if (arg == "--gizmo-window") has_window = true;
     }
-    if (!has_dump && !has_probe) return args;   // 完全不管命令行（既有形状一个字都不变）
+    if (!has_dump && !has_probe && !has_window) return args;   // 完全不管命令行（既有形状一个字都不变）
     args.requested = true;
     args.session.frame = 0;
     bool frame_given = false;
@@ -194,13 +214,29 @@ GizmoArgs parse_gizmo_args(int argc, char **argv) {
             continue;
         }
         if (arg == "--gizmo-probe") {
-            if (args.mode == GizmoMode::Dump) {
+            if (args.mode != GizmoMode::None) {
                 args.error = true;
                 args.exit_code = 1;
-                args.message = "[FAIL] --gizmo-probe 与 --gizmo-dump 不能同时用（一次只做一个）";
+                args.message = "[FAIL] --gizmo-probe 与别的模式不能同时用（一次只做一个）";
                 return args;
             }
             args.mode = GizmoMode::Probe;
+            continue;
+        }
+        if (arg == "--gizmo-window") {
+            if (args.mode != GizmoMode::None) {
+                args.error = true;
+                args.exit_code = 1;
+                args.message = "[FAIL] --gizmo-window 与别的模式不能同时用（一次只做一个）";
+                return args;
+            }
+            args.mode = GizmoMode::Window;
+            continue;
+        }
+        if (arg == "--gizmo-shot" || arg == "--gizmo-shot-before") {
+            if (!value(arg.c_str(), &text)) return args;
+            if (arg == "--gizmo-shot") args.shot_path = QString::fromLocal8Bit(text.c_str());
+            else args.shot_before_path = QString::fromLocal8Bit(text.c_str());
             continue;
         }
         if (arg == "--gizmo-op") {
@@ -296,20 +332,32 @@ GizmoArgs parse_gizmo_args(int argc, char **argv) {
                        std::to_string(args.session.start_frame) + "）";
         return args;
     }
-    // ★ 票 33：探针只跑**鼠标 op** ★ —— 它比的是"控件那一路与无头那一路"，而 scrub/setkey/delkey
-    // 是数据路径的 op（会话级，没有控件那一路）。给了就点名拒绝：不许"顺手帮它跑一下"然后拿一个
-    // 缺了半边的东西当"两路相同"的证据。
-    if (args.mode == GizmoMode::Probe) {
+    // ★ 票 33/18：探针与真窗口只跑**鼠标 op** ★ —— 探针比的是"控件那一路与无头那一路"，而
+    // scrub/setkey/delkey 是数据路径的 op（会话级，没有控件那一路）。给了就点名拒绝：不许"顺手帮它跑
+    // 一下"然后拿一个缺了半边的东西当"两路相同"的证据。真窗口那条路同理（它要的是鼠标那条链）。
+    if (args.mode == GizmoMode::Probe || args.mode == GizmoMode::Window) {
+        const char *flag = (args.mode == GizmoMode::Probe) ? "--gizmo-probe" : "--gizmo-window";
         for (const GizmoOp &op : args.session.ops) {
             if (op.kind == GizmoOp::Kind::Scrub || op.kind == GizmoOp::Kind::SetKey ||
-                op.kind == GizmoOp::Kind::DeleteKey) {
+                op.kind == GizmoOp::Kind::DeleteKey || op.kind == GizmoOp::Kind::KeyPose) {
                 args.error = true;
-                args.message = "[FAIL] --gizmo-probe 不接数据路径的 op（scrub / setkey / delkey）："
-                               "探针比的是控件那一路与无头那一路，而这三种 op 是会话级的、没有控件那一路。"
+                // 与 --gizmo-probe 的那条**同一个码**（rc=2：解析期拒绝；tests/test_33 钉着它）
+                args.message = std::string("[FAIL] ") + flag +
+                               " 不接数据路径的 op（scrub / setkey / delkey / keypose）：这两条路走的是**鼠标**"
+                               "（按下 / 移动 / 松开），而那三种 op 是会话级、没有鼠标那一路。"
                                "要跑它们用 --gizmo-dump。";
                 return args;
             }
         }
+    }
+    // 两张图只在真窗口下有地方放（与 --viewport-shot 只在 --viewport-render 下有意义同一条纪律）。
+    if (args.mode != GizmoMode::Window &&
+        (!args.shot_path.isEmpty() || !args.shot_before_path.isEmpty())) {
+        args.error = true;
+        args.exit_code = 1;
+        args.message = "[FAIL] --gizmo-shot / --gizmo-shot-before 只在 --gizmo-window 下有意义"
+                       "（--gizmo-dump 只写 JSON、--gizmo-probe 是无头控件路径，都没有 grabFramebuffer() 那张图）";
+        return args;
     }
     if (args.session.ops.empty() && !args.help) {
         args.error = true;
@@ -331,7 +379,266 @@ void print_op_results(const std::string &tag, const std::vector<GizmoOpResult> &
 
 }  // namespace
 
+namespace {
+
+constexpr int kWindowWaitMillis = 20000;   // 真窗口下 initialize()/帧/上传都是毫秒级；这是上限
+constexpr int kWindowFrames = 1;           // 至少画一帧（资源建起来 + 第一次上传）
+
+// 抽事件直到**又上传了一次**（或超时）。真窗口下 WM_PAINT 不是必然来的 ⇒ 主动要帧（与票 14 同款）。
+bool wait_for_upload(Viewport *viewport, std::size_t want, QApplication &app, int timeout_ms) {
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < timeout_ms) {
+        app.processEvents(QEventLoop::AllEvents, 50);
+        if (viewport->uploads().size() >= want) return true;
+        viewport->update();
+        QThread::msleep(5);
+    }
+    return false;
+}
+
+// 真窗口那条路的初始化等待（与 --viewport-render 同一个形状、同一批判据）。
+bool wait_for_frames(Viewport *viewport, QApplication &app, int timeout_ms) {
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < timeout_ms) {
+        app.processEvents(QEventLoop::AllEvents, 50);
+        if (viewport->report().attempted && viewport->report().frames >= kWindowFrames) return true;
+        viewport->update();
+        QThread::msleep(5);
+    }
+    return false;
+}
+
+// 真窗口那条路一条 op 的结果行（与探针/数据路径**同形**，再补上票 18 的两条账）。
+std::string window_op_line(const GizmoOpResult &result) {
+    std::string line = op_result_line(result.index, result, "gizmo window | ");
+    if (result.handle_hit.attempted) {
+        line += " handle_hit[mode=" + result.handle_hit.mode_name + " hit=" +
+                std::string(result.handle_hit.hit ? "1" : "0") + " handle=" +
+                (result.handle_hit.hit ? result.handle_hit.handle_name : std::string("-")) + " distance=" +
+                ((result.handle_hit.distance >= 0.0f) ? json::number(result.handle_hit.distance)
+                                                      : std::string("null")) +
+                " 像素/容差 " + json::number(result.handle_hit.tolerance_pixels) + "]";
+    }
+    if (result.upload_after.attempted && result.edit.wrote_edit) {
+        line += " 上传 " + result.upload_before.fingerprint + " -> " + result.upload_after.fingerprint +
+                " 变了=" + std::string(result.upload_changed ? "true" : "false");
+    }
+    if (result.pose_changed) line += " 可见=true";
+    return line;
+}
+
+// ---- ★ 票 18：--gizmo-window ★（真窗口里按下 -> 抓住手柄 -> 拖动 -> 写入 -> 同一帧重求值 -> 重传）----
+//
+// 与 --viewport-render（票 14）走的是**同一条**真窗口路：真窗口 + QRhiWidget + initialize() 里的
+// 后端断言（enforce=true ⇒ 断言没过就是非零退出码、一个像素都不画）。
+// 与 --gizmo-probe（票 16）的差别有两条，正是本票要补的：
+//   ① 鼠标事件**交给 Qt 自己投递**（QApplication::sendEvent -> notify -> QWidget::event -> 控件的
+//      virtual override）—— 投递没进 handler 就点名失败，不静默退回直接调用；
+//   ② 每一条**编辑**之后：会话重新装配它**当前那一帧**的求值结果（gui/viewport_scene.h 的
+//      build_viewport_scene_from_session）并交给控件 ⇒ 控件标脏 ⇒ 下一帧**重传**顶点/索引。
+//      "画面跟着动"的**判据**是上传字节的 sha256（票 14 的指纹形状），不是像素 ——
+//      像素只出现在给眼睛看的那两张 PNG 里（--gizmo-shot / --gizmo-shot-before）。
+int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
+    // 平台：没设 QT_QPA_PLATFORM 时默认 offscreen（票 12 的决定，一个字都没改）——
+    // 真窗口要**显式**设成 windows（票 14 的 D3D11 断言只能在那条路上走；offscreen 下会点名失败）。
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
+    QApplication app(argc, argv);
+    MainWindow window;
+    Viewport *viewport = window.viewport();
+    if (viewport == nullptr) {
+        std::fprintf(stderr, "[FAIL] gizmo window: 骨架里没有视口控件（shell.h 的 MainWindow::viewport()）\n");
+        return 1;
+    }
+    // 后端请求：本模式只认 $MMDM_RHI_BACKEND（测试/反证的显式入口）+ 默认 d3d11 —— 命令行不给 --rhi，
+    // 与 --gizmo-probe 的取舍一致（本模式的开关只有它自己那几个）。
+    // ★ 后端策略必须在 show() 之前给 ★（QRhiWidget 把声明放进控件树，顶层窗口第一次 show 时按它建）。
+    const char *env_rhi = std::getenv("MMDM_RHI_BACKEND");
+    const std::string env_name = env_rhi == nullptr ? std::string() : std::string(env_rhi);
+    const RhiArgs resolved = resolve_rhi_request(std::string(), false, env_name, env_rhi != nullptr);
+    if (!resolved.ok) {
+        std::fprintf(stderr, "%s\n", resolved.error.c_str());
+        std::fputs(gizmo_usage_text().c_str(), stderr);
+        return 2;
+    }
+    RhiRequest rhi_request = resolved.request;
+    if (env_rhi != nullptr) rhi_request.explicit_request = true;
+    viewport->set_rhi_policy(rhi_request, /*enforce=*/true);
+    // 视口像素：与探针同一条纪律 —— 把控件**钉到请求的尺寸**，show() 之后再复核真实几何
+    //（会话、数据路径与眼见的画面必须说的是同一组像素）。
+    viewport->setFixedSize(args.session.width, args.session.height);
+
+    GizmoSessionRequest request = args.session;
+    request.width = args.session.width;
+    request.height = args.session.height;
+    GizmoSession session;
+    std::string error;
+    if (!session.open(request, &error)) {
+        std::fprintf(stderr, "[FAIL] gizmo window: %s\n", error.c_str());
+        return 1;
+    }
+    viewport->set_gizmo_session(&session);
+    viewport->set_gizmo_mouse_delivery(Viewport::GizmoMouseDelivery::QtEvent);
+
+    // 初始的那批字节 = 会话**当前**那一帧的求值结果（与 --viewport-dump 的装配是同一份实现）。
+    // ★ 它在 show() 之前给 ★ ⇒ 窗口的**第一次**上传就是这一批（上传账里每一格都有意义）。
+    std::string scene_error;
+    ViewportScene scene = session.assemble_upload_scene(request.frame, request.width, request.height, &scene_error);
+    if (!scene.ok) {
+        std::fprintf(stderr, "%s\n", scene_error.c_str());
+        std::fprintf(stderr, "[FAIL] gizmo window: 装配不出要上传的那批字节（rc=1）\n");
+        return 1;
+    }
+    viewport->set_scene(scene);
+
+    window.show();
+    settle_layout(app, window);
+    if (viewport->width() != args.session.width || viewport->height() != args.session.height) {
+        std::fprintf(stderr,
+                     "[FAIL] gizmo window: 视口控件的几何钉不住（要求 %dx%d，实际 %dx%d）："
+                     "会话、数据路径与眼见的画面必须说的是同一组像素\n",
+                     args.session.width, args.session.height, viewport->width(), viewport->height());
+        return 1;
+    }
+    window.resize(args.session.width, args.session.height);
+
+    if (!wait_for_frames(viewport, app, kWindowWaitMillis) || !viewport->report().ok) {
+        const Viewport::Report &report = viewport->report();
+        const std::string failure =
+            (report.attempted || !report.failure.empty())
+                ? report.failure
+                : std::string("[FAIL] gizmo window: initialize() 到超时都没被调用 —— 平台 ") +
+                      QGuiApplication::platformName().toStdString() +
+                      " 的顶层窗口根本没有 RHI（offscreen 平台插件没有 RhiBasedRendering 能力就是这种）。"
+                      "请求后端 " + rhi_request.name + "（来源 " + rhi_request.source + "）。 " +
+                      rhi_environment_report();
+        std::fprintf(stderr, "%s", failure.c_str());
+        if (!failure.empty() && failure.back() != '\n') std::fprintf(stderr, "\n");
+        std::fprintf(stderr,
+                     "[FAIL] gizmo window: 后端断言没过 ⇒ 视口**一个像素都没画**、也没有任何上传"
+                     "（rc=1；请求 %s，来源 %s）\n",
+                     rhi_request.name.c_str(), rhi_request.source.c_str());
+        return 1;
+    }
+
+    std::printf("%s\n", viewport->report().line.c_str());
+    std::printf("[INFO] gizmo window: platform=%s window=%dx%d viewport=%dx%d（控件自己的像素；会话、"
+                "数据路径与画面都用这两个数）投递方式=QtEvent（QApplication::sendEvent）\n",
+                qPrintable(QGuiApplication::platformName()), window.width(), window.height(), request.width,
+                request.height);
+    std::printf("[INFO] gizmo window: 上传 #%zu 指纹=%s 帧=%d 实例=%zu 顶点 %zu 字节 + 索引 %zu 字节"
+                "（**上传那一刻**按同一批字节算的 sha256）\n",
+                viewport->uploads().size(), viewport->uploads().back().fingerprint.c_str(),
+                viewport->uploads().back().frame, viewport->uploads().back().instances,
+                viewport->uploads().back().vertex_bytes, viewport->uploads().back().index_bytes);
+
+    // 给眼睛的那一张"编辑之前"（可选）。它不是判据 —— 判据是上传字节的 sha256。
+    if (!args.shot_before_path.isEmpty()) {
+        const FramebufferShot shot = save_framebuffer_png(viewport->grabFramebuffer(), args.shot_before_path,
+                                                          QString::fromUtf8("--gizmo-shot-before"));
+        if (!shot.ok) {
+            std::fprintf(stderr, "%s\n", shot.failure.toStdString().c_str());
+            std::fprintf(stderr, "[FAIL] gizmo window: 编辑之前那张图没落下（rc=1）\n");
+            return 1;
+        }
+        std::printf("%s\n", shot.line.toStdString().c_str());
+    }
+
+    bool failed = false;
+    for (std::size_t i = 0; i < request.ops.size(); i++) {
+        const GizmoOp &op = request.ops[i];
+        const std::size_t uploads_before = viewport->uploads().size();
+        const std::vector<GizmoOpResult> results = viewport->run_gizmo_ops(std::vector<GizmoOp>{op});
+        for (const GizmoOpResult &result : results) {
+            std::printf("[%s] %s\n", (result.ok ? "OK" : "FAIL"), window_op_line(result).c_str());
+        }
+        if (results.size() != 1 || !results.front().ok) {
+            failed = true;
+            continue;
+        }
+        // ★ 编辑之后：重新装配（会话**当前**那一帧的求值结果）+ 让控件重传 ★
+        std::string next_error;
+        const ViewportScene next =
+            session.assemble_upload_scene(request.frame, request.width, request.height, &next_error);
+        if (!next.ok) {
+            std::fprintf(stderr, "%s\n", next_error.c_str());
+            std::fprintf(stderr, "[FAIL] gizmo window: op %zu 之后装配不出要上传的那批字节\n", i);
+            failed = true;
+            continue;
+        }
+        if (next.fingerprint == viewport->scene().fingerprint) continue;   // 这一条没改字节（例如拾取）
+        viewport->set_scene(next);
+        if (!wait_for_upload(viewport, uploads_before + 1, app, kWindowWaitMillis)) {
+            std::fprintf(stderr,
+                         "[FAIL] gizmo window: op %zu 之后控件**没有**把新的一批字节传上去"
+                         "（上传次数停在 %zu）—— 「画面跟着动」断了（rc=1）\n",
+                         i, viewport->uploads().size());
+            failed = true;
+            continue;
+        }
+        std::printf("[INFO] gizmo window: op %zu 之后重新装配 + 重传：上传 #%zu 指纹=%s -> 上传 #%zu 指纹=%s"
+                    "（变了=%s；同一帧、会话重求值之后的那一批）\n",
+                    i, uploads_before, viewport->uploads()[uploads_before - 1].fingerprint.c_str(),
+                    viewport->uploads().size(), viewport->uploads().back().fingerprint.c_str(),
+                    (viewport->uploads()[uploads_before - 1].fingerprint != viewport->uploads().back().fingerprint)
+                        ? "true"
+                        : "false");
+    }
+
+    if (!viewport->report().violation.empty()) {
+        std::fprintf(stderr, "%s\n", viewport->report().violation.c_str());
+        failed = true;
+    }
+    if (viewport->gizmo_events().delivery_failures != 0) {
+        std::fprintf(stderr, "%s\n", viewport->delivery_failure().c_str());
+        failed = true;
+    }
+
+    if (!args.shot_path.isEmpty()) {
+        const FramebufferShot shot = save_framebuffer_png(viewport->grabFramebuffer(), args.shot_path,
+                                                          QString::fromUtf8("--gizmo-shot"));
+        if (!shot.ok) {
+            std::fprintf(stderr, "%s\n", shot.failure.toStdString().c_str());
+            std::fprintf(stderr, "[FAIL] gizmo window: 跑完之后那张图没落下（rc=1）\n");
+            return 1;
+        }
+        std::printf("%s\n", shot.line.toStdString().c_str());
+    }
+
+    std::string fingerprints;
+    for (const Viewport::UploadRecord &record : viewport->uploads()) {
+        if (!fingerprints.empty()) fingerprints += " -> ";
+        fingerprints += record.fingerprint;
+    }
+    std::printf("[OK] gui gizmo window: platform=%s viewport=%dx%d 上传 %zu 次（指纹 %s；变了=%s）"
+                "ops=%zu 投递失败=%d frames=%d submitted=%d\n",
+                qPrintable(QGuiApplication::platformName()), request.width, request.height,
+                viewport->uploads().size(), fingerprints.c_str(),
+                (viewport->uploads().size() >= 2 && viewport->uploads().front().fingerprint !=
+                                                        viewport->uploads().back().fingerprint)
+                    ? "true"
+                    : "false",
+                request.ops.size(), viewport->gizmo_events().delivery_failures, viewport->report().frames,
+                viewport->report().frames);
+    std::printf("[INFO] gui gizmo window: 鼠标事件由 Qt 自己投递（sendEvent -> notify -> override）；"
+                "每一次编辑之后上传的那批字节来自**会话当前那一帧的求值结果**"
+                "（gui/viewport_scene.h 的 build_viewport_scene_from_session，与 --viewport-dump 同一份装配）。\n");
+    std::fflush(stdout);
+    std::fflush(stderr);
+    if (failed) {
+        std::fprintf(stderr, "[FAIL] gizmo window: 上面逐条点名的那一条没过（rc=1）\n");
+        return 1;
+    }
+    return 0;
+}
+
+}  // namespace
+
 int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
+    if (args.mode == GizmoMode::Window) return run_gizmo_window_mode(args, argc, argv);
     if (args.mode == GizmoMode::Dump) {
         const GizmoRun run = run_gizmo_session(args.session);
         std::printf("%s\n", gizmo_run_summary(run).c_str());

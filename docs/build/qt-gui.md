@@ -1285,3 +1285,240 @@ build\mmdm.exe inspect --model <pmx> --motion cli-del2.vmd --format json   ->   
 * **拒绝的两种来源分开记**：`problem` 只在「参数/名字」那三种拒绝里由票 32 的入口填；算子的**判定**
   失败（没有键可删 / 未知骨 / 越界帧 / 载体不可复现 / 退化四元数）只写在日志里，本缝把
   `[FAIL] ` 那一行取出来当 `problem`（不然 rc 红了却没有点名 —— 实测踩过）。
+---
+
+## 18. 关键帧 FK 编辑闭环：像素 -> 手柄 -> 拖拽 -> 写键 -> 同一帧重求值 -> 重传（票 18）
+
+**Status:** 已实施 —— 票 16 登记的两条缺口里的第 1 条（**真窗口里拖、画面跟着动**）落地；
+票面第 4 条「某帧摆姿势 -> 打键 -> 重求值看见 -> 删键 -> 看见恢复」成绿。落地记录与逐条验收的原始输出见
+`.scratch/gui-motion-editing/issues/18-keyframing-fk-editing-loop.md` 的 `## Comments`。
+
+**本票没有做的事（先说清楚）**：票面第 3 条里「打键可撤销」是**票 17**（撤销栈）；「Blender/mmd_tools
+端到端重放」是**票 10/26** 那条烘焙管线。本票一律不碰，也不把它们的缺口记成已做。
+
+### 18.1 一句话：闭环 = 一条**字节的链**，每一环都能独立证
+
+```
+像素 --(屏幕空间命中)--> 哪一根手柄 --(拖拽数学, 票 16)--> GizmoTransform
+     --(写回缝 + 算子 invoke, 票 32/33)--> 动作数据变了
+     --(刷新派生量 + 让帧缓存/世界作废, 票 33)--> **同一帧重新求值**
+     --(与 --viewport-dump 同一份装配)--> 要上传的那批字节 --(控件 set_scene 标脏)--> 真的重传了
+```
+
+本票新钉的其中三环：
+
+| 环 | 唯一的实现 | 它的"会失败的路径" |
+|---|---|---|
+| 像素 -> 手柄 | `gizmo_hit_handle()`（`src/gui/gizmo.h`，纯函数，无头可调） | 容差不生效（恒取最近）⇒ 未命中像素被判成命中 |
+| 要上传的字节 | `Viewport::set_scene` 里 `resources_dirty_ = true` -> `render()` 重建缓冲 | 换了场景不标脏 ⇒ 画的还是旧几何（控件自己会点名） |
+| 编辑之后那一帧 | `TimelineSession::refresh_after_edit` + `go_to`（票 33） | 不作废帧缓存/世界 ⇒ 上传的还是编辑前那一批 |
+
+**引用原始输出的规矩**：下面每一块都是本机跑出来的原文，只做两件事——超长行按可读性**折行**（续行有缩进）、删节处写 `...`；命令、数字、点名一个字都没改。每一块都能照票面 Comments 里的命令自己重跑（原始日志在 `build/logs/t18-*.txt`，构建产物、不进 git）。
+
+### 18.2 屏幕空间的手柄命中（票 16 的缺口第 1 条）
+
+**几何定义**（唯一实现在 `src/gui/gizmo.cpp`，文档写在 `gizmo.h` 的 `GizmoHitRequest` 上）：
+
+* 枢轴 = 选中骨的**世界**位置（与拖拽的枢轴同一份：`world_translation(pose.world)`）；
+* 轴手柄 = 屏幕上从 `P_screen` 到 `project(P + axis * L)` 的**线段**，
+  `L = handle_pixels * world_per_pixel`，`world_per_pixel = 2*z_cam/(p11*height)`（透视）
+  或 `2/(p11*height)`（正交）；
+  ★ **不是**"把投影后的方向归一化成一根固定长度的箭头" ★ —— 轴越接近视线方向，线段越短
+  （实测：帧 0 的 `センター`，`translate_x`/`translate_y` 各 90 像素，`translate_z` 只有 **3.77 像素**）；
+  归一化的写法会让"点的是哪一根"变成两义（Z 轴与 Y 轴完全重合）。
+* 旋转外圈（`rotate_view`）= 屏幕上半径为 `handle_pixels` 的**圆环**，中心是枢轴；
+* 判定：距离最小者胜出；最小距离 > `tolerance_pixels`（默认 8）⇒ **未命中**；
+  平手按手柄的固定顺序先到先得（`gizmo_handle_handles()` 的顺序 = 判定顺序，测试也按它重算）。
+* **两个平面手柄（`translate_xy/yz/zx`）没有屏幕空间命中判据** —— 登记为缺口（§18.8）。
+
+**独立重算**（`tests/test_18_keyframing_loop.py` 的 `HandleHitTest`）：测试只从 dump 里拿
+view/projection 矩阵、视口像素与骨的世界位置，自己投影、自己算线段与距离、自己按同一条规则判定，
+再逐条比对实现报出来的 `screen_a/screen_b`（容差 0.05 像素）、`distance`、`handle`、`hit`。
+命中与未命中都覆盖：线段中点（命中）、枢轴斜 45 度（未命中）、(100,100)（未命中）、外圈 45 度（命中 `rotate_view`）。
+
+原始输出（帧 0、TDA ミク、默认会话相机；`--gizmo-dump --gizmo-op select:2 --gizmo-op hit:translate:640,300`）：
+
+```
+[OK] gizmo op 1 hit: mode=translate 像素(640, 300) -> 未命中（最近 translate_y 距 76.3475647 像素 / 容差 8）；候选 3 根
+
+# 同一个 op 在 --gizmo-dump 的 JSON 里（期望值的第二个来源；测试是从这里+矩阵自己重算的）：
+#   pivot=[0,8,0]  pivot_screen=[640,466.347565]  handle_pixels=90  tolerance_pixels=8
+#   translate_x a=[640,466.347565] b=[730,466.347565] d=166.347565
+#   translate_y a=[640,466.347565] b=[640,376.347565] d=76.3475647   <- 最近的一根
+#   translate_z a=[640,466.347565] b=[640,462.575012] d=162.575012   <- 屏幕长度 3.77 像素（透视缩短）
+```
+### 18.3 上传账本：**真的重传了**不是嘴上说的
+
+控件的"上传"是**一次事件**，不是每帧都发生。票 18 让 `Viewport` 记一本**账**（`Viewport::uploads()`）：
+
+* 每次 `build_resources()` 真的建了顶点/索引缓冲，就把**那一刻**那批字节的指纹（票 14 的形状：
+  顶点字节 + 索引字节的 sha256）记一条 —— 与 `--viewport-dump` 的 `scene_fingerprint` 同一份实现；
+* 条目里同时记 **缓冲区实际大小 vs 向量大小**（缓冲区建成了、但字节没进去 ⇒ 红）；
+* 画的时候如果"要画的字节指纹 != 最后一次上传的指纹"，控件自己点名：
+  `有人换了场景却没让资源重传（set_scene() 才是那条路）。这一次画出来的是**旧几何**`
+  —— §18.7 的反证 (a2) 就是靠这条红的。
+
+### 18.4 逐位对账：GUI 上传的那批字节 == 独立生产者的同一帧
+
+判据（票 18 验收 1）：**编辑之后上传给渲染的那批字节，必须等于把这次编辑的数字交给 CLI 做出来的
+产物、再拿另一条数据路径重新装载/求值/蒙皮之后的那一批**。
+
+原始输出（帧 518 + tok.vmd，rotate 手柄沿 x 拖 100 像素）：
+
+```
+[OK] gizmo op 1 grab: bone #2 'センター' 抓住 rotate_x（距 0.157470703 像素）
+     transform_sha256=f58ec167a95016a2347c700773ac583a9e2f91a58b12bab9a117504e2286cf68
+     写回[算子 motion_set_key status=ok wrote_edit=1]
+     上传 bb81cda64a33cbab907602933c4209f2120516880b853c6c067bdd3de3cd6f5c
+       -> 8e0c61aad171beea8192e65f29e79402889693a58a371c296777767b42945261 变了=true 可见=true
+[INFO] gizmo: 编辑可见 frame=518 bone #2 センター
+     world=(1,0,0,1.00262797,0,1,0,7.6500001,0,0,1,-5.51296759,0,0,0,1)
+       -> (1,0,0,1.00262797,0,0.998419166,0.0562064163,7.6500001,0,-0.0562064163,0.998419166,-5.51296759,0,0,0,1)
+     pose_changed=true；范围 max_frame 518 -> 518（帧缓存失效 1 条）
+```
+
+独立生产者（CLI 的参数就是 dump 里 `edit_request.transform.rotate` 那四个数，
+**由测试自己**从 JSON 里取出来拼的命令行）：
+
+```
+> mmdm.exe motion_set_key --model .dsh/tda/miku.pmx --motion .dsh/ground/tok.vmd \
+      --output build/tmp/rot518-cli.vmd --bone センター --frame 518 \
+      --rotation -0.0281143226,0,0,0.999604702
+[OK] motion_set_key: bone='センター' frame=518 kind=changed bone_keys=2028 morph_keys=124
+> mmdm_gui.exe --viewport-dump ... --model .dsh/tda/miku.pmx --motion build/tmp/rot518-cli.vmd --frame 518
+instances[0].vertex_bytes_sha256 = 1e1fbc59161574c499186580f3ee75f3f3465d7410f9e5bd266197fd777a2345
+```
+
+**口径（重要）**：会话那条路的装配是**1 个实例**（只有一个模型），`--viewport-dump` 是**2 个实例**
+（票 14 的 `1:t=12,0,0`）。所以逐位对账比的是 **`instances[0]` 的顶点字节 sha256** 与
+**`upload_after.instance0_vertex_sha256`**（聚合指纹 `scene_fingerprint` 不同，因为实例数不同 ——
+这条口径是**登记的**，不是"跑通了就算"）。相机矩阵 sha256 也必须相同（同一台会话相机，票 34）。
+### 18.5 真窗口：按下 -> 拖动 -> 释放 -> 画面跟着动（手工验收）
+
+RHI 只有**真窗口**能建（票 14 的纪律：`--viewport-render` 在 offscreen 下必须响亮失败）。
+票 18 加了同款的一条路：
+
+```bat
+set PATH=<Qt>\bin;%PATH%
+set QT_QPA_PLATFORM=windows
+build\mmdm_gui.exe --gizmo-window --model .dsh\tda\miku.pmx --motion .dsh\ground\tok.vmd ^
+    --frame 518 --viewport-size 1280x800 ^
+    --gizmo-op "select:2" --gizmo-op "grab:rotate:world:axis:0:723,489:723,589" ^
+    --gizmo-shot-before build\logs\t18-window-before.png ^
+    --gizmo-shot build\logs\t18-window-after.png
+```
+
+原始输出（本机 Intel Arc 130T，D3D11）：
+
+```
+[OK] gui viewport: requested=d3d11 backend=D3D11 adapter="Intel(R) Arc(TM) 130T GPU (16GB)" ...
+[INFO] gizmo window: platform=windows window=1563x949 viewport=1280x800 投递方式=QtEvent（QApplication::sendEvent）
+[INFO] gizmo window: 上传 #1 指纹=bb81cda64a33cbab907602933c4209f2120516880b853c6c067bdd3de3cd6f5c 帧=518 实例=1
+[OK] gui viewport shot: path=...t18-window-before.png size=2560x1600 bytes=526017
+     sha256=d858e11b0c69e6ab75bbfcb348d1b1e2f74d18503e4187da7f52e9a9e1748dd2 colors=433 nonblank=true
+[OK] gizmo window | op 1 grab: bone #2 'センター' ... handle_hit[mode=rotate hit=1 handle=rotate_x distance=0.157470703 像素/容差 8]
+     上传 bb81cda6... -> 8e0c61aa... 变了=true 可见=true
+[INFO] gizmo window: op 1 之后重新装配 + 重传：上传 #1 指纹=bb81cda6... -> 上传 #2 指纹=8e0c61aa...
+     （变了=true；同一帧、会话重求值之后的那一批）
+[OK] gui viewport shot: path=...t18-window-after.png size=2560x1600 bytes=526644
+     sha256=0357cbc23f2d0624a0cb59ea4c90dab074b90410823684d75928398987705528 colors=435 nonblank=true
+[OK] gui gizmo window: platform=windows viewport=1280x800 上传 2 次（...->...；变了=true）ops=2 投递失败=0 frames=6 submitted=6
+```
+
+* `投递失败=0` = 每一个**按下 / 移动 / 释放**都由 Qt 自己投递（`QApplication::sendEvent` ->
+  `notify` -> 控件的 `mousePressEvent/mouseMoveEvent/mouseReleaseEvent`），**不是**绕过控件直接调数学。
+  拖动中的移动事件带**按下的键**（`buttons = LeftButton`）—— 不带的话 Qt 不会把它派发给控件（实测踩过）。
+* 两张 PNG 是给眼睛的（`grab()` 的主窗口，2560x1600 = 1280x800 @2x）：**这不是验收**（票 28 的纪律）。
+  这一次拖的是 `rotate_x` 手柄，画面里模型的姿态真的转了 3.22 度（`0.998419 / 0.056206`）。
+* offscreen 下这条路**必须红**：`平台 offscreen 的顶层窗口根本没有 RHI（请求后端 d3d11）... 一个像素都没画`，
+  而且**一个 PNG 都不留**（有用例）。
+
+### 18.6 打键 / 删键 / "摆好姿势打键"：三个空间的那次减法
+
+票面第 4 条要的是"看得见"：**打键 -> 同一帧重求值 -> 看得见 -> 删键 -> 看见恢复（逐位）**。
+原始输出（帧 517：前有键、这一帧没有键 —— 正好一进一出）：
+
+```
+[OK] gizmo op 0 scrub: frame=517 pose_sha256=33f7c28796259749f289fc9d46bc220de7dcb18a1ac874a0f9972ff72fa70915
+[OK] gizmo op 1 set_key: ... 姿态 7bd8075c... 上传 7f134860... -> bf584460... 变了=true 可见=true
+[OK] gizmo op 2 delete_key: ... 姿态 -> 33f7c287...（逐位回到 op 0）；上传 -> 7f134860...（逐位回到 op 1 之前）
+     产物 228034 字节 sha256=7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184
+```
+
+★ 那个 228034 字节的 sha256 就是 `.dsh/ground/tok.vmd` **本文件**的 sha256 ★ —— 删掉你刚插进去的
+那一条键之后，产物**逐位等于源文件**（测试自己用 hashlib 算源文件，不读实现的自述）。
+
+**"摆好姿势打键"里最容易做错的一步**：键里的数**不是**你看见的那个位置。两者差一次减法：
+
+| 空间 | 是什么 | 谁在用 |
+|---|---|---|
+| 解算空间 | `BonePose::translate` = 资产静置平移（`Bone::origin`）**+** 键的位移 | 求值器、拖拽的起点、世界矩阵 |
+| 键空间 | VMD 键里那三个数 = **相对静置的位移** | 写回缝、算子 `motion_set_key --translation`（票 32："按你给的数字写"） |
+
+所以本票新增了一个 op：`keypose:<骨名>:<帧>`（**"把这一帧看见的姿态写成键"**，票面第 4 条的字面意思）。
+它做一次减法（`键 = 看见的局部平移 - Bone::origin`；旋转不用换算：PMX 的骨没有静置旋转，
+未打键时的解算旋转就是单位四元数，实测）。判据是**强的**：
+
+```
+[OK] gizmo op 1 keypose: bone #2 'センター' frame=517 键空间的数
+     {"translate":[1.00262797,-0.339292526,-5.51296759],"rotate":[0,0,0,1]}
+     写回[算子 motion_set_key status=ok wrote_edit=1] 姿态不变=true 上传 7f134860... -> 7f134860... 变了=false
+[INFO] gizmo: keypose bone #2 'センター' frame=517 看见的姿态 translate=(1.00262797, 7.66070747, -5.51296759)
+     -> 键空间的数 (1.00262797, -0.339292526, -5.51296759)（静置平移 (0, 8, 0)，这就是那一次减法）
+```
+
+**打键之后那一帧一个 bit 都没变**（`pose_before == pose_after`、世界矩阵文本逐字相同、上传的字节
+也不该变）—— 这就是"键里的数 = 你看见的姿态"的直接证据。写进键的那三个数还与**两个独立来源**对上：
+看见的世界位置（dump 的 world 矩阵，平移在第 4 列 = 下标 3/7/11）减去静置平移
+（`mmdm dump_bones` 在**无动作**下给出的同一根骨 —— CLI 是独立生产者，不是实现自述）。
+#### ★ 登记缺陷：**拖拽**的平移还多带一份静置偏移（本票没有改）★
+
+`grab` 的起点用的是**解算空间**的 `pose.translate`，而它交出去的数字被算子当成**键空间**的数。
+于是平移手柄拖出来的键会多带一份静置平移。实测（帧 518、`センター`、沿 x 拖 100 像素）：
+
+```
+world (1.00262797, 7.6500001, -5.51296759) -> (3.64774084, 15.6500001, -5.51296759)
+                                        x 动了 2.6451（对，= 100 像素 * 0.02645 世界/像素）
+                                        y 同时跳了 +8    <- センター 的静置 y
+```
+
+**为什么本票没有就地改**：改它会改掉"拖拽写出来的那七个数的语义"，而 `tests/test_16_selection.py`
+的用例序列（同一个像素连拖两次）是按现状钉的 —— 那不是本票可以动的批次（票面"边界"里写着：
+票 16/33 里**只有**"真窗口拖拽 / 画面跟着动"那批可以从阻塞改成成绿，其余断言一个字不许放宽）。
+实测确认：把换算搬进拖拽之后，`test_16` 有 3 条变红（第二次拖拽的像素下已经没有可拾取的骨）。
+
+**本票给这个缺陷留下的字据与通道**：
+
+* `keypose` 已经把这次减法**做对并证过**（上一节）—— 需要的是把同一个换算搬到拖拽（或搬到算子/
+  求值器的口径上，让"键的位移"这件事只有一个空间）。**这是一条需要裁决的事**，见票面 Comments 的 "待裁决"。
+* 本票的真窗口截图与逐位对账用的是 **rotate 手柄**（旋转没有静置偏移 ⇒ 这条链是干净的）。
+* 拖拽结果里也把"交给写回缝的那组数"打了出来（`edit_request`，含 `has_translation/has_rotation`），
+  所以对账的输入**永远是**实际写进去的那几个数，不是"拖拽想写的那几个数"。
+
+### 18.7 反证：先红 -> 还原 -> 绿（每条都跑了）
+
+| # | 注入（源码级 / 环境变量） | 期望红在哪 | 实测 |
+|---|---|---|---|
+| a | `timeline.cpp`：编辑之后**不作废帧缓存与世界** | 验收 1（上传的字节没变） | 红 2 条：`编辑之后上传的字节没变（闭环断了）`、`打键之后那一帧的姿态没变 —— 编辑不可见` |
+| a2 | `viewport.cpp`：`set_scene` **不标脏** | 真窗口那条路（不重传） | 红：`op 1 之后控件**没有**把新的一批字节传上去（上传次数停在 1）——「画面跟着动」断了（rc=1）` ＋ 控件自己点名 `有人换了场景却没让资源重传 ... 这一次画出来的是**旧几何**` |
+| b | `gizmo.cpp`：`decide_handle_hit_core(..., false)` -> `true`（**恒返回最近**） | 验收 2（未命中被判成命中） | 红 3 条：`miss_diag/translate：实现的命中判定与独立重算不符（像素 (685, 421)）`、注入用例、`grab` 没抓住手柄却没红 |
+| b2 | 环境变量 `$MMDM_GIZMO_HIT_NEAREST=1`（**测试注入**，判定的容差被跳过） | rc=1 + 点名 | `[FAIL] ... 正确判定 = 未命中，注入后的判定 = translate_x d=44.84 像素（容差 8 像素）` |
+| c | `gizmo_session.cpp`：`delkey` 当成写键（删键**不恢复**） | 验收 4（逐位恢复） | 红 3 条：姿态没回到 `33f7c287...`、上传没回到 `7f134860...`、产物 sha256 != 源文件 sha256 |
+
+每条都：注入 -> `cmd //c "tools\build.bat"` -> 跑用例（红）-> 还原 -> 重新构建 -> 再跑（绿）。
+源码级注入的三处（a/b/c）在交付树里**没有残留**（`git diff` 里看不到它们）；
+原始输出留在 `build/logs/t18-red-*.txt`（构建产物，不进 git）。
+
+### 18.8 登记的缺口（本票没做 / 做不到）
+
+1. **平面手柄没有屏幕空间命中判据**（`translate_xy/yz/zx`）：`hit:` 只报轴手柄与旋转外圈，
+   拖拽这几个手柄仍然要**点名**（票 16 的现状）。缺的是"平面手柄在屏幕上是一块四边形"的判据。
+2. **拖拽的平移多带一份静置偏移**（上文那条登记缺陷）—— 需要一次裁决。
+3. **合成鼠标事件不是操作系统输入**：真窗口那条路的按下/移动/释放由 `QApplication::sendEvent` 投递
+   （票 14/16 的既有纪律）。它证的是"控件 -> 会话"这一段真的通了，**不**证 Windows 的输入队列。
+4. **拖拽/打键之后撤销栈没动**（票 17 的地盘）。
+5. **一个实例 vs 两个实例**：逐位对账的口径是 `instances[0]`（§18.4）。
+6. **IK 驱动的骨**：`keypose` 把"看见的姿态"写成键，对**被 IK 解算出来**的骨意味着把解算结果固化在
+   那一帧（ADR-0011 的懒接管是**定理**，本票没有证它在这条路上成立）。
+7. `--gizmo-window` 只接**鼠标** op（pick/select/hit/drag/grab）；数据路径的 op（scrub/setkey/delkey/
+   keypose）在它和 `--gizmo-probe` 下都被点名拒绝（rc=2，与 `tests/test_33_write_back.py` 钉的那个码一致）。

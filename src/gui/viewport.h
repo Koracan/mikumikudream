@@ -58,6 +58,11 @@ public:
     ~Viewport() override;
 
     // 要画的东西 = 数据路径装配好的那份（**上传的就是它**）。请在 show() 之前给。
+    //
+    // ★ 票 18：它现在还能**换**（编辑之后重新装配的那一份）★ —— 换过之后控件会把资源标脏，
+    // 下一帧 render() 先重建顶点/索引缓冲（= 真的把它再上传一次），再画。
+    // 于是"拖完之后画面不重求值/不重传"（票 14 只上传一次 matrices）这条缺口被补上：
+    // 每一次**真的**上传都留在 uploads() 里（按**上传那一刻**的同一批字节算 sha256）。
     void set_scene(ViewportScene scene);
     const ViewportScene &scene() const { return scene_; }
 
@@ -72,11 +77,27 @@ public:
         bool enforced = false;          // 这一次是否 arm（失败要不要影响退出码）
         std::string line;               // 成功的一行（backend=/adapter=/env.*/fingerprint=…）
         std::string failure;            // 失败的逐条点名（可能多行）；空 = 没失败
-        std::string fingerprint;        // 上传之后按**同一批 vector** 重算的指纹
+        std::string fingerprint;        // **最后一次上传**那一批字节的指纹（上传时按同一批 vector 算）
         int frames = 0;                 // render() 真的跑了几帧
+        std::size_t uploads = 0;        // 真的建过几次资源（每一次 = 一次上传；票 18 的"重传"看它）
+        std::string violation;          // 非空 = 上传的那批字节与"要画的那份"不是同一批（缺陷，调用方判红）
     };
     const Report &report() const { return report_; }
     bool resources_ready() const { return resources_ready_; }
+
+    // ★ 票 18：上传**账本** —— 每一次真的建资源（= 把 scene_.instances[i].vertices / ::indices
+    // 交给 uploadStaticBuffer）留一条。指纹是在**上传那一刻**按同一批字节算的（票 14 的同一份函数），
+    // 不是"后来再算一遍" —— 所以"上传的字节变了没有"这件事有它自己的字据。
+    struct UploadRecord {
+        std::string fingerprint;
+        std::size_t vertex_bytes = 0;
+        std::size_t index_bytes = 0;
+        std::size_t instances = 0;
+        int frame = 0;
+    };
+    const std::vector<UploadRecord> &uploads() const { return uploads_; }
+    // 资源现在是脏的吗（= 下一帧会重传）。真窗口那条路用它判断"该等下一次上传了"。
+    bool scene_dirty() const { return resources_dirty_; }
 
     // ---- 票 16：选择与操作器（控件这一侧**只**把鼠标像素喂给会话）----
     //
@@ -97,11 +118,25 @@ public:
         int events = 0;
         int width = 0;
         int height = 0;
+        int delivery_failures = 0;   // 票 18：QtEvent 投递没进 handler 的次数（必须为 0）
         GizmoOpResult press;
         GizmoOpResult move;
         GizmoOpResult release;
     };
     const GizmoEvents &gizmo_events() const { return gizmo_events_; }
+
+    // ---- ★ 票 18：鼠标事件的投递方式 ★ ----
+    //
+    //   Direct  —— 直接调本类那三个 virtual override（票 16 的 --gizmo-probe 走的；offscreen 下
+    //              非自发事件不会被投递，理由见 deliver_gizmo_mouse 的注释）；
+    //   QtEvent —— 交给 Qt 自己投递（QApplication::sendEvent -> notify -> QWidget::event -> override）。
+    //              真窗口那条路用它：于是"按下 -> 拖动 -> 释放"真的走"Qt 把事件送到控件"这一条链。
+    //              投递没进 handler 时**不静默退回** Direct：记进 gizmo_events().delivery_failures
+    //              并把点名留在 delivery_failure() 里（调用方判红）。
+    enum class GizmoMouseDelivery { Direct, QtEvent };
+    void set_gizmo_mouse_delivery(GizmoMouseDelivery mode) { gizmo_delivery_ = mode; }
+    GizmoMouseDelivery gizmo_mouse_delivery() const { return gizmo_delivery_; }
+    const std::string &delivery_failure() const { return delivery_failure_; }
 
     // 用**真的** QMouseEvent 跑一串脚本 op（--gizmo-probe 的无头 GUI 路径）：
     // 每个事件都由 deliver_gizmo_mouse() 交给下面那三个**同一批**处理函数（QWidget 的 virtual
@@ -132,6 +167,9 @@ private:
     bool enforce_ = false;
     Report report_;
     bool resources_ready_ = false;
+    // 票 18：资源脏标记（set_scene 之后为真 ⇒ 下一次 render 先重传）+ 上传账本。
+    bool resources_dirty_ = true;
+    std::vector<UploadRecord> uploads_;
     std::vector<QRhiBuffer *> vertex_buffers_;
     std::vector<QRhiBuffer *> index_buffers_;
     std::vector<std::uint32_t> index_counts_;
@@ -142,6 +180,9 @@ private:
     // 票 16：会话（**不拥有**；调用方保证活到窗口关闭）与它留下的字据。
     GizmoSession *gizmo_ = nullptr;
     GizmoEvents gizmo_events_;
+    // 票 18：投递方式与"最近一次投递失败"的点名。
+    GizmoMouseDelivery gizmo_delivery_ = GizmoMouseDelivery::Direct;
+    std::string delivery_failure_;
 };
 
 }  // namespace gui

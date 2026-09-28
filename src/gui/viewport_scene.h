@@ -97,6 +97,33 @@ struct ViewportSceneRequest {
 // 失败（读模型/动作失败、蒙皮结果不齐、实例规格坏、注入规格坏…）时 ok=false 且 error 点名。
 ViewportScene build_viewport_scene(const ViewportSceneRequest &request);
 
+// ================================ 票 18：从**会话**装配要上传的那份数据 ================================
+//
+// 票 14 的 build_viewport_scene() 每次都"按路径重新装载一次"（文件进 -> 求值 -> 蒙皮）。票 18 的闭环
+// 要的是另一件事：**编辑之后，上传给渲染的那批字节必须等于"对**被编辑过的那份数据**重新求值的结果"**。
+// 于是本函数吃的是**会话**（gui/timeline.h 的 TimelineSession：它手里那份 Scene 正是写回缝改过的那一份），
+// 走的是**同一套**装配（交错顶点 / 索引 / 指纹只有一份实现 —— 本文件的私有 helper），差别只有两处：
+//
+//   ① 数据来源 = 传进来的会话（内存里那份，可能被编辑过），**不再**读文件、**不再**另建求值器；
+//   ② 实例数 = 会话里的模型实例数（时间轴会话是 1 个；--viewport-dump 是票 14 要求的 2 个）。
+//      所以「与 --viewport-dump 逐位对账」是按**实例 0** 比的（同一条摆放 + 同一批顶点字节）——
+//      这条口径写在 docs/build/qt-gui.md §18，不是"差不多"。
+//
+// 三条纪律：
+//   * **不改编辑数据、不改帧号**：只读会话（蒙皮会写求值器自己的 skinned_* 缓存，那不是编辑数据）；
+//   * 调用方必须先把会话弄到 request.frame（`display_frame() == frame`）—— 不满足就**点名拒绝**：
+//     "上传的是别的帧的字节"是最难查的一类假绿；
+//   * 相机与视口/拾取用的是**同一个** session_camera_at()（不许这里再算一份）。
+struct SessionSceneRequest {
+    int frame = 0;            // 要求值/要上传的那一帧（会话必须已经停在它上面）
+    int width = 1280;         // 视口像素（只影响相机矩阵的 aspect）
+    int height = 800;
+};
+
+// 类的前向声明：本文件只要一个引用（完整定义在 gui/timeline.h，由 .cpp 引入）。
+class TimelineSession;
+ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session);
+
 // 无头出口：把 ViewportScene **原样**写成 JSON（schema 固定；tests/test_14_viewport.py 钉字段）。
 std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneRequest &request);
 
