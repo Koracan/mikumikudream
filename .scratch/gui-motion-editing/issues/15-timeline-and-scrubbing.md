@@ -4,7 +4,7 @@
 
 **Blocked by:** 13
 
-**Status:** done（分支 `impl/t15-timeline`，基线 master `be13acc`，实现 commit `e8a0ef8`；落地记录与原始输出见下面的 Comments）
+**Status:** done（分支 `impl/t15-timeline`，基线 master `be13acc`，实现 commit `e8a0ef8` + 跟进 commit `c1f7545`；落地记录、七条验收的原始输出与 tech lead 裁决的落地记录见下面的 Comments）
 
 - [x] 时间轴显示、逐帧擦洗、播放/暂停，帧率与时间基无关
 - [x] **擦洗不变性**：同一帧从顺序播放 / 直接跳转 / 先跳到后面再回来三条路径到达，结果逐位相同
@@ -15,7 +15,8 @@
 ## Comments
 
 **分支:** `impl/t15-timeline`　**基线:** master `be13acc`
-**实现 commit:** `e8a0ef8eca19d342975504aeb1ec91bfdff0c066`（src/gui/**、tests/test_15_timeline.py、docs/build/qt-gui.md §14；本条提交是票面）
+**实现 commit:** `e8a0ef8eca19d342975504aeb1ec91bfdff0c066`（src/gui/**、tests/test_15_timeline.py、docs/build/qt-gui.md §14）
+**跟进 commit:** `c1f7545eccdd24b11a0ab90c7189e6a488cb2533`（tech lead 裁决 ①②③④ 的落地：docs §14.10/§14.11 + "注入必须响亮"的断言；src/gui/** 一行未动）
 **说明:** 所有命令都在工作树 `D:\Koracan\source\cpp\mikumikudream\.dsh\wt\t15` 下跑；Qt 用
 `D:\Koracan\source\cpp\mikumikudream\.dsh\qt\6.11.2\msvc2022_64`（`$MMDM_QT_ROOT`）；解释器用钉死的
 CPython 3.14.6。证据脚本住在 `build/tmp/`（gitignore，不进 git）。
@@ -382,3 +383,72 @@ dump 没有 --model             rc=1  [FAIL] --timeline-dump 需要 --model <pmx
    起来时才可观测；若你希望 GUI 默认与 `dump_bones` 一样是「纯 FK/IK」，改一个默认值即可。
 4. **票 13 那一行的人话改成了「时间轴（票 15：帧号/时刻/擦洗/播放）」**：它是冒烟输出的一部分。
    `key_widgets()` 的名字与长度没动、票 13 的 9 条全绿，但既然冒烟输出是"契约本身"，这一处要你点头。
+
+### 17. tech lead 裁决（2026-09-29，四条全批、两条带要求）与落地
+
+**跟进 commit:** `c1f7545eccdd24b11a0ab90c7189e6a488cb2533`（`docs/build/qt-gui.md` + `tests/test_15_timeline.py`；
+**src/gui/** 一行未动** —— 裁决明确要求"不许改行为"）；本条（票面）是它的后续提交。
+
+| 裁决 | 结果 | 落地在哪（可核对） |
+|---|---|---|
+| ① 三个环境变量注入 | **批准保留**，加三条要求：**响亮** / **归档一处** / **默认路径不受影响** | §17.1（三行 [WARN] 原始输出）+ `docs/build/qt-gui.md` **§14.10 总表**（含票 14 的 `MMDM_VIEWPORT_CORRUPT_VERTEX`）+ `test_without_injection_variables_the_output_is_the_clean_one`（改名并加断言：「显式给默认值」与「不给」逐位相同） |
+| ② `--timeline-play <首>-<末>` | **批准**（工具/测试面的形状，不是用户契约） | `docs/build/qt-gui.md` §14.11 第 2 条 + 本票面 |
+| ③ `--profile` 默认 `stable` | **批准 —— 但必须写成"有意的不同"** | `docs/build/qt-gui.md` §14.11 第 1 条（写明它与 `dump_bones` 默认 `none` 不同、原因是 ADR-0009 只有物理真的跑起来才可观测、**别把它"修"成一致**） |
+| ④ `key_widgets()` 那句人话 | **批准**；要求票面明写"冒烟契约是 objectName + 那 13 条，不是方括号里的文案" | §17.3 + `docs/build/qt-gui.md` §14.11 第 3 条 |
+
+tech lead 的独立复核（他自己跑的四条路径）与我的记录一致：六条摘要全同、
+**直跳也是 9 次求值**（没有跳过去孤立求值第 8 帧）—— 这正是 ADR-0009 那条语义；
+四次运行 `edit_unchanged=True`、编辑记录 0/0。
+
+#### 17.1 三个注入"响亮"的原始输出（各自跑一次，只摘那行 [WARN]）
+
+```text
+$ set MMDM_TIMELINE_CACHE_CORRUPT=off-by-one && build\mmdm_gui.exe --timeline-dump … --timeline-scrub 0,1
+[WARN] timeline: $MMDM_TIMELINE_CACHE_CORRUPT=off-by-one 已注入：帧缓存的**查询**键错开了一位（查询第 N 帧时用的是第 N-1 帧的键）⇒ 命中时交回的是**前一帧**的数据。这是**测试注入**（票 15 的反证③），不是正常路径。
+
+$ set MMDM_TIMELINE_TIME_BASE=float-fps && build\mmdm_gui.exe --timeline-dump … --timeline-scrub 6
+[WARN] timeline: $MMDM_TIMELINE_TIME_BASE=float-fps 已注入：帧号 -> 时刻改成了「每帧 += 1/fps」的**浮点累加**（会漂移）。这是**测试注入**（票 15 的反证④），不是正常路径。
+
+$ set MMDM_TIMELINE_WRITE_EDIT=2 && build\mmdm_gui.exe --timeline-dump … --timeline-scrub 0,1,2
+[WARN] timeline: $MMDM_TIMELINE_WRITE_EDIT=2 已注入：擦洗到这一帧时会往动作里**写一个键**（= 擦洗写了编辑数据，票面第 5 条禁止的事）。这是**测试注入**（票 15 的反证⑤），不是正常路径。
+
+三个变量都不设：dump 里 cache_corrupt=none / time_base=integer-frame-over-integer-fps / write_edit=none，
+一行「这是**测试注入**」的 WARN 都没有。
+```
+
+这三行现在**被断言**了（三条反证用例各断言自己那一行）—— 所以"响亮"不是注释里的承诺，
+而是一条**每次跑测试都会走**的检查。
+
+#### 17.2 这条检查的失败路径（源码级：先红 → 还原 → 绿）
+
+把 `timeline.cpp` 里 `$MMDM_TIMELINE_TIME_BASE` 那个 `if` 块整块删掉（= 注入不再响亮）：
+
+```text
+[P4 把「注入必须响亮」那行 [WARN] 删掉]
+   patched; build rc=0 真的建了=True
+   RED rc=1  失败的用例 1 条
+     FAIL: test_float_fps_injection_drifts_and_the_check_catches_it (test_15_timeline.TimeBaseTest.…)
+     AssertionError: False is not true : 注入生效时没有一行点名「这是测试注入」的 [WARN]（裁决①：必须响亮）：["[INFO] timeline: motion '…single-joint-pendulum.vmd' parsed in 0.118800 ms | bone keyframes 2 | …
+     Ran 32 tests in 9.340s FAILED (failures=1)
+   还原（+touch 源文件）+ 重建后：
+   GREEN rc=0 Ran 32 tests in 9.111s OK
+```
+
+#### 17.3 票 13 的冒烟契约**是**什么（明写下来，免得下一个人以为它被重新谈过）
+
+冒烟契约 = `objectName` + 那 **13 条**：名字、清单长度（13）、可见性/尺寸判据、
+`menus=File,Edit,View,Help`、以及"找得到 + 可见 + 尺寸非零"这套判据本身。
+**不是**方括号里的文案（那是人话说明，改它不改变契约）。
+
+票 15 只改了一处**文案**：`mmdm_timeline` 那条的 `[时间轴占位]` -> `[时间轴（票 15：帧号/时刻/擦洗/播放）]`
+（它不再是占位控件）。`key_widgets()` 的名字与长度一个字没变，13 行报告的形状没变，
+`tests/test_13_gui_shell.py` 只按 `objectName` 匹配 ⇒ **9/9 绿**（该文件不在本票边界里，本票没有改它）。
+新控件（`mmdm_timeline_slider` / `_play` / `_frame` / `_time` / `_data`）**没有**进 `key_widgets()`：
+它们是控件内部结构，不是主窗口骨架的契约。
+
+#### 17.4 一条披露被 tech lead 记到票 17 上（本票不用做）
+
+§15 的第 3 条（「不进撤销栈」现在没有独立记录结构可查，因为撤销栈是票 17 的活）由 tech lead 自己
+记进 `.scratch/gui-motion-editing/issues/17-undo-stack.md`：**撤销栈存在之后必须补一条直接判据 ——
+擦洗不推撤销记录**。本票不做任何事。
+
