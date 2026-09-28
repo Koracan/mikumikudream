@@ -14,7 +14,7 @@
 本文件的断言分四类：
   A. 往返：读 VMD -> 写回 VMD **整文件**逐字节（我们自己的 camera-only 样机 + 两份真实 MMD 产物；
      票 24 之前真实产物只能退到「相机段相同 + 把两条差别逐字节算清」，那条降级断言现在已撤销）；
-     外加两条反证（改 1 字节必须被抓到；相机段里内部模型装不下的字节必须被点名，不许被静默换掉）。
+     外加两条反证（改 1 字节必须被抓到；相机段里内部模型装不下的字节必须**点名拒绝**：rc=1、不留产物）。
   B. 采样解析解：4 组手算期望值（键上 / 线性段 / 非默认贝塞尔段 / 透视关掉），另加区间外常数外推两条。
   C. 两个函数的独立性：`--aspect` 前后的语义字段必须逐字节相同；投影约定的判别力自检。
   D. 失败路径：0 相机键、参数非法、混装文件不许 rewrite（每条都要有会红的路径）。
@@ -225,9 +225,9 @@ class CameraDumpRoundTripTest(unittest.TestCase):
         self.assertEqual(read_bytes(out), read_bytes(source),
                          "读 -> 写必须逐字节相同（相机段含 24 字节插值块；其余段本来就是 0 条）")
         # 正控（负例是下面那条投影字节 = 2 的用例）：这份样机的相机键**装得进**内部动作模型，
-        # 所以「改写不是恒等」那条 warning 不许出现 —— 否则它会退化成一句恒假的噪声。
-        self.assertNotIn("rewrite_camera_section_not_identity", proc.stdout,
-                         "改写恒等的文件不该报「不是恒等」\n" + proc.stdout)
+        # 所以「改写不是恒等」那条**拒绝**不许触发 —— 否则这条守卫会退化成"一律拒绝"。
+        self.assertNotIn("rewrite_camera_section_not_identity", proc.stdout + proc.stderr,
+                         "改写恒等的文件不该被拒\n" + proc.stdout + proc.stderr)
 
     def test_real_mmd_camera_section_round_trips_byte_for_byte(self):
         """真实 MMD 产物：相机段（2 键 x 61 字节，含插值块）逐字节相同。"""
@@ -332,16 +332,16 @@ class CameraDumpRoundTripTest(unittest.TestCase):
         tampered[position] ^= 0x01
         self.assertNotEqual(bytes(tampered), read_bytes(source), "改 1 字节必须被抓到")
 
-    def test_the_rewrite_names_a_camera_byte_the_internal_motion_cannot_carry(self):
-        """守卫/反证（票 24）：相机段里**内部动作模型装不下**的那个字节不许被静默换掉，必须点名。
+    def test_the_rewrite_refuses_a_camera_byte_the_internal_motion_cannot_carry(self):
+        """守卫/反证（票 24）：相机段里**内部动作模型装不下**的那个字节 ⇒ **拒绝**（rc=1 + 点名），不留产物。
 
         内部动作模型的透视开关是 **bool**（core/scene.h 的 CameraKeyframe::perspective），而 VMD 相机键的
         投影字节是 1 个字节（io/vmd_file.h 的 VmdCameraKey::projection）：投影字节 = 2 时读进来是
-        「非透视」、写回去就变成 1 —— 一个字节被**悄悄**改掉。票 24 的读侧是文件级的，所以这条改写要和
-        「文件级模型自己重编码的字节」逐字节比一次：不是恒等就点名首差偏移
-        （camera_dump.rewrite_camera_section_not_identity），而不是假装往返成功。
-        （正控是同类的 test_our_camera_only_fixture_round_trips_the_whole_file_byte_for_byte：
-        改写恒等的样机不许出现这条 warning。）
+        「非透视」、写回去就变成 1 —— 照常产出的话，交出去的文件里那个字节**已经和源不一样了**。
+        本仓的规矩是「要么原样带过、要么点名拒绝，不许静默改字节」（判据与 collapse.source_not_reproducible
+        同一形状），所以这条自检是：把「文件级模型自己重编码」与「改写后的重编码」逐字节比，不一致 ⇒
+        rc=1 + 点名首差偏移 + **不留任何产物**（判据放在写出任何产物之前）。
+        （正控是 test_our_camera_only_fixture_round_trips_the_whole_file_byte_for_byte：改写恒等的样机仍成功。）
         """
         source = os.path.join(FIXTURES, "camera-only.vmd")
         source_bytes = read_bytes(source)
@@ -349,19 +349,21 @@ class CameraDumpRoundTripTest(unittest.TestCase):
         at = layout["camera_off"] + CAMERA_PROJECTION_OFFSET
         self.assertEqual(source_bytes[at], 0, "前提：样机第一条相机键的投影字节是 0（パース有り）")
         patched = patch_projection_bytes(source, work_file("camera-only-proj2.vmd"), frames=[0], value=2)
+        self.assertEqual(read_bytes(patched)[at], 2, "前提：patch 真的把那个投影字节改成了 2")
         out = work_file("camera-only-proj2.mdm.vmd")
-        proc = run_mmdm("camera_dump", "--motion", patched, "--output", work_file("proj2.jsonl"),
-                        "--rewrite", out)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("camera_dump.rewrite_camera_section_not_identity", proc.stdout,
-                      "投影字节不是 0/1 时改写不是恒等 —— 必须点名，不许静默换字节\n" + proc.stdout)
-        self.assertIn("first difference at byte %d" % at, proc.stdout,
-                      "点名的必须是**首差偏移**（byte %d）\n%s" % (at, proc.stdout))
-        patched_bytes, out_bytes = read_bytes(patched), read_bytes(out)
-        self.assertEqual(len(patched_bytes), len(out_bytes), "改写的只是那一个字节，长度不该变")
-        self.assertEqual([i for i in range(len(out_bytes)) if patched_bytes[i] != out_bytes[i]], [at],
-                         "差的必须只是那个投影字节（2 -> 1）：内部模型那边它是 bool")
-        self.assertEqual(out_bytes[at], 1, "读侧的 bool 是「非 0 = 非透视」，写回去就是 1")
+        dump = work_file("proj2.jsonl")
+        proc = run_mmdm("camera_dump", "--motion", patched, "--output", dump, "--rewrite", out)
+        blob = proc.stdout + proc.stderr
+        # ① rc=1（不是"照常产出 + 一句 warning"）。
+        self.assertEqual(proc.returncode, 1, blob)
+        # ② 点名 + 首差偏移（这条判据的核心：说清哪个字节对不上）。
+        self.assertIn("camera_dump.rewrite_camera_section_not_identity", blob,
+                      "投影字节不是 0/1 时改写不是恒等 —— 必须点名拒绝\n" + blob)
+        self.assertIn("first difference is at byte %d" % at, blob,
+                      "点名的必须是**首差偏移**（byte %d）\n%s" % (at, blob))
+        # ③ 不留产物（判据在写出任何产物之前 ⇒ 连 --output 的 JSONL 也不该有）。
+        self.assertFalse(os.path.exists(out), "拒绝时不许留下半截 VMD")
+        self.assertFalse(os.path.exists(dump), "拒绝时不许留下半截 dump（判据在写出产物之前）")
 
 
 class CameraSamplingAnalyticTest(unittest.TestCase):
