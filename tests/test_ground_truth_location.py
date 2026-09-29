@@ -539,7 +539,8 @@ class TheTwoJudgementsMustAgreeTest(unittest.TestCase):
         # ④ 中间那一段是**祖先链**（几级随锚点深浅 —— **不算**）：每条都必须落在 anchor 上面的目录下
         for _label, path in positions[2:-1]:
             parent = os.path.dirname(os.path.dirname(path))
-            self.assertTrue(os.path.abspath(anchor).startswith(parent + os.sep),
+            # `os.path.join(parent, "")` = "parent 以分隔符结尾"（**盘根** D:\ 不能再补一个 sep）
+            self.assertTrue(os.path.abspath(anchor).startswith(os.path.join(parent, "")),
                             "④祖先链里这条不在 anchor 上面：%s（全表 = %s）" % (path, positions))
         # ★ 去重规则（**显式** —— 不隐含在算术里）★ 表**不**去重、与候选表同形：②主检出与 ③anchor
         # **永远各自占一条**；只有 anchor 就是主检出（在主检出里跑）时它们才指同一个路径 —— 那时**也不合并成一条**。
