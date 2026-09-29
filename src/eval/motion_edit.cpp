@@ -310,7 +310,14 @@ std::string stale_max_frame_warning(const Motion& motion, const Motion& camera_m
         for (const IkKeyframe& key : track.keyframes) note(key.frame);
     }
     for (const CameraKeyframe& key : camera_motion.camera_keyframes) note(key.frame);
-    if (any && true_max >= motion.max_frame) return {};
+    // ★ 票 17 的小修（实测踩到的假红）★：`any == false`（动作里**一条键都没有**）也是"一致"的一种 ——
+    // 那时真实末帧按 0 算，而 max_frame 也是 0，两者相等 ⇒ **不许**报陈旧。
+    // 触发形态：撤销掉"动作里最后一条键"（例如在只有一条键的动作上 undo 一次 grab 写的键）之后，
+    // 这条自检会拿一句自相矛盾的话（"the motion's keys now end at frame 0 but Motion::max_frame is
+    // still 0"）把一次**正当**的撤销报成会话违规（gizmo dump 的 violation 非空）。
+    // 旧代码的 `any &&` 是那条假红的来源；去掉它之后：无键 ⇒ 0 >= 0 ⇒ 闭嘴，而"有键但 max_frame 偏大"
+    // 照样点名（票 33 的判据一个字都没放宽）。
+    if (true_max >= motion.max_frame) return {};
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer),
                   "motion_edit.stale_max_frame: the motion's keys now end at frame %d but Motion::max_frame is still "

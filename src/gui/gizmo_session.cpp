@@ -1150,19 +1150,25 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     }
     result.frame = target_frame;
     std::string error;
+    // ★ 撤销**之前**那一帧可能已经不在活范围里 ★（撤销"删掉末帧的键"之后 end 已经变小了）——
+    // 那正是这一步要修的事（判据 1b）。所以这里**不许早退**：取不到就把"撤销前那一份"如实留空
+    // （并且点名），撤销**之后**那一帧必须取得到 —— 那是这条证据的另一半。
     if (!evaluate_at(target_frame, &error)) {
-        result.error = error;
-        return result;
-    }
-    if (first_delta != nullptr && !timeline_.scene().models.empty()) {
-        const BoneIndex bone = timeline_.scene().models[0].skeleton.find(first_delta->bone);
-        result.bone = static_cast<int>(bone);
-        result.bone_name = first_delta->bone;
-        if (bone >= 0) {
-            result.pose_before_sha256 = pose_fingerprint_at(target_frame, result.bone, &result.bone_world_before);
+        note("[INFO] gizmo: " + std::string(redo ? "重做" : "撤销") + "之前取不到第 " +
+             std::to_string(target_frame) + " 帧（" + error +
+             "）—— 撤销前那一份姿态留空（那正是这一步要修的事），撤销之后再取");
+    } else {
+        if (first_delta != nullptr && !timeline_.scene().models.empty()) {
+            const BoneIndex bone = timeline_.scene().models[0].skeleton.find(first_delta->bone);
+            result.bone = static_cast<int>(bone);
+            result.bone_name = first_delta->bone;
+            if (bone >= 0) {
+                result.pose_before_sha256 =
+                    pose_fingerprint_at(target_frame, result.bone, &result.bone_world_before);
+            }
         }
+        capture_upload_before(result);
     }
-    capture_upload_before(result);
 
     const UndoOutcome outcome = redo ? timeline_.redo() : timeline_.undo();
     result.undo_attempted = outcome.attempted;
