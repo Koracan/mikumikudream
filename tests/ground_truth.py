@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""真值现场（`.dsh/ground/`）定位的**唯一**实现 —— tests/ 下所有模块都从这里拿路径。
+"""真值现场（`.dsh/ground/`）定位的**唯一**入口 —— tests/ 下所有模块都从这里拿路径（候选表与顺序由 `tools/dsh_root.py`（`.dsh/` 寻址的唯一实现）给出）。
 
 ## 这是什么
 
@@ -26,12 +26,19 @@
    「找过的所有候选路径」；而**显式指定了却不在**、或**现场在而这次要用的具体文件不在** ⇒
    环境坏了，必须**红**。曾经这两条都退化成静默 skip，于是「看起来绿」。
 
-## 定位规则（顺序即优先级）
+## 定位规则（顺序即优先级 —— **唯一实现**：`tools/dsh_root.py`）
 
-  ① `$MMDM_GROUND_DIR`（显式覆盖，**目录**）；
-  ② `<anchor>/.dsh/ground`（anchor 默认 = 本测试树的仓库根）；
-  ③ 从 anchor 往上逐级找 `<p>/.dsh/ground`（最多 ANCESTOR_LOOKUPS 级）；
-  ④ 历史上的写死深度写法 `dirname(dirname(anchor))/ground`（兼容旧布局，排在最后）。
+本文件**不自己拼候选**：候选表与顺序由 `tools/dsh_root.py`（`.dsh/` 寻址的**唯一**实现）给出，本文件只负责“缺了是红还是 skip”。
+
+  ① `$MMDM_GROUND_DIR`（显式覆盖，**目录**；指定了就是权威，**不回落**到自动候选）；
+  ② ★ `<主检出>/.dsh/ground`（= `<git-common-dir>/..` + `/.dsh/ground`，**第一自动候选**）★；
+  ③ `<anchor>/.dsh/ground`（anchor 默认 = 本测试树的仓库根）；
+  ④ 从 anchor 往上逐级找 `<p>/.dsh/ground`（最多 ANCESTOR_LOOKUPS 级）；
+  ⑤ 历史上的写死深度写法 `dirname(dirname(anchor))/ground`（兼容旧布局，**排在最后**）。
+
+★ **为什么主检出的排在 anchor 前面** ★：工作树可能在**仓库外**
+（`git worktree add --detach ../verify-t05`、`git worktree add .dsh/t05b-verify`），那时 anchor 与祖先链都碰不到主检出
+⇒ “寻址不到”会伪装成“资源没有”；而第三方资源全机**只有主检出那一份**。
 
 ## 三条纪律（**会失败的路径**见 tests/test_ground_truth_location.py）
 
@@ -58,7 +65,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 # 而且它推导的是「本测试树」，不是「真值现场」——现场的位置由 candidates() 列出的候选决定。
 REPO_ROOT = os.path.dirname(HERE)
 
-# 显式覆盖：指向**真值目录**（不是某个文件）。
+# `.dsh/` 下“哪一份资源在哪”的规矩**只有一份**：`tools/dsh_root.py`
+# （顺序：显式覆盖 > 主检出的 `.dsh/` > `<anchor>/.dsh/` > 祖先链）。本文件只负责“缺了是红还是 skip”。
+_TOOLS = os.path.join(REPO_ROOT, "tools")
+if _TOOLS not in sys.path:
+    sys.path.insert(0, _TOOLS)
+import dsh_root  # noqa: E402 —— `.dsh/` 寻址的唯一实现
+
+# 显式覆盖：指向**真值目录**（不是某个文件）。指定了就是**权威**：**不**回落到下面那些自动候选。
 GROUND_DIR_ENV = "MMDM_GROUND_DIR"
 # 从 anchor 往上找几级。6 级足够覆盖 <repo>/.dsh/wt/<name>（3 级）与将来更深的布局，
 # 又不会一路走到盘根去找一个别人的 .dsh/ground。
@@ -83,25 +97,25 @@ class GroundTruthBroken(AssertionError):
 class GroundSite(object):
     """解析结果：现场根（没有就是 None）+ 找过的**全部**候选（诊断与 skip 理由都用它）。"""
 
-    __slots__ = ("root", "candidates", "override")
+    __slots__ = ("root", "candidates", "override", "main_why")
 
-    def __init__(self, root, candidates, override=None):
+    def __init__(self, root, candidates, override=None, main_why=None):
         self.root = root                    # str 或 None
         self.candidates = list(candidates)  # [(标签, 路径), ...]
         self.override = override            # 非 None = 用户用 $MMDM_GROUND_DIR 显式指定过
+        self.main_why = main_why            # 主检出那条候选为什么没进候选表（None = 进了）
 
     @property
     def found(self):
         return self.root is not None
 
     def describe(self):
-        """一行、完整、可粘贴的诊断：结论 + 找过的所有候选。"""
+        """一行、完整、可粘贴的诊断：结论 + 找过的所有候选 + 主检出那一步的结论。"""
         head = ("真值现场 = %s" % self.root) if self.found else "真值现场**没找到**"
         if self.override is not None and not self.found:
             head = ("$%s=%s 不是一个目录" % (GROUND_DIR_ENV, self.override))
-        return head + "；找过的候选（按查找顺序）：" + "; ".join(
-            "%s -> %s%s" % (label, path, "(存在)" if os.path.isdir(path) else "(不存在)")
-            for label, path in self.candidates)
+        return (head + "；找过的候选（按查找顺序）：" + dsh_root.render(self.candidates)
+                + dsh_root.main_note(self.main_why))
 
 
 def legacy_ground_dir(anchor=REPO_ROOT):
@@ -113,40 +127,38 @@ def legacy_ground_dir(anchor=REPO_ROOT):
     return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(anchor))), "ground")
 
 
-def candidates(anchor=REPO_ROOT):
-    """找过的**全部**候选，`(标签, 绝对路径)`，顺序 = 查找顺序。"""
-    anchor = os.path.abspath(anchor)
-    found = []
-    override = os.environ.get(GROUND_DIR_ENV)
-    if override:
-        found.append(("$%s（显式指定）" % GROUND_DIR_ENV, os.path.abspath(override)))
-    found.append(("<anchor>/.dsh/ground（anchor=%s）" % anchor,
-                  os.path.join(anchor, ".dsh", "ground")))
-    directory = anchor
-    for _ in range(ANCESTOR_LOOKUPS):
-        parent = os.path.dirname(directory)
-        if parent == directory:
-            break
-        directory = parent
-        found.append(("祖先 %s 下的 .dsh/ground" % directory,
-                      os.path.join(directory, ".dsh", "ground")))
+def candidates(anchor=REPO_ROOT, main=None):
+    """找过的**全部**候选，`(标签, 绝对路径)`，顺序 = 查找顺序。
+
+    顺序（**唯一实现**：`tools/dsh_root.py`）：
+      ① `$MMDM_GROUND_DIR`（显式覆盖，权威）> ② **`<主检出>/.dsh/ground`**（第一自动候选）>
+      ③ `<anchor>/.dsh/ground` > ④ 祖先链（最多 `ANCESTOR_LOOKUPS` 级）> ⑤ 旧布局（写死深度，**最后**）。
+    """
+    found = dsh_root.candidates(("ground",), anchor=anchor, lookups=ANCESTOR_LOOKUPS, main=main)
     found.append(("旧布局 dirname(dirname(anchor))/ground（写死深度，仅兼容）",
                   legacy_ground_dir(anchor)))
     return found
 
 
 def site(anchor=REPO_ROOT):
-    """解析真值现场；解析不到时 root=None（**不抛**，由 require 决定是红还是 skip）。"""
-    all_candidates = candidates(anchor)
+    """解析真值现场；解析不到时 root=None（**不抛**，由 require 决定是红还是 skip）。
+
+    显式覆盖（`$MMDM_GROUND_DIR`）是**权威**：它在就用它，它不在就 root=None（由 require 判**红**）
+    —— **不**回落到下面那些自动候选（防的是“我明明指了 X，它却偷偷用了 Y”）。
+    """
+    anchor = os.path.abspath(anchor)
+    main = dsh_root.main_checkout(anchor)
+    all_candidates = candidates(anchor, main)
     override = os.environ.get(GROUND_DIR_ENV)
     if override:
         root = os.path.abspath(override)
         # 显式指定：**就算它不存在**也照实记下来（require 会据此报红，并把这条列进诊断）。
-        return GroundSite(root if os.path.isdir(root) else None, all_candidates, override=root)
+        return GroundSite(root if os.path.isdir(root) else None, all_candidates, override=root,
+                          main_why=main[1])
     for _label, path in all_candidates:
         if os.path.isdir(path):
-            return GroundSite(path, all_candidates)
-    return GroundSite(None, all_candidates)
+            return GroundSite(path, all_candidates, main_why=main[1])
+    return GroundSite(None, all_candidates, main_why=main[1])
 
 
 def require(*relparts, **kwargs):
@@ -204,8 +216,18 @@ def expected_path(*relparts, **kwargs):
     resolved = site(anchor)
     root = resolved.root
     if root is None:
-        root = resolved.override or os.path.join(os.path.abspath(anchor), ".dsh", "ground")
+        # 没解析到：按**本应在哪**给 —— 与寻址同一个顺序（显式覆盖 > 第一自动候选）。
+        root = resolved.override or _expected_root(anchor)
     return os.path.join(root, *relparts)
+
+
+def _expected_root(anchor=REPO_ROOT):
+    """现场没解析到时「它本应在哪」 = **第一自动候选**（主检出的 `.dsh/ground`，拿不到就是 `<anchor>/.dsh/ground`）。
+
+    与 require()/site() 同一个顺序（权威仍是显式覆盖 —— 它在候选表里排第一）：
+    模块级常量（expected_path / dsh_dir）用它，不许自己拼深度。
+    """
+    return dsh_root.candidates(("ground",), anchor=anchor, lookups=ANCESTOR_LOOKUPS)[0][1]
 
 
 def dsh_dir(anchor=REPO_ROOT):
@@ -217,7 +239,8 @@ def dsh_dir(anchor=REPO_ROOT):
     resolved = site(anchor)
     if resolved.root:
         return os.path.dirname(resolved.root)
-    return os.path.join(os.path.abspath(anchor), ".dsh")
+    # 现场不在：退回「**本应在哪**」的那一份 .dsh/（第一自动候选的父目录：主检出 > anchor）。
+    return os.path.dirname(_expected_root(anchor))
 
 
 def available(anchor=REPO_ROOT):
@@ -298,29 +321,24 @@ def miku_override():
     return None
 
 
-def miku_candidates(anchor=REPO_ROOT):
-    """找过的**全部**候选，(标签, 绝对路径)，顺序 = 查找顺序（诊断与红的话都用它）。"""
-    anchor = os.path.abspath(anchor)
-    found = []
-    override = miku_override()
-    if override:
-        found.append(override)
-    found.append(("<anchor>/.dsh/tda/miku.pmx（anchor=%s）" % anchor,
-                  os.path.join(anchor, ".dsh", *TDA_MIKU_RELPARTS)))
-    directory = anchor
-    for _ in range(ANCESTOR_LOOKUPS):
-        parent = os.path.dirname(directory)
-        if parent == directory:
-            break
-        directory = parent
-        found.append(("祖先 %s 下的 .dsh/tda/miku.pmx" % directory,
-                      os.path.join(directory, ".dsh", *TDA_MIKU_RELPARTS)))
-    return found
+def miku_candidates(anchor=REPO_ROOT, main=None):
+    """找过的**全部**候选，(标签, 绝对路径)，顺序 = 查找顺序（诊断与红的话都用它）。
+
+    顺序（**唯一实现**：`tools/dsh_root.py`）：
+      ① 显式覆盖（`$MMDM_TDA_MIKU` 文件级 / `$MMDM_TDA_DIR` 目录级；**权威**）>
+      ② **`<主检出>/.dsh/tda/miku.pmx`**（第一自动候选）> ③ `<anchor>/.dsh/tda/miku.pmx` >
+      ④ 祖先链（最多 `ANCESTOR_LOOKUPS` 级）。
+    """
+    return dsh_root.candidates(TDA_MIKU_RELPARTS, anchor=anchor, override=miku_override(),
+                               lookups=ANCESTOR_LOOKUPS, main=main)
 
 
 def _describe_miku_candidates(anchor=REPO_ROOT):
-    return "; ".join("%s -> %s%s" % (label, path, "(存在)" if os.path.isfile(path) else "(不存在)")
-                     for label, path in miku_candidates(anchor))
+    """候选表（按查找顺序，逐条标存在/不存在）+ 主检出那一步的结论。"""
+    anchor = os.path.abspath(anchor)
+    main = dsh_root.main_checkout(anchor)
+    return (dsh_root.render(miku_candidates(anchor, main), exists=os.path.isfile)
+            + dsh_root.main_note(main[1]))
 
 
 def miku_path(anchor=REPO_ROOT):
@@ -373,5 +391,6 @@ def require_miku(anchor=REPO_ROOT):
         "需要完整人物模型的测试用的那份模型不在本机（**这一条故意不 skip**）。\n"
         "  要的文件：%s\n"
         "  找过的候选（按查找顺序）：%s\n%s"
-        % (os.path.join(os.path.abspath(anchor), ".dsh", *TDA_MIKU_RELPARTS),
-           _describe_miku_candidates(anchor), _miku_missing_details()))
+        # “要的文件” = **第一自动候选**（主检出的 .dsh/tda/miku.pmx；拿不到就是 <anchor> 那一条）
+        # —— 与寻址同一个顺序，告诉人“该把文件放到哪”。
+        % (miku_candidates(anchor)[0][1], _describe_miku_candidates(anchor), _miku_missing_details()))

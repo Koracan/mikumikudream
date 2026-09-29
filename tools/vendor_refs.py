@@ -20,15 +20,22 @@ Bullet 2.76 的官方 tarball、Alembic 1.8.12 / Imath 3.2.1 的 pin 死 tag。
 为什么它必须在这里判：2026-09 的清理把它删掉后，5 条 saba 交叉验证用例**静默跳过**了很久 ——
 「这一份在不在」只能有一个地方判（本文件），skip 理由里必须带取回命令（AGENTS.md 第 2 条）。
 
-## 定位规则（顺序即优先级）
+## 定位规则（顺序即优先级 —— **唯一实现**：`tools/dsh_root.py`）
 
-  ① `$MMDM_VENDOR_DIR`（显式**目录**：整个 vendor 根）
-  ② `<anchor>/.dsh/vendor`
-  ③ 从 anchor 往上逐级找 `<p>/.dsh/vendor`（最多 `ANCESTOR_LOOKUPS` 级）
+候选表与顺序由 `tools/dsh_root.py`（`.dsh/` 寻址的**唯一**实现）给出，本文件只负责“缺了是红还是 skip”：
+
+  ① `$MMDM_VENDOR_DIR`（显式**目录**：整个 vendor 根；**权威**，不回落）
+  ② ★ **主检出的 `<main>/.dsh/vendor`**（`<git-common-dir>/..`；**第一自动候选**）★
+  ③ `<anchor>/.dsh/vendor`
+  ④ 从 anchor 往上逐级找 `<p>/.dsh/vendor`（最多 `ANCESTOR_LOOKUPS` 级）
 
 anchor 默认 = 本文件所在仓库的根。集成工作树在 `<repo>/.dsh/wt/<name>` 下（本仓库的并行票就是这么摆的），
-所以祖先那一级会命中**主工作树**的 `<repo>/.dsh/vendor` —— 与真值现场（`tests/ground_truth.py`）
-同一套祖先查找：参考源是全机共用的一份，不按工作树各存一份。
+所以② 与 ④ 都会命中**主检出**的 `<repo>/.dsh/vendor` —— 与真值现场（`tests/ground_truth.py`）
+同一套寻址：参考源是全机共用的一份，不按工作树各存一份。
+
+★ **为什么主检出排在 anchor 前面** ★：工作树可能在**仓库外**
+（`git worktree add --detach ../verify-t05`），那时 anchor 与祖先链都碰不到主检出 ⇒ “寻址不到”
+会伪装成“参考源没有”。参考源全机只有主检出那一份。
 
 ## 跳过 vs 红（与 `tests/ground_truth.py` 同一份契约）
 
@@ -63,7 +70,14 @@ import urllib.request
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# 显式覆盖：指向 **vendor 根目录**（不是某个参考源）。
+# `.dsh/` 下“哪一份资源在哪”的规矩**只有一份**：`tools/dsh_root.py`
+# （顺序：显式覆盖 > 主检出的 `.dsh/` > `<anchor>/.dsh/` > 祖先链）。本文件只负责“缺了是红还是 skip”。
+_TOOLS = os.path.join(REPO_ROOT, "tools")
+if _TOOLS not in sys.path:
+    sys.path.insert(0, _TOOLS)
+import dsh_root  # noqa: E402 —— `.dsh/` 寻址的唯一实现
+
+# 显式覆盖：指向 **vendor 根目录**（不是某个参考源）。**指定了就是权威**：不回落到自动候选。
 VENDOR_DIR_ENV = "MMDM_VENDOR_DIR"
 # 从 anchor 往上找几级。6 级足够覆盖 <repo>/.dsh/wt/<name>（3 级）与将来更深的布局。
 ANCESTOR_LOOKUPS = 6
@@ -125,60 +139,59 @@ class VendorRefFetchError(RuntimeError):
 class VendorSite(object):
     """解析结果：vendor 根（没有就是 None）+ 找过的**全部**候选 + 是否显式指定过。"""
 
-    __slots__ = ("root", "candidates", "override")
+    __slots__ = ("root", "candidates", "override", "main_root", "main_why")
 
-    def __init__(self, root, candidates, override=None):
+    def __init__(self, root, candidates, override=None, main_root=None, main_why=None):
         self.root = root
         self.candidates = list(candidates)
         self.override = override
+        self.main_root = main_root          # 主检出根（拿不到就是 None）：下载时落在它下面
+        self.main_why = main_why            # 主检出那条候选为什么没进候选表（None = 进了）
 
     @property
     def found(self):
         return self.root is not None
 
     def describe(self):
+        """结论 + 找过的**全部**候选 + 主检出那一步的结论；skip / 红的理由全用它。"""
         head = ("vendor 根 = %s" % self.root) if self.found else "vendor 根**没找到**"
         if self.override is not None and not self.found:
             head = "$%s=%s 不是一个目录" % (VENDOR_DIR_ENV, self.override)
-        return head + "；找过的候选（按查找顺序）：" + "; ".join(
-            "%s -> %s%s" % (label, path, "(存在)" if os.path.isdir(path) else "(不存在)")
-            for label, path in self.candidates)
+        return (head + "；找过的候选（按查找顺序）：" + dsh_root.render(self.candidates)
+                + dsh_root.main_note(self.main_why))
 
 
-def vendor_candidates(anchor=REPO_ROOT):
+def vendor_candidates(anchor=REPO_ROOT, main=None):
     """找过的**全部**候选，`(标签, 绝对路径)`，顺序 = 查找顺序。
 
-    ★ 与 `tests/ground_truth.py` 的 `candidates()` 同构：**每一条候选都必须出现在 skip 理由里**，
-    否则「跳过」就等于没人看见那个死掉的检查（票 02 的纪律）。
+    ★ 与 `tests/ground_truth.py` 的 `candidates()` 同构（**同一份实现**：`tools/dsh_root.py`）：
+    **每一条候选都必须出现在 skip 理由里**，否则「跳过」就等于没人看见那个死掉的检查（票 02 的纪律）。
+
+    顺序：① `$MMDM_VENDOR_DIR`（显式，权威）> ② **`<主检出>/.dsh/vendor`**（第一自动候选）>
+    ③ `<anchor>/.dsh/vendor` > ④ 祖先链（最多 `ANCESTOR_LOOKUPS` 级）。
     """
-    anchor = os.path.abspath(anchor)
-    found = []
-    override = os.environ.get(VENDOR_DIR_ENV)
-    if override:
-        found.append(("$%s（显式指定）" % VENDOR_DIR_ENV, os.path.abspath(override)))
-    found.append(("<anchor>/.dsh/vendor（anchor=%s）" % anchor, os.path.join(anchor, ".dsh", "vendor")))
-    directory = anchor
-    for _ in range(ANCESTOR_LOOKUPS):
-        parent = os.path.dirname(directory)
-        if parent == directory:
-            break
-        directory = parent
-        found.append(("祖先 %s 下的 .dsh/vendor" % directory, os.path.join(directory, ".dsh", "vendor")))
-    return found
+    return dsh_root.candidates(("vendor",), anchor=anchor, lookups=ANCESTOR_LOOKUPS, main=main)
 
 
 def vendor_site(anchor=REPO_ROOT):
-    """解析 vendor 根；解析不到时 root=None（**不抛**，由 require 决定是红还是 skip）。"""
-    all_candidates = vendor_candidates(anchor)
+    """解析 vendor 根；解析不到时 root=None（**不抛**，由 require 决定是红还是 skip）。
+
+    显式覆盖（`$MMDM_VENDOR_DIR`）是**权威**：它在就用它，它不在就 root=None（由 require 判**红**）
+    —— **不**回落到下面那些自动候选。
+    """
+    anchor = os.path.abspath(anchor)
+    main = dsh_root.main_checkout(anchor)
+    all_candidates = vendor_candidates(anchor, main)
     override = os.environ.get(VENDOR_DIR_ENV)
     if override:
         root = os.path.abspath(override)
         # 显式指定：**就算它不存在**也照实记下来（require 会据此报红，并把这条列进诊断）。
-        return VendorSite(root if os.path.isdir(root) else None, all_candidates, override=root)
+        return VendorSite(root if os.path.isdir(root) else None, all_candidates, override=root,
+                          main_root=main[0], main_why=main[1])
     for _label, path in all_candidates:
         if os.path.isdir(path):
-            return VendorSite(path, all_candidates)
-    return VendorSite(None, all_candidates)
+            return VendorSite(path, all_candidates, main_root=main[0], main_why=main[1])
+    return VendorSite(None, all_candidates, main_root=main[0], main_why=main[1])
 
 
 def nearest_dsh(anchor=REPO_ROOT):
@@ -196,17 +209,19 @@ def nearest_dsh(anchor=REPO_ROOT):
 
 
 def target_root(site=None, anchor=REPO_ROOT):
-    """要用的 vendor 根：解析到的那个；都没有时落在**祖先链上已有的 `.dsh/`** 里。
+    """要用的 vendor 根：解析到的那个；都没有时落在**主检出 / 祖先链上已有的 `.dsh/`** 里。
 
     为什么不落在 `<anchor>/.dsh/vendor`：本仓库的并行 worktree 就在 `<repo>/.dsh/wt/<name>`下，
     落在 anchor 就等于每个 worktree 各克隆/各下载一份；参考源是**全机共用的一份**，
-    所以优先用已有的那个 `.dsh`（主工作树的 <repo>/.dsh/vendor）。
+    所以优先用主检出的 `.dsh`（寻址顺序的②），再退到祖先链上已有的那个 `.dsh`。
     """
     resolved = site or vendor_site(anchor)
     if resolved.root:
         return resolved.root
     if resolved.override:
         return resolved.override
+    if resolved.main_root:
+        return os.path.join(resolved.main_root, ".dsh", "vendor")
     dsh = nearest_dsh(anchor)
     if dsh:
         return os.path.join(dsh, "vendor")
@@ -399,6 +414,9 @@ def status(anchor=REPO_ROOT):
     """诊断：vendor 根 + 每个参考源在不在（`--status` 与 skip 理由共用同一份候选）。"""
     resolved = vendor_site(anchor)
     print("[INFO] anchor = %s" % os.path.abspath(anchor))
+    print("[INFO] 主检出 = %s%s"
+          % (resolved.main_root or "(拿不到)",
+             "" if resolved.main_why is None else "（%s）" % resolved.main_why))
     print("[INFO] %s" % resolved.describe())
     print("[INFO] 取回命令：%s" % FETCH_COMMAND)
     for _ref in sorted(FETCH_COMMANDS):

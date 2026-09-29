@@ -33,12 +33,31 @@ if not defined MMDM_GUI_EXE set "MMDM_GUI_EXE=%ROOT%\build\mmdm_gui.exe"
 if not defined MMDM_SCREENSHOT_OUT set "MMDM_SCREENSHOT_OUT=%ROOT%\build\screenshots\mmdm_gui.png"
 
 rem ---- Qt: $MMDM_QT_ROOT wins; when it is set it MUST have bin\ -- an explicitly given path
-rem that is wrong is loud, never a silent fallback to another install. Otherwise <tree>\.dsh\qt\...
-rem and then, for a DSH worktree <main>\.dsh\wt\<id>, <main>\.dsh\qt\...
+rem that is wrong is loud, never a silent fallback to another install. Otherwise, in order:
+rem   <main>\.dsh\qt\<ver>\<arch>  -- the MAIN CHECKOUT (git rev-parse --git-common-dir, then ..):
+rem                                 one Qt per machine, and a worktree may live OUTSIDE the repo,
+rem                                 so a depth guess cannot find it
+rem   <tree>\.dsh\qt\<ver>\<arch>  -- this tree
+rem   <tree>\..\..\..\.dsh\qt\...  -- legacy depth guess (only when git gave nothing)
+rem Order and paths are the ones tools/dsh_root.py uses (docs/agents/dsh-layout.md 0.2).
 if defined MMDM_QT_ROOT goto :qt_explicit
+set "QT_MAIN="
+set "QT_COMMON="
+for /f "delims=" %%I in ('git -C "%ROOT%" rev-parse --git-common-dir 2^>nul') do set "QT_COMMON=%%I"
+if not defined QT_COMMON goto :qt_cands
+if "%QT_COMMON:~1,1%"==":" (set "QT_COMMON_ABS=%QT_COMMON%") else (set "QT_COMMON_ABS=%ROOT%\%QT_COMMON%")
+for %%I in ("%QT_COMMON_ABS%\..") do set "QT_MAIN=%%~fI"
+:qt_cands
 set "QT_CAND1=%ROOT%\.dsh\qt\%QT_VERSION%\%QT_ARCH%"
 set "QT_CAND2=%ROOT%\..\..\..\.dsh\qt\%QT_VERSION%\%QT_ARCH%"
 for %%I in ("%QT_CAND2%") do set "QT_CAND2=%%~fI"
+if not defined QT_MAIN goto :qt_cand1
+set "QT_CAND0=%QT_MAIN%\.dsh\qt\%QT_VERSION%\%QT_ARCH%"
+if exist "%QT_CAND0%\bin\Qt6Core.dll" (
+  set "MMDM_QT_ROOT=%QT_CAND0%"
+  goto :qt_ready
+)
+:qt_cand1
 if exist "%QT_CAND1%\bin\Qt6Core.dll" (
   set "MMDM_QT_ROOT=%QT_CAND1%"
   goto :qt_ready
@@ -49,8 +68,10 @@ if exist "%QT_CAND2%\bin\Qt6Core.dll" (
 )
 echo [FAIL] Qt %QT_VERSION% / win64_%QT_ARCH% not found. Candidates tried, in this order: 1>&2
 echo [FAIL]   1) %%MMDM_QT_ROOT%% -- not set here 1>&2
-echo [FAIL]   2) "%QT_CAND1%" 1>&2
-echo [FAIL]   3) "%QT_CAND2%" 1>&2
+if defined QT_MAIN echo [FAIL]   2) "%QT_CAND0%"  (main checkout: git rev-parse --git-common-dir, then ..) 1>&2
+if not defined QT_MAIN echo [FAIL]   2) <main>\.dsh\qt\%QT_VERSION%\%QT_ARCH% -- not resolved: git --git-common-dir gave nothing 1>&2
+echo [FAIL]   3) "%QT_CAND1%"  (this tree) 1>&2
+echo [FAIL]   4) "%QT_CAND2%"  (legacy depth guess) 1>&2
 echo [FAIL]   fetch it with: cmd /c "tools\fetch_qt.bat", then point MMDM_QT_ROOT at that prefix 1>&2
 exit /b 3
 

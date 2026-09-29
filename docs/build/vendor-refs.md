@@ -21,10 +21,11 @@
 **pin 只写在校验脚本里**（nanoem → `NANOEM_SHA`；bullet → `TGZ_SHA256`；alembic/imath → `VENDORS[*]["rev"]/["commit"]`；saba → `SABA_REV`）。
 `tools/vendor_refs.py` 只提供地址与机制 —— 反证的靶子是那几条 pin，不是机制。
 
-`<vendor 根>` 的解析**只有一份实现**（`tools/vendor_refs.py`）：
-`$MMDM_VENDOR_DIR` > `<anchor>/.dsh/vendor` > 从 anchor 往上逐级找 `<p>/.dsh/vendor`（anchor = 仓库/worktree 根）。
-所以集成工作树 `<repo>/.dsh/wt/<name>` 会命中主工作树的 `<repo>/.dsh/vendor` ——
-参考源**全机一份**，不按工作树各存一份。
+`<vendor 根>` 的解析**只有一份实现**（`tools/dsh_root.py`，`tools/vendor_refs.py` 用它；见 `docs/agents/dsh-layout.md` §0.2）：
+`$MMDM_VENDOR_DIR`（显式覆盖，**最高**）> ★ `<主检出>/.dsh/vendor`（= `<git-common-dir>/..`，**第一自动候选**）★ >
+`<anchor>/.dsh/vendor` > 从 anchor 往上逐级找 `<p>/.dsh/vendor`（anchor = 仓库/worktree 根）。
+所以集成工作树 `<repo>/.dsh/wt/<name>` 与**仓库外**的工作树（`git worktree add ../verify-t05`）都会第一眼命中
+主检出的 `<repo>/.dsh/vendor` —— 参考源**全机一份**，不按工作树各存一份。
 
 **为什么不进 git**：第三方字节（6 MB tarball + 两个 clone）没必要进版本库；
 真正进版本库的那部分（`third_party/**`）由这三个脚本**逐字节**对账，参考源只要**可再生成**就够了。
