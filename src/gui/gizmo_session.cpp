@@ -4,6 +4,9 @@
 // 纯函数（gui/gizmo.h）-> 写回请求（gui/edit_seam.h 的唯一缝）。**没有**第二条算法。
 #include "gui/gizmo_session.h"
 
+#include "eval/ik_pose.h"        // ★ 票 40：ik_bone_label（骨名的点名文本，与算子同一把尺子）
+#include "eval/ik_takeover.h"    // ★ 票 40：接管那一半的**唯一**判定/文本（算子核心的那一份）
+#include "eval/motion_sampler.h" // ★ 票 40：ik_switch_on（该帧这条 IK 使能吗的唯一实现，票 37/40）
 #include "gui/viewport_scene.h"   // 票 34：只是为了 log 里那句人话与 viewport_default_camera 的历史注释
 #include "io/json_writer.h"
 #include "operators/registry.h"     // log_line（日志前缀的唯一实现）
@@ -61,6 +64,30 @@ Quat key_space_rotation(const BonePose &pose) { return pose.anim_rotate; }
 // 所以直接取求值器自己的字段 —— 它本来就是 VMD 采样值，与 key_space_rotation 同一个口径。
 Vec3 key_space_translation(const BonePose &pose) { return pose.anim_translate; }
 
+
+// ★ 票 40："这一帧这条 IK 关着"的点名 —— 会话**有**图时用算子那句（ik_takeover_ik_off_message：
+// GUI 只转达）；**没有**图时用这一句（同一条**判定**、另一种**处境**：没有图 ⇒ 连"图里那条链"
+// 都报不出来，但"骨会动、画面一个像素不变"的静默 no-op 照样必须点名）。
+std::string ik_off_without_graph_text(const DeformSkeleton &skeleton, BoneIndex bone, FrameIndex frame) {
+    return "gizmo: refusing to key " + ik_bone_label(skeleton, bone) + " at frame " + std::to_string(frame) +
+           ": this motion has that IK SWITCHED OFF at this frame (the judgement is motion_sampler.h's "
+           "ik_switch_on -- the only implementation of 'is this IK enabled at this frame'), and a bone only "
+           "drives its chain while its IK is enabled: the handle moves on screen and the picture does not "
+           "(ticket 19's silent no-op). This session also carries NO constraint graph (no --ik-graph), so "
+           "'grab the IK bone = take this frame over' is not available here either. NOTHING was written.";
+}
+
+// ★ 票 40：抓着 IK 骨的**旋转**手柄要点名拒绝（不是静默）★
+// 为什么它是拒绝而不是"写一条旋转键、再照样接管"：MMD 的 IK 由目标点的**位置**驱动（链跟着 IK 骨的
+// 世界位置走），转这根骨不改链上的任何一根 ⇒ 那会正好落回票 19 量过的那种形状（"键写了、画面一个
+// 像素都不变"）—— 拒绝 = 什么都没做（本仓一贯的口径）。
+std::string rotate_handle_refusal_text(const DeformSkeleton &skeleton, BoneIndex bone, FrameIndex frame) {
+    return "gizmo: refusing to grab the ROTATE handle of " + ik_bone_label(skeleton, bone) + " at frame " +
+           std::to_string(frame) + ": MMD's IK is driven by the GOAL POINT's position (the chain follows that "
+           "bone's world position), so rotating it moves no link of the chain -- the key would be written and "
+           "the picture would not change by one pixel (the silent no-op measured in ticket 19). Move the goal "
+           "with the TRANSLATE handle (or key the translation); NOTHING was written.";
+}
 
 std::string float_text(float value) { return json::number(value); }
 
@@ -433,6 +460,7 @@ bool GizmoSession::open(const GizmoSessionRequest &request, std::string *error) 
     timeline.profile = request_.profile;
     timeline.substeps = request_.substeps;
     timeline.frame_cache = true;
+    timeline.ik_graph_path = request_.ik_graph_path;   // ★ 票 40：会话持有的约束图（可空）★
     std::string timeline_error;
     if (!timeline_.open(timeline, &timeline_error)) return fail("开不了求值会话：" + timeline_error);
     for (const std::string &line : timeline_.meta().log) note(line);
@@ -461,6 +489,17 @@ bool GizmoSession::open(const GizmoSessionRequest &request, std::string *error) 
     note("[INFO] gizmo: 视口 " + std::to_string(request_.width) + "x" + std::to_string(request_.height) +
          " aspect=" + float_text(viewport_aspect()) + "，骨骼胶囊半径 " + float_text(request_.radius) +
          " 单位（dump 与判定都用这一个数）");
+    if (timeline_.has_ik_graph()) {
+        note("[INFO] gizmo: 本会话持有**约束图**：" + std::to_string(ik_graph_constraints()) + " 条约束 / " +
+             std::to_string(ik_graph_taken_over()) + " 帧接管、文本 sha256=" + ik_graph_sha256() +
+             "（ADR-0011 的补记：与 Scene 同级、不进 Scene、不进编辑请求；唯一的写者是算子 " +
+             std::string(kTakeoverOperatorName) + " 的交互入口 —— 标记与按记录恢复都在那一个算子里）");
+    } else {
+        note("[INFO] gizmo: 本会话**没有**约束图（没有 --ik-graph）⇒ 摘要的图那一格是点名的 " +
+             timeline_.edit_graph_slot() + "，而\"抓 IK 骨 = 接管一帧\"这条手势在这里不成立"
+             "（会点名说清楚）；但\"这一帧这条 IK 关着\"的**点名拒绝**与图无关 —— 它是模型的事实"
+             "（BoneIk + ik_switch_on）");
+    }
     note("[INFO] gizmo: 写回只走算子 '" + std::string(kEditOperatorSetName) + "' / '" +
          std::string(kEditOperatorDeleteName) +
          "'（唯一的写回缝，gui/edit_seam.h；票 33 起走票 32 的 invoke 入口 —— 会话那份 Scene 借用给算子，"
@@ -512,6 +551,92 @@ mmdm::BoneSelection GizmoSession::selection_view() const {
     return view;
 }
 
+// ★ 票 40："这一抓/这一键是不是在接管一根 IK 骨"的**唯一**判定（见头文件那一段）★
+GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::string &bone_name, int frame) const {
+    TakeoverSubject subject;
+    const Scene &scene = timeline_.scene();
+    if (scene.models.empty()) return subject;
+    const DeformSkeleton &skeleton = scene.models[0].skeleton;
+    const BoneIndex bone = skeleton.find(bone_name);
+    if (bone < 0) return subject;
+    subject.ik_bone = bone;
+    // 骨那一边：PMX 说它是不是一根 IK 骨（BoneIk 就挂在 Bone 上 —— 模型的事实，与动作无关）。
+    subject.is_ik_bone = skeleton.bones[static_cast<std::size_t>(bone)].ik.enabled;
+    if (!subject.is_ik_bone) return subject;
+    // 这一帧那一边：**唯一**实现是 motion_sampler.h 的 ik_switch_on（票 37/40 导出的那一份）。
+    MotionSampler sampler(scene.models[0]);
+    SampledMotion sampled;
+    sampled.resize(scene.models[0]);
+    sampler.sample(static_cast<FrameIndex>(frame), sampled);
+    subject.ik_on_at_frame = ik_switch_on(sampled, bone);
+    // 图那一边：这条链在不在本会话的图里（解析也是算子的那一份：ik_takeover_resolve_subject）。
+    if (timeline_.has_ik_graph()) {
+        std::size_t constraint = 0;
+        BoneIndex resolved = -1;
+        std::string error;
+        if (ik_takeover_resolve_subject(timeline_.ik_graph(), skeleton, bone_name, constraint, resolved, error)) {
+            subject.is_graph_chain = true;
+            subject.constraint = constraint;
+            subject.chain_token = bone_name;   // 用脚本/用户给的那把尺子（骨名）当 --chain
+        }
+    }
+    if (!subject.ik_on_at_frame) {
+        subject.ik_off_message =
+            subject.is_graph_chain
+                ? ik_takeover_ik_off_message(skeleton, timeline_.ik_graph(), subject.constraint, bone, static_cast<FrameIndex>(frame))
+                : ik_off_without_graph_text(skeleton, bone, static_cast<FrameIndex>(frame));
+    }
+    return subject;
+}
+
+void GizmoSession::refuse_takeover(GizmoOpResult &result, const std::string &why) {
+    // 账要如实：拒绝**什么都没写**，所以图那一格的前后取值必须相同（读出来给判据看）。
+    result.graph_sha_before = timeline_.ik_graph_sha256();
+    result.graph_sha_after = result.graph_sha_before;
+    result.graph_slot_before = timeline_.edit_graph_slot();
+    result.graph_slot_after = result.graph_slot_before;
+    // 拒绝 = **什么都没做**（本仓一贯的口径）：账要如实（edit 那一格 attempted=false、wrote_edit=false），
+    // 原因点名，而且这一句进日志（调用方原样打出来）。
+    result.takeover_refused = true;
+    result.takeover_problem = why;
+    result.ok = false;
+    result.error = "[FAIL] " + why;
+    note("[WARN] gizmo: " + why);
+}
+
+void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject &subject, int frame,
+                                   const mmdm::BoneSelection &view) {
+    // 第二处状态变化：图里一条标记。走**同一个**缝（apply_takeover_request -> 算子 ik_takeover 的交互入口），
+    // 而且调用方已经开着 EditGesture ⇒ 键与图是**一个事务**（撤销两处一起回退）。
+    result.takeover_attempted = true;
+    result.takeover_chain = subject.chain_token;
+    result.graph_sha_before = timeline_.ik_graph_sha256();
+    result.graph_slot_before = timeline_.edit_graph_slot();
+    IkTakeoverRequest request;
+    request.chain = subject.chain_token;
+    request.frame = frame;
+    result.takeover = apply_takeover_request(timeline_, request, &view);
+    result.graph_sha_after = timeline_.ik_graph_sha256();
+    result.graph_slot_after = timeline_.edit_graph_slot();
+    note("[INFO] gizmo: 接管那一半 bone '" + result.bone_name + "' chain='" + subject.chain_token + "' frame=" +
+         std::to_string(frame) + "；算子 '" + result.takeover.operator_name + "' found=" +
+         (result.takeover.operator_found ? "1" : "0") + " status=" + result.takeover.status + " wrote_edit=" +
+         (result.takeover.wrote_edit ? "1" : "0") + "；图文本 sha256 " +
+         (result.graph_sha_before.empty() ? std::string("absent") : result.graph_sha_before) + " -> " +
+         (result.graph_sha_after.empty() ? std::string("absent") : result.graph_sha_after) +
+         "（接管帧数 " + std::to_string(timeline_.has_ik_graph() ? timeline_.ik_graph().takeover.size() : 0) +
+         "；摘要那一格 " +
+         result.graph_slot_before + " -> " + result.graph_slot_after + "）");
+    for (const std::string &line : split(result.takeover.log, '\n')) {
+        if (!line.empty()) note(line);
+    }
+    if (!result.takeover.ok) {
+        result.ok = false;
+        result.error = "[FAIL] gizmo: 图那一半没做成（接管标记）：" + result.takeover.problem;
+        note(result.error);
+    }
+}
+
 // 票 33：同一帧的姿态证据（"编辑真的可见"那一条的原始输出）。
 // pose = 整具骨架的姿态通道指纹（gui/timeline.h 的 TimelineFrameFingerprints::pose_sha256）；
 // bone_world = 那一根骨的 16 个 float32（%.9g 逗号串）—— 与 CLI 的 motion_edit.eval 行**同格式**，
@@ -552,7 +677,10 @@ void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
              std::to_string(result.upload_after.vertex_bytes) + " 字节顶点 + " +
              std::to_string(result.upload_after.index_bytes) + " 字节索引）");
     };
-    if (!result.edit.wrote_edit) {   // no-op：什么都没改，没有要重算的东西（也不许假装重算过）
+    // ★ 票 40："有没有改"要看**两半**（动作那一半 + 图那一半）—— 只改图（键是 no-op）时动作没变，
+    // 派生量/缓存/世界都不需要重算（图不改姿势），但摘要变了 ⇒ 那个事实由缝的账来说。
+    const bool wrote = result.edit.wrote_edit || (result.takeover_attempted && result.takeover.wrote_edit);
+    if (!wrote) {   // no-op：什么都没改，没有要重算的东西（也不许假装重算过）
         finish_upload();
         return;
     }
@@ -968,6 +1096,26 @@ GizmoOpResult GizmoSession::release() {
     // 这是**这一次拖拽的事实**（手柄由 UI/脚本给），不是"怎么落到键上"的判断：曲线、file_record、
     // 记录序一律由算子按票 25/32 的规则定，GUI 侧一个字都不写。
     const bool rotates = gizmo_handle_is_rotate(drag_spec_.handle);
+    // ★ 票 40：这一抓是不是"接管一根 IK 骨"？（唯一判定：BoneIk + ik_switch_on；见头文件那一段）★
+    // 两条**点名拒绝**都在任何写入之前：拒绝 = 什么都没做（键与图都不许动）。
+    //   ① 抓着 IK 骨的**旋转**手柄：MMD 的 IK 由目标点的**位置**驱动 ⇒ 转了链也不动，
+    //      那正是票 19 量过的"键写了、画面一个像素都不变"的静默形状；
+    //   ② 这一帧这条 IK **关着**：骨会动、画面不动（票 19 的实测，判据是上传字节逐位不变）。
+    // ②的判定与文本都来自**唯一**实现：BoneIk + motion_sampler.h 的 ik_switch_on（有图时连长文都由
+    // 算子那句 ik_takeover_ik_off_message 给 —— GUI 只转达）。
+    const TakeoverSubject subject = takeover_subject_of(bone_name, request_.frame);
+    result.takeover_considered = subject.is_ik_bone;
+    result.takeover_ik_off = subject.is_ik_bone && !subject.ik_on_at_frame;
+    if (subject.is_ik_bone && rotates) {
+        refuse_takeover(result, rotate_handle_refusal_text(skeleton, subject.ik_bone, static_cast<FrameIndex>(request_.frame)));
+        fill_range_after_edit(result);   // no-op：upload_after 与 before 必须逐位相同（那是"画面没动"的字据）
+        return result;
+    }
+    if (subject.is_ik_bone && !subject.ik_on_at_frame) {
+        refuse_takeover(result, subject.ik_off_message);
+        fill_range_after_edit(result);
+        return result;
+    }
     EditRequest edit;
     edit.kind = EditKind::Set;
     edit.frame = request_.frame;
@@ -986,12 +1134,22 @@ GizmoOpResult GizmoSession::release() {
     // ★ 票 36（i）：把**装载时那次载体自检的结论**交给缝 —— 不可复现时缝要响亮地点名
     //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别，见 docs §19.2）。
     result.edit = apply_edit_request(timeline_, edit, &view, &timeline_.carrier());
+    // ★ 票 40：接管要**同时**落下第二处状态变化（图里一条标记）★ —— 与上面那条键**同一个事务**
+    //（本函数开头的 EditGesture 一直开着：两条 delta 进同一条撤销条目）。
+    // 只有键那一半真的成功、而且这根骨确实是本会话图里的一条链时才落标记（不是接管 ⇒ 一个字不改）。
+    if (result.edit.ok && subject.is_graph_chain) {
+        run_takeover_for(result, subject, request_.frame, view);
+    } else if (result.edit.ok && subject.is_ik_bone) {
+        note("[INFO] gizmo: 这一抓是**模型自带 IK 骨**（'" + bone_name +
+             "'），但本会话的图里没有这条链 ⇒ 只写键、不落接管标记（没有图就没有「接管」这件事；"
+             "--ik-graph 是那张图的入口）");
+    }
     fill_range_after_edit(result);
     result.amount = move_amount_;
     result.snapped = move_snapped_;
     result.axis_name = move_axis_name_;
     result.axis_vector = move_axis_vector_;
-    result.ok = !drag_violated_;
+    result.ok = !drag_violated_ && result.edit.ok && (result.takeover_attempted ? result.takeover.ok : true);
     result.constraint = gizmo_constraint_name(drag_spec_.constraint);
     note("[INFO] gizmo: 拖拽收尾 bone #" + std::to_string(selected) + " '" + bone_name +
          "' transform_sha256=" + result.transform_sha256 + "；写回缝：算子 '" +
@@ -1143,10 +1301,12 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     const EditStack &stack = timeline_.undo_stack();
     const UndoEntry *entry = redo ? stack.entry_below() : stack.entry_above();
     int target_frame = request_.frame;
-    const BoneKeyDelta *first_delta = nullptr;
-    if (entry != nullptr && !entry->deltas.empty()) {
-        first_delta = &entry->deltas.front().bone;
-        target_frame = static_cast<int>(first_delta->frame);
+    // ★ 票 40：一条条目里现在可能有**两条** delta（键 + 图）⇒ "看哪一处"只有一处定义
+    //（timeline.h 的 undo_subject：键那一条优先；只有图那一条时，链就是那根 IK 骨的名字）。
+    UndoSubject subject;
+    if (entry != nullptr) {
+        subject = undo_subject(*entry);
+        if (subject.present) target_frame = static_cast<int>(subject.frame);
     }
     result.frame = target_frame;
     std::string error;
@@ -1158,10 +1318,10 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
              std::to_string(target_frame) + " 帧（" + error +
              "）—— 撤销前那一份姿态留空（那正是这一步要修的事），撤销之后再取");
     } else {
-        if (first_delta != nullptr && !timeline_.scene().models.empty()) {
-            const BoneIndex bone = timeline_.scene().models[0].skeleton.find(first_delta->bone);
+        if (subject.present && !subject.bone.empty() && !timeline_.scene().models.empty()) {
+            const BoneIndex bone = timeline_.scene().models[0].skeleton.find(subject.bone);
             result.bone = static_cast<int>(bone);
-            result.bone_name = first_delta->bone;
+            result.bone_name = subject.bone;
             if (bone >= 0) {
                 result.pose_before_sha256 =
                     pose_fingerprint_at(target_frame, result.bone, &result.bone_world_before);
@@ -1187,6 +1347,15 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     result.restore_problem = outcome.restore_problem;
     result.undo_product_bytes = outcome.product_bytes;
     result.undo_product_sha256 = outcome.product_sha256;
+    // ★ 票 40：**图那一半**的账（"两处都回退"这句话的字据）★
+    result.graph_sha_before = outcome.graph_sha256_before;
+    result.graph_sha_after = outcome.graph_sha256_after;
+    result.graph_slot_before = outcome.graph_sha256_before.empty() ? std::string("graph=absent")
+                                                                   : ("graph=" + outcome.graph_sha256_before);
+    result.graph_slot_after = outcome.graph_sha256_after.empty() ? std::string("graph=absent")
+                                                                 : ("graph=" + outcome.graph_sha256_after);
+    result.graph_restored = outcome.graph_restored;
+    result.graph_problem = outcome.graph_problem;
     result.range_recomputed = outcome.ok;
     result.max_frame_before = static_cast<int>(outcome.range.max_frame_before);
     result.max_frame_after = static_cast<int>(outcome.range.max_frame_after);
@@ -1222,7 +1391,11 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
          "、cursor " + std::to_string(outcome.cursor_before) + " -> " + std::to_string(outcome.cursor_after) +
          "；可见 " + std::to_string(target_frame) + " 帧 pose " + result.pose_before_sha256 + " -> " +
          result.pose_after_sha256 + " 变了=" + (result.pose_changed ? "true" : "false") + "；产品 " +
-         std::to_string(outcome.product_bytes) + " 字节 sha256=" + outcome.product_sha256);
+         std::to_string(outcome.product_bytes) + " 字节 sha256=" + outcome.product_sha256 +
+         "；图那一半 " + (result.graph_sha_before.empty() ? std::string("absent") : result.graph_sha_before) +
+         " -> " + (result.graph_sha_after.empty() ? std::string("absent") : result.graph_sha_after) +
+         "（经算子恢复=" + (result.graph_restored ? "true" : "false") +
+         (result.graph_problem.empty() ? std::string() : ("，点名：" + result.graph_problem)) + "）");
     result.ok = true;
     const auto finish_upload = [&]() {
         result.upload_after = upload_evidence(target_frame, request_.width, request_.height);
@@ -1276,6 +1449,19 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     // ★ 票 18：编辑**之前**要上传给渲染的那批字节 ★
     capture_upload_before(result);
 
+    // ★ 票 40："打键"也是一种可以把目标点搬走的**键入手势** ⇒ 它同样要先判"是不是接管一根 IK 骨" ★
+    //（判定与文本的唯一实现见 takeover_subject_of；**删键**不是接管手势，它不落标记）。
+    // 拒绝在任何写入之前：这一帧这条 IK 关着 ⇒ 点名 + 什么都不写（票 19 的静默形状由这条挡住）。
+    const TakeoverSubject subject =
+        removing ? TakeoverSubject{} : takeover_subject_of(op.edit_bone, op.edit_frame);
+    result.takeover_considered = subject.is_ik_bone;
+    result.takeover_ik_off = subject.is_ik_bone && !subject.ik_on_at_frame;
+    if (subject.is_ik_bone && !subject.ik_on_at_frame) {
+        refuse_takeover(result, subject.ik_off_message);
+        fill_range_after_edit(result);
+        return result;
+    }
+
     EditRequest edit;
     edit.kind = removing ? EditKind::Delete : EditKind::Set;
     edit.frame = op.edit_frame;
@@ -1294,10 +1480,26 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     // ★ 票 36（i）：把**装载时那次载体自检的结论**交给缝 —— 不可复现时缝要响亮地点名
     //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别，见 docs §19.2）。
     result.edit = apply_edit_request(timeline_, edit, &view, &timeline_.carrier());
+    // ★ 票 40：同一个事务里的第二处状态变化（图里一条标记）—— 键成功且这条链在会话的图里才落 ★
+    if (result.edit.ok && subject.is_graph_chain) {
+        run_takeover_for(result, subject, op.edit_frame, view);
+    } else if (result.edit.ok && subject.is_ik_bone) {
+        note("[INFO] gizmo: 这一次写键落在**模型自带 IK 骨**（'" + op.edit_bone +
+             "'）上，但本会话的图里没有这条链 ⇒ 只写键、不落接管标记（没有图就没有「接管」这件事）");
+    }
     fill_range_after_edit(result);
 
-    result.ok = result.edit.ok && !result.edit.bypassed;
-    result.error = result.ok ? std::string() : result.edit.problem;
+    result.ok = result.edit.ok && !result.edit.bypassed &&
+                (result.takeover_attempted ? result.takeover.ok : true);
+    // 点名的来源要**指对**那一半：图那一半失败时 result.edit.problem 是空的（键那一次是成功的），
+    // 只念 edit.problem 会让 rc 停在 0（实测踩过：绕开算子改图的那一跑 rc=0、只有 violation）。
+    if (result.ok) {
+        result.error.clear();
+    } else if (result.takeover_attempted && !result.takeover.ok) {
+        result.error = "[FAIL] gizmo: 图那一半没做成（接管标记）：" + result.takeover.problem;
+    } else {
+        result.error = result.edit.problem;
+    }
     note(std::string("[INFO] gizmo: ") + (removing ? "删键" : "写键") + " bone #" +
          std::to_string(result.bone) + " '" + result.bone_name + "' frame=" + std::to_string(op.edit_frame) +
          "；写回缝：算子 '" + result.edit.operator_name + "' found=" +
@@ -1583,6 +1785,8 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
             run.violation = "编辑之前装配不出「要上传的那批字节」：" + result.upload_before.error;
         }
         if (result.edit.bypassed && run.violation.empty()) run.violation = result.edit.problem;
+        // ★ 票 40：**图那一半**绕过了算子也是同一条违规（J5 的两个方向都落在这一行上）★
+        if (result.takeover.bypassed && run.violation.empty()) run.violation = result.takeover.problem;
         // ★ 票 18：手柄命中的不变量失败（例：$MMDM_GIZMO_HIT_NEAREST 注入）也是**违规** ——
         // 光把 op 判失败还不够：整跑必须点名（"恒返回最近的手柄"是票面点名要能抓住的那种坏法）。
         if (!result.handle_hit.violation.empty() && run.violation.empty()) {
@@ -1615,6 +1819,12 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.edit_unchanged = (run.edit_before_sha256 == run.edit_after_sha256);
     // ★ 票 17：摘要里图那一格 + 撤销栈的四个只读出口（逐字现读，不是会话里存的第二份）★
     run.edit_graph = session.meta().edit_graph;
+    // ★ 票 40：图那一半的账（**现读**会话持有的那一份，读出来再序列化 —— 本类不存第二份图）★
+    run.ik_graph_constraints = session.ik_graph_constraints();
+    run.ik_graph_taken_over = session.ik_graph_taken_over();
+    run.ik_graph_text_sha256 = session.ik_graph_sha256();
+    run.ik_graph_text = session.ik_graph_text();   // 产物：宿主保存的就是这份字节（一处序列化器）
+    run.ik_graph_text_bytes = run.ik_graph_text.size();
     run.undo_depth = session.undo_stack().depth();
     run.undo_cursor = session.undo_stack().cursor();
     run.undo_top = session.undo_stack().top_serialized();
@@ -1720,6 +1930,28 @@ std::string gizmo_run_json(const GizmoRun &run) {
                json::number(result.axis_vector.y) + "," + json::number(result.axis_vector.z) + "]}";
         out += ",\"transform_sha256\":" + json::quote(result.transform_sha256);
         out += ",\"edit\":" + edit_outcome_json(result.edit);
+        // ★ 票 40：**图那一半**（接管标记）的账 —— 判据的三个独立生产者都在这里：
+        //   ① 会话自报的 amount vs 骨世界矩阵的变化（J1，上面那两格）；
+        //   ② 上传字节 sha256（J2，upload_changed 的**事实**；与 edit.wrote_edit 一起读）；
+        //   ③ 图文本的 sha256（J5/J6："图真的变了没有"、"只标了我点的那一帧"）★
+        out += ",\"takeover_considered\":" + std::string(result.takeover_considered ? "true" : "false");
+        out += ",\"takeover_attempted\":" + std::string(result.takeover_attempted ? "true" : "false");
+        out += ",\"takeover_chain\":" + json::quote(result.takeover_chain);
+        out += ",\"takeover_refused\":" + std::string(result.takeover_refused ? "true" : "false");
+        out += ",\"takeover_ik_off\":" + std::string(result.takeover_ik_off ? "true" : "false");
+        out += ",\"takeover_problem\":" + json::quote(result.takeover_problem);
+        out += ",\"takeover\":";
+        if (result.takeover_refused && !result.takeover.attempted) {
+            out += "null";   // 被拒 = **一次都没交给算子**（attempted=false）—— 别把默认值当成账
+        } else {
+            out += edit_outcome_json(result.takeover);
+        }
+        out += ",\"graph_sha_before\":" + json::quote(result.graph_sha_before);
+        out += ",\"graph_sha_after\":" + json::quote(result.graph_sha_after);
+        out += ",\"graph_slot_before\":" + json::quote(result.graph_slot_before);
+        out += ",\"graph_slot_after\":" + json::quote(result.graph_slot_after);
+        out += ",\"graph_restored\":" + std::string(result.graph_restored ? "true" : "false");
+        out += ",\"graph_problem\":" + json::quote(result.graph_problem);
         // ★ 票 33：编辑之后会话重算出来的账 + "编辑真的可见"的证据 ★
         out += ",\"range_recomputed\":" + std::string(result.range_recomputed ? "true" : "false");
         out += ",\"max_frame_before\":" + json::integer(result.max_frame_before);
@@ -1779,6 +2011,11 @@ std::string gizmo_run_json(const GizmoRun &run) {
     out += "]";
     // ★ 票 17：会话级摘要里**图那一格** + 跑完之后撤销栈的四个只读出口（现读）★
     out += ",\"edit_graph\":" + json::quote(run.edit_graph);
+    // ★ 票 40：跑完之后会话持有的那份图（现读）—— "图真的变了没有"的通货 ★
+    out += ",\"ik_graph_constraints\":" + json::integer(static_cast<long long>(run.ik_graph_constraints));
+    out += ",\"ik_graph_taken_over\":" + json::integer(static_cast<long long>(run.ik_graph_taken_over));
+    out += ",\"ik_graph_text_bytes\":" + json::integer(static_cast<long long>(run.ik_graph_text_bytes));
+    out += ",\"ik_graph_text_sha256\":" + json::quote(run.ik_graph_text_sha256);
     out += ",\"undo_depth\":" + json::integer(static_cast<long long>(run.undo_depth));
     out += ",\"undo_cursor\":" + json::integer(static_cast<long long>(run.undo_cursor));
     out += ",\"undo_top\":" + json::quote(run.undo_top);

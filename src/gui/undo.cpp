@@ -52,8 +52,19 @@ std::string bool_text(bool value) { return value ? "1" : "0"; }
 
 }  // namespace
 
+// ★ 票 40：图那一半的 delta —— 也覆盖**每一格**（与键那一半同一条纪律：少一格就有一条判据看不见的洞）★
+// 两份整图文本按 sha256 印（长度 + 摘要：逐位可比、不会把日志撑爆 —— 与两个原字节向量同一个口径）。
+std::string graph_delta_text(const IkTakeoverDelta &graph) {
+    return "delta[kind=ik_takeover,model=" + std::to_string(graph.model) + ",chain='" + graph.chain +
+           "',frame=" + std::to_string(static_cast<long long>(graph.frame)) +
+           ",had_mark=" + bool_text(graph.had_mark) + ",has_mark=" + bool_text(graph.has_mark) +
+           ",graph_before={" + bytes_text(std::vector<std::uint8_t>(graph.graph_before.begin(), graph.graph_before.end())) +
+           "},graph_after={" + bytes_text(std::vector<std::uint8_t>(graph.graph_after.begin(), graph.graph_after.end())) + "}]";
+}
+
 std::string edit_delta_text(const EditDelta &delta) {
-    if (delta.kind != EditDeltaKind::BoneKey) return "delta[kind=?]";   // 今天不可能；票 40 会加 variant
+    if (delta.kind == EditDeltaKind::IkTakeover) return graph_delta_text(delta.graph);   // 票 40 的 variant
+    if (delta.kind != EditDeltaKind::BoneKey) return "delta[kind=?]";   // 未知种类：不许静默当成键
     const BoneKeyDelta &bone = delta.bone;
     return "delta[kind=bone_key,model=" + std::to_string(bone.model) + ",bone='" + bone.bone +
            "',frame=" + std::to_string(static_cast<long long>(bone.frame)) +

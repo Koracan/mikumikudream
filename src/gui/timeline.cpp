@@ -390,6 +390,30 @@ void digest_model(Digest &digest, const ModelInstance &model) {
 //   * redo（目标 = 编辑**后**）：has_key ? 写回 after  : 删掉（轨保持原样 —— 当初那次删键也没去掉它）
 // 为什么"撤销一次插入"必须带 drop_track_if_empty：E2 实测 —— 只删键会把建出来的空轨留在 bone_tracks
 // 里，会话编辑状态摘要回不来（47b0dbfd… != 826ccd21…）；控制组（轨已存在）同判据相等 ⇒ 这一位是判据的牙。
+UndoSubject undo_subject(const UndoEntry &entry) {
+    UndoSubject subject;
+    // 键 delta 优先（它是那条手势的"主角"：可见性证据看的就是那根骨）……
+    for (const EditDelta &delta : entry.deltas) {
+        if (delta.kind != EditDeltaKind::BoneKey) continue;
+        subject.present = true;
+        subject.model = delta.bone.model;
+        subject.bone = delta.bone.bone;
+        subject.frame = delta.bone.frame;
+        return subject;
+    }
+    // ……只有图 delta 时（这一抓落在 IK 骨上、而键的值正好没变）：链就是那根 IK 骨的名字，
+    // 所以可见性证据仍然能取到"那一帧的那一根骨"（一处定义，别处只读）。
+    for (const EditDelta &delta : entry.deltas) {
+        if (delta.kind != EditDeltaKind::IkTakeover) continue;
+        subject.present = true;
+        subject.model = delta.graph.model;
+        subject.bone = delta.graph.chain;
+        subject.frame = delta.graph.frame;
+        return subject;
+    }
+    return subject;
+}
+
 namespace {
 BoneKeyRestore restore_target(const BoneKeyDelta &bone, bool undo) {
     BoneKeyRestore restore;
@@ -407,6 +431,19 @@ BoneKeyRestore restore_target(const BoneKeyDelta &bone, bool undo) {
         // redo 回到的是**当初编辑后**那份状态：当初那次删键把空轨留着，redo 也留着（逐位复现那一份）。
         restore.drop_track_if_empty = false;
     }
+    return restore;
+}
+
+// ★ 票 40：一条**图** delta 的恢复载荷（一处定义；undo/redo 只差取哪一半文本）★
+// undo（目标 = 编辑**前**）：载回 graph_before；redo（目标 = 编辑**后**）：载回 graph_after。
+// 图那一半的恢复不看"哪一帧"：它的依据是**记录里那份整文本**（ADR-0012 的形状），
+// 逐字节回到那份图像由算子负责（结果对不上记录 ⇒ 算子拒绝、一个字节都不写）。
+IkTakeoverRestore graph_restore_target(const IkTakeoverDelta &graph, bool undo) {
+    IkTakeoverRestore restore;
+    restore.model = graph.model;
+    restore.frame = graph.frame;
+    restore.chain = graph.chain;
+    restore.graph_text = undo ? graph.graph_before : graph.graph_after;
     return restore;
 }
 }  // namespace
@@ -436,22 +473,41 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
     }
     out.label = entry->label;
     out.deltas = entry->deltas.size();
-    if (!entry->deltas.empty()) {
-        const BoneKeyDelta &first = entry->deltas.front().bone;
-        out.model = first.model;
-        out.bone = first.bone;
-        out.frame = static_cast<int>(first.frame);
+    const UndoSubject subject = undo_subject(*entry);   // ★ 票 40：一处定义（键优先，只有图时看链）★
+    if (subject.present) {
+        out.model = subject.model;
+        out.bone = subject.bone;
+        out.frame = static_cast<int>(subject.frame);
     }
+    out.graph_sha256_before = ik_graph_sha256();
 
     // 逆序（undo：后发生的先撤）/ 正序（redo：按当初发生的顺序重放）。
     const std::size_t count = entry->deltas.size();
     for (std::size_t step = 0; step < count; step++) {
         const std::size_t index = undo_direction ? (count - 1 - step) : step;
         const EditDelta &delta = entry->deltas[index];
+        // ★ 票 40：这里**两条路**，而且两条都走算子 ★（tech lead 的裁决：图的恢复也必须走算子）——
+        //   键那一半 = motion_restore_record；图那一半 = ik_takeover 的"按记录恢复"分支。
+        //   两条都先读 before/after 的账再判：与编辑那条路**同一条**不变量（变了 ⇒ 算子跑过）。
+        if (delta.kind == EditDeltaKind::IkTakeover) {
+            const IkTakeoverRestore restore = graph_restore_target(delta.graph, undo_direction);
+            const EditOutcome seam = apply_takeover_restore_request(*this, restore, nullptr);
+            out.log = seam.log;
+            out.graph_problem = seam.ok ? std::string() : seam.problem;
+            out.graph_restored = seam.ok;
+            if (!seam.ok) {
+                out.problem = std::string("撤销栈：") + action + "在恢复第 " + std::to_string(step + 1) + "/" +
+                              std::to_string(count) + " 条 delta（**图那一半**）时被拒绝（算子 '" +
+                              seam.operator_name + "' status=" + seam.status + "）：" + seam.problem +
+                              "。游标**不动**（这一步没做成）；已经生效的那几条如实留在数据里";
+                break;
+            }
+            if (step + 1 == count) out.ok = true;
+            continue;
+        }
         if (delta.kind != EditDeltaKind::BoneKey) {
-            out.problem = std::string("撤销栈：这条事务里有一条不是键编辑的 delta（kind=") +
-                          std::to_string(static_cast<int>(delta.kind)) +
-                          "）—— 它没有恢复路径（票 40 的图那一半落地时补上）。" + action +
+            out.problem = std::string("撤销栈：这条事务里有一条 delta 的种类没有恢复路径（kind=") +
+                          std::to_string(static_cast<int>(delta.kind)) + "）。" + action +
                           "停在这里：**已经生效的那几条留在数据里**，本函数不假装原子";
             break;
         }
@@ -481,7 +537,15 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
     out.depth_after = undo_stack_.depth();
     out.cursor_after = undo_stack_.cursor();
     out.top_after = undo_stack_.top_serialized();
+    out.graph_sha256_after = ik_graph_sha256();
     out.digest_after = edit_digest();
+    // ★ 票 40：图那一半的账也打一行（"两处都回退"这句话的字据；没有图 delta 的那几步它照样打，
+    //   两个值相等 = 图没动过）★
+    log_.push_back(std::string("[INFO] timeline: ") + action + " '" + out.label + "' 的图那一半：sha256 " +
+                   (out.graph_sha256_before.empty() ? std::string("absent") : out.graph_sha256_before) + " -> " +
+                   (out.graph_sha256_after.empty() ? std::string("absent") : out.graph_sha256_after) +
+                   "（经算子恢复=" + (out.graph_restored ? "true" : "false") +
+                   (out.graph_problem.empty() ? std::string() : ("，点名：" + out.graph_problem)) + "）");
     return out;
 }
 
@@ -543,12 +607,45 @@ constexpr const char *kSessionEditDigestVersion = "mmdm.edit-digest.session/1";
 // 图那一格的**命名**：没有图时也必须是一个**点名**的取值（"空字节"会把"没纳入"读成"纳入了、空的"）。
 constexpr const char *kEditGraphAbsent = "graph=absent";
 
-std::string TimelineSession::edit_graph_slot() const {
-    if (edit_graph_sha256_.empty()) return kEditGraphAbsent;
-    return "graph=" + edit_graph_sha256_;
+std::string TimelineSession::ik_graph_text() const {
+    // 唯一序列化器（eval/ik_constraint_graph.cpp）现写一份：本类**不**缓存它的副本
+    //（缓存 = 第二份真值，而且一旦哪条路改了图就可能漂）。
+    return has_ik_graph_ ? ik_constraint_graph_to_text(ik_graph_) : std::string();
 }
 
-void TimelineSession::set_edit_graph_sha256(std::string hex) { edit_graph_sha256_ = std::move(hex); }
+std::string TimelineSession::ik_graph_sha256() const {
+    if (!has_ik_graph_) return std::string();   // 空串 = **没有这一格**（不是"摘要为空"）
+    const std::string text = ik_graph_text();
+    Sha256 hash;
+    hash.update(reinterpret_cast<const std::uint8_t *>(text.data()), text.size());
+    return hash.hex_digest();
+}
+
+bool TimelineSession::set_ik_graph_text(const std::string &text, std::string *error) {
+    const auto fail = [error](const std::string &message) {
+        if (error != nullptr) *error = message;
+        return false;
+    };
+    IkConstraintGraph graph;
+    std::string parse_error;
+    if (!ik_constraint_graph_from_text(text, graph, parse_error)) {
+        return fail("约束图解析不了（**唯一**解析器说：" + parse_error + "）");
+    }
+    if (scene_.models.empty()) return fail("会话里还没有模型实例：约束图必须与模型对账（骨名/骨数）");
+    std::string match_error;
+    if (!ik_constraint_graph_matches_model(graph, scene_.models[0], match_error)) {
+        return fail("约束图与模型对不上（" + match_error +
+                    "）—— 把 A 的图套到 B 上会静默改坏 B 的动作，所以这里拒绝装载");
+    }
+    ik_graph_ = std::move(graph);
+    has_ik_graph_ = true;
+    return true;
+}
+
+std::string TimelineSession::edit_graph_slot() const {
+    if (!has_ik_graph_) return kEditGraphAbsent;
+    return "graph=" + ik_graph_sha256();
+}
 
 std::string TimelineSession::edit_digest() const {
     Digest digest;
@@ -574,6 +671,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     meta_ = TimelineRun{};
     // ★ 票 17：**load = 新会话 ⇒ 空栈**（票面第 5 条）★ —— 会话对象被复用时也不会继承上一次的历史。
     undo_stack_.clear();
+    // ★ 票 40：load = 新会话 ⇒ 图也重新来（会话对象被复用时不许继承上一次那张图）★
+    ik_graph_ = IkConstraintGraph{};
+    has_ik_graph_ = false;
     meta_.model_path = request.model_path;
     meta_.motion_path = request.motion_path;
     meta_.start_frame = request.start_frame;
@@ -806,6 +906,31 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                             std::to_string(scene_.timeline.end) + "]，删掉 " +
                             std::to_string(deleted.size()) + " 条骨键" +
                             (shrink_problem.empty() ? "" : ("（点名：" + shrink_problem + "）")));
+    }
+    // ---- ★ 票 40：装载**约束图**（会话持有；ADR-0011 的补记）----
+    // 读盘 -> **唯一解析器** -> 与模型对账（骨名/骨数/末端骨）-> 留在会话里。任何一步失败 ⇒ 开不了会话
+    //（不是 warning：一张对不上模型的图会静默改坏这份动作 —— ik_constraint_graph_matches_model 的理由）。
+    // 图本身**不进 Scene**：依赖方向不允许（mmdm_core 不能依赖 mmdm_eval），而且它不是编辑数据的一半。
+    if (!request.ik_graph_path.empty()) {
+        std::vector<std::uint8_t> graph_bytes;
+        std::string read_error;
+        if (!nanoem_support::read_binary_file(request.ik_graph_path, graph_bytes, read_error)) {
+            return fail("读不了约束图 '" + request.ik_graph_path + "'：" + read_error);
+        }
+        const std::string graph_text(graph_bytes.begin(), graph_bytes.end());
+        std::string graph_error;
+        if (!set_ik_graph_text(graph_text, &graph_error)) {
+            return fail("约束图 '" + request.ik_graph_path + "' 用不了：" + graph_error);
+        }
+        meta_.ik_graph_text_bytes = ik_graph_text().size();
+        meta_.ik_graph_text_sha256 = ik_graph_sha256();
+        meta_.log.push_back("[INFO] timeline: 约束图 '" + request.ik_graph_path + "' 装载完成：" +
+                            std::to_string(ik_graph_.constraints.size()) + " 条约束 / " +
+                            std::to_string(ik_graph_.takeover.size()) + " 帧接管、文本 " +
+                            std::to_string(meta_.ik_graph_text_bytes) + " 字节 sha256=" +
+                            meta_.ik_graph_text_sha256 +
+                            "（会话持有；唯一的序列化器是 ik_constraint_graph_to_text/from_text —— 装载时"
+                            "按它逐字节复写一遍，读写稳定）");
     }
     // ★ 票 17 提交 1：摘要的**会话成员**入口（同时读 Scene 与图那一格）★
     meta_.edit_graph = edit_graph_slot();
@@ -1299,6 +1424,10 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     run.cache_misses = session.cache_misses();
     run.rewinds = session.rewinds();
     run.cache_size = session.cache_size();
+    run.ik_graph_constraints = session.has_ik_graph() ? session.ik_graph().constraints.size() : 0;
+    run.ik_graph_taken_over = session.has_ik_graph() ? session.ik_graph().takeover.size() : 0;
+    run.ik_graph_text_sha256 = session.ik_graph_sha256();
+    run.ik_graph_text_bytes = session.has_ik_graph() ? session.ik_graph_text().size() : 0;
     run.edit_after_sha256 = session.edit_digest();   // 票 17 提交 1：会话成员（Scene + 图那一格）
     run.edit_unchanged = run.edit_before_sha256 == run.edit_after_sha256;
     run.edit_records_before = 0;
@@ -1476,6 +1605,11 @@ std::string timeline_run_json(const TimelineRun &run) {
     // ★ 票 17 提交 1：摘要里**图那一格**的取值（graph=absent / graph=<sha256>）——
     // 点名的取值必须能被外面看见，否则"没纳入图"与"纳入了图、图是空的"在外面读起来一模一样。
     out += "  \"edit_graph\": " + json::quote(run.edit_graph) + ",\n";
+    // ★ 票 40：图那一半的账（现读；"图真的变了"的通货 —— 判据比它，而不是读会话的自述）★
+    out += "  \"ik_graph_constraints\": " + json::integer(static_cast<long long>(run.ik_graph_constraints)) + ",\n";
+    out += "  \"ik_graph_taken_over\": " + json::integer(static_cast<long long>(run.ik_graph_taken_over)) + ",\n";
+    out += "  \"ik_graph_text_bytes\": " + json::integer(static_cast<long long>(run.ik_graph_text_bytes)) + ",\n";
+    out += "  \"ik_graph_text_sha256\": " + json::quote(run.ik_graph_text_sha256) + ",\n";
     out += "  \"undo_depth\": " + json::integer(static_cast<long long>(run.undo_depth)) + ",\n";
     out += "  \"undo_cursor\": " + json::integer(static_cast<long long>(run.undo_cursor)) + ",\n";
     out += "  \"undo_record_calls\": " + json::integer(run.undo_record_calls) + ",\n";

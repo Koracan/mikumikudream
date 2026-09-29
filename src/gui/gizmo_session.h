@@ -183,6 +183,24 @@ struct GizmoOpResult {
     GizmoUploadEvidence upload_before;
     GizmoUploadEvidence upload_after;
     bool upload_changed = false;
+    // ★ 票 40：这一次手势的**图那一半**（IK 接管标记）★ —— 独立生产者与判据要的三组数都在这里：
+    //   * takeover_considered：这一抓/这一键被当成"接管一根 IK 骨"判过（骨是模型自带 IK 的骨）；
+    //   * takeover_refused / takeover_problem：**点名拒绝**（这一帧这条 IK 关着；或抓着旋转手柄）
+    //     —— 拒绝 = 什么都没写（edit.attempted == false）；
+    //   * takeover（缝的账：算子 ik_takeover 的结论 + before/after 会话摘要）与 graph_sha_*（图文本的
+    //     sha256）—— "图真的变了没有"的通货；没有图 delta（这一抓不是接管 / 被拒）时两格相等。
+    bool takeover_considered = false;
+    bool takeover_attempted = false;     // 真的把"落一条标记"交给算子跑过（被拒 = false）
+    std::string takeover_chain;          // 哪条链（IK 骨名）；不是本会话图里的链时为空
+    bool takeover_refused = false;
+    std::string takeover_problem;
+    bool takeover_ik_off = false;        // 拒绝的原因之一：这一帧这条 IK 关着（模型的事实）
+    EditOutcome takeover;
+    std::string graph_sha_before, graph_sha_after;
+    std::string graph_slot_before, graph_slot_after;   // 会话摘要里"图那一格"的前后取值
+    // undo/redo 那一步自己的一次事务：图那一半到底回退了没有（非空 problem = 被算子拒绝）
+    bool graph_restored = false;
+    std::string graph_problem;
 };
 
 // 选择状态（**归票 16**；形状与票 32 的 mmdm::BoneSelection 对齐：模型号 + 骨下标数组）。
@@ -210,6 +228,10 @@ struct GizmoSessionRequest {
     int end_frame = -1;                  // -1 = 用动作的最后一帧
     int frame = 0;
     std::string profile = "none";        // 拾取用不到物理；默认空步进器（纯 FK），可 --profile 覆盖
+    // ★ 票 40：约束图（.ikgraph 文本）的路径 —— 会话打开时装载、与模型对账，之后由**会话**持有。
+    // 空 = 这个会话没有图：摘要写点名的 graph=absent，而"抓 IK 骨 = 接管一帧"这条手势在这里
+    // 不成立（会点名说清楚）—— 但"这一帧这条 IK 关着"的**点名拒绝**与图无关（它是模型的事实）。
+    std::string ik_graph_path;
     int substeps = 2;
     int width = 1280;
     int height = 800;
@@ -244,6 +266,15 @@ struct GizmoRun {
     // ★ 票 17：会话级摘要里**图那一格**的取值（"graph=absent" / "graph=<sha256>"）★ —— 与
     // --timeline-dump 的同一个字段同源（点名的一栏必须看得见）。
     std::string edit_graph;
+    // ★ 票 40：跑完之后**会话持有的那份图**的账（现读；唯一序列化器写出来的那份文本）★
+    // 判据的独立生产者拿它与 CLI 自己在同一张图上做出的结果按**字节 + sha256** 对账。
+    std::size_t ik_graph_constraints = 0;
+    std::size_t ik_graph_taken_over = 0;
+    std::size_t ik_graph_text_bytes = 0;
+    std::string ik_graph_text_sha256;
+    // 那份文本本身（**产物**：宿主保存的就是它；不用时是空串）。跑完之后从会话现读一份，
+    // 于是 --ik-graph-out 与 JSON 里的 sha256 说的是同一批字节（一处序列化器）。
+    std::string ik_graph_text;
     // ★ 票 17：跑完之后撤销栈的四个只读出口（现读）★
     std::size_t undo_depth = 0;
     std::size_t undo_cursor = 0;
@@ -288,6 +319,13 @@ public:
     // ★ 票 17 提交 1：会话级的编辑状态摘要 —— 本类**转发**给内层 TimelineSession::edit_digest()
     // （唯一实现；不是第二份摘要）。run_gizmo_session 的 before/after 两格就是取它。
     std::string edit_digest() const { return timeline_.edit_digest(); }
+    // ★ 票 40：会话持有的约束图（只读的那几格 —— 判据与宿主保存产物用它；唯一的写者仍是算子）★
+    bool has_ik_graph() const { return timeline_.has_ik_graph(); }
+    std::size_t ik_graph_constraints() const { return timeline_.has_ik_graph() ? timeline_.ik_graph().constraints.size() : 0; }
+    std::size_t ik_graph_taken_over() const { return timeline_.has_ik_graph() ? timeline_.ik_graph().takeover.size() : 0; }
+    std::string ik_graph_text() const { return timeline_.ik_graph_text(); }
+    std::string ik_graph_sha256() const { return timeline_.ik_graph_sha256(); }
+    std::string ik_graph_slot() const { return timeline_.edit_graph_slot(); }
     // ★ 票 17：撤销栈的只读视图（判据 6 直接读栈；**不**拿摘要当代理）+ 一步 undo/redo ★
     const EditStack &undo_stack() const { return timeline_.undo_stack(); }
     EditStack &undo_stack() { return timeline_.undo_stack(); }
@@ -377,6 +415,28 @@ private:
     bool begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOpResult *result);
     // 票 18：编辑**之前**那一帧要上传的那批字节（写回之前调；release 与 run_edit_op 都调它）。
     void capture_upload_before(GizmoOpResult &result);
+    // ★ 票 40："这一抓/这一键是不是在接管一根 IK 骨"的**唯一**判定 ★
+    //   * 骨那一边 = 模型自己的 **BoneIk**（Bone::ik.enabled：PMX 说它是不是一根 IK 骨）；
+    //   * 这一帧那一边 = **motion_sampler.h 的 ik_switch_on**（"该帧这条 IK 是否使能"的唯一实现，
+    //     票 37/40 导出，ADR-0010 的一份实现）—— GUI 不另写一份判定；
+    //   * 图那一边 = 包一层"这条链在不在本会话的图里"（ik_takeover_resolve_subject：算子的那一份解析）。
+    // 拒绝文本：有图时直接用算子那句（ik_takeover_ik_off_message，GUI 只转达）；没有图时用一句点名说清
+    // "这一帧这条 IK 关着 + 本会话没有图"（同一条**判定**，两种**处境**）。
+    struct TakeoverSubject {
+        bool is_ik_bone = false;         // 这根骨是模型自带 IK 的骨（BoneIk::enabled）
+        BoneIndex ik_bone = -1;
+        bool ik_on_at_frame = false;     // 这一帧这条 IK 使能吗（ik_switch_on）
+        bool is_graph_chain = false;     // 本会话的图里有这条链（⇒ 接管要落一条标记）
+        std::size_t constraint = 0;      // 那条约束的下标（拒绝文本用）
+        std::string chain_token;         // 交给算子的 --chain（骨名）
+        std::string ik_off_message;      // 关着时的点名文本（空 = 开着 / 不是 IK 骨）
+    };
+    TakeoverSubject takeover_subject_of(const std::string &bone_name, int frame) const;
+    // 点名拒绝一次接管手势（**什么都不写**：先把账填好，再让调用方早退）。
+    void refuse_takeover(GizmoOpResult &result, const std::string &why);
+    // 票 40：接管落第二处状态变化（图里一条标记）—— 与键**同一个事务**（调用方已开 EditGesture）。
+    void run_takeover_for(GizmoOpResult &result, const TakeoverSubject &subject, int frame,
+                          const mmdm::BoneSelection &view);
     // 票 32 的 InteractionContext.selection 那一格要的只读视图（形状在 operators/interaction_context.h）。
     // 两个编辑算子**不读**它（骨名走参数），但那一格不该是"没人接的 nullptr"。
     mmdm::BoneSelection selection_view() const;

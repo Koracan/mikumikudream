@@ -171,8 +171,14 @@ std::string gizmo_usage_text() {
                "                             snap=0 表示不吸附（否则是平移步长 / 旋转度数的步长）\n"
                "                             setkey/delkey 的参数与 CLI 的 motion_set_key / motion_delete_key\n"
                "                             **逐字同源**（这是「同一条编辑请求」那条判据的字面意思）\n"
+               "  --ik-graph <file.ikgraph>   票 40：把**约束图**交给这个**会话**持有（ADR-0011 的补记：\n"
+               "                             与 Scene 同级、不进 Scene、不进编辑请求）。有了它，\"抓 IK 骨的\n"
+               "                             平移手柄\"才是一条**接管手势**：写键 + 图里落一条标记，一个事务\n"
+               "                             （撤销两处一起回退）。没有它 ⇒ 摘要写点名的 graph=absent，而\"接管\"\n"
+               "                             这件事不成立（会点名说清楚）\n"
+               "  --ik-graph-out <file>       跑完之后把**会话那份图的文本**写到这里（宿主保存产物；判据拿它\n"
+               "                             与 CLI 在同一张图上做出的结果逐字节对账）\n"
                "  --gizmo-radius <f>         骨骼胶囊半径（MMD 单位；默认 " + json::number(kBonePickRadius) + "）\n"
-               "  --model/--motion/--start/--end/--frame/--profile/--substeps/--viewport-size  与票 15 同义\n"
                "                             （--frame 默认 = --start；--profile 默认 none = 纯 FK 求值）\n");
 }
 
@@ -239,6 +245,19 @@ GizmoArgs parse_gizmo_args(int argc, char **argv) {
             if (!value(arg.c_str(), &text)) return args;
             if (arg == "--gizmo-shot") args.shot_path = QString::fromLocal8Bit(text.c_str());
             else args.shot_before_path = QString::fromLocal8Bit(text.c_str());
+            continue;
+        }
+        // ★ 票 40：约束图的**入口**（--ik-graph）与"宿主保存产物"（--ik-graph-out）★
+        // 输入：会话持有它（ADR-0011 的补记）—— 装载时与模型对账，装载不了就**开不了会话**。
+        // 输出：跑完之后那份图的文本（唯一序列化器现写）—— 判据拿它与 CLI 自己在同一张图上做的结果
+        // 按字节 + sha256 对账（这是"会话那份图 == 算子那份图"的独立生产者）。
+        if (arg == "--ik-graph") {
+            if (!value("--ik-graph", &args.session.ik_graph_path)) return args;
+            continue;
+        }
+        if (arg == "--ik-graph-out") {
+            if (!value("--ik-graph-out", &text)) return args;
+            args.ik_graph_out = QString::fromLocal8Bit(text.c_str());
             continue;
         }
         if (arg == "--gizmo-op") {
@@ -653,6 +672,23 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
             }
             std::printf("[INFO] gizmo dump: JSON 落在 '%s'（schema %s）\n",
                         args.dump_path.toStdString().c_str(), kGizmoSchema);
+        }
+        // ★ 票 40：会话那份图的**产物**（宿主保存；空 = 这个会话没有图）★ —— **不静默**：
+        // 点了名要写却没有图 ⇒ rc=1（写一个空文件会把"没有图"读成"图是空的"）。
+        if (!args.ik_graph_out.isEmpty()) {
+            if (run.ik_graph_text.empty()) {
+                std::fprintf(stderr, "[FAIL] gizmo dump: --ik-graph-out 点了名要保存约束图，可是这个会话没有图"
+                                     "（没给 --ik-graph）⇒ 一个字节都没写\n");
+                return 1;
+            }
+            std::string graph_write_error;
+            if (!write_text_file(args.ik_graph_out, run.ik_graph_text, &graph_write_error)) {
+                std::fprintf(stderr, "%s\n", graph_write_error.c_str());
+                return 1;
+            }
+            std::printf("[INFO] gizmo dump: 会话那份约束图（%zu 字节，sha256=%s）落在 '%s'\n",
+                        run.ik_graph_text.size(), run.ik_graph_text_sha256.c_str(),
+                        args.ik_graph_out.toStdString().c_str());
         }
         if (!run.ok) {
             std::fprintf(stderr, "[FAIL] gizmo dump: %s\n", run.error.c_str());

@@ -31,6 +31,7 @@
 #include "eval/skeleton_evaluator.h"
 #include "gui/edit_seam.h"        // 票 36：载体自检的结论（CarrierVerdict）只有一份定义（缝那边）
 #include "gui/session_camera.h"   // 票 34：会话相机（视口与拾取共用的那一台）的唯一实现
+#include "eval/ik_constraint_graph.h"   // ★ 票 40：约束图（会话持有；ADR-0011 的补记）★
 #include "gui/undo.h"             // ★ 票 17：撤销栈（策略住在会话里；它不引用 Scene ⇒ 不是第二个写者）
 
 #include <cstddef>
@@ -116,6 +117,12 @@ struct TimelineRequest {
     std::string profile = "stable";            // 物理 profile 名/路径；"none" = 纯 FK/IK（空步进器）
     int substeps = 2;
     bool frame_cache = true;                   // 帧缓存（**只是加速器**；关掉结果逐位相同）
+    // ★ 票 40：**约束图**（.ikgraph 文本）的路径 —— 会话打开时读一次、与模型对账，之后它由**会话**持有
+    //（ADR-0011 的补记：与 Scene 同级、不进 Scene、不进编辑请求；唯一序列化器是
+    // eval/ik_constraint_graph.cpp 的 ik_constraint_graph_to_text/from_text 那一对）。
+    // 空 = 这个会话没有图 ⇒ 摘要的图那一格写**点名的** graph=absent（不是空字节冒充"纳入了"），
+    // 而'抓 IK 骨 = 接管一帧'这条手势在**没有图**的会话里根本不成立（会点名说清楚）。
+    std::string ik_graph_path;
     std::vector<TimelineRequestStep> steps;
 
     // 下面三个都是**测试/反证注入**（命令行没有开关，只有环境变量；见 timeline.cpp 的注释）。
@@ -197,6 +204,14 @@ struct TimelineRun {
     // 为什么它是**文本**而不是"空串 = 没有图"：空串会把"这一格没被纳入"读成"纳入了、只是空的"。
     // 票 40 落地时把真 blob 的 sha256 填进同一格，**签名与调用点都不用再改**。
     std::string edit_graph;
+    // ★ 票 40：图那一半的**账**（现读；会话没有图时这四格分别是 0/0/0/空串）★
+    //   * constraints / taken_over = 跑完之后的图规模（会话持有的那一份，不是第二份副本）；
+    //   * text_bytes / text_sha256 = **唯一序列化器**写出来的那份文本的长度与摘要 —— 它是
+    //     "图真的变了没有"的通货（判据比它；宿主保存的产物就是这份文本）。
+    std::size_t ik_graph_constraints = 0;
+    std::size_t ik_graph_taken_over = 0;
+    std::size_t ik_graph_text_bytes = 0;
+    std::string ik_graph_text_sha256;
     // ★ 票 17：撤销栈的只读出口（跑完之后现读）★ —— 擦洗这条路上它们**必须**是 0/0/0：
     // "擦洗不进撤销栈"（票面第 5 条）的**直接**判据就是这四个数（票 15 只能给间接证据：摘要不变）。
     std::size_t undo_depth = 0;
@@ -263,12 +278,30 @@ struct UndoOutcome {
     std::string bone;
     int frame = 0;
     MotionRange range;                    // 那**一次** refresh_after_edit() 的账
+    // ★ 票 40：**图那一半**的账（这一条事务里若有一条图 delta，这两格就是它的结论）★
+    //   "两处都回退"这句话的通货：键那一半看 product_bytes/product_sha256（恢复之后编出来的字节），
+    //   图那一半看这两个 sha256（**唯一序列化器**写出来的那份文本的摘要）。
+    bool graph_restored = false;          // 这一条里有图 delta，而且它经算子成功恢复了
+    std::string graph_sha256_before, graph_sha256_after;   // 图文本的 sha256（空 = 会话没有图）
+    std::string graph_problem;            // 图那一半被算子拒绝时的点名（非空 ⇒ 这一步没做成）
     std::size_t product_bytes = 0;        // 最后一次恢复编码出来的产品字节（判据 1/3 比它）
     std::string product_sha256;
     std::string restore_problem;          // 缝（恢复入口）那一条的 problem（算子拒绝时非空）
     std::string log;                      // 缝的日志（交接点的字据）
 };
 
+
+// ★ 票 40：一条撤销/重做条目的"看哪一处"（可见性证据的锚）。
+// 一次抓取 = 一片事务里**两条** delta（键 + 图）：键那一条给出 (骨, 帧)；只有图那一条时（例如这一抓
+// 落在 IK 骨上、而键的值正好没变）用图那一条的 (链, 帧) —— 链就是那根 IK 骨的名字。
+// 一处定义：会话的 redo_or_undo() 与 gizmo 会话的可见性证据都读它（不许各扫一遍然后漂）。
+struct UndoSubject {
+    bool present = false;
+    std::size_t model = 0;
+    std::string bone;
+    FrameIndex frame = 0;
+};
+UndoSubject undo_subject(const UndoEntry &entry);
 
 // ---- 会话：一个场景 + 一个求值器 + 一个可关掉的帧缓存 ----
 
@@ -293,14 +326,30 @@ public:
     std::string edit_digest() const;
 
     // 图那一格的**文本**（"这一格被纳入了、取值是什么"的唯一一处拼写）。
-    // 今天恒为 "graph=absent"（会话里没有图）；票 40 把真 blob 的 sha256 交给
-    // set_edit_graph_sha256() 之后就是 "graph=<sha256>"。
+    //   * 会话**没有**图  -> "graph=absent"（**点名的**取值，不是空字节）；
+    //   * 会话**有**图    -> "graph=<sha256>"，摘要取的是**唯一序列化器**写出来的那份文本的 sha256。
+    // ★ 票 40：那个占位（票 17 留下的 set_edit_graph_sha256()）到这一轮**被真的填上了**，
+    //   而填它的方式不是"别人塞一个数进来"：图是**会话持有的对象**（ADR-0011 的补记），
+    //   于是这一格**现读**它 —— 一个状态只有一个家（塞进来的那个 hex 已经删掉：它会是第二份真值）。
     std::string edit_graph_slot() const;
 
-    // ★ 票 40 的落点 ★：把会话持有的图（*.ikgraph 文本）的 sha256 填进摘要里图那一格。
-    // 为什么现在就留着它：签名因此**不必再改**（ADR-0012 的"载荷从第一天起就是异构的"同一纪律）；
-    // 它今天**没有调用者**，这是如实登记的空位，不是"图已经纳入了"。
-    void set_edit_graph_sha256(std::string hex);
+    // ---- ★ 票 40：会话持有的**约束图**（与 Scene 同级；ADR-0011 的补记）★ ----
+    //
+    // 谁持有：**会话**（不是 Scene：mmdm_core 不能依赖 mmdm_eval）；内存一份；持久化用既有的
+    // .ikgraph 文本（唯一序列化器，本类不另写一份）；**不进编辑请求**（缝不带路径）。
+    // 谁写：**只能通过算子**（ik_takeover 的交互入口 —— 标记与按记录恢复两条路都在那一个算子里）；
+    // 本类只把它的地址借给算子（ik_graph_for_write_back()），自己一个字节都不改。
+    bool has_ik_graph() const { return has_ik_graph_; }
+    const IkConstraintGraph &ik_graph() const { return ik_graph_; }
+    // 借给算子（可变指针；唯一的写入路径是 ik_takeover 的 invoke —— 见上）。没有图 ⇒ nullptr。
+    IkConstraintGraph *ik_graph_for_write_back() { return has_ik_graph_ ? &ik_graph_ : nullptr; }
+    // 会话那份图的**文本**（唯一序列化器现写；"产物"的字节形式 —— 宿主保存的就是它）。
+    std::string ik_graph_text() const;
+    // 那份文本的 sha256（空串 = 会话没有图 ⇒ **不是**"摘要为空"，而是"没有这一格"）。
+    std::string ik_graph_sha256() const;
+    // ★ 装载（唯一解析器 + 与模型对账）★：解析不动 / 挂的不是这个模型 ⇒ false + error（**点名**）。
+    // 为什么对账：把 A 的图套到 B 上会静默改坏 B 的动作（ik_constraint_graph_matches_model 的理由）。
+    bool set_ik_graph_text(const std::string &text, std::string *error);
 
     // ★ 擦洗（唯一的显示数据出口）★ 见文件头的语义核心：
     //   * 缓存命中 ⇒ 直接返回那一帧**当初连续跑到**时的结果（不碰求值器 —— 一条真的加速路径）；
@@ -444,11 +493,11 @@ private:
     TimelineRun meta_;
     Scene scene_;
     std::string camera_source_;      // 票 34：相机轨的来源名（"" = 没有相机轨）；见 camera_source()
-    // ★ 票 17 提交 1：会话持有的**图**（ADR-0011 补记的"IK 接管标记"/票 40 的 *.ikgraph）的 sha256 ★
-    // 空 = 这个会话没有图 ⇒ edit_digest() 写**点名的一栏** graph=absent（不是"空字节 = 没有这一格"）。
-    // 为什么是**会话**成员（ADR-0011 补记的裁决）：与 Scene 同级、不放 Scene（mmdm_core 不能依赖 mmdm_eval）。
-    // 依赖方向：本文件今天还没有图这个东西（票 40 落地）；这里只留**一格**，填法由 set_edit_graph_sha256()。
-    std::string edit_graph_sha256_;
+    // ★ 票 40：会话持有的**约束图**（ADR-0011 补记：IK 接管标记的唯一家）★
+    // 为什么是**会话**成员：与 Scene 同级、不放 Scene（mmdm_core 不能依赖 mmdm_eval）；
+    // 成员是**对象本身**（不是它的 sha256）：摘要那一格现读它，别的写法都会变成第二份真值。
+    IkConstraintGraph ik_graph_;
+    bool has_ik_graph_ = false;   // false ⇒ 摘要写点名的 graph=absent，手势也不许假装接管
     // ★ 票 17：撤销栈（本会话的一份历史；**不进工程文件、不跨会话**）★
     EditStack undo_stack_;
     // ★ 票 36（i）：装载时那次载体自检的结论（源动作的原始字节 vs 内部表示重编码出来的字节）★

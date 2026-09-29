@@ -95,6 +95,99 @@ const std::string* present(const Params& params, const char* key) {
     return &it->second;
 }
 
+// ---- ★ 票 40（GUI 轮）：**图的恢复** —— 与标记同一个算子、同一个核心 ★ ----
+//
+// 为什么它是算子（tech lead 的裁决 ②，逐条写在票面里）：ADR-0011 的补记要求「一次抓取 = 两处状态
+// 变化（Motion 一条键 + 图一条标记）⇒ 一个事务」，于是撤销必须**两处都回退**；而"把标记去掉"在算子
+// 面里原本无路可走 ⇒ 只剩两条都不好的路（GUI 直接写图 = 同一个状态两个写者；GUI-only 算子 = 破
+// ADR-0007「GUI 与 Python 是同一批算子的两个前端」）。这条分支是第三条：**恢复也是一次算子调用**，
+// 而且：
+//   * 标记的**规则**仍只有一份（eval/ik_takeover.h 的 ik_takeover_mark_frames 是唯一的标记写点）：
+//     恢复把记录里那几帧**逐帧经同一个核心**重新标上 —— 去重/升序/显式目标/幂等都由它写，这里不另判；
+//   * 恢复的**依据是记录字节**（ctx.takeover_restore->graph_text）：先在**副本**上做，结果与记录
+//     **逐字节**对不上就拒绝，一个字节都不写（拒绝 = 什么都没做，与别的入口同一口径）；
+//   * 约束那一半**必须与当前一致**（恢复只动标记）：约束/模型身份对不上 = 这张记录不属于这个会话。
+OperatorResult run_ik_takeover_restore_invoke(const Params& params, InteractionContext& ctx) {
+    OperatorResult result;
+    const auto info = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Info, text)); };
+
+    // ① 恢复入口不吃 --chain / --frame（要什么全在记录里）：**静默忽略是禁止的** ⇒ 点名拒绝。
+    for (const char* key : {"chain", "frame"}) {
+        if (present(params, key) != nullptr) {
+            return fail_quiet(std::string("ik_takeover: --") + key + " is not accepted by the RESTORE call: the state "
+                        "to restore comes from the RECORD (InteractionContext::takeover_restore), so this flag would "
+                        "be silently ignored -- refusing instead (the restore is not 'mark this frame again')");
+        }
+    }
+    if (ctx.ik_graph == nullptr) {
+        return fail_quiet("ik_takeover: this session carries NO constraint graph (InteractionContext::ik_graph == "
+                    "nullptr), so there is no graph to restore: the graph is the SESSION's object (ADR-0011's "
+                    "addendum: held next to the Scene, persisted as the existing .ikgraph text). Refusing instead of "
+                    "reporting a restore that never happened");
+    }
+    if (ctx.takeover_restore == nullptr) {
+        return fail_quiet("ik_takeover: the restore call carries NO record (InteractionContext::takeover_restore == "
+                    "nullptr): this entry restores the graph from the RECORDED BYTES (ADR-0012's shape: restore = "
+                    "write the recorded bytes back, not an inverse transform), never from a frame list");
+    }
+    const IkTakeoverRestore& restore = *ctx.takeover_restore;
+
+    // ② 记录必须解析得动（**唯一**解析器：与算子读 --bindings 用的是同一个函数）。
+    IkConstraintGraph recorded;
+    std::string error;
+    if (!ik_constraint_graph_from_text(restore.graph_text, recorded, error)) {
+        return fail_quiet("ik_takeover: the recorded graph image cannot be parsed (" + error +
+                    "): refusing to restore anything from a record this build cannot read -- NOTHING was written");
+    }
+    // ③ 约束那一半 + 模型身份必须与当前一致（恢复只动标记）。
+    if (recorded.model_name != ctx.ik_graph->model_name ||
+        recorded.model_bone_count != ctx.ik_graph->model_bone_count ||
+        recorded.constraints.size() != ctx.ik_graph->constraints.size()) {
+        return fail_quiet("ik_takeover: the recorded graph image does not describe THIS session's graph (record: '" +
+                    recorded.model_name + "' with " + std::to_string(recorded.model_bone_count) + " bones and " +
+                    std::to_string(recorded.constraints.size()) + " constraint(s); session: '" +
+                    ctx.ik_graph->model_name + "' with " + std::to_string(ctx.ik_graph->model_bone_count) +
+                    " bones and " + std::to_string(ctx.ik_graph->constraints.size()) +
+                    " constraint(s)): a restore only moves the takeover marks, so the constraints must be the same "
+                    "-- NOTHING was written");
+    }
+
+    // ④ 在**副本**上恢复：目标状态就是记录里那一份标记 ⇒ 先清空，再让**同一个核心**把记录里每一帧标上。
+    const std::string before = ik_constraint_graph_to_text(*ctx.ik_graph);
+    IkConstraintGraph restored = *ctx.ik_graph;
+    restored.takeover.clear();
+    for (const IkTakeoverFrame& entry : recorded.takeover) {
+        ik_takeover_mark_frames(restored, std::vector<FrameIndex>{entry.frame}, entry.has_goal, entry.goal);
+    }
+    const std::string after = ik_constraint_graph_to_text(restored);
+    // ⑤ ★ 恢复的判据：结果必须**逐字节**等于记录 ★ —— 差一位 = 拒绝 + 一个字节都不写。
+    if (after != restore.graph_text) {
+        std::size_t first = 0;
+        const std::size_t common = std::min(after.size(), restore.graph_text.size());
+        while (first < common && after[first] == restore.graph_text[first]) first++;
+        char buffer[512];
+        std::snprintf(buffer, sizeof(buffer),
+                      "ik_takeover: restoring the recorded graph image did NOT reproduce it byte for byte (record "
+                      "%zu bytes, restored %zu bytes, first difference at byte %zu): a restore that lands on a "
+                      "different image is not a restore (ADR-0012) -- refusing, and NOTHING was written",
+                      restore.graph_text.size(), after.size(), first);
+        return fail_quiet(buffer);
+    }
+    *ctx.ik_graph = std::move(restored);   // 提交：此刻起这张图与记录**逐字节**相同
+
+    char buffer[512];
+    std::snprintf(buffer, sizeof(buffer),
+                  "ik_takeover.restore: chain='%s' frame=%d taken_over=%zu (was %zu) graph_text_bytes=%zu (was %zu) "
+                  "-- the recorded image was reproduced BYTE FOR BYTE through the same mark core "
+                  "(ik_takeover_mark_frames); the motion and every file on disk are untouched",
+                  restore.chain.c_str(), static_cast<int>(restore.frame), ctx.ik_graph->takeover.size(),
+                  recorded.takeover.size(), after.size(), before.size());
+    info(buffer);
+    std::snprintf(buffer, sizeof(buffer), "ik_takeover: the session's graph is back to the recorded image (frame %d)",
+                  static_cast<int>(restore.frame));
+    result.log.push_back(log_line(LogLevel::Ok, buffer));
+    return result;
+}
 // ---- invoke：宿主把会话交进来（**不读文件、不写文件**）----
 OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& ctx) {
     OperatorResult result;
@@ -122,6 +215,11 @@ OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& 
                     "gesture's granularity is the frame the user is on). Range/whole-motion takeovers go through the "
                     "headless entry, which owns the file");
     }
+
+    // ---- ①b ★ 票 40（GUI 轮）：按记录恢复（图那一半的撤销动词）★ ----
+    // 同一个算子、同一个参数面：走哪条路由**载荷**决定（ctx.takeover_restore），不由 flag 决定；
+    // 两条路共用同一个标记核心（见 run_ik_takeover_restore_invoke 的注释）。
+    if (ctx.takeover_restore != nullptr) return run_ik_takeover_restore_invoke(params, ctx);
 
     // ---- ② 哪条链 / 哪一帧 ----
     const std::string* chain = present(params, "chain");
@@ -185,6 +283,26 @@ OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& 
     const std::string text_before = ik_constraint_graph_to_text(*ctx.ik_graph);
     const IkTakeoverOutcome outcome = ik_takeover_mark_frames(*ctx.ik_graph, std::vector<FrameIndex>{frame}, false, Vec3{});
     const std::string text_after = ik_constraint_graph_to_text(*ctx.ik_graph);
+
+    // ★ 票 40（GUI 轮）：算子**报告事实** —— 图真的变了 ⇒ 恰好记一条图 delta（ADR-0011 补记的事务）★
+    // 为什么由算子记（不是宿主）：这条 delta 是「核心真的改动了图」这件事的**事实**，与票 32 的
+    // 「动了动作的核心调用报告一条键 delta」是同一条纪律（宿主只开合事务，gui/undo.h 的 EditGesture）。
+    // no-op（这一帧本来就在标记里、图文本一个字节没变）**一条都不记** —— 与 motion_edit 的 changed
+    // 契约同一形状（"没改动的调用一次都不调"）。
+    if (ctx.journal != nullptr && text_after != text_before) {
+        IkTakeoverDelta delta;
+        delta.model = ctx.active_model;
+        delta.frame = frame;
+        delta.chain = ik_bone_label(model.skeleton, ik_bone);
+        delta.had_mark = outcome.frames.size() == 1 && outcome.frames[0].already_taken_over;
+        delta.has_mark = true;
+        delta.graph_before = text_before;
+        delta.graph_after = text_after;
+        EditDelta tagged;
+        tagged.kind = EditDeltaKind::IkTakeover;
+        tagged.graph = std::move(delta);
+        ctx.journal->record(tagged);
+    }
 
     char buffer[2048];
     std::snprintf(buffer, sizeof(buffer),
