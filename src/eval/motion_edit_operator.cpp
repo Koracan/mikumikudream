@@ -223,7 +223,7 @@ OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params& params
                                       op + ".unchanged: bone '" + edit.bone + "' frame " + std::to_string(edit.frame) +
                                           " already had exactly these values; nothing was written and no edit was "
                                           "recorded"));
-    } else if (outcome.record.removed) {
+    } else if (outcome.removed()) {
         result.log.push_back(log_line(LogLevel::Info, op + ": model=" + std::to_string(edit.model) + " bone='" +
                                                            edit.bone + "' frame=" + std::to_string(edit.frame) +
                                                            " kind=removed"));
@@ -231,9 +231,9 @@ OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params& params
         result.log.push_back(log_line(LogLevel::Info,
                                       op + ": model=" + std::to_string(edit.model) + " bone='" + edit.bone +
                                           "' frame=" + std::to_string(edit.frame) + " kind=" +
-                                          (outcome.record.inserted ? "added" : "changed") +
-                                          " file_record=" + std::to_string(outcome.record.after.file_record) +
-                                          (outcome.record.after.file_record < 0
+                                          (outcome.inserted() ? "added" : "changed") +
+                                          " file_record=" + std::to_string(outcome.delta.bone.after.file_record) +
+                                          (outcome.delta.bone.after.file_record < 0
                                                ? " (a record with no source slot: it is spliced by the frame-neighbour rule)"
                                                : "")));
     }
@@ -360,8 +360,8 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
         result.log.push_back(log_line(LogLevel::Info,
                                       "motion_edit.eval: frame=" + std::to_string(request.frame) + " bone='" +
                                           request.bone + "' idx=" + std::to_string(bone) + " kind=" +
-                                          (outcome.record.removed ? "removed"
-                                                                  : (outcome.record.inserted ? "added" : "changed")) +
+                                          (outcome.removed() ? "removed"
+                                                             : (outcome.inserted() ? "added" : "changed")) +
                                           " anim_rotate=(" + text_vec4(Vec4{before_pose.anim_rotate.x,
                                                                             before_pose.anim_rotate.y,
                                                                             before_pose.anim_rotate.z,
@@ -382,9 +382,9 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
     } else {
         result.log.push_back(log_line(LogLevel::Info,
                                       op + ": bone='" + request.bone + "' frame=" + std::to_string(request.frame) +
-                                          " kind=" + (outcome.record.removed ? "removed"
-                                                                             : (outcome.record.inserted ? "added"
-                                                                                                        : "changed"))));
+                                          " kind=" + (outcome.removed() ? "removed"
+                                                                        : (outcome.inserted() ? "added"
+                                                                                              : "changed"))));
     }
     if (request.has_rotation) {
         const std::string warning = rotation_norm_warning(request.rotation);
@@ -411,10 +411,76 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
     std::snprintf(summary, sizeof(summary),
                   "%s: bone='%s' frame=%d kind=%s bone_keys=%zu morph_keys=%zu camera_keys=%zu ik_frames=%zu -> '%s'",
                   op.c_str(), request.bone.c_str(), static_cast<int>(request.frame),
-                  outcome.record.removed ? "removed" : (outcome.record.inserted ? "added" : "changed"),
+                  outcome.removed() ? "removed" : (outcome.inserted() ? "added" : "changed"),
                   written.bone_keys.size(), written.morph_keys.size(), written.camera_keys.size(),
                   written.ik_keys.size(), request.output_path.c_str());
     result.log.push_back(log_line(LogLevel::Ok, summary));
+    return result;
+}
+
+// ---- ★ 票 17：恢复动词的**交互入口**（ADR-0012；execute 位留空 —— invoke-only）★ ----
+//
+// 参数表只有 --bone / --frame，而且它们**只用于点名与自检**：真正的载荷是整条 BoneKeyframe
+// （含 64 字节原字节与非规范插值块），放不进字符串参数表 —— 而参数表一旦公开就是承诺。
+// 自检的含义：参数表说的 (骨, 帧) 与 ctx.restore 说的不是同一件事 ⇒ 点名拒绝，**不猜**谁对。
+OperatorResult run_motion_restore_invoke(const Params& params, InteractionContext& ctx) {
+    OperatorResult result;
+    const std::string op = kMotionRestoreRecordOperatorName;
+    // 会话由宿主提供、产物由宿主保存 ⇒ 给了这三个就是会被**静默忽略**的 flag，一律点名拒绝
+    //（与 motion_set_key 的 invoke 口径**逐字同源**：同一个参数组合在哪条入口上都给同一段话）。
+    for (const char* key : {"model", "motion", "output"}) {
+        if (present(params, key) != nullptr) {
+            return fail(op + ": --" + key + " is not accepted by the interactive entry: the scene comes from the "
+                        "session and the product is the host's to save, so the file you named would be silently "
+                        "ignored -- refusing instead");
+        }
+    }
+    const std::string* bone = present(params, "bone");
+    const std::string* frame_text = present(params, "frame");
+    long long frame = 0;
+    if (bone == nullptr || frame_text == nullptr) {
+        // validate_params 已经保证两者都在（都是 required）；这里只做"参数表自己说的话要能解析"。
+        return fail(op + ": --bone and --frame are both required (the parameter table is the public promise and "
+                    "these two are what it names)");
+    }
+    if (!ik_parse_int(*frame_text, frame) || frame < 0 || frame > 0x7fffffffLL) {
+        return fail(op + ": --frame must be an integer in [0, 2147483647], got '" + *frame_text + "'");
+    }
+    if (ctx.restore == nullptr) {
+        return fail(op + ": the interactive context carries no restore payload (ctx.restore == nullptr). "
+                    "motion_restore_record is an INVOKE-ONLY verb: the record it puts back is a whole "
+                    "BoneKeyframe (its raw bytes do not fit the string parameter table), so it cannot be driven "
+                    "by --flags -- the host session hands it in through InteractionContext::restore. Nothing was "
+                    "written");
+    }
+    if (*bone != ctx.restore->bone || static_cast<FrameIndex>(frame) != ctx.restore->frame) {
+        return fail(op + ": the parameter table and the payload DISAGREE: --bone/--frame say '" + *bone + "'/" +
+                    std::to_string(frame) + " while ctx.restore says '" + ctx.restore->bone + "'/" +
+                    std::to_string(ctx.restore->frame) +
+                    ". The two are meant to be the same fact (the flags are there to NAME the restore), so this "
+                    "operator refuses instead of guessing which of the two is meant -- nothing was written");
+    }
+
+    const EditOutcome outcome = apply_bone_key_restore(ctx, *ctx.restore);
+    if (!outcome.ok) return fail(outcome.message);
+    if (!outcome.changed) {
+        result.log.push_back(log_line(LogLevel::Warn,
+                                      op + ".unchanged: bone '" + ctx.restore->bone + "' frame " +
+                                          std::to_string(ctx.restore->frame) +
+                                          " already held exactly this record; nothing was written and no edit was "
+                                          "recorded"));
+    } else {
+        result.log.push_back(log_line(LogLevel::Info,
+                                      op + ": model=" + std::to_string(ctx.restore->model) + " bone='" +
+                                          ctx.restore->bone + "' frame=" + std::to_string(ctx.restore->frame) +
+                                          " record_present=" +
+                                          (ctx.restore->record_present ? "true" : "false") +
+                                          " drop_track_if_empty=" +
+                                          (ctx.restore->drop_track_if_empty ? "true" : "false") +
+                                          " file_record=" + std::to_string(ctx.restore->record.file_record)));
+    }
+    if (!outcome.note.empty()) result.log.push_back(log_line(LogLevel::Info, outcome.note));
+    result.log.push_back(log_line(LogLevel::Ok, op + " (interactive entry)"));
     return result;
 }
 
@@ -491,9 +557,56 @@ Operator make_motion_delete_key_operator() {
     return op;
 }
 
+// ---- ★ 票 17：motion_restore_record（ADR-0012 的恢复动词；**只走 invoke**）★ ----
+//
+// 为什么它是一个**算子动词**而不是"宿主直接写 Scene"：ADR-0007 的「变了 ⇒ 算子成功跑过」这条守卫
+// 是承重的（票 33 用它抓出绕开缝的直接写），撤销不许绕开它。execute 位**留空** ⇒ CLI 上
+// `mmdm motion_restore_record ...` 得到既有的 RunStatus::NoExecute（rc=3，
+// "operator 'motion_restore_record' has no headless execute()"）—— **不用改 src/cli**。
+Operator make_motion_restore_record_operator() {
+    Operator op;
+    op.name = kMotionRestoreRecordOperatorName;
+    op.summary =
+        "put ONE recorded bone keyframe back EXACTLY as it was recorded (ADR-0012): the payload carries the whole "
+        "BoneKeyframe -- file_record (its slot in the source file), the raw name/interpolation bytes, all four "
+        "curves and the physics bit -- plus the one bit 'was this track created by that edit'. Restoring a "
+        "deletion re-creates the track if it is gone and puts the record back into its SOURCE SLOT; restoring an "
+        "insertion removes the key and drops the track it had created if the track would be left empty. It does "
+        "NOT sample neighbours, does NOT take curves from neighbours, does NOT normalize anything, and does NOT "
+        "recompute max_frame (the host does that after the edit). INVOKE ONLY: the record does not fit the string "
+        "parameter table, so the headless entry is empty (rc=3, NoExecute) and the host hands the payload in "
+        "through InteractionContext::restore. The flags --bone/--frame only NAME the restore and are checked "
+        "against the payload (a disagreement is a named refusal)";
+    op.params = {
+        {"bone", true, true, "the bone name (matched against the model's Bone::name, exactly like VMD does). It "
+                             "only NAMES the restore: it must agree with the payload's bone, otherwise this "
+                             "operator refuses by name"},
+        {"frame", true, true, "the frame being restored. It only NAMES the restore: it must agree with the "
+                              "payload's frame, otherwise this operator refuses by name. NOTE: unlike "
+                              "motion_set_key there is NO 'frame <= max_frame' bound here -- undoing the deletion "
+                              "of a last-frame key has to be able to grow the range back, and the range is "
+                              "recomputed by the host's refresh_after_edit() afterwards"},
+        {"model", false, true, "NOT accepted by the interactive entry: it takes the model from the session and "
+                               "refuses the flag by name (the payload travels through the context, not the "
+                               "command line)"},
+        {"motion", false, true, "NOT accepted by the interactive entry: it takes the motion from the session and "
+                                "refuses the flag by name"},
+        {"output", false, true, "NOT accepted by the interactive entry: it leaves saving to the host and refuses "
+                                "the flag by name"},
+    };
+    // execute 位**故意留空**（invoke-only）：CLI 走 run_operator 会得到 RunStatus::NoExecute（rc=3）。
+    op.invoke = [](const Params& params, InteractionContext& ctx) {
+        return run_motion_restore_invoke(params, ctx);
+    };
+    return op;
+}
+
 }  // namespace mmdm
 
 namespace {
 const bool k_motion_set_key_registered = mmdm::add_operator(mmdm::make_motion_set_key_operator());
 const bool k_motion_delete_key_registered = mmdm::add_operator(mmdm::make_motion_delete_key_operator());
+// 票 17：恢复动词也注册在**同一份**静态初始化里（注册表里多一个名字；没有它 = 撤销只能绕开算子）。
+const bool k_motion_restore_record_registered =
+    mmdm::add_operator(mmdm::make_motion_restore_record_operator());
 }  // namespace

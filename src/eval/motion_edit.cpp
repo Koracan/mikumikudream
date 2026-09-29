@@ -62,6 +62,21 @@ void fill_inserted_curves(BoneKeyframe& key, const BoneTrack& track, FrameIndex 
 bool same_vec3(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 bool same_vec4(const Vec4& a, const Vec4& b) { return a.x == b.x && a.y == b.y && a.z == b.z && a.w == b.w; }
 
+bool same_curve(const InterpolationCurve& a, const InterpolationCurve& b) {
+    return a.x1 == b.x1 && a.y1 == b.y1 && a.x2 == b.x2 && a.y2 == b.y2;
+}
+
+// ★ 票 17：两条键**逐字段**相同吗 ★ —— 恢复的幂等判定用它（字节一样 ⇒ changed=false、不调 journal）。
+// 覆盖**全部**字段（含 file_record 与两个原字节向量）：少比一个字段就会把"没改"读成"改了"，
+// 而"改了"会带来一次多余的 journal 记录与一次多余的 refresh_after_edit。
+bool same_keyframe(const BoneKeyframe& a, const BoneKeyframe& b) {
+    return a.frame == b.frame && same_vec3(a.translation, b.translation) && same_vec4(a.rotation, b.rotation) &&
+           same_curve(a.ix, b.ix) && same_curve(a.iy, b.iy) && same_curve(a.iz, b.iz) &&
+           same_curve(a.irotation, b.irotation) && a.physics_simulation_enabled == b.physics_simulation_enabled &&
+           a.file_record == b.file_record && a.raw_name_field == b.raw_name_field &&
+           a.raw_interpolation == b.raw_interpolation;
+}
+
 // ---- ★ 票 37：结构性地判「这根骨在**这一帧**的局部旋转里有没有模型自带 IK 的贡献」★ -------------
 //
 // 为什么必须是结构性的（票 19 的裁决，tech lead 的票面补充）：求值器的局部变换是
@@ -295,7 +310,14 @@ std::string stale_max_frame_warning(const Motion& motion, const Motion& camera_m
         for (const IkKeyframe& key : track.keyframes) note(key.frame);
     }
     for (const CameraKeyframe& key : camera_motion.camera_keyframes) note(key.frame);
-    if (any && true_max >= motion.max_frame) return {};
+    // ★ 票 17 的小修（实测踩到的假红）★：`any == false`（动作里**一条键都没有**）也是"一致"的一种 ——
+    // 那时真实末帧按 0 算，而 max_frame 也是 0，两者相等 ⇒ **不许**报陈旧。
+    // 触发形态：撤销掉"动作里最后一条键"（例如在只有一条键的动作上 undo 一次 grab 写的键）之后，
+    // 这条自检会拿一句自相矛盾的话（"the motion's keys now end at frame 0 but Motion::max_frame is
+    // still 0"）把一次**正当**的撤销报成会话违规（gizmo dump 的 violation 非空）。
+    // 旧代码的 `any &&` 是那条假红的来源；去掉它之后：无键 ⇒ 0 >= 0 ⇒ 闭嘴，而"有键但 max_frame 偏大"
+    // 照样点名（票 33 的判据一个字都没放宽）。
+    if (true_max >= motion.max_frame) return {};
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer),
                   "motion_edit.stale_max_frame: the motion's keys now end at frame %d but Motion::max_frame is still "
@@ -396,15 +418,15 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
                           "), so there is nothing to delete -- refusing instead of exiting 0 on a deletion that "
                           "never happened");
         }
-        out.record.kind = kind;
-        out.record.model = edit.model;
-        out.record.bone = edit.bone;
-        out.record.frame = edit.frame;
-        out.record.had_key = true;
-        out.record.removed = true;
-        out.record.changed = true;
-        out.record.before = track->keyframes[at[0]];
-        out.record.after = BoneKeyframe{};
+        out.delta.kind = EditDeltaKind::BoneKey;
+        out.delta.bone.model = edit.model;
+        out.delta.bone.bone = edit.bone;
+        out.delta.bone.frame = edit.frame;
+        out.delta.bone.track_created = false;   // 删键不建轨
+        out.delta.bone.had_key = true;
+        out.delta.bone.has_key = false;
+        out.delta.bone.before = track->keyframes[at[0]];
+        out.delta.bone.after = BoneKeyframe{};
         track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(at[0]));
         out.ok = true;
         out.changed = true;
@@ -429,19 +451,22 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
             if (edit.has_rotation) key.rotation = edit.rotation;
             const bool changed = (edit.has_translation && !same_vec3(before.translation, key.translation)) ||
                                  (edit.has_rotation && !same_vec4(before.rotation, key.rotation));
-            out.record.kind = kind;
-            out.record.model = edit.model;
-            out.record.bone = edit.bone;
-            out.record.frame = edit.frame;
-            out.record.had_key = true;
-            out.record.replaced = changed;
-            out.record.changed = changed;
-            out.record.before = before;
-            out.record.after = key;
+            out.delta.kind = EditDeltaKind::BoneKey;
+            out.delta.bone.model = edit.model;
+            out.delta.bone.bone = edit.bone;
+            out.delta.bone.frame = edit.frame;
+            out.delta.bone.track_created = false;   // 替换不建轨（轨本来就在）
+            out.delta.bone.had_key = true;
+            out.delta.bone.has_key = true;
+            out.delta.bone.before = before;
+            out.delta.bone.after = key;
             out.ok = true;
             out.changed = changed;
         } else {
             // ---- 插入：没给的分量取采样值；曲线右邻→左邻→默认；file_record = -1；raw_* 空 ----
+            // ★ 票 17（E2）：这一位要如实报出去 —— 撤销"插键"必须知道"这条轨是这次编辑建出来的"，
+            // 否则它只会删键、把空轨留在 bone_tracks 里，会话编辑状态摘要就回不来。
+            const bool track_created = (track == nullptr);
             if (track == nullptr) {
                 motion.bone_tracks.push_back(BoneTrack{});
                 motion.bone_tracks.back().bone_name = edit.bone;
@@ -456,15 +481,15 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
             fill_inserted_curves(key, *track, edit.frame);
             key.file_record = -1;              // 源文件里没有这条记录（core/scene.h:357）
             // raw_name_field / raw_interpolation 保持空 = 由规范编码重建（io/vmd_file.h:58-67）
-            out.record.kind = kind;
-            out.record.model = edit.model;
-            out.record.bone = edit.bone;
-            out.record.frame = edit.frame;
-            out.record.had_key = false;
-            out.record.inserted = true;
-            out.record.changed = true;
-            out.record.before = BoneKeyframe{};
-            out.record.after = key;
+            out.delta.kind = EditDeltaKind::BoneKey;
+            out.delta.bone.model = edit.model;
+            out.delta.bone.bone = edit.bone;
+            out.delta.bone.frame = edit.frame;
+            out.delta.bone.track_created = track_created;
+            out.delta.bone.had_key = false;
+            out.delta.bone.has_key = true;
+            out.delta.bone.before = BoneKeyframe{};
+            out.delta.bone.after = key;
             track->keyframes.push_back(key);
             out.ok = true;
             out.changed = true;
@@ -472,7 +497,166 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
     }
 
     // ---- 钩子：真的改了才**恰好调一次**（外面还要判 journal 是不是 nullptr）----
-    if (out.changed && ctx.journal != nullptr) ctx.journal->record(out.record);
+    if (out.changed && ctx.journal != nullptr) ctx.journal->record(out.delta);
+    return out;
+}
+
+// ---- ★ 票 17：恢复核心（ADR-0012 —— 撤销 = 把编辑数据按记录原样恢复）★ --------------------------
+//
+// 它**不**复算逆变换：写的就是载荷里那些字节。为什么（票 17 设计轮的实测原文在
+// build/t17exp/SUMMARY.md 的 E1/E2）：逆算子给不出**槽位**（センター@10：源里扁平 366 ->
+// 走 motion_set_key 恢复后 3，首差 byte 395；操作中心@0：0 -> 2027）与**容器**（撤销一次"插键"
+// 只删键的话，建出来的空轨留在 bone_tracks 里 ⇒ 会话编辑状态摘要回不来）。
+EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore& restore) {
+    EditOutcome out;
+    const std::string op = kMotionRestoreRecordOperatorName;
+    const auto refuse = [&](const std::string& text) {
+        out.ok = false;
+        out.refused = true;
+        out.changed = false;
+        out.message = text;
+        return out;
+    };
+
+    // ---- 会话 / 模型 / 骨（与编辑核心同一批"看数据就能判"的检查）----
+    if (ctx.scene == nullptr) {
+        return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is "
+                           "nothing to restore -- refusing instead of exiting 0 on a restore that never "
+                           "happened");
+    }
+    if (restore.model >= ctx.scene->models.size()) {
+        return refuse(op + ": model index " + std::to_string(restore.model) + " is out of range: the scene has " +
+                      std::to_string(ctx.scene->models.size()) + " model instance(s)");
+    }
+    ModelInstance& model = ctx.scene->models[restore.model];
+    const BoneIndex bone = model.skeleton.find(restore.bone);
+    if (bone < 0) {
+        return refuse(op + ": bone '" + restore.bone + "' is not in model '" + model.name + "' (" +
+                      std::to_string(model.skeleton.bones.size()) + " bones: " + bone_name_list(model.skeleton) +
+                      "); refusing instead of restoring a record nothing can reach (VMD tracks are matched "
+                      "by name)");
+    }
+    // 载荷自相矛盾：说要写回记录，可记录自己的帧号不是这一次的目标帧。
+    if (restore.record_present && restore.record.frame != restore.frame) {
+        return refuse(op + ": the payload contradicts itself: record_present=true but the record's own frame is " +
+                      std::to_string(restore.record.frame) + " while this restore targets frame " +
+                      std::to_string(restore.frame) + ". The record would land on a different frame than the "
+                      "one the payload names -- refusing instead of guessing which of the two is meant");
+    }
+
+    Motion& motion = model.motion;
+    BoneTrack* track = find_track(motion, restore.bone);
+    std::vector<std::size_t> at;
+    if (track != nullptr) at = keys_at(*track, restore.frame);
+    if (at.size() >= 2) {
+        std::string indices;
+        for (std::size_t i = 0; i < at.size(); i++) {
+            if (i != 0) indices += ", ";
+            const int file_record = track->keyframes[at[i]].file_record;
+            indices += file_record >= 0 ? ("record " + std::to_string(file_record)) : "record (inserted)";
+        }
+        return refuse(op + ": bone '" + restore.bone + "' has " + std::to_string(at.size()) +
+                      " records at frame " + std::to_string(restore.frame) + " (" + indices +
+                      "). The slot to restore into is AMBIGUOUS (the evaluator would silently pick the later "
+                      "one, motion_sampler.cpp locate_span), so this operator refuses instead of picking for "
+                      "you -- nothing was written");
+    }
+
+    // ★ 这里**故意没有** frame <= max_frame 那条界 ★（ADR-0012 的 Consequences）：
+    // 撤销"删掉末帧的键"时 max_frame 已经被上一次 refresh_after_edit() 重算**变小**了，恢复必须能把
+    // 范围长回去；范围由恢复**之后**的同一条 refresh_after_edit() 重算（那是宿主的事，核心不碰）。
+
+    if (restore.record_present) {
+        out.delta.kind = EditDeltaKind::BoneKey;
+        out.delta.bone.model = restore.model;
+        out.delta.bone.bone = restore.bone;
+        out.delta.bone.frame = restore.frame;
+        out.delta.bone.track_created = false;
+        if (at.size() == 1) {
+            // ---- 覆盖：**原地**（替换不改槽位 ⇒ 撤销一次替换就是把同一个下标上的记录放回去）----
+            BoneKeyframe& slot = track->keyframes[at[0]];
+            const BoneKeyframe before = slot;
+            slot = restore.record;
+            out.delta.bone.had_key = true;
+            out.delta.bone.has_key = true;
+            out.delta.bone.before = before;
+            out.delta.bone.after = slot;
+            out.changed = !same_keyframe(before, slot);
+        } else {
+            // ---- 插回：源槽位（file_record >= 0）按 file_record 还回去；否则追加（与 motion_set_key
+            //      的插入同形：那条路也是 push_back）----
+            if (track == nullptr) {
+                motion.bone_tracks.push_back(BoneTrack{});
+                motion.bone_tracks.back().bone_name = restore.bone;
+                track = &motion.bone_tracks.back();
+                out.delta.bone.track_created = true;
+            }
+            std::size_t position = track->keyframes.size();
+            if (restore.record.file_record >= 0) {
+                // 装载时轨内就是**文件顺序**（读侧按扁平记录逐个 push_back），所以"第一个 file_record
+                // 更大的源记录之前"正是它当初的下标 —— E1 的修法（槽位由记录自己带着）。
+                position = 0;
+                while (position < track->keyframes.size()) {
+                    const int record = track->keyframes[position].file_record;
+                    if (record >= 0 && record > restore.record.file_record) break;
+                    position++;
+                }
+            }
+            track->keyframes.insert(track->keyframes.begin() + static_cast<std::ptrdiff_t>(position),
+                                    restore.record);
+            out.delta.bone.had_key = false;
+            out.delta.bone.has_key = true;
+            out.delta.bone.before = BoneKeyframe{};
+            out.delta.bone.after = restore.record;
+            out.changed = true;
+        }
+        out.ok = true;
+        out.note = op + ".restored: bone '" + restore.bone + "' frame " + std::to_string(restore.frame) +
+                   " record_present=" + (out.delta.bone.had_key ? "true (overwrote the key that was there)"
+                                                                : "true (put the record back)") +
+                   " file_record=" + std::to_string(restore.record.file_record) +
+                   " drop_track_if_empty=" + (restore.drop_track_if_empty ? "true" : "false");
+    } else {
+        // ---- 该处**不许有**记录：撤销一次插入 ⇒ 删掉它（该处没有键 = 响亮拒绝，不静默成功）----
+        if (at.empty()) {
+            return refuse(op + ": bone '" + restore.bone + "' has no key at frame " + std::to_string(restore.frame) +
+                          ", but the payload says record_present=false (the session must have had a key there "
+                          "for this restore to mean anything). The session and the recorded delta disagree -- "
+                          "refusing instead of exiting 0 on a restore that did nothing");
+        }
+        out.delta.kind = EditDeltaKind::BoneKey;
+        out.delta.bone.model = restore.model;
+        out.delta.bone.bone = restore.bone;
+        out.delta.bone.frame = restore.frame;
+        out.delta.bone.track_created = false;
+        out.delta.bone.had_key = true;
+        out.delta.bone.has_key = false;
+        out.delta.bone.before = track->keyframes[at[0]];
+        out.delta.bone.after = BoneKeyframe{};
+        track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(at[0]));
+        bool dropped = false;
+        if (restore.drop_track_if_empty && track->keyframes.empty()) {
+            // ★ E2 的修法 ★：这条轨是当初那次编辑**建出来**的 ⇒ 撤销要把它整个去掉，否则空轨留在
+            // bone_tracks 里，会话编辑状态摘要（覆盖 bone_tracks.size() 与骨名）回不到编辑前。
+            for (std::size_t i = 0; i < motion.bone_tracks.size(); i++) {
+                if (&motion.bone_tracks[i] == track) {
+                    motion.bone_tracks.erase(motion.bone_tracks.begin() + static_cast<std::ptrdiff_t>(i));
+                    dropped = true;
+                    break;
+                }
+            }
+        }
+        out.ok = true;
+        out.changed = true;
+        out.note = op + ".restored: bone '" + restore.bone + "' frame " + std::to_string(restore.frame) +
+                   " record_present=false (the key was removed)" +
+                   (dropped ? " and the track it had created was dropped (it would have been left empty)"
+                            : " (the track stays: it existed before that edit)");
+    }
+
+    // 钩子：真的改了才**恰好调一次**（与编辑核心同一份契约）。★ 撤销/重做那条路**不**接 journal ★
+    // —— 栈动的是游标（gui/undo.h 的 EditStack），不是压一个新条目；那条路传 ctx.journal=nullptr。
+    if (out.changed && ctx.journal != nullptr) ctx.journal->record(out.delta);
     return out;
 }
 

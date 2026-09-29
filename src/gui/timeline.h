@@ -31,6 +31,7 @@
 #include "eval/skeleton_evaluator.h"
 #include "gui/edit_seam.h"        // 票 36：载体自检的结论（CarrierVerdict）只有一份定义（缝那边）
 #include "gui/session_camera.h"   // 票 34：会话相机（视口与拾取共用的那一台）的唯一实现
+#include "gui/undo.h"             // ★ 票 17：撤销栈（策略住在会话里；它不引用 Scene ⇒ 不是第二个写者）
 
 #include <cstddef>
 #include <map>
@@ -192,6 +193,16 @@ struct TimelineRun {
     bool edit_unchanged = false;
     long long edit_records_before = 0;
     long long edit_records_after = 0;
+    // ★ 票 17 提交 1：编辑摘要里**图那一格**的取值 —— `graph=absent`（今天）或 `graph=<sha256>` ★
+    // 为什么它是**文本**而不是"空串 = 没有图"：空串会把"这一格没被纳入"读成"纳入了、只是空的"。
+    // 票 40 落地时把真 blob 的 sha256 填进同一格，**签名与调用点都不用再改**。
+    std::string edit_graph;
+    // ★ 票 17：撤销栈的只读出口（跑完之后现读）★ —— 擦洗这条路上它们**必须**是 0/0/0：
+    // "擦洗不进撤销栈"（票面第 5 条）的**直接**判据就是这四个数（票 15 只能给间接证据：摘要不变）。
+    std::size_t undo_depth = 0;
+    std::size_t undo_cursor = 0;
+    long long undo_record_calls = 0;
+    long long undo_dangling_deltas = 0;
     // ★ 票 36（i）：装载时那次**载体自检**的结论（与会话里 carrier() 是同一份）★
     // 它回答的是"这份动作能不能逐字节复现"；装载时算一次，写回路径照念（不可复现 ⇒ 响亮地点名，
     // 但**不拒绝保存** —— 理由在 docs/build/qt-gui.md §19.2）。
@@ -206,11 +217,19 @@ struct TimelineRun {
     std::vector<std::string> log;              // "[INFO] / [WARN]" 行（调用方原样打出来）
 };
 
-// 编辑数据的**只读**字节摘要（票面第 5 条：「擦洗前后模型/动作的字节逐位不变」的见证）。
+// 编辑数据的**只读**字节摘要 —— **Scene 那一半**（票 15 的实现；票 17 提交 1 补上场景相机轨那一格）。
 // 覆盖面是**编辑路径可能写到的东西**：模型的源字节（source_bytes，就是盘上那份文件的内容）、静置骨架
 // （Bone 的全部字段，含 origin/付与/IK）、顶点与索引、刚体/关节、动作（全部关键帧的数字与原字节）、
-// 实例变换。**不**覆盖：姿态通道与物理世界状态（那是**运行期**状态，物理每帧都在写它，它不是编辑数据）；
-// 材质/纹理/显示枠/追加 UV（本仓没有任何写路径碰它们 —— 这是登记的范围，不是"完全证明"）。
+// 实例变换，★ 以及**场景级相机轨** `Scene::camera_keyframes` ★。**不**覆盖：姿态通道与物理世界状态
+// （那是**运行期**状态，物理每帧都在写它，它不是编辑数据）；材质/纹理/显示枠/追加 UV（本仓没有任何写
+// 路径碰它们 —— 这是登记的范围，不是"完全证明"）。
+//
+// ★ 票 17 提交 1（tech lead 裁决）★：`Scene::camera_keyframes` 这一格是**票 16 §16.6 点名的缺口**
+// （"动它会让票 15 记录里的摘要数值全部过期"）—— 本票正是那个"第一个加相机编辑的人"，于是把它补上，
+// 并把票 15 记录的那一行字面值**重记一次**（新旧两值 + 由本票取代，见 .scratch/.../17-undo-stack.md）。
+//
+// ★ 这一份**只是 Scene 那一半** ★：会话编辑状态的**唯一一句话**是 TimelineSession::edit_digest()
+// （它同时读 Scene 与会话持有的图）。src/gui/** 里的调用点一律用**会话那一个**。
 std::string scene_edit_digest(const Scene &scene);
 
 // 票 33：一次"编辑之后重算"的前后账（每一格都是**实测值**，不是缓存）。
@@ -225,6 +244,32 @@ struct MotionRange {
     std::size_t cache_entries_dropped = 0;   // 失效掉的帧缓存条数
 };
 
+// ★ 票 17：一步撤销/重做的**账**（每一格都是实测值，不是缓存）★
+//
+// 「撤销 = 一次编辑」的字面意思在这里：它走**同一条** refresh_after_edit()（含 world_frame_=-1），
+// 于是 ADR-0009 的「任意帧 == 从起始帧连续跑到该帧」在撤销之后仍然成立（物理档重建，不还原旧物理史）。
+struct UndoOutcome {
+    bool attempted = false;
+    bool ok = false;
+    std::string problem;                  // 非空 = 这一步没做成（点名：为什么、栈现在什么样）
+    std::string label;                    // 被撤销/重做的那一条手势是什么
+    std::size_t deltas = 0;               // 这条事务里有几条 delta（今天恰好 1 条；票 40 会是 2 条）
+    std::size_t depth_before = 0, depth_after = 0;
+    std::size_t cursor_before = 0, cursor_after = 0;
+    std::string top_before, top_after;    // 栈顶的**序列化字节**（判据 6 的通货；空 = 没有可撤销的条目）
+    std::string digest_before, digest_after;   // 会话级 edit_digest()（撤销的判据锚在它上面）
+    // 第一条 delta 的点名（可见性证据用它 —— 撤销之后要"同一帧重跑求值"）
+    std::size_t model = 0;
+    std::string bone;
+    int frame = 0;
+    MotionRange range;                    // 那**一次** refresh_after_edit() 的账
+    std::size_t product_bytes = 0;        // 最后一次恢复编码出来的产品字节（判据 1/3 比它）
+    std::string product_sha256;
+    std::string restore_problem;          // 缝（恢复入口）那一条的 problem（算子拒绝时非空）
+    std::string log;                      // 缝的日志（交接点的字据）
+};
+
+
 // ---- 会话：一个场景 + 一个求值器 + 一个可关掉的帧缓存 ----
 
 class TimelineSession {
@@ -235,6 +280,27 @@ public:
     // 装载 + 建物理步进器 + 求值器。error 非空 = 起不来（点名）。一个会话一次装载。
     bool open(const TimelineRequest &request, std::string *error);
     const TimelineRun &meta() const { return meta_; }
+
+    // ★ 票 17 提交 1：会话编辑状态的**唯一一句话**（tech lead 裁决的签名）★
+    //
+    //   * 它是**会话成员**（不是自由函数）：读的是**这个会话**的 (Scene, 图) 两半；
+    //   * `Scene` 那一半 = scene_edit_digest(scene_)（**唯一**实现，含 Scene::camera_keyframes）；
+    //   * 图那一半 = edit_graph_slot()，即 `graph=<sha256>` 或 `graph=absent` —— **点名的**一栏，
+    //     **不许**用空字节冒充"没有这一格"（票 40 落地前会话里还没有图 ⇒ 今天恒为 graph=absent）；
+    //   * **没有参数、也没有 `= nullptr` 默认参数**：那份"传 null 就静默漏掉图"的形状被这条裁决
+    //     点名禁止（一个叫"场景编辑状态"的摘要不许静默漏掉编辑状态）。
+    // 撤销的判据（"编辑数据逐位回到操作前"）锚在**它**上面（票 17 票面 §科技 lead 追加）。
+    std::string edit_digest() const;
+
+    // 图那一格的**文本**（"这一格被纳入了、取值是什么"的唯一一处拼写）。
+    // 今天恒为 "graph=absent"（会话里没有图）；票 40 把真 blob 的 sha256 交给
+    // set_edit_graph_sha256() 之后就是 "graph=<sha256>"。
+    std::string edit_graph_slot() const;
+
+    // ★ 票 40 的落点 ★：把会话持有的图（*.ikgraph 文本）的 sha256 填进摘要里图那一格。
+    // 为什么现在就留着它：签名因此**不必再改**（ADR-0012 的"载荷从第一天起就是异构的"同一纪律）；
+    // 它今天**没有调用者**，这是如实登记的空位，不是"图已经纳入了"。
+    void set_edit_graph_sha256(std::string hex);
 
     // ★ 擦洗（唯一的显示数据出口）★ 见文件头的语义核心：
     //   * 缓存命中 ⇒ 直接返回那一帧**当初连续跑到**时的结果（不碰求值器 —— 一条真的加速路径）；
@@ -296,6 +362,29 @@ public:
     // 票 15 的擦洗路径**不**碰它（擦洗不写编辑数据）。
     Scene &scene_for_write_back() { return scene_; }
 
+    // ★ 票 17：撤销栈（**会话持有**；不进工程文件、不跨会话 —— 进程结束即丢弃）★
+    //
+    // 为什么它住在这里而不是 Scene 里：依赖方向（mmdm_core 不能依赖 mmdm_eval/operators），
+    // 而且"策略"不是编辑数据（ADR-0012 的 Consequences：算子只报告事实、策略住在会话里）。
+    // 读出口（depth/cursor/top_serialized/record_calls）是**判据 6** 要的四段 —— 直接读栈，
+    // **不许**拿编辑数据摘要当代理（摘要不变的一条空记录照样能让 depth 长）。
+    EditStack &undo_stack() { return undo_stack_; }
+    const EditStack &undo_stack() const { return undo_stack_; }
+    std::size_t undo_depth() const { return undo_stack_.depth(); }
+    std::size_t undo_cursor() const { return undo_stack_.cursor(); }
+    std::string undo_top_serialized() const { return undo_stack_.top_serialized(); }
+    long long undo_record_calls() const { return undo_stack_.record_calls(); }
+    long long undo_dangling_deltas() const { return undo_stack_.dangling_deltas(); }
+
+    // ★ 票 17：一步撤销 / 一步重做（一次事务 = 一步）★
+    //
+    // 取游标那一侧的事务 ⇒ **逆序**（undo）/ 正序（redo）逐条把 delta 翻成目标状态的
+    // BoneKeyRestore（约定写在 gui/undo.h 旁边与这里）⇒ 走**缝的第二个入口**
+    // （apply_restore_request，也就是算子动词 motion_restore_record）⇒ **一次** refresh_after_edit()
+    // ⇒ 游标 ±1。撤销**不压栈**（栈动的是游标）；失败 ⇒ 点名 + 游标**不动**。
+    UndoOutcome undo();
+    UndoOutcome redo();
+
     // ★ 票 33：编辑之后**重算派生量**（max_frame / 时间轴末帧），并让帧缓存失效 ★
     //
     // max_frame 是**派生量**（VMD 里没有这个字段：它是关键帧帧号的最大值），时间轴的末帧也是从它来的。
@@ -347,11 +436,21 @@ private:
     int cache_lookup_key(FrameIndex frame) const;     // 缓存**查询**的键（注入 off-by-one 时 = 帧号 - 1）
     void note_warning(const std::string &code, const std::string &message);
     void write_edit_record(FrameIndex frame);   // 只有注入会调它（反证用；正常路径一次都不进）
+    // ★ 票 17：undo()/redo() 的**唯一实现**（只差一个方向）—— 声明在私有面：外面只认 undo/redo，
+    // 免得有人用 "redo_or_undo(false)" 拼出第三种语义（那样"一步"这件事就会有两种说法）。
+    UndoOutcome redo_or_undo(bool undo_direction);
 
     TimelineRequest request_;
     TimelineRun meta_;
     Scene scene_;
     std::string camera_source_;      // 票 34：相机轨的来源名（"" = 没有相机轨）；见 camera_source()
+    // ★ 票 17 提交 1：会话持有的**图**（ADR-0011 补记的"IK 接管标记"/票 40 的 *.ikgraph）的 sha256 ★
+    // 空 = 这个会话没有图 ⇒ edit_digest() 写**点名的一栏** graph=absent（不是"空字节 = 没有这一格"）。
+    // 为什么是**会话**成员（ADR-0011 补记的裁决）：与 Scene 同级、不放 Scene（mmdm_core 不能依赖 mmdm_eval）。
+    // 依赖方向：本文件今天还没有图这个东西（票 40 落地）；这里只留**一格**，填法由 set_edit_graph_sha256()。
+    std::string edit_graph_sha256_;
+    // ★ 票 17：撤销栈（本会话的一份历史；**不进工程文件、不跨会话**）★
+    EditStack undo_stack_;
     // ★ 票 36（i）：装载时那次载体自检的结论（源动作的原始字节 vs 内部表示重编码出来的字节）★
     // 它是**源文件**的性质，与用户后来编辑了什么无关 ⇒ 装载时算一次、留在会话里（carrier()）。
     CarrierVerdict carrier_;

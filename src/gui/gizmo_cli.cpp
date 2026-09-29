@@ -162,6 +162,8 @@ std::string gizmo_usage_text() {
                "                               delkey:<骨名>:<帧>\n"
                "                               hit:<mode>:<x>,<y>\n"
                "                               keypose:<骨名>:<帧>\n"
+               "                               undo / redo              （票 17：一步撤销/重做；\n"
+               "                                                         一次手势 = 一步，无参数）\n"
                "                               grab:<mode>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>\n"
                "                             mode=" + gizmo_handle_mode_list() +
                "（平移手柄 / 旋转手柄；hit 与 grab 用它）\n"
@@ -339,12 +341,13 @@ GizmoArgs parse_gizmo_args(int argc, char **argv) {
         const char *flag = (args.mode == GizmoMode::Probe) ? "--gizmo-probe" : "--gizmo-window";
         for (const GizmoOp &op : args.session.ops) {
             if (op.kind == GizmoOp::Kind::Scrub || op.kind == GizmoOp::Kind::SetKey ||
-                op.kind == GizmoOp::Kind::DeleteKey || op.kind == GizmoOp::Kind::KeyPose) {
+                op.kind == GizmoOp::Kind::DeleteKey || op.kind == GizmoOp::Kind::KeyPose ||
+                op.kind == GizmoOp::Kind::Undo || op.kind == GizmoOp::Kind::Redo) {
                 args.error = true;
                 // 与 --gizmo-probe 的那条**同一个码**（rc=2：解析期拒绝；tests/test_33 钉着它）
                 args.message = std::string("[FAIL] ") + flag +
-                               " 不接数据路径的 op（scrub / setkey / delkey / keypose）：这两条路走的是**鼠标**"
-                               "（按下 / 移动 / 松开），而那三种 op 是会话级、没有鼠标那一路。"
+                               " 不接数据路径的 op（scrub / setkey / delkey / keypose / undo / redo）：这两条路"
+                               "走的是**鼠标**（按下 / 移动 / 松开），而那些 op 是会话级、没有鼠标那一路。"
                                "要跑它们用 --gizmo-dump。";
                 return args;
             }

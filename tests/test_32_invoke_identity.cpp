@@ -104,10 +104,15 @@ std::vector<unsigned> bone_frames_of(const std::string& bone, const std::vector<
 }
 
 // 票 17 的钩子的**计数版**（本票只用它证明「恰好一次」；撤销策略不是本票的事）。
+//
+// ★ 票 17 授权改动 ★：载荷从一条键的记录（BoneKeyEditRecord）换成了**异构 delta**里的一条
+//（EditDelta / BoneKeyDelta，见 operators/interaction_context.h）—— **判据一个字都没放宽**：
+// 仍然是「一次改动恰好一条 delta、no-op 零条」。换的只是读法（inserted/changed 拆成
+// had_key/has_key 两格，多了 track_created 这一位）。
 class CountingJournal : public mmdm::EditJournal {
 public:
-    void record(const mmdm::BoneKeyEditRecord& record) override { records.push_back(record); }
-    std::vector<mmdm::BoneKeyEditRecord> records;
+    void record(const mmdm::EditDelta& delta) override { records.push_back(delta); }
+    std::vector<mmdm::EditDelta> records;
 };
 
 }  // namespace
@@ -193,9 +198,12 @@ int main(int argc, char** argv) {
     // ---- ⑤ journal：真的改了恰好一次 ----
     check(journal.records.size() == 1,
           "the journal got exactly ONE record (got " + std::to_string(journal.records.size()) + ")");
-    check(!journal.records.empty() && journal.records[0].model == 1 && journal.records[0].inserted &&
-              journal.records[0].changed && journal.records[0].after.file_record == -1,
-          std::string("the record says model=1 inserted changed file_record=-1") +
+    // 票 17：一次插入 = had_key=false / has_key=true / track_created=true（骨 '右胸１' 这类轨在源里没有）
+    // 或 false（轨已存在）——这里只钉"插入"那一半与 file_record=-1（源里没有这条记录）。
+    check(!journal.records.empty() && journal.records[0].kind == mmdm::EditDeltaKind::BoneKey &&
+              journal.records[0].bone.model == 1 && !journal.records[0].bone.had_key &&
+              journal.records[0].bone.has_key && journal.records[0].bone.after.file_record == -1,
+          std::string("the delta says model=1 had_key=false has_key=true after.file_record=-1") +
               (journal.records.empty() ? " (no record at all)" : ""));
     // ---- ⑤2 同一条编辑再来一次 = no-op：不推 journal、字节不变 ----
     mmdm::OperatorResult repeat_result;

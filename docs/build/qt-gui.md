@@ -1911,3 +1911,127 @@ FAILED (failures=5)
 `fk_to_ik` + `ik_takeover` 两个算子 + 一份 `*.ikgraph` 的**生命周期**（谁持有、存哪、编辑后怎么重算）。
 ⇒ 正确做法是**先加通道再接线**（一次性做对：目标点走约束图、IL 拒绝由票 37 的算子核心给、
 GUI 只转达），不是在这一票里顺手塞进 `begin_drag`。测量与判据已经齐了（见票面的登记）。
+
+---
+
+## 21. 编辑状态摘要的覆盖面：Scene 相机轨 + 会话持有的图（票 17 提交 1）
+
+**Status:** 已实施 —— 票 16 §16.6 那条**点名的缺口**（"`scene_edit_digest()` 不覆盖
+`Scene::camera_keyframes`；动它会让票 15 记录里的摘要数值全部过期"）在这里被补上，
+票 15 记录的那一行字面值**重记一次**（新旧两值都在下面）。归属（tech lead 裁决，见票 17 票面
+§tech lead 追加）：这条签名变更**由票 17 的提交 1 做**，票 40 只消费。
+
+### 21.1 三件事
+
+1. **① `Scene::camera_keyframes` 进摘要**（`src/gui/timeline.cpp` 的
+   `scene_edit_digest`）。注意这是**场景级**那一份（装载时来自 `--motion` 的相机段，
+   见 §14 与 `TimelineSession::open`），与 `ModelInstance::motion.camera_keyframes`
+   （内部动作那一份）**是两处状态**、两处都要在摘要里。两份用的是**同一份字段清单**
+   （`digest_camera_keys`，一份实现两处调用）。Scene 那一半的版本号因此从
+   `mmdm.edit-digest/1` 升到 `mmdm.edit-digest/2`：覆盖面变了，
+   **不让两份口径不同的摘要共用一个名字**。
+2. **② 会话持有的"图"进摘要**（ADR-0011 补记的"IK 接管标记" / 票 40 的 `*.ikgraph`）。
+   票 40 落地前会话里**还没有图** ⇒ 这一格写成**点名的** `graph=absent`；
+   票 40 落地时把真 blob 的 sha256 交给 `TimelineSession::set_edit_graph_sha256()`，
+   同一格变成 `graph=<sha256>`，**签名与调用点都不用再改**。
+   ★ **不许**用空字节冒充"没有这一格"：那会把"**没纳入**"读成"纳入了、只是空的"。
+   这一格的取值也如实出现在 `--timeline-dump` 的 JSON 字段 `edit_graph` 上
+   （点名的东西必须看得见）。
+3. **③ 摘要是会话成员、且没有 `= nullptr` 默认参数**：`TimelineSession::edit_digest()`
+   同时读 `(Scene, 图)`；那份"传个空指针就静默漏掉图"的形状被这条裁决点名禁止。
+   所以 `apply_edit_request()` 的第一个参数也从 `Scene &` 换成了
+   `TimelineSession &`（缝要量的是**会话级**那一句话；可变 Scene 仍然只从
+   `scene_for_write_back()` 取，仍然只有那一处）。7 处调用点跟着换（不是 6 处：
+   `edit_seam.cpp` 2 + `timeline.cpp` 3 + `gizmo_session.cpp` 2）。
+
+### 21.2 票 15 那一行字面值：**重记一次**（新旧两值 + 由本票取代）
+
+命令（与票 15 §3 同一条；`assets/fixtures/single-joint-pendulum.pmx/.vmd` 里有 **3** 个相机键）：
+
+```text
+> build\mmdm_gui.exe --timeline-dump <json> --model assets\fixtures\single-joint-pendulum.pmx ^
+      --motion assets\fixtures\single-joint-pendulum.vmd --timeline-scrub 5
+```
+
+| | 值 |
+|---|---|
+| **旧**（票 15 记录的那一行：`mmdm.edit-digest/1`、无相机轨、无图那一格） | `e6cd32869ef98c4fc8af132e20a25325c6c699ad47302ab20646669d07776dd0` |
+| **新**（本票提交 1 起：`mmdm.edit-digest/2` + `Scene::camera_keyframes` + 图那一格 `graph=absent`） | `fbe5cec3ec6f6fa91ff14dd10ac0b62dda30e1a67e4c3d8596e6cb7292f7e4f4` |
+
+**旧值由本票取代**（票 36 的先例：新旧两值 + 理由 + 取代者）。这一跑自己的
+`edit_sha256 == edit_before_sha256 == edit_after_sha256`、`edit_unchanged=true`、
+`edit_graph="graph=absent"` 都没变（这次改的是摘要的**覆盖面**，不是"擦洗开始写数据"了）。
+原始输出：`build/t17/base_scrub5.json`（旧）与 `build/t17/new_scrub5.json`（新），
+同名 `.log` 里有逐行的编辑数据摘要。
+
+### 21.3 会失败的路（① 有牙）
+
+`tests/test_17_undo.py` 的 `test_scene_camera_track_is_in_the_digest`：
+把夹具的 VMD **按字节**改一处相机键（Python 独立读盘改字节，不是实现自己印的数），
+同一个会话再算一次摘要 ⇒ **必须变**；控制组（把那份改过的字节改回去）⇒ **必须逐位回到**原值。
+只用旧实现（不纳入 `Scene::camera_keyframes`）时这条是**空的**：两份字节不同的动作给出
+同一个摘要（这就是票 16 §16.6 登记的那个缺口）。原始输出见票 17 票面 §Comments。
+
+
+
+## 22. 撤销栈：撤销 = **原样恢复编辑数据**、事务 = 一次手势的**异构 delta 列表**（票 17）
+
+### 22.1 形状
+
+* **栈** = `src/gui/undo.h` 的 `EditStack`（会话持有，一个 `EditJournal`）。它**只**存 delta（两条整记录 + 那几个 bit），**不**存姿态、帧缓存、物理世界、求值结果 —— 那些是**派生量**，撤销之后由 `refresh_after_edit()` 重算。它**不引用** `Scene` ⇒ 不是第二个写者。
+* **事务** = 宿主（会话）的**一次手势**：`begin_gesture(label)` … `end_gesture()`（RAII 的 `EditGesture`，包住 `release()` / `run_edit_op()` / `run_keypose_op()` 的**每一条早退路径**）。两条不变量：**0 条 delta 的事务不压栈**；**事务外收到 delta ⇒ 点名 + 计数**（绝不静默并入上一个事务）。
+* **恢复** = 第二个缝入口 `apply_restore_request()` ⇒ 算子动词 `motion_restore_record`（只走 invoke，无 execute）；载荷是**整条记录**（`file_record` / `raw_name_field` / `raw_interpolation` / 四条曲线 / `physics`）+ "这条轨建没建"这一位。撤销 = `entries[cursor-1]` 的 delta **逆序**、每条造一个**目标状态**（undo：`record_present=had_key`、`record=before`、`drop_track_if_empty=(!had_key && track_created)`；redo：`record_present=has_key`、`record=after`）⇒ **一次** `refresh_after_edit()` ⇒ 游标 ±1。任何一条被拒绝 ⇒ 点名 + **游标不动**（已经生效的那几条如实留在数据里；**不是**原子的，这句话写在点名里）。
+
+### 22.2 判据（7 条 + 3 条附判据）与实测数字
+
+`tests/test_17_undo.py`（20 个用例，20/20 绿）。期望值来自**独立生产者**：Python 自己解析 `tok.vmd`（2028 条骨记录 / 366 轨 / 末帧 518）、`mmdm inspect` 的骨表、盘上文件的 sha256、以及 Python 自己按规范重建 64 字节插值块来判断"原字节装不进规范编码"（本机 146/2028 条）。
+
+| # | 判据 | 实测（本机原始输出） | 会失败的路（已跑） |
+|---|---|---|---|
+| 1 | 撤销"删键"：摘要回到编辑前 **且** 产品字节 == 源文件 | `左肩P@55`：源里扁平 597 / 帧邻居槽位 16（差 581）；撤销后产品 == 源 `7f3ccf05…` | 逆算子（同用例内的反例）：摘要 `13f4cfaa… != 63059645…` |
+| 1b | 撤销"删掉**末帧**的键"：`max_frame` / `timeline.end` 长回 | 末帧 518（2 条记录）：删后 515 → 一次撤销后 **518**；载荷里的原字节 sha256 `777b7525…` == Python 从盘上那 64 字节算出来的 | 恢复加回 "frame <= max_frame" 的界 ⇒ 撤销被点名拒绝（反证 D） |
+| 2 | 撤销"插键"（含**建轨**那次）：摘要回到编辑前 | 新建轨 `右胸１@40`：撤销后摘要 `63059645…` == 装载值；载荷里 `track_created=1` | 只删键留空轨（同用例内的反例）：`5e9ddc95… != 63059645…`，控制组相等 |
+| 3 | 撤销"替换"：产品字节 == 源 + 该记录原样 | `センター@0`：撤销后产品 == 源；记录原字节 sha256 `3d4b5304…` | 恢复不编产品字节 ⇒ 5 条判据同时红（反证 B2） |
+| 4 | **恢复也走算子** | 注入 `$MMDM_RESTORE_BYPASS=direct-write` ⇒ rc=1 + 点名"恢复之后**编辑数据变了**…可是算子 'motion_restore_record' 一次都没跑成 ⇒ 有人绕过了唯一的写回缝" | 同上（注入） |
+| 5 | 撤销后 **ADR-0009**（另一个进程的姿态作参照） | `センター@0`：源 `39bddbf5…` / 编辑后 `dd540aeb…` / 撤销后 `39bddbf5…` | 撤销后不作废世界 ⇒ 那一帧的姿态根本看不见变化（反证 E） |
+| 6 | **擦洗四段** | depth 1/1/1/1、cursor 1/1/1/1、`record_calls` 1/1/1/1、栈顶 475 字节四段**逐字相同**；四段之后撤销仍然生效；纯 `--timeline-scrub` 那条出口四个数恒 0 | ① 擦洗推一条真 delta ② 推一条 `changed=false` 的 ③ 只动游标（反证 F/G/H） |
+| 7 | **事务边界**：一次手势 = 一次事务 = 恰好一次缝调用 | grab：缝调用 1 次、depth=1、`record_calls=1`；undo/redo：depth 恒 1、栈顶 486 字节逐字回来 | `move()` 里也写回；undo/redo 自身压栈（反证 I/J） |
+| 附① | 产品字节的**编码/写盘**那一步不动栈 | 两次编辑 + 两次撤销：depth 2、`record_calls` 恒 2、`dangling` 0、摘要回到装载值 | 见 §22.5 的登记（今天**没有**"存盘动作"这个对象） |
+| 附② | **load = 新会话 ⇒ 空栈**，进程结束即丢弃 | 新进程第一条 op 是 `undo` ⇒ rc=1 + 点名"没有可撤销的一步（depth=0，cursor=0）"；正控一：同会话一条编辑 depth=1；正控二：装载期的编辑（`$MMDM_TIMELINE_SHRINK_LAST_FRAME`）depth=1 | 栈被持久化 ⇒ 那个 undo 会成功 |
+| 附③ | **产品字节的适用域** | 载体不可复现（`collect2/cam-authored.vmd`）：会话摘要回得来（`44e5439b…`），而产品 379 字节 sha256 `0187a6d5…` **≠** 源文件 416 字节 `63d71f84…`（首差 byte 367）⇒ "逐位回到过去"**只在会话内**成立 | 用例**点名**这条（不许静默） |
+
+摘要覆盖面那两条（§21 的 ① 与 ②/③）：改一个相机键的 float ⇒ 摘要必须变（`fbe5cec3… → bc4bc653…`），逐字节副本 ⇒ 逐位相同；`edit_graph == "graph=absent"`（**点名的**一格，不是空字节）；票 15 那一行字面值**重记一次**：新 `fbe5cec3ec6f6fa91ff14dd10ac0b62dda30e1a67e4c3d8596e6cb7292f7e4f4`（旧 `e6cd3286…`，由票 17 提交 1 取代，两值与理由见 §21.2）。
+
+### 22.3 源码级反证（先红 → 还原 + touch → 重建 → 绿）
+
+每一轮都是"改源码 → 重建 → 跑那条判据 → 红 → 还原 + touch → 重建 → 绿"；最后一遍 `git status` 干净、`test_17_undo.py` 20/20 绿（`build/t17/test_17_green_after_cp.log`）。
+
+| 反证 | 改哪里 | 红在哪（实测原文摘要） |
+|---|---|---|
+| A | `edit_digest()` 里摘掉 `Scene::camera_keyframes` 那一格 | 摘要 `66c095e4…`（去掉相机轨）= 改前值 ⇒ "只改了一个相机 float 摘要却不变"；票 15 那一行也红（`66c095e4… != fbe5cec3…`） |
+| B | 恢复时把记录的 `file_record` 清成 −1（只恢复值、丢槽位） | 判据 1 红：`a2f97a54… != 63059645…` |
+| B2 | 恢复那条路**不编产品字节** | 5 条判据红：`'' != '7f3ccf050cb376c1…'`（字节那一半不是空的） |
+| C | 忽略 `drop_track_if_empty` | 判据 2 红：`5e9ddc95… != 63059645…`（空轨留下 —— 与设计轮 E2 同一个值） |
+| D | 给恢复加回 "frame <= max_frame" 的界 | 判据 1b 红 + 点名：`撤销在恢复第 1/1 条 delta 时被拒绝（status=operator-failed）：恢复的帧 518 超出 max_frame。游标**不动**` |
+| E | `refresh_after_edit()` 里删掉 `world_frame_ = -1` | 判据 5 红：`编辑之后那一帧的姿态与源一样 ⇒ 这条判据是空的`（票 33 量过的假绿形态） |
+| F | 擦洗推一条真 delta | 判据 6 红：四段变成 depth 1/2/3/4、cursor 1/2/3/4、`record_calls` 1/2/3/4、栈顶长 475/484/482/484 |
+| G | 擦洗推一条 `changed=false` 的 delta | 同上（栈对 delta 的内容不做去重 ⇒ 空记录照样进历史） |
+| H | 擦洗**只**动游标（`set_cursor`） | 判据 6 红：depth 恒 1 而 cursor 1→0、栈顶长 475→0、末了那次 undo 点名"没有可撤销的一步" |
+| I | 在 `move()` 里也写回一次 | 判据 7 红：`record_calls` 1→2、`dangling` 0→1、会话违规点名"**事务外**收到一条 delta" |
+| J | `undo()` 成功之后自己再压一条 | 判据 7 红：撤销之后 cursor 还是 1、栈顶 486→481 字节；末尾的 redo 点名"没有可重做的一步"（rc=1） |
+
+### 22.4 两处实测踩到的修正
+
+* `src/eval/motion_edit.cpp` 的 `stale_max_frame_warning`：动作里**一条键都没有**时（`any==false`），真实末帧按 0 算、`max_frame` 也是 0 ⇒ 两者相等，**不许**报陈旧。旧代码的 `any &&` 会把一次**正当**的撤销（撤销掉动作里最后一条键）报成会话违规（自相矛盾的一句 "keys now end at frame 0 but Motion::max_frame is still 0"）。去掉之后：无键 ⇒ 闭嘴，"有键但 max_frame 偏大"照样点名（票 33 的判据一个字都没放宽，`test_33_write_back.py` 22/22 仍绿）。
+* `src/gui/gizmo_session.cpp` 的 `run_undo_op`：撤销**之前**那一帧可能已经不在**活**范围里（撤销"删掉末帧的键"之后 `end` 已经被重算小）—— 那正是这一步要修的事。旧写法在那里早退 ⇒ 撤销永远做不成判据 1b。现在：取不到就把"撤销前那一份"留空并点名，撤销**之后**必须取得到。
+
+### 22.5 披露 / 没证到 / 适用范围（不许读成"都做到了"）
+
+* **"save 不动栈"那一半没有靶**：GUI 会话今天**没有存盘动作**（工程文件是票 20），CLI 的 `execute` 是"文件进/文件出"、进程里根本没有栈。附① 测的是它的**近邻**（每个 op 都编了产品字节的那条路）：`record_calls` 恰好等于编辑次数、`dangling` 恒 0。**"保存前/后栈逐位不变"这句话今天无法测。**
+* **"一次手势 = 恰好一次缝调用"这句要分开读**（实测更正）：在 `move()` 里多写一次的注入之下，op 级的 `edit.attempted` 仍然是 **1**（grab 的合并结果只带 release 那一次的结果），而 **`undo_record_calls` 变成 2**、`undo_dangling_deltas` 变成 1、会话点名"事务外收到一条 delta"。⇒ 抓住这条缺陷的是**栈的计数器**，不是 op 级那个数；判据 7 因此同时钉 depth/cursor/栈顶/`record_calls`/`dangling`。
+* **载荷带 `raw_*` 这一半有前提**：只有"原字节装不进规范重建"的记录（本机 146/2028）载荷里才有那 64 字节；用例**先断言**自己挑的记录满足这个前提（Python 独立判），再拿栈顶的 sha256 与盘上字节对账。
+* **无头 = `--gizmo-dump`（无窗口）**：不含 Qt 的库级栈（真窗口那条路本票不覆盖）。
+* **不做的事**：多实例（`active_model` 恒 0，票 20）、形态/IK/相机轨的编辑（两个编辑算子碰不到）、物理档（`--profile stable`）上撤销的代价、"撤销之后世界重建"的耗时曲线（票 33 量过帧 518 一次编辑 +600 ms / 物理档 +1151 ms，撤销沿用同一条账，本票没重新量）。
+* **适用域**：载体不可复现时，"逐位回到过去"只在**会话内**成立（附③ 用 `cam-authored.vmd` 点名）—— 产品字节本来就 ≠ 源文件，这一半不在本票判。
+* `make_motion_restore_record_operator()` 的**声明**写在 `src/eval/motion_edit.h`（**没有**写进 `src/operators/registry.h`）：`registry.h` 在本票的**不许动**清单里。这是一个**偏差**，如实登记：注册点（`k_motion_restore_record_registered`）仍在 `src/eval/motion_edit_operator.cpp`。
+* `docs/adr/0012-*.md` 是**照设计轮草稿逐字**提交的（含草稿横幅与"建议落点"那一行）—— 结论一个字没改；要删横幅请技术负责人自己动手（那是结论之外的排版）。

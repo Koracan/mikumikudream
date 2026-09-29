@@ -28,6 +28,7 @@
 
 #include "core/scene.h"
 #include "operators/interaction_context.h"
+#include "operators/registry.h"   // Operator（恢复算子的工厂声明；见文件末尾）
 
 #include <string>
 
@@ -37,8 +38,15 @@ struct EditOutcome {
     bool ok = false;
     bool refused = false;
     std::string message;        // 拒绝时非空（点名：谁、期望什么、实际拿到什么）
-    BoneKeyEditRecord record;   // changed=true 时有效
+    // ★ 票 17：载荷从 BoneKeyEditRecord 换成 EditDelta（异构 delta 里的一条）★
+    // 一次编辑 = **恰好一条** delta；no-op 时 changed=false（delta 里各格仍然是那次调用的事实）。
+    EditDelta delta;            // changed=true 时有效
     bool changed = false;
+    // 三个**派生**读法（唯一的来源是 delta 里那两格 bool —— 不许在别处再判一次）：
+    //   inserted = 编辑前没有、编辑后有；removed = 编辑前有、编辑后没有；replaced = 两头都有。
+    bool inserted() const { return !delta.bone.had_key && delta.bone.has_key; }
+    bool removed() const { return delta.bone.had_key && !delta.bone.has_key; }
+    bool replaced() const { return delta.bone.had_key && delta.bone.has_key; }
     // ★ 票 37 ★：**允许**但要说明的那一条事实（当前只有一种：链节骨在 IK 开着的那一帧上只给了
     // --translation）。空 = 没有要说的。两条入口把它原样打进日志（它是判据的一部分，不是装饰）。
     std::string note;
@@ -47,8 +55,20 @@ struct EditOutcome {
 // ★ 唯一的编辑核心 ★（execute 与 invoke 都只调它，没有第二条写路径）
 EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, const BoneKeyEdit& edit);
 
+// ★ 票 17：**唯一的恢复核心**（ADR-0012 —— 撤销 = 把编辑数据按记录原样恢复，由算子动词做）★
+//
+// 它**只走**交互入口（算子 motion_restore_record 的 execute 位留空 ⇒ CLI 给既有的 NoExecute rc=3）。
+// 语义表写在 operators/interaction_context.h 的 BoneKeyRestore 上（那份是**承诺**，这里是实现）。
+// 为什么恢复也走**算子**而不是宿主直接写 Scene：ADR-0007 的「变了 ⇒ 算子成功跑过」这条守卫是
+// 承重的（票 33 用它抓出绕开缝的直接写），撤销不许绕开它。
+EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore& restore);
+
+// 恢复算子的**稳定名字**（拒绝文本/日志用它；名字一旦公开就是兼容性承诺）。
+constexpr const char* kMotionRestoreRecordOperatorName = "motion_restore_record";
+
 // 算子的稳定名字（拒绝文本与日志用它，别在别处再拼一份）。
 const char* bone_key_edit_operator_name(BoneKeyEditKind kind);
+
 
 // 四元数的口径（票 32 的有意识决定，**没有 MMD 真值支撑**）：
 //   * |q| < 1e-6 ⇒ 退化，拒绝（点名模长）；
@@ -63,5 +83,10 @@ std::string rotation_norm_warning(const Vec4& q);
 // 删掉末帧的键之后它不再等于真实末帧 ⇒ 会话的时间轴会偏长。核心**不重算它**（重算 = 改场景时间轴，
 // 是第二件事），但必须**响亮**地报出来并说清该谁重算。返回空串 = 一致。
 std::string stale_max_frame_warning(const Motion& motion, const Motion& camera_motion);
+
+// 恢复算子的**工厂**（ADR-0012 的算子面：motion_restore_record 只走 invoke）。
+// 声明放这里（而不是 operators/registry.h）：它只有**一处**使用者 —— 本 .h/.cpp 那一对的注册点；
+// 注册表头里的那三个工厂是"别人也要造"的算子，本算子不是。
+Operator make_motion_restore_record_operator();
 
 }  // namespace mmdm
