@@ -9,9 +9,9 @@
       reproduce_motion，与 CLI 的 execute **同一份实现**）。装载时算一次，结论留在会话里、在
       --timeline-dump 的 JSON 的 carrier 对象里可见。
       * 正控（可复现）：tok.vmd -> identical=true、长度 == 盘上那份文件的长度；
-      * 反例（不可复现）：collect2/cam-authored.vmd（真实 MMD 产物，带灯光/自阴影段 —— 内部动作
-        没有这两个通道）-> not_reproducible=true、首差偏移 367（与票 32 的实测表同一个常数）、
-        两个长度都点名；
+      * 反例（不可复现）：cam-authored.vmd（**库内**副本 assets/mmd-authored/，真实 MMD 产物，
+        带灯光/自阴影段 —— 内部动作没有这两个通道）-> not_reproducible=true、首差偏移 367
+        （与票 32 的实测表同一个常数）、两个长度都点名；
       * **写回路径不许静默**：拿同一份动作做一次真编辑（gizmo 的 setkey），缝必须**响亮地点名**
         首差偏移 + 两个长度（照 CLI 那句话的形状 motion_edit.source_not_reproducible），
         **但照样保存**（status=ok、wrote_edit=true、产品字节编出来了）—— 这是与 CLI 的 execute
@@ -32,10 +32,11 @@
         由谁取代、为什么，写在 docs/build/qt-gui.md §14.9 的更新段与 §19.3（票 36 显式更新
         票 15 的记录，不做静默改动）。
 
-跳过与红的分界（与全仓同一份纪律，定位只有一处 = tests/ground_truth.py）：
+跳过与红的分界：
   * 模型 = require_miku()：**缺 ⇒ 红**（第三类资产，没有 skip 这条路）；
-  * tok.vmd / collect2/cam-authored.vmd = gt.require(...)：现场根不在 ⇒ skip（打印全部候选与取回
-    命令），现场在而文件缺 ⇒ 红。本机两者都在，实测 skip 0 条。
+  * tok.vmd = gt.require(...)：现场根不在 ⇒ skip（打印全部候选与取回命令），现场在而文件缺 ⇒ 红。本机 skip 0 条；
+  * ★ 票 52 ★ collect2/cam-authored.vmd 改读**库内** assets/mmd-authored/cam-authored.vmd（票 48 入库）
+    ⇒ 库内文件缺了是**红**（不是 skip）：它随仓库走，没有「本机没采过」这回事。
 """
 import json
 import os
@@ -55,7 +56,26 @@ from ground_truth import require_miku  # noqa: E402
 
 TMP = os.path.join(ROOT, "build", "test-tmp", "t36-session-honesty")
 TOK_REL = ("tok.vmd",)
-CAM_REL = ("collect2", "cam-authored.vmd")
+# ★ 票 52：改读**库内**（assets/mmd-authored/）★ 判据的常数一个都没改：379 / 416 / 首差 367 照旧。
+AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")
+CAM_REL = ("cam-authored.vmd",)
+
+
+def mmd_authored(*relparts):
+    """要一份库内的真实 MMD 产物（路径相对 assets/mmd-authored/）：**缺了就是红**，不是 skip。
+
+    库内字节随仓库走（票 48 零改动入库）⇒ 不依赖任何本机采集现场，"干净克隆 ⇒ 响亮 skip"
+    那条针对 `.dsh/` 下第三方采集的纪律不适用：它不在 = 这棵树不完整。
+    """
+    path = os.path.join(AUTHORED, *relparts)
+    if not os.path.isfile(path):
+        raise AssertionError(
+            "库内的真实 MMD 产物不在：%s —— 它随仓库走（assets/mmd-authored/，票 48 入库、票 52 起"
+            "消费者读这里，不再读 .dsh/ground/collect2/）。缺了 = 这棵树不完整 ⇒ **红**（不是 skip）。"
+            % path)
+    return path
+
+
 # 票 32 的实测表里那份真实产物：「重编码 379 字节 vs 源文件 416 字节，首差在 367」。
 # 这里**再钉一次**（同一个常数、两处独立的用例），所以它不是「实现自己印的数字」。
 CAM_REENCODED_BYTES = 379
@@ -156,11 +176,7 @@ class CarrierSelfCheckTest(unittest.TestCase):
     def setUpClass(cls):
         cls.model = require_miku()
         cls.tok = gt.require(*TOK_REL)
-        try:
-            cls.cam = gt.require(*CAM_REL)
-        except gt.GroundTruthUnavailable as exc:
-            raise unittest.SkipTest(
-                "collect2/cam-authored.vmd 不在本机（票 32 的实测表用的那份真实产物）：%s" % exc)
+        cls.cam = mmd_authored(*CAM_REL)
         cls.bone = CAM_BONE
 
     def test_reproducible_source_says_identical(self):

@@ -37,8 +37,10 @@ _KINDS = ("model", "motion", "models", "motions")
 SAMPLE_SUFFIXES = (".pmx", ".vmd")
 
 # ★ provenance 的两代形状（**只有一条版本轴：schema 字符串**）★
-#   * "/1" = **14 份**已入库的历史记账（票 27 之前那 **12** 份 —— `LEGACY_V1_RUNS` 里那份含
-#          `synthetic/` 的名单 —— 加上票 28 入库的 `ikon-nocam` / `ikoff-nocam` **2** 份）：
+#   * "/1" = 入库至今的历史记账（票 27 之前那 12 份 —— `LEGACY_V1_RUNS` 里那份含
+#          `synthetic/` 的名单 —— 加上票 28 及其后入库的每一份；★ **实际份数以
+#          `assets/oracle/status.json` 的记账表为准** ★ —— 这里不写具体数字，那种数字每入库一次
+#          就过期，而读侧本来就不按份数判）：
 #          没有 switches / vertex_stream 这两个块；
 #   * "/2" = 采集器 scripts/mmd_oracle_collect.py 现在写的形状：多了这两个块。
 # 读侧**必须同时接受**两代；/1 的开关值与顶点流事实一律记成 UNKNOWN（**未知**）——
@@ -215,11 +217,12 @@ def check_provenance_pins(provenance, fixtures_root=None, source="<in-memory>"):
 def check_provenance_schema(provenance, source="<in-memory>"):
     """形状版本的门槛（读侧同时接受 /1 与 /2）。返回问题列表（空 = 通过）。
 
-    * /1：**合法的历史文件**（票 27 之前那 12 份，含 `synthetic/` 合成对照，+ 票 28 入库的 2 份
-      = 截至票 28 共 14 份）。它们没记过开关值 ⇒ 读侧按 UNKNOWN 处理，这里**不报问题**（不许因为
-      "旧"就报红，更不许被悄悄升版 —— 见 check_all_provenances 的"恰好 /1"）。**这条分支判的是
-      schema、不是份数**：份数只随入库增长（下一份真值入库 ⇒ 15、16…），这段一个字都不改；
-      要改的是记账面（assets/oracle/status.json 与计数钉子）。
+    * /1：**合法的历史文件**（票 27 之前那 12 份，含 `synthetic/` 合成对照，加上票 28 及其后入库的
+      每一份；★ **实际份数以 `assets/oracle/status.json` 的记账表为准** —— 这里**不写**具体数字：
+      那种"截至票 N 共 M 份"的说法每入库一次就过期，而读侧本来就不按份数判 ★）。它们没记过开关值
+      ⇒ 读侧按 UNKNOWN 处理，这里**不报问题**（不许因为"旧"就报红，更不许被悄悄升版 —— 见
+      check_all_provenances 的"恰好 /1"）。**这条分支判的是 schema、不是份数**：下一份真值入库
+      要改的是记账面（assets/oracle/status.json 与计数钉子），这段一个字都不改。
     * /2：新形状。switches **必填**（清单要求：没有 switches 块的 /2 文件 = 采集器没按纪律跑）；
       vertex_stream 只在采了顶点时出现，所以这里只查 switches。
     * 其它：不认识 ⇒ 报问题（别把未来版本当今天的数据读）。
