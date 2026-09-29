@@ -162,3 +162,80 @@
 
 **③（GUI-only 算子）否**：破 ADR-0007「GUI 与 Python 是同一批算子的两个前端」。
 **边界**：仍不许碰其它 `src/eval/**`（尤其 `collapse_operator.cpp`）、`assets/**`、`docs/adr/**`、`tests/run_all.py`；**> ~50 行或要碰求值器 ⇒ 停下报我**。
+
+---
+
+# GUI 实现轮（t40g，分支 `impl/t40-ik-channel-gui»）
+
+**范围**：`src/gui/**»、`src/operators/interaction_context.h»（加一个 graph delta 的 variant + 一格恢复载荷）、
+`src/eval/ik_takeover_operator.cpp»（tech lead 的裁决 ②：图的恢复也必须走算子）、`tests/test_40_ik_grab_gui.py»（新）、
+`docs/build/qt-gui.md»（§23 追加）、本票面。**没碰**：其它 `src/eval/**»（尤其 `collapse_operator.cpp»）、
+`assets/**»、`docs/adr/**»、`AGENTS.md»、`tests/run_all.py»、`tests/test_run_all_stale_guard.py»、
+`tests/ground_truth.py»、`tests/oracle_common.py»、**已有的用例**。
+
+## 落了什么
+
+1. **图由会话持有**（ADR-0011 的补记）：`gui/timeline.h» 的 `TimelineSession::ik_graph_»（与 Scene 同级、
+   不进 Scene、不进编辑请求）。入口 `--ik-graph <file.ikgraph>»（`--gizmo-dump» 与 `--timeline-dump» 都认；
+   装载时走**唯一解析器** + 与模型对账，对不上就开不了会话）；**产物出口** `--ik-graph-out <file>»
+   （宿主保存，与"算子的 invoke 不写文件"同一条口径）。
+2. **摘要里图那一格被真的填上**（票 17 留下的空位）：没有图 ⇒ 点名的 `graph=absent»；有图 ⇒
+   `graph=<sha256>»（唯一序列化器写出来那份文本的 sha256）。那个 `set_edit_graph_sha256()» **删掉了**
+   —— 图是会话持有的对象，那一格**现读**它（塞进来的 hex 是第二份真值）。
+   ★ **票 15 那一行字面值重记一次**（我报给你记账；原始输出 `build/tmp40g/logs/digest-values.log»）：
+   * 没有图：`b3bc7377070c74919db1ca6ffff8eb0b04842af09e4692a7a80b1b23b13190e6»（`graph=absent»，**没变**）；
+   * 有图（派生图 `dc2fedfd...»）：`ebf66548989d6d226374f501e2e6bb4b23f7357d42900553c46e4b164d6e2509»。
+3. **一次手势两处状态变化 + 一个事务**：抓 IK 骨的**平移**手柄（或 `setkey» 那根骨）⇒ 键（算子
+   `motion_set_key»）+ 图里一条标记（算子 `ik_takeover» 的交互入口）进**同一条**撤销条目。
+   哪些算"接管"只有一份判定：**BoneIk**（`Bone::ik.enabled»）+ **`motion_sampler.h» 的 `ik_switch_on»**
+   （票 37/40 导出的唯一实现）+ 算子的 `ik_takeover_resolve_subject»（哪条链）。目标点**不进通道**。
+4. **点名拒绝**（不许静默）：① 这一帧这条 IK **关着** ⇒ 点名（有图时直接用算子那句
+   `ik_takeover_ik_off_message»，**GUI 只转达**；没有图时一句同形的点名）+ **什么都没写**；
+   ② 抓 IK 骨的**旋转**手柄 ⇒ 点名 + 什么都没写（MMD 的 IK 由目标点位置驱动 ⇒ 转了链不动）；
+   ③ 链节骨 + IK-on 仍由票 37 的算子拒绝、GUI 只转达（**没有重新实现**）。
+5. **撤销两处都回退、都经算子**：键走 `motion_restore_record»，图走 `ik_takeover» 的**按记录恢复**分支
+   （裁决 ②）。恢复的载荷是**整幅图的文本**（记录字节；算子逐字节重建，重建不出就拒绝、一个字节都不写）；
+   恢复**不记** delta（栈动的是游标 —— 票 17 的裁决）。`refresh_after_edit()» 按票 17 的形状**一次**
+   （每条事务一行"编辑之后重算动作范围"）。
+6. **`EditDelta» 加了一个 variant**（`IkTakeover»：模型/帧/链/标记前后 + **两份整图文本**），
+   `EditJournal::record()» 的签名一个字没改；`undo.cpp» 的 `edit_delta_text» 覆盖它的**每一格**
+   （两份文本按长度 + sha256 印，与两个原字节向量同一个口径）。
+7. **J5 的两个方向都覆盖**：`$MMDM_TAKEOVER_BYPASS» = `direct-write»（两个方向）/ `-mark» / `-restore»。
+   分方向那个取值是**必须**的：图的 delta 是**算子**记的（绕过算子 ⇒ 那条 delta 不存在 ⇒ 撤销不知道图变过）。
+
+## 判据（`tests/test_40_ik_grab_gui.py»，**12 条**，全绿）
+
+J1（amount vs 骨世界矩阵：`0.500129879» vs `0.500129823»，差 **5.6e-08**；会话那份图与 CLI 在同一张图上做的
+**逐字节相同**，687 字节）、J2（帧 12 上点名 + 什么都没写；鼠标那条路同样点名）、旋转手柄点名、
+J5 两个方向（各自**先证明注入真的改了图**）、J6（会话标 `[20]»；控制组 `--frames all» 标 31 帧）、
+J7/J8（一条条目**两条** delta；撤销后摘要/产品/图都回去，产品 == **源文件** 569 字节
+sha256 `b8232d8c...»；"编辑之后重算动作范围"**恰好 2 行**）、真资产 miku（10 条约束；会话的图 == CLI 的图
+逐字节；撤销回到派生图逐字节）。
+
+## 反证（先红 → 还原 + touch + 重建 → 绿；原始输出在 `build/tmp40g/logs/»）
+
+| 注入 | 红在哪条（点名） | 备注 |
+|---|---|---|
+| 运行时 `$MMDM_TAKEOVER_BYPASS=direct-write»（标记方向） | `test_J5_mark_direction...» | rc=1；图 `dc2fedfd... → 7ca2814d...»（**真的改了**）；`status=bypassed» |
+| 运行时 `...=direct-write-restore»（恢复方向） | `test_J5_restore_direction...» | rc=1；图 `7ca2814d... → dc2fedfd...»；撤销被拒（`bypassed»）；控制组绿 |
+| 源码级 ① `release()» 把交出去的平移放大 1.5 倍 | `test_J1_grab_translate...»（**只有它一条**红） | 位移 `0.781748893» vs amount `0.500129879» |
+| 源码级 ② 删掉 setkey 那条路的"IK 关着"点名 | `test_J2_ik_off_frame...»（**只有它一条**红） | 静默形状原样复现：`upload_changed=false»（指纹 `43571fc2...»，与设计轮 `grab12.json» 逐位相同）+ `edit.status=ok/wrote_edit=true» |
+
+还原之后 `Ran 12 tests ... OK»（`gui-test-green-after-injections.log»）；受影响的既有 GUI 用例
+（15/16/17/18/19/33/34/36/40 那几套 + 13/14/28）**全部重跑绿**（`build/tmp40g/logs/targeted-*.log»）。
+
+## 登记（**没做**、不掩盖）
+
+* **折叠那条链本轮没有重测**：miku 上的折叠缺陷是票 41 的领地（J4a/J4b/J4c 在 eval 那一半的
+  `tests/test_40_ik_derive_fold.py» 里已有）；本轮交付的是**通道**。
+* **「没有图」时的语义是有意的**：没有 `--ik-graph» 的会话里没有"接管"这件事（只写键 + 一行 INFO 说清），
+  而"IK 关着的帧"那条点名**与图无关**（模型的事实）。
+* **「keypose」不触发接管**（它的本义是"把这一帧看见的姿态写成键"，按定义不改姿势）；"键入手势"指
+  **写 IK 骨自己的平移键**那条路（`setkey» / 抓平移手柄）。
+* **载荷大小**：一条图 delta 扛两份 10 KB 级的整图文本（miku 的图 10,668 字节）—— 与键 delta 的 64 字节
+  不在一个档次上，如实登记（恢复要**逐字节**回到记录里那份图像，差分化恢复会在槽位/顺序上悄悄漂）。
+* **没证到**：真窗口（`--gizmo-window»）上的这条手势（RHI 只有真窗口能建；判据全在 `--gizmo-dump» 那条
+  数据路径上，与票 18 同一条口径）；工程文件（票 20）里那个不透明 blob 的往返。
+* **一处口径差异（如实登记）**：产品字节那一半，图那一半的"产物"= 会话那份图的**文本**（宿主保存，
+  与键那一半"会话自己编的 VMD 字节"同一条口径：产物是宿主的）；两条入口的「GUI == CLI」对账因此分两条：
+  键比 VMD 字节（票 33）、图比 .ikgraph 字节（本轮的 J1 行）。

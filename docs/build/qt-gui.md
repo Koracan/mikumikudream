@@ -2035,3 +2035,131 @@ GUI 只转达），不是在这一票里顺手塞进 `begin_drag`。测量与判
 * **适用域**：载体不可复现时，"逐位回到过去"只在**会话内**成立（附③ 用 `cam-authored.vmd` 点名）—— 产品字节本来就 ≠ 源文件，这一半不在本票判。
 * `make_motion_restore_record_operator()` 的**声明**写在 `src/eval/motion_edit.h`（**没有**写进 `src/operators/registry.h`）：`registry.h` 在本票的**不许动**清单里。这是一个**偏差**，如实登记：注册点（`k_motion_restore_record_registered`）仍在 `src/eval/motion_edit_operator.cpp`。
 * `docs/adr/0012-*.md` 是**照设计轮草稿逐字**提交的（含草稿横幅与"建议落点"那一行）—— 结论一个字没改；要删横幅请技术负责人自己动手（那是结论之外的排版）。
+
+## 23. IK 抓取的通道：会话持有图、一次手势两处状态变化、一个事务（票 40 的 GUI 轮）
+
+本节是**票 40（GUI 轮 / impl/t40-ik-channel-gui）**的原始输出与结论落点。eval 那一半（派生约束图、
+ik_takeover 的交互入口、判据与自检算子）在 `docs/build/fk-ik-edit-pipeline.md» 的追加段里；
+票 17 的撤销栈在 §22。判据编号照票面「★ tech lead 记账：设计轮的判据清单 J1..J6」那一节，
+事务/撤销那两条（J7/J8）是本轮自己起的编号（票面那节里没有它们）。
+
+### 23.1 通道的形状：**谁是图的持有者**，以及摘要里图那一格的真值
+
+* **持有者 = 会话**（`gui/timeline.h» 的 `TimelineSession::ik_graph_»），理由是 ADR-0011 的补记逐条写死的：
+  与 `Scene» 同级、**不进 `Scene»**（`mmdm_core» 不能依赖 `mmdm_eval»）、不进编辑请求（缝不带路径）、
+  持久化用**既有的** `.ikgraph» 文本（唯一序列化器），**进工程文件但不透明 blob**。
+* **入口/出口**（两个 CLI flag，两条都是"宿主的事"，不是算子的事）：
+  * `--ik-graph <file.ikgraph>»（`--gizmo-dump» 与 `--timeline-dump» 都认）：会话打开时读一次，
+    走 `ik_constraint_graph_from_text»（唯一解析器）+ `ik_constraint_graph_matches_model»（与模型对账）。
+    **对不上就开不了会话**（装载失败 = rc≠0 且点名），理由是那句老话：把 A 的图套到 B 上会静默改坏 B 的动作。
+  * `--ik-graph-out <file>»（只在 `--gizmo-dump»）：跑完之后把**会话那份图的文本**写出来 ——
+    这是"**产物是宿主的**"这条口径在图那一半的落地（算子的 invoke 不写文件）。没有图却点了名要写 ⇒ rc=1
+    （写一个空文件会把"没有图"读成"图是空的"）。
+* **摘要里图那一格**（`edit_digest()» 的第二个成员）：
+  * 会话**没有**图 ⇒ `graph=absent»（**点名的**取值，不是空字节）；
+  * 会话**有**图 ⇒ `graph=<sha256>»，取的是唯一序列化器写出来那份文本的 sha256。
+  ★ 票 15 记的那一行**只重记一次**，重记的就是"图从无到有"之后的真值 ★（本机 fixture，同一个 Scene、
+  同一个 `select» op；原始输出在 `build/tmp40g/logs/digest-values.log»）：
+
+  | 会话 | `edit_digest()» | 图那一格 |
+  |---|---|---|
+  | 没有图（`--ik-graph» 缺席） | `b3bc7377070c74919db1ca6ffff8eb0b04842af09e4692a7a80b1b23b13190e6» | `graph=absent»（**没变**：本轮没有动无图那一支） |
+  | 有图（派生图 `dc2fedfd...»） | `ebf66548989d6d226374f501e2e6bb4b23f7357d42900553c46e4b164d6e2509» | `graph=dc2fedfd29669467d3b31271c5c4ae9c40056afa1f671520f710fe3ac7dcb68c» |
+
+  票 17 留下的那个空位（`set_edit_graph_sha256()»）**被删掉了**，不是被填上一个"别人塞进来的 hex"：
+  图是会话持有的**对象**，那一格**现读**它 —— 塞进来的那个 hex 会是第二份真值。
+
+### 23.2 手势语义：抓哪个手柄、动哪些骨、用户看见什么
+
+* **抓 IK 骨自己的 translate 手柄**（或对那根骨 `setkey»）⇒ 该帧被**接管**：
+  **两处状态变化**（Motion 里一条键 + 图里一条标记）⇒ **一个事务**（一条撤销条目里两条 delta）。
+  目标点**不进通道**（ADR-0011 的补记）：它已经在 IK 骨自己的键里，通道里再放一份就是第二份真值。
+* **两段 WYSIWYG**（票面第 3 条）：
+  * **会话内**（这一轮证的那一段）：你看见的姿态 = 求值器（模型自带 IK 开）算出来的那一份；
+    文件那一半由宿主按 `eval/vmd_draft.h» 的唯一编码器编出来。
+  * **跨软件**（只在整段折叠那条路上成立）：`collapse» 把"模型 + 动作 + 图"变成纯 FK 关键帧；
+    它**不许跑第二套解算器**（ADR-0010；票 41 已把那条路修好 —— 接管帧折叠的是**该帧求值姿态**）。
+    本轮**没有**把 miku 上的折叠跑成判据（那条链上的既有缺陷是票 41 的领地，见下面的登记）。
+  实测（fixture `single-leg-ik»）：抓 `左足ＩＫ» 的 translate 手柄 20 像素 ⇒ `amount=0.500129879»，
+  而它那根骨的**世界矩阵**沿手柄轴移动了 `0.500129823»（差 **5.6e-08**）—— "会话自报的量"与
+  "骨真的动了多少"是两个独立的生产者。
+* **图的写入只有一条路**：`ik_takeover» 的交互入口（标记）与其"按记录恢复"分支（撤销）。
+  会话只是把地址借给算子（`ik_graph_for_write_back()»），自己一个字节都不改。
+* **哪些算"接管"**：骨是**模型自带 IK 的骨**（`Bone::ik.enabled»）**且**它是本会话图里某条约束的
+  目标骨（`ik_takeover_resolve_subject»，算子的那一份解析）。`keypose» **不**触发接管（它的本义是
+  "把这一帧看见的姿态写成键"，按定义不改姿势）；`delkey» 也不触发。
+
+### 23.3 拒绝了什么（**点名**，不是静默）
+
+| 情形 | 结果 | 文本来自 |
+|---|---|---|
+| 这一帧这条 IK **关着** | rc=1；**什么都没写**（键与图都不动，撤销栈不长） | 算子核心 `ik_takeover_ik_off_message»（**GUI 只转达**）；没有图的会话用一句同形的点名 |
+| 抓 IK 骨的**旋转**手柄 | rc=1；**什么都没写** | GUI 自己那一句（MMD 的 IK 由目标点**位置**驱动 ⇒ 转了链不动 = 票 19 量过的静默形状） |
+| 没有图（`--ik-graph» 缺席） | 只写键、**不落标记**，并打一行 INFO 说清"没有图就没有接管这件事" | GUI |
+| 链节骨 + IK-on（票 37） | 算子拒绝、GUI 只转达（**本轮没有重新实现**） | `eval/motion_edit.cpp» 的票 37 判据 |
+
+★ "IK 关着的帧"这条判据用的是**那对事实**：viewport 装配出来的**上传字节逐位不变**
+（`upload_changed==false»）—— 而**修好之前**，同一次手势会**静默写成一条键**（`edit.wrote_edit==true»）。
+修好之后同一帧上 `edit.attempted==false»、`wrote_edit==false»、`edit_unchanged==true»，而那句话点名。
+### 23.4 判据（`tests/test_40_ik_grab_gui.py»，**12 条**；期望值都来自**独立生产者**）
+
+| # | 判什么 | 独立生产者 | 实测（原始输出在 `build/tmp40g/logs/gui-test-green-after-injections.log»） |
+|---|---|---|---|
+| 通道 | 会话真的持有图、摘要那一格是**真图的 sha256**，产物 == 派生图**逐字节** | CLI 的 `ik_graph_from_model» + Python 的 hashlib | 有图 `edit_graph=graph=dc2fedfd...»、无图 `graph=absent»；两个摘要不同 ⇒ 图那一格真的纳入了 |
+| **J1** | 抓 IK 骨的 translate 手柄 ⇒ 该帧真的被接管 | 会话自报的 `amount» vs 那根骨**世界矩阵**的变化 | `amount=0.500129879» vs 沿轴位移 `0.500129823»（差 **5.6e-08**）；图 `dc2fedfd...» → `7ca2814d...»；`ik_graph_taken_over=1» |
+| **J1** | 会话那份图 == CLI 在同一张图上做的 | CLI 的 `ik_takeover --frame 20» | 687 字节，**逐字节相同**、sha256 相同（`7ca2814d8b8ff1b7...»） |
+| **J1** 反证 | `$MMDM_GIZMO_FLIP_AXIS=x» | — | rc=1、点名"请求的那条数学"、**什么都没写**（会话自己那道守卫更早红） |
+| **J2** | IK 关着的帧（帧 12）必须点名 | 上传字节的 sha256（viewport 装配）+ 会话摘要 | rc=1；点名里有骨名/帧号/`SWITCHED OFF»/`NOTHING was written»；`upload_before==upload_after»；`edit_unchanged=true»；图与源文件逐字节不变 |
+| **J2** | 鼠标那条路（`grab:translate»）同样点名 | 同上（像素在**那一帧**上找 —— 枢轴不同） | rc=1、同一条文本、`edit.attempted=false»、`upload_changed=false» |
+| 拒绝 | 抓 IK 骨的**旋转**手柄要点名 | 纯函数命中（`hit:rotate» 自己报的） | 命中 `rotate_x»；rc=1、点名、什么都没写、图不变 |
+| **J5** | 图**标记**方向绕过算子 ⇒ 抓得住 | 图文本 sha（**先证明注入真的改了图**） | rc=1；`dc2fedfd... → 7ca2814d...»（真的改了）；`status=bypassed»；整跑违规点名 |
+| **J5** | 图**恢复**方向绕过算子 ⇒ 抓得住 | 同上 | rc=1；`7ca2814d... → dc2fedfd...»（真的改了）；撤销被拒（`status=bypassed»）；控制组（不注入）两处都回退、绿 |
+| **J5** | 拼错的注入不许静默生效 | — | `$MMDM_TAKEOVER_BYPASS=direct_writes» ⇒ 一行 WARN「认不出来」，行为与没注入相同 |
+| **J6** | 只标了我点的那一帧 | **Python 自己解析**会话交出来的 `.ikgraph» 文本 | 会话标 `[20]»；控制组 `--frames all» 标 **31** 帧（⇒ 这条断言分得出两种语义） |
+| **J7** | 一次抓取 = **一个事务**（两条 delta） | 栈的只读出口 + 栈顶的字面文本 | `undo_depth=1»、`undo_record_calls=2»、`undo_dangling_deltas=0»；栈顶文本里同时有 `kind=bone_key» 与 `kind=ik_takeover»（图那一半印的是两份整文本的 sha256 + 长度） |
+| **J8** | 撤销两处都回退、都经算子、refresh **一次** | 源文件字节（Python 算）+ 派生图字节 | 摘要回到编辑前；产品 `569 字节 sha256=b8232d8c...» == **源文件**；图逐字节回到派生图；日志里 `motion_restore_record» 与"经算子恢复=true"；"编辑之后重算动作范围"**恰好 2 行**（一次编辑 + 一次撤销） |
+| 真资产 | miku（10 条自带 IK / 47 链节）上同样成立 | CLI 建图 + CLI 接管 | 会话的图与 CLI 的图**逐字节相同**；撤销回到派生图（逐字节）；摘要回到编辑前 |
+
+**两条"会被误当判据"的路**（票面点名，本轮同样不许读它们）：
+1. `collapse.selfcheck» 比的是「产物 vs **求解器的答案**」，**看不见**「求解器 vs 会话给你看的姿势」
+   （那 7.65e-05 正好落在它 1e-4 容差**之内**）⇒ 本轮判据没有一条建在它上面；
+2. `kind=changed» 是**记录级**的（同值不同值都印它）⇒ 本轮全部按**字节 / sha256**判；
+   `same=» / `operator_found» 同样不读。
+
+### 23.5 反证（先红 → 还原 + touch → 重建 → 绿）
+
+**运行时注入（两个方向都先证明"注入真的改了图"）**：`$MMDM_TAKEOVER_BYPASS=direct-write»（两个方向）/
+`-mark» / `-restore»（分方向）。★ 分方向那个取值是**必须**的：图的 delta 是**算子**记的
+（绕过算子 ⇒ 那条 delta 不存在 ⇒ 撤销根本不知道图变过）⇒ "恢复方向真的绕了"只能在不绕标记的同一进程里显形 ★。
+两个方向的原始输出：`build/tmp40g/logs/j5-mark.log» / `j5-restore.log»。
+
+**源码级注入**（每一处都先回答"这个改动真的会让被判定的那个数变吗"）：
+
+| 注入 | 红在哪条（点名） | 原始行 / 文件 |
+|---|---|---|
+| ① `release()» 里把**交出去的平移放大 1.5 倍**（"会话自报的 amount"与"骨真的动了多少"就会分家） | `test_J1_grab_translate_handle_takes_the_frame_over»（**只有它一条**红） | `AssertionError: 0.281619014 not less than 0.001 : 骨世界矩阵沿手柄轴的位移 0.781748893 与 amount 0.500129879 对不上（契约不成立）»；`build/tmp40g/logs/injection1-red.log» |
+| ② 删掉 setkey 那条路上"IK 关着"的**点名** | `test_J2_ik_off_frame_is_named_and_nothing_is_written»（**只有它一条**红） | `AssertionError: False is not true : IK 关着的帧没有被点名拒绝»；**静默的形状被原样复现**：`upload_changed=false»（上传指纹 `43571fc2...»）+ `edit.status=ok / wrote_edit=true» —— 与设计轮 `grab12.json» 的那对事实**逐位相同**（`build/tmp40g/logs/injection2-red.log» 与 `injection2-silent-shape.txt»） |
+
+每一处注入之后都**还原 + touch + 重建**，同一个文件回绿：`Ran 12 tests ... OK»
+（`build/tmp40g/logs/gui-test-green-after-injections.log»）。
+
+### 23.6 披露 / 没证到 / 适用范围
+
+* **没有图就没有接管**：会话不带 `--ik-graph» 时，"抓 IK 骨"只是普通的键编辑（并打一行 INFO）。
+  这是有意的：图是**接管**这件事的载体（ADR-0011 的补记），没有图就谈不上"这一帧交给约束图驱动"。
+  但"IK 关着的帧"那条点名**与图无关**（它是模型的事实：`BoneIk» + `ik_switch_on»）。
+* **`keypose» 不算接管**（登记）：它的本义是"把这一帧看见的姿态写成键"，按定义不改姿势；
+  本轮的"键入手势"指**写 IK 骨自己的平移键**那条路（`setkey» / 抓平移手柄）。
+* **折叠那条链没有在本轮重测**：miku 上的折叠缺陷是票 41 的领地（票 41 已修"求解器 vs 会话姿势"那条）；
+  本轮的 J4a/J4b/J4c 没有重做 —— 它们在 eval 那一半（`tests/test_40_ik_derive_fold.py»）里已有，
+  而本轮新增的是"**通道**"（会话持有图 + 一次手势两处状态变化 + 一个事务）。
+* **撤销的图那一半是"按记录恢复"**：载荷是**整幅图的文本**（不是"哪一帧"的差分）；算子把它逐字节重建，
+  重建不出记录里那份图像就拒绝、一个字节都不写。代价：一条图 delta 扛两份 10 KB 级的文本
+  （miku 的图 10,668 字节）—— 量级与键 delta 的 64 字节载荷不在一个档次上，如实登记。
+* **`.ikgraph» 的读写稳定**（本机实测）：派生图读→写逐字节相同（fixture 667 字节、miku 10,668 字节），
+  所以"会话那份图 == 盘上那份图"这句话可以被逐字节断言。
+* **没证到**：真窗口（`--gizmo-window»）上的这条手势（RHI 只有真窗口能建；本轮的判据全在 `--gizmo-dump»
+  那条数据路径上，与票 18 同一条口径）；工程文件（票 20）里那个 blob 的往返（图今天只作为不透明文本进会话）。
+* **一处口径差异（如实登记）**：图那一半的"产物" = 会话那份图的**文本**（宿主保存）—— 与键那一半
+  "会话自己编的 VMD 字节"同一条口径（产物是宿主的）；两条入口的「GUI == CLI」对账因此分两条：
+  键比 VMD 字节（票 33）、图比 .ikgraph 字节（本轮的 J1 行）。

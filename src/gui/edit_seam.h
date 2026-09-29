@@ -151,6 +151,49 @@ struct EditOutcome {
 // ★ 票 17：恢复算子的名字（ADR-0012；名字一旦公开就是兼容性承诺）★
 constexpr const char *kEditOperatorRestoreName = "motion_restore_record";
 
+// ---- ★ 票 40（GUI 轮）：**图那一半**的写回 —— 与上面两个入口同一条缝 ★ ----
+//
+// 一次"抓 IK 骨"的手势 = **两处状态变化**（Motion 里一条键 + 图里一条标记，ADR-0011 的补记），
+// 而 ADR-0011 的补记把"图"判给了**会话**（与 Scene 同级、持久化是既有的 .ikgraph 文本、不进编辑请求）。
+// 于是键那一半走 apply_edit_request()，图那一半走下面这两个入口；三条路由**同一条**不变量兜着：
+//   **编辑数据变了 ⇒ 变的来源只能是算子成功跑过**（而票 17 把图纳进会话级 edit_digest()，正是为了
+//   让这条不变量**看得见图** —— 它以前看不见，那是一个洞）。
+//
+// ★ 目标点**不进**这两个入口 ★：它已经在 IK 骨自己的键里（MMD 语义：目标就是那根骨的世界位置），
+// 通道里再放一份就是第二份真值 —— 这就是 ik_takeover 的交互入口**点名拒绝 --goal** 的同一条理由。
+constexpr const char *kTakeoverOperatorName = "ik_takeover";
+
+// 一次"接管一帧"的请求：哪条链（IK 骨名；也接受约束名/下标，由算子解析）+ 哪一帧。
+struct IkTakeoverRequest {
+    std::string chain;
+    int frame = 0;
+};
+
+// 图那一半的**两个方向**（名字是兼容性承诺）：
+//   * apply_takeover_request()  —— **标记**：这一帧交给约束图驱动（算子 ik_takeover 的交互入口）；
+//   * apply_takeover_restore_request() —— **按记录恢复**：撤销/重做那一半（同一个算子的"按记录恢复"
+//     分支；依据是记录里的**整幅图文本**，逐字节对账，差一位就拒绝）。
+// 两者的产物（product_bytes / product_sha256）= 会话那份图的**文本**（唯一的 .ikgraph 序列化器写出来的
+// 字节；宿主保存的就是它）—— 与键那一半的"产物 = 会话自己编码的 VMD 字节"是同一条口径：
+// 产物是**宿主**的，算子只改内存里那一份会话状态。
+EditOutcome apply_takeover_request(TimelineSession &session, const IkTakeoverRequest &request,
+                                   const mmdm::BoneSelection *selection = nullptr);
+EditOutcome apply_takeover_restore_request(TimelineSession &session, const IkTakeoverRestore &restore,
+                                           const mmdm::BoneSelection *selection = nullptr);
+
+// 环境注入（只有测试会用）：$MMDM_TAKEOVER_BYPASS=direct-write（**两个方向**都绕）。
+// 形状照票 33 的 $MMDM_EDIT_BYPASS / 票 17 的 $MMDM_RESTORE_BYPASS：注入走的是被禁止的那条路
+//（绕过算子直接改图），而下面那条不变量**必须**抓住它。★ 反证要先证明"注入真的改了图"
+//（图文本 sha 变了）—— 否则是**空反证**（ADR-0011 的补记点名要求）。
+//
+// ★ 两个**分方向**的取值（J5 要求两个方向各有牙）★：'direct-write' 两个方向都绕；
+// 'direct-write-mark' 只绕**标记**方向、'direct-write-restore' 只绕**恢复**方向。
+// 为什么需要分开：一条事务里图 delta 是**算子**记的（绕过算子 ⇒ 那条 delta 根本不存在、
+// 撤销也就无从知道图变过）—— 于是"恢复方向真的绕了"这件事只能在不绕标记的同一进程里显形。
+// 认不出来的取值一律按**没注入**处理并点名（拼错的注入不许静默生效）。
+enum class TakeoverBypass { None, Mark, Restore, Both };
+TakeoverBypass takeover_bypass_from_environment(std::string *warn_line);
+
 // 一次写回。**唯一**的入口：GUI 的其它地方不许改编辑数据。
 //
 // ★ 票 17 提交 1：第一个参数从 `Scene &` 换成 `TimelineSession &` ★ —— 因为"编辑数据变了没有"

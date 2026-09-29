@@ -100,6 +100,9 @@ std::string timeline_usage_text() {
                "  --frame <n>                   只擦这一帧 / 真窗口打开时停在那一帧（默认 = --start）\n"
                "  --profile <name|path>         物理 profile（默认 stable；none = 纯 FK/IK）。ADR-0009 的语义只有\n"
                "                                物理真的跑起来时才可观测，所以默认**真的推进物理**\n"
+               "  --ik-graph <file.ikgraph>     票 40：把**约束图**交给这个会话持有（ADR-0011 的补记：与 Scene\n"
+               "                               同级、不进 Scene、不进编辑请求）。摘要里图那一格随之从\n"
+               "                               点名的 graph=absent 变成 graph=<sha256>（图从无到有的那一格）\n"
                "  --substeps <n>                每帧物理子步数（默认 2；必须被 profile 接受；profile none 时\n"
                "                                给它是 rc=2 的拒绝 —— 没有步进器时它一个子步都不会走）\n"
                "  $MMDM_TIMELINE_CACHE_CORRUPT=off-by-one   测试注入：缓存**查询**时用帧号 - 1 的键（= 命中时\n"
@@ -243,6 +246,13 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
         }
         if (arg == "--motion") {
             if (!value("--motion", &args.request.motion_path)) return args;
+            continue;
+        }
+        // ★ 票 40：约束图的入口（会话持有；ADR-0011 的补记）★ —— 在这里它只影响一件事：
+        // 摘要里**图那一格**的取值（没有图 = 点名的 graph=absent；有图 = graph=<sha256>）。
+        // 擦洗仍然一个字节的编辑数据都不写（图也不动 —— 擦洗不是接管）。
+        if (arg == "--ik-graph") {
+            if (!value("--ik-graph", &args.request.ik_graph_path)) return args;
             continue;
         }
         if (arg == "--profile") {

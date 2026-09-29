@@ -44,6 +44,9 @@ struct GizmoArgs {
     // ★ 票 18：真窗口那条路的两张图（**给眼睛用的**，不是判据；判据是上传字节的 sha256）★
     QString shot_path;           // --gizmo-shot <png>：跑完所有 op 之后那张
     QString shot_before_path;    // --gizmo-shot-before <png>：第一个 op 之前那张
+    // ★ 票 40：跑完之后把会话持有的那份**约束图文本**写到这里（宿主保存产物；空 = 不写）★
+    // 为什么是宿主写：与动作字节同一条口径（算子的 invoke 不写文件，产物是宿主的）。
+    QString ik_graph_out;        // --ik-graph-out <path.ikgraph>
     GizmoSessionRequest session;
 };
 
