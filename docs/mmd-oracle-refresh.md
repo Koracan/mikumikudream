@@ -223,8 +223,10 @@ MMD 里模型动作与相机动作是**两回事**（用户裁决，plan §21.4/
     配置没写就是 `null`，采集器会 WARN）；
   * `vertex_stream` —— 只在采了顶点时出现：`lags_bone_stream_by_frames`（=1）、
     `first_sample_is_garbage`（=true）、`first_sample_frame`（= 本次 StartFrame）。
-  * `schema` —— 新写入的产物自称 **`"mmdm.oracle.provenance/2"`**；**12 份已入库的历史记账**
+  * `schema` —— 新写入的产物自称 **`"mmdm.oracle.provenance/2"`**；**已入库的历史记账**
     （`assets/oracle/**/provenance.json`，含 `synthetic/`）**留在 `/1`**，不许被悄悄升版。
+    **（票 28 起是 14 份：6 骨骼级 + 7 顶点级 + `synthetic/`；新入库的 `ikon-nocam` / `ikoff-nocam`
+    也是 `/1` —— 见 §8。）**
     读侧（`tests/oracle_common.py` 的 `provenance_switches` / `provenance_vertex_stream`）
     **同时接受两代**，而且 `/1` 的开关值/顶点流事实一律是 **UNKNOWN（未知）** ——
     **不是** `null`（`null` 在 `/2` 里的意思是“采集时确实没声明”）。
@@ -281,3 +283,19 @@ MMD 里模型动作与相机动作是**两回事**（用户裁决，plan §21.4/
 | 帧 0 的物理量像是接着上一段算的 | 帧 0 是**历史量**（§3.3） | 采集时先 reset 物理 → 播到第 0 帧 → 再导 |
 | `h2_compare.py` 说对齐不到共同帧 | 骨名不同 / 帧号整体偏移 | `--key idx`、`--shift`、`--bone-index` |
 | 报告里 H2 显示 not executed | `h2.json` 不存在或 `h2_executed=false` | 正常，说明还没采；按本文档采完即可 |
+
+## 8. 已经在仓库里的「干净 IK 真值」（票 28，2026-09-28）
+
+**分析 IK 开关语义时不要再去 `.dsh/ground/collect2/` 找** —— 那两份已经入库：
+
+| 入库目录 | 采集时喂给 MMD 的动作（= `assets/fixtures/` 里那份，**逐字节相同**） | 读出来的事实 |
+|---|---|---|
+| `assets/oracle/ikon-nocam/` | `ik-toggle-on-nocam.vmd`（0 相机键、IK 段**全 on**） | 腿链三根骨的世界平移**随帧变化** ⇒ MMD 解了 IK |
+| `assets/oracle/ikoff-nocam/` | `ik-toggle-off-nocam.vmd`（0 相机键、IK 段**全 off**） | 同一批骨**逐帧恒等** ⇒ MMD 读了 off 轨、没解 IK |
+
+* 两份都是**骨骼级**（`vertices: "none"`）⇒ 没有 `vertex_stream`（§3.1 那条**不适用**，不是漏记）；
+* 两份的 `provenance.json` 是 **`/1`** ⇒ 读侧的开关值一律 **UNKNOWN（未知）**，**别**当成「当时是关的」；
+* 入库时只改了一处：`motion.path` 的 **basename** 换成仓库样机（`sha256` 同一个值，因为两份文件逐字节相同），
+  原始路径与源 provenance 的 sha256 记在文件的 `ingest` 块里；
+* 守门的用例：`tests/test_28_clean_ik_truth_ingest.py`（含目录普查与五组反证）、
+  `tests/test_13_oracle_samples.py`（`collected_samples` 的计数钉子）。
