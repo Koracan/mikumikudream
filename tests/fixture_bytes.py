@@ -1,0 +1,440 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""票 55 的**独立字节读出器**：PMX 的刚体段字段偏移 + VMD 的各段记录（纯 Python）。
+
+为什么要有它（而不是读 manifest 或调 C++ 校验器）：票 55 的判据要钉**样机自己的结构事实**
+（骨数 / 帧域 / 非规范插值块数 / 零厚度盒在哪一根 / 哪个键带着哪一块），而「被校验者自己报出来的
+数字」不算证据。这里按 PMX / VMD 的**书面布局**从字节读出来，并把**字段偏移**一并交出去
+（反证要在内存副本上只改一个 float）。
+
+它不做任何判定：判在 tests/test_55_fixture_shape.py / test_05_physics.py / test_08_h1.py 里。
+"""
+import struct
+
+# ---------------------------------------------------------------- PMX
+
+PMX_BONE_FLAG_TAIL_IS_BONE = 0x0001
+PMX_BONE_FLAG_APPEND_ROTATE = 0x0100
+PMX_BONE_FLAG_APPEND_MOVE = 0x0200
+PMX_BONE_FLAG_FIXED_AXIS = 0x0400
+PMX_BONE_FLAG_LOCAL_AXIS = 0x0800
+PMX_BONE_FLAG_EXTERNAL_PARENT = 0x2000
+PMX_BONE_FLAG_IK = 0x0020
+
+PMX_MORPH_GROUP = 0
+PMX_MORPH_VERTEX = 1
+PMX_MORPH_BONE = 2
+PMX_MORPH_UV = 3
+PMX_MORPH_UV_MAX = 7
+PMX_MORPH_MATERIAL = 8
+PMX_MORPH_FLIP = 9
+PMX_MORPH_IMPULSE = 10
+
+
+def pmx(data):
+    """按头部**声明的宽度**遍历整个 PMX，返回段计数、名字与刚体段的字段偏移。
+
+    end 必须等于 len(data)（否则这份文件自己就不自洽 —— 判据会据此红）。
+    """
+    assert data[:4] == b"PMX ", "not a PMX file"
+    version = struct.unpack_from("<f", data, 4)[0]
+    setting_count = data[8]
+    encoding = data[9]
+    additional_uv = data[10]
+    widths = {
+        "vertex_index_size": data[11],
+        "texture_index_size": data[12],
+        "material_index_size": data[13],
+        "bone_index_size": data[14],
+        "morph_index_size": data[15],
+        "rigidbody_index_size": data[16],
+    }
+    off = 9 + setting_count
+
+    def text(at):
+        length = int.from_bytes(data[at:at + 4], "little")
+        raw = data[at + 4:at + 4 + length]
+        at += 4 + length
+        codec = "utf-16-le" if encoding == 0 else "utf-8"
+        return raw.decode(codec, "replace"), at
+
+    def index(at, slot):
+        size = widths[slot]
+        raw = int.from_bytes(data[at:at + size], "little")
+        limit = (1 << (8 * size)) - 1
+        return (-1 if raw == limit else raw), at + size
+
+    for _ in range(4):                      # name / name_en / comment / comment_en
+        _value, off = text(off)
+
+    vertex_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4
+    for _ in range(vertex_count):
+        off += 12 + 12 + 8 + additional_uv * 16
+        skin_type = data[off]
+        off += 1
+        if skin_type == 0:
+            off += widths["bone_index_size"]
+        elif skin_type == 1:
+            off += widths["bone_index_size"] * 2 + 4
+        elif skin_type in (2, 4):
+            off += widths["bone_index_size"] * 4 + 16
+        elif skin_type == 3:
+            off += widths["bone_index_size"] * 2 + 4 + 36
+        else:
+            raise AssertionError("unknown skinning type %d" % skin_type)
+        off += 4                            # edge scale
+
+    index_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4 + index_count * widths["vertex_index_size"]
+
+    texture_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4
+    for _ in range(texture_count):
+        _value, off = text(off)
+
+    material_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4
+    for _ in range(material_count):
+        _value, off = text(off)             # name
+        _value, off = text(off)             # name_en
+        off += 16 + 12 + 4 + 12 + 1 + 16 + 4
+        off += widths["texture_index_size"] * 2 + 1
+        common_toon = data[off]
+        off += 1
+        off += 1 if common_toon else widths["texture_index_size"]
+        _value, off = text(off)             # memo
+        off += 4                            # face count
+
+    bone_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4
+    bones = []
+    for index_no in range(bone_count):
+        name, off = text(off)
+        name_en, off = text(off)
+        off += 12                           # origin
+        parent, off = index(off, "bone_index_size")
+        off += 4                            # deform layer + after-physics flag
+        flags = int.from_bytes(data[off:off + 2], "little")
+        off += 2
+        off += widths["bone_index_size"] if (flags & PMX_BONE_FLAG_TAIL_IS_BONE) else 12
+        append_parent = -1
+        if flags & (PMX_BONE_FLAG_APPEND_ROTATE | PMX_BONE_FLAG_APPEND_MOVE):
+            append_parent, off = index(off, "bone_index_size")
+            off += 4                        # append weight
+        if flags & PMX_BONE_FLAG_FIXED_AXIS:
+            off += 12
+        if flags & PMX_BONE_FLAG_LOCAL_AXIS:
+            off += 24
+        if flags & PMX_BONE_FLAG_EXTERNAL_PARENT:
+            off += 4
+        ik = None
+        if flags & PMX_BONE_FLAG_IK:
+            target, off = index(off, "bone_index_size")
+            loop_count, angle_limit, link_count = struct.unpack_from("<ifI", data, off)
+            off += 12
+            links = []
+            for _link in range(link_count):
+                link_bone, off = index(off, "bone_index_size")
+                has_limit = data[off]
+                off += 1
+                links.append(link_bone)
+                if has_limit:
+                    off += 24
+            ik = {"target": target, "loop": loop_count, "angle_limit": angle_limit, "links": links}
+        bones.append({"index": index_no, "name": name, "name_en": name_en, "parent": parent,
+                      "flags": flags, "append_parent": append_parent, "ik": ik})
+
+    morph_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4
+    morphs = []
+    for _ in range(morph_count):
+        name, off = text(off)
+        _name_en, off = text(off)
+        category = data[off]
+        off += 1
+        morph_type = data[off]
+        off += 1
+        count = int.from_bytes(data[off:off + 4], "little")
+        off += 4
+        for _k in range(count):
+            if morph_type == PMX_MORPH_GROUP:
+                off += widths["morph_index_size"] + 4
+            elif morph_type == PMX_MORPH_VERTEX:
+                off += widths["vertex_index_size"] + 12
+            elif morph_type == PMX_MORPH_BONE:
+                off += widths["bone_index_size"] + 28
+            elif PMX_MORPH_UV <= morph_type <= PMX_MORPH_UV_MAX:
+                off += widths["vertex_index_size"] + 16
+            elif morph_type == PMX_MORPH_MATERIAL:
+                off += widths["material_index_size"] + 1 + 16 + 12 + 4 + 12 + 16 + 4 + 48
+            elif morph_type == PMX_MORPH_FLIP:
+                off += widths["morph_index_size"] + 4
+            elif morph_type == PMX_MORPH_IMPULSE:
+                off += widths["rigidbody_index_size"] + 1 + 24
+            else:
+                raise AssertionError("unknown morph type %d" % morph_type)
+        morphs.append({"name": name, "category": category, "type": morph_type, "count": count})
+
+    frame_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4
+    frames = []
+    for _ in range(frame_count):
+        name, off = text(off)
+        _name_en, off = text(off)
+        off += 1                            # special flag
+        count = int.from_bytes(data[off:off + 4], "little")
+        off += 4
+        for _k in range(count):
+            target = data[off]
+            off += 1
+            if target == 0:
+                off += widths["bone_index_size"]
+            elif target == 1:
+                off += widths["morph_index_size"]
+            else:
+                raise AssertionError("unknown frame element target %d" % target)
+        frames.append({"name": name, "count": count})
+
+    rigid_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4
+    rigid_bodies = []
+    for rigid_index in range(rigid_count):
+        name, off = text(off)
+        name_en, off = text(off)
+        bone, off = index(off, "bone_index_size")
+        group = data[off]
+        off += 1
+        mask = int.from_bytes(data[off:off + 2], "little")
+        off += 2
+        shape = data[off]
+        off += 1
+        offsets = {}
+        offsets["size"] = off
+        size = struct.unpack_from("<3f", data, off)
+        off += 12
+        offsets["position"] = off
+        position = struct.unpack_from("<3f", data, off)
+        off += 12
+        offsets["rotation"] = off
+        rotation = struct.unpack_from("<3f", data, off)
+        off += 12
+        offsets["mass"] = off
+        (mass,) = struct.unpack_from("<f", data, off)
+        off += 4
+        offsets["move_damping"] = off
+        (move_damping,) = struct.unpack_from("<f", data, off)
+        off += 4
+        offsets["rotation_damping"] = off
+        (rotation_damping,) = struct.unpack_from("<f", data, off)
+        off += 4
+        offsets["restitution"] = off
+        (restitution,) = struct.unpack_from("<f", data, off)
+        off += 4
+        offsets["friction"] = off
+        (friction,) = struct.unpack_from("<f", data, off)
+        off += 4
+        offsets["mode"] = off
+        mode = data[off]
+        off += 1
+        rigid_bodies.append({"index": rigid_index, "name": name, "name_en": name_en, "bone": bone,
+                             "group": group, "mask": mask, "shape": shape, "size": size,
+                             "position": position, "rotation": rotation, "mass": mass,
+                             "move_damping": move_damping, "rotation_damping": rotation_damping,
+                             "restitution": restitution, "friction": friction, "mode": mode,
+                             "offsets": offsets})
+
+    joint_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4
+    for _ in range(joint_count):
+        _name, off = text(off)
+        _name_en, off = text(off)
+        off += 1                                     # joint type byte
+        off += widths["rigidbody_index_size"] * 2
+        off += 12 + 12 + 12 + 12 + 12 + 12 + 12 + 12
+
+    soft_body_count = 0
+    if version >= 2.1:
+        soft_body_count = int.from_bytes(data[off:off + 4], "little")
+        off += 4
+        for _ in range(soft_body_count):
+            _name, off = text(off)
+            _name_en, off = text(off)
+            off += 1 + widths["material_index_size"] + 1 + 2 + 1 + 4 + 4 + 4 + 4 + 4
+            off += 12 * 4 + 6 * 4                       # config / cluster
+            off += 4 * 4                                # iteration counts
+            off += 12                                   # material
+            anchors = int.from_bytes(data[off:off + 4], "little")
+            off += 4
+            off += anchors * (widths["rigidbody_index_size"] + widths["vertex_index_size"] + 1)
+            pins = int.from_bytes(data[off:off + 4], "little")
+            off += 4
+            off += pins * widths["vertex_index_size"]
+
+    return {"widths": widths, "end": off, "size": len(data), "bones": bones, "morphs": morphs,
+            "frames": frames, "rigid_bodies": rigid_bodies, "counts": {
+                "vertices": vertex_count, "indices": index_count, "textures": texture_count,
+                "materials": material_count, "bones": bone_count, "morphs": morph_count,
+                "frames": frame_count, "rigid_bodies": rigid_count, "joints": joint_count,
+                "soft_bodies": soft_body_count}}
+
+# ---------------------------------------------------------------- VMD
+
+VMD_BONE_STRIDE = 111
+VMD_MORPH_STRIDE = 23
+VMD_CAMERA_STRIDE = 61
+VMD_LIGHT_STRIDE = 28
+VMD_SELF_SHADOW_STRIDE = 9
+VMD_IK_ENABLE_STRIDE = 21
+VMD_INTERPOLATION_OFFSET = 15 + 4 + 12 + 16      # 记录内 64 字节插值块的起点
+DEFAULT_CURVES = ((20, 20, 107, 107),) * 4
+
+
+def curve_fields(block):
+    """64 字节块里的 4 条曲线 → [(x1,y1,x2,y2) x4]。
+
+    布局：通道 c 的四个值在 16c + {0,4,8,12}（src/io/vmd_file.cpp 的 read_bone_interpolation）。
+    """
+    curves = []
+    for channel in range(4):
+        values = block[channel * 16:(channel + 1) * 16]
+        curves.append((values[0], values[4], values[8], values[12]))
+    return curves
+
+
+def canonical_bone_block(curves):
+    """规范插值块（src/io/vmd_file.cpp 的 canonical_bone_interpolation_block，按文档重写一遍）。"""
+    (xx1, xy1, xx2, xy2), (yx1, yy1, yx2, yy2), (zx1, zy1, zx2, zy2), (rx1, ry1, rx2, ry2) = curves
+    rows = [
+        [xx1, yx1, 0, 0, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2],
+        [yx1, zx1, rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0],
+        [zx1, rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0, 0],
+        [rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0, 0, 0],
+    ]
+    out = bytearray()
+    for row in rows:
+        out += bytes(row)
+    return bytes(out)
+
+
+def golden_default_block():
+    """规范布局的自检黄金字节（各通道 20,20,107,107）。
+
+    为什么需要自检：本文件把布局**又写了一遍**（第二实现），没有黄金字节的话「规范块」这句话本身
+    就没有锚点 —— 而「非规范块」的计数完全建立在它上面。这 64 字节与 src/io/vmd_file.cpp 里
+    默认曲线的输出逐字节相同（tests/test_32_motion_edit.py 的黄金字节是同一份）。
+    """
+    return bytes([
+        20, 20, 0, 0, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107,
+        20, 20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0,
+        20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0, 0,
+        20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0, 0, 0,
+    ])
+
+
+def vmd(data):
+    """按字节遍历 VMD 的各段；返回记录清单 + 每段起点 + 文件末尾偏移。
+
+    骨记录给名字、帧、111 字节原始记录、记录起点、以及 64 字节插值块本身（判「非规范」要用它）。
+    camera_keys / light_keys / self_shadow_keys 只要计数（相机记录的内容另有别的用例在判）。
+    """
+    assert data[:25] == b"Vocaloid Motion Data 0002", "not a VMD 0002 file"
+    off = 30 + 20                                               # 签名 + 模型名
+    out = {"model_name_field": data[30:50]}
+    bone_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4
+    bone_keys = []
+    for index in range(bone_count):
+        raw = data[off:off + VMD_BONE_STRIDE]
+        block = raw[VMD_INTERPOLATION_OFFSET:VMD_INTERPOLATION_OFFSET + 64]
+        bone_keys.append({"index": index,
+                          "name": raw[:15].split(b"\x00", 1)[0].decode("cp932", "replace"),
+                          "frame": struct.unpack_from("<I", raw, 15)[0],
+                          "position": struct.unpack_from("<3f", raw, 19),
+                          "rotation": struct.unpack_from("<4f", raw, 31),
+                          "block": block, "record": raw, "offset": off})
+        off += VMD_BONE_STRIDE
+    out["bone_keys"] = bone_keys
+    out["bone_end"] = off
+
+    morph_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4
+    morph_keys = []
+    for index in range(morph_count):
+        raw = data[off:off + VMD_MORPH_STRIDE]
+        morph_keys.append({"index": index,
+                           "name": raw[:15].split(b"\x00", 1)[0].decode("cp932", "replace"),
+                           "frame": struct.unpack_from("<I", raw, 15)[0],
+                           "weight": struct.unpack_from("<f", raw, 19)[0],
+                           "offset": off})
+        off += VMD_MORPH_STRIDE
+    out["morph_keys"] = morph_keys
+
+    camera_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4
+    camera_frames = []
+    for _ in range(camera_count):
+        camera_frames.append(int.from_bytes(data[off:off + 4], "little"))
+        off += VMD_CAMERA_STRIDE
+    out["camera_keys"] = camera_frames
+
+    light_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4 + light_count * VMD_LIGHT_STRIDE
+    out["light_keys"] = light_count
+
+    shadow_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4 + shadow_count * VMD_SELF_SHADOW_STRIDE
+    out["self_shadow_keys"] = shadow_count
+
+    ik_count = int.from_bytes(data[off:off + 4], "little")
+    off += 4
+    ik_keys = []
+    for _ in range(ik_count):
+        frame = int.from_bytes(data[off:off + 4], "little")
+        visible = data[off + 4] != 0
+        entries = int.from_bytes(data[off + 5:off + 9], "little")
+        off += 9
+        enables = []
+        for _entry in range(entries):
+            enables.append((data[off:off + 15].split(b"\x00", 1)[0].decode("cp932", "replace"),
+                            data[off + 20] != 0))
+            off += VMD_IK_ENABLE_STRIDE
+        ik_keys.append({"frame": frame, "visible": visible, "enables": enables})
+    out["ik_keys"] = ik_keys
+    out["end"] = off
+    out["size"] = len(data)
+    return out
+
+
+def non_canonical_blocks(parsed):
+    """骨段里**原块 != 它自己那四条曲线按规范编出来的块**的记录（= 非规范插值块）。"""
+    return [key for key in parsed["bone_keys"]
+            if key["block"] != canonical_bone_block(curve_fields(key["block"]))]
+
+
+def read_bytes(path):
+    with open(path, "rb") as handle:
+        return handle.read()
+
+
+def patched_body_floats(data, patches):
+    """在**内存副本**的字节上改刚体的 float 字段（offset 直接取自 pmx() 的 offsets）。
+
+    patches = [(刚体名, 字段名, 新值)]；字段名见 rigid_bodies[*]["offsets"]（size / mass /
+    move_damping / rotation_damping / restitution / friction ...）。只改那 4 个字节，别的一动不动。
+    """
+    out = bytearray(data)
+    parsed = pmx(bytes(out))
+    bodies = {body["name"]: body for body in parsed["rigid_bodies"]}
+    for name, field, value in patches:
+        if name not in bodies:
+            raise AssertionError("副本里没有名为 %r 的刚体" % (name,))
+        base = field
+        extra = 0
+        if "[" in field:
+            base, _, rest = field.partition("[")
+            extra = 4 * int(rest.rstrip("]"))
+        if base not in bodies[name]["offsets"]:
+            raise AssertionError("刚体 %r 没有字段 %r" % (name, field))
+        struct.pack_into("<f", out, bodies[name]["offsets"][base] + extra, value)
+    return bytes(out)

@@ -32,6 +32,18 @@ FIXTURES = [
     "collision-pair",
     "pmx21-soft-body",
 ]
+# ★ 票 55 ★ 本轮新增的样机。**不**并进上面的 FIXTURES：那一份的语义是「票 02 那 7 份
+# PMX+VMD 对齐的样机」，它带的检查里有「每份的相机轨与 IK 轨都有键」这类**只对那一批成立**的前提。
+# 新样机在这里单独列名，一起进「存在且非空 / 魔数 / 独立校验器 / 严格解析器」这几条。
+#   * NEW_PMX_VMD：PMX + VMD 成对的（内容丰富 / 退化夹取）；
+#   * NEW_VMD_ONLY：has_pmx=false，只贡献动作（two-key-attribution 复用 single-leg-ik.pmx）。
+NEW_PMX_VMD = [
+    "content-rich",
+    "degenerate-clamp",
+]
+NEW_VMD_ONLY = [
+    "two-key-attribution",
+]
 MALFORMED = [
     "truncated-bone.pmx",
     "bad-bone-ref.pmx",
@@ -275,6 +287,11 @@ class FixtureGenerationTest(unittest.TestCase):
             expected.append(name + ".pmx")
             expected.append(name + ".vmd")
         expected.append("collision-pair.b.pmx")
+        for name in NEW_PMX_VMD:
+            expected.append(name + ".pmx")
+            expected.append(name + ".vmd")
+        for name in NEW_VMD_ONLY:
+            expected.append(name + ".vmd")
         expected.extend(["manifest.json", "README.md"])
         expected.extend(os.path.join("malformed", name) for name in MALFORMED)
         for rel in expected:
@@ -283,11 +300,13 @@ class FixtureGenerationTest(unittest.TestCase):
             self.assertGreater(os.path.getsize(path), 0, "产物为空: " + rel)
 
     def test_magic_numbers(self):
-        for name in FIXTURES:
+        # PMX 只有「有 PMX」的那些（has_pmx=false 的条目只贡献一份动作）。
+        for name in FIXTURES + NEW_PMX_VMD:
             pmx = read_bytes(os.path.join(self.out_a, name + ".pmx"))
             self.assertEqual(pmx[:4], b"PMX ", name + ".pmx 魔数不对")
             version = int.from_bytes(pmx[4:8], "little")
             self.assertIn(version, (0x40000000, 0x40066666), name + ".pmx 版本不是 2.0/2.1")
+        for name in FIXTURES + NEW_PMX_VMD + NEW_VMD_ONLY:
             vmd = read_bytes(os.path.join(self.out_a, name + ".vmd"))
             self.assertEqual(vmd[:20], b"Vocaloid Motion Data", name + ".vmd 签名不对")
             self.assertEqual(vmd[20:25], b" 0002", name + ".vmd 不是 0002")
@@ -297,6 +316,11 @@ class FixtureGenerationTest(unittest.TestCase):
             self.assertIn("[OK] fixtures/" + name + ".pmx", self.log_a, name + ".pmx 没有被独立校验器验过")
             self.assertIn("[OK] fixtures/" + name + ".vmd", self.log_a, name + ".vmd 没有被独立校验器验过")
         self.assertIn("[OK] fixtures/collision-pair.b.pmx", self.log_a)
+        for name in NEW_PMX_VMD:
+            self.assertIn("[OK] fixtures/" + name + ".pmx", self.log_a, name + ".pmx 没被独立校验器验过")
+            self.assertIn("[OK] fixtures/" + name + ".vmd", self.log_a, name + ".vmd 没被独立校验器验过")
+        for name in NEW_VMD_ONLY:
+            self.assertIn("[OK] fixtures/" + name + ".vmd", self.log_a, name + ".vmd 没被独立校验器验过")
 
     def test_malformed_samples_are_rejected_with_a_reason(self):
         for name in MALFORMED:
@@ -480,7 +504,7 @@ class FixtureGenerationTest(unittest.TestCase):
 # ---------------------------------------------------------------- 严格解析器（票 02c）
 
 STRICT_PARSER = os.path.join(ROOT, "tools", "pmx_strict_parser.py")
-ALL_PMX = FIXTURES + ["collision-pair.b"]
+ALL_PMX = FIXTURES + ["collision-pair.b"] + NEW_PMX_VMD
 WIDTH_SLOTS = (
     "vertex_index_size",
     "texture_index_size",
