@@ -1,0 +1,75 @@
+{
+  "schema": "mmdm.oracle.provenance/2",
+  "manual_step": true,
+  "collected": true,
+  "note": "本文件由人工在真实 MikuMikuDance 里跑 MMDBridge 采集得到；采集步骤见 docs/mmd-oracle-refresh.md",
+  "collector": "scripts/mmd_oracle_collect.py",
+  "collector_sha256": "674749c841f1984a56523fce5d5b165e98a02557da6acdab4a9199dbc317aafb",
+  "collector_path": "D:\\Koracan\\Blender\\MikuMikuDance\\mmdbridge_scripts\\mmd_oracle_collect.py",
+  "collector_note": "collector_sha256 由采集器自己算自己（在跑的那份副本，见 collector_path）；找不到副本就报错，不从配置里抄。找过的候选：与配置同目录 -> D:\\Koracan\\Blender\\MikuMikuDance\\mmdbridge_scripts\\mmd_oracle_collect.py",
+  "config_path": "D:/Koracan/Blender/MikuMikuDance/mmdbridge_scripts\\mmd_oracle_collect.config.json",
+  "output_dir": "D:/Koracan/source/cpp/mikumikudream/.dsh/ground/collect/t11-two-key-attribution/out",
+  "sample": "t11-two-key-attribution",
+  "operator": "Koracan",
+  "mmdbridge_version": "1.2.4",
+  "mmd_version": "MikuMikuDance v9.32 x64",
+  "mmd_executables": [
+    {
+      "file": "MikuMikuDance.exe",
+      "sha256": "07516fd3bf1e6b1339836b6773a156f61bdd6f848eeb621fdda012375df313a1"
+    },
+    {
+      "file": "MikuMikuDance_CHS.exe",
+      "sha256": "882c97dc2ee706acb3501277bf5facc66b82606a006d5337ecb50e2bd4387156"
+    },
+    {
+      "file": "MikuMikuDance_CHT.exe",
+      "sha256": "8bfc02d0e8edbeb3583fbb05b0ed4729c47fbc561d7858df205e21601ceab4c9"
+    },
+    {
+      "file": "MikuMikuDance_Console.exe",
+      "sha256": "cd79c59c77bb1bd1573390081609f51d0f23d5ee59f54f31be9ab88d573820d8"
+    }
+  ],
+  "mmd_base_path": "D:/Koracan/Blender/MikuMikuDance/",
+  "export_fps": 30.0,
+  "mmd_fps": 30.0,
+  "frames": {
+    "start": 0,
+    "end": 30
+  },
+  "objects": [
+    0
+  ],
+  "bones": {
+    "0": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ]
+  },
+  "matrix_layout": "dump_bones（已从 D3DMATRIX 转置：平移 3/7/11）",
+  "model": {
+    "0": {
+      "path": "D:/Koracan/source/cpp/mikumikudream/assets/fixtures/single-leg-ik.pmx",
+      "sha256": "8d9bb787ab67fc7c0654169ae0d8c34ec1492c58689e47172613b7d60785cc9d"
+    }
+  },
+  "motion": {
+    "path": "D:/Koracan/source/cpp/mikumikudream/assets/fixtures/two-key-attribution.vmd",
+    "sha256": "ff9d72d4c91324790cf72afd3bf802079323f97ba15853e7b14aeca94eef0334"
+  },
+  "physics_reset": false,
+  "physics_reset_note": "true = 采集前做过「reset 物理 -> 播到 StartFrame -> 导」（docs/mmd-oracle-refresh.md 第 4 节第 2 步）；false = 没做过 ⇒ 帧 0 是**历史量**，不能当初始条件（ADR-0009）。这条永远是布尔：null 的意思是「没记」，不许拿来冒充「没做」。",
+  "switches": {
+    "physics_enabled": true,
+    "morph_weights": 0,
+    "ik_tracks": "untouched"
+  },
+  "notes": "数据集: t11-two-key-attribution（绝对路径 D:/Koracan/source/cpp/mikumikudream/.dsh/ground/collect/t11-two-key-attribution）\n帧范围（插件 StartFrame/EndFrame）: 0..30，ExportFPS 必须是 30（共 31 帧 x 6 骨 = 186 个骨骼采样）。\n本次要改的 GUI 开关与值: 只需要插件设置（ScriptName=mmd_oracle_collect.py / StartFrame=0 / EndFrame=30 / ExportFPS=30 / ScriptCallSetting 勾上）；**不需要**改任何模型或物理开关。\n判什么: 「一段骨键的插值曲线**归哪根键管辖**」—— 动作在 `全ての親` 上有**两根键**（帧 0 与帧 30），两根键的插值块**不同**，所以中帧的姿态只会匹配其中一种解释（段用**左键**的块，还是**右键**的块）。真 MMD 的中帧姿态给出答案；我们自造的样机对两种解释**都能绿**（t47 评估实测），所以这一条**只有真 MMD 能判**。\n为什么骨选 `全ての親`: 它是根骨（parent=-1、ik=no），不在任何 IK 链里 ⇒ 旋转它不会被模型自带的 `左足ＩＫ` 覆盖；若驱动腿骨，MMD 会用 IK 结果覆盖旋转，采到的就不是曲线形状了。\n本动作: 无相机段、无 IK 段、无形态段（只有骨键），全程不依赖 IK 开关。\n成功判据（产物核对）: oracle.jsonl 行数 = 31 x 6 = 186；provenance.samples = 186；provenance.frames = {start:0, end:30}；export_fps = 30；matrix_layout 记着「已转置：平移 3/7/11」；model.sha256 = 8d9bb787ab67fc7c0654169ae0d8c34ec1492c58689e47172613b7d60785cc9d；motion.sha256 = ff9d72d4c91324790cf72afd3bf802079323f97ba15853e7b14aeca94eef0334。本份**不采顶点**（vertices = none）。详见本目录 README.md。",
+  "written_at": "2026-09-29T16:04:53Z",
+  "samples": 186
+}

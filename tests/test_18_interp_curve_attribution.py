@@ -176,8 +176,11 @@ class CurveAttributionTest(unittest.TestCase):
 # 产生；第三方模型派生的采集依 ADR-0005 不可入库）。
 #   ★ 今天谁判：**没有了** ★ —— 本文件上面那条自造判据（自造 2 键 VMD + 解析解）只判
 #   "我们按我们的规则算"，对左键/右键**都能变绿**（见 CurveAttributionTest 的注释）。
-#   替代物 = 新造 2 键稀疏非默认曲线样机 + 一次人工 MMD 采集（按票 28 配方入库，见 t47 §5(ii)-④），
-#   那是后续单独的票。
+#   ★ 票 58 已把替代物入库并立起判据 ★：新造 2 键稀疏非默认曲线样机 assets/fixtures/two-key-attribution.vmd
+#   + 一次人工 MMD 采集（.dsh/ground/collect/t11-two-key-attribution ⇒ assets/oracle/t11-two-key-attribution/）。
+#   真证据在 tests/test_58_real_mmd_attribution.py：入库的 MMD 逐帧矩阵在**帧 1..29** 上支持右端点归属
+#   （最大测地角 0.033669°），把两块互换（左键归属）后最大 72.606204° —— 那才是「归属 == 真 MMD」的判据；
+#   本文件上面的自造判据只判「我们按我们的规则算」，**不能**单独判定归属方向。
 
 
 
