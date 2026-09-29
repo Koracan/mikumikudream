@@ -954,16 +954,22 @@ class IkModelParameterTest(unittest.TestCase):
         self.assertLess(self.residual["loop1_biglimit"], self.residual["loop1"])
 
 
-# ---------------------------------------------------------------- 票 44：单向盒外的符号镜像
+# ---------------------------------------------------------------- 票 44/45：单向盒外的折回规则
 
 # 链的形状（leg_ik_model 的静置原点是**绝对**坐标）：髋 (0,0.75,0) → 膝 (0,0.42,0) → 踝 (0,0.08,0)，
 # 即「膝→踝」方向是 −Y（腿朝下）；膝（k=0）带**单向**盒 X ∈ [-180°, -0.5°]（只有负角可行），髋（k=1）自由。
 # 目标取在膝的静置点 + 0.6·(0, −cos30°, −sin30°)（YZ 平面内）⇒
 #   cross(膝→踝, 膝→目标) = cross((0,−1,0), (0,−cos30°,−sin30°)) = +X 且夹角 = 30°
-# ⇒ 第 0 步申请的正是「绕铰链轴 **+30°**」；+30° 落在单向盒**外**那一半，而 −30° 落在盒内
-# ⇒ 候选规则（票 44 / ADR-0011 补记 5）应当取相反数 −30°，而不是夹到盒面 −0.4985°。
+# ⇒ 第 0 步申请的正是「绕铰链轴 **+30°**」，它落在单向盒**外**那一半。
+# 折回规则（票 45 / ADR-0011 补记 6）：**关于被越过的那条盒面反射** value = 2·face − value
+#   ⇒ 上界 face = −0.0087 rad 时：膝角 = −(30.0 + 2×0.498473°) = **−30.9969466°**（票 44 的"关于 0 取反"
+#     会读到 −30.0°、夹到盒面会读到 −0.4985° —— 两者都不是 MMD 的停点：折回偏移是由 MMD 停点反解出来的）。
 REQUEST_ANGLE_DEG = 30.0
 ONE_SIDED_KNEE_BOX = (-math.pi, -0.0087)     # 与 leg_ik_model("base", …) 同一个单向盒
+# 折回偏移 = 2×|被越过的那条盒面|（本用例里那条面是上界 −0.0087 rad）
+FOLD_OFFSET_DEG = 2.0 * math.degrees(-ONE_SIDED_KNEE_BOX[1])
+# 第二条盒面：用来钉住"折回是**关于面**的"，不是"−请求角 + 常量"（上界 −10° ⇒ 折回 +30° 应得 −50°）
+WIDE_FACE_KNEE_BOX_UPPER_DEG = 10.0
 
 
 def one_sided_goal_motion(path="t44_one_sided_box.vmd"):
@@ -977,20 +983,26 @@ def one_sided_goal_motion(path="t44_one_sided_box.vmd"):
 
 
 class IkOneSidedBoxMirrorTest(unittest.TestCase):
-    """票 44 / ADR-0011 补记 5：申请角落在**单向盒外那一半**时取相反数（镜像进盒），不夹到盒面。
+    """票 44/45 / ADR-0011 补记 5+6：申请角落在**单向盒外那一半**时**关于被越过的那条盒面反射**
+    （value = 2·face − value，反射后仍越界才夹取）—— 票 44 的"关于 0 取反"、以及更早的"夹到盒面"都不是 MMD 的停点。
 
-    ★ 反证 ★：把 src/eval/skeleton_evaluator.cpp 的镜像改回三句纯 clampf ⇒
-    下面的 angle["one_sided"] 读到**盒面 −0.4985°** 而不是 −30.0° ⇒ 必红（原始输出见票面）。
+    ★ 反证（两条，都必须红）★
+      1. 把折回改回三句纯 clampf ⇒ angle["one_sided"] 读到**盒面 −0.4985°** ⇒ 红；
+      2. 把折回改回票 44 的"关于 0 取反"（−value）⇒ angle["one_sided"] 读到 **−30.0°**（差 0.9969° ≫ delta 0.01）
+         且 angle["wide_face"] 读到 **−30.0°** 而不是 −50.0° ⇒ 红。
     """
 
     @classmethod
     def setUpClass(cls):
         cls.motion = one_sided_goal_motion()
         cls.models = {
-            # 单向盒：申请 +30° 在盒外、相反数在盒内 ⇒ 这一格测「镜像」
-            "one_sided": leg_ik_model("t44_one_sided", ONE_SIDED_KNEE_BOX[0], ONE_SIDED_KNEE_BOX[1], 1, 2.0),
+            # 单向盒：申请 +30° 在盒外、盒面在上界 ⇒ 这一格测「折回偏移 = 2×盒面」
+            "one_sided": leg_ik_model("t45_one_sided", ONE_SIDED_KNEE_BOX[0], ONE_SIDED_KNEE_BOX[1], 1, 2.0),
             # 同一个盒的镜像：申请 +30° 本来就在盒内 ⇒ 这一格是「申请角多大」的正控
             "mirrored_box": leg_ik_model("t44_mirrored_box", 0.0087, math.pi, 1, 2.0),
+            # 换一条盒面（上界 −10°）⇒ 折回 +30° 应得 2·(−10°) − 30° = −50°（"关于 0 取反"仍会给 −30°）
+            "wide_face": leg_ik_model("t45_wide_face", -math.pi,
+                                      -math.radians(WIDE_FACE_KNEE_BOX_UPPER_DEG), 1, 2.0),
         }
         cls.angle = {}
         cls.residual = {}
@@ -1007,14 +1019,27 @@ class IkOneSidedBoxMirrorTest(unittest.TestCase):
               % (self.angle["mirrored_box"], self.angle["one_sided"], self.residual["one_sided"]))
         self.assertAlmostEqual(self.angle["mirrored_box"], REQUEST_ANGLE_DEG, delta=0.01)
 
-    def test_a_request_on_the_outside_half_is_mirrored_not_clamped(self):
-        """申请 +30° 在单向盒 [-180°, -0.5°] 外那一半、−30° 在盒内 ⇒ 膝角必须是 −30.0°。"""
-        # 仍然受盒约束（在盒内）；夹到盒面会读到 −0.4985°（≈ −0.5°），离 −30° 差 29.5°
+    def test_a_request_on_the_outside_half_is_folded_not_clamped(self):
+        """申请 +30° 越过单向盒 [-180°, -0.498473°] 的上界 ⇒ 折回 = 2·(−0.498473°) − 30° = −30.9969466°。"""
+        # 仍然受盒约束（在盒内）；夹到盒面会读到 −0.498473°，离 −30.9969466° 差 30.5°
         self.assertLessEqual(self.angle["one_sided"], -1.0,
-                             "膝角 %.6f 度贴在盒面上 —— 申请角被夹取而不是镜像" % self.angle["one_sided"])
-        self.assertAlmostEqual(self.angle["one_sided"], -REQUEST_ANGLE_DEG, delta=0.01,
-                               msg="膝角应当是申请角的相反数 −%.1f 度（镜像进盒），实得 %.6f 度"
-                                   % (REQUEST_ANGLE_DEG, self.angle["one_sided"]))
+                             "膝角 %.6f 度贴在盒面上 —— 申请角被夹取而不是折回" % self.angle["one_sided"])
+        expected = -(REQUEST_ANGLE_DEG + FOLD_OFFSET_DEG)
+        self.assertAlmostEqual(self.angle["one_sided"], expected, delta=0.01,
+                               msg="膝角应当是 2·盒面 − 申请角 = %.6f 度（关于被越过的面折回），实得 %.6f 度"
+                                   % (expected, self.angle["one_sided"]))
+
+    def test_the_fold_is_about_the_face_not_a_constant_shift(self):
+        """换一条盒面（上界 −10°）：折回 +30° 必须是 −50.0°，而不是"−30° − 常量"或"−30°"。"""
+        expected = -(REQUEST_ANGLE_DEG + 2.0 * WIDE_FACE_KNEE_BOX_UPPER_DEG)
+        print("T45 fold: one-sided face %.6f deg -> knee %.6f deg (expect %.6f) | wide face -> knee %.6f deg (expect %.6f)"
+              % (-math.degrees(ONE_SIDED_KNEE_BOX[1]), self.angle["one_sided"],
+                 -(REQUEST_ANGLE_DEG + FOLD_OFFSET_DEG), self.angle["wide_face"], expected))
+        self.assertAlmostEqual(self.angle["wide_face"], expected, delta=0.01,
+                               msg="上界 −%.0f° 的盒上折回 +%.1f° 应当是 2·(−%.0f°) − %.1f° = %.1f°，实得 %.6f 度"
+                                   % (WIDE_FACE_KNEE_BOX_UPPER_DEG, REQUEST_ANGLE_DEG,
+                                      WIDE_FACE_KNEE_BOX_UPPER_DEG, REQUEST_ANGLE_DEG, expected,
+                                      self.angle["wide_face"]))
 
 
 # ---------------------------------------------------------------- 验收 4：变形层级
