@@ -35,6 +35,32 @@
   参照源不在时，**产品自身的判据必须仍然真跑**（入库的资产 / 库内合成输入 / 与规范对账，而不是与某个 oracle 对账）。
   反面样板就是票 44 那条：依赖 (b)+(c) 的**跟踪**用例只能 skip ⇒ P2/C1/C2 写进票面当验收证据，**不**写成跟踪用例。
 
+### 0.2 寻址顺序：**一处实现** `tools/dsh_root.py`（覆盖 > 主检出 > anchor > 祖先链）
+
+四类第三方资源（`.dsh/{tda,vendor,qt,ground}/**`）**只有一个**寻址实现：`tools/dsh_root.py` 的
+`candidates(sub)` / `dsh_root(sub)`。四个消费者**全部**改用它 —— `tests/ground_truth.py`（真值现场 + miku）、
+`tools/vendor_refs.py`（参考源）、`tools/verify_qt.py`（Qt 的候选表）、两个 GUI 用例（`test_13` / `test_28` 的 Qt 候选）：
+**规矩只此一处**，谁都不许再自己拼一遍祖先链（"同一件事有八份实现"那个坑，见 `tests/ground_truth.py` 开头第 2 条）。
+
+| # | 候选 | 形态 | 说明 |
+|---|---|---|---|
+| ① | **显式覆盖**（最高，且**权威**） | `$MMDM_TDA_MIKU`（文件）/ `$MMDM_TDA_DIR`（目录）/ `$MMDM_VENDOR_DIR` / `$MMDM_QT_ROOT` / `$MMDM_GROUND_DIR` | 指定了就**只看它**（顺序不变）：不在 = 环境坏了 ⇒ miku **红**、其他**响亮 skip**；**不**回落到任何自动候选 |
+| ② | ★ **`<主检出>` 的 `.dsh/`** ★（**第一自动候选**） | `<git-common-dir>/..` + `/.dsh/tda` \| `/.dsh/vendor` \| `/.dsh/qt/<版本>/<arch>` \| `/.dsh/ground` | `git rev-parse --git-common-dir` 的父目录。**相对路径**按 anchor 解析成绝对；`.git` 是文件（worktree 的常态）由 git 自己认；**没有 git / 不是仓库 ⇒ 这条候选不存在**（不抛异常）；只在 anchor 就是它那棵 git 树的顶层时才算 |
+| ③ | `<anchor>/.dsh/<子路径>` | anchor = 本测试树的仓库根 / 工作树根 | 单检出（没有 worktree）时它就是② —— 老规矩，保持 |
+| ④ | 祖先链 | 从 anchor 往上逐级找 `<p>/.dsh/<子路径>` | 级数上限不变：`dsh_root.ANCESTOR_LOOKUPS = 6` |
+
+★ **为什么主检出的排在 anchor 前面** ★：第三方资源**不能入库**，所以全机**只有主检出那一份**；
+而工作树可以在**仓库外**（历史里真发生过：`git worktree add --detach ../verify-t05`、
+`git worktree add .dsh/t05b-verify`），那时 anchor 与祖先链**碰不到**主检出 ⇒ 报告会以「寻址不到」的名义
+红 / skip，而真正的原因是「你还没下载这份资源」。② 先把主检出问一遍，这种假红 / 假 skip 就没有了。
+
+★ **覆盖仍高于自动候选** ★：② 只是**第一自动**候选，谁都压不过 ①（显式意图优先）——
+`$MMDM_VENDOR_DIR` 指错仍然当场红，绝不会静默改用②那一份。
+
+**测试缝（不必真建工作树）**：`tools/dsh_root.py` 的 `main_checkout()` / `git_main_checkout()` 是可传参的纯函数
+（`runner=` 注入 git 调用），另外认一个**仅供测试**的 `$MMDM_DSH_ROOT=<目录>`（只替换②那一步，
+不是资源覆盖、不参与红/skip 判定）。会失败的路径见 `tests/test_02_dsh_root.py`（主钉 + 反证：把②拿掉 ⇒ 主钉那几条全红）。
+
 ## 1. (c) 的两半：可入库 / 不可入库
 
 (c) 里的东西分两半，**判据是"派生素材能不能入库"**：
@@ -74,7 +100,7 @@
 | `tests/test_04_eval.py`（saba 交叉验证那 4 条） | **4 skip** + 1 条预存红（票 44 的 P1） | 4 条真跑、skip 0，只剩那 1 条预存红 | **响亮 skip** ✔ |
 | `tests/test_26_saba_harness_recipe.py` | 8 条：7 绿 + **1 skip** | 8 条全绿、skip 0 | **响亮 skip** ✔ |
 | `tests/test_out_of_tree_hutao_oracle.py` | **1 skip** | 真跑、skip 0 | **响亮 skip** ✔ |
-| `tests/test_13_gui_shell.py`（`.dsh/qt/**`，9 条） | **9 skip**（理由带 `<Qt>/bin` 三条候选 + `fetch_qt.bat` + `build.bat` + `test.bat`） | — | **响亮 skip** ✔ |
+| `tests/test_13_gui_shell.py`（`.dsh/qt/**`，9 条） | **9 skip**（理由带 `<Qt>/bin` 的候选（票 47 当时是 3 条；现在是 8 条：`$MMDM_QT_ROOT` > 主检出 > 树根 > 祖先链，见 §0.2） + `fetch_qt.bat` + `build.bat` + `test.bat`） | — | **响亮 skip** ✔ |
 | `tests/test_03_inspect.py` / `test_03_motion.py` | **红**（`AssertionError: 真值样本缺失: …\.dsh\ground\hutao\hutao.pmx`） | 18 + 23 条全绿、skip 0 | ★ 它们读的是 **(c)** ⇒ 另案（见下） ★ |
 
 **结论 1**：缺 (b) 的**工具链 / 参照源** ⇒ **响亮 skip** —— 与 §0.1 第二条一致，**不是违规**。13 条（vendor）+ 9 条（Qt）
@@ -112,4 +138,4 @@
 
 一条命令取回前四份（**取回时就逐份核 pin**）：`cmd //c "tools\fetch_vendor_refs.bat"`；
 单独取一份：`<python> tools/verify_<name>_vendor.py --fetch`。
-`<vendor 根>` = `$MMDM_VENDOR_DIR` > `<anchor>/.dsh/vendor` > 祖先链上的 `.dsh/vendor`（唯一实现：`tools/vendor_refs.py`）。
+`<vendor 根>` = `$MMDM_VENDOR_DIR` > ★ `<主检出>/.dsh/vendor`（第一自动候选）★ > `<anchor>/.dsh/vendor` > 祖先链上的 `.dsh/vendor`（唯一实现：`tools/dsh_root.py`，见 §0.2）。

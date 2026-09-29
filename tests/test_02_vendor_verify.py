@@ -85,6 +85,17 @@ def require_or_skip(test, ref):
         raise  # pragma: no cover - skipTest 已经抛了
 
 
+def copy_shared_modules(tree):
+    """把被改脚本 import 的**兄弟模块**一起拷进临时树。
+
+    这两条反证把 @tools/<verify_*_vendor.py>@ 拷到临时树里改一个 pin；脚本的 import 链是
+    @verify_*_vendor.py -> vendor_refs.py -> dsh_root.py@（@@.dsh/@@ 寻址的**唯一**实现）—— 缺哪一个，
+    死因都是 ImportError 而不是 pin（那条反证就变成空转）。
+    """
+    for name in ("vendor_refs.py", "dsh_root.py"):
+        shutil.copyfile(os.path.join(TOOLS, name), os.path.join(tree, name))
+
+
 class VendorScriptsAreInvokedTest(unittest.TestCase):
     """★ 主控 ★ 三个脚本在参考源在盘上时**真跑**：rc=0 + 摘要行。"""
 
@@ -165,8 +176,8 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         tree = os.path.join(TMP, "mutated-nanoem")
         shutil.rmtree(tree, ignore_errors=True)
         os.makedirs(tree)
-        # 脚本 import vendor_refs，副本旁边也得有一份（否则死因是 ImportError，不是 pin）。
-        shutil.copyfile(os.path.join(TOOLS, "vendor_refs.py"), os.path.join(tree, "vendor_refs.py"))
+        # 脚本 import 的兄弟模块（vendor_refs -> dsh_root）副本旁边也得有（否则死因是 ImportError，不是 pin）。
+        copy_shared_modules(tree)
         text = read(os.path.join(TOOLS, NANOEM))
         mutated = re.sub(r'NANOEM_SHA = "([0-9a-f]{40})"',
                          lambda m: 'NANOEM_SHA = "%s"' % ("0" * 39 + ("1" if m.group(1)[-1] != "1" else "2")),
@@ -188,7 +199,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         tree = os.path.join(TMP, "mutated-bullet")
         shutil.rmtree(tree, ignore_errors=True)
         os.makedirs(tree)
-        shutil.copyfile(os.path.join(TOOLS, "vendor_refs.py"), os.path.join(tree, "vendor_refs.py"))
+        copy_shared_modules(tree)
         text = read(os.path.join(TOOLS, BULLET))
         mutated = re.sub(r'TGZ_SHA256 = "([0-9a-f]{64})"',
                          lambda m: 'TGZ_SHA256 = "%s"' % ("f" * 63 + ("0" if m.group(1)[-1] != "0" else "1")),

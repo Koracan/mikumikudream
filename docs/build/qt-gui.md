@@ -236,7 +236,8 @@ build\mmdm_gui.exe --version                 rem 编译期 / 运行期 Qt 版本
   还可能有另一份 Qt（票 12 实测是 6.8.1），遮蔽了钉死的那份就是**假红**。
 * 找不到 `build\mmdm_gui.exe` 时**skip**（干净克隆 / 没装 Qt 的机器上它本来就不该在），理由里列出：
   缺哪个具体文件、**按顺序的全部候选路径**（`$MMDM_GUI_EXE` → `<树根>\build\mmdm_gui.exe`；
-  `$MMDM_QT_ROOT` → `<树根>\.dsh\qt\6.11.2\msvc2022_64` → `<主检出>\.dsh\qt\6.11.2\msvc2022_64`）、
+  `$MMDM_QT_ROOT` → ★ `<主检出>\.dsh\qt\6.11.2\msvc2022_64`（**第一自动候选**：工作树可以在仓库外，
+  而 Qt 全机只有主检出那一份）★ → `<树根>\.dsh\qt\6.11.2\msvc2022_64` → 祖先链上的 `.dsh\qt\...`）、
   以及取回命令（`cmd //c "tools\fetch_qt.bat"` + 带 `MMDM_QT_ROOT` 重建）。
   **显式指定了 `$MMDM_GUI_EXE` / `$MMDM_QT_ROOT` 却指空 ⇒ 红**（路径写错必须当场看得见，不许退化成 skip）。
 * 本机跑法（工作树在 `.dsh\wt\<id>` 下，Qt 装在**主检出**的 `.dsh\qt`；指绝对路径最省事）：
@@ -362,8 +363,8 @@ platform= fontdir=`。测试钉的是**schema**（`requested=` / `scaled=` / `fo
 ### 12.4 `tools\gui_screenshot.bat`
 
 默认产物 `%MMDM_SCREENSHOT_OUT%`（= `<repo>\build\screenshots\mmdm_gui.png`；`build\` 已 gitignore，
-**别往仓库根落 PNG**）。Qt 按 `$MMDM_QT_ROOT` → `<树>\.dsh\qt\<版本>\<arch>` →
-`<主检出>\.dsh\qt\...` 找，找到就把它的 `bin` 前置到 `PATH`（本机 PATH 上另一份 Qt 会遮蔽）。
+**别往仓库根落 PNG**）。Qt 按 `$MMDM_QT_ROOT` → ★ `<主检出>\.dsh\qt\<版本>\<arch>`（第一自动候选）★ →
+`<树>\.dsh\qt\<版本>\<arch>` → 祖先链找，找到就把它的 `bin` 前置到 `PATH`（本机 PATH 上另一份 Qt 会遮蔽）。
 
 退出码：`0` 好；`1` 缺 `mmdm_gui.exe`；`2` 建不出产物目录；`3` 找不到 Qt（列出全部候选）；
 `4` `$MMDM_QT_ROOT` 显式给了却没有 `bin\`；**否则原样是 `mmdm_gui.exe` 的码**

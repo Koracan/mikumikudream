@@ -19,7 +19,8 @@
 跳过与红的分界（docs/agents/test-disciplines.md §2）：
   * build/mmdm_gui.exe 不在（干净克隆 / 没装 Qt）⇒ **skip**：理由里给出缺哪个具体文件、
     **按顺序的全部候选路径**（$MMDM_GUI_EXE → <树根>/build/mmdm_gui.exe；$MMDM_QT_ROOT →
-    <树根>/.dsh/qt/<版本>/<arch> → <主检出>/.dsh/qt/...）、以及取回/重建命令；
+    **<主检出>/.dsh/qt/<版本>/<arch>**（第一自动候选：工作树可能在仓库外）
+    → <树根>/.dsh/qt/... → 祖先链上的 .dsh/qt/...）、以及取回/重建命令；
   * **显式指定**了 $MMDM_GUI_EXE / $MMDM_QT_ROOT 却指空 ⇒ **红**（路径写错必须当场看得见）；
   * 本机默认位置在 ⇒ **真的跑**（基线：skip 0 条）。
 
@@ -35,10 +36,15 @@ import os
 import re
 import struct
 import subprocess
+import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+import dsh_root  # noqa: E402 —— `.dsh/` 寻址的唯一实现
 
 EXE_ENV = "MMDM_GUI_EXE"
 QT_ENV = "MMDM_QT_ROOT"
@@ -74,21 +80,9 @@ KEY_WIDGETS = re.compile(r"key widgets=(\d+)/(\d+)")
 
 
 # ---------------------------------------------------------------- 环境定位（skip vs 红）
-def _git_common_root():
-    """git worktree 时「主检出」的根（.dsh 与各工作树共享）。返回 (root 或 None, 为什么拿不到)。"""
-    try:
-        proc = subprocess.run(["git", "rev-parse", "--path-format=absolute", "--git-common-dir"],
-                              cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
-                              errors="replace", timeout=60)
-    except (OSError, subprocess.SubprocessError) as exc:
-        return None, "跑不动 git（%s）" % exc
-    if proc.returncode != 0:
-        first = ((proc.stderr or proc.stdout or "").strip().splitlines() or [""])[0]
-        return None, "git rev-parse --git-common-dir rc=%d（%s）" % (proc.returncode, first)
-    common = os.path.normpath((proc.stdout or "").strip())
-    if not common or os.path.basename(common).lower() != ".git":
-        return None, "git 给的 --git-common-dir 不是 <主检出>/.git（%r）" % (proc.stdout or "")
-    return os.path.dirname(common), None
+def qt_sub():
+    """钉死的 Qt 在 `.dsh/` 下的子路径（与 `tools/verify_qt.py` 的 `QT_SUB` 同一个）。"""
+    return ("qt", QT_VERSION, QT_ARCH)
 
 
 def exe_candidates():
@@ -103,22 +97,20 @@ def exe_candidates():
 
 
 def qt_candidates():
-    """钉死的 Qt 安装根的候选（按查找顺序）。"""
-    candidates = []
+    """钉死的 Qt 安装根的候选（按查找顺序）：`(路径, 说明, 是不是显式指定)`。
+
+    ★ 顺序由 `tools/dsh_root.py` 给（**唯一实现**）：`$MMDM_QT_ROOT`（显式覆盖，**最高**，不回落）>
+    **`<主检出>/.dsh/qt/</版本>/<arch>`**（**第一自动候选**：工作树可能在**仓库外**）>
+    `<树根>/.dsh/qt/...` > 祖先链。
+    """
     explicit = os.environ.get(QT_ENV)
-    if explicit:
-        candidates.append((explicit, "$%s（显式指定）" % QT_ENV, True))
-    candidates.append((os.path.join(ROOT, ".dsh", "qt", QT_VERSION, QT_ARCH),
-                       "<树根>/.dsh/qt/%s/%s（docs/build/qt-gui.md §1 的安装位置）"
-                       % (QT_VERSION, QT_ARCH), False))
-    main_root, why = _git_common_root()
-    if main_root:
-        candidates.append((os.path.join(main_root, ".dsh", "qt", QT_VERSION, QT_ARCH),
-                           "<主检出>/.dsh/qt/%s/%s（git worktree 与主检出共享 .dsh）"
-                           % (QT_VERSION, QT_ARCH), False))
-    else:
+    candidates = []
+    for label, path in dsh_root.candidates(qt_sub(), anchor=ROOT):
+        candidates.append((path, label, bool(explicit) and os.path.abspath(explicit) == path))
+    if dsh_root.main_checkout(ROOT)[0] is None:
+        # 拿不到就**不猜**，但消息里必须看得见为什么（候选表不许少一条而不说明）。
         candidates.append((None, "<主检出>/.dsh/qt/%s/%s（拿不到：%s）"
-                           % (QT_VERSION, QT_ARCH, why), False))
+                           % (QT_VERSION, QT_ARCH, dsh_root.main_checkout(ROOT)[1]), False))
     return candidates
 
 

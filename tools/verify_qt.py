@@ -29,6 +29,14 @@
 stamp 把**安装当时的事实**（版本、arch、archives、aqtinstall 的 commit 与版本、每个必需文件的 sha256）
 钉在安装目录里，本脚本再用 pin 去否它。
 
+## Qt 在哪（`<...>/.dsh/qt/6.11.2/msvc2022_64`）：寻址的唯一实现在 `tools/dsh_root.py`
+
+候选顺序（与其余三个定位器**同一份**）：① `$MMDM_QT_ROOT`（显式覆盖，**最高**）
+② ★ `<main>/.dsh/qt/<版本>/<arch>`（`<git-common-dir>/..`；**第一自动候选** —— 工作树可能在仓库外）★
+③ `<anchor>/.dsh/qt/<版本>/<arch>` ④ 祖先链。`qt_candidates()` / `qt_root_auto()` 给出它们，
+但 **本脚本自己只吃显式指定**（`--root` / `$MMDM_QT_ROOT`）：路径写错必须当场看得见，
+不许静默换一个 Qt（没给就 rc=3，并把全部候选打出来）。
+
 用法（PATH 上的 python 是坏的 mise shim，请用真解释器；构建时由 CMake 自动调用）：
 
   <python> tools/verify_qt.py --root <Qt 安装根>              # 校验；rc=0 通过 / rc=2 红
@@ -45,6 +53,12 @@ import os
 import re
 import shutil
 import sys
+
+# `.dsh/` 下“哪一份资源在哪”的规矩**只有一份**：`tools/dsh_root.py`（与其余三个定位器同一份）。
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+import dsh_root  # noqa: E402 —— `.dsh/` 寻址的唯一实现
 
 # ============================ 钉死值（改这里就是改「接受什么」） ============================
 
@@ -104,6 +118,47 @@ REPO_LICENSE_FILES = {
 MAX_SHA_ECHO = 12  # 打印 sha256 时留前 12 位，够人对账又不刷屏
 
 _PACKAGE_VERSION_RE = re.compile(r'set\(\s*PACKAGE_VERSION\s+"([^"]+)"\s*\)')
+
+
+# ============================ `.dsh/qt/...` 的寻址（唯一实现：`tools/dsh_root.py`） ============================
+
+#: 钉死的 Qt 在 `.dsh/` 下的子路径：`<...>/.dsh/qt/6.11.2/msvc2022_64`。
+QT_SUB = ("qt", QT_VERSION, QT_DIR_NAME)
+#: 本仓库的根（与其余定位器同一个 anchor）：不认实机绝对路径。
+REPO_ROOT = os.path.dirname(_HERE)
+
+
+def qt_candidates(anchor=None):
+    """钉死的 Qt 安装根的候选（按查找顺序）。**唯一实现**：`tools/dsh_root.py`：
+
+      ① `$MMDM_QT_ROOT`（显式覆盖，**最高**；指定了就是**权威**，不回落到自动候选）
+      ② ★ `<main>/.dsh/qt/<版本>/<arch>`（`<git-common-dir>/..`；**第一自动候选**）★
+      ③ `<anchor>/.dsh/qt/<版本>/<arch>`（anchor 默认 = 本文件所在仓库的根）
+      ④ 祖先链上的 `<p>/.dsh/qt/<版本>/<arch>`（最多 `dsh_root.ANCESTOR_LOOKUPS` 级）
+
+    ★ **为什么主检出的排在 anchor 前面** ★：工作树可能在**仓库外**
+    （`git worktree add --detach ../verify-t05`），那时 anchor 与祖先链都碰不到主检出 ⇒
+    “寻址不到”会伪装成“Qt 没装”。Qt 全机只有主检出那一份。
+    """
+    return dsh_root.candidates(QT_SUB, anchor=anchor or REPO_ROOT)
+
+
+def qt_root_auto(anchor=None):
+    """自动候选里第一个存在的 Qt 安装根：`(路径 或 None, 为什么的一句话)`。
+
+    **不读** `$MMDM_QT_ROOT`：本函数只回答“**自动**候选里有没有”。
+    构建那条路**只吃显式指定**（`--root` / `$MMDM_QT_ROOT`）——
+    不许静默换一个 Qt，路径写错必须当场看得见。所以本函数只服务两件事：
+    诊断消息（“其实就在这里”）与 GUI 那边的候选表。
+    存在性口径与 GUI 一致：`<根>/bin` 是目录。
+    """
+    anchor = os.path.abspath(anchor or REPO_ROOT)
+    def has_bin(path):
+        return os.path.isdir(os.path.join(path, "bin"))
+    for label, path in qt_candidates(anchor):
+        if has_bin(path):
+            return path, label
+    return None, ""
 
 
 # ==================================== 工具 ====================================
@@ -460,7 +515,20 @@ def main(argv):
         return self_test(base)
 
     if not args.root:
-        print("[FAIL] 没给 Qt 安装根目录：--root 或 MMDM_QT_ROOT 二选一", file=sys.stderr)
+        # 没给就是 rc=3（**不**自动采用自动候选：路径写错必须当场看得见），
+        # 但把全部候选打出来 —— 人看一眼就知道该 --root 指哪一个。
+        print("[FAIL] 没给 Qt 安装根目录：--root 或 MMDM_QT_ROOT 二选一"
+              "（本脚本**不**自动采用下面那些候选：构建只吃显式指定，"
+              "路径写错必须当场看得见）", file=sys.stderr)
+        auto, label = qt_root_auto()
+        if auto:
+            print("[INFO] 自动候选里找到了一个：%s（%s）—— 请 --root 指它"
+                  % (_norm(auto), label), file=sys.stderr)
+        print("[INFO] Qt 的候选（按查找顺序）：%s%s"
+              % (dsh_root.render(qt_candidates()), dsh_root.main_note(dsh_root.main_checkout()[1])),
+              file=sys.stderr)
+        print("[INFO] 怎么装：cmd //c \"tools\\fetch_qt.bat\"，然后把 MMDM_QT_ROOT 指到那个根。",
+              file=sys.stderr)
         return 3
 
     if args.write_stamp:
