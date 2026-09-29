@@ -2182,7 +2182,7 @@ ik_takeover 的交互入口、判据与自检算子）在 `docs/build/fk-ik-edit
 |---|---|---|
 | `format` | `mmdm.project/1` | 写盘的版本；读入时**比本程序新就拒绝**（点名两个版本号），老版本也拒绝 |
 | `scene.models[0].reference` | 模型资产的**相对路径**（基 = 工程文件所在目录；写出去一律 `/` 分隔） | 文件；解析成绝对路径只在会话内部 |
-| `scene.models[0].motion_source` | 那份动作**当初**是从哪个 VMD 读来的（相对路径） | 纯诊断引用（**不是**动作的来源 —— 见下） |
+| `scene.models[0].motion_source` | 那份动作**当初**是从哪个 VMD 读来的（相对路径） | ★ **诊断引用**：**不是**动作的来源（动作内嵌在上面那一格）。它指向的文件**不在也不影响装载** —— 只在会话里留一句点名的罚单（`carrier.unchecked_reason`），免得读的人把"文件不在"读成"工程不完整" ★ |
 | `scene.models[0].transform` | 实例变换（平移 + 四元数） | 文件 |
 | `scene.models[0].motion` | ★ **动作本身**（骨轨/形态轨/IK 轨/相机键，逐键含 `file_record` / `raw_name_field` / `raw_interpolation`）★ | 文件（硬要求 1） |
 | `scene.objects` | 场景对象（空/`.vmd` 参照；今天是空数组） | 文件 |
@@ -2267,6 +2267,14 @@ dump 里**判据只许读** `live_end_frame` / `live_max_frame`（活值）；`e
    在读入侧校验，**内容语义**不校验 —— 这正是"不透明 blob"的意思。
 5. **只装 1 个模型**：`models.size() != 1` 拒绝（多模型是后面票的事，今天不假装支持）。
 6. **不存的东西**：`max_frame`（派生量）、撤销栈（票 17：栈不跨会话、不进文件）。
+7. **`motion_source` 只是诊断引用**：指向的文件不在时**装载照常**（动作内嵌），但会在会话里留一句
+   **点名**的罚单（dump 里那一格是 `carrier.unchecked_reason`）。★ 不止这一条路：**三条"没有结论"的路**
+   都点名 —— ① 工程文件里的引用读不到；② 工程文件没记引用；③ 会话根本没有动作文件（`--model` 单跑）；
+   另有防御分支 ④ `--motion` 那条路的源字节读不到。**"没有结论"与"通过了"是两件事，不许长得一样**
+   （票 36 的主题）—— `checked=false` 这个孤零零的假，后面必须跟着一句为什么。★
+8. **图 blob 的自洽字段被判据看着**：`bytes`（长度）与 `sha256`（内容）改坏任意一个 ⇒ 读入**点名拒绝**
+   （`ik_graph.bytes=… 与 blob 的实际长度 … 不符 / ik_graph.sha256=… 与 blob 的实际 sha256=… 不符：
+   这份文件自相矛盾`）。自洽字段只写在文件里、没有判据看着，就等于一个"承诺得比它判的多"的字段。
 7. **没证到**：真窗口上的存/读（判据全在 `--timeline-dump` 那条数据路径上，与票 18/40 同一条口径）；
    版本迁移（新/老版本都拒绝，不做迁移）；写盘的**原子性**（本票只保证"文件内容是正确的"，
    不保证"崩溃时不会留下半个文件"—— 那是后面票的事）。
@@ -2293,6 +2301,9 @@ dump 里**判据只许读** `live_end_frame` / `live_max_frame`（活值）；`e
 | 图 blob 逐字节往返（硬要求 4） | 独立生产者 `ik_graph_from_model` 建图，比三份字节 | 667 字节、`dc2fedfd...`：派生图 == 会话交出来的图 == blob 里的字节；`bytes`/`sha256` 与 Python 算的一致；带图的文件存→读→再存也逐字节相同 |
 | 换错模型点名拒绝（票 40 的对账） | 换个 PMX 的引用（图不动） | rc=1，点名"约束图与模型对不上（图是 6 根骨建的，这个模型 5 根）"；正控（不改引用）rc=0、1 条约束 |
 | 内容坏掉在**用**的时候才拒 | 把 blob 换成一段不是图本的文本、并**自洽地**改 `bytes`/`sha256` | rc=1（读入侧不解析内容 ⇒ 拒绝发生在装载那一刻） |
+| ★ 自洽字段被判据看着（票 20 跟进）★ | 只改 `ik_graph.sha256` / 只改 `ik_graph.bytes`，另一处不动 ⇒ 必须点名拒绝 | 两处都 rc=1，点名里有 `ik_graph.sha256`/`ik_graph.bytes` 与"自相矛盾"；正控（不改）rc=0 |
+| ★ `motion_source` 不在时**点名**（票 20 跟进）★ | 把引用指到一个不存在的文件 ⇒ 装载照常 + `carrier.unchecked_reason` 与日志都点名 | rc=0；`checked=false`、reason 里有引用名/文件名/"诊断"/"没有结论"；产品仍与源文件逐字节相同；正控（引用存在）`checked=true`、reason 空 |
+| ★ 三条"没有结论"的路都点名（票 20 跟进）★ | ① 引用读不到（上一条）② 工程文件没记引用 ③ `--model` 单跑 ⇒ 每条 `checked=false` **且** `unchecked_reason` 非空点名 | `test_no_conclusion_is_always_named`：三条全中；正控（引用在）`checked=true`、reason 空串 |
 | save 不是可撤销动作（票 17） | 存盘那一刻 before/after 四段 + 另一跑（不存盘）的栈顶 | depth 1→1、cursor 1→1、栈顶 1198 字节 sha256 `5b429608...` 不变；两次跑的栈顶相同；文件里没有 `shrink-last-frame-keys` 也没有 undo 那一层 |
 | load = 新会话（空栈） | 同一个进程形状的正控（一次编辑 ⇒ depth=1） | 从工程文件装载 ⇒ depth/cursor/record_calls/栈顶字节全 0、栈顶 sha256 空串 |
 | 工程文件不进导出面（ADR-0010） | Python 比源资产 sha256 + 两次交付产物的 sha256 | 源 PMX/VMD 逐位不变；**删掉工程文件**前后 `motion_set_key` 的产物 sha256 相同、rc=0 |
@@ -2312,13 +2323,21 @@ dump 里**判据只许读** `live_end_frame` / `live_max_frame`（活值）；`e
 | **C4 装载时无视文件里的图 blob**：`have_graph = false` | `ProjectGraphTest`（换错模型那条：图根本没进会话 ⇒ 该拒的没拒） |
 | **C5 未知成员不写出去**：`add_unknowns` 开头 `return` | `test_unknown_members_at_every_level_survive`（+ 根那一条的逐字节比较） |
 | **C6 不检查 format 版本**：`version > kProjectFormatVersion` → `false` | `test_a_newer_format_is_refused_with_the_version_named`（新版本被读进来了） |
+| ★ **C7 不检查 blob 的自洽字段**：`if (digest != actual)` → `if (false)`（bytes 那一处同）★ | `test_a_self_inconsistent_blob_is_refused_by_name`（改坏的 sha256 被读进来了） |
+| ★ **C8 不点名"没有结论"**：把三条路的 `unchecked_reason` 全清空（静默跳过）★ | `test_a_missing_motion_source_is_named_not_silent` **与** `test_no_conclusion_is_always_named`（罚单是空的）—— 只红这两条，别的 19 条不动 |
 
 **运行时注入**（不重建）：`$MMDM_TIMELINE_SHRINK_LAST_FRAME=1` 走**唯一写回缝**做一次真实编辑
 （删掉末帧 518 上的 2 条骨键，源 2028 → 2026 条）；判据里的正控就是"同一次编辑在另一跑里栈顶相同"
 （`5b429608...`）—— 少了它，"存盘没动栈"这句话是空的。
 ### 24.9 命令行入口（披露）
 
-Python 驱动的判据需要一条命令行通路，所以在 `src/gui/timeline_cli.cpp` 上做了**加法**
+Python 驱动的判据需要一条命令行通路（**判据通路**），所以在 `src/gui/timeline_cli.cpp` 上做了**加法**
 （新旗标 `--project-save` / `--project-load` / `--project-write-motion` / `--project-write-graph`；
 `--project-load` 与"会话数据"那一组旗标互斥、rc=2 点名）。这条改动**超出票面列的"新文件"边界**，
 如实登记：没有它，票面那几条逐字节判据就只能靠实现自述。
+
+**tech lead 裁决（2026-09-29）：批准，形如"这是判据通路"** —— 边界本意是"不许改既有行为"，
+不是"任何既有文件一个字节都不能碰"；加法形态（+104，未改既有语义）成立，既有 CLI 口径不变的证据
+就是全量（含既有 GUI/CLI 用例）全绿。同一轮裁决还要求两件事（都已落地并带反证）：
+① 图 blob 的 `bytes`/`sha256` 自洽字段**必须有判据看着**（§24.6 第 8 条、C7）；
+② `motion_source` 是诊断引用、**文件不在时要点名**（§24.6 第 7 条、C8）。

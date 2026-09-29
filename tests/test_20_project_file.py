@@ -552,6 +552,79 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertNotEqual(data2["undo_top_sha256"], "")
 
 
+    def test_a_missing_motion_source_is_named_not_silent(self):
+        """motion_source 是**诊断引用**：引用的文件不在 ⇒ 装载照常（动作内嵌），但必须**点名**。
+
+        两个见证：① dump 的 carrier.unchecked_reason（Python 自己读 JSON）；② 日志里那一行点名。
+        会失败的路：静默跳过（reason 空）⇒ 这里红 —— 「没有结论」不许长得像「通过了」。
+        正控：引用存在时 checked=true 且罚单为空（说明上面那几条不是「这台机器永远没有结论」）。
+        """
+        # ★ 这里必须**改文本**而不是 json.dump 回去 ★：Python 的 json 会把 -0 读成 int 0
+        #   （见 load_project 的注释）⇒ json.dump 出去的动作会丢掉 -0 的符号，产品就不再逐字节
+        #   等于源文件 —— 那条断言会红在**补丁**上，而不是红在被判定的那件事上。
+        source = project_text(self.basic)
+        reference = load_project(self.basic)["scene"]["models"][0]["motion_source"]
+        needle = '"motion_source": "' + reference + '"'
+        self.assertIn(needle, source, "工程文件里没有 motion_source 那一格（格式变了？）")
+        patched = work("missing-source.project.json")
+        with open(patched, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(source.replace(needle, '"motion_source": "../../ground/t20-does-not-exist.vmd"', 1))
+        exported = work("missing-source-product.vmd")
+        proc, data, _ = gui_dump("missing-source", "--project-load", patched, "--timeline-scrub", "0",
+                                 "--project-write-motion", exported)
+        self.assertEqual(proc.returncode, 0,
+                         "引用的源文件不在就把工程文件也读不了了（它只是诊断引用）：\n%s" % text_of(proc))
+        carrier = data["carrier"]
+        self.assertFalse(carrier["checked"], "源文件不在却说自检跑过了：%r" % (carrier,))
+        reason = carrier["unchecked_reason"]
+        self.assertIn("motion_source", reason, "没有点名是哪个引用没有结论：%r" % (reason,))
+        self.assertIn("t20-does-not-exist.vmd", reason, "没有点名那个找不到的文件：%r" % (reason,))
+        self.assertIn("诊断", reason, "没有说清它只是诊断引用（不影响装载）：%r" % (reason,))
+        self.assertIn("没有结论", reason, "%r" % (reason,))
+        log_text = "\n".join(data["log"])
+        self.assertIn("t20-does-not-exist.vmd", log_text, "日志里没有点名那个找不到的引用：\n%s" % log_text)
+        # 不影响装载：内嵌的动作照样能编出来（逐字节 == 源文件，因为这份动作没编辑过）
+        self.assertEqual(sha256_of(exported), sha256_of(self.tok),
+                         "少了一个**诊断引用**竟然影响了产品字节：\n%s" % text_of(proc))
+        # 正控：引用存在时没有这张罚单
+        proc2, data2, _ = gui_dump("source-control", "--project-load", self.basic, "--timeline-scrub", "0")
+        self.assertEqual(proc2.returncode, 0, text_of(proc2))
+        self.assertTrue(data2["carrier"]["checked"], "%r" % (data2["carrier"],))
+        self.assertEqual(data2["carrier"]["unchecked_reason"], "", "%r" % (data2["carrier"],))
+
+
+    def test_no_conclusion_is_always_named(self):
+        """「没有结论」与「通过了」不许长得一样：三条**没有结论**的路都必须**点名**。
+
+        ① 引用的源文件读不到（见上一条用例）；② 工程文件没记引用；③ 会话根本没有动作文件（--model 单跑）。
+        三条都必须 checked=false **且** carrier.unchecked_reason 非空（点名是谁没有结论）。
+        会失败的路：任何一条静默跳过（reason 空）⇒ 这里红。
+        正控：引用的文件在 ⇒ checked=true 且那一格是空串（说明上面三条不是"这台机器永远没有结论"）。
+        """
+        # ③ --model 单跑（没有动作文件）
+        proc, data, _ = gui_dump("no-motion-file", "--model", self.model, "--timeline-scrub", "0")
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        self.assertFalse(data["carrier"]["checked"], "%r" % (data["carrier"],))
+        self.assertIn("没有动作文件", data["carrier"]["unchecked_reason"], "%r" % (data["carrier"],))
+        # ② 工程文件没记引用（只改那一格的**文本**，动作一个字节不动）
+        source = project_text(self.basic)
+        reference = load_project(self.basic)["scene"]["models"][0]["motion_source"]
+        needle = '"motion_source": "' + reference + '"'
+        self.assertIn(needle, source, "工程文件里没有 motion_source 那一格（格式变了？）")
+        patched = work("no-reference.project.json")
+        with open(patched, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(source.replace(needle, '"motion_source": ""', 1))
+        proc2, data2, _ = gui_dump("no-reference", "--project-load", patched, "--timeline-scrub", "0")
+        self.assertEqual(proc2.returncode, 0, text_of(proc2))
+        self.assertFalse(data2["carrier"]["checked"], "%r" % (data2["carrier"],))
+        self.assertIn("没有记源动作的引用", data2["carrier"]["unchecked_reason"], "%r" % (data2["carrier"],))
+        # 正控：引用的文件在 ⇒ checked=true 且这一格空
+        proc3, data3, _ = gui_dump("reference-ok", "--project-load", self.basic, "--timeline-scrub", "0")
+        self.assertEqual(proc3.returncode, 0, text_of(proc3))
+        self.assertTrue(data3["carrier"]["checked"], "%r" % (data3["carrier"],))
+        self.assertEqual(data3["carrier"]["unchecked_reason"], "", "%r" % (data3["carrier"],))
+
+
 class ProjectRecordHonestyTest(ProjectFixture):
     """硬要求 2：max_frame / 时间轴末帧是**派生量** —— 文件里的记录**不许**盖住重算出来的活值。"""
 
@@ -848,6 +921,35 @@ class ProjectGraphTest(ProjectFixture):
         proc3, _, _ = gui_dump("broken-graph", "--project-load", broken, "--timeline-scrub", "0")
         self.assertNotEqual(proc3.returncode, 0, "内容坏掉的图被装进来了：\n%s" % text_of(proc3))
         self.assertIn("约束图", text_of(proc3), "拒绝里没有点名约束图：%s" % text_of(proc3))
+
+
+    def test_a_self_inconsistent_blob_is_refused_by_name(self):
+        """自洽字段（bytes / sha256）**必须被判据看着**：改坏任意一个 ⇒ 读入点名拒绝。
+
+        理由（tech lead 裁决）：一个没有被判据看着的自洽字段，就是一个「承诺得比它判的多」的字段。
+        实测两处：只改 sha256 / 只改 bytes（另一处不动）都必须 rc=1 且点名那一格与「自相矛盾」；
+        正控：同一份文件不改就读得进来。
+        """
+        def break_digest(doc):
+            doc["ik_graph"]["sha256"] = "0" * 64
+
+        def break_bytes(doc):
+            doc["ik_graph"]["bytes"] = int(doc["ik_graph"]["bytes"]) + 1
+
+        cases = (("blob-digest", break_digest, "sha256"), ("blob-bytes", break_bytes, "bytes"))
+        for name, mutate, field in cases:
+            patched = patch_json(self.with_graph, work(name + ".project.json"), mutate)
+            proc, _, _ = gui_dump(name, "--project-load", patched, "--timeline-scrub", "0")
+            self.assertNotEqual(proc.returncode, 0,
+                                "自洽字段 %s 被改坏竟然读进来了：\n%s" % (field, text_of(proc)))
+            self.assertIn("ik_graph." + field, text_of(proc),
+                          "拒绝里没有点名 ik_graph.%s：\n%s" % (field, text_of(proc)))
+            self.assertIn("自相矛盾", text_of(proc),
+                          "拒绝里没有说清「自相矛盾」：\n%s" % text_of(proc))
+        # 正控：同一份文件不改就读得进来（上面两条不是「这台机器读不了带图的文件」）
+        proc, data, _ = gui_dump("blob-control", "--project-load", self.with_graph, "--timeline-scrub", "0")
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        self.assertTrue(data["project"]["loaded"], "%r" % (data["project"],))
 
 
 class ProjectExportSurfaceTest(ProjectFixture):
