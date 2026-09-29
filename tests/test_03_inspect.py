@@ -1,20 +1,28 @@
 #!/usr/bin/env python3
 """票 03（A 段：场景模型 + PMX 读 + inspect）的 CLI 缝测试（plan §7：只经 subprocess 跑 mmdm）。
 
-真值样本是**只读**的（不得写入）：
-  D:/Koracan/source/cpp/mikumikudream/.dsh/ground/hutao/hutao.pmx        （1.27 MB，159 刚体）
-  D:/Koracan/source/cpp/mikumikudream/.dsh/ground/_recon/hutao.json      （独立解析器的 oracle）
+模型样本 = **完整人物模型**（tests/ground_truth.py 的第二类资产：**缺 ⇒ 红**，不走 skip）：
+  <repo>/.dsh/tda/miku.pmx（Tda式ミク・アペンド，PMX 2.0）
+定位只有一份实现（tests/ground_truth.py 的 require_miku()），本文件不自己拼路径。
 
-为什么拿 oracle 对账：inspect 的产物是我们自己的解析器的输出，用同一份代码自证没有意义。
-oracle 是上一会话用**另一个独立解析器**逐字段解出来的 hutao.json（nBone/nRB/nJ/nDisp/nMorph +
-每根骨的 parent/depth/flag/append/IK/linkBone + 每根刚体的 shape/op/尺寸/质量/阻尼…）。
+为什么还要一个"独立生产者"：inspect 的产物是我们自己的解析器的输出，用同一份代码自证没有意义。
+所以**计数字段**与仓库自带、**独立于 nanoem、也独立于本仓库 C++ 写侧**的严格解析器
+`tools/pmx_strict_parser.py` 对账（它只按文件头声明的宽度读、必须恰好停在 EOF、且校验每个索引 < 段元素个数）。
+
+★ 票 51：本文件原来拿 `.dsh/ground/hutao/hutao.pmx` + `.dsh/ground/_recon/hutao.json`
+（另一个独立解析器逐字段解出来的 oracle，**含模型 EULA 原文**）做**逐字段**对账 —— 那条依赖与那份
+第三方派生数据都按用户 2026-09-29 的决定清掉了。**字段级**（每根骨的 parent/flag/append/IK links、
+每根刚体的 shape/质量/阻尼/尺寸、每根关节的 a/b）的对照今天**没有了**：补它需要一个新写的
+「独立解析 ⇒ 字段级 JSON oracle」工具（t47 §4-H1 已记，代价 = 一个小工具），那是后续单独的票。
+今天保住的是**计数**级的独立对照（strict parser）+ 索引取值域的独立校验（strict parser 自己做的）
++ 全部非 oracle 判据。
 
 被构建的 mmdm 路径从环境变量 MMDM_EXE 拿（tests/run_all.py 设置）。
 畸变输入一律写到 build/ 下（不进仓库）。
 """
+import importlib.util
 import json
 import os
-import struct
 import subprocess
 import sys
 import unittest
@@ -25,19 +33,19 @@ BUILD_DIR = os.path.join(ROOT, "build")
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
+import ground_truth as gt  # noqa: E402  —— 不可提交资产的**唯一**定位实现（tests/ground_truth.py）
 
-# 真值样本是**只读**的（不得写入）。定位规则只有一份（tests/ground_truth.py）：原先这里写死的是
-# 本机绝对路径 `D:/Koracan/source/cpp/mikumikudream/.dsh/ground`（换机器/换检出位置就飘）。
-# 用 expected_path()（**不判存在性**）是为了保住原来的语义：这几条用例缺文件时是
-# `raise AssertionError` ⇒ **红**（不是 skip），判定留给用例自己。
-SAMPLES = gt.expected_path()
-HUTAO = gt.expected_path("hutao", "hutao.pmx")
-ORACLE = gt.expected_path("_recon", "hutao.json")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+STRICT_PARSER = os.path.join(ROOT, "tools", "pmx_strict_parser.py")
 
-# oracle 里 rigid body 的 op 字段 = PMX 的「物理演算」字节（0=追従 1=物理演算 2=物理演算+位置合わせ）。
-RB_SHAPE = {"sphere": 0, "box": 1, "capsule": 2}
+
+def load_strict_parser():
+    """把 tools/pmx_strict_parser.py 当独立模块加载（纯 Python；与 test_02_fixtures 同一份用法）。"""
+    spec = importlib.util.spec_from_file_location("mmdm_strict_pmx_t03inspect", STRICT_PARSER)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["mmdm_strict_pmx_t03inspect"] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def run_mmdm(*argv, timeout=300):
@@ -53,31 +61,20 @@ def write_temp(name, data):
     return path
 
 
-def nearly_equal(a, b, tolerance=1e-5):
-    return abs(a - b) <= tolerance
-
-
-def close_vec(a, b, tolerance=1e-5):
-    return len(a) == len(b) and all(abs(x - y) <= tolerance for x, y in zip(a, b))
-
-
-class HutaoInspectTest(unittest.TestCase):
-    """真值样本 hutao.pmx：inspect 的结构必须与独立解析器的 oracle 逐字段一致。"""
+class ModelInspectTest(unittest.TestCase):
+    """完整人物模型（.dsh/tda/miku.pmx）：inspect 的计数须与**独立**严格解析器一致。"""
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(HUTAO):
-            raise AssertionError("真值样本缺失: %s" % HUTAO)
-        if not os.path.isfile(ORACLE):
-            raise AssertionError("独立解析器 oracle 缺失: %s" % ORACLE)
-        with open(ORACLE, encoding="utf-8") as handle:
-            cls.oracle = json.load(handle)
-        cls.process = run_mmdm("inspect", "--model", HUTAO, "--format", "json")
+        cls.model_path = gt.require_miku()          # 缺 ⇒ RequiredAssetMissing（红），不是 skip
+        cls.strict = load_strict_parser()
+        cls.process = run_mmdm("inspect", "--model", cls.model_path, "--format", "json")
         cls.stdout = cls.process.stdout
         cls.parsed = json.loads(cls.stdout)   # 合法性由 test_json_output_is_machine_readable 断言
         cls.model = cls.parsed["models"][0]
-        with open(HUTAO, "rb") as handle:
-            cls.raw_size = len(handle.read())
+        with open(cls.model_path, "rb") as handle:
+            cls.raw = handle.read()
+        cls.independent = cls.strict.parse(cls.raw, os.path.basename(cls.model_path))
 
     def test_json_output_is_machine_readable(self):
         # stdout 必须整体就是一个 JSON 文档（票 08 的报告要消费它），不能掺 [INFO] 行。
@@ -86,141 +83,81 @@ class HutaoInspectTest(unittest.TestCase):
         self.assertEqual(self.parsed["schema"], "mmdm.inspect/1")
         self.assertEqual(len(self.parsed["models"]), 1)
 
-    def test_counts_match_independent_oracle(self):
-        oracle = self.oracle
+    def test_counts_match_the_independent_strict_parser(self):
+        # 两个独立生产者：我们的 inspect（nanoem 读侧 + 我们自己的转换）vs
+        # tools/pmx_strict_parser.py（只按声明宽度读、必须恰好停在 EOF、每个索引 < 段元素个数）。
+        strict = self.independent
+        self.assertEqual([], strict.errors, "严格解析器读不通这个模型：%s" % strict.errors[:2])
+        self.assertEqual(len(self.raw), strict.end, "严格解析器没有恰好读到文件末尾")
         counts = self.model["counts"]
-        self.assertEqual(counts["vertices"], oracle["nV"])
-        self.assertEqual(counts["indices"], oracle["nFaces"] * 3)
-        self.assertEqual(counts["materials"], oracle["nMat"])
-        self.assertEqual(counts["textures"], oracle["nTex"])
-        self.assertEqual(counts["bones"], oracle["nBone"])
-        self.assertEqual(counts["morphs"], oracle["nMorph"])
-        self.assertEqual(counts["display_frames"], oracle["nDisp"])
-        self.assertEqual(counts["rigid_bodies"], oracle["nRB"])
-        self.assertEqual(counts["joints"], oracle["nJ"])
-        self.assertEqual(counts["soft_bodies"], oracle.get("nSB") or 0)
+        for ours, theirs in (("vertices", "vertices"), ("indices", "indices"),
+                             ("materials", "materials"), ("textures", "textures"),
+                             ("bones", "bones"), ("morphs", "morphs"),
+                             ("display_frames", "frames"), ("rigid_bodies", "rigid_bodies"),
+                             ("joints", "joints"), ("soft_bodies", "soft_bodies")):
+            self.assertEqual(counts[ours], strict.counts[theirs], "计数 %s 两边不一致" % ours)
         self.assertEqual(self.model["format"], "PMX 2.0")
-        self.assertEqual(self.model["name"], oracle["info"]["modelName"])
 
     def test_source_bytes_are_kept_for_lossless_write(self):
         # 无损兼容的载体（ADR-0002 修订）：模型实例里必须留着读入时的原字节。
-        self.assertEqual(self.model["source_byte_count"], self.raw_size)
-        self.assertEqual(self.model["source_byte_count"], self.oracle["fileSize"])
-
-    def test_bone_names_and_parents_match_oracle(self):
-        oracle_bones = self.oracle["bones"]
-        bones = self.model["bones"]
-        self.assertEqual(len(bones), len(oracle_bones))
-        for expected, got in zip(oracle_bones, bones):
-            self.assertEqual(got["index"], expected["idx"])
-            self.assertEqual(got["name"], expected["name"], "bone #%d" % expected["idx"])
-            self.assertEqual(got["parent"], expected["parent"], "bone '%s'" % expected["name"])
-            self.assertEqual(got["deform_layer"], expected["depth"], "bone '%s' deform_layer" % expected["name"])
-            self.assertTrue(close_vec(got["origin"], expected["pos"]), "bone '%s' origin" % expected["name"])
-
-    def test_append_and_ik_fields_match_oracle(self):
-        oracle_bones = self.oracle["bones"]
-        bones = self.model["bones"]
-        ik_bones = 0
-        append_bones = 0
-        for expected, got in zip(oracle_bones, bones):
-            self.assertEqual(got["append"]["parent"], expected.get("appendBone", -1), "bone '%s' append parent" % expected["name"])
-            self.assertTrue(nearly_equal(got["append"]["ratio"], expected.get("appendWeight", 0.0)),
-                            "bone '%s' append ratio" % expected["name"])
-            append_bones += 1 if expected.get("appendBone", -1) >= 0 else 0
-            self.assertEqual(got["ik"]["target"], expected.get("ikTarget", -1), "bone '%s' ik target" % expected["name"])
-            self.assertEqual(got["ik"]["iteration_count"], expected.get("ikIter", 0), "bone '%s' ik iterations" % expected["name"])
-            self.assertTrue(nearly_equal(got["ik"]["angle_limit"], expected.get("ikLimit", 0.0)),
-                            "bone '%s' ik angle limit" % expected["name"])
-            self.assertEqual(got["ik"]["enabled"], expected.get("ikTarget", -1) >= 0 or bool(expected["flag"] & 32),
-                             "bone '%s' ik enabled" % expected["name"])
-            ik_bones += 1 if got["ik"]["enabled"] else 0
-            self.assertEqual(len(got["ik"]["joints"]), len(expected.get("links", [])), "bone '%s' ik links" % expected["name"])
-            for link_expected, link_got in zip(expected.get("links", []), got["ik"]["joints"]):
-                self.assertEqual(link_got["bone"], link_expected[0], "bone '%s' ik link" % expected["name"])
-                if link_expected[1] is None:
-                    self.assertFalse(link_got["has_angle_limit"], "bone '%s' 无限位的链接不该有角度限制" % expected["name"])
-                else:
-                    self.assertTrue(link_got["has_angle_limit"])
-                    self.assertTrue(close_vec(link_got["lower_limit"], link_expected[1]))
-                    self.assertTrue(close_vec(link_got["upper_limit"], link_expected[2]))
-            # 接続先
-            expected_link = expected.get("linkBone", -1)
-            self.assertEqual(got["connection"]["has_bone"], expected_link >= 0, "bone '%s' 接続先" % expected["name"])
-            if expected_link >= 0:
-                self.assertEqual(got["connection"]["bone"], expected_link)
-        # hutao 里恰好 4 根 IK 骨、22 根付与骨（oracle 的 flag&32 / flag&256 也是这个数）
-        self.assertEqual(ik_bones, sum(1 for b in oracle_bones if b["flag"] & 32))
-        self.assertEqual(append_bones, sum(1 for b in oracle_bones if b["flag"] & 256))
-
-    def test_rigid_bodies_match_oracle(self):
-        oracle_bodies = self.oracle["rbs"]
-        bodies = self.model["rigid_bodies"]
-        self.assertEqual(len(bodies), len(oracle_bodies))
-        for expected, got in zip(oracle_bodies, bodies):
-            where = "rigid body '%s'" % expected["name"]
-            self.assertEqual(got["name"], expected["name"])
-            self.assertEqual(got["bone"], expected["bone"], where + " bone")
-            self.assertEqual(got["shape"], {v: k for k, v in RB_SHAPE.items()}[expected["shape"]], where + " shape")
-            self.assertEqual(got["collision_group"], expected["group"], where + " group")
-            self.assertEqual(got["collision_mask"], expected["cg"], where + " mask")
-            self.assertEqual(got["mode_byte"], expected["op"], where + " transform type")
-            self.assertTrue(nearly_equal(got["mass"], expected["mass"]), where + " mass")
-            self.assertTrue(nearly_equal(got["linear_damping"], expected["tdim"]), where + " linear damping")
-            self.assertTrue(nearly_equal(got["angular_damping"], expected["rdim"]), where + " angular damping")
-            self.assertTrue(nearly_equal(got["friction"], expected["fric"]), where + " friction")
-            self.assertTrue(nearly_equal(got["restitution"], expected["rep"]), where + " restitution")
-            self.assertTrue(close_vec(got["size"], expected["size"]), where + " size")
-            self.assertTrue(close_vec(got["origin"], expected["pos"]), where + " origin")
-            self.assertTrue(close_vec(got["orientation"], expected["rot"]), where + " orientation")
+        self.assertEqual(self.model["source_byte_count"], len(self.raw))
 
     def test_rigid_body_transform_types_cover_the_three_pmx_modes(self):
         # 侦察报告把「刚体 transform type 的取值域」列为未决风险（它猜 nanoem 只认 1/2/3）。
-        # 实测：hutao 的 159 根刚体取值全在 {0,1,2}，nanoem 一根都没拒 —— 分布与 oracle 的 op 完全一致。
+        # 实测：这个模型的刚体取值全在 {0,1,2}，nanoem 一根都没拒（三种模式都出现）。
         types = [body["mode_byte"] for body in self.model["rigid_bodies"]]
         self.assertEqual(sorted(set(types)), [0, 1, 2])
-        distribution = {value: types.count(value) for value in (0, 1, 2)}
-        oracle_distribution = {}
-        for body in self.oracle["rbs"]:
-            oracle_distribution[body["op"]] = oracle_distribution.get(body["op"], 0) + 1
-        self.assertEqual(distribution, oracle_distribution)
         # 语义名也必须落在三种模式里（没有 unknown）
         self.assertNotIn("unknown", [body["mode"] for body in self.model["rigid_bodies"]])
 
-    def test_joints_match_oracle(self):
-        oracle_joints = self.oracle["joints"]
-        joints = self.model["joints"]
-        self.assertEqual(len(joints), len(oracle_joints))
-        for expected, got in zip(oracle_joints, joints):
-            where = "joint '%s'" % expected["name"]
-            self.assertEqual(got["name"], expected["name"])
-            self.assertEqual(got["rigid_body_a"], expected["a"], where + " rigid body A")
-            self.assertEqual(got["rigid_body_b"], expected["b"], where + " rigid body B")
-            self.assertEqual(got["type"], "spring-6dof")
-            self.assertTrue(close_vec(got["origin"], expected["pos"]), where + " origin")
-            self.assertTrue(close_vec(got["orientation"], expected["rot"]), where + " orientation")
+    def test_bone_and_rigid_body_indices_are_in_range(self):
+        """字段级的「取值域」这条**独立判据**保留：strict parser 逐字段校验索引范围。
+
+        这是原来那份逐字段 oracle 里**能独立重做**的那一半（另一半要新工具，见模块头）。
+        """
+        strict = self.independent
+        self.assertTrue(strict.ok, "严格解析器报了这个模型不干净：%s" % strict.errors[:2])
+        bones = self.model["bones"]
+        for bone in bones:
+            parent = bone["parent"]
+            if parent >= 0:
+                self.assertLess(parent, len(bones), "bone '%s' 的父骨越界" % bone["name"])
+            self.assertLess(bone["ik"]["target"], len(bones), "bone '%s' 的 IK 目标越界" % bone["name"])
+            for joint in bone["ik"]["joints"]:
+                self.assertLess(joint["bone"], len(bones), "bone '%s' 的 IK 链节越界" % bone["name"])
+        bodies = self.model["rigid_bodies"]
+        self.assertGreater(len(bodies), 0)
+        for body in bodies:
+            if body["bone"] >= 0:
+                self.assertLess(body["bone"], len(bones), "rigid body '%s' 的宿主骨越界" % body["name"])
+            body_bone = body["bone"]
+            self.assertTrue(-1 <= body_bone < len(bones), body["name"])
+        for entry in self.model["joints"]:
+            for side in ("rigid_body_a", "rigid_body_b"):
+                self.assertLess(entry[side], len(bodies), "joint '%s' 的 %s 越界" % (entry["name"], side))
 
     def test_text_format_dumps_the_scene_structure(self):
-        process = run_mmdm("inspect", "--model", HUTAO)
+        process = run_mmdm("inspect", "--model", self.model_path)
         self.assertEqual(process.returncode, 0, "stderr=%r" % process.stderr)
         out = process.stdout
         self.assertIn("[OK] inspect", out)
-        self.assertIn("bones 250", out)
-        self.assertIn("rigid bodies 159", out)
-        self.assertIn("joints 143", out)
+        self.assertIn("bones %d" % self.model["counts"]["bones"], out)
+        self.assertIn("rigid bodies %d" % self.model["counts"]["rigid_bodies"], out)
+        self.assertIn("joints %d" % self.model["counts"]["joints"], out)
         self.assertIn("'全ての親'", out)          # 骨名真的打出来了
         self.assertIn("rigid_body[0]", out)
         self.assertIn("joint[0]", out)
         self.assertIn("morph '", out)
 
     def test_missing_file_exits_nonzero_with_fail(self):
-        process = run_mmdm("inspect", "--model", SAMPLES + "/does-not-exist.pmx")
+        process = run_mmdm("inspect", "--model",
+                           os.path.join(os.path.dirname(self.model_path), "does-not-exist.pmx"))
         self.assertNotEqual(process.returncode, 0)
         self.assertIn("[FAIL]", process.stderr)
         self.assertNotIn("Traceback", process.stderr)
 
     def test_unknown_format_is_rejected(self):
-        process = run_mmdm("inspect", "--model", HUTAO, "--format", "yaml")
+        process = run_mmdm("inspect", "--model", self.model_path, "--format", "yaml")
         self.assertNotEqual(process.returncode, 0)
         self.assertIn("[FAIL]", process.stderr + process.stdout)
 
@@ -230,9 +167,8 @@ class MalformedPmxTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(HUTAO):
-            raise AssertionError("真值样本缺失: %s" % HUTAO)
-        with open(HUTAO, "rb") as handle:
+        cls.model_path = gt.require_miku()
+        with open(cls.model_path, "rb") as handle:
             cls.raw = handle.read()
 
     def assert_rejected(self, path, expect_text=None):

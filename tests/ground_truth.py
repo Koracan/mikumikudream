@@ -47,7 +47,7 @@
   | `$MMDM_GROUND_DIR` 设了但**不是一个目录** | `GroundTruthBroken`（AssertionError）⇒ **红** |
   | 现场解析到了，但这次要用的**具体文件**不在 | `GroundTruthBroken`（AssertionError）⇒ **红** |
   | 现场**整体**找不到（干净克隆 / 没采过） | `GroundTruthUnavailable`（SkipTest）⇒ skip，理由里带**全部候选** |
-  | `env="MMDM_HUTAO"` 这类显式**文件**覆盖设了却不存在 | `GroundTruthBroken` ⇒ **红** |
+  | `env="MMDM_EXPLICIT_FILE_OVERRIDE"` 这类显式**文件**覆盖设了却不存在 | `GroundTruthBroken` ⇒ **红** |
 
 「显式指定」永远优先于任何猜测：显式指定却不在 = 环境坏了，**不是**「没有真值」。
 
@@ -166,7 +166,7 @@ def require(*relparts, **kwargs):
 
     参数：
       * `anchor`（关键字，默认 REPO_ROOT）：从哪棵测试树开始找。
-      * `env`（关键字，默认 None）：额外的**文件级**显式覆盖（历史用法，例如 `MMDM_HUTAO`）。
+      * `env`（关键字，默认 None）：额外的**文件级**显式覆盖（历史用法，例如 `MMDM_EXPLICIT_FILE_OVERRIDE`）。
         设了却指不到文件 ⇒ 红（显式指定不允许静默降级）。
     """
     anchor = kwargs.pop("anchor", REPO_ROOT)
@@ -287,7 +287,7 @@ if __name__ == "__main__":
 #
 # 判据（**会失败的路径**见 tests/test_29_tda_miku_full_character.py）：
 #   * 显式指定（$MMDM_TDA_MIKU 文件级 / $MMDM_TDA_DIR 目录级）却不在 ⇒ RequiredAssetMissing ⇒ **红**
-#     （**权威**：指定了就绝不回落到祖先猜测 —— 与 MMDM_GROUND_DIR / MMDM_HUTAO 同一条纪律）；
+#     （**权威**：指定了就绝不回落到祖先猜测 —— 与 MMDM_GROUND_DIR / MMDM_EXPLICIT_FILE_OVERRIDE 同一条纪律）；
 #   * 没人显式指定、候选里也找不到 ⇒ RequiredAssetMissing ⇒ **红**，话里带下载地址与全部候选。
 # --------------------------------------------------------------------------------------
 
@@ -295,7 +295,7 @@ if __name__ == "__main__":
 MIKU_DOWNLOAD_URL = "https://bowlroll.net/file/4576"
 #: 目录级显式覆盖（与 $MMDM_GROUND_DIR 同一形状）。
 TDA_DIR_ENV = "MMDM_TDA_DIR"
-#: **文件**级显式覆盖（与 $MMDM_HUTAO 同一形状）。
+#: **文件**级显式覆盖（与 $MMDM_EXPLICIT_FILE_OVERRIDE 同一形状）。
 TDA_MIKU_ENV = "MMDM_TDA_MIKU"
 #: 相对 <anchor>/.dsh/ 的路径。
 TDA_MIKU_RELPARTS = ("tda", "miku.pmx")
@@ -405,7 +405,7 @@ def require_miku(anchor=REPO_ROOT):
 #
 # 判据（**会失败的路径**见 tests/test_50_lamb_witness.py）：
 #   * 显式指定（$MMDM_LAMB_FILE 文件级 / $MMDM_LAMB_DIR 目录级）却不在 ⇒ RequiredAssetMissing ⇒ **红**
-#     （**权威**：指定了就绝不回落到祖先猜测 —— 与 miku / MMDM_GROUND_DIR / MMDM_HUTAO 同一条纪律）；
+#     （**权威**：指定了就绝不回落到祖先猜测 —— 与 miku / MMDM_GROUND_DIR / MMDM_EXPLICIT_FILE_OVERRIDE 同一条纪律）；
 #   * 没人显式指定、候选里也找不到 ⇒ RequiredAssetMissing ⇒ **红**，话里带**两条**链接
 #     （下载入口 + **密码在视频简介**）与全部候选；
 #   * ★ 没有 skip 这条路 ★：它不是「交叉验证参照源」，是「判产品所需」（见 docs/agents/dsh-layout.md §0.1）。

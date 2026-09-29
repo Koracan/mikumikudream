@@ -442,90 +442,13 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
+# ★ 票 51 ★ 这一节原来叫 H1RealMotionModeTest：真资产（第三方模型 + 第三方动作）上判「stability 红 / replay 绿」，
+# 并判**退化形状（零厚度盒）**与最长持续穿透对。那两份都是第三方资产（ADR-0005 不可入库）⇒ 按用户
+# 2026-09-29 的决定整条清掉：
+#   * 机制那一半（红/绿模式、阈值控件、非有限值）由本文件上面三个类（库内样机）判着；
+#   * ★ **零厚度退化形状 + 持续穿透**那一条今天**没有了** ★ —— 完整人物模型的零厚度盒实测 = 0，
+#     替代物是新造「带零厚度盒刚体 + 一条持续穿透对」的样机（t47 §5(ii)-③），那是后续单独的票。
 
-# 真实 MMD 数据（hutao.pmx + tok.vmd）不在版本库里（ADR-0005）。原来本文件自己写了一份
-# 「往上找父目录」的副本 + 模块级 skipUnless；**那份已删**：门挪到 setUpClass 里，
-# 于是「现场在而文件缺」不再退化成 skip（见 tests/ground_truth.py 的三条纪律）。
-HUTAO_REL = ("hutao", "hutao.pmx")
-TOK_REL = ("tok.vmd",)
-
-
-class H1RealMotionModeTest(unittest.TestCase):
-    """真实舞蹈动作（hutao + tok.vmd，0..20）：stability 红、replay 不红，且 21 帧穿透要查清是谁。"""
-
-    @classmethod
-    def setUpClass(cls):
-        # 现场整体不在本机 ⇒ gt.require 抛 SkipTest（整个类跳过，理由里带全部候选）；
-        # 现场在而这两份文件缺 ⇒ AssertionError ⇒ **红**（曾经是模块级 skipUnless + 静默跳过）。
-        cls.model = gt.require(*HUTAO_REL, env="MMDM_HUTAO")
-        cls.motion = gt.require(*TOK_REL)
-        cls.dir = os.path.join(TMP, "flagship")
-        cls.manifest = os.path.join(cls.dir, "manifest.json")
-        if not os.path.isfile(cls.manifest):
-            proc = subprocess.run([MMDM, "bake", "--model", cls.model, "--motion", cls.motion,
-                                   "--output-dir", cls.dir,
-                                   "--profile", "stable", "--substeps", "2", "--start", "0", "--end", "20"],
-                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900,
-                                  cwd=ROOT)
-            assert proc.returncode == 0, proc.stdout + proc.stderr
-        _, cls.stability = report(cls.manifest)
-        _, cls.replay = report(cls.manifest, "--h1-mode", "replay")
-
-    def test_the_real_motion_fails_stability_and_passes_replay(self):
-        self.assertEqual(self.stability["h1"]["verdict"], "FAIL")
-        by_id = {c["id"]: c for c in self.stability["h1"]["criteria"]}
-        self.assertEqual(by_id["final_velocity_converged"]["verdict"], "FAIL")
-        self.assertEqual(by_id["penetration_not_persistent"]["verdict"], "FAIL")
-        self.assertGreater(by_id["final_velocity_converged"]["observed"], 0.5)
-        self.assertGreater(by_id["penetration_not_persistent"]["observed"], 10)
-        # 同一份数据在 replay 下不再红，但那两条是 NOT_APPLICABLE（不是 PASS）。
-        self.assertEqual(self.replay["h1"]["verdict"], "PASS")
-        replay_by_id = {c["id"]: c for c in self.replay["h1"]["criteria"]}
-        self.assertEqual(replay_by_id["final_velocity_converged"]["verdict"], "NOT_APPLICABLE")
-        self.assertEqual(replay_by_id["penetration_not_persistent"]["verdict"], "NOT_APPLICABLE")
-        self.assertEqual([c["id"] for c in self.replay["h1"]["criteria"] if c["verdict"] == "FAIL"], [])
-
-    def test_the_21_frame_run_is_named_and_is_not_a_degenerate_shape(self):
-        """A2 的答案：21 帧那一对是谁、涉及退化形状的是哪些 —— 机器可断言。"""
-        stats = self.stability["h1"]["stats"]
-        self.assertEqual(stats["degenerate_body_count"], 7)
-        for shape in self.stability["h1"]["degenerate_shapes"]:
-            self.assertIn("R_sway_", shape["body"])
-            self.assertEqual(shape["shape"], "box")
-            self.assertIn("zero thickness", shape["reason"])
-        pairs = self.stability["h1"]["penetration_pairs"]
-        longest = max(pairs, key=lambda p: p["max_run"])
-        # ★ 重锚（票 18，2026-09-28）★ 21 帧那一对是 `带避 <-> L_belt_1_1`。
-        # 票 18 把 VMD 插值曲线的归属改成右端点（目标键）⇒ 重放轨迹变了：
-        #   旧（票 08 t08d 的 A2 表）：`下半身 <-> L_belt_0_1` 21 帧、`带避 <-> L_belt_1_1` 21 帧
-        #     —— **并列**，当时的 `max()` 取到的是前者，名字并不唯一；
-        #   新：`带避 <-> L_belt_1_1` 21 帧、`下半身 <-> L_belt_0_1` 15 帧 ⇒ 并列消失。
-        # ★ 再重锚（票 03，2026-09-28 + ADR-0009）★ 起始帧内不再推进物理 ⇒ **帧 0 是作者写下的姿态**，
-        #   于是这条穿透历史的起点整体后移：最长的一对变成 `R_belt_1_1 <-> 带避`、**11 帧**、
-        #   从帧 10 连到帧 20（仍然唯一、仍不是退化方块造成、帧数仍然非退化口径与全口径相同）。
-        #   样机与动作一个字节都没改；改的是求值语义（票面要求的行为变更）。
-        #   形状不变量一条没放宽：唯一性、非退化、起点/终点、深度 < 1.0、退化对必须更短。
-        self.assertEqual(longest["a"], "R_belt_1_1")
-        self.assertEqual(longest["b"], "带避")
-        self.assertEqual(longest["max_run"], 11)
-        # 名字必须有定义：并列第一时 `max()` 只是"随手挑一条"，所以并列必须红，
-        # 而不是静默换一个名字继续绿（票 18 之前这就是个潜伏的假绿）。
-        self.assertEqual([p["max_run"] for p in pairs].count(longest["max_run"]), 1,
-                         "最长穿透帧数并列：被点名的这一对不再是良定义的")
-        self.assertEqual(len(longest["frames_over_tolerance"]), 11)
-        self.assertEqual(longest["frames_over_tolerance"][0], 10)
-        self.assertEqual(longest["frames_over_tolerance"][-1], 20)
-        self.assertEqual((longest["run_first_frame"], longest["run_last_frame"]), (10, 20))
-        self.assertIs(longest["degenerate"], False)
-        self.assertLess(longest["max_depth"], 1.0)
-        # 涉及退化形状的对：存在、被点名、但都远短于最长的那一对（所以最长的那一对不是它们造成的）。
-        degenerate_pairs = [p for p in pairs if p["degenerate"]]
-        self.assertGreater(len(degenerate_pairs), 0, "7 根零厚度方块至少该在 data 里留下痕迹")
-        self.assertLess(max(p["max_run"] for p in degenerate_pairs), longest["max_run"])
-        # 判据口径没有被放宽：非退化口径与全口径是同一个数（11 帧来自非退化的一对）。
-        self.assertEqual(stats["max_persistent_penetration_frames_non_degenerate"],
-                         stats["max_persistent_penetration_frames"])
 
 
 if __name__ == "__main__":

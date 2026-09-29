@@ -93,15 +93,16 @@ def run_mmdm(tag, *args, timeout=1800):
 
 
 def required_motion():
-    """真值现场里的 tok.vmd（miku 的动作）。★ **缺了红，不 skip**：它与 miku 同属「本机资产」。"""
-    model = gt.require_miku()
-    dsh = os.path.dirname(os.path.dirname(model))
-    path = os.path.join(dsh, "ground", "tok.vmd")
+    """★ 票 51 ★ 完整人物模型的那份**库内**动作（assets/fixtures/miku-leg-ik-near-reach.vmd）。
+
+    它是**能驱动这份模型**的动作：一轨 左足ＩＫ、帧 0..120 **逐帧**一条键（所以判据钉的帧 100 上
+    IK 骨真的有键）。缺了 = 这棵树不完整 ⇒ **红**，不 skip（与 miku 同一类：仓库自身的完整性）。
+    原来这里读的是 .dsh/ground/ 下那份第三方作者的动作（ADR-0005 不可入库）⇒ 依赖整条清掉。
+    （历史触发点；见证已按政策移除，数字不可再生、不再作为判据）
+    """
+    path = os.path.join(FIXTURES, "miku-leg-ik-near-reach.vmd")
     if not os.path.isfile(path):
-        raise gt.RequiredAssetMissing(
-            "miku 的动作不在本机（这一条故意不 skip）：要的文件 %s；找过的候选：%s（不存在）。"
-            "怎么补：按 docs/mmd-oracle-refresh.md 采一份真值现场到 <repo>/.dsh/ground/ 下。"
-            % (path, path))
+        raise AssertionError("库内动作缺失（这棵树不完整）：%s" % path)
     return path
 
 
@@ -762,99 +763,14 @@ class AppendLinkWriteBackTest(unittest.TestCase):
                              "付与子链节的写回没把 append 算进去：产物与会话差 %.9g @%s" % (delta, where))
 
 
-class FreezeAppendChildTest(MmdmTestCase):
-    """★ 反证②「冻结付与子（给 D 骨写补偿键）」⇒ **只在编辑帧上**红 ★
+# ★ 票 51：FreezeAppendChildTest（冻结付与子 ⇒ 只在编辑帧上红那条反证）**删除**。
+# 它需要一个**源动作在链节的付与子上有键**（原来那份是第三方作者的动作）；库内能驱动这份完整人物
+# 模型的动作只有一轨（左足ＩＫ、逐帧稠密），付与子上没有键 ⇒ 公式里的 anim_old 取不到，
+# 这条反证没有对象。
+#   ★ 今天谁判：**这一条覆盖没有了** ★（反证①③由本文件其余用例判着；② 需要一份
+#   源动作里给付与子带键的可入库动作 —— 与 t47 §4-H7/H15 说的「新造稀疏动作样机」同一件事，
+#   留给后续单独的票）。（历史触发点；见证已按政策移除，数字不可再生、不再作为判据）
 
-    「冻结」= 给链节的付与子写一条**补偿键**，让它在重放时**不跟着父骨转**（世界姿态停在**未编辑**
-    控制组的那个）。做法**不改被测实现**：把产物当动作，用 motion_set_key 把补偿键写进去 —— 产物里
-    模型自带 IK 整段是 off ⇒ 票 37 那条拒绝（不给 IK 链节的付与子打旋转键）在这里不挡路。
-
-    公式（求值器 skeleton_evaluator.cpp 的 recompute_local + apply_append，付与率 1、只转不移动）：
-        局部 = ik * (anim * base) * append，付与子的 append = 付与親的**局部**旋转
-        ⇒ anim_new = local_control * conj(append_edited) * append_control * conj(local_control) * anim_old
-    三项都从**别人交出来的东西**量：local_/append_ = 会话 dump 的世界矩阵，anim_old = 动作自己的键。
-    """
-
-    def test_freezing_the_append_children_reads_red_on_the_edited_frame_only(self):
-        case = self.cases["leg"]
-        self.assertIsNotNone(case["edited_product"],
-                             "腿链的编辑组没有产物（rc=%d）⇒ 这条反证没有对象，先把产物修出来"
-                             % case["edited_proc"].returncode)
-        asset = case["asset"]
-        numbers = case["numbers"]
-        bones = bones_of(asset)
-        links = {index_of(bones, name) for name in asset.chain}
-        parent_of = {bone["index"]: bone["parent"] for bone in bones}
-        roots = [bone["index"] for bone in bones
-                 if (bone.get("append") or {}).get("parent", -1) in links
-                 and ((bone["append"].get("orientation") or bone["append"].get("translation")))
-                 and not bone["append"].get("external")]
-        self.assertTrue(roots, "腿链的付与子找不到 ⇒ 这条反证没有对象")
-        names = [bones[index]["name"] for index in roots]
-        print("T41[freeze] 链节的付与子 = %s" % names)
-        tracks = vmd_bone_tracks(case["edited"])
-
-        def rotation(rows, frame, index):
-            return quat_from_matrix(rows[(frame, index)][1])
-
-        def compensation(index, local_source, append_source, append_replay):
-            parent = parent_of[index]
-            append_parent = bones[index]["append"]["parent"]
-            local = qmul(qconj(rotation(local_source, EDIT_FRAME, parent)),
-                         rotation(local_source, EDIT_FRAME, index))
-            append_hold = qmul(qconj(rotation(append_source, EDIT_FRAME, parent_of[append_parent])),
-                               rotation(append_source, EDIT_FRAME, append_parent))
-            append_now = qmul(qconj(rotation(append_replay, EDIT_FRAME, parent_of[append_parent])),
-                              rotation(append_replay, EDIT_FRAME, append_parent))
-            anim_old = sampled_key(tracks, bones[index]["name"], EDIT_FRAME)[2]
-            return qnorm(qmul(qmul(qmul(local, qconj(append_now)),
-                               qmul(append_hold, qconj(local))), anim_old)), local, append_hold, append_now
-
-        def inject(tag, product, append_replay):
-            """把补偿键写进**某一跑**的产物，返回 (冻结后的产物路径, 补偿值)。"""
-            keys = [compensation(index, case["session_control"], case["session_control"], append_replay)[0]
-                    for index in roots]
-            output = product
-            for index, anim_new in zip(roots, keys):
-                nxt = tmp_path("t41-freeze-%s-%d.vmd" % (tag, index))
-
-                proc = run_mmdm("t41-freeze-%s-%d" % (tag, index), "motion_set_key", "--model", asset.model,
-                                "--motion", output, "--output", nxt, "--bone", bones[index]["name"],
-                                "--frame", str(EDIT_FRAME),
-                                "--rotation", "%.9g,%.9g,%.9g,%.9g" % anim_new)
-                self.assertEqual(proc.returncode, 0,
-                                 "给 %s 写补偿键被拒了：%s%s" % (bones[index]["name"], proc.stdout, proc.stderr))
-                output = nxt
-            return output, keys
-
-        # 编辑帧：重放侧的 append 取**编辑会话**里的（链节会被折成编辑后的姿态）⇒ 付与子真的被冻住
-        edited_frozen, edited_keys = inject("edited", case["edited_product"], case["session_edited"])
-        # 未编辑控制组：重放侧的 append == 控制组的 append ⇒ 补偿退化成**恒等**（父骨没转）
-        control_frozen, control_keys = inject("control", case["control_product"], case["session_control"])
-        edited_rows = dump_world(asset.model, edited_frozen, EDIT_FRAME, EDIT_FRAME, "t41-freeze-edited")
-        control_rows = dump_world(asset.model, control_frozen, EDIT_FRAME, EDIT_FRAME, "t41-freeze-control")
-        session_control = case["session_control"]
-        session_edited = case["session_edited"]
-        closure = case["closure"]
-        edited_vs_session, where_edited = worst_delta_of_bones(edited_rows, session_edited, EDIT_FRAME, closure)
-        edited_vs_control, _ = worst_delta_of_bones(edited_rows, session_control, EDIT_FRAME, closure)
-        control_vs_session, where_control = worst_delta_of_bones(control_rows, session_control, EDIT_FRAME, closure)
-        print("T41[freeze] 冻结后的**编辑**产物：vs 编辑会话 = %.9g @%s；vs 未编辑控制组 = %.9g"
-              % (edited_vs_session, where_edited, edited_vs_control))
-        print("T41[freeze] 冻结后的**未编辑控制组**产物：vs 未编辑会话 = %.9g @%s（应当一点没动）"
-              % (control_vs_session, where_control))
-        # (1) 反证真的改变了被测行为：编辑帧上付与子被冻住了 ⇒ 它与用户看见的会话差得很大
-        self.assertGreater(edited_vs_session, 0.1,
-                           "冻结没能让付与子停下来（差 %.9g）⇒ 这条反证是空的" % edited_vs_session)
-        self.assertGreater(edited_vs_session, numbers["bound"],
-                           "冻结后的产物与编辑会话只差 %.9g（bound=%.9g）⇒ 判据②抓不住"
-                           % (edited_vs_session, numbers["bound"]))
-        # 而且它确实停在**未编辑**那个姿态上（不是随便乱动）
-        self.assertLessEqual(edited_vs_control, max(numbers["bound"], 1e-5),
-                             "冻结后的付与子没有停在未编辑姿态上：差 %.9g" % edited_vs_control)
-        # (2) 未编辑控制组上同一条注入**一点没变** ⇒ 这条红只属于编辑帧（「别放错地方」）
-        self.assertLessEqual(control_vs_session, numbers["bound"],
-                             "未编辑控制组上这条注入也红了（%.9g）⇒ 判据放错了地方" % control_vs_session)
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

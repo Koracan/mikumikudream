@@ -28,8 +28,8 @@ BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
 UNIT = os.path.join(BUILD, "motion_edit_invoke_identity_test.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 WORK = os.path.join(ROOT, "build", "t32_invoke_identity")
-TOK_REL = ("tok.vmd",)
-HUTAO_REL = ("hutao", "hutao.pmx")
+# ★ 票 51 ★ 这里原来有两条第三方采集的常量：那条"真实采集"用例改读**库内**动作 +
+# 完整人物模型（gt.require_miku()），见它自己的注释。
 
 # 这份单测的检查数（删掉一条检查必须让这一条红，而不是「看起来还是绿的」）。
 EXPECTED_CHECKS = 26
@@ -62,8 +62,15 @@ class InvokeIdentityUnitTest(unittest.TestCase):
                              os.path.join(FIXTURES, "single-leg-ik.vmd"), "左足ＩＫ", 15,
                              (0.25, -0.5, 0.125), (0.0, 0.0, 0.25881905, 0.96592583))
 
-    def test_real_collected_tok_vmd(self):
-        self.assert_identity("tok.vmd", gt.require(*HUTAO_REL), gt.require(*TOK_REL), "左腕", 10,
+    def test_the_models_own_motion_fixture(self):
+        """★ 票 51 ★ 换成**库内**那份能驱动本模型的动作（一轨 左足ＩＫ、帧 0..120 逐帧稠密）：
+        判据没改（execute 与 invoke 在同一份输入上逐位相同），只是输入的来路从第三方采集换成了库内字节。
+        （历史触发点；见证已按政策移除，数字不可再生、不再作为判据）
+        """
+        self.assert_identity("miku-leg-ik-near-reach.vmd",
+                             gt.require_miku(),
+                             os.path.join(FIXTURES, "miku-leg-ik-near-reach.vmd"),
+                             "頭", 10,
                              (0.25, -0.5, 0.125), (0.0, 0.0, 0.25881905, 0.96592583))
 
 

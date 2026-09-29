@@ -36,15 +36,10 @@ SHARP_CURVE = (110, 10, 120, 120)       # 强非线性，和默认曲线在 t=0.
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
+# ★ 票 51 ★ 这里原来有 import ground_truth as gt + ORACLE_REL / MODEL_REL / MOTION_REL，指向
+# .dsh/ground/{oracle/oracle.jsonl, hutao/hutao.pmx, tok.vmd}（第三方派生真值 + 第三方模型/动作）。
+# 按用户 2026-09-29 的决定清掉 —— 见文件末尾 RealOracleTest 那一段的登记。
 
-# 真实 oracle（仓库外，只读）：定位规则只有一份。本文件原来写的是
-# `join(dirname(dirname(ROOT)), "mikumikudream", ".dsh", "ground")` 加一条本机绝对路径
-# `D:/Koracan/...` —— 前者写死了「工作树比仓库根深一层」，后者写死了这台机器，两条都删了。
-# 换现场的显式入口是 $MMDM_GROUND_DIR（见 tests/ground_truth.py）。
-ORACLE_REL = ("oracle", "oracle.jsonl")
-MODEL_REL = ("hutao", "hutao.pmx")
-MOTION_REL = ("tok.vmd",)
 
 
 # --------------------------------------------------------------- 独立参考实现
@@ -175,63 +170,15 @@ class CurveAttributionTest(unittest.TestCase):
                            "两种归属的结果没有分开（这条件就测不出这件事）")
 
 
-class RealOracleTest(unittest.TestCase):
-    """真值锚点：真实 MMD 的逐帧 oracle（仓库外，只读）。缺数据就 skip 并打印理由。"""
+# ★ 票 51：RealOracleTest（真 MMD 逐帧骨骼真值 .dsh/ground/oracle/oracle.jsonl，30250 样本）**删除**。
+# 它判的是**插值曲线的归属**：区间的曲线属于**右端点**（目标键）—— 在真 MMD 的逐帧骨矩阵上最大差
+# 0.0319°（阈值 1.0°；左键归属会给 ~78°）。那是唯一能判这件事的见证（真 MMD 的逐帧矩阵只能由 MMD
+# 产生；第三方模型派生的采集依 ADR-0005 不可入库）。
+#   ★ 今天谁判：**没有了** ★ —— 本文件上面那条自造判据（自造 2 键 VMD + 解析解）只判
+#   "我们按我们的规则算"，对左键/右键**都能变绿**（见 CurveAttributionTest 的注释）。
+#   替代物 = 新造 2 键稀疏非默认曲线样机 + 一次人工 MMD 采集（按票 28 配方入库，见 t47 §5(ii)-④），
+#   那是后续单独的票。
 
-    def _paths(self):
-        """三份真值文件（oracle.jsonl / hutao.pmx / tok.vmd）。
-
-        现场整体不在 ⇒ gt.require 抛 SkipTest（理由里带它找过的**所有候选**）；
-        现场在而其中任何一份不在 ⇒ AssertionError ⇒ **红**（曾经是 _paths() 返回 None + 静默 skip）。
-        ADR-0005 规定第三方模型资产不进仓库，采集要人工在真实 MikuMikuDance 里跑 MMDBridge
-        （docs/mmd-oracle-refresh.md）。
-        """
-        return (gt.require(*ORACLE_REL), gt.require(*MODEL_REL), gt.require(*MOTION_REL))
-
-    def test_right_key_curve_matches_mmd_on_a_real_bone(self):
-        oracle_path, model, motion = self._paths()
-        os.makedirs(TMP, exist_ok=True)
-        out = os.path.join(TMP, "t18-real.jsonl")
-        proc = subprocess.run([MMDM, "dump_bones", "--model", model, "--motion", motion,
-                               "--start", "0", "--end", "60", "--output", out],
-                              capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=900)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        ours = {}
-        with open(out, "r", encoding="utf-8") as handle:
-            for line in handle:
-                row = json.loads(line)
-                ours[(row["frame"], row["bone"])] = row["m"]
-        oracle = {}
-        with open(oracle_path, "r", encoding="utf-8") as handle:
-            for line in handle:
-                row = json.loads(line)
-                oracle[(row["frame"], row["bone"])] = row["m"]
-
-        def local_rotation(table, frame, child, parent):
-            """R(W_parent)^-1 * R(W_child) 的测地角：骨自己的局部旋转角。"""
-            pp, cc = table[(frame, parent)], table[(frame, child)]
-            rp = [pp[0], pp[1], pp[2], pp[4], pp[5], pp[6], pp[8], pp[9], pp[10]]
-            rc = [cc[0], cc[1], cc[2], cc[4], cc[5], cc[6], cc[8], cc[9], cc[10]]
-            # 3x3 乘积 rp^T * rc
-            product = [sum(rp[3 * k + i] * rc[3 * k + j] for k in range(3)) for i in range(3) for j in range(3)]
-            trace = product[0] + product[4] + product[8]
-            return math.degrees(math.acos(max(-1.0, min(1.0, (trace - 1.0) / 2.0))))
-
-        worst = 0.0
-        worst_frame = None
-        for frame in range(0, 61):
-            value = local_rotation(ours, frame, "右ひじ", "右腕捩")
-            expected = local_rotation(oracle, frame, "右ひじ", "右腕捩")
-            if abs(value - expected) > worst:
-                worst = abs(value - expected)
-                worst_frame = frame
-        print("[INFO] hutao+tok 帧 0..60：右ひじ 局部旋转 vs 真实 MMD oracle，最大差 %.4f°（帧 %s）"
-              % (worst, worst_frame))
-        # 左键归属下这个数是 78° 量级（帧 71/72）；右键归属下是 0.02° 量级。
-        self.assertLess(worst, 1.0,
-                        "右ひじ 与真实 MMD 的最大局部旋转差 %.4f° 太大（帧 %s）——"
-                        "插值曲线归属可能被改回左端点了" % (worst, worst_frame))
 
 
 if __name__ == "__main__":

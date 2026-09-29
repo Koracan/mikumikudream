@@ -61,13 +61,9 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 WORK = os.path.join(ROOT, "build", "t25_interleaved")
 MODEL = os.path.join(FIXTURES, "pendulum-free.pmx")
 
-# 真值现场要用的两份（定位只许走 gt.require；现场不在本机 ⇒ skip，现场在而文件缺 ⇒ 红）。
-TOK_REL = ("tok.vmd",)
-TOK_BAKED_REL = ("tok-baked-hutao.vmd",)
-HUTAO_REL = ("hutao", "hutao.pmx")
-# 这两份真资产的 sha256（票 25 冻结）：对不上说明文件被换过/重新采集过，先别下结论。
-TOK_SHA = "7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184"
-TOK_BAKED_SHA = "8652f2a8729c0e4421df6cba2d1d5eebd6fea2804502e9410f7fc7bf764c068a"
+# ★ 票 51 ★ 这里原来有 TOK_REL / TOK_BAKED_REL / HUTAO_REL 与两份 sha256（票 25 冻结的第三方采集）：
+# 按用户 2026-09-29 的决定整条清掉 —— 见 RealAssetTest 那一段的登记。
+
 
 SIGNATURE = b"Vocaloid Motion Data 0002" + b"\x00" * 5
 SIGNATURE_0001 = b"Vocaloid Motion Data 0001" + b"\x00" * 5
@@ -254,63 +250,16 @@ class HandmadeInterleavedTest(unittest.TestCase):
         print("[INFO] collapse interleaved %d bytes sha256=%s cmp=identical" % (len(self.bytes), sha256_of(output)))
 
 
-class RealAssetTest(unittest.TestCase):
-    """C. 真资产：真实 MMD 的动作文件整文件读→写逐字节相同。"""
+# ★ 票 51：RealAssetTest **删除**。它判的是「一份**真实 MMD 写出的**模型动作（tok.vmd：2028 条骨
+# 记录 / 1894 段 / 146 条非规范块）整文件读→写逐字节相同，且 collapse 能过」（票 25 的头号验收），
+# 外加一份 13.7 MB 的 MMD 烘焙产物（模型名字段里有 NUL 之后的残串）的同一件事。
+#   ★ 今天谁判：**这一形状没有了** ★ ——
+#     * 机制那一半（交错轨道 → 读侧原样交还、内部表示按 file_record 重排、collapse 不再拒）由
+#       HandmadeInterleavedTest 判着（自造字节，判据没放宽）；
+#     * ★ 「真 MMD 到底会不会这么写」这一层丢了 ★：库内标准动作 lamb-long.vmd 是真的 MMD 写的，
+#       但它的文件级严格读侧**读不完**（比规范短 4 字节，缺 IK 段计数）⇒ 顶不了整文件往返这一格。
+#   要恢复这一格需要一份**可入库的、真实 MMD 写出的模型动作**（t47 §5(ii)-⑤ 的人工采集裁决）。
 
-    def test_tok_vmd_round_trips_byte_for_byte(self):
-        """★ 头号验收 ★ .dsh/ground/tok.vmd（519 帧 / 228034 字节 / 2028 条骨记录 / 1894 段）。"""
-        require_binaries(self, MMDM, IO_SELFTEST)
-        source = gt.require(*TOK_REL)
-        self.assertEqual(sha256_of(source), TOK_SHA,
-                         "tok.vmd 被换过了（sha256 对不上票 25 冻结的那份）：先确认还是那次真实采集")
-        # (1) 文件级：read_vmd_file → write_vmd 逐字节相同 + 内部动作模型保住了扁平顺序
-        proc = run_selftest(os.path.join(WORK, "tok"), source)
-        self.assertEqual(proc.returncode, 0, "mmdm_io_selftest 红了：\n" + proc.stdout[-4000:])
-        self.assertIn("tok.vmd: file level read then write is byte for byte", proc.stdout)
-        self.assertIn("tok.vmd: the internal motion keeps the file's bone record order", proc.stdout)
-        self.assertIn("tok.vmd: the internal motion keeps the file's morph record order", proc.stdout)
-        roundtrip = os.path.join(WORK, "tok", "tok.vmd.roundtrip.vmd")
-        self.assertEqual(read_bytes(roundtrip), read_bytes(source), "文件级读->写必须逐字节相同")
-        # (2) collapse：基线检查（重编码 vs 源文件原始字节）必须通过，产物逐字节相同
-        model = gt.require(*HUTAO_REL)
-        output = os.path.join(WORK, "tok.collapsed.vmd")
-        if os.path.exists(output):
-            os.remove(output)
-        started = time.time()
-        run = run_mmdm("collapse", "--model", model, "--motion", source, "--output", output)
-        elapsed = time.time() - started
-        self.assertEqual(run.returncode, 0, "collapse 拒绝了 tok.vmd：\n%s%s" % (run.stdout, run.stderr))
-        self.assertIn("collapse.baseline:", run.stdout)
-        self.assertIn("identical=true", run.stdout)
-        source_bytes, output_bytes = read_bytes(source), read_bytes(output)
-        self.assertEqual(len(source_bytes), 228034, "tok.vmd 是 228034 字节（519 帧）")
-        self.assertEqual(source_bytes, output_bytes,
-                         "整文件逐字节相同才算过：源 %d / 产物 %d" % (len(source_bytes), len(output_bytes)))
-        print("[INFO] tok.vmd %d bytes rc=0 in %.0f ms sha256=%s cmp=identical"
-              % (len(output_bytes), elapsed * 1000.0, sha256_of(output)))
-
-    def test_tok_baked_hutao_round_trips_byte_for_byte(self):
-        """顺带：tok-baked-hutao.vmd（票 10 记的「byte 46 被拒」= 模型名字段里 NUL 之后的 0x05 残串）。
-
-        它 123280 条骨记录 / 123274 段，块全是规范块 —— 卡住的**只有模型名字段那条残串**，
-        所以它是「内部表示要承载的不只是记录顺序」的第二个证据（票 25 之后能逐字节交还）。
-        """
-        require_binaries(self, MMDM)
-        source = gt.require(*TOK_BAKED_REL)
-        self.assertEqual(sha256_of(source), TOK_BAKED_SHA,
-                         "tok-baked-hutao.vmd 被换过了（sha256 对不上票 25 冻结的那份）")
-        model = gt.require(*HUTAO_REL)
-        output = os.path.join(WORK, "tok-baked-hutao.collapsed.vmd")
-        if os.path.exists(output):
-            os.remove(output)
-        started = time.time()
-        proc = run_mmdm("collapse", "--model", model, "--motion", source, "--output", output)
-        elapsed = time.time() - started
-        self.assertEqual(proc.returncode, 0, "collapse 拒绝了 tok-baked-hutao.vmd：\n%s%s" % (proc.stdout, proc.stderr))
-        self.assertIn("identical=true", proc.stdout)
-        self.assertEqual(read_bytes(source), read_bytes(output), "整文件逐字节相同才算过")
-        print("[INFO] tok-baked-hutao.vmd %d bytes rc=0 in %.0f ms sha256=%s cmp=identical"
-              % (os.path.getsize(output), elapsed * 1000.0, sha256_of(output)))
 
 
 class StillRefusedTest(unittest.TestCase):

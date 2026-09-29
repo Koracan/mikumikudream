@@ -12,8 +12,12 @@
 | `$MMDM_GROUND_DIR` 设了但**不是一个目录** | **红**（显式指定却不在 = 环境坏了，不是"没有真值"） |
 | 现场解析到了，但这次要用的**具体文件**不在 | **红**（曾经是静默 skip ⇒「看起来绿」） |
 | 现场**整体**找不到（干净克隆） | **跳过**，理由里带**找过的所有候选路径** |
+<<<<<<< HEAD
 | 主判定说「没现场」，而副判定在任一**钉住的位置**上确实存在（票 53） | **红**（"现场在 X，但定位器看不见它" = **判据自己坏了**，既不是 skip 也不是"环境坏了"） |
 | `env="MMDM_HUTAO"` 这类显式**文件**覆盖设了却不存在 | **红** |
+=======
+| `env="MMDM_EXPLICIT_FILE_OVERRIDE"` 这类显式**文件**覆盖设了却不存在 | **红** |
+>>>>>>> impl/purge-hutao-tok
 
 ## 2. 元级反证：把真值目录改名/挪走 ⇒ 相关用例必须红
 
@@ -79,11 +83,11 @@ import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**�
 # 本套件真正会读的真值文件（相对现场根）。**新增用例读了新文件就加到这里**：
 # 这份登记表是「本机有现场却少了文件」的唯一入口，漏登记就等于那条用例退回"自己 skip"。
 REQUIRED_TRUTH_FILES = (
-    ("tok.vmd",),                                              # test_io_vmd_curve_semantics / test_18 / test_03_motion
-    ("tok-baked-hutao.vmd",),                                   # test_03_motion / test_07_export_abc
-    ("hutao", "hutao.pmx"),                                     # test_03/05/06/07/08/18 / test_c3c5
-    ("_recon", "hutao.json"),                                   # test_03_inspect（独立解析器的 oracle）
-    ("oracle", "oracle.jsonl"),                                 # test_18（真实逐帧 oracle）
+    # ★ 票 51 删掉的五条（**不是漏登记**）★
+    #   ("tok.vmd") / ("tok-baked-hutao.vmd") / ("hutao","hutao.pmx") / ("_recon","hutao.json") /
+    #   ("oracle","oracle.jsonl")：那五份都是**第三方**派生的真值/资产（ADR-0005 不可入库）。
+    #   按用户 2026-09-29 的决定，它们的**消费者一条也不剩**（读到它们的用例改了/删了）⇒
+    #   它们不再是「本机有现场却少了文件」的入口。**不许**因为"现场还在"加回来。
     # ★ 票 52 删掉的两条（**不是漏登记**）★
     #   ("collect2","cam-authored.vmd") 与 ("collect2","cam-authored-2.vmd")：这两份已入库成
     #   assets/mmd-authored/，而 test_04c / test_17 / test_23 / test_24 / test_32 / test_34 / test_36
@@ -304,7 +308,7 @@ class SkipVersusRedTest(unittest.TestCase):
         bogus = os.path.join(gt.REPO_ROOT, "build", "no-such-ground-site")
         with env(gt.GROUND_DIR_ENV, bogus):
             with self.assertRaises(gt.GroundTruthBroken) as caught:
-                gt.require("tok.vmd")
+                gt.require("collect2", "ikon-nocam", "ikon-nocam.vmd")
             text = str(caught.exception)
         self.assertIn(gt.GROUND_DIR_ENV, text)
         self.assertIn("找过的候选", text)
@@ -313,7 +317,8 @@ class SkipVersusRedTest(unittest.TestCase):
         """★ 元级反证 ★：$MMDM_GROUND_DIR=<空目录>（= 真值目录被改名/搬走的等价效果）⇒ **红**。"""
         with tempfile.TemporaryDirectory() as empty:
             with env(gt.GROUND_DIR_ENV, empty):
-                for relative in (("tok.vmd",), ("collect2", "cam-authored.vmd")):
+                for relative in (("collect2", "ikon-nocam", "ikon-nocam.vmd"),
+                                 ("collect2", "ikoff-nocam", "ikoff-nocam.vmd")):
                     with self.assertRaises(gt.GroundTruthBroken) as caught:
                         gt.require(*relative)
                     self.assertIn("但这次要用的文件不在", str(caught.exception))
@@ -323,28 +328,31 @@ class SkipVersusRedTest(unittest.TestCase):
         if not resolved.found:
             self.skipTest("真值现场整体不在本机。" + resolved.describe())
         with env(gt.GROUND_DIR_ENV, resolved.root):
-            self.assertTrue(os.path.isfile(gt.require("tok.vmd")))
-            # 嵌套子目录那一路：票 52 之前这里拿 collect2/cam-authored.vmd 试样，那两份已入库
-            # （assets/mmd-authored/）、不再是本套件的真值文件 ⇒ 换一份**仍然登记在册**的嵌套文件，
+            # 嵌套子目录那一路：票 52 换过一次试样（cam-authored.vmd 入库了），票 51 又换了一次
+            # （_recon/hutao.json 是第三方派生数据，按政策移除）⇒ 用**仍然登记在册**的嵌套文件，
             # 判据不变（指向真现场时 require 必须给出一条真实存在的路径）。
-            self.assertTrue(os.path.isfile(gt.require("_recon", "hutao.json")))
+            self.assertTrue(os.path.isfile(gt.require("collect2", "ikon-nocam", "ikon-nocam.vmd")))
+            self.assertTrue(os.path.isfile(gt.require("collect2", "ikoff-nocam", "ikoff-nocam.vmd")))
 
     def test_a_missing_site_skips_and_prints_every_candidate(self):
         """干净克隆：跳过，但理由里必须有**它找过的所有候选路径**。"""
         with tempfile.TemporaryDirectory() as lonely:
-            with env(gt.GROUND_DIR_ENV, None), env("MMDM_HUTAO", None):
+            with env(gt.GROUND_DIR_ENV, None):
                 with self.assertRaises(gt.GroundTruthUnavailable) as caught:
-                    gt.require("tok.vmd", anchor=lonely)
+                    gt.require("collect2", "ikon-nocam", "ikon-nocam.vmd", anchor=lonely)
                 text = str(caught.exception)
         self.assertIn("找过的候选", text)
         for _label, path in gt.candidates(lonely):
             self.assertIn(path, text, "skip 理由里少了候选路径：%s" % path)
 
     def test_an_explicit_file_override_that_is_missing_is_red(self):
-        with env("MMDM_HUTAO", os.path.join(gt.REPO_ROOT, "build", "no-such-model.pmx")):
+        # 判据与文件名无关：env= 的**文件级显式覆盖**设了却不在 ⇒ 红（显式指定永不静默降级）。
+        # 用一个自造的名字（票 51 之前这里借的是第三方模型的名字）。
+        name = "MMDM_EXPLICIT_FILE_OVERRIDE"
+        with env(name, os.path.join(gt.REPO_ROOT, "build", "no-such-model.pmx")):
             with self.assertRaises(gt.GroundTruthBroken) as caught:
-                gt.require("hutao", "hutao.pmx", env="MMDM_HUTAO")
-            self.assertIn("MMDM_HUTAO", str(caught.exception))
+                gt.require("collect2", "ikon-nocam", "ikon-nocam.vmd", env=name)
+            self.assertIn(name, str(caught.exception))
 
 
 class RequiredTruthFilesTest(unittest.TestCase):

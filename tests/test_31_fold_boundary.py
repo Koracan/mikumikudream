@@ -69,16 +69,9 @@ IK_OFF_MOTION = os.path.join(FIXTURES, "ik-toggle-off-nocam.vmd")   # 模型自�
 HIP, KNEE, ANKLE, TOE, IK_BONE = 1, 2, 3, 4, 5
 HIP_NAME, KNEE_NAME, ANKLE_NAME, TOE_NAME, IK_NAME = "左足", "左ひざ", "左足首", "左つま先", "左足ＩＫ"
 
-# 真值现场要用的两份（定位只许走 gt.require；现场不在本机 ⇒ skip，现场在而文件缺 ⇒ 红）。
-HUTAO_REL = ("hutao", "hutao.pmx")
-TOK_REL = ("tok.vmd",)
-TOK_SHA = "7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184"   # 票 25 冻结
-HUTAO_LEG_CHAIN, HUTAO_LEG_END = "左足,左ひざ", "左足首"
-HUTAO_ARM_CHAIN, HUTAO_ARM_END = "左腕,左ひじ", "左手首"
-HUTAO_WIDE_CHAIN, HUTAO_WIDE_END = "左足,左ひざ,左足首", "左つま先"
-# 票 25 实测的漂移面（"转到哪些链外的骨"必须点到这四根，不是只给数量）。
-HUTAO_DRIFT_BONES = ("左足首", "左つま先", "左足首D", "左足先EX")
-HUTAO_OUTSIDE_IK = "左つま先ＩＫ"
+# ★ 票 51 ★ 这里原来有 HUTAO_REL / TOK_REL / TOK_SHA 与四条链的常量（第三方模型 + 第三方动作）：
+# 按用户 2026-09-29 的决定整条清掉 —— 见 RealAssetBoundaryTest 那一段的登记。
+
 
 # 自检的两个阈值（**判据不许放宽**：这两个数在本票里一个字节都没动）。
 TOLERANCE = 1.0e-4
@@ -268,78 +261,13 @@ class FixtureBoundaryTest(unittest.TestCase):
                       "自检阈值被改过 —— 本票不许动它（要改先改票面）\n" + text_of(proc)[-2000:])
 
 
-class RealAssetBoundaryTest(unittest.TestCase):
-    """真资产：hutao（250 骨）+ tok.vmd（519 帧 / 228034 字节）—— 票 25 记的那条腿链路径。"""
+# ★ 票 51：RealAssetBoundaryTest **删除**。它判的是「**模型自带的 IK** 会把链外的骨转起来 ⇒ 纯 FK
+# 折叠必须**点名拒绝**（点名那根 IK 骨 + 被拖下水的骨集），而臂链照常通过、把被带动的骨并进链之后
+# 又能折叠」（源 = 第三方模型 + 第三方动作，票 25/31）。
+#   ★ 今天谁判：**该性质由本文件的 FixtureBoundaryTest 保住（库内样机）** ★ —— 同一份文件里
+#   FixtureBoundaryTest 用 single-leg-ik.pmx + ik-toggle-* 判同样的三件事（拒绝/点名/并进链后通过）。
+#   ★ 丢掉的是「在**真实**模型自带的 IK 上那一组具体骨名与数字」 ★（登记见票 51 的表）。
 
-    @classmethod
-    def setUpClass(cls):
-        require_binaries(cls, MMDM)
-        cls.model = gt.require(*HUTAO_REL)
-        cls.motion = gt.require(*TOK_REL)
-        if sha256_of(cls.motion) != TOK_SHA:
-            raise AssertionError("tok.vmd 被换过了（sha256 对不上票 25 冻结的那份）：%s" % cls.motion)
-        shutil.rmtree(WORK, ignore_errors=True)
-        os.makedirs(WORK, exist_ok=True)
-
-    def collapse_case(self, tag, chain, end):
-        graph, (first, second) = build_graph(tag, self.model, self.motion, chain, end)
-        for what, proc in (("fk_to_ik", first), ("ik_takeover", second)):
-            self.assertEqual(proc.returncode, 0, "%s 的 %s 红了：\n%s" % (tag, what, text_of(proc)[-3000:]))
-        output = os.path.join(WORK, tag + ".vmd")
-        if os.path.exists(output):
-            os.remove(output)
-        return collapse(self.model, self.motion, output, graph), output
-
-    def test_the_narrow_leg_chain_is_refused_by_name_on_tok_and_hutao(self):
-        """★ 头号验收 ★ `--chain 左足,左ひざ --end 左足首`：rc=1，话里点名**谁、转到谁、为什么、怎么办**。
-
-        转入的 IK 骨是 hutao 自带的 `左つま先ＩＫ`，它旋转链外的 `左足首`；被拖下水的骨必须点到
-        实测漂移的那四根（`左足首` / `左つま先` / `左足首D` / `左足先EX`）—— 不是只给数量。
-        """
-        proc, output = self.collapse_case("hutao-leg-narrow", HUTAO_LEG_CHAIN, HUTAO_LEG_END)
-        text = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, "真资产窄腿链被当成可复现了：\n" + text[-4000:])
-        self.assertIn("collapse.fold_boundary:", text)
-        self.assertIn(HUTAO_OUTSIDE_IK, text, "必须点名那根 IK 骨（左つま先ＩＫ）")
-        drags = DRAGS_RE.search(text)
-        self.assertIsNotNone(drags, "点名的话里必须列出「被拖下水的骨」\n" + text[-4000:])
-        for bone in HUTAO_DRIFT_BONES:
-            self.assertIn(bone, drags.group(1), "实测漂移面里的 %s 必须被点名（不是只给数量）" % bone)
-        self.assertIn("WHY:", text)
-        self.assertIn("WHAT TO DO:", text)
-        self.assertNotIn("collapse.selfcheck_failed", text,
-                         "又退回「只有数字」的拒绝了\n" + text[-4000:])
-        self.assertFalse(os.path.isfile(output), "拒绝时不许留下产物")
-        print("[INFO] hutao 窄腿链拒绝（节选）：%s" % drags.group(0)[:400])
-
-    def test_the_arm_chain_on_the_same_assets_still_succeeds(self):
-        """★ 别把好的也一起拒了 ★ 臂链（hutao 没有手臂 IK）必须照旧 rc=0 且自检过。
-
-        票 25 在**改动之前**量到过这条：331375 字节 / 自检 4.82e-06 / 9.35e-07。本票不许把它弄红。
-        """
-        proc, output = self.collapse_case("hutao-arm", HUTAO_ARM_CHAIN, HUTAO_ARM_END)
-        text = text_of(proc)
-        self.assertEqual(proc.returncode, 0, "臂链被拒了 —— 前提判定扩大到不相交的 IK 上了：\n" + text[-4000:])
-        self.assertNotIn("collapse.fold_boundary", text)
-        self.assertTrue(os.path.isfile(output))
-        position, rotation = assert_below_tolerance(self, proc, "臂链")
-        print("[INFO] hutao 臂链：rc=0 bytes=%d max_position_error=%s max_rotation_error=%s"
-              % (os.path.getsize(output), position, rotation))
-
-    def test_appending_the_driven_bone_to_the_chain_makes_it_fold(self):
-        """★ 「能怎么办」的第 1 条是**可操作**的，不是安慰话 ★
-
-        把 `左つま先ＩＫ` 旋转的那根骨（`左足首`）并进链、`--end` 移到它的子孙（`左つま先`）之后，
-        前提满足 ⇒ rc=0、整段折叠、自检过。这与窄链的拒绝是**同一份模型 + 同一份动作**的对照。
-        """
-        proc, output = self.collapse_case("hutao-leg-wide", HUTAO_WIDE_CHAIN, HUTAO_WIDE_END)
-        text = text_of(proc)
-        self.assertEqual(proc.returncode, 0, "把 IK 关节并进链之后仍被拒：\n" + text[-4000:])
-        self.assertNotIn("collapse.fold_boundary", text)
-        self.assertTrue(os.path.isfile(output))
-        position, rotation = assert_below_tolerance(self, proc, "并进链之后的腿链")
-        print("[INFO] hutao 并进链之后：rc=0 bytes=%d (源 %d) max_position_error=%s max_rotation_error=%s"
-              % (os.path.getsize(output), os.path.getsize(self.motion), position, rotation))
 
 
 if __name__ == "__main__":
