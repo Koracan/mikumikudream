@@ -127,7 +127,7 @@ class AbcSelftestTest(unittest.TestCase):
         # 绕向规则（plan §11 遗留风险①）：落盘的 abc_face_indices 必须是内部面顺序的**原样透传**。
         # 内部（MMD/PMX）在 (x,y,z) 读法下右手定则朝外；写出 ABC 时坐标要做 (x, y, -z)（一个镜像），
         # 镜像把「朝外」翻成「朝内」= Alembic 的「从外面看顺时针」，所以不需要再翻。
-        # 真模型 A/B（23739/23944 = 0.9914 vs 故意翻回去 205/23944 = 0.0086）见 tests/blender/abc_check.py。
+        # 真模型 A/B（按绕向一致的面数比例 vs 故意翻回去的比例；面总数与两个比例按政策移除）见 tests/blender/abc_check.py。
         abc_faces = exp["abc_face_indices"]
         self.assertEqual(len(abc_faces), len(exp["face_indices"]))
         self.assertEqual(abc_faces, exp["face_indices"],
@@ -191,8 +191,8 @@ class RealModelRestPoseTest(unittest.TestCase):
 
     这一段的目的是「资产接地」：合成闭合体上的体积/外向判据对真人模型不管用（头发/衣摆是开片），
     所以把 PMX 自带的逐顶点法线写进期望 JSON，让 Blender（外部读取器）逐面判
-    「按绕向算的几何法线 · 该面资产法线均值」。判据的 A/B 数字（正确绕向 23739/23944 = 0.9914，
-    故意翻回去 205/23944 = 0.0086）在票 07 Comments 里；这里只保证 CLI 缝上的口径：
+    「按绕向算的几何法线 · 该面资产法线均值」。判据的 A/B 数字（正确绕向的面数比例接近 1、
+    故意翻回去的比例接近 0；面总数与两个比例按政策移除）在票 07 Comments 里；这里只保证 CLI 缝上的口径：
     静置姿态 = 一个采样、面顺序**原样透传**、法线随行、Ogawa 头正确。
 
     样本缺失时 skip 并打印理由 —— skip 不是证据（真数字靠 tools/blender_abc_check.bat 离线跑）。

@@ -649,7 +649,8 @@ class ExtremeValueTest(PhysicsCase):
                         data["extreme_values"][:5])
         real = probe_json("model-extreme", "--model", gt.require_miku(), "--frames", "10",
                           "--sample_every", "10", "--bones", "0")
-        # 完整人物模型实测 90 根刚体（原来是第三方模型的 159 根）。
+        # 完整人物模型实测 90 根刚体。
+        # （被移除的那份第三方模型的刚体数按政策移除：历史触发点；数字不可再生、不再作为判据。）
         self.assertEqual(len(real["rigid_bodies"]), 90)
         clamped = 0
         for body in real["rigid_bodies"]:

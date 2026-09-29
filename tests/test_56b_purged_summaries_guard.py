@@ -366,5 +366,120 @@ class TheWitnessContextSurfaceCoversSrcTest(unittest.TestCase):
         return path
 
 
+
+
+# ★ 票 56e：判据 E 的**上下文词表**补上了**形状词**（非规范插值块 / 非法 CP932 名字段 / 交错记录段 / 扁平段 /
+# 帧域 / 逐帧 oracle）★ —— 因为野外那条活样本（tests/test_23_vmd_key_order.py 里剩下的那三个结构统计）
+# 用的是形状词，一个「第三方 / 见证」字都没有。★ 而不许假红 ★：我们自己的样机**长着同样的形状**
+# （content-rich 就有上百条非规范块），所以「形状词 + 值」这一档**没有形状豁免**，只能**逐条类别登记**
+# （DECLARED_WITNESS_CATEGORIES 里 kind="structure" 的那一条）。下面四条反证把这三件事都钉住。
+SURFACE_SHAPE = "tests/proof_shape.py"              # 拷自 tests/test_02_fixtures.py（干净，没有形状词）
+SHAPE_CATEGORY_ID = "our-own-sample-structure-for-the-proof"
+#: 当场编的结构计数（不是任何真实资产的读数）。
+FORGED_STRUCTURE = 987654
+
+
+class TheShapeWordContextIsJudgedTest(unittest.TestCase):
+    """⑨⑩⑪⑫ 反证（票 56e）：E 现在把**形状词**也算上下文，而且「我们自己的样机」那一档由**登记**说了算。
+
+    四条路都是**会失败**的：
+      (i)   往一条含形状词的注释旁塞「<当场编的数> 条非规范插值块」⇒ E 必须红并点名 文件:行；
+      (ii)  同一招换成「我们自己的入库样机 content-rich」的计数 + 一条**类别登记** ⇒ 必须绿；
+      (iii) 把 (ii) 那条类别登记抽掉 ⇒ 立刻红并点名 文件:行（登记是承重的，样机名不是通行证）；
+      (iv)  只有形状词、**没有值**的注释 ⇒ 必须绿（那是 E 写明的剩余盲区，不该报红）。
+    注入的数全是当场编的（不带任何真实资产的读数）。
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = os.path.join(self._tmp.name, "copy")
+        dst = os.path.join(self.root, SURFACE_SHAPE.replace("/", os.sep))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copyfile(os.path.join(ROOT, "tests", "test_02_fixtures.py"), dst)
+        self._git("init", "-q")
+        self._git("add", "-A")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _git(self, *args):
+        proc = subprocess.run(["git", "-C", self.root] + list(args),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(0, proc.returncode,
+                         "git %s 失败：%s" % (" ".join(args), proc.stdout.decode("utf-8", "replace")))
+        return proc.stdout.decode("utf-8", "replace")
+
+    def _path(self):
+        return os.path.join(self.root, SURFACE_SHAPE.replace("/", os.sep))
+
+    def _append(self, line):
+        """把一行追加到临时仓的拷件里；返回它的行号（判据必须点名的那一行）。"""
+        with open(self._path(), "a", encoding="utf-8", newline=chr(10)) as handle:
+            handle.write(line + chr(10))
+        with open(self._path(), "r", encoding="utf-8") as handle:
+            return len(handle.read().splitlines())
+
+    def _run_module(self, module):
+        """在进程内跑一次判据本体（把它的 stdout 收进字符串里）—— 返回 (rc, 输出)。"""
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = module.main([])
+        self.assertIn("[SUMMARY]", buffer.getvalue())
+        return code, buffer.getvalue()
+
+    def _loaded(self):
+        """加载判据本体（登记表可以在进程内增删，用来演示「抽掉一条 ⇒ 红」）。"""
+        spec = importlib.util.spec_from_file_location("purged_guard_shape_under_test", GUARD)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.ROOT = os.path.abspath(self.root)
+        return module
+
+    def test_the_clean_copy_is_green(self):
+        rc, out = run_guard(self.root)
+        self.assertEqual(0, rc, "干净副本就应该绿（前提不成立）：" + chr(10) + out)
+
+    def test_a_structural_count_beside_a_shape_word_comment_is_red_and_names_the_line(self):
+        """(i) 形状词也算上下文：形状词旁的结构计数必须红并点名那一行。"""
+        self._append("# （反证用）这份样机的形状：非规范插值块 / 交错记录段")
+        number = self._append("# （反证用）%d 条非规范插值块" % FORGED_STRUCTURE)
+        rc, out = run_guard(self.root)
+        self.assertNotEqual(0, rc, "形状词旁塞了一条结构计数却没红：" + chr(10) + out)
+        self.assertIn("[RED] E 见证语境里的测量（结构统计）", out)
+        self.assertIn("%s:%d:" % (SURFACE_SHAPE, number),
+                      "红的话必须点名那一行（%s:%d）：" % (SURFACE_SHAPE, number) + chr(10) + out)
+
+    def test_a_shape_word_without_a_value_stays_green(self):
+        """(iv) 只有形状词、没有值的注释 ⇒ 绿（E 的剩余盲区，不许假红）。"""
+        self._append("# （反证用）这份样机的形状：非规范插值块与交错记录段 —— 这里一个数都没有")
+        rc, out = run_guard(self.root)
+        self.assertEqual(0, rc, "只有形状词、没有值的注释被误报成红了：" + chr(10) + out)
+        self.assertNotIn("[RED] E", out)
+
+    def test_our_own_sample_structure_count_needs_its_own_category_entry(self):
+        """(ii)+(iii) ★ 不许假红，而且登记承重 ★：我们自己的样机名**不是**通行证。"""
+        number = self._append("# （反证用）我们自己的入库样机 content-rich.vmd：%d 条非规范插值块"
+                              % FORGED_STRUCTURE)
+        module = self._loaded()
+        code, out = self._run_module(module)
+        self.assertNotEqual(0, code, "还没有登记就绿了 ⇒ 样机名变成了通行证：" + chr(10) + out)
+        self.assertIn("[RED] E 见证语境里的测量（结构统计）", out)
+        module.DECLARED_WITNESS_CATEGORIES.append(dict(
+            id=SHAPE_CATEGORY_ID, kind="structure", glob=r"tests/proof_shape[.]py",
+            line=r"非规范插值块",
+            category="（反证用）我们自己样机的结构计数",
+            reason="（反证用）这一行讲的是我们自己的入库样机，不是被移除的那份见证。"))
+        code, out = self._run_module(module)
+        self.assertEqual(0, code, "给了类别登记之后必须绿：" + chr(10) + out)
+        module.DECLARED_WITNESS_CATEGORIES[:] = [entry for entry in module.DECLARED_WITNESS_CATEGORIES
+                                                if entry.get("id") != SHAPE_CATEGORY_ID]
+        code, out = self._run_module(module)
+        self.assertNotEqual(0, code, "抽掉那条类别之后必须红：" + chr(10) + out)
+        self.assertIn("[RED] E 见证语境里的测量（结构统计）", out)
+        self.assertIn("%s:%d:" % (SURFACE_SHAPE, number),
+                      "抽掉那条类别之后必须点名它豁免的那一行（%s:%d）：" % (SURFACE_SHAPE, number)
+                      + chr(10) + out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
