@@ -43,6 +43,10 @@
 
 ## 实现轮记账（2026-09-29，分支 `impl/ingest-witnesses` / worktree `.dsh/wt/t48`）
 
+**代码 head sha**：`b70f7b4380c87b72b52bfa7ba0def4cd4f29ed97`（入库的资产 + 用例 + 文档 + README 全在那个提交里；
+本节这段记账自身的提交紧随其后）。`git cat-file blob b70f7b4:<入库路径>` 的 sha256 与下表逐项相同
+⇒ 入库字节就是换机器 checkout 出来的字节。
+
 ### ★ 三处票面与实际不符，已按 tech lead 的裁决改（实测为准）★
 
 1. ★ **落点从 `assets/fixtures/` 改成 `assets/mmd-authored/`（批）** ★：票面写错了 —— `assets/fixtures/` 是
