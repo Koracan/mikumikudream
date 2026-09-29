@@ -119,10 +119,46 @@ rem 行里的箭头都会被 cmd.exe 当成重定向执行，票 10 在 `tools/b
     no-op）。判定走 `motion_sampler.h` 的 `ik_switch_on` —— 票 37 的「该帧 IK 是否使能」判据的
     **唯一**实现（票 40 把它从 `motion_edit.cpp` 的匿名 namespace 里导出）；
   * 两条入口（execute / invoke）走**同一份核心**（`eval/ik_takeover.h` 的
-    `ik_takeover_mark_frames`）：自检算子 `ik_takeover_probe`（`src/eval/ik_takeover_probe_operator.cpp`，
-    与 `eval_probe` 同一个形状）自己搭起会话再走**真的** `run_operator_invoke`，跑 45 条检查并把
-    三份图（派生 / invoke / execute）落盘；`tests/test_40_ik_takeover_invoke.py` 再用 **CLI** 把同一件事
-    做一遍，两组图按**字节 + sha256** 对账。
+    `ik_takeover_mark_frames`）：判据是自检算子 `ik_takeover_probe`（见下），
+    `tests/test_40_ik_takeover_invoke.py` 再用 **CLI** 把同一件事做一遍，两组图按**字节 + sha256** 对账。
+
+#### 2.1 自检算子 `ik_takeover_probe`：**怎么跑 / 判什么 / 红了怎么办**
+
+    <repo>\build\mmdm.exe ik_takeover_probe --model <pmx> --motion <vmd> \
+        --chain <IK 骨名> --frame <这条 IK 开着的那一帧> --off_frame <这条 IK 关着的那一帧> \
+        --pre_graph <派生图> --invoke_graph <invoke 写的图> --execute_graph <execute 写的图>
+
+  例（仓库内样机，实测 45/45）：
+
+    build\mmdm.exe ik_takeover_probe --model assets/fixtures/single-leg-ik.pmx \
+        --motion assets/fixtures/single-leg-ik.vmd --chain 左足ＩＫ --frame 20 --off_frame 12 \
+        --pre_graph build/pre.ikgraph --invoke_graph build/invoke.ikgraph --execute_graph build/execute.ikgraph
+
+* **它为什么存在**：CLI 只走 `execute`，Python 的 `invoke_operator` 是 `NotImplementedError`，
+  GUI 的会话是票 17 的地盘 —— 而这条判据必须打在**真的** `run_operator_invoke("ik_takeover", ...)` 上。
+  本算子自己搭起会话（**栈上的 Scene** + 一份由 `ik_derive` 派生出来的图，先例：
+  `dump_bones_operator.cpp:174-190` 的栈上 Scene）再走那个入口。形状与 `eval_probe` /
+  `physics_selftest` 相同：**自检算子**，不新增二进制（`tests/run_all.py` 的
+  `SOURCE_DIR_OWNERS` 目录 census 因此由构造满足）。
+* **输出**：每条检查一行 `[INFO] ik_takeover_probe.check: ok <判据>`（红的是
+  `[WARN] ... FAIL <判据>`），最后一行
+  `[OK] ik_takeover_probe: 45/45 checks passed (the real interactive entry was driven)`。
+  ★ **任何一条红 ⇒ 算子 ok=false ⇒ rc=1**（不是 warning、不是 skip）。
+* **判什么**（45 条）：① 派生给出的约束数 == 模型 enabled 的自带 IK 数；② invoke 跑过且判定 ok、
+  末尾一行是 `[OK]`；③ ★ 图真的变了 ★（接管前后**文本字节** + `takeover.count=1` /
+  `takeover.0.frame=<N>`，且改动前是 `takeover.count=0`）；④ 会话的**动作一个字节都没动**
+  （`draft_from_motion` + `write_vmd_bytes` 重编码 == 源文件字节）；⑤ 幂等（再抓同一帧
+  `already_taken_over=true`、图一个字节不变）；⑥ ★ invoke 写下的图 == execute 写下的图（逐字节）★；
+  ⑦ 这一帧这条 IK **关着** ⇒ 点名拒绝（文本里要有骨名、帧号、`SWITCHED OFF`、
+  `NOTHING was written`）；⑧ `--goal` 被拒（文本要点出目标点在 **IK 骨自己的键**里）；
+  ⑨ 文件类 flag（`--model/--motion/--bindings`）与 `--frames` 被拒（**不许静默忽略**）、
+  未声明的 flag 由参数表拒；⑩ 未知链 / 没有图（`ik_graph == nullptr`）/ 没有会话 ⇒ 点名拒绝；
+  ⑪ `--chain` 的三种写法（IK 骨名 / 约束名 / 约束下标）都指到同一条约束；⑫ `execute` 拒绝
+  `--chain`（那一格只属于交互入口）。
+* **它落盘的三份图**（判据的**独立生产者**）：`--pre_graph`（派生）、`--invoke_graph`（交互入口）、
+  `--execute_graph`（无头入口）。驱动 `tests/test_40_ik_takeover_invoke.py` 自己用 CLI
+  （`ik_graph_from_model` + `ik_takeover`）把同一件事再做一遍，三份图两两按**字节 + sha256** 比
+  （fixture 与 miku 各一遍）。
 
 ### 3. 判据：「用派生约束折叠出来的产物 == 用模型自带 IK 求值出来的姿势」
 
