@@ -481,5 +481,118 @@ class TheShapeWordContextIsJudgedTest(unittest.TestCase):
                       + chr(10) + out)
 
 
+# ★ 票 56f：把判据的**两条反证**按票面要求再钉一遍 —— 一条塞进 `.scratch/**` 的**票面**（E 那一面），
+# 一条塞进 `docs/adr/**` 的**真 ADR**（D 那一面）；★ 顺带钉住「不许假红」★：我们自己的结构计数
+# 只要**逐条类别登记**了就必须绿（样机名不是通行证，登记才是）。注入的值全是当场编的。
+SCRATCH_SHAPE_FACE = ".scratch/proof/face56f.md"  # 当场写的临时票面（也进 git）
+ADR_SURFACE = "docs/adr/0011-fk-ik-round-trip-is-bit-exact.md"  # 真 ADR：D 的文档面上的一份
+#: 当场编的结构计数（不是任何真实资产的读数）。
+FORGED_STRUCTURE_56F = 987654
+#: 当场编的长十六进制摘要（a-f 与数字都有 ⇒ 判据认它是「像摘要的串」）。
+FORGED_DIGEST_56F = "f00dcafe" * 8
+#: 当场编的、**我们自己的**结构计数（拿来演示「登记了就绿」）。
+OWN_STRUCTURE_56F = 246810
+OWN_CATEGORY_ID_56F = "scratch-face-own-structure-for-the-proof"
+
+
+class TheScratchFaceAndTheAdrAreJudgedTest(unittest.TestCase):
+    # ⑬⑭⑮ 反证（票 56f）：票面塞见证结构统计 ⇒ E 红并点名；ADR 塞长摘要 ⇒ D1 红并点名；我们自己的计数登记后绿。
+    #
+    # 三条路都是**会失败**的：
+    #   (i)   往 `.scratch/**` 的一份**票面**里塞一条见证**结构统计** ⇒ E 必须红并点名 文件:行；
+    #   (ii)  往 `docs/adr/**` 的**真 ADR** 里塞一条长十六进制摘要（连「见证」字样都不带）⇒ D1 必须红并点名 文件:行；
+    #   (iii) ★ 不许假红 ★：同一份票面里写一条**我们自己**的样机的结构计数 ⇒ 先红（样机名不是通行证），
+    #         给它一条**类别**登记之后必须绿（登记是承重的）。
+    # 注入的值全是当场编的（不带任何被移除见证的真实测量）。
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = os.path.join(self._tmp.name, "copy")
+        face = os.path.join(self.root, SCRATCH_SHAPE_FACE.replace("/", os.sep))
+        os.makedirs(os.path.dirname(face), exist_ok=True)
+        write(face, "# 临时票面（票 56f 的反证靶子）" + chr(10))
+        adr = os.path.join(self.root, ADR_SURFACE.replace("/", os.sep))
+        os.makedirs(os.path.dirname(adr), exist_ok=True)
+        shutil.copyfile(os.path.join(ROOT, ADR_SURFACE.replace("/", os.sep)), adr)
+        self._git("init", "-q")
+        self._git("add", "-A")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _git(self, *args):
+        proc = subprocess.run(["git", "-C", self.root] + list(args),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(0, proc.returncode,
+                         "git %s 失败：%s" % (" ".join(args), proc.stdout.decode("utf-8", "replace")))
+        return proc.stdout.decode("utf-8", "replace")
+
+    def _append(self, rel, line):
+        # 追加一行到临时仓的拷件里；返回它的行号（判据必须点名的那一行）。
+        path = os.path.join(self.root, rel.replace("/", os.sep))
+        with open(path, "a", encoding="utf-8", newline=chr(10)) as handle:
+            handle.write(line + chr(10))
+        with open(path, "r", encoding="utf-8", errors="replace") as handle:
+            return len(handle.read().splitlines())
+
+    def _run_module(self, module):
+        # 在进程内跑一次判据本体（登记表可以在进程内增删）—— 返回 (rc, 输出)。
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = module.main([])
+        self.assertIn("[SUMMARY]", buffer.getvalue())
+        return code, buffer.getvalue()
+
+    def _loaded(self):
+        # 加载判据本体（ROOT 指向临时副本）。
+        spec = importlib.util.spec_from_file_location("purged_guard_face56f_under_test", GUARD)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.ROOT = os.path.abspath(self.root)
+        return module
+
+    def test_the_clean_copy_is_green(self):
+        rc, out = run_guard(self.root)
+        self.assertEqual(0, rc, "干净副本就应该绿（前提不成立）：" + chr(10) + out)
+
+    def test_a_witness_structure_count_in_a_scratch_face_is_red_and_names_the_line(self):
+        # (i) 票面里的见证**结构统计**（形状词旁的值）⇒ E 红并点名那一行。
+        number = self._append(SCRATCH_SHAPE_FACE,
+                              "（反证用）历史触发点：这类资源的形状统计 %d 条非规范插值块"
+                              % FORGED_STRUCTURE_56F)
+        rc, out = run_guard(self.root)
+        self.assertNotEqual(0, rc, "票面里塞了一条见证结构统计却没红：" + chr(10) + out)
+        self.assertIn("[RED] E 见证语境里的测量", out)
+        self.assertIn("%s:%d:" % (SCRATCH_SHAPE_FACE, number),
+                      "红的话必须点名那一行（%s:%d）：" % (SCRATCH_SHAPE_FACE, number) + chr(10) + out)
+
+    def test_a_forged_digest_in_an_adr_is_red_and_names_the_line(self):
+        # (ii) `docs/adr/**` 里塞一条假的长十六进制摘要（不带任何见证字样）⇒ 只有 D1 能抓（A/B/C 的盲区）。
+        number = self._append(ADR_SURFACE, "（反证用）某份外来资源的摘要 = %s" % FORGED_DIGEST_56F)
+        rc, out = run_guard(self.root)
+        self.assertNotEqual(0, rc, "ADR 里塞了一条假摘要却没红：" + chr(10) + out)
+        self.assertIn("[RED] D 未登记的长十六进制摘要", out)
+        self.assertIn("%s:%d:" % (ADR_SURFACE, number),
+                      "红的话必须点名那一行（%s:%d）：" % (ADR_SURFACE, number) + chr(10) + out)
+
+    def test_our_own_count_needs_its_category_entry_to_stay_green(self):
+        # (iii) ★ 不许假红 ★：我们自己的样机名**不是**通行证，**类别登记**才是。
+        number = self._append(SCRATCH_SHAPE_FACE,
+                              "（反证用）我们自己的入库样机 content-rich.vmd：%d 条非规范插值块"
+                              % OWN_STRUCTURE_56F)
+        module = self._loaded()
+        code, out = self._run_module(module)
+        self.assertNotEqual(0, code, "还没有登记就绿了 ⇒ 样机名变成了通行证：" + chr(10) + out)
+        self.assertIn("[RED] E 见证语境里的测量（结构统计）", out)
+        self.assertIn("%s:%d:" % (SCRATCH_SHAPE_FACE, number), out)
+        module.DECLARED_WITNESS_CATEGORIES.append(dict(
+            id=OWN_CATEGORY_ID_56F, kind="structure", glob=r"[.]scratch/proof/face56f[.]md",
+            line=r"非规范插值块",
+            category="（反证用）我们自己入库样机的结构计数",
+            reason="（反证用）这一行讲的是我们自己的入库样机，不是被移除的那份见证。"))
+        code, out = self._run_module(module)
+        self.assertEqual(0, code, "给了类别登记之后必须绿：" + chr(10) + out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
