@@ -105,6 +105,18 @@ std::string timeline_usage_text() {
                "                               点名的 graph=absent 变成 graph=<sha256>（图从无到有的那一格）\n"
                "  --substeps <n>                每帧物理子步数（默认 2；必须被 profile 接受；profile none 时\n"
                "                                给它是 rc=2 的拒绝 —— 没有步进器时它一个子步都不会走）\n"
+               "  --project-load <file.json>    ★ 票 20：从**工程文件**打开这个会话 ★（自研 JSON，ADR-0006）。\n"
+               "                                模型引用按**相对工程文件**解析，而**动作本身内嵌**在文件里\n"
+               "                                （GUI 从不写源 VMD：只存一个路径就会丢工作）。与 --model/\n"
+               "                                --motion/--start/--end/--profile/--substeps/--camera-aspect/\n"
+               "                                --ik-graph/--no-frame-cache 互斥（那些值都在文件里；两个来源\n"
+               "                                必然漂 —— 要改就改文件）。末帧是**派生量**：文件里的 end/end_live\n"
+               "                                只是**装载记录**，装载之后从键重算\n"
+               "  --project-save <file.json>    ★ 票 20：跑完请求序列之后，把会话当前状态写成工程文件 ★\n"
+               "                                **保存不是可撤销动作**（写盘前后 depth/cursor/栈顶字节逐位不变）\n"
+               "  --project-write-motion <vmd>  把会话那份**动作**编码成 VMD 字节写出去（唯一编码器 reproduce_motion，\n"
+               "                                与装载自检/写回缝同一份实现）\n"
+               "  --project-write-graph <ikgraph> 把会话那份**图**的文本写出去（唯一序列化器；没有图 ⇒ 点名拒绝）\n"
                "  $MMDM_TIMELINE_CACHE_CORRUPT=off-by-one   测试注入：缓存**查询**时用帧号 - 1 的键（= 命中时\n"
                "                                交回**前一帧**的数据，缓存不再是加速器）⇒ 擦洗不变性必须因此变红\n"
                "  $MMDM_TIMELINE_TIME_BASE=float-fps        测试注入：帧号 -> 时刻改成按浮点 fps 累加（会漂移）\n"
@@ -121,7 +133,9 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string arg(argv[i]);
         if (arg == "--timeline-dump" || arg == "--timeline-window" || arg == "--timeline-probe" ||
-            arg == "--timeline-scrub" || arg == "--timeline-play" || arg == "--no-frame-cache") {
+            arg == "--timeline-scrub" || arg == "--timeline-play" || arg == "--no-frame-cache" ||
+            arg == "--project-load" || arg == "--project-save" || arg == "--project-write-motion" ||
+            arg == "--project-write-graph") {
             started = true;
             break;
         }
@@ -138,6 +152,14 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
     bool has_end = false;
     bool has_substeps = false;
     bool no_frame_cache_seen = false;
+    // ★ 票 20：与 --project-load **互斥**的那一组（值都在工程文件里；两个来源必然漂）★
+    bool has_start = false;
+    bool has_profile = false;
+    bool has_camera_aspect = false;
+    bool has_project_load = false;
+    bool has_project_save = false;
+    bool has_project_motion_out = false;
+    bool has_project_graph_out = false;
 
     for (int i = 1; i < argc; ++i) {
         const std::string arg(argv[i]);
@@ -255,8 +277,54 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
             if (!value("--ik-graph", &args.request.ik_graph_path)) return args;
             continue;
         }
+        // ★ 票 20：工程文件的四条通道（内部格式，**不进交付面** —— ADR-0010：删掉它，PMX + VMD 依然完整）★
+        if (arg == "--project-load") {
+            if (has_project_load) {
+                args.error = true;
+                args.exit_code = 2;
+                args.message = "[FAIL] --project-load 给了两次（只认一个工程文件）";
+                return args;
+            }
+            if (!value("--project-load", &args.request.project_load_path)) return args;
+            has_project_load = true;
+            continue;
+        }
+        if (arg == "--project-save") {
+            if (has_project_save) {
+                args.error = true;
+                args.exit_code = 2;
+                args.message = "[FAIL] --project-save 给了两次（只认一个输出路径）";
+                return args;
+            }
+            if (!value("--project-save", &args.request.project_save_path)) return args;
+            has_project_save = true;
+            continue;
+        }
+        if (arg == "--project-write-motion") {
+            if (has_project_motion_out) {
+                args.error = true;
+                args.exit_code = 2;
+                args.message = "[FAIL] --project-write-motion 给了两次（只认一个输出路径）";
+                return args;
+            }
+            if (!value("--project-write-motion", &args.request.project_motion_out)) return args;
+            has_project_motion_out = true;
+            continue;
+        }
+        if (arg == "--project-write-graph") {
+            if (has_project_graph_out) {
+                args.error = true;
+                args.exit_code = 2;
+                args.message = "[FAIL] --project-write-graph 给了两次（只认一个输出路径）";
+                return args;
+            }
+            if (!value("--project-write-graph", &args.request.project_graph_out)) return args;
+            has_project_graph_out = true;
+            continue;
+        }
         if (arg == "--profile") {
             if (!value("--profile", &args.request.profile)) return args;
+            has_profile = true;
             continue;
         }
         if (arg == "--camera-aspect") {
@@ -270,6 +338,7 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
                 return args;
             }
             args.request.camera_aspect = aspect;
+            has_camera_aspect = true;
             continue;
         }
         if (arg == "--start" || arg == "--end" || arg == "--frame" || arg == "--substeps") {
@@ -288,6 +357,7 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
                     args.message = "[FAIL] --start 不许是负数（时间轴是整数帧）";
                     return args;
                 }
+                has_start = true;
                 args.request.start_frame = static_cast<int>(number);
             } else if (arg == "--end") {
                 if (number < 0) {
@@ -340,6 +410,31 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
         args.exit_code = 2;
         args.message = "[FAIL] 未知参数：" + arg;
         return args;
+    }
+
+    // ★ 票 20：--project-load 与"会话数据"那一组**互斥**（那些值都住在工程文件里）★
+    // 两个来源必然漂：文件说 profile=none 而命令行说 stable —— 谁赢都要在别处记一笔，索性拒绝。
+    if (has_project_load) {
+        const char *conflict = nullptr;
+        if (!args.request.model_path.empty()) conflict = "--model";
+        else if (!args.request.motion_path.empty()) conflict = "--motion";
+        else if (!args.request.ik_graph_path.empty()) conflict = "--ik-graph";
+        else if (has_start) conflict = "--start";
+        else if (has_end) conflict = "--end";
+        else if (has_profile) conflict = "--profile";
+        else if (has_substeps) conflict = "--substeps";
+        else if (has_camera_aspect) conflict = "--camera-aspect";
+        else if (no_frame_cache_seen) conflict = "--no-frame-cache";
+        if (conflict != nullptr) {
+            args.error = true;
+            args.exit_code = 2;
+            args.message = std::string("[FAIL] ") + conflict +
+                           " 不能与 --project-load 同时用：会话数据（模型/动作/起止帧/profile/substeps/"
+                           "camera-aspect/帧缓存/约束图）**都在工程文件里**，两个来源必然漂。"
+                           "要改这些值就改工程文件（例如 session.profile / scene.timeline.start），"
+                           "或者用 --model/--motion 那条路重开一个会话。";
+            return args;
+        }
     }
 
     // ---- 注入（只有环境变量；值写错一律点名，不许静默忽略一个拼错的开关）----
@@ -397,11 +492,12 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
     }
     args.mode = has_dump ? TimelineMode::Dump : (has_window ? TimelineMode::Window : TimelineMode::Probe);
 
-    if (args.mode == TimelineMode::Dump && args.request.model_path.empty()) {
+    if (args.mode == TimelineMode::Dump && args.request.model_path.empty() &&
+        args.request.project_load_path.empty()) {
         args.error = true;
         args.exit_code = 1;
-        args.message = "[FAIL] --timeline-dump 需要 --model <pmx>：骨/顶点指纹来自求值器自己的蒙皮结果，"
-                       "没有模型就没有数据";
+        args.message = "[FAIL] --timeline-dump 需要 --model <pmx>（或者 --project-load <file.json>）："
+                       "骨/顶点指纹来自求值器自己的蒙皮结果，没有模型就没有数据";
         return args;
     }
     if (args.mode == TimelineMode::Window) {

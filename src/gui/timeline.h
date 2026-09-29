@@ -33,6 +33,7 @@
 #include "gui/session_camera.h"   // 票 34：会话相机（视口与拾取共用的那一台）的唯一实现
 #include "eval/ik_constraint_graph.h"   // ★ 票 40：约束图（会话持有；ADR-0011 的补记）★
 #include "gui/undo.h"             // ★ 票 17：撤销栈（策略住在会话里；它不引用 Scene ⇒ 不是第二个写者）
+#include "gui/project_file.h"     // ★ 票 20：工程文件（格式层；会话是它的**存/读入口**）★
 
 #include <cstddef>
 #include <map>
@@ -125,6 +126,21 @@ struct TimelineRequest {
     std::string ik_graph_path;
     std::vector<TimelineRequestStep> steps;
 
+    // ★ 票 20：工程文件的**四条**通道（都不进交付面：ADR-0010 —— 删掉工程文件，PMX + VMD 依然完整）★
+    //   * project_load_path —— 非空 = 会话从**工程文件**打开：模型引用按相对工程文件解析，而**动作本身**
+    //     内嵌在文件里（所以这条路**不读源 VMD** —— GUI 从不写源 VMD，只存一个路径就会丢工作）。
+    //     与 --model/--motion/--start/--end/--profile/--substeps/--camera-aspect/--ik-graph **互斥**
+    //     （那些值都在文件里；两个来源必然漂）—— 互斥由命令行点名拒绝。
+    //   * project_save_path —— 非空 = 跑完请求序列之后，把会话当前状态写成工程文件。
+    //     ★ 保存**不是**可撤销动作：写盘前后 depth / cursor / 栈顶字节逐位不变（票 17 的欠账）。★
+    //   * project_motion_out —— 非空 = 把会话那份**动作**编码成 VMD 字节写出去（唯一编码器：
+    //     eval/vmd_draft.h 的 reproduce_motion，与装载自检 / 写回缝同一份实现）。
+    //   * project_graph_out —— 非空 = 把会话那份**图**的文本写出去（唯一序列化器；没有图 ⇒ 点名拒绝）。
+    std::string project_load_path;
+    std::string project_save_path;
+    std::string project_motion_out;
+    std::string project_graph_out;
+
     // 下面三个都是**测试/反证注入**（命令行没有开关，只有环境变量；见 timeline.cpp 的注释）。
     // 默认全部关闭 —— 正常路径上一次都不触发。
     std::string cache_corrupt;                 // "off-by-one"：缓存**查询**键 = 帧号 - 1 ⇒ 命中时交回前一帧
@@ -165,6 +181,45 @@ struct TimelineFrameSample {
     // 相机**仍然**是被请求那一帧的（tests/test_34_session_camera.py 钉着这条）。
     SessionCamera camera;
     std::string camera_matrix_sha256;          // 这台相机在 request.camera_aspect 下的 view+projection 指纹
+};
+
+// ★ 票 20：工程文件那一半的**账**（每一格都是实测值，不是缓存）★
+//
+// 为什么把它们都摆出来（而不是"测试自己拼"）：判据要的是**可比的数**，
+//   * record_end / live_end —— ★ 两值并存 ★：前者是文件里的**装载记录**，后者是**从键重算**的活值；
+//   * stack_*_before / *_after —— "保存**不是**可撤销动作"的直接判据（存盘那一刻夹住量一遍）；
+//   * preserved_unknown_members —— 这份文档里被**原样保留**的未知成员条数（0 = 没有未知字段）；
+//   * bone_keys / raw_* —— 动作那一半的**读出量**（Python 独立解析 VMD 之后拿它逐条对账）。
+struct ProjectEvidence {
+    bool loaded = false;
+    bool saved = false;
+    std::string load_path, save_path;
+    std::string load_format;                    // 读进来的 format（"mmdm.project/1"）
+    std::string model_reference, motion_reference;   // 相对工程文件的引用（诊断）
+    int record_end = 0;                          // 文件里的**装载记录**
+    int live_end = 0;                            // 从键**重算**出来的活值（两者刻意分开）
+    std::size_t document_bytes = 0;
+    std::string document_sha256;
+    // ---- 存盘**前后**的栈四段（save 不是可撤销动作）----
+    std::size_t stack_depth_before = 0, stack_depth_after = 0;
+    std::size_t stack_cursor_before = 0, stack_cursor_after = 0;
+    std::size_t stack_top_bytes_before = 0, stack_top_bytes_after = 0;
+    std::string stack_top_sha256_before, stack_top_sha256_after;   // 空 = 没有栈顶
+    std::size_t preserved_unknown_members = 0;   // 未知字段**原样保留**了几条
+    // ---- 图那一半（不透明 blob）----
+    std::size_t graph_bytes = 0;
+    std::string graph_sha256;
+    std::string graph_carrier;                   // "text" / "hex" / "absent" / "none"
+    std::string graph_source;                    // 这份图从哪来（诊断）
+    // ---- 动作那一半的读出量（Python 独立解析对账用）----
+    std::size_t bone_keys = 0, morph_keys = 0, ik_keys = 0, camera_keys = 0;
+    std::size_t raw_name_fields = 0, raw_interpolations = 0;
+    // ---- 写出去的产物（--project-write-motion / --project-write-graph）----
+    std::string motion_out_path, graph_out_path;
+    std::size_t motion_out_bytes = 0;
+    std::string motion_out_sha256, graph_out_sha256;
+    std::string write_error;                     // 写产物失败时的点名（非空 ⇒ run 红）
+    std::string error;                           // 存/读失败时的点名（非空 ⇒ run 红）
 };
 
 struct TimelineRun {
@@ -218,6 +273,10 @@ struct TimelineRun {
     std::size_t undo_cursor = 0;
     long long undo_record_calls = 0;
     long long undo_dangling_deltas = 0;
+    // ★ 票 20：栈顶的**字节**（跑完之后现读）★ —— "save 前后栈顶字节不变"与"load ⇒ 空栈"的通货。
+    // 空 = **没有栈顶**（depth/cursor 为 0），不是"栈顶是空串"（那两种情形在外面读起来必须不同）。
+    std::size_t undo_top_bytes = 0;
+    std::string undo_top_sha256;
     // ★ 票 36（i）：装载时那次**载体自检**的结论（与会话里 carrier() 是同一份）★
     // 它回答的是"这份动作能不能逐字节复现"；装载时算一次，写回路径照念（不可复现 ⇒ 响亮地点名，
     // 但**不拒绝保存** —— 理由在 docs/build/qt-gui.md §19.2）。
@@ -226,6 +285,11 @@ struct TimelineRun {
     // end_frame 仍然是**装载记录**（"装载时读到多少"）。编辑之后两者会不同：
     // 播放/擦洗/越界判据跟的是 **live_end_frame**，end_frame 只作诊断（docs §19.3）。
     int live_end_frame = 0;
+    // ★ 票 20：派生量的**活**值那一半 —— Motion::max_frame（**从键重算**出来的，不是文件里的记录）★
+    // 与 live_end_frame 一起把"两值并存"说全：end_frame 是装载记录，这两个是重算出来的活值。
+    int live_max_frame = 0;
+    // ★ 票 20：工程文件那一半的账（装载/存盘/产物 + 存盘**前后**的栈四段）★
+    ProjectEvidence project;
     std::vector<TimelineFrameSample> samples;  // 每个请求一条（播放会展开成逐帧）
     // 每一帧**最后一次**看到的那份指纹（键 = 帧号）：三条路径比较的就是它。
     std::map<int, TimelineFrameFingerprints> frames;
@@ -473,6 +537,36 @@ public:
     //     但**不拒绝保存**（与 CLI 那条拒绝**有意**不同，理由写在 docs/build/qt-gui.md §19.2）。
     const CarrierVerdict &carrier() const { return carrier_; }
 
+    // ★ 票 20：工程文件的**存 / 读入口** ★（ADR-0006：自研 JSON、外部资产用相对路径引用）
+    //
+    // 读：TimelineSession::open() 的 project_load_path 那一支（同一个函数、同一个会话形状 ——
+    // 不许为工程文件另写一条装载路径）。存：save_project()，它调的是**同一份**格式层
+    // （gui/project_file.h 的 project_write），所以"存 -> 读 -> 再存"逐字节相同。
+    //
+    // ★ 三条纪律（票 17 转达的硬要求）★
+    //   ① 文件里是**编辑后的动作本身**（不是只存 VMD 路径）：GUI 从不写源 VMD；
+    //   ② 末帧是**派生量**：end/end_live 只是装载记录，装载之后由 true_max_key_frame() 从键重算，
+    //      **不许**用文件里的数盖住活值（票 36 的两值并存口径）；
+    //   ③ raw_name_field / raw_interpolation / file_record 那份字节级信息**装得下** ⇒
+    //      "编辑数据逐位回到过去"跨存盘成立；装不下的（非有限浮点）**点名拒绝**，绝不静默降级。
+    //
+    // 为什么它在会话里而不是一个自由函数：要写出去的东西（Scene + 图 + 会话选项 + 引用）全都住在这里；
+    // 而且"存盘不动栈"这条判据必须能在**同一个对象**上量（见 ProjectEvidence 的四个数）。
+    bool save_project(const std::string &path, ProjectEvidence *evidence);
+    // 会话是从工程文件打开的吗？
+    bool from_project() const { return !project_.models.empty(); }
+    // 那份工程文件的 format（空 = 不是从工程文件开的）。
+    const std::string &project_format() const { return project_.format; }
+    // 装载时读进来的**装载记录**（活值另算：timeline_end()）。
+    int project_record_end() const { return project_record_end_; }
+    // 会话那份图的来源名（"" = 这次没有图；进工程文件供诊断）。
+    const std::string &ik_graph_source() const { return ik_graph_source_; }
+    // 把会话那份**动作**编码成 VMD 字节（唯一编码器：eval/vmd_draft.h 的 reproduce_motion；
+    // 与装载自检、写回缝**同一份实现** —— 不是第二份）。
+    bool write_motion_bytes(std::vector<std::uint8_t> *out, std::string *error);
+    // 工程文件那一半的**账**（现读；存盘之后 save_project 会把 saved/document/栈那几格填上）。
+    ProjectEvidence project_evidence() const;
+
 private:
     // 票 36（ii）注入那一行的点名文本（唯一一份；log_ 与 meta_.log 都打它）。
     std::string shrink_line(FrameIndex last, int removed, int refused, const MotionRange &range);
@@ -489,6 +583,14 @@ private:
     // 免得有人用 "redo_or_undo(false)" 拼出第三种语义（那样"一步"这件事就会有两种说法）。
     UndoOutcome redo_or_undo(bool undo_direction);
 
+    // ★ 票 20 ★
+    // 从**键**重算真实末帧（max_frame / 时间轴末帧的**唯一**来源）—— refresh_after_edit() 与
+    // "装载工程文件"共用它：**一处实现**，所以"重算"这件事不可能有两套口径。
+    FrameIndex true_max_key_frame() const;
+    // 把会话当前状态填进工程文件文档（保留：引用、未知成员、blob 的 source）。
+    // path 是工程文件自己的路径（引用相对它算）。
+    void fill_project_document(const std::string &path, ProjectDocument *doc) const;
+
     TimelineRequest request_;
     TimelineRun meta_;
     Scene scene_;
@@ -503,6 +605,14 @@ private:
     // ★ 票 36（i）：装载时那次载体自检的结论（源动作的原始字节 vs 内部表示重编码出来的字节）★
     // 它是**源文件**的性质，与用户后来编辑了什么无关 ⇒ 装载时算一次、留在会话里（carrier()）。
     CarrierVerdict carrier_;
+    // ★ 票 20：从工程文件装载时读进来的那一份文档 —— 它保住三样东西：**引用**（相对路径，原样
+    // 交还）、**未知成员**（原样保留）、图 blob 的 source（诊断）。别的字段每次存盘都从上面的
+    // 会话状态**现填**（编辑之后的动作就在那里）。
+    ProjectDocument project_;
+    // 文件里的**装载记录**末帧（活值 = scene_.timeline.end；两者刻意分开 —— 票 36 的两口径）。
+    int project_record_end_ = 0;
+    // 会话那份图的**来源**（--ik-graph 的路径 / 工程文件里记的 source；诊断用，进工程文件）。
+    std::string ik_graph_source_;
     std::unique_ptr<PhysicsStepper> owned_stepper_;
     BulletPhysicsStepper *bullet_ = nullptr;    // 只有 profile != none 时非空（world-rewound 的见证）
     std::unique_ptr<SkeletonEvaluator> evaluator_;
