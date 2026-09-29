@@ -33,3 +33,23 @@
 * `git worktree remove --force` 逐棵 + `git branch -D` 已合分支（目标 **52 → 1**）；
 * 删完复核：`git worktree list` 只剩主检出、`git branch --no-merged master` 只剩在飞那一支；
 * **不动** `.dsh/{tda,lamb,qt,vendor}`；`.dsh/ground` 按 §1 处置；`.dsh/*.log` 全删。
+
+## 终局清理与总验收（2026-09-30，tech lead 执行）
+
+**删前先把删除集备份到仓库外**（它们不在 git 里，删了就真没了）：`D:/Koracan/dsh-ground-removed-<时间戳>.zip`，备份后验过 zip 完整性 OK。
+
+**删除集（12 项）** —— 口径不是"子串命中"（那会把我们自己 `assets/oracle/**` 的引用也算进去），而是**产品自己的定位器**：把受版本控制文件里所有定位器实参抽出来逐个解析 ⇒ 真现场只剩 `collect2/{ikon-nocam,ikoff-nocam}` 与一个参数化入口 ⇒ 其余可删。
+* 那两份**被移除的第三方材料**及它们派生的真值目录（含那份逐帧真值）；
+* 一次性筹备目录与早期候选/冻结目录（`candidates` / `old-fixtures` / `collect3` / `_recon`）与两个早期脚本；
+* 第 52 轮已证明可删的那份 authored 动作副本。
+
+**保留**：`.dsh/{tda,lamb,qt,vendor}`（(b) 类：库可依赖；缺失 ⇒ **红 + 取回命令**，不 skip）；`.dsh/ground/{collect,collect2}`（定位器点名的消费者所在）。
+
+**总验收**（`tools/test.bat`，在删除**之后**跑）：`Ran 1271 tests / OK / [SKIP-CENSUS] 跳过 0 条 / 0 ERROR`
+⇒ ★ "第三方依赖真的没了"在**产物层**成立：删掉它们之后全量仍绿，且 skip 仍是 **0**（不存在"靠跳过掩盖"）★。
+
+**判据复核**：`tools/check_purged_summaries.py` ⇒ `测量 0 处` + `[OK]`。
+**代码级依赖复核**：`require_hutao` / `require_tok` 在 `tests/**` 只剩注释（**0 处调用**）；名字命中 12 处**全部**是登记在案的功能性引用（本轮票面、判据本体、字节被入库 provenance 钉死的采集脚本）。
+
+**工作树清场**：清场前审计 = 60 棵（主检出 + 59），★ 其中**有"已跟踪文件改动"的 = 0** ★；且 `git branch --no-merged master` = **0 条** ⇒ **每一支的提交都在 master 历史里 ⇒ 证据已落盘**（不是"感觉安全"）；随后 `worktree remove --force` + `branch -d` + `worktree prune`。
+**日志**：`.dsh/*.log` 全清（判词落在本票面这处受版本控制的地方）；`nul` 删除。
