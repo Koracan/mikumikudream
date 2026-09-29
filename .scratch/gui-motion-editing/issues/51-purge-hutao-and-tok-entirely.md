@@ -76,6 +76,26 @@
 | `test_02_fixtures` / `test_50_lamb_witness` / `test_c3c5_collect_assets` / `test_04_eval` | — | — | 只改注释 |
 | `test_17_undo` / `test_18_keyframing_loop` / `test_20_project_file` / `test_32_motion_edit` / `test_33_write_back` / `test_35_inserted_curve_rule` / `test_36_session_honesty` / `test_37_refuse_ik_solved_keys` | 见 §D | **没清完** | 退回 master |
 
+
+### ★ §A 对账（tech lead，2026-09-30 实测）★
+
+全量实测：**1236 → 1206（净 −30）**，`Ran 1206 / OK / 跳过 0 条`（核 `3adbe41`）。
+用**逐模块 `def test_` 计数**在 `41df346`（合并前）与 `3adbe41`（合并后）之间对账 —— ★ **合计 −30，与全量实测完全相等** ★：
+
+| 模块 | 前 → 后 | Δ |
+|---|---|---|
+| `test_03_motion` | 23 → 12 | −11 |
+| `test_03_inspect` | 18 → 15 | −3 |
+| `test_31_fold_boundary` | 9 → 6 | −3 |
+| `test_08_h1` | 27 → 25 | −2 |
+| `test_25_interleaved_tracks` | 12 → 10 | −2 |
+| `test_io_vmd_curve_semantics` | 5 → 3 | −2 |
+| `test_02_discipline_docs` / `test_05_physics` / `test_06_bake` / `test_18_interp_curve_attribution` / `test_23_vmd_key_order` / `test_41_fold_agrees_with_the_session` / `test_out_of_tree_hutao_oracle`（整模块） | 各 −1 | −7 |
+| **合计** | | **−30** |
+
+⇒ **结论：没有用例是"无声"消失的** —— 每一处减少都落在本票 §A 点名过处置的模块里（其中 8 个未清完的模块**计数未变**，符合预期）。
+★ 一处小瑕疵（记下来）★：§A 表里**单个数字**与实测有 ±1~2 出入（如 `test_03_inspect` 写"删 4 条"实测 −3、`test_03_motion` 写"6+3"实测 −11），而**总量精确对上** —— 这是"手写数字没有生产者"那条的又一例：以后登记表的数字**直接用这条逐模块计数**产出。
+
 ### §B 主判据的原始证据
 
 把 `<主检出>/.dsh/ground/{hutao,tok.vmd,tok-baked-hutao.vmd,_recon,oracle}` 改成 `*.t51moved` 之后，在工作树里逐模块跑我负责的 21 个模块（跑完**立刻还原**）：
