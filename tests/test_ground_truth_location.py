@@ -147,8 +147,10 @@ def pinned_site_positions(anchor=None):
     ★ 票 47 的教训写在这里 ★：**只**走 anchor 的祖先链会**假 skip** —— 工作树在仓库外时现场只在
     主检出，"从 anchor 往上找"碰不到它。所以主检出那一条**必须**在表里（票 47 已把它加成第一自动候选）。
 
-    ★ 表空 = 副判定被静默关掉 = 有问题 ★（它永远至少有 `<anchor>/.dsh/ground` 那一条）：主判定说
-    "没现场"而表空 ⇒ `site_marker()` 判**红**，绝不当成"干净克隆"放过。
+    ★ 表空 = 副判定被静默关掉 = 有问题 ★（它永远至少有 `<anchor>/.dsh/ground` 那一条）：但它**不**在这里
+    额外改 `site_marker()` 的结论（**红只由"两个判定冲突"触发**，见 `_judge_the_missing_site()`）—— 表空 / 漏条由
+    `test_the_pinned_table_is_the_same_positions_as_the_addressing_contract` 当场判红并说明
+    （把表整表 patch 成空 ⇒ 只有那一条红，其余全绿）。
     """
     anchor = os.path.abspath(gt.REPO_ROOT if anchor is None else anchor)
     positions = []
