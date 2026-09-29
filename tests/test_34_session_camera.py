@@ -31,8 +31,9 @@
     路径与取回命令；
   * **显式指定**了 $MMDM_GUI_EXE / $MMDM_QT_ROOT / $MMDM_CLI_EXE 却指空 ⇒ **红**；
   * build/mmdm.exe（camera_dump 这个独立生产者）不在 ⇒ **skip**（带候选与重建命令）；
-  * 真值现场（.dsh/ground/collect2/cam-authored.vmd）整体不在 ⇒ **skip**（理由里带全部候选，
-    定位实现只有一份：tests/ground_truth.py 的 require()）；现场在而那一份文件不在 ⇒ **红**。
+  * ★ 票 52 ★ 真实 MMD 产物改读**库内** assets/mmd-authored/cam-authored.vmd（票 48 零改动入库）
+    ⇒ 库内文件缺了是**红**（不是 skip）：它随仓库走，没有「本机没采过」这回事；
+    真值现场（.dsh/ground/**）从此与本模块无关。
 """
 import hashlib
 import json
@@ -49,9 +50,24 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402 —— 裸导入必须在 sys.path 补好之后
-import ground_truth  # noqa: E402 —— 真值现场定位的**唯一**实现（缺 = skip、指错 = 红）
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+# ★ 票 52：真实 MMD 产物改读**库内**副本（assets/mmd-authored/，票 48 零改动入库）★
+# 本模块**不再 import ground_truth**：那份采集现场不是它的依赖了。
+AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")
+
+
+def mmd_authored(name):
+    """库内的真实 MMD 产物：**缺了就是红**（仓库不完整），不是 skip。"""
+    path = os.path.join(AUTHORED, name)
+    if not os.path.isfile(path):
+        raise AssertionError(
+            "库内的真实 MMD 产物不在：%s —— 它随仓库走（assets/mmd-authored/，票 48 入库、票 52 起"
+            "消费者读这里，不再读 .dsh/ground/collect2/）。缺了 = 这棵树不完整 ⇒ **红**（不是 skip）。"
+            % path)
+    return path
+
+
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MODEL_NO_TRACK = os.path.join(FIXTURES, "pendulum-tilt.pmx")
 # 有相机轨：相机键在 0/15/30，而且**非默认**（distance=-40、fov=45、6 条插值曲线不全是默认值）
@@ -319,8 +335,8 @@ class RealMmdProductSessionCameraTest(CameraComparison):
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
         require_fixture(MODEL)
-        # 真值现场整体不在本机 ⇒ skip（理由里带全部候选）；现场在而这份文件缺 ⇒ 红。
-        cls.motion = ground_truth.require("collect2", "cam-authored.vmd")
+        # ★ 票 52：库内副本（assets/mmd-authored/）★ 缺了 ⇒ AssertionError ⇒ **红**（不是 skip）。
+        cls.motion = mmd_authored("cam-authored.vmd")
         cls.frames = [0, 5, 15, 26, 30]
         cls.proc, cls.data = timeline_dump("cam-authored.json", "--timeline-scrub",
                                            ",".join(str(f) for f in cls.frames),

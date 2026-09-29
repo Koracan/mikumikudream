@@ -65,8 +65,27 @@ IK_ENABLE_STRIDE = 21
 TOK_REL = ("tok.vmd",)
 TOK_BAKED_REL = ("tok-baked-hutao.vmd",)
 HUTAO_REL = ("hutao", "hutao.pmx")
-CAM_AUTHORED_REL = ("collect2", "cam-authored.vmd")
-CAM_AUTHORED_2_REL = ("collect2", "cam-authored-2.vmd")
+# ★ 票 52：cam-authored 那两份改读**库内** assets/mmd-authored/（票 48 零改动入库）★
+# 它们随仓库走 ⇒ 缺了是**红**（不是 skip）：没有「本机没采过」这回事。
+# 判据的常数一个都没改（rc=1、首差 byte 367 / 184、`source_not_reproducible` 点名）。
+AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")
+CAM_AUTHORED_REL = ("cam-authored.vmd",)
+CAM_AUTHORED_2_REL = ("cam-authored-2.vmd",)
+
+
+def mmd_authored(*relparts):
+    """要一份库内的真实 MMD 产物（路径相对 assets/mmd-authored/）：**缺了就是红**，不是 skip。
+
+    库内字节随仓库走（票 48 零改动入库）⇒ 不依赖任何本机采集现场，"干净克隆 ⇒ 响亮 skip"
+    那条针对 `.dsh/` 下第三方采集的纪律不适用：它不在 = 这棵树不完整。
+    """
+    path = os.path.join(AUTHORED, *relparts)
+    if not os.path.isfile(path):
+        raise AssertionError(
+            "库内的真实 MMD 产物不在：%s —— 它随仓库走（assets/mmd-authored/，票 48 入库、票 52 起"
+            "消费者读这里，不再读 .dsh/ground/collect2/）。缺了 = 这棵树不完整 ⇒ **红**（不是 skip）。"
+            % path)
+    return path
 
 
 def ensure_work():
@@ -519,7 +538,7 @@ class RefusalTest(unittest.TestCase):
 
     def test_a_source_the_internal_representation_cannot_carry_is_refused(self):
         """真实采集 cam-authored.vmd 带灯光 + 自阴影段（内部动作模型没有这两个通道）。"""
-        source = gt.require(*CAM_AUTHORED_REL)
+        source = mmd_authored(*CAM_AUTHORED_REL)
         model = gt.require(*HUTAO_REL)
         work = ensure_work()
         out = os.path.join(work, "set-unreproducible.vmd")
@@ -613,7 +632,7 @@ class CarrierTableTest(unittest.TestCase):
         for label, rel, offset in (("cam-authored", CAM_AUTHORED_REL, 367),
                                    ("cam-authored-2", CAM_AUTHORED_2_REL, 184)):
             with self.subTest(real=label):
-                self._row(label, hutao, gt.require(*rel), 1,
+                self._row(label, hutao, mmd_authored(*rel), 1,
                           ["motion_edit.source_not_reproducible", "first difference is at byte %d" % offset])
 
 

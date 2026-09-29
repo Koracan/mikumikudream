@@ -96,10 +96,11 @@
   `.dsh/ground/collect2/cam-authored{, -2}.vmd`（**我们自己**在 MMD 9.32 里手工导出的相机动作，416 B / 233 B；
   **0 骨 / 0 形态 / 0 IK** ⇒ 没有任何第三方内容）⇒ `assets/mmd-authored/`（该目录的 README 记
   作者 / 日期 / 工具与版本 / sha256，`tests/test_48_ingest_witnesses.py` 用**我们自己的读取器**逐段核 + 反证）。
-  ★ 入库**不等于**消费完成：原始消费者（`test_04c` / `test_24` / `test_34` / `test_23` / `test_36` /
-  `test_32` / `test_17`）**仍然**走 `ground_truth.require("collect2", "cam-authored.vmd")` ⇒ 现场那两份
-  **暂时还不能删**（删了它们会因"现场在而文件缺"变红）；把它们的读取路径改到 `assets/mmd-authored/`
-  是**下一步**（t47 §5-⑤ 的"落地后能删"）。★ **不能**放进 `assets/fixtures/`：那是**生成物**目录，
+  ★ **票 52 起：消费也完成了** ★ 那 7 个消费者（`test_04c` / `test_17` / `test_23` / `test_24` /
+  `test_32` / `test_34` / `test_36`）已经改读**库内** `assets/mmd-authored/`（判据一个字没改：
+  sha256 钉 + 逐段/逐帧断言全留；库内文件缺了是**红**不是 skip）⇒ 现场那两份**可以删**了
+  （证据：仓库外模拟树 `.dsh/ground` 在、**少了那两份** ⇒ 相关模块全绿、`[SKIP-CENSUS]` 0 条；
+  见票 52 票面 Comments 的原始输出）。★ **不能**放进 `assets/fixtures/`：那是**生成物**目录，
   `tests/test_02_fixtures.py::test_committed_assets_match_the_current_code` 断言**整树相等 + 非冻结文件逐字节相等**
   （而且 `manifest.json` / `README.md` 也是生成器写的）⇒ 手工文件进去会立刻红，而"为放一份见证去放宽判据"是本末倒置。
 
@@ -114,8 +115,9 @@
     sha256 `98934aac…e36b9`，**不是**标准件，只是差一条骨键的短骨人用变体，`tests/test_50_lamb_witness.py` 顺带报它的结构）。
   * **工具链 / 参照源**：`.dsh/qt/6.11.2/msvc2022_64`（`$MMDM_QT_ROOT`）、`.dsh/vendor/{nanoem,bullet,alembic,imath,saba,saba-harness}`（取回命令、上游地址与 pin 见 §4 的表）；
 * **(c)** `.dsh/ground/{collect,collect2,collect3,oracle,hutao,tok.vmd,**old-fixtures**}`。
-  > ★ 票 48 状态点名 ★：`collect/{sdef-skin,append-translate}/out/**` 已被**消费**（⇒ `assets/oracle/`，消费者改读库内）
-  > ⇒ 可删；`collect2/cam-authored{, -2}.vmd` 已入库到 `assets/mmd-authored/` 但**消费者还没改路径** ⇒ 暂不可删。
+  > ★ 票 52 状态点名 ★：`collect/{sdef-skin,append-translate}/out/**` 已被**消费**（⇒ `assets/oracle/`，消费者改读库内）
+  > ⇒ 可删；`collect2/cam-authored{, -2}.vmd` 已入库到 `assets/mmd-authored/` **且消费者已改读库内**（票 52）
+  > ⇒ 也**可删**（同一张尺子：仓库外模拟树里少了它们，相关模块全绿、0 skip）。
 
 ## 3. 三份 theta 采集的归属（2026-09-29）
 

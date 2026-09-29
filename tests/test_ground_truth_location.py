@@ -62,10 +62,11 @@ REQUIRED_TRUTH_FILES = (
     ("hutao", "hutao.pmx"),                                     # test_03/05/06/07/08/18 / test_c3c5
     ("_recon", "hutao.json"),                                   # test_03_inspect（独立解析器的 oracle）
     ("oracle", "oracle.jsonl"),                                 # test_18（真实逐帧 oracle）
-    ("collect2", "cam-authored.vmd"),                           # test_24（真实 MMD 的相机块）/
-                                                                #   test_04c_camera（相机段往返 + 采样解析解）
-    ("collect2", "cam-authored-2.vmd"),                         # test_24 /
-                                                                #   test_04c_camera（右端点曲线 + 相机段往返）
+    # ★ 票 52 删掉的两条（**不是漏登记**）★
+    #   ("collect2","cam-authored.vmd") 与 ("collect2","cam-authored-2.vmd")：这两份已入库成
+    #   assets/mmd-authored/，而 test_04c / test_17 / test_23 / test_24 / test_32 / test_34 / test_36
+    #   改读**库内**字节 ⇒ 它们不再是「本机有现场却少了文件」的入口（现场被清掉也不该因此红）。
+    #   **不许**因为"现场还在"加回来（与上面票 48 那两条同一条规矩）。
     ("collect2", "ikon-nocam", "ikon-nocam.vmd"),               # test_fixture_channel_discipline
     ("collect2", "ikoff-nocam", "ikoff-nocam.vmd"),             # test_fixture_channel_discipline
     # ★ 票 48 删掉的两条（**不是漏登记**）★
@@ -186,7 +187,10 @@ class SkipVersusRedTest(unittest.TestCase):
             self.skipTest("真值现场整体不在本机。" + resolved.describe())
         with env(gt.GROUND_DIR_ENV, resolved.root):
             self.assertTrue(os.path.isfile(gt.require("tok.vmd")))
-            self.assertTrue(os.path.isfile(gt.require("collect2", "cam-authored.vmd")))
+            # 嵌套子目录那一路：票 52 之前这里拿 collect2/cam-authored.vmd 试样，那两份已入库
+            # （assets/mmd-authored/）、不再是本套件的真值文件 ⇒ 换一份**仍然登记在册**的嵌套文件，
+            # 判据不变（指向真现场时 require 必须给出一条真实存在的路径）。
+            self.assertTrue(os.path.isfile(gt.require("_recon", "hutao.json")))
 
     def test_a_missing_site_skips_and_prints_every_candidate(self):
         """干净克隆：跳过，但理由里必须有**它找过的所有候选路径**。"""

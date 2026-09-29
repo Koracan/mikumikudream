@@ -41,10 +41,11 @@
   * 图那一格是**点名的** graph=absent（不是空字节）；
   * 票 15 那一行字面值**重记一次**（旧值在注释里，新值钉在用例里）。
 
-跳过与红的分界（全仓同一份纪律，定位只有 tests/ground_truth.py）：
+跳过与红的分界：
   * 模型 = require_miku()：缺 ⇒ **红**（第三类资产，没有 skip 这条路）；
-  * tok.vmd / collect2/cam-authored.vmd = gt.require(...)：现场根不在 ⇒ skip（理由里带全部候选），
-    现场在而文件缺 ⇒ 红。本机 skip 0 条。
+  * tok.vmd = gt.require(...)：现场根不在 ⇒ skip（理由里带全部候选），现场在而文件缺 ⇒ 红。本机 skip 0 条；
+  * ★ 票 52 ★ collect2/cam-authored.vmd 改读**库内** assets/mmd-authored/cam-authored.vmd（票 48 入库）
+    ⇒ 库内文件缺了是**红**（不是 skip）：它随仓库走，没有「本机没采过」这回事。
 """
 import hashlib
 import json
@@ -69,7 +70,27 @@ CLI = os.path.join(ROOT, "build", "mmdm.exe")
 DUMP_SCHEMA = "mmdm_gui.gizmo.dump/1"
 TIMELINE_SCHEMA = "mmdm_gui.timeline.dump/1"
 TOK_REL = ("tok.vmd",)
-CAM_REL = ("collect2", "cam-authored.vmd")
+# ★ 票 52：改读**库内**（assets/mmd-authored/）★ 判据的常量一个都没改：附③那几个数
+#   （源 416 字节、重编码 379 字节、首差 byte 367）与"产品字节不可能等于源文件"这条适用域照旧。
+AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")
+CAM_REL = ("cam-authored.vmd",)
+
+
+def mmd_authored(*relparts):
+    """要一份库内的真实 MMD 产物（路径相对 assets/mmd-authored/）：**缺了就是红**，不是 skip。
+
+    库内字节随仓库走（票 48 零改动入库）⇒ 不依赖任何本机采集现场，"干净克隆 ⇒ 响亮 skip"
+    那条针对 `.dsh/` 下第三方采集的纪律不适用：它不在 = 这棵树不完整。
+    """
+    path = os.path.join(AUTHORED, *relparts)
+    if not os.path.isfile(path):
+        raise AssertionError(
+            "库内的真实 MMD 产物不在：%s —— 它随仓库走（assets/mmd-authored/，票 48 入库、票 52 起"
+            "消费者读这里，不再读 .dsh/ground/collect2/）。缺了 = 这棵树不完整 ⇒ **红**（不是 skip）。"
+            % path)
+    return path
+
+
 PENDULUM_PMX = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 PENDULUM_VMD = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.vmd")
 
@@ -888,11 +909,8 @@ class AppendixTest(UndoCase):
         期望值来自盘上那份文件的字节（Python 算）：cam-authored.vmd 重编码是 379 字节、
         源是 416 字节、首差 byte 367 ⇒ 产品字节**不可能**等于源文件。会话内的判据（摘要）照样成立。
         """
-        try:
-            cam = gt.require(*CAM_REL)
-        except gt.GroundTruthUnavailable as exc:
-            raise unittest.SkipTest("collect2/cam-authored.vmd 不在本机（票 32 的实测表用的那份真实产物）：%s"
-                                    % exc)
+        # ★ 票 52：库内副本（assets/mmd-authored/）★ 缺了 ⇒ AssertionError ⇒ **红**，不是 skip。
+        cam = mmd_authored(*CAM_REL)
         proc, data = gizmo_dump("a3-cam-authored", [setkey_op("センター", 2, "1,2,3", "0,0,0,1"), "undo"],
                                 model=self.model, motion=cam)
         self.assertEqual(proc.returncode, 0, text_of(proc))

@@ -26,10 +26,10 @@
   * 正交：垂直高度 = (25/45) * |distance|，水平 = 垂直 * aspect（mmd_tools core/camera.py 的 ortho_scale 驱动器）。
   浮点是 float（C++）对 double（手算）的比较，容差 1e-4（MMD 单位；相对误差约 1e-6）。
 
-真实 MMD 产物（.dsh/ground/collect2/cam-authored*.vmd）的定位走票 01 的唯一实现
-tests/ground_truth.py：现场不在本机 ⇒ skip（理由里带找过的所有候选路径）、现场在而文件不在 ⇒ **红**、
-$MMDM_GROUND_DIR 显式指定却不在 ⇒ **红**；本文件不再自己拼候选顺序（static 守卫见
-tests/test_ground_truth_location.py）。其余用例只读仓库内的样机，与真值现场无关，不因它 skip。
+真实 MMD 产物**在仓库里**：assets/mmd-authored/cam-authored{, -2}.vmd（★ 票 52 起消费者读库内 ★；
+票 48 把那两份采集现场**零改动**入库，台账见该目录 README 与 tests/test_48_ingest_witnesses.py）。
+库内字节随仓库走 ⇒ **缺了是红**（不是 skip：没有"本机没采过"这回事）。本票只换读取路径：
+sha256 钉与逐段/逐帧逐字节断言**一个字都没改**。其余用例只读仓库内的样机，与真值现场无关，不因它 skip。
 
 跑法：<python> tests/run_all.py（或 cmd //c tools\test.bat）。
 """
@@ -47,42 +47,41 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（票 01；本文件不再自己拼路径）
-
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 WORK = os.path.join(ROOT, "build", "t04c_camera")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 
-# 真实 MMD v9.32 相机产物（用户导出；只读，不进版本库）。定位**只走**票 01 的唯一实现
-# tests/ground_truth.py —— 本文件不许再自己拼候选顺序。教训：票 04 第一次合并时这里抄了一份
-# 「往上找父目录」的旧写法（第二份实现），被
-# tests/test_ground_truth_location.py::test_no_test_module_hand_rolls_the_ground_site_path 静态判红；
-# 而且那份写法的跳过口径也与票 01 定的相反（它"具体文件缺 ⇒ skip"，票 01 是"现场在而文件缺 ⇒ **红**"）。
+# 真实 MMD v9.32 相机产物（**我们自己** 2026-09-28 在真实 MMD 9.32 里导出的；只读，不进版本库）。
+# ★ 票 52：改读**库内** assets/mmd-authored/ ★ —— 票 48 已把那两份**零改动**入库
+#   （416 B / 63d71f84… 与 233 B / f060b2e3…，台账见该目录 README 与 test_48_ingest_witnesses.py）。
+#   消费者留在 `.dsh/ground/collect2/` 上，入库就只完成了一半：现场那两份到现在也删不掉。
+#   所以本文件**不再 import ground_truth**（那份采集现场从此不是本套件的依赖）。
 #
-# 口径（票 01 的三条纪律，本文件一条都不打折）：
-#   ① 现场**整体**不在本机（干净克隆）⇒ gt.require 抛 GroundTruthUnavailable(SkipTest) ⇒ skip，
-#      理由里带**找过的所有候选路径**（ground_truth.py 的 GroundSite.describe）；
-#   ② 现场解析到了、但这次要用的**具体文件**不在 ⇒ GroundTruthBroken(AssertionError) ⇒ **红**
-#      （曾经这种情形是静默 skip，于是「看起来绿」）；
-#   ③ $MMDM_GROUND_DIR 显式指定却不是一个目录 ⇒ **红**（显式指定却不在 = 环境坏了，不是「没有真值」）。
-#
-# 真值文件的**门槛**只在用例里由 gt.require(...) 把守；本文件要的两份文件登记在
-# tests/test_ground_truth_location.py 的 REQUIRED_TRUTH_FILES 里（「本机有现场却少了文件」的唯一入口）。
-CAM_AUTHORED_REL = ("collect2", "cam-authored.vmd")
-CAM_AUTHORED_2_REL = ("collect2", "cam-authored-2.vmd")
+# 口径（与仓库内样机同一档，**没有 skip 这条路**）：
+#   库内字节随仓库走 ⇒ 文件**必须真在**；缺了 = 这棵树不完整 ⇒ AssertionError ⇒ **红**。
+#   「干净克隆没有真值现场 ⇒ 响亮 skip」那条纪律针对的是 `.dsh/` 下的第三方采集 —— 库内字节不属于它。
+# 判据一个字都没改（票面硬要求）：sha256 钉 + 逐段/逐帧逐字节断言照旧，**没有**放宽成"存在即可"。
+AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")
+CAM_AUTHORED_REL = ("cam-authored.vmd",)
+CAM_AUTHORED_2_REL = ("cam-authored-2.vmd",)
 # 票 24 里冻结的 sha256（同一份产物；对不上说明文件被换过，先别下结论）。
 CAM_AUTHORED_SHA = "63d71f8498328b3601057d551db55a716c6eb653d8195310dc7aaad67419b063"
 CAM_AUTHORED_2_SHA = "f060b2e3195af399212295158be020c6507275100e3a91eac175db9344afbc55"
 
 
-def ground_truth_file(*relparts):
-    """要一份真实 MMD 产物（路径相对真值现场根）。
+def mmd_authored(*relparts):
+    """要一份库内的真实 MMD 产物（路径相对 assets/mmd-authored/）。
 
-    * 现场不在 ⇒ GroundTruthUnavailable（SkipTest，理由带全部候选）；
-    * 现场在而文件不在 / 显式指定却不在 ⇒ GroundTruthBroken（AssertionError）⇒ 红。
-    两条都由 tests/ground_truth.py::require 判定，本文件不再自己做任何判断。
+    **库内文件缺了 ⇒ AssertionError（红），没有 skip 这条路**：它随仓库走，
+    「本机没有真值现场」与它无关（那不是它不在的理由）。
     """
-    return gt.require(*relparts)
+    path = os.path.join(AUTHORED, *relparts)
+    if not os.path.isfile(path):
+        raise AssertionError(
+            "库内的真实 MMD 产物不在：%s —— 它随仓库走（assets/mmd-authored/，票 48 入库、票 52 起"
+            "消费者读这里，不再读 .dsh/ground/collect2/）。缺了 = 这棵树不完整 ⇒ **红**"
+            "（不是 skip：没有「本机没采过」这回事）。" % path)
+    return path
 
 # VMD 的定长记录：相机键 61 字节（帧 4 + 距离 4 + 位置 12 + 旋转 12 + 插值 24 + 视野角 4 + 投影 1）。
 CAMERA_STRIDE = 61
@@ -231,7 +230,7 @@ class CameraDumpRoundTripTest(unittest.TestCase):
 
     def test_real_mmd_camera_section_round_trips_byte_for_byte(self):
         """真实 MMD 产物：相机段（2 键 x 61 字节，含插值块）逐字节相同。"""
-        source = ground_truth_file(*CAM_AUTHORED_2_REL)
+        source = mmd_authored(*CAM_AUTHORED_2_REL)
         self.assertEqual(sha256_of(source), CAM_AUTHORED_2_SHA,
                          "外部产物被改动过：先确认还是那次 MMD v9.32 的产物")
         out = work_file("cam-authored-2.mdm.vmd")
@@ -285,7 +284,7 @@ class CameraDumpRoundTripTest(unittest.TestCase):
           * 输入确实是乱序（0,15,7,26,30）；
           * 输入确实带模型名残串与灯光/自阴影两段 —— 否则票 24 修的那两样在这里不被考。
         """
-        source = ground_truth_file(*CAM_AUTHORED_REL)
+        source = mmd_authored(*CAM_AUTHORED_REL)
         self.assertEqual(sha256_of(source), CAM_AUTHORED_SHA, "外部产物被改动过")
         source_bytes = read_bytes(source)
         source_layout = vmd_layout(source_bytes)
@@ -416,7 +415,7 @@ class CameraSamplingAnalyticTest(unittest.TestCase):
 
     def test_sampling_analytic_solutions_on_and_between_keys(self):
         """① 键上（帧 0）② 线性段内（帧 4）③ 另一段（帧 28）：**只看语义参数**（矩阵在下一个用例）。"""
-        source = ground_truth_file(*CAM_AUTHORED_REL)
+        source = mmd_authored(*CAM_AUTHORED_REL)
         self.assertEqual(sha256_of(source), CAM_AUTHORED_SHA, "外部产物被改动过")
         rows = {row["frame"]: row for row in
                 self.dump(source, "--aspect", repr(self.ASPECT), name="cam1-aspect")}
@@ -459,7 +458,7 @@ class CameraSamplingAnalyticTest(unittest.TestCase):
         view = (T(eye)*R(angle)) 的刚体逆：帧 0 的 R 来自 angle=(-0.17,2.8,0)，手算元素见 FRAME0_VIEW。
         projection = 垂直 FOV 30 的左手透视（aspect = 16/9，near 1.25 / far 500，见 camera.h 的常量）。
         """
-        source = ground_truth_file(*CAM_AUTHORED_REL)
+        source = mmd_authored(*CAM_AUTHORED_REL)
         rows = {row["frame"]: row for row in
                 self.dump(source, "--aspect", repr(self.ASPECT), name="cam1-matrices")}
         self.assert_vec_close(rows[0]["view"], self.FRAME0_VIEW, 1e-4, "帧 0 视图矩阵（解析解）")
@@ -487,7 +486,7 @@ class CameraSamplingAnalyticTest(unittest.TestCase):
         判别力：同一帧的线性插值会给出 5.8875，实测必须是 11.2818（差 5.4，容差 1e-4 之下不可能混淆）；
         若把 y 反转（y = 1 - y(t)）或取了左端点（帧 0，全默认 ⇒ 线性）这里都会红。
         """
-        source = ground_truth_file(*CAM_AUTHORED_2_REL)
+        source = mmd_authored(*CAM_AUTHORED_2_REL)
         self.assertEqual(sha256_of(source), CAM_AUTHORED_2_SHA, "外部产物被改动过")
         rows = {row["frame"]: row for row in self.dump(source, "--end", "25", name="cam2")}
         row5 = rows[5]
@@ -500,7 +499,7 @@ class CameraSamplingAnalyticTest(unittest.TestCase):
 
     def test_outside_the_key_range_holds_the_nearest_key(self):
         """区间外是常数外推（同骨骼：早于全部键用帧号最小的键、晚于全部键用左端点）。"""
-        source = ground_truth_file(*CAM_AUTHORED_REL)
+        source = mmd_authored(*CAM_AUTHORED_REL)
         rows = {row["frame"]: row for row in
                 self.dump(source, "--start", "0", "--end", "35", name="cam1-tail")}
         last_key = rows[30]
@@ -578,7 +577,7 @@ class CameraTwoFunctionIndependenceTest(unittest.TestCase):
 
     def test_semantic_fields_are_byte_identical_with_and_without_aspect(self):
         """同一份动作跑两次：一次不给 --aspect、一次给；**语义字段逐字节相同**，矩阵只在后者出现。"""
-        source = ground_truth_file(*CAM_AUTHORED_REL)
+        source = mmd_authored(*CAM_AUTHORED_REL)
         plain = work_file("plain.jsonl")
         with_aspect = work_file("aspect.jsonl")
         for out, extra in ((plain, []), (with_aspect, ["--aspect", repr(self.ASPECT)])):

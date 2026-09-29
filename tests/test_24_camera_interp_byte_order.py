@@ -16,11 +16,11 @@
      另一种读法会解出 P1=(20,107)、P2=(20,107) 的 S 形 —— 与「默认是线性」矛盾。
   3. 真实 MMD v9.32 的相机动作（用户导出，字节与 sha256 见下）。
 
-真实产物（本文件把它们的字节写死成黄金值）：
-  * `.dsh/ground/collect2/cam-authored.vmd`
+真实产物（本文件把它们的字节写死成黄金值）★ 票 52：读**库内**副本（票 48 零改动入库）★：
+  * `assets/mmd-authored/cam-authored.vmd`
     sha256 63d71f8498328b3601057d551db55a716c6eb653d8195310dc7aaad67419b063
     5 个相机键，6 组插值**全部**是 `14 6b 14 6b` = (20,107,20,107) ⇒ 按 (x1,x2,y1,y2) 解出线性默认。
-  * `.dsh/ground/collect2/cam-authored-2.vmd`
+  * `assets/mmd-authored/cam-authored-2.vmd`
     sha256 f060b2e3195af399212295158be020c6507275100e3a91eac175db9344afbc55
     用户在 MMD 的相机插值面板把 X 拉成反 S 后导出：帧 20 那个键**只有第 0 组**（连续 4 字节）
     从 `14 6b 14 6b` 变成 `00 7f 7f 00`，其余 5 组不变 ⇒ 组序 = X, Y, Z, 旋转, 距离, FOV。
@@ -59,19 +59,36 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
-
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 IO_SELFTEST = os.path.join(ROOT, "build", "mmdm_io_selftest.exe")
 WORK = os.path.join(ROOT, "build", "t24_camera_interp")
-# 仓库外的真实 MMD 产物：<repo>/.dsh/ground/collect2/。**不许**在这里写
-# `join(dirname(dirname(ROOT)), "ground", ...)`：那只在「工作树嵌在 <repo>/.dsh/wt/<name>」时碰巧指对，
-# 在仓库根上会解析到仓库的**父目录**（实测 D:/Koracan/source/ground）⇒ 这两条用例永远 skip。
-# 候选顺序与「现场在而文件缺 = 红」的纪律见 tests/ground_truth.py；可用 $MMDM_GROUND_DIR 显式换现场。
-CAM_AUTHORED_REL = ("collect2", "cam-authored.vmd")
-CAM_AUTHORED_2_REL = ("collect2", "cam-authored-2.vmd")
+# ★ 票 52：改读**库内**（assets/mmd-authored/）★ —— 票 48 已把那两份零改动入库，本文件**不再**
+# import ground_truth：那份采集现场从此不是本套件的依赖（换机器也跑得起来，0 skip）。
+# 库内文件**必须真在**：缺了 = 这棵树不完整 ⇒ AssertionError ⇒ **红**（不是 skip）。
+# 教训（票据里记的）：本文件曾自己写 `join(dirname(dirname(ROOT)), "ground", ...)`（第二份定位实现），
+# 在仓库根上会解析到仓库的**父目录** ⇒ 这几条用例永远 skip —— 现在连那套定位都不需要了。
+CAM_AUTHORED_REL = ("cam-authored.vmd",)
+CAM_AUTHORED_2_REL = ("cam-authored-2.vmd",)
 CAM_AUTHORED_SHA = "63d71f8498328b3601057d551db55a716c6eb653d8195310dc7aaad67419b063"
 CAM_AUTHORED_2_SHA = "f060b2e3195af399212295158be020c6507275100e3a91eac175db9344afbc55"
+# 库内副本根（票 52）。判据没改：sha256 钉 + 24 字节块逐字节断言照旧。
+AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")
+
+
+def mmd_authored(*relparts):
+    """要一份库内的真实 MMD 产物（路径相对 assets/mmd-authored/）：**缺了就是红**，不是 skip。
+
+    库内字节随仓库走（票 48 零改动入库）⇒ 不依赖任何本机采集现场，"干净克隆 ⇒ 响亮 skip"
+    那条针对 `.dsh/` 下第三方采集的纪律不适用：它不在 = 这棵树不完整。
+    """
+    path = os.path.join(AUTHORED, *relparts)
+    if not os.path.isfile(path):
+        raise AssertionError(
+            "库内的真实 MMD 产物不在：%s —— 它随仓库走（assets/mmd-authored/，票 48 入库、票 52 起"
+            "消费者读这里，不再读 .dsh/ground/collect2/）。缺了 = 这棵树不完整 ⇒ **红**（不是 skip）。"
+            % path)
+    return path
+
 
 # MMD 的相机默认（线性）曲线：语义 (x1,y1,x2,y2)=(20,20,107,107) 在文件里的每组 4 字节。
 MMD_DEFAULT_GROUP = bytes((20, 107, 20, 107))        # "14 6b 14 6b"
@@ -172,9 +189,8 @@ class CameraInterpByteOrderTest(unittest.TestCase):
     """A. 外部消费者（真实 MMD v9.32）的字节。"""
 
     def test_real_mmd_default_camera_block_is_14_6b_14_6b(self):
-        # 现场整体不在本机 ⇒ gt.require 抛 SkipTest（理由里带全部候选）；
-        # 现场在而这份文件不在 ⇒ 抛 AssertionError ⇒ **红**（曾经是静默 skip）。
-        path = gt.require(*CAM_AUTHORED_REL)
+        # ★ 票 52：库内副本 ★ 缺了 ⇒ AssertionError ⇒ **红**（不是 skip：它随仓库走）。
+        path = mmd_authored(*CAM_AUTHORED_REL)
         self.assertEqual(sha256_of(path), CAM_AUTHORED_SHA,
                          "外部产物被改动过：先确认这份文件还是那次的 MMD v9.32 产物")
         keys = camera_keys(path)
@@ -186,7 +202,7 @@ class CameraInterpByteOrderTest(unittest.TestCase):
                              "帧 %d：按 (x1,x2,y1,y2) 解出来必须是线性默认 (20,20,107,107)" % key["frame"])
 
     def test_real_mmd_x_tweak_changes_only_group_0_contiguously(self):
-        path = gt.require(*CAM_AUTHORED_2_REL)
+        path = mmd_authored(*CAM_AUTHORED_2_REL)
         self.assertEqual(sha256_of(path), CAM_AUTHORED_2_SHA,
                          "外部产物被改动过：先确认这份文件还是那次的 MMD v9.32 产物")
         keys = camera_keys(path)
@@ -210,7 +226,7 @@ class CameraInterpByteOrderTest(unittest.TestCase):
 
     def test_the_x_golden_block_matches_the_mmd_tools_semantics(self):
         """`00 7f 7f 00` 按 (x1,x2,y1,y2) 读 = (x1,y1,x2,y2) 的 (0,127,127,0)：强反 S。"""
-        keys = camera_keys(gt.require(*CAM_AUTHORED_2_REL))
+        keys = camera_keys(mmd_authored(*CAM_AUTHORED_2_REL))
         self.assertEqual(semantic_groups_of(keys[1]["interp"])[0], (0, 127, 127, 0))
 
     """B. 我们的写侧（走 generate_fixtures 这个 CLI 门）。"""

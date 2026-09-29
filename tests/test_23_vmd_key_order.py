@@ -77,12 +77,31 @@ SAMPLES = (
 # 票 08 的普查表里**被拒**的那三份：本票必须让它们也逐字节相同（否则这条检查只是「9 份碰巧」）。
 PREVIOUSLY_REFUSED = ("pendulum-free", "pendulum-tilt", "deform-after-physics")
 
-CAM_AUTHORED_REL = ("collect2", "cam-authored.vmd")
-CAM_AUTHORED_2_REL = ("collect2", "cam-authored-2.vmd")
+# ★ 票 52：改读**库内**（assets/mmd-authored/）★ 票 48 已把这两份零改动入库 ⇒ 本模块不再从
+# 真值现场拿它们（`tok.vmd` 那一条仍走 gt.require：它是第三方采集）。
+CAM_AUTHORED_REL = ("cam-authored.vmd",)
+CAM_AUTHORED_2_REL = ("cam-authored-2.vmd",)
 # 票 24 冻结的 sha256（同一份产物；对不上说明文件被换过，先别下结论）。
 CAM_AUTHORED_SHA = "63d71f8498328b3601057d551db55a716c6eb653d8195310dc7aaad67419b063"
 CAM_AUTHORED_2_SHA = "f060b2e3195af399212295158be020c6507275100e3a91eac175db9344afbc55"
 TOK_VMD_REL = ("tok.vmd",)
+# 库内副本根（票 52）。判据没改：sha256 钉 + 整文件读→写逐字节 照旧。
+AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")
+
+
+def mmd_authored(*relparts):
+    """要一份库内的真实 MMD 产物（路径相对 assets/mmd-authored/）：**缺了就是红**，不是 skip。
+
+    库内字节随仓库走（票 48 零改动入库）⇒ 不依赖任何本机采集现场，"干净克隆 ⇒ 响亮 skip"
+    那条针对 `.dsh/` 下第三方采集的纪律不适用：它不在 = 这棵树不完整。
+    """
+    path = os.path.join(AUTHORED, *relparts)
+    if not os.path.isfile(path):
+        raise AssertionError(
+            "库内的真实 MMD 产物不在：%s —— 它随仓库走（assets/mmd-authored/，票 48 入库、票 52 起"
+            "消费者读这里，不再读 .dsh/ground/collect2/）。缺了 = 这棵树不完整 ⇒ **红**（不是 skip）。"
+            % path)
+    return path
 
 # 手工样机用的骨名取自 assets/fixtures/pendulum-free.pmx（collapse 需要一份 --model）。
 WORST_CASE_MODEL = os.path.join(FIXTURES, "pendulum-free.pmx")
@@ -261,7 +280,7 @@ class FileLevelRoundTripTest(unittest.TestCase):
             raise unittest.SkipTest("没有 build/mmdm_io_selftest.exe（先 cmd //c tools\\build.bat）")
         shutil.rmtree(WORK + "-selftest", ignore_errors=True)
         os.makedirs(WORK + "-selftest", exist_ok=True)
-        cls.files = [gt.require(*CAM_AUTHORED_REL), gt.require(*CAM_AUTHORED_2_REL)]
+        cls.files = [mmd_authored(*CAM_AUTHORED_REL), mmd_authored(*CAM_AUTHORED_2_REL)]
         cls.files += [os.path.join(FIXTURES, name + ".vmd") for name in SAMPLES]
         proc = subprocess.run([IO_SELFTEST, WORK + "-selftest", *cls.files], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=900)
@@ -279,7 +298,7 @@ class FileLevelRoundTripTest(unittest.TestCase):
 
     def test_the_real_mmd_product_is_byte_for_byte(self):
         """★ 主钉 ★ 真实 MMD 产物（相机键在文件里就是 0,15,7,26,30）整文件读→写 cmp。"""
-        source = gt.require(*CAM_AUTHORED_REL)
+        source = mmd_authored(*CAM_AUTHORED_REL)
         self.assertEqual(sha256_of(source), CAM_AUTHORED_SHA, "外部产物被改动过：先确认还是那次 MMD v9.32 的产物")
         roundtrip = os.path.join(WORK + "-selftest", "cam-authored.vmd.roundtrip.vmd")
         self.assertTrue(os.path.isfile(roundtrip), "自检没有把重编码结果落到盘上：%s" % roundtrip)
@@ -293,7 +312,7 @@ class FileLevelRoundTripTest(unittest.TestCase):
 
     def test_the_camera_key_order_survives(self):
         """相机键的顺序（0,15,7,26,30）必须原样；相机轨是扁平 vector，与骨轨是两条不同的代码路径。"""
-        source = gt.require(*CAM_AUTHORED_REL)
+        source = mmd_authored(*CAM_AUTHORED_REL)
         self.assertEqual(camera_frames(read_bytes(source)), [0, 15, 7, 26, 30],
                          "前提变了：这份产物在文件里是乱序的（0,15,7,26,30）—— 要重新解释这个用例")
         roundtrip = os.path.join(WORK + "-selftest", "cam-authored.vmd.roundtrip.vmd")
