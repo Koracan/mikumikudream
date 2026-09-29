@@ -224,3 +224,120 @@ $ <python> tests/run_all.py --pattern "test_02_dsh_root.py" --allow-stale-binary
              ['TheTwoJudgementsMustAgreeTest.test_the_pinned_table_is_the_same_positions_as_the_addressing_contract'] ];
   [unittest.TextTestRunner(verbosity=1).run(unittest.TestSuite(L.loadTestsFromNames(g, t))) for g in groups]"
 ```
+
+## Comments 追记（全量红之后的修订：`impl/site-guard-pin-fix`）
+
+**state**：基线 master `d337cc9`（全量红 `AssertionError: 7 != 9`，`tests/test_ground_truth_location.py:524`）；
+分支 `impl/site-guard-pin-fix`，HEAD `0902dcd`（`e9ea0fd` 修订 + `0902dcd` 补丁）；`git diff d337cc9 HEAD --numstat` =
+`tests/test_ground_truth_location.py` **+35 / −7**；**只动我这一处**（那条钉住用例 + 反证①里加一条去重断言）+ 票面。
+
+### 病根（比"去重"更准）
+
+手算的 `len(positions) == 2 + PINNED_ANCESTOR_LOOKUPS + 1`（= 9）**只在够深的锚点下成立**：祖先链往上走会在
+**盘根截断** ⇒ 锚点越浅，④ 那一段越短。
+
+| 布局 | ②主检出 | ③anchor | ④祖先 | ⑤旧布局 | 表 |
+|---|---|---|---|---|---|
+| `.dsh/wt/guardfix`（深） | 1 | 1 | **6**（满级） | 1 | **9** |
+| 主检出（anchor == 主检出） | 1 | 1（**同一个路径**） | **4**（`cpp`/`source`/`Koracan`/`D:\`） | 1 | **7** |
+| 仓库外 `..\verify-t53-pin` | 1 | 1 | **4** | 1 | **7** |
+
+★ 一条**能被未声明参数（"你在哪棵树里跑"）翻转**的判决不是判决 ★。表里**没有**去重（②③只在**路径**相同时
+各占一条；去重只出现在红的话的正文里），所以 7 不是"去重"来的，是**祖先链在盘根截断**。
+
+### 旧 → 新（就一行）
+
+旧：`        self.assertEqual(len(positions), 2 + PINNED_ANCESTOR_LOOKUPS + 1)`
+
+新（**一根手指都不写死条数**）：
+1. 位置**逐条相等（含顺序）** = 原有的"表 == 主判定候选表"断言（消息里补了"次序不对也是缺陷"）；
+2. 顺序契约：`positions[0]` == `<主检出>/.dsh/ground`（②）、`positions[1]` == `<anchor>/.dsh/ground`（③）、
+   `positions[-1]` == `gt.legacy_ground_dir(anchor)`（⑤）；
+3. ④ 那一段：每条的父目录都必须是 anchor 的**祖先**（前缀检查用 `os.path.join(parent, "")`；**盘根**上不能写
+   `parent + os.sep` —— `D:\` + `\` = `D:\\` 永远不匹配，这条是主检出布局当场抓出来的）；
+4. ★ 去重规则（**显式**）★：`anchor == 主检出` ⇒ ②③**指同一个路径但两条都要在**；否则 ②③必须是**两个不同**的路径；
+5. 保留 `PINNED_ANCESTOR_LOOKUPS == dsh_root.ANCESTOR_LOOKUPS`（契约值那一条**不是**算术）。
+
+**没有放宽任何别的断言**（其余 15 条一个字没动）。
+
+### 三种布局的绿（原始输出，都在 `0902dcd`）
+
+① 主检出布局（`anchor = <主检出>` ⇒ ②③同路径 + 祖先 4 级 = **7 条**）：
+```
+[layout] anchor (REPO_ROOT) = D:\Koracan\source\cpp\mikumikudream
+[layout] main_checkout    = D:\Koracan\source\cpp\mikumikudream
+[layout] anchor == main   = True
+[layout] pinned table (7 entries) =        （② 主检出/.dsh/ground 与 ③ <anchor>/.dsh/ground 指同一个路径）
+[layout] primary candidates (7 entries)
+Ran 1 test in 0.390s
+
+OK
+[layout] green = True
+```
+（同一条驱动拿 **master 的文件**跑 ⇒ `AssertionError: 7 != 9`，与你全量那条**逐字相同** ⇒ 驱动忠实。）
+
+② 仓库外工作树 `D:\Koracan\source\cpp\verify-t53-pin`（②③**不同**路径，祖先 4 级 = 7 条）：
+```
+[anchor] D:\Koracan\source\cpp\verify-t53-pin
+Ran 1 test in 1.686s
+
+OK
+```
+
+③ `.dsh/wt/guardfix`（祖先 6 级满 = 9 条）：
+```
+Ran 1 test in 0.434s
+
+OK
+```
+
+### 这条 pin 自己的反证（把表弄坏 ⇒ 必须红）
+
+```
+[pin-mangle] mode = swap        | ③ 与第一个祖先换位   | AssertionError: Lists differ ... | FAILED (failures=1) | red = True
+[pin-mangle] mode = drop_anchor | 删掉 ③anchor 那条     | AssertionError: Lists differ ... | FAILED (failures=1) | red = True
+[pin-mangle] mode = drop_legacy | 删掉 ⑤旧布局那条     | AssertionError: Lists differ ... | FAILED (failures=1) | red = True
+```
+
+### 承重的反证（复跑）
+
+* **反证①**：**单点** patch `gt.site()` ⇒ 红（`FAILED (failures=1)`），消息仍是
+  "真值现场在 D:\Koracan\source\cpp\mikumikudream\.dsh\ground，但定位器看不见它"；
+* **反证②** 表整表清空：
+```
+=== [2a] 表空**不许**改任何结论：patch 前 / patch 后，失败集合逐条相同 ===
+[2a-before] ran = 13 | red = 2 | skipped = 0 | [test_every_required_truth_file_exists_..., test_pointing_at_the_real_site_is_green]
+[counterproof-2] whole pinned table patched empty -> []
+[2a-after ] ran = 13 | red = 2 | skipped = 0 | [test_every_required_truth_file_exists_..., test_pointing_at_the_real_site_is_green]
+[counterproof-2a] 失败集合完全相同 = True
+=== [2b] 空表把副判定关掉 ⇒ 反证① 再也点不着（2/2 红）===
+[2b] ran = 2 | red = 2 | skipped = 0 | [test_counterproof_a_a_single_point_patch_..., test_counterproof_a_holds_on_a_built_tree_...]
+=== [2c] 所以「表空」本身是缺陷 ⇒ 钉住用例判红（1/1）===
+[2c] ran = 1 | red = 1 | skipped = 0 | [test_the_pinned_table_is_the_same_positions_as_the_addressing_contract]
+=== [对照] 表还原（未 patch）⇒ 钉住用例与反证① 都是绿的 ===
+[ctrl-C] ran = 1 | red = 0 | skipped = 0 | []
+[ctrl-B] ran = 2 | red = 0 | skipped = 0 | []
+```
+（[2a] 用"patch 前 / 后**失败集合逐条相同**"来判，是因为现场正在被票 51 清掉 ⇒ 那 2 条**本来就红**，
+但它们在 patch 前后**一模一样** ⇒ "表空不改任何既有结论"这个判据不受影响。）
+
+### ★ 环境观察（不是本支的红，但你全量会看到）★
+
+票 51 的清理**正在跑**：真值现场里 `tok.vmd` / `tok-baked-hutao.vmd` / `hutao/` / `_recon/` / `oracle/` 已被改名成
+`*.t51moved` ⇒ 本支（master 的 `REQUIRED_TRUTH_FILES`）里
+`test_every_required_truth_file_exists_when_the_site_marker_is_present` 与 `test_pointing_at_the_real_site_is_green`
+**在哪种布局下都红**（话是"真值现场在（…\.dsh\ground），但这次要用的文件不在：…\tok.vmd"）。
+
+```
+$ ls <主检出>/.dsh/ground/
+_recon.t51moved   candidates   collect   collect2   collect3   hutao.t51moved   old-fixtures   oracle.t51moved
+t02c_blender_reexport.py   t02c_list_ops.py   tok-baked-hutao.vmd.t51moved   tok.vmd.t51moved
+$ <py> tests/run_all.py --pattern "test_ground_truth_location.py" ...   # 主检出 = master d337cc9
+FAIL: test_every_required_truth_file_exists_when_the_site_marker_is_present ...
+FAIL: test_pointing_at_the_real_site_is_green ...
+FAIL: test_the_pinned_table_is_the_same_positions_as_the_addressing_contract ...  AssertionError: 7 != 9
+Ran 16 tests ... FAILED (failures=3)
+```
+
+⇒ master 自己也带着那两条红（票 51 的地盘）；我**没有**动真值现场、也没动 `REQUIRED_TRUTH_FILES`。
+合并本支之后，票 53 的那一条（`7 != 9`）就消失了。

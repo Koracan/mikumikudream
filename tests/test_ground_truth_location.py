@@ -462,6 +462,10 @@ class TheTwoJudgementsMustAgreeTest(unittest.TestCase):
         self.assertIn("但定位器看不见它", text, "红的话必须点名「现场在 X，但定位器看不见它」：%s" % text)
         self.assertIn(resolved.root, text, "红的话必须点名现场在哪：%s" % text)
         self.assertIn("gt.site()", text, "红的话必须点名是主判定说的「没有」：%s" % text)
+        # ★ 去重规则 ★ 同一个现场会被**多条**钉住的位置命中（主检出 / 祖先 / 旧布局）：红的话里
+        # 它**只许点名一次**（否则同一个路径会重复三次——四次，读不出重点）。
+        self.assertEqual(text.splitlines()[0].count(resolved.root), 1,
+                         "红的话里那个现场只许点名一次（去重规则）：%s" % text.splitlines()[0])
 
     def test_counterproof_a_holds_on_a_built_tree_not_only_on_this_machine(self):
         """★ 反证① 的机器版 ★ 造一棵树、把现场放在**钉住的位置**（`<anchor>/.dsh/ground`）上 ⇒
@@ -505,6 +509,14 @@ class TheTwoJudgementsMustAgreeTest(unittest.TestCase):
     def test_the_pinned_table_is_the_same_positions_as_the_addressing_contract(self):
         """★ 钉住 ★ 副判定的位置表与 `tools/dsh_root.py` 的候选顺序同序；与 `tests/test_02_dsh_root.py`
         钉住的候选位置同位置（**同源**）。但实现**不是**同一份代码（主判定走解析循环，副判定走字面量）。
+
+        ★ 布局无关（票 53 修订）★ 这里**不许手算条数** —— 旧版那条
+        `len(positions) == 2 + PINNED_ANCESTOR_LOOKUPS + 1` 只在**够深**的锚点下成立：祖先链**在盘根截断**，
+        锚点越浅条数越少（主检出里 anchor == 主检出 ⇒ 2 + 4 + 1 = **7**），于是同一条判决随
+        "你在哪棵树里跑"翻转（实测 `7 != 9`，master 当场红）。一条**能被未声明参数（"你在哪棵树里跑"）
+        翻转**的判决不是判决 ⇒ 现在判的是**位置逐条相等（含顺序）+ 去重规则**，条数从比较里自然落出来。
+
+        会失败的路径：把表里两条**调换**、或**删掉一条** ⇒ 下面第一条断言立刻红（原始输出见票面 Comments）。
         """
         anchor = gt.REPO_ROOT
         with env(gt.GROUND_DIR_ENV, None):
@@ -512,16 +524,32 @@ class TheTwoJudgementsMustAgreeTest(unittest.TestCase):
             primary = gt.candidates(anchor)
             main_root, why = dsh_root.main_checkout(anchor)
         self.assertIsNotNone(main_root, "本机这棵树必须解析出主检出（%s）" % why)
+        # ① 位置**逐条**相等（数量 / 次序 / 去重形态全在里面 —— 删一条、漏一条、换次序都在这条上红）
         self.assertEqual([path for _label, path in positions], [path for _label, path in primary],
                          "副判定的位置表必须与主判定的候选表**逐条同位置同顺序**（同源）；"
-                         "**表空 / 漏条本身就是缺陷**（副判定被静默关掉 ⇒ 主判定一坏就没人复核了）：\n"
-                         "  表   = %s\n  候选表 = %s"
-                         % (positions, primary))
+                         "**表空 / 漏条 / 次序不对本身就是缺陷**（副判定被静默关掉或看错位置 ⇒ "
+                         "主判定一坏就没人复核了）：\n  表   = %s\n  候选表 = %s" % (positions, primary))
+        # ②③④⑤ 的顺序契约（与 `tests/test_02_dsh_root.py` 钉的 ②>③>④>⑤ 同一份；**不**写死条数）：
         self.assertEqual(positions[0][1], os.path.join(main_root, ".dsh", "ground"),
-                         "②主检出是第一自动位置（票 47；tests/test_02_dsh_root.py 钉的就是它）")
-        self.assertEqual(positions[1][1], os.path.join(anchor, ".dsh", "ground"), "③anchor 紧随其后")
-        self.assertEqual(positions[-1][1], gt.legacy_ground_dir(anchor), "⑤旧布局在最后（仅兼容）")
-        self.assertEqual(len(positions), 2 + PINNED_ANCESTOR_LOOKUPS + 1)
+                         "②主检出必须是**第一个**位置（票 47；test_02_dsh_root.py 钉的就是它）：%s" % positions)
+        self.assertEqual(positions[1][1], os.path.join(anchor, ".dsh", "ground"),
+                         "③anchor 必须**紧跟**在②之后：%s" % positions)
+        self.assertEqual(positions[-1][1], gt.legacy_ground_dir(anchor),
+                         "⑤旧布局（写死深度，仅兼容）必须是**最后**一个位置：%s" % positions)
+        # ④ 中间那一段是**祖先链**（几级随锚点深浅 —— **不算**）：每条都必须落在 anchor 上面的目录下
+        for _label, path in positions[2:-1]:
+            parent = os.path.dirname(os.path.dirname(path))
+            # `os.path.join(parent, "")` = "parent 以分隔符结尾"（**盘根** D:\ 不能再补一个 sep）
+            self.assertTrue(os.path.abspath(anchor).startswith(os.path.join(parent, "")),
+                            "④祖先链里这条不在 anchor 上面：%s（全表 = %s）" % (path, positions))
+        # ★ 去重规则（**显式** —— 不隐含在算术里）★ 表**不**去重、与候选表同形：②主检出与 ③anchor
+        # **永远各自占一条**；只有 anchor 就是主检出（在主检出里跑）时它们才指同一个路径 —— 那时**也不合并成一条**。
+        if os.path.abspath(anchor) == os.path.abspath(main_root):
+            self.assertEqual(positions[0][1], positions[1][1],
+                             "anchor 就是主检出 ⇒ ②③指同一个路径，但两条**都要在**（表不去重）：%s" % positions)
+        else:
+            self.assertNotEqual(positions[0][1], positions[1][1],
+                                "anchor 不是主检出 ⇒ ②③必须是**两个不同**的位置：%s" % positions)
         self.assertEqual(PINNED_ANCESTOR_LOOKUPS, dsh_root.ANCESTOR_LOOKUPS,
                          "祖先级数写死在这里 = 与 dsh_root 的契约同值；那边改了的话这条要**红**，"
                          "而不是副判定偷偷跟着飘")
