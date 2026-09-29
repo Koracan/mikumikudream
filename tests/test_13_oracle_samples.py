@@ -40,6 +40,15 @@ SAMPLES = {
     "chain-hang": ("3f348c18492fb9e67e3565c602ff24ac3d3cc39e2c81da8a29c7e6e57782487b", 60, 7, 427),
 }
 
+# ★ 票 28 往 status.json 的 collected_samples 里补的两份「-nocam」干净 IK 真值（collect2，各 186 样本）★
+# 这里只记那条**计数钉子**（collected_samples 的样本集合）需要的东西：oracle.jsonl 的 sha256。
+# 这两份自己的结构、/1 两代形状、pin、以及「MMD 读到了 IK-off 轨」的语义断言在
+# tests/test_28_clean_ik_truth_ingest.py（那里是它们的独立生产者）；本文件只把**集合**钉死。
+NOCAM_SAMPLES = {
+    "ikon-nocam": "885dedc5eeb8ed4ccbb0dbc4e3eed0041b1fe99b124eb97dcb4b7dff29296fc2",
+    "ikoff-nocam": "c5fdeb2e5b4388f1cae48fa82782e168ef54f3c1d01ade8951625bb8498a490d",
+}
+
 
 def sha256_of(path):
     return oc.sha256_of(path)
@@ -147,7 +156,12 @@ class OracleSampleFilesTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(ORACLE, "oracle.jsonl")),
                          "assets/oracle/oracle.jsonl 被创建了：第三方模型资产不得入库（ADR-0005）")
         recorded = {entry["sample"]: entry["sha256"] for entry in status["collected_samples"]}
-        self.assertEqual(recorded, {s: v[0] for s, v in SAMPLES.items()})
+        # ★ 计数钉子（票 28 更新）：collected_samples 从 4 份变 6 份（+ collect2 的两份 -nocam 干净 IK 真值）★
+        #   仍然是**恰好相等**（不是「至少包含」）：少记一条、多记一条、任何一个 sha 变了都要红。
+        #   旧值 = {s: v[0] for s, v in SAMPLES.items()}（4 份）；新值 = 下面这 6 份。
+        expected = {sample: item[0] for sample, item in SAMPLES.items()}
+        expected.update(NOCAM_SAMPLES)
+        self.assertEqual(recorded, expected)
 
     def test_matrices_are_well_formed_and_translation_is_at_3_7_11(self):
         for sample in SAMPLES:

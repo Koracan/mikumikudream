@@ -3,15 +3,22 @@
 这个目录放的是**票 09 的 H2 对照数据**：用 MMDBridge 的 `get_bone_matrix` 在**真实 MikuMikuDance**
 里逐帧采集自造样机的骨骼世界矩阵，供 `scripts/h2_compare.py` 做量级对比。
 
-> **已采集（collected: true，票 13/19）**：**四份自造样机的骨骼级真值 + 七次顶点级采集已入库**
-> `assets/oracle/{single-body-drop,single-joint-pendulum,single-leg-ik,chain-hang}/oracle.jsonl`
-> （MMDBridge 1.2.4 + MMD v9.32 x64，帧范围见下面的记账表，共 **870 骨骼样本**），
+> **已采集（collected: true，票 13/19/28）**：**六份自造样机的骨骼级真值 + 七次顶点级采集已入库**
+> `assets/oracle/{single-body-drop,single-joint-pendulum,single-leg-ik,chain-hang,ikon-nocam,ikoff-nocam}/oracle.jsonl`
+> （MMDBridge 1.2.4 + MMD v9.32 x64，帧范围见下面的记账表，共 **1242 骨骼样本**；
+> 最后两份是**票 28** 入库的 collect2「`-nocam`」**干净 IK 真值** —— 同一份 `single-leg-ik.pmx` 上
+> IK 段全 on / 全 off、零相机键。**为什么需要它们、入库时改了什么，见下面「票 28」那一节**），
 > 以及 **7 次顶点级采集**（`chain-hang-vertex-0/-0-another/-1`、`single-leg-ik-vertex-0/-1`、
 > `single-leg-ik-vertex-full-0/-1`，各帧 0 的 2 或 24 个顶点；**顶点级的语义与坑见下面「使用须知」**）。
 > 机器可见的标记在 `status.json`（`collected: true`）。自造样机是我们自己的资产 ⇒
 > 按 ADR-0005 **可以进仓库**；入库前已逐字节核对"用户当时载入的模型/动作 == 仓库里这份"
 > （`provenance.json` 里的 sha256 与 `assets/fixtures/` 实际文件逐项相同，
 > 且 `assets/fixtures/manifest.json` = `4bda8ad7b43340bc0b737f3d9975d7fbc596fe5387a1779f67617396f5959eac`）。
+>
+> ★ **更正（票 28 记账，别把它当失败）** ★ 上面那个 manifest 摘要是**当时**的值（15 条样机）；
+> 票 26 之后 `assets/fixtures/manifest.json` 是 `6c7dd0fe456bed7e6d95f6fdd921a131943b858e19f815fb97e3426c2bd04ecf`（34 条）。
+> manifest 摘要**只是诊断量**（见 `tests/oracle_common.py`：样机集合变大**不是**失败），
+> 真正钉住入库真值的是**逐条 provenance 的 path + sha256**。
 >
 > **注意 `collected: true` 不等于"默认调用的 H2 会 PASS"**：
 > `scripts/h2_compare.py` 的**默认** oracle 路径是单文件 `assets/oracle/oracle.jsonl`，
@@ -127,7 +134,8 @@
 
 | `schema` | 谁 |
 |---|---|
-| `"mmdm.oracle.provenance/1"` | **12 份已入库的历史记账**（4 骨骼级 + 7 顶点级 + `synthetic/`）——
+| `"mmdm.oracle.provenance/1"` | **14 份已入库的历史记账**（6 骨骼级 + 7 顶点级 + `synthetic/`；
+票 28 新加的两份 = `ikon-nocam` / `ikoff-nocam`，它们的 `provenance_sha256` 钉在 `status.json` 里）——
 它们是本目录的记账，**不许被悄悄升版**（字节都钉在下面的记账表里） |
 | `"mmdm.oracle.provenance/2"` | 采集器 `scripts/mmd_oracle_collect.py` **现在**写的形状（多了 `switches` 与
 `vertex_stream` 两个机器可读块）；根下的 `provenance.template.json` 也是 `/2` |
@@ -177,6 +185,8 @@
 | `single-joint-pendulum/oracle.jsonl` | single-joint-pendulum.pmx `04ee089194523b64d0ff3e64b05d6d0ed745a77bd9bc45d2adf842c30deb00f9` | single-joint-pendulum.vmd `2aa06659421b8070f52c62bfb29c9ce06808ccc2032a8cfc7ed3195b638c1f25` | 0..40 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T23:40:52Z | **164 样本（4 骨 × 41 帧）**，sha256 `d74b78d5af28d20b026c47171ae4842eda2fcdc396f84f12a75353587ade4455`；provenance `df104eba9bbc250b85bb51320e0c06961449484396d1f96f1ddc52dcc03214f7` |
 | `single-leg-ik/oracle.jsonl` | single-leg-ik.pmx `8d9bb787ab67fc7c0654169ae0d8c34ec1492c58689e47172613b7d60785cc9d` | single-leg-ik.vmd `b8232d8c433840f145d43c23a76b4a98b285d212eb0ae7876d8eb110022a4ce7` | 0..30 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T23:42:06Z | **186 样本（6 骨 × 31 帧）**，sha256 `885dedc5eeb8ed4ccbb0dbc4e3eed0041b1fe99b124eb97dcb4b7dff29296fc2`；provenance `532adcb362c101d5a70f41cda8a2d269305518e265574f2285a3b5f69c0ca364` |
 | `chain-hang/oracle.jsonl` | chain-hang.pmx `d97374c95511b6db642b8e8aa8e5ef8f75b8d41f881a6359371aaac2325313da` | chain-hang.vmd `6293cb57cf4986381c93fff38ad415ca6dac2877e9dee3521b1429577cb370de` | 0..60 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T23:43:31Z | **427 样本（7 骨 × 61 帧）**，sha256 `3f348c18492fb9e67e3565c602ff24ac3d3cc39e2c81da8a29c7e6e57782487b`；provenance `e8d40ee32e299d561a83f892639e579b31a165653f688808386bb0badcdf4681` |
+| `ikon-nocam/oracle.jsonl`（**票 28**） | single-leg-ik.pmx `8d9bb787ab67fc7c0654169ae0d8c34ec1492c58689e47172613b7d60785cc9d` | 采集时喂给 MMD 的 `ikon-nocam.vmd`（0 相机键、IK 段**全 on**）`996e163ece356f12e553fe6303ce300c3ac7fd267ae63328a1dda7c3270b3a5c` = 仓库样机 `assets/fixtures/ik-toggle-on-nocam.vmd`（**逐字节相同**，386 字节） | 0..30 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-28T03:40:00Z | **186 样本（6 骨 × 31 帧）**，sha256 `885dedc5eeb8ed4ccbb0dbc4e3eed0041b1fe99b124eb97dcb4b7dff29296fc2`（**与 `single-leg-ik/oracle.jsonl` 逐字节相同**）；provenance `9aad00f7b3afb90f87cce2e7b286f5c493e0a84d7129fe3e00fe50b2f4dd489e`（/1；源 provenance `8a3a724d706eecce2b56ec2f6b54293e4bf2224cbd14c7a3a5edddcff30cf2f8`） |
+| `ikoff-nocam/oracle.jsonl`（**票 28**） | 同上 | 采集时喂给 MMD 的 `ikoff-nocam.vmd`（0 相机键、IK 段**全 off**；与上一份只差 3 个 IK 位）`aabae791aaf44fdc0e8ef2e80a8670988ac76c6f7ac801a3872ecda81707d4ea` = 仓库样机 `assets/fixtures/ik-toggle-off-nocam.vmd`（**逐字节相同**，386 字节） | 0..30 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-28T03:35:26Z | **186 样本（6 骨 × 31 帧）**，sha256 `c5fdeb2e5b4388f1cae48fa82782e168ef54f3c1d01ade8951625bb8498a490d`；provenance `95460ae3939433275a51d8d59e584e999a4c4c16f48e72f9d64d30dd2cc75f74`（/1；源 provenance `ef1339979b7e6e668a6dc17e301c25247715b8e33714a8c0e8b781ae382eb6ed`） |
 
 **顶点级真值**（每个目录 = 一次采集运行；`oracle.jsonl` 是同一帧的骨骼级 dump，用于核对骨姿态）：
 
@@ -193,6 +203,55 @@
 顶点级入库核验与骨骼级同一套门槛：provenance 里 4 个样机的 pmx + vmd sha256 逐项对上
 `assets/fixtures/`（manifest `4bda8ad7…`），21 个文件复制后 `cmp` 逐字节相同。
 用法与坑见上面「顶点级真值的**使用须知**」；完整语义验证见票 19。
+
+### ★ 票 28：干净 IK 真值入库（`ikon-nocam` / `ikoff-nocam`）★
+
+`.dsh/ground/collect2/` 那两份 **-nocam** 采集（仓库外）已经作为 `assets/oracle/{ikon-nocam,ikoff-nocam}/`
+入库。它们证明的不是「腿在动」，而是**「真实 MMD 读到了模型动作里的 IK 开关轨」**：
+
+| 入库目录 | 采集时的动作（= 仓库样机，逐字节相同） | 6 骨 × 31 帧上的实测（**读的就是这次入库的字节**） |
+|---|---|---|
+| `ikon-nocam/` | `ikon-nocam.vmd`（0 相机键、IK 段**全 on**）= `assets/fixtures/ik-toggle-on-nocam.vmd` | 左ひざ / 左足首 / 左つま先 的世界平移**随帧变化**（左ひざ 相对帧 0 的最大位移 **0.611088**）⇒ MMD **解了** IK |
+| `ikoff-nocam/` | `ikoff-nocam.vmd`（0 相机键、IK 段**全 off**，与上一份只差 3 个 IK 位）= `assets/fixtures/ik-toggle-off-nocam.vmd` | 同一批骨的世界平移**逐帧恒等**（每根骨 31 帧只有 1 个位置）⇒ MMD **没有**解 IK（它读了 off 轨） |
+
+（两份里 `左足` 的位置都恒等 —— 髋由父链决定，与票 19 的读数一致；`左足ＩＫ` 那份**目标骨**两份都在动，
+因为它由骨键直接驱动。这些读数由 `tests/test_28_clean_ik_truth_ingest.py` 每次跑都从入库字节重算并断言。）
+
+**为什么需要「干净」这一份**：带相机段的输入（`single-leg-ik.vmd`、`ik-toggle-{on,off}.vmd`）会让 MMD
+读不到其后的 IK 段（非空相机段挡段，见票 24 / 25）—— 在那类输入上「腿动 / 不动」**分不出**「MMD 忽略 IK 轨」
+与「IK 段根本没被读到」。去掉相机段之后这个歧义才消失，所以这两份才是**干净**的证据。
+
+> 一条顺带的实测（**支持但不单独证明**「相机段挡段」那条归因）：`ikon-nocam/oracle.jsonl` 与既有的
+> `single-leg-ik/oracle.jsonl` **逐字节相同**（同一个 sha256 `885dedc5…`）。两次输入的差别只在
+> 相机段与 IK 位，而两次都是「MMD 全程解 IK」，所以骨矩阵相同 —— 要单独证明「挡段」得做同一动作
+> ± 相机段的单变量对照（票 25 做过那样的对照，本目录不重复它是为了不做第二份活副本）。
+
+**入库时改了什么（逐条，可机器核对）**：
+
+1. `oracle.jsonl`：**逐字节复制**（`cmp` 无声）。
+2. `provenance.json`：**只改一处** `motion.path` 的 **basename** —— 从采集现场的
+   `.dsh/ground/collect2/<run>/<run>.vmd` 换成仓库样机 `assets/fixtures/ik-toggle-{on,off}-nocam.vmd`。
+   换成的那份与采集时喂给 MMD 的那份**逐字节相同**（各 386 字节，`cmp` 无声），**sha256 也因此相同**
+   ⇒ `motion.sha256` 原样保留，一个字节都没重算。
+   **为什么必须改**：`tests/oracle_common.py` 的逐条 pin 门槛按 **basename** 在 `assets/fixtures/` 里解析
+   （换机器 / 换 worktree 只有 basename 稳定）⇒ 留着采集现场的路径，仓库内的记账**只能报问题**
+   （实测：verbatim 的那一份会让 `check_all_provenances` 报「样机目录里没有 ikon-nocam.vmd」）。
+   除此之外，文件末尾追加了一段 `ingest` 记账（源 provenance 的 sha256、原始路径、只改了哪一处、为什么，
+   以及 **schema 仍是 `/1`、不许升版**）；**其余字节与源文件逐字节相同** ——
+   复现方式在 `tests/test_28_clean_ik_truth_ingest.py` 的 `reconstruct_source_provenance()`
+   （源 = 把 `motion.path` 换回 `ingest.motion_path_as_collected`、删掉 `ingest` 块、按采集器自己的
+   `json.dumps(indent=2, ensure_ascii=False) + "\n"` 重新序列化）。
+3. **两代形状（★ 最容易读错的一处 ★）**：这两份是 **`/1`**（采集当时采集器还没有 `switches` / `vertex_stream`）
+   ⇒ 读侧（`provenance_switches` / `provenance_vertex_stream`）一律 **UNKNOWN（未知）**，
+   **不是** `null`、更不是「当时是关的」。它们的 `provenance_sha256` 钉在 `status.json` 里 ⇒
+   谁把它们升成 `/2`（或改一个字节）**先红**。
+4. **没有顶点流，为什么**：这两份是**骨骼级**采集（配置 `vertices: "none"`）⇒ 本来就没有顶点流，
+   「顶点流比骨骼流晚 1 帧」那条纪律对它们**不适用** —— 是**没有那条流**，不是漏记。
+5. **入库的意义（换机器）**：`.dsh/ground/` 在仓库外 ⇒ 干净真值以前只存在于仓库外，换机器就只剩 skip；
+   入库后这份真值**连同它对应的样机字节**一起在仓库里（`motion.sha256` == 仓库样机的 sha256），
+   由 `tests/test_28_clean_ik_truth_ingest.py` 每次跑都断言，**不依赖** `.dsh/` 在不在。
+
+
 | ~~（旧的"未采集"行）~~ chain-hang 的行曾写 pmx `02b08eee0cf346a3b0654fb74cacdb89e3e7fac6e76871fdaddb3380b2c5f7c2` —— 那是 **t02c 重新生成样机之前**的 sha（票 13 核对时发现已过期，已按当前样机改正为 `d97374c9…`）。 | | | | | | | |
 | **（仓库内：缺位）** | — | — | — | — | — | — | **`assets/oracle/oracle.jsonl` 不存在** ⇒ `scripts/h2_compare.py` 在仓库内仍是 **rc=3 / NOT_EXECUTED**（正确状态） |
 | **（仓库外：已采集）** | hutao.pmx `bdb8fffde42f7527a72f31d670aed8245092a9991a78530a9104599e2a6b104f` | tok.vmd `7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184` | 0..120 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T22:45:47Z | **30250 样本（250 骨 × 121 帧）**；落在仓库外 `.dsh/ground/oracle/oracle.jsonl`（第三方模型资产不得入库，ADR-0005）；provenance 见 `.dsh/ground/oracle/provenance.json` |
