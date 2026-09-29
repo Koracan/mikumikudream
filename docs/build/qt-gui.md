@@ -2163,3 +2163,162 @@ ik_takeover 的交互入口、判据与自检算子）在 `docs/build/fk-ik-edit
 * **一处口径差异（如实登记）**：图那一半的"产物" = 会话那份图的**文本**（宿主保存）—— 与键那一半
   "会话自己编的 VMD 字节"同一条口径（产物是宿主的）；两条入口的「GUI == CLI」对账因此分两条：
   键比 VMD 字节（票 33）、图比 .ikgraph 字节（本轮的 J1 行）。
+
+---
+
+## 24. 最小工程文件（票 20）
+
+**Status:** 已实施（落地记录与原始输出见
+`.scratch/gui-motion-editing/issues/20-minimal-project-file.md` 的 `## Comments`）
+**格式:** 自有的**文本 JSON**：`format = "mmdm.project/1"`（ADR-0006：自己定格式 + 版本号 + 资产走**相对路径**）；
+图那一格是**不透明 blob**，它自己的版本写在 `ik_graph.format = "mmdm.project.ikgraph/1"` 里（ADR-0011 的补记）。
+
+这一节回答四件事：**文件里到底装了什么**、**四条硬要求各自落在哪**、**适用范围/没证到什么**、
+**判据与反证怎么打**。
+
+### 24.1 文件里装了什么
+
+| 成员 | 内容 | 谁说了算 |
+|---|---|---|
+| `format` | `mmdm.project/1` | 写盘的版本；读入时**比本程序新就拒绝**（点名两个版本号），老版本也拒绝 |
+| `scene.models[0].reference` | 模型资产的**相对路径**（基 = 工程文件所在目录；写出去一律 `/` 分隔） | 文件；解析成绝对路径只在会话内部 |
+| `scene.models[0].motion_source` | 那份动作**当初**是从哪个 VMD 读来的（相对路径） | 纯诊断引用（**不是**动作的来源 —— 见下） |
+| `scene.models[0].transform` | 实例变换（平移 + 四元数） | 文件 |
+| `scene.models[0].motion` | ★ **动作本身**（骨轨/形态轨/IK 轨/相机键，逐键含 `file_record` / `raw_name_field` / `raw_interpolation`）★ | 文件（硬要求 1） |
+| `scene.objects` | 场景对象（空/`.vmd` 参照；今天是空数组） | 文件 |
+| `scene.camera_keys` | 会话相机轨（票 34 把相机轨放进 `Scene`） | 文件 |
+| `scene.timeline` | `fps` / `start` / `end` / `end_live` | `fps` 钉死 30（与文件不符就拒绝）；`start` 是**会话选项**；`end` / `end_live` 是**装载记录**（见 §24.3） |
+| `scene.physics.gravity` | 重力 | 文件 |
+| `viewport` | `camera_aspect` / `frame`（视口状态） | 文件 |
+| `session` | `profile` / `substeps` / `frame_cache` | 文件（`--project-load` 与命令行那几个开关互斥：两个来源必然漂） |
+| `ik_graph` | `present` / `format` / `source` / `text` 或 `text_hex` / `bytes` / `sha256` | 文件（硬要求 4：**不透明 blob**） |
+
+**为什么动作要内嵌**（硬要求 1）：GUI 从不写源 VMD（票 33 的裁决），保存如果只记路径，
+"编辑过的动作"就没地方落 —— 而 ADR-0010 又要求删掉工程文件之后交付面完好。
+两件事合起来只有一种形状：**动作的字节进内部文件，交付的 PMX+VMD 由那条唯一的编码器现场编出来**
+（`eval/vmd_draft.h` 的 `reproduce_motion(..., UnkeyedPlacement::Anchored)` + `io::write_vmd_bytes`，
+与"载体自检"/"写回缝"**同一份实现**）。`motion_source` 只是"这份动作是从哪儿读来的"这条**诊断**记录，
+装载时那个文件**存在就顺手跑一次载体自检**（票 36 的前提"源文件本来可复现"），不存在也不影响装载。
+
+### 24.2 四条硬要求各自落在哪
+
+| # | 硬要求 | 落点 | 判据（见 §24.7） |
+|---|---|---|---|
+| ① | 工程文件必须携带**编辑后的动作本身** | `scene.models[0].motion`（上面那一格） | `test_the_edited_motion_itself_is_in_the_file` |
+| ② | `max_frame` / 时间轴末帧是**派生量**，装载记录**不许**盖住重算出来的活值 | §24.3 | `ProjectRecordHonestyTest`（两个方向） |
+| ③ | `raw_interpolation` / `raw_name_field` / `file_record` 的**字节级**信息 | `*_hex` 通道（§24.4） | `test_raw_records_survive_bit_for_bit` |
+| ④ | 图**进**工程文件、当**不透明 blob**（版本在 `format`；读入不解析） | `ik_graph`（§24.1 末行） | `ProjectGraphTest` |
+
+### 24.3 两条"两个值并存"的口径（票 36 的续）
+
+**(a) 末帧**：`Motion::max_frame` 与时间轴末帧都是**从键算出来的**（VMD 里根本没有这个字段）。
+工程文件里存两个数，两个都是**装载记录**：
+
+* `scene.timeline.end` —— 存盘那一刻的**记录**；
+* `scene.timeline.end_live` —— 存盘那一刻的**活值**（供人对照"它与记录差多少"）。
+
+装载之后，会话**从键重算**活值（`true_max_key_frame()`：骨/形态/IK 键的最大帧），并且：
+`scene_.timeline.end = 活值`、`scene_.models[0].motion.max_frame = 活值`。
+dump 里**判据只许读** `live_end_frame` / `live_max_frame`（活值）；`end_frame` 是装载记录，只作诊断。
+实测（tok.vmd，真实末帧 518）：把文件改成 `end=900` ⇒ 装载后活值仍 518，擦洗 900 被点名拒绝
+（点名里同时有 900 与 518）；改成 `end=12` ⇒ 活值仍 518，**518 仍然擦得到**。两个方向都测。
+
+**(b) 起始帧是"会话选项"不是派生量**：`start` 按文件里的值生效（装载后 `start_frame` = 文件里的 5 ⇒
+第 4 帧落在窗口外、被点名拒绝）。这是有意的：窗口**下界**是用户的会话选择；**上界**才是派生量。
+
+**写盘那一格**：装载之后立刻存盘，写出去的 `end` 是**活值**（不是原来那条记录）——
+即"装载记录"只活在读入那一刻，之后文件说的是当前会话的真相。
+
+### 24.4 十六进制通道：JSON 字符串**不是**逐字节容器
+
+`json::quote` 会把不合法的 UTF-8 换成 U+FFFD（= 静默降级），所以凡是"可能是任意字节"的字符串都有两条通道：
+
+* 合法 UTF-8 ⇒ `name` / `source` / `text`（人可读；逐字节由读者**再编码**得回）；
+* 否则 ⇒ `name_hex` / `source_hex` / `text_hex`（小写 hex）。
+
+**实测**（tok.vmd，判据里 Python 自己解析源文件数出来的）：2028 条骨键里有 **146 条**的 64 字节插值块
+不是"规范形状"（票 25 的 16 个参数位置之外的 48 个位置带了非零字节）、**4 条**名字段不是合法 CP932
+（记录 31/39/65/119）⇒ 这 150 处**必须**留原字节，否则"编辑数据逐位回到过去"只能在同一个会话内成立。
+那 4 条名字段的原字节在语义上**不可解释**（解码器把它们映到私用区），所以 `raw_name_field` 是它们唯一的载体；
+`file_record` 则是"这条键在源文件骨段里的下标"，让"原样回去"这件事可对账。
+（一处如实登记：Python 的 cp932 表与 nanoem 的 Win32 映射**不是同一张** —— 记录 24/25 在 Python 里
+"解出来再编回去"会变、在实现里能逐字节回去，所以判据用"严格解码失败"这条两边都认的规则，而不是
+"规范重建 != 原字节"。）
+
+### 24.5 未知成员：若干对象层逐字节保留，动作子树点名拒绝
+
+口径一句话：**能原样保留的就原样保留，装不下的就点名拒绝 —— 不许静默丢掉**。
+
+* 保留（原样逐字节写回）：根 / `scene` / `scene.models[i]` / `scene.timeline` /
+  `scene.models[i].transform` / `viewport` / `session` / `ik_graph`；
+* 拒绝（点名路径 + 说明"这层装不下"）：`motion` 子树里面的每一层（轨/键）、`scene.objects` 的每一项、
+  `scene.physics`。理由：这些位置对应的是 `mmdm_core` / `mmdm_eval` 的结构体（`Motion` / `BoneKeyframe`...），
+  **核心里没有放未知成员的地方**，而"丢一份我不认识的编辑数据"比"开不了这个文件"更坏。
+
+### 24.6 适用范围登记（诚实清单）
+
+1. **行尾与逐字节**：写出去是 LF；读入接受 CRLF（Windows 上手工改过就会变成 CRLF）。
+   "存→读→再存逐字节相同"这句话是**对本程序写出去的文件**说的；被改成 CRLF 的文件读回来再存会被规范成 LF。
+2. **非有限浮点**：动作/变换/重力/视口里出现 NaN/Inf ⇒ `project_write` **点名拒绝**（绝不静默写 0）。
+   这也是"这条格式装不下什么"的一部分。
+3. **动作子树的未知成员**：拒绝（§24.5），不是保留。
+4. **图 blob**：读入侧**只搬字节**；解析与"与模型对账"发生在会话装载那一刻（唯一解析器
+   `ik_constraint_graph_from_text` + `ik_constraint_graph_matches_model`）。自洽性（`bytes`/`sha256`）
+   在读入侧校验，**内容语义**不校验 —— 这正是"不透明 blob"的意思。
+5. **只装 1 个模型**：`models.size() != 1` 拒绝（多模型是后面票的事，今天不假装支持）。
+6. **不存的东西**：`max_frame`（派生量）、撤销栈（票 17：栈不跨会话、不进文件）。
+7. **没证到**：真窗口上的存/读（判据全在 `--timeline-dump` 那条数据路径上，与票 18/40 同一条口径）；
+   版本迁移（新/老版本都拒绝，不做迁移）；写盘的**原子性**（本票只保证"文件内容是正确的"，
+   不保证"崩溃时不会留下半个文件"—— 那是后面票的事）。
+
+### 24.7 判据（独立生产者 + 会失败的路）
+
+`tests/test_20_project_file.py`（18 条；跑法 `--pattern "test_20_*.py"`，实测 `Ran 18 tests / OK / 跳过 0 条`；全量（带 Qt）`Ran 1138 tests in 454.412s / OK / 跳过 0 条` = 基线 1120 + 本票 18）。
+独立生产者 = **Python 自己的 VMD 段解析器**（字段宽度写死、读不到底就判红）+ Python 的 hashlib/json
++ 命令行的 `ik_graph_from_model`（建图）与 `motion_set_key`（交付产物）。
+
+| 判什么 | 怎么判（独立生产者） | 实测 |
+|---|---|---|
+| 存 → 读 → 再存逐字节相同 | Python 自己读盘算两份文件的 sha256，还要与实现自报的 `document_sha256` 对上 | 两份 977497 字节、sha256 `83c3e113...` 相同（`build/tmp-t20/p1.project.json` / `p2.project.json`） |
+| 引用是相对路径 | Python 断言 `os.path.isabs` 为假、无反斜杠 | `../../../../tda/miku.pmx`（写出去一律 `/`） |
+| 读入后求值逐位相同 | 两个进程（`--model/--motion` vs `--project-load`）比 7 条指纹 + 相机矩阵 sha | 三帧（0/4/7）全同；`profile=none` / `profile_origin=null-stepper` 也对上 |
+| 动作内嵌（硬要求 1） | Python 解析两份 VMD：编辑过的产品里末帧 518 上一条骨键都不剩 | 源 2028 条 → 编辑后 2026 条（删 2 条）；工程文件 → VMD 的字节 == 编辑后产品（sha256 `0ccaff1b...`，227812 字节） |
+| 源字节逐位回来 | 工程文件 → VMD 的 sha256 vs 源文件 | 228034 字节、`7f3ccf05...`，与源文件**相同**；`carrier.matches_source=true` |
+| `raw_*` 逐位保住（硬要求 3） | Python 自己解析源 VMD 定出"必须留原字节"的集合，再与工程文件里的 hex 对账 | 插值块 **146/2028**（集合完全相等）、名字段 **4/2028**（集合完全相等）、frame/平移/旋转逐位相同（含 `-0`） |
+| 末帧是派生量（硬要求 2） | Python 自己数出真实末帧 518，再比 `live_end_frame` / `live_max_frame` | 记录 900 ⇒ 活值 518、擦 900 被点名（点名里有 900 和 518）；记录 12 ⇒ 活值 518、擦 518 成功 |
+| `start` 是会话选项 | 同上（文件里 `start=5`） | 装载后 `start_frame=5`；擦第 4 帧被点名拒绝 |
+| 版本比程序新就拒绝 | Python 改 `format` | `mmdm.project/7` ⇒ rc=1，点名 7 与 1；认不出的 format 同样拒绝 |
+| 缺必需字段不许用默认值 | Python 删字段（format / ik_graph / start / motion / 一条键的 frame） | 5 处全部 rc=1 **点名字段路径** |
+| 未知成员原样保留 | Python 自己把一段原文插到根对象末尾 ⇒ 比 sha256 | **逐字节相同**（含再来一轮的不动点）；六处（根/scene/model/viewport/session/ik_graph）值深相等、条数 6 |
+| 图 blob 逐字节往返（硬要求 4） | 独立生产者 `ik_graph_from_model` 建图，比三份字节 | 667 字节、`dc2fedfd...`：派生图 == 会话交出来的图 == blob 里的字节；`bytes`/`sha256` 与 Python 算的一致；带图的文件存→读→再存也逐字节相同 |
+| 换错模型点名拒绝（票 40 的对账） | 换个 PMX 的引用（图不动） | rc=1，点名"约束图与模型对不上（图是 6 根骨建的，这个模型 5 根）"；正控（不改引用）rc=0、1 条约束 |
+| 内容坏掉在**用**的时候才拒 | 把 blob 换成一段不是图本的文本、并**自洽地**改 `bytes`/`sha256` | rc=1（读入侧不解析内容 ⇒ 拒绝发生在装载那一刻） |
+| save 不是可撤销动作（票 17） | 存盘那一刻 before/after 四段 + 另一跑（不存盘）的栈顶 | depth 1→1、cursor 1→1、栈顶 1198 字节 sha256 `5b429608...` 不变；两次跑的栈顶相同；文件里没有 `shrink-last-frame-keys` 也没有 undo 那一层 |
+| load = 新会话（空栈） | 同一个进程形状的正控（一次编辑 ⇒ depth=1） | 从工程文件装载 ⇒ depth/cursor/record_calls/栈顶字节全 0、栈顶 sha256 空串 |
+| 工程文件不进导出面（ADR-0010） | Python 比源资产 sha256 + 两次交付产物的 sha256 | 源 PMX/VMD 逐位不变；**删掉工程文件**前后 `motion_set_key` 的产物 sha256 相同、rc=0 |
+
+
+### 24.8 反证（先红 → 还原 + 重建 → 绿）
+
+脚本 `build/tmp-t20/counter_proof.py`（临时脚本，不进仓库）：把"好"的源码换成"坏"的 → 重新构建 →
+跑 `--pattern "test_20_*.py"`（必须红）→ **立刻还原源码**；6 条跑完再构建一次，同一个文件回绿
+（实测 `Ran 18 tests / OK / 跳过 0 条`，全部 18 条都真的跑了）。
+
+| 注入（每一处都先回答"它真的会让被判定的那个数变吗"） | 红在哪条（点名） |
+|---|---|
+| **C1 装载记录盖住活末帧**：`scene_.timeline.end = live` → `= record`（`max_frame` 同） | `test_a_record_larger_than_the_truth_does_not_win`（"活末帧被文件里的记录盖住了"） |
+| **C2 raw_* 一律不写**：`add_bytes_hex` 开头 `return`（= 静默降级成"规范重建"） | `test_raw_records_survive_bit_for_bit`（"带 raw_interpolation 的记录集合与 Python 算出来的不一致"） |
+| **C3 存盘顺手清空撤销栈**：`save_project` 开头 `undo_stack_.clear()` | `test_save_is_not_an_undoable_action`（"存盘把栈深度改了"） |
+| **C4 装载时无视文件里的图 blob**：`have_graph = false` | `ProjectGraphTest`（换错模型那条：图根本没进会话 ⇒ 该拒的没拒） |
+| **C5 未知成员不写出去**：`add_unknowns` 开头 `return` | `test_unknown_members_at_every_level_survive`（+ 根那一条的逐字节比较） |
+| **C6 不检查 format 版本**：`version > kProjectFormatVersion` → `false` | `test_a_newer_format_is_refused_with_the_version_named`（新版本被读进来了） |
+
+**运行时注入**（不重建）：`$MMDM_TIMELINE_SHRINK_LAST_FRAME=1` 走**唯一写回缝**做一次真实编辑
+（删掉末帧 518 上的 2 条骨键，源 2028 → 2026 条）；判据里的正控就是"同一次编辑在另一跑里栈顶相同"
+（`5b429608...`）—— 少了它，"存盘没动栈"这句话是空的。
+### 24.9 命令行入口（披露）
+
+Python 驱动的判据需要一条命令行通路，所以在 `src/gui/timeline_cli.cpp` 上做了**加法**
+（新旗标 `--project-save` / `--project-load` / `--project-write-motion` / `--project-write-graph`；
+`--project-load` 与"会话数据"那一组旗标互斥、rc=2 点名）。这条改动**超出票面列的"新文件"边界**，
+如实登记：没有它，票面那几条逐字节判据就只能靠实现自述。
