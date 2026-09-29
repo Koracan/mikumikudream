@@ -420,9 +420,20 @@ struct Runtime {
         const Quat rest = quat_normalize(quat_mul(anim, state[li].append_rotate));
         const Quat total = quat_normalize(quat_mul(state[li].ik_rotate, rest));
         Vec3 euler = euler_xyz_from_quat(total, state[li].prev_euler);
-        euler.x = clampf(euler.x, limit.lower_limit.x, limit.upper_limit.x);
-        euler.y = clampf(euler.y, limit.lower_limit.y, limit.upper_limit.y);
-        euler.z = clampf(euler.z, limit.lower_limit.z, limit.upper_limit.z);
+        // 票 44（ADR-0011 补记 5）：申请角落在**单向盒外那一半**时，MMD 的 SolvePlane 把符号**镜像**进盒内
+        // （.dsh/vendor/saba/src/Saba/Model/MMD/MMDIkSolver.cpp:449-468），而不是夹到盒面 ——
+        // 夹到盒面会把第 0 步整步作废（膝申请 10.77° 只拿到 −0.5°）。
+        // 逐轴：在盒内 ⇒ 原样；否则相反数在盒内 ⇒ 取相反数；否则才夹取。
+        const auto mirror_into_box = [](float value, float lower, float upper) {
+            if (value < lower || value > upper) {
+                const float flipped = -value;
+                if (flipped >= lower && flipped <= upper) return flipped;
+            }
+            return clampf(value, lower, upper);
+        };
+        euler.x = mirror_into_box(euler.x, limit.lower_limit.x, limit.upper_limit.x);
+        euler.y = mirror_into_box(euler.y, limit.lower_limit.y, limit.upper_limit.y);
+        euler.z = mirror_into_box(euler.z, limit.lower_limit.z, limit.upper_limit.z);
         state[li].prev_euler = euler;
         state[li].ik_rotate = quat_mul(quat_from_euler_xyz(euler), quat_conjugate(rest));
         recompute_local(li);
