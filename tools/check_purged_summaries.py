@@ -418,6 +418,14 @@ DECLARED_MEASUREMENTS = [
                "的测量值（值级残留都在别处、已清）★。",
     ),
     dict(
+        glob=r"[.]scratch/gui-motion-editing/issues/56g-assets-surface[.]md",
+        line=r".",
+        reason="**本票（56g）的票面**：它必须写下判据 E 的**三条反证**（含**当场编的**注入值与前后计数）"
+               "以及两条证据的**复算口径** —— 后者要**点名**入库 provenance 里那个**摘要字段**与 "
+               "`sha256sum`：那是「**怎么复算**」，不是对那两份见证的描述。★ 它的表里没有任何见证的"
+               "测量值（值级残留都在别处、已清）★。",
+    ),
+    dict(
         glob=r"scripts/mmd_oracle_collect[.]py",
         line=r"注意体积",
         reason="★ **tech lead 2026-09-30 裁决：保持不动、登记为例外** ★ 这一行是那个采集器的**运行期体积"
