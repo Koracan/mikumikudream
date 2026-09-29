@@ -382,6 +382,109 @@ void digest_model(Digest &digest, const ModelInstance &model) {
 
 }  // namespace
 
+
+// ---- ★ 票 17：撤销 / 重做（一次事务 = 一步；走缝的第二个入口）★ --------------------------------
+//
+// 目标状态怎么从一条 delta 造出来（**一处定义**，undo 与 redo 只差一个方向）：
+//   * undo（目标 = 编辑**前**）：had_key ? 写回 before : 删掉（+ 若这条轨是那次编辑建出来的 ⇒ 顺带去掉）
+//   * redo（目标 = 编辑**后**）：has_key ? 写回 after  : 删掉（轨保持原样 —— 当初那次删键也没去掉它）
+// 为什么"撤销一次插入"必须带 drop_track_if_empty：E2 实测 —— 只删键会把建出来的空轨留在 bone_tracks
+// 里，会话编辑状态摘要回不来（47b0dbfd… != 826ccd21…）；控制组（轨已存在）同判据相等 ⇒ 这一位是判据的牙。
+namespace {
+BoneKeyRestore restore_target(const BoneKeyDelta &bone, bool undo) {
+    BoneKeyRestore restore;
+    restore.model = bone.model;
+    restore.bone = bone.bone;
+    restore.frame = bone.frame;
+    if (undo) {
+        restore.record_present = bone.had_key;
+        restore.record = bone.before;
+        // 目标状态里"这条轨不存在"⇔ 编辑前没有这条键、而这条轨正是那次编辑建出来的。
+        restore.drop_track_if_empty = (!bone.had_key && bone.track_created);
+    } else {
+        restore.record_present = bone.has_key;
+        restore.record = bone.after;
+        // redo 回到的是**当初编辑后**那份状态：当初那次删键把空轨留着，redo 也留着（逐位复现那一份）。
+        restore.drop_track_if_empty = false;
+    }
+    return restore;
+}
+}  // namespace
+
+UndoOutcome TimelineSession::undo() { return redo_or_undo(true); }
+UndoOutcome TimelineSession::redo() { return redo_or_undo(false); }
+
+UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
+    UndoOutcome out;
+    out.attempted = true;
+    out.digest_before = edit_digest();
+    out.depth_before = undo_stack_.depth();
+    out.cursor_before = undo_stack_.cursor();
+    out.top_before = undo_stack_.top_serialized();
+
+    const UndoEntry *entry = undo_direction ? undo_stack_.entry_above() : undo_stack_.entry_below();
+    const std::string action = undo_direction ? "撤销" : "重做";
+    if (entry == nullptr) {
+        out.problem = std::string("撤销栈：没有可") + action + "的一步（depth=" + std::to_string(out.depth_before) +
+                      "，cursor=" + std::to_string(out.cursor_before) +
+                      "）。注意：撤销的是**编辑**（一次手势 = 一步），擦洗不进栈 —— 擦洗之后栈当然还是原样";
+        out.depth_after = out.depth_before;
+        out.cursor_after = out.cursor_before;
+        out.top_after = out.top_before;
+        out.digest_after = out.digest_before;
+        return out;
+    }
+    out.label = entry->label;
+    out.deltas = entry->deltas.size();
+    if (!entry->deltas.empty()) {
+        const BoneKeyDelta &first = entry->deltas.front().bone;
+        out.model = first.model;
+        out.bone = first.bone;
+        out.frame = static_cast<int>(first.frame);
+    }
+
+    // 逆序（undo：后发生的先撤）/ 正序（redo：按当初发生的顺序重放）。
+    const std::size_t count = entry->deltas.size();
+    for (std::size_t step = 0; step < count; step++) {
+        const std::size_t index = undo_direction ? (count - 1 - step) : step;
+        const EditDelta &delta = entry->deltas[index];
+        if (delta.kind != EditDeltaKind::BoneKey) {
+            out.problem = std::string("撤销栈：这条事务里有一条不是键编辑的 delta（kind=") +
+                          std::to_string(static_cast<int>(delta.kind)) +
+                          "）—— 它没有恢复路径（票 40 的图那一半落地时补上）。" + action +
+                          "停在这里：**已经生效的那几条留在数据里**，本函数不假装原子";
+            break;
+        }
+        const BoneKeyRestore restore = restore_target(delta.bone, undo_direction);
+        const EditOutcome seam = apply_restore_request(*this, restore, nullptr, &carrier_);
+        out.product_bytes = seam.product_bytes;
+        out.product_sha256 = seam.product_sha256;
+        out.log = seam.log;
+        if (!seam.ok) {
+            out.restore_problem = seam.problem;
+            out.problem = std::string("撤销栈：") + action + "在恢复第 " + std::to_string(step + 1) + "/" +
+                          std::to_string(count) + " 条 delta 时被拒绝（算子 '" + seam.operator_name + "' status=" +
+                          seam.status + "）：" + seam.problem +
+                          "。游标**不动**（这一步没做成）；已经生效的那几条如实留在数据里";
+            break;
+        }
+        if (step + 1 == count) out.ok = true;
+    }
+
+    if (out.ok) {
+        // ★ 撤销 = 一次编辑 ⇒ **同一条** refresh_after_edit() ★（含 world_frame_ = -1：世界必须从起始帧
+        // 重新连续跑到目标帧，否则 seek_world 会因"世界已停在这一帧"早退、交回**撤销前**的姿态 ——
+        // 票 33 实测过的假绿形态，判据 5 就是它）。
+        out.range = refresh_after_edit();
+        undo_stack_.set_cursor(undo_direction ? (out.cursor_before - 1) : (out.cursor_before + 1));
+    }
+    out.depth_after = undo_stack_.depth();
+    out.cursor_after = undo_stack_.cursor();
+    out.top_after = undo_stack_.top_serialized();
+    out.digest_after = edit_digest();
+    return out;
+}
+
 // ---- 帧号 -> 时刻 ----
 
 FrameTime frame_time(FrameIndex frame) {
@@ -469,6 +572,8 @@ void TimelineSession::note_warning(const std::string &code, const std::string &m
 bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     request_ = request;
     meta_ = TimelineRun{};
+    // ★ 票 17：**load = 新会话 ⇒ 空栈**（票面第 5 条）★ —— 会话对象被复用时也不会继承上一次的历史。
+    undo_stack_.clear();
     meta_.model_path = request.model_path;
     meta_.motion_path = request.motion_path;
     meta_.start_frame = request.start_frame;
@@ -1081,6 +1186,10 @@ MotionRange TimelineSession::shrink_last_frame_keys(std::vector<std::string> *de
     }
     int removed = 0;
     int refused = 0;
+    // ★ 票 17：这一串删键是**一次编辑行动**（票 36 的注入构造器），所以它是一次事务 ⇒ 一次一步撤销。
+    // 没有这个括弧的话，每一条 delta 都会落到"事务外"（栈会**点名 + 计数**：那正是"某个入口忘了开事务"
+    // 这类缺陷的可见面 —— 这里就有一个真的入口忘了开，实测自证了那条反证不是空的）。
+    EditGesture shrink_gesture(undo_stack_, "shrink-last-frame-keys");
     for (const std::string &name : names) {
         EditRequest request;
         request.kind = EditKind::Delete;
@@ -1194,6 +1303,11 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     run.edit_unchanged = run.edit_before_sha256 == run.edit_after_sha256;
     run.edit_records_before = 0;
     run.edit_records_after = session.edit_records_written();
+    // ★ 票 17：撤销栈的四个数（擦洗这条路上必须是 0/0/0/0 —— 那是"擦洗不进栈"的直接判据）★
+    run.undo_depth = session.undo_depth();
+    run.undo_cursor = session.undo_cursor();
+    run.undo_record_calls = session.undo_record_calls();
+    run.undo_dangling_deltas = session.undo_dangling_deltas();
     for (const TimelineFrameSample &sample : run.samples) run.frames[sample.frame] = sample.frames;
     run.log.push_back("[INFO] timeline: physics world rewinds=" + std::to_string(run.rewinds) +
                       " evaluations=" + std::to_string(run.evaluations) + " cache hits=" +
@@ -1362,6 +1476,10 @@ std::string timeline_run_json(const TimelineRun &run) {
     // ★ 票 17 提交 1：摘要里**图那一格**的取值（graph=absent / graph=<sha256>）——
     // 点名的取值必须能被外面看见，否则"没纳入图"与"纳入了图、图是空的"在外面读起来一模一样。
     out += "  \"edit_graph\": " + json::quote(run.edit_graph) + ",\n";
+    out += "  \"undo_depth\": " + json::integer(static_cast<long long>(run.undo_depth)) + ",\n";
+    out += "  \"undo_cursor\": " + json::integer(static_cast<long long>(run.undo_cursor)) + ",\n";
+    out += "  \"undo_record_calls\": " + json::integer(run.undo_record_calls) + ",\n";
+    out += "  \"undo_dangling_deltas\": " + json::integer(run.undo_dangling_deltas) + ",\n";
     out += "  \"ok\": " + std::string(run.ok ? "true" : "false") + ",\n";
     out += "  \"error\": " + json::quote(run.error) + ",\n";
     out += "  \"requests\": [";

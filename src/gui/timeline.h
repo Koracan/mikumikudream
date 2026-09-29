@@ -31,6 +31,7 @@
 #include "eval/skeleton_evaluator.h"
 #include "gui/edit_seam.h"        // 票 36：载体自检的结论（CarrierVerdict）只有一份定义（缝那边）
 #include "gui/session_camera.h"   // 票 34：会话相机（视口与拾取共用的那一台）的唯一实现
+#include "gui/undo.h"             // ★ 票 17：撤销栈（策略住在会话里；它不引用 Scene ⇒ 不是第二个写者）
 
 #include <cstddef>
 #include <map>
@@ -196,6 +197,12 @@ struct TimelineRun {
     // 为什么它是**文本**而不是"空串 = 没有图"：空串会把"这一格没被纳入"读成"纳入了、只是空的"。
     // 票 40 落地时把真 blob 的 sha256 填进同一格，**签名与调用点都不用再改**。
     std::string edit_graph;
+    // ★ 票 17：撤销栈的只读出口（跑完之后现读）★ —— 擦洗这条路上它们**必须**是 0/0/0：
+    // "擦洗不进撤销栈"（票面第 5 条）的**直接**判据就是这四个数（票 15 只能给间接证据：摘要不变）。
+    std::size_t undo_depth = 0;
+    std::size_t undo_cursor = 0;
+    long long undo_record_calls = 0;
+    long long undo_dangling_deltas = 0;
     // ★ 票 36（i）：装载时那次**载体自检**的结论（与会话里 carrier() 是同一份）★
     // 它回答的是"这份动作能不能逐字节复现"；装载时算一次，写回路径照念（不可复现 ⇒ 响亮地点名，
     // 但**不拒绝保存** —— 理由在 docs/build/qt-gui.md §19.2）。
@@ -236,6 +243,32 @@ struct MotionRange {
     std::string stale_after;              // 重算**之后**（非空 = 本函数没做对 ⇒ 调用方判红）
     std::size_t cache_entries_dropped = 0;   // 失效掉的帧缓存条数
 };
+
+// ★ 票 17：一步撤销/重做的**账**（每一格都是实测值，不是缓存）★
+//
+// 「撤销 = 一次编辑」的字面意思在这里：它走**同一条** refresh_after_edit()（含 world_frame_=-1），
+// 于是 ADR-0009 的「任意帧 == 从起始帧连续跑到该帧」在撤销之后仍然成立（物理档重建，不还原旧物理史）。
+struct UndoOutcome {
+    bool attempted = false;
+    bool ok = false;
+    std::string problem;                  // 非空 = 这一步没做成（点名：为什么、栈现在什么样）
+    std::string label;                    // 被撤销/重做的那一条手势是什么
+    std::size_t deltas = 0;               // 这条事务里有几条 delta（今天恰好 1 条；票 40 会是 2 条）
+    std::size_t depth_before = 0, depth_after = 0;
+    std::size_t cursor_before = 0, cursor_after = 0;
+    std::string top_before, top_after;    // 栈顶的**序列化字节**（判据 6 的通货；空 = 没有可撤销的条目）
+    std::string digest_before, digest_after;   // 会话级 edit_digest()（撤销的判据锚在它上面）
+    // 第一条 delta 的点名（可见性证据用它 —— 撤销之后要"同一帧重跑求值"）
+    std::size_t model = 0;
+    std::string bone;
+    int frame = 0;
+    MotionRange range;                    // 那**一次** refresh_after_edit() 的账
+    std::size_t product_bytes = 0;        // 最后一次恢复编码出来的产品字节（判据 1/3 比它）
+    std::string product_sha256;
+    std::string restore_problem;          // 缝（恢复入口）那一条的 problem（算子拒绝时非空）
+    std::string log;                      // 缝的日志（交接点的字据）
+};
+
 
 // ---- 会话：一个场景 + 一个求值器 + 一个可关掉的帧缓存 ----
 
@@ -329,6 +362,29 @@ public:
     // 票 15 的擦洗路径**不**碰它（擦洗不写编辑数据）。
     Scene &scene_for_write_back() { return scene_; }
 
+    // ★ 票 17：撤销栈（**会话持有**；不进工程文件、不跨会话 —— 进程结束即丢弃）★
+    //
+    // 为什么它住在这里而不是 Scene 里：依赖方向（mmdm_core 不能依赖 mmdm_eval/operators），
+    // 而且"策略"不是编辑数据（ADR-0012 的 Consequences：算子只报告事实、策略住在会话里）。
+    // 读出口（depth/cursor/top_serialized/record_calls）是**判据 6** 要的四段 —— 直接读栈，
+    // **不许**拿编辑数据摘要当代理（摘要不变的一条空记录照样能让 depth 长）。
+    EditStack &undo_stack() { return undo_stack_; }
+    const EditStack &undo_stack() const { return undo_stack_; }
+    std::size_t undo_depth() const { return undo_stack_.depth(); }
+    std::size_t undo_cursor() const { return undo_stack_.cursor(); }
+    std::string undo_top_serialized() const { return undo_stack_.top_serialized(); }
+    long long undo_record_calls() const { return undo_stack_.record_calls(); }
+    long long undo_dangling_deltas() const { return undo_stack_.dangling_deltas(); }
+
+    // ★ 票 17：一步撤销 / 一步重做（一次事务 = 一步）★
+    //
+    // 取游标那一侧的事务 ⇒ **逆序**（undo）/ 正序（redo）逐条把 delta 翻成目标状态的
+    // BoneKeyRestore（约定写在 gui/undo.h 旁边与这里）⇒ 走**缝的第二个入口**
+    // （apply_restore_request，也就是算子动词 motion_restore_record）⇒ **一次** refresh_after_edit()
+    // ⇒ 游标 ±1。撤销**不压栈**（栈动的是游标）；失败 ⇒ 点名 + 游标**不动**。
+    UndoOutcome undo();
+    UndoOutcome redo();
+
     // ★ 票 33：编辑之后**重算派生量**（max_frame / 时间轴末帧），并让帧缓存失效 ★
     //
     // max_frame 是**派生量**（VMD 里没有这个字段：它是关键帧帧号的最大值），时间轴的末帧也是从它来的。
@@ -380,6 +436,9 @@ private:
     int cache_lookup_key(FrameIndex frame) const;     // 缓存**查询**的键（注入 off-by-one 时 = 帧号 - 1）
     void note_warning(const std::string &code, const std::string &message);
     void write_edit_record(FrameIndex frame);   // 只有注入会调它（反证用；正常路径一次都不进）
+    // ★ 票 17：undo()/redo() 的**唯一实现**（只差一个方向）—— 声明在私有面：外面只认 undo/redo，
+    // 免得有人用 "redo_or_undo(false)" 拼出第三种语义（那样"一步"这件事就会有两种说法）。
+    UndoOutcome redo_or_undo(bool undo_direction);
 
     TimelineRequest request_;
     TimelineRun meta_;
@@ -390,6 +449,8 @@ private:
     // 为什么是**会话**成员（ADR-0011 补记的裁决）：与 Scene 同级、不放 Scene（mmdm_core 不能依赖 mmdm_eval）。
     // 依赖方向：本文件今天还没有图这个东西（票 40 落地）；这里只留**一格**，填法由 set_edit_graph_sha256()。
     std::string edit_graph_sha256_;
+    // ★ 票 17：撤销栈（本会话的一份历史；**不进工程文件、不跨会话**）★
+    EditStack undo_stack_;
     // ★ 票 36（i）：装载时那次载体自检的结论（源动作的原始字节 vs 内部表示重编码出来的字节）★
     // 它是**源文件**的性质，与用户后来编辑了什么无关 ⇒ 装载时算一次、留在会话里（carrier()）。
     CarrierVerdict carrier_;

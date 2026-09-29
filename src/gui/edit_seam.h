@@ -148,6 +148,9 @@ struct EditOutcome {
     std::string carrier_problem;         // 那句点名的原文（与日志里那行同字）
 };
 
+// ★ 票 17：恢复算子的名字（ADR-0012；名字一旦公开就是兼容性承诺）★
+constexpr const char *kEditOperatorRestoreName = "motion_restore_record";
+
 // 一次写回。**唯一**的入口：GUI 的其它地方不许改编辑数据。
 //
 // ★ 票 17 提交 1：第一个参数从 `Scene &` 换成 `TimelineSession &` ★ —— 因为"编辑数据变了没有"
@@ -163,6 +166,25 @@ struct EditOutcome {
 EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request,
                                const mmdm::BoneSelection *selection = nullptr,
                                const CarrierVerdict *carrier = nullptr);
+
+// ---- ★ 票 17：缝的**第二个入口** —— 恢复（ADR-0012）★ ----
+//
+// 它与 apply_edit_request 是**同一条缝**里的两个入口：**同一个文件**、**同一条不变量**
+//（编辑数据变了 ⇒ 算子成功跑过，否则点名判红）、同样的失败形状（problem 一行 + 非零 rc）。
+// 区别只有两处，都是有意的：
+//   * 算子名是 motion_restore_record，载荷走 `ctx.restore`（整条记录的字节放不进字符串参数表）；
+//   * `ctx.journal` 一定是 **nullptr** —— 撤销/重做不是新的编辑（栈动的是**游标**，
+//     gui/undo.h 的 EditStack::set_cursor）；把恢复也记一条 = 撤销自己变成一步新的编辑。
+//
+// 为什么恢复也必须走算子：ADR-0007 的「变了 ⇒ 算子成功跑过」这条守卫是承重的（票 33 用它抓出绕开缝的
+// 直接写）——撤销不许绕开它。反证注入 `$MMDM_RESTORE_BYPASS=direct-write` 就是那条被禁止的路。
+EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore &restore,
+                                  const mmdm::BoneSelection *selection = nullptr,
+                                  const CarrierVerdict *carrier = nullptr);
+
+// 环境注入（只有测试会用）：$MMDM_RESTORE_BYPASS=direct-write。
+bool restore_bypass_from_environment(std::string *warn_line);
+
 
 // 环境注入（只有测试会用）：$MMDM_EDIT_BYPASS=direct-write。
 bool edit_bypass_from_environment(std::string *warn_line);

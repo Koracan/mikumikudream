@@ -379,8 +379,18 @@ bool parse_gizmo_op(const std::string &text, GizmoOp *op, std::string *error) {
         }
         return true;
     }
+    // ★ 票 17：undo / redo（无参）—— 数据路径的 op（撤销栈住在会话里，没有鼠标那一路）
+    if (parts[0] == "undo" || parts[0] == "redo") {
+        if (parts.size() != 1) {
+            *error = parts[0] + " 没有参数（拿到 " + std::to_string(parts.size() - 1) +
+                     " 段）；它撤销/重做的是**上一条手势**（一次手势 = 一步），没有可指定别的东西";
+            return false;
+        }
+        op->kind = (parts[0] == "undo") ? GizmoOp::Kind::Undo : GizmoOp::Kind::Redo;
+        return true;
+    }
     *error = "认不出来的 op '" + parts[0] +
-             "'（只认 pick / select / drag / hit / grab / scrub / setkey / delkey / keypose）";
+             "'（只认 pick / select / drag / hit / grab / scrub / setkey / delkey / keypose / undo / redo）";
     return false;
 }
 
@@ -926,6 +936,8 @@ GizmoOpResult GizmoSession::move(float px, float py) {
 }
 
 GizmoOpResult GizmoSession::release() {
+    // ★ 票 17：一次手势 = 一次事务（release 把拖拽的结果交给缝；RAII 兜住下面每一条早退路径）★
+    EditGesture gesture(timeline_.undo_stack(), "drag-release");
     GizmoOpResult result = prepare_result("release", -1);
     if (!dragging_) {
         result.error = "[FAIL] gizmo: 没有正在进行的拖拽 —— release 之前必须先 press";
@@ -997,7 +1009,27 @@ GizmoOpResult GizmoSession::release() {
     return result;
 }
 
+// ★ 票 17：每一个 op 的**外层**：跑完之后把撤销栈的四个数填进结果 ★
+//
+// 为什么放在这里（而不是每个 op 自己填）：判据 6 要的是「每一步的 depth/cursor/栈顶/record_calls」——
+// 少填一个 op，那一步就变成了看不见的（"擦洗里悄悄压了一条空记录"正是要靠它抓的）。
 GizmoOpResult GizmoSession::run_op(const GizmoOp &op, int index) {
+    GizmoOpResult result = run_op_inner(op, index);
+    fill_stack_fields(result);
+    return result;
+}
+
+void GizmoSession::fill_stack_fields(GizmoOpResult &result) const {
+    const EditStack &stack = timeline_.undo_stack();
+    result.undo_depth = stack.depth();
+    result.undo_cursor = stack.cursor();
+    result.undo_top = stack.top_serialized();
+    result.undo_record_calls = stack.record_calls();
+    result.undo_dangling_deltas = stack.dangling_deltas();
+}
+
+GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
+    if (op.kind == GizmoOp::Kind::Undo || op.kind == GizmoOp::Kind::Redo) return run_undo_op(op, index);
     if (op.kind == GizmoOp::Kind::Pick) {
         disarm_drag();   // 纯拾取：不备手柄
         GizmoOpResult result = press(op.px, op.py);
@@ -1095,8 +1127,118 @@ GizmoOpResult GizmoSession::run_scrub_op(const GizmoOp &op, int index) {
     return result;
 }
 
+// ★ 票 17：一步撤销 / 一步重做（数据路径的 op；不经过鼠标）★
+//
+// 它做的两件事，与"编辑"那一条**同构**（撤销 = 一次编辑）：
+//   ① 会话那一侧：timeline_.undo()/redo() —— 取游标那一侧的事务 ⇒ 逐条造恢复载荷 ⇒ 走**缝的第二个入口**
+//      （算子 motion_restore_record）⇒ **一次** refresh_after_edit()（含世界作废）⇒ 游标 ±1；
+//   ② "编辑真的可见"的账：撤销之**前**在目标帧取姿态/上传字节，撤销之**后**在同一帧**重跑求值**再取一次
+//      —— 撤销之后不作废世界的话，这两次会一样（票 33 的假绿形态；判据 5 就是它）。
+//
+// 目标帧/骨怎么来：先**读**那一条条目（entry_above/entry_below），不猜 —— 今天一条事务恰好一条 delta，
+// 多条（票 40 的形状）时可见性证据取**第一条**，日志里如实说。
+GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
+    const bool redo = (op.kind == GizmoOp::Kind::Redo);
+    GizmoOpResult result = prepare_result(redo ? "redo" : "undo", index);
+    const EditStack &stack = timeline_.undo_stack();
+    const UndoEntry *entry = redo ? stack.entry_below() : stack.entry_above();
+    int target_frame = request_.frame;
+    const BoneKeyDelta *first_delta = nullptr;
+    if (entry != nullptr && !entry->deltas.empty()) {
+        first_delta = &entry->deltas.front().bone;
+        target_frame = static_cast<int>(first_delta->frame);
+    }
+    result.frame = target_frame;
+    std::string error;
+    if (!evaluate_at(target_frame, &error)) {
+        result.error = error;
+        return result;
+    }
+    if (first_delta != nullptr && !timeline_.scene().models.empty()) {
+        const BoneIndex bone = timeline_.scene().models[0].skeleton.find(first_delta->bone);
+        result.bone = static_cast<int>(bone);
+        result.bone_name = first_delta->bone;
+        if (bone >= 0) {
+            result.pose_before_sha256 = pose_fingerprint_at(target_frame, result.bone, &result.bone_world_before);
+        }
+    }
+    capture_upload_before(result);
+
+    const UndoOutcome outcome = redo ? timeline_.redo() : timeline_.undo();
+    result.undo_attempted = outcome.attempted;
+    result.undo_ok = outcome.ok;
+    result.undo_problem = outcome.problem;
+    result.undo_label = outcome.label;
+    result.undo_deltas = outcome.deltas;
+    result.undo_depth_before = outcome.depth_before;
+    result.undo_depth_after = outcome.depth_after;
+    result.undo_cursor_before = outcome.cursor_before;
+    result.undo_cursor_after = outcome.cursor_after;
+    result.undo_top_before = outcome.top_before;
+    result.undo_top_after = outcome.top_after;
+    result.undo_digest_before = outcome.digest_before;
+    result.undo_digest_after = outcome.digest_after;
+    result.restore_problem = outcome.restore_problem;
+    result.undo_product_bytes = outcome.product_bytes;
+    result.undo_product_sha256 = outcome.product_sha256;
+    result.range_recomputed = outcome.ok;
+    result.max_frame_before = static_cast<int>(outcome.range.max_frame_before);
+    result.max_frame_after = static_cast<int>(outcome.range.max_frame_after);
+    result.timeline_end_before = static_cast<int>(outcome.range.timeline_end_before);
+    result.timeline_end_after = static_cast<int>(outcome.range.timeline_end_after);
+    result.cache_entries_dropped = outcome.range.cache_entries_dropped;
+    result.stale_max_frame_before = outcome.range.stale_before;
+    result.stale_max_frame_after = outcome.range.stale_after;
+    for (const std::string &line : split(outcome.log, '\n')) {
+        if (!line.empty()) note(line);
+    }
+    if (!outcome.ok) {
+        result.ok = false;
+        result.error = outcome.problem;
+        note(std::string("[FAIL] gizmo: ") + (redo ? "重做" : "撤销") + "没做成：" + outcome.problem);
+        return result;
+    }
+
+    // 撤销之后**同一帧重跑求值**（refresh_after_edit 已经把帧缓存与世界都作废 ⇒ 真的重算）
+    evaluated_frame_ = -1;
+    if (result.bone >= 0) {
+        result.pose_after_sha256 = pose_fingerprint_at(target_frame, result.bone, &result.bone_world_after);
+    }
+    result.pose_changed = (!result.pose_before_sha256.empty() && !result.pose_after_sha256.empty() &&
+                           result.pose_before_sha256 != result.pose_after_sha256);
+    note(std::string("[INFO] gizmo: ") + (redo ? "重做" : "撤销") + " '" + outcome.label + "'（" +
+         std::to_string(outcome.deltas) + " 条 delta）: 摘要 " + outcome.digest_before + " -> " +
+         outcome.digest_after + "；范围 max_frame " + std::to_string(outcome.range.max_frame_before) + " -> " +
+         std::to_string(outcome.range.max_frame_after) + "、时间轴末帧 " +
+         std::to_string(outcome.range.timeline_end_before) + " -> " +
+         std::to_string(outcome.range.timeline_end_after) + "（一条 refresh_after_edit，含 world_frame_=-1）；"
+         "栈 depth " + std::to_string(outcome.depth_before) + " -> " + std::to_string(outcome.depth_after) +
+         "、cursor " + std::to_string(outcome.cursor_before) + " -> " + std::to_string(outcome.cursor_after) +
+         "；可见 " + std::to_string(target_frame) + " 帧 pose " + result.pose_before_sha256 + " -> " +
+         result.pose_after_sha256 + " 变了=" + (result.pose_changed ? "true" : "false") + "；产品 " +
+         std::to_string(outcome.product_bytes) + " 字节 sha256=" + outcome.product_sha256);
+    result.ok = true;
+    const auto finish_upload = [&]() {
+        result.upload_after = upload_evidence(target_frame, request_.width, request_.height);
+        result.upload_changed = (result.upload_before.ok && result.upload_after.ok &&
+                                 !result.upload_before.fingerprint.empty() &&
+                                 result.upload_before.fingerprint != result.upload_after.fingerprint);
+        if (result.upload_after.attempted && !result.upload_after.ok) {
+            note("[FAIL] gizmo: 撤销之后装配不出「要上传的那批字节」：" + result.upload_after.error);
+            return;
+        }
+        note("[INFO] gizmo: 上传的那批字节 frame=" + std::to_string(result.upload_after.frame) + " sha256=" +
+             result.upload_before.fingerprint + " -> " + result.upload_after.fingerprint + " 变了=" +
+             (result.upload_changed ? "true" : "false"));
+    };
+    finish_upload();
+    return result;
+}
+
 GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     const bool removing = (op.kind == GizmoOp::Kind::DeleteKey);
+    // ★ 票 17：一次手势 = 一次事务 ★（数据路径的 setkey/delkey 也是"用户的一次编辑动作"）
+    EditGesture gesture(timeline_.undo_stack(), removing ? "delkey" : "setkey");
     GizmoOpResult result = prepare_result(removing ? "delete_key" : "set_key", index);
     result.frame = op.edit_frame;
     std::string error;
@@ -1172,6 +1314,8 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
 // **打完键之后那一帧的姿态一个 bit 都不变**（pose_before == pose_after，‘看见的东西没被你自己的打键改掉’）。
 // 旋转不需要换算（PMX 的骨没有静置旋转，未打键时的解算旋转是单位四元数，实测）。
 GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
+    // ★ 票 17：一次手势 = 一次事务（"摆好姿势打键"是一次编辑行动）★
+    EditGesture gesture(timeline_.undo_stack(), "keypose");
     GizmoOpResult result = prepare_result("keypose", index);
     result.frame = op.edit_frame;
     std::string error;
@@ -1463,6 +1607,19 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     }
     run.edit_after_sha256 = session.edit_digest();
     run.edit_unchanged = (run.edit_before_sha256 == run.edit_after_sha256);
+    // ★ 票 17：摘要里图那一格 + 撤销栈的四个只读出口（逐字现读，不是会话里存的第二份）★
+    run.edit_graph = session.meta().edit_graph;
+    run.undo_depth = session.undo_stack().depth();
+    run.undo_cursor = session.undo_stack().cursor();
+    run.undo_top = session.undo_stack().top_serialized();
+    run.undo_record_calls = session.undo_stack().record_calls();
+    run.undo_dangling_deltas = session.undo_stack().dangling_deltas();
+    run.undo_dangling_problem = session.undo_stack().dangling_problem();
+    run.undo_nested_problem = session.undo_stack().nested_problem();
+    // ★ 栈自己点名的两条"这不该发生"（事务外收到 delta / 手势里又开手势）**必须判红** ★
+    // 它们是"某个入口忘了开事务"那类缺陷的唯一可见面；静默通过等于把撤销的语义交给运气。
+    if (!run.undo_dangling_problem.empty() && run.violation.empty()) run.violation = run.undo_dangling_problem;
+    if (!run.undo_nested_problem.empty() && run.violation.empty()) run.violation = run.undo_nested_problem;
     run.log = session.log();
     run.ok = true;
     if (!first_error.empty()) {
@@ -1587,10 +1744,42 @@ std::string gizmo_run_json(const GizmoRun &run) {
         out += ",\"upload_before\":" + upload_evidence_json(result.upload_before);
         out += ",\"upload_after\":" + upload_evidence_json(result.upload_after);
         out += ",\"upload_changed\":" + std::string(result.upload_changed ? "true" : "false");
+        // ★ 票 17：撤销栈的账（**每个 op 之后**现读；判据 6 的四段就是它）★
+        out += ",\"undo_depth\":" + json::integer(static_cast<long long>(result.undo_depth));
+        out += ",\"undo_cursor\":" + json::integer(static_cast<long long>(result.undo_cursor));
+        out += ",\"undo_top\":" + json::quote(result.undo_top);
+        out += ",\"undo_record_calls\":" + json::integer(result.undo_record_calls);
+        out += ",\"undo_dangling_deltas\":" + json::integer(result.undo_dangling_deltas);
+        // undo / redo 这一步自己的账（其它 op 是默认值）
+        out += ",\"undo_attempted\":" + std::string(result.undo_attempted ? "true" : "false");
+        out += ",\"undo_ok\":" + std::string(result.undo_ok ? "true" : "false");
+        out += ",\"undo_problem\":" + json::quote(result.undo_problem);
+        out += ",\"undo_label\":" + json::quote(result.undo_label);
+        out += ",\"undo_deltas\":" + json::integer(static_cast<long long>(result.undo_deltas));
+        out += ",\"undo_depth_before\":" + json::integer(static_cast<long long>(result.undo_depth_before));
+        out += ",\"undo_depth_after\":" + json::integer(static_cast<long long>(result.undo_depth_after));
+        out += ",\"undo_cursor_before\":" + json::integer(static_cast<long long>(result.undo_cursor_before));
+        out += ",\"undo_cursor_after\":" + json::integer(static_cast<long long>(result.undo_cursor_after));
+        out += ",\"undo_top_before\":" + json::quote(result.undo_top_before);
+        out += ",\"undo_top_after\":" + json::quote(result.undo_top_after);
+        out += ",\"undo_digest_before\":" + json::quote(result.undo_digest_before);
+        out += ",\"undo_digest_after\":" + json::quote(result.undo_digest_after);
+        out += ",\"restore_problem\":" + json::quote(result.restore_problem);
+        out += ",\"undo_product_bytes\":" + json::integer(static_cast<long long>(result.undo_product_bytes));
+        out += ",\"undo_product_sha256\":" + json::quote(result.undo_product_sha256);
         out += ",\"error\":" + json::quote(result.error);
         out += "}";
     }
     out += "]";
+    // ★ 票 17：会话级摘要里**图那一格** + 跑完之后撤销栈的四个只读出口（现读）★
+    out += ",\"edit_graph\":" + json::quote(run.edit_graph);
+    out += ",\"undo_depth\":" + json::integer(static_cast<long long>(run.undo_depth));
+    out += ",\"undo_cursor\":" + json::integer(static_cast<long long>(run.undo_cursor));
+    out += ",\"undo_top\":" + json::quote(run.undo_top);
+    out += ",\"undo_record_calls\":" + json::integer(run.undo_record_calls);
+    out += ",\"undo_dangling_deltas\":" + json::integer(run.undo_dangling_deltas);
+    out += ",\"undo_dangling_problem\":" + json::quote(run.undo_dangling_problem);
+    out += ",\"undo_nested_problem\":" + json::quote(run.undo_nested_problem);
     out += ",\"error\":" + json::quote(run.error);
     out += ",\"violation\":" + json::quote(run.violation);
     out += "}";
@@ -1670,6 +1859,24 @@ std::string gizmo_run_summary(const GizmoRun &run) {
                                               result.upload_after.fingerprint + " 变了=" +
                                               (result.upload_changed ? "true" : "false") + " 可见=" +
                                               (result.pose_changed ? "true" : "false"));
+        } else if (result.kind == "undo" || result.kind == "redo") {
+            // ★ 票 17：一步撤销/重做的一行账（摘要回没回、栈动没动、可见没可见）
+            line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " " + result.kind +
+                                              ": label='" + result.undo_label + "' deltas=" +
+                                              std::to_string(result.undo_deltas) + " 摘要 " +
+                                              result.undo_digest_before + " -> " + result.undo_digest_after +
+                                              " 栈 depth " + std::to_string(result.undo_depth_before) + "->" +
+                                              std::to_string(result.undo_depth_after) + " cursor " +
+                                              std::to_string(result.undo_cursor_before) + "->" +
+                                              std::to_string(result.undo_cursor_after) + " 范围 " +
+                                              std::to_string(result.max_frame_before) + "->" +
+                                              std::to_string(result.max_frame_after) + " 可见=" +
+                                              (result.pose_changed ? "true" : "false") + " 产品 " +
+                                              std::to_string(result.undo_product_bytes) + " 字节 sha256=" +
+                                              result.undo_product_sha256 + " 上传 " +
+                                              result.upload_before.fingerprint + " -> " +
+                                              result.upload_after.fingerprint + " 变了=" +
+                                              (result.upload_changed ? "true" : "false"));
         } else if (result.kind == "scrub") {
             line = log_line(LogLevel::Ok, "gizmo op " + std::to_string(result.index) + " scrub: frame=" +
                                               std::to_string(result.frame) + " pose_sha256=" +

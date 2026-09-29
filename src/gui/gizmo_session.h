@@ -59,7 +59,9 @@ constexpr const char *kGizmoSchema = "mmdm_gui.gizmo.dump/1";
 // 探针（--gizmo-probe）只跑鼠标 op：它比的是"控件那一路与无头那一路"，而数据路径的 op 没有控件那一路
 // （见 gizmo_cli.cpp 的检查：探针收到数据路径 op 会点名拒绝，不猜）。
 struct GizmoOp {
-    enum class Kind { Pick, Drag, SelectBone, Scrub, SetKey, DeleteKey, Hit, Grab, KeyPose };
+    // ★ 票 17：加两个数据路径的 op（undo / redo）。它们是**会话级**的（撤销栈住在会话里），
+    // 与 scrub/setkey/delkey/keypose 同一条口径：没有鼠标那一路 ⇒ --gizmo-probe / --gizmo-window 点名拒绝。
+    enum class Kind { Pick, Drag, SelectBone, Scrub, SetKey, DeleteKey, Hit, Grab, KeyPose, Undo, Redo };
     Kind kind = Kind::Pick;
     float px = 0.0f, py = 0.0f;          // Pick / Hit：像素
     int bone = -1;                       // SelectBone：直接点名一根骨（无头脚本用；GUI 路径走拾取）
@@ -134,6 +136,28 @@ struct GizmoOpResult {
     bool snapped = false;
     // 写回（release 与 SetKey/DeleteKey 有）
     EditOutcome edit;
+    // ★ 票 17：撤销栈的账（**每个 op 之后**现读；判据 6 的四段就是它）★
+    //
+    // 为什么要"每个 op 都带"：擦洗那条判据要的是「编辑之后 → 擦 100 → 回擦 5 → 擦 100」**每一步**的
+    // depth / cursor / 栈顶字节 / record_calls —— 只报首尾就看不见中间那一次悄悄压栈（那正是反证③的形态）。
+    std::size_t undo_depth = 0;
+    std::size_t undo_cursor = 0;
+    std::string undo_top;                    // 栈顶的**序列化字节**（空 = 没有可撤销的条目）
+    long long undo_record_calls = 0;         // record() 一共被叫了几次（含事务外）
+    long long undo_dangling_deltas = 0;      // **事务外**收到的 delta 条数（正常路径恒 0）
+    // undo / redo 这一步自己的账（其它 op 保持默认值）
+    bool undo_attempted = false;
+    bool undo_ok = false;
+    std::string undo_problem;
+    std::string undo_label;                  // 被撤销/重做的那一条手势
+    std::size_t undo_deltas = 0;
+    std::size_t undo_depth_before = 0, undo_depth_after = 0;
+    std::size_t undo_cursor_before = 0, undo_cursor_after = 0;
+    std::string undo_top_before, undo_top_after;
+    std::string undo_digest_before, undo_digest_after;   // 会话级 edit_digest()（撤销的判据锚在它上面）
+    std::string restore_problem;             // 缝（恢复入口）那一条的 problem（算子拒绝时非空）
+    std::size_t undo_product_bytes = 0;      // 恢复之后编码出来的产品字节（判据 1/3 比它）
+    std::string undo_product_sha256;
     // ★ 票 33：编辑之后**会话重算**出来的范围（现读，不是会话里存的第二份）+ 这一次编辑是否可见 ★
     // 擦洗/编辑的 op 都会填这几格；set_key / delete_key 还会给出"同一帧重算前后"的姿态证据。
     bool range_recomputed = false;
@@ -217,6 +241,18 @@ struct GizmoRun {
     // 票面第 4 条的守卫就是这三行：**变了 ⇒ 只能是因为算子跑过**（绕过去改 ⇒ 红）。
     std::string edit_before_sha256, edit_after_sha256;
     bool edit_unchanged = false;
+    // ★ 票 17：会话级摘要里**图那一格**的取值（"graph=absent" / "graph=<sha256>"）★ —— 与
+    // --timeline-dump 的同一个字段同源（点名的一栏必须看得见）。
+    std::string edit_graph;
+    // ★ 票 17：跑完之后撤销栈的四个只读出口（现读）★
+    std::size_t undo_depth = 0;
+    std::size_t undo_cursor = 0;
+    std::string undo_top;
+    long long undo_record_calls = 0;
+    long long undo_dangling_deltas = 0;
+    // 栈自己点名的两条"这不该发生"（事务外收到 delta / 手势里又开手势）：非空 ⇒ 调用方判红。
+    std::string undo_dangling_problem;
+    std::string undo_nested_problem;
     // ★ 票 33：跑完之后会话的活范围 ★（meta().end_frame 是**装载时**那个记录，两者都要能看见）
     int max_frame = 0;                   // == Motion::max_frame（现读；编辑之后是重算过的那个值）
     int timeline_end = 0;                // == Scene::timeline.end（现读）
@@ -252,6 +288,11 @@ public:
     // ★ 票 17 提交 1：会话级的编辑状态摘要 —— 本类**转发**给内层 TimelineSession::edit_digest()
     // （唯一实现；不是第二份摘要）。run_gizmo_session 的 before/after 两格就是取它。
     std::string edit_digest() const { return timeline_.edit_digest(); }
+    // ★ 票 17：撤销栈的只读视图（判据 6 直接读栈；**不**拿摘要当代理）+ 一步 undo/redo ★
+    const EditStack &undo_stack() const { return timeline_.undo_stack(); }
+    EditStack &undo_stack() { return timeline_.undo_stack(); }
+    UndoOutcome undo() { return timeline_.undo(); }
+    UndoOutcome redo() { return timeline_.redo(); }
     // ★ 票 34：会话相机**按需算**（场景相机轨 + 本会话的帧）★ 返回**值**、不是引用：
     // 存下来就是第二份相机，而帧号一变它就过期（票面：不许存两份相机）。见 gui/session_camera.h。
     CameraParameters camera() const;
@@ -313,6 +354,12 @@ public:
     void drain_timeline_log();
 
 private:
+    // ★ 票 17：run_op 的**实现**（run_op 只做一件外层的事：跑完之后把撤销栈的四个数填进结果）。
+    GizmoOpResult run_op_inner(const GizmoOp &op, int index);
+    // ★ 票 17：一步撤销 / 一步重做（数据路径的 op；不经过鼠标）。
+    GizmoOpResult run_undo_op(const GizmoOp &op, int index);
+    // 把撤销栈的四个只读出口填进结果（每一个 op 之后都填 —— 见 GizmoOpResult 的说明）。
+    void fill_stack_fields(GizmoOpResult &result) const;
     bool ensure_frame(std::string *error);
     // 票 33：把会话求值到**指定帧**（ensure_frame 是它的 request_.frame 特例）。
     // 编辑之后要"同一帧重跑求值"，所以帧号必须能点名（不能只跟着 request_.frame 走）。
