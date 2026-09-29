@@ -63,6 +63,11 @@ A 臂 = 仓库外**没有** `.dsh`；B 臂 = 把主树的 `.dsh/{vendor,ground,t
 （`src/operators/physics_selftest_operator.cpp:1,4`、`third_party/bullet-2.76/README.md:11,46`），
 两臂都没有它而 B 臂 skip 0 ⇒ 没有"红 vs skip"这回事。**§0 表把它归 (a) 是对的；§2 库存那行把它也写进 (d) 是笔误，应删。**
 
+**本轮顺手修掉的一处小洞（与政策无关）**：上面第 7 条 skip 的理由原先**没带取回命令**
+（② 的守卫 `test_no_reference_anywhere_skips_with_every_candidate_and_the_fetch_command`
+只盖了 `require()` 那条路，盖不到 `vendor_site()` 这条路）⇒ 已在
+`tests/test_02_vendor_verify.py` 补上两条取回命令（只加文本，不动判据）。
+
 **为什么这一轮没改（政策面，票 6 的停车线）**：缺 (d) ⇒ skip 不是漂移，是**写在纸上、被守卫钉着的契约**：
 
 * `tools/vendor_refs.py:33-49`（契约表：显式指定却不在 ⇒ 红；没显式指定而这一份不在 ⇒ skip）；
