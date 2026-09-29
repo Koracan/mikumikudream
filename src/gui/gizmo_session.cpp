@@ -49,6 +49,18 @@ Vec3 rest_local_translation(const DeformSkeleton &skeleton, BoneIndex index) {
 // 唯一正确的换算就是取动画旋转：不做任何乘除，也不引入任何容差。
 Quat key_space_rotation(const BonePose &pose) { return pose.anim_rotate; }
 
+// ★ 票 38：一根骨的**键空间平移** ★
+//
+// 与 key_space_rotation 同一形状：VMD 的平移键里存的是**动画平移**（BonePose::anim_translate，
+// skeleton_evaluator.h:51「动画平移（VMD 采样值）」），而 pose.translate（:49）是
+// 「静止偏移 + 动画平移 + **付与平移**」。票 18 交出去的「pose.translate - 静止局部平移」在
+// append_translate 不为 0 时**多带一份付与量**，消费方会**再付与一次** ⇒ 双重付与。实测：
+//   * append-keys 的 移動付与子 帧 20：交出去 (0.25,0,0.25)，盘上的键是 (0,0,0.25)；
+//   * append-translate 的 移動付与子1 帧 20：交出去非 0，而那份动作里它**一条键都没有**。
+// 等价的说法是「再把付与平移减掉」，但按 float32 去减会留下 ~1.5e-8 的残差（实测），
+// 所以直接取求值器自己的字段 —— 它本来就是 VMD 采样值，与 key_space_rotation 同一个口径。
+Vec3 key_space_translation(const BonePose &pose) { return pose.anim_translate; }
+
 
 std::string float_text(float value) { return json::number(value); }
 
@@ -698,8 +710,8 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     // 它也只在这条路上做一次：缝交出去的永远是键空间的数，release() 不再换算。
     // 旋转**要**换算，而且比平移更狠（票 19）：平移差的只是静置偏移，旋转差的是
     // 「IK 解算 + 付与」两层合成 —— 两个入口共用 key_space_rotation()，不许各写一份。
-    const Vec3 rest_translation = rest_local_translation(skeleton, static_cast<BoneIndex>(selected));
-    drag_start_ = GizmoTransform{pose.translate - rest_translation, key_space_rotation(pose)};
+    // 平移与旋转**都**是键空间的数（票 19 的旋转、票 38 的平移）—— 两个共用定义，不许各写一份。
+    drag_start_ = GizmoTransform{key_space_translation(pose), key_space_rotation(pose)};
     transform_ = drag_start_;
 
     drag_request_ = GizmoDragRequest{};
@@ -1196,8 +1208,8 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     //（skeleton_evaluator.cpp 的 initial_translate = bone.origin - parent.origin；
     // 用绝对 origin 当静置是错的：頭 的 origin=(0,17.1969,-0.1184) 而 initial=(0,0.8576,-0.0083)，
     //  差 16.339 —— 实测踩过，姿态会整整跳 16.3 个单位）
-    key_space.translate = pose.translate - rest_local_translation(skeleton, bone);
-    key_space.rotate = key_space_rotation(pose);   // 票 19：与拖拽种子**同一个定义**（旋转的键空间值）
+    key_space.translate = key_space_translation(pose);   // 票 38：平移的键空间值（带付与量是错的）
+    key_space.rotate = key_space_rotation(pose);         // 票 19：旋转的键空间值
     result.transform = key_space;
     result.transform_sha256 = gizmo_transform_sha256(key_space);
 
@@ -1228,7 +1240,9 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     note("[INFO] gizmo: keypose bone #" + std::to_string(result.bone) + " '" + result.bone_name + "' frame=" +
          std::to_string(op.edit_frame) + " 看见的姿态 translate=(" +
          vec3_values_to_text(pose.translate) + ") -> 键空间的数 (" + vec3_values_to_text(key_space.translate) +
-         ")" + "（静置平移 (" + vec3_values_to_text(selected_bone.origin) + ")，这就是那一次减法）；写回缝：" +
+         ")" + "（骨原点 (" + vec3_values_to_text(selected_bone.origin) + ")，静置局部平移 (" +
+         vec3_values_to_text(rest_local_translation(skeleton, bone)) +
+         ")，票 38 起键空间取的是动画平移；写回缝：" +
          "算子 '" + result.edit.operator_name + "' status=" + result.edit.status + " wrote_edit=" +
          (result.edit.wrote_edit ? "1" : "0") + " 产物 " + std::to_string(result.edit.product_bytes) +
          " 字节 sha256=" + result.edit.product_sha256);
