@@ -20,8 +20,8 @@
       CMakeLists.txt             两个目标：saba_dump + MMDPhysics 的 Bullet 交叉编译校验
       build.bat                  vcvars64 + VS 自带的 cmake/ninja；产物复制到本目录
       compare_bone_dumps.py      比较器（--tol/--json/--key/--exclude-bone/--shift/--fail-on-missing）
-      selftest.py                plan §12 的三条自测（自比 / --shift 1 / 换动作）
-      fidelity.py                把测试注释里的旧基线逐条重测（对照表生成器）
+      selftest.py                plan §12 的三条自测（自比 / --shift 1 / 换动作；输入 = 库内样机）
+      fidelity.py                把我们自己样机上记的基线逐条重测（对照表生成器）
       saba_dump.exe              编好的可执行（tests 直接找这个路径）
       build/                     构建产物与证据日志（.jsonl dump、report、*.log）
     .dsh/vendor/saba/            saba 源码副本（**只读上游子集**；revision 见其 REVISION.txt）
@@ -59,7 +59,8 @@ include：上游 `src/`、`external/glm/include`、`external/spdlog/include`、�
   `m` 是 **MMD 左手系**的行主序世界矩阵，**平移在 3/7/11**（与 `dump_bones --format json` 同 schema）；
 * 骨名匹配按 PMX **原名**（saba `VMDAnimation.cpp:200` 用 `node->GetName()` 建 map，节点名来自 PMX 原名；
   plan §10.3 的坑：喂英语名会匹配 0 条、动作静默全丢）。跑完打印
-  `vmd_matched_bones=<不重复骨名命中>/<总数>`（plan §12 基线：那份第三方动作见证 **（比率数字按政策移除）**、那份第三方烘焙见证 **（比率数字按政策移除）**）；
+  `vmd_matched_bones=<不重复骨名命中>/<总数>`（plan §12 基线；票 56b 起在**库内**样机上实测：
+  content-rich.vmd **12/12**、shrinkable-tail.vmd **12/13**）；
 * `--no-ik`：**每帧求值之后**把所有 IK 解算器 `Enable(false)`。必须放在 `Evaluate` 之后 ——
   VMD 的 IK 开关轨道（`VMDAnimation.cpp:464-503` 的 `VMDIKController::Evaluate`）每帧都会覆盖
   `Enable`，只在启动时关一次会被动画重新打开；
@@ -80,7 +81,7 @@ saba 内部是**右手系**（逐层 `InvZ`），我们是 MMD 左手系（ADR-0
 
 oracle 比的是 **FK/IK 求值**：`mmdm dump_bones` 不给 `--profile` 时用 `NullPhysicsStepper`，
 物理驱动的骨停在动画姿态。saba 侧要对齐这个语义就**不能**真的推进 Bullet：真物理一跑，
-那份第三方模型见证 的头发/裙子骨就离开动画姿态，两边的差不再是"求值实现之差"了（plan §17）。
+一份真实人形模型上的头发/裙子骨就离开动画姿态，两边的差不再是"求值实现之差"了（plan §17）。
 所以运行用的 exe 用 `saba_physics_stub.cpp` 顶替 `MMDPhysics.cpp`（`Create()` 返回 true、
 Update/Reset/Reflect/Add/Remove 全是 no-op、`GetDynamicsWorld()` 返回 nullptr）。
 
@@ -140,45 +141,50 @@ stride 1 取列 ⇒ 平移 Z 与旋转 x1 永远读成填充字节 0，nanoem �
     cmd /c "cd /d <repo> && python .dsh\vendor\saba-harness\selftest.py"       # 比较器的牙齿
     cmd /c "cd /d <repo> && python .dsh\vendor\saba-harness\fidelity.py"      # 旧基线逐条重测
 
-`selftest.py` 用真值现场 `那份第三方模型见证` + `那份第三方动作见证`（（帧域按政策移除） = （数量按政策移除） × （数量按政策移除） = **（样本数字按政策移除）**）跑三条，
-三条都断言"该绿的绿、该红的红"（不是只看退出码，还读 report 里的 `over_tolerance`）：
+★ 票 56b：`selftest.py` 的输入换成**库内**样机 ★ —— `assets/fixtures/content-rich.pmx`（同一份模型）
+配两份不同的动作：`content-rich.vmd` 与 `shrinkable-tail.vmd`（帧域 0..620）。
+它原来打开的是**仓库外**那份第三方见证（已按政策移除：历史触发点；见证已按政策移除，
+数字不可再生、不再作为判据）。**三条判据一个字没改**，三条都断言"该绿的绿、该红的红"
+（不是只看退出码，还读 report 里的 `over_tolerance`）：
 
-| 自测 | 期望 | 旧基线（plan §12） | 重建版实测 |
-|---|---|---|---|
-| 同一份自比（`saba_witness` vs `saba_witness`） | `over == 0` 且 rc=0 | **0/129750** | **0/129750** ✅ |
-| `--shift 1`（错位一帧） | 大量超差、rc≠0 | 122809 | **121663**/129500（500 个样本因错位没有配对） |
-| 换动作（`saba_witness` vs `saba_baked`） | 大量超差、rc≠0 | 125213 | **125213**/129750 ✅ 逐位相同 |
+| 自测 | 期望 | 库内样机实测（0..620，tol 1e-3） |
+|---|---|---|
+| 同一份自比（saba vs saba） | `over == 0` 且 rc=0 | **0/9936** ✅ |
+| `--shift 1`（错位一帧） | 大量超差、rc≠0 | **5393/9920**（32 个样本因错位没有配对） |
+| 换动作（content-rich vs shrinkable-tail） | 大量超差、rc≠0 | **9936/9936** ✅ |
 
-`fidelity.py`（复用消费侧 helper，跑的就是测试用的那份输入）实测：
+`fidelity.py`（复用消费侧 helper，跑的就是测试用的那份输入）实测 —— **每一行的输入都是库内样机**：
 
-| 用例 | 旧基线 | 重建版实测 |
+| 用例 | 脚本里记的基线 | 本机实测 |
 |---|---|---|
 | append-chain 适用域（dual_read，0..20，tol 1e-4） | 0 超差、最差 ~1.49e-5 | **over=0/105，max_abs=1.49091e-05** ✅ |
-| append-chain 原封动作（负控，tol 1e-3） | ~0.2401（frame 6，`abcd日本語ですテスト`） | **0.240066**（frame 6，同骨） ✅ |
+| append-chain 原封动作（负控，tol 1e-3） | ~0.2401 | **0.240066**（frame 6，`abcd日本語ですテスト`） ✅ |
 | chain-hang 适用域（0..60，tol 1e-4） | 0 超差 | **over=0/427，max_abs=9.06e-06** ✅ |
-| chain-hang 原封动作（负控） | ~0.1515（frame 28，`リンク4`） | **0.151528**（frame 28，同骨） ✅ |
+| chain-hang 原封动作（负控） | ~0.1515 | **0.151528**（frame 28，`リンク4`） ✅ |
 | single-leg-ik FK 适用域（0..14，`--no-ik`，tol 1e-4） | 0 超差 | **over=0/90，max_abs=4.71818e-06** ✅ |
-| single-leg-ik FK 原封动作（负控） | ~0.0582（frame 13，`左足ＩＫ`） | **0.077596**（frame 9，`左足ＩＫ`） ⚠ 见 §8 |
+| single-leg-ik FK 原封动作（负控） | ~0.0776（56b 重测后） | **0.077596**（frame 9，`左足ＩＫ`） ⚠ 见 §8.2 |
 | single-leg-ik IK 链适用域（15..29，排 4 根 IK 链骨，tol 1e-4） | 0 超差 | **over=0/30，max_abs=1.49e-07** ✅ |
-| single-leg-ik IK 链原封动作（负控） | ~0.0662（frame 15，`左足ＩＫ`） | **0.0662028**（frame 15，同骨） ✅ |
-| 那份第三方模型见证 + 那份第三方烘焙见证（0..20，tol 1e-3） | 超差数与 max_abs 按政策移除（全在手指） | **超差数 / max_abs / max_rel 一律按政策移除**（`右人指先`） ✅ |
+| single-leg-ik IK 链原封动作（负控） | ~0.0662 | **0.0662028**（frame 15，`左足ＩＫ`） ✅ |
 
-另外两条"顺带复现"的 plan §12 基线：`vmd_matched_bones` = **（比率数字按政策移除）**（那份第三方动作见证）与 **（比率数字按政策移除）**
-（那份第三方烘焙见证）—— 与旧 harness 记录逐字相同；`saba_dump` 一次运行 （数量按政策移除） × （数量按政策移除）约 1.0s。
+★ 56b 删掉的那一行（输入是仓库外那份第三方见证）**不再重测** ★：历史触发点；见证已按政策移除，
+数字不可再生、不再作为判据 —— 那一条人工对照没有了，理由与位置记在票 56b 的票面上。
+
+另外两条"顺带复现"的 plan §12 基线（现在都在**库内**样机上）：`vmd_matched_bones` = **12/12**
+（content-rich.vmd）与 **12/13**（shrinkable-tail.vmd）；`saba_dump` 一次运行（16 骨 × 621 帧 = 9936 样本）
+约 1.0s。
 
 ## 8. 已知差异 / 未证项（**不许**为了让数字好看而改判据）
 
-1. **`--shift 1` 的数**：旧基线 122809，重建版 **121663**/129500（另有 500 个样本因错位两端各缺 250
-   而没有配对）。判据没动（错位 1 帧 ⇒ 大量超差且 FAIL，仍然成立）。
-   为什么不同：**数据本身是对的** —— 同一套 dump 上「换动作」那条给出了 **125213/129750，与旧基线逐位相同**，
-   说明两边 dump 的内容一致；差的是 `--shift` 的**配对/尾部处理**：旧工具怎么处理"错位之后第一帧/最后一帧
-   没有对手"这 500 个样本（算缺失？算超差？还是按并集统计？）没有留下代码，只有那一个数字。
-   本次实现的口径在 §5 写死并可见（缺 pair 不算超差、`missing_samples` 单独报）。
-2. **single-leg-ik 的 FK 负控**：旧注释写 0.0582（frame 13），重建版是 **0.077596（frame 9）**。
+1. **`--shift 1` 的数**：判据没动（错位 1 帧 ⇒ 大量超差且 FAIL，仍然成立），但**输入换了**：
+   旧记录（输入是那份已按政策移除的仓库外见证）与本机在**库内**样机上量到的数不是同一个输入上的数，
+   不可比，也不该比 —— 56b 把那张"旧基线"表换成了库内样机上的**我们自己的**实测（见 §7）。
+   错位的配对口径在 §5 写死并可见（缺 pair 不算超差、`missing_samples` 单独报）。
+2. **single-leg-ik 的 FK 负控**：旧注释写 0.0582（frame 13），本机在**库内**样机上实测是 **0.077596（frame 9）**。
    量级相同（都是 6~8e-2），且差异**只出现在 IK 骨 `左足ＩＫ` 自己身上**（同区间其余 5 根骨逐位相同，
    差值 **0**）—— 也就是"saba 按转置读法读错 VMD 曲线"这一条本身，不是我们这边的求值差异
    （同区间适用域内 0 超差，max 4.7e-6）。测试的负控判据是 `max_abs_err > 1e-3`，不受影响。
-   为什么旧数字是 0.0582：没有旧工具可查（同 §8.1）。**不为了让数字对上而调任何东西。**
+   旧数字 0.0582 只作为历史说明留在这里（没有旧工具可查）：56b 把脚本里记的那条基线按**实测**改成了
+   ~0.0776 —— **不为了让数字对上而调任何东西**（判据是 `max_abs_err > 1e-3`，不受影响）。
 3. 未证：`--key bone` 这一支没有被任何仓库内测试用到（测试只用 `--key idx`），只在自测里覆盖了 `idx`；
    通配 `--exclude-bone` 的负控（"排错骨名 ⇒ 该超差还是超差"）没有单独写用例，只有测试里
    `左足/左ひざ/左足首/左つま先` 这条真实用例。

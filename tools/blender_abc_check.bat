@@ -9,6 +9,13 @@ rem   cmd /c tools\blender_abc_check.bat [tol] "<abc>" "<expected.json>" "<repor
 rem   cmd /c tools\blender_abc_check.bat cases                       -> full ticket 07 acceptance
 rem                                                                     (t07a selftest/rest pose + t07b exports)
 rem ASCII only + CRLF: cmd.exe chokes on LF / UTF-8 comments.
+rem
+rem Ticket 56b: cases 3/4/5 used to read the out-of-tree third-party model witness and its baked
+rem motion. Those were removed by policy, so they now read the LIBRARY'S OWN fixtures
+rem (assets\fixtures\**, tracked in git). The three things they are here to prove are unchanged:
+rem   CASE 3  per-face winding against the PMX asset normals on a single rest sample;
+rem   CASE 4  the manifest.timeline.fps path on an animated+physics export;
+rem   CASE 5  the 24fps negative control (the ABC carries no fps).
 setlocal
 for %%I in ("%~dp0..") do set "ROOT=%%~fI"
 set "BLENDER=D:\Koracan\Blender\Blender\blender-5.2.1-windows-x64\blender.exe"
@@ -56,12 +63,10 @@ if not exist "%BLENDER%" goto :no_blender
 if not exist "%SCRIPT%" goto :no_script
 if not exist "%MMDM%" goto :no_mmdm
 if not exist "%OUTDIR%" mkdir "%OUTDIR%"
-rem real-asset samples: they live in the MAIN repository (this is a git worktree), not in the worktree root.
-set "GROUND=%ROOT%\.dsh\ground"
-if not exist "%GROUND%\hutao\hutao.pmx" set "GROUND=%ROOT%\..\..\..\.dsh\ground"
-if not exist "%GROUND%\hutao\hutao.pmx" set "GROUND=%ROOT%\..\..\.dsh\ground"
-set "HUTAO=%GROUND%\hutao\hutao.pmx"
-set "HUTAOVMD=%GROUND%\tok-baked-hutao.vmd"
+rem real-asset samples: the library's OWN fixtures (git-tracked, always here) -- see the header.
+set "RESTMODEL=%ROOT%\assets\fixtures\content-rich.pmx"
+set "ANIMMODEL=%ROOT%\assets\fixtures\chain-hang.pmx"
+set "ANIMMOTION=%ROOT%\assets\fixtures\chain-hang.vmd"
 set "FIX=%OUTDIR%\fixtures"
 
 echo.
@@ -85,30 +90,30 @@ if errorlevel 1 goto :case_export_failed
 call :blender "%OUTDIR%\single-body-drop.abc" "%OUTDIR%\single-body-drop.json" "%OUTDIR%\report-single-body-drop.json" "%OUTDIR%\single-body-drop.manifest.json" ""
 if errorlevel 1 set "CASES_FAIL=1"
 
-if not exist "%HUTAO%" goto :no_hutao
+if not exist "%RESTMODEL%" goto :no_fixture
 echo.
-echo [CASE 3] exporter on the real asset hutao.pmx: REST pose (single sample) -- carries the PMX per-vertex
-echo           normals, so this is where the per-face winding check applies (expected ratio ~0.99)
-"%MMDM%" export_abc --model "%HUTAO%" --output "%OUTDIR%\hutao-rest.abc" --expected-file "%OUTDIR%\hutao-rest.json" --manifest "%OUTDIR%\hutao-rest.manifest.json"
+echo [CASE 3] exporter on a library fixture at REST pose (single sample) -- carries the PMX per-vertex
+echo           normals, so this is where the per-face winding check applies
+"%MMDM%" export_abc --model "%RESTMODEL%" --output "%OUTDIR%\rest.abc" --expected-file "%OUTDIR%\rest.json" --manifest "%OUTDIR%\rest.manifest.json"
 if errorlevel 1 goto :case_export_failed
-call :blender "%OUTDIR%\hutao-rest.abc" "%OUTDIR%\hutao-rest.json" "%OUTDIR%\report-hutao-rest.json" "%OUTDIR%\hutao-rest.manifest.json" ""
+call :blender "%OUTDIR%\rest.abc" "%OUTDIR%\rest.json" "%OUTDIR%\report-rest.json" "%OUTDIR%\rest.manifest.json" ""
 if errorlevel 1 set "CASES_FAIL=1"
 
 echo.
-echo [CASE 4] real asset + real motion, frames 0..9 with physics: the Blender scene fps is set from
+echo [CASE 4] library fixture + library motion, frames 0..9 with physics: the Blender scene fps is set from
 echo           manifest.timeline.fps (the ABC itself has no fps field) -- positions per frame,
 echo           the winding check is skipped (asset normals are a rest-pose fact)
-if not exist "%HUTAOVMD%" goto :no_hutao_vmd
-"%MMDM%" export_abc --model "%HUTAO%" --motion "%HUTAOVMD%" --start 0 --end 9 --profile stable --substeps 2 --output "%OUTDIR%\hutao-anim.abc" --expected-file "%OUTDIR%\hutao-anim.json" --manifest "%OUTDIR%\hutao-anim.manifest.json"
+if not exist "%ANIMMOTION%" goto :no_fixture
+"%MMDM%" export_abc --model "%ANIMMODEL%" --motion "%ANIMMOTION%" --start 0 --end 9 --profile stable --substeps 2 --output "%OUTDIR%\anim.abc" --expected-file "%OUTDIR%\anim.json" --manifest "%OUTDIR%\anim.manifest.json"
 if errorlevel 1 goto :case_export_failed
-call :blender "%OUTDIR%\hutao-anim.abc" "%OUTDIR%\hutao-anim.json" "%OUTDIR%\report-hutao-anim.json" "%OUTDIR%\hutao-anim.manifest.json" ""
+call :blender "%OUTDIR%\anim.abc" "%OUTDIR%\anim.json" "%OUTDIR%\report-anim.json" "%OUTDIR%\anim.manifest.json" ""
 if errorlevel 1 set "CASES_FAIL=1"
 
 echo.
 echo [CASE 5] NEGATIVE CONTROL for the fps: the same animated ABC in a 24fps scene must FAIL
 echo           (1/30 s samples only reach frames 0..7 out of 10, so the frame range and the sample
 echo            alignment break -- the ABC carries no fps, manifest.json is the only source)
-call :blender "%OUTDIR%\hutao-anim.abc" "%OUTDIR%\hutao-anim.json" "%OUTDIR%\report-hutao-anim-24fps.json" "%OUTDIR%\hutao-anim.manifest.json" "24"
+call :blender "%OUTDIR%\anim.abc" "%OUTDIR%\anim.json" "%OUTDIR%\report-anim-24fps.json" "%OUTDIR%\anim.manifest.json" "24"
 if errorlevel 1 goto :neg_ok
 echo [FAIL] the 24fps control unexpectedly PASSED -- the fps path is not really being exercised
 set "CASES_FAIL=1"
@@ -118,13 +123,10 @@ echo [OK] the 24fps control failed as expected (ABC carries no fps; manifest.jso
 :after_neg
 goto :cases_done
 
-:no_hutao
-echo [SKIP] real asset sample missing: "%HUTAO%" -- cases 3/4/5 are skipped (the samples are read-only and
-echo        are not part of the repository; put them under .dsh/ground/ or set MMDM_GROUND)
-goto :cases_done
-:no_hutao_vmd
-echo [SKIP] real motion sample missing: "%HUTAOVMD%" -- cases 4/5 are skipped
-goto :cases_done
+:no_fixture
+echo [FAIL] a library fixture is missing from this checkout: "%RESTMODEL%" / "%ANIMMODEL%" is not there
+echo        (they are git-tracked files under assets\fixtures\; a missing one means the checkout is broken)
+exit /b 1
 
 :cases_done
 if "%CASES_FAIL%"=="1" goto :cases_failed

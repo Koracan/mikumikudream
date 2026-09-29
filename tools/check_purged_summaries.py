@@ -19,8 +19,20 @@
     （third_party/** 除外 —— 那是上游源码）。指纹清单是**人写**的常量，每一条都注了它是什么。
     ⇒ 这条挡住"把名字删了、数字换个地方留下"。
 
-★ 三条互补：A 管"名字"，C 管"数字"，B 管"名字附近与第三方语境里的数字" ★
-三条都真红过（反证见票 56 的实现轮回报：往一份文档里塞一条 sha256 / 一个样本数 ⇒ 红并点名那一行）。
+  D **文档面里的长十六进制摘要 / 外部来源的字节数**（★ 票 56b 加的第二条判据 ★）：A/B/C 的共同盲区是
+    "名字清掉了、第三方语境也中性化了，可**值**还在"（实测：docs/build/qt-gui.md 里有一批只剩值的行，
+    名字表与语境表都看不见）。D 不认名字、只认**形状**：
+      D1 文档面里任何**看起来像摘要**的长十六进制串（>=16 位十六进制，且 a-f 与数字都出现过 ——
+         纯数字的小数/大整数因此排掉）都必须在 DECLARED_DOC_CATEGORIES 里有一条**类别**登记
+         （类别说清"这是谁的摘要"）。没登记 ⇒ 红，点名 文件:行。
+      D2 同一面上，数字 + 「字节/bytes」的**字节数**若与"外来的源 / 上游 / 见证 / 那份…"同处一行
+         （★ 判"它在讲谁"，不判数字本身 ★）⇒ 也要有类别登记，否则红。
+      ★ 登记表只放**类别**与**主题词**（正则），不放数值 ★：写进值就等于把"最后一份测量"留在判据里。
+
+★ 四条互补：A 管"名字"，C 管"数字"，B 管"名字附近与第三方语境里的数字"，D 管"**中性化之后只剩值**的行" ★
+四条都真红过（反证见票 56 / 56b 的实现轮回报：往一份文档里塞一条 sha256 / 一个样本数 ⇒ 红并点名那一行；
+往一份**没有登记过**的文档里塞一条假的长十六进制摘要 ⇒ D 红；往一份**已登记但主题词对不上**的文档里
+塞一条"某份外来资源的摘要 = <假值>"（连"见证"字样都不带）⇒ 只有 D 红 —— 那正是 A/B/C 的盲区）。
 
 ★ 本脚本自己就是判据，所以它自己必须能红 ★ 使用方式：
   <python> tools/check_purged_summaries.py                       # 判据（rc=0 绿 / 1 红）
@@ -28,7 +40,9 @@
   <python> tools/check_purged_summaries.py --table --baseline master   # 逐文件命中数（证据表，前/后）
   <python> tools/check_purged_summaries.py --list-survivors      # 允许幸存的清单（逐条）
   <python> tools/check_purged_summaries.py --list-markers        # 结论文本里那些"历史触发点"标注（逐条）
+  <python> tools/check_purged_summaries.py --list-digests        # 文档面里每一条长十六进制串（逐条，带登记状态）
   <python> tools/check_purged_summaries.py --only docs/          # 只扫一个前缀（实现轮分工自检用）
+  <python> tools/check_purged_summaries.py --root <DIR>          # 判别处的树（tests/test_56b_* 的自证路：拷一份 + 注入假摘要 ⇒ 必须红）
 
 ★ 为什么扫描面要这么划（边界要写清楚，别当盲区）★
   * tok 按子串匹配但排除 token/tokens：TOK_REL / tok.vmd / saba_tok 是名字，
@@ -36,12 +50,23 @@
   * third_party/** 与二进制文件不扫：上游源码不是我们的说法；二进制没有"描述"。
   * B 的"第三方语境"是**保守**面：名字清干净之后，一段关于见证的描述只可能挂在
     「第三方 / 见证 / 历史触发点」这些词上（我们的样机/资产不这么叫）。它抓不到"完全中性化、
-    连第三方字样都不带、却仍在转抄见证测量"的句子 —— 这条**残留风险**由 C 的指纹清单兜。
+    连第三方字样都不带、却仍在转抄见证测量"的句子 —— 这条**残留风险**由 C 的指纹清单与 D1 兜。
+  * ★ D 的"文档面" = 受版本控制的 docs/** 与仓库根的 *.md ★（**不含** .scratch/**：那是**轮次记录**，
+    它自己就是证据表，里面的数字是记录本身；票 56b 的票面把那一面上的同类残留逐条列出来上报，
+    不在本脚本里假装覆盖）。也不含生成物 assets/fixtures/{README.md,manifest.json}（见 SKIP_FILES）。
+  * D1 只认"像摘要"的串：>=16 位十六进制、且 a-f 与数字都出现过；D2 判**谁**（源/上游/见证/那份…），
+    不判数字本身。
+  * ★ D 的已知盲区（写清楚，别当没有）★ 登记是**按类别 + 主题词**的，不是按值 —— 按值就等于把测量
+    写进判据里。所以"把一条已登记行上的值换掉"抓不到；那一层由 B（见证语境）与 C（指纹清单）兜，
+    剩下的由人工**值级**复核兜。
 
-★ 会失败的路径（验收要求的反证，实测原始输出见票 56 的实现轮回报）★
-  1. 往任一文档里插一行「hutao 的 sha256 是 7f3ccf05...」⇒ A 与 B 同时红；
-  2. 往任一文档里插一行「第三方动作实测 30250 样本」⇒ B 红（样本数）、C 红（指纹 30250）；
-  3. 把一条 DECLARED_SURVIVORS 的 reason 删掉 ⇒ 登记表自检红（不许留下没写原因的幸存者）。
+★ 会失败的路径（验收要求的反证，实测原始输出见票 56 / 56b 的实现轮回报）★
+  1. 往任一文档里插一行「第三方模型见证的 sha256 = <64 位十六进制串>」⇒ B 与 D1 同时红；
+  2. 往任一文档里插一行「第三方动作实测 <样本数> 样本」⇒ B 红（样本数）、C 红（指纹）；
+  3. 把一条 DECLARED_SURVIVORS / DECLARED_DOC_CATEGORIES 的 reason（或 category）删掉 ⇒ 登记表自检红；
+  4. 往一份**没有登记过**的文档里塞一条假的长十六进制摘要 ⇒ D1 红（点名 文件:行），删掉 ⇒ 绿；
+  5. 往一份**已登记但主题词对不上**的文档里塞一条"某份外来资源的摘要 = <假值>"（连"见证"字样都不带）
+     ⇒ 只有 D1 红（那正是 A/B/C 的盲区）。
 """
 import argparse
 import os
@@ -65,10 +90,11 @@ DECLARED_SURVIVORS = [
     dict(
         glob=r"scripts/mmd_oracle_collect[.]py",
         line=r".",
-        reason="\u2605 **字节被钉死**：本脚本是入库 provenance 里 collector_sha256 的那一份"
-               "（tests/test_58_real_mmd_attribution.py 的 COLLECTOR_SHA256 直接钉住它的 sha256）"
-               "⇒ 改一个字就断掉「真值 ↔ 它当时的采集器」这条链。本票边界不改判据 ⇒ 登记保留，"
-               "并**上报 tech lead 裁决**（要么这条路留着，要么另开一票重钉 provenance 的 collector_sha256）。",
+        reason="\u2605 **字节被钉死（tech lead 2026-09-30 裁决：保持不动、登记为例外）** ★：本脚本是"
+               "入库 provenance 里 collector_sha256 的那一份（tests/test_58_real_mmd_attribution.py 的"
+               "COLLECTOR_SHA256 直接钉住它的 sha256）⇒ **改一个字就断掉「真值 ↔ 它当时的采集器」这条链**。"
+               "它留下的那一行是**运行期体积警告**（诊断行为：告诉操作者这次采集会写多大），"
+               "不是文档里对见证的转抄；要销掉它得另开一票重钉 provenance 的 collector_sha256。",
     ),
     dict(
         glob=r"tools/check_purged_summaries[.]py",
@@ -78,29 +104,11 @@ DECLARED_SURVIVORS = [
                "★ 它**不带任何见证的测量值** ★：测量清单是**类别**（十六进制串 / 数字+量纲 / 比率 / "
                "4 位以上数字），不是具体值 —— 否则「最后一份见证测量」就留在仓库里了。",
     ),
-    dict(
-        glob=r"tools/saba_harness/[^/]+[.]py",
-        line=r"t[.]HUTAO|t[.]TOK_BAKED|(?:mmdm|saba)_tok|^[ ]*hutao = |^[ ]*tok = |^[ ]*baked = ",
-        reason="对照工具的**函数参数与它要打开的文件路径**：saba harness 只能按真名打开仓库外那两份"
-               "见证才跑得起来。本票边界（tools/** 只许动注释/文档文本）不许改它的代码，故登记保留。",
-    ),
-    dict(
-        glob=r"tools/saba_harness/[^/]+[.]py",
-        line=r"tok[.]vmd|tok-baked-hutao[.]vmd|hutao",
-        reason="同上（同一个文件里的路径字面量）：这不是测量，是「按名字找文件」。",
-    ),
-    dict(
-        glob=r"tools/saba_harness/[^/]+[.]cpp",
-        line=r"hutao|tok",
-        reason="注释里点名「这份参照源跑在谁身上」是可执行文件用法说明的一半（另一半在 README.md，"
-               "已按政策清干净）；本票边界不许动 cpp（除注释），登记保留。",
-    ),
-    dict(
-        glob=r"tools/blender_abc_check[.]bat",
-        line=r"(?i)hutao|tok",
-        reason="**.bat 的命令行**（不是注释）：它探测操作者本机那两份见证在不在，不在就响亮 SKIP。"
-               "改它 = 改行为，超出本票边界 ⇒ 登记保留。",
-    ),
+    # ★ 票 56b 删掉的登记（它们已经匹配不到任何一行 ⇒ 留着就是"登记表在说谎"）★
+    #   tools/saba_harness/{selftest,fidelity}.py、tools/blender_abc_check.bat 三处原来是"按真名打开
+    #   仓库外那两份见证"的功能性引用；56b 把它们**换成库内样机**（assets/fixtures/**）之后，
+    #   仓库里再没有这些名字，所以登记一并删掉（不是放宽判据：现在真出现就红）。
+    #   tools/saba_harness/*.cpp 的两条登记在 56 那一轮就已经是死条目（那些文件当时就没有命中）。
 ]
 
 # ---- 判据 B 的测量模式 -------------------------------------------------------------------------
@@ -215,7 +223,8 @@ def is_declared(path, line):
 
 def scan(rev=None, only=()):
     """返回 dict(报告)。rev=None ⇒ 工作树；否则某个 revision（做"前/后"对照表用）。"""
-    report = dict(hits=[], undeclared=[], measurements=[], markers=[], per_file={}, why={})
+    report = dict(hits=[], undeclared=[], measurements=[], markers=[], per_file={}, why={},
+                  doc_digests=[], doc_bytes=[], doc_undeclared=[], scanned=0)
     paths = files_at_rev(rev) if rev else tracked_files()
     for path in paths:
         if path.startswith(SKIP_DIR_PREFIXES) or path in SKIP_FILES:
@@ -225,6 +234,7 @@ def scan(rev=None, only=()):
         text = read_at_rev(rev, path) if rev else read_text(path)
         if text is None:
             continue
+        report["scanned"] += 1
         lines = text.splitlines()
         hits = name_hits(text)
         if hits:
@@ -265,6 +275,18 @@ def scan(rev=None, only=()):
             for label, pattern in WEAK_PATTERNS:
                 if pattern.search(line):
                     report["measurements"].append((path, number, label, line))
+        # ★ 判据 D（票 56b）★ 文档面里"只剩值"的两类行：不认名字、只认形状 ——
+        # D1 长十六进制摘要、D2 与"外来的源/上游/见证/那份…"同处一行的字节数。
+        if is_doc_surface(path):
+            for number, line in enumerate(lines, 1):
+                if digest_tokens(line):
+                    report["doc_digests"].append((path, number, line))
+                    if not is_declared_doc_line("digest", path, line):
+                        report["doc_undeclared"].append((path, number, "长十六进制摘要", line))
+                if BYTE_COUNT_RE.search(line) and EXTERNAL_SUBJECT_RE.search(line):
+                    report["doc_bytes"].append((path, number, line))
+                    if not is_declared_doc_line("bytes", path, line):
+                        report["doc_undeclared"].append((path, number, "外部来源的字节数", line))
     report["measurements"] = [entry for entry in report["measurements"]
                               if not is_declared_measurement(entry[0], entry[3])]
     return report
@@ -288,8 +310,9 @@ DECLARED_MEASUREMENTS = [
     dict(
         glob=r"scripts/mmd_oracle_collect[.]py",
         line=r"注意体积",
-        reason="同上（**字节被钉死**）：这一行是那个采集器的体积警告，它的 sha256 是入库 provenance 的"
-               "collector_sha256（test_58 直接钉住）⇒ 改它就断链。本票边界不改判据 ⇒ 登记保留 + 上报裁决。",
+        reason="★ **tech lead 2026-09-30 裁决：保持不动、登记为例外** ★ 这一行是那个采集器的**运行期体积"
+               "警告**（诊断行为，不是文档里对见证的转抄）；它的 sha256 是入库 provenance 的 collector_sha256"
+               "（test_58 直接钉住）⇒ 改它就断链。要销掉得另开一票重钉 provenance。",
     ),
     dict(
         glob=r"AGENTS\.md",
@@ -303,12 +326,9 @@ DECLARED_MEASUREMENTS = [
         reason="本文件登记的是**允许依赖**的第三方（nanoem / bullet / alembic / saba / Qt）的 pin 与许可，"
                "以及\"怎么写这份通报\"的规则；被移除的那两份见证从来没进过依赖清单（不可入库、也不 vendor）。",
     ),
-    dict(
-        glob=r"tools/blender_abc_check[.]bat",
-        line=r".",
-        reason="同一份 **.bat 命令行**（不是注释）：它的 echo 与 call 行里带的是**功能性**路径探测与"
-               "用例编号（3/4/5 指那三条用例）。本票边界不许改 .bat 的行为 ⇒ 登记保留。",
-    ),
+    # ★ 票 56b 删掉的两条登记（已经匹配不到任何一行）★ tools/blender_abc_check.bat 与
+    # tools/saba_harness/fidelity.py 原来各有"功能性路径探测 / 基线常量"的例外；56b 把 .bat 重指向
+    # 库内样机、把 fidelity.py 的第三方基线删掉之后，这两条登记没有对象了 ⇒ 删掉（不是放宽）。
     dict(
         glob=r"docs/build/vendor-refs\.md",
         line=r"第三方字节",
@@ -338,19 +358,102 @@ DECLARED_MEASUREMENTS = [
         reason="PMX 索引宽度的**格式事实**（1/4 字节是布局，不是对见证的测量）；它只是因为落在"
                "某条允许幸存行的正负 2 行里才被算进扫描面。",
     ),
-    dict(
-        glob=r"tools/saba_harness/fidelity\.py",
-        line=r"ik_fk_raw|ik_chain_raw|33/5250|max_abs|hutao",
-        reason="对照工具的**基线常量**（可执行代码，不是文档）：它的用途是\"拿旧基线比对新跑\"。"
-               "本票边界（tools/** 只许动注释/文档文本）不许改代码 ⇒ 登记保留，并**上报 tech lead 裁决**"
-               "（要销掉它们就得改 harness 的用法：把见证那几行从基线表里删掉）。",
-    ),
+    # ★ 票 56b 删掉的那条（tools/saba_harness/fidelity.py 的第三方基线）★ —— 基线已按 tech lead 的裁决
+    # 从代码里删掉（剩下的基线输入全是**库内**样机 assets/fixtures/**），所以这一条例外不再需要。
 ]
 
 
 def is_declared_measurement(path, line):
     return any(re.match(entry["glob"], path) and re.search(entry["line"], line)
                for entry in DECLARED_MEASUREMENTS)
+
+
+# ---- 判据 D（票 56b）：文档面里的**长十六进制摘要**与**外部来源的字节数**必须有**类别**登记 -------------
+# ★ 这张表只放"类别"与"主题词"（glob/line 正则）★：写进值就等于把最后一份测量留进判据里。
+# verify_registry() 会红掉三件事：没有 category、kind 不认识、登记里带了长十六进制串。
+DOC_SURFACE_RE = re.compile(r"^(?:docs/|[^/]+[.]md$)")
+DIGEST_TOKEN_RE = re.compile(r"(?<![0-9A-Za-z_])[0-9a-fA-F]{16,}(?![0-9A-Za-z_])")
+BYTE_COUNT_RE = re.compile(r"\d[\d,]*\s*(?:字节|bytes?\b)")
+EXTERNAL_SUBJECT_RE = re.compile(
+    r"源文件|源字节|源里|源动作|原始文件|外来的|外来|外部|上游|第三方|见证|那份|该份")
+
+DECLARED_DOC_CATEGORIES = [
+    # --- ① 允许依赖的 vendor pin（ADR-0005 的正面清单）：与那两份被移除的见证无关 -------------------
+    dict(kind="digest", glob=r"docs/adr/000[125]-[^/]*[.]md",
+         line=r"sha256|commit|nanoem|bullet|tarball",
+         category="允许依赖的 vendor 参考源的 pin（nanoem / bullet-2.76 tarball；ADR-0005 正面清单）",
+         reason="这些 commit / sha256 是**允许依赖**的上游锚点（ADR-0005 的正面清单）；被移除的那两份见证"
+                "从来没进过依赖清单（不可入库、也不 vendor），所以这一格的摘要不是它们的测量。"),
+    dict(kind="digest", glob=r"docs/build/vendor-refs[.]md",
+         line=r"nanoem|bullet|alembic|imath|saba",
+         category="允许依赖的 vendor 参考源的 pin（nanoem / bullet / alembic / imath / saba）",
+         reason="本文件整篇就是**参考源表**（每份的取回命令 + pin）；那些 hex 是上游的锚点。"),
+    dict(kind="digest", glob=r"docs/agents/dsh-layout[.]md",
+         line=r"nanoem|bullet|alembic|imath|saba",
+         category="允许依赖的 vendor 参考源的 pin（同上；.dsh 布局表里那一列）",
+         reason="同一张参考源表在 .dsh 布局文档里的投影：pin 只住 tools/verify_*_vendor.py，这里是转录。"),
+    dict(kind="digest", glob=r"docs/build/qt-gui[.]md",
+         line=r"aqtinstall|Qt|md5|commit",
+         category="允许依赖的 Qt 安装器 / 归档 pin（ADR-0005 正面清单）",
+         reason="Qt 是**允许依赖**的工具链：这两行的 hex 是 aqtinstall 的 commit 与官方归档的 sha256。"),
+    # --- ② 我们自己的产品 / 会话 / 姿态摘要（我们的测量）-----------------------------------------
+    dict(kind="digest", glob=r"docs/build/qt-gui[.]md",
+         line=r"fingerprint|_sha256|sha256|指纹|pose|上传|控件=|无头=|变了=|可见=|摘要|graph="
+              r"|edit[-_]digest|逐字节相同|J1",
+         category="我们自己产品 / 会话 / 姿态 / 截图的摘要（GUI 会话与产物的实测输出；我们的测量）",
+         reason="这些值是 transform_sha256 / pose_sha256 / vertex_bytes_sha256 / 截图指纹 / edit_digest 的"
+                "读数 —— 生产者是我们自己的实现，输入是**库内**样机（assets/fixtures/**）与我们的产物。"
+                "★ 主题词是有意的：登记**不是**整文件的通行证（换一行不带这些词的假摘要照样红）。"),
+    dict(kind="digest", glob=r"docs/build/fk-ik-edit-pipeline[.]md",
+         line=r"sha256|<H>",
+         category="我们自己产物（导出 PMX / 派生 IK 图文本）的摘要；我们的测量",
+         reason="文档在这里钉的是「我们写出来的那份产物的 sha256」（导出前后不变那条判据的锚点）。"),
+    # --- ③ 字节数：判"它在讲谁"，不判数字本身 -----------------------------------------------------
+    dict(kind="bytes", glob=r"CONTEXT[.]md", line=r"字节骨骼名",
+         category="VMD **格式事实**（骨骼名字段是 15 字节）—— 数字是格式的，不是对某份见证的测量",
+         reason="这是格式的布局常数（VMD 规范），与「某份资源量出来多少」不是一回事。"),
+    dict(kind="bytes", glob=r"docs/build/qt-gui[.]md", line=r"插值块",
+         category="VMD **格式事实**（每条骨键的插值块是 64 字节）",
+         reason="同上：64 是格式常数。它出现的那几行在讲「盘上那份动作的块不是规范形状」，"
+                "但被点亮的是这个常数，不是某份资源的体量。"),
+    dict(kind="bytes", glob=r"docs/build/qt-gui[.]md", line=r"cam-authored",
+         category="我们自己**入库**的资产 assets/mmd-authored/cam-authored.vmd 的体量（我们的测量）",
+         reason="这份资产随 git 走（assets/mmd-authored/**），体量可以当场复核；不是仓库外资源的测量。"),
+    dict(kind="bytes", glob=r"docs/build/qt-gui[.]md", line=r"那份图|派生图",
+         category="我们自己会话 / 产物的图文本体量（我们的测量）",
+         reason="IK 约束图的文本是**我们自己**序列化器写出来的产物（判据比的是两份字节）。"),
+    dict(kind="bytes", glob=r"docs/build/fk-ik-edit-pipeline[.]md", line=r"实现写出来的那份字节",
+         category="我们自己实现的产物体量（派生 IK 图文本；我们的测量）",
+         reason="这一行讲的是「实现写出来的那份字节」与设计轮原型差在哪（实现比原型小，差在格式精度）。"),
+    dict(kind="bytes", glob=r"docs/adr/0006-[^/]*[.]md", line=r"[.]pmm",
+         category="ADR-0006 里对**外部 .pmm 样本**的体量记账（设计取舍的证据）",
+         reason=".pmm 是外部格式的样本（不是依赖、也没入库）：那些数字是「永不写出 .pmm」这条决定的证据。"),
+]
+
+
+def is_declared_doc_line(kind, path, line):
+    return any(entry["kind"] == kind and re.match(entry["glob"], path)
+               and re.search(entry["line"], line)
+               for entry in DECLARED_DOC_CATEGORIES)
+
+
+def is_doc_surface(path):
+    """文档面：受版本控制的 docs/** 与仓库根的 *.md（不含 .scratch/**，理由见文件头）。"""
+    return bool(DOC_SURFACE_RE.match(path))
+
+
+def digest_tokens(line):
+    """这一行里"看起来像摘要"的长十六进制串：>=16 位，且 a-f 与数字都出现过。
+
+    两个条件一起把"纯数字的小数/大整数"（例如一行里的 0.3333333333333333）排掉 ——
+    那种串不是摘要，判它只会制造假红。
+    """
+    out = []
+    for match in DIGEST_TOKEN_RE.finditer(line):
+        token = match.group(0)
+        if re.search(r"[a-fA-F]", token) and re.search(r"[0-9]", token):
+            out.append(token)
+    return out
 
 
 def verify_registry():
@@ -368,6 +471,25 @@ def verify_registry():
                     re.compile(entry[key])
                 except re.error as error:
                     problems.append("登记里的正则坏了：%r（%s）" % (entry, error))
+    # ★ 判据 D 的登记表（票 56b）：**类别**是这张表唯一允许的内容，值一个都不许有 ★
+    for entry in DECLARED_DOC_CATEGORIES:
+        if not entry.get("category"):
+            problems.append("D 登记缺 category（这张表只许放类别与主题词）：%r" % (entry,))
+        if entry.get("kind") not in ("digest", "bytes"):
+            problems.append("D 登记的 kind 不认识（只许 digest / bytes）：%r" % (entry,))
+        if not entry.get("reason"):
+            problems.append("D 登记缺 reason：%r" % (entry,))
+        for key in ("glob", "line"):
+            if not entry.get(key):
+                problems.append("D 登记缺 %s：%r" % (key, entry))
+                continue
+            try:
+                re.compile(entry[key])
+            except re.error as error:
+                problems.append("D 登记里的正则坏了：%r（%s）" % (entry, error))
+        for key in ("glob", "line", "category", "reason"):
+            if digest_tokens(entry.get(key) or ""):
+                problems.append("D 登记里带了**值**（登记表只许放类别与主题词）：%r" % (entry,))
     return problems
 
 
@@ -385,8 +507,16 @@ def main(argv=None):
     parser.add_argument("--list-survivors", action="store_true", help="打印允许幸存的清单（逐条）")
     parser.add_argument("--list-markers", action="store_true", help="打印结论标注（逐条）")
     parser.add_argument("--only", action="append", default=[], help="只扫这个前缀（可重复）")
+    parser.add_argument("--list-digests", action="store_true",
+                        help="逐条列出文档面里的长十六进制串与外部来源字节数（带登记状态）")
+    parser.add_argument("--root", metavar="DIR",
+                        help="判别处的树（默认 = 本脚本所在的仓库根）；自证测试用它拷一份 + 注入假摘要")
     parser.add_argument("--quiet", action="store_true", help="只出判据结论，不列表")
     args = parser.parse_args(argv)
+
+    global ROOT
+    if args.root:
+        ROOT = os.path.abspath(args.root)
 
     problems = verify_registry()
     report = scan(only=tuple(args.only))
@@ -403,6 +533,15 @@ def main(argv=None):
         print("== 结论标注（历史触发点；逐条）==")
         for path, number, line in report["markers"]:
             print("%s:%d: %s" % (path, number, line.strip()))
+    if args.list_digests and not args.quiet:
+        print("== 文档面里的长十六进制摘要（逐条：登记状态）==")
+        for path, number, line in report["doc_digests"]:
+            status = "OK  " if is_declared_doc_line("digest", path, line) else "!! 未登记  "
+            print("%s:%d: %s%s" % (path, number, status, fragment(line, DIGEST_TOKEN_RE)))
+        print("== 文档面里与「外来的源/上游/见证/那份…」同处一行的字节数（逐条：登记状态）==")
+        for path, number, line in report["doc_bytes"]:
+            status = "OK  " if is_declared_doc_line("bytes", path, line) else "!! 未登记  "
+            print("%s:%d: %s%s" % (path, number, status, fragment(line, BYTE_COUNT_RE)))
 
     for problem in problems:
         print("[RED] 登记表自检：%s" % problem)
@@ -413,14 +552,22 @@ def main(argv=None):
         print("[RED] B 测量（%s / %s）%s:%d: %s"
               % (label, "、".join(report["why"].get((path, number), ["?"])), path, number,
                  fragment(line, pattern)))
-    total = len(problems) + len(report["undeclared"]) + len(report["measurements"])
-    print("[SUMMARY] 名字命中 %d 处 / 允许幸存 %d 处 / 测量 %d 处 / 结论标注 %d 处"
-          % (len(report["hits"]), len(report["hits"]) - len(report["undeclared"]),
-             len(report["measurements"]), len(report["markers"])))
+    for path, number, kind, line in report["doc_undeclared"]:
+        print("[RED] D 未登记的%s %s:%d: %s" % (kind, path, number, fragment(line, DIGEST_TOKEN_RE)))
+    total = (len(problems) + len(report["undeclared"]) + len(report["measurements"])
+             + len(report["doc_undeclared"]))
+    print("[SUMMARY] 扫描 %d 个受版本控制的文本文件 / 名字命中 %d 处 / 允许幸存 %d 处 / 测量 %d 处 / "
+          "结论标注 %d 处 / D 文档面长十六进制 %d 处（未登记 %d）/ D 外部来源字节数 %d 处（未登记 %d）"
+          % (report["scanned"], len(report["hits"]), len(report["hits"]) - len(report["undeclared"]),
+             len(report["measurements"]), len(report["markers"]),
+             len(report["doc_digests"]),
+             sum(1 for entry in report["doc_undeclared"] if entry[2] == "长十六进制摘要"),
+             len(report["doc_bytes"]),
+             sum(1 for entry in report["doc_undeclared"] if entry[2] == "外部来源的字节数")))
     if total:
         print("[RED] 判据不成立：%d 处（见上）" % total)
         return 1
-    print("[OK] 判据成立：无未登记的名字、无测量")
+    print("[OK] 判据成立：无未登记的名字、无测量、文档面没有未登记的摘要 / 外部来源字节数")
     return 0
 
 

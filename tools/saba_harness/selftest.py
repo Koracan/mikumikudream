@@ -3,15 +3,18 @@
 
     python selftest.py [--repo <mikumikudream root>] [--python <interpreter>]
 
-用真值现场 （已移除的本机第三方见证现场） + （已移除的本机第三方见证现场）（（帧域按政策移除） = （数量按政策移除） x （数量按政策移除）
-= 129750 样本）做三条：
+★ 票 56b：输入换成**库内样机** ★
+原来这里打开的是**仓库外**那份第三方模型见证 + 它的两份动作（按真名 + 帧域 0..518）。
+那份见证已按政策移除；本脚本改为读**库内**（`assets/fixtures/**`，随 git 走）——
+同一份模型 + **两份不同的动作**，判据与本文件的性质一条都没变：
 
   1. 同一份自比              -> over_tolerance == 0  且 rc == 0（正控：它不会永远在报错）；
   2. --shift 1（错位一帧）    -> 大量超差、rc != 0（反证：它真的会失败）；
-  3. 换成另一份动作（那份第三方烘焙见证）-> 大量超差、rc != 0（第二条反证）。
+  3. 换成另一份动作（同一模型的另一份库内动作）-> 大量超差、rc != 0（第二条反证）。
 
-比较器的"另一份动作"这一条按 plan §12 的口径是**两份 saba dump 互比**
-（实测 125213/129750 与旧基线逐位相同），所以这里也这么比。
+比较器的"另一份动作"这一条按 plan §12 的口径是**两份 saba dump 互比**，
+所以这里也这么比。基线数字是**我们自己的样机上实测**的（见 OUR_BASELINES）——
+不是任何外部资产的数值（历史触发点；见证已按政策移除，数字不可再生、不再作为判据）。
 """
 import argparse
 import json
@@ -22,7 +25,16 @@ import sys
 HARNESS = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_REPO = os.path.abspath(os.path.join(HARNESS, "..", "..", ".."))
 DEFAULT_PYTHON = r"C:\Users\korac\AppData\Local\Programs\Python\Python314\python.exe"
-OLD_BASELINES = {"self": 0, "shift1": 122809, "other_motion": 125213}
+
+# 库内样机（都在 git 里；见 assets/fixtures/README.md）：同一份模型 + 两份不同的动作。
+MODEL = ("assets", "fixtures", "content-rich.pmx")
+MOTION = ("assets", "fixtures", "content-rich.vmd")
+OTHER_MOTION = ("assets", "fixtures", "shrinkable-tail.vmd")
+FIRST_FRAME = 0
+LAST_FRAME = 620
+# 我们自己的**库内**样机（content-rich.pmx + 两份动作，0..620，tol=1e-3）上实测的基线：
+# 本文件只把它们打出来供对照；判据仍然是"self 恰为 0 / 另两条 > 0"（数字不是判据）。
+OUR_BASELINES = {"self": 0, "shift1": 5393, "other_motion": 9936}
 
 
 def run(argv, cwd=None):
@@ -36,40 +48,39 @@ def main(argv=None):
     ap.add_argument("--repo", default=DEFAULT_REPO)
     ap.add_argument("--python", default=os.environ.get("MMDM_PYTHON", DEFAULT_PYTHON))
     ap.add_argument("--tol", type=float, default=1e-3)
-    ap.add_argument("--start", type=int, default=0)
-    ap.add_argument("--end", type=int, default=518)
+    ap.add_argument("--start", type=int, default=FIRST_FRAME)
+    ap.add_argument("--end", type=int, default=LAST_FRAME)
     ap.add_argument("--runs", type=int, default=1, help="每条自测跑几遍（默认 1）")
     args = ap.parse_args(argv)
 
     repo = os.path.abspath(args.repo)
-    ground = os.path.join(repo, ".dsh", "ground")
-    hutao = os.path.join(ground, "hutao", "hutao.pmx")
-    tok = os.path.join(ground, "tok.vmd")
-    baked = os.path.join(ground, "tok-baked-hutao.vmd")
+    model = os.path.join(repo, *MODEL)
+    motion = os.path.join(repo, *MOTION)
+    other = os.path.join(repo, *OTHER_MOTION)
     build = os.path.join(HARNESS, "build")
     os.makedirs(build, exist_ok=True)
 
     saba_dump = os.path.join(HARNESS, "saba_dump.exe")
     compare = os.path.join(HARNESS, "compare_bone_dumps.py")
     mmdm = os.path.join(repo, "build", "mmdm.exe")
-    for path in (hutao, tok, baked, saba_dump, compare, mmdm):
+    for path in (model, motion, other, saba_dump, compare, mmdm):
         if not os.path.exists(path):
             sys.stderr.write("[FAIL] missing input: %s\n" % path)
             return 2
 
     dumps = {
-        "mmdm_tok": os.path.join(build, "selftest_mmdm_tok.jsonl"),
-        "saba_tok": os.path.join(build, "selftest_saba_tok.jsonl"),
-        "saba_baked": os.path.join(build, "selftest_saba_baked.jsonl"),
+        "mmdm": os.path.join(build, "selftest_mmdm.jsonl"),
+        "saba": os.path.join(build, "selftest_saba.jsonl"),
+        "saba_other": os.path.join(build, "selftest_saba_other.jsonl"),
     }
     jobs = [
-        (dumps["mmdm_tok"], [mmdm, "dump_bones", "--model", hutao, "--motion", tok,
-                             "--start", str(args.start), "--end", str(args.end),
-                             "--output", dumps["mmdm_tok"], "--format", "json"]),
-        (dumps["saba_tok"], [saba_dump, "--pmx", hutao, "--vmd", tok,
-                             "--start", str(args.start), "--end", str(args.end), "--out", dumps["saba_tok"]]),
-        (dumps["saba_baked"], [saba_dump, "--pmx", hutao, "--vmd", baked,
-                               "--start", str(args.start), "--end", str(args.end), "--out", dumps["saba_baked"]]),
+        (dumps["mmdm"], [mmdm, "dump_bones", "--model", model, "--motion", motion,
+                         "--start", str(args.start), "--end", str(args.end),
+                         "--output", dumps["mmdm"], "--format", "json"]),
+        (dumps["saba"], [saba_dump, "--pmx", model, "--vmd", motion,
+                         "--start", str(args.start), "--end", str(args.end), "--out", dumps["saba"]]),
+        (dumps["saba_other"], [saba_dump, "--pmx", model, "--vmd", other,
+                               "--start", str(args.start), "--end", str(args.end), "--out", dumps["saba_other"]]),
     ]
     for path, cmd in jobs:
         if os.path.exists(path) and os.path.getsize(path) > 0:
@@ -83,16 +94,17 @@ def main(argv=None):
             return 2
 
     checks = [
-        ("self", dumps["saba_tok"], dumps["saba_tok"], [], "OVER==0 && rc==0"),
-        ("shift1", dumps["saba_tok"], dumps["saba_tok"],
+        ("self", dumps["saba"], dumps["saba"], [], "OVER==0 && rc==0"),
+        ("shift1", dumps["saba"], dumps["saba"],
          ["--shift", "1"], "OVER>0 && rc!=0"),
-        ("other_motion", dumps["saba_tok"], dumps["saba_baked"], [], "OVER>0 && rc!=0"),
+        ("other_motion", dumps["saba"], dumps["saba_other"], [], "OVER>0 && rc!=0"),
     ]
 
     failures = 0
     print("")
-    print("old baselines (plan §12): self=%d  shift1=%d  other_motion=%d"
-          % (OLD_BASELINES["self"], OLD_BASELINES["shift1"], OLD_BASELINES["other_motion"]))
+    print("our baselines (this repo's own fixtures, %s %d..%d): self=%d  shift1=%d  other_motion=%d"
+          % (MODEL[-1], args.start, args.end, OUR_BASELINES["self"], OUR_BASELINES["shift1"],
+             OUR_BASELINES["other_motion"]))
     for name, ours, theirs, extra, expectation in checks:
         for _ in range(max(1, args.runs)):
             report_path = os.path.join(build, "selftest_%s.json" % name)
@@ -111,8 +123,8 @@ def main(argv=None):
                 print("[FAIL] selftest %s wrote no readable report: %s" % (name, exc))
                 continue
             measured = report["over_tolerance"]
-            old = OLD_BASELINES[name]
-            print("[measured] over=%d paired=%d missing=%d | old baseline over=%d | delta=%+d"
+            old = OUR_BASELINES[name]
+            print("[measured] over=%d paired=%d missing=%d | our baseline over=%d | delta=%+d"
                   % (measured, report["paired_samples"], report["missing_samples"], old, measured - old))
             if name == "self":
                 ok = rc == 0 and measured == 0
