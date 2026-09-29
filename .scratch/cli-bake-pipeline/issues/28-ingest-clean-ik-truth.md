@@ -1,6 +1,6 @@
 # 28: 把「干净 IK 真值」（collect2 的 -nocam 两份）入库到 assets/oracle/**
 
-**Status:** proposed（tech lead 已记账、**暂不派发** —— 会同时动 `status.json` 与几处计数钉子，宜与其它记账改动一起做）
+**Status:** proposed（2026-09-28 起**已交给阶段 2 的实现者**；会同时动 `status.json` 与几处计数钉子，宜与其它记账改动一起做）
 
 
 **交接**：2026-09-28 起交给**阶段 2**（`.scratch/gui-motion-editing/`）的实现者 —— 它要动的「记账面」
