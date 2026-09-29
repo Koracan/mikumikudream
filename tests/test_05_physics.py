@@ -33,16 +33,10 @@ if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
 
 import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
 
-# 真实资产（hutao.pmx）不在仓库里（ADR-0005:第三方模型资产不进仓库）。原来本文件自己写了一份
-# 「往上找父目录」的副本（4 种候选、找不到返回 None ⇒ 调用处静默 skip）；**那份已删**，
-# 定位规则只剩 tests/ground_truth.py 一份。$MMDM_HUTAO 是显式**文件**覆盖（设了却指不到 = 红）。
-HUTAO_REL = ("hutao", "hutao.pmx")
-HUTAO_ENV = "MMDM_HUTAO"
-
-
-def require_hutao():
-    """要 hutao.pmx：**现场整体不在本机 ⇒ 跳过**（理由里带它找过的全部候选）；**现场在而文件不在 ⇒ 红**。"""
-    return gt.require(*HUTAO_REL, env=HUTAO_ENV)
+# ★ 票 51 ★ 「真实资产」= **完整人物模型**（.dsh/tda/miku.pmx），走 tests/ground_truth.py 的
+# require_miku()：**任何情形下缺都 ⇒ 红**（第三类资产，没有 skip 这条路），定位只有那一份实现。
+# 原来这里要的是第三方模型 hutao.pmx（ADR-0005 不进仓库）⇒ 依赖整条清掉。
+# 判据按新资产重新标定，数字都是**实测**（见下面每条用例的注释）。
 
 # 重力沿用 MMD 约定（core/scene.h）：1 单位 = 8cm，所以是 -98 单位/s^2 而不是 -9.8。
 GRAVITY = 98.0
@@ -525,10 +519,12 @@ class DeterminismTest(PhysicsCase):
                 self.assertEqual(a, b, "%s: sha256 differs" % name)
 
     def test_real_asset_repeat_runs_are_bit_identical(self):
-        model = require_hutao()
+        # 规模：完整人物模型 90 根刚体 / 69 个关节 / 30 帧（原来是第三方模型的 159 / 143 / 30 帧）。
+        # 性质一个字没改：两次跑逐位相同。
+        model = gt.require_miku()
         args = ["--model", model, "--frames", "30", "--sample_every", "5", "--bones", "0"]
-        a = self.digest("hutao", args, "a")
-        b = self.digest("hutao", args, "b")
+        a = self.digest("model-repeat", args, "a")
+        b = self.digest("model-repeat", args, "b")
         self.assertEqual(a, b)
 
 
@@ -607,23 +603,14 @@ class ClampWarningTest(PhysicsCase):
         self.assertFalse(control["damping_clamped"])
         self.assertEqual(control["angular_damping_effective"], control["angular_damping_file"])
 
-    def test_real_asset_clamp_warnings_match_the_file_values(self):
-        model = require_hutao()
-        data = probe_json("hutao-clamp", "--model", model, "--frames", "10", "--sample_every", "10", "--bones", "0")
-        out_of_range = [b for b in data["rigid_bodies"] if b["angular_damping_file"] > 1.0]
-        self.assertEqual(len(out_of_range), 6, [b["name"] for b in out_of_range])
-        clipped = [w for w in data["warnings"] if "out of range and Bullet 2.76 clamps it" in w]
-        self.assertEqual(len(clipped), len(out_of_range), clipped)
-        for body in out_of_range:
-            self.assertTrue(body["damping_clamped"], body["name"])
-            self.assertEqual(body["angular_damping_effective"], 1.0, body["name"])
-            self.assertTrue(any("'%s'" % body["name"] in w for w in clipped), body["name"])
-        # 128 个阻尼正好 0.99..1.0 的刚体是**合法**的，绝不能报夹取警告。
-        legal_high = [b for b in data["rigid_bodies"] if 0.99 <= b["angular_damping_file"] <= 1.0]
-        self.assertGreater(len(legal_high), 20, len(legal_high))
-        for body in legal_high:
-            self.assertFalse(body["damping_clamped"], body["name"])
-            self.assertEqual([w for w in clipped if "'%s'" % body["name"] in w], [], "must not warn: %s" % body["name"])
+    # ★ 票 51：`test_real_asset_clamp_warnings_match_the_file_values` **删除**。
+    # 它判的是「**真实资产**里越界（>1.0）的阻尼被夹到 1.0、且**逐根被点名**、合法的高阻尼（0.99..1.0）
+    # 不被误报」（原来在第三方模型上实测 6 根越界 / 128 根合法高档）。
+    # ★ 今天谁判：夹取机制与「逐根点名 + 反向对照」由本类那几个**合成场景**用例断言，判据没放宽
+    #   （test_out_of_range_values_are_clamped / test_warnings_state_the_consequence /
+    #    test_legal_damping_produces_no_clamp_warning，走 synthetic("clamp", ...)）；
+    # 而"真实资产上恰好有多少根越界"这一档**没有了** —— 完整人物模型实测 **0** 根越界阻尼
+    # （合法高档 10 根），那份第三方模型的取值分布不可再生。★
 
 
 class ExtremeValueTest(PhysicsCase):
@@ -658,11 +645,12 @@ class ExtremeValueTest(PhysicsCase):
         self.assertIn(ground["restitution_effective"], (0.0,))
         self.assertTrue(any("restitution=0" in item and "地面" in item for item in data["extreme_values"]),
                         data["extreme_values"][:5])
-        hutao = probe_json("hutao-extreme", "--model", require_hutao(), "--frames", "10",
-                           "--sample_every", "10", "--bones", "0")
-        self.assertEqual(len(hutao["rigid_bodies"]), 159)
+        real = probe_json("model-extreme", "--model", gt.require_miku(), "--frames", "10",
+                          "--sample_every", "10", "--bones", "0")
+        # 完整人物模型实测 90 根刚体（原来是第三方模型的 159 根）。
+        self.assertEqual(len(real["rigid_bodies"]), 90)
         clamped = 0
-        for body in hutao["rigid_bodies"]:
+        for body in real["rigid_bodies"]:
             # 摩擦/弹性永不改写（本票没有夹取它们的取值域）。
             self.assertEqual(body["friction_effective"], body["friction_file"], body["name"])
             self.assertEqual(body["restitution_effective"], body["restitution_file"], body["name"])
@@ -673,10 +661,12 @@ class ExtremeValueTest(PhysicsCase):
                 continue
             self.assertEqual(body["linear_damping_effective"], body["linear_damping_file"], body["name"])
             self.assertEqual(body["angular_damping_effective"], body["angular_damping_file"], body["name"])
-        self.assertEqual(clamped, 6, clamped)
-        self.assertGreater(len(hutao["extreme_values"]), 100, len(hutao["extreme_values"]))
-        self.assertTrue(any("friction=0" in item for item in hutao["extreme_values"]))
-        self.assertTrue(any("restitution=0" in item for item in hutao["extreme_values"]))
+        # 这份模型实测**没有**越界阻尼（0 根）—— clamp 的例外路径由上面那个合成场景用例覆盖；
+        # 这里照样逐根断言「摩擦/弹性/阻尼永不改写」（下界 100 是模型规模，实测 151 条）
+        self.assertEqual(clamped, 0, clamped)
+        self.assertGreater(len(real["extreme_values"]), 100, len(real["extreme_values"]))
+        self.assertTrue(any("friction=0" in item for item in real["extreme_values"]))
+        self.assertTrue(any("restitution=0" in item for item in real["extreme_values"]))
 
 
 if __name__ == "__main__":

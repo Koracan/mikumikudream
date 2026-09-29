@@ -35,16 +35,12 @@ EXPECTED_SCHEMA = "mmdm-abc-selftest-expected/1"
 # --model（真模型静置姿态）的期望 JSON 多一份 PMX 逐顶点法线，用来给 Blender 侧判绕向当真值。
 EXPECTED_SCHEMA_MODEL = "mmdm-abc-selftest-expected/2"
 
-# 真模型样本：只读、不进仓库的本地真值（.dsh/ground/... 属于工作区，不入 git）。
-# 原来本文件自己写了一份「往上找 6 层父目录」的副本；**那份已删**，定位规则只剩
-# tests/ground_truth.py 一份。$MMDM_HUTAO_PMX 是显式**文件**覆盖（设了却指不到文件 = 红）。
-HUTAO_ENV = "MMDM_HUTAO_PMX"
-HUTAO_REL = ("hutao", "hutao.pmx")
-
-
+# 真模型样本 = **完整人物模型**（.dsh/tda/miku.pmx）：定位走唯一实现 require_miku()，
+# **任何情形下缺都 ⇒ 红**（第三类资产，没有 skip 这条路）。★ 票 51：原来要的是第三方模型
+# hutao.pmx（.dsh/ground/...，ADR-0005 不进仓库）⇒ 依赖整条清掉。
 def require_real_model():
-    """要 hutao.pmx：**现场整体不在本机 ⇒ 跳过**（理由里带全部候选）；**现场在而文件不在 ⇒ 红**。"""
-    return gt.require(*HUTAO_REL, env=HUTAO_ENV)
+    """要那份完整人物模型：**缺 ⇒ RequiredAssetMissing（红）**，返回绝对路径。"""
+    return gt.require_miku()
 
 
 def run_mmdm(*argv, timeout=300):

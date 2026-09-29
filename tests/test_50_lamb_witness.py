@@ -195,7 +195,8 @@ def canonical_interpolation_block(block):
     """64 字节插值块的**规范形状**（票 25 的滑窗布局；16 个主值 + 其余为 0）。
 
     与 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block 是同一个公式，也是
-    tests/test_20_project_file.py 里那份被 tok.vmd 的 146/2028 校准过的 Python 镜像（照抄）。
+    tests/test_20_project_file.py 里那份 Python 镜像（照抄；它当年是按一份真实产物校准的 ——
+    历史触发点；见证已按政策移除，数字不可再生、不再作为判据）。
     正控在下面 TheLambMotionIsReadTest 里：**我们自己写侧产出的** fixture 动作的块必须判等。
     """
     if len(block) != INTERPOLATION_SIZE:

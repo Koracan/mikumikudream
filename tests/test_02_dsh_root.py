@@ -110,7 +110,7 @@ def build_tree(base):
         write(os.path.join(root, ".dsh", "tda", "miku.pmx"), b"fake pmx\n")
         os.makedirs(os.path.join(root, ".dsh", "vendor", "nanoem"), exist_ok=True)
         os.makedirs(os.path.join(root, ".dsh", *QT_SUB, "bin"), exist_ok=True)
-        write(os.path.join(root, ".dsh", "ground", "tok.vmd"), b"fake vmd\n")
+        write(os.path.join(root, ".dsh", "ground", "sample.vmd"), b"fake vmd\n")
     return main, wt
 
 
@@ -144,8 +144,8 @@ class WorktreeOutsideTheRepositoryTest(unittest.TestCase):
     def test_ground_and_miku_resolve_to_the_main_checkout(self):
         """真值现场（skip 那类）与 miku（红那类）都先命中主检出。"""
         with auto_env(self.main):
-            self.assertEqual(gt.require("tok.vmd", anchor=self.wt),
-                             os.path.join(self.main, ".dsh", "ground", "tok.vmd"))
+            self.assertEqual(gt.require("sample.vmd", anchor=self.wt),
+                             os.path.join(self.main, ".dsh", "ground", "sample.vmd"))
             self.assertEqual(gt.require_miku(anchor=self.wt),
                              os.path.join(self.main, ".dsh", "tda", "miku.pmx"))
             self.assertTrue(gt.site(self.wt).found)
@@ -200,7 +200,7 @@ class WorktreeOutsideTheRepositoryTest(unittest.TestCase):
         os.makedirs(os.path.join(explicit, "vendor", "nanoem"), exist_ok=True)
         os.makedirs(os.path.join(explicit, "qt", verify_qt.QT_VERSION,
                                  verify_qt.QT_DIR_NAME, "bin"), exist_ok=True)
-        write(os.path.join(explicit, "ground", "tok.vmd"), b"explicit vmd\n")
+        write(os.path.join(explicit, "ground", "sample.vmd"), b"explicit vmd\n")
         values = {
             dsh_root.MAIN_ROOT_ENV: self.main,
             "MMDM_TDA_DIR": os.path.join(explicit, "tda"),
@@ -210,8 +210,8 @@ class WorktreeOutsideTheRepositoryTest(unittest.TestCase):
             "MMDM_GROUND_DIR": os.path.join(explicit, "ground"),
         }
         with env(**values):
-            self.assertEqual(gt.require("tok.vmd", anchor=self.wt),
-                             os.path.join(explicit, "ground", "tok.vmd"))
+            self.assertEqual(gt.require("sample.vmd", anchor=self.wt),
+                             os.path.join(explicit, "ground", "sample.vmd"))
             self.assertEqual(gt.require_miku(anchor=self.wt),
                              os.path.join(explicit, "tda", "miku.pmx"))
             self.assertEqual(vendor_refs.require("nanoem", anchor=self.wt),
@@ -261,8 +261,8 @@ class TheMainCheckoutStepIsLoadBearingTest(unittest.TestCase):
             # 反证生效的前提：候选表里**没有**②那条（否则这条反证没意义）
             cands = dsh_root.candidates(("ground",), anchor=self.wt)
             self.assertTrue(all("主检出" not in label for label, _path in cands), cands)
-            self.assertEqual(gt.require("tok.vmd", anchor=self.wt),
-                             os.path.join(self.wt, ".dsh", "ground", "tok.vmd"))
+            self.assertEqual(gt.require("sample.vmd", anchor=self.wt),
+                             os.path.join(self.wt, ".dsh", "ground", "sample.vmd"))
             self.assertEqual(gt.require_miku(anchor=self.wt),
                              os.path.join(self.wt, ".dsh", "tda", "miku.pmx"))
             self.assertEqual(vendor_refs.require("nanoem", anchor=self.wt),
@@ -275,8 +275,8 @@ class TheMainCheckoutStepIsLoadBearingTest(unittest.TestCase):
             self.assertIn("主检出那条候选不可用",
                           dsh_root.render(verify_qt.qt_candidates(anchor=self.wt))
                           + dsh_root.main_note(dsh_root.main_checkout(self.wt)[1]))
-            self.assertNotEqual(gt.require("tok.vmd", anchor=self.wt),
-                                os.path.join(self.main, ".dsh", "ground", "tok.vmd"))
+            self.assertNotEqual(gt.require("sample.vmd", anchor=self.wt),
+                                os.path.join(self.main, ".dsh", "ground", "sample.vmd"))
 
 
 # ---------------------------------------------------------------- 3. git 那一步的形态（纯函数 + 注入 runner）

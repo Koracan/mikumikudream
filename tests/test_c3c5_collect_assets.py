@@ -480,7 +480,7 @@ class NewCollectAssetsTest(unittest.TestCase):
         # 动作只给帧 0 的单位键（支点静置）
         for name in ("pendulum-tilt.vmd", "pendulum-free.vmd"):
             start, frames, _data = vmd_ik_section(os.path.join(FIXTURES, name))
-            self.assertEqual(frames, [], name + " 不应带 IK 轨（真实 MMD 产出的 tok.vmd 也是 0 帧）")
+            self.assertEqual(frames, [], name + " 不应带 IK 轨（真实 MMD 产出的模型动作也不带它）")
 
     def test_manifest_lists_every_new_file_with_its_purpose(self):
         manifest = json.loads(read_bytes(os.path.join(FIXTURES, "manifest.json")).decode("utf-8"))

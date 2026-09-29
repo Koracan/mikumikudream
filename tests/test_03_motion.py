@@ -1,17 +1,28 @@
 #!/usr/bin/env python3
 """票 03（B 段：VMD 读 + 动作进场景 + 畸变输入）的 CLI 缝测试（plan §7：只经 subprocess 跑 mmdm）。
 
-真值样本（只读）：
-  .dsh/ground/tok.vmd              —— 只命中 hutao 的一部分骨（上一会话的 recon 写的是 108 骨）
-  .dsh/ground/tok-baked-hutao.vmd  —— 239 骨逐帧稠密、123280 个骨骼帧键
-  .dsh/ground/hutao/hutao.pmx      —— 250 骨的模型（用来做「轨道是否作用于本实例」的判定）
+两份**标准件**（都是 tests/ground_truth.py 定位的不可提交资产，**缺 ⇒ 红**、不走 skip）：
+  .dsh/tda/miku.pmx        —— 完整人物模型（require_miku()），用来做「轨道是否作用于本实例」的判定
+  .dsh/lamb/lamb-long.vmd  —— **真实 MMD 写出的**动作文件（require_lamb()）：219 骨轨 / 15037 骨键 /
+                              0 相机 / 0 IK / 末帧 7191；每一条骨键的 64 字节插值块都与规范形状不同，
+                              非法名字字段 0 条。它的目标骨架不是 miku（命中 83/219 轨）——
+                              读侧会如实发 vmd.bone_tracks_not_in_model / target_model_name_mismatch。
+★ lamb 是"动作文件级"标准件，**不是**"能驱动 miku 的动作"（docs/agents/dsh-layout.md §0.1）：
+  本文件只判**读侧**（读进来对不对、字节交还对不对），不判求值。
+
 畸变输入一律写到 build/ 下（不进仓库）。VMD 的定长布局（用于造畸变样本）：
   头 30 字节签名 + 20 字节 CP932 模型名；骨键数 int32 在偏移 50；骨键 111 字节（名字 15 字节在前）。
 
 畸变策略（票 03 的实现决定，写在这里免得读代码才明白）：
   文件级损坏（截断、段计数放不下、签名错、整段名字全坏）→ 非零退出 + [FAIL]；
-  个别坏记录（tok.vmd 的 2028 个骨键里就有 4 个非法 CP932 名字）→ [WARN] + 保留轨道，
-  因为 MMD 自己也读这种文件，拒绝它就等于读不了真实资产。
+  个别坏记录（真实文件里就有）→ [WARN] + 保留轨道，因为 MMD 自己也读这种文件，拒绝它就等于读不了真实资产。
+
+★ 票 51 ★：本文件原来有三块依赖**第三方**派生的采集现场（第三方模型 + 第三方动作 + 它的烘焙产物）的用例
+（`BakedHutaoMotionTest`、`TokMotionTest` 与「稠密烘焙产物逐键对账」）—— 那是第三方资产（ADR-0005
+不可入库）。它们判的性质（逐帧稠密读取、IK 开关轨归属、4 组贝塞尔曲线原样保留、物理标志位警告、
+名字命中/不命中）今天**部分**由 lamb 这条读侧用例（`test_real_mmd_asset_matches_the_true_layout`）
+与 `tests/test_50_lamb_witness.py` 顶上；**"第三方作者的稀疏动作 + 它只命中某模型的 108/366 骨"那组
+具体事实没有了**（登记见票 51 的登记表）。
 """
 import json
 import os
@@ -27,15 +38,8 @@ BUILD_DIR = os.path.join(ROOT, "build")
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
+import ground_truth as gt  # noqa: E402  —— 不可提交资产定位的**唯一**实现（tests/ground_truth.py）
 
-# 真值样本是**只读**的。定位规则只有一份：原先这里写死的是本机绝对路径
-# `D:/Koracan/source/cpp/mikumikudream/.dsh/ground`。expected_path() **不判存在性**
-# （缺文件时用例自己抛 AssertionError ⇒ 红），见 tests/ground_truth.py。
-SAMPLES = gt.expected_path()
-HUTAO = gt.expected_path("hutao", "hutao.pmx")
-TOK = gt.expected_path("tok.vmd")
-TOK_BAKED = gt.expected_path("tok-baked-hutao.vmd")
 DEFAULT_CURVE = [20, 20, 107, 107]
 VMD_HEADER = 50
 BONE_KEYFRAME_STRIDE = 111
@@ -61,142 +65,24 @@ def write_temp(name, data):
     return path
 
 
-class BakedHutaoMotionTest(unittest.TestCase):
-    """tok-baked-hutao.vmd：已知事实是 239 骨逐帧稠密、123280 个骨骼帧键。"""
-
-    @classmethod
-    def setUpClass(cls):
-        for path in (HUTAO, TOK_BAKED):
-            if not os.path.isfile(path):
-                raise AssertionError("真值样本缺失: %s" % path)
-        cls.document = inspect_json(HUTAO, TOK_BAKED)
-        cls.motion = cls.document["models"][0]["motion"]
-        cls.bones = cls.document["models"][0]["bones"]
-
-    def test_bone_track_and_keyframe_counts_match_known_facts(self):
-        self.assertEqual(self.motion["bone_track_count"], 239)
-        self.assertEqual(self.motion["bone_keyframe_count"], 123280)
-        self.assertEqual(self.motion["camera_keyframe_count"], 0)
-        self.assertEqual(self.motion["preferred_fps"], 30.0)
-        self.assertEqual(self.motion["max_frame"], 518)
-        self.assertEqual(self.document["timeline"], {"fps": 30, "start": 0, "end": 518, "frames": 519})
-
-    def test_every_track_is_dense_over_the_whole_frame_range(self):
-        # 样本是烘焙产物：每个骨每帧一个键（239 × 519 = 124041，但实际总键数是 123280 —— 有轨道缺帧，
-        # 实测最短的一条是「下半身」484 个键），所以断言的是「基本上是逐帧稠密」而不是逐轨 519。
-        dense = 0
-        total = 0
-        for track in self.motion["bone_tracks"]:
-            self.assertGreater(track["keyframe_count"], 0, track["bone_name"])
-            self.assertLessEqual(track["last_frame"] - track["first_frame"] + 1, 519, track["bone_name"])
-            self.assertGreaterEqual(track["first_frame"], 0)
-            self.assertLessEqual(track["last_frame"], 518)
-            self.assertEqual(len(track["keyframes"]), track["keyframe_count"], track["bone_name"])
-            for previous, keyframe in zip(track["keyframes"], track["keyframes"][1:]):
-                self.assertLess(previous["frame"], keyframe["frame"], track["bone_name"])
-            dense += 1 if track["keyframe_count"] == 519 else 0
-            total += track["keyframe_count"]
-        self.assertEqual(total, 123280)
-        # 「逐帧稠密」在整份文件的意义上成立：平均每条轨道 515.8 个键（满值是 519），实测 155/239 条正好 519 键。
-        self.assertGreater(float(total) / len(self.motion["bone_tracks"]), 500.0)
-        self.assertEqual(dense, 155)
-
-    def test_all_tracks_target_bones_this_model_has(self):
-        names = {bone["name"] for bone in self.bones}
-        for track in self.motion["bone_tracks"]:
-            self.assertIn(track["bone_name"], names)
-        codes = [warning["code"] for warning in self.document["warnings"]]
-        self.assertNotIn("vmd.bone_tracks_not_in_model", codes)
-
-    def test_ik_toggles_are_read_and_attributed(self):
-        names = {bone["name"] for bone in self.bones}
-        self.assertEqual(self.motion["ik_track_count"], 4)
-        self.assertGreater(self.motion["ik_track_count"], 0)
-        for track in self.motion["ik_tracks"]:
-            self.assertIn(track["bone_name"], names)
-            self.assertGreater(track["keyframe_count"], 0)
-            for keyframe in track["keyframes"]:
-                self.assertIsInstance(keyframe["enabled"], bool)
-                self.assertGreaterEqual(keyframe["frame"], 0)
-
-    def test_interpolation_is_kept_as_four_bezier_parameter_sets(self):
-        # VMD 的插值必须原样保留（4 组 8 位量化参数），不能在读入时采样成线性。
-        curves = 0
-        non_default = 0
-        for track in self.motion["bone_tracks"]:
-            for keyframe in track["keyframes"]:
-                for name in ("x", "y", "z", "rotation"):
-                    curve = keyframe["interpolation"][name]
-                    self.assertEqual(len(curve), 4)
-                    for value in curve:
-                        self.assertTrue(0 <= value <= 255, curve)
-                    curves += 1
-                    non_default += 1 if curve != DEFAULT_CURVE else 0
-        self.assertGreater(curves, 0)
-        # 票 10 之后：这份真实烘焙产物的每个键在真实布局下四条曲线都是 MMD 的线性默认 (20,20,107,107)。
-        # （票 10 之前，平移 Z 与旋转的 x1 会被读成 0 —— 那不是文件里的值，而是被漏读的填充字节。）
-        self.assertEqual(non_default, 0, "这份样本应当全是线性默认曲线")
-
-    def test_physics_flag_limitation_is_reported_not_hidden(self):
-        # nanoem 的 VMD 解析跳过插值块的第 16..63 字节，MMD 的「物理演算後」位就在里面。
-        # 我们不允许假装有数据：必须发一条写明后果的 warning，且键上仍是 true。
-        codes = [warning["code"] for warning in self.document["warnings"]]
-        self.assertEqual(codes.count("vmd.physics_flag_not_exposed"), 1)
-        warning = [w for w in self.document["warnings"] if w["code"] == "vmd.physics_flag_not_exposed"][0]
-        self.assertIn("63", warning["message"])
-        self.assertIn("true", warning["message"])
-        for track in self.motion["bone_tracks"]:
-            for keyframe in track["keyframes"]:
-                self.assertTrue(keyframe["physics_simulation_enabled"])
-
-
-class TokMotionTest(unittest.TestCase):
-    """tok.vmd：轨道的骨名只有一部分能在 hutao 里找到，命中数与 recon 的结论一致（108）。"""
-
-    @classmethod
-    def setUpClass(cls):
-        if not os.path.isfile(TOK):
-            raise AssertionError("真值样本缺失: %s" % TOK)
-        cls.document = inspect_json(HUTAO, TOK)
-        cls.motion = cls.document["models"][0]["motion"]
-        cls.bones = cls.document["models"][0]["bones"]
-
-    def test_tracks_are_kept_by_name_even_when_the_model_lacks_them(self):
-        names = {bone["name"] for bone in self.bones}
-        matched = [t for t in self.motion["bone_tracks"] if t["bone_name"] in names]
-        self.assertEqual(len(matched), 108, "recon 的结论是 tok.vmd 命中 hutao 的 108 骨")
-        self.assertEqual(self.motion["bone_track_count"], 366)
-        self.assertEqual(self.motion["bone_keyframe_count"], 2028)
-
-    def test_unmatched_tracks_and_target_model_mismatch_are_warned(self):
-        codes = {warning["code"] for warning in self.document["warnings"]}
-        self.assertIn("vmd.bone_tracks_not_in_model", codes)
-        self.assertIn("vmd.target_model_name_mismatch", codes)
-        self.assertEqual(self.motion["target_model_name"], "Yelan")
-
-    def test_keyframes_are_attributed_to_the_right_track(self):
-        by_name = {track["bone_name"]: track for track in self.motion["bone_tracks"]}
-        self.assertIn("操作中心", by_name)
-        self.assertEqual(by_name["操作中心"]["keyframe_count"], 1)
-        self.assertEqual(by_name["操作中心"]["first_frame"], 0)
-        # 所有轨道都要有至少一个键，且名字非空
-        for track in self.motion["bone_tracks"]:
-            self.assertTrue(track["bone_name"])
-            self.assertGreater(track["keyframe_count"], 0)
-
-
 class MalformedMotionTest(unittest.TestCase):
-    """畸变 VMD（截断 / 键数与字节数不符 / 骨名非法字节）→ 非零退出码、不崩溃、[FAIL] 说明原因。"""
+    """畸变 VMD（截断 / 键数与字节数不符 / 骨名非法字节）→ 非零退出码、不崩溃、[FAIL] 说明原因。
+
+    畸变是在一份**真实 MMD 写出的**动作（lamb，只读）上就地改字节造出来的 —— 与文件来源无关。
+    """
 
     @classmethod
     def setUpClass(cls):
-        if not os.path.isfile(TOK_BAKED):
-            raise AssertionError("真值样本缺失: %s" % TOK_BAKED)
-        with open(TOK_BAKED, "rb") as handle:
+        cls.model = gt.require_miku()
+        cls.source = gt.require_lamb()
+        with open(cls.source, "rb") as handle:
             cls.raw = handle.read()
+        # 未变形的基线（用来算"改坏一个名字字段之后轨道数多了几条"，不写死数字）
+        cls.baseline = inspect_json(cls.model, cls.source)
+        cls.baseline_tracks = cls.baseline["models"][0]["motion"]["bone_track_count"]
 
     def assert_rejected(self, path, expect_text=None):
-        process = run_mmdm("inspect", "--model", HUTAO, "--motion", path, "--format", "json")
+        process = run_mmdm("inspect", "--model", self.model, "--motion", path, "--format", "json")
         self.assertNotEqual(process.returncode, 0, "畸变输入必须非零退出: %s" % path)
         self.assertTrue(0 < process.returncode < 0xC0000000, "非正常退出码 %d（崩溃？）" % process.returncode)
         self.assertIn("[FAIL]", process.stderr)
@@ -236,41 +122,34 @@ class MalformedMotionTest(unittest.TestCase):
         self.assert_rejected(write_temp("t03-vmd-all-bad-names.vmd", bytes(broken)), expect_text="CP932")
 
     def test_a_few_illegal_cp932_bone_names_warn_but_do_not_reject_the_file(self):
-        # 真实资产里就有这种记录：tok.vmd 的 2028 个骨键里有 4 个名字字段不是合法 CP932，MMD 照样读它。
-        # 所以「个别坏记录」必须是警告而不是整文件失败（否则我们的读取器读不了真实资产）。
+        # 真实资产里就有这种记录（MMD 自己也读它）：所以「个别坏记录」必须是警告而不是整文件失败，
+        # 否则我们的读取器读不了真实资产。
         # 注意：不能靠「解码后含 U+FFFD」判断 —— nanoem 的 MultiByteToWideChar 会把它悄悄变成 '・' 或私用区字符。
         broken = bytearray(self.raw)
         broken[VMD_HEADER + 4] = 0x81
         broken[VMD_HEADER + 5] = 0x20
         path = write_temp("t03-vmd-one-bad-name.vmd", bytes(broken))
-        process = run_mmdm("inspect", "--model", HUTAO, "--motion", path, "--format", "json")
+        process = run_mmdm("inspect", "--model", self.model, "--motion", path, "--format", "json")
         self.assertEqual(process.returncode, 0, process.stderr)
         document = json.loads(process.stdout)
         codes = [warning["code"] for warning in document["warnings"]]
         self.assertIn("vmd.bone_name_not_cp932", codes)
         # 坏记录的那条轨道仍然在（不丢数据），只是匹配不到任何骨：被改坏名字的那个键另起一条新轨道，
-        # 所以轨道数是 239 + 1（原先那条轨道少一个键）。
-        self.assertEqual(document["models"][0]["motion"]["bone_track_count"], 240)
-
-    def test_tok_vmd_reports_its_own_bad_name_fields(self):
-        # 真值样本 tok.vmd 自带 4 个非法名字字段：必须警告，且文件照常读（帧范围与键数已知）。
-        document = inspect_json(HUTAO, TOK)
-        codes = [warning["code"] for warning in document["warnings"]]
-        self.assertIn("vmd.bone_name_not_cp932", codes)
-        self.assertEqual(document["models"][0]["motion"]["bone_keyframe_count"], 2028)
+        # 所以轨道数 = 基线 + 1（原先那条轨道少一个键）。
+        self.assertEqual(document["models"][0]["motion"]["bone_track_count"],
+                         self.baseline_tracks + 1)
 
     def test_bad_signature_is_rejected(self):
         broken = bytearray(self.raw)
         broken[2] = ord("X")
-        self.assert_rejected(write_temp("t03-vmd-bad-signature.vmd", bytes(broken)), expect_text="Vocaloid Motion Data")
+        self.assert_rejected(write_temp("t03-vmd-bad-signature.vmd", bytes(broken)),
+                             expect_text="Vocaloid Motion Data")
 
     def test_model_without_motion_still_works(self):
         # 反过来：不给 --motion 时不能受这些检查影响。
-        process = run_mmdm("inspect", "--model", HUTAO)
+        process = run_mmdm("inspect", "--model", self.model)
         self.assertEqual(process.returncode, 0, process.stderr)
         self.assertIn("motion: none", process.stdout)
-
-
 
 
 # ---------------------------------------------------------------- 票 10：64 字节插值块的真实布局
@@ -322,7 +201,7 @@ class InterpolationBlockTest(unittest.TestCase):
             try:
                 name = raw[at:at + 15].split(b"\x00")[0].decode("cp932")
             except UnicodeDecodeError:
-                skipped += 1   # 非法 CP932 的名字字段（tok.vmd 里有 4 个）
+                skipped += 1   # 非法 CP932 的名字字段
                 continue
             frame = struct.unpack_from("<I", raw, at + 15)[0]
             key = keys.get((name, frame))
@@ -342,17 +221,20 @@ class InterpolationBlockTest(unittest.TestCase):
         return checked, skipped, non_default
 
     def test_real_mmd_asset_matches_the_true_layout(self):
-        checked, skipped, non_default = self.check_motion(HUTAO, TOK)
-        self.assertGreaterEqual(checked, 2020)
-        self.assertLessEqual(skipped, 8, "tok.vmd 只有 4 个名字字段是非法 CP932")
-        self.assertGreater(non_default, 0, "tok.vmd 里有真实用户做的非默认曲线（例如旋转 (66,0,63,127)）")
+        """★ 真 MMD 写出的字节 ★ lamb-long.vmd（15037 条骨键）逐键对账。
 
-    def test_baked_real_motion_matches_the_true_layout(self):
-        # 13.7 MB 的稠密烘焙产物：123280 个键逐一对账（这份样本四条曲线全是线性默认）
-        checked, skipped, non_default = self.check_motion(HUTAO, TOK_BAKED)
-        self.assertEqual(checked, 123280)
-        self.assertEqual(skipped, 0)
-        self.assertEqual(non_default, 0)
+        ★ 会失败的路径：把读侧的块解码换回票 10 之前的读法（old_curves_of_block）⇒ 立刻红。
+        """
+        model = gt.require_miku()
+        motion = gt.require_lamb()
+        checked, skipped, non_default = self.check_motion(model, motion)
+        self.assertEqual(checked, 15037, "lamb-long.vmd 的骨键数变了（换了一份文件？）")
+        self.assertEqual(skipped, 0, "lamb-long.vmd 的骨名应全部能解码、全部能对上轨道")
+        # 按**四条曲线的取值**比：13075/15037 条与默认曲线 (20,20,107,107) 不同。
+        # （票 50 记的 15037/15037 是比**整个 64 字节块** —— 剩下那 1962 条的曲线值恰好等于默认，
+        # 但块里那 48 个"非参数"位置仍与规范形状不同，读侧照样得原样交还。两个数别混。）
+        self.assertEqual(non_default, 13075,
+                         "这份真实动作里与默认曲线不同的骨键数变了（换了一份文件？）")
 
     @staticmethod
     def vmd_segment_counts(path):
@@ -402,6 +284,8 @@ class InterpolationBlockTest(unittest.TestCase):
         declared_camera = {entry["path"].rsplit("/", 1)[1] for entry in manifest["fixtures"]
                            if entry.get("kind") == "vmd" and entry.get("vmd_kind") == "camera_motion"}
 
+        # 需要一个模型实例才能跑 inspect；样机的骨名大多不在 miku 上 ⇒ 走的是"轨道照名字交还"那条路。
+        model = gt.require_miku()
         total = 0
         non_default = 0
         camera_checked = []
@@ -423,7 +307,7 @@ class InterpolationBlockTest(unittest.TestCase):
                 self.assertEqual(0, counts["ik"], "%s 是相机动作，不许有 IK 段" % name)
                 camera_checked.append(name)
                 continue
-            checked, _skipped, keys_non_default = self.check_motion(HUTAO, motion)
+            checked, _skipped, keys_non_default = self.check_motion(model, motion)
             self.assertGreater(checked, 0, motion)
             total += checked
             non_default += keys_non_default

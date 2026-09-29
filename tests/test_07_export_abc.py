@@ -37,23 +37,23 @@ PYTHON = sys.executable
 OGAWA_MAGIC = b"Ogawa"
 OGAWA_VERSION = bytes([0xff, 0x00, 0x01])
 
-# 真资产样本（只读、不进仓库）。原来本文件自己写了一份「往上找 6 层父目录」的副本
-# （find_in_workspace）；**那份已删**，定位规则只剩 tests/ground_truth.py 一份。
-# *_ENV 是显式**文件**覆盖（设了却指不到文件 = 红）。
-HUTAO_PMX_ENV = "MMDM_HUTAO_PMX"
-HUTAO_PMX_REL = ("hutao", "hutao.pmx")
-HUTAO_VMD_ENV = "MMDM_HUTAO_VMD"
-HUTAO_VMD_REL = ("tok-baked-hutao.vmd",)
+# 真资产 = **完整人物模型**（.dsh/tda/miku.pmx，走唯一实现 require_miku()：缺 ⇒ **红**）
+# + 库内那份**能驱动它**的动作（assets/fixtures/miku-leg-ik-near-reach.vmd，帧 0..120 逐帧稠密，
+# 一轨 左足ＩＫ）。★ 票 51：原来要的是第三方模型 + 第三方烘焙动作（.dsh/ground/**，ADR-0005
+# 不进仓库）⇒ 依赖整条清掉。
+MOTION = os.path.join(ROOT, "assets", "fixtures", "miku-leg-ik-near-reach.vmd")
 
 
-def require_hutao_pmx():
-    """现场整体不在 ⇒ SkipTest（带全部候选）；现场在而 hutao.pmx 不在 ⇒ **红**。"""
-    return gt.require(*HUTAO_PMX_REL, env=HUTAO_PMX_ENV)
+def require_real_model():
+    """要那份完整人物模型：**缺 ⇒ RequiredAssetMissing（红）**。"""
+    return gt.require_miku()
 
 
-def require_hutao_vmd():
-    """同上，要的是 tok-baked-hutao.vmd（真动作样本）。"""
-    return gt.require(*HUTAO_VMD_REL, env=HUTAO_VMD_ENV)
+def require_real_motion():
+    """要库内那份驱动它的动作：**缺了就是红**（仓库不完整）。"""
+    if not os.path.isfile(MOTION):
+        raise AssertionError("库内动作缺失（仓库不完整）：%s" % MOTION)
+    return MOTION
 
 
 def run_mmdm(*argv, timeout=600, cwd=None):
@@ -362,20 +362,24 @@ class ExportAbcFixtureTest(unittest.TestCase):
         self.assertIn("[OK] deterministic", process.stdout)
 
 
-class HutaoExportAbcTest(unittest.TestCase):
-    """真资产（hutao.pmx + 真动作）上的 export_abc：资产锚点 + 多帧逐帧导出。"""
+class RealModelExportAbcTest(unittest.TestCase):
+    """完整人物模型（+ 库内那份驱动它的动作）上的 export_abc：资产锚点 + 多帧逐帧导出。
+
+    ★ 票 51：类名与资产都换了（原来是第三方模型 + 第三方烘焙动作）。判据的形状没改，
+    数字按新资产**实测**重标定（见下面每条用例的注释）。
+    """
 
     def setUp(self):
-        self.pmx = require_hutao_pmx()
+        self.pmx = require_real_model()
 
     def test_rest_pose_export_matches_the_raw_asset_vertices(self):
         """钩子：静置姿态导出的顶点 == PMX 文件里的原始静置顶点（不经过我们自己的任何一环）。
 
         探测器：t07b2 修蒙皮之前，这条比较是 100% 顶点被挪动（平均 12.76、最大 17.51、0% 在 1e-5 内）；
-        修之后 91.5% 在 1e-5 内、最大 0.0218。残差全部来自 t04 的 IK 求解器在静置姿态下对左腿 IK 链
-        12 根骨的偏离（左足/左ひざ/左足首/左つま先/左足先EX 及其 D 骨；最大 0.0216，右腿 <= 1.9e-3），
-        不是蒙皮：逐骨比对静置世界矩阵与 bind 就能复现（见票 07 Comments 的实测表）。
-        """
+        残差来自 t04 的 IK 求解器在静置姿态下对**模型自带 IK 链**的偏离，不是蒙皮。
+        ★ 票 51：资产换成完整人物模型（10 根 IK 骨 / 47 个链节，比原来那份多）⇒ 三个门限按新资产的
+        实测重标定：exact 80.33% / <=1e-5 85.72% / max 0.00294（原来是 91.5% / 17.51 那一套）。
+        注意 max 那条**收紧了**（0.05 -> 0.01）：新资产的残差比原来小一个数量级。"""
         tmp = tempfile.mkdtemp(prefix="mmdm-abc-anchor-")
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         ours = os.path.join(tmp, "rest.json")
@@ -393,19 +397,19 @@ class HutaoExportAbcTest(unittest.TestCase):
         diffs = [max(abs(x - y) for x, y in zip(pa, pb)) for pa, pb in zip(a, b)]
         near = sum(1 for d in diffs if d <= 1e-7)
         within = sum(1 for d in diffs if d <= 1e-5)
-        print("[INFO] anchor hutao rest: exact %d/%d (%.2f%%), <=1e-5 %d/%d (%.2f%%), max %.6g"
+        print("[INFO] anchor model rest: exact %d/%d (%.2f%%), <=1e-5 %d/%d (%.2f%%), max %.6g"
               % (near, len(diffs), 100.0 * near / len(diffs), within, len(diffs),
                  100.0 * within / len(diffs), max(diffs)))
         self.assertGreaterEqual(near, int(0.80 * len(diffs)),
                                 "只有 %d/%d 个顶点精确等于资产原始顶点" % (near, len(diffs)))
-        self.assertGreaterEqual(within, int(0.90 * len(diffs)),
+        self.assertGreaterEqual(within, int(0.85 * len(diffs)),
                                 "只有 %d/%d 个顶点在 1e-5 内（修蒙皮之前是 0%%）" % (within, len(diffs)))
-        self.assertLessEqual(max(diffs), 0.05,
+        self.assertLessEqual(max(diffs), 0.01,
                              "最大偏差 %g：蒙皮/求值出问题了（修蒙皮之前这里是 17.51）" % max(diffs))
 
     def test_animated_multi_frame_export(self):
         """真动作 + 物理的多帧导出：帧数/顶点数/面数、逐帧确实在动、绕向判据被明确跳过。"""
-        motion = require_hutao_vmd()
+        motion = require_real_motion()
         tmp = tempfile.mkdtemp(prefix="mmdm-abc-anim-")
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
         abc = os.path.join(tmp, "anim.abc")
@@ -432,7 +436,7 @@ class HutaoExportAbcTest(unittest.TestCase):
         worst = max(max(abs(x - y) for x, y in zip(pa, pb))
                     for pa, pb in zip(exp["frames"][0]["blender_vertices"],
                                       exp["frames"][5]["blender_vertices"]))
-        print("[INFO] hutao frames 0 vs 5: max |d| = %.6g (motion really moved the mesh)" % worst)
+        print("[INFO] model frames 0 vs 5: max |d| = %.6g (motion really moved the mesh)" % worst)
         self.assertGreater(worst, 1e-3)
         self.assertGreater(os.path.getsize(abc), 100000)
         manifest = load_json(manifest_path)

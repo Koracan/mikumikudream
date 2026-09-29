@@ -8,10 +8,11 @@
 
   * `AGENTS.md`：必须点到那份文档，且两条规矩的**标题**在（只加载 AGENTS.md 的 agent 也得知道有这两条防线）；
   * `docs/agents/test-disciplines.md`：必须有那两条的**全文**（`[SKIP-CENSUS]`、反证/会失败的路径、跳过边界、基线）；
-  * ★ 票 49 加的第三条（机械层）★：**手写的 skip 理由**也得带「原因 + 找过的全部路径 + 取回命令」——
-    走 `tests/ground_truth.py` / `tools/vendor_refs.py` 的那些由那两份实现自己保证；**手写**的那条
-    （`tests/test_06_bake.py::test_real_asset_end_to_end`）原先只有一句 "no tok.vmd … near hutao.pmx"，
-    所以这里给它一条逐条对账的守卫。
+  * ★ 票 49 加的第三条（机械层）、★ 票 51 改向 ★：**理由里必须带「原因 + 找过的全部路径 + 取回途径」**——
+    走 `tests/ground_truth.py` / `tools/vendor_refs.py` 的那些由那两份实现自己保证。票 49 当时钉的是
+    `tests/test_06_bake.py` 那条**手写** skip（它原来的理由只有一句话，三样都不全）；
+    ★ 那条手写 skip 随第三方动作依赖一起在票 51 清掉了 ⇒ 本节改成对**新标准动作**（lamb）的**红**契约
+    对账，见 `TheStandardMotionRedMessage...` 那一节的旧→新说明。★
 """
 
 import ast
@@ -90,7 +91,7 @@ class TheNamedMechanismsExistTest(unittest.TestCase):
 
         class FakeResult(object):
             skipped = [
-                ("tests.test_zzz.Case.test_one", "第一个理由：[SKIP] 缺 ground/tok.vmd；找过的候选：A(不存在); B(存在)"),
+                ("tests.test_zzz.Case.test_one", "第一个理由：[SKIP] 缺 ground/sample.vmd；找过的候选：A(不存在); B(存在)"),
                 ("tests.test_zzz.Case.test_two", "第二个理由：vendor 参考源不在本机；跑 fetch_vendor_refs.bat"),
             ]
 
@@ -164,49 +165,43 @@ class TheRegenerableInputsAreRecordedTest(unittest.TestCase):
         self.assertIn("configure", doc)
 
 
-class HandWrittenSkipReasonsAlsoNameTheirCandidatesAndFetchCommandTest(unittest.TestCase):
-    """AGENTS.md ② / `docs/agents/test-disciplines.md` §2 的机械化：**手写**的 skip 理由也要带三样。
+class TheStandardMotionRedMessageNamesEveryCandidateAndTheFetchRouteTest(unittest.TestCase):
+    """AGENTS.md ② / `docs/agents/test-disciplines.md` §2 的机械化，**票 51 改向**。
 
-    ★ 会失败的路径 ★（票 49 的判据）：把 `tests/test_06_bake.py` 的 `tok_motion_missing_reason()`
-    里那段候选文本删掉（或把取回命令删掉）⇒ 这条立刻红。
+    ★ 旧→新（票 51，逐条）★
+      * 旧：钉 `tests/test_06_bake.py` 那条**手写** skip —— 它生成的理由里逐条列出「找过的候选」
+        + 「取回命令」，并用 AST 钉住 `test_real_asset_end_to_end` 唯一一处 `skipTest` 用的正是
+        `旧的理由函数`。
+      * 新：那条手写 skip 与它要的第三方动作**整条清掉了**（用户 2026-09-29：「不留任何依赖」）。
+        替代它的形状是**标准动作 lamb**（票 50）：`ground_truth.require_lamb()`，**缺 ⇒ 红、不 skip**。
+        所以本节改成对**那份红的话**对账：必须逐条列出**全部候选路径**、并且带**取回途径**
+        （下载入口 + 密码所在的视频两条链接）。判据强度没降（原来是"手写理由要列候选+取回"，
+        现在是"标准动作的红话要列候选+取回"，而且这条路**没有 skip 可退化**）。
+      * 为什么不再钉 AST：那条 `skipTest` 已经不存在了，钉一个不存在的形状是空守卫。
+        唯一性的对应物由 `tests/test_50_lamb_witness.py` 的缺席模拟（整体拷到仓库外、显式指定一个
+        不存在的路径 ⇒ 必须红）承担。
 
-    为什么只钉这一条（范围写明，不是"全仓扫描"）：票 49 点名的是它 —— 手写的 skip 里，这一条是
-    「**自己列上几个路径去找一份可选输入**、找不到就跳过」那个形状。其他手写 skip 各有各的形状：
-    `tests/test_03_motion.py` 那两条问的是**入库的** fixtures 在不在（不是外部资产）；
-    `tests/test_25_interleaved_tracks.py` / `tests/test_31_fold_boundary.py` 那两条自己就带了
-    「找过 + 取回命令」；`tests/test_io_docs_pins.py` 那条说的是"这个分支没有这东西"。
+    ★ 会失败的路径 ★：把 `tests/ground_truth.py` 的 `_lamb_missing_details()` 里任一条链接删掉、
+    或把候选表的渲染（`dsh_root.render(...)`）删掉 ⇒ 这条立刻红。
     """
 
-    def test_the_bake_token_motion_skip_names_every_candidate_and_the_fetch_command(self):
-        import test_06_bake as bake           # 被测的那条 skip 就在它里面
+    def test_the_standard_motion_missing_message_lists_every_candidate_and_the_fetch_route(self):
+        import unittest.mock as mock
 
-        model = gt.expected_path("hutao", "hutao.pmx")   # 只借一条「现场里会是这个名字」的路径
-        candidates = bake.tok_motion_candidates(model)
-        self.assertEqual(len(candidates), 3 * len(bake.TOK_MOTION_NAMES),
-                         "候选表是「三个目录 × 每份源动作」，实测：%r" % (candidates,))
-        self.assertGreaterEqual(len(candidates), 6)
-        reason = bake.tok_motion_missing_reason(model, candidates)
+        # 显式指定一个**不存在**的文件 ⇒ require_lamb() 抛 RequiredAssetMissing（红），
+        # 话里必须同时有：找过的全部候选（逐条标存在/不存在）与两条取回链接。
+        bogus = os.path.join(gt.REPO_ROOT, "build", "no-such-standard-motion.vmd")
+        with mock.patch.dict(os.environ, {gt.LAMB_FILE_ENV: bogus}):
+            candidates = gt.lamb_candidates()
+            self.assertGreaterEqual(len(candidates), 1, "候选表不许是空的")
+            with self.assertRaises(gt.RequiredAssetMissing) as caught:
+                gt.require_lamb()
+        message = str(caught.exception)
+        self.assertIn(gt.LAMB_DOWNLOAD_URL, message, "红的话里必须有**下载入口**（取回途径之一）")
+        self.assertIn(gt.LAMB_PASSWORD_URL, message,
+                      "红的话里必须有**密码所在的视频**（缺了它下不动 —— 票 50 的判据）")
         for label, path in candidates:
-            self.assertIn(path, reason, "skip 理由里少了它找过的路径（%s）：%s" % (label, path))
-        self.assertIn("取回命令", reason, "AGENTS.md ②：理由里要**明写**取回命令这三个字")
-        self.assertIn(bake.TOK_MOTION_FETCH, reason, "skip 理由里的取回命令与唯一那份取回说明不一致")
-
-    def test_the_case_actually_calls_that_reason(self):
-        """光有那份理由还不够：那条 `skipTest` 必须**真的**用它（否则守卫是空的 —— 票 33 的教训）。"""
-        tree = ast.parse(read("tests", "test_06_bake.py"))
-        calls = []
-        for node in ast.walk(tree):
-            if isinstance(node, ast.FunctionDef) and node.name == "test_real_asset_end_to_end":
-                calls.extend(inner for inner in ast.walk(node)
-                             if isinstance(inner, ast.Call) and isinstance(inner.func, ast.Attribute)
-                             and inner.func.attr == "skipTest")
-        self.assertEqual(len(calls), 1, "这条用例应当只有一处 skipTest，实测 %d 处" % len(calls))
-        argument = calls[0].args[0]
-        self.assertIsInstance(argument, ast.Call, "skip 的理由必须由函数生成，不许是一句手写短话")
-        called = argument.func
-        self.assertEqual(called.id if isinstance(called, ast.Name) else getattr(called, "attr", None),
-                         "tok_motion_missing_reason",
-                         "skip 的理由必须走 tok_motion_missing_reason()（原因 + 全部候选 + 取回命令）")
+            self.assertIn(path, message, "红的话里少了它找过的候选路径（%s）：%s" % (label, path))
 
 
 if __name__ == "__main__":

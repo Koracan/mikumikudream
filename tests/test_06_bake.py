@@ -48,50 +48,13 @@ DEFAULT_BLOCK = bytes(
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
-
-# 真实资产（hutao.pmx）不在仓库里（ADR-0005）。原来本文件自己写了一份「往上找父目录」的副本
-# （4 种候选、找不到返回 None ⇒ 调用处静默 skip）；**那份已删**，定位规则只剩 tests/ground_truth.py 一份。
-HUTAO_REL = ("hutao", "hutao.pmx")
-HUTAO_ENV = "MMDM_HUTAO"
-
-
-def require_hutao():
-    """要 hutao.pmx：**现场整体不在本机 ⇒ 跳过**（理由里带它找过的全部候选）；**现场在而文件不在 ⇒ 红**。"""
-    return gt.require(*HUTAO_REL, env=HUTAO_ENV)
-
-
-# 票 49（坑 2）：这条 skip 理由原来只有一句 "no tok.vmd / tok-baked-hutao.vmd near hutao.pmx" ——
-# **原因、找过的全部路径、取回命令**三样都没有（违反 AGENTS.md ② / docs/agents/test-disciplines.md §2）。
-# 下面两个函数是那条理由的**唯一**来源：候选表与理由分开，`tests/test_02_discipline_docs.py` 有一条
-# 守卫逐条钉着「每一条找过的路径都在理由里 + 取回命令在理由里」（把候选文本删掉 ⇒ 守卫红）。
-TOK_MOTION_NAMES = ("tok.vmd", "tok-baked-hutao.vmd")   # 这条用例能用的两份源动作
-TOK_MOTION_FETCH = (
-    "按 docs/mmd-oracle-refresh.md 用真实 MMD 采一份真值现场到 <repo>/.dsh/ground/ 下"
-    "（tok.vmd / tok-baked-hutao.vmd 就放在现场根）；已经有现成的现场就用 $MMDM_GROUND_DIR 指过去"
-    "（<py> tests/ground_truth.py 会把候选与结论打出来）")
-
-
-def tok_motion_candidates(model):
-    """本条用例找过的**全部**候选路径 `(标签, 路径)`，顺序 = 查找顺序。"""
-    directories = (
-        ("hutao.pmx 所在目录（= 真值现场的 hutao/）", os.path.dirname(model)),
-        ("hutao/ 的上一级（= 真值现场根）", os.path.dirname(os.path.dirname(model))),
-        ("本测试树的仓库根（REPO_ROOT）", REPO_ROOT),
-    )
-    return [("%s 下的 %s" % (label, name), os.path.join(directory, name))
-            for label, directory in directories for name in TOK_MOTION_NAMES]
-
-
-def tok_motion_missing_reason(model, candidates):
-    """一条源动作都找不到时的 skip 理由：**原因 + 找过的全部路径（标明在不在）+ 取回命令**。"""
-    return ("真实资产端到端要的源动作一份都不在（%s）；hutao.pmx 是在的（%s）。找过的全部候选路径"
-            "（按查找顺序）：%s。取回命令：%s"
-            % (" / ".join(TOK_MOTION_NAMES), model,
-               "; ".join("%s -> %s%s" % (label, path,
-                                         "(存在)" if os.path.isfile(path) else "(不存在)")
-                         for label, path in candidates),
-               TOK_MOTION_FETCH))
+# ★ 票 51 ★ 这里原来有 `require_hutao()`（要第三方模型）与
+# `候选表` / `理由函数`（那条**手写**的 skip 理由：原因 + 找过的全部候选 + 取回命令；
+# 找过的全部候选 + 取回命令，票 49 加的），以及用它们的 `test_real_asset_end_to_end`。
+# 那两样都是**第三方**资产（ADR-0005 不可入库）⇒ 按用户 2026-09-29 的决定整条清掉：
+#   * 那份真实动作端到端的**机制**判据在同文件 :289-:429 那几条（模型/动作都用库内样机）里；
+#   * 手写 skip 的那条形状**没有了**（换成标准动作 lamb 的**红**契约：`ground_truth.require_lamb()`，
+#     缺了不 skip），守卫改在 `tests/test_02_discipline_docs.py` 对那份红的话对账。
 
 
 def run_mmdm(*args):
@@ -603,40 +566,11 @@ class TestBakeOutputs(unittest.TestCase):
             self.assertIn("[FAIL]", combined(process))
             self.assertIn(needle, combined(process), "unexpected message for %r:\n%s" % (args, combined(process)))
 
-    def test_real_asset_end_to_end(self):
-        """真资产：hutao + tok.vmd（**稀疏**源动作）烘一遍，自洽 + 稀疏性数字。
-
-        门在用例里（不是模块级 skipUnless）：现场整体不在 ⇒ gt.require 抛 SkipTest（带全部候选）；
-        现场在而 hutao.pmx 不在 ⇒ **红**。
-        """
-        model = require_hutao()
-        candidates = tok_motion_candidates(model)
-        motion = None
-        for _label, candidate in candidates:
-            if os.path.isfile(candidate):
-                motion = candidate
-                break
-        if not motion:
-            # AGENTS.md ②：skip 理由 = **原因 + 找过的全部路径（标明在不在）+ 取回命令**。
-            # 三样都由 tok_motion_missing_reason() 生成（tests/test_02_discipline_docs.py 有守卫钉着它）。
-            self.skipTest(tok_motion_missing_reason(model, candidates))
-        out = case_dir("hutao")
-        ground_truth = os.path.join(out, "gt.jsonl")
-        process = run_mmdm("bake", "--model", model, "--motion", motion, "--output-dir", out,
-                           "--ground-truth", ground_truth, "--profile", PROFILE)
-        self.assertEqual(process.returncode, 0, combined(process))
-        text = combined(process)
-        self.assertIn("[OK] bake", text)
-        self.assertIn("need per-frame keys", text)
-
-        replay_path = os.path.join(out, "replay.jsonl")
-        replay = run_mmdm("dump_bones", "--model", model, "--motion", os.path.join(out, vmd_name(model)),
-                          "--output", replay_path)
-        self.assertEqual(replay.returncode, 0, combined(replay))
-        (worst, key), common = world_max_deviation(load_world_matrices(ground_truth),
-                                                   load_world_matrices(replay_path))
-        self.assertGreater(common, 100000)
-        self.assertLess(worst, 1e-4, "hutao: max deviation %.3e at %s" % (worst, key))
+    # ★ 票 51：`test_real_asset_end_to_end`（第三方模型 + 第三方动作那条：端到端烘一遍、
+    # 刚体宿主骨变稠密、回放世界矩阵最大偏差 < 1e-4）**删除**了。它要的模型与动作都是第三方资产
+    # （ADR-0005 不可入库）⇒ 依赖整条清掉；它判的**机制**（稀疏源 → 稠密物理骨、自洽回放、帧 0 的
+    # IK 关闭键、曲线不是常量默认块）在本文件其它用例（用库内样机）与 `test_10_whole_motion_fold` 里
+    # 都判着；**"在 1.27 MB 真实模型 + 519 帧真实动作这个规模上"那一条**没有了（登记见票 51）。
 
 
 def mat_mul(a, b):

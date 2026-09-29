@@ -77,14 +77,15 @@ SAMPLES = (
 # 票 08 的普查表里**被拒**的那三份：本票必须让它们也逐字节相同（否则这条检查只是「9 份碰巧」）。
 PREVIOUSLY_REFUSED = ("pendulum-free", "pendulum-tilt", "deform-after-physics")
 
-# ★ 票 52：改读**库内**（assets/mmd-authored/）★ 票 48 已把这两份零改动入库 ⇒ 本模块不再从
-# 真值现场拿它们（`tok.vmd` 那一条仍走 gt.require：它是第三方采集）。
-CAM_AUTHORED_REL = ("cam-authored.vmd",)
-CAM_AUTHORED_2_REL = ("cam-authored-2.vmd",)
 # 票 24 冻结的 sha256（同一份产物；对不上说明文件被换过，先别下结论）。
 CAM_AUTHORED_SHA = "63d71f8498328b3601057d551db55a716c6eb653d8195310dc7aaad67419b063"
 CAM_AUTHORED_2_SHA = "f060b2e3195af399212295158be020c6507275100e3a91eac175db9344afbc55"
-TOK_VMD_REL = ("tok.vmd",)
+CAM_AUTHORED_REL = ("cam-authored.vmd",)
+CAM_AUTHORED_2_REL = ("cam-authored-2.vmd",)
+# ★ 票 52/51：真 MMD 相机动作改读**库内**（assets/mmd-authored/）★ 票 48 已把这两份零改动入库 ⇒
+# 本模块不再从真值现场拿它们。★ 票 51：那条读第三方模型动作（tok.vmd）的整文件往返用例**删掉**了
+# （第三方动作依 ADR-0005 不可入库），见它的登记。
+
 # 库内副本根（票 52）。判据没改：sha256 钉 + 整文件读→写逐字节 照旧。
 AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")
 
@@ -423,30 +424,18 @@ class TheJudgementWasNotRelaxedTest(unittest.TestCase):
                 print("[INFO] " + line.strip()[:400])
         self.assertFalse(os.path.isfile(output), "拒绝时不许留下半成品输出")
 
-    def test_the_self_check_reports_a_real_product_it_now_reproduces(self):
-        """★ 票 25 的第二条正向 ★ 真实产物 tok.vmd 整文件读→写**逐字节相同**。
+    # ★ 票 51：test_the_self_check_reports_a_real_product_it_now_reproduces **删除**。
+    # 它判的是「一份**真实 MMD 写出的模型动作**整文件读→写逐字节相同 + 内部动作模型保住文件里的
+    # 扁平记录顺序」（票 25 的头号验收，源 = 第三方作者的 tok.vmd，228034 字节 / 2028 条骨记录 /
+    # 1894 段 / 146 条非规范块 / 4 条非法 CP932 名）。
+    #   ★ 今天谁判：**责任分散了三处，但这一条形状没有了** ★ ——
+    #     * 库内的两份真实 MMD 产物（cam-authored*.vmd）在本类里照旧被判**逐字节**（相机段）；
+    #     * 手工最坏情况（交错轨道 / 同帧多键 / 非规范块）由 HandmadeWorstCaseTest 判着，
+    #       它的**反证**（TheJudgementWasNotRelaxedTest 的装不下的字节必须被点名）一个字没改；
+    #     * 入库标准动作 lamb-long.vmd 的文件级严格读侧**读不完**（它比规范短 4 字节，缺 IK 段计数）
+    #       ⇒ 它顶不了这一格。
+    #   要恢复这一格需要一份**可入库的、真实 MMD 写出的模型动作**（t47 §5(ii)-⑤ 的人工采集裁决）。
 
-        票 23 时它是红的（64 字节插值块里只有 16 个字节被建模、4 条名字段不是合法 CP932）；
-        票 25 把那两处原样交还（BoneKeyframe::raw_interpolation / raw_name_field）之后，文件级自检
-        **没有话说**，而且内部动作模型按 file_record 重排之后与文件里的记录序列一致。
-        """
-        if not os.path.isfile(IO_SELFTEST):
-            raise unittest.SkipTest("没有 build/mmdm_io_selftest.exe（先 cmd //c tools\\build.bat）")
-        source = gt.require(*TOK_VMD_REL)
-        out_dir = os.path.join(WORK, "tok")
-        shutil.rmtree(out_dir, ignore_errors=True)
-        os.makedirs(out_dir, exist_ok=True)
-        proc = subprocess.run([IO_SELFTEST, out_dir, source], capture_output=True, text=True,
-                              encoding="utf-8", errors="replace", timeout=900)
-        text = proc.stdout + proc.stderr
-        self.assertEqual(proc.returncode, 0, "tok.vmd 的文件级自检红了：\n" + text[-4000:])
-        self.assertNotIn("[FAIL]", text)
-        self.assertIn("tok.vmd: file level read then write is byte for byte", text)
-        self.assertIn("tok.vmd: the internal motion keeps the file's bone record order", text)
-        roundtrip = os.path.join(out_dir, "tok.vmd.roundtrip.vmd")
-        self.assertEqual(read_bytes(roundtrip), read_bytes(source), "整文件读->写必须逐字节相同")
-        print("[INFO] tok.vmd %d bytes: 文件级自检全绿（file level byte for byte + 内部扁平顺序）"
-              % len(read_bytes(source)))
 
     def test_the_self_check_still_reports_what_it_cannot_reproduce(self):
         """★ 判据没放宽（文件级那一半）★ visible = 2 的样机：read_vmd_file → write_vmd **不是**逐字节，

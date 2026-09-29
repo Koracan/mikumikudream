@@ -30,16 +30,13 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
-
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 BONE = "支点"
 TMP = os.path.join(ROOT, "build", "test-tmp", "vmd-curve-semantics")
-# 仓库外的真实 MMD 产物：<repo>/.dsh/ground/tok.vmd。**不许**写
-# `join(dirname(dirname(ROOT)), "ground", ...)`（写死工作树深度；在仓库根上指向仓库的父目录 ⇒ 永远 skip）。
-# 定位规则见 tests/ground_truth.py；可用 $MMDM_GROUND_DIR 显式换现场。
-TOK_VMD_REL = ("tok.vmd",)
+# ★ 票 51 ★ 这里原来有 import ground_truth as gt + TOK_VMD_REL = ("tok.vmd",)：那条依赖读的是
+# 第三方作者的动作（ADR-0005 不可入库）⇒ 整条清掉，见下面两个被删用例的登记。
+
 README = os.path.join(ROOT, "src", "io", "README.md")
 
 
@@ -146,30 +143,14 @@ class VmdCurveSemanticsTest(unittest.TestCase):
                            "如果这里也给出 45°，说明实现走的是 (x/127,(107-y)/107)，与实测和 MMD 产物都相反")
         self.assertAlmostEqual(frames[15], 39.685, delta=0.05)
 
-    def test_real_mmd_default_block_is_linear(self):
-        """真实 MMD 写的 64 字节块原样喂进去：同样必须线性。
-
-        真值现场**整体**不在本机 ⇒ gt.require 抛 SkipTest（理由里带全部候选）；
-        现场在而 tok.vmd 不在 ⇒ 抛 AssertionError ⇒ **红**（曾经是静默 skip）。
-        """
-        blocks = real_tok_blocks(gt.require(*TOK_VMD_REL))
-        defaults = [b for b in blocks if rotation_curve(b[2]) == (20, 20, 107, 107)]
-        self.assertGreater(len(defaults), 100, "tok.vmd 里应该有大量默认块")
-        name, frame, block = defaults[len(defaults) // 2]
-        frames = angles_for("real-default", block)
-        self.assertAlmostEqual(frames[7], 21.0, delta=2e-3, msg="%s@%d" % (name, frame))
-        self.assertAlmostEqual(frames[15], 45.0, delta=2e-3)
-        self.assertAlmostEqual(frames[22], 66.0, delta=2e-3)
-
-    def test_real_mmd_ease_block_behaves_like_a_real_ease_curve(self):
-        """真实非默认块 (66,0,66,127)：按不反转读是缓入缓出（中点 42.35）；按反转读会顶到 ~90。"""
-        gt.require(*TOK_VMD_REL)          # 与上一条同一套门槛：现场在而 tok.vmd 不在 ⇒ **红**
-        block = default_block(66, 0, 66, 127)
-        frames = angles_for("real-ease", block)
-        self.assertGreater(frames[15], 40.0)
-        self.assertLess(frames[15], 45.0)
-        self.assertLess(frames[7], frames[15] / 2.0, "缓入：前段要明显慢")
-
+    # ★ 票 51：test_real_mmd_default_block_is_linear 与
+    # test_real_mmd_ease_block_behaves_like_a_real_ease_curve **删除**（它们读第三方动作）。
+    # 它们判的"真 MMD 写出来的默认块读出来线性 / 非默认块是缓入缓出"里：
+    #   * 读侧**我们的**行为：本类上面那条自造默认块用例（纯解析解）判着；
+    #   * 真实 MMD 写出的字节那一层：tests/test_03_motion.py 对入库标准动作（真实 MMD 写的
+    #     lamb-long.vmd）的 15037 条骨键逐键对账（同一条真实布局公式）判着；
+    #   * ★ 原来那份第三方动作的**默认块分布**（849/2028 旋转通道是默认块）**没有了** ★
+    #     （要一份人工 MMD 采集，见 t47 §5(ii)-⑤）。
     def test_no_file_under_src_io_states_the_flipped_mapping(self):
         """★ 文档钉（覆盖整个 src/io/**，不是单个文件）★
 

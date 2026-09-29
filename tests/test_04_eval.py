@@ -11,7 +11,7 @@
     写出的 PMX 只含 3 顶点 1 面 1 材质 + 骨骼，由受测的 mmdm 自己读回来。
 
 真值样本（只读，不进仓库）：
-  D:/Koracan/source/cpp/mikumikudream/.dsh/ground/hutao/hutao.pmx + tok-baked-hutao.vmd
+  第三方模型 + 它的烘焙动作（ADR-0005：不可入库；票 51 已清掉）
 独立 oracle（只读，不在仓库里，缺失时相关用例 skip）：
   D:/Koracan/source/cpp/mikumikudream/.dsh/vendor/saba-harness/{saba_dump.exe,compare_bone_dumps.py}
 """
@@ -38,11 +38,9 @@ if TOOLS not in sys.path:
 
 import vendor_refs  # noqa: E402  —— vendor 参考源（含 saba oracle harness）定位的**唯一**实现
 
-# 真值现场与别的本机工作区（例如 saba-harness）都在仓库的 .dsh/ 下：定位走唯一实现，
-# 不许再写死 D:/Koracan/... 这种本机绝对路径（换机器/换检出位置就飘）。
-DSH = gt.dsh_dir()
-HUTAO = DSH + "/ground/hutao/hutao.pmx"
-TOK_BAKED = DSH + "/ground/tok-baked-hutao.vmd"
+# ★ 票 51 ★ 这里原来有 DSH / HUTAO / TOK_BAKED 三个常量（真值现场根 + 第三方模型 + 第三方烘焙动作）：
+# 依赖整条清掉。真值现场根若别的用例真要用，仍走 tests/ground_truth.py 的唯一实现。
+
 # saba oracle harness：**定位走 tools/vendor_refs.py**（AGENTS.md 第 2 条：定位与「跳过 vs 红」
 # 的分界只有两份实现）。缺这一份 ⇒ SkipTest（理由里带**全部候选路径** + 取回命令）；
 # $MMDM_VENDOR_DIR 显式指了却没有 ⇒ VendorRefBroken（AssertionError）⇒ **红**。
