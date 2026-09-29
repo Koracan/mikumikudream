@@ -21,6 +21,7 @@ import math
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -32,6 +33,7 @@ if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
+import fixture_bytes as fb  # noqa: E402  —— 票 55 的独立字节读出器（改副本上的一个 float 用）
 
 # ★ 票 51 ★ 「真实资产」= **完整人物模型**（.dsh/tda/miku.pmx），走 tests/ground_truth.py 的
 # require_miku()：**任何情形下缺都 ⇒ 红**（第三类资产，没有 skip 这条路），定位只有那一份实现。
@@ -667,6 +669,146 @@ class ExtremeValueTest(PhysicsCase):
         self.assertGreater(len(real["extreme_values"]), 100, len(real["extreme_values"]))
         self.assertTrue(any("friction=0" in item for item in real["extreme_values"]))
         self.assertTrue(any("restitution=0" in item for item in real["extreme_values"]))
+
+
+
+# ★ 票 55 ★ 库内的「退化形状 + 夹取」样机 ------------------------------------------------------------
+#
+# 为什么需要这一族（票 51 的后果）：原来「越界阻尼被夹取、**逐根点名**、合法高档不误报」这一档的载体是
+# 第三方模型（ADR-0005 不进仓库）⇒ 随整条依赖一起清掉了；完整人物模型上实测 **0 根**越界阻尼
+# （见 ExtremeValueTest）。现在把这一档重新立在**库内字节**上：degenerate-clamp.pmx 自己带两根越界
+# （角阻尼 2.0 / 线阻尼 1.5）与一根合法高档（0.9999 / 0.99，反向对照）。
+#
+# 判据的分工（一处只判一件事）：
+#   * 这份 PMX 的**结构**（哪个刚体的哪个字段是多少）由 tests/test_55_fixture_shape.py 从字节独立钉住；
+#   * 这里是**引擎行为**：真的夹取了、逐根点名、合法高档不误报、夹取的行为后果真的发生了。
+DEGENERATE_MODEL = os.path.join(FIXTURES, "degenerate-clamp.pmx")
+
+
+class DegenerateClampFixtureTest(PhysicsCase):
+    """验收：库内的退化/夹取样机上真的夹取（逐根点名 + 合法高档不误报 + 行为后果）。"""
+
+    #: 这份样机上**恰好**该被夹取的两根（名字由 test_55_fixture_shape 从字节钉住）。
+    CLAMPED = {"角減衰", "線減衰"}
+    CLAMPED_ANGULAR = "角減衰"
+    CLAMPED_LINEAR = "線減衰"
+    LEGAL_HIGH = "合法高"
+    ZERO_FRICTION = "摩擦零"
+    HUGE_MASS = "巨質量"
+    PLATE = "薄板"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.data = probe_json("degenerate-clamp", "--model", DEGENERATE_MODEL, "--frames", "60")
+
+    def clamped_names(self, data):
+        return {body["name"] for body in data["rigid_bodies"] if body["damping_clamped"]}
+
+    def assert_clamped_exactly_these_two(self, data):
+        """**判据本体**（反证直接喂一份被改过的副本进来验它有没有牙）。"""
+        self.assertEqual(self.CLAMPED, self.clamped_names(data),
+                         "被夹取的刚体不是**恰好**这两根：多一根 = 误报，少一根 = 没判到")
+
+    def test_exactly_the_two_out_of_range_bodies_are_clamped(self):
+        data = self.data
+        self.assert_clamped_exactly_these_two(data)
+        angular = body_of(data, self.CLAMPED_ANGULAR)
+        self.assertEqual(2.0, angular["angular_damping_file"], angular)
+        self.assertEqual(1.0, angular["angular_damping_effective"], angular)
+        linear = body_of(data, self.CLAMPED_LINEAR)
+        self.assertEqual(1.5, linear["linear_damping_file"], linear)
+        self.assertEqual(1.0, linear["linear_damping_effective"], linear)
+
+    def test_the_warnings_name_each_clamped_body_and_state_the_consequence(self):
+        warnings = self.data["warnings"]
+        clipped = [w for w in warnings if "out of range and Bullet 2.76 clamps it" in w]
+        self.assertEqual(2, len(clipped), warnings)
+        for name in sorted(self.CLAMPED):
+            hits = [w for w in clipped if "'" + name + "'" in w]
+            self.assertEqual(1, len(hits), "没有**点名**%s 的夹取告警：%r" % (name, clipped))
+            self.assertIn("Consequence:", hits[0])
+            self.assertIn("btRigidBody.cpp:149-153", hits[0])
+        angular = [w for w in clipped if "'" + self.CLAMPED_ANGULAR + "'" in w][0]
+        self.assertIn("angular damping 2", angular)
+        self.assertIn("forced to zero on every step", angular)
+        self.assertIn("cannot keep spinning", angular)
+        linear = [w for w in clipped if "'" + self.CLAMPED_LINEAR + "'" in w][0]
+        self.assertIn("linear damping 1.5", linear)
+        self.assertIn("cannot fall, slide or coast", linear)
+
+    def test_the_legal_high_band_is_not_reported_as_clamped(self):
+        """反向对照：同一个代码路径、同一份场景，值只要在 [0,1] 里就**不许**报夹取。"""
+        data = self.data
+        control = body_of(data, self.LEGAL_HIGH)
+        self.assertFalse(control["damping_clamped"], control)
+        self.assertEqual(control["linear_damping_effective"], control["linear_damping_file"])
+        self.assertEqual(control["angular_damping_effective"], control["angular_damping_file"])
+        self.assertAlmostEqual(control["linear_damping_file"], 0.9999, places=4)
+        self.assertAlmostEqual(control["angular_damping_file"], 0.99, places=4)
+        self.assertEqual([], [w for w in data["warnings"] if "'" + self.LEGAL_HIGH + "'" in w],
+                         data["warnings"])
+
+    def test_the_linear_clamp_freezes_the_body_in_mid_air(self):
+        """夹取**真的发生了**的行为后果：线阻尼夹到 1.0 ⇒ 每步线速度清零 ⇒ 它悬在空中一点不掉。"""
+        data = self.data
+        index = body_of(data, self.CLAMPED_LINEAR)["index"]
+        ys = [position(frame, index)[1] for frame in data["frames"]]
+        self.assertLess(max(ys) - min(ys), 1e-9, "被夹的刚体居然动了：y 范围 %r" % (max(ys) - min(ys),))
+        self.assertLess(max(speed(frame, index) for frame in data["frames"]), 1e-9)
+        # 对照：同一份场景里「合法高档」那根照常下落 ⇒ 上面那条不是因为场景本身没重力。
+        legal = body_of(data, self.LEGAL_HIGH)["index"]
+        self.assertLess(position(data["frames"][-1], legal)[1], 0.9)
+        self.all_finite(data)
+
+    def test_the_degenerate_box_is_reported_as_zero_thickness(self):
+        warnings = self.data["warnings"]
+        hits = [w for w in warnings if "'" + self.PLATE + "'" in w and "zero thickness" in w]
+        self.assertEqual(1, len(hits), warnings)
+        self.assertIn("built as-is", hits[0])
+
+    def test_the_extreme_values_pass_through_unchanged_and_are_named(self):
+        data = self.data
+        zero = body_of(data, self.ZERO_FRICTION)
+        self.assertEqual(0.0, zero["friction_file"])
+        self.assertEqual(0.0, zero["friction_effective"])
+        self.assertEqual(0.0, zero["restitution_file"])
+        self.assertEqual(0.0, zero["restitution_effective"])
+        self.assertEqual(2, len(zero["extreme"]), zero["extreme"])
+        for item in zero["extreme"]:
+            self.assertIn("passed through unchanged", item)
+        huge = body_of(data, self.HUGE_MASS)
+        self.assertGreater(huge["mass"], 1e29)
+        self.assertEqual(huge["friction_effective"], huge["friction_file"])
+        self.assertEqual(huge["restitution_effective"], huge["restitution_file"])
+        self.assertFalse(huge["damping_clamped"], huge)
+        joined = "\n".join(data["extreme_values"])
+        self.assertIn("friction=0", joined)
+        self.assertIn("restitution=0", joined)
+        self.assertIn("linear_damping=0.9999", joined)
+        self.assertIn("angular_damping=0.99", joined)
+
+    def test_reverse_proof_damping_back_to_legal_the_judgement_goes_red(self):
+        """★ 反证 ★：把 角減衰 的角阻尼从 2.0 改回**合法**的 1.0（副本上一个 float）⇒ 判据必须红。
+
+        这条同时证明上面那条判据不是「总会绿」：它比的是**恰好这两根**，少一根就红。
+        仓库字节一个都不动（副本在临时目录里，用完就删）。
+        """
+        with open(DEGENERATE_MODEL, "rb") as handle:
+            original = handle.read()
+        with tempfile.TemporaryDirectory() as tmp:
+            mutated_bytes = fb.patched_body_floats(
+                original, [(self.CLAMPED_ANGULAR, "rotation_damping", 1.0)])
+            self.assertNotEqual(mutated_bytes, original, "副本没被改动 —— 这条反证什么都没测")
+            mutated = os.path.join(tmp, "degenerate-clamp-legal.pmx")
+            with open(mutated, "wb") as handle:
+                handle.write(mutated_bytes)
+            data = probe_json("degenerate-clamp-legal", "--model", mutated, "--frames", "60")
+            observed = self.clamped_names(data)
+            print("[t05] 反证（角減衰 的角阻尼 2.0 -> 1.0）后的夹取集合 = %r（原样是 %r）"
+                  % (sorted(observed), sorted(self.CLAMPED)))
+            self.assertEqual({self.CLAMPED_LINEAR}, observed, "改回合法后居然还夹着别的刚体")
+            with self.assertRaises(AssertionError):
+                self.assert_clamped_exactly_these_two(data)
 
 
 if __name__ == "__main__":

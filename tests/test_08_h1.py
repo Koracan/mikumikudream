@@ -25,6 +25,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -441,6 +442,7 @@ class H1ModeTest(unittest.TestCase):
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import fixture_bytes as fb  # noqa: E402  —— 票 55 的独立字节读出器（改副本上的一个 float 用）
 
 # ★ 票 51 ★ 这一节原来叫 H1RealMotionModeTest：真资产（第三方模型 + 第三方动作）上判「stability 红 / replay 绿」，
 # 并判**退化形状（零厚度盒）**与最长持续穿透对。那两份都是第三方资产（ADR-0005 不可入库）⇒ 按用户
@@ -449,6 +451,121 @@ if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
 #   * ★ **零厚度退化形状 + 持续穿透**那一条今天**没有了** ★ —— 完整人物模型的零厚度盒实测 = 0，
 #     替代物是新造「带零厚度盒刚体 + 一条持续穿透对」的样机（t47 §5(ii)-③），那是后续单独的票。
 
+
+
+
+
+# ★ 票 55 ★ 库内的「退化形状 + 持续穿透」样机 --------------------------------------------------------
+#
+# 为什么需要这一节（票 51 的登记）：原来「零厚度退化形状 + 持续穿透对」这一档的载体是第三方模型 +
+# 第三方动作（ADR-0005 不可入库）⇒ 整条清掉了。现在它立在**库内字节**上：degenerate-clamp.pmx 有
+# 一根**零厚度盒**（z 半宽恰好 0，静态）与一个按构造长期穿透它的球（静态，几何穿透深度 0.09 >
+# 默认容差 0.05）⇒ H1 的 A2 记账必须点名这两者，且「穿透不持续」这条判据对它们**不适用**。
+DEGENERATE_MODEL = os.path.join(FIXTURES, "degenerate-clamp.pmx")
+DEGENERATE_MOTION = os.path.join(FIXTURES, "degenerate-clamp.vmd")
+DEGENERATE_PLATE = "薄板"
+DEGENERATE_SPHERE = "貫通球"
+# 产物目录**不能**放在 TMP（build/test-tmp/t08-h1）下：H1FromProductsTest.setUpClass 会把整个 TMP 删掉重建。
+DEGENERATE_TMP = os.path.join(ROOT, "build", "test-tmp", "t55-degenerate")
+
+
+def bake_sample(out_dir, model, motion, end=END):
+    """按与本文件其它用例**同一组参数**烘一份产物（模型/动作可换），返回 (manifest, baked vmd)。"""
+    os.makedirs(out_dir, exist_ok=True)
+    argv = [MMDM, "bake", "--model", model, "--output-dir", out_dir, "--profile", "stable",
+            "--substeps", "2", "--start", str(START), "--end", str(end)]
+    if motion:
+        argv += ["--motion", motion]
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=600, cwd=ROOT)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    stem = os.path.splitext(os.path.basename(model))[0]
+    return os.path.join(out_dir, "manifest.json"), os.path.join(out_dir, stem + "_baked.vmd")
+
+
+class H1DegenerateClampSampleTest(unittest.TestCase):
+    """验收：库内的退化形状样机上，H1 必须**点名**零厚度盒与最长持续穿透对。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.dir = os.path.join(DEGENERATE_TMP, "sample")
+        cls.manifest, cls.vmd = bake_sample(cls.dir, DEGENERATE_MODEL, DEGENERATE_MOTION)
+        _, cls.report = report(cls.manifest)
+
+    def assert_the_longest_run_is_the_degenerate_pair(self, document):
+        """**判据本体**（反证直接喂一份「盒不再退化」的副本产出的报告进来验它有没有牙）。"""
+        h1 = document["h1"]
+        pairs = h1["penetration_pairs"]
+        self.assertTrue(pairs, "这份样机上一条穿透都没数到：H1 的记账没跑到")
+        longest = max(pairs, key=lambda pair: pair["max_run"])
+        runs = [pair["max_run"] for pair in pairs]
+        self.assertEqual({DEGENERATE_PLATE, DEGENERATE_SPHERE}, {longest["a"], longest["b"]},
+                         "最长持续穿透对不是「零厚度盒 <-> 球」：%r" % (longest,))
+        self.assertGreaterEqual(longest["max_run"], 20, longest)
+        self.assertIs(longest["degenerate"], True,
+                      "最长的那一对没有被标成退化形状：%r" % (longest,))
+        self.assertTrue(any("zero thickness" in reason for reason in longest["degenerate_reasons"]),
+                        longest)
+        # 并列会让「被点名的那一对」不再良定义（票 18 的教训）⇒ 并列必须红。
+        self.assertEqual(1, runs.count(longest["max_run"]),
+                         "最长穿透帧数并列：被点名的那一对不是良定义的 %r" % (runs,))
+        # 判据口径没有被放宽：全口径 = 这一对；非退化口径**另算**（这一对全记在退化名下）。
+        self.assertEqual(longest["max_run"], h1["stats"]["max_persistent_penetration_frames"])
+        self.assertLessEqual(h1["stats"]["max_persistent_penetration_frames_non_degenerate"],
+                             longest["max_run"])
+
+    def test_the_zero_thickness_box_is_named_as_a_degenerate_shape(self):
+        h1 = self.report["h1"]
+        self.assertEqual(1, h1["stats"]["degenerate_body_count"], h1["degenerate_shapes"])
+        shapes = h1["degenerate_shapes"]
+        self.assertEqual([(DEGENERATE_PLATE, "box")], [(s["body"], s["shape"]) for s in shapes], shapes)
+        self.assertIn("zero thickness", shapes[0]["reason"])
+
+    def test_the_longest_persistent_pair_is_named_and_is_the_degenerate_one(self):
+        self.assert_the_longest_run_is_the_degenerate_pair(self.report)
+
+    def test_the_persistence_criterion_really_bites_on_this_sample(self):
+        """这条判据在这份样机上**真的会红**（否则「覆盖已恢复」是一句空话）。"""
+        h1 = self.report["h1"]
+        criteria = {c["id"]: c for c in h1["criteria"]}
+        self.assertEqual("FAIL", criteria["penetration_not_persistent"]["verdict"],
+                         criteria["penetration_not_persistent"])
+        self.assertGreater(criteria["penetration_not_persistent"]["observed"], 10)
+        self.assertEqual("FAIL", h1["verdict"])
+        # 非退化口径与全口径**分开记账**：这一对的帧全记在退化名下 ⇒ 非退化口径是 0。
+        self.assertEqual(0, h1["stats"]["max_persistent_penetration_frames_non_degenerate"], h1["stats"])
+
+    def test_the_text_report_names_it_too(self):
+        proc = run_mmdm("report", "--artifacts", self.manifest)
+        self.assertEqual(proc.returncode, 1, proc.stdout)   # H1 FAIL
+        self.assertIn("degenerate collision shapes", proc.stdout)
+        self.assertIn(DEGENERATE_PLATE, proc.stdout)
+        self.assertIn("H1 penetration run: " + DEGENERATE_PLATE + " <-> " + DEGENERATE_SPHERE,
+                      proc.stdout)
+
+    def test_reverse_proof_non_degenerate_box_the_judgement_goes_red(self):
+        """★ 反证 ★：把 薄板 的 z 半宽从**恰好 0** 改成 0.05（副本上 4 个字节）⇒ 判据必须红。
+
+        改的只是那一根盒刚体的一个 float：样机不再是「零厚度退化形状」，于是「最长的那一对是退化形状」
+        这句话必须**当场失效**（而不是继续绿）。仓库字节一个都不动。
+        """
+        with open(DEGENERATE_MODEL, "rb") as handle:
+            original = handle.read()
+        with tempfile.TemporaryDirectory() as tmp:
+            mutated_bytes = fb.patched_body_floats(original, [(DEGENERATE_PLATE, "size[2]", 0.05)])
+            self.assertNotEqual(mutated_bytes, original, "副本没被改动 —— 这条反证什么都没测")
+            mutated = os.path.join(tmp, "degenerate-clamp-not-degenerate.pmx")
+            with open(mutated, "wb") as handle:
+                handle.write(mutated_bytes)
+            manifest, _vmd = bake_sample(os.path.join(DEGENERATE_TMP, "not-degenerate"), mutated,
+                                         DEGENERATE_MOTION)
+            _proc, document = report(manifest)
+            print("[t08] 反证（薄板 的 z 半宽 0.0 -> 0.05）后的 degenerate_shapes = %r"
+                  % (document["h1"]["degenerate_shapes"],))
+            self.assertEqual([], document["h1"]["degenerate_shapes"],
+                             "盒改厚了却还是被标成退化形状")
+            with self.assertRaises(AssertionError):
+                self.assert_the_longest_run_is_the_degenerate_pair(document)
 
 
 if __name__ == "__main__":
