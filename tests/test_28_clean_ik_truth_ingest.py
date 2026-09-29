@@ -65,9 +65,15 @@ CLEAN_IK = {
     },
 }
 
-# 骨骼级普查（票 28 之后）：6 份、共 1242 样本（870 + 2 × 186）。
-BONE_SAMPLES_AFTER_T28 = 6
-BONE_SAMPLE_ROWS_AFTER_T28 = 1242
+# 骨骼级普查（★ 票 48 更新：**旧名/旧值 = BONE_SAMPLES_AFTER_T28 = 6 份 / BONE_SAMPLE_ROWS_AFTER_T28 = 1242 行**
+#   —— 那是"票 28 之后"的读数（870 + 2 × 186）★）。新值 = 7 份 / 1397 行：票 48 把
+#   .dsh/ground/collect/append-translate/out 入库成 assets/oracle/append-translate/
+#   （155 样本 = 5 骨 × 31 帧，**骨骼级**）⇒ collected_samples 从 6 条变 7 条、1242 + 155 = 1397。
+#   ★ 没有放宽：下面两条仍然断言**恰好相等**（少记一条 / 多记一条 / 改一个数都要红）★。
+#   票 48 的 sdef-skin 是**顶点级**采集 ⇒ 按既有 7 次顶点采集的同一口径记进 collected_vertex_samples、
+#   不进 collected_samples（见 test_19 与 test_48）。
+BONE_SAMPLES_AFTER_T48 = 7
+BONE_SAMPLE_ROWS_AFTER_T48 = 1397
 # 这两份的样例形状（独立解析 jsonl 得到，与 provenance / status.json 互相钉）。
 FRAMES = "0..30"
 BONES_DECLARED = [0, 1, 2, 3, 4, 5]
@@ -195,8 +201,8 @@ class CleanIkTruthCensusTest(unittest.TestCase):
         print("[CENSUS] 骨骼级 %d 份、共 %d 样本；顶点级 %d 次；实际记账目录 %d 个"
               % (len(bone), sum(entry["samples"] for entry in bone),
                  len(status["collected_vertex_samples"]), len(oc.iter_provenance_files(ORACLE))))
-        self.assertEqual(len(bone), BONE_SAMPLES_AFTER_T28, "骨骼级份数变了：先说清为什么，再改这条")
-        self.assertEqual(sum(entry["samples"] for entry in bone), BONE_SAMPLE_ROWS_AFTER_T28)
+        self.assertEqual(len(bone), BONE_SAMPLES_AFTER_T48, "骨骼级份数变了：先说清为什么，再改这条")
+        self.assertEqual(sum(entry["samples"] for entry in bone), BONE_SAMPLE_ROWS_AFTER_T48)
         for run in CLEAN_IK:
             self.assertIn(run, {entry["sample"] for entry in bone}, "票 28 的 %s 没进 status.json" % run)
 

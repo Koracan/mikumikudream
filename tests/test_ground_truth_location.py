@@ -25,9 +25,15 @@
 
 ## 3. 本机有真值现场 ⇒ 本套件要用的每一份真值文件都必须真的在
 
-「本机有现场」的标记是 `<repo>/.dsh` 目录存在（那是本机工作区，不是版本库内容）。
+★ 2026-09-29（票 48）**改的标记** ★：「本机有现场」的标记是**真值现场本身**（`<p>/.dsh/ground` 目录）
+存在，或 `$MMDM_GROUND_DIR` 被**显式给出**；旧标记是「祖先链上有一个 `.dsh` 目录」—— 那判的是
+"本机是开发机"，不是"本机有真值"：清场时最自然的状态是"删 `.dsh/ground` 但留 `.dsh/`"
+（miku / Qt / vendor 还在），而旧标记在那时**仍然成立** ⇒ 这条用例会在**没有真值现场**的机器上报
+「本机有 `.dsh` 却解析不到真值现场」= 一条**假红**。
 标记成立时：解析必须命中，且 REQUIRED_TRUTH_FILES 里每一份文件都必须存在 —— 少一个就是**红**，
-不是那条用例自己 skip（那正是本票要堵的坑）。
+不是那条用例自己 skip（那正是本票要堵的坑）。★ 两条会失败的路径都在 `RequiredTruthFilesTest` 里 ★：
+「`.dsh/` 在而 `.dsh/ground` 不在 ⇒ 标记必须**消失**（= 干净克隆那一档）」与
+「`$MMDM_GROUND_DIR=<空目录>` ⇒ 仍然**红**（那是"环境坏了"档，不许降级成 skip）」。
 
 外加一条**静态守卫**：tests/ 下不许再"自己拼真值路径"（唯一实现只允许在 tests/ground_truth.py 里）。
 """
@@ -61,21 +67,43 @@ REQUIRED_TRUTH_FILES = (
                                                                 #   test_04c_camera（右端点曲线 + 相机段往返）
     ("collect2", "ikon-nocam", "ikon-nocam.vmd"),               # test_fixture_channel_discipline
     ("collect2", "ikoff-nocam", "ikoff-nocam.vmd"),             # test_fixture_channel_discipline
-    ("collect", "append-translate", "out", "oracle.jsonl"),     # test_c3_append_translate
-    ("collect", "sdef-skin", "out", "oracle.vertices.jsonl"),   # test_14
+    # ★ 票 48 从这份登记表里删掉的两条（**不是漏登记**）★
+    #   ("collect","append-translate","out","oracle.jsonl") 与 ("collect","sdef-skin","out","oracle.vertices.jsonl")：
+    #   这两份采集**已经入库**成 assets/oracle/{append-translate,sdef-skin}/，而 test_c3 / test_14 改读库内字节
+    #   ⇒ 它们不再是「本机有现场却少了文件」的入口（现场被清掉也不该因此红）。**不许**因为"现场还在"加回来。
 )
 
-def site_marker():
-    """「本机存在真值现场」的标记：祖先链上有一个 `.dsh` 目录（本机工作区，不是版本库内容）。
+# 真值现场的**位置**（标记自己重复这三段字面量；理由见 site_marker 的 docstring）。
+SITE_MARKER_RELPARTS = (".dsh", "ground")
 
+
+def site_marker(anchor=gt.REPO_ROOT):
+    """「本机存在真值现场」的标记：**真值现场本身**在不在（或 `$MMDM_GROUND_DIR` 是否显式给出）。
+
+    ★ 2026-09-29（票 48）改的 ★：旧标记是"祖先链上有一个 `.dsh` 目录"（返回那个 `.dsh` 的路径）。
+    那判的是「本机是开发机」，不是「本机有真值」—— 清场时最自然的状态是**删 `.dsh/ground` 而留下
+    `.dsh/`**（miku / Qt / vendor 还在），旧标记在那时仍然成立 ⇒ 这条用例会在**没有真值现场**的机器上
+    报"本机有 `.dsh` 却解析不到真值现场"= 一条**假红**。现在按用途判：
+
+      * `$MMDM_GROUND_DIR` **显式给出** ⇒ 直接返回它，**不论它在不在**：显式指定却不在是"环境坏了"
+        （`ground_truth.require` 抛 `GroundTruthBroken` ⇒ 红），**不许**在这里降级成 skip；
+      * 否则从 anchor 起按祖先链看一眼 `<p>/.dsh/ground` **真的在不在**；不在 ⇒ `None`（= 干净克隆那一档，
+        调用方 skip）。
+
+    返回 `(标签, 路径)` 或 `None`。
     ★ 这里**故意不调用** ground_truth.site()：标记必须独立于被测的解析逻辑。否则解析一被改坏，
-    标记也跟着消失 ⇒ 守卫自己也静默 skip ⇒ 又成了「看起来绿」。
+    标记也跟着消失 ⇒ 守卫自己也静默 skip ⇒ 又成了「看起来绿」。所以这里只重复**位置**
+    （`SITE_MARKER_RELPARTS` 这三段字面量），存在性判断自己做 —— 于是"现场在而解析坏了"照旧会红
+    （`require` 抛 `GroundTruthUnavailable` 时，调用方把它报成问题）。
     """
-    directory = gt.REPO_ROOT
+    override = os.environ.get(gt.GROUND_DIR_ENV)
+    if override:
+        return ("$%s（显式指定）" % gt.GROUND_DIR_ENV, os.path.abspath(override))
+    directory = os.path.abspath(anchor)
     for _ in range(gt.ANCESTOR_LOOKUPS + 1):
-        candidate = os.path.join(directory, ".dsh")
+        candidate = os.path.join(directory, *SITE_MARKER_RELPARTS)
         if os.path.isdir(candidate):
-            return candidate
+            return ("祖先 %s 下的 .dsh/ground" % directory, candidate)
         parent = os.path.dirname(directory)
         if parent == directory:
             break
@@ -193,18 +221,43 @@ class RequiredTruthFilesTest(unittest.TestCase):
     def test_every_required_truth_file_exists_when_the_site_marker_is_present(self):
         marker = site_marker()
         if marker is None:
-            self.skipTest("祖先链上没有 .dsh 目录 ⇒ 真值现场整体不在本机（干净克隆）。%s"
-                          % gt.site(gt.REPO_ROOT).describe())
+            self.skipTest("真值现场**本身**不在本机（祖先链上没有 .dsh/ground，也没有 $%s）⇒ 干净克隆 / "
+                          "已清场。%s" % (gt.GROUND_DIR_ENV, gt.site(gt.REPO_ROOT).describe()))
         problems = []
         for relative in REQUIRED_TRUTH_FILES:
             try:
                 gt.require(*relative)
             except gt.GroundTruthUnavailable as exc:
-                problems.append("本机有 %s 却解析不到真值现场：%s" % (marker, exc))
+                problems.append("本机有真值现场（%s）却解析不到：%s" % (marker[1], exc))
             except gt.GroundTruthBroken as exc:
                 problems.append(str(exc))
-        self.assertEqual(problems, [], "本机有真值现场，但这些真值文件不在（补齐它们，或删掉用例里"
-                                       "对它的依赖）：\n  " + "\n  ".join(problems))
+        self.assertEqual(problems, [], "本机有真值现场（%s），但这些真值文件不在（补齐它们，或删掉用例里"
+                                       "对它的依赖）：\n  " % marker[1] + "\n  ".join(problems))
+
+    def test_the_marker_is_the_site_itself_not_the_dot_dsh_directory(self):
+        """★ 反证（这正是票 48 要修的那个坑）★：`.dsh/` **在**而 `.dsh/ground` **不在** ⇒ 标记必须**消失**。
+
+        旧标记（祖先链上有 `.dsh`）在这里返回真值 ⇒ 清场后的机器（`.dsh/` 还在，miku/Qt/vendor 还在）
+        会报一条**假红**"本机有 .dsh 却解析不到真值现场"。新标记判的是**现场本身**。
+        另一半：`$MMDM_GROUND_DIR` 显式给出时标记**照样成立**（红由 require 判 —— 不许降级成 skip）。
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            only_dsh = os.path.join(tmp, ".dsh")
+            os.makedirs(only_dsh)
+            with env(gt.GROUND_DIR_ENV, None):
+                self.assertIsNone(site_marker(anchor=tmp),
+                                  "`.dsh/` 在而 `.dsh/ground` 不在 ⇒ 标记必须消失（= 干净克隆那一档）")
+                os.makedirs(os.path.join(only_dsh, "ground"))
+                marker = site_marker(anchor=tmp)
+                self.assertIsNotNone(marker, "`.dsh/ground` 一在，标记就必须回来")
+                self.assertEqual(os.path.normcase(marker[1]),
+                                 os.path.normcase(os.path.join(only_dsh, "ground")))
+            with env(gt.GROUND_DIR_ENV, os.path.join(tmp, "no-such-site")):
+                explicit = site_marker(anchor=tmp)
+                self.assertIsNotNone(explicit, "$MMDM_GROUND_DIR 显式给出 ⇒ 标记成立（红由 require 判）")
+                self.assertIn(gt.GROUND_DIR_ENV, explicit[0])
+                with self.assertRaises(gt.GroundTruthBroken):
+                    gt.require("tok.vmd", anchor=tmp)
 
 
 def _is_dirname_call(node):

@@ -4,10 +4,12 @@
 
 ### 真值从哪来
 
-真值是**真实 MMD**（v9.32 x64 + MMDBridge 1.2.4）采出来的，在仓库外（ADR-0005）：
-.dsh/ground/collect/sdef-skin/out/oracle.vertices.jsonl
+真值是**真实 MMD**（v9.32 x64 + MMDBridge 1.2.4）采出来的。★ 票 48 起它**就在仓库里** ★：
+assets/oracle/sdef-skin/oracle.vertices.jsonl
 （sha256 7f5247a7c21f0d5fb4f9d49cf2a13972e6571ab09713543bc152b7b6344065aa；
-真值自带的骨骼流 oracle.jsonl sha256 67468c2e7c76d617b01ba5b05d434d0e7ceb614aa8927306e1405fb913f54fe0）。
+真值自带的骨骼流 oracle.jsonl sha256 67468c2e7c76d617b01ba5b05d434d0e7ceb614aa8927306e1405fb913f54fe0；
+采集现场（仓库外 .dsh/ground/collect/sdef-skin/out/）与入库副本**逐字节相同** —— 本次入库是**零改动**，
+见 assets/oracle/README.md 的「票 48」一节）。
 样机自己在仓库里：assets/fixtures/sdef-skin.pmx（sha256 2e2feea9…）、sdef-skin.vmd（d8dcf289…）。
 
 下面 TRUTH_ABS_DELTA 就是那份文件里逐帧读出来的 dist(v[f][21], v[f][22])：
@@ -51,7 +53,6 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "sdef-skin.pmx")
@@ -59,10 +60,11 @@ MOTION = os.path.join(FIXTURES, "sdef-skin.vmd")
 
 MODEL_SHA256 = "2e2feea9dbc4379468b4baf84f85f761d65af99098731486b9cb63d81a4bd09e"
 MOTION_SHA256 = "d8dcf289db147ac409010bdb942b1fee119efc1898e6b92c48499df28a4fb35e"
-# 真值文件（仓库外）。原来是相对 cwd 的 `.dsh/ground/...`：本测试树的根下没有 .dsh/，
-# 所以那条路径**从来没被读过**（sha256 只是纸面记账）。现在改成走唯一的定位实现 + 真读真核 sha256
-# （见 test_sdef_correction_matches_mmd_truth_anchors）。
-TRUTH_SOURCE_REL = ("collect", "sdef-skin", "out", "oracle.vertices.jsonl")
+# 真值文件（★ 票 48 起在**仓库里**：assets/oracle/sdef-skin/oracle.vertices.jsonl ★）。
+# 历史：先是相对 cwd 的 `.dsh/ground/...`（那条路径**从来没被读过**，sha256 只是纸面记账），
+# 再改成走 ground_truth 的唯一定位实现；★ 入库之后那条依赖没有了 ⇒ 本文件**不再 import ground_truth**：
+# 这份字节连同它的 sha256 一起随仓库走（换机器也跑得起来，0 skip）。
+TRUTH_SOURCE = os.path.join(ROOT, "assets", "oracle", "sdef-skin", "oracle.vertices.jsonl")
 TRUTH_SOURCE_SHA256 = "7f5247a7c21f0d5fb4f9d49cf2a13972e6571ab09713543bc152b7b6344065aa"
 
 # 真值 |v21 - v22|，真值**顶点帧** 0..40（= 姿态帧 -1）；来源见模块 docstring。
@@ -312,8 +314,10 @@ class SdefRealSphericalDeformTest(unittest.TestCase):
 
         顶点流比骨骼流晚 1 帧（模块 docstring / 票 14 Comment 2）⇒ 我们第 f 帧 ↔ 真值第 f+1 帧。
         """
-        # 先证「这份真值是**关于这份字节**的」：现场在而文件不在 ⇒ 红（不再是一条从不执行的记账）。
-        truth_path = gt.require(*TRUTH_SOURCE_REL)
+        # 先证「这份真值是**关于这份字节**的」：入库的字节被 sha256 钉住（改一个字节 / 文件不在 ⇒ 红，
+        # 不再是"从不执行的记账"，也不再依赖仓库外的真值现场）。
+        truth_path = TRUTH_SOURCE
+        self.assertTrue(os.path.isfile(truth_path), "库内真值不在：%s" % truth_path)
         self.assertEqual(hashlib.sha256(read_bytes(truth_path)).hexdigest(), TRUTH_SOURCE_SHA256,
                          "真值文件被改动过：%s ⇒ 本文件的真值锚点（TRUTH_ABS_DELTA）不再适用" % truth_path)
         self.assertEqual(len(self.our_vertices), 41, "必须覆盖帧 0..40")

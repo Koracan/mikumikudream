@@ -41,6 +41,21 @@
 
 * **自造样机派生的真值 ⇒ 可入库**（票 28 就是样张：`.dsh/ground/collect2/{ikon,ikoff}-nocam/out/` ⇒ `assets/oracle/{ikon-nocam,ikoff-nocam}/`，普查 4→6，**并且从此换机器不再需要 `.dsh/`**）；
 * **第三方模型派生的真值 ⇒ 依 ADR-0005 只能留在仓库外**（`.dsh/ground/{hutao,tok.vmd}`、miku 的采集）⇒ **永远不能变成依赖** ⇒ 它们的唯一出路是"**摘要化后删**"（数字 + sha256 + 复现命令写进 ADR/票面）。
+* **★ 票 48 的两份先例（同一条路第二次走）★**：`.dsh/ground/collect/{sdef-skin,append-translate}/out/**`（**模型与动作都在库内**）
+  ⇒ `assets/oracle/{sdef-skin,append-translate}/`，普查 6→**7** 骨骼级 / 7→**8** 顶点级；★ **入库改动为零** ★
+  （两份 provenance 的 `model`/`motion` 路径本来就指 `assets/fixtures/` 的 basename、sha256 本来就命中 ⇒
+  **没有** `ingest` 块 —— 对照票 28 的"只改一处"）。消费方 `tests/test_14_sdef_real_spherical_deform.py` /
+  `tests/test_c3_append_translate.py` **已改为读库内** ⇒ 这两个 (c) 目录**可以删**了（t47 报告 §5(ii)-①②）。
+* **★ 票 48：我们自己在 MMD 里手工产出的文件 ⇒ 可入库（ADR-0005 第 11 行的裁决）★**：
+  `.dsh/ground/collect2/cam-authored{, -2}.vmd`（**我们自己**在 MMD 9.32 里手工导出的相机动作，416 B / 233 B；
+  **0 骨 / 0 形态 / 0 IK** ⇒ 没有任何第三方内容）⇒ `assets/mmd-authored/`（该目录的 README 记
+  作者 / 日期 / 工具与版本 / sha256，`tests/test_48_ingest_witnesses.py` 用**我们自己的读取器**逐段核 + 反证）。
+  ★ 入库**不等于**消费完成：原始消费者（`test_04c` / `test_24` / `test_34` / `test_23` / `test_36` /
+  `test_32` / `test_17`）**仍然**走 `ground_truth.require("collect2", "cam-authored.vmd")` ⇒ 现场那两份
+  **暂时还不能删**（删了它们会因"现场在而文件缺"变红）；把它们的读取路径改到 `assets/mmd-authored/`
+  是**下一步**（t47 §5-⑤ 的"落地后能删"）。★ **不能**放进 `assets/fixtures/`：那是**生成物**目录，
+  `tests/test_02_fixtures.py::test_committed_assets_match_the_current_code` 断言**整树相等 + 非冻结文件逐字节相等**
+  （而且 `manifest.json` / `README.md` 也是生成器写的）⇒ 手工文件进去会立刻红，而"为放一份见证去放宽判据"是本末倒置。
 
 ## 2. 当前库存（点名）
 
@@ -49,6 +64,8 @@
   * **判产品所需**：`.dsh/tda/miku.pmx`（**唯一**；`tests/ground_truth.py` 已把它实现成"**红 + 打印 bowlroll 链接与目标路径**"，`ground_truth.py:346-347` —— 符合 §0.1）；
   * **工具链 / 参照源**：`.dsh/qt/6.11.2/msvc2022_64`（`$MMDM_QT_ROOT`）、`.dsh/vendor/{nanoem,bullet,alembic,imath,saba,saba-harness}`（取回命令、上游地址与 pin 见 §4 的表）；
 * **(c)** `.dsh/ground/{collect,collect2,collect3,oracle,hutao,tok.vmd,**old-fixtures**}`。
+  > ★ 票 48 状态点名 ★：`collect/{sdef-skin,append-translate}/out/**` 已被**消费**（⇒ `assets/oracle/`，消费者改读库内）
+  > ⇒ 可删；`collect2/cam-authored{, -2}.vmd` 已入库到 `assets/mmd-authored/` 但**消费者还没改路径** ⇒ 暂不可删。
 
 ## 3. 三份 theta 采集的归属（2026-09-29）
 
