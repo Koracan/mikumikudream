@@ -504,8 +504,8 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
 // ---- ★ 票 17：恢复核心（ADR-0012 —— 撤销 = 把编辑数据按记录原样恢复）★ --------------------------
 //
 // 它**不**复算逆变换：写的就是载荷里那些字节。为什么（票 17 设计轮的实测原文在
-// build/t17exp/SUMMARY.md 的 E1/E2）：逆算子给不出**槽位**（センター@10：源里扁平 366 ->
-// 走 motion_set_key 恢复后 3，首差 byte 395；操作中心@0：0 -> 2027）与**容器**（撤销一次"插键"
+// build/t17exp/SUMMARY.md 的 E1/E2）：逆算子给不出**槽位**（センター@10 与 操作中心@0 两处都露出来：
+// 源里的扁平记录数、恢复出来的条数、首差偏移与帧号都对不上 —— 这些读数按政策移除）与**容器**（撤销一次"插键"
 // 只删键的话，建出来的空轨留在 bone_tracks 里 ⇒ 会话编辑状态摘要回不来）。
 EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore& restore) {
     EditOutcome out;

@@ -16,6 +16,9 @@
 
 ★ 注入用的值全是**当场编的**（不带任何被移除见证的真实测量）—— 这个模块自己也守 56b 的纪律 ★
 """
+import contextlib
+import importlib.util
+import io
 import os
 import re
 import shutil
@@ -241,6 +244,126 @@ class TheWitnessContextSurfaceIsJudgedTest(unittest.TestCase):
         self.assertEqual(0, rc, "我们自己资产的 pin（旁边没有第三方词）被误判成红了：\n" + out)
         self.assertNotIn("[RED] E", out)
 
+
+# ★ 票 56d：判据 E 的作用面从 `tests/**` + `.scratch/**` 扩到 `src/**`，而且 src 那一面配了一张**类别**登记表
+# （`tools/check_purged_summaries.py` 的 DECLARED_WITNESS_CATEGORIES）。下面四条都在**临时 git 仓库**里做，
+# 注入的值全是当场编的（不带任何被移除见证的真实测量）。★
+SURFACE_SRC = "src/fixtures/fixture_specs.cpp"                 # 拷自 src/：本来就有「历史触发点」注释
+SURFACE_SRC_PLAIN = "src/eval/math.h"                          # 拷自 src/：干净，旁边没有任何第三方/见证词
+SURFACE_SRC_CATEGORY = "src/export/export_abc_operator.cpp"    # 拷自 src/：登记表那条**类别**豁免的对象
+CATEGORY_ID_UNDER_TEST = "writer-sample-limits"                # 抽掉这条 ⇒ 自检必须红（登记表是承重的）
+CATEGORY_ANCHOR = "kSampleWarnVertices"                        # 那条豁免钉的那一行（行号现场算，不写死）
+
+
+class TheWitnessContextSurfaceCoversSrcTest(unittest.TestCase):
+    """⑥⑦⑧ 反证：E 管 `src/**`，**不许假红**，而且那张类别登记表是**承重**的。
+
+    四条路都是**会失败**的：
+      (i)   往 `src/**` 一条**已有的**「历史触发点」注释**旁**塞"N 字节"与一条长摘要 ⇒ E 必须红并点名 文件:行；
+      (ii)  往 `src/**` 里塞一条**我们自己**的常数（旁边没有任何第三方/见证词）⇒ 必须**绿**；
+      (ii-b) 格式常数那一档的**小体量**字节数挂在见证语境旁 ⇒ 照样**绿**（形状豁免那一档没被搬掉）；
+      (iii) 把 E 登记表里那条**类别**抽掉 ⇒ 它豁免的那一行立刻红并点名 文件:行（登记表不是摆设）。
+    注入的值全是当场编的（不带任何被移除见证的真实测量）。
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = os.path.join(self._tmp.name, "copy")
+        for rel in (SURFACE_SRC, SURFACE_SRC_PLAIN, SURFACE_SRC_CATEGORY):
+            dst = os.path.join(self.root, rel.replace("/", os.sep))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copyfile(os.path.join(ROOT, rel.replace("/", os.sep)), dst)
+        self._git("init", "-q")
+        self._git("add", "-A")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _git(self, *args):
+        proc = subprocess.run(["git", "-C", self.root] + list(args),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(0, proc.returncode,
+                         "git %s 失败：%s" % (" ".join(args), proc.stdout.decode("utf-8", "replace")))
+        return proc.stdout.decode("utf-8", "replace")
+
+    def _path(self, rel):
+        return os.path.join(self.root, rel.replace("/", os.sep))
+
+    def _insert_after_marker(self, rel, new_lines):
+        """把注入的几行插在**已有的**那条标准历史标注**正下方**（于是落在锚的邻域内）。"""
+        path = self._path(rel)
+        lines = read(path).splitlines()
+        index = next(i for i, text in enumerate(lines)
+                     if "历史触发点" in text and text.lstrip().startswith("//"))
+        for offset, text in enumerate(new_lines, 1):
+            lines.insert(index + offset, text)
+        write(path, chr(10).join(lines) + chr(10))
+        return [index + 1 + offset for offset in range(1, len(new_lines) + 1)]
+
+    def test_a_forged_value_beside_a_historical_marker_in_src_is_red_and_names_the_line(self):
+        """(i) `src/**` 的「历史触发点」注释旁塞 N 字节 + 长摘要 ⇒ 红并点名 文件:行。"""
+        numbers = self._insert_after_marker(
+            SURFACE_SRC,
+            ["// （反证用）该类资源的体量 %d 字节" % FORGED_BYTES,
+             "// （反证用）该类资源的摘要 %s" % FORGED])
+        rc, out = run_guard(self.root)
+        self.assertNotEqual(0, rc, "src/ 的「历史触发点」旁塞了字节数与长摘要却没红：\n" + out)
+        self.assertIn("[RED] E 见证语境里的测量", out)
+        for number in numbers:
+            self.assertIn("%s:%d:" % (SURFACE_SRC, number),
+                          "红的话必须点名那一行（%s:%d）：\n%s" % (SURFACE_SRC, number, out))
+
+    def test_our_own_constant_in_src_without_third_party_words_stays_green(self):
+        """(ii) ★ 不许假红 ★：我们自己的常数（旁边没有任何第三方/见证词）⇒ 必须绿。"""
+        self._append_to(self._path(SURFACE_SRC_PLAIN),
+                        "// （反证用）我们自己的常数：顶点步长 %d 字节、姿态的摘要 %s（这一行谈的只是我们自己的量）"
+                        % (FORGED_BYTES, FORGED))
+        rc, out = run_guard(self.root)
+        self.assertEqual(0, rc, "src/ 里我们自己的常数被误判成红了：\n" + out)
+        self.assertNotIn("[RED] E", out)
+
+    def test_a_format_constant_byte_count_beside_a_marker_stays_green(self):
+        """(ii-b) 格式常数那一档的小体量字节数挂在见证语境旁也照样绿 —— E 在 src/ 上不是一律红。"""
+        self._insert_after_marker(
+            SURFACE_SRC,
+            ["// （反证用）本读侧的字段宽度 %d 字节（格式常数，不是对任何资源的测量）" % 64])
+        rc, out = run_guard(self.root)
+        self.assertEqual(0, rc, "见证语境旁的格式常数（小体量字节数）被误报成红了：\n" + out)
+        self.assertNotIn("[RED] E", out)
+
+    def test_dropping_the_witness_category_makes_the_guard_red_and_name_the_line(self):
+        """(iii) 登记表**承重**：抽掉 E 的那条类别 ⇒ 它豁免的那一行立刻红并点名 文件:行。"""
+        spec = importlib.util.spec_from_file_location("purged_guard_under_test", GUARD)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.ROOT = os.path.abspath(self.root)
+        identifiers = [entry.get("id") for entry in module.DECLARED_WITNESS_CATEGORIES]
+        self.assertIn(CATEGORY_ID_UNDER_TEST, identifiers,
+                      "E 的登记表里没有那条类别，自证不成立：%r" % identifiers)
+        number = next(i for i, text in enumerate(read(self._path(SURFACE_SRC_CATEGORY)).splitlines(), 1)
+                      if CATEGORY_ANCHOR in text)
+        code, out = self._run_module(module)
+        self.assertEqual(0, code, "干净副本就应该绿（前提不成立）：\n" + out)
+        module.DECLARED_WITNESS_CATEGORIES[:] = [entry for entry in module.DECLARED_WITNESS_CATEGORIES
+                                                if entry.get("id") != CATEGORY_ID_UNDER_TEST]
+        code, out = self._run_module(module)
+        self.assertNotEqual(0, code, "抽掉那条类别之后必须红：\n" + out)
+        self.assertIn("[RED] E 见证语境里的测量", out)
+        self.assertIn("%s:%d:" % (SURFACE_SRC_CATEGORY, number),
+                      "抽掉那条类别之后必须点名它豁免的那一行（%s:%d）：\n%s"
+                      % (SURFACE_SRC_CATEGORY, number, out))
+
+    def _run_module(self, module):
+        """在进程内跑一次判据本体（把它的 stdout 收进字符串里）—— 返回 (rc, 输出)。"""
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = module.main([])
+        self.assertIn("[SUMMARY]", buffer.getvalue())
+        return code, buffer.getvalue()
+
+    def _append_to(self, path, line):
+        write(path, read(path) + line + chr(10))
+        return path
 
 
 if __name__ == "__main__":

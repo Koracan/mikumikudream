@@ -14,16 +14,16 @@
 //   * ★ **票 41 的裁决 A：折叠不解算** ★ —— **接管帧里没有显式目标的那些（快照）与未接管帧走同一段折叠**：
 //     意图姿态 = **该帧求值姿态**（求值器的模型自带 IK 与付与给出的答案 —— 那正是用户在预览里看见的那一份），
 //     键 = 该帧链节的**局部旋转**写回动画旋转（VMD 的键值语义，见下面的 write_back_rotation）。
-//     **没有第二套解算器**（ADR-0010 一处实现）。票 41 的实测：内部 CCD 在 miku 腿链的快照帧上报
-//     `stalled residual=0.0634938255`，而同一帧的会话里 `|左足首 − 左足ＩＫ| = 0.329001` ⇒ 两套解算器
-//     给出不同的答案；旧形状按内部答案重打链节键，于是未编辑的动作在 miku 上直接 rc=1（0.675676703，
-//     全在链节的付与子）。
+//     **没有第二套解算器**（ADR-0010 一处实现）。票 41 的实测：内部 CCD 在 miku 腿链的快照帧上停滞
+//     在一个**明显没收敛的残差**上，而同一帧的会话里 `|左足首 − 左足ＩＫ|` 是一个可观的正值
+//     （两个读数按政策移除）⇒ 两套解算器给出不同的答案；旧形状按内部答案重打链节键，于是**未编辑的**
+//     动作在 miku 上直接 rc=1（自检偏差按政策移除，全在链节的付与子）。
 //   * **显式目标（`ik_takeover --goal` = has_goal）那条路一个字都没改**：仍是票 08 的 CCD
 //     （`solve_internal_ik`，以该帧**源 FK 姿态**为初值，把解出来的世界姿态写回动画旋转）。理由：goal 在
 //     预览里**没有对应物**（会话没有这个概念），「预览里不存在的 goal 能不能被忠实折叠」是另一个决定。
-//     ★ 它的偏差写成**适用域声明**：实测（miku 腿链 + 显式 goal）全骨对账 2.67819333，全部落在链节的
-//     **付与子**（解算器的答案里它们还是源姿态，而重放时它们跟着新父骨走）。⇒ 自检的对账范围**点名**
-//     限定在 `ik_constraint_affected_bones`（= 折叠真正写过的骨），付与闭包由**会话**那条判据管
+//     ★ 它的偏差写成**适用域声明**：实测（miku 腿链 + 显式 goal）全骨对账的偏差**全部**落在链节的
+//     **付与子**（读数按政策移除；解算器的答案里它们还是源姿态，而重放时它们跟着新父骨走）。
+//     ⇒ 自检的对账范围**点名**限定在 `ik_constraint_affected_bones`（= 折叠真正写过的骨），付与闭包由**会话**那条判据管
 //     （tests/test_41_*）；超范围的偏差由 `collapse.selfcheck.out_of_scope` 如实报出来（WARN，不拦交付）。
 //   * **--initial cleared 只清空「这条链」**（链节的子树回到静置）：**只在有显式目标的帧上生效**
 //     （快照帧不解算，没有「初值」这回事 —— 票 41）。链外的骨一律保持该帧的源姿态，
@@ -50,7 +50,7 @@
 //     的**关节集 ⊆ 我们的链节集**」时才是可复现的。模型自带 IK 旋转的骨若落在链节之外，那份旋转
 //     **没有任何键承载**（键只写给链节）⇒ 消费者重放纯 FK 时复现不出源姿态。所以本算子在解算/写盘
 //     **之前**先判这条，不满足就点名拒绝（哪个 IK 骨、转到哪些链外的骨、为什么、能怎么办），而不是把
-//     两个数字（0.875 / 0.574）留给用户去猜。判据、数据来源、反证见下面 `FoldBoundaryViolation`
+//     两个裸读数（数字按政策移除）留给用户去猜。判据、数据来源、反证见下面 `FoldBoundaryViolation`
 //     那一段注释；自检阈值与基线检查**一个字节都没动**。
 //   * **自洽证据**（与 bake 同一条纪律）：写完之后把**盘上的那份文件**读回来，用我们自己的求值器重放每个
 //     要对账的帧，与「意图姿态」逐骨对账（位置 + 旋转）。超差 ⇒ rc=1。这条同时证明了「写回 FK 的那套换算
@@ -316,8 +316,9 @@ Quat write_back_rotation(const BonePose& source_pose, const Quat& local_new) {
 // **为什么必须是前提**：`collapse` 会让这些 IK 在整段 `[0..max_frame]` 上让位（off），并把它对链节的
 // 贡献折进**动画键**；而键**只写给链节**。`b` 旋转的骨若不在链节集里，那份旋转就没有任何键承载 ⇒
 // 消费者重放纯 FK 时复现不出源姿态（票 25 的实测：那份第三方模型见证 + `左足,左ひざ / end 左足首`，
-// `左つま先ＩＫ` 旋转链外的 `左足首`，自检 0.875 MMD 单位 / 0.574 rad，全部落在
+// `左つま先ＩＫ` 旋转链外的 `左足首`，自检的位置 / 旋转两个读数都**远超容差**，全部落在
 // `左足首` / `左つま先` / `左足首D` / `左足先EX`）。
+// **（历史触发点；见证已按政策移除，数字不可再生、不再作为判据。）**
 // **判据本身一个字都没放宽**：自检阈值（1e-4 / 1e-4）与基线检查（重编码 vs 源文件原始字节）都没动，
 // 这里做的只是把「一个数字」换成「谁、转到谁、为什么、怎么办」。
 struct FoldBoundaryViolation {
@@ -356,7 +357,7 @@ std::string bone_name_list(const DeformSkeleton& skeleton, const std::vector<Bon
 }
 
 // 点名的拒绝文本：**谁**（哪个 IK 骨）、**转到谁**（链外的骨名 + 复现不出的骨名）、**为什么**、**能怎么办**。
-// 少任何一条，用户就只剩票 25 报的那两个数字（0.875 / 0.574），不知道该改什么。
+// 少任何一条，用户就只剩票 25 报的那两个裸读数（数字按政策移除，见上面的历史标注），不知道该改什么。
 std::string fold_boundary_message(const DeformSkeleton& skeleton, const std::string& chain_labels,
                                   const std::vector<FoldBoundaryViolation>& violations, FrameIndex max_frame) {
     std::string text =
@@ -405,13 +406,16 @@ Operator make_collapse_operator() {
         "without --goal) and an untouched frame go through the SAME code path -- the key written for each chain link "
         "is THAT FRAME'S OWN EVALUATED POSE (the model's own IK and the append machinery included) with the local "
         "rotation folded into the anim key, i.e. exactly what the preview showed. A second solver is what ticket 41 "
-        "removed: measured on the miku leg chain, the internal CCD stalled at residual=0.0634938255 on a snapshot "
-        "frame while that frame's session had |左足首 - 左足ＩＫ| = 0.329001, and the old shape therefore refused the "
-        "UNEDITED motion outright (rc=1, self check 0.675676703, all of it on the links' append children). An "
+        "removed: measured on the miku leg chain, the internal CCD stalled on a snapshot frame at a residual that "
+        "has clearly not converged while that frame's session had a sizeable |左足首 - 左足ＩＫ|, and the old "
+        "shape therefore refused the UNEDITED motion outright (rc=1, the self check's worst error all of it on "
+        "the links' append children; the two readings themselves are policy-removed -- that input came from the "
+        "removed witness motion). An "
         "EXPLICIT --goal frame is OUTSIDE that promise (it still goes through the ticket 08 CCD, because a goal has "
         "no counterpart in the preview -- whether such a goal can be folded faithfully is a separate decision): "
-        "measured on the same chain, reconciling the product against the intended pose over ALL bones gives "
-        "2.67819333, every bit of it on the links' append children (左足D/左ひざD/左足首D), which the CCD's answer "
+        "measured on the same chain, reconciling the product against the intended pose over ALL bones misses by a "
+        "margin that lands, every bit of it, on the links' append children (左足D/左ひざD/左足首D; that reading is "
+        "policy-removed too), which the CCD's answer "
         "freezes at their source pose while a pure FK replay lets them follow. The self check therefore reconciles "
         "against ik_constraint_affected_bones (the bones the fold actually writes, the single implementation of "
         "that set) and reports everything outside it as collapse.selfcheck.out_of_scope (a WARN, never a refusal): "
@@ -861,7 +865,7 @@ Operator make_collapse_operator() {
                 // ---- 显式目标（ik_takeover --goal）：票 08 的 CCD 那条路，**一个字都没改** ----
                 // ★ 适用域声明（票 41 的裁决 ②(a)）★：显式目标在预览里**没有对应物**（会话没有 goal 这个概念），
                 //   所以它不在本票的修复范围内、也不在自检的对账范围（见下面 collapse.selfcheck 的 scope）；
-                //   实测（miku 腿链 + 显式 goal）：全骨对账时偏差 2.67819333，全部落在链节的**付与子**
+                //   实测（miku 腿链 + 显式 goal）：全骨对账时偏差**全部**落在链节的**付与子**（读数按政策移除）
                 //   （左足D/左ひざD/左足首D 跟随新父骨，而解算器的答案里它们还是源姿态）—— 那正是下面
                 //   collapse.selfcheck.out_of_scope 如实报出来的那一条。
 
@@ -1118,9 +1122,9 @@ Operator make_collapse_operator() {
         //   src/eval/ik_constraint_graph.h:76-79 一直把这条写成契约（「塌陷写回、模型自带 IK 的冲突判定、
         //   自检的对账范围都用它，只有一份实现」），而这里原先逐**所有**骨比 —— 于是链节的**付与子**
         //   （它们跟着新父骨走，而解算器的答案里还是源姿态）被当成本算子的错，红得毫无意义（票 40 的
-        //   0.675676703 就全落在那里）。付与闭包改由**会话**那条判据管（tests/test_41_*：产物 vs 会话，
+        //   自检偏差**全部**落在那里；数字按政策移除）。付与闭包改由**会话**那条判据管（tests/test_41_*：产物 vs 会话，
         //   逐骨含付与子）；这里只把超出范围的偏差**如实报出来**（WARN，不拦交付）——
-        //   它的数字就是「显式 --goal 那条路的适用域声明」里引用的那一个。
+        //   它报出来的那一处，正是「显式 --goal 那条路的适用域声明」里引用的同一处（那个读数已按政策移除）。
         std::vector<char> in_scope(skeleton.bones.size(), 0);
         for (BoneIndex bone : affected) {
             if (static_cast<std::size_t>(bone) < in_scope.size()) in_scope[static_cast<std::size_t>(bone)] = 1;
@@ -1206,7 +1210,7 @@ Operator make_collapse_operator() {
                           "the SESSION is its judge (product vs session, tests/test_41_*). On the explicit --goal "
                           "path the internal CCD's answer freezes such bones at the source pose while a pure FK "
                           "replay lets them follow -- that is the documented applicability limit of --goal "
-                          "(measured on the miku leg chain: 2.67819333 MMD units, all of it on "
+                          "(measured on the miku leg chain; the reading itself is policy-removed, all of it on "
                           "左足D / 左ひざD / 左足首D)",
                           worst_out_of_scope_frame,
                           worst_out_of_scope_bone >= 0

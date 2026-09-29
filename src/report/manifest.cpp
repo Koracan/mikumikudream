@@ -17,7 +17,7 @@ namespace {
 
 using json::Value;
 
-constexpr std::size_t kHashChunk = 1u << 20;   // 1 MiB：VMD 13.7 MB / ABC 更大，绝不整读进内存
+constexpr std::size_t kHashChunk = 1u << 20;   // 1 MiB：真实 VMD 与 ABC 都可能远大于它（体量按政策移除），绝不整读进内存
 
 void set_err(std::string* err, const std::string& message) {
     if (err != nullptr) *err = message;
