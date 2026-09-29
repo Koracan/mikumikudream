@@ -178,3 +178,32 @@ RefusalLeavesNoProductTest 两条（拒绝不留产物、同名输出可替换�
 每帧的数字埋掉 —— 信息一条不少：首帧号、次数、细节都在）。`src/core/flag_scope.h` 里**没有** `--initial`
 条目（票 06 的表覆盖的是 dump_bones / camera_dump / bake / report / physics 的参数），所以说明只有一处：
 collapse 的参数表（已按上面的语义改写）。
+
+---
+
+## ★ tech lead 裁决 A（票 41，2026-09-29）引起的更新：`:824-826` 那三行钉换了形状 ★
+
+**改的是哪一条**：`tests/test_08b_fk_to_ik_snapshot.py::DirtyMarkIsLoadBearingTest::test_taking_over_a_single_frame_is_the_green_control`
+（本文件第 812 行那个用例）。旧形态钉的是**机制**：「快照接管必须产生一条 `collapse.solve:` 且 `residual < 1e-5`」。
+
+**为什么必须换**：票 41 的裁决 A（`issues/41-fold-must-agree-with-the-evaluator-ik.md`）把**接管帧（快照）与未接管帧的折叠合成一段**：
+意图姿态 = **该帧求值姿态**，**一次解算都不发生**（ADR-0011 的补记：「折叠不许跑第二套解算器」）。
+⇒ 「快照接管会解算」这条**机制**被有意拿掉了，旧钉与新语义矛盾 —— 不是回归。
+
+**新形态**（同一处，`:824-830`）：`solve_lines(proc.stdout) == []` + `collapse.takeover:` 那一行里 `solves=0`。
+**这条用例真正判的东西一个字没变**：脏标记是承重的 —— 接管过一帧 ⇒ 链节两轨被**稠密**重写（`frames == 0..30`，
+上面两条键层面断言继续钉住）⇒ 产物不是逐字节复制（对照：一帧都没接管时逐字节相同）。
+
+**新形态有牙（反证①）**：把 `src/eval/collapse_operator.cpp` 那把分支改回 `if (entry == nullptr)`（= 快照帧另跑 CCD），
+重建之后本用例**红**（原始输出 `build/tmp/t41/cp1_08b.{out,err}`，那一支 `impl/t41-fold-no-solve`）：
+
+```
+FAIL: test_taking_over_a_single_frame_is_the_green_control
+  File ".../tests/test_08b_fk_to_ik_snapshot.py", line 829
+    self.assertEqual(solve_lines(proc.stdout), [],
+AssertionError: Lists differ: [{'frame': 12, 'constraint': 'cli', 'outcome': 'converged',
+  'residual': 0.0, 'iterations': 1, 'moved': False, 'zero_displacement': True}] != []
+```
+
+（注：本票这条用例用的图 `--end ankle` **没有** `goal_bone`，所以旧形状下它恰好落在这份样机那条「快照 = 不动」的语义上：
+`residual=0.0 moved=false`；miku 上同一件事是 `stalled 0.0634938255` 而会话另有答案 —— 那正是票 41 的缺陷来源。）

@@ -821,9 +821,17 @@ class DirtyMarkIsLoadBearingTest(unittest.TestCase):
               % tool_diff(proc.stdout))
         self.assertEqual(frames, list(range(0, 31)), "票 10 的稠密折叠：链节骨整段都有键")
         self.assertEqual(tool_diff(proc.stdout)["frames"], list(range(0, 31)))
-        self.assertEqual([entry["frame"] for entry in solve_lines(proc.stdout)], [12])
-        # 快照语义：目标就在末端当前位置 ⇒ 解出来的动画旋转与源姿态一致（自检的误差量级即可判定）
-        self.assertLess(solve_lines(proc.stdout)[0]["residual"], 1e-5)
+        # ★ 票 41 的裁决 A（tech lead，2026-09-29）改了形状：**快照帧不再解算** ★
+        # 旧形态钉的是「快照接管必须产生一条 collapse.solve: 且 residual < 1e-5」—— 那正是被裁决 A 有意拿掉的
+        # 那一刻（折叠的意图姿态 = 该帧**求值姿态**，接管帧与未接管帧走同一段折叠；见 ADR-0011 的补记）。
+        # 这条用例真正判的东西没有变、继续由上面两条键层面断言钉住：**脏标记承重** ——
+        # 接管过一帧 ⇒ 链节两轨被稠密重写（frames == 0..30）⇒ 产物不是逐字节复制（对照：一帧都没接管的绿控）。
+        self.assertEqual(solve_lines(proc.stdout), [],
+                         "快照帧（没有 --goal）不该跑解算器：%s" % solve_lines(proc.stdout)[:2])
+        takeover_lines = [line for line in proc.stdout.splitlines() if "collapse.takeover:" in line]
+        self.assertTrue(takeover_lines, "没有 collapse.takeover 行：%s" % proc.stdout[-800:])
+        self.assertIn("solves=0", takeover_lines[0],
+                      "快照接管的运行里 solves 不是 0：%s" % takeover_lines[0])
         # ★ 姿势层面：一次「不移动任何东西」的接管 ⇒ 逐帧姿势都不变（这是 above all-frames 那条绿控的反面）★
         source_world = dump_world_matrices(LEG_MODEL, LEG_MOTION, "one-frame-src", 0, 30)
         output_world = dump_world_matrices(LEG_MODEL, output, "one-frame-out", 0, 30)
