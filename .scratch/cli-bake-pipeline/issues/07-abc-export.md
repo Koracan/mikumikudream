@@ -275,7 +275,7 @@ mmdm export_abc --model <pmx> --output <abc>
 3. **确定性**：`tools/check_determinism.py --workdir … --no-ignore-json-fields -- mmdm export_abc --model 那份第三方模型见证
    --motion 那份第三方烘焙见证 --start 0 --end 9 --profile stable --substeps 2 --output x.abc --manifest x.manifest.json
    --expected-file x.json` → `[OK] deterministic: 3 file(s) identical (0 exempted field note(s))`，rc=0：
-   `x.abc 7b30fa5eca277082…`、`x.json 10702ccd4fa133de…`、`x.manifest.json c220c613b4c2bfeb…`（两个独立目录、逐文件逐位）。
+    三份产物（`x.abc` / `x.json` / `x.manifest.json`）的摘要值都按政策移除（两个独立目录、逐文件逐位）。
    （顺带：这里的 `x.abc` 与验收用例第 5 行那次**是同一串 sha256** —— 同一条命令在不同目录里也逐位相同。）
 
 4. **全量测试**：`Ran 212 tests` / `OK` / `[OK] 212 个用例全部通过`（集成基线 199 + `tests/test_07_export_abc.py` 12 + `test_04_eval` 新增 1）。

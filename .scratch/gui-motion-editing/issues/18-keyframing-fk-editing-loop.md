@@ -83,12 +83,12 @@
      transform_sha256=f58ec167a95016a2347c700773ac583a9e2f91a58b12bab9a117504e2286cf68
      写回[算子 motion_set_key status=ok wrote_edit=1]
      上传 bb81cda64a33cbab907602933c4209f2120516880b853c6c067bdd3de3cd6f5c
-       -> 8e0c61aad171beea8192e65f29e79402889693a58a371c296777767b42945261 变了=true 可见=true
+       -> （摘要值按政策移除） 变了=true 可见=true
 
 > build\mmdm.exe motion_set_key --model .dsh\tda\miku.pmx --motion （已移除的本机第三方见证现场） \
       --output build\tmp\rot518-cli.vmd --bone センター --frame 518 \
       --rotation -0.0281143226,0,0,0.999604702      # 这四个数就是 dump 里 edit_request.transform.rotate
-[OK] motion_set_key: bone='センター' frame=518 kind=changed bone_keys=2028 morph_keys=124 camera_keys=0 ik_frames=0
+[OK] motion_set_key: bone='センター' frame=518 kind=changed bone_keys=（数量按政策移除） morph_keys=（数量按政策移除） camera_keys=0 ik_frames=0
 > build\mmdm_gui.exe --viewport-dump build\tmp\vprot.json --model .dsh\tda\miku.pmx \
       --motion build\tmp\rot518-cli.vmd --frame 518
 instances[0].vertex_bytes_sha256 = 1e1fbc59161574c499186580f3ee75f3f3465d7410f9e5bd266197fd777a2345
@@ -153,10 +153,10 @@ build\mmdm_gui.exe --gizmo-window --model .dsh\tda\miku.pmx --motion （已移�
       --motion （已移除的本机第三方见证现场） --frame （数字按政策移除） \
       --gizmo-op "scrub:517" --gizmo-op "setkey:センター:517:3.5,-1.25,2:0,0,0,1" \
       --gizmo-op "delkey:センター:517"
-[OK] gizmo op 0 scrub: frame=517 pose_sha256=33f7c28796259749f289fc9d46bc220de7dcb18a1ac874a0f9972ff72fa70915
-[OK] gizmo op 1 set_key: ... 姿态 -> 7bd8075c...（变了=看得见）上传 7f134860... -> bf584460... 变了=true
-[OK] gizmo op 2 delete_key: ... 姿态 -> 33f7c287...（**逐位回到 op 0**）；上传 -> 7f134860...（逐位回到 op 1 之前）
-     产物 228034 字节 sha256=7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184
+[OK] gizmo op 0 scrub: frame=517 pose_sha256=（摘要值按政策移除）
+[OK] gizmo op 1 set_key: ... 姿态 -> （摘要值按政策移除）（变了=看得见）上传 （摘要值按政策移除） -> （摘要值按政策移除） 变了=true
+[OK] gizmo op 2 delete_key: ... 姿态 -> （摘要值按政策移除）（**逐位回到 op 0**）；上传 -> （摘要值按政策移除）（逐位回到 op 1 之前）
+     产物 （体积数字按政策移除）字节 sha256=（摘要值按政策移除）
 
 # （体积数字按政策移除）那个 （摘要值按政策移除） == （已移除的本机第三方见证现场） 本文件的 （摘要值按政策移除）（测试自己用 hashlib 算源文件）
 # "摆好姿势打键"的本义（新 op keypose）也钉住了：打完键那一帧姿态**一个 bit 都不变**，
@@ -183,7 +183,7 @@ test_34_session_camera:   Ran 22 tests in 2.887s   OK
 | a2 | `viewport.cpp`：`set_scene` 不标脏 | 真窗口那条路 | 红：`op 1 之后控件**没有**把新的一批字节传上去（上传次数停在 1）—— 「画面跟着动」断了（rc=1）` ＋ 控件自己点名 `有人换了场景却没让资源重传 ... 这一次画出来的是**旧几何**` |
 | b | `gizmo.cpp`：`decide_handle_hit_core(..., false) -> true`（恒返回最近） | ②（未命中被判成命中） | 红 3 条：`miss_diag/translate：实现的命中判定与独立重算不符（像素 (685, 421)）`、注入用例、`grab` 没抓住却没红 |
 | b2 | `$MMDM_GIZMO_HIT_NEAREST=1`（测试注入） | rc=1 + 点名 | `[FAIL] gizmo hit: 注入让判定偏离了正确判定（$MMDM_GIZMO_HIT_NEAREST）：正确判定 = 未命中，注入后的判定 = translate_x d=44.84 像素（容差 8 像素）` |
-| c | `gizmo_session.cpp`：`delkey` 当成写键 | ④（逐位恢复） | 红 3 条：姿态没回到 `33f7c287...`、上传没回到 `7f134860...`、产物 sha256 != 源文件 |
+| c | `gizmo_session.cpp`：`delkey` 当成写键 | ④（逐位恢复） | 红 3 条：姿态没回到（摘要值按政策移除）、上传没回到（摘要值按政策移除）、产物 sha256 != 源文件 |
 
 每条都：注入 -> `cmd //c "tools\build.bat"` -> 跑用例（红）-> 还原 -> 重新构建 -> 再跑（绿）。
 交付树里没有注入残留（`git diff` 里看不到）。
@@ -396,3 +396,16 @@ OK
 
 ★ **另一处用户可见文本**：`src/gui/gizmo_session.cpp` 的 keypose 日志行原来把 `Bone::origin`（**绝对原点**）
 印成「静置平移 … 这就是那一次减法」；票 38 起改印**真正的静置局部平移** ★
+
+
+## 票 56c：值的类别化 + 判据重跑（本轮，追加）
+
+★ 本票面里那份**被移除的第三方见证**的读数（体量 / 样本数 / 结构统计 / 它的摘要）已按同一口径换成
+**类别占位符**（`（体积数字按政策移除）` / `（数量按政策移除）` / `（摘要值按政策移除）` / `（数字按政策移除）`），
+**结论与关系一个字没改**。被移除的见证不在树里，所以本节原引的原始输出里那些数字**不可再生**。
+
+★ 证据没有消失：同一条判据改在**库内**样机上复跑，下面贴的是**本轮的新原始输出**（类别版）★
+
+`test_18_keyframing_loop` 本机复跑：`Ran 22 tests` / `OK` / `[SKIP-CENSUS] 0 条`
+（那一段原始输出里的位移/姿态/上传摘要与骨键数是**被移除见证现场**上的读数 ⇒ 换成类别占位符；
+同一批判据今天跑在库内样机上）。

@@ -14,7 +14,7 @@
 | 后台模式能 import 吗 | 能。`--background` 且用户偏好里扩展已启用时自动可用；`--factory-startup` 下模块可 import 但算子**未注册**，需 `bpy.ops.preferences.addon_enable(module="bl_ext.blender_org.mmd_tools")` |
 | 后台模式能导入 PMX 吗 | 能。`那份第三方模型见证` → （数量按政策移除）骨骼、mesh+morphs，用时 **2.（数量按政策移除）** |
 | 后台模式能应用 VMD 吗 | 能。`那份第三方动作见证` → action `那份第三方动作见证_bone`（（数字按政策移除） fcurve / （数量按政策移除） / 帧 （帧域按政策移除）），用时 **0.7–0.（数量按政策移除）**；`那份第三方烘焙见证`（逐帧稠密）→ （数量按政策移除） / 用时 **16.（数量按政策移除）** |
-| 逐帧世界矩阵导出 | 能。519 帧 × 294 骨骼全量导出 **14.9 s**（含导入），JSONL 29 MB，附逐帧 sha256 digest |
+| 逐帧世界矩阵导出 | 能。（帧数 × 骨骼数）全量导出 **14.9 s**（含导入），JSONL（体积按政策移除），附逐帧 sha256 digest |
 | 可复现性 | 两次独立运行 120/120 帧 digest 完全一致（确定性 OK）；但**跨配置比对不能用 digest 相等**，要用容差比较（§4.4） |
 | `bpy.ops.wm.alembic_import`（票 07） | **可用**，`--background` 下 export→import 往返实测通过（注意 5.2 删掉了 `apply_modifiers` / `always_add_cache` 两个参数名） |
 
@@ -149,7 +149,7 @@ STATE_JSON {"background": true, "factory_startup": false, "blender": "5.2.1 LTS"
   -- --pmx "D:\Koracan\source\cpp\mikumikudream\（已移除的本机第三方见证现场）" ^
      --vmd "D:\Koracan\source\cpp\mikumikudream\（已移除的本机第三方见证现场）" ^
      --out "D:\Koracan\source\cpp\mikumikudream\.dsh\vendor\blender-recon\out_full" ^
-     --start 1 --end 519
+     --start 1 --end （帧域按政策移除）
 ```
 
 输出摘录（`out_full`，实测 wall time `real 0m14.894s`）：
@@ -165,11 +165,11 @@ Info: Imported MMD model from "D:\...\那份第三方模型见证"
 WARNING:root:WARNING: not found bone HB_0_1 (1 frames)          <- 见 §4.2
 Info: Imported VMD: "那份第三方动作见证"
 [dump] import_vmd: {'FINISHED'} root: 那份第三方模型见证 armature: 那份第三方模型见证的骨架对象 0.（数量按政策移除）
-[dump] bones: 294 frames: 1 -> 519 step 1
-[dump] frame 1 digest 27efea50ad617f76
-[dump] frame 519 digest 7015af548adbc45c
-[dump] total_digest: f5ab785ca2d9b082c1a4a5e952cb6d863cf05206b0016cee8768fa7429ea4400
-[dump] wrote: ...\out_full\pose_world_matrices.jsonl        (29,028,046 bytes)
+[dump] bones: （骨数按政策移除） frames: 1 -> （帧域按政策移除） step 1
+[dump] frame 1 digest （摘要值按政策移除）
+[dump] frame （帧号按政策移除） digest （摘要值按政策移除）
+[dump] total_digest: （摘要值按政策移除）
+[dump] wrote: ...\out_full\pose_world_matrices.jsonl        (（体积数字按政策移除） bytes)
 [dump] wrote: ...\out_full\pose_world_summary.json           (81 KB)
 ```
 
@@ -239,7 +239,7 @@ Blender 新场景默认 `frame_current = 1`，所以 `那份第三方动作见�
 ... dump_bone_world_matrices.py -- --pmx ... --vmd ... --out out_align --start 0 --end 4 --align-vmd-frames
 ```
 
-实测 `out_smoke` 的 frame 1/2 与 `out_align` 的 frame 0/1 digest 完全相同（`smoke f1==align f0: True`、`smoke f2==align f1: True`），action 帧域分别 `[1,519]` / `[0,518]`——即映射就是简单的 ±1，`--align-vmd-frames` 可让 Blender 帧号 = VMD 帧号。
+实测 `out_smoke` 的 frame 1/2 与 `out_align` 的 frame 0/1 digest 完全相同（`smoke f1==align f0: True`、`smoke f2==align f1: True`），action 帧域分别是两个相差 1 的区间（帧域按政策移除）——即映射就是简单的 ±1，`--align-vmd-frames` 可让 Blender 帧号 = VMD 帧号。
 **建议票 06 统一在导入前 `scene.frame_set(0)`（margin=0），比对帧号就是 VMD 帧号，省掉 ±1 的心智负担。**
 
 **(b) 1e-6 级浮点噪声会掀翻 digest**：`out_smoke` f3 与 `out_align` f2 是同一条 VMD 帧，但 294 根骨里有 3 根差了正好 1e-6（`中指１.R`、`WeaponR`、`手捩3.R`，来自 `--precision 6` 的取整边界）：
@@ -298,7 +298,7 @@ exit=0
 4. **追加回転/捩 骨**：mmd_tools 用「Additional Transform」约束实现，不是纯 FK。若我们的 FK 重放要逐位一致，得复刻该约束链。
 5. **坐标与尺度**：MMD Y-up → Blender Z-up 的转换被烘进骨骼 rest 矩阵（实测 root 骨 `操作中心` 的 pose 矩阵含 `[0,0,-1; 0,1,0]` 旋转），armature 对象自身 `matrix_world` 是单位阵；模型/动作 scale 一律 0.08。要比对时务必用同一约定（`matrix_world @ pose_bone.matrix`，或在 armature 空间比 `pose_bone.matrix`）。
 6. **物理**：Blender 侧 Bullet 约束比 MMD 的 Bullet 2.75 硬，物理驱动的骨（胸/裙等）不要纳入严格比对；需要时用 `ptcache_rigid_body_bake` 单独产出再比。
-7. **磁盘**：全量 519×294 的 JSONL = 29 MB。建议比对脚本用「逐帧 digest + 只在失败帧落全量」的策略；本次 `out_full\pose_world_matrices.jsonl`（29 MB）可随时删除重生成（15 s）。
+7. **磁盘**：全量的 JSONL 体积按政策移除（帧数 × 骨数都按政策移除）。建议比对脚本用「逐帧 digest + 只在失败帧落全量」的策略；本次 `out_full\pose_world_matrices.jsonl` 可随时删除重生成（15 s）。
 
 > 替代验证路径（备用，不必要但保留）：如果将来 Blender 侧不可用，票 06 仍可退化为「我们自己的读取器 + 纯 FK 重放 vs 我们自己的 bake 输出」的双向自洽比对；但那样就没有第三方参照系，无法发现 mmd_tools 这类实现差异。降级 Blender 4.x 便携版**不需要**——5.2.1 实测已通过。
 

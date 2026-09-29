@@ -29,10 +29,25 @@
          （★ 判"它在讲谁"，不判数字本身 ★）⇒ 也要有类别登记，否则红。
       ★ 登记表只放**类别**与**主题词**（正则），不放数值 ★：写进值就等于把"最后一份测量"留在判据里。
 
-★ 四条互补：A 管"名字"，C 管"数字"，B 管"名字附近与第三方语境里的数字"，D 管"**中性化之后只剩值**的行" ★
-四条都真红过（反证见票 56 / 56b 的实现轮回报：往一份文档里塞一条 sha256 / 一个样本数 ⇒ 红并点名那一行；
+  E **`tests/**` 与 `.scratch/**` 上的"见证语境 + 测量形状"**（★ 票 56c 加的第三条判据 ★）：B 只扫
+    "名字命中行正负 2 行 + 含第三方语境的每一行"，而这两个面上**名字早就清干净了**（值级复核发现
+    11 个文件里还留着样本数 / 体量 / 结构统计 / 派生摘要）。E 不认名字、只认**上下文**：在这两个面上，
+    **测量形状的 token 落在「第三方/见证词 / 历史触发点 / 政策移除」的正负 2 行内** ⇒ 红并点名 文件:行。
+    ★ 为什么**不**把 D 的"一律登记"搬过来 ★：`tests/**` 里本来就钉着**我们自己资产**的几十上百条 sha
+    （assets/fixtures/**、入库 oracle 的 pin），一律登记只会让登记表变噪声、更容易被"换个值"骗过；
+    这两个面上的"我们自己的测量"没有第三方词在旁边 ⇒ 天然绿。所以 E 与 D 互补：D（docs）管形状 +
+    类别登记，E（tests/.scratch）管语境 + 零登记（只用既有 DECLARED_MEASUREMENTS 那几条功能性例外）。
+    ★ E 的边界（写清，别当盲区）★ 它抓不到"连第三方/见证字样都不带、只留一个数"的行（那要值级复核）；
+    也**不**扫 docs/**（那一面归 D）与 third_party/**。
+
+★ 五条互补：A 管"名字"，C 管"数字"，B 管"名字附近与第三方语境里的数字"，D 管"**中性化之后只剩值**的行"，
+E 管"**中性化之后、名字清干净了、但值还挂在见证语境旁边**的行" ★
+五条都真红过（反证见票 56 / 56b / 56c 的实现轮回报：往一份文档里塞一条 sha256 / 一个样本数 ⇒ 红并点名那一行；
 往一份**没有登记过**的文档里塞一条假的长十六进制摘要 ⇒ D 红；往一份**已登记但主题词对不上**的文档里
-塞一条"某份外来资源的摘要 = <假值>"（连"见证"字样都不带）⇒ 只有 D 红 —— 那正是 A/B/C 的盲区）。
+塞一条"某份外来资源的摘要 = <假值>"（连"见证"字样都不带）⇒ 只有 D 红 —— 那正是 A/B/C 的盲区；
+往 `tests/**` 的一条"历史触发点"标注旁塞 "N 字节" / 一条长摘要 ⇒ **E** 红并点名 文件:行；
+同一招塞进 `.scratch/**` 的票面 ⇒ 同样 E 红；而 `tests/**` 里**我们自己资产**的 sha（旁边没有
+第三方/见证词）⇒ 必须**绿**（证明 E 不是"一律红"））。
 
 ★ 本脚本自己就是判据，所以它自己必须能红 ★ 使用方式：
   <python> tools/check_purged_summaries.py                       # 判据（rc=0 绿 / 1 红）
@@ -224,7 +239,7 @@ def is_declared(path, line):
 def scan(rev=None, only=()):
     """返回 dict(报告)。rev=None ⇒ 工作树；否则某个 revision（做"前/后"对照表用）。"""
     report = dict(hits=[], undeclared=[], measurements=[], markers=[], per_file={}, why={},
-                  doc_digests=[], doc_bytes=[], doc_undeclared=[], scanned=0)
+                  doc_digests=[], doc_bytes=[], doc_undeclared=[], witness_ctx=[], scanned=0)
     paths = files_at_rev(rev) if rev else tracked_files()
     for path in paths:
         if path.startswith(SKIP_DIR_PREFIXES) or path in SKIP_FILES:
@@ -275,6 +290,35 @@ def scan(rev=None, only=()):
             for label, pattern in WEAK_PATTERNS:
                 if pattern.search(line):
                     report["measurements"].append((path, number, label, line))
+        # ★ 判据 E（票 56c）★ tests/** 与 .scratch/** 上的"见证语境 + 测量形状" ——
+        # 这两个面上名字早就清干净了（所以 A/B 看不见），但值还挂在「第三方/见证词 / 历史触发点 /
+        # 政策移除」的旁边。E 不认名字、只认**上下文**：测量形状的 token 落在那些词的 ±2 行内 ⇒ 红。
+        # ★ 这里**不搬** D 的"一律登记"：tests/** 里钉着几十上百条**我们自己资产**的 sha（旁边没有
+        # 第三方/见证词）⇒ 天然绿；把 D 搬过来只会让登记表变噪声。★
+        if is_witness_surface(path):
+            ctx_lines = set()
+            for number, line in enumerate(lines, 1):
+                if WITNESS_ANCHOR_RE.search(line):
+                    for offset in range(-CONTEXT_LINES, CONTEXT_LINES + 1):
+                        if 1 <= number + offset <= len(lines):
+                            ctx_lines.add(number + offset)
+            for number in sorted(ctx_lines):
+                line = lines[number - 1]
+                label = None
+                if digest_tokens(line):
+                    label = "长十六进制摘要"
+                else:
+                    for name, pattern in WITNESS_MEASURE_PATTERNS:
+                        if pattern.search(line):
+                            label = name
+                            break
+                if not label:
+                    continue
+                if label == "字节数" and is_witness_ctx_exempt(line):
+                    continue
+                if label == "长十六进制摘要" and OUR_ASSET_RE.search(line):
+                    continue
+                report["witness_ctx"].append((path, number, label, line))
         # ★ 判据 D（票 56b）★ 文档面里"只剩值"的两类行：不认名字、只认形状 ——
         # D1 长十六进制摘要、D2 与"外来的源/上游/见证/那份…"同处一行的字节数。
         if is_doc_surface(path):
@@ -289,6 +333,8 @@ def scan(rev=None, only=()):
                         report["doc_undeclared"].append((path, number, "外部来源的字节数", line))
     report["measurements"] = [entry for entry in report["measurements"]
                               if not is_declared_measurement(entry[0], entry[3])]
+    report["witness_ctx"] = [entry for entry in report["witness_ctx"]
+                             if not is_declared_measurement(entry[0], entry[3])]
     return report
 
 
@@ -306,6 +352,13 @@ DECLARED_MEASUREMENTS = [
         glob=r"[.]scratch/gui-motion-editing/issues/56-purge-the-summaries[.]md",
         line=r".",
         reason="**本票的票面**：前后计数表与窄跑/模拟的用例数就是**证据**（不是对那两份见证的测量）。",
+    ),
+    dict(
+        glob=r"[.]scratch/gui-motion-editing/issues/56c-the-last-values[.]md",
+        line=r".",
+        reason="**本票（56c）的票面**：它必须写下判据 E 的三条反证 —— 含**当场编的**注入值（一个字节数、"
+               "一条假摘要）与前后计数表。那是**证据**，不是对那两份见证的描述。★ 它的表里没有任何见证"
+               "的测量值（值级残留都在别处、已清）★。",
     ),
     dict(
         glob=r"scripts/mmd_oracle_collect[.]py",
@@ -349,8 +402,10 @@ DECLARED_MEASUREMENTS = [
     ),
     dict(
         glob=r"tests/test_18_interp_curve_attribution\.py",
-        line=r"最大测地角|0[.]0319|~78",
-        reason="同上（票 58 已入库的那一份见证）：这些角度值是**入库真值**的读数。",
+        line=r"最大测地角|72[.]606204",
+        reason="同上（票 58 已入库的那一份见证）：这两个角度值是**入库真值**（assets/oracle/"
+               "t11-two-key-attribution/**）的读数 —— 我们自己的测量。★ 票 56c 修正：这一行原来还写着"
+               "被移除那份见证的读数（已按政策移除、不再匹配任何一行），登记**不许说谎** ⇒ 去掉。",
     ),
     dict(
         glob=r"src/io/pmx_file\.cpp",
@@ -440,6 +495,53 @@ def is_declared_doc_line(kind, path, line):
 def is_doc_surface(path):
     """文档面：受版本控制的 docs/** 与仓库根的 *.md（不含 .scratch/**，理由见文件头）。"""
     return bool(DOC_SURFACE_RE.match(path))
+
+
+# ---- 判据 E（票 56c）的扫描面：tests/** 与 .scratch/**（★ 与 D 的文档面**互补**，不重叠）★ ----
+# ★ 这两个面上**没有** D 的"一律登记" ★：`tests/**` 里钉着几十上百条**我们自己资产**的 sha
+# （assets/fixtures/**、入库 oracle 的 pin）—— 一律登记会让登记表变成噪声。E 判的是**上下文**：
+# 测量形状的 token 落在「第三方/见证词 / 历史触发点 / 政策移除」的 ±2 行内才红。
+WITNESS_SURFACE_RE = re.compile(r"^(?:tests/|[.]scratch/)")
+# ★ E 的锚：**见证引用**与**历史标注**，故意**不含**裸的「政策移除」★ —— 那是**清值后的类别占位符**，
+# 它本来就该跟「（数字按政策移除）」同处一行；把它当锚会让每一条已经合规的行都变成扫描面中心。
+# 「第三方<0~6 个任意字符>见证 / 已移除<0~10 个任意字符>见证」= 中性措辞；「历史触发点」= 标准历史标注
+# （反证 (i) 那条就塞在它旁边）。裸的「第三方资源 / 第三方库」（ADR-0005 的正面清单）**不算**锚。
+WITNESS_ANCHOR_RE = re.compile(r"第三方[^\n]{0,6}见证|已移除[^\n]{0,10}见证|历史触发点")
+# ★ E 判的**形状**：**值级**的三类 —— 长十六进制摘要串 / 数字+字节(bytes) / 数字+样本(samples) ★
+# 故意**不含** B 那些更宽的类别（比率、小数、角度、4 位以上数字、统计数量词）：
+# 那两个面上「见证引用」与「**我们自己**的实测」（判据条数、跑次数、样机统计、误差数）必然同处几行，
+# 把宽类别也算进来，E 就退化成"一律红" —— 与"别把 D 的一律登记搬过来"同一个道理。
+WITNESS_MEASURE_PATTERNS = [
+    ("字节数", re.compile(r"\d[\d,.]*\s*(?:字节|bytes\b|KiB|MiB|KB\b|MB\b)")),
+    ("样本数", re.compile(r"\d[\d,]*\s*(?:样本|samples?\b)")),
+]
+# ★ E 的**类别**例外（★ 只看形状与词，不看值；一个见证测量值都不写进这张表 ★）★
+# 这两个面上「见证引用」与下面两类数必然同处几行，而它们**不是**对见证的测量：
+#   ① **我们自己的库存资产**：同行点名 assets/** 或我们自己的样机 / CLI 产物 / 允许依赖的工具
+#      （single-leg-ik、chain-hang、content-rich、mmd-authored、mmd_tools…）。
+#   ② **格式常数与小体量**：字节/bytes 的**小体量**（< BYTE_SMALL_MAX）。这是**类别阈值**，不是值：
+#      VMD/PMX 的字段宽度与块大小是 15 / 16 / 24 / 51 / 64 / 111 / 233 这一档，我们自己的小样机与
+#      日志是 10^3 档；而被移除的那两份见证的体量是 10^5~10^7 档（模型 ~10^6、动作 ~10^5、烘焙 ~10^7）。
+#      ⇒ 小档一律不判，大档与摘要串照判。**MB/KiB 不适用**（那是大档的单位，必须照判）。
+BYTE_SMALL_MAX = 10000
+BYTE_ONLY_RE = re.compile(r"(\d[\d,.]*)\s*(?:字节|bytes\b)")
+OUR_ASSET_RE = re.compile(
+    r"assets/|mmd-authored|cam-authored|ikon-nocam|ikoff-nocam|ikoff-bakeshape|append-translate|"
+    r"single-leg-ik|chain-hang|append-chain|content-rich|shrinkable-tail|two-key-attribution|"
+    r"miku-leg-ik|sdef-skin|degenerate-clamp|mmd_tools|[.]dsh[/\\]|build[/\\]")
+
+
+def is_witness_ctx_exempt(line):
+    """E 的类别例外（理由见上）。★ 只看形状与词，不看值 ★"""
+    if OUR_ASSET_RE.search(line):
+        return True
+    counts = [float(match.group(1).replace(",", "")) for match in BYTE_ONLY_RE.finditer(line)]
+    return bool(counts) and max(counts) < BYTE_SMALL_MAX
+
+
+def is_witness_surface(path):
+    """判据 E 的扫描面：受版本控制的 tests/** 与 .scratch/**。"""
+    return bool(WITNESS_SURFACE_RE.match(path))
 
 
 def digest_tokens(line):
@@ -554,20 +656,26 @@ def main(argv=None):
                  fragment(line, pattern)))
     for path, number, kind, line in report["doc_undeclared"]:
         print("[RED] D 未登记的%s %s:%d: %s" % (kind, path, number, fragment(line, DIGEST_TOKEN_RE)))
+    for path, number, label, line in report["witness_ctx"]:
+        print("[RED] E 见证语境里的测量（%s）%s:%d: %s"
+              % (label, path, number, fragment(line, dict(WITNESS_MEASURE_PATTERNS).get(label, DIGEST_TOKEN_RE))))
     total = (len(problems) + len(report["undeclared"]) + len(report["measurements"])
-             + len(report["doc_undeclared"]))
+             + len(report["doc_undeclared"]) + len(report["witness_ctx"]))
     print("[SUMMARY] 扫描 %d 个受版本控制的文本文件 / 名字命中 %d 处 / 允许幸存 %d 处 / 测量 %d 处 / "
-          "结论标注 %d 处 / D 文档面长十六进制 %d 处（未登记 %d）/ D 外部来源字节数 %d 处（未登记 %d）"
+          "结论标注 %d 处 / D 文档面长十六进制 %d 处（未登记 %d）/ D 外部来源字节数 %d 处（未登记 %d）/ "
+          "E tests+.scratch 见证语境里的测量 %d 处"
           % (report["scanned"], len(report["hits"]), len(report["hits"]) - len(report["undeclared"]),
              len(report["measurements"]), len(report["markers"]),
              len(report["doc_digests"]),
              sum(1 for entry in report["doc_undeclared"] if entry[2] == "长十六进制摘要"),
              len(report["doc_bytes"]),
-             sum(1 for entry in report["doc_undeclared"] if entry[2] == "外部来源的字节数")))
+             sum(1 for entry in report["doc_undeclared"] if entry[2] == "外部来源的字节数"),
+             len(report["witness_ctx"])))
     if total:
         print("[RED] 判据不成立：%d 处（见上）" % total)
         return 1
-    print("[OK] 判据成立：无未登记的名字、无测量、文档面没有未登记的摘要 / 外部来源字节数")
+    print("[OK] 判据成立：无未登记的名字、无测量、文档面没有未登记的摘要 / 外部来源字节数、"
+          "tests+.scratch 面上没有挂在见证语境旁的测量")
     return 0
 
 

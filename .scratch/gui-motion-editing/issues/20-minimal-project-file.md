@@ -60,7 +60,7 @@
 ### 四条硬要求
 
 1. **动作本身内嵌**：`scene.models[0].motion` 装骨轨/形态轨/IK 轨/相机键（逐键 `file_record` /
-   `raw_name_field` / `raw_interpolation`）。实测：源 2028 条骨键 → 走**唯一写回缝**删掉末帧 518 上
+   `raw_name_field` / `raw_interpolation`）。实测：源（数量按政策移除）条骨键 → 走**唯一写回缝**删掉末帧 518 上
    2 条 ⇒ 编辑后 2026 条；工程文件装载回来再编出来的 VMD 与编辑后产品**逐字节相同**
    （227812 字节 sha256 `0ccaff1b...`），而 `motion_source` 只是诊断引用。
 2. **末帧是派生量**：文件里 `scene.timeline.end` / `end_live` 是**装载记录**；装载后从键重算活值

@@ -169,6 +169,79 @@ class AForgedDigestMustRedTheGuardTest(unittest.TestCase):
         self.assertNotEqual(0, rc, "塞了一条假的样本数却没红：\n" + out)
         self.assertIn("[RED] B 测量（样本数", out)
 
+# ★ 票 56c：判据 E（tests/** 与 .scratch/** 上的"见证语境 + 测量形状"）★
+# 这两个面**不进**第 2/3 条反证用的那份 COPY（那几份是 docs 面），单独搭一份副本：
+SURFACE_TESTS = "tests/proof_case.py"          # 拷自 tests/test_02_fixtures.py
+SURFACE_SCRATCH = ".scratch/proof/face.md"     # 当场写的临时票面（也进 git）
+
+
+class TheWitnessContextSurfaceIsJudgedTest(unittest.TestCase):
+    """⑤ 反证：E 管 tests/** 与 .scratch/** 上"挂在见证语境旁的测量"，而且**不许假红**。
+
+    三条路都是**会失败**的：
+      (i)  往 tests/ 的一条"历史触发点"标注旁塞"N 字节"与一条长摘要 ⇒ E 必须红并点名 文件:行；
+      (ii) 同一招塞进 .scratch/ 的票面 ⇒ 照样红；
+      (iii) 往 tests/ 里塞一条**我们自己资产**的 sha（旁边没有任何第三方/见证词）⇒ 必须**绿**
+           —— 这一条证明 E 不是"一律红"（E 不搬 D 的一律登记，那两个面本来就钉着几十上百条我们自己的 sha）。
+    注入的值全是当场编的（不带任何被移除见证的真实测量）。
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = os.path.join(self._tmp.name, "copy")
+        dst = os.path.join(self.root, SURFACE_TESTS.replace("/", os.sep))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        shutil.copyfile(os.path.join(ROOT, "tests", "test_02_fixtures.py"), dst)
+        face = os.path.join(self.root, SURFACE_SCRATCH.replace("/", os.sep))
+        os.makedirs(os.path.dirname(face), exist_ok=True)
+        write(face, "# 临时票面（反证用）" + chr(10) + chr(10) + "本票面只是 E 判据的反证靶子。" + chr(10))
+        self._git("init", "-q")
+        self._git("add", "-A")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _git(self, *args):
+        proc = subprocess.run(["git", "-C", self.root] + list(args),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(0, proc.returncode,
+                         "git %s 失败：%s" % (" ".join(args), proc.stdout.decode("utf-8", "replace")))
+        return proc.stdout.decode("utf-8", "replace")
+
+    def _append(self, rel, line):
+        path = os.path.join(self.root, rel.replace("/", os.sep))
+        write(path, read(path) + line + chr(10))
+        return path
+
+    def test_the_clean_surface_copy_is_green(self):
+        rc, out = run_guard(self.root)
+        self.assertEqual(0, rc, "干净副本就应该绿（前提不成立）：\n" + out)
+
+    def test_a_measurement_beside_a_historical_marker_in_tests_is_red_and_names_the_line(self):
+        path = self._append(SURFACE_TESTS, "（反证用）历史触发点：该类资源的体量 %d 字节" % FORGED_BYTES)
+        rc, out = run_guard(self.root)
+        self.assertNotEqual(0, rc, "tests/ 里塞在历史触发点旁的字节数却没红：\n" + out)
+        self.assertIn("[RED] E 见证语境里的测量", out)
+        number = len(read(path).splitlines())
+        self.assertIn("%s:%d:" % (SURFACE_TESTS, number),
+                      "红的话必须点名那一行（%s:%d）：\n%s" % (SURFACE_TESTS, number, out))
+
+    def test_a_digest_beside_a_historical_marker_in_a_scratch_face_is_red(self):
+        self._append(SURFACE_SCRATCH, "（反证用）历史触发点：该类资源的摘要 %s" % FORGED)
+        rc, out = run_guard(self.root)
+        self.assertNotEqual(0, rc, ".scratch/ 票面里塞了长摘要却没红：\n" + out)
+        self.assertIn("[RED] E 见证语境里的测量", out)
+        self.assertIn("%s:" % SURFACE_SCRATCH, out)
+
+    def test_our_own_asset_pin_without_third_party_words_stays_green(self):
+        """(iii) ★ 不许假红 ★：我们自己资产的 sha（旁边没有任何第三方/见证词）⇒ 必须绿。"""
+        self._append(SURFACE_TESTS,
+                     "# assets/fixtures/manifest.json 的 sha256 = 5e6f7a8b9c0d1e2f3a4b5c6d7e8f90a1")
+        rc, out = run_guard(self.root)
+        self.assertEqual(0, rc, "我们自己资产的 pin（旁边没有第三方词）被误判成红了：\n" + out)
+        self.assertNotIn("[RED] E", out)
+
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
