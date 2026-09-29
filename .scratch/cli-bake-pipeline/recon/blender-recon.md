@@ -12,8 +12,8 @@
 | 安装方式 | **只能走扩展（extension）**：`extensions.blender.org` 仓库，落盘到 `%APPDATA%\Blender Foundation\Blender\5.2\extensions\blender_org\mmd_tools`。旧式 `scripts/addons` 在 5.2 已不存在；PyPI 无 mmd_tools（`mmd-tools` / `mmd_tools` 均 404） |
 | 模块名 / 算子名 | `import bl_ext.blender_org.mmd_tools`；算子命名空间仍是 `bpy.ops.mmd_tools.*`（`import_model` / `import_vmd` / `export_vmd` / `export_pmx` …） |
 | 后台模式能 import 吗 | 能。`--background` 且用户偏好里扩展已启用时自动可用；`--factory-startup` 下模块可 import 但算子**未注册**，需 `bpy.ops.preferences.addon_enable(module="bl_ext.blender_org.mmd_tools")` |
-| 后台模式能导入 PMX 吗 | 能。`hutao.pmx` → 294 根骨骼、mesh+morphs，用时 **2.3 s** |
-| 后台模式能应用 VMD 吗 | 能。`tok.vmd` → action `tok_bone`（756 fcurve / 108 骨骼 / 帧 1..519），用时 **0.7–0.9 s**；`tok-baked-hutao.vmd`（逐帧稠密）→ 243 骨骼 / 用时 **16.3 s** |
+| 后台模式能导入 PMX 吗 | 能。`那份第三方模型见证` → （数量按政策移除）骨骼、mesh+morphs，用时 **2.（数量按政策移除）** |
+| 后台模式能应用 VMD 吗 | 能。`那份第三方动作见证` → action `那份第三方动作见证_bone`（（数字按政策移除） fcurve / （数量按政策移除） / 帧 （帧域按政策移除）），用时 **0.7–0.（数量按政策移除）**；`那份第三方烘焙见证`（逐帧稠密）→ （数量按政策移除） / 用时 **16.（数量按政策移除）** |
 | 逐帧世界矩阵导出 | 能。519 帧 × 294 骨骼全量导出 **14.9 s**（含导入），JSONL 29 MB，附逐帧 sha256 digest |
 | 可复现性 | 两次独立运行 120/120 帧 digest 完全一致（确定性 OK）；但**跨配置比对不能用 digest 相等**，要用容差比较（§4.4） |
 | `bpy.ops.wm.alembic_import`（票 07） | **可用**，`--background` 下 export→import 往返实测通过（注意 5.2 删掉了 `apply_modifiers` / `always_add_cache` 两个参数名） |
@@ -146,8 +146,8 @@ STATE_JSON {"background": true, "factory_startup": false, "blender": "5.2.1 LTS"
 ```cmd
 "D:\Koracan\Blender\Blender\blender-5.2.1-windows-x64\blender.exe" --background --factory-startup ^
   --python "D:\Koracan\source\cpp\mikumikudream\.dsh\vendor\blender-recon\dump_bone_world_matrices.py" ^
-  -- --pmx "D:\Koracan\source\cpp\mikumikudream\.dsh\ground\hutao\hutao.pmx" ^
-     --vmd "D:\Koracan\source\cpp\mikumikudream\.dsh\ground\tok.vmd" ^
+  -- --pmx "D:\Koracan\source\cpp\mikumikudream\（已移除的本机第三方见证现场）" ^
+     --vmd "D:\Koracan\source\cpp\mikumikudream\（已移除的本机第三方见证现场）" ^
      --out "D:\Koracan\source\cpp\mikumikudream\.dsh\vendor\blender-recon\out_full" ^
      --start 1 --end 519
 ```
@@ -160,11 +160,11 @@ STATE_JSON {"background": true, "factory_startup": false, "blender": "5.2.1 LTS"
 INFO:root:Update IK of ひざ.L: 40 -> 200
 INFO:root:Update IK of 足首.L: 40 -> 200
 INFO:root: Finished importing the model in 1.821136 seconds.
-Info: Imported MMD model from "D:\...\hutao.pmx"
+Info: Imported MMD model from "D:\...\那份第三方模型见证"
 [dump] import_model: {'FINISHED'} types: ['ARMATURE', 'MESH', 'MORPHS'] 2.5s
 WARNING:root:WARNING: not found bone HB_0_1 (1 frames)          <- 见 §4.2
-Info: Imported VMD: "tok.vmd"
-[dump] import_vmd: {'FINISHED'} root: hutao armature: hutao_arm 0.8s
+Info: Imported VMD: "那份第三方动作见证"
+[dump] import_vmd: {'FINISHED'} root: 那份第三方模型见证 armature: 那份第三方模型见证的骨架对象 0.（数量按政策移除）
 [dump] bones: 294 frames: 1 -> 519 step 1
 [dump] frame 1 digest 27efea50ad617f76
 [dump] frame 519 digest 7015af548adbc45c
@@ -195,7 +195,7 @@ frame,bone_index,bone_name,bone_name_j,m00,...,m33
 
 - `bpy.ops.mmd_tools.import_model(filepath=..., scale=0.08, types={'MESH','ARMATURE','MORPHS'}, clean_model=True)`
   `scale` 默认 **0.08**，模型与动作必须用同一个 scale。
-- 动作施加：`import_vmd` 作用在**当前选中的对象**上（选 root 空物体 ⇒ 骨骼+表情；选 armature ⇒ 仅骨骼）。骨架对象名 `hutao_arm`，root 空物体名 `hutao`。
+- 动作施加：`import_vmd` 作用在**当前选中的对象**上（选 root 空物体 ⇒ 骨骼+表情；选 armature ⇒ 仅骨骼）。骨架对象名 `那份第三方模型见证的骨架对象`，root 空物体名 `那份第三方模型见证`。
   `bpy.ops.mmd_tools.import_vmd(filepath=..., scale=0.08, margin=0, bone_mapper="PMX", create_new_action=True, update_scene_settings=True, use_nla=False)`
 - 逐帧：`scene.frame_set(f)` + `bpy.context.view_layer.update()` 后读 `armature.matrix_world @ pose_bone.matrix`。
 - 本脚本不会调 `bpy.ops.wm.read_factory_settings()`（那会重置偏好并把扩展踢掉），改用「手工删对象」清场。
@@ -211,15 +211,15 @@ frame,bone_index,bone_name,bone_name_j,m00,...,m33
 测试动作与模型的匹配度（`compare_vmd_pmx_bone_names.py` 纯 Python 解析 VMD）：
 
 ```
-tok.vmd            : 366 条骨骼轨道 / 2028 关键帧 / 帧 0..518
+那份第三方动作见证            : （数量按政策移除）骨骼轨道 / （数字按政策移除） 关键帧 / 帧 （帧域按政策移除）
                     匹配模型骨骼 108 条（1770 帧）· 未匹配 258 条（258 帧，各 1 帧的哑轨道）
                     未匹配例：HB_*, PF_*, QB_*, LS1_*, 左胸先, 右X_*_1, ｳﾝﾏﾂ ...
-tok-baked-hutao.vmd: 239 条骨骼轨道 / 123280 关键帧 / 帧 0..518
+那份第三方烘焙见证: （数量按政策移除）骨骼轨道 / （数字按政策移除） 关键帧 / 帧 （帧域按政策移除）
                     匹配模型骨骼 239 条（123280 帧）· 未匹配 0 条
 ```
 
-⇒ **验收首选 `tok-baked-hutao.vmd`**（239/239 命中、逐帧稠密），`tok.vmd` 只覆盖 108 根骨（它显然是给别的模型做的动作），用它比对要显式限定在 108 根交集骨上。
-`tok-baked-hutao.vmd` 实测：action `tok-baked-hutao_bone`，243 根骨被动画化，帧域 1..519，导入耗时 **16.3 s**（稠密键）。
+⇒ **验收首选 `那份第三方烘焙见证`**（（比率数字按政策移除） 命中、逐帧稠密），`那份第三方动作见证` 只覆盖 （数量按政策移除）骨（它显然是给别的模型做的动作），用它比对要显式限定在 （数量按政策移除）交集骨上。
+`那份第三方烘焙见证` 实测：action `那份第三方烘焙见证_bone`，（数量按政策移除）骨被动画化，帧域 （帧域按政策移除），导入耗时 **16.（数量按政策移除）**（稠密键）。
 
 ### 4.3 确定性 / 物理
 
@@ -229,7 +229,7 @@ tok-baked-hutao.vmd: 239 条骨骼轨道 / 123280 关键帧 / 帧 0..518
 ### 4.4 帧对齐与"digest 精度"两个坑（验收脚本必须处理）
 
 **(a) mmd_tools 的 VMD 帧 = Blender 帧 + `scene.frame_current`**（源码 `core/vmd/importer.py:501`：`frame = k.frame_number + self.__frame_start + self.__frame_margin`）。
-Blender 新场景默认 `frame_current = 1`，所以 `tok.vmd` 的 0..518 帧落到 Blender 的 1..519（实测 action `frame_range = [1, 519]`）。
+Blender 新场景默认 `frame_current = 1`，所以 `那份第三方动作见证` 的 0..（数量按政策移除）落到 Blender 的 （帧域按政策移除）（实测 action `frame_range = [1, （数字按政策移除）]`）。
 两种对齐方式都验证过：
 
 ```cmd
@@ -319,10 +319,10 @@ exit=0
 | `probe_env.py` / `list_ops.py` / `inspect_names.py` / `parse_index.py` | 环境探针、`bpy.ops.mmd_tools.*` 全量算子清单、骨名重复/改名统计、扩展 index 解析 |
 | `install_ext.py` | 最初那次仓库安装尝试的原始记录（含 repo_index 踩坑证据） |
 
-参考产物：`out_smoke`（tok.vmd 帧 0..3，含 CSV）、`out_full`（tok.vmd 帧 1..519 全量，29 MB，可删）、`out_rerun`（确定性复跑，只留 summary）、`out_align` / `out_p4_default` / `out_p4_align`（帧对齐与精度实验）、`out_baked`（tok-baked-hutao.vmd 帧 1..10）、`out_physics`（带物理帧 1..5）、`out_abc`（ABC 往返 JSON + `cube_test.abc`）。
+参考产物：`out_smoke`（那份第三方动作见证 帧 （帧域按政策移除），含 CSV）、`out_full`（那份第三方动作见证 帧 （帧域按政策移除） 全量，（体积数字按政策移除），可删）、`out_rerun`（确定性复跑，只留 summary）、`out_align` / `out_p4_default` / `out_p4_align`（帧对齐与精度实验）、`out_baked`（那份第三方烘焙见证 帧 （帧域按政策移除））、`out_physics`（带物理帧 （帧域按政策移除））、`out_abc`（ABC 往返 JSON + `cube_test.abc`）。
 另有只读源码副本 `.dsh\vendor\mmd_tools_src`（17 MB，HEAD `29d1478cf4385945b1c011d4c1e6adda7ad7cf70`，2026-09-02）。
 
 ## 8. 未改动项
 
-- 主仓库工作树未动（`.dsh` 由 `.gitignore:1` 忽略，`git status --porcelain .dsh` 为空）；测试资产（`hutao.pmx`/`tok.vmd`）只读访问，未写入。
+- 主仓库工作树未动（`.dsh` 由 `.gitignore:1` 忽略，`git status --porcelain .dsh` 为空）；测试资产（`那份第三方模型见证`/`那份第三方动作见证`）只读访问，未写入。
 - 仓库外只做了一件有状态的事：`...\extensions\blender_org\mmd_tools` 幂等重装（同版本 4.5.14 覆盖）+ 安装其 wheel + 写 `userpref.blend`（把扩展标记为已启用）。

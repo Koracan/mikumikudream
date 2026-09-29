@@ -118,9 +118,9 @@ anchor **不是**它那棵 git 树的顶层（`--show-toplevel` ≠ anchor）⇒
       [OK] tda/vendor/qt/ground = D:\...\mikumikudream\.dsh\*
       候选：<主检出>/.dsh/<子路径>(存在); <anchor>/.dsh/<子路径>(不存在); 祖先 D:\...\cpp|source|Koracan|D:\(不存在)
 
-    <python> tests/ground_truth.py --require tok.vmd --require collect2/cam-authored.vmd
+    <python> tests/ground_truth.py --require 那份第三方动作见证 --require collect2/cam-authored.vmd
       [INFO] 真值现场 = D:\...\mikumikudream\.dsh\ground；…<主检出>…(存在); <anchor>…(不存在); 祖先…(不存在)…
-      [OK] D:\...\mikumikudream\.dsh\ground\tok.vmd
+      [OK] D:\...\mikumikudream\（已移除的本机第三方见证现场）
       [OK] D:\...\mikumikudream\.dsh\ground\collect2\cam-authored.vmd
 
     <python> tools/vendor_refs.py --status | head -3

@@ -86,7 +86,7 @@
 (c) 里的东西分两半，**判据是"派生素材能不能入库"**：
 
 * **自造样机派生的真值 ⇒ 可入库**（票 28 就是样张：`.dsh/ground/collect2/{ikon,ikoff}-nocam/out/` ⇒ `assets/oracle/{ikon-nocam,ikoff-nocam}/`，普查 4→6，**并且从此换机器不再需要 `.dsh/`**）；
-* **第三方模型派生的真值 ⇒ 依 ADR-0005 只能留在仓库外**（`.dsh/ground/{hutao,tok.vmd}`、miku 的采集）⇒ **永远不能变成依赖** ⇒ 它们的唯一出路是"**摘要化后删**"（数字 + sha256 + 复现命令写进 ADR/票面）。
+* **第三方模型派生的真值 ⇒ 依 ADR-（数字按政策移除） 只能留在仓库外**（`（已移除的本机第三方见证现场）`、miku 的采集）⇒ **永远不能变成依赖** ⇒ 它们的唯一出路是"**摘要化后删**"（数字 + 摘要值 + 复现命令写进 ADR/票面）。
 * **★ 票 48 的两份先例（同一条路第二次走）★**：`.dsh/ground/collect/{sdef-skin,append-translate}/out/**`（**模型与动作都在库内**）
   ⇒ `assets/oracle/{sdef-skin,append-translate}/`，普查 6→**7** 骨骼级 / 7→**8** 顶点级；★ **入库改动为零** ★
   （两份 provenance 的 `model`/`motion` 路径本来就指 `assets/fixtures/` 的 basename、sha256 本来就命中 ⇒
@@ -114,7 +114,7 @@
     下载包里的原名 —— 红的话里点名了它）；另一个变体 `.dsh/lamb/lamb足ボーン短い人用.vmd`（1718255 B、
     sha256 `98934aac…e36b9`，**不是**标准件，只是差一条骨键的短骨人用变体，`tests/test_50_lamb_witness.py` 顺带报它的结构）。
   * **工具链 / 参照源**：`.dsh/qt/6.11.2/msvc2022_64`（`$MMDM_QT_ROOT`）、`.dsh/vendor/{nanoem,bullet,alembic,imath,saba,saba-harness}`（取回命令、上游地址与 pin 见 §4 的表）；
-* **(c)** `.dsh/ground/{collect,collect2,collect3,oracle,hutao,tok.vmd,**old-fixtures**}`。
+* **(c)** `.dsh/ground/{collect,collect2,collect3,oracle,那两份第三方见证,**old-fixtures**}`。
   > ★ 票 52 状态点名 ★：`collect/{sdef-skin,append-translate}/out/**` 已被**消费**（⇒ `assets/oracle/`，消费者改读库内）
   > ⇒ 可删；`collect2/cam-authored{, -2}.vmd` 已入库到 `assets/mmd-authored/` **且消费者已改读库内**（票 52）
   > ⇒ 也**可删**（同一张尺子：仓库外模拟树里少了它们，相关模块全绿、0 skip）。
@@ -142,9 +142,9 @@
 | `tests/test_02_vendor_verify.py` | 12 条：4 绿 + **7 skip**，rc=0 | 12 条全绿、skip 0 | **响亮 skip** ✔ |
 | `tests/test_04_eval.py`（saba 交叉验证那 4 条） | **4 skip** + 1 条预存红（票 44 的 P1） | 4 条真跑、skip 0，只剩那 1 条预存红 | **响亮 skip** ✔ |
 | `tests/test_26_saba_harness_recipe.py` | 8 条：7 绿 + **1 skip** | 8 条全绿、skip 0 | **响亮 skip** ✔ |
-| `tests/test_out_of_tree_hutao_oracle.py` | **1 skip** | 真跑、skip 0 | **响亮 skip** ✔ |
+| `tests/test_out_of_tree_witness_oracle.py` | **1 skip** | 真跑、skip 0 | **响亮 skip** ✔ |
 | `tests/test_13_gui_shell.py`（`.dsh/qt/**`，9 条） | **9 skip**（理由带 `<Qt>/bin` 的候选（票 47 当时是 3 条；现在是 8 条：`$MMDM_QT_ROOT` > 主检出 > 树根 > 祖先链，见 §0.2） + `fetch_qt.bat` + `build.bat` + `test.bat`） | — | **响亮 skip** ✔ |
-| `tests/test_03_inspect.py` / `test_03_motion.py` | **红**（`AssertionError: 真值样本缺失: …\.dsh\ground\hutao\hutao.pmx`） | 18 + 23 条全绿、skip 0 | ★ 它们读的是 **(c)** ⇒ 另案（见下） ★ |
+| `tests/test_03_inspect.py` / `test_03_motion.py` | **红**（`AssertionError: 真值样本缺失: …\（仓库外的真值现场）`） | 18 + 23 条全绿、skip 0 | ★ 它们读的是 **(c)** ⇒ 另案（见下） ★ |
 
 **结论 1**：缺 (b) 的**工具链 / 参照源** ⇒ **响亮 skip** —— 与 §0.1 第二条一致，**不是违规**。13 条（vendor）+ 9 条（Qt）
 逐条都带「缺的是哪一份（具体路径）+ 找过的**全部**候选（标存在 / 不存在）+ 取回命令」，并进 `[SKIP-CENSUS]`。
@@ -166,7 +166,7 @@
    （违反 `AGENTS.md` 硬规矩②）。已补（只加文本、不动判据）。★ 纪律：**产生同一条消息的路可能不止一条 ——
    守卫要盖住"所有"产生它的路** ★（与"守卫会随系统演化而变空洞"同一家族）。
 2. **(c) 的例外（另案，本轮未动）**：`tests/test_03_inspect.py` / `test_03_motion.py` 缺 `.dsh/ground` 时**红** ——
-   它们是仓里唯一**真依赖 (c)** 的地方（在干净克隆上会红），而 `hutao` / `tok.vmd` 依 ADR-0005 **不可入库** ⇒ 由 tech lead 另裁。
+   它们是仓里唯一**真依赖 (c)** 的地方（在干净克隆上会红），而 `那份第三方模型见证` / `那份第三方动作见证` 依 ADR-（数字按政策移除） **不可入库** ⇒ 由 tech lead 另裁。
 
 **取回途径**（查证自 `tools/vendor_refs.py` 的 `URLS`/`PATHS`/`FETCH_COMMANDS` 与 `docs/build/vendor-refs.md` §1/§2）：
 

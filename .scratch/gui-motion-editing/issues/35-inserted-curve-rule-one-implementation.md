@@ -25,7 +25,7 @@
       ⇒ **两个调用点的用例都必须红**（折叠那条 + 编辑那条）。这才是"一份实现"的证据：
       如果只有一边红，说明另一边还在自己算。
 - [ ] **搬迁不许改行为**（与票 32 的 D1 同一把尺子）：`collapse` 的产物与拒绝文本**逐字节相同** ——
-      tok.vmd 产物 `cmp` 源文件（228034，sha256 `7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184`）；
+      那份第三方动作见证 产物 `cmp` 源文件（数字按政策移除） `（摘要值按政策移除）`）；
       臂链产物 **331375 字节 / sha256 `ef16001155ae2dcf48ef0cc7ba237b5b21fadc40fe951df4b7b18f4c7c83b011` /
       自检 `4.82171754e-06` 与 `9.35337255e-07`**；腿链拒绝 rc=1、日志**逐字节相同**（4869 字节）、**不留产物**。
 - [ ] **不许弄红**：全量（带 Qt）`Ran ≥934 + 你新增` / `OK` / `[SKIP-CENSUS] 0 条`；
@@ -103,11 +103,11 @@
 `bash build/t35verify/run_fold_evidence.sh before|after`（`build/logs/t35-before.log` / `t35-after2.log`），
 比较**按字节**（Python 读 `rb` + sha256；git-bash 的 `diff <(sed …)` 在这台机器上会伪造"全文都不同"，见 test-disciplines）：
 
-    tok.collapse.vmd     before=228034 after=228034  IDENTICAL  sha=7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184
+    那份第三方动作见证.collapse.vmd     before=（数字按政策移除） after=（数字按政策移除）  IDENTICAL  sha=（摘要值按政策移除）
     arm.collapse.vmd     before=331375 after=331375  IDENTICAL  sha=ef16001155ae2dcf48ef0cc7ba237b5b21fadc40fe951df4b7b18f4c7c83b011
     arm.collapse.log     before=273489 after=273489  IDENTICAL  （整份日志：基线行 / 自检两条 / output 行都在里面）
     leg.collapse.log     before=4869  after=4869    IDENTICAL  （拒绝文本逐字节相同）
-    tok.collapse.log     before=2553  after=2553    IDENTICAL
+    那份第三方动作见证.collapse.log     before=（数字按政策移除）  after=（数字按政策移除）    IDENTICAL
     leg 产物：不存在（拒绝不留产物）
 
     [INFO] collapse.baseline: re_encoded=228034 bytes source=228034 bytes identical=true (the untouched frames are the source file's own bytes -- verified, not assumed)

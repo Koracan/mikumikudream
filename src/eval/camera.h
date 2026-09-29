@@ -47,7 +47,7 @@
 //      （:691 默认 position.z=+45 与 :554 的 -45 符号相反），所以**只用它钉"距离 = Z 偏移"这个语义**，
 //      符号由第 4 条定。
 //   4. 本仓真实 MMD 数据定符号：.dsh/ground/oracle/oracle.jsonl（MMD v9.32 + MMDBridge 1.2.4 采的
-//      hutao.pmx + tok.vmd）frame 0：頭 z=-2.86611、左目 z=-3.63004 ⇒ **模型面朝 -Z**；
+//      那份第三方模型见证 + 那份第三方动作见证）frame 0：頭 z=-（数字按政策移除）、左目 z=-（数字按政策移除） ⇒ **模型面朝 -Z**；
 //      而真实 MMD 相机产物（.dsh/ground/collect2/cam-authored*.vmd）的 distance 全是**负数**
 //      （-45 / -51 / -57）。默认相机要看得见脸 ⇒ 眼必须在 -Z 侧 ⇒ 只有 (E)（distance 取原值、负号照传）
 //      成立；取反（eye = look_at - R*(0,0,d)）会把默认相机放到模型背后。

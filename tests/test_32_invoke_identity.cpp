@@ -229,7 +229,7 @@ int main(int argc, char** argv) {
         const unsigned first_frame = static_cast<unsigned>(std::stoul(params["frame"]));
         const std::vector<unsigned> frames = bone_frames_of(params["bone"], session_bytes(scene.models[1], camera1));
         // ★ 只判**新插入的那两条**的先后 ★：源文件自己的那条轨本来就可能不是按帧号升序的
-        // （tok.vmd 有 14 条这样的轨，左腕 就在里面），拿整条轨去判会红在源数据上，判错了东西。
+        // （那份第三方动作见证 有 （数量按政策移除）这样的轨，左腕 就在里面），拿整条轨去判会红在源数据上，判错了东西。
         std::size_t first_at = frames.size(), second_at = frames.size();
         for (std::size_t i = 0; i < frames.size(); i++) {
             if (frames[i] == first_frame && first_at == frames.size()) first_at = i;

@@ -37,7 +37,7 @@ import fixture_bytes as fb  # noqa: E402  —— 票 55 的独立字节读出器
 
 # ★ 票 51 ★ 「真实资产」= **完整人物模型**（.dsh/tda/miku.pmx），走 tests/ground_truth.py 的
 # require_miku()：**任何情形下缺都 ⇒ 红**（第三类资产，没有 skip 这条路），定位只有那一份实现。
-# 原来这里要的是第三方模型 hutao.pmx（ADR-0005 不进仓库）⇒ 依赖整条清掉。
+# 原来这里要的是第三方模型 那份第三方模型见证（ADR-（数字按政策移除） 不进仓库）⇒ 依赖整条清掉。
 # 判据按新资产重新标定，数字都是**实测**（见下面每条用例的注释）。
 
 # 重力沿用 MMD 约定（core/scene.h）：1 单位 = 8cm，所以是 -98 单位/s^2 而不是 -9.8。
@@ -521,7 +521,7 @@ class DeterminismTest(PhysicsCase):
                 self.assertEqual(a, b, "%s: sha256 differs" % name)
 
     def test_real_asset_repeat_runs_are_bit_identical(self):
-        # 规模：完整人物模型 90 根刚体 / 69 个关节 / 30 帧（原来是第三方模型的 159 / 143 / 30 帧）。
+        # 规模：完整人物模型 90 根刚体 / 69 个关节 / 30 帧（原来读的是被移除的那一份模型）。
         # 性质一个字没改：两次跑逐位相同。
         model = gt.require_miku()
         args = ["--model", model, "--frames", "30", "--sample_every", "5", "--bones", "0"]

@@ -100,14 +100,14 @@ test_the_source_file_is_a_real_asset_and_we_did_not_have_to_guess ... ok
 手工那一对（同一组数字，两个出口）：
 
 @@@text
-> build\mmdm_gui.exe --gizmo-dump build\tmp\t33\e1.json --model <miku.pmx> --motion <tok.vmd> --frame 518 ^
+> build\mmdm_gui.exe --gizmo-dump build\tmp\t33\e1.json --model <miku.pmx> --motion <那份第三方动作见证> --frame （数字按政策移除） ^
       --gizmo-op setkey:センター:518:1.5,-2.25,3.125:0.1825741858,0.3651483717,0.5477225575,0.7302967433
 gui rc=0
 [INFO] gizmo: 写键 bone #2 'センター' frame=518；写回缝：算子 'motion_set_key' found=1 status=ok wrote_edit=1
        产物 228034 字节 sha256=2d13daab23c681fab53d3cf6512d4d4cc76b65e5dd2086fbc57b537fda6f7f09
 [OK] motion_set_key (interactive entry)          <- 算子自己说"走的是交互入口"
 
-> build\mmdm.exe motion_set_key --model <miku.pmx> --motion <tok.vmd> --output build\tmp\t33\e1-cli.vmd ^
+> build\mmdm.exe motion_set_key --model <miku.pmx> --motion <那份第三方动作见证> --output build\tmp\t33\e1-cli.vmd ^
       --bone センター --frame 518 --translation 1.5,-2.25,3.125 ^
       --rotation 0.1825741858,0.3651483717,0.5477225575,0.7302967433
 cli rc=0
@@ -158,7 +158,7 @@ cli rc=0
 ### tech lead 追加的那条：编辑成功后重算 max_frame / 时间轴范围
 
 @@@text
-> build\mmdm_gui.exe --gizmo-dump build\tmp\t33\range.json --model <miku.pmx> --motion <tok.vmd> --frame 518 ^
+> build\mmdm_gui.exe --gizmo-dump build\tmp\t33\range.json --model <miku.pmx> --motion <那份第三方动作见证> --frame （数字按政策移除） ^
       --gizmo-op delkey:センター:518 --gizmo-op delkey:右足ＩＫ:518 --gizmo-op scrub:515
 op 0 delete_key range 518 -> 518 end 518 -> 518      # 518 上还有另一根骨键 ⇒ 范围不变（独立判据也不喊）
 op 1 delete_key range 518 -> 515 end 518 -> 515      # 两处独立来源都说新末帧 = 515
@@ -302,7 +302,7 @@ tech lead 的边界说"**只许**把第 4 条那批从阻塞改成成绿；其�
 3. **no-op 编辑没有产物**：算子报 ⟨unchanged⟩ 时本缝不编码产物（⟨product_sha256⟩ 空、
    ⟨range_recomputed=false⟩）—— 用例钉着"这不许被读成产物相同"。
 4. **多实例**：⟨ctx.active_model = 0⟩（会话是单实例形状；多实例属票 20）。
-5. **"GUI 缝的产物"与"CLI 的产物"逐位相同**这条只在 **tok.vmd + miku.pmx** 上实测（三种编辑各一条用例）；
+5. **"GUI 缝的产物"与"CLI 的产物"逐位相同**这条只在 **那份第三方动作见证 + miku.pmx** 上实测（三种编辑各一条用例）；
    载体不可复现的动作用例会在 **CLI 那侧**被拒绝（票 32 的 ⟨motion_edit.source_not_reproducible⟩），
    GUI 那侧**没有**做载体自检 —— 登记为范围声明（要不要在 GUI 侧也拦一次，见下面的问题 1）。
 6. **⟨--gizmo-probe⟩ 不跑数据路径的 op**（点名拒绝）：探针比的是"控件那一路 vs 无头那一路"，
@@ -328,7 +328,7 @@ tech lead 的边界说"**只许**把第 4 条那批从阻塞改成成绿；其�
 并且把那条**假绿坑**（清缓存 ≠ 状态回退）从 §17.3 提到 §17 的**显眼位置**。
 **本补记只动 docs 与票面，一个字节的行为都没改**（判据：`git diff --stat 1435cae..HEAD -- src/ tests/` 为空）。
 
-**实测**（真资产 `.dsh/tda/miku.pmx` + `.dsh/ground/tok.vmd`，帧 518；每条 3 次取中位数、各留一次热身；
+**实测**（真资产 `.dsh/tda/miku.pmx` + `（已移除的本机第三方见证现场）`，帧 （数字按政策移除）；每条 3 次取中位数、各留一次热身；
 脚本 `build/tmp/t33/cost.py`（不进 git）；求值次数取自会话自己的 `evaluations=` 计数器 ——
 "这一跑求值了几次"是会话自己说的，不是估的）：
 

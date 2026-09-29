@@ -266,7 +266,7 @@ class ExportAbcFixtureTest(unittest.TestCase):
     def test_rest_pose_vertices_are_exact_on_the_fixture(self):
         """锚点（样机版，最严）：没有动画、没有物理时，导出顶点必须等于资产（PMX）的原始顶点。
 
-        与 hutao 那条同源（同一条锚点，样机是可控的最小资产），两组**分别**钉住、都断言**正确行为**：
+        与 那份第三方模型见证 那条同源（同一条锚点，样机是可控的最小资产），两组**分别**钉住、都断言**正确行为**：
         BDEF1/BDEF2 顶点逐位相同（实测 0.000e+00），BDEF4 顶点也等于原始顶点（实测 max 2e-08，
         只要 ≤1e-5）—— 样机上因此不再有「哪一组对不上」的豁免。
 

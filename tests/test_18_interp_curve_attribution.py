@@ -37,7 +37,7 @@ if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # ★ 票 51 ★ 这里原来有 import ground_truth as gt + ORACLE_REL / MODEL_REL / MOTION_REL，指向
-# .dsh/ground/{oracle/oracle.jsonl, hutao/hutao.pmx, tok.vmd}（第三方派生真值 + 第三方模型/动作）。
+# .dsh/ground/{oracle/oracle.jsonl, 那份第三方模型见证/那份第三方模型见证, 那份第三方动作见证}（第三方派生真值 + 第三方模型/动作）。
 # 按用户 2026-09-29 的决定清掉 —— 见文件末尾 RealOracleTest 那一段的登记。
 
 

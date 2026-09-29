@@ -77,7 +77,7 @@
 
 ```
 > build\mmdm_gui.exe --gizmo-dump build\tmp\rot518.json --model .dsh\tda\miku.pmx \
-      --motion .dsh\ground\tok.vmd --frame 518 --gizmo-op "select:2" \
+      --motion （已移除的本机第三方见证现场） --frame （数字按政策移除） --gizmo-op "select:2" \
       --gizmo-op "grab:rotate:world:axis:0:723,489:723,589"
 [OK] gizmo op 1 grab: bone #2 'センター' 抓住 rotate_x（距 0.157470703 像素）
      transform_sha256=f58ec167a95016a2347c700773ac583a9e2f91a58b12bab9a117504e2286cf68
@@ -85,7 +85,7 @@
      上传 bb81cda64a33cbab907602933c4209f2120516880b853c6c067bdd3de3cd6f5c
        -> 8e0c61aad171beea8192e65f29e79402889693a58a371c296777767b42945261 变了=true 可见=true
 
-> build\mmdm.exe motion_set_key --model .dsh\tda\miku.pmx --motion .dsh\ground\tok.vmd \
+> build\mmdm.exe motion_set_key --model .dsh\tda\miku.pmx --motion （已移除的本机第三方见证现场） \
       --output build\tmp\rot518-cli.vmd --bone センター --frame 518 \
       --rotation -0.0281143226,0,0,0.999604702      # 这四个数就是 dump 里 edit_request.transform.rotate
 [OK] motion_set_key: bone='センター' frame=518 kind=changed bone_keys=2028 morph_keys=124 camera_keys=0 ik_frames=0
@@ -124,7 +124,7 @@ instances[0].vertex_bytes_sha256 = 1e1fbc59161574c499186580f3ee75f3f3465d7410f9e
 ```bat
 set PATH=<Qt>\bin;%PATH%
 set QT_QPA_PLATFORM=windows
-build\mmdm_gui.exe --gizmo-window --model .dsh\tda\miku.pmx --motion .dsh\ground\tok.vmd \
+build\mmdm_gui.exe --gizmo-window --model .dsh\tda\miku.pmx --motion （已移除的本机第三方见证现场） \
     --frame 518 --viewport-size 1280x800 --gizmo-op "select:2" \
     --gizmo-op "grab:rotate:world:axis:0:723,489:723,589" \
     --gizmo-shot-before build\logs\t18-window-before.png --gizmo-shot build\logs\t18-window-after.png
@@ -150,7 +150,7 @@ build\mmdm_gui.exe --gizmo-window --model .dsh\tda\miku.pmx --motion .dsh\ground
 
 ```
 > build\mmdm_gui.exe --gizmo-dump build\tmp\keying.json --model .dsh\tda\miku.pmx \
-      --motion .dsh\ground\tok.vmd --frame 517 \
+      --motion （已移除的本机第三方见证现场） --frame （数字按政策移除） \
       --gizmo-op "scrub:517" --gizmo-op "setkey:センター:517:3.5,-1.25,2:0,0,0,1" \
       --gizmo-op "delkey:センター:517"
 [OK] gizmo op 0 scrub: frame=517 pose_sha256=33f7c28796259749f289fc9d46bc220de7dcb18a1ac874a0f9972ff72fa70915
@@ -158,7 +158,7 @@ build\mmdm_gui.exe --gizmo-window --model .dsh\tda\miku.pmx --motion .dsh\ground
 [OK] gizmo op 2 delete_key: ... 姿态 -> 33f7c287...（**逐位回到 op 0**）；上传 -> 7f134860...（逐位回到 op 1 之前）
      产物 228034 字节 sha256=7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184
 
-# 228034 字节那个 sha256 == .dsh/ground/tok.vmd 本文件的 sha256（测试自己用 hashlib 算源文件）
+# （体积数字按政策移除）那个 （摘要值按政策移除） == （已移除的本机第三方见证现场） 本文件的 （摘要值按政策移除）（测试自己用 hashlib 算源文件）
 # "摆好姿势打键"的本义（新 op keypose）也钉住了：打完键那一帧姿态**一个 bit 都不变**，
 #   写进去的三个数 == 看见的世界位置 - 静置平移（静置来自 CLI dump_bones 的独立生产者）
 ```
@@ -312,7 +312,7 @@ OK
 | `test_a_translate_drag_moves_the_bone_along_its_axis_only` | 沿 x 拖 100 像素 ⇒ 世界**只**沿 +x 走；位移 == 100 像素对应的世界尺度；键里的数 == 那个位移；拖之前的世界位置 == 静置 | CLI `dump_bones`（无动作）＋ dump 的 camera 矩阵（世界/像素比） |
 | `test_keypose_in_the_rest_pose_writes_zero` | 静止姿态上打键 ⇒ 键里的三个数必须是 0 | 第一性（"键 = 相对静置的位移"）；并用 CLI 确认那根骨的父骨离原点很远（不是空断言） |
 | `test_keypose_on_the_head_at_an_interpolated_frame_changes_nothing` | 帧 517 的 `頭` 打键之后姿态 bit 级不变 | 会话自己的姿态指纹（前后逐位比） |
-| `test_keypose_reproduces_the_authors_numbers` | 帧 518 的 `センター`：写回去的三个数 == 文件里作者的键 | 测试自己按 VMD 格式解出来的 `tok.vmd` 字节 |
+| `test_keypose_reproduces_the_authors_numbers` | 帧 （数字按政策移除） 的 `センター`：写回去的三个数 == 文件里作者的键 | 测试自己按 VMD 格式解出来的 `那份第三方动作见证` 字节 |
 
 ★ **2026-09-30 就地更正（票 19 的实测）：上表第 3 行那条「姿态 bit 级不变」只在小前提下成立** ★
 前提 = 「`ik_rotate` / 静置旋转 / `append_rotate` 三个都是单位四元数」（本票的锚恰好都落在这类骨上：`頭` / `センター`）。

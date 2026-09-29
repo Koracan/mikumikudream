@@ -11,7 +11,7 @@
     「y 反转」读法会把同一块解成 (0.157, 0.813, 0.843, 0.0) 的强非线性曲线 —— 与实测不符；
     而按「y 反转」才是恒等的那个块 (20,90,107,17) 实测中点是 39.685°（不是 45°）-> 我们实现的不是那一条。
 
-  真实产物复核：`.dsh/ground/tok.vmd`（真实 MMD 写的）2028 个骨骼键里有 849 个旋转通道就是默认块，
+  真实产物复核：`（已移除的本机第三方见证现场）`（真实 MMD 写的）（数字按政策移除） 个骨骼键里有 （数字按政策移除） 个旋转通道就是默认块，
   把它那 64 个字节目原样喂进同一实验，同样得到 21.0 / 45.0 / 66.0。
 
 所以：**代码是对的（读 `src/eval/motion_sampler.cpp:19` 的 v/127、写 `src/bake/bake_operator.cpp:269-271` 的 *127），
@@ -34,7 +34,7 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 MODEL = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 BONE = "支点"
 TMP = os.path.join(ROOT, "build", "test-tmp", "vmd-curve-semantics")
-# ★ 票 51 ★ 这里原来有 import ground_truth as gt + TOK_VMD_REL = ("tok.vmd",)：那条依赖读的是
+# ★ 票 51 ★ 这里原来有 import ground_truth as gt + WITNESS_VMD_REL = ("那份第三方动作见证",)：那条依赖读的是
 # 第三方作者的动作（ADR-0005 不可入库）⇒ 整条清掉，见下面两个被删用例的登记。
 
 README = os.path.join(ROOT, "src", "io", "README.md")
@@ -91,8 +91,8 @@ def angles_for(tag, block):
     return frames
 
 
-def real_tok_blocks(path):
-    """从真实 MMD 产物 tok.vmd 里抽出骨骼键的 (名字, 帧, 64 字节块)。"""
+def real_witness_blocks(path):
+    """从真实 MMD 产物 那份第三方动作见证 里抽出骨骼键的 (名字, 帧, （体积数字按政策移除）块)。"""
     with open(path, "rb") as handle:
         data = handle.read()
     offset = 30 + 20
@@ -149,7 +149,7 @@ class VmdCurveSemanticsTest(unittest.TestCase):
     #   * 读侧**我们的**行为：本类上面那条自造默认块用例（纯解析解）判着；
     #   * 真实 MMD 写出的字节那一层：tests/test_03_motion.py 对入库标准动作（真实 MMD 写的
     #     lamb-long.vmd）的 15037 条骨键逐键对账（同一条真实布局公式）判着；
-    #   * ★ 原来那份第三方动作的**默认块分布**（849/2028 旋转通道是默认块）**没有了** ★
+    #   * ★ 原来那份第三方动作的**默认块分布**（比例数字按政策移除）**没有了** ★
     #     （要一份人工 MMD 采集，见 t47 §5(ii)-⑤）。
     def test_no_file_under_src_io_states_the_flipped_mapping(self):
         """★ 文档钉（覆盖整个 src/io/**，不是单个文件）★

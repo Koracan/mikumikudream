@@ -38,7 +38,7 @@ if TOOLS not in sys.path:
 
 import vendor_refs  # noqa: E402  —— vendor 参考源（含 saba oracle harness）定位的**唯一**实现
 
-# ★ 票 51 ★ 这里原来有 DSH / HUTAO / TOK_BAKED 三个常量（真值现场根 + 第三方模型 + 第三方烘焙动作）：
+# ★ 票 51 ★ 这里原来有 DSH / WITNESS_MODEL / WITNESS_BAKED 三个常量（真值现场根 + 第三方模型 + 第三方烘焙动作）：
 # 依赖整条清掉。真值现场根若别的用例真要用，仍走 tests/ground_truth.py 的唯一实现。
 
 # saba oracle harness：**定位走 tools/vendor_refs.py**（AGENTS.md 第 2 条：定位与「跳过 vs 红」
@@ -1149,7 +1149,7 @@ class DeformAfterPhysicsTest(unittest.TestCase):
 # 票 07 t07b2 的改正：蒙皮矩阵是 **骨骼世界矩阵 × bind 逆**
 # （saba/src/Saba/Model/MMD/PMXModel.cpp:289 `m_transforms[i] = GetGlobalTransform() * GetInverseInitTransform()`）。
 # 这里原来的期望值是**自证**的：按「世界矩阵直接乘顶点」手算，而测试顶点又正好落在骨骼原点上，
-# 两处一起错也看不出来 —— 真资产 hutao.pmx 上游这个错会让 18609/18609 = 100% 的顶点被自己的骨骼
+# 两处一起错也看不出来 —— 真资产 那份第三方模型见证 上游这个错会让 （比率数字按政策移除） = （数字按政策移除）% 的顶点被自己的骨骼
 # 静置原点挪走（平均 12.76、最大 17.51，模型高约 20 单位），而合成用例照样"通过"。
 # 现在期望值**独立**算：先减骨骼原点（= bind 逆）、再转、再加回来。
 def skin_point(point, bone_origin, angle_deg_x):
@@ -1626,8 +1626,8 @@ class OracleCrossCheckTest(unittest.TestCase):
         self.assert_saba_diverges(model, os.path.join(FIXTURES, "single-leg-ik.vmd"), 15, 29, "ik_chain_fixture",
                                   excludes=chain)
 
-    # 那一条**依赖第三方资产**（hutao.pmx / tok-baked-hutao.vmd）的用例搬去了
-    # tests/test_out_of_tree_hutao_oracle.py（**仓库外档**）：它与「仓库内档」分开摆 ——
+    # 那一条**依赖第三方资产**（那份第三方模型见证 / 那份第三方烘焙见证）的用例搬去了
+    # tests/test_out_of_tree_witness_oracle.py（**仓库外档**）：它与「仓库内档」分开摆 ——
     # 缺资产时响亮 skip（理由 + 全部候选路径 + 取回命令），而不是混在这里悄悄跳过。
     # 判据与容差一字未改。
 

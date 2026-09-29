@@ -107,7 +107,7 @@ struct Manifest {
 // 路径统一成正斜杠（Windows 的 '\\' -> '/'）。plan §6.1 硬要求 6：跨机器比较时路径不变。
 std::string forward_slashes(const std::string& path);
 
-// 流式算一个文件的 sha256（1 MiB 一块，**不**整读进内存：hutao 的 VMD 13.7 MB，ABC 更大）。
+// 流式算一个文件的 （数字按政策移除） 一块，**不**整读进内存：那份第三方模型见证 的 VMD （体积数字按政策移除），ABC 更大）。
 // 失败返回空串并把原因写进 err（err 可为 null）。
 std::string sha256_file(const std::string& path, std::string* err);
 

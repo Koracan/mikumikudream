@@ -174,26 +174,26 @@
 票 10 的裁决 2 把「在真采集上量一次产物体积与写入耗时，再决定稠密折叠收不收窄」登记给票 11。
 我按 `tests/ground_truth.py` 走到了现场（`<repo>/.dsh/ground`，**没有自己拼路径**），实测：
 
-* **`tok.vmd`（真实采集：519 帧、366 条骨轨、2028 个骨键、62 条形态轨、228034 字节）在烘焙那一步被
+* **`那份第三方动作见证`（数字按政策移除）骨轨、（数字按政策移除） 个骨键、（数量按政策移除）形态轨、（体积数字按政策移除））在烘焙那一步被
   `collapse` 拒绝**：
   `[FAIL] collapse.source_not_reproducible: re-encoding the source motion WITHOUT any takeover gives 228034 bytes
   against the source file's 228034, and the first difference is at byte 354 ... Typical causes: keys of DIFFERENT
   tracks interleaved in the file ... ticket 23 fixed the track ORDER, not interleaving`
   ⇒ 这不是本票引入的，是 `collapse` **刻意**的守卫（拒绝而不是偷偷重排/重写插值块）。同一台机器上
-  `tok-baked-hutao.vmd`（13.7 MB，MMD 自己烘出来的）也一样（第一处差异在 byte 46）。
+  `那份第三方烘焙见证`（（体积数字按政策移除），MMD 自己烘出来的）也一样（第一处差异在 byte 46）。
   现场里 `collapse` **接受**的只有小动作：`ikon-nocam.vmd`/`ikoff-nocam.vmd`/`ikoff-oneentry.vmd`/
   `ikoff-bakeshape.vmd`（386..509 字节）、`ik-toggle-mmd-authored/mmd-authored-ikoff0.vmd`（238 字节）、
   `collect3/bake-append-translate/append-translate_baked.vmd`（10397 字节）—— 而这一份模型的层级是**平的**
   （`全ての親` 是所有人的父），**根本不存在两节链**，所以它给不出体积数。
-* 真资产上**能**量的那两步（`hutao.pmx` 250 骨 + `tok.vmd`，链 `左足,左ひざ` / 末端 `左足首`）：
-  `fk_to_ik` 166 ms、`ik_takeover --frames all --motion tok.vmd` 103 ms，图 635 -> **12379 字节**
+* 真资产上**能**量的那两步（`那份第三方模型见证` （数量按政策移除） + `那份第三方动作见证`，链 `左足,左ひざ` / 末端 `左足首`）：
+  `fk_to_ik` （数字按政策移除） ms、`ik_takeover --frames all --motion 那份第三方动作见证` （数字按政策移除） ms，图 （数字按政策移除） -> **（体积数字按政策移除）**
   （519 个接管帧 ≈ 22.6 B/帧）。
 * 体积公式仍是线性的：**≈（链节骨数）x（帧数）x 111 字节**。用真实 2 节链 + 519 帧算，
-  `tok.vmd` 的产物会多出 ≈ **115 KB**（源 228 KB / 共 ≈ 0.34 MB）；票 10 的"~0.6 MB"对应 ≈ 6 节链。
+  `那份第三方动作见证` 的产物会多出 ≈ **（数字按政策移除） / 共 ≈ （体积数字按政策移除））；票 10 的"~（体积数字按政策移除）"对应 ≈ 6 节链。
 
 **结论（给 tech lead）**：稠密折叠**收不收窄这个问题今天在真资产上问不出来** —— 真资产**连塌陷都进不去**，
 卡在另一个已知缺陷上（轨道交错；票 25 `interleaved-tracks` 是它的 owner），而不是卡在稠密范围上。
-建议：把"量一次"这件事跟着票 25 走，票 25 落地后拿 `tok.vmd` 重跑一次本节的四步即可得到数；
+建议：把"量一次"这件事跟着票 25 走，票 25 落地后拿 `那份第三方动作见证` 重跑一次本节的四步即可得到数；
 在那之前**保持现状**（收窄只影响体积，不影响正确性，而且会引入"区间边界插值形状"这个新失效面）。
 本节的两处时间/体积都是本机实测；它们**不是 CI 用例**：真值现场不在干净克隆里，而要它就得 skip，与
 "skip 基线 0 条、不许增"冲突。

@@ -30,7 +30,7 @@
 两个 miku 资产是**必需但不可提交**的资产（tests/ground_truth.py 的 require_miku()：缺了**红**，不 skip）。
 
 ★ **帧相关**（票 40 的实现轮实测：同一条链，帧 20 自检 1.17e-04 红，帧 0 绿 3.58e-06）★ ⇒ 判据钉在**帧 100**
-（tok.vmd 上 `左足ＩＫ` 有键、编辑真的把腿移动了 1.10375747）：用例自己量 `edit_moved` / `link_moved` / `closure_moved`
+（那份第三方动作见证 上 `左足ＩＫ` 有键、编辑真的把腿移动了 （数字按政策移除））：用例自己量 `edit_moved` / `link_moved` / `closure_moved`
 并断言 > 0.1，**只跑「目标没动过」的帧的判据会空转**，这条断言就是防它。
 """
 import json
@@ -52,7 +52,7 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t41-fold")
 
-EDIT_FRAME = 100                 # 票 40 的 GUI 手势量出来的那一帧（tok.vmd 上 IK 骨有键、且链真的会动）
+EDIT_FRAME = 100                 # 票 40 的 GUI 手势量出来的那一帧（那份第三方动作见证 上 IK 骨有键、且链真的会动）
 FLOOR_FRAMES = (25, 50, 75, 100)  # 地板量 4 次（同一份图、未编辑控制组）
 EDIT_DELTA_Y = 0.4               # 把 IK 骨在帧 100 上移 +0.4 MMD 单位（票 40/41 的同一个编辑）
 # 地板本身的**上限**（裁决原话：「断言地板本身 ≤ 1e-4」）。它不是容差常数：容差 = max(实测地板, 这条线)，

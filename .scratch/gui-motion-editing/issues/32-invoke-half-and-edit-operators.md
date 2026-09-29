@@ -133,7 +133,7 @@ tech lead 2026-09-29 明确裁决**接受**，并否决了两条备选：(a) 把
   ⑪ invoke 拒绝 `--output` 且**不留文件** ⑫ 未知骨点名拒绝 ⑬ insert 后 delete 回到**源文件逐字节**
   ⑭ 删键上两条入口也逐位相同。
 * 驱动：`tests/test_32_invoke_identity.py` —— 二进制**缺了就算失败**（照 `test_12_key_order.py`），失败信息带构建命令；
-  断言 `26/26 检查通过`（**删掉一条检查也要红**）。跑两份：单腿 IK 样机 + 真资产 tok.vmd。
+  断言 `（比率数字按政策移除） 检查通过`（**删掉一条检查也要红**）。跑两份：单腿 IK 样机 + 真资产 那份第三方动作见证。
 * 这里是**唯一**能证「两条入口逐位相同」的地方：CLI 只走 execute，Python 的 `invoke_operator` 是
   `NotImplementedError`（`src/cli/embedded_python.cpp:313-324`），GUI 的会话是别人的。见上文越界那一节。
 
@@ -167,18 +167,18 @@ tech lead 2026-09-29 明确裁决**接受**，并否决了两条备选：(a) 把
 
 命令（两条链；`build/t32verify/before/` 是搬迁**前**的产物，`after/` 是**搬完再用同一份构建重建**的）：
 
-    collapse --model hutao.pmx --motion tok.vmd --output …            # 不带 --bindings
-    fk_to_ik --model hutao.pmx --chain 左腕,左ひじ --end 左手首 --bindings arm.ikgraph
-    ik_takeover --model hutao.pmx --bindings arm.ikgraph --motion tok.vmd --frames all
-    collapse --model hutao.pmx --motion tok.vmd --bindings arm.ikgraph --output …
+    collapse --model 那份第三方模型见证 --motion 那份第三方动作见证 --output …            # 不带 --bindings
+    fk_to_ik --model 那份第三方模型见证 --chain 左腕,左ひじ --end 左手首 --bindings arm.ikgraph
+    ik_takeover --model 那份第三方模型见证 --bindings arm.ikgraph --motion 那份第三方动作见证 --frames all
+    collapse --model 那份第三方模型见证 --motion 那份第三方动作见证 --bindings arm.ikgraph --output …
 
-**A. tok.vmd（519 帧 / 2028 条骨键 / 228034 字节）**
+**A. 那份第三方动作见证（（数量按政策移除） / （数量按政策移除）骨键 / （体积数字按政策移除））**
 
     rc=0
-    [cmp] tok 产物 == 源文件（逐字节）
+    [cmp] 那份第三方动作见证 产物 == 源文件（逐字节）
     bytes=228034
-    7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184 *build/t32verify/after/tok.collapse.vmd
-    7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184 *build/t32verify/before/tok.collapse.vmd
+    （摘要值按政策移除） *build/t32verify/after/那份第三方动作见证.collapse.vmd
+    （摘要值按政策移除） *build/t32verify/before/那份第三方动作见证.collapse.vmd
 
 **B. 臂链（左腕,左ひじ / 左手首，519 帧全部接管）**
 
@@ -225,8 +225,8 @@ tech lead 2026-09-29 明确裁决**接受**，并否决了两条备选：(a) 把
 | 10 | fixtures/single-body-drop.vmd | 小 | 0 | 可编辑 | 同上 |
 | 11 | fixtures/single-joint-pendulum.vmd | 小 | 0 | 可编辑 | 同上 |
 | 12 | fixtures/single-leg-ik.vmd | 小 | 0 | 可编辑 | 同上 |
-| 13 | ground/tok.vmd | 228034 字节 / 2028 键 / 1894 段 | 0 | 可编辑（0.13 s） | `re_encoded=228034 bytes source=228034 bytes identical=true` |
-| 14 | ground/tok-baked-hutao.vmd | 13691929 字节 / 123280 键 / 123274 段 | 0 | 可编辑（1.41 s） | `identical=true` |
+| （数字按政策移除） | （仓库外的第三方见证现场） | （体积数字按政策移除） / （数量按政策移除） / （数量按政策移除） | （数字按政策移除） | 可编辑（0.（数量按政策移除）） | `re_encoded=（体积数字按政策移除） source=（体积数字按政策移除） identical=true` |
+| （数字按政策移除） | （仓库外的第三方见证现场） | （体积数字按政策移除） / （数量按政策移除） / （数量按政策移除） | （数字按政策移除） | 可编辑（1.（数量按政策移除）） | `identical=true` |
 | 15 | ground/collect2/cam-authored.vmd | 416 字节 / **0 条骨记录** | **1** | **拒绝**：带**灯光段 + 自阴影段**（内部 Motion 没有这两个通道） | `motion_edit.source_not_reproducible: … 416 bytes … first difference is at byte 367` |
 | 16 | ground/collect2/cam-authored-2.vmd | 444 字节 / 0 条骨记录 | **1** | **拒绝**：同上 | `… first difference is at byte 184` |
 
@@ -240,7 +240,7 @@ tech lead 2026-09-29 明确裁决**接受**，并否决了两条备选：(a) 把
 同一句判定 `…source_not_reproducible`）。这张表同时是**可执行的**：`tests/test_32_motion_edit.py::CarrierTableTest`
 把这 16 行钉住了（12 份样机 + 2 份真资产 = ACCEPT；两份 cam-authored* = REFUSE + 首差偏移），谁改了可编辑域，那一批就红。
 
-## 5. 规模账（tok-baked-hutao.vmd，123280 键）
+## 5. 规模账（那份第三方烘焙见证，（数量按政策移除））
 
 一次「编辑 + 写出」（帧 0 上替换骨 `L_belt_0_1` 的一条键；该轨本来就有帧 0 的键 ⇒ 是替换，产物字节数与源相同）：
 
@@ -263,14 +263,14 @@ tech lead 2026-09-29 明确裁决**接受**，并否决了两条备选：(a) 把
   3. 最后对整个骨段做一次 `stable_sort(order)` ⇒ 同一个锚组里的新键保持**帧号升序**（反证 #6 的牙口），
      不同组的先后由它们各自的锚点决定（等价于「插在文件里那条相邻记录之后」）。
 
-**实测的槽位**：tok.vmd 里左腕的键在帧 0 与 20，往帧 10 插一条 ⇒ 新记录落在**扁平下标 61**（左腕@0 是下标 60），
+**实测的槽位**：那份第三方动作见证 里左腕的键在帧 0 与 20，往帧 10 插一条 ⇒ 新记录落在**扁平下标 61**（左腕@0 是下标 60），
 文件 228034 → 228145 字节（+111），**其余 2028 条记录逐字节不变且顺序不变**，骨段之外的段逐字节不变。
 
 **可证性质**（用例就是这几条，见第 8 节）：
 * 没插入过的动作：`draft_from_motion(..., Grouped)` 的字节 == 源文件（票 25 的整文件逐字节往返）；
 * 插入过的动作：**除被点名的那条记录之外，其余每一条记录仍是源文件自己的字节、且扁平记录顺序不变**；
   文件长度正好 ±111 字节/条（插入/删除），骨段之外的段**逐字节不变**；
-* 插入再删除 ⇒ **逐字节回到源文件**（tok.vmd 228034 字节那条就是这条判据）。
+* 插入再删除 ⇒ **逐字节回到源文件**（那份第三方动作见证 （体积数字按政策移除）那条就是这条判据）。
 
 ## 7. rc 表与点名文本（两个算子）
 
@@ -305,7 +305,7 @@ tech lead 2026-09-29 明确裁决**接受**，并否决了两条备选：(a) 把
 | 03 | invoke 改 `models[0]`（换一个来源） | execute == invoke 逐位相同 | `[FAIL] ★ execute's bytes == invoke's session bytes (byte for byte) (left=569 bytes, right=680 bytes, first difference at byte 50)`、`[FAIL] the record says model=1 inserted changed file_record=-1` | `OK` |
 | 04 | 插入 = 整段重写（按帧号重排整段） | 未触碰的帧逐位不变 | `FAILED (failures=3)`：`扁平记录顺序被重排…`（整文件字节不等） | `OK` |
 | 05 | 未知骨静默跳过 | 点名拒绝 | `AssertionError: 0 != 1 : set-unknown-bone：rc 不对（0）` | `OK` |
-| 06 | 同一锚组内按帧号**降序**喂入 | 锚规则的组内顺序 | `[FAIL] the two inserted records sit in FRAME order (15 at position 2, 20 at position 1; whole track: 0 20 15 30)`；tok.vmd：`(10 at position 2, 15 at position 1; whole track: 0 15 10 20 …)` | `OK` |
+| （数字按政策移除） | 同一锚组内按帧号**降序**喂入 | 锚规则的组内顺序 | `[FAIL] the two inserted records sit in FRAME order (15 at position 2, 20 at position 1; whole track: 0 20 15 30)`；那份第三方动作见证：`(10 at position 2, 15 at position 1; whole track: 0 15 10 20 …)` | `OK` |
 | 07 | no-op 也调 `journal->record` | 「恰好一次 / 真的改了才有」 | `[FAIL] the repeat did NOT call the journal and did not change a byte (records=2)` | `OK` |
 | 08 | 拆掉载体自检 | 「不可复现的源不许写产物」 | `AssertionError: 0 != 1 : cam-authored：rc 不对` + `cam-authored-2`（两份都变成 rc=0 并写了产物） | `OK` |
 | 09 | 核心改的是**副本**（第二份场景） | 宿主的会话真的被改了 | `FAILED (failures=2)`（会话字节 != execute 字节） | `OK` |
@@ -315,7 +315,7 @@ tech lead 2026-09-29 明确裁决**接受**，并否决了两条备选：(a) 把
 #2（动字节）与 #1（动顺序）是两个不同的失败模式 ✓；#5（静默跳过）与 #8（拆自检）各是一条独立的路。
 
 **教训一条（反证纪律）**：#6 的第一次实现判的是「整条轨按帧号升序」——**判错了东西**：
-tok.vmd 里左腕这条轨**自己**就不是升序的（票 25 记的 14 条这样的轨），于是那条检查在**没被破坏**的树上也会红。
+那份第三方动作见证 里左腕这条轨**自己**就不是升序的（票 25 记的 （数量按政策移除）这样的轨），于是那条检查在**没被破坏**的树上也会红。
 现在只判「新插入的那两条的先后」，而且复现了正确的红（`0 20 15 30`）。**自证不算证据，判错的检查也不算。**
 
 ## 9. 全量
@@ -343,7 +343,7 @@ tok.vmd 里左腕这条轨**自己**就不是升序的（票 25 记的 14 条这
   撤销栈/合并/批处理是票 17；GUI 的写回与时间轴是票 16；抓 IK 是票 19。
 * **没证**：① 真实 MMD 的四元数政策（D5：没有真值）；② 「插入过的动作」的整文件逐字节可证性质只有
   「除被点名的记录外其余不变 + 骨段外不变 + 长度 ±111×k」，**不是**「与某个外部工具产出的文件逐字节相同」
-  （没有这样的外部真值）；③ 物理位（D6）只测出它取规范 0，没有 MMD 真值；④ 规模只测了 `tok-baked-hutao.vmd` 一份；
+  （没有这样的外部真值）；③ 物理位（D6）只测出它取规范 0，没有 MMD 真值；④ 规模只测了 `那份第三方烘焙见证` 一份；
   ⑤ `invoke` 只被 C++ 单测驱动过（GUI 里的真实会话是票 16 的事）。
 * **交出去**：D4（`max_frame` 重算 → 票 16/17/20）、D6（物理位 → 单独一张票）、以及下面这条**登记残余**。
 * **登记残余（没有偷偷修）**：`collapse_operator.cpp` 的 `write_link_key` 里那份「插键时曲线取右邻 → 左邻 → 默认」
@@ -361,7 +361,7 @@ tok.vmd 里左腕这条轨**自己**就不是升序的（票 25 记的 14 条这
 # 补记（tech lead 2026-09-29 复核后要求）：反证 #6 的教训 —— **判据可能判错对象**
 
 反证 #6（同一个锚组里的新键顺序反过来 ⇒ 锚规则的组内顺序必须红）我第一次写成了
-「**整条轨**按帧号升序」。**那是判错了东西**：tok.vmd 的 左腕 这条轨**自己**就不是升序的
+「**整条轨**按帧号升序」。**那是判错了东西**：那份第三方动作见证 的 左腕 这条轨**自己**就不是升序的
 （票 25 记的 14 条这样的轨之一：…275 285 280 294…），所以那条检查在**没被破坏的树**上也会红 ——
 它测的不是「锚规则」，而是「源数据的形状」。改成「**只判新插入的那两条的先后**」之后，
 红出来的才是正确的 `0 20 15 30`（15 排在 20 前面 = 组内顺序反了）。

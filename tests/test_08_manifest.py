@@ -279,7 +279,7 @@ class ManifestVerifyFailureTest(ManifestTestCase):
             "inputs": [],
             "outputs": [{"role": "baked_motion", "path": "nope/does-not-exist.vmd",
                          "sha256": hashlib.sha256(b"anything").hexdigest(), "bytes": 8}],
-            "operators": [{"name": "bake", "params": {"model": "hutao.pmx", "profile": "stable"}}],
+            "operators": [{"name": "bake", "params": {"model": "witness-model.pmx", "profile": "stable"}}],
         }
         write_json(self.manifest, manifest)
         process = run_mmdm("report", "--verify", self.manifest)

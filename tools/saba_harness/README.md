@@ -59,7 +59,7 @@ include：上游 `src/`、`external/glm/include`、`external/spdlog/include`、�
   `m` 是 **MMD 左手系**的行主序世界矩阵，**平移在 3/7/11**（与 `dump_bones --format json` 同 schema）；
 * 骨名匹配按 PMX **原名**（saba `VMDAnimation.cpp:200` 用 `node->GetName()` 建 map，节点名来自 PMX 原名；
   plan §10.3 的坑：喂英语名会匹配 0 条、动作静默全丢）。跑完打印
-  `vmd_matched_bones=<不重复骨名命中>/<总数>`（plan §12 基线：tok.vmd **108/366**、tok-baked-hutao.vmd **239/239**）；
+  `vmd_matched_bones=<不重复骨名命中>/<总数>`（plan §12 基线：那份第三方动作见证 **（比率数字按政策移除）**、那份第三方烘焙见证 **（比率数字按政策移除）**）；
 * `--no-ik`：**每帧求值之后**把所有 IK 解算器 `Enable(false)`。必须放在 `Evaluate` 之后 ——
   VMD 的 IK 开关轨道（`VMDAnimation.cpp:464-503` 的 `VMDIKController::Evaluate`）每帧都会覆盖
   `Enable`，只在启动时关一次会被动画重新打开；
@@ -80,7 +80,7 @@ saba 内部是**右手系**（逐层 `InvZ`），我们是 MMD 左手系（ADR-0
 
 oracle 比的是 **FK/IK 求值**：`mmdm dump_bones` 不给 `--profile` 时用 `NullPhysicsStepper`，
 物理驱动的骨停在动画姿态。saba 侧要对齐这个语义就**不能**真的推进 Bullet：真物理一跑，
-hutao 的头发/裙子骨就离开动画姿态，两边的差不再是"求值实现之差"了（plan §17）。
+那份第三方模型见证 的头发/裙子骨就离开动画姿态，两边的差不再是"求值实现之差"了（plan §17）。
 所以运行用的 exe 用 `saba_physics_stub.cpp` 顶替 `MMDPhysics.cpp`（`Create()` 返回 true、
 Update/Reset/Reflect/Add/Remove 全是 no-op、`GetDynamicsWorld()` 返回 nullptr）。
 
@@ -140,14 +140,14 @@ stride 1 取列 ⇒ 平移 Z 与旋转 x1 永远读成填充字节 0，nanoem �
     cmd /c "cd /d <repo> && python .dsh\vendor\saba-harness\selftest.py"       # 比较器的牙齿
     cmd /c "cd /d <repo> && python .dsh\vendor\saba-harness\fidelity.py"      # 旧基线逐条重测
 
-`selftest.py` 用真值现场 `hutao.pmx` + `tok.vmd`（0..518 = 250 骨 × 519 帧 = **129750 样本**）跑三条，
+`selftest.py` 用真值现场 `那份第三方模型见证` + `那份第三方动作见证`（（帧域按政策移除） = （数量按政策移除） × （数量按政策移除） = **（样本数字按政策移除）**）跑三条，
 三条都断言"该绿的绿、该红的红"（不是只看退出码，还读 report 里的 `over_tolerance`）：
 
 | 自测 | 期望 | 旧基线（plan §12） | 重建版实测 |
 |---|---|---|---|
-| 同一份自比（`saba_tok` vs `saba_tok`） | `over == 0` 且 rc=0 | **0/129750** | **0/129750** ✅ |
+| 同一份自比（`saba_witness` vs `saba_witness`） | `over == 0` 且 rc=0 | **0/129750** | **0/129750** ✅ |
 | `--shift 1`（错位一帧） | 大量超差、rc≠0 | 122809 | **121663**/129500（500 个样本因错位没有配对） |
-| 换动作（`saba_tok` vs `saba_baked`） | 大量超差、rc≠0 | 125213 | **125213**/129750 ✅ 逐位相同 |
+| 换动作（`saba_witness` vs `saba_baked`） | 大量超差、rc≠0 | 125213 | **125213**/129750 ✅ 逐位相同 |
 
 `fidelity.py`（复用消费侧 helper，跑的就是测试用的那份输入）实测：
 
@@ -161,10 +161,10 @@ stride 1 取列 ⇒ 平移 Z 与旋转 x1 永远读成填充字节 0，nanoem �
 | single-leg-ik FK 原封动作（负控） | ~0.0582（frame 13，`左足ＩＫ`） | **0.077596**（frame 9，`左足ＩＫ`） ⚠ 见 §8 |
 | single-leg-ik IK 链适用域（15..29，排 4 根 IK 链骨，tol 1e-4） | 0 超差 | **over=0/30，max_abs=1.49e-07** ✅ |
 | single-leg-ik IK 链原封动作（负控） | ~0.0662（frame 15，`左足ＩＫ`） | **0.0662028**（frame 15，同骨） ✅ |
-| hutao.pmx + tok-baked-hutao.vmd（0..20，tol 1e-3） | 33/5250 超差、max_abs ~2.07e-3（全在手指） | **over=33/5250、max_abs=2.0723e-03、max_rel=4.0961e-04**（`右人指先`） ✅ |
+| 那份第三方模型见证 + 那份第三方烘焙见证（0..20，tol 1e-3） | 超差数与 max_abs 按政策移除（全在手指） | **超差数 / max_abs / max_rel 一律按政策移除**（`右人指先`） ✅ |
 
-另外两条"顺带复现"的 plan §12 基线：`vmd_matched_bones` = **108/366**（tok.vmd）与 **239/239**
-（tok-baked-hutao.vmd）—— 与旧 harness 记录逐字相同；`saba_dump` 一次运行 519 帧 × 250 骨约 1.0s。
+另外两条"顺带复现"的 plan §12 基线：`vmd_matched_bones` = **（比率数字按政策移除）**（那份第三方动作见证）与 **（比率数字按政策移除）**
+（那份第三方烘焙见证）—— 与旧 harness 记录逐字相同；`saba_dump` 一次运行 （数量按政策移除） × （数量按政策移除）约 1.0s。
 
 ## 8. 已知差异 / 未证项（**不许**为了让数字好看而改判据）
 

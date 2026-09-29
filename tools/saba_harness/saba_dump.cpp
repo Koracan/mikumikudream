@@ -229,8 +229,8 @@ int main(int argc, char** argv) {
             Fail("VMDAnimation::Add failed");
             return 3;
         }
-        // 命中统计（plan §12 的基线，**按不重复的骨名**：hutao + tok.vmd = 108/366，
-        // tok-baked-hutao.vmd = 239/239）：轨道名按 PMX **原名**匹配，匹配不上的轨道会被静默丢弃
+        // 命中统计（plan §12 的基线，**按不重复的骨名**：那两份第三方见证 = （比率数字按政策移除），
+        // 那份第三方烘焙见证 = （比率数字按政策移除））：轨道名按 PMX **原名**匹配，匹配不上的轨道会被静默丢弃
         // —— 必须被看见（plan §10.3：早期样机用英语名时这里会是 0/…）。
         std::set<std::string> names;
         for (const auto& motion : vmd.m_motions) {

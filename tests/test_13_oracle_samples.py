@@ -10,7 +10,7 @@
      样机被重新生成（如 t02c）而真值没重采时，这条会红 —— 那正是应该红的时候。
      **它不该因为「样机集合变多」而红**：manifest 摘要只当诊断量打印（见 `oracle_common`）。
   3. status.json 的 collected=true 只表示「仓库里有真值」，默认路径 assets/oracle/oracle.jsonl
-     仍然不存在（第三方 hutao 样本不得入库）⇒ 不带 --oracle 的 h2_compare 必须仍是 rc=3；
+     仍然不存在（第三方 那份第三方模型见证 样本不得入库）⇒ 不带 --oracle 的 h2_compare 必须仍是 rc=3；
   4. 结构自检：帧号从 0 连续、每帧每骨恰好一条、m 是 16 个数、旋转块正交归一；
      并且 single-leg-ik 的 FK 腿链骨长等于 PMX 静置骨长（0.33/0.34/0.1616）
      —— 这条同时证明了「平移确实落在 3/7/11」（布局错了这个距离就不是常数）。
@@ -170,7 +170,7 @@ class OracleSampleFilesTest(unittest.TestCase):
         status = json.load(open(os.path.join(ORACLE, "status.json"), encoding="utf-8"))
         self.assertIs(status["collected"], True)
         self.assertIs(status.get("default_oracle_missing"), True)
-        # 第三方模型样本（hutao）不得入库 ⇒ 默认单文件路径必须仍然不存在
+        # 第三方模型样本（那份第三方模型见证）不得入库 ⇒ 默认单文件路径必须仍然不存在
         self.assertFalse(os.path.exists(os.path.join(ORACLE, "oracle.jsonl")),
                          "assets/oracle/oracle.jsonl 被创建了：第三方模型资产不得入库（ADR-0005）")
         recorded = {entry["sample"]: entry["sha256"] for entry in status["collected_samples"]}

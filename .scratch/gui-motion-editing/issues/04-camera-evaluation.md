@@ -47,7 +47,7 @@
 3. nanoem 的 .pmm 相机 `third_party/nanoem/vendor/nanoem/ext/document.c:768`：
    `distance = position.z - look_at.z`（距离 = eye 相对 look_at 的 Z 偏移）；`:5539` 的
    `SetDistance` 同样只改 `position.z`；`:554` 的键值默认 -45。
-4. 符号由本仓真实数据定：`.dsh/ground/oracle/oracle.jsonl`（MMD v9.32 + MMDBridge 1.2.4，hutao.pmx + tok.vmd）
+4. 符号由本仓真实数据定：`.dsh/ground/oracle/oracle.jsonl`（MMD v9.32 + MMDBridge 1.2.4，那份第三方模型见证 + 那份第三方动作见证）
    frame 0 里 `左足首` z=+0.1375、`左つま先` z=-0.7808（脚尖朝 -Z），`左目` z=-3.6300 比
    `頭` z=-2.8661 更负 ⇒ **模型面朝 -Z**；而真实 MMD 相机产物
    （`.dsh/ground/collect2/cam-authored*.vmd`）的 `distance` 全为负（-45 / -51 / -57）。
@@ -120,8 +120,8 @@
 
 * 上面那 5 条 skip 的根因与修法见票 26：saba oracle harness 的**配方**进了 git（`tools/saba_harness/**`），
   取回是一条命令（见 `docs/build/vendor-refs.md` §5）；本机现在是 `Ran 721 tests / OK`、`[SKIP-CENSUS] 0 条`。
-* 其中唯一依赖**第三方资产**的那条（`test_hutao_baked_walk_is_within_bounded_residual`）搬到了
-  `tests/test_out_of_tree_hutao_oracle.py`（**仓库外档**）—— 干净克隆上仍会 skip，这是设计如此。
+* 其中唯一依赖**第三方资产**的那条（`test_witness_baked_walk_is_within_bounded_residual`）搬到了
+  `tests/test_out_of_tree_witness_oracle.py`（**仓库外档**）—— 干净克隆上仍会 skip，这是设计如此。
 * saba oracle 的定位改走 `tools/vendor_refs.py`（票 01/02 的**唯一**实现），不再手拼 `.dsh/vendor/...`；
   `$MMDM_SABA_DUMP` 仍可覆盖，但**显式指错 ⇒ 红**（不再是静默 skip）。
 * 判据与容差一字未改（1e-3 / 1% / 3e-3 / 1e-2）；重建版 oracle 的实测数字与旧基线对照见票 26 的表。

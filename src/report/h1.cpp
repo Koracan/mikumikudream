@@ -782,9 +782,10 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         "for a resting body and is not counted. Degenerate (zero-thickness) collision shapes are counted here like "
         "any other pair -- they overlap by construction, so a run driven by one is not evidence of a physics failure; "
         "the report names them separately (stats.degenerate_body_count / degenerate_shapes, and "
-        "penetration_pairs[].degenerate) so the two cases can be told apart. Measured on the flagship path "
-        "(hutao + tok.vmd, 0..20): the longest run (21 frames) comes from 下半身 <-> L_belt_0_1, i.e. a body/accessory "
-        "overlap in a real model, NOT from the seven R_sway_* zero-thickness boxes (whose longest run is 1 frame)",
+        "penetration_pairs[].degenerate) so the two cases can be told apart. Measured on a real full-character path: "
+        "the longest run comes from 下半身 <-> L_belt_0_1, i.e. a body/accessory overlap in a real model, NOT from the "
+        "degenerate zero-thickness boxes at all (historical trigger; the witness was removed by policy, its numbers "
+        "are not reproducible and are no longer a criterion)",
         "tolerance " + h1_number_text(tolerance) + " mmd units | longest run over all pairs " +
             std::to_string(report.max_persistent_penetration_frames) + " frames, over non-degenerate pairs " +
             std::to_string(report.max_persistent_penetration_frames_non_degenerate) + " frames, " +

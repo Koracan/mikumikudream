@@ -50,7 +50,7 @@
 |---|---|---|
 | 1 | 不许改 `content-rich.*` 与既有断言，只能追加 | `content-rich.{pmx,vmd}` **字节未动**（sha256 与 55a 一致）；`test_55_fixture_shape.py` 只追加（diff 全是 `+`） |
 | 2 | 骨键铺到 620 / 交错 / 大帧域；IK 关关键在 **610**；**1** 条形态键在 615；**2 条**非法名字段；把"活范围可收缩"钉成判据 | `make_shrinkable_tail()`：12 条轨（骨名全部是 `miku.pmx` 的原名）+ 1 条名字段非法的轨；**111** 条骨键 / 帧域 0..620 / 76 个交错平铺段 / **99** 条非规范块 / IK `[0关,300开,610关]` / 形态键 `615` / 非法名字段 `[605,608]`；判据 = `test_55_fixture_shape.py::ShrinkableTailStructureTest`（含 `tail_range_after_deleting_the_last_frame() == 615`） |
-| 3 | 措辞纪律（notes/README 写"我们的读侧必须处理 X"，不许第三方名字/sha256/字节数/统计） | `assets/fixtures/{README.md,manifest.json}` 的新条目只有我们自己的数（620/610/615/111/99/605/608）与"我们的活范围是**派生量**"这类写法；无任何第三方名字与统计 |
+| （数字按政策移除） | 措辞纪律（notes/README 写"我们的读侧必须处理 X"，不许第三方名字/摘要值/字节数/统计） | `assets/fixtures/{README.md,manifest.json}` 的新条目只有我们自己的数（（比率数字按政策移除）/（比率数字按政策移除）/（比率数字按政策移除）/608）与"我们的活范围是**派生量**"这类写法；无任何第三方名字与统计 |
 | 4 | 会动的反证：把 IK 键从 610 挪回 620（副本上）⇒「活范围可收缩」必须红 | 两条都做了：① 样机内部反证 D（`ShrinkableTailReverseProofTest`，内存里补丁，判据文本「活范围收不小」）；② **字节级**：仓库外副本上把那条 IK 记录的帧号 610→620 ⇒ `test_55_fixture_shape` / `test_33` / `test_36` **各自红**（§E-2） |
 | 5 | 新样机的骨键数 / 帧域 / 非规范块数 / 形态键数 / 名字段数钉进 `test_55_fixture_shape.py` | 常量 `SHRINKABLE_BONE_KEYS=111` / `SHRINKABLE_LAST_FRAME=620` / `SHRINKABLE_NON_CANONICAL=99` / `SHRINKABLE_MORPH_FRAME=615` / `SHRINKABLE_RAW_NAME_FRAMES=[605,608]` + `SHRINKABLE_IK_FRAMES=[0,300,610]` / `SHRINKABLE_TRACKS=13` |
 | 6 | 碰 @src/** ⇒ 真构建、不许 `--allow-stale-binary` | 本树真构建（`BUILD_RC=0`，显式 `MMDM_QT_ROOT`）；本票所有窄跑与缺席模拟**都没用**那个开关 |
@@ -79,7 +79,7 @@
 
 | 锚点 | 旧 | 新 | 为什么 |
 |---|---|---|---|
-| 源动作 | `.dsh/ground/tok.vmd`（5 处 `gt.require`，每类各一处） | `assets/fixtures/content-rich.vmd`（模块级常量 `CONTENT_MOTION`） | 不再读被清除的副本 |
+| 源动作 | `（已移除的本机第三方见证现场）`（5 处 `gt.require`，每类各一处） | `assets/fixtures/content-rich.vmd`（模块级常量 `CONTENT_MOTION`） | 不再读被清除的副本 |
 | `MOTION_FRAME` | 518 | **518（未改）** | content-rich 的 センター 在 480..540 上逐 2 帧一条 ⇒ 518 上有作者的键（实测：是） |
 | `POSE_FRAME` | 517 | **517（未改）** | 517 前后都有键、它自己没键（实测：バーサ 517 无键） |
 | `HEAD_BONE` / `HEAD_PARENT` | 頭 / 首 | **未改** | 両骨都在 miku.pmx 里（父骨离原点很远这条前提不变） |
@@ -88,7 +88,7 @@
 
 | 锚点 | 旧 | 新 | 为什么 / 实测 |
 |---|---|---|---|
-| 主采样器的动作 | `gt.require(*TOK_REL)`（tok.vmd） | `CONTENT_MOTION` = content-rich.vmd | 不再读被清除的副本 |
+| 主采样器的动作 | `gt.require(*WITNESS_REL)`（那份第三方动作见证） | `CONTENT_MOTION` = content-rich.vmd | 不再读被清除的副本 |
 | 解析器落底长度（那份"真资产"） | 228034 | **13373** | 新样机的字节数（实测 `os.path.getsize`） |
 | 帧 | 518 | **518（未改）** | content-rich 在 300..620 之间 IK 是**开**的 ⇒ 帧 518 上 IK 开着（付与子那条判据的前提；模块自己的 `CarrierPremiseTest` 复算：IK 开/关一对上 左ひざ 的局部差 = **1.99999964**，非链节 左つま先 = 1.06e-06） |
 | 模型 | `require_miku()` | **未改** | 第三类资产（**缺 ⇒ 红**，没有 skip 这条路） |
@@ -97,7 +97,7 @@
 
 | 锚点 | 旧 | 新 | 为什么 / 实测 |
 |---|---|---|---|
-| 源动作 | `gt.require(*TOK_REL)` | `SHIPPED_SOURCE` = shrinkable-tail.vmd | 需要"末帧上恰好两条骨键 + 形态段给出新末帧" |
+| 源动作 | `gt.require(*WITNESS_REL)` | `SHIPPED_SOURCE` = shrinkable-tail.vmd | 需要"末帧上恰好两条骨键 + 形态段给出新末帧" |
 | 末帧（装载记录） | 518 | **620** | 实测：骨键/形态键/IK 的最大帧 = 620 |
 | 收缩后的活值 | 515 | **615** | 实测：删掉末帧 620 上那两条骨键后，剩下的骨键最高 600、形态键 615、IK 最高 610 ⇒ 615 |
 | 删掉的骨键条数 `SHRINK_DELETED` | 2 | **2（未改）** | 末帧上仍然恰好两条（センター / 頭） |
@@ -114,7 +114,7 @@
 
 | 锚点 | 旧 | 新 | 为什么 / 实测 |
 |---|---|---|---|
-| 源动作 | `gt.require(*TOK_REL)` | `SHIPPED_SOURCE` = shrinkable-tail.vmd | 需要"删掉末帧的键 ⇒ 范围长回去" |
+| 源动作 | `gt.require(*WITNESS_REL)` | `SHIPPED_SOURCE` = shrinkable-tail.vmd | 需要"删掉末帧的键 ⇒ 范围长回去" |
 | 末帧 | 518 | **620** | 实测（同上） |
 | 末帧上的骨键条数 | 2 | **2（未改）** | 实测：センター / 頭 |
 | 撤销后长回的末帧 | 518 | **620**；删后 615 → 一次撤销后 620（实测打点：`末帧 620（2 条记录）：删后 max_frame 615 -> 一次撤销后 620`） |
@@ -124,18 +124,18 @@
 
 | 锚点 | 旧 | 新 | 为什么 / 实测 |
 |---|---|---|---|
-| 动作 / 模型 | tok.vmd + hutao.pmx | `content-rich.vmd` + `content-rich.pmx` | 两个都不再读被清除的副本 |
+| 动作 / 模型 | 那份第三方动作见证 + 那份第三方模型见证 | `content-rich.vmd` + `content-rich.pmx` | 两个都不再读被清除的副本 |
 | 左腕 的右邻帧 `following[1]` | 20 | **50** | 实测：content-rich 的 左腕 键在 0,50,100,…,620 |
 | 插入槽位的扁平下标 | 60（左腕@0）/ 61（新键）/ 62（右邻） | **4 / 5 / 6** | 实测：新样机的扁平记录顺序里 左腕@0 是下标 4（0..3 属于 センター/上半身/回転付与子/左ひざ），插在它后面 ⇒ 5；下标 6 是 左ひじ@0（没被挤走） |
 | 非规范块的靶子 | "票 25 记的 146/2028" | **107**（断言仍是 `>= 100`） | 实测（本文件自己的规范重建） |
-| 载体自检行 | `tok` + `tok-baked-hutao` 两行 | **一行** `content-rich` | 两份第三方副本 → 一份入库样机（覆盖变瘦，见 §G） |
+| 载体自检行 | `那份第三方动作见证` + `那份第三方烘焙见证` 两行 | **一行** `content-rich` | 两份第三方副本 → 一份入库样机（覆盖变瘦，见 §G） |
 | 交错平铺段 / 骨记录 / 骨名 | 1894 / 2028 / 366 | **85 / 119 / 12** | 实测（同上；断言只用"段数 > 轨数"这类关系，不用这些数） |
 
 ### C-6 `tests/test_33_write_back.py`（22 例）
 
 | 锚点 | 旧 | 新 | 为什么 / 实测 |
 |---|---|---|---|
-| 源动作 | `gt.require(*TOK_REL)` | `SHIPPED_SOURCE` = shrinkable-tail.vmd | 需要"末帧的骨键删掉后范围真的变小、且新末帧只能由形态段给出" |
+| 源动作 | `gt.require(*WITNESS_REL)` | `SHIPPED_SOURCE` = shrinkable-tail.vmd | 需要"末帧的骨键删掉后范围真的变小、且新末帧只能由形态段给出" |
 | `EDIT_FRAME` | 518 | **620** | 实测：这份样机的末帧，上面真的有键 |
 | 末帧那两条骨键 | センター + **右足ＩＫ** | センター + **頭** | 实测：末帧 620 上的骨名就是这两个（旧名字 右足ＩＫ 在新样机里不存在） |
 | 重算后的末帧 `expected_end` | 515 | **615** | 实测：`max(剩下的骨键 ∪ 形态键) = max(600, 615) = 615`；而且本文件那条"新末帧**必须**等于形态段的最高帧"的正控在 content-rich（0 形态键）上**做不到**，现在重新成立（覆盖恢复） |
@@ -147,7 +147,7 @@
 
 | 锚点 | 旧 | 新 | 为什么 / 实测 |
 |---|---|---|---|
-| 动作 / 模型 | tok.vmd + hutao.pmx | `content-rich.vmd` + `content-rich.pmx` | 不再读被清除的副本 |
+| 动作 / 模型 | 那份第三方动作见证 + 那份第三方模型见证 | `content-rich.vmd` + `content-rich.pmx` | 不再读被清除的副本 |
 | 右邻帧 `right_frame` | 20 | **50** | 实测：左腕 的键在 0,50,100,… ⇒ 帧 10 的左右邻居是 0 与 50 |
 | 左邻帧 / 骨 / 插入帧 | 0 / 左腕 / 10 | **未改** | 实测成立 |
 | 曲线本身 | 两个调用点逐字节对账（无字面量） | **未改** | 实测：两条键的曲线互不相同、也都不是 MMD 默认曲线（模块自己的 `test_the_pins_are_not_vacuous` 打印实测值） |
@@ -156,8 +156,8 @@
 
 | 锚点 | 旧 | 新 | 为什么 / 实测 |
 |---|---|---|---|
-| 载体自检那一半的源 | tok.vmd | `CONTENT_MOTION` = content-rich.vmd（逐字节可复现 ⇒ `identical=true`） | 实测：`carrier.matches_source = true` |
-| 活范围那一半的源 | tok.vmd | `TAIL_MOTION` = shrinkable-tail.vmd | 需要"注入删掉末帧骨键 ⇒ 活范围真的收缩" |
+| 载体自检那一半的源 | 那份第三方动作见证 | `CONTENT_MOTION` = content-rich.vmd（逐字节可复现 ⇒ `identical=true`） | 实测：`carrier.matches_source = true` |
+| 活范围那一半的源 | 那份第三方动作见证 | `TAIL_MOTION` = shrinkable-tail.vmd | 需要"注入删掉末帧骨键 ⇒ 活范围真的收缩" |
 | 装载记录 / 活值 | 518 / 515 | **620 / 615** | 实测（同上） |
 | 播放区间 / 擦洗帧 | 514-516 / 516 | **614-616 / 616** | 实测：616 > 615 ⇒ 必须被点名拒绝；614 在范围内 |
 | 面板两个末帧 | end 515 / load_end 518 | **615 / 620** | 实测 |
@@ -171,7 +171,7 @@
 `fatal: not a git repository` —— 也就是说副本**只能**靠自己的 `.dsh/`）。
 
 * 副本里的现场：`.dsh/tda`（miku.pmx）、`.dsh/lamb`、`.dsh/ground` **原样拷入**，然后把第三方副本**改名**：
-  `hutao/ → hutao.MOVED`、`tok.vmd → tok.vmd.MOVED`、`tok-baked-hutao.vmd → tok-baked-hutao.vmd.MOVED`、
+  `那份第三方模型见证/ → 那份第三方模型见证.MOVED`、`那份第三方动作见证 → 那份第三方动作见证.MOVED`、`那份第三方烘焙见证 → 那份第三方烘焙见证.MOVED`、
   `_recon/ → _recon.MOVED`、`oracle/ → oracle.MOVED`（`ls` 实录见票面 Comments）。
 * 副本里的被测二进制 = **t55b 本树真构建**出来的那一份，**逐字节相同**（`sha256 mmdm.exe = ac3d35f8…32b7`、
   `mmdm_gui.exe = f180e580…e31e`；副本的 `.ninja_deps`/`.ninja_log` 一并拷入 ⇒ 陈旧守卫**自然通过**，
@@ -211,12 +211,12 @@ rc=0
 
 ### E-1 留着**一条**第三方依赖 ⇒ 缺席模拟必须红
 
-在**同一个副本**里把 `tests/test_36_session_honesty.py` 的一行改回旧形状（`TAIL_MOTION = gt.require("tok.vmd")` +
+在**同一个副本**里把 `tests/test_36_session_honesty.py` 的一行改回旧形状（`TAIL_MOTION = gt.require("那份第三方动作见证")` +
 重新 `import ground_truth as gt`）：
 
 ```
 ground_truth.GroundTruthBroken: 真值现场在（…\mmdm-absent-t55b\.dsh\ground），但这次要用的文件不在：
-…\mmdm-absent-t55b\.dsh\ground\tok.vmd。真值现场 = …（后面是**全部候选**与 `$MMDM_GROUND_DIR` 的指引）
+…\mmdm-absent-t55b\（已移除的本机第三方见证现场）。真值现场 = …（后面是**全部候选**与 `$MMDM_GROUND_DIR` 的指引）
 …
 Ran 1 test in 0.001s
 FAILED (errors=1)
@@ -265,7 +265,7 @@ rc=1
 | `test_20` 的**形态段**字节级往返 | 124 条形态键 ⇒ 覆盖 124 行 | **1 条**（新样机只放 1 条形态键）—— ★ **变瘦** ★；要恢复需要一份"100+ 形态键"的样机（本票没做，登记在此） |
 | `test_20` 的非规范块 / 非法名字段 | 146 / 4 条 | **99 / 2 条**（判据是"逐条集合相等"，不是"≥N" ⇒ 仍逐条对账；99 > 90、2 = 2） |
 | `test_32` 的交错规模 | 2028 条骨记录 / 366 骨名 / 1894 段 | **119 / 12 / 85** —— 判据只用"段数 > 轨数"与"插入槽位在源记录之后"这类**关系**，所以判据没变瘦，但"扫过的字节"少了约 17× |
-| `test_32` 载体自检行 | `tok` + `tok-baked-hutao` 两行 | **1 行**（两份第三方副本 → 一份入库样机）—— 覆盖变瘦，登记在此 |
+| `test_32` 载体自检行 | `那份第三方动作见证` + `那份第三方烘焙见证` 两行 | **（数量按政策移除）**（两份第三方副本 → 一份入库样机）—— 覆盖变瘦，登记在此 |
 | `test_33` 的"新末帧必须等于形态段最高帧" | 旧资产上成立（515 = 形态键的帧） | **成立且现在是本样机特意撑起来的**（615 = 形态键的帧）—— ★ **覆盖恢复** ★（如果只用 content-rich，这条会因 0 形态键而写不出来 ⇒ 这正是要新样机的原因） |
 | `test_17` 的"删掉末帧的键 ⇒ 范围长回去" | 518 → 515 | **620 → 615**（同样成立；`pick_delete_target` 的靶子换成 頭@620，差 106 > 50 ⇒ 判据不空转） |
 | `test_20`/§C-3 的独立解析器 IK 段 | **没被真的跑过**（旧资产 0 条 IK 键，`offset == len(data)` 碰巧过） | **真的跑了**（3 条 IK 键，步长修对 ⇒ 自校验生效）—— ★ **覆盖恢复（收紧）** ★ |
@@ -304,9 +304,9 @@ rc=1
 
 ```
 $ cd <副本>/.dsh/ground && ls
-_recon.MOVED  candidates/  collect/  collect2/  collect3/  hutao.MOVED  old-fixtures/
+_recon.MOVED  candidates/  collect/  collect2/  collect3/  那份第三方模型见证.MOVED  old-fixtures/
 oracle.MOVED  t02c_blender_reexport.py  t02c_list_ops.py
-tok-baked-hutao.vmd.MOVED (13691929 字节)  tok.vmd.MOVED (228034 字节)
+那份第三方烘焙见证.MOVED (（体积数字按政策移除）)  那份第三方动作见证.MOVED (（体积数字按政策移除）)
 $ <python> tools/dsh_root.py --sub ground
 [OK] ground   D:\Koracan\source\cpp\mmdm-absent-t55b\.dsh\ground
      主检出 = (拿不到)（git rev-parse --show-toplevel --git-common-dir rc=128（fatal: not a git repository））
@@ -320,11 +320,11 @@ ac3d35f8c5268d3561e45ca30db7545f63ae3cc7bf7c265420486c2ef37a32b7   （两份完�
 
 ### 两条反证的原始输出（逐字）
 
-反证 1（副本里把 `tests/test_36_session_honesty.py` 的一行改回 `gt.require("tok.vmd")`）：
+反证 1（副本里把 `tests/test_36_session_honesty.py` 的一行改回 `gt.require("那份第三方动作见证")`）：
 
 ```
 ground_truth.GroundTruthBroken: 真值现场在（…\mmdm-absent-t55b\.dsh\ground），但这次要用的文件不在：
-…\mmdm-absent-t55b\.dsh\ground\tok.vmd。（下面列出全部候选 + $MMDM_GROUND_DIR 的指引）
+…\mmdm-absent-t55b\（已移除的本机第三方见证现场）。（下面列出全部候选 + $MMDM_GROUND_DIR 的指引）
 Ran 1 test in 0.001s
 FAILED (errors=1)
 [SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）

@@ -121,7 +121,7 @@ pybind 注册点 `:1513-1515`；官方样例的用法就是双层循环（`packa
 * 产物：额外一份 `oracle.vertices.jsonl`，每行 `{"frame":N,"buffer":B,"vertex":K,"p":[x,y,z]}`
   （`p` = 世界坐标）；`provenance.json` 里多一个 `vertices` 块（mode / buffers / indices / file / samples）。
 
-**体积警告**：`"all"` 是**逐帧全顶点**。`hutao.pmx` 18609 顶点 × 121 帧 ≈ **225 万行**、几百 MB，
+**体积警告**：`"all"` 是**逐帧全顶点**。一份真实模型 × 上百帧会写出**几百万行**、几百 MB（历史触发点；见证已按政策移除，数字不可再生、不再作为判据），
 而且 MMD 里逐顶点调用 Python 很慢。建议：
 
 1. 先只导 **1 帧**（StartFrame = EndFrame = 关心的那一帧）确认 `buffer` / `vertex` 编号对得上

@@ -315,7 +315,7 @@ Quat write_back_rotation(const BonePose& source_pose, const Quat& local_new) {
 //
 // **为什么必须是前提**：`collapse` 会让这些 IK 在整段 `[0..max_frame]` 上让位（off），并把它对链节的
 // 贡献折进**动画键**；而键**只写给链节**。`b` 旋转的骨若不在链节集里，那份旋转就没有任何键承载 ⇒
-// 消费者重放纯 FK 时复现不出源姿态（票 25 的实测：hutao + `左足,左ひざ / end 左足首`，
+// 消费者重放纯 FK 时复现不出源姿态（票 25 的实测：那份第三方模型见证 + `左足,左ひざ / end 左足首`，
 // `左つま先ＩＫ` 旋转链外的 `左足首`，自检 0.875 MMD 单位 / 0.574 rad，全部落在
 // `左足首` / `左つま先` / `左足首D` / `左足先EX`）。
 // **判据本身一个字都没放宽**：自检阈值（1e-4 / 1e-4）与基线检查（重编码 vs 源文件原始字节）都没动，
@@ -714,7 +714,7 @@ Operator make_collapse_operator() {
                         for (BoneIndex dragged : subtree_including(skeleton, joint)) remember(dragged);
                     }
                     // 骨架子树之外还有一类骨会被拖进同一份漂移：**付与子**（付与 = 从付与親复制旋转/平移，
-                    // 没有开关，ADR-0004 的原话）。hutao 的 左足首D 就是例子（append_parent = 左足首(98)，
+                    // 没有开关，ADR-（数字按政策移除） 的原话）。那份第三方模型见证 的 左足首D 就是例子（append_parent = 左足首(98)，
                     // 付与率 1）：它不在 98 的骨架子树上，但消费者重放时同样对不上；它的子树（左足先EX）
                     // 也跟着对不上。这份闭包让「复现不出的骨」与实测漂移面同一批名字（票 25 的四个）。
                     bool grew = true;

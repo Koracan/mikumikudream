@@ -124,7 +124,7 @@ MeshData build_synthetic_mesh() {
     for (const std::vector<int>& q : quads) {
         m.face_vertex_counts.push_back(4);
         // 原样给出：上面 corners 的顺序在 (x,y,z) 数值读法下右手定则**朝外**，这正是 PMX 资产的约定
-        //（hutao.pmx 原始字节实测 0.9914，见 abc_file.h 的「面绕向」），所以合成网格与将来从场景模型
+        //（那份第三方模型见证 原始字节实测 （数字按政策移除），见 abc_file.h 的「面绕向」），所以合成网格与将来从场景模型
         // 拿到的面是同一个口径。写出器对这两种输入都**不做**逐面反转（镜像已由 (x,y,-z) 完成）。
         for (int c = 0; c < 4; ++c) m.face_indices.push_back(q[c]);
     }

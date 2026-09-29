@@ -497,7 +497,7 @@ play 39-41 (越过末帧)         rc=1  [FAIL] timeline: 播放越过了最后�
 **原始输出**（票 36 的实测，活范围被真的弄小：518 -> 515；见 `docs/build/qt-gui.md` §19.3/§19.6）：
 
 ```text
-$ MMDM_TIMELINE_SHRINK_LAST_FRAME=1 mmdm_gui --timeline-dump ... --model miku.pmx --motion tok.vmd --timeline-play 514-516
+$ MMDM_TIMELINE_SHRINK_LAST_FRAME=1 mmdm_gui --timeline-dump ... --model miku.pmx --motion 那份第三方动作见证 --timeline-play （数字按政策移除）
 [FAIL] timeline: 播放越过了最后一帧（第 516 帧 > end=515）：播放到末尾必须**暂停**，不许继续（也不许回绕）。这里的 end 是**活**范围（Scene::timeline.end）；装载记录是 518，编辑之后两者会不同（票 36 的 (ii)：播放范围跟随活范围）
 rc=1（没有注入时：rc=0 —— 这段播放本来就在装载记录 518 里）
 

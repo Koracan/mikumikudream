@@ -41,7 +41,7 @@ cmd //c tools\test.bat            -> [OK] 204 个用例全部通过
 确定性（同输入跨进程两次，JSON 输出 sha256 逐位相同）
   chain-hang / single-body-drop / single-joint-pendulum / collision-pair(+offset -0.85) /
   collision-demo / chain-clean / pendulum-static / clamp / extremes  -> 全部 identical=True
-  hutao.pmx（159 刚体 / 143 关节，30 帧）                            -> identical=True
+  那份第三方模型见证（（数量按政策移除） / （数字按政策移除））                            -> identical=True
 
 干净检出复验（plan §7）
   git worktree prune && git worktree add --detach ../verify-t05 f91daad   # = .dsh/wt/verify-t05
@@ -91,7 +91,7 @@ cmd //c tools\test.bat            -> [OK] 204 个用例全部通过
    警告文本按实测写，并把这条限制写进文本本身（`still tips flat`）。
 6. **极端值原样透传且可见**：friction=0 / restitution=0 / 阻尼 0.9999、0.99 / 动态刚体质量 0 都原样交给 Bullet
    （`file == effective`），报告里点名并给后果（含 `pow(1-0.9999, 1/60) = 0.8577`、`pow(1-0.99, 1/60) = 0.9261`
-   这样的具体数字）；`hutao.pmx` 159 根刚体逐根 `file == effective`（除 6 根被夹取的角阻尼），共 516 条极端项。
+   这样的具体数字）；`那份第三方模型见证` （数量按政策移除）刚体逐根 `file == effective`（除 （数量按政策移除）被夹取的角阻尼），共 （数量按政策移除）极端项。
 7. **附加阻尼是显式参数**：`enabled` / `factor` / 两个阈值都进了 `btRigidBodyConstructionInfo`；
    行为证据 —— 落体末 30 帧残余速度：enabled=true **2.375e-05** vs false **1.135e-04**（4.8 倍），位置都是 0.2。
    反向自证：字段被忽略时两边逐位相同，那条断言会红。
@@ -162,7 +162,7 @@ cmd //c tools\test.bat            -> [OK] 204 个用例全部通过
 4. `Bone` 只有 `origin`、没有朝向字段，所以模式 1/2 的**朝向**回写无处可放：本票把位置写进 `Bone::origin`，
    朝向通过 `src/physics/physics_stepper_impl.h` 的 `bone_poses()`（model / bone / name / position /
    rotation / physics_driven）暴露给票 06。要不要给 `scene.h` 加旋转字段，请 tech lead 定（那是 04/05 的冻结文件）。
-5. `hutao.pmx` 有 7 根**零厚度**方块刚体（`R_sway_*`，size.z = 0）：照 saba 原样建（退化盒子）并 [WARN]
+5. `那份第三方模型见证` 有 （数量按政策移除）**零厚度**方块刚体（`R_sway_*`，size.z = 0）：照 saba 原样建（退化盒子）并 [WARN]
    说明后果（该轴惯量 0、退化凸体接触不可靠）—— 没有悄悄丢刚体，也没有偷偷加 epsilon。
    另外 6 根角阻尼 2.0 的真实刚体触发了夹取警告（真实资产证据）。
 6. **物理接缝（t05c，tech lead 授权只改 `src/eval` 两处）**：`dump_bones` 给了 `--profile` 才推进物理；

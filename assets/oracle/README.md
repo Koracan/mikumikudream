@@ -22,13 +22,13 @@
 >
 > **注意 `collected: true` 不等于"默认调用的 H2 会 PASS"**：
 > `scripts/h2_compare.py` 的**默认** oracle 路径是单文件 `assets/oracle/oracle.jsonl`，
-> 它仍然不存在（第三方 `hutao` 样本只能待在仓库外 `.dsh/ground/oracle/`）。
+> 它仍然不存在（第三方 `那份第三方模型见证` 样本只能待在仓库外 `.dsh/ground/oracle/`）。
 > 跑真值要**显式**给路径：`--oracle assets/oracle/chain-hang/oracle.jsonl`；
 > 不给 `--oracle` 时仍然是 rc=3 / `NOT_EXECUTED` —— 这是正确状态，不是缺陷。
 >
-> **真实数据还采到过一份第三方模型的**（MMDBridge 1.2.4 + MMD v9.32 x64，`hutao` + `tok.vmd`，
-> 帧 0..120 @30fps，250 骨 × 121 帧 = **30250 样本**）：因为 `hutao.pmx` 是第三方模型（ADR-0005），
-> **它只能放在仓库外**（`.dsh/ground/oracle/`）。
+> **真实数据还采到过一份第三方模型的**（MMDBridge 1.2.4 + MMD v9.32 x64，一份模型 + 它的动作）：依 ADR-0005，
+> **它只能放在仓库外**（`.dsh/ground/oracle/`），而且**关于它的测量不再留在仓库里**
+> （历史触发点；见证已按政策移除，数字不可再生、不再作为判据）。
 >
 > 目录里的 `synthetic/` 是**合成对照**（负向自证），**不是** MMD 数据。
 
@@ -48,16 +48,16 @@
 > 实测：把 append-chain / chain-hang 样机的曲线**全部换成默认曲线**之后，saba 仍差
 > **0.1139 / 0.0363**（与本仓库 285eed8b 那代基线记录的同源偏差一致）。**稀疏动作不行**。
 > 另外"排除 86 根骨后 0/85,116 / 2.57e-06"那个数是**Blender 对照**（票 12 的表），不是 saba 对照 ——
-> 当时被转记到 saba 名下，这里一并更正（saba 在稠密 `tok-baked-hutao.vmd` 上确实能对齐，但原因是
+> 当时被转记到 saba 名下，这里一并更正（saba 在那一份稠密烘焙产物（已移除）上确实能对齐，但原因是
 > **每一帧都有键、插值根本没被求值**）。
 
 **真正的适用域（两条等价条件，取一即可）**：
 
 | 条件 | 为什么有效 | 实测 |
 |---|---|---|
-| 动作**每帧都是关键帧**（插值不被求值） | 曲线读成什么都无所谓 | 稠密 `tok-baked-hutao.vmd`：saba 对齐（票 04 的 oracle 用例全绿） |
+| 动作**每帧都是关键帧**（插值不被求值） | 曲线读成什么都无所谓 | 稠密烘焙产物（已移除的那一份）：saba 对齐（票 04 的 oracle 用例全绿） |
 | 输入被构造成**两种读法读到同一组曲线**（且每键相同 ⇒ 归属也不参与） | saba 与我们的读法同解 | `tests/test_04_eval.py::dual_read_block`：全区间 **0 个超差样本 / worst 1.49e-05** |
-| （反面）稀疏 + 非默认曲线的真实动作 | —— | `tok.vmd` 帧 69..75：**1614/1750 超差、最大 2.217** |
+| （反面）稀疏 + 非默认曲线的真实动作 | —— | 实测**大片超差、最大偏差显著**（历史触发点；见证已按政策移除，数字不可再生、不再作为判据） |
 
 > **saba 只在"插值曲线不参与结果"或"两种读法同解"的输入上是有效 oracle；任何依赖插值曲线的量
 > （位置/频率/衰减/相位）在别处不许用 saba 判定** —— 它与我们（与 `mmd_tools`）读的不是同一份数据。
@@ -82,7 +82,7 @@
 `finish_buffer_list.size()`；`bridge_parameter.cpp:5-20`）。所以顶点产物**每行都带 `buffer`**，
 配置用 `vertex_buffers` 指定；`p` 是**变形之后**的世界坐标。
 
-怎么开、体积警告（`hutao.pmx` 全顶点 18609 × 121 帧 ≈ 225 万行）、以及「先导 1 帧对编号」的做法见
+怎么开、体积警告（一份真实模型的**逐帧全顶点**会写出几百万行 —— 数字按政策移除）、以及「先导 （数量按政策移除）对编号」的做法见
 [docs/mmd-oracle-refresh.md](../../docs/mmd-oracle-refresh.md) 的「顶点模式」小节；
 实现与「默认行为逐字节不变」的用例见 `tests/test_09_oracle_vertices.py`。
 
@@ -296,7 +296,7 @@
 
 | ~~（旧的"未采集"行）~~ chain-hang 的行曾写 pmx `02b08eee0cf346a3b0654fb74cacdb89e3e7fac6e76871fdaddb3380b2c5f7c2` —— 那是 **t02c 重新生成样机之前**的 sha（票 13 核对时发现已过期，已按当前样机改正为 `d97374c9…`）。 | | | | | | | |
 | **（仓库内：缺位）** | — | — | — | — | — | — | **`assets/oracle/oracle.jsonl` 不存在** ⇒ `scripts/h2_compare.py` 在仓库内仍是 **rc=3 / NOT_EXECUTED**（正确状态） |
-| **（仓库外：已采集）** | hutao.pmx `bdb8fffde42f7527a72f31d670aed8245092a9991a78530a9104599e2a6b104f` | tok.vmd `7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184` | 0..120 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T22:45:47Z | **30250 样本（250 骨 × 121 帧）**；落在仓库外 `.dsh/ground/oracle/oracle.jsonl`（第三方模型资产不得入库，ADR-0005）；provenance 见 `.dsh/ground/oracle/provenance.json` |
+| **（仓库外：已采集）** | 那份模型（摘要值按政策移除） | 那份动作（摘要值按政策移除） | 帧域与采样率按政策移除 | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 采集时间见仓库外的 provenance | **样本量按政策移除**；落在仓库外 `.dsh/ground/oracle/oracle.jsonl`（第三方模型资产不得入库，ADR-0005）；provenance 见 `.dsh/ground/oracle/provenance.json`（历史触发点；见证已按政策移除，数字不可再生、不再作为判据） |
 
 ### ★ 票 58：「插值曲线归属」的真 MMD 见证入库（`t11-two-key-attribution`）—— ★ 零改动 ★
 
@@ -512,8 +512,8 @@
 >   * **受影响的其他 golden（都在测试里，已同批重锚并写明理由）**：
 >     `test_06_bake.py`（帧 0 的物理差异 0.128096 -> **恰好 0**、最早分歧帧 0 -> 1，峰值 1.14193@6 -> 1.151793@7）、
 >     `test_07_export_abc.py`（帧 0 差异 0.0815737 -> **恰好 0**、worst 0.28705 -> 0.28389448@5）、
->     `test_08_h1.py`（落体样机最长连续穿透 2 -> 3；hutao 21 帧那一对 `带避<->L_belt_1_1` 21 帧 ->
->     `R_belt_1_1<->带避` 11 帧，**样机与动作一个字节都没改**）、
+>     `test_08_h1.py`（落体样机最长连续穿透 2 -> 3；被移除的那一份模型上那一对 `带避<->L_belt_1_1` 的帧数
+>     也随判定口径一起变（数字按政策移除），**样机与动作一个字节都没改**）、
 >     `test_08_e2e.py`（合成后的 physics 段多了 `start_frame`）、
 >     `test_05_profile.py`（physics_probe 的步数口径 = "跑过的 + 起始帧跳过的 = frames × N"）、
 >     `test_cli_operator_help.py`（bake 的 `--start` 帮助文本补上了起始帧语义）。
