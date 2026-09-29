@@ -181,3 +181,21 @@
 | 2-4 | `test_11_cli_closure.py` 的 3 条（`:50` 的 `CLOSURE_VMD_SHA256`）| 「票 10 验收 3」的闭环产物**字节**变了：同一份输入、同样 64 个键、同样 **7451** 字节，**8 个键**的旋转差最多 **0.0277 度** —— 那正是旧形状里内部 CCD 与会话的差（`build/tmp/t41/probe_closure.py` 的原始输出） | 把 `CLOSURE_VMD_SHA256` 重钉成 `3af5b276eccbe94b459832ea0b6b200a5260d2d56121d8aae40b1c09fffb8bbd`（字节数 7451 不变；全仓只有这一行钉它，`docs/build/fk-ik-edit-pipeline.md:53` 只引字节数） |
 
 （我按边界**没有改**这两个文件：`tests/test_08b_*` / `tests/test_11_*` 属于票 08/11 的属主。）
+
+#### 补记 4（tech lead 授权之后的收尾：两处旧钉按规矩更新 + 全量转绿）
+
+tech lead 授权我改那两处钉（2026-09-29），并要求**在钉住的地方说清为什么**、且新判据自己也要能红：
+
+* `tests/test_08b_fk_to_ik_snapshot.py:824-826` → `solve_lines(proc.stdout) == []` + `collapse.takeover:` 行里 `solves=0`；
+  目的句（脏标记承重）留着；理由与**红值**写进**票 08 的票面**（只追加）。红值来自反证①
+  （把 `:805` 改回 `entry == nullptr`、重建后本用例红，原始输出 `build/tmp/t41/cp1_08b.err`）：
+  `AssertionError: Lists differ: [{frame: 12, constraint: cli, outcome: converged, residual: 0.0, iterations: 1, moved: False, zero_displacement: True}] != []`
+  （本票这条用例的图没有 `goal_bone`，所以旧形状下它恰好落在「快照 = 不动」上 —— 而 miku 上同一处是 `stalled 0.0634938255`、会话另有答案）。
+* `tests/test_11_cli_closure.py:50` 重钉成 `3af5b276eccbe94b459832ea0b6b200a5260d2d56121d8aae40b1c09fffb8bbd`（字节数 7451 不变）；
+  新旧两值 + 8 键/0.0277 度 + 理由写进**票 11 的票面**（只追加）。
+  ★ **适用域结论**：两份闭环产物都重放、逐帧逐骨比姿态（31 帧 × 6 骨）⇒ 最差 **|位移| = 4.499444e-07 单位**
+  （票 10 的跨软件地板 0.0036~0.0041 ⇒ 低约 4 个数量级）、最差**转角 = 2.465368e-02 度**（地板 0.680~0.733 ⇒ 低约 1.5 个数量级）
+  ⇒ 这次修复**没有**让我们越过跨软件那条线，只是把「内部 CCD 的自造偏差」换成了「求值器与会话逐位同源」。
+
+**收尾全量（merge master 之后，带 Qt）**：`Ran 1108 tests in 438.878s … OK`、`SUITE RC=0`、`[SKIP-CENSUS] 跳过 0 条`
+（原输出 `build/tmp/t41/full_suite3.log`）—— **全绿，没有一条现有用例是红的**。
