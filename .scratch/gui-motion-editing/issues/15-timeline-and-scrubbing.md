@@ -509,3 +509,17 @@ $ MMDM_TIMELINE_SHRINK_LAST_FRAME=1 mmdm_gui --timeline-probe ... --timeline-scr
 
 （票 36 的完整证据、反证与"没做成什么"在 `.scratch/gui-motion-editing/issues/36-session-honesty.md`
 与 `docs/build/qt-gui.md` §19。）
+
+
+## ★ 票 15 记账（tech lead，2026-09-29）：那一行摘要字面值**被取代两次**（票 17 → 票 40 的 gui 半）★
+
+原记录（本文件上方）的 `edit_sha256=e6cd32869ef98c4fc8af132e20a25325c6c699ad47302ab20646669d07776dd0` **已陈旧**。
+取代顺序与理由（一次说完，避免中间态）：
+
+1. **票 17**：`scene_edit_digest()` 变成**会话级** `edit_digest()`（同时读 `Scene` 与图；① 纳入 `Scene::camera_keyframes`、② 给图留一格**点名的** `graph=absent`）；
+2. **票 40 的 gui 半**：图那一格**被真的填上**（会话持有图，摘要**读**它，不由外部塞 sha）：
+   * **没有图**：`b3bc7377070c74919db1ca6ffff8eb0b04842af09e4692a7a80b1b23b13190e6`（`graph=absent` 那一支**一个字没变**）；
+   * **有图**（派生图 `dc2fedfd…`）：`ebf66548989d6d226374f501e2e6bb4b23f7357d42900553c46e4b164d6e2509`，其中图那一格 = `graph=dc2fedfd29669467d3b31271c5c4ae9c40056afa1f671520f710fe3ac7dcb68c`。
+
+原始输出：票 40 那一支 `build/tmp40g/logs/digest-values.log`。
+★ **没有任何用例钉字面值**（本票的用例全是摘要之间互比）⇒ 这次取代**不产生测试 churn**（票 40 的轮次已复核过这一点）。
