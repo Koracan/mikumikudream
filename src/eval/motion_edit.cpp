@@ -84,10 +84,10 @@ struct IkLocalOwner {
     std::vector<BoneIndex> append_path;  // 付与链：骨自己的付与親 → … → 链节（骨自己就是链节时为空）
 };
 
-bool ik_switch_on(const SampledMotion& sampled, BoneIndex ik_bone) {
-    if (ik_bone < 0 || static_cast<std::size_t>(ik_bone) >= sampled.ik_enabled.size()) return false;
-    return sampled.ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
-}
+// ★ 票 40：`ik_switch_on` 的**定义**搬到了 motion_sampler.cpp（声明在 motion_sampler.h）★
+// 原先它在这里的匿名 namespace 里；票 40 的交互入口（ik_takeover 的 invoke）也要问同一个问题，
+// 继续留在这里就只能在那一边抄第二份 —— 而那正是 ADR-0010 禁止的「第二份实现」。
+// 本文件照旧调它，调用点一个字都没改（下面 joint_of_enabled_ik 里那两处）。
 
 // 骨**自己**是不是「该帧使能的某条模型自带 IK」的链节。
 // = skeleton_evaluator.cpp:186-200 的 is_ik_link（**那一份定义**），但按帧筛选：关着的 IK 一个骨都没转（:434）。

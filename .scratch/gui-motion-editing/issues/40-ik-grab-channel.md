@@ -36,3 +36,95 @@
 ## 为什么先要设计
 `EditRequest` 加一格 = **改接口**；`*.ikgraph` = **第二份状态**（本仓库所有"两份必然漂"的教训都在那里）。
 这两件事都要先看结论与代价，再决定实现落在哪一轮、要不要动 ADR。
+---
+
+# 实现轮（t40i，分支 `impl/t40-ik-channel-eval`）
+
+**范围**：tech lead 划的「与 gui 无关的那一半」—— `src/eval/**`、`src/operators/**`、
+`tests/test_40_*.py`、`docs/`（追加）、本票面。**没碰** `src/gui/**`、`assets/**`、`docs/adr/**`、
+`AGENTS.md`、`tests/run_all.py`、`tests/test_run_all_stale_guard.py`、`tests/ground_truth.py`、
+`tests/oracle_common.py`。
+
+## 落了什么
+
+1. **派生只有一份**：`src/eval/ik_derive.{h,cpp}` —— PMX 的 `BoneIk` → 内部 `IkConstraint`：
+   链序**反转**、`end`=ik.target、`goal_bone`=IK 骨自己、`iterations`=`ik.iteration_count` 原样、
+   限位盒原样（弧度）。★ **一次把所有 enabled 的 IK 都派生成约束** ⇒「带齐所有相交约束」是
+   构造性质（票 31 的边界守卫仍是那一份判定，没有复制）。
+2. **N 条约束的图有了入口**：新算子 `ik_graph_from_model --model <pmx> --bindings <file>`
+   （参数表里没有 `--motion`/`--output`）；写出前拿**静置姿态**给每条约束干解一次，跑不起来就
+   rc=1 且一条不写。实测 miku：**10 条链 / 47 链节 / 10668 字节**（上一轮原型 10698：差的 30 字节
+   是写侧把限位盒格式成 **float32 度**，见 `docs/build/fk-ik-edit-pipeline.md` 的追加段）。
+3. **`ik_takeover` 加 invoke**：核心抽到 `src/eval/ik_takeover.{h,cpp}`（`ik_takeover_mark_frames`
+   是**唯一**的标记写点），两条入口共用；`InteractionContext` 加一格**借用视图**
+   `IkConstraintGraph* ik_graph`（前向声明，算子层不依赖 eval 层）；请求那一格是「**哪条链 / 哪一帧**」
+   （`--chain` + `--frame`），★ **目标点不进这一格** ★（它已经在 IK 骨自己的键里 ⇒ invoke
+   **点名拒绝 `--goal`**）；这一帧这条 IK **关着** ⇒ 点名拒绝（判定 = `motion_sampler.h` 的
+   `ik_switch_on` —— 票 37 的那一份实现**导出**了，`motion_edit.cpp` 匿名 namespace 里那份删掉）。
+4. **判据**：`tests/test_40_ik_graph_from_model.py`（7 条）、`tests/test_40_ik_derive_fold.py`（8 条）、
+   `tests/test_40_ik_takeover_invoke.py`（2 条，驱动自检算子 `ik_takeover_probe`：**45 条检查**）。
+   ★ 载体为什么是**自检算子**而不是像票 32 那样加一个 `*_test.exe` ★：CLI 只走 execute、Python 的
+   invoke_operator 是 NotImplementedError、GUI 的会话是票 17 的地盘；而 `tests/run_all.py` 的
+   `SOURCE_DIR_OWNERS`（票 22 的目录 census）要求 `build/*.exe` **每一个**都在那张表里登记 ——
+   那张表**不在本票的边界里**（实测：加了 exe 目标之后 `test_directory_census_forces_a_decision` 红：
+   `ik_takeover_invoke_test.exe … 构建图=['core','eval','io','operators','physics'] 登记=[]`）。
+   自检算子（与 `eval_probe` / `physics_selftest` 同一个形状）自己搭起会话（栈上的 Scene + 派生出来的
+   图）再走**真的** `run_operator_invoke("ik_takeover", ...)` —— 不新增二进制、不动别人的表，
+   判据仍然打在**真入口**上。驱动那条 Python 用例自己用 CLI 把同一件事再做一遍
+   （`ik_graph_from_model` + `ik_takeover`），三份图（派生 / invoke / execute）按**字节 + sha256** 对账。
+
+## 判据的实测（原始输出在 `build/tmp40/`、`build/t40_derive/`、`build/t40_fold/`、`build/t40_invoke/`）
+
+* **派生 == PMX 事实**：期望值全部来自 `mmdm inspect --format json`（独立生产者）；链序反转还用
+  **父子关系**独立验证（links[k] 必须是 links[k+1] 的祖先）；两条反证：没有 enabled IK 的模型 ⇒
+  点名拒绝（`append-chain.pmx`）、把图套到另一个模型 ⇒ 点名拒绝且**图一个字节没改**（sha256 比过）。
+* **折叠产物 == 会话姿势**：地板**按链现场量**（= 该链自己的模型 IK 在这份动作里 IK 开着的那几帧上的
+  最差 `|末端 − IK 骨|` = **1.360255668e-04** @f25）；产物偏差 **7.652771463e-05**（≤ 地板）@f20、
+  产物目标到达 **7.601680012e-06**、会话 **7.103517132e-05**；设计轮的 7.652771e-05 / 7.601680e-06 /
+  7.103517e-05 **逐位复现**。另一条独立断言：控制组（图在、没有接管）产物与源文件**逐字节相同**。
+* **限位盒**（票面要求补测）：派生的图原样带盒子（结构断言 + 与 `inspect` 的弧度值对账）；
+  把盒子关掉再折一遍 ⇒ **姿势逐值相同**，`左ひざ` 的旋转里 15 个矩阵元素差 **6e-08**
+  （字节差 = `-0.0` 与 `+0.0` 的符号位）⇒ 这一帧不改姿势，但**必须**派生进去。
+* **带齐相交约束（A/B，票 31 的守卫）**：只带 `左足ＩＫ` 的图 ⇒ `collapse.fold_boundary` 点名
+  `左つま先ＩＫ` + `左足首`；完整派生图（10 条）⇒ **不被边界拦**。
+* **两条入口同一份**：C++ 单测 46/46（含「图真的变了（前后文本 + sha）」「会话动作一字节没动」
+  「这一帧 IK 关着 ⇒ 点名拒绝」「`--goal` 被拒」「文件类 flag / `--frames` 被拒」「幂等」
+  「没有图 / 没有会话 ⇒ 点名拒绝」「`--chain` 三种写法」），且 invoke 的图与 CLI 的图**逐字节相同**。
+
+## 登记（**没有**做、也不掩盖）
+
+* **miku 上的折叠缺陷是票 41 的领地**：只带腿链的图 + `tok.vmd` ⇒ rc=1（控制组未编辑也红，设计轮
+  实测）；本轮实测：完整派生图 + 本仓库动作 + **帧 20** 接管 ⇒ 自检 1.17e-04 红在 `左足D`/`左ひざD`
+  （**同一条链在帧 0 上是绿的 3.58e-06**）；尾链「产物 vs 会话 = 0.182」（设计轮）。
+  ⇒ 本票判据跑在**能出产物**的链（`single-leg-ik`）上；**没有**为了变绿去动 `collapse_operator.cpp`
+  的解算或放宽它的自检容差。
+* **图的撤销载荷**：ADR-0011 的补记要求「一次抓取 = 一个事务（Motion 一条键 + 图一条标记）」，
+  而 `EditJournal` 的载荷类型 `BoneKeyEditRecord` 只有键编辑，**装不下**一条图的标记 ⇒ 事务怎么记
+  是**票 17** 的输入（本票只保证：图的写点只有算子核心一处）。
+* **`scene_edit_digest` 纳入图**：那一份在 `src/gui/timeline.cpp`（票 17 的地盘），**本轮没碰**；
+  图的字节的唯一生产者是既有的 `ik_constraint_graph_to_text()`（GUI 直接哈希它即可，含「票 15 记录的
+  摘要数值要显式更新」那一条）。
+* **没证到**：一条 enabled 的 IK **迭代数为 0** 的模型（派生会点名拒绝，但没有资产能证明这条路径）；
+  `.ikgraph` 的名字字段含 `=`/换行时的行为（`valid_single_line` 是**死代码**、写侧并不校验 ——
+  既有缺口，与本票无关，登记在此）；miku 帧 20 那条红**没有**用 `<output>.partial` 里的产物继续查
+  （`collapse` 拒绝时把 `.partial` 删了，源码级反证要另开一条路）。
+
+## 反证（先红 → 修好 → 转绿；每个判据都点出**它自己在哪一条上红**）
+
+三处**源码级**注入（每处都先回答「这个改动真的会让被判定的那个数变吗」），一次重建一起跑，
+原始输出在 `build/tmp40/logs/injection-red.log`：
+
+| 注入 | 红在哪条（点名） | 原始行 |
+|---|---|---|
+| `ik_derive.cpp`：`goal_bone = end_bone`（目标骨错） | `test_40_ik_graph_from_model`：`goal_bone` 对不上 PMX 的 IK 骨（`AssertionError: '148' != '6'` / `'3' != '5'`） | `injection-red.log:59/75` |
+| 同上（连带） | 自检算子：`chain token '左足ＩＫ' resolves to a constraint`、`★ the graph text really changed`、`★ the invoke graph == the execute graph, byte for byte` | `injection-red.log` 的 `check: FAIL` 行 |
+| `motion_sampler.cpp`：`ik_switch_on` 恒 true | 自检算子：`the refusal names the IK bone, the frame, the switch state and that nothing was written` | `injection-red.log:124/194` |
+| `ik_takeover_operator.cpp`：`--goal` 的拒绝短路 | 自检算子：`the interactive entry REFUSES --goal` + `the refusal says where the goal point actually lives`；`build/tmp40/logs/injection3-red.log`（2 个用例红） | `injection3-red.log` |
+
+每一处注入之后都**还原 + `touch` + 重建**（`build/tmp40/logs/restore-build.log`），再跑同一条用例 ⇒
+`Ran 17 tests ... OK`（`build/tmp40/logs/restored-green.log`）；最终全量（带 Qt）：
+`Ran 1078 tests ... OK` / `[SKIP-CENSUS] 跳过 0 条`（`build/tmp40/fulltest-3.log`）。
+
+> 口径提醒：`injection-red.log` 里 `chain token ...` 与 `★ the graph text really changed` 这两条是
+> **同一处注入（目标骨错）**的连带红 —— 它让链解析先失败、于是接管标记根本没发生。
+> 它们不是两条独立的牙。

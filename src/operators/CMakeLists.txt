@@ -33,3 +33,10 @@ if(MSVC)
     target_link_options(motion_edit_invoke_identity_test PRIVATE "/WHOLEARCHIVE:$<TARGET_FILE:${lib}>")
   endforeach()
 endif()
+
+# 票 40 的交互入口（ik_takeover 的 invoke）**没有**自己的 C++ 单测目标：它的判据载体是自检算子
+# `ik_takeover_probe`（src/eval/ik_takeover_probe_operator.cpp，与 eval_probe / physics_selftest 同一个
+# 形状）—— 它自己搭起会话（栈上的 Scene + 派生出来的图）再走**真的** run_operator_invoke。
+# 为什么不是像票 32 那样加一个 *_test.exe：tests/run_all.py 的 SOURCE_DIR_OWNERS 要求每个
+# build/*.exe 都在那张表里登记（票 22 的目录 census），而 `ik_takeover_probe` 住在已经登记过的
+# mmdm.exe 的构建图里 —— 不新增二进制、也就不必改那份登记表（它不在票 40 的边界里）。

@@ -66,6 +66,14 @@ struct SampledMotion {
     }
 };
 
+// ★ 该帧这条**模型自带 IK** 是否使能 ★ —— 票 37 的判据「谁被 IK 转到 / 该帧 IK 是否使能」的
+// 「使能」那一半的**唯一**实现（ADR-0010）。票 40 把它从 motion_edit.cpp 的匿名 namespace 里**导出**：
+// 「抓 IK 骨」的交互入口也要问同一个问题，各写一份必然漂（一处写 `!= 0`、另一处写 `> 0`、
+// 第三处忘了 `ik_bone < 0` 就越界）。数据仍然只有一处：VMD 表示枠的 IK 开关经
+// SampledMotion::ik_enabled 采样（**没有记录的骨默认 1 = 开**，见 MotionSampler::sample）。
+// 越界下标 = false（调用方不该拿越界的骨来问，但这里也不许越界读）。
+bool ik_switch_on(const SampledMotion& sampled, BoneIndex ik_bone);
+
 // 动作轨道的归属统计（写进日志：有多少轨道其实没作用于本模型）。
 struct MotionMatchStats {
     std::size_t bone_tracks = 0;
