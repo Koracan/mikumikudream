@@ -420,14 +420,19 @@ struct Runtime {
         const Quat rest = quat_normalize(quat_mul(anim, state[li].append_rotate));
         const Quat total = quat_normalize(quat_mul(state[li].ik_rotate, rest));
         Vec3 euler = euler_xyz_from_quat(total, state[li].prev_euler);
-        // 票 44（ADR-0011 补记 5）：申请角落在**单向盒外那一半**时，MMD 的 SolvePlane 把符号**镜像**进盒内
-        // （.dsh/vendor/saba/src/Saba/Model/MMD/MMDIkSolver.cpp:449-468），而不是夹到盒面 ——
+        // 票 44（ADR-0011 补记 5）：申请角落在**单向盒外那一半**时不能夹到盒面 ——
         // 夹到盒面会把第 0 步整步作废（膝申请 10.77° 只拿到 −0.5°）。
-        // 逐轴：在盒内 ⇒ 原样；否则相反数在盒内 ⇒ 取相反数；否则才夹取。
+        // 票 45（ADR-0011 补记 6）：折回盒内的规则改成 **关于被越过的那条盒面反射**（value = 2*face − value，
+        // 反射后仍越界才夹取），不是关于 0 取反（−value）。
+        //   出处 = **MMD 自己的停点反解**（MMD 源码不可得）：唯一"首步申请越盒"的采集格 θ3.75 上，
+        //   反解出的首步折回偏移 = 2×盒面（1.02~1.06° ± 0.08°，几何值 1.00°；盒面 −0.5°）；不触发的
+        //   四格（θ6.40 / miku θ30 / A θ10 / A near-reach）0/121 帧触发 ⇒ 逐帧逐位不变（t44i 的
+        //   before/after dump 在这两格上 sha256 相等）。saba 在同一处的规则是"关于 0 取反"
+        //   （.dsh/vendor/saba/src/Saba/Model/MMD/MMDIkSolver.cpp:449-456）—— 那一处与 MMD 不同。
         const auto mirror_into_box = [](float value, float lower, float upper) {
             if (value < lower || value > upper) {
-                const float flipped = -value;
-                if (flipped >= lower && flipped <= upper) return flipped;
+                const float face = (value > upper) ? upper : lower;
+                value = 2.0f * face - value;
             }
             return clampf(value, lower, upper);
         };
