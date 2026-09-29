@@ -695,7 +695,9 @@ class ExplicitGoalDomainTest(MmdmTestCase):
         match = re.search(r"position_error=(\S+)", line)
         self.assertIsNotNone(match, "out_of_scope 行里没有数字：%s" % line)
         drift = float(match.group(1))
-        print("T41[leg/goal] 超出自检范围的偏差 = %.9g（设计轮那条两约束的图上是 2.67819333）" % drift)
+        # 设计轮在同一格（两约束的图）上量到的那个读数按政策移除：历史触发点；那份第三方动作见证已按政策移除，
+        # 数字不可再生、不再作为判据。
+        print("T41[leg/goal] 超出自检范围的偏差 = %.9g（设计轮同一格上的读数按政策移除）" % drift)
         self.assertGreater(drift, 1e-3, "这一跑的超范围偏差只有 %.9g ⇒ 这不是「付与子被冻住」那条路" % drift)
 
 
