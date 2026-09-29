@@ -277,3 +277,76 @@ rc=1
 * 碰了 @src/** ⇒ 本树**真构建**（`tools\build.bat`，`MMDM_QT_ROOT` 显式给出），全程**没用** `--allow-stale-binary`、
   **没有**碰 mtime。
 * 没有 merge、没有 push；全量由 tech lead 跑。
+
+---
+
+## Comments —— 55b 实现轮：8 个模块改向库内字节 + 新样机 + 缺席副本上验收
+
+**分支 / 工作树**：`impl/repoint-the-last-eight`，worktree `.dsh/wt/t55b`（基线 `658c1e7` = master）。
+**代码 sha**：`69369c7`（上面 §A..§H 的正文就是这个 sha 的内容）；本 Comments 段落在它之后的第二个 commit 上。
+
+**做到哪一步**：★ 收口 ★ —— 8 个模块全绿（本树 141 例 + 相关 3 个模块 54 例 + 冻结线 3 个模块 30 例）、
+仓库外缺席副本上 224 例全绿 `[SKIP-CENSUS] 0 条`、两条会动的反证都拿到红的原始输出、本树真构建、
+共享 `.dsh/ground/` 一次都没写。
+
+### 本轮真正"发现"的三件事（都不是判据放宽）
+
+1. ★ **`content-rich.vmd` 表达不了"活范围可收缩"** ★：实测 `MMDM_TIMELINE_SHRINK_LAST_FRAME=1` 在它上面
+   给 `end_frame 620 live 620 edit_records_after 12`（IK 的关关键在末帧上 ⇒ 派生量被钉住）。
+   这是本轮唯一的**阻塞**，按 tech lead 裁决 (A) 新加一份样机解决（逐条落地见 §B）。
+2. ★ **`test_20_project_file.py` 的独立解析器里有一个从未被执行过的自校验** ★：IK 段按 6 字节/链节走
+   （真布局 21），旧资产一条 IK 键都没有 ⇒ `offset == len(data)` 一直"碰巧"过。换成带 IK 段的样机后它当场红。
+   修的是解析器（§C-3）—— 判据本体没动，自校验从"碰巧"变成"真切"。
+3. ★ **`test_fixture_channel_discipline` 的名字读出器对非法 CP932 名字段会抛** ★：新样机故意带两条非法名字段
+   ⇒ 那条既有判据改用**记录数**（`vmd_model_key_counts`），不再读名字。判据方向没变（骨/形态键不许与相机键同文件）。
+
+### 缺席模拟的现场（仓库外副本 `D:\Koracan\source\cpp\mmdm-absent-t55b`）
+
+```
+$ cd <副本>/.dsh/ground && ls
+_recon.MOVED  candidates/  collect/  collect2/  collect3/  hutao.MOVED  old-fixtures/
+oracle.MOVED  t02c_blender_reexport.py  t02c_list_ops.py
+tok-baked-hutao.vmd.MOVED (13691929 字节)  tok.vmd.MOVED (228034 字节)
+$ <python> tools/dsh_root.py --sub ground
+[OK] ground   D:\Koracan\source\cpp\mmdm-absent-t55b\.dsh\ground
+     主检出 = (拿不到)（git rev-parse --show-toplevel --git-common-dir rc=128（fatal: not a git repository））
+$ sha256sum <副本>/build/mmdm.exe <t55b>/build/mmdm.exe
+ac3d35f8c5268d3561e45ca30db7545f63ae3cc7bf7c265420486c2ef37a32b7   （两份完全相同）
+```
+
+★ 副本里的 `mmdm.exe` / `mmdm_gui.exe` 与本树真构建出来的那份**逐字节相同**，而且副本带
+`.ninja_deps` / `.ninja_log` ⇒ 陈旧守卫**自然通过**（本轮**一次都没有**用 `--allow-stale-binary`，
+也**没有**碰 mtime）。★
+
+### 两条反证的原始输出（逐字）
+
+反证 1（副本里把 `tests/test_36_session_honesty.py` 的一行改回 `gt.require("tok.vmd")`）：
+
+```
+ground_truth.GroundTruthBroken: 真值现场在（…\mmdm-absent-t55b\.dsh\ground），但这次要用的文件不在：
+…\mmdm-absent-t55b\.dsh\ground\tok.vmd。（下面列出全部候选 + $MMDM_GROUND_DIR 的指引）
+Ran 1 test in 0.001s
+FAILED (errors=1)
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[FAIL] 1 个用例，1 个失败/出错        ← rc=1（还原那一行之后立刻回到 Ran 8 … OK … rc=0）
+```
+
+反证 2（副本里把 `assets/fixtures/shrinkable-tail.vmd` 的第三条 IK 记录帧号 610 → 620）：
+
+```
+test_55_fixture_shape.py: shrinkable-tail.vmd 的 IK 开关键不是 0 关 / 300 开 / 610 关…
+                          shrinkable-tail.vmd 的活范围收不小（删掉末帧骨键前后都是 620）
+                          —— 末帧上还有别的段的键在钉着它        ← 3 例红，rc=1
+test_33_write_back.py:    AssertionError: 620 != 615（重算后的末帧）  ← 4 例红，rc=1
+test_36_session_honesty.py: AssertionError: 0 != 1 : 注入让活范围缩到 615，播放还必须点名拒绝第 616 帧
+                             AssertionError: 620 != 615              ← 3 例红，rc=1
+（把字节改回去 ⇒ 三个模块全部回到绿、0 条 skip、rc=0）
+```
+
+### 与票 51 / 票 55a 的关系
+
+* 票 51 登记表里这 8 个模块的"覆盖没有了"那几行 ⇒ 现在**除了 `test_20` 的形态段规模（124 → 1 条）**
+  之外全部变成"覆盖已恢复"（§G 逐条登记）。
+* 票 55a 的三份新样机**字节未动**（`content-rich.*` 未改一个字节）；本票只**新增**第 4 份
+  `shrinkable-tail.vmd`（生成器写出，未手改一个字节）。
+
