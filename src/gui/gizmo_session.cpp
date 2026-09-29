@@ -973,7 +973,7 @@ GizmoOpResult GizmoSession::release() {
     const mmdm::BoneSelection view = selection_view();
     // ★ 票 36（i）：把**装载时那次载体自检的结论**交给缝 —— 不可复现时缝要响亮地点名
     //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别，见 docs §19.2）。
-    result.edit = apply_edit_request(timeline_.scene_for_write_back(), edit, &view, &timeline_.carrier());
+    result.edit = apply_edit_request(timeline_, edit, &view, &timeline_.carrier());
     fill_range_after_edit(result);
     result.amount = move_amount_;
     result.snapped = move_snapped_;
@@ -1145,7 +1145,7 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     const mmdm::BoneSelection view = selection_view();
     // ★ 票 36（i）：把**装载时那次载体自检的结论**交给缝 —— 不可复现时缝要响亮地点名
     //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别，见 docs §19.2）。
-    result.edit = apply_edit_request(timeline_.scene_for_write_back(), edit, &view, &timeline_.carrier());
+    result.edit = apply_edit_request(timeline_, edit, &view, &timeline_.carrier());
     fill_range_after_edit(result);
 
     result.ok = result.edit.ok && !result.edit.bypassed;
@@ -1232,7 +1232,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     const mmdm::BoneSelection view = selection_view();
     // ★ 票 36（i）：把**装载时那次载体自检的结论**交给缝 —— 不可复现时缝要响亮地点名
     //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别，见 docs §19.2）。
-    result.edit = apply_edit_request(timeline_.scene_for_write_back(), edit, &view, &timeline_.carrier());
+    result.edit = apply_edit_request(timeline_, edit, &view, &timeline_.carrier());
     fill_range_after_edit(result);
 
     result.ok = result.edit.ok && !result.edit.bypassed;
@@ -1415,7 +1415,7 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.camera_matrices = camera_view_projection(run.camera, run.aspect);
     run.camera_matrix_sha256 = session_camera_matrix_sha256(run.camera, run.aspect);
 
-    run.edit_before_sha256 = scene_edit_digest(session.scene());
+    run.edit_before_sha256 = session.edit_digest();   // 票 17 提交 1：会话级（Scene + 图那一格）
     // ★ 票 18：整跑之前（第 request.frame 帧、一个 op 都还没跑）「要上传的那批字节」★
     run.upload_before = session.upload_evidence(request.frame, request.width, request.height);
     if (run.upload_before.attempted && !run.upload_before.ok && run.violation.empty()) {
@@ -1461,7 +1461,7 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     if (run.upload_after.attempted && !run.upload_after.ok && run.violation.empty()) {
         run.violation = "跑完之后装配不出「要上传的那批字节」：" + run.upload_after.error;
     }
-    run.edit_after_sha256 = scene_edit_digest(session.scene());
+    run.edit_after_sha256 = session.edit_digest();
     run.edit_unchanged = (run.edit_before_sha256 == run.edit_after_sha256);
     run.log = session.log();
     run.ok = true;

@@ -1911,3 +1911,64 @@ FAILED (failures=5)
 `fk_to_ik` + `ik_takeover` 两个算子 + 一份 `*.ikgraph` 的**生命周期**（谁持有、存哪、编辑后怎么重算）。
 ⇒ 正确做法是**先加通道再接线**（一次性做对：目标点走约束图、IL 拒绝由票 37 的算子核心给、
 GUI 只转达），不是在这一票里顺手塞进 `begin_drag`。测量与判据已经齐了（见票面的登记）。
+
+---
+
+## 21. 编辑状态摘要的覆盖面：Scene 相机轨 + 会话持有的图（票 17 提交 1）
+
+**Status:** 已实施 —— 票 16 §16.6 那条**点名的缺口**（"`scene_edit_digest()` 不覆盖
+`Scene::camera_keyframes`；动它会让票 15 记录里的摘要数值全部过期"）在这里被补上，
+票 15 记录的那一行字面值**重记一次**（新旧两值都在下面）。归属（tech lead 裁决，见票 17 票面
+§tech lead 追加）：这条签名变更**由票 17 的提交 1 做**，票 40 只消费。
+
+### 21.1 三件事
+
+1. **① `Scene::camera_keyframes` 进摘要**（`src/gui/timeline.cpp` 的
+   `scene_edit_digest`）。注意这是**场景级**那一份（装载时来自 `--motion` 的相机段，
+   见 §14 与 `TimelineSession::open`），与 `ModelInstance::motion.camera_keyframes`
+   （内部动作那一份）**是两处状态**、两处都要在摘要里。两份用的是**同一份字段清单**
+   （`digest_camera_keys`，一份实现两处调用）。Scene 那一半的版本号因此从
+   `mmdm.edit-digest/1` 升到 `mmdm.edit-digest/2`：覆盖面变了，
+   **不让两份口径不同的摘要共用一个名字**。
+2. **② 会话持有的"图"进摘要**（ADR-0011 补记的"IK 接管标记" / 票 40 的 `*.ikgraph`）。
+   票 40 落地前会话里**还没有图** ⇒ 这一格写成**点名的** `graph=absent`；
+   票 40 落地时把真 blob 的 sha256 交给 `TimelineSession::set_edit_graph_sha256()`，
+   同一格变成 `graph=<sha256>`，**签名与调用点都不用再改**。
+   ★ **不许**用空字节冒充"没有这一格"：那会把"**没纳入**"读成"纳入了、只是空的"。
+   这一格的取值也如实出现在 `--timeline-dump` 的 JSON 字段 `edit_graph` 上
+   （点名的东西必须看得见）。
+3. **③ 摘要是会话成员、且没有 `= nullptr` 默认参数**：`TimelineSession::edit_digest()`
+   同时读 `(Scene, 图)`；那份"传个空指针就静默漏掉图"的形状被这条裁决点名禁止。
+   所以 `apply_edit_request()` 的第一个参数也从 `Scene &` 换成了
+   `TimelineSession &`（缝要量的是**会话级**那一句话；可变 Scene 仍然只从
+   `scene_for_write_back()` 取，仍然只有那一处）。7 处调用点跟着换（不是 6 处：
+   `edit_seam.cpp` 2 + `timeline.cpp` 3 + `gizmo_session.cpp` 2）。
+
+### 21.2 票 15 那一行字面值：**重记一次**（新旧两值 + 由本票取代）
+
+命令（与票 15 §3 同一条；`assets/fixtures/single-joint-pendulum.pmx/.vmd` 里有 **3** 个相机键）：
+
+```text
+> build\mmdm_gui.exe --timeline-dump <json> --model assets\fixtures\single-joint-pendulum.pmx ^
+      --motion assets\fixtures\single-joint-pendulum.vmd --timeline-scrub 5
+```
+
+| | 值 |
+|---|---|
+| **旧**（票 15 记录的那一行：`mmdm.edit-digest/1`、无相机轨、无图那一格） | `e6cd32869ef98c4fc8af132e20a25325c6c699ad47302ab20646669d07776dd0` |
+| **新**（本票提交 1 起：`mmdm.edit-digest/2` + `Scene::camera_keyframes` + 图那一格 `graph=absent`） | `fbe5cec3ec6f6fa91ff14dd10ac0b62dda30e1a67e4c3d8596e6cb7292f7e4f4` |
+
+**旧值由本票取代**（票 36 的先例：新旧两值 + 理由 + 取代者）。这一跑自己的
+`edit_sha256 == edit_before_sha256 == edit_after_sha256`、`edit_unchanged=true`、
+`edit_graph="graph=absent"` 都没变（这次改的是摘要的**覆盖面**，不是"擦洗开始写数据"了）。
+原始输出：`build/t17/base_scrub5.json`（旧）与 `build/t17/new_scrub5.json`（新），
+同名 `.log` 里有逐行的编辑数据摘要。
+
+### 21.3 会失败的路（① 有牙）
+
+`tests/test_17_undo.py` 的 `test_scene_camera_track_is_in_the_digest`：
+把夹具的 VMD **按字节**改一处相机键（Python 独立读盘改字节，不是实现自己印的数），
+同一个会话再算一次摘要 ⇒ **必须变**；控制组（把那份改过的字节改回去）⇒ **必须逐位回到**原值。
+只用旧实现（不纳入 `Scene::camera_keyframes`）时这条是**空的**：两份字节不同的动作给出
+同一个摘要（这就是票 16 §16.6 登记的那个缺口）。原始输出见票 17 票面 §Comments。
+

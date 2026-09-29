@@ -66,6 +66,11 @@
 namespace mmdm {
 namespace gui {
 
+// 会话（gui/timeline.h）。这里只要一个**前向声明**：缝拿它做两件事 —— `scene_for_write_back()`
+// （唯一的可变 Scene 出口）与 `edit_digest()`（会话级的编辑状态摘要，票 17 提交 1 起同时读 Scene 与图）。
+// 不 include gui/timeline.h：那个头反过来要 edit_seam.h 的 CarrierVerdict（票 36），include 会成环。
+class TimelineSession;
+
 // 两个写回算子的**名字**（票 32 的算子面；名字一旦公开就是兼容性承诺）。
 // 语义：在该帧插入/替换（或删掉）该骨的那一条键；其余键、其余轨道、扁平记录顺序
 // （票 25 的 file_record / raw_interpolation / raw_name_field）**原样保留**；同样输入两次逐位相同。
@@ -129,7 +134,7 @@ struct EditOutcome {
                                          // / operator-failed / bypassed
     std::string problem;                 // 拒绝 / 失败的一行点名（裸文本，不含前缀）
     std::string log;                     // 算子 / 拒绝的日志（每行一条，已带前缀）
-    std::string before_sha256;           // 编辑数据只读摘要（gui/timeline.h 的 scene_edit_digest）
+    std::string before_sha256;           // 编辑数据只读摘要（会话的 edit_digest()：Scene + 图那一格）
     std::string after_sha256;
     bool wrote_edit = false;             // 编辑数据真的变了没有（= 算子真的改了；见下面 changed 的说明）
     bool changed = false;                // 与 wrote_edit 同义（唯一的写者就是算子；这一格是给人读的）
@@ -144,11 +149,18 @@ struct EditOutcome {
 };
 
 // 一次写回。**唯一**的入口：GUI 的其它地方不许改编辑数据。
+//
+// ★ 票 17 提交 1：第一个参数从 `Scene &` 换成 `TimelineSession &` ★ —— 因为"编辑数据变了没有"
+// 这条判据（以及 before/after 两格）**必须**锚在会话级的那**一个** `edit_digest()` 上（它同时读
+// Scene 与会话持有的图）；只拿一个 `Scene&` 就天然漏掉图那一格，而票 40 的图 delta 要走**同一条**
+// 不变量（ADR-0011 补记）。可变 Scene 仍然只有一个出口，而且仍然只在这里被取用：
+// `session.scene_for_write_back()`（本函数体里那一行；src/gui/** 里没有第二个调用点）。
+//
 // selection：宿主的选择状态只读视图（票 32 的 ctx.selection 一格；两个编辑算子**不读**它，
 // 但那一格不该是"没人接的 nullptr"—— 调用方给不出选择时传 nullptr 也在契约里）。
 // carrier：装载时那次自检的结论（宿主也就是会话持有它）。nullptr = 这次写回没有源动作文件可对
 //（例如会话是 --model + --timeline-scrub 而没有 --motion）—— 那时只是没有结论可报，不是"通过了"。
-EditOutcome apply_edit_request(Scene &scene, const EditRequest &request,
+EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request,
                                const mmdm::BoneSelection *selection = nullptr,
                                const CarrierVerdict *carrier = nullptr);
 

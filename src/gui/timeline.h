@@ -192,6 +192,10 @@ struct TimelineRun {
     bool edit_unchanged = false;
     long long edit_records_before = 0;
     long long edit_records_after = 0;
+    // ★ 票 17 提交 1：编辑摘要里**图那一格**的取值 —— `graph=absent`（今天）或 `graph=<sha256>` ★
+    // 为什么它是**文本**而不是"空串 = 没有图"：空串会把"这一格没被纳入"读成"纳入了、只是空的"。
+    // 票 40 落地时把真 blob 的 sha256 填进同一格，**签名与调用点都不用再改**。
+    std::string edit_graph;
     // ★ 票 36（i）：装载时那次**载体自检**的结论（与会话里 carrier() 是同一份）★
     // 它回答的是"这份动作能不能逐字节复现"；装载时算一次，写回路径照念（不可复现 ⇒ 响亮地点名，
     // 但**不拒绝保存** —— 理由在 docs/build/qt-gui.md §19.2）。
@@ -206,11 +210,19 @@ struct TimelineRun {
     std::vector<std::string> log;              // "[INFO] / [WARN]" 行（调用方原样打出来）
 };
 
-// 编辑数据的**只读**字节摘要（票面第 5 条：「擦洗前后模型/动作的字节逐位不变」的见证）。
+// 编辑数据的**只读**字节摘要 —— **Scene 那一半**（票 15 的实现；票 17 提交 1 补上场景相机轨那一格）。
 // 覆盖面是**编辑路径可能写到的东西**：模型的源字节（source_bytes，就是盘上那份文件的内容）、静置骨架
 // （Bone 的全部字段，含 origin/付与/IK）、顶点与索引、刚体/关节、动作（全部关键帧的数字与原字节）、
-// 实例变换。**不**覆盖：姿态通道与物理世界状态（那是**运行期**状态，物理每帧都在写它，它不是编辑数据）；
-// 材质/纹理/显示枠/追加 UV（本仓没有任何写路径碰它们 —— 这是登记的范围，不是"完全证明"）。
+// 实例变换，★ 以及**场景级相机轨** `Scene::camera_keyframes` ★。**不**覆盖：姿态通道与物理世界状态
+// （那是**运行期**状态，物理每帧都在写它，它不是编辑数据）；材质/纹理/显示枠/追加 UV（本仓没有任何写
+// 路径碰它们 —— 这是登记的范围，不是"完全证明"）。
+//
+// ★ 票 17 提交 1（tech lead 裁决）★：`Scene::camera_keyframes` 这一格是**票 16 §16.6 点名的缺口**
+// （"动它会让票 15 记录里的摘要数值全部过期"）—— 本票正是那个"第一个加相机编辑的人"，于是把它补上，
+// 并把票 15 记录的那一行字面值**重记一次**（新旧两值 + 由本票取代，见 .scratch/.../17-undo-stack.md）。
+//
+// ★ 这一份**只是 Scene 那一半** ★：会话编辑状态的**唯一一句话**是 TimelineSession::edit_digest()
+// （它同时读 Scene 与会话持有的图）。src/gui/** 里的调用点一律用**会话那一个**。
 std::string scene_edit_digest(const Scene &scene);
 
 // 票 33：一次"编辑之后重算"的前后账（每一格都是**实测值**，不是缓存）。
@@ -235,6 +247,27 @@ public:
     // 装载 + 建物理步进器 + 求值器。error 非空 = 起不来（点名）。一个会话一次装载。
     bool open(const TimelineRequest &request, std::string *error);
     const TimelineRun &meta() const { return meta_; }
+
+    // ★ 票 17 提交 1：会话编辑状态的**唯一一句话**（tech lead 裁决的签名）★
+    //
+    //   * 它是**会话成员**（不是自由函数）：读的是**这个会话**的 (Scene, 图) 两半；
+    //   * `Scene` 那一半 = scene_edit_digest(scene_)（**唯一**实现，含 Scene::camera_keyframes）；
+    //   * 图那一半 = edit_graph_slot()，即 `graph=<sha256>` 或 `graph=absent` —— **点名的**一栏，
+    //     **不许**用空字节冒充"没有这一格"（票 40 落地前会话里还没有图 ⇒ 今天恒为 graph=absent）；
+    //   * **没有参数、也没有 `= nullptr` 默认参数**：那份"传 null 就静默漏掉图"的形状被这条裁决
+    //     点名禁止（一个叫"场景编辑状态"的摘要不许静默漏掉编辑状态）。
+    // 撤销的判据（"编辑数据逐位回到操作前"）锚在**它**上面（票 17 票面 §科技 lead 追加）。
+    std::string edit_digest() const;
+
+    // 图那一格的**文本**（"这一格被纳入了、取值是什么"的唯一一处拼写）。
+    // 今天恒为 "graph=absent"（会话里没有图）；票 40 把真 blob 的 sha256 交给
+    // set_edit_graph_sha256() 之后就是 "graph=<sha256>"。
+    std::string edit_graph_slot() const;
+
+    // ★ 票 40 的落点 ★：把会话持有的图（*.ikgraph 文本）的 sha256 填进摘要里图那一格。
+    // 为什么现在就留着它：签名因此**不必再改**（ADR-0012 的"载荷从第一天起就是异构的"同一纪律）；
+    // 它今天**没有调用者**，这是如实登记的空位，不是"图已经纳入了"。
+    void set_edit_graph_sha256(std::string hex);
 
     // ★ 擦洗（唯一的显示数据出口）★ 见文件头的语义核心：
     //   * 缓存命中 ⇒ 直接返回那一帧**当初连续跑到**时的结果（不碰求值器 —— 一条真的加速路径）；
@@ -352,6 +385,11 @@ private:
     TimelineRun meta_;
     Scene scene_;
     std::string camera_source_;      // 票 34：相机轨的来源名（"" = 没有相机轨）；见 camera_source()
+    // ★ 票 17 提交 1：会话持有的**图**（ADR-0011 补记的"IK 接管标记"/票 40 的 *.ikgraph）的 sha256 ★
+    // 空 = 这个会话没有图 ⇒ edit_digest() 写**点名的一栏** graph=absent（不是"空字节 = 没有这一格"）。
+    // 为什么是**会话**成员（ADR-0011 补记的裁决）：与 Scene 同级、不放 Scene（mmdm_core 不能依赖 mmdm_eval）。
+    // 依赖方向：本文件今天还没有图这个东西（票 40 落地）；这里只留**一格**，填法由 set_edit_graph_sha256()。
+    std::string edit_graph_sha256_;
     // ★ 票 36（i）：装载时那次载体自检的结论（源动作的原始字节 vs 内部表示重编码出来的字节）★
     // 它是**源文件**的性质，与用户后来编辑了什么无关 ⇒ 装载时算一次、留在会话里（carrier()）。
     CarrierVerdict carrier_;

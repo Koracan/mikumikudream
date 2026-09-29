@@ -212,7 +212,8 @@ struct GizmoRun {
     bool camera_from_track = false;
     CameraViewProjection camera_matrices;   // 这一跑 aspect 下的 view/projection（与视口对账的那两个矩阵）
     std::string camera_matrix_sha256;       // 上面那两个矩阵的 sha256（"是不是同一台相机"的一句话指纹）
-    // 编辑数据的只读摘要（gui/timeline.h 的 scene_edit_digest）：整串 op 之前 / 之后各一次。
+    // 编辑数据的只读摘要（★ 票 17 提交 1 起 = **会话成员** gui/timeline.h 的 TimelineSession::edit_digest()，
+    // 同时读 Scene 与会话持有的图；只拿 Scene 会漏掉图那一格）：整串 op 之前 / 之后各一次。
     // 票面第 4 条的守卫就是这三行：**变了 ⇒ 只能是因为算子跑过**（绕过去改 ⇒ 红）。
     std::string edit_before_sha256, edit_after_sha256;
     bool edit_unchanged = false;
@@ -248,6 +249,9 @@ public:
     int display_frame() const { return timeline_.display_frame(); }
     int timeline_end() const { return static_cast<int>(timeline_.timeline_end()); }
     const Scene &scene() const { return timeline_.scene(); }
+    // ★ 票 17 提交 1：会话级的编辑状态摘要 —— 本类**转发**给内层 TimelineSession::edit_digest()
+    // （唯一实现；不是第二份摘要）。run_gizmo_session 的 before/after 两格就是取它。
+    std::string edit_digest() const { return timeline_.edit_digest(); }
     // ★ 票 34：会话相机**按需算**（场景相机轨 + 本会话的帧）★ 返回**值**、不是引用：
     // 存下来就是第二份相机，而帧号一变它就过期（票面：不许存两份相机）。见 gui/session_camera.h。
     CameraParameters camera() const;

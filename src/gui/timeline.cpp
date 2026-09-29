@@ -158,6 +158,26 @@ void digest_vertices(Digest &digest, const std::vector<Vertex> &vertices) {
     }
 }
 
+// 相机轨：`ModelInstance::motion.camera_keyframes`（模型动作那一份）与 `Scene::camera_keyframes`
+// （**场景**那一份）用的是**同一份**字段清单 —— 一份实现，两处调用（否则"两轨的摘要口径"会漂）。
+void digest_camera_keys(Digest &digest, const std::vector<CameraKeyframe> &keys) {
+    digest.size(keys.size());
+    for (const CameraKeyframe &key : keys) {
+        digest.i64(key.frame);
+        digest.vec3(key.look_at);
+        digest.vec3(key.angle);
+        digest.f32(key.distance);
+        digest.i64(key.fov);
+        digest.flag(key.perspective);
+        digest_curve(digest, key.ix);
+        digest_curve(digest, key.iy);
+        digest_curve(digest, key.iz);
+        digest_curve(digest, key.irotation);
+        digest_curve(digest, key.idistance);
+        digest_curve(digest, key.ifov);
+    }
+}
+
 void digest_motion(Digest &digest, const Motion &motion) {
     digest.text(motion.target_model_name);
     digest.f32(motion.preferred_fps);
@@ -201,21 +221,7 @@ void digest_motion(Digest &digest, const Motion &motion) {
             digest.flag(key.enabled);
         }
     }
-    digest.size(motion.camera_keyframes.size());
-    for (const CameraKeyframe &key : motion.camera_keyframes) {
-        digest.i64(key.frame);
-        digest.vec3(key.look_at);
-        digest.vec3(key.angle);
-        digest.f32(key.distance);
-        digest.i64(key.fov);
-        digest.flag(key.perspective);
-        digest_curve(digest, key.ix);
-        digest_curve(digest, key.iy);
-        digest_curve(digest, key.iz);
-        digest_curve(digest, key.irotation);
-        digest_curve(digest, key.idistance);
-        digest_curve(digest, key.ifov);
-    }
+    digest_camera_keys(digest, motion.camera_keyframes);
 }
 
 void digest_model(Digest &digest, const ModelInstance &model) {
@@ -402,9 +408,14 @@ int playback_timer_interval_ms() { return 1000 / kTimelineFPS; }
 
 // ---- 编辑数据的只读摘要 ----
 
+// Scene 那一半的版本号：★ 票 17 提交 1 把它从 **1 升到 2** ★ —— 覆盖面变了（场景相机轨进来了），
+// 不升版本号等于让两份口径不同的摘要共用一个名字（"同一个字符串"会被读成"同一件事"）。
+// 这一格的变化就是票 15 那一行字面值要重记的原因之一（另一个是会话摘要的图那一格）。
+constexpr const char *kSceneEditDigestVersion = "mmdm.edit-digest/2";
+
 std::string scene_edit_digest(const Scene &scene) {
     Digest digest;
-    digest.text("mmdm.edit-digest/1");
+    digest.text(kSceneEditDigestVersion);
     digest.size(scene.models.size());
     for (const ModelInstance &model : scene.models) digest_model(digest, model);
     digest.size(scene.objects.size());
@@ -413,9 +424,34 @@ std::string scene_edit_digest(const Scene &scene) {
         digest.size(object.index);
         digest.text(object.name);
     }
+    // ★ 票 17 提交 1（票 16 §16.6 点名的缺口）★：**场景级**相机轨 —— 与 ModelInstance::motion 那一份
+    // 是两处状态（装载时来自 --motion 的相机段，塞进会话的场景里；见 open()），两处都要在摘要里。
+    digest_camera_keys(digest, scene.camera_keyframes);
     digest.i64(scene.timeline.fps);
     digest.i64(scene.timeline.start);
     digest.i64(scene.timeline.end);
+    return digest.hex();
+}
+
+// ---- ★ 票 17 提交 1：会话级的编辑状态摘要（唯一一句话）★ ----
+
+// 会话摘要自己的版本号（与 Scene 那一半的版本号分开：两层覆盖面各自演化，别让一个数字说两件事）。
+constexpr const char *kSessionEditDigestVersion = "mmdm.edit-digest.session/1";
+// 图那一格的**命名**：没有图时也必须是一个**点名**的取值（"空字节"会把"没纳入"读成"纳入了、空的"）。
+constexpr const char *kEditGraphAbsent = "graph=absent";
+
+std::string TimelineSession::edit_graph_slot() const {
+    if (edit_graph_sha256_.empty()) return kEditGraphAbsent;
+    return "graph=" + edit_graph_sha256_;
+}
+
+void TimelineSession::set_edit_graph_sha256(std::string hex) { edit_graph_sha256_ = std::move(hex); }
+
+std::string TimelineSession::edit_digest() const {
+    Digest digest;
+    digest.text(kSessionEditDigestVersion);
+    digest.text(scene_edit_digest(scene_));   // ① Scene 那一半（含 Scene::camera_keyframes）
+    digest.text(edit_graph_slot());           // ② 图那一格（今天 = graph=absent，点名的）
     return digest.hex();
 }
 
@@ -666,8 +702,11 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                             std::to_string(deleted.size()) + " 条骨键" +
                             (shrink_problem.empty() ? "" : ("（点名：" + shrink_problem + "）")));
     }
-    meta_.edit_before_sha256 = scene_edit_digest(scene_);
-    meta_.log.push_back("[INFO] timeline: 编辑数据（只读摘要）before=" + meta_.edit_before_sha256);
+    // ★ 票 17 提交 1：摘要的**会话成员**入口（同时读 Scene 与图那一格）★
+    meta_.edit_graph = edit_graph_slot();
+    meta_.edit_before_sha256 = edit_digest();
+    meta_.log.push_back("[INFO] timeline: 编辑数据（只读摘要）before=" + meta_.edit_before_sha256 + "（" +
+                        meta_.edit_graph + "）");
     meta_.ok = true;
     log_ = meta_.log;
     return true;
@@ -933,7 +972,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
         write_edit_done_ = true;
         sample.wrote_edit = true;
     }
-    sample.edit_sha256 = scene_edit_digest(scene_);
+    sample.edit_sha256 = edit_digest();   // 票 17 提交 1：会话成员（Scene + 图那一格）
 
     // ---- 5) 进缓存：记下的**就是**"连续跑到这一帧"的结果（不是"孤立求值这一帧"）----
     if (request_.frame_cache) {
@@ -1048,7 +1087,7 @@ MotionRange TimelineSession::shrink_last_frame_keys(std::vector<std::string> *de
         request.frame = static_cast<int>(last);
         request.bone_name = name;
         // 同一份载体自检结论交给缝（票 36 的 (i)：不可复现时它要响亮地点名）。
-        const EditOutcome outcome = apply_edit_request(scene_, request, nullptr, &carrier_);
+        const EditOutcome outcome = apply_edit_request(*this, request, nullptr, &carrier_);
         if (outcome.ok) {
             removed++;
             // 记一笔（会话自己的账）：这一次写回**真的**走了算子 —— 注入不是"绕过缝直接改数据"。
@@ -1151,7 +1190,7 @@ TimelineRun run_timeline(const TimelineRequest &request) {
     run.cache_misses = session.cache_misses();
     run.rewinds = session.rewinds();
     run.cache_size = session.cache_size();
-    run.edit_after_sha256 = scene_edit_digest(session.scene());
+    run.edit_after_sha256 = session.edit_digest();   // 票 17 提交 1：会话成员（Scene + 图那一格）
     run.edit_unchanged = run.edit_before_sha256 == run.edit_after_sha256;
     run.edit_records_before = 0;
     run.edit_records_after = session.edit_records_written();
@@ -1320,6 +1359,9 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += "  \"edit_unchanged\": " + std::string(run.edit_unchanged ? "true" : "false") + ",\n";
     out += "  \"edit_records_before\": " + json::integer(run.edit_records_before) + ",\n";
     out += "  \"edit_records_after\": " + json::integer(run.edit_records_after) + ",\n";
+    // ★ 票 17 提交 1：摘要里**图那一格**的取值（graph=absent / graph=<sha256>）——
+    // 点名的取值必须能被外面看见，否则"没纳入图"与"纳入了图、图是空的"在外面读起来一模一样。
+    out += "  \"edit_graph\": " + json::quote(run.edit_graph) + ",\n";
     out += "  \"ok\": " + std::string(run.ok ? "true" : "false") + ",\n";
     out += "  \"error\": " + json::quote(run.error) + ",\n";
     out += "  \"requests\": [";

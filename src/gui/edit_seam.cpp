@@ -2,7 +2,7 @@
 #include "gui/edit_seam.h"
 
 #include "eval/vmd_draft.h"        // ★ 唯一一份「内部动作 -> 文件级 VMD」（票 32 从 collapse 搬出来的）
-#include "gui/timeline.h"          // scene_edit_digest（编辑数据只读摘要的唯一实现）
+#include "gui/timeline.h"          // TimelineSession（唯一的可变 Scene 出口 + 会话级 edit_digest()）
 #include "io/json_writer.h"
 #include "io/vmd_file.h"           // io::write_vmd_bytes（写字节的唯一实现）
 #include "operators/registry.h"
@@ -182,9 +182,11 @@ bool edit_bypass_from_environment(std::string *warn_line) {
     return bypass;
 }
 
-EditOutcome apply_edit_request(Scene &scene, const EditRequest &request,
+EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request,
                                const mmdm::BoneSelection *selection,
                                const CarrierVerdict *carrier) {
+    // 唯一的可变 Scene 出口（票 16 定）：本函数是它在 src/gui/** 里**唯一**的调用点。
+    Scene &scene = session.scene_for_write_back();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.carrier_checked = carrier != nullptr && carrier->checked;
@@ -200,7 +202,9 @@ EditOutcome apply_edit_request(Scene &scene, const EditRequest &request,
                                outcome.carrier_problem);
     }
     outcome.operator_name = edit_operator_name(request.kind);
-    outcome.before_sha256 = scene_edit_digest(scene);
+    // ★ 票 17 提交 1：会话级摘要（Scene + 图那一格）★ —— 只拿 Scene 会漏掉图，
+    // 而"图变了 ⇒ 也必须走算子"是 ADR-0011 补记要的同一条不变量（票 40）。
+    outcome.before_sha256 = session.edit_digest();
 
     std::string bypass_warning;
     const bool bypass = edit_bypass_from_environment(&bypass_warning);
@@ -258,7 +262,7 @@ EditOutcome apply_edit_request(Scene &scene, const EditRequest &request,
         ran_operator = (status == InvokeStatus::Ok && result.ok);
     }
 
-    outcome.after_sha256 = scene_edit_digest(scene);
+    outcome.after_sha256 = session.edit_digest();
     outcome.wrote_edit = (outcome.before_sha256 != outcome.after_sha256);
     outcome.changed = outcome.wrote_edit;
 
