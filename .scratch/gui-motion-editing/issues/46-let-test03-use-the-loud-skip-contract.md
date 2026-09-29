@@ -1,6 +1,6 @@
 # 46: 让 `test_03_inspect` / `test_03_motion` 别再依赖 (c)（仓里**唯一**真正依赖 `.dsh/ground` 的地方）
 
-**Status:** decided（tech lead 2026-09-29）—— **等 `bash-9889` 落地后再派实现轮**
+**Status:** ★ **被取代（2026-09-29，用户方向）** ★ —— hutao/tok 是**历史遗留**，方向是**替代掉再删**（不是改成响亮 skip）；本票的裁决与理由**留作史料**，替代方案见票 47 之外的 t47 评估轮结论（`impl/legacy-asset-replacement`）。
 
 ## 事实（`impl/audit-vendor-missing` 的缺失模拟审计）
 
