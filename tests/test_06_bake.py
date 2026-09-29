@@ -61,6 +61,39 @@ def require_hutao():
     return gt.require(*HUTAO_REL, env=HUTAO_ENV)
 
 
+# 票 49（坑 2）：这条 skip 理由原来只有一句 "no tok.vmd / tok-baked-hutao.vmd near hutao.pmx" ——
+# **原因、找过的全部路径、取回命令**三样都没有（违反 AGENTS.md ② / docs/agents/test-disciplines.md §2）。
+# 下面两个函数是那条理由的**唯一**来源：候选表与理由分开，`tests/test_02_discipline_docs.py` 有一条
+# 守卫逐条钉着「每一条找过的路径都在理由里 + 取回命令在理由里」（把候选文本删掉 ⇒ 守卫红）。
+TOK_MOTION_NAMES = ("tok.vmd", "tok-baked-hutao.vmd")   # 这条用例能用的两份源动作
+TOK_MOTION_FETCH = (
+    "按 docs/mmd-oracle-refresh.md 用真实 MMD 采一份真值现场到 <repo>/.dsh/ground/ 下"
+    "（tok.vmd / tok-baked-hutao.vmd 就放在现场根）；已经有现成的现场就用 $MMDM_GROUND_DIR 指过去"
+    "（<py> tests/ground_truth.py 会把候选与结论打出来）")
+
+
+def tok_motion_candidates(model):
+    """本条用例找过的**全部**候选路径 `(标签, 路径)`，顺序 = 查找顺序。"""
+    directories = (
+        ("hutao.pmx 所在目录（= 真值现场的 hutao/）", os.path.dirname(model)),
+        ("hutao/ 的上一级（= 真值现场根）", os.path.dirname(os.path.dirname(model))),
+        ("本测试树的仓库根（REPO_ROOT）", REPO_ROOT),
+    )
+    return [("%s 下的 %s" % (label, name), os.path.join(directory, name))
+            for label, directory in directories for name in TOK_MOTION_NAMES]
+
+
+def tok_motion_missing_reason(model, candidates):
+    """一条源动作都找不到时的 skip 理由：**原因 + 找过的全部路径（标明在不在）+ 取回命令**。"""
+    return ("真实资产端到端要的源动作一份都不在（%s）；hutao.pmx 是在的（%s）。找过的全部候选路径"
+            "（按查找顺序）：%s。取回命令：%s"
+            % (" / ".join(TOK_MOTION_NAMES), model,
+               "; ".join("%s -> %s%s" % (label, path,
+                                         "(存在)" if os.path.isfile(path) else "(不存在)")
+                         for label, path in candidates),
+               TOK_MOTION_FETCH))
+
+
 def run_mmdm(*args):
     return subprocess.run([MMDM, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=TMP,
                           encoding="utf-8", errors="replace")
@@ -577,18 +610,16 @@ class TestBakeOutputs(unittest.TestCase):
         现场在而 hutao.pmx 不在 ⇒ **红**。
         """
         model = require_hutao()
-        model_dir = os.path.dirname(model)
+        candidates = tok_motion_candidates(model)
         motion = None
-        for directory in (model_dir, os.path.dirname(model_dir), REPO_ROOT):
-            for name in ("tok.vmd", "tok-baked-hutao.vmd"):
-                candidate = os.path.join(directory, name)
-                if os.path.isfile(candidate):
-                    motion = candidate
-                    break
-            if motion:
+        for _label, candidate in candidates:
+            if os.path.isfile(candidate):
+                motion = candidate
                 break
         if not motion:
-            self.skipTest("no tok.vmd / tok-baked-hutao.vmd near hutao.pmx")
+            # AGENTS.md ②：skip 理由 = **原因 + 找过的全部路径（标明在不在）+ 取回命令**。
+            # 三样都由 tok_motion_missing_reason() 生成（tests/test_02_discipline_docs.py 有守卫钉着它）。
+            self.skipTest(tok_motion_missing_reason(model, candidates))
         out = case_dir("hutao")
         ground_truth = os.path.join(out, "gt.jsonl")
         process = run_mmdm("bake", "--model", model, "--motion", motion, "--output-dir", out,
