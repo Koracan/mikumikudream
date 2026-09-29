@@ -130,8 +130,8 @@ bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std:
     {
         const std::string model_code = utf8_to_ansi(motion.model_name);
         note_truncation(warnings, "model name", motion.model_name, kModelNameSize, model_code.size());
-        // 票 25：原字节优先 —— 真实产物里 NUL 之后的残串语义上不属于模型名（那份第三方烘焙见证 的
-        // byte 46 = 0x05），重建不出来，只能原样写出。
+        // 票 25：原字节优先 —— 真实产物里 NUL 之后的残串语义上不属于模型名（那份第三方烘焙见证 的模型名字段上
+        // 就有这样一条；偏移与字节值按政策移除），重建不出来，只能原样写出。
         if (motion.raw_model_name_field.size() == kModelNameSize) {
             sink.bytes(motion.raw_model_name_field.data(), kModelNameSize);
         } else {

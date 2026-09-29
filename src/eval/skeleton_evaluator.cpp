@@ -698,8 +698,8 @@ void SkeletonEvaluator::skin(const Scene& scene, std::size_t model_index) {
     //   Bone::origin 本身就是模型空间的绝对坐标，所以 bind_world[i] = translate(origin_i)
     //   （「沿层级累加 (origin - parent_origin)」只是它的另一种写法，在 float32 里会多两次舍入；
     //    票 21 把那条路从仓库里删掉了，唯一实现是 skinning.h 的 bind_world_matrices()）。
-    // 历史（票 07 t07b2 改正）：这里原来把 world 直接交出去，真资产 那份第三方模型见证 静置姿态实测
-    //   18609/18609 = 100% 的顶点被挪动（平均 12.76、最大 17.51，模型高约 20 单位）。
+    // 历史（票 07 t07b2 改正）：这里原来把 world 直接交出去，真资产 那份第三方模型见证 静置姿态实测**所有**
+    //   顶点都被挪动（顶点数与位移统计按政策移除）。（历史触发点；见证已按政策移除，数字不可再生、不再作为判据。）
     // 票 21：bind 世界矩阵改成调用**唯一实现**（此前这段公式内联在这里，而 eval_probe 另有一份
     //   「沿骨链累加」的实现，两条在 single-leg-ik 上差 1.49e-08 —— 证据与成因见 skinning.h）。
     std::vector<Vec3> bind_origins;

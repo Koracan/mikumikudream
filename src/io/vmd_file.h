@@ -59,8 +59,8 @@ struct VmdBoneKey {
     // 为什么需要它：真实 MMD 产物里
     //   ① 定长名字段可能不是合法 CP932（那份第三方动作见证 的 （数量按政策移除）里有 （数量按政策移除））—— 解码成 UTF-8 再编码**回不去**
     //      原字节；
-    //   ② 64 字节插值块里只有 16 个字节是曲线参数，其余 48 个是滑动副本 + 固定 0，真实产物在 6 个松弛
-    //      位置上带非零字节（那份第三方动作见证 （比率数字按政策移除），首差 byte （数字按政策移除））—— 规范块重建不出它们。
+    //   ② 64 字节插值块里只有 16 个字节是曲线参数，其余 48 个是滑动副本 + 固定 0，真实产物在若干「松弛」
+    //      位置上带非零字节（那份第三方动作见证 就有；个数与首差偏移按政策移除）—— 规范块重建不出它们。
     // 所以这两处只能原样带着（「未识别字段原样保留」，CONTEXT.md 的无损兼容）。
     // 非空时长度必须分别正好是 kVmdNameFieldSize / kVmdBoneInterpolationSize，写侧**原样写出**、不重新编码。
     std::vector<std::uint8_t> raw_name_field;
@@ -118,7 +118,7 @@ struct VmdFile {
     int version = 2;            // 只支持 2（"Vocaloid Motion Data 0002"）
     std::string model_name;     // CP932，固定 20 字节
     // 票 25：20 字节模型名字段的原字节（空 = 由 model_name 重新编码就够）。真实产物里 NUL 之后可能有
-    // 残串（那份第三方烘焙见证 的 byte 46 = 0x05），它不属于模型名，只能原样带着。
+    // 残串（那份第三方烘焙见证 的模型名字段上就有这样一条；偏移与字节值按政策移除），它不属于模型名，只能原样带着。
     std::vector<std::uint8_t> raw_model_name_field;
     std::vector<VmdBoneKey> bone_keys;
     std::vector<VmdMorphKey> morph_keys;

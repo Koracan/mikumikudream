@@ -7,7 +7,7 @@
 //   - MMDBridge MikuMikuFormats/Pmx.h、Pmx.cpp（CC0）—— 字段顺序与分支条件
 //   - mmd_tools core/pmx/__init__.py —— 有分歧处用它裁决（IK 链接：先最小后最大）
 //   - 真实模型 （已移除的本机第三方见证现场）（（数量按政策移除））—— 按本文件的布局从字节 0 走到
-//     1276754/1276754 全通（见 src/io/README.md 的「PMX 布局实证」一节）
+//     末尾**全通**（consumed 的字节数按政策移除；见 src/io/README.md 的「PMX 布局实证」一节）
 //
 // 确定性：write_pmx 绝不写时间戳/随机数/未初始化字节；同一输入 → 逐位相同的输出。
 #pragma once
