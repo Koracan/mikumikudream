@@ -2,7 +2,7 @@
 #include "gui/edit_seam.h"
 
 #include "eval/vmd_draft.h"        // ★ 唯一一份「内部动作 -> 文件级 VMD」（票 32 从 collapse 搬出来的）
-#include "gui/timeline.h"          // scene_edit_digest（编辑数据只读摘要的唯一实现）
+#include "gui/timeline.h"          // TimelineSession（唯一的可变 Scene 出口 + 会话级 edit_digest()）
 #include "io/json_writer.h"
 #include "io/vmd_file.h"           // io::write_vmd_bytes（写字节的唯一实现）
 #include "operators/registry.h"
@@ -129,6 +129,44 @@ void bypass_direct_write(Scene &scene, const EditRequest &request) {
     track->keyframes.push_back(key);
 }
 
+// ★ 被禁止的那条路（只有 $MMDM_RESTORE_BYPASS=direct-write 会走到）★：恢复**绕过算子**直接改动作。
+// 它是"撤销也不许绕开唯一的写回缝"这条守卫的反证靶子：它写出来的东西**必须**被
+// apply_restore_request 末尾那条不变量抓住（"编辑数据变了、算子却没跑"）。
+void bypass_direct_restore(Scene &scene, const BoneKeyRestore &restore) {
+    if (scene.models.empty() || restore.model >= scene.models.size()) return;
+    Motion &motion = scene.models[restore.model].motion;
+    BoneTrack *track = nullptr;
+    for (BoneTrack &candidate : motion.bone_tracks) {
+        if (candidate.bone_name == restore.bone) {
+            track = &candidate;
+            break;
+        }
+    }
+    if (!restore.record_present) {
+        if (track == nullptr) return;
+        for (std::size_t i = 0; i < track->keyframes.size(); i++) {
+            if (track->keyframes[i].frame == restore.frame) {
+                track->keyframes.erase(track->keyframes.begin() + static_cast<std::ptrdiff_t>(i));
+                return;
+            }
+        }
+        return;
+    }
+    if (track == nullptr) {
+        BoneTrack fresh;
+        fresh.bone_name = restore.bone;
+        motion.bone_tracks.push_back(fresh);
+        track = &motion.bone_tracks.back();
+    }
+    for (BoneKeyframe &key : track->keyframes) {
+        if (key.frame == restore.frame) {
+            key = restore.record;
+            return;
+        }
+    }
+    track->keyframes.push_back(restore.record);
+}
+
 }  // namespace
 
 // ★ 票 36（i）：不可复现时那句**响亮**的点名 —— 代码、数字、句式都照 CLI 的
@@ -165,6 +203,23 @@ const char *edit_operator_name(EditKind kind) {
     return kind == EditKind::Set ? kEditOperatorSetName : kEditOperatorDeleteName;
 }
 
+bool restore_bypass_from_environment(std::string *warn_line) {
+    const char *text = std::getenv("MMDM_RESTORE_BYPASS");
+    const bool bypass = (text != nullptr && std::strcmp(text, "direct-write") == 0);
+    if (warn_line != nullptr) {
+        warn_line->clear();
+        if (bypass) {
+            *warn_line = "[WARN] edit seam: $MMDM_RESTORE_BYPASS=direct-write 已注入：**绕过算子**直接改动作"
+                         "（撤销的恢复路径被直接写掉了）。这是**测试注入**（反证：绕过算子直接改数据必须"
+                         "红 —— 与票 33 的 $MMDM_EDIT_BYPASS 同一条守卫），不是正常路径。";
+        } else if (text != nullptr && *text != '\0') {
+            *warn_line = std::string("[WARN] edit seam: $MMDM_RESTORE_BYPASS='") + text +
+                         "' 认不出来（只认 'direct-write'）；按**没注入**处理 —— 拼错的注入不许静默生效。";
+        }
+    }
+    return bypass;
+}
+
 bool edit_bypass_from_environment(std::string *warn_line) {
     const char *text = std::getenv("MMDM_EDIT_BYPASS");
     const bool bypass = (text != nullptr && std::strcmp(text, "direct-write") == 0);
@@ -182,9 +237,11 @@ bool edit_bypass_from_environment(std::string *warn_line) {
     return bypass;
 }
 
-EditOutcome apply_edit_request(Scene &scene, const EditRequest &request,
+EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &request,
                                const mmdm::BoneSelection *selection,
                                const CarrierVerdict *carrier) {
+    // 唯一的可变 Scene 出口（票 16 定）：本函数是它在 src/gui/** 里**唯一**的调用点。
+    Scene &scene = session.scene_for_write_back();
     EditOutcome outcome;
     outcome.attempted = true;
     outcome.carrier_checked = carrier != nullptr && carrier->checked;
@@ -200,7 +257,9 @@ EditOutcome apply_edit_request(Scene &scene, const EditRequest &request,
                                outcome.carrier_problem);
     }
     outcome.operator_name = edit_operator_name(request.kind);
-    outcome.before_sha256 = scene_edit_digest(scene);
+    // ★ 票 17 提交 1：会话级摘要（Scene + 图那一格）★ —— 只拿 Scene 会漏掉图，
+    // 而"图变了 ⇒ 也必须走算子"是 ADR-0011 补记要的同一条不变量（票 40）。
+    outcome.before_sha256 = session.edit_digest();
 
     std::string bypass_warning;
     const bool bypass = edit_bypass_from_environment(&bypass_warning);
@@ -229,7 +288,9 @@ EditOutcome apply_edit_request(Scene &scene, const EditRequest &request,
     ctx.scene = &scene;
     ctx.active_model = 0;                       // 单实例（票 15/16 的会话形状；多实例是票 20）
     ctx.frame = static_cast<FrameIndex>(request.frame);
-    ctx.journal = nullptr;                      // 记录一次编辑的钩子：策略属票 17（本票不实现撤销栈）
+    // ★ 票 17：记录一次编辑的钩子接上**会话的撤销栈** ★（策略住在会话里：gui/undo.h）。
+    // 事务边界由宿主的手势开合（gizmo_session.cpp 的 EditGesture）——缝只**报告事实**，不决定栈怎么长。
+    ctx.journal = &session.undo_stack();
     ctx.selection = selection;                  // 宿主的选择状态（只读视图；两个编辑算子不读它）
 
     outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
@@ -258,7 +319,7 @@ EditOutcome apply_edit_request(Scene &scene, const EditRequest &request,
         ran_operator = (status == InvokeStatus::Ok && result.ok);
     }
 
-    outcome.after_sha256 = scene_edit_digest(scene);
+    outcome.after_sha256 = session.edit_digest();
     outcome.wrote_edit = (outcome.before_sha256 != outcome.after_sha256);
     outcome.changed = outcome.wrote_edit;
 
@@ -291,6 +352,100 @@ EditOutcome apply_edit_request(Scene &scene, const EditRequest &request,
             outcome.problem = outcome.product_error;
             outcome.log += (outcome.log.empty() ? "" : "\n") +
                            log_line(LogLevel::Fail, outcome.product_error);
+        } else {
+            outcome.product_bytes = bytes.size();
+            outcome.product_sha256 = bytes_sha256(bytes);
+        }
+    }
+    return outcome;
+}
+
+
+// ---- ★ 票 17：恢复入口（ADR-0012）★ -----------------------------------------------------------
+//
+// 与 apply_edit_request **同一个形状**：同一个文件、同一条不变量、同样的 before/after 摘要与 product
+// 两格（产品字节的编码器也只有一份：eval/vmd_draft.h 的 Anchored 摆位）。区别在头文件里写着（journal
+// 一定是 nullptr；载荷走 ctx.restore）。
+EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore &restore,
+                                  const mmdm::BoneSelection *selection, const CarrierVerdict *carrier) {
+    Scene &scene = session.scene_for_write_back();
+    EditOutcome outcome;
+    outcome.attempted = true;
+    outcome.operator_name = kEditOperatorRestoreName;
+    outcome.carrier_checked = carrier != nullptr && carrier->checked;
+    outcome.carrier_not_reproducible = carrier != nullptr && carrier->not_reproducible();
+    if (carrier != nullptr && carrier->checked) {
+        outcome.carrier_problem = outcome.carrier_not_reproducible ? carrier_not_reproducible_text(*carrier)
+                                                                  : carrier_identical_text(*carrier);
+        outcome.log = log_line(outcome.carrier_not_reproducible ? LogLevel::Warn : LogLevel::Info,
+                               outcome.carrier_problem);
+    }
+    outcome.before_sha256 = session.edit_digest();   // 会话级（Scene + 图那一格）
+
+    std::string bypass_warning;
+    const bool bypass = restore_bypass_from_environment(&bypass_warning);
+    if (!bypass_warning.empty()) {
+        outcome.log += (outcome.log.empty() ? "" : "\n") + bypass_warning;
+    }
+
+    Params params;
+    params["bone"] = restore.bone;
+    params["frame"] = std::to_string(restore.frame);
+
+    InteractionContext ctx;
+    ctx.scene = &scene;
+    ctx.active_model = restore.model;
+    ctx.frame = restore.frame;
+    ctx.journal = nullptr;          // ★ 恢复不压栈 ★（栈动的是游标；见头文件）
+    ctx.selection = selection;
+    ctx.restore = &restore;
+
+    outcome.operator_found = (Registry::instance().find(outcome.operator_name) != nullptr);
+
+    bool ran_operator = false;
+    if (bypass) {
+        bypass_direct_restore(scene, restore);
+        outcome.status = "bypassed";
+        outcome.problem = "恢复**绕过了**算子（$MMDM_RESTORE_BYPASS=direct-write）：编辑数据被直接改掉了";
+        outcome.ok = false;
+    } else {
+        OperatorResult result;
+        std::string problem;
+        const InvokeStatus status = run_operator_invoke(outcome.operator_name, params, ctx, result, &problem);
+        outcome.status = status_text(status, result.ok);
+        outcome.problem = !problem.empty() ? problem : first_fail_text(result.log);
+        outcome.log = joined_log(result.log);
+        outcome.ok = (status == InvokeStatus::Ok && result.ok);
+        ran_operator = outcome.ok;
+    }
+
+    outcome.after_sha256 = session.edit_digest();
+    outcome.wrote_edit = (outcome.before_sha256 != outcome.after_sha256);
+    outcome.changed = outcome.wrote_edit;
+
+    // ★ 同一条不变量（票面第 4 条 / 票 33 / 票 40）★：编辑数据变了 ⇒ 变的来源只能是**算子成功跑过**。
+    // 恢复**不例外**：撤销也不许绕开唯一的写回缝直接改 Motion/Scene。
+    if (outcome.wrote_edit && !ran_operator) {
+        outcome.bypassed = true;
+        outcome.ok = false;
+        outcome.problem = "恢复之后**编辑数据变了**（" + outcome.before_sha256 + " -> " + outcome.after_sha256 +
+                          "），可是算子 '" + outcome.operator_name + "' 一次都没跑成（" +
+                          (outcome.operator_found ? "它在注册表里，但这一跑没走到它" : "注册表里没有它") +
+                          "）⇒ 有人绕过了唯一的写回缝，直接改了 Motion/Scene。撤销与编辑走的是**同一条**"
+                          "守卫（ADR-0007 / ADR-0012）。";
+        outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
+    }
+    if (outcome.bypassed) return outcome;
+
+    // 产品字节（只有真的改了才编：no-op 的"产物"没有新信息）——判据 1/3 比的就是它。
+    if (outcome.ok && outcome.wrote_edit) {
+        std::vector<std::uint8_t> bytes;
+        std::string encode_error;
+        if (!encode_product(scene, bytes, &encode_error)) {
+            outcome.ok = false;
+            outcome.product_error = "写回缝：把会话的动作编码成 VMD 字节失败（" + encode_error + "）";
+            outcome.problem = outcome.product_error;
+            outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.product_error);
         } else {
             outcome.product_bytes = bytes.size();
             outcome.product_sha256 = bytes_sha256(bytes);
