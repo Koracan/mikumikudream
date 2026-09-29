@@ -33,7 +33,7 @@
 ## Comments
 
 **实现完成，待审**（分支 `impl/site-guard-independence`，worktree `.dsh/wt/guard`，基线 `589ff15`）。
-只动 `tests/test_ground_truth_location.py`（+266 / −10）；**没碰** `tests/ground_truth.py`、`tools/dsh_root.py`、
+只动 `tests/test_ground_truth_location.py`（`git diff 589ff15 HEAD --numstat` = +268 / −10）；**没碰** `tests/ground_truth.py`、`tools/dsh_root.py`、
 `tests/test_02_dsh_root.py`、`src/**`、`tests/run_all.py`。
 
 ### 改了什么（两个独立判定 + 不一致即红）
@@ -199,6 +199,8 @@ $ <python> tests/run_all.py --pattern "test_02_dsh_root.py" --allow-stale-binary
 
 * 全量套件由 tech lead 跑（本支只窄跑了上面两条 pattern）；
 * 没有 merge/push；
+* 本支基线 = `589ff15`；实现期间 `master` 前进到 `77ba859`（票 52 已合）—— 我改的两个文件与票 52 改的文件
+  **不重叠**，但**合并要在 `77ba859`（或更新的 master）上做**，由 tech lead 决定；
 * `tests/ground_truth.py`、`tools/dsh_root.py`、`tests/test_02_dsh_root.py` **都没动**（不需要：主判定的唯一实现与
   `main_checkout()` 测试缝都是现成的）；
 * 一次性物（反证驱动脚本）写在 `%TEMP%` 下，**没有入库**，票面里给了可粘贴的跑法。
