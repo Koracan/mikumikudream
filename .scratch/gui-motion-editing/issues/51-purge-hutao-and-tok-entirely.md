@@ -28,3 +28,15 @@
 
 拥有：`tests/**`（依赖改向/删除，**逐条登记**）、`docs/**`（摘要清除）、`assets/**` 的 README（摘要清除）、`.scratch/**` 历史票面（**只许删摘要，不许改结论的语义**）、票面。
 不许碰：`src/**` 的**行为**（除非某处硬编码了 hutao/tok 路径 ⇒ 报我）、`docs/adr/**` 的**结论**（只许删数字与点名，见上"唯一例外"）、`assets/fixtures/**` 的生成物、别人的票面。**不要 merge/push。**
+
+## 与票 49 的关系（★ 谁取代谁，别搞混 ★）
+
+票 49 修了 `test_06_bake.py:590-591` 那条**不带候选**的 skip：理由改成 `tok_motion_missing_reason()`（6 条候选逐条标在不在 + 取回命令），
+并在 `tests/test_02_discipline_docs.py` 加了两条守卫（① 每条候选必须出现在理由里；② **AST 钉住"唯一那处 skipTest 用的就是这个理由函数"**）。
+
+★ 票 51 落地时，这条 tok 路径**整条**要按本票第 1、2 类处置（换标准动作或删用例）★ ⇒ 那时：
+* `test_06_bake.py` 里的 `TOK_MOTION_NAMES` / `TOK_MOTION_FETCH` / `tok_motion_candidates()` / `tok_motion_missing_reason()` 与那条 `skipTest` **一并处置**；
+* `test_02_discipline_docs.py` 那两条守卫**跟着改成对"新"标准动作/新理由函数的对账**，**不许**留着一条只认 tok 的守卫；
+* ★ 而且第二条守卫（AST 钉"唯一那处 skipTest"）**会主动红** —— 那是**有意为之**：它在提醒动它的人来改守卫，**不是回归** ★。
+
+理由：票 49 修的是**当下**违反 `AGENTS.md`② 的洞（该修 ✓）；票 51 的指令是**连依赖一起清**。两者不冲突，是**先后**。
