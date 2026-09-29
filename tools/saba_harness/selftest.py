@@ -3,12 +3,12 @@
 
     python selftest.py [--repo <mikumikudream root>] [--python <interpreter>]
 
-用真值现场 .dsh/ground/hutao/hutao.pmx + .dsh/ground/tok.vmd（0..518 = 250 骨 x 519 帧
+用真值现场 （已移除的本机第三方见证现场） + （已移除的本机第三方见证现场）（（帧域按政策移除） = （数量按政策移除） x （数量按政策移除）
 = 129750 样本）做三条：
 
   1. 同一份自比              -> over_tolerance == 0  且 rc == 0（正控：它不会永远在报错）；
   2. --shift 1（错位一帧）    -> 大量超差、rc != 0（反证：它真的会失败）；
-  3. 换成另一份动作（tok-baked-hutao.vmd）-> 大量超差、rc != 0（第二条反证）。
+  3. 换成另一份动作（那份第三方烘焙见证）-> 大量超差、rc != 0（第二条反证）。
 
 比较器的"另一份动作"这一条按 plan §12 的口径是**两份 saba dump 互比**
 （实测 125213/129750 与旧基线逐位相同），所以这里也这么比。

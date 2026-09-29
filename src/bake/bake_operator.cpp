@@ -116,7 +116,7 @@ long long leading_int(const std::string& text) {
     return any ? value : 0;
 }
 
-// 路径的最后一段去掉扩展名：/a/b/hutao.pmx -> hutao。只用于产物命名，不做任何规范化。
+// 路径的最后一段去掉扩展名：/a/b/那份第三方模型见证 -> 那份第三方模型见证。只用于产物命名，不做任何规范化。
 std::string file_stem(const std::string& path) {
     const std::size_t slash = path.find_last_of("/\\");
     std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
@@ -605,7 +605,7 @@ Operator make_bake_operator() {
                 // 宿主骨被物理驱动时，它的直接子骨**曾经**必须逐帧稠密：票 11 之前物理把结果写回
                 // **静置数据** Bone::origin，子骨的静止偏移（本骨原点 - 父骨原点）因此逐帧变，稀疏键表达不了。
                 // 票 11 之后物理走姿态通道、origin 只读，子骨自己的局部量不再随物理变化 —— 这条规则于是成了
-                // **保守的冗余**（本次收尾只改注释、不动行为）。实测（hutao + tok.vmd，0..30，物理 on/off 各烘一次）：
+                // **保守的冗余**（本次收尾只改注释、不动行为）。实测（那两份第三方见证，（帧域按政策移除），物理 on/off 各烘一次）：
                 // 104 根子骨里 90 根自己就是物理宿主骨（本来就算 physics_driver、稠密），剩下 14 根纯子骨
                 // 的局部量整段只变 8.9e-07（同一轮不同帧）/ 1.7e-06（on vs off），都是 float32 噪声 ——
                 // 也就是说这些骨写出去的每一个键都是同一个值。删掉这条规则是**行为变更**（键数会少一截），

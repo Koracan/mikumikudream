@@ -73,7 +73,7 @@ GUI **不拒绝保存**（`status=ok`、`wrote_edit=true`、产品字节照编�
 
 **实测数字**（`collect2/cam-authored.vmd`，与票 32 的实测表同一个常数）：
 `re-encoding the source motion WITHOUT any edit gives 379 bytes against the source file's 416,
-and the first difference is at byte 367`。可复现那一侧（`tok.vmd`）：`228034 == 228034 identical=true`。
+and the first difference is at byte （数字按政策移除）`。可复现那一侧（`那份第三方动作见证`）：`（数字按政策移除） == （数字按政策移除） identical=true`。
 
 **反证**（先红 -> 还原 + 重建 -> 绿）：A1 缝静默 ⇒ 用例红；A2 缝改成拒绝保存 ⇒ 用例红；
 A3 装载时不给结论 ⇒ 用例红。
@@ -116,8 +116,8 @@ build\mmdm_gui.exe --gizmo-dump build\tmp\write.json --model .dsh\tda\miku.pmx -
 # (ii) 活范围 < 装载记录（测试注入）：播放/擦洗按活范围停或判越界
 set MMDM_TIMELINE_SHRINK_LAST_FRAME=1
 build\mmdm_gui.exe --timeline-dump build\tmp\live.json --model .dsh\tda\miku.pmx -->
-    --motion .dsh\ground\tok.vmd --timeline-play 514-516
-build\mmdm_gui.exe --timeline-probe --model .dsh\tda\miku.pmx --motion .dsh\ground\tok.vmd -->
+    --motion （已移除的本机第三方见证现场） --timeline-play （数字按政策移除）
+build\mmdm_gui.exe --timeline-probe --model .dsh\tda\miku.pmx --motion （已移除的本机第三方见证现场） -->
     --timeline-scrub 514
 ```
 
@@ -143,7 +143,7 @@ test_18 = 22、test_28 = 19、test_33 = 22、test_34 = 22、**test_36 = 8（新�
 （基线 = 票 18 之后的 1010 + 8 = 1018；`test_15_timeline.py` 与 `test_33_write_back.py` 一字未改）。
 
 `tests/test_36_session_honesty.py` 单跑：`Ran 8 tests ... OK`（本机 skip 0 条：`miku.pmx`、
-`tok.vmd`、`collect2/cam-authored.vmd` 都在）。
+`那份第三方动作见证`、`collect2/cam-authored.vmd` 都在）。
 
 反证 6 条的原始输出（逐条：改 -> 构建 -> 跑一条 -> 还原 + 重建 -> 绿）：
 `build/logs/t36-counterproofs.txt`（A1/A2/A3/B1 是批量跑的；B2/B3 在批量驱动被杀之后用同一套流程

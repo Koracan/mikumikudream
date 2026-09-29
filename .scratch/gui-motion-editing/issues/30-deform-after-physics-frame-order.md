@@ -126,7 +126,7 @@ rc=1
 [INFO] rigid_body[2] '剛体なし' mode=physics-and-bone(2) shape=sphere bone=3 mass=1
 ```
 
-修法的影响面：把 12 台样机 + `hutao.pmx` + TDA `miku.pmx` 全查一遍 `deform_after_physics=yes` 的根数 ——
+修法的影响面：把 12 台样机 + `那份第三方模型见证` + TDA `miku.pmx` 全查一遍 `deform_after_physics=yes` 的根数 ——
 **只有 `deform-after-physics.pmx` 是 1**，其余**全部 0**（`for f in assets/fixtures/*.pmx ...; do mmdm inspect ... | grep -c ...`）。
 所以本修法的行为面只落在这一台样机上（§6 的全量绿也印证了）。
 

@@ -5,7 +5,7 @@
 ## 这条缺陷的形状
 
 真实 MMD 动作**按帧**写记录：同一帧上所有有键的骨挨着出现，于是同一个骨的键被别的骨的键隔开。
-实测 .dsh/ground/tok.vmd：2028 条骨记录 / 366 个骨名 / 拼成 **1894 段**；.dsh/ground/tok-baked-hutao.vmd：
+实测 （已移除的本机第三方见证现场）：（数量按政策移除）骨记录 / （数字按政策移除） 个骨名 / 拼成 **（数量按政策移除）**；（已移除的本机第三方见证现场）：
 123280 条 / 239 个骨名 / 123274 段。内部动作模型（core/scene.h 的 Motion）是「**按骨名分轨**」的，
 所以「载入后未加修改即写出」在内部表示里复原不出文件里的记录顺序 ⇒ 重编码必然与源文件不同 ⇒
 collapse 的基线检查（重编码 vs 源文件**原始字节**）正当地拒绝。票 23 修的是轨道**顺序**（同一条轨道的
@@ -19,7 +19,7 @@ collapse 的基线检查（重编码 vs 源文件**原始字节**）正当地拒
   B. mmdm collapse --model <pmx> --motion <vmd> --output <out>（**不带** --bindings）：没有接管时它就是
      「读进来 + 写出去」，而且自己拿源文件的**原始字节**做基线比对（collapse.baseline）。
      ★ 判据一个字都没放宽 ★：仍然是「重编码 vs 源文件原始字节」。
-  C. 真资产：.dsh/ground/tok.vmd（519 帧 / 228034 字节）与 .dsh/ground/tok-baked-hutao.vmd
+  C. 真资产：（已移除的本机第三方见证现场）（（数量按政策移除） / （体积数字按政策移除））与 （已移除的本机第三方见证现场）
      （13691929 字节，票 10 记的「byte 46 被拒」= 模型名字段里 NUL 之后的 0x05 残串）。
 
 ## 期望值从哪来（**不是**被测实现自己造的）
@@ -61,7 +61,7 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 WORK = os.path.join(ROOT, "build", "t25_interleaved")
 MODEL = os.path.join(FIXTURES, "pendulum-free.pmx")
 
-# ★ 票 51 ★ 这里原来有 TOK_REL / TOK_BAKED_REL / HUTAO_REL 与两份 sha256（票 25 冻结的第三方采集）：
+# ★ 票 51 ★ 这里原来有 WITNESS_REL / WITNESS_BAKED_REL / WITNESS_MODEL_REL 与两份摘要值（票 25 冻结的第三方采集 —— 数字按政策移除）：
 # 按用户 2026-09-29 的决定整条清掉 —— 见 RealAssetTest 那一段的登记。
 
 
@@ -250,7 +250,7 @@ class HandmadeInterleavedTest(unittest.TestCase):
         print("[INFO] collapse interleaved %d bytes sha256=%s cmp=identical" % (len(self.bytes), sha256_of(output)))
 
 
-# ★ 票 51：RealAssetTest **删除**。它判的是「一份**真实 MMD 写出的**模型动作（tok.vmd：2028 条骨
+# ★ 票 51：RealAssetTest **删除**。它判的是「一份**真实 MMD 写出的**模型动作（那份第三方动作见证：（数量按政策移除）骨
 # 记录 / 1894 段 / 146 条非规范块）整文件读→写逐字节相同，且 collapse 能过」（票 25 的头号验收），
 # 外加一份 13.7 MB 的 MMD 烘焙产物（模型名字段里有 NUL 之后的残串）的同一件事。
 #   ★ 今天谁判：**这一形状没有了** ★ ——

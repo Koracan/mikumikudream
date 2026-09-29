@@ -69,6 +69,6 @@
 **这是 C5 要拿真值判的问题** —— 票 30 没有跑真实 MMD、没有 oracle 数字，所以这一条**没有被裁决**，
 只是被写成契约并登记。它同时是票 30 §「没做成」第 1 条的同一件事。
 
-**影响面（票 30 实测）**：`deform_after_physics=yes` 的骨，在 12 台样机 + `hutao.pmx` + TDA `miku.pmx` +
+**影响面（票 30 实测）**：`deform_after_physics=yes` 的骨，在 12 台样机 + `那份第三方模型见证` + TDA `miku.pmx` +
 21 个 `.dsh/ground/{candidates,old-fixtures}/*.pmx` 里**全部为 0**，只有
 `assets/fixtures/deform-after-physics.pmx` 是 1 根。

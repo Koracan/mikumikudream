@@ -9,10 +9,10 @@
 模型自带 IK 旋转的骨若落在链节集**之外**，那份旋转就没有任何键承载 ⇒ 消费者重放纯 FK 时对不上。
 判据：**与影响集相交的模型自带 IK 的关节集 ⊆ 我们的链节集**。
 
-票 25 让真采集（`.dsh/ground/tok.vmd`）第一次能进塌陷之后，这条第一次露出来：
-腿链 `左足,左ひざ / end 左足首` + hutao：自检 `max_position_error=0.875286102` /
+票 25 让真采集（`（已移除的本机第三方见证现场）`）第一次能进塌陷之后，这条第一次露出来：
+腿链 `左足,左ひざ / end 左足首` + 那份第三方模型见证：自检 `max_position_error=（数字按政策移除）` /
 `max_rotation_error=0.57361865`，全部落在 `左足首` / `左つま先` / `左足首D` / `左足先EX`。
-臂链没有这条（hutao 没有手臂 IK）。
+臂链没有这条（那份第三方模型见证 没有手臂 IK）。
 
 **票 31 做的事**：把这条前提写成代码里**可判定**的条件，不满足就**点名拒绝**（哪个 IK 骨、转到哪些
 链外的骨、为什么、能怎么办），而不是把两个数字留给用户。判据本身**没有放宽**：折叠自检的阈值
@@ -23,8 +23,8 @@
   * 单腿样机：`assets/fixtures/single-leg-ik.pmx` 的骨层级/下标由 `inspect` 冻结
     （`hip=1, knee=2, ankle=3, toe=4, 左足ＩＫ=5`，与 test_08b / test_30 同一批常量）；
     模型自带 IK 的关节是 `knee`，target 是 `ankle`；
-  * 真资产：`.dsh/ground/tok.vmd`（519 帧 / 228034 字节，sha256 由票 25 冻结）+
-    `.dsh/ground/hutao/hutao.pmx`（250 骨），定位**只许**走 `tests/ground_truth.py`；
+  * 真资产：`（已移除的本机第三方见证现场）`（（数量按政策移除） / （数字按政策移除） 由票 25 冻结）+
+    `（已移除的本机第三方见证现场）`（（数量按政策移除）），定位**只许**走 `tests/ground_truth.py`；
   * 点名的话术要求（谁 / 转到谁 / 为什么 / 怎么办）来自票面第 1 条，不是从实现里反推的。
 
 ## ★ 会红的路径（反证）★
@@ -32,13 +32,13 @@
   1. **把条件判定去掉**（让它永远不产生 violation）⇒：
      `test_a_live_model_ik_whose_joint_is_outside_the_chain_is_refused_by_name`、
      `test_the_refusal_is_not_the_self_check_numbers`、
-     `test_the_narrow_leg_chain_is_refused_by_name_on_tok_and_hutao` 三条红
+     `test_the_narrow_leg_chain_is_refused_by_name_on_the_witness` 三条红
      （退回到今天的 `collapse.selfcheck_failed` + 0.875 / 0.574 两个数字）。
   2. **把「真的相交」那条豁免去掉**（整段关着的 IK 也拒）⇒
      `test_an_ik_that_the_source_never_switches_on_does_not_trigger_the_condition` 红
      （把一条本来能逐帧复现的产物弄红）。
   3. **把条件收紧成「所有模型自带 IK 的关节都要在链上」**（不看是否相交）⇒
-     臂链那条 `test_the_arm_chain_on_the_same_assets_still_succeeds` 必须红（hutao 的腿 IK 与臂链不相交）。
+     臂链那条 `test_the_arm_chain_on_the_same_assets_still_succeeds` 必须红（那份第三方模型见证 的腿 IK 与臂链不相交）。
 
 跑法：`<python> tests/run_all.py`（或 `cmd //c tools\\test.bat`，带 Qt 时 skip 基线 = 0 条）。
 """
@@ -69,7 +69,7 @@ IK_OFF_MOTION = os.path.join(FIXTURES, "ik-toggle-off-nocam.vmd")   # 模型自�
 HIP, KNEE, ANKLE, TOE, IK_BONE = 1, 2, 3, 4, 5
 HIP_NAME, KNEE_NAME, ANKLE_NAME, TOE_NAME, IK_NAME = "左足", "左ひざ", "左足首", "左つま先", "左足ＩＫ"
 
-# ★ 票 51 ★ 这里原来有 HUTAO_REL / TOK_REL / TOK_SHA 与四条链的常量（第三方模型 + 第三方动作）：
+# ★ 票 51 ★ 这里原来有 WITNESS_MODEL_REL / WITNESS_REL / WITNESS_SHA 与四条链的常量（第三方模型 + 第三方动作）：
 # 按用户 2026-09-29 的决定整条清掉 —— 见 RealAssetBoundaryTest 那一段的登记。
 
 
@@ -263,7 +263,7 @@ class FixtureBoundaryTest(unittest.TestCase):
 
 # ★ 票 51：RealAssetBoundaryTest **删除**。它判的是「**模型自带的 IK** 会把链外的骨转起来 ⇒ 纯 FK
 # 折叠必须**点名拒绝**（点名那根 IK 骨 + 被拖下水的骨集），而臂链照常通过、把被带动的骨并进链之后
-# 又能折叠」（源 = 第三方模型 + 第三方动作，票 25/31）。
+# 又能折叠」（源 = 被移除的那一份模型 + 动作，票 25/31）。
 #   ★ 今天谁判：**该性质由本文件的 FixtureBoundaryTest 保住（库内样机）** ★ —— 同一份文件里
 #   FixtureBoundaryTest 用 single-leg-ik.pmx + ik-toggle-* 判同样的三件事（拒绝/点名/并进链后通过）。
 #   ★ 丢掉的是「在**真实**模型自带的 IK 上那一组具体骨名与数字」 ★（登记见票 51 的表）。

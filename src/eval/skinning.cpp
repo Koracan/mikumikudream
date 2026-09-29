@@ -38,7 +38,7 @@ Vec3 blend_direction(const Mat4& a, const Mat4& b, float wa, const Vec3& v) {
 // —— 比按 BDEF2 处理（差 7.2e-02）**还糟**（票 14 的 Comment，真值对账）。
 // saba 把这一步放在**读入**；我们按 ADR-0008 让 src/io 只搬运（PMX 原值原样进场景模型，
 // 不做任何坐标/语义转换），所以在**求值期**现算：每个 SDEF 顶点每帧 3 次乘加，代价可忽略
-// （hutao.pmx 实测 18609 个顶点里 0 个 SDEF；sdef-skin 只有 1 个）。
+// （那份第三方模型见证 实测 （数字按政策移除） 个顶点里 0 个 SDEF；sdef-skin 只有 1 个）。
 void sdef_load_transform(const Vertex& vertex, Vec3& center, Vec3& cr0, Vec3& cr1) {
     const float w0 = vertex.bone_weights[0].weight;
     const float w1 = 1.0f - w0;

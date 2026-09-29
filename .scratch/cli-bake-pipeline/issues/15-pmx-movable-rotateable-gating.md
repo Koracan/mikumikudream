@@ -15,7 +15,7 @@
 * **`src/eval/**` 与 `src/physics/**` 没有一处读它们**（全仓 grep：只有上面这几处 +
   `bullet_physics_stepper.cpp:372-373` 里一句讲 mass 0 的注释，与这两个位无关）
   ⇒ **门控没有实现**：动画、付与/付与親、IK、物理写回都会照常移动/旋转这些骨。
-* 实测（`hutao.pmx`，250 骨，用我们自己的 `mmdm inspect --format json` 数的）：
+* 实测（`那份第三方模型见证`，（数量按政策移除），用我们自己的 `mmdm inspect --format json` 数的）：
   - `movable=false` **234** 根（其中 `rotateable=true` 232 根、`rotateable=false` 2 根）；
   - `movable=true` 16 根。
   ⇒ 真资产上这不是"少数角落"，而是**绝大多数骨**：忽略它就等于对 234/250 根骨不做门控。
@@ -39,13 +39,13 @@
 ## 验收思路（判决权在真实 MMD 数据）
 
 真数据在**仓库外**：`.dsh/ground/oracle/oracle.jsonl`（真实 MMD v9.32 x64 + MMDBridge 1.2.4；
-`hutao.pmx` sha256 `bdb8fffde42f7527a72f31d670aed8245092a9991a78530a9104599e2a6b104f`、
-`tok.vmd` sha256 `7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184`；
+`那份第三方模型见证` （摘要值按政策移除） `（摘要值按政策移除）`、
+`那份第三方动作见证` （摘要值按政策移除） `（摘要值按政策移除）`；
 0..120 @30fps，250 骨 × 121 帧；provenance 在 `.dsh/ground/oracle/provenance.json`）。
 **第三方模型资产只能放仓库外**（ADR-0005）。
 
 判定的关键点：**找一根 `movable=false` 的骨，它在真实 MMD 里被动作/物理/IK 真的动了**
-（hutao 有 234 根候选，不用碰运气）：
+（那份第三方模型见证 有 （数量按政策移除）候选，不用碰运气）：
 
 1. 用 `mmdm inspect` 列出 `movable=false` 的骨，并标出它们里哪些有 VMD 轨道、哪些被物理驱动、
    哪些是 IK 链上的 link（`inspect` 的文本模式逐骨打了 `ik=yes/no`、`append_parent` 等）。
@@ -71,10 +71,10 @@
   那一份**不属于本票**（本票是 `movable`/`rotateable` 门控），它落在**新开的票 C5**：
   `.scratch/cli-bake-pipeline/issues/C5-deform-after-physics-ordering.md`。
   两者都在"PMX 骨骼标志位"这一族里，很容易混，所以在这里指一下。
-* **本票仍然没有资产**（如实记账）：`movable=false` 有 234 根候选（`hutao.pmx`），
+* **本票仍然没有资产**（如实记账）：`movable=false` 有 （数量按政策移除）候选（`那份第三方模型见证`），
   所以本票**不需要新样机**就能判 —— 它要的只是"逐帧是否变化"这类可判定性质，
-  而 `hutao.pmx` 与 `tok.vmd` 的真值已经在手（`.dsh/ground/oracle/` 只有 4 份自造样机的；
-  hutao 的第三方真值按 ADR-0005 **只留在仓库外**）。若以后确实要一份自造样机来判它，
+  而 `那份第三方模型见证` 与 `那份第三方动作见证` 的真值已经在手（`.dsh/ground/oracle/` 只有 4 份自造样机的；
+  那份第三方模型见证 的第三方真值按 ADR-（数字按政策移除） **只留在仓库外**）。若以后确实要一份自造样机来判它，
   最小形状是：**一根 `movable=false` / `rotateable=false` 的骨**（父骨与它同时有 VMD 平移+旋转键）
   **+ 一根同样但两个位都为 true 的对照骨**，其余逐字段相同 —— 本轮**没有造**。
 * 本票**只记账**：不改 `src/eval/**` / `src/physics/**` 的任何行为。

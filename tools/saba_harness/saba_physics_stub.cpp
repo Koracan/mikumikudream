@@ -3,7 +3,7 @@
 // 为什么需要它（不是偷懒）：
 //   * oracle 比的是 **FK/IK 求值**。mmdm 侧不给 --profile 时用 NullPhysicsStepper（物理不推进，
 //     物理驱动的骨停在动画姿态）；saba 侧要对齐这个语义，就不能真的跑 Bullet 刚体/关节求解。
-//     真物理一跑，hutao 的头发/裙子骨就会离开动画姿态，两边的差就不是「求值实现之差」了（plan §17）。
+//     真物理一跑，那份第三方模型见证 的头发/裙子骨就会离开动画姿态，两边的差就不是「求值实现之差」了（plan §17）。
 //   * 因此本 TU 顶替 MMDPhysics.cpp 参与链接，而 MMDPhysics.cpp 本身由 CMake 的
 //     saba_mmdphysics_bullet_compile_check 目标**对着仓库 vendored 的 Bullet 2.76 单独编一遍**
 //     （plan §12 把这条当作对 vendoring 的独立交叉验证：0 error）。

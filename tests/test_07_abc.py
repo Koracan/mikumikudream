@@ -37,7 +37,7 @@ EXPECTED_SCHEMA_MODEL = "mmdm-abc-selftest-expected/2"
 
 # 真模型样本 = **完整人物模型**（.dsh/tda/miku.pmx）：定位走唯一实现 require_miku()，
 # **任何情形下缺都 ⇒ 红**（第三类资产，没有 skip 这条路）。★ 票 51：原来要的是第三方模型
-# hutao.pmx（.dsh/ground/...，ADR-0005 不进仓库）⇒ 依赖整条清掉。
+# 那份第三方模型见证（.dsh/ground/...，ADR-（数字按政策移除） 不进仓库）⇒ 依赖整条清掉。
 def require_real_model():
     """要那份完整人物模型：**缺 ⇒ RequiredAssetMissing（红）**，返回绝对路径。"""
     return gt.require_miku()
@@ -199,7 +199,7 @@ class RealModelRestPoseTest(unittest.TestCase):
     """
 
     def test_model_rest_pose_abc_and_expected_json(self):
-        # 现场整体不在 ⇒ SkipTest；现场在而 hutao.pmx 不在 ⇒ **红**（真模型绕向的 Blender A/B
+        # 现场整体不在 ⇒ SkipTest；现场在而 那份第三方模型见证 不在 ⇒ **红**（真模型绕向的 Blender A/B
         # 数字见 .scratch/cli-bake-pipeline/issues/07-abc-export.md 的 Comments）。
         sample = require_real_model()
         tmp = tempfile.mkdtemp(prefix="mmdm-abc-model-")

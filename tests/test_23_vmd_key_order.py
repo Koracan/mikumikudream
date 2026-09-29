@@ -31,8 +31,8 @@
      见 tests/test_25_interleaved_tracks.py），所以反证的形态换成「内部表示装不下」那一类。
   3. test_the_self_check_still_reports_what_it_cannot_reproduce：文件级自检**必须点名报出来**
      （长度 + 首差偏移），不许静默声称成功 —— 同一条判据的同一个反证形态。
-     票 23 用的是真实产物 tok.vmd；票 25 把它的 146 条非规范插值块 + 4 条非法 CP932 名字段改成
-     **原样交还**（tok.vmd 的 228034 个字节现在整文件读→写逐字节相同，见正向那条
+     票 23 用的是真实产物 那份第三方动作见证；票 25 把它的 （数量按政策移除）非规范插值块 + （数量按政策移除）非法 CP932 名字段改成
+     **原样交还**（那份第三方动作见证 的 （数字按政策移除） 个字节现在整文件读→写逐字节相同，见正向那条
      test_the_self_check_reports_a_real_product_it_now_reproduces），所以反证换成手写的样机。
 
 跑法：<python> tests/run_all.py（或 cmd //c tools\test.bat）
@@ -83,7 +83,7 @@ CAM_AUTHORED_2_SHA = "f060b2e3195af399212295158be020c6507275100e3a91eac175db9344
 CAM_AUTHORED_REL = ("cam-authored.vmd",)
 CAM_AUTHORED_2_REL = ("cam-authored-2.vmd",)
 # ★ 票 52/51：真 MMD 相机动作改读**库内**（assets/mmd-authored/）★ 票 48 已把这两份零改动入库 ⇒
-# 本模块不再从真值现场拿它们。★ 票 51：那条读第三方模型动作（tok.vmd）的整文件往返用例**删掉**了
+# 本模块不再从真值现场拿它们。★ 票 51：那条读第三方模型动作（那份第三方动作见证）的整文件往返用例**删掉**了
 # （第三方动作依 ADR-0005 不可入库），见它的登记。
 
 # 库内副本根（票 52）。判据没改：sha256 钉 + 整文件读→写逐字节 照旧。
@@ -426,7 +426,7 @@ class TheJudgementWasNotRelaxedTest(unittest.TestCase):
 
     # ★ 票 51：test_the_self_check_reports_a_real_product_it_now_reproduces **删除**。
     # 它判的是「一份**真实 MMD 写出的模型动作**整文件读→写逐字节相同 + 内部动作模型保住文件里的
-    # 扁平记录顺序」（票 25 的头号验收，源 = 第三方作者的 tok.vmd，228034 字节 / 2028 条骨记录 /
+    # 扁平记录顺序」（票 25 的头号验收，源 = 第三方作者的 那份第三方动作见证，（体积数字按政策移除） / （数量按政策移除）骨记录 /
     # 1894 段 / 146 条非规范块 / 4 条非法 CP932 名）。
     #   ★ 今天谁判：**责任分散了三处，但这一条形状没有了** ★ ——
     #     * 库内的两份真实 MMD 产物（cam-authored*.vmd）在本类里照旧被判**逐字节**（相机段）；

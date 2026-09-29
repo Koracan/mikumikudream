@@ -138,7 +138,7 @@ std::string name_of(std::size_t i) { return "key[" + std::to_string(i) + "]"; }
 //
 // ★ 会红的路径 ★：把 vmd_reader.cpp 的 order_by_file_index 换成「按帧号排序」⇒ ②③ 立刻红
 //   （样例：cam-authored.vmd 的相机键 0,15,7,26,30 会被排成 0,7,15,26,30；两条轨道同帧的样机会被交错）。
-//   票 25 的另一条会红路径：把「按 file_record 排」换回「按轨道拼」⇒ ③ 立刻红（交错的文件：tok.vmd）。
+//   票 25 的另一条会红路径：把「按 file_record 排」换回「按轨道拼」⇒ ③ 立刻红（交错的文件：那份第三方动作见证）。
 namespace {
 
 std::string trimmed_name(const std::string& name) {
@@ -164,7 +164,7 @@ std::string join_morph_keys(const std::vector<mmdm::io::VmdMorphKey>& keys) {
 
 // 票 25：把内部动作模型里的键按**文件里的扁平记录顺序**拼成一行字（每条键的 file_record 就是源文件
 // 骨/形态段里的记录下标）。为什么不能「按轨道拼起来」：真实 MMD 动作把不同骨名的记录**交错**写
-// （tok.vmd：2028 条骨记录 / 366 个骨名 / 1894 段），按轨道拼出来的是**分组**顺序、与文件不同 ——
+// （那份第三方动作见证：（数量按政策移除）骨记录 / （数字按政策移除） 个骨名 / （数量按政策移除）），按轨道拼出来的是**分组**顺序、与文件不同 ——
 // 而 collapse 的基线检查要的正是「按文件顺序摆回去」。全部记录都有下标时才按下标排；只要有一条没有
 // （快照读不出来、退回 nanoem 的顺序，vmd.file_order_unavailable 已经报过），就退回拼接顺序。
 std::string join_by_file_record(std::vector<std::pair<int, std::string>> records) {

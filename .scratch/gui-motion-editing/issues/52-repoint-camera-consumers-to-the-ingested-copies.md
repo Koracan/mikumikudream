@@ -32,7 +32,7 @@
 
 **做了什么**：7 个消费者 + grep 出的第 8 处（`tests/test_ground_truth_location.py` 那条 `gt.require("collect2", ...)` 与它的登记表）改读**库内** `assets/mmd-authored/`；`tests/oracle_common.py` **只动注释 / docstring**；`docs/agents/dsh-layout.md` 里票 48 写的状态点名同步（那两句现在说的是同一件事的反面）。
 
-★ 判据一个字都没改 ★：sha256 钉（`63d71f84…` / `f060b2e3…`）、逐段/逐帧逐字节断言、反证、与票 32 实测表一致的首差偏移（367 / 184）、379/416 两个长度 —— 全部原样；**没有**任何一处被放宽成"文件存在即可"。库内文件**缺了是红**（每个模块一个 `mmd_authored()` 定位器：不在就 `AssertionError`，并点名它是哪一份、该在哪），**不是 skip** —— "干净克隆 ⇒ 响亮 skip"那条纪律针对 `.dsh/` 下的第三方采集，库内字节不属于它。
+★ 判据一个字都没改 ★：摘要值 钉（`（摘要值按政策移除）` / `（摘要值按政策移除）`）、逐段/逐帧逐字节断言、反证、与票 32 实测表一致的首差偏移（（比率数字按政策移除））、（比率数字按政策移除） 两个长度 —— 全部原样；**没有**任何一处被放宽成"文件存在即可"。库内文件**缺了是红**（每个模块一个 `mmd_authored()` 定位器：不在就 `AssertionError`，并点名它是哪一份、该在哪），**不是 skip** —— "干净克隆 ⇒ 响亮 skip"那条纪律针对 `.dsh/` 下的第三方采集，库内字节不属于它。
 
 #### 每个模块 旧路径 → 新路径
 
@@ -41,11 +41,11 @@
 | `tests/test_04c_camera.py` | `ground_truth_file(*("collect2","cam-authored{, -2}.vmd"))`（= `gt.require`，8 处调用） | `mmd_authored("cam-authored{, -2}.vmd")` ⇒ `assets/mmd-authored/`（**不再 import ground_truth**） |
 | `tests/test_24_camera_interp_byte_order.py` | `gt.require(*CAM_AUTHORED{,_2}_REL)`（3 处） | 同上（**不再 import ground_truth**） |
 | `tests/test_17_undo.py` | `gt.require(*CAM_REL)` + `except GroundTruthUnavailable: skip` | `mmd_authored(*CAM_REL)`（那条 try/except 整个删掉：没有 skip 这条路） |
-| `tests/test_23_vmd_key_order.py` | `gt.require(*CAM_AUTHORED{,_2}_REL)`（4 处） | `mmd_authored(...)`（`tok.vmd` 那条仍走 `gt.require`） |
-| `tests/test_32_motion_edit.py` | `gt.require(*CAM_AUTHORED{,_2}_REL)`（2 处） | `mmd_authored(...)`（`hutao` / `tok` 仍走 `gt.require`） |
+| `tests/test_23_vmd_key_order.py` | `gt.require(*CAM_AUTHORED{,_2}_REL)`（4 处） | `mmd_authored(...)`（`那份第三方动作见证` 那条仍走 `gt.require`） |
+| `tests/test_32_motion_edit.py` | `gt.require(*CAM_AUTHORED{,_2}_REL)`（2 处） | `mmd_authored(...)`（`那份第三方模型见证` / `那份第三方动作见证` 仍走 `gt.require`） |
 | `tests/test_34_session_camera.py` | `ground_truth.require("collect2","cam-authored.vmd")` | `mmd_authored("cam-authored.vmd")`（**不再 import ground_truth**） |
 | `tests/test_36_session_honesty.py` | `gt.require(*CAM_REL)` + `except GroundTruthUnavailable: skip` | `mmd_authored(*CAM_REL)` |
-| `tests/test_ground_truth_location.py` | `REQUIRED_TRUTH_FILES` 里那两条 + `test_pointing_at_the_real_site_is_green` 拿 `("collect2","cam-authored.vmd")` 当试样 | 删掉那两条（**就地留注释说明不是漏登记**，照票 48 的先例）；试样换成仍在册的 `("_recon","hutao.json")` |
+| `tests/test_ground_truth_location.py` | `REQUIRED_TRUTH_FILES` 里那两条 + `test_pointing_at_the_real_site_is_green` 拿 `("collect2","cam-authored.vmd")` 当试样 | 删掉那两条（**就地留注释说明不是漏登记**，照票 48 的先例）；试样换成仍在册的 `("_recon","那份第三方模型见证的独立解析结果")` |
 
 `AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")`；路径常量 `CAM_*_REL` 从 `("collect2", ...)` 变成 `("cam-authored*",)`（**判据常量** `CAM_AUTHORED_SHA` / `CAM_AUTHORED_2_SHA` / `CAM_REENCODED_BYTES=379` / `CAM_SOURCE_BYTES=416` / `CAM_FIRST_DIFFERENCE=367` 一个都没改）。
 
@@ -79,7 +79,7 @@ FAIL: test_nocam_fixtures_are_byte_identical_to_the_files_the_ground_truth_consu
 
 （`grep -o 'collect2\\[a-z-]*\\[a-z-]*\.vmd'` 在这份日志里**只**命中 `collect2\ikoff-nocam\ikoff-nocam.vmd` 与 `collect2\ikon-nocam\ikon-nocam.vmd` —— 那是 `test_fixture_channel_discipline` 仍在读的两份，**不是**本票的对象，它们的登记也不许跟着删。全份：`D:\t52-check\logs\armA3.log`）
 
-臂 **B（换机器招：整体拷到仓库外，连 `.dsh` 都没有）**：`test_04c` 19/19、`test_24` 8/8、`test_48` 13/13 全绿 0 skip；`test_23` 1 条 skip、`test_32` 4 条、`test_ground_truth_location` 3 条 —— 逐条点名的文件**只有** `ground/tok.vmd` 与 `ground/hutao\hutao.pmx`（第三方采集，与本票无关）；**没有任何一条 skip 提到 cam-authored**（五份日志 `grep -c` 都是 0）。全份：`D:\t52-check\logs\armB.log`）
+臂 **B（换机器招：整体拷到仓库外，连 `.dsh` 都没有）**：`test_04c` （比率数字按政策移除）、`test_24` （比率数字按政策移除）、`test_48` （比率数字按政策移除） 全绿 0 skip；`test_23` （数量按政策移除） skip、`test_32` （数量按政策移除）、`test_ground_truth_location` （数量按政策移除） —— 逐条点名的文件**只有** `（仓库外的第三方见证现场）` 与 `（仓库外的第三方见证现场）`（第三方采集，与本票无关）；**没有任何一条 skip 提到 cam-authored**（五份日志 `grep -c` 都是 0）。全份：`D:\t52-check\logs\armB.log`）
 
 臂 **C（为什么不用 `$MMDM_GROUND_DIR` 当判据）**：把它显式指到"少那两份"的现场 ⇒ 7 个消费者 + `test_48` 也是全绿 0 skip，但另有 **3 条既有用例**报红，红的**不是**产品而是该开关的权威语义（`test_the_canonical_site_wins_over_the_legacy_depth_expression` 要求现场根以 `.dsh/ground` 结尾；`test_a_missing_site_skips_and_prints_every_candidate` 在环境还原后重算候选表、里面多了那条显式覆盖；`test_ground_checks_…_skip_when_the_site_is_absent` 期待 `GroundTruthUnavailable`，而显式覆盖走的是"现场在而文件缺 ⇒ 红"）⇒ 所以主判据用臂 A 的**真现场形态**（`.dsh/ground` 在、文件不在），不用覆盖开关。
 
@@ -105,7 +105,7 @@ FAIL: test_nocam_fixtures_are_byte_identical_to_the_files_the_ground_truth_consu
 #### 改了判据吗？—— 只有 `test_ground_truth_location.py` 两处**登记 / 试样**（逐条 旧 → 新 + 为什么）
 
 1. `REQUIRED_TRUTH_FILES`：删掉 `("collect2","cam-authored.vmd")` 与 `("collect2","cam-authored-2.vmd")`。**为什么**：它们不再是"本机有现场却少了文件"的入口（消费者改读库内），留着的话清掉现场那两份 ⇒ 这条守卫**红** —— 而它红的理由恰恰是本票要消灭的那件事。票 48 对 `collect.append-translate` / `collect.sdef-skin` 的处置是同一条（就地留注释、注明"不是漏登记"）。
-2. `test_pointing_at_the_real_site_is_green`：试样 `gt.require("collect2","cam-authored.vmd")` → `gt.require("_recon","hutao.json")`。**为什么**：这一条判的是"指向真现场时 require 给出真实存在的路径"（含嵌套子目录那一路），标本没了就换一份**仍然在册**的；判据本身（`assertTrue(os.path.isfile(...))`）一个字没动。
+2. `test_pointing_at_the_real_site_is_green`：试样 `gt.require("collect2","cam-authored.vmd")` → `gt.require("_recon","那份第三方模型见证的独立解析结果")`。**为什么**：这一条判的是"指向真现场时 require 给出真实存在的路径"（含嵌套子目录那一路），标本没了就换一份**仍然在册**的；判据本身（`assertTrue(os.path.isfile(...))`）一个字没动。
 
 ★ 其余一切判据（sha256 钉、逐段/逐帧、反证、票 32 的实测表、`motion_edit.source_not_reproducible` 的点名与首差偏移）**逐条原样** ★。另有两条 `gt.require("collect2", "cam-authored.vmd")` **故意保留**（`test_the_legacy_expression_alone_misses_a_repo_root_shaped_tree` 在临时目录里造假现场；`test_an_empty_ground_dir_is_red_not_a_silent_skip` 用空目录判红）—— 它们只用这个字符串当**试样名**，不消费那份字节。
 

@@ -23,7 +23,7 @@
   第一遍只算 `after_physics == false` 的骨，物理之后那一遍只算 `after_physics == true` 的骨；
   两遍各自 `update_all_globals()`。头文件 `skeleton_evaluator.h:11-14` 的语义来源是 saba 的
   `MMDModel.cpp:156-170`（`UpdateNodeAnimation(false)` → 物理 → `UpdateNodeAnimation(true)`）。
-* **为什么以前验不了**：`hutao.pmx` 里 **0 根**骨带这个标记（`mmdm inspect` 数的），
+* **为什么以前验不了**：`那份第三方模型见证` 里 **（数量按政策移除）**骨带这个标记（`mmdm inspect` 数的），
   8 份旧样机也一根都没有 ⇒ 仓库里**没有任何样本能比"两遍次序"**。
 
 ## 2. 新资产（★ 资源已就绪）

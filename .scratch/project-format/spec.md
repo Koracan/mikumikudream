@@ -31,7 +31,7 @@
     "timeline_fps": 30,
     "frame_range": [0, 518],
     "physics": { "enabled": true, "gravity": [0.0, -9.8, 0.0], "profile": "stable" },
-    "audio": { "path": "audio/tok.wav", "offset_frames": 0, "gain": 1.0 },
+    "audio": { "path": "audio/那份第三方动作见证.wav", "offset_frames": 0, "gain": 1.0 },
     "camera": { "motion": "camera.motion.json" },
     "active_object": "obj-1"
   },
@@ -46,13 +46,13 @@
 {
   "id": "obj-1",
   "type": "model",
-  "name": "Hutao",
-  "source": { "path": "../hutao/hutao.pmx", "sha256": "..." },
+  "name": "WitnessModel",
+  "source": { "path": "../那份第三方模型见证/那份第三方模型见证", "（摘要值按政策移除）": "..." },
   "transform": { "position": [0, 0, 0], "rotation": [0, 0, 0], "scale": 1.0 },
   "visible": true,
   "physics_enabled": true,
-  "motion": { "path": "motions/hutao.motion.json", "start_frame": 0 },
-  "control_rig": { "path": "rigs/hutao.rig.json" }
+  "motion": { "path": "motions/那份第三方模型见证.motion.json", "start_frame": 0 },
+  "control_rig": { "path": "rigs/那份第三方模型见证.rig.json" }
 }
 ```
 

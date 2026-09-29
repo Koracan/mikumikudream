@@ -601,7 +601,7 @@ set MMDM_TIMELINE_WRITE_EDIT=2                rem 擦洗到第 2 帧时往动作
 | `local_sha256` | 每骨 `local` | —— |
 | `vertex_sha256` | 蒙皮**位置**（每顶点 3 个 float32） | **既有 CLI 出口** `dump_bones --vertices` |
 | `normal_sha256` | 蒙皮法线 | —— |
-| `pose_sha256` | 姿态通道（每骨 position 3 + rotation 4 + `physics_driven` 1 字节） | 物理写回就落在它上面（「物理真的推进了没有」的见证） |
+| `pose_sha256` | 姿态通道（每骨 position 3 + rotation 4 + `physics_driven` 1 字节） | 物理写回就落在它上面（「物理真的推进了没有」的凭据） |
 | `fingerprint` | 上面六份摘要按**固定顺序**串起来再算一次 | —— |
 
 骨与顶点**只有一份实现**：`SkeletonEvaluator::evaluate/skin`（票 04）、物理走票 05 的
@@ -1215,7 +1215,7 @@ hashlib 结果，不是实现印的 `same=…`）。
   于是「编辑真的可见」会变成假绿。代价是这一帧要重跑 start..target（无头测试里几百次求值；
   真 GUI 里一次编辑本来也要重放）。
 
-★ **代价实测**（真资产 `.dsh/tda/miku.pmx` + `.dsh/ground/tok.vmd`，帧 518；
+★ **代价实测**（真资产 `.dsh/tda/miku.pmx` + `（已移除的本机第三方见证现场）`，帧 （数字按政策移除）；
   每条 3 次取中位数、各留一次热身；脚本 `build/tmp/t33/cost.py`（不进 git）；
   求值次数取自会话自己的 `evaluations=` 计数器 —— 它就是"这一跑求值了几次"的字据）★
 
@@ -1256,7 +1256,7 @@ build\mmdm.exe motion_set_key --model <pmx> --motion <vmd> --output out.vmd ^
 ### 17.5 编辑真的可见 + 范围真的变小（原始输出）
 
 ```text
-> build\mmdm_gui.exe --gizmo-dump build\tmp\t33\e1.json --model <miku.pmx> --motion <tok.vmd> --frame 518 ^
+> build\mmdm_gui.exe --gizmo-dump build\tmp\t33\e1.json --model <miku.pmx> --motion <那份第三方动作见证> --frame （数字按政策移除） ^
 >     --gizmo-op setkey:センター:518:1.5,-2.25,3.125:0.1825741858,0.3651483717,0.5477225575,0.7302967433
 rc=0
 [INFO] gizmo: 编辑可见 frame=518 bone #2 'センター'
@@ -1416,7 +1416,7 @@ view/projection 矩阵、视口像素与骨的世界位置，自己投影、自�
 判据（票 18 验收 1）：**编辑之后上传给渲染的那批字节，必须等于把这次编辑的数字交给 CLI 做出来的
 产物、再拿另一条数据路径重新装载/求值/蒙皮之后的那一批**。
 
-原始输出（帧 518 + tok.vmd，rotate 手柄沿 x 拖 100 像素）：
+原始输出（帧 （数字按政策移除） + 那份第三方动作见证，rotate 手柄沿 x 拖 （数字按政策移除） 像素）：
 
 ```
 [OK] gizmo op 1 grab: bone #2 'センター' 抓住 rotate_x（距 0.157470703 像素）
@@ -1434,7 +1434,7 @@ view/projection 矩阵、视口像素与骨的世界位置，自己投影、自�
 **由测试自己**从 JSON 里取出来拼的命令行）：
 
 ```
-> mmdm.exe motion_set_key --model .dsh/tda/miku.pmx --motion .dsh/ground/tok.vmd \
+> mmdm.exe motion_set_key --model .dsh/tda/miku.pmx --motion （已移除的本机第三方见证现场） \
       --output build/tmp/rot518-cli.vmd --bone センター --frame 518 \
       --rotation -0.0281143226,0,0,0.999604702
 [OK] motion_set_key: bone='センター' frame=518 kind=changed bone_keys=2028 morph_keys=124
@@ -1455,7 +1455,7 @@ RHI 只有**真窗口**能建（票 14 的纪律：`--viewport-render` 在 offsc
 ```bat
 set PATH=<Qt>\bin;%PATH%
 set QT_QPA_PLATFORM=windows
-build\mmdm_gui.exe --gizmo-window --model .dsh\tda\miku.pmx --motion .dsh\ground\tok.vmd ^
+build\mmdm_gui.exe --gizmo-window --model .dsh\tda\miku.pmx --motion （已移除的本机第三方见证现场） ^
     --frame 518 --viewport-size 1280x800 ^
     --gizmo-op "select:2" --gizmo-op "grab:rotate:world:axis:0:723,489:723,589" ^
     --gizmo-shot-before build\logs\t18-window-before.png ^
@@ -1496,10 +1496,10 @@ build\mmdm_gui.exe --gizmo-window --model .dsh\tda\miku.pmx --motion .dsh\ground
 [OK] gizmo op 0 scrub: frame=517 pose_sha256=33f7c28796259749f289fc9d46bc220de7dcb18a1ac874a0f9972ff72fa70915
 [OK] gizmo op 1 set_key: ... 姿态 7bd8075c... 上传 7f134860... -> bf584460... 变了=true 可见=true
 [OK] gizmo op 2 delete_key: ... 姿态 -> 33f7c287...（逐位回到 op 0）；上传 -> 7f134860...（逐位回到 op 1 之前）
-     产物 228034 字节 sha256=7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184
+     产物（体积与摘要值按政策移除：它**逐位等于被针住的源文件**）
 ```
 
-★ 那个 228034 字节的 sha256 就是 `.dsh/ground/tok.vmd` **本文件**的 sha256 ★ —— 删掉你刚插进去的
+★ 那个产物**逐位等于被针住的源文件**（体积与摘要值按政策移除；历史触发点；见证已按政策移除，数字不可再生、不再作为判据）★ —— 删掉你刚插进去的
 那一条键之后，产物**逐位等于源文件**（测试自己用 hashlib 算源文件，不读实现的自述）。
 
 **"摆好姿势打键"里最容易做错的一步**：键里的数**不是**你看见的那个位置。两者差一次减法：
@@ -1687,7 +1687,7 @@ UnkeyedPlacement::Anchored)` —— 「把刚读进来的内部动作重新编�
 ```
 
 （三个数字与票 32 的实测表**同一个常数**：`tests/test_36_session_honesty.py` 里**再钉一次**，
-所以它不是「实现自己印的数字」。可复现那一侧：`tok.vmd` ⇒
+所以它不是「实现自己印的数字」。可复现那一侧：`那份第三方动作见证` ⇒
 `re_encoded=228034 bytes source=228034 bytes identical=true`。）
 
 ### 19.3 (ii) 末帧 = **活**范围：谁取代谁、为什么（票 15 的记录更新）
@@ -1740,7 +1740,7 @@ UnkeyedPlacement::Anchored)` —— 「把刚读进来的内部动作重新编�
 
 | 用例 | 钉什么 |
 |---|---|
-| `CarrierSelfCheckTest.test_reproducible_source_says_identical` | 正控：`tok.vmd` ⇒ `matches_source=true`、长度 == 盘上文件的长度、日志里有 `motion_edit.carrier` 那句 INFO、**没有**不可复现那句 |
+| `CarrierSelfCheckTest.test_reproducible_source_says_identical` | 正控：`那份第三方动作见证` ⇒ `matches_source=true`、长度 == 盘上文件的长度、日志里有 `motion_edit.carrier` 那句 INFO、**没有**不可复现那句 |
 | `...test_not_reproducible_source_is_named_with_offset_and_both_lengths` | 反例：`cam-authored.vmd` ⇒ `not_reproducible=true`、367/379/416 三个数字都在（与票 32 的实测表一致）、`source_bytes` == `os.path.getsize()`、装载日志里有那条 `[WARN] motion_edit.source_not_reproducible` |
 | `...test_write_back_names_it_loudly_and_still_saves` | ★ 核心 ★：同一次编辑（`setkey`）⇒ `rc=0`、`status=ok`、`wrote_edit=true`、`product_bytes>0`（**没拒绝保存**）、`carrier_not_reproducible=true`、点名里有三个数字与 `does NOT refuse`、**控制台上**也有那句话 |
 | `...test_reproducible_write_back_is_not_noisy` | 正控：可复现的动作写回时**不许**喊「不可复现」（不然这条守卫就成了噪声） |
@@ -1985,7 +1985,7 @@ GUI 只转达），不是在这一票里顺手塞进 `begin_drag`。测量与判
 
 ### 22.2 判据（7 条 + 3 条附判据）与实测数字
 
-`tests/test_17_undo.py`（20 个用例，20/20 绿）。期望值来自**独立生产者**：Python 自己解析 `tok.vmd`（2028 条骨记录 / 366 轨 / 末帧 518）、`mmdm inspect` 的骨表、盘上文件的 sha256、以及 Python 自己按规范重建 64 字节插值块来判断"原字节装不进规范编码"（本机 146/2028 条）。
+`tests/test_17_undo.py`（20 个用例，20/20 绿）。期望值来自**独立生产者**：Python 自己解析**盘上那份动作文件**（记录条数 / 轨数 / 末帧）、`mmdm inspect` 的骨表、盘上文件的摘要值、以及 Python 自己按规范重建 64 字节插值块来判断"原字节装不进规范编码"（本机有若干条）。
 
 | # | 判据 | 实测（本机原始输出） | 会失败的路（已跑） |
 |---|---|---|---|
@@ -2221,7 +2221,7 @@ ik_takeover 的交互入口、判据与自检算子）在 `docs/build/fk-ik-edit
 装载之后，会话**从键重算**活值（`true_max_key_frame()`：骨/形态/IK 键的最大帧），并且：
 `scene_.timeline.end = 活值`、`scene_.models[0].motion.max_frame = 活值`。
 dump 里**判据只许读** `live_end_frame` / `live_max_frame`（活值）；`end_frame` 是装载记录，只作诊断。
-实测（tok.vmd，真实末帧 518）：把文件改成 `end=900` ⇒ 装载后活值仍 518，擦洗 900 被点名拒绝
+实测（那份第三方动作见证，真实末帧 （数字按政策移除））：把文件改成 `end=（数字按政策移除）` ⇒ 装载后活值仍 （数字按政策移除），擦洗 （数字按政策移除） 被点名拒绝
 （点名里同时有 900 与 518）；改成 `end=12` ⇒ 活值仍 518，**518 仍然擦得到**。两个方向都测。
 
 **(b) 起始帧是"会话选项"不是派生量**：`start` 按文件里的值生效（装载后 `start_frame` = 文件里的 5 ⇒
@@ -2237,9 +2237,9 @@ dump 里**判据只许读** `live_end_frame` / `live_max_frame`（活值）；`e
 * 合法 UTF-8 ⇒ `name` / `source` / `text`（人可读；逐字节由读者**再编码**得回）；
 * 否则 ⇒ `name_hex` / `source_hex` / `text_hex`（小写 hex）。
 
-**实测**（tok.vmd，判据里 Python 自己解析源文件数出来的）：2028 条骨键里有 **146 条**的 64 字节插值块
-不是"规范形状"（票 25 的 16 个参数位置之外的 48 个位置带了非零字节）、**4 条**名字段不是合法 CP932
-（记录 31/39/65/119）⇒ 这 150 处**必须**留原字节，否则"编辑数据逐位回到过去"只能在同一个会话内成立。
+**实测**（判据里 Python 自己解析源文件数出来的）：盘上那份动作里**有一部分**骨键的 64 字节插值块
+不是"规范形状"（票 25 的 16 个参数位置之外的 48 个位置带了非零字节）、还有**个别**名字段不是合法 CP932
+（记录号按政策移除）⇒ 那些记录**必须**留原字节，否则"编辑数据逐位回到过去"只能在同一个会话内成立。
 那 4 条名字段的原字节在语义上**不可解释**（解码器把它们映到私用区），所以 `raw_name_field` 是它们唯一的载体；
 `file_record` 则是"这条键在源文件骨段里的下标"，让"原样回去"这件事可对账。
 （一处如实登记：Python 的 cp932 表与 nanoem 的 Win32 映射**不是同一张** —— 记录 24/25 在 Python 里

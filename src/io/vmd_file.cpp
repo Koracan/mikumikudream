@@ -38,7 +38,7 @@ void put_signature(ByteSink& out, int version) {
 // 其余是滑动重复的副本，还有几个位置固定是 0（见 src/io/README.md「VMD 插值块」一节）。
 // 下面 4 行与
 //   - mmd_tools core/vmd/exporter.py::__getVMDBoneInterpolation（与 MMD 往返的社区事实标准）
-//   - 真实 MMD 产物 .dsh/ground/tok.vmd 的默认块（2028 个键逐字节比对）
+//   - 真实 MMD 产物 （已移除的本机第三方见证现场） 的默认块（（数字按政策移除） 个键逐字节比对）
 // 完全一致；默认曲线（各通道 20,20,107,107）能逐字节复现真实产物的块。
 void put_bone_interpolation(ByteSink& out, const VmdBezier curve[4]) {
     // 票 25：布局的**唯一**实现搬到公开的 canonical_bone_interpolation_block（读侧要用它判断
@@ -130,7 +130,7 @@ bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std:
     {
         const std::string model_code = utf8_to_ansi(motion.model_name);
         note_truncation(warnings, "model name", motion.model_name, kModelNameSize, model_code.size());
-        // 票 25：原字节优先 —— 真实产物里 NUL 之后的残串语义上不属于模型名（tok-baked-hutao.vmd 的
+        // 票 25：原字节优先 —— 真实产物里 NUL 之后的残串语义上不属于模型名（那份第三方烘焙见证 的
         // byte 46 = 0x05），重建不出来，只能原样写出。
         if (motion.raw_model_name_field.size() == kModelNameSize) {
             sink.bytes(motion.raw_model_name_field.data(), kModelNameSize);
@@ -251,7 +251,7 @@ bool write_vmd(const std::string& path, const VmdFile& motion, std::string* err,
 // 已知的不逐字节情形（都在下一条自检里如实报出来，不假装成功）。票 25 把清单**缩短**成两条 ——
 // 前两条（64 字节插值块的非规范字节、非法 CP932 的定长名字段）现在是**原样带着**的
 // （VmdBoneKey::raw_interpolation / raw_name_field、VmdFile::raw_model_name_field）：真实产物
-// tok.vmd 的 2028 条骨记录里有 146 条块非规范、4 条名字非法，不带它们就「整文件读→写 cmp」不了，
+// 那份第三方动作见证 的 （数量按政策移除）骨记录里有 （数量按政策移除）块非规范、（数量按政策移除）名字非法，不带它们就「整文件读→写 cmp」不了，
 // 而那是票 25 的头号验收。剩下的两条：
 //   * visible / enabled 字节不是 0/1（表示枠段：内部表示只有 bool，写出去只能是 0/1）；
 //   * VMD 0001（写侧只产 0002）。
@@ -265,8 +265,8 @@ std::string read_fixed_text(const std::uint8_t* data, std::size_t size) {
 }
 
 // 票 25：定长名字段的**原字节**要不要留着。判据 = 「解码成 UTF-8 再按规范编码，能不能回到原字节」：
-// 能回到（绝大多数文件）就不留（空 = 与旧行为逐字节相同），回不到（非法 CP932：tok.vmd 4 条）就留原字节。
-// 「内存代价」因此只落在真正需要的记录上：tok.vmd 2028 条骨键里 4 条（名字）+ 146 条（插值块）。
+// 能回到（绝大多数文件）就不留（空 = 与旧行为逐字节相同），回不到（非法 CP932：那份第三方动作见证 （数量按政策移除））就留原字节。
+// 「内存代价」因此只落在真正需要的记录上：那份第三方动作见证 （数量按政策移除）骨键里 （数量按政策移除）（名字）+ （数量按政策移除）（插值块）。
 void keep_raw_fixed_name(const std::uint8_t* field, std::size_t size, std::size_t limit,
                          const std::string& utf8_name, std::vector<std::uint8_t>& raw) {
     const std::vector<std::uint8_t> canonical = canonical_fixed_text_field(utf8_name, limit, size);
@@ -355,7 +355,7 @@ struct VmdCursor {
 };
 
 // 把一条骨键的 64 字节插值块按**真实布局**（通道 c 的 16c + {0,4,8,12}）解成 4 条曲线。
-// 与写侧 put_bone_interpolation 互为逆（两个方向互相独立、且与真实产物 tok.vmd 逐字节对齐）。
+// 与写侧 put_bone_interpolation 互为逆（两个方向互相独立、且与真实产物 那份第三方动作见证 逐字节对齐）。
 void read_bone_interpolation(const std::uint8_t* block, VmdBezier curve[4]) {
     for (int ch = 0; ch < 4; ++ch) {
         const std::uint8_t* values = block + static_cast<std::size_t>(ch) * 16;
@@ -424,7 +424,7 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
         if (!c.need(kBoneInterpolationSize, "a bone interpolation block")) break;
         const std::uint8_t* block = c.data + c.offset;
         read_bone_interpolation(block, key.curve);
-        // 票 25：块里那 48 个「非参数」位置上有非规范字节时（真实产物有：tok.vmd 146/2028）原块留着。
+        // 票 25：块里那 48 个「非参数」位置上有非规范字节时（真实产物有：那份第三方动作见证 （比率数字按政策移除））原块留着。
         const std::array<std::uint8_t, kBoneInterpolationSize> canonical = canonical_bone_interpolation_block(key.curve);
         if (std::memcmp(canonical.data(), block, canonical.size()) != 0) {
             key.raw_interpolation.assign(block, block + canonical.size());

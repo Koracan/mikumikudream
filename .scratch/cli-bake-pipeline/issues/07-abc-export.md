@@ -13,9 +13,9 @@
 - [x] 帧率与采样率来自场景的仿真设置，并与 manifest 记录一致
       （ABC 均匀 TimeSampling `1/30 s`；`timeline.fps: 30` 写进 manifest，Blender 侧就从它设 `scene.render.fps`）
 - [x] 用外部读取器（无头 Blender 导入）验证帧数与顶点位置在容差内一致
-      （合成体：5 采样 @30fps、最大误差 4.977e-09；真模型 `hutao.pmx` 静置姿态：单采样、最大误差 5.000e-08；
+      （合成体：5 采样 @30fps、最大误差 （数字按政策移除）；真模型 `那份第三方模型见证` 静置姿态：单采样、最大误差 （数字按政策移除）；
       多帧：`chain-hang` 11 采样 4.999e-10、`single-body-drop` 11 采样 4.999e-09、
-      `hutao.pmx` + 真动作 10 采样 5.000e-08；反例：同一份 ABC 放进 24fps 场景 → 1.598e+00 且 4 条断言 FAIL）
+      `那份第三方模型见证` + 真动作 10 采样 （数字按政策移除）；反例：同一份 ABC 放进 24fps 场景 → （数字按政策移除） 且 （数量按政策移除）断言 FAIL）
 
 ## Comments
 
@@ -91,13 +91,13 @@
 是我按同一个（错误）信念造的，两者一起错就抵消了。
 
 **t07a4（对）**：真资产的事实是**内部（PMX）的面顺序在 `(x,y,z)` 数值读法下右手定则朝外** ——
-直接读 `hutao.pmx` 原始字节（完全不经 nanoem）算「面顺序的右手定则法线 · 该面顶点法线均值」：
+直接读 `那份第三方模型见证` 原始字节（完全不经 nanoem）算「面顺序的右手定则法线 · 该面顶点法线均值」：
 **23739/23944 = 0.9914 同向**（翻过来 205/23944 = 0.0086）。
 而写 ABC 的 `(x, y, -z)` 是一个**镜像**（det = −1）：镜像把「右手定则朝外」翻成「右手定则朝内」，
 这**正好**就是 Alembic 的 `faceIndices` 约定（「从外面看顺时针」）。所以同一串索引**原样搬过去就对了**，
 再翻一次等于把模型写成里外颠倒 —— 第一版就是在这里把镜像数了两遍。
 
-Blender 侧（外部读取器）的 A/B，真模型 `hutao.pmx`（18609 顶点 / 23944 面、单采样静置姿态）：
+Blender 侧（外部读取器）的 A/B，真模型 `那份第三方模型见证`（（数量按政策移除） / （数量按政策移除）、单采样静置姿态）：
 
 | 写法 | Blender 侧「面几何法线 · 资产法线」同向 | 结论 |
 |---|---|---|
@@ -146,11 +146,11 @@ identical），t07a 的那些数字（4.977e-09、outward 24/24、+7.307170）�
 - 期望 JSON 升到 `mmdm-abc-selftest-expected/2`：多一份 **PMX 逐顶点法线**（换成 Blender 侧坐标
   `(x, z, y)`），让外部读取器拿它当绕向真值（不往 ABC 里写 `N`）。
 
-**实测（`hutao.pmx`，只读样本，不进仓库）**：18609 顶点 / 23944 三角面 / 单采样 @30fps / ABC 607397 B。
+**实测（`那份第三方模型见证`，只读样本，不进仓库）**：（数量按政策移除） / （数字按政策移除） 三角面 / 单采样 @30fps / ABC （数字按政策移除） B。
 
 | 项 | 实测 |
 |---|---|
-| Blender 导入 | 对象名 `hutao`，18609 顶点 / 23944 面 / 全三角形，fps 30 |
+| Blender 导入 | 对象名 `那份第三方模型见证`，（数量按政策移除） / （数量按政策移除） / 全三角形，fps 30 |
 | **逐顶点最大绝对误差** | **5.000e-08**（容差 1e-5） |
 | 帧范围 | 文件只有 1 个采样 → Blender 按静态物体处理（不建 MeshSequenceCache、场景范围保持默认 `[1,250]`），脚本因此不判帧范围、只在当前帧比对那一个采样 |
 | **绕向一致比例（原样透传）** | **23739/23944 = 0.9914**（退化面 0），全部检查通过、rc=0 |
@@ -165,7 +165,7 @@ identical），t07a 的那些数字（4.977e-09、outward 24/24、+7.307170）�
 是 Blender 端的静态化行为。）
 
 **CLI 缝用例** `RealModelRestPoseTest`：样本缺失时 **skip 并打印明确理由**
-（附「真数字在票面 Comments」的指引；`MMDM_HUTAO_PMX` 可强制指定）—— skip 不是证据。
+（附「真数字在票面 Comments」的指引；`MMDM_WITNESS_MODEL_PMX` 可强制指定）—— skip 不是证据。
 用例断言：schema/2、`source_model`、`frame_count == 1`、法线随行且是真资产数据
 （长度实测 `[0.988270, 1.0]`，判「都在 [0.9,1.1] 且 ≥99% 落在 1±1e-2」）、
 `abc_face_indices == face_indices`（原样透传）、Ogawa 头、规模 > 1000。
@@ -193,7 +193,7 @@ saba/src/Saba/Model/MMD/MMDNode.cpp:111    m_inverseInit = glm::inverse(m_global
 
 而 `SkeletonEvaluator::skin()` 把**绝对**世界矩阵直接交给 `eval/skinning.cpp` —— 少乘了一次 bind 逆。
 
-**量化（hutao.pmx 静置姿态，导出顶点 vs PMX 原始顶点，18609 顶点）**：
+**量化（那份第三方模型见证 静置姿态，导出顶点 vs PMX 原始顶点，（数量按政策移除））**：
 
 | | 精确相同 | ≤1e-5 | 最大偏差 | 平均偏差 |
 |---|---|---|---|---|
@@ -254,9 +254,9 @@ mmdm export_abc --model <pmx> --output <abc>
 | 1 | `abc_selftest` 合成体（t07a 回归） | selftest_mesh / 5 | `[0,4]` | 4.977e-09 | outward 24/24，体积 +7.307170 |
 | 2 | `chain-hang`（物理 0..10） | chain-hang / 11 | `[0,10]` | **4.999e-10** | 跳过（动画帧） |
 | 3 | `single-body-drop`（物理 0..10） | single-body-drop / 11 | `[0,10]` | **4.999e-09** | 跳过（动画帧） |
-| 4 | `hutao.pmx` 静置（单采样） | hutao / 1 | 静态（场景 `[1,250]`） | 5.000e-08 | **23739/23944 = 0.9914** |
-| 5 | `hutao.pmx` + `tok-baked-hutao.vmd` 0..9（物理） | hutao / 10 | `[0,9]` | **5.000e-08** | 跳过（动画帧） |
-| 6 | **反证**：同一份动画 ABC 放进 24fps 场景 | hutao / 10 | `[0,7]`（覆盖不到 10 个采样） | **1.598e+00** | 跳过（动画帧） |
+| （数字按政策移除） | `那份第三方模型见证` 静置（单采样） | 那份第三方模型见证 / 1 | 静态（场景 `[（数字按政策移除）]`） | （数字按政策移除） | **（比率数字按政策移除） = （数字按政策移除）** |
+| （数字按政策移除） | `那份第三方模型见证` + `那份第三方烘焙见证` （帧域按政策移除）（物理） | 那份第三方模型见证 / 10 | `[（数字按政策移除）]` | **（数字按政策移除）** | 跳过（动画帧） |
+| （数字按政策移除） | **反证**：同一份动画 ABC 放进 24fps 场景 | 那份第三方模型见证 / 10 | `[（数字按政策移除）]`（覆盖不到 （数量按政策移除）采样） | **（数字按政策移除）** | 跳过（动画帧） |
 
    第 6 行是「这个检查会失败」的证据：4 条断言 FAIL（`frame count`、`fps == expected`、逐帧误差、
    采样对齐 `[0,1,2,3,5,6,7,8]`），Blender 退出码 3 —— **ABC 里没有 fps 字段，manifest 是唯一来源**（§6.1 硬要求 4）。
@@ -268,12 +268,12 @@ mmdm export_abc --model <pmx> --output <abc>
 | 资产 | 帧 0 | 最坏帧 | 逐帧最大差 | ABC sha256（不给 / 给） |
 |---|---|---|---|---|
 | `chain-hang`（5 体链）0..10 | **0.000000** | 帧 3 = **0.381996** | 0, 0.0897, 0.2715, 0.382, 0.3053, 0.2432, 0.2028, 0.1779, 0.163, 0.154, 0.1486 | `61647058…` / `dbbea872…` |
-| `hutao.pmx` + 真动作 0..9 | **0.000000** | 帧 9 = **1.61749**（顶点 17218，头发区） | 0, 0.0891, 0.1634, 0.2513, 0.4077, 0.6014, 0.8142, 1.0783, 1.3708, 1.6175 | `6fb81aff…` / `7b30fa5e…` |
+| `那份第三方模型见证` + 真动作 （帧域按政策移除） | **（数字按政策移除）** | 帧 9 = **（数字按政策移除），头发区） | 0, （数字按政策移除）, （数字按政策移除）, （数字按政策移除）, （数字按政策移除）, （数字按政策移除）, （数字按政策移除）, （数字按政策移除）, （数字按政策移除）, （数字按政策移除） | `（摘要值按政策移除）…` / `（摘要值按政策移除）…` |
 
    帧 0 相同是**这一版集成的形态**（见「偏离」第 2 条），不是「物理没生效」：ABC 逐位不同、后面每帧都在拉大。
 
-3. **确定性**：`tools/check_determinism.py --workdir … --no-ignore-json-fields -- mmdm export_abc --model hutao.pmx
-   --motion tok-baked-hutao.vmd --start 0 --end 9 --profile stable --substeps 2 --output x.abc --manifest x.manifest.json
+3. **确定性**：`tools/check_determinism.py --workdir … --no-ignore-json-fields -- mmdm export_abc --model 那份第三方模型见证
+   --motion 那份第三方烘焙见证 --start 0 --end 9 --profile stable --substeps 2 --output x.abc --manifest x.manifest.json
    --expected-file x.json` → `[OK] deterministic: 3 file(s) identical (0 exempted field note(s))`，rc=0：
    `x.abc 7b30fa5eca277082…`、`x.json 10702ccd4fa133de…`、`x.manifest.json c220c613b4c2bfeb…`（两个独立目录、逐文件逐位）。
    （顺带：这里的 `x.abc` 与验收用例第 5 行那次**是同一串 sha256** —— 同一条命令在不同目录里也逐位相同。）
@@ -284,8 +284,8 @@ mmdm export_abc --model <pmx> --output <abc>
    → configure + 全量编译 + `Ran 212 tests in 35.4s` / `OK` / `[OK] tests`，退出码 0； 另在 `1ca3d9f` 上跑过一次 `Ran 211 tests` / OK。
 
 6. **锚点（本票最有价值的一条）**：静置姿态的导出顶点 == **资产（PMX）的原始顶点**，不经过我们自己的任何一环：
-   - `tests/test_07_export_abc.py::HutaoExportAbcTest::test_rest_pose_export_matches_the_raw_asset_vertices`
-     （hutao：exact 86.93%、≤1e-5 91.47%、max 0.0217592，残差全部是上面那 12 根 IK 骨）；
+   - `tests/test_07_export_abc.py::WitnessModelExportAbcTest::test_rest_pose_export_matches_the_raw_asset_vertices`
+     （那份第三方模型见证：exact 86.93%、≤1e-5 91.47%、max （数字按政策移除），残差全部是上面那 （数量按政策移除） IK 骨）；
    - `…::ExportAbcFixtureTest::test_rest_pose_vertices_are_exact_on_the_fixture`
      （样机 single-body-drop：BDEF1/BDEF2 顶点 **max |d| = 0.000e+00（逐位相同，16 个）**，BDEF4 恰好 1.1 倍 ——
      样机自己的权重问题，见第六节）；
@@ -306,7 +306,7 @@ mmdm export_abc --model <pmx> --output <abc>
    → 明确报错退出（`--profile no/such.json` → rc≠0 + `[FAIL] … does not exist`），而不是写一个假摘要。
 5. `--substeps` 在没有 `--profile` 时只被记录 + 一条 `[WARN]`（物理不推进，它没有效果）。
 6. 内存：写出器要一次性拿到全部采样（12 B/顶点）→ >3200 万顶点样本 `[WARN]`、>2.5 亿直接 `[FAIL]`（不给 OOM 的机会）。
-   真资产全片（hutao 519 帧 ≈ 116 MB 采样）没跑完整验收，只跑了 10 帧；上限是静态判据不是实测。
+   真资产全片（那份第三方模型见证 （数量按政策移除） ≈ （体积数字按政策移除） 采样）没跑完整验收，只跑了 （数量按政策移除）；上限是静态判据不是实测。
 7. 相机轨：VMD 的相机段照读（`[INFO] … camera keyframes N: not exported`）但不写进 ABC（plan §11：ABC 不带相机）。
 
 ### 五、未取得硬证据 / 已知缺口
@@ -381,8 +381,8 @@ sha256 就是上面那串、`single-body-drop` 的 purpose 写的是「地面刚
 |---|---|---|
 | `chain-hang`（11 采样，物理） | 4.999e-10 | **4.948e-10** |
 | `single-body-drop`（11 采样，物理） | 4.999e-09 | **4.975e-10** |
-| `hutao.pmx` 静置（1 采样） | 5.000e-08 / 绕向 0.9914 | 5.000e-08 / 绕向 **0.9914**（不变） |
-| `hutao.pmx` + 真动作 0..9（物理） | 5.000e-08 | 5.000e-08（不变） |
+| `那份第三方模型见证` 静置（1 采样） | （数字按政策移除） / 绕向 （数字按政策移除） | （数字按政策移除） / 绕向 **（数字按政策移除）**（不变） |
+| `那份第三方模型见证` + 真动作 （帧域按政策移除）（物理） | （数字按政策移除） | （数字按政策移除）（不变） |
 | 24fps 反证（必须 FAIL） | 1.598e+00 / 4 条断言 FAIL | 1.598e+00 / 4 条断言 FAIL（不变） |
 
 **全量测试**：`Ran 309 tests`，本票的 12 条全绿；树里另有 12 条红，全部落在**别人的票**上
@@ -391,7 +391,7 @@ sha256 就是上面那串、`single-body-drop` 的 purpose 写的是「地面刚
 
 **从版本库 checkout 出来的树**：`git worktree add --detach .dsh/t07b-verify 80a9cb5` → configure + 全量编译 →
 `tests/test_07_export_abc.py` **12/12 OK**，四个锚点数字与作者树逐位相同（BDEF4 `1.5e-08` / `8e-08`、
-chain-hang 帧 0 `0.0815737`、worst `0.293744`、hutao `0.0217592`）。
+chain-hang 帧 0 `（数字按政策移除）`、worst `（数字按政策移除）`、那份第三方模型见证 `（数字按政策移除）`）。
 （这一轮**没有**在 checkout 树上跑 `tools/test.bat` 的全量：树里还带着别人那 12 条红，跑出来是噪音，不是本票的证据。）
 
 

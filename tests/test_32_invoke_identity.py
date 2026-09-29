@@ -8,7 +8,7 @@ build/motion_edit_invoke_identity_test.exe（源文件 tests/test_32_invoke_iden
 目标声明在 src/operators/CMakeLists.txt —— 与 tests/test_12_motion_sampler_key_order.cpp 同一个形状）。
 
 二进制**缺了就算失败，不 skip**（照 tests/test_12_key_order.py:24-30）：否则这条缝会被悄悄忽略。
-本文件跑两遍：一份样机（单腿 IK）与一份真实采集（tok.vmd / 2028 条骨记录 / 1894 段）。
+本文件跑两遍：一份样机（单腿 IK）与一份真实采集（那份第三方动作见证 / （数量按政策移除）骨记录 / （数量按政策移除））。
 
 跑法：<python> tests/run_all.py（或 cmd //c tools\\test.bat）
 """

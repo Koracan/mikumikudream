@@ -14,10 +14,10 @@
 | 现场**整体**找不到（干净克隆） | **跳过**，理由里带**找过的所有候选路径** |
 <<<<<<< HEAD
 | 主判定说「没现场」，而副判定在任一**钉住的位置**上确实存在（票 53） | **红**（"现场在 X，但定位器看不见它" = **判据自己坏了**，既不是 skip 也不是"环境坏了"） |
-| `env="MMDM_HUTAO"` 这类显式**文件**覆盖设了却不存在 | **红** |
+| `env="MMDM_WITNESS_MODEL"` 这类显式**文件**覆盖设了却不存在 | **红** |
 =======
 | `env="MMDM_EXPLICIT_FILE_OVERRIDE"` 这类显式**文件**覆盖设了却不存在 | **红** |
->>>>>>> impl/purge-hutao-tok
+>>>>>>> impl/purge-那份第三方模型见证-那份第三方动作见证
 
 ## 2. 元级反证：把真值目录改名/挪走 ⇒ 相关用例必须红
 
@@ -84,7 +84,7 @@ import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**�
 # 这份登记表是「本机有现场却少了文件」的唯一入口，漏登记就等于那条用例退回"自己 skip"。
 REQUIRED_TRUTH_FILES = (
     # ★ 票 51 删掉的五条（**不是漏登记**）★
-    #   ("tok.vmd") / ("tok-baked-hutao.vmd") / ("hutao","hutao.pmx") / ("_recon","hutao.json") /
+    #   ("那份第三方动作见证") / ("那份第三方烘焙见证") / ("那份第三方模型见证","那份第三方模型见证") / ("_recon","那份第三方模型见证的独立解析结果") /
     #   ("oracle","oracle.jsonl")：那五份都是**第三方**派生的真值/资产（ADR-0005 不可入库）。
     #   按用户 2026-09-29 的决定，它们的**消费者一条也不剩**（读到它们的用例改了/删了）⇒
     #   它们不再是「本机有现场却少了文件」的入口。**不许**因为"现场还在"加回来。
@@ -329,7 +329,7 @@ class SkipVersusRedTest(unittest.TestCase):
             self.skipTest("真值现场整体不在本机。" + resolved.describe())
         with env(gt.GROUND_DIR_ENV, resolved.root):
             # 嵌套子目录那一路：票 52 换过一次试样（cam-authored.vmd 入库了），票 51 又换了一次
-            # （_recon/hutao.json 是第三方派生数据，按政策移除）⇒ 用**仍然登记在册**的嵌套文件，
+            # （_recon/那份第三方模型见证的独立解析结果 是第三方派生数据，按政策移除）⇒ 用**仍然登记在册**的嵌套文件，
             # 判据不变（指向真现场时 require 必须给出一条真实存在的路径）。
             self.assertTrue(os.path.isfile(gt.require("collect2", "ikon-nocam", "ikon-nocam.vmd")))
             self.assertTrue(os.path.isfile(gt.require("collect2", "ikoff-nocam", "ikoff-nocam.vmd")))
@@ -482,7 +482,7 @@ class TheTwoJudgementsMustAgreeTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             site = os.path.join(tmp, ".dsh", "ground")
             os.makedirs(site)
-            with open(os.path.join(site, "tok.vmd"), "wb") as handle:
+            with open(os.path.join(site, "sample.vmd"), "wb") as handle:
                 handle.write(b"placeholder for the pinned-position cross-check")
             with env(gt.GROUND_DIR_ENV, None), env(dsh_root.MAIN_ROOT_ENV, None), \
                     mock.patch.object(gt, "site", _resolver_that_sees_nothing):

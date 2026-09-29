@@ -91,7 +91,7 @@ bool validate(const AbcMeshSpec& spec, const std::vector<AbcMeshSample>& samples
 
 std::vector<int> abc_face_indices_from_internal(const AbcMeshSpec& spec) {
     // **原样透传**（不做任何逐面反转）。理由见 abc_file.h 的「面绕向」一节：
-    // 内部（MMD/PMX）的顶点顺序在 (x,y,z) 数值读法下右手定则朝外（hutao.pmx 原始字节实测 23739/23944
+    // 内部（MMD/PMX）的顶点顺序在 (x,y,z) 数值读法下右手定则朝外（那份第三方模型见证 原始字节实测 （比率数字按政策移除）
     // 与该面顶点法线同向）；写 ABC 时坐标要做 (x, y, -z)，那是个**镜像**，镜像把「朝外」翻成「朝内」，
     // 而 Alembic 的 faceIndices 约定正是「从外面看顺时针」（右手定则朝内）—— 同一串索引搬过去就已经对上。
     // t07a 曾在这里翻一次（对镜像重复计数），被真模型 A/B 抓出来：翻 => Blender 侧与资产法线同向只剩

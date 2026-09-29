@@ -8,22 +8,22 @@
 **Blocked by:** None
 
 **发现于**：票 25。**以前不可达**（真资产在 collapse 的基线那一步就被拒），票 25 让真采集
-（`tok.vmd`）能整段进塌陷之后，这一条第一次露出来。
+（`那份第三方动作见证`）能整段进塌陷之后，这一条第一次露出来。
 
 ## 现象（原始证据）
 
-用**腿链**（`--chain 左足,左ひざ --end 左足首`）在 hutao（250 骨）+ `.dsh/ground/tok.vmd` 上跑 collapse：
+用**腿链**（`--chain 左足,左ひざ --end 左足首`）在 那份第三方模型见证（（数量按政策移除））+ `（已移除的本机第三方见证现场）` 上跑 collapse：
 
 ```
 collapse 的**自检**拒绝：max_position_error = 0.875 MMD 单位 / rotation 0.574 rad
 全部落在：左足首 / 左つま先 / 左足首D / 左足先EX
 ```
 
-臂链（`左腕,左ひじ / end 左手首`）没有这条 —— **hutao 没有手臂 IK**。
+臂链（`左腕,左ひじ / end 左手首`）没有这条 —— **那份第三方模型见证 没有手臂 IK**。
 
 ## 机理（票 25 给出的解释，判据本身没放宽）
 
-hutao 自带的 `左つま先ＩＫ` 会旋转**我们这条链之外**的骨；而整段折叠只写我们链上的**链节骨**，
+那份第三方模型见证 自带的 `左つま先ＩＫ` 会旋转**我们这条链之外**的骨；而整段折叠只写我们链上的**链节骨**，
 于是消费者重放纯 FK 产物时**复现不出源姿态**。
 
 ⇒ **折叠正确性的前提是**：「与影响集相交的**模型自带 IK** 的关节集 ⊆ 我们的链节集」。
@@ -41,7 +41,7 @@ hutao 自带的 `左つま先ＩＫ` 会旋转**我们这条链之外**的骨；
 - [x] **不许**把判据放宽（折叠的自检阈值、collapse 的基线检查都不许动）。
 - [x] **反证**：把 (a) 的条件判定去掉 ⇒ 那条用例必须红；把 (b)（若做了）的范围改回窄的 ⇒ 也必须红。
       先红 → 还原 → 绿，三次原始输出。⚠️ 源码级反证记得 `touch` 再重建。
-- [x] 真资产那条腿链路径要能从命令行走到（像票 25 那样给命令与 rc）；`tok.vmd` / hutao 走 `tests/ground_truth.py` 定位。
+- [x] 真资产那条腿链路径要能从命令行走到（像票 25 那样给命令与 rc）；`那份第三方动作见证` / 那份第三方模型见证 走 `tests/ground_truth.py` 定位。
 - [x] 不许弄红：全量（带 Qt）`Ran ≥816 + 你新增` / `OK` / `[SKIP-CENSUS] 0 条`；
       `test_25_interleaved_tracks.py`、`test_08b_*`、`test_10_whole_motion_fold.py`、`test_23_vmd_key_order.py` 全绿。
 
@@ -88,14 +88,14 @@ hutao 自带的 `左つま先ＩＫ` 会旋转**我们这条链之外**的骨；
 
 ### 点名的拒绝长什么样（真资产，原始输出）
 
-命令（`tok.vmd` / hutao 都按票 01 的契约经 `tests/ground_truth.py` 定位；这里给的是它解析出的路径）：
+命令（`那份第三方动作见证` / 那份第三方模型见证 都按票 01 的契约经 `tests/ground_truth.py` 定位；这里给的是它解析出的路径）：
 
 ```
-build/mmdm.exe fk_to_ik  --model .dsh/ground/hutao/hutao.pmx --motion .dsh/ground/tok.vmd \
+build/mmdm.exe fk_to_ik  --model （已移除的本机第三方见证现场） --motion （已移除的本机第三方见证现场） \
     --chain 左足,左ひざ --end 左足首 --bindings narrow.ikgraph        # rc=0
-build/mmdm.exe ik_takeover --model .dsh/ground/hutao/hutao.pmx --motion .dsh/ground/tok.vmd \
+build/mmdm.exe ik_takeover --model （已移除的本机第三方见证现场） --motion （已移除的本机第三方见证现场） \
     --bindings narrow.ikgraph --frames all                            # rc=0
-build/mmdm.exe collapse --model .dsh/ground/hutao/hutao.pmx --motion .dsh/ground/tok.vmd \
+build/mmdm.exe collapse --model （已移除的本机第三方见证现场） --motion （已移除的本机第三方见证现场） \
     --output narrow.vmd --bindings narrow.ikgraph                     # rc=1（本票之后）
 ```
 
@@ -122,16 +122,16 @@ writes keys only for the chain links
 ```
 
 判「被拖下水的骨」= 链外关节的**骨架子树**（唯一实现 `ik_constraint_affected_bones`）**+ 付与闭包**
-（付与子不在骨架子树上，但没有开关、消费者也会跟着漂：hutao 的 `左足首D` `append_parent=左足首(98)`、
+（付与子不在骨架子树上，但没有开关、消费者也会跟着漂：那份第三方模型见证 的 `左足首D` `append_parent=左足首(98)`、
 它的子树 `左足先EX`）。所以点到的四个名字与票 25 实测的漂移面**逐字相同**：
 `左足首` / `左つま先` / `左足首D` / `左足先EX`。
 
 ### 「别把好的也一起拒了」（同一份资产上的对照）
 
-| 跑法（同 `hutao.pmx` + `tok.vmd`，各 `--frames all`） | rc | 产物 | 自检 max pos / max rot |
+| 跑法（同 `那份第三方模型见证` + `那份第三方动作见证`，各 `--frames all`） | rc | 产物 | 自检 max pos / max rot |
 |---|---|---|---|
 | 腿链 `左足,左ひざ / end 左足首`（前提不满足） | **1** | 无（`.partial` 也删了） | —— 变成点名的话 |
-| **臂链** `左腕,左ひじ / end 左手首`（hutao 没有手臂 IK） | 0 | 331375 字节 | 4.82171754e-06 / 9.35337255e-07 |
+| **臂链** `左腕,左ひじ / end 左手首`（那份第三方模型见证 没有手臂 IK） | （数字按政策移除） | （体积数字按政策移除） | （数字按政策移除）.（数字按政策移除） |
 | **并进链** `左足,左ひざ,左足首 / end 左つま先`（「能怎么办」第 1 条） | 0 | 392920 字节 | 5.88367584e-06 / 1.32108687e-06 |
 
 臂链那一格与票 25 在**改动前**量到的数字**逐位相同**（331375 字节 / 4.82e-06 / 9.35e-07）⇒ 这条判定对
@@ -153,7 +153,7 @@ writes keys only for the chain links
 * **红**：`tests/test_31_fold_boundary.py` 3 条红（`Ran 9 tests ... FAILED (failures=3)`）：
   `test_a_live_model_ik_whose_joint_is_outside_the_chain_is_refused_by_name`、
   `test_the_refusal_is_not_the_self_check_numbers`、
-  `test_the_narrow_leg_chain_is_refused_by_name_on_tok_and_hutao`。
+  `test_the_narrow_leg_chain_is_refused_by_name_on_the_witness`。
   输出**退回今天的状态**：`[FAIL] collapse.selfcheck_failed: ... up to 0.875286102 MMD units / 0.57361865 rad`
   （样机上 0.824522734 / 2.61112213），只在**数字**上。
 * **还原**（改回 + `touch` + 重建）：`Ran 9 tests / OK`。
@@ -180,7 +180,7 @@ writes keys only for the chain links
 
 如果选 (b)（把链外关节自动并进折叠范围、对它们做同样的接管处理），代价与要重新论证的东西：
 
-* **体积（真资产实测，不是估算）**：多一个稠密链节 = 519 帧 × 111 字节 ≈ **57.6 KB**；hutao 腿链那一格
+* **体积（真资产实测，不是估算）**：多一个稠密链节 = （数量按政策移除） × （体积数字按政策移除） ≈ **（体积数字按政策移除）**；那份第三方模型见证 腿链那一格
   实测是 3 链节 392920 字节 vs 2 链节 331375 字节 = **+61545 字节**（其中 51 字节是帧 0 那条 IK-off
   记录段；`1485 × 111 + 51 = 164886` 逐字节对上）。相对源文件 +27%。全身多条链会线性叠加。
 * **纯 FK 等价怎么重新证**：机制上仍然成立（写的还是每根骨的**总局部旋转**，重放时模型自带 IK 被关），
@@ -198,7 +198,7 @@ writes keys only for the chain links
 2. **「模型 IK 开着但整段零旋转」这种巧合**：静态前提会拒（关节在链外、IK 全程开着，但目标恰好一直在
    末端上 ⇒ `ik_rotate` 恒为单位 ⇒ 其实不漂）。豁免只做到「整段开着/关着」这一层；逐帧判定
    `ik_rotate` 是否为单位要等解算之后（那是「先判定再解算」的反面），本票没做。真资产上不可达
-   （tok.vmd 下确有旋转）。
+   （那份第三方动作见证 下确有旋转）。
 3. **付与闭包只跟了 `append`（付与）**；物理驱动的骨（`deform_after_physics`）不在内 —— 本算子
    本来就不步进物理（求值器第一条警告就是 `eval.physics_not_advanced`），链上物理是票 06/30 的账。
 4. 没在 Blender + mmd_tools 上重跑「并进链」那份产物（票 10 的外部真值链在本票边界之外；
@@ -214,7 +214,7 @@ tech lead 裁决要点（按重要性）：
 
 1. **(b) 会破掉那个唯一定义。** collapse 的契约是「折叠**你点名的链** + 它的影响集」；(b) 会让它**写入用户
    没点名的骨** —— 那是**契约**变化，不是实现细节。这正是本仓库一贯拒绝的那类「顺手多做一点」。
-2. **代价是实测的、真实线性的**：hutao 腿链 3 链节 **392920 B** vs 2 链节 **331375 B** =
+2. **代价是实测的、真实线性的**：那份第三方模型见证 腿链 3 链节 **（数字按政策移除） B** vs 2 链节 **（数字按政策移除） B** =
    **+61545 字节（+27%）**，全身多条链线性叠加。为一个「用户把链起窄了」的场景，让所有产物体积涨 27%，不划算。
 3. **(a) 是可操作的，而且已被证明可操作**：拒绝的话点名了要并进哪些骨；「并进链」那条路实测
    **rc=0 / 392920 B / 自检 5.88367584e-06 / 1.32108687e-06** ⇒ **用户没有被卡住**，他被指了一条已验证的路。
@@ -225,7 +225,7 @@ tech lead 裁决要点（按重要性）：
 +61545 = 1485 x 111 + 51
   1485 x 111 = 164835   新增骨键（output bone_keys 3513 - source 2028 = 1485，每键 111 字节）
              + 51      帧 0 那条 IK-off 记录段（2 根 IK 骨）
-  392920（产物） - 228034（源 tok.vmd）= 164886 = 164835 + 51   ⇒ 逐字节对上
+  （数字按政策移除）（产物） - （数字按政策移除）（源 那份第三方动作见证）= （数字按政策移除） = （数字按政策移除） + 51   ⇒ 逐字节对上
 ```
 
 ### 设计意图（别让它只活在代码里）

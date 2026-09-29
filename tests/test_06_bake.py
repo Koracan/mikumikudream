@@ -48,7 +48,7 @@ DEFAULT_BLOCK = bytes(
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-# ★ 票 51 ★ 这里原来有 `require_hutao()`（要第三方模型）与
+# ★ 票 51 ★ 这里原来有 `require_witness_model()`（要第三方模型）与
 # `候选表` / `理由函数`（那条**手写**的 skip 理由：原因 + 找过的全部候选 + 取回命令；
 # 找过的全部候选 + 取回命令，票 49 加的），以及用它们的 `test_real_asset_end_to_end`。
 # 那两样都是**第三方**资产（ADR-0005 不可入库）⇒ 按用户 2026-09-29 的决定整条清掉：

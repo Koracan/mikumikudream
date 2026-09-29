@@ -34,7 +34,7 @@ bool check_header(const std::vector<std::uint8_t>& bytes, std::string& error) {
 }
 
 // VMD 的定长名字字段是 CP932。**必须自己严格复检**：nanoem 用的 MultiByteToWideChar 不带
-// MB_ERR_INVALID_CHARS，非法字节会被悄悄映射成合法字符（实测 hutao 样本：0x81 0x20 变成 '・'、
+// MB_ERR_INVALID_CHARS，非法字节会被悄悄映射成合法字符（实测 那份第三方模型见证 样本：0x81 0x20 变成 '・'、
 // 0xFF 0xFF 变成私用区 U+F8F3、0x80 变成 U+0080），解码之后完全看不出是坏字节。
 bool is_valid_cp932(const std::uint8_t* data, std::size_t length) {
     if (length == 0) {
@@ -58,7 +58,7 @@ std::int32_t read_le_int32(const std::uint8_t* data) {
 // 走一遍骨键段与形态键段（都是定长记录）：① 声明的键数必须真的放得下（「键数与字节数不符」在这里兜住）；
 // ② 数一下有多少名字字段不是合法 CP932。
 //
-// 为什么非法名字不直接判整个文件失败：真实资产里就有（tok.vmd 的 2028 个骨键里有 4 个名字字段是坏的），
+// 为什么非法名字不直接判整个文件失败：真实资产里就有（那份第三方动作见证 的 （数字按政策移除） 个骨键里有 4 个名字字段是坏的），
 // 而 MMD 自己照样读它。所以策略是——**个别坏记录 → 警告；整段名字全坏 → 文件级失败**（那才是文件坏了）。
 bool check_fixed_names(const std::vector<std::uint8_t>& bytes, std::size_t* invalid_bone_names,
                        std::size_t* invalid_morph_names, std::string& error) {
@@ -327,7 +327,7 @@ std::vector<std::uint32_t> file_frame_sequence(const std::vector<Key>& keys, boo
 
 // ---- 票 25：扁平记录顺序 + 语义字段装不下的原字节 ----
 //
-// 内部动作模型是「按骨名分轨」的，而真实 MMD 动作把**不同骨名的记录交错**写（tok.vmd：2028 条记录 /
+// 内部动作模型是「按骨名分轨」的，而真实 MMD 动作把**不同骨名的记录交错**写（那份第三方动作见证：（数量按政策移除）记录 /
 // 366 个骨名 / 1894 段）。所以每条键都要带上它在源文件段里的**记录下标**（file_record），写侧才能把
 // 记录摆回文件顺序（collapse 的 VmdDraft::to_vmd_file 就按它排）。
 //
@@ -352,7 +352,7 @@ std::vector<std::uint8_t> file_name_field(const std::vector<std::uint8_t>& raw, 
 // 名字段要不要留原字节：判据是「**内部**名字（来自 nanoem 的解码）重建出来的 15 个字节」能不能回到源文件
 // 那 15 个字节。为什么不能只看快照留没留：快照的名字来自**我们自己的**解码（整段 15 字节，含 NUL 之后的
 // 残串），而内部名字来自 nanoem 的解码（到 NUL 为止）—— 两套解码对同一段字节可以给出不同的 UTF-8，
-// 于是「文件级能逐字节」不等于「内部表示能逐字节」（tok-baked-hutao.vmd 的模型名残串就是这一形状：
+// 于是「文件级能逐字节」不等于「内部表示能逐字节」（那份第三方烘焙见证 的模型名残串就是这一形状：
 // 文件级早就绿了，内部那条路在 byte 46 上还差一个字节）。
 void keep_raw_name_field(const std::vector<std::uint8_t>& raw, const std::string& decoded, const std::string& name,
                          std::vector<std::uint8_t>& out) {
@@ -467,7 +467,7 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
     result.target_model_name = to_utf8(factory.get(), nanoemMotionGetTargetModelName(nanoem_motion.get()));
     // 票 25：头里 20 字节模型名字段的原字节。判据与骨名同一条：**内部**模型名（nanoem 解出来的，
     // NUL 之后的残串不在里面）重建不出源文件那 20 个字节时，才把源字节留着
-    // （tok-baked-hutao.vmd 的 byte 46 = 0x05 就是这条残串，内部那条路原先正是在 byte 46 被拒）。
+    // （那份第三方烘焙见证 的 byte 46 = 0x05 就是这条残串，内部那条路原先正是在 byte 46 被拒）。
     if (snapshot_ok) {
         const std::vector<std::uint8_t> field =
             file_name_field(file_snapshot.raw_model_name_field, file_snapshot.model_name, kRawModelNameFieldSize);

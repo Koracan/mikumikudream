@@ -233,7 +233,7 @@ void convert_bones(nanoem_unicode_string_factory_t* factory, nanoem_model_t* mod
             bone.append.ratio = nanoemModelBoneGetInherentCoefficient(source);
         }
         // 接続先（PMX 的「接続先」：要么指向一根骨，要么给一个相对偏移）。
-        // 注意：文件里可以有「标志位说接続先是骨、但索引是 -1」的组合（hutao 里有 24 根，
+        // 注意：文件里可以有「标志位说接続先是骨、但索引是 -1」的组合（那份第三方模型见证 里有 （数量按政策移除），
         // 例如 toothD/左足首）：那时语义就是「没有接続先骨」，所以 has_connection_bone 只在索引有效时为真。
         const bool has_destination_bone = nanoemModelBoneHasDestinationBone(source) != 0;
         if (has_destination_bone) {

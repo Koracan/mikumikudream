@@ -18,10 +18,10 @@
   个别坏记录（真实文件里就有）→ [WARN] + 保留轨道，因为 MMD 自己也读这种文件，拒绝它就等于读不了真实资产。
 
 ★ 票 51 ★：本文件原来有三块依赖**第三方**派生的采集现场（第三方模型 + 第三方动作 + 它的烘焙产物）的用例
-（`BakedHutaoMotionTest`、`TokMotionTest` 与「稠密烘焙产物逐键对账」）—— 那是第三方资产（ADR-0005
+（`BakedWitnessModelMotionTest`、`WitnessMotionTest` 与「稠密烘焙产物逐键对账」）—— 那是第三方资产（ADR-0005
 不可入库）。它们判的性质（逐帧稠密读取、IK 开关轨归属、4 组贝塞尔曲线原样保留、物理标志位警告、
 名字命中/不命中）今天**部分**由 lamb 这条读侧用例（`test_real_mmd_asset_matches_the_true_layout`）
-与 `tests/test_50_lamb_witness.py` 顶上；**"第三方作者的稀疏动作 + 它只命中某模型的 108/366 骨"那组
+与 `tests/test_50_lamb_witness.py` 顶上；**"第三方作者的稀疏动作 + 它只命中某模型的一部分骨"那组
 具体事实没有了**（登记见票 51 的登记表）。
 """
 import json

@@ -14,7 +14,7 @@
 
 用法：
   blender.exe --background --python tools/blender_dump_bones.py -- \
-      --pmx D:\...\hutao.pmx [--vmd D:\...\baked.vmd] --out D:\...\out.jsonl \
+      --pmx D:\...\那份第三方模型见证 [--vmd D:\...\baked.vmd] --out D:\...\out.jsonl \
       --start 0 --end 100 [--scale 0.08] [--step 1] [--flip-y 1]
 
   --rest N     等价于不给 --vmd（静置姿态），用来算「形变矩阵」S = W(f) * W(rest)^-1。

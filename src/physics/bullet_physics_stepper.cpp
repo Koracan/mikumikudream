@@ -195,7 +195,7 @@ struct BulletPhysicsStepper::Impl {
 
     // 析构顺序是**必须显式管**的：btDiscreteDynamicsWorld 的析构会用它的碰撞对象与约束列表，
     // 如果先析构 bodies/constraints 再析构 world，就是「世界握着已经释放的指针」（实测：
-    // hutao.pmx 的 159 刚体 + 143 关节下，偶发 0xC0000005 —— 典型的 use-after-free）。
+    // 那份第三方模型见证 的 （数量按政策移除） + （数量按政策移除）下，偶发**访问违规**（access violation）—— 典型的 use-after-free）。
     // 成员默认按声明逆序析构，所以这里显式按引用关系倒着拆：世界 → 约束 → 刚体 → 运动状态 → 形状 → 求解器/宽相/分发器。
     // 重建世界（帧回退时）走同一个函数，警告集合（warned）保留：同一批警告不重复。
     void reset_world() {
@@ -337,7 +337,7 @@ void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene& scene) {
                 // 姿态通道是**模型空间**的（core/scene.h）：乘上实例变换才是共享物理世界的姿态。
                 // ★ 单位实例变换必须**逐位**走回旧路径：旧代码是 setRotation(通道里的四元数)，
                 //   而「乘单位变换再 getRotation()」会把四元数从矩阵里重新提取、再按 length2 归一化一次，
-                //   两者差最后几位 —— 那会让「单位变换」也改数字（实测：hutao 烘焙产物的第 76 行起不同）。
+                //   两者差最后几位 —— 那会让「单位变换」也改数字（实测：那份第三方模型见证 烘焙产物的第 （数量按政策移除）起不同）。
                 if (instance_transform_is_identity(scene.models[model].transform)) {
                     const BonePoseSample& sample = channel.bones[bone];
                     pose.setOrigin(to_bt(sample.position));
@@ -416,7 +416,7 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
             return;
         }
         if (rb.size.x == 0.0f || rb.size.y == 0.0f || rb.size.z == 0.0f) {
-            // 真实资产里存在「零厚度」的方块刚体（hutao.pmx 有 7 根 sway 骨是这样）。saba 原样交给
+            // 真实资产里存在「零厚度」的方块刚体（那份第三方模型见证 有 （数量按政策移除） sway 骨是这样）。saba 原样交给
             // btBoxShape（退化盒子）；我们也原样建（不悄悄填 epsilon、也不丢掉这个刚体），但要说明后果：
             // 该轴上的转动惯量为 0 → 绕它转不了，碰撞是退化凸体，接触可能不稳。
             warn_once("degenerate-box:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index),
@@ -994,7 +994,7 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
         // ★ 逐位纪律：这份模型空间姿态必须与旧代码（没有实例变换时直接写 pose）**逐位相同**。
         //   旧代码写的是 [bone_world.origin | setRotation(bone_world.getRotation())]，所以这里也走
         //   setOrigin + setRotation(getRotation())：setRotation **会按 length2 再归一化一次**，
-        //   直接拿矩阵里的四元数会差最后几位（实测：hutao 的烘焙 VMD 从第 76 行起不同）。
+        //   直接拿矩阵里的四元数会差最后几位（实测：那份第三方模型见证 的烘焙 VMD 从第 （数量按政策移除）起不同）。
         PoseChannel& channel = scene.models[binding->model].pose;
         const bool posed = channel.aligned(impl_->bone_pose[binding->model].size());
         const btTransform in_model = impl_->instance_inverse_of(binding->model) * bone_world;

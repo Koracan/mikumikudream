@@ -3,7 +3,7 @@
 //
 // 配方要点（只读参考：D:\Koracan\source\cpp\mikumikudream\.dsh\spike\smoke.cpp）：
 //   * MMD 重力 = (0, -9.8*10, 0)
-//   * 每个刚体 additionalDamping = true、restitution = 0、friction = 0（hutao.pmx 的取值）
+//   * 每个刚体 additionalDamping = true、restitution = 0、friction = 0（那份第三方模型见证 的取值）
 //   * 固定步长，逐子步调 stepSimulation(dt, 1, dt)，绝不用 Bullet 自己的累加器
 //   * 阻尼越界值由 btRigidBody::setDamping 夹到 [0,1]（2.76 就有这个行为）
 //

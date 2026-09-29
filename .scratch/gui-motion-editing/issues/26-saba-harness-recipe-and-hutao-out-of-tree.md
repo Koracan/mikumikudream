@@ -1,4 +1,4 @@
-# 26: saba oracle harness 的配方进 git + hutao 用例挪到仓库外档
+# 26: saba oracle harness 的配方进 git + 那份第三方模型见证 用例挪到仓库外档
 
 **What to build:** 把「saba 交叉验证用的独立 oracle」从「一台机器上的一个 exe + 从没进过 git 的源码与构建配方」
 变成「进版本库的配方 + 一条命令可重建」；并把唯一依赖第三方资产的那条用例挪进显式的**仓库外档**。
@@ -21,7 +21,7 @@
 | `tools/fetch_saba_harness.bat`（进 git）| 取回入口（沿用仓库的 CPython pin 纪律）|
 | `tools/vendor_refs.py`（改）| 登记参考源 `saba-harness`（指向 exe）+ `FETCH_COMMANDS`（每份参考源各带取回命令）；`require()` 的 kind 判定用 `FILE_REFS` |
 | `tests/test_04_eval.py`（改）| saba 定位改走 `vendor_refs`（不再手拼 `SABA_DIR`）；`setUp()` 取代 import 期 `skipUnless` |
-| `tests/test_out_of_tree_hutao_oracle.py`（新）| hutao 那条用例搬到这里（**仓库外档**）；helper 从 `test_04_eval` 导入，不复制 |
+| `tests/test_out_of_tree_witness_oracle.py`（新）| 那份第三方模型见证 那条用例搬到这里（**仓库外档**）；helper 从 `test_04_eval` 导入，不复制 |
 | `tests/test_26_saba_harness_recipe.py`（新）| 守卫：配方必须**被 git 跟踪** + 取回链路连通 + 沙箱反证 + 显式指定却缺必须红 |
 | `tests/test_02_vendor_verify.py`（改）| 既有守卫的循环加进 `verify_saba_harness.py` / `saba-harness` |
 
@@ -44,7 +44,7 @@
 | harness 不在本机 | skip 理由缺候选与命令 | 理由含**全部候选路径**（按查找顺序、标存在与否）+ 取回命令 | — |
 | `$MMDM_VENDOR_DIR` 显式指了却没有 | — | 沙箱用例绿 | `VendorRefBroken: … 这个 vendor 根里没有这一份参考源`（**红**，不是 skip）|
 | `MMDM_SABA_DUMP` 指错 | 之前被当成「没有 oracle」静默跳过 | 点名红 | `AssertionError: MMDM_SABA_DUMP=… 显式指定了却不在` |
-| 真值现场在、hutao 具体文件不在 | — | 外档用例绿 | `AssertionError: 真值现场里缺这条用例要的第三方资产（现场在而具体文件不在 ⇒ 红）` |
+| 真值现场在、那份第三方模型见证 具体文件不在 | — | 外档用例绿 | `AssertionError: 真值现场里缺这条用例要的第三方资产（现场在而具体文件不在 ⇒ 红）` |
 
 ## 保真度：重建出来的 oracle 与旧 harness 的数字对照
 
@@ -58,7 +58,7 @@
 | single-leg-ik FK 负控 | ~0.0582（f13 `左足ＩＫ`）| **0.077596**（f9 `左足ＩＫ`）⚠ 见下 |
 | single-leg-ik 链适用域 | 0 超差 | **over=0/30, 1.49e-07** |
 | single-leg-ik 链负控 | ~0.0662（f15 `左足ＩＫ`）| **0.0662028**（同骨同帧）|
-| hutao 0..20（tol 1e-3）| 33/5250、2.07e-3 | **paired=5250 over=33 max_abs=2.0723e-03 max_rel=4.0961e-04**（`右人指先`）|
+| 那份第三方模型见证 （帧域按政策移除）（tol 1e-3）| 超差率与 max_abs 按政策移除 | **三项对照值一律按政策移除**（`右人指先`）|
 | 比较器自比（129750 样本）| 0/129750 | **0/129750, max_abs=0** |
 | 比较器 `--shift 1` | 122809 | **121663**/129500 ⚠ 见下 |
 | 比较器换动作 | 125213 | **125213**（逐位相同）|
@@ -84,7 +84,7 @@
 2. `--exclude-bone` 的通配只在「单腿 IK」那条真实用例上验过。
 3. saba 的**真物理路径**没跑过：`MMDPhysics.cpp` 只做编译校验，未链接进运行 exe。
 4. `--shift 1` 与 FK 负控的两个旧数字无法复原到逐位相同，原因只能定性（见上）。
-5. hutao 那条用例在干净克隆上仍然会 skip（它要第三方资产）—— 这是**设计如此**（外档），但因此它只在
+5. 那份第三方模型见证 那条用例在干净克隆上仍然会 skip（它要第三方资产）—— 这是**设计如此**（外档），但因此它只在
    现场齐备的机器上被真的跑过。
 
 ## Comments
@@ -100,7 +100,7 @@ OK (skipped=5)
 [SKIP-CENSUS] 跳过 5 条（skip 不是失败；rc 仍只由失败/出错决定）
 [SKIP-CENSUS]   test_append_chain_matches_saba (…OracleCrossCheckTest…) :: saba oracle 不在本机（.dsh/vendor/saba-harness），跳过交叉验证
 [SKIP-CENSUS]   test_chain_hang_matches_saba … :: （同上）
-[SKIP-CENSUS]   test_hutao_baked_walk_is_within_bounded_residual … :: （同上）
+[SKIP-CENSUS]   test_witness_baked_walk_is_within_bounded_residual … :: （同上）
 [SKIP-CENSUS]   test_single_leg_ik_excludes_the_ik_chain … :: （同上）
 [SKIP-CENSUS]   test_single_leg_ik_fk_only_matches_saba … :: （同上）
 ```
@@ -131,7 +131,7 @@ Ran 721 tests in 188.054s
 **④ 反证 A：harness 不在 ⇒ 响亮 skip（缺哪个文件 / 全部候选 / 取回命令，三条齐）**
 
 ```
-Ran 41 tests in 2.046s    # test_04_eval（hutao 那条已搬走）
+Ran 41 tests（耗时按政策移除）    # test_04_eval（那份第三方模型见证 那条已搬走）
 OK (skipped=4)
 [SKIP-CENSUS]   test_append_chain_matches_saba (…OracleCrossCheckTest.test_append_chain_matches_saba) ::
   vendor 参考源不在本机（干净克隆 / 还没取？）：要参考源 saba-harness ->
@@ -156,13 +156,13 @@ AssertionError: saba_dump failed (2): [FAIL] unknown global option: --pmx
 ```
 C) MMDM_SABA_DUMP=/nonexistent/saba_dump.exe …
    AssertionError: MMDM_SABA_DUMP=… 显式指定了却不在（显式指定却不在 = 环境坏了，不是「没有 oracle」；取回：…）
-D) （藏起 hutao.pmx；真值现场仍在）…
-   AssertionError: Lists differ: [] != ['.dsh/ground/hutao/hutao.pmx'] :
-                   真值现场里缺这条用例要的第三方资产（现场在而具体文件不在 ⇒ 红）：…hutao.pmx
+D) （藏起 那份第三方模型见证；真值现场仍在）…
+   AssertionError: Lists differ: [] != ['（已移除的本机第三方见证现场）'] :
+                   真值现场里缺这条用例要的第三方资产（现场在而具体文件不在 ⇒ 红）：…那份第三方模型见证
 E) git rm --cached tools/saba_harness/saba_dump.cpp …
    AssertionError: False is not true : …tools\saba_harness\saba_dump.cpp 在盘上但**没有被 git 跟踪**
    —— 配方必须进版本库，否则删掉就没法重建
-还原后：test_26_saba_harness_recipe 8 条 OK；test_out_of_tree_hutao_oracle 1 条 OK；git status 干净。
+还原后：test_26_saba_harness_recipe 8 条 OK；test_out_of_tree_witness_oracle 1 条 OK；git status 干净。
 ```
 
 **⑦ 反证：部署侧漂移两条（沙箱里的那条是自动化用例，这里给手工版原文）**

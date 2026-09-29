@@ -323,15 +323,15 @@ OK
 
 ### ★ 环境观察（不是本支的红，但你全量会看到）★
 
-票 51 的清理**正在跑**：真值现场里 `tok.vmd` / `tok-baked-hutao.vmd` / `hutao/` / `_recon/` / `oracle/` 已被改名成
+票 51 的清理**正在跑**：真值现场里 `那份第三方动作见证` / `那份第三方烘焙见证` / `那份第三方模型见证/` / `_recon/` / `oracle/` 已被改名成
 `*.t51moved` ⇒ 本支（master 的 `REQUIRED_TRUTH_FILES`）里
 `test_every_required_truth_file_exists_when_the_site_marker_is_present` 与 `test_pointing_at_the_real_site_is_green`
-**在哪种布局下都红**（话是"真值现场在（…\.dsh\ground），但这次要用的文件不在：…\tok.vmd"）。
+**在哪种布局下都红**（话是"真值现场在（…\.dsh\ground），但这次要用的文件不在：…\那份第三方动作见证"）。
 
 ```
 $ ls <主检出>/.dsh/ground/
-_recon.t51moved   candidates   collect   collect2   collect3   hutao.t51moved   old-fixtures   oracle.t51moved
-t02c_blender_reexport.py   t02c_list_ops.py   tok-baked-hutao.vmd.t51moved   tok.vmd.t51moved
+_recon.t51moved   candidates   collect   collect2   collect3   那份第三方模型见证.t51moved   old-fixtures   oracle.t51moved
+t02c_blender_reexport.py   t02c_list_ops.py   那份第三方烘焙见证.t51moved   那份第三方动作见证.t51moved
 $ <py> tests/run_all.py --pattern "test_ground_truth_location.py" ...   # 主检出 = master d337cc9
 FAIL: test_every_required_truth_file_exists_when_the_site_marker_is_present ...
 FAIL: test_pointing_at_the_real_site_is_green ...

@@ -17,7 +17,7 @@
 ## 证据链（三条独立）
 
 ### (a) 真实 MMD 的逐帧 oracle（主判据）
-数据：`.dsh/ground/oracle/`（hutao.pmx + tok.vmd，MMD v9.32 x64 + MMDBridge 1.2.4，export_fps 30，帧 0..120，250 骨 × 121 帧）。
+数据：`.dsh/ground/oracle/`（那份第三方模型见证 + 那份第三方动作见证，MMD v9.32 x64 + MMDBridge 1.2.4，export_fps 30，帧 （数字按政策移除） × （数量按政策移除））。
 方法：从 oracle 的逐帧世界矩阵**反解**成该骨自己的局部旋转 `R(W_parent)^-1 · R(W_child)`，与 4 种组合逐帧比（锥角法，单位度）。
 
 | 组合 | 右ひじ 均值 / 中位 / p90 / **最大** | 右腕 均值 / 最大 | 上半身3 均值 / 最大 |
@@ -50,7 +50,7 @@
 命令（`profile` 只在物理那份上加）：
 
 ```
-mmdm dump_bones --model <hutao.pmx> --motion <tok.vmd> --start 0 --end 120 --output ours.jsonl
+mmdm dump_bones --model <那份第三方模型见证> --motion <那份第三方动作见证> --start 0 --end （数字按政策移除） --output ours.jsonl
 scripts/h2_compare.py --ours ours.jsonl --oracle .dsh/ground/oracle/oracle.jsonl --json h2.json
 ```
 

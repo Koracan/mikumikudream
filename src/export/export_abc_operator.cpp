@@ -21,7 +21,7 @@
 //                                                              * nodes[i]->GetInverseInitTransform();
 //   saba/src/Saba/Model/MMD/MMDNode.cpp:111   m_inverseInit = glm::inverse(m_global);   // 静置姿态
 // **历史（这一段是本票查出来并修掉的缺陷）**：t04 的 `skin()` 原来把**绝对**世界矩阵直接交给
-// eval/skinning.cpp，少了那一次 bind 逆 —— 真资产 hutao.pmx 静置姿态实测 18609/18609 = 100% 的顶点
+// eval/skinning.cpp，少了那一次 bind 逆 —— 真资产 那份第三方模型见证 静置姿态实测 （比率数字按政策移除） = （数字按政策移除）% 的顶点
 // 被自己的骨骼静置原点挪走（平均 12.76、最大 17.51，模型高约 20 单位），而 t04 的蒙皮用例是**自证**
 // 的（期望值按同一个错误公式手算，测试顶点又正好落在骨骼原点上），所以一路全绿。
 // 修法与 A/B、以及「为什么 Blender 往返抓不住它」都写在票 07 的 Comments 里；
@@ -76,7 +76,7 @@ namespace {
 constexpr const char* kExpectedSchema = "mmdm-abc-export-expected/1";
 
 // 写出器要一次性拿到全部采样（12 字节/顶点）：超过下面第一档就提醒，超过第二档就明确失败
-// （宁可报错，也不 OOM —— 真资产 hutao.pmx 18609 顶点 x 519 帧就要 ~116 MB）。
+// （宁可报错，也不 OOM —— 真资产 那份第三方模型见证 （数量按政策移除） x （数量按政策移除）就要 ~（体积数字按政策移除））。
 constexpr long long kSampleWarnVertices = 32000000;    // ~384 MB
 constexpr long long kSampleLimitVertices = 250000000;  // ~3.0 GB
 

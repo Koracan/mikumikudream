@@ -402,7 +402,7 @@ JSON 里的 `final_segment_peak_absolute_speed`**」（正则取数再比），�
   * 再注入超阈值（帧 5 平移 +50）→ `replay` 也 rc 1（`displacement_bounded` + `velocity_bounded` FAIL）；
   * `--velocity-limit 1` 在 `replay` 下照样红（不是「replay 就全放过」）；
   * 默认 == `--h1-mode stability`（两份 JSON 逐字段相同）。
-- **旗舰路径实测**（`hutao.pmx` + `tok.vmd`，0..20，stable/2，本机 `.dsh/ground`）：
+- **旗舰路径实测**（`那份第三方模型见证` + `那份第三方动作见证`，（帧域按政策移除），stable/2，本机 `.dsh/ground`）：
   * `stability`：**FAIL** —— `final_velocity_converged 37.3882051`（限 0.5，worst `右足首` @ frame 9）、
     `penetration_not_persistent 21`（限 10），其余 5 条 PASS；与 plan §19 的表**逐位相同**；
   * `replay`：**PASS**（5/5 判定），那两条 `NOT_APPLICABLE` 且观测值 37.3882051 / 21 仍列出。
@@ -425,7 +425,7 @@ JSON 里的 `final_segment_peak_absolute_speed`**」（正则取数再比），�
 | `左脹脛 <-> R_sway_6_0` | 1 | 13 | 0.2426 | **是**（零厚度盒） |
 | `左脛 <-> R_sway_6_0` | 1 | 13 | 0.1009 | **是** |
 
-- hutao 的 **7 根** `R_sway_4_0 / 4_1 / 4_2 / 5_0 / 5_1 / 5_2 / 6_0` 确认是零厚度盒（`box half extent z == 0`），
+- 那份第三方模型见证 的 **（数量按政策移除）** `R_sway_4_（数字按政策移除）_（数字按政策移除）_（数字按政策移除）_0` 确认是零厚度盒（`box half extent z == 0`），
   但**涉及它们的对最长只有 1 帧**；非退化口径 21 == 全口径 21 ⇒ **21 帧与退化形状无关**。
 - 定性：这是真实模型里**身体 <-> 腰带/挂件**的构造性重叠（MMD 模型出厂就把腰带碰撞盒压在身体上），在
   **纯 FK 重放**里没有任何东西把它们推开 —— 它落在 A1 的 `replay` 适用域里（`excluded_reason` 里举的正是这个
