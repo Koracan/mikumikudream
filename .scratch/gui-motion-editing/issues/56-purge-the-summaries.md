@@ -66,12 +66,12 @@
 ## §3 反证（★ 判据必须能红 ★，原始输出）
 
 往 `docs/gui-motion-editing-fixtures-near-reach.md` 末尾塞一行
-`第三方模型见证的 sha256 = 7f3c…a184，30250 样本。` ⇒ `rc=1`：
+`第三方模型见证的 sha256 = <64 位十六进制串>，<样本数> 样本。` ⇒ `rc=1`：
 
 ```
-[RED] B 测量（sha256/摘要 / 这一行自己在讲见证）docs/gui-motion-editing-fixtures-near-reach.md:104: （反证用）第三方模型见证的 sha256 = 7f3ccf050cb376c1917261d32bb003b282fb3b73f…
-[RED] B 测量（样本数 / 这一行自己在讲见证）docs/gui-motion-editing-fixtures-near-reach.md:104: …1d32bb003b282fb3b73f3488e857e8e681ede28a184，30250 样本。
-[RED] B 测量（长数字（4 位以上） / 这一行自己在讲见证）docs/gui-motion-editing-fixtures-near-reach.md:104: （反证用）第三方模型见证的 sha256 = 7f3ccf050cb376c1917261d32bb00…
+[RED] B 测量（sha256/摘要 / 这一行自己在讲见证）docs/gui-motion-editing-fixtures-near-reach.md:104: （反证用）第三方模型见证的 sha256 = <64 位十六进制串>
+[RED] B 测量（样本数 / 这一行自己在讲见证）docs/gui-motion-editing-fixtures-near-reach.md:104: …＜该串的后半＞，<样本数> 样本。
+[RED] B 测量（长数字（4 位以上） / 这一行自己在讲见证）docs/gui-motion-editing-fixtures-near-reach.md:104: （反证用）第三方模型见证的 sha256 = <64 位十六进制串>
 [SUMMARY] 名字命中 34 处 / 允许幸存 34 处 / 测量 3 处 / 结论标注 26 处
 [RED] 判据不成立：3 处（见上）
 ```

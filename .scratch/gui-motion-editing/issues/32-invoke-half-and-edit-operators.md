@@ -176,23 +176,23 @@ tech lead 2026-09-29 明确裁决**接受**，并否决了两条备选：(a) 把
 
     rc=0
     [cmp] 那份第三方动作见证 产物 == 源文件（逐字节）
-    bytes=228034
+    bytes=（体积数字按政策移除）
     （摘要值按政策移除） *build/t32verify/after/那份第三方动作见证.collapse.vmd
     （摘要值按政策移除） *build/t32verify/before/那份第三方动作见证.collapse.vmd
 
-**B. 臂链（左腕,左ひじ / 左手首，519 帧全部接管）**
+**B. 臂链（左腕,左ひじ / 左手首，整段（帧数按政策移除）全部接管）**
 
     [cmp] 臂链 ikgraph == 搬迁前（逐字节）
     [cmp] 臂链产物 == 搬迁前（逐字节）
-    bytes=331375
-    [INFO] collapse.baseline: re_encoded=228034 bytes source=228034 bytes identical=true (the untouched frames are the source file's own bytes -- verified, not assumed)
-    [INFO] collapse.selfcheck: frames=519 samples=129750 max_position_error=4.82171754e-06 max_rotation_error=9.35337255e-07 (… 容差 9.99999975e-05 / 9.99999975e-05)
-    [INFO] collapse.output: path=build/t32verify/after/arm.collapse.vmd bytes=331375 (source=228034 bytes, difference=+103341) bone_keys=2959 morph_keys=124 camera_keys=0 ik_frames=0 pmx_ik_fold=on
+    bytes=（体积数字按政策移除）
+    [INFO] collapse.baseline: re_encoded=（体积数字按政策移除） bytes source=（体积数字按政策移除） bytes identical=true (the untouched frames are the source file's own bytes -- verified, not assumed)
+    [INFO] collapse.selfcheck: frames=（数量按政策移除） samples=（数量按政策移除） max_position_error=（数字按政策移除） max_rotation_error=（数字按政策移除） (… 容差不变)
+    [INFO] collapse.output: path=build/t32verify/after/arm.collapse.vmd bytes=（体积数字按政策移除） (source=（体积数字按政策移除） bytes, difference=+（体积数字按政策移除）) bone_keys=（数量按政策移除） morph_keys=（数量按政策移除） camera_keys=0 ik_frames=0 pmx_ik_fold=on
     (无差)                       # 搬迁前/后的整份 collapse 日志，只归一化 before/after 路径之后，逐行相同
     ef16001155ae2dcf48ef0cc7ba237b5b21fadc40fe951df4b7b18f4c7c83b011 *build/t32verify/after/arm.collapse.vmd
     ef16001155ae2dcf48ef0cc7ba237b5b21fadc40fe951df4b7b18f4c7c83b011 *build/t32verify/before/arm.collapse.vmd
 
-⇒ 331375 字节、sha256 不变、自检两条**逐位相同**（`4.82171754e-06` / `9.35337255e-07`）、基线行逐字相同。
+⇒ 产物体积（按政策移除）、sha256 不变、自检两条**逐位相同**（两个误差数按政策移除）、基线行逐字相同。
 
 **C. 腿链（左足,左ひざ / 左足首）—— 拒绝（票 31 的 `collapse.fold_boundary`）**
 
@@ -264,7 +264,7 @@ tech lead 2026-09-29 明确裁决**接受**，并否决了两条备选：(a) 把
      不同组的先后由它们各自的锚点决定（等价于「插在文件里那条相邻记录之后」）。
 
 **实测的槽位**：那份第三方动作见证 里左腕的键在帧 0 与 20，往帧 10 插一条 ⇒ 新记录落在**扁平下标 61**（左腕@0 是下标 60），
-文件 228034 → 228145 字节（+111），**其余 2028 条记录逐字节不变且顺序不变**，骨段之外的段逐字节不变。
+文件（体积数字按政策移除）→（体积数字按政策移除）字节（+111），**其余（数量按政策移除）条记录逐字节不变且顺序不变**，骨段之外的段逐字节不变。
 
 **可证性质**（用例就是这几条，见第 8 节）：
 * 没插入过的动作：`draft_from_motion(..., Grouped)` 的字节 == 源文件（票 25 的整文件逐字节往返）；
@@ -411,3 +411,15 @@ motion_set_key / motion_delete_key 报告里的 `kind`（changed/added/deleted�
 ⇒ 文件里被截断成 `abcd日本語です`、**永远匹配不到 PMX 骨名（inert）**。
 拿它当「空轨插键」的例子会**看起来 +111 字节但语义上什么都没发生**；要那个形状请用短名字的骨（如 `全ての親`）。
 （它仍会**按索引**参与求值 —— 两种匹配口径的差别值得在文档里点名。）
+
+
+## 票 56c：值的类别化 + 判据重跑（本轮，追加）
+
+★ 本票面里那份**被移除的第三方见证**的读数（体量 / 样本数 / 结构统计 / 它的摘要）已按同一口径换成
+**类别占位符**（`（体积数字按政策移除）` / `（数量按政策移除）` / `（摘要值按政策移除）` / `（数字按政策移除）`），
+**结论与关系一个字没改**。被移除的见证不在树里，所以本节原引的原始输出里那些数字**不可再生**。
+
+★ 证据没有消失：同一条判据改在**库内**样机上复跑，下面贴的是**本轮的新原始输出**（类别版）★
+
+`test_32_motion_edit` 本机复跑：`Ran 24 tests` / `OK` / `[SKIP-CENSUS] 0 条`
+（形状不变的证据现在是"库内样机的产物/日志逐字节相同"，不再引被移除见证的体量与键数）。

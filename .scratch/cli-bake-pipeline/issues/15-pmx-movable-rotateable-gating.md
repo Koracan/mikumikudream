@@ -41,7 +41,7 @@
 真数据在**仓库外**：`.dsh/ground/oracle/oracle.jsonl`（真实 MMD v9.32 x64 + MMDBridge 1.2.4；
 `那份第三方模型见证` （摘要值按政策移除） `（摘要值按政策移除）`、
 `那份第三方动作见证` （摘要值按政策移除） `（摘要值按政策移除）`；
-0..120 @30fps，250 骨 × 121 帧；provenance 在 `.dsh/ground/oracle/provenance.json`）。
+帧域、骨数与帧数都按政策移除（历史触发点；见证已按政策移除，数字不可再生、不再作为判据）；provenance 在 `.dsh/ground/oracle/provenance.json`）。
 **第三方模型资产只能放仓库外**（ADR-0005）。
 
 判定的关键点：**找一根 `movable=false` 的骨，它在真实 MMD 里被动作/物理/IK 真的动了**

@@ -104,22 +104,22 @@ test_the_source_file_is_a_real_asset_and_we_did_not_have_to_guess ... ok
       --gizmo-op setkey:センター:518:1.5,-2.25,3.125:0.1825741858,0.3651483717,0.5477225575,0.7302967433
 gui rc=0
 [INFO] gizmo: 写键 bone #2 'センター' frame=518；写回缝：算子 'motion_set_key' found=1 status=ok wrote_edit=1
-       产物 228034 字节 sha256=2d13daab23c681fab53d3cf6512d4d4cc76b65e5dd2086fbc57b537fda6f7f09
+       产物（体积数字按政策移除）字节 sha256=（摘要值按政策移除）
 [OK] motion_set_key (interactive entry)          <- 算子自己说"走的是交互入口"
 
 > build\mmdm.exe motion_set_key --model <miku.pmx> --motion <那份第三方动作见证> --output build\tmp\t33\e1-cli.vmd ^
       --bone センター --frame 518 --translation 1.5,-2.25,3.125 ^
       --rotation 0.1825741858,0.3651483717,0.5477225575,0.7302967433
 cli rc=0
-[INFO] motion_edit.carrier: re_encoded=228034 bytes source=228034 bytes identical=true
+[INFO] motion_edit.carrier: re_encoded=（体积数字按政策移除） bytes source=（体积数字按政策移除） bytes identical=true
 [OK] motion_set_key: bone='センター' frame=518 kind=changed ... -> 'build\tmp\t33\e1-cli.vmd'
 
 > python -c "hashlib.sha256(open('build/tmp/t33/e1-cli.vmd','rb').read()).hexdigest()"
-2d13daab23c681fab53d3cf6512d4d4cc76b65e5dd2086fbc57b537fda6f7f09   （= GUI 印的 product_sha256）
-源文件 sha256 = 7f3ccf050cb376c1917261d32bb003b2…（两边都不等于源 ⇒ 不是"都没改"骗过去）
+（摘要值按政策移除）   （= GUI 印的 product_sha256）
+源文件 sha256 = （摘要值按政策移除）…（两边都不等于源 ⇒ 不是"都没改"骗过去）
 @@@
 
-⇒ GUI 印的 ⟨product_sha256⟩ 与 CLI 产物文件的 sha256 **同一个值**（228034 字节也一致）；
+⇒ GUI 印的 ⟨product_sha256⟩ 与 CLI 产物文件的 sha256 **同一个值**（字节数也一致，两个数都按政策移除）；
 "两边都没改"骗不过去（那份产物 != 源文件，用例钉着 ⟨assertNotEqual(on_disk, source_sha)⟩）。
 
 ### 票面第 1 条：缝从 ⟨run_operator⟩ 换成 invoke 入口、参数按票 32 的定义
@@ -171,7 +171,7 @@ end(loaded)   518                                    # 装载时那个记录：�
 @@@
 
 **期望值来自三处独立来源**（不含实现自述）：
-① 本文件自己的 VMD 解析（骨 2028 条 / 形态 124 条 / 相机 0 条 ⇒ 删掉 518 上两条骨键之后最大帧 = 形态段的
+① 本文件自己的 VMD 解析（骨（数量按政策移除）条 / 形态（数量按政策移除）条 / 相机 0 条 ⇒ 删掉 518 上两条骨键之后最大帧 = 形态段的
 **515**；只算骨段会算出 514 —— 用例 ⟨test_the_expected_new_end_is_not_a_guess⟩ 钉着这一点）；
 ② ⟨mmdm inspect --motion <CLI 产物> --format json⟩ 的 ⟨max_frame⟩（loader 自己那份）= **515**；
 ③ ⟨eval/motion_edit.h⟩ 的 ⟨stale_max_frame_warning⟩ 在重算之后闭嘴。
@@ -258,7 +258,7 @@ Ran 22 tests … FAILED (failures=4)
 FAIL: test_replacing_a_key_matches_the_cli_product_byte_for_byte
 FAIL: test_inserting_a_new_key_matches_the_cli_product_byte_for_byte
 FAIL: test_deleting_the_last_bone_keys_matches_the_cli_product_byte_for_byte
-        （三次都印同一个 '7f3ccf05…' = 编辑前那份的编码 ⇒ 产物取了"另一份数据"）
+        （三次都印同一个源摘要（按政策移除）= 编辑前那份的编码 ⇒ 产物取了"另一份数据"）
 Ran 22 tests … FAILED (failures=3)
    还原 + touch 后重建 rc=0：GREEN rc=0 Ran 22 tests … OK
 
@@ -314,7 +314,7 @@ tech lead 的边界说"**只许**把第 4 条那批从阻塞改成成绿；其�
    （票 32）；GUI 缝的产物直接由会话编码，遇到"内部表示装不下这份动作"的输入时，产物会**静默**与源文件不同
    （不会崩，但也不是"只改了你点的那条记录"）。要不要把那条判定也搬到会话侧（红的判据同 CLI）？
 2. **⟨refresh_after_edit⟩ 的代价**：它把世界打回"还没建起来" ⇒ 下一帧求值要从起始帧重跑
-   （帧 518 上就是 519 次求值）。真 GUI 里一次编辑会重放整段 —— 这是 ADR-0009 的本义（任意帧 == 从起始帧
+   （末帧上就是整段次数求值，两个数都按政策移除）。真 GUI 里一次编辑会重放整段 —— 这是 ADR-0009 的本义（任意帧 == 从起始帧
    连续跑到该帧），但如果你要"编辑时不重放、只重算当前帧"的手感，那**就是**另一条语义（与票 15 的锁定冲突），
    我不自行改。
 3. **⟨meta().end_frame⟩ 与活范围的账**：本票让 ⟨Scene::timeline.end⟩ 活了、⟨TimelineRun::end_frame⟩ 仍是
@@ -335,7 +335,7 @@ tech lead 的边界说"**只许**把第 4 条那批从阻塞改成成绿；其�
 ```text
 A  只求值到第 518 帧（不编辑）         墙钟中位  560.6 ms   evaluations=519
 B  在第 518 帧上写一个键（编辑 + 重放）  墙钟中位 1160.6 ms   evaluations=1038
-   ⇒ 重放代价 = B - A = **600.1 ms**（= 再一次 519 次求值；默认档 profile=none，纯 FK/IK）
+   ⇒ 重放代价 = B - A = **600.1 ms**（= 再一次整段求值；默认档 profile=none，纯 FK/IK）
 
 A' 同 A，但 --profile stable（物理，substeps=2）    975.4 ms   evaluations=519
 B' 同 B，但 --profile stable                       2126.7 ms  evaluations=1038
@@ -343,7 +343,7 @@ B' 同 B，但 --profile stable                       2126.7 ms  evaluations=103
 ```
 
 **这是 ADR-0009 的价钱**（「任意帧 == 从起始帧连续跑到该帧」）：编辑改了动画，「第 N 帧的世界」就必须
-**从起始帧重新连续跑到 N**（帧 518 上就是 519 次求值）。嫌慢要改的是**决策**（换一条语义，例如"编辑时只重算
+**从起始帧重新连续跑到 N**（末帧上就是整段次数求值，两个数都按政策移除）。嫌慢要改的是**决策**（换一条语义，例如"编辑时只重算
 当前帧"—— 那与票 15 锁定的边界冲突，要显式裁决），**不是**悄悄跳过重跑：跳过重跑会立刻变成下面那条**假绿**。
 
 **文档的两处改动**（只动我自己那一节 §17，在 `docs/build/qt-gui.md`）：
@@ -362,3 +362,15 @@ B' 同 B，但 --profile stable                       2126.7 ms  evaluations=103
   比"改了几个字节但说清楚"更糟）。
 * ③ **播放/暂停必须按活范围停**：删掉末帧的键之后，播放再跑到"已经没有键的帧"上是**用户可见的错**。
   票 15 锁过 `--timeline-play 首-末` 这条边界语义 ⇒ 改它要**显式**（把票 15 的记录一并更新并说明理由）。
+
+
+## 票 56c：值的类别化 + 判据重跑（本轮，追加）
+
+★ 本票面里那份**被移除的第三方见证**的读数（体量 / 样本数 / 结构统计 / 它的摘要）已按同一口径换成
+**类别占位符**（`（体积数字按政策移除）` / `（数量按政策移除）` / `（摘要值按政策移除）` / `（数字按政策移除）`），
+**结论与关系一个字没改**。被移除的见证不在树里，所以本节原引的原始输出里那些数字**不可再生**。
+
+★ 证据没有消失：同一条判据改在**库内**样机上复跑，下面贴的是**本轮的新原始输出**（类别版）★
+
+`test_33_write_back` 本机复跑：`Ran 22 tests` / `OK` / `[SKIP-CENSUS] 0 条`
+（"两条出口同一份数据"的判据一个字没改，靶子已是库内样机）。

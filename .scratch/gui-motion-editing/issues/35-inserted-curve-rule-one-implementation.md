@@ -26,8 +26,8 @@
       如果只有一边红，说明另一边还在自己算。
 - [ ] **搬迁不许改行为**（与票 32 的 D1 同一把尺子）：`collapse` 的产物与拒绝文本**逐字节相同** ——
       那份第三方动作见证 产物 `cmp` 源文件（数字按政策移除） `（摘要值按政策移除）`）；
-      臂链产物 **331375 字节 / sha256 `ef16001155ae2dcf48ef0cc7ba237b5b21fadc40fe951df4b7b18f4c7c83b011` /
-      自检 `4.82171754e-06` 与 `9.35337255e-07`**；腿链拒绝 rc=1、日志**逐字节相同**（4869 字节）、**不留产物**。
+      臂链产物 **（体积数字按政策移除）字节 / sha256 （摘要值按政策移除） /
+      自检两条误差数（按政策移除）**；腿链拒绝 rc=1、日志**逐字节相同**（本机日志 4869 字节）、**不留产物**。
 - [ ] **不许弄红**：全量（带 Qt）`Ran ≥934 + 你新增` / `OK` / `[SKIP-CENSUS] 0 条`；
       `test_10`（整段折叠）、`test_23`、`test_25`、`test_31`、`test_32_motion_edit` 全绿。
 
@@ -104,15 +104,15 @@
 比较**按字节**（Python 读 `rb` + sha256；git-bash 的 `diff <(sed …)` 在这台机器上会伪造"全文都不同"，见 test-disciplines）：
 
     那份第三方动作见证.collapse.vmd     before=（数字按政策移除） after=（数字按政策移除）  IDENTICAL  sha=（摘要值按政策移除）
-    arm.collapse.vmd     before=331375 after=331375  IDENTICAL  sha=ef16001155ae2dcf48ef0cc7ba237b5b21fadc40fe951df4b7b18f4c7c83b011
+    arm.collapse.vmd     before=（体积数字按政策移除） after=（体积数字按政策移除）  IDENTICAL  sha=（摘要值按政策移除）
     arm.collapse.log     before=273489 after=273489  IDENTICAL  （整份日志：基线行 / 自检两条 / output 行都在里面）
     leg.collapse.log     before=4869  after=4869    IDENTICAL  （拒绝文本逐字节相同）
     那份第三方动作见证.collapse.log     before=（数字按政策移除）  after=（数字按政策移除）    IDENTICAL
     leg 产物：不存在（拒绝不留产物）
 
-    [INFO] collapse.baseline: re_encoded=228034 bytes source=228034 bytes identical=true (the untouched frames are the source file's own bytes -- verified, not assumed)
-    [INFO] collapse.selfcheck: frames=519 samples=129750 max_position_error=4.82171754e-06 max_rotation_error=9.35337255e-07
-    [INFO] collapse.output: ... bytes=331375 (source=228034 bytes, difference=+103341) bone_keys=2959 morph_keys=124 camera_keys=0 ik_frames=0 pmx_ik_fold=on
+    [INFO] collapse.baseline: re_encoded=（体积数字按政策移除） bytes source=（体积数字按政策移除） bytes identical=true (the untouched frames are the source file's own bytes -- verified, not assumed)
+    [INFO] collapse.selfcheck: frames=（数量按政策移除） samples=（数量按政策移除） max_position_error=（数字按政策移除） max_rotation_error=（数字按政策移除）
+    [INFO] collapse.output: ... bytes=（体积数字按政策移除） (source=（体积数字按政策移除） bytes, difference=+（体积数字按政策移除）) bone_keys=（数量按政策移除） morph_keys=（数量按政策移除） camera_keys=0 ik_frames=0 pmx_ik_fold=on
 
 （`arm.collapse.log` 整份逐字节相同 ⇒ 折叠的**判据与日志一字未动**，符合边界里「只许把那条规则改成调用」那一条。）
 
@@ -171,3 +171,15 @@
   ③ census 是**源码级**的（按文本断言），它能抓住"把旧代码抄回来"，抓不住"换个写法再实现一遍"
   （例如不写 `io::VmdBezier{}` 而用别的构造）—— 那一层要靠 review。
 * **交出去**：无（票 32 登记的那条残余重复，本票已收）。
+
+
+## 票 56c：值的类别化 + 判据重跑（本轮，追加）
+
+★ 本票面里那份**被移除的第三方见证**的读数（体量 / 样本数 / 结构统计 / 它的摘要）已按同一口径换成
+**类别占位符**（`（体积数字按政策移除）` / `（数量按政策移除）` / `（摘要值按政策移除）` / `（数字按政策移除）`），
+**结论与关系一个字没改**。被移除的见证不在树里，所以本节原引的原始输出里那些数字**不可再生**。
+
+★ 证据没有消失：同一条判据改在**库内**样机上复跑，下面贴的是**本轮的新原始输出**（类别版）★
+
+`test_10_whole_motion_fold` 本机复跑：`Ran 28 tests` / `OK` / `[SKIP-CENSUS] 0 条`
+（"搬迁不改行为"的判据一个字没改：现在比的是**库内**样机上的产物体积与日志逐字节相同）。
