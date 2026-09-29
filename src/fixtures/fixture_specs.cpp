@@ -1784,6 +1784,252 @@ Fixture make_camera_motion() {
     return f;
 }
 
+// ============================================================================================
+// 票 43：近可及 IK（d/L = 0.60 → 0.96）的**逐帧稠密**目标扫描动作（两份：仓库内资产 + miku）
+// ============================================================================================
+//
+// 判什么（票 43 的 A / B 两条采集）：让**模型自带 IK** 的目标从「容易够到」逐帧走到「近可及」，
+// 在同一份动作上把「近可及 ⇒ 我们的解算器步长够不够」采成**分布**（而不是一个点）。
+//
+// 为什么排程长这样（票 42 的实测把域划死了，见 docs/adr/0011 的补记 2 与 t42 的 REPORT）：
+//   * 争议全在**近可及带**：d/L ∈ [0.90,0.95) 里我们 17/57 帧差 >0.05、真 MMD **0** 帧；
+//     [0.95,0.99)（miku 帧 100 的 d/L = 0.960 在这一带）我们 21/21 帧 >0.05、真 MMD 6/21。
+//   * 既有真值只覆盖到 d/L ≈ 0.60（`assets/oracle/single-leg-ik`；票 42 §4.3 两边对齐到 ~1e-4）
+//     ⇒ 扫描从 0.60 起，第 0 帧既是「已经背过书的内部」，也是新旧两份数据的**接续点**。
+//
+// 排程（**逐帧都有键 ⇒ 插值完全不参与** —— 与 make_dense_translation_motion 同一条理由）：
+//   d/L(f) = 0.60 + 0.005·min(f, 60) + 0.001·max(f-60, 0)      （f = 0..120，共 121 帧）
+//     * f = 0..60  ：0.005/帧（0.60 → 0.90）—— 两边**已经一致**的内部，粗扫；
+//     * f = 61..120：0.001/帧（0.90 → 0.96）—— 争议带，细扫（60 帧全花在这一带）。
+//   目标方向 u 是**同一个模型空间方向**（从 -Y 向 +Z 倾 30°），两份动作共用；
+//   而且 u 的 x 分量 = 0 ⇒ 目标与链根处在同一个 YZ 平面里（膝那条单轴限位本来就是绕 X）
+//   ⇒ **两份之间（以及逐帧之间）唯一被扫的变量就是 d/L**：方向、键密度、留空全都相同。
+//
+// 不带什么（每条都有理由，别顺手加回来）：
+//   * **不带相机段**（0 键）：模型动作里带相机帧违反 MMD 的用法约定；而且实测「非空相机段会让
+//     MMD 读不到它后面的段」（plan §21.4：`ik-toggle-off` 与 `ikoff-nocam` 只差那 3 键 183 字节，
+//     结论从「照解 IK」翻成「遵守 IK-off」）⇒ 相机段会污染**任何**后续判断。
+//   * **不带 IK 段**（0 键）：本份要判的是**模型自带 IK 的解算结果**，不是「MMD 理不理 IK 开关轨」。
+//     写 IK 段等于把票 16 那个未决问题混进来；真实 MMD 产出的 `tok.vmd` 的 IK 段也是 **0 帧**。
+//     ⇒ 因为动作里没有 IK 记录，采集前**必须人工在表示枠里确认相关 IK 是开的**（采集 README 写了）。
+//   * 不带形态键（形态权重保持 0）、不带光照/自阴影段。
+namespace {
+
+// 目标方向：模型空间里从 -Y（正下方）向 +Z（前方）倾 30°。
+const double kReachTiltDegrees = 30.0;
+
+// d/L 的排程 —— **规格就是上面那段注释**（两段线性：粗扫 0.005/帧、细扫 0.001/帧）。
+double reach_d_over_l(std::uint32_t frame) {
+    const double coarse = 0.005 * double(frame < 60 ? frame : 60);
+    const double fine = frame > 60 ? 0.001 * double(frame - 60) : 0.0;
+    return 0.60 + coarse + fine;
+}
+
+// 目标方向 u（单位向量，模型空间）。
+void reach_direction(double out[3]) {
+    const double tilt = kReachTiltDegrees * 3.14159265358979323846 / 180.0;
+    out[0] = 0.0;
+    out[1] = -std::cos(tilt);
+    out[2] = std::sin(tilt);
+}
+
+// 一条腿链的静置几何（链根 / IK 骨原点 / 两节骨长）。
+struct LegChainGeometry {
+    double hip[3] = {0.0, 0.0, 0.0};   // 链根：IK 的 links 里最靠上的那根骨（= d 的起点）
+    double ik[3] = {0.0, 0.0, 0.0};    // 自带 IK 的目标骨（IK 骨）自己的静置原点
+    double l1 = 0.0;                   // |链根 → 膝|
+    double l2 = 0.0;                   // |膝 → 足首|
+};
+
+double reach_distance3(const float a[3], const float b[3]) {
+    const double dx = double(a[0]) - double(b[0]);
+    const double dy = double(a[1]) - double(b[1]);
+    const double dz = double(a[2]) - double(b[2]);
+    return std::sqrt(dx * dx + dy * dy + dz * dz);
+}
+
+// 按**英语名**找骨（名字写错 ⇒ 几何退化成 0 ⇒ 生成的动作全是零位移 ⇒ tests/test_43 的
+// d/L 判据当场红：这是我们选的失败模式，**不静默**）。
+const io::PmxBone* find_bone_by_name_en(const io::PmxFile& model, const char* name_en) {
+    for (const io::PmxBone& bone : model.bones)
+        if (bone.name_en == name_en) return &bone;
+    return nullptr;
+}
+
+void copy_origin(const io::PmxBone* bone, double out[3]) {
+    if (bone == nullptr) return;   // 保持 0；由 tests/test_43 的判据抓（见上）
+    out[0] = double(bone->position[0]);
+    out[1] = double(bone->position[1]);
+    out[2] = double(bone->position[2]);
+}
+
+// 从 PMX 自己的骨原点读几何（**不另抄一份常量**：样机怎么摆，扫描就跟着怎么摆）。
+LegChainGeometry read_leg_chain(const io::PmxFile& model, const char* hip_en, const char* knee_en,
+                                const char* ankle_en, const char* ik_en) {
+    LegChainGeometry chain;
+    const io::PmxBone* hip = find_bone_by_name_en(model, hip_en);
+    const io::PmxBone* knee = find_bone_by_name_en(model, knee_en);
+    const io::PmxBone* ankle = find_bone_by_name_en(model, ankle_en);
+    const io::PmxBone* ik = find_bone_by_name_en(model, ik_en);
+    copy_origin(hip, chain.hip);
+    copy_origin(ik, chain.ik);
+    if (hip != nullptr && knee != nullptr) chain.l1 = reach_distance3(hip->position, knee->position);
+    if (knee != nullptr && ankle != nullptr) chain.l2 = reach_distance3(knee->position, ankle->position);
+    return chain;
+}
+
+// 逐帧稠密的目标扫描动作：第 f 帧把 IK 骨平移到「链根 + d(f)·u」。
+//
+// VMD 的骨键平移是**相对静置原点**的偏移（父骨不动 ⇒ 就是模型空间的偏移），所以写的是
+// `目标 − IK 骨静置原点`。旋转全程单位四元数（我们扫的是**位置**，不是姿态）。
+io::VmdFile make_reach_sweep_motion(const std::string& model_name, const std::string& ik_bone,
+                                    const LegChainGeometry& chain, std::uint32_t last_frame) {
+    io::VmdFile vmd;
+    vmd.version = 2;
+    vmd.model_name = model_name;
+    double u[3];
+    reach_direction(u);
+    const double length = chain.l1 + chain.l2;
+    for (std::uint32_t frame = 0; frame <= last_frame; ++frame) {
+        const double d = reach_d_over_l(frame) * length;
+        const double target[3] = {chain.hip[0] + d * u[0], chain.hip[1] + d * u[1],
+                                  chain.hip[2] + d * u[2]};
+        io::VmdBoneKey key = bone_key(ik_bone, frame, float(target[0] - chain.ik[0]),
+                                      float(target[1] - chain.ik[1]),
+                                      float(target[2] - chain.ik[2]));
+        for (int c = 0; c < 4; ++c) key.curve[c] = curve(20, 20, 107, 107);
+        vmd.bone_keys.push_back(key);
+    }
+    return vmd;
+}
+
+}  // namespace
+
+// ---- 票 43 / A：仓库内资产（single-leg-ik.pmx）上的近可及扫描 -------------------------------
+//
+// has_pmx=false ⇒ 与 `ik-toggle-*` 同一条形状：复用既有的 `single-leg-ik.pmx`，只贡献一份动作
+// （这份 PMX 的膝限位形状与 miku 相同、而且**已有真值**：票 42 §4.3 两边对齐到 ~1e-4）。
+Fixture make_single_leg_ik_near_reach() {
+    const Fixture base = make_single_leg_ik();
+    Fixture f;
+    f.id = "single-leg-ik-near-reach";
+    f.has_pmx = false;
+    f.serves = "43";
+    f.vmd_kind = VmdKind::kModelMotion;
+    f.measures = VmdSegment::kNone;
+    f.purpose =
+        "近可及 IK 的**逐帧稠密目标扫描**（票 43 的 A）：在 single-leg-ik.pmx 上把自带 IK"
+        "（左足ＩＫ → 左足首、链根 左足）的目标沿固定方向从 d/L=0.60 推到 0.96，把"
+        "「近可及 ⇒ 我们的解算器步长够不够」采成分布；帧 0..120 每帧一条键（插值不参与）";
+    f.notes.push_back(
+        "★ 判什么（票 43 的 A，仓库内资产、便宜的那条）：把 左足ＩＫ 的目标逐帧推远，d/L 从 0.60"
+        "（第 0 帧 = 既有真值已经背过书的内部）走到 0.96（第 120 帧 = 票 42 里 miku 帧 100 所在的那"
+        "一带）。判据在采集到手之后：从 MMD 自己的矩阵算 |左足首 − 左足ＩＫ| 与膝内角，与我们在"
+        "**同一份动作**上的逐帧结果按 d/L 分箱比；比之前先按控制组对齐输入（目标骨 左足ＩＫ 与"
+        "链根 左足 的世界位置）。");
+    f.notes.push_back(
+        "★ 排程：d/L(f) = 0.60 + 0.005·min(f,60) + 0.001·max(f-60,0)（f = 0..120）—— 0..60 帧粗扫"
+        "（0.005/帧，0.60→0.90，两边已经一致的内部）、61..120 帧细扫（0.001/帧，0.90→0.96，"
+        "票 42 量到的争议带）。逐帧稠密键 ⇒ 插值完全不参与；目标方向 u = 模型空间里从 -Y 向 +Z "
+        "倾 30°，x 分量恒为 0 ⇒ 目标与链根同处 YZ 平面（膝的单轴限位就是绕 X）。");
+    f.notes.push_back(
+        "★ **不带相机段**（cams=0）：模型动作里带相机帧违反 MMD 的用法约定，而且实测「非空相机段会"
+        "让 MMD 读不到它后面的段」（plan §21.4）⇒ 相机段会污染后续判断。**不带 IK 段**（ik=0）："
+        "本份判的是**模型自带 IK 的解算结果**，写 IK 段等于把票 16 那个未决问题（MMD 理不理 IK 开关"
+        "轨）混进来；真实 MMD 产出的 tok.vmd 的 IK 段也是 0 帧。⇒ 采集前**必须人工在表示枠里确认 "
+        "左足ＩＫ 是开的**（动作里没有 IK 记录 ⇒ 决定权在模型自己的 IK 状态）。");
+    f.notes.push_back(
+        "★ 只背书**机制**：它回答「近可及带里我们的步长够不够」，**不能**外推到 miku 的那一帧"
+        "（那是 B 那份动作 + 那份模型要说的事，见 miku-leg-ik-near-reach.vmd）。");
+    f.notes.push_back(
+        "共用 single-leg-ik.pmx（has_pmx=false ⇒ 本仓库里没有同名 PMX）。L1 / L2 / 链根与 IK 骨"
+        "原点**从那份 PMX 的骨原点读出来**（不另抄常量）：L1 = |左足→左ひざ| = 0.33、"
+        "L2 = |左ひざ→左足首| = 0.34、L = 0.67，且 左足 与 左足ＩＫ 的静置原点重合（(0.5,0.75,0)）。");
+    const LegChainGeometry chain = read_leg_chain(base.pmx, "hip", "knee", "ankle", "leg_ik");
+    f.vmd = make_reach_sweep_motion(base.pmx.model_name, original_bone_name(base.pmx, "leg_ik"), chain, 120);
+    return f;
+}
+
+// ---- 票 43 / B：**不在仓库里**的那份模型（.dsh/tda/miku.pmx）上的同一条扫描 -------------------
+//
+// 那份模型的几何常量是**冻住的**（见下）：生成器**不许**去读本机文件（同一输入 → 同一位，换机器
+// 也要一致），而这份动作**只对那份模型有意义**。常量来源（可复读、可核对）：
+//
+//   model  = <repo>/.dsh/tda/miku.pmx
+//   sha256 = 01ba8a3ce968fa14e9f9fa7958ca59264edf62bfc8d273e44166e44cdb685a47
+//   读法   = mmdm inspect --model .dsh/tda/miku.pmx --format json
+//            （取 左足 / 左ひざ / 左足首 / 左足ＩＫ 的 origin；独立复核见 tests/test_43_*.py）
+//
+// ★ 那份模型**不进仓库**（法律原因，不是懒得放）：TDA 的条款 Prohibitions #1「不得再分发未处理的
+//   原始模型」⇒ 采集者按仓库策略**自行获取**（tests/ground_truth.py 的「必需但不可提交的资产」
+//   一节写着下载入口与判据）。本份动作是我们的字节、可以入库；它引用的只是数值事实（骨长），
+//   不是那份模型的任何字节。
+LegChainGeometry miku_leg_chain() {
+    // 左足（链根）/ 左ひざ / 左足首 / 左足ＩＫ 的静置原点，逐位照抄上面那条 inspect 的输出。
+    const double kHip[3] = {0.896440029, 11.3646402, -0.337760061};
+    const double kKnee[3] = {0.972199976, 6.34978008, -0.0174900591};
+    const double kAnkle[3] = {1.01300001, 0.795060158, 0.680529952};
+    const double kIk[3] = {1.01300001, 0.795060039, 0.680530012};
+    LegChainGeometry chain;
+    for (int i = 0; i < 3; ++i) {
+        chain.hip[i] = kHip[i];
+        chain.ik[i] = kIk[i];
+    }
+    const auto distance = [](const double a[3], const double b[3]) {
+        const double dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+        return std::sqrt(dx * dx + dy * dy + dz * dz);
+    };
+    chain.l1 = distance(kHip, kKnee);
+    chain.l2 = distance(kKnee, kAnkle);
+    return chain;
+}
+
+// has_pmx=false ⇒ 清单里只有这一份动作（模型不在仓库里，见上面的注释）。
+Fixture make_miku_leg_ik_near_reach() {
+    Fixture f;
+    f.id = "miku-leg-ik-near-reach";
+    f.has_pmx = false;
+    f.serves = "43";
+    f.vmd_kind = VmdKind::kModelMotion;
+    f.measures = VmdSegment::kNone;
+    f.purpose =
+        "近可及 IK 的**逐帧稠密目标扫描**（票 43 的 B）：为 .dsh/tda/miku.pmx（不入库、自行获取）"
+        "准备的同一条排程（d/L 0.60→0.96、帧 0..120 每帧一条键），用来判票 42 那一帧"
+        "（miku 帧 100，d/L=0.960）所在的带";
+    f.notes.push_back(
+        "★ 判什么（票 43 的 B，要真值、需人操作）：在与票 42 的 miku 帧 100 **同一条 d/L 带**上采一份"
+        " miku 的真值，量「近可及 ⇒ 我们的解算器步长够不够」（票 42 在**别的**资产上量到我们 21/21 "
+        "帧差 >0.05、真 MMD 6/21，且真 MMD 自己也会停短）。判据：从 MMD 自己的矩阵算 "
+        "|左足首 − 左足ＩＫ| 与膝内角，与我们在**同一份动作**上的逐帧结果按 d/L 分箱比；"
+        "比之前先按控制组对齐输入。");
+    f.notes.push_back(
+        "★ 这份动作**只对 .dsh/tda/miku.pmx 有意义**：排程与 A 那份逐帧一致，但几何（链根 / IK 骨"
+        "静置原点 / L1 / L2）取自那份模型自己的骨原点 ⇒ 偏移量按它的尺度放大。常量是**冻住的**"
+        "（生成器不读本机文件）：左足 (0.896440029, 11.3646402, -0.337760061)、"
+        "左ひざ (0.972199976, 6.34978008, -0.0174900591)、"
+        "左足首 (1.01300001, 0.795060158, 0.680529952)、左足ＩＫ (1.01300001, 0.795060039, "
+        "0.680530012) ⇒ L1 = 5.025647666、L2 = 5.598554277、L = 10.624201943（票 42 从世界矩阵量到"
+        " 5.025647822 / 5.598554333 / 10.624202155 —— 差 2e-7：float32 的世界矩阵 vs 静置原点，"
+        "同一位量级）。");
+    f.notes.push_back(
+        "★ 目标 = 链根 + d·u（u = 模型空间里从 -Y 向 +Z 倾 30°）；"
+        "d/L(f) = 0.60 + 0.005·min(f,60) + 0.001·max(f-60,0)，f = 0..120。第 120 帧 "
+        "d = 0.960·L = 10.1992339 —— 与票 42 在 tok.vmd 帧 100 实测的 d = 10.199442470 同带"
+        "（**不是**同一帧、方向也不同：本份的方向是我们自己选的）。");
+    f.notes.push_back(
+        "★ **不带相机段**（0 键）、**不带 IK 段**（0 键）：理由与 A 那份逐字相同（相机段会让 MMD "
+        "读不到它后面的段；写 IK 段等于把票 16 的未决问题混进来）。⇒ 采集前**必须在 MMD 表示枠里"
+        "确认相关 IK 全开**（左足ＩＫ / 左つま先ＩＫ）并写进 notes —— 动作里没有 IK 记录，决定权在"
+        "模型自己的 IK 状态。");
+    f.notes.push_back(
+        "★ 那份模型**不进仓库**（TDA 的 Prohibitions #1：不得再分发未处理的原始模型；见 "
+        "tests/ground_truth.py 的「必需但不可提交的资产」一节）；本份动作是我们的字节、可以入库，"
+        "引用的只是数值事实（骨长）。");
+    const LegChainGeometry chain = miku_leg_chain();
+    f.vmd = make_reach_sweep_motion("Tda式ミク", "左足ＩＫ", chain, 120);
+    return f;
+}
+
 std::vector<Fixture> make_fixtures() {
     // 前 7 条是既有的（顺序**不能动**：make_malformed() 用下标 3 / 6 定位它们的字节）；
     // 后面的是下一轮真值采集用的新资源（票 C3 / C5 / 14 / 16）。
@@ -1803,7 +2049,13 @@ std::vector<Fixture> make_fixtures() {
             make_camera_motion(),
             // 票 39：付与子**自己带非单位动画键**（旋转支 + 平移支）。追加在**末尾**：前面的下标被
             // make_malformed() 钉着（见上面的注释），而且既有样机的字节一个都不许动。
-            make_append_keys()};
+            make_append_keys(),
+            // 票 43：近可及 IK（d/L 0.60 → 0.96）的两份**逐帧稠密目标扫描**动作。同样追加在**末尾**
+            // （前面的下标被 make_malformed() 钉着；既有样机的字节一个都不许动）。
+            // 两份都 has_pmx=false：A 复用仓库内的 single-leg-ik.pmx（膝限位形状与 miku 相同、
+            // 已有真值），B 是给 .dsh/tda/miku.pmx（不入库）用的同一条排程。
+            make_single_leg_ik_near_reach(),
+            make_miku_leg_ik_near_reach()};
 }
 
 }  // namespace fixtures
