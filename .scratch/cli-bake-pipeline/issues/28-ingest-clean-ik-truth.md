@@ -2,6 +2,11 @@
 
 **Status:** proposed（tech lead 已记账、**暂不派发** —— 会同时动 `status.json` 与几处计数钉子，宜与其它记账改动一起做）
 
+
+**交接**：2026-09-28 起交给**阶段 2**（`.scratch/gui-motion-editing/`）的实现者 —— 它要动的「记账面」
+（`status.json` 普查数 + 几处计数钉子）与阶段 2 正在改的是同一片地。
+交接文档（真值现状 + 采集资源准备指南）：`%TEMP%\mikumikudream-handoff-ticket28-truth-collection-2026-09-28.md`。
+
 ## 为什么记这一条
 
 票 16 的前提被推翻后，**干净**的 IK 语义证据只在仓库外：
