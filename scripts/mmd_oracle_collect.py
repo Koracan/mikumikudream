@@ -188,9 +188,12 @@ DEFAULT_CONFIG_FILENAME = "mmd_oracle_collect.config.json"
 COLLECTOR_FILENAME = "mmd_oracle_collect.py"
 # ★ provenance 的形状版本（**只有这一条版本轴**）★
 #   * "/2" = 本脚本现在写的形状：多了 switches（原样抄配置）与 vertex_stream（顶点流相位/首帧事实）；
-#   * "/1" = 12 份**已入库的历史记账**（assets/oracle/**/provenance.json）与合成对照——**不许悄悄升版**，
-#          它们没记过开关值 ⇒ 读侧一律按「**未知**」处理（**不是** null）。
+#   * "/1" = **14 份**已入库的历史记账（assets/oracle/**/provenance.json：票 27 之前那 12 份，含
+#          `synthetic/` 合成对照，加上票 28 入库的 `ikon-nocam` / `ikoff-nocam` 2 份）——
+#          **不许悄悄升版**，它们没记过开关值 ⇒ 读侧一律按「**未知**」处理（**不是** null）。
 # 读侧必须同时接受 /1 与 /2：见 tests/oracle_common.py 的 provenance_switches / provenance_vertex_stream。
+# ★ 份数不是判据（票 28 的裁决：读侧规则刻意保持不动）★：读侧按 **schema 字符串**分支、不按份数 ——
+#   这个数只随入库增长（改它只说明记账现状）；要动读侧门槛或本脚本写出的形状都得另立一条票。
 PROVENANCE_SCHEMA = "mmdm.oracle.provenance/2"
 # 顶点流的相位事实（三份带顶点的真值实测：V(f) = skin(A(f-1))，残差 8.14e-08 / 7.19e-08 / 1.35e-07；
 # 按同帧读差 2.6e-02…4.95e-01）。**这是采集侧对观测的记账，不是配置项**。

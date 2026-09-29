@@ -75,6 +75,8 @@ MikuMikuDance v9.32 里**照解 IK**，而 `ikoff-nocam.vmd`（只去掉那 3 �
 （= manifest 里这两条各自的 `sha256`）。真值「腿动 / 腿不动」对仓库样机适用，靠的就是这条字节同一性；
 生成器一旦改了 IK 段的形状，这条同一性就会断（那时真值不再适用）⇒
 `tests/test_fixture_channel_discipline.py` 里有一条断言直接拿这两份真值文件与仓库样机逐字节比。
+★ 票 28 补一句：这两份真值**已入库** `assets/oracle/ikon-nocam/` 与 `assets/oracle/ikoff-nocam/`
+⇒ 仓库内就有副本，上面这条字节同一性在换机器（没有 `.dsh/ground/collect2/`）时也核对得了。
 
 另外记一笔：`camera-only.vmd` **不是**历史负例 —— 它是票 25 在票 24 修好写侧**之前**生成的（生成
 时机早于写侧修复），从未被 MMD 消费过（`assets/oracle/**` 与 `.dsh/ground/**` 都搜不到它），也没有
