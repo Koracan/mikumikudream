@@ -2056,7 +2056,7 @@ namespace {
 // （那条腿静止时正好沿 -Y：链根与 IK 骨都在 (0.5, 0.75, 0)）；在 miku 上腿轴自己离 -Y 有 **3.755°**
 // （左足 (0.896440029, 11.3646402, -0.337760061) -> 左ひざ (0.972199976, 6.34978008, -0.0174900591)，
 // 轴 = (0.015075, -0.997849, 0.063729)；x 分量非 0 ⇒ theta 与 tilt 不是严格的线性差，
-// 实测 tilt=0 -> theta 3.75°、tilt=10 -> theta 6.41°）。三份的 tilt 选值见各自的 maker。
+// 实测 tilt=0 -> theta 3.75°、tilt=10 -> theta 6.40°）。三份的 tilt 选值见各自的 maker。
 void theta_reach_direction(double tilt_degrees, double out[3]) {
     const double tilt = tilt_degrees * 3.14159265358979323846 / 180.0;
     out[0] = 0.0;
@@ -2099,8 +2099,10 @@ io::VmdFile make_theta_reach_sweep_motion(const std::string& model_name, const s
 }
 
 // 三份的倾角（模型空间里从 -Y 起的倾角；theta 的换算见 theta_reach_direction 的注释）。
-const double kThetaZeroTiltDegrees = 0.0;    // u = (0, -1, 0)：正下方（miku 上 theta = 3.75°）
-const double kThetaTenTiltDegrees = 10.0;    // u = (0, -cos10°, +sin10°)（miku 上 theta = 6.41°）
+const double kTiltZeroDegrees = 0.0;    // u = (0, -1, 0)：正下方（miku 上 theta = 3.75°）
+// ★ 名字按**倾角**取、不按 theta：theta 是**测出来的**（A 的腿轴正好是 -Y ⇒ 两者相等；miku 差 3.755°）。★
+//   fixture id 里写的 theta 也是测出来的那个值（theta3p75 / theta6p40 / theta10）。
+const double kTiltTenDegrees = 10.0;    // u = (0, -cos10°, +sin10°)（miku 上 theta = 6.40°）
 
 }  // namespace
 
@@ -2121,7 +2123,7 @@ Fixture make_single_leg_ik_near_reach_theta10() {
     f.vmd_kind = VmdKind::kModelMotion;
     f.measures = VmdSegment::kNone;
     f.purpose =
-        "theta 悬崖的**入库资产对照点**（票 43b 的 A-theta10）：在 single-leg-ik.pmx 上把自带 IK"
+        "theta 悬崖的**入库资产对照点**（票 43b 的 A-theta10；名字里的 10 = 实测 10.00°）：在 single-leg-ik.pmx 上把自带 IK"
         "（左足ＩＫ -> 左足首、链根 左足）的目标沿**离腿轴 10°** 的方向从 d/L=0.60 推到 0.96，"
         "并在 111..120 帧**保持 0.960**（10 帧窗口）；用来在不需要第三方模型的资产上取同形状的对照";
     f.notes.push_back(
@@ -2147,26 +2149,26 @@ Fixture make_single_leg_ik_near_reach_theta10() {
         "读出来**：L1 = 0.33、L2 = 0.34、L = 0.67，且 左足 与 左足ＩＫ 的静置原点重合 (0.5, 0.75, 0)。");
     const LegChainGeometry chain = read_leg_chain(base.pmx, "hip", "knee", "ankle", "leg_ik");
     f.vmd = make_theta_reach_sweep_motion(base.pmx.model_name, original_bone_name(base.pmx, "leg_ik"),
-                                          chain, kThetaTenTiltDegrees, 120);
+                                          chain, kTiltTenDegrees, 120);
     return f;
 }
 
-// 票 43b / B-1：miku 上的 **theta = 0（正下方）** 扫描 —— ★ 判 ① vs ② 的那一份 ★
+// 票 43b / B-1：miku 上的 **theta = 3.75°** 扫描（u = 正下方）—— ★ 判 ① vs ② 的那一份 ★
 //
 // 它是票 42 帧 100 的**签名复现**：同一个资产、同一个 d/L、我们自己的 dump 在第 120 帧是
 // res 0.32766 / 膝 bend 15.54°（票 42 帧 100：0.32900 / 15.42°）。真 MMD 在这一格的值
 // **还没有采集** —— 这三份就是去采它的输入。
 // ★ 与 A 的 theta=0 不同：miku 的腿轴离 -Y 有 3.755°（见上），所以 u = (0,-1,0) 时本份
 //   是「贴近但不共线」（我们的膝 bend = 15.5°，**在**限位盒内）⇒ 有资格当判据。
-Fixture make_miku_leg_ik_near_reach_theta0() {
+Fixture make_miku_leg_ik_near_reach_theta3p75() {
     Fixture f;
-    f.id = "miku-leg-ik-near-reach-theta0";
+    f.id = "miku-leg-ik-near-reach-theta3p75";
     f.has_pmx = false;
     f.serves = "43b";
     f.vmd_kind = VmdKind::kModelMotion;
     f.measures = VmdSegment::kNone;
     f.purpose =
-        "票 42 帧 100 的**签名复现输入**（票 43b 的 B-theta0）：在 .dsh/tda/miku.pmx（不入库、"
+        "票 42 帧 100 的**签名复现输入**（票 43b 的 B-theta3.75）：在 .dsh/tda/miku.pmx（不入库、"
         "自行获取）上把 左足ＩＫ 的目标沿**正下方**从 d/L=0.60 推到 0.96，并在 111..120 帧保持 0.960"
         "（10 帧窗口）；用来采「真 MMD 在这一格够不够到」——那是判 ①（原生）还是 ②（我们的缺陷）的唯一缺口";
     f.notes.push_back(
@@ -2194,41 +2196,41 @@ Fixture make_miku_leg_ik_near_reach_theta0() {
         "左足首 (1.01300001, 0.795060158, 0.680529952)、左足ＩＫ (1.01300001, 0.795060039, "
         "0.680530012) ⇒ L1 = 5.025647666、L2 = 5.598554277、L = 10.624201943。");
     const LegChainGeometry chain = miku_leg_chain();
-    f.vmd = make_theta_reach_sweep_motion("Tda式ミク", "左足ＩＫ", chain, kThetaZeroTiltDegrees, 120);
+    f.vmd = make_theta_reach_sweep_motion("Tda式ミク", "左足ＩＫ", chain, kTiltZeroDegrees, 120);
     return f;
 }
 
-// 票 43b / B-2：miku 上的 **theta = 10°** 扫描 —— 悬崖边上的第二格。
+// 票 43b / B-2：miku 上的 **theta = 6.40°** 扫描（tilt = 10°）—— 悬崖边上的第二格。
 //
 // 我们自己的 dump 在这一格的第 120 帧是 res 0.10280 / 膝 bend 28.33°（theta=0 与 theta=30° 之间）。
 // 与 theta=0 那一份一起采，才能把悬崖的**真 MMD 侧**也画出来（两个点 + 上一轮的 30° 那个点）。
-Fixture make_miku_leg_ik_near_reach_theta10() {
+Fixture make_miku_leg_ik_near_reach_theta6p40() {
     Fixture f;
-    f.id = "miku-leg-ik-near-reach-theta10";
+    f.id = "miku-leg-ik-near-reach-theta6p40";
     f.has_pmx = false;
     f.serves = "43b";
     f.vmd_kind = VmdKind::kModelMotion;
     f.measures = VmdSegment::kNone;
     f.purpose =
-        "theta 悬崖的第二格（票 43b 的 B-theta10）：miku 上把 左足ＩＫ 的目标沿**离腿轴 6.41°**"
-        "（模型空间里从 -Y 倾 10°）的方向推到 d/L=0.96 并保持 111..120 帧；与 theta0 那一份一起"
+        "theta 悬崖的第二格（票 43b 的 B-theta6.40）：miku 上把 左足ＩＫ 的目标沿**离腿轴 6.40°**"
+        "（模型空间里从 -Y 倾 10°）的方向推到 d/L=0.96 并保持 111..120 帧；与 theta3p75 那一份一起"
         "把悬崖的真 MMD 侧画出来";
     f.notes.push_back(
-        "★ 判什么：与 theta0 那一份同一件事（theta 是变量），只是取在悬崖的**边上**："
+        "★ 判什么：与 theta3p75 那一份同一件事（theta 是变量），只是取在悬崖的**边上**："
         "我们自己的 dump 在第 120 帧是 res 0.10280 / 膝 bend 28.33°（上一轮 theta=30° 那份是 0.0171）。"
         "两个点 + 上一轮那个 30° 的点，才能看出「我们停短」发生在哪一段 theta 上、真 MMD 又在哪里跟上。");
     f.notes.push_back(
-        "★ 排程与 theta0 那份**逐帧相同**（含 111..120 的 0.960 保持窗口）：d/L 帧 0..110 与既有两份"
-        "逐帧同值；本份与 theta0 那份的**唯一差别是方向**（单变量）。");
+        "★ 排程与 theta3p75 那份**逐帧相同**（含 111..120 的 0.960 保持窗口）：d/L 帧 0..110 与既有两份"
+        "逐帧同值；本份与 theta3p75 那份的**唯一差别是方向**（单变量）。");
     f.notes.push_back(
         "★ 方向 u = 模型空间里从 -Y 向 +Z 倾 **10°**（x 分量恒为 0）⇒ 目标与链根同处 YZ 平面；"
-        "miku 的静置腿轴离 -Y 有 3.755° ⇒ 本份的 theta = 6.41°。");
+        "miku 的静置腿轴离 -Y 有 3.755° ⇒ 本份的 theta = 6.40°。");
     f.notes.push_back(
         "★ **不带相机段**（0 键）、**不带 IK 段**（0 键）；采集前**必须在 MMD 表示枠里确认相关 IK 全开**"
-        "（左足ＩＫ / 左つま先ＩＫ）并写进 notes。几何常量与 theta0 那份同一组（冻在生成器里，"
+        "（左足ＩＫ / 左つま先ＩＫ）并写进 notes。几何常量与 theta3p75 那份同一组（冻在生成器里，"
         "来源见 miku_leg_chain 的注释；那份模型不入库、自行获取）。");
     const LegChainGeometry chain = miku_leg_chain();
-    f.vmd = make_theta_reach_sweep_motion("Tda式ミク", "左足ＩＫ", chain, kThetaTenTiltDegrees, 120);
+    f.vmd = make_theta_reach_sweep_motion("Tda式ミク", "左足ＩＫ", chain, kTiltTenDegrees, 120);
     return f;
 }
 
@@ -2258,11 +2260,11 @@ std::vector<Fixture> make_fixtures() {
             // 已有真值），B 是给 .dsh/tda/miku.pmx（不入库）用的同一条排程。
             make_single_leg_ik_near_reach(),
             make_miku_leg_ik_near_reach(),
-            // 票 43b：把目标方向搬进 theta 悬崖（三个 theta 窗口：B-theta0 / B-theta10 / A-theta10）。
+            // 票 43b：把目标方向搬进 theta 悬崖（B-theta3.75 / B-theta6.40 / A-theta10）。
             // 同样追加在**末尾**（前面的下标被 make_malformed() 钉着；既有样机的字节一个都不许动）。
             make_single_leg_ik_near_reach_theta10(),
-            make_miku_leg_ik_near_reach_theta0(),
-            make_miku_leg_ik_near_reach_theta10()};
+            make_miku_leg_ik_near_reach_theta3p75(),
+            make_miku_leg_ik_near_reach_theta6p40()};
 }
 
 }  // namespace fixtures
