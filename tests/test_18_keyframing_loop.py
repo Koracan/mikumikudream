@@ -717,13 +717,24 @@ class KeySpaceAnchorTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, dump_text(proc))
         scrub, key = dump["results"]
         self.assertEqual(key["edit"]["status"], "ok", key["edit"]["problem"])
-        self.assertEqual(key["pose_before_sha256"], key["pose_after_sha256"], "打键改变了看见的姿态")
-        self.assertEqual(key["pose_after_sha256"], scrub["pose_after_sha256"])
+        # ★ 2026-09-30（票 38，tech lead 裁决 (a)）★：把**作者本人的数**写回去 ⇒ 算子判 unchanged
+        # ⇒ wrote_edit=0、**没有产物**。这是「逐位往返」的**最强形式**（一个字节都不用改），
+        # 比断言产物 sha 更强 —— 它把「no-op」与「重编码出相同字节」两件事**区分开**了。
+        # 为什么改：产品变强了（票 38 把键空间的平移取成求值器的动画平移字段 anim_translate，
+        # 于是 センター 上写回去的正是作者那条键本身）；判据要跟着变强，不许为了让旧用例保持绿而放宽。
+        # ★ 登记的缺口 ★：no-op 时不记 post-edit 姿态指纹（`pose_after_sha256` 是**空串**）⇒
+        # 「姿态没变」这件事在 no-op 情况下**没有证据**（本票不动产品：那是 src/gui 的地盘）。
+        self.assertFalse(key["edit"]["wrote_edit"], "把作者本人的数写回去**不该重写文件**（no-op）")
+        self.assertEqual(key["edit"]["product_sha256"], "", "no-op 不该有产物")
         written = key["edit_request"]["transform"]["translate"]
+        # 逐位 = **收敛到 float32 再比**（不是容差）：dump 的 JSON 用 %.9g 往返 float32，
+        # 解析回来是最近的 double（差 ~1e-9），所以直接比 double 会假红 —— 这一步是逐位的定义。
+        def as_f32(value):
+            return struct.unpack("<f", struct.pack("<f", value))[0]
         for slot, name in enumerate("xyz"):
-            self.assertAlmostEqual(written[slot], authored[slot], delta=1e-5,
-                                   msg="写回去的 %s = %.9g 与文件里作者的 %.9g 不符"
-                                       % (name, written[slot], authored[slot]))
+            self.assertEqual(as_f32(written[slot]), as_f32(authored[slot]),
+                             "写回去的 %s = %.9g 与文件里作者的 %.9g 的 float32 不同"
+                             % (name, written[slot], authored[slot]))
 
     def test_keypose_on_the_head_at_an_interpolated_frame_changes_nothing(self):
         """帧 517、頭（源动作在这一帧没有键、父骨一直在动）：打完键那一帧的姿态一个 bit 都不许变。"""
