@@ -100,7 +100,7 @@
 | `tests/test_04_eval.py`（saba 交叉验证那 4 条） | **4 skip** + 1 条预存红（票 44 的 P1） | 4 条真跑、skip 0，只剩那 1 条预存红 | **响亮 skip** ✔ |
 | `tests/test_26_saba_harness_recipe.py` | 8 条：7 绿 + **1 skip** | 8 条全绿、skip 0 | **响亮 skip** ✔ |
 | `tests/test_out_of_tree_hutao_oracle.py` | **1 skip** | 真跑、skip 0 | **响亮 skip** ✔ |
-| `tests/test_13_gui_shell.py`（`.dsh/qt/**`，9 条） | **9 skip**（理由带 `<Qt>/bin` 三条候选 + `fetch_qt.bat` + `build.bat` + `test.bat`） | — | **响亮 skip** ✔ |
+| `tests/test_13_gui_shell.py`（`.dsh/qt/**`，9 条） | **9 skip**（理由带 `<Qt>/bin` 的候选（票 47 当时是 3 条；现在是 8 条：`$MMDM_QT_ROOT` > 主检出 > 树根 > 祖先链，见 §0.2） + `fetch_qt.bat` + `build.bat` + `test.bat`） | — | **响亮 skip** ✔ |
 | `tests/test_03_inspect.py` / `test_03_motion.py` | **红**（`AssertionError: 真值样本缺失: …\.dsh\ground\hutao\hutao.pmx`） | 18 + 23 条全绿、skip 0 | ★ 它们读的是 **(c)** ⇒ 另案（见下） ★ |
 
 **结论 1**：缺 (b) 的**工具链 / 参照源** ⇒ **响亮 skip** —— 与 §0.1 第二条一致，**不是违规**。13 条（vendor）+ 9 条（Qt）
