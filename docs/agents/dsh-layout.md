@@ -12,7 +12,7 @@
 | 类 | 名字 | 例行 | **库可否依赖** | **缺失时** |
 |---|---|---|---|---|
 | **(a)** | **一次性**（用后即焚） | `.dsh/wt/**`（worktree）、`.dsh/spike/**`、`.dsh/*.log`（含集成日志）、主树 `build/**` | ★ **不可以** ★ | 无所谓（可再生成 / 已用完） |
-| **(b)** | **第三方、不能入库** | `.dsh/tda/miku.pmx`（判产品所需）；`.dsh/qt/**`（Qt 工具链）；`.dsh/vendor/**`（nanoem / bullet / alembic / imath / saba 参照源） | **可以**（唯一允许的"外部"依赖） | ★ **按用途分两条（§0.1）**：判产品所需 ⇒ **红 + 取回途径**；工具链 / 交叉验证参照源 ⇒ **响亮 skip**（原因 + **全部**候选 + 取回命令，进 `[SKIP-CENSUS]`）★ |
+| **(b)** | **第三方、不能入库** | `.dsh/tda/miku.pmx`（判产品所需：完整人物模型）；`.dsh/lamb/lamb-long.vmd`（判产品所需：标准动作）；`.dsh/qt/**`（Qt 工具链）；`.dsh/vendor/**`（nanoem / bullet / alembic / imath / saba 参照源） | **可以**（唯一允许的"外部"依赖） | ★ **按用途分两条（§0.1）**：判产品所需 ⇒ **红 + 取回途径**；工具链 / 交叉验证参照源 ⇒ **响亮 skip**（原因 + **全部**候选 + 取回命令，进 `[SKIP-CENSUS]`）★ |
 | **(c)** | **入库前的缓冲** | `.dsh/ground/**`（`collect*/`、`oracle/`、第三方真值）、将来的新采集 | ★ **不可以** —— 缓冲只能**被消费**（入库或摘要化）★ | 无所谓（库不该需要它）—— ★ 例外：`tests/test_03_*.py` 现在**真的依赖它**（缺 ⇒ 红），另案，见 §4 ★ |
 
 **一句话**：**库只能依赖 (b)**；(a) 永远不许依赖；**(c) 必须被消费掉**（入库 ⇒ 变成库内资产；或"摘要化"⇒ 数字/sha256/命令写进 ADR 或票面，然后删）。
@@ -20,10 +20,16 @@
 ### 0.1 (b) 的两半：**"缺失时怎么办"的判据是"这份东西是干什么用的"**
 
 * ★ **判产品所需 / 协议要求**（`AGENTS.md` 与用户明令）⇒ **红 + 给出取回途径，不许 skip** ★。
-  **目前只有一份**：`.dsh/tda/miku.pmx`（用户原话「我们禁止 skip 需要她的测试」）。
-  样板 = `tests/ground_truth.py:346-347`：红的话里带下载入口 <https://bowlroll.net/file/4576>、**找过的全部候选**、
-  以及"为什么它不 skip"；实现是 `require_miku()` / `RequiredAssetMissing`（**AssertionError** 子类 ⇒ 一条**失败**，
-  不会被 `[SKIP-CENSUS]` 当成"少跑了一条"）。
+  **目前有两份，同一条规矩**：
+  * `.dsh/tda/miku.pmx` —— **完整人物模型**的标准用例（用户原话「我们禁止 skip 需要她的测试」）。
+    样板 = `tests/ground_truth.py:346-347`：红的话里带下载入口 <https://bowlroll.net/file/4576>、**找过的全部候选**、
+    以及"为什么它不 skip"；实现是 `require_miku()` / `RequiredAssetMissing`（**AssertionError** 子类 ⇒ 一条**失败**，
+    不会被 `[SKIP-CENSUS]` 当成"少跑了一条"）。
+  * `.dsh/lamb/lamb-long.vmd` —— **标准动作**的样板（票 50，用户 2026-09-29 的决定）。同一个形状：红的话里
+    **同时**带下载入口 <https://bowlroll.net/file/30717> 与**密码所在的视频** <https://www.nicovideo.jp/watch/sm22498017>、
+    **找过的全部候选**（覆盖 → 主检出 → anchor → 祖先链）、以及"为什么它不 skip"；实现是
+    `require_lamb()`（与 `require_miku()` **同一个模块、同一个 `RequiredAssetMissing`**）。
+    显式覆盖：`$MMDM_LAMB_FILE`（文件）/ `$MMDM_LAMB_DIR`（目录）。
 * ★ **工具链 / 交叉验证参照源**（`.dsh/qt/**`、`.dsh/vendor/**`）⇒ **响亮 skip** ★：reason 里必须有
   **缺的是哪一份（具体到文件 / 目录）+ 找过的全部候选路径（按查找顺序，标存在 / 不存在）+ 取回命令**，
   并由 `tests/run_all.py` 的 `[SKIP-CENSUS]` **逐条**打印（`AGENTS.md` 硬规矩②）。
@@ -37,15 +43,15 @@
 
 ### 0.2 寻址顺序：**一处实现** `tools/dsh_root.py`（覆盖 > 主检出 > anchor > 祖先链）
 
-四类第三方资源（`.dsh/{tda,vendor,qt,ground}/**`）**只有一个**寻址实现：`tools/dsh_root.py` 的
-`candidates(sub)` / `dsh_root(sub)`。四个消费者**全部**改用它 —— `tests/ground_truth.py`（真值现场 + miku）、
+五类第三方资源（`.dsh/{tda,vendor,qt,ground,lamb}/**`）**只有一个**寻址实现：`tools/dsh_root.py` 的
+`candidates(sub)` / `dsh_root(sub)`。所有消费者**全部**改用它 —— `tests/ground_truth.py`（真值现场 + miku + lamb）、
 `tools/vendor_refs.py`（参考源）、`tools/verify_qt.py`（Qt 的候选表）、两个 GUI 用例（`test_13` / `test_28` 的 Qt 候选）：
 **规矩只此一处**，谁都不许再自己拼一遍祖先链（"同一件事有八份实现"那个坑，见 `tests/ground_truth.py` 开头第 2 条）。
 
 | # | 候选 | 形态 | 说明 |
 |---|---|---|---|
-| ① | **显式覆盖**（最高，且**权威**） | `$MMDM_TDA_MIKU`（文件）/ `$MMDM_TDA_DIR`（目录）/ `$MMDM_VENDOR_DIR` / `$MMDM_QT_ROOT` / `$MMDM_GROUND_DIR` | 指定了就**只看它**（顺序不变）：不在 = 环境坏了 ⇒ miku **红**、其他**响亮 skip**；**不**回落到任何自动候选 |
-| ② | ★ **`<主检出>` 的 `.dsh/`** ★（**第一自动候选**） | `<git-common-dir>/..` + `/.dsh/tda` \| `/.dsh/vendor` \| `/.dsh/qt/<版本>/<arch>` \| `/.dsh/ground` | `git rev-parse --git-common-dir` 的父目录。**相对路径**按 anchor 解析成绝对；`.git` 是文件（worktree 的常态）由 git 自己认；**没有 git / 不是仓库 ⇒ 这条候选不存在**（不抛异常）；只在 anchor 就是它那棵 git 树的顶层时才算 |
+| ① | **显式覆盖**（最高，且**权威**） | `$MMDM_TDA_MIKU`（文件）/ `$MMDM_TDA_DIR`（目录）/ `$MMDM_VENDOR_DIR` / `$MMDM_QT_ROOT` / `$MMDM_GROUND_DIR` / `$MMDM_LAMB_FILE`（文件）/ `$MMDM_LAMB_DIR`（目录） | 指定了就**只看它**（顺序不变）：不在 = 环境坏了 ⇒ miku 与 lamb **红**、其他**响亮 skip**；**不**回落到任何自动候选 |
+| ② | ★ **`<主检出>` 的 `.dsh/`** ★（**第一自动候选**） | `<git-common-dir>/..` + `/.dsh/tda` \| `/.dsh/vendor` \| `/.dsh/qt/<版本>/<arch>` \| `/.dsh/ground` \| `/.dsh/lamb` | `git rev-parse --git-common-dir` 的父目录。**相对路径**按 anchor 解析成绝对；`.git` 是文件（worktree 的常态）由 git 自己认；**没有 git / 不是仓库 ⇒ 这条候选不存在**（不抛异常）；只在 anchor 就是它那棵 git 树的顶层时才算 |
 | ③ | `<anchor>/.dsh/<子路径>` | anchor = 本测试树的仓库根 / 工作树根 | 单检出（没有 worktree）时它就是② —— 老规矩，保持 |
 | ④ | 祖先链 | 从 anchor 往上逐级找 `<p>/.dsh/<子路径>` | 级数上限不变：`dsh_root.ANCESTOR_LOOKUPS = 6` |
 
@@ -87,7 +93,7 @@
 
 * **(a)** `.dsh/wt/*`（一堆已合分支的工作树，**待一次性清**）、`.dsh/*.log`、主树 `build/**`（`build/*.exe` 被陈旧守卫依赖，但它**可再生成**，所以说它是 (a) 而"可依赖"——守卫的职责就是发现它旧了）；★ `.dsh/spike` —— **曾是 spike 场地，本机已无**，而且**不是库的依赖**（全仓只有注释提到它；审计两臂都没有它而 skip 0，见 §4）⇒ 只归 (a) ★；
 * **(b)** —— **两半都在这里**：
-  * **判产品所需**：`.dsh/tda/miku.pmx`（**唯一**；`tests/ground_truth.py` 已把它实现成"**红 + 打印 bowlroll 链接与目标路径**"，`ground_truth.py:346-347` —— 符合 §0.1）；
+  * **判产品所需**（两份，同一条规矩）：`.dsh/tda/miku.pmx`（`tests/ground_truth.py` 已把它实现成"**红 + 打印 bowlroll 链接与目标路径**"，`ground_truth.py:346-347` —— 符合 §0.1）与 `.dsh/lamb/lamb-long.vmd`（票 50：`require_lamb()`，红的话里带下载链接 + **密码所在的视频**，同 §0.1）；
   * **工具链 / 参照源**：`.dsh/qt/6.11.2/msvc2022_64`（`$MMDM_QT_ROOT`）、`.dsh/vendor/{nanoem,bullet,alembic,imath,saba,saba-harness}`（取回命令、上游地址与 pin 见 §4 的表）；
 * **(c)** `.dsh/ground/{collect,collect2,collect3,oracle,hutao,tok.vmd,**old-fixtures**}`。
   > ★ 票 48 状态点名 ★：`collect/{sdef-skin,append-translate}/out/**` 已被**消费**（⇒ `assets/oracle/`，消费者改读库内）

@@ -394,3 +394,124 @@ def require_miku(anchor=REPO_ROOT):
         # “要的文件” = **第一自动候选**（主检出的 .dsh/tda/miku.pmx；拿不到就是 <anchor> 那一条）
         # —— 与寻址同一个顺序，告诉人“该把文件放到哪”。
         % (miku_candidates(anchor)[0][1], _describe_miku_candidates(anchor), _miku_missing_details()))
+
+# --------------------------------------------------------------------------------------
+# 第三类之第二份：**标准动作** lamb（`.dsh/lamb/lamb-long.vmd`）—— 与 miku **同一条规矩**：缺 ⇒ **红**，绝不 skip
+#
+# 与 miku 的关系：**同一档资产、同一条判据**，只是用途不同 ——
+#   miku = 「完整人物模型」的标准用例（`require_miku`）；lamb = 「标准动作」的样板（用户 2026-09-29 的决定）。
+# 所以这一段是 miku 那一段的**同一个形状**（连措辞口径都对齐：两条链接 + **全部**候选 + 为什么不 skip），
+# 定位仍然只有一份实现（`tools/dsh_root.py`：覆盖 → 主检出 → anchor → 祖先），**不另写祖先链**。
+#
+# 判据（**会失败的路径**见 tests/test_50_lamb_witness.py）：
+#   * 显式指定（$MMDM_LAMB_FILE 文件级 / $MMDM_LAMB_DIR 目录级）却不在 ⇒ RequiredAssetMissing ⇒ **红**
+#     （**权威**：指定了就绝不回落到祖先猜测 —— 与 miku / MMDM_GROUND_DIR / MMDM_HUTAO 同一条纪律）；
+#   * 没人显式指定、候选里也找不到 ⇒ RequiredAssetMissing ⇒ **红**，话里带**两条**链接
+#     （下载入口 + **密码在视频简介**）与全部候选；
+#   * ★ 没有 skip 这条路 ★：它不是「交叉验证参照源」，是「判产品所需」（见 docs/agents/dsh-layout.md §0.1）。
+# --------------------------------------------------------------------------------------
+
+#: 下载入口（票面给的）。
+LAMB_DOWNLOAD_URL = "https://bowlroll.net/file/30717"
+#: ★ 密码在**视频简介**里 ★（缺了它下不动 —— 这条链接必须和下载链接一起出现在红的话里）。
+LAMB_PASSWORD_URL = "https://www.nicovideo.jp/watch/sm22498017"
+#: 目录级显式覆盖（与 $MMDM_TDA_DIR 同一形状）。
+LAMB_DIR_ENV = "MMDM_LAMB_DIR"
+#: **文件**级显式覆盖（与 $MMDM_TDA_MIKU 同一形状）。
+LAMB_FILE_ENV = "MMDM_LAMB_FILE"
+#: 相对 <anchor>/.dsh/ 的路径。**标准件 = 长骨人用那一份**（短骨变体不是本票的标准件）。
+LAMB_RELPARTS = ("lamb", "lamb-long.vmd")
+#: 下载包里的另一个名字：与标准件**逐字节相同**（本机实测同 sha256）⇒ 改个名就能用。只用在诊断话里。
+LAMB_ALT_NAME = "lamb足ボーン長い人用.vmd"
+#: 另一个变体（短骨人用）：**不是**标准件，只作诊断时顺带点名。
+LAMB_SHORT_VARIANT_NAME = "lamb足ボーン短い人用.vmd"
+
+
+def lamb_override():
+    """显式指定（**文件级优先于目录级**）⇒ (标签, 绝对路径)；没人指定 ⇒ None。"""
+    declared_file = os.environ.get(LAMB_FILE_ENV)
+    if declared_file:
+        return ("$%s（显式指定文件）" % LAMB_FILE_ENV, os.path.abspath(declared_file))
+    declared_dir = os.environ.get(LAMB_DIR_ENV)
+    if declared_dir:
+        return ("$%s（显式指定目录）" % LAMB_DIR_ENV,
+                os.path.join(os.path.abspath(declared_dir), LAMB_RELPARTS[-1]))
+    return None
+
+
+def lamb_candidates(anchor=REPO_ROOT, main=None):
+    """找过的**全部**候选，(标签, 绝对路径)，顺序 = 查找顺序（诊断与红的话都用它）。
+
+    顺序（**唯一实现**：`tools/dsh_root.py`，与 miku 同一份）：
+      ① 显式覆盖（`$MMDM_LAMB_FILE` 文件级 / `$MMDM_LAMB_DIR` 目录级；**权威**）>
+      ② **`<主检出>/.dsh/lamb/lamb-long.vmd`**（第一自动候选）> ③ `<anchor>/.dsh/lamb/lamb-long.vmd` >
+      ④ 祖先链（最多 `ANCESTOR_LOOKUPS` 级）。
+    """
+    return dsh_root.candidates(LAMB_RELPARTS, anchor=anchor, override=lamb_override(),
+                               lookups=ANCESTOR_LOOKUPS, main=main)
+
+
+def _describe_lamb_candidates(anchor=REPO_ROOT):
+    """候选表（按查找顺序，逐条标存在/不存在）+ 主检出那一步的结论。"""
+    anchor = os.path.abspath(anchor)
+    main = dsh_root.main_checkout(anchor)
+    return (dsh_root.render(lamb_candidates(anchor, main), exists=os.path.isfile)
+            + dsh_root.main_note(main[1]))
+
+
+def lamb_path(anchor=REPO_ROOT):
+    """解析「标准动作」；返回绝对路径或 None（**不抛**，诊断用）。
+
+    **显式指定是权威的**：指定了就只看那一个路径，绝不回落到祖先猜测
+    （否则「我明明指了一个错的目录，它却偷偷用了别处的文件」—— 那是最难查的一类假绿）。
+    """
+    override = lamb_override()
+    if override:
+        return override[1] if os.path.isfile(override[1]) else None
+    for _label, path in lamb_candidates(anchor):
+        if os.path.isfile(path):
+            return path
+    return None
+
+
+def _lamb_missing_details():
+    """红的话的尾部：为什么不在仓库里 + 怎么补（两条链接）+ 为什么它不 skip。"""
+    return (
+        "  为什么它不在仓库里：它是**第三方动作**（分发条件**不允许再配布**）——"
+        "所以它只能本机放一份（.dsh/ 已被 .gitignore 覆盖，git check-ignore 认得它）。\n"
+        "  怎么补：去 %s 下载（★ **密码在视频简介**里：%s ★），最终路径 = <repo>/.dsh/lamb/lamb-long.vmd"
+        "（也可用 $%s 指文件、$%s 指目录显式覆盖）。下载包里那一份若叫 %s，它与标准件**逐字节相同**"
+        "（本机实测同一个 sha256），改名或复制过来即可。\n"
+        "  为什么不像别的资产那样 skip：标准动作**只有这一份**用例（用户 2026-09-29 的决定：lamb 是标准动作的"
+        "样板）；静默跳过会让「动作读得进来、驱动得上、折叠得对」这一整类覆盖变成 0，"
+        "而 [SKIP-CENSUS] 看起来只是「少跑了一条」。"
+        % (LAMB_DOWNLOAD_URL, LAMB_PASSWORD_URL, LAMB_FILE_ENV, LAMB_DIR_ENV, LAMB_ALT_NAME))
+
+
+def require_lamb(anchor=REPO_ROOT):
+    """要那份标准动作：**任何情形下缺都 ⇒ RequiredAssetMissing（红）**，返回绝对路径。
+
+    与 `require_miku()` **同一条规矩**：同一个模块、同一个 RequiredAssetMissing、同一套候选顺序
+    （`tools/dsh_root.py`）—— 没有 skip 这条路，这是票 50 的判据。
+    """
+    override = lamb_override()
+    if override:
+        label, path = override
+        if not os.path.isfile(path):
+            raise RequiredAssetMissing(
+                "%s=%s 显式指向的这个文件不存在（显式指定却不在 = 环境坏了，不是「没有标准动作」；"
+                "而且显式指定**不回落到猜测**）。\n"
+                "  找过的候选（按查找顺序）：%s\n%s"
+                % (label, path, _describe_lamb_candidates(anchor), _lamb_missing_details()))
+        return path
+    path = lamb_path(anchor)
+    if path:
+        return path
+    raise RequiredAssetMissing(
+        "需要标准动作的测试用的那份动作不在本机（**这一条故意不 skip**）。\n"
+        "  要的文件：%s\n"
+        "  找过的候选（按查找顺序）：%s\n%s"
+        # “要的文件” = **第一自动候选**（主检出的 .dsh/lamb/lamb-long.vmd；拿不到就是 <anchor> 那一条）
+        # —— 与寻址同一个顺序，告诉人“该把文件放到哪”。
+        % (lamb_candidates(anchor)[0][1], _describe_lamb_candidates(anchor), _lamb_missing_details()))
+
