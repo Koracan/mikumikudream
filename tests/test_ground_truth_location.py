@@ -12,6 +12,7 @@
 | `$MMDM_GROUND_DIR` 设了但**不是一个目录** | **红**（显式指定却不在 = 环境坏了，不是"没有真值"） |
 | 现场解析到了，但这次要用的**具体文件**不在 | **红**（曾经是静默 skip ⇒「看起来绿」） |
 | 现场**整体**找不到（干净克隆） | **跳过**，理由里带**找过的所有候选路径** |
+| 主判定说「没现场」，而副判定在任一**钉住的位置**上确实存在（票 53） | **红**（"现场在 X，但定位器看不见它" = **判据自己坏了**，既不是 skip 也不是"环境坏了"） |
 | `env="MMDM_HUTAO"` 这类显式**文件**覆盖设了却不存在 | **红** |
 
 ## 2. 元级反证：把真值目录改名/挪走 ⇒ 相关用例必须红
@@ -33,8 +34,25 @@ skip（那正是本票要堵的坑）。
 ★ 票 49（2026-09-30）：旧标记判的是「**祖先链上有一个 `.dsh` 目录**」，那问错了 —— `.dsh/` 下面
 还住着别的本机工作区（miku / Qt / vendor），所以**清场只删 `.dsh/ground`、留下 `.dsh/`**（那是清场
 的常态、也是目标状态）会让旧标记成立 ⇒ 这一条把「现场整体不在本机」误报成「现场在却缺文件」
-⇒ **清场当场变红**，看到的人会以为清场弄坏了东西。判「现场**本身**在不在」才对，而「现场在不在」
-只有一份实现（`tests/ground_truth.py`）—— 本文件不再自己写一份祖先链（见下面的静态守卫）。
+⇒ **清场当场变红**，看到的人会以为清场弄坏了东西。判「现场**本身**在不在」才对，而「现场在不在」的
+**判定**只有一份实现（`tests/ground_truth.py` 的 `site()`）—— 本文件不再自己写一份**定位器**
+（见下面的静态守卫；票 53 的副判定虽然按位置字面量走一遍，但它**不给任何人路径**，只在主判定说
+「没有」时回答一个布尔问题，见 §4）。
+
+## 4. ★ 票 53：两个独立判定 + 不一致即红 ★（守卫不许被"被测的解析逻辑一坏就静默跳过"）
+
+合并票 48 与票 49 时撞车 —— 同一条标记，两种修法各有一个洞：
+
+* **委托版**（票 49，原实现）：标记**走** `gt.site()`（唯一实现，候选表演进时自动跟随）。洞 =
+  `gt.site()` 若因回归而报"没现场" ⇒ 标记也跟着消失 ⇒ 这条守卫**静默 skip**（"看起来绿"）；
+* **自走版**（票 48）：标记**故意不调用**被测的解析逻辑、自己按位置字面量走祖先链。洞 =
+  **票 47 已把 `<主检出>/.dsh/ground` 加成第一自动候选** ⇒ 仓库外的工作树里 `gt.site()` 判得到、
+  而"从 anchor 走祖先链"判不到 ⇒ 那种布局下**假 skip**。
+
+**裁决**：不要二选一 —— ① **主判定** = `gt.site()`（唯一实现）；② **副判定** = 一份**钉住的位置字面量
+表**（`pinned_site_positions()`，与 `tests/test_02_dsh_root.py` 钉住的候选位置**同源**，但**不走**
+被测的解析循环）；③ 主判定说"没现场"、而副判定在任一钉住位置上**确实存在** ⇒ **红**（判据自己坏了）；
+④ 反向（主判定说"有"而 `require()` 抛）由既有行为覆盖（红）✓。
 
 外加一条**静态守卫**：tests/ 下不许再"自己拼真值路径"（唯一实现只允许在 tests/ground_truth.py 里）。
 """
@@ -46,12 +64,16 @@ import re
 import sys
 import tempfile
 import unittest
+import unittest.mock as mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+TOOLS = os.path.join(ROOT, "tools")
+for _path in (HERE, TOOLS):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
+import dsh_root  # noqa: E402  —— `.dsh/` 寻址的**唯一**实现（这里只用来问「主检出根在哪」）
 import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现
 
 # 本套件真正会读的真值文件（相对现场根）。**新增用例读了新文件就加到这里**：
@@ -76,6 +98,115 @@ REQUIRED_TRUTH_FILES = (
     #   本票原带的那条新用例与票 49 的第一条正控**等价**，合并时按冗余去掉（覆盖未减）。
 )
 
+# =====================================================================================
+# ★ 票 53：两个独立判定 + 不一致即红 ★
+#
+# 由来（合并票 48 / 49 时撞车）：同一条标记有两种修法，各有一个洞 ——
+#   * **委托版**（票 49）：标记走 `gt.site()`（候选表演进时自动跟随）。洞 = 解析逻辑一回归，
+#     标记也跟着说"没现场" ⇒ 这条守卫**静默 skip**（"看起来绿"）；
+#   * **自走版**（票 48）：标记自己按位置字面量走祖先链、故意不调用被测的解析逻辑。洞 = 票 47 已把
+#     `<git-common-dir>/../.dsh/ground` 加成**第一自动候选** ⇒ 仓库外的工作树里 `gt.site()` 判得到、
+#     祖先链判不到 ⇒ **假 skip**。
+#
+# 裁决：不要二选一 —— 主判定（`gt.site()`，唯一实现） + 副判定（钉住的位置字面量表），**不一致 ⇒ 红**。
+# =====================================================================================
+
+#: 现场在 `.dsh/` 下的相对位置（**字面量**）—— 与 `tests/test_02_dsh_root.py` 钉住的候选位置**同源**。
+PINNED_SITE_SUBPARTS = (".dsh", "ground")
+#: ★ 钉住的祖先级数 ★ 写死在这里（契约值 = `dsh_root.ANCESTOR_LOOKUPS`），**不**去问它：
+#: 副判定的意思就是"那边改了这份表也不跟着飘"；两者不一致由
+#: `test_the_pinned_table_is_the_same_positions_as_the_addressing_contract` 当场判红。
+PINNED_ANCESTOR_LOOKUPS = 6
+
+
+class SiteGuardDisagreement(AssertionError):
+    """★ 两个独立判定不一致 ⇒ **红** ★（票 53）—— 既不是 skip，也不是"环境坏了"，而是**判据自己坏了**。
+
+    是 `AssertionError`（**不是** `SkipTest`）⇒ 抛出来就是一条失败，[SKIP-CENSUS] 也不会把它数成跳过。
+    与 `gt.GroundTruthBroken` 分开两个类型是有意的：那一个说的是"现场/文件不在 = 环境坏了"，
+    这一个说的是"现场明明在，定位器却说不在 = 判据坏了"（与"自证不算证据"同族：
+    **一条能被被测对象的回归静默废掉的守卫，不是守卫**）。
+    """
+
+
+def pinned_site_positions(anchor=None):
+    """★ 副判定（票 53）★ 按**钉住的位置字面量**列出「真值现场可能在哪」：`[(label, 绝对路径), ...]`。
+
+    与主判定（`gt.site()`）**同源但不同实现** —— 这正是它能当独立判据的原因：
+
+      * 位置是**写死的字面量**（`<锚点>/.dsh/ground`），**不**经过被测的解析循环（`gt.site()` 的
+        "逐条候选过存在性检查"，以及它依赖的 `dsh_root.candidates()` 候选表）；
+      * 它**不给任何人路径**：取真值文件仍然只有 `gt.require()` 一条路（见模块 docstring §4）；
+      * 锚点只有两个来源：`anchor` 自己（+ 往上 `PINNED_ANCESTOR_LOOKUPS` 级）与 `<git-common-dir>/..`（主检出）
+        —— 后者走 `dsh_root.main_checkout()`（`.dsh/` 寻址的**唯一**实现；连 git 那一步也不许有第二份），
+        它只回答"主检出根在哪"，**不**回答"现场在不在"；
+      * 顺序与 `tools/dsh_root.py` 的契约、`tests/test_02_dsh_root.py` 钉住的候选位置一致：
+        ② `<git-common-dir>/../.dsh/ground`（第一自动候选）> ③ `<anchor>/.dsh/ground` > ④ 祖先链 >
+        ⑤ 旧布局 `dirname(dirname(anchor))/ground`（写死深度，仅兼容，**排在最后**）。
+
+    ★ 票 47 的教训写在这里 ★：**只**走 anchor 的祖先链会**假 skip** —— 工作树在仓库外时现场只在
+    主检出，"从 anchor 往上找"碰不到它。所以主检出那一条**必须**在表里（票 47 已把它加成第一自动候选）。
+
+    ★ 表空 = 副判定被静默关掉 = 有问题 ★（它永远至少有 `<anchor>/.dsh/ground` 那一条）：主判定说
+    "没现场"而表空 ⇒ `site_marker()` 判**红**，绝不当成"干净克隆"放过。
+    """
+    anchor = os.path.abspath(gt.REPO_ROOT if anchor is None else anchor)
+    positions = []
+    main_root = dsh_root.main_checkout(anchor)[0]     # 只问"主检出根在哪"，不问"现场在不在"
+    if main_root:
+        positions.append(("主检出/.dsh/ground（第一自动候选；与 tests/test_02_dsh_root.py 钉住的②同一位置）",
+                          os.path.join(main_root, *PINNED_SITE_SUBPARTS)))
+    positions.append(("<anchor>/.dsh/ground（anchor=%s）" % anchor,
+                      os.path.join(anchor, *PINNED_SITE_SUBPARTS)))
+    directory = anchor
+    for _ in range(PINNED_ANCESTOR_LOOKUPS):
+        parent = os.path.dirname(directory)
+        if parent == directory:
+            break
+        directory = parent
+        positions.append(("祖先 %s 下的 .dsh/ground" % directory,
+                          os.path.join(directory, *PINNED_SITE_SUBPARTS)))
+    # 旧布局（写死深度）：形状**只**许从 gt.legacy_ground_dir() 拿 —— tests/ 下不许再手写
+    # `dirname(dirname(...))/ground`（NoHandRolledGroundLocatorTest 静态判红，票 01）。
+    positions.append(("旧布局 dirname(dirname(anchor))/ground（写死深度，仅兼容）",
+                      gt.legacy_ground_dir(anchor)))
+    return positions
+
+
+def _judge_the_missing_site(anchor, resolved):
+    """主判定说"没现场"之后的**副判定**：钉住的位置上真有现场 ⇒ 红（判据自己坏了）；都没有 ⇒ None。
+
+    None = 现场整体不在本机（干净克隆）⇒ 这条守卫**合法地**跳过（理由里带主判定的全部候选）。
+
+    ★ 表空（= 副判定被关掉）不在这里额外改结论 ★：**红只由"两个判定冲突"触发**。
+    证法：`test_counterproof_b_...` 把表整表 patch 成空 ⇒ 标记照旧 = 主判定的现场根（既有 11 条全绿）；
+    而表空**本身**是缺陷 ⇒ 由 `test_the_pinned_table_is_the_same_positions_as_the_addressing_contract`
+    当场判**红**并说明（把表整表 patch 成空 ⇒ 只有那一条红）—— 所以那个世界里这条守卫也不是静默的。
+    """
+    positions = pinned_site_positions(anchor)
+    existing = [(label, path) for label, path in positions if os.path.isdir(path)]
+    if not existing:
+        return None
+    # 同一个现场可能被多条钉住的位置命中（主检出 / 祖先 / 旧布局）：去重后才好读。
+    paths = []
+    for _label, path in existing:
+        if path not in paths:
+            paths.append(path)
+    found = "、".join(paths)
+    table = dsh_root.render(positions, exists=os.path.isdir)
+    raise SiteGuardDisagreement(
+        "★ 判据自己坏了 ★ 真值现场在 %s，但定位器看不见它 —— 两个独立判定不一致 ⇒ **红**"
+        "（这既不是 skip，也不是「环境坏了」）。\n"
+        "  · 主判定（唯一实现 `gt.site()`）：%s\n"
+        "  · 副判定（钉住的位置**字面量**表；与 tests/test_02_dsh_root.py 钉住的候选位置同源）：%s\n"
+        "  · 钉住的位置全表（%d 条，逐条标存在/不存在）：%s\n"
+        "  含义：现场明明在这些钉住的位置上，主判定却报「没现场」⇒ 定位器（tests/ground_truth.py 的 "
+        "site()/candidates()）或它依赖的候选表（tools/dsh_root.py）**回归了**。\n"
+        "  修法：查 site()/candidates() 的候选表与存在性检查；★ 不许把这条守卫改成「主判定说没有就 "
+        "skip」★ —— 一条能被被测对象的回归静默废掉的守卫不是守卫（静默 skip 看起来像通过）。"
+        % (found, resolved.describe(), table, len(positions), table))
+
+
 def site_marker(anchor=None):
     """「本机有真值现场这回事」的标记 —— 判的是**真值现场本身**，不是「祖先里有个 `.dsh`」。
 
@@ -87,11 +218,13 @@ def site_marker(anchor=None):
     `.dsh/` 下面还住着 miku / Qt / vendor，**清场删 `.dsh/ground` 而留下 `.dsh/` 是常态**，
     旧标记于是把「现场整体不在本机」误判成「现场在却缺文件」⇒ 常态清场把这条守卫打红。
 
-    ★ 这里走那份**唯一实现**（`gt.site()`），不自己再写一份祖先链 ★：定位只有一份实现
-    （AGENTS.md 与下面那条静态守卫都钉着），而且候选表还会扩（例如加「主检出的 `.dsh/`」）——
-    自己写一份副本迟早与它分叉。代价写明：定位器若坏到解析不出真值现场，这条守卫会跟着 skip ——
-    但它**不再是无声的**：那种坏法会让所有 `gt.require` 用例一起响亮跳过，`[SKIP-CENSUS]` 逐条打印
-    全部候选（skip 基线 0 条，见 docs/agents/test-disciplines.md ②）。
+    ★ 票 53 加的第二道（守卫不许被"被测的解析逻辑一坏就静默跳过"）★ 主判定仍是那份**唯一实现**
+    （`gt.site()`：候选表演进时自动跟随，本文件不自己写**定位器**），但主判定说"没现场"时**不再直接
+    返回 None** —— 先让副判定（`pinned_site_positions()`：钉住的位置字面量表）复核一遍，任一钉住位置
+    上现场确实在 ⇒ `SiteGuardDisagreement`（**红**：判据自己坏了），不是 skip。代价写明：定位器若坏到
+    解析不出真值现场，这条守卫会跟着 skip —— 但它**不再是无声的**：那种坏法会让所有 `gt.require` 用例
+    一起响亮跳过，`[SKIP-CENSUS]` 逐条打印全部候选（skip 基线 0 条，见 docs/agents/test-disciplines.md ②）；
+    而"解析逻辑自己坏了"这一种被副判定从 skip 里**摘出来判红**。
     """
     anchor = gt.REPO_ROOT if anchor is None else anchor
     override = os.environ.get(gt.GROUND_DIR_ENV)
@@ -99,7 +232,9 @@ def site_marker(anchor=None):
         # 显式指定**就是**「有现场这回事」：它在不在由 require() 判（不在 ⇒ GroundTruthBroken ⇒ 红）。
         return os.path.abspath(override)
     resolved = gt.site(anchor)
-    return resolved.root if resolved.found else None
+    if resolved.found:
+        return resolved.root
+    return _judge_the_missing_site(anchor, resolved)
 
 
 @contextlib.contextmanager
@@ -263,6 +398,127 @@ class SiteMarkerJudgesTheSiteNotTheDshDirTest(unittest.TestCase):
             with env(gt.GROUND_DIR_ENV, empty):
                 self.assertEqual(site_marker(), os.path.abspath(empty),
                                  "显式指定 = 「环境坏了」那一档，必须让守卫去判（红），不许退化成 skip")
+
+
+def _resolver_that_sees_nothing(anchor=gt.REPO_ROOT):
+    """★ 反证专用 ★ 一个"主判定说没现场"的替身（候选表、主检出那一步、别处一概照旧）。"""
+    anchor = os.path.abspath(anchor)
+    return gt.GroundSite(None, gt.candidates(anchor),
+                         main_why="反证①：gt.site() 被**单点** patch 成「找不到」")
+
+
+class TheTwoJudgementsMustAgreeTest(unittest.TestCase):
+    """★ 票 53 ★ 主判定（`gt.site()`）与副判定（钉住的位置字面量表）**不一致 ⇒ 红**。
+
+    会失败的路径（每条都在下面；原始输出见票面 Comments）：
+      * **正控**：正常布局 ⇒ 主副一致 ⇒ 标记 = 主判定的现场根，而且那个根就在钉住的位置上；
+      * **反证①**：**只**把 `gt.site()` 单点 patch 成"找不到"（monkeypatch，别处一概不动）⇒ 必须
+        `SiteGuardDisagreement`（**红**），消息点名"现场在 X，但定位器看不见它"；同一条在**临时树**上
+        再跑一遍（不依赖本机布局 ⇒ 干净克隆里也不 skip）；
+      * **反证②**：把钉住的位置表**整表** patch 成空 ⇒ **一条既有结论都不变**（证明红只由"两个判定冲突"触发）；
+        表空**本身**是缺陷（副判定被关掉），但它由下面那条**钉住**用例判红并说明；
+      * **钉住**：位置表与 `tools/dsh_root.py` 的候选顺序、`tests/test_02_dsh_root.py` 钉住的位置
+        **逐条同位置同顺序**（同源），但实现**不是**同一份代码。
+    """
+
+    def test_the_positive_control_the_two_judgements_agree_on_the_normal_layout(self):
+        """正控：正常布局 ⇒ 主副一致（标记 = 主判定的现场根 = **钉住的位置** ②（主检出）或 ③（anchor））。
+
+        这里**不**去问那张表（表的内容由 `test_the_pinned_table_is_the_same_positions_...` 钉住），
+        只用同一批**位置字面量**算一遍 —— 这样"把表整表 patch 成空"（反证②）也改不了这一条的结论：**红
+        只能由"两个判定冲突"触发**。
+        """
+        with env(gt.GROUND_DIR_ENV, None):
+            resolved = gt.site(gt.REPO_ROOT)
+            if not resolved.found:
+                self.skipTest("真值现场整体不在本机（干净克隆）。" + resolved.describe())
+            marker = site_marker()
+            main_root = dsh_root.main_checkout(gt.REPO_ROOT)[0]
+        literals = [os.path.join(gt.REPO_ROOT, *PINNED_SITE_SUBPARTS)]
+        if main_root:
+            literals.append(os.path.join(main_root, *PINNED_SITE_SUBPARTS))
+        self.assertEqual(marker, resolved.root, "正常布局：标记 = 主判定（gt.site）解析到的现场根")
+        self.assertIn(marker, literals,
+                      "正常布局：现场必须落在**钉住的位置** ②（主检出）/③（anchor）上 ⇒ 主副一致"
+                      "（副判定的表里就有这两条，见下面那条钉住用例）：%s" % literals)
+
+    def test_counterproof_a_a_single_point_patch_of_the_resolver_turns_the_guard_red(self):
+        """★ 反证① ★ **只**把 `gt.site()` 单点 patch 成"找不到" ⇒ 那条守卫必须**红**（真布局）。"""
+        with env(gt.GROUND_DIR_ENV, None):
+            resolved = gt.site(gt.REPO_ROOT)
+            if not resolved.found:
+                self.skipTest("真值现场整体不在本机（干净克隆）—— 钉住的位置上也没有现场，本条没有前提。"
+                              + resolved.describe())
+            with mock.patch.object(gt, "site", _resolver_that_sees_nothing):
+                with self.assertRaises(SiteGuardDisagreement) as caught:
+                    site_marker()
+        text = str(caught.exception)
+        self.assertIn("但定位器看不见它", text, "红的话必须点名「现场在 X，但定位器看不见它」：%s" % text)
+        self.assertIn(resolved.root, text, "红的话必须点名现场在哪：%s" % text)
+        self.assertIn("gt.site()", text, "红的话必须点名是主判定说的「没有」：%s" % text)
+
+    def test_counterproof_a_holds_on_a_built_tree_not_only_on_this_machine(self):
+        """★ 反证① 的机器版 ★ 造一棵树、把现场放在**钉住的位置**（`<anchor>/.dsh/ground`）上 ⇒
+        单点 patch `gt.site()` 必须红。这一条**不依赖本机布局**（干净克隆里也跑得动、不 skip）。
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            site = os.path.join(tmp, ".dsh", "ground")
+            os.makedirs(site)
+            with open(os.path.join(site, "tok.vmd"), "wb") as handle:
+                handle.write(b"placeholder for the pinned-position cross-check")
+            with env(gt.GROUND_DIR_ENV, None), env(dsh_root.MAIN_ROOT_ENV, None), \
+                    mock.patch.object(gt, "site", _resolver_that_sees_nothing):
+                with self.assertRaises(SiteGuardDisagreement) as caught:
+                    site_marker(tmp)
+            text = str(caught.exception)
+        self.assertIn("但定位器看不见它", text)
+        self.assertIn(os.path.join(os.path.abspath(tmp), ".dsh", "ground"), text,
+                      "红的话必须点名那个钉住的位置：%s" % text)
+
+    def test_counterproof_b_an_empty_pinned_table_does_not_change_the_normal_conclusion(self):
+        """★ 反证② ★ 把钉住的位置表**整表** patch 成空 ⇒ **不许**改变正常布局的结论。
+
+        正常布局下主判定看得见现场 ⇒ 标记在 `resolved.found` 那一支就返回了，副判定**根本不被咨询**
+        ⇒ 表空与否结论相同 —— 这证明**红只由"两个判定冲突"触发**（不是"表被用过"就红）。
+
+        ★ 表空**本身**是缺陷 ★（表永远至少有 `<anchor>/.dsh/ground` 那一条），但它由
+        `test_the_pinned_table_is_the_same_positions_as_the_addressing_contract` 当场判**红**并说明
+        （把表整表 patch 成空 ⇒ 只有那一条红，其余全绿）—— **不**在这里把"表空"偷偷
+        变成红，否则这条反证的判据（"红只由冲突触发"）就被搅浑了。
+        """
+        with env(gt.GROUND_DIR_ENV, None):
+            resolved = gt.site(gt.REPO_ROOT)
+            if not resolved.found:
+                self.skipTest("真值现场整体不在本机（干净克隆）。" + resolved.describe())
+            expected = site_marker()
+            self.assertEqual(expected, resolved.root)
+            with mock.patch(__name__ + ".pinned_site_positions", return_value=[]):
+                self.assertEqual(site_marker(), expected,
+                                 "表空**不许**改变正常布局的结论（红只由两个判定冲突触发）")
+
+    def test_the_pinned_table_is_the_same_positions_as_the_addressing_contract(self):
+        """★ 钉住 ★ 副判定的位置表与 `tools/dsh_root.py` 的候选顺序同序；与 `tests/test_02_dsh_root.py`
+        钉住的候选位置同位置（**同源**）。但实现**不是**同一份代码（主判定走解析循环，副判定走字面量）。
+        """
+        anchor = gt.REPO_ROOT
+        with env(gt.GROUND_DIR_ENV, None):
+            positions = pinned_site_positions(anchor)
+            primary = gt.candidates(anchor)
+            main_root, why = dsh_root.main_checkout(anchor)
+        self.assertIsNotNone(main_root, "本机这棵树必须解析出主检出（%s）" % why)
+        self.assertEqual([path for _label, path in positions], [path for _label, path in primary],
+                         "副判定的位置表必须与主判定的候选表**逐条同位置同顺序**（同源）；"
+                         "**表空 / 漏条本身就是缺陷**（副判定被静默关掉 ⇒ 主判定一坏就没人复核了）：\n"
+                         "  表   = %s\n  候选表 = %s"
+                         % (positions, primary))
+        self.assertEqual(positions[0][1], os.path.join(main_root, ".dsh", "ground"),
+                         "②主检出是第一自动位置（票 47；tests/test_02_dsh_root.py 钉的就是它）")
+        self.assertEqual(positions[1][1], os.path.join(anchor, ".dsh", "ground"), "③anchor 紧随其后")
+        self.assertEqual(positions[-1][1], gt.legacy_ground_dir(anchor), "⑤旧布局在最后（仅兼容）")
+        self.assertEqual(len(positions), 2 + PINNED_ANCESTOR_LOOKUPS + 1)
+        self.assertEqual(PINNED_ANCESTOR_LOOKUPS, dsh_root.ANCESTOR_LOOKUPS,
+                         "祖先级数写死在这里 = 与 dsh_root 的契约同值；那边改了的话这条要**红**，"
+                         "而不是副判定偷偷跟着飘")
 
 
 def _is_dirname_call(node):
