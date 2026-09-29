@@ -72,6 +72,14 @@ public:
     virtual void record(const BoneKeyEditRecord& record) = 0;
 };
 
+// ★ 票 40：约束图的**一格借用视图**（tech lead 的裁决 A，逐条写在 ADR-0011 的补记里）★
+//
+// 前向声明（与 registry.h:38 的 `struct InteractionContext;` 同一个形状）：算子层的头文件**不**依赖
+// eval 层，只拿一个指针；需要读它的地方（ik_takeover 的交互入口）自己 include
+// eval/ik_constraint_graph.h。这样 src/operators 的构建图不必依赖 mmdm_eval（方向仍然只有
+// eval -> operators/registry.h 这一条）。
+struct IkConstraintGraph;
+
 // 会话上下文：**借用视图**，每调用构造一次，一个指针都不拥有。
 struct InteractionContext {
     Scene* scene = nullptr;                    // 非空 = 会话可用
@@ -79,6 +87,15 @@ struct InteractionContext {
     FrameIndex frame = 0;                      // 时间轴游标（诊断/日志用；t16 的 display_frame）
     EditJournal* journal = nullptr;            // 空 = 不记录（无头 execute）
     const BoneSelection* selection = nullptr;  // 票 16/17/18/19 用；本票的两个算子不读它
+    // ★ 票 40：会话持有的**约束图**（约束集 + 逐帧脏标记；ADR-0011 的惰性接管）★
+    //   * 谁持有：**会话**（与 Scene 同级；像票 33 的 carrier_ 那样是"会话的一份结论"）。
+    //     ★ 不放 Scene ★ —— 依赖方向不允许（mmdm_core 不能依赖 mmdm_eval）。
+    //   * 存在哪：内存一份；持久化用**既有的** ik_constraint_graph_to_text()（.ikgraph 文本，唯一一份
+    //     序列化器）；**不进 EditRequest**（缝不带路径，也不带第二份真值）。
+    //   * 谁写它：**只能通过算子**（ik_takeover 的核心是唯一的标记写点）—— 与"动动作必须走算子"同一条
+    //     不变量；所以这里放的是**可变指针**（非 const），但写入路径只有那一条。
+    //   * 空 = 这个会话没有约束图：交互入口必须**点名拒绝**，不许假装接管成功（票 19 的教训）。
+    IkConstraintGraph* ik_graph = nullptr;
 };
 
 }  // namespace mmdm

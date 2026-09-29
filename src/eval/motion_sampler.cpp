@@ -302,4 +302,10 @@ SampledCamera sample_camera(const std::vector<CameraKeyframe>& keys, FrameIndex 
     return out;
 }
 
+// ★ 票 37 的判据「该帧 IK 是否使能」那一半，票 40 导出（声明与理由见 motion_sampler.h）★
+bool ik_switch_on(const SampledMotion& sampled, BoneIndex ik_bone) {
+    if (ik_bone < 0 || static_cast<std::size_t>(ik_bone) >= sampled.ik_enabled.size()) return false;
+    return sampled.ik_enabled[static_cast<std::size_t>(ik_bone)] != 0;
+}
+
 }  // namespace mmdm
