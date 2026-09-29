@@ -361,3 +361,25 @@ OK
 ```
 
 （`test_16_selection.py` 仍然是 23 条全绿 —— 那一批只换了像素；`test_33_write_back.py` 22 条全绿。）
+★ **2026-09-30（票 38，tech lead 裁决 (a)）锚的判据变强了，就地记账** ★
+
+`KeySpaceAnchorTest.test_keypose_reproduces_the_authors_numbers` 的期望**从「产物 sha」改成两段式**：
+
+1. 写回去的三个数 == 文件里**作者本人那条键**（**收敛到 float32 再比** = 逐位；dump 的 JSON 用 `%.9g` 往返
+   float32，解析回来是最近的 double，差 ~1e-9 ⇒ 直接比 double 会假红；**这不是容差**）；
+2. 写回是 **no-op**：`wrote_edit == false` **且** `product_sha256` 空。
+
+**为什么改**：票 38 之后交出去的平移就是求值器的 `anim_translate`（= 作者那条键本身）⇒ 算子判 `unchanged`
+⇒ **一个字节都不用改**。这是「逐位往返」的**最强形式**，比断言产物 sha 更强 —— 它把「no-op」与
+「重编码出相同字节」两件事**区分开**了。产品变强了，判据跟着变强（**不许**为了让旧用例保持绿而放宽）。
+
+**新判据的牙（两条都跑了；原始输出 `build/tmp/t19/t18-teeth2.txt`）**：
+* 把 38 换回旧值 ⇒ **第 1 段红**（交出去的数 ≠ 作者的键）；
+* 注入「明明相等却仍写了一条键」（`edit_seam.cpp:262` 强制 `wrote_edit=true`）⇒ **第 2 段红**：
+  `AssertionError: True is not false : 把作者本人的数写回去**不该重写文件**（no-op）`。
+
+★ **登记的缺口** ★：no-op 时**不记 post-edit 姿态指纹**（`pose_after_sha256` 是**空串**）⇒
+「姿态没变」这件事在 no-op 情况下**没有证据**（本票只登记，不动产品）。
+
+★ **另一处用户可见文本**：`src/gui/gizmo_session.cpp` 的 keypose 日志行原来把 `Bone::origin`（**绝对原点**）
+印成「静置平移 … 这就是那一次减法」；票 38 起改印**真正的静置局部平移** ★
