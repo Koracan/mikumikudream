@@ -1,26 +1,30 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""`.dsh/<子路径>` 定位的**唯一**实现 —— 四类第三方资源（tda / vendor / qt / ground）的寻址顺序只写在这里。
+"""`.dsh/<子路径>` 定位的**唯一**实现 —— 五类第三方资源（tda / vendor / qt / ground / lamb）的寻址顺序只写在这里。
 
 ## 这是什么
 
-第三方资源**不能入库**（模型条款 / 体积 / 许可），只能放在 `.dsh/` 下（各机器一份）。四类消费者各要一份：
+第三方资源**不能入库**（模型/动作的分发条件 / 体积 / 许可），只能放在 `.dsh/` 下（各机器一份）。五类消费者各要一份：
 
   | 子路径 | 谁在要 | 缺了怎么办 |
   |---|---|---|
   | `.dsh/tda/miku.pmx` | 需要完整人物模型的用例（`tests/ground_truth.py` 的 `require_miku`） | **红** + 下载入口（**不许** skip） |
+  | `.dsh/lamb/lamb-long.vmd` | 需要标准动作的用例（`tests/ground_truth.py` 的 `require_lamb`） | **红** + 下载入口与密码指引（**不许** skip） |
   | `.dsh/vendor/**` | `tools/vendor_refs.py` 的契约表（三个 vendor 校验脚本 + saba harness） | **响亮 skip** + 取回命令 |
   | `.dsh/qt/<版本>/<arch>` | GUI 目标（`tools/verify_qt.py` / `MMDM_QT_ROOT`） | **响亮 skip** + `fetch_qt.bat` |
   | `.dsh/ground/**` | 真值现场（`tests/ground_truth.py` 的 `require`） | **响亮 skip** + 采集流程 |
 
+（票 50 加的 lamb 那一行就在上面；它与 tda 同档 —— **缺 ⇒ 红**。）
+
 **本文件只回答一个问题：这份资源的候选在哪、按什么顺序找**。缺了是红还是 skip **不在这里判** ——
-那由四个定位器各自的契约决定（`GroundTruthBroken`/`GroundTruthUnavailable`、`VendorRefBroken`/
+那由各定位器自己的契约决定（`GroundTruthBroken`/`GroundTruthUnavailable`、`VendorRefBroken`/
 `VendorRefUnavailable`、GUI 的 AssertionError/SkipTest）。所以：本文件对"没有"只给结论与理由，**从不抛**。
 
 ## 寻址顺序（写死的契约；`docs/agents/dsh-layout.md` 的「寻址顺序」一节是同一份）
 
   ① **显式覆盖**（最高，且**权威**）：`$MMDM_TDA_MIKU`（文件级）> `$MMDM_TDA_DIR`（目录级）/
-     `$MMDM_VENDOR_DIR` / `$MMDM_QT_ROOT` / `$MMDM_GROUND_DIR`。显式指定**不回落到任何自动候选**
+     `$MMDM_VENDOR_DIR` / `$MMDM_QT_ROOT` / `$MMDM_GROUND_DIR` / `$MMDM_LAMB_DIR`（lamb 也有**文件级**的
+     `$MMDM_LAMB_FILE`，与 miku 同一形状，写在 `tests/ground_truth.py`）。显式指定**不回落到任何自动候选**
      （"我明明指了 X，它却偷偷用了 Y" 是最难查的一类假绿）。
   ② ★ **主检出的 `.dsh/<子路径>`**（**第一自动候选**）= `<git-common-dir>/..` + `/.dsh/<子路径>` ★
   ③ `<anchor>/.dsh/<子路径>`（anchor = 本测试树的仓库根/工作树根）
@@ -54,7 +58,7 @@ anchor 及其祖先链**都碰不到**主检出，于是"寻址不到"会伪装�
 
 跑法（自证：把每个资源的结论与**全部候选**直接打出来）：
 
-    <python> tools/dsh_root.py [--anchor <目录>] [--sub tda|vendor|qt|ground]
+    <python> tools/dsh_root.py [--anchor <目录>] [--sub tda|vendor|qt|ground|lamb]
 """
 import argparse
 import os
@@ -66,20 +70,24 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 #: 它不是"资源在哪"的答案，答案由候选顺序决定。
 REPO_ROOT = os.path.dirname(HERE)
 
-#: `.dsh/` 下的四类资源（子路径的第一段）。
+#: `.dsh/` 下的五类资源（子路径的第一段）。
 SUB_TDA = "tda"
 SUB_VENDOR = "vendor"
 SUB_QT = "qt"
 SUB_GROUND = "ground"
-SUBS = (SUB_TDA, SUB_VENDOR, SUB_QT, SUB_GROUND)
+#: 票 50：标准动作 lamb（`.dsh/lamb/lamb-long.vmd`）—— 与 tda 同档（缺 ⇒ 红），只是消费者不同。
+SUB_LAMB = "lamb"
+SUBS = (SUB_TDA, SUB_VENDOR, SUB_QT, SUB_GROUND, SUB_LAMB)
 
-#: 每类资源的**显式覆盖**环境变量（**目录级**；miku 另有文件级的 `$MMDM_TDA_MIKU`，见 `tests/ground_truth.py`）。
+#: 每类资源的**显式覆盖**环境变量（**目录级**；miku 另有文件级的 `$MMDM_TDA_MIKU`、lamb 另有
+#: 文件级的 `$MMDM_LAMB_FILE` —— 两个文件级变量都在 `tests/ground_truth.py` 里）。
 #: 显式覆盖**永远高于任何自动候选**（顺序 ①），且**指定了就不回落到自动候选**。
 OVERRIDE_ENVS = {
     SUB_TDA: "MMDM_TDA_DIR",
     SUB_VENDOR: "MMDM_VENDOR_DIR",
     SUB_QT: "MMDM_QT_ROOT",
     SUB_GROUND: "MMDM_GROUND_DIR",
+    SUB_LAMB: "MMDM_LAMB_DIR",
 }
 
 #: ★ 仅供测试 ★ 直接注入"主检出根"（替代 `git rev-parse --git-common-dir` 那一步）。
