@@ -3,7 +3,8 @@
 """票 19：入库的**顶点级**真值（7 次采集）的可提交性 + 语义守门。
 
 守的仍然是**数据身份 + 已实测的语义**，不是随手挑的快照：
-  1. 21 个文件（7 目录 × oracle.jsonl/oracle.vertices.jsonl/provenance.json）的 sha256 与
+  1. 24 个文件（8 目录 × oracle.jsonl/oracle.vertices.jsonl/provenance.json；第 8 个目录 = 票 48 的
+     `sdef-skin`）的 sha256 与
      status.json 的记账**双向**一致；
   2. **provenance 钉住了样机本身**：逐条断言 provenance 里每个 model/motion 的 path 存在 +
      sha256 等于 assets/fixtures/ 的实际文件（ADR-0005 允许入库的前提）。
@@ -44,6 +45,18 @@ RUNS = {
                                     "a2cccf13427e62fa3a4a53b5a43c97c107f032279fe7a75ba01d1b18e4dd461c"),
 }
 
+# ★ 票 48 的**顶点级**那一份（sdef-skin）★ 它**不进**上面那张 RUNS 表：那张表按「只采帧 0」的结构逐条
+# 断言（frames == {start:0,end:0}、indices == [0,5] 或全 24、骨架 7/6 行…），而 sdef-skin 是
+# **帧 0..40 的连续窗口**（24 顶点 × 41 帧 = 984 样本）⇒ 结构与它不同，硬塞进去会把那些断言变成错的。
+# 它的**集合钉子**在下面（保持「恰好相等」的强度）；它的独立生产者是
+# tests/test_14_sdef_real_spherical_deform.py（数值锚点）与 tests/test_48_ingest_witnesses.py（普查 + 逐字节副本）。
+EXTRA_VERTEX_RUNS = {
+    "sdef-skin": {"sample": "sdef-skin", "samples": 984, "mode": "all", "frames": "0..40",
+                  "vertices_sha256": "7f5247a7c21f0d5fb4f9d49cf2a13972e6571ab09713543bc152b7b6344065aa",
+                  "oracle_sha256": "67468c2e7c76d617b01ba5b05d434d0e7ceb614aa8927306e1405fb913f54fe0",
+                  "provenance_sha256": "8d801e7b005fab0cdee39fce589a580c8597d135708f2417b8857293877fbdf7"},
+}
+
 
 def sha256_of(path):
     return oc.sha256_of(path)
@@ -58,7 +71,10 @@ class VertexOracleSampleTest(unittest.TestCase):
     def test_bytes_match_status_and_provenance_pins_the_fixtures(self):
         status = json.load(open(os.path.join(ORACLE, "status.json"), encoding="utf-8"))
         recorded = {entry["run"]: entry for entry in status["collected_vertex_samples"]}
-        self.assertEqual(set(recorded), set(RUNS), "status.json 的顶点记账与用例表不一致")
+        # ★ 计数钉子（票 48 更新）：从 RUNS（7 次）变成 RUNS ∪ EXTRA_VERTEX_RUNS（8 次，+ sdef-skin）★
+        #   仍然是**恰好相等**（不是「至少包含」）：少记一条、多记一条都要红。
+        self.assertEqual(set(recorded), set(RUNS) | set(EXTRA_VERTEX_RUNS),
+                         "status.json 的顶点记账与用例表不一致")
         for run, (sample, mode, samples, vertices_sha) in RUNS.items():
             directory = os.path.join(ORACLE, run)
             self.assertEqual(sha256_of(os.path.join(directory, "oracle.vertices.jsonl")), vertices_sha, run)
@@ -72,6 +88,19 @@ class VertexOracleSampleTest(unittest.TestCase):
             self.assertEqual(provenance["vertices"]["mode"], mode)
             self.assertEqual(provenance["vertices"]["samples"], samples)
             self.assertEqual(provenance["vertices"]["file"], "oracle.vertices.jsonl")
+        # ★ 票 48 的那一份（sdef-skin）：三个 sha256 与样本数逐条对上（第 1 条的"恰好"靠集合 + 这里）★
+        for run, want in EXTRA_VERTEX_RUNS.items():
+            directory = os.path.join(ORACLE, run)
+            for key in ("sample", "samples", "mode", "frames"):
+                self.assertEqual(recorded[run][key], want[key], "%s 的 status 记账 %s" % (run, key))
+            for key, filename in (("vertices_sha256", "oracle.vertices.jsonl"),
+                                  ("oracle_sha256", "oracle.jsonl"),
+                                  ("provenance_sha256", "provenance.json")):
+                self.assertEqual(sha256_of(os.path.join(directory, filename)), want[key], "%s/%s" % (run, filename))
+                self.assertEqual(recorded[run][key], want[key], "%s 的 %s 记账" % (run, key))
+            rows = load_rows(os.path.join(directory, "oracle.vertices.jsonl"))
+            self.assertEqual(len(rows), want["samples"], "%s 的顶点样本数 != 记账" % run)
+            self.assertEqual(sorted({row["frame"] for row in rows}), list(range(41)), "%s 的帧号必须是 0..40" % run)
         # ★ 逐条断言（原先是钉 manifest 摘要的常量断言）★
         problems, checked, files = oc.check_all_provenances(ORACLE, FIXTURES)
         self.assertEqual(problems, [], "provenance 没有钉住仓库里的样机文件：\n  " + "\n  ".join(problems))

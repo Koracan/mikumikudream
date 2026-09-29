@@ -68,8 +68,12 @@ REQUIRED_TRUTH_FILES = (
                                                                 #   test_04c_camera（右端点曲线 + 相机段往返）
     ("collect2", "ikon-nocam", "ikon-nocam.vmd"),               # test_fixture_channel_discipline
     ("collect2", "ikoff-nocam", "ikoff-nocam.vmd"),             # test_fixture_channel_discipline
-    ("collect", "append-translate", "out", "oracle.jsonl"),     # test_c3_append_translate
-    ("collect", "sdef-skin", "out", "oracle.vertices.jsonl"),   # test_14
+    # ★ 票 48 删掉的两条（**不是漏登记**）★
+    #   ("collect","append-translate","out","oracle.jsonl") 与 ("collect","sdef-skin","out","oracle.vertices.jsonl")：
+    #   这两份采集已入库成 assets/oracle/{append-translate,sdef-skin}/，而 test_c3 / test_14 改读库内字节 ⇒
+    #   它们不再是「本机有现场却少了文件」的入口（现场被清掉也不该因此红）。**不许**因为"现场还在"加回来。
+    #   合并裁决（tech lead）：票 49 与本票在这一处撞车 ⇒ 保留本票的**删条**、取票 49 的 `site_marker` 实现；
+    #   本票原带的那条新用例与票 49 的第一条正控**等价**，合并时按冗余去掉（覆盖未减）。
 )
 
 def site_marker(anchor=None):

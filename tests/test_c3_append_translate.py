@@ -2,9 +2,10 @@
 # -*- coding: utf-8 -*-
 """票 C3：移動付与（平移付与）的语义 = 付与親的**动画平移** × 付与率（求值 + bake 的逆变换）。
 
-真值（真实 MikuMikuDance v9.32 x64，plan §15.2 A1；采集物在
-`.dsh/ground/collect/append-translate/out/`，其 provenance 钉的 model/motion sha256
-与本文件下面的两个常量逐字节一致）：
+真值（真实 MikuMikuDance v9.32 x64，plan §15.2 A1；★ 票 48 起采集物**就在仓库里** ★：
+`assets/oracle/append-translate/oracle.jsonl`（sha256 `153e1755…`，逐字节复制自
+`.dsh/ground/collect/append-translate/out/oracle.jsonl`，入库**零改动** —— 它的 provenance 钉的
+model/motion sha256 与本文件下面的两个常量逐字节一致，见 `assets/oracle/README.md` 的「票 48」一节）：
 
     付与親       动画平移每帧 +0.3 X（31 帧稠密键）→ 世界位移 +9.000000
     移動付与子1  （付与率 1.0，层次父 = 全ての親，只开 0x0200）→ 世界位移 +9.000000
@@ -48,7 +49,6 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 TMP = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp", "c3")
@@ -151,16 +151,30 @@ def load_world_positions(path):
     return table
 
 
-# 真实 MMD 的采集物在仓库外（.dsh/ground/collect/append-translate/out）。原来本文件自己写了一份
-# 「往上找父目录」的副本 + 模块级 skipUnless；**那份已删**，定位规则只剩 tests/ground_truth.py 一份。
-# $MMDM_APPEND_TRANSLATE_TRUTH 是显式**文件**覆盖（设了却指不到文件 = 红）。
-TRUTH_REL = ("collect", "append-translate", "out", "oracle.jsonl")
+# 真实 MMD 的采集物 ★ 票 48 起在**仓库里** ★：assets/oracle/append-translate/oracle.jsonl。
+# 历史：本文件先是自己写了一份「往上找父目录」的副本 + 模块级 skipUnless，后来定位规则只剩
+# tests/ground_truth.py 一份（去仓库外读）—— 入库之后**那条依赖也没有了** ⇒ 本文件**不再 import
+# ground_truth**（这份字节连同它的 sha256 一起随仓库走）。
+# $MMDM_APPEND_TRANSLATE_TRUTH 仍然保留：显式**文件**覆盖（设了却指不到文件 = 红），但被覆盖的
+# 那份也**必须**逐字节等于下面的 sha256（否则「真值是关于这份字节的」这条前提就没了）。
+TRUTH_PATH = os.path.join(ROOT, "assets", "oracle", "append-translate", "oracle.jsonl")
+TRUTH_SHA256 = "153e17559b262b6364415844b76914bed14c17428899875a48343e9edf9dd792"
 TRUTH_ENV = "MMDM_APPEND_TRANSLATE_TRUTH"
 
 
 def require_mmd_truth():
-    """要采集物：**现场整体不在本机 ⇒ 跳过**（理由里带全部候选）；**现场在而采集物不在 ⇒ 红**。"""
-    return gt.require(*TRUTH_REL, env=TRUTH_ENV)
+    """要采集物（库内）：$MMDM_APPEND_TRANSLATE_TRUTH 显式覆盖时用它；**文件不在 ⇒ 红**（不是 skip）。"""
+    declared = os.environ.get(TRUTH_ENV)
+    if declared:
+        declared = os.path.abspath(declared)
+        if not os.path.isfile(declared):
+            raise AssertionError("$%s=%s 显式指向的这个文件不存在（显式指定却不在 = 环境坏了，"
+                                 "不是「没有真值」）" % (TRUTH_ENV, declared))
+        return declared
+    if not os.path.isfile(TRUTH_PATH):
+        raise AssertionError("库内真值不在：%s —— 它随仓库一起走（assets/oracle/append-translate/），"
+                             "缺了 = 仓库不完整，不是「本机没有真值」" % TRUTH_PATH)
+    return TRUTH_PATH
 
 
 class FixtureIsolationTest(unittest.TestCase):
@@ -262,6 +276,8 @@ class EvalAppendTranslateTest(unittest.TestCase):
 
     def test_matches_the_real_mmd_truth_all_four_bones(self):
         truth_path = require_mmd_truth()
+        self.assertEqual(sha256_file(truth_path), TRUTH_SHA256,
+                         "入库的真值字节被改动过 ⇒ 本文件的（以及解析解的）对账不再成立：%s" % truth_path)
         provenance_path = os.path.join(os.path.dirname(truth_path), "provenance.json")
         with open(provenance_path, encoding="utf-8") as handle:
             provenance = json.load(handle)

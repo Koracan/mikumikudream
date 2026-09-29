@@ -1,0 +1,74 @@
+{
+  "schema": "mmdm.oracle.provenance/1",
+  "manual_step": true,
+  "collected": true,
+  "note": "本文件由人工在真实 MikuMikuDance 里跑 MMDBridge 采集得到；采集步骤见 docs/mmd-oracle-refresh.md",
+  "collector": "scripts/mmd_oracle_collect.py",
+  "collector_sha256": null,
+  "config_path": "D:/Koracan/Blender/MikuMikuDance/mmdbridge_scripts\\mmd_oracle_collect.config.json",
+  "output_dir": "D:/Koracan/source/cpp/mikumikudream/.dsh/ground/collect/sdef-skin/out",
+  "sample": "sdef-skin",
+  "operator": "Koracan",
+  "mmdbridge_version": "1.2.4",
+  "mmd_version": "MikuMikuDance v9.32 x64",
+  "mmd_executables": [
+    {
+      "file": "MikuMikuDance.exe",
+      "sha256": "07516fd3bf1e6b1339836b6773a156f61bdd6f848eeb621fdda012375df313a1"
+    },
+    {
+      "file": "MikuMikuDance_CHS.exe",
+      "sha256": "882c97dc2ee706acb3501277bf5facc66b82606a006d5337ecb50e2bd4387156"
+    },
+    {
+      "file": "MikuMikuDance_CHT.exe",
+      "sha256": "8bfc02d0e8edbeb3583fbb05b0ed4729c47fbc561d7858df205e21601ceab4c9"
+    },
+    {
+      "file": "MikuMikuDance_Console.exe",
+      "sha256": "cd79c59c77bb1bd1573390081609f51d0f23d5ee59f54f31be9ab88d573820d8"
+    }
+  ],
+  "mmd_base_path": "D:/Koracan/Blender/MikuMikuDance/",
+  "export_fps": 30.0,
+  "mmd_fps": 30.0,
+  "frames": {
+    "start": 0,
+    "end": 40
+  },
+  "objects": [
+    0
+  ],
+  "bones": {
+    "0": [
+      0,
+      1,
+      2
+    ]
+  },
+  "matrix_layout": "dump_bones（已从 D3DMATRIX 转置：平移 3/7/11）",
+  "model": {
+    "0": {
+      "path": "D:/Koracan/source/cpp/mikumikudream/assets/fixtures/sdef-skin.pmx",
+      "sha256": "2e2feea9dbc4379468b4baf84f85f761d65af99098731486b9cb63d81a4bd09e"
+    }
+  },
+  "motion": {
+    "path": "D:/Koracan/source/cpp/mikumikudream/assets/fixtures/sdef-skin.vmd",
+    "sha256": "d8dcf289db147ac409010bdb942b1fee119efc1898e6b92c48499df28a4fb35e"
+  },
+  "notes": "数据集: sdef-skin（绝对路径 D:/Koracan/source/cpp/mikumikudream/.dsh/ground/collect/sdef-skin/）\n帧范围（插件 StartFrame/EndFrame）: 0..40，ExportFPS 必须是 30。\n本次要改的 GUI 开关与值: ★ 形态权重 = 0（不要碰 モーフ 滑杆；本 VMD 没有形态键）。物理演算与本样机无关（0 个刚体）。IK 栏不要碰（没有 IK 骨）。\n判什么: ★ 判「MMD 的 SDEF 与 BDEF2 到底差多少」：顶点 21 = BDEF2(0.5/0.5)、顶点 22 = SDEF(0.5/0.5)，两者**静置位置/骨/权重逐位相同**、只有蒙皮类型与 C/R0/R1 不同。所以真值里 v21 与 v22 的世界坐标差**就是** SDEF 补正的大小，不需要任何假设。动作把 肘 从 0° 逐帧转到 120°（插值不参与）。我们这一侧（SDEF 按 BDEF2 求值）实测：帧 0/15/20/29/40 的 |v21−v22| **恒为 0.000000000** ⇒ 只要真值里它不是 0，这条缺口就被量出来了。\n顶点级窗口：本样机只有 24 个顶点，全窗口 0..40 的顶点产物约 984 行，所以不裁窗口；其中 **15..29 是 肘 45°→87° 的最敏感区段**（与票 19 要求的 15..29 窗口重叠）。\n★ C/R0/R1 的取值（写在 PMX 里）：C = 肘 的静置原点 (0.5,1,0)、R0 = R1 = 顶点静置位置 (0.35,1,0)。理由：saba（= MMD 语义，PMXModel.cpp:396-410 / :1032-1060）与 mmd_tools 的 core/sdef.py 是同一个公式，而 mmd_tools 导出 SDEF 顶点时用的就是 C=中心、R0=R1=顶点静置位置。\n★ 写侧扩展：为了让这份资产存在，src/io/pmx_file.cpp 新增了 SDEF 分支（此前 SDEF/QDEF 一律拒绝写）。请用户先确认这份 PMX 能在真实 MMD 里**载入**（见 README §2），载入不了就没有真值。",
+  "written_at": "2026-09-28T03:17:21Z",
+  "samples": 123,
+  "vertices": {
+    "mode": "all",
+    "buffers": [
+      0
+    ],
+    "buffers_note": "buf 是 MMDBridge get_vertex_buffer_size() 的下标（本帧 finish 的顶点缓冲，d3d9.cpp:840-843），不是模型实例序号",
+    "indices": null,
+    "file": "oracle.vertices.jsonl",
+    "point": "p 是**变形之后**的世界坐标（get_vertex -> VectorFloat 3 个 float，d3d9.cpp:850-861）",
+    "samples": 984
+  }
+}

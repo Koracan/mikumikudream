@@ -49,6 +49,15 @@ NOCAM_SAMPLES = {
     "ikoff-nocam": "c5fdeb2e5b4388f1cae48fa82782e168ef54f3c1d01ade8951625bb8498a490d",
 }
 
+# ★ 票 48 往 status.json 的 collected_samples 里补的**第三类**一份（.dsh/ground/collect/append-translate/out
+#   ⇒ assets/oracle/append-translate/，155 样本 = 5 骨 × 31 帧，**骨骼级**）★
+# 同票 28 的口径：这里只记那条**计数钉子**（collected_samples 的样本集合）需要的东西 —— oracle.jsonl 的
+# sha256。它的结构、/1 形状与「MMD 把付与親的**动画平移**传给 移動付与 子骨」的语义断言在
+# tests/test_c3_append_translate.py 与 tests/test_48_ingest_witnesses.py（那里是它的独立生产者）。
+APPEND_TRANSLATE_SAMPLES = {
+    "append-translate": "153e17559b262b6364415844b76914bed14c17428899875a48343e9edf9dd792",
+}
+
 
 def sha256_of(path):
     return oc.sha256_of(path)
@@ -156,11 +165,12 @@ class OracleSampleFilesTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(ORACLE, "oracle.jsonl")),
                          "assets/oracle/oracle.jsonl 被创建了：第三方模型资产不得入库（ADR-0005）")
         recorded = {entry["sample"]: entry["sha256"] for entry in status["collected_samples"]}
-        # ★ 计数钉子（票 28 更新）：collected_samples 从 4 份变 6 份（+ collect2 的两份 -nocam 干净 IK 真值）★
+        # ★ 计数钉子（票 48 更新）：collected_samples 从 6 份变 **7** 份（+ collect/append-translate）★
         #   仍然是**恰好相等**（不是「至少包含」）：少记一条、多记一条、任何一个 sha 变了都要红。
-        #   旧值 = {s: v[0] for s, v in SAMPLES.items()}（4 份）；新值 = 下面这 6 份。
+        #   旧值（票 28）= {SAMPLES 那 4 份} ∪ {ikon-nocam, ikoff-nocam} = 6 份；新值 = 下面这 7 份。
         expected = {sample: item[0] for sample, item in SAMPLES.items()}
         expected.update(NOCAM_SAMPLES)
+        expected.update(APPEND_TRANSLATE_SAMPLES)
         self.assertEqual(recorded, expected)
 
     def test_matrices_are_well_formed_and_translation_is_at_3_7_11(self):
