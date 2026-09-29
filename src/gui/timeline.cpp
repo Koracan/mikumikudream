@@ -831,12 +831,18 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                                         "工程文件里内嵌的那份动作是它**编辑之后**的样子");
                 }
             } else {
-                meta_.log.push_back("[WARN] motion_edit.carrier: 读不到源动作的原始字节（" + source_error +
-                                    "）⇒ 载体的可复现性**没有结论**（不是「通过了」）");
+                // ★ 票 20 跟进：**点名**（不是静默跳过）—— 这条引用只是"这份动作是从哪儿读来的"的记录，
+                //   动作本身内嵌在工程文件里 ⇒ 这次装载照常，只是载体的可复现性**没有结论**。★
+                carrier_.unchecked_reason =
+                    "源动作的引用 motion_source='" + project_.models[0].motion_source + "' 读不到（" +
+                    source_error + "）：它只是**诊断引用**（动作本身内嵌在工程文件里，不影响装载），" +
+                    "载体的可复现性**没有结论**（不是「通过了」）";
+                meta_.log.push_back("[WARN] motion_edit.carrier: " + carrier_.unchecked_reason);
             }
         } else {
-            meta_.log.push_back("[INFO] timeline: 工程文件没有记源动作的引用 ⇒ 载体自检**没有结论**"
-                                "（不是「通过了」）");
+            carrier_.unchecked_reason =
+                "工程文件没有记源动作的引用（motion_source 为空）⇒ 载体自检**没有结论**（不是「通过了」）";
+            meta_.log.push_back("[INFO] timeline: " + carrier_.unchecked_reason);
         }
     } else {
         if (!load_model_file(request.model_path, model, load_error, &load_stats)) {
@@ -915,8 +921,11 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                                         "文件是拒绝的，那是有意的差别，见 docs/build/qt-gui.md §19.2）");
                 }
             } else {
-                meta_.log.push_back("[WARN] motion_edit.carrier: 读不到源动作的原始字节（" + read_error +
-                                    "）⇒ 载体的可复现性**没有结论**（不是「通过了」）");
+                // ★ 票 20 跟进：同一条口径 —— "没有结论"必须**点名**（不是静默跳过）★
+                carrier_.unchecked_reason =
+                    "读不到源动作的原始字节（" + read_error +
+                    "）⇒ 载体的可复现性**没有结论**（不是「通过了」）";
+                meta_.log.push_back("[WARN] motion_edit.carrier: " + carrier_.unchecked_reason);
             }
         }
         if (scene_.camera_keyframes.empty()) {
@@ -924,6 +933,12 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                                 "viewport_default_camera(帧)（source=vmd-key-defaults）。这不是"
                                 "「读到了默认相机」，是「没读到相机」（票 14 §13.7 的同一条记账）。");
         }
+    } else if (request.project_load_path.empty()) {
+        // ★ 票 20 跟进：这个会话**没有动作文件**（--model 单跑）⇒ 载体自检没有结论，同样要**点名** ★
+        //   （"没有结论"与"通过了"是两件事；不点名的话读 dump 的人只能看见 checked=false 一个孤零零的假）。
+        carrier_.unchecked_reason = "这个会话没有动作文件（没有 --motion，也不是从工程文件装载）"
+                                    "⇒ 载体自检**没有结论**（不是「通过了」）";
+        meta_.log.push_back("[INFO] timeline: " + carrier_.unchecked_reason);
     }
     for (const SceneWarning &warning : scene_.models[0].warnings) {
         meta_.log.push_back("[WARN] " + warning.code + ": " + warning.message);
@@ -2047,8 +2062,9 @@ std::string timeline_run_json(const TimelineRun &run) {
     out += ", \"error\": " + json::quote(run.carrier.error);
     out += ", \"problem\": " +
            json::quote(run.carrier.not_reproducible() ? carrier_not_reproducible_text(run.carrier)
-                                                      : std::string()) +
-           "},\n";
+                                                      : std::string());
+    // ★ 票 20 跟进：没有结论时**点名**为什么（新增一格，既有 problem 的语义不变）★
+    out += ", \"unchecked_reason\": " + json::quote(run.carrier.unchecked_reason) + "},\n";
     out += "  \"fps\": " + json::integer(run.fps) + ",\n";
     out += "  \"instances\": 1,\n";
     out += "  \"frame_cache\": " + std::string(run.frame_cache ? "true" : "false") + ",\n";

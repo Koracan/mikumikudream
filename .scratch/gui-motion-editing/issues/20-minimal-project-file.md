@@ -130,3 +130,35 @@
 4. **`motion_source` 是诊断引用**（不作为动作来源）：装载时那个文件存在就顺手跑一次载体自检
    （票 36"源文件本来可复现"的前提），不存在也不影响装载。请确认与票 32 §10.6 的口径一致。
 5. **动作子树的未知成员选择"点名拒绝"而不是"保留"**（见上）。若要求全保留，需要扩展 core 结构体（另一票）。
+
+
+## Comments 跟进（tech lead 裁决落地，2026-09-29）
+
+分支 `impl/t20-followup`（工作树 `.dsh/wt/t20b`），基线 = master `82c57e6`（票 20 已合入）。
+
+**四条裁决**：① `src/gui/timeline_cli.cpp` 的加法**批准**（形如"这是判据通路"；边界本意是"不许改既有行为"，
+既有 CLI 口径不变的证据 = 上一轮全量 1138 全绿）；② 图 blob 保持 `text`/`text_hex` + `bytes`/`sha256`
+双通道，**不改** base64 单通道（理由：文本里仍可读可 diff，`bytes`/`sha256` 让人**能验证**而不是只能相信）；
+③ 票 32 那条"恒为 null 的顶层 `start` "**按证据关闭**（全树 grep 没有任何 dump 会写出 null 的 `start` ：
+所有 `start` 都写成整数或拖拽的起始变换）；④ `motion_source` 是诊断引用、与票 32 §10.6 一致。
+原"待裁决"1/2/3/4 由这一轮裁决结清；第 5 条（动作子树的未知成员点名拒绝）tech lead 已收下并登记为适用范围。
+
+**本轮追加的两条要求（tech lead 第 2、4 条）**：
+
+| 追加要求 | 落点 | 判据 | 反证（先红 → 还原 + 重建 → 绿） |
+|---|---|---|---|
+| 自洽字段**必须有判据看着** | 读入侧本来就点名拒绝（`ik_graph.bytes` 长度 / `ik_graph.sha256` 摘要，两处都写"这份文件自相矛盾，宁可不读"） | `test_a_self_inconsistent_blob_is_refused_by_name`（两处各改坏一次 + 正控不改就绿） | **C7**：`if (size != …)` / `if (digest != actual)` → `if (false)` ⇒ 红 `['test_a_self_inconsistent_blob_is_refused_by_name']`，**完全命中**（别的一条不动） |
+| `motion_source` 不在时**点名** | `CarrierVerdict::unchecked_reason`（新增字段）+ dump 新增 `carrier.unchecked_reason` + 日志一行。★ 不是只有一条路：**三条"没有结论"的路都点名** —— ① 引用的文件读不到 ② 工程文件没记引用 ③ 会话根本没有动作文件（`--model` 单跑），外加 ④ `--motion` 那条路的防御分支 ★ | `test_a_missing_motion_source_is_named_not_silent`、`test_no_conclusion_is_always_named` | **C8**：把三条路的 `unchecked_reason` 全清空（静默跳过）⇒ 红 `['test_a_missing_motion_source_is_named_not_silent', 'test_no_conclusion_is_always_named']`，**完全命中** |
+
+**窄跑**（tech lead 指定：本轮只跑窄的，全量由 tech lead 在 master 上跑）：
+`--pattern "test_20_*.py"` ⇒ `Ran 21 tests in 29.084s / OK / [SKIP-CENSUS] 跳过 0 条`。
+
+格式文档同步（`docs/build/qt-gui.md` §24，只追加/只改本票那一段）：§24.1 的 `motion_source` 那一格点名
+"它是诊断引用、文件不在不影响装载、只在会话里留一句点名"；§24.6 新增第 7 条（三条"没有结论"的路都点名）
+与第 8 条（自洽字段被判据看着）；§24.7 加两行判据；§24.8 加 C7/C8（各标明"完全命中"）；§24.9 记下批准与
+"这是判据通路"。
+
+**一处自查（如实登记）**：`test_a_missing_motion_source_is_named_not_silent` 第一版用 `json.dump` 回去做补丁，
+结果**红在补丁上** —— Python 的 json 会把 `-0` 读成 int 0，补丁本身让动作丢了负零，产品就不再逐字节等于源文件。
+改成"只改那一格的文本"（其余字节一个不动）之后绿。这不是实现的问题，但它正好证明"逐字节"那几条判据对**补丁方式**
+也敏感：判据自己也要被看着。

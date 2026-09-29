@@ -116,6 +116,10 @@ struct CarrierVerdict {
     std::size_t reencoded_bytes = 0;             // 重编码产物长度
     std::size_t source_bytes = 0;                // 源文件长度
     std::size_t first_difference = 0;            // 第一处不同的偏移（相等时 = 公共长度）
+    // ★ 票 20 跟进（tech lead 裁决）：checked=false 时**点名**为什么没有结论 ★
+    //   "没有结论"与"通过了"是两件事；不说清是哪一件，读 dump 的人就会把"文件不在"读成"工程不完整"。
+    //   非空 = 没有结论的理由（没记引用 / 引用的文件读不到 —— 点名那个引用与错误）。
+    std::string unchecked_reason;
     // "不可复现" = 自检跑过、编码成功、但字节不等于源文件。
     bool not_reproducible() const { return checked && ok && !matches_source; }
 };
