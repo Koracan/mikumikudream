@@ -58,6 +58,15 @@ APPEND_TRANSLATE_SAMPLES = {
     "append-translate": "153e17559b262b6364415844b76914bed14c17428899875a48343e9edf9dd792",
 }
 
+# ★ 票 58 往 status.json 的 collected_samples 里补的**第四类**一份（.dsh/ground/collect/t11-two-key-attribution/out
+#   ⇒ assets/oracle/t11-two-key-attribution/，186 样本 = 6 骨 × 31 帧，**骨骼级**）★
+# 同票 28/48 的口径：这里只记那条**计数钉子**（collected_samples 的样本集合）需要的东西 —— oracle.jsonl 的
+# sha256。它的结构、**第一份 /2 provenance** 的形状、pin、以及「区间曲线归右端点 == 真 MMD」的语义断言在
+# tests/test_58_real_mmd_attribution.py（那里是它的独立生产者）。
+T11_ATTRIBUTION_SAMPLES = {
+    "t11-two-key-attribution": "2162a149ab55b5431365783fae8bb3bd677cd6ebe50a43307ca4f380ff8af0b2",
+}
+
 
 def sha256_of(path):
     return oc.sha256_of(path)
@@ -165,12 +174,13 @@ class OracleSampleFilesTest(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(ORACLE, "oracle.jsonl")),
                          "assets/oracle/oracle.jsonl 被创建了：第三方模型资产不得入库（ADR-0005）")
         recorded = {entry["sample"]: entry["sha256"] for entry in status["collected_samples"]}
-        # ★ 计数钉子（票 48 更新）：collected_samples 从 6 份变 **7** 份（+ collect/append-translate）★
+        # ★ 计数钉子（票 58 更新）：collected_samples 从 7 份变 **8** 份（+ collect/t11-two-key-attribution）★
         #   仍然是**恰好相等**（不是「至少包含」）：少记一条、多记一条、任何一个 sha 变了都要红。
-        #   旧值（票 28）= {SAMPLES 那 4 份} ∪ {ikon-nocam, ikoff-nocam} = 6 份；新值 = 下面这 7 份。
+        #   旧值（票 48）= 上面这 7 份；新值 = 下面这 8 份（原来那 7 份 + 票 58 的 1 份）。
         expected = {sample: item[0] for sample, item in SAMPLES.items()}
         expected.update(NOCAM_SAMPLES)
         expected.update(APPEND_TRANSLATE_SAMPLES)
+        expected.update(T11_ATTRIBUTION_SAMPLES)
         self.assertEqual(recorded, expected)
 
     def test_matrices_are_well_formed_and_translation_is_at_3_7_11(self):

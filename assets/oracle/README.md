@@ -3,11 +3,11 @@
 这个目录放的是**票 09 的 H2 对照数据**：用 MMDBridge 的 `get_bone_matrix` 在**真实 MikuMikuDance**
 里逐帧采集自造样机的骨骼世界矩阵，供 `scripts/h2_compare.py` 做量级对比。
 
-> **已采集（collected: true，票 13/19/28/48）**：**七份自造样机的骨骼级真值 + 八次顶点级采集已入库**
-> `assets/oracle/{single-body-drop,single-joint-pendulum,single-leg-ik,chain-hang,ikon-nocam,ikoff-nocam,append-translate}/oracle.jsonl`
-> （MMDBridge 1.2.4 + MMD v9.32 x64，帧范围见下面的记账表，共 **1397 骨骼样本**；
-> 最后三份是**票 28**（collect2「`-nocam`」**干净 IK 真值**）与**票 48**（`collect/append-translate` 的 移動付与 真值）入库的 —— 同一份 `single-leg-ik.pmx` 上
-> IK 段全 on / 全 off、零相机键。**为什么需要它们、入库时改了什么（票 28 = 只改一处、票 48 = **零改动**），见下面「票 28」/「票 48」两节**），
+> **已采集（collected: true，票 13/19/28/48/58）**：**八份自造样机的骨骼级真值 + 八次顶点级采集已入库**
+> `assets/oracle/{single-body-drop,single-joint-pendulum,single-leg-ik,chain-hang,ikon-nocam,ikoff-nocam,append-translate,t11-two-key-attribution}/oracle.jsonl`
+> （MMDBridge 1.2.4 + MMD v9.32 x64，帧范围见下面的记账表，共 **1583 骨骼样本**；
+> 最后四份是**票 28**（collect2「`-nocam`」**干净 IK 真值**）、**票 48**（`collect/append-translate` 的 移動付与 真值）与**票 58**（`collect/t11-two-key-attribution` 的「插值曲线归属」真值）入库的 —— 票 28 的两份与票 58 那份都用 `single-leg-ik.pmx` 作载体
+> （IK 段全 on / 全 off、零相机键）。**为什么需要它们、入库时改了什么（票 28 = 只改一处；票 48/58 = **零改动**），见下面「票 28」/「票 48」/「票 58」三节**），
 > 以及 **8 次顶点级采集**（`chain-hang-vertex-0/-0-another/-1`、`single-leg-ik-vertex-0/-1`、
 > `single-leg-ik-vertex-full-0/-1`，各帧 0 的 2 或 24 个顶点；**票 48** 的 `sdef-skin/`（24 顶点 × 帧 0..40 = 984 样本）；**顶点级的语义与坑见下面「使用须知」**）。
 > 机器可见的标记在 `status.json`（`collected: true`）。自造样机是我们自己的资产 ⇒
@@ -138,7 +138,11 @@
 票 28 新加的两份 = `ikon-nocam` / `ikoff-nocam`，它们的 `provenance_sha256` 钉在 `status.json` 里）——
 它们是本目录的记账，**不许被悄悄升版**（字节都钉在下面的记账表里） |
 | `"mmdm.oracle.provenance/2"` | 采集器 `scripts/mmd_oracle_collect.py` **现在**写的形状（多了 `switches` 与
-`vertex_stream` 两个机器可读块）；根下的 `provenance.template.json` 也是 `/2` |
+`vertex_stream` 两个机器可读块）；根下的 `provenance.template.json` 也是 `/2`。
+★ **入库的第一份 `/2` 是票 58 的 `t11-two-key-attribution/`**：`switches` 在、`physics_reset` 是布尔（这份是 `false`）、
+`collector_sha256` / `collector_path` 在、配置 `vertices: "none"` ⇒ **没有** `vertex_stream`（合法的「没有那条流」，
+不是漏记）—— 读侧对它是**按 `/2` 校验**（`check_provenance_schema` / `check_provenance_inputs` 有牙），
+不许当成 `/1` 的 UNKNOWN |
 
 读侧（`tests/oracle_common.py` 的 `provenance_switches` / `provenance_vertex_stream`）**同时接受两代**，
 而且：`/1` 的开关值与顶点流事实一律是 **UNKNOWN（未知）**，**不是** `null` ——
@@ -188,6 +192,7 @@
 | `ikon-nocam/oracle.jsonl`（**票 28**） | single-leg-ik.pmx `8d9bb787ab67fc7c0654169ae0d8c34ec1492c58689e47172613b7d60785cc9d` | 采集时喂给 MMD 的 `ikon-nocam.vmd`（0 相机键、IK 段**全 on**）`996e163ece356f12e553fe6303ce300c3ac7fd267ae63328a1dda7c3270b3a5c` = 仓库样机 `assets/fixtures/ik-toggle-on-nocam.vmd`（**逐字节相同**，386 字节） | 0..30 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-28T03:40:00Z | **186 样本（6 骨 × 31 帧）**，sha256 `885dedc5eeb8ed4ccbb0dbc4e3eed0041b1fe99b124eb97dcb4b7dff29296fc2`（**与 `single-leg-ik/oracle.jsonl` 逐字节相同**）；provenance `fe62f642afd1ea246af8384b3cb93b78456547b6fb83b4aa704f943f8af0da27`（/1；源 provenance `8a3a724d706eecce2b56ec2f6b54293e4bf2224cbd14c7a3a5edddcff30cf2f8`） |
 | `ikoff-nocam/oracle.jsonl`（**票 28**） | 同上 | 采集时喂给 MMD 的 `ikoff-nocam.vmd`（0 相机键、IK 段**全 off**；与上一份只差 3 个 IK 位）`aabae791aaf44fdc0e8ef2e80a8670988ac76c6f7ac801a3872ecda81707d4ea` = 仓库样机 `assets/fixtures/ik-toggle-off-nocam.vmd`（**逐字节相同**，386 字节） | 0..30 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-28T03:35:26Z | **186 样本（6 骨 × 31 帧）**，sha256 `c5fdeb2e5b4388f1cae48fa82782e168ef54f3c1d01ade8951625bb8498a490d`；provenance `2ee64b196a398a29ec3bae0e624a55a50d1a31a26f1f14042b5f2f33eba3f507`（/1；源 provenance `ef1339979b7e6e668a6dc17e301c25247715b8e33714a8c0e8b781ae382eb6ed`） |
 | `append-translate/oracle.jsonl`（**票 48**） | append-translate.pmx `cda86219d76119d9a7edeb4af87a78f0afae4892727f85592e169c3b344c648e` | append-translate.vmd `c32657511611a90af3601919c0e11dc10641dafe4362fa74d5e4a8e1096ff303` | 0..30 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-28T03:08:23Z | **155 样本（5 骨 × 31 帧）**，sha256 `153e17559b262b6364415844b76914bed14c17428899875a48343e9edf9dd792`；provenance `5a48108224bb0e49cfceaec52ea0c6b5a75b002b86885d089850d969ed0e4fc0`（**零改动**：入库副本与采集现场逐字节相同） |
+| `t11-two-key-attribution/oracle.jsonl`（**票 58**） | single-leg-ik.pmx `8d9bb787ab67fc7c0654169ae0d8c34ec1492c58689e47172613b7d60785cc9d` | two-key-attribution.vmd `ff9d72d4c91324790cf72afd3bf802079323f97ba15853e7b14aeca94eef0334`（帧 0/30 两块**故意不同**） | 0..30 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-29T16:04:53Z | **186 样本（6 骨 × 31 帧）**，sha256 `2162a149ab55b5431365783fae8bb3bd677cd6ebe50a43307ca4f380ff8af0b2`；provenance `ac64f0a10691e68881532207c5532fc598a3f87ee3f22998151d7ed6719394ad`（**第一份 /2**；**零改动**：入库副本与采集现场逐字节相同） |
 
 **顶点级真值**（每个目录 = 一次采集运行；`oracle.jsonl` 是同一帧的骨骼级 dump，用于核对骨姿态）：
 
@@ -292,6 +297,38 @@
 | ~~（旧的"未采集"行）~~ chain-hang 的行曾写 pmx `02b08eee0cf346a3b0654fb74cacdb89e3e7fac6e76871fdaddb3380b2c5f7c2` —— 那是 **t02c 重新生成样机之前**的 sha（票 13 核对时发现已过期，已按当前样机改正为 `d97374c9…`）。 | | | | | | | |
 | **（仓库内：缺位）** | — | — | — | — | — | — | **`assets/oracle/oracle.jsonl` 不存在** ⇒ `scripts/h2_compare.py` 在仓库内仍是 **rc=3 / NOT_EXECUTED**（正确状态） |
 | **（仓库外：已采集）** | hutao.pmx `bdb8fffde42f7527a72f31d670aed8245092a9991a78530a9104599e2a6b104f` | tok.vmd `7f3ccf050cb376c1917261d32bb003b282fb3b73f3488e857e8e681ede28a184` | 0..120 @30fps | MMDBridge 1.2.4 / MMD v9.32 x64 | Koracan | 2026-09-27T22:45:47Z | **30250 样本（250 骨 × 121 帧）**；落在仓库外 `.dsh/ground/oracle/oracle.jsonl`（第三方模型资产不得入库，ADR-0005）；provenance 见 `.dsh/ground/oracle/provenance.json` |
+
+### ★ 票 58：「插值曲线归属」的真 MMD 见证入库（`t11-two-key-attribution`）—— ★ 零改动 ★
+
+`.dsh/ground/collect/t11-two-key-attribution/out/{oracle.jsonl,provenance.json}` 逐字节复制成
+`assets/oracle/t11-two-key-attribution/`（模型 `single-leg-ik.pmx`、动作 `two-key-attribution.vmd` **都是入库样机** ⇒
+按 ADR-0005 可入库）。它回答的是**票 18 那条语义在真 MMD 上到底成不成立**：
+
+* 动作在根骨 `全ての親` 上**只有帧 0/30 两根键**，两根键的 64 字节插值块**故意做得不同**
+  （键 0 = `(110,10,120,120)`，键 1 = `(10,110,20,120)`，四条通道都一样）⇒ 中帧姿态**只会匹配一种解释**：
+  区间用**左端点**的块，还是**右端点（目标键）**的块。
+* 这份是**第一份入库的 `/2` provenance**（`switches` = physics_enabled true / morph_weights 0 / ik_tracks untouched、
+  `physics_reset=false`、`collector_sha256=674749c8…`、`vertices="none"` ⇒ 无 `vertex_stream`）；
+  `model.sha256` = `8d9bb787…`、`motion.sha256` = `ff9d72d4…`（都命中 `assets/fixtures/` 里那两份字节）。
+* **入库时一个字节都没改**（零改动；没有 `ingest` 块）—— pin 本来就指向 `assets/fixtures/` 的 basename。
+
+**判据与读数**（消费者 = `tests/test_58_real_mmd_attribution.py`；读的就是入库字节 + 入库样机）：
+
+| 量 | 实测 |
+|---|---|
+| **输入一致性**：帧 0 / 帧 30 上我们的 `dump_bones` vs MMD（`全ての親` 世界矩阵） | 旋转/平移**逐位相同**（测地角 0.000000000°）⇒ 输入一致，答案可比 |
+| 帧 1..29：**我们（右键归属）** vs MMD，最大测地角 / 最大旋转分量差 | **0.033669°（帧 23）** / **1.270e-04（帧 5）** |
+| 帧 1..29：**互换两块（= 左键归属）** vs MMD，最大测地角 | **72.606204°（帧 10）**（最小也有 7.778049°） |
+| **归属答案** | ★ **区间曲线归右端点（目标键）管辖** ★ —— 与我们的产品行为一致 ⇒ 没有要改 `src/**` 的东西 |
+| 复现值（帧 15） | MMD 84.8181° / 我们 84.8191° / 互换块 15.4757° |
+
+互换实验的做法：把两根键的 64 字节块**对调**写进一份**副本**（不改仓库字节；`ff9d72d4…` → `30ca2639…`，只差 80 字节），
+再喂同一个 `dump_bones` —— 我们的求值器取右键的块 ⇒ 那份结果就是「另一种归属」的产物。判据的**反证**即
+「互换块后必须红」（`tests/test_58_real_mmd_attribution.py` 把这条也做成了一条会失败的用例，打印两侧数字）。
+
+★ **记账提醒（不影响本判据，但不许省略）** ★ 本份 `physics_reset=false`（采集时没记/没做「reset 物理 → 播到第 0 帧」）：
+本动作只驱动 `全ての親`（`parent=-1`、`ik=no`、不在任何 IK 链、身上不挂刚体），且帧 0/30 两侧姿态**逐位相同**、
+帧 1..29 与我们的 FK 求值只差浮点噪声 ⇒ 归属结论不受影响；但按 ADR-0009，这份数据的**帧 0 不能当物理初始条件**用。
 
 ## 合成对照（`synthetic/`）—— 负向自证，不是数据
 

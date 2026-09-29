@@ -83,8 +83,8 @@ INGESTED = {
 }
 
 # 普查的**当前**读数（status.json ⇄ 目录必须恰好对上；改一个数就红 —— 见 test_a_wrong_census_is_caught）
-BONE_SAMPLES_NOW = 7           # 票 28 之后是 6；票 48 加 append-translate ⇒ 7
-BONE_SAMPLE_ROWS_NOW = 1397    # 1242 + 155
+BONE_SAMPLES_NOW = 8           # 票 48 之后是 7；票 58 加 t11-two-key-attribution ⇒ 8
+BONE_SAMPLE_ROWS_NOW = 1583    # 1397 + 186
 VERTEX_RUNS_NOW = 8            # 7 + sdef-skin
 
 # ---- 票 48 入库的两份**我们自己手工产出**的相机 VMD（不是第三方资产 ⇒ ADR-0005 第 11 行的裁决）----
@@ -194,7 +194,7 @@ class IngestCensusTest(unittest.TestCase):
         print("[CENSUS] 骨骼级 %d 份 / %d 样本；顶点级 %d 次；实际记账目录 %d 个"
               % (len(bone), sum(entry["samples"] for entry in bone), len(vertex),
                  len(oc.iter_provenance_files(ORACLE))))
-        # ★ 计数钉子（票 48 的读数；旧值 6 / 1242 / 7 —— 见 tests/test_28_clean_ik_truth_ingest.py 与
+        # ★ 计数钉子（票 58 的读数；旧值 7 / 1397 / 8 —— 见 tests/test_28_clean_ik_truth_ingest.py 与
         #   tests/test_19_vertex_oracle_samples.py 的注释）★ 仍然是**恰好相等**。
         self.assertEqual(len(bone), BONE_SAMPLES_NOW, "骨骼级份数变了：先说清为什么，再改这条")
         self.assertEqual(sum(entry["samples"] for entry in bone), BONE_SAMPLE_ROWS_NOW)
