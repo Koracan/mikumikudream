@@ -21,7 +21,8 @@ src/eval/vmd_draft.cpp；两条互相独立，对不上就红。
 
 ## 会红的路径（反证）
 
-  1. 让写侧重排扁平记录顺序 ⇒ RealInterleavedAssetTest 红（tok.vmd 1894 段）；
+  1. 让写侧重排扁平记录顺序 ⇒ InterleavedPrototypeTest 红（入库样机 content-rich.vmd，同一骨名的
+     连续段 85 > 轨数 12）；
   2. 让替换丢掉 raw_interpolation / raw_name_field ⇒ Fixture/Real 的替换用例红（这些样机的 64 字节块
      本来就不是规范块，见本文件打印的 block_canonical 证据）；
   3. 让「插入」变成整段重写 ⇒ 插入用例的整文件比对红；
@@ -42,7 +43,6 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（票 01）
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -61,10 +61,12 @@ SELF_SHADOW_STRIDE = 9
 IK_STRIDE = 9
 IK_ENABLE_STRIDE = 21
 
-# 真值现场（定位只走 gt.require：整场不在 ⇒ skip 且带原因/候选/取回命令；场在而这份缺 ⇒ 红）。
-TOK_REL = ("tok.vmd",)
-TOK_BAKED_REL = ("tok-baked-hutao.vmd",)
-HUTAO_REL = ("hutao", "hutao.pmx")
+# ★ 票 55b ★：扁平记录顺序 / 非规范块这两条原来读 .dsh/ground/ 下的第三方资产 —— 改读**入库样机**
+# content-rich.{pmx,vmd}（票 55a 生成、随仓库走；缺了是**红**，不是 skip）。它为什么够用（实测）：
+# 119 条骨记录 / 12 个骨名 / 记录按帧号**铺平交错**（同一骨名的连续段 85 > 轨数 12）/ 107 条非规范插值块 /
+# 左腕 在帧 0 与 50 上有键 ⇒ 插入帧 10 的左右邻居是 0 与 50，左腕@0 的扁平下标是 4。
+CONTENT_MODEL = os.path.join(FIXTURES, "content-rich.pmx")
+CONTENT_MOTION = os.path.join(FIXTURES, "content-rich.vmd")
 # ★ 票 52：cam-authored 那两份改读**库内** assets/mmd-authored/（票 48 零改动入库）★
 # 它们随仓库走 ⇒ 缺了是**红**（不是 skip）：没有「本机没采过」这回事。
 # 判据的常数一个都没改（rc=1、首差 byte 367 / 184、`source_not_reproducible` 点名）。
@@ -328,20 +330,20 @@ class FixtureRecordScriptTest(unittest.TestCase):
         self.assertEqual(got, expected, "删除必须正好去掉那一条 111 字节的记录")
 
 
-class RealInterleavedAssetTest(unittest.TestCase):
-    """真实采集 tok.vmd（2028 条骨记录 / 366 个骨名 / 1894 段）——扁平记录顺序的靶子。"""
+class InterleavedPrototypeTest(unittest.TestCase):
+    """入库样机 content-rich.vmd（119 条骨记录 / 12 个骨名 / 85 个交错段）——扁平记录顺序的靶子。"""
 
     @classmethod
     def setUpClass(cls):
-        cls.source = gt.require(*TOK_REL)
-        cls.model = gt.require(*HUTAO_REL)
+        cls.source = CONTENT_MOTION
+        cls.model = CONTENT_MODEL
         cls.blob = read_bytes(cls.source)
         cls.records, cls.bone_end = bone_records(cls.blob)
         cls.bone = "左腕"
 
     def test_insert_keeps_the_flat_record_order_and_only_adds_one_record(self):
         work = ensure_work()
-        out = os.path.join(work, "tok-insert.vmd")
+        out = os.path.join(work, "prototype-insert.vmd")
         if os.path.exists(out):
             os.remove(out)
         rotation = (0.0, 0.0, 0.25881905, 0.96592583)
@@ -355,7 +357,7 @@ class RealInterleavedAssetTest(unittest.TestCase):
         previous = max((r for r in same_track if r[1] < 10), key=lambda r: r[1])
         following = min((r for r in same_track if r[1] > 10), key=lambda r: r[1])
         self.assertEqual(previous[1], 0)
-        self.assertEqual(following[1], 20)
+        self.assertEqual(following[1], 50)
         new_record = record_bytes(self.bone, 10, (0.25, -0.5, 0.125), rotation,
                                   canonical_block(curve_fields(following[2][47:111])))
         splice = previous[3] + BONE_STRIDE
@@ -365,10 +367,10 @@ class RealInterleavedAssetTest(unittest.TestCase):
         self.assertEqual(got[self.bone_end + BONE_STRIDE:], self.blob[self.bone_end:],
                          "骨段之外的段（形态/相机/IK…）被改了")
 
-    def test_insert_slot_is_after_the_source_record_at_flat_index_60(self):
-        """E3 的预测：左腕@10 的新记录落在扁平下标 61（左腕@0 的记录下标是 60）。"""
+    def test_insert_slot_is_after_the_source_record_at_flat_index_4(self):
+        """E3 的预测：左腕@10 的新记录落在扁平下标 5（左腕@0 的记录下标是 4）。"""
         work = ensure_work()
-        out = os.path.join(work, "tok-insert-slot.vmd")
+        out = os.path.join(work, "prototype-insert-slot.vmd")
         if os.path.exists(out):
             os.remove(out)
         proc = run_mmdm("motion_set_key", "--model", self.model, "--motion", self.source,
@@ -378,19 +380,19 @@ class RealInterleavedAssetTest(unittest.TestCase):
         inserted = [i for i, r in enumerate(records)
                     if r[0].decode("cp932", "replace") == self.bone and r[1] == 10]
         self.assertEqual(len(inserted), 1, "插入的记录数不是 1")
-        self.assertEqual(inserted[0], 61, "新记录不在左腕@0（下标 60）之后")
-        self.assertEqual(records[60][1], 0)
-        self.assertEqual(records[62][1], 0, "61 之后的记录不该被挤走")
+        self.assertEqual(inserted[0], 5, "新记录不在左腕@0（下标 4）之后")
+        self.assertEqual(records[4][1], 0)
+        self.assertEqual(records[6][1], 0, "5 之后的记录不该被挤走")
 
-    def test_the_real_asset_really_has_non_canonical_blocks(self):
-        """票 25 记的 146/2028 —— 下面那条替换用例的靶子（没有它，那条用例是空的）。"""
+    def test_the_prototype_really_has_non_canonical_blocks(self):
+        """入库样机里非规范块 ≥ 100 条 —— 下面那条替换用例的靶子（没有它，那条用例是空的）。"""
         non_canonical = [r for r in self.records if r[2][47:111] != canonical_block(curve_fields(r[2][47:111]))]
         self.assertGreaterEqual(len(non_canonical), 100,
-                                "tok.vmd 的非规范插值块少于 100 条（票 25 记的是 146）⇒ 靶子没了")
+                                "content-rich.vmd 的非规范插值块少于 100 条（实测 107）⇒ 靶子没了")
 
     def test_replace_keeps_a_non_canonical_block_of_the_edited_record(self):
         work = ensure_work()
-        # センター 在 tok.vmd 里带非规范插值块（票 25 的 146 条之一），而且它在 hutao.pmx 里存在。
+        # センター 在 content-rich.vmd 里带非规范插值块（107 条之一），而且它在 content-rich.pmx 里存在。
         bone = "センター"
         candidates = []
         for name_bytes, frame, raw, offset in self.records:
@@ -399,9 +401,9 @@ class RealInterleavedAssetTest(unittest.TestCase):
             block = raw[47:111]
             if block != canonical_block(curve_fields(block)):
                 candidates.append((frame, raw, offset, block))
-        self.assertTrue(candidates, "tok.vmd 的 %s 里没有带非规范插值块的可编辑记录" % bone)
+        self.assertTrue(candidates, "content-rich.vmd 的 %s 里没有带非规范插值块的可编辑记录" % bone)
         frame, raw, offset, block = candidates[0]
-        out = os.path.join(work, "tok-replace.vmd")
+        out = os.path.join(work, "prototype-replace.vmd")
         if os.path.exists(out):
             os.remove(out)
         rotation = (0.0, 0.0, 0.5, 0.86602540)
@@ -415,10 +417,10 @@ class RealInterleavedAssetTest(unittest.TestCase):
         self.assertEqual(got[:offset + 31], self.blob[:offset + 31])
         self.assertEqual(got[offset + 47:], self.blob[offset + 47:])
 
-    def test_insert_then_delete_gives_the_real_source_back(self):
+    def test_insert_then_delete_gives_the_prototype_source_back(self):
         work = ensure_work()
-        inserted = os.path.join(work, "tok-roundtrip-insert.vmd")
-        deleted = os.path.join(work, "tok-roundtrip-delete.vmd")
+        inserted = os.path.join(work, "prototype-roundtrip-insert.vmd")
+        deleted = os.path.join(work, "prototype-roundtrip-delete.vmd")
         for path in (inserted, deleted):
             if os.path.exists(path):
                 os.remove(path)
@@ -429,7 +431,7 @@ class RealInterleavedAssetTest(unittest.TestCase):
                           "--bone", self.bone, "--frame", "10", "--output", deleted)
         self.assertEqual(second.returncode, 0, output_text(second))
         self.assertEqual(read_bytes(deleted), self.blob,
-                         "插入再删除必须**逐字节**回到真实采集（228034 字节）")
+                         "插入再删除必须**逐字节**回到入库样机（13373 字节）")
 
 
 class IdempotenceTest(unittest.TestCase):
@@ -539,7 +541,8 @@ class RefusalTest(unittest.TestCase):
     def test_a_source_the_internal_representation_cannot_carry_is_refused(self):
         """真实采集 cam-authored.vmd 带灯光 + 自阴影段（内部动作模型没有这两个通道）。"""
         source = mmd_authored(*CAM_AUTHORED_REL)
-        model = gt.require(*HUTAO_REL)
+        # 模型只是「编辑请求里的骨名有地方找」：载体自检在骨名判定**之前**就拒绝（见 CarrierTableTest）。
+        model = CONTENT_MODEL
         work = ensure_work()
         out = os.path.join(work, "set-unreproducible.vmd")
         if os.path.exists(out):
@@ -612,7 +615,7 @@ class CarrierTableTest(unittest.TestCase):
         else:
             assert_no_product(self, out)
 
-    def test_the_twelve_fixtures_and_the_two_real_assets_are_editable(self):
+    def test_the_twelve_fixtures_and_the_library_prototype_are_editable(self):
         fixtures = [
             "append-chain", "append-translate", "chain-hang", "collision-pair", "deform-after-physics",
             "pendulum-free", "pendulum-tilt", "pmx21-soft-body", "sdef-skin", "single-body-drop",
@@ -622,17 +625,15 @@ class CarrierTableTest(unittest.TestCase):
             with self.subTest(fixture=stem):
                 self._row(stem, os.path.join(FIXTURES, stem + ".pmx"), os.path.join(FIXTURES, stem + ".vmd"),
                           0, ["motion_edit.carrier", "identical=true"])
-        hutao = gt.require(*HUTAO_REL)
-        for label, rel in (("tok", TOK_REL), ("tok-baked-hutao", TOK_BAKED_REL)):
-            with self.subTest(real=label):
-                self._row(label, hutao, gt.require(*rel), 0, ["motion_edit.carrier", "identical=true"])
+        with self.subTest(real="content-rich"):
+            self._row("content-rich", CONTENT_MODEL, CONTENT_MOTION, 0,
+                      ["motion_edit.carrier", "identical=true"])
 
     def test_the_camera_products_with_light_and_self_shadow_are_refused(self):
-        hutao = gt.require(*HUTAO_REL)
         for label, rel, offset in (("cam-authored", CAM_AUTHORED_REL, 367),
                                    ("cam-authored-2", CAM_AUTHORED_2_REL, 184)):
             with self.subTest(real=label):
-                self._row(label, hutao, mmd_authored(*rel), 1,
+                self._row(label, CONTENT_MODEL, mmd_authored(*rel), 1,
                           ["motion_edit.source_not_reproducible", "first difference is at byte %d" % offset])
 
 

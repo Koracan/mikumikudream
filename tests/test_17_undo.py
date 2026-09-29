@@ -9,7 +9,7 @@
       · 会失败的路 —— **逆算子**：同一场景改用 motion_set_key 把那条记录写回去 ⇒ 产品字节 ≠ 源
         （E1 实测：记录被摆到"同轨按帧号的前一条之后"，源里扁平 366 → 撤销后 3）。
         本文件把这条**当反例跑**（同一份判据下的两个候选当场分开）。
-  1b 撤销"删掉**末帧**的键"：max_frame / timeline.end **长回**装载值（本机 = 518）
+  1b 撤销"删掉**末帧**的键"：max_frame / timeline.end **长回**装载值（入库样机：620 -> 615）
       · 会失败的路 —— 恢复若沿用"frame ≤ max_frame"那条界 ⇒ 恢复被点名拒绝 ⇒ 红。
   2  撤销"**插键**"（含**建轨**那一次）：edit_digest() 回到编辑前；控制组（轨已存在）也绿
       · 会失败的路 —— 只删键、把空轨留在 bone_tracks 里（E2 实测 47b0dbfd… ≠ 826ccd21…）。
@@ -43,7 +43,9 @@
 
 跳过与红的分界：
   * 模型 = require_miku()：缺 ⇒ **红**（第三类资产，没有 skip 这条路）；
-  * tok.vmd = gt.require(...)：现场根不在 ⇒ skip（理由里带全部候选），现场在而文件缺 ⇒ 红。本机 skip 0 条；
+  * 源动作 = **入库样机** assets/fixtures/shrinkable-tail.vmd（票 55b 生成、随仓库走）⇒ 缺了是**红**，
+    不是 skip。它为什么够用：末帧 620 上**只有两条骨键**（センター / 頭，都是 miku 的原名）、IK 关关键在
+    610（**不在末帧**）、一条形态键在 615 ⇒ 删掉末帧那两条之后活范围真的从 620 缩到 615；
   * ★ 票 52 ★ collect2/cam-authored.vmd 改读**库内** assets/mmd-authored/cam-authored.vmd（票 48 入库）
     ⇒ 库内文件缺了是**红**（不是 skip）：它随仓库走，没有「本机没采过」这回事。
 """
@@ -62,14 +64,14 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
-import ground_truth as gt  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
 
 TMP = os.path.join(ROOT, "build", "test-tmp", "t17-undo")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 DUMP_SCHEMA = "mmdm_gui.gizmo.dump/1"
 TIMELINE_SCHEMA = "mmdm_gui.timeline.dump/1"
-TOK_REL = ("tok.vmd",)
+# ★ 票 55b ★：源动作改读**入库样机**（原来读 .dsh/ground/ 下的第三方动作）。
+SHIPPED_SOURCE = os.path.join(ROOT, "assets", "fixtures", "shrinkable-tail.vmd")
 # ★ 票 52：改读**库内**（assets/mmd-authored/）★ 判据的常量一个都没改：附③那几个数
 #   （源 416 字节、重编码 379 字节、首差 byte 367）与"产品字节不可能等于源文件"这条适用域照旧。
 AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")
@@ -404,13 +406,13 @@ def first_source_keyframe(parsed, bone):
 # ---------------------------------------------------------------- 夹具
 
 class UndoCase(unittest.TestCase):
-    """公共夹具：miku.pmx + tok.vmd（票 32/33/36 用的同一条真值现场）。"""
+    """公共夹具：miku.pmx + 入库样机 shrinkable-tail.vmd（与票 33/36 同一份动作）。"""
 
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
         cls.model = require_miku()
-        cls.source = gt.require(*TOK_REL)
+        cls.source = SHIPPED_SOURCE
         cls.parsed = read_vmd(cls.source)
         cls.bones = tracks_of(cls.parsed)
         cls.max_frame = max(key["frame"] for key in cls.parsed["bones"])
@@ -497,7 +499,7 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
     def test_1b_undo_of_the_last_frame_key_grows_the_range_back(self):
         """撤销"删掉**末帧**的键"：max_frame / timeline.end **长回**装载值（本机 %d）。
 
-        末帧上不止一条记录（本机 518 上有 2 条）⇒ 删掉这一帧上的**每一条**，范围才会变小；
+        末帧上不止一条记录（本机 620 上有 2 条：センター / 頭）⇒ 删掉这一帧上的**每一条**，范围才会变小；
         每一步都是一次手势（一步撤销），所以撤销要按次数走完。
 
         会失败的路：恢复沿用"frame <= max_frame"那条界 ⇒ 恢复被点名拒绝 ⇒ 红。
@@ -522,7 +524,7 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
         last_delete = op_of(data, len(keys) - 1)
         self.assertTrue(delete["ok"], "%r" % (delete["error"],))
         self.assertTrue(last_delete["ok"], "%r" % (last_delete["error"],))
-        # 末帧上每一条都删掉之后，范围才会变小（只删其中一条时 518 还在）。
+        # 末帧上每一条都删掉之后，范围才会变小（只删其中一条时 620 还在）。
         self.assertLess(last_delete["max_frame_after"], frame, "删掉末帧的键之后会话没有把范围重算小")
         self.assertLess(last_delete["timeline_end_after"], frame, "时间轴末帧没有跟着重算小")
         # ★ 载荷带的必须是**源记录自己的**那 64 字节（不是重编码出来的近似）★

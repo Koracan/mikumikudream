@@ -53,7 +53,10 @@ IK_BONE = "左ひざ"        # 链节（中节）
 IK_ROOT = "左足"          # 链节（根节）
 IK_HANDLE = "左足ＩＫ"    # IK 骨自己（目标点的载体）
 NON_LINK = "左つま先"     # 链节的子孙：它自己的局部里**没有** IK 贡献（世界动了，键承载得住）
-TOK_REL = ("tok.vmd",)
+# ★ 票 55b ★：主采样器那几条原来读 .dsh/ground/ 下的第三方动作 —— 改读**入库样机** content-rich.vmd
+# （票 55a 生成、随仓库走；缺了是**红**，不是 skip）。它为什么够用：IK 开关键 0 关 / 300 开 / 620 关
+# ⇒ 帧 518 上 IK 是**开**的（付与子那一条判据的前提），而 センター 在 480..540 上逐 2 帧一条（含 518）。
+CONTENT_MOTION = os.path.join(FIXTURES, "content-rich.vmd")
 
 ON_FRAME = 20        # 这份动作的帧 20：IK **开**
 MAX_FRAME = 30
@@ -296,8 +299,8 @@ def local_from_world(parent_world, child_world):
 class IndependentParserTest(unittest.TestCase):
     """判据的判据之一：我的解析器自己先被钉住（含「解析到文件末尾恰好结束」这条自校验的**会红的路径**）。"""
 
-    def test_it_ends_exactly_at_eof_on_the_fixture_and_on_the_real_asset(self):
-        for path, size in ((SOURCE, 569), (gt.require(*TOK_REL), 228034)):
+    def test_it_ends_exactly_at_eof_on_the_fixture_and_on_the_library_prototype(self):
+        for path, size in ((SOURCE, 569), (CONTENT_MOTION, 13373)):
             with self.subTest(path=os.path.basename(path)):
                 parsed = parse_vmd(path)
                 self.assertEqual(parsed.ik_end, size, "%s 的解析没有落在已知长度上" % path)
@@ -437,15 +440,15 @@ class RefusalTest(unittest.TestCase):
 
 
 class MainSamplerTest(unittest.TestCase):
-    """主样机（.dsh/tda/miku.pmx + tok.vmd）：付与子必须也在拒绝集里，非链节骨不受影响。
+    """主样机（.dsh/tda/miku.pmx + 入库样机 content-rich.vmd）：付与子必须也在拒绝集里，非链节骨不受影响。
 
-    模型 = require_miku()（第三类资产：**缺 ⇒ 红**，不是 skip）；tok.vmd = 真值现场（定位只走 gt.require）。
+    模型 = require_miku()（第三类资产：**缺 ⇒ 红**，不是 skip）；动作 = 入库样机（随仓库走 ⇒ 缺了也是红）。
     """
 
     @classmethod
     def setUpClass(cls):
         cls.model = gt.require_miku()
-        cls.motion = gt.require(*TOK_REL)
+        cls.motion = CONTENT_MOTION
         cls.frame = 518
 
     def _product(self, name):

@@ -6,7 +6,7 @@
 
   * **存 -> 读 -> 再存逐字节相同**（Python 自己读盘算 sha256，不是实现自述）；
   * **动作里的键逐位保住**：Python **独立解析**源 VMD，定出「内部表示装不下、必须留原字节」的那些
-    记录（64 字节插值块 146/2028、名字段 4/2028），再逐条与工程文件里的 hex 对账；
+    记录（入库样机：64 字节插值块 99/111、名字段 2/111），再逐条与工程文件里的 hex 对账；
   * **max_frame / 时间轴末帧是派生量**：文件里的 end/end_live 只是**装载记录**，装载之后从**键**重算
     —— 构造「文件记录 != 真实末帧」的两个方向（记录偏大 / 偏小）都必须落在**活值**上；
   * **图那格**：不透明 blob 逐字节往返（== 独立生产者 ik_graph_from_model 建出来的 .ikgraph），
@@ -38,7 +38,6 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
-import ground_truth as gt  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
 
 TMP = os.path.join(ROOT, "build", "test-tmp", "t20-project-file")
@@ -47,13 +46,17 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 LEG_PMX = os.path.join(FIXTURES, "single-leg-ik.pmx")
 LEG_VMD = os.path.join(FIXTURES, "single-leg-ik.vmd")
 OTHER_PMX = os.path.join(FIXTURES, "append-chain.pmx")
-TOK_REL = ("tok.vmd",)
+# ★ 票 55b ★：源动作改读**入库样机** shrinkable-tail.vmd（原来读 .dsh/ground/ 下的第三方动作）。
+# 它为什么够用（实测）：111 条骨键 / 12 条骨轨 + 1 条名字段非法轨 / **2 条名字段不是合法 CP932**
+# （帧 605/608）/ 99 条非规范插值块 / 1 条形态键（帧 615）/ IK 关在 610（不在末帧）/ 末帧 620 上只有
+# 两条骨键（センター / 頭）⇒ 删掉它们之后活范围真的从 620 缩到 615。
+SHIPPED_SOURCE = os.path.join(FIXTURES, "shrinkable-tail.vmd")
 # 会改变本文件判定的环境变量：每个用例都**显式清掉**（不显式清环境时「本机绿」证明不了什么）。
 INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
               "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
               "MMDM_TIMELINE_TIME_BASE", "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT")
 SHRINK = {"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1"}
-# 一次真实编辑（票 36/33 的注入）删掉的骨键条数：tok.vmd 的末帧 518 上有**两条**骨键
+# 一次真实编辑（票 36/33 的注入）删掉的骨键条数：入库样机的末帧 620 上有**两条**骨键
 SHRINK_DELETED = 2
 
 # ---------------------------------------------------------------- VMD 独立解析器
@@ -130,7 +133,11 @@ def vmd_sections(path):
     ik = []
     for _ in range(ik_count):
         frame, visible, links = struct.unpack_from("<IBi", data, offset)
-        offset += 9 + links * 6
+        # 表示枠一条 = 4 帧 + 1 显示 + 4 链节数 + 链节数 ×（20 字节名字 + 1 字节开/关）—— 与
+        # io/vmd_file.cpp 的 IK 段布局同一条。★ 票 55b 修正 ★：这里原来按 6 字节/链节走，只有
+        # 「源动作一条 IK 键都没有」时才碰巧读到底；换到带 IK 段的入库样机之后那条自校验（offset ==
+        # len(data)）当场红 —— 修的是解析器，判据一个字没动。
+        offset += 9 + links * 21
         ik.append({"frame": frame, "enabled": bool(visible)})
     assert offset == len(data), ("VMD 段读不到底：%s（读了 %d / 共 %d 字节）—— 独立解析器错了，"
                                  "后面的对账都不算数" % (path, offset, len(data)))
@@ -150,7 +157,7 @@ def canonical_interpolation_block(block):
     """64 字节插值块的**规范形状**（16 个主值 + 其余为 0 的滑窗布局；票 25 的布局，Python 自己写）。
 
     只有 16 个位置是「参数」：通道 c 的 (x1,y1,x2,y2) 落在 c*16 + {0,4,8,12}。别的 48 个位置在规范块里
-    是 0 —— 真实产物在这 48 个位置上带了非零字节（tok.vmd 146/2028），那些记录**必须**留原字节。
+    是 0 —— 真实产物在这 48 个位置上带了非零字节（本文件的入库样机 99/111），那些记录**必须**留原字节。
     """
     curves = [tuple(block[ch * 16 + k] for k in (0, 4, 8, 12)) for ch in range(4)]
     xx1, yx1, zx1, rx1 = (c[0] for c in curves)
@@ -283,12 +290,12 @@ class ProjectFixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.model = require_miku()
-        cls.tok = gt.require(*TOK_REL)
+        cls.source = SHIPPED_SOURCE
         shutil.rmtree(TMP, ignore_errors=True)
         os.makedirs(TMP, exist_ok=True)
         # ① 未编辑：--model/--motion 直接存成工程文件
         cls.basic = os.path.join(TMP, "basic.project.json")
-        proc, data, _ = gui_dump("basic", "--model", cls.model, "--motion", cls.tok, "--profile", "none",
+        proc, data, _ = gui_dump("basic", "--model", cls.model, "--motion", cls.source, "--profile", "none",
                                  "--timeline-scrub", "0", "--project-save", cls.basic)
         if proc.returncode != 0 or data is None:
             raise AssertionError("造不出「未编辑」的工程文件：\n%s" % text_of(proc))
@@ -297,7 +304,7 @@ class ProjectFixture(unittest.TestCase):
         #    把编辑后的动作连同产品字节一起留下来。
         cls.edited = os.path.join(TMP, "edited.project.json")
         cls.edited_product = os.path.join(TMP, "edited-product.vmd")
-        proc, data, _ = gui_dump("edited", "--model", cls.model, "--motion", cls.tok, "--profile", "none",
+        proc, data, _ = gui_dump("edited", "--model", cls.model, "--motion", cls.source, "--profile", "none",
                                  "--timeline-scrub", "0", "--project-save", cls.edited,
                                  "--project-write-motion", cls.edited_product, env=SHRINK)
         if proc.returncode != 0 or data is None:
@@ -342,7 +349,7 @@ class ProjectRoundTripTest(ProjectFixture):
         会失败的路：装载时把动作/实例变换/相机轨装丢一件（指纹就会不同）。
         """
         frames = "0,4,7"
-        proc_a, data_a, _ = gui_dump("eval-before", "--model", self.model, "--motion", self.tok,
+        proc_a, data_a, _ = gui_dump("eval-before", "--model", self.model, "--motion", self.source,
                                      "--profile", "none", "--timeline-scrub", frames)
         self.assertEqual(proc_a.returncode, 0, text_of(proc_a))
         proc_b, data_b, _ = gui_dump("eval-after", "--project-load", self.basic, "--timeline-scrub", frames)
@@ -374,16 +381,16 @@ class ProjectRoundTripTest(ProjectFixture):
     def test_the_edited_motion_itself_is_in_the_file(self):
         """硬要求 1：工程文件承载**编辑后的动作本身**（不是只存 VMD 路径 —— GUI 从不写源 VMD）。
 
-        判据（独立生产者）：Python 自己解析两份 VMD —— 编辑过的产品里末帧 518 上一条骨键都不剩，
+        判据（独立生产者）：Python 自己解析两份 VMD —— 编辑过的产品里末帧 620 上一条骨键都不剩，
         而源文件里有；而工程文件**装载回来**再编码出来的产品与编辑后那份**逐字节相同**。
-        会失败的路：文件里只记了 motion_source 而不内嵌动作 ⇒ 装载回来的是**源**动作（518 上的键还在）。
+        会失败的路：文件里只记了 motion_source 而不内嵌动作 ⇒ 装载回来的是**源**动作（620 上的键还在）。
         """
-        sections_source = vmd_sections(self.tok)
+        sections_source = vmd_sections(self.source)
         sections_edited = vmd_sections(self.edited_product)
-        self.assertGreater(len([b for b in sections_source["bones"] if b["frame"] == 518]), 0,
-                           "源文件的末帧 518 上没有骨键 —— 这个例子构造不出「删掉末帧的键」")
-        self.assertEqual([b for b in sections_edited["bones"] if b["frame"] == 518], [],
-                         "编辑后的产品里末帧 518 上还有骨键（编辑没生效？）")
+        self.assertGreater(len([b for b in sections_source["bones"] if b["frame"] == 620]), 0,
+                           "源文件的末帧 620 上没有骨键 —— 这个例子构造不出「删掉末帧的键」")
+        self.assertEqual([b for b in sections_edited["bones"] if b["frame"] == 620], [],
+                         "编辑后的产品里末帧 620 上还有骨键（编辑没生效？）")
         self.assertEqual(len(sections_source["bones"]) - len(sections_edited["bones"]), SHRINK_DELETED,
                          "删掉的骨键条数与票 36 的实测不符：%d vs %d"
                          % (len(sections_source["bones"]), len(sections_edited["bones"])))
@@ -397,16 +404,16 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(sha256_of(again), sha256_of(self.edited_product),
                          "从工程文件装载回来再编码的产品与编辑后那份不同：\n%s" % text_of(proc))
-        self.assertNotEqual(sha256_of(again), sha256_of(self.tok), "产品等于源文件 ⇒ 编辑丢了")
-        # 两值并存（票 36 的口径）：装载记录 = 518，活值 = 515（从键重算）
-        self.assertEqual(data["end_frame"], 518, "装载记录变了：%r" % (data["end_frame"],))
-        self.assertEqual(data["live_end_frame"], 515, "活末帧不是从键重算出来的：%r" % (data["live_end_frame"],))
-        self.assertEqual(data["live_max_frame"], 515, "%r" % (data["live_max_frame"],))
-        self.assertEqual(data["project"]["motion_reference"], relative_reference(self.tok, self.edited),
+        self.assertNotEqual(sha256_of(again), sha256_of(self.source), "产品等于源文件 ⇒ 编辑丢了")
+        # 两值并存（票 36 的口径）：装载记录 = 620，活值 = 615（从键重算；落在形态段那一帧）
+        self.assertEqual(data["end_frame"], 620, "装载记录变了：%r" % (data["end_frame"],))
+        self.assertEqual(data["live_end_frame"], 615, "活末帧不是从键重算出来的：%r" % (data["live_end_frame"],))
+        self.assertEqual(data["live_max_frame"], 615, "%r" % (data["live_max_frame"],))
+        self.assertEqual(data["project"]["motion_reference"], relative_reference(self.source, self.edited),
                          "源动作的引用没记（诊断字段）：%r" % (data["project"],))
 
     def test_the_source_bytes_come_back_from_the_project(self):
-        """硬要求 3 的正控：未编辑的动作经工程文件往返之后**逐字节**等于源文件（228034 字节）。
+        """硬要求 3 的正控：未编辑的动作经工程文件往返之后**逐字节**等于源文件（12508 字节）。
 
         这条是「编辑数据逐位回到过去」在**跨存盘**上的形态；载体自检（票 36）在装载时给出同一句话。
         """
@@ -414,9 +421,9 @@ class ProjectRoundTripTest(ProjectFixture):
         proc, data, _ = gui_dump("export", "--project-load", self.basic, "--timeline-scrub", "0",
                                  "--project-write-motion", exported)
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(sha256_of(exported), sha256_of(self.tok),
+        self.assertEqual(sha256_of(exported), sha256_of(self.source),
                          "工程文件 -> VMD 的字节与源文件不同：\n%s" % text_of(proc))
-        self.assertEqual(os.path.getsize(exported), os.path.getsize(self.tok))
+        self.assertEqual(os.path.getsize(exported), os.path.getsize(self.source))
         self.assertTrue(data["carrier"]["checked"], "装载工程文件时没跑载体自检：%r" % (data["carrier"],))
         self.assertTrue(data["carrier"]["matches_source"], "%r" % (data["carrier"],))
 
@@ -424,14 +431,14 @@ class ProjectRoundTripTest(ProjectFixture):
         """硬要求 3：raw_name_field / raw_interpolation / file_record 那份字节级信息逐位保住。
 
         独立生产者 = 本文件自己的 VMD 解析器：
-          * 64 字节插值块：Python 按票 25 的布局算出「规范形状」，凡是与规范块不同的记录（tok.vmd = 146）
+          * 64 字节插值块：Python 按票 25 的布局算出「规范形状」，凡是与规范块不同的记录（入库样机 = 99）
             **必须**在工程文件里带 raw_interpolation，且 hex **逐字节**等于源文件那 64 字节；带 raw 的
             记录集合必须与 Python 算出来的集合**完全相等**（多一条少一条都红）；
-          * 名字段：CP932 严格解码失败的记录（tok.vmd = 4）**必须**带 raw_name_field，且逐字节相等；
+          * 名字段：CP932 严格解码失败的记录（入库样机 = 2）**必须**带 raw_name_field，且逐字节相等；
           * frame / translation / rotation：按 JSON 的 %.9g 文本逐位对回源文件的字节（含 -0）。
         会失败的路：写工程文件时把 raw_* 丢掉（或写成「规范重建」）⇒ 前两组断言红。
         """
-        sections = vmd_sections(self.tok)
+        sections = vmd_sections(self.source)
         doc = load_project(self.basic)
         flat = project_bone_keys(doc)
         self.assertEqual(len(flat), len(sections["bones"]), "工程文件里的骨键条数不等于源文件")
@@ -442,8 +449,8 @@ class ProjectRoundTripTest(ProjectFixture):
                 expect_raw_interp.add(row["index"])
             if not cp932_decodes(row["name_field"]):
                 expect_raw_name.add(row["index"])
-        self.assertEqual(len(expect_raw_interp), 146, "Python 算出来的「块非规范」记录数不是 146")
-        self.assertEqual(len(expect_raw_name), 4, "Python 算出来的「名字段解码失败」记录数不是 4")
+        self.assertEqual(len(expect_raw_interp), 99, "Python 算出来的「块非规范」记录数不是 99")
+        self.assertEqual(len(expect_raw_name), 2, "Python 算出来的「名字段解码失败」记录数不是 2")
         got_raw_interp = {i for i, key in flat.items() if "raw_interpolation" in key}
         got_raw_name = {i for i, key in flat.items() if "raw_name_field" in key}
         self.assertEqual(got_raw_interp, expect_raw_interp,
@@ -469,7 +476,7 @@ class ProjectRoundTripTest(ProjectFixture):
                 if bytes.fromhex(key["raw_name_field"]) != row["name_field"]:
                     bad.append((row["index"], "raw_name_field 的字节与源文件不同"))
         self.assertEqual(bad, [], "逐位对账失败：%r" % (bad[:6],))
-        # 形态段（124 条）同一把尺子
+        # 形态段（入库样机 1 条）同一把尺子
         morphs = project_morph_keys(doc)
         self.assertEqual(len(morphs), len(sections["morphs"]), "工程文件里的形态键条数不等于源文件")
         morph_bad = []
@@ -480,10 +487,10 @@ class ProjectRoundTripTest(ProjectFixture):
             if struct.pack("<f", key["weight"]) != struct.pack("<f", row["weight"]):
                 morph_bad.append((row["index"], "weight"))
         self.assertEqual(morph_bad, [], "%r" % (morph_bad[:6],))
-        # 源动作的模型名字段（tok.vmd 头里那份）也必须带过来
-        self.assertEqual(doc["scene"]["models"][0]["motion"]["target_model_name"], "Yelan")
+        # 源动作的模型名字段（入库样机头里那份：内容豊富）也必须带过来
+        self.assertEqual(doc["scene"]["models"][0]["motion"]["target_model_name"], "内容豊富")
         # 实现自报的读出量（供人对照；判据在上面那一套里）——
-        # ★ 用**未编辑**那一跑的数（编辑那一跑删掉的 2 条里也有带 raw 的记录：2028→2026 键、146→144）
+        # ★ 用**未编辑**那一跑的数（编辑那一跑删掉的 2 条里也有带 raw 的记录：111→109 键、99→97）
         evidence = self.basic_dump["project"]
         self.assertEqual(evidence["bone_keys"], len(sections["bones"]))
         self.assertEqual(evidence["morph_keys"], len(sections["morphs"]))
@@ -501,7 +508,7 @@ class ProjectRoundTripTest(ProjectFixture):
         会失败的路：把保存当成一步可撤销动作（推一条记录 / 清空栈）⇒ 两个数不同，当场红。
         """
         saved = work("save-stack.project.json")
-        proc, data, _ = gui_dump("save-stack", "--model", self.model, "--motion", self.tok, "--profile",
+        proc, data, _ = gui_dump("save-stack", "--model", self.model, "--motion", self.source, "--profile",
                                  "none", "--timeline-scrub", "0", "--project-save", saved, env=SHRINK)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         evidence = data["project"]
@@ -517,7 +524,7 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertEqual(evidence["stack_top_sha256_after"], evidence["stack_top_sha256_before"])
         self.assertNotEqual(evidence["stack_top_sha256_before"], "")
         # ② 独立的第二次跑（不存盘）：栈顶的**现读**值与存盘那一刻的相同
-        proc2, data2, _ = gui_dump("no-save-stack", "--model", self.model, "--motion", self.tok,
+        proc2, data2, _ = gui_dump("no-save-stack", "--model", self.model, "--motion", self.source,
                                    "--profile", "none", "--timeline-scrub", "0", env=SHRINK)
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
         self.assertEqual(data2["undo_depth"], 1, "%r" % (data2["undo_depth"],))
@@ -545,7 +552,7 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertEqual(data["undo_top_bytes"], 0, "栈顶还有字节：%r" % (data["undo_top_bytes"],))
         self.assertEqual(data["undo_top_sha256"], "", "栈顶还有 sha256（空 = 没有栈顶，不是空串）")
         # 正控：同一个形状（--model/--motion）下那一次编辑把 depth 变成 1 —— 上面那几个 0 才有分辨力
-        proc2, data2, _ = gui_dump("load-stack-control", "--model", self.model, "--motion", self.tok,
+        proc2, data2, _ = gui_dump("load-stack-control", "--model", self.model, "--motion", self.source,
                                    "--profile", "none", "--timeline-scrub", "0", env=SHRINK)
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
         self.assertEqual(data2["undo_depth"], 1, "控制组没有非空栈 ⇒ 「load 之后是空栈」这句话是空的")
@@ -584,7 +591,7 @@ class ProjectRoundTripTest(ProjectFixture):
         log_text = "\n".join(data["log"])
         self.assertIn("t20-does-not-exist.vmd", log_text, "日志里没有点名那个找不到的引用：\n%s" % log_text)
         # 不影响装载：内嵌的动作照样能编出来（逐字节 == 源文件，因为这份动作没编辑过）
-        self.assertEqual(sha256_of(exported), sha256_of(self.tok),
+        self.assertEqual(sha256_of(exported), sha256_of(self.source),
                          "少了一个**诊断引用**竟然影响了产品字节：\n%s" % text_of(proc))
         # 正控：引用存在时没有这张罚单
         proc2, data2, _ = gui_dump("source-control", "--project-load", self.basic, "--timeline-scrub", "0")
@@ -630,7 +637,7 @@ class ProjectRecordHonestyTest(ProjectFixture):
 
     def _patched_end(self, name, value):
         source = project_text(self.basic)
-        needle = '"end": 518,'
+        needle = '"end": 620,'
         self.assertIn(needle, source, "工程文件里没有 end 那一格（格式变了？）")
         target = work(name + ".project.json")
         with open(target, "w", encoding="utf-8", newline="\n") as handle:
@@ -638,12 +645,12 @@ class ProjectRecordHonestyTest(ProjectFixture):
         return target
 
     def test_a_record_larger_than_the_truth_does_not_win(self):
-        """文件记录 = 900（**大于**真实末帧）⇒ 装载后活值仍是 518（Python 自己数出来的）。
+        """文件记录 = 900（**大于**真实末帧）⇒ 装载后活值仍是 620（Python 自己数出来的）。
 
         会失败的路：装载时把 scene_.timeline.end 设成文件里的记录 ⇒ 活值变 900，当场红。
         """
-        truth = true_last_frame(vmd_sections(self.tok))
-        self.assertEqual(truth, 518, "Python 数出来的真实末帧不是 518（源文件换了？）")
+        truth = true_last_frame(vmd_sections(self.source))
+        self.assertEqual(truth, 620, "Python 数出来的真实末帧不是 620（源文件换了？）")
         patched = self._patched_end("end-hi", 900)
         proc, data, _ = gui_dump("end-hi", "--project-load", patched, "--timeline-scrub", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -652,21 +659,21 @@ class ProjectRecordHonestyTest(ProjectFixture):
         self.assertEqual(data["live_max_frame"], truth, "max_frame 没有从键重算：%r" % (data,))
         self.assertEqual(data["project"]["record_end"], 900)
         self.assertEqual(data["project"]["live_end"], truth)
-        # 越界判据跟**活**范围走：900 要被点名拒绝，518 可以擦
+        # 越界判据跟**活**范围走：900 要被点名拒绝，620 可以擦
         proc2, _, _ = gui_dump("end-hi-scrub", "--project-load", patched, "--timeline-scrub", "900")
         self.assertNotEqual(proc2.returncode, 0,
                             "擦到 900 竟然成功了（越界判据跟的是记录值？）：\n%s" % text_of(proc2))
         self.assertIn("900", text_of(proc2), "拒绝里没有点名 900：\n%s" % text_of(proc2))
-        self.assertIn("518", text_of(proc2), "拒绝里没有点名活值 518：\n%s" % text_of(proc2))
-        proc3, _, _ = gui_dump("end-hi-scrub-ok", "--project-load", patched, "--timeline-scrub", "518")
-        self.assertEqual(proc3.returncode, 0, "活范围内的 518 擦不了：\n%s" % text_of(proc3))
+        self.assertIn("620", text_of(proc2), "拒绝里没有点名活值 620：\n%s" % text_of(proc2))
+        proc3, _, _ = gui_dump("end-hi-scrub-ok", "--project-load", patched, "--timeline-scrub", "620")
+        self.assertEqual(proc3.returncode, 0, "活范围内的 620 擦不了：\n%s" % text_of(proc3))
 
     def test_a_record_smaller_than_the_truth_does_not_clamp(self):
-        """文件记录 = 12（**小于**真实末帧）⇒ 活值仍是 518，而且 518 仍然**擦得到**。
+        """文件记录 = 12（**小于**真实末帧）⇒ 活值仍是 620，而且 620 仍然**擦得到**。
 
-        会失败的路：把记录当上界 ⇒ 518 越界（这正是「记录盖住活值」的另一半）。
+        会失败的路：把记录当上界 ⇒ 620 越界（这正是「记录盖住活值」的另一半）。
         """
-        truth = true_last_frame(vmd_sections(self.tok))
+        truth = true_last_frame(vmd_sections(self.source))
         patched = self._patched_end("end-lo", 12)
         proc, data, _ = gui_dump("end-lo", "--project-load", patched, "--timeline-scrub", str(truth))
         self.assertEqual(proc.returncode, 0,
@@ -682,24 +689,24 @@ class ProjectStartOptionTest(ProjectFixture):
     """起止那一格的两半：**start 是会话选项**（文件说了算），**end 仍是派生量**（从键重算）。"""
 
     def test_the_start_option_comes_from_the_file_and_the_end_is_still_recomputed(self):
-        """文件里 start=5 ⇒ 装载后活窗口从 5 开始；末帧仍然是 518（记录偏小也不夹）。
+        """文件里 start=5 ⇒ 装载后活窗口从 5 开始；末帧仍然是 620（记录偏小也不夹）。
 
         会失败的路：装载之后 start 还是命令行那个 0（物理接缝/时间轴那一读的是命令行的 request）
         ⇒ 第 4 帧擦得到、start_frame 是 0，当场红。
         """
-        truth = true_last_frame(vmd_sections(self.tok))
+        truth = true_last_frame(vmd_sections(self.source))
         source = project_text(self.basic)
         self.assertIn('"start": 0,', source, "工程文件里没有 start 那一格（格式变了？）")
         patched = work("start-5.project.json")
         with open(patched, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(source.replace('"start": 0,', '"start": 5,', 1))
-        proc, data, _ = gui_dump("start-5", "--project-load", patched, "--timeline-scrub", "5,518")
+        proc, data, _ = gui_dump("start-5", "--project-load", patched, "--timeline-scrub", "5,620")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(data["start_frame"], 5, "装载后 start 不是文件里的 5：%r" % (data["start_frame"],))
         self.assertEqual(data["requests"][0]["frame"], 5)
         self.assertEqual(data["requests"][1]["frame"], truth)
         self.assertEqual(data["live_end_frame"], truth, "末帧不是从键重算出来的：%r" % (data,))
-        self.assertEqual(data["end_frame"], truth, "装载记录那一头变了（文件里是 518）：%r" % (data,))
+        self.assertEqual(data["end_frame"], truth, "装载记录那一头变了（文件里是 620）：%r" % (data,))
         # 窗口**下界**也跟着文件走：第 4 帧要在点名里被拒绝
         proc2, _, _ = gui_dump("start-5-below", "--project-load", patched, "--timeline-scrub", "4")
         self.assertNotEqual(proc2.returncode, 0, "文件里 start=5，却擦得到第 4 帧：\n%s" % text_of(proc2))
@@ -759,7 +766,7 @@ class ProjectFormatTest(ProjectFixture):
 
     def test_conflicting_flags_are_refused(self):
         """--project-load 与「会话数据」那一组互斥（那些值都在文件里；两个来源必然漂）⇒ rc=2 点名。"""
-        for flag, value in (("--model", self.model), ("--motion", self.tok), ("--profile", "none"),
+        for flag, value in (("--model", self.model), ("--motion", self.source), ("--profile", "none"),
                             ("--start", "0"), ("--end", "10"), ("--substeps", "2"),
                             ("--camera-aspect", "1.6"), ("--no-frame-cache", None)):
             argv = ["--timeline-dump", work("conflict.json"), "--project-load", self.basic, "--timeline-scrub",

@@ -36,13 +36,15 @@ FIXTURES = [
 # PMX+VMD 对齐的样机」，它带的检查里有「每份的相机轨与 IK 轨都有键」这类**只对那一批成立**的前提。
 # 新样机在这里单独列名，一起进「存在且非空 / 魔数 / 独立校验器 / 严格解析器」这几条。
 #   * NEW_PMX_VMD：PMX + VMD 成对的（内容丰富 / 退化夹取）；
-#   * NEW_VMD_ONLY：has_pmx=false，只贡献动作（two-key-attribution 复用 single-leg-ik.pmx）。
+#   * NEW_VMD_ONLY：has_pmx=false，只贡献动作（two-key-attribution 复用 single-leg-ik.pmx；
+#     票 55b 的 shrinkable-tail 复用 content-rich.pmx）。
 NEW_PMX_VMD = [
     "content-rich",
     "degenerate-clamp",
 ]
 NEW_VMD_ONLY = [
     "two-key-attribution",
+    "shrinkable-tail",
 ]
 MALFORMED = [
     "truncated-bone.pmx",

@@ -131,6 +131,21 @@ void eq_floats(std::vector<std::string>& p, const std::string& ctx, const char* 
     for (int i = 0; i < n; ++i) eq(p, ctx, (std::string(what) + "[" + std::to_string(i) + "]").c_str(), got[i], want[i]);
 }
 
+// 定长名字段的**原字节**（票 25 / 55b）：spec 里带 raw_name_field 的记录，判据是「写出的那 15 个字节
+// 逐字节等于 spec 的」—— 而不是「解码出来的名字相等」：那种样机的名字段**故意不是合法 CP932**
+// （我们的读侧必须把原字节原样带走），解码结果本来就不是判据。反方向也判得住：spec 声明了原字节、
+// 文件里却没带（读出来是空）⇒ 这条红。
+std::string hex_of_bytes(const std::vector<std::uint8_t>& bytes) {
+    static const char* kDigits = "0123456789abcdef";
+    std::string out;
+    out.reserve(bytes.size() * 2);
+    for (std::uint8_t value : bytes) {
+        out.push_back(kDigits[(value >> 4) & 0x0f]);
+        out.push_back(kDigits[value & 0x0f]);
+    }
+    return out;
+}
+
 template <typename T>
 bool eq_size(std::vector<std::string>& p, const std::string& ctx, const char* what, const std::vector<T>& got,
              const std::vector<T>& want) {
@@ -578,7 +593,15 @@ bool parse_vmd(const std::vector<std::uint8_t>& bytes, io::VmdFile& out, std::st
     for (std::int32_t i = 0; i < bone_count && !r.bad; ++i) {
         r.item = static_cast<std::size_t>(i);
         io::VmdBoneKey key;
+        // 名字段的**原字节**（票 55b）：本解析器原样交出那 15 个字节。为什么要单独一格：VMD 的定长
+        // 名字段**不一定**是合法 CP932，而「解码再编码回去」不保证是同一批字节 —— spec 声明了原字节的
+        // 记录，compare_vmd 就逐字节比这一格（比「解码出来的名字相等」强）。
+        const std::size_t name_at = r.o;
         key.bone_name = r.fixed_text(15, "bone_name");
+        if (name_at + 15 <= bytes.size()) {
+            key.raw_name_field.assign(bytes.begin() + static_cast<std::ptrdiff_t>(name_at),
+                                      bytes.begin() + static_cast<std::ptrdiff_t>(name_at) + 15);
+        }
         key.frame = r.u32("frame");
         r.vec(key.position, 3, "position");
         r.vec(key.rotation, 4, "rotation");
@@ -938,7 +961,11 @@ bool compare_vmd(const io::VmdFile& g, const io::VmdFile& w, std::vector<std::st
             const std::string c = "bone_keys[" + std::to_string(i) + "]";
             const io::VmdBoneKey& a = g.bone_keys[i];
             const io::VmdBoneKey& b = w.bone_keys[i];
-            eq(p, c, "bone_name", a.bone_name, b.bone_name);
+            if (b.raw_name_field.empty()) {
+                eq(p, c, "bone_name", a.bone_name, b.bone_name);
+            } else {
+                eq(p, c, "bone_name_field", hex_of_bytes(a.raw_name_field), hex_of_bytes(b.raw_name_field));
+            }
             eq(p, c, "frame", a.frame, b.frame);
             eq_floats(p, c, "position", a.position, b.position, 3);
             eq_floats(p, c, "rotation", a.rotation, b.rotation, 4);

@@ -486,5 +486,200 @@ class TwoKeyAttributionReverseProofTest(unittest.TestCase):
         self.assertIn("逐字节相同", joined)
 
 
+# ================================================================ 票 55b：样机 4「内容丰富 + 可收缩的尾巴」
+#
+# ★ 上面那三份样机的判据**一个字都没动** —— 这一节只**追加**第四份 ★
+#
+# 为什么需要它：**活范围是派生量**（骨 / 形态 / IK / 相机四类键的最大帧）。「末帧上的键被删掉之后活范围
+# 变小」这件事只有在**末帧上只剩骨键**时才判得出来 —— IK 段或形态段只要在末帧上还有键，范围就被它们
+# 钉住。反过来，收缩之后新末帧落在**形态段**上（而不是骨段）也必须能被判定。
+SHRINKABLE_VMD = os.path.join(FIXTURES, "shrinkable-tail.vmd")
+SHRINKABLE_BONE_KEYS = 111
+SHRINKABLE_LAST_FRAME = 620
+SHRINKABLE_KEYS_AT_LAST_FRAME = ["センター", "頭"]      # 末帧上**只有这两条**骨键
+SHRINKABLE_MORPH_FRAME = 615                            # 形态段那一帧（收缩之后的新末帧）
+SHRINKABLE_IK_FRAMES = [0, 300, 610]                    # 关 / 开 / 关（**不是**末帧）
+SHRINKABLE_NON_CANONICAL = 99                           # = 111 条键里除帧 0 那 12 条之外的每一条
+SHRINKABLE_RAW_NAME_FRAMES = [605, 608]                 # 名字段不是合法 CP932 的那两条
+SHRINKABLE_TRACKS = 13                                  # 12 条正常轨 + 1 条**名字段非法**的轨
+SHRINKABLE_CARRIER_PMX = os.path.join(FIXTURES, "content-rich.pmx")
+
+
+def tail_range_after_deleting_the_last_frame(parsed):
+    """「删掉末帧上的**每一条**骨键」前后的活范围，(before, after)。
+
+    活范围的定义与实现同一条（src/gui/timeline.cpp 的 true_max_key_frame / src/eval/motion_edit.cpp 的
+    stale_max_frame_warning）：骨 / 形态 / IK / 相机四类键的帧号最大值。
+    """
+    frames = [key["frame"] for key in parsed["bone_keys"]]
+    before = max(frames) if frames else 0
+    others = ([key["frame"] for key in parsed["morph_keys"]] + [key["frame"] for key in parsed["ik_keys"]]
+              + list(parsed["camera_keys"]))
+    remaining = [frame for frame in frames if frame != before] + others
+    return before, (max(remaining) if remaining else 0)
+
+
+def shrinkable_tail_problems(parsed):
+    """shrinkable-tail 的结构事实（纯函数：输入是**解析结果**，不是文件名）。"""
+    problems = []
+    if parsed["end"] != parsed["size"]:
+        problems.append("shrinkable-tail.vmd 没有被完整读完（%d/%d 字节）" % (parsed["end"], parsed["size"]))
+    keys = parsed["bone_keys"]
+    if len(keys) != SHRINKABLE_BONE_KEYS:
+        problems.append("shrinkable-tail.vmd 的骨键数 = %d，声明的 %d" % (len(keys), SHRINKABLE_BONE_KEYS))
+    frames = [key["frame"] for key in keys]
+    if frames != sorted(frames):
+        problems.append("shrinkable-tail.vmd 的骨段不是按帧号铺平的（帧号出现回退）")
+    if max(frames) != SHRINKABLE_LAST_FRAME or 0 not in frames:
+        problems.append("shrinkable-tail.vmd 的帧域不是 0..%d（实测 %d..%d）"
+                        % (SHRINKABLE_LAST_FRAME, min(frames), max(frames)))
+    tracks = {}
+    for key in keys:
+        tracks.setdefault(key["name"], []).append(key["frame"])
+    if len(tracks) != SHRINKABLE_TRACKS:
+        problems.append("shrinkable-tail.vmd 的骨名数 = %d，声明的 %d" % (len(tracks), SHRINKABLE_TRACKS))
+    runs = runs_of(keys)
+    if runs <= len(tracks):
+        problems.append("shrinkable-tail.vmd 的记录没有交错：同一骨名的连续段数 %d <= 轨数 %d"
+                        % (runs, len(tracks)))
+
+    non_canonical = fb.non_canonical_blocks(parsed)
+    if len(non_canonical) != SHRINKABLE_NON_CANONICAL:
+        problems.append("shrinkable-tail.vmd 的非规范插值块 = %d，声明的 %d"
+                        % (len(non_canonical), SHRINKABLE_NON_CANONICAL))
+    if not non_canonical or len(non_canonical) == len(keys):
+        problems.append("shrinkable-tail.vmd 里只有一种插值块（非规范 %d / 共 %d）"
+                        % (len(non_canonical), len(keys)))
+
+    # 名字段不是合法 CP932 的记录（我们的读侧必须把原字节原样带走）。
+    strict_bad = []
+    for key in keys:
+        semantic = key["record"][:15].split(b"\x00")[0]
+        try:
+            semantic.decode("cp932")
+        except UnicodeDecodeError:
+            strict_bad.append(key["frame"])
+    if sorted(strict_bad) != SHRINKABLE_RAW_NAME_FRAMES:
+        problems.append("shrinkable-tail.vmd 里名字段不是合法 CP932 的记录在帧 %r，声明的 %r"
+                        % (sorted(strict_bad), SHRINKABLE_RAW_NAME_FRAMES))
+
+    # 段：模型动作（不许有相机/光照/自阴影）；形态段一条（615）；IK 段三条（0 关 / 300 开 / 610 关）。
+    if parsed["camera_keys"] or parsed["light_keys"] or parsed["self_shadow_keys"]:
+        problems.append("shrinkable-tail.vmd 含相机/光照/自阴影段：cams=%r lights=%d shadows=%d"
+                        % (parsed["camera_keys"], parsed["light_keys"], parsed["self_shadow_keys"]))
+    morph_frames = [key["frame"] for key in parsed["morph_keys"]]
+    if morph_frames != [SHRINKABLE_MORPH_FRAME]:
+        problems.append("shrinkable-tail.vmd 的形态键帧 = %r，声明的 [%d]"
+                        % (morph_frames, SHRINKABLE_MORPH_FRAME))
+    ik_frames = [key["frame"] for key in parsed["ik_keys"]]
+    enabled = [entry[1] for key in parsed["ik_keys"] for entry in key["enables"]]
+    if ik_frames != SHRINKABLE_IK_FRAMES or enabled != [False, True, False]:
+        problems.append("shrinkable-tail.vmd 的 IK 开关键不是 0 关 / 300 开 / 610 关：%r %r"
+                        % (ik_frames, enabled))
+
+    # ★ 判据本体：删掉末帧上的每一条骨键之后，活范围必须**真的**变小，而且新值必须是**形态段**那一帧
+    #   （「活范围要算进形态段」这句话的可判定形式）。★
+    before, after = tail_range_after_deleting_the_last_frame(parsed)
+    if not (after < before):
+        problems.append("shrinkable-tail.vmd 的活范围收不小（删掉末帧骨键前后都是 %d）—— "
+                        "末帧上还有别的段的键在钉着它" % before)
+    elif after != SHRINKABLE_MORPH_FRAME:
+        problems.append("shrinkable-tail.vmd 的活范围收缩后落在 %d，声明的新末帧（形态段）是 %d"
+                        % (after, SHRINKABLE_MORPH_FRAME))
+    return problems
+
+
+class ShrinkableTailStructureTest(unittest.TestCase):
+    """正控：仓库里的 shrinkable-tail 必须真的带着「可收缩的尾巴」（判据见 shrinkable_tail_problems）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.raw = read(SHRINKABLE_VMD)
+        cls.parsed = fb.vmd(cls.raw)
+
+    def test_the_declared_structure_holds(self):
+        self.assertEqual([], shrinkable_tail_problems(self.parsed))
+
+    def test_the_numbers_are_printed(self):
+        parsed = self.parsed
+        before, after = tail_range_after_deleting_the_last_frame(parsed)
+        non_canonical = fb.non_canonical_blocks(parsed)
+        print("[t55b] shrinkable-tail：骨键 %d / 骨名 %d / 帧域 %d..%d / 非规范块 %d / 交错段 %d"
+              % (len(parsed["bone_keys"]), len({key["name"] for key in parsed["bone_keys"]}),
+                 min(key["frame"] for key in parsed["bone_keys"]),
+                 max(key["frame"] for key in parsed["bone_keys"]),
+                 len(non_canonical), runs_of(parsed["bone_keys"])))
+        print("[t55b] shrinkable-tail：末帧 %d 上的骨键 = %r；形态键帧 = %r；IK 帧 = %r"
+              % (before, [key["name"] for key in parsed["bone_keys"] if key["frame"] == before],
+                 [key["frame"] for key in parsed["morph_keys"]], [key["frame"] for key in parsed["ik_keys"]]))
+        print("[t55b] shrinkable-tail：★ 活范围（删末帧骨键之前 -> 之后）= %d -> %d ★" % (before, after))
+
+    def test_the_carrier_model_owns_the_track_names(self):
+        """载体 = content-rich 的 PMX：骨名必须是它的**原名**（VMD 按原名匹配）。
+
+        为什么这条重要：这份动作是要拿**入库的完整人物模型**（.dsh/tda/miku.pmx）跑的（票 17/20/33/36
+        都走 require_miku），骨名不在那份模型里的话，编辑算子会**点名拒绝**（票 32 的 RefusalTest）。
+        所以这里的骨名一律用标准骨架名。
+        """
+        pmx = fb.pmx(read(SHRINKABLE_CARRIER_PMX))
+        names = {bone["name"] for bone in pmx["bones"]}
+        for key in self.parsed["bone_keys"]:
+            try:
+                semantic = key["record"][:15].split(b"\x00")[0].decode("cp932")
+            except UnicodeDecodeError:
+                continue                     # 名字段非法的那两条：它们本来就不指向任何骨
+            self.assertIn(semantic, names,
+                          "shrinkable-tail.vmd 里的骨名 %r 不是载体 PMX 的原名" % (semantic,))
+
+
+class ShrinkableTailReverseProofTest(unittest.TestCase):
+    """★ 反证 D ★：把 IK 的关关键从 610 挪回**末帧** 620（内存副本）⇒「活范围可收缩」必须红。
+
+    这条反证把「样机的形状」与「它撑起的判据」焊在一起：末帧上多一条别的段的键，范围就收不小 ——
+    这正是票 51 里那 8 个模块的判据当初没能落在库内字节上的原因。
+    """
+
+    def _with_ik_key_moved_to_the_last_frame(self):
+        """把 IK 段的关关键（610）改成 **620**（只改那 4 个字节，文件长度不变）。"""
+        raw = read(SHRINKABLE_VMD)
+        parsed = fb.vmd(raw)
+        offset = parsed["bone_end"]
+        offset += 4 + len(parsed["morph_keys"]) * fb.VMD_MORPH_STRIDE
+        offset += 4 + len(parsed["camera_keys"]) * fb.VMD_CAMERA_STRIDE
+        offset += 4 + parsed["light_keys"] * fb.VMD_LIGHT_STRIDE
+        offset += 4 + parsed["self_shadow_keys"] * fb.VMD_SELF_SHADOW_STRIDE
+        count = int.from_bytes(raw[offset:offset + 4], "little")
+        offset += 4
+        moved = None
+        mutated = bytearray(raw)
+        for _ in range(count):
+            frame = int.from_bytes(raw[offset:offset + 4], "little")
+            entries = int.from_bytes(raw[offset + 5:offset + 9], "little")
+            if frame == SHRINKABLE_IK_FRAMES[-1]:
+                moved = offset
+                struct.pack_into("<I", mutated, offset, SHRINKABLE_LAST_FRAME)
+            offset += 9 + entries * fb.VMD_IK_ENABLE_STRIDE
+        self.assertIsNotNone(moved, "副本里没找到帧 %d 的 IK 记录" % SHRINKABLE_IK_FRAMES[-1])
+        return raw, bytes(mutated)
+
+    def test_the_pristine_copy_is_clean(self):
+        self.assertEqual([], shrinkable_tail_problems(fb.vmd(read(SHRINKABLE_VMD))),
+                         "先决条件：仓库里那份必须干净")
+
+    def test_reverse_proof_d_the_ik_key_back_on_the_last_frame(self):
+        raw, mutated = self._with_ik_key_moved_to_the_last_frame()
+        self.assertNotEqual(mutated, raw, "副本没被改动 —— 这条反证什么都没测")
+        copy = fb.vmd(mutated)
+        self.assertEqual(copy["end"], copy["size"], "改过之后的副本自己就不完整了")
+        before, after = tail_range_after_deleting_the_last_frame(copy)
+        self.assertEqual((before, after), (SHRINKABLE_LAST_FRAME, SHRINKABLE_LAST_FRAME),
+                         "把 IK 关键挪回末帧之后活范围还是收缩了 —— 这条反证没有分量")
+        problems = shrinkable_tail_problems(copy)
+        self.assertTrue(problems, "IK 关键挪回末帧了，判据却没红 —— 「活范围可收缩」这句话是空的")
+        joined = " ".join(problems)
+        print("[t55b] 反证 D（IK 关关键 610 -> 620）红：%s" % joined)
+        self.assertIn("活范围收不小", joined)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
