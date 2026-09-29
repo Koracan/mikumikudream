@@ -17,8 +17,9 @@ src/eval/motion_edit.cpp 的 fill_inserted_curves（motion_set_key 插键）。�
 
   A. **census**：两个调用点**都调**那一个函数，而且都**不再自己算**（旧的内联代码必须消失），
      默认曲线的常量只在一处。谁要是把规则抄回调用点，这一批就红。
-  B. **两个调用点对同一个键写出同一组曲线**（真资产 tok.vmd / 左腕@10）：折叠产物的那条键与编辑产物的
-     那条键，4 条曲线必须逐字节相同，而且都等于从**源文件**独立推出来的「右邻 左腕@20」的那组曲线。
+  B. **两个调用点对同一个键写出同一组曲线**（入库样机 assets/fixtures/content-rich.{pmx,vmd} / 左腕@10）：
+     折叠产物的那条键与编辑产物的那条键，4 条曲线必须逐字节相同，而且都等于从**源文件**独立推出来的
+     「右邻 左腕@50」的那组曲线。
   C. 判据**不是空的**：源里 左腕@0 与 左腕@20 的曲线不同、且都与默认不同 —— 否则两组曲线都"一样"，
      B 就测不出任何东西。
 
@@ -42,14 +43,17 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（票 01）
-
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 EVAL_SRC = os.path.join(ROOT, "src", "eval")
 WORK = os.path.join(ROOT, "build", "t35_curve_rule")
 
-TOK_REL = ("tok.vmd",)
-HUTAO_REL = ("hutao", "hutao.pmx")
+# ★ 票 55b ★：源动作改读**入库样机**（票 55a 生成、随仓库走）—— 不再读 .dsh/ground/ 下那份第三方动作。
+# 为什么换成它：本票要的是「同一根骨上至少两条键、曲线逐键不同、且都不是 MMD 默认曲线」，
+# content-rich.vmd 的 左腕 在帧 0 与 50 上各有一条键，实测两条曲线互不相同、也都不是默认
+# （见 BothCallSitesAgreeTest.test_the_pins_are_not_vacuous 打出来的实测值）。
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+MODEL = os.path.join(FIXTURES, "content-rich.pmx")
+SOURCE = os.path.join(FIXTURES, "content-rich.vmd")
 
 # 规则的家 + 两个调用点（census 只看这几份）。
 RULE_HOME = "vmd_draft.h"
@@ -150,17 +154,17 @@ class OneImplementationCensusTest(unittest.TestCase):
 
 
 class BothCallSitesAgreeTest(unittest.TestCase):
-    """B. 同一个键，折叠插入的那条与编辑插入的那条，曲线必须逐字节相同（真资产 tok.vmd）。"""
+    """B. 同一个键，折叠插入的那条与编辑插入的那条，曲线必须逐字节相同（入库样机 content-rich.vmd）。"""
 
     @classmethod
     def setUpClass(cls):
-        cls.source = gt.require(*TOK_REL)
-        cls.model = gt.require(*HUTAO_REL)
+        cls.source = SOURCE
+        cls.model = MODEL
         cls.blob = read_bytes(cls.source)
         cls.records = bone_records(cls.blob)
         cls.bone = "左腕"
         cls.frame = 10
-        cls.right_frame = 20            # 左腕 的下一条源键
+        cls.right_frame = 50            # 左腕 的下一条源键（content-rich：0/50/100/…/620）
         cls.left_frame = 0              # 左腕 的上一条源键
 
     def curves_at(self, name, frame):

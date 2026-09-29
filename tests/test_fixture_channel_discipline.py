@@ -112,6 +112,20 @@ def read_bytes(path):
         return handle.read()
 
 
+def vmd_model_key_counts(path):
+    """VMD 骨段 / 形态段的**记录数**（直接读那两个 4 字节计数，不解码任何名字）。
+
+    ★ 票 55b 为什么要单独有它 ★：库里有一份样机**故意**带着名字段不是合法 CP932 的记录（我们的读侧必须
+    把原字节原样带走），而那种记录**也是**一条模型通道的键 ⇒ 「这份文件有没有模型通道」这件事只能问
+    记录数。t02.read_vmd_names 的严格解码留给别的判据（见它的 docstring），不能拿它当这条不变量的判据：
+    它会在那种记录上抛异常，而「抛异常」不是「违规」。
+    """
+    data = read_bytes(path)
+    bone_count = int.from_bytes(data[50:54], "little")
+    morph_count = int.from_bytes(data[54 + bone_count * 111:58 + bone_count * 111], "little")
+    return bone_count, morph_count
+
+
 def read_file_text(path):
     with open(path, "r", encoding="utf-8") as handle:
         return handle.read()
@@ -586,8 +600,8 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
             name = os.path.basename(path)
             cameras, ik_keys, consumed, total = t02.read_vmd_tracks(path)
             self.assertEqual(consumed, total, name + " 没有被完整读完")
-            names = t02.read_vmd_names(path)
-            has_model = bool(names["bones"]) or bool(names["morphs"])
+            bone_keys, morph_keys = vmd_model_key_counts(path)
+            has_model = bone_keys > 0 or morph_keys > 0
             if not cameras:
                 continue
             if has_model:
@@ -596,8 +610,8 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
                               "MMD 的用法约定是相机动作单独成文件；违反时生成器会拒绝产出。" % name)
             else:
                 self.assertNotIn(name, KNOWN_VIOLATIONS, name + " 已经没有混装了，请从清单里删掉")
-                self.assertEqual([], names["bones"], name)
-                self.assertEqual([], names["morphs"], name)
+                self.assertEqual(0, bone_keys, name)
+                self.assertEqual(0, morph_keys, name)
                 self.assertEqual([], ik_keys, name + " 是相机动作，不该带 IK 段")
 
     def test_existing_camera_mixing_fixtures_are_byte_frozen(self):

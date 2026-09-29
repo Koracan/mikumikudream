@@ -27,8 +27,9 @@
 
 跳过与红的分界（与全仓同一份纪律，定位只有一处 = tests/ground_truth.py）：
   * 模型 = require_miku()：**缺 ⇒ 红**（第三类资产，没有 skip 这条路）；
-  * tok.vmd = gt.require(*TOK_REL)：与票 32 的用例同一条取法（现场根不在 ⇒ skip，现场在而文件缺 ⇒ 红）；
-    本机它在，实测 skip 0 条。
+  * 源动作 = **入库样机** assets/fixtures/shrinkable-tail.vmd（票 55b 生成、随仓库走）⇒ 缺了是**红**，
+    不是 skip。它撑起本票的头号判据：末帧 620 上**只有两条骨键**、IK 关关键在 610（不在末帧）、一条形态键
+    在 615 ⇒ 删掉末帧那两条骨键之后活范围真的从 620 缩到 615（形态段必须计入）。
 """
 import hashlib
 import json
@@ -45,7 +46,6 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
-import ground_truth as gt  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
 
 TMP = os.path.join(ROOT, "build", "test-tmp", "t33-write-back")
@@ -53,18 +53,20 @@ CLI = os.path.join(ROOT, "build", "mmdm.exe")
 DUMP_SCHEMA = "mmdm_gui.gizmo.dump/1"
 SET_OPERATOR = "motion_set_key"
 DELETE_OPERATOR = "motion_delete_key"
-TOK_REL = ("tok.vmd",)   # 真值现场根 = <repo>/.dsh/ground（tests/ground_truth.py 的唯一实现）
+# ★ 票 55b ★：源动作改读**入库样机**（原来读 .dsh/ground/ 下的第三方动作）。
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+SHIPPED_SOURCE = os.path.join(FIXTURES, "shrinkable-tail.vmd")
 
 # 会改变本票判定的环境变量：每个用例都**显式清掉**（不显式清环境时"本机绿"证明不了什么）。
 INJECTIONS = ("MMDM_EDIT_BYPASS", "MMDM_PICK_IGNORE_BOUNDS", "MMDM_PICK_NEAREST_BONE",
               "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_GIZMO_WIDGET_CORRUPT")
 
 # 一次编辑请求的取值（两条入口拿的是**同一组数字**；不是"差不多"，是同一批字符串）。
-EDIT_FRAME = 518            # tok.vmd 骨段里真的有键的那一帧（下面 setUpClass 用解析结果复核）
+EDIT_FRAME = 620            # 这份样机的**末帧**，上面真的有键（下面 setUpClass 用解析结果复核）
 EDIT_TRANSLATION = "1.5,-2.25,3.125"
 EDIT_ROTATION = "0.1825741858,0.3651483717,0.5477225575,0.7302967433"   # 单位四元数（非退化）
 MODEL = None
-SOURCE = None
+SOURCE = SHIPPED_SOURCE
 
 
 # ---------------------------------------------------------------- 环境（与票 13/14/15/16 同一份定位）
@@ -237,17 +239,18 @@ class ByteExactReconciliationTest(unittest.TestCase):
     def setUpClass(cls):
         global MODEL, SOURCE
         MODEL = require_miku()
-        SOURCE = gt.require(*TOK_REL)
+        SOURCE = SHIPPED_SOURCE
         os.makedirs(TMP, exist_ok=True)
         cls.parsed = read_vmd(SOURCE)
         cls.source_sha = file_sha256(SOURCE)
 
     def test_the_source_file_is_a_real_asset_and_we_did_not_have_to_guess(self):
-        # 正控：这份动作真的有键、真的末帧在 518（期望值来自本文件的解析，不是实现）。
-        self.assertGreater(len(self.parsed["bones"]), 1000)
+        # 正控：这份动作真的有键、真的末帧在 620（期望值来自本文件的解析，不是实现）。
+        # 「不只是末帧有键」这条要求在这里的形态是：末帧上**不止一条**骨键（实测 2 条：センター / 頭）。
+        self.assertEqual(len(self.parsed["bones"]), 111)
         self.assertEqual(max_frame_of(self.parsed), EDIT_FRAME)
         self.assertIn(EDIT_FRAME, track_frames(self.parsed, "センター"))
-        self.assertIn(EDIT_FRAME, track_frames(self.parsed, "右足ＩＫ"))
+        self.assertIn(EDIT_FRAME, track_frames(self.parsed, "頭"))
 
     def test_replacing_a_key_matches_the_cli_product_byte_for_byte(self):
         proc, dump, _path = gizmo_dump("replace.json",
@@ -270,7 +273,7 @@ class ByteExactReconciliationTest(unittest.TestCase):
         self.assertEqual(edit["product_bytes"], os.path.getsize(output))
         # 而且这份产物**真的不是**源文件（否则"两边相等"可以靠"两边都没改"骗过去）。
         self.assertNotEqual(on_disk, self.source_sha)
-        self.assertGreater(edit["product_bytes"], 100000)
+        self.assertGreater(edit["product_bytes"], 10000)
 
     def test_inserting_a_new_key_matches_the_cli_product_byte_for_byte(self):
         # 插一条**本来没有的**键：曲线取自右邻、file_record = -1、记录序由邻居槽位决定 —— 三条规则
@@ -292,7 +295,7 @@ class ByteExactReconciliationTest(unittest.TestCase):
         self.assertEqual(edit["product_bytes"], os.path.getsize(output))
 
     def test_deleting_the_last_bone_keys_matches_the_cli_product_byte_for_byte(self):
-        ops = [delkey_op("センター", EDIT_FRAME), delkey_op("右足ＩＫ", EDIT_FRAME)]
+        ops = [delkey_op("センター", EDIT_FRAME), delkey_op("頭", EDIT_FRAME)]
         proc, dump, _path = gizmo_dump("delete.json", ops, frame=EDIT_FRAME)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         first, second = dump["results"]
@@ -301,7 +304,7 @@ class ByteExactReconciliationTest(unittest.TestCase):
         cli, mid = cli_edit(DELETE_OPERATOR, "センター", EDIT_FRAME, os.path.join(TMP, "cli-del1.vmd"))
         self.assertEqual(cli.returncode, 0, text_of(cli))
         self.assertEqual(first["edit"]["product_sha256"], file_sha256(mid))
-        cli, last = cli_edit(DELETE_OPERATOR, "右足ＩＫ", EDIT_FRAME, os.path.join(TMP, "cli-del2.vmd"),
+        cli, last = cli_edit(DELETE_OPERATOR, "頭", EDIT_FRAME, os.path.join(TMP, "cli-del2.vmd"),
                              motion=mid)
         self.assertEqual(cli.returncode, 0, text_of(cli))
         self.assertEqual(second["edit"]["product_sha256"], file_sha256(last))
@@ -326,11 +329,13 @@ class ByteExactReconciliationTest(unittest.TestCase):
     def test_a_no_op_edit_reports_exactly_that(self):
         # 把某个键**原样**再写一遍（值从源文件里读出来，float32 逐位往返）⇒ 算子报 unchanged：
         # 数据没动、没有产物、也没有"重算范围"这回事。这不许被读成"编辑成功了"。
-        key = key_at(self.parsed, "センター", 493)
-        self.assertIsNotNone(key, "源文件里 センター 在 493 帧上应当有一个键")
+        no_op_frame = 518          # 这份样机的 センター 在 480..540 上逐 2 帧一条（含 518）
+        key = key_at(self.parsed, "センター", no_op_frame)
+        self.assertIsNotNone(key, "源文件里 センター 在 %d 帧上应当有一个键" % no_op_frame)
         proc, dump, _path = gizmo_dump("noop.json",
-                                       [setkey_op("センター", 493, translation_of(key), rotation_of(key))],
-                                       frame=493)
+                                       [setkey_op("センター", no_op_frame, translation_of(key),
+                                                  rotation_of(key))],
+                                       frame=no_op_frame)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         result = dump["results"][0]
         edit = result["edit"]
@@ -385,7 +390,7 @@ class EditVisibilityTest(unittest.TestCase):
     def setUpClass(cls):
         global MODEL, SOURCE
         MODEL = require_miku()
-        SOURCE = gt.require(*TOK_REL)
+        SOURCE = SHIPPED_SOURCE
         os.makedirs(TMP, exist_ok=True)
         cls.proc, cls.dump, cls.path = gizmo_dump(
             "visible.json", [setkey_op("センター", EDIT_FRAME, EDIT_TRANSLATION, EDIT_ROTATION)],
@@ -435,27 +440,27 @@ class RangeRecomputeTest(unittest.TestCase):
     def setUpClass(cls):
         global MODEL, SOURCE
         MODEL = require_miku()
-        SOURCE = gt.require(*TOK_REL)
+        SOURCE = SHIPPED_SOURCE
         os.makedirs(TMP, exist_ok=True)
         cls.parsed = read_vmd(SOURCE)
-        # 期望值**自己算**：删掉 518 帧上的两条骨键之后，三段（骨/形态/相机）的最大帧是多少。
-        removed = {("センター", EDIT_FRAME), ("右足ＩＫ", EDIT_FRAME)}
+        # 期望值**自己算**：删掉 620 帧上的两条骨键之后，三段（骨/形态/相机）的最大帧是多少。
+        removed = {("センター", EDIT_FRAME), ("頭", EDIT_FRAME)}
         remaining = [key["frame"] for key in cls.parsed["bones"]
                      if (key["bone"], key["frame"]) not in removed]
         remaining += [key["frame"] for key in cls.parsed["morphs"] + cls.parsed["cameras"]]
         cls.expected_end = max(remaining)
-        cls.ops = [delkey_op("センター", EDIT_FRAME), delkey_op("右足ＩＫ", EDIT_FRAME),
+        cls.ops = [delkey_op("センター", EDIT_FRAME), delkey_op("頭", EDIT_FRAME),
                    "scrub:%d" % cls.expected_end]
         cls.proc, cls.dump, _path = gizmo_dump("range.json", cls.ops, frame=EDIT_FRAME)
         # CLI 那条路：把同样的两次删除写成文件，再用 mmdm inspect（loader 自己的 max_frame）复核。
         cls.cli1, cls.mid = cli_edit(DELETE_OPERATOR, "センター", EDIT_FRAME,
                                      os.path.join(TMP, "cli-range1.vmd"))
-        cls.cli2, cls.last = cli_edit(DELETE_OPERATOR, "右足ＩＫ", EDIT_FRAME,
+        cls.cli2, cls.last = cli_edit(DELETE_OPERATOR, "頭", EDIT_FRAME,
                                       os.path.join(TMP, "cli-range2.vmd"), motion=cls.mid)
         cls.inspect = run_cli("inspect", "--model", MODEL, "--motion", cls.last, "--format", "json")
 
     def test_the_expected_new_end_is_not_a_guess(self):
-        # 正控：518 是**骨**段的末帧，而删掉之后末帧落在形态段的 515 上 —— 所以"范围变小"这件事
+        # 正控：620 是**骨**段的末帧，而删掉之后末帧落在形态段的 615 上 —— 所以"范围变小"这件事
         # 真的需要把形态段也算进去（少算一半就会算出一个错的期望值）。
         self.assertEqual(max_frame_of(self.parsed), EDIT_FRAME)
         self.assertLess(self.expected_end, EDIT_FRAME)
@@ -465,7 +470,7 @@ class RangeRecomputeTest(unittest.TestCase):
     def test_the_session_recomputes_the_range_and_names_the_stale_value_first(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
         first, second, scrub = self.dump["results"]
-        # 第一次删除之后 518 那根骨键还在（右足ＩＫ）⇒ 范围不变、独立判据也不喊。
+        # 第一次删除之后 620 那根骨键还在（頭）⇒ 范围不变、独立判据也不喊。
         self.assertEqual((first["timeline_end_before"], first["timeline_end_after"]),
                          (EDIT_FRAME, EDIT_FRAME))
         self.assertEqual(first["stale_max_frame_before"], "")
@@ -492,8 +497,8 @@ class RangeRecomputeTest(unittest.TestCase):
     def test_the_loaded_record_and_the_live_range_are_both_visible(self):
         # 不许把 max_frame 存成第二份真值：会话报的**活**范围（run 的 max_frame / timeline_end）
         # 与装载时那个记录（end）在编辑之后**不同** —— 两个都在 JSON 里，谁也没被谁覆盖。
-        self.assertEqual(self.dump["end"], EDIT_FRAME)              # 装载时读到的是 518
-        self.assertEqual(self.dump["max_frame"], self.expected_end)  # 活的是 515
+        self.assertEqual(self.dump["end"], EDIT_FRAME)              # 装载时读到的是 620
+        self.assertEqual(self.dump["max_frame"], self.expected_end)  # 活的是 615
         self.assertEqual(self.dump["timeline_end"], self.expected_end)
         self.assertNotEqual(self.dump["end"], self.dump["timeline_end"])
 
@@ -528,7 +533,7 @@ class SeamContractTest(unittest.TestCase):
     def setUpClass(cls):
         global MODEL, SOURCE
         MODEL = require_miku()
-        SOURCE = gt.require(*TOK_REL)
+        SOURCE = SHIPPED_SOURCE
         os.makedirs(TMP, exist_ok=True)
 
     def test_the_dump_names_the_write_back_operators(self):

@@ -2709,6 +2709,161 @@ Fixture make_two_key_attribution() {
     return f;
 }
 
+// ================================================================ 票 55b：样机 4「内容丰富 + 可收缩的尾巴」
+//
+// 为什么需要它（我们的读侧 / 会话必须处理 X）：
+//   * **活范围是派生量**（骨 / 形态 / IK / 相机四类键的最大帧 —— 见 src/gui/timeline.cpp 的
+//     true_max_key_frame 与 src/eval/motion_edit.cpp 的 stale_max_frame_warning）：末帧上的键被删掉
+//     之后范围**应该**变小，但这件事只有在**末帧上只剩骨键**时才看得见 —— IK 段或形态段只要在末帧上
+//     还有键，范围就被它们钉住，「收缩」根本无法被判定；
+//   * 收缩之后新末帧落在**哪一类**键上也要能被判定（形态段必须计入活范围）：所以本份的形态键（615）
+//     比剩下那批骨键的最高帧（600）更靠后；
+//   * 定长名字段**不是合法 CP932** 的记录：我们的读侧必须把那 15 个字节**原样带走**（解码成 UTF-8
+//     再编码回去不是同一批字节）。
+//
+// 与 content-rich 是**同一套形状**（骨名 / 帧域 0..620 / 记录按帧号铺平交错 / 一部分键的 64 字节块不是
+// 规范块 / 逐键非默认曲线），差别只有三处，而这三处正是上面那三条判据的载体：
+//   * IK 的三条开关键落在 0（关）/ 300（开）/ **610**（关）—— 不在末帧上；
+//   * 多一条形态键在 615；
+//   * 多两条名字段不是合法 CP932 的记录（帧 605 / 608）。
+Fixture make_shrinkable_tail() {
+    Fixture f;
+    f.id = "shrinkable-tail";
+    // 复用 content-rich 的 PMX（本份只贡献动作；骨名全都是那份 PMX 的原名）。
+    f.has_pmx = false;
+    f.serves = "17,20,33,36";
+    f.purpose =
+        "「活范围可收缩」样机：骨键铺到 620（记录按帧号铺平交错、一部分是非规范块）、IK 的关关键落在 "
+        "**610**（不是末帧）、一条形态键在 **615**；末帧 620 上**只有两条骨键** ⇒ 删掉它们之后活范围真的"
+        "从 620 掉到 615。另有两条名字段不是合法 CP932 的记录（原名字段必须原样带走）。";
+    f.measures = VmdSegment::kNone;
+    f.vmd_kind = VmdKind::kModelMotion;
+    f.notes.push_back(
+        "★ 为什么存在（一句话）★：我们的**活范围**（会话的时间轴末帧 / Motion::max_frame）是**派生量** —— "
+        "从骨 / 形态 / IK / 相机四类键的最大帧算出来。所以「末帧上的键被删掉之后范围会变小」这件事，"
+        "只有在**末帧上只剩骨键**时才判得出来：IK 段或形态段只要在末帧上还有键，范围就被它们钉住。"
+        "本份把「可收缩」这件事摆在库里，并把它当判据钉住（见 tests/test_55_fixture_shape.py）。");
+    f.notes.push_back(
+        "★ IK 的关关键为什么在 610 ★：IK 段的三条开关键放在 0（关）/ 300（开）/ 610（关）。"
+        "**不放在末帧**是有意的：末帧 620 上只有骨键。链节骨（左ひざ / 左足首）自己的键只落在帧 0 上 —— "
+        "IK 是**开**的那段区间里往链节骨写键会被算子点名拒绝（票 37），所以本份不给它们那一段区间里的键。");
+    f.notes.push_back(
+        "★ 形态键为什么在 615 ★：删掉末帧那两条骨键之后，剩下的骨键最高只到 600 ⇒ 活范围的新值"
+        "**只能**由形态段（615）给出。这条把「活范围要算进形态段」变成一个可判定的数。");
+    f.notes.push_back(
+        "★ 名字段不是合法 CP932 的记录 ★：有两条记录的 15 字节名字段不是合法的 CP932 序列（读侧必须把"
+        "原字节**原样带走**：解码成 UTF-8 再编码回去不是同一批字节）。它们落在帧 605 / 608 上，"
+        "不在任何一条判据会点到的帧上。");
+    f.notes.push_back(
+        "★ 服务票：17（撤销末帧的键 ⇒ 范围长回去）/ 20（工程文件里的编辑后动作 + 记录 vs 活值）/ "
+        "33（范围重算 + 形态段必须计入）/ 36（活帧域收缩）。");
+    // 排程：骨名与帧域和 content-rich 同一套（稀疏 + 局部稠密），只有末帧上**只留两条**骨键。
+    const auto zero_then = [](std::vector<std::uint32_t> frames) {
+        std::vector<std::uint32_t> out;
+        out.push_back(0);
+        out.insert(out.end(), frames.begin(), frames.end());
+        return out;
+    };
+    const auto zero_then_end = [](std::vector<std::uint32_t> frames) {
+        std::vector<std::uint32_t> out;
+        out.push_back(0);
+        out.insert(out.end(), frames.begin(), frames.end());
+        out.push_back(620);              // 末帧上**也有键**（本份只有两条骨轨走到这里）
+        return out;
+    };
+    const std::vector<ContentBoneSchedule> schedule = {
+        {"左足ＩＫ", zero_then({300})},
+        {"センター", zero_then_end(frames_step(480, 540, 2))},   // 局部稠密（逐 2 帧）
+        {"上半身", zero_then(frames_step(20, 600, 20))},
+        {"頭", zero_then_end({})},                               // 稀疏：只有两个端点，**其中一个就是末帧**
+        {"左腕", zero_then(frames_step(50, 550, 50))},
+        {"左ひじ", zero_then(frames_step(40, 600, 40))},
+        {"左手首", zero_then({100, 250, 380, 500})},
+        {"全ての親", zero_then({310})},
+        {"左つま先", zero_then({310})},
+        {"首", zero_then({310})},
+        {"左ひざ", {0}},
+        {"左足首", {0}},
+    };
+    // 名字段不是合法 CP932 的那两条（唯一帧 ⇒ 槽位无歧义；它们的**名字**对文件字节没有意义 ——
+    // raw_name_field 会被原样写出去）。
+    const std::uint32_t kBadNameFrames[] = {605, 608};
+    struct Pending {
+        std::size_t bone_slot = 0;
+        std::uint32_t frame = 0;
+        unsigned salt = 0;
+    };
+    std::vector<Pending> pending;
+    unsigned salt = 0;
+    for (std::size_t slot = 0; slot < schedule.size(); ++slot) {
+        for (std::uint32_t frame : schedule[slot].frames) {
+            Pending item;
+            item.bone_slot = slot;
+            item.frame = frame;
+            item.salt = salt++;
+            pending.push_back(item);
+        }
+    }
+    for (std::uint32_t frame : kBadNameFrames) {
+        Pending item;
+        item.bone_slot = schedule.size();    // = 「不是排程里的那 12 条轨」
+        item.frame = frame;
+        item.salt = salt++;
+        pending.push_back(item);
+    }
+    // stable_sort：同一帧内保持骨表顺序（= 一份确定的交错），跨帧按帧号升序（记录按帧号铺平）。
+    std::stable_sort(pending.begin(), pending.end(), [](const Pending& a, const Pending& b) {
+        if (a.frame != b.frame) return a.frame < b.frame;
+        return a.bone_slot < b.bone_slot;
+    });
+    io::VmdFile vmd;
+    vmd.version = 2;
+    vmd.model_name = "内容豊富";   // = 复用那份 PMX 的模型名（VMD 的模型名字段只是说明性的）
+    for (const Pending& item : pending) {
+        io::VmdBezier curves[4];
+        for (int c = 0; c < 4; ++c) curves[c] = content_curves(item.salt, c);
+        const float x = static_cast<float>(item.salt % 17) * 0.01f;
+        const float y = static_cast<float>((item.salt * 3u) % 11) * 0.02f;
+        const float z = static_cast<float>((item.salt * 5u) % 7) * 0.03f;
+        // 帧 0 的键一律用**规范块**（同一份文件里两种块都在 ⇒ 判据能区分「原字节」与「规范重建」）。
+        const bool non_canonical = item.frame != 0;
+        const std::string name = item.bone_slot < schedule.size() ? schedule[item.bone_slot].name : std::string();
+        io::VmdBoneKey key = content_key(name, item.frame, x, y, z, curves, item.salt, non_canonical);
+        if (item.bone_slot == schedule.size()) {
+            // 语义部分 = 两个**不是合法 CP932 的**字节（0xeb 0xff 这个配对在 CP932 里没有映射）⇒
+            // 「解码再编码回去」不是同一批字节，读侧只能把原字节带着（io::VmdBoneKey::raw_name_field）。
+            static const std::uint8_t kBadName[io::kVmdNameFieldSize] = {0xeb, 0xff, 0, 0, 0, 0, 0, 0,
+                                                                         0,    0,    0, 0, 0, 0, 0};
+            key.raw_name_field.assign(kBadName, kBadName + io::kVmdNameFieldSize);
+        }
+        vmd.bone_keys.push_back(key);
+    }
+    // IK 开关键：帧 0 关 / 帧 300 开 / 帧 **610** 关（**不是**末帧 —— 末帧上只剩骨键，范围才收得小）。
+    io::VmdIkKey ik0;
+    ik0.frame = 0;
+    ik0.visible = true;
+    io::VmdIkEnable enable0;
+    enable0.bone_name = "左足ＩＫ";
+    enable0.enabled = false;
+    ik0.ik_enables.push_back(enable0);
+    vmd.ik_keys.push_back(ik0);
+    io::VmdIkKey ik1 = ik0;
+    ik1.frame = 300;
+    ik1.ik_enables[0].enabled = true;
+    vmd.ik_keys.push_back(ik1);
+    io::VmdIkKey ik2 = ik0;
+    ik2.frame = 610;
+    vmd.ik_keys.push_back(ik2);
+    // 形态键：帧 615（> 剩下那批骨键的最高帧 600 ⇒ 收缩之后的新末帧只能是它）。
+    io::VmdMorphKey morph;
+    morph.morph_name = kFixtureMorphName;   // = 复用那份 PMX 的形态名
+    morph.frame = 615;
+    morph.weight = 1.0f;
+    vmd.morph_keys.push_back(morph);
+    f.vmd = vmd;
+    return f;
+}
+
 std::vector<Fixture> make_fixtures() {
     // 前 7 条是既有的（顺序**不能动**：make_malformed() 用下标 3 / 6 定位它们的字节）；
     // 后面的是下一轮真值采集用的新资源（票 C3 / C5 / 14 / 16）。
@@ -2748,7 +2903,10 @@ std::vector<Fixture> make_fixtures() {
             make_degenerate_clamp(),
             // two-key-attribution：**只贡献动作**（has_pmx=false，复用单脚样机的 PMX）—— 人工 MMD 采集
             // 「两根键的曲线归属」的输入；它的判据只判结构，归属本身等采集。
-            make_two_key_attribution()};
+            make_two_key_attribution(),
+            // 票 55b：shrinkable-tail —— 「内容丰富 + 可收缩的尾巴」（has_pmx=false，复用 content-rich 的
+            // PMX）。同样是**追加在末尾**（前面的下标被 make_malformed() 钉着）。
+            make_shrinkable_tail()};
 }
 
 }  // namespace fixtures

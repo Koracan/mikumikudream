@@ -37,7 +37,7 @@
   * build/mmdm_gui.exe 或它要的 <Qt>/bin 不在 ⇒ **skip**（理由里给全部候选与取回命令）；
   * **显式指定**了 $MMDM_GUI_EXE / $MMDM_QT_ROOT 却指空 ⇒ **红**；
   * TDA ミク（.dsh/tda/miku.pmx）缺 ⇒ **红**（第三类资产：没有 skip 这条路）；
-  * tok.vmd（真值现场）不在 ⇒ 现场不在是 skip、现场在而文件缺是红（gt.require 的唯一实现）。
+  * 源动作 = **入库样机** assets/fixtures/content-rich.vmd（票 55a 生成、随仓库走）⇒ 缺了是**红**，不是 skip。
 """
 import hashlib
 import json
@@ -54,12 +54,16 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
-import ground_truth as gt  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
 
 TMP = os.path.join(ROOT, "build", "test-tmp", "t18-keyframing")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
-MOTION_FRAME = 518           # tok.vmd 里 センター 真的有键的那一帧（本文件用它当"看得见的那一帧"）
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+# ★ 票 55b ★：源动作改读**入库样机** content-rich.vmd（票 55a 生成、随仓库走）—— 不再读 .dsh/ground/ 下
+# 那份第三方动作。本票要的「任意骨 / 任意帧上有键」这份样机都有：センター 在 480..540 上逐 2 帧一条
+# （**含帧 518**）、頭 只有帧 0 与 620 两个端点（帧 517 上没有键 ⇒ 它正是「前后都有键、这一帧没有键」）。
+CONTENT_MOTION = os.path.join(FIXTURES, "content-rich.vmd")
+MOTION_FRAME = 518           # content-rich.vmd 里 センター 真的有键的那一帧（本文件用它当"看得见的那一帧"）
 POSE_FRAME = 517             # 前后都有键、**这一帧没有键** ⇒ "打键/删键"正好是一进一出
 BONE = "センター"
 HEAD_BONE = "頭"            # ★ 锚用的骨：父骨 首 离原点很远（静置局部平移 != 绝对 origin）★
@@ -236,7 +240,7 @@ class LoopClosedTest(unittest.TestCase):
     def setUpClass(cls):
         global MODEL, MOTION
         MODEL = require_miku()
-        MOTION = gt.require("tok.vmd")
+        MOTION = CONTENT_MOTION
         os.makedirs(TMP, exist_ok=True)
         # 先拿到这一帧的手柄几何（本类用**测试自己**重算出来的像素去抓）
         cls.probe_proc, cls.probe = gizmo_dump("probe.json", ["select:2", "hit:rotate:700,500"])
@@ -316,7 +320,7 @@ class HandleHitTest(unittest.TestCase):
     def setUpClass(cls):
         global MODEL, MOTION
         MODEL = require_miku()
-        MOTION = gt.require("tok.vmd")
+        MOTION = CONTENT_MOTION
         os.makedirs(TMP, exist_ok=True)
         cls.proc, cls.dump = gizmo_dump(
             "hit-geometry.json", ["select:2", "hit:translate:640,300", "hit:rotate:640,300"],
@@ -434,7 +438,7 @@ class KeyingTest(unittest.TestCase):
     def setUpClass(cls):
         global MODEL, MOTION
         MODEL = require_miku()
-        MOTION = gt.require("tok.vmd")
+        MOTION = CONTENT_MOTION
         os.makedirs(TMP, exist_ok=True)
         cls.ops = ["scrub:%d" % POSE_FRAME,
                    "setkey:%s:%d:3.5,-1.25,2:0,0,0,1" % (BONE, POSE_FRAME),
@@ -524,7 +528,7 @@ class WindowModeTest(unittest.TestCase):
     def setUpClass(cls):
         global MODEL, MOTION
         MODEL = require_miku()
-        MOTION = gt.require("tok.vmd")
+        MOTION = CONTENT_MOTION
         os.makedirs(TMP, exist_ok=True)
 
     def test_offscreen_window_mode_fails_by_name_and_leaves_no_png(self):
@@ -638,7 +642,7 @@ class KeySpaceAnchorTest(unittest.TestCase):
     def setUpClass(cls):
         global MODEL, MOTION
         MODEL = require_miku()
-        MOTION = gt.require("tok.vmd")
+        MOTION = CONTENT_MOTION
         os.makedirs(TMP, exist_ok=True)
         # 手柄几何 —— 按压像素由**测试自己**按几何重算（抓 translate_x 线段的中点），不抄实现的输出
         cls.probe_proc, cls.probe = gizmo_dump(
@@ -708,7 +712,7 @@ class KeySpaceAnchorTest(unittest.TestCase):
         self.assertGreater(abs(rest[HEAD_BONE][1] - rest[HEAD_PARENT][1]), 0.1)
 
     def test_keypose_reproduces_the_authors_numbers(self):
-        """帧 518、センター：tok.vmd 在那里有作者的键 ⇒ keypose 必须把那三个数原样写回去。"""
+        """帧 518、センター：content-rich.vmd 在那里有作者的键 ⇒ keypose 必须把那三个数原样写回去。"""
         authored = vmd_bone_key(MOTION, BONE, MOTION_FRAME)
         self.assertIsNotNone(authored, "源动作里 %s 在帧 %d 上没有键" % (BONE, MOTION_FRAME))
         proc, dump = gizmo_dump("space-keypose-authored.json",

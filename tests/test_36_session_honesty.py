@@ -8,7 +8,7 @@
       判据是「把刚读进来的内部动作重新编码，与源文件的原始字节逐字节比」（eval/vmd_draft.h 的
       reproduce_motion，与 CLI 的 execute **同一份实现**）。装载时算一次，结论留在会话里、在
       --timeline-dump 的 JSON 的 carrier 对象里可见。
-      * 正控（可复现）：tok.vmd -> identical=true、长度 == 盘上那份文件的长度；
+      * 正控（可复现）：入库样机 content-rich.vmd -> identical=true、长度 == 盘上那份文件的长度；
       * 反例（不可复现）：cam-authored.vmd（**库内**副本 assets/mmd-authored/，真实 MMD 产物，
         带灯光/自阴影段 —— 内部动作没有这两个通道）-> not_reproducible=true、首差偏移 367
         （与票 32 的实测表同一个常数）、两个长度都点名；
@@ -34,7 +34,9 @@
 
 跳过与红的分界：
   * 模型 = require_miku()：**缺 ⇒ 红**（第三类资产，没有 skip 这条路）；
-  * tok.vmd = gt.require(...)：现场根不在 ⇒ skip（打印全部候选与取回命令），现场在而文件缺 ⇒ 红。本机 skip 0 条；
+  * 源动作 = **入库样机**（票 55a/55b 生成、随仓库走）：载体自检那一半用 content-rich.vmd（逐字节可复现），
+    活范围那一半用 shrinkable-tail.vmd（末帧 620 上只有两条骨键 ⇒ 删掉之后活范围真的缩到 615）。
+    两者缺了都是**红**，不是 skip；
   * ★ 票 52 ★ collect2/cam-authored.vmd 改读**库内** assets/mmd-authored/cam-authored.vmd（票 48 入库）
     ⇒ 库内文件缺了是**红**（不是 skip）：它随仓库走，没有「本机没采过」这回事。
 """
@@ -51,11 +53,13 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
-import ground_truth as gt  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
 
 TMP = os.path.join(ROOT, "build", "test-tmp", "t36-session-honesty")
-TOK_REL = ("tok.vmd",)
+# ★ 票 55b ★：源动作改读**入库样机**（原来读 .dsh/ground/ 下的第三方动作）。
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+CONTENT_MOTION = os.path.join(FIXTURES, "content-rich.vmd")          # 逐字节可复现（载体自检的正控）
+TAIL_MOTION = os.path.join(FIXTURES, "shrinkable-tail.vmd")          # 活范围可收缩的那一份
 # ★ 票 52：改读**库内**（assets/mmd-authored/）★ 判据的常数一个都没改：379 / 416 / 首差 367 照旧。
 AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")
 CAM_REL = ("cam-authored.vmd",)
@@ -175,20 +179,20 @@ class CarrierSelfCheckTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.model = require_miku()
-        cls.tok = gt.require(*TOK_REL)
+        cls.source = CONTENT_MOTION
         cls.cam = mmd_authored(*CAM_REL)
         cls.bone = CAM_BONE
 
     def test_reproducible_source_says_identical(self):
-        """正控：tok.vmd 逐字节可复现 ⇒ matches_source=true，长度就是盘上那份文件的长度。"""
-        proc, data = timeline_dump("carrier-tok", self.model, self.tok, "--timeline-scrub", "0")
+        """正控：content-rich.vmd 逐字节可复现 ⇒ matches_source=true，长度就是盘上那份文件的长度。"""
+        proc, data = timeline_dump("carrier-prototype", self.model, self.source, "--timeline-scrub", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertIsNotNone(data, "没有落到 JSON：%s" % text_of(proc))
         carrier = data["carrier"]
-        size = os.path.getsize(self.tok)
+        size = os.path.getsize(self.source)
         self.assertTrue(carrier["checked"], "装载时没有跑载体自检：%r" % (carrier,))
         self.assertTrue(carrier["ok"], "重编码失败：%r" % (carrier,))
-        self.assertTrue(carrier["matches_source"], "tok.vmd 应当逐字节可复现：%r" % (carrier,))
+        self.assertTrue(carrier["matches_source"], "content-rich.vmd 应当逐字节可复现：%r" % (carrier,))
         self.assertFalse(carrier["not_reproducible"], "自相矛盾：%r" % (carrier,))
         self.assertEqual(carrier["source_bytes"], size,
                          "源文件长度不是盘上那份文件的实际长度（判据被带偏了）：%r" % (carrier,))
@@ -256,7 +260,7 @@ class CarrierSelfCheckTest(unittest.TestCase):
 
     def test_reproducible_write_back_is_not_noisy(self):
         """正控的另一半：可复现时写回**不许**喊「不可复现」（不然这条守卫就成了噪声）。"""
-        proc, data = gizmo_dump("carrier-write-tok", self.model, self.tok,
+        proc, data = gizmo_dump("carrier-write-prototype", self.model, self.source,
                                 "setkey:%s:0:1,2,3:0,0,0,1" % self.bone)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         edit = [r["edit"] for r in data["results"] if r.get("edit", {}).get("attempted")][0]
@@ -272,85 +276,85 @@ class LiveEndBoundaryTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.model = require_miku()
-        cls.tok = gt.require(*TOK_REL)
+        cls.tail = TAIL_MOTION
 
     def test_play_refused_only_outside_the_live_end(self):
-        """注入之后活范围 518 -> 515：播到 516 必须点名（点两个末帧）；不注入时同一段是绿的。"""
-        proc_clean, data_clean = timeline_dump("live-clean-play", self.model, self.tok,
-                                               "--timeline-play", "514-516")
+        """注入之后活范围 620 -> 615：播到 616 必须点名（点两个末帧）；不注入时同一段是绿的。"""
+        proc_clean, data_clean = timeline_dump("live-clean-play", self.model, self.tail,
+                                               "--timeline-play", "614-616")
         self.assertEqual(proc_clean.returncode, 0,
                          "没有编辑时活范围 == 装载记录，这段播放本来就该是绿的：%s" % text_of(proc_clean))
         self.assertEqual(data_clean["end_frame"], data_clean["live_end_frame"],
                          "没有编辑时两个末帧必须相同：end=%r live=%r"
                          % (data_clean["end_frame"], data_clean["live_end_frame"]))
-        proc, data = timeline_dump("live-shrunk-play", self.model, self.tok,
-                                   "--timeline-play", "514-516", env={SHRINK: "1"})
+        proc, data = timeline_dump("live-shrunk-play", self.model, self.tail,
+                                   "--timeline-play", "614-616", env={SHRINK: "1"})
         self.assertEqual(proc.returncode, 1,
-                         "注入让活范围缩到 515，播放还必须点名拒绝第 516 帧：%s" % text_of(proc))
+                         "注入让活范围缩到 615，播放还必须点名拒绝第 616 帧：%s" % text_of(proc))
         text = text_of(proc)
         self.assertIn("播放越过了最后一帧", text, text)
-        self.assertIn("end=515", text, "点名里没有**活**末帧：%s" % text)
-        self.assertIn("装载记录是 518", text, "点名里没有装载记录（诊断那一份）：%s" % text)
+        self.assertIn("end=615", text, "点名里没有**活**末帧：%s" % text)
+        self.assertIn("装载记录是 620", text, "点名里没有装载记录（诊断那一份）：%s" % text)
         self.assertIsNotNone(data, "红的时候 JSON 必须留着（它就是「红在哪」的字据）")
-        self.assertEqual(data["end_frame"], 518, "装载记录不许被注入改掉：%r" % (data["end_frame"],))
-        self.assertEqual(data["live_end_frame"], 515, "活范围应当是 515：%r" % (data["live_end_frame"],))
+        self.assertEqual(data["end_frame"], 620, "装载记录不许被注入改掉：%r" % (data["end_frame"],))
+        self.assertEqual(data["live_end_frame"], 615, "活范围应当是 615：%r" % (data["live_end_frame"],))
         self.assertEqual(data["edit_records_after"], 2,
                          "注入必须走**唯一的写回缝**（会话的编辑记录 +2），不是直接改数据：%r"
                          % (data["edit_records_after"],))
         self.assertTrue(any("MMDM_TIMELINE_SHRINK_LAST_FRAME" in line and "测试注入" in line
                             for line in log_lines(data)),
                         "注入生效时没有一行点名「这是测试注入」（必须响亮）：%r" % (log_lines(data),))
-        self.assertTrue(any("timeline_end 518 -> 515" in line for line in log_lines(data)),
+        self.assertTrue(any("timeline_end 620 -> 615" in line for line in log_lines(data)),
                         "日志里没有活范围的重算记录：%r" % (log_lines(data),))
 
     def test_scrub_refused_only_outside_the_live_end(self):
         """擦洗那一半：末帧也是**活**范围（越界的擦洗不许静默夹取 —— 票 15 的那条纪律，
         换的只是「末帧」的定义）。"""
-        proc_clean, data_clean = timeline_dump("live-clean-scrub", self.model, self.tok,
-                                               "--timeline-scrub", "516")
+        proc_clean, data_clean = timeline_dump("live-clean-scrub", self.model, self.tail,
+                                               "--timeline-scrub", "616")
         self.assertEqual(proc_clean.returncode, 0,
-                         "没有编辑时活范围 == 装载记录，516 在范围里：%s" % text_of(proc_clean))
-        self.assertEqual(data_clean["live_end_frame"], 518, "%r" % (data_clean["live_end_frame"],))
-        proc, data = timeline_dump("live-shrunk-scrub", self.model, self.tok,
-                                   "--timeline-scrub", "516", env={SHRINK: "1"})
+                         "没有编辑时活范围 == 装载记录，616 在范围里：%s" % text_of(proc_clean))
+        self.assertEqual(data_clean["live_end_frame"], 620, "%r" % (data_clean["live_end_frame"],))
+        proc, data = timeline_dump("live-shrunk-scrub", self.model, self.tail,
+                                   "--timeline-scrub", "616", env={SHRINK: "1"})
         self.assertEqual(proc.returncode, 1,
-                         "注入让活范围缩到 515，擦洗到 516 必须点名（不许静默夹取）：%s"
+                         "注入让活范围缩到 615，擦洗到 616 必须点名（不许静默夹取）：%s"
                          % text_of(proc))
         text = text_of(proc)
         self.assertIn("不在 [start, end]", text, text)
-        self.assertIn("[start, end] = [0, 515]", text, "点名里的 end 不是**活**范围：%s" % text)
-        self.assertIn("装载记录是 518", text, "点名里没有装载记录（诊断那一份）：%s" % text)
+        self.assertIn("[start, end] = [0, 615]", text, "点名里的 end 不是**活**范围：%s" % text)
+        self.assertIn("装载记录是 620", text, "点名里没有装载记录（诊断那一份）：%s" % text)
         self.assertIsNotNone(data, "红的时候 JSON 必须留着（它就是「红在哪」的字据）")
-        self.assertEqual(data["end_frame"], 518, "装载记录不许被注入改掉：%r" % (data["end_frame"],))
-        self.assertEqual(data["live_end_frame"], 515, "活范围应当是 515：%r" % (data["live_end_frame"],))
+        self.assertEqual(data["end_frame"], 620, "装载记录不许被注入改掉：%r" % (data["end_frame"],))
+        self.assertEqual(data["live_end_frame"], 615, "活范围应当是 615：%r" % (data["live_end_frame"],))
         self.assertEqual(data["edit_records_after"], 2, "注入必须走唯一的写回缝：%r"
                          % (data["edit_records_after"],))
 
     def test_probe_play_stops_at_the_live_end(self):
         """★ 票面 (ii) 的核心 ★：控件那条路的播放到**活**范围的末帧必须暂停，绝不超过它。"""
-        proc, data = timeline_dump("live-dump", self.model, self.tok, "--timeline-scrub", "0",
+        proc, data = timeline_dump("live-dump", self.model, self.tail, "--timeline-scrub", "0",
                                    env={SHRINK: "1"})
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(data["live_end_frame"], 515, "%r" % (data["live_end_frame"],))
+        self.assertEqual(data["live_end_frame"], 615, "%r" % (data["live_end_frame"],))
         self.assertEqual(data["edit_records_after"], 2, "注入必须走唯一的写回缝：%r"
                          % (data["edit_records_after"],))
-        probe = run_gui("--timeline-probe", "--model", self.model, "--motion", self.tok,
-                        "--timeline-scrub", "514", env={SHRINK: "1"})
+        probe = run_gui("--timeline-probe", "--model", self.model, "--motion", self.tail,
+                        "--timeline-scrub", "614", env={SHRINK: "1"})
         self.assertEqual(probe.returncode, 0, text_of(probe))
         states = panel_states(text_of(probe))
         self.assertGreaterEqual(len(states), 6, "探针的每一步都要有一行 report：%r" % (text_of(probe),))
         for state in states:
-            self.assertEqual(state["end"], "515",
+            self.assertEqual(state["end"], "615",
                              "面板的末帧不是**活**范围（还是装载记录？）：%r" % (state,))
-            self.assertEqual(state["load_end"], "518",
+            self.assertEqual(state["load_end"], "620",
                              "装载记录必须仍然看得见（诊断）：%r" % (state,))
-            self.assertLessEqual(int(state["frame"]), 515,
+            self.assertLessEqual(int(state["frame"]), 615,
                                  "播放越过了活范围（跑到没有键的帧上）：%r" % (state,))
         frames = [int(state["frame"]) for state in states]
         playing = [state["playing"] for state in states]
-        self.assertIn(515, frames, "播放根本没走到活范围的末帧：%r" % (frames,))
-        self.assertEqual(max(frames), 515, "播放越过了活范围：%r" % (frames,))
-        arrived = frames.index(515)
+        self.assertIn(615, frames, "播放根本没走到活范围的末帧：%r" % (frames,))
+        self.assertEqual(max(frames), 615, "播放越过了活范围：%r" % (frames,))
+        arrived = frames.index(615)
         self.assertEqual(playing[arrived], "1",
                          "到达末帧之前应当还在播：%r / %r" % (frames, playing))
         # 票 15 的纪律没变：**下一滴答**才暂停（游标留在末帧，不回绕、不越界）。
@@ -358,21 +362,21 @@ class LiveEndBoundaryTest(unittest.TestCase):
                          "播放到活范围的末帧必须暂停：%r / %r" % (frames, playing))
         self.assertTrue(all(state == "0" for state in playing[arrived + 1:]),
                         "暂停之后不许再推进（也不许回绕）：%r / %r" % (frames, playing))
-        self.assertTrue(any("timeline_end 518 -> 515" in line for line in log_lines(data)),
+        self.assertTrue(any("timeline_end 620 -> 615" in line for line in log_lines(data)),
                         "日志里没有活范围的重算记录：%r" % (log_lines(data),))
 
     def test_probe_without_the_injection_keeps_the_record_end(self):
         """正控：没有编辑时面板的两个末帧相同（旧语义在「没有编辑」这一侧一个字都没变）。"""
-        probe = run_gui("--timeline-probe", "--model", self.model, "--motion", self.tok,
-                        "--timeline-scrub", "514")
+        probe = run_gui("--timeline-probe", "--model", self.model, "--motion", self.tail,
+                        "--timeline-scrub", "614")
         self.assertEqual(probe.returncode, 0, text_of(probe))
         states = panel_states(text_of(probe))
         self.assertGreaterEqual(len(states), 6, "%r" % (text_of(probe),))
         for state in states:
-            self.assertEqual(state["end"], "518", "%r" % (state,))
-            self.assertEqual(state["load_end"], "518", "%r" % (state,))
+            self.assertEqual(state["end"], "620", "%r" % (state,))
+            self.assertEqual(state["load_end"], "620", "%r" % (state,))
         frames = [int(state["frame"]) for state in states]
-        self.assertIn(516, frames, "没有注入时播放不该被 515 挡住（活范围 == 装载记录 518）：%r" % (frames,))
+        self.assertIn(616, frames, "没有注入时播放不该被 615 挡住（活范围 == 装载记录 620）：%r" % (frames,))
 
 
 if __name__ == "__main__":
