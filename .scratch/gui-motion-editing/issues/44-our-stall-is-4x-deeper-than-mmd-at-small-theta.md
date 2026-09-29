@@ -96,3 +96,103 @@
 
 .dsh/wt/t44/build/REPORT.md（235 行）；build/t44v/{pmx_leg.py, metrics.py, replica.py, replica_cells.py, replica_frames.py, predict_t42.py, window_numbers.py}；
 logs/{miku_leg.txt, loop_sweep_mine.log, metrics_saba_mine.log, replica*.log, predict_t42.log, window_numbers.log, g_map.log, exact_numbers.log}。
+
+---
+
+## 实现轮（2026-09-29，分支 `impl/t44-mirror`）：只做候选 1（盒外符号镜像）+ 仓内判据
+
+工作树 `.dsh/wt/t44i`（= master `e8ee62a`，含补记 5）。**实现只动一处**：
+`src/eval/skeleton_evaluator.cpp:422-427`（+14/−3）——三句 `clampf` 换成逐轴
+「在盒内 ⇒ 原样；否则**相反数在盒内 ⇒ 取相反数**；否则才夹取」。链序 / 迭代预算 / 髋步 / 数据结构**都没动**；
+`docs/adr/**` **没动**（本节的实测数字，ADR 由 tech lead 写）。
+
+### 0 ★ 仪器正控：本轮的求值器与设计轮**逐字节**同源 ★
+
+本工作树自己编 `tools\build.bat`（`MMDM_QT_ROOT=<repo>/.dsh/qt/6.11.2/msvc2022_64`）。**改前**三份 dump 与设计轮
+`build/t44v/ours_*_loop40.jsonl` **逐字节相同** ⇒ 下面的「改后」差只来自这次改动：
+
+| dump（改前 = 本轮自己编的 master） | sha256 | 设计轮同款 |
+|---|---|---|
+| `before/ours_B375.jsonl` | `40dbe0d9586bc795ba1b66a0000701933b9cad10a480d2228c1124512a02956b` | `ours_B375_loop40.jsonl` 同 sha |
+| `before/ours_B640.jsonl` | `ad6b44d5c4f620138ef4bef2779089ae4c54b853d5be2231222451579168688f` | 同 |
+| `before/ours_A10.jsonl` | `0f00564bdad45103ebad953e7e4a17a0c82666b3b01f761240de2ea70c9560ac` | 同 |
+
+（采集侧：三份 `.dsh/ground/collect/*/out/oracle.jsonl` 只读，未改。）
+
+### 1 三格实测（窗口 f111..120，T = 0.05、θ 轴 = 髋→膝、d/L 两侧各自算）
+
+| 格 | 改前 res / bend | **改后 res / bend** | 真 MMD res / bend |
+|---|---|---|---|
+| miku θ3.75 | 0.327662122 / 15.543780° | **0.079949587 / 29.327173°** | 0.068224226 / 29.824043° |
+| miku θ6.40 | 0.102801053 / 28.334111° | **0.102801053 / 28.334111°**（逐字节不变） | 0.100653911 / 28.428800° |
+| A θ10 | 0.001680494 / 31.481343° | **0.001680494 / 31.481343°**（逐字节不变） | 0.001726130 / 31.452547° |
+
+**闸（改后全绿）**
+
+* **P2（形状版主判据）**：0.079949587 ≤ 0.102801053 ⇒ **绿**（改前 0.327662122 > 0.102801053 = **3.187×** 红）。
+* **C1**：A θ10 = 0.001680494 ≤ 0.05 ⇒ **绿**（且逐字节不变）。
+* **C2**：θ6.40 = 0.102801053 ≤ 改前 0.102801053 ⇒ **绿**（**逐字节相等**）。
+* **P1（红靶，不设闸）：未达** —— 0.079949587 vs MMD 0.068224226 ⇒ **1.17187×**（设计轮预测 1.1688×；
+  同形已编译实现 saba 实测 0.078981 = 1.1577× ⇒ 我们比 saba 大 **1.23%**）。
+  换算成膝：够到需 32.569132°，我们 29.327173°（差 3.241959°）、MMD 29.824043°（差 2.745006°）
+  ⇒ **还差 0.496953° 的膝**（补记 5 预测「约 0.46° 的膝」；实测略多一点）。
+
+### 2 ★ θ6.40 与 A θ10 逐帧逐位不变（真求值器改前/改后 dump）★
+
+逐帧逐骨（121 帧 × 全骨）比较：
+
+* **θ6.40：0 个 (帧,骨) 样本有差，文件 sha256 前后相同**（`ad6b44d5…`，`cmp` 无输出）；
+* **A θ10：0 个样本有差，sha256 前后相同**（`0f00564b…`）；
+* **θ3.75：121/121 帧的 res 有差**（968 个 (帧,骨) 样本有差；最大 |Δ| = 0.6247611 @ (111, 左ひざ)），
+  sha256 `40dbe0d9…` → `f49fb30c…`。
+⇒ 设计轮复制品的预测（0/121、0/121、121/121）在**真求值器**上成立。
+
+### 3 ★ 仓内判据（只判「镜像语义本身」）★
+
+新增 `tests/test_04_eval.py` 的 `IkOneSidedBoxMirrorTest`：合成一条**单向盒**链
+（`leg_ik_model` 的静置原点是绝对坐标：髋 (0,0.75,0) → 膝 (0,0.42,0) → 踝 (0,0.08,0)，膝盒 X ∈ [−180°, −0.5°]），
+目标取在膝 + 0.6·(0, −cos30°, −sin30°) ⇒ `cross(膝→踝, 膝→目标) = +X` 且申请角 **+30°**
+（落在盒**外**那一半；−30° 在盒内）：
+
+* **绿（本轮实现）**：`raw request = 30.000010 deg (mirrored box), one-sided box => -30.000007 deg`
+  —— 膝角 = **申请角的相反数**（解析期望 −30.0°），±0.01° 内；
+* **红（反证 = 改回三句纯 `clampf`，master 的 :423-425）**：
+  `AssertionError: -0.49847269543477885 not less than or equal to -1.0 : 膝角 -0.498473 度贴在盒面上`
+  —— 读数正是**盒面 −0.0087 rad**，与 −30° 差 29.5°；同一格的正控（盒镜像成 [+0.5°,180°]）**两边都绿**。
+* 反证**只动被测的那一样东西**（只有那三句 `clampf`），**没有**用「链序反过来」（补记 5 已定性为空反证）。
+
+### 4 既有两个真牙（改后真跑，skip 0）
+
+* `tests/test_04_eval.py`：**Ran 43 / OK / 跳过 0**（原 41 + 本节 2 条）；`:907-954` 那四个单向盒不等式
+  （`test_baseline_reaches_the_goal` / `test_mirrored_knee_limit_comes_from_the_model` /
+  `test_iteration_count_comes_from_the_model` / `test_unit_angle_limit_comes_from_the_model`）**全部 ok、没有 skip**；
+  `:849 test_knee_respects_the_model_angle_limit` 也 ok（**no-op**：镜像只取盒内值，按构造仍成立；这条不打印数字）。
+* `tests/test_42_ik_chain_matches_real_mmd.py`：**Ran 13 / OK / 跳过 0**；
+  `:330` 的窗口 f15..29 报出 **no-op** —— 改前/改后同一行：
+  `T42 knee: worst |dangle| = 0.028488 deg @f27 (MMD 149.6097 -> 108.9641)`
+  （与设计轮预测「no-op，worst|Δ内角| 0.022398°」同量级；复制品那 0.0224 是它自己的绝对保真度）。
+  到达一致性 `9.22527195e-05 @f23`、ours reach `1.68203788e-04 @f24` 也都与改前逐位同。
+
+### 5 复现（命令照原样；`$py` = 钉住的 Python314）
+
+    cd .dsh/wt/t44i
+    export MMDM_QT_ROOT=<repo>/.dsh/qt/6.11.2/msvc2022_64
+    MSYS_NO_PATHCONV=1 cmd /c "tools\build.bat"
+    export PATH="<repo>/.dsh/qt/6.11.2/msvc2022_64/bin:$PATH"
+    build/mmdm.exe dump_bones --model ../../../.dsh/tda/miku.pmx \
+        --motion ../../../assets/fixtures/miku-leg-ik-near-reach-theta3p75.vmd \
+        --start 0 --end 120 --output build/t44v/after/ours_B375.jsonl --format json      # 同理 theta6p40 / single-leg-ik-theta10
+    $py build/t44v/w44i_metrics.py res build/t44v/after/*.jsonl          # 窗口 res/bend
+    $py build/t44v/w44i_metrics.py cmp build/t44v/before/X.jsonl build/t44v/after/X.jsonl
+    $py tests/run_all.py --mmdm build/mmdm.exe --pattern test_04_eval.py
+    $py tests/run_all.py --mmdm build/mmdm.exe --pattern test_42_ik_chain_matches_real_mmd.py
+    $py -m unittest tests.test_04_eval.IkOneSidedBoxMirrorTest -v
+
+（本轮的脚本/日志/dump 全在 `.dsh/wt/t44i/build/t44v/`，**未跟踪**。）
+
+### 6 没做成 / 没证到
+
+* **P1 未达**（1.17187× MMD，还差 0.496953° 的膝）—— 与设计轮一致：这一格仍是下一张票的红靶；
+* 本轮**没有**改 ADR（补记 5 里「修法预测 0.079741」可加一行实测 0.079949587，但我没动 `docs/adr/**`）；
+* 其余三件仍按设计轮 §6 挂着：0.0682 是收敛停点还是预算停点（本轮没采 MMD 的 loop 扫描）、
+  「1.16 倍」那 16% 没有第二处机制、右腿 / 左つま先ＩＫ / A 的 6 骨链未测。
