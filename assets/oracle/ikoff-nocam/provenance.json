@@ -71,6 +71,7 @@
     "motion_path_rewritten_to_basename": "ik-toggle-off-nocam.vmd",
     "edit": "只改了这一处：motion.path 的 basename（采集时喂给 MMD 的那份文件与 assets/fixtures/ik-toggle-off-nocam.vmd 逐字节相同，386 字节、sha256 相同，所以 motion.sha256 原样保留）。oracle.jsonl 一个字节未改。",
     "why": "tests/oracle_common.py 的逐条 pin 门槛按 **basename** 在 assets/fixtures/ 里解析（换机器 / 换 worktree 只有 basename 稳定）⇒ 仓库内的记账必须指向仓库里存在的那份文件，否则门槛只能报问题（verbatim 的 collect2 路径在仓库里没有对应 basename）。",
+    "read_side_rule_untouched": "**读侧规则刻意保持不动**：tests/oracle_common.py（逐条 pin 按 basename 在 assets/fixtures/ 里解析）**一个字节都没改** —— 这个差异被记在**数据侧**（本文件），不是靠改读侧消化掉；本票的边界也禁止碰它（越界要先报）。所以「仓库样机的 basename」是仓库内唯一能被仓库内门槛核对的形式。",
     "schema_note": "schema 仍是 mmdm.oracle.provenance/1（采集当时采集器还没写 switches / vertex_stream）：读侧按 /1 判 UNKNOWN（**未知**），不是 null、更不是「当时是关的」。**不许**把这份升成 /2。"
   }
 }

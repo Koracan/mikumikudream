@@ -94,8 +94,13 @@ NULL_FOR_V1 = (
 REJECT_V1 = ("    if schema == PROVENANCE_SCHEMA_V1:\n        return []",
              "    if schema == PROVENANCE_SCHEMA_V1:\n        return [\"/1 不再被接受（反证用的短路）\"]")
 
-# ★ 12 份**已入库**的历史记账（/1）★ 用**名字**钉，不用"目录里所有文件"：
+# ★ 12 份**已入库的「历史」记账**（/1）★ 用**名字**钉，不用"目录里所有文件"：
 # 下一轮采集会往 assets/oracle/<sample>/ 里加 /2 的新产物，那不是失败（票 13 的教训）。
+# ★ 票 28 的边界（**故意的，不是漏了**）★ `assets/oracle/{ikon-nocam,ikoff-nocam}` 也是 `/1`，但它们是
+#   票 28 入库的**一等公民**（由 `tests/test_28_clean_ik_truth_ingest.py` 逐条钉住 schema、`provenance_sha256`
+#   与「只改了一处」的还原核对），**不属于这份「历史」清单**（这份清单钉的是票 27 之前那 12 份的形状不被
+#   悄悄改写）。所以下面这个元组**保持 12 个名字**、用例名 `test_the_twelve_...` 也不改 ——
+#   后来人别把它当成"少登记了两份"。
 LEGACY_V1_RUNS = ("single-body-drop", "single-joint-pendulum", "single-leg-ik", "chain-hang",
                   "chain-hang-vertex-0", "chain-hang-vertex-0-another", "chain-hang-vertex-1",
                   "single-leg-ik-vertex-0", "single-leg-ik-vertex-1",

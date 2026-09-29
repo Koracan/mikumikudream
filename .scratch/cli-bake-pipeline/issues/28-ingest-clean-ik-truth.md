@@ -49,8 +49,8 @@
 
 | 入库路径 | oracle.jsonl sha256 | provenance.json sha256 | 形状 |
 |---|---|---|---|
-| `assets/oracle/ikon-nocam/` | `885dedc5eeb8ed4ccbb0dbc4e3eed0041b1fe99b124eb97dcb4b7dff29296fc2` | `9aad00f7b3afb90f87cce2e7b286f5c493e0a84d7129fe3e00fe50b2f4dd489e` | 186 行（6 骨 × 31 帧）、`/1` |
-| `assets/oracle/ikoff-nocam/` | `c5fdeb2e5b4388f1cae48fa82782e168ef54f3c1d01ade8951625bb8498a490d` | `95460ae3939433275a51d8d59e584e999a4c4c16f48e72f9d64d30dd2cc75f74` | 186 行（6 骨 × 31 帧）、`/1` |
+| `assets/oracle/ikon-nocam/` | `885dedc5eeb8ed4ccbb0dbc4e3eed0041b1fe99b124eb97dcb4b7dff29296fc2` | `fe62f642afd1ea246af8384b3cb93b78456547b6fb83b4aa704f943f8af0da27` | 186 行（6 骨 × 31 帧）、`/1` |
+| `assets/oracle/ikoff-nocam/` | `c5fdeb2e5b4388f1cae48fa82782e168ef54f3c1d01ade8951625bb8498a490d` | `2ee64b196a398a29ec3bae0e624a55a50d1a31a26f1f14042b5f2f33eba3f507` | 186 行（6 骨 × 31 帧）、`/1` |
 
 * 目录名 == `provenance["sample"]` == `.dsh/ground/collect2/<run>`（1:1 可追溯，票 19 的约定）；
   名字与既有 4 骨骼级 / 7 顶点级都不冲突。
@@ -67,6 +67,26 @@
 * ★ **字节同一性自己验过**（没信交接书）：`.dsh/ground/collect2/ikon-nocam/ikon-nocam.vmd` 与
   `assets/fixtures/ik-toggle-on-nocam.vmd` 逐字节相同（各 386 字节，sha256 `996e163e…`）；
   `ikoff` 那份同理（`aabae791…`）。入库后这条证据**在仓库内**（`motion.sha256` == 仓库样机的 sha256）。
+
+### 追记（同一分支的第 2 个提交）：`ingest` 块补一句「读侧规则刻意不动」+ 一处注释
+
+tech lead 裁决（2026-09-28）：那处「只改 `motion.path` 的 basename」**批准**（理由：能红的 verbatim 不可行、
+「只改一处」可机器核对、改动记在它自己的产物里），但要求 `ingest` 块**点名**「读侧规则（`tests/oracle_common.py`）
+被刻意保持不动、没有改」。已照办：
+
+* 两份 `provenance.json` 的 `ingest` 块各新增一个字段 `read_side_rule_untouched`（逐字：「**读侧规则刻意保持不动**：
+  `tests/oracle_common.py`（逐条 pin 按 basename 在 `assets/fixtures/` 里解析）**一个字节都没改** ——
+  这个差异被记在**数据侧**（本文件），不是靠改读侧消化掉；本票的边界也禁止碰它（越界要先报）。所以
+  「仓库样机的 basename」是仓库内唯一能被仓库内门槛核对的形式。」）⇒ **provenance 的字节变了**：
+  `fe62f642afd1ea246af8384b3cb93b78456547b6fb83b4aa704f943f8af0da27`（ikon）/
+  `2ee64b196a398a29ec3bae0e624a55a50d1a31a26f1f14042b5f2f33eba3f507`（ikoff）；表与 `status.json`、
+  `tests/test_28_*` 里的 `provenance_sha256` 已同步。**`oracle.jsonl` 一个字节没变**，
+  「还原成源形状」仍然成立（`source_provenance_sha256` 不变 ⇒ 与上一提交的 diff 恰好是 `ingest` 里新增的一行）。
+  下面 [1] 那段原始输出是**加这个字段之前**那次运行的真实记录，保留不动（历史留痕）。
+* `tests/test_27_collect_semantics.py`：`LEGACY_V1_RUNS` 旁**只加注释**（说明「票 28 那两份也是 `/1`、但由
+  `test_28` 钉住，**故意**不进这份「历史」清单；元组仍是 12 个名字、用例名不改）—— **没有动任何断言**。
+* 复核（第 2 提交后）：`test_*oracle*.py` 37 OK ／ `test_27` 23 OK ／ `test_28` 13 OK，三个 pattern 都是
+  `[SKIP-CENSUS] 跳过 0 条`；换机器模拟（仓库外、无 `.dsh/ground`）仍 `OK`、0 skip。
 
 ### 五条必做 / 三条验收的落点
 
@@ -106,10 +126,10 @@
 
 **没有改**（逐条看过）：`tests/test_19_vertex_oracle_samples.py`（它钉的是 `collected_vertex_samples`
 那 7 份，本票不动顶点级）、`tests/test_09_oracle.py` / `test_09_oracle_vertices.py`（**没有**样本数/普查类
-断言 —— 票面第 3 条点名它们，实测不成立）、`tests/test_27_collect_semantics.py`（`LEGACY_V1_RUNS` 是
-**按名字**钉的 12 份，新增那两份不在其中 ⇒ 依旧绿）。
-
-### 原始输出
+断言 —— 票面第 3 条点名它们，实测不成立）、`tests/test_27_collect_semantics.py` 的`LEGACY_V1_RUNS`
+**断言没动**（它是按名字钉的 12 份历史清单；票 28 那两份**故意**不进这份清单 —— tech lead 裁决 ①：
+它们是「一等公民」、由 `test_28` 逐条钉住，而这份清单钉的是票 27 之前那 12 份的形状不被悄悄改写；
+按裁决**只加了一行注释**说明这个区分（见上面的追记），用例名 `test_the_twelve_...` 也没改）。
 
 #### [1] 入库生成器（源 → `assets/oracle/`；含 pin 自检）
 
