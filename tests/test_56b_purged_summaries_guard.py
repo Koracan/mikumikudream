@@ -15,6 +15,11 @@
   ④ 反证：往副本里塞一条**假的见证测量**（第三方… <样本数> 样本）⇒ B 的样本数模式必须红。
 
 ★ 注入用的值全是**当场编的**（不带任何被移除见证的真实测量）—— 这个模块自己也守 56b 的纪律 ★
+
+★ 票 56g：判据 E 的**第四张面** —— `assets/**` ★（见文件末尾 TheWitnessContextSurfaceCoversAssetsTest）：
+  往 `assets/**` 的一份 markdown 里塞一条**见证结构统计** ⇒ E 红并点名 文件:行（删掉 ⇒ 转绿）；
+  同一面上**我们自己资产**的摘要与体量（旁边没有任何见证语境）⇒ 必须**绿**（不许假红）；
+  抽掉 `assets/` 那条**类别**登记 ⇒ 它豁免的那一行立刻红（登记是承重的）。
 """
 import contextlib
 import importlib.util
@@ -592,6 +597,135 @@ class TheScratchFaceAndTheAdrAreJudgedTest(unittest.TestCase):
             reason="（反证用）这一行讲的是我们自己的入库样机，不是被移除的那份见证。"))
         code, out = self._run_module(module)
         self.assertEqual(0, code, "给了类别登记之后必须绿：" + chr(10) + out)
+
+# ★ 票 56g：判据 E 的第四张面 —— `assets/**` ★
+# ★ 为什么扩 ★：`assets/oracle/README.md` 上留着一条**别处都判过**的转抄（被更正过一次的 Blender 对照的
+# 采样数与读数），它落在旧的三条面（tests/.scratch/src）**之外** ⇒「面外」=「没人判」。
+# ★ 判法一字不放宽 ★：还是"名字词 ∪ 形状词 ±2 行内的值形状 token"，不做"一律登记"。
+# ★ 不许误伤我们自己的资产 ★：`assets/oracle/*/provenance.json`（我们自己的摘要）与我们自己资产的体量
+# 在旁边**没有见证语境**时天然绿；有语境的那一条走**逐条类别登记**（抽掉 ⇒ 立刻红）。
+# 注入的值全是当场编的（不是任何真实资产的读数）。
+ASSETS_MARKDOWN = "assets/oracle/README.md"                     # 拷自 assets/：**真的**那一份 assets markdown
+ASSETS_PROVENANCE = "assets/oracle/single-body-drop/provenance.json"  # 拷自 assets/：我们自己的摘要 / 体量
+ASSETS_STATUS = "assets/oracle/status.json"                     # 拷自 assets/：里面有那条**类别登记**豁免的行
+ASSETS_CATEGORY_ID = "our-ingested-sample-counts-in-status"     # 抽掉它 ⇒ 它豁免的那一行必须红
+ASSETS_ANCHOR = "t48_ingest_note"                               # 那一行的**主题词**（JSON 键，不是测量值）
+#: 当场编的结构计数（不是任何真实资产的读数）。
+FORGED_STRUCTURE_56G = 987654
+#: 当场编的字节数（不是任何真实资产的体量）。
+FORGED_BYTES_56G = 4321
+#: 当场编的长十六进制摘要（a-f 与数字都有 ⇒ 判据认它是「像摘要的串」）。
+FORGED_DIGEST_56G = "deadbeef" * 8
+
+
+class TheWitnessContextSurfaceCoversAssetsTest(unittest.TestCase):
+    """⑯⑰⑱ 反证（票 56g）：E 现在也管 `assets/**`，而且**不许假红**，登记表**承重**。
+
+    三条都是**会失败**的：
+      (i)   往 `assets/**` 的一份 markdown 里塞「形状词 + <当场编的数> 非规范插值块」⇒ E 必须红
+            并点名 文件:行；把那一行删掉 ⇒ 转绿。★ 故意**不**带「第三方/见证/历史触发点」那些词 ★ ——
+            那样 B 的扫描面看不见它（B 的语境词表里没有形状词），红的那一条**只可能**是 E：这条面
+            （以及 E 的形状锚）是**承重**的，不是"顺手也会红"。
+      (ii)  ★ 不许假红 ★：`assets/oracle/*/provenance.json` 里我们自己的摘要 + 我们自己资产的体量
+            （旁边没有任何第三方/见证词）⇒ 必须绿；
+      (iii) 把 `assets/` 那条**类别**登记抽掉 ⇒ 它豁免的那一行（`status.json` 里我们自己入库的两份采集的
+            样本数）立刻红并点名 文件:行（登记不是摆设）。
+    注入的值全是当场编的（不带任何被移除见证的真实测量）。
+    """
+
+    def setUp(self):
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = os.path.join(self._tmp.name, "copy")
+        for rel in (ASSETS_MARKDOWN, ASSETS_PROVENANCE, ASSETS_STATUS):
+            dst = os.path.join(self.root, rel.replace("/", os.sep))
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            shutil.copyfile(os.path.join(ROOT, rel.replace("/", os.sep)), dst)
+        self._git("init", "-q")
+        self._git("add", "-A")
+
+    def tearDown(self):
+        self._tmp.cleanup()
+
+    def _git(self, *args):
+        proc = subprocess.run(["git", "-C", self.root] + list(args),
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        self.assertEqual(0, proc.returncode,
+                         "git %s 失败：%s" % (" ".join(args), proc.stdout.decode("utf-8", "replace")))
+        return proc.stdout.decode("utf-8", "replace")
+
+    def _path(self, rel):
+        return os.path.join(self.root, rel.replace("/", os.sep))
+
+    def _append(self, rel, line):
+        # 追加一行到临时仓的拷件里；返回它的行号（判据必须点名的那一行）。
+        path = self._path(rel)
+        with open(path, "a", encoding="utf-8", newline=chr(10)) as handle:
+            handle.write(line + chr(10))
+        return len(read(path).splitlines())
+
+    def _run_module(self, module):
+        # 在进程内跑一次判据本体（登记表可以在进程内增删）—— 返回 (rc, 输出)。
+        buffer = io.StringIO()
+        with contextlib.redirect_stdout(buffer):
+            code = module.main([])
+        self.assertIn("[SUMMARY]", buffer.getvalue())
+        return code, buffer.getvalue()
+
+    def _loaded(self):
+        # 加载判据本体（ROOT 指向临时副本）。
+        spec = importlib.util.spec_from_file_location("purged_guard_assets_under_test", GUARD)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.ROOT = os.path.abspath(self.root)
+        return module
+
+    def test_the_clean_assets_copy_is_green(self):
+        rc, out = run_guard(self.root)
+        self.assertEqual(0, rc, "干净副本就应该绿（前提不成立）：" + chr(10) + out)
+        self.assertNotIn("[RED] E", out)
+
+    def test_a_witness_structure_count_in_an_assets_markdown_is_red_and_names_the_line(self):
+        # (i) 面扩到 assets/**：形状词旁的结构统计必须红并点名 文件:行；删掉 ⇒ 转绿。
+        path = self._path(ASSETS_MARKDOWN)
+        number = self._append(ASSETS_MARKDOWN,
+                              "（反证用）该类资源的形状统计 %d 非规范插值块" % FORGED_STRUCTURE_56G)
+        rc, out = run_guard(self.root)
+        self.assertNotEqual(0, rc, "assets/ 的 markdown 里塞了一条见证结构统计却没红：" + chr(10) + out)
+        self.assertIn("[RED] E 见证语境里的测量（结构统计）", out)
+        self.assertIn("%s:%d:" % (ASSETS_MARKDOWN, number),
+                      "红的话必须点名那一行（%s:%d）：" % (ASSETS_MARKDOWN, number) + chr(10) + out)
+        keep = [l for l in read(path).splitlines() if "反证用" not in l]
+        write(path, chr(10).join(keep) + chr(10))
+        rc, out = run_guard(self.root)
+        self.assertEqual(0, rc, "删掉注入的那一行之后必须转绿：" + chr(10) + out)
+
+    def test_our_own_asset_digest_and_volume_on_the_assets_face_stay_green(self):
+        # (ii) ★ 不许假红 ★：我们自己的摘要 + 我们自己资产的体量（旁边没有见证语境）⇒ 必须绿。
+        self._append(ASSETS_PROVENANCE,
+                     "（反证用）我们自己的入库资产 assets/oracle/single-body-drop/oracle.jsonl 的摘要 %s、"
+                     "体量 %d 字节（这一行谈的只是我们自己的量）" % (FORGED_DIGEST_56G, FORGED_BYTES_56G))
+        rc, out = run_guard(self.root)
+        self.assertEqual(0, rc, "assets/ 上我们自己的摘要 / 体量被误判成红了：" + chr(10) + out)
+        self.assertNotIn("[RED] E", out)
+
+    def test_dropping_the_assets_category_makes_the_guard_red_and_name_the_line(self):
+        # (iii) 登记表**承重**：抽掉 assets/ 的那条类别 ⇒ 它豁免的那一行立刻红并点名 文件:行。
+        module = self._loaded()
+        identifiers = [entry.get("id") for entry in module.DECLARED_WITNESS_CATEGORIES]
+        self.assertIn(ASSETS_CATEGORY_ID, identifiers,
+                      "E 的登记表里没有那条类别，自证不成立：%r" % identifiers)
+        number = next(i for i, text in enumerate(read(self._path(ASSETS_STATUS)).splitlines(), 1)
+                      if ASSETS_ANCHOR in text)
+        code, out = self._run_module(module)
+        self.assertEqual(0, code, "干净副本就应该绿（前提不成立）：" + chr(10) + out)
+        module.DECLARED_WITNESS_CATEGORIES[:] = [entry for entry in module.DECLARED_WITNESS_CATEGORIES
+                                                if entry.get("id") != ASSETS_CATEGORY_ID]
+        code, out = self._run_module(module)
+        self.assertNotEqual(0, code, "抽掉那条类别之后必须红：" + chr(10) + out)
+        self.assertIn("[RED] E 见证语境里的测量", out)
+        self.assertIn("%s:%d:" % (ASSETS_STATUS, number),
+                      "抽掉那条类别之后必须点名它豁免的那一行（%s:%d）：" % (ASSETS_STATUS, number)
+                      + chr(10) + out)
 
 
 if __name__ == "__main__":
