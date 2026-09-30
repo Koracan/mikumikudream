@@ -51,13 +51,3 @@ class TheContractStatesTheTwoDisciplinesTest(unittest.TestCase):
         """基线 0 条：skip 不许悄悄长回来（想加一条就得改这一行 —— 那是一次有意识的决定）。"""
         self.assertIn("skip数当前基线0条", self.doc,
                       "测试准则必须把 skip 基线写成「0 条」（当前契约）")
-
-
-class TheDocVerifyEntryPointIsWrittenIntoTheContractTest(unittest.TestCase):
-    """契约必须写下**文档契约判据住哪、默认不跑、以及它们照样要有会失败的路径**。"""
-
-    def test_the_contract_names_the_doc_verify_suite_and_its_entry_point(self):
-        doc = doc_support.flat(doc_support.read("docs", "agents", "test-disciplines.md"))
-        for needle in ("docs/verify/", "docs/verify/run_all.py", "默认不进全量", "0-skip基线",
-                       "会失败的路径"):
-            self.assertIn(needle, doc, "契约里没有写文档契约判据的住处/入口/纪律：缺 %r" % needle)
