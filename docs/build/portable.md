@@ -58,18 +58,64 @@
 
 - CLI：`--version` / `--python-info`（必须说 `python home source: portable`）/ `--data-dir`（数据根 = 解压位置）；
 - 一次**完整烘焙**：把 `assets/fixtures/single-body-drop.{pmx,vmd}` 拷到仓库外再喂给包里的 `mmdm.exe bake ...`，产物落仓库外，并核对它的 manifest 里没有仓库路径；
-- GUI：`--smoke-test`（整棵控件树，13/13）+ `--screenshot 640x480`（真的出图：PNG 的 IHDR 宽高等于请求的尺寸、颜色数 > 8、报告里 `nonblank=true`）。
+- GUI：`--smoke-test`（整棵控件树，13/13）+ `--screenshot 640x480`（真的出图：PNG 的 IHDR 宽高等于请求的尺寸、颜色数 > 8、报告里 `nonblank=true`）；
+- **窗口路径**（★ 票 06 ★）：解压出来的 `MikuMikuDream.exe` 跑 `--window-probe`，**真的** `QAction::trigger()` 那几个
+  **菜单项** —— 导入 PMX → 导入 VMD → 擦洗 → 存工程 → 读工程 → 新建；判 ① 会话里有模型有动作且
+  **活末帧 == 动作末帧**；② 擦洗 ⇒ **要上传的那批字节的 sha256 变**；③ 工程文件 存 → 读 ⇒
+  **同一帧同一批字节逐字相同**（外加：回到第 0 帧时指纹与第 0 帧那一份逐字相同）。输入
+  （`assets/fixtures/single-body-drop.{pmx,vmd}`，按资产自己的清单核对 sha256）**从包外**带进去、
+  cwd 在包外；跑不起来 / 某一步点名拒绝 ⇒ **红**（不是 skip）。
 
 手工跑一遍：
 
     <python> tools\pack_portable.py --exe-dir build\portable-build
     <python> tools\check_portable.py --root build\dist\stage\MikuMikuDream-0.1.0-win64-portable
 
+## 窗口路径也是打包门槛（★ 票 06 ★）
+
+`tools\pack.bat` → `tools/pack_portable.py` 在**打 zip 之前**跑 `tools/check_portable.py` 的全部判据，
+最后两条是"这棵树**点得动**吗"：
+
+1. **窗口路径**：净化环境里真的走一遍上面那 8 条 op（`check_portable.check_window_path()`）；
+2. **README 的那一节**：包内 `README.txt` 的"怎么把一个模型和一段动作装上（照着做）"与
+   **包里那个二进制自己**报的 `app_actions()` 逐字一致（`check_portable.check_readme_walkthrough()`）。
+
+⇒ 菜单没接上时**打不出包**（不是"先打出来、再等测试发现"）。单跑这两条：
+
+    <python> tools\check_portable.py --root <包树> --no-dumpbin   # 全部判据（含窗口路径）
+    <python> tools\check_portable.py --root <包树> --self-test    # 每条反证都在副本上真的跑一遍
+
+窗口路径的 op 脚本（**唯一一份** = `check_portable.window_path_ops()`；顺序 = 对话框答案队列的消耗顺序）：
+
+    trigger:mmdm_action_import_pmx_vmd   # 菜单：导入 PMX（答案队列 #1 = 包外那份 .pmx）
+    trigger:mmdm_action_import_pmx_vmd   # 菜单：导入 VMD（#2 = 包外那份 .vmd）
+    frame:<末帧的一半>                     # 擦洗（末帧 = 资产清单里那份动作的 key_frames 最大值）
+    trigger:mmdm_action_save_project     # 菜单：保存工程（#3 = 包外的一个 .project.json）
+    frame:0                              # 回到第 0 帧（指纹应当逐字回来）
+    trigger:mmdm_action_open_project     # 菜单：打开工程（#4 = 同一个文件）
+    frame:<末帧的一半>                     # 同一帧、同一批字节，必须逐字相同
+    trigger:mmdm_action_new_project      # 菜单：新建工程（会话真的回到空）
+
+**"菜单是死项"这件事再也过不去**：反证（票面 Comments 有原始输出）是把包里那个 exe 换成**注掉一处
+connect** 的构建 ⇒ 探针点名那个菜单项、打包与验收当场红。
+
+## 包内 README 的"怎么用"那一节是**生成**的（★ 票 06 ★）
+
+它不是人写的：打包时跑一次**包里那个** `MikuMikuDream.exe --window-probe`，把 `app_actions()` 报出来的
+那一串（稳定名 + 显示文本，14 项）读回来，再从 `tools/portable_common.py` 的 `WALKTHROUGH_NOTES`
+（**键是稳定名**，不是中文）取每一项的一句人话，拼成那一节。
+
+* 于是"文档里写的名字"与"菜单里印的名字"是**同一份来源**，不可能漂成两份；
+* 菜单里多一项而没有对应的一句话 ⇒ **打包红**（逼着人补文档）；那一节的形状只有一个实现
+  （`portable_common.walkthrough_lines` / `readme_walkthrough`），生成与判据都走它。
+
 ## 反证
 
     <python> tools\python_embed.py --self-test      # 7 条（哈希/大小/缺件/版本/改名/._pth/显式指定坏路径）
     <python> tools\deploy_qt.py  --self-test        # 2 条（白名单多一个 / 候选没处去）
     <python> tools\deploy_crt.py --self-test        # 4 条（工具集更新 / 主版本不同 / 读不出工具集 / 同名两份）
-    <python> tools\check_portable.py --root <包树> --self-test   # 7 条（缺 DLL/机器路径/改名/改字节/删 notices/多文件/缺标准库）
+    <python> tools\check_portable.py --root <包树> --self-test   # 10 条（缺 DLL/机器路径/改名/改字节/删 notices/多文件/缺标准库
+                                                       # + 票 06 的两条：窗口路径那棵树的 exe 跑不起来必须红 /
+                                                       #   README 那一节删掉一条必须红且点名那一项）
 
-`tests/test_06_portable_package.py` 的 `TheCounterProofSetTest` 逐条先红后绿：① 删 `platforms/qwindows.dll` ⇒ 判据红并点名；② 把**开发构建**的 exe 换进包里 ⇒ 「包里没有构建机绝对路径」红；③ `python314.dll` 改名 ⇒ 红并点名；④ 换掉运行时版本（注入期望值）⇒ 与 pin 的一致性断言红，同时点名两个版本；⑤ 两次打包同哈希；改一字节不同哈希（`TheZipIsByteReproducibleTest`）；⑥ 删 `platforms/qoffscreen.dll` ⇒ 行为红（净化环境里的无头 GUI 起不来）；⑦ 把每个文件的 mtime 推后 ⇒ 必须仍然同哈希。
+`tests/test_06_portable_package.py` 的 `TheCounterProofSetTest` 逐条先红后绿：① 删 `platforms/qwindows.dll` ⇒ 判据红并点名；② 把**开发构建**的 exe 换进包里 ⇒ 「包里没有构建机绝对路径」红；③ `python314.dll` 改名 ⇒ 红并点名；④ 换掉运行时版本（注入期望值）⇒ 与 pin 的一致性断言红，同时点名两个版本；⑤ 两次打包同哈希；改一字节不同哈希（`TheZipIsByteReproducibleTest`）；⑥ 删 `platforms/qoffscreen.dll` ⇒ 行为红（净化环境里的无头 GUI 起不来）；⑦ 把每个文件的 mtime 推后 ⇒ 必须仍然同哈希；⑧（票 06）从包内 `README.txt` 的那一节里删掉一条 ⇒ 判据红并点名**那一项**（文档说了、菜单里有没有，两边都要判）；⑨（票 06）把那个 exe 的 `platforms/qoffscreen.dll` 踩掉 ⇒ **窗口路径**那条判据红并点名（它真的把那棵树里的 exe 跑起来）。

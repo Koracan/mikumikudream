@@ -10,9 +10,15 @@
   2. 包里有没有**构建机的绝对路径**（票 06 的用户故事 13）？
   3. 该在的组件都在吗（Qt 白名单、CRT 文件集、运行时、许可），而且**没有**不该在的（sqldrivers、
      translations、dxcompiler.dll、debug DLL）？
+  4. ★ 票 06 ★ 这棵树**点得动**吗（窗口路径：净化环境里真的 trigger 那几个菜单项），
+     而且包内 README 的那一节与**这个二进制自己**报的菜单清单逐字一致？
 
 于是本文件只做一件事：给定一棵树，逐条判，**每一条都会红**。打包脚本在打 zip 之前调用它
 （"暂存目录缺一个必需文件 ⇒ 打包失败"就是这条），验收与环境净化后的反证也调用它。
+
+★ 第 4 条与前三条的形状不同：它要**真的跑那棵树里的 exe**（净化环境、cwd 在包外、输入从包外带进去，
+见 check_window_path）。于是"包打得出来"这件事本身就意味着"窗口点得动"—— 缺了它，
+"解压即用"只覆盖到"起得来、画得出图"，覆盖不到用户拿到包后的第一件事（点菜单）。
 
 ## 用法
 
@@ -23,7 +29,9 @@
 import argparse
 import io
 import os
+import re
 import shutil
+import subprocess
 import sys
 import tempfile
 
@@ -259,6 +267,474 @@ def check_licenses(root):
                % (len(common.LICENSE_ENTRIES), len(common.THIRD_PARTY_COMPONENTS))]
 
 
+# ============================ 窗口路径（★ 票 06 的判据 ★） ============================
+#
+# 为什么打包的判据里要有"真的跑一遍窗口"这一条：
+#   上一轮的包验收判了三件事 —— 控件树建得起来、真的渲染出图、CLI 能烘焙 —— 三条都真，可是**没有一条
+#   看着"点得动"**，于是"菜单是死项"（用户最初的抱怨）从包验收底下走了过去。这一条补的就是它：
+#   在**净化环境**里跑包里那个 exe 的 `--window-probe`，用 QAction::trigger() **真的**点那几个菜单项，
+#   然后判会话状态与"要上传的那批字节"的 sha256。
+#
+# 三条纪律（与票 09 同源）：
+#   ① cwd 在**仓库外**、也在**包外**（判据自己造一个工作目录）；
+#   ② 输入（模型 / 动作 / 工程文件）从**包外**带进去：产品那一步只看得见工作目录里的路径；
+#   ③ 跑不起来 / 某一步点名拒绝 / 造不出包外的工作目录 ⇒ **红**（不是 skip —— skip 会让它变空洞）。
+
+#: 这条判据带进包外去的两份输入与一个产物。
+WINDOW_PATH_MODEL = "single-body-drop.pmx"
+WINDOW_PATH_MOTION = "single-body-drop.vmd"
+WINDOW_PATH_PROJECT = "window-path.project.json"
+WINDOW_PATH_TIMEOUT = 900
+FIXTURES_DIR = os.path.join(common.REPO_ROOT, "assets", "fixtures")
+#: 票 01 立的**测试注入**（读它的只有一处：src/gui/app_session.cpp 的 FileDialogAnswers）：
+#: 无头下真对话框没人可点，注入队列就是那条路（与真对话框走的是**同一个**命令）。
+DIALOG_ANSWERS_ENV = "MMDM_FILE_DIALOG_ANSWERS"
+
+#: 探针的三行 schema（票 01 固定下来的；谁改了字段名，这条判据先红）。
+STEP_RE = re.compile(
+    r"^\[STEP\] window op (?P<index>\d+) (?P<op>\S+) ok=(?P<ok>[01]) status=(?P<status>\S*) "
+    r"action=(?P<action>\S*) command=(?P<command>\S*) log_delta=(?P<log_delta>-?\d+) "
+    r"log_lines=(?P<log_lines>\d+) upload=(?P<upload>\S+) viewport=(?P<viewport>\S+) "
+    r"upload_vertices=(?P<upload_vertices>\d+) upload_indices=(?P<upload_indices>\d+) "
+    r"upload_frame=(?P<upload_frame>-?\d+) state=(?P<state>.*?) "
+    r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
+ACTION_LINE_RE = re.compile(
+    r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=(?P<objectName>\S+) "
+    r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
+SUMMARY_RE = re.compile(r"^\[OK\]\s+gui window probe: (?P<tail>.*)$")
+STATE_FIELD_RE = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S*)")
+
+
+def parse_state_text(text):
+    """会话状态那一行 -> {字段: 值}（引号去掉）。一处拼写：src/gui/app_session.cpp 的 describe_state()。"""
+    return {match.group("key"): match.group("value").strip("'")
+            for match in STATE_FIELD_RE.finditer(text)}
+
+
+def parse_steps(blob):
+    """探针的 [STEP] 行 -> [字段字典]（顺序就是 op 的顺序）。"""
+    records = []
+    for line in blob.splitlines():
+        match = STEP_RE.match(line.strip())
+        if not match:
+            continue
+        fields = match.groupdict()
+        fields["state_fields"] = parse_state_text(fields["state"])
+        records.append(fields)
+    return records
+
+
+def parse_actions(blob):
+    """探针的 `[OK] window action …` 行 -> [{name, menu, command, label, ticket}]。
+
+    ★ 这是 app_actions() 的**唯一出口**（那个二进制自己报的清单）★ —— README 的那一节就是拿它生成的、
+    也是拿它对账的；不许在这里再手抄一份中文（抄了就会漂，而这份文档正是"用户看到的名字"）。
+    """
+    actions = []
+    for line in blob.splitlines():
+        match = ACTION_LINE_RE.match(line.strip())
+        if match:
+            actions.append(match.groupdict())
+    return actions
+
+
+def probe_summary(blob):
+    """探针的汇总行 -> {字段: 值}（actions / ops / log_lines / viewport / uploads / ledger）。"""
+    for line in blob.splitlines():
+        match = SUMMARY_RE.match(line.strip())
+        if match:
+            return parse_state_text(match.group("tail"))
+    return None
+
+
+def fixture_facts(fixtures=None):
+    """从**资产自己的清单**取这条判据的期望值。-> ({名字: {path, sha256, end_frame}}, [失败行])
+
+    末帧 = 那份 VMD 的 key_frames 里**所有**帧号的最大值（会话的"活末帧"就是从键重算出来的那个数：
+    骨 / 形态 / IK / 相机键都算 —— 见 src/gui/timeline.cpp 的 true_max_key_frame()）。
+    """
+    fixtures = fixtures or FIXTURES_DIR
+    lines = []
+    manifest_path = os.path.join(fixtures, "manifest.json")
+    if not os.path.isfile(manifest_path):
+        return None, ["[FAIL] 期望值的来源不在：%s（资产的清单：末帧与 sha256 都从它来）" % manifest_path]
+    try:
+        manifest = common.read_json(manifest_path)
+    except (ValueError, OSError) as exc:
+        return None, ["[FAIL] %s 读不了：%s" % (manifest_path, exc)]
+    entries = {}
+    for entry in manifest.get("fixtures", []):
+        entries[os.path.basename(entry.get("path", ""))] = entry
+    facts = {}
+    for name in (WINDOW_PATH_MODEL, WINDOW_PATH_MOTION):
+        path = os.path.join(fixtures, name)
+        entry = entries.get(name)
+        if entry is None:
+            lines.append("[FAIL] 清单里没有 %s 这一条（期望值没有来源）" % name)
+            continue
+        if not os.path.isfile(path):
+            lines.append("[FAIL] 输入不在：%s？" % path)
+            continue
+        digest = common.sha256_file(path)
+        # ★ 提交字节的锚有两个来源，按清单自己的规矩取 ★：登记了 pollution 的样机，**提交的那份字节**
+        #   是当时真正喂给 MMD 的冻结字节（pollution.frozen_sha256），sha256 是现在这个写手会产出的
+        #   那一份 —— 两者对那 9 份**刻意不同**（assets/fixtures/README.md 有账）。
+        committed = (entry.get("pollution") or {}).get("frozen_sha256") or entry.get("sha256")
+        if committed != digest:
+            lines.append("[FAIL] %s 的字节与清单说的不是同一份（提交字节的锚 %s，盘上 %s）"
+                         % (path, committed, digest))
+            continue
+        frames = []
+        for value in (entry.get("key_frames") or {}).values():
+            frames += [int(frame) for frame in value]
+        facts[name] = {"path": path, "sha256": digest,
+                       "end_frame": max(frames) if frames else 0}
+    if lines:
+        return None, lines
+    return facts, lines
+
+
+def window_path_ops(inbox, project, scrub):
+    """这条判据的 op 脚本（**唯一一份**：文档、票面、判据都引它）。
+
+    走的是**菜单项**（`trigger:mmdm_action_*`）而不是绕开菜单的旁路 —— 判的就是"点得动"。
+    **顺序必须与 window_path_answers() 的消耗顺序一致**：4 个 trigger 依次吃掉队列里的 4 个路径。
+    """
+    model = os.path.join(inbox, WINDOW_PATH_MODEL)
+    motion = os.path.join(inbox, WINDOW_PATH_MOTION)
+    return [
+        "trigger:mmdm_action_import_pmx_vmd",       # ① 菜单：导入 PMX（答案队列 #1 = 模型）
+        "trigger:mmdm_action_import_pmx_vmd",       # ① 菜单：导入 VMD（队列 #2 = 动作）
+        "frame:%d" % scrub,                         # ② 擦洗（不是 0、也不是末帧）
+        "trigger:mmdm_action_save_project",         # ③ 菜单：保存工程（队列 #3 = 工程文件）
+        "frame:0",                                  #    回到第 0 帧（第 1 步的指纹应当逐字回来）
+        "trigger:mmdm_action_open_project",         # ③ 菜单：打开工程（队列 #4 = 同一个文件）
+        "frame:%d" % scrub,                         # ③ 同一帧、同一批字节，必须逐字相同
+        "trigger:mmdm_action_new_project",          # ④ 菜单：新建工程（会话真的回到空）
+    ]
+
+
+def window_path_answers(inbox, project):
+    """对话框答案队列（**与 window_path_ops 的 4 个 trigger 一一对应**）。"""
+    return [os.path.join(inbox, WINDOW_PATH_MODEL),
+            os.path.join(inbox, WINDOW_PATH_MOTION),
+            project,
+            project]
+
+
+def run_window_probe(root, ops, answers=(), cwd=None, timeout=WINDOW_PATH_TIMEOUT):
+    """跑一次**包里那个** GUI 的 --window-probe（净化环境 + cwd 在包外）。-> (rc, 原始输出)。"""
+    exe = os.path.join(os.path.abspath(root), common.GUI_PACKAGE_NAME)
+    argv = [exe, "--window-probe"]
+    for op in ops:
+        argv += ["--window-op", op]
+    extra = {DIALOG_ANSWERS_ENV: ";".join(answers)} if answers else None
+    env = common.purified_env(extra)
+    workdir = cwd or os.path.dirname(exe)
+    try:
+        proc = subprocess.run(argv, cwd=workdir, env=env, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return 1, "跑不动 %r：%s" % (argv, exc)
+    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+
+def packaged_actions(root, timeout=WINDOW_PATH_TIMEOUT):
+    """跑一次包里那个 GUI（**一个无害的 op**），把 app_actions() 那张表读回来。
+
+    -> (actions, [失败行])。**它不判别的任何事**：读的是那个二进制自己报的菜单清单（README 与判据
+    都靠它 —— 一处来源）。跑不起来 ⇒ 空表 + 点名的失败行（调用方红，不许当成"没有这一条"）。
+    """
+    work, tried = common.work_dir_outside(common.REPO_ROOT, root)
+    if work is None:
+        return [], ["[FAIL] 造不出一个「包外/仓库外」的工作目录（读菜单清单要在那里跑那个 exe）：%s"
+                    % "; ".join(tried)]
+    try:
+        rc, blob = run_window_probe(root, ["trigger:mmdm_action_help_about"], cwd=work,
+                                    timeout=timeout)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if rc != 0:
+        return [], ["[FAIL] %s --window-probe 跑不起来（rc=%d）：%s"
+                    % (common.GUI_PACKAGE_NAME, rc, blob.strip().replace("\n", " | ")[:400])]
+    actions = parse_actions(blob)
+    if not actions:
+        return [], ["[FAIL] %s 的探针报告里一条菜单动作都没有（那份清单是 app_actions() 的唯一出口）：%s"
+                    % (common.GUI_PACKAGE_NAME, blob.strip().replace("\n", " | ")[:400])]
+    return actions, []
+
+
+def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_source=None):
+    """读探针的原始输出，判那三件事（+ 新建）。-> [行]（有 [FAIL] ⇒ 红）。"""
+    lines = []
+    steps = parse_steps(blob)
+
+    def note(ok, good, bad):
+        lines.append(("[OK] " + good) if ok else ("[FAIL] " + bad))
+        return ok
+
+    if len(steps) != len(ops):
+        note(False, "", "窗口路径：探针只报了 %d 条 op，脚本里有 %d 条（跑挂了？被拒了？）—— 原始输出见上"
+             % (len(steps), len(ops)))
+        return lines
+
+    def fields(index):
+        step = steps[index]
+        return step, {key: value for key, value in step["state_fields"].items()}
+
+    def integer(text):
+        try:
+            return int(text)
+        except (TypeError, ValueError):
+            return None
+
+    # ---- ① 导入：菜单里那两项真的做事（不是死项）----
+    step, state = fields(0)
+    note(step["ok"] == "1" and step["action"] == "mmdm_action_import_pmx_vmd"
+         and step["command"] == "open_model" and step["log_delta"] == "1",
+         "① 导入 PMX（trigger:%s）：ok=1 command=open_model log_delta=1" % step["op"],
+         "① 导入 PMX：trigger:%s 的结论是 ok=%s action=%s command=%s log_delta=%s —— "
+         "「点下去什么都不发生」正是这一条要判死的那件事（命令日志一行都不长 ⇒ 这一项没接到会话上）"
+         % (step["op"], step["ok"], step["action"] or "-", step["command"] or "-", step["log_delta"]))
+    note(state.get("has_session") == "1" and state.get("has_model") == "1"
+         and state.get("has_motion") == "0" and (integer(state.get("bones")) or 0) > 0,
+         "① 会话里有了模型：has_session=1 has_model=1 has_motion=0 bones=%s model=%s"
+         % (state.get("bones"), state.get("model")),
+         "① 导入 PMX 之后会话状态不对：has_session=%s has_model=%s has_motion=%s bones=%s"
+         % (state.get("has_session"), state.get("has_model"), state.get("has_motion"),
+            state.get("bones")))
+
+    step, state = fields(1)
+    note(step["ok"] == "1" and step["action"] == "mmdm_action_import_pmx_vmd"
+         and step["command"] == "open_motion" and step["log_delta"] == "1",
+         "① 导入 VMD（trigger:%s）：ok=1 command=open_motion log_delta=1" % step["op"],
+         "① 导入 VMD：trigger:%s 的结论是 ok=%s command=%s log_delta=%s"
+         % (step["op"], step["ok"], step["command"] or "-", step["log_delta"]))
+    note(state.get("has_model") == "1" and state.get("has_motion") == "1",
+         "① 会话里有了模型与动作：has_model=1 has_motion=1",
+         "① 导入 VMD 之后会话状态不对：has_model=%s has_motion=%s"
+         % (state.get("has_model"), state.get("has_motion")))
+    note(integer(state.get("end")) == expect_end,
+         "① 活末帧 == 动作末帧：end=%s（清单说这份动作的末帧是 %d）" % (state.get("end"), expect_end),
+         "① 活末帧 != 动作末帧：end=%s，期望 %d（会话的活末帧是从键重算出来的那个数；"
+         "装载记录 load_end=%s 只作诊断）" % (state.get("end"), expect_end, state.get("load_end")))
+    note(step["upload"] != "-",
+         "① 导入之后有东西可画：要上传的那批字节 upload=%s（%s 顶点 / %s 索引）"
+         % (step["upload"], step["upload_vertices"], step["upload_indices"]),
+         "① 导入之后**没有**要上传的字节（upload=-）：视口是空的")
+    frame_zero_upload = step["upload"]
+
+    # ---- ② 擦洗 ⇒ 要上传的那批字节的 sha256 变 ----
+    step, state = fields(2)
+    note(step["ok"] == "1" and step["command"] == "set_frame"
+         and integer(state.get("frame")) == scrub,
+         "② 擦洗到第 %d 帧：ok=1 frame=%s" % (scrub, state.get("frame")),
+         "② 擦洗到第 %d 帧没成：ok=%s frame=%s" % (scrub, step["ok"], state.get("frame")))
+    note(step["upload"] not in ("-", frame_zero_upload),
+         "② 擦洗之后要上传的那批字节变了：%s -> %s（画面跟着帧动）"
+         % (frame_zero_upload, step["upload"]),
+         "② 擦洗之后要上传的那批字节**没变**（还是 %s）：帧变了、画面没跟着动" % step["upload"])
+    scrub_upload = step["upload"]
+
+    # ---- ③ 工程文件 存 → 读 ----
+    step, _state = fields(3)
+    note(step["ok"] == "1" and step["action"] == "mmdm_action_save_project"
+         and step["command"] == "save_project",
+         "③ 保存工程（trigger:%s）：ok=1 command=save_project" % step["op"],
+         "③ 保存工程：ok=%s action=%s command=%s message=%s"
+         % (step["ok"], step["action"] or "-", step["command"] or "-", step["message"]))
+
+    step, state = fields(4)
+    note(step["ok"] == "1" and integer(state.get("frame")) == 0 and step["upload"] == frame_zero_upload,
+         "③ 回到第 0 帧：upload 与刚才第 0 帧那一份**逐字相同**（%s）——指纹是帧的函数，不是随手变的"
+         % step["upload"],
+         "③ 回到第 0 帧之后 upload=%s，与刚才第 0 帧那一份 %s 不同（指纹不是帧的函数？）"
+         % (step["upload"], frame_zero_upload))
+
+    step, state = fields(5)
+    note(step["ok"] == "1" and step["action"] == "mmdm_action_open_project"
+         and step["command"] == "open_project" and state.get("from_project") == "1",
+         "③ 打开工程（trigger:%s）：ok=1 command=open_project from_project=1 project=%s"
+         % (step["op"], state.get("project")),
+         "③ 打开工程：ok=%s action=%s command=%s from_project=%s message=%s"
+         % (step["ok"], step["action"] or "-", step["command"] or "-",
+            state.get("from_project"), step["message"]))
+    note(state.get("has_model") == "1" and state.get("has_motion") == "1"
+         and integer(state.get("end")) == expect_end,
+         "③ 工程文件把会话装了回来：has_model=1 has_motion=1 end=%s（与存盘前同一个活末帧）"
+         % state.get("end"),
+         "③ 工程文件装回来的会话不对：has_model=%s has_motion=%s end=%s（期望 %d）"
+         % (state.get("has_model"), state.get("has_motion"), state.get("end"), expect_end))
+
+    step, state = fields(6)
+    note(step["ok"] == "1" and integer(state.get("frame")) == scrub,
+         "③ 存 → 读之后再擦到第 %d 帧：ok=1 frame=%s" % (scrub, state.get("frame")),
+         "③ 存 → 读之后擦到第 %d 帧没成：ok=%s frame=%s" % (scrub, step["ok"], state.get("frame")))
+    note(step["upload"] == scrub_upload and step["upload"] != "-",
+         "③ 存 → 读之后**同一帧的上传字节逐字相同**：%s == %s" % (scrub_upload, step["upload"]),
+         "③ 存 → 读之后同一帧的上传字节不同：存盘前 %s，读回来 %s（工程往返丢了编辑数据？）"
+         % (scrub_upload, step["upload"]))
+
+    # ---- ④ 新建工程 ⇒ 会话真的回到空 ----
+    step, state = fields(7)
+    note(step["ok"] == "1" and step["command"] == "new_project"
+         and state.get("has_session") == "0" and state.get("has_model") == "0"
+         and state.get("has_motion") == "0",
+         "④ 新建工程（trigger:%s）：ok=1 会话回到空（has_session=0 has_model=0 has_motion=0）"
+         % step["op"],
+         "④ 新建工程：ok=%s command=%s has_session=%s has_model=%s has_motion=%s message=%s"
+         % (step["ok"], step["command"] or "-", state.get("has_session"), state.get("has_model"),
+            state.get("has_motion"), step["message"]))
+
+    # ---- ⑤ 每条 op 恰好一行命令日志（票 01 的那条接线上判据，在这里**也**成立）----
+    summary = probe_summary(blob)
+    note(summary is not None and summary.get("log_lines") == str(len(ops)),
+         "⑤ 每条 op 恰好一行命令日志：log_lines=%s（%d 条 op）"
+         % (summary.get("log_lines") if summary else "-", len(ops)),
+         "⑤ 命令日志的行数不对：汇总行 %r（期望每条 op 恰好一行 ⇒ %d 行）"
+         % (summary, len(ops)))
+
+    # ---- ⑥ "没有从仓库里读"的字据：产品那一步只看得见工作目录里的路径 ----
+    if fixtures_source:
+        note(os.path.normcase(fixtures_source) not in os.path.normcase(blob.replace("/", os.sep)),
+             "⑥ 这次跑读的是**包外**工作目录里的那几份输入（仓库里的 %s 一次都没出现在输出里）"
+             % fixtures_source,
+             "⑥ 输出里出现了仓库里的输入目录 %s ⇒ 产品那一步从仓库里读了东西" % fixtures_source)
+    return lines
+
+
+def check_window_path(root, work_root=None, fixtures=None, timeout=WINDOW_PATH_TIMEOUT):
+    """★ 票 06 ★ 净化环境里真的走一遍**窗口路径**（导入 → 擦洗 → 存/读工程 → 新建）。
+
+    判的是三件事（票面第 1/2/3 条）+ 新建工程，全部由 judge_window_path() 说出来（先红后绿的那条
+    判据与正控共用的就是它）。输入从**包外**带进去（从资产清单核对 sha256 之后拷进工作目录），
+    cwd 在**包外**（判据自己造），跑不起来就**红**。
+
+    -> (rc, [行], 探针原始输出)
+    """
+    root = os.path.abspath(root)
+    lines = []
+    exe = os.path.join(root, common.GUI_PACKAGE_NAME)
+    if not os.path.isfile(exe):
+        return 2, ["[FAIL] 窗口路径：包里没有 %s（用户双击的就是它）" % common.GUI_PACKAGE_NAME], ""
+
+    facts, more = fixture_facts(fixtures)
+    lines += more
+    if facts is None:
+        return 2, lines, ""
+
+    made_work = work_root is None
+    if made_work:
+        work_root, tried = common.work_dir_outside(common.REPO_ROOT, root)
+        if work_root is None:
+            return 2, lines + ["[FAIL] 窗口路径：造不出一个「包外/仓库外」的工作目录 —— 这条判据的"
+                               "前提就是 cwd 不在仓库里、输入不在包里。试过的候选：%s" % "; ".join(tried)], ""
+    work_root = os.path.abspath(work_root)
+    inside = [tree for tree in (common.REPO_ROOT, root) if common.is_inside(work_root, tree)]
+    if inside:
+        return 2, lines + ["[FAIL] 窗口路径：工作目录 %s 在 %s 里面 —— 输入就从包里/仓库里读了"
+                           % (work_root, inside[0])], ""
+
+    inbox = os.path.join(work_root, "in")
+    outbox = os.path.join(work_root, "out")
+    project = os.path.join(outbox, WINDOW_PATH_PROJECT)
+    try:
+        for directory in (inbox, outbox):
+            os.makedirs(directory, exist_ok=True)
+        for name, fact in facts.items():
+            shutil.copyfile(fact["path"], os.path.join(inbox, name))
+        expect_end = facts[WINDOW_PATH_MOTION]["end_frame"]
+        scrub = max(1, expect_end // 2)
+        if scrub >= expect_end:
+            scrub = max(1, expect_end - 1)
+        ops = window_path_ops(inbox, project, scrub)
+        answers = window_path_answers(inbox, project)
+        lines.append("[INFO] 窗口路径：工作目录 %s（包外、仓库外）；输入从 %s 拷进来（模型 + 动作），"
+                     "产物落 %s" % (work_root, fixtures or FIXTURES_DIR, outbox))
+        lines.append("[INFO] 窗口路径的 op 脚本（唯一一份：check_portable.window_path_ops）：%s"
+                     % " | ".join(ops))
+        rc, blob = run_window_probe(root, ops, answers=answers, cwd=work_root, timeout=timeout)
+        lines += judge_window_path(blob, ops, expect_end, scrub, project,
+                                   fixtures_source=fixtures or FIXTURES_DIR)
+        if rc != 0:
+            failures = [line for line in blob.splitlines() if line.strip().startswith("[FAIL]")]
+            if not failures:
+                failures = [blob.strip().replace("\n", " | ")[-300:]]
+            lines.append("[FAIL] 窗口路径：探针 rc=%d（它自己点名的那几条见下）" % rc)
+            lines += ["[FAIL]   探针：%s" % item for item in failures[:6]]
+        if not os.path.isfile(project):
+            lines.append("[FAIL] 窗口路径：工程文件没落到盘上（%s）——「保存工程」这一项没真的做事"
+                         % project)
+        else:
+            lines.append("[OK] 窗口路径：工程文件落到了包外（%s，%d 字节）"
+                         % (project, os.path.getsize(project)))
+    finally:
+        if made_work:
+            shutil.rmtree(work_root, ignore_errors=True)
+
+    rc = 2 if any(line.startswith("[FAIL]") for line in lines) else 0
+    if rc == 0:
+        lines.append("[OK] 窗口路径走通了（净化环境、cwd 在包外、输入从包外带进去）："
+                     "导入 → 擦洗 → 存/读工程 → 新建，会话状态与上传指纹都对上了")
+    return rc, lines, blob
+
+
+def check_readme_walkthrough(root, actions=None, timeout=WINDOW_PATH_TIMEOUT):
+    """★ 票 06 ★ 包内 README 的"怎么用"那一节 vs 菜单（**同一份来源**）。
+
+    那一节是打包时从**包内那个二进制自己**的 app_actions() 报告生成的（见 tools/pack_portable.py 的
+    readme_text），这里再把它与**同一个**报告**双向**对账：少一条、多一条、顺序不对、哪一条没人话，
+    都红并点名是哪一项（手抄两份的话，第一条和第二条永远对不上而没人发现）。
+
+    actions=None ⇒ 自己跑一次探针把那张表拿回来（**反证**与独立调用走这条路）。
+    -> (rc, [行])
+    """
+    lines = []
+    readme = os.path.join(os.path.abspath(root), common.README_NAME)
+    if not os.path.isfile(readme):
+        return 2, ["[FAIL] 包里没有 %s —— 它是**面向用户**的那一份（双击之后怎么装上模型与动作）"
+                   % common.README_NAME]
+    try:
+        with io.open(readme, encoding="utf-8", errors="replace") as handle:
+            text = handle.read()
+    except OSError as exc:
+        return 2, ["[FAIL] %s 读不了：%s" % (readme, exc)]
+    if actions is None:
+        actions, more = packaged_actions(root, timeout=timeout)
+        lines += more
+        if not actions:
+            return 2, lines
+    bullets = common.readme_walkthrough(text)
+    if bullets is None:
+        return 2, lines + ["[FAIL] %s 里没有那一节（标题：%s）—— 「双击之后怎么把一个模型和一段"
+                           "动作装上」就在它里面，缺了它用户只能猜" % (common.README_NAME,
+                                                                   common.README_WALKTHROUGH_HEADING)]
+    got = [label for label, _note in bullets]
+    want = [action["label"] for action in actions]
+    for label in want:
+        if label not in got:
+            lines.append("[FAIL] README 的那一节里没有这一项：%s（菜单里有它 —— 用户点得到、文档没说）"
+                         % label)
+    for label in got:
+        if label not in want:
+            lines.append("[FAIL] README 的那一节里写了这一项：%s，可是菜单里**没有**它（文档说了、"
+                         "用户点不到）" % label)
+    for index, (left, right) in enumerate(zip(want, got)):
+        if left != right:
+            lines.append("[FAIL] README 的那一节与菜单的顺序不一致：第 %d 条 README 是 %r，"
+                         "菜单里是 %r" % (index + 1, right, left))
+            break
+    for label, note in bullets:
+        if not note:
+            lines.append("[FAIL] README 的那一节里 %r 这一条没有一句说明（只有名字，没有怎么用）"
+                         % label)
+    if lines:
+        return 2, lines
+    lines.append("[OK] README 的那一节与菜单**逐字一致**：%d 项（顺序也一致；两边都来自那个二进制"
+                 "自己报的 app_actions()）" % len(want))
+    return 0, lines
+
+
 def check_tree(root, dumpbin=True, needles=None):
     """全部判据。-> (rc, [行], manifest 或 None)。**每一行都以 [OK]/[FAIL] 开头**。"""
     root = os.path.abspath(root)
@@ -290,7 +766,34 @@ def check_tree(root, dumpbin=True, needles=None):
         lines += more
         if rc != 0:
             return rc, lines, manifest
+    # ★ 票 06：最后两条 —— "点得动"与"文档说的是菜单里的那些项" ★
+    #   为什么放在最后：前面几条是"包里有没有正确的文件"，这两条是"这些文件合起来是不是一个能用的窗口"
+    #   （要真的跑它）。判据自己会造一个**包外**的工作目录、把输入从包外带进去（见 check_window_path）。
+    rc, more, blob = check_window_path(root)
+    lines += more
+    if rc != 0:
+        return rc, lines, manifest
+    rc, more = check_readme_walkthrough(root, actions=parse_actions(blob))
+    lines += more
+    if rc != 0:
+        return rc, lines, manifest
     return 0, lines, manifest
+
+
+# ============================ 自证要用的那个小动作（票 06） ============================
+
+
+def strip_walkthrough_bullet(tree, label):
+    """把包内 README 那一节里以 <label> 开头的那一条**整行**删掉（票 06 的反证⑩用它）。"""
+    path = os.path.join(tree, common.README_NAME)
+    with io.open(path, encoding="utf-8", errors="replace") as handle:
+        lines = handle.read().splitlines()
+    kept = [line for line in lines
+            if not line.startswith(common.README_WALKTHROUGH_PREFIX + label)]
+    if len(kept) == len(lines):
+        raise AssertionError("README 里没有 %r 这一条（反证没删到东西）" % label)
+    with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("\n".join(kept) + "\n")
 
 
 # ============================ 自证（在副本上做每条反证） ============================
@@ -323,7 +826,7 @@ def self_test(root, needles=None):
         def probe(name, mutate, expect_needle, tag):
             tree = fresh(name)
             mutate(tree)
-            rc, lines = check_tree(tree, dumpbin=False, needles=needles)
+            rc, lines, _manifest = check_tree(tree, dumpbin=False, needles=needles)
             blob = "\n".join(lines)
             note(rc == 2 and expect_needle in blob,
                  "%s ⇒ 红且点名 %r（rc=%d）" % (tag, expect_needle, rc),
@@ -340,8 +843,22 @@ def self_test(root, needles=None):
         needle = (needles or local_needles())[0]
 
         def inject(tree):
-            with open(os.path.join(tree, common.CLI_PACKAGE_NAME), "ab") as handle:
+            """把一个**真的**构建机绝对路径写进 mmdm.exe，并同步清单里它的大小与 sha256。
+
+            为什么必须同步（实测踩过）：不同步的话判据先卡在"mmdm.exe 的大小对不上"—— 那是**另一条**
+            判据，"包里有没有构建机绝对路径"这条根本没被走到，于是这条反证红得不是地方
+            （test_06 的 proof 2 是同一件事，那里的注释也写着）。
+            """
+            target = os.path.join(tree, common.CLI_PACKAGE_NAME)
+            with open(target, "ab") as handle:
                 handle.write(("\n" + needle + "\n").encode("utf-8"))
+            manifest_file = os.path.join(tree, common.MANIFEST_NAME)
+            manifest = common.read_json(manifest_file)
+            for entry in manifest["files"]:
+                if entry["path"] == common.CLI_PACKAGE_NAME:
+                    entry["size"] = os.path.getsize(target)
+                    entry["sha256"] = common.sha256_file(target)
+            common.write_json(manifest_file, manifest)
         probe("machine-path", inject, "构建机的绝对路径", "反证②：把一个构建机绝对路径写进 mmdm.exe")
         # 反证③：把包里的 python314.dll 改名（依赖的到底是不是包内那一份）
         def rename_dll(tree):
@@ -375,13 +892,39 @@ def self_test(root, needles=None):
         probe("version-swap", lambda tree: os.remove(
             os.path.join(tree, common.PYTHON_DIR, python_embed.zip_name())),
             python_embed.zip_name(), "反证⑦：删掉运行时的标准库 python314.zip")
+        # ★ 票 06 ★ 反证⑨：窗口路径判据在"那个 exe 跑不起来"时必须红（踩掉无头平台插件）
+        tree = fresh("window-path-no-plugin")
+        os.remove(os.path.join(tree, "platforms", "qoffscreen.dll"))
+        rc, more, _blob = check_window_path(tree)
+        blob = "\n".join(more)
+        note(rc == 2 and "offscreen" in blob,
+             "反证⑨：踩掉 platforms/qoffscreen.dll ⇒ 窗口路径判据红且点名 offscreen（rc=%d）" % rc,
+             " | ".join(line for line in more if line.startswith("[FAIL]"))[:240])
+        # ★ 票 06 ★ 反证⑩：README 的那一节少一条 ⇒ 红并点名那一项。
+        #   那一节的来源是**这个二进制自己**报的菜单清单，所以这里删的正是判据要读的那一行。
+        tree = fresh("readme-walkthrough")
+        actions, more = packaged_actions(tree)
+        if not actions:
+            note(False, "反证⑩：读不到 %s 报的菜单清单" % common.GUI_PACKAGE_NAME,
+                 " | ".join(more)[:240])
+        else:
+            strip_walkthrough_bullet(tree, actions[-1]["label"])
+            rc, more = check_readme_walkthrough(tree, actions=actions)
+            blob = "\n".join(more)
+            note(rc == 2 and actions[-1]["label"] in blob,
+                 "反证⑩：从 README 的那一节里删掉 %r 这一条 ⇒ 红且点名它（rc=%d）"
+                 % (actions[-1]["label"], rc),
+                 " | ".join(line for line in more if line.startswith("[FAIL]"))[:240])
+            rc, more = check_readme_walkthrough(root, actions=actions)
+            note(rc == 0, "反证⑩的正控：没动过的那一节与菜单逐字一致（rc=%d）" % rc,
+                 " | ".join(more)[:240])
         # 反证⑧：改一个**不影响判据**的东西 ⇒ 必须仍然绿（否则判据在乱红）
         def harmless(tree):
             with io.open(os.path.join(tree, "README.txt"), "a", encoding="utf-8", newline="\n") as h:
                 h.write("\n（无关注释：这一行不参与任何判据）\n")
         tree = fresh("harmless")
         harmless(tree)
-        rc, lines = check_tree(tree, dumpbin=False, needles=needles)
+        rc, lines, _manifest = check_tree(tree, dumpbin=False, needles=needles)
         blob = "\n".join(lines)
         note(rc == 2 and "README.txt" in blob,
              "反证⑧：改一个**内容**（README）而不动清单 ⇒ 清单的 sha256 必须抓住它（rc=%d）" % rc,
@@ -391,7 +934,7 @@ def self_test(root, needles=None):
     if failures:
         print("[FAIL] 自证有 %d 条不成立：%s" % (len(failures), "; ".join(failures)))
         return 1
-    print("[OK] 自证：正控与 7 条反证全部成立（外加一条「改动必须被抓住」的对照）")
+    print("[OK] 自证：正控与 10 条反证全部成立（外加两条对照：README 被改必须被抓住 / 删掉的那一条复原之后转绿）")
     return 0
 
 

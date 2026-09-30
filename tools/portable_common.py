@@ -370,3 +370,185 @@ def dumpbin_dependents(dumpbin, path, timeout=180):
     blob = (proc.stdout or "") + (proc.stderr or "")
     modules = [match.group(1) for match in DEPENDENTS_RE.finditer(blob)]
     return modules, blob
+
+
+# ============================ 净化环境（票 09；票 06 起判据也用它） ============================
+#
+# 唯一实现在这里（票 06 之前它在 tests/portable_support.py 里）：验收（tests）与判据
+# （tools/check_portable.py 的窗口路径）都要在**同一个**净化环境里跑产品 —— 两处各写一份
+# KEEP_ENV 迟早漂，而"净化环境到底是什么"正是这条验收的**前提**：前提漂了，结论就没人信了。
+
+#: 净化环境要保留的变量（Windows 自己需要的那几个）。**MMDM_* 一个都不留。**
+KEEP_ENV = ("SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "NUMBER_OF_PROCESSORS",
+            "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "USERPROFILE", "LOCALAPPDATA",
+            "APPDATA", "HOMEDRIVE", "HOMEPATH", "USERNAME", "TEMP", "TMP")
+
+
+def purified_env(extra=None):
+    """★ 票 09 的净化环境 ★ 剥掉 PATH 上的 Qt / Python、清空所有 `MMDM_*`。
+
+    extra 是**调用方自己**要加的东西（例如 $MMDM_FILE_DIALOG_ANSWERS 这条测试注入）——
+    净化掉的是"机器上碰巧装了什么"，不是"这个测试要注入的东西"。
+    """
+    env = {name: os.environ[name] for name in KEEP_ENV if name in os.environ}
+    # PATH 只留 Windows 自己那两个目录：Qt（.dsh/qt/**/bin）与 CPython 都不在上面。
+    env["PATH"] = r"C:\Windows\system32;C:\Windows"
+    for name in [name for name in env if name.startswith("MMDM_")]:
+        del env[name]
+    env["TEMP"] = env.get("TEMP") or os.environ.get("TEMP") or r"C:\Windows\Temp"
+    env["TMP"] = env["TEMP"]
+    env.update(extra or {})
+    return env
+
+
+def is_inside(path, tree):
+    """path 是不是在 tree 里面（或就是它）。两边都 normcase/normpath 比 —— Windows 大小写不敏感。"""
+    if not path or not tree:
+        return False
+    path = os.path.normcase(os.path.abspath(path))
+    tree = os.path.normcase(os.path.abspath(tree))
+    if path == tree:
+        return True
+    return path.startswith(tree.rstrip("\\") + os.sep)
+
+
+def work_dir_outside(*excluded):
+    """要一个**不在 excluded 里任何一棵树下面**的临时目录（"仓库外 / 包外"那条纪律的机器版本）。
+
+    顺序：$TEMP > $TMP > tempfile.gettempdir()；每个候选都真的**建一次目录再删掉**（探测"能不能在
+    这里做事"，不信属性）。全部候选都落在 excluded 里 ⇒ 返回 (None, 试过的候选) —— 调用方**红**，
+    不许把"只能在仓库/包里干活"当成绿。
+    """
+    import tempfile
+    tried = []
+    candidates = []
+    for name in ("TEMP", "TMP"):
+        value = os.environ.get(name)
+        if value:
+            candidates.append(("%s=%s" % (name, value), value))
+    candidates.append(("tempfile.gettempdir()", tempfile.gettempdir()))
+    outside = [os.path.abspath(item) for item in excluded if item]
+    for label, base in candidates:
+        base = os.path.abspath(base)
+        inside = [tree for tree in outside if is_inside(base, tree)]
+        tried.append("%s -> %s%s" % (label, base, "（在 %s 里）" % inside[0] if inside else ""))
+        if inside or not os.path.isdir(base):
+            continue
+        try:
+            probe = tempfile.mkdtemp(prefix="mmdm-work-probe-", dir=base)
+            os.rmdir(probe)
+        except OSError as exc:
+            tried.append("    在那里建过一次目录再删掉：失败（%s）" % exc)
+            continue
+        return tempfile.mkdtemp(prefix="mmdm-portable-work-", dir=base), tried
+    return None, tried
+
+
+# ============================ 包内 README 的"怎么用"那一节（票 06） ============================
+#
+# ★ 为什么这一段是**生成**的，而且生成源是包里那个二进制自己 ★
+#   用户拿到包的第一件事是点菜单。文档里写的名字与菜单里印的名字**是两份**的话迟早漂 ——
+#   "菜单是死项"这件事上一轮正是从包验收底下走过去的那一个（见 .scratch/gui-wiring/spec.md）。
+#   于是：显示文本从**包内那个 exe** 的 `--window-probe` 报告里读（`[OK] window action … label=…`
+#   是 app_actions() 的唯一出口），这里只写**每个动作的一句人话**，键是**稳定名**（mmdm_action_*），
+#   不是中文。判据（tools/check_portable.py 的 check_readme_walkthrough）再把这一节与同一份报告
+#   **双向**对账：少一条、多一条、顺序不对、哪一条没人话，都红。
+
+#: 那一节的标题（生成与判据取的是**同一个**常量）。
+README_WALKTHROUGH_HEADING = "怎么把一个模型和一段动作装上（照着做）"
+#: 每一行的形状："  - <显示文本> —— <人话>"。
+README_WALKTHROUGH_PREFIX = "  - "
+README_WALKTHROUGH_SEPARATOR = " —— "
+
+#: 动作稳定名 -> 那一句人话（**键是稳定名**：中文显示文本会变，稳定名不会）。
+#: 双向判：清单里多一项而没有这里的一句 ⇒ 打包**红**（逼着人补文档）；这里有一句而清单里没有 ⇒ 也红。
+WALKTHROUGH_NOTES = {
+    "mmdm_action_new_project":
+        "清空会话，回到空窗口（模型 / 动作 / 撤销栈 / 选择都清掉）",
+    "mmdm_action_import_pmx_vmd":
+        "选一个 .pmx 装上模型（视口里画出来、大纲里列出骨头）；再点一次、选一个 .vmd，"
+        "动作就装进这个会话（底部时间轴上有帧可擦了）",
+    "mmdm_action_open_project":
+        "打开之前保存的工程文件：模型引用与内嵌的动作一起回来，游标落在存盘时那一帧",
+    "mmdm_action_save_project":
+        "把当前会话写成工程文件（模型按相对路径引用、动作内嵌在文件里）—— 下次接着做",
+    "mmdm_action_export_baked_vmd":
+        "把这个会话的动作烘焙成 VMD 写出来（与命令行 mmdm.exe bake 的产物逐字节相同）",
+    "mmdm_action_quit":
+        "关掉窗口",
+    "mmdm_action_undo":
+        "退掉上一次编辑（一次手势 = 一步；擦洗不进撤销栈）",
+    "mmdm_action_redo":
+        "把撤销掉的那一步再做回来",
+    "mmdm_action_keypose":
+        "先在左边大纲里点一根骨，再把这一帧看见的姿态写成键",
+    "mmdm_action_view_viewport":
+        "显示 / 隐藏视口",
+    "mmdm_action_view_timeline":
+        "显示 / 隐藏时间轴（拖它的滑块就是擦洗）",
+    "mmdm_action_view_panels":
+        "显示 / 隐藏左边的面板（大纲 + 属性）",
+    "mmdm_action_help_usage":
+        "用法说明",
+    "mmdm_action_help_about":
+        "版本与平台",
+}
+
+
+def walkthrough_notes_problems(action_names):
+    """这份人话表与动作清单**双向**对账。-> [点名的行]（空 = 一致）"""
+    known = set(action_names)
+    lines = []
+    for name in sorted(name for name in known if name not in WALKTHROUGH_NOTES):
+        lines.append("[FAIL] README 的那一节里没有 %s 的一句人话（菜单里刚多了一项 ⇒ "
+                     "tools/portable_common.py 的 WALKTHROUGH_NOTES 要跟上）" % name)
+    for name in sorted(name for name in WALKTHROUGH_NOTES if name not in known):
+        lines.append("[FAIL] WALKTHROUGH_NOTES 里有 %s，可是动作清单里没有它（这一项被删了？）"
+                     % name)
+    return lines
+
+
+def walkthrough_bullet(label, note):
+    return README_WALKTHROUGH_PREFIX + label + README_WALKTHROUGH_SEPARATOR + note
+
+
+def walkthrough_lines(actions):
+    """actions: [(稳定名, 显示文本)] -> 那一节里的每一条（标题与引导语见 walkthrough_section）。"""
+    return [walkthrough_bullet(label, WALKTHROUGH_NOTES[name]) for name, label in actions]
+
+
+def walkthrough_section(actions):
+    """那一节的全文（标题 + 引导语 + 每一条）。actions 的顺序就是菜单里的顺序。"""
+    body = "\n".join(walkthrough_lines(actions))
+    return ("%s\n"
+            "  下面每一行的名字就是菜单里的那一项（逐字相同）：这一节是打包时从包里这个程序"
+            "**自己**的菜单清单里生成的，不是人手抄的。\n"
+            "  顺序就是菜单里的顺序：先装上模型，再装上动作，然后擦洗 / 打键 / 存盘。\n"
+            "\n"
+            "%s\n" % (README_WALKTHROUGH_HEADING, body))
+
+
+def readme_walkthrough(text):
+    """把 README 里那一节解析成 [(显示文本, 人话)]；没有那一节 ⇒ None。
+
+    形状的唯一一份定义在这里：生成（walkthrough_lines）与判据（check_portable 的
+    check_readme_walkthrough）都走它 —— 两处各写一份的话，"文档漏了一条"永远判不出来。
+    """
+    lines = text.splitlines()
+    start = None
+    for index, line in enumerate(lines):
+        if line.strip() == README_WALKTHROUGH_HEADING:
+            start = index
+            break
+    if start is None:
+        return None
+    bullets = []
+    for line in lines[start + 1:]:
+        if line.startswith(README_WALKTHROUGH_PREFIX):
+            item = line[len(README_WALKTHROUGH_PREFIX):]
+            label, separator, note = item.partition(README_WALKTHROUGH_SEPARATOR)
+            bullets.append((label.strip(), note.strip()) if separator else (item.strip(), ""))
+            continue
+        if line.strip() and not line.startswith("  "):
+            break          # 到下一节了
+    return bullets

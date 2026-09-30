@@ -517,7 +517,9 @@ build\mmdm_gui.exe --window-probe \
 ## 测试文件与用例数
 `tests/test_13_gui_shell.py` 9 · `tests/test_14_viewport.py` 25 · `tests/test_15_timeline.py` 32 · `tests/test_16_selection.py` 23 · `tests/test_17_undo.py` 20 · `tests/test_18_keyframing_loop.py` 22 · `tests/test_19_fold_integration.py` 8 · `tests/test_20_project_file.py` 18 · `tests/test_28_gui_screenshot.py` 18 · `tests/test_33_write_back.py` 22 · `tests/test_34_session_camera.py` 22 · `tests/test_36_session_honesty.py` 8 · `tests/test_40_ik_grab_gui.py` 12 · `tests/test_42_ik_chain_matches_real_mmd.py` 13 · `tests/test_59_window_wiring.py` 31（票 01）· `tests/test_60_file_actions.py` 27（票 02）· `tests/test_61_outliner_and_properties.py` 35（票 03） · `tests/test_62_viewport_timeline_binding.py` 24（票 04） · `tests/test_63_export_baked_vmd.py` 29（票 05） · `tests/test_64_window_input_parity.py` 24（票 07）
 
-全量（带 Qt）：`MMDM_QT_ROOT=<Qt 根> cmd //c "tools\test.bat"` ⇒ `Ran 1018 tests in 380.558s / OK`、`[SKIP-CENSUS] 跳过 0 条`、`[OK] 1018 个用例全部通过`；工程文件那一轮 `Ran 1138 tests in 454.412s / OK`。
+全量（带 Qt）：`MMDM_QT_ROOT=<Qt 根> cmd //c "tools\test.bat"` ⇒ `Ran 1474 tests in 986.633s / OK`、`[SKIP-CENSUS] 跳过 0 条`、`[OK] 1474 个用例全部通过`。
+
+（这一行以前写的是 `1018` / `1138`：那是**票 15 前后**与**工程文件那一轮**的实测值，之后每一票都在加用例而没人回来改它 —— `1018` → `1138`（票 20）→ 票 07 时实测 `1469`（它把这条陈旧的债登记在票 07 的 §7）→ 票 06 加了 5 条用例 ⇒ 本行按 **票 06 的实测**写成 `1474`。这是**文档的债**，不是产品缺陷；`tests/run_all.py` 的计数行一直是实测的。）
 
 ## 视口与时间轴真的绑在会话上（票 04：真控件像素 + 真上传账本）
 
@@ -725,3 +727,33 @@ build\mmdm_gui.exe --window-probe ^
 * 帧 15..29（15 帧 × 6 骨），实测最差 vs 界：目标到达 `|左足首 − 左足ＩＫ|` 真 MMD **1.223e-04**（f22）<= 2.0e-04、我们 **1.708e-04**（f24）<= 2.0e-04、两边之差 **9.2253e-05**（f23）<= 1.5e-04；膝内角（左足–左ひざ–左足首）两边之差 **0.028488°**（f27）<= 0.05°；锚骨 `全ての親` / `左足` 的世界位置 **0.000000000**（逐位相同）<= 1e-06；链节世界位置（4 骨里最差）**4.127201e-03**（f15 `左ひざ`）<= 6e-03。
 * 真值在入库的 `assets/oracle/single-leg-ik/**`（git 跟踪）：缺了 ⇒ **红**（失败，不是 skip）；本机工作副本 `.dsh/ground/oracle/single-leg-ik/**` 与入库副本逐字节相同（`oracle.jsonl` sha256 `885dedc5…`、`provenance.json` `532adcb3…`）。窗口外（帧 0..14 与 30）实测差 **0.876862**（界 6e-03），只证这条判据有牙，**不许**当 IK 结论读；`mmdm camera_dump` 在本份动作上是 **3 键**（帧 0/15/30）。
 * 窄跑（还原后）：`Ran 13 tests / OK`、`[SKIP-CENSUS] 跳过 0 条`。反证：`solve_link` 的单轴限位投影早退 ⇒ 链节位置 **0.0825863892** > 0.006；`kAngleEpsilon` 1e-6 → 1e-2 ⇒ 膝内角 **0.770480°** > 0.05°、到达 **3.71195854e-03** > 2e-04、两边差 **3.64371631e-03** > 1.5e-04。
+
+## 窗口的用法一页（票 01–05 + 07：菜单项 → 命令 → 判据在哪）
+
+**默认窗口就是编辑器**：双击 `MikuMikuDream.exe`（无参数）起来的那个窗口**自己持有一个会话**
+（模型 + 动作 + 图 + 撤销栈 + 选择 + 帧），菜单里的每一项都是一层**薄接线** —— 接到 `AppSession` 的
+一条**命令**上（ADR-0007：GUI 里不许有"只有点了菜单才会跑"的逻辑；决定与理由见 ADR-0017）。
+控件与探针读的是**同一份**结论（`AppOutcome`），所以"探针报的"就是"状态栏 / 面板显示的那一份"。
+
+| 菜单项（显示文本 · 稳定名） | 命令 | 人点的时候 | 无头怎么驱动 | 判据 |
+|---|---|---|---|---|
+| 新建工程 · `mmdm_action_new_project` | `new_project` | 直接做 | `--window-op trigger:mmdm_action_new_project` | `test_59`（每项恰好一行）/ `test_64`（控件复位）/ `test_06`（窗口路径第 8 条 op） |
+| 导入 PMX · VMD · `mmdm_action_import_pmx_vmd` | `open_model` / `open_motion`（**按扩展名**分支） | 真 `QFileDialog`（**一个**对话框，过滤器同时收 `*.pmx *.vmd`） | `$MMDM_FILE_DIALOG_ANSWERS=<路径>` + 上面的 trigger | `test_60` / `test_06`（窗口路径第 1、2 条 op） |
+| 打开工程 · `mmdm_action_open_project` | `open_project` | 真对话框 | 注入 + trigger | `test_60` / `test_06`（第 6 条 op） |
+| 保存工程 · `mmdm_action_save_project` | `save_project` | 真对话框 | 注入 + trigger | `test_60` / `test_06`（第 4 条 op） |
+| 导出烘焙 VMD · `mmdm_action_export_baked_vmd` | `export_baked_vmd` | 真对话框 | 注入 + trigger / `--window-op export-baked-vmd:<path>` | `test_63`（与 CLI 产物逐字节对账） |
+| 退出 · `mmdm_action_quit` | `quit` | 直接做 | trigger | `test_59` |
+| 撤销 / 重做 · `mmdm_action_undo` / `_redo` | `undo` / `redo` | 直接做 | `--window-op undo` / `redo` | `test_59` / `test_17` / `test_61` |
+| 打关键帧 · `mmdm_action_keypose` | `keypose` | 直接做 | `--window-op keypose[:<骨名>[:<帧>]]` | `test_61` |
+| 视口 / 时间轴 / 面板 · `mmdm_action_view_*` | `toggle_viewport` / `toggle_timeline` / `toggle_panels` | 直接做 | trigger | `test_59` |
+| 用法 / 关于 · `mmdm_action_help_*` | `help_usage` / `help_about` | 直接做 | trigger | `test_59` |
+
+* **动作清单只有一份**（`app_actions()`，14 项）：探针逐条报 `[OK] window action … label=…`；
+  包内 `README.txt` 的"照着做"那一节也是按它**生成**的（`docs/build/portable.md` 有账）。
+* **对话框只有一层壳**（`gui/file_dialogs.cpp`）：交互路弹真 `QFileDialog`；无头下**绝不**弹模态框
+  （没有人可点 ⇒ 会挂住），而是走注入队列 —— 两条路交出**同一个**结果、走**同一条**命令。
+* **验收仍然是无头、不看像素**：`--smoke-test`（控件树 13/13）+ `--window-probe`（真的 `trigger()` 一遍，
+  判会话状态与**要上传的那批字节**的 sha256）。
+* **便携包验收跑的就是这条窗口路径**（`tests/test_06_portable_package.py` +
+  `tools/check_portable.py` 的 `check_window_path()`）：解压出来的那个 exe 在**净化环境**里走一遍
+  导入 / 擦洗 / 存读工程 / 新建；**打包时也跑**这条（菜单没接上 ⇒ 打不出包）。
