@@ -1,56 +1,42 @@
-# `.dsh/` 的三类东西，以及「库能依赖谁」
+# `.dsh/` 的三类东西与「库能依赖谁」
 
-**一句话**：库只能依赖 **(b)**；(a) 永远不许依赖；**(c) 必须被消费掉** —— 入库（变成库内资产），或"摘要化"（把数字 / sha256 / 复现命令写进 ADR 或票面）后删。
+库只能依赖 **(b)**；(a) 永不可依赖；**(c) 必须被消费**（入库，或把数字 / sha256 / 复现命令写进 ADR 或票面后删）。
 
-## 0. 一张表（三类）
+## 0. 三类
 
-| 类 | 名字 | 例行 | **库可否依赖** | **缺失时** |
-|---|---|---|---|---|
-| **(a)** | **一次性**（用后即焚） | `.dsh/wt/**`（worktree）、`.dsh/spike/**`、`.dsh/*.log`、主树 `build/**` |  **不可以**  | 无所谓（可再生成 / 已用完） |
-| **(b)** | **第三方、不能入库** | `.dsh/tda/**`（完整人物模型）、`.dsh/lamb/**`（标准动作）、`.dsh/embed/**`（官方 embeddable CPython 归档）、`.dsh/qt/**`（Qt 工具链）、`.dsh/vendor/**`（nanoem / bullet / alembic / imath / saba 参照源） | **可以**（唯一允许的"外部"依赖） |  **按用途分两条（§0.1）**  |
-| **(c)** | **入库前的缓冲** | `.dsh/ground/**`（`collect*/`、`oracle/`、第三方真值）、将来的新采集 |  **不可以** —— 缓冲只能**被消费**  | 无所谓（库不该需要它）； 例外：`tests/test_03_*.py` 现在**真的依赖它**（缺 ⇒ 红），另案  |
+| 类 | 例行 | 库可否依赖 | 缺失时 |
+|---|---|---|---|
+| (a) 一次性 | `.dsh/wt/**`、`.dsh/spike/**`、`.dsh/*.log`、主树 `build/**` | 不可以 | 无所谓 |
+| (b) 第三方、不能入库 | `.dsh/tda/**`、`.dsh/lamb/**`、`.dsh/embed/**`、`.dsh/qt/**`、`.dsh/vendor/**` | 可以（唯一允许的外部依赖） | 见 §0.1 |
+| (c) 入库前的缓冲 | `.dsh/ground/**`（`collect*/`、`oracle/`、第三方真值） | 不可以（缓冲只能被消费） | 无所谓；例外：`tests/test_03_*.py` 真依赖它（缺 ⇒ 红） |
 
-### 0.1 (b) 缺失时怎么办：判据是"这份东西是干什么用的"
+## 0.1 (b) 缺失时：按「这份东西干什么用」分两条
 
-*  **判产品所需 / 协议要求**（`AGENTS.md` 与用户明令）⇒ **红 + 给出取回途径，不许 skip** 。目前两份，同一条规矩、同一份实现（`tests/ground_truth.py` 的 `require_miku()` / `require_lamb()`，同一个 `RequiredAssetMissing`）：
-  * `.dsh/tda/miku.pmx` —— **完整人物模型**的标准用例（用户：「我们禁止 skip 需要她的测试」）；
-  * `.dsh/lamb/lamb-long.vmd` —— **标准动作**的标准件（票 50）。红的话里**同时**带下载入口与密码所在的视频、**找过的全部候选**（按查找顺序，标存在 / 不存在）、以及"为什么它不 skip"。
-  * 形态是**红**：`RequiredAssetMissing` 是 **AssertionError** 子类 ⇒ 一条**失败**，不会被 `[SKIP-CENSUS]` 当成"少跑了一条"。静默跳过 = 这一整类覆盖变成 0。
-  * **显式覆盖是权威的**：`$MMDM_TDA_MIKU`（文件）/ `$MMDM_TDA_DIR`（目录）/ `$MMDM_LAMB_FILE`（文件）/ `$MMDM_LAMB_DIR`（目录）指错了 ⇒ 红，**不**回落到任何自动候选。
-*  **工具链 / 交叉验证参照源**（`.dsh/qt/**`、`.dsh/vendor/**`、`.dsh/embed/**`）⇒ **响亮 skip** ：reason 里必须有「**缺的是哪一份（具体到文件 / 目录）+ 找过的全部候选路径（按查找顺序，标存在 / 不存在）+ 取回命令**」，并由 `tests/run_all.py` 的 `[SKIP-CENSUS]` **逐条**打印（`AGENTS.md` 硬规矩②）。
-   **干净克隆 / 没装 Qt 的机器"算绿"** ：能判的都判了，剩下的是**响亮**的"这次没判"，不是失败 —— 把它们改成红只会训练人**忽略红**，而"不许藏住回归"这个目的已经由**响声**达成。
-  定位与"跳过 vs 红"的分界**只有一份实现**（`tools/vendor_refs.py`）：不在盘上又没人显式指定 ⇒ `VendorRefUnavailable`（SkipTest）；**显式指定**（`$MMDM_VENDOR_DIR`）却不在、或类型不对 ⇒ `VendorRefBroken`（红）。
-*  **派生纪律**：从"再配布不可"的 (b) 资产**派生**的动作 / 切片**同样不可入库**（依据是随附 `Read me` 的**再配布不可**；「改変自由」**不等于**「可配布」）⇒ 派生物只能留在 `.dsh/` 下，或按 §1 摘要化后删。 最容易踩的送法是「把某一段切片做成 fixture 入库」。
-*  **"响亮 skip"能成立的前提**：**任何"判我们产品对不对"的结论，不许只靠这些参照源** —— 参照源不在时，**产品自身的判据必须仍然真跑**（入库资产 / 库内合成输入 / 与规范对账，而不是与某个 oracle 对账）。反面样板：依赖 (b)+(c) 的**跟踪**用例只能 skip ⇒ 那种证据写进 ADR / 票面，**不**写成跟踪用例。
-*  **读法（票 50 实测）**：lamb 是「**动作文件级**的标准件」（读 / 曲线 / 折叠 / 写回的文件级与键级事实）， **不是**「能驱动 miku 的动作」 —— 它自己的 `target_model_name` 写的是**另一套骨架**；读侧会如实报 `vmd.bone_tracks_not_in_model` 与 `vmd.target_model_name_mismatch`，**不会静默**。逐条数据见票 50 与 `tests/test_03_motion.py`。
+- **判产品所需 / 协议要求 ⇒ 红 + 给取回途径，不许 skip**。实现：`tests/ground_truth.py` 的 `require_miku()` / `require_lamb()`（`RequiredAssetMissing`，是 `AssertionError` ⇒ 算失败，不进 `[SKIP-CENSUS]`）。两份：`.dsh/tda/miku.pmx`、`.dsh/lamb/lamb-long.vmd`。红的话里同时带：下载入口与密码所在的视频、全部候选（按查找顺序标存在 / 不存在）、为什么不 skip。显式覆盖权威：`$MMDM_TDA_MIKU` / `$MMDM_TDA_DIR` / `$MMDM_LAMB_FILE` / `$MMDM_LAMB_DIR` 指错 ⇒ 红，不回落。
+- **工具链 / 交叉验证参照源 ⇒ 响亮 skip**（`.dsh/qt/**`、`.dsh/vendor/**`、`.dsh/embed/**`）：reason 带「缺哪一份（具体到文件 / 目录）+ 全部候选路径（按查找顺序标存在 / 不存在）+ 取回命令」，由 `[SKIP-CENSUS]` 逐条打印；干净克隆 / 没装 Qt 算绿。唯一实现 `tools/vendor_refs.py`：不在盘上又没人显式指定 ⇒ `VendorRefUnavailable`（SkipTest）；`$MMDM_VENDOR_DIR` 显式指了却不在 / 类型不对 ⇒ `VendorRefBroken`（红）。
+- **派生纪律**：从「再配布不可」的 (b) 资产派生的动作 / 切片同样不可入库，只能留在 `.dsh/` 下或摘要化后删。
+- 「响亮 skip」的前提：判产品对不对的结论不许只靠参照源 —— 参照源不在时产品自身的判据必须仍真跑；只靠 (b)+(c) 的跟踪用例写成 ADR / 票面证据。
+- lamb 是「动作文件级」标准件，不是「能驱动 miku 的动作」；读侧会报 `vmd.bone_tracks_not_in_model` 与 `vmd.target_model_name_mismatch`。
 
-### 0.2 寻址顺序：**一处实现** `tools/dsh_root.py`
+## 0.2 寻址顺序（唯一实现 `tools/dsh_root.py`）
 
-五类第三方资源（`.dsh/{tda,lamb,vendor,qt,ground}/**`）**只有一个**寻址实现：`tools/dsh_root.py` 的 `candidates(sub)` / `dsh_root(sub)`。消费者**全部**改用它 —— `tests/ground_truth.py`（真值现场 + miku + lamb）、`tools/vendor_refs.py`（参考源）、`tools/verify_qt.py`（Qt 候选表）、两个 GUI 用例（`test_13` / `test_28` 的 Qt 候选）。**规矩只此一处**，谁都不许再自己拼一遍祖先链。
+`.dsh/{tda,lamb,vendor,qt,ground}/**` 的寻址只有 `candidates(sub)` / `dsh_root(sub)` 一份实现，消费者全部改用它（`tests/ground_truth.py`、`tools/vendor_refs.py`、`tools/verify_qt.py`、`test_13` / `test_28`）；不许自己拼祖先链。
 
-| # | 候选 | 说明 |
-|---|---|---|
-| ① | **显式覆盖**（最高，且**权威**） | `$MMDM_TDA_MIKU` / `$MMDM_TDA_DIR` / `$MMDM_VENDOR_DIR` / `$MMDM_QT_ROOT` / `$MMDM_GROUND_DIR` / `$MMDM_LAMB_FILE` / `$MMDM_LAMB_DIR`；指定了就**只看它** ⇒ 不在 = 环境坏了（miku / lamb 红，其他**响亮 skip**），**不**回落到自动候选 |
-| ② |  **`<主检出>` 的 `.dsh/`**（**第一自动候选**） | `<git-common-dir>/..` + `/.dsh/tda` \| `/.dsh/lamb` \| `/.dsh/vendor` \| `/.dsh/qt/<版本>/<arch>` \| `/.dsh/ground`；**没有 git / 不是仓库 ⇒ 这条候选不存在**（不抛异常）；相对路径按 anchor 解析成绝对 |
-| ③ | `<anchor>/.dsh/<子路径>` | anchor = 本测试树的仓库根 / 工作树根；单检出（没有 worktree）时它就是② —— 老规矩，保持 |
-| ④ | 祖先链 | 从 anchor 往上逐级找 `<p>/.dsh/<子路径>`；级数上限不变：`dsh_root.ANCESTOR_LOOKUPS = 6` |
+1. 显式覆盖（最高、权威）：`$MMDM_TDA_MIKU` / `$MMDM_TDA_DIR` / `$MMDM_VENDOR_DIR` / `$MMDM_QT_ROOT` / `$MMDM_GROUND_DIR` / `$MMDM_LAMB_FILE` / `$MMDM_LAMB_DIR` —— 指定了只看它，不在 = 环境坏了（miku / lamb 红，其他响亮 skip），不回落。
+2. `<主检出>/.dsh/`（第一自动候选）：`<git-common-dir>/..` + `/.dsh/{tda,lamb,vendor,qt/<版本>/<arch>,ground}`；没有 git / 不是仓库 ⇒ 这条不存在（不抛异常）。
+3. `<anchor>/.dsh/<子路径>`：anchor = 本测试树的仓库根 / 工作树根。
+4. 祖先链：从 anchor 往上逐级找 `<p>/.dsh/<子路径>`，上限 `dsh_root.ANCESTOR_LOOKUPS = 6`。
 
- **为什么②排在③前面**：第三方资源**不能入库**，所以全机**只有主检出那一份**；而工作树可以在**仓库外**（历史里真发生过），那时 anchor 与祖先链**碰不到**主检出 ⇒ 报告会以「寻址不到」的名义红 / skip，而真正的原因是「你还没下载这份资源」。② 先把主检出问一遍，这类假红 / 假 skip 就没有了。
+测试缝：`main_checkout()` / `git_main_checkout()` 可传参（`runner=` 注入）；另有仅供测试的 `$MMDM_DSH_ROOT=<目录>`（只替换第 2 步，不参与红 / skip 判定）。会失败的路径见 `tests/test_02_dsh_root.py`。
 
- **覆盖仍高于自动候选**：② 只是**第一自动**候选，谁都压不过 ①（显式意图优先）—— `$MMDM_VENDOR_DIR` 指错仍然当场红，绝不会静默改用②那一份。
+## 1. (c) 能入库 / 不能入库
 
-**测试缝（不必真建工作树）**：`main_checkout()` / `git_main_checkout()` 是可传参的纯函数（`runner=` 注入 git 调用），另外认一个**仅供测试**的 `$MMDM_DSH_ROOT=<目录>`（只替换②那一步，不是资源覆盖、不参与红 / skip 判定）。会失败的路径见 `tests/test_02_dsh_root.py`。
+- 自造样机派生的真值 ⇒ 可入库（此后换机器不再需要 `.dsh/`）。
+- 第三方模型 / 动作派生的真值 ⇒ 只能留在仓库外（ADR-0005），永远不能变成依赖；出路 = 摘要化后删。
+- 我们自己手工产出的文件 ⇒ 放 `assets/mmd-authored/`；不许放 `assets/fixtures/`（生成物目录，`tests/test_02_fixtures.py` 断言整树相等）。
 
-## 1. (c) 的两半：可入库 / 不可入库
+## 2. 例外
 
-判断是「**派生素材能不能入库**」：
-
-* **自造样机派生的真值 ⇒ 可入库**（我们自己造输入的采集；入库后**换机器不再需要 `.dsh/`**）。先例：票 28、票 48。
-* **第三方模型 / 动作派生的真值 ⇒ 只能留在仓库外**（ADR-0005）⇒ **永远不能变成依赖**；唯一出路是「**摘要化后删**」—— 把数字 + 摘要值 + 复现命令写进 ADR / 票面，再把现场删掉。先例：票 52。
-* **我们自己手工产出的文件 ⇒ 可入库**（ADR-0005 第 11 行的裁决）：手工导出的相机动作不含第三方内容 ⇒ `assets/mmd-authored/`。 **不能**放进 `assets/fixtures/`  —— 那里是**生成物**目录，`tests/test_02_fixtures.py` 断言**整树相等**，手工文件进去会立刻红。
-
-## 2. 不显然的例外（环境查不到的那几条）
-
-* 主树 `build/**` 归 **(a)**，但**陈旧守卫**依赖主树 `build/*.exe`：守卫的职责正是发现它旧了 ⇒「属 (a)」与「被守卫读」不矛盾。
-* `tests/test_03_*.py` 是仓里唯一**真依赖 (c)** 的地方（缺 `.dsh/ground` ⇒ 红，干净克隆上会红），而它们要的那份真值依 ADR-（数字按政策移除）**不可入库** ⇒ 另案，由 tech lead 裁。
-* 库存点名（`.dsh/` 下现在有什么）**看盘**（`ls .dsh`）—— 本节不留缓存；取回命令与 pin 见 `docs/build/vendor-refs.md`。
+- 主树 `build/**` 属 (a)，但陈旧守卫依赖主树 `build/*.exe`（守卫的职责正是发现它旧了）。
+- `tests/test_03_*.py` 是仓里唯一真依赖 (c) 的地方；它要的真值不可入库 ⇒ 由 tech lead 裁。
+- `.dsh/` 里现在有什么：看盘（`ls .dsh`）；取回命令与 pin 见 `docs/build/vendor-refs.md`。
