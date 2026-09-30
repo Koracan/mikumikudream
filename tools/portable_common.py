@@ -10,7 +10,6 @@ check_portable.py，还有测试）。两处各写一份的话，「包里少了
 `tools/verify_qt.py`，Qt 白名单来自 `windeployqt --list relative` 的**实测**（交叉核对写在
 `tools/deploy_qt.py` 里），CRT 文件集来自发布包自己的文档（`docs/build/portable.md` 有出处）。
 """
-import hashlib
 import io
 import json
 import os
@@ -23,6 +22,8 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import dsh_root  # noqa: E402 —— 仓库根（.dsh/ 寻址的唯一实现也认这个）
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 REPO_ROOT = dsh_root.REPO_ROOT
 
@@ -144,12 +145,7 @@ ZIP_CREATE_SYSTEM = 0   # MS-DOS：跨平台可复现的那一个取值
 
 # ============================ 小工具 ============================
 
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def read_json(path):

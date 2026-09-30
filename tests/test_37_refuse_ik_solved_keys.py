@@ -28,7 +28,6 @@ ik_rotate —— skeleton_evaluator.cpp:310），⇒ motion_set_key / motion_del
 
 跑法：<python> tests/run_all.py（或 cmd //c tools\\test.bat；GUI 那几批要 MMDM_QT_ROOT）
 """
-import hashlib
 import json
 import os
 import struct
@@ -40,6 +39,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（票 01）
 
@@ -89,7 +94,7 @@ def read_bytes(path):
 
 
 def sha256(path):
-    return hashlib.sha256(read_bytes(path)).hexdigest()
+    return hashing.sha256_bytes(read_bytes(path))
 
 
 def run_mmdm(*args):
@@ -334,7 +339,7 @@ class RefusalTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.blob = read_bytes(SOURCE)
-        cls.sha_before = hashlib.sha256(cls.blob).hexdigest()
+        cls.sha_before = hashing.sha256_bytes(cls.blob)
 
     def _refuse(self, name, args, needles):
         work = ensure_work()

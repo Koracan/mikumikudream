@@ -46,7 +46,6 @@ io 自检里做；本文件的 D 段在自检二进制存在时把它一起跑�
 
 跑法：<python> tests/run_all.py（或 cmd /c tools\\test.bat）
 """
-import hashlib
 import os
 import shutil
 import struct
@@ -58,6 +57,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 IO_SELFTEST = os.path.join(ROOT, "build", "mmdm_io_selftest.exe")
@@ -121,7 +126,7 @@ def read_bytes(path):
 
 
 def sha256_of(path):
-    return hashlib.sha256(read_bytes(path)).hexdigest()
+    return hashing.sha256_bytes(read_bytes(path))
 
 
 def hexx(data):

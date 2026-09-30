@@ -13,16 +13,23 @@ ik_takeover --frame 12 --goal 0.8,0.45,0 -> collapse --pmx_ik_fold on。
 ★ 两条**基线不许合并**：**B3** `ik-toggle-off-nocam.vmd` = 这台**仪器**对这份样机的底噪（资格由结构证明）；
 **B4** = 同管线 + 快照目标（无编辑）= 「**这次编辑**增加了什么」（现建，实测 eps=0）。
 """
-import hashlib
 import json
 import math
 import os
 import struct
 import subprocess
 import unittest
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
@@ -84,7 +91,7 @@ def parse_vmd(path):
     if ik is None:
         raise AssertionError("定位不到 %s 的 IK 段" % path)
     return {"bones": bones, "camera_keys": camera_count, "ik": ik, "size": len(data),
-            "sha256": hashlib.sha256(data).hexdigest()}
+            "sha256": hashing.sha256_bytes(data)}
 
 
 def tracks_of(parsed):

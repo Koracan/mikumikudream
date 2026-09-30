@@ -8,7 +8,6 @@
 
 跑法：<python> tests/run_all.py（或 cmd /c tools\test.bat）。
 """
-import hashlib
 import json
 import os
 import shutil
@@ -19,6 +18,13 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 WORK = os.path.join(ROOT, "build", "t02_fixtures_tests")
 COMMITTED = os.path.join(ROOT, "assets", "fixtures")
@@ -372,7 +378,7 @@ class FixtureGenerationTest(unittest.TestCase):
             committed_bytes = read_bytes(os.path.join(COMMITTED, rel))
             if rel in frozen:
                 self.assertTrue(frozen[rel], rel + " 登记在案却没有冻结值（pollution.frozen_sha256 为空）")
-                self.assertEqual(frozen[rel], hashlib.sha256(committed_bytes).hexdigest(),
+                self.assertEqual(frozen[rel], hashing.sha256_bytes(committed_bytes),
                                  rel + " 的字节漂了 —— 它是登记在案的历史负例（不是模板，相机块里是"
                                        "票 24 之前的旧字节序）：只许按登记表里的冻结值锚定，不许重造，"
                                        "也不许手工改字节")
@@ -389,7 +395,7 @@ class FixtureGenerationTest(unittest.TestCase):
             self.assertNotIn(rel, seen, "manifest 里有重复条目: " + rel)
             seen.add(rel)
             data = read_bytes(os.path.join(self.out_a, rel))
-            self.assertEqual(hashlib.sha256(data).hexdigest(), entry["sha256"], rel + " 的 sha256 对不上")
+            self.assertEqual(hashing.sha256_bytes(data), entry["sha256"], rel + " 的 sha256 对不上")
             # 登记在案的历史负例必须**带锚**（票 26）：没有冻结值 = 漂移抓不到，这条登记是空的。
             # 注意这里比的是**本次生成**的字节；提交字节的锚由 test_committed_assets_match_the_current_code 验。
             if entry.get("pollution"):

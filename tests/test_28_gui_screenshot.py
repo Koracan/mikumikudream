@@ -31,7 +31,6 @@
     （先红 → 还原 → 绿）；
   D bat：rc **原样透传**（exe 的 1 不许变成别的码）；$MMDM_QT_ROOT 指错 ⇒ 红且点名（不许静默退化）。
 """
-import hashlib
 import os
 import re
 import struct
@@ -44,6 +43,10 @@ ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
+
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+
 import dsh_root  # noqa: E402 —— `.dsh/` 寻址的唯一实现
 
 EXE_ENV = "MMDM_GUI_EXE"
@@ -272,7 +275,7 @@ def png_ihdr(path):
 
 def sha256_of(path):
     with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+        return hashing.sha256_bytes(handle.read())
 
 
 def _rm(path):

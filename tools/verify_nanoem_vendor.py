@@ -20,7 +20,6 @@ clone 所在机器的 core.autocrlf=true，工作树里的文本文件是 CRLF�
 退出码：0 = 逐字节一致；1 = 不一致 / 参考源不在（消息里带取回命令）；2 = 参数错误。
 """
 import argparse
-import hashlib
 import io
 import os
 import subprocess
@@ -29,6 +28,8 @@ import tarfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vendor_refs  # noqa: E402 —— 参考源的定位/取回只有这一份实现
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -41,7 +42,7 @@ MAX_DIFF_LINES = 20
 
 
 def sha256_of(data):
-    return hashlib.sha256(data).hexdigest()
+    return hashing.sha256_bytes(data)
 
 
 def archive_files(src_repo):

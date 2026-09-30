@@ -31,7 +31,6 @@
     不是 skip。它撑起本票的头号判据：末帧 620 上**只有两条骨键**、IK 关关键在 610（不在末帧）、一条形态键
     在 615 ⇒ 删掉末帧那两条骨键之后活范围真的从 620 缩到 615（形态段必须计入）。
 """
-import hashlib
 import json
 import os
 import re
@@ -44,6 +43,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
@@ -106,7 +111,7 @@ def run_cli(*argv, **kwargs):
 
 def file_sha256(path):
     with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+        return hashing.sha256_bytes(handle.read())
 
 
 def setkey_op(bone, frame, translation, rotation):

@@ -60,7 +60,6 @@ anchor 默认 = 本文件所在仓库的根。集成工作树在 `<repo>/.dsh/wt
 
     <python> tools/vendor_refs.py
 """
-import hashlib
 import os
 import shutil
 import subprocess
@@ -76,6 +75,8 @@ _TOOLS = os.path.join(REPO_ROOT, "tools")
 if _TOOLS not in sys.path:
     sys.path.insert(0, _TOOLS)
 import dsh_root  # noqa: E402 —— `.dsh/` 寻址的唯一实现
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 # 显式覆盖：指向 **vendor 根目录**（不是某个参考源）。**指定了就是权威**：不回落到自动候选。
 VENDOR_DIR_ENV = "MMDM_VENDOR_DIR"
@@ -274,12 +275,7 @@ def require(ref, anchor=REPO_ROOT, kind=None):
 
 # ---------------------------------------------------------------- 取回（pin 核对在取回里就做）
 
-def sha256_file(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def _git(args, cwd=None, check=True):

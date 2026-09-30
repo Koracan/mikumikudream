@@ -11,7 +11,6 @@ scripts/h2_compare.py、scripts/h2_make_fake_oracle.py，断言退出码、stdou
   * 用 assets/oracle/synthetic/ 里的结构基准 + scripts/h2_make_fake_oracle.py 造出
     参数已知的假 oracle，逐条验证三条判据的 PASS/FAIL 两支。
 """
-import hashlib
 import json
 import os
 import shutil
@@ -21,6 +20,13 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+
 SCRIPTS = os.path.join(ROOT, "scripts")
 ASSETS = os.path.join(ROOT, "assets", "oracle")
 SYNTHETIC = os.path.join(ASSETS, "synthetic")
@@ -183,7 +189,7 @@ class OracleCollectorTest(unittest.TestCase):
         self.assertIsNotNone(provenance["written_at"])
         # ★ 票 01：采集器自己算自己的 sha256（算的是**在跑的那份副本**），且 physics_reset 是布尔 ★
         with open(collector_copy, "rb") as handle:
-            self.assertEqual(provenance["collector_sha256"], hashlib.sha256(handle.read()).hexdigest(),
+            self.assertEqual(provenance["collector_sha256"], hashing.sha256_bytes(handle.read()),
                              "collector_sha256 必须是现场那份副本的 sha256（自己算自己）")
         self.assertEqual(provenance["collector_path"], collector_copy)
         self.assertIsInstance(provenance["physics_reset"], bool,
@@ -322,7 +328,7 @@ class H2CompareTest(unittest.TestCase):
         self.assertEqual(len(payload["inputs"]["oracle"]["sha256"]), 64)
         ours_sha = payload["inputs"]["ours"]["sha256"]
         with open(self.ours, "rb") as handle:
-            self.assertEqual(hashlib.sha256(handle.read()).hexdigest(), ours_sha)
+            self.assertEqual(hashing.sha256_bytes(handle.read()), ours_sha)
         # 对齐与信号
         self.assertEqual(payload["alignment"]["key"], "bone")
         self.assertEqual(payload["alignment"]["shift"], 0)
@@ -415,9 +421,9 @@ class H2CompareTest(unittest.TestCase):
         self.assertAlmostEqual(exact["freq-x5"]["dominant_frequency"], 5.0, places=2)
         # 生成器自洽那一组的 ours 侧确实**不是**真实 dump —— 防止以后被当成"真数据 PASS"。
         with open(self.ours, "rb") as handle:
-            synthetic_ours = hashlib.sha256(handle.read()).hexdigest()
+            synthetic_ours = hashing.sha256_bytes(handle.read())
         with open(BASELINE, "rb") as handle:
-            real_ours = hashlib.sha256(handle.read()).hexdigest()
+            real_ours = hashing.sha256_bytes(handle.read())
         self.assertNotEqual(synthetic_ours, real_ours,
                             "合成 ours 与真实 dump 必须是两个不同的文件（同构但不同源）")
 
@@ -476,7 +482,7 @@ class H2CompareTest(unittest.TestCase):
         self.assertEqual(payload["window"]["frames_dropped"], 10, payload["window"])
         with open(BASELINE, "rb") as handle:
             self.assertEqual(payload["inputs"]["ours"]["sha256"],
-                             hashlib.sha256(handle.read()).hexdigest(),
+                             hashing.sha256_bytes(handle.read()),
                              "ours 侧必须真的是那份真实 dump")
         # ★ 该基线在两次求值语义修正后各重新生成过一次 ★
         #   54cf2608...（票 10/11 之前）-> 285eed8b...（票 10 布局 + 票 11 rest/pose）
@@ -484,7 +490,7 @@ class H2CompareTest(unittest.TestCase):
         # 基线是"我们这一侧的读数"的锚点：动它就必须连同 assets/oracle/README.md 的记账表
         # （三代历史）与 control-* 合成对照一起动。
         with open(BASELINE, "rb") as handle:
-            self.assertEqual(hashlib.sha256(handle.read()).hexdigest(), BASELINE_SHA256,
+            self.assertEqual(hashing.sha256_bytes(handle.read()), BASELINE_SHA256,
                              "chain-hang.dump_bones.jsonl 变了：该基线在两次求值语义修正后各重新生成过一次"
                              "（票 10/11、票 18），请同步 assets/oracle/README.md 的记账表与 control-* 合成对照")
         by_id = {item["id"]: item for item in payload["criteria"]}

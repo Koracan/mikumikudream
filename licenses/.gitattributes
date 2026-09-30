@@ -1,4 +1,7 @@
 # 与 third_party/{bullet-2.76,nanoem,alembic,imath}/.gitattributes 同一条理由：
-# THIRD_PARTY_NOTICES 里记的 sha256 是「提交里的字节」。core.autocrlf=true 时检出会把 LF 变 CRLF，
-# 直接 sha256sum <path> 就对不上了。这里禁掉换行转换，让检出字节 == blob 字节。
-* -text
+# THIRD_PARTY_NOTICES 与 licenses/README.md 里记的 sha256 是「检出里的字节」，
+# 读者会直接 `sha256sum <path>` 复算 ⇒ 检出字节必须**跨机器确定**。
+#
+# `text eol=lf` 取代原来的 `* -text`：blob 与检出都恒为 LF（今天的工作树就是 LF ⇒ 零迁移），
+# 而 `-text` 不给出「谁写进去都会被归一化」这条保证（见 ADR-0016）。
+* text eol=lf

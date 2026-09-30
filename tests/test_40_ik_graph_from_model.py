@@ -16,7 +16,6 @@ miku 的 左足ＩＫ 与 左つま先ＩＫ 共用链节 左足首，图里只�
 
 跑法：<python> tests/run_all.py（或 cmd //c tools\\test.bat）
 """
-import hashlib
 import json
 import os
 import subprocess
@@ -27,6 +26,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 import ground_truth as gt  # noqa: E402  —— 不可提交资产定位的**唯一**实现
 
@@ -198,7 +203,7 @@ class DeriveOperatorTest(unittest.TestCase):
         self.assertEqual(len(raw), MIKU_GRAPH_BYTES,
                          "miku 的派生图字节数变了（实测值 %d，上一轮原型是 10698：差在 float32 度格式）"
                          % MIKU_GRAPH_BYTES)
-        self.assertEqual(hashlib.sha256(raw).hexdigest(), MIKU_GRAPH_SHA256,
+        self.assertEqual(hashing.sha256_bytes(raw), MIKU_GRAPH_SHA256,
                          "miku 的派生图字节变了（同一条链上两次派生应当逐字节相同）")
         self.assertIn("constraints=10 links=47", proc.stdout, "日志要报出实测规模（10 条 / 47 链节）")
 
@@ -234,13 +239,13 @@ class DeriveOperatorTest(unittest.TestCase):
         graph_path = os.path.join(out_dir, "leg.ikgraph")
         derive = run_mmdm("ik_graph_from_model", "--model", LEG_MODEL, "--bindings", graph_path)
         self.assertEqual(derive.returncode, 0, derive.stdout + derive.stderr)
-        before = hashlib.sha256(open(graph_path, "rb").read()).hexdigest()
+        before = hashing.sha256_bytes(open(graph_path, "rb").read())
         proc = run_mmdm("ik_takeover", "--model", NO_IK_MODEL, "--bindings", graph_path, "--frame", "0")
         self.assertNotEqual(proc.returncode, 0, "错模型的图竟然被接受了：%s" % proc.stdout)
         text = proc.stdout + proc.stderr
         self.assertIn("does not match", text, text)
         self.assertIn("6", text, "拒绝文本没有点名骨数：%s" % text)
-        after = hashlib.sha256(open(graph_path, "rb").read()).hexdigest()
+        after = hashing.sha256_bytes(open(graph_path, "rb").read())
         self.assertEqual(before, after, "被拒绝的运行竟然改了图（sha256 变了）")
 
     def test_deriving_is_deterministic_and_round_trips_byte_for_byte(self):

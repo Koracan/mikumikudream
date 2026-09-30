@@ -26,16 +26,23 @@
 
 跑法：<python> tests/run_all.py（或 cmd /c tools\test.bat）
 """
-import hashlib
 import json
 import math
 import os
 import struct
 import subprocess
 import unittest
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 
@@ -84,7 +91,7 @@ def read_bytes(path):
 
 
 def sha256_of(data):
-    return hashlib.sha256(data).hexdigest()
+    return hashing.sha256_bytes(data)
 
 
 def parse_pmx(data):

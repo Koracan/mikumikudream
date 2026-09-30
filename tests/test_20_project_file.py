@@ -23,7 +23,6 @@
 
 跑法：<python> tests/run_all.py --pattern "test_20_*.py"（或 cmd //c tools\test.bat）。
 """
-import hashlib
 import json
 import os
 import shutil
@@ -36,6 +35,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
@@ -72,7 +77,7 @@ def read_bytes(path):
 
 
 def sha256_of(path):
-    return hashlib.sha256(read_bytes(path)).hexdigest()
+    return hashing.sha256_bytes(read_bytes(path))
 
 
 def work(name):
@@ -888,13 +893,13 @@ class ProjectGraphTest(ProjectFixture):
         carrier = "text" if "text" in blob else "hex"
         payload = blob[carrier].encode("utf-8") if carrier == "text" else bytes.fromhex(blob[carrier])
         self.assertEqual(payload, read_bytes(self.derived), "工程文件里那格的字节与派生图不同")
-        self.assertEqual(blob["sha256"], hashlib.sha256(payload).hexdigest(), "%r" % (blob,))
+        self.assertEqual(blob["sha256"], hashing.sha256_bytes(payload), "%r" % (blob,))
         self.assertEqual(blob["bytes"], len(payload), "%r" % (blob,))
         self.assertEqual(data["project"]["graph_bytes"], len(payload))
-        self.assertEqual(data["project"]["graph_sha256"], hashlib.sha256(payload).hexdigest())
+        self.assertEqual(data["project"]["graph_sha256"], hashing.sha256_bytes(payload))
         self.assertEqual(data["project"]["graph_carrier"], carrier)
         self.assertEqual(data["ik_graph_text_sha256"],
-                         hashlib.sha256(read_bytes(self.derived)).hexdigest())
+                         hashing.sha256_bytes(read_bytes(self.derived)))
 
     def test_a_graph_that_does_not_match_the_model_is_refused_by_name(self):
         """换错模型：把工程文件里的模型引用改成另一个 PMX（图不动）⇒ 装载**点名拒绝**。
@@ -921,7 +926,7 @@ class ProjectGraphTest(ProjectFixture):
             payload = b"this is not an ikgraph\n"
             doc["ik_graph"]["text"] = payload.decode("utf-8")
             doc["ik_graph"]["bytes"] = len(payload)
-            doc["ik_graph"]["sha256"] = hashlib.sha256(payload).hexdigest()
+            doc["ik_graph"]["sha256"] = hashing.sha256_bytes(payload)
             self.assertNotIn("text_hex", doc["ik_graph"], "这次改的是 text 承载")
 
         broken = patch_json(self.with_graph, work("broken-graph.project.json"), corrupt)

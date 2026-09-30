@@ -114,6 +114,15 @@ _Avoid_: 真值、参考解
 由我们自己制作、可进仓库的最小模型与动作（单刚体、单关节、链式下垂、多模型碰撞对等），用于自动化回归。
 _Avoid_: 测试模型、样例
 
+**被记账字节 (Recorded Bytes)**:
+被守护或文档的复算配方**点名了 sha256** 的那一串字节（测试里的字面常量、入库 provenance、部署配方、`sha256sum <path>` 的配方都算）。
+它必须住在一条**确定行尾**的规则下（ADR-0016），否则换一台机器就会无谓变红。
+_Avoid_: 摘要、指纹（那是值，不是被记账的那个对象）
+
+**确定行尾 (Deterministic Line Endings)**:
+一个文本对象的**检出字节**不随平台或 `core.autocrlf` 变化：`text eol=lf` / `text eol=crlf` 把它钉在一种行尾上，`-text` / `binary` 让检出字节等于 blob 字节。
+_Avoid_: 行尾归一化（那是进 blob 时的转换，不是检出的确定性）
+
 ## 格式
 
 **无损兼容 (Lossless Compatibility)**:

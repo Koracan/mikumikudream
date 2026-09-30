@@ -15,7 +15,6 @@
 单摆振幅衰减），样机负责「真实 PMX 读进来的东西真的能跑」。
 """
 
-import hashlib
 import json
 import math
 import os
@@ -31,6 +30,12 @@ PROFILE = os.path.join(REPO_ROOT, "profiles", "stable.json")
 TMP = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp")
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
 import fixture_bytes as fb  # noqa: E402  —— 票 55 的独立字节读出器（改副本上的一个 float 用）
@@ -508,7 +513,7 @@ class DeterminismTest(PhysicsCase):
         p = run_mmdm("physics_probe", *args, "--output", out)
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         with open(out, "rb") as fh:
-            return hashlib.sha256(fh.read()).hexdigest()
+            return hashing.sha256_bytes(fh.read())
 
     def test_repeat_runs_are_bit_identical(self):
         for name, args in self.CASES.items():

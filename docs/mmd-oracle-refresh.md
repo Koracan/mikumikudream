@@ -32,7 +32,13 @@
 
 ## 1. 安装采集脚本
 
-把 `scripts/mmd_oracle_collect.py` 复制到 `<MMD>/mmdbridge_scripts/`：
+把**两份**文件复制到 `<MMD>/mmdbridge_scripts/`：
+
+* `scripts/mmd_oracle_collect.py` —— 采集器本体；
+* `tools/hashing.py` —— sha256 的**唯一**实现（ADR-0016）：采集器要「自己算自己」、要给输入算摘要。
+
+采集器**不是单文件**：它在现场按候选顺序找 `hashing.py`（与配置同目录 -> `<base_path>/mmdbridge_scripts/`
+-> `__file__`），一处都找不到就**报错、一个字节都不写** —— 错误信息里会列出它找过的**所有**候选。
 
 
 
@@ -274,6 +280,7 @@ MMD 里模型动作与相机动作是**两回事**（用户裁决，plan §21.4/
 | 顶点文件巨大 / 导得很慢 | `vertices = "all"` 是逐帧全顶点 | 收窄成 `[索引...]`，并只跑需要的帧 |
 | 顶点行的 `buffer` 和模型实例序号对不上 | `buffer` 是**顶点缓冲**下标，不是模型实例序号 | 见「顶点模式」小节：先导 1 帧确认编号 |
 | provenance 里 `switches` 三个键都是 `null` | 配置里没写 `switches`（清单要求必填） | 按 §2 的样例补上结构化字段（采集器不猜） |
+| 采集器抛「找不到 hashing.py」 | 现场只装了采集器那一份 | 把 `<repo>/tools/hashing.py` 也复制进去（§1：**两份一起**），或补到与配置同目录那一边 |
 | 采集器抛「找不到采集器自己的副本」 | 它没装在 `<MMD>/mmdbridge_scripts/` 下（或名字不是 `mmd_oracle_collect.py`） | 按 §1 复制成那个名字，或用配置键 `collector_path` 指定你在跑的那一份 |
 | 采集器抛「`motion_path` 读不了 / 没有 `motion_path`」 | 配置里的 `model_path` / `motion_path` 不是本次真正喂给 MMD 的那两份文件 | 按 §2 改成真实路径（两者的 sha256 必须进 provenance，**不许**让采集器写 null） |
 | provenance 里 `physics_reset` 是 `false` | 采集前没做「reset 物理 → 播到 StartFrame → 导」 | 按 §4 第 2 步做一遍再采；那一批数据的帧 0 **不能**当初始条件 |

@@ -43,7 +43,6 @@
         4 = 本机没有这份资源（**响亮 skip** 那条路：原因 + 全部候选 + 取回命令）。
 """
 import argparse
-import hashlib
 import os
 import shutil
 import subprocess
@@ -56,6 +55,8 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import dsh_root                  # noqa: E402 —— .dsh/ 寻址的**唯一**实现
 import verify_python_pin as pin  # noqa: E402 —— pin 的**唯一**来源
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 # ============================ 钉死值（改这里就是改「接受什么」） ============================
 
@@ -197,12 +198,7 @@ def require(anchor=dsh_root.REPO_ROOT):
 
 # ============================ 校验（归档这一层） ============================
 
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def archive_members(path):

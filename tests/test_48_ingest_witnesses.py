@@ -32,7 +32,6 @@
    `1 light / 1 self shadow / 0 IK / 0 bone / 0 morph`、且读→写**逐字节相同**；
    同一把尺子对**带骨段**的文件是**点名拒绝**（`an MMD camera action is camera-only`）⇒ 反证。
 """
-import hashlib
 import json
 import os
 import shutil
@@ -46,6 +45,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 import ground_truth as gt  # noqa: E402 —— 真值现场定位的**唯一**实现（别在别处推导路径）
 import oracle_common as oc
@@ -360,7 +365,7 @@ class IngestZeroEditTest(unittest.TestCase):
                     ingested_bytes = handle.read()
                 self.assertEqual(source_bytes, ingested_bytes,
                                  "%s：入库的 %s 与采集现场不是逐字节相同" % (name, file))
-                self.assertEqual(hashlib.sha256(source_bytes).hexdigest(), digest, "%s/%s 的记账" % (name, file))
+                self.assertEqual(hashing.sha256_bytes(source_bytes), digest, "%s/%s 的记账" % (name, file))
             self.assertEqual(sha256_of(os.path.join(source, "provenance.json")),
                              info["files"]["provenance.json"],
                              "%s：**零改动** 的可核对形式 = 两边的 provenance sha256 相等" % name)
@@ -417,7 +422,7 @@ class AuthoredCameraWitnessTest(unittest.TestCase):
             with open(path, "rb") as handle:
                 blob = handle.read()
             self.assertEqual(len(blob), want["bytes"], "%s 的字节数" % name)
-            self.assertEqual(hashlib.sha256(blob).hexdigest(), want["sha256"], "%s 的 sha256" % name)
+            self.assertEqual(hashing.sha256_bytes(blob), want["sha256"], "%s 的 sha256" % name)
             self.assertEqual(blob[:30], b"Vocaloid Motion Data 0002" + b"\x00" * 5, name)
             # 模型名字段 = "カメラ・照明" + NUL + "on Data"（20 字节定长）—— 不是任何**模型**的名字
             self.assertEqual(blob[30:50], MODEL_NAME_FIELD, "%s 的模型名字段" % name)
@@ -494,7 +499,7 @@ class AuthoredCameraWitnessTest(unittest.TestCase):
             with open(os.path.join(AUTHORED, name), "rb") as handle:
                 blob = handle.read()
             self.assertEqual(len(blob), want["bytes"], name)
-            self.assertEqual(hashlib.sha256(blob).hexdigest(), want["sha256"], name)
+            self.assertEqual(hashing.sha256_bytes(blob), want["sha256"], name)
             self.assertIn(want["sha256"], readme, "%s 的 sha256 没写进 README" % name)
             self.assertIn("| **%d** |" % want["bytes"], readme, "%s 的字节数没写进 README" % name)
         # 为什么不放 assets/fixtures/：那是生成物目录，README 里必须写明这条理由（免得后人"顺手搬过去"）
@@ -506,13 +511,13 @@ class AuthoredCameraWitnessTest(unittest.TestCase):
         for name, want in AUTHORED_CAMERA.items():
             with open(os.path.join(AUTHORED, name), "rb") as handle:
                 blob = bytearray(handle.read())
-            self.assertEqual(hashlib.sha256(bytes(blob)).hexdigest(), want["sha256"], "正对照")
+            self.assertEqual(hashing.sha256_bytes(bytes(blob)), want["sha256"], "正对照")
             # 翻一个**内容**字节：第一个相机键的位置 X 的低字节（记录起点 = header+3 个计数，
             # 位置在记录内偏移 8）—— 不许翻到段计数上（那会把下面那条结构反证弄成"走查崩了"）。
             content_byte = VMD_HEADER + 12 + 8
             self.assertLess(content_byte, len(blob), name)
             blob[content_byte] ^= 0x01
-            self.assertNotEqual(hashlib.sha256(bytes(blob)).hexdigest(), want["sha256"],
+            self.assertNotEqual(hashing.sha256_bytes(bytes(blob)), want["sha256"],
                                 "%s：翻了一位 sha256 却没变 ⇒ 这条 pin 是废的" % name)
             # 结构那一侧也能红：把一段骨段**接上去**（骨计数 0→1、文件里多 111 字节、走查仍然走到 EOF）
             grafted = bytearray(blob)

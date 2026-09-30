@@ -38,7 +38,6 @@ assets/oracle/sdef-skin/oracle.vertices.jsonl
 3. **BDEF2 顶点 21 不受影响** ⇒ test_bdef2_twin_is_untouched 在两个方向上钉住：它必须命中
    独立实现的 BDEF2 混合、且与 v22 的差必须命中真值（而 v22 **不许**命中 BDEF2 混合）。
 """
-import hashlib
 import json
 import math
 import os
@@ -52,6 +51,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -289,7 +294,7 @@ class SdefRealSphericalDeformTest(unittest.TestCase):
         样机字节由 manifest / provenance 钉着（这里也顺手核 sha256）。
         """
         for path, want in ((MODEL, MODEL_SHA256), (MOTION, MOTION_SHA256)):
-            digest = hashlib.sha256(read_bytes(path)).hexdigest()
+            digest = hashing.sha256_bytes(read_bytes(path))
             self.assertEqual(digest, want, "%s 的 sha256 变了 ⇒ 本文件的真值锚点不再适用" % path)
         self.assertEqual(len(self.vertex_records), 24)
         v21, v22 = self.vertex_records[21], self.vertex_records[22]
@@ -318,7 +323,7 @@ class SdefRealSphericalDeformTest(unittest.TestCase):
         # 不再是"从不执行的记账"，也不再依赖仓库外的真值现场）。
         truth_path = TRUTH_SOURCE
         self.assertTrue(os.path.isfile(truth_path), "库内真值不在：%s" % truth_path)
-        self.assertEqual(hashlib.sha256(read_bytes(truth_path)).hexdigest(), TRUTH_SOURCE_SHA256,
+        self.assertEqual(hashing.sha256_bytes(read_bytes(truth_path)), TRUTH_SOURCE_SHA256,
                          "真值文件被改动过：%s ⇒ 本文件的真值锚点（TRUTH_ABS_DELTA）不再适用" % truth_path)
         self.assertEqual(len(self.our_vertices), 41, "必须覆盖帧 0..40")
         ours = [dist(row[21], row[22]) for row in self.our_vertices]

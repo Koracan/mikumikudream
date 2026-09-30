@@ -32,7 +32,6 @@
 """
 import copy
 import glob
-import hashlib
 import json
 import os
 import shutil
@@ -44,6 +43,12 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 # 独立的字节级 VMD 段解析器（票 02 的文件里那份：纯 Python 按字段宽度读，不调用 C++ 校验器）。
 import test_02_fixtures as t02   # noqa: E402
@@ -132,7 +137,7 @@ def read_file_text(path):
 
 
 def sha256_of(path):
-    return hashlib.sha256(read_bytes(path)).hexdigest()
+    return hashing.sha256_bytes(read_bytes(path))
 
 
 def load_json(path):

@@ -9,7 +9,6 @@
 
 带 Blender 的往返验收在 tests/blender/abc_check.py，由 tools/blender_abc_check.bat 离线驱动。
 """
-import hashlib
 import json
 import math
 import os
@@ -24,6 +23,12 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "build", "mmdm.exe")
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
 
@@ -49,12 +54,7 @@ def run_mmdm(*argv, timeout=300):
                           cwd=os.path.dirname(os.path.abspath(__file__)))
 
 
-def sha256_of(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 class AbcSelftestTest(unittest.TestCase):

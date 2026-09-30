@@ -65,7 +65,8 @@ _MMD_REQUIRED_MESSAGE = "此脚本必须在 MMDBridge 环境内的 MMD 中运行
 _USAGE = """
 用法（人工步骤，不是命令行工具）：
 
-  1. 把本文件复制到 <MikuMikuDance 目录>/mmdbridge_scripts/ 下；
+  1. 把本文件**与 tools/hashing.py 两份一起**复制到 <MikuMikuDance 目录>/mmdbridge_scripts/ 下
+     （hashing.py 是 sha256 的**唯一**实现（ADR-0016）；本脚本要「自己算自己」、要给输入算摘要）；
   2. 在 MMD 里点 MMDBridge 菜单 -> 插件设置，把 ScriptName 选成 mmd_oracle_collect.py，
      StartFrame / EndFrame / ExportFPS 设成你要采的帧区间（ExportFPS 必须是 30）；
   3. 配好同一目录下的 mmd_oracle_collect.config.json（或用环境变量 MMDM_ORACLE_CONFIG
@@ -107,9 +108,12 @@ _USAGE = """
                        点再生让它真的走一遍 → 再开 AVI 导出。**做过才写 true**；没写/不是布尔
                        一律记 `false` 并 WARN（"没做过就是 false"，**不许用 null 冒充**：
                        null 的意思是"没记"，而这条数据必须能回答"帧 0 能不能当初始条件"）。
-  collector_path     可选：显式指定"我这次在跑的是哪一份副本"。采集器的 sha256 由它**自己算自己**
-                     （见下），默认按「配置同目录 -> <base_path>/mmdbridge_scripts/ -> __file__」
-                     的顺序找；一处都找不到就报错（**不许**再从配置里抄一个 collector_sha256）。
+   collector_path     可选：显式指定"我这次在跑的是哪一份副本"。采集器的 sha256 由它**自己算自己**
+                      （见下），默认按「配置同目录 -> <base_path>/mmdbridge_scripts/ -> __file__」
+                      的顺序找；一处都找不到就报错（**不许**再从配置里抄一个 collector_sha256）。
+   hashing.py         ★ **必需的伴生文件** ★：sha256 的**唯一**实现（仓库的 tools/hashing.py，ADR-0016）。
+                      按同一套候选顺序找；一处都找不到就报错、一个字节都不写。装法见
+                      docs/mmd-oracle-refresh.md §1（两份一起复制）。
   switches           **机器可读**的开关值（清单要求必填；见下面「采集语义」第 4 条）：
                        {"physics_enabled": true|false|null,   「物理演算」菜单开/关
                         "morph_weights":    0|1|...,         形态权重（尤其是 w_morph 0/1）
@@ -174,7 +178,6 @@ if not _IN_MMDBRIDGE:
 # 以下只在 MMDBridge 环境（真实 MMD）里执行。上面已经拦住"没有 MMD"的情况。
 # =====================================================================================
 import datetime
-import hashlib
 import json
 import os
 import shutil
@@ -238,6 +241,66 @@ def _config_path():
     return os.path.join(str(get_base_path()), "mmdbridge_scripts", DEFAULT_CONFIG_FILENAME)
 
 
+# ---- 唯一的 sha256 实现（仓库的 tools/hashing.py）在哪儿：与「在跑的那份采集器副本」同一套候选纪律 ------
+# ★ 为什么不能写死一条路径、也不能靠 __file__ ★：MMDBridge 把脚本**整份文本** exec 到 __main__.__dict
+# （d3d9.cpp:1627-1632）⇒ 现场**没有 __file__、没有 argv**。装的时候是**两份一起**复制到
+# <MMD>/mmdbridge_scripts/（docs/mmd-oracle-refresh.md §1）：这份采集器 + 它 import 的唯一实现。
+HASHING_FILENAME = "hashing.py"
+
+
+def _hashing_candidates():
+    """按优先级给出 hashing.py 的候选（每条都带「为什么是这个位置」的标签，找不到时一并打印）。"""
+    found = [("与配置同目录",
+              os.path.join(os.path.dirname(os.path.abspath(_config_path())), HASHING_FILENAME))]
+    base_path = globals().get("get_base_path")
+    if callable(base_path):
+        try:
+            found.append(("$base_path/mmdbridge_scripts",
+                          os.path.join(str(base_path()), "mmdbridge_scripts", HASHING_FILENAME)))
+        except Exception:            # 替身/环境异常：这一条候选不可用，继续找（不影响别的候选）
+            pass
+    here = globals().get("__file__")
+    if here:
+        directory = os.path.dirname(os.path.abspath(str(here)))
+        found.append(("正在执行的 __file__ 的同目录", os.path.join(directory, HASHING_FILENAME)))
+        found.append(("仓库里的 tools/（在仓库里直接跑时）",
+                      os.path.join(os.path.dirname(directory), "tools", HASHING_FILENAME)))
+    return found
+
+
+def _import_hashing():
+    """导入唯一实现；一处都找不到 ⇒ 抛（**不静默降级**：宁可采不到，也不产出没有实现可复算的真值）。"""
+    tried = []
+    for label, path in _hashing_candidates():
+        tried.append("%s -> %s" % (label, path))
+        if os.path.isfile(path):
+            directory = os.path.dirname(path)
+            if directory not in sys.path:
+                sys.path.insert(0, directory)
+            import hashing
+            return hashing
+    raise RuntimeError(
+        "找不到 hashing.py（sha256 的**唯一**实现，ADR-0016）：本次不写任何数据。找过的候选：\n  "
+        + "\n  ".join(tried) +
+        "\n把仓库里的 tools/hashing.py 与本脚本一起复制到 <MMD>/mmdbridge_scripts/"
+        "（docs/mmd-oracle-refresh.md §1）。")
+
+
+_HASHING = None
+
+
+def _hashing():
+    """唯一实现（**延迟**导入；只找一次，之后走 sys.modules）。
+
+    ★ 为什么延迟 ★：本脚本有一批**早退**路径（ExportFPS 不对、缺配置、输入读不到…）必须按**它们自己的话**
+    报错并给出各自的退出码；依赖只在**真要算摘要**时才需要 —— 而在那之前不会写任何数据。
+    """
+    global _HASHING
+    if _HASHING is None:
+        _HASHING = _import_hashing()
+    return _HASHING
+
+
 def _load_config():
     path = _config_path()
     if os.path.isfile(path):
@@ -280,14 +343,16 @@ def _switches_from_config(config):
 
 
 def _sha256_file(path):
+    """文件字节的 sha256；读不了 / 没给路径 ⇒ None（调用处自己决定它是不是硬门槛）。
+
+    ★ 实现只有一份：仓库的 tools/hashing.py（ADR-0016；模块级已经把它导进来）★
+    这里只留「读不了 ⇒ None」这一层包装 —— 唯一实现在读不了时**抛**，而采集器要区分
+    「没有路径 / 读不了」与「摘要对不上」，所以包一层；硬门槛在 _sha256_required()。
+    """
     if not path:
         return None
     try:
-        digest = hashlib.sha256()
-        with open(path, "rb") as handle:
-            for chunk in iter(lambda: handle.read(1 << 20), b""):
-                digest.update(chunk)
-        return digest.hexdigest()
+        return _hashing().sha256_file(path)
     except OSError:
         return None
 

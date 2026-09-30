@@ -49,7 +49,6 @@
   * ★ 票 52 ★ collect2/cam-authored.vmd 改读**库内** assets/mmd-authored/cam-authored.vmd（票 48 入库）
     ⇒ 库内文件缺了是**红**（不是 skip）：它随仓库走，没有「本机没采过」这回事。
 """
-import hashlib
 import json
 import os
 import shutil
@@ -62,6 +61,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
@@ -159,7 +164,7 @@ def read_json(path):
 
 def file_sha256(path):
     with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+        return hashing.sha256_bytes(handle.read())
 
 
 def gizmo_dump(name, ops, model=None, motion=None, extra=(), env=None, frame=None):
@@ -513,7 +518,7 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
         self.assertTrue(keys, "末帧 %d 上没有一条记录落在模型里：判据 1b 没有靶" % frame)
         target = min(keys, key=lambda key: key["file_record"])
         raw_block = raw_block_of(self.parsed, target)
-        raw_sha256 = hashlib.sha256(raw_block).hexdigest()
+        raw_sha256 = hashing.sha256_bytes(raw_block)
         # 前提（会红，不是静默）：这一条的原字节**装不进**规范重建 ⇒ 载荷必须原样带着它。
         self.assertTrue(raw_is_non_canonical(self.parsed, target),
                         "末帧这条记录的原字节能规范重建 ⇒ 载荷带原字节那一半在这一条上没有靶")
@@ -610,7 +615,7 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
         """撤销"替换"：产品字节 == 源 + 该记录**原样**（含非规范的原字节 —— 与栈顶的 sha256 对账）。"""
         bone, frame = self.replace_key["bone"], self.replace_key["frame"]
         raw_block = raw_block_of(self.parsed, self.replace_key)
-        raw_sha256 = hashlib.sha256(raw_block).hexdigest()
+        raw_sha256 = hashing.sha256_bytes(raw_block)
         self.assertTrue(raw_is_non_canonical(self.parsed, self.replace_key),
                         "挑的这条记录能规范重建 ⇒ 载荷带原字节那一半没有靶")
         ops = [setkey_op(bone, frame, "9,-9,9", "0,0,0,1"), "undo"]

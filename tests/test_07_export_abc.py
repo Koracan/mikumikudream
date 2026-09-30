@@ -14,7 +14,6 @@
   * 物理确实进了产物：给/不给 --profile 的逐帧逐顶点差异（量化出来的数字打印在断言里）；
   * 确定性：tools/check_determinism.py 在两个独立目录里逐位比较（--no-ignore-json-fields）。
 """
-import hashlib
 import json
 import os
 import shutil
@@ -28,6 +27,12 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(MMDM)))
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
 TMP = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp", "export-abc")
@@ -61,12 +66,7 @@ def run_mmdm(*argv, timeout=600, cwd=None):
                           errors="replace", timeout=timeout, cwd=cwd or TMP)
 
 
-def sha256_of(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def load_json(path):
@@ -151,7 +151,7 @@ class ExportAbcFixtureTest(unittest.TestCase):
 
         # 没有 --profile 时物理没被推进，manifest 里必须是明确的「没有物理」标记（不是某份 profile 的摘要）。
         self.assertEqual(manifest["physics"]["profile_name"], "none")
-        self.assertEqual(manifest["physics"]["profile_sha256"], hashlib.sha256(b"none").hexdigest())
+        self.assertEqual(manifest["physics"]["profile_sha256"], hashing.sha256_bytes(b"none"))
         self.assertEqual(manifest["physics"]["gravity"], [0, 0, 0])
         self.assertIn("physics is NOT advanced", out)
 

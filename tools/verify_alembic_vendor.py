@@ -30,7 +30,6 @@
 退出码 0 = 全部逐字节一致；1 = 有不一致；2 = 环境/参数错误（含参考源不在，消息里带取回命令）。
 """
 import argparse
-import hashlib
 import io
 import os
 import subprocess
@@ -39,6 +38,7 @@ import tarfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vendor_refs  # noqa: E402 —— 参考源的定位/取回只有这一份实现
+import hashing      # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -88,7 +88,7 @@ def git(repo, args, binary=False):
 
 
 def sha256_bytes(data):
-    return hashlib.sha256(data).hexdigest()
+    return hashing.sha256_bytes(data)
 
 
 def reference_files(gitdir, rev, paths):

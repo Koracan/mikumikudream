@@ -19,15 +19,22 @@
 源 PMX 的 sha256 来自 fixture 自己的字节；闭环产物那两个常量来自票 10 验收 3 已经核对过的数
 （上游证据，见它 Answer 里的原始输出）。
 """
-import hashlib
 import os
 import re
 import shutil
 import subprocess
 import unittest
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 LEG_PMX = os.path.join(FIXTURES, "single-leg-ik.pmx")
@@ -103,11 +110,7 @@ def run_python_front_raw(name, body):
     return run_mmdm("-b", "--python", script)
 
 
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        digest.update(handle.read())
-    return digest.hexdigest()
+sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def read_bytes(path):
@@ -583,6 +586,10 @@ class ScriptUsesBothFrontsTest(unittest.TestCase):
         mutated = source.replace("front=API", "front=CLI")
         self.assertNotEqual(mutated, source,
                             "示例脚本里没有 'front=API' 这个令牌，反证无从下手（脚本改过？）")
+        # ★ 副本必须能 import 到唯一的 sha256 实现（它是**兄弟模块**）★ 否则死因是 ImportError，
+        # 不是"只调 CLI"，这条反证就变成空转（与 tests/test_02_vendor_verify.py 的拷贝链同一条教训）。
+        shutil.copyfile(os.path.join(ROOT, "tools", "hashing.py"),
+                        os.path.join(work, "hashing.py"))
         copy = write_text(os.path.join(work, "cli_only.py"), mutated)
         proc = run_mmdm("-b", "--python", copy, "--", "--out-dir", work)
         text = proc.stdout + proc.stderr

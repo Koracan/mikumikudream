@@ -42,7 +42,6 @@
 
 跑法：`<python> tests/run_all.py`（或 `cmd //c tools\\test.bat`，带 Qt 时 skip 基线 = 0 条）。
 """
-import hashlib
 import os
 import re
 import shutil
@@ -96,10 +95,6 @@ def run_mmdm(*argv, timeout=900):
 def read_bytes(path):
     with open(path, "rb") as handle:
         return handle.read()
-
-
-def sha256_of(path):
-    return hashlib.sha256(read_bytes(path)).hexdigest()
 
 
 def convert(model, motion, chain, end, bindings):

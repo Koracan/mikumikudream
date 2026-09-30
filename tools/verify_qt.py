@@ -47,7 +47,6 @@ stamp 把**安装当时的事实**（版本、arch、archives、aqtinstall 的 c
 退出码：0 = 通过；2 = 校验未通过（打印每一条 [FAIL]）；3 = 用法/参数错。
 """
 import argparse
-import hashlib
 import json
 import os
 import re
@@ -59,6 +58,8 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 import dsh_root  # noqa: E402 —— `.dsh/` 寻址的唯一实现
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 # ============================ 钉死值（改这里就是改「接受什么」） ============================
 
@@ -167,12 +168,7 @@ def _norm(path):
     return path.replace("\\", "/")
 
 
-def sha256_file(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def read_install_versions(root):

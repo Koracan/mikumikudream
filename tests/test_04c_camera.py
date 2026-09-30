@@ -33,7 +33,6 @@ sha256 钉与逐段/逐帧逐字节断言**一个字都没改**。其余用例�
 
 跑法：<python> tests/run_all.py（或 cmd //c tools\test.bat）。
 """
-import hashlib
 import json
 import os
 import shutil
@@ -46,6 +45,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 WORK = os.path.join(ROOT, "build", "t04c_camera")
@@ -112,7 +117,7 @@ def read_bytes(path):
 
 
 def sha256_of(path):
-    return hashlib.sha256(read_bytes(path)).hexdigest()
+    return hashing.sha256_bytes(read_bytes(path))
 
 
 def jvec(record, key):

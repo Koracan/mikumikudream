@@ -27,7 +27,6 @@ criteria[].definition：
 """
 import argparse
 import datetime
-import hashlib
 import json
 import math
 import os
@@ -35,6 +34,11 @@ import sys
 
 SCHEMA = "mmdm.h2/1"
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+if os.path.join(REPO_ROOT, "tools") not in sys.path:
+    sys.path.insert(0, os.path.join(REPO_ROOT, "tools"))
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 # 振幅/τ/f 判据的默认容差（票面："振幅 ±20%、衰减时间常数 ±30%、主频同量级"）。
 DEFAULT_AMP_TOL = 0.20
@@ -83,12 +87,7 @@ class H2DataError(Exception):
 
 # --------------------------------------------------------------------------- IO
 
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def read_jsonl(path):

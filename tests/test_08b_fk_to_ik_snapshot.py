@@ -38,7 +38,6 @@ io/vmd_file.h 的字节布局读，不看被测程序的自我声明）。
   * 把「未接管的帧逐字节沿用源动作」换成「一律自己重新编码」⇒ RoundTripByteIdentityTest 必须红；
   * 直接把产物写进 --output（不走 .partial + 改名）⇒ RefusalLeavesNoProductTest 必须红。
 """
-import hashlib
 import json
 import math
 import os
@@ -47,9 +46,17 @@ import shutil
 import struct
 import subprocess
 import unittest
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 BUILD = os.path.join(ROOT, "build")
 TMP = os.path.join(BUILD, "test-tmp", "fk-to-ik")
@@ -95,11 +102,7 @@ def run_mmdm(*argv, timeout=600):
                           errors="replace", timeout=timeout, cwd=ROOT)
 
 
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        digest.update(handle.read())
-    return digest.hexdigest()
+sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def read_bytes(path):

@@ -39,7 +39,6 @@
   * TDA ミク（.dsh/tda/miku.pmx）缺 ⇒ **红**（第三类资产：没有 skip 这条路）；
   * 源动作 = **入库样机** assets/fixtures/content-rich.vmd（票 55a 生成、随仓库走）⇒ 缺了是**红**，不是 skip。
 """
-import hashlib
 import json
 import math
 import os
@@ -52,6 +51,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
@@ -145,7 +150,7 @@ def viewport_dump(name, model, motion, frame):
 
 def sha256_file(path):
     with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+        return hashing.sha256_bytes(handle.read())
 
 
 # ---------------------------------------------------------------- ② 的数学（独立重算）

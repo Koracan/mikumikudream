@@ -207,11 +207,14 @@ skip 数当前基线 0 条。（这里的 0 条指**带 Qt 构建**时：调用�
 
 **事实**：同一条规则在**同一个文件**上踩了**两次** —— `tools/saba_harness/selftest.py` 的字节被**部署配方**钉着
 （`test_26_saba_harness_recipe.py` 当场比对"配方 == 部署"），两轮各自改了仓库这一边、没重新部署，**两次都是全量才抓到**。
-同族先例：`scripts/mmd_oracle_collect.py` 的字节被**入库 provenance 的 collector_sha256** 钉着（`test_58` 钉住）。
+同族先例：`scripts/mmd_oracle_collect.py` 的字节曾被**入库 provenance 的 collector_sha256** 钉着（`test_58`）
+—— 2026-09-30 的裁决把它**收编**进唯一实现（`tools/hashing.py`）、并把那条记录**定格成历史值**
+（`test_58` 从此钉「记录没被同步」，不再钉「两边相等」）。
 
 **规则**：
 1. 改一个字节被钉住的文件前，**先查它被什么钉着**（部署配方 / 入库 provenance / 冻结样机）；
-2. 改完**必须把另一边跟上**（重新部署 / 重钉），**或者干脆不改**并登记为例外；
+2. 改完**必须把另一边跟上**（重新部署 / 重钉），**或者**把另一边**定格成历史**（不改记录、明写
+   「记录是历史值」；`test_58` 那一轮就是这么做的），**或者干脆不改**并登记为例外；
 3. 它的验收要**把那条核对跑绿**（例如 `test_26`），不能只报"改好了"；
 4. 实现轮的**派单里这一条要像"不许刷 mtime"一样明写** —— 这两次都是派单没写才重踩的。
 
@@ -260,3 +263,27 @@ skip 数当前基线 0 条。（这里的 0 条指**带 Qt 构建**时：调用�
    实测给目录加 icacls /deny 之后那个位一点没变，而 CreateFileW 已经用 ERROR_ACCESS_DENIED(5)
    拒绝了。判据必须是**真的做一次**（建一个探针文件再删掉）—— "看起来允许"与"真的做到了"是两件事，
    这也是本文件第 1 条（先红后绿）在**产品代码**里的同一个形状。
+
+## 新条目（2026-09-30，tech lead）： 判**字节**的检查必须落在有**确定行尾规则**的路径上
+
+**事实**（行尾政策那一轮，`.scratch/eol-policy/`）：仓库里有一批守护按 sha256 校验**文本文件**，而仓库根没有 `.gitattributes`
+—— `core.autocrlf=true` 来自**系统级** gitconfig，于是同一份内容在不同机器上的**工作树字节不同**（实测：临时克隆里 1282 个受控文件中
+**448 个**的工作树行尾随 `core.autocrlf` 变，全部是**没有属性规则**的文本文件）。它已经造成过一处**活的、脆的** pin：
+`scripts/mmd_oracle_collect.py` 的字节曾被入库 provenance 的 `collector_sha256` 钉着（2026-09-30 收编之后那条记录
+定格成历史值）—— 当时绿只因为这台机器的检出恰好是 CRLF。
+
+**规则**：
+
+1. ★ **判字节（sha256 / 逐位 / `cmp`）的检查，它判的那个文件必须有一条确定行尾的规则** ★（`text eol=lf` / `text eol=crlf` / `-text` / `binary`）。
+   判据只有一条：`git check-attr text eol -- <path>` 里 `text` 不许 `unspecified`；`text` 是 `set` 时 `eol` 必须是 `lf`/`crlf`
+   （只写 `text` **不够**：那等于"blob 归一化 + 检出随 autocrlf"，仍然平台相关）。守卫与"被记账路径清单"在
+   `tools/check_recorded_bytes_eol.py`；清单**手维护**（新增一口 pin 不会自动进清单），理由与局限写在它的 docstring 里（ADR-0016）。
+   没有规则时红/绿取决于**机器**而不是产品 —— 那正是这条纪律要堵的。
+2. 判**内容**的检查要自己写清它判的是内容（解析后比结构/数值），**不要**把字节悄悄归一化再比：归一化把"身份"降级成"内容"
+   （本仓的化石：`collector_sha256` 记的是"这份真值是哪一份采集器产生的"，不是"内容一样"）。
+3. ★ **一条 git 工具坑（实测；它会让人去追一个不存在的改动）** ★：`text eol=crlf` 规则下的文件，index 里缓存的**尺寸**有时是
+   **blob 的字节数**（LF 那个数）；此时 `git status` 会把它报成 ` M`，而 `git diff --numstat` 是**空的**、
+   `git hash-object --path=<path>` 与索引 blob **相同**、`git update-index --refresh` 还一直说 `needs update`。
+   ⇒ 那是 **stat 缓存**的假象，不是内容改动。修法：`git add --renormalize -- <path>`（blob 不变，只刷新 stat；实测立刻转干净）。
+   ★ 新检出（`core.autocrlf` 真/假都一样）不会出现它；判"零迁移"要同时看 `git diff --numstat -- <paths>` 与
+   `git hash-object --path=<path>` vs `git ls-files -s`，**不要**只看 `git status` ★。

@@ -25,13 +25,14 @@ BulletSoftBody / BulletMultiThreaded 是刻意不 vendoring 的（冒烟配方�
 输出只有几行摘要 + 一行 `[OK]`/`[FAIL]`；差异逐条打印（最多 20 条）。退出码 0 = 逐字节一致。
 """
 import argparse
-import hashlib
 import os
 import sys
 import tarfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import vendor_refs  # noqa: E402 —— 参考源的定位/取回只有这一份实现
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -43,12 +44,7 @@ TAR_PREFIX = "bullet-2.76"
 MAX_DIFF_LINES = 20
 
 
-def sha256_of(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as fh:
-        for chunk in iter(lambda: fh.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
+sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def resolve_reference(explicit, fetch, vendor_root_arg):

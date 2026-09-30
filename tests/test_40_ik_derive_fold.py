@@ -26,7 +26,6 @@
 
 跑法：<python> tests/run_all.py（或 cmd //c tools\\test.bat）
 """
-import hashlib
 import json
 import os
 import shutil
@@ -39,6 +38,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 import ground_truth as gt  # noqa: E402
 
@@ -68,7 +73,7 @@ def run_mmdm(*argv, timeout=900):
 
 
 def sha256(path):
-    return hashlib.sha256(read_bytes(path)).hexdigest()
+    return hashing.sha256_bytes(read_bytes(path))
 
 
 def read_bytes(path):

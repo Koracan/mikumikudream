@@ -27,7 +27,6 @@
 Blender + mmd_tools 的离线验收（本文件不跑，见报告的原始输出）：
     cmd //c "tools\\blender_motion_check.bat" assets\\fixtures\\single-leg-ik.pmx <out.vmd> 0 30
 """
-import hashlib
 import io
 import json
 import math
@@ -36,9 +35,17 @@ import re
 import struct
 import subprocess
 import unittest
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = os.path.join(ROOT, "build", "test-tmp", "whole-motion")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -81,11 +88,7 @@ def run_mmdm(*argv, timeout=600, cwd=ROOT):
                           errors="replace", timeout=timeout, cwd=cwd)
 
 
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        digest.update(handle.read())
-    return digest.hexdigest()
+sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def read_bytes(path):

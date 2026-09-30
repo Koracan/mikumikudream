@@ -92,8 +92,6 @@ tech lead 把 t08a 合并进 `impl/cli-bake-pipeline`（`87818a4`）后要求两
 
 本票当时仍为 `in-progress`：H1 不变量统计（票面第 2 条）等票 06 落地后由 t08b 做 —— **t08b 已完成，见下**。
 
-
-
 ### t08b（本段交付：真 manifest 端到端 + H1 稳定性统计 + h2.json 接进报告）
 
 - 分支 `t08-report`（worktree `.dsh/wt/t08`）。先把集成分支并进来：`git merge impl/cli-bake-pipeline` →
@@ -136,6 +134,8 @@ report --artifacts）。**实测（作者树 `0e7d989`）**：
  "h1_verdict":"PASS","h2_status":"NOT_EXECUTED","h2_verdict":"NOT_EXECUTED"}
 ```
 
+★ 口径（2026-09-30 追记）★ 下面那行 `profile_sha256`（= `profiles/stable.json` 的 sha256）是**当时的检出字节**（CRLF 时代）：**历史转抄、不是判据**。
+这类字节今天由 ADR-0016 的**逐路径行尾规则**决定；同一份内容在不同 `core.autocrlf` 下检出的字节不同 —— 这正是行尾政策那一轮要消灭的那件事，所以这种 raw 值**既复算不出来、也不该拿来当判据**（要按字节判它，先给它一条规则）。
 合成的那份 manifest（作者树）长这样（字段顺序是冻结的）：
 
 ```

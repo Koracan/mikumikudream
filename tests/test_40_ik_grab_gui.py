@@ -23,7 +23,6 @@ CLI 的 motion_set_key（动作那一半的产物）、dump 里的上传字节�
 
 跑法：<python> tests/run_all.py -p "test_40_ik_grab_gui.py"（或 cmd //c tools\test.bat）。
 """
-import hashlib
 import json
 import math
 import os
@@ -36,6 +35,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 import ground_truth as gt  # noqa: E402
@@ -109,7 +114,7 @@ def digest_text(proc):
 
 def sha256_file(path):
     with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+        return hashing.sha256_bytes(handle.read())
 
 
 def read_bytes(path):

@@ -1,0 +1,7 @@
+# 采集器 mmd_oracle_collect.py 的字节是它的**版本身份**：
+# 入库 provenance 的 collector_sha256 记的就是「在跑的那份副本」的字节（2026-09-30 收编进
+# tools/hashing.py 之后，本仓这份是**新版本**，而那条记录**不同步改** —— tests/test_58 因此钉的是
+# 「记录没被同步」；采集器历史上有多个版本，不同 provenance 记的值本来就不同）。
+# ⇒ 检出必须恒 CRLF：否则同一份脚本在别的 core.autocrlf 下「身份」不可复算，现场记账就没有可复算的口径。
+# 这是全仓最「活」的一处字节记账（普查见 .scratch/eol-policy/spec.md 的 Further Notes）。
+mmd_oracle_collect.py text eol=crlf

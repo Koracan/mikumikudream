@@ -107,6 +107,9 @@
 * 还原（源文件 sha256 回到 `f1a57b2d4fd75b553176c4be6e38a8a55896804741468462318bde39d2ce6e3b`）+ `touch` + 重建
   ⇒ **绿**：`Ran 19 tests / OK`。
 
+★ 口径（2026-09-30 追记）★ 上面那个还原值（`src/eval/camera_dump_operator.cpp`）是**当时的检出字节**（CRLF 时代）：**历史转抄、不是判据**。
+这类字节今天由 ADR-0016 的**逐路径行尾规则**决定；同一份内容在不同 `core.autocrlf` 下检出的字节不同 —— 这正是行尾政策那一轮要消灭的那件事，所以这种 raw 值**既复算不出来、也不该拿来当判据**（要按字节判它，先给它一条规则）。
+
 ### 不许弄红（逐条）
 
 `test_04c_camera.py` 19 条、`test_23_vmd_key_order.py` 9 条、`test_io_vmd_curve_semantics.py` 5 条、

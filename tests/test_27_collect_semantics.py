@@ -34,7 +34,6 @@
 （既有替身故意不带顶点 API，用它证明"老 MMDBridge 会降级为不采顶点"）。
 """
 import contextlib
-import hashlib
 import importlib.util
 import io
 import json
@@ -49,6 +48,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 import oracle_common as oc  # noqa: E402  —— 读侧（tests/ 下的共用模块）
 
@@ -242,12 +247,7 @@ def read_provenance(output_dir):
         return json.load(handle)
 
 
-def sha256_of_file(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+sha256_of_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def collector_pin_problems(provenance, installed_copy):
@@ -503,6 +503,42 @@ class InputAccountingTest(unittest.TestCase):
         self.assertIn("sha256", proc.stdout + proc.stderr)
         self.assertFalse(os.path.isfile(os.path.join(output_dir, "provenance.json")),
                          "报错时不许留下半截 provenance")
+
+    def test_a_missing_hashing_py_is_an_error_and_writes_nothing(self):
+        """★ 会失败的路径 ★：现场少了 hashing.py（sha256 的**唯一**实现，ADR-0016）⇒ 报错、一个字节都不写。
+
+        采集器**不是单文件**：它 import 的唯一实现要跟它装在一起（真安装是**两份一起**复制到
+        <MMD>/mmdbridge_scripts/，见 docs/mmd-oracle-refresh.md §1）。缺了它必须当场报错，并打印
+        **找过的所有候选** —— 不许静默降级成「自己的另一份实现」（那会让「只有一份实现」这条判据空转）。
+        """
+        base = os.path.join(TMP, "subprocess", "hashing-present")
+        shutil.rmtree(base, ignore_errors=True)
+        output_dir, config_path = _write_config(base, {"sample": "fake"})
+        hashing_copy = os.path.join(base, "mmdbridge_scripts", "hashing.py")
+        self.assertTrue(os.path.isfile(hashing_copy),
+                        "装采集器时必须把唯一实现一起装上（§1 的两份）")
+
+        def run_once():
+            env = dict(os.environ)
+            env["MMDM_ORACLE_CONFIG"] = config_path
+            return subprocess.run([PYTHON, FAKE_RUNNER, COLLECTOR, base, "0", "2", "30"],
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                  timeout=300, cwd=ROOT, env=env)
+
+        os.remove(hashing_copy)                       # ★ 反证：把唯一实现拿走 ★
+        proc = run_once()
+        self.assertNotEqual(proc.returncode, 0, "缺唯一实现时必须报错（不许静默降级）")
+        text_out = proc.stdout + proc.stderr
+        self.assertIn("hashing.py", text_out, "报错里必须点名缺的是什么")
+        self.assertIn("与配置同目录", text_out, "报错里必须打印找过的候选（换机器时一眼看出该往哪放）")
+        written = sorted(os.listdir(output_dir)) if os.path.isdir(output_dir) else []
+        self.assertEqual(written, [], "报错时一个文件都不许写（连输出目录都不该建）")
+
+        shutil.copyfile(fake_scene.HASHING, hashing_copy)    # 正控：两份装回去 ⇒ 绿且真的写出数据
+        ok = run_once()
+        self.assertEqual(ok.returncode, 0, "装全了两份就该绿\n" + ok.stdout + ok.stderr)
+        self.assertTrue(os.path.isfile(os.path.join(output_dir, "provenance.json")))
+
 
     def test_collector_sha256_is_computed_by_the_collector_itself(self):
         """★ 票 01 ★ 配置里塞一个**假的** collector_sha256：抄配置的实现在这里就会露馅。"""

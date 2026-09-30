@@ -20,7 +20,6 @@ CLI 缝测不出这条判据：CLI 只走 execute，Python 的 invoke_operator �
 
 跑法：<python> tests/run_all.py（或 cmd //c tools\\test.bat）
 """
-import hashlib
 import os
 import shutil
 import subprocess
@@ -31,6 +30,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 import ground_truth as gt  # noqa: E402  —— 不可提交资产定位的**唯一**实现
 
@@ -51,7 +56,7 @@ IK_BONE = "左足ＩＫ"
 
 def sha256(path):
     with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+        return hashing.sha256_bytes(handle.read())
 
 
 def read_bytes(path):
@@ -108,7 +113,7 @@ class IkTakeoverInvokeTest(unittest.TestCase):
             self.assertTrue(left_bytes, "%s：%s 是空的" % (label, left))
             self.assertEqual(len(left_bytes), len(right_bytes),
                              "%s：%s 的字节数不同（%d vs %d）" % (label, name, len(left_bytes), len(right_bytes)))
-            self.assertEqual(hashlib.sha256(left_bytes).hexdigest(), hashlib.sha256(right_bytes).hexdigest(),
+            self.assertEqual(hashing.sha256_bytes(left_bytes), hashing.sha256_bytes(right_bytes),
                              "%s：%s 的 sha256 不同" % (label, name))
             self.assertEqual(left_bytes, right_bytes, "%s：%s 不是逐字节相同" % (label, name))
 

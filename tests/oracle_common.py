@@ -23,15 +23,22 @@
 复现/验证「manifest 变大」这一情形）。CI 与日常运行都不设它。
 """
 import glob
-import hashlib
 import json
 import os
 import shutil
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 DEFAULT_ORACLE_DIR = os.path.join(ROOT, "assets", "oracle")
 DEFAULT_FIXTURES_DIR = os.path.join(ROOT, "assets", "fixtures")
+
+# ★ 唯一的 sha256 实现住在 tools/（只算字节；ADR-0016）★ —— 这里把它接到读侧用的名字上。
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 _KINDS = ("model", "motion", "models", "motions")
 SAMPLE_SUFFIXES = (".pmx", ".vmd")
@@ -142,12 +149,7 @@ def fixtures_dir():
     return os.path.abspath(override) if override else DEFAULT_FIXTURES_DIR
 
 
-def sha256_of(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(65536), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def load_json(path):

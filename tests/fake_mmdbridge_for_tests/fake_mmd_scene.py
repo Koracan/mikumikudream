@@ -5,7 +5,9 @@
 **为什么要有这个文件（票 01）**：采集器现在有两条**硬要求**，读不到就报错、一个字节都不写：
 
   ① `model_path` / `motion_path` 的 sha256 必须进 provenance（输入记账是硬门槛）；
-  ② 采集器的 sha256 由它**自己算自己** ⇒ 它必须在现场找到**自己那份副本**。
+  ② 采集器的 sha256 由它**自己算自己** ⇒ 它必须在现场找到**自己那份副本**；
+  ③ 它 import 的 sha256 **唯一实现**（`tools/hashing.py`）也必须在现场 —— 真安装就是**两份一起**复制到
+     `<MMD>/mmdbridge_scripts/`（docs/mmd-oracle-refresh.md §1）；下面 install_collector() 照做。
 
 真实流程就是这么装的：docs/mmd-oracle-refresh.md 第 1 节让操作者把 `scripts/mmd_oracle_collect.py`
 复制成 `<MMD>/mmdbridge_scripts/mmd_oracle_collect.py`，MMDBridge 执行的是那一份（脚本被整份
@@ -24,6 +26,7 @@ FIXTURES = os.path.join(REPO_ROOT, "assets", "fixtures")
 DEFAULT_MODEL = os.path.join(FIXTURES, "chain-hang.pmx")
 DEFAULT_MOTION = os.path.join(FIXTURES, "chain-hang.vmd")
 COLLECTOR_FILENAME = "mmd_oracle_collect.py"
+HASHING = os.path.join(REPO_ROOT, "tools", "hashing.py")   # 采集器的**唯一** sha256 实现（ADR-0016），要跟着装
 
 
 def install_collector(base_dir, script=None):
@@ -36,6 +39,9 @@ def install_collector(base_dir, script=None):
     os.makedirs(scripts, exist_ok=True)
     target = os.path.join(scripts, COLLECTOR_FILENAME)
     shutil.copyfile(script or COLLECTOR, target)
+    # ★ 采集器不是单文件 ★：它 import 的唯一实现（hashing.py）也要在现场，否则死因是
+    # 「找不到 hashing.py」而不是被测的那条路径（真安装就是两份一起复制）。
+    shutil.copyfile(HASHING, os.path.join(scripts, "hashing.py"))
     return target
 
 

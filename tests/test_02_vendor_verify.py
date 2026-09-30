@@ -89,10 +89,10 @@ def copy_shared_modules(tree):
     """把被改脚本 import 的**兄弟模块**一起拷进临时树。
 
     这两条反证把 @tools/<verify_*_vendor.py>@ 拷到临时树里改一个 pin；脚本的 import 链是
-    @verify_*_vendor.py -> vendor_refs.py -> dsh_root.py@（@@.dsh/@@ 寻址的**唯一**实现）—— 缺哪一个，
-    死因都是 ImportError 而不是 pin（那条反证就变成空转）。
+    @verify_*_vendor.py -> vendor_refs.py -> hashing.py@（sha256 的**唯一**实现）+ @dsh_root.py@
+    （@@.dsh/@@ 寻址的**唯一**实现）—— 缺哪一个，死因都是 ImportError 而不是 pin（那条反证就变成空转）。
     """
-    for name in ("vendor_refs.py", "dsh_root.py"):
+    for name in ("vendor_refs.py", "hashing.py", "dsh_root.py"):
         shutil.copyfile(os.path.join(TOOLS, name), os.path.join(tree, name))
 
 

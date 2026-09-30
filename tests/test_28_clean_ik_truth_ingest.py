@@ -28,7 +28,6 @@
    这两条合起来才是「真实 MMD **读到了**模型动作里的 IK 开关轨」的干净证据（带相机段的那几份做不到，
    见票 24/25）。
 """
-import hashlib
 import json
 import math
 import os
@@ -38,8 +37,16 @@ import unittest
 
 import ground_truth as gt  # noqa: E402 —— 真值现场定位的唯一实现（别在别处推导路径）
 import oracle_common as oc
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+TOOLS = os.path.join(os.path.dirname(HERE), "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+
 ORACLE = oc.oracle_dir()
 FIXTURES = oc.fixtures_dir()
 
@@ -84,7 +91,7 @@ LEG_CHAIN_BONES = ("左ひざ", "左足首", "左つま先")
 
 
 def sha256_of_bytes(blob):
-    return hashlib.sha256(blob).hexdigest()
+    return hashing.sha256_bytes(blob)
 
 
 def load_rows(path):

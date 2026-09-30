@@ -33,11 +33,16 @@ tests/test_11_cli_closure.py 的 ScriptUsesBothFrontsTest 正是拿这份改动�
 「脚本真的同时用到两个前端」这条守卫会红。
 """
 import argparse
-import hashlib
 import os
 import shutil
 import subprocess
 import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 STEP_COUNT = 4
 CLI = "cli"
@@ -66,12 +71,7 @@ def banner(step, front, what):
     print("[step %d/%d] front=%-6s %s" % (step, STEP_COUNT, front, what), flush=True)
 
 
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def find_repo_root(start):

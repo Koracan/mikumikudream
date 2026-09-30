@@ -38,7 +38,6 @@ https://www.nicovideo.jp/watch/sm22498017 ★）。
 tests/ground_truth.py 的 _lamb_missing_details() 里只写一句结论。
 """
 import contextlib
-import hashlib
 import json
 import os
 import shutil
@@ -53,6 +52,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 import ground_truth as gt   # noqa: E402  —— 不可提交资产的定位器（唯一实现；lamb 与 miku 同一份）
 import dsh_root             # noqa: E402  —— .dsh/ 寻址的唯一实现（经 ground_truth 已在 sys.path 上）
@@ -124,12 +129,7 @@ def tmp_path(*parts):
     return os.path.join(TMP, *parts)
 
 
-def sha256_of(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def git_ignores(relpath):
@@ -231,7 +231,7 @@ def canonical_name_field(field):
 def read_vmd_structure(path):
     """按字节走一遍：段计数 / 有记录的段 / 缺的段 / 非规范插值块 / 非法名字段。"""
     data = open(path, "rb").read()
-    result = {"bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
+    result = {"bytes": len(data), "sha256": hashing.sha256_bytes(data)}
     off = VMD_HEADER
     counts, with_records, empty_sections, missing = {}, [], [], []
     noncanonical = illegal = 0
@@ -384,7 +384,8 @@ def copy_a_repo_shaped_tree_out_of_the_repo(destination):
 
     为什么是「仓库形状」而不是把 tests/ 摊平：ground_truth.py 按「本测试树的**仓库根**」去找那份唯一
     实现（os.path.join(dirname(tests), "tools")）—— 摊平到 <tmp>/ 下会让它去找 <tmp>/../tools。
-    于是这棵树 = 一个干净克隆的等价物：tests/ 有，tools/dsh_root.py 有，**没有 .dsh/**，也不是 git 仓库。
+    于是这棵树 = 一个干净克隆的等价物：tests/ 有，tools/dsh_root.py 与 tools/hashing.py 有，
+    **没有 .dsh/**，也不是 git 仓库。
     """
     tests_dir = os.path.join(destination, "tests")
     tools_dir = os.path.join(destination, "tools")
@@ -393,8 +394,8 @@ def copy_a_repo_shaped_tree_out_of_the_repo(destination):
     for name in sorted(os.listdir(HERE)):
         if name.endswith(".py"):
             shutil.copyfile(os.path.join(HERE, name), os.path.join(tests_dir, name))
-    shutil.copyfile(os.path.join(ROOT, "tools", "dsh_root.py"),
-                    os.path.join(tools_dir, "dsh_root.py"))
+    for name in ("dsh_root.py", "hashing.py"):
+        shutil.copyfile(os.path.join(ROOT, "tools", name), os.path.join(tools_dir, name))
     return tests_dir
 
 

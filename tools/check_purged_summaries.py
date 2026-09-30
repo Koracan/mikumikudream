@@ -148,12 +148,12 @@ DECLARED_SURVIVORS = [
     ),
     dict(
         glob=r"scripts/mmd_oracle_collect[.]py",
-        line=r".",
-        reason="\u2605 **字节被钉死（tech lead 2026-09-30 裁决：保持不动、登记为例外）** ★：本脚本是"
-               "入库 provenance 里 collector_sha256 的那一份（tests/test_58_real_mmd_attribution.py 的"
-               "COLLECTOR_SHA256 直接钉住它的 sha256）⇒ **改一个字就断掉「真值 ↔ 它当时的采集器」这条链**。"
-               "它留下的那一行是**运行期体积警告**（诊断行为：告诉操作者这次采集会写多大），"
-               "不是文档里对见证的转抄；要销掉它得另开一票重钉 provenance 的 collector_sha256。",
+        line=r"注意体积",
+        reason="**字节是采集器的「版本身份」**：入库 provenance 的 collector_sha256 记的是**当时在跑的那份"
+               "副本**的字节。2026-09-30 的裁决（tech lead）把它收编进唯一实现（tools/hashing.py）—— 本仓这份"
+               "从此是**新版本**，而**入库记录不同步改**（票 05：provenance 的历史不许改；tests/test_58 因此"
+               "只钉「记录没被同步」）。它留下的那一行是**运行期体积警告**（诊断行为：告诉操作者这次采集会写"
+               "多大），不是文档里对见证的转抄。",
     ),
     dict(
         glob=r"tools/check_purged_summaries[.]py",
@@ -428,9 +428,9 @@ DECLARED_MEASUREMENTS = [
     dict(
         glob=r"scripts/mmd_oracle_collect[.]py",
         line=r"注意体积",
-        reason="★ **tech lead 2026-09-30 裁决：保持不动、登记为例外** ★ 这一行是那个采集器的**运行期体积"
-               "警告**（诊断行为，不是文档里对见证的转抄）；它的 sha256 是入库 provenance 的 collector_sha256"
-               "（test_58 直接钉住）⇒ 改它就断链。要销掉得另开一票重钉 provenance。",
+        reason="这一行是那个采集器的**运行期体积警告**（诊断行为，不是文档里对见证的转抄）：它告诉操作者"
+               "这次采集会写多大。2026-09-30 收编进唯一实现之后，入库 provenance 里的 collector_sha256 定格成"
+               "**历史值**（见同表里该文件另一条登记）。",
     ),
     dict(
         glob=r"AGENTS\.md",

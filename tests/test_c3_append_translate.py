@@ -35,7 +35,6 @@ bake 那一半（ADR-0004：受付与/付与親影响的骨骼写**逆变换后�
 把终值直接写进去就会在 MMD 里被**再加一次**（世界位移 19.0 而不是真值的 9.0，就是「烘出来的动作
 位移翻倍」）。本文件同时钉「写进去的是 0」与「终值确实不是 0」两侧，并做一次纯 FK 回放对账。
 """
-import hashlib
 import importlib.util
 import json
 import os
@@ -48,6 +47,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+
+TOOLS = os.path.join(ROOT, "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -88,12 +93,7 @@ def _load_c3c5_helpers():
 C3C5 = _load_c3c5_helpers()
 
 
-def sha256_file(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 16), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def run_mmdm(*args):

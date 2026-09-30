@@ -20,7 +20,6 @@
                                           与票 06 Comments 里的实测数字
 """
 
-import hashlib
 import json
 import os
 import struct
@@ -47,6 +46,12 @@ DEFAULT_BLOCK = bytes(
 
 if os.path.dirname(os.path.abspath(__file__)) not in sys.path:
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools")
+if TOOLS not in sys.path:
+    sys.path.insert(0, TOOLS)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
 
 # ★ 票 51 ★ 这里原来有 `require_witness_model()`（要第三方模型）与
 # `候选表` / `理由函数`（那条**手写**的 skip 理由：原因 + 找过的全部候选 + 取回命令；
@@ -221,12 +226,7 @@ def world_max_deviation(a, b):
     return worst, len(common)
 
 
-def sha256_of(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 # --------------------------------------------------------------------------- #

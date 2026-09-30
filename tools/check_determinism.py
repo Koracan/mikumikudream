@@ -21,22 +21,22 @@
 （a）输出带纳秒时间戳的文件；（b）同一份 manifest 写两次但--stamp 字段**不在**豁免清单里。
 """
 import argparse
-import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+
 DEFAULT_IGNORED_FIELDS = ("generated_at_utc",)
 
 
-def sha256_of(path):
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
 
 
 def walk_files(root):
