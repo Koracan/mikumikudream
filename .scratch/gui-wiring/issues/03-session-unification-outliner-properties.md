@@ -377,3 +377,58 @@ OK
    `导出烘焙 VMD`（票 05）继续点名拒绝；`--gizmo-probe` / `--gizmo-window` 的语义一个字没改。
 9. **主检出的 HEAD 没动**；`.dsh/wt/t-gui01` / `.dsh/wt/t-gui02` 没动。
 10. **没新增 skip**：`[SKIP-CENSUS] 跳过 0 条`（全量见 `6`）。
+
+### 12. 收（tech lead 的独立验收，在主检出 master 上）
+
+**合并**：`1a35fb3`（no-ff；基线 `cae8bb7`）。全量在**主检出**上自己跑了一遍
+（`tools\build.bat` → `tools\pack.bat --build-only` → `tools\test.bat`，日志 `build/logs/gui03-accept.log`）：
+
+```text
+BUILD_RC=0
+PACK_RC=0
+Ran 1392 tests in 695.151s
+
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 1392 个用例全部通过
+TEST_RC=0
+```
+
+**计数账**：1357（票 02 收口后的实测）+ 35（本票新模块）= **1392 实测** ⇒ 与票面一致。
+本票改了别人的两个用例文件（`test_59` 两处、`test_60` 三处），我逐处看过：**每处只是一格台账数字 3 → 0**
+（外加为那条正控插一条它需要的现场 op），且都在注释里点名了原因与"自己的判据在哪个文件"。
+`key_widgets()` 确实一条没加（`--smoke-test` 仍 `13/13`），两块面板粘在既有的 `mmdm_outliner_tree` /
+`mmdm_properties_body` 上。
+
+**会话归一（本票的头号判据）我读了实现**：`GizmoSession` 的成员只剩 `TimelineSession *timeline_`（借来的），
+装载口是 `adopt(TimelineSession&, request)`（窗口那条路）与 `open(TimelineSession&, request, error)`
+（命令行/无头那两条路，调用方在栈上持有）—— 类里**没有**第二个 `TimelineSession` 对象。
+
+**我自己复现到的**（`--window-probe`，探针原文，缺省尺寸的 fixture 会话）：
+
+```text
+STEP ok=1 cmd=open_model   log_delta=1 sel=-1/
+STEP ok=1 cmd=open_motion  log_delta=1 sel=-1/
+STEP ok=1 cmd=select_bone  log_delta=1 sel=2/棒      ← outline:3（点大纲第 3 行 = 骨 #2）
+   [OUTLINE] rows=5 session_bones=4 rows_matched=1 selected_row=3 row_bone=2 conclusion_bone=2 matched=1
+STEP ok=1 cmd=edit_pose    log_delta=1 sel=2/棒      ← pose:rx:20（改属性面板那个数值框）
+   [PROPS] bone=2 name='棒' frame=0 has_bone=1 fields=7 matched=1 live=[rx:0.998752,rw:0.049938] conclusion=[rx:0.998752356,rw:0.049937617]
+STEP ok=1 cmd=keypose      log_delta=1 sel=2/棒      ← 打关键帧（选中的骨 + 当前帧）
+STEP ok=1 cmd=undo         log_delta=1 sel=2/棒      ← 一步撤销：那一次打键
+   [PROPS] … live=[rx:0.998752,rw:0.049938]（与上一行相同 ⇒ 撤掉的是键，不是姿势）
+STEP ok=1 cmd=undo         log_delta=1 sel=2/棒      ← 再一步：那一次改数
+   [PROPS] … live=[rx:0,rw:1]（回到静置）
+[OK] gui window probe: actions=14 ops=7 log_lines=7（每条 trigger 恰好一行）
+```
+
+三条我据此认下来的事：① **大纲那一行与会话是同一条命令**（`selected_row=3` / `row_bone=2` /
+`conclusion_bone=2` / `matched=1` —— 控件与结论逐字一致，正是反证 B 要打的东西）；
+② **属性面板走的是缝**（一条 `edit_pose` 就是一步可撤销的事务，`[PROPS] matched=1`），
+③ **打键与改数是两步**（两次 `undo` 分别退回"键"与"数"，逐位回到静置）。
+我把面板显示的那 7 个数与结论里的数**照抄**在票面里，不去解释 `pose:rx:20` 的角度语义 ——
+那是面板键空间自己的定义（`%.9g` 全量值 vs 面板 6 位显示精度，§11③ 已登记）。
+
+**我接受的两条披露**（§11 ①、②）："经视口拖一次"走的是 `GizmoSession` 的鼠标入口而不是 Qt 事件投递，
+以及没有在真窗口（`QT_QPA_PLATFORM=windows`）里手工点过 —— 这两件**都是票 04 的活**（它要在真窗口里判
+`Viewport::uploads()` 的真账本），本票不声称覆盖它们。
