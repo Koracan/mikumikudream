@@ -345,3 +345,56 @@ $ 同一个序列 + $MMDM_WINDOW_NO_FRAME_CACHE=1
 7. **主检出的 HEAD 没动**（它自己从 `1a35fb3` 走到 `39deaf2` = 票 03 的验收提交，那不是我）；
    `.dsh/wt/t-gui0{1,2,3}` 一个字没动；`git status --short` 在提交前只有本票的文件。
 8. **没新增 skip**：全量 `[SKIP-CENSUS] 跳过 0 条`（见 §5）。
+
+### 12. 收（tech lead 的独立验收，在主检出 master 上）
+
+**合并**：`3e6d25d`（no-ff；基线 `1a35fb3`）。全量在**主检出**上自己跑了一遍
+（`tools\build.bat` → `tools\pack.bat --build-only` → `tools\test.bat`，日志 `build/logs/gui04-accept.log`）：
+
+```text
+BUILD_RC=0
+PACK_RC=0
+Ran 1416 tests in 726.124s
+
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 1416 个用例全部通过
+TEST_RC=0
+```
+
+**计数账**：1392（票 03 收口后的实测）+ 24（本票新模块）= **1416 实测** ⇒ 与票面一致；没改别人的用例、没新增 skip。
+
+**那个"帧缓存命中却交别的帧的字节"的缺陷：我核了修法的作用域** —— `ensure_evaluation_at()` 的**唯一**调用点是
+`src/gui/viewport_scene.cpp:530`（装配那一条路），`src/gui/timeline.cpp` 里 `--timeline-dump` 那条路
+（`fingerprint_frame()` 在 1413 行）**一字未改** ⇒ 它没有顺手改掉另一条路的语义，只是补上了装配前的一次对齐。
+
+**我自己复现到的（离屏）**：
+
+```text
+[VIEWPORT] viewport=718x665 session_frame=5 scene_frame=5 scene_upload=1f65c5ff…226 (== conclusion_upload，同一批字节)
+[OK] mmdm_viewport [视口占位]: visible=1 size=718x665          ← 与上面同一对像素（独立来源）
+[TIMELINE] slider=5 frame=5 session_frame=5 matched=1 start=0 end=40 load_end=40 cache=hit
+缓存开/关两次跑：要上传的那批字节的 sha256 序列**逐字相同**（459c46be… → 1f65c5ff…，各 15 次）
+```
+
+**我自己复现到的（真窗口 `QT_QPA_PLATFORM=windows`：D3D11）**：
+
+```text
+[VIEWPORT] op 0..2 viewport=750x651 scene_upload=459c46be…
+[VIEWPORT] op 3    viewport=750x651 session_frame=5 scene_upload=1f65c5ff…     ← 擦到第 5 帧，字节真的换了
+[STEP]     op 5 ledger ok=1 … uploads=4 ledger=real
+[STEP]     op 6 trigger:mmdm_action_new_project ok=1 … state=has_session=0
+[VIEWPORT] op 6..7 scene_upload=- uploads=4 upload_fingerprint=e3b0c44298fc1c14…（= sha256(空)）upload_vertex_bytes=0
+[OK] gui window probe: actions=14 ops=8 log_lines=8 viewport=750x651 uploads=4 ledger=real
+```
+
+⇒ 真窗口里"画面跟着动"成立（`uploads` 涨、指纹换），`新建工程` 之后视口**真的清空**（账本末次是空批、顶点 0 字节）。
+
+**一条观察（不是缺陷，转给票 07）**：`新建工程` 之后那一行仍报 `aspect=1.60000002`（没有会话就没有可装配的场景，
+那个数退回默认值）。它和票 07 要统一的"像素只有一个来源"是同一类事 —— 到那一票一并把它说清：
+**有会话时**装配与拾取必须是控件那一对像素。
+
+**我接受的与本票无关的两条**：§7 的 ①（拾取像素仍是常数）与 ⑤（`新建工程` 后时间轴游标不复述问题）我判定是
+**真缺陷**，已立成票 07（`.scratch/gui-wiring/issues/07-window-input-parity.md`，提交 `d9fe345`），不在本票追账；
+§7 的 ②（真窗口里没有人手拖过滑块/点过菜单）与 ③（窗口路径 `load_end`/活末帧都是 615 的既有形状）我按披露接受。
