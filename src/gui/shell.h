@@ -32,7 +32,9 @@
 #include <QtCore/QVector>
 #include <QtWidgets/QMainWindow>
 
+#include <cstddef>
 #include <memory>
+#include <string>
 
 // 前向声明（**全局作用域**：它们是 Qt 的类，不是 mmdm::gui 里的同名类型 ——
 // 写在 namespace 里面会造出一批新类型，编译期会以"T 无法转换为 QAction*"这种形状炸出来）。
@@ -93,6 +95,34 @@ public:
     OutlinerPanel* outliner() const { return outliner_.get(); }
     PropertiesPanel* properties() const { return properties_.get(); }
 
+    // ★★ 票 04：视口与时间轴真的绑在会话上 ★★
+    //
+    // 三条线（都是窗口这一层的事 —— 会话不认识 Qt 控件）：
+    //   ① sync_viewport_size()         把视口控件**此刻的真实像素**交给会话（每条命令之前）。
+    //                                 票 01 的 1280x800 常数撤掉了：真窗口里视口是 750x651 这种大小；
+    //   ② sync_viewport_to_session()   **人**拖时间轴滑块 / 播放滴答之后的视图刷新：把**会话此刻那一帧**
+    //                                  的蒙皮结果交给视口（**不是**命令：不追加日志行）；
+    //   ③ flush_viewport_uploads()     真窗口那条路：抽事件直到控件把新的一批字节**真的**上传；
+    //      viewport_ledger()           真上传账本（Viewport::uploads()）的活控件读数。
+    //
+    // 判据（tests/test_62_viewport_timeline_binding.py）：探针打印 viewport=WxH 与 --smoke-test 里
+    // 视口控件的 size=WxH 对账、与 --viewport-dump --viewport-size WxH 的 aspect/camera 逐字对账；
+    // 真窗口下判 Viewport::uploads() 的次数与指纹。
+    void sync_viewport_size();
+    void sync_viewport_to_session();
+    bool flush_viewport_uploads(int timeout_ms);
+    // 真窗口那条路：抽事件直到视口**真的**画过至少一帧（= initialize() 走到了 render()）；
+    // offscreen 下 RHI 拿不到 ⇒ 永远是 false（调用方据此点名"要有 RHI 的真窗口"）。
+    bool wait_for_viewport_frames(int timeout_ms);
+    struct ViewportLedger {
+        std::size_t uploads = 0;
+        std::string first_fingerprint;
+        std::string last_fingerprint;
+        int last_scene_frame = 0;
+        std::size_t last_vertex_bytes = 0;
+    };
+    ViewportLedger viewport_ledger() const;
+
     // ★ 票 01：最近一次命令的**那一份结论** ★ —— 状态栏 / 面板 / 探针读的都是它（同一个对象，
     // 不是"控件一套、探针一套"）。没接过命令时是默认值（ok=false、空 action）。
     const AppOutcome& last_outcome() const { return last_outcome_; }
@@ -103,6 +133,11 @@ public:
     //     于是探针读到的结论就是控件读到的那一份。
     // 返回的就是 last_outcome()（引用；调用方要数日志行数就自己前后各读一次 command_log().size()）。
     const AppOutcome& run_window_op(const WindowOp& op);
+
+protected:
+    // ★ 票 04：窗口被缩放 ⇒ 把新的真控件像素交给会话（下一次装配用它；**不**在这里重发命令 ——
+    // 那会凭空多出一行命令日志）★
+    void resizeEvent(QResizeEvent* event) override;
 
 private:
     void build_menus();

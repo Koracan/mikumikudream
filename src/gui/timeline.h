@@ -415,6 +415,21 @@ public:
     // 为什么对账：把 A 的图套到 B 上会静默改坏 B 的动作（ik_constraint_graph_matches_model 的理由）。
     bool set_ik_graph_text(const std::string &text, std::string *error);
 
+    // ★★ 票 04：**视口装配**要的那一份数据必须来自求值器**真的算过**的那一帧 ★★
+    //
+    // 病根（本票在真窗口探针里实测到的那个假绿）：帧缓存（票 15/36）存的是**哈希**（每帧的
+    // bone/vertex sha256），命中时"不碰求值器"是一条正当的加速 —— 但视口要上传的是求值器里的
+    // skinned_positions / normals。于是 5 -> 8 -> 5 之后 display_frame() 是 5（装配的守卫因此放行），
+    // 而求值器还停在**第 8 帧**：交出去的顶点字节属于第 8 帧（缓存关掉时才是对的）。
+    // 一句话：**display_frame() 只说明"请求到了这一帧"，不说明"求值器在这一帧"。**
+    //
+    // 这条口子把求值器**真的**带到 frame：先走**同一条** go_to()（越界 / 命中 / 未命中都在它里面），
+    // 若求值器不在这一帧（world_frame_ != frame）就**重算**（同一条 seek_world：往回擦走"从起始帧
+    // 重建 + 连续跑到该帧"）。它**只**给视口装配用 —— --timeline-dump 那条路一个字都没动
+    //（票 15/36 的 cache=hit / evaluations 计数照旧）。
+    // 返回 false ⇒ *problem 点名（来自 go_to 的越界 / 求值失败）。
+    bool ensure_evaluation_at(FrameIndex frame, std::string *problem);
+
     // ★ 擦洗（唯一的显示数据出口）★ 见文件头的语义核心：
     //   * 缓存命中 ⇒ 直接返回那一帧**当初连续跑到**时的结果（不碰求值器 —— 一条真的加速路径）；
     //   * 缓存未命中 ⇒ 先把物理世界弄到这一帧（往前：逐帧推进；往回：从起始帧**重建**再连续跑到它），

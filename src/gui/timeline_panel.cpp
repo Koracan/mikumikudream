@@ -72,6 +72,9 @@ TimelinePanel::TimelinePanel(QWidget *parent) : QWidget(parent) {
     QObject::connect(slider_, &QSlider::valueChanged, this, [this](int value) {
         if (value == frame_) return;
         apply_frame(value, /*sync_slider=*/false);   // 拖滑块 = 擦洗（与代码调用同一条路）
+        // ★ 票 04：**人**拖动滑块之后告诉窗口一次（窗口据此把视口那批字节换成这一帧的）★
+        // 程序化的 set_frame()/attach_session() 不走这里（它们由那条命令自己的 apply_outcome 收尾）。
+        if (scrub_callback_) scrub_callback_(frame_);
     });
     refresh();
 }
@@ -174,7 +177,34 @@ void TimelinePanel::tick() {
         pause();
         return;
     }
-    apply_frame(frame_ + 1, /*sync_slider=*/true);
+    // ★ 票 04：播放的每一滴答走**数据路径**的 TimelineSession::advance() ★（票面第 3 条）
+    // advance() = go_to(会话上一帧 + 1)，并且它自己按**活**范围守住"越过末帧"那条（越了 → 点名 + 不推进）。
+    // 会话缺席时（没有装载过东西）控件仍然可以推进它自己的游标 —— 那是票 15 的形状，不变。
+    if (session_ == nullptr) {
+        apply_frame(frame_ + 1, /*sync_slider=*/true);
+        return;
+    }
+    const TimelineFrameSample &sample = session_->advance();
+    if (!session_->last_error().empty()) {
+        // 会话拒绝了这一步（越过活末帧）：游标留在原地、**暂停**，并把点名留给 report().error。
+        report_.error = session_->last_error();
+        pause();
+        return;
+    }
+    frame_ = session_->display_frame();
+    report_.cache = sample.cache;
+    report_.fingerprint = sample.frames.fingerprint;
+    report_.bone_sha256 = sample.frames.bone_sha256;
+    report_.vertex_sha256 = sample.frames.vertex_sha256;
+    report_.edit_sha256 = sample.edit_sha256;
+    report_.error = session_->last_error();
+    if (slider_ != nullptr && slider_->value() != frame_) {
+        const QSignalBlocker blocker(*slider_);
+        slider_->setValue(frame_);
+    }
+    refresh();
+    // ★ 票 04：播放的每一滴答也要把视口那批字节带到这一帧（人看着它动）★
+    if (scrub_callback_) scrub_callback_(frame_);
 }
 
 void TimelinePanel::refresh() {

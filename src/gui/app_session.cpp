@@ -24,10 +24,25 @@ namespace {
 //   * substeps / camera_aspect：与票 14/15 的默认同一个数（substeps 2；aspect 1.6 = 1280/800）。
 constexpr const char *kAppSessionProfile = "none";
 constexpr int kAppSessionSubsteps = 2;
-constexpr int kAppSessionViewportWidth = 1280;
-constexpr int kAppSessionViewportHeight = 800;
+// ★★ 票 04：票 01 那两个常数（1280x800）**不再是装配的输入** ★★
+//
+// 装配（fill_upload / assemble_viewport）现在用的是**调用方交进来的真控件像素**
+//（AppSession::set_viewport_size；唯一来源 = 视口控件自己的 width()/height()）—— 真窗口里那个控件是
+// 750x651 这种大小（菜单栏 + 时间轴 + 两个 dock 把中央区挤剩这么多），拿 1280x800 顶上去画出来的是
+// **另一台相机**（aspect 1.6 vs 1.152），而这件事在"上传字节的指纹"上**看不见**（指纹只覆盖顶点/索引
+// 字节，不含相机矩阵）⇒ 于是"真控件像素"这条判据必须由**像素本身**（探针的 viewport=WxH 与
+// --viewport-dump 同一条口径）来判，不能靠指纹。
+//
+// 下面这两个数只剩**一处**用途：**拾取/操作器会话**（GizmoSession）的像素空间。那条路的像素是
+// "人点下去的那一下"的坐标（票 16/18 的口径），票 03 的 pick/grab 期望值就是在这两个数下算出来的；
+// 把拾取也换成真控件像素是**另一件事**（它会把票 03 的像素输入与命中结果一起挪动），本票不顺手做 ——
+// 登记在票面 Comments 的披露里（"没做成的事"）。
+constexpr int kGizmoSessionViewportWidth = 1280;
+constexpr int kGizmoSessionViewportHeight = 800;
+// 会话选项里的 camera_aspect：与票 14/15 的默认同一个数（1.6）。它**不是**装配的 aspect
+//（装配的 aspect 来自真控件像素）—— 它是 TimelineSession 自己的会话相机默认值，本票一个字没动。
 constexpr float kAppSessionAspect =
-    static_cast<float>(kAppSessionViewportWidth) / static_cast<float>(kAppSessionViewportHeight);
+    static_cast<float>(kGizmoSessionViewportWidth) / static_cast<float>(kGizmoSessionViewportHeight);
 
 std::string yes_no(bool value) { return value ? "1" : "0"; }
 
@@ -98,8 +113,8 @@ GizmoSessionRequest gizmo_request_for(const TimelineSession &session, const std:
     request.frame = session.display_frame() >= 0 ? session.display_frame() : session.meta().start_frame;
     request.profile = kAppSessionProfile;
     request.substeps = kAppSessionSubsteps;
-    request.width = kAppSessionViewportWidth;
-    request.height = kAppSessionViewportHeight;
+    request.width = kGizmoSessionViewportWidth;    // 见上面那两个常数的注释（拾取那条路，票 03 的口径）
+    request.height = kGizmoSessionViewportHeight;
     request.radius = kBonePickRadius;
     return request;
 }
@@ -118,6 +133,15 @@ bool parse_float_text(const std::string &text, float *out) {
     if (end == nullptr || *end != '\0') return false;
     *out = static_cast<float>(value);
     return true;
+}
+
+// ★ 票 04：$MMDM_WINDOW_NO_FRAME_CACHE=1 —— **测试注入**（默认关）：让窗口会话的帧缓存**关掉**。
+// 判据是票 15 那一条"帧缓存只是加速器"：同一条 op 脚本跑两遍（带 / 不带这个注入），每一步
+// "要上传的那批字节"的 sha256 必须**逐字节相同**。只在 load() 那一支生效（工程文件里自带
+// frame_cache 那一格 —— 两个来源必然漂，见 load_project() 的注释）。
+bool window_no_frame_cache() {
+    const char *text = std::getenv("MMDM_WINDOW_NO_FRAME_CACHE");
+    return text != nullptr && *text != '\0' && std::string(text) != "0";
 }
 
 // 双精度那一份（pose 的值要原样进结论）。
@@ -250,7 +274,8 @@ bool FileDialogAnswers::next(const std::string &what, std::string *path, std::st
 std::string window_op_grammar() {
     return "trigger:<动作稳定名> | open-model:<path> | open-motion:<path> | open-project:<path> | "
            "save-project:<path> | frame:<n> | undo | redo | select:<骨下标> | pick:<px>,<py> | "
-           "outline:<行号> | pose:<分量>:<值> | keypose[:<骨名>[:<帧>]] | drag:... | grab:...";
+           "outline:<行号> | pose:<分量>:<值> | keypose[:<骨名>[:<帧>]] | drag:... | grab:... | "
+           "assemble | ledger | play:<滴答数>";
 }
 
 bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) {
@@ -385,6 +410,24 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         op->kind = WindowOpKind::Redo;
         return true;
     }
+    // ★ 票 04：视口那半的两个 op（都不带参数）★
+    if (colon == std::string::npos && head == "assemble") {
+        op->kind = WindowOpKind::Assemble;
+        return true;
+    }
+    if (colon == std::string::npos && head == "ledger") {
+        op->kind = WindowOpKind::ViewportLedger;
+        return true;
+    }
+    if (head == "play") {
+        int count = 0;
+        if (!parse_int_text(tail, &count) || count <= 0) {
+            return fail("play 要给一个**正**的滴答数：play:<n>（拿到 " + quote(tail) + "）");
+        }
+        op->kind = WindowOpKind::Play;
+        op->count = count;
+        return true;
+    }
     return fail("只认这些前缀");
 }
 
@@ -455,28 +498,186 @@ AppOutcome AppSession::finish(AppOutcome outcome) {
     return outcome;
 }
 
-void AppSession::fill_upload(AppOutcome *outcome) {
-    if (session_ == nullptr) return;
-    const Scene &scene = session_->scene();
-    if (scene.models.empty()) return;   // 没有几何可装配（"没有模型"不是装配失败，是没有东西要画）
-    outcome->upload_attempted = true;
+// ★★ 票 04：视口的真控件像素（唯一来源 = 调用方交进来的控件几何）★★
+void AppSession::set_viewport_size(int width, int height) {
+    viewport_width_ = width > 0 ? width : 0;
+    viewport_height_ = height > 0 ? height : 0;
+}
+
+// ★★ 票 04：**唯一**一处装配 ★★ —— 把"此刻要交给视口的那批字节"算出来（纯读、不改会话、不碰控件）。
+//
+// 三条纪律：
+//   ① 像素用**调用方交进来的真控件像素**（票 01 的 1280x800 常数从这条路上撤掉了）；
+//   ② 帧用会话**此刻**那一帧（display_frame()），并把"会话不在这一帧"交给装配自己的守卫去点名
+//      （build_viewport_scene_from_session 的第一条守卫）—— 这里不另写一份判断；
+//   ③ 失败一律**点名**（没有会话 / 没有模型 / 尺寸没交进来 都有各自的句子），不静默给空场景。
+AppSession::AppViewport AppSession::assemble_viewport() {
+    AppViewport result;
+    result.width = viewport_width_;
+    result.height = viewport_height_;
+    if (session_ == nullptr) {
+        result.nothing_to_draw = true;
+        result.problem = "还没有会话 —— 没有东西可画（先 File → 新建工程 / 导入 PMX · VMD / 打开工程）";
+        return result;
+    }
+    if (session_->scene().models.empty()) {
+        result.nothing_to_draw = true;
+        result.problem = "会话里没有模型实例 —— 没有几何可装配（先导入一个 .pmx，或者打开一个工程文件）";
+        return result;
+    }
+    result.attempted = true;
+    result.frame = session_->display_frame();
+    if (!viewport_size_known()) {
+        result.problem = "视口的**真控件像素**还没交给会话（现在 " + std::to_string(viewport_width_) + "x" +
+                         std::to_string(viewport_height_) +
+                         "）：装配要的是视口控件自己的 width()/height()，"
+                         "拿一个常数顶上就是票 01 那个临时值 1280x800（票 04 撤掉了它）—— "
+                         "调用方（MainWindow）在每条命令之前 set_viewport_size()。";
+        return result;
+    }
     SessionSceneRequest request;
-    request.frame = session_->display_frame();
-    request.width = kAppSessionViewportWidth;
-    request.height = kAppSessionViewportHeight;
-    ViewportScene assembled = build_viewport_scene_from_session(request, *session_);
-    if (!assembled.ok) {
-        outcome->upload_error = assembled.error;   // 点名（例如会话还没求值到那一帧）
+    request.frame = result.frame;
+    request.width = viewport_width_;
+    request.height = viewport_height_;
+    result.scene = build_viewport_scene_from_session(request, *session_);
+    if (!result.scene.ok) {
+        result.problem = result.scene.error;   // 装配自己的点名（例如会话还没求值到那一帧）
+        return result;
+    }
+    result.ok = true;
+    return result;
+}
+
+void AppSession::fill_upload(AppOutcome *outcome) {
+    // 结论里那两格像素**永远**填（成功/失败都知道画多大）；装配失败或缺东西时 upload_ok=false。
+    outcome->viewport_size_known = viewport_size_known();
+    outcome->viewport_width = viewport_width_;
+    outcome->viewport_height = viewport_height_;
+    const AppViewport assembly = assemble_viewport();
+    if (!assembly.attempted) return;   // 没有会话 / 没有模型：没东西可画（**不是**失败）
+    outcome->upload_attempted = true;
+    outcome->upload_frame = assembly.frame;
+    if (!assembly.ok) {
+        outcome->upload_error = assembly.problem;   // 点名（尺寸没交进来 / 会话不在这一帧 / …）
         return;
     }
     outcome->upload_ok = true;
-    outcome->upload_fingerprint = assembled.fingerprint;
-    outcome->upload_frame = assembled.frame;
-    if (!assembled.instances.empty()) {
-        outcome->upload_vertices = assembled.instances[0].vertex_count;
-        outcome->upload_indices = assembled.instances[0].indices.size();
+    outcome->upload_fingerprint = assembly.scene.fingerprint;
+    outcome->upload_frame = assembly.scene.frame;
+    if (!assembly.scene.instances.empty()) {
+        outcome->upload_vertices = assembly.scene.instances[0].vertex_count;
+        outcome->upload_indices = assembly.scene.instances[0].indices.size();
     }
-    outcome->upload_scene = std::move(assembled);
+    outcome->upload_scene = assembly.scene;   // assembly 是 const（拷贝；widget 收的就是它）
+}
+
+// ★ 票 04：装配的**命令**形状（--window-op assemble）—— 让"装配"这件事的失败路径也有判据。
+// 成功时它把**同一份**装配结果（上面那个唯一实现）放进结论；消息里点名像素 + 帧 + 几何 + 指纹。
+AppOutcome AppSession::assemble_viewport_command(const std::string &action) {
+    AppOutcome outcome = begin("assemble_viewport", action);
+    const AppViewport assembly = assemble_viewport();
+    outcome.viewport_size_known = viewport_size_known();
+    outcome.viewport_width = viewport_width_;
+    outcome.viewport_height = viewport_height_;
+    if (!assembly.ok) {
+        outcome.status = "refused";
+        outcome.message = "装配（视口要上传的那批字节）被拒绝：" + assembly.problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "装配：会话第 " + std::to_string(assembly.frame) + " 帧、视口 " +
+                      std::to_string(assembly.width) + "x" + std::to_string(assembly.height) +
+                      "（aspect " + number_text(static_cast<double>(assembly.scene.aspect)) + "）、" +
+                      std::to_string(assembly.scene.vertex_bytes / sizeof(float) / kViewportVertexFloats) +
+                      " 顶点 + " +
+                      std::to_string(assembly.scene.index_bytes / sizeof(std::uint32_t)) + " 索引（" +
+                      std::to_string(assembly.scene.vertex_bytes) + " + " +
+                      std::to_string(assembly.scene.index_bytes) + " 字节）、指纹 " +
+                      assembly.scene.fingerprint + "；相机 " + assembly.scene.camera_source +
+                      "（from_track=" + (assembly.scene.camera_from_track ? "true" : "false") +
+                      "，camera_matrix_sha256=" + assembly.scene.camera_matrix_sha256 + "）";
+    return finish(std::move(outcome));
+}
+
+// ★ 票 04：时间轴**播放**那条线的记账命令（--window-op play:<n>）★
+//
+// 推进本身**不在**这里做：控件（TimelinePanel::tick）每一滴答调 TimelineSession::advance()，
+// 命令只收下"控件跑了几个滴答、游标从哪到哪、控件与会话是不是同一帧"这份字据 —— 与 outline/pose
+// 同一条形状（控件真的动了，命令只是它的字据）。没有会话 ⇒ **点名拒绝**。
+AppOutcome AppSession::note_playback(int ticks, int from_frame, int to_frame, int session_frame,
+                                    const std::string &action) {
+    AppOutcome outcome = begin("playback_ticks", action);
+    outcome.playback_ticks = ticks;
+    outcome.playback_from_frame = from_frame;
+    outcome.playback_to_frame = to_frame;
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message = "播放：还没有会话（先 File → 新建工程 / 导入 PMX · VMD）—— " +
+                          std::to_string(ticks) + " 个滴答没有东西可推（控件自己的游标照样会动，"
+                          "但那不是「这个会话在播放」）";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const int live = session_->display_frame();
+    outcome.playback_widget_matches_session = live == to_frame && live == session_frame;
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "播放：时间轴控件跑了 " + std::to_string(ticks) + " 个滴答（每一滴答走 "
+                      "TimelineSession::advance()），游标 " + std::to_string(from_frame) + " -> " +
+                      std::to_string(to_frame) + "；会话现在停在第 " + std::to_string(live) +
+                      " 帧（控件的游标 == 会话那一帧 = " +
+                      (outcome.playback_widget_matches_session ? "1" : "0") +
+                      "；播放到末尾会暂停，不回绕也不越界）";
+    return finish(std::move(outcome));
+}
+
+// ★ 票 04：真上传账本（Viewport::uploads()）—— 那一串由调用方交进来（会话不碰控件）。
+//
+// 为什么无头下必须**点名拒绝**：offscreen 平台插件没有 RhiBasedRendering 能力 ⇒ QRhiWidget 拿不到 RHI
+// ⇒ 一次上传都不会发生（uploads() 恒为空）。"空账本"与"画面没动"在探针输出里看起来一模一样 ——
+// 那就是"静默当绿"。所以在无头下这一条**点名说清"要真窗口"**，谁也不能拿它当"上传过了"的字据。
+AppOutcome AppSession::viewport_ledger(std::size_t uploads, const std::string &first_fingerprint,
+                                       const std::string &last_fingerprint, int last_scene_frame,
+                                       std::size_t last_vertex_bytes, const std::string &action) {
+    AppOutcome outcome = begin("upload_ledger", action);
+    const std::string platform = QGuiApplication::platformName().toStdString();
+    outcome.upload_platform = platform;
+    if (platform == "offscreen") {
+        outcome.status = "refused";
+        outcome.message =
+            "上传账本（Viewport::uploads()）要**真窗口**：现在是**无头**（platform=offscreen）—— "
+            "offscreen 平台插件没有 RhiBasedRendering 能力 ⇒ 视口拿不到 RHI ⇒ **一次上传都不会发生**，"
+            "账本必然是空的。空账本**不是**绿（无头下「画面跟着动」只能判**要上传的那批字节**的 sha256）。"
+            "要读真账本：set QT_QPA_PLATFORM=windows 再跑同一条 --window-probe"
+            "（src/gui/main.cpp 会在每条 op 之后等一次**真的**上传，然后把 uploads() 的账交到这里）。";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    if (uploads == 0) {
+        outcome.status = "refused";
+        outcome.message = "上传账本（Viewport::uploads()）：真窗口（platform=" + platform +
+                          "）起来了，可是控件**一次都没上传**（0 次）—— 那说明 initialize() 没成、"
+                          "或者没有任何一次 set_scene 走到 render()。这不是「账本是空的」，是"
+                          "「画面根本没动」（rc=1）。";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.upload_records = uploads;
+    outcome.upload_first_fingerprint = first_fingerprint;
+    outcome.upload_last_fingerprint = last_fingerprint;
+    outcome.upload_last_scene_frame = last_scene_frame;
+    outcome.upload_last_vertex_bytes = last_vertex_bytes;
+    const bool changed = first_fingerprint != last_fingerprint;
+    outcome.message = "上传账本（Viewport::uploads()，platform=" + platform + "）：**真的**上传了 " +
+                      std::to_string(uploads) + " 次；第一次指纹 " + first_fingerprint + "；最后一次指纹 " +
+                      last_fingerprint + "（scene 帧 " + std::to_string(last_scene_frame) + "、顶点 " +
+                      std::to_string(last_vertex_bytes) + " 字节）；指纹变过=" +
+                      (changed ? std::string("yes") : std::string("no"));
+    return finish(std::move(outcome));
 }
 
 bool AppSession::load(const std::string &model_path, const std::string &motion_path, std::string *error) {
@@ -485,7 +686,8 @@ bool AppSession::load(const std::string &model_path, const std::string &motion_p
     request.motion_path = motion_path;
     request.start_frame = 0;
     request.end_frame = -1;
-    request.frame_cache = true;
+    // ★ 票 04：默认开（票 15 的默认）；$MMDM_WINDOW_NO_FRAME_CACHE=1 时关掉（判据：逐字节相同）★
+    request.frame_cache = !window_no_frame_cache();
     request.profile = kAppSessionProfile;
     request.substeps = kAppSessionSubsteps;
     request.camera_aspect = kAppSessionAspect;

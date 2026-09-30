@@ -1205,6 +1205,47 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
     return true;
 }
 
+// ★ 票 04：把求值器**真的**带到这一帧（视口装配的唯一入口；理由写在 timeline.h 的声明旁边）。
+bool TimelineSession::ensure_evaluation_at(FrameIndex frame, std::string *problem) {
+    go_to(frame);   // 同一条请求路径：越界 / 缓存命中 / 缓存未命中都在它里面
+    if (!last_error_.empty()) {
+        if (problem != nullptr) *problem = last_error_;
+        return false;
+    }
+    if (world_frame_ == frame) return true;   // 求值器已经真的停在这一帧上（未命中那条路就是这个结局）
+    // 缓存命中但求值器停在**别的**帧：真的重算到这一帧（同一条 seek_world）。
+    TimelineFrameSample rerun;
+    if (!seek_world(frame, &rerun)) {
+        if (problem != nullptr) {
+            *problem = last_error_.empty()
+                           ? ("[FAIL] timeline: 把求值器重算到第 " + std::to_string(frame) + " 帧失败")
+                           : last_error_;
+        }
+        return false;
+    }
+    const TimelineFrameFingerprints now = fingerprint_frame();
+    // 一致性守卫：重算出来的字节必须与**缓存里那一份**（= 当初连续跑到这一帧的结果）逐位相同。
+    // 不同 ⇒ 这是真缺陷（ADR-0009 的「任意帧 == 从起始帧连续跑到该帧」被违反）⇒ **点名**，
+    // 不静默改用新的那一份（两种结果里哪一种对，不该由这条口子来裁）。
+    const auto found = cache_.find(cache_key(frame));
+    if (found != cache_.end() && found->second.frames.fingerprint != now.fingerprint) {
+        const std::string text =
+            "[FAIL] timeline: 视口装配重算第 " + std::to_string(frame) +
+            " 帧的字节与帧缓存里那一份不同（缓存 " + found->second.frames.fingerprint + " -> 重算 " +
+            now.fingerprint + "）：帧缓存只是加速器，两条路必须逐位相同";
+        if (violation_.empty()) violation_ = text;
+        log_.push_back(text);
+    }
+    if (found == cache_.end() && request_.frame_cache) {
+        CacheEntry entry;
+        entry.frame = frame;
+        entry.frames = now;
+        entry.edit_sha256 = edit_digest();
+        cache_[cache_key(frame)] = entry;
+    }
+    return true;
+}
+
 TimelineFrameFingerprints TimelineSession::fingerprint_frame() {
     TimelineFrameFingerprints fingerprints;
     // ★ 蒙皮**只**走 SkeletonEvaluator::skin()（仓库里唯一一份蒙皮实现；dump_bones --vertices 同源）★
