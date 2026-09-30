@@ -508,3 +508,48 @@ OK
 
 
 
+
+### 12. 收（tech lead 的独立验收，在主检出 master 上）
+
+**合并**：`cae8bb7`（no-ff；基线 `9c26215`）。全量在**主检出**上自己跑了一遍
+（`tools\build.bat` → `tools\pack.bat --build-only` → `tools\test.bat`，日志 `build/logs/gui02-accept.log`）：
+
+```text
+BUILD_RC=0
+PACK_RC=0
+Ran 1357 tests in 658.157s
+
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 1357 个用例全部通过
+TEST_RC=0
+```
+
+**计数账**：1330（票 01 收口后的实测）+ 27（本票新模块）= **1357 实测** ⇒ 与票面一致；
+`tests/test_59_window_wiring.py` 只是被改了行为（`def test_` 条数 **±0**：30 增 / 5 删都在用例体内），
+没有删/改别人的用例，没有新增 skip。
+
+**我自己复现到的（不是抄 §2/§3）**：`$MMDM_FILE_DIALOG_ANSWERS` 注入下，探针逐条 op 的原文：
+
+```text
+ok=1 cmd=open_model    log_delta=1 upload=459c46be  state=has_model=1 has_motion=0 frame=0 end=0
+ok=1 cmd=open_motion   log_delta=1 upload=459c46be  state=has_model=1 has_motion=1 frame=0 end=40
+ok=1 cmd=set_frame     log_delta=1 upload=1f65c5ff  state=frame=5 end=40（活末帧）
+ok=1 cmd=save_project  log_delta=1 upload=1f65c5ff  msg=保存工程 'build/test-tmp/gui02-accept-check/proj2.json'：3449 字节 sha256=f4fa9a1f…
+ok=1 cmd=open_project  log_delta=1 upload=1f65c5ff  msg=format='mmdm.project/1'，模型引用 '../../../assets/fixtures/single-joint-…'（相对路径，ADR-0006）
+ok=1 cmd=new_project   log_delta=1 upload=-          state=has_session=0 frame=-1
+[OK] gui window probe: actions=14 ops=6 log_lines=6（每条 trigger 恰好一行）
+```
+
+两条值得记下来的性质（都是**用法**，不是缺陷）：
+
+1. **一次 `导入 PMX · VMD` = 一个文件**（这正是票面允许并写清的设计：一个对话框、按扩展名分支）。
+   要"模型 + 动作"就点/触发两次 —— 我第一次自己复现时按"一次导入两个"写脚本，于是 `frame:5` 被
+   点名拒绝（会话当时只有模型、活范围 `[0,0]`），那是我的脚本错、不是命令错。
+2. 工程文件往返之后**画面是同一批字节**：`save → open` 之后 `frame=5` 那一行的 `upload=` 与保存前
+   **逐字相同**（`1f65c5ff…`）—— 这比"字段一致"更强一点：重开之后画出来的还是那一帧。
+
+**我接受的一条披露**（§11 ⑤）：真 `QFileDialog` 没有被人手点过 —— 只做了行为实验（不注入时它真的
+开框并阻塞到被 `timeout` 杀掉；注入时不弹框 rc=0）。"人点对话框"这条要等便携包（票 06）里由人亲眼试；
+本票的判据不声称覆盖它（本票也不许在无头下弹模态框，这条**已**被用例钉着）。
