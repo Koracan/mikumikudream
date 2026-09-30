@@ -88,6 +88,11 @@ struct AppState {
     std::string selected_bone_name;
     std::size_t bones = 0;             // 模型的骨数（选中骨的下标判据就是它）
     std::size_t commands = 0;          // 命令日志的行数（现读）
+    // ★ 票 02：这个会话是从**工程文件**开的吗（以及是哪一个）★ —— 工程文件里内嵌着动作，所以
+    // has_motion 在这一情况下为 1，而 motion_path 是空的（那不是"没有动作"，是"动作不是从文件来的"）。
+    // 两个字段都现读（TimelineSession::from_project()），不是缓存的一份。
+    bool from_project = false;
+    std::string project_path;
 };
 
 // 一条命令的结论。**唯一**的一份：菜单项那一路（apply_outcome）与探针读的是它。
@@ -101,6 +106,12 @@ struct AppOutcome {
     // 额外要打印的行（文件对话框注入那一条 [INFO]；调用方原样打出来 —— 它**不进**命令日志，
     // 否则「每条 trigger 恰好一行」这条判据会被它污染）。
     std::vector<std::string> notes;
+    // ★ 票 02：文件动作那一条的账 ★（非文件动作保持默认值）
+    //   file_path = 这条命令拿到 / 用到的路径（**原样**：注入进来的是仓库相对，就还是仓库相对）；
+    //   file_path = 空 ⇒ 这条命令没有涉及路径（或路径为空 = 走了对话框而它没给出路径）。
+    std::string file_path;
+    bool file_from_queue = false;    // 路径来自注入队列（真对话框那条路是 false）
+    std::string file_source;         // 路径从哪来："queue" / "dialog" / "queue-exhausted" / "offscreen" / "cancel"
     AppState state;          // 命令跑完之后现读的会话状态
     AppViewFlags views;      // 视口/时间轴/面板 的显隐（View 菜单三项的结论）
 
@@ -136,8 +147,12 @@ struct AppOutcome {
 //
 // 三条规矩（**队列空了 = 点名拒绝**）：
 //   * 队列空了 ⇒ 拒绝，**不许静默当成「用户取消了」**（"点了没反应"会看起来像绿）；
-//   * 没注入 ⇒ 也拒绝（本票不开真对话框 —— 那是票 02 的菜单路径），点名说清怎么办；
+//   * 没注入（armed()=false）⇒ 本类**不**回答"那就拒绝"：这条路由调用方（票 02 的对话框包装器
+//     gui/file_dialogs.cpp 的 ask_file）决定 —— 真窗口下弹真 QFileDialog、无头下点名拒绝；
 //   * 认得出路径就原样交出去（**不做**绝对化：日志里要仓库相对路径）。
+//
+// ★ 票 02：本类仍是那个环境变量的**唯一**读点 ★（file_dialogs.cpp 里一行 getenv 都没有；
+//   GUI 的命令面拿到的是 AppSession 持有的这一份实例）。
 class FileDialogAnswers {
 public:
     FileDialogAnswers();                       // 从环境变量读一次（进程启动时就在）
@@ -160,16 +175,20 @@ private:
 // trigger:<动作稳定名>     —— **真的** QAction::trigger() 那个菜单项（不是直接调命令）
 // open-model:<path>        —— 打开模型；**路径留空** = 走文件对话框（注入见上）
 // open-motion:<path>       —— 打开动作；路径留空同上
+// open-project:<path>      —— ★ 票 02 ★ 打开工程文件（走既有的 project_load_path）；路径留空 = 走文件对话框
+// save-project:<path>      —— ★ 票 02 ★ 保存工程文件（走既有的 save_project()）；路径留空 = 走文件对话框
 // frame:<n>                —— 擦洗到第 n 帧
 // undo / redo              —— 一步撤销 / 一步重做（一次手势 = 一步）
 // select:<骨下标>          —— 选中一根骨（大纲/视口双向同步是票 03 的活；这里先有那个状态）
-enum class WindowOpKind { Trigger, OpenModel, OpenMotion, SetFrame, Undo, Redo, SelectBone };
+enum class WindowOpKind {
+    Trigger, OpenModel, OpenMotion, OpenProject, SaveProject, SetFrame, Undo, Redo, SelectBone
+};
 
 struct WindowOp {
     WindowOpKind kind = WindowOpKind::Trigger;
     std::string text;        // 原样（报告里点名用）
     std::string name;        // Trigger：动作稳定名
-    std::string path;        // OpenModel / OpenMotion：路径（空 = 走对话框注入）
+    std::string path;        // OpenModel / OpenMotion / OpenProject / SaveProject：路径（空 = 走对话框）
     int frame = 0;           // SetFrame
     int bone = -1;           // SelectBone
 };
@@ -192,6 +211,15 @@ public:
     AppOutcome new_project(const std::string& action = std::string());
     AppOutcome open_model(const std::string& path, const std::string& action = std::string());
     AppOutcome open_motion(const std::string& path, const std::string& action = std::string());
+    // ★ 票 02 ★ 「导入 PMX · VMD」那一项的实现：**一个**对话框（过滤器同时收 *.pmx 与 *.vmd），
+    // 拿到路径之后**按扩展名**分支：.pmx ⇒ 与 open_model 同一条路（新会话 + 模型）；
+    // .vmd ⇒ 与 open_motion 同一条路（装进**当前**会话的动作；没有模型 ⇒ 点名拒绝）；别的扩展名 ⇒ 点名拒绝。
+    AppOutcome import_file(const std::string& action = std::string());
+    // ★ 票 02 ★ 打开 / 保存工程：走**既有**的工程文件实现（TimelineSession::open() 的
+    // project_load_path 那一支 / TimelineSession::save_project()）—— 本类不另写一份读写。
+    // 路径留空 = 走文件对话框（交互路 / 注入路都是同一个包装器）。
+    AppOutcome open_project(const std::string& path, const std::string& action = std::string());
+    AppOutcome save_project(const std::string& path, const std::string& action = std::string());
     AppOutcome set_frame(int frame, const std::string& action = std::string());
     AppOutcome undo(const std::string& action = std::string());
     AppOutcome redo(const std::string& action = std::string());
@@ -214,12 +242,29 @@ public:
     TimelineSession* timeline_session() { return session_.get(); }
     const std::string& last_error() const { return last_error_; }
     FileDialogAnswers& dialogs() { return dialogs_; }
+    // 这个会话是从哪个工程文件开的（"" = 不是）。与 state().project_path 同一份数据。
+    const std::string& project_path() const { return project_path_; }
 
 private:
     AppOutcome begin(const char* command, const std::string& action) const;
     AppOutcome finish(AppOutcome outcome);
     AppOutcome undo_or_redo(bool undo_direction, const std::string& action);
     bool load(const std::string& model_path, const std::string& motion_path, std::string* error);
+    // ★ 票 02 ★ 装载 / 存的动作本身（与上面两条命令分开：命令负责"路径从哪来"，这两个负责"做事"）。
+    //   * load_project：走 TimelineSession::open() 的 project_load_path 那一支（**同一份**实现）；
+    //     装进一个**新对象**，成功了才换上来（失败 ⇒ 旧会话原样留着、盘上什么都没建）；
+    //   * do_open_model / do_open_motion：把已经拿到的路径交给既有的装载路径（open_model / open_motion
+    //     命令的**唯一**实现 —— 导入那一项的扩展名分支也调它们，两条路共用）。
+    bool load_project(const std::string& path, std::string* error);
+    AppOutcome do_open_model(const std::string& resolved, const std::string& action,
+                             std::vector<std::string> notes);
+    AppOutcome do_open_motion(const std::string& resolved, const std::string& action,
+                              std::vector<std::string> notes);
+    // 文件对话框的结论 -> 命令结论（点名文本去掉 [FAIL] 前缀：日志行自己带，不然一条日志里两个 [FAIL]）。
+    AppOutcome dialog_outcome(const char* command, const std::string& action,
+                              const struct FileDialogResult& answer);
+    // 保存工程对话框的默认文件名（从会话来的一个**人读**建议，不是真值）。
+    std::string suggested_project_name() const;
     // 编辑（撤销/重做）让帧缓存与世界都作废了 ⇒ **同一帧重跑求值**（否则上传的是编辑前的字节）。
     // 目标帧不在活范围里时停在起始帧，并把这件事写进结论的消息（**点名**，不静默）。
     void reevaluate_after_edit(AppOutcome* outcome);
@@ -228,6 +273,14 @@ private:
     std::unique_ptr<TimelineSession> session_;
     std::string model_path_;          // 已打开的模型（相对/绝对都原样留着）
     std::string motion_path_;         // 已打开的动作（"" = 没有）
+    // ★ 票 02 ★ 会话是从哪个工程文件开的（"" = 不是 / 这一轮还没存过）。
+    // 它是"存回同一个文件"的建议与诊断，不是会话状态的第二份真值（状态一律现读 session_）。
+    std::string project_path_;
+    // ★ 票 02 ★ load_project() 的**诊断**回显（装载那一次现填；不是会话状态的第二份真值）：
+    // 工程文件的 format / 模型引用原文 / "游标落在哪一帧"那一句人话。
+    std::string project_format_note_;
+    std::string project_reference_note_;
+    std::string project_frame_note_;
     int selected_bone_ = -1;
     std::string selected_bone_name_;
     AppViewFlags views_;

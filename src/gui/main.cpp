@@ -37,6 +37,7 @@
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QMainWindow>
+#include <QtWidgets/QStatusBar>
 #include <QtWidgets/QVBoxLayout>
 #include <QtWidgets/QWidget>
 
@@ -84,8 +85,9 @@ void printUsage()
                 "               结论 + 命令日志长了**几行** + 会话状态 + 要上传的那批字节的 sha256。\n"
                 "               每条 trigger **恰好一行**命令日志；摘掉一处 connect ⇒ 当场点名那个动作、rc=1\n"
                 "  --window-op <op>  --window-probe 的脚本（可重复、按顺序）：trigger:<动作稳定名> /\n"
-                "               open-model:<path> / open-motion:<path>（**路径留空 = 走文件对话框**，答案来自\n"
-                "               $MMDM_FILE_DIALOG_ANSWERS，队列空 ⇒ 点名拒绝）/ frame:<n> / undo / redo /\n"
+                "               open-model:<path> / open-motion:<path> / open-project:<path> / save-project:<path>\n"
+                "               （**路径留空 = 走文件对话框**：无头下答案来自 $MMDM_FILE_DIALOG_ANSWERS，\n"
+                "               队列空 / 没注入 ⇒ 点名拒绝；真窗口下弹真 QFileDialog）/ frame:<n> / undo / redo /\n"
                 "               select:<骨下标>（动作稳定名 = app_actions() 里的那一个；见 docs/build/qt-gui.md）\n"
                 "  --screenshot 建起**与 --smoke-test 同一棵**控件树，grab() 主窗口存成 PNG（★给眼睛用的）\n"
                 "               **这不是验收**（验收 = --smoke-test）：不做金值比对、不存基线 PNG\n"
@@ -398,6 +400,12 @@ int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** 
 //   ② 会话状态（有没有模型/动作、当前帧、活末帧、装载记录、撤销 depth/cursor、选中骨）；
 //   ③ 要上传的那批字节的 sha256（ViewportScene 指纹 = "画面跟着动"的通货）。
 //
+// ★ 票 02 加了两样（都不改上面三样的 schema）★
+//   * 两个 op：open-project:<path> / save-project:<path>（路径留空 = 走文件对话框）—— 于是
+//     "打开工程 / 保存工程"这两条命令在**无头**下也有判据；
+//   * 一条 `[STATUS]` 行（每条 op 一行，打在它的 [STEP] 后面）：path= / from_queue= 是文件动作
+//     "路径从哪来"，statusbar= 是**活控件**此刻真的写着什么 —— 失败面（状态栏 + stderr 一行）的判据。
+//
 // ★ 反证 A（注掉「新建工程」那一处 connect）与反证 B（把它接到一个空 lambda）都走下面这**一个**
 //   check_window_op()：两条反证共用同一个判据函数（票面要求）。
 // ★ 为什么是"要上传的那批字节"而不是 viewport->uploads()：offscreen 平台插件拿不到 RHI
@@ -646,6 +654,18 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
                     window.session().state_text().c_str(),
                     outcome.upload_error.empty() ? "-" : outcome.upload_error.c_str(),
                     outcome.message.c_str());
+        // ★ 票 02：**错误面**的那一格 —— 状态栏里此刻**真的**写着什么（活控件，不是源码里的一句话）★
+        //   失败 ⇒ "失败：<点名文本>"（带文件名与原因）；成功 ⇒ 会话状态那一行（票 01 的契约）。
+        //   path= / from_queue= 是文件动作那一层（"路径从哪来"），非文件动作是 "-"/0。
+        {
+            QStatusBar* bar = window.findChild<QStatusBar*>(QString::fromUtf8("mmdm_statusbar"));
+            QString held = bar != nullptr ? bar->currentMessage() : QString();
+            held.replace(QString::fromUtf8("\n"), QString::fromUtf8(" / "));
+            std::printf("[STATUS] window op %d path=%s from_queue=%d statusbar=%s\n",
+                        static_cast<int>(i),
+                        outcome.file_path.empty() ? "-" : outcome.file_path.c_str(),
+                        outcome.file_from_queue ? 1 : 0, qPrintable(held));
+        }
         const OpCheck check = check_window_op(window, op, before, after);
         if (!check.ok) {
             std::fprintf(stderr, "[FAIL] window op %d %s：%s\n", static_cast<int>(i), op.text.c_str(),

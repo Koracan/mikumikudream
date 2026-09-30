@@ -20,6 +20,7 @@
 #include <QtWidgets/QVBoxLayout>
 #include <QtWidgets/QWidget>
 
+#include <cstdio>
 #include <string>
 #include <utility>
 
@@ -301,6 +302,9 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
     switch (op.kind) {
         case WindowOpKind::OpenModel: outcome = session_.open_model(op.path); break;
         case WindowOpKind::OpenMotion: outcome = session_.open_motion(op.path); break;
+        // ★ 票 02：工程文件那两个 op（路径留空 = 走文件对话框，与菜单那一项**同一条命令**）★
+        case WindowOpKind::OpenProject: outcome = session_.open_project(op.path); break;
+        case WindowOpKind::SaveProject: outcome = session_.save_project(op.path); break;
         case WindowOpKind::SetFrame: outcome = session_.set_frame(op.frame); break;
         case WindowOpKind::Undo: outcome = session_.undo(); break;
         case WindowOpKind::Redo: outcome = session_.redo(); break;
@@ -316,9 +320,22 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
 //
 // 状态栏 / 时间轴 / 视口 / 面板读的都是同一份结论（AppOutcome）与同一个 state_text()。
 void MainWindow::apply_outcome(const AppOutcome& outcome) {
-    // ① 状态栏：会话状态那一行（唯一拼写 = AppSession::state_text()）。
+    // ① 状态栏（★ 票 02：**失败面**也在这里 ★）。
+    //    成功 ⇒ 会话状态那一行（唯一拼写 = AppSession::state_text()；票 01 立的契约不动）；
+    //    失败 ⇒ 「失败：<点名文本>」—— 那一条**带着文件名与原因**（消息由命令点名的那一份原样搬来）。
+    //    同时 stderr 打**一行**（同一条文本）：GUI 从控制台 / 日志启动时留一条字据。
+    //    ★ 本票**不**弹模态消息框 ★：无头下没有人可点它（探针会挂住），真窗口下状态栏够用 ——
+    //    理由写在 docs/build/qt-gui.md 的「文件动作的真对话框（票 02）」那一节。
+    //    （构造函数的开场调用是默认结论：command 为空 ⇒ 不打印，见下面那一格。）
     if (status_ != nullptr) {
-        status_->showMessage(QString::fromUtf8(("会话：" + session_.state_text()).c_str()));
+        if (outcome.ok) {
+            status_->showMessage(QString::fromUtf8(("会话：" + session_.state_text()).c_str()));
+        } else if (!outcome.command.empty()) {
+            const std::string text = "失败：" + outcome.message;
+            status_->showMessage(QString::fromUtf8(text.c_str()));
+            std::fprintf(stderr, "[FAIL] %s\n", outcome.message.c_str());
+            std::fflush(stderr);
+        }
     }
     // ② 时间轴控件（票 15）：挂/脱会话 —— 控件**只读**会话（擦洗不进撤销栈、不写编辑数据）。
     if (timeline_ != nullptr) {

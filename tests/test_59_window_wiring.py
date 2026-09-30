@@ -17,8 +17,11 @@ sha256，与 --gizmo-dump / --viewport-dump 同一条口径）。
      每一项的 menu / command / ticket 与那份名单一致，且**显示文本里没有「（票 N）」**这种化石；
   ② 每个菜单项触发一次**恰好产生一行**命令日志（14 项全触发一遍；撤销/重做的正控用
      $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 造出一次装载期编辑 ⇒ 栈非空）；
-  ③ 没实现的那几项（导入 / 打开工程 / 保存工程 / 导出烘焙 VMD / 打关键帧）**不是死项**：
+  ③ 没实现的那几项（导出烘焙 VMD = 票 05 / 打关键帧 = 票 03）**不是死项**：
      ok=false + 点名「这一票还没做（票 0X）」；
+     （★ 票 02 ★ 把「导入 PMX · VMD / 打开工程 / 保存工程」变成真的了：它们的 ticket 从 2 变成 0，
+      本文件只动了动作清单里那三个数 + 下面那个"14 项全触发"的正控要喂 $MMDM_FILE_DIALOG_ANSWERS；
+      那三项自己的判据在 tests/test_60_file_actions.py。）
   ④ 会话状态（有没有模型/动作、当前帧、活末帧、装载记录、撤销 depth/cursor、选中骨）+ 视口那一份
      与结论里那一份**同一批字节**（upload == viewport，逐字相同）；
   ⑤ 真资产（.dsh/tda/miku.pmx + .dsh/lamb/lamb-long.vmd，require_miku/require_lamb：**缺了红**，
@@ -67,9 +70,11 @@ FIXTURE_END = 40
 # 稳定名 -> (挂哪个菜单, 接到哪条命令, 那一票还没做是几号；0 = 本票已实现)
 ACTIONS = {
     "mmdm_action_new_project": ("mmdm_menu_file", "new_project", 0),
-    "mmdm_action_import_pmx_vmd": ("mmdm_menu_file", "open_model", 2),
-    "mmdm_action_open_project": ("mmdm_menu_file", "open_project", 2),
-    "mmdm_action_save_project": ("mmdm_menu_file", "save_project", 2),
+    # ★ 票 02 ★：这三项从"点名拒绝（这一票还没做（票 02））"变成真的文件动作 ⇒ ticket 2 -> 0。
+    # 本文件**只改了这一格**（其余 11 项一字未动；新增的判据在 tests/test_60_file_actions.py）。
+    "mmdm_action_import_pmx_vmd": ("mmdm_menu_file", "open_model", 0),
+    "mmdm_action_open_project": ("mmdm_menu_file", "open_project", 0),
+    "mmdm_action_save_project": ("mmdm_menu_file", "save_project", 0),
     "mmdm_action_export_baked_vmd": ("mmdm_menu_file", "export_baked_vmd", 5),
     "mmdm_action_quit": ("mmdm_menu_file", "quit", 0),
     "mmdm_action_undo": ("mmdm_menu_edit", "undo", 0),
@@ -88,6 +93,10 @@ NOT_IMPLEMENTED = [name for name, spec in ACTIONS.items() if spec[2] != 0]
 INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
               "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS")
+
+# ★ 票 02 ★：本文件有一个用例要**真的**驱动那三个文件动作（"每条 trigger 恰好一行"的正控），
+# 它需要一个可写的临时目录（产物**不写进仓库**：build/ 已被 gitignore 覆盖）。
+TMP = os.path.join(ROOT, "build", "test-tmp", "t59-window-wiring")
 
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 HEX64 = r"[0-9a-f]{64}"
@@ -272,8 +281,24 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
         triggers = ["undo", "redo"] + [name.split("mmdm_action_")[1] for name in ACTIONS
                                        if name not in ("mmdm_action_undo", "mmdm_action_redo")]
         cls.ops = [("trigger:mmdm_action_" + name) for name in triggers]
+        # ★ 票 02 ★：那三个文件动作从"点名拒绝"变成真的了 ⇒ 它们要**路径**。无头下路径来自票 01 立的
+        # $MMDM_FILE_DIALOG_ANSWERS（唯一入口 FileDialogAnswers），队列**按触发顺序**取，所以这里的
+        # 三个答案必须与 cls.ops 里那三项的顺序一致（导入 PMX · VMD / 打开工程 / 保存工程）：
+        #   ① 夹具 .pmx（导入 = 新会话 + 装上模型）
+        #   ② 下面先自己存出来的一份工程文件（打开工程走既有的工程文件实现）
+        #   ③ 一个可写的产物路径（保存工程）
+        os.makedirs(TMP, exist_ok=True)
+        cls.project = os.path.join(TMP, "trigger-all.project.json")
+        seed = run_raw("--timeline-dump", os.path.join(TMP, "trigger-all-seed.json"),
+                       "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION, "--profile", "none",
+                       "--timeline-scrub", "0", "--project-save", cls.project)
+        if seed.returncode != 0:
+            raise AssertionError("造不出「打开工程」那一项要用的工程文件：\n%s" % text_of(seed))
+        cls.saved = os.path.join(TMP, "trigger-all-saved.project.json")
+        answers = ";".join([FIXTURE_MODEL, cls.project, cls.saved])
         cls.proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, *cls.ops,
-                             env={"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1"})
+                             env={"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1",
+                                  "MMDM_FILE_DIALOG_ANSWERS": answers})
         cls.blob = text_of(cls.proc)
 
     def test_all_fourteen_triggers_are_green_and_each_grows_the_log_by_exactly_one(self):
