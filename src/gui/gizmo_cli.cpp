@@ -496,9 +496,11 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     GizmoSessionRequest request = args.session;
     request.width = args.session.width;
     request.height = args.session.height;
+    // ★ 票 03：真窗口这条路的会话在**这里**（栈上）开，借用给 GizmoSession（同一个借用入口）★
+    TimelineSession timeline;
     GizmoSession session;
     std::string error;
-    if (!session.open(request, &error)) {
+    if (!open_own_gizmo_session(timeline, session, request, &error)) {
         std::fprintf(stderr, "[FAIL] gizmo window: %s\n", error.c_str());
         return 1;
     }
@@ -737,9 +739,11 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     GizmoSessionRequest request = args.session;
     request.width = viewport->width();
     request.height = viewport->height();
+    // ★ 票 03：探针这条路的会话也在栈上（与真窗口那条路同一个借用入口）★
+    TimelineSession timeline;
     GizmoSession session;
     std::string error;
-    if (!session.open(request, &error)) {
+    if (!open_own_gizmo_session(timeline, session, request, &error)) {
         std::fprintf(stderr, "[FAIL] gizmo probe: %s\n", error.c_str());
         return 1;
     }

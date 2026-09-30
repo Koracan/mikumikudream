@@ -28,6 +28,7 @@
 //   A 与 B 共用**同一个**判据函数（trigger 的「恰好一行命令日志」那条规则，见 shell.cpp）。
 #pragma once
 
+#include "gui/gizmo_session.h"    // ★ 票 03：拾取 / 拖拽 / 面板改数（同一个会话；它**借用**本类那一份）
 #include "gui/timeline.h"          // TimelineSession（装载 / 逐帧求值 / 撤销栈）+ UndoOutcome
 #include "gui/viewport_scene.h"    // ViewportScene（"要上传的那批字节"）+ build_viewport_scene_from_session
 
@@ -95,6 +96,22 @@ struct AppState {
     std::string project_path;
 };
 
+// ★ 票 03：选中骨在**会话当前那一帧**的键空间位姿（面板的七个数 / 结论里那一份，**同一份**数据）★
+//
+// 来源只有一个：GizmoSession::pose_fields()（现读求值器 + 与 keypose/拖拽**同一份**键空间换算）。
+// 「键空间」= VMD 键里那批数：面板上显示的就是"改一个数会写进动作里的那些数"（不然一改就跳）。
+struct AppPose {
+    bool ok = false;             // 有一个选中的骨，而且现读出来了
+    int frame = 0;
+    int bone = -1;
+    std::string bone_name;
+    double tx = 0.0, ty = 0.0, tz = 0.0;
+    double rx = 0.0, ry = 0.0, rz = 0.0, rw = 1.0;
+    std::string problem;         // 非空 = 现读不出来的点名（"未选中骨"也走它）
+    // 分量名 -> 值（**唯一**那份名单的取值；面板与探针按名字读它）
+    std::vector<std::pair<std::string, double>> components() const;
+};
+
 // 一条命令的结论。**唯一**的一份：菜单项那一路（apply_outcome）与探针读的是它。
 struct AppOutcome {
     bool ok = false;
@@ -127,6 +144,45 @@ struct AppOutcome {
     std::size_t upload_vertices = 0;   // 实例 0 的顶点数
     std::size_t upload_indices = 0;    // 实例 0 的索引数
     ViewportScene upload_scene;        // **要上传的那批字节**本身（控件直接收它）
+
+    // ★ 票 03：选中骨在**会话当前那一帧**的键空间位姿（现读求值器；面板与探针读**同一份**）★
+    // 面板上那七个数值框显示的就是它 —— 不是"面板里缓存的一份"，也不是"结论里另算的一份"。
+    AppPose pose;
+
+    // ---- ★ 票 03：编辑类命令的账（改一个数 / 打关键帧 / 视口拖拽收尾）----
+    bool edit_attempted = false;       // 这条命令真的走到了"写回"那一步
+    bool edit_ok = false;
+    bool edit_wrote = false;           // 编辑数据（Scene + 图）真的变了
+    bool edit_bypassed = false;        // 变了但算子没跑 ⇒ 有人绕过了缝（票面禁止）
+    std::string edit_bone;             // 改的是哪根骨（名字）+ 下标
+    int edit_bone_index = -1;
+    int edit_frame = 0;
+    std::string edit_component;        // 改的是哪个分量（"" = 不是"改一个数"那一条）
+    double edit_value = 0.0;
+    bool edit_has_translation = false; // 这一次覆盖了平移分量
+    bool edit_has_rotation = false;    // 这一次覆盖了旋转分量
+    std::string edit_operator;         // 写回缝交出去的算子名（motion_set_key / …）
+    std::string edit_status;           // 缝的 status（ok / bypassed / operator-failed / …）
+    std::string edit_problem;          // 缝的点名（非空 ⇒ edit_ok=false）
+    std::string edit_product_sha256;   // 缝编码出来的产品字节（宿主保存的就是它）
+    std::size_t edit_product_bytes = 0;
+    std::string edit_pose_before_sha256, edit_pose_after_sha256;   // 同一帧重算前后的姿态（"看得见"的字据）
+    bool edit_upload_changed = false;  // 编辑之后要上传的那批字节变了没有
+
+    // ---- ★ 票 03：视口拾取那一步的账 ----
+    bool pick_attempted = false;
+    bool pick_hit = false;
+    int pick_bone = -1;
+    std::string pick_bone_name;
+    std::string pick_source;           // "bone" / "bounds"（未命中 = ""）
+    double pick_t = -1.0;
+    float pick_px = 0.0f, pick_py = 0.0f;
+    std::size_t pick_candidates = 0, pick_hits = 0;
+
+    // ★ 票 03：这条命令跑完之后会话的 edit_digest()（**现读**）★
+    // 它就是"一份 Scene"那一条判据的锚：gizmo.timeline().edit_digest() 必须与它逐字相同
+    //（在 AppSession 里另开一份会话 ⇒ 拖一次之后两者当场不同 ⇒ 红）。
+    std::string edit_digest;
 
     // ---- undo / redo 那一步自己的账（其它命令保持默认值）----
     bool undo_attempted = false;
@@ -179,18 +235,33 @@ private:
 // save-project:<path>      —— ★ 票 02 ★ 保存工程文件（走既有的 save_project()）；路径留空 = 走文件对话框
 // frame:<n>                —— 擦洗到第 n 帧
 // undo / redo              —— 一步撤销 / 一步重做（一次手势 = 一步）
-// select:<骨下标>          —— 选中一根骨（大纲/视口双向同步是票 03 的活；这里先有那个状态）
+// select:<骨下标>          —— 选中一根骨（★ 票 03：这就是大纲那一行与视口拾取共用的**同一条命令** ★）
+//
+// ★ 票 03 加的五种（大纲 / 属性面板 / 视口拾取那三条路都走**控件**，不是绕开控件的旁路）★
+// pick:<px>,<py>           —— 视口拾取：真的喂像素给 GizmoSession（press），命中了就选中那根骨
+// outline:<行号>           —— **真的**点大纲里的第 row 行（0 = 模型那一行；r>=1 = 骨 r-1）
+// pose:<分量>:<值>         —— **真的**把属性面板上那个数值框改成 <值>（分量见 pose_components()）
+// keypose                  —— 打关键帧：选中的骨 + 会话当前那一帧（= 「打关键帧」那一项做的事）
+// keypose:<骨名>[:<帧>]    —— 点名一根骨 / 一帧（失败路径要它：不存在的骨名 / 越界帧）
+// drag:... / grab:...      —— 视口的鼠标那一路（与 --gizmo-op 逐字同一套语法：手柄 / 轴系 / 约束 /
+//                            吸附 / 两个像素），见 parse_gizmo_op() 与 gui/gizmo.h
 enum class WindowOpKind {
-    Trigger, OpenModel, OpenMotion, OpenProject, SaveProject, SetFrame, Undo, Redo, SelectBone
+    Trigger, OpenModel, OpenMotion, OpenProject, SaveProject, SetFrame, Undo, Redo, SelectBone,
+    Pick, OutlineRow, Pose, KeyPose, Mouse
 };
 
 struct WindowOp {
     WindowOpKind kind = WindowOpKind::Trigger;
     std::string text;        // 原样（报告里点名用）
-    std::string name;        // Trigger：动作稳定名
+    std::string name;        // Trigger：动作稳定名 / KeyPose：骨名（空 = 选中的那根）
     std::string path;        // OpenModel / OpenMotion / OpenProject / SaveProject：路径（空 = 走对话框）
-    int frame = 0;           // SetFrame
+    int frame = 0;           // SetFrame / KeyPose（-1 = 用会话当前那一帧）
     int bone = -1;           // SelectBone
+    float px = 0.0f, py = 0.0f;   // Pick：像素（与视口控件的坐标同一套：左上角原点、y 向下）
+    int row = -1;            // OutlineRow：大纲的行号
+    std::string component;   // Pose：分量名（px/py/pz/rx/ry/rz/rw）
+    double value = 0.0;      // Pose：那个分量要改成的新值
+    GizmoOp gizmo;           // Mouse：drag / grab（与 --gizmo-op 同一套解析）
 };
 
 bool parse_window_op(const std::string& text, WindowOp* op, std::string* error);
@@ -223,7 +294,26 @@ public:
     AppOutcome set_frame(int frame, const std::string& action = std::string());
     AppOutcome undo(const std::string& action = std::string());
     AppOutcome redo(const std::string& action = std::string());
+    // ★ 票 03 ★ 选中一根骨：**大纲点一行**与**视口拾取**共用的**同一条命令**（同一个结论）。
+    // 选择状态住在会话里（GizmoSession 的 selection_）—— 本类不再存第二份。
     AppOutcome select_bone(int index, const std::string& action = std::string());
+    // ★ 票 03 ★ 大纲点到**模型**那一行（不是骨）：骨的选择清空（仍然是一条命令、一行日志）。
+    AppOutcome select_model(const std::string& action = std::string());
+    // ★ 票 03 ★ 视口拾取：真的把像素喂给 GizmoSession::press()（与视口控件喂的是**同一个**入口）。
+    // 命中 ⇒ 与 select_bone **同一条**命令落地（同一个 selected_bone、同一个结论）；未命中 ⇒
+    // 选择清空（ok=true，"没命中"不是失败，但也**点名**说清）。
+    AppOutcome pick(float px, float py, const std::string& action = std::string());
+    // ★ 票 03 ★ 属性面板的「改一个数」：一条命令 -> 写回缝 -> 一步撤销。
+    AppOutcome edit_pose(const std::string& component, double value, const std::string& action = std::string());
+    // ★ 票 03 ★ 「打关键帧」：把**这一帧看见的姿态**写成键。
+    //   * bone_name 空 ⇒ 用**选中的**那根骨（菜单项走的就是这条）；
+    //   * frame < 0 ⇒ 用会话**当前**那一帧。
+    AppOutcome keypose(const std::string& bone_name, int frame, const std::string& action = std::string());
+    // ★ 票 03 ★ 视口的鼠标那一路（drag / grab；与 --gizmo-op 同一套 op）。
+    AppOutcome mouse_op(const GizmoOp& op, const std::string& action = std::string());
+    // ★ 票 03 ★ 窗口这一层的**点名拒绝**（点的行不存在 / 控件那条线没接上）：走**同一条**记账
+    //（恰好一行命令日志），于是"每一条 op 恰好一行"这条判据在失败路径上也成立。
+    AppOutcome refuse(const std::string& command, const std::string& action, const std::string& message);
     AppOutcome toggle_view(const std::string& which, const std::string& action = std::string());
     AppOutcome help_usage(const std::string& action = std::string());
     AppOutcome help_about(const std::string& action = std::string());
@@ -240,6 +330,14 @@ public:
     bool has_session() const { return session_ != nullptr; }
     // 会话本体（时间轴控件挂的、要上传的那批字节的主人是它）。没有会话 ⇒ nullptr。
     TimelineSession* timeline_session() { return session_.get(); }
+    // ★★ 票 03：**一份 Scene** ★★
+    //   * timeline_session()   —— 窗口持有/唯一的**那一份**（AppSession 是它的所有者）；
+    //   * gizmo()              —— 拾取/拖拽/改数那个会话；它**借用**上面那一份（不是第二份会话）。
+    // 判据：拖一次之后 gizmo().timeline().edit_digest() == 结论里的 edit_digest（逐字相同）。
+    GizmoSession& gizmo() { return gizmo_; }
+    const GizmoSession& gizmo() const { return gizmo_; }
+    // 选中骨在**会话当前那一帧**的键空间位姿（面板与探针读**同一份**；没有选中骨时 ok=false + problem 点名）。
+    AppPose selected_pose();
     const std::string& last_error() const { return last_error_; }
     FileDialogAnswers& dialogs() { return dialogs_; }
     // 这个会话是从哪个工程文件开的（"" = 不是）。与 state().project_path 同一份数据。
@@ -269,8 +367,22 @@ private:
     // 目标帧不在活范围里时停在起始帧，并把这件事写进结论的消息（**点名**，不静默）。
     void reevaluate_after_edit(AppOutcome* outcome);
     void fill_upload(AppOutcome* outcome);
+    // 把 GizmoSession 那一次 op 的账搬进结论（改数 / 打键 / 拖拽收尾共用**这一份**）。
+    void fill_edit(AppOutcome* outcome, const GizmoOpResult& result);
+    // ★ 票 03：选择落地的**唯一**一份结论拼写 ★ —— 大纲点行（select_bone）/ 视口拾取（pick）/
+    // select: op 三条路都从这里出去（同一个 selected_bone、同一句话的形状、同一条命令日志）。
+    // extra 是"这条路多出来的那点证据"（例如拾取的像素与命中判据），拼在点名文本后面。
+    AppOutcome select_index(int index, const char* command, const std::string& action,
+                            const std::string& extra);
+    AppPose read_pose();
+    // 选中的那根骨（会话里那一份；没有 ⇒ -1 / ""）。
+    int selected_bone_index() const;
+    std::string selected_bone_name() const;
 
     std::unique_ptr<TimelineSession> session_;
+    // ★ 票 03：拾取 / 拖拽 / 面板改数那个会话。它**不持有**会话 —— 它借用上面那一份 session_
+    //（gizmo_.adopt(*session_, ...)）★。于是窗口里只有**一份** TimelineSession / 一份 Scene。
+    GizmoSession gizmo_;
     std::string model_path_;          // 已打开的模型（相对/绝对都原样留着）
     std::string motion_path_;         // 已打开的动作（"" = 没有）
     // ★ 票 02 ★ 会话是从哪个工程文件开的（"" = 不是 / 这一轮还没存过）。
@@ -281,8 +393,9 @@ private:
     std::string project_format_note_;
     std::string project_reference_note_;
     std::string project_frame_note_;
-    int selected_bone_ = -1;
-    std::string selected_bone_name_;
+    // ★ 票 03：**没有** selected_bone_ / selected_bone_name_ 这两格 ★
+    // 选择状态只有一份，住在 GizmoSession::selection_（拾取与大纲点行改的都是它）——
+    // 这里再存一份就是"两处必然漂"的第二种形状。
     AppViewFlags views_;
     std::string last_error_;
     FileDialogAnswers dialogs_;

@@ -36,6 +36,40 @@ namespace gui {
 // 无头出口的 schema（tests/test_16_selection.py 钉它）。
 constexpr const char *kGizmoSchema = "mmdm_gui.gizmo.dump/1";
 
+// ★ 票 03：属性面板能就地编辑的**分量清单**（唯一一份）★
+//
+// 它同时是三处的东西：面板的字段（每个分量一个数值框）、命令的校验（认不认得这个名字）、
+// 会话的换算（换四元数的哪一个数）。三处各写一份名单必然漂 —— 所以名单只有这里一份。
+// 顺序 = 面板上的顺序（先位置、后旋转）。
+struct PoseComponent {
+    const char *name;      // "px" / "py" / "pz" / "rx" / "ry" / "rz" / "rw"
+    const char *what;      // 人话（面板的标签与报错文本都用它）
+    bool rotation;         // false = 平移分量；true = 旋转四元数的分量
+};
+const std::vector<PoseComponent> &pose_components();
+
+// 选中骨在**某一帧**的键空间位姿（现读求值器；与 keypose / 拖拽的换算**同一份**实现）。
+// 属性面板与探针读的就是它 —— 不是"面板里缓存的一份"。
+struct GizmoPoseFields {
+    bool ok = false;
+    std::string problem;     // 非空 = 现读不出来（点名；面板据此显示"未选中骨"之类）
+    int frame = 0;
+    int bone = -1;
+    std::string bone_name;
+    double tx = 0.0, ty = 0.0, tz = 0.0;             // 平移（键空间：VMD 键里那三个数）
+    double rx = 0.0, ry = 0.0, rz = 0.0, rw = 1.0;   // 旋转四元数（键空间）
+};
+
+// ★ 票 03：属性面板的「改一个数」★ —— 选中骨在某一帧的位姿里**换掉一个分量**，交给**同一条**写回缝
+//（同一个 EditRequest / apply_edit_request()，与 setkey / keypose 一模一样）。
+// 这是"面板 -> 一条命令 -> 缝 -> 一步撤销"里那**一条命令**落在会话上的那一半。
+struct GizmoPoseEditRequest {
+    int frame = 0;
+    std::string bone_name;    // 必填（算子按**名字**找骨；与 VMD 的名字段同一把尺子）
+    std::string component;    // 见 pose_components()
+    double value = 0.0;       // 那个分量的新值（**原样**交给算子：不归一化、不夹取）
+};
+
 // 一个脚本 op。语法（--gizmo-op，可重复、按顺序执行）：
 //   pick:<x>,<y>
 //   select:<骨下标>
@@ -303,34 +337,58 @@ public:
     GizmoSession();
     ~GizmoSession();
 
-    // 打开（装载模型 / 动作 + 建求值器；复用票 15 的 TimelineSession）。
-    bool open(const GizmoSessionRequest &request, std::string *error);
+    // ★★ 票 03：会话归一 ★★
+    //
+    // 本类**不再持有 / 自建** TimelineSession：它**借用**调用方那一份。窗口里那份会话的所有者是
+    // gui/app_session.h 的 AppSession（窗口只持有一份 Scene）；无头 / CLI 那两条路
+    //（run_gizmo_session、--gizmo-window）自己在栈上开一份交给这里 —— 于是那两条路的形状不变。
+    //
+    // 判据（会红的路，见 tests/test_61_outliner_and_properties.py）：经视口那三个鼠标入口拖一次之后，
+    // timeline().edit_digest() 与窗口结论里的 digest 必须**逐字相同**，两边的上传字节指纹也必须
+    // 逐字相同 —— 谁再自建第二份会话（或在 AppSession 里另开一个），这两条当场红
+    //（这就是本仓点名的"两份 Scene 必然漂"的缺陷形状）。
+    //
+    // 两条装载纪律：
+    //   * adopt() —— 借用（窗口那条路：调用方已经 validate_request 过，所以它没有失败分支）；
+    //   * open()  —— 借用 + 静态校验（命令行那两条路；它们的会话在栈上，见 open_own_gizmo_session）。
+    void adopt(TimelineSession &session, const GizmoSessionRequest &request);
+    bool open(TimelineSession &session, const GizmoSessionRequest &request, std::string *error);
+    // **静态**校验（不碰会话）：窗口在"换上来之前"先问一次 ⇒ 失败时旧会话原样留着（不留半个产物）。
+    // require_ops：命令行那两条路要 op 清单（没有就点名拒绝）；窗口那条路由控件/探针直接驱动，
+    // 没有"op 脚本"这回事。
+    static bool validate_request(const GizmoSessionRequest &request, bool require_ops, std::string *error);
+    // 借来的那一份（**唯一**的会话）。adopt() 之前调用它是编程错误 —— 调用方用 has_session() 挡住。
+    TimelineSession &timeline() { return *timeline_; }
+    const TimelineSession &timeline() const { return *timeline_; }
+    bool has_session() const { return timeline_ != nullptr; }
+    // 「新建工程」：把借来的那一份还回去（此后本类没有会话，也不假装有）。
+    void release_session();
     const GizmoSessionRequest &request() const { return request_; }
     const std::vector<std::string> &log() const { return log_; }
-    const TimelineRun &meta() const { return timeline_.meta(); }   // 装载/帧范围的如实回显
+    const TimelineRun &meta() const { return timeline().meta(); }   // 装载/帧范围的如实回显
     // ★ 票 33：**活**的动作末帧 / 时间轴末帧（现读；编辑之后是重算过的那个值）★
     // meta().end_frame 是**装载时**那个记录 —— 两者都要能看见（"这个会话被编辑过"一眼看得出来）。
-    int motion_end() const { return static_cast<int>(timeline_.motion_end()); }
+    int motion_end() const { return static_cast<int>(timeline().motion_end()); }
     // 票 18：本会话现在停在哪一帧（= 时间轴会话最后一次求值的那一帧；-1 = 还没求值过）。
     // 上传账（"跑完之后会话在哪一帧"）与真窗口那条路的重装配都要它。
-    int display_frame() const { return timeline_.display_frame(); }
-    int timeline_end() const { return static_cast<int>(timeline_.timeline_end()); }
-    const Scene &scene() const { return timeline_.scene(); }
+    int display_frame() const { return timeline().display_frame(); }
+    int timeline_end() const { return static_cast<int>(timeline().timeline_end()); }
+    const Scene &scene() const { return timeline().scene(); }
     // ★ 票 17 提交 1：会话级的编辑状态摘要 —— 本类**转发**给内层 TimelineSession::edit_digest()
     // （唯一实现；不是第二份摘要）。run_gizmo_session 的 before/after 两格就是取它。
-    std::string edit_digest() const { return timeline_.edit_digest(); }
+    std::string edit_digest() const { return timeline().edit_digest(); }
     // ★ 票 40：会话持有的约束图（只读的那几格 —— 判据与宿主保存产物用它；唯一的写者仍是算子）★
-    bool has_ik_graph() const { return timeline_.has_ik_graph(); }
-    std::size_t ik_graph_constraints() const { return timeline_.has_ik_graph() ? timeline_.ik_graph().constraints.size() : 0; }
-    std::size_t ik_graph_taken_over() const { return timeline_.has_ik_graph() ? timeline_.ik_graph().takeover.size() : 0; }
-    std::string ik_graph_text() const { return timeline_.ik_graph_text(); }
-    std::string ik_graph_sha256() const { return timeline_.ik_graph_sha256(); }
-    std::string ik_graph_slot() const { return timeline_.edit_graph_slot(); }
+    bool has_ik_graph() const { return timeline().has_ik_graph(); }
+    std::size_t ik_graph_constraints() const { return timeline().has_ik_graph() ? timeline().ik_graph().constraints.size() : 0; }
+    std::size_t ik_graph_taken_over() const { return timeline().has_ik_graph() ? timeline().ik_graph().takeover.size() : 0; }
+    std::string ik_graph_text() const { return timeline().ik_graph_text(); }
+    std::string ik_graph_sha256() const { return timeline().ik_graph_sha256(); }
+    std::string ik_graph_slot() const { return timeline().edit_graph_slot(); }
     // ★ 票 17：撤销栈的只读视图（判据 6 直接读栈；**不**拿摘要当代理）+ 一步 undo/redo ★
-    const EditStack &undo_stack() const { return timeline_.undo_stack(); }
-    EditStack &undo_stack() { return timeline_.undo_stack(); }
-    UndoOutcome undo() { return timeline_.undo(); }
-    UndoOutcome redo() { return timeline_.redo(); }
+    const EditStack &undo_stack() const { return timeline().undo_stack(); }
+    EditStack &undo_stack() { return timeline().undo_stack(); }
+    UndoOutcome undo() { return timeline().undo(); }
+    UndoOutcome redo() { return timeline().redo(); }
     // ★ 票 34：会话相机**按需算**（场景相机轨 + 本会话的帧）★ 返回**值**、不是引用：
     // 存下来就是第二份相机，而帧号一变它就过期（票面：不许存两份相机）。见 gui/session_camera.h。
     CameraParameters camera() const;
@@ -378,6 +436,15 @@ public:
     ViewportScene assemble_upload_scene(int frame, int width, int height, std::string *error);
     // 上面那件事的"只要账"版本（dump 用）：失败时 attempted=true + ok=false + error 点名。
     GizmoUploadEvidence upload_evidence(int frame, int width, int height);
+    // ★ 票 03：选中骨在某一帧的**键空间**位姿（属性面板现读它 —— 不是缓存的一份）★
+    // 与 keypose / 拖拽用的是**同一份**换算（key_space_translation / key_space_rotation）。
+    GizmoPoseFields pose_fields(int bone, int frame, std::string *error);
+    // ★ 票 03：面板的「改一个数」★ —— 一条命令落在会话上的那一半（唯一写回点仍是写回缝）。
+    GizmoOpResult edit_pose_component(const GizmoPoseEditRequest &request, int index);
+    // 大纲点到**模型**那一行（不是骨）：骨的选择清空（选择状态住在**本类**，只有这一处）。
+    void clear_selection();
+    // 当前选中的骨名（"" = 没有选中；与 selected_bone() 同一份状态）。
+    std::string selected_bone_name() const;
     const GizmoTransform &transform() const { return transform_; }
     // 选择状态（只读形状；票 32 的 InteractionContext 只借它的地址，不读它）
     const GizmoSelection &selection() const { return selection_; }
@@ -452,7 +519,9 @@ private:
     void note(const std::string &line);
 
     GizmoSessionRequest request_;
-    TimelineSession timeline_;
+    // ★ 票 03：**只是一根指针**（不是第二份会话）★ —— 它指的那一份由调用方持有：窗口那条路指
+    // AppSession::session_，命令行那两条路指 run_gizmo_session / gizmo_cli 栈上那一份。
+    TimelineSession *timeline_ = nullptr;
     // 票 34：**没有** camera_ / view_forward_ 成员 —— 相机是按需算的（camera_view()），
     // 存下来的那份会随帧号过期（"两份必然漂"）。view_forward 同理（drag_request_ 里那一份是
     // 一次拖拽的**输入快照**，不是"当前相机"）。
@@ -484,6 +553,15 @@ GizmoOpResult combine_drag_results(const GizmoOpResult &press, const GizmoOpResu
 
 // 票 18：一次装配出来的 ViewportScene -> 账（字段与 --viewport-dump 的口径同一套）。
 GizmoUploadEvidence upload_evidence_of(const ViewportScene &scene);
+
+// ★ 票 03：GizmoSessionRequest -> TimelineRequest 的**唯一**一份映射 ★
+//（命令行那两条路自己那份会话就是按它开的；窗口那条路不经过它 —— 那份会话是 AppSession 开的）。
+TimelineRequest timeline_request_of(const GizmoSessionRequest &request);
+
+// ★ 票 03：命令行 / 无头那两条路的**唯一**入口 —— 会话由调用方在**栈上**持有（timeline），借用给 session。
+// 窗口那条路**不走**它（它借用 AppSession 那一份）—— 于是"窗口里没有第二条 TimelineSession"。
+bool open_own_gizmo_session(TimelineSession &timeline, GizmoSession &session,
+                            const GizmoSessionRequest &request, std::string *error);
 
 // 跑完 request.ops 里的全部 op（数据路径的唯一驱动）。
 GizmoRun run_gizmo_session(const GizmoSessionRequest &request);

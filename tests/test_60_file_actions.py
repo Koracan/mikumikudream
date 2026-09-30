@@ -19,6 +19,7 @@
      工程文件 / 保存到不存在的目录 / 注入队列空 / 没注入却在无头下点菜单 ⇒ 全部**点名 + rc 非零 +
      不留下半个产物**；
   ⑥ 契约不动：只有那三项的 ticket 从 2 变 0（其余 11 项一字不改）；--smoke-test 仍 key widgets=13/13；
+     （★ 票 03 ★：「打关键帧」的 ticket 3 -> 0 也改了本文件的两处台账断言 —— 见下方各自的注释）
      票 05（导出烘焙 VMD）与票 03（打关键帧）**继续**点名拒绝（本票不许顺手实现它们）。
 
 反证（**手工**做一次、原始输出记在票面 Comments；本文件不藏临时开关 —— 开关会让正控失去意义）：
@@ -72,14 +73,16 @@ ACTIONS = {
     "mmdm_action_quit": ("mmdm_menu_file", "quit", 0),
     "mmdm_action_undo": ("mmdm_menu_edit", "undo", 0),
     "mmdm_action_redo": ("mmdm_menu_edit", "redo", 0),
-    "mmdm_action_keypose": ("mmdm_menu_edit", "keypose", 3),
+    # ★ 票 03 ★：「打关键帧」从"点名拒绝（票 03）"变成真的 ⇒ ticket 3 -> 0
+    #（这一格是本文件从票 02 交出来之后**唯一**被改的地方；它的判据在 tests/test_61_*.py）。
+    "mmdm_action_keypose": ("mmdm_menu_edit", "keypose", 0),
     "mmdm_action_view_viewport": ("mmdm_menu_view", "toggle_viewport", 0),
     "mmdm_action_view_timeline": ("mmdm_menu_view", "toggle_timeline", 0),
     "mmdm_action_view_panels": ("mmdm_menu_view", "toggle_panels", 0),
     "mmdm_action_help_usage": ("mmdm_menu_help", "help_usage", 0),
     "mmdm_action_help_about": ("mmdm_menu_help", "help_about", 0),
 }
-# 本票**没有**实现的那两项（票 05 / 03）：触发时仍然**点名拒绝**，不许顺手实现。
+# 还没实现的那一项（票 05）：触发时仍然**点名拒绝**，不许顺手实现（票 03 之后只剩它）。
 STILL_NOT_IMPLEMENTED = {name: spec[2] for name, spec in ACTIONS.items() if spec[2] != 0}
 
 DIALOG_LINE = re.compile(
@@ -577,21 +580,23 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(fields["command"], command, "%s 接错命令：%s" % (name, fields))
             self.assertEqual(int(fields["ticket"]), ticket, "%s 的票号台账不对：%s" % (name, fields))
             self.assertNotIn("（票", fields["label"], "%s 的显示文本里有化石后缀：%s" % (name, fields))
-        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 12,
-                         "本票之后应当只剩 12 项 ticket=0（14 - 票 05 - 票 03）")
+        # ★ 票 03 ★：13 项（14 - 票 05）——票 02 交出来时是 12 项（那时 03 还没做）。
+        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 13,
+                         "票 02 + 票 03 之后应当只剩 13 项 ticket=0（14 - 票 05）")
 
-    def test_the_ticket_05_and_03_actions_still_refuse_by_name(self):
-        proc = run_probe("trigger:mmdm_action_export_baked_vmd", "trigger:mmdm_action_keypose")
+    def test_the_ticket_05_action_still_refuses_by_name(self):
+        """★ 票 03 ★：原来这里钉的是"票 05 与票 03 都还要点名拒绝"——票 03 把「打关键帧」接上了，
+        于是这一条只剩票 05（它不是本票的活，谁顺手做了谁红）。"""
+        proc = run_probe("trigger:mmdm_action_export_baked_vmd")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, "设计好的拒绝不算红（票 01 的判据）：\n%s" % blob)
-        for index, name in enumerate(("mmdm_action_export_baked_vmd", "mmdm_action_keypose")):
+        for index, name in enumerate(("mmdm_action_export_baked_vmd",)):
             step = one_step(proc, index)
             self.assertEqual(step["ok"], "0", step["raw"])
             self.assertEqual(step["status"], "not-implemented", step["raw"])
             expected = "这一票还没做（票 %02d）" % STILL_NOT_IMPLEMENTED[name]
             self.assertIn(expected, step["message"], step["raw"])
-        self.assertEqual(sorted(STILL_NOT_IMPLEMENTED),
-                         ["mmdm_action_export_baked_vmd", "mmdm_action_keypose"])
+        self.assertEqual(sorted(STILL_NOT_IMPLEMENTED), ["mmdm_action_export_baked_vmd"])
 
     def test_the_smoke_test_contract_is_untouched(self):
         proc = run_raw("--smoke-test")

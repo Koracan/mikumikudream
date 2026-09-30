@@ -427,50 +427,70 @@ GizmoSession::~GizmoSession() = default;
 void GizmoSession::note(const std::string &line) { log_.push_back(line); }
 
 void GizmoSession::drain_timeline_log() {
-    const std::vector<std::string> &lines = timeline_.log();
+    const std::vector<std::string> &lines = timeline().log();
     for (std::size_t i = timeline_log_seen_; i < lines.size(); i++) note(lines[i]);
     timeline_log_seen_ = lines.size();
 }
 
-bool GizmoSession::open(const GizmoSessionRequest &request, std::string *error) {
-    request_ = request;
+// ★★ 票 03：**静态**校验（不碰会话）★★
+//
+// 为什么把它单独摘出来：窗口那条路要"先问清楚、再换上来" —— 校验失败时**旧会话原样留着**
+// （不留半个产物）。所以它不许读会话、不许改本类的状态。
+bool GizmoSession::validate_request(const GizmoSessionRequest &request, bool require_ops, std::string *error) {
     const auto fail = [error](const std::string &message) {
         if (error != nullptr) *error = message;
         return false;
     };
-    if (request_.model_path.empty()) {
+    if (request.model_path.empty()) {
         return fail("需要 --model <pmx>：拾取的是求值器算出来的骨架世界位置与蒙皮顶点，没有模型就没有它们");
     }
-    if (request_.width <= 0 || request_.height <= 0) {
-        return fail("--viewport-size 的宽高都必须 > 0（拿到 " + std::to_string(request_.width) + "x" +
-                    std::to_string(request_.height) + "）");
+    if (request.width <= 0 || request.height <= 0) {
+        return fail("--viewport-size 的宽高都必须 > 0（拿到 " + std::to_string(request.width) + "x" +
+                    std::to_string(request.height) + "）");
     }
-    if (!(request_.radius > 0.0f)) {
-        return fail("--gizmo-radius 必须 > 0（拿到 " + float_text(request_.radius) + "）");
+    if (!(request.radius > 0.0f)) {
+        return fail("--gizmo-radius 必须 > 0（拿到 " + float_text(request.radius) + "）");
     }
-    if (request_.ops.empty()) {
+    if (require_ops && request.ops.empty()) {
         return fail("一个 --gizmo-op 都没给：拾取/拖拽要跑什么，得说出来（语法见 --help）");
     }
+    return true;
+}
 
-    TimelineRequest timeline;
-    timeline.model_path = request_.model_path;
-    timeline.motion_path = request_.motion_path;
-    timeline.start_frame = request_.start_frame;
-    timeline.end_frame = request_.end_frame;
-    timeline.profile = request_.profile;
-    timeline.substeps = request_.substeps;
-    timeline.frame_cache = true;
-    timeline.ik_graph_path = request_.ik_graph_path;   // ★ 票 40：会话持有的约束图（可空）★
-    std::string timeline_error;
-    if (!timeline_.open(timeline, &timeline_error)) return fail("开不了求值会话：" + timeline_error);
-    for (const std::string &line : timeline_.meta().log) note(line);
+void GizmoSession::release_session() {
+    timeline_ = nullptr;
+    selection_ = GizmoSelection{};
+    evaluated_frame_ = -1;
+    dragging_ = false;
+    drag_armed_ = false;
+    grab_armed_ = false;
+}
+
+// ★★ 票 03：借用 / 采用外部会话（窗口那条路）★★
+//
+// 它**不自建**任何会话：调用方（AppSession）已经把它那一份开好、校验好（validate_request），
+// 这里只做三件事：记请求、接上指针、把装载事实记进日志。没有失败分支 —— 校验过的请求不会再失败。
+void GizmoSession::adopt(TimelineSession &session, const GizmoSessionRequest &request) {
+    request_ = request;
+    timeline_ = &session;
+    // ★ 本类的日志是"这一次会话的日志"：重新采用一份会话 = 重新开始记（否则窗口每装载一次都往上堆）★
+    log_.clear();
+    timeline_log_seen_ = 0;
+    selection_ = GizmoSelection{};
+    // "这一帧求过值了"这个判断属于**本类**：借进来的那份会话自己可能已经停在某一帧（AppSession
+    // 装载完就 go_to 了起始帧）—— 这里一律作废，第一步 op 会重新求值（缓存命中时是白拿的）。
+    evaluated_frame_ = -1;
+    dragging_ = false;
+    drag_armed_ = false;
+    grab_armed_ = false;
+    for (const std::string &line : timeline().meta().log) note(line);
 
     // ★ 票 34：拾取的相机 = **会话相机**（有相机轨就取那一帧；没有才退回默认相机）★
     // 它由 gui/session_camera.h 的唯一实现算出来，视口用的是同一个函数 —— 本类**不存**它
     //（camera_view() 每次现算：帧号变了结果就变，存一份必然漂）。
     const SessionCamera first_frame = camera_view();
-    note("[INFO] gizmo: model '" + timeline_.meta().model_name + "', frames " +
-         std::to_string(timeline_.meta().start_frame) + ".." + std::to_string(timeline_.meta().end_frame) +
+    note("[INFO] gizmo: model '" + timeline().meta().model_name + "', frames " +
+         std::to_string(timeline().meta().start_frame) + ".." + std::to_string(timeline().meta().end_frame) +
          "（拾取到第 " + std::to_string(request_.frame) + " 帧）");
     note("[INFO] gizmo: 会话相机 source=" + first_frame.source + " from_track=" +
          (first_frame.from_track ? "true" : "false") + " frame=" + std::to_string(request_.frame) +
@@ -489,14 +509,14 @@ bool GizmoSession::open(const GizmoSessionRequest &request, std::string *error) 
     note("[INFO] gizmo: 视口 " + std::to_string(request_.width) + "x" + std::to_string(request_.height) +
          " aspect=" + float_text(viewport_aspect()) + "，骨骼胶囊半径 " + float_text(request_.radius) +
          " 单位（dump 与判定都用这一个数）");
-    if (timeline_.has_ik_graph()) {
+    if (timeline().has_ik_graph()) {
         note("[INFO] gizmo: 本会话持有**约束图**：" + std::to_string(ik_graph_constraints()) + " 条约束 / " +
              std::to_string(ik_graph_taken_over()) + " 帧接管、文本 sha256=" + ik_graph_sha256() +
              "（ADR-0011 的补记：与 Scene 同级、不进 Scene、不进编辑请求；唯一的写者是算子 " +
              std::string(kTakeoverOperatorName) + " 的交互入口 —— 标记与按记录恢复都在那一个算子里）");
     } else {
         note("[INFO] gizmo: 本会话**没有**约束图（没有 --ik-graph）⇒ 摘要的图那一格是点名的 " +
-             timeline_.edit_graph_slot() + "，而\"抓 IK 骨 = 接管一帧\"这条手势在这里不成立"
+             timeline().edit_graph_slot() + "，而\"抓 IK 骨 = 接管一帧\"这条手势在这里不成立"
              "（会点名说清楚）；但\"这一帧这条 IK 关着\"的**点名拒绝**与图无关 —— 它是模型的事实"
              "（BoneIk + ik_switch_on）");
     }
@@ -504,14 +524,54 @@ bool GizmoSession::open(const GizmoSessionRequest &request, std::string *error) 
          std::string(kEditOperatorDeleteName) +
          "'（唯一的写回缝，gui/edit_seam.h；票 33 起走票 32 的 invoke 入口 —— 会话那份 Scene 借用给算子，"
          "产物由会话自己按 eval/vmd_draft.h 的唯一编码器写）；GUI 侧没有第二条改数据的路");
+    // ★ 票 03：这一行是本票"会话归一"的**字据**：借的是**哪一份**会话（摘要就是那一份的摘要）。★
+    note("[INFO] gizmo: 会话归一（票 03）：本类**借用**调用方那一份 TimelineSession（唯一的一份 Scene），"
+         "edit_digest=" + timeline().edit_digest() +
+         "；本类自己**不开**第二份会话（判据：拖一次之后 timeline().edit_digest() 与窗口结论里的 digest "
+         "逐字相同；再自建一份 ⇒ 那条当场红）");
+}
+
+// ★ 票 03：命令行那两条路（--gizmo-dump 的 run_gizmo_session / --gizmo-window）的入口 ★
+// 两份会话的**映射**只有这一处：GizmoSessionRequest -> TimelineRequest。
+TimelineRequest timeline_request_of(const GizmoSessionRequest &request) {
+    TimelineRequest timeline;
+    timeline.model_path = request.model_path;
+    timeline.motion_path = request.motion_path;
+    timeline.start_frame = request.start_frame;
+    timeline.end_frame = request.end_frame;
+    timeline.profile = request.profile;
+    timeline.substeps = request.substeps;
+    timeline.frame_cache = true;
+    timeline.ik_graph_path = request.ik_graph_path;   // ★ 票 40：会话持有的约束图（可空）★
+    return timeline;
+}
+
+// ★ 票 03：命令行 / 无头那两条路的**唯一**入口 —— 会话由调用方在**栈上**持有（timeline），借用给 session。
+// 校验在最前面（与票 16 起的错误文本逐字相同），然后是"开不了求值会话"。
+bool open_own_gizmo_session(TimelineSession &timeline, GizmoSession &session,
+                            const GizmoSessionRequest &request, std::string *error) {
+    if (!GizmoSession::validate_request(request, /*require_ops=*/true, error)) return false;
+    std::string timeline_error;
+    if (!timeline.open(timeline_request_of(request), &timeline_error)) {
+        if (error != nullptr) *error = "开不了求值会话：" + timeline_error;
+        return false;
+    }
+    session.adopt(timeline, request);
+    return true;
+}
+
+// ★ 票 03：窗口 / 命令行**共用**的借用入口（同一个 adopt）★ —— 保留这个名字是因为两条路叫的都是 open()。
+bool GizmoSession::open(TimelineSession &session, const GizmoSessionRequest &request, std::string *error) {
+    if (!validate_request(request, /*require_ops=*/true, error)) return false;
+    adopt(session, request);
     return true;
 }
 
 bool GizmoSession::evaluate_at(int frame, std::string *error) {
     if (evaluated_frame_ == frame) return true;
-    timeline_.go_to(static_cast<FrameIndex>(frame));
-    if (!timeline_.last_error().empty()) {
-        if (error != nullptr) *error = timeline_.last_error();
+    timeline().go_to(static_cast<FrameIndex>(frame));
+    if (!timeline().last_error().empty()) {
+        if (error != nullptr) *error = timeline().last_error();
         return false;
     }
     evaluated_frame_ = frame;
@@ -525,7 +585,7 @@ bool GizmoSession::ensure_frame(std::string *error) { return evaluate_at(request
 // --motion 的相机段 —— 见 TimelineSession::open），帧 = 本会话的 request_.frame（本会话的每一个 op
 // 都在这一帧上求值）。两样都只是**输入**：这里不存相机。
 SessionCamera GizmoSession::camera_view() const {
-    return session_camera_at(timeline_.scene().camera_keyframes, timeline_.camera_source(),
+    return session_camera_at(timeline().scene().camera_keyframes, timeline().camera_source(),
                              static_cast<FrameIndex>(request_.frame));
 }
 
@@ -554,7 +614,7 @@ mmdm::BoneSelection GizmoSession::selection_view() const {
 // ★ 票 40："这一抓/这一键是不是在接管一根 IK 骨"的**唯一**判定（见头文件那一段）★
 GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::string &bone_name, int frame) const {
     TakeoverSubject subject;
-    const Scene &scene = timeline_.scene();
+    const Scene &scene = timeline().scene();
     if (scene.models.empty()) return subject;
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
     const BoneIndex bone = skeleton.find(bone_name);
@@ -570,11 +630,11 @@ GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::strin
     sampler.sample(static_cast<FrameIndex>(frame), sampled);
     subject.ik_on_at_frame = ik_switch_on(sampled, bone);
     // 图那一边：这条链在不在本会话的图里（解析也是算子的那一份：ik_takeover_resolve_subject）。
-    if (timeline_.has_ik_graph()) {
+    if (timeline().has_ik_graph()) {
         std::size_t constraint = 0;
         BoneIndex resolved = -1;
         std::string error;
-        if (ik_takeover_resolve_subject(timeline_.ik_graph(), skeleton, bone_name, constraint, resolved, error)) {
+        if (ik_takeover_resolve_subject(timeline().ik_graph(), skeleton, bone_name, constraint, resolved, error)) {
             subject.is_graph_chain = true;
             subject.constraint = constraint;
             subject.chain_token = bone_name;   // 用脚本/用户给的那把尺子（骨名）当 --chain
@@ -583,7 +643,7 @@ GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::strin
     if (!subject.ik_on_at_frame) {
         subject.ik_off_message =
             subject.is_graph_chain
-                ? ik_takeover_ik_off_message(skeleton, timeline_.ik_graph(), subject.constraint, bone, static_cast<FrameIndex>(frame))
+                ? ik_takeover_ik_off_message(skeleton, timeline().ik_graph(), subject.constraint, bone, static_cast<FrameIndex>(frame))
                 : ik_off_without_graph_text(skeleton, bone, static_cast<FrameIndex>(frame));
     }
     return subject;
@@ -591,9 +651,9 @@ GizmoSession::TakeoverSubject GizmoSession::takeover_subject_of(const std::strin
 
 void GizmoSession::refuse_takeover(GizmoOpResult &result, const std::string &why) {
     // 账要如实：拒绝**什么都没写**，所以图那一格的前后取值必须相同（读出来给判据看）。
-    result.graph_sha_before = timeline_.ik_graph_sha256();
+    result.graph_sha_before = timeline().ik_graph_sha256();
     result.graph_sha_after = result.graph_sha_before;
-    result.graph_slot_before = timeline_.edit_graph_slot();
+    result.graph_slot_before = timeline().edit_graph_slot();
     result.graph_slot_after = result.graph_slot_before;
     // 拒绝 = **什么都没做**（本仓一贯的口径）：账要如实（edit 那一格 attempted=false、wrote_edit=false），
     // 原因点名，而且这一句进日志（调用方原样打出来）。
@@ -610,21 +670,21 @@ void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject
     // 而且调用方已经开着 EditGesture ⇒ 键与图是**一个事务**（撤销两处一起回退）。
     result.takeover_attempted = true;
     result.takeover_chain = subject.chain_token;
-    result.graph_sha_before = timeline_.ik_graph_sha256();
-    result.graph_slot_before = timeline_.edit_graph_slot();
+    result.graph_sha_before = timeline().ik_graph_sha256();
+    result.graph_slot_before = timeline().edit_graph_slot();
     IkTakeoverRequest request;
     request.chain = subject.chain_token;
     request.frame = frame;
-    result.takeover = apply_takeover_request(timeline_, request, &view);
-    result.graph_sha_after = timeline_.ik_graph_sha256();
-    result.graph_slot_after = timeline_.edit_graph_slot();
+    result.takeover = apply_takeover_request(timeline(), request, &view);
+    result.graph_sha_after = timeline().ik_graph_sha256();
+    result.graph_slot_after = timeline().edit_graph_slot();
     note("[INFO] gizmo: 接管那一半 bone '" + result.bone_name + "' chain='" + subject.chain_token + "' frame=" +
          std::to_string(frame) + "；算子 '" + result.takeover.operator_name + "' found=" +
          (result.takeover.operator_found ? "1" : "0") + " status=" + result.takeover.status + " wrote_edit=" +
          (result.takeover.wrote_edit ? "1" : "0") + "；图文本 sha256 " +
          (result.graph_sha_before.empty() ? std::string("absent") : result.graph_sha_before) + " -> " +
          (result.graph_sha_after.empty() ? std::string("absent") : result.graph_sha_after) +
-         "（接管帧数 " + std::to_string(timeline_.has_ik_graph() ? timeline_.ik_graph().takeover.size() : 0) +
+         "（接管帧数 " + std::to_string(timeline().has_ik_graph() ? timeline().ik_graph().takeover.size() : 0) +
          "；摘要那一格 " +
          result.graph_slot_before + " -> " + result.graph_slot_after + "）");
     for (const std::string &line : split(result.takeover.log, '\n')) {
@@ -642,10 +702,10 @@ void GizmoSession::run_takeover_for(GizmoOpResult &result, const TakeoverSubject
 // bone_world = 那一根骨的 16 个 float32（%.9g 逗号串）—— 与 CLI 的 motion_edit.eval 行**同格式**，
 // 所以两侧的文本可以逐字比（Python 那边就是这么比的）。
 std::string GizmoSession::pose_fingerprint_at(int frame, int bone, std::string *bone_world) {
-    const TimelineFrameSample &sample = timeline_.go_to(static_cast<FrameIndex>(frame));
+    const TimelineFrameSample &sample = timeline().go_to(static_cast<FrameIndex>(frame));
     if (bone_world != nullptr) {
         Mat4 world = Mat4{};
-        const std::vector<ModelEvaluation> &results = timeline_.evaluator().results();
+        const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
         if (!results.empty() && bone >= 0 &&
             static_cast<std::size_t>(bone) < results[0].bones.size()) {
             world = results[0].bones[static_cast<std::size_t>(bone)].world;
@@ -684,7 +744,7 @@ void GizmoSession::fill_range_after_edit(GizmoOpResult &result) {
         finish_upload();
         return;
     }
-    const MotionRange range = timeline_.refresh_after_edit();
+    const MotionRange range = timeline().refresh_after_edit();
     result.range_recomputed = true;
     result.max_frame_before = static_cast<int>(range.max_frame_before);
     result.max_frame_after = static_cast<int>(range.max_frame_after);
@@ -728,7 +788,7 @@ ViewportScene GizmoSession::assemble_upload_scene(int frame, int width, int heig
     request.frame = frame;
     request.width = width;
     request.height = height;
-    scene = build_viewport_scene_from_session(request, timeline_);
+    scene = build_viewport_scene_from_session(request, timeline());
     for (const std::string &line : scene.log) note(line);
     if (!scene.ok && error != nullptr) *error = scene.error;
     return scene;
@@ -772,8 +832,8 @@ GizmoOpResult GizmoSession::press(float px, float py) {
     }
 
     result.ray = ray;
-    const Scene &scene = timeline_.scene();
-    const ModelEvaluation &eval = timeline_.evaluator().results().front();
+    const Scene &scene = timeline().scene();
+    const ModelEvaluation &eval = timeline().evaluator().results().front();
     // ★ 票 34：拾取用**会话相机**（与视口同一台）★ —— 现算一份，不存第二份。
     const CameraParameters camera = camera_view().camera;
     const PickResult pick =
@@ -820,12 +880,12 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
         result->error = "[FAIL] gizmo: begin_drag 时没有选中的骨（状态机错位）";
         return false;
     }
-    const Scene &scene = timeline_.scene();
+    const Scene &scene = timeline().scene();
     if (scene.models.empty()) {
         result->error = "[FAIL] gizmo: 会话里没有模型实例";
         return false;
     }
-    const std::vector<ModelEvaluation> &results = timeline_.evaluator().results();
+    const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
     if (results.empty()) {
         result->error = "[FAIL] gizmo: 求值器还没有结果（这一帧没求值过）";
         return false;
@@ -924,13 +984,13 @@ GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, 
                     "先 pick/select 一根骨再来抓手柄（没有骨就没有「点的是哪一根」）";
         return fail(hit);
     }
-    const std::vector<ModelEvaluation> &results = timeline_.evaluator().results();
+    const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
     if (results.empty()) {
         GizmoHandleHit hit;
         hit.error = "[FAIL] gizmo hit: 求值器还没有结果（这一帧没求值过）";
         return fail(hit);
     }
-    const Scene &scene = timeline_.scene();
+    const Scene &scene = timeline().scene();
     if (scene.models.empty()) {
         GizmoHandleHit hit;
         hit.error = "[FAIL] gizmo hit: 会话里没有模型实例";
@@ -1005,7 +1065,7 @@ GizmoOpResult GizmoSession::press_grab(float px, float py) {
             spec.handle = hit.handle;   // ★ 手柄由**屏幕空间命中**决定 ★（不是 UI/脚本点名）
             const int selected = selection_.bones.front();
             result.bone = selected;
-            result.bone_name = timeline_.scene().models[0].skeleton.bones[static_cast<std::size_t>(selected)].name;
+            result.bone_name = timeline().scene().models[0].skeleton.bones[static_cast<std::size_t>(selected)].name;
             if (!begin_drag(spec, ray, &result)) return result;
             result.ok = true;
             return result;
@@ -1065,7 +1125,7 @@ GizmoOpResult GizmoSession::move(float px, float py) {
 
 GizmoOpResult GizmoSession::release() {
     // ★ 票 17：一次手势 = 一次事务（release 把拖拽的结果交给缝；RAII 兜住下面每一条早退路径）★
-    EditGesture gesture(timeline_.undo_stack(), "drag-release");
+    EditGesture gesture(timeline().undo_stack(), "drag-release");
     GizmoOpResult result = prepare_result("release", -1);
     if (!dragging_) {
         result.error = "[FAIL] gizmo: 没有正在进行的拖拽 —— release 之前必须先 press";
@@ -1077,7 +1137,7 @@ GizmoOpResult GizmoSession::release() {
         return result;
     }
     const int selected = selection_.bones.front();
-    const Scene &scene = timeline_.scene();
+    const Scene &scene = timeline().scene();
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
     const std::string bone_name = skeleton.bones[static_cast<std::size_t>(selected)].name;
 
@@ -1133,7 +1193,7 @@ GizmoOpResult GizmoSession::release() {
     const mmdm::BoneSelection view = selection_view();
     // ★ 票 36（i）：把**装载时那次载体自检的结论**交给缝 —— 不可复现时缝要响亮地点名
     //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别，见 docs §19.2）。
-    result.edit = apply_edit_request(timeline_, edit, &view, &timeline_.carrier());
+    result.edit = apply_edit_request(timeline(), edit, &view, &timeline().carrier());
     // ★ 票 40：接管要**同时**落下第二处状态变化（图里一条标记）★ —— 与上面那条键**同一个事务**
     //（本函数开头的 EditGesture 一直开着：两条 delta 进同一条撤销条目）。
     // 只有键那一半真的成功、而且这根骨确实是本会话图里的一条链时才落标记（不是接管 ⇒ 一个字不改）。
@@ -1178,7 +1238,7 @@ GizmoOpResult GizmoSession::run_op(const GizmoOp &op, int index) {
 }
 
 void GizmoSession::fill_stack_fields(GizmoOpResult &result) const {
-    const EditStack &stack = timeline_.undo_stack();
+    const EditStack &stack = timeline().undo_stack();
     result.undo_depth = stack.depth();
     result.undo_cursor = stack.cursor();
     result.undo_top = stack.top_serialized();
@@ -1202,7 +1262,7 @@ GizmoOpResult GizmoSession::run_op_inner(const GizmoOp &op, int index) {
             result.error = error;
             return result;
         }
-        const DeformSkeleton &skeleton = timeline_.scene().models[0].skeleton;
+        const DeformSkeleton &skeleton = timeline().scene().models[0].skeleton;
         if (static_cast<std::size_t>(op.bone) >= skeleton.bones.size()) {
             result.error = "[FAIL] gizmo: select 的骨下标 " + std::to_string(op.bone) +
                            " 越界（这个模型有 " + std::to_string(skeleton.bones.size()) + " 根骨）";
@@ -1272,23 +1332,23 @@ GizmoOpResult GizmoSession::run_scrub_op(const GizmoOp &op, int index) {
         result.error = error;
         return result;
     }
-    const TimelineFrameSample &sample = timeline_.go_to(static_cast<FrameIndex>(op.edit_frame));
+    const TimelineFrameSample &sample = timeline().go_to(static_cast<FrameIndex>(op.edit_frame));
     result.pose_after_sha256 = sample.frames.pose_sha256;
-    result.max_frame_before = static_cast<int>(timeline_.motion_end());
-    result.timeline_end_before = static_cast<int>(timeline_.timeline_end());
+    result.max_frame_before = static_cast<int>(timeline().motion_end());
+    result.timeline_end_before = static_cast<int>(timeline().timeline_end());
     result.max_frame_after = result.max_frame_before;
     result.timeline_end_after = result.timeline_end_before;
     result.ok = true;
     note("[INFO] gizmo: 擦洗到第 " + std::to_string(op.edit_frame) + " 帧 pose_sha256=" +
-         result.pose_after_sha256 + "（动作末帧 " + std::to_string(timeline_.motion_end()) +
-         "、时间轴末帧 " + std::to_string(timeline_.timeline_end()) + "）");
+         result.pose_after_sha256 + "（动作末帧 " + std::to_string(timeline().motion_end()) +
+         "、时间轴末帧 " + std::to_string(timeline().timeline_end()) + "）");
     return result;
 }
 
 // ★ 票 17：一步撤销 / 一步重做（数据路径的 op；不经过鼠标）★
 //
 // 它做的两件事，与"编辑"那一条**同构**（撤销 = 一次编辑）：
-//   ① 会话那一侧：timeline_.undo()/redo() —— 取游标那一侧的事务 ⇒ 逐条造恢复载荷 ⇒ 走**缝的第二个入口**
+//   ① 会话那一侧：timeline().undo()/redo() —— 取游标那一侧的事务 ⇒ 逐条造恢复载荷 ⇒ 走**缝的第二个入口**
 //      （算子 motion_restore_record）⇒ **一次** refresh_after_edit()（含世界作废）⇒ 游标 ±1；
 //   ② "编辑真的可见"的账：撤销之**前**在目标帧取姿态/上传字节，撤销之**后**在同一帧**重跑求值**再取一次
 //      —— 撤销之后不作废世界的话，这两次会一样（票 33 的假绿形态；判据 5 就是它）。
@@ -1298,7 +1358,7 @@ GizmoOpResult GizmoSession::run_scrub_op(const GizmoOp &op, int index) {
 GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
     const bool redo = (op.kind == GizmoOp::Kind::Redo);
     GizmoOpResult result = prepare_result(redo ? "redo" : "undo", index);
-    const EditStack &stack = timeline_.undo_stack();
+    const EditStack &stack = timeline().undo_stack();
     const UndoEntry *entry = redo ? stack.entry_below() : stack.entry_above();
     int target_frame = request_.frame;
     // ★ 票 40：一条条目里现在可能有**两条** delta（键 + 图）⇒ "看哪一处"只有一处定义
@@ -1318,8 +1378,8 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
              std::to_string(target_frame) + " 帧（" + error +
              "）—— 撤销前那一份姿态留空（那正是这一步要修的事），撤销之后再取");
     } else {
-        if (subject.present && !subject.bone.empty() && !timeline_.scene().models.empty()) {
-            const BoneIndex bone = timeline_.scene().models[0].skeleton.find(subject.bone);
+        if (subject.present && !subject.bone.empty() && !timeline().scene().models.empty()) {
+            const BoneIndex bone = timeline().scene().models[0].skeleton.find(subject.bone);
             result.bone = static_cast<int>(bone);
             result.bone_name = subject.bone;
             if (bone >= 0) {
@@ -1330,7 +1390,7 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
         capture_upload_before(result);
     }
 
-    const UndoOutcome outcome = redo ? timeline_.redo() : timeline_.undo();
+    const UndoOutcome outcome = redo ? timeline().redo() : timeline().undo();
     result.undo_attempted = outcome.attempted;
     result.undo_ok = outcome.ok;
     result.undo_problem = outcome.problem;
@@ -1417,7 +1477,7 @@ GizmoOpResult GizmoSession::run_undo_op(const GizmoOp &op, int index) {
 GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     const bool removing = (op.kind == GizmoOp::Kind::DeleteKey);
     // ★ 票 17：一次手势 = 一次事务 ★（数据路径的 setkey/delkey 也是"用户的一次编辑动作"）
-    EditGesture gesture(timeline_.undo_stack(), removing ? "delkey" : "setkey");
+    EditGesture gesture(timeline().undo_stack(), removing ? "delkey" : "setkey");
     GizmoOpResult result = prepare_result(removing ? "delete_key" : "set_key", index);
     result.frame = op.edit_frame;
     std::string error;
@@ -1425,7 +1485,7 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
         result.error = error;
         return result;
     }
-    const Scene &scene = timeline_.scene();
+    const Scene &scene = timeline().scene();
     if (scene.models.empty()) {
         result.error = "[FAIL] gizmo: 会话里没有模型实例";
         return result;
@@ -1479,7 +1539,7 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
     const mmdm::BoneSelection view = selection_view();
     // ★ 票 36（i）：把**装载时那次载体自检的结论**交给缝 —— 不可复现时缝要响亮地点名
     //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别，见 docs §19.2）。
-    result.edit = apply_edit_request(timeline_, edit, &view, &timeline_.carrier());
+    result.edit = apply_edit_request(timeline(), edit, &view, &timeline().carrier());
     // ★ 票 40：同一个事务里的第二处状态变化（图里一条标记）—— 键成功且这条链在会话的图里才落 ★
     if (result.edit.ok && subject.is_graph_chain) {
         run_takeover_for(result, subject, op.edit_frame, view);
@@ -1523,7 +1583,7 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
 // 旋转不需要换算（PMX 的骨没有静置旋转，未打键时的解算旋转是单位四元数，实测）。
 GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     // ★ 票 17：一次手势 = 一次事务（"摆好姿势打键"是一次编辑行动）★
-    EditGesture gesture(timeline_.undo_stack(), "keypose");
+    EditGesture gesture(timeline().undo_stack(), "keypose");
     GizmoOpResult result = prepare_result("keypose", index);
     result.frame = op.edit_frame;
     std::string error;
@@ -1531,7 +1591,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
         result.error = error;
         return result;
     }
-    const Scene &scene = timeline_.scene();
+    const Scene &scene = timeline().scene();
     if (scene.models.empty()) {
         result.error = "[FAIL] gizmo: 会话里没有模型实例";
         return result;
@@ -1543,7 +1603,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
                        std::to_string(skeleton.bones.size()) + " 根骨）";
         return result;
     }
-    const std::vector<ModelEvaluation> &results = timeline_.evaluator().results();
+    const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
     if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
         result.error = "[FAIL] gizmo: keypose 取不到第 " + std::to_string(op.edit_frame) + " 帧的求值结果";
         return result;
@@ -1584,7 +1644,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     const mmdm::BoneSelection view = selection_view();
     // ★ 票 36（i）：把**装载时那次载体自检的结论**交给缝 —— 不可复现时缝要响亮地点名
     //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别，见 docs §19.2）。
-    result.edit = apply_edit_request(timeline_, edit, &view, &timeline_.carrier());
+    result.edit = apply_edit_request(timeline(), edit, &view, &timeline().carrier());
     fill_range_after_edit(result);
 
     result.ok = result.edit.ok && !result.edit.bypassed;
@@ -1596,6 +1656,179 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
          vec3_values_to_text(rest_local_translation(skeleton, bone)) +
          ")，票 38 起键空间取的是动画平移；写回缝：" +
          "算子 '" + result.edit.operator_name + "' status=" + result.edit.status + " wrote_edit=" +
+         (result.edit.wrote_edit ? "1" : "0") + " 产物 " + std::to_string(result.edit.product_bytes) +
+         " 字节 sha256=" + result.edit.product_sha256);
+    for (const std::string &line : split(result.edit.log, '\n')) {
+        if (!line.empty()) note(line);
+    }
+    return result;
+}
+
+// ==================== ★ 票 03：属性面板的两件事（现读位姿 / 改一个数）====================
+//
+// 这两件事都**不新开数据路径**：
+//   * pose_fields() —— 现读求值器（帧号现算），换算用的是与 keypose / 拖拽**同一份**
+//     key_space_translation / key_space_rotation（键空间：VMD 键里那批数）；
+//   * edit_pose_component() —— 一条 EditRequest + apply_edit_request()（唯一写回缝），
+//     与 setkey / keypose 走的是同一条路、同一个事务边界（EditGesture）。
+const std::vector<PoseComponent> &pose_components() {
+    static const std::vector<PoseComponent> components = {
+        {"px", "位置 X（键空间：VMD 键里的那三个数之一）", false},
+        {"py", "位置 Y", false},
+        {"pz", "位置 Z", false},
+        {"rx", "旋转四元数 X", true},
+        {"ry", "旋转四元数 Y", true},
+        {"rz", "旋转四元数 Z", true},
+        {"rw", "旋转四元数 W", true},
+    };
+    return components;
+}
+
+GizmoPoseFields GizmoSession::pose_fields(int bone, int frame, std::string *error) {
+    GizmoPoseFields fields;
+    fields.frame = frame;
+    fields.bone = bone;
+    const auto fail = [&](const std::string &why) {
+        fields.ok = false;
+        fields.problem = why;
+        if (error != nullptr) *error = why;
+        return fields;
+    };
+    if (timeline_ == nullptr) return fail("[FAIL] gizmo: 还没有会话 —— 位姿是求值器算出来的");
+    std::string why;
+    if (!evaluate_at(frame, &why)) return fail(why);
+    const Scene &scene = timeline().scene();
+    if (scene.models.empty()) return fail("[FAIL] gizmo: 会话里没有模型实例");
+    const DeformSkeleton &skeleton = scene.models[0].skeleton;
+    if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size()) {
+        return fail("[FAIL] gizmo: 骨下标 " + std::to_string(bone) + " 越界（这个模型有 " +
+                    std::to_string(skeleton.bones.size()) + " 根骨）");
+    }
+    const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
+    if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
+        return fail("[FAIL] gizmo: 取不到第 " + std::to_string(frame) + " 帧的求值结果");
+    }
+    // ★ 唯一的换算（与 keypose / 拖拽同一份实现）★ —— 面板显示的就是"写回去会得到的那些数"。
+    const BonePose &pose = results[0].bones[static_cast<std::size_t>(bone)];
+    const Vec3 translate = key_space_translation(pose);
+    const Quat rotate = key_space_rotation(pose);
+    fields.tx = translate.x;
+    fields.ty = translate.y;
+    fields.tz = translate.z;
+    fields.rx = rotate.x;
+    fields.ry = rotate.y;
+    fields.rz = rotate.z;
+    fields.rw = rotate.w;
+    fields.bone_name = skeleton.bones[static_cast<std::size_t>(bone)].name;
+    fields.ok = true;
+    return fields;
+}
+
+std::string GizmoSession::selected_bone_name() const {
+    if (timeline_ == nullptr || selection_.bones.empty()) return std::string();
+    const Scene &scene = timeline().scene();
+    const int bone = selection_.bones.front();
+    if (scene.models.empty() || bone < 0 ||
+        static_cast<std::size_t>(bone) >= scene.models[0].skeleton.bones.size()) {
+        return std::string();
+    }
+    return scene.models[0].skeleton.bones[static_cast<std::size_t>(bone)].name;
+}
+
+void GizmoSession::clear_selection() { selection_ = GizmoSelection{}; }
+
+// ★ 票 03：「改一个数」★ —— 选中骨在某一帧的位姿里换掉**一个**分量，其余分量原样带上，
+// 交给唯一写回缝。has_translation / has_rotation **如实**只说被改的那一半
+//（"这一次编辑覆盖了哪个分量"是这一次的事实 —— 算子的规则不由 GUI 猜）。
+GizmoOpResult GizmoSession::edit_pose_component(const GizmoPoseEditRequest &request, int index) {
+    GizmoOpResult result = prepare_result("panel_edit", index);
+    result.frame = request.frame;
+    const auto fail = [&](const std::string &why) {
+        result.ok = false;
+        result.error = why;
+        return result;
+    };
+    if (timeline_ == nullptr) return fail("[FAIL] gizmo: 还没有会话 —— 改数要写进一份动作里");
+    // 分量名 -> 下标（**唯一**那份名单；认不出来就点名 —— 不猜）
+    const std::vector<PoseComponent> &components = pose_components();
+    int slot = -1;
+    for (std::size_t i = 0; i < components.size(); i++) {
+        if (request.component == components[i].name) {
+            slot = static_cast<int>(i);
+            break;
+        }
+    }
+    if (slot < 0) {
+        std::string names;
+        for (const PoseComponent &component : components) {
+            if (!names.empty()) names += " / ";
+            names += component.name;
+        }
+        return fail("[FAIL] gizmo: 分量名 '" + request.component + "' 认不出来（只认 " + names + "）");
+    }
+    // ★ 一次手势 = 一次事务（ADR-0012）★：面板上改一个数也是一次编辑行动。
+    // 放在校验之后开：没有会话 / 分量名不认识时**连事务都不开**（不许留下一条空气手势）。
+    EditGesture gesture(timeline().undo_stack(), "panel-edit");
+    std::string error;
+    if (!evaluate_at(request.frame, &error)) return fail(error);
+    const Scene &scene = timeline().scene();
+    if (scene.models.empty()) return fail("[FAIL] gizmo: 会话里没有模型实例");
+    const DeformSkeleton &skeleton = scene.models[0].skeleton;
+    const BoneIndex bone = skeleton.find(request.bone_name);
+    if (bone < 0) {
+        return fail("[FAIL] gizmo: 改数点名的骨 '" + request.bone_name + "' 不在模型里（这个模型有 " +
+                    std::to_string(skeleton.bones.size()) + " 根骨）");
+    }
+    const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
+    if (results.empty() || static_cast<std::size_t>(bone) >= results[0].bones.size()) {
+        return fail("[FAIL] gizmo: 取不到第 " + std::to_string(request.frame) + " 帧的求值结果");
+    }
+    result.bone = static_cast<int>(bone);
+    result.bone_name = request.bone_name;
+    // 选择状态跟着这次编辑走（GUI 的真实流程是"先选中、再改"）；算子**不读**它（票 32 的设计）。
+    selection_.model = 0;
+    selection_.bones.assign(1, bone);
+
+    // 起点 = 这一帧**看见**的位姿（键空间），只换被点名的那一个分量。
+    const BonePose &pose = results[0].bones[static_cast<std::size_t>(bone)];
+    GizmoTransform key_space{key_space_translation(pose), key_space_rotation(pose)};
+    if (slot < 3) {
+        float *value = &key_space.translate.x;
+        value[slot] = static_cast<float>(request.value);
+    } else {
+        float *value = &key_space.rotate.x;
+        value[slot - 3] = static_cast<float>(request.value);
+    }
+    result.transform = key_space;
+    result.transform_sha256 = gizmo_transform_sha256(key_space);
+    result.pose_before_sha256 = pose_fingerprint_at(request.frame, result.bone, &result.bone_world_before);
+    capture_upload_before(result);
+
+    EditRequest edit;
+    edit.kind = EditKind::Set;
+    edit.frame = request.frame;
+    edit.bone = result.bone;
+    edit.bone_name = request.bone_name;
+    edit.transform = key_space;
+    edit.has_translation = !components[static_cast<std::size_t>(slot)].rotation;
+    edit.has_rotation = components[static_cast<std::size_t>(slot)].rotation;
+    result.edit_transform_given = true;
+    result.edit_transform = key_space;
+    result.edit_has_translation = edit.has_translation;
+    result.edit_has_rotation = edit.has_rotation;
+
+    const mmdm::BoneSelection view = selection_view();
+    result.edit = apply_edit_request(timeline(), edit, &view, &timeline().carrier());
+    fill_range_after_edit(result);
+    result.ok = result.edit.ok && !result.edit.bypassed;
+    result.error = result.ok ? std::string() : result.edit.problem;
+    note("[INFO] gizmo: 面板改数 bone #" + std::to_string(result.bone) + " '" + result.bone_name +
+         "' frame=" + std::to_string(request.frame) + " 分量 " + request.component + " = " +
+         float_text(static_cast<float>(request.value)) + "（这一帧看见的位姿 translate=(" +
+         vec3_values_to_text(key_space.translate) + ") rotate=(" + float_text(key_space.rotate.x) + ", " +
+         float_text(key_space.rotate.y) + ", " + float_text(key_space.rotate.z) + ", " +
+         float_text(key_space.rotate.w) + ")" + "）；写回缝：算子 '" + result.edit.operator_name + "' found=" +
+         (result.edit.operator_found ? "1" : "0") + " status=" + result.edit.status + " wrote_edit=" +
          (result.edit.wrote_edit ? "1" : "0") + " 产物 " + std::to_string(result.edit.product_bytes) +
          " 字节 sha256=" + result.edit.product_sha256);
     for (const std::string &line : split(result.edit.log, '\n')) {
@@ -1625,7 +1858,7 @@ GizmoOpResult GizmoSession::run_hit_op(const GizmoOp &op, int index) {
     }
     result.bone = selected_bone();
     if (result.bone >= 0) {
-        result.bone_name = timeline_.scene().models[0].skeleton.bones[static_cast<std::size_t>(result.bone)].name;
+        result.bone_name = timeline().scene().models[0].skeleton.bones[static_cast<std::size_t>(result.bone)].name;
     }
     result.ok = true;
     return result;
@@ -1749,9 +1982,13 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.radius = request.radius;
     run.profile = request.profile;
 
+    // ★ 票 03：无头这条路的会话在**这里**（栈上）开，借用给会话 ★
+    // 窗口那条路借用的是 AppSession 那一份（于是窗口里**没有**第二条 TimelineSession）——
+    // 见 gui/gizmo_session.h 的"会话归一"那一段。
+    TimelineSession timeline;
     GizmoSession session;
     std::string error;
-    if (!session.open(request, &error)) {
+    if (!open_own_gizmo_session(timeline, session, request, &error)) {
         run.error = error;
         run.log = session.log();
         return run;

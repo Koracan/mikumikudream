@@ -24,11 +24,15 @@
 // 控件清单 key_widgets() 的 13 条契约**本票一个字都没动**（动作清单是**另一张**表）。
 #pragma once
 
-#include "gui/app_session.h"   // 票 01：会话（AppSession / AppOutcome / AppAction / WindowOp）
+#include "gui/app_session.h"        // 票 01：会话（AppSession / AppOutcome / AppAction / WindowOp）
+#include "gui/outliner.h"            // ★ 票 03：大纲面板（模型 -> 骨骼两级；粘在既有的树上）
+#include "gui/properties_panel.h"    // ★ 票 03：属性面板（选中骨当前帧的位姿，可就地编辑）
 
 #include <QtCore/QString>
 #include <QtCore/QVector>
 #include <QtWidgets/QMainWindow>
+
+#include <memory>
 
 // 前向声明（**全局作用域**：它们是 Qt 的类，不是 mmdm::gui 里的同名类型 ——
 // 写在 namespace 里面会造出一批新类型，编译期会以"T 无法转换为 QAction*"这种形状炸出来）。
@@ -84,6 +88,11 @@ public:
     AppSession& session() { return session_; }
     const AppSession& session() const { return session_; }
 
+    // ★ 票 03：两块面板（探针读**活控件**时用它；两个控件自己仍然是 key_widgets() 里那两个
+    //   objectName：mmdm_outliner_tree / mmdm_properties_body）★
+    OutlinerPanel* outliner() const { return outliner_.get(); }
+    PropertiesPanel* properties() const { return properties_.get(); }
+
     // ★ 票 01：最近一次命令的**那一份结论** ★ —— 状态栏 / 面板 / 探针读的都是它（同一个对象，
     // 不是"控件一套、探针一套"）。没接过命令时是默认值（ok=false、空 action）。
     const AppOutcome& last_outcome() const { return last_outcome_; }
@@ -108,9 +117,11 @@ private:
     TimelinePanel* timeline_ = nullptr;
     QDockWidget* dock_outliner_ = nullptr;
     QDockWidget* dock_properties_ = nullptr;
-    QTreeWidget* outliner_tree_ = nullptr;
-    QLabel* properties_label_ = nullptr;
+    QTreeWidget* outliner_tree_ = nullptr;     // 键位契约里那一个（面板粘在它上面）
     QStatusBar* status_ = nullptr;
+    // ★ 票 03：两块面板（它们**不**新建关键控件；objectName 与票 13 那一份清单一个字都没变）★
+    std::unique_ptr<OutlinerPanel> outliner_;
+    std::unique_ptr<PropertiesPanel> properties_;
 };
 
 // 菜单栏上每个菜单的标题（去掉助记符 &），逗号分隔；没有菜单栏时空串。

@@ -17,8 +17,10 @@ sha256，与 --gizmo-dump / --viewport-dump 同一条口径）。
      每一项的 menu / command / ticket 与那份名单一致，且**显示文本里没有「（票 N）」**这种化石；
   ② 每个菜单项触发一次**恰好产生一行**命令日志（14 项全触发一遍；撤销/重做的正控用
      $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 造出一次装载期编辑 ⇒ 栈非空）；
-  ③ 没实现的那几项（导出烘焙 VMD = 票 05 / 打关键帧 = 票 03）**不是死项**：
-     ok=false + 点名「这一票还没做（票 0X）」；
+  ③ 没实现的那几项（导出烘焙 VMD = 票 05）**不是死项**：ok=false + 点名「这一票还没做（票 0X）」；
+     （★ 票 03 ★：「打关键帧」从"点名拒绝"变成真的了 ⇒ 它的 ticket 从 3 变成 0；本文件只改了
+      那一格 + 给它的触发插了一条 select:0（它要有一根选中的骨）。它自己的判据在
+      tests/test_61_outliner_and_properties.py。）
      （★ 票 02 ★ 把「导入 PMX · VMD / 打开工程 / 保存工程」变成真的了：它们的 ticket 从 2 变成 0，
       本文件只动了动作清单里那三个数 + 下面那个"14 项全触发"的正控要喂 $MMDM_FILE_DIALOG_ANSWERS；
       那三项自己的判据在 tests/test_60_file_actions.py。）
@@ -79,7 +81,9 @@ ACTIONS = {
     "mmdm_action_quit": ("mmdm_menu_file", "quit", 0),
     "mmdm_action_undo": ("mmdm_menu_edit", "undo", 0),
     "mmdm_action_redo": ("mmdm_menu_edit", "redo", 0),
-    "mmdm_action_keypose": ("mmdm_menu_edit", "keypose", 3),
+    # ★ 票 03 ★：「打关键帧」从"点名拒绝（这一票还没做（票 03））"变成真的 ⇒ ticket 3 -> 0。
+    # 本文件**只改了这一格**（其余 13 项一字未动；这一项自己的判据在 tests/test_61_outliner_and_properties.py）。
+    "mmdm_action_keypose": ("mmdm_menu_edit", "keypose", 0),
     "mmdm_action_view_viewport": ("mmdm_menu_view", "toggle_viewport", 0),
     "mmdm_action_view_timeline": ("mmdm_menu_view", "toggle_timeline", 0),
     "mmdm_action_view_panels": ("mmdm_menu_view", "toggle_panels", 0),
@@ -281,6 +285,10 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
         triggers = ["undo", "redo"] + [name.split("mmdm_action_")[1] for name in ACTIONS
                                        if name not in ("mmdm_action_undo", "mmdm_action_redo")]
         cls.ops = [("trigger:mmdm_action_" + name) for name in triggers]
+        # ★ 票 03 ★：「打关键帧」现在是**真的**了 ⇒ 它要有一根选中的骨（没有选中骨 ⇒ 点名拒绝，
+        # 那是它自己的失败路径，不是这一条正控要的东西）。所以它的触发前面插一条 select:0
+        # —— 与票 02 给那三项喂路径答案同一个道理：正控要给这一项它需要的现场。
+        cls.ops.insert(cls.ops.index("trigger:mmdm_action_keypose"), "select:0")
         # ★ 票 02 ★：那三个文件动作从"点名拒绝"变成真的了 ⇒ 它们要**路径**。无头下路径来自票 01 立的
         # $MMDM_FILE_DIALOG_ANSWERS（唯一入口 FileDialogAnswers），队列**按触发顺序**取，所以这里的
         # 三个答案必须与 cls.ops 里那三项的顺序一致（导入 PMX · VMD / 打开工程 / 保存工程）：
