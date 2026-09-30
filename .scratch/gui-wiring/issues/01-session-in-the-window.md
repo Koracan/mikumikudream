@@ -369,3 +369,49 @@ OK
    "**要上传的那批字节**"的 sha256（同一条装配实现、真窗口 `set_scene()` 交出去的也是这一份），
    与 `--gizmo-dump` / `--viewport-dump` 同一条口径。真正的 `uploads()` 断言属于 **票 04**。
 
+
+### 12. 收（tech lead 的独立验收，在主检出 master 上）
+
+**合并**：`2098ec5`（no-ff；基线 `03ce376`）。全量在**主检出**上自己跑了一遍（顺序 =
+`tools\build.bat` → `tools\pack.bat --build-only` → `tools\test.bat`，日志 `build/logs/gui01-accept.log`）：
+
+```text
+BUILD_RC=0
+PACK_RC=0
+Ran 1330 tests in 731.236s
+
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 1330 个用例全部通过
+TEST_RC=0
+```
+
+**票面数字的独立复现**（我自己的命令，不是抄 §2/§3/§5；全量日志不回声子进程 banner，所以单独跑）：
+
+| 票面说法 | 我复现到的 |
+|---|---|
+| `--smoke-test` 的 `key widgets=13/13` | `key widgets=13/13`、`menus=File,Edit,View,Help` |
+| 探针 `actions=14` | `actions=14`（14 项的 objectName / menu / command / ticket 逐项打印） |
+| 单关节振子 fixture：帧 0 `459c46be…` ≠ 帧 5 `1f65c5ff…` | `459c46be2dc6c7f1…` / `1f65c5fffcdf58ab…` **逐字相同** |
+| miku：`ca62b70f…`，206 骨 / 25164 顶点 / 100233 索引 | 同（模型名 `Tda式ミク・アペンド`） |
+| lamb：帧 0 `c37785b7…` ≠ 帧 10 `8e7ce393…`，活末帧 7191 | 同（`end=7191 load_end=7191`） |
+| 每行 `viewport=` 与 `upload=` 逐字相同 | 同（两路取的是同一个 `ViewportScene`） |
+
+**计数账（逐条闭合）**：
+
+| 步骤 | 数 | 出处 |
+|---|---|---|
+| `docs/verify/` 那一轮收口之后 | 1306 | `.scratch/verify-suite/issues/01` / `02` 的拆账 |
+| 后来的 `dc892f7 chore: minimal docs 02` 删掉 `tests/test_02_discipline_docs.py` | −5 | `git show dc892f7^:tests/test_02_discipline_docs.py` 数出 5 个 `def test_` |
+| = 本合并**之前**的 master | **1301** | |
+| 本合并：删 `tests/test_doc_verify_manifest.py`（tech lead 裁决） | −2 | 控制组原文 §9 |
+| 本合并：新 `tests/test_59_window_wiring.py` | +31 | `Ran 31 tests in 10.711s` |
+| = 本合并**之后**实测 | **1330** | 上面那次全量 |
+
+`git log --diff-filter=A/D -- tests/ d2cdc0f..HEAD` 里除这三处外**没有别的**测试文件增删 ⇒ 账闭合
+（`.scratch/verify-suite` 那张 1306 不是错的，它记的是它自己那一轮收口时的数）。
+
+**一条使用性质（不是缺陷，记下来免得误判）**：`--window-op` 的脚本必须是**合法脚本** ——
+某一条 op 自己失败（空栈上 `trigger:mmdm_action_undo`、没有模型就 `frame:10`）会让探针 rc=1，
+这正是 §6 要的判决。写脚本时别把「先在空会话上 undo」这种顺序当成无害的暖场。
