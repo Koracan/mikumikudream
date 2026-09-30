@@ -319,3 +319,45 @@ TEST_RC=0
    记在这里。
 6. 主检出的 HEAD 我没动；`.dsh/wt/t-gui0{1,2,3,4,5,7}` 没动；`src/**` 没动（唯一一次改 `shell.cpp`
    是 §5 的反证，已还原且重建过）。
+
+### 12. 收（tech lead 的独立验收，在主检出 master 上）
+
+**合并**：55ec78e（no-ff；基线 2bc9c1b）。全量在**主检出**上自己跑了一遍（tools\build.bat → tools\pack.bat --build-only → tools\test.bat，日志 build/logs/gui06-accept.log）：
+
+```text
+BUILD_RC=0
+PACK_RC=0
+Ran 1474 tests in 995.444s
+
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 1474 个用例全部通过
+TEST_RC=0
+```
+
+**计数账**：1469（票 07 收口后的实测）+ 5（test_06 29 → 34）= **1474 实测** ⇒ 与票面一致；我核过 src/ 一个字节没动（git diff --name-only 2bc9c1b...<branch> -- src 是空的）；docs/adr/0017 不与既有编号冲突。
+
+**我自己在净化环境验了交付物**（解压到仓库外、PATH 只剩 system32、清空 MMDM_*、cwd 在包外、输入从包外拷进去、**8 条 op 全走菜单动作**）：
+
+```text
+FINAL ZIP window probe rc= 0    8/8 op ok，log_lines=8
+导入 PMX ⇒ 导入 VMD ⇒ 擦到第 15 帧：459c46be… → 258c3e98…（画面跟着动）
+保存工程 ⇒ 回第 0 帧（459c46be…）⇒ 打开工程（from_project=1）⇒ 第 15 帧 = 258c3e98…（与存之前同一帧逐字相同）
+⇒ 新建工程回空；smoke rc=0 且 key widgets=13/13
+```
+
+**交付物（我亲手复核过字节的那一个）**：build/dist/MikuMikuDream-0.1.0-win64-portable.zip，**28,562,139 字节 / sha256 404200daa8efae934430695dd5d419d9d1de59267f7361e4d1d019788f332c89 / 63 个条目**，包内 manifest.json 的 source.commit = 55ec78e（= 本轮合并后的 master）；包里没有 .dsh / miku.pmx / lamb-long。
+
+**两个 zip 的差额我逐条对上账**（票 06 在它工作树里打的 vs 我在 master 重打的；两次都是 63 个条目、名字集合相同）：
+
+| 条目 | 票 06 工作树 | master | 为什么 |
+|---|---|---|---|
+| MikuMikuDream.exe / mmdm.exe | 各自那次构建 | 各自那次构建 | 编译里带了**源码 commit 戳**（两份 manifest 的 source.commit 分别是 2e24507 / 55ec78e）；master 那份 exe 与 build/portable-build/ 的产物**逐字节相同**（我比过） |
+| licenses/LICENSE | 1085 字节（**21 个 CRLF**） | 1064 字节（21 个 LF） | ★ 行尾 ★：core.autocrlf=true ⇒ **新检出**（工作树）里是 CRLF，**长寿的主检出**里是 LF（仓里 blob 是 LF，我核过盘上那份是 1064 / 纯 LF） |
+| licenses/THIRD_PARTY_NOTICES | 48751 | 48180 | 同上（571 处行尾差） |
+| manifest.json | source.commit=2e24507 | source.commit=55ec78e | 同第一行 |
+
+⇒ 结论两条：① "同一份源码 ⇒ 同一个 zip" 在**同一个检出行尾状态**下成立（既有那条可复现用例就是这么量它的）；② 它**跨检出状态不成立**，而"行尾"是**没被声明的参数** —— 按本仓自己的纪律（判决不许随未声明参数翻转），我把这条登记成**票 08**（.scratch/gui-wiring/issues/08-portable-artifact-line-endings.md），不在本票追账：本票的判据（窗口路径）与它无关。
+
+**我接受的披露**（§9）："人在系统文件对话框里点选"这一层**没有**自动化覆盖（无头下真 QFileDialog 没人可点），被判到的是"菜单项 → 命令 → 会话 → 字节指纹"；净化环境那条是 offscreen（真窗口 / D3D11 是 GUI 那几票的验收）；README 的"一句人话"是人写的（判据只保证名字逐字一致 + 每项都有话 + 顺序一致）；注掉一处 connect 的反证是手工做的。
