@@ -179,6 +179,28 @@ struct AppOutcome {
     float pick_px = 0.0f, pick_py = 0.0f;
     std::size_t pick_candidates = 0, pick_hits = 0;
 
+    // ---- ★★ 票 04：视口的真控件像素 + 真上传账本 ★★ ----
+    //
+    // ① 像素：装配用的是**调用方交给会话的真控件像素**（唯一来源 = 视口控件自己的 width()/height()）。
+    //    票 01 那两个常数（1280x800）在这一条路上**撤掉了** —— 真窗口里视口只有 750x651 这种大小，
+    //    拿 1280x800 顶上去画出来的是**另一台相机**（aspect 1.6 vs 1.152），而这件事在指纹上**看不见**
+    //    （指纹只覆盖顶点/索引字节，不含相机矩阵）⇒ 必须把像素本身交出来当判据。
+    bool viewport_size_known = false;  // 调用方把尺寸交进来过（宽高都 > 0）
+    int viewport_width = 0;
+    int viewport_height = 0;
+    // ② 上传账本（只有 `ledger` 那条命令填）：**真的**上传过几次、指纹序列的首末、末次的几何。
+    std::size_t upload_records = 0;
+    std::string upload_first_fingerprint;
+    std::string upload_last_fingerprint;
+    int upload_last_scene_frame = 0;
+    std::size_t upload_last_vertex_bytes = 0;
+    std::string upload_platform;       // 读账本时的平台名（offscreen / windows / …）
+    // ③ 时间轴**播放**那条线（只有 `play:<n>` 那一条命令填）：控件跑了几个滴答、游标从哪到哪。
+    int playback_ticks = 0;
+    int playback_from_frame = 0;
+    int playback_to_frame = 0;
+    bool playback_widget_matches_session = false;   // 控件游标 == 会话此刻那一帧（票 04 的第 3 条）
+
     // ★ 票 03：这条命令跑完之后会话的 edit_digest()（**现读**）★
     // 它就是"一份 Scene"那一条判据的锚：gizmo.timeline().edit_digest() 必须与它逐字相同
     //（在 AppSession 里另开一份会话 ⇒ 拖一次之后两者当场不同 ⇒ 红）。
@@ -245,9 +267,20 @@ private:
 // keypose:<骨名>[:<帧>]    —— 点名一根骨 / 一帧（失败路径要它：不存在的骨名 / 越界帧）
 // drag:... / grab:...      —— 视口的鼠标那一路（与 --gizmo-op 逐字同一套语法：手柄 / 轴系 / 约束 /
 //                            吸附 / 两个像素），见 parse_gizmo_op() 与 gui/gizmo.h
+//
+// ★ 票 04 加的两个 op（视口那半的判据；不是菜单动作，也不改动作清单）★
+// assemble                 —— 把**此刻**要交给视口的那份字节装配出来（**唯一**一处装配）。
+//                             它**不**碰控件：没有会话 / 没有模型 / 视口尺寸还没交进来 ⇒ **点名拒绝**。
+//                             用途：把"装配"这件事的失败路径也变成有判据的（不是只藏在命令里）。
+// ledger                   —— 读 `Viewport::uploads()` 的**真上传账本**（次数 + 首末指纹 + 末次几何）。
+//                             ★ 无头（offscreen）拿不到 RHI ⇒ 账本必然是空的 ⇒ 这一条**点名说清"要真窗口"**，
+//                             绝不静默把空账本当绿 ★（票面第 05 条失败路径）。
+// play:<滴答数>            —— **真的**驱动时间轴控件（play -> tick × n -> pause）；每一滴答走
+//                             TimelineSession::advance()，游标与视口的字节都跟着走（票面第 3 条）。
 enum class WindowOpKind {
     Trigger, OpenModel, OpenMotion, OpenProject, SaveProject, SetFrame, Undo, Redo, SelectBone,
-    Pick, OutlineRow, Pose, KeyPose, Mouse
+    Pick, OutlineRow, Pose, KeyPose, Mouse,
+    Assemble, ViewportLedger, Play   // ★ 票 04 ★
 };
 
 struct WindowOp {
@@ -259,6 +292,7 @@ struct WindowOp {
     int bone = -1;           // SelectBone
     float px = 0.0f, py = 0.0f;   // Pick：像素（与视口控件的坐标同一套：左上角原点、y 向下）
     int row = -1;            // OutlineRow：大纲的行号
+    int count = 0;           // Play：滴答数（控件那一侧 tick 几次）
     std::string component;   // Pose：分量名（px/py/pz/rx/ry/rz/rw）
     double value = 0.0;      // Pose：那个分量要改成的新值
     GizmoOp gizmo;           // Mouse：drag / grab（与 --gizmo-op 同一套解析）
@@ -338,6 +372,48 @@ public:
     const GizmoSession& gizmo() const { return gizmo_; }
     // 选中骨在**会话当前那一帧**的键空间位姿（面板与探针读**同一份**；没有选中骨时 ok=false + problem 点名）。
     AppPose selected_pose();
+    // ★★ 票 04：视口的**真控件像素**（唯一来源 = 控件自己的 width()/height()）★★
+    //
+    // 为什么是"调用方交进来"而不是"会话自己去问控件"：会话不认识 Qt 控件（那是窗口那一层的知识），
+    // 而"画多大"是**装配的输入**（相机矩阵的 aspect）。调用方（MainWindow）在每条命令之前把它交进来，
+    // 装配用的就是这两个数 —— 于是"探针打印的 viewport=WxH"与"装配真的用了 WxH"是同一件事。
+    // 没交过（0x0）⇒ 装配**点名拒绝**（拿一个常数顶上正是本票撤掉的那个错）。
+    void set_viewport_size(int width, int height);
+    int viewport_width() const { return viewport_width_; }
+    int viewport_height() const { return viewport_height_; }
+    bool viewport_size_known() const { return viewport_width_ > 0 && viewport_height_ > 0; }
+
+    // 把**此刻**要交给视口的那份字节装配出来（**唯一**一处装配：
+    // gui/viewport_scene.h 的 build_viewport_scene_from_session）。纯读：不改编辑数据、不碰控件。
+    // 失败**点名**（没有会话 / 没有模型 / 尺寸还没交进来 / 会话不在这一帧 —— 最后那条来自装配自己的守卫）。
+    struct AppViewport {
+        bool attempted = false;        // 真的有东西要装配（有会话 + 有模型）
+        bool ok = false;
+        bool nothing_to_draw = false;  // 没有会话 / 没有模型：**不是**失败，是"没有东西可画"
+        std::string problem;           // 非空 = 点名（ok=false 时）
+        int frame = 0;                 // 装配的是哪一帧（= 会话此刻那一帧）
+        int width = 0, height = 0;     // 装配用的像素（= 调用方交进来的那一对）
+        ViewportScene scene;
+    };
+    AppViewport assemble_viewport();
+
+    // 上面那一份的**命令**形状（--window-op assemble）：恰好一行日志；没有会话也**点名拒绝**。
+    AppOutcome assemble_viewport_command(const std::string& action = std::string());
+
+    // ★ 票 04：真上传账本 ★（Viewport::uploads() 的那一串由**调用方**交进来 —— 会话不碰控件）
+    //   无头（offscreen）⇒ **点名拒绝**：RHI 拿不到 ⇒ 一次上传都不会发生，空账本**不是**绿；
+    //   真窗口下一次都没上传 ⇒ 也点名拒绝（那说明"画面跟着动"根本没发生）。
+    // ★ 票 04：时间轴**播放**那条线的记账命令（--window-op play:<n>）★
+    //   推进本身由**控件**做（TimelinePanel::tick -> TimelineSession::advance()）；这条命令只把
+    //   "控件跑了几个滴答、游标从哪到哪、控件与会话是不是同一帧"记成**恰好一行**结论
+    //   （与 outline/pose 同一条形状：控件真的动了，命令只是它的字据）。没有会话 ⇒ **点名拒绝**。
+    AppOutcome note_playback(int ticks, int from_frame, int to_frame, int session_frame,
+                             const std::string& action = std::string());
+
+    AppOutcome viewport_ledger(std::size_t uploads, const std::string& first_fingerprint,
+                               const std::string& last_fingerprint, int last_scene_frame,
+                               std::size_t last_vertex_bytes, const std::string& action = std::string());
+
     const std::string& last_error() const { return last_error_; }
     FileDialogAnswers& dialogs() { return dialogs_; }
     // 这个会话是从哪个工程文件开的（"" = 不是）。与 state().project_path 同一份数据。
@@ -396,6 +472,9 @@ private:
     // ★ 票 03：**没有** selected_bone_ / selected_bone_name_ 这两格 ★
     // 选择状态只有一份，住在 GizmoSession::selection_（拾取与大纲点行改的都是它）——
     // 这里再存一份就是"两处必然漂"的第二种形状。
+    // ★ 票 04：视口的真控件像素（调用方交进来的那一对；0x0 = 还没交过）★
+    int viewport_width_ = 0;
+    int viewport_height_ = 0;
     AppViewFlags views_;
     std::string last_error_;
     FileDialogAnswers dialogs_;

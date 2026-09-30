@@ -419,9 +419,139 @@ python tests\run_all.py --pattern "test_20_*.py"
 * `src/gui/CMakeLists.txt` 链了 `Qt6::GuiPrivate`（RHI 头住在 `include/QtGui/6.11.2/QtGui/rhi/qrhi.h`）；删掉这行会让 `src/gui` 编译不过（C1083: rhi/qrhi.h）。运行期仍只有 Qt6Core / Qt6Gui / Qt6Widgets 三个 DLL。
 
 ## 测试文件与用例数
-`tests/test_13_gui_shell.py` 9 · `tests/test_14_viewport.py` 25 · `tests/test_15_timeline.py` 32 · `tests/test_16_selection.py` 23 · `tests/test_17_undo.py` 20 · `tests/test_18_keyframing_loop.py` 22 · `tests/test_19_fold_integration.py` 8 · `tests/test_20_project_file.py` 18 · `tests/test_28_gui_screenshot.py` 18 · `tests/test_33_write_back.py` 22 · `tests/test_34_session_camera.py` 22 · `tests/test_36_session_honesty.py` 8 · `tests/test_40_ik_grab_gui.py` 12 · `tests/test_42_ik_chain_matches_real_mmd.py` 13 · `tests/test_59_window_wiring.py` 31（票 01）· `tests/test_60_file_actions.py` 27（票 02）· `tests/test_61_outliner_and_properties.py` 35（票 03）
+`tests/test_13_gui_shell.py` 9 · `tests/test_14_viewport.py` 25 · `tests/test_15_timeline.py` 32 · `tests/test_16_selection.py` 23 · `tests/test_17_undo.py` 20 · `tests/test_18_keyframing_loop.py` 22 · `tests/test_19_fold_integration.py` 8 · `tests/test_20_project_file.py` 18 · `tests/test_28_gui_screenshot.py` 18 · `tests/test_33_write_back.py` 22 · `tests/test_34_session_camera.py` 22 · `tests/test_36_session_honesty.py` 8 · `tests/test_40_ik_grab_gui.py` 12 · `tests/test_42_ik_chain_matches_real_mmd.py` 13 · `tests/test_59_window_wiring.py` 31（票 01）· `tests/test_60_file_actions.py` 27（票 02）· `tests/test_61_outliner_and_properties.py` 35（票 03） · `tests/test_62_viewport_timeline_binding.py` 24（票 04）
 
 全量（带 Qt）：`MMDM_QT_ROOT=<Qt 根> cmd //c "tools\test.bat"` ⇒ `Ran 1018 tests in 380.558s / OK`、`[SKIP-CENSUS] 跳过 0 条`、`[OK] 1018 个用例全部通过`；工程文件那一轮 `Ran 1138 tests in 454.412s / OK`。
+
+## 视口与时间轴真的绑在会话上（票 04：真控件像素 + 真上传账本）
+
+票 01 如实登记了两条偏离：装配尺寸固定 **1280x800**、"画面跟着动"判的是**要上传的那批字节**的
+sha256（offscreen 拿不到 RHI ⇒ 上传账本是空的）。这一节就是这两件事的收口。
+
+### 1. 装配用的是**视口控件自己的**像素（票 01 那个常数撤掉了）
+
+* 唯一来源 = 控件自己的 `width()/height()`：`MainWindow::sync_viewport_size()` 在**每条命令之前**
+  把它交给会话（`AppSession::set_viewport_size`），装配（`AppSession::assemble_viewport` →
+  `build_viewport_scene_from_session`）用的就是这一对。窗口被缩放时 `resizeEvent` 再交一次
+  （**不**重发命令 —— 那会凭空多出一行命令日志）。
+* 为什么必须把**像素本身**交出来当判据：指纹只覆盖顶点/索引的**字节**，**不含相机矩阵** ——
+  拿 1280x800 顶上去画出来的是另一台相机（aspect 1.6 vs 1.152），而这件事在指纹上**看不见**。
+* 探针每一条 op 打一行 `[VIEWPORT]`，其中 `viewport=WxH` 就是控件自己的几何；
+  `--smoke-test`（独立来源）里 `mmdm_viewport … size=WxH` 必须与它逐字相同。
+* 同一条装配口径的第二个对账点：`--viewport-dump --viewport-size WxH` 的
+  `aspect` / `camera_matrix_sha256` 与 `[VIEWPORT]` 的那两格必须逐字相同（两边都是
+  `gui/session_camera.h` 的**同一台**会话相机）。
+* 本机实测：offscreen ⇒ `viewport=718x665`（aspect `1.07969928`，相机 `c73b4ca8…`）；
+  真窗口 ⇒ `viewport=750x651`（aspect `1.15207374`）—— **都不是** 1280x800。
+
+### 2. 探针的两行新字据 + 两个新 op
+
+每条 op 之后（`[STEP]` / `[STATUS]` / `[PROPS]` / `[OUTLINE]` / `[GIZMO]` 之后）还有两行：
+
+```text
+[VIEWPORT] window op <i> viewport=WxH session_frame=<n> scene_frame=<n> scene_upload=<sha|-> \
+conclusion_frame=<n> conclusion_upload=<sha|-> aspect=<…> camera=<sha|-> uploads=<n> \
+upload_fingerprint=<sha|-> upload_frame=<n> upload_vertex_bytes=<n> dirty=<0|1> ledger=<real|unavailable(offscreen)> flushed=<0|1>
+[TIMELINE] window op <i> slider=<n> frame=<n> session_frame=<n> matched=<0|1> start=<n> end=<n> \
+load_end=<n> playing=<0|1> has_session=<0|1> cache=<…> error=<…>
+```
+
+* `scene_upload` = 视口控件**手里**那一份的指纹（`Viewport::scene().fingerprint`）；
+  `conclusion_upload` = 结论里那一份 —— 两者逐字相同是"控件与探针读同一份"的判据；
+* `uploads` / `upload_fingerprint` / `upload_frame` = `Viewport::uploads()` 的**真账本**；
+* `matched=1` = 时间轴控件的游标 == 会话此刻那一帧（**控件自己数帧**就是这一格变 0）；
+* 两个新 op（**不是**菜单动作，动作清单一个字没动）：
+  `assemble`（把此刻要交给视口的那份字节装配出来；没有会话 / 没有模型 / 尺寸没交进来 ⇒ **点名拒绝**）、
+  `ledger`（读真账本；无头 ⇒ **点名说清"要真窗口"**，绝不把空账本当绿）、
+  `play:<滴答数>`（**真的**驱动控件：`play()` → `tick()` × n → `pause()`，每一滴答走
+  `TimelineSession::advance()`，然后**恰好一行**结论记下"控件跑了几个滴答、游标从哪到哪"）。
+
+### 3. 真窗口那条路（**手工怎么跑**）
+
+```bat
+set PATH=<repo>\.dsh\qt\6.11.2\msvc2022_64\bin;%PATH%
+set QT_QPA_PLATFORM=windows
+build\mmdm_gui.exe --window-probe ^
+    --window-op open-model:assets\fixtures\single-joint-pendulum.pmx ^
+    --window-op open-motion:assets\fixtures\single-joint-pendulum.vmd ^
+    --window-op frame:5 --window-op ledger ^
+    --window-op trigger:mmdm_action_new_project --window-op ledger
+```
+
+* 真窗口下探针**先**把后端策略交给控件（`set_rhi_policy(request, enforce=true)`，必须在 `show()`
+  之前），`show()` 之后**等** `initialize()` + 至少一帧：`[OK] gui viewport: requested=d3d11
+  backend=D3D11 adapter="…"` —— D3D11 断言与 `--viewport-render` / `--gizmo-window` 同一条。
+* 每条 op 之后**等一次真的上传**（`MainWindow::flush_viewport_uploads`：抽事件直到资源不再脏；
+  超时 ⇒ 点名 + rc=1），然后才打 `[VIEWPORT]` 行。于是"擦到第 5 帧之后
+  `Viewport::uploads()` 的**次数与指纹都变**"是有真账本的字据的。
+* `trigger:mmdm_action_new_project` 之后：控件手里是**空**场景（`scene_upload=-`），账本里最后一批
+  是**空**的那一批（`upload_vertex_bytes=0`、`upload_fingerprint=e3b0c442…` = sha256(空)）——
+  "清空"这件事必须让 GPU 也看见（重传一次 0 字节），**旧几何一个字节都不在里面**。
+* 想看窗口本身（不是探针）：`build\mmdm_gui.exe`（不带参数，真窗口里菜单就是真的），
+  拖时间轴滑块 ⇒ 视口跟着重传（见下一条）。
+
+### 4. 时间轴控件与视口的绑定（人是怎样"看见它动"的）
+
+* 滑块被拖动（`QSlider::valueChanged`）与播放的每一滴答之后，控件**自己**已经让**同一份会话**
+  `go_to()/advance()` 过了；它再通知窗口一次（`TimelinePanel::set_scrub_callback`），窗口
+  （`MainWindow::sync_viewport_to_session`）把**会话此刻那一帧**的装配结果重新交给视口。
+  这条**不是**命令（不追加命令日志 —— 一次擦洗只是视图刷新），但走的是**同一份**装配与同一个
+  `set_scene()`：没有第二条装配、也没有第二条交出路径。
+* 程序化的 `set_frame()` / `attach_session()` **不**触发那个回调（免得一次命令刷两次视口 /
+  多标一次脏）：那条路的手交在 `apply_outcome()` 里（每条命令**最多一次** `set_scene` ——
+  要画的东西**同一帧 + 同一批字节**（且资源已经不脏）时**不重传**：否则 `uploads()` 的次数会变成
+  "命令数"，那条判据（"擦洗之后次数与指纹都变"）就空转了；取舍与 `--gizmo-window` 那条路一致）。
+* 播放的每一滴答现在走 `TimelineSession::advance()`（= `go_to(会话上一帧 + 1)`，并且它自己按
+  **活**范围守住"越过末帧"）；控件那一侧原有的纪律一个字没变：到末尾**暂停**、不回绕、不越界。
+* 末帧**现读**：`sync_range_from_session()` 每个 `refresh()` 都看一次会话的**活**范围
+  （`Scene::timeline.end`）—— 编辑删掉末帧的键之后，可见范围跟着变（票 36 的 (ii)，本节只是复用它）。
+
+### 5. 本票在窗口那条路上**实测到并修掉**的一个假绿
+
+```text
+$ build\mmdm_gui.exe --window-probe --window-op open-model:… --window-op open-motion:… \
+    --window-op frame:5 --window-op frame:8 --window-op frame:5
+[STEP] window op 2 frame:5 … upload=1f65c5ff… upload_frame=5
+[STEP] window op 3 frame:8 … upload=fb28799d… upload_frame=8
+[STEP] window op 4 frame:5 … upload=fb28799d… upload_frame=5   ← 交出去的是**第 8 帧**的字节
+（同一个序列、`set MMDM_WINDOW_NO_FRAME_CACHE=1` ⇒ op 4 是 1f65c5ff…，对的）
+```
+
+* 病根：帧缓存（票 15/36）存的是**哈希**，命中时"不碰求值器"是一条正当的加速 —— 而视口要上传的是
+  求值器里的 `skinned_positions`。于是 `display_frame()` 跟着请求走（装配的旧守卫因此放行），
+  求值器却还停在**上一次真正算过**的那一帧上。一句话：**`display_frame()` 只说明"请求到了这一帧"，
+  不说明"求值器在这一帧"**。
+* 修法：`TimelineSession::ensure_evaluation_at(frame, problem)`（**唯一**一条把两者对齐的口子，
+  同一条 `go_to` / `seek_world`），由 `build_viewport_scene_from_session` 在装配**之前**调；
+  它只在"缓存命中而求值器不在这一帧"时才真的重算，并且拿重算结果与缓存里那一份**逐位比**
+  （不同 ⇒ 点名 + `violation_`，不静默改用新的那一份）。`--timeline-dump` 那条路一个字没动
+  （票 15/36 的 `cache=hit` / `evaluations` 计数照旧）。
+* 判据就是"擦到第 N 帧 == 从起始帧连续跑到第 N 帧"与"帧缓存只是加速器（关掉逐字节相同）"。
+
+### 6. 只给**视口装配**用的两个注入（测试/反证）
+
+* `$MMDM_WINDOW_NO_FRAME_CACHE=1` —— 让窗口会话的帧缓存**关掉**（票 15 的"缓存只是加速器"
+  这条判据在窗口那条路上也要成立：同一条 op 脚本跑两遍，每一步的字节必须逐字节相同）。
+  只在 `AppSession::load()` 那一支生效（工程文件里自带 `frame_cache` 那一格 —— 两个来源不许漂）。
+* 真窗口那几条用例**不用**注入：`QT_QPA_PLATFORM=windows` 就是那条路（真起不来 = **红**，不是 skip：
+  `Viewport::uploads()` 的账本只能在那条路上读，"拿不到真账本"正是本票要消灭的那件事）。
+
+### 7. 判据与用例
+
+* `tests/test_62_viewport_timeline_binding.py`（24 条；`Ran 24 tests / OK / [SKIP-CENSUS] 跳过 0 条`）：
+  正控（真控件像素 / 同一条装配口径 / 擦洗 / 擦洗 == 连续跑到 / 缓存关掉逐字节相同 / 播放 /
+  末帧现读 / 编辑与撤销同一帧重算 / **真窗口的真账本**）+ 失败路径（没有会话就装配 / 帧越界 /
+  无会话就播放 / **无头要真账本** / 解析期的坏 op）+ 契约（13/13、动作清单 14 项、`--help`）。
+* 三条反证（**真做**：改源码 → 重建 → 红 → 还原 → 重建 → 绿；原始输出在票面 Comments）**共用同一个
+  判据函数** `assert_viewport_and_timeline_invariant`：
+  ① 恰好一行命令日志；② ok/status/点名；③ **帧变了字节必须变**（参照是**会话**那一帧）；
+  ④ 帧号一致（结论里的 = 控件手里的 = 会话那一帧，`[TIMELINE] matched=1`）+ 播放的 n 滴答必须
+  **真的**推着会话走；⑤ **aspect 就是控件那一对像素的比**；⑥ 控件手里的字节 == 结论里的字节；
+  ⑦ 真账本那三格（真窗口：`ledger=real` 且控件不再脏）。
+  A `set_scene` 早于帧号更新（交出去的是旧帧字节）⇒ ③ 红（8 条用例）；
+  B 时间轴自己数帧（不同步会话）⇒ ④ 的那半（"n 个滴答推着会话走"）红（1 条用例）；
+  C 装配尺寸改回 1280x800 ⇒ ⑤ 红（11 条用例）。
+* `key_widgets()` **一条都没加**（13/13 与它的每一处钉照旧）；动作清单一个字没动。
 
 ## 会话诚实（载体自检 `carrier`）
 * 装载时跑一次载体自检 `reproduce_motion(model, camera_motion, source_bytes, UnkeyedPlacement::Anchored)`（`eval/vmd_draft.h`，与 CLI 同一份实现、同一个枚举值），结论在 `--timeline-dump` 的 `carrier` 对象里：`checked` / `ok` / `matches_source` / `not_reproducible`（= `checked && ok && !matches_source`）/ `reencoded_bytes` / `source_bytes` / `first_difference` / `error` / `problem`；`--gizmo-dump` 每次写回的 `edit` 对象有 `carrier_checked` / `carrier_not_reproducible` / `carrier_problem`。

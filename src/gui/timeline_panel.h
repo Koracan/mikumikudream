@@ -21,6 +21,7 @@
 #include <QtCore/QString>
 #include <QtWidgets/QWidget>
 
+#include <functional>
 #include <string>
 
 class QLabel;
@@ -57,6 +58,15 @@ public:
     // docs/build/qt-gui.md §14.9 的更新段与 §19.3；装载记录仍然看得见（load_end_frame()，诊断用）。
     int end_frame() const { return end_; }
     int load_end_frame() const { return load_end_frame_; }   // 装载记录（诊断；编辑之后与 end_frame() 不同）
+
+    // ★ 票 04：**用户那条线**的擦洗通知 ★
+    //
+    // 滑块被拖动（valueChanged）与播放的每一滴答之后，本控件已经让**同一份会话** go_to/advance 过了；
+    // 这个回调只是把"游标换了"这件事告诉调用方（窗口）—— 窗口据此把视口那批字节换成**这一帧**的
+    // 蒙皮结果（否则人拖滑块时画面不动：那是票 04 要补的洞）。
+    // 纪律：它**不是**命令（不追加命令日志 —— 一次擦洗只是一次视图刷新），也**不**改编辑数据；
+    // 程序化的 set_frame() / attach_session() **不**触发它（否则一次命令会多刷一次视口）。
+    void set_scrub_callback(std::function<void(int)> callback) { scrub_callback_ = std::move(callback); }
 
     void set_frame(int frame);            // 擦洗（滑块与代码走同一条路）
     int frame() const { return frame_; }
@@ -107,6 +117,8 @@ private:
     int load_end_frame_ = 0;          // 装载记录（诊断）
     int frame_ = 0;
     bool playing_ = false;
+    // ★ 票 04：用户擦洗 / 播放之后的那个通知（空 = 没人要；默认空 ⇒ 行为与票 15 一字不差）★
+    std::function<void(int)> scrub_callback_;
     Report report_;
 };
 

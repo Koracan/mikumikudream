@@ -522,6 +522,15 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
                        ? static_cast<float>(request.width) / static_cast<float>(request.height)
                        : 1.6f;
 
+    // ★★ 票 04：先把求值器**真的**带到这一帧 ★★
+    // 为什么需要这一步（实测到的那个假绿）：帧缓存命中时 display_frame() 会跟着请求走，而求值器
+    // 还停在**上一次真正算过**的那一帧上（5 -> 8 -> 5 之后交出去的是第 8 帧的顶点字节）。
+    // ensure_evaluation_at() 是**唯一**一条把这两者对齐的口子（同一条 go_to / seek_world）。
+    std::string evaluation_problem;
+    if (!session.ensure_evaluation_at(static_cast<FrameIndex>(request.frame), &evaluation_problem)) {
+        scene.error = evaluation_problem;
+        return scene;
+    }
     // ★ 守卫 ★：会话必须**已经停在**这一帧。不满足就点名拒绝 —— 悄悄上传"会话上次求值那一帧"的字节
     // 会画出与编辑无关的画面，而那种错看起来像绿的（票 18 的整条链最不能出的错就是它）。
     if (session.display_frame() != request.frame) {

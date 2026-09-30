@@ -3,8 +3,10 @@
 #include "gui/timeline_panel.h"   // 票 15：时间轴 = 真的控件（帧号/时刻/擦洗/播放暂停）
 #include "gui/viewport.h"   // 票 14：视口 = QRhiWidget（默认 D3D11；后端断言见 viewport_rhi.h）
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QHash>
 #include <QtCore/QStringList>
+#include <QtCore/QThread>
 #include <QtGui/QAction>
 #include <QtGui/QPaintEvent>
 #include <QtGui/QResizeEvent>
@@ -188,6 +190,10 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
 
     TimelinePanel* timeline = new TimelinePanel(central);
     timeline->setObjectName(QString::fromUtf8("mmdm_timeline"));
+    // ★ 票 04：**人**拖滑块 / 播放滴答之后，把视口那批字节带到**会话此刻那一帧** ★
+    //   （滑块 -> 会话 go_to/advance 是控件那半的事；"画面跟着动"是这一行的事。）
+    //   它**不是**命令：不追加命令日志，于是"每条 op 恰好一行"这条判据一个字都没变。
+    timeline->set_scrub_callback([this](int) { sync_viewport_to_session(); });
     central_layout->addWidget(timeline, 0);
     timeline_ = timeline;   // 票 15：真窗口/探针用的就是这一个控件（见 shell.h 的说明）
     setCentralWidget(central);
@@ -212,6 +218,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // ★ 控件这条线（ADR-0007）★：点一行 ⇒ **一条命令**（模型那一行 ⇒ select_model；骨那一行 ⇒
     //   select_bone）。面板自己**不**改会话状态 —— 反证 B（"只改控件状态、不进会话结论"）钉在这里。
     outliner_->set_row_callback([this](int bone) {
+        sync_viewport_size();   // ★ 票 04：命令之前把真控件像素交给会话（装配的输入）★
         last_outcome_ = bone < 0 ? session_.select_model(std::string("mmdm_outliner_tree"))
                                  : session_.select_bone(bone, std::string("mmdm_outliner_tree"));
         apply_outcome(last_outcome_);
@@ -228,6 +235,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     // ★ 控件这条线（ADR-0007）★：改一个数 ⇒ **一条命令**（AppSession::edit_pose ⇒ 写回缝）。
     //   面板自己**不**碰 Scene（反证 A：面板直接改 Scene ⇒ $MMDM_EDIT_BYPASS 那条守卫当场红）。
     properties_->set_edit_callback([this](const std::string& component, double value) {
+        sync_viewport_size();   // ★ 票 04：命令之前把真控件像素交给会话（装配的输入）★
         last_outcome_ = session_.edit_pose(component, value, std::string("mmdm_properties_body"));
         apply_outcome(last_outcome_);
     });
@@ -278,6 +286,7 @@ void MainWindow::build_menus() {
 }
 
 void MainWindow::run_named_action(const QString& name) {
+    sync_viewport_size();   // ★ 票 04：命令之前把真控件像素交给会话（装配的输入）★
     const AppAction* spec = find_app_action(name.toStdString());
     if (spec == nullptr) {
         // 走不到这里（每个 QAction 都是从清单里建的）；走不到也要**点名**，不许静默。
@@ -298,6 +307,9 @@ void MainWindow::run_named_action(const QString& name) {
 }
 
 const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
+    // ★ 票 04：每一条 op 之前都把**真控件像素**交给会话 ★（trigger 那一路由 run_named_action 再做一次，
+    //   两次都是同一对读数，没有第二份来源）。
+    sync_viewport_size();
     if (op.kind == WindowOpKind::Trigger) {
         // **真的** QAction::trigger()：探针判的就是"这一项接上了没有"，不是"这个对象在不在"。
         // 没接上时 trigger() 什么都不做 ⇒ last_outcome() 还是**上一条**结论，而命令日志一行都不长 ——
@@ -324,6 +336,32 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
         // outline / pose 不在这里构造结论：它们**真的**驱动控件（点那一行 / 改那个框），
         // 结论由控件那条线（回调 -> 命令 -> apply_outcome）产生 —— 与 trigger: 用
         // QAction::trigger() 同一个形状：判的是"接上了"，不是"这个对象存在"。
+        // ★ 票 04：装配（纯读 + 点名）/ 真上传账本（要真窗口）/ 播放（真的驱动时间轴控件）★
+        case WindowOpKind::Assemble: outcome = session_.assemble_viewport_command(); break;
+        case WindowOpKind::Play: {
+            if (timeline_ == nullptr) {
+                outcome = session_.refuse("playback_ticks", "mmdm_timeline",
+                                          "播放：这个窗口里没有时间轴控件（骨架里 mmdm_timeline 不见了）——"
+                                          "没有东西可以推");
+                break;
+            }
+            // **真的**驱动控件：play -> tick × n -> pause（每一滴答走会话的 advance()）。
+            // 收尾一定是 pause：不然那个 33ms 的 QTimer 会在后面抽事件时自己往前跑（不确定）。
+            const int from = timeline_->frame();
+            timeline_->play();
+            for (int k = 0; k < op.count; k++) timeline_->tick();
+            timeline_->pause();
+            outcome = session_.note_playback(op.count, from, timeline_->frame(),
+                                             session_.state().frame);
+            break;
+        }
+        case WindowOpKind::ViewportLedger: {
+            const ViewportLedger ledger = viewport_ledger();
+            outcome = session_.viewport_ledger(ledger.uploads, ledger.first_fingerprint,
+                                               ledger.last_fingerprint, ledger.last_scene_frame,
+                                               ledger.last_vertex_bytes);
+            break;
+        }
         case WindowOpKind::Pick: outcome = session_.pick(op.px, op.py); break;
         case WindowOpKind::KeyPose: outcome = session_.keypose(op.name, op.frame); break;
         case WindowOpKind::Mouse: outcome = session_.mouse_op(op.gizmo); break;
@@ -348,6 +386,85 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
     last_outcome_ = std::move(outcome);
     apply_outcome(last_outcome_);
     return last_outcome_;
+}
+
+// ★★ 票 04：视口与时间轴真的绑在会话上（三条线）★★
+//
+// ① 真控件像素 -> 会话。装配（相机矩阵的 aspect）用的就是这一对读数；票 01 的 1280x800 常数撤掉了。
+//    为什么由**窗口**交：会话不认识 Qt 控件；而「画多大」是装配的**输入**。
+//    调用点：每条命令之前（run_named_action / run_window_op / 两块面板的回调）+ 窗口缩放时。
+void MainWindow::sync_viewport_size() {
+    if (viewport_ == nullptr) return;
+    session_.set_viewport_size(viewport_->width(), viewport_->height());
+}
+
+// ② **人**拖时间轴滑块 / 播放滴答之后：把**会话此刻那一帧**的蒙皮结果交给视口。
+//
+// 它**不是**命令（不追加命令日志 —— 一次擦洗只是一次视图刷新，「每条 op 恰好一行」不受影响），
+// 但它走的是**同一份**装配（AppSession::assemble_viewport -> build_viewport_scene_from_session）
+// 与同一个 set_scene：没有第二条装配、也没有第二条交出路径。
+// 装配不出来（没有会话 / 没有模型 / 尺寸没交进来）⇒ 交**空场景**（画面清空，绝不留旧几何）。
+void MainWindow::sync_viewport_to_session() {
+    sync_viewport_size();
+    if (viewport_ == nullptr) return;
+    const AppSession::AppViewport assembly = session_.assemble_viewport();
+    viewport_->set_scene(assembly.ok ? assembly.scene : ViewportScene{});
+    if (status_ != nullptr && session_.has_session()) {
+        status_->showMessage(QString::fromUtf8(("会话：" + session_.state_text()).c_str()));
+    }
+    refresh_panels();
+}
+
+// ③ 真窗口那条路：抽事件直到控件把**新的一批字节**真的传上去（= 资源不再脏）。
+//
+// offscreen 下 QRhiWidget 拿不到 RHI ⇒ render() 不会跑 ⇒ 永远脏 ⇒ 返回 false（**不假装传过了**）。
+// 真窗口下 WM_PAINT 不是必然来的 ⇒ 主动 update()（与票 14/18 的等待同一个形状）。
+bool MainWindow::flush_viewport_uploads(int timeout_ms) {
+    if (viewport_ == nullptr) return false;
+    if (!viewport_->scene_dirty()) return true;
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < timeout_ms) {
+        QApplication::processEvents(QEventLoop::AllEvents, 50);
+        if (!viewport_->scene_dirty()) return true;
+        viewport_->update();
+        QThread::msleep(5);
+    }
+    return !viewport_->scene_dirty();
+}
+
+// 真窗口那条路：等 initialize() + 至少一帧（票 14/18 的等待同一个形状）。
+bool MainWindow::wait_for_viewport_frames(int timeout_ms) {
+    if (viewport_ == nullptr) return false;
+    QElapsedTimer timer;
+    timer.start();
+    while (timer.elapsed() < timeout_ms) {
+        QApplication::processEvents(QEventLoop::AllEvents, 50);
+        if (viewport_->report().attempted && viewport_->report().frames >= 1) return true;
+        viewport_->update();
+        QThread::msleep(5);
+    }
+    return viewport_->report().attempted && viewport_->report().frames >= 1;
+}
+
+// 真上传账本的**活控件**读数（探针与 `ledger` 那条命令读的就是它）。
+MainWindow::ViewportLedger MainWindow::viewport_ledger() const {
+    ViewportLedger ledger;
+    if (viewport_ == nullptr) return ledger;
+    const std::vector<Viewport::UploadRecord>& records = viewport_->uploads();
+    ledger.uploads = records.size();
+    if (records.empty()) return ledger;
+    ledger.first_fingerprint = records.front().fingerprint;
+    ledger.last_fingerprint = records.back().fingerprint;
+    ledger.last_scene_frame = records.back().frame;
+    ledger.last_vertex_bytes = records.back().vertex_bytes;
+    return ledger;
+}
+
+void MainWindow::resizeEvent(QResizeEvent* event) {
+    QMainWindow::resizeEvent(event);
+    // 新的真控件像素交给会话（下一次装配用它）。这里**不**重发命令：那会凭空多出一行命令日志。
+    sync_viewport_size();
 }
 
 // ★ 票 01：一条命令之后，窗口这一侧**唯一**的刷新点 ★
@@ -385,11 +502,18 @@ void MainWindow::apply_outcome(const AppOutcome& outcome) {
     //    gui/viewport_scene.h 的 build_viewport_scene_from_session）。装配不出来/没有会话 ⇒
     //    交一份空场景（画面清空）—— 绝不留着上一条命令的旧几何（那会看起来像绿）。
     if (viewport_ != nullptr) {
-        if (outcome.upload_ok) {
-            viewport_->set_scene(outcome.upload_scene);
-        } else {
-            viewport_->set_scene(ViewportScene{});
-        }
+        const ViewportScene next = outcome.upload_ok ? outcome.upload_scene : ViewportScene{};
+        // ★ 票 04：要画的东西**一个字节都没变**（同一帧 + 同一批字节）就不重传 ★
+        // 为什么：set_scene() 会标脏 ⇒ 下一次 render 重建一整批 GPU 缓冲。每一条命令都来一次的话，
+        // 真窗口下 Viewport::uploads() 的次数就变成"命令数"，而不是"画面变了没有" —— 那条判据
+        //（"擦洗之后次数与指纹都变"）会**空转**（每次都变，等于没判）。取舍与 --gizmo-window 那条路
+        // 一致（它也是"字节没变就不 set_scene"）。帧号也算在里面：字节相同但帧不同 ⇒ 照样交出去
+        //（控件手里那份的帧号必须与会话一致 —— 那是 [VIEWPORT] 那一行的判据）。
+        const bool same = !viewport_->scene_dirty() &&
+                          viewport_->scene().frame == next.frame &&
+                          viewport_->scene().instances.size() == next.instances.size() &&
+                          viewport_->scene().fingerprint == next.fingerprint;
+        if (!same) viewport_->set_scene(next);
     }
     // ④ View 菜单的三项。
     apply_view_flags(outcome.views);

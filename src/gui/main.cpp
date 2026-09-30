@@ -53,6 +53,7 @@
 #include "gui/viewport.h"       // 票 01：--window-probe 要读控件里那份"要上传的字节"的指纹（完整类型）
 #include "gui/viewport_cli.h"   // 票 14：--viewport-dump / --viewport-render / --rhi-probe
 #include "gui/shell.h"
+#include "gui/timeline_panel.h"   // 票 04：探针读时间轴控件的**活**游标（Report / frame()）
 
 namespace {
 
@@ -92,6 +93,10 @@ void printUsage()
                 "               ★ 票 03 ★ pick:<px>,<py> / outline:<行号>（0 = 模型、r = 骨 r-1）/\n"
                 "               pose:<分量>:<值>（分量 px/py/pz/rx/ry/rz/rw）/ keypose[:<骨名>[:<帧>]] /\n"
                 "               drag:... / grab:...（与 --gizmo-op 同一套语法：视口的鼠标那一路）\n"
+                "               ★ 票 04 ★ assemble（把此刻要交给视口的那份字节装配出来；没有会话 / 没有模型 /\n"
+                "               尺寸没交进来 ⇒ 点名拒绝）/ ledger（读 Viewport::uploads() 的**真**上传账本；\n"
+                "               无头 ⇒ 点名说清\"要真窗口\"，绝不把空账本当绿）/ play:<滴答数>（**真的**驱动\n"
+                "               时间轴控件：play -> tick × n -> pause，每一滴答走会话的 advance()）\n"
                 "  --screenshot 建起**与 --smoke-test 同一棵**控件树，grab() 主窗口存成 PNG（★给眼睛用的）\n"
                 "               **这不是验收**（验收 = --smoke-test）：不做金值比对、不存基线 PNG\n"
                 "               不做像素 / 金值比对；报告里给绝对路径 / 宽高 / 字节数 / sha256 / 颜色数\n"
@@ -411,6 +416,16 @@ int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** 
 //
 // ★ 反证 A（注掉「新建工程」那一处 connect）与反证 B（把它接到一个空 lambda）都走下面这**一个**
 //   check_window_op()：两条反证共用同一个判据函数（票面要求）。
+//
+// ★ 票 04 加了三样（都不改上面那些行的 schema）★
+//   * 每条 op 之后两行**活控件**的字据：[VIEWPORT]（视口控件的真像素 WxH + 控件手里那一份字节 +
+//     结论里那一份 + Viewport::uploads() 的真账本）与 [TIMELINE]（时间轴控件挂的是不是**同一份**
+//     会话：matched=1 = 控件游标 == 会话此刻那一帧）；
+//   * 真窗口（QT_QPA_PLATFORM=windows）那条路：**后端断言照旧**（D3D11），并且每一条 op 之后等一次
+//     **真的**上传（Viewport::uploads() 长一条）——"画面跟着动"在真上传层成立；offscreen 下没有 RHI
+//     ⇒ 账本必然是空的，这一格印成 ledger=unavailable，**不静默当绿**；
+//   * 两个 op：assemble（装配的失败路径）与 ledger（要真账本；无头 ⇒ 点名拒绝）。
+//   判据在 tests/test_62_viewport_timeline_binding.py（正控 + 失败路径 + 三条反证，共用同一个判据函数）。
 // ★ 为什么是"要上传的那批字节"而不是 viewport->uploads()：offscreen 平台插件拿不到 RHI
 //   （QRhiWidget 需要一个支持 RhiBasedRendering 的平台插件），所以无头下**上传账本是空的**；
 //   而"要上传的那批字节"是**同一条装配实现**（gui/viewport_scene.h 的
@@ -588,6 +603,72 @@ std::string viewport_fingerprint(const mmdm::gui::MainWindow& window)
     return window.viewport()->scene().fingerprint;
 }
 
+// 数值 -> 文本（%.9g）：**唯一**一份实现在下面（本文件的证据行都用它）—— 这里只是提前声明，
+// 免得让票 04 的证据行抄第二份格式串。
+std::string number_text(double value);
+
+// ★★ 票 04：这个平台能不能给出 RHI（= 上传账本能不能读）★★
+//
+// 判据是**平台名**（与 viewport.cpp / gizmo_cli.cpp 同一条）：offscreen 平台插件没有
+// RhiBasedRendering 能力 ⇒ QRhiWidget 拿不到 RHI ⇒ 一次上传都不会发生。
+// 于是"要真上传账本"这件事在无头下**点名说清要真窗口**，绝不静默给空账本当绿。
+bool probe_is_headless()
+{
+    return QGuiApplication::platformName() == QString::fromUtf8("offscreen");
+}
+
+// ★ 票 04：[VIEWPORT] 那一行 —— 真控件像素 + 帧号 + 两边（控件/结论）的字节 + 真上传账本 ★
+//
+// 三个判据都读**活控件**：viewport=WxH 是控件自己的 width()/height()；scene_frame/scene_upload 是
+// 控件手里那一份要画的东西；uploads/upload_fingerprint 是 Viewport::uploads() 的**真账本**
+//（offscreen 下它是空的 —— 这一行把 ledger=unavailable 印出来，谁也不能把它当"上传过了"）。
+void print_viewport_evidence(mmdm::gui::MainWindow& window, std::size_t index,
+                             const mmdm::gui::AppOutcome& outcome, bool headless, bool flushed)
+{
+    mmdm::gui::Viewport* viewport = window.viewport();
+    const mmdm::gui::MainWindow::ViewportLedger ledger = window.viewport_ledger();
+    const int width = viewport != nullptr ? viewport->width() : 0;
+    const int height = viewport != nullptr ? viewport->height() : 0;
+    const int scene_frame = viewport != nullptr ? viewport->scene().frame : -1;
+    const std::string scene_upload =
+        viewport != nullptr && !viewport->scene().fingerprint.empty() ? viewport->scene().fingerprint
+                                                                     : std::string();
+    const std::string aspect = outcome.upload_scene.aspect > 0.0f ? number_text(outcome.upload_scene.aspect)
+                                                                  : std::string();
+    const std::string camera = outcome.upload_scene.camera_matrix_sha256;
+    std::printf("[VIEWPORT] window op %d viewport=%dx%d session_frame=%d scene_frame=%d scene_upload=%s "
+                "conclusion_frame=%d conclusion_upload=%s aspect=%s camera=%s uploads=%zu "
+                "upload_fingerprint=%s upload_frame=%d upload_vertex_bytes=%zu dirty=%d ledger=%s flushed=%d\n",
+                static_cast<int>(index), width, height, window.session().state().frame, scene_frame,
+                scene_upload.empty() ? "-" : scene_upload.c_str(), outcome.upload_frame,
+                outcome.upload_fingerprint.empty() ? "-" : outcome.upload_fingerprint.c_str(),
+                aspect.empty() ? "-" : aspect.c_str(), camera.empty() ? "-" : camera.c_str(),
+                ledger.uploads, ledger.last_fingerprint.empty() ? "-" : ledger.last_fingerprint.c_str(),
+                ledger.last_scene_frame, ledger.last_vertex_bytes,
+                viewport != nullptr && viewport->scene_dirty() ? 1 : 0,
+                headless ? "unavailable(offscreen)" : "real", flushed ? 1 : 0);
+}
+
+// ★ 票 04：[TIMELINE] 那一行 —— 时间轴控件挂的是不是**同一份会话** ★
+//
+// matched=1 是两件事同时成立：① 控件那一份游标 == 会话此刻那一帧；② 控件**真的**挂着会话
+//（has_session=1）。滑块的 value 也印出来（它是"控件帧"的另一半）。
+void print_timeline_evidence(mmdm::gui::MainWindow& window, std::size_t index)
+{
+    const mmdm::gui::TimelinePanel* panel = window.timeline();
+    const int session_frame = window.session().state().frame;
+    const mmdm::gui::TimelinePanel::Report report = panel != nullptr ? panel->report()
+                                                                     : mmdm::gui::TimelinePanel::Report{};
+    const int panel_frame = panel != nullptr ? panel->frame() : -1;
+    const bool matched = panel != nullptr && report.has_session && panel_frame == session_frame;
+    std::printf("[TIMELINE] window op %d slider=%d frame=%d session_frame=%d matched=%d start=%d end=%d "
+                "load_end=%d playing=%d has_session=%d cache=%s error=%s\n",
+                static_cast<int>(index), report.slider_value, panel_frame, session_frame, matched ? 1 : 0,
+                report.start_frame, report.end_frame, report.load_end_frame, report.playing ? 1 : 0,
+                report.has_session ? 1 : 0, report.cache.c_str(),
+                report.error.empty() ? "-" : report.error.c_str());
+}
+
 // 数值 -> 文本（**唯一**一份格式：与 app_session.cpp / properties_panel.cpp 的 %.9g 同一个）——
 // 于是"控件里的数"与"结论里的数"可以**逐字**比。
 std::string number_text(double value)
@@ -714,12 +795,36 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
 
 }  // namespace
 
+// 真窗口下 initialize() / 帧 / 上传都是毫秒级；这是上限（与 --gizmo-window 同一个数）。
+constexpr int kWindowProbeWaitMillis = 20000;
+
 int runWindowProbe(const WindowArgs& args, int argc, char** argv)
 {
     use_offscreen_unless_overridden();
     QApplication app(argc, argv);
 
     mmdm::gui::MainWindow window;
+    // ★ 票 04：真窗口那条路要**后端断言**（D3D11，与 --viewport-render / --gizmo-window 同一份）★
+    //   后端策略必须在 show() 之前给：QRhiWidget 把声明放进控件树，顶层窗口第一次 show 时按它建。
+    //   offscreen（无头）下 RHI 根本拿不到 ⇒ 不 arm（票 14 的纪律：无头模式不改变退出码，
+    //   但失败照样记在 report() 里 —— 而**上传账本**在无头下是空的，这一条由 `ledger` 那条命令点名）。
+    const bool headless = probe_is_headless();
+    if (!headless) {
+        const char* env_rhi = std::getenv("MMDM_RHI_BACKEND");
+        const std::string env_name = env_rhi == nullptr ? std::string() : std::string(env_rhi);
+        const mmdm::gui::RhiArgs resolved =
+            mmdm::gui::resolve_rhi_request(std::string(), false, env_name, env_rhi != nullptr);
+        if (!resolved.ok) {
+            std::fprintf(stderr, "%s\n", resolved.error.c_str());
+            std::fprintf(stderr, "[FAIL] --window-probe：真窗口那条路的后端请求认不出来（rc=2）\n");
+            return 2;
+        }
+        mmdm::gui::RhiRequest rhi_request = resolved.request;
+        if (env_rhi != nullptr) rhi_request.explicit_request = true;
+        if (window.viewport() != nullptr) {
+            window.viewport()->set_rhi_policy(rhi_request, /*enforce=*/true);
+        }
+    }
     window.show();
     settle_layout(app, window);
 
@@ -731,11 +836,37 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
         return 1;
     }
 
-    std::printf("[INFO] gui window probe: platform=%s window=%dx%d key widgets=%d/%d menus=%s\n",
+    std::printf("[INFO] gui window probe: platform=%s window=%dx%d viewport=%dx%d key widgets=%d/%d menus=%s\n",
                 qPrintable(QGuiApplication::platformName()), window.width(), window.height(),
+                window.viewport() != nullptr ? window.viewport()->width() : 0,
+                window.viewport() != nullptr ? window.viewport()->height() : 0,
                 static_cast<int>(mmdm::gui::key_widgets().size()),
                 static_cast<int>(mmdm::gui::key_widgets().size()),
                 qPrintable(mmdm::gui::menu_titles(window)));
+
+    // ★ 票 04：真窗口那条路先把 RHI 立起来（initialize() 的 D3D11 断言照旧）★
+    if (!headless) {
+        const bool drew = window.wait_for_viewport_frames(kWindowProbeWaitMillis);
+        const mmdm::gui::Viewport::Report& viewport_report =
+            window.viewport() != nullptr ? window.viewport()->report() : mmdm::gui::Viewport::Report{};
+        if (!drew || !viewport_report.ok) {
+            const std::string failure =
+                (viewport_report.attempted || !viewport_report.failure.empty())
+                    ? viewport_report.failure
+                    : std::string("[FAIL] gui window probe: initialize() 到超时都没被调用 —— 平台 ") +
+                          QGuiApplication::platformName().toStdString() +
+                          " 的顶层窗口根本没有 RHI。请求后端见 $MMDM_RHI_BACKEND（默认 d3d11）。 " +
+                          mmdm::gui::rhi_environment_report();
+            std::fprintf(stderr, "%s", failure.c_str());
+            if (!failure.empty() && failure.back() != '\n') std::fprintf(stderr, "\n");
+            std::fprintf(stderr,
+                         "[FAIL] gui window probe: 真窗口那条路的后端断言没过 ⇒ 视口**一个像素都没画**、"
+                         "也没有任何上传（rc=1）：这就是「要真上传账本」那条路的前提（票 04）\n");
+            std::fflush(stderr);
+            return 1;
+        }
+        std::printf("%s\n", viewport_report.line.c_str());
+    }
 
     // ---- 属性面板那一格：它显示的必须是**会话状态**（「属性占位（…）」这类化石文本必须已经没了）----
     // 判据在测试那一侧（读的是**活控件**的 text()，不是源码里 grep 一句话）：这一行把原文交出去。
@@ -799,6 +930,23 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
         print_panel_evidence(window, i, outcome);
         print_outline_evidence(window, i, outcome);
         print_gizmo_evidence(window, i, outcome);
+        // ★ 票 04：真窗口那条路 —— 这次 set_scene 必须**真的**传上去（等它一次）★
+        //   offscreen 下没有 RHI ⇒ 永远不会不脏 ⇒ 这一格是 0 且 [VIEWPORT] 行印 ledger=unavailable
+        //   （判据见 tests/test_62_viewport_timeline_binding.py：无头下要真账本 = 点名拒绝）。
+        bool flushed = false;
+        if (!headless && window.viewport() != nullptr && window.viewport()->scene_dirty()) {
+            flushed = window.flush_viewport_uploads(kWindowProbeWaitMillis);
+        }
+        print_viewport_evidence(window, i, outcome, headless, flushed);
+        print_timeline_evidence(window, i);
+        if (!headless && !flushed && window.viewport() != nullptr &&
+            window.viewport()->scene_dirty()) {
+            std::fprintf(stderr,
+                         "[FAIL] window op %d %s：控件**没有**把新的一批字节传上去（scene 一直是脏的，"
+                         "uploads 停在 %zu）—— 「画面跟着动」在真上传这一层断了（rc=1）\n",
+                         static_cast<int>(i), op.text.c_str(), window.viewport_ledger().uploads);
+            failed = true;
+        }
         const OpCheck check = check_window_op(window, op, before, after);
         if (!check.ok) {
             std::fprintf(stderr, "[FAIL] window op %d %s：%s\n", static_cast<int>(i), op.text.c_str(),
@@ -833,11 +981,30 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
         std::fflush(stderr);
         return 1;
     }
-    std::printf("[OK] gui window probe: actions=%zu ops=%zu log_lines=%zu（每条 trigger 恰好一行；"
-                "会话状态与要上传的那批字节的 sha256 见上）\n",
-                mmdm::gui::app_actions().size(), args.ops.size(), window.session().command_log().size());
-    std::printf("[INFO] gui window probe: 无头（offscreen）拿不到 RHI ⇒ 上传账本是空的；这里的 upload= "
-                "是**要上传的那批字节**的 sha256（与真窗口里 set_scene() 交出去的是同一份装配实现）。\n");
+    const mmdm::gui::MainWindow::ViewportLedger final_ledger = window.viewport_ledger();
+    std::printf("[OK] gui window probe: actions=%zu ops=%zu log_lines=%zu viewport=%dx%d uploads=%zu "
+                "ledger=%s（每条 trigger 恰好一行；会话状态、要上传的那批字节的 sha256 与真上传账本见上）\n",
+                mmdm::gui::app_actions().size(), args.ops.size(), window.session().command_log().size(),
+                window.viewport() != nullptr ? window.viewport()->width() : 0,
+                window.viewport() != nullptr ? window.viewport()->height() : 0, final_ledger.uploads,
+                headless ? "unavailable(offscreen)" : "real");
+    if (headless) {
+        std::printf("[INFO] gui window probe: 无头（offscreen）拿不到 RHI ⇒ 上传账本**空**（ledger="
+                    "unavailable）；这里判的是**要上传的那批字节**的 sha256（与真窗口里 set_scene() 交出去的"
+                    "是同一份装配实现）。要读真账本：set QT_QPA_PLATFORM=windows 再跑同一条命令"
+                    "（每一条 op 之后探针会等一次**真的**上传，然后打 [VIEWPORT] 行 + ledger 那条 op）。\n");
+    } else {
+        std::printf("[INFO] gui window probe: 真窗口（platform=%s）—— uploads=%zu，第一次指纹 %s，"
+                    "最后一次指纹 %s（指纹变过=%s）。账本来自 Viewport::uploads()：每一条记录都是"
+                    "**上传那一刻**按同一批字节算的 sha256。\n",
+                    qPrintable(QGuiApplication::platformName()), final_ledger.uploads,
+                    final_ledger.first_fingerprint.empty() ? "-" : final_ledger.first_fingerprint.c_str(),
+                    final_ledger.last_fingerprint.empty() ? "-" : final_ledger.last_fingerprint.c_str(),
+                    (!final_ledger.first_fingerprint.empty() &&
+                     final_ledger.first_fingerprint != final_ledger.last_fingerprint)
+                        ? "true"
+                        : "false");
+    }
     std::fflush(stdout);
     return 0;
 }
