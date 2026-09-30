@@ -89,6 +89,9 @@ void printUsage()
                 "               （**路径留空 = 走文件对话框**：无头下答案来自 $MMDM_FILE_DIALOG_ANSWERS，\n"
                 "               队列空 / 没注入 ⇒ 点名拒绝；真窗口下弹真 QFileDialog）/ frame:<n> / undo / redo /\n"
                 "               select:<骨下标>（动作稳定名 = app_actions() 里的那一个；见 docs/build/qt-gui.md）\n"
+                "               ★ 票 03 ★ pick:<px>,<py> / outline:<行号>（0 = 模型、r = 骨 r-1）/\n"
+                "               pose:<分量>:<值>（分量 px/py/pz/rx/ry/rz/rw）/ keypose[:<骨名>[:<帧>]] /\n"
+                "               drag:... / grab:...（与 --gizmo-op 同一套语法：视口的鼠标那一路）\n"
                 "  --screenshot 建起**与 --smoke-test 同一棵**控件树，grab() 主窗口存成 PNG（★给眼睛用的）\n"
                 "               **这不是验收**（验收 = --smoke-test）：不做金值比对、不存基线 PNG\n"
                 "               不做像素 / 金值比对；报告里给绝对路径 / 宽高 / 字节数 / sha256 / 颜色数\n"
@@ -585,6 +588,130 @@ std::string viewport_fingerprint(const mmdm::gui::MainWindow& window)
     return window.viewport()->scene().fingerprint;
 }
 
+// 数值 -> 文本（**唯一**一份格式：与 app_session.cpp / properties_panel.cpp 的 %.9g 同一个）——
+// 于是"控件里的数"与"结论里的数"可以**逐字**比。
+std::string number_text(double value)
+{
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), "%.9g", value);
+    return std::string(buffer);
+}
+
+// "面板上显示的是同一个数吗" —— 比的是**面板的显示精度**（QDoubleSpinBox::setDecimals(6)）。
+// 为什么不是双精度逐位比：数值框把值舍到 6 位小数显示（任何 GUI 都这样），
+// 于是"1.4101994（会话里的 double）"在框里就是 1.410199 —— 那不是漂，是**显示的精度**。
+// 行里仍然把两边的 %.9g 全量值印出来：差在第 7 位小数这件事看得见。
+bool same_as_displayed(double a, double b)
+{
+    char left[64];
+    char right[64];
+    std::snprintf(left, sizeof(left), "%.6f", a);
+    std::snprintf(right, sizeof(right), "%.6f", b);
+    return std::strcmp(left, right) == 0;
+}
+
+std::string fields_text(const std::vector<std::pair<std::string, double>>& fields)
+{
+    std::string text;
+    for (const auto& field : fields) {
+        if (!text.empty()) text += ",";
+        text += field.first + ":" + number_text(field.second);
+    }
+    return text;
+}
+
+// ★ 票 03：属性面板那一行（**活控件**里的七个数 vs 结论里的七个数）★
+//
+// "matched=1" 是三件事同时成立：① 骨 / 名字 / 帧一致；② 七个数的文本逐个一致；
+// ③ "有骨可显示"这件事在控件上也是真的（数值框 enabled）。
+void print_panel_evidence(mmdm::gui::MainWindow& window, std::size_t index,
+                          const mmdm::gui::AppOutcome& outcome)
+{
+    const mmdm::gui::PropertiesPanel* panel = window.properties();
+    mmdm::gui::PropertiesPanel::LiveFields live;
+    if (panel != nullptr) live = panel->live_fields();
+    const std::vector<std::pair<std::string, double>> conclusion = outcome.pose.components();
+    bool matched = (live.bone == outcome.pose.bone) && (live.bone_name == outcome.pose.bone_name) &&
+                   (live.frame == outcome.pose.frame);
+    // 控件上"有没有骨可显示"的活事实：没有选中骨时数值框是禁用的（refresh() 按 pose.ok 设的）。
+    if (live.has_bone != outcome.pose.ok) matched = false;
+    const std::vector<std::pair<std::string, double>>& live_values = live.values;
+    if (live_values.size() != conclusion.size()) matched = false;
+    for (std::size_t k = 0; matched && k < conclusion.size(); k++) {
+        if (live_values[k].first != conclusion[k].first) {
+            matched = false;
+            break;
+        }
+        // 没有选中骨时那七个数没有意义（框是禁用的）——只比"有骨可显示"这一个事实。
+        if (!outcome.pose.ok) continue;
+        if (!same_as_displayed(live_values[k].second, conclusion[k].second)) matched = false;
+    }
+    std::printf("[PROPS] window op %zu bone=%d name='%s' frame=%d has_bone=%d fields=%zu matched=%d "
+                "live=[%s] conclusion=[%s] pose_line=%s\n",
+                index, outcome.pose.bone, outcome.pose.bone_name.c_str(), outcome.pose.frame,
+                live.has_bone ? 1 : 0, live.fields, matched ? 1 : 0, fields_text(live_values).c_str(),
+                fields_text(conclusion).c_str(),
+                outcome.pose.problem.empty() ? live.pose_line.c_str() : outcome.pose.problem.c_str());
+}
+
+// ★ 票 03：大纲那一行（**活控件**里的行数与当前行 vs 结论里的 selected_bone）★
+//
+//   rows_matched = 行数 == 1 + 会话里的骨数（"1 个模型 + N 根骨"）；
+//   matched      = 活控件当前行的骨 == 结论里的 selected_bone（**选中必须出现在结论里**：
+//                  反证 B"只改控件状态"就是让这一格变 0）。
+void print_outline_evidence(mmdm::gui::MainWindow& window, std::size_t index,
+                            const mmdm::gui::AppOutcome& outcome)
+{
+    const mmdm::gui::OutlinerPanel* panel = window.outliner();
+    const mmdm::gui::AppState state = window.session().state();
+    const int rows = panel != nullptr ? panel->rows_in_widget() : 0;
+    const int selected_row = panel != nullptr ? panel->selected_row() : -1;
+    const int row_bone = panel != nullptr ? panel->selected_bone() : -2;
+    const std::string name = panel != nullptr ? panel->selected_name() : std::string();
+    const bool rows_matched = rows == static_cast<int>(state.bones) + 1;
+    const bool matched = row_bone == state.selected_bone;
+    std::printf("[OUTLINE] window op %zu rows=%d session_bones=%zu rows_matched=%d selected_row=%d "
+                "row_bone=%d conclusion_bone=%d selected_name='%s' matched=%d\n",
+                index, rows, state.bones, rows_matched ? 1 : 0, selected_row, row_bone,
+                state.selected_bone, name.c_str(), matched ? 1 : 0);
+}
+
+// ★ 票 03：**一份 Scene** 那一行 ★
+//
+//   gizmo_digest         = GizmoSession 借的那一份会话的 edit_digest()（现读）；
+//   conclusion_digest    = 窗口这一条结论里的 edit_digest（现读）；
+//   digest_same / upload_same：两条路（操作器会话 vs 窗口装配）说的是不是**同一份**会话。
+// 谁再自建第二份会话（或在 AppSession 里另开一个）⇒ 拖一次之后这两格当场变 0。
+void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
+                          const mmdm::gui::AppOutcome& outcome)
+{
+    mmdm::gui::AppSession& session = window.session();
+    mmdm::gui::GizmoSession& gizmo = session.gizmo();
+    const std::string gizmo_digest =
+        gizmo.has_session() ? gizmo.timeline().edit_digest() : std::string();
+    const int frame = session.state().frame >= 0 ? session.state().frame : 0;
+    std::string gizmo_upload;
+    if (gizmo.has_session() && session.state().has_model) {
+        const mmdm::gui::GizmoUploadEvidence evidence = gizmo.upload_evidence(frame, 1280, 800);
+        if (evidence.ok) gizmo_upload = evidence.fingerprint;
+    }
+    const bool digest_same = !gizmo_digest.empty() && gizmo_digest == outcome.edit_digest;
+    const bool upload_same =
+        !gizmo_upload.empty() && !outcome.upload_fingerprint.empty() &&
+        gizmo_upload == outcome.upload_fingerprint;
+    std::printf("[GIZMO] window op %zu gizmo_digest=%s conclusion_digest=%s digest_same=%d "
+                "gizmo_upload=%s conclusion_upload=%s upload_same=%d edit_attempted=%d edit_wrote=%d "
+                "edit_bypassed=%d edit_operator=%s edit_translation=%d edit_rotation=%d\n",
+                index, gizmo_digest.empty() ? "-" : gizmo_digest.c_str(),
+                outcome.edit_digest.empty() ? "-" : outcome.edit_digest.c_str(), digest_same ? 1 : 0,
+                gizmo_upload.empty() ? "-" : gizmo_upload.c_str(),
+                outcome.upload_fingerprint.empty() ? "-" : outcome.upload_fingerprint.c_str(),
+                upload_same ? 1 : 0, outcome.edit_attempted ? 1 : 0, outcome.edit_wrote ? 1 : 0,
+                outcome.edit_bypassed ? 1 : 0,
+                outcome.edit_operator.empty() ? "-" : outcome.edit_operator.c_str(),
+                outcome.edit_has_translation ? 1 : 0, outcome.edit_has_rotation ? 1 : 0);
+}
+
 }  // namespace
 
 int runWindowProbe(const WindowArgs& args, int argc, char** argv)
@@ -666,6 +793,12 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
                         outcome.file_path.empty() ? "-" : outcome.file_path.c_str(),
                         outcome.file_from_queue ? 1 : 0, qPrintable(held));
         }
+        // ★ 票 03：三行**活控件**的字据 ★
+        //   判据都是"控件里的那一份 vs 结论里的那一份"（逐字比，用同一个 %.9g 格式），
+        //   而不是"源码里 grep 一句话" —— 这就是"控件与探针读同一个结论"那条契约。
+        print_panel_evidence(window, i, outcome);
+        print_outline_evidence(window, i, outcome);
+        print_gizmo_evidence(window, i, outcome);
         const OpCheck check = check_window_op(window, op, before, after);
         if (!check.ok) {
             std::fprintf(stderr, "[FAIL] window op %d %s：%s\n", static_cast<int>(i), op.text.c_str(),

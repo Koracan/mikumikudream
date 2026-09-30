@@ -168,6 +168,84 @@ build\mmdm_gui.exe
   `[DIALOG]` / `[STATUS]` 行；工程文件逐字节往返（夹具 + 真资产）；失败路径逐条点名 + rc 非零。
   `tests/test_60_file_actions.py`（27 条，`Ran 27 tests / OK / 跳过 0 条`）。
 
+## 会话归一 + 大纲 + 属性面板（票 03）
+```bat
+set PATH=<repo>\.dsh\qt\6.11.2\msvc2022_64\bin;%PATH%
+rem ① 会话归一：经视口拖一次 —— 两边的摘要与"要上传的那批字节"必须**逐字**相同
+build\mmdm_gui.exe --window-probe ^
+    --window-op open-model:assets\fixtures\single-joint-pendulum.pmx ^
+    --window-op open-motion:assets\fixtures\single-joint-pendulum.vmd ^
+    --window-op frame:0 --window-op select:1 ^
+    --window-op grab:translate:world:axis:0:640,780:640,700
+rem ② 大纲：点第 r 行（0 = 模型，r = 骨 r-1）；行数 = 1 + 骨数（现读会话）
+build\mmdm_gui.exe --window-probe --window-op open-model:assets\fixtures\single-joint-pendulum.pmx ^
+    --window-op open-motion:assets\fixtures\single-joint-pendulum.vmd ^
+    --window-op outline:3 --window-op outline:0 --window-op pick:640,780
+rem ③ 属性面板：改一个数 -> 写回缝 -> 一步撤销（^ 是 cmd 的行继续符）
+build\mmdm_gui.exe --window-probe --window-op open-model:assets\fixtures\single-joint-pendulum.pmx ^
+    --window-op open-motion:assets\fixtures\single-joint-pendulum.vmd ^
+    --window-op select:1 --window-op pose:pz:2 --window-op undo --window-op redo
+rem ④ 打关键帧（菜单项；ticket 已经从 3 变成 0）；失败路径：没有选中骨 ⇒ 点名拒绝
+build\mmdm_gui.exe --window-probe --window-op open-model:assets\fixtures\single-joint-pendulum.pmx ^
+    --window-op open-motion:assets\fixtures\single-joint-pendulum.vmd ^
+    --window-op select:3 --window-op trigger:mmdm_action_keypose --window-op undo --window-op redo
+build\mmdm_gui.exe --window-probe --window-op open-model:assets\fixtures\single-joint-pendulum.pmx ^
+    --window-op open-motion:assets\fixtures\single-joint-pendulum.vmd --window-op pose:pz:1
+rem ⑤ 真窗口（眼睛看的那一路）
+set QT_QPA_PLATFORM=windows
+build\mmdm_gui.exe
+```
+
+* **为什么先做"会话归一"**：`GizmoSession` 原来**自己**装一份 `TimelineSession`（`open()` 会再读一遍盘）。
+  窗口再持有它 = **两份 Scene 必然漂**（本仓点名的缺陷形状）。票 03 把它改成**借用**：
+  `GizmoSession::adopt(TimelineSession&, request)` + `TimelineSession& timeline()`，会话的**所有者**
+  是 `AppSession::session_`（唯一一份）。无头 / CLI 那两条路（`run_gizmo_session`、`--gizmo-window`）
+  自己在**栈上**开一份交给它（`open_own_gizmo_session()`）—— 那两条路形状不变。
+  判据（`[GIZMO]` 行）：拖一次之后 `gizmo_digest == conclusion_digest`、`gizmo_upload ==
+  conclusion_upload`，而且**两边与拖之前都不同**（"真的写了"才算判据，不然是空转）。
+  谁再自建一份（或在 `AppSession` 里另开一个）⇒ 这两格当场变 0（票面反证 1 的原始输出）。
+* **选择状态只有一份**：住在 `GizmoSession::selection_`。大纲点一行（`select_bone` / 模型那一行
+  `select_model`）与视口拾取（`pick`）落地的是**同一个** `selected_bone`、**同一个**结论
+  （`AppSession::select_index()` 是唯一一份结论拼写）—— `AppSession` 里**没有**第二份
+  `selected_bone_` 成员。
+* **大纲**（`src/gui/outliner.{h,cpp}`）：粘在既有的 `mmdm_outliner_tree` 上（票 13 的键位契约一个
+  字都没动）。行**现读会话**：行 0 = 模型、行 r ≥ 1 = 骨 r-1（`1 + N` 行）。点一行 = **一条命令**
+  （控件只把"点了第几行"交给回调；程序化刷新不触发回调 —— 否则会成环）。行号不存在 ⇒ **点名拒绝**
+  （"活控件里现在有 N 行"），不静默。
+* **属性面板**（`src/gui/properties_panel.{h,cpp}`）：七个数值框（`mmdm_prop_px` … `mmdm_prop_rw`，
+  名单 = `gui/gizmo_session.h` 的 `pose_components()`，**唯一一份**）+ 票 01 那个
+  `mmdm_properties_state` 标签（还在原处）。显示的是选中骨**当前帧**的**键空间**位姿
+  （`GizmoSession::pose_fields()`：现读求值器 + 与 keypose/拖拽**同一份**换算）。敲一个数（或探针
+  `pose:<分量>:<值>`）⇒ 回调 ⇒ **一条命令** `AppSession::edit_pose()` ⇒ `apply_edit_request()`
+  ⇒ 一步撤销。**面板不碰 Scene**（`$MMDM_EDIT_BYPASS=direct-write` 那条用例钉着它：面板要是自己
+  改 Scene，缝的守卫就没机会拒绝 ⇒ 红）。
+* **打关键帧**（`mmdm_action_keypose`，ticket **3 → 0**）：把**这一帧看见的姿态**写成键
+  （`GizmoSession` 的 keypose op，键空间换算同一份）⇒ 第 0 帧姿态一个 bit 都不变、要上传的字节也
+  不变（"看见什么就写下什么"），undo/redo 走既有栈。动作清单里**只有这一格**从 3 变成 0
+  （台账在 `tests/test_59_window_wiring.py` 与 `test_61` 里**双向**判）。
+* **探针新增的三行**（每条 op 一行，读的都是**活控件**）：
+  `[PROPS] window op <i> bone=… name='…' frame=… has_bone=… fields=7 matched=… live=[px:…,…]
+  conclusion=[…] pose_line=…`（控件里的七个数 vs 结论里的七个数；`matched` 比的是**面板显示精度**
+  —— QDoubleSpinBox 的 6 位小数）、
+  `[OUTLINE] window op <i> rows=… session_bones=… rows_matched=… selected_row=… row_bone=…
+  conclusion_bone=… selected_name='…' matched=…`、
+  `[GIZMO] window op <i> gizmo_digest=… conclusion_digest=… digest_same=… gizmo_upload=…
+  conclusion_upload=… upload_same=… edit_attempted=… edit_wrote=… edit_bypassed=… edit_operator=…
+  edit_translation=… edit_rotation=…`。`[STEP]` / `[STATUS]` / `[PANEL]` 三行的 schema 一个字没变。
+* 新 op：`pick:<px>,<py>` / `outline:<行号>` / `pose:<分量>:<值>` / `keypose[:<骨名>[:<帧>]]` /
+  `drag:…` 与 `grab:…`（与 `--gizmo-op` **同一套**语法，走 `parse_gizmo_op()`，不抄第二份）。
+  视口鼠标那一路驱动的是控件要喂进去的**那几个像素**（Qt 事件本身接到控件上是票 04 的活）。
+* 实测（本机，offscreen；原始输出见票面）：`pick:640,780` 命中骨 #1 `支点`（判据 `bone`、
+  t=26.5543613，候选 4 根 / 命中 1 根）；`grab:translate:world:axis:0:640,780:640,700` 之后
+  `edit_wrote=1`、栈 0→1、上传指纹 `459c46b…` → `bc92c1f…`，而两边的摘要/字节**逐字相同**；
+  `pose:pz:2` ⇒ 面板上 `live=[px:0,py:0,pz:2,…]`、`motion_set_key`、栈 1/1，`undo` ⇒ 回到
+  `pz=0` 且上传指纹回到 `459c46b…`；`trigger:mmdm_action_keypose`（选中骨 #3）⇒ `edit_wrote=1`、
+  栈 1/1、第 0 帧七个数**逐字不变**。失败路径逐条点名 + rc 非零（没有选中骨就改数 / 打键 /
+  不存在的骨名 / 越界帧 / 不存在的行 / 不认识的分量 / 空栈 undo）。
+* `tests/test_61_outliner_and_properties.py`（35 条，`Ran 35 tests / OK / 跳过 0 条`）；
+  `key_widgets()` **一条都没加**（13/13 照旧：两块面板粘在既有的 `mmdm_outliner_tree` /
+  `mmdm_properties_body` 上）。
+
 ## 嵌入 CPython `--python`
 ```python
 import mmdm
@@ -341,7 +419,7 @@ python tests\run_all.py --pattern "test_20_*.py"
 * `src/gui/CMakeLists.txt` 链了 `Qt6::GuiPrivate`（RHI 头住在 `include/QtGui/6.11.2/QtGui/rhi/qrhi.h`）；删掉这行会让 `src/gui` 编译不过（C1083: rhi/qrhi.h）。运行期仍只有 Qt6Core / Qt6Gui / Qt6Widgets 三个 DLL。
 
 ## 测试文件与用例数
-`tests/test_13_gui_shell.py` 9 · `tests/test_14_viewport.py` 25 · `tests/test_15_timeline.py` 32 · `tests/test_16_selection.py` 23 · `tests/test_17_undo.py` 20 · `tests/test_18_keyframing_loop.py` 22 · `tests/test_19_fold_integration.py` 8 · `tests/test_20_project_file.py` 18 · `tests/test_28_gui_screenshot.py` 18 · `tests/test_33_write_back.py` 22 · `tests/test_34_session_camera.py` 22 · `tests/test_36_session_honesty.py` 8 · `tests/test_40_ik_grab_gui.py` 12 · `tests/test_42_ik_chain_matches_real_mmd.py` 13 · `tests/test_59_window_wiring.py` 31（票 01）· `tests/test_60_file_actions.py` 27（票 02）
+`tests/test_13_gui_shell.py` 9 · `tests/test_14_viewport.py` 25 · `tests/test_15_timeline.py` 32 · `tests/test_16_selection.py` 23 · `tests/test_17_undo.py` 20 · `tests/test_18_keyframing_loop.py` 22 · `tests/test_19_fold_integration.py` 8 · `tests/test_20_project_file.py` 18 · `tests/test_28_gui_screenshot.py` 18 · `tests/test_33_write_back.py` 22 · `tests/test_34_session_camera.py` 22 · `tests/test_36_session_honesty.py` 8 · `tests/test_40_ik_grab_gui.py` 12 · `tests/test_42_ik_chain_matches_real_mmd.py` 13 · `tests/test_59_window_wiring.py` 31（票 01）· `tests/test_60_file_actions.py` 27（票 02）· `tests/test_61_outliner_and_properties.py` 35（票 03）
 
 全量（带 Qt）：`MMDM_QT_ROOT=<Qt 根> cmd //c "tools\test.bat"` ⇒ `Ran 1018 tests in 380.558s / OK`、`[SKIP-CENSUS] 跳过 0 条`、`[OK] 1018 个用例全部通过`；工程文件那一轮 `Ran 1138 tests in 454.412s / OK`。
 

@@ -193,6 +193,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setCentralWidget(central);
 
     // ---- 面板：两个 dock（票面要求「至少一个 dock/面板」）----
+    //
+    // ★ 票 03：内容换成**真的**面板 —— 但控件树本身**一个字都没变**：
+    //   * 大纲仍然是 mmdm_outliner_tree（OutlinerPanel 粘在它上面，现读会话列 1 模型 + N 骨）；
+    //   * 属性体仍然是 mmdm_properties_body（PropertiesPanel 在它里面加七个数值框 +
+    //     票 01 那一格 mmdm_properties_state 还在原处）。
+    //   于是 key_widgets()（票 13 的 13 条）与它的每一处钉**一个数字都没动**。
     QDockWidget* outliner = new QDockWidget(QString::fromUtf8("大纲 / Outliner"), this);
     outliner->setObjectName(QString::fromUtf8("mmdm_dock_outliner"));
     QTreeWidget* tree = new QTreeWidget(outliner);
@@ -202,26 +208,29 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     addDockWidget(Qt::LeftDockWidgetArea, outliner);
     dock_outliner_ = outliner;
     outliner_tree_ = tree;
+    outliner_.reset(new OutlinerPanel(tree));
+    // ★ 控件这条线（ADR-0007）★：点一行 ⇒ **一条命令**（模型那一行 ⇒ select_model；骨那一行 ⇒
+    //   select_bone）。面板自己**不**改会话状态 —— 反证 B（"只改控件状态、不进会话结论"）钉在这里。
+    outliner_->set_row_callback([this](int bone) {
+        last_outcome_ = bone < 0 ? session_.select_model(std::string("mmdm_outliner_tree"))
+                                 : session_.select_bone(bone, std::string("mmdm_outliner_tree"));
+        apply_outcome(last_outcome_);
+    });
 
     QDockWidget* properties = new QDockWidget(QString::fromUtf8("属性 / Properties"), this);
     properties->setObjectName(QString::fromUtf8("mmdm_dock_properties"));
     QWidget* body = new QWidget(properties);
     body->setObjectName(QString::fromUtf8("mmdm_properties_body"));
-    QVBoxLayout* body_layout = new QVBoxLayout(body);
-    // ★ 票 01：「属性占位（票 18 起接编辑控件）」那句化石**删掉** ★（它是占位时代的产物）。
-    // 这里显示的是**会话此刻的状态**（同一个 state_text() 那一份数据的另一种排版）——
-    // 真正的位姿编辑控件是票 03 的活，但这一格从此不是"占位"，而是"如实"。
-    QLabel* body_state = new QLabel(body);
-    body_state->setObjectName(QString::fromUtf8("mmdm_properties_state"));
-    body_state->setAlignment(Qt::AlignTop | Qt::AlignLeft);
-    body_state->setWordWrap(true);
-    body_state->setTextFormat(Qt::PlainText);
-    body_layout->addWidget(body_state);
-    body_layout->addStretch(1);
     properties->setWidget(body);
     addDockWidget(Qt::RightDockWidgetArea, properties);
     dock_properties_ = properties;
-    properties_label_ = body_state;
+    properties_.reset(new PropertiesPanel(body));
+    // ★ 控件这条线（ADR-0007）★：改一个数 ⇒ **一条命令**（AppSession::edit_pose ⇒ 写回缝）。
+    //   面板自己**不**碰 Scene（反证 A：面板直接改 Scene ⇒ $MMDM_EDIT_BYPASS 那条守卫当场红）。
+    properties_->set_edit_callback([this](const std::string& component, double value) {
+        last_outcome_ = session_.edit_pose(component, value, std::string("mmdm_properties_body"));
+        apply_outcome(last_outcome_);
+    });
 
     // ---- 状态栏 ----
     QStatusBar* status = statusBar();
@@ -309,6 +318,31 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
         case WindowOpKind::Undo: outcome = session_.undo(); break;
         case WindowOpKind::Redo: outcome = session_.redo(); break;
         case WindowOpKind::SelectBone: outcome = session_.select_bone(op.bone); break;
+        // ---- ★ 票 03：四条新路（拾取 / 大纲点行 / 面板改数 / 打关键帧）----
+        //
+        // pick / keypose / drag|grab 走**命令面**（与菜单那一侧汇在同一条路上）。
+        // outline / pose 不在这里构造结论：它们**真的**驱动控件（点那一行 / 改那个框），
+        // 结论由控件那条线（回调 -> 命令 -> apply_outcome）产生 —— 与 trigger: 用
+        // QAction::trigger() 同一个形状：判的是"接上了"，不是"这个对象存在"。
+        case WindowOpKind::Pick: outcome = session_.pick(op.px, op.py); break;
+        case WindowOpKind::KeyPose: outcome = session_.keypose(op.name, op.frame); break;
+        case WindowOpKind::Mouse: outcome = session_.mouse_op(op.gizmo); break;
+        case WindowOpKind::Pose: {
+            if (properties_ != nullptr) properties_->commit_field(op.component, op.value);
+            return last_outcome_;   // 结论 = 控件那条线里那条命令的结论
+        }
+        case WindowOpKind::OutlineRow: {
+            if (outliner_ != nullptr && outliner_->activate_row(op.row)) return last_outcome_;
+            // 控件里没有这一行（会话没有模型 / 行号越界）：**点名**拒绝，但照样恰好一行命令日志。
+            const int rows = outliner_ != nullptr ? outliner_->rows_in_widget() : 0;
+            last_outcome_ = session_.refuse(
+                "outline", "mmdm_outliner_tree",
+                "大纲第 " + std::to_string(op.row) + " 行**不存在**（活控件里现在有 " + std::to_string(rows) +
+                    " 行；第 0 行是模型、第 r 行是骨 r-1，会话里的骨数 " +
+                    std::to_string(session_.state().bones) + "）—— 点一行要落在真的那一行上");
+            apply_outcome(last_outcome_);
+            return last_outcome_;
+        }
         case WindowOpKind::Trigger: break;   // 上面已经返回
     }
     last_outcome_ = std::move(outcome);
@@ -370,40 +404,13 @@ void MainWindow::apply_view_flags(const AppViewFlags& flags) {
     if (dock_properties_ != nullptr) dock_properties_->setVisible(flags.panels);
 }
 
+// ★ 票 03：柱子（面板）的**唯一**刷新点。两块面板都是"现读会话"：
+//   * 属性面板：状态标签 + 选中骨**当前帧**的位姿（求值器现读）；
+//   * 大纲：1 个模型 + N 根骨（N 现读）+ 选中行跟着**会话**（视口拾取 ⇒ 那一行也亮）。
+// refresh() 里程序化的选中改动**不**触发回调（否则会成"刷新 -> 命令 -> 刷新"的环）。
 void MainWindow::refresh_panels() {
-    const AppState state = session_.state();
-    if (properties_label_ != nullptr) {
-        QString text;
-        if (!state.has_session) {
-            text = QString::fromUtf8("还没有会话：File → 新建工程 / 导入 PMX · VMD");
-        } else {
-            const QString selected =
-                state.selected_bone >= 0
-                    ? QString::fromUtf8("选中骨 #%1 '%2'")
-                          .arg(state.selected_bone)
-                          .arg(QString::fromStdString(state.selected_bone_name))
-                    : QString::fromUtf8("未选中骨");
-            text = QString::fromUtf8("model '%1'\n第 %2 帧 / 末帧 %3（装载记录 %4）\n撤销 %5/%6；%7\n%8 根骨")
-                       .arg(QString::fromStdString(state.model_name))
-                       .arg(state.frame)
-                       .arg(state.end_frame)
-                       .arg(state.load_end_frame)
-                       .arg(static_cast<qulonglong>(state.undo_cursor))
-                       .arg(static_cast<qulonglong>(state.undo_depth))
-                       .arg(selected)
-                       .arg(static_cast<qulonglong>(state.bones));
-        }
-        properties_label_->setText(text);
-    }
-    if (outliner_tree_ != nullptr) {
-        outliner_tree_->clear();
-        if (state.has_model) {
-            // 本票只列到**模型**这一层：模型与骨骼的树 + 选中双向同步是票 03 的活。
-            QTreeWidgetItem* item = new QTreeWidgetItem(outliner_tree_);
-            item->setText(0, QString::fromStdString(state.model_name));
-            item->setText(1, QString::fromUtf8("PMX 模型"));
-        }
-    }
+    if (properties_ != nullptr) properties_->refresh(session_);
+    if (outliner_ != nullptr) outliner_->refresh(session_);
 }
 
 QString menu_titles(const QMainWindow& window) {

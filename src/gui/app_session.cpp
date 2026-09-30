@@ -84,6 +84,52 @@ std::vector<std::string> dialog_notes(const FileDialogResult &answer) {
     return notes;
 }
 
+// ★ 票 03：数值 -> 文本（**唯一**一份：面板字段、命令结论、探针的 [PROPS] 行都用它）★
+// %.9g = float32 能被逐位来回的最大十进制位数；live（控件里的 double）与结论（同一份 double）
+// 用同一个格式印出来才能**逐字**比。
+// ★ 票 03：一份已经开好的会话 -> 操作器会话要的那张请求表（**唯一**一份换算）★
+// 装上来之前用它的**静态**校验（validate_request）挡住"开不了"的那种；adopt 之后再没有失败分支。
+GizmoSessionRequest gizmo_request_for(const TimelineSession &session, const std::string &model_path) {
+    GizmoSessionRequest request;
+    request.model_path = model_path;
+    request.motion_path = session.meta().motion_path;
+    request.start_frame = session.meta().start_frame;
+    request.end_frame = -1;   // 用动作的最后一帧
+    request.frame = session.display_frame() >= 0 ? session.display_frame() : session.meta().start_frame;
+    request.profile = kAppSessionProfile;
+    request.substeps = kAppSessionSubsteps;
+    request.width = kAppSessionViewportWidth;
+    request.height = kAppSessionViewportHeight;
+    request.radius = kBonePickRadius;
+    return request;
+}
+
+std::string number_text(double value) {
+    char buffer[64];
+    std::snprintf(buffer, sizeof(buffer), "%.9g", value);
+    return std::string(buffer);
+}
+
+// ★ 票 03：浮点那个解析（pick 的像素 / pose 的值）——认不出来就点名，不猜。
+bool parse_float_text(const std::string &text, float *out) {
+    if (text.empty()) return false;
+    char *end = nullptr;
+    const double value = std::strtod(text.c_str(), &end);
+    if (end == nullptr || *end != '\0') return false;
+    *out = static_cast<float>(value);
+    return true;
+}
+
+// 双精度那一份（pose 的值要原样进结论）。
+bool parse_double_text(const std::string &text, double *out) {
+    if (text.empty()) return false;
+    char *end = nullptr;
+    const double value = std::strtod(text.c_str(), &end);
+    if (end == nullptr || *end != '\0') return false;
+    *out = value;
+    return true;
+}
+
 bool parse_int_text(const std::string &text, int *out) {
     if (text.empty()) return false;
     char *end = nullptr;
@@ -118,8 +164,10 @@ const std::vector<AppAction> &app_actions() {
         {"mmdm_action_quit", "mmdm_menu_file", "退出", "quit", 0, true, "File：退出（QApplication::quit）"},
         {"mmdm_action_undo", "mmdm_menu_edit", "撤销", "undo", 0, false, "Edit：撤销（一次手势 = 一步）"},
         {"mmdm_action_redo", "mmdm_menu_edit", "重做", "redo", 0, false, "Edit：重做"},
-        {"mmdm_action_keypose", "mmdm_menu_edit", "打关键帧", "keypose", 3, false,
-         "Edit：打关键帧（位姿就地编辑 + 写回缝 = 票 03）"},
+        // ★ 票 03：这一项从 ticket=3（"这一票还没做"）变成真的 ★ —— 动作清单里**只有这一格**
+        //   变了（其余 13 项一字不改；台账在 tests/test_59 与 test_61 里**双向**判）。
+        {"mmdm_action_keypose", "mmdm_menu_edit", "打关键帧", "keypose", 0, false,
+         "Edit：打关键帧（把这一帧看见的姿态写成键；位姿就地编辑 + 写回缝 = 票 03）"},
         {"mmdm_action_view_viewport", "mmdm_menu_view", "视口", "toggle_viewport", 0, false,
          "View：视口的显隐"},
         {"mmdm_action_view_timeline", "mmdm_menu_view", "时间轴", "toggle_timeline", 0, false,
@@ -201,7 +249,8 @@ bool FileDialogAnswers::next(const std::string &what, std::string *path, std::st
 
 std::string window_op_grammar() {
     return "trigger:<动作稳定名> | open-model:<path> | open-motion:<path> | open-project:<path> | "
-           "save-project:<path> | frame:<n> | undo | redo | select:<骨下标>";
+           "save-project:<path> | frame:<n> | undo | redo | select:<骨下标> | pick:<px>,<py> | "
+           "outline:<行号> | pose:<分量>:<值> | keypose[:<骨名>[:<帧>]] | drag:... | grab:...";
 }
 
 bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) {
@@ -257,6 +306,77 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         op->bone = bone;
         return true;
     }
+    // ★ 票 03：视口拾取 / 大纲点行 / 面板改数 / 打关键帧 / 视口鼠标那一路 ★
+    if (head == "pick") {
+        const std::size_t comma = tail.find(',');
+        float px = 0.0f, py = 0.0f;
+        if (comma == std::string::npos || !parse_float_text(tail.substr(0, comma), &px) ||
+            !parse_float_text(tail.substr(comma + 1), &py)) {
+            return fail("pick 要两个像素数：pick:<px>,<py>（与视口控件的坐标同一套：左上角原点、y 向下；"
+                        "拿到 " + quote(tail) + "）");
+        }
+        op->kind = WindowOpKind::Pick;
+        op->px = px;
+        op->py = py;
+        return true;
+    }
+    if (head == "outline") {
+        int row = 0;
+        if (!parse_int_text(tail, &row)) {
+            return fail("outline 要一个非负十进制行号（拿到 " + quote(tail) + "）");
+        }
+        op->kind = WindowOpKind::OutlineRow;
+        op->row = row;
+        return true;
+    }
+    if (head == "pose") {
+        // pose:<分量>:<值> —— 分量名由命令（= 会话那一份名单 pose_components()）认；这里只拆两段。
+        const std::size_t second = tail.find(':');
+        if (second == std::string::npos) {
+            return fail("pose 要两段：pose:<分量>:<值>（分量见 gui/gizmo_session.h 的 pose_components()，"
+                        "拿到 " + quote(tail) + "）");
+        }
+        const std::string component = tail.substr(0, second);
+        const std::string value_text = tail.substr(second + 1);
+        double value = 0.0;
+        if (!parse_double_text(value_text, &value)) {
+            return fail("pose 的值要一个十进制数（拿到 " + quote(value_text) + "）");
+        }
+        op->kind = WindowOpKind::Pose;
+        op->component = component;
+        op->value = value;
+        return true;
+    }
+    if (head == "keypose") {
+        op->kind = WindowOpKind::KeyPose;
+        op->frame = -1;   // 默认 = 会话当前那一帧
+        op->name.clear();
+        if (colon != std::string::npos && !tail.empty()) {
+            const std::size_t second = tail.find(':');
+            op->name = second == std::string::npos ? tail : tail.substr(0, second);
+            if (second != std::string::npos) {
+                int frame = 0;
+                if (!parse_int_text(tail.substr(second + 1), &frame)) {
+                    return fail("keypose 的帧号要一个非负十进制数（拿到 " +
+                                quote(tail.substr(second + 1)) + "）");
+                }
+                op->frame = frame;
+            }
+        }
+        return true;
+    }
+    if (head == "drag" || head == "grab") {
+        // 与 --gizmo-op **逐字同一套语法**（唯一一份解析 = parse_gizmo_op）——不抄第二份。
+        GizmoOp gizmo;
+        std::string gizmo_error;
+        if (!parse_gizmo_op(text, &gizmo, &gizmo_error)) return fail(gizmo_error);
+        if (gizmo.kind != GizmoOp::Kind::Drag && gizmo.kind != GizmoOp::Kind::Grab) {
+            return fail("窗口的鼠标那一路只收 drag: / grab:（" + quote(head) + " 解析出来的不是这两个）");
+        }
+        op->kind = WindowOpKind::Mouse;
+        op->gizmo = gizmo;
+        return true;
+    }
     if (colon == std::string::npos && head == "undo") {
         op->kind = WindowOpKind::Undo;
         return true;
@@ -283,8 +403,9 @@ AppOutcome AppSession::begin(const char *command, const std::string &action) con
 AppState AppSession::state() const {
     AppState state;
     state.commands = log_.size();
-    state.selected_bone = selected_bone_;
-    state.selected_bone_name = selected_bone_name_;
+    // ★ 票 03：选择状态**现读**会话里那一份（本类不再存第二份）★ —— 没有会话时是 -1 / ""。
+    state.selected_bone = selected_bone_index();
+    state.selected_bone_name = selected_bone_name();
     if (session_ == nullptr) return state;
 
     const TimelineRun &meta = session_->meta();
@@ -324,6 +445,12 @@ AppOutcome AppSession::finish(AppOutcome outcome) {
     outcome.log_line = compose();
     log_.back() = outcome.log_line;
     outcome.views = views_;
+    // ★ 票 03：结论里带三样（控件与探针读的都是它们）★
+    //   * edit_digest   —— 会话级的编辑状态摘要（"一份 Scene"那条判据的锚）；
+    //   * pose          —— 选中骨**当前帧**的键空间位姿（面板上那七个数就是它）；
+    //   * edit_*        —— 编辑类命令自己的账（在上面各条命令里填）。
+    outcome.edit_digest = session_ != nullptr ? session_->edit_digest() : std::string();
+    outcome.pose = read_pose();
     fill_upload(&outcome);
     return outcome;
 }
@@ -373,11 +500,16 @@ bool AppSession::load(const std::string &model_path, const std::string &motion_p
         if (error != nullptr) *error = fresh->last_error();
         return false;
     }
+    // ★★ 票 03：会话归一 —— **先静态校验、再换上来** ★★
+    // 校验用的是即将上来的那一份（fresh）现读的元数据，而且它**不碰**旧会话 ⇒ 校验失败时旧会话
+    // （连同操作器会话借的那一份）原样留着：不留半个产物。校验过了 adopt() 就没有失败分支。
+    const GizmoSessionRequest gizmo_request = gizmo_request_for(*fresh, model_path);
+    if (!GizmoSession::validate_request(gizmo_request, /*require_ops=*/false, error)) return false;
     session_ = std::move(fresh);
+    // unique_ptr 搬的只是所有权 ⇒ 对象地址不变：借给操作器会话的就是**这一份**（唯一的一份 Scene）。
+    gizmo_.adopt(*session_, gizmo_request);
     model_path_ = model_path;
     motion_path_ = motion_path;
-    selected_bone_ = -1;
-    selected_bone_name_.clear();
     return true;
 }
 
@@ -419,18 +551,22 @@ bool AppSession::load_project(const std::string &path, std::string *error) {
         if (error != nullptr) *error = fresh->last_error();
         return false;
     }
+    // 模型引用解析成**路径**：后面的「导入 VMD」要把动作挂在**这个**模型上（动作本身在文件里，
+    // 不是文件路径）。引用为空 ⇒ 会话没有模型引用（走不通的模型装载已经在 open() 里被拒绝了）。
+    const std::string resolved_model =
+        fresh->project_evidence().model_reference.empty()
+            ? std::string()
+            : project_resolve_reference(path, fresh->project_evidence().model_reference);
+    // ★ 票 03：与 load() 同一条纪律 —— 先静态校验、再换上来，换上来之后借给操作器会话 ★
+    const GizmoSessionRequest gizmo_request = gizmo_request_for(*fresh, resolved_model);
+    if (!GizmoSession::validate_request(gizmo_request, /*require_ops=*/false, error)) return false;
     session_ = std::move(fresh);
+    gizmo_.adopt(*session_, gizmo_request);
     project_path_ = path;
     project_format_note_ = session_->project_format();
     project_reference_note_ = session_->project_evidence().model_reference;
-    // 模型引用解析成**路径**：后面的「导入 VMD」要把动作挂在**这个**模型上（动作本身在文件里，
-    // 不是文件路径）。引用为空 ⇒ 会话没有模型引用（走不通的模型装载已经在 open() 里被拒绝了）。
-    model_path_ = project_reference_note_.empty()
-                      ? std::string()
-                      : project_resolve_reference(path, project_reference_note_);
+    model_path_ = resolved_model;
     motion_path_.clear();   // 动作内嵌在工程文件里 ⇒ 没有"动作文件路径"（from_project() 为真）
-    selected_bone_ = -1;
-    selected_bone_name_.clear();
     return true;
 }
 
@@ -446,14 +582,14 @@ AppOutcome AppSession::new_project(const std::string &action) {
     AppOutcome outcome = begin("new_project", action);
     const bool had = session_ != nullptr;
     session_.reset();
+    // ★ 票 03：操作器会话借的就是上面那一份 ⇒ 它必须**同时**把借条还回来（不许指着一份没了的会话）★
+    gizmo_.release_session();
     model_path_.clear();
     motion_path_.clear();
     project_path_.clear();   // ★ 票 02：新建工程也把"从哪个工程文件来的"清掉 ★
     project_format_note_.clear();
     project_reference_note_.clear();
     project_frame_note_.clear();
-    selected_bone_ = -1;
-    selected_bone_name_.clear();
     last_error_.clear();
     outcome.ok = true;
     outcome.status = "ok";
@@ -766,8 +902,16 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
 AppOutcome AppSession::undo(const std::string &action) { return undo_or_redo(true, action); }
 AppOutcome AppSession::redo(const std::string &action) { return undo_or_redo(false, action); }
 
-AppOutcome AppSession::select_bone(int index, const std::string &action) {
-    AppOutcome outcome = begin("select_bone", action);
+// ★ 票 03：选择落地的**唯一**一份结论拼写 ★
+//
+// 三条路都从这里出去（同一个 selected_bone、同一句话的形状、同一条命令日志）：
+//   * 「大纲点了一行」  —— command = select_bone；
+//   * 「视口拾取命中了」—— command = pick（extra 里带像素与命中判据）；
+//   * 脚本 op select:<n> —— command = select_bone。
+// 选择状态**只有一份**（GizmoSession::selection_）——落地就是给操作器会话发一条 SelectBone op。
+AppOutcome AppSession::select_index(int index, const char *command, const std::string &action,
+                                    const std::string &extra) {
+    AppOutcome outcome = begin(command, action);
     if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
         outcome.message = "选中骨 #" + std::to_string(index) + "：还没有模型（选择是模型的骨下标）";
@@ -783,12 +927,258 @@ AppOutcome AppSession::select_bone(int index, const std::string &action) {
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    selected_bone_ = index;
-    selected_bone_name_ = skeleton.bones[static_cast<std::size_t>(index)].name;
+    if (!gizmo_.has_session()) {
+        // 走不到（有会话就借出去了）；走到也要**点名**（不许静默什么都不做）。
+        outcome.status = "refused";
+        outcome.message = "选中骨 #" + std::to_string(index) +
+                          "：操作器会话没有接上这一份会话（这是缺陷：装载那条路必须 adopt 它）";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    GizmoOp op;
+    op.kind = GizmoOp::Kind::SelectBone;
+    op.bone = index;
+    const GizmoOpResult result = gizmo_.run_op(op, 0);
+    if (!result.ok) {
+        outcome.status = "refused";
+        outcome.message = "选中骨 #" + std::to_string(index) + "：操作器会话拒绝了：" + result.error;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "选中骨 #" + std::to_string(index) + " " + quote(selected_bone_name_) +
-                      "（视口/大纲的双向同步是票 03 的活；这里先有那个状态）";
+    // 名字现读会话（不是本类缓存的第二份）—— pick 与大纲点行走的是**同一个** state。
+    outcome.message = "选中骨 #" + std::to_string(index) + " " + quote(selected_bone_name()) +
+                      "（视口拾取与大纲点行落地的是**同一个** selected_bone、同一个结论）" + extra;
+    return finish(std::move(outcome));
+}
+
+AppOutcome AppSession::select_bone(int index, const std::string &action) {
+    return select_index(index, "select_bone", action, std::string());
+}
+
+// ★ 票 03：大纲点到**模型**那一行（不是骨）★
+// 它仍然是一条**命令**（恰好一行日志、一个结论）：骨的选择清空，而且这件事看得见（selected_bone=-1）。
+// 为什么不静默忽略：那会让"点了没反应"看起来像绿 —— 本仓点名的坏形状。
+AppOutcome AppSession::select_model(const std::string &action) {
+    AppOutcome outcome = begin("select_model", action);
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        outcome.status = "refused";
+        outcome.message = "选中模型：还没有会话（先 File → 新建工程 / 导入 PMX · VMD）";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    gizmo_.clear_selection();
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "选中**模型**（不是骨骼）：骨的选择清空（selected_bone=-1）—— 大纲第 0 行是模型那一行；"
+                      "视口与大纲看的都是这一个状态";
+    return finish(std::move(outcome));
+}
+
+// ★ 票 03：视口拾取 ★ —— 真的把像素喂给 GizmoSession::press()（视口控件喂的是**同一个**入口）。
+//
+// 命中 ⇒ 与大纲点行**同一条命令**（select_index；同一个 selected_bone、同一个结论）；
+// 未命中 ⇒ 选择清空，**ok=true**（点空处就是没选中，这不是失败 —— 但它**点名**说清楚、
+// 并且真的清空，不许静默留着上一次的选择）。
+AppOutcome AppSession::pick(float px, float py, const std::string &action) {
+    AppOutcome outcome = begin("pick", action);
+    outcome.pick_attempted = true;
+    outcome.pick_px = px;
+    outcome.pick_py = py;
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        outcome.status = "refused";
+        outcome.message = "视口拾取 (" + number_text(px) + ", " + number_text(py) +
+                          ")：还没有会话（先新建工程 / 导入模型）—— 拾取要的是求值器算出来的骨骼世界位置";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    GizmoOp op;
+    op.kind = GizmoOp::Kind::Pick;
+    op.px = px;
+    op.py = py;
+    const GizmoOpResult result = gizmo_.run_op(op, 0);
+    if (!result.ok) {
+        outcome.status = "refused";
+        outcome.message = "视口拾取 (" + number_text(px) + ", " + number_text(py) +
+                          ") 被拒绝：" + result.error;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const std::string evidence = "；像素 (" + number_text(px) + ", " + number_text(py) + ")：候选 " +
+                                 std::to_string(result.candidates) + " 根 / 命中 " +
+                                 std::to_string(result.hits) + " 根、判据 " +
+                                 (result.picked ? (result.source.empty() ? std::string("-") : result.source)
+                                                : std::string("（一个判据都没命中）")) +
+                                 "、t=" + number_text(result.t);
+    if (!result.picked) {
+        gizmo_.clear_selection();
+        outcome.ok = true;
+        outcome.status = "ok";
+        outcome.message = "视口拾取 (" + number_text(px) + ", " + number_text(py) + ")：没命中任何骨" +
+                          evidence + " ⇒ 选择清空（这不是失败：点空处就是没选中）";
+        return finish(std::move(outcome));
+    }
+    // ★ 命中：与大纲点行**同一条命令**落地 ★
+    AppOutcome selected = select_index(result.bone, "pick", action, evidence);
+    selected.pick_attempted = true;
+    selected.pick_hit = true;
+    selected.pick_bone = result.bone;
+    selected.pick_bone_name = result.bone_name;
+    selected.pick_source = result.source;
+    selected.pick_t = result.t;
+    selected.pick_px = px;
+    selected.pick_py = py;
+    selected.pick_candidates = result.candidates;
+    selected.pick_hits = result.hits;
+    return selected;
+}
+
+// ★ 票 03：属性面板的「改一个数」★ —— 一条命令 -> 写回缝 -> 一步撤销。
+// 失败路径（都要点名 + rc 非零 + 不留半个产物）：没有会话 / **没有选中骨** / 分量名不认识 /
+// 骨名不在模型里 / 算子拒绝（含 $MMDM_EDIT_BYPASS 注入）。
+AppOutcome AppSession::edit_pose(const std::string &component, double value, const std::string &action) {
+    AppOutcome outcome = begin("edit_pose", action);
+    outcome.edit_component = component;
+    outcome.edit_value = value;
+    const std::string what = "改数（" + component + " = " + number_text(value) + "）";
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        outcome.status = "refused";
+        outcome.message = what + "：还没有会话（先 File → 新建工程 / 导入 PMX · VMD）—— 没有动作可写";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const std::string bone_name = selected_bone_name();
+    if (bone_name.empty()) {
+        outcome.status = "refused";
+        outcome.message = what + "：**还没有选中骨** —— 这个数要写在哪一根骨上？"
+                          "（先在视口里点一根骨，或者在大纲里点一行；大纲第 0 行是**模型**，不是骨）";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    GizmoPoseEditRequest request;
+    request.frame = session_->display_frame();
+    request.bone_name = bone_name;
+    request.component = component;
+    request.value = value;
+    const GizmoOpResult result = gizmo_.edit_pose_component(request, 0);
+    fill_edit(&outcome, result);
+    if (!result.ok) {
+        outcome.status = "refused";
+        outcome.message = what + " 被拒绝：" + result.error;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.edit_component = component;
+    outcome.edit_value = value;
+    outcome.message = what + "：骨 #" + std::to_string(result.bone) + " " + quote(bone_name) + " 第 " +
+                      std::to_string(result.frame) + " 帧写进动作（经**写回缝**的算子 '" +
+                      result.edit.operator_name + "'：status=" + result.edit.status + "、wrote_edit=" +
+                      (result.edit.wrote_edit ? "1" : "0") + "、覆盖 " +
+                      (result.edit_has_rotation ? "旋转" : "平移") + "分量、产物 " +
+                      std::to_string(result.edit.product_bytes) + " 字节 sha256=" +
+                      result.edit.product_sha256 + "；撤销栈 depth " +
+                      std::to_string(session_->undo_depth()) + " / cursor " +
+                      std::to_string(session_->undo_cursor()) + "）";
+    return finish(std::move(outcome));
+}
+
+// ★ 票 03：「打关键帧」★ —— 把**这一帧看见的姿态**写成键（菜单那一项接的就是它）。
+// 骨名空 ⇒ 选中的那根骨；帧 < 0 ⇒ 会话当前那一帧。腰下的实现是 GizmoSession 的 keypose op
+//（票 18：键空间的换算只有那一处 —— 打完键那一帧的姿态一个 bit 都不变）。
+AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const std::string &action) {
+    AppOutcome outcome = begin("keypose", action);
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        outcome.status = "refused";
+        outcome.message = "打关键帧：还没有会话（先 File → 新建工程 / 导入 PMX · VMD）—— 没有动作可写";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    std::string name = bone_name;
+    if (name.empty()) name = selected_bone_name();
+    if (name.empty()) {
+        outcome.status = "refused";
+        outcome.message = "打关键帧：**还没有选中骨** —— 把**哪一根**骨这一帧看见的姿态写成键？"
+                          "（先在视口里点一根骨，或者在大纲里点一行；大纲第 0 行是**模型**，不是骨）";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const int target = frame < 0 ? session_->display_frame() : frame;
+    GizmoOp op;
+    op.kind = GizmoOp::Kind::KeyPose;
+    op.edit_bone = name;
+    op.edit_frame = target;
+    const GizmoOpResult result = gizmo_.run_op(op, 0);
+    fill_edit(&outcome, result);
+    if (!result.ok) {
+        outcome.status = "refused";
+        outcome.message = "打关键帧（骨 '" + name + "' 第 " + std::to_string(target) + " 帧）被拒绝：" +
+                          result.error;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.edit_bone = name;
+    outcome.edit_frame = target;
+    outcome.message = "打关键帧：骨 #" + std::to_string(result.bone) + " " + quote(name) + " 第 " +
+                      std::to_string(target) + " 帧写下一个键（经**写回缝**的算子 '" +
+                      result.edit.operator_name + "'：wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
+                      "、产物 " + std::to_string(result.edit.product_bytes) + " 字节 sha256=" +
+                      result.edit.product_sha256 + "；这一帧的姿态 sha256 " +
+                      result.pose_before_sha256 + " -> " + result.pose_after_sha256 +
+                      "（相同 ⇒ 你看见的那一帧没有被这次打键改掉）；撤销栈 depth " +
+                      std::to_string(session_->undo_depth()) + " / cursor " +
+                      std::to_string(session_->undo_cursor()) + "）";
+    return finish(std::move(outcome));
+}
+
+// ★ 票 03：视口的鼠标那一路（drag / grab）★ —— 与 --gizmo-op 同一套语法、同一个 run_op。
+// 它是"经视口拖一次"的那条链：press（/press_grab）-> move -> release -> 写回缝 -> 同一帧重求值。
+// （票 04 才把 Qt 的鼠标事件接到控件上；本票驱动的是控件要喂进去的**那几个像素**。）
+AppOutcome AppSession::mouse_op(const GizmoOp &op, const std::string &action) {
+    const char *command = op.kind == GizmoOp::Kind::Grab ? "grab_viewport" : "drag_viewport";
+    AppOutcome outcome = begin(command, action);
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        outcome.status = "refused";
+        outcome.message = std::string("视口鼠标（") + command +
+                          "）：还没有会话（先新建工程 / 导入模型）—— 拖拽要的是求值器算出来的骨骼";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const GizmoOpResult result = gizmo_.run_op(op, 0);
+    fill_edit(&outcome, result);
+    if (!result.ok) {
+        outcome.status = "refused";
+        outcome.message = std::string("视口鼠标（") + command + "）：" + result.error;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = std::string("视口鼠标（") + command + "）：像素 (" + number_text(op.x0) + ", " +
+                      number_text(op.y0) + ") -> (" + number_text(op.x1) + ", " + number_text(op.y1) +
+                      ")、骨 #" + std::to_string(result.bone) + " " + quote(result.bone_name) +
+                      "、手柄 " + result.axis_name + "、这一次拖拽的变换 " + result.transform_sha256 +
+                      "；写回缝：" + (result.edit.attempted
+                                          ? ("算子 '" + result.edit.operator_name + "' status=" +
+                                             result.edit.status + " wrote_edit=" +
+                                             (result.edit.wrote_edit ? "1" : "0") + " 上传字节变了=" +
+                                             (result.upload_changed ? "1" : "0"))
+                                          : std::string("**没有走到写回**（这一抓没有产生编辑）"));
+    return finish(std::move(outcome));
+}
+
+// ★ 票 03：窗口这一层的**点名拒绝** ★ —— 也走**同一条**记账（恰好一行命令日志），
+// 于是"每一条 op 恰好一行"这条判据在失败路径上也成立，而且失败是**点名**的（不是静默什么都不做）。
+AppOutcome AppSession::refuse(const std::string &command, const std::string &action,
+                              const std::string &message) {
+    AppOutcome outcome = begin(command.c_str(), action);
+    outcome.status = "refused";
+    outcome.message = message;
+    last_error_ = message;
     return finish(std::move(outcome));
 }
 
@@ -843,6 +1233,90 @@ AppOutcome AppSession::quit(const std::string &action) {
     return finish(std::move(outcome));
 }
 
+// ★ 票 03：把 GizmoSession 那一次 op 的账搬进结论 ★
+//
+// 改数 / 打键 / 拖拽收尾**共用这一份**（不许每条路各写一遍"哪些账要搬"）。
+void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
+    outcome->edit_attempted = result.edit.attempted;
+    outcome->edit_ok = result.edit.ok;
+    outcome->edit_wrote = result.edit.wrote_edit;
+    outcome->edit_bypassed = result.edit.bypassed || result.takeover.bypassed;
+    outcome->edit_bone = result.bone_name;
+    outcome->edit_bone_index = result.bone;
+    outcome->edit_frame = result.frame;
+    outcome->edit_operator = result.edit.operator_name;
+    outcome->edit_status = result.edit.status;
+    outcome->edit_problem = result.edit.problem.empty() ? result.error : result.edit.problem;
+    outcome->edit_product_sha256 = result.edit.product_sha256;
+    outcome->edit_product_bytes = result.edit.product_bytes;
+    outcome->edit_has_translation = result.edit_has_translation;
+    outcome->edit_has_rotation = result.edit_has_rotation;
+    outcome->edit_pose_before_sha256 = result.pose_before_sha256;
+    outcome->edit_pose_after_sha256 = result.pose_after_sha256;
+    outcome->edit_upload_changed = result.upload_changed;
+}
+
+// 选中骨在**会话当前那一帧**的键空间位姿。来源只有一个：GizmoSession::pose_fields()。
+AppPose AppSession::read_pose() {
+    AppPose pose;
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        pose.problem = "还没有会话：File → 新建工程 / 导入 PMX · VMD";
+        return pose;
+    }
+    const int bone = gizmo_.selected_bone();
+    if (bone < 0) {
+        pose.problem = "未选中骨（在视口里点一根骨，或在大纲里点一行；大纲第 0 行是**模型**）";
+        return pose;
+    }
+    const int frame = session_->display_frame();
+    std::string error;
+    const GizmoPoseFields fields = gizmo_.pose_fields(bone, frame, &error);
+    pose.frame = frame;
+    pose.bone = bone;
+    if (!fields.ok) {
+        pose.problem = fields.problem.empty() ? error : fields.problem;
+        return pose;
+    }
+    pose.ok = true;
+    pose.bone_name = fields.bone_name;
+    pose.tx = fields.tx;
+    pose.ty = fields.ty;
+    pose.tz = fields.tz;
+    pose.rx = fields.rx;
+    pose.ry = fields.ry;
+    pose.rz = fields.rz;
+    pose.rw = fields.rw;
+    return pose;
+}
+
+AppPose AppSession::selected_pose() { return read_pose(); }
+
+std::vector<std::pair<std::string, double>> AppPose::components() const {
+    std::vector<std::pair<std::string, double>> out;
+    // 名单只有一份（gui/gizmo_session.h 的 pose_components()）—— 这里只做"名字 -> 值"的映射。
+    for (const PoseComponent &component : pose_components()) {
+        const std::string name = component.name;
+        double value = 0.0;
+        if (name == "px") value = tx;
+        else if (name == "py") value = ty;
+        else if (name == "pz") value = tz;
+        else if (name == "rx") value = rx;
+        else if (name == "ry") value = ry;
+        else if (name == "rz") value = rz;
+        else if (name == "rw") value = rw;
+        out.push_back({name, value});
+    }
+    return out;
+}
+
+int AppSession::selected_bone_index() const {
+    return gizmo_.has_session() ? gizmo_.selected_bone() : -1;
+}
+
+std::string AppSession::selected_bone_name() const {
+    return gizmo_.has_session() ? gizmo_.selected_bone_name() : std::string();
+}
+
 AppOutcome AppSession::trigger_action(const AppAction &action) {
     const std::string name = action.name;
     if (action.ticket != 0) {
@@ -862,6 +1336,8 @@ AppOutcome AppSession::trigger_action(const AppAction &action) {
     if (command == "save_project") return save_project(std::string(), name);   // 保存工程（对话框）
     if (command == "undo") return undo(name);
     if (command == "redo") return redo(name);
+    // ★ 票 03：「打关键帧」从"点名拒绝（票 03）"变成真的 ★ —— 骨 = 选中的那根，帧 = 会话当前那一帧。
+    if (command == "keypose") return keypose(std::string(), -1, name);
     if (command == "quit") return quit(name);
     if (command == "help_usage") return help_usage(name);
     if (command == "help_about") return help_about(name);
