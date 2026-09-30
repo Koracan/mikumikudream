@@ -38,7 +38,7 @@ ROOT = os.path.dirname(HERE)
 ALWAYS_ALLOWED = {
     "tools/hashing.py": "★ 唯一一份实现 ★（sha256_file / sha256_bytes，只算字节；ADR-0016）。",
     "tools/check_sha256_implementations.py": "**判据本体**：它必须把 hashlib.sha256( 写进判据与说明里，"
-                                             "否则读者看不出它在挡什么（与 tools/check_purged_summaries.py 同一先例）。",
+                                             "否则读者看不出它在挡什么（先例：判据本体必须点名它要挡的东西）。",
 }
 
 #: 扫描面里的**豁免**：每条都必须写 reason，并写清「允许几处」（count）。

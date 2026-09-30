@@ -7,7 +7,9 @@
 所以这里钉**两层**，缺哪一层都红：
 
   * `AGENTS.md`：必须点到那份文档，且两条规矩的**标题**在（只加载 AGENTS.md 的 agent 也得知道有这两条防线）；
-  * `docs/agents/test-disciplines.md`：必须有那两条的**全文**（`[SKIP-CENSUS]`、反证/会失败的路径、跳过边界、基线）；
+  * `docs/agents/test-disciplines.md`：必须有那两条的**全文**（`[SKIP-CENSUS]`、反证/会失败的路径、跳过边界、基线）——
+    ★ 搬家（`.scratch/verify-suite/issues/02-doc-verify-suite.md`）★：判**正文**的那 5 条搬到了
+    `docs/verify/test_doc_test_disciplines.py`（判文档说法的判据**默认不进全量**），这一层只剩 `AGENTS.md` 能指到它；
   * ★ 票 49 加的第三条（机械层）、★ 票 51 改向 ★：**理由里必须带「原因 + 找过的全部路径 + 取回途径」**——
     走 `tests/ground_truth.py` / `tools/vendor_refs.py` 的那些由那两份实现自己保证。票 49 当时钉的是
     `tests/test_06_bake.py` 那条**手写** skip（它原来的理由只有一句话，三样都不全）；
@@ -40,14 +42,15 @@ def flat(text):
 
 
 class AgentsMdStatesTheTwoDisciplinesTest(unittest.TestCase):
-    """★ 主钉 ★ 契约在文档里，**入口必须点到它** —— 两层都要在。"""
+    """★ 入口钉 ★ 只加载 `AGENTS.md` 的 agent 也必须知道「有这两条」，并找得到全文。
+
+    （判契约**正文**的那 5 条搬到了 `docs/verify/test_doc_test_disciplines.py` —— 那是文档内容，
+    默认不进全量；这里判的是**入口机制**。）
+    """
 
     @classmethod
     def setUpClass(cls):
-        # 入口：会话自动加载的那个文件。它不必装全文，但必须点到契约、且让人看得见有哪两条规矩。
         cls.agents_md = flat(read("AGENTS.md"))
-        # 契约本体。
-        cls.doc = flat(read("docs", "agents", "test-disciplines.md"))
 
     def test_agents_md_points_at_the_contract_and_names_both_rules(self):
         """只加载 AGENTS.md 的 agent 也必须知道「有这两条」，并找得到全文。"""
@@ -56,33 +59,6 @@ class AgentsMdStatesTheTwoDisciplinesTest(unittest.TestCase):
         for title in ("会失败的路径", "跳过用例必须打印"):
             self.assertIn(title, self.agents_md,
                           "AGENTS.md 必须写出这条规矩的标题：%r" % title)
-
-    def test_rule_one_is_a_failing_path_for_every_guard(self):
-        for needle in ("会失败的路径", "反证", "正控", "先红", "转绿", "自证不算证据"):
-            self.assertIn(needle, self.doc, "测试准则第 1 条缺 %r" % needle)
-
-    def test_rule_two_is_the_skip_contract_with_reason_and_every_path(self):
-        for needle in ("跳过用例必须打印", "找过的所有路径", "找过的全部候选路径", "取回命令"):
-            self.assertIn(needle, self.doc, "测试准则第 2 条缺 %r" % needle)
-
-    def test_both_rules_name_their_enforcement_mechanism(self):
-        """纪律要能被人拿去当验收依据 —— 所以必须点名机制，而不是"应当注意"。"""
-        self.assertIn("[SKIP-CENSUS]", self.doc, "第 2 条要点名 run_all.py 的 [SKIP-CENSUS]")
-        self.assertIn("tests/run_all.py", self.doc)
-        self.assertIn("tests/ground_truth.py", self.doc, "第 2 条要点名真值定位的唯一实现")
-        self.assertIn("tools/vendor_refs.py", self.doc, "第 2 条要点名 vendor 参考源定位的唯一实现")
-
-    def test_the_skip_boundary_is_written_down(self):
-        """跳过与红的分界必须写清楚（否则"跳过"迟早变成"看起来绿"）。"""
-        # flat() 把空白全去掉，所以判据里也不许带空格。
-        for needle in ("显式指定了却不在", "整体不在本机"):
-            self.assertIn(needle, self.doc, "测试准则缺 %r" % needle)
-
-    def test_the_skip_budget_is_written_down_and_is_zero(self):
-        """基线 0 条：skip 不许悄悄长回来（想加一条就得改这一行 —— 那是一次有意识的决定）。"""
-        self.assertIn("skip数当前基线0条", self.doc,
-                      "测试准则必须把 skip 基线写成「0 条」（当前契约）")
-
 
 class TheNamedMechanismsExistTest(unittest.TestCase):
 
@@ -123,46 +99,6 @@ class TheNamedMechanismsExistTest(unittest.TestCase):
         self.assertIn("GroundTruthBroken", gt)
         self.assertIn("VendorRefUnavailable", vr)
         self.assertIn("VendorRefBroken", vr)
-
-
-class TheRegenerableInputsAreRecordedTest(unittest.TestCase):
-    """票面第二条：三个 vendor 脚本的输入可再生成 —— 文档与通报都要记账（否则下次清理又成死脚本）。"""
-
-    def test_the_vendor_doc_names_all_three_scripts_and_the_fetch_command(self):
-        doc = read("docs", "build", "vendor-refs.md")
-        for needle in ("verify_nanoem_vendor.py", "verify_bullet_vendor.py",
-                       "verify_alembic_vendor.py", "fetch_vendor_refs.bat", "vendor_refs.py",
-                       "verify_saba_harness.py", "fetch_saba_harness.bat", "saba-harness"):
-            self.assertIn(needle, doc)
-        for needle in ("--fetch", "MMDM_VENDOR_DIR"):
-            self.assertIn(needle, doc)
-
-    def test_third_party_notices_record_the_fetch_recipe_and_every_pin(self):
-        notices = read("THIRD_PARTY_NOTICES")
-        self.assertIn("fetch_vendor_refs.bat", notices,
-                      "通报里要写清「这些参考源怎么再生成」（只追加，不改历史）")
-        for pin in ("30acffaa29f5d2eb9e997d69418f2e4b97b5894f",
-                    "99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3",
-                    "6f59e4d0c9012c67e242da510b31d96504db8e01",
-                    "fbcfb9833fe78277299080e8700fcf749a468bb0",
-                    "29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332"):
-            self.assertIn(pin, notices, "通报里缺 pin %s" % pin[:12])
-
-    def test_each_vendored_readme_says_how_to_recheck_it(self):
-        for lib, script in (("nanoem", "verify_nanoem_vendor.py"),
-                            ("bullet-2.76", "verify_bullet_vendor.py"),
-                            ("alembic", "verify_alembic_vendor.py"),
-                            ("imath", "verify_alembic_vendor.py")):
-            readme = read("third_party", lib, "README.md")
-            self.assertIn(script, readme, "third_party/%s/README.md 没写校验脚本" % lib)
-            self.assertIn("fetch_vendor_refs.bat", readme,
-                          "third_party/%s/README.md 没写「参考源怎么再生成」" % lib)
-
-    def test_the_python_pin_doc_exists_and_names_the_single_source(self):
-        doc = read("docs", "build", "python-pin.md")
-        self.assertIn("tools/verify_python_pin.py", doc)
-        self.assertIn("PIN_VERSION", doc)
-        self.assertIn("configure", doc)
 
 
 class TheStandardMotionRedMessageNamesEveryCandidateAndTheFetchRouteTest(unittest.TestCase):

@@ -371,6 +371,8 @@ platform= fontdir=`。测试钉的是**schema**（`requested=` / `scaled=` / `fo
 （1 = 截图失败、2 = 用法错）。
 
 ### 12.5 测试钉什么（`tests/test_28_gui_screenshot.py`，**只钉接口**）
+> ★ 文档那一半（这一节的说法 + 默认尺寸与 `src/gui/screenshot.h` 的常量对账）在
+> `docs/verify/test_doc_qt_gui_screenshot.py` —— 判**文档**说法的判据**默认不进全量套件**（见 `docs/verify/README.md`）。★
 
 * rc=0；文件在；**PNG 魔数 + IHDR 宽高 == 请求尺寸**（stdlib `struct` 读，不引第三方库）；
   报告里的 sha256 / 字节数与盘上那份逐字节一致；报告里的路径是绝对路径且就是落盘那个；
@@ -1816,11 +1818,14 @@ OK
 | `tests/test_15_timeline.py` | 32 |
 | `tests/test_16_selection.py` | 23 |
 | `tests/test_18_keyframing_loop.py` | 22 |
-| `tests/test_28_gui_screenshot.py` | 19 |
+| `tests/test_28_gui_screenshot.py` | 18 |
 | `tests/test_33_write_back.py` | 22 |
 | `tests/test_34_session_camera.py` | 22 |
 | `tests/test_36_session_honesty.py` | **8（新）** |
 
+（★ 搬家（`.scratch/verify-suite/issues/02-doc-verify-suite.md`）：`tests/test_28_gui_screenshot.py` 从 **19** 条变 **18** 条
+—— 判**文档**的那 1 条搬到了 `docs/verify/test_doc_qt_gui_screenshot.py`（判文档说法的判据默认不进全量）。
+上面那张表是票 36 那一轮的读数，其余数字不动。）
 （基线 = 票 18 落地之后的 1010 + 本票 8 = 1018。`tests/test_15_timeline.py` 与
 `tests/test_33_write_back.py` **一字未改** —— 本票的判据全部在新文件里；这两条"不动旧断言"本身
 也是这条边界语义更新的证据：旧语义在它自己的定义域里（没有编辑）给出同一批数字。）

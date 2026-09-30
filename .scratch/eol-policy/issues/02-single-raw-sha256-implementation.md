@@ -73,3 +73,7 @@ test_50_lamb_witness 全绿（先前 11 条红全部是 ModuleNotFoundError: No 
 * 一个落地细节：导入必须是**延迟**的 —— 采集器有一批**早退**路径（`ExportFPS` 不对、缺配置、输入读不到）
   要按**它们自己的话**报错并给出各自的退出码，模块级导入会把它们全部改写成「找不到 hashing.py」
   （`tests/test_09_oracle.py::test_wrong_export_fps_refuses_to_write` 当场就抓到了这一点）。
+
+**补记（退役，后一轮）**：`tools/check_purged_summaries.py` 已**退役并删除**（它是那份第三方见证的一次性清理判据）。
+本票面把它当**形状先例 / 判据面**引用的地方，请看 `.scratch/verify-suite/issues/01-retire-the-purge-judge.md`
+（那里有退役前的最后一次输出与名字清点）；本票自己的结论不受影响。

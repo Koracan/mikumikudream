@@ -287,3 +287,24 @@ skip 数当前基线 0 条。（这里的 0 条指**带 Qt 构建**时：调用�
    ⇒ 那是 **stat 缓存**的假象，不是内容改动。修法：`git add --renormalize -- <path>`（blob 不变，只刷新 stat；实测立刻转干净）。
    ★ 新检出（`core.autocrlf` 真/假都一样）不会出现它；判"零迁移"要同时看 `git diff --numstat -- <paths>` 与
    `git hash-object --path=<path>` vs `git ls-files -s`，**不要**只看 `git status` ★。
+
+
+## 新条目（用户 2026-09-30）：**文档契约判据有它自己的家**（`docs/verify/`）—— 默认不进全量
+
+**事实**：套件里原有一批判据判的不是产品行为，而是**文档的说法**（本文件的 16 个词、`docs/agents/dsh-layout.md`
+的寻址顺序、`docs/build/vendor-refs.md` 与 `docs/build/python-pin.md` 的标识符、`docs/build/qt-gui.md` 的截图那节、
+`docs/build/fk-ik-edit-pipeline.md` 的「怎么跑」）。它们与产品判据混在 `tests/**` 里 ⇒「改一句文档」与
+「改一处行为」出现在同一张红名单上，而且文档侧的指针（计数表、行号）没人维护。
+
+**决定**（用户）：文档契约判据搬到 **`docs/verify/`**，**默认不进全量**（`tools/test.bat` 只跑 `tests/test_*.py`）；
+入口是 `<python> docs/verify/run_all.py`（rc 约定与 `tests/run_all.py` 相同：0 绿 / 1 有失败或出错 / 2 环境或参数错）。
+
+**规则**：
+
+1. ★ **搬走 ≠ 放生** ★：每一条搬过去的判据仍要有**会失败的路径**（改掉它钉的那个词 / 那一行 ⇒ 必须红并点名），
+   逐条写在 `docs/verify/README.md` 里；
+2. **入口必须能被发现**：`AGENTS.md` 点到它；主套件里留一条 `tests/test_doc_verify_manifest.py` 只判
+   「入口在、模块与用例数没少、README 写着 0-skip 基线」—— 否则「没人跑」与「文件被删了」长得一模一样；
+3. 那个套件**自己的计数与跳过数由它自己的入口打印**（`[DOC-VERIFY]`），不混进 `[SKIP-CENSUS]`；
+4. 只搬「文档说了什么」这一类；判**产品**的判据留在 `tests/**`。同一个用例里两种都有时要**切**
+   （例：票 11 那条「脚本在不在 `tools/` 下」+「文档有没有写怎么跑」切成两半，各回各家）。

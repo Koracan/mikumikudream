@@ -147,3 +147,7 @@
 ④ 本树真构建后窄跑 + 仓库外模拟。★ 过程中发现并修掉的一处真实冲突 ★：
 先改了 `scripts/mmd_oracle_collect.py` 的注释 ⇒ `test_58` 立刻红（`collector_sha256` 对不上）
 ⇒ 还原该文件并把那条路登记成例外（§7.1）。这就是"判据自己会红"的价值。
+
+**补记（退役，后一轮）**：`tools/check_purged_summaries.py` 已**退役并删除**（它是那份第三方见证的一次性清理判据）。
+本票面把它当**形状先例 / 判据面**引用的地方，请看 `.scratch/verify-suite/issues/01-retire-the-purge-judge.md`
+（那里有退役前的最后一次输出与名字清点）；本票自己的结论不受影响。

@@ -71,6 +71,9 @@ rem 行里的箭头都会被 cmd.exe 当成重定向执行，票 10 在 `tools/b
 
 前两条停在第 1 步，第三条停在第 2 步。
 
+（「这份配方文档有没有写清怎么跑」那一半判在 `docs/verify/test_doc_fk_ik_edit_pipeline.py` —— 判**文档**说法的判据
+默认不进全量套件；脚本与 `.bat` 在不在 `tools/` 下那一半仍留在 `tests/test_11_cli_closure.py`。）
+
 ## 反证：把一条前端打断
 
 `tests/test_11_cli_closure.py` 的 `ScriptUsesBothFrontsTest` 会把这份脚本复制一份、把调用点上的

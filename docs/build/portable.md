@@ -72,8 +72,8 @@ build/** 被 .gitignore 覆盖（打包脚本自己用 git check-ignore 判一�
   offscreen（src/gui/main.cpp）。只收 qwindows 时这个包**起不来**
   （qt.qpa.plugin: Could not find the Qt platform plugin "offscreen"）⇒ platforms/qoffscreen.dll
   必须在白名单里，理由写在 QT_EXTRA。
-* **CPython 3.14.6**：官方 Windows embeddable 包，sha256
-  df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c（12,570,832 字节），
+* **CPython 3.14.6**：官方 Windows embeddable 包（python.org），sha256 df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c
+  （12,570,832 字节），
   取自 https://www.python.org/ftp/python/3.14.6/ ；同一个哈希在发布页
   https://www.python.org/downloads/release/python-3146/ 的下载表里公布（写哈希的地方也写了这条 URL）。取回：
   cmd //c "tools\fetch_python_embed.bat"。版本 = tools/verify_python_pin.py 的 PIN_VERSION。
@@ -153,4 +153,4 @@ zip 的四件事全钉死（tools/portable_common.py 的 write_zip）：文件�
 **生成时间不在包里**：manifest.json 里任何字段都会改变 zip 的字节，所以 generated_at 住在包外的
 build-info.json 里。这一条有判据（清单里搜不到 generated_at / 2026-）。
 
-    sha256（本机实测，2026-09-30）：854606b63a298ca54b2f0e2686f1c981d74bbfb4f9a787af2db20092ab5f89ad
+    zip 的 sha256（本机实测，2026-09-30）：854606b63a298ca54b2f0e2686f1c981d74bbfb4f9a787af2db20092ab5f89ad

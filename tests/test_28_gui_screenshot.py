@@ -55,10 +55,10 @@ QT_VERSION = "6.11.2"
 QT_ARCH = "msvc2022_64"
 
 BAT = os.path.join(ROOT, "tools", "gui_screenshot.bat")
-DOC = os.path.join(ROOT, "docs", "build", "qt-gui.md")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t28-gui-screenshot")
 
-# 默认尺寸：--help 与 docs/build/qt-gui.md §12 里写的是同一个（两处都钉，谁跑了单边就红）。
+# 默认尺寸：产品 `--help` 写的就是它。★ 文档那一半（文档里的默认尺寸与 src/gui/screenshot.h 的
+# 常量对账）搬到了 docs/verify/test_doc_qt_gui_screenshot.py —— 判文档说法的判据默认不进全量。★
 DEFAULT_WIDTH = 1280
 DEFAULT_HEIGHT = 800
 
@@ -513,8 +513,13 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
         self.assertFalse(os.path.exists(out), "混用被拒时不许写文件：%s" % out)
 
 
-# ---------------------------------------------------------------- ③ 帮助与文档（接口在哪儿、默认值是多少）
-class HelpAndDocPinsTest(unittest.TestCase):
+# ---------------------------------------------------------------- ③ 帮助（接口在哪儿、默认值是多少）
+class HelpPinsTest(unittest.TestCase):
+    """产品 `--help` 的契约 —— 默认尺寸、两个 flag、以及「不参与验收」那句都写在帮助里。
+
+    文档那一半（`docs/build/qt-gui.md` 截图那节，含「文档里的默认尺寸 == `src/gui/screenshot.h`
+    的常量」对账）搬到了 `docs/verify/test_doc_qt_gui_screenshot.py`（默认不进全量套件）。
+    """
 
     def test_help_names_the_flags_and_the_default_size(self):
         proc = run_gui("--help")
@@ -525,18 +530,6 @@ class HelpAndDocPinsTest(unittest.TestCase):
         self.assertIn("%dx%d" % (DEFAULT_WIDTH, DEFAULT_HEIGHT), proc.stdout,
                       "--help 里必须写出默认尺寸：\n%s" % proc.stdout)
         self.assertIn("不是验收", proc.stdout, "--help 里必须说清它不参与验收：\n%s" % proc.stdout)
-
-    def test_the_build_doc_has_the_screenshot_section_and_says_it_is_not_acceptance(self):
-        with open(DOC, "r", encoding="utf-8", errors="replace") as handle:
-            doc = handle.read()
-        for needle in ("--screenshot", "--screenshot-size", "gui_screenshot.bat",
-                       "build\\screenshots", "1280x800", "这不是验收", "无头冒烟",
-                       "QT_QPA_PLATFORM", "offscreen", "windows", "fontdir", "requested=",
-                       "scaled="):
-            self.assertIn(needle, doc, "docs/build/qt-gui.md 的截图那节缺 %r" % needle)
-        self.assertIn("不做", doc, "要写清**不做**像素金值比对")
-        self.assertIn("基线 PNG", doc, "要写清不往仓库放基线 PNG")
-
 
 # ---------------------------------------------------------------- ④ tools/gui_screenshot.bat
 @unittest.skipUnless(os.name == "nt", "tools/gui_screenshot.bat 只在 Windows 上有意义")

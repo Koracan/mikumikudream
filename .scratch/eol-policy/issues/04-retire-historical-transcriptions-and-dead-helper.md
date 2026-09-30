@@ -42,3 +42,7 @@ camera_dump_operator.cpp、28-… 的 screenshot.cpp、11-… 的 fk_ik_edit_pip
    修法（谁的地盘谁修，本轮不动上一轮的产物）：给 docs/build/portable.md 的 CPython 归档摘要与"逐字节可复现"
    那一处加 DECLARED_DOC_CATEGORIES 的**类别**登记，并给"许可见证"那三行加一条 DECLARED_MEASUREMENTS 例外
    （「VS 2026 / 14.51」是**产品版本号**，不是分数形状的测量）。
+
+**补记（退役，后一轮）**：本票 Checklist 里「先跑 `tools/check_purged_summaries.py`」那条判据已**退役并删除**
+（它不是本票的判据；退役裁决与最终输出见 `.scratch/verify-suite/issues/01-retire-the-purge-judge.md`）。
+本票自己的四处历史转抄标注与死 helper 清理见上面的实现轮回报，不受影响。

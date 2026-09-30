@@ -79,7 +79,7 @@
 
 **测试缝（不必真建工作树）**：`tools/dsh_root.py` 的 `main_checkout()` / `git_main_checkout()` 是可传参的纯函数
 （`runner=` 注入 git 调用），另外认一个**仅供测试**的 `$MMDM_DSH_ROOT=<目录>`（只替换②那一步，
-不是资源覆盖、不参与红/skip 判定）。会失败的路径见 `tests/test_02_dsh_root.py`（主钉 + 反证：把②拿掉 ⇒ 主钉那几条全红）。
+不是资源覆盖、不参与红/skip 判定）。会失败的路径见 `tests/test_02_dsh_root.py`（主钉 + 反证：把②拿掉 ⇒ 主钉那几条全红）；「文档即契约」那一半（本文件「寻址顺序」一节的 3 条）在 `docs/verify/test_doc_dsh_layout_addressing.py` —— 判**文档**说法的判据默认不进全量。
 
 ## 1. (c) 的两半：可入库 / 不可入库
 
@@ -151,7 +151,7 @@
 ★ **原先本表 (d) 行写的"缺失必红"是错的口径**（tech lead 2026-09-29 裁决撤销）★：它会把"**干净克隆算绿**"这条性质弄坏
 （干净克隆 / 没装 Qt 的机器**本来就该绿** —— 能判的都判了，剩的是**响亮**的"这次没判"），而"不许藏住回归"的目的
 已经由响声达成；把它改成红只会训练人**忽略红**。而且它牵动的远不止一处 —— 假如哪天要改，得同时动
-`tools/vendor_refs.py:33-49,253-256`、`tests/test_02_vendor_verify.py` 的定位器单测、`tests/test_02_discipline_docs.py:107-118`
+`tools/vendor_refs.py:33-49,253-256`、`tests/test_02_vendor_verify.py` 的定位器单测、`tests/test_02_discipline_docs.py::TheNamedMechanismsExistTest`
 （钉住两个定位器**都要有 skip 那条路**）、`docs/agents/test-disciplines.md:29-32,34`、`docs/build/vendor-refs.md:69-73,111-115`、
 `THIRD_PARTY_NOTICES:485-486` 与 4 个 `third_party/*/README.md` ⇒ **本轮没有动它们，是对的**。
 
