@@ -275,7 +275,7 @@ class VendorLocatorSkipContractTest(unittest.TestCase):
     def test_pointing_at_the_real_vendor_root_is_green(self):
         resolved = vendor_refs.vendor_site()
         if not resolved.found:
-            # 票 01 / AGENTS.md ②：skip 理由必须带**取回命令**。这条「整体没找到」的路原先漏了它 ——
+            # skip 理由必须带**取回命令**。这条「整体没找到」的路原先漏了它 ——
             # test_no_reference_anywhere_skips_* 只盖了 require() 那条路，盖不到 vendor_site()。
             self.skipTest("vendor 参考源整体不在本机（要的四份：nanoem / bullet / alembic / imath）。"
                           "取回命令：%s；saba-harness 单独取：%s。%s"

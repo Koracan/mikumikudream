@@ -18,7 +18,7 @@ Bullet 2.76 的官方 tarball、Alembic 1.8.12 / Imath 3.2.1 的 pin 死 tag。
 配方进 git（`tools/saba_harness/**`：C++ 源码 + CMakeLists + 比较器 + README + 自测），
 产物由 `tools\fetch_saba_harness.bat` 按 `tools/verify_saba_harness.py` 里的 `SABA_REV` 重建。
 为什么它必须在这里判：2026-09 的清理把它删掉后，5 条 saba 交叉验证用例**静默跳过**了很久 ——
-「这一份在不在」只能有一个地方判（本文件），skip 理由里必须带取回命令（AGENTS.md 第 2 条）。
+「这一份在不在」只能有一个地方判（本文件），skip 理由里必须带取回命令。
 
 ## 定位规则（顺序即优先级 —— **唯一实现**：`tools/dsh_root.py`）
 
@@ -49,7 +49,7 @@ anchor 默认 = 本文件所在仓库的根。集成工作树在 `<repo>/.dsh/wt
   | 参考源在、但**类型不对**（该是目录却是个文件） | **红** |
 
 只取一部分参考源是**合法的工作状态**（三份由各自的脚本 `--fetch` 取回；本仓库还有并行 worktree），
-所以「这一份不在」是 skip —— 但它**不会静默溜走**：理由会进 `[SKIP-CENSUS]`（AGENTS.md 第 2 条）。
+所以「这一份不在」是 skip —— 但它**不会静默溜走**：理由会进 `[SKIP-CENSUS]`。
 每一份参考源各自带取回命令（`FETCH_COMMANDS`，只有一份）：saba harness 是**编译**出来的，要跑它自己的脚本；
 `tools\fetch_vendor_refs.bat` 一次把另外三份都取回，并且**取回时就逐份核 pin**。
 

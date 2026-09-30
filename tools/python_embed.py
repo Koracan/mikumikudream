@@ -159,7 +159,7 @@ def render_candidates(cands):
 
 
 def fetch_command():
-    """取回命令（skip / 红的理由里必须带它 —— AGENTS.md 硬规矩②）。"""
+    """取回命令（skip / 红的理由里必须带它）。"""
     return 'cmd //c "tools\\fetch_python_embed.bat"'
 
 

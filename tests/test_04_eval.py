@@ -41,8 +41,7 @@ import vendor_refs  # noqa: E402  —— vendor 参考源（含 saba oracle harn
 # ★ 票 51 ★ 这里原来有 DSH / WITNESS_MODEL / WITNESS_BAKED 三个常量（真值现场根 + 第三方模型 + 第三方烘焙动作）：
 # 依赖整条清掉。真值现场根若别的用例真要用，仍走 tests/ground_truth.py 的唯一实现。
 
-# saba oracle harness：**定位走 tools/vendor_refs.py**（AGENTS.md 第 2 条：定位与「跳过 vs 红」
-# 的分界只有两份实现）。缺这一份 ⇒ SkipTest（理由里带**全部候选路径** + 取回命令）；
+# saba oracle harness：**定位走 tools/vendor_refs.py**。缺这一份 ⇒ SkipTest（理由里带**全部候选路径** + 取回命令）；
 # $MMDM_VENDOR_DIR 显式指了却没有 ⇒ VendorRefBroken（AssertionError）⇒ **红**。
 SABA_DUMP_ENV = "MMDM_SABA_DUMP"
 
