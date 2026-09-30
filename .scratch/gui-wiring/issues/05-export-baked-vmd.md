@@ -392,3 +392,45 @@ TEST_RC=0
 
 
 
+
+### 12. 收（tech lead 的独立验收，在主检出 master 上）
+
+**合并**：`4dcfabb`（no-ff；基线 `3e6d25d`）。全量在**主检出**上自己跑了一遍
+（`tools\build.bat` → `tools\pack.bat --build-only` → `tools\test.bat`，日志 `build/logs/gui05-accept.log`）：
+
+```text
+BUILD_RC=0
+PACK_RC=0
+Ran 1445 tests in 1027.512s
+
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 1445 个用例全部通过
+TEST_RC=0
+```
+
+**计数账**：1416（票 04 收口后的实测）+ 29（本票新模块）= **1445 实测** ⇒ 与票面一致。四个被改的用例文件
+**用例数一条没变**（我逐个数的：`test_59` 31 / `test_60` 27 / `test_61` 35 / `test_62` 24），改的是"票 05 还没做"
+那几格台账与上限。
+
+**我自己把"逐字节相同"这件事重做了一遍**（不听票面）：
+
+```text
+GUI  build\mmdm_gui.exe --window-probe --window-op open-model:…pmx --window-op open-motion:…vmd \
+                        --window-op export-baked-vmd:build/logs/accept05-gui.vmd          rc=0
+CLI  build\mmdm.exe bake --model …pmx --motion …vmd --output-dir build/logs/accept05-cli \
+                        --start 0 --end 40 --physics off                                   rc=0
+GUI 产物 9398 字节  sha256=26bce40f68bee1bb…
+CLI 产物 9398 字节  sha256=26bce40f68bee1bb…   ⇒ **BYTE IDENTICAL: True**
+源 PMX / 源 VMD 导出前后**逐位不变**：True
+产物目录里 GUI 只多那一个 `.vmd`（`.part` 改名之后没留下半点）；CLI 那份按它自己的形状另有一个 manifest.json
+```
+
+**我读实现看到的**（与本票的纪律对齐）：导出走的是 `run_operator("bake", …)` —— 与 CLI **同一个入口**（ADR-0007），
+参数语义同源；落盘是写 `<path>.part` 再改名（中途失败就删 `.part` ⇒ 不留半个产物），算子自己的 `manifest.json`
+落在**临时目录**里、随临时目录一起删（ADR-0010 的交付面就是"未修改的 PMX + 一份烘焙 VMD"）。
+
+**我接受的披露**（§11）：真窗口里没有人手点过文件对话框（那要等票 06 的包交到人手里点）；
+GUI **有意**不落地 manifest.json（判据只在 GUI 侧判，与 CLI 的形状差异是设计而非疏漏）；进程被杀时可能留一层临时目录；
+非 `none` profile 那一支没有用例（窗口会话今天只有 `profile=none`）；"盘满"没模拟（写盘失败用只读目标造）。
