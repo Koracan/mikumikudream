@@ -32,6 +32,8 @@
   * **显式指定**了 $MMDM_GUI_EXE / $MMDM_QT_ROOT 却指空 ⇒ **红**；
   * 需要完整人物模型的用例走 require_miku() / require_lamb()：**缺了 ⇒ 红**（不 skip）。
 """
+import json
+import math
 import os
 import re
 import subprocess
@@ -54,15 +56,84 @@ BONE_PIVOT = 1               # 支点 —— 动作只有它有两把键（帧 0
 BONE_TIP = 3                 # 先端 —— 一把键都没有（打关键帧的正控在它上面做）
 FIXTURE_END = 40
 
-# ★ 视口那几个像素从哪来（**输入**，不是期望值；期望值是"拖完之后两边的 digest 逐字相同"）★
-# 拾取像素 = 骨 #1 '支点' 的世界位置 (0, 1, 0) 在这一跑相机下的屏幕投影（--gizmo-dump 的
-# handle_hit 候选里 translate_x 的 screen_a = (640, 804.591736)；它落在视口下沿之外一点，
-# 沿 translate_y 手柄往上 24 像素就是视口内、且仍在骨胶囊上的一点）。实测：
-#   pick:640,780   -> 命中骨 #1 '支点'（判据 bone、t=26.5543613，候选 4 根 / 命中 1 根）
-#   hit:translate:640,400 的候选里 translate_y 的屏幕线段 = (640,804.59) -> (640,716.95)
-PICK_PIXEL = (640, 780)
-DRAG_TO = (640, 700)
-DRAG_OP = "grab:translate:world:axis:0:%d,%d:%d,%d" % (PICK_PIXEL + DRAG_TO)
+# ★★ 票 07：视口那几个像素**由算法在运行时算出来**（不再是手抄的常数）★★
+#
+# 为什么它必须跟着走：票 07 起**拾取与装配用的是同一对像素** = 视口控件自己的 width()/height()
+#（票 01 那个 1280x800 常数两条路上都撤掉了）。于是"点在骨上的那一下"也随控件几何走 ——
+# 旧口径下量出来的 (640, 780) 在新口径下不再落在同一根骨上（差值的原因只有一个：aspect 从 1.6
+# 变成控件自己的那个数 ⇒ 同一根骨投影到不同的像素）。
+#
+# 算法（与票 03 那段注释**同一套**，只是改成运行时算；**输入**，不是期望值 ——
+# 期望值是"拖完之后两边的 digest 逐字相同"）：
+#   ① --smoke-test 里读 mmdm_viewport 的 size=WxH（唯一来源：视口控件自己的几何）；
+#   ② --gizmo-dump 在**同一个** --viewport-size 下报出骨 #1 '支点' 的枢轴屏幕位置 pivot_screen
+#      与 translate_y 手柄的屏幕线段 [screen_a, screen_b]（唯一的投影实现 gui/gizmo.h）；
+#   ③ 沿那根手柄的屏幕方向走 **24 像素** = press 那一下（落在骨 #1 的胶囊上、也在手柄线段的
+#      容差 8 像素内 ⇒ press_grab 抓得到它）；再走 **104 像素** = 拖到哪（与票 03 的
+#      640,780 -> 640,700 是同一段位移长度）。
+# 本机实测：WxH=718x665、pivot=(359, 668.816895)、translate_y 线段=(359,668.82)->(359,581.07)
+#   ⇒ PICK_PIXEL=(359, 645)、DRAG_TO=(359, 565)（旧口径是 (640, 780) / (640, 700)）。
+# 为什么不做成常数：控件几何随字体 / DPI 变，写死就是跨机假红；而"另一个常数"正是本票要消灭的
+# 第二份像素来源（票面的反证 A/B 打的就是它）。
+TMP = os.path.join(ROOT, "build", "test-tmp", "t61-outliner-and-properties")
+VIEWPORT_SIZE = re.compile(r"mmdm_viewport \[[^\]]*\]: visible=1 size=(?P<width>\d+)x(?P<height>\d+)$")
+_PIXEL_CACHE = {}
+
+
+def derived_viewport_pixels():
+    """(pick, drag_to)：由算法算出来的两个像素（见上面那段注释；结果缓存一次）。"""
+    if "value" in _PIXEL_CACHE:
+        return _PIXEL_CACHE["value"]
+    smoke = run_raw("--smoke-test")
+    size = None
+    for line in smoke.stdout.splitlines():
+        match = VIEWPORT_SIZE.search(line.strip())
+        if match:
+            size = (int(match.group("width")), int(match.group("height")))
+            break
+    if size is None:
+        raise AssertionError("--smoke-test 里没有 mmdm_viewport 的尺寸行：\n%s" % text_of(smoke))
+    width, height = size
+    if not os.path.isdir(TMP):
+        os.makedirs(TMP)
+    dump = os.path.join(TMP, "pick-pixels-%dx%d.json" % (width, height))
+    proc = run_raw("--gizmo-dump", dump, "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
+                   "--viewport-size", "%dx%d" % (width, height),
+                   "--gizmo-op", "select:%d" % BONE_PIVOT, "--gizmo-op", "hit:translate:0,0")
+    if proc.returncode != 0:
+        raise AssertionError("--gizmo-dump 红了（拿不到那根骨的手柄几何）：\n%s" % text_of(proc))
+    with open(dump, encoding="utf-8") as handle:
+        data = json.load(handle)
+    hit = data["results"][1]["handle_hit"]
+    handle_y = None
+    for candidate in hit["candidates"]:
+        if candidate["name"] == "translate_y":
+            handle_y = candidate
+    if handle_y is None:
+        raise AssertionError("handle_hit 里没有 translate_y：%r" % hit["candidates"])
+    ax, ay = handle_y["screen_a"]
+    bx, by = handle_y["screen_b"]
+    length = math.hypot(bx - ax, by - ay)
+    if length <= 0.0:
+        raise AssertionError("translate_y 手柄的屏幕线段退化：%r" % handle_y)
+    ux, uy = (bx - ax) / length, (by - ay) / length
+    value = ((int(round(ax + ux * 24.0)), int(round(ay + uy * 24.0))),
+             (int(round(ax + ux * 104.0)), int(round(ay + uy * 104.0))))
+    _PIXEL_CACHE["value"] = value
+    return value
+
+
+def pick_pixel():
+    return derived_viewport_pixels()[0]
+
+
+def pick_op():
+    return "pick:%d,%d" % pick_pixel()
+
+
+def drag_op():
+    pick, drag = derived_viewport_pixels()
+    return "grab:translate:world:axis:0:%d,%d:%d,%d" % (pick + drag)
 
 INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
@@ -299,7 +370,8 @@ class OneSceneTest(ProbeCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.ops = FIXTURE + ["frame:0", "select:%d" % BONE_PIVOT, DRAG_OP]
+        # ★ 票 07：像素由算法算出来（见文件头那段注释）—— 不是常数 ★
+        cls.ops = FIXTURE + ["frame:0", "select:%d" % BONE_PIVOT, drag_op()]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
@@ -348,7 +420,8 @@ class OneSceneTest(ProbeCase):
 class OutlinerTest(ProbeCase):
     @classmethod
     def setUpClass(cls):
-        cls.ops = FIXTURE + ["outline:3", "outline:1", "outline:0", "pick:%d,%d" % PICK_PIXEL]
+        cls.pixel = pick_pixel()
+        cls.ops = FIXTURE + ["outline:3", "outline:1", "outline:0", pick_op()]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
 
@@ -386,7 +459,7 @@ class OutlinerTest(ProbeCase):
         self.assertEqual(step["command"], "pick", step["raw"])
         self.assertEqual(outline["row_bone"], str(BONE_PIVOT), outline["raw"])
         self.assertEqual(outline["selected_row"], str(BONE_PIVOT + 1), outline["raw"])
-        self.assertIn("像素 (%d, %d)" % PICK_PIXEL, step["message"], step["raw"])
+        self.assertIn("像素 (%d, %d)" % self.pixel, step["message"], step["raw"])
         self.assertIn("命中", step["message"], step["raw"])
 
     def test_a_row_that_does_not_exist_is_refused_by_name(self):

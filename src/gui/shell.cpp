@@ -23,6 +23,7 @@
 #include <QtWidgets/QWidget>
 
 #include <cstdio>
+#include <cstdlib>   // ★ 票 07：getenv（$MMDM_WINDOW_ZERO_VIEWPORT 的唯一读点在 sync_viewport_size 里）★
 #include <string>
 #include <utility>
 
@@ -53,6 +54,14 @@ bool layout_tree_contains(QLayout* layout, const QWidget* widget) {
         if (item->layout() != nullptr && layout_tree_contains(item->layout(), widget)) return true;
     }
     return false;
+}
+
+// ★ 票 07：$MMDM_WINDOW_ZERO_VIEWPORT=1 —— **测试注入**（唯一读点就在 sync_viewport_size 里）。
+// 它只做一件事：把"视口控件的真几何"换成 0x0，好让"尺寸为零 ⇒ 点名拒绝"这条失败路径有判据。
+// 默认关（不设 / 设成 "0" / 空串都算关）。
+bool window_zero_viewport() {
+    const char* text = std::getenv("MMDM_WINDOW_ZERO_VIEWPORT");
+    return text != nullptr && *text != '\0' && std::string(text) != "0";
 }
 
 bool managed_by_parent_layout(const QWidget* widget) {
@@ -390,13 +399,30 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
     return last_outcome_;
 }
 
-// ★★ 票 04：视口与时间轴真的绑在会话上（三条线）★★
+// ★★ 票 04 + 票 07：视口与时间轴真的绑在会话上（三条线）★★
 //
-// ① 真控件像素 -> 会话。装配（相机矩阵的 aspect）用的就是这一对读数；票 01 的 1280x800 常数撤掉了。
-//    为什么由**窗口**交：会话不认识 Qt 控件；而「画多大」是装配的**输入**。
+// ① 真控件像素 -> 会话。**装配**（相机矩阵的 aspect）与**拾取**（像素 -> 射线的相机）用的就是这一对
+//    读数 —— 一处读、两处用（AppSession::set_viewport_size 把它同时交给两边）。票 01 的 1280x800
+//    常数两条路上都撤掉了（票 04 撤装配、票 07 撤拾取）。
+//    为什么由**窗口**交：会话不认识 Qt 控件；而「画多大」是装配与射线的**共同输入**。
 //    调用点：每条命令之前（run_named_action / run_window_op / 两块面板的回调）+ 窗口缩放时。
 void MainWindow::sync_viewport_size() {
     if (viewport_ == nullptr) return;
+    // ★ 票 07：$MMDM_WINDOW_ZERO_VIEWPORT=1（**测试注入**，默认关）：故意交一对 0x0 —— 让"尺寸为零"
+    //   这条失败路径变成有判据的（装配 / 拾取 / --window-shot 都要**点名拒绝**，绝不拿常数顶上）。
+    if (window_zero_viewport()) {
+        static bool warned = false;
+        if (!warned) {
+            warned = true;
+            std::fprintf(stderr,
+                         "[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 已注入：sync_viewport_size() 交出去的是 "
+                         "0x0（视口控件的真几何被故意丢掉）—— 这是**测试注入**，不是正常路径；"
+                         "装配 / 拾取 / --window-shot 都该**点名拒绝**。\n");
+            std::fflush(stderr);
+        }
+        session_.set_viewport_size(0, 0);
+        return;
+    }
     session_.set_viewport_size(viewport_->width(), viewport_->height());
 }
 

@@ -72,7 +72,7 @@ int count_size_checked()
 void printUsage()
 {
     std::printf("用法：mmdm_gui [--version|-v] [--self-test] [--smoke-test] "
-                "[--window-probe [--window-op <op>]...] "
+                "[--window-probe [--window-op <op>]... [--window-shot <png>]] "
                 "[--screenshot <path.png> [--screenshot-size WxH]] "
                 "[--timeline-dump <file.json>] [--timeline-scrub <帧[,帧...]>] [--timeline-play <首>-<末>] "
                 "[--timeline-window] [--timeline-probe] [--no-frame-cache] "
@@ -100,6 +100,9 @@ void printUsage()
                 "               尺寸没交进来 ⇒ 点名拒绝）/ ledger（读 Viewport::uploads() 的**真**上传账本；\n"
                 "               无头 ⇒ 点名说清\"要真窗口\"，绝不把空账本当绿）/ play:<滴答数>（**真的**驱动\n"
                 "               时间轴控件：play -> tick × n -> pause，每一滴答走会话的 advance()）\n"
+                "  --window-shot <png>  ★ 票 07：**给眼睛看**的真窗口图（装好模型、擦到某一帧）★ ——\n"
+                "               只在 --window-probe 下有意义；**不是判据**（不比对像素、不存基线、不进\n"
+                "               tools\\test.bat 的判定）。要真窗口 + 有会话 + 视口像素非零，缺一条**点名拒绝**\n"
                 "  --screenshot 建起**与 --smoke-test 同一棵**控件树，grab() 主窗口存成 PNG（★给眼睛用的）\n"
                 "               **这不是验收**（验收 = --smoke-test）：不做金值比对、不存基线 PNG\n"
                 "               不做像素 / 金值比对；报告里给绝对路径 / 宽高 / 字节数 / sha256 / 颜色数\n"
@@ -447,6 +450,9 @@ struct WindowArgs {
     int exit_code = 2;
     std::string message;
     std::vector<mmdm::gui::WindowOp> ops;
+    // ★ 票 07：--window-shot <png>（**给眼睛看**的真窗口图；不是判据）★
+    bool shot_requested = false;
+    std::string shot_path;
 };
 
 // 三条纪律与票 14/15/16/28 的解析**同一条**：
@@ -459,7 +465,8 @@ WindowArgs parse_window_args(int argc, char** argv)
     bool started = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg(argv[i]);
-        if (arg == "--window-probe" || arg == "--window-op") {
+        // ★ 票 07：--window-shot 也属于本模式（它只在 --window-probe 下有意义）★
+        if (arg == "--window-probe" || arg == "--window-op" || arg == "--window-shot") {
             started = true;
             break;
         }
@@ -468,6 +475,7 @@ WindowArgs parse_window_args(int argc, char** argv)
     args.requested = true;
 
     bool has_probe = false;
+    bool has_shot = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg(argv[i]);
         const auto value = [&](const char* what, std::string* out) -> bool {
@@ -504,6 +512,27 @@ WindowArgs parse_window_args(int argc, char** argv)
             args.ops.push_back(op);
             continue;
         }
+        // ★ 票 07：--window-shot <png> —— 一张"给眼睛看"的真窗口图（装好模型、擦到某一帧）★
+        //   它不是判据（不比对像素、不存基线、不进 tools\test.bat 的判定）；重复给 / 不给值都点名。
+        if (arg == "--window-shot") {
+            if (has_shot) {
+                args.error = true;
+                args.exit_code = 1;
+                args.message = "[FAIL] --window-shot 给了两次（只认一个输出路径）";
+                return args;
+            }
+            if (!value("--window-shot", &text)) return args;
+            if (text.empty()) {
+                args.error = true;
+                args.exit_code = 1;
+                args.message = "[FAIL] --window-shot 需要一个 PNG 路径（--window-shot <path.png>）";
+                return args;
+            }
+            has_shot = true;
+            args.shot_requested = true;
+            args.shot_path = text;
+            continue;
+        }
         if (arg == "--help" || arg == "-h") {
             args.help = true;
             continue;
@@ -531,7 +560,8 @@ WindowArgs parse_window_args(int argc, char** argv)
     if (!has_probe) {
         args.error = true;
         args.exit_code = 1;
-        args.message = "[FAIL] --window-op 只在 --window-probe 下有意义：一次运行要跑哪一串 op，得说清楚";
+        args.message = "[FAIL] --window-op / --window-shot 只在 --window-probe 下有意义："
+                       "一次运行要跑哪一串 op、要不要一张给眼睛看的图，得说清楚";
         return args;
     }
     if (args.ops.empty()) {
@@ -658,24 +688,102 @@ void print_viewport_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                 headless ? "unavailable(offscreen)" : "real", flushed ? 1 : 0);
 }
 
+// 一个关键子控件的**活文本**（按 objectName 找；找不到就是空串）—— [PANEL] / [TIMELINE-LIVE] 都用它。
+QString live_label_text(const mmdm::gui::MainWindow& window, const char* object_name)
+{
+    QLabel* label = window.findChild<QLabel*>(QString::fromUtf8(object_name));
+    if (label == nullptr) return QString();
+    QString text = label->text();
+    text.replace(QString::fromUtf8("\n"), QString::fromUtf8(" / "));
+    return text;
+}
+
 // ★ 票 04：[TIMELINE] 那一行 —— 时间轴控件挂的是不是**同一份会话** ★
 //
-// matched=1 是两件事同时成立：① 控件那一份游标 == 会话此刻那一帧；② 控件**真的**挂着会话
-//（has_session=1）。滑块的 value 也印出来（它是"控件帧"的另一半）。
+// matched=1 是"控件与结论是**同一份状态**"：
+//   * 有会话：① 控件那一份游标 == 会话此刻那一帧；② 控件**真的**挂着会话（has_session=1）；
+//   * ★ 票 07 ★ 没有会话（`新建工程` 之后）：控件也必须是"没有会话"的样子 —— 游标 / 滑块 / 范围
+//     回到 0，而且**活标签**直说"没有会话"（不再复述上一次的帧号与滑块位置：那是票 04 §7 登记的缺口，
+//     屏幕上那个数当时不再有任何生产者）。这一格的原文与判据见 [TIMELINE-LIVE] 行。
 void print_timeline_evidence(mmdm::gui::MainWindow& window, std::size_t index)
 {
     const mmdm::gui::TimelinePanel* panel = window.timeline();
-    const int session_frame = window.session().state().frame;
+    const mmdm::gui::AppState state = window.session().state();
+    const int session_frame = state.frame;
     const mmdm::gui::TimelinePanel::Report report = panel != nullptr ? panel->report()
                                                                      : mmdm::gui::TimelinePanel::Report{};
     const int panel_frame = panel != nullptr ? panel->frame() : -1;
-    const bool matched = panel != nullptr && report.has_session && panel_frame == session_frame;
+    const bool live_says_no_session =
+        live_label_text(window, mmdm::gui::TimelinePanel::kFrameName).contains(QString::fromUtf8("没有会话"));
+    const bool matched = panel != nullptr &&
+                         (report.has_session
+                              ? (panel_frame == session_frame)
+                              : (!state.has_session && !report.has_session && panel_frame == 0 &&
+                                 report.slider_value == 0 && report.start_frame == 0 && report.end_frame == 0 &&
+                                 live_says_no_session));
     std::printf("[TIMELINE] window op %d slider=%d frame=%d session_frame=%d matched=%d start=%d end=%d "
                 "load_end=%d playing=%d has_session=%d cache=%s error=%s\n",
                 static_cast<int>(index), report.slider_value, panel_frame, session_frame, matched ? 1 : 0,
                 report.start_frame, report.end_frame, report.load_end_frame, report.playing ? 1 : 0,
                 report.has_session ? 1 : 0, report.cache.c_str(),
                 report.error.empty() ? "-" : report.error.c_str());
+}
+
+// ★★ 票 07：[TIMELINE-LIVE] 那一行 —— 时间轴控件**活标签**的原文 ★★
+//
+// 为什么要有它：[TIMELINE] 的 matched 是一个**结论**（0/1），而本票的判据是"控件显示'没有会话'，
+// 不再复述旧帧/旧滑块" —— 那就得把**屏幕上真的写着什么**印出来（不拿自己算出来的 0/1 当唯一字据）。
+// 读的是活控件的 text()（按 objectName 找），不是源码里的一句话。
+void print_timeline_live_evidence(mmdm::gui::MainWindow& window, std::size_t index)
+{
+    const mmdm::gui::TimelinePanel* panel = window.timeline();
+    const mmdm::gui::TimelinePanel::Report report = panel != nullptr ? panel->report()
+                                                                     : mmdm::gui::TimelinePanel::Report{};
+    const QString frame_label = live_label_text(window, mmdm::gui::TimelinePanel::kFrameName);
+    const QString time_label = live_label_text(window, mmdm::gui::TimelinePanel::kTimeName);
+    const QString data_label = live_label_text(window, mmdm::gui::TimelinePanel::kDataName);
+    const bool says_no_session = frame_label.contains(QString::fromUtf8("没有会话"));
+    const bool no_session = says_no_session && !report.has_session;
+    std::printf("[TIMELINE-LIVE] window op %d no_session=%d frame_label=%s time_label=%s data_label=%s "
+                "slider=%d range=%d..%d\n",
+                static_cast<int>(index), no_session ? 1 : 0, qPrintable(frame_label),
+                qPrintable(time_label), qPrintable(data_label), report.slider_value, report.start_frame,
+                report.end_frame);
+}
+
+// ★★ 票 07：[PIXELS] 那一行 —— "装配用的像素"与"拾取用的像素"**并排** ★★
+//
+// 判据只有一条：三个数**逐字相同**（widget == assembly == picking，而且都不是 0x0）。
+//   * widget   = 视口控件自己的 width()/height()（**唯一的**来源）；
+//   * assembly = 结论里那一对（装配真的用了它：相机矩阵的 aspect）；
+//   * picking  = 操作器会话（GizmoSession）里那一对（像素 -> 射线真的用了它）。
+// 任何一处回落到常数（票 01 的 1280x800）都会让这三个数分开 —— 那正是"你点在手上、选中的是别处"
+// 的病根：画出来的画面与点下去的射线不是同一台相机。aspect 两格是"另一台相机"那句话的可核对的形态。
+void print_pixels_evidence(mmdm::gui::MainWindow& window, std::size_t index,
+                           const mmdm::gui::AppOutcome& outcome)
+{
+    const mmdm::gui::Viewport* viewport = window.viewport();
+    const int widget_width = viewport != nullptr ? viewport->width() : 0;
+    const int widget_height = viewport != nullptr ? viewport->height() : 0;
+    const mmdm::gui::AppSession& session = window.session();
+    const int assembly_width = outcome.viewport_width;
+    const int assembly_height = outcome.viewport_height;
+    const int picking_width = session.gizmo().viewport_width();
+    const int picking_height = session.gizmo().viewport_height();
+    const bool matched = widget_width > 0 && widget_height > 0 && assembly_width == widget_width &&
+                         assembly_height == widget_height && picking_width == widget_width &&
+                         picking_height == widget_height;
+    const std::string assembly_aspect =
+        outcome.upload_scene.aspect > 0.0f ? number_text(outcome.upload_scene.aspect) : std::string("-");
+    const std::string picking_aspect =
+        picking_width > 0 && picking_height > 0
+            ? number_text(static_cast<double>(picking_width) / static_cast<double>(picking_height))
+            : std::string("-");
+    std::printf("[PIXELS] window op %d widget=%dx%d assembly=%dx%d picking=%dx%d matched=%d "
+                "assembly_aspect=%s picking_aspect=%s\n",
+                static_cast<int>(index), widget_width, widget_height, assembly_width, assembly_height,
+                picking_width, picking_height, matched ? 1 : 0, assembly_aspect.c_str(),
+                picking_aspect.c_str());
 }
 
 // 数值 -> 文本（**唯一**一份格式：与 app_session.cpp / properties_panel.cpp 的 %.9g 同一个）——
@@ -782,7 +890,11 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
     const int frame = session.state().frame >= 0 ? session.state().frame : 0;
     std::string gizmo_upload;
     if (gizmo.has_session() && session.state().has_model) {
-        const mmdm::gui::GizmoUploadEvidence evidence = gizmo.upload_evidence(frame, 1280, 800);
+        // ★ 票 07：这一格也**不留常数** —— 用操作器会话此刻那一对像素（= 视口控件的真几何；
+        //   票 01 的 1280x800 在窗口这条路上一个读点都没有了）。指纹只覆盖顶点/索引字节（不含相机），
+        //   所以它与结论里那一份仍然逐字相同 —— 而"相机是不是同一台"由 [PIXELS] 行判。★
+        const mmdm::gui::GizmoUploadEvidence evidence =
+            gizmo.upload_evidence(frame, gizmo.viewport_width(), gizmo.viewport_height());
         if (evidence.ok) gizmo_upload = evidence.fingerprint;
     }
     const bool digest_same = !gizmo_digest.empty() && gizmo_digest == outcome.edit_digest;
@@ -948,6 +1060,10 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
         }
         print_viewport_evidence(window, i, outcome, headless, flushed);
         print_timeline_evidence(window, i);
+        // ★ 票 07：两行新的字据 —— ①“控件显示什么”（活标签原文，不拿结论当唯一字据）；
+        //   ②“装配用的像素 vs 拾取用的像素”（并排；判据是逐字相同）。★
+        print_timeline_live_evidence(window, i);
+        print_pixels_evidence(window, i, outcome);
         if (!headless && !flushed && window.viewport() != nullptr &&
             window.viewport()->scene_dirty()) {
             std::fprintf(stderr,
@@ -985,6 +1101,62 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
     std::printf("[STATE] window app-session %s upload=%s\n", window.session().state_text().c_str(),
                 final_upload.empty() ? "-" : final_upload.c_str());
     std::fflush(stdout);
+
+    // ★★ 票 07：--window-shot <png> —— “给眼睛看”的真窗口图（**不是判据**）★★
+    //
+    // 三条前置（缺一条就**点名拒绝**，rc=1，绝不写一张空图 / 假图）：
+    //   ① 真窗口（offscreen 拿不到 RHI ⇒ 视口一个像素都没画）；
+    //   ② 视口像素非零（0x0 = 控件还没布局出来 ⇒ 这张图没有意义）；
+    //   ③ 有会话（没有会话的窗口就是一张空壳，票 04 §7 说的正是“没有一张图是装着模型的”）。
+    // 产物那一行复用票 28 的 schema（`[OK] gui screenshot: path=… size=… bytes=… sha256=… colors=…`）——
+    // 一张 PNG 的账只有一份拼写。**它不是判据**：不比对像素、不存基线、不进 tools\\test.bat 的判定。
+    if (args.shot_requested) {
+        // ★ 票 07：这一对读的是**会话手里那一对**（= 装配与拾取用的同一对像素；唯一的来源是
+        //   视口控件的真几何）—— 不是"窗口多大"，而是"要画的那套相机有没有像素"。★
+        const int shot_vw = window.session().viewport_width();
+        const int shot_vh = window.session().viewport_height();
+        std::string refusal;
+        if (headless) {
+            refusal = "--window-shot 要**真窗口**：现在是**无头**（platform=" +
+                      QGuiApplication::platformName().toStdString() +
+                      "）—— offscreen 平台插件没有 RhiBasedRendering 能力 ⇒ 视口一个像素都没画，"
+                      "截出来的是一张空壳。要图：set QT_QPA_PLATFORM=windows 再跑同一条 --window-probe。";
+        } else if (shot_vw <= 0 || shot_vh <= 0) {
+            refusal = "--window-shot：视口的**真控件像素**是 " + std::to_string(shot_vw) + "x" +
+                      std::to_string(shot_vh) + "（尺寸为零）—— 控件还没布局出来 ⇒ 这张图没有意义。"
+                      "（票 07：装配与拾取用的是同一对；0x0 一律点名拒绝，不拿常数顶上。）";
+        } else if (!window.session().has_session()) {
+            refusal = "--window-shot：**还没有会话**（先 File → 新建工程 / 导入 PMX · VMD，"
+                      "或者 --window-op open-model:<pmx> --window-op open-motion:<vmd>）—— "
+                      "票 04 §7 登记的缺口正是“没有一张图是**装着模型**的真窗口”。";
+        }
+        if (!refusal.empty()) {
+            std::fprintf(stderr, "[FAIL] %s\n", refusal.c_str());
+            std::fflush(stderr);
+            failed = true;
+        } else {
+            mmdm::gui::ScreenshotRequest request;
+            request.path = QString::fromUtf8(args.shot_path.c_str());
+            request.width = window.width();
+            request.height = window.height();
+            std::printf("[SHOT] --window-shot %s：下面那一行是**产物本身**（★不是判据★：不比对像素、"
+                        "不存基线、不进 tools\\\\test.bat 的判定 —— 它只用来“看起来对”地核对）\n",
+                        args.shot_path.c_str());
+            const mmdm::gui::ScreenshotOutcome shot = mmdm::gui::capture_screenshot(window, request);
+            if (!shot.ok) {
+                std::fprintf(stderr, "%s\n", qPrintable(shot.failure));
+                std::fprintf(stderr, "[FAIL] --window-shot：没有产物落下（rc=1；失败种类见上一行）\n");
+                std::fflush(stderr);
+                failed = true;
+            } else {
+                std::printf("%s\n", qPrintable(shot.line));
+                std::printf("[INFO] --window-shot 不是判据（验收 = --smoke-test + --window-probe）："
+                            "这张 PNG 只用来“看起来对”地核对；换机器时像素本来就不一样 —— "
+                            "不比对、也没有基线。\n");
+            }
+            std::fflush(stdout);
+        }
+    }
     if (failed) {
         std::fprintf(stderr, "[FAIL] gui window probe: 上面逐条点名的那一条没过（rc=1）\n");
         std::fflush(stderr);
