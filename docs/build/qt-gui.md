@@ -49,6 +49,56 @@ build\mmdm_gui.exe --python script.py -- a b  rem 无头建起外壳后跑嵌入
 * 找不到 exe 时 **skip**，理由里列出：缺哪个文件、按顺序的全部候选路径（`$MMDM_GUI_EXE` → `<树根>\build\mmdm_gui.exe`；`$MMDM_QT_ROOT` → `<主检出>\.dsh\qt\6.11.2\msvc2022_64` → `<树根>\.dsh\qt\6.11.2\msvc2022_64` → 祖先链上的 `.dsh\qt\...`）、以及取回命令 `cmd //c "tools\fetch_qt.bat"` + 带 `MMDM_QT_ROOT` 重建；显式给了 `$MMDM_GUI_EXE` / `$MMDM_QT_ROOT` 却指空 ⇒ **红**。
 * 本机跑法：`set MMDM_QT_ROOT=D:\Koracan\source\cpp\mikumikudream\.dsh\qt\6.11.2\msvc2022_64` ＋ `cmd //c "tools\test.bat"`。失败路径（源码级，改完必须重建）：注掉 `src/gui/shell.cpp` 里 `new TimelinePlaceholder` / `setObjectName` / `addWidget` ⇒ rc=1 且点名 `mmdm_timeline`；注掉 `central_layout->addWidget(viewport, 1);` ⇒ rc=1 且点名 `mmdm_viewport`（「不在父控件的布局里」）。
 
+## 窗口接线（票 01：会话搬进窗口）
+```bat
+set PATH=<repo>\.dsh\qt\6.11.2\msvc2022_64\bin;%PATH%
+build\mmdm_gui.exe                            rem 不带参数 = **产品窗口**（真窗口；菜单就是真的）
+build\mmdm_gui.exe --window-probe --window-op trigger:mmdm_action_new_project
+build\mmdm_gui.exe --window-probe ^
+    --window-op open-model:assets\fixtures\single-joint-pendulum.pmx ^
+    --window-op open-motion:assets\fixtures\single-joint-pendulum.vmd ^
+    --window-op frame:0 --window-op frame:5 --window-op select:3 --window-op undo --window-op redo
+set MMDM_FILE_DIALOG_ANSWERS=assets\fixtures\single-joint-pendulum.pmx;assets\fixtures\single-joint-pendulum.vmd
+build\mmdm_gui.exe --window-probe --window-op open-model: --window-op open-motion:
+build\mmdm_gui.exe --window-probe --window-op trigger:mmdm_action_export_baked_vmd
+```
+
+* **默认窗口（不带参数）自己持有会话**：`MainWindow` 里是 `AppSession`（`src/gui/app_session.{h,cpp}`）——
+  它持有 `TimelineSession`（装载 / 逐帧求值 / 撤销栈）+ 选择状态，对外是一组**命令**，每条命令返回一份
+  **结论**（`AppOutcome`：ok + 点名文本 + 可判据的量 + **恰好一行**命令日志）。状态栏 / 时间轴 / 视口 /
+  属性面板 / 探针读的都是**同一份**结论（控件与探针不会漂）。
+* **动作清单只有一份**：`src/gui/app_session.h` 的 `app_actions()`（14 项）。中文只是显示文本，
+  **稳定名**（`mmdm_action_*`，= `QAction::objectName`）才是键；探针按它 `QAction::trigger()`。
+  它与 `key_widgets()`（票 13 的 13 条）是**两张表**：本票**没动** key_widgets（13/13 照旧）。
+  菜单里没有「（票 N）」这种化石后缀；没实现的那几项（导入 / 打开工程 / 保存工程 / 导出烘焙 VMD /
+  打关键帧）**不是死项**：触发时 ok=false + 点名「这一票还没做（票 0X）」。
+* `--window-probe`（无头、offscreen）：按顺序跑 `--window-op` 的脚本。op 语法：
+  `trigger:<动作稳定名>`（**真的** `QAction::trigger()`，不是直接调命令）/ `open-model:<path>` /
+  `open-motion:<path>`（**路径留空 = 走文件对话框**，答案来自下面的注入）/ `frame:<n>` / `undo` /
+  `redo` / `select:<骨下标>`；未知 op 文本 ⇒ rc=2 并点名（不猜）。
+* 判据三样：① 每条 op 让命令日志长**恰好一行**（没接上 ⇒ 0 行 ⇒ **点名**那个动作、rc=1）；
+  ② 会话状态（`has_session / has_model / has_motion / frame / start / end / load_end / undo_depth /
+  undo_cursor / selected_bone / bones`）；③ **要上传的那批字节**的 sha256（`ViewportScene` 指纹）。
+  offscreen 拿不到 RHI ⇒ 上传账本是空的，这里印的是"要上传的那份"——与真窗口 `set_scene()` 交出去的
+  是**同一份装配实现**（`build_viewport_scene_from_session`，与 `--viewport-dump` / `--gizmo-dump`
+  同一条口径）；探针另外要求"控件里那份指纹 == 结论里那份"（逐字相同）。
+  命令自己**点名拒绝**的 op（打不开的文件 / 越界帧 / 空栈撤销 / 对话框答案队列空）⇒ **rc=1**；
+  没实现的菜单项是**这一轮设计好的**拒绝 ⇒ 不算红（判据函数 `check_window_op()` 里那一格）。
+* `$MMDM_FILE_DIALOG_ANSWERS=<path>[;<path>...]`（**测试注入**；唯一实现在 `app_session.cpp` 的
+  `FileDialogAnswers`）：路径留空的文件动作按顺序取下一个答案，并打一行 `[INFO] 文件对话框注入：…`
+  （这一行**不进**命令日志 —— 否则"每条 trigger 恰好一行"会被它污染）；**队列空 ⇒ 点名拒绝**
+  （不许静默当成「用户取消了」）；**没注入 ⇒ 也点名拒绝**（本票不开真对话框：无头下
+  `QFileDialog` 会永远等下去；真对话框是票 02 的菜单那一路）。
+* 反证（改了源码必须重新 build，否则是陈旧二进制；原始输出在票面 Comments）：**A** 注掉
+  `src/gui/shell.cpp` 的 `build_menus()` 里那一行 `QObject::connect(...)`；**B** 把它接到一个
+  **空 lambda** —— 两种都让 `trigger:mmdm_action_new_project` 报 `log_delta=0`、**点名**那个动作、
+  rc=1。A 与 B 共用**同一个**判据函数（`src/gui/main.cpp` 的 `check_window_op()` 的「恰好一行」规则）。
+* 实测（本机，offscreen）：14 个动作全触发一遍 ⇒ `log_lines=16`（每条 op 恰好 +1，rc=0）；
+  `single-joint-pendulum` 第 0 帧 vs 第 5 帧的指纹不同（`459c46be…` vs `1f65c5ff…`，全长见票面）；
+  `.dsh/tda/miku.pmx`（206 根骨 / 25164 顶点）+ `.dsh/lamb/lamb-long.vmd`（0..7191 帧）装载后
+  第 0 帧 vs 第 10 帧的指纹也不同。`tests/test_59_window_wiring.py`（31 条，
+  `Ran 31 tests / OK / 跳过 0 条`）。
+
 ## 嵌入 CPython `--python`
 ```python
 import mmdm
@@ -222,7 +272,7 @@ python tests\run_all.py --pattern "test_20_*.py"
 * `src/gui/CMakeLists.txt` 链了 `Qt6::GuiPrivate`（RHI 头住在 `include/QtGui/6.11.2/QtGui/rhi/qrhi.h`）；删掉这行会让 `src/gui` 编译不过（C1083: rhi/qrhi.h）。运行期仍只有 Qt6Core / Qt6Gui / Qt6Widgets 三个 DLL。
 
 ## 测试文件与用例数
-`tests/test_13_gui_shell.py` 9 · `tests/test_14_viewport.py` 25 · `tests/test_15_timeline.py` 32 · `tests/test_16_selection.py` 23 · `tests/test_17_undo.py` 20 · `tests/test_18_keyframing_loop.py` 22 · `tests/test_19_fold_integration.py` 8 · `tests/test_20_project_file.py` 18 · `tests/test_28_gui_screenshot.py` 18 · `tests/test_33_write_back.py` 22 · `tests/test_34_session_camera.py` 22 · `tests/test_36_session_honesty.py` 8 · `tests/test_40_ik_grab_gui.py` 12 · `tests/test_42_ik_chain_matches_real_mmd.py` 13
+`tests/test_13_gui_shell.py` 9 · `tests/test_14_viewport.py` 25 · `tests/test_15_timeline.py` 32 · `tests/test_16_selection.py` 23 · `tests/test_17_undo.py` 20 · `tests/test_18_keyframing_loop.py` 22 · `tests/test_19_fold_integration.py` 8 · `tests/test_20_project_file.py` 18 · `tests/test_28_gui_screenshot.py` 18 · `tests/test_33_write_back.py` 22 · `tests/test_34_session_camera.py` 22 · `tests/test_36_session_honesty.py` 8 · `tests/test_40_ik_grab_gui.py` 12 · `tests/test_42_ik_chain_matches_real_mmd.py` 13 · `tests/test_59_window_wiring.py` 31（票 01）
 
 全量（带 Qt）：`MMDM_QT_ROOT=<Qt 根> cmd //c "tools\test.bat"` ⇒ `Ran 1018 tests in 380.558s / OK`、`[SKIP-CENSUS] 跳过 0 条`、`[OK] 1018 个用例全部通过`；工程文件那一轮 `Ran 1138 tests in 454.412s / OK`。
 

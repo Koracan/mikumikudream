@@ -49,6 +49,7 @@
 #include "gui/gizmo_cli.h"    // 票 16：--gizmo-dump / --gizmo-probe
 #include "gui/screenshot.h"
 #include "gui/timeline_cli.h"   // 票 15：--timeline-dump / --timeline-scrub / --timeline-play / --timeline-window / --timeline-probe
+#include "gui/viewport.h"       // 票 01：--window-probe 要读控件里那份"要上传的字节"的指纹（完整类型）
 #include "gui/viewport_cli.h"   // 票 14：--viewport-dump / --viewport-render / --rhi-probe
 #include "gui/shell.h"
 
@@ -69,6 +70,7 @@ int count_size_checked()
 void printUsage()
 {
     std::printf("用法：mmdm_gui [--version|-v] [--self-test] [--smoke-test] "
+                "[--window-probe [--window-op <op>]...] "
                 "[--screenshot <path.png> [--screenshot-size WxH]] "
                 "[--timeline-dump <file.json>] [--timeline-scrub <帧[,帧...]>] [--timeline-play <首>-<末>] "
                 "[--timeline-window] [--timeline-probe] [--no-frame-cache] "
@@ -78,6 +80,13 @@ void printUsage()
                 "  --version    打印编译期 / 运行期的 Qt 版本（不建窗口）\n"
                 "  --self-test  票 12 的最小窗口自检（offscreen，320x200）\n"
                 "  --smoke-test 票 13 的无头冒烟：整个控件树 + 按 objectName 的逐条断言（**这才是验收**）\n"
+                "  --window-probe 票 01 的**接线判据**（无头）：把菜单项**真的** QAction::trigger() 一遍，逐条打出\n"
+                "               结论 + 命令日志长了**几行** + 会话状态 + 要上传的那批字节的 sha256。\n"
+                "               每条 trigger **恰好一行**命令日志；摘掉一处 connect ⇒ 当场点名那个动作、rc=1\n"
+                "  --window-op <op>  --window-probe 的脚本（可重复、按顺序）：trigger:<动作稳定名> /\n"
+                "               open-model:<path> / open-motion:<path>（**路径留空 = 走文件对话框**，答案来自\n"
+                "               $MMDM_FILE_DIALOG_ANSWERS，队列空 ⇒ 点名拒绝）/ frame:<n> / undo / redo /\n"
+                "               select:<骨下标>（动作稳定名 = app_actions() 里的那一个；见 docs/build/qt-gui.md）\n"
                 "  --screenshot 建起**与 --smoke-test 同一棵**控件树，grab() 主窗口存成 PNG（★给眼睛用的）\n"
                 "               **这不是验收**（验收 = --smoke-test）：不做金值比对、不存基线 PNG\n"
                 "               不做像素 / 金值比对；报告里给绝对路径 / 宽高 / 字节数 / sha256 / 颜色数\n"
@@ -375,15 +384,324 @@ int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** 
     return 0;
 }
 
+// =====================================================================================
+// 票 01（.scratch/gui-wiring）：--window-probe —— **窗口接线**的判据
+// =====================================================================================
+//
+// 它回答的问题只有一个：**默认窗口里那些菜单项真的接到会话上了吗？**
+// 做法：offscreen 建起与 --smoke-test **同一棵**控件树，然后按 --window-op 的脚本逐条跑；
+// 其中 trigger:<动作稳定名> 会**真的** QAction::trigger() 那一个菜单项（不是直接调命令 ——
+// 直接调命令只能证明"命令能跑"，证明不了"这一项接上了"）。
+//
+// 判据三样（都在下面的报告里）：
+//   ① 每条 trigger **恰好产生一行**命令日志（没接上 ⇒ 0 行 ⇒ 红）——这一条就是本票的头号判据；
+//   ② 会话状态（有没有模型/动作、当前帧、活末帧、装载记录、撤销 depth/cursor、选中骨）；
+//   ③ 要上传的那批字节的 sha256（ViewportScene 指纹 = "画面跟着动"的通货）。
+//
+// ★ 反证 A（注掉「新建工程」那一处 connect）与反证 B（把它接到一个空 lambda）都走下面这**一个**
+//   check_window_op()：两条反证共用同一个判据函数（票面要求）。
+// ★ 为什么是"要上传的那批字节"而不是 viewport->uploads()：offscreen 平台插件拿不到 RHI
+//   （QRhiWidget 需要一个支持 RhiBasedRendering 的平台插件），所以无头下**上传账本是空的**；
+//   而"要上传的那批字节"是**同一条装配实现**（gui/viewport_scene.h 的
+//   build_viewport_scene_from_session）算出来的，与真窗口里 set_scene() 交出去的是同一份 ——
+//   这条口径与 --gizmo-dump / --viewport-dump 一致。
+struct WindowArgs {
+    bool requested = false;      // 命令行里真的有本票的模式开关之一
+    bool help = false;           // --help 优先
+    bool error = false;          // 解析失败（message + exit_code）
+    int exit_code = 2;
+    std::string message;
+    std::vector<mmdm::gui::WindowOp> ops;
+};
+
+// 三条纪律与票 14/15/16/28 的解析**同一条**：
+//   * --window-probe / --window-op **一个都不在**命令行里时，它完全不管命令行（既有形状一个字都没变）；
+//   * 接管之后与别的模式互斥 ⇒ rc=1 并点名；
+//   * 未知参数 ⇒ rc=2（与主循环同码）。
+WindowArgs parse_window_args(int argc, char** argv)
+{
+    WindowArgs args;
+    bool started = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg(argv[i]);
+        if (arg == "--window-probe" || arg == "--window-op") {
+            started = true;
+            break;
+        }
+    }
+    if (!started) return args;
+    args.requested = true;
+
+    bool has_probe = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg(argv[i]);
+        const auto value = [&](const char* what, std::string* out) -> bool {
+            if (i + 1 >= argc) {
+                args.error = true;
+                args.exit_code = 2;
+                args.message = std::string("[FAIL] ") + what + " 需要一个值（" + arg + " 后面什么都没有）";
+                return false;
+            }
+            *out = argv[++i];
+            return true;
+        };
+        std::string text;
+        if (arg == "--window-probe") {
+            if (has_probe) {
+                args.error = true;
+                args.exit_code = 1;
+                args.message = "[FAIL] --window-probe 给了两次（它是一次运行，不是开关）";
+                return args;
+            }
+            has_probe = true;
+            continue;
+        }
+        if (arg == "--window-op") {
+            if (!value("--window-op", &text)) return args;
+            mmdm::gui::WindowOp op;
+            std::string why;
+            if (!mmdm::gui::parse_window_op(text, &op, &why)) {
+                args.error = true;
+                args.exit_code = 2;
+                args.message = "[FAIL] --window-op：" + why;
+                return args;
+            }
+            args.ops.push_back(op);
+            continue;
+        }
+        if (arg == "--help" || arg == "-h") {
+            args.help = true;
+            continue;
+        }
+        if (arg == "--version" || arg == "-v" || arg == "--self-test" || arg == "--smoke-test" ||
+            arg == "--screenshot" || arg == "--screenshot-size" || arg == "--python" ||
+            arg == "--timeline-dump" || arg == "--timeline-scrub" || arg == "--timeline-play" ||
+            arg == "--timeline-window" || arg == "--timeline-probe" || arg == "--no-frame-cache" ||
+            arg == "--gizmo-dump" || arg == "--gizmo-probe" || arg == "--gizmo-window" ||
+            arg == "--viewport-dump" || arg == "--viewport-render" || arg == "--rhi-probe" ||
+            arg == "--rhi") {
+            args.error = true;
+            args.exit_code = 1;
+            args.message = "[FAIL] " + arg +
+                           " 不能与 --window-probe 同时用（本模式只认 --window-probe / --window-op；"
+                           "各模式见 --help）";
+            return args;
+        }
+        args.error = true;
+        args.exit_code = 2;
+        args.message = "[FAIL] 未知参数：" + arg;
+        return args;
+    }
+    if (args.help) return args;
+    if (!has_probe) {
+        args.error = true;
+        args.exit_code = 1;
+        args.message = "[FAIL] --window-op 只在 --window-probe 下有意义：一次运行要跑哪一串 op，得说清楚";
+        return args;
+    }
+    if (args.ops.empty()) {
+        args.error = true;
+        args.exit_code = 2;
+        args.message = "[FAIL] 一个 --window-op 都没给：要说清楚触发哪些菜单项、打开什么文件、"
+                       "擦到哪一帧（语法：" + mmdm::gui::window_op_grammar() + "）";
+        return args;
+    }
+    return args;
+}
+
+namespace {
+
+// ★ 本票**唯一**的 op 判据（反证 A / B 都靠它红）★
+//
+//   ① 每一条 op 都让命令日志长**恰好一行**（trigger 没接上 ⇒ 0 行；命令里忘了记账 ⇒ 0 行）；
+//   ② trigger 的那一条结论必须属于**被触发的那个动作**（没接上时 last_outcome() 还是上一条）；
+//   ③ 动作清单里 ticket != 0 的项必须**恰好**给出"这一票还没做（票 0X）"（不许静默、不许假装完成）；
+//   ④ 有要上传的那批字节时，控件里那一份必须与结论里那一份**逐字相同**（"控件与探针读同一份"）。
+struct OpCheck {
+    bool ok = false;
+    std::string failure;
+};
+
+OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::WindowOp& op,
+                        std::size_t log_before, std::size_t log_after)
+{
+    OpCheck check;
+    const long long delta = static_cast<long long>(log_after) - static_cast<long long>(log_before);
+    const mmdm::gui::AppOutcome& outcome = window.last_outcome();
+    if (delta != 1) {
+        check.failure = "op '" + op.text + "' 让命令日志长了 " + std::to_string(delta) +
+                        " 行（期望**恰好 1 行**）：这一项**没有接到会话上**"
+                        "（connect 被摘掉了？接到一个空 lambda 了？命令里忘了记账？）。"
+                        "这一条就是票 01 的头号判据 —— 反证 A（注掉一处 connect）与反证 B"
+                        "（把它接到空 lambda）都靠它红。";
+        return check;
+    }
+    if (op.kind == mmdm::gui::WindowOpKind::Trigger) {
+        const mmdm::gui::AppAction* spec = mmdm::gui::find_app_action(op.name);
+        if (spec == nullptr) {
+            check.failure = "动作 '" + op.name + "' 不在动作清单（app_actions()）里";
+            return check;
+        }
+        if (outcome.action != op.name) {
+            check.failure = "触发 '" + op.name + "' 之后的结论属于 '" + outcome.action +
+                            "' —— 那个 QAction 没接上（或者 objectName 与动作清单漂了）";
+            return check;
+        }
+        if (spec->ticket != 0) {
+            const std::string expected = mmdm::gui::not_implemented_text(*spec);
+            if (outcome.ok || outcome.message.find(expected) == std::string::npos) {
+                check.failure = "动作 '" + op.name + "' 在清单里是**没实现**的那一类（票 " +
+                                std::to_string(spec->ticket) + "），所以它必须给出 ok=false 且点名「" +
+                                expected + "」；实际 ok=" + (outcome.ok ? "1" : "0") + " message='" +
+                                outcome.message + "'";
+                return check;
+            }
+        }
+    }
+    if (outcome.upload_ok && window.viewport() != nullptr) {
+        const std::string held = window.viewport()->scene().fingerprint;
+        const std::string produced = outcome.upload_scene.fingerprint;
+        if (held != produced) {
+            check.failure = "控件里那份要上传的字节（" + held + "）与结论里那份（" + produced +
+                            "）不是同一批 —— 控件与探针读的必须是**同一份**结论";
+            return check;
+        }
+    }
+    check.ok = true;
+    return check;
+}
+
+std::string viewport_fingerprint(const mmdm::gui::MainWindow& window)
+{
+    if (window.viewport() == nullptr) return std::string();
+    return window.viewport()->scene().fingerprint;
+}
+
+}  // namespace
+
+int runWindowProbe(const WindowArgs& args, int argc, char** argv)
+{
+    use_offscreen_unless_overridden();
+    QApplication app(argc, argv);
+
+    mmdm::gui::MainWindow window;
+    window.show();
+    settle_layout(app, window);
+
+    const QString report = mmdm::gui::smoke_report(window);
+    if (!report.isEmpty()) {
+        std::fprintf(stderr, "%s\n", qPrintable(report));
+        std::fprintf(stderr, "[FAIL] gui window probe: 外壳冒烟先红了，接线探针没有意义（rc=1）\n");
+        std::fflush(stderr);
+        return 1;
+    }
+
+    std::printf("[INFO] gui window probe: platform=%s window=%dx%d key widgets=%d/%d menus=%s\n",
+                qPrintable(QGuiApplication::platformName()), window.width(), window.height(),
+                static_cast<int>(mmdm::gui::key_widgets().size()),
+                static_cast<int>(mmdm::gui::key_widgets().size()),
+                qPrintable(mmdm::gui::menu_titles(window)));
+
+    // ---- 属性面板那一格：它显示的必须是**会话状态**（「属性占位（…）」这类化石文本必须已经没了）----
+    // 判据在测试那一侧（读的是**活控件**的 text()，不是源码里 grep 一句话）：这一行把原文交出去。
+    {
+        QLabel* properties = window.findChild<QLabel*>(QString::fromUtf8("mmdm_properties_state"));
+        QString properties_text;
+        if (properties != nullptr) {
+            properties_text = properties->text();
+            properties_text.replace(QString::fromUtf8("\n"), QString::fromUtf8(" / "));
+        }
+        std::printf("[PANEL] window properties objectName=mmdm_properties_state found=%d text=%s\n",
+                    properties != nullptr ? 1 : 0, qPrintable(properties_text));
+    }
+
+    // ---- 动作清单的契约（每个动作一行；探针与正控读**同一份**报告）----
+    const mmdm::gui::ActionReport actions = mmdm::gui::action_report(window);
+    std::printf("%s\n", actions.lines.c_str());
+    bool failed = false;
+    if (!actions.ok) {
+        std::fprintf(stderr, "[FAIL] gui window probe: %zu 个菜单动作没通过（见上面逐条点名；rc=1）\n",
+                     actions.missing);
+        failed = true;
+    }
+
+    std::printf("[INFO] gui window probe: 下面是每一条 --window-op 的**原始结论**"
+                "（探针只报事实；期望值由外面的测试判 —— 只有「每条 trigger 恰好一行」与"
+                "「没实现的项必须点名列票号」这两条是探针自己的判据）\n");
+    for (std::size_t i = 0; i < args.ops.size(); ++i) {
+        const mmdm::gui::WindowOp& op = args.ops[i];
+        const std::size_t before = window.session().command_log().size();
+        const mmdm::gui::AppOutcome& outcome = window.run_window_op(op);
+        const std::size_t after = window.session().command_log().size();
+        for (const std::string& note : outcome.notes) std::printf("%s\n", note.c_str());
+        std::printf("[STEP] window op %d %s ok=%d status=%s action=%s command=%s log_delta=%lld "
+                    "log_lines=%zu upload=%s viewport=%s upload_vertices=%zu upload_indices=%zu "
+                    "upload_frame=%d state=%s upload_error=%s message=%s\n",
+                    static_cast<int>(i), op.text.c_str(), outcome.ok ? 1 : 0, outcome.status.c_str(),
+                    outcome.action.c_str(), outcome.command.c_str(),
+                    static_cast<long long>(after) - static_cast<long long>(before), after,
+                    outcome.upload_fingerprint.empty() ? "-" : outcome.upload_fingerprint.c_str(),
+                    viewport_fingerprint(window).empty() ? "-" : viewport_fingerprint(window).c_str(),
+                    outcome.upload_vertices, outcome.upload_indices, outcome.upload_frame,
+                    window.session().state_text().c_str(),
+                    outcome.upload_error.empty() ? "-" : outcome.upload_error.c_str(),
+                    outcome.message.c_str());
+        const OpCheck check = check_window_op(window, op, before, after);
+        if (!check.ok) {
+            std::fprintf(stderr, "[FAIL] window op %d %s：%s\n", static_cast<int>(i), op.text.c_str(),
+                         check.failure.c_str());
+            failed = true;
+            continue;   // 这一条已经点名了（同一件事不报两遍）
+        }
+        if (!outcome.ok) {
+            // 命令自己**点名拒绝**了：打不开的文件 / 越界的帧 / 空栈的撤销 / 对话框答案队列空 /
+            // 本票还没实现的菜单项。判据：
+            //   * 「没实现」的那几项是**这一轮设计好的**拒绝（check_window_op ③ 已经要求它"恰好"这么拒绝），
+            //     它们不让探针变红（否则"触发一遍所有菜单项"这个正控自己就红了）；
+            //   * 其余的一律让探针**变红**（票面：这些失败路径要"点名 + rc 非零"）。
+            const mmdm::gui::AppAction* spec = op.kind == mmdm::gui::WindowOpKind::Trigger
+                                                   ? mmdm::gui::find_app_action(op.name)
+                                                   : nullptr;
+            const bool designed_refusal = spec != nullptr && spec->ticket != 0;
+            if (!designed_refusal) {
+                std::fprintf(stderr, "[FAIL] window op %d %s：命令点名拒绝了（rc=1）：%s\n",
+                             static_cast<int>(i), op.text.c_str(), outcome.message.c_str());
+                failed = true;
+            }
+        }
+    }
+
+    const std::string final_upload = viewport_fingerprint(window);
+    std::printf("[STATE] window app-session %s upload=%s\n", window.session().state_text().c_str(),
+                final_upload.empty() ? "-" : final_upload.c_str());
+    std::fflush(stdout);
+    if (failed) {
+        std::fprintf(stderr, "[FAIL] gui window probe: 上面逐条点名的那一条没过（rc=1）\n");
+        std::fflush(stderr);
+        return 1;
+    }
+    std::printf("[OK] gui window probe: actions=%zu ops=%zu log_lines=%zu（每条 trigger 恰好一行；"
+                "会话状态与要上传的那批字节的 sha256 见上）\n",
+                mmdm::gui::app_actions().size(), args.ops.size(), window.session().command_log().size());
+    std::printf("[INFO] gui window probe: 无头（offscreen）拿不到 RHI ⇒ 上传账本是空的；这里的 upload= "
+                "是**要上传的那批字节**的 sha256（与真窗口里 set_scene() 交出去的是同一份装配实现）。\n");
+    std::fflush(stdout);
+    return 0;
+}
+
 int runWindow(int argc, char** argv)
 {
     QApplication app(argc, argv);
-    mmdm::gui::MainWindow window;   // 票 13 的骨架：菜单 / 面板 / 时间轴占位 / 视口占位
+    // ★ 票 01：默认窗口就是编辑器 ★ —— 它持有会话（MainWindow 的 session_），菜单项真的接到会话上：
+    // File 的新建工程 / Edit 的撤销重做 / View 的显隐 / Help 立即可用；导入 / 打开 / 保存 / 导出
+    // 这几项由票 02/05 接真对话框，触发它们**点名**说清"这一票还没做"（不是死项）。
+    mmdm::gui::MainWindow window;
     window.show();
     return app.exec();
 }
 
 } // namespace
+
 
 int main(int argc, char** argv)
 {
@@ -459,6 +777,22 @@ int main(int argc, char** argv)
         // 真窗口要**显式**设 QT_QPA_PLATFORM=windows。
         use_offscreen_unless_overridden();
         return mmdm::gui::run_timeline_mode(timeline, argc, argv);
+    }
+
+    // ★ 票 01：窗口接线模式（--window-probe / --window-op）★ 与前面几个解析**同一条纪律**：
+    // 本票的开关一个都不在命令行里时它完全不管命令行 —— 既有形状的语义一个字都没变。
+    const WindowArgs window_probe = parse_window_args(argc, argv);
+    if (window_probe.requested) {
+        if (window_probe.error) {
+            std::fprintf(stderr, "%s\n", window_probe.message.c_str());
+            printUsage();
+            return window_probe.exit_code;
+        }
+        if (window_probe.help) {
+            printUsage();
+            return 0;
+        }
+        return runWindowProbe(window_probe, argc, argv);
     }
 
     for (int i = 1; i < argc; ++i) {
