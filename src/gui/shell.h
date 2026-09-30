@@ -10,11 +10,34 @@
 // 票 13 刻意**不画 3D**：视口当时是一个占位 widget，票 14 已按计划把它换成 QRhiWidget
 // （默认 D3D11 + 后端断言，见 src/gui/viewport.h）；时间轴仍是占位（票 15 接擦洗与播放）。
 // 这里只要求「骨架真的成树」—— 控件树与 objectName 从票 13 起**一个字都没变**。
+//
+// ★ 票 01（.scratch/gui-wiring）：窗口**持有会话** ★
+//
+// 票 13 交付的是一棵**空壳**树：菜单项是 addAction(文本) 出来的死项，整个 src/gui/** 里只有一处
+// connect()（退出）—— 用户点「新建工程」什么都不发生（spec 的 Problem Statement）。本票做两件事：
+//   * MainWindow 持有 AppSession（gui/app_session.h：会话的所有者 + 命令面 + 一份点名结论）；
+//   * 菜单项来自**动作清单**（app_actions()，唯一一份），每一项都有**稳定 objectName**
+//     （"mmdm_action_*"）并**真的接到**一条命令上；没实现的那几项返回 ok=false + 点名"这一票还没做
+//     （票 0X）"（不是死项、也不假装完成）。
+// 判据是 --window-probe（真的 QAction::trigger() 每一个菜单项，然后数命令日志的行数）：
+// **每条 trigger 恰好产生一行日志**；摘掉一处 connect（或把它接到空 lambda）⇒ 当场点名 rc=1。
+// 控件清单 key_widgets() 的 13 条契约**本票一个字都没动**（动作清单是**另一张**表）。
 #pragma once
+
+#include "gui/app_session.h"   // 票 01：会话（AppSession / AppOutcome / AppAction / WindowOp）
 
 #include <QtCore/QString>
 #include <QtCore/QVector>
 #include <QtWidgets/QMainWindow>
+
+// 前向声明（**全局作用域**：它们是 Qt 的类，不是 mmdm::gui 里的同名类型 ——
+// 写在 namespace 里面会造出一批新类型，编译期会以"T 无法转换为 QAction*"这种形状炸出来）。
+class QAction;
+class QDockWidget;
+class QLabel;
+class QMenu;
+class QStatusBar;
+class QTreeWidget;
 
 namespace mmdm {
 namespace gui {
@@ -41,7 +64,7 @@ class Viewport;
 // objectName 仍然是 mmdm_timeline（冒烟契约一个字都没变）。
 class TimelinePanel;
 
-// 票 13 的主窗口骨架。
+// 票 13 的主窗口骨架 + 票 01 的会话。
 class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(QWidget* parent = nullptr);
@@ -57,9 +80,37 @@ public:
     // 直接给指针比再找一次更诚实；冒烟仍然按 objectName 找（key_widgets() 那份清单）。
     TimelinePanel* timeline() const { return timeline_; }
 
+    // ★ 票 01：窗口持有的那个**会话**（菜单项接的就是它的命令）★
+    AppSession& session() { return session_; }
+    const AppSession& session() const { return session_; }
+
+    // ★ 票 01：最近一次命令的**那一份结论** ★ —— 状态栏 / 面板 / 探针读的都是它（同一个对象，
+    // 不是"控件一套、探针一套"）。没接过命令时是默认值（ok=false、空 action）。
+    const AppOutcome& last_outcome() const { return last_outcome_; }
+
+    // ★ 票 01：跑一条脚本 op（--window-probe 的每一行）★
+    //   * Trigger 那一种**真的** QAction::trigger()（菜单那一条路本身；不许直接调命令）；
+    //   * 其余几种走命令面 + apply_outcome —— 与菜单那一侧**汇在同一条路**上，
+    //     于是探针读到的结论就是控件读到的那一份。
+    // 返回的就是 last_outcome()（引用；调用方要数日志行数就自己前后各读一次 command_log().size()）。
+    const AppOutcome& run_window_op(const WindowOp& op);
+
 private:
+    void build_menus();
+    void run_named_action(const QString& name);
+    void apply_outcome(const AppOutcome& outcome);
+    void apply_view_flags(const AppViewFlags& flags);
+    void refresh_panels();
+
+    AppSession session_;
+    AppOutcome last_outcome_;
     Viewport* viewport_ = nullptr;
     TimelinePanel* timeline_ = nullptr;
+    QDockWidget* dock_outliner_ = nullptr;
+    QDockWidget* dock_properties_ = nullptr;
+    QTreeWidget* outliner_tree_ = nullptr;
+    QLabel* properties_label_ = nullptr;
+    QStatusBar* status_ = nullptr;
 };
 
 // 菜单栏上每个菜单的标题（去掉助记符 &），逗号分隔；没有菜单栏时空串。
@@ -72,6 +123,19 @@ QString smoke_report(const QMainWindow& window);
 // 绿的时候打在日志里的那一行一条：每个关键控件一行（objectName [人话]: visible=1 size=WxH / found=1 actions=N）。
 // 它和 smoke_report() 走同一套查找逻辑 —— 报告里印出来的就是断言时看的那棵树。
 QString widget_dump(const QMainWindow& window);
+
+// ★ 票 01：**形状可判**的那一条报告的生成器（动作清单 vs 真的 QAction）★
+//
+// 探针（--window-probe）与正控都读它：每个动作**一行**，缺谁 / 挂错菜单 / objectName 漂了就**点名**。
+// 形式（schema 固定；tests/test_59_window_wiring.py 独立钉一份名单，双向比）：
+//   [OK]   window action <稳定名> found=1 objectName=<...> menu=<...> command=<...> ticket=<n> label=<显示文本>
+//   [FAIL] window action <稳定名> found=0 ...（点名：按 objectName 找不到 / 不在清单说的那个菜单里）
+struct ActionReport {
+    bool ok = false;                 // 全部动作都通过
+    std::string lines;               // 每个动作一行（[OK] / [FAIL]）
+    std::size_t missing = 0;         // 没通过的动作数
+};
+ActionReport action_report(const QMainWindow& window);
 
 }  // namespace gui
 }  // namespace mmdm
