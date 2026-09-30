@@ -70,12 +70,14 @@ build\mmdm_gui.exe --window-probe --window-op trigger:mmdm_action_export_baked_v
 * **动作清单只有一份**：`src/gui/app_session.h` 的 `app_actions()`（14 项）。中文只是显示文本，
   **稳定名**（`mmdm_action_*`，= `QAction::objectName`）才是键；探针按它 `QAction::trigger()`。
   它与 `key_widgets()`（票 13 的 13 条）是**两张表**：本票**没动** key_widgets（13/13 照旧）。
-  菜单里没有「（票 N）」这种化石后缀；没实现的那几项（导入 / 打开工程 / 保存工程 / 导出烘焙 VMD /
-  打关键帧）**不是死项**：触发时 ok=false + 点名「这一票还没做（票 0X）」。
+  菜单里没有「（票 N）」这种化石后缀；**还没实现**的那两项（导出烘焙 VMD = 票 05 / 打关键帧 = 票 03）
+  **不是死项**：触发时 ok=false + 点名「这一票还没做（票 0X）」。
+  （★ 票 02 ★ 把「导入 PMX · VMD / 打开工程 / 保存工程」变成真的了：ticket 从 2 变成 0，见下面那一节。）
 * `--window-probe`（无头、offscreen）：按顺序跑 `--window-op` 的脚本。op 语法：
   `trigger:<动作稳定名>`（**真的** `QAction::trigger()`，不是直接调命令）/ `open-model:<path>` /
-  `open-motion:<path>`（**路径留空 = 走文件对话框**，答案来自下面的注入）/ `frame:<n>` / `undo` /
-  `redo` / `select:<骨下标>`；未知 op 文本 ⇒ rc=2 并点名（不猜）。
+  `open-motion:<path>` / `open-project:<path>` / `save-project:<path>`（**路径留空 = 走文件对话框**，
+  答案来自下面的注入 —— 工程文件那两个 op 是票 02 加的）/ `frame:<n>` / `undo` / `redo` /
+  `select:<骨下标>`；未知 op 文本 ⇒ rc=2 并点名（不猜）。
 * 判据三样：① 每条 op 让命令日志长**恰好一行**（没接上 ⇒ 0 行 ⇒ **点名**那个动作、rc=1）；
   ② 会话状态（`has_session / has_model / has_motion / frame / start / end / load_end / undo_depth /
   undo_cursor / selected_bone / bones`）；③ **要上传的那批字节**的 sha256（`ViewportScene` 指纹）。
@@ -87,8 +89,8 @@ build\mmdm_gui.exe --window-probe --window-op trigger:mmdm_action_export_baked_v
 * `$MMDM_FILE_DIALOG_ANSWERS=<path>[;<path>...]`（**测试注入**；唯一实现在 `app_session.cpp` 的
   `FileDialogAnswers`）：路径留空的文件动作按顺序取下一个答案，并打一行 `[INFO] 文件对话框注入：…`
   （这一行**不进**命令日志 —— 否则"每条 trigger 恰好一行"会被它污染）；**队列空 ⇒ 点名拒绝**
-  （不许静默当成「用户取消了」）；**没注入 ⇒ 也点名拒绝**（本票不开真对话框：无头下
-  `QFileDialog` 会永远等下去；真对话框是票 02 的菜单那一路）。
+  （不许静默当成「用户取消了」）。★ 票 02 之后 ★：**没注入**时的裁决搬到对话框薄壳那一层
+  （`gui/file_dialogs.cpp`）：真窗口 ⇒ 弹真 `QFileDialog`；无头 ⇒ 点名拒绝（见下面那一节）。
 * 反证（改了源码必须重新 build，否则是陈旧二进制；原始输出在票面 Comments）：**A** 注掉
   `src/gui/shell.cpp` 的 `build_menus()` 里那一行 `QObject::connect(...)`；**B** 把它接到一个
   **空 lambda** —— 两种都让 `trigger:mmdm_action_new_project` 报 `log_delta=0`、**点名**那个动作、
@@ -98,6 +100,73 @@ build\mmdm_gui.exe --window-probe --window-op trigger:mmdm_action_export_baked_v
   `.dsh/tda/miku.pmx`（206 根骨 / 25164 顶点）+ `.dsh/lamb/lamb-long.vmd`（0..7191 帧）装载后
   第 0 帧 vs 第 10 帧的指纹也不同。`tests/test_59_window_wiring.py`（31 条，
   `Ran 31 tests / OK / 跳过 0 条`）。
+
+## 文件动作的真对话框与错误面（票 02）
+```bat
+set PATH=<repo>\.dsh\qt\6.11.2\msvc2022_64\bin;%PATH%
+rem ① 无头：路径从**注入队列**来（票 01 立的规矩；票 02 把它接到了菜单上）
+set MMDM_FILE_DIALOG_ANSWERS=assets\fixtures\single-joint-pendulum.pmx;assets\fixtures\single-joint-pendulum.vmd
+build\mmdm_gui.exe --window-probe ^
+    --window-op trigger:mmdm_action_import_pmx_vmd ^
+    --window-op trigger:mmdm_action_import_pmx_vmd
+rem ② 无头：工程文件（打开 / 保存都走**既有**的工程文件实现）
+build\mmdm_gui.exe --window-probe ^
+    --window-op open-model:assets\fixtures\single-joint-pendulum.pmx ^
+    --window-op open-motion:assets\fixtures\single-joint-pendulum.vmd ^
+    --window-op frame:5 --window-op save-project:build\logs\demo.project.json
+build\mmdm_gui.exe --window-probe ^
+    --window-op open-project:build\logs\demo.project.json ^
+    --window-op save-project:build\logs\demo-again.project.json
+rem ③ 失败面（两条点名：包装器那一层 / 命令那一层）
+build\mmdm_gui.exe --window-probe --window-op open-model:        rem 没注入 + 无头 ⇒ 点名拒绝
+set MMDM_FILE_DIALOG_ANSWERS=assets\fixtures\no-such-model.pmx
+build\mmdm_gui.exe --window-probe --window-op open-model:        rem 注入了一个不存在的文件 ⇒ 包装器点名拒绝
+rem ④ 真窗口（**交互路**：这里弹的是**真** QFileDialog）
+set QT_QPA_PLATFORM=windows
+build\mmdm_gui.exe
+```
+
+* **薄壳一层**（`src/gui/file_dialogs.{h,cpp}`）：`ask_file()` 是"路径从哪来"的**唯一**入口 —— 两条路
+  从这里分岔，然后交出**同一个** `FileDialogResult`（两条路也走**同一条命令**）：
+  * **注入路**：`$MMDM_FILE_DIALOG_ANSWERS=<path>[;<path>...]`（读那个环境变量的地方仍然只有票 01 的
+    `FileDialogAnswers` 一处 —— `file_dialogs.cpp` 里一行 `getenv` 都没有），按顺序取下一个答案；
+  * **交互路**：**真** `QFileDialog`（`getOpenFileName` / `getSaveFileName`；标题 / 过滤器 / 默认名都
+    来自 `file_dialog_request(kind)`）；
+  * **无头（platform=offscreen）+ 没注入 ⇒ 点名拒绝**：无头下**绝不**弹模态框 —— 没有人可点，
+    `QFileDialog::exec` 会永远等下去（那是"挂住"，比红更坏：它没有结论）。报错里给出两条驱动办法。
+  * **交出去之前做存在性检查**：打开 ⇒ 文件必须在、且是普通文件；保存 ⇒ 目标**目录**必须在、目标不是
+    目录。这一层就是票 02 的**反证 A** 钉的那一条：摘掉它，"对话框包装器点了名"这条判据当场红
+    （rc 非零 / 不留半成品那两条由命令那一层兜底 —— 这是如实登记）。
+  * 探针每问一次路打一行
+    `[DIALOG] kind=… what='…' filter='…' source=queue|dialog|offscreen|cancel|*-rejected path='…'`
+    （外加注入那条 `[INFO] 文件对话框注入：…`）。两行都**不进**命令日志。
+* **`导入 PMX · VMD` = 一个对话框 + 按扩展名分支**：过滤器 `模型 / 动作 (*.pmx *.vmd)`；
+  `.pmx` ⇒ 新会话 + 装上模型（`open_model` 那条命令）；`.vmd` ⇒ 装进**当前**会话的动作
+  （`open_motion`；**没有模型 ⇒ 点名拒绝**）；别的扩展名 ⇒ 点名拒绝（不猜"大概是想导入模型"）。
+* **`打开工程` / `保存工程` 走既有的工程文件实现**：`open_project(path)` = `TimelineSession::open()` 的
+  `project_load_path` 那一支；`save_project(path)` = `TimelineSession::save_project()` —— 本票**没有**
+  第二份读写实现。判据（`tests/test_60_file_actions.py`）：① 与
+  `--timeline-dump --project-load <同一个文件>` 的会话状态**逐字段对账**（start / 活末帧 / 装载记录 /
+  模型名 / 骨数 / 帧 / 撤销 depth+cursor / `project.loaded` / `load_path` / `record_end`）；
+  ② 存 → 读 → 再存**逐字节相同**（sha256 由 Python 自己算）。另外两条：工程文件那条路**要上传的那批
+  字节**与"模型 + 动作"那条路**逐字相同**；`.dsh/tda/miku.pmx` + `.dsh/lamb/lamb-long.vmd` 的真资产
+  （206 根骨 / 活末帧 7191）也一样逐字节往返。
+* 工程文件里记的**游标帧**（`viewport.frame`）在装载时被恢复（读出口 `TimelineSession::project_frame()`，
+  票 02 加的那一格）；不在活范围里 ⇒ 停在起始帧并**点名**，不静默夹取。
+* **错误面**：失败写进**状态栏**（`失败：<点名文本>` —— 带文件名与原因）+ **stderr 一行**（同一句）
+  + 结论的 `AppOutcome.message`。探针每条 op 之后打一行
+  `[STATUS] window op <i> path=<…> from_queue=<0|1> statusbar=<活控件此刻的文本>`（判据读的是**活控件**，
+  不是源码里 grep 一句话）。
+  **本票不弹模态消息框**：无头下没有人可点它（探针会挂住），真窗口下状态栏 + 那句点名已经够用 ——
+  模态框还会把"失败"变成"等人点一下"。
+* 新 op：`open-project:<path>` / `save-project:<path>`（**路径留空 = 走文件对话框**）—— 于是"打开 /
+  保存工程"这两条命令在无头下也有判据。
+* 反证（真做；原始输出在票面 Comments）：**A** 让包装器**不做存在性检查**就交出去 ⇒「不存在的文件必须
+  点名」那条红；**B** 让「没有模型就导入 VMD」**静默当成成功** ⇒ 那条红。A 与 B 走**同一个**判据函数
+  （`tests/test_60_file_actions.py` 的 `assert_named_refusal()`）。
+* 实测（本机，offscreen，原始输出见票面）：一个对话框两次导入（过滤器同时收两种扩展名）；
+  `[DIALOG]` / `[STATUS]` 行；工程文件逐字节往返（夹具 + 真资产）；失败路径逐条点名 + rc 非零。
+  `tests/test_60_file_actions.py`（27 条，`Ran 27 tests / OK / 跳过 0 条`）。
 
 ## 嵌入 CPython `--python`
 ```python
@@ -272,7 +341,7 @@ python tests\run_all.py --pattern "test_20_*.py"
 * `src/gui/CMakeLists.txt` 链了 `Qt6::GuiPrivate`（RHI 头住在 `include/QtGui/6.11.2/QtGui/rhi/qrhi.h`）；删掉这行会让 `src/gui` 编译不过（C1083: rhi/qrhi.h）。运行期仍只有 Qt6Core / Qt6Gui / Qt6Widgets 三个 DLL。
 
 ## 测试文件与用例数
-`tests/test_13_gui_shell.py` 9 · `tests/test_14_viewport.py` 25 · `tests/test_15_timeline.py` 32 · `tests/test_16_selection.py` 23 · `tests/test_17_undo.py` 20 · `tests/test_18_keyframing_loop.py` 22 · `tests/test_19_fold_integration.py` 8 · `tests/test_20_project_file.py` 18 · `tests/test_28_gui_screenshot.py` 18 · `tests/test_33_write_back.py` 22 · `tests/test_34_session_camera.py` 22 · `tests/test_36_session_honesty.py` 8 · `tests/test_40_ik_grab_gui.py` 12 · `tests/test_42_ik_chain_matches_real_mmd.py` 13 · `tests/test_59_window_wiring.py` 31（票 01）
+`tests/test_13_gui_shell.py` 9 · `tests/test_14_viewport.py` 25 · `tests/test_15_timeline.py` 32 · `tests/test_16_selection.py` 23 · `tests/test_17_undo.py` 20 · `tests/test_18_keyframing_loop.py` 22 · `tests/test_19_fold_integration.py` 8 · `tests/test_20_project_file.py` 18 · `tests/test_28_gui_screenshot.py` 18 · `tests/test_33_write_back.py` 22 · `tests/test_34_session_camera.py` 22 · `tests/test_36_session_honesty.py` 8 · `tests/test_40_ik_grab_gui.py` 12 · `tests/test_42_ik_chain_matches_real_mmd.py` 13 · `tests/test_59_window_wiring.py` 31（票 01）· `tests/test_60_file_actions.py` 27（票 02）
 
 全量（带 Qt）：`MMDM_QT_ROOT=<Qt 根> cmd //c "tools\test.bat"` ⇒ `Ran 1018 tests in 380.558s / OK`、`[SKIP-CENSUS] 跳过 0 条`、`[OK] 1018 个用例全部通过`；工程文件那一轮 `Ran 1138 tests in 454.412s / OK`。
 

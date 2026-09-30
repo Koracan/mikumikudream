@@ -4,9 +4,12 @@
 // 它只做装载 / 擦洗 / 撤销 —— 撤销走的是会话自己的 undo()（= 缝的第二个入口 motion_restore_record）。
 #include "gui/app_session.h"
 
+#include "gui/file_dialogs.h"     // ★ 票 02：文件对话框薄壳（交互路 / 注入路**一个**入口）★
+
 #include <QtCore/qglobal.h>       // QT_VERSION_STR（"关于"那一行：编译期版本）
 #include <QtGui/QGuiApplication>  // qVersion() / platformName()
 
+#include <cctype>
 #include <cstdlib>
 #include <utility>
 
@@ -47,7 +50,38 @@ std::string describe_state(const AppState &state) {
     text += " bones=" + std::to_string(state.bones);
     text += " commands=" + std::to_string(state.commands);
     text += " model=" + quote(state.model_name);
+    // ★ 票 02：这个会话是不是从工程文件开的（以及哪一个）★ —— 与 model=/motion= 并列现读。
+    text += " from_project=" + yes_no(state.from_project);
+    text += " project=" + quote(state.project_path);
     return text;
+}
+
+// 扩展名的**唯一**判据（导入那一项按它分支）：小写、带点；没有点 ⇒ 空串。
+std::string lower_extension(const std::string &path) {
+    const std::size_t slash = path.find_last_of("/\\");
+    const std::size_t dot = path.find_last_of('.');
+    if (dot == std::string::npos) return std::string();
+    if (slash != std::string::npos && dot < slash) return std::string();
+    std::string ext = path.substr(dot);
+    for (char &ch : ext) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    return ext;
+}
+
+// 对话框给的点名文本 -> 结论里的点名文本：去掉日志行的 [FAIL] 前缀（日志行自己带前缀；
+// 不去掉的话命令日志那一行里会出现两个 [FAIL]）。
+std::string without_fail_prefix(const std::string &text) {
+    const std::string prefix = "[FAIL] ";
+    if (text.compare(0, prefix.size(), prefix) == 0) return text.substr(prefix.size());
+    return text;
+}
+
+// 一次问路的**全部**要打印的行（[DIALOG] 报告 + 注入那条 [INFO]）—— 两条路走**同一个**转换，
+// 于是"人点出来的"与"注入进来的"在探针日志里长得完全一样（只有 source= 那一格不同）。
+std::vector<std::string> dialog_notes(const FileDialogResult &answer) {
+    std::vector<std::string> notes;
+    if (!answer.report.empty()) notes.push_back(answer.report);
+    for (const std::string &note : answer.notes) notes.push_back(note);
+    return notes;
 }
 
 bool parse_int_text(const std::string &text, int *out) {
@@ -70,12 +104,15 @@ const std::vector<AppAction> &app_actions() {
     static const std::vector<AppAction> actions = {
         {"mmdm_action_new_project", "mmdm_menu_file", "新建工程", "new_project", 0, false,
          "File：新建工程（把会话、撤销栈、选择都清回空）"},
-        {"mmdm_action_import_pmx_vmd", "mmdm_menu_file", "导入 PMX · VMD", "open_model", 2, false,
-         "File：导入 PMX / VMD（真对话框与错误面 = 票 02）"},
-        {"mmdm_action_open_project", "mmdm_menu_file", "打开工程", "open_project", 2, false,
-         "File：打开工程文件（= 票 02）"},
-        {"mmdm_action_save_project", "mmdm_menu_file", "保存工程", "save_project", 2, false,
-         "File：保存工程文件（= 票 02）"},
+        // ★ 票 02：这三项从 ticket=2（"这一票还没做"）变成真的文件动作（ticket 从 2 变 0，
+        //   其余 11 项一字不改；动作清单的台账在 tests/test_59/test_60 里**双向**判）★
+        {"mmdm_action_import_pmx_vmd", "mmdm_menu_file", "导入 PMX · VMD", "open_model", 0, false,
+         "File：导入 PMX / VMD（**一个**对话框，过滤器收 *.pmx 与 *.vmd；按扩展名分支：PMX ⇒ "
+         "新会话 + 装上模型，VMD ⇒ 装进当前会话的动作）"},
+        {"mmdm_action_open_project", "mmdm_menu_file", "打开工程", "open_project", 0, false,
+         "File：打开工程文件（走既有的工程文件实现；模型引用按相对工程文件解析、动作内嵌在文件里）"},
+        {"mmdm_action_save_project", "mmdm_menu_file", "保存工程", "save_project", 0, false,
+         "File：保存工程文件（走既有的工程文件实现；存盘不是可撤销动作）"},
         {"mmdm_action_export_baked_vmd", "mmdm_menu_file", "导出烘焙 VMD", "export_baked_vmd", 5, false,
          "File：导出烘焙 VMD（走算子，与 CLI 逐字节对账 = 票 05）"},
         {"mmdm_action_quit", "mmdm_menu_file", "退出", "quit", 0, true, "File：退出（QApplication::quit）"},
@@ -130,11 +167,15 @@ FileDialogAnswers::FileDialogAnswers() {
 bool FileDialogAnswers::next(const std::string &what, std::string *path, std::string *note,
                              std::string *error) {
     if (!armed_) {
+        // ★ 票 02：这一支是**防御性**的 ★ —— 正常路径上调用方（gui/file_dialogs.cpp 的 ask_file）
+        // 先看 armed()：注入了才来这里取答案，没注入时它要么弹真对话框（真窗口）、要么在无头下
+        // 点名拒绝。谁要是绕过那层直接调 next()，这里照样点名说清怎么办（**不**静默）。
         if (error != nullptr) {
             *error = "[FAIL] " + what +
-                     "：要一个真文件对话框，可是这一票**没有**接它（票 02 的菜单路径会接）。"
-                     "无头下 QFileDialog 会永远等下去，所以这里**点名拒绝**，不假装「用户取消了」。"
-                     "要驱动这条路：设 $MMDM_FILE_DIALOG_ANSWERS=<path>[;<path>...] 注入答案。";
+                     "：没有人做这一步 —— $MMDM_FILE_DIALOG_ANSWERS **没有**注入（armed=false）时"
+                     "不能从答案队列里取路径。要驱动这条路：设 "
+                     "$MMDM_FILE_DIALOG_ANSWERS=<path>[;<path>...] 注入答案"
+                     "（唯一入口是 FileDialogAnswers；真窗口下由 gui/file_dialogs.cpp 弹真 QFileDialog）。";
         }
         return false;
     }
@@ -159,8 +200,8 @@ bool FileDialogAnswers::next(const std::string &what, std::string *path, std::st
 // ============================ 脚本 op 的解析（唯一一份）============================
 
 std::string window_op_grammar() {
-    return "trigger:<动作稳定名> | open-model:<path> | open-motion:<path> | frame:<n> | undo | redo | "
-           "select:<骨下标>";
+    return "trigger:<动作稳定名> | open-model:<path> | open-motion:<path> | open-project:<path> | "
+           "save-project:<path> | frame:<n> | undo | redo | select:<骨下标>";
 }
 
 bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) {
@@ -190,12 +231,16 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         op->name = tail;
         return true;
     }
-    if (head == "open-model" || head == "open-motion") {
+    if (head == "open-model" || head == "open-motion" || head == "open-project" ||
+        head == "save-project") {
         if (colon == std::string::npos) {
-            return fail(head + " 后面要有一个 ':'（**路径可以留空** = 走文件对话框注入）");
+            return fail(head + " 后面要有一个 ':'（**路径可以留空** = 走文件对话框）");
         }
-        op->kind = head == "open-model" ? WindowOpKind::OpenModel : WindowOpKind::OpenMotion;
-        op->path = tail;   // 空 = 走对话框（$MMDM_FILE_DIALOG_ANSWERS）
+        if (head == "open-model") op->kind = WindowOpKind::OpenModel;
+        else if (head == "open-motion") op->kind = WindowOpKind::OpenMotion;
+        else if (head == "open-project") op->kind = WindowOpKind::OpenProject;   // ★ 票 02 ★
+        else op->kind = WindowOpKind::SaveProject;                               // ★ 票 02 ★
+        op->path = tail;   // 空 = 走对话框（$MMDM_FILE_DIALOG_ANSWERS / 真 QFileDialog）
         return true;
     }
     if (head == "frame") {
@@ -246,7 +291,11 @@ AppState AppSession::state() const {
     const Scene &scene = session_->scene();
     state.has_session = true;
     state.has_model = !scene.models.empty();
-    state.has_motion = !meta.motion_path.empty();
+    // ★ 票 02 ★：工程文件那条路**不**读源 VMD（动作内嵌在文件里）⇒ meta.motion_path 是空的，
+    // 可是这个会话**有**动作。"有没有动作"与"动作来自哪个文件"是两件事（后者看 motion_path）。
+    state.has_motion = !meta.motion_path.empty() || session_->from_project();
+    state.from_project = session_->from_project();
+    state.project_path = project_path_;
     state.model_path = meta.model_path;
     state.motion_path = meta.motion_path;
     state.model_name = meta.model_name;
@@ -332,12 +381,77 @@ bool AppSession::load(const std::string &model_path, const std::string &motion_p
     return true;
 }
 
+// ★ 票 02：从工程文件装载（走**既有**的 TimelineSession::open() 的 project_load_path 那一支）★
+//
+// 与 load() 同一条纪律：装进一个**新对象**，成功了才换上来（半成品不许留在窗口里）；求值到
+// 工程文件里记的那一帧（ProjectViewport::frame —— 它就是"游标停在哪一帧"），不在活范围里时
+// 停在起始帧并**点名**说清楚（不许静默夹取）。
+bool AppSession::load_project(const std::string &path, std::string *error) {
+    TimelineRequest request;
+    request.project_load_path = path;   // ★ 唯一的装载入口：模型引用按相对工程文件解析、动作内嵌 ★
+    // 下面这几个是**默认值**：工程文件里那份会话选项（profile / substeps / frame_cache /
+    // camera_aspect / start）在 TimelineSession::open() 里会把它们盖掉（--project-load 与那一组
+    // 命令行旗标互斥，正是"两个来源必然漂"）。
+    request.start_frame = 0;
+    request.end_frame = -1;
+    request.frame_cache = true;
+    request.profile = kAppSessionProfile;
+    request.substeps = kAppSessionSubsteps;
+    request.camera_aspect = kAppSessionAspect;
+
+    auto fresh = std::make_unique<TimelineSession>();
+    if (!fresh->open(request, error)) return false;
+
+    const int start = fresh->meta().start_frame;
+    const int live_end = static_cast<int>(fresh->timeline_end());
+    int target = fresh->project_frame();
+    project_frame_note_.clear();
+    if (target < start || target > live_end) {
+        // **点名**：文件里记的游标不在这个会话的活范围里（文件被改过 / 编辑之后范围变小了）。
+        // 不许静默夹取 —— 停在起始帧，并把这件事写进结论的消息。
+        project_frame_note_ = "（文件里记的游标是第 " + std::to_string(target) + " 帧，不在活范围 [" +
+                              std::to_string(start) + ", " + std::to_string(live_end) +
+                              "] 里 ⇒ 停在起始帧 " + std::to_string(start) + "）";
+        target = start;
+    }
+    fresh->go_to(static_cast<FrameIndex>(target));
+    if (!fresh->last_error().empty()) {
+        if (error != nullptr) *error = fresh->last_error();
+        return false;
+    }
+    session_ = std::move(fresh);
+    project_path_ = path;
+    project_format_note_ = session_->project_format();
+    project_reference_note_ = session_->project_evidence().model_reference;
+    // 模型引用解析成**路径**：后面的「导入 VMD」要把动作挂在**这个**模型上（动作本身在文件里，
+    // 不是文件路径）。引用为空 ⇒ 会话没有模型引用（走不通的模型装载已经在 open() 里被拒绝了）。
+    model_path_ = project_reference_note_.empty()
+                      ? std::string()
+                      : project_resolve_reference(path, project_reference_note_);
+    motion_path_.clear();   // 动作内嵌在工程文件里 ⇒ 没有"动作文件路径"（from_project() 为真）
+    selected_bone_ = -1;
+    selected_bone_name_.clear();
+    return true;
+}
+
+// 保存工程对话框的默认文件名：**人读**建议（不是真值）—— 已经在某个工程文件上 ⇒ 沿用它的文件名；
+// 否则一个中性的名字。模型名不能直接当文件名（里面可能有 / 之类），所以不"聪明"地拼它。
+std::string AppSession::suggested_project_name() const {
+    if (project_path_.empty()) return "未命名.project.json";
+    const std::size_t slash = project_path_.find_last_of("/\\");
+    return slash == std::string::npos ? project_path_ : project_path_.substr(slash + 1);
+}
+
 AppOutcome AppSession::new_project(const std::string &action) {
     AppOutcome outcome = begin("new_project", action);
     const bool had = session_ != nullptr;
     session_.reset();
     model_path_.clear();
     motion_path_.clear();
+    project_path_.clear();   // ★ 票 02：新建工程也把"从哪个工程文件来的"清掉 ★
+    project_format_note_.clear();
+    project_reference_note_.clear();
+    project_frame_note_.clear();
     selected_bone_ = -1;
     selected_bone_name_.clear();
     last_error_.clear();
@@ -349,21 +463,30 @@ AppOutcome AppSession::new_project(const std::string &action) {
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::open_model(const std::string &path, const std::string &action) {
-    AppOutcome outcome = begin("open_model", action);
-    std::string resolved = path;
-    if (resolved.empty()) {
-        // 路径留空 = 走**文件对话框**（唯一入口；注入时从 $MMDM_FILE_DIALOG_ANSWERS 取下一个答案）。
-        std::string note;
-        std::string error;
-        if (!dialogs_.next("导入 PMX / VMD：打开模型", &resolved, &note, &error)) {
-            outcome.status = "refused";
-            outcome.message = error;
-            last_error_ = error;
-            return finish(std::move(outcome));
-        }
-        outcome.notes.push_back(note);
+// 文件对话框的结论 -> 命令的结论（**两条路共用**：交互路 / 注入路都从这里出去）。
+// 不弹模态**消息**框：失败面 = 结论里的点名文本（窗口把它写进状态栏 + stderr 一行；
+// 探针原样打印）。理由写在 docs/build/qt-gui.md 的那一节。
+AppOutcome AppSession::dialog_outcome(const char *command, const std::string &action,
+                                      const FileDialogResult &answer) {
+    AppOutcome outcome = begin(command, action);
+    outcome.file_from_queue = answer.from_queue;
+    outcome.file_source = answer.source;
+    outcome.notes = dialog_notes(answer);
+    if (answer.answered) {
+        outcome.file_path = answer.path;
+        return outcome;   // 拿到路径：调用方接着做事（这里只搬结论）
     }
+    outcome.status = "refused";
+    outcome.message = without_fail_prefix(answer.error);
+    last_error_ = outcome.message;
+    return finish(std::move(outcome));
+}
+
+AppOutcome AppSession::do_open_model(const std::string &resolved, const std::string &action,
+                                     std::vector<std::string> notes) {
+    AppOutcome outcome = begin("open_model", action);
+    outcome.file_path = resolved;
+    outcome.notes = std::move(notes);
     std::string error;
     if (!load(resolved, motion_path_, &error)) {
         outcome.status = "refused";
@@ -381,25 +504,33 @@ AppOutcome AppSession::open_model(const std::string &path, const std::string &ac
     return finish(std::move(outcome));
 }
 
-AppOutcome AppSession::open_motion(const std::string &path, const std::string &action) {
+AppOutcome AppSession::open_model(const std::string &path, const std::string &action) {
+    if (!path.empty()) return do_open_model(path, action, std::vector<std::string>());
+    // 路径留空 = 走**文件对话框**（**唯一**入口 gui/file_dialogs.cpp 的 ask_file：注入时从
+    // $MMDM_FILE_DIALOG_ANSWERS 取下一个答案，真窗口时弹真 QFileDialog，无头没注入 ⇒ 点名拒绝）。
+    const FileDialogRequest request = file_dialog_request(FileDialogKind::OpenModel);
+    const FileDialogResult answer = ask_file(request, &dialogs_);
+    if (!answer.answered) return dialog_outcome("open_model", action, answer);
+    AppOutcome outcome = do_open_model(answer.path, action, dialog_notes(answer));
+    outcome.file_source = answer.source;
+    outcome.file_from_queue = answer.from_queue;
+    return outcome;
+}
+
+AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::string &action,
+                                      std::vector<std::string> notes) {
     AppOutcome outcome = begin("open_motion", action);
+    outcome.file_path = resolved;
+    outcome.notes = std::move(notes);
     if (session_ == nullptr || model_path_.empty()) {
+        // ★ 票 02 的反证 B 就动这一支 ★：没有模型就把动作**静默当成成功** ⇒
+        // tests/test_60_file_actions.py 的 assert_named_refusal()（两条反证共用的判据函数）当场红。
         outcome.status = "refused";
-        outcome.message = "打开动作：还没有模型 —— 动作是挂在模型上的，先导入一个 PMX";
+        outcome.message = "打开动作 " + quote(resolved) + "：还没有模型 —— 动作是挂在模型上的"
+                          "（先 File → 导入 PMX · VMD 导入一个 .pmx，或者用一个工程文件打开会话）；"
+                          "这一条**点名拒绝**，不许静默成功、也不留半个会话。";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
-    }
-    std::string resolved = path;
-    if (resolved.empty()) {
-        std::string note;
-        std::string error;
-        if (!dialogs_.next("导入 PMX / VMD：打开动作", &resolved, &note, &error)) {
-            outcome.status = "refused";
-            outcome.message = error;
-            last_error_ = error;
-            return finish(std::move(outcome));
-        }
-        outcome.notes.push_back(note);
     }
     std::string error;
     if (!load(model_path_, resolved, &error)) {
@@ -414,6 +545,140 @@ AppOutcome AppSession::open_motion(const std::string &path, const std::string &a
     outcome.message = "打开动作 " + quote(resolved) + "：第 " + std::to_string(now.start_frame) + ".." +
                       std::to_string(now.end_frame) + " 帧（" + std::to_string(now.end_frame + 1) +
                       " 帧；末帧是**活**范围）";
+    return finish(std::move(outcome));
+}
+
+AppOutcome AppSession::open_motion(const std::string &path, const std::string &action) {
+    if (!path.empty()) return do_open_motion(path, action, std::vector<std::string>());
+    const FileDialogRequest request = file_dialog_request(FileDialogKind::OpenMotion);
+    const FileDialogResult answer = ask_file(request, &dialogs_);
+    if (!answer.answered) return dialog_outcome("open_motion", action, answer);
+    AppOutcome outcome = do_open_motion(answer.path, action, dialog_notes(answer));
+    outcome.file_source = answer.source;
+    outcome.file_from_queue = answer.from_queue;
+    return outcome;
+}
+
+// ★ 票 02：菜单里那一项「导入 PMX · VMD」的实现 ★
+//
+// 设计（**一个**对话框 + **按扩展名**分支；这一条写在票面 Comments 里，判据在 test_60）：
+//   * 一个对话框：过滤器同时收 *.pmx 与 *.vmd（file_dialog_request(ImportPmxVmd)）——
+//     人只需要知道"导入一个东西"，不需要先猜自己该点哪一个菜单项；
+//   * 拿到路径之后按**扩展名**分支：.pmx ⇒ do_open_model（**新会话** + 装上模型）；
+//     .vmd ⇒ do_open_motion（装进**当前**会话的动作；没有模型 ⇒ 点名拒绝）；
+//   * 别的扩展名 ⇒ 点名拒绝（**不猜**：拿一个 .jpg 去猜"大概是想导入模型"是最坏的一种"帮忙"）。
+// 两条路（交互 / 注入）走的就是这一个函数 —— 对话框那一层只负责"路径从哪来"。
+AppOutcome AppSession::import_file(const std::string &action) {
+    const FileDialogRequest request = file_dialog_request(FileDialogKind::ImportPmxVmd);
+    const FileDialogResult answer = ask_file(request, &dialogs_);
+    if (!answer.answered) return dialog_outcome("open_model", action, answer);
+    const std::string extension = lower_extension(answer.path);
+    if (extension == ".pmx" || extension == ".vmd") {
+        AppOutcome outcome = extension == ".pmx"
+                                 ? do_open_model(answer.path, action, dialog_notes(answer))
+                                 : do_open_motion(answer.path, action, dialog_notes(answer));
+        // "路径从哪来"那两格（[STEP] 的 path= / from_queue= 与一切报告都读它）
+        outcome.file_source = answer.source;
+        outcome.file_from_queue = answer.from_queue;
+        return outcome;
+    }
+    AppOutcome outcome = begin("open_model", action);
+    outcome.file_path = answer.path;
+    outcome.file_source = answer.source + "-unknown-extension";
+    outcome.notes = dialog_notes(answer);
+    outcome.status = "refused";
+    outcome.message = "导入 PMX · VMD：" + quote(answer.path) + " 的扩展名 " + quote(extension) +
+                      " 认不出来 —— 只认 .pmx（新会话 + 装上模型）与 .vmd（装进当前会话的动作）；"
+                      "别的格式这一轮不做，也不拿它去猜。";
+    last_error_ = outcome.message;
+    return finish(std::move(outcome));
+}
+
+// ★ 票 02：打开工程 —— 走**既有**的工程文件装载路径（TimelineSession::open() 的 project_load_path）★
+AppOutcome AppSession::open_project(const std::string &path, const std::string &action) {
+    std::string resolved = path;
+    std::vector<std::string> notes;
+    FileDialogResult origin;
+    if (resolved.empty()) {
+        const FileDialogRequest request = file_dialog_request(FileDialogKind::OpenProject);
+        const FileDialogResult answer = ask_file(request, &dialogs_);
+        if (!answer.answered) return dialog_outcome("open_project", action, answer);
+        resolved = answer.path;
+        notes = dialog_notes(answer);
+        origin = answer;   // "路径从哪来"那一格（结论里要用）
+    }
+    AppOutcome outcome = begin("open_project", action);
+    outcome.file_path = resolved;
+    outcome.notes = notes;
+    outcome.file_source = origin.source;
+    outcome.file_from_queue = origin.from_queue;
+    std::string error;
+    if (!load_project(resolved, &error)) {
+        outcome.status = "refused";
+        outcome.message = "打开工程 " + quote(resolved) + " 失败：" + error;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const AppState now = state();
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "打开工程 " + quote(resolved) + "：format=" + quote(project_format_note_) +
+                      "，模型引用 " + quote(project_reference_note_) + "（解析成 " +
+                      quote(model_path_) + "），" + std::to_string(now.bones) + " 根骨，第 " +
+                      std::to_string(now.start_frame) + ".." + std::to_string(now.end_frame) +
+                      " 帧（**活**范围；装载记录 load_end=" + std::to_string(now.load_end_frame) +
+                      "），停在第 " + std::to_string(now.frame) + " 帧" + project_frame_note_;
+    return finish(std::move(outcome));
+}
+
+// ★ 票 02：保存工程 —— 走**既有**的 TimelineSession::save_project()（本类不另写一份读写）★
+AppOutcome AppSession::save_project(const std::string &path, const std::string &action) {
+    if (session_ == nullptr) {
+        AppOutcome outcome = begin("save_project", action);
+        outcome.status = "refused";
+        outcome.message = "保存工程：还没有会话（先新建工程 / 导入 PMX · VMD / 打开工程）—— "
+                          "没有东西可存，也没有半个文件可留下。";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    std::string resolved = path;
+    std::vector<std::string> notes;
+    FileDialogResult origin;
+    if (resolved.empty()) {
+        FileDialogRequest request = file_dialog_request(FileDialogKind::SaveProject);
+        request.suggested = suggested_project_name();
+        const FileDialogResult answer = ask_file(request, &dialogs_);
+        if (!answer.answered) return dialog_outcome("save_project", action, answer);
+        resolved = answer.path;
+        notes = dialog_notes(answer);
+        origin = answer;
+    }
+    AppOutcome outcome = begin("save_project", action);
+    outcome.file_path = resolved;
+    outcome.notes = notes;
+    outcome.file_source = origin.source;
+    outcome.file_from_queue = origin.from_queue;
+    ProjectEvidence evidence;
+    if (!session_->save_project(resolved, &evidence)) {
+        outcome.status = "refused";
+        outcome.message = "保存工程 " + quote(resolved) + " 失败：" + evidence.error +
+                          "（这一条**点名**；写盘前的东西一件都没动 —— 工程文件是既有实现一次写出去的）";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    project_path_ = resolved;
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "保存工程 " + quote(resolved) + "：" + std::to_string(evidence.document_bytes) +
+                      " 字节 sha256=" + evidence.document_sha256 + "；模型引用 " +
+                      quote(evidence.model_reference) + "；动作**内嵌**（骨键 " +
+                      std::to_string(evidence.bone_keys) + " / 形态键 " +
+                      std::to_string(evidence.morph_keys) + " / 相机键 " +
+                      std::to_string(evidence.camera_keys) + "）；末帧：装载记录 end=" +
+                      std::to_string(evidence.record_end) + " 活值 end_live=" +
+                      std::to_string(evidence.live_end) + "；★ 存盘不是可撤销动作（栈 depth " +
+                      std::to_string(evidence.stack_depth_before) + " -> " +
+                      std::to_string(evidence.stack_depth_after) + " 逐位不变）★";
     return finish(std::move(outcome));
 }
 
@@ -551,7 +816,8 @@ AppOutcome AppSession::help_usage(const std::string &action) {
     outcome.ok = true;
     outcome.status = "ok";
     outcome.message =
-        "用法：File → 新建工程 / 导入 PMX · VMD / 打开工程 / 保存工程 / 导出烘焙 VMD / 退出；"
+        "用法：File → 新建工程 / 导入 PMX · VMD / 打开工程 / 保存工程 / 导出烘焙 VMD / 退出"
+        "（文件动作要一个路径：真窗口里弹真 QFileDialog，无头下用 $MMDM_FILE_DIALOG_ANSWERS 注入答案）；"
         "Edit → 撤销 / 重做 / 打关键帧；View → 视口 / 时间轴 / 面板；Help → 用法 / 关于。"
         "无头验收：mmdm_gui --window-probe --window-op trigger:<动作稳定名>（见 docs/build/qt-gui.md）。";
     return finish(std::move(outcome));
@@ -589,6 +855,11 @@ AppOutcome AppSession::trigger_action(const AppAction &action) {
     }
     const std::string command = action.command;
     if (command == "new_project") return new_project(name);
+    // ★ 票 02：这三项从"点名拒绝（这一票还没做）"变成真的 ★ —— 每一项都走**同一条命令**，
+    // 而"路径从哪来"由文件对话框薄壳决定（交互路 = 真 QFileDialog；无头 = 注入队列）。
+    if (command == "open_model") return import_file(name);                 // 导入 PMX · VMD（一个对话框）
+    if (command == "open_project") return open_project(std::string(), name);   // 打开工程（对话框）
+    if (command == "save_project") return save_project(std::string(), name);   // 保存工程（对话框）
     if (command == "undo") return undo(name);
     if (command == "redo") return redo(name);
     if (command == "quit") return quit(name);

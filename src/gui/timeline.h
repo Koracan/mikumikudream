@@ -559,6 +559,12 @@ public:
     const std::string &project_format() const { return project_.format; }
     // 装载时读进来的**装载记录**（活值另算：timeline_end()）。
     int project_record_end() const { return project_record_end_; }
+    // ★ 票 02：工程文件里记的**游标帧**（ProjectViewport::frame）★
+    // 装载时从文件里读进来的那一格（写出去的那一份由 save_project 每次现填 display_frame_ ——
+    // 见 fill_project_document）；宿主（GUI 的 open_project）据它把会话停回"上次停在哪一帧"。
+    // 它只是游标，**不是**时间轴的范围（范围是 start/end，在文件里另有位置）—— 所以它不参与任何
+    // 越界判据：越界由宿主点名处理。不是从工程文件装载的会话 ⇒ 这一格是空的默认值，宿主不读它。
+    int project_frame() const { return project_.viewport.frame; }
     // 会话那份图的来源名（"" = 这次没有图；进工程文件供诊断）。
     const std::string &ik_graph_source() const { return ik_graph_source_; }
     // 把会话那份**动作**编码成 VMD 字节（唯一编码器：eval/vmd_draft.h 的 reproduce_motion；
