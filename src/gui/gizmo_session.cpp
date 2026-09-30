@@ -466,6 +466,16 @@ void GizmoSession::release_session() {
     grab_armed_ = false;
 }
 
+// ★★ 票 07：像素空间（宽高）由调用方交进来 —— 与装配用的是**同一对**（见头文件那一节）★★
+//
+// 它落在 request_.width/height 上：viewport_aspect() / pixel_ray() / hit_test() / 拖拽的
+// view_forward 读的都是这两个数 —— 于是"画出来的画面"与"点下去的射线"只可能有一台相机。
+// 0 或负数一律归一成 0（= 还没交过），由 pixel_ray() / hit_test() 点名拒绝。
+void GizmoSession::set_viewport_size(int width, int height) {
+    request_.width = width > 0 ? width : 0;
+    request_.height = height > 0 ? height : 0;
+}
+
 // ★★ 票 03：借用 / 采用外部会话（窗口那条路）★★
 //
 // 它**不自建**任何会话：调用方（AppSession）已经把它那一份开好、校验好（validate_request），
@@ -594,6 +604,19 @@ std::string GizmoSession::camera_source() const { return camera_view().source; }
 bool GizmoSession::camera_from_track() const { return camera_view().from_track; }
 
 bool GizmoSession::pixel_ray(float px, float py, Ray *out, std::string *error) const {
+    // ★ 票 07：没有像素就没有射线 —— **点名拒绝**，绝不拿一个常数（票 01 的 1280x800）顶上。
+    //   窗口那条路唯一的来源是视口控件的真几何（MainWindow::sync_viewport_size -> AppSession ->
+    //   本类）；0x0 说明调用方还没交（或控件还没布局出来）。
+    if (request_.width <= 0 || request_.height <= 0) {
+        if (error != nullptr) {
+            *error = "[FAIL] gizmo: 拾取用的像素是 " + std::to_string(request_.width) + "x" +
+                     std::to_string(request_.height) + "（宽高都要 > 0）—— 没有像素就没有射线。"
+                     "窗口那条路唯一的来源是**视口控件自己的 width()/height()**"
+                     "（MainWindow::sync_viewport_size() 在每条命令之前交进来，装配与拾取用同一对；"
+                     "票 07 撤掉了票 01 那个 1280x800 常数）。";
+        }
+        return false;
+    }
     const float aspect = viewport_aspect();
     const CameraParameters camera = camera_view().camera;   // 现算一份（存下来就是第二份相机）
     if (!viewport_pixel_ray(camera, aspect, request_.width, request_.height, px, py, out, error)) {
@@ -967,6 +990,18 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
 // 几何与判定全在 gui/gizmo.h 的 gizmo_hit_handle()（唯一一份）—— 这里只负责"喂什么进去"。
 GizmoHandleHit GizmoSession::hit_test(float px, float py, GizmoHandleMode mode, std::string *error) {
     GizmoHitRequest request;
+    // ★ 票 07：手柄命中与拾取看的是**同一对**像素（0x0 ⇒ 点名拒绝，理由与 pixel_ray() 同一句）★
+    if (request_.width <= 0 || request_.height <= 0) {
+        GizmoHandleHit failed;
+        failed.attempted = true;
+        failed.px = px;
+        failed.py = py;
+        failed.error = "[FAIL] gizmo: 手柄命中用的像素是 " + std::to_string(request_.width) + "x" +
+                       std::to_string(request_.height) + "（宽高都要 > 0）—— 没有像素就没有屏幕几何；"
+                       "窗口那条路唯一的来源是视口控件自己的 width()/height()（票 07）。";
+        if (error != nullptr) *error = failed.error;
+        return failed;
+    }
     const CameraViewProjection matrices = camera_view_projection(camera_view().camera, viewport_aspect());
     request.view = matrices.view;
     request.projection = matrices.projection;

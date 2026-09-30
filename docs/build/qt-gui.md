@@ -418,8 +418,104 @@ python tests\run_all.py --pattern "test_20_*.py"
 * 命令级的红：把 `verify_qt.py` 的 `QT_VERSION` 改成 `"6.11.1"`（或改 stamp 里的 `qt_version`）⇒ `tools\build.bat` 在 configure 阶段红；`set MMDM_QT_ROOT=<不存在的目录>` ⇒ configure 红（**不是**跳过）；把 `CMakeLists.txt` 的 `set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL")` 改成 `"MultiThreaded"` ⇒ configure 立刻红（`mmdm_assert_md_runtime_library()` 报出当前值）；给 `licenses/Qt-GPL-3.0.txt` 追加一个字节 ⇒ 红。
 * `src/gui/CMakeLists.txt` 链了 `Qt6::GuiPrivate`（RHI 头住在 `include/QtGui/6.11.2/QtGui/rhi/qrhi.h`）；删掉这行会让 `src/gui` 编译不过（C1083: rhi/qrhi.h）。运行期仍只有 Qt6Core / Qt6Gui / Qt6Widgets 三个 DLL。
 
+## 窗口的输入口径（票 07：像素只有一个来源 + `--window-shot`）
+
+票 04 §7 登记过两条缺口（**不是**新发现）：① **拾取**（`GizmoSession` 的像素 -> 射线）还用票 01 那个
+`1280x800` 常数，而**装配**（相机矩阵的 aspect）已经用视口控件的真几何 ⇒ 在真窗口里点一根骨，点中的
+可能是**另一根**（用户看得见）；② `新建工程` 之后时间轴控件还在复述上一次的帧号与滑块位置。
+这一节是这两件事的收口（判据在 `tests/test_64_window_input_parity.py`）。
+
+### 1. 像素只有一个来源，两处用途
+
+* **来源**：视口控件自己的 `width()/height()` —— `MainWindow::sync_viewport_size()` 在**每条命令之前**
+  （+ 窗口缩放时）把它交给会话；会话只认调用方给的这一对（`AppSession::set_viewport_size`），
+  **同一对**同时交给两处：
+  * **装配**（`AppSession::assemble_viewport` -> `SessionSceneRequest` 的 width/height）——
+    相机矩阵的 aspect；
+  * **拾取 / 拖拽 / 手柄命中**（`GizmoSession::set_viewport_size` -> `request_.width/height`，
+    也就是 `viewport_aspect()` / `pixel_ray()` / `hit_test()` 的输入）—— 像素 -> 射线的那台相机。
+* **票 01 那个 1280x800 常数在窗口这条路上一个读点都没有了**（票 04 撤装配、票 07 撤拾取）。
+  命令行那两条路（`--gizmo-dump` / `--gizmo-window`）仍然由 `--viewport-size` 给，语义一个字没变。
+* 探针把三个数**并排**打在 `[PIXELS]` 行上（每一条 op 之后）：
+
+  ```text
+  [PIXELS] window op 2 widget=750x651 assembly=750x651 picking=750x651 matched=1 \
+           assembly_aspect=1.15207374 picking_aspect=1.15207373
+  ```
+
+  判据是**逐字相同**（`widget == assembly == picking`，而且都不是 `0x0`）：任何一处回落到常数
+  ⇒ `matched=0` ⇒ 红。为什么不能靠上传字节的指纹判：指纹只覆盖顶点 / 索引字节，**不含相机矩阵**
+  ——"画的是另一台相机"在指纹上**看不见**。
+* **没有像素就没有射线**：`GizmoSession::pixel_ray()` / `hit_test()` 在 0x0 时**点名拒绝**
+  （不拿常数顶上）；`AppSession::load()` / `load_project()` 在"真控件像素还没交进来"时也点名拒绝
+  （装载要那一对来建拾取会话）。测试注入 `$MMDM_WINDOW_ZERO_VIEWPORT=1`（默认关；生效时打一行
+  `[WARN]` 点名它是测试注入）故意交一对 0x0，让这条失败路径有判据。
+
+### 2. 真窗口：在骨投影到的像素上拾取
+
+```bat
+set QT_QPA_PLATFORM=windows
+build\mmdm_gui.exe --gizmo-dump build\pick.json --model assets\fixtures\pendulum-free.pmx \
+    --motion assets\fixtures\pendulum-free.vmd --viewport-size 750x651 \
+    --gizmo-op select:1 --gizmo-op hit:translate:0,0
+rem 读 handle_hit.pivot_screen = (375, 568.456482) —— 骨 #1 '支点' 头部世界位置的屏幕投影
+build\mmdm_gui.exe --window-probe \
+    --window-op open-model:assets\fixtures\pendulum-free.pmx \
+    --window-op open-motion:assets\fixtures\pendulum-free.vmd --window-op pick:375,568
+```
+
+* 判据用的像素**由投影算出来**（`--gizmo-dump` 的 `pivot_screen`；投影的唯一实现在 `gui/gizmo.h`），
+  不是手抄的魔法数；测试把视口尺寸从 `--smoke-test` 现读（另一条独立来源）再喂给 dump。
+* 实测（本机，真窗口 750x651）：`pick:375,568` ⇒ 命中骨 #1 `支点`（判据 `bone`、t=45.8878632）。
+  把**拾取**那一对改回票 01 的 1280x800 ⇒ 这条当场红（射线换了相机；本机实测**一根都不命中**）；
+  改成一个**别的**常数（离线几何 718x665）⇒ 同一条红，而且点名**另一根骨**（#2 `棒`）——
+  那就是"你点在手上、选中的是别处"的用户可见形态。
+
+### 3. `新建工程` 之后控件不复述旧状态
+
+* `TimelinePanel::detach_session()` 把**控件侧**状态一起复位：游标 / 范围 / 装载记录 / 播放状态 /
+  上一帧的指纹全清，滑块回 `0..0`，活标签直说"没有会话"（`没有会话：File → 新建工程 / 导入 PMX · VMD`）。
+* 面板那一半同形状：没有骨可显示时七个数值框一起归零（并且是**禁用**的）；大纲 0 行。
+* `[TIMELINE]` 的 `matched` 因此是"控件与结论是**同一份状态**"：有会话 ⇒ 控件游标 == 会话那一帧
+  （票 04 的原义）；**没有会话 ⇒ 控件也必须是"没有会话"的样子**（游标 / 滑块回零 + 活标签原文）。
+  探针另打一行 `[TIMELINE-LIVE]`，把控件**活标签**的原文交出去（判据读的是它，不是自己算出来的 0/1）：
+
+  ```text
+  [TIMELINE]      window op 5 slider=0 frame=0 session_frame=-1 matched=1 start=0 end=0 load_end=0 playing=0 has_session=0 cache=none error=-
+  [TIMELINE-LIVE] window op 5 no_session=1 frame_label=没有会话 time_label=没有会话 data_label=没有会话：… slider=0 range=0..0
+  ```
+
+### 4. `--window-shot <png>`（★ 不是判据 ★）
+
+```bat
+set QT_QPA_PLATFORM=windows
+build\mmdm_gui.exe --window-probe \
+    --window-op open-model:assets\fixtures\single-joint-pendulum.pmx \
+    --window-op open-motion:assets\fixtures\single-joint-pendulum.vmd \
+    --window-op frame:5 --window-shot build\logs\window-frame5.png
+```
+
+* 它只在 `--window-probe` 下有意义；**三条前置**缺一条就点名拒绝（rc=1，不写一张空壳图）：
+  ① 真窗口（offscreen 拿不到 RHI）；② 视口像素非零（`0x0` ⇒ 尺寸为零）；③ 有会话。
+* 产物那一行**复用**票 28 的 schema（`[OK] gui screenshot: path=… size=… bytes=… sha256=… colors=…`）；
+  `--window-shot` 打印的 PNG 与 `--screenshot` 是同一份 `capture_screenshot()`。
+* **它不是判据**：不比对像素、不存基线 PNG、不进 `tools\test.bat` 的判定 —— 判据只有
+  `--smoke-test` 与 `--window-probe`（GUI 的验收不看像素）。它存在的唯一理由是"**看起来对**"
+  （票 04 §7 说过：那三张图里没有一张是**装着模型**的真窗口）。
+
+### 5. 为什么 `tests/test_61_outliner_and_properties.py` 的像素被更新了
+
+* 票 03 钉的 `PICK_PIXEL=(640,780)` 是**在旧口径（1280x800）下量出来的**输入：骨 #1 的枢轴投影在
+  `(640, 804.591736)`，沿 `translate_y` 手柄往上 24 像素就是 `(640, 780)`。
+* 本票把拾取也换成"视口控件的真像素"⇒ 那一对像素变成 `718x665`（离线）/`750x651`（真窗口），
+  **同一个算法**给出的新值是 `(359, 645)`（枢轴投影 `(359, 668.816895)`，沿同一根手柄往上 24 像素）。
+  差值的原因只有一个：aspect 从 1.6 变成 1.07969928（同一根骨投影到不同的像素）。
+* 所以那一组数**不是**改成"另一个魔法数"，而是改成**由算法在运行时算出来**（`--smoke-test` 读控件几何
+  -> `--gizmo-dump` 读 `pivot_screen` 与 `translate_y` 的屏幕线段 -> 沿它走 24 / 104 像素）——
+  这样它不会再随字体 / DPI 假红，也不会成为第二个像素来源。
+
 ## 测试文件与用例数
-`tests/test_13_gui_shell.py` 9 · `tests/test_14_viewport.py` 25 · `tests/test_15_timeline.py` 32 · `tests/test_16_selection.py` 23 · `tests/test_17_undo.py` 20 · `tests/test_18_keyframing_loop.py` 22 · `tests/test_19_fold_integration.py` 8 · `tests/test_20_project_file.py` 18 · `tests/test_28_gui_screenshot.py` 18 · `tests/test_33_write_back.py` 22 · `tests/test_34_session_camera.py` 22 · `tests/test_36_session_honesty.py` 8 · `tests/test_40_ik_grab_gui.py` 12 · `tests/test_42_ik_chain_matches_real_mmd.py` 13 · `tests/test_59_window_wiring.py` 31（票 01）· `tests/test_60_file_actions.py` 27（票 02）· `tests/test_61_outliner_and_properties.py` 35（票 03） · `tests/test_62_viewport_timeline_binding.py` 24（票 04） · `tests/test_63_export_baked_vmd.py` 29（票 05）
+`tests/test_13_gui_shell.py` 9 · `tests/test_14_viewport.py` 25 · `tests/test_15_timeline.py` 32 · `tests/test_16_selection.py` 23 · `tests/test_17_undo.py` 20 · `tests/test_18_keyframing_loop.py` 22 · `tests/test_19_fold_integration.py` 8 · `tests/test_20_project_file.py` 18 · `tests/test_28_gui_screenshot.py` 18 · `tests/test_33_write_back.py` 22 · `tests/test_34_session_camera.py` 22 · `tests/test_36_session_honesty.py` 8 · `tests/test_40_ik_grab_gui.py` 12 · `tests/test_42_ik_chain_matches_real_mmd.py` 13 · `tests/test_59_window_wiring.py` 31（票 01）· `tests/test_60_file_actions.py` 27（票 02）· `tests/test_61_outliner_and_properties.py` 35（票 03） · `tests/test_62_viewport_timeline_binding.py` 24（票 04） · `tests/test_63_export_baked_vmd.py` 29（票 05） · `tests/test_64_window_input_parity.py` 24（票 07）
 
 全量（带 Qt）：`MMDM_QT_ROOT=<Qt 根> cmd //c "tools\test.bat"` ⇒ `Ran 1018 tests in 380.558s / OK`、`[SKIP-CENSUS] 跳过 0 条`、`[OK] 1018 个用例全部通过`；工程文件那一轮 `Ran 1138 tests in 454.412s / OK`。
 

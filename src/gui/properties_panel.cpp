@@ -149,10 +149,20 @@ void PropertiesPanel::refresh(AppSession &session) {
             // 程序化设值不触发 editingFinished（键盘跟踪已关、也没人来敲）—— 于是不构成环。
             it->second->setValue(value.second);
         }
-    } else if (pose_label_ != nullptr) {
-        pose_label_->setText(QString::fromStdString(pose.problem.empty()
-                                                       ? std::string("位姿读不出来")
-                                                       : pose.problem));
+    } else {
+        // ★ 票 07：没有骨可显示（没有会话 / 没选中骨）⇒ 七个框**一起**归零 ★
+        //   为什么：`新建工程` 之后会话空了，面板不该还复述**上一次那根骨**的七个数
+        //   （票 04 §7 登记的是时间轴那一半，面板这一半同一形状）。它们同时是**禁用**的
+        //   （上面那一行按 pose.ok 设的），所以"这里现在没有数"这件事在控件上看得见。
+        for (const PoseComponent &component : pose_components()) {
+            const auto it = fields_.find(component.name);
+            if (it != fields_.end() && it->second != nullptr) it->second->setValue(0.0);
+        }
+        if (pose_label_ != nullptr) {
+            pose_label_->setText(QString::fromStdString(pose.problem.empty()
+                                                           ? std::string("位姿读不出来")
+                                                           : pose.problem));
+        }
     }
 }
 

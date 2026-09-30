@@ -29,25 +29,21 @@ namespace {
 //   * substeps / camera_aspect：与票 14/15 的默认同一个数（substeps 2；aspect 1.6 = 1280/800）。
 constexpr const char *kAppSessionProfile = "none";
 constexpr int kAppSessionSubsteps = 2;
-// ★★ 票 04：票 01 那两个常数（1280x800）**不再是装配的输入** ★★
+// ★★ 票 04 + 票 07：票 01 那两个常数（1280x800）**不再是任何一条路的输入** ★★
 //
-// 装配（fill_upload / assemble_viewport）现在用的是**调用方交进来的真控件像素**
-//（AppSession::set_viewport_size；唯一来源 = 视口控件自己的 width()/height()）—— 真窗口里那个控件是
-// 750x651 这种大小（菜单栏 + 时间轴 + 两个 dock 把中央区挤剩这么多），拿 1280x800 顶上去画出来的是
-// **另一台相机**（aspect 1.6 vs 1.152），而这件事在"上传字节的指纹"上**看不见**（指纹只覆盖顶点/索引
-// 字节，不含相机矩阵）⇒ 于是"真控件像素"这条判据必须由**像素本身**（探针的 viewport=WxH 与
-// --viewport-dump 同一条口径）来判，不能靠指纹。
+// 票 04 撤掉了**装配**那一条（fill_upload / assemble_viewport 现在用调用方交进来的真控件像素）；
+// 票 07 撤掉了**拾取**那一条（GizmoSession 的像素空间与装配用的是**同一对** —— 一处读、两处用）。
+// 真窗口里那个控件是 750x651 这种大小（菜单栏 + 时间轴 + 两个 dock 把中央区挤剩这么多），拿 1280x800
+// 顶上去画出来的是**另一台相机**（aspect 1.6 vs 1.152），而这件事在"上传字节的指纹"上**看不见**
+//（指纹只覆盖顶点/索引字节，不含相机矩阵）⇒ 于是这两条判据只能由**像素本身**（探针的 [PIXELS] 行：
+// 装配用的那一对 vs 拾取用的那一对，逐字相同）与**射线本身**（"在骨投影到的像素上拾取必须命中那一根"）
+// 来判 —— 不能靠指纹，也不能靠"画得对"。
 //
-// 下面这两个数只剩**一处**用途：**拾取/操作器会话**（GizmoSession）的像素空间。那条路的像素是
-// "人点下去的那一下"的坐标（票 16/18 的口径），票 03 的 pick/grab 期望值就是在这两个数下算出来的；
-// 把拾取也换成真控件像素是**另一件事**（它会把票 03 的像素输入与命中结果一起挪动），本票不顺手做 ——
-// 登记在票面 Comments 的披露里（"没做成的事"）。
-constexpr int kGizmoSessionViewportWidth = 1280;
-constexpr int kGizmoSessionViewportHeight = 800;
-// 会话选项里的 camera_aspect：与票 14/15 的默认同一个数（1.6）。它**不是**装配的 aspect
-//（装配的 aspect 来自真控件像素）—— 它是 TimelineSession 自己的会话相机默认值，本票一个字没动。
-constexpr float kAppSessionAspect =
-    static_cast<float>(kGizmoSessionViewportWidth) / static_cast<float>(kGizmoSessionViewportHeight);
+// 唯一来源 = 视口控件自己的 width()/height()：MainWindow::sync_viewport_size() 在每条命令之前把它交给
+// 本类（set_viewport_size），本类**同时**交给装配（自己的成员）与拾取（操作器会话）。
+// 命令行那两条路（--gizmo-dump / --gizmo-window）仍由 --viewport-size 给 —— 语义一个字没变。
+constexpr float kAppSessionAspect = 1.6f;   // TimelineSession 自己的会话相机默认 aspect（1.6 = 1280/800）：
+                                            // 它**不是**装配的 aspect（那个来自真控件像素），票 04 起就没动过
 
 std::string yes_no(bool value) { return value ? "1" : "0"; }
 
@@ -109,7 +105,8 @@ std::vector<std::string> dialog_notes(const FileDialogResult &answer) {
 // 用同一个格式印出来才能**逐字**比。
 // ★ 票 03：一份已经开好的会话 -> 操作器会话要的那张请求表（**唯一**一份换算）★
 // 装上来之前用它的**静态**校验（validate_request）挡住"开不了"的那种；adopt 之后再没有失败分支。
-GizmoSessionRequest gizmo_request_for(const TimelineSession &session, const std::string &model_path) {
+GizmoSessionRequest gizmo_request_for(const TimelineSession &session, const std::string &model_path,
+                                      int viewport_width, int viewport_height) {
     GizmoSessionRequest request;
     request.model_path = model_path;
     request.motion_path = session.meta().motion_path;
@@ -118,8 +115,9 @@ GizmoSessionRequest gizmo_request_for(const TimelineSession &session, const std:
     request.frame = session.display_frame() >= 0 ? session.display_frame() : session.meta().start_frame;
     request.profile = kAppSessionProfile;
     request.substeps = kAppSessionSubsteps;
-    request.width = kGizmoSessionViewportWidth;    // 见上面那两个常数的注释（拾取那条路，票 03 的口径）
-    request.height = kGizmoSessionViewportHeight;
+    // ★ 票 07：像素 = 调用方交进来的那一对（与装配同一个来源）—— 这里**没有**常数 ★
+    request.width = viewport_width;
+    request.height = viewport_height;
     request.radius = kBonePickRadius;
     return request;
 }
@@ -546,6 +544,11 @@ AppOutcome AppSession::finish(AppOutcome outcome) {
 void AppSession::set_viewport_size(int width, int height) {
     viewport_width_ = width > 0 ? width : 0;
     viewport_height_ = height > 0 ? height : 0;
+    // ★★ 票 07：**同一对**同时交给拾取/拖拽那条路 ★★ —— 一处读、两处用：
+    //   * 装配读本类的 viewport_width_/height_（assemble_viewport -> SessionSceneRequest）；
+    //   * 像素 -> 射线读操作器会话那一份（GizmoSession::viewport_width()/height()）。
+    //   于是"画出来的画面"与"点下去的射线"不可能有两台相机（票 04 §7 的缺口就是它们漂了）。
+    gizmo_.set_viewport_size(viewport_width_, viewport_height_);
 }
 
 // ★★ 票 04：**唯一**一处装配 ★★ —— 把"此刻要交给视口的那批字节"算出来（纯读、不改会话、不碰控件）。
@@ -746,10 +749,23 @@ bool AppSession::load(const std::string &model_path, const std::string &motion_p
         if (error != nullptr) *error = fresh->last_error();
         return false;
     }
+    // ★ 票 07：拾取与装配共用**同一对**像素 ⇒ 装载时先把"那一对"要到手；没有像素就**点名拒绝**。
+    //   为什么不在 validate_request 里挡：那句报错是给命令行那两条路（--viewport-size）的，
+    //   窗口这条路上"没交过像素"是调用方的错（MainWindow 在每条命令之前 set_viewport_size()）。
+    if (!viewport_size_known()) {
+        if (error != nullptr) {
+            *error = "视口的**真控件像素**还没交给会话（现在 " + std::to_string(viewport_width_) + "x" +
+                     std::to_string(viewport_height_) +
+                     "）：拾取（像素 -> 射线）与装配（相机矩阵的 aspect）用的是**同一对**（票 07），"
+                     "没有它两处都算不出来 —— 调用方（MainWindow）在每条命令之前 set_viewport_size()。";
+        }
+        return false;
+    }
     // ★★ 票 03：会话归一 —— **先静态校验、再换上来** ★★
     // 校验用的是即将上来的那一份（fresh）现读的元数据，而且它**不碰**旧会话 ⇒ 校验失败时旧会话
     // （连同操作器会话借的那一份）原样留着：不留半个产物。校验过了 adopt() 就没有失败分支。
-    const GizmoSessionRequest gizmo_request = gizmo_request_for(*fresh, model_path);
+    const GizmoSessionRequest gizmo_request =
+        gizmo_request_for(*fresh, model_path, viewport_width_, viewport_height_);
     if (!GizmoSession::validate_request(gizmo_request, /*require_ops=*/false, error)) return false;
     session_ = std::move(fresh);
     // unique_ptr 搬的只是所有权 ⇒ 对象地址不变：借给操作器会话的就是**这一份**（唯一的一份 Scene）。
@@ -803,8 +819,19 @@ bool AppSession::load_project(const std::string &path, std::string *error) {
         fresh->project_evidence().model_reference.empty()
             ? std::string()
             : project_resolve_reference(path, fresh->project_evidence().model_reference);
+    // ★ 票 07：与 load() 同一条纪律 —— 像素（装配与拾取的那一对）先要到手，没有就点名拒绝 ★
+    if (!viewport_size_known()) {
+        if (error != nullptr) {
+            *error = "视口的**真控件像素**还没交给会话（现在 " + std::to_string(viewport_width_) + "x" +
+                     std::to_string(viewport_height_) +
+                     "）：拾取（像素 -> 射线）与装配（相机矩阵的 aspect）用的是**同一对**（票 07）—— "
+                     "调用方（MainWindow）在每条命令之前 set_viewport_size()。";
+        }
+        return false;
+    }
     // ★ 票 03：与 load() 同一条纪律 —— 先静态校验、再换上来，换上来之后借给操作器会话 ★
-    const GizmoSessionRequest gizmo_request = gizmo_request_for(*fresh, resolved_model);
+    const GizmoSessionRequest gizmo_request =
+        gizmo_request_for(*fresh, resolved_model, viewport_width_, viewport_height_);
     if (!GizmoSession::validate_request(gizmo_request, /*require_ops=*/false, error)) return false;
     session_ = std::move(fresh);
     gizmo_.adopt(*session_, gizmo_request);

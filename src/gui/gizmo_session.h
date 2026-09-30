@@ -267,6 +267,9 @@ struct GizmoSessionRequest {
     // 不成立（会点名说清楚）—— 但"这一帧这条 IK 关着"的**点名拒绝**与图无关（它是模型的事实）。
     std::string ik_graph_path;
     int substeps = 2;
+    // ★ 票 07：下面这两个数在**窗口那条路**上不再是常数 —— 由 AppSession::set_viewport_size() 按
+    //   视口控件的真几何**现填**（唯一的像素来源；命令行那两条路仍是 --viewport-size）。★
+    //   这里的默认值 1280x800 只服务命令行那两条路的"没给 --viewport-size"（语义一个字没变）。
     int width = 1280;
     int height = 800;
     float radius = kBonePickRadius;
@@ -353,6 +356,20 @@ public:
     //   * open()  —— 借用 + 静态校验（命令行那两条路；它们的会话在栈上，见 open_own_gizmo_session）。
     void adopt(TimelineSession &session, const GizmoSessionRequest &request);
     bool open(TimelineSession &session, const GizmoSessionRequest &request, std::string *error);
+
+    // ★★ 票 07：拾取 / 拖拽用的**像素空间**（宽高）—— 与装配用的是**同一对** ★★
+    //
+    // 为什么它必须与装配同源：像素 -> 射线用的是相机矩阵的 aspect（= width/height），而视口**画出来**的
+    // 那一套用的是同一个 aspect。两个来源 ⇒ 你点在手上、选中的是别处（票 04 §7 登记的缺口）。
+    // 窗口那条路的**唯一**来源是视口控件自己的 width()/height()：MainWindow::sync_viewport_size() 在每条
+    // 命令之前把它交给 AppSession，AppSession **同时**交给装配与这里（一处读、两处用）。
+    // 命令行那两条路（--gizmo-dump / --gizmo-window）仍然由 --viewport-size 给 —— 语义一个字没变。
+    //
+    // 0x0 = 还没交过 ⇒ pixel_ray() / hit_test() **点名拒绝**（拿一个常数顶上正是本票撤掉的那个错：
+    // 票 01 的 1280x800 在拾取这条路上从本票起不存在）。
+    void set_viewport_size(int width, int height);
+    int viewport_width() const { return request_.width; }
+    int viewport_height() const { return request_.height; }
     // **静态**校验（不碰会话）：窗口在"换上来之前"先问一次 ⇒ 失败时旧会话原样留着（不留半个产物）。
     // require_ops：命令行那两条路要 op 清单（没有就点名拒绝）；窗口那条路由控件/探针直接驱动，
     // 没有"op 脚本"这回事。
@@ -397,6 +414,7 @@ public:
 
     // ★ 三条唯一的鼠标入口（控件与无头都走它们）★
     //   press   —— 先拾取像素下的骨（票面第 1 条），再按**已备好的手柄**开始拖拽（没备手柄 = 只是拾取）
+    //   （★ 票 07：这三条与 hit_test 用的像素 = set_viewport_size() 交进来的那一对；0x0 ⇒ 点名拒绝 ★）
     //   move    —— 拖拽中的一次移动（把新像素喂成一条新射线）
     //   release —— 收尾：把拖拽的输出交给写回缝（算子），**不直接改数据**
     GizmoOpResult press(float px, float py);

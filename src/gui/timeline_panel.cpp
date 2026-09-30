@@ -113,8 +113,27 @@ void TimelinePanel::sync_range_from_session() {
     frame_ = std::max(start_, std::min(end_, frame_));
 }
 
+// ★★ 票 07：脱会话 = 控件侧的旧状态**一起**复位 ★★
+//
+// 为什么这不是"顺手清理"：会话已经空了（`新建工程`），控件还在复述**上一次**的帧号与滑块位置
+//（票 04 的探针原文 `[TIMELINE] matched=0 has_session=0`）—— 那正是"控件与结论必须是同一份"的反面：
+// 屏幕上那个数不再有任何生产者。于是这里把游标 / 范围 / 装载记录 / 播放状态 / 上一帧的指纹一起清掉，
+// 标签改说"没有会话"（refresh() 那一支），判据是 `[TIMELINE] matched=1 has_session=0` 加上
+// `[TIMELINE-LIVE]` 行里**活标签**的原文（tests/test_64_window_input_parity.py）。
 void TimelinePanel::detach_session() {
     session_ = nullptr;
+    frame_ = 0;
+    start_ = 0;
+    end_ = 0;
+    load_end_frame_ = 0;
+    playing_ = false;
+    if (timer_ != nullptr && timer_->isActive()) timer_->stop();
+    if (slider_ != nullptr) {
+        const QSignalBlocker blocker(*slider_);   // 复位不是"人拖了滑块"
+        slider_->setRange(0, 0);
+        slider_->setValue(0);
+    }
+    report_ = Report{};   // 上一帧的 cache / 指纹 / 错误一个都不留（没有会话 ⇒ cache="none"）
     refresh();
 }
 
@@ -223,6 +242,18 @@ void TimelinePanel::refresh() {
     report_.edit_records = session_ == nullptr ? 0 : session_->edit_records_written();
     if (session_ == nullptr) report_.cache = "none";
 
+    // ★ 票 07：没有会话时**三个标签都直说"没有会话"** —— 不再显示上一次的帧号/时刻/滑块位置
+    //（那些数此刻没有任何生产者；判据读的是**活标签**的原文，见 detach_session() 的注释）。★
+    if (session_ == nullptr) {
+        if (frame_label_ != nullptr) frame_label_->setText(QString::fromUtf8("没有会话"));
+        if (time_label_ != nullptr) time_label_->setText(QString::fromUtf8("没有会话"));
+        if (play_button_ != nullptr) play_button_->setText(QString::fromUtf8("播放"));
+        if (data_label_ != nullptr) {
+            data_label_->setText(QString::fromUtf8("没有会话：File → 新建工程 / 导入 PMX · VMD"
+                                                   "（时间轴只读会话，没有会话就没有可擦洗的帧）"));
+        }
+        return;   // 下面那几行（帧号 / 时刻 / 播放按钮 / 数据行）只在有会话时有意义
+    }
     if (frame_label_ != nullptr) {
         frame_label_->setText(QString::fromUtf8("帧 %1 / [%2..%3]")
                                   .arg(frame_)
