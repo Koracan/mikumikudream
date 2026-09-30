@@ -87,6 +87,9 @@ void printUsage()
                 "               每条 trigger **恰好一行**命令日志；摘掉一处 connect ⇒ 当场点名那个动作、rc=1\n"
                 "  --window-op <op>  --window-probe 的脚本（可重复、按顺序）：trigger:<动作稳定名> /\n"
                 "               open-model:<path> / open-motion:<path> / open-project:<path> / save-project:<path>\n"
+                "               ★ 票 05 ★ export-baked-vmd:<path>（导出烘焙 VMD：把这个会话的动作经**算子入口**\n"
+                "               跑 bake 塌陷成纯 FK；产物的字节与 CLI 那条命令**逐字节相同**；没有会话 / 没有\n"
+                "               动作 / 目标目录不存在 / 路径是目录 / 写盘失败 ⇒ 点名拒绝且**不留半个产物**）\n"
                 "               （**路径留空 = 走文件对话框**：无头下答案来自 $MMDM_FILE_DIALOG_ANSWERS，\n"
                 "               队列空 / 没注入 ⇒ 点名拒绝；真窗口下弹真 QFileDialog）/ frame:<n> / undo / redo /\n"
                 "               select:<骨下标>（动作稳定名 = app_actions() 里的那一个；见 docs/build/qt-gui.md）\n"
@@ -416,6 +419,12 @@ int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** 
 //
 // ★ 反证 A（注掉「新建工程」那一处 connect）与反证 B（把它接到一个空 lambda）都走下面这**一个**
 //   check_window_op()：两条反证共用同一个判据函数（票面要求）。
+//
+// ★ 票 05 加了一样（不改上面任何一行的 schema）★
+//   * 一个 op：export-baked-vmd:<path>（路径留空 = 走文件对话框）—— 于是"导出烘焙 VMD"这条命令在
+//     **无头**下也有判据：算子自己的日志行（[INFO] bake: …，与 CLI 打的是同一批）作为 notes 原样
+//     打出来（它们**不进**命令日志，"每条 trigger 恰好一行"不受影响），产物那一笔账（路径 / 字节数 /
+//     sha256）在结论的 message 里、状态栏里、以及磁盘上（测试自己算 sha256 与 CLI 的产物比）。
 //
 // ★ 票 04 加了三样（都不改上面那些行的 schema）★
 //   * 每条 op 之后两行**活控件**的字据：[VIEWPORT]（视口控件的真像素 WxH + 控件手里那一份字节 +

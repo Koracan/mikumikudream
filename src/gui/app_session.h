@@ -206,6 +206,34 @@ struct AppOutcome {
     //（在 AppSession 里另开一份会话 ⇒ 拖一次之后两者当场不同 ⇒ 红）。
     std::string edit_digest;
 
+    // ---- ★★ 票 05：导出烘焙 VMD 那一条的账 ★★ ----
+    //
+    // 它回答的是"这一步真的跑了算子、真的落了一个文件吗"，每一格都是**实测值**：
+    //   * export_operator / export_params —— 走的是**算子入口**（run_operator("bake", …)）与交给它的那一批
+    //     参数（唯一一份映射；票面与文档都读它）—— 于是"GUI 与 CLI 同一条算子、同一批参数语义"可判；
+    //   * export_motion_* —— 交给算子的那份"这个会话的动作"（物化出来的临时 VMD，用的是仓库唯一的
+    //     VMD 编码器 TimelineSession::write_motion_bytes = eval/vmd_draft.h 的 reproduce_motion）；
+    //   * export_product_* —— 落在人选路径上的产物（字节数 + sha256；**与 CLI 那一条逐字节比的就是它**）；
+    //   * export_scratch / operator_lines —— 算子写产物用的临时目录（跑完删掉）与它自己的日志行数。
+    bool export_attempted = false;      // 真的走到了"跑算子"这一步
+    bool export_ok = false;
+    bool export_ran_operator = false;   // 算子入口真的跑过（false 且 attempted ⇒ 拒绝在更早的一层）
+    std::string export_operator;        // "bake"
+    std::string export_params;          // 交给算子的参数（人读的一行；唯一一份映射）
+    std::string export_motion_path;     // 物化出来的会话动作（临时文件；跑完就删）
+    std::size_t export_motion_bytes = 0;
+    std::string export_motion_sha256;
+    bool export_motion_matches_source = false;   // 会话的载体自检：这份动作 == 源动作文件逐字节相同吗
+    std::string export_scratch;         // 算子的输出目录（临时；跑完删掉）
+    std::size_t export_operator_lines = 0;
+    std::string export_product_path;    // 产物落在哪（原样回显）
+    std::size_t export_product_bytes = 0;
+    std::string export_product_sha256;
+    std::string export_problem;         // 非空 ⇒ export_ok=false（点名）
+    // ★ 票 05：成功的**文件产物**命令在状态栏那一行**后面**追加的产物账（路径 + 字节数）。
+    // 空 = 这条命令没有产物（于是那些命令的状态栏**一个字都没变** —— 票 01/02 的契约不动）。
+    std::string product_summary;
+
     // ---- undo / redo 那一步自己的账（其它命令保持默认值）----
     bool undo_attempted = false;
     std::size_t undo_depth_before = 0, undo_depth_after = 0;
@@ -255,6 +283,8 @@ private:
 // open-motion:<path>       —— 打开动作；路径留空同上
 // open-project:<path>      —— ★ 票 02 ★ 打开工程文件（走既有的 project_load_path）；路径留空 = 走文件对话框
 // save-project:<path>      —— ★ 票 02 ★ 保存工程文件（走既有的 save_project()）；路径留空 = 走文件对话框
+// export-baked-vmd:<path>  —— ★ 票 05 ★ 导出烘焙 VMD：把**这个会话**的动作经**算子入口**跑 bake
+//                             塌陷成纯 FK；路径留空 = 走文件对话框（与票 02 **同一个**包装器 ask_file）
 // frame:<n>                —— 擦洗到第 n 帧
 // undo / redo              —— 一步撤销 / 一步重做（一次手势 = 一步）
 // select:<骨下标>          —— 选中一根骨（★ 票 03：这就是大纲那一行与视口拾取共用的**同一条命令** ★）
@@ -280,14 +310,16 @@ private:
 enum class WindowOpKind {
     Trigger, OpenModel, OpenMotion, OpenProject, SaveProject, SetFrame, Undo, Redo, SelectBone,
     Pick, OutlineRow, Pose, KeyPose, Mouse,
-    Assemble, ViewportLedger, Play   // ★ 票 04 ★
+    Assemble, ViewportLedger, Play,   // ★ 票 04 ★
+    ExportBakedVmd                    // ★ 票 05 ★
 };
 
 struct WindowOp {
     WindowOpKind kind = WindowOpKind::Trigger;
     std::string text;        // 原样（报告里点名用）
     std::string name;        // Trigger：动作稳定名 / KeyPose：骨名（空 = 选中的那根）
-    std::string path;        // OpenModel / OpenMotion / OpenProject / SaveProject：路径（空 = 走对话框）
+    std::string path;        // OpenModel / OpenMotion / OpenProject / SaveProject / ExportBakedVmd：
+                             // 路径（空 = 走对话框）
     int frame = 0;           // SetFrame / KeyPose（-1 = 用会话当前那一帧）
     int bone = -1;           // SelectBone
     float px = 0.0f, py = 0.0f;   // Pick：像素（与视口控件的坐标同一套：左上角原点、y 向下）
@@ -325,6 +357,12 @@ public:
     // 路径留空 = 走文件对话框（交互路 / 注入路都是同一个包装器）。
     AppOutcome open_project(const std::string& path, const std::string& action = std::string());
     AppOutcome save_project(const std::string& path, const std::string& action = std::string());
+    // ★ 票 05 ★ 导出烘焙 VMD：把这个会话的动作经**算子入口**（run_operator("bake", …)，与 CLI 同一条路、
+    // 同一批参数语义）塌陷成纯 FK，写好产物；产物的字节与 CLI 那条命令的产物**逐字节相同**。
+    //   * 没有会话 / 没有动作 / 目标目录不存在 / 路径是目录 / 写盘失败 ⇒ **点名拒绝**，且**不留半个产物**；
+    //   * 路径留空 = 走文件对话框（与票 02 **同一个**包装器 ask_file）；
+    //   * 它**只**写产物那一个文件：源 PMX / 源 VMD **一个字节都不动**，也**不**写 .pmm（ADR-0010）。
+    AppOutcome export_baked_vmd(const std::string& path, const std::string& action = std::string());
     AppOutcome set_frame(int frame, const std::string& action = std::string());
     AppOutcome undo(const std::string& action = std::string());
     AppOutcome redo(const std::string& action = std::string());
@@ -439,6 +477,14 @@ private:
                               const struct FileDialogResult& answer);
     // 保存工程对话框的默认文件名（从会话来的一个**人读**建议，不是真值）。
     std::string suggested_project_name() const;
+    // ★ 票 05 ★ 导出那条路的三个私有件（都只有一处实现）：
+    //   * do_export_baked_vmd —— 命令的**唯一**实现（路径已经拿到了；对话框那一层在 export_baked_vmd 里）；
+    //   * suggested_export_name —— 导出对话框的默认文件名（<模型文件主干>_baked.vmd，人读建议）；
+    //   * export_parameters —— 会话状态 -> 交给算子的那一批参数（**唯一**一份映射：profile/substeps/
+    //     起始帧/末帧/physics 都在这里决定；票面与文档读的就是它拼出来的那一行）。
+    AppOutcome do_export_baked_vmd(const std::string& resolved, const std::string& action,
+                                   std::vector<std::string> notes);
+    std::string suggested_export_name() const;
     // 编辑（撤销/重做）让帧缓存与世界都作废了 ⇒ **同一帧重跑求值**（否则上传的是编辑前的字节）。
     // 目标帧不在活范围里时停在起始帧，并把这件事写进结论的消息（**点名**，不静默）。
     void reevaluate_after_edit(AppOutcome* outcome);

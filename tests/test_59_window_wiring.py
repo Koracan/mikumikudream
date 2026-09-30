@@ -17,7 +17,10 @@ sha256，与 --gizmo-dump / --viewport-dump 同一条口径）。
      每一项的 menu / command / ticket 与那份名单一致，且**显示文本里没有「（票 N）」**这种化石；
   ② 每个菜单项触发一次**恰好产生一行**命令日志（14 项全触发一遍；撤销/重做的正控用
      $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 造出一次装载期编辑 ⇒ 栈非空）；
-  ③ 没实现的那几项（导出烘焙 VMD = 票 05）**不是死项**：ok=false + 点名「这一票还没做（票 0X）」；
+  ③ 票 01 立的「没实现的项不是死项」这条规矩：ok=false + 点名「这一票还没做（票 0X）」；
+     （★ 票 05 ★：「导出烘焙 VMD」也变成真的了 ⇒ 这一轮之后**一项都没有**"还没做"的了；
+       本文件只改了那一格 ticket + 下面那个"14 项全触发"的正控多喂一个答案。它的判据在
+       tests/test_63_export_baked_vmd.py。）
      （★ 票 03 ★：「打关键帧」从"点名拒绝"变成真的了 ⇒ 它的 ticket 从 3 变成 0；本文件只改了
       那一格 + 给它的触发插了一条 select:0（它要有一根选中的骨）。它自己的判据在
       tests/test_61_outliner_and_properties.py。）
@@ -77,7 +80,9 @@ ACTIONS = {
     "mmdm_action_import_pmx_vmd": ("mmdm_menu_file", "open_model", 0),
     "mmdm_action_open_project": ("mmdm_menu_file", "open_project", 0),
     "mmdm_action_save_project": ("mmdm_menu_file", "save_project", 0),
-    "mmdm_action_export_baked_vmd": ("mmdm_menu_file", "export_baked_vmd", 5),
+    # ★ 票 05 ★：「导出烘焙 VMD」从"点名拒绝（这一票还没做（票 05））"变成真的 ⇒ ticket 5 -> 0。
+    # 本文件**只改了这一格**（其余 13 项一字未动；这一项自己的判据在 tests/test_63_export_baked_vmd.py）。
+    "mmdm_action_export_baked_vmd": ("mmdm_menu_file", "export_baked_vmd", 0),
     "mmdm_action_quit": ("mmdm_menu_file", "quit", 0),
     "mmdm_action_undo": ("mmdm_menu_edit", "undo", 0),
     "mmdm_action_redo": ("mmdm_menu_edit", "redo", 0),
@@ -295,6 +300,7 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
         #   ① 夹具 .pmx（导入 = 新会话 + 装上模型）
         #   ② 下面先自己存出来的一份工程文件（打开工程走既有的工程文件实现）
         #   ③ 一个可写的产物路径（保存工程）
+        #   ④ 一个可写的产物路径（★ 票 05 ★ 导出烘焙 VMD —— 它现在是**真的**了，要一个目标路径）
         os.makedirs(TMP, exist_ok=True)
         cls.project = os.path.join(TMP, "trigger-all.project.json")
         seed = run_raw("--timeline-dump", os.path.join(TMP, "trigger-all-seed.json"),
@@ -303,7 +309,9 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
         if seed.returncode != 0:
             raise AssertionError("造不出「打开工程」那一项要用的工程文件：\n%s" % text_of(seed))
         cls.saved = os.path.join(TMP, "trigger-all-saved.project.json")
-        answers = ";".join([FIXTURE_MODEL, cls.project, cls.saved])
+        # ★ 票 05 ★：导出那一项也要一个路径（它的产物；答案队列**按触发顺序**取，所以它在最后）。
+        cls.baked = os.path.join(TMP, "trigger-all-baked.vmd")
+        answers = ";".join([FIXTURE_MODEL, cls.project, cls.saved, cls.baked])
         cls.proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, *cls.ops,
                              env={"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1",
                                   "MMDM_FILE_DIALOG_ANSWERS": answers})
@@ -330,21 +338,20 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
             self.assertEqual(step["action"], step["op"].split(":", 1)[1],
                              "触发之后那条结论属于别的动作（说明这个 QAction 没接上）：%s" % step)
 
-    def test_the_unimplemented_items_refuse_with_their_ticket_number(self):
-        """没实现的那几项**不是死项**：ok=false + 点名「这一票还没做（票 0X）」。"""
-        seen = 0
+    def test_there_is_no_unimplemented_item_left(self):
+        """★ 票 05 ★：票 01 立的「没实现的项不是死项」这条规矩这一轮**用完了** —— 14 项全是真的。
+
+        这一条仍然会失败（不是空转）：本文件那份名单里一旦出现"这一票还没做"的项，或者探针报出来的
+        任何一项**自己**说 status=not-implemented（有人把某一项退回"点名拒绝"），当场红。
+        """
+        self.assertEqual(NOT_IMPLEMENTED, [],
+                         "票 05 之后不该还有「这一票还没做」的项（本文件的台账与实现漂了？）")
         for step in steps(self.proc):
             if not step["op"].startswith("trigger:"):
                 continue
-            name = step["op"].split(":", 1)[1]
-            if name not in NOT_IMPLEMENTED:
-                continue
-            seen += 1
-            expected = "这一票还没做（票 %02d）" % ACTIONS[name][2]
-            self.assertEqual(step["ok"], "0", "%s 没实现，却报 ok=1：%s" % (name, step))
-            self.assertEqual(step["status"], "not-implemented", "%s：%s" % (name, step))
-            self.assertIn(expected, step["message"], "%s 没点名「%s」：%s" % (name, expected, step))
-        self.assertEqual(seen, len(NOT_IMPLEMENTED), self.blob)
+            self.assertNotEqual(step["status"], "not-implemented",
+                                "%s 还是「这一票还没做」（票 01 的规矩这一轮该用完了）：%s"
+                                % (step["op"], step["raw"]))
 
     def test_undo_and_redo_really_walk_the_cursor_over_the_load_time_edit(self):
         """$MMDM_TIMELINE_SHRINK_LAST_FRAME=1 造出的那一次装载期编辑：撤销/重做各走一步（游标动、depth 不动）。"""

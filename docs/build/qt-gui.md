@@ -419,7 +419,7 @@ python tests\run_all.py --pattern "test_20_*.py"
 * `src/gui/CMakeLists.txt` 链了 `Qt6::GuiPrivate`（RHI 头住在 `include/QtGui/6.11.2/QtGui/rhi/qrhi.h`）；删掉这行会让 `src/gui` 编译不过（C1083: rhi/qrhi.h）。运行期仍只有 Qt6Core / Qt6Gui / Qt6Widgets 三个 DLL。
 
 ## 测试文件与用例数
-`tests/test_13_gui_shell.py` 9 · `tests/test_14_viewport.py` 25 · `tests/test_15_timeline.py` 32 · `tests/test_16_selection.py` 23 · `tests/test_17_undo.py` 20 · `tests/test_18_keyframing_loop.py` 22 · `tests/test_19_fold_integration.py` 8 · `tests/test_20_project_file.py` 18 · `tests/test_28_gui_screenshot.py` 18 · `tests/test_33_write_back.py` 22 · `tests/test_34_session_camera.py` 22 · `tests/test_36_session_honesty.py` 8 · `tests/test_40_ik_grab_gui.py` 12 · `tests/test_42_ik_chain_matches_real_mmd.py` 13 · `tests/test_59_window_wiring.py` 31（票 01）· `tests/test_60_file_actions.py` 27（票 02）· `tests/test_61_outliner_and_properties.py` 35（票 03） · `tests/test_62_viewport_timeline_binding.py` 24（票 04）
+`tests/test_13_gui_shell.py` 9 · `tests/test_14_viewport.py` 25 · `tests/test_15_timeline.py` 32 · `tests/test_16_selection.py` 23 · `tests/test_17_undo.py` 20 · `tests/test_18_keyframing_loop.py` 22 · `tests/test_19_fold_integration.py` 8 · `tests/test_20_project_file.py` 18 · `tests/test_28_gui_screenshot.py` 18 · `tests/test_33_write_back.py` 22 · `tests/test_34_session_camera.py` 22 · `tests/test_36_session_honesty.py` 8 · `tests/test_40_ik_grab_gui.py` 12 · `tests/test_42_ik_chain_matches_real_mmd.py` 13 · `tests/test_59_window_wiring.py` 31（票 01）· `tests/test_60_file_actions.py` 27（票 02）· `tests/test_61_outliner_and_properties.py` 35（票 03） · `tests/test_62_viewport_timeline_binding.py` 24（票 04） · `tests/test_63_export_baked_vmd.py` 29（票 05）
 
 全量（带 Qt）：`MMDM_QT_ROOT=<Qt 根> cmd //c "tools\test.bat"` ⇒ `Ran 1018 tests in 380.558s / OK`、`[SKIP-CENSUS] 跳过 0 条`、`[OK] 1018 个用例全部通过`；工程文件那一轮 `Ran 1138 tests in 454.412s / OK`。
 
@@ -552,6 +552,72 @@ $ build\mmdm_gui.exe --window-probe --window-op open-model:… --window-op open-
   B 时间轴自己数帧（不同步会话）⇒ ④ 的那半（"n 个滴答推着会话走"）红（1 条用例）；
   C 装配尺寸改回 1280x800 ⇒ ⑤ 红（11 条用例）。
 * `key_widgets()` **一条都没加**（13/13 与它的每一处钉照旧）；动作清单一个字没动。
+
+## 导出烘焙 VMD 走算子（票 05：与 CLI 逐字节对账）
+
+`File → 导出烘焙 VMD` 现在是**真的**：把这个**会话**的动作经**算子入口**（`run_operator("bake", …)` ——
+与 CLI 的 `mmdm bake` **同一条路、同一批参数语义**）塌陷成纯 FK，产物的字节与 CLI 那条命令**逐字节
+相同**（ADR-0010 的交付面：未修改的 PMX + 一份烘焙 VMD）。
+
+```bat
+set PATH=<repo>\.dsh\qt\6.11.2\msvc2022_64\bin;%PATH%
+rem ① GUI 那一侧（无头；offscreen）
+build\mmdm_gui.exe --window-probe ^
+    --window-op open-model:assets\fixtures\single-joint-pendulum.pmx ^
+    --window-op open-motion:assets\fixtures\single-joint-pendulum.vmd ^
+    --window-op export-baked-vmd:build\logs\exported.vmd
+rem ② CLI 那一侧（**同一条算子**、同一批参数语义：会话 profile=none ⇒ --physics off）
+build\mmdm.exe bake --model assets\fixtures\single-joint-pendulum.pmx ^
+    --motion assets\fixtures\single-joint-pendulum.vmd --output-dir build\logs\cli-bake ^
+    --start 0 --end 40 --physics off
+rem ③ 对账：两条命令的产物必须同一个 sha256（实测 26bce40f…）
+certutil -hashfile build\logs\exported.vmd SHA256
+certutil -hashfile build\logs\cli-bake\single-joint-pendulum_baked.vmd SHA256
+rem ④ 菜单那一项（真窗口弹真 QFileDialog；无头下要注入答案）
+set MMDM_FILE_DIALOG_ANSWERS=build\logs\exported-from-menu.vmd
+build\mmdm_gui.exe --window-probe ^
+    --window-op open-model:assets\fixtures\single-joint-pendulum.pmx ^
+    --window-op open-motion:assets\fixtures\single-joint-pendulum.vmd ^
+    --window-op trigger:mmdm_action_export_baked_vmd
+```
+
+* **命令面**：`AppSession::export_baked_vmd(path)`；路径留空 = 走文件对话框（与票 02 **同一个**包装器
+  `ask_file()`，新的 kind = `export-baked-vmd`，**保存类**：目标目录必须在、目标不能是目录）。
+  探针的新 op：`export-baked-vmd:<path>`（留空 = 走对话框）。
+* **它做什么**（三个决定；理由逐条写在 `src/gui/app_session.cpp` 那一段注释里）：
+  1. 交给算子的动作是**这个会话的动作**（不是"源 VMD 文件"）：算子只吃文件路径，而会话里的动作住在内存里
+     —— 从**工程文件**打开的会话根本没有源 VMD（动作内嵌在文件里）⇒ 先把它物化成一个临时 VMD。物化用的是
+     仓库**唯一**的 VMD 编码器 `TimelineSession::write_motion_bytes`（= `eval/vmd_draft.h` 的
+     `reproduce_motion`）⇒ "模型 + 动作"与"从工程文件打开"两条路在同一次输入下交给算子的是同一批字节；
+  2. 产物的字节来自**算子自己写出来的那份文件**（算子里的写出路径 = `io::write_vmd`），原样搬到人选的
+     路径 —— 一个字节都不重编码。**为什么不用 `reproduce_motion` 编码产物**：那是"把会话那份草稿编码
+     一遍"，写不出烘焙的结果（逐帧稠密的物理 / IK 键、帧 0 的 IK 关闭键、付与的逆变换都是算子算出来的）；
+  3. 落盘是"先写 `<path>.part`，再改名"：写盘中途失败 ⇒ 把 `.part` 删掉 ⇒ **不留半个产物**，
+     盘上原有的那个文件也一个字节都没动。
+* **参数语义**（唯一一份映射在 `AppSession::do_export_baked_vmd`）：`model` = 这个会话的 PMX
+  （工程文件那条路是**解析之后**的路径）；`motion` = 物化出来的会话动作；`output-dir` = 临时目录；
+  `start` / `end` = 会话的**【活】**范围（起始帧 ADR-0009、末帧是编辑之后重算出来的活值）；
+  会话 profile 是 `none`（交互会话的默认）⇒ `--physics off`（没有步进器 ⇒ 烘出来的就是窗口里
+  看见的那份 FK / IK），别的 profile ⇒ `--profile <名> --substeps <n> --physics on`。
+  **不给** `--substeps` 配 `--physics off`：bake 自己拒绝那个组合（flag 适用域表）。
+* **不给什么**：**不写源 VMD**（GUI 从不写源 VMD）、**不写 .pmm**、**不落地 manifest.json**（算子顺手写的
+  manifest 在**临时目录**里、随它删）—— 产物目录里只多产物那一个文件。
+* **状态栏**：成功的导出在会话状态那一行**后面**接一句产物账（路径 + 字节数 + sha256）—— 票 01/02 的
+  "成功 = 会话状态那一行"契约不动（前缀逐字未变；没有产物的命令文本一个字都没变）。
+* **判据**（`tests/test_63_export_baked_vmd.py`）：① GUI 产物 sha256 == CLI 产物 sha256（期望值来自
+  **CLI 那条命令**的产物，不是被测实现自报的）；② 源 PMX / 源 VMD 导出前后逐位不变、产物目录里只多产物
+  那一个文件（没有 `.part`、没有 manifest）；③ 工程文件那条路 == 模型 + 动作那条路（逐字节相同）；
+  ④ 失败路径（没有会话 / 没有动作 / 目标目录不存在 / 路径是目录 / 路径被占用（只读目标）/ 队列空 /
+  没注入就点菜单）逐条点名 + rc 非零 + 不留半个产物；⑤ 真资产 miku + lamb-long（`require_miku()` /
+  `require_lamb()`：缺了**红**）真的导出一次并与 CLI 对账。
+* **两条反证**（真做：改源码 → 重建 → 红 → 还原 → 再建 → 绿；两条共用 `assert_exported_product()`）：
+  **A** 让 GUI 走"未烘焙的 FK 直出"（跳过烘焙算子）⇒ 与 CLI 的字节对账红；**B** 让写盘失败被吞掉
+  （返回 ok=1 但不写文件）⇒「产物必须存在且字节数非零」红。原始输出在票面 Comments。
+* 实测（本机，offscreen；原始输出见票面）：夹具 **9398 字节 `sha256=26bce40f…`（GUI == CLI）**；
+  真资产 miku + lamb-long **83098461 字节 `sha256=13560604…`（GUI == CLI）** —— 真实动作不能逐字节
+  复现，所以 CLI 那一侧喂的是**同一批**物化出来的动作字节（`--timeline-dump --project-write-motion`，
+  与窗口那条路**同一条**编码器）。
+  `tests/test_63_export_baked_vmd.py`（29 条，`Ran 29 tests / OK / 跳过 0 条`）。
 
 ## 会话诚实（载体自检 `carrier`）
 * 装载时跑一次载体自检 `reproduce_motion(model, camera_motion, source_bytes, UnkeyedPlacement::Anchored)`（`eval/vmd_draft.h`，与 CLI 同一份实现、同一个枚举值），结论在 `--timeline-dump` 的 `carrier` 对象里：`checked` / `ok` / `matches_source` / `not_reproducible`（= `checked && ok && !matches_source`）/ `reencoded_bytes` / `source_bytes` / `first_difference` / `error` / `problem`；`--gizmo-dump` 每次写回的 `edit` 对象有 `carrier_checked` / `carrier_not_reproducible` / `carrier_problem`。

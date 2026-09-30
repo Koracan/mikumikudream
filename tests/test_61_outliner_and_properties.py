@@ -634,8 +634,10 @@ class KeyposeTest(ProbeCase):
         self.assertEqual(found["mmdm_action_keypose"]["command"], "keypose")
         self.assertEqual(found["mmdm_action_keypose"]["menu"], "mmdm_menu_edit")
         self.assertNotIn("（票", found["mmdm_action_keypose"]["label"])
-        # 还没实现的那一项仍然是「点名拒绝」（票 05：导出烘焙 VMD）—— 别人的票不许顺手做
-        self.assertEqual(found["mmdm_action_export_baked_vmd"]["ticket"], "5",
+        # ★ 票 05 ★：导出烘焙 VMD 那一格现在也是 0 了（那一票到了）——本文件原来钉的是"它还是 5"。
+        #   本文件从票 03 交出来之后**只改了这一处 + 下面那条上限用例**（理由写在票 05 的票面 Comments：
+        #   "我改了谁、为什么"）。它自己的判据在 tests/test_63_export_baked_vmd.py。
+        self.assertEqual(found["mmdm_action_export_baked_vmd"]["ticket"], "0",
                          found["mmdm_action_export_baked_vmd"])
 
     def test_keypose_without_a_selected_bone_is_refused(self):
@@ -685,15 +687,15 @@ class ContractTest(ProbeCase):
         self.assertIn("mmdm_outliner_tree", blob, blob)
         self.assertIn("mmdm_properties_body", blob, blob)
 
-    def test_the_export_ticket_is_still_the_other_tickets_business(self):
-        """上限：导出烘焙 VMD（票 05）继续**点名拒绝**（本票不顺手做）。"""
-        proc = run_probe("trigger:mmdm_action_export_baked_vmd")
+    def test_the_export_ticket_has_its_own_judgement_now(self):
+        """★ 票 05 ★：原来这里钉的是"导出烘焙 VMD（票 05）继续点名拒绝"（**本票的上限**：别人的票
+        不许顺手做）。票 05 到了 ⇒ 这一条翻过来：台账里那一格是 0、也不再点名「这一票还没做」——
+        有人把它退回去 ⇒ 当场红。它自己的判据在 tests/test_63_export_baked_vmd.py。"""
+        proc = run_probe("trigger:mmdm_action_new_project")
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, "「没实现」是**设计好的**点名拒绝（探针不为它变红）：\n%s" % blob)
-        step = steps(proc)[0]
-        self.assertEqual(step["ok"], "0", step["raw"])
-        self.assertEqual(step["status"], "not-implemented", step["raw"])
-        self.assertIn("这一票还没做（票 05）", step["message"], step["raw"])
+        self.assertEqual(proc.returncode, 0, blob)
+        self.assertEqual(actions(proc)["mmdm_action_export_baked_vmd"]["ticket"], "0", blob)
+        self.assertNotIn("这一票还没做（票 05）", blob, blob)
 
 
 if __name__ == "__main__":

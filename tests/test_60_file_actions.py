@@ -20,7 +20,8 @@
      不留下半个产物**；
   ⑥ 契约不动：只有那三项的 ticket 从 2 变 0（其余 11 项一字不改）；--smoke-test 仍 key widgets=13/13；
      （★ 票 03 ★：「打关键帧」的 ticket 3 -> 0 也改了本文件的两处台账断言 —— 见下方各自的注释）
-     票 05（导出烘焙 VMD）与票 03（打关键帧）**继续**点名拒绝（本票不许顺手实现它们）。
+     （★ 票 05 ★：「导出烘焙 VMD」的 ticket 5 -> 0 同理改了本文件的两处台账断言；它现在是**真的**了，
+       自己的判据在 tests/test_63_export_baked_vmd.py —— 本文件不再声称它"继续点名拒绝"。）
 
 反证（**手工**做一次、原始输出记在票面 Comments；本文件不藏临时开关 —— 开关会让正控失去意义）：
   A 让对话框包装器（src/gui/file_dialogs.cpp）**不做存在性检查**就交出去 ⇒ 「不存在的文件必须点名」
@@ -69,7 +70,9 @@ ACTIONS = {
     "mmdm_action_import_pmx_vmd": ("mmdm_menu_file", "open_model", 0),
     "mmdm_action_open_project": ("mmdm_menu_file", "open_project", 0),
     "mmdm_action_save_project": ("mmdm_menu_file", "save_project", 0),
-    "mmdm_action_export_baked_vmd": ("mmdm_menu_file", "export_baked_vmd", 5),
+    # ★ 票 05 ★：「导出烘焙 VMD」也从"点名拒绝（票 05）"变成真的 ⇒ ticket 5 -> 0
+    #（这一格是本文件从票 03 交出来之后**唯一**被改的地方；它的判据在 tests/test_63_export_baked_vmd.py）。
+    "mmdm_action_export_baked_vmd": ("mmdm_menu_file", "export_baked_vmd", 0),
     "mmdm_action_quit": ("mmdm_menu_file", "quit", 0),
     "mmdm_action_undo": ("mmdm_menu_edit", "undo", 0),
     "mmdm_action_redo": ("mmdm_menu_edit", "redo", 0),
@@ -82,7 +85,9 @@ ACTIONS = {
     "mmdm_action_help_usage": ("mmdm_menu_help", "help_usage", 0),
     "mmdm_action_help_about": ("mmdm_menu_help", "help_about", 0),
 }
-# 还没实现的那一项（票 05）：触发时仍然**点名拒绝**，不许顺手实现（票 03 之后只剩它）。
+# 还没实现的项：★ 票 05 之后**一项都没有**（票 01 立的"未实现项不是死项"这条规矩这一轮用完了）★。
+# 它仍然会被判：下面 test_the_ticket_05_action_is_now_real_and_has_its_own_judgement 要求它是空的，
+# 而且探针报出来的台账里不许再出现 ticket != 0（有人把某一项退回去 ⇒ 当场红）。
 STILL_NOT_IMPLEMENTED = {name: spec[2] for name, spec in ACTIONS.items() if spec[2] != 0}
 
 DIALOG_LINE = re.compile(
@@ -580,23 +585,22 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(fields["command"], command, "%s 接错命令：%s" % (name, fields))
             self.assertEqual(int(fields["ticket"]), ticket, "%s 的票号台账不对：%s" % (name, fields))
             self.assertNotIn("（票", fields["label"], "%s 的显示文本里有化石后缀：%s" % (name, fields))
-        # ★ 票 03 ★：13 项（14 - 票 05）——票 02 交出来时是 12 项（那时 03 还没做）。
-        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 13,
-                         "票 02 + 票 03 之后应当只剩 13 项 ticket=0（14 - 票 05）")
+        # ★ 票 05 ★：14 项（全都实现）——票 02 交出来时是 12 项（那时 03/05 还没做），票 03 之后 13 项。
+        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 14,
+                         "票 05 之后 14 项应当全都是 ticket=0")
 
-    def test_the_ticket_05_action_still_refuses_by_name(self):
-        """★ 票 03 ★：原来这里钉的是"票 05 与票 03 都还要点名拒绝"——票 03 把「打关键帧」接上了，
-        于是这一条只剩票 05（它不是本票的活，谁顺手做了谁红）。"""
-        proc = run_probe("trigger:mmdm_action_export_baked_vmd")
+    def test_the_ticket_05_action_is_now_real_and_has_its_own_judgement(self):
+        """★ 票 05 ★：原来这里钉的是"票 05 还要点名拒绝"（那是票 03 留下的**上限**：不是本票的活，
+        谁顺手做了谁红）。现在票 05 到了 —— 这一条翻过来：**不许**再点名拒绝，台账里也不许再有
+        ticket != 0（有人把它退回去 ⇒ 当场红）。它自己的判据在 tests/test_63_export_baked_vmd.py。"""
+        self.assertEqual(STILL_NOT_IMPLEMENTED, {},
+                         "票 05 之后不该还有「这一票还没做」的项")
+        proc = run_probe("trigger:mmdm_action_new_project")
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, "设计好的拒绝不算红（票 01 的判据）：\n%s" % blob)
-        for index, name in enumerate(("mmdm_action_export_baked_vmd",)):
-            step = one_step(proc, index)
-            self.assertEqual(step["ok"], "0", step["raw"])
-            self.assertEqual(step["status"], "not-implemented", step["raw"])
-            expected = "这一票还没做（票 %02d）" % STILL_NOT_IMPLEMENTED[name]
-            self.assertIn(expected, step["message"], step["raw"])
-        self.assertEqual(sorted(STILL_NOT_IMPLEMENTED), ["mmdm_action_export_baked_vmd"])
+        self.assertEqual(proc.returncode, 0, blob)
+        fields = action_lines(proc)["mmdm_action_export_baked_vmd"]
+        self.assertEqual(int(fields["ticket"]), 0, fields)
+        self.assertNotIn("（票", fields["label"], fields)
 
     def test_the_smoke_test_contract_is_untouched(self):
         proc = run_raw("--smoke-test")

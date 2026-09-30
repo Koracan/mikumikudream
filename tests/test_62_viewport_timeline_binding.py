@@ -715,18 +715,19 @@ class ContractTest(ProbeCase):
         self.assertIn("menus=File,Edit,View,Help", blob)
 
     def test_the_action_list_is_untouched(self):
-        """动作清单一个字都没动（14 项；只有 Export 那一格还是票 05 的点名拒绝）——
-        票 04 加的两个 op（assemble / ledger）**不是**菜单项。"""
-        proc = run_probe("trigger:mmdm_action_export_baked_vmd")
+        """动作清单的**规模**一个字都没动（14 项）——票 04 加的两个 op（assemble / ledger）**不是**菜单项。
+
+        ★ 票 05 ★：本文件原来还钉着"Export 那一格还是票 05 的点名拒绝"——那一票到了 ⇒ 那一格现在是 0，
+        这一条改成"它已经不是 not-implemented 了"（本文件从票 04 交出来之后**只改了这一处**）。
+        """
+        proc = run_probe("trigger:mmdm_action_new_project")
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, "「没实现」是设计好的点名拒绝：\n%s" % blob)
+        self.assertEqual(proc.returncode, 0, blob)
         found = actions(proc)
         self.assertEqual(len(found), 14, sorted(found))
-        self.assertEqual(found["mmdm_action_export_baked_vmd"]["ticket"], "5",
+        self.assertEqual(found["mmdm_action_export_baked_vmd"]["ticket"], "0",
                          found["mmdm_action_export_baked_vmd"])
-        step = steps(proc)[0]
-        self.assertEqual(step["status"], "not-implemented", step["raw"])
-        self.assertIn("这一票还没做（票 05）", step["message"], step["raw"])
+        self.assertNotIn("这一票还没做（票 05）", blob, blob)
         names = [action["objectName"] for action in found.values()]
         for op_name in ("assemble", "ledger", "play"):
             self.assertNotIn(op_name, names, names)
