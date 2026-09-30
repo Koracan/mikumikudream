@@ -15,8 +15,12 @@
     mtime 推后）必须**仍然同哈希**（这是"固定 mtime"那条真的生效的证据）；解压后逐文件 sha256 与清单一致；
   * 净化环境验收（09）：zip 解到**仓库外**、剥掉 PATH 上的 Qt/Python、清空所有 `MMDM_*`、
     cwd 不在仓库里 —— CLI 自检 + 一次**完整烘焙**（输入拷到干净区）+ GUI 无头冒烟 + GUI 真的出图；
+  * 窗口路径（★ 票 06 ★）：**净化环境**里真的点一遍菜单（导入 PMX → 导入 VMD → 擦洗 →
+    存/读工程 → 新建），判会话状态与"要上传的那批字节"的 sha256；包内 README 的"怎么用"那一节
+    与**那个二进制自己**报的菜单清单逐字一致（导入 / 擦洗 / 存盘那几件事用户照着做就行）；
   * 反证集（10）：删必需 DLL / 把构建机绝对路径改回去 / 改名 python314.dll / 换运行时版本 /
-    两次打包同哈希、改一字节不同哈希 / 改一个**不影响判据**的东西必须仍然绿。
+    两次打包同哈希、改一字节不同哈希 / 改一个**不影响判据**的东西必须仍然绿；
+    票 06 追加两条：README 那一节删掉一条必须红 / 窗口路径那条判据真的把那个 exe 跑起来。
 """
 import json
 import os
@@ -390,6 +394,64 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         self.assertIn("Qt build %s" % verify_qt.QT_VERSION, blob,
                       "包里的 Qt 必须正是 pin 的那一份：\n%s" % blob)
 
+    # ---------------------------------------------------------------- 窗口路径（★ 票 06 ★）
+    def test_the_window_path_walks_the_menu_in_the_purified_environment(self):
+        """★ 票 06 ★ 净化环境里真的走一遍窗口路径：导入 PMX → 导入 VMD → 擦洗 → 存/读工程 → 新建。
+
+        判据在 tools/check_portable.py 的 check_window_path()：它跑的是**解压出来的那个**
+        MikuMikuDream.exe（--window-probe），cwd 与输入都在**仓库外、包外**，而且用的是
+        **菜单项**（trigger:mmdm_action_*）—— 判的就是"点得动"（上半轮从包验收底下走过去的那件事）。
+
+        它会就地打三类字据（原始输出在票面里）：① 导入之后 has_model=1 has_motion=1 且
+        **活末帧 == 动作末帧**；② 擦洗 ⇒ **要上传的那批字节的 sha256 变**；
+        ③ 工程文件 存 → 读 ⇒ **同一帧的上传字节逐字相同**。
+        """
+        work = os.path.join(self.clean, "window-path")
+        shutil.rmtree(work, ignore_errors=True)
+        ops = check_portable.window_path_ops(os.path.join(work, "in"),
+                                             os.path.join(work, "out", "window-path.project.json"), 1)
+        for needle in ("trigger:mmdm_action_import_pmx_vmd", "trigger:mmdm_action_save_project",
+                       "trigger:mmdm_action_open_project", "trigger:mmdm_action_new_project"):
+            self.assertIn(needle, ops,
+                          "窗口路径必须从**菜单项**触发（不是绕开菜单的旁路）：%r 不在 %r 里"
+                          % (needle, ops))
+        rc, lines, blob = check_portable.check_window_path(self.pkg, work_root=work)
+        self.assertEqual(rc, 0, "\n".join(lines) + "\n\n---- 探针原始输出 ----\n" + blob)
+        self.assertIn("platform=offscreen", blob,
+                      "净化环境（QT_QPA_PLATFORM 不在 PATH 环境里）走的应当是无头那条路：\n%s" % blob)
+        self.assertNotIn(ROOT.replace("\\", "/"), blob.replace("\\", "/"),
+                         "窗口路径那条判据读了仓库里的东西：\n%s" % blob)
+        self.assertTrue(os.path.isfile(os.path.join(work, "out", "window-path.project.json")),
+                        "「保存工程」那一项没有把文件写到包外的工作目录里")
+        # 菜单项的清单**只有一份**（app_actions()）：README 的那一节是按它生成的，这里再用**同一次**
+        # 探针输出把两者对账（不许手抄两份 —— 抄了就不会红）。
+        rc, more = check_portable.check_readme_walkthrough(
+            self.pkg, actions=check_portable.parse_actions(blob))
+        self.assertEqual(rc, 0, "\n".join(more))
+
+    def test_the_window_path_refuses_to_bring_its_inputs_from_inside_the_package(self):
+        """失败路径①：工作目录落在**包里面** ⇒ 判据必须红并点名（输入不许从包里读）。"""
+        inside = os.path.join(self.pkg, "window-path-inside")
+        rc, lines, _blob = check_portable.check_window_path(self.pkg, work_root=inside)
+        blob = "\n".join(lines)
+        self.assertEqual(rc, 2, blob)
+        self.assertIn("输入就从包里/仓库里读了", blob)
+
+    def test_the_window_path_is_red_not_skipped_when_the_gui_exe_is_missing(self):
+        """失败路径②：一棵**没有**那个 exe 的树 ⇒ 红（不许把"跑不起来"当成 skip / 当成没有这一条）。"""
+        tmp = tempfile.mkdtemp(prefix="t06-no-gui-")
+        try:
+            copy = os.path.join(tmp, "pkg")
+            os.makedirs(copy)
+            with open(os.path.join(copy, common.README_NAME), "w", encoding="utf-8") as handle:
+                handle.write("（一棵没有 MikuMikuDream.exe 的树）\n")
+            rc, lines, _blob = check_portable.check_window_path(copy)
+            blob = "\n".join(lines)
+            self.assertEqual(rc, 2, blob)
+            self.assertIn(common.GUI_PACKAGE_NAME, blob)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_the_gui_really_renders_a_picture(self):
         shot = os.path.join(self.clean, "shot.png")
         if os.path.exists(shot):
@@ -538,6 +600,45 @@ class TheCounterProofSetTest(unittest.TestCase):
             self.assertNotEqual(proc.returncode, 0,
                                 "少了 offscreen 平台插件，无头 GUI 竟然还能跑起来？\n%s" % blob)
             self.assertIn("offscreen", blob)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    # ---------------------------------------------------------------- ★ 票 06 ★
+    def test_proof_7_deleting_a_line_from_the_readme_walkthrough_turns_the_judge_red(self):
+        """★ 票 06 的指定反证 ★ 从包内 README 的那一节里删掉一条 ⇒ 红，并点名**那一项**。
+
+        对账的两边**同一份来源**：README 那一节是打包时按**这个二进制自己**报的 app_actions()
+        生成的（跑 --window-probe 读回来），判据再把两者逐字比 —— 手抄两份的话，这里删掉一条
+        根本不会红（那正是"写了就算"）。
+        """
+        tmp, copy = copy_stage(self.stage)
+        try:
+            actions, more = check_portable.packaged_actions(copy)
+            self.assertTrue(actions, "读不到包内那个 exe 报的菜单清单：\n%s" % "\n".join(more))
+            label = actions[-1]["label"]
+            check_portable.strip_walkthrough_bullet(copy, label)
+            rc, lines = check_portable.check_readme_walkthrough(copy, actions=actions)
+            blob = "\n".join(lines)
+            self.assertEqual(rc, 2, blob)
+            self.assertIn(label, blob, "红的话里必须点名少了哪一项：\n%s" % blob)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        rc, lines = check_portable.check_readme_walkthrough(self.stage)
+        self.assertEqual(rc, 0, "没动过的包树必须转绿：\n%s" % "\n".join(lines))
+
+    def test_proof_8_the_window_path_criterion_really_runs_the_binary(self):
+        """★ 票 06 ★ 窗口路径那条判据**真的跑那棵树里的 exe**：踩掉无头平台插件 ⇒ 红且点名。
+
+        （"菜单是死项"那一种形态由票面的反证 A 打：把包里那个 exe 换成注掉一处 connect 的构建 ⇒
+        探针点名**那个菜单项**、判据红。这里打的是"这条判据不是只在读文件"：它真的把那个 exe 跑起来。）
+        """
+        tmp, copy = copy_stage(self.stage)
+        try:
+            os.remove(os.path.join(copy, "platforms", "qoffscreen.dll"))
+            rc, lines, _blob = check_portable.check_window_path(copy)
+            blob = "\n".join(lines)
+            self.assertEqual(rc, 2, blob)
+            self.assertIn("offscreen", blob, "红的话里必须点名那个平台插件：\n%s" % blob)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

@@ -179,25 +179,11 @@ def unpack_to(zip_path, dest):
     if len(tops) != 1:
         raise AssertionError("zip 里不是单层目录：%r" % sorted(tops))
     return os.path.join(dest, tops.pop())
-
-
-#: 净化环境要保留的变量（Windows 自己需要的那几个）。**MMDM_* 一个都不留。**
-KEEP_ENV = ("SystemRoot", "SystemDrive", "windir", "ComSpec", "PATHEXT", "NUMBER_OF_PROCESSORS",
-            "PROCESSOR_ARCHITECTURE", "PROCESSOR_IDENTIFIER", "USERPROFILE", "LOCALAPPDATA",
-            "APPDATA", "HOMEDRIVE", "HOMEPATH", "USERNAME", "TEMP", "TMP")
-
-
-def purified_env(extra=None):
-    """★ 票 09 的净化环境 ★ 剥掉 PATH 上的 Qt / Python、清空所有 `MMDM_*`。"""
-    env = {name: os.environ[name] for name in KEEP_ENV if name in os.environ}
-    # PATH 只留 Windows 自己那两个目录：Qt（.dsh/qt/**/bin）与 CPython 都不在上面。
-    env["PATH"] = r"C:\Windows\system32;C:\Windows"
-    for name in [name for name in env if name.startswith("MMDM_")]:
-        del env[name]
-    env["TEMP"] = env.get("TEMP") or os.environ.get("TEMP") or r"C:\Windows\Temp"
-    env["TMP"] = env["TEMP"]
-    env.update(extra or {})
-    return env
+#: ★ 净化环境只有一个实现 ★（票 06 起它在 tools/portable_common.py 里：判据
+#: （tools/check_portable.py 的窗口路径）与这里的验收跑的是**同一套**环境 —— 两处各写一份
+#: KEEP_ENV 迟早漂，而"净化环境是什么"正是这条验收的前提）。名字在这里留着，老用例不用改。
+KEEP_ENV = common.KEEP_ENV
+purified_env = common.purified_env
 
 
 def run_in(testcase, argv, cwd, env=None, timeout=900):

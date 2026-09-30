@@ -11,7 +11,8 @@
   3. Qt：按白名单收，并先与 `windeployqt --list relative` 双向核对（票 03）；
   4. VC++ 运行库：从可分发的 Redist 目录取，校验版本规则，然后**全包去重**（票 04）；
   5. 许可与声明（票 07）：Qt 的两份全文 + 本仓库 LICENSE + THIRD_PARTY_NOTICES + CPython 自带的
-     LICENSE.txt（原样搬，不另抄） + 我们写的 Qt 源码获取途径；
+     LICENSE.txt（原样搬，不另抄） + 我们写的 Qt 源码获取途径；★ 票 06 ★ README 的"怎么用"那一节
+     按**这个二进制自己**报的 app_actions() 生成（读不回那份清单 / 少一句人话 ⇒ 打包红）；
   6. 写 `manifest.json`（每个文件的相对路径 + sha256 + 大小 + 组件），然后用
      `tools/check_portable.py` 的**全部判据**判一遍暂存目录 —— 缺一个必需文件就在这里失败，
      **不会**产出一个残缺的 zip；
@@ -105,26 +106,36 @@ def check_portable_build(exe_dir, cli_path):
                % os.path.basename(cli_path)]
 
 
-def readme_text(version, qt_version, python_version):
+def readme_text(version, qt_version, python_version, actions):
+    """面向用户的 README。
+
+    ★ 票 06 ★ "怎么把一个模型和一段动作装上（照着做）"那一节是**生成**出来的，而且每一条的
+    显示文本来自**包里那个二进制自己**报的 app_actions()（调用方先用 check_portable.packaged_actions()
+    跑一次 --window-probe 把它读回来）—— 于是"文档里写的名字"与"菜单里印的名字"不可能漂成两份
+    （手抄两份的话迟早对不上，而"菜单是死项"这件事正是上一轮从包验收底下走过去的那一个）。
+    每个动作的**一句人话**写在 tools/portable_common.py 的 WALKTHROUGH_NOTES 里，键是稳定名
+    （mmdm_action_*，不是中文显示文本）：清单里多一项而没有那一句 ⇒ 打包红（逼着人补文档）。
+    """
     return """MikuMikuDream %s 便携版（Windows x64）
 %s
 
-双击 MikuMikuDream.exe 打开界面。
+双击 MikuMikuDream.exe 打开界面（它就是一个编辑器：窗口自己持有一个会话）。
 命令行用 mmdm.exe，例如：
     mmdm.exe --help
     mmdm.exe --version
     mmdm.exe --python-info      （会拿哪一份 CPython 运行时、为什么）
     mmdm.exe --data-dir         （数据目录在哪、为什么；会把它建出来）
 
+%s
 包里有什么
   MikuMikuDream.exe / mmdm.exe   两个入口（GUI 与 CLI；CLI 不链 Qt）
-  Qt %s                         运行库在根目录，插件在 platforms/ styles/ imageformats/
+  Qt %s                     运行库在根目录，插件在 platforms/ styles/ imageformats/
                                 generic/ tls/ networkinformation/
-  CPython %s                    官方 embeddable 运行时：python3XX.dll 在根目录，
+  CPython %s                官方 embeddable 运行时：python3XX.dll 在根目录，
                                 标准库与 ._pth 在 python/
-  VC++ 运行库                    app-local（根目录），目标机器不用另装
-  licenses/                      许可与第三方声明；Qt 的源码获取途径见 licenses/Qt-SOURCE-OFFER.txt
-  manifest.json                  包内清单：每个文件的相对路径与 sha256
+  VC++ 运行库                     app-local（根目录），目标机器不用另装
+  licenses/                       许可与第三方声明；Qt 的源码获取途径见 licenses/Qt-SOURCE-OFFER.txt
+  manifest.json                   包内清单：每个文件的相对路径与 sha256
 
 数据放在哪（配置 / 工程 / 缓存）
   解到**可写**的地方  ⇒ 数据就在 exe 旁边：config/ projects/ cache/
@@ -132,8 +143,8 @@ def readme_text(version, qt_version, python_version):
   两种情况下 mmdm.exe --data-dir 都会告诉你现在生效的是哪一个。
 
 不需要安装任何东西：Qt、CPython、VC++ 运行库都在包里。
-""" % (version, "=" * (len("MikuMikuDream %s 便携版（Windows x64）" % version)), qt_version,
-       python_version)
+""" % (version, "=" * (len("MikuMikuDream %s 便携版（Windows x64）" % version)),
+       common.walkthrough_section(actions), qt_version, python_version)
 
 
 def qt_source_offer_text(qt_version, whitelist):
@@ -289,11 +300,24 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True):
     offer_path = os.path.join(stage, "licenses", "Qt-SOURCE-OFFER.txt")
     with io.open(offer_path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(offer)
-    readme = readme_text(version, verify_qt.QT_VERSION, python_embed.VERSION)
+    # ★ 票 06 ★ README 的那一节从**这个二进制自己**报的菜单清单生成。读不回来 ⇒ **红**、不产出包：
+    #   那一节是"用户拿到包之后照着做"的那一页，名字必须与菜单里印的**逐字相同** ——
+    #   手抄两份的话迟早漂，而"菜单是死项"正是上一轮从包验收底下走过去的那一个。
+    actions, action_lines = check_portable.packaged_actions(stage)
+    lines += action_lines
+    if not actions:
+        return 2, lines + ["[FAIL] README 的那一节要按这个 GUI 自己报的 app_actions() 生成，"
+                           "可是读不到那份清单（上面点名了为什么）"], None
+    problems = common.walkthrough_notes_problems([action["name"] for action in actions])
+    if problems:
+        return 2, lines + problems, None
+    readme = readme_text(version, verify_qt.QT_VERSION, python_embed.VERSION,
+                         [(action["name"], action["label"]) for action in actions])
     readme_path = os.path.join(stage, common.README_NAME)
     with io.open(readme_path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(readme)
-    lines.append("[INFO] licenses/Qt-SOURCE-OFFER.txt 与 README.txt 由脚本生成")
+    lines.append("[INFO] licenses/Qt-SOURCE-OFFER.txt 与 README.txt 由脚本生成"
+                 "（README 的菜单那一节来自这个二进制自己的 %d 项 app_actions()）" % len(actions))
 
     # ---- 6) 清单 ----
     components = {}
