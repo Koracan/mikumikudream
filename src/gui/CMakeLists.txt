@@ -62,10 +62,10 @@ if(NOT MMDM_PYTHON_ROOT OR NOT IS_DIRECTORY "${MMDM_PYTHON_ROOT}")
   message(FATAL_ERROR
     "需要 MMDM_PYTHON_ROOT（Python 安装前缀，用作解释器 home）。tools/build.bat 会传，或自己 -DMMDM_PYTHON_ROOT=...")
 endif()
-file(TO_CMAKE_PATH "${MMDM_PYTHON_ROOT}" MMDM_PYTHON_ROOT)
-target_compile_definitions(mmdm_gui PRIVATE MMDM_PYTHON_HOME="${MMDM_PYTHON_ROOT}")
+mmdm_apply_baked_python_home(mmdm_gui)
 
-# python3XX.dll 必须能被加载：拷到 mmdm_gui.exe 旁边（不然跑不跑得起来全看运气/PATH）。
+# 票 01：GUI 与 CLI 同一套运行期解析；python3XX.dll 必须像下面那样放在 **exe 旁边**
+# （/DELAYLOAD 走不通，实测 LNK1194，见 src/cli/CMakeLists.txt 的那段注释）。
 if(WIN32)
   file(GLOB MMDM_GUI_PYTHON_DLLS "${MMDM_PYTHON_ROOT}/python3*.dll" "${MMDM_PYTHON_ROOT}/DLLs/python3*.dll")
   if(NOT MMDM_GUI_PYTHON_DLLS)

@@ -30,7 +30,8 @@ message(STATUS "MikuMikuDream ${PROJECT_VERSION} | ${CMAKE_BUILD_TYPE} | runtime
 add_subdirectory(third_party/bullet-2.76)
 
 # 后续票的模块：目录/CMakeLists.txt 不存在就跳过（并行分支互不冲突，plan §2）。
-foreach(module core io eval physics bake export report fixtures)
+# 票 01：runtime = 运行期相对 exe 定位 CPython 运行时（mmdm.exe 与 mmdm_gui.exe 共用一份）。
+foreach(module core runtime io eval physics bake export report fixtures)
   if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/${module}/CMakeLists.txt")
     add_subdirectory("src/${module}")
   else()

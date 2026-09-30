@@ -320,7 +320,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 | 字段 | 值 |
 |---|---|
 | 名称 | saba（MMD 模型 / 动作求值器与查看器；我们只把它的**语义**当参考） |
-| 版本 / pin | 上游 clone `D:\Koracan\source\cpp\mikumikudream\.dsh\vendor\saba`（**在仓库外**，`.dsh/` 被 gitignore），commit `29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332`（2023-09-21） |
+| 版本 / pin | 上游 clone `<vendor 根>/saba`（**在仓库外**；`<vendor 根>` 的解析见 `docs/build/vendor-refs.md`，那里是全机唯一一份 clone），commit `29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332`（2023-09-21） |
 | SPDX | `MIT` |
 | 许可证文件（**仓库内**） | **无** —— saba **没有 vendoring**，所以仓库里没有它的 license 副本（这是它与上面四节最重要的区别）。上游文件是 clone 根目录的 `LICENCE`（英式拼写、无扩展名）：检出为 1104 B / CRLF，提交里的 blob 为 1083 B / LF。 |
 | sha256 | 上游 `LICENCE` 的**提交内字节**（LF）= `11a52e2589953f2ac9b552aefb4630a0a940d0472dd2dc04a39287fe111e2a32`<br>**这是仓库外文件的哈希，不是仓库内路径的哈希**；它只为把「我们引用的是哪一版许可正文」钉死。重算：`git -C .dsh/vendor/saba show 29b8efa8b31c8e746f9a88020fb0ad9dcdcf3332:LICENCE | sha256sum`<br>（别直接对检出文件跑 `sha256sum`：那个 clone 是 CRLF，会得到 `940b824d6b1a4dffbcb6a4faa4d7c84a60d7695ea892ad1a343653ed84aceaea` —— 正是本文件开头说的那个 autocrlf 坑。） |
@@ -399,7 +399,7 @@ ADR-0005 的原文要求 NOTICES「至少覆盖 saba（MIT）、MikuMikuFormats�
   （saba 自己的 `license/` 目录那 15 份许可同理，见 §5 的最后一行。）
 - **MikuMikuFormats（CC0）—— 只读参考，不列。** 它**从未 vendor、从未链接**：只读参考的是
   MMDBridge 的 `MikuMikuFormats/Pmx.h` / `Pmx.cpp` / `Vmd.h`（在别人的目录
-  `D:\Koracan\source\cpp\mmdbridge` 里），用来交叉核对字段顺序与分支条件，且
+  我们自己在开发机上 clone 的 mmdbridge 里），用来交叉核对字段顺序与分支条件，且
   `src/io/README.md` 明确写着「**没有直接复制代码**」（`src/io/pmx_file.h`、
   `src/io/vmd_file.h` 的注释同）。另外 CC0 本身是公有领域贡献声明，即便真抄了也不产生署名义务 ——
   但我们并没有抄。
@@ -503,3 +503,69 @@ nanoem 核 commit、alembic / imath 核 tag→commit、bullet 核对下载字节
 * 许可：上游 `LICENCE`（MIT）随子集落在 `<vendor 根>/saba/LICENCE`；
 * 取回/重建：`cmd //c "tools\fetch_saba_harness.bat"`；只校验：`<python> tools/verify_saba_harness.py`；
 * 与 §1–§4 一样**不增加本文件的分发义务**（上游字节不随仓库分发）；构建产物 `saba_dump.exe` 只用于测试。
+
+---
+
+## 运行期依赖（**随发行包分发**：Qt / CPython / Microsoft Visual C++ runtime）
+
+上面 §1–§4 与 saba 那两节覆盖的是**链接进 exe 的 vendored 代码**。下面这三条不一样：它们是
+**随便携包（`.zip`）一起分发**的运行期依赖 —— 也就是说，分发动作发生在「把 DLL 放进包里」这一刻，
+而不是「链接」那一刻。三条都是**未修改的上游二进制**。
+
+判定与落地：`tools/pack_portable.py` 组装包时逐条收，`tools/check_portable.py` 逐条判 ——
+**缺一条就红**（包里出现了某个组件，而这里没有它的条目 ⇒ 这个文件的判据红）。
+每一节都写清了「分发依据 / 许可出处 / 源码或取回途径」；包内 `manifest.json` 的对应小节记录
+**逐文件的 sha256 与来源**（来源只写相对形态：构建机的绝对路径不许进包，见票 06 的用户故事 13）。
+
+### Qt 6.11.2（qtbase；LGPL-3.0-only **或** GPL-3.0-only）
+
+* 分发了什么：`Qt6Core.dll` / `Qt6Gui.dll` / `Qt6Widgets.dll` / `Qt6Network.dll` 与白名单里的插件
+  （`platforms/qwindows.dll`、`styles/qmodernwindowsstyle.dll`、`imageformats/{qgif,qico,qjpeg}.dll`、
+  `generic/qtuiotouchplugin.dll`、`tls/{qcertonlybackend,qschannelbackend}.dll`、
+  `networkinformation/qnetworklistmanager.dll`）。逐文件的 sha256 在包内 `manifest.json` 的 `qt` 一节。
+* 我们没有修改 qtbase 的任何字节；**动态链接**（ADR-0005 的读法：随包分发 DLL 正是触发 LGPLv3
+  源码传递义务的那个动作，不是因为「我们改过 Qt」）。
+* 许可正文随包：`licenses/Qt-LGPL-3.0.txt`、`licenses/Qt-GPL-3.0.txt`；本仓库里它们的来源 URL 与
+  sha256 记在 `licenses/README.md`（`https://raw.githubusercontent.com/qt/qtbase/v6.11.2/LICENSES/...`）。
+* **源码获取途径**（LGPLv3 第 4 节的书面说明）：包内 `licenses/Qt-SOURCE-OFFER.txt` 同时给出
+  官方源码发布页与 git 地址，并声明我们只用 qtbase、未使用任何 GPL-only 模块及其核对方式。
+* 只用 qtbase 的判据：`tools/verify_qt.py` 的 `QT_ARCHIVES = ["qtbase"]`（configure 阶段硬判据）
+  与 `tools/deploy_qt.py` 的白名单（多收一个都会在打包时红）。
+
+### CPython 3.14.6（Python-2.0 / PSF-2.0）
+
+* 分发了什么：官方 Windows **embeddable** package（`python-3.14.6-embed-amd64.zip`，
+  sha256 `df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c`，12570832 字节，
+  取自 <https://www.python.org/ftp/python/3.14.6/>；同一个哈希在发布页
+  <https://www.python.org/downloads/release/python-3146/> 的下载表里公布）。
+  包内摊成两处：`python3XX.dll` / `python3.dll` 在包根（exe 的导入项），其余（标准库
+  `python314.zip`、`python314._pth`、`*.pyd`、它自带的第三方 DLL 与 `LICENSE.txt`）在 `python/`。
+* **未修改**：`tools/python_embed.py` 只做 sha256 校验与搬运，不裁标准库、不加 pip。
+* 许可正文：PSF 的条件是**保留它自带的许可与版权声明** ⇒ `python/LICENSE.txt` 原样留在运行时里，
+  并且**同一份**（不是另抄一份）在 `licenses/Python-PSF-LICENSE.txt`。
+* 版本对账（两条独立来源）：`tools/verify_python_pin.py` 的 `PIN_VERSION` 与 `python314.dll` 自己的
+  VERSIONINFO `FileVersion`，不一致就红。
+
+* **如实记一处不完整**：这个包里的 python/ 还带着 CPython 官方 embeddable 包**自带的**第三方二进制
+  （libcrypto-3.dll / libssl-3.dll / sqlite3.dll / libffi-8.dll 等）。它们不是我们加的、也没有被改过；
+  官方为这个包发布了**机读 SBOM**（python-3.14.6-embed-amd64.zip.spdx.json，与归档同目录），逐条列了
+  这些组件的名字、版本、来源与 sha256。本轮的做法是在这里**指向它**，而不是把各自的许可全文再抄一份；
+  如果将来发行需要逐份全文，这是一处**明确的待办**，不是一件已经做完的事。
+
+### Microsoft Visual C++ runtime（Microsoft 可分发条款）
+
+* 分发了什么：`MSVCP140.dll`、`MSVCP140_1.dll`、`MSVCP140_2.dll`、`VCRUNTIME140.dll`、
+  `VCRUNTIME140_1.dll` —— 取自已安装 Visual Studio 的
+  `[VS]\VC\Redist\MSVC\<工具集版本>d\Microsoft.VC*CRT\`。包内 `manifest.json` 的 `crt` 一节记了
+  **来源目录（相对形态）、版本与 sha256**。
+* 分发依据：<https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files>
+  （可分发文件限 `[VS]\VC
+edist` 下那一份、**不许修改**、**不许**带 `debug_nonredist`；
+  同一条规则允许 app-local 部署）。
+* 版本规则：所取运行库**不旧于**工具集（主版本相同、次版本不低于）；`tools/deploy_crt.py` 判，判据是
+  运行库自己的 `FileVersion` 与工具集目录名对账。
+* **全包只留一份 CRT**：官方 embeddable CPython 自带 `vcruntime140*.dll`（14.42.x，比工具集那份旧）
+  ⇒ 打包时按版本**去重**，全包 `vcruntime*.dll` 每个名字恰好一份（票 04 的坑：同名不同副本
+  不可能都加载）。
+* **接手责任**：没有安装器 ⇒ 这些 DLL 的维护与安全更新由**发布者**承担；换工具链必须重新取一份。
+* 若将来许可收紧：如实改成「要求用户安装 VC++ Redistributable」，写进包内说明与 spec，**不许假装便携**。

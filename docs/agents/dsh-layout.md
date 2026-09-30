@@ -12,7 +12,7 @@
 | 类 | 名字 | 例行 | **库可否依赖** | **缺失时** |
 |---|---|---|---|---|
 | **(a)** | **一次性**（用后即焚） | `.dsh/wt/**`（worktree）、`.dsh/spike/**`、`.dsh/*.log`（含集成日志）、主树 `build/**` | ★ **不可以** ★ | 无所谓（可再生成 / 已用完） |
-| **(b)** | **第三方、不能入库** | `.dsh/tda/miku.pmx`（判产品所需：完整人物模型）；`.dsh/lamb/lamb-long.vmd`（判产品所需：标准动作）；`.dsh/qt/**`（Qt 工具链）；`.dsh/vendor/**`（nanoem / bullet / alembic / imath / saba 参照源） | **可以**（唯一允许的"外部"依赖） | ★ **按用途分两条（§0.1）**：判产品所需 ⇒ **红 + 取回途径**；工具链 / 交叉验证参照源 ⇒ **响亮 skip**（原因 + **全部**候选 + 取回命令，进 `[SKIP-CENSUS]`）★ |
+| **(b)** | **第三方、不能入库** | `.dsh/embed/python-3.XX.Y-embed-amd64.zip`（便携打包要的官方 embeddable CPython 归档：两三行就让`tools/python_embed.py` 知道东西在哪，缺了是**响亮 skip** + 取回命令）；`.dsh/tda/miku.pmx`（判产品所需：完整人物模型）；`.dsh/lamb/lamb-long.vmd`（判产品所需：标准动作）；`.dsh/qt/**`（Qt 工具链）；`.dsh/vendor/**`（nanoem / bullet / alembic / imath / saba 参照源） | **可以**（唯一允许的"外部"依赖） | ★ **按用途分两条（§0.1）**：判产品所需 ⇒ **红 + 取回途径**；工具链 / 交叉验证参照源 ⇒ **响亮 skip**（原因 + **全部**候选 + 取回命令，进 `[SKIP-CENSUS]`）★ |
 | **(c)** | **入库前的缓冲** | `.dsh/ground/**`（`collect*/`、`oracle/`、第三方真值）、将来的新采集 | ★ **不可以** —— 缓冲只能**被消费**（入库或摘要化）★ | 无所谓（库不该需要它）—— ★ 例外：`tests/test_03_*.py` 现在**真的依赖它**（缺 ⇒ 红），另案，见 §4 ★ |
 
 **一句话**：**库只能依赖 (b)**；(a) 永远不许依赖；**(c) 必须被消费掉**（入库 ⇒ 变成库内资产；或"摘要化"⇒ 数字/sha256/命令写进 ADR 或票面，然后删）。
@@ -180,5 +180,6 @@
 | Qt（工具链） | `.dsh/qt/6.11.2/msvc2022_64` | `cmd //c "tools\fetch_qt.bat"` + `set MMDM_QT_ROOT=<根> && cmd //c "tools\build.bat"` | 见 `tools/verify_qt.py` |
 
 一条命令取回前四份（**取回时就逐份核 pin**）：`cmd //c "tools\fetch_vendor_refs.bat"`；
+CPython 的 embeddable 归档单独取（**取回时就核公布的 sha256**）：`cmd //c "tools\fetch_python_embed.bat"`（离线时用 `$MMDM_PYTHON_EMBED_ZIP=<本机那份归档>`）；
 单独取一份：`<python> tools/verify_<name>_vendor.py --fetch`。
 `<vendor 根>` = `$MMDM_VENDOR_DIR` > ★ `<主检出>/.dsh/vendor`（第一自动候选）★ > `<anchor>/.dsh/vendor` > 祖先链上的 `.dsh/vendor`（唯一实现：`tools/dsh_root.py`，见 §0.2）。

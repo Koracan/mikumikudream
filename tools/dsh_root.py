@@ -13,6 +13,7 @@
   | `.dsh/vendor/**` | `tools/vendor_refs.py` 的契约表（三个 vendor 校验脚本 + saba harness） | **响亮 skip** + 取回命令 |
   | `.dsh/qt/<版本>/<arch>` | GUI 目标（`tools/verify_qt.py` / `MMDM_QT_ROOT`） | **响亮 skip** + `fetch_qt.bat` |
   | `.dsh/ground/**` | 真值现场（`tests/ground_truth.py` 的 `require`） | **响亮 skip** + 采集流程 |
+  | `.dsh/embed/**` | 便携打包要的官方 embeddable CPython 归档（`tools/python_embed.py`） | **响亮 skip** + `fetch_python_embed.bat` |
 
 （票 50 加的 lamb 那一行就在上面；它与 tda 同档 —— **缺 ⇒ 红**。）
 
@@ -77,7 +78,10 @@ SUB_QT = "qt"
 SUB_GROUND = "ground"
 #: 票 50：标准动作 lamb（`.dsh/lamb/lamb-long.vmd`）—— 与 tda 同档（缺 ⇒ 红），只是消费者不同。
 SUB_LAMB = "lamb"
-SUBS = (SUB_TDA, SUB_VENDOR, SUB_QT, SUB_GROUND, SUB_LAMB)
+#: 便携打包票 02：官方 embeddable CPython 归档（`.dsh/embed/python-3.XX.Y-embed-amd64.zip`）——
+#: 与 vendor / qt 同档（工具链那半：缺 ⇒ **响亮 skip**），消费者是打包脚本 tools/python_embed.py。
+SUB_EMBED = "embed"
+SUBS = (SUB_TDA, SUB_VENDOR, SUB_QT, SUB_GROUND, SUB_LAMB, SUB_EMBED)
 
 #: 每类资源的**显式覆盖**环境变量（**目录级**；miku 另有文件级的 `$MMDM_TDA_MIKU`、lamb 另有
 #: 文件级的 `$MMDM_LAMB_FILE` —— 两个文件级变量都在 `tests/ground_truth.py` 里）。
@@ -88,6 +92,9 @@ OVERRIDE_ENVS = {
     SUB_QT: "MMDM_QT_ROOT",
     SUB_GROUND: "MMDM_GROUND_DIR",
     SUB_LAMB: "MMDM_LAMB_DIR",
+    # 文件级的 $MMDM_PYTHON_EMBED_ZIP（指向归档**文件**本身）在 tools/python_embed.py 里，
+    # 与 $MMDM_TDA_MIKU / $MMDM_LAMB_FILE 同一形状。
+    SUB_EMBED: "MMDM_EMBED_DIR",
 }
 
 #: ★ 仅供测试 ★ 直接注入"主检出根"（替代 `git rev-parse --git-common-dir` 那一步）。

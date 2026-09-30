@@ -110,6 +110,10 @@ SOURCE_DIR_OWNERS = {
     "physics": ("mmdm.exe", "motion_sampler_key_order_test.exe", "motion_edit_invoke_identity_test.exe",
                 "mmdm_gui.exe"),
     "report": ("mmdm.exe", "mmdm_gui.exe"),
+    # ★ 票 01 ★ runtime = 运行期相对 exe 定位 CPython 运行时（<exe 旁>/python/，找不到才回退
+    # 编译期的 MMDM_PYTHON_HOME）。GUI 与 CLI 必须用**同一份**判定：两条路各写一份就是
+    # 本仓反复点名的那个坑，所以它按真实依赖登记进两个 exe。
+    "runtime": ("mmdm.exe", "mmdm_gui.exe"),
 }
 
 # =====================================================================================

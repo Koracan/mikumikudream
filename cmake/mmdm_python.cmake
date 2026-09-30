@@ -23,6 +23,85 @@ include_guard(GLOBAL)
 # 本文件所在目录的父目录 = 仓库根（configure 模式与 `cmake -P` 脚本模式都成立）。
 get_filename_component(MMDM_REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 
+
+# 票 06（便携打包）：**发布构建不许把构建机的绝对路径烘进 exe**。
+#
+# 用户故事 13 要的是一条**会红的断言**（「包里没有构建机绝对路径」），而票 01 把编译期那条 home
+# 降级成了**回退**（开发机上仍要能用）。两件事靠这一条开关分开：
+#   * OFF（默认，开发构建）：照旧烘 MMDM_PYTHON_HOME=<MMDM_PYTHON_ROOT>（绝对路径，回退用）；
+#   * ON（便携/发布构建）：MMDM_PYTHON_HOME 烘成**空串**（回退等于没有），而「exe 期望哪一套
+#     ABI」改从 **pin** 算出来烘成 MMDM_PYTHON_ABI（3.14）。
+# 为什么 ABI 也必须有来源：runtime_home.cpp 的期望值原来是「从编译期那条 home 里那些
+# python3XX.* 的名字读出来的」—— 便携构建里那条 home 是空的，于是期望值会**消失**，
+# 「包里那份运行时对不对得上」这条对账也就没了。ABI 取自 tools/verify_python_pin.py（pin 的
+# 唯一来源），仍然是**外部事实**，不是实现自己造的期望值。
+option(MMDM_PORTABLE_BUILD
+  "便携包用的 exe：不烘 MMDM_PYTHON_HOME（运行期只认 exe 旁的 python/）" OFF)
+
+
+# pin 的 ABI（3.14）。来源只有一处：tools/verify_python_pin.py 的 PIN_VERSION，用它的
+# --print-pin 读出来（本文件**不抄**版本号 —— 抄一份就多一个会漂的副本）。
+function(mmdm_python_pin_abi out_var)
+  mmdm_python_pin_root(_root)
+  if(NOT _root)
+    set(_root "${Python3_ROOT_DIR}")
+  endif()
+  set(_abi "")
+  if(_root AND EXISTS "${_root}/python.exe")
+    execute_process(
+      COMMAND "${_root}/python.exe" "${MMDM_REPO_ROOT}/tools/verify_python_pin.py" --print-pin
+      WORKING_DIRECTORY "${MMDM_REPO_ROOT}"
+      RESULT_VARIABLE _rc
+      OUTPUT_VARIABLE _pin
+      ERROR_QUIET
+      OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(_rc STREQUAL "0" AND _pin MATCHES "^([0-9]+)\\.([0-9]+)[.]")
+      set(_abi "${CMAKE_MATCH_1}.${CMAKE_MATCH_2}")
+    endif()
+  endif()
+  set(${out_var} "${_abi}" PARENT_SCOPE)
+endfunction()
+
+
+# 票 01：把「编译期的家目录」给某个 target（mmdm_runtime 是它的消费者，mmdm / mmdm_gui 也用它
+# 做回退路径）。**放在这里**的理由：MMDM_PYTHON_ROOT 的取值顺序与 pin 校验都在本文件，
+# 值只有一处来源 —— 谁需要那份常量就调这个函数，不许在别处再 set 一遍 MMDM_PYTHON_ROOT。
+# 用法：本文件在 configure 阶段（顶层 include(mmdm_common)）已经跑过 mmdm_assert_python_pin()，
+# 所以本函数只做「取值 + 上定义」，不重复校验。
+function(mmdm_apply_baked_python_home target)
+  if(NOT TARGET ${target})
+    message(FATAL_ERROR "mmdm_apply_baked_python_home(${target})：这个 target 不存在")
+  endif()
+  mmdm_python_pin_root(_mmdm_py_root)
+  if(NOT _mmdm_py_root)
+    set(_mmdm_py_root "${Python3_ROOT_DIR}")
+  endif()
+  if(NOT _mmdm_py_root OR NOT IS_DIRECTORY "${_mmdm_py_root}")
+    message(FATAL_ERROR
+      "需要 MMDM_PYTHON_ROOT（CPython 前缀，用作编译期写死的解释器 home）："
+      "tools\\build.bat 会传 -DMMDM_PYTHON_ROOT=<前缀>。")
+  endif()
+  file(TO_CMAKE_PATH "${_mmdm_py_root}" _mmdm_py_root)
+  if(MMDM_PORTABLE_BUILD)
+    # ★ 发布构建：一个构建机的绝对路径都不许留 ★ 见文件头 option() 上面那一段。
+    mmdm_python_pin_abi(_mmdm_py_abi)
+    if(NOT _mmdm_py_abi)
+      message(FATAL_ERROR
+        "便携构建（MMDM_PORTABLE_BUILD=ON）需要 pin 的 ABI，但读不出来："
+        "找不到 / 跑不动 ${_mmdm_py_root}/python.exe，或它跑 tools/verify_python_pin.py --print-pin 失败。\n"
+        "ABI 不是可有可无的：便携 exe 没有编译期 home，期望的 ABI 只能来自 pin ——"
+        "读不出来就等于「包里那份运行时对不对得上」没有判据。")
+    endif()
+    target_compile_definitions(${target} PRIVATE
+      MMDM_PYTHON_HOME=""
+      MMDM_PYTHON_ABI="${_mmdm_py_abi}")
+    message(STATUS "[INFO] portable build: ${target} 不烘 MMDM_PYTHON_HOME（期望 ABI=${_mmdm_py_abi}，来自 pin）")
+  else()
+    target_compile_definitions(${target} PRIVATE MMDM_PYTHON_HOME="${_mmdm_py_root}")
+  endif()
+endfunction()
+
+
 function(mmdm_python_pin_root out_var)
   set(_root "")
   if(MMDM_PYTHON_ROOT)

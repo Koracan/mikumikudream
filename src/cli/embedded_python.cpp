@@ -18,10 +18,13 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ostream>
 #include <string>
 #include <vector>
 
+#include "core/app_paths.h"
 #include "operators/registry.h"
+#include "runtime/runtime_home.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -30,9 +33,6 @@
 // CPython 的头文件不是我们的代码，这里不做风格计较。
 #include <Python.h>
 
-#ifndef MMDM_PYTHON_HOME
-#define MMDM_PYTHON_HOME ""
-#endif
 
 namespace mmdm {
 namespace {
@@ -383,14 +383,97 @@ std::FILE* open_script(const std::string& path) {
     return std::fopen(path.c_str(), "rb");
 }
 
-std::string python_home() {
-    if (const char* env = std::getenv("MMDM_PYTHON_HOME"); env != nullptr && *env != '\0') return env;
-    return MMDM_PYTHON_HOME;
+bool pth_line(const std::string& raw, const std::string& base, std::vector<std::string>& entries,
+              std::string& error) {
+    std::string text = raw;
+    while (!text.empty() && (text.back() == ' ' || text.back() == '\t')) text.pop_back();
+    std::size_t first = 0;
+    while (first < text.size() && (text[first] == ' ' || text[first] == '\t')) ++first;
+    text = text.substr(first);
+    if (text.empty() || text[0] == '#') return true;
+    if (text.compare(0, 7, "import ") == 0) {
+        error = "python3XX._pth 里有本实现不支持的 import 行（官方 embeddable 包不带这种行）：" + text;
+        return false;
+    }
+    const bool absolute = (text.size() >= 2 && text[1] == ':') || text[0] == '/' || text[0] == '\\';
+    entries.push_back(absolute ? text : base + "/" + text);
+    return true;
+}
+
+
+// 读官方 embeddable 的 ._pth。语义照 CPython 的 getpath.py（只取它支持的那几种行）：
+//   * 空行与 # 开头的注释跳过；
+//   * 相对路径按 ._pth 文件自己所在目录解析（这就是为什么 "." 表示 home 自己）；
+//   * 正反斜杠都当分隔符（判是不是绝对路径用的是同一个判据）。
+// 不认识的形状**不改写**："import ..." 那类行 CPython 会当成 importlib 的 import 处理，
+// 本仓库不带，于是这里点名拒绝 —— 静默跳过就是"标准库悄悄少了东西"。
+bool read_pth(const std::string& path, std::vector<std::string>& entries, std::string& error) {
+    std::FILE* fp = open_script(path);
+    if (fp == nullptr) {
+        error = "读不了 python3XX._pth：" + path;
+        return false;
+    }
+    const std::string base = path.substr(0, path.find_last_of('/'));
+    std::string line;
+    int c = 0;
+    while ((c = std::fgetc(fp)) != EOF) {
+        if (c == '\n') {
+            if (!pth_line(line, base, entries, error)) { std::fclose(fp); return false; }
+            line.clear();
+            continue;
+        }
+        if (c != '\r') line.push_back(static_cast<char>(c));
+    }
+    if (!line.empty() && !pth_line(line, base, entries, error)) { std::fclose(fp); return false; }
+    std::fclose(fp);
+    return true;
+}
+
+std::string u8(const std::vector<std::string>& lines) {
+    std::string out;
+    for (const std::string& line : lines) {
+        out += line;
+        out += "\n";
+    }
+    return out;
+}
+
+// 票 01：把 ABI 映射成文件名的那一处实现（python3XX._pth / python3XX.dll 共用同一个形状）。
+// 票 01："3.14" -> "python314._pth" —— ABI 字符串到文件名的**唯一**一处映射。
+// 官方包的命名规则是 python<major><minor>（主版本与次版本直接相连，中间那个点去掉）。
+// 这个 "3" 少写过一次：文件名会变成 python14._pth ⇒ ._pth 找不到 ⇒ sys.path 为空 ⇒
+// 初始化死在 Failed to import encodings —— 与一份"运行时不存在"长得一模一样。
+std::string pth_file_for(const std::string& home, const std::string& abi) {
+    if (home.empty()) return std::string();
+    const std::size_t dot = abi.find('.');
+    if (dot == std::string::npos || dot + 1 >= abi.size()) return std::string();
+    std::string out = home;
+    out += static_cast<char>(47);   // "/" 写成字符码，避开字面量里意外的转义
+    out += "python";
+    out += abi.substr(0, dot);
+    out += abi.substr(dot + 1);
+    out += "._pth";
+    return out;
 }
 
 }  // namespace
 
 int run_python_script(const std::string& script_path, const std::vector<std::string>& script_args) {
+    // 票 01：home **不再**是编译期那一条。先按 exe 自己的位置找运行时（跑便携包必须走这条），
+    // 找不到才回退到编译期写死的 MMDM_PYTHON_HOME（那一条只在装了那份 Python 的机器上成立）。
+    const PythonRuntime runtime = resolve_python_runtime();
+    if (!runtime.error.empty()) {
+        std::fprintf(stderr, "%s\n", runtime.error.c_str());
+        return 2;
+    }
+    // python3XX.dll 住在 <exe 旁>/python/ 里，而加载器不会去那里找它：
+    // 第一次用到 CPython **之前**必须先把那个目录登记给加载器（exe 链接了 /DELAYLOAD 就是为了这一刻）。
+    register_python_runtime_dll_dir(runtime);
+    // 回退是**可见**的：静默沿用构建机路径正是票 01 要消灭的失败模式。
+    if (!runtime.fallback_note.empty()) {
+        std::fprintf(stderr, "[WARN] %s\n", runtime.fallback_note.c_str());
+    }
+
     std::FILE* fp = open_script(script_path);
     if (fp == nullptr) {
         std::fprintf(stderr, "[FAIL] cannot open python script: %s\n", script_path.c_str());
@@ -407,14 +490,12 @@ int run_python_script(const std::string& script_path, const std::vector<std::str
     PyConfig config;
     PyConfig_InitPythonConfig(&config);
     config.parse_argv = 0;  // sys.argv 自己给，别让 CPython 去解析命令行
-    const std::string home = python_home();
-    if (!home.empty()) {
-        PyStatus status = PyConfig_SetBytesString(&config, &config.home, home.c_str());
-        if (PyStatus_Exception(status)) {
-            std::fclose(fp);
-            PyConfig_Clear(&config);
-            Py_ExitStatusException(status);
-        }
+    // 票 01：home 与标准库搜索路径都出自运行期解析（见 prepare_python_config 的长注释）。
+    if (const std::string problem = prepare_python_config(&config, runtime); !problem.empty()) {
+        std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
+        std::fclose(fp);
+        PyConfig_Clear(&config);
+        return 2;
     }
     PyStatus status = PyConfig_SetBytesArgv(&config, static_cast<int>(argv.size()), argv.data());
     if (PyStatus_Exception(status)) {
@@ -437,7 +518,7 @@ int run_python_script(const std::string& script_path, const std::vector<std::str
         Py_ExitStatusException(status);  // 打印原因并以非 0 结束
     }
 
-    std::printf("[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), home.c_str());
+    std::printf("[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
     std::fflush(stdout);
 
     int rc = PyRun_SimpleFileExFlags(fp, script_path.c_str(), 0, nullptr);
@@ -453,6 +534,84 @@ int run_python_script(const std::string& script_path, const std::vector<std::str
 
     if (Py_FinalizeEx() < 0 && rc == 0) rc = 1;
     return rc;
+}
+
+// 票 01 的判据出口：把「这一次会拿哪一份运行时、为什么」原样打出来。
+// 走的是与 run_python_script **同一个** resolve_python_runtime()，所以这里说的就是那里做的；
+// 关键是它**不加载 CPython**（可以在"连不上运行时"的机器上跑，判据才有得判）。
+// 票 01：把 `runtime` 那一份运行时该怎么被找到告诉 CPython。
+//
+// ★ 为什么不是一行 config.home 了事（**实测**，不是推理）★
+// 官方 embeddable 包是 python3XX._pth 布局：标准库在 python3XX.zip 里，sys.path 由
+// <home>/python3XX._pth 那几行给。实测在 embeddable 前缀上设 config.home 会**绕过** ._pth
+// （CPython 转而去找 <home>/Lib、<home>/../Lib 那套 stock 布局）=> sys.path 是空的，
+// 初始化直接死在 Failed to import encodings module。
+//
+// 实测可行、并且与 CPython 自己的 Py_Main 同序的做法是：
+//   ① 先设 config.home（于是 sys.prefix 指向我们那一份运行时）；
+//   ② 调一次 PyConfig_Read()（Py_Main 也这么做；它把内部状态准备好）；
+//   ③ 再按官方语义读 <home>/python3XX._pth，把里面的路径**追加**到 module_search_paths；
+//   ④ 最后才 Py_InitializeFromConfig()。
+// 三条实测证据（同一份 embeddable 包、同一个 exe，2026-09-30）：
+//   * 只设 home               => sys.path = []，Failed to import encodings module；
+//   * 只追加 paths（不 Read）=> error reading frozen getpath.py；
+//   * home + Read + 追加      => sys.path = [<home>/python314.zip, <home>]，JSON 可用，rc=0。
+//
+// 为什么自己读 ._pth 而不 shell 出去问 python.exe：包里那个 python.exe 是**可选**的
+// （票 02 的清单里没有它），而判据只依赖盘上的文件；自己读也让用了哪几行可点名。
+std::string prepare_python_config(PyConfig* config, const PythonRuntime& runtime) {
+    if (config == nullptr) return "prepare_python_config: config 是空指针";
+    if (runtime.home.empty()) return "prepare_python_config: 没有选中的运行时 home";
+
+    if (PyStatus status = PyConfig_SetBytesString(config, &config->home, runtime.home.c_str());
+        PyStatus_Exception(status)) {
+        return std::string("config.home 设不上：") + (status.err_msg ? status.err_msg : "(no message)");
+    }
+
+    // ② Py_Main 也先 Read 一次。**顺序不能换**：Read 之前往 module_search_paths 里塞东西，
+    // CPython 走的是另一条初始化分支（实测报 error reading frozen getpath.py）。
+    PyStatus read_status = PyConfig_Read(config);
+    if (PyStatus_Exception(read_status)) {
+        return std::string("PyConfig_Read 失败：") +
+               (read_status.err_msg ? read_status.err_msg : "(no message)");
+    }
+
+    // ③ 官方 embeddable 布局才读 ._pth；stock（本机安装的 CPython）布局的 sys.path 由 ① 的 home 自己算出来。
+    // 判据是**按 ABI 算出来的那个文件名在不在**，而不是「随便有个 ._pth 就算」：
+    // embeddable 包里它就叫 python3XX._pth，而「XX 与 exe 编出来的 ABI 不一致」正是失败模式之一。
+    const std::string pth = pth_file_for(runtime.home, runtime.version);
+    if (pth.empty()) {
+        return "选中的运行时 ABI 读不出来，算不出 ._pth 的名字：" + runtime.home;
+    }
+    if (!file_exists(pth)) return std::string();   // stock 布局本来就没有它
+    std::vector<std::string> entries;
+    std::string error;
+    if (!read_pth(pth, entries, error)) return error;
+    if (entries.empty()) {
+        return "python3XX._pth 里一条路径都没有：" + pth +
+               "（标准库不会被找到；这是坏掉的运行时，不是回退能修的）";
+    }
+    for (const std::string& entry : entries) {
+        wchar_t* wide = Py_DecodeLocale(entry.c_str(), nullptr);
+        if (wide == nullptr) return "Py_DecodeLocale 解不出这条路径：" + entry;
+        if (PyStatus status = PyWideStringList_Append(&config->module_search_paths, wide);
+            PyStatus_Exception(status)) {
+            PyMem_RawFree(wide);
+            return std::string("module_search_paths 追加失败：") + entry + "：" +
+                   (status.err_msg ? status.err_msg : "(no message)");
+        }
+    }
+    config->module_search_paths_set = 1;
+    return std::string();
+}
+int print_python_info(std::ostream& out, std::ostream& err) {
+    const PythonRuntime runtime = resolve_python_runtime();
+    for (const std::string& line : render_python_runtime(runtime)) out << line << "\n";
+    if (!runtime.error.empty()) {
+        err << runtime.error << "\n";
+        return 2;
+    }
+    return 0;
 }
 
 }  // namespace mmdm

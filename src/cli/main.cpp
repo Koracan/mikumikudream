@@ -6,6 +6,7 @@
 // 这里**只读注册表**，绝不 execute 任何算子 —— help 不许有副作用。
 #include "cli/embedded_python.h"
 #include "operators/registry.h"
+#include "runtime/data_dirs.h"
 
 #include <algorithm>
 #include <iostream>
@@ -64,6 +65,8 @@ void print_usage(std::ostream& os) {
           "  mmdm <operator> --help                same as 'mmdm --help <operator>'\n"
           "  mmdm <operator> [--key value ...]     run an operator (pure parameters)\n"
           "  mmdm -b --python script.py [-- args]  batch mode: run a script with the embedded CPython\n"
+          "  mmdm --python-info                     which CPython runtime this exe will use, and why\n"
+          "  mmdm --data-dir                        where portable data goes (creates it), and why\n"
           "\n"
           "(--help only reads the operator registry; it never executes an operator)\n"
           "\n";
@@ -189,6 +192,29 @@ int run_batch(const std::vector<std::string>& args) {
     return mmdm::run_python_script(script, script_args);
 }
 
+// 票 05 的判据出口：把「数据会落在哪、为什么」原样打出来，并且**真的把目录建出来**
+// （"数据真的落在那儿"这件事要能被判，而不是只看一行声明）。走的是与将来一切写盘路径
+// **同一个** resolve_data_dirs()/ensure_data_dirs()，所以这里说的就是那里做的。
+// 不可写时的降级（exe 旁 → %LOCALAPPDATA%）由 resolve_data_dirs 决定并给出一条 [WARN]；
+// 本函数只负责：打出来、建出来、把"建不出来"变成 rc=2（**不是**崩）。
+int run_data_dir_command() {
+    const mmdm::DataDirs dirs = mmdm::resolve_data_dirs();
+    for (const std::string& line : mmdm::render_data_dirs(dirs)) {
+        std::cout << line << "\n";
+    }
+    if (!dirs.error.empty()) {
+        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "data dirs: " + dirs.error) << "\n";
+        return 2;
+    }
+    std::string error;
+    if (!mmdm::ensure_data_dirs(dirs, &error)) {
+        std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "data dirs: " + error) << "\n";
+        return 2;
+    }
+    std::cout << "[OK] data dirs are usable: " << dirs.root << "\n";
+    return 0;
+}
+
 int main(int argc, char** argv) {
     const std::vector<std::string> args(argv + 1, argv + argc);
     if (args.empty()) {
@@ -226,6 +252,20 @@ int main(int argc, char** argv) {
             return 2;
         }
         return run_operator_command("version", mmdm::Params{});
+    }
+    if (first == "--python-info") {
+        if (args.size() != 1) {
+            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "--python-info takes no arguments") << "\n";
+            return 2;
+        }
+        return mmdm::print_python_info(std::cout, std::cerr);
+    }
+    if (first == "--data-dir") {
+        if (args.size() != 1) {
+            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "--data-dir takes no arguments") << "\n";
+            return 2;
+        }
+        return run_data_dir_command();
     }
     if (first == "-b" || first == "--batch") {
         return run_batch(args);

@@ -11,10 +11,17 @@ rem and compare with `if not "%RC%"=="0"`. Never use bare `if errorlevel 1` here
 rem
 rem Environment overrides (for tests and non-standard installs; defaults below if unset):
 rem   MMDM_VCVARS / MMDM_CMAKE / MMDM_NINJA / MMDM_PYTHON_ROOT
+rem   MMDM_BUILD_DIR       - where the binaries go (default <repo>\build). tools\pack.bat uses it to
+rem                          build the PORTABLE variant into its own directory, so the developer
+rem                          build keeps its baked-home fallback (ticket 01) while the shipped exe
+rem                          has no build-machine path at all (ticket 06).
+rem   MMDM_PORTABLE_BUILD  - 1 = pass -DMMDM_PORTABLE_BUILD=ON (no baked MMDM_PYTHON_HOME)
 setlocal
 
 for %%I in ("%~dp0..") do set "ROOT=%%~fI"
-set "BUILD_DIR=%ROOT%\build"
+if not defined MMDM_BUILD_DIR set "MMDM_BUILD_DIR=%ROOT%\build"
+set "BUILD_DIR=%MMDM_BUILD_DIR%"
+if not defined MMDM_PORTABLE_BUILD set "MMDM_PORTABLE_BUILD=OFF"
 if not defined MMDM_VCVARS set "MMDM_VCVARS=C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"
 if not defined MMDM_CMAKE set "MMDM_CMAKE=C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe"
 if not defined MMDM_NINJA set "MMDM_NINJA=C:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\CommonExtensions\Microsoft\CMake\Ninja\ninja.exe"
@@ -51,7 +58,7 @@ set "PIN_RC=%ERRORLEVEL%"
 if not "%PIN_RC%"=="0" goto :python_pin_failed
 
 echo [INFO] configure %ROOT% -^> %BUILD_DIR%
-call "%CMAKE%" -S "%ROOT%" -B "%BUILD_DIR%" -G Ninja -DCMAKE_MAKE_PROGRAM="%NINJA%" -DCMAKE_BUILD_TYPE=Release -DPython3_ROOT_DIR="%MMDM_PYTHON_ROOT%" -DMMDM_PYTHON_ROOT="%MMDM_PYTHON_ROOT%" -DMMDM_QT_ROOT="%MMDM_QT_ROOT%" %*
+call "%CMAKE%" -S "%ROOT%" -B "%BUILD_DIR%" -G Ninja -DCMAKE_MAKE_PROGRAM="%NINJA%" -DCMAKE_BUILD_TYPE=Release -DPython3_ROOT_DIR="%MMDM_PYTHON_ROOT%" -DMMDM_PYTHON_ROOT="%MMDM_PYTHON_ROOT%" -DMMDM_QT_ROOT="%MMDM_QT_ROOT%" -DMMDM_PORTABLE_BUILD="%MMDM_PORTABLE_BUILD%" %*
 set "CONFIGURE_RC=%ERRORLEVEL%"
 if not "%CONFIGURE_RC%"=="0" goto :configure_failed
 

@@ -1,0 +1,622 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""钉死的官方 Windows embeddable CPython 包（票 02）。
+
+## 这是什么
+
+便携包里那份 CPython 运行时**不是**本机安装的那一份（那是 402 MB 的前缀，而且装在开发机上），
+而是**官方为嵌入而做**的 Windows embeddable package。本文件是它在**这一侧的唯一定位与校验实现**：
+
+  * 版本从哪来：`tools/verify_python_pin.py` 的 `PIN_VERSION`（**唯一来源**，configure
+    阶段硬红）。本文件**不抄**那个字面量 —— 抄一份就会漂。
+  * 哈希从哪来：**python.org 官方发布页上公布的 sha256**（见 PUBLISHED_SHA256 的注释，带 URL 与
+    日期）。这是**独立来源**：文件自己的哈希当然等于它自己，那种「对账」是自证不算证据。
+  * 落在哪：`.dsh/embed/` —— 按 `docs/agents/dsh-layout.md` 属 **(b) 第三方、不能入库**
+    （12 MB 的官方归档不该进 git），缺失时**响亮 skip**（原因 + 找过的全部候选 + 取回命令）。
+
+## 包本身是权威（我们只搬运，不加工）
+
+官方 embeddable 的隔离性来自它自己的布局，本文件保持它原样：
+
+  * `python3XX.dll` / `python3.dll` 必须**改放到 exe 旁边**（包根）—— 这两个是 exe 的
+    **导入项**，Windows 的加载器不会去子目录里找它们；而且 `/DELAYLOAD` 走不通（实测
+    LNK1194：CPython 的 C-API 里有 `__imp_PyExc_*` 这类**数据**导入，延迟加载只覆盖函数）。
+    理由写在 `src/cli/CMakeLists.txt`。
+  * 其余一切（`python3XX.zip` 标准库、`python3XX._pth`、`*.pyd`、它自带的
+    那几个 DLL、**`LICENSE.txt`**）留在 `python/` 里 —— `._pth` 的相对行按**它
+    自己所在目录**解析，所以 `python3XX.zip` 与 `.` 两行指向的仍然是 `python/`。
+  * ★ `LICENSE.txt` 必须留 ★：PSF-2.0 的条件就是保留许可与版权声明（票 02 的明确要求）。
+  * 它自带的 `vcruntime140*.dll` **不删**：CRT 全包只能剩一份（同名不同副本不可能都加载），
+    去重由 `tools/deploy_crt.py` 按「版本更新的那一份」判，判据只有那一处。
+
+## 用法
+
+    <python> tools/python_embed.py --print-pin                  # 只打印版本，不碰盘
+    <python> tools/python_embed.py                             # 校验 .dsh/embed 里那份
+    <python> tools/python_embed.py --archive <zip>             # 校验指定的一份
+    <python> tools/python_embed.py --fetch                     # 下载（落 .dsh/embed）+ 校验
+    <python> tools/python_embed.py --verify-extracted <dir>    # 盘上解出来的那份：版本对账
+    <python> tools/python_embed.py --print-info                # 候选表与结论（不判红）
+    <python> tools/python_embed.py --self-test                 # 正控 + 每条反证（不需要网络）
+
+退出码：0 = 通过；1 = 校验未通过（打印每一条 [FAIL]）；3 = 用法/参数错；
+        4 = 本机没有这份资源（**响亮 skip** 那条路：原因 + 全部候选 + 取回命令）。
+"""
+import argparse
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+import zipfile
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+import dsh_root                  # noqa: E402 —— .dsh/ 寻址的**唯一**实现
+import verify_python_pin as pin  # noqa: E402 —— pin 的**唯一**来源
+
+# ============================ 钉死值（改这里就是改「接受什么」） ============================
+
+#: 版本 = pin。**不写字面量**：tools/verify_python_pin.py 是唯一来源。
+VERSION = pin.PIN_VERSION
+#: 包的形状：官方只出 amd64 / arm64 / win32 三种，我们只要 amd64（窗口与 exe 都是 x64）。
+ARCHIVE_NAME = "python-%s-embed-amd64.zip" % VERSION
+#: 取回地址（--fetch 用；也是 skip 理由里点名的那一条）。
+URL = "https://www.python.org/ftp/python/%s/%s" % (VERSION, ARCHIVE_NAME)
+#: 发布页 —— PUBLISHED_SHA256 就是从它的下载表里读到的（表里「Windows embeddable package (64-bit)」
+#: 那一行的 checksum 列）。写上它，下一个人才能**自己重读一遍**，而不是信这个文件里的一句话。
+RELEASE_PAGE = "https://www.python.org/downloads/release/python-%s/" % VERSION.replace(".", "")
+
+#: ★ 独立来源的哈希 ★ 2026-09-30 从 RELEASE_PAGE 的下载表读到的 sha256（那页把它拆成四段、
+#: 中间夹 <wbr> 显示，拼起来就是下面这一串）。同一串也在 2026-09-30 从 python.org 的 FTP 上重新
+#: 下载后本地算过 sha256（两次独立取得、值相同），文件大小也与那一行公布的 12.0 MB 相符。
+PUBLISHED_SHA256 = "df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c"
+PUBLISHED_SIZE = 12570832
+#: 归档成员数（实测 2026-09-30）：36 个。**只做提示**，判据用的是「必需成员在不在」——
+#: 官方多放一个文件不该让我们的构建变红（那是官方的事，不是我们的）。
+MEASURED_MEMBERS = 36
+
+#: .dsh/ 下的子路径（与 dsh_root.SUB_EMBED 同一份）。
+SUB = dsh_root.SUB_EMBED
+#: 文件级显式覆盖（与 $MMDM_TDA_MIKU / $MMDM_LAMB_FILE 同一形状）。
+FILE_ENV = "MMDM_PYTHON_EMBED_ZIP"
+
+
+def abi():
+    """pin 的 ABI（major.minor），就是 python3XX.* 里那个 XX（X.Y.Z -> X.Y）。
+
+    刻意不在这里写出版本号：pin 的唯一来源是 tools/verify_python_pin.py，抄一份就多一个会漂的
+    副本 —— tests/test_02_python_embed.py 有一条判据专门抓"别处也写了那个字面量"。
+    """
+    parts = VERSION.split(".")
+    return parts[0] + "." + parts[1]
+
+
+def abi_compact():
+    """文件名里的写法：3.14 -> 314。"""
+    return abi().replace(".", "")
+
+
+def dll_name():
+    return "python%s.dll" % abi_compact()
+
+
+def pth_name():
+    return "python%s._pth" % abi_compact()
+
+
+def zip_name():
+    return "python%s.zip" % abi_compact()
+
+
+def exe_root_members():
+    """必须放到**exe 旁边**的成员（exe 的导入项；加载器不去子目录里找）。"""
+    return ("python3.dll", dll_name())
+
+
+def pth_required_lines():
+    """._pth 里必需有的行（官方包给的就是这两行；改它等于把标准库挪走）。"""
+    return (zip_name(), ".")
+
+
+class PythonEmbedUnavailable(unittest.SkipTest):
+    """这份资源不在本机 / 没显式指定就找不到 ⇒ **响亮 skip**（原因 + 全部候选 + 取回命令）。
+
+    为什么是 skip 不是红：按 docs/agents/dsh-layout.md 的 §0.1，它属 (b) 类里的**工具链 / 参照源**。
+    干净克隆、没下过这份归档的机器**本来就该绿** —— 能判的都判了，剩下的是**响亮**的「这次没判」。
+    """
+
+
+class PythonEmbedBroken(AssertionError):
+    """**显式指定**了却不在 / 坏了 ⇒ **红**（不是 skip）：指定了就是权威，不回落到任何自动候选。"""
+
+
+# ============================ 定位（唯一实现：tools/dsh_root.py） ============================
+
+def archive_candidates(anchor=dsh_root.REPO_ROOT):
+    """找过的**全部**候选，每项是（标签, 绝对路径），顺序 = 查找顺序。
+
+    ① $MMDM_PYTHON_EMBED_ZIP（文件级显式覆盖，**权威**）
+    ② $MMDM_EMBED_DIR（目录级显式覆盖）下的 ARCHIVE_NAME
+    ③/④/⑤ tools/dsh_root.py 给的（主检出 > anchor > 祖先链）/.dsh/embed/ARCHIVE_NAME
+    """
+    found = []
+    explicit = os.environ.get(FILE_ENV)
+    if explicit:
+        found.append(("$%s（显式指定）" % FILE_ENV, os.path.abspath(explicit)))
+    for label, path in dsh_root.candidates(SUB, anchor=anchor):
+        found.append((label + "（目录）", os.path.join(path, ARCHIVE_NAME)))
+    return found
+
+
+def render_candidates(cands):
+    """候选表 -> 一行人话（逐条标存在 / 不存在）。"""
+    return "; ".join("%s -> %s%s" % (label, path, "(存在)" if os.path.isfile(path) else "(不存在)")
+                     for label, path in cands)
+
+
+def fetch_command():
+    """取回命令（skip / 红的理由里必须带它 —— AGENTS.md 硬规矩②）。"""
+    return 'cmd //c "tools\\fetch_python_embed.bat"'
+
+
+def locate(anchor=dsh_root.REPO_ROOT):
+    """（归档路径 或 None, 为什么, 候选表）。**不抛**。
+
+    显式指定了文件却不在 ⇒ why 里带着「环境坏了」，由 require() 判红。
+    """
+    cands = archive_candidates(anchor)
+    explicit = os.environ.get(FILE_ENV)
+    if explicit:
+        path = os.path.abspath(explicit)
+        if os.path.isfile(path):
+            return path, None, cands
+        return None, ("$%s 指了一个不存在的文件：%s（显式指定是权威，不回落到任何自动候选）"
+                      % (FILE_ENV, path)), cands
+    for _label, path in cands:
+        if os.path.isfile(path):
+            return path, None, cands
+    return None, "本机没有这份归档", cands
+
+
+def require(anchor=dsh_root.REPO_ROOT):
+    """定位 + 判「在不在」：拿到就返回路径；不在就按类抛（**显式指定** ⇒ 红，否则 ⇒ 响亮 skip）。"""
+    path, why, cands = locate(anchor)
+    if path is not None:
+        return path
+    detail = ("%s\n  找过的全部候选（按查找顺序）：%s\n  取回：%s\n  官方地址：%s"
+              % (why, render_candidates(cands), fetch_command(), URL))
+    if os.environ.get(FILE_ENV):
+        raise PythonEmbedBroken("CPython embeddable 归档：%s" % detail)
+    raise PythonEmbedUnavailable(
+        "[SKIP] CPython embeddable 归档（pin %s）不在本机 —— 它是 (b) 类的工具链，"
+        "干净克隆本来就该绿。\n  %s" % (VERSION, detail))
+
+
+# ============================ 校验（归档这一层） ============================
+
+def sha256_file(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def archive_members(path):
+    with zipfile.ZipFile(path) as archive:
+        return sorted(archive.namelist())
+
+
+def missing_members(members):
+    """归档里该有的、却没有的成员（缺一个就是坏包）。"""
+    have = set()
+    for name in members:
+        have.add(name.replace("\\", "/").rstrip("/").rsplit("/", 1)[-1])
+    wanted = [dll_name(), "python3.dll", pth_name(), zip_name(), "LICENSE.txt"]
+    return [name for name in wanted if name not in have]
+
+
+def check_archive(path, expect_sha256=PUBLISHED_SHA256, expect_size=PUBLISHED_SIZE):
+    """->（rc, 要打印的行）。
+
+    rc=0 只表示**归档本身**通过（盘上解出来的那一份另有 check_extracted —— 那是两条不同的判据：
+    一条判「拿到的字节对不对」，一条判「解出来之后它自称是什么版本」）。
+    """
+    if not os.path.isfile(path):
+        return 1, ["[FAIL] 找不到 CPython embeddable 归档：%s（pin %s；取回：%s）"
+                   % (path, VERSION, fetch_command())]
+    size = os.path.getsize(path)
+    digest = sha256_file(path)
+    if size != expect_size or digest != expect_sha256:
+        return 1, [
+            "[FAIL] CPython embeddable 归档与 pin 不符：%s" % path,
+            "[FAIL]   找到：%d 字节 sha256=%s" % (size, digest),
+            "[FAIL]   期望：%d 字节 sha256=%s（来自 %s；pin 版本 %s）"
+            % (expect_size, expect_sha256, RELEASE_PAGE, VERSION),
+            "[FAIL]   字节不同就是**另一份**包，构建不许继续（这一条不是「版本号看着一样」的问题）"]
+    # 归档**自己的名字**里也有版本号 —— 与 pin 对账（第二处独立读数，不读我们自己的期望）。
+    name_version = ARCHIVE_NAME.split("-")[1]
+    if name_version != VERSION:
+        return 1, ["[FAIL] 归档文件名里的版本（%s）与 pin（%s）不符：%s"
+                   % (name_version, VERSION, path)]
+    try:
+        members = archive_members(path)
+    except (zipfile.BadZipFile, OSError) as exc:
+        return 1, ["[FAIL] 这不是一个能读的 zip（%s）：%s" % (exc, path)]
+    absent = missing_members(members)
+    if absent:
+        return 1, ["[FAIL] 归档里缺必需成员：%s（%s；成员 %d 个）"
+                   % (", ".join(absent), path, len(members))]
+    lines = ["[OK] CPython embeddable 归档 pin OK：%s" % path,
+             "[INFO]   %d 字节（公布 %d）sha256=%s" % (size, PUBLISHED_SIZE, digest),
+             "[INFO]   公布来源：%s" % RELEASE_PAGE,
+             "[INFO]   成员 %d 个（本机实测基线是 %d）" % (len(members), MEASURED_MEMBERS),
+             "[INFO]   版本 %s（归档名 %s；pin 来自 tools/verify_python_pin.py）"
+             % (VERSION, ARCHIVE_NAME)]
+    return 0, lines
+
+
+# ============================ 校验（盘上解出来的那一层） ============================
+
+def _ps_quote(path):
+    """PowerShell 单引号字符串（里面的单引号写两遍）。"""
+    return "'" + os.path.abspath(path).replace("'", "''") + "'"
+
+
+def dll_file_version(path):
+    """Windows 上读一个 DLL 的 VERSIONINFO FileVersion（**不看名字**，看二进制自己怎么自称）。
+
+    为什么用 PowerShell 而不是自己解析 PE：解析 PE 资源要写一堆字节序代码，而这里是**判据**、不是
+    产品代码；PowerShell 是每台 Windows 上都有的、能直接问到答案的东西。读不到返回 None（调用方点名）。
+    """
+    if not os.path.isfile(path):
+        return None
+    script = "(Get-Item -LiteralPath %s).VersionInfo.FileVersion" % _ps_quote(path)
+    try:
+        proc = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+                              capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=180)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return (proc.stdout or "").strip() or None
+
+
+def check_dll_version(dll_dir, expect=None):
+    """dll_dir/python3XX.dll 自称的版本 vs pin。->（rc, 行）。
+
+    两条**独立**读数：
+      ① **DLL 自己**的 VERSIONINFO（python3XX.dll 的 FileVersion）—— 二进制自称的版本；
+      ② **pin**（tools/verify_python_pin.py）—— 我们期望的版本。
+    两者不一致就是红：这正是「换掉运行时版本」那条反证要打的靶子。
+
+    ★ 「文件叫什么」与「版本是多少」是**两件事**，不许混 ★
+      * 文件名里的 ABI（python3XX.dll）由 **pin** 决定 —— 那是「这一份运行时该长什么样」，
+        是**约定**，不是观测结果；
+      * 「DLL 自称多少」与「pin 期望多少」才是两个读数。expect 只替换**期望**那一侧的值
+        （**只给 --self-test 的反证用**；正常链路一律走 pin）。
+      把期望也拿去算文件名的话，反证就退化成「找不到 python00.dll」—— 那是**另一条**判据
+      （文件名对不上），「换版本」那条判据根本没被走到（本模块的自证里**实测**踩过这个空转）。
+    """
+    seq = VERSION
+    expect = expect if expect is not None else VERSION
+    compact = abi_compact()
+    dll = os.path.join(dll_dir, "python%s.dll" % compact)
+    if not os.path.isfile(dll):
+        return 1, ["[FAIL] %s 里没有 python%s.dll（pin 的 ABI 是 %s）" % (dll_dir, compact, abi())]
+    reported = dll_file_version(dll)
+    if reported is None:
+        return 1, ["[FAIL] 读不出 %s 的 VERSIONINFO FileVersion（拿不到「它自称是哪个版本」"
+                   "这条独立读数）" % dll]
+    fields = reported.split(".")
+    found = ".".join(fields[:3]) if len(fields) >= 3 else reported
+    if found != expect:
+        return 1, ["[FAIL] 运行时版本与 pin 不一致（**两条独立来源**对账）：",
+                   "[FAIL]   %s 自称：%s（取前三段 = %s）" % (dll_name(), reported, found),
+                   "[FAIL]   pin（tools/verify_python_pin.py）期望：%s" % expect,
+                   "[FAIL]   文件名的 ABI 来自 pin（%s），所以找的是 python%s.dll" % (seq, compact),
+                   "[FAIL]   文件：%s" % dll]
+    return 0, ["[OK] 运行时版本对账 OK：%s 自称 %s == pin %s（文件 %s）"
+               % (os.path.basename(dll), reported, expect, dll)]
+
+
+def check_stdlib_layout(python_dir):
+    """python_dir 里的 python3XX._pth 与 python3XX.zip（隔离性与标准库）。->（rc, 行）。"""
+    compact = abi_compact()
+    pth = os.path.join(python_dir, "python%s._pth" % compact)
+    if not os.path.isfile(pth):
+        return 1, ["[FAIL] %s 里没有 python%s._pth：隔离性就写在它身上，缺了它谈不上"
+                   "「不依赖注册表」" % (python_dir, compact)]
+    with open(pth, "r", encoding="utf-8", errors="replace") as handle:
+        body = [line.strip() for line in handle.read().splitlines()
+                if line.strip() and not line.strip().startswith("#")]
+    absent = [line for line in pth_required_lines() if line not in body]
+    if absent:
+        return 1, ["[FAIL] %s 里缺这几行：%s（实有 %r）—— 标准库的搜索路径就在这几行上"
+                   % (pth, ", ".join(absent), body)]
+    if not os.path.isfile(os.path.join(python_dir, zip_name())):
+        return 1, ["[FAIL] %s 里没有 %s（标准库）" % (python_dir, zip_name())]
+    return 0, ["[OK] %s 里必需行都在：%r（标准库 %s 也在）"
+               % (os.path.basename(pth), body, zip_name())]
+
+
+def check_extracted(root, expect=None):
+    """**一份平铺的运行时**（dll 与 pth/zip 在同一个目录里）对账。->（rc, 行）。
+
+    用途：从归档里解出来的那一份（解出来就是平的），以及一切「这一层里什么都有」的检查。
+    **包内**不是这个形状（dll 在包根、stdlib 在 python/）⇒ 那一边用 check_package_runtime。
+    """
+    rc, lines = check_dll_version(root, expect)
+    if rc != 0:
+        return rc, lines
+    rc, more = check_stdlib_layout(root)
+    return rc, lines + more
+
+
+def check_package_runtime(package_root, expect=None):
+    """**包内布局**：python3XX.dll 在包根、标准库与 ._pth 在 python/ 里。->（rc, 行）。
+
+    为什么单独一个入口（**实测**踩过）：一开始直接拿 check_extracted(包根) 去判，它报的是
+    「python/ 里没有 python314.dll」—— 判据本身没错，是**位置**搞错了：票 01 定下的布局就是
+    dll 必须在 exe 旁（导入项），而 ._pth 的相对行按它自己的目录解析。
+    """
+    rc, lines = check_dll_version(package_root, expect)
+    if rc != 0:
+        return rc, lines
+    rc, more = check_stdlib_layout(os.path.join(package_root, PYTHON_DIR_NAME))
+    return rc, lines + more
+
+
+def check_extracted_version(root, expect):
+    """check_extracted 的**换期望值**入口（只给 --self-test 的反证用；正常链路一律走 pin）。
+
+    它**不动**模块级的 VERSION（那会连带改掉文件名的 ABI —— 见 check_extracted 的注释里那条实测）。
+    """
+    return check_extracted(root, expect=expect)
+
+
+# ============================ 解包 / 落盘（「哪个文件放哪一层」的唯一一处） ============================
+
+def unpack(archive, dest):
+    """把归档原样解到 dest（**不加工**：官方布局是权威）。返回成员名列表。"""
+    os.makedirs(dest, exist_ok=True)
+    with zipfile.ZipFile(archive) as handle:
+        members = sorted(handle.namelist())
+        for name in members:
+            handle.extract(name, dest)
+    return members
+
+
+#: 包内运行时目录名（stage_runtime 的默认值与判据共用一处）。
+PYTHON_DIR_NAME = "python"
+
+
+def stage_runtime(package_root, archive, python_dir_name=PYTHON_DIR_NAME):
+    """把运行时按**包内布局**放好：exe_root_members() 去包根，其余全部进 python/。
+
+    这是「哪些文件放哪一层」的**唯一**一处实现（tools/pack_portable.py 与测试都调它）—— 两处各写
+    一份的话，python3XX.dll 迟早在某一处被放进 python/，而那种包**看起来**没问题。
+    返回两项：放到包根的相对路径列表、放到 python/ 的相对路径列表（都已排序）。
+    """
+    tmp = package_root + ".unpack"
+    shutil.rmtree(tmp, ignore_errors=True)
+    members = unpack(archive, tmp)
+    python_dir = os.path.join(package_root, python_dir_name)
+    os.makedirs(python_dir, exist_ok=True)
+    at_root, in_python = [], []
+    for name in members:
+        flat = name.replace("\\", "/")
+        if "/" in flat.strip("/"):
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise PythonEmbedBroken("归档里有子目录成员（%s）—— 官方 embeddable 包是平的，"
+                                    "本实现没有为它写过规矩" % name)
+        source = os.path.join(tmp, name)
+        if not os.path.isfile(source):
+            continue
+        if flat in exe_root_members():
+            target = os.path.join(package_root, flat)
+            at_root.append(flat)
+        else:
+            target = os.path.join(python_dir, flat)
+            in_python.append(os.path.join(python_dir_name, flat))
+        shutil.copyfile(source, target)
+    shutil.rmtree(tmp, ignore_errors=True)
+    return sorted(at_root), sorted(in_python)
+
+
+def fetch(archive, timeout=900):
+    """下载到 .dsh/embed/（curl -L --fail）。返回（rc, 行）。"""
+    os.makedirs(os.path.dirname(archive), exist_ok=True)
+    partial = archive + ".part"
+    if os.path.exists(partial):
+        os.remove(partial)
+    proc = subprocess.run(["curl", "-L", "--fail", "--silent", "--show-error",
+                           "-o", partial, URL],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=timeout)
+    if proc.returncode != 0:
+        if os.path.exists(partial):
+            os.remove(partial)
+        return 1, ["[FAIL] 下载失败（curl rc=%d）：%s" % (proc.returncode, URL),
+                   "[FAIL]   %s" % ((proc.stderr or "").strip() or "(没有输出)")]
+    # 校验通过才落成正式文件名：半个 / 坏的归档不许占着那个名字。
+    rc, lines = check_archive(partial)
+    if rc != 0:
+        os.remove(partial)
+        return rc, lines + ["[FAIL] 下载物没有通过校验，已丢弃（%s）" % partial]
+    if os.path.exists(archive):
+        os.remove(archive)
+    os.replace(partial, archive)
+    return 0, ["[OK] 下载完成：%s" % URL] + lines
+
+
+def default_archive():
+    """--fetch 的落点：.dsh/embed/ 的**第一自动候选**（主检出优先，所以工作树也拿到同一份）。"""
+    explicit_dir = os.environ.get("MMDM_EMBED_DIR")
+    if explicit_dir:
+        return os.path.join(os.path.abspath(explicit_dir), ARCHIVE_NAME)
+    for label, path in archive_candidates():
+        if label.startswith("$"):
+            continue
+        return path
+    return os.path.join(dsh_root.REPO_ROOT, ".dsh", SUB, ARCHIVE_NAME)
+
+
+# ============================ 自证（正控 + 每条反证） ============================
+
+def self_test(archive=None):
+    """把上面每条判据的正控与反证都跑一遍。返回 rc（0 = 全部成立）。"""
+    import tempfile
+    failures = []
+
+    def note(ok, tag, extra=""):
+        print("[%s] %s%s" % ("OK " if ok else "BAD", tag, ("：" + extra) if extra else ""))
+        if not ok:
+            failures.append(tag + ("；" + extra if extra else ""))
+
+    if archive is None:
+        try:
+            archive = require()
+        except (PythonEmbedUnavailable, PythonEmbedBroken) as exc:
+            print(str(exc))
+            return 4
+
+    def expect(tag, want_rc, path, **kwargs):
+        rc, lines = check_archive(path, **kwargs)
+        note(rc == want_rc, "%s（rc=%d，期望 %d）" % (tag, rc, want_rc),
+             " | ".join(lines) if rc != want_rc else lines[0])
+
+    print("=== 正控：真归档必须绿 ===")
+    expect("真实归档", 0, archive)
+    print("=== 反证①：期望哈希改一个字符 ⇒ 红，且点名两个哈希 ===")
+    expect("哈希改错", 1, archive, expect_sha256="0" * 64)
+    print("=== 反证②：期望大小改一个字节 ⇒ 红 ===")
+    expect("大小改错", 1, archive, expect_size=PUBLISHED_SIZE + 1)
+    print("=== 反证③：归档不在 ⇒ 红，且点名路径与取回命令 ===")
+    rc_missing, lines_missing = check_archive(archive + ".no-such-file")
+    note(rc_missing == 1 and "fetch_python_embed.bat" in "\n".join(lines_missing),
+         "归档不存在（rc=%d，且理由里带取回命令）" % rc_missing, lines_missing[0])
+
+    with tempfile.TemporaryDirectory(prefix="mmdm-embed-selftest-") as tmp:
+        unpack(archive, tmp)
+        print("=== 反证④：换掉运行时版本 ⇒ 与 pin 的一致性断言红 ===")
+        rc_real, lines_real = check_extracted(tmp)
+        note(rc_real == 0, "反证④ 的正控：解出来的那份必须绿（rc=%d）" % rc_real,
+             lines_real[0] if lines_real else "")
+        rc_bad, lines_bad = check_extracted_version(tmp, "0.0.0")
+        blob_bad = "\n".join(lines_bad)
+        note(rc_bad == 1 and "0.0.0" in blob_bad and VERSION in blob_bad,
+             "反证④ 的反证：期望版本改成 0.0.0 ⇒ 红，且同时点名找到的与期望的版本", blob_bad)
+        print("=== 反证④b：把 python%s.dll 改名 ⇒ 红，且点名缺的是哪一个 ===" % abi_compact())
+        dll_path = os.path.join(tmp, dll_name())
+        renamed = os.path.join(tmp, "python313.dll")
+        os.replace(dll_path, renamed)
+        rc_ren, lines_ren = check_extracted(tmp)
+        note(rc_ren == 1 and dll_name() in "\n".join(lines_ren),
+             "反证④b：%s -> python313.dll ⇒ 红且点名（rc=%d）" % (dll_name(), rc_ren),
+             lines_ren[0] if lines_ren else "")
+        os.replace(renamed, dll_path)
+        rc_ren_back, _lines = check_extracted(tmp)
+        note(rc_ren_back == 0, "反证④b 复原之后必须转绿（rc=%d）" % rc_ren_back)
+        print("=== 反证⑤：._pth 里抽掉一行 ⇒ 红（标准库的搜索路径就写在它身上）===")
+        pth = os.path.join(tmp, pth_name())
+        with open(pth, "r", encoding="utf-8", errors="replace") as handle:
+            saved = handle.read()
+        with open(pth, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("# nothing\n")
+        rc_pth, lines_pth = check_extracted(tmp)
+        note(rc_pth == 1, "反证⑤：抽掉 ._pth 的行 ⇒ 红（rc=%d）" % rc_pth,
+             lines_pth[0] if lines_pth else "")
+        with open(pth, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(saved)
+        rc_back, _lines_back = check_extracted(tmp)
+        note(rc_back == 0, "反证⑤ 复原之后必须转绿（rc=%d）" % rc_back)
+
+    print("=== 反证⑥：显式指定一个不存在的归档 ⇒ **红**（不是 skip）===")
+    saved_env = os.environ.get(FILE_ENV)
+    os.environ[FILE_ENV] = os.path.join(_HERE, "no-such-embed.zip")
+    try:
+        try:
+            require()
+            note(False, "反证⑥：显式指定不存在时没有抛异常")
+        except PythonEmbedBroken as exc:
+            note(True, "反证⑥：抛 PythonEmbedBroken（红）", str(exc).splitlines()[0])
+        except PythonEmbedUnavailable as exc:
+            note(False, "反证⑥：退化成了 skip（应该红）", str(exc).splitlines()[0])
+    finally:
+        if saved_env is None:
+            os.environ.pop(FILE_ENV, None)
+        else:
+            os.environ[FILE_ENV] = saved_env
+
+    if failures:
+        print("[FAIL] 自证有 %d 条不成立：" % len(failures))
+        for item in failures:
+            print("[FAIL]   " + item)
+        return 1
+    print("[OK] 自证：正控与 6 条反证全部成立")
+    return 0
+
+
+# ============================ CLI ============================
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description="官方 embeddable CPython 包（pin %s）的定位与校验" % VERSION)
+    parser.add_argument("--archive", default=None, help="要校验的归档（默认按 .dsh/embed 的候选找）")
+    parser.add_argument("--fetch", action="store_true", help="下载到 .dsh/embed/ 并校验")
+    parser.add_argument("--print-pin", action="store_true", help="只打印 pin 的版本并退出")
+    parser.add_argument("--print-info", action="store_true", help="打印候选表与结论（不判红）")
+    parser.add_argument("--verify-extracted", default=None, metavar="DIR",
+                        help="校验盘上解出来的那份运行时（两条独立读数对账）")
+    parser.add_argument("--expect-sha256", default=PUBLISHED_SHA256, help="只给反证用")
+    parser.add_argument("--expect-size", type=int, default=PUBLISHED_SIZE, help="只给反证用")
+    parser.add_argument("--self-test", action="store_true", help="正控 + 每条反证")
+    args = parser.parse_args(argv)
+
+    if args.print_pin:
+        print(VERSION)
+        return 0
+    if args.self_test:
+        return self_test(args.archive)
+    if args.print_info:
+        print("[INFO] 版本（pin 的唯一来源 = tools/verify_python_pin.py）：%s" % VERSION)
+        print("[INFO] 归档名：%s" % ARCHIVE_NAME)
+        print("[INFO] 官方地址：%s" % URL)
+        print("[INFO] 回放哈希的发布页：%s" % RELEASE_PAGE)
+        print("[INFO] 取回命令：%s" % fetch_command())
+        path, why, cands = locate()
+        for label, candidate in cands:
+            print("[%s] %s -> %s" % ("OK" if os.path.isfile(candidate) else "  ", label, candidate))
+        print("[INFO] 结论：%s" % (path or why))
+        return 0
+    if args.fetch:
+        archive = args.archive or default_archive()
+        rc, lines = fetch(archive)
+        for line in lines:
+            print(line)
+        return rc
+    if args.verify_extracted:
+        rc, lines = check_extracted(args.verify_extracted)
+        for line in lines:
+            print(line)
+        return rc
+    archive = os.path.abspath(args.archive) if args.archive else None
+    if archive is None:
+        try:
+            archive = require()
+        except (PythonEmbedUnavailable, PythonEmbedBroken) as exc:
+            print(str(exc))
+            return 4
+    rc, lines = check_archive(archive, expect_sha256=args.expect_sha256, expect_size=args.expect_size)
+    for line in lines:
+        print(line)
+    return rc
+
+
+if __name__ == "__main__":
+    sys.exit(main())
