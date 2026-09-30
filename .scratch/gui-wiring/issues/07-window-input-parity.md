@@ -271,3 +271,46 @@ OK
 * **`docs/build/qt-gui.md` 里"全量"那一行的旧数字（1018 / 1138）没跟着改**（不是本票的账；实测现在是 1469）。
 * **miku / lamb 只在我的探索里用过**（票 03/04 的真实资产用例照旧绿），本票**没有**新增提交任何真实资产；也**没有**为了绿去放宽任何容差。
 * **没做票 06 的活**（可移植验收走窗口那条），也**没有**动别的 worktree / 主 checkout 的 HEAD。
+
+### 12. 收（tech lead 的独立验收，在主检出 master 上）
+
+**合并**：`2bc9c1b`（no-ff；基线 `4dcfabb`）。全量在**主检出**上自己跑了一遍
+（`tools\build.bat` → `tools\pack.bat --build-only` → `tools\test.bat`，日志 `build/logs/gui07-accept.log`）：
+
+```text
+BUILD_RC=0
+PACK_RC=0
+Ran 1469 tests in 1074.873s
+
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 1469 个用例全部通过
+TEST_RC=0
+```
+
+**计数账**：1445（票 05 收口后的实测）+ 24（本票新模块）= **1469 实测** ⇒ 与票面一致；`test_61` 是 35 → 35
+（只把写死的像素换成运行时算出来的，用例数不变）。
+
+**我自己复现到的（`pendulum-free` 夹具，我自己挑的像素）**：
+
+```text
+offscreen    [PIXELS] widget=718x665 assembly=718x665 picking=718x665 matched=1
+             pick:359,581  ⇒ selected_bone=1 selected_name='支点'
+real window  [PIXELS] widget=750x651 assembly=750x651 picking=750x651 matched=1
+             pick:375,568  ⇒ selected_bone=1 selected_name='支点'
+real window  pick:640,780（票 01 那个常数口径下量出来的像素）⇒ selected_bone=-1（候选 4 根 / 命中 0 根）
+新建工程之后 [TIMELINE] matched=1 has_session=0；[TIMELINE-LIVE] no_session=1 frame_label=没有会话；属性七个数归零；大纲 rows=0
+```
+
+⇒ 三件事我都亲眼在原始输出里看到了：① 装配与拾取是**同一对**像素（`matched=1`，真窗口 750x651 / 离屏 718x665）；
+② 在**骨投影到的那个像素**上点，命中的就是那根骨（真窗口里也成立）；③ **旧像素在新口径下一根都不命中** ——
+这独立印证了那组钉**必须**跟着来源改，而它当时确实是旧口径下的"正确"像素。
+
+**我接受票面的披露**（§7）：真窗口只在本机这一个后端上跑过；反证 A 的形态是"一根都不命中"而不是"命中另一根"
+（他说得明白，且用反证 B 把"另一根"那种形态补上了 —— 没有挑好看的）；`test_61` 的新像素因此改成**运行时算出来的**
+（换字体/DPI 不会假红，也不会出现第二份像素来源）；那张 PNG 只给眼睛、不是判据；拾取语义（最近距离 + 手柄优先级）
+没动；清空会话后 `[VIEWPORT] aspect` 回落默认值这一条本票不判（我把它记在票 04 的 §12 里，性质是"没有会话就没有场景可装配"）。
+
+**一条转手的账**：`docs/build/qt-gui.md` 里那个陈旧的"全量用例数"（写的是 1018/1138，实测现在 1469）本票没改，
+登记在 §7 —— 我把它写进**票 06** 的派单里，让最后那一票连同它的账一起改掉（一处的账不该由两张票各改一半）。
