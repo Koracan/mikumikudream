@@ -39,6 +39,10 @@ enum class FileDialogKind {
     OpenMotion,     // 只要 VMD（探针的 open-motion: 留空走这条）
     OpenProject,    // 只要工程文件（打开工程）
     SaveProject,    // 保存工程（给默认文件名）
+    // ★ 票 05 ★ 导出烘焙 VMD：**保存**类对话框（只收 *.vmd，给默认文件名 <模型主干>_baked.vmd）。
+    // 它走的是与 SaveProject **同一套**目标检查（目标目录必须在、目标不能是目录）—— 产物的路径
+    // 就是"人要写进哪个文件"，与保存工程同一个形状。
+    ExportBakedVmd,
 };
 
 struct FileDialogRequest {

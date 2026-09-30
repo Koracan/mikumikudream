@@ -5,12 +5,17 @@
 #include "gui/app_session.h"
 
 #include "gui/file_dialogs.h"     // ★ 票 02：文件对话框薄壳（交互路 / 注入路**一个**入口）★
+#include "io/nanoem_support.h"    // ★ 票 05：io::read_binary_file（把算子的产物读回来落盘）★
+#include "operators/registry.h"   // ★ 票 05：run_operator —— 算子入口（与 CLI / Python **同一个**入口）★
+#include "report/sha256.h"        // ★ 票 05：产物 / 会话动作的 sha256（与 CLI 报的是同一把尺子）★
 
 #include <QtCore/qglobal.h>       // QT_VERSION_STR（"关于"那一行：编译期版本）
 #include <QtGui/QGuiApplication>  // qVersion() / platformName()
 
 #include <cctype>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <utility>
 
 namespace mmdm {
@@ -144,6 +149,41 @@ bool window_no_frame_cache() {
     return text != nullptr && *text != '\0' && std::string(text) != "0";
 }
 
+// ★ 票 05：导出这条路用到的三个小工具（都只有一处实现）。
+//
+// 二进制写盘（路径按 UTF-8 处理 —— 与 gui/timeline.cpp 的 write_binary_file 同一把尺子：非 ASCII 路径
+// 在 Windows 上也要能开）。失败点名，绝不静默。
+bool write_binary_bytes(const std::string &path, const void *data, std::size_t size,
+                        std::string *error) {
+    std::ofstream stream(std::filesystem::u8path(path), std::ios::binary | std::ios::trunc);
+    if (!stream) {
+        if (error != nullptr) *error = "打不开输出文件 " + quote(path) + "（写不进去）";
+        return false;
+    }
+    if (size != 0) stream.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
+    stream.flush();
+    if (!stream) {
+        if (error != nullptr) *error = "写 " + quote(path) + " 失败（盘满 / 只读？）";
+        return false;
+    }
+    return true;
+}
+
+std::string sha256_of_bytes(const std::vector<std::uint8_t> &bytes) {
+    Sha256 hash;
+    if (!bytes.empty()) hash.update(bytes.data(), bytes.size());
+    return hash.hex_digest();
+}
+
+// 路径的最后一段去掉扩展名（人读的默认文件名用；不做任何规范化）。
+std::string file_stem(const std::string &path) {
+    const std::size_t slash = path.find_last_of("/\\");
+    std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
+    const std::size_t dot = name.find_last_of('.');
+    if (dot != std::string::npos && dot > 0) name = name.substr(0, dot);
+    return name.empty() ? std::string("model") : name;
+}
+
 // 双精度那一份（pose 的值要原样进结论）。
 bool parse_double_text(const std::string &text, double *out) {
     if (text.empty()) return false;
@@ -183,8 +223,11 @@ const std::vector<AppAction> &app_actions() {
          "File：打开工程文件（走既有的工程文件实现；模型引用按相对工程文件解析、动作内嵌在文件里）"},
         {"mmdm_action_save_project", "mmdm_menu_file", "保存工程", "save_project", 0, false,
          "File：保存工程文件（走既有的工程文件实现；存盘不是可撤销动作）"},
-        {"mmdm_action_export_baked_vmd", "mmdm_menu_file", "导出烘焙 VMD", "export_baked_vmd", 5, false,
-         "File：导出烘焙 VMD（走算子，与 CLI 逐字节对账 = 票 05）"},
+        // ★ 票 05：这一项从 ticket=5（"这一票还没做"）变成真的 ★ —— 动作清单里**只有这一格**变了
+        //   （其余 13 项一字不改；台账在 tests/test_59 / test_60 / test_63 里**双向**判）。
+        {"mmdm_action_export_baked_vmd", "mmdm_menu_file", "导出烘焙 VMD", "export_baked_vmd", 0, false,
+         "File：导出烘焙 VMD（把这个会话的动作经**算子入口**跑 bake 塌陷成纯 FK；产物与 CLI 那条命令"
+         "**逐字节相同**）"},
         {"mmdm_action_quit", "mmdm_menu_file", "退出", "quit", 0, true, "File：退出（QApplication::quit）"},
         {"mmdm_action_undo", "mmdm_menu_edit", "撤销", "undo", 0, false, "Edit：撤销（一次手势 = 一步）"},
         {"mmdm_action_redo", "mmdm_menu_edit", "重做", "redo", 0, false, "Edit：重做"},
@@ -273,9 +316,9 @@ bool FileDialogAnswers::next(const std::string &what, std::string *path, std::st
 
 std::string window_op_grammar() {
     return "trigger:<动作稳定名> | open-model:<path> | open-motion:<path> | open-project:<path> | "
-           "save-project:<path> | frame:<n> | undo | redo | select:<骨下标> | pick:<px>,<py> | "
-           "outline:<行号> | pose:<分量>:<值> | keypose[:<骨名>[:<帧>]] | drag:... | grab:... | "
-           "assemble | ledger | play:<滴答数>";
+           "save-project:<path> | export-baked-vmd:<path> | frame:<n> | undo | redo | select:<骨下标> | "
+           "pick:<px>,<py> | outline:<行号> | pose:<分量>:<值> | keypose[:<骨名>[:<帧>]] | drag:... | "
+           "grab:... | assemble | ledger | play:<滴答数>";
 }
 
 bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) {
@@ -306,14 +349,15 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         return true;
     }
     if (head == "open-model" || head == "open-motion" || head == "open-project" ||
-        head == "save-project") {
+        head == "save-project" || head == "export-baked-vmd") {
         if (colon == std::string::npos) {
             return fail(head + " 后面要有一个 ':'（**路径可以留空** = 走文件对话框）");
         }
         if (head == "open-model") op->kind = WindowOpKind::OpenModel;
         else if (head == "open-motion") op->kind = WindowOpKind::OpenMotion;
         else if (head == "open-project") op->kind = WindowOpKind::OpenProject;   // ★ 票 02 ★
-        else op->kind = WindowOpKind::SaveProject;                               // ★ 票 02 ★
+        else if (head == "save-project") op->kind = WindowOpKind::SaveProject;   // ★ 票 02 ★
+        else op->kind = WindowOpKind::ExportBakedVmd;                            // ★ 票 05 ★
         op->path = tail;   // 空 = 走对话框（$MMDM_FILE_DIALOG_ANSWERS / 真 QFileDialog）
         return true;
     }
@@ -1020,6 +1064,260 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     return finish(std::move(outcome));
 }
 
+// ★★★ 票 05：导出烘焙 VMD ★★★
+//
+// 一句话：把**这个会话的动作**经**算子入口**（run_operator("bake", …) —— 与 CLI 的 `mmdm bake` 走
+// **同一条路、同一批参数语义**）塌陷成纯 FK，产物的字节与 CLI 那条命令的产物**逐字节相同**。
+//
+// 三个决定（每一个都有理由；原始输出与两条对账命令见票面 Comments 与 docs/build/qt-gui.md）：
+//
+//   ① **交给算子的动作 = 这个会话的动作**（不是"源 VMD 文件"）。算子只吃文件路径，而会话里的动作住在
+//      内存里 —— 从**工程文件**打开的会话根本没有源 VMD（动作内嵌在文件里）⇒ 必须先把它物化成一个
+//      临时 VMD。物化用的是仓库**唯一**的 VMD 编码器：TimelineSession::write_motion_bytes
+//      （= eval/vmd_draft.h 的 reproduce_motion，与装载自检 / 写回缝同一份实现）⇒ 于是"模型 + 动作"
+//      与"从工程文件打开"两条路在**同一次输入**下交给算子的是**同一批字节**，产物也就逐字节相同。
+//      如实说：源动作**不能**逐字节复现时（会话的载体自检 carrier().matches_source=0），交出去的是
+//      "会话里那份动作"重编码之后的字节 —— 结论里点名这件事（绝不假装它就是源文件）。
+//
+//   ② **产物的字节来自算子自己写出来的那份文件**（算子里的写出路径 = io::write_vmd），我们**原样**
+//      把它落到人选的路径上 —— 一个字节都不重编码。为什么不自己用 reproduce_motion 编码产物：那是
+//      "把会话那份草稿编码一遍"，写不出烘焙的结果（逐帧稠密的物理 / IK 键、帧 0 的 IK 关闭键、付与的
+//      逆变换都是算子算出来的）。★「写盘用哪一个」的答案：用**算子的产物字节**（逐字节搬到人选路径）★
+//
+//   ③ **落盘是"先写 <path>.part，再改名"**：写盘中途失败 ⇒ 把 .part 删掉 ⇒ **不留半个产物**，
+//      盘上原有的那个文件也一个字节都没动。产物目录里落下的**只有产物那一个文件**：算子顺手写的
+//      manifest.json 写在**临时目录**里、随临时目录一起删（ADR-0010 的交付面就是"未修改的 PMX +
+//      一份烘焙 VMD"，manifest **不是** GUI 的交付物）。
+AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::string &action) {
+    if (session_ == nullptr) {
+        AppOutcome outcome = begin("export_baked_vmd", action);
+        outcome.status = "refused";
+        outcome.message = "导出烘焙 VMD：还没有会话（先新建工程 / 导入 PMX · VMD / 打开工程）—— "
+                          "没有动作可塌陷成纯 FK，也没有半个产物可留下。";
+        last_error_ = outcome.message;
+        outcome.export_problem = outcome.message;
+        return finish(std::move(outcome));
+    }
+    if (!state().has_motion) {
+        AppOutcome outcome = begin("export_baked_vmd", action);
+        outcome.status = "refused";
+        outcome.message = "导出烘焙 VMD：这个会话里还没有动作（只有模型）—— 烘焙的是**这个会话的动作**，"
+                          "没有动作就没有东西可塌陷成纯 FK。先导入一个 .vmd，或者打开一个动作内嵌的"
+                          "工程文件。";
+        last_error_ = outcome.message;
+        outcome.export_problem = outcome.message;
+        return finish(std::move(outcome));
+    }
+    std::string resolved = path;
+    std::vector<std::string> notes;
+    FileDialogResult origin;
+    if (resolved.empty()) {
+        // 路径留空 = 走**文件对话框**（与票 02 **同一个**包装器：注入了走答案队列，真窗口弹真对话框，
+        // 无头 + 没注入 ⇒ 点名拒绝）。默认文件名是**人读**建议，不是真值。
+        FileDialogRequest request = file_dialog_request(FileDialogKind::ExportBakedVmd);
+        request.suggested = suggested_export_name();
+        const FileDialogResult answer = ask_file(request, &dialogs_);
+        if (!answer.answered) return dialog_outcome("export_baked_vmd", action, answer);
+        resolved = answer.path;
+        notes = dialog_notes(answer);
+        origin = answer;
+    }
+    AppOutcome outcome = do_export_baked_vmd(resolved, action, std::move(notes));
+    outcome.file_source = origin.source;
+    outcome.file_from_queue = origin.from_queue;
+    return outcome;
+}
+
+// 导出对话框的默认文件名：<模型文件主干>_baked.vmd（**人读**建议，不是真值）—— 与算子的产物命名
+//（<模型文件主干>_baked.vmd）同一套字面，于是"人选的路径"与"算子给的名字"看起来是同一件事。
+std::string AppSession::suggested_export_name() const {
+    const std::string stem = file_stem(model_path_.empty() ? std::string("model") : model_path_);
+    return stem + "_baked.vmd";
+}
+
+// 导出的**唯一**实现（路径已经拿到了；对话框那一层在上面）。顺序是"先把能拒的都拒掉，再动盘"：
+//   ① 目标那一层（目录在不在 / 是不是目录）—— 拒绝 ⇒ 连临时目录都不建；
+//   ② 把会话的动作物化到临时目录里（唯一编码器）；③ 跑算子；④ 把产物字节落到人选的路径上。
+AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const std::string &action,
+                                           std::vector<std::string> notes) {
+    AppOutcome outcome = begin("export_baked_vmd", action);
+    outcome.file_path = resolved;
+    outcome.notes = std::move(notes);
+    const auto refuse = [&outcome, this](const std::string &why) {
+        outcome.status = "refused";
+        outcome.message = why;
+        outcome.export_problem = why;
+        last_error_ = why;
+        return finish(outcome);
+    };
+
+    // ---- ① 目标那一层（在动任何东西之前）----
+    // 与文件对话框薄壳那一层**同一套**判据（票 02 的 file_dialog_answer_is_usable：保存类目标必须目录在、
+    // 目标不是目录）。两层都判：探针的 export-baked-vmd:<path> 是**显式**给路径的，绕过了对话框那一层，
+    // 所以命令这一层必须自己兜住（不然"摘掉包装器检查"就会静默变成坏数据）。
+    const std::filesystem::path fs_target = std::filesystem::u8path(resolved);
+    const std::filesystem::path parent = fs_target.parent_path();
+    std::error_code fs_error;
+    if (!parent.empty() && !std::filesystem::is_directory(parent, fs_error)) {
+        return refuse("导出烘焙 VMD " + quote(resolved) + "：要写进去的**目录**不存在：" +
+                      quote(parent.string()) + " —— 先建目录再导出；这一层**不**替你建目录，"
+                      "也**不留**下半个产物。");
+    }
+    if (std::filesystem::is_directory(fs_target, fs_error)) {
+        return refuse("导出烘焙 VMD " + quote(resolved) + "：目标已经是一个**目录**，写不进去 —— "
+                      "产物的路径要指向一个文件（这一层不猜你要写哪一个）。");
+    }
+
+    // ---- ② 会话的动作 -> 临时 VMD（仓库唯一的编码器）----
+    outcome.export_attempted = true;
+    std::vector<std::uint8_t> motion_bytes;
+    std::string encode_error;
+    if (!session_->write_motion_bytes(&motion_bytes, &encode_error)) {
+        return refuse("导出烘焙 VMD：把**这个会话的动作**编码成 VMD 失败：" + encode_error +
+                      "（唯一编码器 = eval/vmd_draft.h 的 reproduce_motion）—— 一个字节都没写出去。");
+    }
+    outcome.export_motion_bytes = motion_bytes.size();
+    outcome.export_motion_sha256 = sha256_of_bytes(motion_bytes);
+    outcome.export_motion_matches_source = session_->carrier().matches_source;
+
+    const std::filesystem::path temp_root = std::filesystem::temp_directory_path(fs_error);
+    if (fs_error) {
+        return refuse("导出烘焙 VMD：拿不到系统临时目录（" + fs_error.message() +
+                      "）—— 算子要一个输出目录，没有它就没有东西可跑（一个字节都没写出去）。");
+    }
+    // 临时目录名 = 目标路径的摘要前缀：不同目标的导出不会互相踩；同一个目标重复导出也**不**会越积越多
+    // （每次先清掉同名的那一层）。
+    Sha256 scratch_hash;
+    scratch_hash.update(resolved.data(), resolved.size());
+    const std::filesystem::path scratch =
+        temp_root / ("mmdm-export-baked-vmd-" + scratch_hash.hex_digest().substr(0, 16));
+    std::filesystem::remove_all(scratch, fs_error);
+    std::filesystem::create_directories(scratch, fs_error);
+    if (fs_error) {
+        return refuse("导出烘焙 VMD：建不出临时目录 " + quote(scratch.string()) + "：" +
+                      fs_error.message() + "（一个字节都没写出去）");
+    }
+    outcome.export_scratch = scratch.string();
+    const std::filesystem::path session_motion = scratch / "session-motion.vmd";
+    {
+        std::string write_error;
+        if (!write_binary_bytes(session_motion.string(), motion_bytes.data(), motion_bytes.size(),
+                                &write_error)) {
+            std::filesystem::remove_all(scratch, fs_error);
+            return refuse("导出烘焙 VMD：写不出临时动作文件 " + quote(session_motion.string()) + "：" +
+                          write_error + "（临时目录已经删掉；一个字节都没写出去）");
+        }
+    }
+    outcome.export_motion_path = session_motion.string();
+
+    // ---- ③ 算子入口（与 CLI / Python **同一个**入口：run_operator）----
+    //
+    // 参数语义与 CLI 的 `mmdm bake` 逐字同一套（票 06 冻结的算子名 + 它的参数表）：
+    //   * model  = 这个会话用的那个 PMX（工程文件那条路是**解析之后**的路径）；
+    //   * motion = 上面那份物化出来的"这个会话的动作"；
+    //   * output-dir = 临时目录（产物的名字由算子定：<模型主干>_baked.vmd）；
+    //   * start / end = 会话的**【活】**范围（起始帧 ADR-0009；末帧是编辑之后重算出来的那个活值）；
+    //   * physics：会话的 profile 就是**这个会话的物理选择** —— "none"（交互会话的默认）⇒ --physics off
+    //     （没有步进器 ⇒ 烘出来的就是窗口里看见的那份 FK / IK）；别的 profile ⇒ --profile <名>
+    //     --substeps <n> --physics on。★ 不给 --substeps 配 --physics off：bake 自己拒绝那个组合
+    //     （flag 适用域表：没有 stepper 时子步一步都不走），照给它会被算子入口拦成拒绝。
+    const TimelineRun &meta = session_->meta();
+    const int start_frame = meta.start_frame;
+    const int end_frame = static_cast<int>(session_->timeline_end());
+    mmdm::Params params;
+    params["model"] = model_path_;
+    params["motion"] = session_motion.string();
+    params["output-dir"] = scratch.string();
+    params["start"] = std::to_string(start_frame);
+    params["end"] = std::to_string(end_frame);
+    if (meta.profile == "none" || meta.profile.empty()) {
+        params["physics"] = "off";
+    } else {
+        params["physics"] = "on";
+        params["profile"] = meta.profile;
+        params["substeps"] = std::to_string(meta.substeps);
+    }
+    std::string params_text;
+    for (const auto &entry : params) {
+        if (!params_text.empty()) params_text += " ";
+        params_text += entry.first + "=" + quote(entry.second);
+    }
+    outcome.export_operator = "bake";
+    outcome.export_params = params_text;
+
+    OperatorResult result;
+    std::string problem;
+    const RunStatus status = run_operator("bake", params, result, &problem);
+    outcome.export_ran_operator = true;
+    outcome.export_operator_lines = result.log.size();
+    // 算子自己的日志行原样**附在结论里**（探针会打出来 —— 它们**不进**命令日志，所以"每条 trigger
+    // 恰好一行"这条判据不受影响）。这是"真的跑了同一个算子"的字据：同一批 [INFO] 行 CLI 也会打。
+    for (const std::string &line : result.log) outcome.notes.push_back(line);
+    if (status != RunStatus::Ok || !result.ok) {
+        std::filesystem::remove_all(scratch, fs_error);
+        const std::string why = problem.empty() ? std::string("算子没有给出点名信息（内部错误）") : problem;
+        return refuse("导出烘焙 VMD " + quote(resolved) + "：烘焙算子 bake 没跑成（" +
+                      (status == RunStatus::Ok ? std::string("execute 判定失败")
+                                               : std::string("算子入口拒绝")) +
+                      "）：" + why + "（临时目录已经删掉；**一个字节都没写出去**）");
+    }
+
+    // ---- ④ 把算子的产物字节落到人选的路径上（.part + 改名：不留半个产物）----
+    const std::filesystem::path product_file = scratch / (file_stem(model_path_) + "_baked.vmd");
+    std::vector<std::uint8_t> product;
+    std::string read_error;
+    if (!nanoem_support::read_binary_file(product_file.string(), product, read_error)) {
+        std::filesystem::remove_all(scratch, fs_error);
+        return refuse("导出烘焙 VMD " + quote(resolved) + "：算子报成功，可是它的产物 " +
+                      quote(product_file.string()) + " 读不回来：" + read_error +
+                      "（临时目录已经删掉；**一个字节都没写出去**）");
+    }
+    if (product.empty()) {
+        std::filesystem::remove_all(scratch, fs_error);
+        return refuse("导出烘焙 VMD " + quote(resolved) + "：算子写出来的产物是**空文件**（0 字节）—— "
+                      "空产物不是绿（临时目录已经删掉；**一个字节都没写出去**）");
+    }
+    const std::string part_path = resolved + ".part";
+    std::string write_error;
+    if (!write_binary_bytes(part_path, product.data(), product.size(), &write_error)) {
+        std::filesystem::remove(std::filesystem::u8path(part_path), fs_error);
+        std::filesystem::remove_all(scratch, fs_error);
+        return refuse("导出烘焙 VMD " + quote(resolved) + "：写盘失败：" + write_error +
+                      "（临时文件 " + quote(part_path) + " 已经删掉 —— **不留半个产物**；盘上原来那个文件"
+                      "一个字节都没动）");
+    }
+    std::filesystem::rename(std::filesystem::u8path(part_path), fs_target, fs_error);
+    if (fs_error) {
+        const std::string why = fs_error.message();
+        std::filesystem::remove(std::filesystem::u8path(part_path), fs_error);
+        std::filesystem::remove_all(scratch, fs_error);
+        return refuse("导出烘焙 VMD " + quote(resolved) + "：把临时文件改名成产物失败：" + why +
+                      "（临时文件已经删掉 —— **不留半个产物**；盘上原来那个文件一个字节都没动）");
+    }
+    std::filesystem::remove_all(scratch, fs_error);   // 临时目录（含算子的 manifest.json）随它删掉
+
+    // ---- ⑤ 结论：产物那一笔账 + 它凭什么与 CLI 逐字节相同 ----
+    outcome.export_ok = true;
+    outcome.export_product_path = resolved;
+    outcome.export_product_bytes = product.size();
+    outcome.export_product_sha256 = sha256_of_bytes(product);
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.product_summary = "导出烘焙 VMD：产物 " + quote(resolved) + " " +
+                              std::to_string(outcome.export_product_bytes) + " 字节 sha256=" +
+                              outcome.export_product_sha256;
+    outcome.message = "导出烘焙 VMD " + quote(resolved) + "：产物 " +
+                      std::to_string(outcome.export_product_bytes) + " 字节 sha256=" +
+                      outcome.export_product_sha256 + "；经**算子入口** run_operator(\"bake\") 跑的是"
+                      "**同一条**算子（参数：" + params_text + "）；交给算子的动作是**这个会话的动作**"
+                      "（物化 " + std::to_string(outcome.export_motion_bytes) + " 字节 sha256=" +
+                      outcome.export_motion_sha256 + "，唯一编码器 reproduce_motion；与源动作逐字节相同=" +
+                      (outcome.export_motion_matches_source ? "1" : "0") + "）；★ 源 PMX / 源 VMD "
+                      "一个字节都没写，产物目录里只多了产物那一个文件（算子的 manifest 写在临时目录里、"
+                      "随它删掉了）★";
+    return finish(std::move(outcome));
+}
+
 AppOutcome AppSession::set_frame(int frame, const std::string &action) {
     AppOutcome outcome = begin("set_frame", action);
     if (session_ == nullptr) {
@@ -1536,6 +1834,9 @@ AppOutcome AppSession::trigger_action(const AppAction &action) {
     if (command == "open_model") return import_file(name);                 // 导入 PMX · VMD（一个对话框）
     if (command == "open_project") return open_project(std::string(), name);   // 打开工程（对话框）
     if (command == "save_project") return save_project(std::string(), name);   // 保存工程（对话框）
+    // ★ 票 05：「导出烘焙 VMD」从"点名拒绝（票 05）"变成真的 ★ —— 路径留空 = 走文件对话框
+    //（与上面三条**同一个**薄壳：注入了走答案队列，真窗口弹真 QFileDialog，无头 + 没注入 ⇒ 点名拒绝）。
+    if (command == "export_baked_vmd") return export_baked_vmd(std::string(), name);
     if (command == "undo") return undo(name);
     if (command == "redo") return redo(name);
     // ★ 票 03：「打关键帧」从"点名拒绝（票 03）"变成真的 ★ —— 骨 = 选中的那根，帧 = 会话当前那一帧。

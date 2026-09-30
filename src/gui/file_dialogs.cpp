@@ -62,8 +62,20 @@ FileDialogRequest file_dialog_request(FileDialogKind kind) {
             request.filter = "工程文件 (*.project.json *.json);;全部文件 (*)";
             request.suggested = "未命名.project.json";
             break;
+        case FileDialogKind::ExportBakedVmd:   // ★ 票 05 ★（保存类：默认文件名由调用方按模型名给）
+            request.what = "导出烘焙 VMD";
+            request.caption = "导出烘焙 VMD（产物是一个 .vmd）";
+            request.filter = "VMD 动作 (*.vmd);;全部文件 (*)";
+            request.suggested = "未命名_baked.vmd";
+            break;
     }
     return request;
+}
+
+// 保存类（**唯一**一处判据）：这两件事在界面上是同一个形状 —— 目标是一个"要写进去的文件路径"，
+// 于是对话框要 getSaveFileName、检查要"目录在 / 目标不是目录"。
+bool is_save_kind(FileDialogKind kind) {
+    return kind == FileDialogKind::SaveProject || kind == FileDialogKind::ExportBakedVmd;
 }
 
 const char *file_dialog_kind_name(FileDialogKind kind) {
@@ -73,6 +85,7 @@ const char *file_dialog_kind_name(FileDialogKind kind) {
         case FileDialogKind::OpenMotion: return "open-motion";
         case FileDialogKind::OpenProject: return "open-project";
         case FileDialogKind::SaveProject: return "save-project";
+        case FileDialogKind::ExportBakedVmd: return "export-baked-vmd";   // ★ 票 05 ★
     }
     return "unknown";
 }
@@ -84,7 +97,7 @@ bool file_dialog_answer_is_usable(const FileDialogRequest &request, const std::s
         if (error != nullptr) *error = "[FAIL] 文件对话框（" + request.what + "）：" + why;
         return false;
     };
-    if (request.kind == FileDialogKind::SaveProject) {
+    if (is_save_kind(request.kind)) {
         const QDir parent = info.absoluteDir();
         if (!parent.exists()) {
             return fail("要写进去的**目录**不存在：" + quote(parent.absolutePath().toStdString()) +
@@ -143,7 +156,7 @@ FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *a
         const QString caption = QString::fromUtf8(request.caption.c_str());
         const QString filter = QString::fromUtf8(request.filter.c_str());
         QString chosen;
-        if (request.kind == FileDialogKind::SaveProject) {
+        if (is_save_kind(request.kind)) {
             chosen = QFileDialog::getSaveFileName(nullptr, caption,
                                                   QString::fromUtf8(request.suggested.c_str()), filter);
         } else {

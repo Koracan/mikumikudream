@@ -326,6 +326,8 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
         // ★ 票 02：工程文件那两个 op（路径留空 = 走文件对话框，与菜单那一项**同一条命令**）★
         case WindowOpKind::OpenProject: outcome = session_.open_project(op.path); break;
         case WindowOpKind::SaveProject: outcome = session_.save_project(op.path); break;
+        // ★ 票 05：导出烘焙 VMD（路径留空 = 走文件对话框，与上面两条**同一个**薄壳）★
+        case WindowOpKind::ExportBakedVmd: outcome = session_.export_baked_vmd(op.path); break;
         case WindowOpKind::SetFrame: outcome = session_.set_frame(op.frame); break;
         case WindowOpKind::Undo: outcome = session_.undo(); break;
         case WindowOpKind::Redo: outcome = session_.redo(); break;
@@ -480,7 +482,12 @@ void MainWindow::apply_outcome(const AppOutcome& outcome) {
     //    （构造函数的开场调用是默认结论：command 为空 ⇒ 不打印，见下面那一格。）
     if (status_ != nullptr) {
         if (outcome.ok) {
-            status_->showMessage(QString::fromUtf8(("会话：" + session_.state_text()).c_str()));
+            // ★ 票 05：成功的**文件产物**命令（导出烘焙 VMD）把产物那一笔账**接在**会话状态那一行后面：
+            //   状态栏里真的写着产物路径与字节数（票面要求），而前缀仍是票 01 的那一行 ——
+            //   "成功 ⇒ 状态栏 = 会话状态那一行"这条契约一个字都没动（没有产物的命令文本逐字不变）。
+            std::string text = "会话：" + session_.state_text();
+            if (!outcome.product_summary.empty()) text += "；" + outcome.product_summary;
+            status_->showMessage(QString::fromUtf8(text.c_str()));
         } else if (!outcome.command.empty()) {
             const std::string text = "失败：" + outcome.message;
             status_->showMessage(QString::fromUtf8(text.c_str()));
