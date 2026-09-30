@@ -1373,7 +1373,7 @@ Fixture make_append_translate() {
 //
 // IK 骨 **0 根**（本份**不**牵票 37 的 IK 拒绝路径）；动作里 **0 个相机键**（通道纪律，plan §21.4）。
 // 键是**稀疏**的（帧 0 / 20）⇒ 插值本身不在这份样机的主张里；本份**不**用于任何「跨软件所见即所得」
-// 的验收（适用域见 assets/fixtures/README.md 与 docs/gui-motion-editing-fixtures.md）。
+// 的验收（适用域见 assets/fixtures/README.md。
 Fixture make_append_keys() {
     Fixture f;
     f.id = "append-keys";
