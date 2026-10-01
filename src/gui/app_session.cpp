@@ -3,6 +3,7 @@
 //
 #include "gui/app_session.h"
 
+#include "core/file_ops.h"
 #include "gui/file_dialogs.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
@@ -155,6 +156,23 @@ std::string sha256_of_bytes(const std::vector<std::uint8_t> &bytes) {
     Sha256 hash;
     if (!bytes.empty()) hash.update(bytes.data(), bytes.size());
     return hash.hex_digest();
+}
+
+// problem 是**入口层**的点名（未知算子 / 参数 / flag 适用域）；算子自己的 execute 判失败时只留一行
+// [FAIL]，problem 就是空的。空 problem 不许被折叠成一句没有名字的"内部错误"：那正是"算子没有说清
+// 为什么"这件事本身，要说清是哪个状态，并把它自己那一行摆出来。
+std::string unnamed_operator_failure(const OperatorResult &result) {
+    std::string last_fail;
+    for (const std::string &line : result.log) {
+        if (line.compare(0, 6, "[FAIL]") == 0) last_fail = line;
+    }
+    std::string text = "算子没有给出点名信息（problem 是空的）= 它违反了「失败要点名」这条契约";
+    if (!last_fail.empty()) {
+        text += "；算子自己的日志里最后一行失败是：" + last_fail;
+    } else {
+        text += "；它的日志（" + std::to_string(result.log.size()) + " 行）里连一行 [FAIL] 都没有";
+    }
+    return text;
 }
 
 std::string file_stem(const std::string &path) {
@@ -1351,11 +1369,17 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         return refuse("导出烘焙 VMD：拿不到系统临时目录（" + fs_error.message() +
                       "）—— 算子要一个输出目录，没有它就没有东西可跑（一个字节都没写出去）。");
     }
-    // 临时目录名 = 目标路径的摘要前缀：不同目标互不踩，同一个目标重复导出也不越积越多。
+    // 摘要取的是**绝对**目标路径：同一个相对路径在两个 checkout 下是两个目标，用相对路径当键会把
+    // 它们指进同一个目录、互相删对方的产物。名字里再带进程身份 —— 同一台机器上两个进程导出同一个
+    // 目标时也各用各的目录（同一个目标重复导出不再靠复用目录来"不越积越多"）。
+    std::error_code absolute_error;
+    const std::filesystem::path absolute_target = std::filesystem::absolute(fs_target, absolute_error);
+    const std::string scratch_key = (absolute_error ? fs_target : absolute_target).u8string();
     Sha256 scratch_hash;
-    scratch_hash.update(resolved.data(), resolved.size());
+    scratch_hash.update(scratch_key.data(), scratch_key.size());
     const std::filesystem::path scratch =
-        temp_root / ("mmdm-export-baked-vmd-" + scratch_hash.hex_digest().substr(0, 16));
+        temp_root /
+        ("mmdm-export-baked-vmd-" + scratch_hash.hex_digest().substr(0, 16) + "-" + unique_suffix("run"));
     std::filesystem::remove_all(scratch, fs_error);
     std::filesystem::create_directories(scratch, fs_error);
     if (fs_error) {
@@ -1526,7 +1550,7 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     for (const std::string &line : result.log) outcome.notes.push_back(line);
     if (status != RunStatus::Ok || !result.ok) {
         std::filesystem::remove_all(scratch, fs_error);
-        const std::string why = problem.empty() ? std::string("算子没有给出点名信息（内部错误）") : problem;
+        const std::string why = problem.empty() ? unnamed_operator_failure(result) : problem;
         return refuse("导出烘焙 VMD " + quote(resolved) + "：烘焙算子 bake 没跑成（" +
                       (status == RunStatus::Ok ? std::string("execute 判定失败")
                                                : std::string("算子入口拒绝")) +
@@ -1548,7 +1572,38 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         return refuse("导出烘焙 VMD " + quote(resolved) + "：算子写出来的产物是**空文件**（0 字节）—— "
                       "空产物不是绿（临时目录已经删掉；**一个字节都没写出去**）");
     }
-    const std::string part_path = resolved + ".part";
+    // 算子**自己报出**了它写的那一份（摘要与字节数取自它手里的内存）。盘上这份必须与它说的一致：
+    // 「输出目录里现成的那个文件就是结果」在并发或残留时会把别的进程的中间态安装出去。
+    const OperatorOutput *declared = nullptr;
+    for (const OperatorOutput &output : result.outputs) {
+        if (output.role == "baked_vmd") {
+            declared = &output;
+            break;
+        }
+    }
+    if (declared == nullptr) {
+        std::filesystem::remove_all(scratch, fs_error);
+        return refuse("导出烘焙 VMD " + quote(resolved) + "：算子报成功，可是它**没有报出**自己写了哪个"
+                      "产物（role=baked_vmd）—— 没有这一笔账，盘上那份就没有东西可以对；不安装、"
+                      "不报成功（临时目录已经删掉；**一个字节都没写出去**）");
+    }
+    const std::filesystem::path declared_path = std::filesystem::u8path(declared->path);
+    if (declared_path.lexically_normal() != product_file.lexically_normal()) {
+        std::filesystem::remove_all(scratch, fs_error);
+        return refuse("导出烘焙 VMD " + quote(resolved) + "：算子报出的产物路径 " + quote(declared->path) +
+                      " 不是它该写的那个 " + quote(product_file.string()) +
+                      "（对不上账就不安装；临时目录已经删掉；**一个字节都没写出去**）");
+    }
+    const std::string disk_sha = sha256_of_bytes(product);
+    if (declared->bytes != static_cast<long long>(product.size()) || declared->sha256 != disk_sha) {
+        std::filesystem::remove_all(scratch, fs_error);
+        return refuse("导出烘焙 VMD " + quote(resolved) + "：算子报出的产物是 " +
+                      std::to_string(declared->bytes) + " 字节 sha256=" + declared->sha256 + "，盘上那份是 " +
+                      std::to_string(product.size()) + " 字节 sha256=" + disk_sha +
+                      " —— 两者不是同一批字节（读到的不是算子刚写的那一份）；不安装、不报成功"
+                      "（临时目录已经删掉；**一个字节都没写出去**）");
+    }
+    const std::string part_path = resolved + "." + unique_suffix("part");
     std::string write_error;
     if (!write_binary_bytes(part_path, product.data(), product.size(), &write_error)) {
         std::filesystem::remove(std::filesystem::u8path(part_path), fs_error);
@@ -1559,7 +1614,7 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     }
     std::filesystem::rename(std::filesystem::u8path(part_path), fs_target, fs_error);
     if (fs_error) {
-        const std::string why = fs_error.message();
+        const std::string why = system_error_text(fs_error);
         std::filesystem::remove(std::filesystem::u8path(part_path), fs_error);
         std::filesystem::remove_all(scratch, fs_error);
         return refuse("导出烘焙 VMD " + quote(resolved) + "：把临时文件改名成产物失败：" + why +
@@ -1570,7 +1625,7 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     outcome.export_ok = true;
     outcome.export_product_path = resolved;
     outcome.export_product_bytes = product.size();
-    outcome.export_product_sha256 = sha256_of_bytes(product);
+    outcome.export_product_sha256 = disk_sha;
     outcome.ok = true;
     outcome.status = "ok";
     outcome.product_summary = "导出烘焙 VMD：产物 " + quote(resolved) + " " +

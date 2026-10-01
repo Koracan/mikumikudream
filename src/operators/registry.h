@@ -20,9 +20,19 @@ struct OperatorParam {
     std::string help;
 };
 
+// 算子**自己报出**它写了什么。前端不许"输出目录里现成的那个文件就算结果"：并发或上次残留时
+// 那样猜会安装到别人的中间态。path 按算子写出去的原样报，不做规范化。
+struct OperatorOutput {
+    std::string role;   // "baked_vmd" / "manifest"：同一个运行里同一个路径只报一次
+    std::string path;
+    long long bytes = 0;
+    std::string sha256;
+};
+
 struct OperatorResult {
     bool ok = true;
     std::vector<std::string> log;
+    std::vector<OperatorOutput> outputs;
 };
 
 struct InteractionContext;
