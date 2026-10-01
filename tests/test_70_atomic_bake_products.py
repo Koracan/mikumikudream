@@ -42,6 +42,22 @@ POLL_INTERVAL = 0.01            # 探针自己睡多久；文件真的在盘上�
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 SYSTEM_CODE = re.compile(r"(错误码|errno|Win32|win32)[^0-9]{0,4}\d+")
 
+OBSERVED_ABSENT = "absent"
+OBSERVED_UNREADABLE = "unreadable"
+OBSERVED_BYTES = "bytes"
+
+VERDICT_ABSENT = "absent"
+VERDICT_UNREADABLE = "unreadable"
+VERDICT_FINAL = "final"
+VERDICT_NOT_FINAL = "not-final"
+
+# 改名那一瞬间 Windows 会拒绝打开目标路径（读到的人正好撞上持有它的那一下），所以「这一刻读不到」
+# 是环境给的，不是产物给的内容。它是噪声，但必须被数出来、并且有上界：产物要是一直读不回来，
+# 这条判据必须自己红 —— 否则「把读不到当成噪声」就变成把真问题盖住的洞。
+UNREADABLE_LIMIT = 20           # 一次导出里允许出现的「读不到」次数
+UNREADABLE_RUN_LIMIT = 5        # 连续「读不到」次数的上界
+READ_BACK_PAUSE = 0.05          # 写完立刻读回来时，两次重试之间等多久（秒）
+
 INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
               "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS", "MMDM_PROFILES_DIR")
@@ -53,9 +69,117 @@ def absolute(relative):
     return os.path.join(ROOT, relative.replace("/", os.sep))
 
 
+def observe_product(path, with_blob=False):
+    """读一次产物，返回一次**观测**：(种类, 载荷)。
+
+    读到 ⇒ ('bytes', (字节数, sha256))，with_blob=True 再多带一项字节本身（小文件那几处要内容）；
+    读不到 ⇒ ('unreadable', 原因)；路径不在 ⇒ ('absent', None)。
+    """
+    try:
+        with open(path, "rb") as handle:
+            blob = handle.read()
+    except FileNotFoundError:
+        return (OBSERVED_ABSENT, None)
+    except OSError as error:
+        return (OBSERVED_UNREADABLE, str(error))
+    payload = (len(blob), hashlib.sha256(blob).hexdigest())
+    if with_blob:
+        return (OBSERVED_BYTES, payload + (blob,))
+    return (OBSERVED_BYTES, payload)
+
+
+def classify_observation(observation, final_sha):
+    """一次观测相对**最终字节**的判决。三类：读到最终字节 / 读到了但不是最终（真缺陷形状）/
+    这一刻读不到（**不是**观测）。把「读不到」算成「读到了坏东西」，判决就会随机器负载翻转。"""
+    kind, payload = observation
+    if kind == OBSERVED_ABSENT:
+        return VERDICT_ABSENT
+    if kind == OBSERVED_UNREADABLE:
+        return VERDICT_UNREADABLE
+    return VERDICT_FINAL if payload[1] == final_sha else VERDICT_NOT_FINAL
+
+
+def unreadable_account(observations):
+    """只数「读不到」：次数与最长连续次数。轮询与「写完立刻读回来」两条路用**同一个**数法。"""
+    account = {"unreadable": 0, "longest_unreadable_run": 0}
+    run = 0
+    for _, observation in observations:
+        if observation[0] == OBSERVED_UNREADABLE:
+            run += 1
+            account["unreadable"] += 1
+            account["longest_unreadable_run"] = max(account["longest_unreadable_run"], run)
+        else:
+            run = 0
+    return account
+
+
+def unreadable_excuse(unreadable, longest_unreadable_run):
+    """「读不到」超过上界就不是噪声了：返回判词（空串 = 没超）。两份账（轮询的、写完立刻读回来的）
+    都带这两个键，所以两条路都用同一个判词函数。"""
+    if unreadable <= UNREADABLE_LIMIT and longest_unreadable_run <= UNREADABLE_RUN_LIMIT:
+        return ""
+    return ("产物长时间读不回来：%d 次读不到（上界 %d）、最长连续 %d 次（上界 %d）"
+            % (unreadable, UNREADABLE_LIMIT, longest_unreadable_run, UNREADABLE_RUN_LIMIT))
+
+
+def tally_observations(observations, final_sha):
+    """一串观测的账：「非最终现场」只收**读到过**的字节（同一种只记第一次见到），
+    「读不到」由 unreadable_account 单独数，不进那一栏。"""
+    account = dict(unreadable_account(observations))
+    account.update({"states": [], "not_final": [], "read": 0, "absent": 0})
+    seen = set()
+    for stamp, observation in observations:
+        verdict = classify_observation(observation, final_sha)
+        if verdict == VERDICT_ABSENT:
+            account["absent"] += 1
+            continue
+        if verdict == VERDICT_UNREADABLE:
+            continue
+        account["read"] += 1
+        size, digest = observation[1][:2]
+        if (size, digest) in seen:
+            continue
+        seen.add((size, digest))
+        account["states"].append((stamp, size, digest))
+        if verdict == VERDICT_NOT_FINAL:
+            account["not_final"].append((stamp, size, digest))
+    return account
+
+
+def read_back(path, with_blob=False):
+    """写完立刻把产物读回来 —— 本模块所有这类读盘（含 CLI 那份 83 MB 产物）都走这一条。
+
+    「读不到」不是一次观测，但也不许静默吞掉：原地重试到上界，重试过就在输出里报出来，
+    超界仍读不回来 ⇒ 红，并用自己那条名字（产物长时间读不回来）。返回读到的那一次观测。
+    """
+    observations = [(time.time(), observe_product(path, with_blob))]
+    while (observations[-1][1][0] == OBSERVED_UNREADABLE
+           and len(observations) <= UNREADABLE_LIMIT + 1):
+        time.sleep(READ_BACK_PAUSE)
+        observations.append((time.time(), observe_product(path, with_blob)))
+    account = unreadable_account(observations)
+    excuse = unreadable_excuse(**account)
+    if excuse:
+        raise AssertionError("%s：%s" % (path, excuse))
+    if account["unreadable"]:
+        print("[T70] 写完立刻读回来：%s 前 %d 次读不到（最长连续 %d 次；上界 %d 次 / 连续 %d 次），"
+              "第 %d 次读到"
+              % (path, account["unreadable"], account["longest_unreadable_run"], UNREADABLE_LIMIT,
+                 UNREADABLE_RUN_LIMIT, account["unreadable"] + 1))
+    observation = observations[-1][1]
+    if observation[0] != OBSERVED_BYTES:
+        raise AssertionError("写完之后读回来：%s 不在盘上" % path)
+    return observation
+
+
 def sha256_of(path):
-    with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+    """写完立刻读回来算摘要。"""
+    return read_back(path)[1][1]
+
+
+def read_back_text(path):
+    """写完立刻读回来的文本（同一套重试与上界，只是要的是内容）。"""
+    return read_back(path, with_blob=True)[1][2].decode("utf-8")
 
 
 def work(name):
@@ -145,21 +269,19 @@ def scratch_names(root):
 
 
 class ProductWatcher(threading.Thread):
-    """一边导出、一边轮询最终路径：要么看不见文件，要么看见的就是最终字节。"""
+    """一边导出、一边轮询最终路径：它记的是**观测**（读到了什么 / 这一刻读不到）。
+
+    判决留到导完那一刻再做：轮询期间还不知道最终是哪一份字节，而「读不到」不是产物给的判决。
+    """
 
     def __init__(self, product, scratch_root):
         threading.Thread.__init__(self)
         self.daemon = True
         self.product = product
         self.scratch_root = scratch_root
-        self.states = []          # 每一种**互不相同**的现场：见到的那一刻 + 字节数 + sha256
-        self.unreadable = []      # 存在、但读不回来（共享冲突 / 中途被改名）
-        self.samples = 0
-        self.absent = 0
-        self.present = 0
+        self.observations = []    # (时刻, 观测)：读不到的那几次也在里面，不静默丢掉
         self.scratch_seen = set()
         self.scratch_simultaneous_max = 0
-        self._seen = set()
         self._stop = threading.Event()
         self.started_at = None
         self.stopped_at = None
@@ -170,37 +292,79 @@ class ProductWatcher(threading.Thread):
             names = scratch_names(self.scratch_root)
             self.scratch_seen |= names
             self.scratch_simultaneous_max = max(self.scratch_simultaneous_max, len(names))
-            self.samples += 1
-            if not os.path.exists(self.product):
-                self.absent += 1
-            else:
-                self.present += 1
-                try:
-                    with open(self.product, "rb") as handle:
-                        blob = handle.read()
-                except OSError as error:
-                    self.unreadable.append((time.time(), str(error)))
-                else:
-                    digest = hashlib.sha256(blob).hexdigest()
-                    if (len(blob), digest) not in self._seen:
-                        self._seen.add((len(blob), digest))
-                        self.states.append((time.time(), len(blob), digest))
+            self.observations.append((time.time(), observe_product(self.product)))
             time.sleep(POLL_INTERVAL)
         self.stopped_at = time.time()
 
     def stop(self):
         self._stop.set()
 
+    @property
+    def samples(self):
+        return len(self.observations)
+
     def cadence(self):
         span = (self.stopped_at or time.time()) - self.started_at
         return span / max(self.samples, 1)
 
-    def non_final_states(self, final_sha):
-        return [state for state in self.states if state[2] != final_sha]
+    def tally(self, final_sha):
+        return tally_observations(self.observations, final_sha)
 
-    def window_seconds(self, final_sha):
-        bad = self.non_final_states(final_sha)
-        return 0.0 if not bad else bad[-1][0] - bad[0][0]
+
+def window_seconds(states):
+    return 0.0 if not states else states[-1][0] - states[0][0]
+
+
+class ObservationClassifierTest(unittest.TestCase):
+    """分类函数自己的判据：喂构造出来的观测（读不到 / 中间态 / 最终态），不靠偶发。"""
+
+    FINAL_SHA = "f" * 64
+    OTHER_SHA = "0" * 64
+    DENIED = "Permission denied（errno 13）"
+    SIZE = 4096
+
+    def constructed(self):
+        return [
+            (0.0, (OBSERVED_ABSENT, None)),
+            (0.1, (OBSERVED_UNREADABLE, self.DENIED)),
+            (0.2, (OBSERVED_UNREADABLE, self.DENIED)),
+            (0.3, (OBSERVED_BYTES, (self.SIZE, self.OTHER_SHA))),
+            (0.4, (OBSERVED_BYTES, (self.SIZE, self.FINAL_SHA))),
+            (0.5, (OBSERVED_UNREADABLE, self.DENIED)),
+            (0.6, (OBSERVED_BYTES, (self.SIZE, self.FINAL_SHA))),
+        ]
+
+    def test_every_observation_gets_one_of_the_three_verdicts(self):
+        verdicts = [classify_observation(observation, self.FINAL_SHA)
+                    for _, observation in self.constructed()]
+        self.assertEqual(verdicts, [VERDICT_ABSENT, VERDICT_UNREADABLE, VERDICT_UNREADABLE,
+                                    VERDICT_NOT_FINAL, VERDICT_FINAL, VERDICT_UNREADABLE,
+                                    VERDICT_FINAL],
+                         "把「这一刻读不到」判成了「读到了半成品」（或反过来），判决就会随机器负载翻转")
+
+    def test_the_tally_keeps_unreadable_out_of_the_not_final_states(self):
+        account = tally_observations(self.constructed(), self.FINAL_SHA)
+        self.assertEqual(account["not_final"], [(0.3, self.SIZE, self.OTHER_SHA)],
+                         "「读不到」被算进了「读到了半成品」那一栏：%s" % account["not_final"])
+        self.assertEqual(account["states"], [(0.3, self.SIZE, self.OTHER_SHA),
+                                             (0.4, self.SIZE, self.FINAL_SHA)])
+        self.assertEqual(account["unreadable"], 3)
+        self.assertEqual(account["longest_unreadable_run"], 2)
+        self.assertEqual(account["read"], 3)
+        self.assertEqual(account["absent"], 1)
+
+    def test_a_product_that_never_comes_back_is_red_by_its_own_name(self):
+        forever = [(float(index), (OBSERVED_UNREADABLE, self.DENIED))
+                   for index in range(UNREADABLE_LIMIT + 1)]
+        self.assertIn("产物长时间读不回来", unreadable_excuse(**unreadable_account(forever)))
+        self.assertEqual(unreadable_excuse(1, 1), "", "一两次瞬时读不到不许把这条判据变红")
+
+    def test_a_long_run_of_unreadable_is_red_even_below_the_total_limit(self):
+        stuck = [(float(index), (OBSERVED_UNREADABLE, self.DENIED))
+                 for index in range(UNREADABLE_RUN_LIMIT + 1)]
+        account = unreadable_account(stuck)
+        self.assertEqual(account["unreadable"], UNREADABLE_RUN_LIMIT + 1)
+        self.assertIn("产物长时间读不回来", unreadable_excuse(**account))
 
 
 class ProductLandsAtomicallyTest(unittest.TestCase):
@@ -218,8 +382,7 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         self.assertRegex(self.reference_sha, SHA256, text_of(self.cli))
 
     def test_the_manifest_carries_the_digest_of_the_product_that_is_on_disk(self):
-        with open(os.path.join(self.reference_dir, "manifest.json"), encoding="utf-8") as handle:
-            document = handle.read()
+        document = read_back_text(os.path.join(self.reference_dir, "manifest.json"))
         self.assertIn(self.reference_sha, document,
                       "manifest 里那一格与盘上产物不是同一批字节：\n%s" % document[:4000])
 
@@ -319,13 +482,16 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
         for watcher in (cls.watcher, cls.gui_watcher):
             watcher.stop()
             watcher.join(timeout=60)
-        cls.cli_sha = sha256_of(cls.cli_product) if os.path.isfile(cls.cli_product) else ""
+        if os.path.isfile(cls.cli_product):
+            cls.cli_size, cls.cli_sha = read_back(cls.cli_product)[1][:2]
+        else:
+            cls.cli_size, cls.cli_sha = 0, ""
 
     def test_the_cli_reference_is_green_and_pins_the_bytes(self):
         self.assertEqual(self.cli.returncode, 0, "CLI 那条命令没跑成：\n%s" % (self.cli_out or ""))
         self.assertRegex(self.cli_sha, SHA256, "CLI 那条命令没有产物：\n%s" % (self.cli_out or ""))
         print("[T70] CLI 参考产物 %s %d 字节 sha256=%s"
-              % (self.cli_product, os.path.getsize(self.cli_product), self.cli_sha))
+              % (self.cli_product, self.cli_size, self.cli_sha))
 
     def test_the_two_runs_ask_for_one_and_the_same_relative_target(self):
         """两跑用的是**同一个仓库相对目标**，各自落在自己的工作目录里 —— 这就是「两个 checkout」。"""
@@ -366,19 +532,24 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
 
     def test_the_poller_never_saw_a_complete_but_not_final_product(self):
         for label, watcher in (("算子自己的产物路径", self.watcher), ("GUI 的目标路径", self.gui_watcher)):
-            bad = watcher.non_final_states(self.cli_sha)
-            self.assertEqual(watcher.unreadable, [],
-                             "%s：产物的字节读不回来（中途被改 / 共享冲突）：%s"
-                             % (label, watcher.unreadable))
+            account = watcher.tally(self.cli_sha)
+            bad = account["not_final"]
+            chain = " → ".join(state[2][:8] for state in account["states"]) or "（一次都没读到）"
+            print("[T70] %s：轮询 %d 次，平均周期 %.4f s（睡 %.3f s + 文件在时的一次读+sha256）；"
+                  "文件不在 %d 次 / 在 %d 次（读到 %d 次 / 这一刻读不到 %d 次，最长连续 %d 次，"
+                  "上界 %d 次 / 连续 %d 次）；见到过的现场 %d 种；非最终现场 %d 种、窗口 %.1f s；"
+                  "现场链：%s"
+                  % (label, watcher.samples, watcher.cadence(), POLL_INTERVAL, account["absent"],
+                     account["read"] + account["unreadable"], account["read"], account["unreadable"],
+                     account["longest_unreadable_run"], UNREADABLE_LIMIT, UNREADABLE_RUN_LIMIT,
+                     len(account["states"]), len(bad), window_seconds(bad), chain))
             self.assertGreater(watcher.samples, 200,
                                "%s：轮询次数太少（%d 次），这条判据没有功率" % (label, watcher.samples))
-            print("[T70] %s：轮询 %d 次，平均周期 %.4f s（睡 %.3f s + 文件在时的一次读+sha256）；"
-                  "文件不在 %d 次 / 在 %d 次；见到过的现场 %d 种；非最终现场 %d 种、窗口 %.1f s"
-                  % (label, watcher.samples, watcher.cadence(), POLL_INTERVAL, watcher.absent,
-                     watcher.present, len(watcher.states), len(bad), watcher.window_seconds(self.cli_sha)))
             self.assertEqual(bad, [],
-                             "%s：轮询看见了「存在、但不是最终字节」的产物：%s\n  最终 sha256=%s"
-                             % (label, bad, self.cli_sha))
+                             "%s：轮询看见了「存在、但不是最终字节」的产物：%s\n  现场链：%s\n"
+                             "  最终 sha256=%s" % (label, bad, chain, self.cli_sha))
+            excuse = unreadable_excuse(account["unreadable"], account["longest_unreadable_run"])
+            self.assertTrue(excuse == "", "%s：%s" % (label, excuse))
 
 
 def hold_open(path):
@@ -402,7 +573,13 @@ def locked_product_verdict(proc, blob, product, reference_sha):
     """同一个判据函数判正控与反证：成功要给字节，失败要给名字（哪一步 / 哪个文件 / 为什么）。"""
     normalized = blob.replace(os.sep, "/")
     if proc.returncode == 0:
-        if os.path.isfile(product) and sha256_of(product) == reference_sha:
+        if not os.path.isfile(product):
+            return {"ok": False, "why": "报了绿，可是盘上没有那份产物：%r" % product}
+        try:
+            digest = sha256_of(product)
+        except AssertionError as error:
+            return {"ok": False, "why": str(error)}
+        if digest == reference_sha:
             return {"ok": True, "why": "仍然成功，且字节与参考逐字节相同"}
         return {"ok": False, "why": "报了绿，可是盘上那份与参考不同：%r" % product}
     reasons = []
