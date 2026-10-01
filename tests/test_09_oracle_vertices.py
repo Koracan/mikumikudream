@@ -106,11 +106,10 @@ def run_export(name, config, start=0, end=2, fps=30.0, with_vertex_api=True):
 
     frame_state = {"frame": start}
     fake = make_fake_module(frame_state, with_vertex_api=with_vertex_api)
-    os.environ["FAKE_MMD_BASE"] = base
-    os.environ["FAKE_MMD_START"] = str(start)
-    os.environ["FAKE_MMD_END"] = str(end)
-    os.environ["FAKE_MMD_FPS"] = str(fps)
-    os.environ["MMDM_ORACLE_CONFIG"] = config_path
+    wanted_env = {"FAKE_MMD_BASE": base, "FAKE_MMD_START": str(start), "FAKE_MMD_END": str(end),
+                  "FAKE_MMD_FPS": str(fps), "MMDM_ORACLE_CONFIG": config_path}
+    saved_env = {key: os.environ.get(key) for key in wanted_env}
+    os.environ.update(wanted_env)
 
     with open(COLLECTOR, "r", encoding="utf-8") as handle:
         source = handle.read()
@@ -126,6 +125,11 @@ def run_export(name, config, start=0, end=2, fps=30.0, with_vertex_api=True):
                 fake.set_frame(frame)
                 exec(compile(source, COLLECTOR, "exec"), namespace)
     finally:
+        for key, value in saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
         if saved is None:
             sys.modules.pop("mmdbridge", None)
         else:

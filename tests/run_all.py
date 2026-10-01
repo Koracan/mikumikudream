@@ -385,6 +385,94 @@ def fmt_time(seconds):
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(seconds))
 
 
+ENV_VALUE_PREVIEW = 120
+
+
+def environment_delta(before, after):
+    changed = []
+    for key in sorted(set(before) | set(after)):
+        old, new = before.get(key), after.get(key)
+        if old != new:
+            changed.append((key, old, new))
+    return changed
+
+
+def environment_value(value):
+    if value is None:
+        return "不存在"
+    if len(value) > ENV_VALUE_PREVIEW:
+        return "%r…（共 %d 字符）" % (value[:ENV_VALUE_PREVIEW], len(value))
+    return repr(value)
+
+
+def environment_boundary_reason(label, changed):
+    return ("模块 %s 跑完之后环境没有回到跑之前：%s。改过环境的用例必须在 finally / with 里还原，"
+            "原本不存在的键要删回去（否则后面每个模块跑在什么环境里就没人知道）。"
+            % (label, "；".join("%s 运行前 %s、运行后 %s"
+                                % (key, environment_value(old), environment_value(new))
+                                for key, old, new in changed)))
+
+
+class ModuleBoundaryCase(unittest.TestCase):
+    # 借一条用例的身分承载判决：这样判词才会和真用例一样被点名打印出来。
+    def __init__(self, label):
+        super().__init__("runTest")
+        self.label = label
+
+    def runTest(self):
+        pass
+
+    def id(self):
+        return "%s.environment_boundary" % self.label
+
+    def __str__(self):
+        return "%s（模块边界）" % self.label
+
+
+class EnvironmentBoundarySuite(unittest.TestSuite):
+    def __init__(self, tests, label):
+        super().__init__(list(tests))
+        self.label = label
+
+    def run(self, result, debug=False):
+        before = dict(os.environ)
+        super().run(result, debug)
+        changed = environment_delta(before, dict(os.environ))
+        if changed:
+            try:
+                raise AssertionError(environment_boundary_reason(self.label, changed))
+            except AssertionError:
+                result.addFailure(ModuleBoundaryCase(self.label), sys.exc_info())
+
+
+def first_case(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            found = first_case(item)
+            if found is not None:
+                return found
+        else:
+            return item
+    return None
+
+
+def module_label(suite):
+    case = first_case(suite)
+    if case is None:
+        return str(suite)
+    return getattr(type(case), "__module__", None) or str(case)
+
+
+def guarded_suite(suite):
+    guarded = []
+    for group in suite:
+        if isinstance(group, unittest.TestSuite):
+            guarded.append(EnvironmentBoundarySuite(group, module_label(group)))
+        else:
+            guarded.append(EnvironmentBoundarySuite([group], module_label([group])))
+    return unittest.TestSuite(guarded)
+
+
 def skip_census(result):
     skipped = list(getattr(result, "skipped", []) or [])
     lines = ["[SKIP-CENSUS] 跳过 %d 条（skip 不是失败；rc 仍只由失败/出错决定）" % len(skipped)]
@@ -447,7 +535,7 @@ def main(argv=None):
         return 0
 
     print("[INFO] mmdm = %s" % mmdm)
-    result = unittest.TextTestRunner(verbosity=2, stream=sys.stdout).run(suite)
+    result = unittest.TextTestRunner(verbosity=2, stream=sys.stdout).run(guarded_suite(suite))
     n_run = result.testsRun
     n_bad = len(result.failures) + len(result.errors)
     for line in skip_census(result):
