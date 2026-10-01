@@ -79,6 +79,9 @@ ACTIONS = {
     "mmdm_action_view_viewport": ("mmdm_menu_view", "toggle_viewport", 0),
     "mmdm_action_view_timeline": ("mmdm_menu_view", "toggle_timeline", 0),
     "mmdm_action_view_panels": ("mmdm_menu_view", "toggle_panels", 0),
+    # ★ 票 09 ★：清单**新增**了一项（View → 物理预览；旧 14 项一字不改）——本文件的判据一个字没动
+    #   （它跑的是 profile=none 的会话：见下面 two_commands 的注）。
+    "mmdm_action_view_physics": ("mmdm_menu_view", "toggle_physics", 0),
     "mmdm_action_help_usage": ("mmdm_menu_help", "help_usage", 0),
     "mmdm_action_help_about": ("mmdm_menu_help", "help_about", 0),
 }
@@ -192,9 +195,15 @@ def params_text(step):
 
 
 def two_commands(model, motion, product, cli_dir, start, end):
-    """票面要贴的那两条命令（判据红了的时候原样印出来，省得人去猜跑的是什么）。"""
-    return ("  GUI : mmdm_gui.exe --window-probe --window-op open-model:%s --window-op open-motion:%s \\\n"
-            "                     --window-op export-baked-vmd:%s\n"
+    """票面要贴的那两条命令（判据红了的时候原样印出来，省得人去猜跑的是什么）。
+
+    ★ 票 09 ★：GUI 那一条前面多了 --profile none —— 本文件的判据是"导出 = **这个会话**那一份"，
+    而票 09 把**窗口的默认**换成了物理 on（--profile 不给时的默认）。本文件判的是 none → --physics off
+    那一条映射（票 05 立的），所以它显式把会话置成 none：区间（真资产 0..7191 帧的整段烘焙）与代价
+    因此一个字都没变。物理 on 那一条映射的逐字节判据在 tests/test_65_physics_in_the_window.py。
+    """
+    return ("  GUI : mmdm_gui.exe --window-probe --profile none --window-op open-model:%s \\\n"
+            "                     --window-op open-motion:%s --window-op export-baked-vmd:%s\n"
             "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start %d --end %d --physics off"
             % (model, motion, product, model, motion, cli_dir, start, end))
 
@@ -594,8 +603,9 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(int(fields["ticket"]), ticket, "%s 的票号台账不对：%s" % (name, fields))
             self.assertNotIn("（票", fields["label"], "%s 的显示文本里有化石后缀：%s" % (name, fields))
         # 票 05 之后 14 项**全都**实现了（票 01 立的"未实现项不是死项"这条规矩这一轮用完了）。
-        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 14,
-                         "票 05 之后应当 14 项 ticket=0")
+        # ★ 票 09 ★：15 项（票 09 **新加**了「物理预览」；旧 14 项一字不改）。
+        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 15,
+                         "票 09 之后应当 15 项 ticket=0（旧 14 项 + 新的物理预览）")
         self.assertIn("ticket=0 label=导出烘焙 VMD", blob, blob)
 
     def test_the_smoke_test_contract_is_untouched(self):
@@ -680,8 +690,8 @@ class RealAssetsTest(unittest.TestCase):
 
     def test_the_real_export_is_byte_identical_to_the_cli_product(self):
         self.assertEqual(self.cli.returncode, 0, text_of(self.cli))
-        note = ("  GUI : mmdm_gui.exe --window-probe --window-op open-model:%s --window-op open-motion:%s \\\n"
-                "                     --window-op export-baked-vmd:%s\n"
+        note = ("  GUI : mmdm_gui.exe --window-probe --profile none --window-op open-model:%s \\\n"
+                "                     --window-op open-motion:%s --window-op export-baked-vmd:%s\n"
                 "  CLI : mmdm_gui.exe --timeline-dump <dump.json> --model %s --motion %s --profile none \\\n"
                 "                     --timeline-scrub 0 --project-write-motion %s   （物化同一批动作字节）\n"
                 "        mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d --physics off"

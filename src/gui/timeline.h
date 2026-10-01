@@ -137,6 +137,13 @@ struct TimelineRequest {
     //     eval/vmd_draft.h 的 reproduce_motion，与装载自检 / 写回缝同一份实现）。
     //   * project_graph_out —— 非空 = 把会话那份**图**的文本写出去（唯一序列化器；没有图 ⇒ 点名拒绝）。
     std::string project_load_path;
+    // ★ 票 09：**会话 profile 的覆盖口子**（空 = 不覆盖；只有窗口那一层的「物理预览」开关用它）★
+    // 工程文件那条路把文件里的会话选项当**装载记录**（profile / substeps 都取自文件），而窗口的
+    // "物理开/关"是用户**当场**改的选择 ⇒ 那一条路需要一个点名的覆盖口子，而不是"调用方自己改文件"
+    // 或"另开一份装载实现"。非空时用它替掉文件里的 profile，并用 request 自己的 substeps（子步数
+    // 是物理离散化的一部分，换 profile 时必须一起说清）。CLI 那条路的互斥（--project-load 与
+    // --profile）一个字都没变：CLI 永远不设它。
+    std::string profile_override;
     std::string project_save_path;
     std::string project_motion_out;
     std::string project_graph_out;

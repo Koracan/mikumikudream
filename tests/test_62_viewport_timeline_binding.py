@@ -116,13 +116,21 @@ ACTION_LINE = re.compile(
 
 # ---------------------------------------------------------------- 子进程入口
 def run_probe(*ops, **kwargs):
-    """跑一次 --window-probe（与票 01/02/03 同一份形状：<Qt>/bin 前置、清注入、按 platform 设平台）。"""
+    """跑一次 --window-probe（与票 01/02/03 同一份形状：<Qt>/bin 前置、清注入、按 platform 设平台）。
+
+    ★ 票 09 ★：profile= 是这次会话的物理 profile（默认 "none"）。本文件的判据（视口绑定 / 上传账本 /
+    播放 / 缓存只是加速器）判的不是"跑不跑物理"，票 09 之前它跑的就是 profile=none 的会话 ⇒ 默认给
+    none，现场与代价都不变。"窗口默认跑物理"那条判据在 tests/test_65_physics_in_the_window.py。
+    """
     timeout = kwargs.pop("timeout", 900)
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
+    profile = kwargs.pop("profile", "none")
     if kwargs:
         raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
     argv = ["--window-probe"]
+    if profile is not None:
+        argv += ["--profile", profile]
     for op in ops:
         argv += ["--window-op", op]
     environment = gui_environment()
@@ -715,16 +723,18 @@ class ContractTest(ProbeCase):
         self.assertIn("menus=File,Edit,View,Help", blob)
 
     def test_the_action_list_is_untouched(self):
-        """动作清单的**规模**一个字都没动（14 项）——票 04 加的两个 op（assemble / ledger）**不是**菜单项。
+        """动作清单的**规模**只有票 09 新加的那一项（15）——票 04 加的两个 op（assemble / ledger）
+        **不是**菜单项。
 
         ★ 票 05 ★：本文件原来还钉着"Export 那一格还是票 05 的点名拒绝"——那一票到了 ⇒ 那一格现在是 0，
-        这一条改成"它已经不是 not-implemented 了"（本文件从票 04 交出来之后**只改了这一处**）。
+        这一条改成"它已经不是 not-implemented 了"。
+        ★ 票 09 ★：票 09 **新加**了「物理预览」那一项（旧 14 项一字不改）⇒ 规模 14 -> 15。
         """
         proc = run_probe("trigger:mmdm_action_new_project")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         found = actions(proc)
-        self.assertEqual(len(found), 14, sorted(found))
+        self.assertEqual(len(found), 15, sorted(found))
         self.assertEqual(found["mmdm_action_export_baked_vmd"]["ticket"], "0",
                          found["mmdm_action_export_baked_vmd"])
         self.assertNotIn("这一票还没做（票 05）", blob, blob)

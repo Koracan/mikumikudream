@@ -88,6 +88,9 @@ void PropertiesPanel::build_fields(QWidget *body) {
 }
 
 void PropertiesPanel::fire(const std::string &component, double value) {
+    // ★ 票 09 ★：refresh() 程序化设值/禁用控件期间**一条命令都不发**（见 properties_panel.h 的 refreshing_）。
+    //   探针走 commit_field()：它是在 refresh() 之外调的，所以"探针真的能发一条编辑"这条判据不受影响。
+    if (refreshing_) return;
     if (callback_) callback_(component, value);
 }
 
@@ -103,6 +106,9 @@ bool PropertiesPanel::commit_field(const std::string &component, double value) {
 }
 
 void PropertiesPanel::refresh(AppSession &session) {
+    // ★ 票 09 ★：这一次刷新是**程序化**的 —— 期间控件的 editingFinished（含"被禁用而失去焦点"那一种）
+    //   一律不许变成命令。作用域 = 整个 refresh()（见下面那一行复位）。
+    refreshing_ = true;
     const AppState state = session.state();
     // ① 状态标签：票 01 的契约（"会话此刻的状态"，不是占位文本）。
     if (state_label_ != nullptr) {
@@ -164,6 +170,7 @@ void PropertiesPanel::refresh(AppSession &session) {
                                                            : pose.problem));
         }
     }
+    refreshing_ = false;   // ★ 票 09：刷新结束（之后人来敲框还是照常发命令）
 }
 
 void PropertiesPanel::set_state_text(const QString &text) {

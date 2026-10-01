@@ -647,7 +647,12 @@ class ContractTest(ProbeCase):
         self.assertIn("menus=File,Edit,View,Help", blob)
 
     def test_the_action_list_is_untouched(self):
-        """动作清单 14 项一字不动（本票只加了一个**模式参数** --window-shot，不是菜单动作）。"""
+        """动作清单的**规模**（本票只加了一个**模式参数** --window-shot，不是菜单动作）。
+
+        ★ 票 09 改了这一格（14 -> 15）★：票 09 按票面要求**新加**了一项菜单动作（View → 物理预览，
+        mmdm_action_view_physics，旧 14 项一个字都没动）。这不是本票（07）的契约变了，是清单只增的那一格
+        跟着那个新增项走；--window-shot 那一条契约（本票自己的判据）在下面的用例里，没动。
+        """
         proc = run_probe("trigger:mmdm_action_new_project")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
@@ -656,7 +661,9 @@ class ContractTest(ProbeCase):
             match = ACTION_LINE.match(line.strip())
             if match:
                 found[match.group("name")] = line.strip()
-        self.assertEqual(len(found), 14, sorted(found))
+        # ★ 票 09：14 -> 15（新加「物理预览」那一项；旧 14 项一字没动）
+        self.assertEqual(len(found), 15, sorted(found))
+        self.assertIn("mmdm_action_view_physics", found, sorted(found))
         self.assertIn("key widgets=13/13", blob, blob)
         self.assertIn("mmdm_action_export_baked_vmd", found, sorted(found))
 

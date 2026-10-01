@@ -67,7 +67,7 @@ build\mmdm_gui.exe --window-probe --window-op trigger:mmdm_action_export_baked_v
   它持有 `TimelineSession`（装载 / 逐帧求值 / 撤销栈）+ 选择状态，对外是一组**命令**，每条命令返回一份
   **结论**（`AppOutcome`：ok + 点名文本 + 可判据的量 + **恰好一行**命令日志）。状态栏 / 时间轴 / 视口 /
   属性面板 / 探针读的都是**同一份**结论（控件与探针不会漂）。
-* **动作清单只有一份**：`src/gui/app_session.h` 的 `app_actions()`（14 项）。中文只是显示文本，
+* **动作清单只有一份**：`src/gui/app_session.h` 的 `app_actions()`（★票 09★ 起 **15 项**：旧 14 项 + 「物理预览」）。中文只是显示文本，
   **稳定名**（`mmdm_action_*`，= `QAction::objectName`）才是键；探针按它 `QAction::trigger()`。
   它与 `key_widgets()`（票 13 的 13 条）是**两张表**：本票**没动** key_widgets（13/13 照旧）。
   菜单里没有「（票 N）」这种化石后缀；**还没实现**的那两项（导出烘焙 VMD = 票 05 / 打关键帧 = 票 03）
@@ -639,7 +639,7 @@ $ build\mmdm_gui.exe --window-probe --window-op open-model:… --window-op open-
 * `tests/test_62_viewport_timeline_binding.py`（24 条；`Ran 24 tests / OK / [SKIP-CENSUS] 跳过 0 条`）：
   正控（真控件像素 / 同一条装配口径 / 擦洗 / 擦洗 == 连续跑到 / 缓存关掉逐字节相同 / 播放 /
   末帧现读 / 编辑与撤销同一帧重算 / **真窗口的真账本**）+ 失败路径（没有会话就装配 / 帧越界 /
-  无会话就播放 / **无头要真账本** / 解析期的坏 op）+ 契约（13/13、动作清单 14 项、`--help`）。
+  无会话就播放 / **无头要真账本** / 解析期的坏 op）+ 契约（13/13、动作清单 15 项〔★票 09★ 14 -> 15〕、`--help`）。
 * 三条反证（**真做**：改源码 → 重建 → 红 → 还原 → 重建 → 绿；原始输出在票面 Comments）**共用同一个
   判据函数** `assert_viewport_and_timeline_invariant`：
   ① 恰好一行命令日志；② ok/status/点名；③ **帧变了字节必须变**（参照是**会话**那一帧）；
@@ -660,7 +660,9 @@ $ build\mmdm_gui.exe --window-probe --window-op open-model:… --window-op open-
 ```bat
 set PATH=<repo>\.dsh\qt\6.11.2\msvc2022_64\bin;%PATH%
 rem ① GUI 那一侧（无头；offscreen）
-build\mmdm_gui.exe --window-probe ^
+rem   ★ 票 09 ★：会话默认 profile 是 stable（窗口默认真的跑物理）⇒ 这一段要判"none -> --physics off"
+rem   那一条映射，所以显式给 --profile none（不给就是 stable，见下面的「物理真的跑起来」一节）。
+build\mmdm_gui.exe --window-probe --profile none ^
     --window-op open-model:assets\fixtures\single-joint-pendulum.pmx ^
     --window-op open-motion:assets\fixtures\single-joint-pendulum.vmd ^
     --window-op export-baked-vmd:build\logs\exported.vmd
@@ -673,7 +675,7 @@ certutil -hashfile build\logs\exported.vmd SHA256
 certutil -hashfile build\logs\cli-bake\single-joint-pendulum_baked.vmd SHA256
 rem ④ 菜单那一项（真窗口弹真 QFileDialog；无头下要注入答案）
 set MMDM_FILE_DIALOG_ANSWERS=build\logs\exported-from-menu.vmd
-build\mmdm_gui.exe --window-probe ^
+build\mmdm_gui.exe --window-probe --profile none ^
     --window-op open-model:assets\fixtures\single-joint-pendulum.pmx ^
     --window-op open-motion:assets\fixtures\single-joint-pendulum.vmd ^
     --window-op trigger:mmdm_action_export_baked_vmd
@@ -695,8 +697,11 @@ build\mmdm_gui.exe --window-probe ^
 * **参数语义**（唯一一份映射在 `AppSession::do_export_baked_vmd`）：`model` = 这个会话的 PMX
   （工程文件那条路是**解析之后**的路径）；`motion` = 物化出来的会话动作；`output-dir` = 临时目录；
   `start` / `end` = 会话的**【活】**范围（起始帧 ADR-0009、末帧是编辑之后重算出来的活值）；
-  会话 profile 是 `none`（交互会话的默认）⇒ `--physics off`（没有步进器 ⇒ 烘出来的就是窗口里
-  看见的那份 FK / IK），别的 profile ⇒ `--profile <名> --substeps <n> --physics on`。
+  会话 profile 是 `none` ⇒ `--physics off`（没有步进器 ⇒ 烘出来的就是窗口里看见的那份 FK / IK），
+  别的 profile ⇒ `--profile <名> --substeps <n> --physics on`。
+  ★ 票 09 ★：**窗口会话的默认 profile 是 `stable`**（不再是 `none`）⇒ 默认这条路上导出交给算子的就是
+  `--profile stable --substeps 2 --physics on`，也就是"烘的就是窗口里真的跑过物理的那一份"；
+  要那条老的 FK/IK 分支就显式 `--profile none`（或者用 View → 物理预览关掉）。
   **不给** `--substeps` 配 `--physics off`：bake 自己拒绝那个组合（flag 适用域表）。
 * **不给什么**：**不写源 VMD**（GUI 从不写源 VMD）、**不写 .pmm**、**不落地 manifest.json**（算子顺手写的
   manifest 在**临时目录**里、随它删）—— 产物目录里只多产物那一个文件。
@@ -711,11 +716,103 @@ build\mmdm_gui.exe --window-probe ^
 * **两条反证**（真做：改源码 → 重建 → 红 → 还原 → 再建 → 绿；两条共用 `assert_exported_product()`）：
   **A** 让 GUI 走"未烘焙的 FK 直出"（跳过烘焙算子）⇒ 与 CLI 的字节对账红；**B** 让写盘失败被吞掉
   （返回 ok=1 但不写文件）⇒「产物必须存在且字节数非零」红。原始输出在票面 Comments。
-* 实测（本机，offscreen；原始输出见票面）：夹具 **9398 字节 `sha256=26bce40f…`（GUI == CLI）**；
+* 实测（本机，offscreen；原始输出见票面）：
+  * `--profile none`（= 票 05 立的映射）：夹具 **9398 字节 `sha256=26bce40f…`（GUI == CLI，--physics off）**；
+  * 默认 profile（= 票 09）：夹具 **`sha256=2c9d822e…`（GUI == CLI `--physics on --profile stable --substeps 2`）**
+    且与上面那一份**逐字节不同**（票 09 的判据 ②，`tests/test_65_physics_in_the_window.py`）；
   真资产 miku + lamb-long **83098461 字节 `sha256=13560604…`（GUI == CLI）** —— 真实动作不能逐字节
   复现，所以 CLI 那一侧喂的是**同一批**物化出来的动作字节（`--timeline-dump --project-write-motion`，
   与窗口那条路**同一条**编码器）。
   `tests/test_63_export_baked_vmd.py`（29 条，`Ran 29 tests / OK / 跳过 0 条`）。
+
+## 物理真的跑起来（票 09：默认 profile + 看得见的开关 + 骨骼出口）
+
+病根（票面 §为什么，原始数字在那一票里）：窗口会话的 profile 原来被钉成常数 `none` ⇒ **没有物理
+步进器**（预览纯 FK/IK），导出那一段又写着"会话 profile 是 none ⇒ --physics off" ⇒ 产物**忠实再现了
+一个没有物理的会话**（用户报的"预览与导出几乎无物理，只有发梢轻微晃动"）。
+
+引擎没坏（同一模型 + 同一动作下 `--physics off` 与 `--physics on --profile stable --substeps 2` 的两份
+产物有 18586 个位置键不同），**病在接线**。票 09 只改接线，三条：
+
+1. **会话默认 profile = `stable`**（`kAppSessionProfileDefault`，与 CLI 的默认同一份）：解析仍然只有
+   **一处**实现 `resolve_physics_profile()` —— 找到 `profiles/stable.json` 就用它（`[INFO]` 记来源
+   `exe-relative-profiles`），找不到就用**内置等价物 + 那条 `[WARN]`**（bake 不给 `--profile` 时的同一
+   个兜底；两者数值等价由 `tests/test_06_bake.py` 钉着）。于是预览**默认真的推进物理**。
+2. **看得见的开关**：`View → 物理预览`（`mmdm_action_view_physics`，命令 `toggle_physics`）。切的是
+   **会话的** profile（不是"只影响预览的影子开关"）：切一次 = 用新 profile **重建会话**
+   （`TimelineSession::open()` 现建步进器/求值器）⇒ 预览与导出永远是同一份。代价如实写在结论里：
+   重建 = 撤销栈与选择清空、游标回到起始帧。状态在**状态栏**那一行（`state_text()` 的 `profile=` /
+   `profile_origin=` / `physics=` / `substeps=` 四格）与 `Help → 关于` 里现读；菜单那一项是
+   **可勾**的（勾 = 现在跑不跑物理）。
+3. **导出按会话的 profile/substeps 传参**（票 05 那条路一个字没改，只是默认值变了）。
+
+```bat
+set PATH=<repo>\.dsh\qt\6.11.2\msvc2022_64\bin;%PATH%
+rem ① 默认会话（不给 --profile = stable = 真的跑物理）在真资产下预览与"物理关"的**同一帧同一批骨**对比
+build\mmdm_gui.exe --window-probe ^
+    --window-op open-model:..\..\tda\miku.pmx ^
+    --window-op open-motion:..\..\lamb\lamb-long.vmd ^
+    --window-op frame:120 --window-op dump-bones:build\logs\real-on.jsonl
+build\mmdm_gui.exe --window-probe --profile none ^
+    --window-op open-model:..\..\tda\miku.pmx ^
+    --window-op open-motion:..\..\lamb\lamb-long.vmd ^
+    --window-op frame:120 --window-op dump-bones:build\logs\real-off.jsonl
+rem ② 开关：菜单那一项触发两次（stable -> none -> stable）
+build\mmdm_gui.exe --window-probe ^
+    --window-op open-model:assets\fixtures\single-joint-pendulum.pmx ^
+    --window-op open-motion:assets\fixtures\single-joint-pendulum.vmd ^
+    --window-op trigger:mmdm_action_view_physics --window-op trigger:mmdm_action_view_physics
+```
+
+* **`--profile <name|path>`**（只在 `--window-probe` 下有意义）：这一次运行的会话 profile；
+  `none` = 纯 FK/IK。名字在这里就用**唯一**的 `resolve_physics_profile()` 判一次：
+  `.json` 路径不存在 / 打错的名字（`stable` / `builtin` / `builtin-mmd` 之外的名字找不到文件）
+  ⇒ **点名拒绝、rc=2、一个会话都不建**（打错字不许静默退回内置默认）。
+* **新 op `dump-bones:<path>`**：把**这个会话此刻那一帧**的每骨世界矩阵写成 JSONL —— 字段与数值格式
+  与 `mmdm dump_bones --format json` **同一批**（`frame` / `bone` / `idx` / `m`，数值走
+  `io/json_writer` 的 `json::number`）。没有会话 / 没有模型 / 写不出去 ⇒ 点名拒绝、**不留半个产物**
+  （`.part` + 改名，与导出同一条形状）。
+* **每一条 op 之后一行 `[PHYSICS]`**（`AppSession::physics()` 现读）：`has_session / profile / origin /
+  substeps / step_seconds / stepper / advanced / frame / bones / world_sha256 / bone_sha256 / pose_sha256 /
+  vertex_sha256`。`stepper=1` = 这个会话**有**物理步进器（装载时就定下来）；`advanced` 是"**这一次
+  求值**真的推进了 substep"（缓存命中时是 0 —— 命中就说明这一次没有求值；不要把它当"物理坏了"）。
+* **判据**（`tests/test_65_physics_in_the_window.py`，25 条，实测 `Ran 25 tests / OK`，本机 16.5 s）：
+  ① 真资产（miku + lamb-long，0..120 帧）默认会话 vs `--profile none`：同一帧同一批骨的平移差
+  **最大 224.392275 MMD 单位 @ しっぽ１０(#163)**（旋转差 166.724610 度；> 1 单位的骨 **37 根**），
+  阈值 1.0 单位 ⇒ **余量 224.4 倍**；夹具（单摆，第 20 帧）**1.112921 @ 先端(#3)** ⇒ 余量 5.6 倍；
+  ② 默认会话导出的产物与 CLI `bake --physics on --profile stable --substeps 2` **逐字节相同**
+  （夹具 `2c9d822e…`）且与 `--physics off`（`26bce40f…`）**逐字节不同**；
+  ③ 开关真的换掉会话的 profile（`[PHYSICS]` + `state=` + 状态栏 + 关于），工程文件那条路也能切
+  （走 `TimelineRequest::profile_override` 那**同一条**装载路径）；
+  ④ 忠实性：窗口那一帧与 `bake --ground-truth` 那一帧**逐字节相同**（第 20 帧 4 根骨），而把**产物**
+  当纯 FK 再求值时最大分量差 **2.390e-07**（VMD 的键是 float32 ⇒ 一两个 ulp；容差 1e-5）；
+  ⑤ 失败路径（没有会话就切物理 / 未知 profile 名 / `--profile` 指不存在的路径 / 工程文件里记的
+  profile 不存在（装载那一层）/ 没有会话就 dump-bones / `dump-bones:` 没有路径）逐条点名 + rc 非零 + 不留半个产物；
+  ⑥ 内置兜底与具名那一份**同数值**（见下面那条 bullet）："没有 `profiles/stable.json`" 的环境里跑同一条 op 序列，
+  与"找得到文件"的那一次比同帧同批骨的 world/bone/vertex/pose 指纹**逐位相同**，并且退到内置默认有一条 `[WARN]` 点名、
+  状态栏里 `profile_origin=builtin-default` 看得见。
+* **内置兜底也必须与具名那一份**同数值（票面「与 CLI 默认同一份」）：找得到 `profiles/stable.json` 用它
+  （`origin=exe-relative-profiles`），找不到就用**内置的等价物**（`origin=builtin-default`）—— 原来这句话
+  **不成立**：结构默认值 `solver.split_impulse` 是 Bullet 的引擎默认 `true`（`physics_profile.h`），而文件
+  里显式写 `false`；bake 的缺省路径在**调用方**就地对齐过，窗口这条兜底没有 ⇒ "bake 不给 --profile" 与
+  "窗口 profile 定位失败"会得出两份不同的结果。修在"内置默认"的**定义处**（`src/physics/physics_profile.cpp`
+  的 `builtin_physics_profile()`，★票 09 多改的一个文件★：那是唯一一处"内置默认"的定义，bake 那三行对齐
+  留着成了无害的重复），并用 `test_the_builtin_fallback_is_the_same_profile_as_the_named_one` 把"两条路的
+  同帧同批骨指纹逐位相同"钉住。
+* **那条 `[WARN]` 不许静默**：`resolve_physics_profile()` 的日志（含"用了内置默认、不是具名 profile"）原来
+  只落在会话的 `meta().log` 里，窗口一个出口都没打出来 —— 现在装载之后把它交给命令结论的 notes
+  （`AppSession::carry_session_log()`，探针原样打印），交互路看状态栏 / 「关于」里的 `profile_origin=`
+  （`builtin-default` 一眼可见）。
+* **反证**（真做：改源码 → 重建 → 红 → 还原 → 重建 → 绿；两条共用上面那两个判据函数
+  `assert_preview_physics_runs()` / `assert_export_is_the_physics_one()`）：
+  **A** 把 `kAppSessionProfileDefault` 改回 `"none"` ⇒ ①与②**同时**红；
+  **B** 让导出永远 `--physics off` ⇒ ② 的逐字节对账红；
+  **C** 把内置默认的 `solver.split_impulse` 改回引擎默认 `true` ⇒ ⑥ 红（`7d7972f0… != ec33aacd…`）。
+  原始输出在票 09 的 Comments。
+* **顺手修掉的一个洞**（同一类接线毛病，`src/gui/properties_panel.{h,cpp}`）：`refresh()` 是程序化刷新，
+  可是它把七个数值框 `setEnabled(false)` 时也会让 Qt 发 `editingFinished`（控件**被禁用** = 失去焦点）
+  ⇒ "选中骨 → 清空选择"这条路会凭空发一条 `edit_pose` 命令（命令日志长**两行**）。加了 `refreshing_`
+  守卫：刷新期间 `fire()` 一条命令都不发（探针的 `commit_field()` 在刷新之外，判据不受影响）。
 
 ## 会话诚实（载体自检 `carrier`）
 * 装载时跑一次载体自检 `reproduce_motion(model, camera_motion, source_bytes, UnkeyedPlacement::Anchored)`（`eval/vmd_draft.h`，与 CLI 同一份实现、同一个枚举值），结论在 `--timeline-dump` 的 `carrier` 对象里：`checked` / `ok` / `matches_source` / `not_reproducible`（= `checked && ok && !matches_source`）/ `reencoded_bytes` / `source_bytes` / `first_difference` / `error` / `problem`；`--gizmo-dump` 每次写回的 `edit` 对象有 `carrier_checked` / `carrier_not_reproducible` / `carrier_problem`。
@@ -746,9 +843,11 @@ build\mmdm_gui.exe --window-probe ^
 | 撤销 / 重做 · `mmdm_action_undo` / `_redo` | `undo` / `redo` | 直接做 | `--window-op undo` / `redo` | `test_59` / `test_17` / `test_61` |
 | 打关键帧 · `mmdm_action_keypose` | `keypose` | 直接做 | `--window-op keypose[:<骨名>[:<帧>]]` | `test_61` |
 | 视口 / 时间轴 / 面板 · `mmdm_action_view_*` | `toggle_viewport` / `toggle_timeline` / `toggle_panels` | 直接做 | trigger | `test_59` |
+| 物理预览 · `mmdm_action_view_physics`（★票 09★，可勾） | `toggle_physics`（切**会话的** profile = 重建会话） | 直接做 | trigger（两次 = 切回来） | `test_65`（`[PHYSICS]` + `state=` + 状态栏 + 关于） |
 | 用法 / 关于 · `mmdm_action_help_*` | `help_usage` / `help_about` | 直接做 | trigger | `test_59` |
 
-* **动作清单只有一份**（`app_actions()`，14 项）：探针逐条报 `[OK] window action … label=…`；
+* **动作清单只有一份**（`app_actions()`，★票 09★ 起 **15 项**：旧 14 项 + 「物理预览」）：探针逐条报
+  `[OK] window action … label=…`；
   包内 `README.txt` 的"照着做"那一节也是按它**生成**的（`docs/build/portable.md` 有账）。
 * **对话框只有一层壳**（`gui/file_dialogs.cpp`）：交互路弹真 `QFileDialog`；无头下**绝不**弹模态框
   （没有人可点 ⇒ 会挂住），而是走注入队列 —— 两条路交出**同一个**结果、走**同一条**命令。

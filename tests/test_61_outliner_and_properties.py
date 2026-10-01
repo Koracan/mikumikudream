@@ -175,12 +175,20 @@ STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
 
 # ---------------------------------------------------------------- 子进程入口
 def run_probe(*ops, **kwargs):
-    """跑一次 --window-probe：把 <Qt>/bin 前置到 PATH、清掉注入、强制 offscreen（与票 01/02 同一份）。"""
+    """跑一次 --window-probe：把 <Qt>/bin 前置到 PATH、清掉注入、强制 offscreen（与票 01/02 同一份）。
+
+    ★ 票 09 ★：profile= 是这次会话的物理 profile（默认 "none"）。本文件的判据（面板值 / 写回 / 打键）
+    判的不是"跑不跑物理"，票 09 之前它跑的就是 profile=none 的会话 ⇒ 默认给 none，现场与代价都不变。
+    "窗口默认跑物理"那条判据在 tests/test_65_physics_in_the_window.py（那里传 profile=None）。
+    """
     timeout = kwargs.pop("timeout", 900)
     extra = kwargs.pop("env", None) or {}
+    profile = kwargs.pop("profile", "none")
     if kwargs:
         raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
     argv = ["--window-probe"]
+    if profile is not None:
+        argv += ["--profile", profile]
     for op in ops:
         argv += ["--window-op", op]
     environment = gui_environment()
@@ -699,9 +707,13 @@ class KeyposeTest(ProbeCase):
                             gizmo_lines(self.proc)[6]["raw"])
 
     def test_the_action_ledger_moved_exactly_the_one_cell(self):
-        """契约：动作清单里**只有**「打关键帧」那一格从 3 变成 0（其余 13 项一字不改）。"""
+        """契约：动作清单里**只有**「打关键帧」那一格从 3 变成 0（其余 13 项一字不改）。
+
+        ★ 票 09 ★：清单**新增**了一项（View → 物理预览）；那 14 项一项都没动 ⇒ 这里只把规模改成 15
+        （本文件从票 03 交出来之后改的第二处；理由写在票 09 的票面 Comments）。
+        """
         found = actions(self.proc)
-        self.assertEqual(len(found), 14, self.blob)
+        self.assertEqual(len(found), 15, self.blob)
         self.assertEqual(found["mmdm_action_keypose"]["ticket"], "0",
                          "「打关键帧」的票号必须从 3 变成 0：%s" % found["mmdm_action_keypose"])
         self.assertEqual(found["mmdm_action_keypose"]["command"], "keypose")

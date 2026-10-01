@@ -287,6 +287,9 @@ void MainWindow::build_menus() {
         QAction* action = menu->addAction(QString::fromUtf8(spec.label));
         action->setObjectName(QString::fromUtf8(spec.name));
         action->setStatusTip(QString::fromUtf8(spec.what));
+        // ★ 票 09：「物理预览」那一项带上勾 —— 菜单里一眼看得见"现在是不是在跑物理"（
+        //   勾的状态由 apply_outcome() 每条命令之后现读会话刷新；见下面 apply_physics_indicator）。
+        if (std::string(spec.command) == "toggle_physics") action->setCheckable(true);
         const QString name = action->objectName();
         QObject::connect(action, &QAction::triggered, this, [this, name]() {
             this->run_named_action(name);
@@ -337,6 +340,9 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
         case WindowOpKind::SaveProject: outcome = session_.save_project(op.path); break;
         // ★ 票 05：导出烘焙 VMD（路径留空 = 走文件对话框，与上面两条**同一个**薄壳）★
         case WindowOpKind::ExportBakedVmd: outcome = session_.export_baked_vmd(op.path); break;
+        // ★ 票 09：骨骼出口（把**这个会话此刻那一帧**的每骨世界矩阵写成 JSONL；与 CLI 的
+        //   dump_bones --format json 同一批字段 ⇒ "看见的那一帧"与"导出的那一帧"可逐位对账）★
+        case WindowOpKind::DumpBones: outcome = session_.dump_bones(op.path); break;
         case WindowOpKind::SetFrame: outcome = session_.set_frame(op.frame); break;
         case WindowOpKind::Undo: outcome = session_.undo(); break;
         case WindowOpKind::Redo: outcome = session_.redo(); break;
@@ -548,8 +554,12 @@ void MainWindow::apply_outcome(const AppOutcome& outcome) {
                           viewport_->scene().fingerprint == next.fingerprint;
         if (!same) viewport_->set_scene(next);
     }
-    // ④ View 菜单的三项。
+    // ④ View 菜单的四项。
     apply_view_flags(outcome.views);
+    // ④b ★ 票 09：「物理预览」那一项的勾 = 会话**此刻**跑不跑物理（现读；不缓存一份）★
+    if (QAction* physics = findChild<QAction*>(QString::fromUtf8("mmdm_action_view_physics"))) {
+        physics->setChecked(session_.physics().stepper);
+    }
     // ⑤ 面板。
     refresh_panels();
 }
