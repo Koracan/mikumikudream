@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
+import contextlib
 import hashlib
+import io
 import os
 import re
 import shutil
@@ -16,6 +18,11 @@ if HERE not in sys.path:
 from test_59_window_wiring import run_probe, run_raw, text_of, steps, one_step  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
+
+# 产物是「写完立刻读回来」读的，而 Windows 在改名 / 独占的那一刻会拒绝打开：读不到是这一刻
+# 读不到，不是一次观测。这条读回只有一份实现，住在那份烘焙产物模块里；这里用的是那一份，
+# 不再抄第二份 —— 否则下一次「判决随负载翻转」会在另一个文件里重演。
+import test_70_atomic_bake_products as atomic_bake  # noqa: E402
 
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
@@ -65,8 +72,12 @@ def absolute(relative):
 
 
 def sha256_of(relative):
-    with open(absolute(relative), "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+    return atomic_bake.read_back(absolute(relative))[1][1]
+
+
+def size_and_sha256_of(relative):
+    # 字节数与摘要取自**同一次**读：产物正在被换掉时，两次读各自撞一次窗口。
+    return atomic_bake.read_back(absolute(relative))[1][:2]
 
 
 def listing(relative):
@@ -158,11 +169,10 @@ def assert_exported_product(test, proc, product, expected_sha256, dir_before=Non
     path = absolute(product)
     test.assertTrue(os.path.isfile(path),
                     "产物**不在盘上**：%s（期望 sha256=%s）\n%s\n%s" % (product, expected_sha256, note, blob[-4000:]))
-    size = os.path.getsize(path)
+    size, actual_sha = size_and_sha256_of(product)
     test.assertGreater(size, 0, "产物的字节数是 0（**空文件不是绿**）：%s" % product)
     test.assertEqual(size, reported_bytes,
                      "自报 %d 字节，盘上是 %d 字节：%s" % (reported_bytes, size, step["raw"]))
-    actual_sha = sha256_of(product)
     test.assertEqual(actual_sha, reported_sha, "自报的 sha256 与盘上那份不同：%s" % step["raw"])
     test.assertEqual(actual_sha, expected_sha256,
                      "GUI 的产物与 CLI 那条命令的产物**不是逐字节相同**：\n  GUI %s\n  CLI %s\n%s\n%s"
@@ -215,7 +225,8 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
         cls.blob = text_of(cls.proc)
         cls.cli = cli_bake(FIXTURE_MODEL, FIXTURE_MOTION, cls.cli_dir, 0, FIXTURE_END)
         cls.cli_product = cls.cli_dir + "/" + CLI_PRODUCT_NAME
-        cls.cli_sha = sha256_of(cls.cli_product) if os.path.isfile(absolute(cls.cli_product)) else ""
+        cls.cli_size, cls.cli_sha = (size_and_sha256_of(cls.cli_product)
+                                     if os.path.isfile(absolute(cls.cli_product)) else (0, ""))
         cls.note = two_commands(FIXTURE_MODEL, FIXTURE_MOTION, cls.product, cls.cli_dir, 0, FIXTURE_END)
 
     def test_the_probe_is_green(self):
@@ -234,7 +245,7 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
         fields = product_fields(step)
         print("[T63] GUI 产物 %s %s 字节 sha256=%s" % (self.product, fields["bytes"], fields["sha"]))
         print("[T63] CLI 产物 %s %s 字节 sha256=%s"
-              % (self.cli_product, os.path.getsize(absolute(self.cli_product)), self.cli_sha))
+              % (self.cli_product, self.cli_size, self.cli_sha))
         print("[T63] 同一个 sha256=%s（两条命令：\n%s）" % (self.cli_sha, self.note))
 
     def test_the_source_pmx_and_vmd_are_untouched(self):
@@ -324,7 +335,7 @@ class ProjectSessionExportsTheSameBytesTest(unittest.TestCase):
         cls.cli_dir = TMP + "/cli-out-project"
         cls.cli = cli_bake(FIXTURE_MODEL, FIXTURE_MOTION, cls.cli_dir, 0, FIXTURE_END)
         cls.cli_product = cls.cli_dir + "/" + CLI_PRODUCT_NAME
-        cls.cli_sha = sha256_of(cls.cli_product) if os.path.isfile(absolute(cls.cli_product)) else ""
+        cls.cli_sha = size_and_sha256_of(cls.cli_product)[1] if os.path.isfile(absolute(cls.cli_product)) else ""
         cls.note = two_commands(FIXTURE_MODEL, FIXTURE_MOTION, cls.from_project, cls.cli_dir,
                                 0, FIXTURE_END)
 
@@ -460,6 +471,85 @@ def action_lines(proc):
     return out
 
 
+class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
+    """本模块的读回就是那一份实现，不是副本：同一个函数、同一套重试、同一个上界与同一条点名。"""
+
+    def write_product(self, name, payload):
+        relative = work(name)
+        os.makedirs(os.path.dirname(absolute(relative)), exist_ok=True)
+        with open(absolute(relative), "wb") as handle:
+            handle.write(payload)
+        return relative
+
+    def test_the_read_back_is_the_one_implementation_not_a_copy(self):
+        payload = b"read back through the one implementation"
+        relative = self.write_product("read-back/one-implementation.vmd", payload)
+        calls = []
+        original = atomic_bake.read_back
+
+        def recording(path, with_blob=False):
+            calls.append(path)
+            return original(path, with_blob)
+
+        atomic_bake.read_back = recording
+        try:
+            digest = sha256_of(relative)
+        finally:
+            atomic_bake.read_back = original
+        self.assertEqual(calls, [absolute(relative)],
+                         "这份读回没有走那一份实现（自己抄了一份读盘）：它读了 %s" % calls)
+        self.assertEqual(digest, hashlib.sha256(payload).hexdigest(), "读回来的不是那批字节的摘要")
+
+    def test_a_product_that_is_unreadable_for_a_moment_is_read_back_anyway(self):
+        payload = bytes(range(256)) * 16
+        relative = self.write_product("read-back/held-for-a-moment.vmd", payload)
+        path = absolute(relative)
+        token = atomic_bake.hold_open(path)
+        original = atomic_bake.observe_product
+        state = {"denials": 0, "released": False}
+
+        # 松手由「真的读不到」驱动，不看时钟：注入的窗口是一处构造出来的现场，不是一次赛跑。
+        def let_go_on_the_third_denial(observed_path, with_blob=False):
+            observation = original(observed_path, with_blob)
+            if observation[0] == atomic_bake.OBSERVED_UNREADABLE:
+                state["denials"] += 1
+                if state["denials"] == 3:
+                    atomic_bake.release(token)
+                    state["released"] = True
+            return observation
+
+        transcript = io.StringIO()
+        try:
+            with self.assertRaises(OSError, msg="注入没生效：按住的时候居然读得到 %s" % relative):
+                open(path, "rb").close()
+            atomic_bake.observe_product = let_go_on_the_third_denial
+            with contextlib.redirect_stdout(transcript):
+                digest = sha256_of(relative)
+        finally:
+            atomic_bake.observe_product = original
+            if not state["released"]:
+                atomic_bake.release(token)
+        self.assertEqual(state["denials"], 3,
+                         "注入的窗口没生效：按住的那三次读不是都读不到（%d 次）" % state["denials"])
+        self.assertEqual(digest, hashlib.sha256(payload).hexdigest(), "按住一会儿再读回来，读到的不是那批字节")
+        self.assertIn(path, transcript.getvalue(), "重试过却没在输出里报出那个路径（读不到被静默吞掉了）")
+        self.assertIn("读不到", transcript.getvalue(), "重试过却没在输出里报出来（读不到被静默吞掉了）")
+
+    def test_a_product_that_never_comes_back_is_red_by_its_own_name(self):
+        relative = self.write_product("read-back/never-comes-back.vmd", b"held for the whole read back")
+        path = absolute(relative)
+        token = atomic_bake.hold_open(path)
+        try:
+            with self.assertRaises(AssertionError) as caught:
+                sha256_of(relative)
+        finally:
+            atomic_bake.release(token)
+        message = str(caught.exception)
+        self.assertIn("产物长时间读不回来", message, "读不回来的时候用的不是自己那条名字：%s" % message)
+        self.assertIn(path, message, "点名里没有那个路径：%s" % message)
+        self.assertIn("上界", message, "判词里没有上界：%s" % message)
+
+
 class ContractTest(unittest.TestCase):
     def test_the_action_ledger_only_changed_the_one_ticket_number(self):
         proc = run_probe("trigger:mmdm_action_new_project")
@@ -534,7 +624,8 @@ class RealAssetsTest(unittest.TestCase):
         cls.cli_dir = TMP + "/real-cli-out"
         cls.cli = cli_bake(cls.model, cls.materialized, cls.cli_dir, 0, cls.end)
         cls.cli_product = cls.cli_dir + "/miku_baked.vmd"
-        cls.cli_sha = sha256_of(cls.cli_product) if os.path.isfile(absolute(cls.cli_product)) else ""
+        cls.cli_size, cls.cli_sha = (size_and_sha256_of(cls.cli_product)
+                                     if os.path.isfile(absolute(cls.cli_product)) else (0, ""))
 
     def test_the_gui_probe_is_green_and_reports_the_real_asset(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
@@ -547,9 +638,10 @@ class RealAssetsTest(unittest.TestCase):
         self.assertEqual(self.materialize.returncode, 0, text_of(self.materialize))
         self.assertTrue(os.path.isfile(absolute(self.materialized)), text_of(self.materialize))
         self.assertNotEqual(self.motion_fields, {}, self.blob)
-        self.assertEqual(sha256_of(self.materialized), self.motion_fields["sha"],
+        materialized_sha = sha256_of(self.materialized)
+        self.assertEqual(materialized_sha, self.motion_fields["sha"],
                          "CLI 物化出来的动作与 GUI 交给算子的不是同一批字节：\n  CLI %s\n  GUI %s"
-                         % (sha256_of(self.materialized), self.motion_fields["sha"]))
+                         % (materialized_sha, self.motion_fields["sha"]))
 
     def test_the_real_export_is_byte_identical_to_the_cli_product(self):
         self.assertEqual(self.cli.returncode, 0, text_of(self.cli))
@@ -564,7 +656,7 @@ class RealAssetsTest(unittest.TestCase):
                                        source_sha=self.source_sha, note=note)
         print("[T63] 真资产：GUI %s 字节 sha256=%s == CLI %s 字节 sha256=%s"
               % (product_fields(step)["bytes"], product_fields(step)["sha"],
-                 os.path.getsize(absolute(self.cli_product)), self.cli_sha))
+                 self.cli_size, self.cli_sha))
 
 
 def repo_relative(path):
