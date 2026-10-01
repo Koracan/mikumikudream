@@ -43,6 +43,19 @@ SessionCamera session_camera_at(const std::vector<CameraKeyframe> &keys, const s
     return out;
 }
 
+// ★ 票 10：**谁在赢** —— 会话相机（上面那一条，一行不多）或编辑器相机（"看的方式"）。
+// 两台的成果都是 CameraParameters，所以下游（矩阵 / 射线 / 投影 / 指纹）分不出它们 —— 这正是
+// "一台相机"想达到的形状：不是两处对齐，而是**只有一处**在选。
+SessionCamera view_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label,
+                             FrameIndex frame, const EditorCamera &editor) {
+    if (!editor.active) return session_camera_at(keys, source_label, frame);
+    SessionCamera out;
+    out.camera = editor_camera_parameters(editor, frame);
+    out.from_track = false;          // 它**不是**从相机轨读来的（这一点必须说出来）
+    out.source = "editor-camera";    // 点名的来源：导航之后赢的那一台
+    return out;
+}
+
 std::string session_camera_matrix_sha256(const CameraParameters &camera, float aspect) {
     const CameraViewProjection cvp = camera_view_projection(camera, aspect);
     float block[32];

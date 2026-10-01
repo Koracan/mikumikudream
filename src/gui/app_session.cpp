@@ -160,6 +160,11 @@ std::string number_text(double value) {
     return std::string(buffer);
 }
 
+// ★ 票 10：一个 Vec3 -> 文本（唯一一份；[NAV] 行与导航结论里的 pivot 都用它）。
+std::string vec3_text(const Vec3 &value) {
+    return number_text(value.x) + ", " + number_text(value.y) + ", " + number_text(value.z);
+}
+
 // ★ 票 03：浮点那个解析（pick 的像素 / pose 的值）——认不出来就点名，不猜。
 bool parse_float_text(const std::string &text, float *out) {
     if (text.empty()) return false;
@@ -234,6 +239,34 @@ bool parse_int_text(const std::string &text, int *out) {
     return true;
 }
 
+// ★ 票 10：**带符号**的那一个（zoom:<格数>：负 = 下滚 = 拉远）。与上面那个分开写 —— 不把
+// "非负"这条规矩偷偷放宽（帧号 / 骨下标仍然是 parse_int_text；两处语义不同，名字就不同）。
+bool parse_signed_int_text(const std::string &text, int *out) {
+    if (text.empty()) return false;
+    char *end = nullptr;
+    const long long value = std::strtoll(text.c_str(), &end, 10);
+    if (end == nullptr || *end != '\0') return false;
+    if (value < -1000000000LL || value > 1000000000LL) return false;
+    *out = static_cast<int>(value);
+    return true;
+}
+
+// ★ 票 10：按分隔符切一段语法（view-mouse:press 的"键 / shift / 位置"三段）。
+std::vector<std::string> split_text(const std::string &text, char separator) {
+    std::vector<std::string> parts;
+    std::string current;
+    for (char piece : text) {
+        if (piece == separator) {
+            parts.push_back(current);
+            current.clear();
+        } else {
+            current.push_back(piece);
+        }
+    }
+    parts.push_back(current);
+    return parts;
+}
+
 }  // namespace
 
 // ============================ 动作清单（唯一一份）============================
@@ -280,6 +313,14 @@ const std::vector<AppAction> &app_actions() {
          "View：物理预览（开/关）。切的是**会话的** profile：开 = stable（kAppSessionProfileDefault，"
          "真的推进物理）；关 = none（纯 FK/IK）。当前状态见状态栏那一行的 profile= / physics= 两格，"
          "以及 Help → 关于。"},
+        // ★★ 票 10：**新加**的一项（动作清单只增：上面那 15 项一个字都没动）★★
+        //   对齐会话相机 = 把视口的相机**回到会话相机**（动作里的相机轨 / 默认相机）。鼠标导航
+        //   （中键轨道 / Shift+中键平移 / 滚轮推拉）会把相机切到**编辑器相机**；这一项是**回路**。
+        //   为什么是菜单项而不是"再导航回去"：会话相机是 MMD 语义那一台（导出契约那一头），
+        //   用户随时要能**点一下回到"动作里的相机"**（判据：点完之后相机矩阵与导航之前**逐字相同**）。
+        {"mmdm_action_view_align_camera", "mmdm_menu_view", "对齐会话相机", "align_camera", 0, false,
+         "View：把视口的相机对齐到**会话相机**（动作里的相机轨 / 默认相机）—— 用鼠标转过/推过视图"
+         "（中键轨道 / Shift+中键平移 / 滚轮推拉）之后，按一下它就回到会话相机"},
         {"mmdm_action_help_usage", "mmdm_menu_help", "用法", "help_usage", 0, false, "Help：用法"},
         {"mmdm_action_help_about", "mmdm_menu_help", "关于", "help_about", 0, false,
          "Help：关于（版本与平台）"},
@@ -357,7 +398,10 @@ std::string window_op_grammar() {
     return "trigger:<动作稳定名> | open-model:<path> | open-motion:<path> | open-project:<path> | "
            "save-project:<path> | export-baked-vmd:<path> | frame:<n> | undo | redo | select:<骨下标> | "
            "pick:<px>,<py> | outline:<行号> | pose:<分量>:<值> | keypose[:<骨名>[:<帧>]] | drag:... | "
-           "grab:... | assemble | ledger | play:<滴答数> | dump-bones:<path>";
+           "grab:... | assemble | ledger | play:<滴答数> | dump-bones:<path> | "
+           "orbit:<dx>,<dy> | pan:<dx>,<dy> | zoom:<格数> | align-camera | pixel-of:<骨下标> | "
+           "view-mouse:press:<left|middle|right>[:shift] | view-mouse:move:<x>,<y> | "
+           "view-mouse:release[:<键>] | view-mouse:wheel:<格数>[:<x>,<y>]";
 }
 
 bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) {
@@ -510,6 +554,150 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     if (colon == std::string::npos && head == "ledger") {
         op->kind = WindowOpKind::ViewportLedger;
         return true;
+    }
+    // ★★ 票 10：视图导航那几条 ★★
+    if (head == "orbit" || head == "pan") {
+        const std::size_t comma = tail.find(',');
+        float dx = 0.0f, dy = 0.0f;
+        if (comma == std::string::npos || !parse_float_text(tail.substr(0, comma), &dx) ||
+            !parse_float_text(tail.substr(comma + 1), &dy)) {
+            return fail(head + " 要给两个**像素**位移：" + head + ":<dx>,<dy>（可以是负数；拿到 " +
+                        quote(tail) + "）");
+        }
+        op->kind = head == "orbit" ? WindowOpKind::Orbit : WindowOpKind::Pan;
+        op->dx = dx;
+        op->dy = dy;
+        return true;
+    }
+    if (head == "zoom") {
+        int steps = 0;
+        if (!parse_signed_int_text(tail, &steps)) {
+            return fail("zoom 要给一个十进制**格数**：zoom:<格数>（正 = 上滚 = 推近；拿到 " +
+                        quote(tail) + "）");
+        }
+        if (steps == 0) {
+            return fail("zoom:0 是**空操作**，不接受（它会让[NAV]行看起来像'推过了'而相机一个数都没动）："
+                        "zoom:<-n> 或 zoom:<n>");
+        }
+        op->kind = WindowOpKind::Zoom;
+        op->steps = steps;
+        return true;
+    }
+    if (colon == std::string::npos && head == "align-camera") {
+        op->kind = WindowOpKind::AlignCamera;
+        return true;
+    }
+    if (head == "pixel-of") {
+        int bone = 0;
+        if (!parse_int_text(tail, &bone)) {
+            return fail("pixel-of 要给一个非负骨下标：pixel-of:<骨下标>（拿到 " + quote(tail) + "）");
+        }
+        op->kind = WindowOpKind::PixelOf;
+        op->bone = bone;
+        return true;
+    }
+    if (head == "view-mouse") {
+        // view-mouse:<press|move|release|wheel>...（**真的**把一次鼠标/滚轮事件交给视口控件）
+        const std::size_t second = tail.find(':');
+        const std::string phase = second == std::string::npos ? tail : tail.substr(0, second);
+        const std::string rest = second == std::string::npos ? std::string() : tail.substr(second + 1);
+        if (phase == "press") {
+            // view-mouse:press:<left|middle|right>[:shift][:<x>,<y>] —— 修饰键与位置都可选
+            //（真鼠标的按下本来就有位置；一次拖拽的位移就是"按下那一点 -> 松开前那一点"）。
+            const std::vector<std::string> parts = split_text(rest, ':');
+            const std::string button = parts.empty() ? std::string() : parts.front();
+            if (button != "left" && button != "middle" && button != "right") {
+                return fail("view-mouse:press 的键要 left / middle / right（拿到 " + quote(button) + "）");
+            }
+            bool shift = false;
+            bool has_position = false;
+            float px = 0.0f;
+            float py = 0.0f;
+            for (std::size_t k = 1; k < parts.size(); ++k) {
+                const std::string &piece = parts[k];
+                if (piece == "shift") {
+                    shift = true;
+                    continue;
+                }
+                const std::size_t comma = piece.find(',');
+                if (comma != std::string::npos && parse_float_text(piece.substr(0, comma), &px) &&
+                    parse_float_text(piece.substr(comma + 1), &py)) {
+                    has_position = true;
+                    continue;
+                }
+                return fail("view-mouse:press:<键> 后面只认可选的 ':shift' 与可选的 ':<x>,<y>'"
+                            "（拿到 " + quote(piece) + "）");
+            }
+            op->view_mouse.phase = ViewPointerPhase::Press;
+            op->view_mouse.button = button == "left"    ? ViewPointerButton::Left
+                                    : button == "middle" ? ViewPointerButton::Middle
+                                                         : ViewPointerButton::Right;
+            op->view_mouse.shift = shift;
+            op->view_mouse.x = has_position ? px : 0.0f;
+            op->view_mouse.y = has_position ? py : 0.0f;
+            op->kind = WindowOpKind::ViewMouse;
+            return true;
+        }
+        if (phase == "move") {
+            const std::size_t comma = rest.find(',');
+            float px = 0.0f, py = 0.0f;
+            if (comma == std::string::npos || !parse_float_text(rest.substr(0, comma), &px) ||
+                !parse_float_text(rest.substr(comma + 1), &py)) {
+                return fail("view-mouse:move 要给像素：view-mouse:move:<x>,<y>（拿到 " + quote(rest) + "）");
+            }
+            op->view_mouse.phase = ViewPointerPhase::Drag;
+            op->view_mouse.button = ViewPointerButton::Middle;   // 拖拽中的键由控件手里那一次按下决定
+            op->view_mouse.x = px;
+            op->view_mouse.y = py;
+            op->kind = WindowOpKind::ViewMouse;
+            return true;
+        }
+        if (phase == "release") {
+            ViewPointerButton button = ViewPointerButton::Middle;
+            if (!rest.empty()) {
+                if (rest == "left") button = ViewPointerButton::Left;
+                else if (rest == "middle") button = ViewPointerButton::Middle;
+                else if (rest == "right") button = ViewPointerButton::Right;
+                else return fail("view-mouse:release 的键要 left / middle / right（拿到 " + quote(rest) + "）");
+            }
+            op->view_mouse.phase = ViewPointerPhase::Release;
+            op->view_mouse.button = button;
+            op->kind = WindowOpKind::ViewMouse;
+            return true;
+        }
+        if (phase == "wheel") {
+            // view-mouse:wheel:<格数>[:<x>,<y>] —— 位置可选。格数是**带符号**的（负 = 下滚 = 拉远），
+            // 0 在这一层就拒绝（"滚了 0 格"是空操作，会让 [NAV] 行看起来像推过了而相机没动）。
+            const std::vector<std::string> parts = split_text(rest, ':');
+            int steps = 0;
+            if (parts.empty() || !parse_signed_int_text(parts.front(), &steps) || steps == 0) {
+                return fail("view-mouse:wheel 要给一个**非零**格数：view-mouse:wheel:<格数>[:<x>,<y>]"
+                            "（拿到 " + quote(rest) + "）");
+            }
+            op->view_mouse.phase = ViewPointerPhase::Wheel;
+            op->view_mouse.button = ViewPointerButton::Other;
+            op->view_mouse.steps = steps;
+            if (parts.size() > 1) {
+                // 位置是可选的：zoom 的数学**不看**它（推拉只改距离），不给就是 (0, 0) ——
+                // 这一格在 [NAV] 行里照实印出来，谁都能看出"这一次没给位置"。
+                if (parts.size() > 2) {
+                    return fail("view-mouse:wheel:<格数>[:<x>,<y>] 只收两段（拿到 " + quote(rest) + "）");
+                }
+                const std::string &pair = parts[1];
+                const std::size_t comma = pair.find(',');
+                float px = 0.0f, py = 0.0f;
+                if (comma == std::string::npos || !parse_float_text(pair.substr(0, comma), &px) ||
+                    !parse_float_text(pair.substr(comma + 1), &py)) {
+                    return fail("view-mouse:wheel 的位置要给两个数：view-mouse:wheel:<格数>:<x>,<y>（拿到 " +
+                                quote(rest) + "）");
+                }
+                op->view_mouse.x = px;
+                op->view_mouse.y = py;
+            }
+            op->kind = WindowOpKind::ViewMouse;
+            return true;
+        }
+        return fail("view-mouse 的第一段要 press / move / release / wheel（拿到 " + quote(phase) + "）");
     }
     if (head == "play") {
         int count = 0;
@@ -2007,6 +2195,307 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     return finish(std::move(outcome));
 }
 
+// ============================ ★★ 票 10：视图导航（编辑器相机；"看的方式"）★★ ============================
+//
+// 这一节只有三件事：前置（点名拒绝）→ 会话里那一格编辑器相机（数学全在 gui/editor_camera.h）→ 账。
+// 三条纪律写在 app_session.h 的那一段上（不是编辑 / 0x0 点名拒绝 / 新相机那一份要重新装配）。
+
+bool AppSession::view_gesture_ready(AppOutcome *outcome, const std::string &what) {
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        outcome->status = "refused";
+        outcome->message = what + "：还没有会话（先 File → 新建工程 / 导入 PMX · VMD / 打开工程）—— "
+                          "没有会话就没有相机可以动（会话相机也不存在）";
+        last_error_ = outcome->message;
+        return false;
+    }
+    if (!viewport_size_known()) {
+        outcome->status = "refused";
+        outcome->message = what + "：视口的**真控件像素**是 " + std::to_string(viewport_width_) + "x" +
+                          std::to_string(viewport_height_) + "（尺寸为零）—— 导航会改相机矩阵的 aspect "
+                          "并重新装配，没有像素就没有那一步（票 04/07：0x0 一律点名拒绝，"
+                          "不拿一个常数顶上）";
+        last_error_ = outcome->message;
+        return false;
+    }
+    return true;
+}
+
+EditorCamera AppSession::editor_camera_seeded() {
+    const EditorCamera &current = session_->editor_camera();
+    if (current.active) return current;
+    // 没导航过（或刚"对齐会话相机"）：从**会话相机此刻那一帧**播种 ⇒ 第一下不跳变。
+    const int frame = session_->display_frame() >= 0 ? session_->display_frame() : session_->meta().start_frame;
+    return editor_camera_from(session_->session_camera_only(static_cast<FrameIndex>(frame)).camera);
+}
+
+AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCameraStep &step,
+                                          const std::string &phase, const std::string &button) {
+    outcome->view_nav.attempted = true;
+    outcome->view_nav.gesture = step.gesture;
+    outcome->view_nav.phase = phase;
+    outcome->view_nav.button = button;
+    outcome->view_nav.dx = step.dx;
+    outcome->view_nav.dy = step.dy;
+    outcome->view_nav.steps = step.steps;
+    outcome->view_nav.clamped = step.clamped;
+    outcome->view_nav.clamp = step.clamped ? std::string(editor_camera_clamp_name(step.clamp)) : std::string();
+    outcome->view_nav.clamp_text = step.clamp_text;
+    outcome->view_nav.handled = true;
+    if (!step.ok) {
+        // 手势自己算不出来（例如 pan 没有像素）：**点名拒绝**（不是静默不动）。
+        outcome->status = "refused";
+        outcome->message = step.problem;
+        last_error_ = outcome->message;
+        return finish(std::move(*outcome));
+    }
+    const EditorCamera &now = session_->editor_camera();
+    outcome->view_nav.changed = (step.gesture == "zoom")
+                                    ? step.distance_before != step.distance_after
+                                    : (step.dx != 0.0f || step.dy != 0.0f);
+    const std::string man = step.gesture == "pan" ? std::string("Shift+中键")
+                           : step.gesture == "zoom" ? std::string("滚轮") : std::string("中键");
+    outcome->ok = true;
+    outcome->status = "ok";
+    outcome->message = std::string("视图导航（") + step.gesture + "，" + man + "）：" +
+                       (step.gesture == "orbit"
+                            ? ("yaw " + number_text(step.yaw_before) + " -> " + number_text(step.yaw_after) +
+                               "、pitch " + number_text(step.pitch_before) + " -> " +
+                               number_text(step.pitch_after) + "（" + number_text(step.dx) + ", " +
+                               number_text(step.dy) + " 像素）")
+                        : step.gesture == "pan"
+                            ? ("pivot (" + vec3_text(step.pivot_before) + ") -> (" +
+                               vec3_text(step.pivot_after) + ")（" + number_text(step.dx) + ", " +
+                               number_text(step.dy) + " 像素；一个像素 = " +
+                               number_text(step.world_per_pixel) + " MMD 单位）")
+                            : ("distance " + number_text(step.distance_before) + " -> " +
+                               number_text(step.distance_after) + "（滚了 " + std::to_string(step.steps) +
+                               " 格）")) +
+                       "；谁在赢=编辑器相机（" + (now.active ? std::string("active") : std::string("?!")) +
+                       "）—— 会话相机（" + std::string("轨道 / 默认相机") + "）**一个字节都没动**，"
+                       "导出用的仍然是它；要回到会话相机：View → 对齐会话相机";
+    if (step.clamped) {
+        outcome->message += "；★到界★ " + step.clamp_text;
+    }
+    return finish(std::move(*outcome));
+}
+// ---- 三条手势命令（--window-op orbit/pan/zoom）----
+
+AppOutcome AppSession::orbit_view(float dx, float dy, const std::string &action) {
+    AppOutcome outcome = begin("orbit", action);
+    outcome.view_nav.phase = "-";
+    outcome.view_nav.button = "middle";   // 无头 op 与"中键拖"**同一条数学**：这里如实说它是什么
+    if (!view_gesture_ready(&outcome, "轨道旋转（orbit）")) return finish(std::move(outcome));
+    EditorCamera editor = editor_camera_seeded();
+    const EditorCameraStep step = editor_camera_orbit(&editor, dx, dy);
+    session_->set_editor_camera(editor);
+    return apply_view_gesture(&outcome, step, "-", "middle");
+}
+
+AppOutcome AppSession::pan_view(float dx, float dy, const std::string &action) {
+    AppOutcome outcome = begin("pan", action);
+    outcome.view_nav.phase = "-";
+    outcome.view_nav.button = "middle";
+    if (!view_gesture_ready(&outcome, "平移（pan）")) return finish(std::move(outcome));
+    EditorCamera editor = editor_camera_seeded();
+    const EditorCameraStep step = editor_camera_pan(&editor, dx, dy, viewport_height_);
+    session_->set_editor_camera(editor);
+    return apply_view_gesture(&outcome, step, "-", "middle");
+}
+
+AppOutcome AppSession::zoom_view(int steps, const std::string &action) {
+    AppOutcome outcome = begin("zoom", action);
+    outcome.view_nav.phase = "-";
+    outcome.view_nav.button = "wheel";
+    if (!view_gesture_ready(&outcome, "推拉（zoom）")) return finish(std::move(outcome));
+    EditorCamera editor = editor_camera_seeded();
+    const EditorCameraStep step = editor_camera_zoom(&editor, steps);
+    session_->set_editor_camera(editor);
+    return apply_view_gesture(&outcome, step, "-", "wheel");
+}
+
+// ---- 「对齐会话相机」（View 菜单那一项 + --window-op align-camera）----
+//
+// 两件事一起做（这就是"回去"的完整意思）：
+//   ① active=false —— 相机**回到会话相机**（谁在赢那一处只有 view_camera_at() 一份）；
+//   ② 把编辑器状态**重新播种**成会话相机此刻那一帧的值 —— 下一次导航从你正在看的地方接着走。
+// 判据（test_66）：导航之前那一台相机的矩阵指纹，在导航之后按一下它回来 —— **逐字相同**。
+AppOutcome AppSession::align_camera(const std::string &action) {
+    AppOutcome outcome = begin("align_camera", action);
+    outcome.view_nav.attempted = true;
+    outcome.view_nav.gesture = "align";
+    outcome.view_nav.phase = "-";
+    outcome.view_nav.button = "-";
+    if (!view_gesture_ready(&outcome, "对齐会话相机")) return finish(std::move(outcome));
+    const int frame = session_->display_frame() >= 0 ? session_->display_frame() : session_->meta().start_frame;
+    const SessionCamera session_view =
+        session_->session_camera_only(static_cast<FrameIndex>(frame));
+    EditorCamera editor = editor_camera_from(session_view.camera);
+    editor.active = false;       // ← 交出控制权：会话相机在赢（见 gui/session_camera.h 的 view_camera_at）
+    const float aspect = viewport_aspect();
+    const bool was_active = session_->editor_camera().active;
+    session_->set_editor_camera(editor);
+    outcome.view_nav.changed = was_active;   // 原来就是会话相机 ⇒ 这一次没换人（但仍然是成功的一条命令）
+    outcome.view_nav.handled = true;
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = std::string("对齐会话相机：视口的相机回到**会话相机**（") + session_view.source +
+                      "；第 " + std::to_string(frame) + " 帧，camera_matrix_sha256=" +
+                      session_camera_matrix_sha256(session_view.camera, aspect) +
+                      "）—— 之前" + (was_active ? "是编辑器相机（被鼠标导航切走的）" : "本来就是会话相机") +
+                      "；编辑器相机的那几个数（pivot / yaw / pitch / distance）**重新播种**成会话相机此刻的值"
+                      "（下一次导航从你正在看的地方接着走，不跳）";
+    return finish(std::move(outcome));
+}
+
+// ---- 控件那条鼠标路（视口 -> 回调 -> 这里）----
+//
+// ★ 每一个鼠标事件 = 一条命令 = 恰好一行日志 ★。为什么导航不是一个"不进日志"的视图刷新
+//（票 04 的擦洗是那种）：擦洗只是**重读**会话里已经有的那一帧，而导航**真的改了会话的视图状态**
+//（谁在赢 / 轨道量）—— 它必须有一份字据，而且"左键不是 orbit"这句话就长在这条日志上。
+// 代价如实登记（票面）：拖一次会留下 n 行日志（n = 鼠标事件数）。
+AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, const std::string &action) {
+    const ViewGesture gesture = view_navigation_gesture(event.button, event.shift, event.phase);
+    const std::string phase = view_pointer_phase_name(event.phase);
+    const std::string button = view_pointer_button_name(event.button);
+    AppOutcome outcome = begin("view_navigation", action);
+    outcome.view_nav.attempted = true;
+    outcome.view_nav.gesture = view_gesture_name(gesture);
+    outcome.view_nav.phase = phase;
+    outcome.view_nav.button = button;
+    if (gesture == ViewGesture::Select) {
+        // ★★ 左键**不是**导航 ★★ —— 这一行就是那条判据的字据（handled=false ⇒ 控件把它交给
+        //   拾取/操作器那条老路）。它**不改相机**，所以也不需要会话（空会话上也答得出来）。
+        outcome.view_nav.handled = false;
+        outcome.ok = true;
+        outcome.status = "ok";
+        outcome.message = std::string("视图导航：") + phase + ":" + button +
+                          " **不是**导航（与 Blender 一致：左键 = 选中 / 操作器）—— 这一次事件交给"
+                          "拾取 / 操作器那条老路（票 16 的 press/move/release 一个字节没动）；"
+                          "相机的任何一个数都没有变（导航是：中键 orbit / Shift+中键 pan / 滚轮 zoom）";
+        return finish(std::move(outcome));
+    }
+    if (gesture == ViewGesture::None) {
+        outcome.view_nav.handled = false;
+        outcome.ok = true;
+        outcome.status = "ok";
+        outcome.message = std::string("视图导航：") + phase + ":" + button +
+                          " 谁也不吃（今天没有上下文菜单）—— 相机没动，也不进拾取那条路";
+        return finish(std::move(outcome));
+    }
+    if (!view_gesture_ready(&outcome, "视图导航（" + phase + ":" + button + "）")) {
+        return finish(std::move(outcome));
+    }
+    if (event.phase == ViewPointerPhase::Release) {
+        const bool was = nav_drag_.active;
+        nav_drag_.active = false;
+        outcome.view_nav.handled = true;
+        outcome.view_nav.changed = false;
+        outcome.ok = true;
+        outcome.status = "ok";
+        outcome.message = std::string("视图导航（") + outcome.view_nav.gesture + "）：这一次拖拽结束"
+                          "（松开 " + button + "）—— " +
+                          (was ? "相机的数停在松开那一刻" : "**没有**按下过这一个键：这一次松开不是一次拖拽的收尾"
+                                                  "（判据只在 press/drag 上，这一条只是如实说）");
+        return finish(std::move(outcome));
+    }
+    EditorCamera editor = editor_camera_seeded();
+    EditorCameraStep step;
+    if (event.phase == ViewPointerPhase::Wheel) {
+        step = editor_camera_zoom(&editor, event.steps);
+    } else {
+        // 位移 = 相邻两次事件的**差**（press 只是把锚点放下来，位移 = 0）
+        float dx = 0.0f, dy = 0.0f;
+        if (event.phase == ViewPointerPhase::Drag) {
+            if (!nav_drag_.active) {
+                outcome.view_nav.handled = true;
+                outcome.status = "refused";
+                outcome.message = "视图导航（" + phase + ":" + button + "）被拒绝：**没有按下过**——"
+                                  "一次拖拽要从 press 开始（没有锚点就没有位移；不猜上一次在哪）";
+                last_error_ = outcome.message;
+                return finish(std::move(outcome));
+            }
+            dx = event.x - nav_drag_.x;
+            dy = event.y - nav_drag_.y;
+        }
+        if (!nav_drag_.active) {
+            nav_drag_.active = true;
+            nav_drag_.button = event.button;
+        }
+        nav_drag_.x = event.x;
+        nav_drag_.y = event.y;
+        step = gesture == ViewGesture::Pan ? editor_camera_pan(&editor, dx, dy, viewport_height_)
+                                           : editor_camera_orbit(&editor, dx, dy);
+    }
+    session_->set_editor_camera(editor);
+    return apply_view_gesture(&outcome, step, phase, button);
+}
+
+// ---- 一根骨的世界位置投影到的像素（判"导航之后在骨投影到的像素上拾取"那条的生产者）----
+AppOutcome AppSession::pixel_of(int bone, const std::string &action) {
+    AppOutcome outcome = begin("pixel_of", action);
+    outcome.view_nav.attempted = true;
+    outcome.view_nav.gesture = "-";
+    outcome.view_nav.phase = "-";
+    outcome.view_nav.button = "-";
+    if (session_ == nullptr || !gizmo_.has_session()) {
+        outcome.status = "refused";
+        outcome.message = "骨像素（pixel-of:" + std::to_string(bone) + "）：还没有会话"
+                          "（先 File → 新建工程 / 导入 PMX · VMD / 打开工程）—— 没有求值结果就没有"
+                          "骨骼世界位置";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const GizmoSession::BonePixelProjection projection = gizmo_.project_bone_pixel(bone);
+    outcome.bone_pixel = projection;
+    if (!projection.ok) {
+        outcome.status = "refused";
+        outcome.message = "骨像素（pixel-of:" + std::to_string(bone) + "）被拒绝：" + projection.error;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "骨像素：骨 #" + std::to_string(projection.bone) + " " + quote(projection.bone_name) +
+                      " 第 " + std::to_string(projection.frame) + " 帧的世界位置 (" +
+                      vec3_text(projection.world) + ") 投影到像素 (" + number_text(projection.pixel.x) +
+                      ", " + number_text(projection.pixel.y) + ")，视口 " +
+                      std::to_string(projection.width) + "x" + std::to_string(projection.height) +
+                      "（相机 " + projection.camera_source + "，matrix_sha256=" +
+                      projection.camera_matrix_sha256 + "；投影的唯一实现在 gui/gizmo.h 的 "
+                      "project_world_to_pixel —— 与拾取的反解 gui/selection.h 是**两支独立实现**）";
+    return finish(std::move(outcome));
+}
+
+// ---- 现读："此刻谁在用哪台相机"（探针的 [NAV] 行读它）----
+AppViewCamera AppSession::view_camera() const {
+    AppViewCamera view;
+    if (session_ == nullptr) return view;
+    view.has_session = true;
+    view.width = viewport_width_;
+    view.height = viewport_height_;
+    view.frame = session_->display_frame();
+    const EditorCamera &editor = session_->editor_camera();
+    view.editor_camera = editor.active;
+    view.pivot = editor.pivot;
+    view.yaw = editor.yaw;
+    view.pitch = editor.pitch;
+    view.distance = editor.distance;
+    const FrameIndex frame = static_cast<FrameIndex>(view.frame >= 0 ? view.frame : session_->meta().start_frame);
+    const SessionCamera current = session_->camera_at(frame);              // ← 谁在赢（唯一一处）
+    const SessionCamera only = session_->session_camera_only(frame);      // ← 会话相机自己（没被污染的那一台）
+    view.camera_source = current.source;
+    view.session_camera_source = only.source;
+    if (viewport_size_known()) {
+        const float aspect = static_cast<float>(viewport_width_) / static_cast<float>(viewport_height_);
+        view.assembly_camera_sha256 = session_camera_matrix_sha256(current.camera, aspect);
+        view.picking_camera_sha256 = session_camera_matrix_sha256(gizmo_.camera(), aspect);
+        view.session_camera_sha256 = session_camera_matrix_sha256(only.camera, aspect);
+        view.cameras_matched = !view.assembly_camera_sha256.empty() &&
+                              view.assembly_camera_sha256 == view.picking_camera_sha256;
+    }
+    return view;
+}
+
 AppOutcome AppSession::toggle_view(const std::string &which, const std::string &action) {
     AppOutcome outcome = begin(("toggle_" + which).c_str(), action);
     bool *flag = nullptr;
@@ -2191,6 +2680,8 @@ AppOutcome AppSession::trigger_action(const AppAction &action) {
     if (command == "toggle_panels") return toggle_view("panels", name);
     // ★ 票 09：「物理预览」——切的是**会话的** profile（切一次 = 重建会话；见 toggle_physics 的注）★
     if (command == "toggle_physics") return toggle_physics(name);
+    // ★ 票 10：「对齐会话相机」—— 把视口的相机从**编辑器相机**回到**会话相机**（鼠标导航的回路）★
+    if (command == "align_camera") return align_camera(name);
     AppOutcome outcome = begin(command.c_str(), name);
     outcome.status = "refused";
     outcome.message = "动作 " + quote(name) + " 接到的命令 " + quote(command) +

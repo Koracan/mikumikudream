@@ -412,6 +412,31 @@ public:
     std::string camera_source() const;
     bool camera_from_track() const;
 
+    // ★★ 票 10：一根骨的**世界位置**投影到的像素（"导航之后在那根骨投影到的像素上拾取"那条判据的
+    //   生产者）★★
+    //
+    // 为什么要有它：那条判据要一个**不在实现自己手里**的像素。票 07 的形状是"生产者 = 投影
+    // （gui/gizmo.h 的 project_world_to_pixel）、消费者 = 像素->射线的**反解**（gui/selection.h 的
+    // viewport_pixel_ray）"—— 两支独立实现。本函数保持那个形状：它只把**当前相机**（= camera_view()，
+    // 也就是装配用的那一台）与该骨的世界位置喂给**同一个**投影实现，一个像素一个字节都不自己算。
+    // 失败（没有会话 / 骨下标越界 / 像素为零 / 投影退化 / 点在相机背后）⇒ ok=false + 点名。
+    struct BonePixelProjection {
+        bool ok = false;
+        std::string error;
+        int frame = 0;
+        int bone = -1;
+        std::string bone_name;
+        int width = 0, height = 0;
+        Vec3 world;                  // 那根骨的头部世界位置（投影的输入）
+        Vec2 pixel;                  // 它投影到的像素（左上角原点、y 向下）
+        Vec3 look_at;                // 当前相机的注视点（= 轨道中心）
+        Vec2 look_at_pixel;          // 注视点投影到的像素（轨道/推拉的判据要用它）
+        CameraViewProjection matrices;   // 这一次投影用的矩阵（**与拾取反解同一组**）
+        std::string camera_matrix_sha256;
+        std::string camera_source;
+    };
+    BonePixelProjection project_bone_pixel(int bone);
+
     // ★ 三条唯一的鼠标入口（控件与无头都走它们）★
     //   press   —— 先拾取像素下的骨（票面第 1 条），再按**已备好的手柄**开始拖拽（没备手柄 = 只是拾取）
     //   （★ 票 07：这三条与 hit_test 用的像素 = set_viewport_size() 交进来的那一对；0x0 ⇒ 点名拒绝 ★）

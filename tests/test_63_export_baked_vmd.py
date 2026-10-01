@@ -82,6 +82,9 @@ ACTIONS = {
     # ★ 票 09 ★：清单**新增**了一项（View → 物理预览；旧 14 项一字不改）——本文件的判据一个字没动
     #   （它跑的是 profile=none 的会话：见下面 two_commands 的注）。
     "mmdm_action_view_physics": ("mmdm_menu_view", "toggle_physics", 0),
+    # ★ 票 10 ★：清单**新增**了一项（View → 对齐会话相机；旧 15 项一字不改）—— 本文件的判据一个字没动
+    #   （它跑的是导出那条路；导航**不进**导出，那正是票 10 的纪律之一）。
+    "mmdm_action_view_align_camera": ("mmdm_menu_view", "align_camera", 0),
     "mmdm_action_help_usage": ("mmdm_menu_help", "help_usage", 0),
     "mmdm_action_help_about": ("mmdm_menu_help", "help_about", 0),
 }
@@ -603,9 +606,10 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(int(fields["ticket"]), ticket, "%s 的票号台账不对：%s" % (name, fields))
             self.assertNotIn("（票", fields["label"], "%s 的显示文本里有化石后缀：%s" % (name, fields))
         # 票 05 之后 14 项**全都**实现了（票 01 立的"未实现项不是死项"这条规矩这一轮用完了）。
+        # ★ 票 10 ★：16 项（票 10 **新加**了「对齐会话相机」；旧 15 项一字不改）。
         # ★ 票 09 ★：15 项（票 09 **新加**了「物理预览」；旧 14 项一字不改）。
-        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 15,
-                         "票 09 之后应当 15 项 ticket=0（旧 14 项 + 新的物理预览）")
+        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 16,
+                         "票 10 之后应当 16 项 ticket=0（旧 15 项 + 新的对齐会话相机）")
         self.assertIn("ticket=0 label=导出烘焙 VMD", blob, blob)
 
     def test_the_smoke_test_contract_is_untouched(self):

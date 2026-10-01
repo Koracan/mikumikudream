@@ -67,7 +67,7 @@ build\mmdm_gui.exe --window-probe --window-op trigger:mmdm_action_export_baked_v
   它持有 `TimelineSession`（装载 / 逐帧求值 / 撤销栈）+ 选择状态，对外是一组**命令**，每条命令返回一份
   **结论**（`AppOutcome`：ok + 点名文本 + 可判据的量 + **恰好一行**命令日志）。状态栏 / 时间轴 / 视口 /
   属性面板 / 探针读的都是**同一份**结论（控件与探针不会漂）。
-* **动作清单只有一份**：`src/gui/app_session.h` 的 `app_actions()`（★票 09★ 起 **15 项**：旧 14 项 + 「物理预览」）。中文只是显示文本，
+* **动作清单只有一份**：`src/gui/app_session.h` 的 `app_actions()`（★票 10★ 起 **16 项**：票 09 的 15 项 + 「对齐会话相机」；票 09 自己那一步是 14 -> 15 = 「物理预览」）。中文只是显示文本，
   **稳定名**（`mmdm_action_*`，= `QAction::objectName`）才是键；探针按它 `QAction::trigger()`。
   它与 `key_widgets()`（票 13 的 13 条）是**两张表**：本票**没动** key_widgets（13/13 照旧）。
   菜单里没有「（票 N）」这种化石后缀；**还没实现**的那两项（导出烘焙 VMD = 票 05 / 打关键帧 = 票 03）
@@ -640,6 +640,8 @@ $ build\mmdm_gui.exe --window-probe --window-op open-model:… --window-op open-
   正控（真控件像素 / 同一条装配口径 / 擦洗 / 擦洗 == 连续跑到 / 缓存关掉逐字节相同 / 播放 /
   末帧现读 / 编辑与撤销同一帧重算 / **真窗口的真账本**）+ 失败路径（没有会话就装配 / 帧越界 /
   无会话就播放 / **无头要真账本** / 解析期的坏 op）+ 契约（13/13、动作清单 15 项〔★票 09★ 14 -> 15〕、`--help`）。
+（★ 票 10 之后那一格是 **16 项**〔15 -> 16 = 「对齐会话相机」〕；这一行的数字是**那一节当时的实测**，
+本票在自己的那一节里写了新值，没有回头改别人的历史行。）
 * 三条反证（**真做**：改源码 → 重建 → 红 → 还原 → 重建 → 绿；原始输出在票面 Comments）**共用同一个
   判据函数** `assert_viewport_and_timeline_invariant`：
   ① 恰好一行命令日志；② ok/status/点名；③ **帧变了字节必须变**（参照是**会话**那一帧）；
@@ -814,6 +816,119 @@ build\mmdm_gui.exe --window-probe ^
   ⇒ "选中骨 → 清空选择"这条路会凭空发一条 `edit_pose` 命令（命令日志长**两行**）。加了 `refreshing_`
   守卫：刷新期间 `fire()` 一条命令都不发（探针的 `commit_field()` 在刷新之外，判据不受影响）。
 
+## 视口的鼠标导航（票 10：对标 Blender 的转 / 推 / 缩）
+
+用户报的是"预览窗口不能左、右、中键拖拽，我们的预操作对标 Blender"。**病在接线**：相机原来只有
+**会话相机**（动作里的相机轨 / 默认相机，票 34），它是**只读**的（导出契约那一头），没有任何人能用
+鼠标改它。票 10 加上**编辑器相机**（"看的方式"），键位与 Blender 一致：
+
+| 鼠标 | 手势 | 效果 |
+|---|---|---|
+| 中键拖 | orbit（轨道旋转） | 绕 pivot 转：`yaw += dx*0.01`、`pitch -= dy*0.01`（弧度 / 像素） |
+| Shift + 中键拖 | pan（平移） | pivot 沿相机自己的 right/up 走，比例 = 一个像素在世界里有多长 |
+| 滚轮 | zoom（推拉） | `distance /= 1.2^格数`（正 = 上滚 = 推近） |
+| **左键** | **选中 / 操作器** | **不是导航**：照旧走票 16 的 press/move/release（一个字节没动） |
+
+### 谁在赢（一台相机）
+
+"用哪台相机"只有**一处**决定：`gui/session_camera.h` 的 `view_camera_at(keys, label, frame, editor)`。
+
+* `editor.active == false`（没导航过 / 刚"对齐会话相机"）⇒ **会话相机**（`session_camera_at()`，一行不多）；
+* `editor.active == true` ⇒ **编辑器相机**，`source = "editor-camera"`（**说出来的**来源，与
+  `vmd-key-defaults` 同一条纪律：来源必须说出来，不许让"用错了相机"看起来像绿的）。
+
+两台的成果都是 `eval/camera.h` 的 `CameraParameters` —— **同一个类型**，所以下游（矩阵
+`camera_view_projection` / 像素->射线 `viewport_pixel_ray` / 投影 `project_world_to_pixel` /
+指纹 `session_camera_matrix_sha256`）根本不认识"编辑器相机"这三个字。装配
+（`build_viewport_scene_from_session`）与拾取（`GizmoSession::camera_view()`）走的是**同一个**
+`TimelineSession::camera_at()` ⇒ "画出来的画面"与"点下去的射线"是**同一台**相机在**结构上**成立
+（探针的 `[NAV]` 行把两个矩阵指纹 `assembly=` / `picking=` **并排**打出来，判据是逐字相同）。
+
+* **会话相机不许被污染**：`session_camera_at()` / `TimelineSession::session_camera_only()` 永远是那一台，
+  导出（`write_motion_bytes` → 场景相机轨）读的就是它；`[NAV]` 的 `session=` 那一格导航前后必须逐字不变。
+* **"看的方式"不是编辑数据**：编辑器相机的状态住在会话里（`TimelineSession::editor_camera_`），但
+  **不进** `Scene` / `edit_digest` / 撤销栈 / 工程文件。判据：导航前后 `[NAV]` 的 `undo_depth=0`、
+  `undo_cursor=0`、`digest=` 逐字相同；同一份会话"导航过"与"没导航过"存出来的工程文件**逐字节相同**
+  （`tests/test_66_viewport_navigation.py` 的 `NavigationIsNotAnEditTest`）。
+* **不跨会话**：`TimelineSession::open()` 把编辑器相机复位 ⇒ 新建工程 / 换 profile（票 09 的重建）/
+  打开另一个工程之后，相机回到**会话相机**。
+* **回路**：`View → 对齐会话相机`（`mmdm_action_view_align_camera`，命令 `align_camera`，也是
+  `--window-op align-camera`）。它做两件事：`active=false`（回到会话相机）+ 把编辑器相机的几个数
+  **重新播种**成会话相机此刻那一帧的值（下一次导航从你正在看的地方接着走，不跳）。判据是 round-trip：
+  导航之前那一台相机的矩阵指纹，导航之后按一下它回来 —— **逐字相同**。
+
+### 到界要点名（不许静默夹取）
+
+俯仰夹在 ±`kEditorCameraPitchLimit`（1.5 弧度 ≈ 85.94°，不许翻过去），距离夹在
+`[kEditorCameraMinDistance, kEditorCameraMaxDistance]` = `[5, 400]` MMD 单位（下限 > 0 ⇒ 不翻转、
+不穿过 pivot；上限 < 远裁剪面 500）。到界时**夹取 + 点名**（同一件事的两个面）：结论的消息里有
+"★到界★ …"，`[NAV]` 行有 `clamped=1` 与 `clamp=distance-near` / `distance-far` / `pitch`。
+
+### 探针（`--window-probe`）的新字据与新 op
+
+```bat
+set PATH=<repo>\.dsh\qt\6.11.2\msvc2022_64\bin;%PATH%
+set QT_QPA_PLATFORM=offscreen
+rem ① 三条手势 + 对齐（无头）：看 [NAV] 行的 assembly / picking / session 三格
+build\mmdm_gui.exe --window-probe ^
+    --window-op open-model:assets\fixtures\pendulum-free.pmx ^
+    --window-op open-motion:assets\fixtures\pendulum-free.vmd ^
+    --window-op orbit:40,-20 --window-op pan:30,-10 --window-op zoom:3 --window-op align-camera
+rem ② 真鼠标事件（中键 / Shift+中键 / 滚轮）+ 一张给眼睛的 PNG（★不是判据★）
+set QT_QPA_PLATFORM=windows
+build\mmdm_gui.exe --window-probe ^
+    --window-op open-model:assets\fixtures\pendulum-free.pmx ^
+    --window-op open-motion:assets\fixtures\pendulum-free.vmd ^
+    --window-op view-mouse:press:middle --window-op view-mouse:move:430,290 ^
+    --window-op view-mouse:release:middle --window-op view-mouse:wheel:3 ^
+    --window-op view-mouse:press:left ^
+    --window-shot build\test-tmp\t66-viewport-navigation\navigation-frame.png
+```
+
+* `[NAV]`（每一条 op 一行；老行的 schema 一个字没动）：`active=` / `source=` / `session_source=` 是
+  "谁在赢"；`pivot=` / `yaw=` / `pitch=` / `distance=` 是编辑器相机的状态；`gesture=` / `phase=` /
+  `button=` / `dx=` / `dy=` / `steps=` / `clamped=` / `clamp=` 是**这一次事件**；`assembly=` /
+  `picking=` / `session=` / `cameras_matched=` 是头号判据；`widget_camera=` 是**控件手里**那一份
+  （它必须等于 `assembly=` —— 否则画面不会跟着相机动）；`nav_events=` / `handled=` /
+  `fell_through=` / `delivery_failures=` 是**控件那一侧**这一次的字据（左键 ⇒ `handled=0`、
+  `fell_through=+1`；中键 ⇒ `handled=+1`）。
+* `[PIXEL-OF]`（`--window-op pixel-of:<骨下标>`）：那根骨的**世界位置投影到的像素**（投影的唯一实现在
+  `gui/gizmo.h` 的 `project_world_to_pixel`），并把 `view` / `projection` 两个矩阵也打出来 ——
+  判据可以从 `world + view + projection` **独立重算**那个像素（与拾取的反解 `gui/selection.h` 是
+  两支独立实现，票 07 的同一形状）。"导航之后在骨投影到的像素上拾取必须命中那根骨"用的就是它。
+* 新 op：`orbit:<dx>,<dy>` / `pan:<dx>,<dy>` / `zoom:<格数>` / `align-camera` / `pixel-of:<骨下标>` /
+  `view-mouse:press:<left|middle|right>[:shift]` / `view-mouse:move:<x>,<y>` /
+  `view-mouse:release[:<键>]` / `view-mouse:wheel:<格数>[:<x>,<y>]`。
+  最后四条**真的**把一次鼠标 / 滚轮事件交给视口控件（控件 -> 回调 -> 一条命令）：真窗口那条路用
+  Qt 自己的投递链，无头下走 `Direct`（实测 offscreen 里非自发事件不会被投递）—— 投递没进 handler 时
+  `delivery_failures` 会涨，那一条 op 点名拒绝（不静默退回直接调用）。
+* **每一个鼠标事件 = 一条命令 = 恰好一行日志**（这条与票 04 的擦洗**不同**：擦洗只是重读会话里已经
+  有的那一帧，而导航**真的改了会话的视图状态**）。代价如实登记：一次拖拽会留下 n 行日志（n = 事件数）。
+* `set_scene()` 的去重把**相机矩阵指纹**也算进去了（`MainWindow::apply_outcome`）—— 否则"顶点字节
+  没变、只是相机变了"会被当成同一份跳过 `set_scene`，画面就不跟鼠标走了（"转了半天没反应"）。
+
+### 失败路径（都点名）
+
+```text
+$ build\mmdm_gui.exe --window-probe --window-op orbit:10,0
+[STEP] … ok=0 status=refused … message=轨道旋转（orbit）：还没有会话（先 File → 新建工程 / 导入 PMX · VMD / 打开工程）—— 没有会话就没有相机可以动（会话相机也不存在）
+$ MMDM_WINDOW_ZERO_VIEWPORT=1 … --window-op orbit:10,0
+[STEP] … ok=0 status=refused … message=轨道旋转（orbit）：视口的**真控件像素**是 0x0（尺寸为零）—— 导航会改相机矩阵的 aspect 并重新装配，没有像素就没有那一步（票 04/07：0x0 一律点名拒绝，不拿一个常数顶上）
+$ … --window-op view-mouse:move:400,300        （**没有按下过**就拖）
+[STEP] … ok=0 status=refused … message=视图导航（drag:middle）被拒绝：**没有按下过**——一次拖拽要从 press 开始（没有锚点就没有位移；不猜上一次在哪）
+$ … --window-op zoom:0
+[FAIL] --window-op：op 'zoom:0' 认不出来：zoom:0 是**空操作**，不接受（…）   （rc=2）
+```
+
+判据在 `tests/test_66_viewport_navigation.py`（正控 + 失败路径 + 两条反证 A / B 共用**同一个**判据函数
+`assert_view_navigation_invariant`）：
+
+* 反证 A：让**拾取**回退到会话相机（`GizmoSession::camera_view()` 改回 `session_camera_at(...)`）
+  ⇒ `cameras_matched=0` 那条红，而且"在骨投影到的像素上拾取"命中的不再是那根骨；
+* 反证 B：让**中键**走左键那条路（`view_navigation_gesture` 把 `Middle` 判成 `Select`）
+  ⇒ 导航判据红且点名（`gesture` 不是 `orbit` / `handled=0` / 相机没动）。
+
+
 ## 会话诚实（载体自检 `carrier`）
 * 装载时跑一次载体自检 `reproduce_motion(model, camera_motion, source_bytes, UnkeyedPlacement::Anchored)`（`eval/vmd_draft.h`，与 CLI 同一份实现、同一个枚举值），结论在 `--timeline-dump` 的 `carrier` 对象里：`checked` / `ok` / `matches_source` / `not_reproducible`（= `checked && ok && !matches_source`）/ `reencoded_bytes` / `source_bytes` / `first_difference` / `error` / `problem`；`--gizmo-dump` 每次写回的 `edit` 对象有 `carrier_checked` / `carrier_not_reproducible` / `carrier_problem`。
 * 不可复现时 GUI **照样保存**（`status=ok`、`wrote_edit=true`、`product_bytes>0`），点名首差与两个长度；可复现时打 INFO（两行原文）：`[WARN] motion_edit.source_not_reproducible: re-encoding the source motion WITHOUT any edit gives 379 bytes against the source file's 416, and the first difference is at byte 367. The GUI does NOT refuse the save … [INFO] motion_edit.carrier: re_encoded=N bytes source=N bytes identical=true`
@@ -844,9 +959,10 @@ build\mmdm_gui.exe --window-probe ^
 | 打关键帧 · `mmdm_action_keypose` | `keypose` | 直接做 | `--window-op keypose[:<骨名>[:<帧>]]` | `test_61` |
 | 视口 / 时间轴 / 面板 · `mmdm_action_view_*` | `toggle_viewport` / `toggle_timeline` / `toggle_panels` | 直接做 | trigger | `test_59` |
 | 物理预览 · `mmdm_action_view_physics`（★票 09★，可勾） | `toggle_physics`（切**会话的** profile = 重建会话） | 直接做 | trigger（两次 = 切回来） | `test_65`（`[PHYSICS]` + `state=` + 状态栏 + 关于） |
+| 对齐会话相机 · `mmdm_action_view_align_camera`（★票 10★） | `align_camera`（相机回到**会话相机**） | 直接做 | trigger / `--window-op align-camera` | `test_66`（`[NAV]` 的 round-trip） |
 | 用法 / 关于 · `mmdm_action_help_*` | `help_usage` / `help_about` | 直接做 | trigger | `test_59` |
 
-* **动作清单只有一份**（`app_actions()`，★票 09★ 起 **15 项**：旧 14 项 + 「物理预览」）：探针逐条报
+* **动作清单只有一份**（`app_actions()`，★票 10★ 起 **16 项**：票 09 的 15 项 + 「对齐会话相机」）：探针逐条报
   `[OK] window action … label=…`；
   包内 `README.txt` 的"照着做"那一节也是按它**生成**的（`docs/build/portable.md` 有账）。
 * **对话框只有一层壳**（`gui/file_dialogs.cpp`）：交互路弹真 `QFileDialog`；无头下**绝不**弹模态框

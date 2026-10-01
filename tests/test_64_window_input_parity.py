@@ -661,8 +661,10 @@ class ContractTest(ProbeCase):
             match = ACTION_LINE.match(line.strip())
             if match:
                 found[match.group("name")] = line.strip()
+        # ★ 票 10：15 -> 16（★ 票 10 新加了「对齐会话相机」那一项；旧 15 项一字没动）★
         # ★ 票 09：14 -> 15（新加「物理预览」那一项；旧 14 项一字没动）
-        self.assertEqual(len(found), 15, sorted(found))
+        self.assertEqual(len(found), 16, sorted(found))
+        self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
         self.assertIn("mmdm_action_view_physics", found, sorted(found))
         self.assertIn("key widgets=13/13", blob, blob)
         self.assertIn("mmdm_action_export_baked_vmd", found, sorted(found))

@@ -203,6 +203,18 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     //   （滑块 -> 会话 go_to/advance 是控件那半的事；"画面跟着动"是这一行的事。）
     //   它**不是**命令：不追加命令日志，于是"每条 op 恰好一行"这条判据一个字都没变。
     timeline->set_scrub_callback([this](int) { sync_viewport_to_session(); });
+    // ★★ 票 10：视口的鼠标导航（中键轨道 / Shift+中键平移 / 滚轮推拉）★★
+    //
+    //   ① 回调 = MainWindow::navigate_view（把事件变成**一条命令**：AppSession::navigate_view）；
+    //   ② 投递方式与票 16/18 同一条口径：真窗口那条路交给 **Qt 自己**投递（"鼠标事件真的走 Qt 到
+    //      控件"这条链），无头（offscreen）下走 Direct（实测：offscreen 里非自发事件不会被投递）。
+    //      投递没进 handler 时**不静默退回** —— 控件把它记成 delivery_failures，探针的 [NAV] 行印出来
+    //      （不为 0 时那一条 op 点名拒绝）。
+    viewport->set_view_navigation_callback(
+        [this](const ViewNavigationEvent& event) { return this->navigate_view(event); });
+    viewport->set_gizmo_mouse_delivery(QGuiApplication::platformName() == QString::fromUtf8("offscreen")
+                                           ? Viewport::GizmoMouseDelivery::Direct
+                                           : Viewport::GizmoMouseDelivery::QtEvent);
     central_layout->addWidget(timeline, 0);
     timeline_ = timeline;   // 票 15：真窗口/探针用的就是这一个控件（见 shell.h 的说明）
     setCentralWidget(central);
@@ -379,6 +391,39 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
                                                ledger.last_vertex_bytes);
             break;
         }
+        // ★★ 票 10：视图导航（编辑器相机）—— 三条手势 + 对齐 + 骨像素 + 真鼠标事件 ★★
+        case WindowOpKind::Orbit: outcome = session_.orbit_view(op.dx, op.dy); break;
+        case WindowOpKind::Pan: outcome = session_.pan_view(op.dx, op.dy); break;
+        case WindowOpKind::Zoom: outcome = session_.zoom_view(op.steps); break;
+        case WindowOpKind::AlignCamera: outcome = session_.align_camera(); break;
+        case WindowOpKind::PixelOf: outcome = session_.pixel_of(op.bone); break;
+        case WindowOpKind::ViewMouse: {
+            // **真的**把这一次鼠标/滚轮事件交给视口控件（控件 -> 回调 -> AppSession::navigate_view）。
+            // 结论 = 控件那条线里那条命令的结论（与 pose: / outline: 同一个形状）。
+            if (viewport_ == nullptr) {
+                outcome = session_.refuse("view_navigation", "mmdm_viewport",
+                                          "视图导航：这个窗口里没有视口控件（骨架里 mmdm_viewport 不见了）"
+                                          "—— 没有地方可点");
+                break;
+            }
+            const int before = viewport_->view_navigation_events().events;
+            viewport_->deliver_view_mouse(op.view_mouse);
+            if (viewport_->view_navigation_events().events == before) {
+                // 控件**没有**把这一次事件交出去（没有回调 / 这一次 move 不在拖拽里）⇒ 点名拒绝，
+                // 仍然恰好一行命令日志（与 outline 那一条同一个形状）。
+                std::string failure = viewport_->view_navigation_events().last_failure;
+                if (failure.empty()) {
+                    failure = "视口控件没有把这一次鼠标事件交出去（" +
+                              std::string(view_pointer_phase_name(op.view_mouse.phase)) + ":" +
+                              std::string(view_pointer_button_name(op.view_mouse.button)) +
+                              "）：没有接线（set_view_navigation_callback）？或者这一次 move 不在一次"
+                              "拖拽里（一次拖拽要从 press 开始）";
+                }
+                outcome = session_.refuse("view_navigation", "mmdm_viewport", failure);
+                break;
+            }
+            return last_outcome_;   // 结论由控件那条线（回调 -> 命令 -> apply_outcome）产生
+        }
         case WindowOpKind::Pick: outcome = session_.pick(op.px, op.py); break;
         case WindowOpKind::KeyPose: outcome = session_.keypose(op.name, op.frame); break;
         case WindowOpKind::Mouse: outcome = session_.mouse_op(op.gizmo); break;
@@ -412,6 +457,24 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
 //    常数两条路上都撤掉了（票 04 撤装配、票 07 撤拾取）。
 //    为什么由**窗口**交：会话不认识 Qt 控件；而「画多大」是装配与射线的**共同输入**。
 //    调用点：每条命令之前（run_named_action / run_window_op / 两块面板的回调）+ 窗口缩放时。
+// ★★ 票 10：视口的鼠标 -> 一条命令 -> 控件（"画面跟着相机动"）★★
+//
+// 三件事，顺序有意：
+//   ① 命令之前把**真控件像素**交给会话（装配与拾取用的那一对；与每一条 op/命令同一个形状）；
+//   ② 一条命令 = 恰好一行日志（AppSession::navigate_view）；
+//   ③ apply_outcome 把结论里那一份 ViewportScene（**新相机**的矩阵在里面）交给视口。
+//      ★ 为此 apply_outcome 的去重把**相机矩阵指纹**也算进去了（票 10）★ —— 否则"字节没变、
+//      只是相机变了"会被当成"同一份"跳过 set_scene，画面就不跟鼠标走了（那正是本票要修的病）。
+//
+// 返回 handled：中键 / Shift+中键 / 滚轮 / 中键松开 ⇒ true（导航吃了它）；左键 ⇒ false
+//（控件据此走拾取/操作器那条老路）。
+bool MainWindow::navigate_view(const ViewNavigationEvent& event) {
+    sync_viewport_size();
+    last_outcome_ = session_.navigate_view(event, std::string("mmdm_viewport"));
+    apply_outcome(last_outcome_);
+    return last_outcome_.view_nav.handled;
+}
+
 void MainWindow::sync_viewport_size() {
     if (viewport_ == nullptr) return;
     // ★ 票 07：$MMDM_WINDOW_ZERO_VIEWPORT=1（**测试注入**，默认关）：故意交一对 0x0 —— 让"尺寸为零"
@@ -548,10 +611,14 @@ void MainWindow::apply_outcome(const AppOutcome& outcome) {
         //（"擦洗之后次数与指纹都变"）会**空转**（每次都变，等于没判）。取舍与 --gizmo-window 那条路
         // 一致（它也是"字节没变就不 set_scene"）。帧号也算在里面：字节相同但帧不同 ⇒ 照样交出去
         //（控件手里那份的帧号必须与会话一致 —— 那是 [VIEWPORT] 那一行的判据）。
+        //   ★ 票 10：**相机矩阵的指纹**也算在里面 ★ —— 鼠标导航只改相机（顶点/索引字节一个都不变），
+        //   不把它算进去的话 set_scene 会被跳过，画面就不跟鼠标走了（"转了半天没反应"）。
+        //   它本来就是"要交给视口的那份数据"的一部分（ViewportScene::matrices -> 那个 uniform buffer）。
         const bool same = !viewport_->scene_dirty() &&
                           viewport_->scene().frame == next.frame &&
                           viewport_->scene().instances.size() == next.instances.size() &&
-                          viewport_->scene().fingerprint == next.fingerprint;
+                          viewport_->scene().fingerprint == next.fingerprint &&
+                          viewport_->scene().camera_matrix_sha256 == next.camera_matrix_sha256;
         if (!same) viewport_->set_scene(next);
     }
     // ④ View 菜单的四项。

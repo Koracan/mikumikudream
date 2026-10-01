@@ -126,6 +126,16 @@ public:
     };
     ViewportLedger viewport_ledger() const;
 
+    // ★★ 票 10：**视图导航**（编辑器相机；"看的方式"）—— 视口与命令之间**那一根线** ★★
+    //
+    // 形状与时间轴的擦洗回调**一样**：控件（gui/viewport.cpp）把鼠标/滚轮事件交出来，窗口把它变成
+    // 一条命令（AppSession::navigate_view：**恰好一行**日志），然后把结论交给控件（apply_outcome
+    // 里的 set_scene 会把**新相机**那一份矩阵交给视口 —— 画面跟着相机动）。
+    //
+    // 返回值 = "这一次事件被导航吃了"（中键 / Shift+中键 / 滚轮 ⇒ true；**左键 ⇒ false**，
+    // 控件据此把它交给拾取/操作器那条老路 —— "左键没有变成 orbit"就是这条返回值的字据）。
+    bool navigate_view(const ViewNavigationEvent& event);
+
     // ★ 票 01：最近一次命令的**那一份结论** ★ —— 状态栏 / 面板 / 探针读的都是它（同一个对象，
     // 不是"控件一套、探针一套"）。没接过命令时是默认值（ok=false、空 action）。
     const AppOutcome& last_outcome() const { return last_outcome_; }

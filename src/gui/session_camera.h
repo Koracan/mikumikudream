@@ -20,10 +20,28 @@
 //   于是票 15 的「缓存只能是加速器」这条不变量对本文件**在结构上**不可能被破坏 —— 没有缓存可坏。
 //   tests/test_34_session_camera.py 有一条用例把这件事钉住：$MMDM_TIMELINE_CACHE_CORRUPT=off-by-one
 //   让帧**数据**变成前一帧时（那正是票 15 的反证③），会话相机**仍然**是被请求那一帧的。
+// ★★ 票 10（.scratch/gui-wiring）：本文件多了一个函数 —— "谁在赢" ★★
+//
+// 上面那些说的都是**会话相机**（MMD 语义、导出契约那一头）。票 10 加了**编辑器相机**
+// （gui/editor_camera.h："看的方式"：中键轨道 / Shift+中键平移 / 滚轮推拉）。两台相机必须
+// 有一个**唯一**的决定处，否则"画出来的"与"点下去的"会漂 —— 那个决定处就是下面的
+// view_camera_at()：
+//
+//   * editor.active == false（没导航过 / 刚"对齐会话相机"）⇒ **会话相机**（就是上面的
+//     session_camera_at()，一行都不多）；
+//   * editor.active == true ⇒ **编辑器相机**（它自己也产出一台 CameraParameters，同一个类型）。
+//
+// 两条纪律：
+//   ① session_camera_at() **不许**被编辑器相机污染 —— 它永远是"那台会话相机"，导出契约那一头
+//      （write_motion_bytes / 场景相机轨）读的就是它。view_camera_at() 是它的**调用方**，不是它的一部分。
+//   ② 只有**一处**叫"当前相机 = view_camera_at"：TimelineSession::camera_at()。装配
+//      （viewport_scene.cpp）与拾取（gizmo_session.cpp 的 camera_view()）都调那一个 —— 于是
+//      "装配用的与拾取用的是同一台"是结构性的（票 10 的头号判据）。
 #pragma once
 
 #include "core/scene.h"
 #include "eval/camera.h"
+#include "gui/editor_camera.h"   // ★ 票 10：编辑器相机（"看的方式"）—— view_camera_at() 的第二个来源
 
 #include <string>
 #include <vector>
@@ -59,6 +77,17 @@ struct SessionCamera {
 // **不许**把返回值存起来当第二份相机 —— 它随 frame 变。
 SessionCamera session_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label,
                                 FrameIndex frame);
+
+// ★★ 票 10：**谁在赢**（唯一一处）★★
+//
+//   * editor.active == false ⇒ session_camera_at(keys, source_label, frame)（**逐字**就是它）；
+//   * editor.active == true  ⇒ 编辑器相机产出的那一台（editor_camera_parameters()），
+//     source = "editor-camera"（**说出来的**：这一帧不是会话相机 —— 与 "vmd-key-defaults" 同一条纪律：
+//     来源必须说出来，不许让"用错了相机"看起来像绿的）。
+//
+// 它**不是**第二份相机：两台都是 CameraParameters，返回的是一份**值**（不缓存、不持有）。
+SessionCamera view_camera_at(const std::vector<CameraKeyframe> &keys, const std::string &source_label,
+                             FrameIndex frame, const EditorCamera &editor);
 
 // 相机**矩阵**的指纹：view 的 16 个 float32 + projection 的 16 个 float32（内存里的字节序）的 sha256。
 // 「视口与拾取用的是同一台相机」这句话的字据：两边各自算一次这个指纹，必须逐字相同。

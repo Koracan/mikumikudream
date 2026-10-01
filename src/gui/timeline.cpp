@@ -698,6 +698,11 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     // ★ 票 20：load = 新会话 ⇒ 工程文件那一份也重新来（会话对象被复用时不许继承上一次的引用/未知成员）★
     project_ = ProjectDocument{};
     project_record_end_ = 0;
+    // ★★ 票 10：load = 新会话 ⇒ **编辑器相机也重新来** ★★ —— 它是"看的方式"，不进工程文件、
+    //   不跨会话（票面的决定）。于是"换一个 profile 重建会话"（票 09 的 toggle_physics）与打开另一个
+    //   工程之后，相机回到**会话相机**（不是带着上一个会话的视角漂过去）。
+    editor_camera_ = EditorCamera{};
+    editor_camera_.active = false;
     ik_graph_source_.clear();
     meta_.model_path = request.model_path;
     meta_.motion_path = request.motion_path;
@@ -1135,11 +1140,19 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
 }
 
 // 缓存**写入**用的键：永远是帧号本身。
-// ★ 票 34：会话相机的唯一出口（本类）★
-// 只调 gui/session_camera.h 的唯一实现（轨道 → sample_camera；空轨道 → viewport_default_camera）。
-// 本类**不存**相机：这里没有 camera_ 成员、帧缓存条目里也没有相机字段（缓存只装帧数据）。
+// ★★ 票 34 + 票 10：**当前相机**的唯一出口（本类）★★
+//
+// 它现在是 gui/session_camera.h 的 view_camera_at() 的一个**调用方**（"谁在赢"只有那一处）：
+//   * 没导航过 / 刚"对齐会话相机" ⇒ 会话相机（轨道 → sample_camera；空轨道 → viewport_default_camera）；
+//   * 导航过 ⇒ 编辑器相机（票 10 的"看的方式"）。
+// 两条路都只读本会话的 (相机轨, 来源名, 帧号) 与一个**视图**状态 —— 本类里没有第二份相机：
+// 编辑器相机那一格是"看的方式"（editor_camera_ 是一份**状态**，不是一台相机；相机仍然按需算）。
+//
+// 为什么装配与拾取都调它：装配（viewport_scene.cpp 的 build_viewport_scene_from_session）与拾取
+// （gizmo_session.cpp 的 camera_view()）走的是**同一个函数** ⇒ "画出来的画面"与"点下去的射线"用
+// 同一台相机在结构上成立（票 10 的头号判据）。
 SessionCamera TimelineSession::camera_at(FrameIndex frame) const {
-    return session_camera_at(scene_.camera_keyframes, camera_source_, frame);
+    return view_camera_at(scene_.camera_keyframes, camera_source_, frame, editor_camera_);
 }
 
 int TimelineSession::cache_key(FrameIndex frame) const { return static_cast<int>(frame); }

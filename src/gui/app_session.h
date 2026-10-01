@@ -172,6 +172,55 @@ struct AppPhysics {
     std::string fingerprint;
 };
 
+// ★★ 票 10：**视图导航**（编辑器相机；"看的方式"）那一条的账 ★★
+//
+// 它回答三件事：① 这一次事件是什么手势（唯一解释处 = editor_camera.h 的 view_navigation_gesture()）；
+// ② 相机真的动了吗（前后值 + 有没有到界）；③ 装配用的与拾取用的是不是**同一台**相机
+//（票 10 的头号判据 —— 探针把两个矩阵指纹**并排**打在 [NAV] 行上，判据是逐字相同）。
+//
+// 每一格都是**实测值**（不是"应该是"）：AppOutcome::view_nav 由 orbit/pan/zoom/align-camera /
+// 控件那条鼠标路填；没有动过视图的命令保持默认值（和别的账一样）。
+struct AppView {
+    bool attempted = false;        // 这一次真的动过"看的方式"（导航 / 对齐 / 把它交给控件）
+    bool changed = false;          // 相机真的变了（到界且没动 = false，但 clamped 会说出来）
+    bool handled = false;          // 这一次事件被导航**吃了**（中键 / Shift+中键 / 滚轮）
+                                   // —— false 且 phase=press/button=left ⇒ "左键不是 orbit"的字据
+    std::string gesture;           // "orbit" / "pan" / "zoom" / "align" / "select" / "none"
+    std::string phase;             // "press" / "drag" / "release" / "wheel"（命令形态是 "-"）
+    std::string button;            // "left" / "middle" / "right" / "other"
+    float dx = 0.0f, dy = 0.0f;    // 喂进来的像素位移（orbit / pan）
+    int steps = 0;                 // 喂进来的滚轮格数（zoom）
+    bool clamped = false;          // 到界了（夹取 + 点名；**不许**静默夹取）
+    std::string clamp;             // "pitch" / "distance-near" / "distance-far" / ""
+    std::string clamp_text;        // 到界的人话（探针原样打出来）
+};
+// 注：导航**不是编辑**这件事的字据不放在这里 —— [NAV] 行印的是**现读**的 undo_depth/undo_cursor/
+// edit_digest（与 [PHYSICS] 同一个形状：现读，不是"结论里存的一份"）。
+
+// ★★ 票 10：**此刻**"谁在用哪台相机"的现读字据 ★★
+//
+// 与 AppPhysics 同形：每一格都是**现读**（不是缓存的一份），探针的 [NAV] 行读它 ——
+// 于是"装配用的"与"拾取用的"是**并排**打出来的两个矩阵指纹（判据：逐字相同；这是本票的头号判据）。
+//   * editor_camera / camera_source —— 谁在赢（"editor-camera" / "motion(...)" / "vmd-key-defaults"）；
+//   * assembly_camera_sha256 —— 装配（相机矩阵的 aspect）用的那一台；
+//   * picking_camera_sha256  —— 拾取（像素 -> 射线）用的那一台；
+//   * session_camera_sha256  —— **会话相机自己**那一台（不受编辑器相机影响：证明没被污染）；
+//   * cameras_matched        —— 上面两个指纹逐字相同（而且非空）。
+struct AppViewCamera {
+    bool has_session = false;
+    bool editor_camera = false;
+    std::string camera_source;
+    std::string session_camera_source;
+    int frame = -1;
+    Vec3 pivot;
+    float yaw = 0.0f, pitch = 0.0f, distance = 0.0f;
+    int width = 0, height = 0;
+    std::string assembly_camera_sha256;
+    std::string picking_camera_sha256;
+    std::string session_camera_sha256;
+    bool cameras_matched = false;
+};
+
 // 一条命令的结论。**唯一**的一份：菜单项那一路（apply_outcome）与探针读的是它。
 struct AppOutcome {
     bool ok = false;
@@ -260,6 +309,13 @@ struct AppOutcome {
     int playback_from_frame = 0;
     int playback_to_frame = 0;
     bool playback_widget_matches_session = false;   // 控件游标 == 会话此刻那一帧（票 04 的第 3 条）
+
+    // ★★ 票 10：视图导航那一条的账（见 AppView 的注释）★★
+    AppView view_nav;
+    // ★ 票 10：pixel-of:<骨下标> 那一条的账（那根骨的世界位置投影到哪个像素）。
+    //   ★ 它不是"生成一段可以拿去拾取的像素"那种自证：像素由**投影**（gui/gizmo.h）算，
+    //     拾取由**反解**（gui/selection.h）算 —— 两支独立实现（票 07 的同一形状）。
+    GizmoSession::BonePixelProjection bone_pixel;
 
     // ★ 票 03：这条命令跑完之后会话的 edit_digest()（**现读**）★
     // 它就是"一份 Scene"那一条判据的锚：gizmo.timeline().edit_digest() 必须与它逐字相同
@@ -386,12 +442,24 @@ private:
 // dump-bones:<path>        —— 把**这个会话此刻那一帧**的每骨世界矩阵写成 JSONL（与 dump_bones
 //                             --format json 同一批字段），让"窗口里看见的那一帧"与"导出的那一帧"
 //                             在同一帧、同一批骨上逐位对账。没有会话 / 没有模型 / 写不出去 ⇒ 点名拒绝。
+// ★ 票 10 加的六个 op（**不是**菜单动作；视图导航那一半）★
+// orbit:<dx>,<dy>   —— 轨道旋转：把鼠标拖了 (dx, dy) 个像素（与中键拖**同一条数学**）
+// pan:<dx>,<dy>     —— 平移：Shift+中键拖 (dx, dy) 个像素
+// zoom:<steps>      —— 推拉：滚轮滚了 <steps> 格（正 = 上滚 = 推近）
+// align-camera      —— 「对齐会话相机」那一项做的事（命令直调的形状；菜单项走 trigger:）
+// pixel-of:<骨下标> —— 那根骨的世界位置**投影到的像素**（投影的唯一实现在 gui/gizmo.h；
+//                      与拾取的反解 gui/selection.h 是两支独立实现）—— 判"导航之后在骨投影到的
+//                      像素上拾取必须命中那根骨"这条用的生产者
+// view-mouse:<...>  —— **真的**把一次鼠标/滚轮事件交给视口控件（控件 -> 回调 -> 命令）：
+//                      view-mouse:press:<left|middle|right>[:shift] / view-mouse:move:<x>,<y> /
+//                      view-mouse:release[:<键>] / view-mouse:wheel:<格数>[:<x>,<y>]
 enum class WindowOpKind {
     Trigger, OpenModel, OpenMotion, OpenProject, SaveProject, SetFrame, Undo, Redo, SelectBone,
     Pick, OutlineRow, Pose, KeyPose, Mouse,
     Assemble, ViewportLedger, Play,   // ★ 票 04 ★
     ExportBakedVmd,                   // ★ 票 05 ★
-    DumpBones                         // ★ 票 09 ★
+    DumpBones,                        // ★ 票 09 ★
+    Orbit, Pan, Zoom, AlignCamera, PixelOf, ViewMouse   // ★ 票 10 ★
 };
 
 struct WindowOp {
@@ -408,6 +476,12 @@ struct WindowOp {
     std::string component;   // Pose：分量名（px/py/pz/rx/ry/rz/rw）
     double value = 0.0;      // Pose：那个分量要改成的新值
     GizmoOp gizmo;           // Mouse：drag / grab（与 --gizmo-op 同一套解析）
+    // ★ 票 10：视图导航那几条
+    float dx = 0.0f;         // Orbit / Pan：鼠标拖了几个像素（可以是负数）
+    float dy = 0.0f;
+    int steps = 0;           // Zoom：滚轮格数（正 = 上滚 = 推近；0 在解析期被拒绝）
+    // ViewMouse：真的交给视口控件的那一次事件（形状就是 editor_camera.h 的 ViewNavigationEvent）
+    ViewNavigationEvent view_mouse;
 };
 
 bool parse_window_op(const std::string& text, WindowOp* op, std::string* error);
@@ -481,6 +555,28 @@ public:
     // ★ 票 03 ★ 窗口这一层的**点名拒绝**（点的行不存在 / 控件那条线没接上）：走**同一条**记账
     //（恰好一行命令日志），于是"每一条 op 恰好一行"这条判据在失败路径上也成立。
     AppOutcome refuse(const std::string& command, const std::string& action, const std::string& message);
+    // ★★ 票 10：视图导航（编辑器相机）—— 四条命令 + 控件那条鼠标路 ★★
+    //
+    // 四个手势只有**一份数学**（gui/editor_camera.h）：orbit/pan/zoom 三条命令与"中键拖 / Shift+中键拖 /
+    // 滚轮"那条鼠标路调的是**同一批** editor_camera_orbit()/pan()/zoom() —— 所以"无头 op 走出来的相机"
+    // 与"真鼠标走出来的相机"是同一个函数算出来的（票 16 的"无头 == GUI"那条纪律）。
+    //
+    // 共同的三条：
+    //   ① 没有会话 / 视口像素是 0x0 ⇒ **点名拒绝**（导航必定要重新装配，而装配要那一对像素：票 04/07）；
+    //   ② 它**不是**编辑：不进撤销栈、不进工程文件、不进 edit_digest（结论里的 edit_digest 前后逐字相同）；
+    //   ③ 每一步都让"要上传的那批字节"跟着相机重装配（结论里的 upload_scene 就是**新相机**那一份）。
+    AppOutcome orbit_view(float dx, float dy, const std::string& action = std::string());
+    AppOutcome pan_view(float dx, float dy, const std::string& action = std::string());
+    AppOutcome zoom_view(int steps, const std::string& action = std::string());
+    // 「对齐会话相机」：编辑器相机**回到会话相机**（active=false），并且把它的状态重新播种成会话相机
+    // 此刻那一帧的值（下一次导航从你正在看的地方接着走，不跳）。判据：相机矩阵与导航之前**逐字相同**。
+    AppOutcome align_camera(const std::string& action = std::string());
+    // 控件那条鼠标路（视口 -> 回调 -> 这里）。**每一个事件一条命令、恰好一行日志**：
+    //   中键 / Shift+中键 / 滚轮 ⇒ handled=true（相机动了）；左键 ⇒ handled=false（**不是导航**，
+    //   控件会把这一次事件交给拾取/操作器那条老路；这一行日志就是"左键没有变成 orbit"的字据）。
+    AppOutcome navigate_view(const ViewNavigationEvent& event, const std::string& action = std::string());
+    // ★ 票 10：那根骨的世界位置投影像素（投影 = gui/gizmo.h 的唯一实现；拾取的反解在 gui/selection.h）。
+    AppOutcome pixel_of(int bone, const std::string& action = std::string());
     AppOutcome toggle_view(const std::string& which, const std::string& action = std::string());
     AppOutcome help_usage(const std::string& action = std::string());
     AppOutcome help_about(const std::string& action = std::string());
@@ -490,6 +586,8 @@ public:
     AppState state() const;
     // ★ 票 09：这个会话"物理真的在跑吗"的现读字据（见 AppPhysics 的注释；没有会话 ⇒ 默认值）。
     AppPhysics physics();
+    // ★ 票 10："此刻谁在用哪台相机"的现读字据（见 AppViewCamera 的注释；没有会话 ⇒ 默认值）。
+    AppViewCamera view_camera() const;
     // ★ 票 09：窗口探针的 --profile <name|path> —— 把**这一次运行的会话 profile** 钉成它。
     // 它同时是"物理开"那一支的 profile（切回物理时用的就是它）。在**任何装载之前**调用；
     // 名字的合法性（找不到的 .json / 打错字）由 main.cpp 用**唯一**的 resolve_physics_profile 判，
@@ -605,6 +703,24 @@ private:
     AppOutcome select_index(int index, const char* command, const std::string& action,
                             const std::string& extra);
     AppPose read_pose();
+    // 视口像素的宽高比（**唯一**一份：装配与拾取都用它；0x0 ⇒ 0）。
+    float viewport_aspect() const {
+        return viewport_size_known() ? static_cast<float>(viewport_width_) / static_cast<float>(viewport_height_)
+                                     : 0.0f;
+    }
+    // ★ 票 10：三条手势命令与控件那条鼠标路的**共用件**（唯一一处）：
+    //   * 前置检查（没有会话 / 像素 0x0）⇒ 点名拒绝；
+    //   * 调 gui/editor_camera.h 的那一个手势（数学只有一份）；
+    //   * 把账收进结论（AppView + 会话级编辑数据没被碰过的字据）；
+    //   * 重新装配（**新相机**那一份要上传的字节）—— 于是"画面跟着相机动"不是一句话。
+    // ① 导航的前置（有会话 + 像素非零）⇒ true；否则把**点名**的拒绝填进 outcome 并返回 false；
+    bool view_gesture_ready(AppOutcome* outcome, const std::string& what);
+    // ② 播种：没导航过（或刚"对齐会话相机"）⇒ 从**会话相机此刻那一帧**播种（第一下不跳变）；
+    //    已经在导航 ⇒ 接着用当前编辑器状态。**唯一**一处播种（三条命令与鼠标路都走它）。
+    EditorCamera editor_camera_seeded();
+    // ③ 把一个**已经算好的**手势收进结论 + 重新装配（三条手势命令与鼠标路共用；唯一一处拼写）。
+    AppOutcome apply_view_gesture(AppOutcome* outcome, const EditorCameraStep& step,
+                                  const std::string& phase, const std::string& button);
     // 选中的那根骨（会话里那一份；没有 ⇒ -1 / ""）。
     int selected_bone_index() const;
     std::string selected_bone_name() const;
@@ -632,6 +748,17 @@ private:
     // ★ 票 03：**没有** selected_bone_ / selected_bone_name_ 这两格 ★
     // 选择状态只有一份，住在 GizmoSession::selection_（拾取与大纲点行改的都是它）——
     // 这里再存一份就是"两处必然漂"的第二种形状。
+    // ★★ 票 10：控件那条鼠标路的**拖拽锚点** ★★
+    //
+    // 导航的位移 = 相邻两次事件的**差**（像真鼠标一样）。锚点必须住在**会话**这一层：
+    // 控件只报"这一次事件的像素是多少"，"上一次是多少"是命令那一侧的事实（于是无头 op 与真鼠标
+    // 走的是**同一条**位移换算；而 orbit:<dx>,<dy> 这种 op 直接把位移给出来，与它同一条数学）。
+    // 它**不是**"相机的一份拷贝"：只有像素与"哪一次拖拽"这两件事。
+    struct ViewNavigationDrag {
+        bool active = false;
+        ViewPointerButton button = ViewPointerButton::Other;
+        float x = 0.0f, y = 0.0f;
+    } nav_drag_;
     // ★ 票 04：视口的真控件像素（调用方交进来的那一对；0x0 = 还没交过）★
     int viewport_width_ = 0;
     int viewport_height_ = 0;

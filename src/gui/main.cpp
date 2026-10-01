@@ -104,6 +104,15 @@ void printUsage()
                 "               ★ 票 09 ★ dump-bones:<path>（把**这个会话此刻那一帧**的每骨世界矩阵写成\n"
                 "               JSONL，与 dump_bones --format json 同一批字段 —— \"窗口里看见的那一帧\"与\n"
                 "               \"导出的那一帧\"因此可以在同一帧、同一批骨上逐位对账；没有会话 ⇒ 点名拒绝）\n"
+                "               ★ 票 10 ★ 视图导航（编辑器相机；与 Blender 一致）：orbit:<dx>,<dy>（中键拖）/\n"
+                "               pan:<dx>,<dy>（Shift+中键拖）/ zoom:<格数>（滚轮；正 = 上滚 = 推近）/\n"
+                "               align-camera（View → 对齐会话相机：回到**会话相机**）—— 没有会话 / 视口像素\n"
+                "               是 0x0 ⇒ 点名拒绝；到界（俯仰上限 / 距离上下限）⇒ 夹取**并点名**（不许静默夹取）。\n"
+                "               pixel-of:<骨下标>（那根骨的世界位置**投影到的像素**：投影的唯一实现在 gui/gizmo.h，\n"
+                "               拾取的反解在 gui/selection.h —— 两支独立实现）/\n"
+                "               view-mouse:press:<left|middle|right>[:shift] / view-mouse:move:<x>,<y> /\n"
+                "               view-mouse:release[:<键>] / view-mouse:wheel:<格数>[:<x>,<y>]（**真的**把一次\n"
+                "               鼠标/滚轮事件交给视口控件：控件 -> 回调 -> 一条命令 —— 左键 == 拾取那条老路）\n"
                 "  --profile <name|path>  ★ 票 09：窗口会话这一次运行要用的物理 profile ★（默认 \"stable\"，\n"
                 "               与 CLI 的默认同一份：真的推进物理）。none = 纯 FK/IK。名字在这里就用**唯一**的\n"
                 "               resolve_physics_profile 判一次：.json 路径不存在 / 打错的名字 ⇒ **点名拒绝**\n"
@@ -1001,6 +1010,100 @@ void print_physics_evidence(mmdm::gui::MainWindow& window, std::size_t index)
                 physical.pose_sha256.empty() ? "-" : physical.pose_sha256.c_str(),
                 physical.vertex_sha256.empty() ? "-" : physical.vertex_sha256.c_str());
 }
+// ★ 票 10：一个 Vec3 -> 证据文本（唯一一份；[NAV] / [PIXEL-OF] 两行都用它）。
+std::string vector3_text(const mmdm::Vec3& value)
+{
+    return number_text(value.x) + ", " + number_text(value.y) + ", " + number_text(value.z);
+}
+
+// ★★ 票 10：[NAV] 那一行 —— "谁在用哪台相机" + 这一次视图导航做了什么 ★★
+//
+// 判据（tests/test_66_viewport_navigation.py）读的全部在这一行上：
+//   * cameras_matched=1 —— **装配用的**（assembly=）与**拾取用的**（picking=）是**逐字相同**的
+//     相机矩阵指纹（本票的头号判据；反证 A 就是让这两个数分开）；
+//   * session= 是**会话相机自己**那一台（没被编辑器相机污染：导航前后它必须逐字不变）；
+//   * active= / source= 是"谁在赢"（导航之后必须是 editor-camera）；
+//   * nav_* 是这一次事件的手势、位移、滚轮格数与到界点名；
+//   * nav_events/handled/fell_through/delivery_failures 是**控件那一侧**的字据（这一次 op 让控件
+//     交出去几次、导航吃了几次、掉回拾取那条路几次、Qt 投递失败几次）—— 与结论里的手势**并排**判，
+//     于是"中键走成了左键那条路"（反证 B）在这里当场现形。
+//   * undo_depth/undo_cursor/digest 是**现读**：导航不是编辑（撤销栈与编辑摘要必须一动不动）。
+void print_navigation_evidence(mmdm::gui::MainWindow& window, std::size_t index,
+                               const mmdm::gui::AppOutcome& outcome,
+                               const mmdm::gui::Viewport::ViewNavigationEvents& nav_before)
+{
+    const mmdm::gui::AppViewCamera view = window.session().view_camera();
+    const mmdm::gui::AppState state = window.session().state();
+    const mmdm::gui::Viewport* viewport = window.viewport();
+    const mmdm::gui::Viewport::ViewNavigationEvents nav =
+        viewport != nullptr ? viewport->view_navigation_events()
+                            : mmdm::gui::Viewport::ViewNavigationEvents{};
+    const std::string widget_camera =
+        viewport != nullptr && !viewport->scene().camera_matrix_sha256.empty()
+            ? viewport->scene().camera_matrix_sha256
+            : std::string();
+    const mmdm::gui::AppView& step = outcome.view_nav;
+    std::printf("[NAV] window op %zu has_session=%d active=%d source=%s session_source=%s frame=%d "
+                "pivot=(%s) yaw=%s pitch=%s distance=%s "
+                "gesture=%s phase=%s button=%s dx=%s dy=%s steps=%d clamped=%d clamp=%s "
+                "assembly=%s picking=%s session=%s cameras_matched=%d upload=%s widget_camera=%s "
+                "nav_events=%d handled=%d fell_through=%d delivery_failures=%d "
+                "undo_depth=%zu undo_cursor=%zu digest=%s\n",
+                index, view.has_session ? 1 : 0, view.editor_camera ? 1 : 0,
+                view.camera_source.empty() ? "-" : view.camera_source.c_str(),
+                view.session_camera_source.empty() ? "-" : view.session_camera_source.c_str(), view.frame,
+                vector3_text(view.pivot).c_str(), number_text(view.yaw).c_str(),
+                number_text(view.pitch).c_str(), number_text(view.distance).c_str(),
+                step.gesture.empty() ? "-" : step.gesture.c_str(),
+                step.phase.empty() ? "-" : step.phase.c_str(),
+                step.button.empty() ? "-" : step.button.c_str(), number_text(step.dx).c_str(),
+                number_text(step.dy).c_str(), step.steps, step.clamped ? 1 : 0,
+                step.clamp.empty() ? "-" : step.clamp.c_str(),
+                view.assembly_camera_sha256.empty() ? "-" : view.assembly_camera_sha256.c_str(),
+                view.picking_camera_sha256.empty() ? "-" : view.picking_camera_sha256.c_str(),
+                view.session_camera_sha256.empty() ? "-" : view.session_camera_sha256.c_str(),
+                view.cameras_matched ? 1 : 0,
+                outcome.upload_scene.camera_matrix_sha256.empty()
+                    ? "-"
+                    : outcome.upload_scene.camera_matrix_sha256.c_str(),
+                widget_camera.empty() ? "-" : widget_camera.c_str(),
+                nav.events - nav_before.events, nav.handled - nav_before.handled,
+                nav.fell_through - nav_before.fell_through, nav.delivery_failures,
+                state.undo_depth, state.undo_cursor,
+                outcome.edit_digest.empty() ? "-" : outcome.edit_digest.c_str());
+}
+
+// ★ 票 10：[PIXEL-OF] 那一行 —— 那根骨投影到了哪个像素（给"导航之后在骨投影到的像素上拾取
+// 必须命中那根骨"那条判据用）。**矩阵也打出来**：判据可以从 world + view + projection **独立重算**
+// 那个像素（投影的唯一实现在 gui/gizmo.h，Python 那一边按同一组项独立算一遍 —— 不是自证）。
+void print_bone_pixel_evidence(mmdm::gui::MainWindow& window, std::size_t index,
+                               const mmdm::gui::AppOutcome& outcome)
+{
+    const mmdm::gui::GizmoSession::BonePixelProjection& p = outcome.bone_pixel;
+    if (!p.ok && p.error.empty()) return;   // 这一条 op 与骨像素无关：不打空行
+    std::string view_text;
+    std::string projection_text;
+    if (p.ok) {
+        for (int i = 0; i < 16; ++i) {
+            if (i != 0) {
+                view_text += ",";
+                projection_text += ",";
+            }
+            view_text += number_text(p.matrices.view.m[i]);
+            projection_text += number_text(p.matrices.projection.m[i]);
+        }
+    }
+    std::printf("[PIXEL-OF] window op %zu ok=%d bone=%d name='%s' frame=%d size=%dx%d world=(%s) "
+                "pixel=(%s) look_at=(%s) look_at_pixel=(%s) camera=%s view=[%s] projection=[%s] error=%s\n",
+                index, p.ok ? 1 : 0, p.bone, p.bone_name.c_str(), p.frame, p.width, p.height,
+                vector3_text(p.world).c_str(),
+                (number_text(p.pixel.x) + "," + number_text(p.pixel.y)).c_str(),
+                vector3_text(p.look_at).c_str(),
+                (number_text(p.look_at_pixel.x) + "," + number_text(p.look_at_pixel.y)).c_str(),
+                p.camera_matrix_sha256.empty() ? "-" : p.camera_matrix_sha256.c_str(),
+                p.ok ? view_text.c_str() : "-", p.ok ? projection_text.c_str() : "-",
+                p.error.empty() ? "-" : p.error.c_str());
+}
 }  // namespace
 
 // 真窗口下 initialize() / 帧 / 上传都是毫秒级；这是上限（与 --gizmo-window 同一个数）。
@@ -1115,6 +1218,11 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
     for (std::size_t i = 0; i < args.ops.size(); ++i) {
         const mmdm::gui::WindowOp& op = args.ops[i];
         const std::size_t before = window.session().command_log().size();
+        // ★ 票 10：控件那一侧的字据在 op **之前**取一份（于是 [NAV] 行能报"这一次 op 让控件交出去
+        //   几次 / 导航吃了几次 / 掉回拾取那条路几次" —— 反证 B 就是靠这几格现形的）。
+        const mmdm::gui::Viewport::ViewNavigationEvents nav_before =
+            window.viewport() != nullptr ? window.viewport()->view_navigation_events()
+                                         : mmdm::gui::Viewport::ViewNavigationEvents{};
         const mmdm::gui::AppOutcome& outcome = window.run_window_op(op);
         const std::size_t after = window.session().command_log().size();
         for (const std::string& note : outcome.notes) std::printf("%s\n", note.c_str());
@@ -1166,6 +1274,18 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
         //   ②“装配用的像素 vs 拾取用的像素”（并排；判据是逐字相同）。★
         print_timeline_live_evidence(window, i);
         print_pixels_evidence(window, i, outcome);
+        // ★★ 票 10：视图导航那两行字据 ★★
+        //   [NAV]      —— 谁在用哪台相机（装配 vs 拾取**并排**；判据逐字相同）+ 这一次导航做了什么；
+        //   [PIXEL-OF] —— 那根骨投影到的像素（含 view/projection 矩阵：判据可以独立重算）。
+        print_navigation_evidence(window, i, outcome, nav_before);
+        print_bone_pixel_evidence(window, i, outcome);
+        if (window.viewport() != nullptr &&
+            window.viewport()->view_navigation_events().delivery_failures >
+                nav_before.delivery_failures) {
+            std::fprintf(stderr, "[FAIL] window op %d %s：%s\n", static_cast<int>(i), op.text.c_str(),
+                         window.viewport()->view_navigation_events().last_failure.c_str());
+            failed = true;
+        }
         if (!headless && !flushed && window.viewport() != nullptr &&
             window.viewport()->scene_dirty()) {
             std::fprintf(stderr,
