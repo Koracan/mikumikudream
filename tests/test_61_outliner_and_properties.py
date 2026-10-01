@@ -119,6 +119,53 @@ ACTION_LINE = re.compile(
 STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
 
 
+# 同一串 op 只起一次进程，这本账只在模块内共享。
+# 能共用一次启动的只有两种请求：命令行逐字一样的，以及某一串**显式预热**过的 op 的前缀 ——
+# 前缀那几条本来就跑在那一次里，[STEP]/[OUTLINE] 的序号也一一对上。
+# 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
+# 落产物 / 截图的请求不进账：第二次调用要的是**新产物**，不是上一次那一个。
+PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
+PRODUCT_MODES = ("--window-shot", "--screenshot", "--viewport-dump", "--timeline-dump",
+                 "--gizmo-dump", "--project-save")
+LAUNCHES = {}
+
+
+def launch_key(program, argv, env):
+    knobs = tuple(sorted((name, value) for name, value in env.items()
+                         if name.startswith("MMDM_")))
+    return (program, tuple(argv), knobs, env.get("QT_QPA_PLATFORM"))
+
+
+def reusable(argv, ops):
+    if any(op.startswith(PRODUCT_OPS) for op in ops):
+        return False
+    return not any(arg in PRODUCT_MODES for arg in argv)
+
+
+def launch(program, argv, env, timeout, ops):
+    key = launch_key(program, argv, env)
+    for recorded, proc in LAUNCHES.get(key, ()):
+        if recorded == ops:
+            return proc
+    proc = subprocess.run([program, *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=timeout, env=env, cwd=ROOT)
+    if reusable(argv, ops):
+        LAUNCHES.setdefault(key, []).append((ops, proc))
+    return proc
+
+
+def probe_env(extra):
+    environment = gui_environment()
+    env = dict(os.environ)
+    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    for name in INJECTIONS:
+        env.pop(name, None)
+    for name, value in extra.items():
+        env[name] = value
+    return environment.exe, env
+
+
 def run_probe(*ops, **kwargs):
     timeout = kwargs.pop("timeout", 900)
     extra = kwargs.pop("env", None) or {}
@@ -130,30 +177,16 @@ def run_probe(*ops, **kwargs):
         argv += ["--profile", profile]
     for op in ops:
         argv += ["--window-op", op]
-    environment = gui_environment()
-    env = dict(os.environ)
-    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
-    env["QT_QPA_PLATFORM"] = "offscreen"
-    for name in INJECTIONS:
-        env.pop(name, None)
-    for name, value in extra.items():
-        env[name] = value
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+    program, env = probe_env(extra)
+    return launch(program, argv, env, timeout, tuple(ops))
 
 
 def run_raw(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 300)
     if kwargs:
         raise TypeError("run_raw 收到多余的关键字参数：%r" % (kwargs,))
-    environment = gui_environment()
-    env = dict(os.environ)
-    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
-    env["QT_QPA_PLATFORM"] = "offscreen"
-    for name in INJECTIONS:
-        env.pop(name, None)
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+    program, env = probe_env({})
+    return launch(program, argv, env, timeout, ())
 
 
 def text_of(proc):

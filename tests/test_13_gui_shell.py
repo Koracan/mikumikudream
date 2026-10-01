@@ -143,6 +143,20 @@ def gui_environment():
     return _ENVIRONMENT
 
 
+# 命令行逐字一样的请求只起一次进程，这本账只在模块内共享。
+# 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
+# 落产物 / 截图的请求不进账：第二次调用要的是**新产物**，不是上一次那一个。
+PRODUCT_MODES = ("--window-shot", "--screenshot", "--viewport-dump", "--timeline-dump",
+                 "--gizmo-dump", "--project-save")
+SAME_COMMAND = {}
+
+
+def launch_key(program, argv, env):
+    knobs = tuple(sorted((name, value) for name, value in env.items()
+                         if name.startswith("MMDM_")))
+    return (program, tuple(argv), knobs, env.get("QT_QPA_PLATFORM"))
+
+
 def run_gui(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 300)
     if kwargs:
@@ -151,8 +165,14 @@ def run_gui(*argv, **kwargs):
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
+    key = launch_key(environment.exe, argv, env)
+    if key in SAME_COMMAND:
+        return SAME_COMMAND[key]
+    proc = subprocess.run([environment.exe, *argv], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+    if not any(arg in PRODUCT_MODES for arg in argv):
+        SAME_COMMAND[key] = proc
+    return proc
 
 
 def text_of(proc):
