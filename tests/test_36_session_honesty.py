@@ -1,46 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 36：会话的诚实 —— ① 装载时的**载体自检**（写回不许静默）；② 播放/擦洗的末帧 = **活**范围。
-
-本文件钉两件（票面 (i)/(ii) 逐条对应），每件都带**会失败的路**（反证 = 红 -> 还原 + touch -> 绿）：
-
-  (i) **载体自检**（票 32 的判据，GUI 侧把它变成「会话记得住的事」）：
-      判据是「把刚读进来的内部动作重新编码，与源文件的原始字节逐字节比」（eval/vmd_draft.h 的
-      reproduce_motion，与 CLI 的 execute **同一份实现**）。装载时算一次，结论留在会话里、在
-      --timeline-dump 的 JSON 的 carrier 对象里可见。
-      * 正控（可复现）：入库样机 content-rich.vmd -> identical=true、长度 == 盘上那份文件的长度；
-      * 反例（不可复现）：cam-authored.vmd（**库内**副本 assets/mmd-authored/，真实 MMD 产物，
-        带灯光/自阴影段 —— 内部动作没有这两个通道）-> not_reproducible=true、首差偏移 367
-        （与票 32 的实测表同一个常数）、两个长度都点名；
-      * **写回路径不许静默**：拿同一份动作做一次真编辑（gizmo 的 setkey），缝必须**响亮地点名**
-        首差偏移 + 两个长度（照 CLI 那句话的形状 motion_edit.source_not_reproducible），
-        **但照样保存**（status=ok、wrote_edit=true、产品字节编出来了）—— 这是与 CLI 的 execute
-        **有意**的差别（CLI 对同一份文件是**拒绝**的）：这条差别由本文件下面的用例钉着
-        （点名 + 两个长度都报出来 + 照样写出产品字节）。
-      * 反证（会红的路）：把缝里那条点名去掉（或只放在 JSON 里、不打在控制台上）⇒ 本类的用例红。
-
-  (ii) **末帧 = 活范围**（Scene::timeline.end），装载记录（meta().end_frame）只作诊断：
-      票 33 让「活范围」在编辑之后变（删掉末帧的键 ⇒ 它缩小）。若播放/擦洗仍按装载记录走，
-      用户就会播到**已经没有键的帧**上（票面点名的那个错）。
-      * 数据路径：$MMDM_TIMELINE_SHRINK_LAST_FRAME=1（**测试注入**：走唯一的写回缝删掉末帧上的
-        骨键 + 重算派生量）之后，--timeline-play 到「装载记录之内、活范围之外」的那一帧必须
-        **点名拒绝**，而且点名里两个末帧都在；不注入时同一段播放是绿的（正控）；
-      * 控件路径：同一次注入之后，面板报告的 end（活范围）必须 != load_end（装载记录），播放到
-        活范围的末帧必须**暂停**、绝不超过它（票 15 的旧语义是「按装载记录停」）。
-      * 反证（会红的路）：把 tick() 的末尾换回装载记录 / 把 attach 时抄下来的 end 当末帧 ⇒
-        控件那条用例红；把 advance()（以及 go_to 的上界）换回 meta_.end_frame ⇒ 数据路径那条红。
-      * ★ 这条**取代**了票 15 记录过的一条边界语义（「播放/擦洗的末帧 = 装载记录」）★：
-        由谁取代、为什么，写在票面 Comments（票 36 显式更新
-        票 15 的记录，不做静默改动）。
-
-跳过与红的分界：
-  * 模型 = require_miku()：**缺 ⇒ 红**（第三类资产，没有 skip 这条路）；
-  * 源动作 = **入库样机**（票 55a/55b 生成、随仓库走）：载体自检那一半用 content-rich.vmd（逐字节可复现），
-    活范围那一半用 shrinkable-tail.vmd（末帧 620 上只有两条骨键 ⇒ 删掉之后活范围真的缩到 615）。
-    两者缺了都是**红**，不是 skip；
-  * ★ 票 52 ★ collect2/cam-authored.vmd 改读**库内** assets/mmd-authored/cam-authored.vmd（票 48 入库）
-    ⇒ 库内文件缺了是**红**（不是 skip）：它随仓库走，没有「本机没采过」这回事。
-"""
 import json
 import os
 import re
@@ -57,21 +15,14 @@ from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
 
 TMP = os.path.join(ROOT, "build", "test-tmp", "t36-session-honesty")
-# ★ 票 55b ★：源动作改读**入库样机**（原来读 .dsh/ground/ 下的第三方动作）。
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-CONTENT_MOTION = os.path.join(FIXTURES, "content-rich.vmd")          # 逐字节可复现（载体自检的正控）
-TAIL_MOTION = os.path.join(FIXTURES, "shrinkable-tail.vmd")          # 活范围可收缩的那一份
-# ★ 票 52：改读**库内**（assets/mmd-authored/）★ 判据的常数一个都没改：379 / 416 / 首差 367 照旧。
+CONTENT_MOTION = os.path.join(FIXTURES, "content-rich.vmd")
+TAIL_MOTION = os.path.join(FIXTURES, "shrinkable-tail.vmd")
 AUTHORED = os.path.join(ROOT, "assets", "mmd-authored")
 CAM_REL = ("cam-authored.vmd",)
 
 
 def mmd_authored(*relparts):
-    """要一份库内的真实 MMD 产物（路径相对 assets/mmd-authored/）：**缺了就是红**，不是 skip。
-
-    库内字节随仓库走（票 48 零改动入库）⇒ 不依赖任何本机采集现场，"干净克隆 ⇒ 响亮 skip"
-    那条针对 `.dsh/` 下第三方采集的纪律不适用：它不在 = 这棵树不完整。
-    """
     path = os.path.join(AUTHORED, *relparts)
     if not os.path.isfile(path):
         raise AssertionError(
@@ -81,30 +32,25 @@ def mmd_authored(*relparts):
     return path
 
 
-# 票 32 的实测表里那份真实产物：「重编码 379 字节 vs 源文件 416 字节，首差在 367」。
-# 这里**再钉一次**（同一个常数、两处独立的用例），所以它不是「实现自己印的数字」。
 CAM_REENCODED_BYTES = 379
 CAM_SOURCE_BYTES = 416
 CAM_FIRST_DIFFERENCE = 367
-# 探针那一行（schema 固定；票 36 在末尾**追加**了 load_end —— 票 15 的解析器只认到 interval_ms）。
 PANEL_LINE = re.compile(
     r"^\[OK\] gui timeline panel: slider=(?P<slider>\d+) value=(?P<value>-?\d+) frame=(?P<frame>-?\d+) "
     r"start=(?P<start>-?\d+) end=(?P<end>-?\d+) playing=(?P<playing>\d) interval_ms=(?P<interval_ms>\d+) "
     r"time=(?P<time>\S+) seconds=(?P<seconds>\S+) cache=(?P<cache>\S+) has_session=(?P<has_session>\d) "
     r"edit_records=(?P<edit_records>\d+) bone=(?P<bone>\S*) vertex=(?P<vertex>\S*) "
     r"fingerprint=(?P<fingerprint>\S*) error=(?P<error>.*?) load_end=(?P<load_end>-?\d+) ?$")
-# 会改变本票判定的环境变量：每个用例都**显式清掉**（不显式清环境时「本机绿」证明不了什么）。
 INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_GIZMO_FLIP_AXIS",
               "MMDM_GIZMO_IGNORE_CONSTRAINT", "MMDM_GIZMO_WIDGET_CORRUPT", "MMDM_PICK_IGNORE_BOUNDS",
               "MMDM_PICK_NEAREST_BONE")
-CAM_BONE = "センター"          # cam-authored.vmd 的骨段是空的 ⇒ 这次编辑是在**没有键**的骨上插一条
+CAM_BONE = "センター"
 CAM_EDIT = "setkey:%s:0:1,2,3:0,0,0,1" % CAM_BONE
 SHRINK = "MMDM_TIMELINE_SHRINK_LAST_FRAME"
 
 
 def run_gui(*argv, **kwargs):
-    """跑一次 mmdm_gui：自己把 <Qt>/bin 前置到 PATH，**显式清掉**本票相关的注入，再设 offscreen。"""
     timeout = kwargs.pop("timeout", 900)
     extra = kwargs.pop("env", None) or {}
     if kwargs:
@@ -130,7 +76,6 @@ def work_path(name):
 
 
 def timeline_dump(name, model, motion, *argv, **kwargs):
-    """跑一次 --timeline-dump。返回 (proc, JSON 或 None)（红的时候 JSON 也要留下 —— 它就是字据）。"""
     path = work_path(name + ".json")
     full = ["--timeline-dump", path, "--model", model, "--motion", motion]
     full.extend(argv)
@@ -161,7 +106,6 @@ def gizmo_dump(name, model, motion, *ops, **kwargs):
 
 
 def panel_states(text):
-    """探针的每一步 report（**票 36 的解析器**：比票 15 的多认末尾的 load_end）。"""
     states = []
     for line in text.splitlines():
         match = PANEL_LINE.match(line)
@@ -175,8 +119,6 @@ def log_lines(data):
 
 
 class CarrierSelfCheckTest(unittest.TestCase):
-    """(i) 装载时的载体自检：结论留在会话里、在 dump 的 JSON 里可见、写回时照念。"""
-
     @classmethod
     def setUpClass(cls):
         cls.model = require_miku()
@@ -185,7 +127,6 @@ class CarrierSelfCheckTest(unittest.TestCase):
         cls.bone = CAM_BONE
 
     def test_reproducible_source_says_identical(self):
-        """正控：content-rich.vmd 逐字节可复现 ⇒ matches_source=true，长度就是盘上那份文件的长度。"""
         proc, data = timeline_dump("carrier-prototype", self.model, self.source, "--timeline-scrub", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertIsNotNone(data, "没有落到 JSON：%s" % text_of(proc))
@@ -203,7 +144,6 @@ class CarrierSelfCheckTest(unittest.TestCase):
                          "可复现的文件被点名成不可复现（过度判红）：%s" % text_of(proc))
 
     def test_not_reproducible_source_is_named_with_offset_and_both_lengths(self):
-        """反例：真实产物 cam-authored.vmd（灯光/自阴影段内部动作装不下）⇒ 响亮地点名。"""
         proc, data = timeline_dump("carrier-cam", self.model, self.cam, "--timeline-scrub", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertIsNotNone(data, "没有落到 JSON：%s" % text_of(proc))
@@ -215,7 +155,6 @@ class CarrierSelfCheckTest(unittest.TestCase):
         self.assertTrue(carrier["not_reproducible"], "会话没有把结论记成不可复现：%r" % (carrier,))
         self.assertEqual(carrier["source_bytes"], os.path.getsize(self.cam),
                          "源文件长度不是盘上那份文件的实际长度：%r" % (carrier,))
-        # 三个数字都要在（首差偏移 + 两个长度），而且与票 32 的实测表一致。
         self.assertEqual(carrier["first_difference"], CAM_FIRST_DIFFERENCE,
                          "首差偏移与票 32 的实测表不一致：%r" % (carrier,))
         self.assertEqual(carrier["reencoded_bytes"], CAM_REENCODED_BYTES,
@@ -232,7 +171,6 @@ class CarrierSelfCheckTest(unittest.TestCase):
                         "装载日志里没有那条 WARN（结论没留在会话里）：%r" % (log_lines(data),))
 
     def test_write_back_names_it_loudly_and_still_saves(self):
-        """★ 票面 (i) 的核心 ★：写回撞上「不可复现」必须点名，**但不许拒绝保存**。"""
         proc, data = gizmo_dump("carrier-write", self.model, self.cam, CAM_EDIT)
         self.assertEqual(proc.returncode, 0,
                          "GUI **不**拒绝保存（与 CLI 的 execute 有意不同）：rc 必须是 0，拿到 %d\n%s"
@@ -241,12 +179,10 @@ class CarrierSelfCheckTest(unittest.TestCase):
         edits = [r["edit"] for r in data["results"] if r.get("edit", {}).get("attempted")]
         self.assertEqual(len(edits), 1, "这一次运行应当只有一条编辑请求：%r" % (data["results"],))
         edit = edits[0]
-        # ① 保存照旧（这是与 CLI 的**有意**差别：CLI 对同一份文件拒绝，见本文件头部 (i) 那条）。
         self.assertEqual(edit["status"], "ok", "写回被拒绝了？%r" % (edit,))
         self.assertTrue(edit["ok"], "%r" % (edit,))
         self.assertTrue(edit["wrote_edit"], "编辑数据一个字节都没变：%r" % (edit,))
         self.assertGreater(edit["product_bytes"], 0, "产品字节没编出来：%r" % (edit,))
-        # ② 但**不许静默**：缝必须点名（首差偏移 + 两个长度），而且这句话要进结果 JSON。
         self.assertTrue(edit["carrier_checked"], "缝没拿到会话那份自检结论：%r" % (edit,))
         self.assertTrue(edit["carrier_not_reproducible"], "不可复现却没被点名：%r" % (edit,))
         problem = edit["carrier_problem"]
@@ -255,12 +191,10 @@ class CarrierSelfCheckTest(unittest.TestCase):
             self.assertIn(number, problem, "点名里缺数字 %s：%r" % (number, problem))
         self.assertIn("does NOT refuse", problem,
                       "没有写明「GUI 不拒绝保存」这条有意差别：%r" % (problem,))
-        # ③ 同一句话必须也**打在控制台上**（人看得见的地方，不只是 JSON 里）。
         self.assertIn("motion_edit.source_not_reproducible", text_of(proc),
                       "控制台上没有那条点名（静默写回）：%s" % text_of(proc))
 
     def test_reproducible_write_back_is_not_noisy(self):
-        """正控的另一半：可复现时写回**不许**喊「不可复现」（不然这条守卫就成了噪声）。"""
         proc, data = gizmo_dump("carrier-write-prototype", self.model, self.source,
                                 "setkey:%s:0:1,2,3:0,0,0,1" % self.bone)
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -272,15 +206,12 @@ class CarrierSelfCheckTest(unittest.TestCase):
 
 
 class LiveEndBoundaryTest(unittest.TestCase):
-    """(ii) 末帧 = **活**范围：数据路径（advance/go_to）与控件路径（tick）都跟它走。"""
-
     @classmethod
     def setUpClass(cls):
         cls.model = require_miku()
         cls.tail = TAIL_MOTION
 
     def test_play_refused_only_outside_the_live_end(self):
-        """注入之后活范围 620 -> 615：播到 616 必须点名（点两个末帧）；不注入时同一段是绿的。"""
         proc_clean, data_clean = timeline_dump("live-clean-play", self.model, self.tail,
                                                "--timeline-play", "614-616")
         self.assertEqual(proc_clean.returncode, 0,
@@ -309,8 +240,6 @@ class LiveEndBoundaryTest(unittest.TestCase):
                         "日志里没有活范围的重算记录：%r" % (log_lines(data),))
 
     def test_scrub_refused_only_outside_the_live_end(self):
-        """擦洗那一半：末帧也是**活**范围（越界的擦洗不许静默夹取 —— 票 15 的那条纪律，
-        换的只是「末帧」的定义）。"""
         proc_clean, data_clean = timeline_dump("live-clean-scrub", self.model, self.tail,
                                                "--timeline-scrub", "616")
         self.assertEqual(proc_clean.returncode, 0,
@@ -332,7 +261,6 @@ class LiveEndBoundaryTest(unittest.TestCase):
                          % (data["edit_records_after"],))
 
     def test_probe_play_stops_at_the_live_end(self):
-        """★ 票面 (ii) 的核心 ★：控件那条路的播放到**活**范围的末帧必须暂停，绝不超过它。"""
         proc, data = timeline_dump("live-dump", self.model, self.tail, "--timeline-scrub", "0",
                                    env={SHRINK: "1"})
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -358,7 +286,6 @@ class LiveEndBoundaryTest(unittest.TestCase):
         arrived = frames.index(615)
         self.assertEqual(playing[arrived], "1",
                          "到达末帧之前应当还在播：%r / %r" % (frames, playing))
-        # 票 15 的纪律没变：**下一滴答**才暂停（游标留在末帧，不回绕、不越界）。
         self.assertEqual(playing[arrived + 1], "0",
                          "播放到活范围的末帧必须暂停：%r / %r" % (frames, playing))
         self.assertTrue(all(state == "0" for state in playing[arrived + 1:]),
@@ -367,7 +294,6 @@ class LiveEndBoundaryTest(unittest.TestCase):
                         "日志里没有活范围的重算记录：%r" % (log_lines(data),))
 
     def test_probe_without_the_injection_keeps_the_record_end(self):
-        """正控：没有编辑时面板的两个末帧相同（旧语义在「没有编辑」这一侧一个字都没变）。"""
         probe = run_gui("--timeline-probe", "--model", self.model, "--motion", self.tail,
                         "--timeline-scrub", "614")
         self.assertEqual(probe.returncode, 0, text_of(probe))

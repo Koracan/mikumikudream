@@ -1,16 +1,3 @@
-# -*- coding: utf-8 -*-
-"""票 05：物理接缝真的接进了 dump_bones（票 04 的求值路径）的钉子测试。
-
-背景：票 04 的 dump_bones 里 --profile/--substeps 原本只是**参数位预留**（SkeletonEvaluator 传 nullptr，
-走 NullPhysicsStepper，并打印 eval.physics_not_advanced）。票 05 把给了 --profile 的那条路换成真的
-BulletPhysicsStepper。这里钉住三件事：
-
-1. 给 profile：物理真的推进（不再打印 eval.physics_not_advanced），并且骨骼世界矩阵与「不给 profile」
-   的纯 FK/IK 结果**不同**（chain-hang 的链节下垂）。
-2. 不给 profile：仍然是票 04 的纯 FK/IK 契约（警告照发）—— 票 04 的 oracle 对账测试依赖它。
-3. 反向自证：如果接缝又把 nullptr 传下去，第 1 条会立刻红（空实现必然打那条警告、且结果与纯 FK 逐位相同）。
-"""
-
 import json
 import math
 import os
@@ -55,7 +42,6 @@ def by_key(rows):
 
 
 def translation(row):
-    # 世界矩阵行主序，平移在 3/7/11（见 dump_bones 文件头注释）。
     return (row["m"][3], row["m"][7], row["m"][11])
 
 
@@ -85,15 +71,13 @@ class DumpBonesPhysicsSeamTest(unittest.TestCase):
 
     def test_profile_really_advances_physics(self):
         out = self.phys_proc.stdout + self.phys_proc.stderr
-        # 反向自证第 1 条：NullPhysicsStepper 一定会打这条警告；接缝要是又传 nullptr，这里立刻红。
         self.assertNotIn(NOT_ADVANCED, out)
         self.assertIn("physics: profile 'stable'", out)
         self.assertIn("rigid bodies and joints are advanced", out)
-        self.assertIn("step_seconds=0.01666666667", out)   # 1/(30*2)
+        self.assertIn("step_seconds=0.01666666667", out)
         self.assertNotIn("[FAIL]", out)
 
     def test_physics_matrices_differ_from_the_animated_pose(self):
-        # 反向自证第 2 条：空实现时两次运行逐位相同；真物理会让链节下垂。
         diffs = {}
         for key, fk_row in self.fk.items():
             phys_row = self.phys[key]
@@ -102,23 +86,6 @@ class DumpBonesPhysicsSeamTest(unittest.TestCase):
         self.assertGreater(len(differing), 0.5 * len(diffs), len(diffs))
         worst_key = max(diffs, key=lambda key: diffs[key])
         self.assertGreater(diffs[worst_key], 0.1, "max |matrix element| difference = %r" % diffs[worst_key])
-        # 末帧的逐骨平移差。
-        #
-        # 票 11 换掉了这里原来的上界 `moved["リンク4"] < 0.5`：那个 0.5 是**照修复前的坏行为标定的**。
-        # 修复前模式 0（跟随骨骼）的「アンカー」刚体根本不动（票 11 实测 |Δbody| = 0.000000，而动画骨
-        # |Δbone| = 1.099379，见 tests/test_11_rest_vs_pose.py），链条挂在一个**静止锚点**上，末节相对
-        # 刚性 FK 只差 0.164。票 11 让物理读到**动画姿态**之后，链条被移动的锚点拖着走，末节差 0.7654
-        # （リンク0..4 = 0.0914 / 0.2383 / 0.4429 / 0.5962 / 0.7654）。
-        # ★ 重锚（票 18，2026-09-28）★ 现在实测 リンク0..4 = 0.1030 / 0.2909 / 0.5260 / 0.7484 / 0.9317，
-        #   静止间距带上的实测是 0.3008..0.3953（旧记 0.2613..0.3568）——chain-hang 的 VMD 带非默认曲线，
-        #   所以求值改归属后物理轨迹（连同这些数）跟着变。三条断言都是**性质**（单调递增 / > 0.05 /
-        #   间距带 0.2..0.45），没有任何上界被放宽。复现：build/probe-seam 那份是本次重锚用的量法，
-        #   用例本身的断言与打印见下（lag/gaps 都在失败消息里带出来）。照新行为再定一个上界，只是换一个
-        # 迟早又过期、又会锁住行为的数字，所以改成三条**性质**断言（票 11 的 tech lead 授权改这一条）：
-        #   ① 「模式 0 刚体位移 == 动画骨位移」是**等式**，但它要刚体位置，dump_bones 不输出 ——
-        #      那条断言在 tests/test_11_rest_vs_pose.py（eval_probe，实测 max|Δbody−Δbone| = 0）；
-        #   ② 滞后沿链**单调递增**（链条被拖动的形状）；
-        #   ③ 相邻节距落在静止间距 0.3 附近的合理带里 —— 防「数值爆炸但单调」也能过。
         last = {}
         for (frame, idx), fk_row in self.fk.items():
             if frame != self.LAST:
@@ -141,7 +108,6 @@ class DumpBonesPhysicsSeamTest(unittest.TestCase):
                 positions[row["bone"]] = translation(row)
         gaps = [math.dist(positions[chain[i]], positions[chain[i + 1]]) for i in range(len(chain) - 1)]
         for gap in gaps:
-            # 静止间距 0.3（样机的链节原点相距 0.3）；带比实测（0.2613..0.3568）宽，只挡数值爆炸。
             self.assertGreater(gap, 0.2, gaps)
             self.assertLess(gap, 0.45, gaps)
 
@@ -150,7 +116,6 @@ class DumpBonesPhysicsSeamTest(unittest.TestCase):
         out = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, out)
         self.assertIn("[FAIL] physics profile path does not exist", out)
-        # 失败时绝不产出半个文件
         self.assertFalse(os.path.exists(path), path)
 
     def test_substeps_outside_the_profile_is_refused(self):
@@ -160,8 +125,6 @@ class DumpBonesPhysicsSeamTest(unittest.TestCase):
         self.assertIn("--substeps 3 is not allowed by the profile 'stable' (allowed [1, 2, 4])", out)
 
     def test_model_without_rigid_bodies_is_unaffected(self):
-        # append-chain.pmx 有 0 刚体 0 关节：接了物理也不能改动 FK 结果（逐字节相同），
-        # 但不该再打「物理没推进」的警告（世界确实推进了，只是里面没有刚体）。
         model = os.path.join(FIXTURES, "append-chain.pmx")
         motion = os.path.join(FIXTURES, "append-chain.vmd")
         proc_a, path_a = dump("append-fk", model, motion, 0, 20)

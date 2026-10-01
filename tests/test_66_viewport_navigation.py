@@ -1,40 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-r"""票 10（.scratch/gui-wiring/issues/10-viewport-mouse-navigation.md）：视口的**鼠标导航**（对标 Blender）。
-
-用户报的是"预览窗口一点都动不了"：会话相机（动作里的相机轨 / 默认相机，票 34）只能**读**。
-本票加上**编辑器相机**（gui/editor_camera.{h,cpp}：中键轨道 / Shift+中键平移 / 滚轮推拉），
-左键仍然是选中 / 操作器（票 16 的 press/move/release 一个字节没动）。
-
-判据全部落在探针**新**的一行 [NAV] 上（老行的 schema 一个字没动）：
-  * **一台相机**（头号判据）：assembly=（装配：相机矩阵的 aspect）与 picking=（拾取：像素 -> 射线）
-    两个矩阵指纹**并排**打出来，判据是**逐字相同**；而且导航之后 session=（会话相机**自己**那一台）
-    必须**没变**（编辑器相机不许污染会话相机 —— 导出用的仍然是它）；
-  * **转 / 推 / 缩**：gesture=orbit/pan/zoom + active=1 + source=editor-camera + 前后值的差；
-    到界（俯仰上下限、距离上下限）**夹取并点名**（clamped=1 + clamp=distance-near/…）—— 不许静默夹取；
-  * **物体不动**：orbiting 之后 [PHYSICS] 的 world_sha256 与 [VIEWPORT] 的上传指纹都必须**逐字不变**
-    （是相机在动，不是物体在动）；
-  * **左键没有变成 orbit**：view-mouse:press:left ⇒ gesture=select handled=0 fell_through=+1 而且相机的
-    指纹**一个字节都不变**；
-  * **导航不是编辑**：undo_depth / undo_cursor / edit_digest 全程不动；存出来的工程文件在导航前后
-    **逐字节相同**（编辑器相机不进工程文件 —— 它是"看的方式"）。
-
-真窗口（QT_QPA_PLATFORM=windows）：真鼠标事件（中键 / Shift+中键 / 滚轮）走通（交付的**是**一次
-QMouseEvent/QWheelEvent，投影到 Qt 的投递链上），并在票面里贴一张给眼睛的 PNG（★ 不是判据 ★：
-不比对像素、不存基线；这里只钉接口成立）。
-
-反证（**真做**：改源码 -> 重建 -> 红 -> 还原 -> 重建 -> 绿；原始输出记在票面 Comments）：
-  A 让**拾取**回退到会话相机（装配用编辑器相机）⇒「同一台」那条红（cameras_matched=0，
-    而且"在骨投影到的像素上拾取"命中的不再是那根骨）；
-  B 让**中键**走左键那条路（view_navigation_gesture 把 Middle 判成 Select）⇒ 导航判据红且点名
-    （gesture 不是 orbit / handled=0 / 相机没动）。
-  两条反证走**同一个**判据函数（assert_view_navigation_invariant）。
-
-跳过与红的分界（与票 13/61/62/64 **同一份定位实现**，不抄第二份）：
-  * build/mmdm_gui.exe 或它要的 <Qt>/bin 不在 ⇒ **skip**（理由里给全部候选与取回命令）；
-  * **显式指定**了 $MMDM_GUI_EXE / $MMDM_QT_ROOT 却指空 ⇒ **红**；
-  * 真窗口那几条**不是 skip**：起不来（没有桌面会话 / 没有 windows 平台插件）就是**红**。
-"""
 import hashlib
 import os
 import re
@@ -48,20 +12,15 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from test_13_gui_shell import gui_environment  # noqa: E402  （定位只有一份：票 13 的实现）
+from test_13_gui_shell import gui_environment  # noqa: E402
 
-# 会话夹具（随仓库走；缺了是 repo 坏了 ⇒ 红）。
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
-# ★ 导航那条路的夹具（与票 07 同一份理由）★：这个模型的骨头投影在视口**里面**
-# （単関節振り子那 4 根骨在 718x665 下落在视口下沿之外 ⇒ 拿不到"骨投影到的像素"）。
 PICK_MODEL = "assets/fixtures/pendulum-free.pmx"
 PICK_MOTION = "assets/fixtures/pendulum-free.vmd"
 PICK_BONE = 1
 PICK_BONE_NAME = "支点"
 
-# ★ 手势的量（**声明**在 gui/editor_camera.h 里；这里抄一份当"外部期望值"，
-#   与实现在一个数上漂了就红 —— test_66 的 test_the_declared_constants_are_the_documented_ones ★）
 ORBIT_RADIANS_PER_PIXEL = 0.01
 PITCH_LIMIT = 1.5
 MIN_DISTANCE = 5.0
@@ -128,7 +87,6 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
 def run_probe(*ops, **kwargs):
-    """跑一次 --window-probe（与票 01/02/03/04/07 同一份形状：<Qt>/bin 前置、清注入、按 platform 设平台）。"""
     timeout = kwargs.pop("timeout", 900)
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
@@ -257,7 +215,6 @@ def _rm(path):
 
 
 def numbers(text):
-    """'0, 10, 0' -> (0.0, 10.0, 0.0)"""
     return tuple(float(piece.strip()) for piece in text.split(","))
 
 
@@ -265,29 +222,12 @@ FIXTURE = ["open-model:" + PICK_MODEL, "open-motion:" + PICK_MOTION]
 
 
 class ProbeCase(unittest.TestCase):
-    """判据函数住在这里（正控与两条反证 A / B 都调它 —— 票面要求「共用同一个判据函数」）。"""
-
     def assert_view_navigation_invariant(self, proc, index, *, ok=True, status=None, log_delta="1",
                                         gesture=None, active=None, source=None, phase=None, button=None,
                                         words=(), cameras_matched=True, cameras_differ_from_session=None,
                                         nav_events=None, handled=None, fell_through=None,
                                         delivery_failures="0", camera_changed=None, distance=None,
                                         clamped=None, clamp=None, digest=None, pixel_bone=None):
-        """票 10 对**一条 op 之后**的判据（每一条都是会红的路）：
-
-          ① log_delta == 1 —— 这一条真的走了一条命令（控件那条鼠标路也是命令）；
-          ② ok / status / 点名（words 每一句都逐字在 message 里）；
-          ③ ★ 一台相机 ★ assembly == picking（逐字，而且都非空）——
-             反证 A（拾取回退到会话相机）红的正是这一句；
-             cameras_differ_from_session=True 时还要求 assembly != session（否则这一条会**空转**：
-             编辑器相机没在赢的时候两台本来就是同一台）；
-          ④ 控件手里那份相机 == 结论里那份（widget_camera == assembly）；
-          ⑤ 手势 / 被导航吃掉了吗 / 控件那一侧的计数（nav_events / handled / fell_through）——
-             反证 B（中键走了左键那条路）红的正是这一组；
-          ⑥ Qt 投递失败必须是 0（真窗口那条路；不许静默退回直接调用）；
-          ⑦ 导航**不是编辑**：undo_depth / undo_cursor 恒为 0，edit_digest 全程同一个；
-          ⑧ 可选：相机变了没有（与上一条 op 的 assembly 比）、distance、到界点名、pixel-of 的骨。
-        """
         blob = text_of(proc)
         step = steps(proc).get(index)
         self.assertIsNotNone(step, "探针没有打出第 %d 条 op 的 [STEP] 行：\n%s" % (index, blob))
@@ -302,7 +242,6 @@ class ProbeCase(unittest.TestCase):
         for word in words:
             self.assertIn(word, step["message"],
                           "op '%s' 的点名里没有 '%s'：\n%s" % (step["op"], word, step["raw"]))
-        # ③ 一台相机（**先判后果 / 病根**，两条都在同一个判据函数里）
         assembly = nav["assembly"]
         picking = nav["picking"]
         session = nav["session"]
@@ -351,7 +290,6 @@ class ProbeCase(unittest.TestCase):
         self.assertEqual(nav["delivery_failures"], delivery_failures,
                          "Qt 没有把合成的鼠标事件投递给控件 %s 次（期望 %s）—— 投递方式不许静默退回：\n%s"
                          % (nav["delivery_failures"], delivery_failures, nav["raw"]))
-        # ⑦ 导航不是编辑
         self.assertEqual(nav["undo_depth"], "0", nav["raw"])
         self.assertEqual(nav["undo_cursor"], "0", nav["raw"])
         if digest is not None:
@@ -373,7 +311,6 @@ class ProbeCase(unittest.TestCase):
         return step, nav
 
     def assert_camera_changed(self, proc, index, previous_index, *, changed):
-        """与上一条 op 的 assembly 指纹比：相机变了没有（转/推/缩必须变；左键那条路必须不变）。"""
         current = navs(proc).get(index)
         previous = navs(proc).get(previous_index)
         self.assertIsNotNone(current, "缺少第 %d 条的 [NAV] 行" % index)
@@ -389,8 +326,6 @@ class ProbeCase(unittest.TestCase):
 
 
 class GestureTest(ProbeCase):
-    """★ 转 / 推 / 缩 ★：三条手势真的改了相机，而且**物体不动**（是相机在动）。"""
-
     @classmethod
     def setUpClass(cls):
         cls.ops = FIXTURE + ["orbit:40,-20", "pan:30,-10", "zoom:3", "align-camera", "pixel-of:1"]
@@ -401,7 +336,6 @@ class GestureTest(ProbeCase):
         self.assertEqual(self.proc.returncode, 0, self.blob)
 
     def test_the_default_is_the_session_camera(self):
-        """没导航过：**会话相机在赢**（active=0、source 是会话相机的来源），装配与拾取仍然是同一台。"""
         for index in (0, 1):
             step, nav = self.assert_view_navigation_invariant(
                 self.proc, index, active=False, cameras_matched=True, nav_events=0, handled=0,
@@ -411,7 +345,6 @@ class GestureTest(ProbeCase):
             self.assertEqual(nav["gesture"], "-", nav["raw"])
 
     def test_orbit_turns_the_camera_and_keeps_the_object_still(self):
-        """中键轨道：yaw/pitch 按声明的比例变（dx=40, dy=-20）、物体一个顶点都不动。"""
         step, nav = self.assert_view_navigation_invariant(
             self.proc, 2, gesture="orbit", active=True, source="editor-camera",
             cameras_matched=True, cameras_differ_from_session=False, nav_events=0, handled=0)
@@ -422,14 +355,12 @@ class GestureTest(ProbeCase):
         self.assertAlmostEqual(float(nav["distance"]), float(navs(self.proc)[1]["distance"]),
                                delta=1e-4, msg="轨道旋转不该改距离：%s" % nav["raw"])
         self.assert_camera_changed(self.proc, 2, 1, changed=True)
-        # 物体不动：骨级指纹与"要上传的那批字节"都必须**逐字不变**
         self.assertEqual(physics(self.proc)[2]["world_sha256"], physics(self.proc)[1]["world_sha256"],
                          "转了一下相机，骨骼的世界矩阵却变了（是物体在动？）：%s" % self.blob)
         self.assertEqual(steps(self.proc)[2]["upload"], steps(self.proc)[1]["upload"],
                          "转了一下相机，要上传的那批字节却变了：%s" % self.blob)
 
     def test_pan_moves_the_pivot_and_keeps_the_angles(self):
-        """Shift+中键平移：pivot 变、角度与距离不变；投影出来的像素位移 == 鼠标位移（独立实现）。"""
         before = navs(self.proc)[2]
         step, nav = self.assert_view_navigation_invariant(
             self.proc, 3, gesture="pan", active=True, source="editor-camera", cameras_matched=True,
@@ -444,11 +375,6 @@ class GestureTest(ProbeCase):
                          self.blob)
 
     def test_pan_moves_the_projected_pixel_by_exactly_the_mouse_delta(self):
-        """★ 平移的方向与比例 ★：同一根骨投影到的像素位移必须 == 鼠标位移 (dx, dy)。
-
-        生产者是**投影**（gui/gizmo.h 的 project_world_to_pixel，探针在 [PIXEL-OF] 里把 view/projection
-        也打出来了），消费方是**平移的数学**（gui/editor_camera.cpp）—— 两支独立实现，一个符号搞反就红。
-        """
         ops = FIXTURE + ["pixel-of:1", "pan:30,-10", "pixel-of:1"]
         proc = run_probe(*ops)
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -466,7 +392,6 @@ class GestureTest(ProbeCase):
                                   % (dy, first["raw"], second["raw"]))
 
     def test_zoom_changes_only_the_distance(self):
-        """滚轮推拉：distance 按声明的比例变（3 格），pivot / 角度不变，**不翻转**（distance > 0）。"""
         before = navs(self.proc)[3]
         step, nav = self.assert_view_navigation_invariant(
             self.proc, 4, gesture="zoom", active=True, source="editor-camera", cameras_matched=True,
@@ -482,9 +407,8 @@ class GestureTest(ProbeCase):
                          self.blob)
 
     def test_align_camera_goes_back_to_the_session_camera_byte_for_byte(self):
-        """★ 回到会话相机 ★：按一下之后相机矩阵与**导航之前**逐字相同（round-trip），而且 active=0。"""
-        before = navs(self.proc)[1]      # 导航之前那一份（会话相机）
-        after = navs(self.proc)[4]       # 导航之后（编辑器相机；已确认不同）
+        before = navs(self.proc)[1]
+        after = navs(self.proc)[4]
         step, nav = self.assert_view_navigation_invariant(
             self.proc, 5, gesture="align", active=False, cameras_matched=True)
         self.assertNotEqual(before["assembly"], after["assembly"], self.blob)
@@ -492,20 +416,16 @@ class GestureTest(ProbeCase):
                          "「对齐会话相机」之后相机矩阵与导航之前**不一致**：\n%s\n%s"
                          % (before["raw"], nav["raw"]))
         self.assertEqual(nav["source"], nav["session_source"], nav["raw"])
-        # "重新播种"：对齐之后编辑器相机的那几个数 = **会话相机此刻**看的那些（下一次导航不跳变）。
-        # 判据不是拿一个魔法数比，而是拿"装配用的那台相机"（[PIXEL-OF] 的 look_at）比。
         seeded = pixel_ofs(self.proc)[6]
         self.assertEqual(seeded["ok"], "1", seeded["raw"])
         self.assertEqual(numbers(nav["pivot"]), numbers(seeded["look_at"]),
                          "对齐之后 pivot 没有播种成会话相机的注视点：\n%s\n%s" % (nav["raw"], seeded["raw"]))
-        # 会话相机**自己**那一台全程不变（编辑器相机没污染它）
         for index in (1, 2, 3, 4, 5):
             self.assertEqual(navs(self.proc)[index]["session"], before["session"],
                              "会话相机（导出契约那一头）被编辑器相机污染了：\n%s"
                              % navs(self.proc)[index]["raw"])
 
     def test_zoom_hits_the_limits_by_name_and_never_crosses_them(self):
-        """★ 到界要点名 ★：推到最近 / 拉到最远 —— 夹取 + clamped=1 + clamp=distance-*（不许静默夹取）。"""
         ops = FIXTURE + ["zoom:100", "zoom:-100", "zoom:100"]
         proc = run_probe(*ops)
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -519,20 +439,12 @@ class GestureTest(ProbeCase):
                                                      clamp="distance-near", distance=MIN_DISTANCE)[1]
         self.assertGreater(float(near["distance"]), 0.0, near["raw"])
         self.assertEqual(again["distance"], near["distance"], again["raw"])
-        self.assert_camera_changed(proc, 4, 2, changed=False)   # 已经到界 ⇒ 相机一个字节都没动
+        self.assert_camera_changed(proc, 4, 2, changed=False)
 
 
 class OneCameraTest(ProbeCase):
-    """★★ 票 10 的头号判据：一台相机 ★★
-
-    导航之后：装配用的与拾取用的必须是**同一台**（探针并排打印，判据逐字相同），
-    而且在"某根骨投影到的像素"上拾取必须命中**那根骨**（票 07 的判据，相机换成导航之后的）。
-    """
-
     @classmethod
     def setUpClass(cls):
-        # 像素由**前一条 op**（pixel-of:1）算出来：[PIXEL-OF] 里那个像素是**投影**
-        #（gui/gizmo.h）算的，拾取是**反解**（gui/selection.h）算的 —— 两支独立实现。
         cls.prelude = FIXTURE + ["orbit:60,30", "pan:20,10", "pixel-of:%d" % PICK_BONE]
         cls.first = run_probe(*cls.prelude)
         cls.blob = text_of(cls.first)
@@ -558,7 +470,6 @@ class OneCameraTest(ProbeCase):
                             "编辑器相机没有在赢（assembly == session）⇒ 这条判据会空转：%s" % nav["raw"])
 
     def test_the_known_bone_is_picked_at_the_pixel_it_projects_to(self):
-        """★ 导航之后在"骨投影到的像素"上拾取 ⇒ 必须命中那根骨（票 07 的判据，相机换了）★"""
         step, nav = self.assert_view_navigation_invariant(
             self.proc, 5, cameras_matched=True, cameras_differ_from_session=True)
         self.assertEqual(step["command"], "pick", step["raw"])
@@ -577,7 +488,6 @@ class OneCameraTest(ProbeCase):
                         % (self.pixel, width, height))
 
     def test_the_pixel_comes_from_the_projection_and_can_be_recomputed(self):
-        """那个像素是**投影**算出来的，而且判据能拿 [PIXEL-OF] 打出来的矩阵**独立重算**一遍。"""
         pixel = pixel_ofs(self.first)[4]
         view = [float(x) for x in pixel["view"].split(",")]
         projection = [float(x) for x in pixel["projection"].split(",")]
@@ -585,7 +495,6 @@ class OneCameraTest(ProbeCase):
         self.assertEqual(len(view), 16, pixel["raw"])
         self.assertEqual(len(projection), 16, pixel["raw"])
         width, height = int(pixel["width"]), int(pixel["height"])
-        # 与 gui/gizmo.cpp 的 project_world_to_pixel 同一组项（m[0]/m[5]/m[15]，行主序 M*v）
         def transform(m, p):
             return tuple(m[r * 4 + 0] * p[0] + m[r * 4 + 1] * p[1] + m[r * 4 + 2] * p[2] + m[r * 4 + 3]
                          for r in range(3))
@@ -599,23 +508,13 @@ class OneCameraTest(ProbeCase):
         py = (1.0 - ndc_y) * 0.5 * height
         self.assertAlmostEqual(px, float(pixel["px"]), delta=0.01, msg=pixel["raw"])
         self.assertAlmostEqual(py, float(pixel["py"]), delta=0.01, msg=pixel["raw"])
-        # 注视点（轨道中心）投影在视口中心：轨道/推拉是"绕 pivot"转/推的
         self.assertAlmostEqual(float(pixel["lx"]), width / 2.0, delta=0.5, msg=pixel["raw"])
         self.assertAlmostEqual(float(pixel["ly"]), height / 2.0, delta=0.5, msg=pixel["raw"])
 
 
 class OrbitKeepsThePivotCentredTest(ProbeCase):
-    """轨道旋转 = 绕 pivot 转：pivot 一直投影在视口中心，而**别的骨**的像素会动。
-
-    这是"转"这件事的形状判据（与符号无关的那一半）：只判"相机动了 + 物体没动"会漏掉
-    "把 pivot 也一起搬走了"那种坏法（那样就不是轨道旋转了）。
-    """
-
     @classmethod
     def setUpClass(cls):
-        # 为什么是俯仰（orbit:0,60）而不是偏航：这个夹具的骨头（含 #1 支点）都落在**偏航轴**上
-        # （x=z=0 = pivot 的 x/z）⇒ 绕世界 Y 轴转不会让它们动一个像素（**这是对的**，不是缺陷）；
-        # 要让"骨投影到的像素"动起来，得绕枢轴**俯仰**。这一条正是"绕 pivot 转"那个形状的判据。
         cls.ops = FIXTURE + ["pixel-of:1", "orbit:0,60", "pixel-of:1"]
         cls.proc = run_probe(*cls.ops)
         cls.blob = text_of(cls.proc)
@@ -638,11 +537,8 @@ class OrbitKeepsThePivotCentredTest(ProbeCase):
 
 
 class LeftButtonIsNotNavigationTest(ProbeCase):
-    """★ 左键仍然是选中 / 操作器（不是导航）★：judged 在中键拖的那条路上 —— 同一个控件、同一个真值表。"""
-
     @classmethod
     def setUpClass(cls):
-        # 真鼠标的形状：按下（中键）-> 拖动 -> 松开；然后左键按下（**不是**导航）。
         cls.ops = FIXTURE + ["view-mouse:press:middle:300,250", "view-mouse:move:400,300",
                              "view-mouse:release:middle", "view-mouse:press:left:300,250"]
         cls.proc = run_probe(*cls.ops)
@@ -662,12 +558,11 @@ class LeftButtonIsNotNavigationTest(ProbeCase):
             self.proc, 4, gesture="orbit", phase="release", button="middle", nav_events=1, handled=1,
             fell_through=0)[1]
         self.assert_camera_changed(self.proc, 3, 2, changed=True)
-        self.assert_camera_changed(self.proc, 4, 3, changed=False)   # 松开不改相机
+        self.assert_camera_changed(self.proc, 4, 3, changed=False)
         self.assertNotEqual(moved["assembly"], press["assembly"], moved["raw"])
         self.assertEqual(released["distance"], moved["distance"], released["raw"])
 
     def test_the_left_button_is_not_orbit(self):
-        """左键按下：gesture=select / handled=0 / fell_through=+1，而且相机的指纹**一个字节都不变**。"""
         step, nav = self.assert_view_navigation_invariant(
             self.proc, 5, gesture="select", phase="press", button="left", nav_events=1, handled=0,
             fell_through=1, cameras_matched=True)
@@ -701,8 +596,6 @@ class LeftButtonIsNotNavigationTest(ProbeCase):
 
 
 class NavigationIsNotAnEditTest(ProbeCase):
-    """★ 导航不是编辑 ★：不进撤销栈、不进编辑摘要、不进工程文件（它是"看的方式"）。"""
-
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
@@ -721,7 +614,6 @@ class NavigationIsNotAnEditTest(ProbeCase):
         self.assertEqual(self.after.returncode, 0, self.blob)
 
     def test_the_project_file_is_byte_identical_with_and_without_navigation(self):
-        """编辑器相机**不进工程文件**：同一份会话，导航过与没导航过存出来的字节**逐字节相同**。"""
         self.assertTrue(os.path.isfile(self.plain), text_of(self.before))
         self.assertTrue(os.path.isfile(self.navigated), self.blob)
         self.assertEqual(sha256_of(self.plain), sha256_of(self.navigated),
@@ -738,7 +630,6 @@ class NavigationIsNotAnEditTest(ProbeCase):
             self.assertEqual(nav["undo_cursor"], "0", nav["raw"])
 
     def test_a_new_session_starts_on_the_session_camera_again(self):
-        """「不跨会话」：换一份会话（新建工程 + 重新导入）⇒ 相机回到会话相机（active=0）。"""
         proc = run_probe(*(FIXTURE + ["orbit:40,-20", "trigger:mmdm_action_new_project"]
                            + FIXTURE))
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -748,8 +639,6 @@ class NavigationIsNotAnEditTest(ProbeCase):
 
 
 class FailurePathTest(ProbeCase):
-    """失败路径：没有会话就导航 / 零尺寸视口 / 未知 op / 没按下就拖 —— 一律**点名**。"""
-
     def test_navigating_without_a_session_is_refused_by_name(self):
         proc = run_probe("orbit:10,0")
         blob = text_of(proc)
@@ -779,8 +668,6 @@ class FailurePathTest(ProbeCase):
             self.assertIn(word, blob, blob)
 
     def test_a_drag_without_a_press_is_refused_by_name(self):
-        """没有按下就拖 ⇒ **点名叫停**（先拒的是**控件**那一层：它才知道"现在有没有一次拖拽"；
-        AppSession 那一层 / 的那一句是**第二道**守卫 —— 谁直接驱动命令面也会被点名叫停）。"""
         proc = run_probe(*(FIXTURE + ["view-mouse:move:400,300"]))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
@@ -802,7 +689,6 @@ class FailurePathTest(ProbeCase):
 
 class ContractTest(ProbeCase):
     def test_the_key_widget_contract_is_untouched(self):
-        """票 13 的键位契约（13 条）本票**一条都没加** —— 导航不新建控件（都在视口那个控件身上）。"""
         proc = run_gui("--smoke-test")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
@@ -810,7 +696,6 @@ class ContractTest(ProbeCase):
         self.assertIn("menus=File,Edit,View,Help", blob)
 
     def test_the_action_list_grew_by_exactly_one(self):
-        """动作清单**只增**：+「对齐会话相机」（View 菜单）—— 旧 15 项一个字没动。"""
         proc = run_probe("trigger:mmdm_action_new_project")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
@@ -823,20 +708,13 @@ class ContractTest(ProbeCase):
         self.assertIn("ticket=0", line, line)
 
     def test_the_alignment_action_is_the_same_command_as_the_op(self):
-        """菜单那一项与 --window-op align-camera 走**同一条**命令（同一个结论形状）。"""
         proc = run_probe(*(FIXTURE + ["orbit:40,-20", "trigger:mmdm_action_view_align_camera"]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         step, nav = self.assert_view_navigation_invariant(proc, 3, gesture="align", active=False)
         self.assertEqual(step["command"], "align_camera", step["raw"])
         self.assertEqual(nav["assembly"], navs(proc)[1]["assembly"], nav["raw"])
 
-    # ★ 票 13 ★ 删：这里原本有一条 test_the_docs_and_the_walkthrough_notes_name_the_navigation，它断言
-    # 「票 10」与键位表那些词**必须出现在 docs/build/qt-gui.md 里**，并断言 CONTEXT.md 里写着
-    # 「编辑器相机」。见 ADR-0018：拿代码钉文本弊大于利（判据会红在措辞上，而不是红在事实上）。
-    # 导航的**行为**判据仍在：GestureTest / OneCameraTest / LeftButtonIsNotNavigationTest 那几条。
-    # 下面保留的这一条判的是**代码**（打包那一节人话清单的键），不是散文。
     def test_the_walkthrough_notes_name_the_navigation(self):
-        """打包那一节的人话清单里必须点名导航那一项（键是稳定名；清单多一项而没有一句话 ⇒ 打包红）。"""
         with open(os.path.join(ROOT, "tools", "portable_common.py"), encoding="utf-8") as handle:
             notes = handle.read()
         self.assertIn("mmdm_action_view_align_camera", notes,
@@ -844,12 +722,6 @@ class ContractTest(ProbeCase):
 
 
 class RealWindowTest(ProbeCase):
-    """★ 真窗口（QT_QPA_PLATFORM=windows）：真鼠标事件走通（中键 / Shift+中键 / 滚轮）+ 一张给眼睛的 PNG ★
-
-    事件是**真的** QMouseEvent / QWheelEvent，走 Qt 自己的投递链到控件（delivery_failures 必须是 0）。
-    PNG **不是判据**（不比对像素、不存基线）—— 这里只钉"接口成立"（rc / 产物在 / PNG 魔数与 IHDR 宽高）。
-    """
-
     @classmethod
     def setUpClass(cls):
         cls.out = tmp_path("navigation-frame.png")
@@ -868,7 +740,6 @@ class RealWindowTest(ProbeCase):
         self.assertIn("[OK] gui viewport: requested=d3d11 backend=D3D11", self.blob, self.blob)
 
     def test_the_real_mouse_events_really_reach_the_widget(self):
-        """三个手势在真窗口里都走通（Qt 投递零失败），而且真上传账本是真的（ledger=real）。"""
         self.assertIn("ledger=real", self.blob, self.blob)
         press = self.assert_view_navigation_invariant(
             self.proc, 2, gesture="orbit", phase="press", button="middle", handled=1,
@@ -889,7 +760,6 @@ class RealWindowTest(ProbeCase):
                          navs(self.proc)[2]["raw"])
 
     def test_the_shot_is_written_and_the_report_matches_the_file(self):
-        """★ 那张 PNG 只给眼睛 ★（不比对像素、不进 tools\test.bat 的判定）；钉的是接口与产物一致。"""
         fields = shot_line_of(self.proc)
         self.assertIsNotNone(fields, "没有 [OK] gui screenshot: … 那一行：\n%s" % self.blob)
         self.assertIn("[SHOT] --window-shot", self.blob, self.blob)

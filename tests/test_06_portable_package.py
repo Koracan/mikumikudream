@@ -1,27 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 06/07/08/09/10：便携包本身 —— 组装与清单、许可随包、逐字节可复现、净化环境验收、反证集。
-
-为什么这五票放在一个模块里：它们的**缝**是同一份产物（`build/dist/…-portable.zip`）。
-分开写会变成五个各自打一次包的模块，而真正要判的是同一棵树上的五组判据。
-
-四组判据，每一组都有**会失败的路径**（都在本文件里真的跑）：
-
-  * 清单与布局（06）：清单逐条 sha256、文件集合恰好相等、版本三处一致、zip 里单层目录、
-    构建产物被 gitignore 覆盖（`git check-ignore`）；
-  * 许可（07）：三份全文 + PSF 全文（从运行时里原样搬）+ 源码获取途径 + 每个组件在
-    `THIRD_PARTY_NOTICES` 里都有条目；**反证**：把 notices 里的 Qt 改掉 ⇒ 判据红；
-  * 可复现（08）：连打两次同哈希；改一个字节不同哈希；**不参与判据**的改动（把每个文件的
-    mtime 推后）必须**仍然同哈希**（这是"固定 mtime"那条真的生效的证据）；解压后逐文件 sha256 与清单一致；
-  * 净化环境验收（09）：zip 解到**仓库外**、剥掉 PATH 上的 Qt/Python、清空所有 `MMDM_*`、
-    cwd 不在仓库里 —— CLI 自检 + 一次**完整烘焙**（输入拷到干净区）+ GUI 无头冒烟 + GUI 真的出图；
-  * 窗口路径（★ 票 06 ★）：**净化环境**里真的点一遍菜单（导入 PMX → 导入 VMD → 擦洗 →
-    存/读工程 → 新建），判会话状态与"要上传的那批字节"的 sha256；包内 README 的"怎么用"那一节
-    与**那个二进制自己**报的菜单清单逐字一致（导入 / 擦洗 / 存盘那几件事用户照着做就行）；
-  * 反证集（10）：删必需 DLL / 把构建机绝对路径改回去 / 改名 python314.dll / 换运行时版本 /
-    两次打包同哈希、改一字节不同哈希 / 改一个**不影响判据**的东西必须仍然绿；
-    票 06 追加两条：README 那一节删掉一条必须红 / 窗口路径那条判据真的把那个 exe 跑起来。
-"""
 import json
 import os
 import shutil
@@ -47,24 +24,17 @@ import portable_support as support  # noqa: E402
 import python_embed            # noqa: E402
 import verify_qt               # noqa: E402
 
-#: 净化环境验收用的输入（**拷到仓库外之后**才喂给产品）：一个模型 + 一个动作。
 FIXTURE_MODEL = "single-body-drop.pmx"
 FIXTURE_MOTION = "single-body-drop.vmd"
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 
 
 def package_parts(testcase):
-    """（zip 路径, 暂存目录）—— 整批只打一次包。"""
     zip_path, stage, blob = support.package_once(testcase)
     return zip_path, stage, blob
 
 
 def copy_stage(stage):
-    """把包树复制一份到临时目录，**保留顶层目录名**（zip 的条目名里带着它，名字本身进字节）。
-
-    返回（临时目录, 包根）。要直接喂 write_zip 时用 zip_root(包根)，因为它的 root 参数要的是
-    包根的**父目录**（条目名是 <name>/<rel> 那种形态）。
-    """
     tmp = tempfile.mkdtemp(prefix="t06-copy-")
     parent = os.path.join(tmp, "stage")
     os.makedirs(parent)
@@ -78,13 +48,11 @@ def zip_root(copy):
 
 
 def manifest_paths(copy):
-    """（条目名, 相对路径）—— 与真包同一套名字。"""
     name = os.path.basename(copy)
     return [name + "/" + rel for rel in common.walk_files(copy)]
 
 
 class TheManifestAndLayoutTest(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
         cls.zip, cls.stage, _blob = package_parts(cls)
@@ -135,14 +103,11 @@ class TheManifestAndLayoutTest(unittest.TestCase):
                          "打包产物不许出现在 git status 里")
 
     def test_the_manifest_has_no_wall_clock_time(self):
-        """★ 可复现性 ★ 清单里不许有生成时间（它一进去 zip 就不是逐字节可复现的）。"""
         manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
         with open(os.path.join(self.stage, common.MANIFEST_NAME), encoding="utf-8") as handle:
             text = handle.read()
         for needle in ("generated_at", "build_time", "timestamp", "packed_at"):
             self.assertNotIn(needle, text, "清单里不许有 %r" % needle)
-        # 注意**不要**拿"年份字串"当针：清单里有 source.commit_time（那次提交的时间），
-        # 那不是打包时刻，两次打包必然一样，所以它不违反可复现性（实测踩过这个误判）。
         self.assertIn(manifest["source"]["commit"], text,
                       "清单记的是**源码提交**（可复现的一部分），不是打包时刻")
         self.assertEqual(manifest["reproducible"]["zip_mtime"], "1980-01-01T00:00:00")
@@ -157,11 +122,6 @@ class TheManifestAndLayoutTest(unittest.TestCase):
 
 
 class ThePackerRefusesToShipABrokenTreeTest(unittest.TestCase):
-    """★ 票 06 的指定反证 ★ 暂存目录里少一个必需文件 ⇒ 打包**失败**，而不是产出一个残缺的 zip。
-
-    "残缺的包比没有包更坏"：判据必须在**打 zip 之前**跑完，而且失败时 dist 里一个字节都不许留。
-    """
-
     @classmethod
     def setUpClass(cls):
         cls.zip, cls.stage, _blob = package_parts(cls)
@@ -184,7 +144,6 @@ class ThePackerRefusesToShipABrokenTreeTest(unittest.TestCase):
 
 
 class TheLicensesTravelWithThePackageTest(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
         cls.zip, cls.stage, _blob = package_parts(cls)
@@ -214,7 +173,6 @@ class TheLicensesTravelWithThePackageTest(unittest.TestCase):
             self.assertIn(needle, text, "面向用户的 README 必须讲到 %r" % needle)
 
     def test_dropping_a_component_from_the_notices_turns_the_judge_red(self):
-        """★ 票 07 的指定反证 ★ 把 notices 里的 Qt 改掉 ⇒ 断言必须红并点名。"""
         tmp, copy = copy_stage(self.stage)
         try:
             notices = os.path.join(copy, "licenses", "THIRD_PARTY_NOTICES")
@@ -232,7 +190,6 @@ class TheLicensesTravelWithThePackageTest(unittest.TestCase):
 
 
 class TheZipIsByteReproducibleTest(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
         cls.zip, cls.stage, _blob = package_parts(cls)
@@ -243,7 +200,6 @@ class TheZipIsByteReproducibleTest(unittest.TestCase):
         return rc, blob, zip_path
 
     def test_two_packing_runs_produce_the_same_bytes(self):
-        """★ 票 08 的主钉 ★ 同一份暂存目录连打两次 ⇒ sha256 必须相同。"""
         tmp = tempfile.mkdtemp(prefix="t08-repack-")
         try:
             rc, blob, again = self.repack(self.stage, tmp)
@@ -254,7 +210,6 @@ class TheZipIsByteReproducibleTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_touching_every_mtime_does_not_change_the_bytes(self):
-        """不参与判据的改动（mtime 全部推后）⇒ **必须仍然同哈希**（固定 mtime 真的生效）。"""
         tmp, copy = copy_stage(self.stage)
         try:
             stamp = 1000000000
@@ -268,7 +223,6 @@ class TheZipIsByteReproducibleTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_one_flipped_byte_changes_the_bytes_and_the_judgement(self):
-        """★ 票 08 的指定反证 ★ 改一个字节 ⇒ 哈希不同，而且清单的 sha256 判据也红。"""
         tmp, copy = copy_stage(self.stage)
         try:
             target = os.path.join(copy, "Qt6Core.dll")
@@ -297,8 +251,6 @@ class TheZipIsByteReproducibleTest(unittest.TestCase):
 
 
 class TheCleanExtractAcceptanceTest(unittest.TestCase):
-    """★ 票 09 ★ 解到仓库外、净化环境、cwd 不在仓库里 —— 它必须真的能用。"""
-
     @classmethod
     def setUpClass(cls):
         cls.zip, _stage, _blob = package_parts(cls)
@@ -372,7 +324,6 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         self.assertGreater(os.path.getsize(os.path.join(self.outbox, baked)), 0)
 
     def test_the_run_read_nothing_from_the_repository(self):
-        """路径审计：产物与日志里都不许出现仓库根（净化 + cwd 在仓库外是前提）。"""
         self.assertTrue(os.path.isdir(self.outbox), "先跑烘焙")
         manifest_path = os.path.join(self.outbox, "manifest.json")
         if not os.path.isfile(manifest_path):
@@ -394,18 +345,7 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         self.assertIn("Qt build %s" % verify_qt.QT_VERSION, blob,
                       "包里的 Qt 必须正是 pin 的那一份：\n%s" % blob)
 
-    # ---------------------------------------------------------------- 窗口路径（★ 票 06 ★）
     def test_the_window_path_walks_the_menu_in_the_purified_environment(self):
-        """★ 票 06 ★ 净化环境里真的走一遍窗口路径：导入 PMX → 导入 VMD → 擦洗 → 存/读工程 → 新建。
-
-        判据在 tools/check_portable.py 的 check_window_path()：它跑的是**解压出来的那个**
-        MikuMikuDream.exe（--window-probe），cwd 与输入都在**仓库外、包外**，而且用的是
-        **菜单项**（trigger:mmdm_action_*）—— 判的就是"点得动"（上半轮从包验收底下走过去的那件事）。
-
-        它会就地打三类字据（原始输出在票面里）：① 导入之后 has_model=1 has_motion=1 且
-        **活末帧 == 动作末帧**；② 擦洗 ⇒ **要上传的那批字节的 sha256 变**；
-        ③ 工程文件 存 → 读 ⇒ **同一帧的上传字节逐字相同**。
-        """
         work = os.path.join(self.clean, "window-path")
         shutil.rmtree(work, ignore_errors=True)
         ops = check_portable.window_path_ops(os.path.join(work, "in"),
@@ -423,14 +363,11 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
                          "窗口路径那条判据读了仓库里的东西：\n%s" % blob)
         self.assertTrue(os.path.isfile(os.path.join(work, "out", "window-path.project.json")),
                         "「保存工程」那一项没有把文件写到包外的工作目录里")
-        # 菜单项的清单**只有一份**（app_actions()）：README 的那一节是按它生成的，这里再用**同一次**
-        # 探针输出把两者对账（不许手抄两份 —— 抄了就不会红）。
         rc, more = check_portable.check_readme_walkthrough(
             self.pkg, actions=check_portable.parse_actions(blob))
         self.assertEqual(rc, 0, "\n".join(more))
 
     def test_the_window_path_refuses_to_bring_its_inputs_from_inside_the_package(self):
-        """失败路径①：工作目录落在**包里面** ⇒ 判据必须红并点名（输入不许从包里读）。"""
         inside = os.path.join(self.pkg, "window-path-inside")
         rc, lines, _blob = check_portable.check_window_path(self.pkg, work_root=inside)
         blob = "\n".join(lines)
@@ -438,7 +375,6 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         self.assertIn("输入就从包里/仓库里读了", blob)
 
     def test_the_window_path_is_red_not_skipped_when_the_gui_exe_is_missing(self):
-        """失败路径②：一棵**没有**那个 exe 的树 ⇒ 红（不许把"跑不起来"当成 skip / 当成没有这一条）。"""
         tmp = tempfile.mkdtemp(prefix="t06-no-gui-")
         try:
             copy = os.path.join(tmp, "pkg")
@@ -474,7 +410,6 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 
 
 def png_size(path):
-    """读 PNG 的 IHDR 宽高（不引第三方库：判据要能在任何机器上跑）。"""
     with open(path, "rb") as handle:
         data = handle.read(33)
     if data[:8] != PNG_MAGIC:
@@ -487,11 +422,6 @@ def png_size(path):
 
 
 class TheCounterProofSetTest(unittest.TestCase):
-    """★ 票 10 ★ 把"这条验收会不会失败"变成一组跑得起来、先红后绿的证据。
-
-    每条都是：在**副本**上做一次改动 ⇒ 判据必须红并点名 ⇒ 换成没改的副本 ⇒ 必须转绿。
-    """
-
     @classmethod
     def setUpClass(cls):
         cls.zip, cls.stage, _blob = package_parts(cls)
@@ -514,17 +444,11 @@ class TheCounterProofSetTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_proof_1_deleting_a_required_dll(self):
-        """反证①：删掉一个必需 DLL ⇒ 红，且点名缺的是哪一个。"""
         self.assert_red_then_green(
             lambda copy: os.remove(os.path.join(copy, "platforms", "qwindows.dll")),
             "platforms/qwindows.dll")
 
     def test_proof_2_the_baked_absolute_path_comes_back(self):
-        """反证②：把 MMDM_PYTHON_HOME 改回绝对路径 ⇒ 「包里没有构建机绝对路径」红。
-
-        怎么"改回去"：拿**开发构建**的那个 exe（它烘着编译期的 home）换掉包里那个 ——
-        那就是"改回绝对路径"这件事本身，不是模拟一个像它的东西。
-        """
         dev = os.path.join(ROOT, "build", common.CLI_BUILD_NAME)
         if not os.path.isfile(dev):
             self.skipTest("开发构建的 %s 不在（它才有烘进去的绝对路径）：%s" % (common.CLI_BUILD_NAME, dev))
@@ -532,11 +456,6 @@ class TheCounterProofSetTest(unittest.TestCase):
         self.assertTrue(any("AppData" in needle or "Python" in needle for needle in needles),
                         "针里必须包含「会被烘进去的那条 home」：%s" % needles)
         def swap_in_the_dev_exe(copy):
-            """换 exe **并且**同步清单里它的大小与 sha256 —— 反证只许改被测的那一件事。
-
-            实测：只换 exe 时判据先卡在「mmdm.exe 的大小对不上」，红得不是地方（那是**另一条**
-            判据），"包里有没有构建机绝对路径"这条根本没被走到。
-            """
             target = os.path.join(copy, common.CLI_PACKAGE_NAME)
             shutil.copyfile(dev, target)
             manifest_file = os.path.join(copy, common.MANIFEST_NAME)
@@ -551,14 +470,12 @@ class TheCounterProofSetTest(unittest.TestCase):
         self.assert_red_then_green(swap_in_the_dev_exe, "构建机的绝对路径")
 
     def test_proof_3_renaming_python_314_dll(self):
-        """反证③：把包里的 python314.dll 改名 ⇒ 红（证明依赖的是包内那一份）。"""
         def rename(copy):
             os.replace(os.path.join(copy, python_embed.dll_name()),
                        os.path.join(copy, "python313.dll"))
         self.assert_red_then_green(rename, python_embed.dll_name())
 
     def test_proof_4_swapping_the_runtime_version(self):
-        """反证④：换掉运行时版本 ⇒ 与 pin 的一致性断言红（两条独立来源对账）。"""
         tmp, copy = copy_stage(self.stage)
         try:
             rc, lines = python_embed.check_package_runtime(copy, expect="0.0.0")
@@ -573,7 +490,6 @@ class TheCounterProofSetTest(unittest.TestCase):
         self.assertEqual(rc, 0, "\n".join(lines))
 
     def test_proof_5_two_packs_agree_and_one_byte_differs(self):
-        """反证⑤：两次打包同哈希；改一字节不同哈希（细的版本在 TheZipIsByteReproducibleTest）。"""
         tmp = tempfile.mkdtemp(prefix="t10-hash-")
         try:
             rc, blob, again = support.run_pack(stage_root=os.path.dirname(self.stage), dist=tmp,
@@ -584,11 +500,6 @@ class TheCounterProofSetTest(unittest.TestCase):
             shutil.rmtree(tmp, ignore_errors=True)
 
     def test_proof_6_the_acceptance_is_not_blind_to_a_missing_plugin(self):
-        """★ 反证的行为版 ★ 删掉 platforms/qoffscreen.dll ⇒ 净化环境的无头 GUI **跑不起来**。
-
-        这条与"判据红"不同：它证明**验收本身**（真的跑起来、真的出图）在缺文件时会失败，
-        而不是靠"清单说它该在"。
-        """
         tmp, copy = copy_stage(self.stage)
         try:
             os.remove(os.path.join(copy, "platforms", "qoffscreen.dll"))
@@ -603,14 +514,7 @@ class TheCounterProofSetTest(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
-    # ---------------------------------------------------------------- ★ 票 06 ★
     def test_proof_7_deleting_a_line_from_the_readme_walkthrough_turns_the_judge_red(self):
-        """★ 票 06 的指定反证 ★ 从包内 README 的那一节里删掉一条 ⇒ 红，并点名**那一项**。
-
-        对账的两边**同一份来源**：README 那一节是打包时按**这个二进制自己**报的 app_actions()
-        生成的（跑 --window-probe 读回来），判据再把两者逐字比 —— 手抄两份的话，这里删掉一条
-        根本不会红（那正是"写了就算"）。
-        """
         tmp, copy = copy_stage(self.stage)
         try:
             actions, more = check_portable.packaged_actions(copy)
@@ -627,11 +531,6 @@ class TheCounterProofSetTest(unittest.TestCase):
         self.assertEqual(rc, 0, "没动过的包树必须转绿：\n%s" % "\n".join(lines))
 
     def test_proof_8_the_window_path_criterion_really_runs_the_binary(self):
-        """★ 票 06 ★ 窗口路径那条判据**真的跑那棵树里的 exe**：踩掉无头平台插件 ⇒ 红且点名。
-
-        （"菜单是死项"那一种形态由票面的反证 A 打：把包里那个 exe 换成注掉一处 connect 的构建 ⇒
-        探针点名**那个菜单项**、判据红。这里打的是"这条判据不是只在读文件"：它真的把那个 exe 跑起来。）
-        """
         tmp, copy = copy_stage(self.stage)
         try:
             os.remove(os.path.join(copy, "platforms", "qoffscreen.dll"))

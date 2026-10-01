@@ -1,32 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 10（整段动作批量转换与导出塌陷）的 CLI 缝测试。
-
-票面的四条验收各自对应一个类：
-  * WholeMotionConversionTest  「一条命令把整段动作转成约束驱动」= ik_takeover --frames all（票 10 的第一条）
-  * WholeMotionFoldTest        导出塌陷成**纯 FK**：未接管的帧在**姿势层面**逐帧等于源动作（用户故事 2 的
-                               整段形态），模型自带 IK 在整段上 off，改一帧的目标只改那一帧
-  * PureFkDisclosureTest       ADR-0010 的零开销：产物里那几类**非骨键**的东西，消费者不解算它会发生什么
-                               —— 每一类都给机器判据（IK 记录：源里 on 的帧上折叠是不动点、源里 off 的帧上
-                               让位是承重的）
-  * CounterProofTest           ★ 会失败的那条 ★ 把 IK 让位/折叠拆掉（--pmx_ik_fold off = 票 08 的行为）
-                               ⇒ WholeMotionFoldTest 用的**同一个**比对 helper 必须红，并点名哪根骨、差多少
-  * CounterProofIsSparseOnlyTest  ★ tech lead 复核要求的区别 ★ --pmx_ik_fold off 只在**没把整段**标成
-                                接管的图上才是反证（--frames all 时它 inert：那一格不能失败，也就不是证据）
-  * PmxStaysUntouchedTest      **不写回 PMX**：整条流水线在**只读**的 PMX 副本上照样 rc=0，sha256 前后不变；
-                               反证：对那份副本写一个字节确实会失败（判据不是空的）
-  * HarnessBatchHygieneTest    ★ 真缺陷的钉子 ★ tools/blender_motion_check.bat 的 echo 行里出现 cmd
-                               元字符（'->' 被当成重定向：吞掉 compare 横幅 + 在调用者目录里造文件）
-  * BaselineNotRelaxedTest     判据不许放宽：没有接管时仍然与源文件**逐字节**相同；基线检查在折叠模式下
-                               照样先拒不可复现的源文件；--pmx_ik_fold 的坏值被拒
-
-缝只有 CLI（subprocess 跑 mmdm + 本文件**独立**解析 VMD 的字节 / 读 dump_bones 的 JSONL）。所有数字都从
-资产与自己跑出来的产物上量，期望值不来自被测实现：源姿态来自**源动作**（dump_bones 跑它），
-目标来自**用户给的命令行参数**，只读 PMX 的 sha256 来自文件本身。
-
-Blender + mmd_tools 的离线验收（本文件不跑，见报告的原始输出）：
-    cmd //c "tools\\blender_motion_check.bat" assets\\fixtures\\single-leg-ik.pmx <out.vmd> 0 30
-"""
 import io
 import json
 import math
@@ -44,16 +16,16 @@ TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = os.path.join(ROOT, "build", "test-tmp", "whole-motion")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 
 LEG_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
-LEG_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")            # 模型自带 IK: 帧 0 关 / 15 开 / 30 关
-TOGGLE_ON_MOTION = os.path.join(FIXTURES, "ik-toggle-on-nocam.vmd")  # 模型自带 IK: 全程开
-TOGGLE_OFF_MOTION = os.path.join(FIXTURES, "ik-toggle-off-nocam.vmd")  # 模型自带 IK: 全程关
+LEG_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
+TOGGLE_ON_MOTION = os.path.join(FIXTURES, "ik-toggle-on-nocam.vmd")
+TOGGLE_OFF_MOTION = os.path.join(FIXTURES, "ik-toggle-off-nocam.vmd")
 APPEND_MODEL = os.path.join(FIXTURES, "append-chain.pmx")
 
 HIP, KNEE, ANKLE, TOE, IK_BONE = 1, 2, 3, 4, 5
@@ -61,12 +33,8 @@ HIP_NAME, KNEE_NAME, ANKLE_NAME, TOE_NAME, IK_NAME = "左足", "左ひざ", "左
 LEG_CHAIN, LEG_END = "hip,knee", "ankle"
 GOAL_MOVED = "0.8,0.45,0"
 
-# 姿势比对的容差（MMD 单位 / 度）。实测（本文件打印）：折叠模式下未接管帧的最大偏差 ~3e-07 单位、
-# ~5e-05 度（VMD 的 float32 键 + 四元数往返的余量），而反证那一侧的偏差是 0.564 单位 / 94.67 度 ——
-# 两者差 3 个数量级以上，这条线抓得住。
 TOL_POSITION = 1.0e-4
 TOL_ROTATION_DEGREES = 1.0e-3
-# 反证的判据（量出来的数字，写死在断言里：不再"大概很大"）。
 LEGACY_DRIFT_UNITS = 0.564432408
 LEGACY_DRIFT_DEGREES = 94.6731237
 LEGACY_DRIFT_BONE = "左つま先"
@@ -88,7 +56,7 @@ def run_mmdm(*argv, timeout=600, cwd=ROOT):
                           errors="replace", timeout=timeout, cwd=cwd)
 
 
-sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
+sha256_file = hashing.sha256_file
 
 
 def read_bytes(path):
@@ -109,11 +77,6 @@ def collapse(model, motion, output, *argv):
     return run_mmdm("collapse", "--model", model, "--motion", motion, "--output", output, *argv)
 
 
-# ---------------------------------------------------------------- VMD 的**独立**解析（测试自用）
-#
-# 布局来源：src/io/vmd_file.h / src/io/vmd_reader.cpp。本文件只用它做被测程序管不着的事：
-# ① 数 IK 段有哪几帧、每帧每根骨的开关；② 把 IK 段整个删掉（"消费者完全不解算 IK 段"的那条重放路）。
-
 VMD_BONE_STRIDE = 111
 
 
@@ -122,7 +85,6 @@ def vmd_name(text):
 
 
 def write_vmd(path, model_name, bone_keys=(), ik_keys=(), ik_visible=1):
-    """只写骨键 + IK 段（其余段 0 键）。ik_visible = 表示枠记录里那个字节（票 25 的反证旋钮）。"""
     ensure_tmp()
     out = bytearray()
     out += b"Vocaloid Motion Data 0002".ljust(30, b"\x00")
@@ -134,8 +96,8 @@ def write_vmd(path, model_name, bone_keys=(), ik_keys=(), ik_visible=1):
         out += struct.pack("<3f", *position)
         out += struct.pack("<4f", *quat)
         out += bytes(64)
-    out += struct.pack("<I", 0)          # morph
-    for _ in range(3):                    # camera / light / self shadow
+    out += struct.pack("<I", 0)
+    for _ in range(3):
         out += struct.pack("<I", 0)
     out += struct.pack("<I", len(ik_keys))
     for frame, states in ik_keys:
@@ -149,7 +111,6 @@ def write_vmd(path, model_name, bone_keys=(), ik_keys=(), ik_visible=1):
 
 
 def vmd_ik_section_offset(data):
-    """返回 IK 段**键数那个 u32**的偏移（前面各段按布局扫过去）。"""
     offset = 50
     bone_count, = struct.unpack_from("<I", data, offset)
     offset += 4 + bone_count * VMD_BONE_STRIDE
@@ -165,7 +126,6 @@ def vmd_ik_section_offset(data):
 
 
 def parse_vmd_ik(path):
-    """IK 段：逐帧的 {骨名: enabled}（外加文件大小与尾部字节），独立于被测程序。"""
     data = read_bytes(path)
     offset = vmd_ik_section_offset(data)
     ik_count, = struct.unpack_from("<I", data, offset)
@@ -184,10 +144,6 @@ def parse_vmd_ik(path):
 
 
 def strip_ik_section(path, out_path):
-    """把 IK 段整段删掉（键数写 0）——"消费者一个 IK 记录都不解算"的那条重放路。
-
-    骨段与其余段**逐字节原样**（只动 IK 段的键数），所以这条重放路与产物唯一的差别就是
-    "模型自带 IK 是活的"。"""
     data = read_bytes(path)
     offset = vmd_ik_section_offset(data)
     inner = bytearray(data)
@@ -198,8 +154,6 @@ def strip_ik_section(path, out_path):
 
 
 def ik_state_at(records, bone_name, frame):
-    """动作采样对 IK 开关的口径（motion_sampler.h）：取帧号 <= frame 的最后一个键；
-    早于第一个键时取第一个键的值；一个键都没提这根骨时**默认开**。"""
     relevant = [entry for entry in records if bone_name in entry["entries"]]
     if not relevant:
         return True
@@ -213,10 +167,7 @@ def ik_state_at(records, bone_name, frame):
     return best["entries"][bone_name]
 
 
-# ---------------------------------------------------------------- 姿态比对
-
 def dump_world(model, motion, tag, start=0, end=30):
-    """{(frame, bone_name): 16 个 float 的行主序世界矩阵}（dump_bones 的 JSONL）。"""
     ensure_tmp()
     out = tmp_path(tag + ".jsonl")
     proc = run_mmdm("dump_bones", "--model", model, "--motion", motion, "--start", str(start),
@@ -249,9 +200,6 @@ def quat_from_matrix(m):
 
 
 def rotation_degrees(a, b):
-    """两个四元数之间的测地角（度）。**不用** 2*acos(|dot|)：dot 在 1 附近时 float32 噪声会被
-    acos 放大（src/eval/ik_pose.h 里有同一条说明）。用 atan2(|sin|, cos) 再乘 2（四元数空间 ->
-    旋转空间），与矩阵迹公式交叉验证过：94.6731237 度两边一致。"""
     dot = sum(a[i] * b[i] for i in range(4))
     if dot < 0.0:
         dot = -dot
@@ -264,9 +212,6 @@ def world_position(m):
 
 
 def compare_poses(before, after, label, skip_frames=()):
-    """逐帧逐骨比对两份 dump_world。返回 (worst_pos, worst_rot_deg, worst_pos_at, worst_rot_at)。
-
-    skip_frames：被接管的帧**本来就要变**（用户改过那一帧的目标），比对时把它们排除掉。"""
     skip = set(skip_frames)
     worst_pos = (0.0, None, None)
     worst_rot = (0.0, None, None)
@@ -291,8 +236,6 @@ def compare_poses(before, after, label, skip_frames=()):
 
 
 def changed_frames(before, after, tol_position=TOL_POSITION, tol_degrees=TOL_ROTATION_DEGREES):
-    """姿势**超出容差**的帧号（不是「字节不同」：VMD 的 float32 键与四元数往返会带来 ~1e-7 的余量，
-    逐位比较会把 5 个帧的末位差当成「姿势变了」，那是个假的判据）。"""
     moved = set()
     for (frame, _bone) in before:
         delta = math.dist(world_position(before[(frame, _bone)]), world_position(after[(frame, _bone)]))
@@ -312,8 +255,6 @@ def selfcheck(stdout):
             "position": float(match.group(3)), "rotation": float(match.group(4))}
 
 
-# ---------------------------------------------------------------- 流水线助手
-
 def build_graph(tag, motion=LEG_MOTION, model=LEG_MODEL, *extra):
     graph = tmp_path(tag + ".ikgraph")
     proc = convert(model, motion, graph, *extra)
@@ -323,7 +264,6 @@ def build_graph(tag, motion=LEG_MOTION, model=LEG_MODEL, *extra):
 
 
 def whole_motion_pipeline(tag, motion=LEG_MOTION, goal_frame=None, goal=None, *extra):
-    """转换 -> --frames all（整段接管）-> [改一帧的目标] -> 塌陷。返回 (output, marks, proc)。"""
     graph = build_graph(tag, motion)
     marks = [take_over(LEG_MODEL, graph, "--motion", motion, "--frames", "all")]
     if goal_frame is not None:
@@ -337,7 +277,6 @@ def whole_motion_pipeline(tag, motion=LEG_MOTION, goal_frame=None, goal=None, *e
 
 
 def single_frame_pipeline(tag, motion=LEG_MOTION, frame=12, *extra):
-    """票 08 的场景（只接管一帧）：折叠模式下它也必须让其余帧保持源姿态。"""
     graph = build_graph(tag, motion)
     mark = take_over(LEG_MODEL, graph, "--frame", str(frame), "--goal", GOAL_MOVED)
     if mark.returncode != 0:
@@ -348,8 +287,6 @@ def single_frame_pipeline(tag, motion=LEG_MOTION, frame=12, *extra):
 
 
 class MmdmTestCase(unittest.TestCase):
-    """共同的前置：被测程序在。"""
-
     @classmethod
     def setUpClass(cls):
         if not os.path.exists(MMDM):
@@ -357,11 +294,7 @@ class MmdmTestCase(unittest.TestCase):
         ensure_tmp()
 
 
-# ---------------------------------------------------------------- 票面第一条：一条命令把整段转成约束驱动
-
 class WholeMotionConversionTest(MmdmTestCase):
-    """ik_takeover --frames all：把 [0..max_frame] 全标成接管（每一帧都能反复微调），一条命令。"""
-
     def test_frames_all_marks_every_frame_of_the_motion(self):
         graph = build_graph("all-frames")
         mark = take_over(LEG_MODEL, graph, "--motion", LEG_MOTION, "--frames", "all")
@@ -400,19 +333,10 @@ class WholeMotionConversionTest(MmdmTestCase):
         self.assertIn("no bone, morph or camera tracks at all", mark.stdout)
 
 
-# ---------------------------------------------------------------- 整段折叠：未接管的帧逐帧等于源姿态
-
 class WholeMotionFoldTest(MmdmTestCase):
-    """交付的 VMD 对消费者是**纯 FK**：模型自带 IK 不再改动被接管的链，其余帧的姿势逐帧不变。"""
-
     def test_a_single_frame_takeover_keeps_every_other_frame_at_the_source_pose(self):
-        """票 08 的场景（只接管帧 12）+ 票 10 的折叠：其余帧**姿势**逐帧不变。
-
-        反证见 CounterProofTest（同一份比对 helper 换成 --pmx_ik_fold off ⇒ 必须红）。"""
         output, proc = single_frame_pipeline("fold-single", LEG_MOTION)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        # ★ 承重的那条断言放最前面 ★：姿势的比对**先**判，日志行的检查放最后 —— 反证运行时要点名
-        #   「哪根骨、差多少」，而不是先说「日志里少了一行」。
         source = dump_world(LEG_MODEL, LEG_MOTION, "fold-single-src")
         product = dump_world(LEG_MODEL, output, "fold-single-out")
         worst_pos, worst_rot = compare_poses(source, product, "fold-single", skip_frames=[12])
@@ -422,14 +346,12 @@ class WholeMotionFoldTest(MmdmTestCase):
         print("FOLD single frame 12: frames whose POSE differs beyond tolerance = %s" % moved)
         self.assertEqual(moved, [12], "只接管了一帧 ⇒ 只有那一帧的姿势可以变")
         self.assertIn("collapse.pmx_ik.whole_motion:", proc.stdout)
-        # 被接管的那一帧上目标真的被够到了（期望值 = 命令行给的点）
         goal = tuple(float(v) for v in GOAL_MOVED.split(","))
         reach = math.dist(world_position(product[(12, ANKLE_NAME)]), goal)
         print("FOLD single frame 12: effector to the given goal=%.9g" % reach)
         self.assertLess(reach, TOL_POSITION, proc.stdout)
 
     def test_the_whole_motion_reproduces_the_source_pose_at_every_frame(self):
-        """整段接管（全部快照目标）= 一次"不移动任何东西"的编辑 ⇒ 产物逐帧等于源动作。"""
         output, marks, proc = whole_motion_pipeline("fold-whole-snapshot", LEG_MOTION)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         source = dump_world(LEG_MODEL, LEG_MOTION, "fold-whole-src")
@@ -440,7 +362,6 @@ class WholeMotionFoldTest(MmdmTestCase):
         self.assertEqual(selfcheck(proc.stdout)["frames"], 31, proc.stdout)
 
     def test_a_source_with_the_ik_on_the_whole_time_is_folded_too(self):
-        """模型自带 IK 全程开着（ik-toggle-on）：整段快照接管 ⇒ 产物逐帧等于源动作。"""
         output, marks, proc = whole_motion_pipeline("fold-whole-toggle-on", TOGGLE_ON_MOTION)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         source = dump_world(LEG_MODEL, TOGGLE_ON_MOTION, "fold-toggle-src")
@@ -466,7 +387,6 @@ class WholeMotionFoldTest(MmdmTestCase):
         self.assertLess(end_reach, TOL_POSITION, proc.stdout)
 
     def test_the_models_own_ik_is_off_at_every_frame_of_the_product(self):
-        """机器判据：产物里模型自带 IK 在 [0..max_frame] 上**每一帧**都是关的 ⇒ 消费者不会解算它。"""
         for tag, motion in (("off-all-leg", LEG_MOTION), ("off-all-toggle", TOGGLE_ON_MOTION)):
             output, marks, proc = whole_motion_pipeline(tag, motion)
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -478,7 +398,6 @@ class WholeMotionFoldTest(MmdmTestCase):
             self.assertIn("is OFF over the whole motion", proc.stdout)
 
     def test_the_source_ik_records_are_kept_and_overridden_to_off(self):
-        """源动作自己的 IK 记录帧**还在**（只把 on 改成 off）：帧号与记录数不变。"""
         output, marks, proc = whole_motion_pipeline("ik-override", LEG_MOTION)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         source = parse_vmd_ik(LEG_MOTION)
@@ -494,7 +413,6 @@ class WholeMotionFoldTest(MmdmTestCase):
         self.assertEqual([r["entries"].get(IK_NAME) for r in product["records"]], [False, False, False])
 
     def test_no_ik_record_is_added_when_the_source_says_off_the_whole_time(self):
-        """源动作自己整段关着 ⇒ 让位不需要写任何东西（IK 段逐字节不变）。"""
         output, marks, proc = whole_motion_pipeline("ik-off-source", TOGGLE_OFF_MOTION)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         source = parse_vmd_ik(TOGGLE_OFF_MOTION)
@@ -516,20 +434,7 @@ class WholeMotionFoldTest(MmdmTestCase):
         print("FOLD determinism: %d bytes sha256=%s" % (len(first), sha256_file(output)))
 
 
-# ---------------------------------------------------------------- 零开销披露（ADR-0010 / MUST 4）
-
 class PureFkDisclosureTest(MmdmTestCase):
-    """产物里有哪几类**非骨键**的东西？消费者**不解算**它们会发生什么？每一类一条机器判据。
-
-    第 1 类：**IK 记录**（帧 0 一条 off + 源动作自己那几帧的 on 被改写成 off）。
-      * 消费者按 VMD 规范解释它（MMD / mmd_tools 都解释；ADR-0004 的 2026-09-28 补记在真 MMD 上验过）
-        ⇒ 模型自带 IK 在整段上都不解算，我们折进键里的姿态被原样播出来；
-      * 消费者**完全不解算 IK 段**（本用例把 IK 段整段删掉 = 模型自带 IK 全程活着，即 internal_ik 的
-        --pmx_ik on 那条路）⇒ 在**源动作里 IK 本来就开着**的帧上，折叠是不动点（键里写的就是那个解），
-        姿态不变；在**源动作里 IK 关着**的帧上，那根 IK 会**真的解一遍**，姿态会变 —— 判据就是下面
-        那两个断言（一个绿、一个红，红的那条量出数字）。
-    """
-
     def test_the_ik_records_are_load_bearing_and_the_fold_is_a_fixed_point(self):
         output, marks, proc = whole_motion_pipeline("disclosure", LEG_MOTION)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -554,27 +459,17 @@ class PureFkDisclosureTest(MmdmTestCase):
         self.assertGreater(worst_idle, 0.05, proc.stdout)
 
 
-# ---------------------------------------------------------------- 反证：把让位/折叠拆掉必须红
-
 class CounterProofTest(MmdmTestCase):
-    """★ 票面第四条的会失败路径 ★：产物里出现"需要消费者解算 IK 才有意义"的东西 ⇒ 验收必须红。
-
-    --pmx_ik_fold off = 票 08 的行为（只在接管帧写 off@f + f+1 还原、不折叠）。它让**同一个**比对
-    helper 红，并且点名哪根骨、差多少。
-    """
-
     def test_without_the_fold_the_untouched_frames_drift(self):
         output, proc = single_frame_pipeline("no-fold", LEG_MOTION, 12, "--pmx_ik_fold", "off")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("pmx_ik_fold=off", proc.stdout)
-        # 旧自检（只看接管帧）在这里**是绿的** —— 这正是票 10 要闭合的洞：它看不见姿势漂了。
         check = selfcheck(proc.stdout)
         self.assertLess(check["position"], 1e-4, proc.stdout)
         self.assertEqual(check["frames"], 1, proc.stdout)
         source = dump_world(LEG_MODEL, LEG_MOTION, "no-fold-src")
         product = dump_world(LEG_MODEL, output, "no-fold-out")
         worst_pos, worst_rot = compare_poses(source, product, "no-fold")
-        # ★ 这条断言就是 WholeMotionFoldTest 那条的**反面**：同一个 helper，换成 --pmx_ik_fold off ⇒ 红 ★
         self.assertGreater(worst_pos[0], 0.5, proc.stdout)
         self.assertGreater(worst_rot[0], 90.0, proc.stdout)
         self.assertEqual(worst_pos[2], LEGACY_DRIFT_BONE, "点名：漂得最狠的是这根骨")
@@ -601,27 +496,15 @@ class CounterProofTest(MmdmTestCase):
 
 
 class CounterProofIsSparseOnlyTest(MmdmTestCase):
-    """★ tech lead 复核（票 10 合并时）要求钉住的区别 ★：--pmx_ik_fold off **只在约束图没有把整段标成
-    接管时**才是反证。
-
-    他第一次复现时把反证产物建在 --frames all 的流上，在 Blender + mmd_tools 上与 fold-on **逐字节同结果**
-    ⇒ "分辨不出来"。原因是那种配置下**整段让位由另一条路径完成**：每一帧都是接管帧 ⇒ 逐帧 off@f + f+1
-    还原在整段上都成立（采样口径是"帧号 <= f 的最后一个键"），键也由解算路径逐帧稠密写出。⇒ 两种配置的
-    语义都必须被钉住，否则下一个人会把"这个开关是死的"当成结论。
-    """
-
     def test_with_the_whole_motion_taken_over_the_knob_is_inert_and_the_product_stays_correct(self):
-        # 全位置参数：helper 的签名是 (tag, motion, goal_frame, goal, *extra)，关键字参数后面不能再跟位置参数
         output, marks, proc = whole_motion_pipeline("inert", LEG_MOTION, 12, GOAL_MOVED, "--pmx_ik_fold", "off")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("pmx_ik_fold=off", proc.stdout)
-        # 机制：整段上没有一个帧是"模型自带 IK 开着"的（逐帧 off@f 在整段上成立）
         records = parse_vmd_ik(output)["records"]
         states = sorted({ik_state_at(records, IK_NAME, frame) for frame in range(0, 31)})
         print("INERT (--frames all + --pmx_ik_fold off): sampled IK state over 0..30 = %s, ik record frames = %s"
               % (states, sorted({entry["frame"] for entry in records})))
         self.assertEqual(states, [False], "整段都不解算那根模型自带 IK（所以消费者看到的还是纯 FK）")
-        # 姿势：除被改的那一帧外逐帧等于源动作 ⇒ 消费者侧是对的 ⇒ 这个配置**不是**反证
         source = dump_world(LEG_MODEL, LEG_MOTION, "inert-src")
         product = dump_world(LEG_MODEL, output, "inert-out")
         worst_pos, worst_rot = compare_poses(source, product, "inert", skip_frames=[12])
@@ -633,7 +516,6 @@ class CounterProofIsSparseOnlyTest(MmdmTestCase):
         self.assertLess(worst_rot[0], TOL_ROTATION_DEGREES, proc.stdout)
 
     def test_the_same_knob_breaks_a_sparse_graph_and_this_is_the_regression_recipe(self):
-        """反面（回归就用这条口径）：只接管一帧 + 同一个开关 ⇒ 整段漂，数字与 CounterProofTest 同源。"""
         output, proc = single_frame_pipeline("sparse-recipe", LEG_MOTION, 12, "--pmx_ik_fold", "off")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("pmx_ik_fold=off", proc.stdout)
@@ -650,19 +532,11 @@ class CounterProofIsSparseOnlyTest(MmdmTestCase):
         self.assertGreater(worst_rot[0], 90.0)
 
 
-# ---------------------------------------------------------------- 不写回 PMX
-
 class PmxStaysUntouchedTest(MmdmTestCase):
-    """**PMX 是只读资产**（ADR-0010）：整条流水线前后 sha256 不变；连只读的 PMX 都不影响它 rc=0。
-
-    反证：对那份只读副本写一个字节**确实会失败** —— 证明"只读"这条守卫不是空的（若哪天有代码去写 PMX，
-    它会在同一处炸出来，而不是静默改掉用户的资产）。
-    """
-
     def _read_only_copy(self, tag):
         ensure_tmp()
         copy = tmp_path(tag + ".pmx")
-        if os.path.exists(copy):          # 上一次跑留下的只读副本：先解掉只读再删
+        if os.path.exists(copy):
             os.chmod(copy, 0o666)
             os.remove(copy)
         with open(LEG_MODEL, "rb") as src, open(copy, "wb") as dst:
@@ -687,18 +561,13 @@ class PmxStaysUntouchedTest(MmdmTestCase):
         print("PMX read-only run: sha256 %s -> %s (unchanged=%s), product=%d bytes"
               % (before, after, before == after, os.path.getsize(output)))
         self.assertEqual(before, after, "整条流水线不许改 PMX 一个字节")
-        # 反证：这份副本**真的**写不进去（否则上面那条断言是空的）
         with self.assertRaises(PermissionError):
             open(model, "wb")
         print("PMX read-only counter proof: opening it for writing raises PermissionError "
               "(so 'nobody wrote it' is not vacuous)")
 
 
-# ---------------------------------------------------------------- 判据不许放宽
-
 class BaselineNotRelaxedTest(MmdmTestCase):
-    """collapse 的逐字节基线检查一个字不许动：折叠模式开不开都一样先验、照样拒。"""
-
     def test_zero_takeover_is_still_byte_identical_with_the_fold_default_on(self):
         cases = [("baseline-leg", LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END),
                  ("baseline-append", APPEND_MODEL, os.path.join(FIXTURES, "append-chain.vmd"),
@@ -719,13 +588,6 @@ class BaselineNotRelaxedTest(MmdmTestCase):
                   % (tag, os.path.getsize(output), sha256_file(output)))
 
     def test_a_takeover_does_not_let_a_non_reproducible_source_through(self):
-        """**判据没放宽** ⇒ 基线检查拒绝，**即使这次要接管几帧**。
-
-        票 25 换了这条反证的形态（票 23 用的是**交错**轨道）：交错现在能逐字节交还了
-        （BoneKeyframe::file_record，见 tests/test_25_interleaved_tracks.py）。装不下的是表示枠记录里
-        **visible = 2**（内部只有 bool ⇒ 写回去只能是 0/1）。骨键仍然交错且**乱序**，用来证明
-        「这次拒的不是交错」。
-        """
         interleaved = write_vmd(tmp_path("interleaved-10.vmd"), "付与チェーン",
                                 bone_keys=[("親", 0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0, 1.0)),
                                            ("abcd日本語ですテスト", 10, (0.0, 0.2, 0.0), (0.0, 0.0, 0.0, 1.0)),
@@ -747,31 +609,12 @@ class BaselineNotRelaxedTest(MmdmTestCase):
         print("BASELINE guard with a takeover: refused (%s)" % proc.stdout.strip().splitlines()[-1][:140])
 
 
-
 class HarnessBatchHygieneTest(MmdmTestCase):
-    """★ tech lead 复核时抓到的**真缺陷**★：tools/blender_motion_check.bat 的 echo 行 + cmd 的元字符。
-
-    那条（修之前的） echo [INFO] compare (world matrices -> deformation matrices, tolerance %TOL%) 里的
-    '>' 被 cmd.exe 当成**重定向**：调用者的目录里冒出未跟踪文件 deformation（60 字节 = 那行被吞掉的
-    文字），而那行 compare 消息**一个字都没打进日志**。两件事都不是"无害"：污染调用者目录，
-    以及一条用户可见的消息悄悄变成没有的。
-
-    判据（**不需要 Blender**：用真实 cmd.exe 逐条执行 bat 里的 echo 行，再整只 bat 在临时 cwd 里跑一遍）：
-      * 每条 echo 行的**文本真的出现在输出里**（stdout + stderr 合起来看； 1>&2 是本仓库有意的 stderr
-        重定向，白名单式地先剥掉再比）；
-      * 跑完**调用者的目录里不许出现新文件**（重定向的硬症状：目录前后文件集合必须相同）；
-      * compare 那行**必须带容差数字**（用 TOL=1e-4 再跑一遍那行，断言渲染出来的文本含 "tolerance 1e-4"）；
-      * 文本层面再把 bat 里每个 --out/--output/--output-dir 的落点钉在 %WORK% 里。
-    反证（报告里给三次原始输出）：把那条 echo 行换回 '->' ⇒ 前两条用例都红（文本没打出来 + 目录里多了
-    deformation）。
-    """
-
     HARNESS = os.path.join(ROOT, "tools", "blender_motion_check.bat")
     COMPARE_BANNER = "compare (world matrices to deformation matrices, tolerance "
     REDIRECT_TAIL = re.compile(r"[ ]+1>&2[ ]*$")
 
     def _env(self, extra=None):
-        """最小环境：cmd.exe 要的几项 + 让 %VAR% 保持字面（不然期望文本没法独立算出来）。"""
         env = {
             "SystemRoot": os.environ.get("SystemRoot", "C:\\Windows"),
             "PATH": os.environ.get("PATH", ""),
@@ -782,7 +625,6 @@ class HarnessBatchHygieneTest(MmdmTestCase):
         return env
 
     def _echo_lines(self, path):
-        """整行（含 echo 关键字）：要把它交给 cmd 跑，光有文本会被 cmd 当成命令去执行。"""
         lines = []
         for raw in io.open(path, encoding="utf-8").read().splitlines():
             stripped = raw.strip()
@@ -793,26 +635,21 @@ class HarnessBatchHygieneTest(MmdmTestCase):
         return lines
 
     def _expected_text(self, line):
-        """cmd 会剥掉 ^ 转义、把 1>&2 当重定向：两者都先还原成"应该打出来的文本"。"""
         return self.REDIRECT_TAIL.sub("", line[5:]).replace("^", "")
 
     def _probe_line(self, line, work, extra_env=None):
         before = sorted(os.listdir(work))
-        # 字符串形式（不是 argv 列表）逐字交给 CreateProcess：列表形式会让 Python 把行里的双引号转义成
-        # "（cmd 会把它原样打出来），而这里要判的正是 cmd 怎么解析这一行。
         proc = subprocess.run("cmd /c " + line, cwd=work, env=self._env(extra_env),
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         after = sorted(os.listdir(work))
         return proc, before, after
 
     def test_every_echo_line_prints_its_text_and_creates_no_file(self):
-        """反证前必须红的那条：cmd 的元字符（> < | &）会把 echo 变成重定向/管道。"""
         work = tmp_path("bat-probe")
         os.makedirs(work, exist_ok=True)
         for stale in os.listdir(work):
             os.remove(os.path.join(work, stale))
         lines = self._echo_lines(self.HARNESS)
-        # 正控：真的读到了 echo 行（否则"没东西可查"会假装绿）
         self.assertGreaterEqual(len(lines), 5, "bat 里的 echo 行没读到：检查被改了？")
         print("BAT-PROBE: %d echo line(s) in %s" % (len(lines), os.path.relpath(self.HARNESS, ROOT)))
         for line in lines:
@@ -829,7 +666,6 @@ class HarnessBatchHygieneTest(MmdmTestCase):
                              % (line, sorted(set(after) - set(before))))
 
     def test_the_compare_banner_reaches_the_log_with_the_tolerance(self):
-        """那行 compare 横幅必须在、而且带容差数字（修之前它被整行吞掉）。"""
         banners = [line for line in self._echo_lines(self.HARNESS) if self.COMPARE_BANNER in line]
         self.assertEqual(len(banners), 1,
                          "bat 里必须正好有一条 compare 横幅 %r（现在 %d 条：%s）"
@@ -844,17 +680,11 @@ class HarnessBatchHygieneTest(MmdmTestCase):
         self.assertEqual(before, after)
 
     def test_the_whole_harness_leaves_the_callers_directory_alone(self):
-        """整只 bat 在一个临时 cwd 里跑：**不管 rc 是多少**，调用者目录的文件集合不许变。
-
-        （Blender 不在本机时 bat 会在 :no_blender 退出；在的话会真跑完 —— 两种情况下这条判据都成立，
-        所以它不 skip、也不随机器变严。）"""
         work = tmp_path("bat-cwd")
         os.makedirs(work, exist_ok=True)
         for stale in os.listdir(work):
             os.remove(os.path.join(work, stale))
         before = sorted(os.listdir(work))
-        # argv 列表 + cmd /c <bat> <args>：实测过的形式。字符串形式带引号会被 cmd 的引号规则弄坏
-        # （"The filename, directory name, or volume label syntax is incorrect."，rc=1、bat 没跑起来）。
         proc = subprocess.run(["cmd", "/c", self.HARNESS, LEG_MODEL, LEG_MOTION, "0", "30"], cwd=work,
                               env=self._env(), stdout=subprocess.PIPE,
                               stderr=subprocess.PIPE, timeout=900)
@@ -868,7 +698,6 @@ class HarnessBatchHygieneTest(MmdmTestCase):
         self.assertEqual(before, after, "整只 bat 在调用者目录里造了文件：%s" % sorted(set(after) - set(before)))
 
     def test_every_output_path_of_the_harness_is_under_work(self):
-        """文本层面：bat 里每个 --out/--output/--output-dir 的落点都必须在 %WORK% 下（不许是相对路径）。"""
         text = io.open(self.HARNESS, encoding="utf-8").read()
         hits = re.findall(r"--(?:out|output|output-dir)[ ]+(\"[^\"]*\"|[^ \r\n]+)", text)
         self.assertGreaterEqual(len(hits), 4, "没读到 --out/--output 的落点（bat 被改了？）：%s" % hits)
@@ -878,15 +707,12 @@ class HarnessBatchHygieneTest(MmdmTestCase):
                             "输出落点不在 %%WORK%% 下（会把文件写进调用者目录）：%s" % target)
 
 
-
-# ---------------------------------------------------------------- 票 35：插入键的曲线规则（折叠这一侧）
-
 APPEND_CHAIN, APPEND_END = "parent,rotate_child", "long_name"
+# 64 字节插值块的规范布局（VMD 格式；同 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block）
 DEFAULT_KEY_CURVES = ((20, 20, 107, 107), (20, 20, 107, 107), (20, 20, 107, 107), (20, 20, 107, 107))
 
 
 def bone_records_of(blob):
-    """骨段：[(名字, 帧, 111 字节原始记录)]（本文件独立解析，不用被测实现的任何东西）。"""
     count = struct.unpack_from("<i", blob, 50)[0]
     out = []
     for index in range(count):
@@ -897,13 +723,11 @@ def bone_records_of(blob):
 
 
 def record_curves(rec):
-    """一条记录的 4 条曲线：每条 = (x1,y1,x2,y2)（64 字节块的滑窗布局，见 src/io/vmd_file.cpp）。"""
     blk = rec[47:111]
     return tuple(tuple(blk[c * 16:c * 16 + 16][k] for k in (0, 4, 8, 12)) for c in range(4))
 
 
 def canonical_curve_block(curves):
-    """规范插值块（src/io/vmd_file.cpp canonical_bone_interpolation_block 的布局，按文档重写一遍）。"""
     (xx1, xy1, xx2, xy2), (yx1, yy1, yx2, yy2), (zx1, zy1, zx2, zy2), (rx1, ry1, rx2, ry2) = curves
     rows = [[xx1, yx1, 0, 0, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2],
             [yx1, zx1, rx1, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2, 0],
@@ -913,19 +737,6 @@ def canonical_curve_block(curves):
 
 
 class InsertedLinkKeyCurvesTest(MmdmTestCase):
-    """★ 票 35 的牙口（折叠这一侧）★：折叠时**新插入的链节键**的曲线只有一份实现。
-
-    被测的那条规则：右邻（帧号 > f 里最小的）优先 → 左邻（帧号 < f 里最大的）→ MMD 默认
-    （线性 20,20,107,107）。它现在住在 eval/vmd_draft.h 的 inserted_key_curves，折叠的 write_link_key
-    与编辑的 fill_inserted_curves 都只调它 —— 所以改那条规则，**这一条用例与 test_32_motion_edit 的
-    对应用例必须一起红**。
-
-    期望值**不来自被测实现**：本文件按 VMD 的字节布局独立解析源文件与产物，再按上面那条规则自己算
-    一遍 64 字节块。样机 assets/fixtures/append-chain.vmd 正好把两档都逼出来：
-      * 親 在帧 0 与 20 有源键（两条的曲线**不同**）⇒ 帧 1..19 的新键取的是**右邻 親@20**；
-      * 回転付与子 一个源键都没有 ⇒ 新键取**默认**。
-    """
-
     @classmethod
     def setUpClass(cls):
         super(InsertedLinkKeyCurvesTest, cls).setUpClass()
@@ -933,7 +744,6 @@ class InsertedLinkKeyCurvesTest(MmdmTestCase):
         cls.source = os.path.join(FIXTURES, "append-chain.vmd")
 
     def test_the_python_layout_matches_the_frozen_golden_block(self):
-        """本文件重写的规范块布局先钉在票 25 的默认块上（20,20,107,107 那张 4x16 滑窗）。"""
         golden = bytes([20, 20, 0, 0, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107,
                         20, 20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0,
                         20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0, 0,
@@ -958,7 +768,6 @@ class InsertedLinkKeyCurvesTest(MmdmTestCase):
         source = bone_records_of(read_bytes(self.source))
         product = bone_records_of(read_bytes(output))
         source_keys = {(name, frame): rec for name, frame, rec in source}
-        # 判据不是空的：源里 親@0 与 親@20 的曲线必须**不同**（否则「右邻优先」这条规则测不出来）。
         left_curves = record_curves(source_keys[("親", 0)])
         right_curves = record_curves(source_keys[("親", 20)])
         self.assertNotEqual(left_curves, right_curves, "亲@0 与 親@20 的曲线相同 ⇒ 这条判据抓不住右邻优先")
@@ -966,10 +775,9 @@ class InsertedLinkKeyCurvesTest(MmdmTestCase):
         checked = 0
         for name, frame, rec in product:
             if (name, frame) in source_keys:
-                continue                       # 源文件自己的记录：本用例不管（折叠会改它的旋转）
+                continue
             if name != "親":
                 continue
-            # 右邻 = 源里帧号 > frame 的最小者 = 親@20（帧 1..19 都有右邻，所以期望值全是它）
             expected = canonical_curve_block(right_curves)
             self.assertEqual(rec[47:111], expected,
                              "親@%d 的新键没有取右邻（親@20）的曲线：%s" % (frame, proc.stdout[-400:]))

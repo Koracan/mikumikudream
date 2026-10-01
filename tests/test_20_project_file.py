@@ -1,28 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 20：**最小工程文件** —— 存/读的判据（正控 + 会失败的路）。
-
-票面的五条 Checklist 与四条硬要求逐条落到这里（编号见各用例的 docstring）：
-
-  * **存 -> 读 -> 再存逐字节相同**（Python 自己读盘算 sha256，不是实现自述）；
-  * **动作里的键逐位保住**：Python **独立解析**源 VMD，定出「内部表示装不下、必须留原字节」的那些
-    记录（入库样机：64 字节插值块 99/111、名字段 2/111），再逐条与工程文件里的 hex 对账；
-  * **max_frame / 时间轴末帧是派生量**：文件里的 end/end_live 只是**装载记录**，装载之后从**键**重算
-    —— 构造「文件记录 != 真实末帧」的两个方向（记录偏大 / 偏小）都必须落在**活值**上；
-  * **图那格**：不透明 blob 逐字节往返（== 独立生产者 ik_graph_from_model 建出来的 .ikgraph），
-    换错模型装载**点名拒绝**；
-  * **撤销栈**：save **不是**可撤销动作（写盘前后 depth / cursor / 栈顶字节逐位不变），
-    load = 新会话 ⇒ **空栈**；
-  * 工程文件**不出现在导出面**：删掉它，交付的 PMX + VMD 依然完整（源资产一个字节没变、
-    交付产物与它在不在无关）。
-
-独立生产者（判据不靠实现自述）：
-  * Python 自己的 VMD 段解析器（字段宽度写死；读不到底就判红 —— 判据的地基）；
-  * Python 的 json + hashlib（sha256 自己算）；
-  * 命令行 **ik_graph_from_model**（建图）与 **motion_set_key**（交付产物）。
-
-跑法：<python> tests/run_all.py --pattern "test_20_*.py"（或 cmd //c tools\test.bat）。
-"""
 import json
 import os
 import shutil
@@ -40,7 +16,7 @@ TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402
 
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 from ground_truth import require_miku  # noqa: E402
@@ -51,20 +27,13 @@ FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 LEG_PMX = os.path.join(FIXTURES, "single-leg-ik.pmx")
 LEG_VMD = os.path.join(FIXTURES, "single-leg-ik.vmd")
 OTHER_PMX = os.path.join(FIXTURES, "append-chain.pmx")
-# ★ 票 55b ★：源动作改读**入库样机** shrinkable-tail.vmd（原来读 .dsh/ground/ 下的第三方动作）。
-# 它为什么够用（实测）：111 条骨键 / 12 条骨轨 + 1 条名字段非法轨 / **2 条名字段不是合法 CP932**
-# （帧 605/608）/ 99 条非规范插值块 / 1 条形态键（帧 615）/ IK 关在 610（不在末帧）/ 末帧 620 上只有
-# 两条骨键（センター / 頭）⇒ 删掉它们之后活范围真的从 620 缩到 615。
 SHIPPED_SOURCE = os.path.join(FIXTURES, "shrinkable-tail.vmd")
-# 会改变本文件判定的环境变量：每个用例都**显式清掉**（不显式清环境时「本机绿」证明不了什么）。
 INJECTIONS = ("MMDM_TIMELINE_SHRINK_LAST_FRAME", "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS",
               "MMDM_RESTORE_BYPASS", "MMDM_TAKEOVER_BYPASS", "MMDM_TIMELINE_CACHE_CORRUPT",
               "MMDM_TIMELINE_TIME_BASE", "MMDM_GIZMO_FLIP_AXIS", "MMDM_GIZMO_IGNORE_CONSTRAINT")
 SHRINK = {"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1"}
-# 一次真实编辑（票 36/33 的注入）删掉的骨键条数：入库样机的末帧 620 上有**两条**骨键
 SHRINK_DELETED = 2
 
-# ---------------------------------------------------------------- VMD 独立解析器
 
 BONE_STRIDE = 111
 MORPH_STRIDE = 23
@@ -89,10 +58,6 @@ def work(name):
 
 
 def vmd_sections(path):
-    """**自己**按字段宽度解析一份 VMD（不调项目里的任何东西）。
-
-    读不到底就 assert 失败 —— 判据的地基（解析器读错了，「逐位保住」这句话就没有意义）。
-    """
     data = read_bytes(path)
     offset = 30
     model_field = data[offset:offset + 20]
@@ -138,10 +103,6 @@ def vmd_sections(path):
     ik = []
     for _ in range(ik_count):
         frame, visible, links = struct.unpack_from("<IBi", data, offset)
-        # 表示枠一条 = 4 帧 + 1 显示 + 4 链节数 + 链节数 ×（20 字节名字 + 1 字节开/关）—— 与
-        # io/vmd_file.cpp 的 IK 段布局同一条。★ 票 55b 修正 ★：这里原来按 6 字节/链节走，只有
-        # 「源动作一条 IK 键都没有」时才碰巧读到底；换到带 IK 段的入库样机之后那条自校验（offset ==
-        # len(data)）当场红 —— 修的是解析器，判据一个字没动。
         offset += 9 + links * 21
         ik.append({"frame": frame, "enabled": bool(visible)})
     assert offset == len(data), ("VMD 段读不到底：%s（读了 %d / 共 %d 字节）—— 独立解析器错了，"
@@ -150,7 +111,6 @@ def vmd_sections(path):
 
 
 def true_last_frame(sections):
-    """真实末帧（**从键**算，与实现无关）：骨/形态/相机/表示枠帧号的最大值；全空 = 0。"""
     frames = [row["frame"] for row in sections["bones"]]
     frames += [row["frame"] for row in sections["morphs"]]
     frames += [row["frame"] for row in sections["cameras"]]
@@ -158,12 +118,8 @@ def true_last_frame(sections):
     return max(frames) if frames else 0
 
 
+# 64 字节插值块的规范布局（VMD 格式；同 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block）
 def canonical_interpolation_block(block):
-    """64 字节插值块的**规范形状**（16 个主值 + 其余为 0 的滑窗布局；票 25 的布局，Python 自己写）。
-
-    只有 16 个位置是「参数」：通道 c 的 (x1,y1,x2,y2) 落在 c*16 + {0,4,8,12}。别的 48 个位置在规范块里
-    是 0 —— 真实产物在这 48 个位置上带了非零字节（本文件的入库样机 99/111），那些记录**必须**留原字节。
-    """
     curves = [tuple(block[ch * 16 + k] for k in (0, 4, 8, 12)) for ch in range(4)]
     xx1, yx1, zx1, rx1 = (c[0] for c in curves)
     xy1, yy1, zy1, ry1 = (c[1] for c in curves)
@@ -182,13 +138,6 @@ def canonical_interpolation_block(block):
 
 
 def cp932_decodes(field15):
-    """名字段（15 字节，NUL 之后是残串）的语义部分能不能用 CP932 解出来。
-
-    ★ 为什么用这一条而不是「规范重建 != 原字节」 ★：实测（那份第三方动作见证）Python 的 cp932 编解码与 nanoem 的
-    Win32 映射**不是同一张表** —— 记录 24/25 的 15 字节在 Python 里「解出来再编回去」会变（所以按那条
-    规则本该留原字节），而 nanoem 的映射能逐字节回去（所以实现**不留**）。两者一致的那条判据是
-    「严格解码失败 ⇒ 必须留原字节」，本文件的断言用它。
-    """
     semantic = field15.split(b"\x00")[0]
     try:
         semantic.decode("cp932")
@@ -196,8 +145,6 @@ def cp932_decodes(field15):
         return False
     return True
 
-
-# ---------------------------------------------------------------- 运行
 
 def run_gui(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 900)
@@ -231,7 +178,6 @@ def run_cli(*argv, **kwargs):
 
 
 def gui_dump(name, *argv, **kwargs):
-    """跑一次 --timeline-dump。返回 (proc, JSON 或 None, dump 路径)（红的时候 JSON 也要留下 —— 字据）。"""
     path = work(name + ".json")
     proc = run_gui("--timeline-dump", path, *argv, **kwargs)
     data = None
@@ -246,17 +192,11 @@ def project_text(path):
 
 
 def load_project(path):
-    """读一份工程文件（Python 的 json）。
-
-    ★ parse_int=float 是有意的 ★：写出去的是 %.9g 的 float32，-0 写成 "-0"（Python 的 json 会把
-    "-0" 读成 int 0，把符号吃掉）⇒ 逐位对账必须先把它读成 float("-0")。
-    """
     with open(path, encoding="utf-8") as handle:
         return json.loads(handle.read(), parse_int=float, parse_float=float)
 
 
 def project_bone_keys(doc):
-    """工程文件里**扁平**的骨键：{file_record: key}（键自带它在源 VMD 骨段里的下标）。"""
     out = {}
     for track in doc["scene"]["models"][0]["motion"]["bone_tracks"]:
         for key in track["keys"]:
@@ -273,7 +213,6 @@ def project_morph_keys(doc):
 
 
 def patch_json(source, target, mutate):
-    """按 JSON 改一份工程文件（写出去时保持 LF：有一条判据是逐字节比较）。"""
     with open(source, encoding="utf-8") as handle:
         doc = json.load(handle)
     mutate(doc)
@@ -287,26 +226,19 @@ def relative_reference(target_path, project_path):
     return rel.replace("\\", "/")
 
 
-# ---------------------------------------------------------------- 共用的两份工程文件
-
 class ProjectFixture(unittest.TestCase):
-    """本文件共用的两份工程文件（setUpClass 各造一次；用例只读它们）。"""
-
     @classmethod
     def setUpClass(cls):
         cls.model = require_miku()
         cls.source = SHIPPED_SOURCE
         shutil.rmtree(TMP, ignore_errors=True)
         os.makedirs(TMP, exist_ok=True)
-        # ① 未编辑：--model/--motion 直接存成工程文件
         cls.basic = os.path.join(TMP, "basic.project.json")
         proc, data, _ = gui_dump("basic", "--model", cls.model, "--motion", cls.source, "--profile", "none",
                                  "--timeline-scrub", "0", "--project-save", cls.basic)
         if proc.returncode != 0 or data is None:
             raise AssertionError("造不出「未编辑」的工程文件：\n%s" % text_of(proc))
         cls.basic_dump = data
-        # ② 编辑过：$MMDM_TIMELINE_SHRINK_LAST_FRAME=1 走**唯一写回缝**删掉末帧上的骨键（一次真实编辑），
-        #    把编辑后的动作连同产品字节一起留下来。
         cls.edited = os.path.join(TMP, "edited.project.json")
         cls.edited_product = os.path.join(TMP, "edited-product.vmd")
         proc, data, _ = gui_dump("edited", "--model", cls.model, "--motion", cls.source, "--profile", "none",
@@ -318,13 +250,7 @@ class ProjectFixture(unittest.TestCase):
 
 
 class ProjectRoundTripTest(ProjectFixture):
-
     def test_save_load_save_is_byte_identical(self):
-        """票面 Checklist 4 的前半：**存 -> 读 -> 再存，逐字节相同**（sha256 由 Python 自己算）。
-
-        会失败的路：读回来之后写出去的字节漂了（未知字段被丢掉、浮点精度退化、引用重算成另一个字符串）
-        ⇒ 两个 sha256 不同，当场红。
-        """
         again = work("round-trip.project.json")
         proc, data, _ = gui_dump("round-trip", "--project-load", self.basic, "--timeline-scrub", "0",
                                  "--project-save", again)
@@ -335,13 +261,11 @@ class ProjectRoundTripTest(ProjectFixture):
                          "存 -> 读 -> 再存 不是逐字节相同：\n  第一份 %s\n  第二份 %s\n%s"
                          % (first, second, text_of(proc)))
         evidence = data["project"]
-        # 实现自报的两个数与 Python 自己算的对得上（对账，不是自证）
         self.assertTrue(evidence["loaded"], "装载路径没有把 loaded 记上：%r" % (evidence,))
         self.assertTrue(evidence["saved"], "存盘路径没有把 saved 记上：%r" % (evidence,))
         self.assertEqual(evidence["document_bytes"], os.path.getsize(again), "%r" % (evidence,))
         self.assertEqual(evidence["document_sha256"], second, "%r" % (evidence,))
         self.assertEqual(evidence["load_format"], "mmdm.project/1", "%r" % (evidence,))
-        # ★ 引用必须是**相对路径**（ADR-0006：工程可整体移动）★
         doc = load_project(self.basic)
         reference = doc["scene"]["models"][0]["reference"]
         self.assertFalse(os.path.isabs(reference), "模型引用是绝对路径：%r" % (reference,))
@@ -349,10 +273,6 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertTrue(reference.endswith("miku.pmx"), "%r" % (reference,))
 
     def test_evaluation_is_bit_identical_after_the_round_trip(self):
-        """票面 Checklist 4 的后半：**读入后求值结果与存之前逐位相同**（两个进程 + Python 比指纹）。
-
-        会失败的路：装载时把动作/实例变换/相机轨装丢一件（指纹就会不同）。
-        """
         frames = "0,4,7"
         proc_a, data_a, _ = gui_dump("eval-before", "--model", self.model, "--motion", self.source,
                                      "--profile", "none", "--timeline-scrub", frames)
@@ -372,10 +292,8 @@ class ProjectRoundTripTest(ProjectFixture):
             self.assertEqual(before["camera"]["eye"], after["camera"]["eye"], "会话相机变了")
             self.assertEqual(before["camera"]["matrix_sha256"], after["camera"]["matrix_sha256"],
                              "会话相机矩阵变了")
-        # 装载记录（起止帧 / 帧缓存 / 会话选项）真的来自文件 ⇒ 与存盘那次一致
         self.assertEqual(data_a["start_frame"], data_b["start_frame"])
         self.assertEqual(data_a["end_frame"], data_b["end_frame"])
-        # ★ 会话选项必须真的来自文件（实现踩过的坑：物理接缝那一读的是命令行的 request ⇒ 这里红）★
         self.assertEqual(data_b["profile"], "none", "装载后 profile 不是文件里的 none：%r" % (data_b["profile"],))
         self.assertEqual(data_b["profile_origin"], "null-stepper",
                          "装载后的物理接缝不是空步进器：%r" % (data_b["profile_origin"],))
@@ -384,12 +302,6 @@ class ProjectRoundTripTest(ProjectFixture):
                       "装载日志里没有「空步进器」那条记账：\n%s" % log_text)
 
     def test_the_edited_motion_itself_is_in_the_file(self):
-        """硬要求 1：工程文件承载**编辑后的动作本身**（不是只存 VMD 路径 —— GUI 从不写源 VMD）。
-
-        判据（独立生产者）：Python 自己解析两份 VMD —— 编辑过的产品里末帧 620 上一条骨键都不剩，
-        而源文件里有；而工程文件**装载回来**再编码出来的产品与编辑后那份**逐字节相同**。
-        会失败的路：文件里只记了 motion_source 而不内嵌动作 ⇒ 装载回来的是**源**动作（620 上的键还在）。
-        """
         sections_source = vmd_sections(self.source)
         sections_edited = vmd_sections(self.edited_product)
         self.assertGreater(len([b for b in sections_source["bones"] if b["frame"] == 620]), 0,
@@ -399,7 +311,6 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertEqual(len(sections_source["bones"]) - len(sections_edited["bones"]), SHRINK_DELETED,
                          "删掉的骨键条数与票 36 的实测不符：%d vs %d"
                          % (len(sections_source["bones"]), len(sections_edited["bones"])))
-        # 工程文件里那份动作的条数 == 编辑后产品的条数（两边都是 Python 数出来的）
         doc = load_project(self.edited)
         self.assertEqual(len(project_bone_keys(doc)), len(sections_edited["bones"]),
                          "工程文件里的骨键条数与编辑后的产品不一致")
@@ -410,7 +321,6 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertEqual(sha256_of(again), sha256_of(self.edited_product),
                          "从工程文件装载回来再编码的产品与编辑后那份不同：\n%s" % text_of(proc))
         self.assertNotEqual(sha256_of(again), sha256_of(self.source), "产品等于源文件 ⇒ 编辑丢了")
-        # 两值并存（票 36 的口径）：装载记录 = 620，活值 = 615（从键重算；落在形态段那一帧）
         self.assertEqual(data["end_frame"], 620, "装载记录变了：%r" % (data["end_frame"],))
         self.assertEqual(data["live_end_frame"], 615, "活末帧不是从键重算出来的：%r" % (data["live_end_frame"],))
         self.assertEqual(data["live_max_frame"], 615, "%r" % (data["live_max_frame"],))
@@ -418,10 +328,6 @@ class ProjectRoundTripTest(ProjectFixture):
                          "源动作的引用没记（诊断字段）：%r" % (data["project"],))
 
     def test_the_source_bytes_come_back_from_the_project(self):
-        """硬要求 3 的正控：未编辑的动作经工程文件往返之后**逐字节**等于源文件（12508 字节）。
-
-        这条是「编辑数据逐位回到过去」在**跨存盘**上的形态；载体自检（票 36）在装载时给出同一句话。
-        """
         exported = work("from-project.vmd")
         proc, data, _ = gui_dump("export", "--project-load", self.basic, "--timeline-scrub", "0",
                                  "--project-write-motion", exported)
@@ -433,16 +339,6 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertTrue(data["carrier"]["matches_source"], "%r" % (data["carrier"],))
 
     def test_raw_records_survive_bit_for_bit(self):
-        """硬要求 3：raw_name_field / raw_interpolation / file_record 那份字节级信息逐位保住。
-
-        独立生产者 = 本文件自己的 VMD 解析器：
-          * 64 字节插值块：Python 按票 25 的布局算出「规范形状」，凡是与规范块不同的记录（入库样机 = 99）
-            **必须**在工程文件里带 raw_interpolation，且 hex **逐字节**等于源文件那 64 字节；带 raw 的
-            记录集合必须与 Python 算出来的集合**完全相等**（多一条少一条都红）；
-          * 名字段：CP932 严格解码失败的记录（入库样机 = 2）**必须**带 raw_name_field，且逐字节相等；
-          * frame / translation / rotation：按 JSON 的 %.9g 文本逐位对回源文件的字节（含 -0）。
-        会失败的路：写工程文件时把 raw_* 丢掉（或写成「规范重建」）⇒ 前两组断言红。
-        """
         sections = vmd_sections(self.source)
         doc = load_project(self.basic)
         flat = project_bone_keys(doc)
@@ -481,7 +377,6 @@ class ProjectRoundTripTest(ProjectFixture):
                 if bytes.fromhex(key["raw_name_field"]) != row["name_field"]:
                     bad.append((row["index"], "raw_name_field 的字节与源文件不同"))
         self.assertEqual(bad, [], "逐位对账失败：%r" % (bad[:6],))
-        # 形态段（入库样机 1 条）同一把尺子
         morphs = project_morph_keys(doc)
         self.assertEqual(len(morphs), len(sections["morphs"]), "工程文件里的形态键条数不等于源文件")
         morph_bad = []
@@ -492,10 +387,7 @@ class ProjectRoundTripTest(ProjectFixture):
             if struct.pack("<f", key["weight"]) != struct.pack("<f", row["weight"]):
                 morph_bad.append((row["index"], "weight"))
         self.assertEqual(morph_bad, [], "%r" % (morph_bad[:6],))
-        # 源动作的模型名字段（入库样机头里那份：内容豊富）也必须带过来
         self.assertEqual(doc["scene"]["models"][0]["motion"]["target_model_name"], "内容豊富")
-        # 实现自报的读出量（供人对照；判据在上面那一套里）——
-        # ★ 用**未编辑**那一跑的数（编辑那一跑删掉的 2 条里也有带 raw 的记录：111→109 键、99→97）
         evidence = self.basic_dump["project"]
         self.assertEqual(evidence["bone_keys"], len(sections["bones"]))
         self.assertEqual(evidence["morph_keys"], len(sections["morphs"]))
@@ -506,12 +398,6 @@ class ProjectRoundTripTest(ProjectFixture):
                  sorted(expect_raw_name)))
 
     def test_save_is_not_an_undoable_action(self):
-        """票 17 的欠账：**save 不是可撤销动作** —— 写盘前后 depth / cursor / 栈顶字节逐位不变。
-
-        两个见证：① 存盘那一刻夹住量一遍（before/after 四段）；② 同样一次编辑**不存盘**跑一遍，
-        栈顶 sha256 必须一样（说明那个非空栈是真的，不是自报）。
-        会失败的路：把保存当成一步可撤销动作（推一条记录 / 清空栈）⇒ 两个数不同，当场红。
-        """
         saved = work("save-stack.project.json")
         proc, data, _ = gui_dump("save-stack", "--model", self.model, "--motion", self.source, "--profile",
                                  "none", "--timeline-scrub", "0", "--project-save", saved, env=SHRINK)
@@ -528,7 +414,6 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertGreater(evidence["stack_top_bytes_before"], 0, "栈顶是空的 ⇒ 这条判据是空的")
         self.assertEqual(evidence["stack_top_sha256_after"], evidence["stack_top_sha256_before"])
         self.assertNotEqual(evidence["stack_top_sha256_before"], "")
-        # ② 独立的第二次跑（不存盘）：栈顶的**现读**值与存盘那一刻的相同
         proc2, data2, _ = gui_dump("no-save-stack", "--model", self.model, "--motion", self.source,
                                    "--profile", "none", "--timeline-scrub", "0", env=SHRINK)
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
@@ -536,7 +421,6 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertEqual(data2["undo_top_sha256"], evidence["stack_top_sha256_before"],
                          "同一次编辑在另一跑里的栈顶不同 ⇒ 这条（自报的）判据没有分辨力")
         self.assertEqual(data2["undo_top_bytes"], evidence["stack_top_bytes_before"])
-        # ③ 栈**不进**工程文件：文档里找不到那条手势的名字，也没有 undo 这一层
         text = project_text(saved)
         self.assertNotIn("shrink-last-frame-keys", text,
                          "工程文件里出现了撤销栈那条手势的名字 ⇒ 栈被写进文件了")
@@ -544,11 +428,6 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertTrue(evidence["saved"])
 
     def test_load_is_a_new_session_with_an_empty_stack(self):
-        """票 17：**load = 新会话 ⇒ 空栈**。
-
-        正控：同一个进程形状里，从 --model/--motion 打开并做同样一次编辑 ⇒ depth=1（读数有分辨力）；
-        从工程文件打开 ⇒ depth / cursor / record_calls / 栈顶**全是 0/空**。
-        """
         proc, data, _ = gui_dump("load-stack", "--project-load", self.edited, "--timeline-scrub", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(data["undo_depth"], 0, "从工程文件装载之后栈不是空的：%r" % (data["undo_depth"],))
@@ -556,7 +435,6 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertEqual(data["undo_record_calls"], 0)
         self.assertEqual(data["undo_top_bytes"], 0, "栈顶还有字节：%r" % (data["undo_top_bytes"],))
         self.assertEqual(data["undo_top_sha256"], "", "栈顶还有 sha256（空 = 没有栈顶，不是空串）")
-        # 正控：同一个形状（--model/--motion）下那一次编辑把 depth 变成 1 —— 上面那几个 0 才有分辨力
         proc2, data2, _ = gui_dump("load-stack-control", "--model", self.model, "--motion", self.source,
                                    "--profile", "none", "--timeline-scrub", "0", env=SHRINK)
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
@@ -565,15 +443,6 @@ class ProjectRoundTripTest(ProjectFixture):
 
 
     def test_a_missing_motion_source_is_named_not_silent(self):
-        """motion_source 是**诊断引用**：引用的文件不在 ⇒ 装载照常（动作内嵌），但必须**点名**。
-
-        两个见证：① dump 的 carrier.unchecked_reason（Python 自己读 JSON）；② 日志里那一行点名。
-        会失败的路：静默跳过（reason 空）⇒ 这里红 —— 「没有结论」不许长得像「通过了」。
-        正控：引用存在时 checked=true 且罚单为空（说明上面那几条不是「这台机器永远没有结论」）。
-        """
-        # ★ 这里必须**改文本**而不是 json.dump 回去 ★：Python 的 json 会把 -0 读成 int 0
-        #   （见 load_project 的注释）⇒ json.dump 出去的动作会丢掉 -0 的符号，产品就不再逐字节
-        #   等于源文件 —— 那条断言会红在**补丁**上，而不是红在被判定的那件事上。
         source = project_text(self.basic)
         reference = load_project(self.basic)["scene"]["models"][0]["motion_source"]
         needle = '"motion_source": "' + reference + '"'
@@ -595,10 +464,8 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertIn("没有结论", reason, "%r" % (reason,))
         log_text = "\n".join(data["log"])
         self.assertIn("t20-does-not-exist.vmd", log_text, "日志里没有点名那个找不到的引用：\n%s" % log_text)
-        # 不影响装载：内嵌的动作照样能编出来（逐字节 == 源文件，因为这份动作没编辑过）
         self.assertEqual(sha256_of(exported), sha256_of(self.source),
                          "少了一个**诊断引用**竟然影响了产品字节：\n%s" % text_of(proc))
-        # 正控：引用存在时没有这张罚单
         proc2, data2, _ = gui_dump("source-control", "--project-load", self.basic, "--timeline-scrub", "0")
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
         self.assertTrue(data2["carrier"]["checked"], "%r" % (data2["carrier"],))
@@ -606,19 +473,10 @@ class ProjectRoundTripTest(ProjectFixture):
 
 
     def test_no_conclusion_is_always_named(self):
-        """「没有结论」与「通过了」不许长得一样：三条**没有结论**的路都必须**点名**。
-
-        ① 引用的源文件读不到（见上一条用例）；② 工程文件没记引用；③ 会话根本没有动作文件（--model 单跑）。
-        三条都必须 checked=false **且** carrier.unchecked_reason 非空（点名是谁没有结论）。
-        会失败的路：任何一条静默跳过（reason 空）⇒ 这里红。
-        正控：引用的文件在 ⇒ checked=true 且那一格是空串（说明上面三条不是"这台机器永远没有结论"）。
-        """
-        # ③ --model 单跑（没有动作文件）
         proc, data, _ = gui_dump("no-motion-file", "--model", self.model, "--timeline-scrub", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertFalse(data["carrier"]["checked"], "%r" % (data["carrier"],))
         self.assertIn("没有动作文件", data["carrier"]["unchecked_reason"], "%r" % (data["carrier"],))
-        # ② 工程文件没记引用（只改那一格的**文本**，动作一个字节不动）
         source = project_text(self.basic)
         reference = load_project(self.basic)["scene"]["models"][0]["motion_source"]
         needle = '"motion_source": "' + reference + '"'
@@ -630,7 +488,6 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
         self.assertFalse(data2["carrier"]["checked"], "%r" % (data2["carrier"],))
         self.assertIn("没有记源动作的引用", data2["carrier"]["unchecked_reason"], "%r" % (data2["carrier"],))
-        # 正控：引用的文件在 ⇒ checked=true 且这一格空
         proc3, data3, _ = gui_dump("reference-ok", "--project-load", self.basic, "--timeline-scrub", "0")
         self.assertEqual(proc3.returncode, 0, text_of(proc3))
         self.assertTrue(data3["carrier"]["checked"], "%r" % (data3["carrier"],))
@@ -638,8 +495,6 @@ class ProjectRoundTripTest(ProjectFixture):
 
 
 class ProjectRecordHonestyTest(ProjectFixture):
-    """硬要求 2：max_frame / 时间轴末帧是**派生量** —— 文件里的记录**不许**盖住重算出来的活值。"""
-
     def _patched_end(self, name, value):
         source = project_text(self.basic)
         needle = '"end": 620,'
@@ -650,10 +505,6 @@ class ProjectRecordHonestyTest(ProjectFixture):
         return target
 
     def test_a_record_larger_than_the_truth_does_not_win(self):
-        """文件记录 = 900（**大于**真实末帧）⇒ 装载后活值仍是 620（Python 自己数出来的）。
-
-        会失败的路：装载时把 scene_.timeline.end 设成文件里的记录 ⇒ 活值变 900，当场红。
-        """
         truth = true_last_frame(vmd_sections(self.source))
         self.assertEqual(truth, 620, "Python 数出来的真实末帧不是 620（源文件换了？）")
         patched = self._patched_end("end-hi", 900)
@@ -664,7 +515,6 @@ class ProjectRecordHonestyTest(ProjectFixture):
         self.assertEqual(data["live_max_frame"], truth, "max_frame 没有从键重算：%r" % (data,))
         self.assertEqual(data["project"]["record_end"], 900)
         self.assertEqual(data["project"]["live_end"], truth)
-        # 越界判据跟**活**范围走：900 要被点名拒绝，620 可以擦
         proc2, _, _ = gui_dump("end-hi-scrub", "--project-load", patched, "--timeline-scrub", "900")
         self.assertNotEqual(proc2.returncode, 0,
                             "擦到 900 竟然成功了（越界判据跟的是记录值？）：\n%s" % text_of(proc2))
@@ -674,10 +524,6 @@ class ProjectRecordHonestyTest(ProjectFixture):
         self.assertEqual(proc3.returncode, 0, "活范围内的 620 擦不了：\n%s" % text_of(proc3))
 
     def test_a_record_smaller_than_the_truth_does_not_clamp(self):
-        """文件记录 = 12（**小于**真实末帧）⇒ 活值仍是 620，而且 620 仍然**擦得到**。
-
-        会失败的路：把记录当上界 ⇒ 620 越界（这正是「记录盖住活值」的另一半）。
-        """
         truth = true_last_frame(vmd_sections(self.source))
         patched = self._patched_end("end-lo", 12)
         proc, data, _ = gui_dump("end-lo", "--project-load", patched, "--timeline-scrub", str(truth))
@@ -691,14 +537,7 @@ class ProjectRecordHonestyTest(ProjectFixture):
 
 
 class ProjectStartOptionTest(ProjectFixture):
-    """起止那一格的两半：**start 是会话选项**（文件说了算），**end 仍是派生量**（从键重算）。"""
-
     def test_the_start_option_comes_from_the_file_and_the_end_is_still_recomputed(self):
-        """文件里 start=5 ⇒ 装载后活窗口从 5 开始；末帧仍然是 620（记录偏小也不夹）。
-
-        会失败的路：装载之后 start 还是命令行那个 0（物理接缝/时间轴那一读的是命令行的 request）
-        ⇒ 第 4 帧擦得到、start_frame 是 0，当场红。
-        """
         truth = true_last_frame(vmd_sections(self.source))
         source = project_text(self.basic)
         self.assertIn('"start": 0,', source, "工程文件里没有 start 那一格（格式变了？）")
@@ -712,17 +551,13 @@ class ProjectStartOptionTest(ProjectFixture):
         self.assertEqual(data["requests"][1]["frame"], truth)
         self.assertEqual(data["live_end_frame"], truth, "末帧不是从键重算出来的：%r" % (data,))
         self.assertEqual(data["end_frame"], truth, "装载记录那一头变了（文件里是 620）：%r" % (data,))
-        # 窗口**下界**也跟着文件走：第 4 帧要在点名里被拒绝
         proc2, _, _ = gui_dump("start-5-below", "--project-load", patched, "--timeline-scrub", "4")
         self.assertNotEqual(proc2.returncode, 0, "文件里 start=5，却擦得到第 4 帧：\n%s" % text_of(proc2))
         self.assertIn("5", text_of(proc2), "拒绝里没有点名下界 5：\n%s" % text_of(proc2))
 
 
 class ProjectFormatTest(ProjectFixture):
-    """票面 Checklist 2 与最后一条：版本比程序新时拒绝；缺必需字段一律拒绝（不许静默用默认值）。"""
-
     def test_a_newer_format_is_refused_with_the_version_named(self):
-        """format 版本比程序新 ⇒ 拒绝，且点名两个版本号。"""
         patched = patch_json(self.basic, work("newer.project.json"),
                              lambda doc: doc.__setitem__("format", "mmdm.project/7"))
         proc, _, _ = gui_dump("newer", "--project-load", patched, "--timeline-scrub", "0")
@@ -731,21 +566,15 @@ class ProjectFormatTest(ProjectFixture):
         self.assertIn("mmdm.project/7", text, "拒绝里没点名文件里的版本：%s" % text)
         self.assertIn("mmdm.project/1", text, "拒绝里没点名本程序认识的版本：%s" % text)
         self.assertIn("新", text, "拒绝里没说清新旧关系：%s" % text)
-        # 认不出来的 format 也拒绝（不是「忽略这一格用默认值」）
         patched2 = patch_json(self.basic, work("alien.project.json"),
                               lambda doc: doc.__setitem__("format", "somethingelse/1"))
         proc2, _, _ = gui_dump("alien", "--project-load", patched2, "--timeline-scrub", "0")
         self.assertNotEqual(proc2.returncode, 0, "认不出的 format 被放过了：\n%s" % text_of(proc2))
-        # 正控：同一份文件不改 format 就能读（说明上面两条不是「这台机器读不了工程文件」）
         proc3, data3, _ = gui_dump("format-control", "--project-load", self.basic, "--timeline-scrub", "0")
         self.assertEqual(proc3.returncode, 0, text_of(proc3))
         self.assertEqual(data3["project"]["load_format"], "mmdm.project/1")
 
     def test_missing_required_fields_are_refused_by_name(self):
-        """反证：把**必需**字段删掉时读入必须报错，而不是静默用默认值。
-
-        逐个删：format / ik_graph / scene.timeline.start / 模型的 motion 整块。
-        """
         cases = []
         text = project_text(self.basic)
         cases.append(("no-format", '"format": "mmdm.project/1",\n', ""))
@@ -761,7 +590,6 @@ class ProjectFormatTest(ProjectFixture):
             self.assertNotEqual(proc.returncode, 0,
                                 "缺 %s 竟然读进来了（静默用默认值？）：\n%s" % (name, text_of(proc)))
             self.assertIn("project", text_of(proc), "拒绝里没有点名字段路径：\n%s" % text_of(proc))
-        # 命中的那一格：一条骨键的 frame
         def drop_frame(doc):
             doc["scene"]["models"][0]["motion"]["bone_tracks"][3]["keys"][0].pop("frame")
         patched = patch_json(self.basic, work("no-frame.project.json"), drop_frame)
@@ -770,7 +598,6 @@ class ProjectFormatTest(ProjectFixture):
         self.assertIn("frame", text_of(proc), "点名里没有说清缺的是 frame：\n%s" % text_of(proc))
 
     def test_conflicting_flags_are_refused(self):
-        """--project-load 与「会话数据」那一组互斥（那些值都在文件里；两个来源必然漂）⇒ rc=2 点名。"""
         for flag, value in (("--model", self.model), ("--motion", self.source), ("--profile", "none"),
                             ("--start", "0"), ("--end", "10"), ("--substeps", "2"),
                             ("--camera-aspect", "1.6"), ("--no-frame-cache", None)):
@@ -784,12 +611,6 @@ class ProjectFormatTest(ProjectFixture):
             self.assertIn(flag, text_of(proc), "拒绝里没点名 %s：\n%s" % (flag, text_of(proc)))
 
     def test_unknown_members_are_preserved_verbatim(self):
-        """票面 Checklist 2：**未知字段原样保留**（读进来不认识的成员，写回去一个字节都不改）。
-
-        独立生产者：Python 自己把一段**原文**插到根对象的末尾（写出去把未知成员附在末尾），
-        然后 读 -> 写 的 sha256 必须与**插过的那份**逐字节相同。
-        会失败的路：写出去丢掉未知成员（或把它们重新排版）⇒ sha 不同，当场红。
-        """
         snippet = '  "t20_root_note": {"kept": [1, 2], "why": "unknown members are preserved verbatim"}'
         text = project_text(self.basic)
         tail = "  }\n}\n"
@@ -806,7 +627,6 @@ class ProjectFormatTest(ProjectFixture):
                          "带未知成员的工程文件读回来再写出去不是逐字节相同：\n%s" % text_of(proc))
         self.assertEqual(data["project"]["preserved_unknown_members"], 1,
                          "保留的未知成员条数不对：%r" % (data["project"],))
-        # 再来一轮（不动点）
         third = work("unknown-third.project.json")
         proc2, data2, _ = gui_dump("unknown-2", "--project-load", again, "--timeline-scrub", "0",
                                    "--project-save", third)
@@ -815,11 +635,6 @@ class ProjectFormatTest(ProjectFixture):
         self.assertEqual(data2["project"]["preserved_unknown_members"], 1)
 
     def test_unknown_members_at_every_level_survive(self):
-        """同一件事更深一层：root / scene / model / viewport / session / ik_graph 六处各插一个未知成员。
-
-        判据：装载回来再写出去之后，六处的值**深相等**（Python 自己 json 读出来的），条数 = 6。
-        （逐字节那一条在地板层钉住了：见上一个用例。）
-        """
         def mutate(doc):
             doc["t20_root"] = {"a": [1, 2, 3]}
             doc["scene"]["t20_scene"] = "scene level"
@@ -849,8 +664,6 @@ class ProjectFormatTest(ProjectFixture):
 
 
 class ProjectGraphTest(ProjectFixture):
-    """ADR-0011 的补记：图**进**工程文件、当**不透明 blob**（版本在 format 里；读入不解析内容）。"""
-
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -868,14 +681,6 @@ class ProjectGraphTest(ProjectFixture):
         cls.graph_dump = data
 
     def test_graph_blob_round_trips_byte_for_byte(self):
-        """blob 逐字节往返：会话 -> 工程文件 -> 会话 的 .ikgraph 都等于独立生产者建的那一份。
-
-        判据（Python 自己读盘）：
-          * 会话交出来的两份 .ikgraph 与 derived 逐字节相同；
-          * 工程文件里那格的字节（text 承载 ⇒ utf-8 编码；hex 承载 ⇒ fromhex）与 derived 逐字节相同，
-            而且它自报的 bytes / sha256 与 Python 自己算的相同；
-          * 存 -> 读 -> 再存 仍然逐字节相同（图那一格也在里面）。
-        """
         self.assertEqual(read_bytes(self.graph_echo), read_bytes(self.derived),
                          "会话交出来的图不是派生图的原样字节")
         again = work("graph-again.project.json")
@@ -902,11 +707,6 @@ class ProjectGraphTest(ProjectFixture):
                          hashing.sha256_bytes(read_bytes(self.derived)))
 
     def test_a_graph_that_does_not_match_the_model_is_refused_by_name(self):
-        """换错模型：把工程文件里的模型引用改成另一个 PMX（图不动）⇒ 装载**点名拒绝**。
-
-        这是「读入不解析内容、用的时候才拒绝」的直接判据：读侧只搬运字节，唯一解析器 + 与模型对账
-        发生在会话装载那一刻。会失败的路：兜底「对不上也装进去」⇒ 这里读到 rc=0，当场红。
-        """
         def mutate(doc):
             doc["scene"]["models"][0]["reference"] = relative_reference(OTHER_PMX, self.with_graph)
 
@@ -917,11 +717,9 @@ class ProjectGraphTest(ProjectFixture):
         self.assertIn("约束图", text, "拒绝里没有点名约束图：%s" % text)
         self.assertIn("对不上", text, "拒绝里没有说清对不上模型这件事：%s" % text)
         self.assertIn("6", text, "拒绝里没有点名图是按 6 根骨建的：%s" % text)
-        # 正控：同一份文件不改引用就能读（上面那条不是「这台机器读不了这张图」）
         proc2, data2, _ = gui_dump("graph-control", "--project-load", self.with_graph, "--timeline-scrub", "0")
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
         self.assertEqual(data2["ik_graph_constraints"], 1)
-        # 另一半：内容坏掉（bytes / sha256 自洽地跟着改）⇒ 拒绝发生在**用**的时候，不是读的时候
         def corrupt(doc):
             payload = b"this is not an ikgraph\n"
             doc["ik_graph"]["text"] = payload.decode("utf-8")
@@ -936,12 +734,6 @@ class ProjectGraphTest(ProjectFixture):
 
 
     def test_a_self_inconsistent_blob_is_refused_by_name(self):
-        """自洽字段（bytes / sha256）**必须被判据看着**：改坏任意一个 ⇒ 读入点名拒绝。
-
-        理由（tech lead 裁决）：一个没有被判据看着的自洽字段，就是一个「承诺得比它判的多」的字段。
-        实测两处：只改 sha256 / 只改 bytes（另一处不动）都必须 rc=1 且点名那一格与「自相矛盾」；
-        正控：同一份文件不改就读得进来。
-        """
         def break_digest(doc):
             doc["ik_graph"]["sha256"] = "0" * 64
 
@@ -958,25 +750,15 @@ class ProjectGraphTest(ProjectFixture):
                           "拒绝里没有点名 ik_graph.%s：\n%s" % (field, text_of(proc)))
             self.assertIn("自相矛盾", text_of(proc),
                           "拒绝里没有说清「自相矛盾」：\n%s" % text_of(proc))
-        # 正控：同一份文件不改就读得进来（上面两条不是「这台机器读不了带图的文件」）
         proc, data, _ = gui_dump("blob-control", "--project-load", self.with_graph, "--timeline-scrub", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertTrue(data["project"]["loaded"], "%r" % (data["project"],))
 
 
 class ProjectExportSurfaceTest(ProjectFixture):
-    """票面 Checklist 3：工程文件**不出现在导出面** —— 删掉它，交付的 PMX + VMD 依然完整。"""
-
-    #: single-leg-ik.pmx 的根骨（不是 IK 链上的骨 ⇒ 写旋转键不会撞上票 37 的拒绝）
     BONE = "全ての親"
 
     def test_the_delivery_does_not_depend_on_the_project_file(self):
-        """独立生产者 = CLI 的 motion_set_key（交付那份 VMD）。判据：
-
-          * 源 PMX / VMD 的 sha256 在做完一堆工程文件操作之后**一个字节都没变**；
-          * 同一份交付产物在**工程文件存在**与**删掉之后**两次跑出**相同**的 sha256（且 rc=0）。
-        会失败的路：把工程文件当成交付的一环（CLI 需要它才能跑）⇒ 删掉那次红。
-        """
         before = (sha256_of(LEG_PMX), sha256_of(LEG_VMD))
         project = os.path.join(TMP, "surface.project.json")
         proc, _, _ = gui_dump("surface", "--model", LEG_PMX, "--motion", LEG_VMD, "--profile", "none",
@@ -990,7 +772,6 @@ class ProjectExportSurfaceTest(ProjectFixture):
                            "--frame", "5", "--translation", "1,2,3", "--rotation", "0,0,0,1",
                            "--output", out_with)
         self.assertEqual(proc_cli.returncode, 0, text_of(proc_cli))
-        # ★ 删掉工程文件 ★
         os.remove(project)
         self.assertFalse(os.path.isfile(project))
         out_without = work("delivery-without-project.vmd")

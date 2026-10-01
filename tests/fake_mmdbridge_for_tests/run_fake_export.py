@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""用假的 mmdbridge 模块驱动 scripts/mmd_oracle_collect.py 走一遍「导出」流程。
-
-复刻 MMDBridge 的调用方式（d3d9.cpp:1587-1633）：
-  * 脚本以**整份文本**被 exec 到**同一个** globals 字典里（= __main__.__dict__），
-    每个导出帧一次；
-  * 脚本没有 argv、没有 __file__、没有 main() 入口。
-
-用法：python run_fake_export.py <collector.py> <base_dir> <start> <end> <fps>
-"""
 import os
 import sys
 
@@ -26,12 +16,12 @@ def main(argv):
     os.environ.setdefault("FAKE_MMD_MODEL", os.path.join(base_dir, "model.pmx"))
 
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-    import mmdbridge  # noqa: E402  —— 就是本目录下的测试替身
+    import mmdbridge  # noqa: E402
 
     with open(script_path, "r", encoding="utf-8") as handle:
         source = handle.read()
 
-    namespace = {}  # 等价于 MMDBridge 里那个跨帧保留的 __main__.__dict__
+    namespace = {}
     for frame in range(start, end + 1):
         mmdbridge.set_frame(frame)
         exec(compile(source, script_path, "exec"), namespace)

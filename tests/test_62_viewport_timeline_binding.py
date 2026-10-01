@@ -1,50 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 04（.scratch/gui-wiring/issues/04-viewport-and-timeline-binding.md）：
-**视口与时间轴真的绑在会话上**（真控件像素 + 真上传账本 + 帧变 / 编辑 / 撤销后重传）。
-
-票 01 如实登记了两条偏离：装配尺寸固定 1280x800、"画面跟着动"用的是**要上传的那批字节**的 sha256
-（offscreen 拿不到 RHI ⇒ 上传账本是空的）。本票把这两件事补实：
-
-  ① **真控件像素**：装配（相机矩阵的 aspect）用的是**视口控件自己的 width()/height()**
-     （票 01 的 1280x800 常数撤掉了）。判据是**两条独立来源**对账：
-        * 探针的 [INFO]/[VIEWPORT] 里的 viewport=WxH == --smoke-test 里 mmdm_viewport 的 size=WxH；
-        * 同一条装配口径：--viewport-dump --viewport-size WxH 的 aspect / camera_matrix_sha256
-          与探针 [VIEWPORT] 逐字相同（都是**会话相机**：gui/session_camera.h 的唯一实现）。
-  ② **真上传账本**（Viewport::uploads()）：**真窗口**（QT_QPA_PLATFORM=windows）下每一条 op 之后
-     探针会等一次**真的**上传，然后打 [VIEWPORT] 行（uploads= / upload_fingerprint= / upload_frame=）。
-     offscreen 下账本必然是空的 —— 探针把它印成 ledger=unavailable(offscreen)，而且 ledger 那条 op
-     **点名拒绝**（"要真窗口"）：空账本**不许**当绿。
-  ③ **时间轴**：擦洗第 N 帧 == 从起始帧连续跑到第 N 帧（ADR-0009）；播放的每一滴答走
-     TimelineSession::advance()（tick 那条路，控件驱动会话）；末帧**现读**（装载期删掉末帧的键之后
-     可见范围跟着变）；帧缓存关掉（$MMDM_WINDOW_NO_FRAME_CACHE=1）逐字节相同（票 15 的判据）。
-  ④ **帧变 / 编辑 / 撤销之后同一帧重算**：pose 改一个数（经写回缝）⇒ 要上传的那批字节必须变；
-     undo ⇒ **逐字节回到**改之前那一份；redo ⇒ 再回到改之后那一份。
-
-★ 本票在窗口那条路上**实测**并修掉的一个假绿（票面 Comments 有原始输出）★
-帧缓存命中时 display_frame() 会跟着请求走，而求值器还停在**上一次真正算过**的那一帧上：
-5 -> 8 -> 5 之后交出去的顶点字节属于第 8 帧（缓存关掉时才是对的）。修法是给视口装配一条**唯一**的
-口子（TimelineSession::ensure_evaluation_at：真的把求值器带到请求那一帧，同一条 seek_world），
-判据是上面 ③ 的第 3 条（"擦洗 == 连续跑到"）与第 4 条（"缓存只是加速器 ⇒ 逐字节相同"）。
-
-缝（与票 01/02/03 同一份定位实现）：**子进程**跑 build/mmdm_gui.exe，只断言退出码与 stdout/stderr；
-判"控件真的接上了"读的是**活控件**（视口手里那份要画的东西、时间轴控件的游标、Viewport::uploads()
-的真账本），不看像素（GUI 的验收仍然不看像素）。
-
-反证（**真做**：改源码 -> 重建 -> 红 -> 还原 -> 重建 -> 绿；原始输出记在票面 Comments）：
-  A 让 set_scene 早于帧号更新（交出去的是**旧帧**的字节）⇒ 「帧变之后指纹必须变」必须红；
-  B 让时间轴控件**自己数帧**（不同步会话）⇒ 「控件游标 == 会话那一帧」必须红；
-  C 把装配尺寸改回票 01 那个常数（1280x800）⇒ 「探针的 viewport == 控件的 size」必须红。
-  三条反证走**同一个**判据函数（assert_viewport_and_timeline_invariant）。
-
-跳过与红的分界（与票 13/14/15 **同一份定位实现**，不抄第二份）：
-  * build/mmdm_gui.exe 或它要的 <Qt>/bin 不在 ⇒ **skip**（理由里给全部候选与取回命令）；
-  * **显式指定**了 $MMDM_GUI_EXE / $MMDM_QT_ROOT 却指空 ⇒ **红**；
-  * 需要完整人物模型的用例走 require_miku() / require_lamb()：**缺了 ⇒ 红**（不 skip）；
-  * 真窗口那几条用例（platform=windows）**不是 skip**：真窗口起不来（没有桌面会话 / 没有 windows
-    平台插件）就是**红** —— 票 04 的判据（Viewport::uploads() 的真账本）只能在那条路上成立，
-    "拿不到真账本"正是本票要消灭的那件事。
-"""
 import hashlib
 import os
 import re
@@ -57,14 +11,13 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from test_13_gui_shell import gui_environment  # noqa: E402  （定位只有一份：票 13 的实现）
+from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
-# 会话夹具（随仓库走；缺了是 repo 坏了 ⇒ 红）。
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
-FIXTURE_BONES = 4            # 単関節振り子：全ての親 / 支点 / 棒 / 先端
-BONE_PIVOT = 1               # 支点 —— 动作只有它有两把键（帧 0 / 帧 40）
+FIXTURE_BONES = 4
+BONE_PIVOT = 1
 FIXTURE_END = 40
 
 TMP = os.path.join(ROOT, "build", "test-tmp", "t62-viewport-timeline")
@@ -75,8 +28,6 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TAKEOVER_BYPASS", "MMDM_VIEWPORT_CORRUPT_VERTEX", "MMDM_RHI_BACKEND",
               "MMDM_WINDOW_NO_FRAME_CACHE")
 
-# 空场景的指纹 = sha256（没有顶点、没有索引字节）。"新建工程之后视口清空"那条用它：
-# 它**不是**"上传过一次"的字据，而是"上传的那批字节是**空的**"（旧几何不在里面）。
 EMPTY_SCENE_FINGERPRINT = hashlib.sha256(b"").hexdigest()
 
 HEX64 = r"[0-9a-f]{64}"
@@ -88,7 +39,6 @@ STEP = re.compile(
     r"upload_vertices=(?P<upload_vertices>\d+) upload_indices=(?P<upload_indices>\d+) "
     r"upload_frame=(?P<upload_frame>\d+) state=(?P<state>.*?) "
     r"upload_error=(?P<upload_error>.*?) message=(?P<message>.*)$")
-# ★ 票 04：每条 op 之后那两行**活控件**的字据（schema 固定；本票的判据都读它们）★
 VIEWPORT = re.compile(
     r"^\[VIEWPORT\] window op (?P<index>\d+) viewport=(?P<width>\d+)x(?P<height>\d+) "
     r"session_frame=(?P<session_frame>-?\d+) scene_frame=(?P<scene_frame>-?\d+) "
@@ -114,14 +64,7 @@ ACTION_LINE = re.compile(
     r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
 
 
-# ---------------------------------------------------------------- 子进程入口
 def run_probe(*ops, **kwargs):
-    """跑一次 --window-probe（与票 01/02/03 同一份形状：<Qt>/bin 前置、清注入、按 platform 设平台）。
-
-    ★ 票 09 ★：profile= 是这次会话的物理 profile（默认 "none"）。本文件的判据（视口绑定 / 上传账本 /
-    播放 / 缓存只是加速器）判的不是"跑不跑物理"，票 09 之前它跑的就是 profile=none 的会话 ⇒ 默认给
-    none，现场与代价都不变。"窗口默认跑物理"那条判据在 tests/test_65_physics_in_the_window.py。
-    """
     timeout = kwargs.pop("timeout", 900)
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
@@ -146,7 +89,6 @@ def run_probe(*ops, **kwargs):
 
 
 def run_gui(*argv, **kwargs):
-    """跑一次 mmdm_gui（原样命令行：--smoke-test / --viewport-dump / --help 那些）。"""
     timeout = kwargs.pop("timeout", 600)
     platform = kwargs.pop("platform", "offscreen")
     if kwargs:
@@ -197,7 +139,6 @@ def probe_info(proc):
 
 
 def smoke_viewport_size(proc):
-    """--smoke-test 里**视口控件自己的**几何（独立来源：不是探针自己报的那个数）。"""
     for line in proc.stdout.splitlines():
         match = SMOKE_VIEWPORT.match(line.strip())
         if match:
@@ -215,7 +156,6 @@ def actions(proc):
 
 
 def dump_camera(proc):
-    """--viewport-dump 的 aspect / camera_matrix_sha256（同一条装配口径的**独立**生产者）。"""
     text = text_of(proc)
     match = DUMP_CAMERA.search(text)
     return (match.group("aspect"), match.group("camera")) if match else (None, None)
@@ -230,26 +170,13 @@ def dump_path(name):
 FIXTURE = ["open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION]
 
 
-# ---------------------------------------------------------------- ★ 唯一判据函数（三条反证共用）★
 class ProbeCase(unittest.TestCase):
-    """判据函数住在这里（正控与三条反证 A / B / C 都调它 —— 票面要求「共用同一个判据函数」）。"""
-
     def assert_viewport_and_timeline_invariant(self, proc, index, *, previous=None, ok=True,
                                                status=None, log_delta="1", words=(),
                                                scene_upload=None, upload=None, ledger=None,
                                                timeline_matched=None, timeline_has_session=None,
                                                uploads_after=None, expect_bytes_changed=None,
                                                advanced_by=None):
-        """票 04 对**一条 op 之后**的判据（六条；每一条都是会红的路）：
-
-          ① log_delta == 1 —— 这一条真的接到了会话上；
-          ② ok / status / 点名（words 每一句都逐字在 message 里）；
-          ③ **帧号**：控件里那一份（视口手里的 scene / 时间轴控件的游标）== 会话**此刻**那一帧
-             —— 「时间轴自己数帧、不同步会话」在这里红（**反证 B**）；
-          ④ **字节**：控件里的指纹 == 结论里的指纹（逐字；'-' 也是）；
-          ⑤ **帧变了 ⇒ 指纹必须变**（与上一条 op 比）—— 「交出去旧帧的字节」在这里红（**反证 A**）；
-          ⑥ 真窗口那半：ledger=real + flushed=1 + uploads 在长（offscreen 下 ledger=unavailable）。
-        """
         blob = text_of(proc)
         step = steps(proc).get(index)
         viewport = viewports(proc).get(index)
@@ -258,11 +185,9 @@ class ProbeCase(unittest.TestCase):
         self.assertIsNotNone(viewport, "第 %d 条 op 少了 [VIEWPORT] 行：\n%s" % (index, blob))
         self.assertIsNotNone(timeline, "第 %d 条 op 少了 [TIMELINE] 行：\n%s" % (index, blob))
 
-        # ① 恰好一行命令日志
         self.assertEqual(step["log_delta"], log_delta,
                          "op '%s' 让命令日志长了 %s 行（期望 %s 行）—— 这一条没接到会话上？：\n%s"
                          % (step["op"], step["log_delta"], log_delta, step["raw"]))
-        # ② ok / status / 点名
         self.assertEqual(step["ok"], "1" if ok else "0", step["raw"])
         if status is not None:
             self.assertEqual(step["status"], status, step["raw"])
@@ -270,11 +195,6 @@ class ProbeCase(unittest.TestCase):
             self.assertIn(word, step["message"],
                           "op '%s' 的点名里没有 '%s'（失败路径必须点名）：\n%s"
                           % (step["op"], word, step["raw"]))
-        # ③ 帧变了 ⇒ 指纹必须变（**反证 A 的落点**）
-        #
-        # 为什么这一条排在帧号那一条前面：**交出去旧帧字节**的那种缺陷（set_scene 早于帧号更新）
-        # 会让"会话已经换帧了、控件手里却还是上一帧那一批"—— 这里要指出来的正是**字节没变**。
-        # 判据的参照是**会话**那一帧（不是结论里的帧号：结论里的帧号本身也可能是旧的）。
         session_frame = viewport["session_frame"]
         if previous is not None and previous["conclusion_upload"] != "-" and \
                 viewport["conclusion_upload"] != "-":
@@ -291,7 +211,6 @@ class ProbeCase(unittest.TestCase):
             elif expect_bytes_changed is False:
                 self.assertEqual(previous["conclusion_upload"], viewport["conclusion_upload"],
                                  viewport["raw"])
-        # ④ 帧号：控件里的 / 结论里的 / 会话此刻那一帧必须是同一个数
         if step["ok"] == "1" and session_frame != "-1":
             self.assertEqual(viewport["conclusion_frame"], session_frame,
                              "结论里的帧（%s）不是会话此刻那一帧（%s）—— 交出去的是**旧帧**的字节？\n%s"
@@ -301,8 +220,6 @@ class ProbeCase(unittest.TestCase):
                                  "视口控件手里那一份是第 %s 帧的，会话此刻在第 %s 帧：\n%s"
                                  % (viewport["scene_frame"], session_frame, viewport["raw"]))
                 if int(viewport["uploads"]) > 0:
-                    # （offscreen 下账本必然是空的 ⇒ 这一格没有"最后一次上传"可言 —— 它由
-                    #   ledger 那条 op **点名拒绝**，不是在这里静默放过。）
                     self.assertEqual(viewport["upload_frame"], session_frame,
                                      "上传账本里最后一次是第 %s 帧的，会话此刻在第 %s 帧：\n%s"
                                      % (viewport["upload_frame"], session_frame, viewport["raw"]))
@@ -312,8 +229,6 @@ class ProbeCase(unittest.TestCase):
                                  "时间轴控件的游标（%s）与会话那一帧（%s）不是同一个——"
                                  "**控件自己数帧**？\n%s"
                                  % (timeline["frame"], session_frame, timeline["raw"]))
-        # ④a 像素那一格：结论里那份字节的 aspect 必须就是**控件那一对像素**的比
-        #     （票 01 的 1280x800 常数一回来，这一格就红：装配画的不是这个控件那么大的画面）。
         if viewport["conclusion_upload"] != "-" and viewport["aspect"] != "-":
             width = int(viewport["width"])
             height = int(viewport["height"])
@@ -321,8 +236,6 @@ class ProbeCase(unittest.TestCase):
                                    msg="装配用的 aspect=%s 与视口控件的像素 %dx%d 不是同一对"
                                        "（票 01 那个常数又回来了？）\n%s"
                                        % (viewport["aspect"], width, height, viewport["raw"]))
-        # ④b 播放那一格：控件的 n 个滴答必须**真的**推着**会话**往前走（= 控件帧 == 会话帧）。
-        #     控件自己数帧（只动它自己的游标、不调会话的 advance()）在这里红：会话留在原地。
         if advanced_by is not None and previous is not None:
             expected = int(previous["session_frame"]) + advanced_by
             self.assertEqual(int(session_frame), expected,
@@ -330,7 +243,6 @@ class ProbeCase(unittest.TestCase):
                              "（期望第 %d 帧）—— 控件在自己数帧（不同步会话）？\n上一条：%s\n这一条：%s"
                              % (advanced_by, previous["session_frame"], session_frame, expected,
                                 previous["raw"], viewport["raw"]))
-        # ⑤ 字节：控件里那一份 == 结论里那一份（逐字；'-' 也是）
         self.assertEqual(viewport["scene_upload"], viewport["conclusion_upload"],
                          "视口控件手里那份（%s）与结论里那份（%s）不是同一批 —— "
                          "控件与探针读的必须是**同一份**装配。\n%s"
@@ -339,13 +251,9 @@ class ProbeCase(unittest.TestCase):
         if viewport["conclusion_upload"] != "-":
             self.assertRegex(viewport["conclusion_upload"], "^%s$" % HEX64, viewport["raw"])
             self.assertEqual(viewport["conclusion_upload"], step["upload"], viewport["raw"])
-        # ⑥ 真上传账本那一格（ledger=real 的期待由调用方给）
         if ledger is not None:
             self.assertEqual(viewport["ledger"], ledger, viewport["raw"])
         if ledger == "real":
-            # 真窗口下这一条 op 之后控件**不许还脏**（= 要画的那批字节已经在 GPU 上了）。
-            # flushed=1 只说明"探针为这一条 op 等过一次上传"——字节没变的那条 op（例如只有帧号没变、
-            # 或者只是读账本）不会标脏，也就没有可等的（它不是失败；失败在探针那一侧早就 rc=1 了）。
             self.assertEqual(viewport["dirty"], "0", viewport["raw"])
             self.assertRegex(viewport["upload_fingerprint"], "^%s$" % HEX64, viewport["raw"])
             self.assertGreaterEqual(int(viewport["uploads"]), 1, viewport["raw"])
@@ -363,12 +271,8 @@ class ProbeCase(unittest.TestCase):
         return step, viewport, timeline
 
 
-# ---------------------------------------------------------------- ① 真控件像素
 class ViewportPixelTest(ProbeCase):
-    """装配用的是**视口控件自己的**像素（票 01 的 1280x800 常数撤掉了）。"""
-
     def test_the_offscreen_probe_uses_the_widget_geometry(self):
-        """探针报的 viewport=WxH == --smoke-test 里 mmdm_viewport 的 size=WxH（两条独立来源）。"""
         smoke = run_gui("--smoke-test")
         self.assertEqual(smoke.returncode, 0, text_of(smoke))
         size = smoke_viewport_size(smoke)
@@ -381,14 +285,11 @@ class ViewportPixelTest(ProbeCase):
                          % (info["width"], info["height"], size[0], size[1], info))
         for line in viewports(proc).values():
             self.assertEqual((int(line["width"]), int(line["height"])), size, line["raw"])
-        # 而且**不是**票 01 那个常数（1280x800）—— 那正是本票撤掉的东西
         self.assertNotEqual(size, (1280, 800),
                             "离线（offscreen）下视口控件居然正好是 1280x800：这条用例的判据会变成空转"
                             "（换一个窗口尺寸再看）")
 
     def test_the_assembly_agrees_with_the_viewport_dump_on_the_same_pixels(self):
-        """同一条装配口径：--viewport-dump --viewport-size WxH 的 aspect / camera_matrix_sha256
-        与探针 [VIEWPORT] 逐字相同（两边都是**会话相机**的唯一实现）。"""
         smoke = run_gui("--smoke-test")
         size = smoke_viewport_size(smoke)
         self.assertIsNotNone(size, text_of(smoke))
@@ -407,13 +308,9 @@ class ViewportPixelTest(ProbeCase):
         self.assertEqual(line["camera"], camera,
                          "两边的会话相机矩阵不是同一份（%s vs %s）\n%s"
                          % (line["camera"], camera, line["raw"]))
-        # 期望值不是自己造的：这一帧的 aspect 就是控件的 W/H（探针印的是 %.9g 的 **float32**
-        # 商，Python 这里是 double ⇒ 逐位相等不成立，差在 float32 的精度上（1e-7 量级））。
         self.assertAlmostEqual(float(aspect), size[0] / float(size[1]), delta=1e-6, msg=line["raw"])
 
     def test_a_real_window_probe_also_uses_its_own_widget_geometry(self):
-        """真窗口（platform=windows）里控件的几何与离线**不同**（菜单栏/时间轴/dock 挤掉的不一样），
-        探针必须报**那一个**。"""
         smoke = run_gui("--smoke-test", platform="windows")
         self.assertEqual(smoke.returncode, 0, text_of(smoke))
         size = smoke_viewport_size(smoke)
@@ -427,10 +324,7 @@ class ViewportPixelTest(ProbeCase):
                          % (info["width"], info["height"], size[0], size[1], info))
 
 
-# ---------------------------------------------------------------- ② 擦洗 / 播放 / 缓存
 class ScrubbingTest(ProbeCase):
-    """时间轴控件挂的是**同一份**会话：擦洗 == 连续跑到（ADR-0009）、播放走 advance()、末帧现读。"""
-
     def test_scrubbing_moves_the_bytes_and_the_widget_follows(self):
         proc = run_probe(*(FIXTURE + ["frame:5", "frame:9", "frame:0"]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -448,7 +342,6 @@ class ScrubbingTest(ProbeCase):
                             viewports(proc)[3]["conclusion_upload"], "第 5 帧与第 9 帧的字节相同？")
 
     def test_scrubbing_to_n_equals_running_from_the_start_to_n(self):
-        """ADR-0009：擦到第 N 帧 == 从起始帧**连续跑**到第 N 帧（两条路的字节必须逐字相同）。"""
         direct = run_probe(*(FIXTURE + ["frame:5"]))
         walked = run_probe(*(FIXTURE + ["frame:1", "frame:2", "frame:3", "frame:4", "frame:5"]))
         self.assertEqual(direct.returncode, 0, text_of(direct))
@@ -465,7 +358,6 @@ class ScrubbingTest(ProbeCase):
                          "—— 这就是本票在窗口那条路实测到的那个假绿）：\n%s" % viewports(rewound)[4]["raw"])
 
     def test_the_frame_cache_only_accelerates_bit_for_bit(self):
-        """票 15 的判据（**复用**，不另写一份）：帧缓存只是加速器 —— 关掉它每一步的字节都必须一样。"""
         ops = ["frame:5", "frame:8", "frame:2", "frame:5"]
         cached = run_probe(*(FIXTURE + ops))
         uncached = run_probe(*(FIXTURE + ops), env={"MMDM_WINDOW_NO_FRAME_CACHE": "1"})
@@ -479,7 +371,6 @@ class ScrubbingTest(ProbeCase):
                          % (left, right))
 
     def test_playback_advances_the_session_and_the_viewport_follows(self):
-        """播放的每一滴答走 TimelineSession::advance()（**控件**驱动会话），视口的字节也跟着走。"""
         proc = run_probe(*(FIXTURE + ["frame:5", "play:3"]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         _, play_view, play_time = self.assert_viewport_and_timeline_invariant(proc, 3,
@@ -495,7 +386,6 @@ class ScrubbingTest(ProbeCase):
                             play_view["raw"])
 
     def test_playback_pauses_at_the_live_end(self):
-        """播放到末尾必须**暂停**（不回绕、不越界）—— 控件报的游标与会话那一帧仍然一致。"""
         proc = run_probe(*(FIXTURE + ["frame:%d" % FIXTURE_END, "play:3"]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         _, view, time = self.assert_viewport_and_timeline_invariant(proc, 3,
@@ -505,15 +395,6 @@ class ScrubbingTest(ProbeCase):
         self.assertEqual(time["playing"], "0", time["raw"])
 
     def test_the_live_end_follows_the_edit(self):
-        """末帧**现读**：编辑删掉末帧的键（$MMDM_TIMELINE_SHRINK_LAST_FRAME=1 走唯一的写回缝）之后，
-        时间轴控件的可见范围必须**跟着变**（620 -> 615），而不是停在别处的一个常数上。
-
-        真资产（require_miku：**缺了红**）：这份动作（assets/fixtures/shrinkable-tail.vmd）的活范围
-        可收缩 —— 620 是它的记录，615 是删掉末帧的键之后的重算（票 36 的 (ii) 用的就是这一对）。
-        ★ 如实登记 ★：窗口这条路里"装载期的那次编辑"发生在装载**过程内**，于是 AppSession 的装载记录
-        （load_end）也跟着是 615（CLI 的 --timeline-probe 那条路记录的是 620）—— 两值在这里相同，
-        但**范围跟着编辑变了**这一件事是真的（620 -> 615 由下面两个跑法比出来）。
-        """
         model = os.path.relpath(gt.require_miku(), ROOT)
         tail = "assets/fixtures/shrinkable-tail.vmd"
         clean = run_probe("open-model:" + model, "open-motion:" + tail, "frame:0")
@@ -533,7 +414,6 @@ class ScrubbingTest(ProbeCase):
                         "编辑删掉末帧的键之后范围一点都没变：%s" % after["raw"])
 
     def test_a_real_character_and_a_real_motion_follow_the_scrub(self):
-        """真资产（require_miku / require_lamb：**缺了红**，不 skip）：206 根骨 + 活范围 7191。"""
         model = os.path.relpath(gt.require_miku(), ROOT)
         motion = os.path.relpath(gt.require_lamb(), ROOT)
         proc = run_probe("open-model:" + model, "open-motion:" + motion, "frame:0", "frame:10")
@@ -548,10 +428,7 @@ class ScrubbingTest(ProbeCase):
                             "真资产第 0 帧与第 10 帧的字节相同？")
 
 
-# ---------------------------------------------------------------- ③ 帧变 / 编辑 / 撤销之后同一帧重算
 class EditReassemblyTest(ProbeCase):
-    """编辑让缓存与世界作废 ⇒ 必须**同一帧重算**再装配；交出去的不能是编辑前那份。"""
-
     def test_an_edit_and_its_undo_reassemble_at_the_same_frame(self):
         proc = run_probe(*(FIXTURE + ["select:%d" % BONE_PIVOT, "frame:0", "pose:pz:2", "undo", "redo"]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -559,10 +436,10 @@ class EditReassemblyTest(ProbeCase):
         for index in range(2, 7):
             _, viewport, _ = self.assert_viewport_and_timeline_invariant(proc, index, previous=previous)
             previous = viewport
-        before = viewports(proc)[3]["conclusion_upload"]     # frame:0
-        edited = viewports(proc)[4]["conclusion_upload"]     # pose:pz:2
-        undone = viewports(proc)[5]["conclusion_upload"]     # undo
-        redone = viewports(proc)[6]["conclusion_upload"]     # redo
+        before = viewports(proc)[3]["conclusion_upload"]
+        edited = viewports(proc)[4]["conclusion_upload"]
+        undone = viewports(proc)[5]["conclusion_upload"]
+        redone = viewports(proc)[6]["conclusion_upload"]
         self.assertNotEqual(before, edited,
                             "改一个数之后要上传的那批字节没变（编辑没有让缓存与世界作废 ⇒ "
                             "画面上还是编辑前那一份）：\n%s" % viewports(proc)[4]["raw"])
@@ -573,7 +450,6 @@ class EditReassemblyTest(ProbeCase):
                          "编辑之后帧号不许漂（同一帧重算）：\n%s" % viewports(proc)[5]["raw"])
 
     def test_the_assemble_op_names_the_pixels_it_used(self):
-        """装配那条命令点名它用的是**哪一对像素**（探针的 viewport=WxH 与它是同一对）。"""
         proc = run_probe(*(FIXTURE + ["frame:6", "assemble"]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         step, viewport, _ = self.assert_viewport_and_timeline_invariant(
@@ -585,10 +461,7 @@ class EditReassemblyTest(ProbeCase):
                          viewport["raw"])
 
 
-# ---------------------------------------------------------------- ④ 失败路径（每条都点名）
 class FailurePathTest(ProbeCase):
-    """没有会话就装配 / 帧越界 / offscreen 要真账本 ⇒ 全部**点名拒绝**（不许静默给空账本当绿）。"""
-
     def test_assembling_without_a_session_is_refused_by_name(self):
         proc = run_probe("assemble")
         blob = text_of(proc)
@@ -600,7 +473,6 @@ class FailurePathTest(ProbeCase):
         self.assertEqual(viewport["conclusion_upload"], "-", viewport["raw"])
 
     def test_assembling_after_a_new_project_does_not_leave_a_scene(self):
-        """同一件事的另一面：拒绝之后控件手里仍然是**空**场景（没有半张旧几何）。"""
         proc = run_probe("open-model:" + FIXTURE_MODEL, "trigger:mmdm_action_new_project", "assemble")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
@@ -626,8 +498,6 @@ class FailurePathTest(ProbeCase):
             proc, 0, ok=False, status="refused", words=("播放", "还没有会话"))
 
     def test_asking_for_the_real_upload_ledger_offscreen_is_refused_by_name(self):
-        """★ 本票的头号失败路径 ★：无头下 ledger **点名说清"要真窗口"**，
-        空账本（uploads=0）不许静默当绿。"""
         proc = run_probe(*(FIXTURE + ["frame:5", "ledger"]))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
@@ -643,15 +513,11 @@ class FailurePathTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("play:<n>", blob, blob)
-        self.assertIn("assemble", blob, blob)   # 语法清单里必须看得见新 op
+        self.assertIn("assemble", blob, blob)
         self.assertIn("ledger", blob, blob)
 
 
-# ---------------------------------------------------------------- ⑤ 真窗口（真上传账本）
 class RealWindowUploadTest(ProbeCase):
-    """★ 本票的头号正控 ★：真窗口（QT_QPA_PLATFORM=windows）里 Viewport::uploads() 的**真账本**：
-    initialize() 的 D3D11 断言照旧；擦到第 5 帧之后**次数与指纹都变**；新建工程之后视口清空。"""
-
     def test_the_uploads_follow_the_scrub_and_clear_on_new_project(self):
         proc = run_probe(*(FIXTURE + ["frame:5", "ledger",
                                      "trigger:mmdm_action_new_project", "ledger"]),
@@ -660,9 +526,7 @@ class RealWindowUploadTest(ProbeCase):
         self.assertEqual(proc.returncode, 0, blob)
         info = probe_info(proc)
         self.assertEqual(info["platform"], "windows", info)
-        # ① initialize() 的 D3D11 断言照旧（真窗口那条路的前提）
         self.assertIn("[OK] gui viewport: requested=d3d11 backend=D3D11", blob, blob)
-        # ② 每一条 op 之后都真的传上去了（ledger=real + flushed=1 + 次数在长）
         uploads = []
         for index in range(6):
             _, viewport, _ = self.assert_viewport_and_timeline_invariant(proc, index, ledger="real")
@@ -671,19 +535,16 @@ class RealWindowUploadTest(ProbeCase):
             self.assertLessEqual(left, right, "真窗口下上传次数不许倒退：%s" % uploads)
         self.assertGreater(uploads[2], uploads[1],
                            "真窗口里从 open-motion 到 frame:5 之间**一次都没多传**：%s" % uploads)
-        # ③ 擦到第 5 帧：次数与**指纹**都变
         self.assertNotEqual(viewports(proc)[2]["upload_fingerprint"],
                             viewports(proc)[1]["upload_fingerprint"],
                             "擦到第 5 帧之后 Viewport::uploads() 的指纹没变（画面没跟着动）：\n%s"
                             % viewports(proc)[2]["raw"])
-        # ④ ledger 那条 op：真账本有账（>=1 次、点名 platform=windows）
         ledger_step = steps(proc)[3]
         self.assertEqual(ledger_step["ok"], "1", ledger_step["raw"])
         self.assertIn("**真的**上传了", ledger_step["message"], ledger_step["raw"])
         self.assertIn("platform=windows", ledger_step["message"], ledger_step["raw"])
         self.assertEqual(ledger_step["message"].split("上传了 ")[1].split(" 次")[0],
                          viewports(proc)[3]["uploads"], ledger_step["raw"])
-        # ⑤ 新建工程之后视口清空：控件手里没有几何，账本里最后一批是**空**的（旧画面不在了）
         self.assert_viewport_and_timeline_invariant(proc, 5, ledger="real", scene_upload="-",
                                                     timeline_has_session=False)
         self.assertEqual(viewports(proc)[5]["upload_fingerprint"], EMPTY_SCENE_FINGERPRINT,
@@ -693,8 +554,6 @@ class RealWindowUploadTest(ProbeCase):
         self.assertIn(EMPTY_SCENE_FINGERPRINT, steps(proc)[5]["message"], steps(proc)[5]["raw"])
 
     def test_the_real_window_geometry_is_the_widgets_and_the_dump_agrees(self):
-        """真窗口里也走同一条装配口径：探针的 viewport=WxH（控件几何）与 --viewport-dump
-        --viewport-size WxH 的 aspect / 相机指纹逐字相同。"""
         smoke = run_gui("--smoke-test", platform="windows")
         size = smoke_viewport_size(smoke)
         self.assertIsNotNone(size, text_of(smoke))
@@ -711,10 +570,8 @@ class RealWindowUploadTest(ProbeCase):
         self.assertEqual(line["camera"], camera, line["raw"])
 
 
-# ---------------------------------------------------------------- ⑥ 契约（不弄红别人的票）
 class ContractTest(ProbeCase):
     def test_the_key_widget_contract_is_untouched(self):
-        """票 13 的键位契约（key_widgets() 的 13 条）本票**一条都没加**：13/13 与它的每一处钉照旧。"""
         proc = run_gui("--smoke-test")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
@@ -723,14 +580,6 @@ class ContractTest(ProbeCase):
         self.assertIn("menus=File,Edit,View,Help", blob)
 
     def test_the_action_list_is_untouched(self):
-        """动作清单的**规模**只有票 09 新加的那一项（15）——票 04 加的两个 op（assemble / ledger）
-        **不是**菜单项。
-
-        ★ 票 05 ★：本文件原来还钉着"Export 那一格还是票 05 的点名拒绝"——那一票到了 ⇒ 那一格现在是 0，
-        这一条改成"它已经不是 not-implemented 了"。
-        ★ 票 09 ★：票 09 **新加**了「物理预览」那一项（旧 14 项一字不改）⇒ 规模 14 -> 15。
-        ★ 票 10 ★：票 10 **新加**了「对齐会话相机」那一项（旧 15 项一字不改）⇒ 规模 15 -> 16。
-        """
         proc = run_probe("trigger:mmdm_action_new_project")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
@@ -750,11 +599,6 @@ class ContractTest(ProbeCase):
         self.assertEqual(proc.returncode, 0, blob)
         for word in ("assemble", "ledger", "play:<滴答数>", "要真窗口"):
             self.assertIn(word, blob, blob)
-
-    # ★ 票 13 ★ 删：test_the_docs_have_a_section_for_the_binding —— 它断言「票 04」/ Viewport::uploads() /
-    # viewport=WxH 这些**实现细节必须出现在 docs/build/qt-gui.md 里**。见 ADR-0018：拿代码钉文本
-    # 弊大于利（判据会红在措辞上，而不是红在事实上）。它名下那批**行为**判据仍在：本文件前面的
-    # 探针判据（真控件像素 / 真上传账本 / 帧变重传）＋ test_64 的 [PIXELS] 逐字相同。
 
 
 if __name__ == "__main__":

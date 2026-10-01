@@ -1,54 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 15（.scratch/gui-motion-editing/issues/15-timeline-and-scrubbing.md）：时间轴与擦洗。
-
-票面五件事，本文件按**两半**验（与票 14 的视口同一个形状：数据无头可验，控件走探针 + 真窗口手工）：
-
-  ① **数据路径**（无头）：`mmdm_gui --timeline-dump <file.json>` 把「它实际会拿去显示的那份数据」
-     写成 JSON —— 每个请求的帧号 + 骨/顶点/法线/姿态指纹 + 缓存命中与否 + 物理世界停在哪一帧 +
-     有没有回溯重建 + 有没有写编辑数据 + 帧号 -> 时刻的**精确有理数**。
-  ② **擦洗不变性**：同一帧从「顺序播放」/「直接跳转」/「先跳到后面再回来」三条路到达 ⇒ 指纹
-     **逐位相同**。本文件逐帧比（0..N 每一帧都比），不只是比目标帧 —— 因为"顺序播放到第 1 帧"
-     就已经能暴露"缓存交回前一帧"这类坏法。
-  ③ **帧缓存只是加速器**：关掉缓存逐位相同（逐帧比全部五个子摘要）；并且缓存**真的**省了求值次数
-     （可数的证据：evaluations 变少、cache_hits > 0）。
-  ④ **物理语义仍按 ADR-0009**：任意帧 == 从起始帧连续跑到该帧；起始帧内**不**推进物理（起始帧的
-     输出与 --profile none 的纯 FK 输出逐位相同，第 1 帧就不同）；往回擦靠求值器的 world-rewound
-     重建（dump 里 rewound=true + 重算出来的字节与第一次到达那一帧逐位相同）。
-  ⑤ **擦洗不写入编辑数据**：编辑数据的只读摘要（模型源字节 + 静置骨架 + 顶点/索引 + 刚体/关节 +
-     动作的全部关键帧 + 实例变换）擦洗前后逐位不变、编辑记录 0 条。
-
-反证（每一条都有**会失败的路**，见 docs/agents/test-disciplines.md §1）：
-  * `$MMDM_TIMELINE_CACHE_CORRUPT=off-by-one`：缓存查询键错开一位 ⇒ 命中时交回**前一帧**的数据
-    ⇒ ②③ 必须红（本文件断言 rc=1 且点名的就是"请求第 N 帧、命中的键记着第 N-1 帧"，并断言
-    第 1 帧的指纹**等于第 0 帧**的指纹 —— 也就是那份数据真的错成了前一帧）；
-  * `$MMDM_TIMELINE_TIME_BASE=float-fps`：帧号 -> 时刻改成"每帧 += 1/fps"的浮点累加 ⇒ 第 6 帧起
-    与精确有理数 6/30 不等（实测 0.19999999999999998 vs 0.20000000000000001）；默认路径下
-    每个请求的 seconds 都必须**逐位等于** frame/30（Python 用整数除法独立算）；
-  * `$MMDM_TIMELINE_WRITE_EDIT=<帧>`：擦洗到那一帧时往动作里写一个键 ⇒ 编辑摘要必须变、
-    编辑记录必须 +1、进程必须以非零码点名退出；
-  * 越界帧 / 播放越过末帧 / 坏语法 / profile none 下的 --substeps ⇒ 一律点名（rc=1 或 rc=2）。
-  * 与既有 CLI 出口的对账（**独立生产者**，不是自证）：`dump_bones --vertices` 的顶点流用 Python
-    重算 float32 字节的 sha256，必须与 dump 的 `vertex_sha256` 逐位相同；`dump_bones` 的
-    `m`（world 矩阵）重算同样必须与 `world_sha256` 逐位相同 —— 骨与顶点都来自**同一份**求值结果。
-
-三个注入的纪律（tech lead 裁决①的三条要求，都落在这份文件里）：
-
-  * **响亮**：注入生效时 dump 的日志里**必须**有一行点名「这是**测试注入**」的 [WARN] ——
-    三条反证用例各自断言了它（把那一行 WARN 删掉 ⇒ 用例红）；
-  * **归档一处**：一个注入的读取点只有一份实现（代码里的 `getenv`），文档**不**维护第二份表
-    （ADR-0018：写进 doc 就是没有判据保护的副本）—— 谁用哪个注入，由那条用例自己点名；
-  * **默认路径不受影响**：三个变量都没设时回显必须是
-    `cache_corrupt=none / time_base=integer-frame-over-integer-fps / write_edit=none`，
-    而且「显式设成默认值」与「不设」逐位相同
-    （`test_without_injection_variables_the_output_is_the_clean_one`）。
-
-跳过与红的分界（与票 13/14 **同一份定位实现**，不抄第二份）：
-  * build/mmdm_gui.exe 或它要的 <Qt>/bin 不在（干净克隆 / 没装 Qt）⇒ **skip**，理由里给全部候选
-    路径与取回命令；
-  * **显式指定**了 $MMDM_GUI_EXE / $MMDM_QT_ROOT 却指空 ⇒ **红**；
-  * 需要 build/mmdm.exe 的那条对账：它不在 ⇒ **skip**（带候选与重建命令）。
-"""
 import hashlib
 import json
 import os
@@ -60,12 +10,9 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-# 两种入口都要能跑：直跑（python tests/test_15_timeline.py）时 tests/ 本来就在 sys.path 上，
-# 但 python -m unittest tests.test_15_timeline（从树根跑）不是 —— 自己补一手（照抄 test_14 的写法）。
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-# 定位（exe / <Qt>/bin / skip-vs-红 的判据）**只有一份**：票 13 的实现。这里只借它定位。
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -78,13 +25,11 @@ FETCH_QT = 'cmd //c "tools\\fetch_qt.bat"'
 BUILD = 'set MMDM_QT_ROOT=<Qt 安装根> && cmd //c "tools\\build.bat"'
 
 SCHEMA = "mmdm_gui.timeline.dump/1"
-# 报告里**必须**有的注入回显字段（"我没被带偏"这句话要有字据）。
 INJECT_ENV = ("MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_TIMELINE_WRITE_EDIT")
 TIME_BASE_INTEGER = "integer-frame-over-integer-fps"
 TIME_BASE_FLOAT = "float-fps"
 FPS = 30
 
-# 探针那一行（schema 固定：谁把字段删了/改名了，这条正则先红）。
 PANEL_LINE = re.compile(
     r"^\[OK\] gui timeline panel: slider=(?P<slider>\d+) value=(?P<value>-?\d+) frame=(?P<frame>-?\d+) "
     r"start=(?P<start>-?\d+) end=(?P<end>-?\d+) playing=(?P<playing>\d) interval_ms=(?P<interval_ms>\d+) "
@@ -104,7 +49,6 @@ def cli_exe_candidates():
 
 
 def resolve_cli_exe():
-    """build/mmdm.exe（与时间轴对账的**独立**生产者）。缺 ⇒ skip（带候选 + 重建命令）；显式指空 ⇒ 红。"""
     candidates = cli_exe_candidates()
     for path, note, explicit in candidates:
         if os.path.isfile(path):
@@ -124,8 +68,6 @@ def resolve_cli_exe():
 
 
 def run_gui(*argv, **kwargs):
-    """跑一次 mmdm_gui：自己把 <Qt>/bin 前置到 PATH（否则被机器上另一份 Qt 遮蔽 ⇒ 假红），
-    **显式清掉**三个注入环境变量，再按 platform= 设 QT_QPA_PLATFORM（默认 offscreen，不显示窗口）。"""
     timeout = kwargs.pop("timeout", 900)
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
@@ -150,7 +92,6 @@ def run_gui(*argv, **kwargs):
 
 
 def run_cli(*argv, **kwargs):
-    """跑一次 mmdm.exe（**独立**的生产者：dump_bones 的骨矩阵与蒙皮顶点流）。"""
     timeout = kwargs.pop("timeout", 900)
     if kwargs:
         raise TypeError("run_cli 收到多余的关键字参数：%r" % (kwargs,))
@@ -162,7 +103,6 @@ def run_cli(*argv, **kwargs):
 
 
 def timeline_dump(name, *argv, **kwargs):
-    """跑一次 --timeline-dump。返回 (proc, JSON 或 None)。JSON 存在就读（红的时候也会有 —— 它就是字据）。"""
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, name + ".json")
     if os.path.isfile(path):
@@ -180,13 +120,11 @@ def timeline_dump(name, *argv, **kwargs):
 
 
 def frames_of(data, frame):
-    """请求序列里"最后一条到达第 frame 帧"的那份指纹（三条路径比较的就是它）。"""
     hits = [s for s in data["requests"] if s["frame"] == frame]
     return hits[-1]["frames"] if hits else None
 
 
 def fingerprint_map(data):
-    """帧号 -> fingerprint（同一帧多次到达时取最后一次）。"""
     return {s["frame"]: s["frames"]["fingerprint"] for s in data["requests"]}
 
 
@@ -200,8 +138,6 @@ def panel_states(text):
 
 
 class TimelineDumpTest(unittest.TestCase):
-    """① 数据路径 + ④ ADR-0009 的物理语义。"""
-
     def test_dump_schema_and_per_request_fields(self):
         proc, data = timeline_dump("schema", "--timeline-scrub", "0,1,2")
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -247,14 +183,12 @@ class TimelineDumpTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual([s["frame"] for s in data["requests"]], list(range(9)))
         self.assertTrue(all(s["kind"] == "play" for s in data["requests"]))
-        # 播放是**逐帧**推进：每一次的 world_frame_after 都比上一次大 1（不许跳帧）。
         worlds = [s["world_frame_after"] for s in data["requests"]]
         self.assertEqual(worlds, list(range(9)), "播放不是逐帧推进：%r" % (worlds,))
         self.assertEqual(data["cache_hits"], 0)
         self.assertEqual(data["rewinds"], 0)
 
     def test_start_frame_does_not_advance_physics(self):
-        """ADR-0009：起始帧的输出 == 作者写下的姿态（与 --profile none 逐位相同），第 1 帧就不同。"""
         proc_stable, stable = timeline_dump("adr09-stable", "--timeline-scrub", "0,1")
         proc_none, none = timeline_dump("adr09-none", "--timeline-scrub", "0,1", "--profile", "none")
         self.assertEqual(proc_stable.returncode, 0, text_of(proc_stable))
@@ -268,7 +202,6 @@ class TimelineDumpTest(unittest.TestCase):
                             "带物理的第 1 帧与纯 FK 的第 1 帧必须不同（否则物理根本没跑）")
 
     def test_start_frame_is_respected_not_implicitly_zero(self):
-        """起始帧是**显式**的：--start 3 的第 3 帧 != --start 0 连续跑到第 3 帧。"""
         proc_a, from_zero = timeline_dump("start0", "--start", "0", "--timeline-scrub", "3")
         proc_b, from_three = timeline_dump("start3", "--start", "3", "--timeline-scrub", "3")
         self.assertEqual(proc_a.returncode, 0, text_of(proc_a))
@@ -280,8 +213,7 @@ class TimelineDumpTest(unittest.TestCase):
                             "起始帧没有被真的钉住（两个 --start 给出同一份数据 ⇒ 它在用隐式的 0）")
 
     def test_vertex_and_world_digests_match_dump_bones(self):
-        """与**既有 CLI 出口**逐位对账（独立生产者）：蒙皮顶点 + 骨 world 矩阵。"""
-        resolve_cli_exe()   # 缺它 ⇒ skip（理由见 resolve_cli_exe 的全部候选路径）
+        resolve_cli_exe()
         proc, data = timeline_dump("crosscheck", "--timeline-scrub", "0,1,2,3")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         bones_path = os.path.join(TMP, "crosscheck-bones.jsonl")
@@ -302,7 +234,6 @@ class TimelineDumpTest(unittest.TestCase):
                 verts[record["frame"]] = record["v"]
         for sample in data["requests"]:
             frame = sample["frame"]
-            # dump_bones 打的是 %.9g 文本 —— 它是 float32 的精确往返，所以能逐位重算。
             world_bytes = b"".join(struct.pack("<16f", *[float(x) for x in m]) for m in worlds[frame])
             vertex_bytes = b"".join(struct.pack("<3f", *[float(x) for x in point]) for point in verts[frame])
             self.assertEqual(hashlib.sha256(world_bytes).hexdigest(), sample["frames"]["world_sha256"],
@@ -312,8 +243,6 @@ class TimelineDumpTest(unittest.TestCase):
 
 
 class ScrubInvarianceTest(unittest.TestCase):
-    """② 三条路径逐位相同 + ③ 帧缓存只是加速器。"""
-
     def test_same_frame_from_three_paths_is_bit_identical(self):
         target = 8
         proc_play, play = timeline_dump("inv-play", "--timeline-play", "0-%d" % target)
@@ -324,12 +253,10 @@ class ScrubInvarianceTest(unittest.TestCase):
         play_fp = frames_of(play, target)
         jump_fp = frames_of(jump, target)
         back_fp = frames_of(back, target)
-        # 三条路径各自的指纹都印出来（红的时候一眼看得出是哪一条）。
         detail = ("顺序播放 fingerprint=%s\n直接跳转 fingerprint=%s\n先跳后回 fingerprint=%s"
                   % (play_fp["fingerprint"], jump_fp["fingerprint"], back_fp["fingerprint"]))
         self.assertEqual(play_fp, jump_fp, "顺序播放与直接跳转不是逐位相同：\n" + detail)
         self.assertEqual(play_fp, back_fp, "先跳到后面再回来与直接跳转不是逐位相同：\n" + detail)
-        # 往回擦那一次必须真的走了回溯重建（不是"世界留在后头继续跑"）。
         back_request = [s for s in back["requests"] if s["frame"] == target][-1]
         self.assertTrue(back_request["rewound"], "往回擦没有让物理世界回溯重建（world-rewound）")
         self.assertEqual(back_request["world_frame_before"], 12)
@@ -364,7 +291,6 @@ class ScrubInvarianceTest(unittest.TestCase):
             self.assertEqual(on["edit_sha256"], off["edit_sha256"])
 
     def test_cache_hit_returns_exactly_the_fresh_run_bytes(self):
-        """往回擦回来看一眼（缓存命中）与"从起始帧连续跑到那一帧"逐位相同 —— 而且确实省了求值。"""
         proc_back, revisit = timeline_dump("revisit-back", "--timeline-scrub", "5,3,5")
         proc_off, revisit_off = timeline_dump("revisit-off", "--timeline-scrub", "5,3,5", "--no-frame-cache")
         proc_direct, direct = timeline_dump("revisit-direct", "--timeline-scrub", "5")
@@ -375,31 +301,24 @@ class ScrubInvarianceTest(unittest.TestCase):
         self.assertEqual(frames_of(revisit, 5), frames_of(direct, 5),
                          "缓存命中的那一帧与直接跳转不是逐位相同（缓存不再是加速器了）")
         self.assertEqual(frames_of(revisit, 5), frames_of(revisit_off, 5))
-        # "只是加速器"的可数证据：同一串请求，开缓存真的少算了帧。
         self.assertLess(revisit["evaluations"], revisit_off["evaluations"],
                         "开缓存没有省下任何求值（%s vs %s）：它就不是加速器"
                         % (revisit["evaluations"], revisit_off["evaluations"]))
         self.assertEqual(fingerprint_map(revisit), fingerprint_map(revisit_off))
 
     def test_backwards_scrub_recomputes_the_same_bytes(self):
-        """关缓存时同一帧会被真的重算一遍（回溯重建）—— 逐位相同才算数。"""
         proc, data = timeline_dump("rewind-recompute", "--timeline-scrub", "5,3,5", "--no-frame-cache")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(data["cache_hits"], 0)
         self.assertGreaterEqual(data["rewinds"], 1)
-        # 第 5 帧被算了两次（第一次 + 回溯之后），两次必须一样：guard 没红 = 一样。
         self.assertFalse(any(s["frame_mismatch"] for s in data["requests"]),
                          "回溯之后同一帧的字节变了（同一条不变量，进程内也在守）：%s" % text_of(proc))
-        # 关缓存时第 5 帧被算了两次：第二次是回溯重建之后算的，两次必须逐位相同 —— 上面那条 frame_mismatch
-        # 就是进程内对它的追认（它没红 = 两次一样）。这里再从外面比一次：与直接跳转一致。
         proc_direct, direct = timeline_dump("rewind-recompute-direct", "--timeline-scrub", "5")
         self.assertEqual(proc_direct.returncode, 0, text_of(proc_direct))
         self.assertEqual(frames_of(data, 5), frames_of(direct, 5))
 
 
 class TimeBaseTest(unittest.TestCase):
-    """① 帧号 -> 时刻：整数帧 / 整数 fps 的有理数，绝不浮点累加。"""
-
     def test_seconds_is_the_exact_rational_frame_over_fps(self):
         frames = ",".join(str(i) for i in range(9))
         proc, data = timeline_dump("timebase-exact", "--timeline-scrub", frames)
@@ -410,7 +329,6 @@ class TimeBaseTest(unittest.TestCase):
             self.assertEqual(time["denominator"], FPS)
             self.assertEqual(time["numerator"], frame)
             self.assertEqual(time["fps"], FPS)
-            # 期望值来自**整数除法**（Python 自己算），不是从实现里抄的。
             self.assertEqual(float(time["seconds"]), frame / FPS,
                              "第 %d 帧的时刻不是精确的 frame/30：%s" % (frame, time["seconds"]))
 
@@ -423,7 +341,6 @@ class TimeBaseTest(unittest.TestCase):
         self.assertEqual(float(sample["time"]["seconds"]), 100000 / FPS)
 
     def test_float_fps_injection_drifts_and_the_check_catches_it(self):
-        """反证：把映射改成浮点累加 ⇒ 第 6 帧起就与精确值不等（那条断言必须能红）。"""
         proc, data = timeline_dump("timebase-float", "--timeline-scrub", "0,1,2,3,4,5,6",
                                    env={"MMDM_TIMELINE_TIME_BASE": TIME_BASE_FLOAT})
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -431,7 +348,6 @@ class TimeBaseTest(unittest.TestCase):
                             for line in data["log"]),
                         "注入生效时没有一行点名「这是测试注入」的 [WARN]（裁决①：必须响亮）：%r"
                         % (data["log"],))
-        # 注入的语义：跑到第 k 帧 = 累加 k 次 1/fps（第 0 帧是 0 次 ⇒ 0.0）。
         accumulated = 0.0
         expected_accumulated = [0.0]
         for _ in range(7):
@@ -451,8 +367,6 @@ class TimeBaseTest(unittest.TestCase):
 
 
 class EditDataTest(unittest.TestCase):
-    """⑤ 擦洗不写入编辑数据、不进撤销栈。"""
-
     def test_scrub_writes_no_edit_data(self):
         proc, data = timeline_dump("edit-clean", "--timeline-scrub", "0,1,2,3,2,1,0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -461,7 +375,6 @@ class EditDataTest(unittest.TestCase):
         self.assertEqual(data["edit_records_before"], 0)
         self.assertEqual(data["edit_records_after"], 0)
         self.assertFalse(any(s["wrote_edit"] for s in data["requests"]))
-        # 逐请求都要是同一个摘要：擦到任何一帧都不许动编辑数据。
         for sample in data["requests"]:
             self.assertEqual(sample["edit_sha256"], data["edit_before_sha256"],
                              "第 %d 帧之后编辑数据的摘要变了" % sample["frame"])
@@ -473,7 +386,6 @@ class EditDataTest(unittest.TestCase):
         self.assertEqual(data["edit_records_after"], 0)
 
     def test_write_edit_injection_is_caught(self):
-        """反证：擦洗往动作里写一个键 ⇒ 编辑摘要必须变、记录 +1、进程必须点名退出。"""
         proc, data = timeline_dump("edit-inject", "--timeline-scrub", "0,1,2",
                                    env={"MMDM_TIMELINE_WRITE_EDIT": "2"})
         self.assertEqual(proc.returncode, 1, "擦洗写了编辑数据却没有红：%s" % text_of(proc))
@@ -491,8 +403,6 @@ class EditDataTest(unittest.TestCase):
 
 
 class CacheCorruptionProofTest(unittest.TestCase):
-    """反证③：让缓存返回前一帧 ⇒ ② 与 ③ 必须红（并且红的时候点名是哪一帧的键错位了）。"""
-
     def test_corrupted_cache_returns_the_previous_frame_and_is_caught(self):
         proc, data = timeline_dump("cache-corrupt", "--timeline-play", "0-8",
                                    env={"MMDM_TIMELINE_CACHE_CORRUPT": "off-by-one"})
@@ -505,19 +415,14 @@ class CacheCorruptionProofTest(unittest.TestCase):
                         "注入生效时没有一行点名「这是测试注入」的 [WARN]（裁决①：必须响亮）：%r"
                         % (data["log"],))
         self.assertTrue(any(s["cache_mismatch"] for s in data["requests"]))
-        # 那"前一帧"这件事要看得见：第 1 帧的指纹 == 第 0 帧的指纹。
         corrupted = fingerprint_map(data)
         self.assertEqual(corrupted[1], corrupted[0],
                          "注入 off-by-one 之后第 1 帧没有变成第 0 帧的数据 —— 这条反证没测到东西")
-        # 与"直接跳转"比：必须不同（= ② 会红）。
         proc_direct, direct = timeline_dump("cache-corrupt-direct", "--timeline-scrub", "1")
         self.assertEqual(proc_direct.returncode, 0, text_of(proc_direct))
         self.assertNotEqual(corrupted[1], frames_of(direct, 1)["fingerprint"])
 
     def test_without_injection_variables_the_output_is_the_clean_one(self):
-        """正控：**三个注入变量都没设** ⇒ 输出就是干净那份（回显全 none、没有一行「测试注入」WARN），
-        而且「显式把 time_base 设成它的默认值」与「根本不设」逐位相同 —— 这就是裁决①第 3 条
-        「默认路径不受影响」的字据（用例名就说清它判的是什么）。"""
         proc, data = timeline_dump("cache-clean", "--timeline-play", "0-8")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertFalse(any(s["cache_mismatch"] for s in data["requests"]))
@@ -528,7 +433,6 @@ class CacheCorruptionProofTest(unittest.TestCase):
         self.assertFalse(any("测试注入" in line for line in data["log"]),
                          "没设任何注入变量，却出现了「这是测试注入」的 WARN：%r" % (data["log"],))
         self.assertNotIn("测试注入", text_of(proc))
-        # 显式给「默认值」== 不给（帧数据与时刻逐位相同）。
         proc_explicit, explicit = timeline_dump(
             "cache-clean-explicit-default", "--timeline-play", "0-8",
             env={"MMDM_TIMELINE_TIME_BASE": TIME_BASE_INTEGER})
@@ -542,8 +446,6 @@ class CacheCorruptionProofTest(unittest.TestCase):
 
 
 class CliDisciplineTest(unittest.TestCase):
-    """参数纪律：越界/坏语法/模式互斥一律点名，绝不静默夹取。"""
-
     def test_scrub_out_of_range_is_refused(self):
         proc, _ = timeline_dump("range", "--timeline-scrub", "41")
         self.assertEqual(proc.returncode, 1)
@@ -585,13 +487,10 @@ class CliDisciplineTest(unittest.TestCase):
                        "--timeline-probe")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("一次只能用一个", text_of(proc))
-        # 视口那三个开关出现时**视口解析器先接管**（票 14 的既有形状：它扫全部 argv），于是它把
-        # --timeline-dump 当成未知参数点名（rc=2）—— 仍然是"点名 + 非零"，没有静默忽略。
         proc = run_gui("--timeline-dump", os.path.join(TMP, "mix2.json"), "--model", MODEL,
                        "--viewport-dump", os.path.join(TMP, "vp.json"))
         self.assertEqual(proc.returncode, 2)
         self.assertIn("未知参数：--timeline-dump", text_of(proc))
-        # 反过来，时间轴接管时它自己的互斥表也必须点名（--viewport-size 不是视口模式开关 ⇒ 视口不接管）。
         proc = run_gui("--timeline-dump", os.path.join(TMP, "mix3.json"), "--model", MODEL,
                        "--viewport-size", "800x600")
         self.assertEqual(proc.returncode, 1)
@@ -606,8 +505,6 @@ class CliDisciplineTest(unittest.TestCase):
 
 
 class TimelineWidgetProbeTest(unittest.TestCase):
-    """控件那半的**无头**证据（--timeline-probe）：游标 / 擦洗 / 播放暂停 / 到末尾暂停。"""
-
     def test_probe_covers_cursor_scrub_play_pause(self):
         proc = run_gui("--timeline-probe", "--model", MODEL, "--motion", MOTION,
                        "--timeline-scrub", "5,3,5")
@@ -618,23 +515,18 @@ class TimelineWidgetProbeTest(unittest.TestCase):
             self.assertIn("[OK]   %s [" % name, text, "控件 %s 没被按 objectName 找到" % name)
         states = panel_states(text)
         self.assertEqual(len(states), 10, "探针的每一步都要有一行 report：拿到 %d 行" % len(states))
-        # 开场（附上会话时就已经擦到脚本第一帧）
         self.assertEqual(states[0]["frame"], "5")
         self.assertEqual(states[0]["cache"], "miss")
-        # 擦洗：同一条路（滑块 + 代码），回来看命中
         self.assertEqual((states[1]["frame"], states[1]["cache"]), ("5", "hit"))
         self.assertEqual((states[2]["frame"], states[2]["cache"]), ("3", "miss"))
         self.assertEqual((states[3]["frame"], states[3]["cache"]), ("5", "hit"))
         self.assertEqual(states[3]["fingerprint"], states[1]["fingerprint"])
-        # 播放：每一滴答推进一帧
         self.assertEqual(states[4]["playing"], "1")
         self.assertEqual(states[5]["frame"], "6")
         self.assertEqual(states[5]["playing"], "1")
         self.assertEqual(states[6]["frame"], "7")
-        # 暂停：游标留在原地，再滴答也不许推进
         self.assertEqual((states[7]["frame"], states[7]["playing"]), ("7", "0"))
         self.assertEqual(states[8]["frame"], "7")
-        # 回到起点
         self.assertEqual(states[9]["frame"], "5")
         for state in states:
             self.assertEqual(state["interval_ms"], "33", "定时器节拍 = 1000/30 = 33ms")
@@ -651,7 +543,6 @@ class TimelineWidgetProbeTest(unittest.TestCase):
         states = panel_states(text_of(proc))
         self.assertEqual(states[1]["frame"], "40")
         self.assertEqual(states[2]["playing"], "1")
-        # 到末尾：播放必须**暂停**（不回绕、不越界）
         self.assertEqual((states[3]["frame"], states[3]["playing"]), ("40", "0"))
         self.assertEqual(states[4]["frame"], "40")
 
@@ -663,8 +554,6 @@ class TimelineWidgetProbeTest(unittest.TestCase):
 
 
 class Ticket13ContractTest(unittest.TestCase):
-    """票 13 的冒烟契约**一个字都没变**（mmdm_timeline 还在，13/13）。"""
-
     def test_smoke_test_is_still_green(self):
         proc = run_gui("--smoke-test")
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -674,7 +563,6 @@ class Ticket13ContractTest(unittest.TestCase):
         self.assertIn("menus=File,Edit,View,Help", text)
 
     def test_window_mode_can_write_a_png_for_the_eyes(self):
-        """真窗口那半（这里走 offscreen 的平台）：PNG 接口成立 —— ★像素不是判据★（票 28 的纪律）。"""
         path = os.path.join(TMP, "timeline-window.png")
         if os.path.isfile(path):
             os.remove(path)

@@ -1,36 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 35：「新插入的键的曲线从哪来」只有**一份**实现（折叠与编辑两个调用点）。
-
-## 被测的形状
-
-这条规则（右邻优先 → 左邻 → MMD 默认 20,20,107,107）原来在**两个**地方各写了一遍：
-src/eval/collapse_operator.cpp 的 write_link_key（整段折叠给链节骨插键）与
-src/eval/motion_edit.cpp 的 fill_inserted_curves（motion_set_key 插键）。它决定**导出的字节**，
-所以两处漂开之后，同一个键在「折叠出来的动作」与「编辑出来的动作」里会拿到**不同的曲线** ——
-而两边各自的测试**都还是绿的**。这正是 ADR-0010「一份实现」要防的形状。
-
-现在它住在 src/eval/vmd_draft.h 的 inserted_key_curves（唯一实现）+ src/eval/vmd_draft.cpp 的
-类型胶水（两个键类型的曲线都是 4×4 个量化字节，所以规则按字节写一次就够两条路用）。
-
-## 这份用例管三件事
-
-  A. **census**：两个调用点**都调**那一个函数，而且都**不再自己算**（旧的内联代码必须消失），
-     默认曲线的常量只在一处。谁要是把规则抄回调用点，这一批就红。
-  B. **两个调用点对同一个键写出同一组曲线**（入库样机 assets/fixtures/content-rich.{pmx,vmd} / 左腕@10）：
-     折叠产物的那条键与编辑产物的那条键，4 条曲线必须逐字节相同，而且都等于从**源文件**独立推出来的
-     「右邻 左腕@50」的那组曲线。
-  C. 判据**不是空的**：源里 左腕@0 与 左腕@20 的曲线不同、且都与默认不同 —— 否则两组曲线都"一样"，
-     B 就测不出任何东西。
-
-两档规则改动 ⇒ **必须两边一起红**（报告里给三次原始输出）：
-  * 在 inserted_key_curves 里把「右邻优先」改成「左邻优先」⇒ 本文件的 B 红 + test_10 的折叠用例红
-    + test_32 的插入/左邻用例红；
-  * 在 inserted_key_curves 里把默认曲线换掉 ⇒ test_10 的默认档红 + test_32 的默认档红；
-  * 把**一个**调用点改回自己算（绕开唯一实现）⇒ 本文件的 census 红（这就是"只有一边红"的警报）。
-
-跑法：<python> tests/run_all.py（或 cmd //c tools\test.bat）
-"""
 import os
 import re
 import struct
@@ -47,15 +15,10 @@ MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 EVAL_SRC = os.path.join(ROOT, "src", "eval")
 WORK = os.path.join(ROOT, "build", "t35_curve_rule")
 
-# ★ 票 55b ★：源动作改读**入库样机**（票 55a 生成、随仓库走）—— 不再读 .dsh/ground/ 下那份第三方动作。
-# 为什么换成它：本票要的是「同一根骨上至少两条键、曲线逐键不同、且都不是 MMD 默认曲线」，
-# content-rich.vmd 的 左腕 在帧 0 与 50 上各有一条键，实测两条曲线互不相同、也都不是默认
-# （见 BothCallSitesAgreeTest.test_the_pins_are_not_vacuous 打出来的实测值）。
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "content-rich.pmx")
 SOURCE = os.path.join(FIXTURES, "content-rich.vmd")
 
-# 规则的家 + 两个调用点（census 只看这几份）。
 RULE_HOME = "vmd_draft.h"
 RULE_IMPL = "vmd_draft.cpp"
 CALL_SITES = ("collapse_operator.cpp", "motion_edit.cpp")
@@ -85,9 +48,7 @@ def ensure_work():
     return WORK
 
 
-# ---------------------------------------------------------------- 独立的 VMD 字节解析（期望值不来自被测实现）
 def bone_records(blob):
-    """[(名字, 帧, 111 字节原始记录, 记录起点)]。"""
     count = struct.unpack_from("<i", blob, 50)[0]
     out = []
     for index in range(count):
@@ -113,8 +74,6 @@ def canonical_curve_block(curves):
 
 
 class OneImplementationCensusTest(unittest.TestCase):
-    """A. 这条规则**只有一份实现** —— 两个调用点都只调它，谁都不许自己再算一遍。"""
-
     def test_both_call_sites_call_the_one_function(self):
         for name in CALL_SITES:
             text = read_text(os.path.join(EVAL_SRC, name))
@@ -154,8 +113,6 @@ class OneImplementationCensusTest(unittest.TestCase):
 
 
 class BothCallSitesAgreeTest(unittest.TestCase):
-    """B. 同一个键，折叠插入的那条与编辑插入的那条，曲线必须逐字节相同（入库样机 content-rich.vmd）。"""
-
     @classmethod
     def setUpClass(cls):
         cls.source = SOURCE
@@ -164,8 +121,8 @@ class BothCallSitesAgreeTest(unittest.TestCase):
         cls.records = bone_records(cls.blob)
         cls.bone = "左腕"
         cls.frame = 10
-        cls.right_frame = 50            # 左腕 的下一条源键（content-rich：0/50/100/…/620）
-        cls.left_frame = 0              # 左腕 的上一条源键
+        cls.right_frame = 50
+        cls.left_frame = 0
 
     def curves_at(self, name, frame):
         for rec_name, rec_frame, rec, _offset in self.records:
@@ -174,7 +131,6 @@ class BothCallSitesAgreeTest(unittest.TestCase):
         raise AssertionError("源文件里没有 %s@%d" % (name, frame))
 
     def test_the_pins_are_not_vacuous(self):
-        """右邻、左邻、默认三者必须真的不同，否则下面那条比对什么都测不出来。"""
         right = self.curves_at(self.bone, self.right_frame)
         left = self.curves_at(self.bone, self.left_frame)
         self.assertNotEqual(right, left, "左腕@%d 与 左腕@%d 的曲线相同 ⇒ 判据是空的" % (self.right_frame, self.left_frame))

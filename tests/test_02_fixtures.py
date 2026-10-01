@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""票 02 的 CLI 缝测试：测试样机生成器（plan §7 —— 只通过 subprocess 跑 mmdm）。
-
-覆盖：生成的样机存在且非空、魔数正确、生成器内置的**独立字节校验器**全绿、
-畸变样本按预期被拒、两次生成逐位相同（确定性）、以及「落进仓库的 assets/fixtures 与
-当前代码生成出来的字节完全一致」——**除了登记在案的历史负例**（票 26：它们的锚是 manifest 的
-`pollution.frozen_sha256`，不是生成器的输出；理由见用例与 assets/fixtures/README.md）。
-
-跑法：<python> tests/run_all.py（或 cmd /c tools\test.bat）。
-"""
 import json
 import os
 import shutil
@@ -23,7 +14,7 @@ TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 WORK = os.path.join(ROOT, "build", "t02_fixtures_tests")
@@ -38,12 +29,6 @@ FIXTURES = [
     "collision-pair",
     "pmx21-soft-body",
 ]
-# ★ 票 55 ★ 本轮新增的样机。**不**并进上面的 FIXTURES：那一份的语义是「票 02 那 7 份
-# PMX+VMD 对齐的样机」，它带的检查里有「每份的相机轨与 IK 轨都有键」这类**只对那一批成立**的前提。
-# 新样机在这里单独列名，一起进「存在且非空 / 魔数 / 独立校验器 / 严格解析器」这几条。
-#   * NEW_PMX_VMD：PMX + VMD 成对的（内容丰富 / 退化夹取）；
-#   * NEW_VMD_ONLY：has_pmx=false，只贡献动作（two-key-attribution 复用 single-leg-ik.pmx；
-#     票 55b 的 shrinkable-tail 复用 content-rich.pmx）。
 NEW_PMX_VMD = [
     "content-rich",
     "degenerate-clamp",
@@ -76,29 +61,12 @@ def read_bytes(path):
 
 
 def polluted_entries(fixtures_dir):
-    """manifest 里 `pollution` 非空的条目（= 登记在案的**历史负例**，也就是被冻结的那些），名字 -> 条目。
-
-    冻结名单**不在这里另写**：它就是 manifest 的这个字段（票 26 的口径 —— 一个事实只有一份活副本）。
-    """
     manifest = json.loads(read_bytes(os.path.join(fixtures_dir, "manifest.json")).decode("utf-8"))
     return {entry["path"].split("assets/fixtures/", 1)[1]: entry
             for entry in manifest["fixtures"] if entry.get("pollution")}
 
 
 def frozen_fixture_registry(fixtures_dir):
-    """冻结样机的登记表（名字 -> **冻结 sha256**）：manifest 的 `pollution.frozen_sha256`。
-
-    为什么锚必须换（票 26 / 票 24 的后果）：票 24 修好了相机键 24 字节插值块的**组内字节序**，
-    于是「提交的样机 == 当前代码生成出来的字节」这条判据对这 9 份**前提本身不再成立** —— 它们的
-    字节是**当时真正喂给 MMD 的字节**（sha256 被 manifest 与已入库的真值 provenance 钉着），
-    写侧一改，当前代码就再也生成不出它们；而重造会断掉「真值 ↔ 它当时消费的输入」这条链
-    （相机段的**内容**是否也参与决定 MMD 的读取行为至今没有定论：plan §21.5 的 `ikoff-goodcam`
-    实验已取消）。⇒ 锚从「生成器输出」换成「冻结常量」：不再重造、也不许手工改字节。
-
-    注意 manifest 条目里的 `sha256` 是**另**一个东西：本次生成器运行产出的字节的摘要
-    （manifest 的 `note` 写着）。对冻结的那 9 份它与提交字节**本来就不同**，那正是「生成器再也
-    重现不了它们」的可核查记录；**提交字节的锚是 `pollution.frozen_sha256`**。
-    """
     registry = {}
     for name, entry in polluted_entries(fixtures_dir).items():
         pollution = entry["pollution"]
@@ -108,10 +76,6 @@ def frozen_fixture_registry(fixtures_dir):
 
 
 def read_pmx_bones(path):
-    """只走 PMX 头部 + 顶点段 + 骨骼段，取出每根骨的原名/英语名/父骨/付与父骨。
-
-    这是**独立的**最小实现（不调用 C++ 校验器），所以能抓到「VMD 用了英语名」这类语义错误。
-    """
     data = read_bytes(path)
     assert data[:4] == b"PMX ", path
     setting_count = data[8]
@@ -119,8 +83,8 @@ def read_pmx_bones(path):
     additional_uv = data[10]
     vertex_index_size = data[11]
     texture_index_size = data[12]
-    bone_index_size = data[14]  # 头部第 4 个宽度：蒙皮/骨骼/付与/IK 都用它
-    off = 9 + setting_count  # globals：encoding + additional_uv + 6 个索引宽度
+    bone_index_size = data[14]
+    off = 9 + setting_count
 
     def text(at):
         length = int.from_bytes(data[at:at + 4], "little")
@@ -130,7 +94,7 @@ def read_pmx_bones(path):
             return raw.decode("utf-16-le", "replace"), at
         return raw.decode("utf-8", "replace"), at
 
-    for _ in range(4):  # name / name_en / comment / comment_en
+    for _ in range(4):
         _value, off = text(off)
     vertex_count = int.from_bytes(data[off:off + 4], "little")
     off += 4
@@ -138,56 +102,52 @@ def read_pmx_bones(path):
         off += 12 + 12 + 8 + additional_uv * 16
         skin_type = data[off]
         off += 1
-        # 蒙皮的骨骼索引用 bone_index_size（不是 vertex_index_size）
-        if skin_type == 0:      # BDEF1
+        if skin_type == 0:
             off += bone_index_size
-        elif skin_type == 1:    # BDEF2
+        elif skin_type == 1:
             off += bone_index_size * 2 + 4
-        elif skin_type == 2:    # BDEF4
+        elif skin_type == 2:
             off += bone_index_size * 4 + 16
-        elif skin_type == 3:    # SDEF
+        elif skin_type == 3:
             off += bone_index_size * 2 + 4 + 36
-        elif skin_type == 4:    # QDEF
+        elif skin_type == 4:
             off += bone_index_size * 4 + 16
         else:
             raise AssertionError("unknown skinning type %d in %s" % (skin_type, path))
-        off += 4  # edge scale
-    # 面索引段
+        off += 4
     index_count = int.from_bytes(data[off:off + 4], "little")
     off += 4 + index_count * vertex_index_size
-    # 纹理段（只有路径字符串）
     texture_count = int.from_bytes(data[off:off + 4], "little")
     off += 4
     for _ in range(texture_count):
         _value, off = text(off)
-    # 材质段
     material_count = int.from_bytes(data[off:off + 4], "little")
     off += 4
     for _ in range(material_count):
-        _value, off = text(off)   # name
-        _value, off = text(off)   # name_en
-        off += 16 + 12 + 4 + 12   # diffuse / specular / specularity / ambient
-        off += 1                  # draw flag
-        off += 16 + 4             # edge color / edge size
-        off += texture_index_size * 2 + 1        # diffuse texture / sphere texture / sphere mode
+        _value, off = text(off)
+        _value, off = text(off)
+        off += 16 + 12 + 4 + 12
+        off += 1
+        off += 16 + 4
+        off += texture_index_size * 2 + 1
         common_toon = data[off]
         off += 1
-        off += 1 if common_toon else texture_index_size  # toon 引用：共用 toon 时是 1 字节
-        _value, off = text(off)   # memo
-        off += 4                  # 该材质的索引数
+        off += 1 if common_toon else texture_index_size
+        _value, off = text(off)
+        off += 4
     bone_count = int.from_bytes(data[off:off + 4], "little")
     off += 4
     bones = []
     for _ in range(bone_count):
         name, off = text(off)
         name_en, off = text(off)
-        off += 12  # origin
+        off += 12
         parent = int.from_bytes(data[off:off + bone_index_size], "little")
         off += bone_index_size
-        off += 4  # deform layer
+        off += 4
         flags = int.from_bytes(data[off:off + 2], "little")
         off += 2
-        off += bone_index_size if (flags & 0x0001) else 12  # tail is bone / tail offset
+        off += bone_index_size if (flags & 0x0001) else 12
         append_parent = -1
         if flags & (0x0100 | 0x0200):
             append_parent = int.from_bytes(data[off:off + bone_index_size], "little")
@@ -213,7 +173,6 @@ def read_pmx_bones(path):
 
 
 def read_vmd_names(path):
-    """VMD 的骨骼键/形态键名字，按 CP932 **严格**解码（截断产生非法字节会直接抛异常）。"""
     data = read_bytes(path)
     off = 50
     bone_count = int.from_bytes(data[off:off + 4], "little")
@@ -232,14 +191,10 @@ def read_vmd_names(path):
 
 
 def read_vmd_tracks(path):
-    """按字节解析 VMD 的各段（独立于 C++ 校验器的最小实现，用于逐字段断言相机轨与 IK 键）。
-
-    骨骼键 111 字节 / 形态键 23 字节 / 相机键 61 字节 / IK 条目 21 字节。
-    """
     data = read_bytes(path)
     assert data[:25] == b"Vocaloid Motion Data 0002", path
     off = 50
-    for size in (111, 23):  # 骨骼键、形态键
+    for size in (111, 23):
         count = int.from_bytes(data[off:off + 4], "little")
         off += 4 + count * size
     camera_count = int.from_bytes(data[off:off + 4], "little")
@@ -257,7 +212,7 @@ def read_vmd_tracks(path):
         off += 61
     light_count = int.from_bytes(data[off:off + 4], "little")
     off += 4 + light_count * 28
-    off += 4  # 自阴影段（本工具不产生）
+    off += 4
     ik_count = int.from_bytes(data[off:off + 4], "little")
     off += 4
     ik_keys = []
@@ -308,7 +263,6 @@ class FixtureGenerationTest(unittest.TestCase):
             self.assertGreater(os.path.getsize(path), 0, "产物为空: " + rel)
 
     def test_magic_numbers(self):
-        # PMX 只有「有 PMX」的那些（has_pmx=false 的条目只贡献一份动作）。
         for name in FIXTURES + NEW_PMX_VMD:
             pmx = read_bytes(os.path.join(self.out_a, name + ".pmx"))
             self.assertEqual(pmx[:4], b"PMX ", name + ".pmx 魔数不对")
@@ -348,21 +302,7 @@ class FixtureGenerationTest(unittest.TestCase):
                              "两次生成的字节不同: " + rel)
 
     def test_committed_assets_match_the_current_code(self):
-        """仓库里的 assets/fixtures 必须与**当前代码**一致 —— 除了登记在案的冻结样机。
-
-        两类文件的锚不同（票 24 修好相机插值块的组内字节序之后，这一条才成立）：
-          * **未冻结**样机：锚 = 当前代码的生成器输出（本用例的原强度，一个字没松）；
-          * **登记在案的冻结样机**（manifest 的 `pollution` 非空 = 历史负例）：锚 = **登记表里的
-            冻结值**（`pollution.frozen_sha256`）。理由：它们的字节是**当时真正喂给 MMD 的字节**
-            （sha256 被 manifest 与已入库的真值 provenance 钉着），而写侧一改，生成器就不再能重现
-            它们 ——「提交的样机 == 生成器输出」这条**前提本身**不再成立，不能靠重造来凑绿（重造会
-            断掉「真值 ↔ 它当时消费的输入」这条链；相机段**内容**是否参与决定 MMD 的读取行为至今
-            没有定论）。
-        判据不另写清单：冻结名单与冻结值都只从 manifest 的 `pollution` 字段读（一个事实只有一份
-        活副本）；名字集合写死的那一份在 tests/test_fixture_channel_discipline.py 里。
-        """
         self.assertTrue(os.path.isdir(COMMITTED), "仓库里没有 assets/fixtures")
-        # .gitattributes 是仓库的一部分，不是生成物。
         tree_committed = [f for f in self._tree(COMMITTED) if not f.startswith(".")]
         tree_fresh = self._tree(self.out_a)
         self.assertEqual(sorted(tree_committed), sorted(tree_fresh),
@@ -396,8 +336,6 @@ class FixtureGenerationTest(unittest.TestCase):
             seen.add(rel)
             data = read_bytes(os.path.join(self.out_a, rel))
             self.assertEqual(hashing.sha256_bytes(data), entry["sha256"], rel + " 的 sha256 对不上")
-            # 登记在案的历史负例必须**带锚**（票 26）：没有冻结值 = 漂移抓不到，这条登记是空的。
-            # 注意这里比的是**本次生成**的字节；提交字节的锚由 test_committed_assets_match_the_current_code 验。
             if entry.get("pollution"):
                 pollution = entry["pollution"]
                 value = pollution.get("frozen_sha256") if isinstance(pollution, dict) else ""
@@ -422,12 +360,10 @@ class FixtureGenerationTest(unittest.TestCase):
             for vmd_name in vmd_names:
                 if vmd_name in original:
                     continue
-                # 唯一允许匹配不上的：原名超过 15 字节，VMD 只能写出它的 CP932 截断前缀
                 self.assertTrue(long_names, "%s.vmd 的骨名 %r 不在模型原名里" % (name, vmd_name))
                 self.assertTrue(
                     any(n.encode("cp932").startswith(vmd_name.encode("cp932")) for n in long_names),
                     "%s.vmd 的骨名 %r 不是任何原名的 CP932 前缀" % (name, vmd_name))
-            # 既有日语原名又有英语名的骨骼：VMD 里必须出现原名，绝不能是英语名
             for bone in bones:
                 if bone["name_en"] and bone["name_en"] != bone["name"]:
                     self.assertNotIn(bone["name_en"], vmd_names,
@@ -444,18 +380,15 @@ class FixtureGenerationTest(unittest.TestCase):
         truncated = [n for n in names if n not in original]
         self.assertEqual(len(truncated), 1, "超长原名的骨在 VMD 里只应出现一个截断串")
         cut = truncated[0]
-        raw = cut.encode("cp932")  # 严格编码：截断后若产生非法 CP932 会在这里抛异常
+        raw = cut.encode("cp932")
         self.assertLessEqual(len(raw), 15)
         self.assertTrue(long_name.encode("cp932").startswith(raw), "截断串必须是原名的 CP932 前缀")
         self.assertLess(len(raw), 15, "这份样机故意让第 15 字节落在汉字中间，必须整个丢掉那个字符")
         self.assertNotIn(cut, original, "截断后的名字不应当匹配到任何骨骼（因此该骨不被动作驱动）")
-        # 付与链必须由「原名 <= 15 字节」的骨承载，票 04 才能验「付与链随关键帧变化」
         driven = set(names) & set(original)
         self.assertTrue(driven, "append-chain.vmd 没有驱动任何可引用的骨")
         children = [b for b in bones if b["append_parent"] >= 0]
         self.assertTrue(children, "append-chain 里没有付与骨骼")
-        # 顺着付与链往上找到「链首」（自己不再有付与父骨的那一端）：它必须被动作驱动，
-        # 下游的付与子才会跟着动（票 04 验的就是这条链随关键帧变化）。
         for child in children:
             source = child["append_parent"]
             seen = set()
@@ -473,6 +406,7 @@ class FixtureGenerationTest(unittest.TestCase):
         self.assertTrue(any(c["fov"] == 45 for c in cameras), "没有非默认视野角 45")
         self.assertGreater(len({c["position"] for c in cameras}), 1, "相机位置没有变化")
         self.assertGreater(len({c["rotation"] for c in cameras}), 1, "相机旋转没有变化")
+# 64 字节插值块的规范布局（VMD 格式；同 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block）
         default_block = bytes([20, 20, 107, 107] * 6)
         self.assertTrue(any(c["interp"] != default_block for c in cameras), "相机插值块全是默认值")
 
@@ -509,8 +443,6 @@ class FixtureGenerationTest(unittest.TestCase):
         return found
 
 
-# ---------------------------------------------------------------- 严格解析器（票 02c）
-
 STRICT_PARSER = os.path.join(ROOT, "tools", "pmx_strict_parser.py")
 ALL_PMX = FIXTURES + ["collision-pair.b"] + NEW_PMX_VMD
 WIDTH_SLOTS = (
@@ -524,31 +456,16 @@ WIDTH_SLOTS = (
 
 
 def load_strict_parser():
-    """把 tools/pmx_strict_parser.py 当成独立模块加载（纯 Python，不需要 C++ 构建）。"""
     import importlib.util
 
     spec = importlib.util.spec_from_file_location("mmdm_strict_pmx", STRICT_PARSER)
     module = importlib.util.module_from_spec(spec)
-    # dataclass 需要能按 __module__ 回查模块，所以必须先登记再 exec。
     sys.modules["mmdm_strict_pmx"] = module
     spec.loader.exec_module(module)
     return module
 
 
 class TestStrictPmxSelfConsistency(unittest.TestCase):
-    """票 02c：落进仓库的样机必须能被**严格** PMX 解析器读通。
-
-    为什么需要这条（它不需要 MMD 也能失败）：真实 MMD 对其中 5 份「载入即崩」，
-    而 nanoem / mmd_tools / 我们自己的 probe 都能读 —— 那三家对错位的容忍度比 MMD 高。
-    这里固定的是**唯一可判定的那部分**：
-
-      ① 按头部声明的宽度逐段读完，结束位置必须**恰好**等于文件长度；
-      ② 每一个索引字段的值必须 < 对应段的元素个数（含交叉引用）；
-      ③ 每个计数字段与实际元素个数一致（含材质面数之和 == 面索引数）。
-
-    任何一处「声明宽度 ≠ 写入宽度」都会立刻违反 ①（从那里开始整段错位）。
-    """
-
     @classmethod
     def setUpClass(cls):
         cls.strict = load_strict_parser()
@@ -570,12 +487,6 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
             self.assertTrue(parsed.ok, rel)
 
     def test_declared_width_is_the_width_every_field_is_written_with(self):
-        """逐处对账：某个宽度被真正用到时，只改头部那个字节必须**读不通**。
-
-        这才是「声明宽度 == 写入宽度」的可判定形式：如果某处写作宽度与声明不符，
-        它根本不可能在声明宽度下读到 EOF；反过来，只要一个**被用到**的槽位被改宽度就立刻崩，
-        就说明该槽位的每一个字段确实都按声明宽度写。
-        """
         for name in ALL_PMX:
             rel = name + ".pmx"
             data, parsed = self.parse_committed(rel)
@@ -588,7 +499,7 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
                     if other == declared:
                         continue
                     broken = bytearray(data)
-                    broken[11 + WIDTH_SLOTS.index(slot)] = other  # 只改头部那一个字节
+                    broken[11 + WIDTH_SLOTS.index(slot)] = other
                     probe = self.strict.parse(bytes(broken), rel)
                     self.assertFalse(
                         probe.ok,
@@ -597,37 +508,21 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
                         % (rel, slot, other, declared, len(used)))
 
     def test_wrong_declared_width_is_rejected_negative_case(self):
-        """负例：把顶点索引宽度改回「错的写法」，断言必须红。
-
-        形状就是票 02 出现过的那类缺陷 —— **只改头部声明的宽度、不改数据**。
-        这里在内存里对落盘的 append-chain.pmx 做一次（2 -> 4）：数据仍是 2 字节/索引，
-        头部却声明 4 字节，面数组之后整段错位，严格解析器必须报错。
-        """
         data, parsed = self.parse_committed("append-chain.pmx")
         self.assertTrue(parsed.ok, "先决条件：原文件必须自洽")
         self.assertEqual(2, parsed.widths["vertex_index_size"])
 
         broken = bytearray(data)
-        broken[11] = 4  # 头部第 11 字节 = 顶点索引宽度；数据一个字节都不动
+        broken[11] = 4
         probe = self.strict.parse(bytes(broken), "append-chain.pmx@wrong-width")
         self.assertFalse(probe.ok, "声明宽度与写入宽度不一致的文件竟然被接受 —— 回归断言失效")
         self.assertNotEqual(len(broken), probe.end, "错位之后不可能还恰好停在文件末尾")
 
         broken1 = bytearray(data)
-        broken1[11] = 1  # 同一份负例换一种错法
+        broken1[11] = 1
         self.assertFalse(self.strict.parse(bytes(broken1), "append-chain.pmx@wrong-width-1").ok)
 
     def test_every_fixture_has_a_morph_and_an_expression_frame(self):
-        """票 02c：每份样机都必须有 >= 1 个形态 + 一个 表情 表示枠（元素数 == 形态数）。
-
-        为什么（真实 MMD 实测）：MMD 9.32 对「一个形态都没有、也没有 表情 枠」的模型，会在
-        读完模型信息、点确定之后**挂住几秒然后退出**。两个独立实现（我们与 mmd_tools 4.5.14）
-        写出同形状的文件都会崩；补一个顶点形态 + 一个 表情 枠之后立刻能载入。
-        三份真实模型（第三方模型与两份本机模型）无一例外都是这个形状
-        （历史触发点；见证已按政策移除，数字不可再生、不再作为判据）。
-
-        这是**模型内容完整性**问题，不是编码问题 —— MMD 本身进不了 CI，但这条能进。
-        """
         for name in ALL_PMX:
             rel = name + ".pmx"
             _data, parsed = self.parse_committed(rel)
@@ -647,12 +542,6 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
                 % (rel, expression[0]["count"], n_morphs))
 
     def test_morphs_are_not_empty_shells_and_their_indices_are_in_range(self):
-        """形态不能是空壳：每个形态都要真的有 offset；顶点类 offset 的索引要在范围内。
-
-        注意 pmx21-soft-body 的形态是 Flip / Impulse（2.1 特性，刻意这么造的），
-        它们没有顶点 offset —— 所以这里按「每个形态至少有 1 个 offset」判，
-        而不是按「必须有顶点 offset」判。
-        """
         for name in ALL_PMX:
             rel = name + ".pmx"
             _data, parsed = self.parse_committed(rel)
@@ -669,7 +558,6 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
                                     "%s 的 %s 顶点索引越界" % (rel, ref.label))
 
     def test_generator_malformed_width_samples_are_rejected(self):
-        """生成器造的两份「宽度不一致」畸变样本，严格解析器同样必须拒。"""
         for rel in ("malformed/width-mismatch.pmx", "malformed/old-soft-body-width-bug.pmx"):
             path = os.path.join(COMMITTED, rel)
             if not os.path.isfile(path):

@@ -1,28 +1,8 @@
-# 票 07 的外部读取器验收：无头 Blender 5.2.1 导入我们写出的 .abc，逐帧逐顶点比对 + 面绕向判定。
-#
-# 离线人工跑（不进 tools/test.bat），由 tools/blender_abc_check.bat 驱动：
-#   blender.exe --background --python tests/blender/abc_check.py -- \
-#       --abc <file.abc> --expected <expected.json> --report <report.json> \
-#       [--tol 1e-5] [--manifest <manifest.json>] [--fps <n>]
-#
-# 这个脚本是 plan §11「遗留风险①：det=-1 镜像下的面绕向/法线方向」的收口证据：
-# 合成网格是闭合非对称体，所以「右手定则法线 vs 面心-体质心方向」可以判定朝内/朝外。
-#
-# 两条 t07b 追加的口径：
-#   * `--manifest <manifest.json>`：场景 fps 从 **manifest.timeline.fps** 取（ABC 文件里没有 fps 字段，
-#     plan §6.1 硬要求 4 说 manifest 是外部消费方唯一的来源）。不给才退回期望 JSON 里的 fps。
-#   * `--fps <n>`：**故意**把场景 fps 设成与文件/期望 JSON 不同的值，当反证用
-#     （ABC 里没有 fps 字段，Blender 的时间->帧换算完全靠当前场景的 fps：1/30s 的采样在 24fps 场景里
-#     只覆盖到帧 3/4 的位置，"帧范围 == 采样数" 这条检查会失败）。不给就是按期望 JSON 的 fps。
-#   * `winding_check`：期望 JSON 里写 "none" 时**跳过**绕向判据并记下理由。动画/物理的导出必须跳过：
-#     资产法线（PMX 的逐顶点法线）描述的是静置姿态，动画帧的几何法线与它不可比。
-#     绕向判据只在静置/单采样那份（`abc_selftest --model` 或 `export_abc` 无动作无物理）上做。
 import bpy
 import json
 import math
 import sys
 
-# 真模型绕向判据的阈值：正确绕向应该几乎全中；阈值有理由（翻转后会塌到 ~0），见票 07 Comments 的 A/B 数字。
 WINDING_MIN_RATIO = 0.95
 
 
@@ -44,7 +24,6 @@ def parse_argv():
 
 
 def newell_normal(pts):
-    """右手定则一致的 Newell 法线（对非平面多边形也成立）。"""
     n = [0.0, 0.0, 0.0]
     for i in range(len(pts)):
         a, b = pts[i], pts[(i + 1) % len(pts)]
@@ -55,7 +34,6 @@ def newell_normal(pts):
 
 
 def signed_volume(pts, polys):
-    """闭合网格：正体积 <-> 右手定则朝外（扇形三角化）。"""
     vol = 0.0
     for poly in polys:
         v0 = pts[poly[0]]
@@ -73,11 +51,6 @@ def main():
     report = {'abc': args['abc'], 'expected': args['expected'], 'tol': args['tol']}
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    # ABC 文件里没有 fps：Blender 的时间->帧换算用的是**当前场景的 fps**（实测 5 个 1/30s 采样
-    # 在默认的 24fps 场景里只覆盖到帧 3）。所以先按 expected.json 把场景 fps 设成 30，
-    # 导入后帧范围才是 [0, 4]、逐帧采样才对得上。
-    # fps 的来源按优先级：--fps（反证开关）> manifest.timeline.fps（唯一的权威来源）> 期望 JSON。
-    # 记录用的是哪一个，免得"帧范围对上了"被误当成"manifest 对上了"。
     fps = float(exp['fps'])
     fps_source = 'expected_json.fps'
     if args.get('manifest'):
@@ -135,9 +108,6 @@ def main():
     check('vertex count == expected', len(data.vertices) == n_expect_verts,
           'blender %d vs expected %d' % (len(data.vertices), n_expect_verts))
     if n_expect_frames == 1:
-        # 单采样（静置姿态）的 ABC 在 Blender 里就是静态物体：没有 MeshSequenceCache、场景帧范围
-        # 保持默认，帧范围推不出来（实测：3 个完全相同的采样也一样被当静态）。所以这里不判帧范围，
-        # 只在当前帧比对那一个采样；多采样路径由合成模式的用例覆盖。
         report['static_single_sample'] = True
         check('single-sample ABC imported as a static mesh (frame range not driven by the file)', True,
               'scene range %s kept (file has 1 sample); comparing at frame %d'
@@ -151,7 +121,6 @@ def main():
     check('polygon count == expected', len(data.polygons) == len(exp['face_vertex_counts']),
           'blender %d vs expected %d' % (len(data.polygons), len(exp['face_vertex_counts'])))
 
-    # ---- 逐帧逐顶点：Blender 世界坐标 vs expected.frames[i].blender_vertices ----
     per_frame = []
     worst = 0.0
     worst_frame = -1
@@ -169,7 +138,6 @@ def main():
         diff = None
         if len(world) == len(want):
             diff = max(max(abs(world[k][a] - want[k][a]) for a in range(3)) for k in range(len(world)))
-        # 自动对齐：区分「帧偏一帧」和「顶点错位」
         best = None
         for si in range(n_expect_frames):
             e = [tuple(float(c) for c in v) for v in exp['frames'][si]['blender_vertices']]
@@ -193,9 +161,6 @@ def main():
           all(p['best_match_sample'] == p['expected_sample'] for p in per_frame),
           'sample alignment: %s' % [p['best_match_sample'] for p in per_frame])
 
-    # ---- 面绕向 / 法线（plan §11 遗留风险①）----
-    # 必须在**求值后的世界坐标网格**上判：mo.data 里那份静态顶点是另一种（y/z 互换、不取负的）
-    # 排布，用它会得到相反的结论。这里取 frame_start 的 evaluated mesh，与上面逐帧比对同一个空间。
     sc.frame_set(int(sc.frame_start))
     deps = bpy.context.evaluated_depsgraph_get()
     ob = mo.evaluated_get(deps)
@@ -206,7 +171,6 @@ def main():
     normals_eval = [tuple(float(c) for c in p.normal) for p in me.polygons]
     ob.to_mesh_clear()
 
-    # exp['abc_face_indices'] = 真正写进 .abc 的顺序（内部约定已逐面反转）。
     abc_faces = exp['abc_face_indices']
     written_faces = []
     off = 0
@@ -216,8 +180,6 @@ def main():
     loop_reversed = all(list(reversed(b)) == o for b, o in zip(faces_eval, written_faces))
     report['winding'] = {
         'n_faces': len(faces_eval),
-        # Blender 的 Alembic 导入端会把每个 loop 反转一次（这才是 Alembic 的 CW-from-outside 约定
-        # 能被 Blender 读成朝外的原因），所以这里应该是 True。
         'blender_loop_equals_reversed_abc_face_indices': loop_reversed,
         'sample_pair': {'blender_polygon_0': faces_eval[0], 'abc_face_0': written_faces[0]},
     }
@@ -228,8 +190,6 @@ def main():
     winding_check = exp.get('winding_check')
     if winding_check == 'none' or (winding_check is None and not expect_normals
                                    and exp.get('schema') == 'mmdm-abc-export-expected/1'):
-        # 动画/物理的导出：资产法线是**静置姿态**的事实，跟这些帧不可比 —— 明确跳过并记下理由
-        #（不是"忘了检查"）。绕向的证据在静置/单采样那一份上（见票 07 Comments 的 0.9914 A/B）。
         reason = exp.get('winding_check_note') or \
             'expected JSON marks winding_check as none: the asset normals describe the rest pose only'
         report['winding']['skipped'] = True
@@ -237,10 +197,6 @@ def main():
         check('winding check skipped for animated/physical frames (documented, not forgotten)',
               True, reason)
     elif expect_normals:
-        # ---- 真模型：资产接地的逐面绕向判据（plan §11 遗留风险①）----
-        # 开片模型（头发/衣摆）没有体积，「外向」无定义；但 PMX 自带逐顶点法线，所以逐面判
-        # 「按绕向算的几何法线」是否与「该面各顶点的资产法线均值」同向。退化面（面积近零或法线为零）
-        # 单独计数、不进比例。判据必须在**外部读取器读回的网格**上算，这才是往返验证。
         m3 = [[float(mw[r][c]) for c in range(3)] for r in range(3)]
 
         def xform3(v):
@@ -287,7 +243,6 @@ def main():
               'consistent %d/%d = %.4f (degenerate %d, need >= %.2f)'
               % (consistent, counted, ratio, degenerate, WINDING_MIN_RATIO))
     else:
-        # ---- 合成闭合体：体积/外向判据（开片模型不适用）----
         centroid = [sum(p[a] for p in pts) / len(pts) for a in range(3)]
         outward = 0
         normal_outward = 0

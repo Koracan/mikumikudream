@@ -1,17 +1,6 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 55 的**独立字节读出器**：PMX 的刚体段字段偏移 + VMD 的各段记录（纯 Python）。
-
-为什么要有它（而不是读 manifest 或调 C++ 校验器）：票 55 的判据要钉**样机自己的结构事实**
-（骨数 / 帧域 / 非规范插值块数 / 零厚度盒在哪一根 / 哪个键带着哪一块），而「被校验者自己报出来的
-数字」不算证据。这里按 PMX / VMD 的**书面布局**从字节读出来，并把**字段偏移**一并交出去
-（反证要在内存副本上只改一个 float）。
-
-它不做任何判定：判在 tests/test_55_fixture_shape.py / test_05_physics.py / test_08_h1.py 里。
-"""
 import struct
 
-# ---------------------------------------------------------------- PMX
 
 PMX_BONE_FLAG_TAIL_IS_BONE = 0x0001
 PMX_BONE_FLAG_APPEND_ROTATE = 0x0100
@@ -32,10 +21,6 @@ PMX_MORPH_IMPULSE = 10
 
 
 def pmx(data):
-    """按头部**声明的宽度**遍历整个 PMX，返回段计数、名字与刚体段的字段偏移。
-
-    end 必须等于 len(data)（否则这份文件自己就不自洽 —— 判据会据此红）。
-    """
     assert data[:4] == b"PMX ", "not a PMX file"
     version = struct.unpack_from("<f", data, 4)[0]
     setting_count = data[8]
@@ -64,7 +49,7 @@ def pmx(data):
         limit = (1 << (8 * size)) - 1
         return (-1 if raw == limit else raw), at + size
 
-    for _ in range(4):                      # name / name_en / comment / comment_en
+    for _ in range(4):
         _value, off = text(off)
 
     vertex_count = int.from_bytes(data[off:off + 4], "little")
@@ -83,7 +68,7 @@ def pmx(data):
             off += widths["bone_index_size"] * 2 + 4 + 36
         else:
             raise AssertionError("unknown skinning type %d" % skin_type)
-        off += 4                            # edge scale
+        off += 4
 
     index_count = int.from_bytes(data[off:off + 4], "little")
     off += 4 + index_count * widths["vertex_index_size"]
@@ -96,15 +81,15 @@ def pmx(data):
     material_count = int.from_bytes(data[off:off + 4], "little")
     off += 4
     for _ in range(material_count):
-        _value, off = text(off)             # name
-        _value, off = text(off)             # name_en
+        _value, off = text(off)
+        _value, off = text(off)
         off += 16 + 12 + 4 + 12 + 1 + 16 + 4
         off += widths["texture_index_size"] * 2 + 1
         common_toon = data[off]
         off += 1
         off += 1 if common_toon else widths["texture_index_size"]
-        _value, off = text(off)             # memo
-        off += 4                            # face count
+        _value, off = text(off)
+        off += 4
 
     bone_count = int.from_bytes(data[off:off + 4], "little")
     off += 4
@@ -112,16 +97,16 @@ def pmx(data):
     for index_no in range(bone_count):
         name, off = text(off)
         name_en, off = text(off)
-        off += 12                           # origin
+        off += 12
         parent, off = index(off, "bone_index_size")
-        off += 4                            # deform layer + after-physics flag
+        off += 4
         flags = int.from_bytes(data[off:off + 2], "little")
         off += 2
         off += widths["bone_index_size"] if (flags & PMX_BONE_FLAG_TAIL_IS_BONE) else 12
         append_parent = -1
         if flags & (PMX_BONE_FLAG_APPEND_ROTATE | PMX_BONE_FLAG_APPEND_MOVE):
             append_parent, off = index(off, "bone_index_size")
-            off += 4                        # append weight
+            off += 4
         if flags & PMX_BONE_FLAG_FIXED_AXIS:
             off += 12
         if flags & PMX_BONE_FLAG_LOCAL_AXIS:
@@ -182,7 +167,7 @@ def pmx(data):
     for _ in range(frame_count):
         name, off = text(off)
         _name_en, off = text(off)
-        off += 1                            # special flag
+        off += 1
         count = int.from_bytes(data[off:off + 4], "little")
         off += 4
         for _k in range(count):
@@ -249,7 +234,7 @@ def pmx(data):
     for _ in range(joint_count):
         _name, off = text(off)
         _name_en, off = text(off)
-        off += 1                                     # joint type byte
+        off += 1
         off += widths["rigidbody_index_size"] * 2
         off += 12 + 12 + 12 + 12 + 12 + 12 + 12 + 12
 
@@ -261,9 +246,9 @@ def pmx(data):
             _name, off = text(off)
             _name_en, off = text(off)
             off += 1 + widths["material_index_size"] + 1 + 2 + 1 + 4 + 4 + 4 + 4 + 4
-            off += 12 * 4 + 6 * 4                       # config / cluster
-            off += 4 * 4                                # iteration counts
-            off += 12                                   # material
+            off += 12 * 4 + 6 * 4
+            off += 4 * 4
+            off += 12
             anchors = int.from_bytes(data[off:off + 4], "little")
             off += 4
             off += anchors * (widths["rigidbody_index_size"] + widths["vertex_index_size"] + 1)
@@ -278,7 +263,6 @@ def pmx(data):
                 "frames": frame_count, "rigid_bodies": rigid_count, "joints": joint_count,
                 "soft_bodies": soft_body_count}}
 
-# ---------------------------------------------------------------- VMD
 
 VMD_BONE_STRIDE = 111
 VMD_MORPH_STRIDE = 23
@@ -286,15 +270,11 @@ VMD_CAMERA_STRIDE = 61
 VMD_LIGHT_STRIDE = 28
 VMD_SELF_SHADOW_STRIDE = 9
 VMD_IK_ENABLE_STRIDE = 21
-VMD_INTERPOLATION_OFFSET = 15 + 4 + 12 + 16      # 记录内 64 字节插值块的起点
+VMD_INTERPOLATION_OFFSET = 15 + 4 + 12 + 16
 DEFAULT_CURVES = ((20, 20, 107, 107),) * 4
 
 
 def curve_fields(block):
-    """64 字节块里的 4 条曲线 → [(x1,y1,x2,y2) x4]。
-
-    布局：通道 c 的四个值在 16c + {0,4,8,12}（src/io/vmd_file.cpp 的 read_bone_interpolation）。
-    """
     curves = []
     for channel in range(4):
         values = block[channel * 16:(channel + 1) * 16]
@@ -303,7 +283,6 @@ def curve_fields(block):
 
 
 def canonical_bone_block(curves):
-    """规范插值块（src/io/vmd_file.cpp 的 canonical_bone_interpolation_block，按文档重写一遍）。"""
     (xx1, xy1, xx2, xy2), (yx1, yy1, yx2, yy2), (zx1, zy1, zx2, zy2), (rx1, ry1, rx2, ry2) = curves
     rows = [
         [xx1, yx1, 0, 0, xy1, yy1, zy1, ry1, xx2, yx2, zx2, rx2, xy2, yy2, zy2, ry2],
@@ -317,13 +296,8 @@ def canonical_bone_block(curves):
     return bytes(out)
 
 
+# 64 字节插值块的规范布局（VMD 格式；同 src/io/vmd_file.cpp 的 canonical_bone_interpolation_block）
 def golden_default_block():
-    """规范布局的自检黄金字节（各通道 20,20,107,107）。
-
-    为什么需要自检：本文件把布局**又写了一遍**（第二实现），没有黄金字节的话「规范块」这句话本身
-    就没有锚点 —— 而「非规范块」的计数完全建立在它上面。这 64 字节与 src/io/vmd_file.cpp 里
-    默认曲线的输出逐字节相同（tests/test_32_motion_edit.py 的黄金字节是同一份）。
-    """
     return bytes([
         20, 20, 0, 0, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107,
         20, 20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0,
@@ -333,13 +307,8 @@ def golden_default_block():
 
 
 def vmd(data):
-    """按字节遍历 VMD 的各段；返回记录清单 + 每段起点 + 文件末尾偏移。
-
-    骨记录给名字、帧、111 字节原始记录、记录起点、以及 64 字节插值块本身（判「非规范」要用它）。
-    camera_keys / light_keys / self_shadow_keys 只要计数（相机记录的内容另有别的用例在判）。
-    """
     assert data[:25] == b"Vocaloid Motion Data 0002", "not a VMD 0002 file"
-    off = 30 + 20                                               # 签名 + 模型名
+    off = 30 + 20
     out = {"model_name_field": data[30:50]}
     bone_count = int.from_bytes(data[off:off + 4], "little")
     off += 4
@@ -407,7 +376,6 @@ def vmd(data):
 
 
 def non_canonical_blocks(parsed):
-    """骨段里**原块 != 它自己那四条曲线按规范编出来的块**的记录（= 非规范插值块）。"""
     return [key for key in parsed["bone_keys"]
             if key["block"] != canonical_bone_block(curve_fields(key["block"]))]
 
@@ -418,11 +386,6 @@ def read_bytes(path):
 
 
 def patched_body_floats(data, patches):
-    """在**内存副本**的字节上改刚体的 float 字段（offset 直接取自 pmx() 的 offsets）。
-
-    patches = [(刚体名, 字段名, 新值)]；字段名见 rigid_bodies[*]["offsets"]（size / mass /
-    move_damping / rotation_damping / restitution / friction ...）。只改那 4 个字节，别的一动不动。
-    """
     out = bytearray(data)
     parsed = pmx(bytes(out))
     bodies = {body["name"]: body for body in parsed["rigid_bodies"]}

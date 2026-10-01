@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""票 07 的 CLI 缝测试：abc_selftest（写出 ABC + 期望顶点 JSON）。
-
-只通过 subprocess 跑 mmdm，不依赖 Blender（plan §7）：
-  * 退出码 0、产物存在且非空、Ogawa 魔数/版本正确（对着 recon 的 min.abc 核过）；
-  * 同一输入两次写出**逐位相同**（ABC 与 JSON 都是）；
-  * JSON 的帧数/顶点数/面拓扑与 ABC 的参数一致，且 (x, y, -z) + Blender 的 (x, -z, y)
-    两步坐标变换在数据上确实是那个排列（还断言测试数据本身有判别力）。
-
-带 Blender 的往返验收在 tests/blender/abc_check.py，由 tools/blender_abc_check.bat 离线驱动。
-"""
 import json
 import math
 import os
@@ -28,23 +18,17 @@ TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402
 
-import ground_truth as gt  # noqa: E402  —— 真值现场定位的**唯一**实现（tests/ground_truth.py）
+import ground_truth as gt  # noqa: E402
 
-# Ogawa 流头：5 字节魔数 + 3 字节版本（实测 .dsh/vendor/abc-recon/out/min.abc 与我们的产物一致）。
 OGAWA_MAGIC = b"Ogawa"
 OGAWA_VERSION = b"\xff\x00\x01"
 
 EXPECTED_SCHEMA = "mmdm-abc-selftest-expected/1"
-# --model（真模型静置姿态）的期望 JSON 多一份 PMX 逐顶点法线，用来给 Blender 侧判绕向当真值。
 EXPECTED_SCHEMA_MODEL = "mmdm-abc-selftest-expected/2"
 
-# 真模型样本 = **完整人物模型**（.dsh/tda/miku.pmx）：定位走唯一实现 require_miku()，
-# **任何情形下缺都 ⇒ 红**（第三类资产，没有 skip 这条路）。★ 票 51：原来要的是第三方模型
-# 那份第三方模型见证（.dsh/ground/...，ADR-（数字按政策移除） 不进仓库）⇒ 依赖整条清掉。
 def require_real_model():
-    """要那份完整人物模型：**缺 ⇒ RequiredAssetMissing（红）**，返回绝对路径。"""
     return gt.require_miku()
 
 
@@ -54,13 +38,12 @@ def run_mmdm(*argv, timeout=300):
                           cwd=os.path.dirname(os.path.abspath(__file__)))
 
 
-sha256_of = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
+sha256_of = hashing.sha256_file
 
 
 class AbcSelftestTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        # 不依赖 %TEMP%（运行期环境为空），写到 build/test-tmp/ 下。
         cls.tmp = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp", "abc")
         os.makedirs(cls.tmp, exist_ok=True)
 
@@ -124,17 +107,12 @@ class AbcSelftestTest(unittest.TestCase):
         self.assertTrue(all(0 <= i < n_verts for i in exp["face_indices"]), "面索引越界")
         self.assertGreaterEqual(len(counts), 12, "自检网格应该是个闭合体（几十个顶点/十几个面）")
 
-        # 绕向规则（plan §11 遗留风险①）：落盘的 abc_face_indices 必须是内部面顺序的**原样透传**。
-        # 内部（MMD/PMX）在 (x,y,z) 读法下右手定则朝外；写出 ABC 时坐标要做 (x, y, -z)（一个镜像），
-        # 镜像把「朝外」翻成「朝内」= Alembic 的「从外面看顺时针」，所以不需要再翻。
-        # 真模型 A/B（按绕向一致的面数比例 vs 故意翻回去的比例；面总数与两个比例按政策移除）见 tests/blender/abc_check.py。
         abc_faces = exp["abc_face_indices"]
         self.assertEqual(len(abc_faces), len(exp["face_indices"]))
         self.assertEqual(abc_faces, exp["face_indices"],
                          "abc_face_indices 不再等于内部面顺序：绕向规则被改动过？"
                          "（若真改了，必须同时改 abc_file.h 的实测数字与 Blender 侧的 A/B）")
 
-        # 闭合体：每条边正好出现两次且方向相反（拓扑闭合的硬条件）
         edges = {}
         off = 0
         for c in counts:
@@ -148,11 +126,6 @@ class AbcSelftestTest(unittest.TestCase):
             self.assertIn((b, a), edges, "边 (%d, %d) 没有配对的反向边，网格不闭合" % (a, b))
 
     def test_coordinate_rule_is_x_y_minus_z_then_blender_x_negz_y(self):
-        """写进 ABC 的是 (x, y, -z)；Blender 侧看到 (x, z, y) = (abc.x, -abc.z, abc.y)。
-
-        期望 JSON 里的两份数据必须严格是这个排列关系，而且这份测试数据要**有判别力**
-        （z 与 y 不能小到让镜像/换轴看不出来）。
-        """
         self.write_pair(self.abc, self.json)
         with open(self.json, "r", encoding="utf-8") as fh:
             exp = json.load(fh)
@@ -164,10 +137,8 @@ class AbcSelftestTest(unittest.TestCase):
                     for a, b in zip(abc, blender))
         self.assertLessEqual(worst, 1e-6, "期望的 Blender 顶点不是 (abc.x, -abc.z, abc.y): %g" % worst)
 
-        # 判别力：z 分量必须显著非零（否则 -z 那一步看不出来），y 分量也必须非零（换轴看得出来）
         self.assertGreater(max(abs(a[2]) for a in abc), 1e-3)
         self.assertGreater(max(abs(a[1]) for a in abc), 1e-3)
-        # 逐帧位移必须真的动了（含沿 z 的位移），不然"逐帧"是假的
         z_span = max(abs(f["blender_vertices"][i][1]) for f in exp["frames"] for i in range(len(blender)))
         self.assertGreater(z_span, 1e-3)
 
@@ -187,20 +158,7 @@ class AbcSelftestTest(unittest.TestCase):
 
 
 class RealModelRestPoseTest(unittest.TestCase):
-    """--model：读真模型、写**静置姿态**（单采样）的 ABC + 期望 JSON（t07a4）。
-
-    这一段的目的是「资产接地」：合成闭合体上的体积/外向判据对真人模型不管用（头发/衣摆是开片），
-    所以把 PMX 自带的逐顶点法线写进期望 JSON，让 Blender（外部读取器）逐面判
-    「按绕向算的几何法线 · 该面资产法线均值」。判据的 A/B 数字（正确绕向的面数比例接近 1、
-    故意翻回去的比例接近 0；面总数与两个比例按政策移除）在票 07 Comments 里；这里只保证 CLI 缝上的口径：
-    静置姿态 = 一个采样、面顺序**原样透传**、法线随行、Ogawa 头正确。
-
-    样本缺失时 skip 并打印理由 —— skip 不是证据（真数字靠 tools/blender_abc_check.bat 离线跑）。
-    """
-
     def test_model_rest_pose_abc_and_expected_json(self):
-        # 现场整体不在 ⇒ SkipTest；现场在而 那份第三方模型见证 不在 ⇒ **红**（真模型绕向的 Blender A/B
-        # 数字见 .scratch/cli-bake-pipeline/issues/07-abc-export.md 的 Comments）。
         sample = require_real_model()
         tmp = tempfile.mkdtemp(prefix="mmdm-abc-model-")
         self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
@@ -215,8 +173,6 @@ class RealModelRestPoseTest(unittest.TestCase):
         self.assertEqual(exp["schema"], EXPECTED_SCHEMA_MODEL)
         self.assertEqual(exp["source_model"], sample)
         self.assertEqual(exp["fps"], 30)
-        # 静置姿态 = 一个采样（Blender 对「所有采样都相同」的 ABC 本来就当静态处理，
-        # 写重复采样没有意义；多采样路径由合成模式的 5 帧用例覆盖）。
         self.assertEqual(exp["frame_count"], 1)
         self.assertEqual(len(exp["frames"]), 1)
         self.assertEqual([f["frame"] for f in exp["frames"]], [0])
@@ -227,15 +183,10 @@ class RealModelRestPoseTest(unittest.TestCase):
         self.assertEqual(exp["vertex_count"], len(verts))
         self.assertGreater(len(verts), 1000, "真模型应该是有规模的网格")
         self.assertGreater(len(counts), 1000)
-        # 面顺序**原样透传**（t07a4 绕向修正）：内部=PMX 的顶点顺序，镜像那一步已经把
-        # 「右手定则朝外」翻成 Alembic 的「从外面看顺时针」，所以这里不该再翻一次。
         self.assertEqual(exp["abc_face_indices"], exp["face_indices"])
         self.assertEqual(counts, [3] * len(counts), "PMX 的面都是三角形")
         self.assertLessEqual(max(exp["face_indices"]), len(verts) - 1)
 
-        # 法线必须是真的资产数据（不是占位）：PMX 存的是单位法线，但这件资产的实测长度在
-        # [0.988270, 1.0]（p1 = 0.996994，p5 起就 ≥ 0.999957）—— 是导出端量化偏差，不是我们造成的。
-        # 所以判「都在 [0.9, 1.1] 且 ≥99% 落在 1±1e-2」：足以排除占位/零法线，又不对资产过度断言。
         norms = exp["blender_normals"]
         lens = [math.sqrt(sum(c * c for c in n)) for n in norms]
         outside = [i for i, L in enumerate(lens) if not 0.9 <= L <= 1.1]

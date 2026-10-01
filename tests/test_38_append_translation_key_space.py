@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 38（平移半）：GUI 交给写回缝的**平移**必须是键空间的值。
-
-与票 19 的 ②（旋转）**同一形状**：keypose（gizmo_session.cpp:1211）与拖拽种子（:714）共用
-key_space_translation(pose) = pose.anim_translate。修之前两处交出去的「pose.translate - 静止局部平移」
-在付与**平移**不为 0 时**多带一份付与量**，消费方会**再付与一次**（双重付与）。
-命中了哪一类骨：append-keys 的 移動付与子（自有键 (0,0,0.25)）与 append-translate 的 移動付与子1
-（那份动作里它**一条键都没有** ⇒ 期望 (0,0,0)）—— 两份都是**tracked** 装置。
-
-判据：期望值 = **装置自己的字节**；装置内负控 = 対照 / 付与親（没有付与标记 ⇒ 修复前后同一个数）；
-反证 = 把两处换回旧值（含付与）⇒ 判别锚那两条必须红。
-
-★ rest_local_translation 的定义、语义与**用法**（keypose 的日志行）都没动。
-"""
 import json
 import os
 import sys
@@ -58,7 +44,6 @@ def gizmo_dump(model, motion, frame, ops, name):
 
 
 def seen_translate(text):
-    """会话日志里的「看见的姿态 translate=(...)」—— 那是**解算空间**的数（修复前交出去的就是它）。"""
     marker = "看见的姿态 translate=("
     for line in text.split(chr(10)):
         if marker in line:
@@ -81,8 +66,6 @@ def bone_index(model, name):
 
 
 class TranslationKeySpaceTest(unittest.TestCase):
-    """入口 1 keypose：交出去的平移必须是这根骨**自己的**动画平移。"""
-
     @classmethod
     def setUpClass(cls):
         require_fixture((KEYS_MODEL, KEYS_MOTION, TRANS_MODEL, TRANS_MOTION))
@@ -110,7 +93,6 @@ class TranslationKeySpaceTest(unittest.TestCase):
         self.assertGreater(gap, 1e-3, "解算空间的数与键空间的数几乎一样（差 %.9g）⇒ 这条锚没有判别力" % gap)
 
     def test_the_child_without_its_own_key_gets_zero(self):
-        """append-translate 的 移動付与子1 在这份动作里**一条键都没有** ⇒ 键空间的数必须是 0。"""
         self.assertIsNotNone(self.dump2, self.text2)
         result = self.dump2["results"][0]
         self.assertTrue(result["ok"], self.text2)
@@ -120,7 +102,6 @@ class TranslationKeySpaceTest(unittest.TestCase):
                         % (result["transform"]["translate"], self.text2))
 
     def test_the_control_bones_are_unchanged_by_this_fix(self):
-        """装置内负控（没有付与标记）：这条**修复前后都绿**，它界定「改了多少」。"""
         self.assertIsNotNone(self.dump, self.text)
         for index, bone in enumerate(CONTROLS, start=1):
             result = self.dump["results"][index]
@@ -131,8 +112,6 @@ class TranslationKeySpaceTest(unittest.TestCase):
 
 
 class DragSeedTest(unittest.TestCase):
-    """入口 2：拖拽种子（与 keypose 共用同一个定义）。"""
-
     @classmethod
     def setUpClass(cls):
         require_fixture((KEYS_MODEL, KEYS_MOTION))

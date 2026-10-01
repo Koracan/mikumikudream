@@ -1,21 +1,4 @@
 #!/usr/bin/env python3
-"""下一轮真值采集用的样机的守门用例（票 C3 / C5 / 14 / 16 的资源准备）。
-
-这些断言只看**字节**与 **CLI**，不看任何 C++ 库：
-
-* 每一份新 PMX 都能被**独立的最小解析器**走到骨骼段结束、且带 >= 1 个形态 + 一个 表情 表示枠
-  （plan §20：真实 MMD 9.32 的硬要求，模型不满足它会「读完模型信息就挂住」）；
-* sdef-skin.pmx 的顶点 22 **真的是 SDEF**（类型字节 3 + 9 个 float 的 C/R0/R1），
-  而同位置的顶点 21 是 BDEF2 —— 除蒙皮类型外一切相同，所以真值里两者的差就是 SDEF 补正；
-* append-translate.pmx 的两根付与子**只开** 移動付与（0x0200）、**不开** 回転付与（0x0100），
-  付与率 1.0 / 0.5，另有一根没有付与标记的对照骨；
-* deform-after-physics.pmx 的两根父骨除 0x1000（物理後変形）**一个位都不差**；
-* ik-toggle-on.vmd / ik-toggle-off.vmd **除 IK 段外逐字节相同**（否则「唯一差别是 IK 轨」不成立）；
-* pendulum-tilt.pmx / pendulum-free.pmx 除关节数（1 / 0）外一致；
-* 每份新样机都能被我们自己的读侧接受（mmdm inspect 返回 0）。
-
-跑法：<python> tests/run_all.py（或 cmd /c tools\test.bat）。
-"""
 import importlib.util
 import json
 import os
@@ -53,8 +36,6 @@ def read_bytes(path):
 
 
 class PmxWalker:
-    """只按头部声明的宽度走的**独立**最小 PMX 遍历器（与 test_02 里的那份同源、互不共享代码）。"""
-
     def __init__(self, data, path=""):
         assert data[:4] == b"PMX ", path
         self.d = data
@@ -279,7 +260,6 @@ class PmxWalker:
 
 
 def vertex_records(path):
-    """顶点段的**逐顶点**记录（只按声明宽度走；SDEF 会多读出 C/R0/R1）。"""
     data = read_bytes(path)
     walker = PmxWalker(data, path)
     for _ in range(4):
@@ -309,13 +289,12 @@ def vertex_records(path):
             record["sdef"] = {"c": walker.floats(3), "r0": walker.floats(3), "r1": walker.floats(3)}
         else:
             raise AssertionError("unknown skinning type %d" % skin_type)
-        walker.floats(1)  # edge scale
+        walker.floats(1)
         records.append(record)
     return records
 
 
 def vmd_ik_section(path):
-    """VMD 的 IK 段（注意 count 是**分段交错**的）与其在文件里的起始偏移。"""
     data = read_bytes(path)
     offset = 30 + 20
     (bone_count,) = struct.unpack_from("<i", data, offset)
@@ -350,12 +329,10 @@ def vmd_ik_section(path):
 
 class NewCollectAssetsTest(unittest.TestCase):
     def test_every_new_pmx_parses_to_eof_and_can_load_in_mmd_shape(self):
-        """① 独立遍历器走到底；② >= 1 形态；③ 有 表情 表示枠且元素数 == 形态数（plan §20 硬要求）。"""
         for name in NEW_PMX:
             path = os.path.join(FIXTURES, name)
             self.assertTrue(os.path.isfile(path), name + " 不存在（需要 mmdm generate_fixtures）")
             walker = PmxWalker(read_bytes(path), name).walk_to_bones()
-            # 骨骼段之后还能继续（说明前面没走偏），且形态/表示枠都合法
             self.assertGreaterEqual(len(walker.morphs), 1, name + " 必须带 >= 1 个形态（MMD 9.32 的硬要求）")
             names = [frame["name"] for frame in walker.frames]
             self.assertIn("表情", names, name + " 必须有 表情 表示枠")
@@ -366,15 +343,13 @@ class NewCollectAssetsTest(unittest.TestCase):
                              name + " 的 表情 元素数必须 == 形态数")
             self.assertTrue(all(target == 1 for target, _ in exp["elements"]),
                             name + " 的 表情 只能引用形态")
-            # 走完之后文件必须**恰好**被读完（等价于"解析到 EOF 精确"）
             self.assertEqual(walker.o, len(read_bytes(path)), name + " 没有走到文件末尾")
 
     def test_strict_parser_agrees_to_eof(self):
-        """tools/pmx_strict_parser.py（另一份独立实现）也必须判每份新 PMX '解析到 EOF 精确'。"""
         spec = importlib.util.spec_from_file_location("mmdm_pmx_strict_parser",
                                                       os.path.join(ROOT, "tools", "pmx_strict_parser.py"))
         module = importlib.util.module_from_spec(spec)
-        sys.modules["mmdm_pmx_strict_parser"] = module   # dataclass 需要能查到 __module__
+        sys.modules["mmdm_pmx_strict_parser"] = module
         spec.loader.exec_module(module)
         for name in NEW_PMX:
             path = os.path.join(FIXTURES, name)
@@ -431,7 +406,6 @@ class NewCollectAssetsTest(unittest.TestCase):
         self.assertEqual(walker.rigid_bodies[2]["group"], 2)
         self.assertEqual(walker.rigid_bodies[1]["mask"], 0x0001)
         self.assertEqual(walker.rigid_bodies[2]["mask"], 0x0002)
-        # 下游骨：一根是标记骨的孩子，一根是对照骨的孩子
         self.assertEqual(by_name["下游あり"]["parent"], flagged["index"])
         self.assertEqual(by_name["下游なし"]["parent"], plain["index"])
 
@@ -472,12 +446,10 @@ class NewCollectAssetsTest(unittest.TestCase):
         self.assertEqual(tilt.joints[0]["type"], 2, "P2P = 关节类型字节 2")
         self.assertEqual((tilt.joints[0]["rigidbody_a"], tilt.joints[0]["rigidbody_b"]), (0, 1))
         self.assertEqual(len(free.joints), 0, "pendulum-free 必须没有关节（唯一差别）")
-        # 摆臂水平：棒 的静置原点相对 支点 正好是 +X 方向（离重力 90°），刚体胶囊同向
         rod = next(b for b in tilt.bones if b["name"] == "棒")
         pivot = next(b for b in tilt.bones if b["name"] == "支点")
         self.assertAlmostEqual(rod["position"][1], pivot["position"][1], places=6)
         self.assertGreater(rod["position"][0] - pivot["position"][0], 0.4)
-        # 动作只给帧 0 的单位键（支点静置）
         for name in ("pendulum-tilt.vmd", "pendulum-free.vmd"):
             start, frames, _data = vmd_ik_section(os.path.join(FIXTURES, name))
             self.assertEqual(frames, [], name + " 不应带 IK 轨（真实 MMD 产出的模型动作也不带它）")
