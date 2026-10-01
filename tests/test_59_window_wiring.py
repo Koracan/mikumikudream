@@ -97,6 +97,11 @@ ACTIONS = {
     #   本文件从票 05 交出来之后只动了这一格（新增一行）与 run_probe 的 profile 参数；
     #   它自己的判据在 tests/test_65_physics_in_the_window.py（理由写在票 09 的票面 Comments）。
     "mmdm_action_view_physics": ("mmdm_menu_view", "toggle_physics", 0),
+    # ★ 票 10 ★：**新增**的一项（动作清单只增不减）——
+    #   View → 对齐会话相机：把视口的相机回到**会话相机**（鼠标导航用编辑器相机，这一项是回路）。
+    #   本文件从票 09 交出来之后只动了这一格（新增一行）；它自己的判据在
+    #   tests/test_66_viewport_navigation.py（理由写在票 10 的票面 Comments）。
+    "mmdm_action_view_align_camera": ("mmdm_menu_view", "align_camera", 0),
     "mmdm_action_help_usage": ("mmdm_menu_help", "help_usage", 0),
     "mmdm_action_help_about": ("mmdm_menu_help", "help_about", 0),
 }

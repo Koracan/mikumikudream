@@ -594,14 +594,78 @@ bool GizmoSession::ensure_frame(std::string *error) { return evaluate_at(request
 // 轨道 = TimelineSession 的场景（core/scene.h 的 Scene::camera_keyframes，场景级；装载时来自
 // --motion 的相机段 —— 见 TimelineSession::open），帧 = 本会话的 request_.frame（本会话的每一个 op
 // 都在这一帧上求值）。两样都只是**输入**：这里不存相机。
+// ★★ 票 10：它现在**转发**给 TimelineSession::camera_at() ★★ —— 本类不再自己调
+// session_camera_at()：那个调用点是"谁在赢"的**第二个**读点（票 34 的形状），导航过之后
+// 装配（会话那一边）会换成编辑器相机、而拾取（本类）还读会话相机 ⇒ 正是"两台相机"那种缺陷
+// （票 10 反证 A 打的就是它）。现在两处都走**同一个** camera_at()：一台相机在结构上成立。
 SessionCamera GizmoSession::camera_view() const {
-    return session_camera_at(timeline().scene().camera_keyframes, timeline().camera_source(),
-                             static_cast<FrameIndex>(request_.frame));
+    return timeline().camera_at(static_cast<FrameIndex>(request_.frame));
 }
 
 CameraParameters GizmoSession::camera() const { return camera_view().camera; }
 std::string GizmoSession::camera_source() const { return camera_view().source; }
 bool GizmoSession::camera_from_track() const { return camera_view().from_track; }
+
+// ★★ 票 10：一根骨的世界位置 -> 像素（**投影的唯一实现在 gui/gizmo.h**）★★
+//
+// 三条纪律：
+//   ① 相机 = camera_view()（= TimelineSession::camera_at()，与装配**同一台**；票 10 的头号判据）；
+//   ② 投影 = project_world_to_pixel()（gui/gizmo.h 的唯一实现）—— 本函数一行投影数学都不写；
+//   ③ 世界位置 = 求值器**这一帧**算出来的那根骨的头部（与拾取用的同一个 results()）。
+GizmoSession::BonePixelProjection GizmoSession::project_bone_pixel(int bone) {
+    BonePixelProjection out;
+    out.bone = bone;
+    if (timeline_ == nullptr) {
+        out.error = "[FAIL] 骨像素：本会话还没有借到时间轴会话（先装载）—— 没有求值结果就没有世界位置";
+        return out;
+    }
+    std::string error;
+    if (!ensure_frame(&error)) {
+        out.error = "[FAIL] 骨像素：这一帧求值不出来：" + error;
+        return out;
+    }
+    if (request_.width <= 0 || request_.height <= 0) {
+        out.error = "[FAIL] 骨像素：拾取/投影用的像素是 " + std::to_string(request_.width) + "x" +
+                    std::to_string(request_.height) + "（宽高都要 > 0）—— 没有像素就没有投影"
+                    "（票 07：窗口那条路唯一的来源是视口控件自己的 width()/height()）";
+        return out;
+    }
+    const Scene &scene = timeline().scene();
+    const std::vector<ModelEvaluation> &results = timeline().evaluator().results();
+    if (scene.models.empty() || results.empty()) {
+        out.error = "[FAIL] 骨像素：会话里没有模型 / 求值器没有结果";
+        return out;
+    }
+    const DeformSkeleton &skeleton = scene.models[0].skeleton;
+    if (bone < 0 || static_cast<std::size_t>(bone) >= results[0].bones.size() ||
+        static_cast<std::size_t>(bone) >= skeleton.bones.size()) {
+        out.error = "[FAIL] 骨像素：骨下标 " + std::to_string(bone) + " 越界（这个模型有 " +
+                    std::to_string(skeleton.bones.size()) + " 根骨）";
+        return out;
+    }
+    const SessionCamera view = camera_view();
+    out.frame = request_.frame;
+    out.bone_name = skeleton.bones[static_cast<std::size_t>(bone)].name;
+    out.width = request_.width;
+    out.height = request_.height;
+    out.camera_source = view.source;
+    out.matrices = camera_view_projection(view.camera, viewport_aspect());
+    out.camera_matrix_sha256 = session_camera_matrix_sha256(view.camera, viewport_aspect());
+    out.world = world_translation(results[0].bones[static_cast<std::size_t>(bone)].world);
+    if (!project_world_to_pixel(out.matrices.view, out.matrices.projection, out.width, out.height,
+                                out.world, &out.pixel, &error)) {
+        out.error = "[FAIL] 骨像素：投影不出来：" + error;
+        return out;
+    }
+    out.look_at = view.camera.look_at;
+    if (!project_world_to_pixel(out.matrices.view, out.matrices.projection, out.width, out.height,
+                                out.look_at, &out.look_at_pixel, &error)) {
+        out.error = "[FAIL] 骨像素：注视点投影不出来：" + error;
+        return out;
+    }
+    out.ok = true;
+    return out;
+}
 
 bool GizmoSession::pixel_ray(float px, float py, Ray *out, std::string *error) const {
     // ★ 票 07：没有像素就没有射线 —— **点名拒绝**，绝不拿一个常数（票 01 的 1280x800）顶上。

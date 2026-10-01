@@ -492,6 +492,11 @@ WALKTHROUGH_NOTES = {
     "mmdm_action_view_physics":
         "开 / 关**这个会话的**物理预览：开 = 用 stable 那份 profile 真的推进物理（与导出、与命令行 bake 的默认同一份），"
         "关 = 纯 FK / IK（none）。当前状态看状态栏那一行（profile= / physics=）；切一次 = 用新 profile 重建会话（撤销栈与选择清空）",
+    # ★ 票 10 ★：新增的一项（动作清单只增）—— 一句人话按「清单里多一项就打包红」那条规矩补上。
+    "mmdm_action_view_align_camera":
+        "把视口的相机对齐到**会话相机**（动作里的相机轨 / 默认相机）。用鼠标转过 / 推过视图之后"
+        "（中键拖 = 轨道旋转、Shift+中键拖 = 平移、滚轮 = 推拉），按一下它就回到会话相机"
+        "（导出用的永远是会话相机 —— 鼠标那台相机只是「看的方式」，不进工程文件）",
     "mmdm_action_help_usage":
         "用法说明",
     "mmdm_action_help_about":

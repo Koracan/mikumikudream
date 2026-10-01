@@ -485,6 +485,28 @@ public:
     SessionCamera camera_at(FrameIndex frame) const;
     // 轨道的来源名（"" = 这份动作里一个相机键都没有）。要的是**生效**来源时看 SessionCamera::source。
     const std::string &camera_source() const { return camera_source_; }
+
+    // ★★ 票 10：**编辑器相机**（"看的方式"）★★
+    //
+    // 它是一份**状态**（轨道中心 / 偏航 / 俯仰 / 距离 / 视野），不是第二台相机 —— 相机仍然只有
+    // camera_at() 那一处按需算（gui/session_camera.h 的 view_camera_at()："谁在赢"）。
+    //
+    // 为什么这一格住**会话**：装配（viewport_scene.cpp）与拾取（gizmo_session.cpp）各自手里只有
+    // 一个 TimelineSession —— 把状态放在这里，两处**不可能**看到两台不同的相机（各路再存一份就是
+    // 票面第 1 条点名的缺陷）。它**不是**编辑数据：不进 Scene、不进 edit_digest、不进工程文件、
+    // 不进撤销栈（票面第 3 条的决定；理由见票面 Comments 与 docs/build/qt-gui.md）。
+    const EditorCamera &editor_camera() const { return editor_camera_; }
+    // 改它只有两条路（都在 AppSession 的命令面上，各自**恰好一行**日志）：
+    //   ① 导航（orbit / pan / zoom ⇒ active=true，先从会话相机播种）；
+    //   ② 「对齐会话相机」（active=false + 重新播种成会话相机此刻的值）。
+    // 会话这一层只**持有**这份状态、自己一行都不改（与"编辑数据的唯一写回点"同一条纪律：
+    // 状态只有一个家，改它的入口有名字、有结论、有日志）。
+    void set_editor_camera(const EditorCamera &editor) { editor_camera_ = editor; }
+    // 会话相机**自己**那一台（不受编辑器相机影响的那一份字据）：诊断与判据用它证明
+    // "编辑器相机没有污染会话相机"（它就是 session_camera_at()，一行不多）。
+    SessionCamera session_camera_only(FrameIndex frame) const {
+        return session_camera_at(scene_.camera_keyframes, camera_source_, frame);
+    }
     std::size_t camera_keyframes() const { return scene_.camera_keyframes.size(); }
     float camera_aspect() const { return request_.camera_aspect; }
 
@@ -623,6 +645,9 @@ private:
     TimelineRun meta_;
     Scene scene_;
     std::string camera_source_;      // 票 34：相机轨的来源名（"" = 没有相机轨）；见 camera_source()
+    // ★ 票 10：编辑器相机（"看的方式"；active=false = 会话相机在赢）★ —— 见 editor_camera() 那一段。
+    // 它是**视图**状态：一个会话一份，加载即复位，不序列化。
+    EditorCamera editor_camera_;
     // ★ 票 40：会话持有的**约束图**（ADR-0011 补记：IK 接管标记的唯一家）★
     // 为什么是**会话**成员：与 Scene 同级、不放 Scene（mmdm_core 不能依赖 mmdm_eval）；
     // 成员是**对象本身**（不是它的 sha256）：摘要那一格现读它，别的写法都会变成第二份真值。

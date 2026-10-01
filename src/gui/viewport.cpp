@@ -5,6 +5,7 @@
 #include <QtCore/QPoint>
 #include <QtGui/QColor>
 #include <QtGui/QMouseEvent>
+#include <QtGui/QWheelEvent>
 
 #include <cstdio>
 #include <cstdlib>
@@ -441,12 +442,129 @@ void Viewport::deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pre
     }
 }
 
+// ★★ 票 10：视图导航那一段（控件侧的全部职责）★★
+//
+// "哪个键是什么手势"**不在这里** —— 它是 gui/editor_camera.h 的 view_navigation_gesture()
+// （唯一解释处）。这里只有一张 Qt -> 我们的按钮**映射表**与一个投递口径。
+namespace {
+
+ViewPointerButton view_button_of(Qt::MouseButton button) {
+    switch (button) {
+        case Qt::LeftButton: return ViewPointerButton::Left;
+        case Qt::MiddleButton: return ViewPointerButton::Middle;
+        case Qt::RightButton: return ViewPointerButton::Right;
+        default: return ViewPointerButton::Other;
+    }
+}
+
+Qt::MouseButton qt_button_of(ViewPointerButton button) {
+    switch (button) {
+        case ViewPointerButton::Left: return Qt::LeftButton;
+        case ViewPointerButton::Middle: return Qt::MiddleButton;
+        case ViewPointerButton::Right: return Qt::RightButton;
+        case ViewPointerButton::Other: break;
+    }
+    return Qt::NoButton;
+}
+
+}  // namespace
+
+bool Viewport::deliver_view_navigation(const ViewNavigationEvent &input) {
+    view_nav_events_.has_callback = static_cast<bool>(view_navigation_);
+    view_nav_events_.attempted += 1;
+    view_nav_events_.last_event = std::string(view_pointer_phase_name(input.phase)) + ":" +
+                                  view_pointer_button_name(input.button) +
+                                  (input.shift ? std::string(":shift") : std::string());
+    view_nav_events_.last_gesture = view_gesture_name(
+        view_navigation_gesture(input.button, input.shift, input.phase));
+    if (!view_navigation_) {
+        // 没有接线（例如只建了视口却没给回调的路线）：**不猜**、也不吃掉事件 —— 老路照旧。
+        view_nav_events_.fell_through += 1;
+        return false;
+    }
+    view_nav_events_.events += 1;
+    const bool handled = view_navigation_(input);
+    if (handled) {
+        view_nav_events_.handled += 1;
+    } else {
+        view_nav_events_.fell_through += 1;
+    }
+    return handled;
+}
+
+// 一次合成的鼠标 / 滚轮事件 -> 本控件那几个 Handler（与 deliver_gizmo_mouse 同一个投递口径）。
+void Viewport::deliver_view_mouse(const ViewNavigationEvent &input) {
+    const QPointF local(static_cast<double>(input.x), static_cast<double>(input.y));
+    const QPointF global(mapToGlobal(local.toPoint()));
+    const Qt::KeyboardModifiers modifiers = input.shift ? Qt::ShiftModifier : Qt::NoModifier;
+    if (input.phase == ViewPointerPhase::Wheel) {
+        // 一格 = 120 单位（Qt 的滚轮约定；--window-probe 的 view-mouse:wheel:<n> 按它换算）。
+        QWheelEvent wheel(local, global, QPoint(0, 0), QPoint(0, 120 * input.steps), Qt::NoButton,
+                          modifiers, Qt::NoScrollPhase, /*inverted=*/false);
+        deliver_view_event(&wheel);
+        return;
+    }
+    const QEvent::Type type = input.phase == ViewPointerPhase::Press
+                                  ? QEvent::MouseButtonPress
+                                  : (input.phase == ViewPointerPhase::Drag ? QEvent::MouseMove
+                                                                          : QEvent::MouseButtonRelease);
+    const Qt::MouseButton button = input.phase == ViewPointerPhase::Drag ? Qt::NoButton
+                                                                        : qt_button_of(input.button);
+    const Qt::MouseButtons buttons = input.phase == ViewPointerPhase::Release
+                                         ? Qt::NoButton
+                                         : qt_button_of(input.button);
+    QMouseEvent event(type, local, global, button, buttons, modifiers);
+    deliver_view_event(&event);
+}
+
+void Viewport::deliver_view_event(QEvent *event) {
+    if (gizmo_delivery_ == GizmoMouseDelivery::QtEvent) {
+        // 真窗口那条路：交给 Qt 自己投递（sendEvent -> QApplication::notify -> QWidget::event ->
+        // 本类的 virtual override）。投递**没进 handler** 时**不静默退回**直接调用 —— 那把
+        // "Qt 真的把事件送到控件"这条链悄悄换成了另一条（与 deliver_gizmo_mouse 同一条纪律）。
+        const int before = view_nav_events_.attempted;
+        QCoreApplication::sendEvent(this, event);
+        if (view_nav_events_.attempted == before) {
+            view_nav_events_.delivery_failures += 1;
+            view_nav_events_.last_failure =
+                std::string("[FAIL] viewport: Qt 没有把合成的鼠标/滚轮事件投递给控件（type=") +
+                std::to_string(static_cast<int>(event->type())) + "）：控件留下的字据里事件计数一个都没涨。"
+                "这条路要么换平台插件、要么走 GizmoMouseDelivery::Direct（--window-probe 的默认那条）。"
+                "不静默退回：投递方式是被调用方点名的。";
+        }
+        return;
+    }
+    switch (event->type()) {
+        case QEvent::MouseButtonPress: mousePressEvent(static_cast<QMouseEvent *>(event)); break;
+        case QEvent::MouseMove: mouseMoveEvent(static_cast<QMouseEvent *>(event)); break;
+        case QEvent::MouseButtonRelease: mouseReleaseEvent(static_cast<QMouseEvent *>(event)); break;
+        case QEvent::Wheel: wheelEvent(static_cast<QWheelEvent *>(event)); break;
+        default: break;
+    }
+}
+
 void Viewport::mousePressEvent(QMouseEvent *event) {
+    const QPointF position = event->position();
+    // ★ 票 10：先问"这一次按下是不是视图导航"（中键 = orbit / Shift+中键 = pan）。
+    //   是 ⇒ 这一个事件到此为止（**不**进拾取/操作器）；不是（左键/右键）⇒ 照旧走下面那条老路。★
+    ViewNavigationEvent input;
+    input.phase = ViewPointerPhase::Press;
+    input.button = view_button_of(event->button());
+    input.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
+    input.x = static_cast<float>(position.x());
+    input.y = static_cast<float>(position.y());
+    if (deliver_view_navigation(input)) {
+        nav_dragging_ = view_gesture_is_navigation(
+            view_navigation_gesture(input.button, input.shift, ViewPointerPhase::Press));
+        nav_button_ = input.button;
+        nav_shift_ = input.shift;   // 拖拽期间的手势由**按下那一刻**决定（见 mouseMoveEvent 的注）
+        event->accept();
+        return;
+    }
     if (gizmo_ == nullptr) {
         QRhiWidget::mousePressEvent(event);
         return;
     }
-    const QPointF position = event->position();
     const float offset = widget_pixel_corrupt() ? 1.0f : 0.0f;   // 测试注入（默认 0）
     gizmo_events_.has_session = true;
     gizmo_events_.width = width();
@@ -461,6 +579,22 @@ void Viewport::mousePressEvent(QMouseEvent *event) {
 }
 
 void Viewport::mouseMoveEvent(QMouseEvent *event) {
+    // ★ 票 10：中键（或 Shift+中键）按着的时候，move 是**导航拖拽**（orbit / pan）——它不进拾取那条路。
+    //   修饰键按**这一次事件**自己的状态解释（拖拽中途按下/松开 Shift = 从 orbit 换成 pan —— 与真值表一致）。
+    if (nav_dragging_) {
+        const QPointF nav_position = event->position();
+        ViewNavigationEvent input;
+        input.phase = ViewPointerPhase::Drag;
+        input.button = nav_button_;
+        // ★ 一次拖拽**只有一个手势**：拖拽中沿用它**按下那一刻**的修饰键（拖到一半按/松 Shift
+        //   不换手势）—— 于是"Shift+中键拖 = pan"这句话在整段拖拽里都成立。★
+        input.shift = nav_shift_;
+        input.x = static_cast<float>(nav_position.x());
+        input.y = static_cast<float>(nav_position.y());
+        deliver_view_navigation(input);
+        event->accept();
+        return;
+    }
     if (gizmo_ == nullptr) {
         QRhiWidget::mouseMoveEvent(event);
         return;
@@ -480,6 +614,21 @@ void Viewport::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void Viewport::mouseReleaseEvent(QMouseEvent *event) {
+    // ★ 票 10：中键松开 = 那一次导航拖拽的收尾（照样交给回调：它要在结论里说"这一次拖拽结束了"，
+    //   并且**不**把它交给拾取那条路）。左键松开走下面那条老路。★
+    if (nav_dragging_ && view_button_of(event->button()) == nav_button_) {
+        ViewNavigationEvent input;
+        input.phase = ViewPointerPhase::Release;
+        input.button = nav_button_;
+        input.shift = nav_shift_;   // 与 press / drag 同一个手势（见 mouseMoveEvent 的注）
+        const QPointF nav_position = event->position();
+        input.x = static_cast<float>(nav_position.x());
+        input.y = static_cast<float>(nav_position.y());
+        deliver_view_navigation(input);
+        nav_dragging_ = false;
+        event->accept();
+        return;
+    }
     if (gizmo_ == nullptr) {
         QRhiWidget::mouseReleaseEvent(event);
         return;
@@ -492,6 +641,29 @@ void Viewport::mouseReleaseEvent(QMouseEvent *event) {
         gizmo_events_.events += 1;
     }
     event->accept();
+}
+
+// ★ 票 10：滚轮 = 推拉（zoom）。一格 = 120 单位（Qt 的约定）；横向滚 / 零滚动**不是**导航。
+// 正 = 上滚 = 推近（distance 变小）—— 符号由 editor_camera.cpp 的 editor_camera_zoom() 定，这里只报格数。
+void Viewport::wheelEvent(QWheelEvent *event) {
+    const int steps = event->angleDelta().y() / 120;
+    if (steps == 0) {
+        QRhiWidget::wheelEvent(event);
+        return;
+    }
+    const QPointF nav_position = event->position();
+    ViewNavigationEvent input;
+    input.phase = ViewPointerPhase::Wheel;
+    input.button = ViewPointerButton::Other;
+    input.shift = (event->modifiers() & Qt::ShiftModifier) != 0;
+    input.x = static_cast<float>(nav_position.x());
+    input.y = static_cast<float>(nav_position.y());
+    input.steps = steps;
+    if (deliver_view_navigation(input)) {
+        event->accept();
+        return;
+    }
+    QRhiWidget::wheelEvent(event);
 }
 
 std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &ops) {

@@ -37,9 +37,12 @@
 //    体现在**它们自己的顶点值**里（--viewport-dump 里能直接看出来）。
 #pragma once
 
+#include "gui/editor_camera.h"   // ★ 票 10：视图导航（"看的方式"）——鼠标真值表的唯一解释处
 #include "gui/gizmo_session.h"   // 票 16：选择/操作器会话（控件只把鼠标像素喂给它）
 #include "gui/viewport_rhi.h"
 #include "gui/viewport_scene.h"
+
+#include <functional>
 
 #include <QtCore/QEvent>
 #include <QRhiWidget>
@@ -134,9 +137,45 @@ public:
     //              投递没进 handler 时**不静默退回** Direct：记进 gizmo_events().delivery_failures
     //              并把点名留在 delivery_failure() 里（调用方判红）。
     enum class GizmoMouseDelivery { Direct, QtEvent };
+    // ★ 票 10：这个开关是"鼠标事件怎么交给本控件"的**唯一**一份口径 —— 选择/操作器（票 16/18）与
+    //   视图导航（本票）都按它走（都走"同一个控件、同一个 override"，没有第二条投递路）。
     void set_gizmo_mouse_delivery(GizmoMouseDelivery mode) { gizmo_delivery_ = mode; }
     GizmoMouseDelivery gizmo_mouse_delivery() const { return gizmo_delivery_; }
     const std::string &delivery_failure() const { return delivery_failure_; }
+
+    // ---- ★★ 票 10：视图导航（编辑器相机；"看的方式"）★★ ----
+    //
+    // 控件在这里**只做两件事**：
+    //   ① 把 Qt 的鼠标/滚轮事件翻译成 editor_camera.h 的 ViewNavigationEvent（**真值表不在这里** ——
+    //      "哪个键是什么手势"只有 view_navigation_gesture() 一份）；
+    //   ② 把事件交给回调。回调返回 false（**不是导航**：左键 / 右键 / 未知键）⇒ 这个事件照旧走下面
+    //      那三条老入口（票 16 的 press/move/release 一个字没动）。
+    //
+    // 为什么回调返回 bool：**左键仍然是选中 / 操作器**这条是票 10 的判据之一 —— 控件必须知道
+    // "这一次事件被导航吃了吗"，否则它会把左键也当成导航（反证 B 打的就是这一格）。
+    void set_view_navigation_callback(std::function<bool(const ViewNavigationEvent &)> callback) {
+        view_navigation_ = std::move(callback);
+    }
+    bool has_view_navigation() const { return static_cast<bool>(view_navigation_); }
+
+    // 控件侧的字据：探针读回（"这一段真的走通了没有" —— 交给回调的次数 / 导航吃掉的次数 /
+    // 掉回拾取那条路的次数 / 投递失败的次数）。
+    struct ViewNavigationEvents {
+        bool has_callback = false;
+        int attempted = 0;           // 控件考虑过的鼠标 / 滚轮事件
+        int events = 0;              // **真的**交给回调的（探针按它判"这一次事件走通了没有"）
+        int handled = 0;             // 导航吃了的（中键 / Shift+中键 / 滚轮 / 中键松开）
+        int fell_through = 0;        // 掉回拾取/操作器那条老路的（左键；或谁也不吃的键）
+        int delivery_failures = 0;   // QtEvent 投递没进 handler 的次数（必须为 0）
+        std::string last_failure;
+        std::string last_event;      // "press:middle:shift" 那种人读形态
+        std::string last_gesture;    // "orbit" / "pan" / "zoom" / "select" / "none"
+    };
+    const ViewNavigationEvents &view_navigation_events() const { return view_nav_events_; }
+
+    // 把一次**合成的**鼠标 / 滚轮事件交给本控件自己的那几个 Handler（探针用它）。
+    // 与 deliver_gizmo_mouse() 同一个形状与同一个投递口径（Direct / QtEvent）。
+    void deliver_view_mouse(const ViewNavigationEvent &input);
 
     // 用**真的** QMouseEvent 跑一串脚本 op（--gizmo-probe 的无头 GUI 路径）：
     // 每个事件都由 deliver_gizmo_mouse() 交给下面那三个**同一批**处理函数（QWidget 的 virtual
@@ -154,13 +193,21 @@ protected:
     void render(QRhiCommandBuffer *cb) override;
     void releaseResources() override;
     // 票 16：鼠标 -> 会话（**没有**第二条算法：这三个函数里只有一行"喂像素"）
+    // ★ 票 10：这四个函数在喂像素**之前**先问一次"这一次事件是不是视图导航"（中键 / Shift+中键 / 滚轮）
+    //   —— 是导航就**不**进拾取/操作器那条路（左键不是导航，照旧走）。★
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
+    void wheelEvent(QWheelEvent *event) override;
 
 private:
     void reset_resources();
     bool build_resources(QRhiCommandBuffer *cb, std::string *failure);
+    // ★ 票 10：把一次事件交给导航回调（**唯一**一处；四个 Handler 都调它）。
+    // 返回 true = 导航吃了它（这一个事件**不**再走拾取/操作器）。
+    bool deliver_view_navigation(const ViewNavigationEvent &input);
+    // 同一个投递口径（Direct = 直接调 override；QtEvent = 交给 Qt 自己投递）—— 与 deliver_gizmo_mouse 同形。
+    void deliver_view_event(QEvent *event);
 
     ViewportScene scene_;
     RhiRequest request_;
@@ -183,6 +230,16 @@ private:
     // 票 18：投递方式与"最近一次投递失败"的点名。
     GizmoMouseDelivery gizmo_delivery_ = GizmoMouseDelivery::Direct;
     std::string delivery_failure_;
+
+    // ★ 票 10：视图导航（回调 + 字据 + "现在这一次拖拽是哪个键按下的"）★
+    //   * 手势名由 editor_camera.h 算；这里只记"按下的是哪一个键"（= 拖拽中 move 要报的键）；
+    //   * 导航的像素**不**吃 $MMDM_GIZMO_WIDGET_CORRUPT 那个注入（它是票 16 的"喂给会话的像素"
+    //     那个注入；导航的位移是相邻两次事件的**差**，一个常数偏移本来也会自己抵消 —— 不借它）。
+    std::function<bool(const ViewNavigationEvent &)> view_navigation_;
+    ViewNavigationEvents view_nav_events_;
+    bool nav_dragging_ = false;
+    ViewPointerButton nav_button_ = ViewPointerButton::Other;
+    bool nav_shift_ = false;   // 那一次拖拽**按下时**有没有按 Shift（一次拖拽只有一个手势）
 };
 
 }  // namespace gui

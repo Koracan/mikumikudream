@@ -711,9 +711,12 @@ class KeyposeTest(ProbeCase):
 
         ★ 票 09 ★：清单**新增**了一项（View → 物理预览）；那 14 项一项都没动 ⇒ 这里只把规模改成 15
         （本文件从票 03 交出来之后改的第二处；理由写在票 09 的票面 Comments）。
+        ★ 票 10 ★：清单又**新增**了一项（View → 对齐会话相机）；旧 15 项一项都没动 ⇒ 规模 15 -> 16
+        （本文件从票 09 交出来之后只动了这一格；理由写在票 10 的票面 Comments）。
         """
         found = actions(self.proc)
-        self.assertEqual(len(found), 15, self.blob)
+        self.assertEqual(len(found), 16, self.blob)
+        self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
         self.assertEqual(found["mmdm_action_keypose"]["ticket"], "0",
                          "「打关键帧」的票号必须从 3 变成 0：%s" % found["mmdm_action_keypose"])
         self.assertEqual(found["mmdm_action_keypose"]["command"], "keypose")

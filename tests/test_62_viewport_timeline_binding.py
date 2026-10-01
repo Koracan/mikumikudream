@@ -729,12 +729,14 @@ class ContractTest(ProbeCase):
         ★ 票 05 ★：本文件原来还钉着"Export 那一格还是票 05 的点名拒绝"——那一票到了 ⇒ 那一格现在是 0，
         这一条改成"它已经不是 not-implemented 了"。
         ★ 票 09 ★：票 09 **新加**了「物理预览」那一项（旧 14 项一字不改）⇒ 规模 14 -> 15。
+        ★ 票 10 ★：票 10 **新加**了「对齐会话相机」那一项（旧 15 项一字不改）⇒ 规模 15 -> 16。
         """
         proc = run_probe("trigger:mmdm_action_new_project")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         found = actions(proc)
-        self.assertEqual(len(found), 15, sorted(found))
+        self.assertEqual(len(found), 16, sorted(found))
+        self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
         self.assertEqual(found["mmdm_action_export_baked_vmd"]["ticket"], "0",
                          found["mmdm_action_export_baked_vmd"])
         self.assertNotIn("这一票还没做（票 05）", blob, blob)
