@@ -30,6 +30,6 @@ Qt 自己的二进制包也是两份一起发；只附 LGPL 会让「LGPLv3 的�
 - `tools/verify_qt.py` 会**逐字节**校验这两个文件（sha256 钉在脚本里），所以它们在本目录里
   既不能改也不能删 —— 改了就是构建红。
 - 发布二进制时的最小附带集合：`THIRD_PARTY_NOTICES` + 本目录两份 + 你实际链接的那几个 Qt DLL
-  （见 `THIRD_PARTY_NOTICES` §10 与 `docs/build/qt-gui.md`）。
-- 这里**没有**Qt 的源码：Qt 源码按 `docs/build/qt-gui.md` 里记的 URL 获取（tarball 的 md5 与
-  git tag/commit 都记在那份文档里）。
+  （`THIRD_PARTY_NOTICES` 的 10.2 节是这份集合的权威说明；怎么构建与打包见 `docs/build/qt-gui.md`）。
+- 这里**没有**Qt 的源码：Qt 源码按包内生成的那一份 `licenses/Qt-SOURCE-OFFER.txt` 记的官方发布页获取
+  （那边同时给出 `code.qt.io` 的 git tag，并写明本包为什么不转抄官方发布页的哈希）。

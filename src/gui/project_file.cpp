@@ -564,7 +564,8 @@ bool finite_or_fail(const std::string &path, float value, std::string *message) 
     if (std::isfinite(value)) return true;
     if (message != nullptr) {
         *message = "字段 '" + path + "' 不是有限浮点（NaN/Inf）：JSON 装不下它，工程文件宁可不写也不" +
-                   "静默改成 0（这条适用域登记在 docs/build/qt-gui.md 的票 20 那一节）";
+                   "静默改成 0（适用域 = src/gui/project_file.cpp 的 document_is_finite() 检查的"
+                   "每一个浮点字段）";
     }
     return false;
 }
