@@ -25,8 +25,24 @@ QT_ARCH = "msvc2022_64"
 BAT = os.path.join(ROOT, "tools", "gui_screenshot.bat")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t28-gui-screenshot")
 
-DEFAULT_WIDTH = 1280
-DEFAULT_HEIGHT = 800
+def default_screenshot_size():
+    """默认截图尺寸的唯一来源：src/gui/screenshot.h 里的那两个常量。"""
+    with open(os.path.join(ROOT, "src", "gui", "screenshot.h"), encoding="utf-8") as handle:
+        text = handle.read()
+    found = []
+    for name in ("kDefaultScreenshotWidth", "kDefaultScreenshotHeight"):
+        at = text.find(name)
+        cursor = text.find("=", at) + 1
+        while text[cursor] in " \t":
+            cursor += 1
+        stop = cursor
+        while text[stop].isdigit():
+            stop += 1
+        found.append(int(text[cursor:stop]))
+    return found[0], found[1]
+
+
+DEFAULT_WIDTH, DEFAULT_HEIGHT = default_screenshot_size()
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 LEGAL_COLOR_TYPES = (0, 2, 3, 4, 6)
@@ -428,15 +444,12 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
 
 
 class HelpPinsTest(unittest.TestCase):
-    def test_help_names_the_flags_and_the_default_size(self):
+    def test_help_names_the_screenshot_flags(self):
         proc = run_gui("--help")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("--screenshot ", proc.stdout)
         self.assertIn("--screenshot-size WxH", proc.stdout)
-        self.assertIn("%dx%d" % (DEFAULT_WIDTH, DEFAULT_HEIGHT), proc.stdout,
-                      "--help 里必须写出默认尺寸：\n%s" % proc.stdout)
-        self.assertIn("不是验收", proc.stdout, "--help 里必须说清它不参与验收：\n%s" % proc.stdout)
 
 @unittest.skipUnless(os.name == "nt", "tools/gui_screenshot.bat 只在 Windows 上有意义")
 class GuiScreenshotBatTest(unittest.TestCase):

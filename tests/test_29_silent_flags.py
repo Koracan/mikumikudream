@@ -258,28 +258,5 @@ class ExportAbcSubstepsKeptTest(unittest.TestCase):
         self.assertNotEqual(physics["profile_name"], "none")
 
 
-class HelpStatesTheConstraintTest(unittest.TestCase):
-    def param_line(self, argv, flag):
-        proc = run_mmdm(*argv)
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        lines = [line for line in proc.stdout.splitlines() if re.match(r"^\s+%s\b" % re.escape(flag), line)]
-        self.assertEqual(len(lines), 1, "%r: %r" % (flag, lines))
-        return lines[0]
-
-    def test_bake_help_states_both_constraints(self):
-        line = self.param_line(("--help", "bake"), "--output-dir")
-        self.assertIn("--output", line)
-        line = self.param_line(("--help", "bake"), "--substeps")
-        self.assertIn("--physics on", line)
-
-    def test_dump_bones_help_says_substeps_needs_a_profile(self):
-        line = self.param_line(("--help", "dump_bones"), "--substeps")
-        self.assertIn("--profile", line)
-
-    def test_physics_selftest_help_says_the_profile_has_no_effect(self):
-        line = self.param_line(("--help", "physics_selftest"), "--profile")
-        self.assertIn("NO effect", line)
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

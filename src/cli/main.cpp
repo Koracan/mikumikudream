@@ -50,36 +50,31 @@ void print_operator_help(std::ostream& os, const mmdm::Operator& op) {
     print_param_list(os, op, "  ");
 }
 
+// 全局列表只回答"这里有哪些算子"：完整参数表是 mmdm --help <算子> 那一段。
+// 全局列表只回答"这里有哪些算子"：完整参数表是 mmdm --help <算子> 那一段。
+// 全局列表只回答"这里有哪些算子"：完整参数表是 mmdm --help <算子> 那一段。
+// 全局列表只回答"这里有哪些算子"：完整参数表是 mmdm --help <算子> 那一段。
+// 全局列表只回答"这里有哪些算子"：完整参数表是 mmdm --help <算子> 那一段。
 void print_usage(std::ostream& os) {
     os << "MikuMikuDream CLI\n"
           "\n"
           "usage:\n"
-          "  mmdm --version                        same as the 'version' operator\n"
-          "  mmdm --help [<operator>]              list operators with their full parameter help\n"
+          "  mmdm --version                        print the tool version\n"
+          "  mmdm --help                           list the operators, one line each\n"
+          "  mmdm --help <operator>                one operator's parameters in full\n"
           "  mmdm <operator> --help                same as 'mmdm --help <operator>'\n"
-          "  mmdm <operator> [--key value ...]     run an operator (pure parameters)\n"
+          "  mmdm <operator> [--key value ...]     run an operator\n"
           "  mmdm -b --python script.py [-- args]  batch mode: run a script with the embedded CPython\n"
-          "  mmdm --python-info                     which CPython runtime this exe will use, and why\n"
-          "  mmdm --data-dir                        where portable data goes (creates it), and why\n"
+          "  mmdm --python-info                    which CPython runtime this exe will use, and why\n"
+          "  mmdm --data-dir                       where portable data goes (creates it), and why\n"
           "\n"
           "(--help only reads the operator registry; it never executes an operator)\n"
-          "\n";
+          "\n"
+          "operators:\n";
     const auto& registry = mmdm::Registry::instance();
-    os << "operators:\n";
     for (const auto& name : registry.names()) {
         const mmdm::Operator* op = registry.find(name);
-        os << "  " << name;
-        for (const auto& p : op->params) {
-            os << " --" << p.name;
-            if (p.takes_value) os << " <value>";
-        }
-        os << "\n        " << op->summary << "\n";
-        os << "        params:\n";
-        if (op->params.empty()) {
-            os << "          (none)\n";
-            continue;
-        }
-        print_param_list(os, *op, "          ");
+        os << "  " << name << "\n        " << op->summary << "\n";
     }
 }
 

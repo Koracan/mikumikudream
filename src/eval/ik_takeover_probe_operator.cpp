@@ -83,30 +83,16 @@ Operator make_ik_takeover_probe_operator() {
     Operator op;
     op.name = "ik_takeover_probe";
     op.summary =
-        "ticket 40 self check: drive the REAL interactive entry (run_operator_invoke on ik_takeover) from a session "
-        "this operator builds itself (a stack Scene + a graph derived from the model's own IK), and check the "
-        "channel's whole contract: the derivation's count, the graph really changing (text + taken over frame), the "
-        "motion not changing a byte, invoke's graph == execute's graph byte for byte, idempotence, the named "
-        "refusal when that IK is switched OFF at the frame, --goal being refused (the goal point lives in the IK "
-        "bone's own key), file flags and --frames being refused, unknown chain / no graph / no scene being named "
-        "refusals, and the three ways of naming a chain. It writes THREE evidence texts (--pre_graph, "
-        "--invoke_graph, --execute_graph) so an independent front can compare bytes; exits 1 if any check fails";
+        "self-check: run one IK takeover through the window's own entry point and compare what it produces with the command line's";
     op.params = {
-        {"model", true, true, "PMX/PMD file to read: the graph is derived from ITS own IK (eval/ik_derive.h)"},
-        {"motion", true, true, "VMD motion for the session (read only): it must switch the grabbed IK OFF on "
-                               "--off_frame and ON on --frame (the same file the session motion and the product "
-                               "byte comparison use)"},
-        {"chain", true, true, "the IK bone whose translate handle is 'grabbed' (passed to the interactive entry as "
-                              "--chain; also used for the constraint-name and index token checks)"},
-        {"frame", true, true, "the frame where that IK is ON: the interactive entry marks it and the mark must show "
-                              "up in the graph"},
-        {"off_frame", true, true, "a frame where that IK is OFF: the interactive entry must REFUSE by name (ticket "
-                                  "19's silent no-op)"},
-        {"pre_graph", true, true, "write the derived (not yet taken over) graph here: the independent front compares "
-                                  "it with what the CLI's ik_graph_from_model writes"},
-        {"invoke_graph", true, true, "write the graph the INTERACTIVE entry produced here"},
-        {"execute_graph", true, true, "write the graph the HEADLESS entry produced here (it starts from a fresh copy "
-                                      "of --pre_graph): the two files must be byte for byte identical"},
+        {"model", true, true, "PMX/PMD file to read: the graph is derived from its own IK bones"},
+        {"motion", true, true, "VMD motion for the session (read only); it must switch the grabbed IK off on --off_frame and on on --frame"},
+        {"chain", true, true, "the IK bone whose translate handle is grabbed"},
+        {"frame", true, true, "a frame where that IK is on: the takeover must show up in the graph"},
+        {"off_frame", true, true, "a frame where that IK is off: the takeover must be refused by name"},
+        {"pre_graph", true, true, "write the derived graph here, before any takeover"},
+        {"invoke_graph", true, true, "write the graph the window's entry point produced here"},
+        {"execute_graph", true, true, "write the graph the command line produced here: the two files must be identical byte for byte"},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         Probe probe;

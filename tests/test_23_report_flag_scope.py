@@ -151,19 +151,6 @@ class ExitCodeIsTheVerdictTest(unittest.TestCase):
 
 
 class HelpStatesTheConstraintTest(unittest.TestCase):
-    def test_help_names_the_entry_point_a_scoped_flag_needs(self):
-        for argv in (("--help", "report"), ("report", "--help"), ("help", "report")):
-            proc = run_mmdm(*argv)
-            self.assertEqual(proc.returncode, 0, "%r -> %s%s" % (argv, proc.stdout, proc.stderr))
-            self.assertIn("only honored by --artifacts <manifest.json>", proc.stdout)
-        proc = run_mmdm("report", "--help")
-        lines = [line for line in proc.stdout.splitlines() if re.match(r"^\s+--h1-mode\b", line)]
-        self.assertEqual(len(lines), 1, lines)
-        self.assertIn("--artifacts", lines[0])
-        lines = [line for line in proc.stdout.splitlines() if re.match(r"^\s+--velocity-limit\b", line)]
-        self.assertEqual(len(lines), 1, lines)
-        self.assertIn("--artifacts", lines[0])
-
     def test_extra_arguments_after_help_are_rejected_not_dropped(self):
         proc = run_mmdm("--help", "report", "junk")
         text = proc.stdout + proc.stderr
@@ -171,7 +158,6 @@ class HelpStatesTheConstraintTest(unittest.TestCase):
         self.assertIn("junk", text)
         proc = run_mmdm("--help", "report")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("only honored by --artifacts", proc.stdout)
 
 
 if __name__ == "__main__":

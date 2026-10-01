@@ -230,15 +230,28 @@ class DeriveOperatorTest(unittest.TestCase):
         self.assertEqual(open(a, "rb").read(), open(c, "rb").read(),
                          "解析 + 序列化不是逐字节稳定的（同一份文本读一遍再写会变）")
 
-    def test_the_operator_writes_exactly_one_file_and_has_no_motion_flag(self):
+    def test_the_operator_writes_exactly_one_file_and_takes_no_motion_flag(self):
         helped = run_mmdm("ik_graph_from_model", "--help")
         self.assertEqual(helped.returncode, 0, helped.stdout + helped.stderr)
-        usage = [line for line in helped.stdout.splitlines() if line.strip().startswith("mmdm ik_graph_from_model")]
-        self.assertEqual(len(usage), 1, "没有找到 usage 行：\n%s" % helped.stdout)
+        table, seen = {}, False
+        for line in helped.stdout.splitlines():
+            if line.strip() == "params:":
+                seen = True
+                continue
+            if seen:
+                parts = line.split()
+                if len(parts) >= 3 and parts[0].startswith("--"):
+                    table[parts[0][2:]] = parts[2]
+        self.assertEqual(set(table), {"model", "bindings"},
+                         "ik_graph_from_model 的参数名集合变成了 %s（名字是兼容性承诺）：\n%s"
+                         % (sorted(table), helped.stdout))
         for absent in ("--motion", "--output"):
-            self.assertNotIn(absent, usage[0],
-                             "%s 的参数表里出现了 %s：那会让「它不读动作」不再是结构：%s"
-                             % ("ik_graph_from_model", absent, usage[0]))
+            proc = run_mmdm("ik_graph_from_model", absent, "1")
+            self.assertEqual(proc.returncode, 2,
+                             "%s 必须被点名拒绝：%s%s" % (absent, proc.stdout, proc.stderr))
+            self.assertIn("has no parameter %s" % absent, proc.stdout + proc.stderr,
+                          "%s 没有出现在帮助的参数名集合里，注册表也必须拒绝它：%s%s"
+                          % (absent, proc.stdout, proc.stderr))
         work = os.path.join(WORK, "cwd")
         os.makedirs(work, exist_ok=True)
         for name in os.listdir(work):

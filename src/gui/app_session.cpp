@@ -2505,10 +2505,9 @@ std::string AppSession::physics_state_text() {
 std::string AppSession::about_text() {
     std::string text;
     text += "关于 MikuMikuDream（默认窗口里的会话外壳）\n";
-    text += "  版本：" + std::string(MMDM_VERSION) +
-            "（与 mmdm_gui --version 同一份来源：顶层 CMakeLists 的 project(VERSION)）\n";
+    text += "  版本：" + std::string(MMDM_VERSION) + "（与 mmdm_gui --version 说的同一份）\n";
     text += std::string("  Qt：build ") + QT_VERSION_STR + " / runtime " + qVersion() +
-            "（**动态链接**：ADR-0005 要求终端用户能替换 Qt 库；静态链接是发布阻断项）\n";
+            "（动态链接：终端用户能替换 Qt 库）\n";
     text += "  平台：" + QGuiApplication::platformName().toStdString() + "\n";
     text += "  " + physics_state_text() +
             "（View → 物理预览 可以就地切换；预览与导出用的是同一个 profile）\n";
@@ -2517,7 +2516,7 @@ std::string AppSession::about_text() {
             "licenses/Qt-LGPL-3.0.txt + licenses/Qt-GPL-3.0.txt\n";
     text += "  源码获取路径：licenses/Qt-SOURCE-OFFER.txt（LGPLv3 要求的「可替换库 + 取回对应源码」的途径；"
             "官方发布页与 code.qt.io 的 git tag 都记在它里面）\n";
-    text += "  会话状态见状态栏那一行（state_text() 的唯一拼写）。\n";
+    text += "  会话状态见状态栏那一行。\n";
     return text;
 }
 

@@ -184,26 +184,23 @@ std::string file_stem(const std::string& path) {
 Operator make_export_abc_operator() {
     Operator op;
     op.name = "export_abc";
-    op.summary = "evaluate a model with a motion (+ optional physics) and write the per-frame skinned mesh to .abc + manifest.json";
+    op.summary = "evaluate a model and write the deformed mesh frame by frame as Alembic (.abc), plus a manifest";
     op.params = {
-        {"model", true, true, "PMX model to read (the only model instance exported)"},
-        {"output", true, true, "path of the .abc file to write (Ogawa, uniform 1/30 s TimeSampling, no camera, no Xform)"},
-        {"motion", false, true, "VMD motion to read (optional; without it every frame is the rest pose + no IK keys)"},
+        {"model", true, true, "PMX model to read (the only model exported)"},
+        {"output", true, true, "path of the .abc file to write (Ogawa, one sample per 1/30 s, no camera and no transform)"},
+        {"motion", false, true, "VMD motion to read (optional; without it every frame is the rest pose)"},
         {"profile", false, true,
-         "physics profile name or .json path (default: none = the physical world is NOT advanced; with it the world "
-         "is stepped by make_bullet_physics_stepper). It must resolve to a profile FILE: the manifest records that "
-         "file's name + version + sha256 (plan section 6.1 requirement 3)"},
+         "physics profile name or .json path (default: none, the world is not advanced). It has to be a profile file: the manifest records that file's name, version and sha256"},
         {"substeps", false, true,
-         "substeps per 30fps frame N (default: the profile's own default; must be one of its allowed values). "
-         "Without --profile the value is recorded but has no effect (physics is not advanced)"},
+         "substeps per frame (default: the profile's own default, and it must be one the profile allows). Without --profile the value is recorded but changes nothing"},
         {"start", false, true, "first frame to export (default 0)"},
-        {"end", false, true, "last frame to export (default: the motion's last keyframe, else 0)"},
+        {"end", false, true, "last frame to export (default: the motion's last key, else 0)"},
         {"manifest", false, true,
-         "path of the manifest.json to write (default: <output stem>.manifest.json next to --output)"},
+         "path of the manifest.json to write (default: next to --output, named after it)"},
         {"expected-file", false, true,
-         "optional: also dump the expected Blender-side per-frame vertices (JSON) for tests/blender/abc_check.py"},
+         "also write the expected per-frame vertices as JSON, for comparing with Blender"},
         {"object-name", false, true,
-         "ABC object name (default: the model file stem; this is the name Blender shows after import)"},
+         "name of the object inside the .abc file (default: the model file's name without extension; this is what Blender shows after importing)"},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         std::vector<std::string> log;
