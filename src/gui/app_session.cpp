@@ -1134,7 +1134,7 @@ AppOutcome AppSession::new_project(const std::string &action) {
 
 // 文件对话框的结论 -> 命令的结论（**两条路共用**：交互路 / 注入路都从这里出去）。
 // 不弹模态**消息**框：失败面 = 结论里的点名文本（窗口把它写进状态栏 + stderr 一行；
-// 探针原样打印）。理由写在 docs/build/qt-gui.md 的那一节。
+// 探针原样打印）。不弹模态**消息**框：无头下没人可点它（见 ADR-0017 决定 4 与 gui/file_dialogs.h 的 ③）。
 AppOutcome AppSession::dialog_outcome(const char *command, const std::string &action,
                                       const FileDialogResult &answer) {
     AppOutcome outcome = begin(command, action);
@@ -1368,7 +1368,7 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
 // 一句话：把**这个会话的动作**经**算子入口**（run_operator("bake", …) —— 与 CLI 的 `mmdm bake` 走
 // **同一条路、同一批参数语义**）塌陷成纯 FK，产物的字节与 CLI 那条命令的产物**逐字节相同**。
 //
-// 三个决定（每一个都有理由；原始输出与两条对账命令见票面 Comments 与 docs/build/qt-gui.md）：
+// 三个决定（每一个都有理由；与 CLI 的 mmdm bake 逐字节对账的断言在 tests/test_63_export_baked_vmd.py）：
 //
 //   ① **交给算子的动作 = 这个会话的动作**（不是"源 VMD 文件"）。算子只吃文件路径，而会话里的动作住在
 //      内存里 —— 从**工程文件**打开的会话根本没有源 VMD（动作内嵌在文件里）⇒ 必须先把它物化成一个

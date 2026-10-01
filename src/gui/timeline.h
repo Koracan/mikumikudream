@@ -22,9 +22,9 @@
 // frame_time() 一处实现：它是一个**有理数** (frame, fps)，绝不做「每帧加 1/fps」的浮点累加。
 // 定时器的 33ms 只是 Qt 的节拍，不参与任何语义（playback_timer_interval_ms()）。
 //
-// 「擦洗不写入编辑数据，不进撤销栈」（票面第 5 条）：数据路径**没有任何写路径**；scene_edit_digest()
-// 是「编辑数据一个字节都没被写」的**见证**（擦洗前后各算一次），编辑记录计数恒为 0（票 17 接上撤销栈
-// 之前，这一列是常量 —— 如实登记，见 docs/build/qt-gui.md §14.7）。
+// 「擦洗不写入编辑数据，不进撤销栈」：数据路径**没有任何写路径**；scene_edit_digest()
+// 是「编辑数据一个字节都没被写」的**见证**（擦洗前后各算一次），撤销栈那四个数（undo_depth /
+// undo_cursor / undo_record_calls / undo_dangling_deltas）在擦洗这条路上恒为 0。
 #pragma once
 
 #include "core/scene.h"
@@ -286,11 +286,11 @@ struct TimelineRun {
     std::string undo_top_sha256;
     // ★ 票 36（i）：装载时那次**载体自检**的结论（与会话里 carrier() 是同一份）★
     // 它回答的是"这份动作能不能逐字节复现"；装载时算一次，写回路径照念（不可复现 ⇒ 响亮地点名，
-    // 但**不拒绝保存** —— 理由在 docs/build/qt-gui.md §19.2）。
+    // 但**不拒绝保存** —— 点名那句 = gui/edit_seam.h 的 carrier_not_reproducible_text()）。
     CarrierVerdict carrier;
     // ★ 票 36（ii）：跑完之后会话的**活**末帧（Scene::timeline.end）★
     // end_frame 仍然是**装载记录**（"装载时读到多少"）。编辑之后两者会不同：
-    // 播放/擦洗/越界判据跟的是 **live_end_frame**，end_frame 只作诊断（docs §19.3）。
+    // 播放/擦洗/越界判据跟的是活范围（live_end_frame / scene().timeline.end），end_frame 只作诊断。
     int live_end_frame = 0;
     // ★ 票 20：派生量的**活**值那一半 —— Motion::max_frame（**从键重算**出来的，不是文件里的记录）★
     // 与 live_end_frame 一起把"两值并存"说全：end_frame 是装载记录，这两个是重算出来的活值。
@@ -494,7 +494,7 @@ public:
     // 为什么这一格住**会话**：装配（viewport_scene.cpp）与拾取（gizmo_session.cpp）各自手里只有
     // 一个 TimelineSession —— 把状态放在这里，两处**不可能**看到两台不同的相机（各路再存一份就是
     // 票面第 1 条点名的缺陷）。它**不是**编辑数据：不进 Scene、不进 edit_digest、不进工程文件、
-    // 不进撤销栈（票面第 3 条的决定；理由见票面 Comments 与 docs/build/qt-gui.md）。
+    // 不进撤销栈（它不是编辑数据：唯一落点 = 本类的 editor_camera()，没有第二条写路径）。
     const EditorCamera &editor_camera() const { return editor_camera_; }
     // 改它只有两条路（都在 AppSession 的命令面上，各自**恰好一行**日志）：
     //   ① 导航（orbit / pan / zoom ⇒ active=true，先从会话相机播种）；
@@ -578,7 +578,7 @@ public:
     // 重新编码，与源文件的原始字节逐字节比"。**结论留在会话里**是票面的要求之一：
     //   * --timeline-dump 的 JSON 里有它（carrier 那个对象）；
     //   * 写回路径（gui/edit_seam.h）拿到同一份结论 ⇒ 不可复现时**响亮地点名**（不许静默），
-    //     但**不拒绝保存**（与 CLI 那条拒绝**有意**不同，理由写在 docs/build/qt-gui.md §19.2）。
+    //     但**不拒绝保存**（与 CLI 那条拒绝**有意**不同；点名那句 = gui/edit_seam.h 的 carrier_not_reproducible_text()）。
     const CarrierVerdict &carrier() const { return carrier_; }
 
     // ★ 票 20：工程文件的**存 / 读入口** ★（ADR-0006：自研 JSON、外部资产用相对路径引用）

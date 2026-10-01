@@ -26,7 +26,7 @@ namespace {
 //   3) 资源绑定没有 native map 时按 1:1 映射（同文件 mapBinding()：没 map 就是 binding → bN）
 //      ⇒ SRB 的 binding 0 就是这里的 register(b0)。
 //   矩阵：本仓 Mat4 是行主序内存布局 + 列向量约定 ⇒ row_major + mul(viewproj, float4(p,1))，
-//   上传 P*V（视口是**唯一**一处 P*V；写成 V*P 的症状是"画面只有背景色"，见 docs/build/qt-gui.md §13.7）。
+//   上传 P*V（唯一一处 = 下面 Viewport::render() 里的 mat4_mul(projection, view)；写成 V*P 的症状是"画面只有背景色"）。
 const char *const kVertexShaderHlsl = R"Hlsl(
 cbuffer Camera : register(b0)
 {

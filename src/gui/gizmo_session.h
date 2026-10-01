@@ -118,7 +118,7 @@ struct GizmoOp {
 // 它由 gui/viewport_scene.h 的 build_viewport_scene_from_session() 装配 —— 数据来自**本会话**
 // 当前那一帧的求值结果（编辑之后 = 写回缝改过的那份 Scene 重新求值 + 重新蒙皮）。
 // 一句话判据：`fingerprint`（viewports 的"上传字节 sha256"）在编辑之后**必须变**，而且必须等于
-// **新求值**出来的那一批（与 CLI 产物 VMD 的 --viewport-dump 按实例 0 逐位对账，见 §18）。
+// **新求值**出来的那一批（与 CLI 产物 VMD 的 --viewport-dump 按实例 0 逐位对账；装配口径 = gui/viewport_scene.h 的 build_viewport_scene_from_session()）。
 struct GizmoUploadEvidence {
     bool attempted = false;              // 真的装配过（装配不出来时 ok=false + error 点名）
     bool ok = false;

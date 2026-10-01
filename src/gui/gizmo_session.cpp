@@ -991,7 +991,7 @@ bool GizmoSession::begin_drag(const GizmoDragSpec &spec, const Ray &ray, GizmoOp
     //     与 CLI 的 --translation 同源）当成键空间的数。
     // 不换算的症状（裁决的依据）：在 センター 上沿 x 拖 100 像素，世界 x 动了 2.6451（对）而 **y 跳了 +8**
     //（正是 センター 的静置 y）—— "我往右拖，模型同时往上飘"，而"看见什么就得到什么"是这个闭环的**唯一理由**。
-    // 同一个换算在 keypose op 里已经落地并被证过（打完键那一帧姿态 bit 级不变，docs §18.6）；
+    // 同一个换算在 keypose op 里已经落地并被证过（打完键那一帧姿态 bit 级不变；tests/test_18_keyframing_loop.py 的 test_keypose_keys_what_you_see_and_changes_nothing）；
     // 它也只在这条路上做一次：缝交出去的永远是键空间的数，release() 不再换算。
     // 旋转**要**换算，而且比平移更狠（票 19）：平移差的只是静置偏移，旋转差的是
     // 「IK 解算 + 付与」两层合成 —— 两个入口共用 key_space_rotation()，不许各写一份。
@@ -1291,7 +1291,7 @@ GizmoOpResult GizmoSession::release() {
     // ★ 唯一写回点 ★：可变 Scene 只交给写回缝，别处一律 const。
     const mmdm::BoneSelection view = selection_view();
     // ★ 票 36（i）：把**装载时那次载体自检的结论**交给缝 —— 不可复现时缝要响亮地点名
-    //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别，见 docs §19.2）。
+    //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别；点名那句 = gui/edit_seam.h 的 carrier_not_reproducible_text()）。
     result.edit = apply_edit_request(timeline(), edit, &view, &timeline().carrier());
     // ★ 票 40：接管要**同时**落下第二处状态变化（图里一条标记）★ —— 与上面那条键**同一个事务**
     //（本函数开头的 EditGesture 一直开着：两条 delta 进同一条撤销条目）。
@@ -1637,7 +1637,7 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
 
     const mmdm::BoneSelection view = selection_view();
     // ★ 票 36（i）：把**装载时那次载体自检的结论**交给缝 —— 不可复现时缝要响亮地点名
-    //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别，见 docs §19.2）。
+    //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别；点名那句 = gui/edit_seam.h 的 carrier_not_reproducible_text()）。
     result.edit = apply_edit_request(timeline(), edit, &view, &timeline().carrier());
     // ★ 票 40：同一个事务里的第二处状态变化（图里一条标记）—— 键成功且这条链在会话的图里才落 ★
     if (result.edit.ok && subject.is_graph_chain) {
@@ -1676,8 +1676,8 @@ GizmoOpResult GizmoSession::run_edit_op(const GizmoOp &op, int index) {
 // 它补的是"打键"这件事里最容易做错的那一步：**键里的数**与**你看见的姿态**不是一个空间。
 //   * 求值器的 BonePose::translate 是**解算后**的局部平移 = 资产的静置平移（Bone::origin）+ 键的位移；
 //   * VMD 键里的那三个数（写回缝的输入，与 CLI 的 --translation 同源）是**相对静置的位移**。
-// 直接拿 pose.translate 去打键，那一帧的姿态会**平移一份静置偏移**（票 18 实测：センター 上 +8 的 y 跳；
-// 见 docs/build/qt-gui.md §18.6 的原始输出）。本 op 做减法把它换算回键空间，于是
+// 直接拿 pose.translate 去打键，那一帧的姿态会**平移一份静置偏移**（センター 这种骨的 y 会跳 +8）。
+// 本 op 做减法把它换算回键空间（tests/test_18_keyframing_loop.py 的 test_keypose_keys_what_you_see_and_changes_nothing 盯着这一条），于是
 // **打完键之后那一帧的姿态一个 bit 都不变**（pose_before == pose_after，‘看见的东西没被你自己的打键改掉’）。
 // 旋转不需要换算（PMX 的骨没有静置旋转，未打键时的解算旋转是单位四元数，实测）。
 GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
@@ -1742,7 +1742,7 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
 
     const mmdm::BoneSelection view = selection_view();
     // ★ 票 36（i）：把**装载时那次载体自检的结论**交给缝 —— 不可复现时缝要响亮地点名
-    //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别，见 docs §19.2）。
+    //（首差偏移 + 两个长度），但**不拒绝保存**（与 CLI 那条拒绝是有意的差别；点名那句 = gui/edit_seam.h 的 carrier_not_reproducible_text()）。
     result.edit = apply_edit_request(timeline(), edit, &view, &timeline().carrier());
     fill_range_after_edit(result);
 

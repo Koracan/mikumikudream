@@ -269,7 +269,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     outcome.carrier_not_reproducible = carrier != nullptr && carrier->not_reproducible();
     if (carrier != nullptr && carrier->checked) {
         // ★ 票 36（i）：写回路径**不许静默** ★ —— 不可复现就点名（首差偏移 + 两个长度），
-        // 但**照样写**（这是与 CLI 那条拒绝**有意**的差别，理由在那句话里与 docs §19.2）。
+        // 但**照样写**（这是与 CLI 那条拒绝**有意**的差别 —— CLI 侧的拒绝在 eval/motion_edit_operator.cpp 的 motion_set_key）。
         outcome.carrier_problem = outcome.carrier_not_reproducible
                                       ? carrier_not_reproducible_text(*carrier)
                                       : carrier_identical_text(*carrier);

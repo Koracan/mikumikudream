@@ -24,7 +24,7 @@ class QWidget;
 namespace mmdm {
 namespace gui {
 
-// --screenshot-size 的默认值（写进 --help 与 docs/build/qt-gui.md）。
+// --screenshot-size 的默认值（唯一定义处；main.cpp 的用法文本取它，--help 里印的就是这两个数）。
 constexpr int kDefaultScreenshotWidth = 1280;
 constexpr int kDefaultScreenshotHeight = 800;
 
@@ -46,7 +46,7 @@ struct ScreenshotRequest {
 //               其中 requested= 与 scaled= 是「**偏离永远被说出来**」的那两个字段：谁把它们
 //               删掉（= 变成默默缩放），tests/test_28_gui_screenshot.py 里那条 schema 断言就红。
 //               fontdir= 回答的是"它到底有没有被指到字体目录"（offscreen 插件没有自己的字体库，
-//               没有这个提示时画面文字全是豆腐块；见 docs/build/qt-gui.md §12.2）。
+//               没有这个提示时画面文字全是豆腐块；字据在 tests/test_28_gui_screenshot.py 的 fontdir 那两条）。
 //               调用方原样打出来即可；
 //   ok=false -> failure 里**点名**是哪一种失败（尺寸非法 / 写不进去 / 截图失败 / 编码失败…），
 //               调用方据此给 rc=1。

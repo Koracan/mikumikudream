@@ -108,9 +108,9 @@ public:
     // mouseMoveEvent -> ::move，mouseReleaseEvent -> ::release。会话的另一半是无头的
     // （--gizmo-dump），两条路喂的是同一组像素、跑的是同一个函数。
     //
-    // 记账（没做成的那一条，见 docs/build/qt-gui.md §15.8）：**"鼠标抓住了哪个手柄"没有做屏幕
-    // 空间的手柄命中测试** —— 手柄由 UI/脚本点名（set_gizmo_session 之后用 session 的
-    // set_drag_spec）。所以本票证到的是"手柄 -> 变换"这一段，不是"点到手柄"那一段。
+    // 控件这一路证到的是"手柄 -> 变换"那一段，不是"点到手柄"那一段：手柄由 UI/脚本点名
+    // （set_gizmo_session 之后用 session 的 set_drag_spec）。像素 -> 哪个手柄的命中测试在
+    // gui/gizmo.h 的 gizmo_hit_handle()（本控件不参与，也不自己算）。
     void set_gizmo_session(GizmoSession *session) { gizmo_ = session; }
     GizmoSession *gizmo_session() const { return gizmo_; }
 

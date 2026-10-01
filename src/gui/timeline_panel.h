@@ -54,8 +54,8 @@ public:
     // ★ 票 36（ii）：end_frame() 现在是**活**范围的末帧（Scene::timeline.end）★
     // 它跟着会话走（sync_range_from_session()，每个 refresh() 都看一次）：编辑让动作变短之后，
     // 播放/擦洗就停在新末帧上，而不是停在**装载记录**上。
-    // 票 15 记录过的那条边界语义（"末帧 = 装载记录"）由这里取代 —— 理由与原始输出在
-    // docs/build/qt-gui.md §14.9 的更新段与 §19.3；装载记录仍然看得见（load_end_frame()，诊断用）。
+    // 它是 Scene::timeline.end 的唯一出口（sync_range_from_session()，每个 refresh() 看一次）；
+    // 装载记录仍然看得见（load_end_frame()，诊断用）。
     int end_frame() const { return end_; }
     int load_end_frame() const { return load_end_frame_; }   // 装载记录（诊断；编辑之后与 end_frame() 不同）
 
