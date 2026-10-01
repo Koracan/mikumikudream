@@ -602,7 +602,7 @@ void MainWindow::apply_outcome(const AppOutcome& outcome) {
     //    失败 ⇒ 「失败：<点名文本>」—— 那一条**带着文件名与原因**（消息由命令点名的那一份原样搬来）。
     //    同时 stderr 打**一行**（同一条文本）：GUI 从控制台 / 日志启动时留一条字据。
     //    ★ 本票**不**弹模态消息框 ★：无头下没有人可点它（探针会挂住），真窗口下状态栏够用 ——
-    //    理由写在 docs/build/qt-gui.md 的「文件动作的真对话框（票 02）」那一节。
+    //    无头下没有人可点它（探针会挂住），真窗口下状态栏够用 —— 见 ADR-0017 决定 4 与 gui/file_dialogs.h 的 ③。
     //    （构造函数的开场调用是默认结论：command 为空 ⇒ 不打印，见下面那一格。）
     if (status_ != nullptr) {
         if (outcome.ok) {

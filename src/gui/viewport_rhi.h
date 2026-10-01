@@ -34,7 +34,7 @@
 namespace mmdm {
 namespace gui {
 
-// 默认后端 = 票面要求的 D3D11（Windows + MSVC 是本仓唯一的适用平台，见 docs/build/qt-gui.md 抬头）。
+// 默认后端 = D3D11（本仓的适用平台 = Windows + MSVC，见 docs/build/qt-gui.md 的版本 pin；后端在运行时选，见 ADR-0003）。
 constexpr const char *kDefaultRhiName = "d3d11";
 
 // 一次「我们要哪个后端」的请求。

@@ -897,7 +897,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         //
         // GUI 与 CLI 的**有意差别**（票面要求写明）：CLI 的 motion_set_key 不可复现时**拒绝**；
         // GUI **不拒绝保存** —— 在 GUI 里把用户刚做的活弄没，比"几个字节变了、但说清楚了"更糟。
-        // 口径差异与理由写在 docs/build/qt-gui.md §19.2（本票的 (i) 那一条）。
+        // 口径差异的唯一实现 = gui/edit_seam.h 的 carrier_not_reproducible_text()（CLI 侧是拒绝）。
         {
             std::vector<std::uint8_t> source_bytes;
             std::string read_error;
@@ -1369,7 +1369,7 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     // ★ 票 36（ii）：末帧的**定义**换成"活范围"（Scene::timeline.end）★
     // 装载记录（meta_.end_frame）只作诊断：票 33 让活范围在编辑之后变（删掉末帧的键 ⇒ 它缩小），
     // 那时"越界"的判据必须是活范围 —— 否则会话会拒绝显示它自己认为在范围内的帧。
-    // 票 15 记录过的那条边界语义（"末帧 = 装载记录"）由本行取代，理由写在这里与 docs §14.9/§19.3。
+    // 于是这里取代了旧的边界语义（"末帧 = 装载记录"）：越界判据跟的是活范围，装载记录只作诊断。
     if (frame < static_cast<FrameIndex>(request_.start_frame) ||
         frame > scene_.timeline.end) {
         last_error_ = "[FAIL] timeline: 第 " + std::to_string(frame) + " 帧不在 [start, end] = [" +

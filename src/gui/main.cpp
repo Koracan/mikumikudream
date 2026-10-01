@@ -26,8 +26,8 @@
 //                （布局落定）、grab() 主窗口、编 PNG、原子落盘，然后打印一行可核对的信息
 //                （绝对路径 / PNG 宽高 / 字节数 / 文件 sha256 / 不同颜色数 / nonblank）。
 //                为什么它不是验收、以及为什么**不做**像素金值比对 / **不往仓库放基线 PNG** /
-//                **不接进 tools\test.bat 的判定**：见 src/gui/screenshot.h 与
-//                docs/build/qt-gui.md §12。GUI 的验收仍然只有 --smoke-test。
+//                **不接进 tools\test.bat 的判定**：见 src/gui/screenshot.h 与 ADR-0017 的「截图只给眼睛」（
+//                判据 = --smoke-test + --window-probe）。GUI 的验收仍然只有 --smoke-test。
 #include <QtCore/QByteArray>
 #include <QtCore/QEventLoop>
 #include <QtCore/QSize>

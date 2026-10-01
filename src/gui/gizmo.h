@@ -124,7 +124,7 @@ std::string gizmo_transform_json(const GizmoTransform &transform);
 
 // ================================ 票 18：屏幕空间的手柄命中 ================================
 //
-// ★ 这一节补的是票 16 登记的那条缺口（`docs/build/qt-gui.md` §15.8 第 2 条 / 票 18 的交接）：
+// ★ 这一节补的是原来登记的那条缺口（gui/viewport.h 里"手柄由 UI/脚本点名"那一格）：
 //   票 16 的手柄是**由 UI/脚本点名**的（set_drag_spec），"鼠标真的抓住了红箭头"这件事没证过。
 //   本节就是那件事的**唯一实现**：像素 -> 命中哪个手柄（纯函数、无头可调、由 Python 独立重算）。
 //
@@ -145,7 +145,7 @@ std::string gizmo_transform_json(const GizmoTransform &transform);
 //   * **rotate_view** 的屏幕几何 = 圆心 P_screen、半径 handle_pixels 的**圆环**（屏幕上的外圈）；
 //   * **候选集** = 当前 `GizmoHandleMode` 的三根轴手柄（translate -> translate_x/y/z；rotate -> rotate_x/y/z），
 //     rotate 模式再加 rotate_view。**平面手柄**（translate_yz/zx/xy）没有屏幕命中判据 —— 登记的范围；
-//     见 docs/build/qt-gui.md §18（它们仍然可以由 UI/脚本点名去拖，只是不参与"点到哪一根"）。
+//     —— 候选集只有 gui/gizmo.cpp 的 gizmo_hit_handle() 里那一份（平面手柄仍然可以由 UI/脚本点名去拖，只是不参与"点到哪一根"）。
 //     ★ 现在**没有任何 UI 暴露**平面手柄：控件树里没有手柄控件、视口不画手柄、鼠标那条路的候选集
 //     只有轴手柄 + rotate 外圈（票 18 实测）★。规则：**谁把平面手柄暴露到画面上（画出来 / 让用户点到），
 //     谁就要带上屏幕空间命中判据** —— 今天不做这条判据，是因为今天没有用户能触发它；

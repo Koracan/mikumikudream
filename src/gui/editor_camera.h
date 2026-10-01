@@ -10,8 +10,8 @@
 //      就是下面的 view_navigation_gesture()；控件（gui/viewport.cpp）与命令面（gui/app_session.cpp）
 //      都问它 —— 谁都不许再写一份"哪个键是什么手势"。
 //
-//   ② **它只是"看的方式"**：不是编辑数据 ⇒ 不进撤销栈、不进工程文件、不跨会话（票面的决定；
-//      理由写在票面 Comments 与 docs/build/qt-gui.md）。本文件一个字都不碰 Scene / Motion。
+//   ② **它只是"看的方式"**：不是编辑数据 ⇒ 不进撤销栈、不进工程文件、不跨会话 —— 唯一落点 = 本文件的
+//      EditorCamera 与 gui/timeline.h 的 editor_camera()；本文件一个字都不碰 Scene / Motion。
 //
 //   ③ **它产出的是一台 MMD 语义相机**（eval/camera.h 的 CameraParameters）——**同一个类型**，
 //      于是下游（矩阵 camera_view_projection / 像素->射线 viewport_pixel_ray / 投影

@@ -107,7 +107,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request);
 //   ① 数据来源 = 传进来的会话（内存里那份，可能被编辑过），**不再**读文件、**不再**另建求值器；
 //   ② 实例数 = 会话里的模型实例数（时间轴会话是 1 个；--viewport-dump 是票 14 要求的 2 个）。
 //      所以「与 --viewport-dump 逐位对账」是按**实例 0** 比的（同一条摆放 + 同一批顶点字节）——
-//      这条口径写在 docs/build/qt-gui.md §18，不是"差不多"。
+//      这条口径的唯一实现 = 下面的 build_viewport_scene_from_session()，不是"差不多"。
 //
 // 三条纪律：
 //   * **不改编辑数据、不改帧号**：只读会话（蒙皮会写求值器自己的 skinned_* 缓存，那不是编辑数据）；
