@@ -367,8 +367,8 @@ void verify_vmd_file(const std::string& real_path, const std::string& label, con
 
 
 
-// （sha256 被 manifest 与已入库的真值 provenance 钉着），重造会断掉「真值 ↔ 它当时消费的输入」这条链；
-// 而「相机段的**内容**是否也参与决定 MMD 的读取行为」至今**没有定论**（plan §21.5：ikoff-goodcam 已取消），
+// （sha256 被 manifest 与已入库的真值 provenance 钉着），重造会断掉「真值 ↔ 它消费的输入」这条链；
+// 而「相机段的**内容**是否也参与决定 MMD 的读取行为」至今**没有定论**（ikoff-goodcam 已取消），
 // 提交的字节按这里的值断言，不重造、不手工改字节。
 // （用例里不许再抄一份）。生成器侧对账：申报了 known_pollution 的条目必须在这里有锚、这里有的锚必须有
 struct FrozenAnchor {

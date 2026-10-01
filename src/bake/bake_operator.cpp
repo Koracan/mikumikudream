@@ -2,7 +2,7 @@
 //      而消费者总会重新施加付与（付与没有开关）——所以对这类骨必须先减掉消费者将要施加的付与量，
 //      否则就是 MMDBridge issue #3 的双重变换。
 #include "core/file_ops.h"
-#include "core/flag_scope.h"   // 票 06：flag 适用域表在 mmdm_core（唯一一份实现）
+#include "core/flag_scope.h"
 #include "eval/math.h"
 #include "eval/motion_sampler.h"
 #include "eval/skeleton_evaluator.h"
@@ -11,7 +11,7 @@
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
 #include "io/vmd_reader.h"
-#include "operators/progress.h"   // ★ 票 12：进度旁听出口（**旁听**：没人装出口时一个字节都不变）★
+#include "operators/progress.h"
 #include "operators/registry.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_impl.h"

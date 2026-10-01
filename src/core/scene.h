@@ -22,7 +22,7 @@ struct Vec4 {
 using FrameIndex = std::int32_t;          // 时间轴帧号（整数帧）
 using BoneIndex = int;                    // 形变骨架里的骨骼下标；-1 = 无
 
-constexpr int kTimelineFPS = 30;          // 时间轴帧率（CONTEXT.md）
+constexpr int kTimelineFPS = 30;          // 时间轴帧率
 constexpr int kMaxVertexBoneWeights = 4;  // BDEF4 的上限
 
 
@@ -323,7 +323,7 @@ struct BoneKeyframe {
     Vec3 translation;
     Vec4 rotation;                        // 四元数
     InterpolationCurve ix, iy, iz, irotation;
-    bool physics_simulation_enabled = true;  // VMD 的「物理演算後」标志（见 cmake/README 的说明）
+    bool physics_simulation_enabled = true;  // VMD 的「物理演算後」标志
 
     // 同一帧上所有有键的骨挨着出现。内部表示是
     // 「按骨名分轨」的，所以光靠「每条轨道内部按文件顺序」复原不出文件里的扁平顺序 ⇒ 重编码必然与源
@@ -428,12 +428,11 @@ struct PoseChannel {
 
 
 struct SceneWarning {
-    std::string code;                     // 机器可读的稳定标识（票 08 的报告会消费）
+    std::string code;                     // 机器可读的稳定标识
     std::string message;                  // 人类可读，**必须写出后果**（不是「不支持」了事）
 };
 
 
-// （CONTEXT.md 的阶段二 spec：「模型实例拥有真正的 transform（平移 + 旋转，不支持非均匀缩放）」）。
 // 语义**写死**为「在模型自己的 MMD 世界空间里，先绕模型原点旋转、再平移」：
 //     p_scene = R * p_model + T
 // 于是「模型空间 = 场景世界」在 transform 为单位变换时逐位成立：既有资产与既有样机的输出不变。

@@ -1,4 +1,4 @@
-// （Blender 导入端的旋转走 XZY 欧拉重排且忽略 shear，是雷区，见 plan §11）。
+// （Blender 导入端的旋转走 XZY 欧拉重排且忽略 shear，是雷区）。
 //     abc = (x, y, -z)                      <-- 唯一的坐标变换，就在本文件里
 // 推导：Blender 的导入端硬编码 copy_zup_from_yup(abc) = (abc.x, -abc.z, abc.y)
 //       Blender = (x_mmd, z_mmd, y_mmd)：MMD 里看到的样子在 Blender 前视图里同向、不镜像。

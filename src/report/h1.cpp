@@ -37,7 +37,7 @@ bool finite_number(double value) { return value == value && value != HUGE_VAL &&
 
 btVector3 to_bt(const Vec3& value) { return btVector3(value.x, value.y, value.z); }
 
-// rotMat = Ry * Rx * Rz（plan §10.2）。与 physics_stepper_impl.cpp 建世界时的定义**必须**一致，
+// rotMat = Ry * Rx * Rz。与 physics_stepper_impl.cpp 建世界时的定义**必须**一致，
 // 否则「从骨骼世界矩阵反推刚体世界变换」会整体偏一个旋转。
 btMatrix3x3 rotation_matrix_mmd(const Vec3& euler_rad) {
     const btMatrix3x3 rx(btQuaternion(btVector3(1.0f, 0.0f, 0.0f), euler_rad.x));

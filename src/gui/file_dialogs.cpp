@@ -55,7 +55,7 @@ FileDialogRequest file_dialog_request(FileDialogKind kind) {
             request.filter = "工程文件 (*.project.json *.json);;全部文件 (*)";
             request.suggested = "未命名.project.json";
             break;
-        case FileDialogKind::ExportBakedVmd:   // ★ 票 05 ★（保存类：默认文件名由调用方按模型名给）
+        case FileDialogKind::ExportBakedVmd:   // 保存类：默认文件名由调用方按模型名给
             request.what = "导出烘焙 VMD";
             request.caption = "导出烘焙 VMD（产物是一个 .vmd）";
             request.filter = "VMD 动作 (*.vmd);;全部文件 (*)";
@@ -76,7 +76,7 @@ const char *file_dialog_kind_name(FileDialogKind kind) {
         case FileDialogKind::OpenMotion: return "open-motion";
         case FileDialogKind::OpenProject: return "open-project";
         case FileDialogKind::SaveProject: return "save-project";
-        case FileDialogKind::ExportBakedVmd: return "export-baked-vmd";   // ★ 票 05 ★
+        case FileDialogKind::ExportBakedVmd: return "export-baked-vmd";
     }
     return "unknown";
 }

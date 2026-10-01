@@ -1,9 +1,9 @@
 #include "gui/gizmo_session.h"
 
-#include "eval/ik_pose.h"        // ★ 票 40：ik_bone_label（骨名的点名文本，与算子同一把尺子）
-#include "eval/ik_takeover.h"    // ★ 票 40：接管那一半的**唯一**判定/文本（算子核心的那一份）
-#include "eval/motion_sampler.h" // ★ 票 40：ik_switch_on（该帧这条 IK 使能吗的唯一实现，票 37/40）
-#include "gui/viewport_scene.h"   // 票 34：只是为了 log 里那句人话与 viewport_default_camera 的历史注释
+#include "eval/ik_pose.h"
+#include "eval/ik_takeover.h"
+#include "eval/motion_sampler.h"
+#include "gui/viewport_scene.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"     // log_line（日志前缀的唯一实现）
 
@@ -479,7 +479,7 @@ TimelineRequest timeline_request_of(const GizmoSessionRequest &request) {
     timeline.profile = request.profile;
     timeline.substeps = request.substeps;
     timeline.frame_cache = true;
-    timeline.ik_graph_path = request.ik_graph_path;   // ★ 票 40：会话持有的约束图（可空）★
+    timeline.ik_graph_path = request.ik_graph_path;
     return timeline;
 }
 
@@ -820,7 +820,7 @@ GizmoOpResult GizmoSession::press(float px, float py) {
     selection_.bones.clear();
     if (pick.decision.hit) selection_.bones.push_back(pick.decision.bone);
     result.ok = true;
-    if (!drag_armed_) return result;   // 只是拾取（票面第 1 条）
+    if (!drag_armed_) return result;   // 只是拾取，不进入拖拽
 
     if (selection_.bones.empty()) {
         result.ok = false;
@@ -1493,8 +1493,8 @@ GizmoOpResult GizmoSession::run_keypose_op(const GizmoOp &op, int index) {
     const Bone &selected_bone = skeleton.bones[static_cast<std::size_t>(bone)];
     GizmoTransform key_space;
     //  差 16.339 —— 实测踩过，姿态会整整跳 16.3 个单位）
-    key_space.translate = key_space_translation(pose);   // 票 38：平移的键空间值（带付与量是错的）
-    key_space.rotate = key_space_rotation(pose);         // 票 19：旋转的键空间值
+    key_space.translate = key_space_translation(pose);   // 平移的键空间值（带付与量是错的）
+    key_space.rotate = key_space_rotation(pose);
     result.transform = key_space;
     result.transform_sha256 = gizmo_transform_sha256(key_space);
 
@@ -1847,7 +1847,7 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
     run.camera_matrices = camera_view_projection(run.camera, run.aspect);
     run.camera_matrix_sha256 = session_camera_matrix_sha256(run.camera, run.aspect);
 
-    run.edit_before_sha256 = session.edit_digest();   // 票 17 提交 1：会话级（Scene + 图那一格）
+    run.edit_before_sha256 = session.edit_digest();
     run.upload_before = session.upload_evidence(request.frame, request.width, request.height);
     if (run.upload_before.attempted && !run.upload_before.ok && run.violation.empty()) {
         run.violation = "装配不出「要上传的那批字节」（票 18 的闭环在它上面）：" + run.upload_before.error;
@@ -1874,7 +1874,7 @@ GizmoRun run_gizmo_session(const GizmoSessionRequest &request) {
             run.violation = result.edit.product_error;
         }
         run.results.push_back(result);
-        session.drain_timeline_log();   // 票 33：时间轴那一侧的日志（求值与重算的字据）搬进来
+        session.drain_timeline_log();
     }
     run.max_frame = static_cast<int>(session.motion_end());        // 现读（编辑之后是重算过的那个值）
     run.timeline_end = static_cast<int>(session.timeline_end());

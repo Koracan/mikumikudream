@@ -146,7 +146,7 @@ void PropertiesPanel::refresh(AppSession &session) {
                                                            : pose.problem));
         }
     }
-    refreshing_ = false;   // ★ 票 09：刷新结束（之后人来敲框还是照常发命令）
+    refreshing_ = false;   // 刷新结束；之后人来改数还是照常发命令
 }
 
 void PropertiesPanel::set_state_text(const QString &text) {

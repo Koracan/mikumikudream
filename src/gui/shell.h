@@ -1,9 +1,9 @@
 #pragma once
 
-#include "gui/app_session.h"        // 票 01：会话（AppSession / AppOutcome / AppAction / WindowOp）
-#include "gui/outliner.h"            // ★ 票 03：大纲面板（模型 -> 骨骼两级；粘在既有的树上）
-#include "gui/properties_panel.h"    // ★ 票 03：属性面板（选中骨当前帧的位姿，可就地编辑）
-#include "gui/usage_text.h"          // ★ 票 11：Help 的显示决策（纯函数）★
+#include "gui/app_session.h"
+#include "gui/outliner.h"
+#include "gui/properties_panel.h"
+#include "gui/usage_text.h"
 
 #include <QtCore/QString>
 #include <QtCore/QVector>

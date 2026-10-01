@@ -1,4 +1,4 @@
-// 不吃 Bullet 2.76 的引擎默认值（plan §10.1 的清单）。字段 → Bullet 成员的对应见 profiles/README.md。
+// 不吃 Bullet 2.76 的引擎默认值。
 // 注意 profile **不**包含每个刚体自己的阻尼/摩擦/弹性：那是资产作者写在 PMX 里的值，
 // profile 不能替作者决定；越界值由 btRigidBody::setDamping 夹取并发警告（见 physics_stepper_impl.h）。
 #pragma once

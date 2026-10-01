@@ -396,7 +396,7 @@ bool solve_internal_ik(const SkeletonLike& skeleton, const IkConstraint& constra
     for (std::size_t k = 0; k < constraint.links.size(); k++) {
         const BoneIndex bone = constraint.links[k].bone;
         const Quat final_local = quat_normalize(local_rotation(world, parent, bone));
-        result.links[k].final_local = final_local;   // 票 09 要靠它把解写回 FK
+        result.links[k].final_local = final_local;
         result.links[k].angle_radians = angle_between_rotations(states[k].initial_local, final_local);
         result.links[k].final_euler = clean(euler_xyz_from_quat(final_local, result.links[k].initial_euler));
     }

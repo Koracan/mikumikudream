@@ -247,7 +247,7 @@ Operator make_camera_dump_operator() {
         }
 
         std::string rewrite_path;
-        io::VmdFile rewrite_source;   // 文件级读入的结果（票 24：写侧唯一实现的读半边）
+        io::VmdFile rewrite_source;
         io::VmdFile rewrite_output;   // 改写后的产物：相机段来自内部求值模型，其余段与字节原样带过
         if (const auto it = params.find("rewrite"); it != params.end() && !it->second.empty()) {
             rewrite_path = it->second;

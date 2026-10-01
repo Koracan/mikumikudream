@@ -53,7 +53,7 @@ private:
     void set_state_text(const QString &text);
 
     QWidget *body_ = nullptr;
-    QLabel *state_label_ = nullptr;      // 票 01 的那一格（mmdm_properties_state）
+    QLabel *state_label_ = nullptr;
     QLabel *pose_label_ = nullptr;       // 位姿那一行（"骨 #2 '支点' 第 0 帧" / "未选中骨"）
     std::map<std::string, QDoubleSpinBox *> fields_;
     std::size_t field_count_ = 0;

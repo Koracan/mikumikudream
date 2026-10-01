@@ -1,7 +1,7 @@
 #include "gui/viewport_scene.h"
 
 #include "eval/skeleton_evaluator.h"
-#include "gui/timeline.h"   // 票 18：从**会话**（可能被编辑过的那份 Scene + 求值器）装配要上传的数据
+#include "gui/timeline.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
@@ -354,7 +354,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
 
         std::string fill_error;
         if (!fill_instance_data(i, instance, vertex_positions, normals, &data, &fill_error)) {
-            scene.error = fill_error;      // 装配只有一份实现 ⇒ 它与票 18 那条路报的是同一句话
+            scene.error = fill_error;      // 装配只有一份实现 ⇒ 两条路报的是同一句话
             return scene;
         }
         scene.vertex_bytes += data.vertices.size() * sizeof(float);
@@ -516,7 +516,7 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
         std::string fill_error;
         if (!fill_instance_data(i, world.models[i], evaluation.skinned_positions,
                                 evaluation.skinned_normals, &data, &fill_error)) {
-            scene.error = fill_error;   // 与票 14 那条路**同一句话**（装配只有一份实现）
+            scene.error = fill_error;   // 装配只有一份实现 ⇒ 两条路报的是同一句话
             return scene;
         }
         scene.vertex_bytes += data.vertices.size() * sizeof(float);

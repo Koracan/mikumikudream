@@ -75,8 +75,8 @@ std::string validate_params(const Operator& op, const Params& params);
 enum class RunStatus {
     Ok,                // execute 跑过了；这一跑**判得怎么样**在 out.ok 里（false = 算子的判定失败）
     UnknownOperator,   // 注册表里没有这个名字            -> 拒绝，rc=2
-    InvalidParams,     // 参数表校验没过                  -> 拒绝，rc=2（票 27）
-    FlagScopeRefused,  // 算子声明不接受这个 flag 组合    -> 拒绝，rc=2（票 06）
+    InvalidParams,     // 参数表校验没过 -> 拒绝，rc=2
+    FlagScopeRefused,  // 算子声明不接受这个 flag 组合 -> 拒绝，rc=2
     NoExecute,         // 这个算子没有无头 execute()（只预留给交互上下文）-> rc=3，不是"拒绝参数"
 };
 // **「拒绝」= rc=2 只有一份定义，就是上面那三种状态**。CLI 的 rc 与 Python 拒绝类上的

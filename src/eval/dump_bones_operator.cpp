@@ -1,6 +1,6 @@
 //            允许集合之外的值会让结果无法与记录过的任何东西比较）。
 // 与 src/io/inspect_operator.cpp 的约定一致（出错的运行必须在 stderr 留话）。
-#include "core/flag_scope.h"   // 票 06：flag 适用域表在 mmdm_core（声明贴在本算子的工厂里）
+#include "core/flag_scope.h"
 #include "eval/skeleton_evaluator.h"
 
 #include "io/json_writer.h"

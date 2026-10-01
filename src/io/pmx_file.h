@@ -41,9 +41,9 @@ enum class PmxSkinningType : std::uint8_t {
     BDef1 = 0,
     BDef2 = 1,
     BDef4 = 2,
-    // SDEF：写侧**不再**拒绝（票 C3/C5 的资源准备）。PMX 里 SDEF 顶点 = 2 个骨索引 + 1 个权重 +
+    // SDEF：写侧**不再**拒绝（资产准备需要）。PMX 里 SDEF 顶点 = 2 个骨索引 + 1 个权重 +
     SDef = 3,
-    QDef = 4,   // 写侧不支持（只读；本轮没有 QDEF 的采集需求）
+    QDef = 4,   // 写侧不支持（只读；没有 QDEF 的采集需求）
 };
 
 struct PmxSkinning {

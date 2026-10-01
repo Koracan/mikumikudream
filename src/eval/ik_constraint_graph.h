@@ -20,7 +20,7 @@ struct IkTakeoverFrame {
 struct IkConstraintGraph {
     std::string model_name;                  // 建档时的模型名（回读时对账）
     std::size_t model_bone_count = 0;        // 建档时的骨数（回读时对账）
-    std::vector<IkConstraint> constraints;   // 约束图的条目（票 07 的内部 IK 约束）
+    std::vector<IkConstraint> constraints;
     std::vector<IkTakeoverFrame> takeover;   // 逐帧脏标记（**升序、去重**；转换之后为空）
 
     bool covered(FrameIndex frame) const;

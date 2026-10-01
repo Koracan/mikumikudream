@@ -1472,7 +1472,7 @@ void TimelineSession::fill_project_document(const std::string &path, ProjectDocu
         doc->graph.source.clear();
         doc->graph.bytes.clear();
     }
-    doc->models.resize(1);   // 会话是单实例形状（多实例是另一张票；装载时 >1 条直接拒绝）
+    doc->models.resize(1);   // 会话是单实例形状（装载时 >1 条直接拒绝）
     ProjectModel &model = doc->models[0];
     if (model.reference.empty()) {
         model.reference = project_relative_reference(path, request_.model_path);

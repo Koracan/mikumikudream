@@ -1,8 +1,8 @@
 #include "eval/motion_edit.h"
 
-#include "eval/vmd_draft.h"   // 票 35：新插入键的曲线规则（inserted_key_curves）只有那一份实现
+#include "eval/vmd_draft.h"
 
-#include "eval/ik_pose.h"     // 票 37：骨标签（ik_bone_label）只有那一份实现，collapse 也用它
+#include "eval/ik_pose.h"
 #include "eval/math.h"
 #include "eval/motion_sampler.h"
 

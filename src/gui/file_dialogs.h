@@ -10,8 +10,8 @@ namespace mmdm {
 namespace gui {
 
 enum class FileDialogKind {
-    ImportPmxVmd,   // ★ 票 02 的「导入 PMX · VMD」：**一个**对话框，过滤器同时收 *.pmx 与 *.vmd ★
-    OpenModel,      // 只要 PMX（探针的 open-model: 留空走这条；票 01 立的）
+    ImportPmxVmd,   // 「导入 PMX · VMD」：一个对话框，过滤器同时收 *.pmx 与 *.vmd
+    OpenModel,      // 只要 PMX（探针的 open-model: 留空走这条）
     OpenMotion,     // 只要 VMD（探针的 open-motion: 留空走这条）
     OpenProject,    // 只要工程文件（打开工程）
     SaveProject,    // 保存工程（给默认文件名）

@@ -19,17 +19,17 @@
 #include <string>
 #include <vector>
 
-#include "cli/embedded_python.h"   // 票 13：复用 CLI 那一份 CPython 嵌入（不抄第二份）
-#include "gui/gizmo_cli.h"    // 票 16：--gizmo-dump / --gizmo-probe
+#include "cli/embedded_python.h"
+#include "gui/gizmo_cli.h"
 #include "gui/screenshot.h"
-#include "gui/timeline_cli.h"   // 票 15：--timeline-dump / --timeline-scrub / --timeline-play / --timeline-window / --timeline-probe
-#include "gui/viewport.h"       // 票 01：--window-probe 要读控件里那份"要上传的字节"的指纹（完整类型）
-#include "gui/viewport_cli.h"   // 票 14：--viewport-dump / --viewport-render / --rhi-probe
+#include "gui/timeline_cli.h"
+#include "gui/viewport.h"
+#include "gui/viewport_cli.h"
 #include "gui/shell.h"
-#include "gui/timeline_panel.h"   // 票 04：探针读时间轴控件的**活**游标（Report / frame()）
-#include "gui/usage_text.h"        // ★ 票 11：用法文本的唯一来源（--help 与 Help → 用法 同源）★
-#include "report/sha256.h"        // ★ 票 11：载荷的 sha256（与 CLI / manifest 同一把尺子）★
-#include "physics/physics_profile.h"   // ★ 票 09：--profile 用**唯一**的 resolve_physics_profile 判一次 ★
+#include "gui/timeline_panel.h"
+#include "gui/usage_text.h"
+#include "report/sha256.h"
+#include "physics/physics_profile.h"
 
 namespace {
 
@@ -300,7 +300,7 @@ int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** 
 // ★ 为什么是"要上传的那批字节"而不是 viewport->uploads()：offscreen 平台插件拿不到 RHI
 //   而"要上传的那批字节"是**同一条装配实现**（gui/viewport_scene.h 的
 struct WindowArgs {
-    bool requested = false;      // 命令行里真的有本票的模式开关之一
+    bool requested = false;      // 命令行里真的出现了它的模式开关之一
     bool help = false;           // --help 优先
     bool error = false;          // 解析失败（message + exit_code）
     int exit_code = 2;

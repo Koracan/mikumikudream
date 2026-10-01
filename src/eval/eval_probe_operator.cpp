@@ -2,7 +2,7 @@
 //   --shift-compare K>0  故意拿第一遍的第 i 帧与第二遍的第 i+K 帧比 → 比较器必须报出差异（检查会 FAIL）；
 #include "eval/skeleton_evaluator.h"
 
-#include "core/instance_transform.h"   // 票 05：实例变换的唯一实现（含解析与非均匀缩放的拒绝）
+#include "core/instance_transform.h"
 #include "eval/skinning.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
@@ -135,7 +135,7 @@ bool parse_bool(const std::string& text, bool& out) {
 }
 
 struct FrameSample {
-    std::vector<std::vector<Mat4>> worlds;     // [实例][骨] 求值看到的逐骨**场景世界**矩阵（票 05：含实例变换）
+    std::vector<std::vector<Mat4>> worlds;     // [实例][骨] 逐骨场景世界矩阵（含实例变换）
     std::vector<PhysicsBodySample> bodies;     // 物理世界里的刚体
     std::vector<PhysicsBonePose> physics_bones;  // 物理报告的逐骨姿态
     FrameIndex pose_frame = -1;                // 本帧结束时姿态通道属于哪一帧（实例 0）
@@ -600,7 +600,7 @@ Operator make_eval_probe_operator() {
         for (std::size_t m = 0; m < scene.models.size(); ++m) {
             accumulate_rest_diff(rest, diff_rest_origins(snapshot_rest_origins(scene.models[m]), rest_before[m]));
         }
-        const int rest_changed = rest.bones_changed;   // 保持票 11 的字段语义：这个数是**骨**
+        const int rest_changed = rest.bones_changed;
         const double rest_worst = rest.bones_worst;
 
         std::vector<Check> checks;

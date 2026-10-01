@@ -18,7 +18,7 @@ constexpr int kFrames = 5;        // 合成模式的采样数（帧 0..4）
 // 对「所有采样都相同」的物体直接当静态处理（不建 MeshSequenceCache、不设场景帧范围）——
 // 实测 3 个完全相同的采样与 1 个采样在 Blender 里表现一致，所以不写无意义的重复采样。
 constexpr int kStaticFrames = 1;
-constexpr double kFps = 30.0;     // 票面 30fps 整数帧
+constexpr double kFps = 30.0;     // 30fps 整数帧
 constexpr float kSpan[3] = {1.0f, 1.0f, 0.9f};      // 每格的边长（三轴不同 = 被拉伸的盒子）
 constexpr float kOrigin[3] = {-1.2f, -0.5f, -0.7f};
 

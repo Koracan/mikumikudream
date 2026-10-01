@@ -1,6 +1,6 @@
 #pragma once
 
-#include "gui/gizmo_session.h"    // ★ 票 03：拾取 / 拖拽 / 面板改数（同一个会话；它**借用**本类那一份）
+#include "gui/gizmo_session.h"
 #include "gui/timeline.h"          // TimelineSession（装载 / 逐帧求值 / 撤销栈）+ UndoOutcome
 #include "gui/viewport_scene.h"    // ViewportScene（"要上传的那批字节"）+ build_viewport_scene_from_session
 
@@ -18,9 +18,9 @@ extern const char* const kAppSessionProfileDefault;
 struct AppAction {
     const char* name;        // 稳定名（= QAction::objectName）
     const char* menu;        // 所属菜单的 objectName（mmdm_menu_file / _edit / _view / _help）
-    const char* label;       // 显示文本（中文；**没有**「（票 N）」这种占位时代的化石后缀）
+    const char* label;       // 显示文本（中文；不留占位后缀）
     const char* command;     // 接到的**命令**稳定名（日志/报告里用的就是它）
-    int ticket;              // 0 = 本票实现；非 0 = 留给那一票（触发时**点名拒绝**，不是死项）
+    int ticket;              // 0 = 已实现；非 0 = 留给将来（触发时**点名拒绝**，不是死项）
     bool separator_before;   // 这一项之前加一条分隔线（File 的「退出」）
     const char* what;        // 人话（报告里点名用）
 };
@@ -46,7 +46,7 @@ struct AppState {
     int frame = -1;                    // 会话现在停在哪一帧（-1 = 还没求值过 / 没有会话）
     int start_frame = 0;
     int end_frame = 0;                 // **活**末帧（Scene::timeline.end；编辑之后它会变）
-    int load_end_frame = 0;            // 装载记录（诊断；编辑之后两者会不同 —— 票 36 的两值并存）
+    int load_end_frame = 0;            // 装载那一刻的末帧；编辑之后会与活末帧不同
     std::size_t undo_depth = 0;
     std::size_t undo_cursor = 0;
     int selected_bone = -1;
@@ -174,7 +174,7 @@ struct AppOutcome {
     bool edit_attempted = false;       // 这条命令真的走到了"写回"那一步
     bool edit_ok = false;
     bool edit_wrote = false;           // 编辑数据（Scene + 图）真的变了
-    bool edit_bypassed = false;        // 变了但算子没跑 ⇒ 有人绕过了缝（票面禁止）
+    bool edit_bypassed = false;        // 变了但算子没跑 ⇒ 有人绕过了缝
     std::string edit_bone;             // 改的是哪根骨（名字）+ 下标
     int edit_bone_index = -1;
     int edit_frame = 0;
@@ -211,7 +211,7 @@ struct AppOutcome {
     int playback_ticks = 0;
     int playback_from_frame = 0;
     int playback_to_frame = 0;
-    bool playback_widget_matches_session = false;   // 控件游标 == 会话此刻那一帧（票 04 的第 3 条）
+    bool playback_widget_matches_session = false;
 
     AppView view_nav;
     GizmoSession::BonePixelProjection bone_pixel;
@@ -277,10 +277,10 @@ private:
 enum class WindowOpKind {
     Trigger, OpenModel, OpenMotion, OpenProject, SaveProject, SetFrame, Undo, Redo, SelectBone,
     Pick, OutlineRow, Pose, KeyPose, Mouse,
-    Assemble, ViewportLedger, Play,   // ★ 票 04 ★
-    ExportBakedVmd,                   // ★ 票 05 ★
-    DumpBones,                        // ★ 票 09 ★
-    Orbit, Pan, Zoom, AlignCamera, PixelOf, ViewMouse   // ★ 票 10 ★
+    Assemble, ViewportLedger, Play,
+    ExportBakedVmd,
+    DumpBones,
+    Orbit, Pan, Zoom, AlignCamera, PixelOf, ViewMouse
 };
 
 struct WindowOp {

@@ -3,7 +3,7 @@
 //   * 阻尼越界值由 btRigidBody::setDamping 夹到 [0,1]（2.76 就有这个行为）
 // 所以物理步长 dt = 1/(30*N)，一帧的物理时间是 N*dt = 1/30 秒。
 // 默认 N=2 等价于 dt=1/60（MMD 自己的物理频率），也就是冒烟配方里的那个步长。
-#include "core/flag_scope.h"   // 票 06：表在 mmdm_core（本模块公开链接它）；--profile 的 WARN 文本在里面
+#include "core/flag_scope.h"
 #include "operators/registry.h"
 
 #include <cstdio>
