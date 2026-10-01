@@ -36,7 +36,7 @@
   附③ **适用域**：载体不可复现（cam-authored.vmd）时，"逐位回到过去"**只在会话内**成立 ——
       用例**点名**这条，不许静默（会话摘要回来，但产品字节**不可能**等于源文件）。
 
-另：编辑状态摘要的覆盖面（票 17 提交 1，docs §21）也在这里钉一条：
+另：编辑状态摘要的覆盖面（票 17 提交 1）也在这里钉一条：
   * Scene::camera_keyframes 进摘要（按字节改一处相机键 ⇒ 摘要必须变；改回去 ⇒ 逐位回来）；
   * 图那一格是**点名的** graph=absent（不是空字节）；
   * 票 15 那一行字面值**重记一次**（旧值在注释里，新值钉在用例里）。
@@ -101,7 +101,7 @@ def mmd_authored(*relparts):
 PENDULUM_PMX = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.pmx")
 PENDULUM_VMD = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum.vmd")
 
-# 票 15 记录的那一行字面值（**重记一次**：旧值 + 新值 + 由票 17 提交 1 取代；理由见 docs §21.2）。
+# 票 15 记录的那一行字面值（**重记一次**：旧值 + 新值 + 由票 17 提交 1 取代；理由见本文件头部）。
 #   旧 e6cd32869ef98c4fc8af132e20a25325c6c699ad47302ab20646669d07776dd0  （mmdm.edit-digest/1，
 #      不覆盖 Scene::camera_keyframes、也没有会话持有的图那一格）
 #   新 fbe5cec3ec6f6fa91ff14dd10ac0b62dda30e1a67e4c3d8596e6cb7292f7e4f4  （digest/2 + 场景相机轨 +
@@ -984,7 +984,7 @@ class EditDigestCoverageTest(unittest.TestCase):
         """图那一格是**点名的** graph=absent（不是空字节）；票 15 那一行字面值重记一次。
 
         旧值 e6cd3286…（mmdm.edit-digest/1、不覆盖场景相机轨、也没有图那一格）**由票 17 提交 1 取代**；
-        新值钉在下面（理由与两值见 docs/build/qt-gui.md §21.2 与本文件头部）。
+        新值钉在下面（理由与两值见本文件头部与票面 Comments）。
         会失败的路：图那一格用空串冒充"没有这一格"（摘要值随之改变 ⇒ 这条红）、
         或者谁把场景相机轨那一格又摘掉（同上）。
         """

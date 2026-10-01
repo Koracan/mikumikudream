@@ -15,7 +15,8 @@
       * **写回路径不许静默**：拿同一份动作做一次真编辑（gizmo 的 setkey），缝必须**响亮地点名**
         首差偏移 + 两个长度（照 CLI 那句话的形状 motion_edit.source_not_reproducible），
         **但照样保存**（status=ok、wrote_edit=true、产品字节编出来了）—— 这是与 CLI 的 execute
-        **有意**的差别（CLI 对同一份文件是**拒绝**的），理由写在 docs/build/qt-gui.md §19.2。
+        **有意**的差别（CLI 对同一份文件是**拒绝**的）：这条差别由本文件下面的用例钉着
+        （点名 + 两个长度都报出来 + 照样写出产品字节）。
       * 反证（会红的路）：把缝里那条点名去掉（或只放在 JSON 里、不打在控制台上）⇒ 本类的用例红。
 
   (ii) **末帧 = 活范围**（Scene::timeline.end），装载记录（meta().end_frame）只作诊断：
@@ -29,7 +30,7 @@
       * 反证（会红的路）：把 tick() 的末尾换回装载记录 / 把 attach 时抄下来的 end 当末帧 ⇒
         控件那条用例红；把 advance()（以及 go_to 的上界）换回 meta_.end_frame ⇒ 数据路径那条红。
       * ★ 这条**取代**了票 15 记录过的一条边界语义（「播放/擦洗的末帧 = 装载记录」）★：
-        由谁取代、为什么，写在 docs/build/qt-gui.md §14.9 的更新段与 §19.3（票 36 显式更新
+        由谁取代、为什么，写在票面 Comments（票 36 显式更新
         票 15 的记录，不做静默改动）。
 
 跳过与红的分界：
@@ -240,7 +241,7 @@ class CarrierSelfCheckTest(unittest.TestCase):
         edits = [r["edit"] for r in data["results"] if r.get("edit", {}).get("attempted")]
         self.assertEqual(len(edits), 1, "这一次运行应当只有一条编辑请求：%r" % (data["results"],))
         edit = edits[0]
-        # ① 保存照旧（这是与 CLI 的**有意**差别：CLI 对同一份文件拒绝，见 docs §19.2）。
+        # ① 保存照旧（这是与 CLI 的**有意**差别：CLI 对同一份文件拒绝，见本文件头部 (i) 那条）。
         self.assertEqual(edit["status"], "ok", "写回被拒绝了？%r" % (edit,))
         self.assertTrue(edit["ok"], "%r" % (edit,))
         self.assertTrue(edit["wrote_edit"], "编辑数据一个字节都没变：%r" % (edit,))

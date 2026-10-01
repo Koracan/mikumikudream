@@ -18,7 +18,7 @@
   * **唯一允许的换算**：求值器采样时会对那条键做一次 **float32 归一化**
     （eval/motion_sampler.cpp:170/176/197/198 调 eval/math.cpp:23-28 的 quat_normalize）
     ⇒ 期望 = 用 float32 **逐步**模拟 quat_normalize(盘上的键)，**逐位**相等（差 0 ulp）。
-    这条「盘上的键 vs 交出去的数」差 2 ulp 的事实写在 docs/build/qt-gui.md §20.3；
+    这条「盘上的键 vs 交出去的数」差 2 ulp 的事实由本文件下面的断言钉着（期望值 = 装置自己的字节）；
     **不许**用容差糊过去，也不许把它当「约等于」—— float32 的每一步都可复现。
   * **独立生产者交叉校验**：**另一个进程**（CLI motion_set_key）的算子日志行
     motion_edit.eval: ... anim_rotate=(...) -> (...) 报的是同一个数 ⇒ 断言 GUI 的数 == CLI 的数（逐位）。

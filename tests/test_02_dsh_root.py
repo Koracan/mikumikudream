@@ -409,8 +409,9 @@ class TheRealLayoutPutsTheMainCheckoutFirstTest(unittest.TestCase):
 
 # ---------------------------------------------------------------- 5. 顺序写进了文档（判据已搬家）
 
-# 「文档即契约」那一半（`docs/agents/dsh-layout.md` 的「寻址顺序」3 条）搬到了
-# `docs/verify/test_doc_dsh_layout_addressing.py` —— 判文档说法的判据默认**不进全量套件**。
+# ★ 票 13 ★ 曾经还有「文档即契约」那一半（`docs/agents/dsh-layout.md` 的「寻址顺序」3 条）写在
+# `docs/verify/test_doc_dsh_layout_addressing.py`（**该目录已不存在**）；见 ADR-0018：拿代码钉文本
+# 弊大于利，判据只判代码与行为。
 # 上面 1~4 节（`tools/dsh_root.py` 的行为：主钉 + 反证）留在本文件。
 
 if __name__ == "__main__":

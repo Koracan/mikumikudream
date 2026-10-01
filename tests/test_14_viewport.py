@@ -18,7 +18,7 @@
      QBackingStoreRhiSupport::create() 要求平台插件有 RhiBasedRendering 能力），所以：
        * 后端判定的**无头**版本走 `--rhi-probe`（与视口共用同一份 validate_rhi）；
        * 真窗口那条路（--viewport-render / --viewport-shot）是**手工验收**：命令与原始输出记在
-         票面 Comments 与 docs/build/qt-gui.md §13（本机有桌面会话，真窗口 rc=0 + 适配器名字）。
+         票面 Comments（本机有桌面会话，真窗口 rc=0 + 适配器名字）。
      本文件只钉**能无头跑**的那些：探针的绿、以及三种"必须红"（后端不可用 / 软件光栅 / 环境变量
      把后端带偏）—— 每一条都点名，且绝不许悄悄改用别的后端成功。
 
@@ -477,7 +477,7 @@ class ViewportRhiPolicyTest(unittest.TestCase):
 
 class ViewportRenderModeTest(unittest.TestCase):
     """④ 渲染模式：能无头验的只有"没有 RHI 时必须失败、且不留半个产物"。
-    （真窗口的 D3D11 断言是手工验收：命令与原始输出在票面 Comments 与 docs/build/qt-gui.md §13。）"""
+    （真窗口的 D3D11 断言是手工验收：命令与原始输出在票面 Comments。）"""
 
     @classmethod
     def setUpClass(cls):

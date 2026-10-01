@@ -32,11 +32,11 @@
 3. **bake**（CLI 前端 `collapse`）：塌陷回纯 FK，落盘一份烘焙 VMD。
 4. **export**（脚本自己）：把 `<model>.pmx` 的逐字节拷贝 + 上面那份 VMD 组装到 `--out-dir`，用 `hashlib` 核对 PMX 的 sha256 在整条流水线前后没变，最后打印产物的 sha256。
 
-看到这三行就算成功（`<H>` = `8d9bb787ab67fc7c0654169ae0d8c34ec1492c58689e47172613b7d60785cc9d`）：
+看到这三行的**形状**就算成功（具体的字节数与 sha256 以那一次运行的输出为准）：
 
     [INFO] export.pmx: source=... sha256_before=<H> sha256_after=<H> exported=... unchanged=true
-    [INFO] export.vmd: path=... bytes=7451 sha256=3ac492bd...
-    [OK] export: PMX sha256 前后不变（<H>）；产物 VMD sha256=3ac492bd...
+    [INFO] export.vmd: path=... bytes=<N> sha256=<H2>
+    [OK] export: PMX sha256 前后不变（<H>）；产物 VMD sha256=<H2>
 
 ## 失败怎么读
 
@@ -59,7 +59,7 @@
 - 输入只有 `--model`（参数表里没有 `--motion`/`--output`，派生只看模型）。
 - 逐字段对应（派生只有一份实现 `src/eval/ik_derive.{h,cpp}`）：`end` = PMX 的目标骨；`goal_bone` = IK 骨自己；`links` = PMX 的关节表反转（根在前）；`iterations` = `ik.iteration_count` 原样；`limit` = PMX 的逐节角度限制盒原样（弧度）。
 - 一次带齐所有相交约束（miku 的 `左足ＩＫ` 与 `左つま先ＩＫ` 共用链节 `左足首`；图里缺一条会被 `collapse.fold_boundary` 点名拒绝）。
-- 实测规模（miku，206 骨）：10 条链 / 47 个链节 / 10668 字节，`sha256=f22dabeae5500b28c0f9af1ac113a5e6a2d70e110a1159963ad4f0c73f577159`；限位盒按 float32 度格式（`-180`、`-0.5`）。
+- 限位盒按 float32 度格式（`-180`、`-0.5`）；图的规模随模型走，以那一次运行的输出为准。
 - 干解一次（静置姿态）：任何一条派生约束跑不起来（`kInvalid`）⇒ rc=1 且一条都不写；不可达 / 停滞只是日志。
 
 ## 交互入口（invoke）：抓 IK 骨的 translate 手柄
@@ -77,14 +77,14 @@
         --chain <IK 骨名> --frame <这条 IK 开着的那一帧> --off_frame <这条 IK 关着的那一帧> \
         --pre_graph <派生图> --invoke_graph <invoke 写的图> --execute_graph <execute 写的图>
 
-例（仓库内样机，实测 45/45）：
+例（仓库内样机）：
 
     build\mmdm.exe ik_takeover_probe --model assets/fixtures/single-leg-ik.pmx \
         --motion assets/fixtures/single-leg-ik.vmd --chain 左足ＩＫ --frame 20 --off_frame 12 \
         --pre_graph build/pre.ikgraph --invoke_graph build/invoke.ikgraph --execute_graph build/execute.ikgraph
 
-- 输出：每条检查一行 `[INFO] ik_takeover_probe.check: ok <判据>`（红的是 `[WARN] ... FAIL <判据>`），最后一行 `[OK] ik_takeover_probe: 45/45 checks passed (the real interactive entry was driven)`。任何一条红 ⇒ 算子 `ok=false` ⇒ rc=1。
-- 判什么（45 条）：① 派生给出的约束数 == 模型 enabled 的自带 IK 数；② invoke 跑过且判定 ok、末尾一行是 `[OK]`；③ 图真的变了（接管前后文本字节 + `takeover.count=1` / `takeover.0.frame=<N>`，改动前 `takeover.count=0`）；④ 会话的动作一个字节都没动（`draft_from_motion` + `write_vmd_bytes` 重编码 == 源文件字节）；⑤ 幂等（再抓同一帧 `already_taken_over=true`、图一个字节不变）；⑥ invoke 写下的图 == execute 写下的图（逐字节）；⑦ 这一帧这条 IK 关着 ⇒ 点名拒绝（文本里要有骨名、帧号、`SWITCHED OFF`、`NOTHING was written`）；⑧ `--goal` 被拒；⑨ 文件类 flag（`--model/--motion/--bindings`）与 `--frames` 被拒（不许静默忽略）、未声明的 flag 由参数表拒；⑩ 未知链 / 没有图 / 没有会话 ⇒ 点名拒绝；⑪ `--chain` 的三种写法（IK 骨名 / 约束名 / 约束下标）都指到同一条约束；⑫ `execute` 拒绝 `--chain`。
+- 输出：每条检查一行 `[INFO] ik_takeover_probe.check: ok <判据>`（红的是 `[WARN] ... FAIL <判据>`），最后一行是 `[OK] ik_takeover_probe: N/N checks passed (the real interactive entry was driven)`。任何一条红 ⇒ 算子 `ok=false` ⇒ rc=1。
+- 判什么：**清单的唯一来源是代码**（那个算子自己的检查表；每条都点名会失败的路）——本文件不再抄一份。
 - 它落盘三份图（判据的独立生产者）：`--pre_graph`（派生）、`--invoke_graph`（交互入口）、`--execute_graph`（无头入口）。驱动 `tests/test_40_ik_takeover_invoke.py` 自己用 CLI（`ik_graph_from_model` + `ik_takeover`）把同一件事再做一遍，三份图两两按字节 + sha256 比（fixture 与 miku 各一遍）。
 
 ## 判据：用派生约束折叠出来的产物 == 用模型自带 IK 求值出来的姿势
@@ -97,7 +97,7 @@
 4. 两个独立生产者 `dump_bones`：在会话动作上（求值器 + 模型自带 IK 开）与在产物上（纯 FK）；
 5. 地板按链现场量：地板 = 该链自己的模型 IK 在这份动作里（IK 开着的那几帧）能达到的最差残差 `max |末端 − IK 骨|`，「哪几帧开着」由独立解析 VMD 的 IK 段定出。
 
-限位盒：派生的图原样带上 PMX 的盒子（结构断言在 `tests/test_40_ik_graph_from_model.py`）；把盒子关掉再折一遍，姿势逐值相同，只有 `左ひざ` 旋转里 15 个矩阵元素差到 6e-08（位置逐位相同）。
+限位盒：派生的图原样带上 PMX 的盒子（结构断言在 `tests/test_40_ik_graph_from_model.py`）；把盒子关掉再折一遍，姿势逐值相同，只有 `左ひざ` 旋转里少数矩阵元素有 1e-8 量级的差（位置逐位相同）。
 
 ## 登记（不做、不掩盖）
 

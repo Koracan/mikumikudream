@@ -37,7 +37,7 @@
 
 ## 依赖清单（每项都有判据）
 
-- **Qt 6.11.2（qtbase）**：白名单在 `tools/portable_common.py` 的 `QT_DLL_WHITELIST` + `QT_PLUGIN_WHITELIST`（4 个运行库 + 10 个插件）。取候选用 `windeployqt --dry-run --list relative`（实测列 14 条），然后双向核对：白名单里每一条要么在候选里、要么在 `QT_EXTRA` 里有理由；它列的每一条要么在白名单里、要么在 `QT_DROPPED` 里有理由（多余一条就红）。不收 `sqldrivers/`、`translations/`、`dxcompiler.dll`、`d3dcompiler_47.dll`、一切 Qt debug DLL。Qt 版本由 `tools/verify_qt.py` 判（读安装记录并核每个必需文件的 sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单里并写明理由（GUI 在 `QT_QPA_PLATFORM` 为空时自己设 offscreen，只收 qwindows 的包起不来）。
+- **Qt 6.11.2（qtbase）**：白名单在 `tools/portable_common.py` 的 `QT_DLL_WHITELIST` + `QT_PLUGIN_WHITELIST`（逐文件列）。取候选用 `windeployqt --dry-run --list relative`，然后双向核对：白名单里每一条要么在候选里、要么在 `QT_EXTRA` 里有理由；它列的每一条要么在白名单里、要么在 `QT_DROPPED` 里有理由（多余一条就红）。不收 `sqldrivers/`、`translations/`、`dxcompiler.dll`、`d3dcompiler_47.dll`、一切 Qt debug DLL。Qt 版本由 `tools/verify_qt.py` 判（读安装记录并核每个必需文件的 sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单里并写明理由（GUI 在 `QT_QPA_PLATFORM` 为空时自己设 offscreen，只收 qwindows 的包起不来）。
 - **CPython 3.14.6**：官方 Windows embeddable 包（python.org），sha256 `df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c`（12,570,832 字节），取自 https://www.python.org/ftp/python/3.14.6/ 。取回：`cmd //c "tools\fetch_python_embed.bat"`。版本 = `tools/verify_python_pin.py` 的 `PIN_VERSION`。
 - **VC++ 运行库**：MSVCP140.dll / MSVCP140_1.dll / MSVCP140_2.dll / VCRUNTIME140.dll / VCRUNTIME140_1.dll，取自 `[VS]\VC\Redist\MSVC\<工具集版本>\x64\Microsoft.VC*CRT\`。版本规则：不旧于工具集（主版本相同、次版本不低于），判据是运行库自己的 VERSIONINFO 与工具集目录名对账；全包 `vcruntime*.dll` 每个名字恰好一份（embeddable 包自带的那一份按版本去重删掉）。`tools/deploy_crt.py` 每次打包都重新读工具集版本并判版本规则。来源写进包内 `manifest.json` 的 crt 一节，用相对形态（`<Redist>/x64/Microsoft.VC145.CRT/<文件>`）—— 构建机的绝对路径不许进包。
 
@@ -58,8 +58,8 @@
 
 - CLI：`--version` / `--python-info`（必须说 `python home source: portable`）/ `--data-dir`（数据根 = 解压位置）；
 - 一次**完整烘焙**：把 `assets/fixtures/single-body-drop.{pmx,vmd}` 拷到仓库外再喂给包里的 `mmdm.exe bake ...`，产物落仓库外，并核对它的 manifest 里没有仓库路径；
-- GUI：`--smoke-test`（整棵控件树，13/13）+ `--screenshot 640x480`（真的出图：PNG 的 IHDR 宽高等于请求的尺寸、颜色数 > 8、报告里 `nonblank=true`）；
-- **窗口路径**（★ 票 06 ★）：解压出来的 `MikuMikuDream.exe` 跑 `--window-probe`，**真的** `QAction::trigger()` 那几个
+- GUI：`--smoke-test`（整棵控件树）+ `--screenshot 640x480`（真的出图：PNG 的 IHDR 宽高等于请求的尺寸、颜色数 > 8、报告里 `nonblank=true`）；
+- **窗口路径**：解压出来的 `MikuMikuDream.exe` 跑 `--window-probe`，**真的** `QAction::trigger()` 那几个
   **菜单项** —— 导入 PMX → 导入 VMD → 擦洗 → 存工程 → 读工程 → 新建；判 ① 会话里有模型有动作且
   **活末帧 == 动作末帧**；② 擦洗 ⇒ **要上传的那批字节的 sha256 变**；③ 工程文件 存 → 读 ⇒
   **同一帧同一批字节逐字相同**（外加：回到第 0 帧时指纹与第 0 帧那一份逐字相同）。输入
@@ -71,7 +71,7 @@
     <python> tools\pack_portable.py --exe-dir build\portable-build
     <python> tools\check_portable.py --root build\dist\stage\MikuMikuDream-0.1.0-win64-portable
 
-## 窗口路径也是打包门槛（★ 票 06 ★）
+## 窗口路径也是打包门槛
 
 `tools\pack.bat` → `tools/pack_portable.py` 在**打 zip 之前**跑 `tools/check_portable.py` 的全部判据，
 最后两条是"这棵树**点得动**吗"：
@@ -99,10 +99,10 @@
 **"菜单是死项"这件事再也过不去**：反证（票面 Comments 有原始输出）是把包里那个 exe 换成**注掉一处
 connect** 的构建 ⇒ 探针点名那个菜单项、打包与验收当场红。
 
-## 包内 README 的"怎么用"那一节是**生成**的（★ 票 06 ★）
+## 包内 README 的"怎么用"那一节是**生成**的
 
 它不是人写的：打包时跑一次**包里那个** `MikuMikuDream.exe --window-probe`，把 `app_actions()` 报出来的
-那一串（稳定名 + 显示文本，★票 10★ 起 16 项；票 09 是 15 项）读回来，再从 `tools/portable_common.py` 的 `WALKTHROUGH_NOTES`
+那一串（稳定名 + 显示文本）读回来，再从 `tools/portable_common.py` 的 `WALKTHROUGH_NOTES`
 （**键是稳定名**，不是中文）取每一项的一句人话，拼成那一节。
 
 * 于是"文档里写的名字"与"菜单里印的名字"是**同一份来源**，不可能漂成两份；
@@ -111,11 +111,13 @@ connect** 的构建 ⇒ 探针点名那个菜单项、打包与验收当场红�
 
 ## 反证
 
-    <python> tools\python_embed.py --self-test      # 7 条（哈希/大小/缺件/版本/改名/._pth/显式指定坏路径）
-    <python> tools\deploy_qt.py  --self-test        # 2 条（白名单多一个 / 候选没处去）
-    <python> tools\deploy_crt.py --self-test        # 4 条（工具集更新 / 主版本不同 / 读不出工具集 / 同名两份）
-    <python> tools\check_portable.py --root <包树> --self-test   # 10 条（缺 DLL/机器路径/改名/改字节/删 notices/多文件/缺标准库
-                                                       # + 票 06 的两条：窗口路径那棵树的 exe 跑不起来必须红 /
-                                                       #   README 那一节删掉一条必须红且点名那一项）
+每条反证都由脚本自己造坏输入、真的跑一遍（清单的唯一来源是脚本本身）：
 
-`tests/test_06_portable_package.py` 的 `TheCounterProofSetTest` 逐条先红后绿：① 删 `platforms/qwindows.dll` ⇒ 判据红并点名；② 把**开发构建**的 exe 换进包里 ⇒ 「包里没有构建机绝对路径」红；③ `python314.dll` 改名 ⇒ 红并点名；④ 换掉运行时版本（注入期望值）⇒ 与 pin 的一致性断言红，同时点名两个版本；⑤ 两次打包同哈希；改一字节不同哈希（`TheZipIsByteReproducibleTest`）；⑥ 删 `platforms/qoffscreen.dll` ⇒ 行为红（净化环境里的无头 GUI 起不来）；⑦ 把每个文件的 mtime 推后 ⇒ 必须仍然同哈希；⑧（票 06）从包内 `README.txt` 的那一节里删掉一条 ⇒ 判据红并点名**那一项**（文档说了、菜单里有没有，两边都要判）；⑨（票 06）把那个 exe 的 `platforms/qoffscreen.dll` 踩掉 ⇒ **窗口路径**那条判据红并点名（它真的把那棵树里的 exe 跑起来）。
+    <python> tools\python_embed.py --self-test
+    <python> tools\deploy_qt.py  --self-test
+    <python> tools\deploy_crt.py --self-test
+    <python> tools\check_portable.py --root <包树> --self-test   # 含窗口路径那棵树 / README 那一节
+
+`tests/test_06_portable_package.py` 的 `TheCounterProofSetTest` 逐条先红后绿（缺 DLL / 开发构建的 exe 混进包 /
+改名 / 版本不符 / 同哈希 / 缺 qoffscreen / mtime 推后仍同哈希 / README 那一节删掉一条 / 窗口路径的 exe 起不来
+⇒ 每条都必须红并点名）；**明细以该文件为准**。

@@ -57,8 +57,9 @@ QT_ARCH = "msvc2022_64"
 BAT = os.path.join(ROOT, "tools", "gui_screenshot.bat")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t28-gui-screenshot")
 
-# 默认尺寸：产品 `--help` 写的就是它。★ 文档那一半（文档里的默认尺寸与 src/gui/screenshot.h 的
-# 常量对账）搬到了 docs/verify/test_doc_qt_gui_screenshot.py —— 判文档说法的判据默认不进全量。★
+# 默认尺寸：产品 `--help` 写的就是它（这里抄一份当**外部期望值**）。★ 票 13 ★ 曾经还有「文档里也
+# 写着同一个数」那半条判据（docs/verify/test_doc_qt_gui_screenshot.py，该目录已不存在）—— 删掉：
+# 见 ADR-0018，拿代码钉文本弊大于利（红在措辞上，不是红在事实上）。★
 DEFAULT_WIDTH = 1280
 DEFAULT_HEIGHT = 800
 
@@ -409,8 +410,7 @@ class ScreenshotInterfaceTest(unittest.TestCase):
 
     def test_the_report_says_which_font_directory_it_was_given(self):
         """`fontdir=` 是**如实回显**（不是猜）：没给就写 `none`，给了就原样写出那个路径 ——
-        offscreen 插件没有自己的字体库（Qt 6.11 不带字体），人看到豆腐块时第一个问题就是它
-        （见 docs/build/qt-gui.md §12.2）。"""
+        offscreen 插件没有自己的字体库（Qt 6.11 不带字体），人看到豆腐块时第一个问题就是它。"""
         out = _p("fontdir-none-320x240.png")
         _rm(out)
         proc = run_gui("--screenshot", out, "--screenshot-size", "320x240",
@@ -517,8 +517,8 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
 class HelpPinsTest(unittest.TestCase):
     """产品 `--help` 的契约 —— 默认尺寸、两个 flag、以及「不参与验收」那句都写在帮助里。
 
-    文档那一半（`docs/build/qt-gui.md` 截图那节，含「文档里的默认尺寸 == `src/gui/screenshot.h`
-    的常量」对账）搬到了 `docs/verify/test_doc_qt_gui_screenshot.py`（默认不进全量套件）。
+    ★ 票 13 ★ 「文档里也写着同一个默认尺寸」那半条判据（曾经在 `docs/verify/test_doc_qt_gui_screenshot.py`，
+    该目录已不存在）删掉：见 ADR-0018 —— 拿代码钉文本弊大于利（红在措辞上，不是红在事实上）。
     """
 
     def test_help_names_the_flags_and_the_default_size(self):

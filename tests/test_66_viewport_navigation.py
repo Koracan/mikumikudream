@@ -830,16 +830,13 @@ class ContractTest(ProbeCase):
         self.assertEqual(step["command"], "align_camera", step["raw"])
         self.assertEqual(nav["assembly"], navs(proc)[1]["assembly"], nav["raw"])
 
-    def test_the_docs_and_the_walkthrough_notes_name_the_navigation(self):
-        path = os.path.join(ROOT, "docs", "build", "qt-gui.md")
-        with open(path, encoding="utf-8") as handle:
-            docs = handle.read()
-        self.assertIn("票 10", docs, path)
-        for word in ("编辑器相机", "中键", "Shift", "滚轮", "对齐会话相机", "[NAV]"):
-            self.assertIn(word, docs, "%s 里没有 '%s'（票 10 的键位表要写在文档里）" % (path, word))
-        with open(os.path.join(ROOT, "CONTEXT.md"), encoding="utf-8") as handle:
-            context = handle.read()
-        self.assertIn("编辑器相机", context)
+    # ★ 票 13 ★ 删：这里原本有一条 test_the_docs_and_the_walkthrough_notes_name_the_navigation，它断言
+    # 「票 10」与键位表那些词**必须出现在 docs/build/qt-gui.md 里**，并断言 CONTEXT.md 里写着
+    # 「编辑器相机」。见 ADR-0018：拿代码钉文本弊大于利（判据会红在措辞上，而不是红在事实上）。
+    # 导航的**行为**判据仍在：GestureTest / OneCameraTest / LeftButtonIsNotNavigationTest 那几条。
+    # 下面保留的这一条判的是**代码**（打包那一节人话清单的键），不是散文。
+    def test_the_walkthrough_notes_name_the_navigation(self):
+        """打包那一节的人话清单里必须点名导航那一项（键是稳定名；清单多一项而没有一句话 ⇒ 打包红）。"""
         with open(os.path.join(ROOT, "tools", "portable_common.py"), encoding="utf-8") as handle:
             notes = handle.read()
         self.assertIn("mmdm_action_view_align_camera", notes,
