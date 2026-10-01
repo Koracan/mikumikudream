@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from test_run_all_stale_guard import build_fake_repo, run_fake  # noqa: E402
+
+PYTHON = sys.executable
+TMP = os.path.join(ROOT, "build", "test-tmp", "t71-env-boundary")
+
+# 这两个模块在同一个进程里 exec 采集器（假 mmdbridge），所以它们给采集器准备环境的方式
+# 决定了后面每个模块跑在什么环境里。
+COLLECTOR_MODULES = ("test_09_oracle_vertices.py", "test_27_collect_semantics.py")
+
+ENV_PROBE = '''import importlib.util
+import json
+import os
+import sys
+import unittest
+
+
+def load(path):
+    name = os.path.splitext(os.path.basename(path))[0]
+    sys.path.insert(0, os.path.dirname(os.path.abspath(path)))
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def main():
+    module = load(sys.argv[1])
+    before = dict(os.environ)
+    with open(os.devnull, "w") as sink:
+        result = unittest.TextTestRunner(stream=sink, verbosity=2).run(
+            unittest.TestLoader().loadTestsFromModule(module))
+    after = dict(os.environ)
+    changed = [{"key": key, "before": before.get(key), "after": after.get(key)}
+               for key in sorted(set(before) | set(after)) if before.get(key) != after.get(key)]
+    print("@REPORT@ " + json.dumps({"module": module.__name__, "tests": result.testsRun,
+                                    "bad": len(result.failures) + len(result.errors),
+                                    "changed": changed}, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
+'''
+
+LEAVES_A_KEY_BEHIND = '''import os
+import unittest
+
+
+class LeaksTest(unittest.TestCase):
+    def test_leaves_a_key_behind(self):
+        os.environ["MMDM_LEAKED_KEY"] = "left behind"
+        self.assertTrue(True)
+'''
+
+DROPS_A_KEY = '''import os
+import unittest
+
+
+class DropsTest(unittest.TestCase):
+    def test_drops_a_key_the_runner_set(self):
+        os.environ.pop("MMDM_EXE", None)
+'''
+
+PUTS_EVERY_KEY_BACK = '''import os
+import unittest
+
+
+class RestoresTest(unittest.TestCase):
+    def test_puts_every_key_back(self):
+        saved = {key: os.environ.get(key) for key in ("MMDM_ABSENT_BEFORE", "MMDM_EXE")}
+        os.environ["MMDM_ABSENT_BEFORE"] = "temporary"
+        os.environ["MMDM_EXE"] = "somewhere else"
+        try:
+            self.assertEqual(os.environ["MMDM_EXE"], "somewhere else")
+        finally:
+            for key, value in saved.items():
+                if value is None:
+                    os.environ.pop(key, None)
+                else:
+                    os.environ[key] = value
+'''
+
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+def fake_repo(name, module_name, source):
+    os.makedirs(TMP, exist_ok=True)
+    repo, exe = build_fake_repo(name, exe_mtime=1700000100.0, newest_src_mtime=1700000000.0)
+    write(os.path.join(repo, "tests", module_name), source)
+    return repo, exe
+
+
+def probe_report(proc, label):
+    lines = [line for line in proc.stdout.splitlines() if line.startswith("@REPORT@ ")]
+    if len(lines) != 1:
+        raise AssertionError("%s 的探针没有给出唯一一份报告（rc=%s）：\n%s\n%s"
+                             % (label, proc.returncode, proc.stdout[-2000:], proc.stderr[-2000:]))
+    return json.loads(lines[0][len("@REPORT@ "):])
+
+
+class ModuleBoundaryIsJudgedTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP, exist_ok=True)
+
+    def test_a_module_that_leaves_a_key_behind_is_red_and_named_by_key_and_module(self):
+        repo, exe = fake_repo("env-leak", "test_aa_leaks_a_key.py", LEAVES_A_KEY_BEHIND)
+        proc = run_fake(repo, exe)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 1, blob)
+        self.assertIn("MMDM_LEAKED_KEY", blob, "判词必须点名是哪个键：\n%s" % blob)
+        self.assertIn("test_aa_leaks_a_key（模块边界）", blob,
+                      "判词必须点名是哪个模块动的：\n%s" % blob)
+        self.assertIn("运行前 不存在", blob, "判词要说清改动前后的样子：\n%s" % blob)
+        self.assertNotIn("test_zzz_trivial_d3（模块边界）", blob,
+                         "没动环境的模块不许被一起点名：\n%s" % blob)
+        self.assertIn("Ran 2 tests", proc.stdout, "判环境不许把用例本身吞掉：\n%s" % blob)
+        self.assertIn("[FAIL] 2 个用例，1 个失败/出错", proc.stdout, blob)
+
+    def test_a_module_that_removes_a_key_is_red_and_named_by_key(self):
+        repo, exe = fake_repo("env-drop", "test_aa_drops_a_key.py", DROPS_A_KEY)
+        proc = run_fake(repo, exe)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 1, blob)
+        self.assertIn("test_aa_drops_a_key（模块边界）", blob, blob)
+        self.assertIn("MMDM_EXE", blob, blob)
+        self.assertIn("运行后 不存在", blob, "删掉一个键也要点名：\n%s" % blob)
+
+    def test_a_module_that_puts_every_key_back_is_green(self):
+        repo, exe = fake_repo("env-restore", "test_aa_restores.py", PUTS_EVERY_KEY_BACK)
+        proc = run_fake(repo, exe)
+        blob = proc.stdout + proc.stderr
+        self.assertEqual(proc.returncode, 0, blob)
+        self.assertIn("[OK] 2 个用例全部通过", proc.stdout, blob)
+        self.assertNotIn("（模块边界）", blob, "环境逐键回到原样就不许判红：\n%s" % blob)
+
+
+class CollectorModulesPutTheEnvironmentBackTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP, exist_ok=True)
+        cls.probe = os.path.join(TMP, "env_probe.py")
+        write(cls.probe, ENV_PROBE)
+
+    def test_the_modules_that_exec_the_collector_leave_no_key_behind(self):
+        for name in COLLECTOR_MODULES:
+            proc = subprocess.run([PYTHON, self.probe, os.path.join(HERE, name)],
+                                  capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=900, cwd=ROOT, env=dict(os.environ))
+            report = probe_report(proc, name)
+            self.assertEqual(report["changed"], [],
+                             "模块 %s 跑完之后环境没有回到跑之前：%s（它自己 %s 条用例里 %s 条没通过）"
+                             % (name, json.dumps(report["changed"], ensure_ascii=False),
+                                report["tests"], report["bad"]))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

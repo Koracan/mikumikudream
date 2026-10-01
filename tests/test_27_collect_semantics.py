@@ -153,12 +153,11 @@ def run_in_process(name, config, start=0, end=2, fps=30.0, script=COLLECTOR, wit
     shutil.rmtree(base, ignore_errors=True)
     output_dir, config_path = _write_config(base, config, script=script)
     module, double = make_fake_module(with_vertex_api=with_vertex_api)
-    os.environ["FAKE_MMD_BASE"] = base
-    os.environ["FAKE_MMD_START"] = str(start)
-    os.environ["FAKE_MMD_END"] = str(end)
-    os.environ["FAKE_MMD_FPS"] = str(fps)
-    os.environ["FAKE_MMD_MODEL"] = os.path.join(base, "model.pmx")
-    os.environ["MMDM_ORACLE_CONFIG"] = config_path
+    wanted_env = {"FAKE_MMD_BASE": base, "FAKE_MMD_START": str(start), "FAKE_MMD_END": str(end),
+                  "FAKE_MMD_FPS": str(fps), "FAKE_MMD_MODEL": os.path.join(base, "model.pmx"),
+                  "MMDM_ORACLE_CONFIG": config_path}
+    saved_env = {key: os.environ.get(key) for key in wanted_env}
+    os.environ.update(wanted_env)
     with open(script, "r", encoding="utf-8") as handle:
         source = handle.read()
     saved = sys.modules.get("mmdbridge")
@@ -171,6 +170,11 @@ def run_in_process(name, config, start=0, end=2, fps=30.0, script=COLLECTOR, wit
                 double.set_frame(frame)
                 exec(compile(source, script, "exec"), namespace)
     finally:
+        for key, value in saved_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
         if saved is None:
             sys.modules.pop("mmdbridge", None)
         else:
