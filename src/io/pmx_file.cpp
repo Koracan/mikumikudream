@@ -95,7 +95,7 @@ void put_vertex(Writer& w, const PmxVertex& vertex, std::size_t vertex_index) {
             w.vec3(skin.sdef_r1);
             break;
         case PmxSkinningType::QDef:
-            // QDEF 仍然拒绝（不是静默降级）：本轮没有 QDEF 的采集需求，多写一种类型等于多一个
+            // QDEF 仍然拒绝（不是静默降级）：没有 QDEF 的采集需求，多写一种类型等于多一个
             w.fail(where + ": QDEF skinning is read-only; the write side refuses to emit it");
             break;
     }

@@ -43,7 +43,7 @@ struct PhysicsJointReport {
     int joint_index = -1;
     std::string name;
     int type_byte = -1;                  // PMX 文件里的原始类型字节（-1 = 读不到，nanoem 归一化了）
-    std::string type;                    // JointType 的语义解读（票 03 给的）
+    std::string type;
     std::string mapping;                 // 实际建的 Bullet 约束（空 = 没有建）
     bool approximate = false;            // 非 type 0 / 回退 / 限位被忽略
     std::string note;

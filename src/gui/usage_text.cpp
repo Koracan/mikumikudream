@@ -1,9 +1,9 @@
 #include "gui/usage_text.h"
 
-#include "gui/gizmo_cli.h"       // 票 16 的用法（--gizmo-*）
+#include "gui/gizmo_cli.h"
 #include "gui/screenshot.h"      // kDefaultScreenshotWidth / Height（--screenshot-size 的默认值）
-#include "gui/timeline_cli.h"    // 票 15 的用法（--timeline-*）
-#include "gui/viewport_cli.h"    // 票 14 的用法（--viewport-* / --rhi-*）
+#include "gui/timeline_cli.h"
+#include "gui/viewport_cli.h"
 
 #include <cstdio>
 #include <string>

@@ -32,7 +32,7 @@ void put_signature(ByteSink& out, int version) {
 }
 
 // 它**不是**「4 条曲线 × (x1,y1,x2,y2) 顺序排列」这么直觉的布局：MMD 只写了 16 个「主」值，
-// 其余是滑动重复的副本，还有几个位置固定是 0（见 src/io/README.md「VMD 插值块」一节）。
+// 其余是滑动重复的副本，还有几个位置固定是 0。
 void put_bone_interpolation(ByteSink& out, const VmdBezier curve[4]) {
     const std::array<std::uint8_t, kVmdBoneInterpolationSize> block = canonical_bone_interpolation_block(curve);
     for (std::size_t i = 0; i < block.size(); ++i) out.u8(block[i]);

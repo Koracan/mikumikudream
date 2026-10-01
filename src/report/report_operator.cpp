@@ -1,4 +1,4 @@
-#include "core/flag_scope.h"   // 票 06：flag 适用域表在 mmdm_core（唯一一份实现）
+#include "core/flag_scope.h"
 #include "io/json_writer.h"
 #include "operators/registry.h"
 #include "report/compose.h"
@@ -198,7 +198,7 @@ void push_summary_text(OperatorResult& result, const std::string& manifest_path,
                                       " gravity=(" + number_text(manifest.physics.gravity[0]) + "," +
                                       number_text(manifest.physics.gravity[1]) + "," +
                                       number_text(manifest.physics.gravity[2]) + ")"));
-    // 「我们交付的第 0 帧（起始帧）比 MMD 渲染路径少一步物理」是这条 ADR 明写的代价，不许只写在 ADR 里。
+    // 「我们交付的第 0 帧（起始帧）比 MMD 渲染路径少一步物理」是刻意的代价：必须在这里说出来。
     if (manifest.physics.has_start_frame) {
         result.log.push_back(log_line(LogLevel::Info,
                                       "physics.start_frame=" + std::to_string(manifest.physics.start_frame) +
@@ -731,7 +731,7 @@ Operator make_report_operator() {
 
         const std::string path = get("write-manifest");
         Manifest manifest;
-        // manifest 记录的是"谁产生了这份产物"，两边各写各的名字就会漂（plan §6.1 硬要求 5）。
+        // manifest 记录的是"谁产生了这份产物"，两边各写各的名字就会漂。
         manifest.tool.name = kToolName;
         manifest.tool.version = MMDM_VERSION;
         manifest.tool.build_kind = build_kind_text();

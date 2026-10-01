@@ -201,7 +201,7 @@ void TimelinePanel::tick() {
 }
 
 void TimelinePanel::refresh() {
-    sync_range_from_session();      // ★ 票 36（ii）：可见范围跟着会话的活范围走 ★
+    sync_range_from_session();
     report_.frame = frame_;
     report_.start_frame = start_;
     report_.end_frame = end_;

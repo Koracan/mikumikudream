@@ -42,7 +42,7 @@ struct IkConstraint {
     Vec3 goal_position;                // 显式目标点（世界坐标，MMD 单位）
     // 是因为 PMX 那个顺序是编辑器的产物（single-leg-ik.pmx 里就是「膝、髋」），读的人只能靠猜。
     std::vector<IkConstraintLink> links;
-    int iteration_count = 40;          // 迭代数（我们自己的，不必与 PMX 的 loop 一致 —— ADR-0010）
+    int iteration_count = 40;          // 迭代数由我们自己定：不必与 PMX 的 loop 一致
 
     bool has_goal_bone() const { return goal_bone >= 0; }
 };
@@ -60,7 +60,7 @@ const char* ik_solve_outcome_name(IkSolveOutcome outcome);
 struct IkLinkSolution {
     BoneIndex bone = -1;
     float angle_radians = 0.0f;          // 本节相对**初值**的总旋转量（局部旋转之间的测地角）
-    Quat final_local;                    // 解算后本节的**总局部旋转**（票 09 要靠它写回 FK）
+    Quat final_local;                    // 解算后本节的总局部旋转
     bool clamped = false;                // 解算中限位盒真的夹过本节（不是「有盒」）
     float clamp_radians = 0.0f;          // 夹取量（累计的修正旋转角，弧度；clamped=false 时恒为 0）
     bool initial_outside_limit = false;  // 初值就在盒外（如实记录；初值本身绝不参与夹取）
@@ -83,7 +83,7 @@ struct IkSolveResult {
     Vec3 root_position;                           // 链根（links[0]）**初值**的世界位置
     float chain_length = 0.0f;                    // 链根→末端沿链的骨段长度之和（两节腿 = 0.67）
     float root_to_goal = 0.0f;                    // 链根到目标点的直线距离
-    float residual = 0.0f;                        // **末端到目标的位置误差**（票 07 的验收量）
+    float residual = 0.0f;                        // 末端到目标点的位置误差
     bool moved = false;                           // 是否有任何一根骨真的被动过（逐位判定）
     bool zero_displacement = true;                // == !moved：解与初值**逐位相同**
     bool initial_outside_limit = false;           // 调用方注入的初值落在某个启用的盒外（如实记录）

@@ -40,7 +40,7 @@ struct DraftMorphKey {
 
 struct VmdDraft {
     std::string model_name;
-    std::vector<std::uint8_t> raw_model_name_field;   // 票 25：模型名字段的原字节（NUL 之后的残串装不下）
+    std::vector<std::uint8_t> raw_model_name_field;   // 原字节：NUL 之后的残串装不进 std::string
     std::vector<BoneKeyGroup> bone_groups;
     std::vector<DraftMorphKey> morph_keys;
     std::vector<io::VmdCameraKey> camera_keys;
@@ -87,8 +87,8 @@ KeyCurves curves_of_key(const BoneKeyframe& key);
 void set_curves(BoneKeyframe& key, const KeyCurves& curves);
 
 enum class UnkeyedPlacement {
-    Grouped,    // 票 23/25 的旧行为：按轨道分组 + kGroupedOrderBase++（collapse 用它）
-    Anchored,   // 票 32 的编辑算子：file_record < 0 的键按同轨「按帧号」的邻居槽位摆
+    Grouped,    // 按轨道分组，序号从 kGroupedOrderBase 起
+    Anchored,   // file_record < 0 的键按同轨「按帧号」的邻居槽位摆
 };
 
 VmdDraft draft_from_motion(const ModelInstance& model, const Motion& camera_motion,

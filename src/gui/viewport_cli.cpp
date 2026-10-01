@@ -1,6 +1,6 @@
 #include "gui/viewport_cli.h"
 
-#include "gui/screenshot.h"   // parse_screenshot_size：WxH 的**唯一**判据（票 28 的实现，不另写一份）
+#include "gui/screenshot.h"
 #include "gui/shell.h"
 #include "gui/viewport.h"
 

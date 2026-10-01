@@ -58,7 +58,7 @@ std::string graph_delta_text(const IkTakeoverDelta &graph) {
 }
 
 std::string edit_delta_text(const EditDelta &delta) {
-    if (delta.kind == EditDeltaKind::IkTakeover) return graph_delta_text(delta.graph);   // 票 40 的 variant
+    if (delta.kind == EditDeltaKind::IkTakeover) return graph_delta_text(delta.graph);
     if (delta.kind != EditDeltaKind::BoneKey) return "delta[kind=?]";   // 未知种类：不许静默当成键
     const BoneKeyDelta &bone = delta.bone;
     return "delta[kind=bone_key,model=" + std::to_string(bone.model) + ",bone='" + bone.bone +

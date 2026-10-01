@@ -288,7 +288,7 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
     ctx.scene = &scene;
     ctx.active_model = 0;
     ctx.frame = request.frame;
-    ctx.journal = nullptr;   // 无头：不记录（记录是票 17 的会话的事）
+    ctx.journal = nullptr;   // 无头：不记录（记录是会话的事）
 
     SkeletonEvaluator evaluator(nullptr, 1, std::string());
     const BoneIndex bone = scene.models[0].skeleton.find(request.bone);

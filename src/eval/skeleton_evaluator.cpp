@@ -1,7 +1,7 @@
 //   * 求值顺序：MMDModel.cpp:156-170（morph → UpdateNodeAnimation(false) → physics → UpdateNodeAnimation(true)）。
 #include "eval/skeleton_evaluator.h"
 
-#include "core/instance_transform.h"   // 票 05：实例变换的唯一实现
+#include "core/instance_transform.h"
 #include "eval/skinning.h"
 
 #include <algorithm>

@@ -1,9 +1,9 @@
 #include "gui/timeline_cli.h"
 
-#include "gui/screenshot.h"   // capture_screenshot / parse_screenshot_size（票 28 的实现，不另写一份）
+#include "gui/screenshot.h"
 #include "gui/shell.h"
 #include "gui/timeline_panel.h"
-#include "io/json_writer.h"      // json::number（票 34 的 [INFO] 行打印会话相机参数/指纹）
+#include "io/json_writer.h"
 
 #include <QtCore/QByteArray>
 #include <QtCore/QDir>

@@ -228,7 +228,7 @@ bool compose_manifest(const ComposeOptions& options, std::string* err, std::stri
 
     merged.inputs = state.inputs;
     merged.outputs = state.outputs;
-    // 合成的时间戳由调用方决定：这里绝不自己塞墙钟（确定性，plan §6.1 硬要求 1）。
+    // 合成的时间戳由调用方决定：这里绝不自己塞墙钟（确定性）。
     merged.generated_at_utc.clear();
 
     std::string write_error;

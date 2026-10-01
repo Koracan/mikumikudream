@@ -2,8 +2,8 @@
 #include "physics/physics_driver.h"
 #include "physics/physics_stepper_impl.h"
 
-#include "core/flag_scope.h"          // 票 06：flag 适用域表在 mmdm_core（声明贴在本算子的工厂里）
-#include "core/instance_transform.h"   // 票 05：实例变换的唯一实现（含解析与非均匀缩放的拒绝）
+#include "core/flag_scope.h"
+#include "core/instance_transform.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
 #include "operators/registry.h"

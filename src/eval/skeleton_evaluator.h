@@ -25,7 +25,7 @@ struct BonePose {
     Vec3 append_translate;   // 付与（平移）量
     Quat append_rotate;      // 付与（旋转）量
     Mat4 local;              // 模型空间：局部的父->子变换
-    Mat4 world;              // 行主序**场景世界**矩阵（平移在 3/7/11），含实例变换 —— 本票的验收对象
+    Mat4 world;              // 行主序**场景世界**矩阵（平移在 3/7/11），含实例变换
 };
 
 struct EvalWarning {
@@ -46,7 +46,6 @@ public:
     explicit SkeletonEvaluator(PhysicsStepper* stepper = nullptr, int substeps = 1,
                                std::string profile_name = std::string());
 
-    // profiles/README.md 冻结、每个字段都必须出现、改动要连同 manifest 一起记），而起始帧是**这一次
     static constexpr FrameIndex kStartFrameAuto = -1;   // 「还没定下来」的哨兵
 
     void set_start_frame(FrameIndex frame);                   // 显式指定（bake 从 --start 给）

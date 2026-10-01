@@ -149,7 +149,7 @@ bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation,
     }
     DraftBoneKey entry;
     entry.file_record = -1;                                    // 新插的键在源文件里没有记录下标
-    entry.order = draft_order_for_insert(group.keys, frame);    // 票 25：它落在这条轨的邻域里
+    entry.order = draft_order_for_insert(group.keys, frame);
     io::VmdBoneKey& key = entry.key;
     key.bone_name = group.name;
     key.frame = static_cast<std::uint32_t>(frame);

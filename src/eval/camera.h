@@ -11,7 +11,7 @@
 namespace mmdm {
 
 struct CameraParameters {
-    FrameIndex frame = 0;         // 时间轴帧号（整数帧，CONTEXT.md 的「时间轴」）
+    FrameIndex frame = 0;         // 时间轴帧号（整数帧）
     Vec3 look_at;                 // VMD 的注视点（原值，MMD 坐标与单位）
     Vec3 angle;                   // VMD 的欧拉角（弧度，原值）
     float distance = 0.0f;        // VMD 的距离（原值；真实 MMD 文件里是负数）

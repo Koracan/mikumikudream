@@ -1055,7 +1055,7 @@ Fixture make_pmx21_soft_body() {
 }
 
 // pmx21-soft-body 的字节，所以新条目绝不能插到它们前面（否则畸变样本的 observed 字符串会变，
-//   * 每一份都带 >= 1 个形态 + 一个 表情 表示枠（plan §20：真实 MMD 9.32 的硬要求）；
+//   * 每一份都带 >= 1 个形态 + 一个 表情 表示枠（真实 MMD 9.32 的硬要求）；
 //     而旧样机给「被动画的骨」顺手写的 IK 轨是惰性的（属于将来要清理的）；
 
 namespace {
@@ -1284,7 +1284,7 @@ Fixture make_ik_toggle(bool enabled, bool with_camera, const std::string& id) {
     f.id = id;
     f.has_pmx = false;
     f.serves = with_camera ? "16" : "16,24";
-    // 「它前面没有别的非空非必需段」（plan §21.4 第 8 条）—— 与文件名无关。
+    // 「它前面没有别的非空非必需段」—— 与文件名无关。
     f.measures = VmdSegment::kIk;
     f.purpose = std::string("IK 开关轨对照（全程 enabled=") + (enabled ? "1" : "0") +
                 (with_camera ? "，带 3 键相机段（历史负例）" : "，**不带相机段**（cams=0）") +
@@ -1739,7 +1739,7 @@ Fixture make_miku_leg_ik_near_reach() {
 }
 
 //      而入库资产 A 上 theta=0 是**精确退化轴**（膝 bend = 0.000000000°、loop 40 与 200 逐字节
-//      相同、且落在资产自己的限位盒外）⇒ A 的 theta=0 **没有资格**当判据（本轮只把 A 用在 theta=10°）。
+//      相同、且落在资产自己的限位盒外）⇒ A 的 theta=0 **没有资格**当判据（A 只用在 theta=10°）。
 //     让采集给出的是**停点的稳定性**，而不是一帧的偶然值。
 namespace {
 
@@ -2246,7 +2246,7 @@ Fixture make_degenerate_clamp() {
 
 // motion_source）⇒「两根键、块不同、旋转幅度大」这种动作只能在这里造。
 // （它只判「我们按我们的规则算」）⇒ 本份的判据**只判结构**（键数 / 帧 / 骨名 / 两个块互不相同 /
-//     驱动的腿骨旋转，采到的就不是「曲线的形状」而是「IK 求解的结果」，这一票要判的东西会被冲掉。
+//     驱动的腿骨旋转，采到的就不是「曲线的形状」而是「IK 求解的结果」，判据要看的东西会被冲掉。
 //     旋转根骨则整模型的**世界矩阵**都随曲线走，观测量既干净又大。
 //   * 帧 **0** 与 **30**；帧 30 上绕 +Y 转 **90°**（两种归属在帧 15 上差几十度，一眼可分），
 Fixture make_two_key_attribution() {

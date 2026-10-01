@@ -1,6 +1,6 @@
 #include "physics/physics_stepper_impl.h"
 
-#include "core/instance_transform.h"   // 票 05：实例变换的唯一实现（四元数 -> 旋转矩阵只有这一份）
+#include "core/instance_transform.h"
 #include "operators/registry.h"   // log_line
 
 #include <btBulletDynamicsCommon.h>
@@ -48,7 +48,7 @@ btQuaternion quaternion_from_vec4(const Vec4& value) {
 Vec3 to_vec3(const btVector3& value) { return Vec3{value.x(), value.y(), value.z()}; }
 Vec4 to_vec4(const btQuaternion& value) { return Vec4{value.x(), value.y(), value.z(), value.w()}; }
 
-// 刚体/关节的初始旋转：rotMat = Ry * Rx * Rz（plan §10.2，抄 saba 的刚体创建：
+// 刚体/关节的初始旋转：rotMat = Ry * Rx * Rz（抄 saba 的刚体创建：
 // 先 Z、再 X、再 Y 作用到向量上）。注意 saba 的关节用的是 btMatrix3x3::setEulerZYX（X 先动），
 btMatrix3x3 rotation_matrix_mmd(const Vec3& euler_rad) {
     // btMatrix3x3 在 2.76 只有 setRotation(btQuaternion)，所以逐轴构造四元数再转矩阵。
@@ -406,8 +406,8 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
         return;
     }
 
-    // offset = inverse(骨骼全局变换) * rbMat（plan §10.2）。骨骼全局变换用**建模姿态**（Bone::origin + 单位旋转），
-    // 注意这里的 bone_rest_world 是**静置**（CONTEXT.md 的「静置」）：它只是 offset 的基准，**不是**刚体初值。
+    // offset = inverse(骨骼全局变换) * rbMat。骨骼全局变换用**建模姿态**（Bone::origin + 单位旋转），
+    // 注意这里的 bone_rest_world 是**静置**：它只是 offset 的基准，**不是**刚体初值。
     btTransform bone_rest_world;
     if (rb.bone >= 0 && static_cast<std::size_t>(rb.bone) < model.skeleton.bones.size()) {
         bone_rest_world = translation_transform(model.skeleton.bones[static_cast<std::size_t>(rb.bone)].origin);
@@ -878,7 +878,7 @@ void BulletPhysicsStepper::substep(Scene& scene, const PhysicsStepContext& conte
     //（saba 的 stepSimulation(time, maxSubSteps, 1/60) 正是本 spec 禁止的写法）。
     const btScalar dt = static_cast<btScalar>(context.step_seconds);
     impl_->world->stepSimulation(dt, 1, dt);
-    impl_->advanced_this_frame = true;   // ADR-0009：本帧真的推进过 -> end_frame 要回写姿态通道
+    impl_->advanced_this_frame = true;   // 本帧真的推进过 ⇒ end_frame 要回写姿态通道
     ++steps_;
     report_.steps = steps_;
 }

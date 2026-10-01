@@ -4,7 +4,7 @@
 #include "core/scene.h"
 #include "eval/camera.h"
 #include "eval/math.h"
-#include "gui/session_camera.h"   // 票 34：会话相机（有相机轨用它、没有才退回默认值）的**唯一**实现
+#include "gui/session_camera.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -37,10 +37,10 @@ struct ViewportScene {
     int start_frame = 0;
     int frame = 0;
     float aspect = 1.6f;                    // 视口像素的宽/高（相机矩阵的唯一渲染细节）
-    CameraParameters camera;                // 票 04 的语义参数（导出契约那一套）
+    CameraParameters camera;                // 与导出契约同一套语义参数
     std::string camera_source;              // "motion(<路径>)" / "camera(<路径>)" / "vmd-key-defaults"
     bool camera_from_track = false;         // true = 这一帧真的来自相机轨；false = 没有轨道 ⇒ 默认相机
-    CameraViewProjection matrices;          // 票 04 的语义参数→矩阵（aspect = 上面那个）
+    CameraViewProjection matrices;          // 语义参数 → 矩阵（aspect 取上面那个）
     std::string camera_matrix_sha256;
     std::vector<ViewportInstanceData> instances;
     std::string fingerprint;

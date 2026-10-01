@@ -118,7 +118,7 @@ bool write_poly_mesh_abc(const std::string& path, const AbcMeshSpec& spec,
         Abc::OArchive archive(Alembic::AbcCoreOgawa::WriteArchive(), path);
 
         // 用 TimeSampling(timePerCycle, startTime) 这个「一个 cycle 一个采样」的构造，
-        // 绕开 recon §2.2 里 cyclic 采样的两个坑（参数顺序、采样时间必须落在一个 cycle 内）。
+        // 绕开 cyclic 采样的两个坑（参数顺序、采样时间必须落在一个 cycle 内）。
         const AbcA::TimeSampling ts(1.0 / spec.fps, 0.0);
         const uint32_t ts_index = archive.addTimeSampling(ts);
 

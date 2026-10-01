@@ -5,7 +5,7 @@
 
 #include "core/scene.h"
 #include "eval/camera.h"
-#include "gui/editor_camera.h"   // ★ 票 10：编辑器相机（"看的方式"）—— view_camera_at() 的第二个来源
+#include "gui/editor_camera.h"
 
 #include <string>
 #include <vector>

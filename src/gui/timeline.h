@@ -2,11 +2,11 @@
 
 #include "core/scene.h"
 #include "eval/skeleton_evaluator.h"
-#include "gui/edit_seam.h"        // 票 36：载体自检的结论（CarrierVerdict）只有一份定义（缝那边）
-#include "gui/session_camera.h"   // 票 34：会话相机（视口与拾取共用的那一台）的唯一实现
-#include "eval/ik_constraint_graph.h"   // ★ 票 40：约束图（会话持有；ADR-0011 的补记）★
-#include "gui/undo.h"             // ★ 票 17：撤销栈（策略住在会话里；它不引用 Scene ⇒ 不是第二个写者）
-#include "gui/project_file.h"     // ★ 票 20：工程文件（格式层；会话是它的**存/读入口**）★
+#include "gui/edit_seam.h"
+#include "gui/session_camera.h"
+#include "eval/ik_constraint_graph.h"
+#include "gui/undo.h"
+#include "gui/project_file.h"
 
 #include <cstddef>
 #include <map>
@@ -63,7 +63,7 @@ struct TimelineRequestStep {
 struct TimelineRequest {
     std::string model_path;
     std::string motion_path;
-    int start_frame = 0;                       // 起始帧（ADR-0009；与 bake/dump_bones 的 --start 同义）
+    int start_frame = 0;                       // 起始帧（与 bake / dump_bones 的 --start 同义）
     int end_frame = -1;                        // -1 = 用动作的最后一帧（只用于 clamp 与文档）
     std::string profile = "stable";            // 物理 profile 名/路径；"none" = 纯 FK/IK（空步进器）
     int substeps = 2;
@@ -203,7 +203,7 @@ struct UndoOutcome {
     bool ok = false;
     std::string problem;                  // 非空 = 这一步没做成（点名：为什么、栈现在什么样）
     std::string label;                    // 被撤销/重做的那一条手势是什么
-    std::size_t deltas = 0;               // 这条事务里有几条 delta（今天恰好 1 条；票 40 会是 2 条）
+    std::size_t deltas = 0;
     std::size_t depth_before = 0, depth_after = 0;
     std::size_t cursor_before = 0, cursor_after = 0;
     std::string top_before, top_after;    // 栈顶的**序列化字节**（判据 6 的通货；空 = 没有可撤销的条目）
@@ -336,7 +336,7 @@ private:
     TimelineRequest request_;
     TimelineRun meta_;
     Scene scene_;
-    std::string camera_source_;      // 票 34：相机轨的来源名（"" = 没有相机轨）；见 camera_source()
+    std::string camera_source_;      // 相机轨的来源名（"" = 没有相机轨）
     EditorCamera editor_camera_;
     IkConstraintGraph ik_graph_;
     bool has_ik_graph_ = false;   // false ⇒ 摘要写点名的 graph=absent，手势也不许假装接管

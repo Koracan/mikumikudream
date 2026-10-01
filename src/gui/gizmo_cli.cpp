@@ -1,10 +1,10 @@
 #include "gui/gizmo_cli.h"
 
-#include "gui/screenshot.h"   // parse_screenshot_size：WxH 的唯一判据（票 28 的实现，不另写一份）
+#include "gui/screenshot.h"
 #include "gui/shell.h"
 #include "gui/viewport.h"
-#include "gui/viewport_cli.h"   // 票 18：--gizmo-window 复用票 14 的 framebuffer 截图（save_framebuffer_png）
-#include "gui/viewport_rhi.h"   // 票 18：真窗口那条路的后端断言与票 14 是同一份实现
+#include "gui/viewport_cli.h"
+#include "gui/viewport_rhi.h"
 #include "io/json_writer.h"
 
 #include <QtCore/QCoreApplication>

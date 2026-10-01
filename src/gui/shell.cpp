@@ -1,18 +1,18 @@
 #include "gui/shell.h"
 
-#include "gui/timeline_panel.h"   // 票 15：时间轴 = 真的控件（帧号/时刻/擦洗/播放暂停）
-#include "gui/usage_text.h"         // ★ 票 11：用法文本的唯一来源 + 显示决策的纯函数 ★
-#include "gui/viewport.h"   // 票 14：视口 = QRhiWidget（默认 D3D11；后端断言见 viewport_rhi.h）
+#include "gui/timeline_panel.h"
+#include "gui/usage_text.h"
+#include "gui/viewport.h"
 
-#include <QtCore/QCoreApplication>   // ★ 票 12：事件循环**泵**（窗口这一层的事）★
+#include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
-#include <QtCore/QEventLoop>          // ★ 票 12：processEvents 的 flags ★
+#include <QtCore/QEventLoop>
 #include <QtCore/QHash>
 #include <QtCore/QTimer>
 #include <QtCore/QStringList>
 #include <QtCore/QThread>
 #include <QtGui/QAction>
-#include <QtGui/QGuiApplication>   // ★ 票 11：platformName()（显示决策的第一个输入）★
+#include <QtGui/QGuiApplication>
 #include <QtGui/QPaintEvent>
 #include <QtGui/QResizeEvent>
 #include <QtWidgets/QApplication>
@@ -21,8 +21,8 @@
 #include <QtWidgets/QLayout>
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QMenuBar>
-#include <QtWidgets/QPlainTextEdit>   // ★ 票 11：帮助面板的正文控件 ★
-#include <QtWidgets/QProgressBar>      // ★ 票 12：导出进度那一条（状态栏里）★
+#include <QtWidgets/QPlainTextEdit>
+#include <QtWidgets/QProgressBar>
 #include <QtWidgets/QStatusBar>
 #include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QTreeWidgetItem>
@@ -30,9 +30,9 @@
 #include <QtWidgets/QWidget>
 
 #include <cstdio>
-#include <cstdlib>   // ★ 票 07：getenv（$MMDM_WINDOW_ZERO_VIEWPORT 的唯一读点在 sync_viewport_size 里）★
-#include <functional>   // ★ 票 12：探针装的那个进度观察者 ★
-#include <stdexcept>    // ★ 票 12：$MMDM_EXPORT_PROGRESS=throw 抛的那一个（注入）★
+#include <cstdlib>
+#include <functional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -201,7 +201,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     viewport->setObjectName(QString::fromUtf8("mmdm_viewport"));
     viewport->setMinimumSize(64, 64);
     central_layout->addWidget(viewport, 1);
-    viewport_ = viewport;   // 票 14：渲染模式用的就是这一个控件（见 shell.h 的说明）
+    viewport_ = viewport;
 
     TimelinePanel* timeline = new TimelinePanel(central);
     timeline->setObjectName(QString::fromUtf8("mmdm_timeline"));
@@ -213,7 +213,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
                                            ? Viewport::GizmoMouseDelivery::Direct
                                            : Viewport::GizmoMouseDelivery::QtEvent);
     central_layout->addWidget(timeline, 0);
-    timeline_ = timeline;   // 票 15：真窗口/探针用的就是这一个控件（见 shell.h 的说明）
+    timeline_ = timeline;
     setCentralWidget(central);
 
     QDockWidget* outliner = new QDockWidget(QString::fromUtf8("大纲 / Outliner"), this);
@@ -227,7 +227,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     outliner_tree_ = tree;
     outliner_.reset(new OutlinerPanel(tree));
     outliner_->set_row_callback([this](int bone) {
-        sync_viewport_size();   // ★ 票 04：命令之前把真控件像素交给会话（装配的输入）★
+        sync_viewport_size();   // 命令之前先把真控件的像素交给会话（装配的输入）
         last_outcome_ = bone < 0 ? session_.select_model(std::string("mmdm_outliner_tree"))
                                  : session_.select_bone(bone, std::string("mmdm_outliner_tree"));
         apply_outcome(last_outcome_);
@@ -242,7 +242,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     dock_properties_ = properties;
     properties_.reset(new PropertiesPanel(body));
     properties_->set_edit_callback([this](const std::string& component, double value) {
-        sync_viewport_size();   // ★ 票 04：命令之前把真控件像素交给会话（装配的输入）★
+        sync_viewport_size();   // 命令之前先把真控件的像素交给会话（装配的输入）
         last_outcome_ = session_.edit_pose(component, value, std::string("mmdm_properties_body"));
         apply_outcome(last_outcome_);
     });
@@ -324,7 +324,7 @@ void MainWindow::build_menus() {
 }
 
 void MainWindow::run_named_action(const QString& name) {
-    sync_viewport_size();   // ★ 票 04：命令之前把真控件像素交给会话（装配的输入）★
+    sync_viewport_size();   // 命令之前先把真控件的像素交给会话（装配的输入）
     const AppAction* spec = find_app_action(name.toStdString());
     if (spec == nullptr) {
         // 走不到这里（每个 QAction 都是从清单里建的）；走不到也要**点名**，不许静默。

@@ -111,7 +111,7 @@ std::vector<std::uint8_t> canonical_fixed_text_field(const std::string& utf8, st
 // （4 个通道的滑动副本 + 固定 0）。原块与它不同时，那条记录才需要 raw_interpolation。
 std::array<std::uint8_t, kVmdBoneInterpolationSize> canonical_bone_interpolation_block(const VmdBezier curve[4]);
 
-// （CONTEXT.md）。这条承诺只能在**文件级**兑现：read_vmd_file 读进来 → write_vmd 写出去。
+// 这条承诺只能在**文件级**兑现：read_vmd_file 读进来 → write_vmd 写出去。
 // 会给出两个长度与首差偏移（「未加修改即写出」是验证出来的，不是假设出来的）。已知不能逐字节的情形见
 bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, std::string* err = nullptr,
                      std::vector<std::string>* warnings = nullptr);

@@ -3,9 +3,9 @@
 #include "gui/edit_seam.h"
 #include "gui/gizmo.h"
 #include "gui/selection.h"
-#include "gui/session_camera.h"   // 票 34：会话相机（拾取与视口共用同一台）的**唯一**实现
-#include "gui/timeline.h"      // TimelineSession（装载 + 逐帧求值 + 蒙皮，票 15 的实现，本票复用）
-#include "gui/viewport_scene.h"   // 票 18：要上传的那批字节（装配只有一份实现）
+#include "gui/session_camera.h"
+#include "gui/timeline.h"
+#include "gui/viewport_scene.h"
 
 #include <cstddef>
 #include <string>
@@ -336,7 +336,7 @@ private:
     std::string pose_fingerprint_at(int frame, int bone, std::string *bone_world);
     void fill_range_after_edit(GizmoOpResult &result);
     bool pixel_ray(float px, float py, Ray *out, std::string *error) const;
-    SessionCamera camera_view() const;          // 上面三个 accessor 的唯一实现（票 34）
+    SessionCamera camera_view() const;
     float viewport_aspect() const { return static_cast<float>(request_.width) / static_cast<float>(request_.height); }
     GizmoOpResult prepare_result(const char *kind, int index) const;
     void note(const std::string &line);

@@ -12,7 +12,7 @@ namespace gui {
 enum class GizmoMode { None, Dump, Probe, Window };
 
 struct GizmoArgs {
-    bool requested = false;      // 命令行里真的有本票的模式开关之一
+    bool requested = false;      // 命令行里真的出现了它的模式开关之一
     bool help = false;           // --help 优先
     bool error = false;          // 解析失败（message + exit_code）
     int exit_code = 2;

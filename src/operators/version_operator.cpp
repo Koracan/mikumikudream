@@ -5,7 +5,7 @@
 
 #include <btBulletDynamicsCommon.h>  // 提供 BT_BULLET_VERSION，并给 btBoxShape 等声明
 
-// 编进来的必须是 vendored 的 Bullet 2.76：物理真值全靠它的行为（plan §4）。
+// 编进来的必须是 vendored 的 Bullet 2.76：物理真值全靠它的行为。
 static_assert(BT_BULLET_VERSION == 276, "MikuMikuDream 只支持 vendored 的 Bullet 2.76");
 
 #ifndef MMDM_VERSION

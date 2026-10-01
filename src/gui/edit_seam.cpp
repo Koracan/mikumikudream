@@ -1,7 +1,7 @@
 #include "gui/edit_seam.h"
 
-#include "eval/ik_constraint_graph.h"   // ★ 票 40：约束图的唯一序列化器/解析器（会话持有的那份）
-#include "eval/vmd_draft.h"        // ★ 唯一一份「内部动作 -> 文件级 VMD」（票 32 从 collapse 搬出来的）
+#include "eval/ik_constraint_graph.h"
+#include "eval/vmd_draft.h"
 #include "gui/timeline.h"          // TimelineSession（唯一的可变 Scene 出口 + 会话级 edit_digest()）
 #include "io/json_writer.h"
 #include "io/vmd_file.h"           // io::write_vmd_bytes（写字节的唯一实现）
@@ -267,7 +267,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
 
     InteractionContext ctx;
     ctx.scene = &scene;
-    ctx.active_model = 0;                       // 单实例（票 15/16 的会话形状；多实例是票 20）
+    ctx.active_model = 0;
     ctx.frame = static_cast<FrameIndex>(request.frame);
     ctx.journal = &session.undo_stack();
     ctx.selection = selection;                  // 宿主的选择状态（只读视图；两个编辑算子不读它）

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "gui/editor_camera.h"   // ★ 票 10：视图导航（"看的方式"）——鼠标真值表的唯一解释处
-#include "gui/gizmo_session.h"   // 票 16：选择/操作器会话（控件只把鼠标像素喂给它）
+#include "gui/editor_camera.h"
+#include "gui/gizmo_session.h"
 #include "gui/viewport_rhi.h"
 #include "gui/viewport_scene.h"
 
@@ -38,7 +38,7 @@ public:
         std::string failure;            // 失败的逐条点名（可能多行）；空 = 没失败
         std::string fingerprint;        // **最后一次上传**那一批字节的指纹（上传时按同一批 vector 算）
         int frames = 0;                 // render() 真的跑了几帧
-        std::size_t uploads = 0;        // 真的建过几次资源（每一次 = 一次上传；票 18 的"重传"看它）
+        std::size_t uploads = 0;        // 真的建过几次资源：每一次 = 一次上传
         std::string violation;          // 非空 = 上传的那批字节与"要画的那份"不是同一批（缺陷，调用方判红）
     };
     const Report &report() const { return report_; }
@@ -62,7 +62,7 @@ public:
         int events = 0;
         int width = 0;
         int height = 0;
-        int delivery_failures = 0;   // 票 18：QtEvent 投递没进 handler 的次数（必须为 0）
+        int delivery_failures = 0;   // QtEvent 投递没进 handler 的次数（必须为 0）
         GizmoOpResult press;
         GizmoOpResult move;
         GizmoOpResult release;

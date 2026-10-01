@@ -1,6 +1,6 @@
 //      write_manifest(..., stamp=true)，它只多写一个 generated_at_utc，且**不参与**确定性比较。
 //   2. **字段顺序固定**：确定性比较是逐位比较，所以 JSON 的字段顺序在代码里写死（见 manifest.cpp）。
-//      不共享写入路径的任何假设（plan §13 的教训：和写入器共享假设的校验器抓不到写入器的错）。
+//      不共享写入路径的任何假设（和写入器共享假设的校验器抓不到写入器的错）。
 #pragma once
 
 #include <map>
@@ -82,7 +82,7 @@ struct Manifest {
 };
 
 
-// 路径统一成正斜杠（Windows 的 '\\' -> '/'）。plan §6.1 硬要求 6：跨机器比较时路径不变。
+// 路径统一成正斜杠（Windows 的 '\\' -> '/'）：跨机器比较时路径不变。
 std::string forward_slashes(const std::string& path);
 
 // 失败返回空串并把原因写进 err（err 可为 null）。
@@ -118,7 +118,7 @@ std::vector<std::string> manifest_path_candidates(const std::string& manifest_pa
 
 std::string resolve_manifest_path(const std::string& manifest_path, const std::string& entry_path);
 
-// 绝不允许它混进别的字段，否则「同一输入连跑两次逐位相同」就没了（plan §6.1 硬要求 1）。
+// 绝不允许它混进别的字段，否则「同一输入连跑两次逐位相同」就没了。
 std::string utc_now_iso8601();
 
 }  // namespace mmdm

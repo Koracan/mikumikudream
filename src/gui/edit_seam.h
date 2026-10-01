@@ -3,7 +3,7 @@
 
 #include "core/scene.h"
 #include "gui/gizmo.h"
-#include "operators/interaction_context.h"   // 票 32：BoneSelection（选择状态的只读视图形状）
+#include "operators/interaction_context.h"
 
 #include <cstddef>
 #include <string>
@@ -26,7 +26,7 @@ const char *edit_operator_name(EditKind kind);    // 上面两个常量里的一
 struct EditRequest {
     EditKind kind = EditKind::Set;
     int frame = 0;
-    int bone = -1;                       // 骨下标（日志/不变量用；算子按**名字**找，与本票的拾取同一把尺子）
+    int bone = -1;                       // 骨下标（日志/不变量用；算子按**名字**找，与拾取同一把尺子）
     std::string bone_name;               // 必填：Bone::name（与 VMD 名字段同一把尺子）
     GizmoTransform transform;            // Set：目标变换（平移 + 旋转四元数，四元数与 VMD 文件里同序）
     bool has_translation = false;        // Set：这一次要写平移分量
@@ -61,7 +61,7 @@ struct EditOutcome {
     std::string after_sha256;
     bool wrote_edit = false;             // 编辑数据真的变了没有（= 算子真的改了；见下面 changed 的说明）
     bool changed = false;                // 与 wrote_edit 同义（唯一的写者就是算子；这一格是给人读的）
-    bool bypassed = false;               // 变了、但算子没跑 ⇒ 有人绕过了缝（票面禁止）
+    bool bypassed = false;               // 变了、但算子没跑 ⇒ 有人绕过了缝
     std::size_t product_bytes = 0;       // 会话自己编码出来的产品字节数（编码器只有一份：eval/vmd_draft.h）
     std::string product_sha256;          // 它的 sha256（"GUI 写回 == 算子产物"这条判据的通货）
     std::string product_error;           // 编码失败时的点名（非空 ⇒ ok=false）

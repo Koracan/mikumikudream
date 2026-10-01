@@ -16,7 +16,7 @@ constexpr const char *kDefaultInstancesSpec = "1:t=12,0,0";
 enum class ViewportMode { None, Dump, Render, RhiProbe };
 
 struct ViewportArgs {
-    bool requested = false;         // 命令行里真的有本票的三个模式开关之一
+    bool requested = false;         // 命令行里真的出现了它的三个模式开关之一
     bool help = false;              // --help 优先
     bool error = false;             // 解析失败（message + exit_code）
     int exit_code = 2;

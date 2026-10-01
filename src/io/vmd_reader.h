@@ -16,7 +16,7 @@ struct MotionLoadStats {
     double total_ms() const { return read_ms + parse_ms + convert_ms; }
 };
 
-// ——相机属场景，不属模型实例（CONTEXT.md「场景」）。
+// ——相机属场景，不属模型实例。
 // 所以读回来永远是「物理开」——我们会就此发一条 warning，而不是假装有数据。
 // 逐字节可复现 + 「未识别字段原样保留」。那条承诺只能在**文件级**兑现：
 // load_motion_file(..., &file) 之后 io::write_vmd(out, file) 必须与源文件逐字节相同。
