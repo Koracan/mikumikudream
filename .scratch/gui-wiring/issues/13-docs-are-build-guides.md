@@ -4,7 +4,7 @@
 
 **Blocked by:** 11、12（它们会动 docs —— 已通知它们**不许**再碰 docs）
 
-**Status:** ready-for-agent（tech lead 已写 ADR-0018 定下口径；本票是它的执行）
+**Status:** done（★ 与下面验收清单的两处差异见 Comments 的「上游更正」：第 32/33 条与第 36 条按用户口径**撤销** —— 不写读 docs 文本的判据，两个方向都不写）
 
 ## 为什么（用户原话）
 
@@ -43,3 +43,115 @@
 2. **一处事实一处来源**：--help / 探针 op 清单的唯一权威是代码（票 11 正在做"用法文本与 --help 同源"）。
 3. 判据的牙要长在**红得准**上：点名文件 + 行 + 命中哪个模式。
 4. 用户口径与票面冲突时，以用户口径为准，并在票面里写清你按哪一条做了什么。
+
+## Comments
+
+### 分支 / 基线 / 提交
+
+* 工作树 `.dsh/wt/t-gui13`，分支 `impl/gui13-docs-are-build-guides`，基线 **845551a**（= master 上 ADR-0018 + 本票）。
+  master 之后又走了两步（`7798929` 修正 ADR-0018、`7b4fe6b` 改 AGENTS.md），**不在本分支的 base 里**；本分支一个字都没动 `docs/adr/**` 与 `AGENTS.md`，合并时不会互相覆盖。
+* 实现提交：**1f5ad6e**（18 个文件：docs ×5 + tests ×13）。
+* 票面提交：本提交（只动本文件）。
+
+### 上游更正（用户口径优先 —— 记清按哪一条做了什么）
+
+派工时验收清单的**第 32 条（反向判据）与第 33 条（正面判据）已撤销**，第 36 条的反证 A/B 随之作废。用户裁定：
+"拿代码钉文本的做法弊大于利，不如直接删了；两个方向都不要"。所以本票**没有**写 `tests/test_69_*` 之类的 doc 文本判据，也**没有**补任何替代判据。本票实际按用户口径执行：
+
+1. 删掉那三条读 docs 文本做断言的用例（第 34 条的前半）；
+2. 用**行为**反证证明删掉的是债、不是牙（第 34 条的后半，原始输出见下）；
+3. docs 只做**散文层面**的回本分：实现细节与逐票叙述删掉、不搬家（第 42 条的纪律照旧）。
+
+派生口径（评审口径，**不是判据**）：docs 里不拿"票 NN"当叙述或依据、不写会过期的数字（用例数 / 耗时 / 某次实测的字节）、不抄逐条 op / 字据清单 —— 一处事实一处来源。
+全仓普查（一次性脚本，不进 `tests/`）：`tests/` 里**已经没有**任何打开 docs 文本再断言内容的用例；剩下的 `docs/...` 出现处全是 docstring / 注释（指向 `docs/agents/**` 这些仍然有效的文档）或 path fixture。
+
+### 行数账（实测：`git show 845551a:<file> | wc -l` 对比工作树）
+
+| 文件 | 基线 | 现在 | 删了什么 / 留了什么 |
+|---|---|---|---|
+| docs/build/qt-gui.md | 980 | **64** | 重写为速查：版本 pin（Qt 6.11.2 / win64_msvc2022_64 / qtbase / aqtinstall commit + tarball sha256）、装 Qt（`tools/fetch_qt.bat`）、设 `MMDM_QT_ROOT` 编译（`tools/build.bat` / `tools/test.bat`）、跑与自检（`--version` / `--self-test` / `--smoke-test` + `QT_QPA_PLATFORM`）、校验构建（`tools/verify_qt.py`）、打包入口（`tools/pack.bat` → `docs/build/portable.md`）。按票分节的实现叙述、探针字据、像素口径、op 表、用例数表**全删**（不搬家） |
+| docs/build/portable.md | 120 | 122 | 删票号叙述（★票 06★ / 票 09 / 票 10 的项数）与逐条用例账（清单交给脚本自己）；反证那节改成"每条自己造坏输入、真的跑一遍"。packaging 的步骤按票面要求**留着** |
+| docs/build/fk-ik-edit-pipeline.md | 104 | 104 | 删实测 sha256 / 规模数字、`45/45`、"判什么（45 条）"的逐条清单（唯一来源是代码） |
+| docs/build/vendor-refs.md | 55 | 55 | 删"四条反证"的计数与逐条清单 |
+| docs/mmd-oracle-refresh.md | 308 | 289 | 步骤全留；删票号 / 日期 / `plan §NN` / 实测残差与"哪一票改了哪一句"；§8 从入库历史表改成指向 `assets/oracle/README.md` |
+| CONTEXT.md | 195 | 195 | 已经是现状词条（无票号、无"哪一票改成这样"）⇒ **未改** |
+| docs/build/python-pin.md | 26 | 26 | 本来就只有 pin 与三条链路的校验 ⇒ **未改** |
+
+比票面估的 100~150 行更短（**64 行**）：写长只能靠把实现细节搬回去。速查该有的六件事一件不少（装 / 设 MMDM_QT_ROOT / 编 / 跑与自检 / 校验 / 打包入口），再删就少东西了。
+
+### 删掉的用例（逐条 + 它们原来"看着"的行为在哪仍被盯着）
+
+1. `tests/test_62_viewport_timeline_binding.py::test_the_docs_have_a_section_for_the_binding` —— 断言 docs 里**必须**出现「票 04」/ `Viewport::uploads()` / `viewport=WxH`。
+   行为仍在：同文件的探针判据（真控件像素 / 真上传账本 / 帧变重传）+ `test_64` 的 `[PIXELS]` 逐字相同。
+2. `tests/test_64_window_input_parity.py::test_the_docs_have_a_section_for_the_pixels` —— 「票 07」/ `[PIXELS]` / `test_61` / `1280x800`。
+   行为仍在：同文件的 `assert_window_input_invariant`（widget == assembly == picking 逐字相同 + 在骨投影到的像素上拾取）。
+3. `tests/test_66_viewport_navigation.py::test_the_docs_and_the_walkthrough_notes_name_the_navigation` —— 读 docs（「票 10」+ 键位表词）**并**读 `CONTEXT.md`（「编辑器相机」）。
+   **保留**同一函数里判**代码**的那半条（`tools/portable_common.py` 的 `WALKTHROUGH_NOTES` 必须点名 `mmdm_action_view_align_camera`，否则打包红），函数改名 `test_the_walkthrough_notes_name_the_navigation`。
+   导航那批**行为**判据没动：`GestureTest` / `OneCameraTest` / `LeftButtonIsNotNavigationTest`。
+
+另外：`tests/test_28_gui_screenshot.py` **没有**活的 doc 断言（它的"文档那一半"早就搬到一个**已不存在**的 `docs/verify/`），只清了 docstring；`tests/test_60_file_actions.py` 的 `NOT_A_MODEL = "docs/build/qt-gui.md"` 是**路径夹具**，**没动**。
+
+顺手清理失效指向（第 27 条的延伸）：`test_14/15/16/17/18/19/28/36` 里的 `docs/build/qt-gui.md §NN`（与 `docs §21*`）全部改成指向**代码/测试/票面**；另清掉 `test_02_dsh_root.py` 与 `test_11_cli_closure.py` 里那两个**已不存在**的 `docs/verify/test_doc_*.py` 指向。
+
+### 反证（真做：改源码 → 重建 → 红 → 还原 → 重建 → 绿）
+
+弄坏的行为 = **票 10 那处"拾取回退到会话相机"的转发**：`src/gui/gizmo_session.cpp` 的 `camera_view()` 从 `timeline().camera_at(...)` 改回 `session_camera_only(...)`（装配仍用编辑器相机 ⇒ 两台相机）。**只看** `test_66`：
+
+```
+Ran 35 tests in 12.529s
+
+FAILED (failures=14)
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[FAIL] 35 个用例，14 个失败/出错
+```
+
+红里点名的是**头号判据**（装配 vs 拾取），不是措辞：
+
+```
+AssertionError: '0' != '1' : 装配用的相机（52b897e428b89b50…）与拾取用的相机（55aa5a845fef1559…）不是同一台（会话相机 55aa5a845fef1559…）
+[NAV] window op 3 … gesture=orbit phase=drag button=middle … assembly=52b897e4… picking=55aa5a84… session=55aa5a84… cameras_matched=0 upload=52b897e4… widget_camera=52b897e4… handled=1 delivery_failures=0
+```
+
+**同时**把被删的那三条断言**原样**（探针脚本 `.dsh/probe/old_doc_assertions.py`，不进仓库、不是判据）指向**删除前那份 980 行文档**跑一遍 —— 仍然**绿**：
+
+```
+[GREEN] .dsh/probe/qt-gui-HEAD.md：三条被删的 doc 文本断言全部满足
+```
+
+⇒ 它对行为一无所知：行为坏了它照样绿（这正是"拿代码钉文本"的病）。还原之后：
+
+```
+Ran 35 tests in 14.054s
+
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 35 个用例全部通过
+```
+
+顺带：同一探针指向**新**文档 ⇒ `[RED] docs/build/qt-gui.md：16 条不符` —— 那三条断言会**逼着**人把实现细节写回 docs，这就是它们必须消失的理由。
+
+### 计数账
+
+* 收集到的用例：基线 **1534**（本机用同一套发现器对 master 的 `tests/` 数出来的）→ 现在 **1532**。
+  少的 2 条 = 上面第 1、2 条；第 3 条同名保留（只删了读文档那半），**不减少**用例数。
+* 全量（带 Qt：`tools\pack.bat --build-only` 之后 `tools\test.bat`）：
+
+```
+Ran 1532 tests in 1240.251s
+
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 1532 个用例全部通过
+[OK] tests
+```
+
+* **没有新增任何 skip**；`git diff 845551a -- src docs/adr` **为空**（src/ 与 ADR 都没动；ADR 的错字/死链一处都没改 —— 没有需要改的）。
+
+### 没做成的事（如实记）
+
+* `src/**` 里还有 **30 处**注释/用法串写着 `docs/build/qt-gui.md`，其中 **11 处**引的 `§NN` 在这次重写后**不存在**了（派工明令**不许改 src/**）。它们该改指代码、或删掉那半句 —— 那是另一票（同一形状：`docs §21.2`、`"docs/build/qt-gui.md 的那一节"`）。
+* `docs/agents/**` 没动：它们不在本票交付物里，且本身就是给 agent 的纪律文档。
+* 本分支 base 里的 ADR-0018 仍是"取而代之是一条反向判据"那一版；修正版在 master 的 `7798929`（不在本分支上，也不该由本票改）。
