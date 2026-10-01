@@ -1,11 +1,14 @@
 #include "report/manifest.h"
 
+#include "core/file_ops.h"
 #include "io/json_writer.h"
 #include "report/json_reader.h"
 #include "report/sha256.h"
 
+#include <cerrno>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -252,10 +255,17 @@ bool is_sha256_hex(const std::string& value) {
     return true;
 }
 
+// std::ifstream 失败之后 Win32 的 last-error 已经被 CRT 覆盖，errno 是这一刻唯一还活着的系统层原因。
+std::string errno_detail() {
+    const int code = errno;
+    if (code == 0) return "系统没有留下错误码";
+    return std::string(std::strerror(code)) + "（errno " + std::to_string(code) + "）";
+}
+
 std::string sha256_file(const std::string& path, std::string* err) {
     std::ifstream in(fs_path(path), std::ios::binary);
     if (!in) {
-        set_err(err, "cannot open '" + path + "' for hashing");
+        set_err(err, "cannot open '" + path + "' for hashing: " + errno_detail());
         return {};
     }
     Sha256 hash;
@@ -367,15 +377,31 @@ std::string manifest_json(const Manifest& manifest, bool stamp) {
 bool write_manifest(const std::string& path, const Manifest& manifest, bool stamp, std::string* err) {
     if (!validate_for_write(manifest, err)) return false;
     const std::string text = manifest_json(manifest, stamp);
-    std::ofstream out(fs_path(path), std::ios::binary | std::ios::trunc);
-    if (!out) {
-        set_err(err, "cannot open '" + path + "' for writing");
-        return false;
+    const std::string staging = path + "." + unique_suffix("staging");
+    {
+        std::ofstream out(fs_path(staging), std::ios::binary | std::ios::trunc);
+        if (!out) {
+            set_err(err, "cannot open the staging file '" + staging + "' for writing (the target '" + path +
+                        "' is untouched): " + errno_detail());
+            return false;
+        }
+        out.write(text.data(), static_cast<std::streamsize>(text.size()));
+        out.flush();
+        if (!out) {
+            set_err(err, "failed while writing the staging file '" + staging + "' (the target '" + path +
+                             "' is untouched)");
+            std::error_code ignored;
+            std::filesystem::remove(fs_path(staging), ignored);
+            return false;
+        }
     }
-    out.write(text.data(), static_cast<std::streamsize>(text.size()));
-    out.flush();
-    if (!out) {
-        set_err(err, "failed while writing '" + path + "'");
+    std::error_code rename_error;
+    std::filesystem::rename(fs_path(staging), fs_path(path), rename_error);
+    if (rename_error) {
+        set_err(err, "cannot install '" + path + "': renaming '" + staging + "' failed: " +
+                         system_error_text(rename_error));
+        std::error_code ignored;
+        std::filesystem::remove(fs_path(staging), ignored);
         return false;
     }
     return true;

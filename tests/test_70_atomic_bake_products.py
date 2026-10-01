@@ -1,0 +1,433 @@
+#!/usr/bin/env python3
+"""Two processes exporting the same repo-relative target: can they share anything on disk, and can a
+reader of the final path ever see a "complete but not final" product?
+
+The window that makes this judgeable comes from the real assets: the bake rewrites its candidate
+product once per self-consistency iteration, so a whole iteration (tens of seconds, 83 MB) is spent
+with a product on disk that is complete but not final.
+"""
+import ctypes
+import hashlib
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import types
+import unittest
+from ctypes import wintypes
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from test_13_gui_shell import gui_environment  # noqa: E402
+from test_59_window_wiring import run_probe, text_of, steps  # noqa: E402
+import ground_truth as gt  # noqa: E402
+
+FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
+FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
+FIXTURE_PRODUCT = "single-joint-pendulum_baked.vmd"
+REAL_PRODUCT = "miku_baked.vmd"
+
+TMP = "build/test-tmp/t70-atomic-bake"
+TMP_ABS = os.path.join(ROOT, TMP)
+
+SCRATCH_PREFIX = "mmdm-export-baked-vmd-"
+POLL_INTERVAL = 0.01            # 探针自己睡多久；文件真的在盘上时，一轮还要多花一次读 + sha256
+SHA256 = re.compile(r"^[0-9a-f]{64}$")
+SYSTEM_CODE = re.compile(r"(错误码|errno|Win32|win32)[^0-9]{0,4}\d+")
+
+INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
+              "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
+              "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS", "MMDM_PROFILES_DIR")
+
+WEIRD_PROFILE_NAME = "no/such/profile"
+
+
+def absolute(relative):
+    return os.path.join(ROOT, relative.replace("/", os.sep))
+
+
+def sha256_of(path):
+    with open(path, "rb") as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
+
+
+def work(name):
+    path = os.path.join(TMP_ABS, name)
+    if os.path.isfile(path):
+        os.remove(path)
+    if os.path.isdir(path):
+        shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(os.path.dirname(path) or TMP_ABS, exist_ok=True)
+    return path
+
+
+def work_dir(name):
+    path = work(name)
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+def cli_exe():
+    return os.path.join(os.path.dirname(gui_environment().exe), "mmdm.exe")
+
+
+def probe_env(extra=None):
+    environment = gui_environment()
+    env = dict(os.environ)
+    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    for name in INJECTIONS:
+        env.pop(name, None)
+    for name, value in (extra or {}).items():
+        env[name] = value
+    return env
+
+
+def gui_argv(ops, profile="none"):
+    argv = ["--window-probe", "--profile", profile]
+    for op in ops:
+        argv += ["--window-op", op]
+    return argv
+
+
+def start_gui_probe(cwd, ops, log_path, profile="none", extra_env=None):
+    handle = open(log_path, "w", encoding="utf-8")
+    proc = subprocess.Popen([gui_environment().exe] + gui_argv(ops, profile), cwd=cwd,
+                            env=probe_env(extra_env), stdout=handle, stderr=subprocess.STDOUT,
+                            text=True, encoding="utf-8", errors="replace")
+    proc.probe_log = handle
+    proc.probe_path = log_path
+    return proc
+
+
+def probe_text(proc):
+    proc.probe_log.flush()
+    with open(proc.probe_path, "r", encoding="utf-8", errors="replace") as handle:
+        return handle.read()
+
+
+def probe_steps(proc):
+    return steps(types.SimpleNamespace(stdout=probe_text(proc)))
+
+
+def run_cli(*argv, **kwargs):
+    timeout = kwargs.pop("timeout", 1800)
+    if kwargs:
+        raise TypeError("run_cli 收到多余的关键字参数：%r" % (kwargs,))
+    return subprocess.run([cli_exe(), *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=timeout, env=probe_env(), cwd=ROOT)
+
+
+def cli_bake(model, motion, out_dir):
+    shutil.rmtree(out_dir, ignore_errors=True)
+    os.makedirs(out_dir, exist_ok=True)
+    return run_cli("bake", "--model", model, "--motion", motion, "--output-dir", out_dir,
+                   "--physics", "off")
+
+
+def repo_relative(path):
+    return os.path.relpath(path, ROOT).replace(os.sep, "/")
+
+
+def scratch_names(root):
+    try:
+        entries = os.listdir(root)
+    except OSError:
+        return set()
+    return set(name for name in entries if name.startswith(SCRATCH_PREFIX))
+
+
+class ProductWatcher(threading.Thread):
+    """一边导出、一边轮询最终路径：要么看不见文件，要么看见的就是最终字节。"""
+
+    def __init__(self, product, scratch_root):
+        threading.Thread.__init__(self)
+        self.daemon = True
+        self.product = product
+        self.scratch_root = scratch_root
+        self.states = []          # 每一种**互不相同**的现场：见到的那一刻 + 字节数 + sha256
+        self.unreadable = []      # 存在、但读不回来（共享冲突 / 中途被改名）
+        self.samples = 0
+        self.absent = 0
+        self.present = 0
+        self.scratch_seen = set()
+        self.scratch_simultaneous_max = 0
+        self._seen = set()
+        self._stop = threading.Event()
+        self.started_at = None
+        self.stopped_at = None
+
+    def run(self):
+        self.started_at = time.time()
+        while not self._stop.is_set():
+            names = scratch_names(self.scratch_root)
+            self.scratch_seen |= names
+            self.scratch_simultaneous_max = max(self.scratch_simultaneous_max, len(names))
+            self.samples += 1
+            if not os.path.exists(self.product):
+                self.absent += 1
+            else:
+                self.present += 1
+                try:
+                    with open(self.product, "rb") as handle:
+                        blob = handle.read()
+                except OSError as error:
+                    self.unreadable.append((time.time(), str(error)))
+                else:
+                    digest = hashlib.sha256(blob).hexdigest()
+                    if (len(blob), digest) not in self._seen:
+                        self._seen.add((len(blob), digest))
+                        self.states.append((time.time(), len(blob), digest))
+            time.sleep(POLL_INTERVAL)
+        self.stopped_at = time.time()
+
+    def stop(self):
+        self._stop.set()
+
+    def cadence(self):
+        span = (self.stopped_at or time.time()) - self.started_at
+        return span / max(self.samples, 1)
+
+    def non_final_states(self, final_sha):
+        return [state for state in self.states if state[2] != final_sha]
+
+    def window_seconds(self, final_sha):
+        bad = self.non_final_states(final_sha)
+        return 0.0 if not bad else bad[-1][0] - bad[0][0]
+
+
+class ProductLandsAtomicallyTest(unittest.TestCase):
+    """夹具够快：判的是「产物被占着时怎么点名」与「算子判失败时谁来说清为什么」。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.reference_dir = work_dir("fixture-reference")
+        cls.cli = cli_bake(FIXTURE_MODEL, FIXTURE_MOTION, cls.reference_dir)
+        cls.reference_product = os.path.join(cls.reference_dir, FIXTURE_PRODUCT)
+        cls.reference_sha = sha256_of(cls.reference_product) if os.path.isfile(cls.reference_product) else ""
+
+    def test_the_reference_bake_is_green(self):
+        self.assertEqual(self.cli.returncode, 0, text_of(self.cli))
+        self.assertRegex(self.reference_sha, SHA256, text_of(self.cli))
+
+    def test_the_manifest_carries_the_digest_of_the_product_that_is_on_disk(self):
+        with open(os.path.join(self.reference_dir, "manifest.json"), encoding="utf-8") as handle:
+            document = handle.read()
+        self.assertIn(self.reference_sha, document,
+                      "manifest 里那一格与盘上产物不是同一批字节：\n%s" % document[:4000])
+
+    def test_a_product_somebody_else_holds_open_is_never_read_back(self):
+        """产物被另一个句柄占着时跑一次烘焙（Win32 共享模式注入）。
+
+        正当的结局只有两种：要么仍然成功（字节与参考逐字节相同），要么失败，但失败必须点名
+        「哪一步、哪个文件、为什么（系统那一层的原因）」，而且**不许**是「把自己的产物重新
+        打开来读」那一步 —— 算子手里就有那些字节。
+        """
+        out_dir = work_dir("held-open-out")
+        product = os.path.join(out_dir, FIXTURE_PRODUCT)
+        token = hold_open(product)
+        try:
+            proc = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
+                           "--output-dir", out_dir, "--physics", "off")
+        finally:
+            release(token)
+        blob = text_of(proc)
+        verdict = locked_product_verdict(proc, blob, product, self.reference_sha)
+        self.assertTrue(verdict["ok"], "%s\n%s" % (verdict["why"], blob))
+        print("[T70] 产物被独占打开时：rc=%s；判词=%s" % (proc.returncode, verdict["why"]))
+
+    def test_a_failing_operator_that_names_nothing_is_a_named_defect(self):
+        """算子判失败却没给出 problem 时，GUI 不许把它渲染成一句没有名字的「内部错误」。"""
+        weird_dir = work_dir("weird-profiles")
+        write_weird_profile(os.path.join(weird_dir, "weird.json"))
+        product = work("weird.vmd")
+        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
+                         "export-baked-vmd:" + product, profile="weird",
+                         env={"MMDM_PROFILES_DIR": weird_dir})
+        blob = text_of(proc)
+        step = steps(proc)[-1]
+        self.assertEqual(step["op"], "export-baked-vmd:" + product, step["raw"])
+        self.assertEqual(step["ok"], "0", "算子失败了，动作必须 ok=0：%s" % step["raw"])
+        self.assertEqual(step["status"], "refused", step["raw"])
+        self.assertNotEqual(proc.returncode, 0, blob)
+        message = step["message"]
+        self.assertIn("problem 是空的", message, "空的 problem 没有被当成缺陷说出来：%s" % message)
+        self.assertIn("最后一行失败", message, "没有把算子自己那一行 [FAIL] 摆出来：%s" % message)
+        self.assertIn(WEIRD_PROFILE_NAME, message, "点名文本里没有那个装不进来的 profile：%s" % message)
+        self.assertNotIn("（内部错误）", message,
+                         "又把没有名字的失败渲染成「内部错误」了：%s" % message)
+        self.assertFalse(os.path.exists(absolute(product)), "失败留下了半个产物：%s" % product)
+
+
+class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
+    """① + ②：真资产、两个进程、**同一个仓库相对目标**（工作目录不同 ⇒ 绝对目标是两个）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.temp_root = tempfile.gettempdir()
+        cls.scratch_before = scratch_names(cls.temp_root)
+        cls.model = repo_relative(gt.require_miku())
+        cls.motion = repo_relative(gt.require_lamb())
+        cls.model_abs = absolute(cls.model)
+        cls.motion_abs = absolute(cls.motion)
+
+        cls.materialized = work("real/session-motion.vmd")
+        os.makedirs(os.path.dirname(absolute(cls.materialized)), exist_ok=True)
+        cls.materialize = subprocess.run(
+            [gui_environment().exe, "--timeline-dump", absolute(TMP + "/real/materialize.json"),
+             "--model", cls.model, "--motion", cls.motion, "--profile", "none", "--timeline-scrub", "0",
+             "--project-write-motion", cls.materialized],
+            capture_output=True, text=True, encoding="utf-8", errors="replace", env=probe_env(),
+            cwd=ROOT, timeout=3600)
+        if cls.materialize.returncode != 0:
+            raise AssertionError("造不出 CLI 那条命令要用的动作字节：\n%s" % text_of(cls.materialize))
+
+        cls.roots = [work_dir("root-a"), work_dir("root-b")]
+        cls.products = [os.path.join(root, "out.vmd") for root in cls.roots]
+
+        cls.cli_dir = absolute(TMP + "/real-cli-out")
+        shutil.rmtree(cls.cli_dir, ignore_errors=True)
+        os.makedirs(cls.cli_dir, exist_ok=True)
+        cls.cli_product = os.path.join(cls.cli_dir, REAL_PRODUCT)
+        # ② 盯的是**算子自己的产物路径**（它每一轮自洽核对都会重写这一份）；GUI 的目标路径另开一个，
+        # 两类现场分别判（GUI 那条路本来就是 .part + 改名）。
+        cls.watcher = ProductWatcher(cls.cli_product, cls.temp_root)
+        cls.watcher.start()
+        cls.gui_watcher = ProductWatcher(cls.products[0], cls.temp_root)
+        cls.gui_watcher.start()
+        cls.cli = subprocess.Popen(
+            [cli_exe(), "bake", "--model", cls.model, "--motion", cls.materialized,
+             "--output-dir", cls.cli_dir, "--physics", "off"],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+            errors="replace", env=probe_env(), cwd=ROOT)
+        cls.probes = []
+        for index, root in enumerate(cls.roots):
+            cls.probes.append(start_gui_probe(
+                root, ["open-model:" + cls.model_abs, "open-motion:" + cls.motion_abs,
+                       "export-baked-vmd:out.vmd"],
+                os.path.join(TMP_ABS, "probe-%d.log" % index)))
+        cls.cli_out, _ = cls.cli.communicate(timeout=7200)
+        for proc in cls.probes:
+            proc.wait(timeout=7200)
+        for watcher in (cls.watcher, cls.gui_watcher):
+            watcher.stop()
+            watcher.join(timeout=60)
+        cls.cli_sha = sha256_of(cls.cli_product) if os.path.isfile(cls.cli_product) else ""
+
+    def test_the_cli_reference_is_green_and_pins_the_bytes(self):
+        self.assertEqual(self.cli.returncode, 0, "CLI 那条命令没跑成：\n%s" % (self.cli_out or ""))
+        self.assertRegex(self.cli_sha, SHA256, "CLI 那条命令没有产物：\n%s" % (self.cli_out or ""))
+        print("[T70] CLI 参考产物 %s %d 字节 sha256=%s"
+              % (self.cli_product, os.path.getsize(self.cli_product), self.cli_sha))
+
+    def test_the_two_runs_ask_for_one_and_the_same_relative_target(self):
+        """两跑用的是**同一个仓库相对目标**，各自落在自己的工作目录里 —— 这就是「两个 checkout」。"""
+        targets = [probe_steps(proc)[-1]["op"] for proc in self.probes]
+        self.assertEqual(targets, ["export-baked-vmd:out.vmd"] * 2, targets)
+        self.assertEqual(len(set(os.path.abspath(root) for root in self.roots)), 2,
+                         "两个工作目录必须是两个：%s" % self.roots)
+        self.assertEqual(sorted(os.path.normcase(os.path.normpath(os.path.dirname(product)))
+                                for product in self.products),
+                         sorted(os.path.normcase(os.path.normpath(root)) for root in self.roots),
+                         "产物没有落在各自的工作目录里：%s" % self.products)
+
+    def test_both_processes_succeed_on_the_same_relative_target(self):
+        for index, proc in enumerate(self.probes):
+            blob = probe_text(proc)
+            self.assertEqual(proc.returncode, 0, "第 %d 个进程没跑成：\n%s" % (index, blob))
+            step = probe_steps(proc)[-1]
+            self.assertEqual(step["ok"], "1", "第 %d 个进程的导出不是绿：%s" % (index, step["raw"]))
+            self.assertEqual(step["status"], "ok", step["raw"])
+            self.assertTrue(os.path.isfile(self.products[index]),
+                            "第 %d 个进程的产物不在盘上：%s" % (index, self.products[index]))
+            self.assertEqual(sha256_of(self.products[index]), self.cli_sha,
+                             "第 %d 个进程的产物与 CLI 那条命令不是逐字节相同" % index)
+
+    def test_the_two_runs_do_not_share_a_scratch_directory(self):
+        fresh = self.watcher.scratch_seen - self.scratch_before
+        self.assertGreaterEqual(
+            len(fresh), 2,
+            "两次导出（仓库相对目标都是 'out.vmd'，工作目录是两个）在这段时间里只新建了 %d 个临时"
+            "目录 %s —— 名字里没有进程身份，两个进程会互相删对方的现场" % (len(fresh), sorted(fresh)))
+        self.assertGreaterEqual(
+            self.watcher.scratch_simultaneous_max, 2,
+            "任何一次采样都只看见一个临时目录（%s）：两次导出在共用同一个目录"
+            % sorted(self.watcher.scratch_seen))
+        print("[T70] 窗口里出现过的临时目录 %d 个（这一跑新建 %d 个，同一次采样里最多同时 %d 个）：%s"
+              % (len(self.watcher.scratch_seen), len(fresh), self.watcher.scratch_simultaneous_max,
+                 sorted(fresh)))
+
+    def test_the_poller_never_saw_a_complete_but_not_final_product(self):
+        for label, watcher in (("算子自己的产物路径", self.watcher), ("GUI 的目标路径", self.gui_watcher)):
+            bad = watcher.non_final_states(self.cli_sha)
+            self.assertEqual(watcher.unreadable, [],
+                             "%s：产物的字节读不回来（中途被改 / 共享冲突）：%s"
+                             % (label, watcher.unreadable))
+            self.assertGreater(watcher.samples, 200,
+                               "%s：轮询次数太少（%d 次），这条判据没有功率" % (label, watcher.samples))
+            print("[T70] %s：轮询 %d 次，平均周期 %.4f s（睡 %.3f s + 文件在时的一次读+sha256）；"
+                  "文件不在 %d 次 / 在 %d 次；见到过的现场 %d 种；非最终现场 %d 种、窗口 %.1f s"
+                  % (label, watcher.samples, watcher.cadence(), POLL_INTERVAL, watcher.absent,
+                     watcher.present, len(watcher.states), len(bad), watcher.window_seconds(self.cli_sha)))
+            self.assertEqual(bad, [],
+                             "%s：轮询看见了「存在、但不是最终字节」的产物：%s\n  最终 sha256=%s"
+                             % (label, bad, self.cli_sha))
+
+
+def hold_open(path):
+    """用 Win32 的共享模式占住那个路径：别的进程可以写它，但**读不回来**。"""
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateFileW.restype = wintypes.HANDLE
+    kernel32.CreateFileW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.c_void_p,
+                                     wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    handle = kernel32.CreateFileW(path, 0x40000000, 0x00000002 | 0x00000004, None, 4, 0, None)
+    if handle is None or handle == (1 << 64) - 1:
+        raise AssertionError("占不住 %r：Win32 错误码 %d" % (path, ctypes.get_last_error()))
+    return (kernel32, handle)
+
+
+def release(token):
+    kernel32, handle = token
+    kernel32.CloseHandle(handle)
+
+
+def locked_product_verdict(proc, blob, product, reference_sha):
+    """同一个判据函数判正控与反证：成功要给字节，失败要给名字（哪一步 / 哪个文件 / 为什么）。"""
+    normalized = blob.replace(os.sep, "/")
+    if proc.returncode == 0:
+        if os.path.isfile(product) and sha256_of(product) == reference_sha:
+            return {"ok": True, "why": "仍然成功，且字节与参考逐字节相同"}
+        return {"ok": False, "why": "报了绿，可是盘上那份与参考不同：%r" % product}
+    reasons = []
+    if "for hashing" in blob:
+        reasons.append("失败发生在「重新打开产物来算摘要」那一步")
+    if "re-read the baked" in blob:
+        reasons.append("失败发生在「重新打开产物来读」那一步（算子手里就有那些字节）")
+    if product.replace(os.sep, "/") not in normalized:
+        reasons.append("点名文本里没有那个文件：%r" % product)
+    if not SYSTEM_CODE.search(blob):
+        reasons.append("没有给出系统那一层的原因（错误码 / errno）")
+    if "renaming" not in blob or "install the baked VMD" not in blob:
+        reasons.append("没有点名是「把暂存文件改名成产物」那一步")
+    return {"ok": not reasons, "why": "；".join(reasons) or "点名了哪一步、哪个文件、为什么"}
+
+
+def write_weird_profile(path):
+    with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
+        text = handle.read()
+    patched, count = re.subn(r'"name":\s*"[^"]*"', '"name": "%s"' % WEIRD_PROFILE_NAME, text, count=1)
+    if count != 1:
+        raise AssertionError("profiles/stable.json 里没有可以改名的 name 字段")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(patched)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

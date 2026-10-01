@@ -1,6 +1,7 @@
 //   ③ 受付与/付与親影响的骨骼写**逆变换后的局部值**：VMD 关键帧的语义是「付与之前的局部变换」，
 //      而消费者总会重新施加付与（付与没有开关）——所以对这类骨必须先减掉消费者将要施加的付与量，
 //      否则就是 MMDBridge issue #3 的双重变换。
+#include "core/file_ops.h"
 #include "core/flag_scope.h"   // 票 06：flag 适用域表在 mmdm_core（唯一一份实现）
 #include "eval/math.h"
 #include "eval/motion_sampler.h"
@@ -133,6 +134,34 @@ std::string sha256_text(const std::string& text) {
     Sha256 hash;
     hash.update(text.data(), text.size());
     return hash.hex_digest();
+}
+
+std::string sha256_bytes(const std::vector<std::uint8_t>& bytes) {
+    Sha256 hash;
+    if (!bytes.empty()) hash.update(bytes.data(), bytes.size());
+    return hash.hex_digest();
+}
+
+// 每一轮自洽核对都要重写候选产物，而收尾之前那些版本都是"完整但不是最终"的：它们只能落在
+// 暂存名上，正式名由收尾那一次改名一次性建立 —— 读正式路径的人要么看不见文件，要么看见最终字节。
+bool write_staging_file(const std::string& path, const void* data, std::size_t size, std::string* error) {
+    std::ofstream out(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
+    if (!out) {
+        if (error != nullptr) *error = "cannot open the staging file '" + path + "' for writing";
+        return false;
+    }
+    if (size != 0) out.write(static_cast<const char*>(data), static_cast<std::streamsize>(size));
+    out.flush();
+    if (!out) {
+        if (error != nullptr) *error = "failed while writing the staging file '" + path + "'";
+        return false;
+    }
+    return true;
+}
+
+void remove_staging_file(const std::string& path) {
+    std::error_code ignored;
+    std::filesystem::remove(std::filesystem::path(io::utf8_to_wide(path)), ignored);
 }
 
 // 内置默认 profile 的**规范文本**：字段全列、顺序固定，供 manifest 的 profile_sha256 用。
@@ -682,6 +711,11 @@ Operator make_bake_operator() {
         if (ec) return fail("cannot create output directory '" + output_dir + "': " + ec.message());
         const std::string vmd_name = file_stem(model_path) + "_baked.vmd";
         const std::string vmd_path = join_path(output_dir, vmd_name);
+        const std::string vmd_staging_path = vmd_path + "." + unique_suffix("staging");
+        auto fail_bake = [&](const std::string& message) {
+            remove_staging_file(vmd_staging_path);
+            return fail(message);
+        };
         const std::string model_display_name = baked_model.name.empty() ? file_stem(model_path) : baked_model.name;
 
         auto build_file = [&](const std::vector<std::vector<BakedKey>>& tracks) {
@@ -731,8 +765,8 @@ Operator make_bake_operator() {
                 return false;
             }
             Motion replay_camera;
-            if (!load_motion_file(vmd_path, replay_model, replay_camera, replay_error, nullptr)) {
-                error = "cannot re-read the baked motion '" + vmd_path + "': " + replay_error;
+            if (!load_motion_file(vmd_staging_path, replay_model, replay_camera, replay_error, nullptr)) {
+                error = "cannot re-read the candidate baked motion '" + vmd_staging_path + "': " + replay_error;
                 return false;
             }
             if (!replay_warnings_shown) {
@@ -762,17 +796,21 @@ Operator make_bake_operator() {
             //   也不给这一段编一个权重：那才是假进度）。
             report_operator_stage("self-consistency", iteration + 1, kMaxIterations);
             {
-                io::VmdFile candidate = build_file(baked);
+                std::vector<std::uint8_t> candidate_bytes;
                 std::string write_error;
                 std::vector<std::string> write_warnings;
-                if (!io::write_vmd(vmd_path, candidate, &write_error, &write_warnings)) {
-                    return fail("cannot write '" + vmd_path + "': " + write_error);
+                if (!io::write_vmd_bytes(build_file(baked), candidate_bytes, &write_error, &write_warnings)) {
+                    return fail_bake("cannot encode the baked VMD for '" + vmd_path + "': " + write_error);
                 }
                 if (iteration == 0) {
                     for (const std::string& text : write_warnings) warn("vmd: " + text);
                 }
+                if (!write_staging_file(vmd_staging_path, candidate_bytes.data(), candidate_bytes.size(),
+                                        &write_error)) {
+                    return fail_bake("cannot write '" + vmd_path + "': " + write_error);
+                }
             }
-            if (!replay(replayed_poses)) return fail(error);
+            if (!replay(replayed_poses)) return fail_bake(error);
 
             residual_position = 0.0f;
             residual_angle = 0.0f;
@@ -807,16 +845,19 @@ Operator make_bake_operator() {
         for (std::size_t b = 0; b < bone_count; b++) {
             if (dense[b].any()) derive_dense_curves(baked[b]);
         }
+        std::vector<std::uint8_t> final_bytes;
         {
-            io::VmdFile final_file = build_file(baked);
             std::string write_error;
             std::vector<std::string> write_warnings;
-            if (!io::write_vmd(vmd_path, final_file, &write_error, &write_warnings)) {
-                return fail("cannot write '" + vmd_path + "': " + write_error);
+            if (!io::write_vmd_bytes(build_file(baked), final_bytes, &write_error, &write_warnings)) {
+                return fail_bake("cannot encode the baked VMD for '" + vmd_path + "': " + write_error);
+            }
+            if (!write_staging_file(vmd_staging_path, final_bytes.data(), final_bytes.size(), &write_error)) {
+                return fail_bake("cannot write '" + vmd_path + "': " + write_error);
             }
         }
         {
-            if (!replay(replayed_poses)) return fail(error);
+            if (!replay(replayed_poses)) return fail_bake(error);
             residual_position = 0.0f;
             residual_angle = 0.0f;
             compared_samples = 0;
@@ -840,16 +881,22 @@ Operator make_bake_operator() {
             info(buffer);
         }
 
-        long long vmd_bytes = 0;
+        // 摘要算在**改名之前**、算在**手里这批字节**上：算子已经不重新打开自己的产物了，
+        // 所以"另一个进程恰好占着它"能影响的只剩下面这一次改名。
+        const std::string vmd_sha = sha256_bytes(final_bytes);
+        const long long vmd_bytes = static_cast<long long>(final_bytes.size());
         std::string hash_error;
-        const std::string vmd_sha = sha256_file(vmd_path, &hash_error);
-        {
-            std::error_code size_code;
-            const auto size =
-                std::filesystem::file_size(std::filesystem::path(io::utf8_to_wide(vmd_path)), size_code);
-            if (!size_code) vmd_bytes = static_cast<long long>(size);
+
+        // 正式路径由**这一次**改名一次性建立：自洽核对里那些候选版本只存在于暂存名上，
+        // 所以读正式路径的人要么看不见文件，要么看见的就是上面这批 final_bytes。
+        std::error_code install_error;
+        std::filesystem::rename(std::filesystem::path(io::utf8_to_wide(vmd_staging_path)),
+                                std::filesystem::path(io::utf8_to_wide(vmd_path)), install_error);
+        if (install_error) {
+            return fail_bake("cannot install the baked VMD as '" + vmd_path + "': renaming '" + vmd_staging_path +
+                             "' failed: " + system_error_text(install_error));
         }
-        if (vmd_sha.empty()) return fail("cannot hash '" + vmd_path + "': " + hash_error);
+
 
         std::size_t baked_bone_keys = 0;
         for (const std::vector<BakedKey>& keys : baked) baked_bone_keys += keys.size();
@@ -863,9 +910,18 @@ Operator make_bake_operator() {
                       ik_bone_names.size());
         info(buffer);
 
+        // 报出**自己刚写的**那一份（摘要与字节数取自内存里的 final_bytes），前端拿它对账盘上那份：
+        // 只凭"输出目录里现成的那个文件"会在并发或残留时安装到别人的中间态。
+        OperatorOutput baked_output;
+        baked_output.role = "baked_vmd";
+        baked_output.path = vmd_path;
+        baked_output.bytes = vmd_bytes;
+        baked_output.sha256 = vmd_sha;
+        result.outputs.push_back(baked_output);
+
         if (!ground_truth_path.empty()) {
             if (ground_truth.worlds.empty()) {
-                return fail("internal error: --ground-truth was requested but no world matrices were captured");
+                return fail_bake("internal error: --ground-truth was requested but no world matrices were captured");
             }
             std::string text;
             text.reserve(static_cast<std::size_t>(frame_count * static_cast<long long>(bone_count)) * 256);
@@ -883,12 +939,21 @@ Operator make_bake_operator() {
                     text += "}\n";
                 }
             }
-            std::ofstream out(std::filesystem::path(io::utf8_to_wide(ground_truth_path)),
-                              std::ios::binary | std::ios::trunc);
-            if (!out) return fail("cannot open '" + ground_truth_path + "' for writing");
-            out.write(text.data(), static_cast<std::streamsize>(text.size()));
-            out.flush();
-            if (!out) return fail("failed to write '" + ground_truth_path + "'");
+            const std::string truth_staging_path = ground_truth_path + "." + unique_suffix("staging");
+            std::string truth_error;
+            if (!write_staging_file(truth_staging_path, text.data(), text.size(), &truth_error)) {
+                remove_staging_file(truth_staging_path);
+                return fail_bake(truth_error);
+            }
+            std::error_code truth_install_error;
+            std::filesystem::rename(std::filesystem::path(io::utf8_to_wide(truth_staging_path)),
+                                    std::filesystem::path(io::utf8_to_wide(ground_truth_path)),
+                                    truth_install_error);
+            if (truth_install_error) {
+                remove_staging_file(truth_staging_path);
+                return fail_bake("cannot install the ground truth as '" + ground_truth_path + "': renaming '" +
+                                 truth_staging_path + "' failed: " + system_error_text(truth_install_error));
+            }
             std::snprintf(buffer, sizeof(buffer), "bake: wrote the ground truth to %s (%zu bytes)",
                           ground_truth_path.c_str(), text.size());
             info(buffer);
@@ -923,7 +988,7 @@ Operator make_bake_operator() {
         if (profile.origin != PhysicsProfile::Origin::BuiltinDefault && !profile.source_path.empty()) {
             profile_sha = sha256_file(profile.source_path, &hash_error);
             if (profile_sha.empty()) {
-                return fail("cannot hash the physics profile '" + profile.source_path + "': " + hash_error);
+                return fail_bake("cannot hash the physics profile '" + profile.source_path + "': " + hash_error);
             }
         } else {
             profile_sha = sha256_text(builtin_profile_canonical_text(profile));
@@ -934,13 +999,17 @@ Operator make_bake_operator() {
         manifest.physics.profile_sha256 = profile_sha;
 
         ManifestEntry entry;
-        if (!make_entry("model", model_path, &entry, &error)) return fail("manifest: " + error);
+        if (!make_entry("model", model_path, &entry, &error)) return fail_bake("manifest: " + error);
         manifest.inputs.push_back(entry);
         if (has_motion) {
-            if (!make_entry("motion", motion_path, &entry, &error)) return fail("manifest: " + error);
+            if (!make_entry("motion", motion_path, &entry, &error)) return fail_bake("manifest: " + error);
             manifest.inputs.push_back(entry);
         }
-        if (!make_entry("baked_motion", vmd_path, &entry, &error)) return fail("manifest: " + error);
+        // 产物那一格用手里的摘要：它刚被写出去，再打开一次只是为了重算一个已经有的数，
+        // 而重开的那一下正是"别人恰好占着它"的窗口。
+        entry.role = "baked_motion";
+        entry.sha256 = vmd_sha;
+        entry.bytes = vmd_bytes;
         // 产物的 path 改写为**相对于 manifest 所在目录**的形式（就是文件名）：这样「同一输入 + 同一二进制，
         // 跑到两个不同目录」得到的 manifest 才可能逐位相同（tools/check_determinism.py 正是这么比的），
         // 绝对路径只用于哈希与统计字节数，写出去的永远是相对形式。
@@ -964,7 +1033,7 @@ Operator make_bake_operator() {
         const std::string manifest_path = join_path(output_dir, kManifestFileName);
         std::string manifest_error;
         if (!write_manifest(manifest_path, manifest, stamp, &manifest_error)) {
-            return fail("cannot write '" + manifest_path + "': " + manifest_error);
+            return fail_bake("cannot write '" + manifest_path + "': " + manifest_error);
         }
         std::snprintf(buffer, sizeof(buffer), "bake: wrote %s (schema %s)", manifest_path.c_str(), kManifestSchema);
         info(buffer);
