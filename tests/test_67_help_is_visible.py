@@ -10,7 +10,46 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from test_59_window_wiring import run_probe, run_raw, text_of  # noqa: E402
+from test_59_window_wiring import run_probe as probe_process  # noqa: E402
+from test_59_window_wiring import run_raw, text_of  # noqa: E402
+
+# 这本账只在本模块内共享：同一串 op 只起一次进程。
+# 能共用一次启动的只有两种请求，两种都逐条 op 相同：命令行逐字一样的，
+# 以及某一串**显式预热**过的 op 的前缀 —— 那条前缀本来就跑在那一次里，[STEP] 的序号也一一对上。
+# 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
+# 会落产物的 op 不进账：第二次调用要的是**新产物**，不是上一次那一个。
+PROBE_RUNS = {}
+PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
+
+
+def probe_key(kwargs):
+    extra = tuple(sorted((kwargs.get("env") or {}).items()))
+    inherited = tuple(sorted((name, value) for name, value in os.environ.items()
+                             if name.startswith("MMDM_")))
+    return (kwargs.get("profile", "none"), extra, inherited)
+
+
+def remember(ops, kwargs, proc, serves_prefixes):
+    if any(op.startswith(PRODUCT_OPS) for op in ops):
+        return
+    PROBE_RUNS.setdefault(probe_key(kwargs), []).append((tuple(ops), proc, serves_prefixes))
+
+
+def run_probe(*ops, **kwargs):
+    for recorded, proc, serves_prefixes in PROBE_RUNS.get(probe_key(kwargs), ()):
+        if recorded == tuple(ops) or (serves_prefixes and recorded[:len(ops)] == tuple(ops)):
+            return proc
+    proc = probe_process(*ops, **kwargs)
+    remember(ops, kwargs, proc, False)
+    return proc
+
+
+def warm_probe(*ops, **kwargs):
+    """先把一串长的跑掉：之后同一段前缀的短请求直接拿这一次的输出，不再起进程。"""
+    proc = probe_process(*ops, **kwargs)
+    remember(ops, kwargs, proc, True)
+    return proc
+
 
 HELP_LINE = re.compile(
     r"^\[HELP\] window op (?P<index>\d+) kind=(?P<kind>\S+) platform=(?P<platform>\S+) "
@@ -185,6 +224,11 @@ def license_file_problems(about_text):
         if not os.path.isfile(os.path.join(ROOT, source.replace("/", os.sep))):
             problems.append("%s <- %s（配方指的那份仓库文件不在）" % (package, source))
     return problems
+
+
+def setUpModule():
+    # 本模块三条 Help 命令要的是同一串 op 的两个前缀，整模块跑时先起那一次最长的。
+    warm_probe("trigger:mmdm_action_help_usage", "trigger:mmdm_action_help_about")
 
 
 class TheUsageTextHasOneSourceTest(unittest.TestCase):

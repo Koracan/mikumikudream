@@ -271,10 +271,22 @@ def pick_non_canonical_key(parsed, model_bones, minimum_gap=50):
                          "载荷带原字节那一半没有靶")
 
 
+# 同一份没变过的模型被几个用例各问一遍：起一次进程就够，键里带上它的 mtime/大小。
+INSPECTED = {}
+
+
+def inspect_text(model_path):
+    state = (os.path.getmtime(model_path), os.path.getsize(model_path))
+    cached = INSPECTED.get(model_path)
+    if cached is None or cached[0] != state:
+        cached = (state, text_of(run_cli("inspect", "--model", model_path)))
+        INSPECTED[model_path] = cached
+    return cached[1]
+
+
 def inspect_bones(model_path):
-    proc = run_cli("inspect", "--model", model_path)
     names = []
-    for line in text_of(proc).splitlines():
+    for line in inspect_text(model_path).splitlines():
         if not line.startswith("[INFO] bone["):
             continue
         head, _, tail = line.partition("] '")

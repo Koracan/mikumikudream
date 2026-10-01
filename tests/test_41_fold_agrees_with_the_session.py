@@ -62,11 +62,25 @@ def required_motion():
     return path
 
 
+# 一份没变过的模型被反复问同一件事：起一次进程就够，键里带上它的 mtime/大小。
+# 缓存的是**输出文本**而非解析结果：每次都重新解析，调用方拿到的仍然是各不相干的一份。
+INSPECTED = {}
+
+
+def inspect_text(model):
+    state = (os.path.getmtime(model), os.path.getsize(model))
+    cached = INSPECTED.get(model)
+    if cached is None or cached[0] != state:
+        proc = run_mmdm("inspect", "inspect", "--model", model, "--format", "json")
+        if proc.returncode != 0:
+            raise AssertionError("inspect 失败：%s%s" % (proc.stdout, proc.stderr))
+        cached = (state, proc.stdout)
+        INSPECTED[model] = cached
+    return cached[1]
+
+
 def inspect_bones(model):
-    proc = run_mmdm("inspect", "inspect", "--model", model, "--format", "json")
-    if proc.returncode != 0:
-        raise AssertionError("inspect 失败：%s%s" % (proc.stdout, proc.stderr))
-    text = proc.stdout
+    text = inspect_text(model)
     return json.loads(text[text.index("{"):])["models"][0]["bones"]
 
 

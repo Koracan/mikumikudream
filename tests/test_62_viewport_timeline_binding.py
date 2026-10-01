@@ -64,18 +64,45 @@ ACTION_LINE = re.compile(
     r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
 
 
-def run_probe(*ops, **kwargs):
-    timeout = kwargs.pop("timeout", 900)
-    platform = kwargs.pop("platform", "offscreen")
-    extra = kwargs.pop("env", None) or {}
-    profile = kwargs.pop("profile", "none")
-    if kwargs:
-        raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
-    argv = ["--window-probe"]
-    if profile is not None:
-        argv += ["--profile", profile]
+# 同一串 op 只起一次进程，这本账只在模块内共享。
+# 能共用一次启动的只有两种请求：命令行逐字一样的，以及某一串**显式预热**过的 op 的前缀 ——
+# 前缀那几条本来就跑在那一次里，[STEP]/[VIEWPORT] 的序号也一一对上。
+# 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
+# 会落产物的 op 不进账：第二次调用要的是**新产物**，不是上一次那一个。
+PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
+PRODUCT_MODES = ("--window-shot", "--screenshot", "--viewport-dump", "--timeline-dump",
+                 "--gizmo-dump", "--project-save")
+LAUNCHES = {}
+
+
+def launch_key(program, base, env):
+    knobs = tuple(sorted((name, value) for name, value in env.items()
+                         if name.startswith("MMDM_")))
+    return (program, tuple(base), knobs, env.get("QT_QPA_PLATFORM"))
+
+
+def reusable(argv, ops):
+    if any(op.startswith(PRODUCT_OPS) for op in ops):
+        return False
+    return not any(arg in PRODUCT_MODES for arg in argv)
+
+
+def launch(program, base, ops, env, timeout, serves_prefixes=False):
+    argv = list(base)
     for op in ops:
         argv += ["--window-op", op]
+    key = launch_key(program, base, env)
+    for recorded, proc, prefixes in LAUNCHES.get(key, ()):
+        if recorded == ops or (prefixes and recorded[:len(ops)] == ops):
+            return proc
+    proc = subprocess.run([program, *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=timeout, env=env, cwd=ROOT)
+    if reusable(argv, ops):
+        LAUNCHES.setdefault(key, []).append((ops, proc, serves_prefixes))
+    return proc
+
+
+def probe_env(platform, extra):
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -84,8 +111,30 @@ def run_probe(*ops, **kwargs):
         env.pop(name, None)
     for name, value in extra.items():
         env[name] = value
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+    return environment.exe, env
+
+
+def probe_launch(serves_prefixes, *ops, **kwargs):
+    timeout = kwargs.pop("timeout", 900)
+    platform = kwargs.pop("platform", "offscreen")
+    extra = kwargs.pop("env", None) or {}
+    profile = kwargs.pop("profile", "none")
+    if kwargs:
+        raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
+    base = ["--window-probe"]
+    if profile is not None:
+        base += ["--profile", profile]
+    program, env = probe_env(platform, extra)
+    return launch(program, base, tuple(ops), env, timeout, serves_prefixes)
+
+
+def run_probe(*ops, **kwargs):
+    return probe_launch(False, *ops, **kwargs)
+
+
+def warm_probe(*ops, **kwargs):
+    """先把一串长的跑掉：之后同一段前缀的短请求直接拿这一次的输出，不再起进程。"""
+    return probe_launch(True, *ops, **kwargs)
 
 
 def run_gui(*argv, **kwargs):
@@ -93,14 +142,8 @@ def run_gui(*argv, **kwargs):
     platform = kwargs.pop("platform", "offscreen")
     if kwargs:
         raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
-    environment = gui_environment()
-    env = dict(os.environ)
-    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
-    env["QT_QPA_PLATFORM"] = platform
-    for name in INJECTIONS:
-        env.pop(name, None)
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+    program, env = probe_env(platform, {})
+    return launch(program, argv, (), env, timeout)
 
 
 def text_of(proc):
@@ -168,6 +211,12 @@ def dump_path(name):
 
 
 FIXTURE = ["open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION]
+SCRUB = FIXTURE + ["frame:5", "frame:9", "frame:0"]
+
+
+def setUpModule():
+    # 本模块有三条只读那一批基准字节的用例要的正是这条前缀，先起一次最长的那个。
+    warm_probe(*SCRUB)
 
 
 class ProbeCase(unittest.TestCase):
@@ -326,7 +375,7 @@ class ViewportPixelTest(ProbeCase):
 
 class ScrubbingTest(ProbeCase):
     def test_scrubbing_moves_the_bytes_and_the_widget_follows(self):
-        proc = run_probe(*(FIXTURE + ["frame:5", "frame:9", "frame:0"]))
+        proc = run_probe(*SCRUB)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         previous = None
         seen = []
