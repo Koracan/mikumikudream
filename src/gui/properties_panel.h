@@ -87,6 +87,13 @@ private:
     int shown_bone_ = -1;
     std::string shown_bone_name_;
     int shown_frame_ = -1;
+    // ★ 票 09 修的一个洞 ★：refresh() 是**程序化**刷新，它不许变成"又发一条命令"。
+    //   为什么原来不够：editingFinished 也会在控件**被禁用**（= 失去焦点）时发出来，而 refresh() 在
+    //   "没有选中骨"那一支会把七个框 setEnabled(false) —— 于是"选中骨 -> 清空选择"的那条路
+    //   （票 09 的「物理预览」会重建会话 ⇒ 选择清空）会凭空发一条 edit_pose 命令：命令日志长
+    //   **两行**、结论被覆盖成那一条改数（票 01 的"每条 trigger 恰好一行"当场红）。
+    //   这不是新的判据，是既有契约（"程序化改动不发命令"）在那个洞上的补齐。
+    bool refreshing_ = false;
     std::function<void(const std::string &, double)> callback_;
 };
 

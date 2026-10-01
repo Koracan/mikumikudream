@@ -92,6 +92,11 @@ ACTIONS = {
     "mmdm_action_view_viewport": ("mmdm_menu_view", "toggle_viewport", 0),
     "mmdm_action_view_timeline": ("mmdm_menu_view", "toggle_timeline", 0),
     "mmdm_action_view_panels": ("mmdm_menu_view", "toggle_panels", 0),
+    # ★ 票 09 ★：**新增**的一项（动作清单只增不减）——
+    #   View → 物理预览：切**会话的** profile（"stable" = 真的推进物理 / "none" = 纯 FK/IK）。
+    #   本文件从票 05 交出来之后只动了这一格（新增一行）与 run_probe 的 profile 参数；
+    #   它自己的判据在 tests/test_65_physics_in_the_window.py（理由写在票 09 的票面 Comments）。
+    "mmdm_action_view_physics": ("mmdm_menu_view", "toggle_physics", 0),
     "mmdm_action_help_usage": ("mmdm_menu_help", "help_usage", 0),
     "mmdm_action_help_about": ("mmdm_menu_help", "help_about", 0),
 }
@@ -131,12 +136,22 @@ ACTION_COUNT = re.compile(r"^\[OK\] gui window probe: actions=(?P<actions>\d+) o
 # ---------------------------------------------------------------- 子进程入口
 def run_probe(*ops, **kwargs):
     """跑一次 --window-probe：**自己把 <Qt>/bin 前置到 PATH**（否则被系统另一份 Qt 遮蔽 ⇒ 假红），
-    显式清掉注入环境变量再按用例设置，强制 offscreen。"""
+    显式清掉注入环境变量再按用例设置，强制 offscreen。
+
+    ★ 票 09 ★：profile= 是**这次会话**的物理 profile（默认 "none"）。为什么默认 none：票 01–05 立的
+    判据（接线 / 文件动作 / 大纲面板 / 视口时间轴 / 导出）判的都不是"跑不跑物理"，那些用例在票 09 之前
+    跑的就是 profile=none 的会话；默认给 none 让它们一个字都不用改（现场与代价也不变）。
+    "窗口**默认**跑物理"这条判据在 tests/test_65_physics_in_the_window.py —— 那里传 profile=None
+    （**不给** --profile，走产品默认）。
+    """
     timeout = kwargs.pop("timeout", 900)
     extra = kwargs.pop("env", None) or {}
+    profile = kwargs.pop("profile", "none")
     if kwargs:
         raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
     argv = ["--window-probe"]
+    if profile is not None:
+        argv += ["--profile", profile]
     for op in ops:
         argv += ["--window-op", op]
     environment = gui_environment()

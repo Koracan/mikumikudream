@@ -2,9 +2,21 @@
 //
 // 一条实现纪律：本文件**没有**任何写编辑数据的路径（没有 scene_for_write_back()、没有 apply_edit_request()）。
 // 它只做装载 / 擦洗 / 撤销 —— 撤销走的是会话自己的 undo()（= 缝的第二个入口 motion_restore_record）。
+//
+// ★★ 票 09（.scratch/gui-wiring）：这个会话**默认跑物理**，而且开关是**看得见**的 ★★
+//
+// 病根（票面 §为什么）：这里原来把 profile 钉成常数 "none" ⇒ 窗口里没有物理步进器（预览纯 FK/IK），
+// 导出那一段又写着"会话 profile 是 none ⇒ --physics off" ⇒ 产物忠实再现了一个**没有物理的会话**
+// （用户看到的正是"预览与导出几乎无物理，只有发梢轻微晃动"）。引擎一个字都没坏 —— 是接线。
+// 本票只改三处接线：
+//   ① kAppSessionProfileDefault = "stable"（与 CLI 的默认同一份，见 app_session.h 的注）；
+//   ② 「物理预览」那一项（toggle_physics）= 用新 profile **重建会话** —— 只有一份选择开关；
+//   ③ dump_bones()：把这一帧的每骨世界矩阵交出来（"窗口里看见的那一帧"的骨级字据）。
+// 导出那条支路**一个字都没改**（profile != none ⇒ --profile <名> --substeps <n> --physics on）。
 #include "gui/app_session.h"
 
 #include "gui/file_dialogs.h"     // ★ 票 02：文件对话框薄壳（交互路 / 注入路**一个**入口）★
+#include "io/json_writer.h"       // ★ 票 09：骨骼出口的数值格式（与 dump_bones **同一份**实现）★
 #include "io/nanoem_support.h"    // ★ 票 05：io::read_binary_file（把算子的产物读回来落盘）★
 #include "operators/registry.h"   // ★ 票 05：run_operator —— 算子入口（与 CLI / Python **同一个**入口）★
 #include "report/sha256.h"        // ★ 票 05：产物 / 会话动作的 sha256（与 CLI 报的是同一把尺子）★
@@ -20,14 +32,24 @@
 
 namespace mmdm {
 namespace gui {
+
+// ★★ 票 09：会话默认 profile ★★
+//
+// 为什么是 "stable"：它是**具名** profile（profiles/stable.json）+ 内置等价物那一套，也就是 CLI 的
+// 默认（bake 不给 --profile = 内置默认 + 一条 [WARN]；test_06_bake 钉着它与 profiles/stable.json 逐位
+// 相同）。窗口会话从此**默认真的推进物理**：预览 = 物理求值的结果，导出 = 同一份（导出读 meta().profile）。
+// 想关：View → 物理预览（toggle_physics），或者窗口探针的 --profile none。
+// 解析只有**一处**实现（resolve_physics_profile，在 TimelineSession::open 里）：找到
+// profiles/stable.json 就用它（[INFO] 记来源），找不到就用内置等价物 +**那条 [WARN]**（"不是具名
+// profile"）—— 于是"默认是内置等价物"这件事在会话的 meta.()log 里看得见，不许静默。
+const char* const kAppSessionProfileDefault = "stable";
+
 namespace {
 
-// 本票的会话选项（**显式**写在这里，不藏在别处的默认值里）：
-//   * profile = "none"：交互会话求的是"姿态 + IK"（空步进器）。物理步进会让画面与用户摆的姿势互相
-//     打架，而"窗口里要不要真的推进物理"是**另一件事**，本票不做那个决定（与 --gizmo-window 的会话
-//     默认同一个选择：那条真窗口路也用 none）。这一条登记在票面 Comments 的披露里。
+// 会话选项（**显式**写在这里，不藏在别处的默认值里）：
 //   * substeps / camera_aspect：与票 14/15 的默认同一个数（substeps 2；aspect 1.6 = 1280/800）。
-constexpr const char *kAppSessionProfile = "none";
+//   * profile：★ 票 09 ★ 不在这一块里 —— 它是 kAppSessionProfileDefault（见下面那一个定义），
+//     而且**可以**被窗口探针的 --profile 与「物理预览」那一项改（profile_choice_）。
 constexpr int kAppSessionSubsteps = 2;
 // ★★ 票 04 + 票 07：票 01 那两个常数（1280x800）**不再是任何一条路的输入** ★★
 //
@@ -69,6 +91,14 @@ std::string describe_state(const AppState &state) {
     // ★ 票 02：这个会话是不是从工程文件开的（以及哪一个）★ —— 与 model=/motion= 并列现读。
     text += " from_project=" + yes_no(state.from_project);
     text += " project=" + quote(state.project_path);
+    // ★★ 票 09：**物理状态**（"窗口里到底有没有在跑物理"的那句话；状态栏 / [STEP] state= / 探针
+    //    的 [PHYSICS] 行读的都是它）—— 现读会话的 meta()，不是缓存的一份。★★
+    //    没有会话时 profile= / profile_origin= 是空的、physics=off（"没有"与"关着"在读的时候不同：
+    //    has_session=0 就说明了没有会话）。
+    text += " profile=" + (state.profile.empty() ? "-" : state.profile);
+    text += " profile_origin=" + (state.profile_origin.empty() ? "-" : state.profile_origin);
+    text += " physics=" + std::string(state.physics ? "on" : "off");
+    text += " substeps=" + std::to_string(state.substeps);
     return text;
 }
 
@@ -113,8 +143,10 @@ GizmoSessionRequest gizmo_request_for(const TimelineSession &session, const std:
     request.start_frame = session.meta().start_frame;
     request.end_frame = -1;   // 用动作的最后一帧
     request.frame = session.display_frame() >= 0 ? session.display_frame() : session.meta().start_frame;
-    request.profile = kAppSessionProfile;
-    request.substeps = kAppSessionSubsteps;
+    // ★ 票 09：这里也**没有**常数 —— 借来的会话用什么 profile，这张表就说什么（同一个会话的选项）。
+    //   （GizmoSession 借用 AppSession 那一份会话，这是"一份会话"那条纪律的一部分。）
+    request.profile = session.meta().profile;
+    request.substeps = session.meta().substeps;
     // ★ 票 07：像素 = 调用方交进来的那一对（与装配同一个来源）—— 这里**没有**常数 ★
     request.width = viewport_width;
     request.height = viewport_height;
@@ -239,6 +271,15 @@ const std::vector<AppAction> &app_actions() {
          "View：时间轴的显隐"},
         {"mmdm_action_view_panels", "mmdm_menu_view", "面板", "toggle_panels", 0, false,
          "View：面板（大纲 + 属性两个 dock）的显隐"},
+        // ★ 票 09：**新加**的一项（动作清单只增：上面那 14 项一个字都没动）★
+        //   物理预览 = 切**会话的** profile（stable = 真的推进物理 / none = 纯 FK/IK）。切 = 用新
+        //   profile 重建会话，所以"预览"与"导出"永远是同一份；状态在状态栏的 profile= / physics= 两格。
+        //   （字符串常量里写死 "stable"：AppAction::what 是 const char*，不能拿临时 std::string 拼；
+        //    真正的默认值是 kAppSessionProfileDefault，二者由 tests/test_65 双向钉住。）
+        {"mmdm_action_view_physics", "mmdm_menu_view", "物理预览", "toggle_physics", 0, false,
+         "View：物理预览（开/关）。切的是**会话的** profile：开 = stable（kAppSessionProfileDefault，"
+         "真的推进物理）；关 = none（纯 FK/IK）。当前状态见状态栏那一行的 profile= / physics= 两格，"
+         "以及 Help → 关于。"},
         {"mmdm_action_help_usage", "mmdm_menu_help", "用法", "help_usage", 0, false, "Help：用法"},
         {"mmdm_action_help_about", "mmdm_menu_help", "关于", "help_about", 0, false,
          "Help：关于（版本与平台）"},
@@ -316,7 +357,7 @@ std::string window_op_grammar() {
     return "trigger:<动作稳定名> | open-model:<path> | open-motion:<path> | open-project:<path> | "
            "save-project:<path> | export-baked-vmd:<path> | frame:<n> | undo | redo | select:<骨下标> | "
            "pick:<px>,<py> | outline:<行号> | pose:<分量>:<值> | keypose[:<骨名>[:<帧>]] | drag:... | "
-           "grab:... | assemble | ledger | play:<滴答数>";
+           "grab:... | assemble | ledger | play:<滴答数> | dump-bones:<path>";
 }
 
 bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) {
@@ -414,6 +455,15 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         op->value = value;
         return true;
     }
+    // ★ 票 09：骨骼出口（--window-op dump-bones:<path>）★
+    if (head == "dump-bones") {
+        if (tail.empty()) {
+            return fail("dump-bones 要一个**产物路径**：dump-bones:<path>（一个字节都没写）");
+        }
+        op->kind = WindowOpKind::DumpBones;
+        op->path = tail;
+        return true;
+    }
     if (head == "keypose") {
         op->kind = WindowOpKind::KeyPose;
         op->frame = -1;   // 默认 = 会话当前那一帧
@@ -475,8 +525,18 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
 
 // ============================ 会话 ============================
 
-AppSession::AppSession() = default;
+AppSession::AppSession()
+    // ★ 票 09：默认 = 物理 profile（kAppSessionProfileDefault）—— 窗口**默认跑物理**。
+    : profile_choice_(kAppSessionProfileDefault), physics_profile_(kAppSessionProfileDefault) {}
 AppSession::~AppSession() = default;
+
+// ★ 票 09：窗口探针的 --profile（在任何装载之前调用）。它钉的是"这一次运行要用的那一个"。
+// 名字合法性由调用方用**唯一**的 resolve_physics_profile 判（main.cpp）；这里只做两件小事：
+// 记下来，并且记住"切回物理"时用哪一个（"none" 不是物理那一支 ⇒ 用默认）。
+void AppSession::set_profile(const std::string& name) {
+    profile_choice_ = name.empty() ? std::string(kAppSessionProfileDefault) : name;
+    physics_profile_ = profile_choice_ == "none" ? std::string(kAppSessionProfileDefault) : profile_choice_;
+}
 
 AppOutcome AppSession::begin(const char *command, const std::string &action) const {
     AppOutcome outcome;
@@ -512,6 +572,12 @@ AppState AppSession::state() const {
     state.undo_depth = session_->undo_depth();
     state.undo_cursor = session_->undo_cursor();
     state.bones = scene.models.empty() ? 0 : scene.models[0].skeleton.bones.size();
+    // ★ 票 09：物理状态现读会话的 meta()（会话**真的**在用哪一份、有没有步进器）★
+    state.profile = meta.profile;
+    state.profile_origin = meta.profile_origin;
+    state.substeps = meta.substeps;
+    state.step_seconds = meta.step_seconds;
+    state.physics = meta.physics_advanced;
     return state;
 }
 
@@ -735,7 +801,8 @@ bool AppSession::load(const std::string &model_path, const std::string &motion_p
     request.end_frame = -1;
     // ★ 票 04：默认开（票 15 的默认）；$MMDM_WINDOW_NO_FRAME_CACHE=1 时关掉（判据：逐字节相同）★
     request.frame_cache = !window_no_frame_cache();
-    request.profile = kAppSessionProfile;
+    // ★ 票 09：会话用的就是那**一个**选择开关（profile_choice_；默认 "stable" = 真的推进物理）★
+    request.profile = profile_choice_;
     request.substeps = kAppSessionSubsteps;
     request.camera_aspect = kAppSessionAspect;
 
@@ -780,17 +847,22 @@ bool AppSession::load(const std::string &model_path, const std::string &motion_p
 // 与 load() 同一条纪律：装进一个**新对象**，成功了才换上来（半成品不许留在窗口里）；求值到
 // 工程文件里记的那一帧（ProjectViewport::frame —— 它就是"游标停在哪一帧"），不在活范围里时
 // 停在起始帧并**点名**说清楚（不许静默夹取）。
-bool AppSession::load_project(const std::string &path, std::string *error) {
+bool AppSession::load_project(const std::string &path, std::string *error,
+                              const std::string &profile_override) {
     TimelineRequest request;
     request.project_load_path = path;   // ★ 唯一的装载入口：模型引用按相对工程文件解析、动作内嵌 ★
     // 下面这几个是**默认值**：工程文件里那份会话选项（profile / substeps / frame_cache /
     // camera_aspect / start）在 TimelineSession::open() 里会把它们盖掉（--project-load 与那一组
     // 命令行旗标互斥，正是"两个来源必然漂"）。
+    // ★ 票 09：**唯一**一个例外是「物理预览」那一项要换 profile 的时候 —— profile_override 非空时
+    //   由 open() 用它（连同本次运行的 substeps）替掉文件里记的那两个会话选项（同一个装载路径、同一份
+    //   实现；CLI 那条路上 --project-load 与 --profile 的互斥一个字都没变）。
     request.start_frame = 0;
     request.end_frame = -1;
     request.frame_cache = true;
-    request.profile = kAppSessionProfile;
+    request.profile = profile_choice_;
     request.substeps = kAppSessionSubsteps;
+    request.profile_override = profile_override;
     request.camera_aspect = kAppSessionAspect;
 
     auto fresh = std::make_unique<TimelineSession>();
@@ -903,6 +975,7 @@ AppOutcome AppSession::do_open_model(const std::string &resolved, const std::str
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    carry_session_log(outcome);
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
@@ -1004,6 +1077,16 @@ AppOutcome AppSession::import_file(const std::string &action) {
 }
 
 // ★ 票 02：打开工程 —— 走**既有**的工程文件装载路径（TimelineSession::open() 的 project_load_path）★
+// ★ 票 09 ★：装载之后把**这个会话自己的日志**（[WARN]/[FAIL]，含"物理 profile 定位失败 ⇒ 用了内置默认"
+//   那一条）交给命令结论的 notes —— 探针原样打印（[INFO]/[WARN] 与 CLI 打的是同一批话），交互路看
+//   state_text() 的 profile_origin=（builtin-default 在状态栏与「关于」里都看得见）。
+//   为什么要有这条：内置默认那条路"不许静默"（票 09 的票面），而警告原来只落在会话的 meta().log 里，
+//   窗口一个出口都没打出来。
+void AppSession::carry_session_log(AppOutcome &outcome) {
+    if (!session_) return;
+    for (const std::string &line : session_->meta().log) outcome.notes.push_back(line);
+}
+
 AppOutcome AppSession::open_project(const std::string &path, const std::string &action) {
     std::string resolved = path;
     std::vector<std::string> notes;
@@ -1028,6 +1111,7 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
+    carry_session_log(outcome);
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
@@ -1709,6 +1793,220 @@ AppOutcome AppSession::refuse(const std::string &command, const std::string &act
     return finish(std::move(outcome));
 }
 
+// ★★ 票 09：会话"**物理真的在跑**吗"的那一份现读字据（探针的 [PHYSICS] 行读它）★★
+//
+// 来源只有一处：TimelineSession —— meta() 的 profile / profile_origin / substeps / step_seconds /
+// physics_advanced，加上**当前那一帧**的求值指纹（TimelineFrameFingerprints，与 --timeline-dump 同源）。
+// 数字全部现读：会话换过 profile 之后，这里当场换一份（没有缓存、也没有第二份拼写）。
+AppPhysics AppSession::physics() {
+    AppPhysics evidence;
+    if (session_ == nullptr) return evidence;
+    const TimelineRun &meta = session_->meta();
+    evidence.has_session = true;
+    evidence.profile = meta.profile;
+    evidence.profile_origin = meta.profile_origin;
+    evidence.substeps = meta.substeps;
+    evidence.step_seconds = meta.step_seconds;
+    evidence.stepper = meta.physics_advanced;
+    const int frame = session_->display_frame();
+    if (frame < 0) return evidence;
+    // 读当前那一帧的求值指纹：走**同一条** go_to（缓存命中时是白拿的；关掉缓存时重算出的字节相同）。
+    const TimelineFrameSample &sample = session_->go_to(static_cast<FrameIndex>(frame));
+    evidence.frame = frame;
+    evidence.advanced = sample.physics_advanced;
+    evidence.bones = sample.frames.bone_count;
+    evidence.bone_sha256 = sample.frames.bone_sha256;
+    evidence.world_sha256 = sample.frames.world_sha256;
+    evidence.local_sha256 = sample.frames.local_sha256;
+    evidence.pose_sha256 = sample.frames.pose_sha256;
+    evidence.vertex_sha256 = sample.frames.vertex_sha256;
+    evidence.fingerprint = sample.frames.fingerprint;
+    return evidence;
+}
+
+// ★★ 票 09：换一个 profile 的**唯一**做法 —— 用同一个装载路径重建会话 ★★
+//
+// 没有第二条实现：模型 + 动作那条路走 load()，工程文件那条路走 load_project()（profile_override）。
+// 两条路都是"装进新对象、成功了才换上来"⇒ 失败时旧会话原样留着（不留半个产物）。
+bool AppSession::reload_with_profile(const std::string &profile, std::string *error) {
+    if (session_ == nullptr) {
+        if (error != nullptr) *error = "还没有会话 —— 没有 profile 可换";
+        return false;
+    }
+    if (session_->from_project()) {
+        // 工程文件那条路：文件里记着会话选项，而"物理开/关"是用户**当场**改的选择 ⇒ 点名覆盖那两格
+        //（profile + substeps，走**同一条**装载实现；见 TimelineRequest::profile_override）。
+        return load_project(project_path_, error, profile);
+    }
+    return load(model_path_, motion_path_, error);
+}
+
+// ★★ 票 09：「物理预览」那个看得见的开关（View 菜单一项）★★
+//
+// 它切的是**会话的** profile（不是"只影响预览的影子开关"）：切一次 = 用新 profile **重建会话**
+//（TimelineSession::open 现建步进器/求值器），于是"窗口里看见的"与"导出的"永远是同一份
+//（导出读 meta().profile 那一支）。失败 ⇒ 会话与这一次的选择都原样退回（点名，不留半个会话）。
+AppOutcome AppSession::toggle_physics(const std::string &action) {
+    AppOutcome outcome = begin("toggle_physics", action);
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.message = "物理预览：还没有会话（先 File → 新建工程 / 导入 PMX · VMD / 打开工程）—— "
+                          "没有会话就没有 profile 可换；这一步一个字段都不改，也没有半个产物。";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const TimelineRun &meta = session_->meta();
+    const std::string from = meta.profile;
+    const bool was_physics = meta.physics_advanced;
+    const std::string target = was_physics ? std::string("none") : physics_profile_;
+    const std::string previous_choice = profile_choice_;
+    profile_choice_ = target;   // 会话的那**一个**选择开关（之后的装载也照它）
+    std::string error;
+    if (!reload_with_profile(target, &error)) {
+        profile_choice_ = previous_choice;   // 失败 ⇒ 选择也退回去（不许留下"选了却没生效"的状态）
+        outcome.status = "refused";
+        outcome.message = "物理预览：把会话的 profile 从 '" + from + "' 换成 '" + target +
+                          "' 没做成：" + error + "（旧会话与这一次的选择都原样留着 —— 换 profile 是一次"
+                          "**装载**，失败了就不许留下半个会话）";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const AppState now = state();
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "物理预览：" + std::string(was_physics ? "关" : "开") + " —— 会话的 profile '" +
+                      from + "' -> '" + now.profile + "'（来源 " + now.profile_origin + "，substeps " +
+                      std::to_string(now.substeps) + "，physics=" + std::string(now.physics ? "on" : "off") +
+                      "）；★ 会话是**真的重建**过的（TimelineSession::open：步进器与求值器都是新 profile "
+                      "那一份）⇒ 预览与**导出**用的是同一个 profile ★。代价如实说：重建 = 撤销栈与选择"
+                      "清空、游标回到起始帧 " + std::to_string(now.start_frame) + "。";
+    return finish(std::move(outcome));
+}
+
+// ★★ 票 09：骨骼出口（--window-op dump-bones:<path>）★★
+//
+// 写的是**这个会话的求值器**在**此刻那一帧**算出来的每骨世界矩阵（BonePose::world）—— 与
+// dump_bones --format json **同一批字段**（frame/bone/idx/m）、**同一份数值格式**（io/json_writer 的
+// json::number / json::quote / json::integer）。于是两条**独立**出口（窗口那条 / CLI 那条）在同一帧、
+// 同一批骨上可以逐位对账 —— 这就是票 09 的忠实性判据（"窗口里看见的那一帧 == 导出的那一帧"）。
+//
+// 为什么需要它：票 09 的物理判据要的是**骨级**的量（哪根骨、哪一帧、差多少 MMD 单位），而上传指纹
+// 只覆盖蒙皮顶点字节 —— "差多少单位"在指纹里看不见。
+AppOutcome AppSession::dump_bones(const std::string &path, const std::string &action) {
+    AppOutcome outcome = begin("dump_bones", action);
+    outcome.bones_dump_attempted = true;
+    outcome.bones_dump_path = path;
+    if (path.empty()) {
+        outcome.status = "refused";
+        outcome.message = "骨骼出口：要一个**产物路径**（--window-op dump-bones:<path>）—— 没有路径就"
+                          "没有东西可写；一个字节都没写。";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    if (session_ == nullptr) {
+        outcome.status = "refused";
+        outcome.bones_dump_problem = "骨骼出口：还没有会话（先 File → 新建工程 / 导入 PMX · VMD / 打开工程）"
+                                     "—— 没有会话就没有骨架可交；一个字节都没写。";
+        outcome.message = outcome.bones_dump_problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    if (session_->scene().models.empty()) {
+        outcome.status = "refused";
+        outcome.bones_dump_problem = "骨骼出口：这个会话里还没有模型实例 —— 没有骨架可交（先导入一个 .pmx）"
+                                     "；一个字节都没写。";
+        outcome.message = outcome.bones_dump_problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    int frame = session_->display_frame();
+    if (frame < 0) frame = session_->meta().start_frame;
+    // 求值器**真的**在这一帧（票 04 的同一条口子：缓存命中而求值器在别处 ⇒ 重算）—— 不做这一步，
+    // 交出去的骨矩阵可能属于别的一帧（那正是"看见的"与"交出去的"漂了）。
+    std::string problem;
+    if (!session_->ensure_evaluation_at(static_cast<FrameIndex>(frame), &problem)) {
+        outcome.status = "refused";
+        outcome.bones_dump_problem = "骨骼出口 " + quote(path) + "：会话到不了第 " + std::to_string(frame) +
+                                     " 帧：" + problem + "（一个字节都没写）";
+        outcome.message = outcome.bones_dump_problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const Scene &scene = session_->scene();
+    const std::vector<ModelEvaluation> &results = session_->evaluator().results();
+    const std::size_t skeleton_bones = scene.models[0].skeleton.bones.size();
+    if (results.empty() || results.front().bones.size() != skeleton_bones) {
+        outcome.status = "refused";
+        outcome.bones_dump_problem = "骨骼出口 " + quote(path) + "：求值结果与骨架对不上（骨架 " +
+                                     std::to_string(skeleton_bones) + " 根骨，求值结果 " +
+                                     std::to_string(results.empty() ? 0 : results.front().bones.size()) +
+                                     " 根）—— 这是缺陷，不是「没有模型」（一个字节都没写）";
+        outcome.message = outcome.bones_dump_problem;
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const std::vector<BonePose> &bones = results.front().bones;
+    std::string text;
+    text.reserve(bones.size() * 200);
+    for (std::size_t i = 0; i < bones.size(); i++) {
+        text += "{\"frame\":";
+        text += json::integer(frame);
+        text += ",\"bone\":";
+        text += json::quote(scene.models[0].skeleton.bones[i].name);
+        text += ",\"idx\":";
+        text += json::integer(static_cast<long long>(i));
+        text += ",\"m\":[";
+        for (int k = 0; k < 16; k++) {
+            if (k != 0) text += ",";
+            text += json::number(bones[i].world.m[k]);
+        }
+        text += "]}\n";
+    }
+    Sha256 hash;
+    if (!text.empty()) hash.update(text.data(), text.size());
+    const std::string digest = hash.hex_digest();
+    // 落盘：<path>.part + 改名（与导出那条路**同一个形状**：中途失败不留半个产物）。
+    const std::string part_path = path + ".part";
+    std::string write_error;
+    if (!write_binary_bytes(part_path, text.data(), text.size(), &write_error)) {
+        std::error_code cleanup_error;
+        std::filesystem::remove(std::filesystem::u8path(part_path), cleanup_error);
+        outcome.status = "refused";
+        outcome.message = "骨骼出口 " + quote(path) + "：写盘失败：" + write_error +
+                          "（临时文件 " + quote(part_path) + " 已经删掉 —— **不留半个产物**）";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    std::error_code fs_error;
+    std::filesystem::rename(std::filesystem::u8path(part_path), std::filesystem::u8path(path), fs_error);
+    if (fs_error) {
+        const std::string why = fs_error.message();
+        std::filesystem::remove(std::filesystem::u8path(part_path), fs_error);
+        outcome.status = "refused";
+        outcome.message = "骨骼出口 " + quote(path) + "：把临时文件改名成产物失败：" + why +
+                          "（临时文件已经删掉 —— **不留半个产物**）";
+        last_error_ = outcome.message;
+        return finish(std::move(outcome));
+    }
+    const AppState now = state();
+    outcome.bones_dump_ok = true;
+    outcome.bones_dump_frame = frame;
+    outcome.bones_dump_bones = bones.size();
+    outcome.bones_dump_bytes = text.size();
+    outcome.bones_dump_sha256 = digest;
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.product_summary = "骨骼出口：产物 " + quote(path) + " " + std::to_string(text.size()) +
+                              " 字节 sha256=" + digest;
+    outcome.message = "骨骼出口 " + quote(path) + "：第 " + std::to_string(frame) + " 帧、" +
+                      std::to_string(bones.size()) + " 根骨的**世界矩阵**（与 dump_bones --format json "
+                      "同一批字段），" + std::to_string(text.size()) + " 字节 sha256=" + digest +
+                      "；这一帧是**这个会话的求值器**算出来的（profile='" + now.profile + "' physics=" +
+                      std::string(now.physics ? "on" : "off") + " substeps=" + std::to_string(now.substeps) +
+                      "）—— 它就是这个窗口此刻画的那一副骨架（同一份求值结果）。";
+    return finish(std::move(outcome));
+}
+
 AppOutcome AppSession::toggle_view(const std::string &which, const std::string &action) {
     AppOutcome outcome = begin(("toggle_" + which).c_str(), action);
     bool *flag = nullptr;
@@ -1732,11 +2030,15 @@ AppOutcome AppSession::help_usage(const std::string &action) {
     AppOutcome outcome = begin("help_usage", action);
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message =
-        "用法：File → 新建工程 / 导入 PMX · VMD / 打开工程 / 保存工程 / 导出烘焙 VMD / 退出"
-        "（文件动作要一个路径：真窗口里弹真 QFileDialog，无头下用 $MMDM_FILE_DIALOG_ANSWERS 注入答案）；"
-        "Edit → 撤销 / 重做 / 打关键帧；View → 视口 / 时间轴 / 面板；Help → 用法 / 关于。"
-        "无头验收：mmdm_gui --window-probe --window-op trigger:<动作稳定名>（见 docs/build/qt-gui.md）。";
+    outcome.message = std::string(
+                          "用法：File → 新建工程 / 导入 PMX · VMD / 打开工程 / 保存工程 / 导出烘焙 VMD / 退出"
+                          "（文件动作要一个路径：真窗口里弹真 QFileDialog，无头下用 $MMDM_FILE_DIALOG_ANSWERS "
+                          "注入答案）；") +
+                      "Edit → 撤销 / 重做 / 打关键帧；View → 视口 / 时间轴 / 面板 / 物理预览（切**会话的** "
+                      "profile：默认 " + kAppSessionProfileDefault +
+                      " = 真的推进物理，none = 纯 FK/IK）；Help → 用法 / 关于。"
+                      "无头验收：mmdm_gui --window-probe --window-op trigger:<动作稳定名>"
+                      "（见 docs/build/qt-gui.md）。";
     return finish(std::move(outcome));
 }
 
@@ -1744,10 +2046,23 @@ AppOutcome AppSession::help_about(const std::string &action) {
     AppOutcome outcome = begin("help_about", action);
     outcome.ok = true;
     outcome.status = "ok";
+    // ★ 票 09：把**物理状态**写进「关于」（现读：profile / 来源 / physics / substeps）—— 界面上一处
+    //   看得见的地方说清"窗口现在到底跑不跑物理"（"不搞静默默认"那条要求）。
+    const AppState now = state();
+    const AppPhysics physical = physics();
     outcome.message = std::string("关于 MikuMikuDream：这是默认窗口（双击启动的那一个）里的会话外壳；"
                                   "Qt build " QT_VERSION_STR " / runtime ") +
                       qVersion() + "；平台 " + QGuiApplication::platformName().toStdString() +
-                      "。会话状态见状态栏那一行（state_text() 的唯一拼写）。";
+                      "。★ 物理预览：" + (now.has_session
+                                              ? ("profile='" + now.profile + "'（来源 " + now.profile_origin +
+                                                 "）physics=" + std::string(now.physics ? "on" : "off") +
+                                                 " substeps=" + std::to_string(now.substeps) + "；第 " +
+                                                 std::to_string(physical.frame) + " 帧真的推进了 substep=" +
+                                                 (physical.advanced ? "1" : "0"))
+                                              : std::string("还没有会话；默认的那一份是 '" +
+                                                            std::string(kAppSessionProfileDefault) + "'")) +
+                      "（View → 物理预览 可以就地切换；预览与导出用的是同一个 profile）★。"
+                      "会话状态见状态栏那一行（state_text() 的唯一拼写）。";
     return finish(std::move(outcome));
 }
 
@@ -1874,6 +2189,8 @@ AppOutcome AppSession::trigger_action(const AppAction &action) {
     if (command == "toggle_viewport") return toggle_view("viewport", name);
     if (command == "toggle_timeline") return toggle_view("timeline", name);
     if (command == "toggle_panels") return toggle_view("panels", name);
+    // ★ 票 09：「物理预览」——切的是**会话的** profile（切一次 = 重建会话；见 toggle_physics 的注）★
+    if (command == "toggle_physics") return toggle_physics(name);
     AppOutcome outcome = begin(command.c_str(), name);
     outcome.status = "refused";
     outcome.message = "动作 " + quote(name) + " 接到的命令 " + quote(command) +

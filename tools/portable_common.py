@@ -488,6 +488,10 @@ WALKTHROUGH_NOTES = {
         "显示 / 隐藏时间轴（拖它的滑块就是擦洗）",
     "mmdm_action_view_panels":
         "显示 / 隐藏左边的面板（大纲 + 属性）",
+    # ★ 票 09 ★：新增的一项（动作清单只增）—— 一句人话按"清单里多一项就打包红"那条规矩补上。
+    "mmdm_action_view_physics":
+        "开 / 关**这个会话的**物理预览：开 = 用 stable 那份 profile 真的推进物理（与导出、与命令行 bake 的默认同一份），"
+        "关 = 纯 FK / IK（none）。当前状态看状态栏那一行（profile= / physics=）；切一次 = 用新 profile 重建会话（撤销栈与选择清空）",
     "mmdm_action_help_usage":
         "用法说明",
     "mmdm_action_help_about":

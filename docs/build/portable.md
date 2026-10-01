@@ -102,7 +102,7 @@ connect** 的构建 ⇒ 探针点名那个菜单项、打包与验收当场红�
 ## 包内 README 的"怎么用"那一节是**生成**的（★ 票 06 ★）
 
 它不是人写的：打包时跑一次**包里那个** `MikuMikuDream.exe --window-probe`，把 `app_actions()` 报出来的
-那一串（稳定名 + 显示文本，14 项）读回来，再从 `tools/portable_common.py` 的 `WALKTHROUGH_NOTES`
+那一串（稳定名 + 显示文本，★票 09★ 起 15 项）读回来，再从 `tools/portable_common.py` 的 `WALKTHROUGH_NOTES`
 （**键是稳定名**，不是中文）取每一项的一句人话，拼成那一节。
 
 * 于是"文档里写的名字"与"菜单里印的名字"是**同一份来源**，不可能漂成两份；

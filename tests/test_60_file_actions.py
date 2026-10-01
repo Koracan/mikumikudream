@@ -82,6 +82,9 @@ ACTIONS = {
     "mmdm_action_view_viewport": ("mmdm_menu_view", "toggle_viewport", 0),
     "mmdm_action_view_timeline": ("mmdm_menu_view", "toggle_timeline", 0),
     "mmdm_action_view_panels": ("mmdm_menu_view", "toggle_panels", 0),
+    # ★ 票 09 ★：**新增**的一项（动作清单只增不减）：View → 物理预览（切会话的 profile）。
+    #   本文件从票 05 交出来之后只动了这一格与下面那个计数（14 -> 15）。
+    "mmdm_action_view_physics": ("mmdm_menu_view", "toggle_physics", 0),
     "mmdm_action_help_usage": ("mmdm_menu_help", "help_usage", 0),
     "mmdm_action_help_about": ("mmdm_menu_help", "help_about", 0),
 }
@@ -586,8 +589,9 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(int(fields["ticket"]), ticket, "%s 的票号台账不对：%s" % (name, fields))
             self.assertNotIn("（票", fields["label"], "%s 的显示文本里有化石后缀：%s" % (name, fields))
         # ★ 票 05 ★：14 项（全都实现）——票 02 交出来时是 12 项（那时 03/05 还没做），票 03 之后 13 项。
-        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 14,
-                         "票 05 之后 14 项应当全都是 ticket=0")
+        # ★ 票 09 ★：15 项（票 09 **新加**了「物理预览」那一项；旧 14 项一项都没动）。
+        self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 15,
+                         "票 09 之后 15 项应当全都是 ticket=0（旧 14 项 + 新的物理预览）")
 
     def test_the_ticket_05_action_is_now_real_and_has_its_own_judgement(self):
         """★ 票 05 ★：原来这里钉的是"票 05 还要点名拒绝"（那是票 03 留下的**上限**：不是本票的活，

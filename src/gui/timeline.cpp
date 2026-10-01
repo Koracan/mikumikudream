@@ -758,8 +758,11 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         }
         // 会话选项：它们**是**装载记录（--profile/--substeps/--camera-aspect/--start/--end 与
         // --project-load 互斥，已在命令行点名拒绝 —— 两个来源必然漂）。
-        request_.profile = project_.session.profile;
-        request_.substeps = project_.session.substeps;
+        // ★ 票 09：唯一例外是调用方**点名**的 profile 覆盖（窗口的「物理预览」开关；见 request 的
+        //   同名字段）：非空时 profile 用它的，substeps 用 request 自己带来的那一个。
+        const bool profile_overridden = !request.profile_override.empty();
+        request_.profile = profile_overridden ? request.profile_override : project_.session.profile;
+        request_.substeps = profile_overridden ? request.substeps : project_.session.substeps;
         request_.frame_cache = project_.session.frame_cache;
         request_.camera_aspect = project_.viewport.camera_aspect;
         request_.start_frame = project_.start_frame;

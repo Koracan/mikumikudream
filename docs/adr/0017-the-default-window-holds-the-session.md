@@ -36,6 +36,22 @@
    `tools/check_portable.py` 的 `check_window_path()` 里，**打 zip 之前就跑** ——
    菜单没接上 ⇒ **打不出包**（不是"打出来再等测试发现"）。
 
+### 补记（票 09，2026-10-02）：会话**默认跑物理**，而且开关看得见
+
+上面第 1 条"窗口持有会话"落地时，会话的 profile 被钉成常数 `none`（没有物理步进器 ⇒ 预览纯 FK/IK），
+导出那一段又写着"会话 profile 是 none ⇒ `--physics off`" ⇒ 产物**忠实再现了一个没有物理的会话**
+（用户报"预览与导出几乎无物理，只有发梢轻微晃动"；引擎没坏，18586 个位置键的差别在票 09 的实测里）。
+补记这条口径（它不改第 1–6 条，也不改 ADR-0004/0009）：
+
+* **会话的 profile 默认就是物理那一份**（`kAppSessionProfileDefault`，与 CLI 的默认同一份：经唯一的
+  `resolve_physics_profile()` 解析，找不到文件才用内置等价物 + 那条 `[WARN]`）。"窗口里不跑物理"
+  从此不是默认，而是**一个选择**；
+* 那个选择**看得见**：`View → 物理预览`（可勾 + 状态栏 / 关于里的 `profile=` / `physics=` 现读）。
+  切它就是**用新 profile 重建会话**（`TimelineSession::open()`）—— 没有"只影响预览的影子开关"；
+* 因此**导出的就是窗口里跑过的那一份**：导出按**会话的** profile / substeps 传参（`physics=on` 那条
+  支路），`tests/test_65_physics_in_the_window.py` 用"默认会话说 vs `--profile none` 的同一帧同一批骨"
+  与"导出 == CLI `--physics on --profile stable --substeps N` 的逐字节"两条判据钉着它。
+
 ## 考虑过的其他选项
 
 * **保持"骨架 + 探针"当交付**（现状）：三条既有验收都真、都绿，而用户拿到的东西点不动 ——

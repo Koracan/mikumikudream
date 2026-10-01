@@ -54,6 +54,7 @@
 #include "gui/viewport_cli.h"   // 票 14：--viewport-dump / --viewport-render / --rhi-probe
 #include "gui/shell.h"
 #include "gui/timeline_panel.h"   // 票 04：探针读时间轴控件的**活**游标（Report / frame()）
+#include "physics/physics_profile.h"   // ★ 票 09：--profile 用**唯一**的 resolve_physics_profile 判一次 ★
 
 namespace {
 
@@ -72,7 +73,7 @@ int count_size_checked()
 void printUsage()
 {
     std::printf("用法：mmdm_gui [--version|-v] [--self-test] [--smoke-test] "
-                "[--window-probe [--window-op <op>]... [--window-shot <png>]] "
+                "[--window-probe [--profile <name|path>] [--window-op <op>]... [--window-shot <png>]] "
                 "[--screenshot <path.png> [--screenshot-size WxH]] "
                 "[--timeline-dump <file.json>] [--timeline-scrub <帧[,帧...]>] [--timeline-play <首>-<末>] "
                 "[--timeline-window] [--timeline-probe] [--no-frame-cache] "
@@ -100,6 +101,14 @@ void printUsage()
                 "               尺寸没交进来 ⇒ 点名拒绝）/ ledger（读 Viewport::uploads() 的**真**上传账本；\n"
                 "               无头 ⇒ 点名说清\"要真窗口\"，绝不把空账本当绿）/ play:<滴答数>（**真的**驱动\n"
                 "               时间轴控件：play -> tick × n -> pause，每一滴答走会话的 advance()）\n"
+                "               ★ 票 09 ★ dump-bones:<path>（把**这个会话此刻那一帧**的每骨世界矩阵写成\n"
+                "               JSONL，与 dump_bones --format json 同一批字段 —— \"窗口里看见的那一帧\"与\n"
+                "               \"导出的那一帧\"因此可以在同一帧、同一批骨上逐位对账；没有会话 ⇒ 点名拒绝）\n"
+                "  --profile <name|path>  ★ 票 09：窗口会话这一次运行要用的物理 profile ★（默认 \"stable\"，\n"
+                "               与 CLI 的默认同一份：真的推进物理）。none = 纯 FK/IK。名字在这里就用**唯一**的\n"
+                "               resolve_physics_profile 判一次：.json 路径不存在 / 打错的名字 ⇒ **点名拒绝**\n"
+                "               （rc=2；\"stable\" 这个名字找不到文件时按内置等价物 + 那条 [WARN] 走 —— 与 CLI\n"
+                "               的默认同一个兜底）。会话里的开关是 View → 物理预览，见状态栏的 physics= 那一格\n"
                 "  --window-shot <png>  ★ 票 07：**给眼睛看**的真窗口图（装好模型、擦到某一帧）★ ——\n"
                 "               只在 --window-probe 下有意义；**不是判据**（不比对像素、不存基线、不进\n"
                 "               tools\\test.bat 的判定）。要真窗口 + 有会话 + 视口像素非零，缺一条**点名拒绝**\n"
@@ -450,6 +459,12 @@ struct WindowArgs {
     int exit_code = 2;
     std::string message;
     std::vector<mmdm::gui::WindowOp> ops;
+    // ★★ 票 09：--profile <name|path> —— 窗口会话这一次运行要用的物理 profile ★★
+    //   不给 = kAppSessionProfileDefault（"stable"，真的推进物理）。它在这里就被**唯一**的
+    //   resolve_physics_profile 判过一遍：装不进来 / 打错字（名字找不到文件，且不是 "stable" /
+    //   "builtin" 这一对文档化的名字）⇒ rc=2 点名拒绝（一个会话都不会建起来 —— 不留半个产物）。
+    bool profile_given = false;
+    std::string profile;
     // ★ 票 07：--window-shot <png>（**给眼睛看**的真窗口图；不是判据）★
     bool shot_requested = false;
     std::string shot_path;
@@ -510,6 +525,56 @@ WindowArgs parse_window_args(int argc, char** argv)
                 return args;
             }
             args.ops.push_back(op);
+            continue;
+        }
+        // ★★ 票 09：--profile <name|path> ★★
+        if (arg == "--profile") {
+            if (args.profile_given) {
+                args.error = true;
+                args.exit_code = 1;
+                args.message = "[FAIL] --profile 给了两次（会话只有一个 profile 选择）";
+                return args;
+            }
+            if (!value("--profile", &text)) return args;
+            if (text.empty()) {
+                args.error = true;
+                args.exit_code = 2;
+                args.message = "[FAIL] --profile 需要一个值：一个 profile 名（如 stable）或一个 .json 路径"
+                               "（none = 纯 FK/IK）";
+                return args;
+            }
+            args.profile_given = true;
+            args.profile = text;
+            // 名字/路径在这里判一次：**唯一**的 resolve_physics_profile（与装载那条路同一份实现）。
+            // 两条会红的路：① .json 路径不存在 / 读不动 / 字段不合法；② 名字找不到文件 —— 后者只有
+            // 文档化的那几个名字（stable / builtin / builtin-mmd）允许退回内置等价物（那条 [WARN] 与
+            // CLI 的默认同一个兜底），别的名字一律点名拒绝（打错字不许静默降级成"跑成功了"）。
+            if (text != "none") {
+                const mmdm::PhysicsProfileLoad loaded = mmdm::resolve_physics_profile(text);
+                if (!loaded.ok()) {
+                    std::string joined;
+                    for (const std::string& line : loaded.errors) {
+                        if (!joined.empty()) joined += " | ";
+                        joined += line;
+                    }
+                    args.error = true;
+                    args.exit_code = 2;
+                    args.message = "[FAIL] --profile " + text + "：这份 profile 装不进来：" + joined +
+                                   "（一个会话都没建起来；把路径改对，或者给一个具名 profile）";
+                    return args;
+                }
+                const bool documented = text == "stable" || text == "builtin" || text == "builtin-mmd";
+                if (!loaded.profile.is_named_file() && !documented) {
+                    args.error = true;
+                    args.exit_code = 2;
+                    args.message = "[FAIL] --profile " + text + "：找不到这个名字的 profile 文件（找过："
+                                   "$MMDM_PROFILES_DIR/<name>.json 与 <mmdm_gui.exe>/../profiles/<name>.json）"
+                                   "—— 打错的名字**不许**静默退回内置默认（那会让「没找到」看起来像「跑成功了」）。"
+                                   "文档化的名字只有 stable / builtin / builtin-mmd（那一个允许用内置等价物 + "
+                                   "一条 [WARN]），或者给一个存在的 .json 路径；要纯 FK/IK 就给 none。";
+                    return args;
+                }
+            }
             continue;
         }
         // ★ 票 07：--window-shot <png> —— 一张"给眼睛看"的真窗口图（装好模型、擦到某一帧）★
@@ -914,6 +979,28 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                 outcome.edit_has_translation ? 1 : 0, outcome.edit_has_rotation ? 1 : 0);
 }
 
+// ★★ 票 09：[PHYSICS] 那一行 —— "这个会话到底跑不跑物理" + 这一帧"同一批骨"的指纹 ★★
+//
+// 为什么要有它：票面的判据要的是"窗口**默认**跑物理"与"物理真的在动"，而这两件事在指纹（蒙皮顶点）
+// 上只能看出"变了"。这一行把**会话的 profile / 来源 / 子步数 / 有没有步进器 / 这一帧有没有真的推进**
+// 与**骨级指纹**（world/bone/pose）并排交出来 —— 它就是"物理真的在跑"的出口。
+// 每一格都是现读（AppSession::physics()），与状态栏 / [STEP] state= 读的是同一份数据。
+void print_physics_evidence(mmdm::gui::MainWindow& window, std::size_t index)
+{
+    const mmdm::gui::AppPhysics physical = window.session().physics();
+    std::printf("[PHYSICS] window op %zu has_session=%d profile=%s origin=%s substeps=%d step_seconds=%s "
+                "stepper=%d advanced=%d frame=%d bones=%zu world_sha256=%s bone_sha256=%s pose_sha256=%s "
+                "vertex_sha256=%s\n",
+                index, physical.has_session ? 1 : 0,
+                physical.profile.empty() ? "-" : physical.profile.c_str(),
+                physical.profile_origin.empty() ? "-" : physical.profile_origin.c_str(),
+                physical.substeps, number_text(physical.step_seconds).c_str(), physical.stepper ? 1 : 0,
+                physical.advanced ? 1 : 0, physical.frame, physical.bones,
+                physical.world_sha256.empty() ? "-" : physical.world_sha256.c_str(),
+                physical.bone_sha256.empty() ? "-" : physical.bone_sha256.c_str(),
+                physical.pose_sha256.empty() ? "-" : physical.pose_sha256.c_str(),
+                physical.vertex_sha256.empty() ? "-" : physical.vertex_sha256.c_str());
+}
 }  // namespace
 
 // 真窗口下 initialize() / 帧 / 上传都是毫秒级；这是上限（与 --gizmo-window 同一个数）。
@@ -925,6 +1012,10 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
     QApplication app(argc, argv);
 
     mmdm::gui::MainWindow window;
+    // ★★ 票 09：--profile —— 这一次运行的会话 profile（必须在**任何装载之前**交给会话）★★
+    //   不给 = app_session.h 的 kAppSessionProfileDefault（"stable"：窗口**默认真的推进物理**）。
+    //   它同时是"物理开"那一支的 profile（View → 物理预览 切回物理时用的就是它）。
+    if (args.profile_given) window.session().set_profile(args.profile);
     // ★ 票 04：真窗口那条路要**后端断言**（D3D11，与 --viewport-render / --gizmo-window 同一份）★
     //   后端策略必须在 show() 之前给：QRhiWidget 把声明放进控件树，顶层窗口第一次 show 时按它建。
     //   offscreen（无头）下 RHI 根本拿不到 ⇒ 不 arm（票 14 的纪律：无头模式不改变退出码，
@@ -964,6 +1055,12 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
                 static_cast<int>(mmdm::gui::key_widgets().size()),
                 static_cast<int>(mmdm::gui::key_widgets().size()),
                 qPrintable(mmdm::gui::menu_titles(window)));
+
+    std::printf("[INFO] gui window probe: 会话 profile 选择='%s'（--profile 给过=%d；不给 = 默认 '%s' —— "
+                "窗口默认真的推进物理。「物理预览」那一项（View 菜单）可以在会话里切；状态见每条 op 的 "
+                "[PHYSICS] 行与 state= 的 profile= / physics= 两格）\n",
+                window.session().profile_choice().c_str(), args.profile_given ? 1 : 0,
+                mmdm::gui::kAppSessionProfileDefault);
 
     // ★ 票 04：真窗口那条路先把 RHI 立起来（initialize() 的 D3D11 断言照旧）★
     if (!headless) {
@@ -1045,6 +1142,11 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
                         outcome.file_path.empty() ? "-" : outcome.file_path.c_str(),
                         outcome.file_from_queue ? 1 : 0, qPrintable(held));
         }
+        // ★★ 票 09：[PHYSICS] 一行 —— "这个会话到底跑不跑物理、这一帧有没有真的推进" ★★
+        //   每一格都是**现读**（会话的 meta() + 当前那一帧的求值指纹）—— 状态栏 / [STEP] state= 与它
+        //   读的是同一份数据（AppSession::physics()）。判据在 tests/test_65_physics_in_the_window.py：
+        //   profile / stepper / advanced 与 world_sha256（"同一批骨"的指纹）都要能判"物理真的在跑"。
+        print_physics_evidence(window, i);
         // ★ 票 03：三行**活控件**的字据 ★
         //   判据都是"控件里的那一份 vs 结论里的那一份"（逐字比，用同一个 %.9g 格式），
         //   而不是"源码里 grep 一句话" —— 这就是"控件与探针读同一个结论"那条契约。
