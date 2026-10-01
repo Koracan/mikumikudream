@@ -1,17 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 05：便携数据目录 —— 数据跟着包走；包放在不可写的地方也不崩。
-
-**会失败的路径**（本文件里真的跑）：
-
-  * 强制走便携路（`$MMDM_DATA_MODE=portable`）⇒ 数据根必须**真的**就是 exe 旁，
-    而且 config/ projects/ cache/ **真的**被建出来了（不是只打印一行声明）；
-  * 强制走用户目录路（`$MMDM_DATA_MODE=user`）⇒ 数据根必须在 `%LOCALAPPDATA%` 下；
-  * **真的不可写**：用 icacls 给一个目录 deny 写权限（不是"看属性位"）⇒ 探针必须判出不可写、
-    退到用户目录、打出一条可见的 [WARN]，而且 **rc=0（不崩）**；把 deny 撤掉 ⇒ 必须回到便携路；
-  * `$MMDM_DATA_MODE` 打错 ⇒ rc=2 并点名那个值（不许静默按自动判）；
-  * `--data-dir` 多给参数 ⇒ rc=2。
-"""
 import os
 import shutil
 import subprocess
@@ -29,7 +16,6 @@ for _path in (HERE, TOOLS):
 import portable_common as common   # noqa: E402
 import portable_support as support  # noqa: E402
 
-#: 用**便携构建**的那个 CLI（票 05 的判据是产品行为，与 dev 构建无关；两个都指向同一份实现）。
 MMDM_CANDIDATES = (os.path.join(support.PORTABLE_EXE_DIR, common.CLI_BUILD_NAME),
                    os.path.join(ROOT, "build", common.CLI_BUILD_NAME))
 
@@ -62,7 +48,6 @@ def norm(path):
 
 
 class TheTwoAutomaticPathsTest(unittest.TestCase):
-
     def test_the_portable_mode_really_puts_data_next_to_the_exe(self):
         mmdm = cli_path(self)
         proc = run_data_dir(mmdm, {"MMDM_DATA_MODE": "portable"})
@@ -104,14 +89,11 @@ class TheTwoAutomaticPathsTest(unittest.TestCase):
 
 
 class TheUnwritableCaseTest(unittest.TestCase):
-    """★ 票 05 的硬要求 ★ 不可写时**不许崩**，而且要有可见提示说明数据落在哪。"""
-
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="t05-unwritable-")
         self.ro = os.path.join(self.tmp, "ro")
         os.makedirs(self.ro)
         self.mmdm = cli_path(self)
-        # 只拷 exe：--data-dir 不加载 CPython，判据只与"exe 在哪"和"那儿能不能写"有关。
         self.target = os.path.join(self.ro, common.CLI_BUILD_NAME)
         shutil.copyfile(self.mmdm, self.target)
 
@@ -120,13 +102,8 @@ class TheUnwritableCaseTest(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def deny(self, on):
-        """用 icacls 给目录加/去写拒绝。**读属性位判不出这件事**（实测：加完 deny 之后
-        FILE_ATTRIBUTE_READONLY 一点没变，而 CreateFile 已经 5 号拒绝了）。"""
         action = "/deny" if on else "/remove:d"
         target = "'%s'" % self.ro.replace("'", "''")
-        # 注意：这是 **PowerShell** 的格式串，占位符是 {0}，不是 Python 的 %s。
-        # 写成 %s 的话 icacls 会去找一个叫 "%s" 的账户（实测：No mapping between account names
-        # and security IDs was done），deny 根本没加，失败路径反而把自己判红。
         arg = "('{0}:(WD,AD,WA)' -f $env:USERNAME)" if on else "$env:USERNAME"
         script = "icacls %s %s %s" % (target, action, arg)
         proc = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],

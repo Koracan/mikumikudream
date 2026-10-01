@@ -1,37 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 06（.scratch/gui-motion-editing/issues/06-flag-scope-sinks-into-operators.md）：
-flag 适用域守卫**下沉到算子层** —— 算子在注册时声明自己接受哪些 flag，校验只有一个入口。
-
-改前的洞（基线上实测过，见 §反证 C 的记录）：表挂在两处 —— CLI 前端按**算子名字** if/else 逐个点名，
-以及 bake/report 算子自己。dump_bones（mmdm_eval）与 physics_probe 没有自守卫，而 mmdm_eval 不能反向
-依赖 mmdm_report，于是**从 Python 调用**这两条越界组合是**静默成功**的：
-
-    execute_operator("dump_bones", ... substeps="4")      # 不给 --profile -> ok=True
-    execute_operator("physics_probe", ... instances="2")  # 不给 --synthetic -> ok=True
-
-而且产物与"不给那条 flag"**逐位相同**（cmp 复测）—— 绿的是"什么都没判过"。
-
-改后：算子在工厂里声明 op.flag_scope_error（唯一一份表仍是 src/core/flag_scope.{h,cpp}），
-mmdm::run_operator() 是 CLI / Python / 将来 GUI 的**同一个入口**（validate_params -> 声明 -> execute）。
-
-本文件钉五件事：
-  ① 从 Python 调越界组合 => FlagScopeError（RuntimeError 子类），exit_code=2，str(exc) 与 CLI 的
-     stderr 行**逐字相同**，result 是 ok=false 的同一形状；**未捕获**时 mmdm -b --python 的
-     进程退出码也是 2（与 CLI 同码，tech lead 裁决 1）—— 捕获住之后进程码由脚本自己决定；
-  ② 拒绝 = 什么都没做（不建目录、不写半个产物文件）；
-  ③ 正对照：正确用法下这些 flag 仍然真的生效（不是"把功能关掉"）；
-  ④ 结构钉：表只有 core 那两份文件；CLI 前端不再按算子名字调表；四个算子的工厂都真的写了声明；
-  ⑤ physics_selftest --profile 仍是**点名 WARN**（ok=true、没有 exit_code）—— 唯一一条例外不许被"统一"掉。
-
-反证（手工做一次、记录在票面；本文件本身不含"临时开关"）：
-  A 删掉某个算子的声明（op.flag_scope_error 置空）=> ①/② 对应用例当场红（回到静默成功）；
-  B 放宽 bake 的 --output/--output-dir 判据 => 那条用例红（rc/ok 回到成功）；
-  C 对**基线二进制**跑本文件 => ①/② 全红（Python 侧静默成功），这就是这张票的价值证明。
-
-测试缝：CLI 子进程 + 嵌入 CPython（mmdm -b --python）；产物写在 build/test-tmp/t06-flag-scope 下。
-注意 Python 侧的参数名就是命令行名字（含连字符），所以 --output-dir / --h1-mode 这类只能 **{...} 传。
-"""
 import json
 import os
 import shutil
@@ -47,7 +14,6 @@ CHAIN_MOTION = os.path.join(FIXTURES, "chain-hang.vmd")
 DROP = os.path.join(FIXTURES, "single-body-drop.pmx")
 PROFILE = os.path.join(ROOT, "profiles", "stable.json")
 
-# 探针脚本：把"调用算子的结果/异常"打成可断言的字段行。同一个脚本在旧二进制上跑就是"静默成功"。
 PY_PROBE = """import mmdm
 
 try:
@@ -89,7 +55,6 @@ def text_of(proc):
 
 
 def parse_probe(proc):
-    """把探针脚本的字段行切成 {字段: [值, ...]}（LOG 会有多行）。"""
     fields = {}
     for line in proc.stdout.splitlines():
         key, sep, value = line.partition(" ")
@@ -100,7 +65,6 @@ def parse_probe(proc):
 
 
 def run_call(expr, script_name="probe.py"):
-    """把 `mmdm.execute_operator(...)` 表达式交给嵌入 CPython 跑，返回 (proc, fields)。"""
     script = out_path(script_name)
     with open(script, "w", encoding="utf-8", newline="\n") as handle:
         handle.write(PY_PROBE.replace("CALL_EXPR", expr))
@@ -109,7 +73,6 @@ def run_call(expr, script_name="probe.py"):
 
 
 def manifest_path():
-    """bake 一份 manifest.json 当输入（越界用例需要一份真实清单）；失败直接抛断言。"""
     cached = out_path("drop/manifest.json")
     if os.path.exists(cached):
         return cached
@@ -121,8 +84,6 @@ def manifest_path():
 
 
 class PythonPathRefusalTest(unittest.TestCase):
-    """① 从 Python 调越界组合：同一个拒绝、同一段文本、等价的可断言结果。"""
-
     def assert_refused(self, proc, fields, flag, requirement):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(fields.get("EXC", ["<missing>"])[0], "FlagScopeError",
@@ -178,8 +139,6 @@ class PythonPathRefusalTest(unittest.TestCase):
 
 
 class CliAndPythonAgreeTest(unittest.TestCase):
-    """② CLI 与 Python 的拒绝必须是**同一个判定**：rc=2、同一行文本（逐字）。"""
-
     def assert_same_refusal(self, cli, fields, flag):
         self.assertEqual(cli.returncode, 2, text_of(cli))
         self.assertEqual(cli.stdout, "", "拒绝时 stdout 不许有半行绿色输出")
@@ -227,8 +186,6 @@ class CliAndPythonAgreeTest(unittest.TestCase):
 
 
 class PositiveControlTest(unittest.TestCase):
-    """③ 正对照：正确用法下 flag 仍然**真的生效**（证明不是把功能关掉），并且没有 exit_code。"""
-
     def assert_ok(self, proc, fields):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(fields.get("EXC", ["<missing>"])[0], "<none>", text_of(proc))
@@ -272,8 +229,6 @@ class PositiveControlTest(unittest.TestCase):
         self.assertTrue(any("[OK] report --verify" in line for line in fields["LOG"]), fields["LOG"])
 
     def test_physics_selftest_profile_stays_a_named_warning_not_a_refusal(self):
-        # ⑤ 唯一一条例外：--profile 退成**点名 WARN**（证据 tests/test_01_cli.py:116/126/175 断言 rc=0）。
-        # 它**不**声明 flag_scope_error；谁把它也"统一"成拒绝，这条就红。
         expr = "mmdm.execute_operator(\"physics_selftest\", substeps=\"2\", profile=\"builtin\")"
         proc, fields = run_call(expr, "probe-ok-selftest.py")
         self.assert_ok(proc, fields)
@@ -284,12 +239,6 @@ class PositiveControlTest(unittest.TestCase):
 
 
 class UncaughtRefusalExitCodeTest(unittest.TestCase):
-    """裁决 1：「未捕获的拒绝」必须让**进程**也以 rc=2 结束（与 CLI 同码）。
-
-    捕获住 → 进程码由脚本自己决定（逃生口）；别的未捕获异常 → 仍然是 1。
-    反向的混淆同样不许：catch 住拒绝之后再崩在别处，也必须还是 1。
-    """
-
     TARGET = os.path.join(TMP, "rc2.jsonl")
 
     def script(self, name, body):
@@ -344,8 +293,6 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
 
 
 class TableLocationTest(unittest.TestCase):
-    """④ 结构钉：表只有一份、CLI 不再按算子名字查表、四个算子都真的写了声明。"""
-
     def read(self, relative):
         with open(os.path.join(ROOT, relative), encoding="utf-8") as handle:
             return handle.read()
@@ -366,8 +313,6 @@ class TableLocationTest(unittest.TestCase):
         self.assertIn("mmdm::run_operator(", text, "CLI 必须走那个唯一入口")
 
     def test_every_guarded_operator_declares_its_flag_scope(self):
-        # 声明写在**算子自己的工厂**里（这正是本票的重点）。删掉任意一条 -> 这条红；
-        # 把它改成恒返回空串 -> 上面的行为用例红（票面的反证 A）。
         for path, factory in (("src/report/report_operator.cpp", "report_flag_scope_error"),
                               ("src/bake/bake_operator.cpp", "bake_flag_scope_error"),
                               ("src/eval/dump_bones_operator.cpp", "dump_bones_flag_scope_error"),

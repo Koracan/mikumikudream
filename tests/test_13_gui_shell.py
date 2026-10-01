@@ -1,35 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 13（.scratch/gui-motion-editing/issues/13-gui-shell-and-headless-smoke.md）：
-GUI 外壳的**无头冒烟** + 嵌入 CPython 的算子调用。
-
-缝（plan §7 / spec「GUI 的每一块逻辑都必须能被无头调用」）：**子进程**跑 build/mmdm_gui.exe，
-只断言退出码与 stdout/stderr —— 不显示窗口、不看像素、不比对截图。没有第二条缝。
-
-本文件钉四件事：
-  ① --smoke-test：offscreen 下把**整个控件树**建起来、跑一次布局，按 **objectName** 断言关键控件
-     （菜单栏 + File/Edit/View/Help、dock 面板、时间轴占位、视口占位…）都在、可见、**尺寸非零**；
-     缺谁就**点名**谁并以非零码退出。
-  ② 报告里每个关键控件一行（名字 + 尺寸），本文件**独立**钉住「哪些名字算关键」——
-     名单来自票面（菜单 / 面板 / 时间轴占位 / 视口占位 / 帮助菜单），不是从实现的表里抄的。
-  ③ --python <script>：无头建起外壳后跑一段嵌入 CPython 脚本，脚本里 mmdm.execute_operator(...)
-     真的调到算子（version / dump_bones），产物落盘。
-  ④ 环境纪律：**必须自己把 <Qt>/bin 前置到子进程 PATH**（本机 PATH 上还有另一份 Qt 会遮蔽钉死的
-     6.11.2 ⇒ --version 会以「build 6.11.2 / runtime 6.x」红，那是**假红**）。
-
-跳过与红的分界（docs/agents/test-disciplines.md §2）：
-  * build/mmdm_gui.exe 不在（干净克隆 / 没装 Qt）⇒ **skip**。理由里给出：缺哪个具体文件、
-    **按顺序的全部候选路径**（$MMDM_GUI_EXE → <树根>/build/mmdm_gui.exe；$MMDM_QT_ROOT →
-    **<主检出>/.dsh/qt/6.11.2/msvc2022_64**（第一自动候选：工作树可能在仓库外）→ <树根>/.dsh/qt/...
-    → 祖先链上的 .dsh/qt/...）、以及取回/重建命令；
-  * **显式指定**了 $MMDM_GUI_EXE / $MMDM_QT_ROOT 却不在 ⇒ **红**（路径写错必须当场看得见）；
-  * 本机默认位置在 ⇒ **真的跑**（基线：skip 0 条）。
-
-反证（手工做一次、原始输出记在票面 Comments；本文件不藏临时开关 —— 开关会让正控失去意义）：
-  A 注掉 shell.cpp 里把时间轴加进布局的那一行 ⇒ 重新 build ⇒ ① 红且点名 mmdm_timeline；
-  B 把视口从布局里摘掉（尺寸 0x0）⇒ ① 红且点名 mmdm_viewport（尺寸 0x0）；
-  C 脚本调不存在的算子 / 越界 flag ⇒ ③ 对应子用例红且点名（unknown operator / --substeps）。
-"""
 import os
 import re
 import subprocess
@@ -41,7 +10,7 @@ ROOT = os.path.dirname(HERE)
 TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
-import dsh_root  # noqa: E402 —— `.dsh/` 寻址的唯一实现
+import dsh_root  # noqa: E402
 
 EXE_ENV = "MMDM_GUI_EXE"
 QT_ENV = "MMDM_QT_ROOT"
@@ -57,27 +26,21 @@ FETCH_QT = 'cmd //c "tools\\fetch_qt.bat"'
 BUILD_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && cmd //c "tools\\build.bat"'
 TEST_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && cmd //c "tools\\test.bat"'
 
-# 关键控件的名字（**独立**于 src/gui/shell.cpp 的那张表）：票面要求「菜单 / 面板 / 时间轴占位 /
-# 视口占位」+「要有帮助菜单」。两边中只有一边被改动时，本文件与冒烟里有一个人会红。
 KEY_WIDGET_NAMES = ("mmdm_menubar", "mmdm_menu_help", "mmdm_central", "mmdm_viewport",
                     "mmdm_timeline", "mmdm_dock_outliner", "mmdm_dock_properties")
 SIZED_WIDGET_NAMES = ("mmdm_central", "mmdm_viewport", "mmdm_timeline", "mmdm_dock_outliner",
                       "mmdm_outliner_tree", "mmdm_dock_properties", "mmdm_properties_body",
                       "mmdm_statusbar")
 
-# 「绿」那份报告里每个控件一行：[OK]   <objectName> [人话]: visible=1 size=<W>x<H>
 SIZE_LINE = re.compile(r"^\[OK\]\s+(?P<name>[A-Za-z_][A-Za-z0-9_]*)\s+\[[^\]]*\]: visible=1 "
                        r"size=(?P<width>\d+)x(?P<height>\d+)$")
 
 
-# ---------------------------------------------------------------- 环境定位（skip vs 红）
 def qt_sub():
-    """钉死的 Qt 在 `.dsh/` 下的子路径（与 `tools/verify_qt.py` 的 `QT_SUB` 同一个）。"""
     return ("qt", QT_VERSION, QT_ARCH)
 
 
 def exe_candidates():
-    """build/mmdm_gui.exe 的候选（按查找顺序）：(路径, 说明, 是不是显式指定)。"""
     candidates = []
     explicit = os.environ.get(EXE_ENV)
     if explicit:
@@ -88,19 +51,12 @@ def exe_candidates():
 
 
 def qt_candidates():
-    """钉死的 Qt 6.11.2 安装根的候选（按查找顺序）：`(路径, 说明, 是不是显式指定)`。
-
-    ★ 顺序由 `tools/dsh_root.py` 给（**唯一实现**，与其余三个定位器同一份）：
-    `$MMDM_QT_ROOT`（显式覆盖，**最高**，不回落）> **`<主检出>/.dsh/qt/</版本>/<arch>`**（**第一自动候选**：
-    工作树可能在**仓库外**，而 Qt 全机只有主检出那一份）> `<树根>/.dsh/qt/...` > 祖先链。★
-    """
     explicit = os.environ.get(QT_ENV)
     candidates = []
     for label, path in dsh_root.candidates(qt_sub(), anchor=ROOT):
         is_explicit = bool(explicit) and os.path.abspath(explicit) == path
         candidates.append((path, label, is_explicit))
     if dsh_root.main_checkout(ROOT)[0] is None:
-        # 拿不到就**不猜**，但必须在消息里看得见为什么（候选表不许少一条而不说明）。
         candidates.append((None, "<主检出>/.dsh/qt/%s/%s（拿不到：%s）"
                            % (QT_VERSION, QT_ARCH, dsh_root.main_checkout(ROOT)[1]), False))
     return candidates
@@ -118,7 +74,6 @@ def _render_candidates(label, candidates, ok):
 
 
 def skip_reason(exes, qts):
-    """skip 的理由：缺的是哪个具体文件 + 按顺序的全部候选路径 + 取回/怎么补。"""
     qt_bin_ok = lambda path: os.path.isdir(os.path.join(path, "bin"))  # noqa: E731
     return (
         "缺 %s（或它运行所需的 <Qt>/bin）：GUI 目标只在 MMDM_QT_ROOT 通过 tools/verify_qt.py 的"
@@ -147,8 +102,6 @@ class GuiEnvironment(object):
 
 
 def resolve_gui_environment():
-    """能跑冒烟的 (mmdm_gui.exe, <Qt>/bin)；找不到 ⇒ SkipTest（带原因 + 全部候选 + 取回命令）。
-    显式指定却指空 ⇒ AssertionError（**红**：路径写错必须当场看得见）。"""
     exes = exe_candidates()
     chosen_exe = None
     for path, note, explicit in exes:
@@ -184,7 +137,6 @@ _ENVIRONMENT = None
 
 
 def gui_environment():
-    """解析一次并记住（成功才记；SkipTest 每次都重新抛，理由一致）。"""
     global _ENVIRONMENT
     if _ENVIRONMENT is None:
         _ENVIRONMENT = resolve_gui_environment()
@@ -192,8 +144,6 @@ def gui_environment():
 
 
 def run_gui(*argv, **kwargs):
-    """跑一次 mmdm_gui：**自己把 <Qt>/bin 前置到 PATH**（否则被系统那份 Qt 遮蔽 ⇒ 假红），
-    并强制 QT_QPA_PLATFORM=offscreen（不显示窗口）。"""
     timeout = kwargs.pop("timeout", 300)
     if kwargs:
         raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
@@ -209,10 +159,7 @@ def text_of(proc):
     return proc.stdout + proc.stderr
 
 
-# ---------------------------------------------------------------- ① 无头冒烟
 class GuiShellSmokeTest(unittest.TestCase):
-    """不显示窗口地构建整个控件树、跑一次布局，断言关键控件存在且没有崩溃。"""
-
     def test_smoke_is_green_and_names_every_key_widget(self):
         proc = run_gui("--smoke-test")
         blob = text_of(proc)
@@ -246,15 +193,12 @@ class GuiShellSmokeTest(unittest.TestCase):
                       "票面要求菜单含 File / Edit / View 与**帮助菜单**：\n%s" % proc.stdout)
 
     def test_version_reports_the_pinned_qt_at_build_and_runtime(self):
-        """这条同时是「<Qt>/bin 前置真的生效」的正控：被系统另一份 Qt 遮蔽时它会红（runtime≠build）。"""
         proc = run_gui("--version")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("Qt: build %s / runtime %s" % (QT_VERSION, QT_VERSION), blob)
 
     def test_ticket_12_self_test_numbers_are_unchanged_by_this_ticket(self):
-        """票 12 的回归钉：--self-test 那行输出里 window=320x200 / label=302x182 是它的验收数字，
-        票 13 把主窗口换成骨架之后**不许**把它们改掉（那是别人的验收）。"""
         proc = run_gui("--self-test")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
@@ -263,10 +207,7 @@ class GuiShellSmokeTest(unittest.TestCase):
         self.assertIn("top-level widgets=1", blob)
 
 
-# ---------------------------------------------------------------- ② 嵌入 CPython + 算子
 class EmbeddedPythonInTheGuiShellTest(unittest.TestCase):
-    """无头下执行一段脚本并**调用算子**（票面第 5 条）：GUI 侧与 CLI 是同一份嵌入实现。"""
-
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
@@ -301,7 +242,6 @@ print("GUI_PY_OK", version["operator"], dump["operator"], len(dump["log"]))
         self.assertGreater(os.path.getsize(out), 0, "产物是空文件")
 
     def test_script_arguments_after_the_separator_reach_the_script(self):
-        """文档里写的那条命令行形状：`--python script.py -- a b` ⇒ 脚本的 sys.argv[1:] 拿到 ['a', 'b']，rc=0。"""
         script = self.write_script("argv.py", """import sys
 
 print("ARGV", sys.argv[1:])
@@ -312,10 +252,7 @@ print("ARGV", sys.argv[1:])
         self.assertIn("ARGV ['alpha', 'beta']", proc.stdout)
 
 
-# ---------------------------------------------------------------- 反证（会失败的路）
 class GuiShellCounterProofsTest(unittest.TestCase):
-    """票面第 5 条的会失败的路：脚本调不存在的算子 / 越界 flag ⇒ 非零退出码 + **点名**。"""
-
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)

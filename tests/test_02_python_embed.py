@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 02：CPython 运行时的获取与校验 —— 钉死版本、按公布的 sha256 校验、随包走。
-
-**会失败的路径**（每一条都在本文件里真的跑一遍，不是写在文档里）：
-
-  * `--self-test`（工具自带，7 条反证）：哈希改一个字符 / 大小改一个字节 / 归档不在 /
-    期望版本改成 0.0.0 / `python314.dll` 改名 / `._pth` 抽掉一行 / 显式指定一个不存在的归档；
-  * 本文件另钉两条：`._pth` 抽掉之后**必须红**（隔离性不是口号），以及**pin 的字面版本号
-    只许出现在 tools/verify_python_pin.py**（别处再抄一份就会漂）。
-"""
 import os
 import shutil
 import subprocess
@@ -34,10 +24,7 @@ def run(argv, timeout=900):
 
 
 class ThePinnedArchiveTest(unittest.TestCase):
-    """归档这一层：版本 = pin、sha256 = 官方公布的那一串、成员齐。"""
-
     def test_the_pin_has_exactly_one_source(self):
-        """★ 主钉 ★ 版本号只在 tools/verify_python_pin.py 里出现一次（本模块不抄一份）。"""
         self.assertEqual(python_embed.VERSION, pin.PIN_VERSION)
         offenders = []
         for name in sorted(os.listdir(TOOLS)):
@@ -72,8 +59,6 @@ class ThePinnedArchiveTest(unittest.TestCase):
 
 
 class TheLayoutRuleTest(unittest.TestCase):
-    """包内布局：python3XX.dll 去包根，标准库与 ._pth 进 python/ —— 只有一处实现。"""
-
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="t02-embed-")
@@ -112,7 +97,6 @@ class TheLayoutRuleTest(unittest.TestCase):
         python_embed.unpack(self.archive, stage)
         rc, lines = python_embed.check_extracted(stage)
         self.assertEqual(rc, 0, "\n".join(lines))
-        # 反证：把期望版本换掉 ⇒ 必须红，而且要**同时**点名 DLL 自称的版本与期望的版本
         rc, lines = python_embed.check_extracted_version(stage, "0.0.0")
         blob = "\n".join(lines)
         self.assertEqual(rc, 1, blob)

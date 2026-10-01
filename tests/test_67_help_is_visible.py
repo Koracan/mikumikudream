@@ -1,30 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 11（.scratch/gui-wiring/issues/11-help-must-be-visible.md）：
-**Help 的「用法」「关于」真的有用（点下去看得见）**。
-
-病根（票面 §为什么，读代码确认过）：AppSession::help_usage() / help_about() 确实返回 ok=1 与一段
-message、也确实记了一行命令日志 —— **可是窗口里没有任何东西显示它**：状态栏那一行只放会话状态，
-那段话的唯一消费者是探针。这就是"只有探针看得见的功能"：命令是好的，**接线**缺了最后一步。
-
-本文件钉四件事（每条都有会失败的路径）：
-  ① **一处来源**：Help → 用法 显示的载荷与 mmdm_gui --help 的 stdout **逐字节相同**
-     （判据 = 两边的 sha256 + 逐字文本；漂一个字就红）；
-  ② **关于**里有四样（版本 / Qt build+runtime / 平台 / 许可与源码获取路径）—— 每样一条判据，
-     缺哪一项就在红里点名哪一项；期望值来自产品的**另一条**出口（--version / 探针的 platform=）；
-  ③ **无头不弹框**：显示决策是**纯函数** help_display_decision(平台, 窗口是否可见) 的结论，
-     探针打出它对三种输入组合的真值表；无头下结论必须是 log-only + 点名理由 + 面板没亮；
-  ④ **状态栏看得见**：无头下触发之后，状态栏那一行（**活控件**文本）里读得到载荷（不是只进日志）。
-
-★ 反证（**真做**：改源码 → 重建 → 红 → 还原 → 重建 → 绿；两条共用下面**同一个**判据函数）★
-  A 把用法文本换成**手抄的第二份**并让它漂一行 ⇒ ① 红（same_source_problem()）；
-  B 把关于文本里的许可路径删掉 ⇒ ② 红（missing_about_items() 点名缺哪一项）。
-  两条的原始输出记在票面 Comments。
-
-跳过与红的分界（与票 13/59/65 **同一份定位实现**，不抄第二份）：
-  * build/mmdm_gui.exe 或它要的 <Qt>/bin 不在 ⇒ **skip**（理由与候选路径由 test_13_gui_shell 给）；
-  * 本文件**不需要** miku / lamb（Help 那两项与模型无关）⇒ 没有 require_* 的红。
-"""
 import hashlib
 import os
 import re
@@ -36,10 +10,8 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-# 探针的跑法与解析**只有一份**（票 59 的实现）：本文件借它，不抄第二份。
 from test_59_window_wiring import run_probe, run_raw, text_of  # noqa: E402
 
-# ---- 探针的行（schema 固定：谁把字段删了/改名了，这些正则先红）----
 HELP_LINE = re.compile(
     r"^\[HELP\] window op (?P<index>\d+) kind=(?P<kind>\S+) platform=(?P<platform>\S+) "
     r"headless=(?P<headless>[01]) interactive=(?P<interactive>[01]) display=(?P<display>\S+) "
@@ -63,27 +35,21 @@ ACTION_LINE = re.compile(
     r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=(?P<objectName>\S+) "
     r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
 
-# 票 11 的纯函数对三种输入组合的结论（**本文件自己写一份**：判据不许从实现里抄）。
 TRUTH_TABLE = "headless:log-only,hidden:log-only,window:show"
-# 帮助面板的两个 objectName（本票新增；**不进** key_widgets()：那张表要求"可见"，而它默认隐藏）。
 HELP_DOCK = "mmdm_dock_help"
 HELP_TEXT = "mmdm_help_text"
-# 「关于」里必须够得着的许可与源码获取路径（ADR-0005 的义务：便携包 licenses/ 那一套）。
 REPO_LICENSE_FILES = ("licenses/LICENSE", "licenses/THIRD_PARTY_NOTICES",
                       "licenses/Qt-LGPL-3.0.txt", "licenses/Qt-GPL-3.0.txt")
-PACKER = "tools/portable_common.py"          # 把 licenses/Qt-SOURCE-OFFER.txt 放进包里的那一份配方
+PACKER = "tools/portable_common.py"
 PACKER_SOURCE_OFFER = "licenses/Qt-SOURCE-OFFER.txt"
-#: 配方里那条「包内路径 <- 仓库里的哪一份」清单（licenses/ 的每一份都是这么来的）。
 PACKER_ENTRY = re.compile(r'\("(?P<package>licenses/[^"]+)",\s*"(?P<source>repo:[^"]+)"\)')
 
 
 def sha256_text(text):
-    """Python 自己算（不听自报）：与产品里那一把尺子（mmdm::Sha256）对账。"""
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def flatten(text):
-    """多行 -> 一行：与 gui/usage_text.h 的 one_line() **同一条规则**（状态栏只放一行）。"""
     return text.replace("\n", " / ")
 
 
@@ -100,7 +66,6 @@ def help_lines(proc):
 
 
 def payload_block(proc, index, kind):
-    """[HELP-PAYLOAD] begin/end 之间那段**逐字**载荷（末尾补上那个换行）。"""
     lines = proc.stdout.split("\n")
     start = None
     for position, line in enumerate(lines):
@@ -123,8 +88,6 @@ def payload_block(proc, index, kind):
 
 
 def status_of(proc, index):
-    """**不要 strip 这一行**：载荷折成一行之后末尾是 " / "（那个空格也是内容的一部分；
-    strip 掉就等于偷偷放宽容差 —— "状态栏里逐字读得到载荷"这条判据会被它弄成空转）。"""
     for line in proc.stdout.split("\n"):
         match = STATUS_LINE.match(line)
         if match and int(match.group("index")) == index:
@@ -144,7 +107,6 @@ def action_lines(proc):
 
 
 def version_facts():
-    """期望值来自产品的**另一条**出口：--version（版本 / Qt build+runtime）。"""
     proc = run_raw("--version")
     blob = text_of(proc)
     version = None
@@ -163,7 +125,6 @@ def version_facts():
 
 
 def platform_fact(proc):
-    """期望值来自产品的另一条出口：探针自己的 platform= 那一格（**不是**测试猜的）。"""
     for line in proc.stdout.split("\n"):
         match = PROBE_INFO.match(line.strip())
         if match:
@@ -172,10 +133,6 @@ def platform_fact(proc):
 
 
 def missing_about_items(about_text, version, qt_build, qt_runtime, platform):
-    """② 的**唯一**判据函数（正控与反证 B 共用）：关于文本里每一项都要够得着。
-
-    返回 [(缺的那一项, 找过的那个字符串)]（空 = 绿）—— 缺哪一项就点名哪一项。
-    """
     required = [
         ("版本（--version 说的那一份）", version),
         ("Qt build 版本", "build %s" % qt_build),
@@ -191,7 +148,6 @@ def missing_about_items(about_text, version, qt_build, qt_runtime, platform):
 
 
 def same_source_problem(help_stdout, payload):
-    """① 的**唯一**判据函数（正控与反证 A 共用）。返回 None（绿）或点名的话（红）。"""
     if not payload.strip():
         return "窗口那条路**一个字节的载荷都没有**（Help → 用法 没接到任何文本上）"
     if payload == help_stdout:
@@ -210,11 +166,6 @@ def same_source_problem(help_stdout, payload):
 
 
 def package_license_mapping():
-    """从打包配方里读「包内路径 <- 仓库里的哪一份」（唯一出处：tools/portable_common.py 的清单）。
-
-    为什么要有这一层：包内路径与仓库路径**不是同一个**（licenses/LICENSE 是包里的名字，仓库里那份
-    叫 LICENSE）—— 只有按配方那份映射去查，"关于"点名的路径才真的指得着东西。
-    """
     with open(os.path.join(ROOT, PACKER.replace("/", os.sep)), encoding="utf-8") as handle:
         recipe = handle.read()
     return {match.group("package"): match.group("source")[len("repo:"):]
@@ -222,17 +173,11 @@ def package_license_mapping():
 
 
 def license_file_problems(about_text):
-    """「关于」点名的许可正文必须在包里真的会出现（点名的东西不在 ⇒ 那句话是空的）。
-
-    判据分两层：① 打包配方里有这条映射；② 映射指的那份仓库文件真的在。
-    licenses/Qt-SOURCE-OFFER.txt 是**打包时生成**的（不在仓库里）⇒ 由 test_the_source_offer_path...
-    那一条判"配方里有它"。
-    """
     problems = []
     mapping = package_license_mapping()
     for package in REPO_LICENSE_FILES:
         if package not in about_text:
-            continue                      # 「关于」没点名它 ⇒ 由 missing_about_items() 点名
+            continue
         if package not in mapping:
             problems.append("%s（打包配方 %s 里没有这条映射 ⇒ 包里不会出现这一份）" % (package, PACKER))
             continue
@@ -242,10 +187,7 @@ def license_file_problems(about_text):
     return problems
 
 
-# ---------------------------------------------------------------- ① 一处来源（用法 == --help）
 class TheUsageTextHasOneSourceTest(unittest.TestCase):
-    """Help → 用法 显示的载荷 == mmdm_gui --help 的 stdout（逐字节；漂一个字就红）。"""
-
     @classmethod
     def setUpClass(cls):
         cls.help = run_raw("--help")
@@ -264,7 +206,6 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
         self.assertIsNone(problem, problem)
 
     def test_the_payload_block_is_self_consistent(self):
-        """framing 自检：bytes / lines / sha256 三格与那段原文对得上（判据不是空转）。"""
         self.assertEqual(int(self.begin["bytes"]), len(self.payload.encode("utf-8")),
                          "载荷字节数与 [HELP-PAYLOAD] 那一行不符：\n%s" % text_of(self.probe))
         self.assertEqual(int(self.begin["lines"]), len(self.payload.splitlines()),
@@ -273,20 +214,17 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
                          "载荷的 sha256 与探针那一行不符（两把尺子不一致？）")
 
     def test_the_probe_itself_says_the_payload_matches_the_help_output(self):
-        """第二条独立通道：探针里的 payload_sha256（C++ 的 mmdm::Sha256）== Python 算的 --help。"""
         self.assertEqual(self.help_line["payload_sha256"], sha256_text(self.help_text),
                          "探针报的 payload_sha256 与 mmdm_gui --help 的 stdout 对不上：%s"
                          % self.help_line["raw"])
 
     def test_the_two_sides_are_not_both_empty(self):
-        """判据不许空转：两边都非空、都是那一份真用法（有 --help 才有的那些开关）。"""
         self.assertGreater(len(self.payload.encode("utf-8")), 2000, "载荷太短，不像用法文本")
         self.assertGreater(len(self.payload.splitlines()), 100, "载荷行数太少，不像用法文本")
         for needle in ("用法：mmdm_gui", "--window-probe", "--screenshot-size", "--rhi-probe"):
             self.assertIn(needle, self.payload, "载荷里缺 %r（这不是那份用法）" % needle)
 
     def test_a_one_character_drift_would_red_the_criterion(self):
-        """判据自己能被弄红（反证 A 在源码上真做；这里先证明这条判据不是恒绿）。"""
         broken = self.payload.replace("用法：mmdm_gui", "用法：mmdm_gui ", 1)
         problem = same_source_problem(self.help_text, broken)
         self.assertIsNotNone(problem, "把载荷改一个字节之后判据还是绿的 ⇒ 它是空转的")
@@ -305,10 +243,7 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
                          "状态栏那一行里读不到载荷：%s" % self.help_line["raw"])
 
 
-# ---------------------------------------------------------------- ② 关于里的四样
 class TheAboutTextCarriesEveryRequiredItemTest(unittest.TestCase):
-    """版本 / Qt build+runtime / 平台 / 许可与源码获取路径 —— 每样一条判据，缺一项就点名。"""
-
     @classmethod
     def setUpClass(cls):
         cls.probe = run_probe("trigger:mmdm_action_help_about")
@@ -328,7 +263,6 @@ class TheAboutTextCarriesEveryRequiredItemTest(unittest.TestCase):
                          "「关于」里缺这些项（每样都要够得着）：%s\n载荷：\n%s" % (missing, self.payload))
 
     def test_the_expected_values_come_from_the_products_own_other_exits(self):
-        """期望值不许是本文件猜的：版本与 Qt 来自 --version，平台来自探针自己的 platform= 那一格。"""
         self.assertTrue(self.version, "--version 没给出版本")
         self.assertTrue(self.qt_build and self.qt_runtime, "--version 没给出 Qt 版本")
         self.assertEqual(self.platform, "offscreen",
@@ -341,7 +275,6 @@ class TheAboutTextCarriesEveryRequiredItemTest(unittest.TestCase):
                          % problems)
 
     def test_the_source_offer_path_is_the_one_the_packer_generates(self):
-        """licenses/Qt-SOURCE-OFFER.txt 是**打包时生成**的（不在仓库里）⇒ 判"配方里有它"。"""
         with open(os.path.join(ROOT, PACKER.replace("/", os.sep)), encoding="utf-8") as handle:
             recipe = handle.read()
         self.assertIn(PACKER_SOURCE_OFFER, recipe,
@@ -356,10 +289,7 @@ class TheAboutTextCarriesEveryRequiredItemTest(unittest.TestCase):
                          "状态栏那一行里读不到载荷：%s" % self.help_line["raw"])
 
 
-# ---------------------------------------------------------------- ③ 无头不弹框（纯函数的结论）
 class NoModalWhenHeadlessTest(unittest.TestCase):
-    """显示决策是纯函数 help_display_decision(平台, 窗口是否可见) 的结论；无头 ⇒ 只记日志。"""
-
     @classmethod
     def setUpClass(cls):
         cls.proc = run_probe("trigger:mmdm_action_help_usage", "trigger:mmdm_action_help_about")
@@ -392,21 +322,16 @@ class NoModalWhenHeadlessTest(unittest.TestCase):
                              "面板控件要在树上（只是不亮）：%s" % fields["raw"])
 
     def test_the_truth_table_is_the_documented_one(self):
-        """纯函数的三种输入组合：无头（哪怕窗口"可见"）⇒ log-only；真平台 + 窗口可见 ⇒ show。"""
         for fields in self.lines:
             self.assertEqual(fields["truth_table"], TRUTH_TABLE,
                              "纯函数的真值表漂了：%s" % fields["raw"])
 
     def test_the_probe_judgement_is_not_vacuous(self):
-        """探针自己的 ⑤ 条判据会红：这里判的是"它现在真的绿"（红的那一次在票面 Comments 的反证里）。"""
         self.assertNotIn("[FAIL]", text_of(self.proc))
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
 
 
-# ---------------------------------------------------------------- ④ 状态栏看得见
 class TheStatusBarCarriesTheConclusionTest(unittest.TestCase):
-    """无头下触发之后，状态栏那一行（**活控件**文本）里读得到载荷 —— 不是只进日志。"""
-
     @classmethod
     def setUpClass(cls):
         cls.proc = run_probe("trigger:mmdm_action_help_usage", "trigger:mmdm_action_help_about")
@@ -423,7 +348,6 @@ class TheStatusBarCarriesTheConclusionTest(unittest.TestCase):
                             % (kind, len(status), status[-200:], len(folded), folded[-200:]))
 
     def test_the_session_line_is_still_the_prefix(self):
-        """票 01 的契约不动：成功 ⇒ 状态栏以「会话：」开头（Help 的载荷接在后面）。"""
         for index in (0, 1):
             status = status_of(self.proc, index)["statusbar"]
             self.assertTrue(status.startswith("会话："),
@@ -436,10 +360,7 @@ class TheStatusBarCarriesTheConclusionTest(unittest.TestCase):
             self.assertIn(first, status, "状态栏里连载荷第一行都读不到：%r" % first)
 
 
-# ---------------------------------------------------------------- 失败路径
 class FailurePathsTest(unittest.TestCase):
-    """无头触发 ⇒ 只记日志那一支并说明为什么；未知动作名 ⇒ 点名拒绝。"""
-
     def test_an_unknown_action_name_is_refused_by_name(self):
         proc = run_probe("trigger:mmdm_action_no_such_help")
         blob = text_of(proc)
@@ -449,7 +370,6 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn("mmdm_action_help_usage", blob, "拒绝文本要把清单列出来（含那两个 Help 项）：\n%s" % blob)
 
     def test_a_run_without_help_ops_prints_no_help_evidence(self):
-        """那条证据是**跟着 Help 命令**走的（不是每条命令都印一遍、也不是恒印）。"""
         proc = run_probe("trigger:mmdm_action_new_project")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertNotIn("[HELP]", text_of(proc), text_of(proc))
@@ -464,10 +384,7 @@ class FailurePathsTest(unittest.TestCase):
                       "理由里要说清「结论去了哪里」（状态栏那一行）：%s" % fields["raw"])
 
 
-# ---------------------------------------------------------------- 契约
 class ContractTest(unittest.TestCase):
-    """动作清单只**增**不减（本票一项都没加）；key widgets 13/13 一个字没动；每条 trigger 恰好一行。"""
-
     @classmethod
     def setUpClass(cls):
         cls.proc = run_probe("trigger:mmdm_action_help_usage", "trigger:mmdm_action_help_about")
@@ -483,7 +400,6 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(found[name]["ticket"], "0", found[name])
 
     def test_the_key_widget_contract_is_untouched(self):
-        """帮助面板**不**进 key_widgets()（那张表要求"可见"，而它默认隐藏）⇒ 13/13 一个数字没动。"""
         self.assertIn("key widgets=13/13", self.blob, self.blob)
 
     def test_each_help_trigger_still_produces_exactly_one_log_line(self):

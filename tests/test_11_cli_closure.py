@@ -1,24 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 11（CLI 与算子闭环）的测试：三个 FK/IK 算子在**两条前端**上都能用，示例脚本真的把四步串起来。
-
-缝只有 CLI（subprocess 跑 mmdm）：Python API 那一路也走**进程**入口
-（'mmdm -b --python driver.py' 到 'mmdm.execute_operator'），于是两条路可比的东西是
-**退出码 + 产物字节**，而不是"某段代码返回了一个字典"。
-
-类与票面三条验收的对应：
-  * OperatorDualPathTest          [验收 1] 三个算子两条路都能走，同一份参数下产物**逐字节相同**
-  * FailureCodeParityTest         [验收 1/3] 同一个坏输入在两条路上的失败码与文本（票 06 的等价表达）
-  * DisclosedInvalidParamsAsymmetryTest  ★ 票 11 的边界披露；票 27 已把两条路对齐（同码 + 同文本）★
-                                         见它的 docstring（改前的"先红"原始输出在票 27 的报告里）
-  * ExampleScriptTest             [验收 2] 示例脚本端到端真跑：四步都点名、PMX sha256 不变、产物 sha256 打出
-  * ExampleScriptFailureTest      [验收 3] 三条**会失败**的路径：rc != 0、rc == 步号、点名第几步与原因
-  * ScriptUsesBothFrontsTest      ★ 反证 ★ 把示例脚本改成只调 CLI（一份改动过的副本）⇒ 同一条守卫必须红
-
-所有真值都来自**仓库内的资产**（assets/fixtures/**）与本票的票面，没有一个来自被测实现自己造的期望：
-源 PMX 的 sha256 来自 fixture 自己的字节；闭环产物那两个常量来自票 10 验收 3 已经核对过的数
-（上游证据，见它 Answer 里的原始输出）。
-"""
 import os
 import re
 import shutil
@@ -33,7 +13,7 @@ TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -49,22 +29,12 @@ END = "ankle"
 GOAL = "0.8,0.45,0"
 GOAL_FRAME = "12"
 
-# 样机自己的字节（资产事实，不是被测实现算出来的）。
 LEG_PMX_SHA256 = "8d9bb787ab67fc7c0654169ae0d8c34ec1492c58689e47172613b7d60785cc9d"
-# 票 10 验收 3 的整段闭环产物：同一个四步序列在同一个样机上跑出来的 sha256 与字节数。
-# 拿它当票 11 示例脚本的期望值 = 两票对同一件事独立给出同一个数；示例脚本改了语义就一定会红。
-# ★ 票 41（tech lead 裁决 A，2026-09-29）引起的更新 ★：链节那两轨键的**写回**从「内部 CCD 的答案」换成
-#   「该帧**求值姿态**」（接管帧与未接管帧走同一段折叠；ADR-0011 的补记）。同一个输入、同样 64 个键、
-#   同样 7451 字节，**8 个键**的旋转差最多 **0.0277 度** —— 那 0.0277 度正是旧形状里内部 CCD 与会话的差
-#   （原始输出见票 11 的票面，适用域结论同那里）。旧值（票 10 验收 3 时钉的）：3ac492bd…206b7。
 CLOSURE_VMD_SHA256 = "3af5b276eccbe94b459832ea0b6b200a5260d2d56121d8aae40b1c09fffb8bbd"
 CLOSURE_VMD_BYTES = 7451
 
-# 示例脚本每一步的横幅：'[step N/4] front=<cli|python|local> <做什么>'。
 FRONT_BANNER = re.compile(r"^\[step (\d+)/(\d+)\] front=(\w+)", re.M)
 
-
-# --------------------------------------------------------------------- 跑进程的小工具
 
 def ensure_tmp(*parts):
     path = os.path.join(TMP, *parts)
@@ -84,15 +54,6 @@ def run_mmdm(*argv, timeout=900, env=None):
 
 
 def run_python_front(name, expression):
-    """跑一次 Python 前端（mmdm.execute_operator），返回 CompletedProcess。
-
-    这一路只能这样跑：'import mmdm' 只在 mmdm 自己的嵌入解释器里存在（ADR-0007 的 Python 前端是
-    编译进去的模块，仓库里没有同名的 pip 包）。所以"Python API 能调这个算子"的可观测证据是
-    **这个进程的退出码与输出** —— 与 CLI 那一路可比。
-
-    驱动脚本要求算子返回 ok=True 并打一行 '[driver] ...'：没有这一行就说明它根本没调那个算子，
-    而不是"调用成功了"（避免一条什么都不做却退出 0 的驱动脚本把用例骗绿）。
-    """
     script = os.path.join(ensure_tmp(), name + ".py")
     write_text(script, "import mmdm\n\n"
                "result = " + expression + "\n"
@@ -103,13 +64,12 @@ def run_python_front(name, expression):
 
 
 def run_python_front_raw(name, body):
-    """跑一段**原样**的驱动脚本（用在"未捕获的异常"这种要量进程退出码的场景）。"""
     script = os.path.join(ensure_tmp(), name + ".py")
     write_text(script, "import mmdm\n" + body)
     return run_mmdm("-b", "--python", script)
 
 
-sha256_file = hashing.sha256_file   # 唯一实现在 tools/hashing.py（只算字节；ADR-0016）
+sha256_file = hashing.sha256_file
 
 
 def read_bytes(path):
@@ -125,25 +85,16 @@ def first_line_with(text, prefix):
 
 
 def text_after(text, marker):
-    """marker 之后到行尾的那一段（找不到就返回空串）。"""
     line = first_line_with(text, marker)
     return line[len(marker):].strip() if line else ""
 
 
-# --------------------------------------------------------------------- 「两个前端都走过」守卫
-
 def step_banners(text):
-    """(步号, 总步数, 前端, 整行) 的列表。"""
     return [(int(match.group(1)), int(match.group(2)), match.group(3), match.group(0))
             for match in FRONT_BANNER.finditer(text)]
 
 
 def assert_dual_front(case, text):
-    """★ 「四步都点名 + CLI 与 Python 前端都真的走过」这条守卫的唯一实现 ★
-
-    正控（真脚本）与反证（改成只调 CLI 的副本）**都调它**：反证那边包在 assertRaises 里，
-    所以"这条守卫会红"本身就是被机器跑过的事实，而不是报告里的一句承诺。
-    """
     banners = step_banners(text)
     case.assertTrue(banners,
                     "一行 [step N/4] front=... 横幅都没有：示例脚本没有点名任何一步\n" + text[-4000:])
@@ -158,16 +109,7 @@ def assert_dual_front(case, text):
     return sorted({banner[0] for banner in banners}), fronts
 
 
-# --------------------------------------------------------------------- [验收 1] 两条路都能走
-
 class OperatorDualPathTest(unittest.TestCase):
-    """三个算子**两条前端都能走**，而且同一份参数下产物**逐字节相同**。
-
-    为什么"产物相同"就是"同一个算子"的证据：两条路（src/cli/main.cpp 与 src/cli/embedded_python.cpp）
-    调的都是唯一入口 mmdm::run_operator（ADR-0007；参数表校验、flag 适用域、execute 都只有一份实现）。
-    产物一旦不同，说明某条路上换了实现 —— 那正是这张票要排除的东西。
-    """
-
     def test_fk_to_ik_builds_the_same_constraint_graph_on_both_fronts(self):
         work = ensure_tmp("dual")
         cli_graph = os.path.join(work, "fk_cli.ikgraph")
@@ -241,29 +183,17 @@ class OperatorDualPathTest(unittest.TestCase):
                          "两条路的烘焙 VMD 不是同一份字节")
 
     def test_the_three_operators_are_all_in_the_cli_registry(self):
-        """ADR-0007：「算子表就是契约」，而 --help 是它唯一的用户可见渲染（只读注册表，没有副作用）。"""
         helped = run_mmdm("--help")
         self.assertEqual(helped.returncode, 0, helped.stdout + helped.stderr)
         for name in ("fk_to_ik", "ik_takeover", "collapse"):
             self.assertIn(name, helped.stdout, "--help 的算子表里没有 %s" % name)
 
 
-# --------------------------------------------------------------------- [验收 1/3] 失败码一致
-
 class FailureCodeParityTest(unittest.TestCase):
-    """同一个坏输入在两条路上的**失败码**。
-
-    CLI 的 rc 语义（src/cli/main.cpp）：2 = 拒绝（参数表校验 / flag 适用域）、3 = 没有无头 execute、
-    0/1 = execute 真的跑过了、rc 跟着判定走。Python 侧的等价表达（src/cli/embedded_python.cpp）：
-    FlagScopeError 带 exit_code，未捕获时进程与 CLI 同码；算子自己判失败则抛 RuntimeError。
-    """
-
     def test_flag_scope_refusal_is_code_2_with_the_same_text_on_both_fronts(self):
         out = os.path.join(ensure_tmp(), "dump_bones.jsonl")
         if os.path.exists(out):
             os.remove(out)
-        # dump_bones 给了 --substeps 却不给 --profile：算子**声明**这个 flag 在这里没有效果
-        # （票 06 的表 + 票 29 的证据），于是唯一入口在 execute **之前**拦下 —— 拒绝 = 什么都没做，rc=2。
         cli = run_mmdm("dump_bones", "--model", LEG_PMX, "--substeps", "2", "--output", out)
         self.assertEqual(cli.returncode, 2, cli.stdout + cli.stderr)
         cli_line = first_line_with(cli.stderr + cli.stdout, "[FAIL] dump_bones:")
@@ -291,7 +221,6 @@ class FailureCodeParityTest(unittest.TestCase):
         self.assertFalse(os.path.exists(out), "被拒绝的运行留下了产物：%s" % out)
 
     def test_operator_level_failure_is_code_1_with_the_same_reason_on_both_fronts(self):
-        """三个算子各一条**真的会失败**的输入：execute 跑过了、判定是失败 -> rc=1。"""
         work = ensure_tmp("parity")
         never_graph = os.path.join(work, "never.ikgraph")
         never_vmd = os.path.join(work, "never.vmd")
@@ -337,23 +266,6 @@ class FailureCodeParityTest(unittest.TestCase):
 
 
 class DisclosedInvalidParamsAsymmetryTest(unittest.TestCase):
-    """★ 票 11 的边界披露，票 27 已关闭 ★ 参数表校验没过时，两条路现在**同码 + 同文本**。
-
-    改前（票 11 基线上实测）：同一个输入（fk_to_ik 不给 --model）CLI 是 rc=2（main.cpp 的
-    InvalidParams -> return 2），而 'mmdm -b --python' 里**未捕获**的 KeyError 让进程以 1 结束 ——
-    embedded_python.cpp 把 InvalidParams 映射成 KeyError，而票 06 只给 FlagScopeError 定义了
-    exit_code（KeyError 上既没有那个属性，也没有"与 CLI 同码"的机制）。**文本是同一句**，码不是。
-    票 11 当时的边界是"一个字节都不许改 src/**"，所以把现状钉住，并写明"哪天有人把两边对齐，
-    这条用例会红"。票 27 就是那次对齐：参数表校验与未知算子各自有了带 exit_code 的异常类型
-    （mmdm.InvalidParamsError / mmdm.UnknownOperatorError，基类仍是 KeyError 只是为了兼容既有
-    except KeyError，名字才是契约；exit_code = 2 = CLI 的 rc），未捕获时进程退出码就是那个码，
-    str(exc) 与 CLI 的 [FAIL] 行逐字节相同
-    （见 src/cli/embedded_python.cpp；细则用例在 tests/test_27_invalid_params_exit_code.py）。
-
-    这条用例改完之前的"先红"原始输出留在票 27 的报告里（AssertionError: 2 != 1）——
-    那正是"这个守卫真的会红"的证据。
-    """
-
     def test_invalid_params_is_the_same_code_and_text_on_both_fronts(self):
         bindings = os.path.join(ensure_tmp("parity"), "invalid.ikgraph")
         cli = run_mmdm("fk_to_ik", "--chain", CHAIN, "--end", END, "--bindings", bindings)
@@ -384,21 +296,11 @@ class DisclosedInvalidParamsAsymmetryTest(unittest.TestCase):
         self.assertFalse(os.path.exists(bindings), "被拒绝的运行留下了产物：%s" % bindings)
 
 
-# --------------------------------------------------------------------- [验收 2] 示例脚本端到端
-
 class ExampleScriptTest(unittest.TestCase):
-    """示例脚本自己（tools/fk_ik_edit_pipeline.py）：四步串起来，并且**自证**导出面。
-
-    正控 = 默认参数下的整跑；它的反证是 ExampleScriptFailureTest 的三条坏输入，
-    以及 ScriptUsesBothFrontsTest 里那份"只调 CLI"的副本。
-    """
-
     def test_script_runs_end_to_end_and_names_every_step(self):
         work = ensure_tmp("script-ok")
         root_before = sorted(os.listdir(ROOT))
         pmx_before = sha256_file(LEG_PMX)
-        # 刻意把 MMDM_EXE 摘掉：CLI 那几步的二进制只能靠"本进程自己的映像"推出来
-        # （不许靠环境变量，更不许靠写死的绝对路径）。
         env = {key: value for key, value in os.environ.items() if key != "MMDM_EXE"}
         proc = run_mmdm("-b", "--python", SCRIPT, "--", "--out-dir", work, env=env)
         text = proc.stdout + proc.stderr
@@ -410,11 +312,9 @@ class ExampleScriptTest(unittest.TestCase):
                          "三个前端不是各就各位：%r" % sorted(fronts))
         self.assertIn("this process's own image (GetModuleFileNameW)", text,
                       "CLI 那几步没有用'本进程自己的映像'定位 mmdm.exe（$MMDM_EXE 已经被摘掉了）")
-        # 默认输入 = 仓库内的样机（票面：默认用 assets/fixtures/single-leg-ik.*）
         self.assertIn("model=" + LEG_PMX, text, "默认模型不是样机：" + text[:1200])
         self.assertIn("motion=" + LEG_VMD, text)
 
-        # ---- 第 3 步的产物：与票 10 验收 3 逐字节相同 ----
         baked = os.path.join(work, "single-leg-ik-baked.vmd")
         self.assertTrue(os.path.isfile(baked), "第 3 步的产物不在 %s" % baked)
         self.assertEqual(os.path.getsize(baked), CLOSURE_VMD_BYTES)
@@ -426,7 +326,6 @@ class ExampleScriptTest(unittest.TestCase):
                       "脚本打印的产物 sha256 与盘上的不一致：%r" % printed_vmd)
         self.assertIn("bytes=%d" % CLOSURE_VMD_BYTES, printed_vmd)
 
-        # ---- 第 4 步的自证：PMX 的 sha256 前后不变（脚本自己比过一次，测试再独立算一次）----
         printed_pmx = first_line_with(text, "[INFO] export.pmx:")
         self.assertTrue(printed_pmx, "脚本没有打印 PMX 的 sha256：" + text[-2000:])
         self.assertIn("sha256_before=" + LEG_PMX_SHA256, printed_pmx)
@@ -440,7 +339,6 @@ class ExampleScriptTest(unittest.TestCase):
                          "导出的 PMX 不是源 PMX 的同一份字节")
         self.assertIn("[OK] export: PMX sha256", text, "脚本没有把'PMX 没变'当成一步的判定")
 
-        # ---- 不许在仓库根和调用者目录里留东西 ----
         self.assertEqual(sorted(os.listdir(ROOT)), root_before,
                          "示例脚本在仓库根留下了文件：%r" % (sorted(os.listdir(ROOT)),))
 
@@ -456,9 +354,6 @@ class ExampleScriptTest(unittest.TestCase):
                          "走 .bat 与直接跑脚本不是同一份产物")
 
     def test_the_batch_wrapper_is_cmd_safe(self):
-        """cmd.exe 的两条硬要求：ASCII + CRLF。第三条是票 10 量到过的坑：rem 行里的重定向符
-        也会被 cmd **真的执行**（tools/blender_motion_check.bat 的一个箭头吞掉了一行输出，
-        并在调用者目录里造出一个叫 deformation 的文件）。"""
         raw = read_bytes(SCRIPT_BAT)
         try:
             text = raw.decode("ascii")
@@ -471,12 +366,6 @@ class ExampleScriptTest(unittest.TestCase):
         self.assertEqual(offending, [], "bat 行里有 cmd 元字符（连 rem 行都会被当成重定向执行）：%r" % offending)
 
     def test_the_script_hardcodes_no_host_absolute_path(self):
-        """票面要求：接受输入路径参数、默认用仓库内的样机，**不许把本机绝对路径写死**。
-
-        反证：在脚本里写一行 'D:' 开头（或 UNC '//' 开头）的路径字面量，这条就红。
-        默认值靠 find_repo_root() 向上找 assets/fixtures/single-leg-ik.pmx 推出来 —— 与
-        tests/ground_truth.py 同一个口径（找资产，不靠工作树深度，也不靠机器）。
-        """
         source = open(SCRIPT, encoding="utf-8").read()
         pattern = re.compile("[A-Za-z]:[\\/]")
         offenders = [line.strip() for line in source.splitlines() if pattern.search(line)]
@@ -488,21 +377,8 @@ class ExampleScriptTest(unittest.TestCase):
     def test_the_script_and_its_recipe_are_where_the_ticket_says(self):
         self.assertTrue(os.path.isfile(SCRIPT), "示例脚本不在 tools/ 下：%s" % SCRIPT)
         self.assertEqual(os.path.dirname(SCRIPT), os.path.join(ROOT, "tools"))
-        # ★ 票 13 ★ 曾经还有「文档那一半」（配方文档有没有点名脚本 / .bat / 命令串），写在
-        # docs/verify/test_doc_fk_ik_edit_pipeline.py（**该目录已不存在**）；见 ADR-0018 已删：
-        # 判据只判代码与行为。
 
 class ExampleScriptFailureTest(unittest.TestCase):
-    """[验收 3] 每一步的失败都用**非零退出码**表达，并点名是**哪一步**。
-
-    三条会失败的路径（正控 = ExampleScriptTest 里那次 rc=0 的整跑）：
-      * 模型路径指向不存在          -> 第 1 步（fk_to_ik 读不到模型）
-      * --chain 指到模型没有的骨    -> 第 1 步（fk_to_ik 解析骨名失败，并列出模型有哪些骨）
-      * --bindings 是另一个模型的图 -> 第 2 步（ik_takeover 拒绝：骨索引会指到别的骨上）
-
-    「点名」是两条判据同时成立：**退出码 == 步号**，以及输出里有 '[FAIL] [step N/4] <原因>'。
-    """
-
     def check_step_failure(self, label, argv, step, reason, next_banner, absent=()):
         proc = run_mmdm("-b", "--python", SCRIPT, "--", *argv)
         text = proc.stdout + proc.stderr
@@ -553,17 +429,7 @@ class ExampleScriptFailureTest(unittest.TestCase):
         self.assertEqual(sha256_file(graph), before, "被拒绝的运行改动了约束图（拒绝 = 什么都没做）")
 
 
-# --------------------------------------------------------------------- ★ 反证：只调 CLI 会红 ★
-
 class ScriptUsesBothFrontsTest(unittest.TestCase):
-    """★ 反证：把示例脚本改成**只调 CLI**，同一条守卫必须红 ★
-
-    改动是机械的、只落在调用点上：'front=API' 换成 'front=CLI'（示例脚本把"这一步走 Python 前端"
-    这个决定收敛成了这一个令牌，所以反证只需要替换它，不用碰别的逻辑）。
-    被改过的副本**照样 rc=0 跑完、产物逐字节相同** —— 于是红的原因只可能是"Python 前端没被用过"，
-    不是"脚本崩了"，也不是"结果变了"。
-    """
-
     def test_the_real_script_uses_both_fronts(self):
         work = ensure_tmp("fronts-real")
         proc = run_mmdm("-b", "--python", SCRIPT, "--", "--out-dir", work)
@@ -579,8 +445,6 @@ class ScriptUsesBothFrontsTest(unittest.TestCase):
         mutated = source.replace("front=API", "front=CLI")
         self.assertNotEqual(mutated, source,
                             "示例脚本里没有 'front=API' 这个令牌，反证无从下手（脚本改过？）")
-        # ★ 副本必须能 import 到唯一的 sha256 实现（它是**兄弟模块**）★ 否则死因是 ImportError，
-        # 不是"只调 CLI"，这条反证就变成空转（与 tests/test_02_vendor_verify.py 的拷贝链同一条教训）。
         shutil.copyfile(os.path.join(ROOT, "tools", "hashing.py"),
                         os.path.join(work, "hashing.py"))
         copy = write_text(os.path.join(work, "cli_only.py"), mutated)

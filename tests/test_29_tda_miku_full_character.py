@@ -1,24 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 29：完整人物模型是**必需但不可提交**的资产 —— 缺了就**红**，绝不许 skip。
-
-用户 2026-09-28 的决定，两条：
-  1. 以后**所有**需要完整人物模型的测试都以她（TDA 式ミク・アペンド）为用例；
-  2. 模型**不进 git**（TDA 条款 Prohibitions #1：不得再分发未处理的原始模型），
-     但**禁止 skip**：不在本机 ⇒ **报红**，并要求测试者去 https://bowlroll.net/file/4576 下载。
-
-这条规定与仓库原有的跳过契约（docs/agents/test-disciplines.md）**故意不同**：
-真值现场 / vendor 参考源整体不在本机是「干净克隆的合法状态」⇒ skip；而她是**唯一**一份
-完整人物模型用例，静默跳过 = 这一整类覆盖变成 0 而看起来是绿的（同样的坑，见 ground_truth.py 第 3 条）。
-
-类与判据的对应：
-  * TheModelIsRequiredNotSkippedTest —— 政策本身（**不需要**模型在本机就能跑）：
-      显式指定却不在 ⇒ 红（且**不回落到猜测**）、红的类型是 AssertionError 而**不是** SkipTest、
-      红的话里必须带下载地址与**全部**候选、这份模型必须**被 git 忽略**（否则她可能被误提交）。
-  * TheFullCharacterModelLoadsTest —— 她真的被读进来了：身份、206 骨、IK 链、蒙皮顶点，
-      再用一份**既有 fixture 动作**驱动她（跨 fixture：动作来自小样机，角色是她）。
-  * 本模块**没有** skip 这条路：那个类在 setUpClass 里直接 require_miku()。
-"""
 import json
 import math
 import os
@@ -30,17 +10,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 sys.path.insert(0, HERE)
 
-import ground_truth as gt  # noqa: E402  —— 不可提交资产的定位器（唯一实现）
+import ground_truth as gt  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-#: 一份**仓库内**的既有动作：拿它驱动真角色 = 跨 fixture（动作来自小样机，角色是她）。
 FIXTURE_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t29")
 
-# ---- 身份常量：钉的是**这份资产**的字节事实（不是被测实现算出来的数）----------------------
-# 换一个 miku.pmx（或下载到别的版本）就会在这里红 —— 那是**要的**：测试者必须知道
-# 自己手上的不是这份用例。
 EXPECTED_NAME = "Tda式ミク・アペンド"
 EXPECTED_VERTICES = 25164
 EXPECTED_BONES = 206
@@ -49,10 +25,7 @@ EXPECTED_RIGID_BODIES = 90
 EXPECTED_JOINTS = 69
 EXPECTED_MATERIALS = 17
 EXPECTED_TEXTURES = 13
-#: 她的腿部 IK 链（右足ＩＫ/左足ＩＫ 各 40 次迭代，两个脚尖 IK 各 3 次）。这不是我们编的，
-#: 是 PMX 里写的（读侧必须原样交出来，否则真角色上的 IK 会被静默削弱）。
 EXPECTED_IK_ITERATIONS = [3, 3, 40, 40]
-#: 她一共有几条 IK 链（实测：腿 40x2、脚尖 3x2，另有 5/5/5/10/10/10 共 6 条别的链）。
 EXPECTED_IK_CHAINS = 10
 
 
@@ -67,7 +40,6 @@ def tmp_path(name):
 
 
 def git_ignores(relpath):
-    """git 是否忽略 relpath；返回 (是否忽略, 说明)。git 跑不起来也算**不忽略**（要人来决定）。"""
     try:
         done = subprocess.run(["git", "check-ignore", "-q", relpath], cwd=ROOT,
                               capture_output=True, text=True, timeout=120)
@@ -85,25 +57,14 @@ def read_jsonl(path):
         return [json.loads(line) for line in handle if line.strip()]
 
 
-# =====================================================================================
-# 一、政策本身（**不需要**模型在本机）
-# =====================================================================================
-
 class TheModelIsRequiredNotSkippedTest(unittest.TestCase):
-    """缺了必须**红**：不是 skip、回落不许、红的话必须能带人走完修复。"""
-
     def test_the_missing_asset_error_is_a_failure_not_a_skip(self):
-        """★ 主钉 ★ 类型学：AssertionError ⇒ 一条失败；不是 SkipTest ⇒ 不会被 [SKIP-CENSUS] 吃掉。"""
         self.assertTrue(issubclass(gt.RequiredAssetMissing, AssertionError),
                         "缺资产必须是 AssertionError（一条失败），不是某种警告")
         self.assertFalse(issubclass(gt.RequiredAssetMissing, unittest.SkipTest),
                          "缺资产**不许**是 SkipTest —— 那就是 skip 了，而这一条被明令禁止")
 
     def test_explicit_directory_that_is_wrong_turns_red_and_does_not_fall_through(self):
-        """显式指定**权威**：指错了就红，**绝不**偷偷回落到祖先里那份真文件。
-
-        回落是最难查的一类假绿：报告里写着「我指向了 X」，跑的却是 Y。
-        """
         import unittest.mock as mock
         with mock.patch.dict(os.environ, {"MMDM_TDA_DIR": tmp_path("definitely-not-here")}):
             self.assertIsNone(gt.miku_path(),
@@ -124,13 +85,10 @@ class TheModelIsRequiredNotSkippedTest(unittest.TestCase):
             self.assertIn(gt.MIKU_DOWNLOAD_URL, str(ctx.exception))
 
     def test_no_override_and_no_model_turns_red_with_url_and_every_candidate(self):
-        """没人显式指定、候选里也没有 ⇒ 红，且话里带下载地址 + 找过的**全部**候选。"""
         import unittest.mock as mock
         saved = {key: os.environ.pop(key) for key in (gt.TDA_DIR_ENV, gt.TDA_MIKU_ENV)
                  if key in os.environ}
         try:
-            # ANCESTOR_LOOKUPS 归零：否则从 <repo>/build/... 往上走一定会撞见真文件
-            # （那是**功能**，不是 bug）。这里要证的是「候选全空 ⇒ 红」。
             with mock.patch.object(gt, "ANCESTOR_LOOKUPS", 0):
                 ctx = self.assertRaises(gt.RequiredAssetMissing)
                 with ctx:
@@ -145,10 +103,6 @@ class TheModelIsRequiredNotSkippedTest(unittest.TestCase):
             os.environ.update(saved)
 
     def test_the_model_cannot_be_committed(self):
-        """★ 必需的法律护栏 ★ 她**必须**被 git 忽略 —— 否则某次 git add -A 就把她提交了。
-
-        条款依据：TDA 模型 Prohibitions #1「不得再分发未处理的原始模型」。
-        """
         relpath = os.path.join(".dsh", "tda", "miku.pmx")
         ignored, why = git_ignores(relpath)
         self.assertTrue(ignored,
@@ -156,22 +110,14 @@ class TheModelIsRequiredNotSkippedTest(unittest.TestCase):
                         "提交它 = 违反许可。检查 .gitignore 里那条 .dsh 规则还在不在。" % (relpath, why))
 
     def test_the_same_guard_covers_the_textures_next_to_it(self):
-        """模型不是单个文件：她旁边还有贴图（tga/bmp/jpg）。整目录都必须进不去仓库。"""
         for name in ("body00_MikuAp.tga", "face_MikuAp.tga", "skin_s.bmp"):
             ignored, why = git_ignores(os.path.join(".dsh", "tda", name))
             self.assertTrue(ignored, ".dsh/tda/%s 也必须被忽略（%s）" % (name, why))
 
 
-# =====================================================================================
-# 二、她真的被读进来了（缺 ⇒ setUpClass 红，并把下载地址打出来）
-# =====================================================================================
-
 class TheFullCharacterModelLoadsTest(unittest.TestCase):
-    """这份资产在**我们的读侧**成立：身份、骨、IK 链、蒙皮、以及被一份既有动作驱动。"""
-
     @classmethod
     def setUpClass(cls):
-        # ★ 没有 skip 这条路 ★ 模型不在本机 ⇒ 本类整体报错，话里带下载地址。
         cls.model = gt.require_miku()
         os.makedirs(TMP, exist_ok=True)
 
@@ -204,7 +150,6 @@ class TheFullCharacterModelLoadsTest(unittest.TestCase):
                             "骨 %s 的矩阵里有非有限值" % row["bone"])
 
     def test_her_ik_chains_survive_the_read(self):
-        """真角色上的 IK 必须原样读出来（迭代次数被削弱 = 静默的行为改变）。"""
         done = run_mmdm("inspect", "--model", self.model)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         chain_lines = [l for l in done.stdout.splitlines() if "ik target=" in l]
@@ -235,12 +180,6 @@ class TheFullCharacterModelLoadsTest(unittest.TestCase):
             self.assertTrue(all(math.isfinite(x) for x in point))
 
     def test_an_existing_fixture_motion_drives_her(self):
-        """跨 fixture：仓库内那份小样机的动作，喂给真角色，必须真的驱动**左腿链**，且不碰右腿。
-
-        她的腿是 TDA 的 D 骨结构：IK 的链节是**基准骨**（左足/左ひざ），左足D/左ひざD 用付与
-        （append_parent=基准骨, ratio=1）跟着基准骨走。所以"动了"必须同时包含基准骨与 D 骨 ——
-        只动 D 骨说明我们把 IK 的链节读错了。另外动作只摆左腿，右腿与中心骨一个都不许动。
-        """
         out = tmp_path("driven.jsonl")
         done = run_mmdm("dump_bones", "--model", self.model, "--motion", FIXTURE_MOTION,
                         "--start", "0", "--end", "30", "--output", out)
@@ -273,7 +212,6 @@ class TheFullCharacterModelLoadsTest(unittest.TestCase):
                                 % (worst[1], worst[0], sorted(moved_any)))
 
     def test_her_rigid_bodies_are_not_silently_pretended_away(self):
-        """她有 90 个刚体：不给 --profile 时物理**不推进**，而那必须被说出来、不是静默。"""
         out = tmp_path("nophysics.jsonl")
         done = run_mmdm("dump_bones", "--model", self.model, "--start", "0", "--end", "0",
                         "--output", out)

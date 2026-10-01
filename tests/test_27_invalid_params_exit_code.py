@@ -1,42 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 27（.scratch/gui-motion-editing/issues/27-invalid-params-exit-code.md）：
-参数表校验（validate_params）与**未知算子**的失败码 —— Python 那条路要跟 CLI **同码 + 同文本**。
-
-改前的洞（基线二进制上实测，原始输出在票 27 的报告里）：
-    CLI     fk_to_ik 不给 --model  -> rc=2，stderr 一行 [FAIL] operator 'fk_to_ik' requires --model
-    Python  同一个调用（未捕获）    -> 进程 rc=1（KeyError，既没有 exit_code 也没有映射）
-    文本同一句，**码**不是 —— "参数写错了"与"脚本自己崩了"被混成一类。
-（flag 越界那条路票 06 已经修好：FlagScopeError + 未捕获时进程同码，见
- tests/test_flag_scope_sinks_into_operators.py。本票把**同一个机制**做给另外两种拒绝。）
-
-改后：三种拒绝共用一条机制 —— 判定与文本来自唯一入口 src/operators/registry.cpp，
-码来自 src/cli/embedded_python.cpp 里的拒绝类（exit_code = CLI 的 rc）：
-    mmdm.FlagScopeError          (RuntimeError)  rc=2  票 06
-    mmdm.InvalidParamsError   (KeyError)      rc=2  票 27
-    mmdm.UnknownOperatorError (KeyError)      rc=2  票 27
-
-本文件钉五件事：
-  ① Python 侧的表达：三种拒绝都带 exit_code（**类属性**）、str(exc) 是裸文本（没有 KeyError 的
-     引号）、result 是同一个 ok=false 形状；两个新类型的**名字**就是公共 API
-     （mmdm.InvalidParamsError / mmdm.UnknownOperatorError —— 用户脚本的 traceback 里出现的是它），
-     **基类仍是 KeyError**（兼容既有脚本的 except KeyError）：名字描述问题，不描述基类；
-  ② **双前端**：CLI 的 rc 与 Python 的 exit_code 是同一个数，CLI 的 [FAIL] 行与 str(exc) 逐字节相同；
-  ③ **未捕获 ⇒ 进程同码**（= CLI 的 rc，不是 Python 通用的 1）；捕获住之后进程码由脚本决定；
-     catch 住拒绝再崩在别处 / 无关的 ValueError 仍然是 1 —— 反向的混淆同样不许；
-  ④ 正对照：正确参数照旧成功、没有 exit_code；被拒绝的运行**什么都没做**（不留半个产物）；
-  ⑤ 结构钉：未知算子的点名文本只在唯一入口拼一份（CLI 前端不再自己拼），三种拒绝在 Python 侧
-     走同一条 raise_refusal（不是各写一遍）。
-
-反证（手工做一次、原始输出记在票 27 的报告里；本文件本身不含"临时开关"）：
-  A 删掉「未捕获 ⇒ 那个码」的映射（run_python_script 里 rc = refusal > 0 ? refusal : 1）
-    ⇒ ③ 的进程码用例红（AssertionError: 1 != 2）；
-  B 把拒绝类的 exit_code 改错（1）⇒ ①②③ 一起红（期望 2）；
-  C 把 mmdm 里那三个类改回普通异常（没有 exit_code / 用 KeyError 的 repr）⇒ ① 红。
-
-测试缝只有 CLI 子进程 + 嵌入 CPython（'import mmdm' 只存在于 mmdm 自己的解释器里，ADR-0007）。
-产物写在 build/test-tmp/t27 下。
-"""
 import os
 import subprocess
 import unittest
@@ -49,8 +11,6 @@ TMP = os.path.join(ROOT, "build", "test-tmp", "t27")
 CHAIN = "hip,knee"
 END = "ankle"
 
-# 探针脚本：把"调用算子的结果 / 异常"打成可断言的字段行（与票 06 的探针同一形状，多了类属性 exit_code
-# —— 票 27 的判据是**异常的种类的 exit_code**，不是 raise 时挂在实例上的标记）。
 PY_PROBE = """import mmdm
 
 try:
@@ -111,7 +71,6 @@ def probe_call(expr, script_name):
 
 
 def run_raw(script_name, body):
-    """原样跑一段脚本（量"未捕获时进程退出码"的场景）。"""
     script = write_text(os.path.join(TMP, script_name), "import mmdm\n" + body)
     return run_mmdm("-b", "--python", script)
 
@@ -124,10 +83,6 @@ def cli_fail_line(proc):
 
 
 def case_refusals():
-    """三种拒绝的**双前端**描述：同一个输入在 CLI 与 Python 上各给什么。
-
-    cli_line 是期望值，来自唯一入口那行文本（票面 + 票 06 的既有文本），不是被测实现自己产生的。
-    """
     work = os.path.join(TMP, "cases")
     os.makedirs(work, exist_ok=True)
     bindings_cli = os.path.join(work, "invalid_cli.ikgraph")
@@ -164,11 +119,7 @@ def case_refusals():
     )
 
 
-# --------------------------------------------------------------------- ① Python 侧的表达
-
 class PythonRefusalExpressionTest(unittest.TestCase):
-    """① 三种拒绝在 Python 侧的**可断言表达**：类型名、exit_code、裸文本、result 形状。"""
-
     def assert_refusal(self, proc, fields, case):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(fields.get("EXC", ["<missing>"])[0], case["exception"],
@@ -195,7 +146,6 @@ class PythonRefusalExpressionTest(unittest.TestCase):
                 self.assert_refusal(proc, fields, case)
 
     def test_the_two_new_types_are_keyerror_subclasses_with_the_cli_code(self):
-        """类型层面的结构：两个新类型的基类与 exit_code（不靠调用算子，只读模块）。"""
         script = write_text(os.path.join(TMP, "refusal_types.py"), (
             "import mmdm\n"
             "for name in ('InvalidParamsError', 'UnknownOperatorError'):\n"
@@ -211,11 +161,7 @@ class PythonRefusalExpressionTest(unittest.TestCase):
                       "票 06 的 FlagScopeError 必须仍是 RuntimeError 子类 + exit_code=2")
 
 
-# --------------------------------------------------------------------- ② 双前端同码同文本
-
 class CliAndPythonAgreeTest(unittest.TestCase):
-    """② 同一个拒绝：CLI 的 rc == Python 的 exit_code，CLI 的 [FAIL] 行 == str(exc)（逐字节）。"""
-
     def test_every_refusal_has_the_same_code_and_the_same_line_on_both_fronts(self):
         for case in case_refusals():
             with self.subTest(refusal=case["name"]):
@@ -227,7 +173,6 @@ class CliAndPythonAgreeTest(unittest.TestCase):
                                  "CLI 的拒绝文本变了：%r" % (text_of(cli),))
                 proc, fields = probe_call(case["call"], "agree_%s.py" % case["script"])
                 self.assertEqual(proc.returncode, 0, text_of(proc))
-                # 期望值取自**CLI 那一次的真实 rc**（不是硬编码 2）：两边是同一个判定，就该是同一个数。
                 self.assertEqual(fields["EXIT_CODE"][0], str(cli.returncode),
                                  "CLI rc=%d 而 Python exit_code=%s：同一个拒绝两种码"
                                  % (cli.returncode, fields["EXIT_CODE"][0]))
@@ -239,11 +184,7 @@ class CliAndPythonAgreeTest(unittest.TestCase):
                                      "被拒绝的运行留下了产物：%s" % product)
 
 
-# --------------------------------------------------------------------- ③ 未捕获 ⇒ 进程同码
-
 class UncaughtRefusalExitCodeTest(unittest.TestCase):
-    """③ 未捕获的拒绝必须让**进程**以 CLI 的码结束（不是 Python 通用的 1）；反向的混淆不许。"""
-
     def test_every_uncaught_refusal_exits_with_the_cli_code(self):
         for case in case_refusals():
             with self.subTest(refusal=case["name"]):
@@ -286,7 +227,6 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
         self.assertIn("[probe] caught exit_code=2", proc.stdout)
 
     def test_a_foreign_exception_with_an_exit_code_attribute_is_not_a_refusal(self):
-        """反向保护：只有**那三个类型**才算拒绝 —— 别的异常带个同名属性不作数。"""
         proc = run_raw("foreign.py", (
             "class LooksLikeARefusal(Exception):\n"
             "    exit_code = 7\n"
@@ -297,11 +237,7 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
                          + text_of(proc))
 
 
-# --------------------------------------------------------------------- ④ 正对照
-
 class PositiveControlTest(unittest.TestCase):
-    """④ 正确用法照旧成功（没有 exit_code），并且与 flag 越界那条路（票 06）确实同一个机制。"""
-
     def test_a_valid_call_still_works_and_carries_no_exit_code(self):
         proc, fields = probe_call("mmdm.execute_operator('version')", "ok_version.py")
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -310,7 +246,6 @@ class PositiveControlTest(unittest.TestCase):
         self.assertEqual(fields["EXIT_CODE"], ["<none>"], "成功不是拒绝，不该有 exit_code")
 
     def test_the_flag_scope_refusal_keeps_the_same_code_and_text(self):
-        """票 06 那条路不许被票 27 的改动碰坏：同一个机制，第三种拒绝。"""
         out = os.path.join(TMP, "scope.jsonl")
         if os.path.exists(out):
             os.remove(out)
@@ -331,11 +266,7 @@ class PositiveControlTest(unittest.TestCase):
         self.assertFalse(os.path.exists(out), "被拒绝的运行不许留下半个产物")
 
 
-# --------------------------------------------------------------------- ⑤ 结构钉
-
 class StructureTest(unittest.TestCase):
-    """⑤ 文本与码各只有一份：入口拼文本、拒绝类给码、Python 侧三种拒绝走同一条表达。"""
-
     def read(self, relative):
         with open(os.path.join(ROOT, relative), encoding="utf-8") as handle:
             return handle.read()
@@ -354,7 +285,6 @@ class StructureTest(unittest.TestCase):
                        "raise_refusal(g_invalid_params_error, name, result);",
                        "raise_refusal(g_flag_scope_error, name, result);"):
             self.assertIn(needle, text, "三种拒绝必须是同一条表达：%s" % needle)
-        # 基类 KeyError 是**兼容**（老行为就是 KeyError），名字才是契约（见票 27 的裁决）。
         for name in ("class FlagScopeError(RuntimeError):", "class InvalidParamsError(KeyError):",
                      "class UnknownOperatorError(KeyError):"):
             self.assertIn(name, text, "拒绝类的定义必须在嵌入 Python 前端里：%s" % name)

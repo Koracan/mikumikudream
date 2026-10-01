@@ -1,16 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 03：Qt 部署白名单与版本校验 —— 只收真正需要的，而且**双向**核对 windeployqt。
-
-**会失败的路径**：
-
-  * 白名单里多一个 windeployqt 不认的名字 ⇒ 交叉核对红（本文件里真的跑一遍）；
-  * windeployqt 列了一个既不在白名单、也不在 QT_DROPPED 的名字 ⇒ 红（同上，模拟一次）；
-  * 从白名单里删掉 `platforms/qwindows.dll` ⇒ **判据**红并点名（本文件里删真包的副本）；
-  * 包内出现 `platforms/qoffscreen.dll` **缺失** ⇒ 净化环境的无头 GUI 起不来
-    （那是**行为**反证，在 tests/test_06_portable_package.py 里跑；本文件钉"它在白名单里、
-    而且真的进了包"，因为它是**实测**踩出来的：只收 qwindows 时包起不来）。
-"""
 import os
 import shutil
 import sys
@@ -32,7 +20,6 @@ import verify_qt               # noqa: E402
 
 
 class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
-
     def test_the_whitelist_and_windeployqt_agree_in_both_directions(self):
         qt_root = support.require_qt(self)
         exe = os.path.join(support.PORTABLE_EXE_DIR, common.GUI_BUILD_NAME)
@@ -46,7 +33,6 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
                       "白名单比 windeployqt 多的每一条都要在 QT_EXTRA 里写清理由")
 
     def test_an_extra_whitelist_entry_without_a_reason_is_red(self):
-        """反证①：白名单里多一个没人解释的名字 ⇒ 交叉核对必须红并点名。"""
         qt_root = support.require_qt(self)
         exe = os.path.join(support.PORTABLE_EXE_DIR, common.GUI_BUILD_NAME)
         support.require_portable_build(self)
@@ -61,7 +47,6 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
         self.assertIn("Qt6Bogus.dll", blob)
 
     def test_a_windeployqt_candidate_with_no_place_to_go_is_red(self):
-        """反证②：windeployqt 列了一个没处去的名字 ⇒ 必须红（Qt 的需求变了，人要来做决定）。"""
         qt_root = support.require_qt(self)
         exe = os.path.join(support.PORTABLE_EXE_DIR, common.GUI_BUILD_NAME)
         support.require_portable_build(self)
@@ -78,7 +63,6 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
 
 
 class ThePackageHasExactlyTheWhitelistTest(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
         cls.zip, cls.stage, _blob = support.package(cls)
@@ -92,7 +76,6 @@ class ThePackageHasExactlyTheWhitelistTest(unittest.TestCase):
         self.assertEqual(rc, 0, "\n".join(lines))
 
     def test_dropping_a_required_plugin_turns_the_judge_red(self):
-        """★ 票 03 的指定反证 ★ 从副本里删掉 platforms/qwindows.dll ⇒ 判据必须红并点名。"""
         tmp = tempfile.mkdtemp(prefix="t03-drop-")
         try:
             copy = os.path.join(tmp, "pkg")

@@ -1,31 +1,4 @@
 #!/usr/bin/env python3
-"""票 39 的守门用例：样机 assets/fixtures/append-keys.{pmx,vmd} 必须**真的**承载
-「付与子带非单位动画键」这个形状（旋转支 + 平移支）。
-
-**为什么需要这条用例**（票 19 的 §R3 与它的穷尽扫描）：13 份旧样机里只有 2 份有付与子，
-而**那两处的付与子都是 0 条键** ⇒ 「付与子的期望值**非单位**」这条用例在 tracked 样机里
-一直没有载体，只能靠测试临时自造 VMD（临时文件：评审看不见、没有 sha 记账）。
-本份样机就是那个载体，这条用例是它的**判据**。
-
-判据（全部由**独立解析器**直接从字节读：不调用 C++ 侧、不读 manifest）：
-  1. 模型里有付与子，且**付与率非 0**（率 0 = 付与根本不传播，形状就是空的）；
-  2. **旋转支**：只开 回転付与（0x0100）的付与子，自己的键里有一条**非单位旋转**；
-  3. **平移支**：只开 移動付与（0x0200）的付与子，自己的键里有一条**非单位平移**；
-  4. 付与親自己的键也非单位，而且**父骨与子骨的键不同**（同一帧、值不同 —— 不是同一份键的复制）；
-  5. **IK 骨 0 根**（本份故意不牵票 37 的 IK 拒绝路径）。
-
-★ 期望值从**规范**来，不从生成器的输出反推：VMD 的旋转就是一个单位四元数，把角度按
-  q = (sin(θ/2)·轴, cos(θ/2))
-算出来；付与标记与付与率是 PMX 结构里的字段。★
-
-反证（**全部在内存副本上做，不动仓库字节**；每条都必须红，而且红的时候点名它在判什么）：
-  A. 把子骨的键改成**单位** ⇒ 判据必须红；
-  B. 把**付与率**改成 0 ⇒ 判据必须红；
-  C. 把**父骨的键原样抄给子骨** ⇒ 「父骨与子骨的键不同」必须红
-     （这条防的是「判据只比了个数」：键数一样、值一样，形状已经不成立了）。
-
-跑法：<python> tests/run_all.py（或 cmd /c tools\test.bat）
-"""
 import json
 import math
 import os
@@ -41,7 +14,7 @@ TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -50,41 +23,34 @@ MODEL = os.path.join(FIXTURES, "append-keys.pmx")
 MOTION = os.path.join(FIXTURES, "append-keys.vmd")
 MANIFEST = os.path.join(FIXTURES, "manifest.json")
 
-# ---------------------------------------------------------------- 这份样机**声明**的形状
-#
-# 值来自票面与生成器的规格（src/fixtures/fixture_specs.cpp 的 make_append_keys），
-# 以及 assets/fixtures/README.md / manifest 里那份 purpose —— 那是**评审看得见**的那一份。
 PARENT_NAME = "付与親"
 ROT_CHILD = "回転付与子"
 MOVE_CHILD = "移動付与子"
 CONTROL = "対照"
 ROOT_NAME = "全ての親"
-KEY_FRAME = 20            # 两个端点帧：0（单位）/ 20（非单位）
-ROT_WEIGHT = 0.6          # 回転付与子 的付与率
-MOVE_WEIGHT = 0.5         # 移動付与子 的付与率
+KEY_FRAME = 20
+ROT_WEIGHT = 0.6
+MOVE_WEIGHT = 0.5
 
 TOL = 1e-6
 IDENTITY_Q = (0.0, 0.0, 0.0, 1.0)
 
-# PMX 的付与标记（src/io/pmx_file.h 的 pmx_bone_flag）
 FLAG_IK = 0x0020
 FLAG_APPEND_ROTATE = 0x0100
 FLAG_APPEND_MOVE = 0x0200
 
 
 def quaternion(axis, degrees):
-    """单位四元数 q = (sin(θ/2)·轴, cos(θ/2))。**期望值的唯一来源**：VMD 的旋转字段就是这个定义。"""
     half = math.radians(degrees) / 2.0
     s = math.sin(half)
     return (s * axis[0], s * axis[1], s * axis[2], math.cos(half))
 
 
-PARENT_ROT = quaternion((1.0, 0.0, 0.0), 30.0)   # 付与親：帧 20 转 30°x
-CHILD_ROT = quaternion((0.0, 1.0, 0.0), 45.0)    # 回転付与子：帧 20 **自己**转 45°y（与父骨不同）
-CHILD_MOVE = (0.0, 0.0, 0.25)                    # 移動付与子：帧 20 **自己**走到 (0,0,0.25)
+PARENT_ROT = quaternion((1.0, 0.0, 0.0), 30.0)
+CHILD_ROT = quaternion((0.0, 1.0, 0.0), 45.0)
+CHILD_MOVE = (0.0, 0.0, 0.25)
 
 
-# ---------------------------------------------------------------- 独立解析器（纯字节，不调 C++）
 def read_bytes(path):
     with open(path, "rb") as handle:
         return handle.read()
@@ -95,11 +61,6 @@ def sha256_of(data):
 
 
 def parse_pmx(data):
-    """只按头部声明的宽度走的**独立**最小 PMX 遍历器（走到骨骼段为止，把付与/IK 字段读全）。
-
-    与 tests/test_02_fixtures.py 里那份同源但**互不共享代码**（校验者独立于被校验者才算证据）。
-    索引一律按**有符号**读：付与親不存在时写的是 -1。
-    """
     assert data[:4] == b"PMX ", "不是 PMX 文件"
     setting_count = data[8]
     encoding = data[9]
@@ -120,7 +81,7 @@ def parse_pmx(data):
     def signed(at, width):
         return int.from_bytes(data[at:at + width], "little", signed=True), at + width
 
-    for _ in range(4):   # name / name_en / comment / comment_en
+    for _ in range(4):
         _value, off = text(off)
 
     vertex_count = int.from_bytes(data[off:off + 4], "little")
@@ -139,7 +100,7 @@ def parse_pmx(data):
             off += bone_index_size * 2 + 4 + 36
         else:
             raise AssertionError("未知的蒙皮类型 %d" % skin_type)
-        off += 4                                    # edge scale
+        off += 4
 
     index_count = int.from_bytes(data[off:off + 4], "little")
     off += 4 + index_count * vertex_index_size
@@ -168,9 +129,9 @@ def parse_pmx(data):
     for index in range(bone_count):
         name, off = text(off)
         name_en, off = text(off)
-        off += 12                                   # origin
+        off += 12
         parent, off = signed(off, bone_index_size)
-        off += 4                                    # deform layer + 物理後変形
+        off += 4
         flags = int.from_bytes(data[off:off + 2], "little")
         off += 2
         off += bone_index_size if (flags & 0x0001) else 12
@@ -179,7 +140,7 @@ def parse_pmx(data):
         append_weight_offset = None
         if flags & (FLAG_APPEND_ROTATE | FLAG_APPEND_MOVE):
             append_parent, off = signed(off, bone_index_size)
-            append_weight_offset = off            # 反证 B 要在这个位置把率改成 0
+            append_weight_offset = off
             (append_weight,) = struct.unpack_from("<f", data, off)
             off += 4
         if flags & 0x0400:
@@ -209,10 +170,6 @@ def ik_bones(pmx):
 
 
 def parse_vmd(data):
-    """VMD 的骨键段：定长 111 字节/键（名字 15 + 帧 4 + 平移 12 + 旋转 16 + 插值 64）。
-
-    顺带把每一段的**键数**数出来（骨/形态/相机/光照/自阴影/IK），段的先后顺序就是文件里的顺序。
-    """
     assert data[:25].startswith(b"Vocaloid Motion Data"), "不是 VMD 文件"
     off = 50
     bone_count = int.from_bytes(data[off:off + 4], "little")
@@ -241,7 +198,6 @@ def parse_vmd(data):
 
 
 def keys_of(vmd, name):
-    """{帧: (平移, 旋转)}。同名同帧出现两次 = 文件坏了，这里直接抛。"""
     out = {}
     for key in vmd["bone_keys"]:
         if key["name"] != name:
@@ -259,17 +215,10 @@ def is_zero_translation(position):
     return all(abs(a) < TOL for a in position)
 
 
-# ---------------------------------------------------------------- 判据（纯函数：反证直接喂副本进来）
 def shape_problems(pmx, vmd):
-    """「这份样机确实承载了那个形状」的**唯一判据**（纯函数，返回值 = 问题清单，空 = 合格）。
-
-    输入是**解析结果**（不是文件名、不是 manifest 的声明）：反证用例直接喂一份被篡改的副本进来，
-    所以这条判据**必须**能对那些篡改变红。
-    """
     problems = []
     bones = pmx["bones"]
 
-    # 5) IK 骨 0 根：本份故意不牵票 37 的 IK 拒绝路径。
     iks = ik_bones(pmx)
     if iks:
         problems.append("IK 骨有 %d 根（%s）—— 本份样机声明的是 0 根：它不该牵进票 37 的 IK 拒绝路径"
@@ -289,7 +238,6 @@ def shape_problems(pmx, vmd):
             problems.append("付与子 %s 的付与親下标 %d 越界（骨数 %d）"
                             % (bone["name"], bone["append_parent"], len(bones)))
 
-    # 2) 旋转支：只开 回転付与 的付与子，自己的键里要有一条**非单位旋转**。
     rotate_children = [b for b in children if b["append_rotate"]]
     if not rotate_children:
         problems.append("没有开 回転付与（0x0100）的付与子 ⇒ **旋转支**不存在")
@@ -306,7 +254,6 @@ def shape_problems(pmx, vmd):
         problems.append("旋转支的付与子（%s）自己**没有**任何非单位旋转键 ⇒ 这份样机给不出「期望值非单位」的输入"
                         % ", ".join(b["name"] for b in rotate_children))
 
-    # 3) 平移支：开 移動付与 的付与子，自己的键里要有一条**非单位平移**。
     move_children = [b for b in children if b["append_move"]]
     if not move_children:
         problems.append("没有开 移動付与（0x0200）的付与子 ⇒ **平移支**不存在")
@@ -323,7 +270,6 @@ def shape_problems(pmx, vmd):
         problems.append("平移支的付与子（%s）自己**没有**任何非单位平移键 ⇒ 票 38 要的形状不存在"
                         % ", ".join(b["name"] for b in move_children))
 
-    # 4) 付与親自己也要有非单位的键，而且**父骨与子骨的键不同**。
     for bone in children:
         if bone["append_parent"] < 0 or bone["append_parent"] >= len(bones):
             continue
@@ -345,7 +291,6 @@ def shape_problems(pmx, vmd):
     return problems
 
 
-# ---------------------------------------------------------------- 篡改（只动内存里的副本）
 def _patch(data, at, raw):
     mutated = bytearray(data)
     mutated[at:at + len(raw)] = raw
@@ -353,7 +298,6 @@ def _patch(data, at, raw):
 
 
 def child_key_to_identity(vmd_bytes, child_name, frame=KEY_FRAME):
-    """反证 A：把子骨在 frame 上的键改成**单位**（平移清零、旋转 = 单位四元数）。"""
     vmd = parse_vmd(vmd_bytes)
     for key in vmd["bone_keys"]:
         if key["name"] == child_name and key["frame"] == frame:
@@ -363,7 +307,6 @@ def child_key_to_identity(vmd_bytes, child_name, frame=KEY_FRAME):
 
 
 def append_weight_to_zero(pmx_bytes, child_name):
-    """反证 B：把付与子的**付与率**改成 0（其余字节一字不动）。"""
     pmx = parse_pmx(pmx_bytes)
     for bone in pmx["bones"]:
         if bone["name"] != child_name:
@@ -374,7 +317,6 @@ def append_weight_to_zero(pmx_bytes, child_name):
 
 
 def parent_keys_copied_into_child(vmd_bytes, parent_name, child_name, frame=KEY_FRAME):
-    """反证 C：把**父骨的键原样抄给子骨**（键数不变、帧不变，只有值变）。"""
     vmd = parse_vmd(vmd_bytes)
     source = None
     target = None
@@ -392,19 +334,14 @@ def parent_keys_copied_into_child(vmd_bytes, parent_name, child_name, frame=KEY_
 
 
 class AppendFixtureShapeTest(unittest.TestCase):
-    """正控 = 仓库里那份；反证 = 内存副本上的三种篡改（必须红）。"""
-
     def setUp(self):
         self.pmx_bytes = read_bytes(MODEL)
         self.vmd_bytes = read_bytes(MOTION)
         self.pmx = parse_pmx(self.pmx_bytes)
         self.vmd = parse_vmd(self.vmd_bytes)
 
-    # ------------------------------------------------------------ 正控
     def test_the_fixture_carries_the_shape(self):
-        """★ 正控 ★：仓库里这份样机必须**不带任何问题**地承载票 39 的形状。"""
         problems = shape_problems(self.pmx, self.vmd)
-        # 把量出来的东西打出来：判据红的时候，这段输出就是「期望 vs 实际」的那一半。
         print("[t39] 样机 %s" % MODEL)
         print("[t39] 动作 %s" % MOTION)
         for bone in self.pmx["bones"]:
@@ -420,7 +357,6 @@ class AppendFixtureShapeTest(unittest.TestCase):
         self.assertEqual([], problems)
 
     def test_exact_values_match_the_declared_shape(self):
-        """正控的**数值**那一半：帧 20 上的键就是票面写的那几个数（期望值由四元数定义算出）。"""
         bones = {bone["name"]: bone for bone in self.pmx["bones"]}
         self.assertEqual(sorted([ROOT_NAME, PARENT_NAME, ROT_CHILD, MOVE_CHILD, CONTROL]),
                          sorted(bones), "骨名/骨数不是这份样机声明的那 5 根")
@@ -456,16 +392,13 @@ class AppendFixtureShapeTest(unittest.TestCase):
                                    msg="移動付与子 帧 20 的平移（平移支自己的键）")
         self.assertTrue(is_identity_rotation(move_keys[KEY_FRAME][1]),
                         "平移支的旋转全程单位 —— 位移只能来自平移付与（变量隔离）")
-        # 内部负控：対照 与 回転付与子 逐键相同，唯一差别是模型里那个付与标记。
         self.assertEqual(child_keys, keys_of(self.vmd, CONTROL),
                          "対照 必须与 回転付与子 **逐键相同**（唯一差别是它没有付与标记）")
-        # 模型动作里不许有相机键（通道纪律，plan §21.4）——本份也不牵票 37（0 个 IK 键）。
         self.assertEqual(0, self.vmd["counts"]["camera"])
         self.assertEqual(0, self.vmd["counts"]["light"])
         self.assertEqual(0, self.vmd["counts"]["ik"])
 
     def test_manifest_accounts_for_the_fixture(self):
-        """manifest 的记账：sha 与**实际字节**互核、key_frames 就是那两个端点帧。"""
         manifest = json.loads(read_bytes(MANIFEST).decode("utf-8"))
         entries = {entry["path"].split("assets/fixtures/", 1)[1]: entry
                    for entry in manifest["fixtures"]}
@@ -474,7 +407,6 @@ class AppendFixtureShapeTest(unittest.TestCase):
             self.assertIn(name, entries, "manifest 里没有 " + name)
             entry = entries[name]
             self.assertEqual(kind, entry["kind"], name)
-            # PMX 条目没有 pollution 字段（那段记账只对 VMD 条目写，见 fixtures_operator.cpp）。
             self.assertEqual("", entry.get("pollution", ""), name + " 是新样机，不许写 pollution")
             self.assertEqual(sha256_of(data), entry["sha256"], name + " 的 manifest sha256 与实际字节不一致")
             self.assertTrue(entry["purpose"], name + " 没有用途说明")
@@ -483,7 +415,6 @@ class AppendFixtureShapeTest(unittest.TestCase):
         self.assertEqual("model_motion", vmd_entry["vmd_kind"])
         self.assertEqual(["bone"], vmd_entry["tracks"], "本份只有骨键段（0 相机 / 0 光照 / 0 IK）")
         self.assertEqual(8, vmd_entry["counts"]["bone_keys"])
-        # key_frames.bone 是**逐条骨键**的帧（按文件顺序），不是去重集合 —— 与独立解析器逐条比。
         self.assertEqual([key["frame"] for key in self.vmd["bone_keys"]],
                          vmd_entry["key_frames"]["bone"],
                          "manifest 记的骨键帧与字节里的逐条帧不一致")
@@ -494,7 +425,6 @@ class AppendFixtureShapeTest(unittest.TestCase):
         self.assertEqual(5, entries["append-keys.pmx"]["counts"]["bones"])
 
     def test_our_reader_reads_the_same_numbers(self):
-        """第二条实现：CLI 的 inspect 必须与上面那份**独立解析器**读出同一组数（互相印证）。"""
         if not os.path.isfile(MMDM):
             self.fail("需要 mmdm.exe 才能验「我们的读侧也认这份样机」：%s 不存在；"
                       "先构建 cmd //c \"tools\\build.bat\"（带 Qt 时另设 MMDM_QT_ROOT）" % MMDM)
@@ -525,7 +455,6 @@ class AppendFixtureShapeTest(unittest.TestCase):
             for index, expected in enumerate(want_rot):
                 self.assertAlmostEqual(expected, key["rotation"][index], places=6,
                                        msg="%s 的旋转第 %d 个分量" % (where, index))
-        # 同一份字节，两条实现（独立解析器 vs CLI）必须逐个数相同。
         independent = {key["name"]: key for key in self.vmd["bone_keys"] if key["frame"] == KEY_FRAME}
         for name in (PARENT_NAME, ROT_CHILD, MOVE_CHILD, CONTROL):
             key = tracks[name][KEY_FRAME]
@@ -536,9 +465,7 @@ class AppendFixtureShapeTest(unittest.TestCase):
                 self.assertAlmostEqual(independent[name]["rotation"][index], key["rotation"][index],
                                        places=6, msg="%s 的旋转（两条实现）" % name)
 
-    # ------------------------------------------------------------ 反证
     def test_red_when_the_child_key_becomes_identity(self):
-        """★ 反证 A ★：把子骨的键改成**单位** ⇒ 判据必须红，且点名是哪根骨。"""
         self.assertEqual([], shape_problems(self.pmx, self.vmd),
                          "先决条件：原始样机必须干净（否则下面的红说明不了什么）")
         for child in (ROT_CHILD, MOVE_CHILD):
@@ -552,7 +479,6 @@ class AppendFixtureShapeTest(unittest.TestCase):
             print("[t39] 反证 A（%s 的键 -> 单位）红：%s" % (child, joined))
 
     def test_red_when_the_append_weight_becomes_zero(self):
-        """★ 反证 B ★：把付与率改成 0 ⇒ 判据必须红（率 0 = 不传播，形状是空的）。"""
         self.assertEqual([], shape_problems(self.pmx, self.vmd), "先决条件：原始样机必须干净")
         for child in (ROT_CHILD, MOVE_CHILD):
             mutated = append_weight_to_zero(self.pmx_bytes, child)
@@ -568,7 +494,6 @@ class AppendFixtureShapeTest(unittest.TestCase):
             print("[t39] 反证 B（%s 的付与率 -> 0）红：%s" % (child, joined))
 
     def test_red_when_the_child_key_is_copied_from_the_parent(self):
-        """★ 反证 C ★：「父骨与子骨的键不同」这条必须**有牙**：值抄过去就必须红（键数不变）。"""
         self.assertEqual([], shape_problems(self.pmx, self.vmd), "先决条件：原始样机必须干净")
         mutated = parent_keys_copied_into_child(self.vmd_bytes, PARENT_NAME, ROT_CHILD)
         self.assertNotEqual(self.vmd_bytes, mutated, "副本没被改动 —— 这条反证什么都没测")

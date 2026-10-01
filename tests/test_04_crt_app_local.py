@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 04：VC++ 运行库 app-local —— 没装 Redistributable 的机器也能跑。
-
-**会失败的路径**：
-
-  * `tools/deploy_crt.py --self-test`（4 条反证）：工具集版本说得比运行库新 /
-    主版本不同 / 工具集版本读不出来 / 同名两份 `vcruntime*.dll`；
-  * 本文件里再钉三条真判据：包内**每个名字恰好一份** vcruntime、**留下的那一份是最新的**
-    （14.51 而不是 embeddable 包自带的 14.42）、以及清单里记着来源目录/版本/sha256。
-"""
 import os
 import shutil
 import subprocess
@@ -30,7 +20,6 @@ import python_embed            # noqa: E402
 
 
 class TheRedistSourceTest(unittest.TestCase):
-
     def test_the_source_dir_exists_and_the_version_rule_holds(self):
         crt_dir, label, toolset = support.require_crt(self)
         versions = deploy_crt.file_versions(crt_dir)
@@ -53,7 +42,6 @@ class TheRedistSourceTest(unittest.TestCase):
 
 
 class ThePackageCarriesExactlyOneCrtTest(unittest.TestCase):
-
     @classmethod
     def setUpClass(cls):
         cls.zip, cls.stage, _blob = support.package(cls)
@@ -63,7 +51,6 @@ class ThePackageCarriesExactlyOneCrtTest(unittest.TestCase):
         self.assertEqual(rc, 0, "\n".join(lines))
 
     def test_the_newer_copy_is_the_one_that_survived(self):
-        """★ 实测过的那条判据 ★ embeddable 包自带 14.42 的 vcruntime，工具集那份是 14.51 ⇒ 留后者。"""
         crt_dir, _label, _toolset = support.require_crt(self)
         for name in ("vcruntime140.dll", "vcruntime140_1.dll"):
             packaged = os.path.join(self.stage, name)
@@ -76,7 +63,6 @@ class ThePackageCarriesExactlyOneCrtTest(unittest.TestCase):
                              "python/%s 必须被去重删掉（同名不同副本不可能都加载）" % name)
 
     def test_duplicating_one_copy_turns_the_judge_red(self):
-        """反证：把一份 vcruntime 塞回 python/ ⇒ 「每个名字恰好一份」必须红并点名。"""
         tmp = tempfile.mkdtemp(prefix="t04-dupe-")
         try:
             copy = os.path.join(tmp, "pkg")
@@ -102,7 +88,7 @@ class ThePackageCarriesExactlyOneCrtTest(unittest.TestCase):
             self.assertIn("Microsoft.VC", entry["source"], name)
             self.assertNotIn(":", entry["source"],
                              "来源目录只许写相对形态（机器路径不许进包）：%s" % entry["source"])
-        self.assertEqual(entry["size"], entry["size"])   # 形状固定，值由下一步真炸
+        self.assertEqual(entry["size"], entry["size"])
 
 
 if __name__ == "__main__":

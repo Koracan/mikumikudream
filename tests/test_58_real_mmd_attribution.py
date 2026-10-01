@@ -1,48 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 58：真 MMD 的「插值曲线归哪根键管辖」见证入库 + ★ 会失败的判据 ★。
-
-### 这份判什么
-
-一段骨键的插值曲线（64 字节块）**归段左端那根键、还是右端（目标键）管辖**。
-动作 `assets/fixtures/two-key-attribution.vmd` 在根骨 `全ての親` 上只有帧 0/30 两根键，
-两根键的块**故意做得不同**（键 0 = (110,10,120,120)，键 1 = (10,110,20,120)）⇒
-中帧姿态**只会匹配一种解释**。真 MMD 逐帧采到的世界矩阵就是答案（入库在
-`assets/oracle/t11-two-key-attribution/oracle.jsonl`）。
-
-★ 为什么必须有这份真数据 ★：自造的 2 键 VMD + 我们自己的解析解只能判「我们按我们的规则算」，
-**对左键/右键都能变绿**（见 tests/test_18_interp_curve_attribution.py 的登记）—— 归属方向
-只有真 MMD 能判。票 51 删掉了原来挂在第三方资产上的 RealOracleTest；本票用**我们自己的**
-模型与动作重采（模型/动作都是入库样机 ⇒ 按 ADR-0005 可入库），把那条判据立回库内字节上。
-
-### 三条用例（每条都配会失败的路）
-
-1. **入库普查 + 形状**：`status.json` ⇄ `assets/oracle/**` ⇄ 实际字节恰好对上（复用票 28/48 的
-   唯一普查实现）；这份是**第一份入库的 `/2` provenance** ⇒ 按 `/2` 校验（`switches`、
-   `physics_reset`、`collector_sha256` 都在），且 `vertices: "none"` ⇒ **没有** `vertex_stream`
-   （合法的「没有那条流」）。两份文件的 sha256 钉在下面 ⇒ 改一个字节先红。
-2. **归属判据**：`dump_bones` 跑帧 0..30，取 `全ての親` 世界矩阵，与入库的 MMD 逐帧比。
-   先比帧 0/帧 30 的**输入一致性**（不一致就不比答案）；再判帧 1..29 的最大差 ≤ 阈值。
-   阈值 = **实测**：最大测地角 **0.033669°**（帧 23）、最大旋转分量差 **1.270e-04**（帧 5）
-   ⇒ 这里写 0.1° / 1e-3（约 3x / 8x 余量；左键归属实测 72.606204°，差三个数量级）。
-3. **反证（会失败的那一侧）**：把两根键的 64 字节块**对调**写进副本（= 左键归属），
-   再跑同一个 `dump_bones` ⇒ **判据必须不成立**（实测最大 72.606204°，帧 10）。
-   两条用例共用同一个判据函数 `criterion_holds`，所以「正控绿 / 反证红」判的是**同一条**规则。
-
-### 记账事实（读的就是入库字节）
-
-| 项 | 值 |
-|---|---|
-| 来源 | `.dsh/ground/collect/t11-two-key-attribution/out/{oracle.jsonl,provenance.json}` |
-| 入库 | `assets/oracle/t11-two-key-attribution/`（**零改动**：逐字节复制、没有 `ingest` 块） |
-| oracle.jsonl | 186 样本（6 骨 × 31 帧），sha256 `2162a149…0b2` |
-| provenance.json | `/2`，sha256 `ac64f0a1…4ad`；`switches` = physics_enabled true / morph_weights 0 / ik_tracks untouched；`physics_reset=false` |
-| 结果 | ★ 与我们的产品归属（**右端点/目标键**）一致 ⇒ **没有要改 `src/**` 的东西** ★ |
-
-★ `physics_reset=false` 的记账提醒 ★：采集时没记/没做「reset 物理 → 播到第 0 帧」。本动作只驱动
-`全ての親`（`parent=-1`、不在任何 IK 链、不挂刚体），且帧 0/30 两侧姿态逐位相同、中帧只差浮点噪声
-⇒ 归属结论不受影响；但按 ADR-0009 这份数据的**帧 0 不能当物理初始条件**用。
-"""
 import json
 import math
 import os
@@ -61,10 +17,10 @@ TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402
 
 import oracle_common as oc  # noqa: E402
-import test_28_clean_ik_truth_ingest as t28  # noqa: E402 —— 目录普查的唯一实现（复用，不写第二份）
+import test_28_clean_ik_truth_ingest as t28  # noqa: E402
 
 ORACLE = oc.oracle_dir()
 FIXTURES = oc.fixtures_dir()
@@ -75,8 +31,6 @@ SAMPLE = "t11-two-key-attribution"
 DIR = os.path.join(ORACLE, SAMPLE)
 ORACLE_JSONL_SHA256 = "2162a149ab55b5431365783fae8bb3bd677cd6ebe50a43307ca4f380ff8af0b2"
 PROVENANCE_SHA256 = "ac64f0a10691e68881532207c5532fc598a3f87ee3f22998151d7ed6719394ad"
-# ★ 采集器那份**历史版本**的字节（入库 provenance 里记的值）★：2026-09-30 的裁决把它收编进唯一实现
-# （`tools/hashing.py`）⇒ 本仓那份从此是新版本；**入库记录不同步改**（票 05：provenance 的历史不许改）。
 COLLECTOR_SHA256 = "674749c841f1984a56523fce5d5b165e98a02557da6acdab4a9199dbc317aafb"
 PMX_FIXTURE = "single-leg-ik.pmx"
 VMD_FIXTURE = "two-key-attribution.vmd"
@@ -85,11 +39,8 @@ BONES_ALL = [0, 1, 2, 3, 4, 5]
 FRAMES = (0, 30)
 ROWS = 186
 
-# ★ 阈值：实测（帧 1..29）★ 最大测地角 0.033669°（帧 23）、最大旋转分量差 1.270e-04（帧 5）。
-#   取 0.1° / 1e-3（约 3x / 8x 余量）。对照：把两块互换（左键归属）后最大 72.606204°（帧 10）。
 MAX_MID_ANGLE_DEG = 0.1
 MAX_ROT_COMPONENT_DIFF = 1e-3
-# 反证那一侧必须**远远**超差：实测最大 72.606204°、最小 7.778049°（帧 29）⇒ 门槛取 10°。
 FLIPPED_MIN_ANGLE_DEG = 10.0
 
 VMD_HEADER = 30 + 20
@@ -113,7 +64,6 @@ def by_frame(rows, bone=BONE):
 
 
 def require_mmdm():
-    """要 mmdm.exe（**可再生成**的构建产物，属 (a)）：不在 ⇒ **响亮 skip**（原因 + 候选 + 取回命令）。"""
     if os.path.isfile(MMDM):
         return MMDM
     candidates = [MMDM, os.path.join(ROOT, "build", "mmdm.exe")]
@@ -138,7 +88,6 @@ def run_dump(motion, tag):
 
 
 def interpolate_blocks(blob, first, second):
-    """把第 `first` 与第 `second` 根骨键的 64 字节插值块**对调**（返回新字节）。"""
     out = bytearray(blob)
     offset = VMD_HEADER
     count = struct.unpack_from("<i", out, offset)[0]
@@ -166,7 +115,6 @@ def angle_from_identity_deg(m):
 
 
 def geodesic_deg(a, b):
-    """世界矩阵旋转部分之间的测地角（度）：R(a)^T R(b) 的转角。"""
     ra, rb = rotation_matrix(a), rotation_matrix(b)
     relative = [[sum(ra[k][i] * rb[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
     trace = relative[0][0] + relative[1][1] + relative[2][2]
@@ -178,7 +126,6 @@ def rot_component_diff(a, b):
 
 
 def mid_frame_agreement(ours, mmd):
-    """帧 1..29 上我们的产物 vs MMD 的最大差（角度 + 矩阵分量）。"""
     worst = {"angle": 0.0, "angle_frame": None, "component": 0.0, "component_frame": None}
     for frame in range(1, 30):
         angle = geodesic_deg(ours[frame], mmd[frame])
@@ -191,7 +138,6 @@ def mid_frame_agreement(ours, mmd):
 
 
 def criterion_holds(stats):
-    """★ 判据本体（正控与反证共用）★：帧 1..29 的最大差必须在实测阈值内。"""
     return (stats["angle"] <= MAX_MID_ANGLE_DEG and stats["component"] <= MAX_ROT_COMPONENT_DIFF)
 
 
@@ -208,8 +154,6 @@ def print_table(mmd, orig, swapped):
 
 
 class IngestCensusTest(unittest.TestCase):
-    """★ 入库普查 + `/2` 形状 + 逐条 pin + 零改动 ★"""
-
     def test_the_census_and_the_reader_gate_agree(self):
         status = oc.load_json(os.path.join(ORACLE, "status.json"))
         problems = t28.census_problems(ORACLE, status)
@@ -237,7 +181,6 @@ class IngestCensusTest(unittest.TestCase):
         provenance = oc.load_json(provenance_path)
         rows = load_rows(oracle_path)
 
-        # 形状：**第一份入库的 /2**（不是 /1 ⇒ 开关值不是 UNKNOWN，而是逐字记下来的）
         self.assertEqual(oc.provenance_schema(provenance), oc.PROVENANCE_SCHEMA_V2,
                          "票 58 的这份是 /2；把它降成 /1 就是把开关值读成未知")
         self.assertEqual(oc.check_provenance_schema(provenance, source=SAMPLE), [])
@@ -247,11 +190,6 @@ class IngestCensusTest(unittest.TestCase):
         self.assertIs(oc.provenance_physics_reset(provenance), False,
                       "这份记的是 physics_reset=false（布尔）—— 不许用 null 冒充")
         self.assertEqual(oc.provenance_collector(provenance)["sha256"], COLLECTOR_SHA256)
-        # ★ 记录是**历史值**（2026-09-30 的裁决）★：collector_sha256 记的是**当时在跑的那份副本**的字节
-        # （见同一份 provenance 的 collector_path），而采集器已经收编进唯一实现（`tools/hashing.py`）——
-        # 本仓那份从此是新版本。**记录不同步改**（票 05：provenance 的历史不许改），所以这里钉的是
-        # 「记录没被同步过来」，不是「两边相等」；真要更新它，就重新采一份数据，把这两个常量与记录一起
-        # 有意地改掉。
         collector = os.path.join(ROOT, "scripts", "mmd_oracle_collect.py")
         if os.path.isfile(collector):
             self.assertNotEqual(sha256_of(collector), COLLECTOR_SHA256,
@@ -260,7 +198,6 @@ class IngestCensusTest(unittest.TestCase):
         self.assertIsNone(oc.provenance_vertex_stream(provenance),
                           "配置 vertices=none ⇒ 没有顶点流（合法的『没有那条流』，不是未知）")
 
-        # 逐条 pin：模型/动作就是 assets/fixtures/ 里那两份字节（ADR-0005 可入库的前提）
         self.assertEqual(oc.check_provenance_pins(provenance, FIXTURES, source=SAMPLE), [])
         names = {os.path.basename(str(path).replace("\\", "/"))
                  for _, path, _ in oc.provenance_pins(provenance)}
@@ -274,7 +211,6 @@ class IngestCensusTest(unittest.TestCase):
         self.assertEqual(provenance["bones"], {"0": BONES_ALL})
         self.assertIn("3/7/11", provenance["matrix_layout"])
 
-        # 样本数 == 行数（独立解析）；帧号连续、每帧 6 骨各一条、矩阵正交归一
         self.assertEqual(len(rows), ROWS)
         self.assertEqual(sorted({row["frame"] for row in rows}), list(range(FRAMES[0], FRAMES[1] + 1)))
         self.assertEqual(sorted({row["idx"] for row in rows}), BONES_ALL)
@@ -302,7 +238,6 @@ class IngestCensusTest(unittest.TestCase):
                  ", ".join(sorted(names))))
 
     def test_zero_edit_against_the_collected_site_when_present(self):
-        """**零改动**：采集现场在场时逐字节 `cmp`；不在场只打印 `[INFO]`（**不 skip**）。"""
         site = os.path.join(ROOT, ".dsh", "ground", "collect", SAMPLE, "out")
         if not os.path.isdir(site):
             print("[INFO] 采集现场不在本机（%s）⇒ 只核对仓库内的链路（这正是入库要消除的那条依赖）" % site)
@@ -321,8 +256,6 @@ class IngestCensusTest(unittest.TestCase):
 
 
 class AttributionWitnessTest(unittest.TestCase):
-    """★ 归属判据：我们的求值 vs 入库的真 MMD；反证 = 互换两块 ⇒ 必须红 ★"""
-
     @classmethod
     def setUpClass(cls):
         cls.mmd = by_frame(load_rows(os.path.join(DIR, "oracle.jsonl")))
@@ -333,7 +266,6 @@ class AttributionWitnessTest(unittest.TestCase):
         swapped, starts = interpolate_blocks(blob, 0, 1)
         cls.swapped_sha = hashing.sha256_bytes(swapped)
         cls.swapped_bytes_diff = sum(1 for i in range(len(blob)) if blob[i] != swapped[i])
-        # 互换的只是两根键的 64 字节块 —— 记录它的偏移范围，供反证打印
         cls.swapped_range = (starts[0], starts[1] + BLOCK_BYTES)
         os.makedirs(TMP, exist_ok=True)
         cls.swapped_path = os.path.join(TMP, "two-key-attribution-swapped.vmd")
@@ -348,11 +280,9 @@ class AttributionWitnessTest(unittest.TestCase):
         self.assertEqual(self.original_sha, "ff9d72d4c91324790cf72afd3bf802079323f97ba15853e7b14aeca94eef0334")
         self.assertNotEqual(self.swapped_sha, self.original_sha)
         self.assertEqual(self.swapped_bytes_diff, 80, "互换两块应当只动 80 个字节（40 对不同）")
-        # 反证的有效性前提：互换块以后**只有插值块**变了（帧号/四元数/平移一个都没动）
         self.assertEqual(os.path.getsize(self.swapped_path), 296)
 
     def test_the_inputs_are_consistent_at_the_two_keys(self):
-        """★ 先比输入 ★：帧 0 与帧 30 上我们的姿态必须与 MMD 逐位相同，否则中帧的对比不算数。"""
         for frame in KEY_FRAMES:
             self.assertEqual(geodesic_deg(self.orig[frame], self.mmd[frame]), 0.0,
                              "帧 %d 的输入不一致 ⇒ 不许比答案" % frame)
@@ -362,7 +292,6 @@ class AttributionWitnessTest(unittest.TestCase):
         print("[t58] 输入一致性：帧 0/30 的世界矩阵逐位相同（测地角 0.000000000°）")
 
     def test_our_evaluation_matches_the_ingested_real_mmd(self):
-        """★ 正控 ★：帧 1..29 上我们的右键归属与真 MMD 一致（阈值 = 实测）。"""
         print_table(self.mmd, self.orig, self.swapped)
         stats = mid_frame_agreement(self.orig, self.mmd)
         print("[t58] 帧 1..29 我们 vs MMD：最大测地角 %.6f°（帧 %s）；最大旋转分量差 %.3e（帧 %s）"
@@ -372,7 +301,6 @@ class AttributionWitnessTest(unittest.TestCase):
                         % (stats["angle"], MAX_MID_ANGLE_DEG))
 
     def test_swapping_the_two_blocks_turns_the_criterion_red(self):
-        """★ 反证（能红）★：把两根键的块对调（= 左键归属）⇒ 同一条判据必须不成立。"""
         stats = mid_frame_agreement(self.swapped, self.mmd)
         print("[t58] 反证（键 0/键 30 的 64 字节块对调，只动 %d 个字节；sha %s -> %s）："
               % (self.swapped_bytes_diff, self.original_sha[:16], self.swapped_sha[:16]))

@@ -1,21 +1,4 @@
 #!/usr/bin/env python3
-"""票 08（t08b）的 H2 执行状态测试：**机器可断言的「未执行」**，以及它的负对照。
-
-票面的硬要求原文：当 h2.json 不存在或无数据时，报告必须显示 NOT_EXECUTED / not executed，**绝对不许显示 pass**。
-本环境无法采集真实 MMD 数据（MMDBridge 是 MMD 的 D3D9 GUI 插件，只在「渲染到 AVI」期间被调用），
-所以默认路径就是「未执行」——这条诚实默认必须能被断言，而且必须**骗不过去**：
-
-  * 没有 h2.json / 空对象 / 坏 JSON / schema 不对 / h2_executed 不是 true / verdict 不是 PASS|FAIL
-    —— 全部 NOT_EXECUTED，一律不可能是 PASS；
-  * 特别地：一份自称 summary.verdict=PASS、criteria 三条全 PASS，但 h2_executed=false 的文件必须仍是
-    NOT_EXECUTED，且报告里不许带出任何判据（未执行不可能被渲染成 pass）；
-  * 负对照（票面要求）：手工塞一份**真的能执行**的 h2.json 进去 -> 必须变成 EXECUTED 并显示 PASS/FAIL，
-    再把文件拿掉 -> 立刻回到 NOT_EXECUTED（状态是文件的函数，不是进程的）；
-  * 用票 09 的比较器**真的产出**两份 h2.json（缺 oracle -> rc=3/NOT_EXECUTED；自比 -> rc=0/PASS），
-    报告必须如实显示，并在 provenance.synthetic=true 时给出「这不是真实 MMD 数据」的警告。
-
-产物写在 build/test-tmp/t08-h2 下（绝对路径；运行期环境是空的）。
-"""
 import json
 import os
 import shutil
@@ -62,8 +45,6 @@ def report(manifest, *extra, cwd=None):
 
 
 class H2Case(unittest.TestCase):
-    """共同的脚手架：每个用例一个干净的产物目录（manifest + 烘出的 VMD 复制过去）。"""
-
     @classmethod
     def setUpClass(cls):
         if os.path.isdir(TMP):
@@ -73,15 +54,12 @@ class H2Case(unittest.TestCase):
         cls.counter = 0
 
     def fresh_dir(self, name=None):
-        """把 manifest + 产物复制到一个新目录；h2.json 由用例自己决定放不放。"""
         cls = type(self)
         cls.counter = getattr(cls, "counter", 0) + 1
         target = os.path.join(TMP, name or ("case-%d" % cls.counter))
         os.makedirs(target, exist_ok=True)
         for file in ("manifest.json", "single-body-drop_baked.vmd"):
             shutil.copy2(os.path.join(self.base, file), os.path.join(target, file))
-        # 复制过来的 manifest 记的是「相对仓库根」的输入路径；重写成相对**它自己的新目录**，
-        # 这样 report 在任意 cwd 下都能解析（这也正是 t08b1 的 compose 干的事）。
         manifest_path = os.path.join(target, "manifest.json")
         with open(manifest_path, "r", encoding="utf-8") as handle:
             manifest = json.load(handle)
@@ -113,8 +91,6 @@ class H2Case(unittest.TestCase):
 
 
 class H2NotExecutedTest(H2Case):
-    """默认路径：没有可用数据 -> NOT_EXECUTED（而且绝不可能是 pass）。"""
-
     def test_no_file_at_all(self):
         directory = self.fresh_dir()
         proc, document = report(os.path.join(directory, "manifest.json"))
@@ -138,7 +114,6 @@ class H2NotExecutedTest(H2Case):
         self.assertIn("mmdm.h2/1", document["h2"]["detail"])
 
     def test_executed_false_with_a_pass_verdict_is_still_not_executed(self):
-        """最关键的一条：文件自称 summary.verdict=PASS，但 h2_executed=false —— 不许变成 pass。"""
         directory = self.fresh_dir()
         self.write_h2(directory, {
             "schema": "mmdm.h2/1",
@@ -190,15 +165,12 @@ class H2NotExecutedTest(H2Case):
 
 
 class H2ExecutedTest(H2Case):
-    """负对照：手工/真的塞一份可执行的 h2.json -> 必须变成 EXECUTED。"""
-
     def run_compare(self, directory, *args):
         out = os.path.join(directory, "h2.json")
         proc = run_tool([COMPARE, "--json", out, "--generated-at", "2026-01-01T00:00:00Z", "--quiet", *args])
         return proc, out
 
     def test_a_real_comparator_run_without_oracle_is_not_executed(self):
-        """票 09 的比较器在缺 oracle 时自己写的 h2.json（rc=3）—— 报告必须如实显示未执行。"""
         directory = self.fresh_dir()
         proc, out = self.run_compare(directory, "--ours", BASELINE)
         self.assertEqual(proc.returncode, 3, proc.stdout + proc.stderr)
@@ -209,7 +181,6 @@ class H2ExecutedTest(H2Case):
         self.assertIn("oracle", document["h2"]["reason"])
 
     def test_a_real_comparator_run_with_data_becomes_executed(self):
-        """自比（合成对照）-> rc=0/PASS，报告必须翻成 EXECUTED 并列出判据与允许区间。"""
         directory = self.fresh_dir()
         ours = os.path.join(directory, "ours.jsonl")
         identity = os.path.join(directory, "identity.jsonl")
@@ -218,8 +189,6 @@ class H2ExecutedTest(H2Case):
         for out in (ours, identity):
             proc = run_tool([FAKE_ORACLE, "--out", out, *model_args])
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        # 比较器会读 oracle 旁边的 provenance.json：写一份说明这确实是合成对照（不是真 MMD 数据），
-        # 报告必须把这条前提带出来。
         with open(os.path.join(directory, "provenance.json"), "w", encoding="utf-8", newline="\n") as handle:
             json.dump({"schema": "mmdm.oracle.provenance/1", "synthetic": True, "collected": False}, handle)
         proc, out = self.run_compare(directory, "--ours", ours, "--oracle", identity,
@@ -235,17 +204,14 @@ class H2ExecutedTest(H2Case):
             self.assertEqual(criterion["verdict"], "PASS", criterion)
             self.assertAlmostEqual(criterion["ratio"], 1.0, places=9)
             self.assertEqual(len(criterion["thresholds"]), 2, criterion)
-        # 合成对照必须带上前提（票 09 的接口说明第 4 条）。
         self.assertIs(h2["synthetic"], True)
         text = run_mmdm("report", "--artifacts", os.path.join(directory, "manifest.json")).stdout
         self.assertIn("H2 PASS", text)
         self.assertIn("synthetic", text)
-        # 已执行时文本里不许出现「未执行」的字样：让"报告里有没有未执行"成为机器可判的信号。
         self.assertNotIn("not executed", text)
         self.assertNotIn("NOT_EXECUTED", text)
 
     def test_a_hand_written_h2_json_flips_the_state(self):
-        """手工塞一份「已执行」的 h2.json：必须变成 EXECUTED（这是票面要求的负对照）。"""
         directory = self.fresh_dir()
         manifest = os.path.join(directory, "manifest.json")
         _, before = report(manifest)
@@ -266,15 +232,12 @@ class H2ExecutedTest(H2Case):
         self.assertIs(after["h2"]["executed"], True)
         self.assertEqual(after["h2"]["criteria"][0]["ratio"], 2.0)
         self.assertEqual(after["h2"]["criteria"][0]["thresholds"], [0.8, 1.2])
-        # 拿掉文件 -> 立刻回到未执行（状态是文件的函数）。
         os.remove(os.path.join(directory, "h2.json"))
         _, again = report(manifest)
         self.assert_not_executed(again)
 
 
 class H2ExitCodePolicyTest(H2Case):
-    """退出码策略：默认 rc 只由 H1 决定；--require-h2 打开后 H2 的 FAIL/NOT_EXECUTED 也要挡。"""
-
     @staticmethod
     def _h2(verdict):
         return {"schema": "mmdm.h2/1", "h2_executed": True,
@@ -289,7 +252,6 @@ class H2ExitCodePolicyTest(H2Case):
         self.assertEqual(proc.returncode, 0, "默认（ADR-0001：H1 硬、H2 松）rc 只由 H1 决定")
         self.assertEqual(document["h2"]["verdict"], "FAIL")
         self.assertEqual(document["h1"]["verdict"], "PASS")
-        # 读的人要能分辨「rc=0 是因为没问题」还是「因为没开开关」。
         self.assertIs(document["require_h2"], False)
         self.assertIn("h1 only", document["exit_code_policy"])
         self.assertIs(document["ok"], True)
@@ -304,16 +266,14 @@ class H2ExitCodePolicyTest(H2Case):
         self.assertIs(document["ok"], False)
         self.assertIs(document["require_h2"], True)
         self.assertIn("--require-h2", document["exit_code_policy"])
-        # JSON 模式下 stdout 只有一份 JSON，人读的失败行走 stderr（与 inspect/report 的既有约定一致）。
         self.assertIn("--require-h2 is on and H2 is EXECUTED/FAIL", proc.stderr)
-        # 文本模式里这条同样要在 stdout 上看得见。
         text = run_mmdm("report", "--artifacts", os.path.join(directory, "manifest.json"), "--require-h2", "1")
         self.assertEqual(text.returncode, 1)
         self.assertIn("exit code policy: H1 and H2", text.stdout)
         self.assertIn("--require-h2 is on and H2 is EXECUTED/FAIL", text.stdout)
 
     def test_h2_not_executed_with_the_switch_is_rc1(self):
-        directory = self.fresh_dir()   # 故意不写 h2.json -> NOT_EXECUTED
+        directory = self.fresh_dir()
         proc, document = report(os.path.join(directory, "manifest.json"), "--require-h2", "1")
         self.assertEqual(proc.returncode, 1, "「没执行」最容易被误当成「没问题」，所以开关打开时它也要挡")
         self.assertEqual(document["h2"]["status"], "NOT_EXECUTED")
@@ -345,13 +305,6 @@ class H2ExitCodePolicyTest(H2Case):
         self.assertIn("--require-h2 expects 1 or 0", proc.stderr or proc.stdout)
 
     def test_h1_fail_still_fails_without_the_switch(self):
-        """(b) 不再依赖"某个样机天然会 FAIL"，改成**注入式**：人工把一份样本 JSONL 的一帧平移推超阈值。
-
-        因票 02 的 ①（地面不再被冻住、动作改成整机竖直纯平移 +0.7）这条原来用的 --converge-limit 0.01
-        不再判红（末段相对速度 18.8965 -> 7.23282785e-04）。"样机刚好会 FAIL"这种前提本身就是红灯站在
-        样机状态上，所以现在直接喂一份被改坏的 --samples：帧 5 的平移 +50 单位 ⇒ displacement_bounded
-        （上限 5）与 velocity_bounded（上限 98，50*fps=1500）必然红，与样机当前是什么样子无关。
-        """
         directory = self.fresh_dir()
         manifest = os.path.join(directory, "manifest.json")
         raw = os.path.join(directory, "samples.jsonl")
@@ -364,7 +317,7 @@ class H2ExitCodePolicyTest(H2Case):
             for line in source:
                 sample = json.loads(line)
                 if sample["frame"] == 5:
-                    sample["m"][3] += 50.0     # 平移分量，制造一次 50 单位的瞬移
+                    sample["m"][3] += 50.0
                 target.write(json.dumps(sample, ensure_ascii=False, separators=(",", ":")) + "\n")
         proc, document = report(manifest, "--samples", patched)
         self.assertEqual(proc.returncode, 1, proc.stdout)
@@ -377,8 +330,6 @@ class H2ExitCodePolicyTest(H2Case):
 
 
 class H2PathTest(H2Case):
-    """h2.json 从哪来：manifest 目录优先、cwd 兜底、--h2 覆盖。"""
-
     def test_default_lookup_is_next_to_the_manifest(self):
         directory = self.fresh_dir()
         self.write_h2(directory, {"schema": "mmdm.h2/1", "h2_executed": True, "summary": {"verdict": "PASS"},

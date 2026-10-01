@@ -1,22 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""采集器的**顶点级模式**（可选）与「默认行为逐字节不变」的负例。
-
-背景（实测，写进脚本 docstring）：MMDBridge 暴露顶点级 API ——
-  get_vertex_buffer_size() d3d9.cpp:840-843 / get_vertex_size(buf) :845-848 /
-  get_vertex(buf, vpos) :850-861（pybind 绑成 VectorFloat，:1583；注册点 :1513-1515）。
-所以「顶点级真值」是可采集的；但**默认行为不许变**：不加配置项时脚本必须与旧版逐字节一样。
-
-本文件自带一个**假 mmdbridge 模块**（不复用/不改动票 09 的测试替身），按真 MMDBridge 的调用约定
-（d3d9.cpp:1627-1632：整份脚本每帧 exec 到同一个 __main__ 字典）驱动采集器，断言：
-  * 默认（没有 vertices 键）-> 产物目录里**只有** oracle.jsonl + provenance.json，
-    oracle.jsonl **逐字节**等于期望文本，provenance.json 的键集**一个顶点字段都没有**；
-  * vertices="all" / [索引] -> 额外得到 oracle.vertices.jsonl，行结构与值可逐字节断言，
-    而 oracle.jsonl **仍然逐字节不变**；
-  * vertices 值不认识 -> WARN 并按 none（不静默）；
-  * 没有顶点 API 的 mmdbridge（= 老版本 / 票 09 的既有替身）-> 顶点模式降级为 none + WARN，
-    骨骼采集照旧（这一条还用**仓库里既有的替身**跑一遍 subprocess 证明）。
-"""
 import contextlib
 import io
 import json
@@ -34,17 +16,15 @@ FAKE_DIR = os.path.join(HERE, "fake_mmdbridge_for_tests")
 FAKE_RUNNER = os.path.join(FAKE_DIR, "run_fake_export.py")
 if FAKE_DIR not in sys.path:
     sys.path.insert(0, FAKE_DIR)
-import fake_mmd_scene as fake_scene  # noqa: E402  —— 搭"假 MMD 现场"（采集器副本 + 模型/动作）
+import fake_mmd_scene as fake_scene  # noqa: E402
 PYTHON = sys.executable
 TMP = os.path.join(ROOT, "build", "test-tmp", "t09-vertices")
 
 BONES = ["ルート", "リンク0"]
-# 两个顶点缓冲：不同顶点数（3 / 2），值由 (frame, buf, vpos) 确定，便于逐字节断言。
 VERTEX_BUFFERS = [3, 2]
 
 
 def _flat_matrix(bone, frame):
-    """D3D 行向量约定（平移在 12/13/14），与真 MMDBridge get_bone_matrix 同构。"""
     return [1.0, 0.0, 0.0, 0.0,
             0.0, 1.0, 0.0, 0.0,
             0.0, 0.0, 1.0, 0.0,
@@ -52,7 +32,6 @@ def _flat_matrix(bone, frame):
 
 
 def _expected_matrix(bone, frame):
-    """采集器默认 matrix_layout="dump_bones"：out[i*4+j] = flat[j*4+i]（转置）。"""
     flat = _flat_matrix(bone, frame)
     return [flat[column * 4 + row] for row in range(4) for column in range(4)]
 
@@ -111,17 +90,11 @@ def make_fake_module(frame_state, with_vertex_api=True):
 
 
 def run_export(name, config, start=0, end=2, fps=30.0, with_vertex_api=True):
-    """按真 MMDBridge 的约定（每帧整份 exec 到同一个 __main__ 字典）跑一遍采集器。
-
-    返回 (output_dir, stdout_text, stderr_text)。
-    """
     base = os.path.join(TMP, name)
     shutil.rmtree(base, ignore_errors=True)
     scripts = os.path.join(base, "mmdbridge_scripts")
     os.makedirs(scripts)
     output_dir = os.path.join(base, "out")
-    # ★ 票 01：现场要像真的（采集器副本 + 模型/动作文件）——采集器现在要求输入哈希可算、
-    # 而且它**自己算自己**的 sha256（见 tests/fake_mmdbridge_for_tests/fake_mmd_scene.py）。
     model_path, motion_path, _collector = fake_scene.prepare(base)
     payload = dict(config)
     payload.setdefault("output_dir", output_dir)
@@ -176,8 +149,6 @@ def expected_bone_jsonl(start, end):
 
 
 class DefaultBehaviourUnchangedTest(unittest.TestCase):
-    """★ 主负例：不加 vertices 配置时，产物必须与旧行为逐字节一致。"""
-
     def test_default_config_writes_exactly_the_two_old_files(self):
         output_dir, stdout_text, _ = run_export("default", {"sample": "fake"})
         self.assertEqual(sorted(os.listdir(output_dir)), ["oracle.jsonl", "provenance.json"],
@@ -212,8 +183,6 @@ class DefaultBehaviourUnchangedTest(unittest.TestCase):
 
 
 class VertexModeTest(unittest.TestCase):
-    """顶点模式打开时：多一份顶点文件，骨骼那份**逐字节不变**。"""
-
     def test_vertices_all_writes_the_vertex_file_and_keeps_bones_identical(self):
         output_dir, stdout_text, _ = run_export("all", {"sample": "fake", "vertices": "all"})
         self.assertEqual(sorted(os.listdir(output_dir)),
@@ -226,7 +195,6 @@ class VertexModeTest(unittest.TestCase):
         self.assertEqual(rows[0], {"frame": 0, "buffer": 0, "vertex": 0, "p": [0.0, 0.0, 0.0]})
         self.assertEqual(rows[1]["p"], [0.0, 1.0, 0.0])
         self.assertEqual(rows[3], {"frame": 0, "buffer": 1, "vertex": 0, "p": [1.0, 0.0, 1.0]})
-        # 末行 = 帧 2 / 缓冲 1 / 顶点 1：p = [0.25*2 + 1, 1.0, -1.5*2 + 1]
         self.assertEqual(rows[-1], {"frame": 2, "buffer": 1, "vertex": 1, "p": [1.5, 1.0, -2.0]})
         with open(os.path.join(output_dir, "provenance.json"), "r", encoding="utf-8") as handle:
             provenance = json.load(handle)
@@ -262,19 +230,12 @@ class VertexModeTest(unittest.TestCase):
 
 
 class ExistingFakeDoubleStillWorksTest(unittest.TestCase):
-    """仓库里既有的替身（tests/fake_mmdbridge_for_tests/**，**没有**顶点 API）必须照旧能跑。
-
-    这条用 subprocess 走真入口（run_fake_export.py），证明顶点 API 是**可选**的：
-    老 MMDBridge / 老替身 + 默认配置 -> 骨骼采集一切照旧。
-    """
-
     def test_default_config_through_the_existing_fake_double(self):
         base = os.path.join(TMP, "existing-double")
         shutil.rmtree(base, ignore_errors=True)
         scripts = os.path.join(base, "mmdbridge_scripts")
         os.makedirs(scripts)
         output_dir = os.path.join(base, "out")
-        # 票 01：现场要像真的（采集器副本 + 模型/动作），否则测的是"没有 MMD 现场"的失败路径。
         model_path, motion_path, _collector = fake_scene.prepare(base)
         config_path = os.path.join(scripts, "mmd_oracle_collect.config.json")
         with open(config_path, "w", encoding="utf-8", newline="\n") as handle:

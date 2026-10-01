@@ -1,18 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 19 的 ③：目标编辑 -> **整段折叠** -> 三生产者判据（本文件 = 能在套件里跑的那部分）。
-
-★ 分工（照票 10 的惯例）★：`tools/blender_motion_check.bat` 那条**手工验收**不在本文件里跑
-（`tests/test_10_whole_motion_fold.py:27-28` 就是这么定的）；本文件跑**不需要 Blender** 的那三条，
-它们照样有牙 —— 反证（稀疏 + fold off）在本文件里**必须红**。
-
-配方（票 10 的 whole_motion_pipeline，复用不复制）：fk_to_ik -> ik_takeover --frames all ->
-ik_takeover --frame 12 --goal 0.8,0.45,0 -> collapse --pmx_ik_fold on。
-
-判据 A（字节/稠密）/ B（重放）/ C（差分：**除被编辑帧外**产物与「同管线、无编辑」基线逐位相同）。
-★ 两条**基线不许合并**：**B3** `ik-toggle-off-nocam.vmd` = 这台**仪器**对这份样机的底噪（资格由结构证明）；
-**B4** = 同管线 + 快照目标（无编辑）= 「**这次编辑**增加了什么」（现建，实测 eps=0）。
-"""
 import json
 import math
 import os
@@ -28,7 +14,7 @@ TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402
 
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -43,7 +29,6 @@ IK_BONE = "左足ＩＫ"
 
 
 def parse_vmd(path):
-    """零依赖解析 VMD（骨 / 相机计数 / IK 段）。IK 段布局用「正好吃到文件尾」验证出来。"""
     with open(path, "rb") as handle:
         data = handle.read()
     offset = 50
@@ -184,9 +169,9 @@ _CACHE = {}
 def products():
     if not _CACHE:
         os.makedirs(TMP, exist_ok=True)
-        _CACHE["p1"] = build_product("p1", True, GOAL, True)      # 本票的产物
-        _CACHE["p2"] = build_product("p2", False, GOAL, False)    # 反证：稀疏 + 不折
-        _CACHE["b4"] = build_product("b4", True, None, True)      # B4：同管线、无编辑
+        _CACHE["p1"] = build_product("p1", True, GOAL, True)
+        _CACHE["p2"] = build_product("p2", False, GOAL, False)
+        _CACHE["b4"] = build_product("b4", True, None, True)
     return _CACHE
 
 
@@ -203,8 +188,6 @@ def bake_product():
 
 
 class ByteLevelTest(unittest.TestCase):
-    """判据 A：产物的**字节**说的是什么（我的解析器读，零依赖）。"""
-
     def test_the_fold_turns_the_models_own_ik_off_over_the_whole_motion(self):
         source = ik_state(parse_vmd(SOURCE), IK_BONE)
         self.assertEqual(source, {0: 0, 15: 1, 30: 0},
@@ -221,14 +204,11 @@ class ByteLevelTest(unittest.TestCase):
         self.assertEqual(len(tracks[IK_BONE]), 2, "IK 骨自己不该被折叠加键（它只承载让位记录）")
 
     def test_collapse_carries_the_camera_section_but_bake_does_not(self):
-        """「消费者无关」这句只对 bake 的产物成立（collapse 带 camera_keys=3 ⇒ ADR-0004:18-20）。"""
         self.assertEqual(parse_vmd(products()["p1"])["camera_keys"], 3)
         self.assertEqual(parse_vmd(bake_product())["camera_keys"], 0)
 
 
 class ReplayTest(unittest.TestCase):
-    """判据 B/C：我们的求值器重放产物，逐帧逐骨对源动作与命令行目标。"""
-
     def test_untouched_frames_match_the_source_and_the_edited_frame_lands_on_the_goal(self):
         source = replay(SOURCE, "src")
         product = replay(products()["p1"], "p1")
@@ -242,7 +222,6 @@ class ReplayTest(unittest.TestCase):
         self.assertGreater(moved, 1e-3, "帧 %d 的末端几乎没动（%.9g）⇒ 这条编辑没有判别力" % (EDITED_FRAME, moved))
 
     def test_outside_the_edited_frame_the_product_is_bit_identical_to_the_no_edit_pipeline(self):
-        """判据 C 的强表述：**除被编辑帧外逐位相同**（Blender 侧实测 182/186 的同一句话）。"""
         baseline = replay(products()["b4"], "b4")
         product = replay(products()["p1"], "p1")
         differ = sorted(key for key in product if product[key] != baseline.get(key))
@@ -252,8 +231,6 @@ class ReplayTest(unittest.TestCase):
 
 
 class CounterProofTest(unittest.TestCase):
-    """反证：票 08 那条路（只接管帧 12 + fold off）必须**红**。"""
-
     def test_the_sparse_recipe_without_the_fold_drifts(self):
         source = replay(SOURCE, "src-counter")
         product = replay(products()["p2"], "p2")
@@ -266,10 +243,7 @@ class CounterProofTest(unittest.TestCase):
 
 
 class BaselineEligibilityTest(unittest.TestCase):
-    """两条基线的**资格**：B3 管仪器的底噪，B4 管这次编辑增加了什么 —— 不许合并。"""
-
     def test_the_instrument_baseline_is_the_same_curves_with_the_ik_off(self):
-        """B3 = 与源动作**骨记录逐位相同**、IK 全关、camera_keys=0 ⇒ 同一台仪器、同一套曲线、没有折叠。"""
         source = parse_vmd(SOURCE)
         baseline = parse_vmd(TOGGLE_OFF)
         self.assertEqual(baseline["bones"], source["bones"],
@@ -278,11 +252,9 @@ class BaselineEligibilityTest(unittest.TestCase):
         self.assertEqual(baseline["camera_keys"], 0, "B3 带相机段 ⇒ 它自己就踩 ADR-0004:18-20 那条纪律")
 
     def test_the_no_edit_baseline_has_the_same_shape_as_the_edited_product(self):
-        """B4 = 同管线、同形状（稠密链节轨 + IK 全关），与产物只差帧 12 那一次目标。"""
         product = parse_vmd(products()["p1"])
         baseline = parse_vmd(products()["b4"])
         self.assertEqual(ik_state(baseline, IK_BONE), ik_state(product, IK_BONE))
-        # 只比**形状**（帧集合），不比键值 —— 两者的帧 12 键值本来就该不同（那正是这次编辑）
         self.assertEqual([f for f, _, _ in tracks_of(baseline)[KNEE]],
                          [f for f, _, _ in tracks_of(product)[KNEE]])
 

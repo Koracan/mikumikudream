@@ -1,31 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""票 40：★ 判据不是「跑通了」，而是「用派生约束折叠出来的产物 == 用模型自带 IK 求值出来的姿势」★
-
-判据的形状（两个独立生产者 + 按链现场量的地板，**没有写死的容差**）：
-
-  1. 生产者 A = **会话**：`dump_bones` 在**被编辑过的动作**上求值（求值器的模型自带 IK 开着）——
-     这就是用户在预览里看见的姿势；
-  2. 生产者 B = **产物**：`dump_bones` 在 `collapse` 写出来的纯 FK VMD 上求值（那份产物把模型自带 IK
-     整段关掉、把贡献折进了链节的键）；
-  3. **地板按链现场量**：地板 = 该链**自己的模型 IK** 在**这份动作**里（IK 开着的那几帧上）能达到的
-     最差残差 `max |末端 − IK骨|` —— 由独立解析 VMD 的 IK 段定出「哪几帧开着」（不是实现自己印的数）。
-     要求：产物的偏差**不超过模型自带 IK 自己都达不到的那个量级**。实测（本机，single-leg-ik）：
-     地板 1.360255668e-04（f25）、产物的目标到达 7.601680012e-06 @f20、产物 vs 会话 7.652771463e-05 @f20
-     —— 与上一轮设计轮的 7.652771e-05 逐位相同（`cmp_pose.py`）。
-     ★ 这条判据的牙 ★：派生错（链序不反转 / 目标骨错 / 少一条相交约束）、求解器崩掉、
-     折叠的键写错 —— 都会让偏差冲到 1e-2..1e0 量级而红。它**不**去抓「两套解算器的分歧」这件事本身
-     （miku 尾链 0.182 那个现象会从这条判据下面过：那里的地板就是 0.183）—— 那是**票 41** 的判据，
-     本票**登记**它、不用常数把它藏掉。
-
-另外两条（都会红）：
-  * **控制组**：派生出来的图**不带接管**时，collapse 的产物与源文件**逐字节相同**（ADR-0011）——
-    证明「图存在」本身不改交付物；
-  * **限位盒**：派生必须带上 PMX 的限位盒（结构断言在 tests/test_40_ik_graph_from_model.py 里），
-    这里补测它的**影响**：把盒子关掉再折一遍，逐值比较两个产物。
-
-跑法：<python> tests/run_all.py（或 cmd //c tools\\test.bat）
-"""
 import json
 import os
 import shutil
@@ -43,7 +16,7 @@ TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 
-import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
+import hashing  # noqa: E402
 
 import ground_truth as gt  # noqa: E402
 
@@ -56,14 +29,9 @@ LEG_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
 
 IK_BONE = "左足ＩＫ"
 END_BONE = "左足首"
-#: 目标点写在 **IK 骨自己的键**里（不是请求里）：值取上一轮 grab20.json 的 edit_transform.translate，
-#: 这样两份产物（上一轮的原型图 / 本轮的派生图）可以按同一条编辑比。
 MOVED = "0.0631080866,-0.152944013,0.154983431"
 EDITED_FRAME = 20
 
-#: 这份动作的 IK 段（独立解析出来的**事实**，与 tests/test_08b_fk_to_ik_snapshot.py:73 和
-#: tests/test_02_fixtures.py:451-454 钉的是同一份数据）：帧 0 关、15 开、30 关
-#: ⇒ 左足ＩＫ 在 [15, 29] 上使能（没有记录的骨默认开，motion_sampler.h:60）。
 IK_RECORDS = [(0, False), (15, True), (30, False)]
 
 
@@ -82,12 +50,6 @@ def read_bytes(path):
 
 
 def parse_vmd_ik_records(path):
-    """**独立**解析 VMD 的 IK 段（本判据用来自证「哪几帧 IK 开着」）。
-
-    布局（与 tests/test_08b_fk_to_ik_snapshot.py:225-237 同一份规范）：header 50 字节 + 骨段
-    (n*111) + 形态段 (n*23) + 相机段 (n*61) + 光源段 (n*28) + 自阴影段 (n*6)，然后
-    每个 IK 记录 = frame(4) + visible(1) + count(4)，每条目 = 20 字节名字 + 1 字节状态。
-    """
     data = read_bytes(path)
     assert data[0:20] == b"Vocaloid Motion Data", "不是 VMD：%r" % data[0:20]
     offset = 50
@@ -117,7 +79,6 @@ def parse_vmd_ik_records(path):
 
 
 def ik_enabled_at(records, bone, frame):
-    """这一帧这条 IK 使能吗（与 motion_sampler 的语义同一条：落在记录之间取**左**记录，之前取第一条）。"""
     chosen = None
     for record in records:
         if record["frame"] <= frame:
@@ -126,12 +87,11 @@ def ik_enabled_at(records, bone, frame):
             chosen = record
             break
     if chosen is None:
-        return True   # 一个 IK 记录都没有 ⇒ 默认开
+        return True
     return chosen["entries"].get(bone, True)
 
 
 def load_dump(path):
-    """dump_bones 的 JSONL → {frame: {idx: (name, (x,y,z), m)}}（m = 16 个数，逐元素比也用它）。"""
     frames = {}
     with open(path, encoding="utf-8") as handle:
         for line in handle:
@@ -152,8 +112,6 @@ def selfcheck_lines(text):
 
 
 class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
-    """★ 主体判据：single-leg-ik（一条链、能出产物）★"""
-
     @classmethod
     def setUpClass(cls):
         cls.dir = os.path.join(WORK, "leg")
@@ -168,16 +126,13 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
         derive = run_mmdm("ik_graph_from_model", "--model", LEG_MODEL, "--bindings", cls.graph)
         assert derive.returncode == 0, derive.stdout + derive.stderr
 
-        # 控制组：图在、但没有接管 ⇒ 产物 == 源文件（逐字节）
         cls.control_log = run_mmdm("collapse", "--model", LEG_MODEL, "--motion", LEG_MOTION,
                                   "--bindings", cls.graph, "--output", cls.control)
         assert cls.control_log.returncode == 0, cls.control_log.stdout + cls.control_log.stderr
 
-        # 编辑：把新目标点写进 **IK 骨自己的键**（通道里没有目标点这一格）
         edit = run_mmdm("motion_set_key", "--model", LEG_MODEL, "--motion", LEG_MOTION, "--bone", IK_BONE,
                         "--frame", str(EDITED_FRAME), "--translation", MOVED, "--output", cls.edited)
         assert edit.returncode == 0, edit.stdout + edit.stderr
-        # 接管这一帧（快照语义：目标点取该帧源姿态里那根 goal 骨的位置 = 刚写下的那条键）
         mark = run_mmdm("ik_takeover", "--model", LEG_MODEL, "--motion", cls.edited, "--bindings", cls.graph,
                         "--frame", str(EDITED_FRAME))
         assert mark.returncode == 0, mark.stdout + mark.stderr
@@ -185,7 +140,6 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
         cls.fold_log = run_mmdm("collapse", "--model", LEG_MODEL, "--motion", cls.edited, "--bindings", cls.graph,
                                "--output", cls.product)
 
-        # 两个独立生产者：会话（被编辑过的动作）与产物（纯 FK）
         cls.dumps = {}
         for tag, motion in (("source", LEG_MOTION), ("session", cls.edited), ("product", cls.product)):
             path = os.path.join(cls.dir, tag + ".json")
@@ -196,7 +150,6 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
                             "--output", path)
             assert dump.returncode == 0, dump.stdout + dump.stderr
 
-        # 限位盒的影响：把派生图里的盒子关掉，同一条编辑再折一遍
         text = open(cls.graph, encoding="utf-8").read().replace("limit=on", "limit=off")
         open(cls.nolim_graph, "w", encoding="utf-8", newline="").write(text)
         cls.nolim_log = run_mmdm("collapse", "--model", LEG_MODEL, "--motion", cls.edited,
@@ -207,13 +160,11 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
                             "--end", "30", "--output", cls.nolim_dump)
             assert dump.returncode == 0, dump.stdout + dump.stderr
 
-    # ---- 控制组 ----
     def test_the_graph_alone_does_not_change_the_deliverable(self):
         self.assertEqual(read_bytes(self.control), read_bytes(LEG_MOTION),
                          "派生图在没有接管帧时改了交付物（ADR-0011：图的不存在性不改变产物）")
         self.assertIn("collapse.takeover: frames=0", self.control_log.stdout)
 
-    # ---- 产物存在 ----
     def test_the_derived_graph_folds_into_a_product(self):
         text = self.fold_log.stdout + self.fold_log.stderr
         print(text, end="")
@@ -222,7 +173,6 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
         self.assertTrue(os.path.exists(self.product), "折叠没有留下产物：%s" % self.product)
         self.assertTrue(selfcheck_lines(text), "日志里没有 collapse.selfcheck（自检没跑？）：%s" % text)
 
-    # ---- ★ 按链现场量的地板 + 产物内部的目标到达 ★ ----
     def test_the_product_reaches_the_goal_within_the_chain_floor(self):
         records = parse_vmd_ik_records(LEG_MOTION)
         self.assertEqual([(r["frame"], ik_enabled_at(records, IK_BONE, r["frame"])) for r in records], IK_RECORDS,
@@ -246,7 +196,6 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
         self.assertLessEqual(product_reach, session_reach,
                              "产物比会话还差：产物 %.9e > 会话 %.9e" % (product_reach, session_reach))
 
-    # ---- ★ 产物 == 会话给你看的姿势（按同一块地板）★ ----
     def test_the_product_reproduces_the_pose_the_evaluator_shows(self):
         session = load_dump(self.dumps["session"])
         product = load_dump(self.dumps["product"])
@@ -275,13 +224,11 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
         self.assertLessEqual(fold_delta, floor,
                              "产物与会话的姿势差 %.9e 超过了该链现场量的地板 %.9e（最差在 %s @f%s）"
                              % (fold_delta, floor, fold_bone, fold_frame))
-        # 比较不是空的：这条编辑真的改了会话的姿势，而产物跟的是**会话**、不是源文件。
         self.assertGreater(edit_delta, 0.0, "这条编辑没有改变会话的姿势（比较是空的）")
         self.assertLess(fold_delta, edit_delta,
                         "产物离会话比离源文件还远：|prod-session|=%.9e 不小于 |session-source|=%.9e"
                         % (fold_delta, edit_delta))
 
-    # ---- 产物内部：模型自带 IK 整段被关掉（独立解析产物字节）----
     def test_the_product_switches_the_models_ik_off_over_the_whole_motion(self):
         records = parse_vmd_ik_records(self.product)
         self.assertTrue(records, "产物里连一条 IK 记录都没有：消费端会拿源动作的状态去解算")
@@ -290,7 +237,6 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
                 self.assertFalse(enabled, "产物在帧 %d 上把 %s 留着开（消费端会覆盖我们写下的 FK 键）"
                                  % (record["frame"], name))
 
-    # ---- 限位盒：必须派生进来，并且量出它在这一帧的影响 ----
     def test_the_pmx_limit_box_is_derived_and_its_effect_is_measured(self):
         self.assertEqual(self.nolim_log.returncode, 0, self.nolim_log.stdout + self.nolim_log.stderr)
         with_limits = load_dump(self.dumps["product"])
@@ -299,9 +245,6 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
         elements = 0
         for frame in with_limits:
             for idx in with_limits[frame]:
-                # 逐元素比（16 个数）：-0.0 == 0.0 在 Python 里成立，所以符号零**不算**差异 ——
-                # 这正是要量出来的事实（实测：关掉盒子只在 左ひざ 的旋转里留下 15 个末位元素，
-                # 最差 6e-08；位置逐位相同、字节不同（-0.0 与 +0.0 的符号位））。
                 a, b = with_limits[frame][idx][2], without_limits[frame][idx][2]
                 for k in range(16):
                     if a[k] != b[k]:
@@ -325,12 +268,6 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
 
 
 class MikuIntersectingConstraintsTest(unittest.TestCase):
-    """★ 「必须带齐所有相交约束」的 A/B（miku：左足ＩＫ 与 左つま先ＩＫ 共用链节 左足首）★
-
-    判据来自**票 31 的既有边界守卫**（唯一一份实现）：图里少了那条相交的 IK ⇒ 点名拒绝；
-    派生出来的图（10 条约束）⇒ 边界过。本文件不复制那条判定，只跑这两遍。
-    """
-
     @classmethod
     def setUpClass(cls):
         cls.miku = gt.require_miku()
@@ -364,7 +301,6 @@ class MikuIntersectingConstraintsTest(unittest.TestCase):
 
     def test_the_derived_graph_carries_every_intersecting_constraint(self):
         text = self.derived_fold.stdout + self.derived_fold.stderr
-        # 独立读一遍被标了接管帧的那份图：10 条约束 / 恰好 1 帧被接管。
         values = {}
         for line in open(self.derived_marked, encoding="utf-8").read().splitlines():
             if "=" in line:
@@ -373,12 +309,8 @@ class MikuIntersectingConstraintsTest(unittest.TestCase):
         self.assertEqual(values["constraint.count"], "10", "派生出来的图不是 10 条约束")
         self.assertEqual(values["takeover.count"], "1", "被接管帧数不是 1")
         self.assertEqual(values["takeover.0.frame"], "0", "被接管的是帧 0（本测试标的）")
-        # ★ 判据：**票 31 的边界守卫没有拦它**（拦了就是派生漏了相交约束）★
         self.assertNotIn("collapse.fold_boundary", text,
                          "派生出来的图（10 条约束）也被边界守卫拦了：那说明派生漏了相交约束 —— %s" % text)
-        # 记录（不是断言）：miku + 这份仓库内动作 + 帧 0 的折叠结果。帧 20 会红在自检上
-        # （左足D/左ひざD 的 1.17e-04，票 41 的既有缺陷：折叠的链节解算与求值器不同答），
-        # 那条缺陷由票 41 负责，本票**登记**它（见票面 Comments 与 build/tmp40/ 的原始日志）。
         print("miku derived-graph fold rc=%d" % self.derived_fold.returncode)
         print("\n".join(selfcheck_lines(text)))
 

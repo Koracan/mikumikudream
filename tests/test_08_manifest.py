@@ -1,19 +1,4 @@
 #!/usr/bin/env python3
-"""票 08（t08a：manifest 写出/校验 + report 算子 + 确定性比较器）的 CLI 缝测试。
-
-只经 subprocess 跑 mmdm 与 tools/ 脚本（plan §7 的唯一测试缝）：
-
-  * manifest 写出后能读回，字段与 plan §6.1 逐条对得上（含 timeline.fps、conventions.unit、
-    physics.profile_sha256），且哈希/字节数与 Python hashlib 独立算出来的一致；
-  * 改一个 output 的字节 -> report --verify **必须失败**、rc 非 0，错误文本指出文件与期望/实际哈希；
-  * 缺文件 / 字段缺失 / schema 版本不匹配 -> 失败且信息明确；
-  * 同一 manifest 连写两次逐位相同；打开 --stamp 时除 generated_at_utc 外逐位相同；
-  * tools/check_determinism.py：用一个真实的（含 manifest 的）命令证明它**会绿**，
-    再用两个反例证明它**会红**（时间戳输出；以及把 --stamp 字段的豁免关掉）；
-  * abc_selftest 当"一个真实产物"串起来：产出 ABC -> 写 manifest -> verify 通过 -> 改一字节 -> verify 失败。
-
-所有产物写在 build/test-tmp/t08 下（绝对路径；不依赖 %TEMP%，运行期环境是空的）。
-"""
 import hashlib
 import json
 import os
@@ -78,14 +63,12 @@ def corrupt_one_byte(path, offset=16):
 
 
 class ManifestTestCase(unittest.TestCase):
-    """公共脚手架：一份 profile、一个真实产物（abc_selftest 写的 ABC）、一份写好的 manifest。"""
-
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM):
             raise AssertionError("找不到 mmdm: %s（先跑 tools\\build.bat）" % MMDM)
         os.makedirs(TMP, exist_ok=True)
-        cls.profile = os.path.join(TMP, "stable.json")   # 文件名即 profile 名（report 用 file stem 兜底）
+        cls.profile = os.path.join(TMP, "stable.json")
         with open(cls.profile, "w", encoding="utf-8") as handle:
             handle.write('{"name": "stable", "version": 1, "note": "t08 test profile"}\n')
 
@@ -114,8 +97,6 @@ class ManifestTestCase(unittest.TestCase):
 
 
 class ManifestSchemaTest(ManifestTestCase):
-    """plan §6.1 的字段必须逐条写全，且哈希/字节数要与独立的 Python 计算一致。"""
-
     def test_written_manifest_round_trips_with_plan_6_1_fields(self):
         self.make_abc()
         self.write_manifest()
@@ -123,7 +104,6 @@ class ManifestSchemaTest(ManifestTestCase):
 
         parsed = read_json(self.manifest)
         self.assertEqual(parsed["schema"], SCHEMA)
-        # 工具自称 = 顶层 CMakeLists.txt 的 project() 名（与二进制横幅一致）
         self.assertEqual(parsed["tool"]["name"], "MikuMikuDream")
         self.assertEqual(parsed["tool"]["version"], "0.1.0")
         self.assertEqual(parsed["tool"]["build_kind"], "Release")
@@ -154,7 +134,6 @@ class ManifestSchemaTest(ManifestTestCase):
         self.assertEqual(output["role"], "mesh_abc")
         self.assertEqual(output["sha256"], sha256_of(self.abc))
         self.assertEqual(output["bytes"], os.path.getsize(self.abc))
-        # 生成物里绝不能混进墙钟时间（除非显式 --stamp）
         self.assertNotIn("generated_at_utc", parsed)
 
     def test_summary_json_is_one_document_on_stdout(self):
@@ -162,7 +141,6 @@ class ManifestSchemaTest(ManifestTestCase):
         self.write_manifest()
         process = run_mmdm("report", "--manifest", self.manifest, "--format", "json")
         self.assertEqual(process.returncode, 0, "stderr=%r" % process.stderr)
-        # stdout 必须整体就是一个 JSON 文档（与票 03 的 inspect 同一约定）
         self.assertTrue(process.stdout.lstrip().startswith("{"), process.stdout[:200])
         summary = json.loads(process.stdout)
         self.assertEqual(summary["schema"], "mmdm.report/1")
@@ -183,14 +161,12 @@ class ManifestSchemaTest(ManifestTestCase):
         self.assertIn("Bullet 2.76 (BT_BULLET_VERSION=276)", out)
         self.assertIn("physics profile=stable version=1", out)
         self.assertIn("sha256=" + sha256_of(self.profile), out)
-        self.assertIn("tool MikuMikuDream 0.1.0 (Release)", out)   # 与顶层 CMakeLists 的 project() 同源
+        self.assertIn("tool MikuMikuDream 0.1.0 (Release)", out)
         self.assertIn("substeps=2", out)
         self.assertIn("timeline fps=30 start=0 end=4 frames=5", out)
         self.assertIn("warnings (0)", out)
 
     def test_sha256_matches_python_across_padding_and_chunk_boundaries(self):
-        # 自己实现的流式 SHA-256（1 MiB 一块）必须与 Python hashlib 逐位一致：
-        # 尺寸特意覆盖填充边界（55/56/64）与**流式块边界**（1048576 / 1048577）。
         sizes = [0, 1, 55, 56, 63, 64, 65, 1000, 1048576, 1048577, 1200000]
         entries = []
         expected = {}
@@ -198,7 +174,7 @@ class ManifestSchemaTest(ManifestTestCase):
             path = os.path.join(self.case_dir, "probe-%d.bin" % size)
             payload = (bytes(range(256)) * ((size // 256) + 1))[:size]
             write_bytes(path, payload)
-            expected[path.replace(os.sep, "/")] = hashlib.sha256(payload).hexdigest()   # manifest records forward slashes
+            expected[path.replace(os.sep, "/")] = hashlib.sha256(payload).hexdigest()
             entries.append("probe%d=%s" % (size, path))
 
         process = run_mmdm("report", "--write-manifest", self.manifest,
@@ -216,8 +192,6 @@ class ManifestSchemaTest(ManifestTestCase):
 
 
 class ManifestVerifyFailureTest(ManifestTestCase):
-    """校验器必须**会失败**，而且要指出是哪个文件、期望什么、实际什么。"""
-
     def test_verify_passes_for_a_fresh_manifest(self):
         self.make_abc()
         self.write_manifest()
@@ -245,7 +219,6 @@ class ManifestVerifyFailureTest(ManifestTestCase):
     def test_changed_size_fails_even_without_looking_at_the_hash(self):
         self.make_abc()
         self.write_manifest()
-        # 追加一个字节：字节数不符，sha256 也必然不符，两条信息都要报出来
         with open(self.abc, "ab") as handle:
             handle.write(b"!")
         process = run_mmdm("report", "--verify", self.manifest)
@@ -266,7 +239,6 @@ class ManifestVerifyFailureTest(ManifestTestCase):
         self.assertIn("outputs[0]", out)
 
     def test_missing_file_of_a_python_written_manifest_also_fails(self):
-        # 手写的 manifest（不经过我们的写入器）：校验器不能只在"自己写出来的文件"上有效
         manifest = {
             "schema": SCHEMA,
             "tool": {"name": "MikuMikuDream", "version": "0.1.0", "build_kind": "Release"},
@@ -286,7 +258,6 @@ class ManifestVerifyFailureTest(ManifestTestCase):
         self.assertNotEqual(process.returncode, 0)
         self.assertIn("file not found", process.stdout + process.stderr)
 
-        # 摘要模式不该因为文件不在就失败，但要把警告数与警告内容说出来
         summary = run_mmdm("report", "--manifest", self.manifest)
         self.assertEqual(summary.returncode, 0, "stderr=%r" % summary.stderr)
         self.assertIn("warnings (1)", summary.stdout)
@@ -353,7 +324,7 @@ class ManifestVerifyFailureTest(ManifestTestCase):
         process = run_mmdm("report", "--verify", self.manifest, "--format", "json")
         self.assertNotEqual(process.returncode, 0)
         self.assertTrue(process.stdout.lstrip().startswith("{"), process.stdout[:200])
-        parsed = json.loads(process.stdout)   # stdout 必须仍然只有一份 JSON
+        parsed = json.loads(process.stdout)
         self.assertFalse(parsed["ok"])
         self.assertEqual(parsed["entries_failed"], 1)
         self.assertEqual(parsed["problems"][0]["entry"], "outputs[0]")
@@ -369,8 +340,6 @@ class ManifestVerifyFailureTest(ManifestTestCase):
 
 
 class ManifestDeterminismTest(ManifestTestCase):
-    """plan §6.1 硬要求 1：同一输入连跑两次 -> manifest 逐位相同；--stamp 只多一行时间戳。"""
-
     def test_two_writes_are_bit_identical(self):
         self.make_abc()
         first = os.path.join(self.case_dir, "manifest-a.json")
@@ -400,7 +369,6 @@ class ManifestDeterminismTest(ManifestTestCase):
         parsed = read_json(stamped)
         self.assertRegex(parsed["generated_at_utc"], r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
-        # 去掉那一行（字段是最后一个成员）之后必须逐位相同
         with open(plain, "r", encoding="utf-8") as handle:
             plain_text = handle.read()
         with open(stamped, "r", encoding="utf-8") as handle:
@@ -436,11 +404,7 @@ class ManifestDeterminismTest(ManifestTestCase):
 
 
 class RelativePathResolutionTest(ManifestTestCase):
-    """entry 的相对路径要按「manifest 所在目录优先」解析：manifest 是跟着产物一起走的文档。"""
-
     def test_verify_prefers_the_file_next_to_the_manifest(self):
-        # 判别用例：真产物与 manifest 在 sub/ 里，父目录（= --verify 的 cwd）放一个**同名但内容不同**的诱饵。
-        # 只有"manifest 所在目录优先"才会 rc 0；cwd 优先会去核诱饵并失败 —— 两种顺序在这条上结论相反。
         sub = os.path.join(self.case_dir, "sub")
         os.makedirs(sub)
         real_abc = os.path.join(sub, "mesh.abc")
@@ -460,19 +424,16 @@ class RelativePathResolutionTest(ManifestTestCase):
         self.assertNotEqual(parsed["outputs"][0]["sha256"], sha256_of(decoy), "诱饵必须与真产物不同")
         self.assertNotEqual(parsed["outputs"][0]["bytes"], os.path.getsize(decoy))
 
-        # 在**父目录**里跑 --verify：必须核 manifest 旁边那一份（rc 0），而不是 cwd 里的同名诱饵
         verify = run_mmdm("report", "--verify", manifest, cwd=self.case_dir)
         self.assertEqual(verify.returncode, 0,
                          "cwd 里有同名诱饵时必须仍然核 manifest 旁边那一份: %r %r" % (verify.stdout, verify.stderr))
         self.assertIn("[OK]", verify.stdout)
 
-        # 摘要模式的警告数也要按同一规则（诱饵大小不同，若挑了诱饵就会报 warning）
         summary = run_mmdm("report", "--manifest", manifest, cwd=self.case_dir)
         self.assertEqual(summary.returncode, 0, "stderr=%r" % summary.stderr)
         self.assertIn("warnings (0)", summary.stdout)
 
     def test_cwd_is_still_used_as_a_fallback(self):
-        # 兜底：manifest 旁边没有那个文件时，仍允许按 cwd 口径找（不把老用法一刀切死）
         sub = os.path.join(self.case_dir, "sub")
         os.makedirs(sub)
         stray = write_bytes(os.path.join(self.case_dir, "stray.bin"), b"stray-bytes")
@@ -537,8 +498,6 @@ with open(manifest_path, "w", encoding="utf-8", newline="") as handle:
 
 
 class DeterminismCheckerTest(ManifestTestCase):
-    """tools/check_determinism.py：既要在真实命令上绿，也要在反例上红。"""
-
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
@@ -555,13 +514,10 @@ class DeterminismCheckerTest(ManifestTestCase):
         out = process.stdout + process.stderr
         self.assertEqual(process.returncode, 0, out)
         self.assertIn("[OK] deterministic", out)
-        # manifest 带 --stamp：豁免字段必须被识别出来，否则这条会假红
         self.assertIn("manifest.json", out)
         self.assertIn("differs only in ignored JSON field(s) generated_at_utc", out)
 
     def test_checker_fails_when_the_stamp_exemption_is_disabled(self):
-        # 反例 1：同一份 manifest 连写两次，字节确实只差 generated_at_utc；
-        # 关掉豁免后比较器**必须**报失败（证明豁免是可关闭的、比较本身是逐字节的）。
         process = self.checker("--no-ignore-json-fields",
                                command=[PYTHON, self.driver, "{out}", MMDM, FIXTURE_PMX, "{run}"])
         out = process.stdout + process.stderr
@@ -570,8 +526,6 @@ class DeterminismCheckerTest(ManifestTestCase):
         self.assertIn("sha256", out)
 
     def test_checker_fails_on_a_deliberately_nondeterministic_command(self):
-        # 反例 2：故意输出带纳秒时间戳的文件 -> 比较器必须报失败并点名该文件。
-        # 一个不会失败的检查不是证据（本仓库的规矩）。
         process = self.checker(command=[PYTHON, "-c",
                                         "import sys,time;open(sys.argv[1],'w').write(str(time.time_ns()))",
                                         "{out}/stamp.txt"])
@@ -590,8 +544,6 @@ class DeterminismCheckerTest(ManifestTestCase):
 
 
 class AbcSelftestEndToEndTest(ManifestTestCase):
-    """票面验收：一个真实产物（票 07 的 abc_selftest）串起 写出 -> verify 通过 -> 改一字节 -> verify 失败。"""
-
     def test_abc_artifact_round_trip(self):
         self.make_abc()
         self.assertGreater(os.path.getsize(self.abc), 1024)
@@ -611,9 +563,6 @@ class AbcSelftestEndToEndTest(ManifestTestCase):
         self.assertIn(sha256_of(self.abc), bad.stdout + bad.stderr)
 
     def test_two_bakes_write_the_same_manifest_and_artifact(self):
-        # 「同一输入 + 同一二进制连跑两次，产物与 manifest 逐位相同」（票面验收第 3 条）。
-        # 两次运行各自在**独立目录**里产出，manifest 里的产物路径用相对路径记录
-        # （相对路径是 manifest 目录口径，见 report/manifest.h），这样两份 manifest 才可能逐位相同。
         manifests = []
         for name in ("run1", "run2"):
             run_dir = os.path.join(self.case_dir, name)
@@ -633,7 +582,6 @@ class AbcSelftestEndToEndTest(ManifestTestCase):
         second_abc = os.path.join(self.case_dir, "run2", "mesh.abc")
         self.assertEqual(sha256_of(first_abc), sha256_of(second_abc), "abc_selftest 两次产物必须逐位相同")
         self.assertEqual(sha256_of(manifests[0]), sha256_of(manifests[1]), "两份 manifest 必须逐位相同")
-        # 逐位相同之外还要能用：从任意 cwd 校验都要过（相对路径按 manifest 目录兜底解析）
         verify = run_mmdm("report", "--verify", manifests[1])
         self.assertEqual(verify.returncode, 0, "stderr=%r" % verify.stderr)
 

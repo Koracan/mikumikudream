@@ -1,8 +1,4 @@
 #!/usr/bin/env python3
-"""票 01 的 CLI 缝测试：只通过 subprocess 跑 mmdm，断言退出码与 stdout/stderr（plan §7）。
-
-被构建的 mmdm 路径从环境变量 MMDM_EXE 拿（tests/run_all.py 设置）。
-"""
 import os
 import subprocess
 import unittest
@@ -14,7 +10,6 @@ EXE_SUFFIX = ".exe" if os.name == "nt" else ""
 
 
 def run_mmdm(*argv, timeout=300):
-    """跑一次 mmdm，返回 CompletedProcess（stdout/stderr 已解码）。"""
     return subprocess.run(
         [MMDM, *argv],
         capture_output=True,
@@ -32,7 +27,6 @@ class VersionTest(unittest.TestCase):
         self.assertEqual(p.returncode, 0, "stderr=%r" % p.stderr)
         out = p.stdout + p.stderr
         self.assertIn("MikuMikuDream", out)
-        # 必须能看出链接进来的是 Bullet 2.76（issue 01 验收项）
         self.assertIn("BT_BULLET_VERSION=276", out)
         self.assertIn("Bullet 2.76", out)
 
@@ -74,26 +68,20 @@ class ArgumentErrorTest(unittest.TestCase):
 
 
 class PhysicsSelftestTest(unittest.TestCase):
-    """physics_selftest：MMD 重力约定下的单刚体下落 + 阻尼夹取（plan §5、issue 01 验收项）。"""
-
     def test_selftest_is_green_and_reports_fixed_substeps(self):
         p = run_mmdm("physics_selftest")
         out = p.stdout + p.stderr
         self.assertEqual(p.returncode, 0, out)
         self.assertNotIn("[FAIL]", out)
-        # 子步数 N 与总步数必须写出来（plan §6：N 进报告）
         self.assertIn("N=2", out)
         self.assertIn("steps=180", out)
         self.assertIn("dt=1/(30*2)", out)
-        # 五条以上断言全绿
         self.assertGreaterEqual(out.count("[OK]"), 5)
-        # 链接进来的必须是 2.76，且越界阻尼被夹取
         self.assertIn("BT_BULLET_VERSION=276", out)
         self.assertIn("clamped to 1.0", out)
         self.assertIn("half height", out)
 
     def test_substeps_is_per_frame_and_every_value_stays_green(self):
-        # --substeps N = 每帧子步数：dt = 1/(30*N)，模拟时长固定 90 帧，总步数 = 90*N。
         for n in (1, 2, 4):
             with self.subTest(substeps=n):
                 p = run_mmdm("physics_selftest", "--substeps", str(n))
@@ -112,12 +100,10 @@ class PhysicsSelftestTest(unittest.TestCase):
                 self.assertIn("[FAIL]", p.stdout + p.stderr)
 
     def test_unknown_profile_warns_but_still_passes(self):
-        # 具名 profile 是票 05 的产物；本票要给 WARN 但正常跑完。
         p = run_mmdm("physics_selftest", "--profile", "does-not-exist-yet")
         out = p.stdout + p.stderr
         self.assertEqual(p.returncode, 0, out)
         self.assertIn("[WARN]", out)
-        # 必须说清是「未知 profile → 回退内置默认」，票 05 会换成真的 profile 文件
         self.assertIn("unknown profile 'does-not-exist-yet'", out)
         self.assertIn("falling back to the builtin default", out)
         self.assertIn("steps=180", out)
@@ -130,11 +116,6 @@ class PhysicsSelftestTest(unittest.TestCase):
 
 
 class BatchPythonTest(unittest.TestCase):
-    """mmdm -b --python script.py：嵌入 CPython 驱动算子（plan §6、issue 01 验收项）。
-
-    脚本写在 build/test-tmp/ 下：不依赖 %TEMP%（运行期环境为空），也不会污染仓库。
-    """
-
     @classmethod
     def setUpClass(cls):
         cls.tmp = os.path.join(os.path.dirname(os.path.abspath(MMDM)), "test-tmp")
@@ -199,9 +180,6 @@ mmdm.execute_operator("no_such_operator")
 """)
         p = run_mmdm("-b", "--python", script)
         self.assertNotEqual(p.returncode, 0)
-        # 票 27（tech lead 裁决）：老的 pin 是「stderr 里有 "KeyError" 子串」—— 那等于让 Python 的
-        # **基类名**决定我们公共 API 的名字（用户脚本的 traceback 里出现的是 mmdm.*Error）。
-        # 它退场了，换成更严的一条：点出**我们的**拒绝类型那一行，并且与 CLI 同码。
         refusal_lines = [line for line in p.stderr.splitlines() if line.startswith("mmdm.")]
         self.assertEqual(
             refusal_lines, ["mmdm.UnknownOperatorError: [FAIL] unknown operator: no_such_operator"],
@@ -213,7 +191,6 @@ mmdm.execute_operator("no_such_operator")
                          % (p.returncode, cli.returncode))
 
     def test_failed_operator_raises_runtime_error_with_result(self):
-        # 非法参数让算子返回 ok=false（而不是参数校验异常）-> 按约定抛 RuntimeError，result 挂在异常上。
         script = self.write_script("failed_op.py", """\
 import mmdm
 
