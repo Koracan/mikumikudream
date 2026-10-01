@@ -1,0 +1,23 @@
+# ADR 摘要
+
+每条 ADR 一句话讲它的中心思想。本文件只是索引：定论、理由与适用域以各 ADR 原文为准。
+
+- [0001 放弃对 MMD 物理的逐位忠实](0001-abandon-bit-exact-mmd-physics.md)：不复刻 MMD 物理到数值等价，只承诺"大体效果一致"，并把确定性（同二进制 + 同输入 ⇒ 逐位相同）立为失去外部锚点后唯一的信任来源。
+- [0002 IO 用 nanoem，求值用 saba，烘焙与控制骨架自研](0002-absorb-saba-source.md)：按许可与"写侧必须语义无损"划分第三方边界 —— 读侧交 vendored nanoem，写侧自研，求值器以 saba 为起点改写。
+- [0003 独立应用：Qt 外壳 + 自研 operator/keymap/undo 内核](0003-standalone-app-qt-rhi.md)：做独立应用（Qt 6 外壳 + Qt RHI 视口），"像 Blender"的实质是自研的 operator / keymap / context / 撤销栈内核，而不是控件库。
+- [0004 烘焙 = 塌陷为纯 FK，且必须抵消消费者的二次求值](0004-bake-collapses-to-pure-fk.md)：烘焙把求值结果固化为纯 FK、并对付与写逆变换，使产物在 MMD 与 mmd_tools 中重放时逐帧等于本项目预览。
+- [0005 以 MIT 发布，并在 GitHub Release 分发二进制](0005-mit-license-and-binary-distribution.md)：以 MIT 发布并分发二进制，因此 Qt 6 必须动态链接（LGPLv3），而第三方声明的必备清单以仓库根的 `THIRD_PARTY_NOTICES` 为唯一出处。
+- [0006 自研工程文件格式，永不写出 .pmm](0006-own-project-format-never-write-pmm.md)：工程文件用自研文本 JSON + 相对路径引用外部资产，`.pmm` 永不写出、只作未来的只读导入候选 —— 不把项目押在别人的内存布局上。
+- [0007 一切用户可见的操作都是算子，GUI 与 Python API 是它的两个前端](0007-operators-are-the-api.md)：每个用户可见操作都实现为算子，GUI 与 Python API 调用同一个它，GUI 层不含业务逻辑。
+- [0008 内部坐标系与单位沿用 MMD](0008-mmd-coordinate-system-internally.md)：内部一律用 MMD 的坐标系与单位（左手系、Y-up、1 单位 ≈ 8cm），只在导入/导出的边界做转换。
+- [0009 起始帧的物理初态：动画姿态 + 零速度，且起始帧内不推进物理](0009-start-frame-physics-initial-state.md)：起始帧的物理初态取该帧动画姿态且零速度、帧内不推进物理，让"任意帧 = 从起始帧连续跑到该帧"成立。
+- [0010 导出面零开销：消费者只需要未修改的 PMX 与烘焙后的动作](0010-zero-overhead-export-surface.md)：交付面只有未修改的 PMX + 烘焙 VMD（+ 可选 ABC），内部构造一律不出现，任何塌陷不成纯 FK 的功能不许进入交付路径。
+- [0011 未编辑的 FK↔IK 往返逐位恒等：惰性接管](0011-fk-ik-round-trip-is-bit-exact.md)：FK→IK 转换只建立约束、惰性接管，只有被真正动过的帧才解算覆盖，从而未编辑的往返逐位等于原始 FK。
+- [0012 撤销 = 原样恢复编辑数据，事务 = 一次手势的异构 delta 列表](0012-undo-restores-the-edit-data-as-recorded.md)：撤销由算子动词按记录原样恢复编辑数据、宿主在一次手势上开合事务，撤销后派生量与求值结果统一重算。
+- [0013 运行期相对 exe 定位嵌入的 CPython，编译期的 home 降级为回退](0013-runtime-finds-its-python-relative-to-the-exe.md)：运行期先找 exe 旁的 `python/`，编译期的 `MMDM_PYTHON_HOME` 只作可见的回退，两侧 ABI 不一致时报错而不挑一个。
+- [0014 便携数据落在 exe 旁；不可写时落用户目录](0014-portable-data-lives-next-to-the-exe.md)：数据根默认取 exe 旁目录（真写一次来判断可写性），不可写时可见地退到用户目录而不崩，并留 `$MMDM_DATA_DIR` / `$MMDM_DATA_MODE` 两个逃生口。
+- [0015 发布构建不烘构建机的绝对路径](0015-the-release-build-carries-no-build-machine-path.md)：发布/便携构建把编译期 home 烘成空串、期望 ABI 改从 pin 取，让"包里没有构建机绝对路径"成为会红的断言。
+- [0016 行尾是接口的一部分](0016-line-endings-are-part-of-the-interface.md)：谁被记了字节就给谁一条"确定行尾"的规则，规则住在树旁的 `.gitattributes` 里而**不做仓库根通配**。
+- [0017 默认窗口就是编辑器：窗口持有会话，菜单是薄接线](0017-the-default-window-holds-the-session.md)：默认窗口自己持有唯一会话、菜单只把它接到会话的无头可调命令上 ——"每块逻辑都能被无头调用"不等于"那个能用的东西存在"。
+- [0018 docs 只讲环境与构建](0018-docs-are-build-guides-not-design-notes.md)：实现的标准是代码、历史住 `.scratch`、指导思想住 ADR，且不许任何判据去读 docs 的文本。
+- [0019 注释只解释"看上去奇怪/难懂"的代码](0019-comments-explain-only-what-code-does-not.md)：注释只在代码看上去奇怪或难以理解时写、且只写"为什么必须这样写"，`src/` 里不记历史、不指向文档、不复述代码。
