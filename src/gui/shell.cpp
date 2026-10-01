@@ -4,8 +4,11 @@
 #include "gui/usage_text.h"         // ★ 票 11：用法文本的唯一来源 + 显示决策的纯函数 ★
 #include "gui/viewport.h"   // 票 14：视口 = QRhiWidget（默认 D3D11；后端断言见 viewport_rhi.h）
 
+#include <QtCore/QCoreApplication>   // ★ 票 12：事件循环**泵**（窗口这一层的事）★
 #include <QtCore/QElapsedTimer>
+#include <QtCore/QEventLoop>          // ★ 票 12：processEvents 的 flags ★
 #include <QtCore/QHash>
+#include <QtCore/QTimer>
 #include <QtCore/QStringList>
 #include <QtCore/QThread>
 #include <QtGui/QAction>
@@ -19,6 +22,7 @@
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QMenuBar>
 #include <QtWidgets/QPlainTextEdit>   // ★ 票 11：帮助面板的正文控件 ★
+#include <QtWidgets/QProgressBar>      // ★ 票 12：导出进度那一条（状态栏里）★
 #include <QtWidgets/QStatusBar>
 #include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QTreeWidgetItem>
@@ -27,12 +31,35 @@
 
 #include <cstdio>
 #include <cstdlib>   // ★ 票 07：getenv（$MMDM_WINDOW_ZERO_VIEWPORT 的唯一读点在 sync_viewport_size 里）★
+#include <functional>   // ★ 票 12：探针装的那个进度观察者 ★
+#include <stdexcept>    // ★ 票 12：$MMDM_EXPORT_PROGRESS=throw 抛的那一个（注入）★
 #include <string>
 #include <utility>
 
 namespace mmdm {
 namespace gui {
 namespace {
+
+// ★ 票 12：导出期间"替会话转一圈事件循环"的等待上限（毫秒）。选 5ms 的理由：小到让窗口的响应
+// 看起来是连续的，大到不至于把 UI 线程烧成忙等（真窗口下它同时还在派发绘制/输入/定时器事件）。
+constexpr int kExportPumpMillis = 5;
+
+// ★ 票 12：阶段名的**显示**（原始名字是 ASCII、由算子的进度事件给出；这里只做人读的翻译）。
+// "进度条停在 100%" 这件事因此是**说出来**的（"帧已烘完 · 自洽核对 第 1/8 轮"），不是藏着的。
+QString export_stage_label(const mmdm::gui::AppExportProgress& event) {
+    QString label;
+    if (event.stage == "self-consistency") {
+        label = QString::fromUtf8("自洽核对");
+    } else if (event.stage == "final-check") {
+        label = QString::fromUtf8("最终核对");
+    } else {
+        label = QString::fromUtf8(event.stage.c_str());
+    }
+    if (event.steps > 0) {
+        label += QString::fromUtf8(" 第 %1/%2 轮").arg(event.step).arg(event.steps);
+    }
+    return label;
+}
 
 // 建一个菜单并按 objectName 记上（动作清单里的 menu 字段就是这些名字）。
 QMenu* add_menu(QMenuBar* bar, const char* object_name, const QString& title) {
@@ -294,6 +321,60 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     dock_help_ = help_dock;
     help_text_ = help_text;
     help_dock->hide();
+
+    // ---- ★★ 票 12：导出不冻结界面 + 进度进控件的那**一个**地方 ★★
+    //
+    // 三件事，顺序有意：
+    //   ① **泵**：会话不认识 Qt 的事件循环 —— 它只会在等工作线程的时候问一句"能不能替我转一圈"，
+    //      这里装的就是那一圈（QCoreApplication::processEvents）。"窗口不冻结"因此是**可以被探针
+    //      看见**的：探针自己的 1ms 定时器只可能在事件循环真的转的时候滴答（[PROGRESS] 行的 ticks）。
+    //   ② **进度回调**：会话把进度事件交给这里，这里写进**一个**控件（on_export_progress），
+    //      再转发给探针装的观察者 —— 控件里那一份与探针读到的那一份**同源**（不是两套）。
+    //   ③ **控件**：状态栏里的 QProgressBar（objectName = mmdm_progress），只在导出期间亮。
+    //      为什么不是模态进度对话框：无头（offscreen）下模态 exec() 会永远等下去（票 02/11 的规矩），
+    //      而状态栏里的控件在无头下照样能被探针按 objectName 读出 value/max/text（判据读**活控件**）。
+    //      ★ 它**不**进 key_widgets()：那张表是**启动时**的骨架契约、且要求"可见"，而这一条只在导出
+    //      期间亮 —— 与票 11 的帮助面板**同一个理由**（默认隐藏的控件塞进去自相矛盾）★
+    {
+        QProgressBar* progress = new QProgressBar(status);
+        progress->setObjectName(QString::fromUtf8("mmdm_progress"));
+        progress->setRange(0, 1);
+        progress->setValue(0);
+        progress->setTextVisible(true);
+        progress->setFormat(QString::fromUtf8("导出烘焙 VMD：%v/%m 帧（本票不提供取消）"));
+        progress->setToolTip(QString::fromUtf8("导出烘焙 VMD 的进度：帧烘完之后还有一步自洽核对"
+                                               "（那一步的百分比是**未知**的，所以它只报名字）；"
+                                               "★ 本票**不提供取消** ★ —— 已经开始的那一次会跑完"));
+        progress->setMinimumWidth(240);
+        progress->setVisible(false);
+        status->addPermanentWidget(progress);
+        progress_ = progress;
+    }
+    // 注入（**测试/探针用**；默认 on —— 产品里这一层永远是装着的）：
+    //   $MMDM_EXPORT_PROGRESS=off   ⇒ 这一层**不装**进度回调（"开了进度与不开进度，产物逐字节
+    //                                 相同"那条判据要的就是这个"不开"的现场；控件因此一条都不写）；
+    //   $MMDM_EXPORT_PROGRESS=throw ⇒ 装一个**会抛异常**的回调（票面验收项："进度回调抛异常不许
+    //                                 把窗口卡住"）。
+    {
+        const char* env = std::getenv("MMDM_EXPORT_PROGRESS");
+        export_progress_mode_ = (env == nullptr || *env == '\0') ? std::string("on") : std::string(env);
+        if (export_progress_mode_ != "off") {
+            session_.set_export_progress_callback(
+                [this](const AppExportProgress& event) { this->on_export_progress(event); });
+            export_feedback_.wired = true;
+        }
+        export_feedback_.mode = export_progress_mode_;
+    }
+    session_.set_event_loop_pump([]() {
+        // 转**一圈**：一个嵌套事件循环 + 5ms 的单次定时器 —— "有事件就早回来，没有就等到 5ms 到期"。
+        //   ★ 为什么不直接 processEvents(AllEvents, 5ms)：实测它**不保证**等满 —— 无事件可处理时它
+        //   立刻返回（夹具那一次 31ms 里转了 2292 圈 = 74k 圈/秒：窗口是"响应"了，可 UI 线程烧成了
+        //   忙等，真资产 150 秒的烘焙要白烧一个核）。嵌套循环 + 定时器把这一圈**钉在** ≤5ms 上：
+        //   事件（绘制 / 输入 / 定时器）在这一圈里照样被派发，而代价有上界。
+        QEventLoop loop;
+        QTimer::singleShot(kExportPumpMillis, &loop, &QEventLoop::quit);
+        loop.exec();
+    });
 
     // 开场把面板/状态栏/显隐按**默认结论**刷一遍 —— 与每一条命令之后走的是**同一个** apply_outcome()
     // （一处刷新，不许再有第二条）。默认结论 = 空会话：没有模型、三块都可见。
@@ -664,6 +745,10 @@ void MainWindow::apply_outcome(const AppOutcome& outcome) {
     if (QAction* physics = findChild<QAction*>(QString::fromUtf8("mmdm_action_view_physics"))) {
         physics->setChecked(session_.physics().stepper);
     }
+    // ④c0 ★★ 票 12：导出跑完 ⇒ 把进度条收起来（它只在导出期间亮）★★
+    //   * 导出**正在跑**（嵌套命令也会走到这里）⇒ 不动它（进度条还得亮着）；
+    //   * 这条命令之后导出已经结束（就是导出自己那一条）⇒ 收起。
+    if (progress_ != nullptr && !session_.export_in_progress()) progress_->setVisible(false);
     // ④c ★ 票 11：Help 的载荷（写进帮助面板 + 由纯函数决定亮不亮；无头下只记日志）★
     show_help_payload(outcome);
     // ⑤ 面板。
@@ -714,6 +799,69 @@ MainWindow::HelpDisplayReport MainWindow::help_display_report() const {
 QString MainWindow::help_panel_text() const {
     QPlainTextEdit* edit = findChild<QPlainTextEdit*>(QString::fromUtf8("mmdm_help_text"));
     return edit != nullptr ? edit->toPlainText() : QString();
+}
+
+// ★★ 票 12：一条进度事件 -> 控件（**唯一**一处）★★
+//
+// 顺序有意：① 写控件（"进度进控件"只有这一处）；② 转发给探针装的观察者（探针记的是**同一条**事件，
+// 于是"控件里那份"与"探针记的那份"不可能漂）。
+//
+// 异常：$MMDM_EXPORT_PROGRESS=throw 时第 5 条事件**抛出去** —— 这是票面验收项的现场
+//（"进度回调抛异常不许把窗口卡住"）。谁兜住它？调用方那一侧（AppSession 的 drain：兜住 + 点名 +
+// 让导出照样跑完）—— 所以这里**故意**不 catch（catch 在这里就等于把那条判据变成空转）。
+void MainWindow::on_export_progress(const AppExportProgress& event) {
+    ++export_feedback_.callbacks;
+    if (export_progress_mode_ == "throw" && export_feedback_.callbacks == 5) {
+        ++export_feedback_.thrown;
+        throw std::runtime_error("进度回调故意抛异常（$MMDM_EXPORT_PROGRESS=throw）：第 5 条进度事件");
+    }
+    if (progress_ != nullptr) {
+        if (event.frame_kind) {
+            // ★ 进度条的写入**按步长节流**（≈1% 一格；首条、末条与每一步都在内）。
+            //   为什么：实测每一次 setValue/setFormat（文本变了 ⇒ 状态栏重新布局）≈1ms ——
+            //   7192 帧的事件逐条写就是 7 秒白花在一条 240 像素的进度条上。节流之后：
+            //   真资产 ≈100 次写入、肉眼上仍然是连续走的，而"最后到 100%"由**末条强制写**保证。
+            //   节流**只**影响"多久画一次"，一个进度事件本身仍然逐条交给控件这一层（账在下面）。
+            const long long stride = event.total > 100 ? event.total / 100 : 1;
+            const bool draw = event.done <= 1 || event.done >= event.total ||
+                              event.done - export_feedback_.last_frame_drawn >= stride;
+            if (draw) {
+                ++export_feedback_.widget_writes;
+                export_feedback_.last_frame_drawn = event.done;
+                progress_->setRange(0, event.total > 0 ? static_cast<int>(event.total) : 1);
+                progress_->setValue(static_cast<int>(event.done));
+                progress_->setFormat(QString::fromUtf8("导出烘焙 VMD：%v/%m 帧（本票不提供取消）"));
+            }
+            progress_->setVisible(true);
+        } else {
+            ++export_feedback_.widget_writes;
+            // 帧烘完之后的那一段（自洽核对 / 最终核对）：进度条仍然是"帧"那一条（100%），
+            // 文字把**阶段**点名 —— 不把一根 100% 的条当成"马上就好"（那才是假进度）。
+            progress_->setFormat(QString::fromUtf8("导出烘焙 VMD：%1/%2 帧已烘完 · %3（本票不提供取消）")
+                                     .arg(progress_->value())
+                                     .arg(progress_->maximum())
+                                     .arg(export_stage_label(event)));
+            progress_->setVisible(true);
+        }
+    }
+    if (export_progress_observer_) export_progress_observer_(event);   // 探针那一份（同一条事件）
+}
+
+void MainWindow::set_export_progress_observer(std::function<void(const AppExportProgress&)> observer) {
+    export_progress_observer_ = std::move(observer);
+}
+
+MainWindow::ExportProgressFeedback MainWindow::export_progress_feedback() const {
+    ExportProgressFeedback report = export_feedback_;
+    report.widget_found = progress_ != nullptr;
+    if (progress_ != nullptr) {
+        report.widget_value = progress_->value();
+        report.widget_max = progress_->maximum();
+        // text() = **控件真的显示什么**（活控件读数，不是"源码里写了什么"）。
+        report.widget_text = progress_->text();
+        report.widget_visible = progress_->isVisible();
+    }
+    return report;
 }
 
 void MainWindow::apply_view_flags(const AppViewFlags& flags) {

@@ -50,6 +50,7 @@
 #include "gui/viewport_scene.h"    // ViewportScene（"要上传的那批字节"）+ build_viewport_scene_from_session
 
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -221,6 +222,49 @@ struct AppViewCamera {
     bool cameras_matched = false;
 };
 
+// ★★ 票 12：导出烘焙 VMD 的**进度**（旁听；见下面两条纪律）★★
+//
+// 一条进度事件（算子 -> 前端，形状与 operators/progress.h 的 OperatorProgress 一一对应）：
+//   * frame_kind=true  ⇒ done/total 是"已烘焙帧 / 总帧数"（1 <= done <= total，**每帧一条**）；
+//   * frame_kind=false ⇒ 一个有名字的阶段（stage/step/steps），done/total 在这一条上没有意义。
+//
+// ★ 纪律①：进度**不进产物**（不进 VMD / 不进 manifest / 不进算子日志）⇒ "开了进度之后产物逐字节相同"
+//   是构造上的。★ 纪律②：进度是**旁听** —— 没人装回调（CLI / 无头 / $MMDM_EXPORT_PROGRESS=off）
+//   时这一整条路一条事件都不产生。
+struct AppExportProgress {
+    bool frame_kind = true;
+    long long done = 0;
+    long long total = 0;
+    std::string stage;
+    long long step = 0;
+    long long steps = 0;
+};
+
+// 一次导出之后的那笔**进度账**（结论里带一份；探针 / 状态栏 / 票面读它）。
+// 它回答的是"进度真的走了、真的跟着帧、回调坏了也没卡住"：
+//   * frame_events / frame_first / frame_done / frame_total —— 交付给前端的帧事件（条数 + 首末值）；
+//   * frame_per_frame / frame_monotone —— 帧序列每帧 +1 / 单调不减（AppSession 在**交付的**那一串上判）；
+//   * stage_events / stage / stage_step / stage_steps —— 阶段事件（最后一条）；
+//   * callback_errors / callback_error —— 进度回调抛异常的**次数**与第一次的点名
+//     （票面验收项：回调抛异常不许把窗口卡住 ⇒ 兜住 + 点名 + 导出照样跑完）；
+//   * pumps —— 会话**请窗口转事件循环**了几次（自报的账；"事件循环真的转过"那条判据的证据是
+//     **探针自己的 timer tick 计数**，不是这一个数 —— 探针的 [PROGRESS] 行把两个都印出来）。
+struct AppExportProgressReport {
+    long long frame_events = 0;
+    long long frame_first = 0;
+    long long frame_done = 0;
+    long long frame_total = 0;
+    bool frame_per_frame = true;
+    bool frame_monotone = true;
+    long long stage_events = 0;
+    std::string stage;
+    long long stage_step = 0;
+    long long stage_steps = 0;
+    long long callback_errors = 0;
+    std::string callback_error;
+    long long pumps = 0;
+};
+
 // 一条命令的结论。**唯一**的一份：菜单项那一路（apply_outcome）与探针读的是它。
 struct AppOutcome {
     bool ok = false;
@@ -330,7 +374,9 @@ struct AppOutcome {
     //   * export_motion_* —— 交给算子的那份"这个会话的动作"（物化出来的临时 VMD，用的是仓库唯一的
     //     VMD 编码器 TimelineSession::write_motion_bytes = eval/vmd_draft.h 的 reproduce_motion）；
     //   * export_product_* —— 落在人选路径上的产物（字节数 + sha256；**与 CLI 那一条逐字节比的就是它**）；
-    //   * export_scratch / operator_lines —— 算子写产物用的临时目录（跑完删掉）与它自己的日志行数。
+    //   * export_scratch / operator_lines —— 算子写产物用的临时目录（跑完删掉）与它自己的日志行数；
+    //   * export_progress（★ 票 12 ★）—— 进度那一笔账：帧事件条数与首末值、阶段事件、回调抛异常的次数、
+    //     以及"会话请窗口转了几次事件循环"（自报；证据在探针的 tick 计数）。
     bool export_attempted = false;      // 真的走到了"跑算子"这一步
     bool export_ok = false;
     bool export_ran_operator = false;   // 算子入口真的跑过（false 且 attempted ⇒ 拒绝在更早的一层）
@@ -346,6 +392,8 @@ struct AppOutcome {
     std::size_t export_product_bytes = 0;
     std::string export_product_sha256;
     std::string export_problem;         // 非空 ⇒ export_ok=false（点名）
+    // ★★ 票 12 ★★ 这一次导出的**进度账**（见上面 AppExportProgressReport 的注释）。
+    AppExportProgressReport export_progress;
     // ★ 票 05：成功的**文件产物**命令在状态栏那一行**后面**追加的产物账（路径 + 字节数）。
     // 空 = 这条命令没有产物（于是那些命令的状态栏**一个字都没变** —— 票 01/02 的契约不动）。
     std::string product_summary;
@@ -530,6 +578,21 @@ public:
     //   * 路径留空 = 走文件对话框（与票 02 **同一个**包装器 ask_file）；
     //   * 它**只**写产物那一个文件：源 PMX / 源 VMD **一个字节都不动**，也**不**写 .pmm（ADR-0010）。
     AppOutcome export_baked_vmd(const std::string& path, const std::string& action = std::string());
+    // ---- ★★ 票 12：导出**不冻结界面** + 进度**旁听** —— 两个由调用方装的钩子 ★★
+    //
+    // 为什么是两个钩子、为什么由调用方装（而不是本类自己去调 Qt）：
+    //   * **事件循环是窗口那一层的事**：本类不认识 Qt 的事件循环，也不该认识 —— 它只会在等
+    //     **工作线程**的时候问一句"能不能替我转一圈？"。装的是 MainWindow（QCoreApplication::
+    //     processEvents）—— 于是"窗口不冻结"这件事**可以被无头的探针看见**（探针的 timer 计数）。
+    //   * **进度往哪去也是窗口那一层的事**：本类只把事件**交给**回调（在**主线程**上，见 .cpp 的
+    //     drain）；写控件的那一处只有 MainWindow::on_export_progress（"进度进控件的**唯一**一处"）。
+    //     没人装回调 ⇒ 一条事件都不产生（CLI / 无头探针不装就是不装）。
+    using ExportProgressCallback = std::function<void(const AppExportProgress &)>;
+    void set_export_progress_callback(ExportProgressCallback callback);
+    void set_event_loop_pump(std::function<void()> pump);
+    // 导出**正在跑**吗（工作线程活着；UI 线程读 —— 只由 UI 线程写，见 .cpp 的注释）。
+    // 它的用途只有一个：**拦住重入的导出**（同一个目标路径的临时目录会被两个烘焙踩烂）。
+    bool export_in_progress() const { return export_in_progress_; }
     // ★★ 票 09 ★★ 「物理预览」那个**看得见的开关**（View 菜单一项）：切的是**会话的** profile ——
     //   * 现在跑物理（meta().profile != "none"）⇒ 切成 "none"（纯 FK/IK）；
     //   * 现在不跑（profile == "none"）⇒ 切回 physics_profile_（默认 "stable"）。
@@ -782,6 +845,15 @@ private:
     // ★ 票 04：视口的真控件像素（调用方交进来的那一对；0x0 = 还没交过）★
     int viewport_width_ = 0;
     int viewport_height_ = 0;
+    // ★★ 票 12：两个**由调用方（MainWindow）装**的钩子 + 一格"导出在跑" ★★
+    //   * export_progress_callback_ —— 进度往哪去（在**主线程**上被调；没人装 = 不产生事件）；
+    //   * pump_ —— 等工作线程的时候"替我把事件循环转一圈"（没人装 = 退化成 2ms 一次的等待，
+    //     仍然**不**在 UI 线程上跑算子）；
+    //   * export_in_progress_ —— 只由 **UI 线程**写与读（导出命令自己就在 UI 线程上跑 ⇒
+    //     重入的那一次也在 UI 线程上，不需要锁；工作线程一个字节都不碰它）。
+    ExportProgressCallback export_progress_callback_;
+    std::function<void()> pump_;
+    bool export_in_progress_ = false;
     AppViewFlags views_;
     std::string last_error_;
     FileDialogAnswers dialogs_;

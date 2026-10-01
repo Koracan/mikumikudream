@@ -36,6 +36,7 @@
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
 #include "io/vmd_reader.h"
+#include "operators/progress.h"   // ★ 票 12：进度旁听出口（**旁听**：没人装出口时一个字节都不变）★
 #include "operators/registry.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_impl.h"
@@ -213,8 +214,12 @@ struct EvalOutput {
 // 「物理之后」那一遍。静置数据 Bone::origin 在整条路径上**只读**，所以这里只从 evaluator.results() 取
 // BonePose 的 translate/rotate/world —— 不读也不写场景里的静置数据（票 05 那套「物理就地改写
 // Bone::origin、下一帧才可见」的偏离已经不存在；帧 k 的产物包含帧 k 自己的子步）。
+// ★ 票 12 ★ report_progress：这一趟要不要把"已烘焙帧 / 总帧数"报给**旁听者**。
+//   * 只有**烘焙那一趟**（下面第一次调用）报 —— 它是"帧真的被烘了"这件事唯一的地方；
+//     自洽核对那几趟重放**不**报（重放的是同一批帧号：报出来会让帧序列回退，见票 12 的票面）。
+//   * 没人装出口 ⇒ report_operator_progress 只判一个线程局部变量：CLI 那条路因此一个字都不变。
 EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, int substeps, const std::string& profile_name,
-                          long long start, long long end, bool want_worlds) {
+                          long long start, long long end, bool want_worlds, bool report_progress = false) {
     EvalOutput out;
     const std::size_t bone_count = scene.models.empty() ? 0 : scene.models[0].skeleton.bones.size();
     out.poses.assign(static_cast<std::size_t>(end - start + 1), std::vector<LocalPose>(bone_count));
@@ -222,8 +227,12 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, int substeps, c
     SkeletonEvaluator evaluator(stepper, substeps, profile_name);
     // 起始帧是**显式**概念（ADR-0009）：这里不是"第一帧恰好是它"，而是把 --start 明确交给求值器。
     evaluator.set_start_frame(static_cast<FrameIndex>(start));
+    const long long total_frames = end - start + 1;
     for (long long frame = start; frame <= end; frame++) {
         evaluator.evaluate(scene, static_cast<FrameIndex>(frame));
+        // ★ 票 12：**每帧**一条（"已烘焙帧 / 总帧数"）。每帧而不是每 N 帧：判据要能判"进度真的跟着
+        //   帧走"（每帧 +1）；代价 = 一次线程局部变量的判断 + 一次回调（7192 帧可以忽略）。
+        if (report_progress) report_operator_progress(frame - start + 1, total_frames);
         if (evaluator.results().empty()) continue;
         const std::vector<BonePose>& bones = evaluator.results().front().bones;
         std::vector<LocalPose>& row = out.poses[static_cast<std::size_t>(frame - start)];
@@ -558,7 +567,8 @@ Operator make_bake_operator() {
         std::unique_ptr<PhysicsStepper> stepper;
         if (physics_on) stepper = make_bullet_physics_stepper(profile);
         const EvalOutput ground_truth =
-            evaluate_range(scene, stepper.get(), substeps, profile.name, start, end, !ground_truth_path.empty());
+            evaluate_range(scene, stepper.get(), substeps, profile.name, start, end, !ground_truth_path.empty(),
+                           /*report_progress=*/true);
         const ModelInstance& baked_model = scene.models[0];
         const DeformSkeleton& skeleton = baked_model.skeleton;
 
@@ -811,6 +821,11 @@ Operator make_bake_operator() {
         std::vector<std::vector<LocalPose>> replayed_poses;
         for (int iteration = 0; iteration < kMaxIterations; iteration++) {
             iterations_used = iteration + 1;
+            // ★ 票 12：**帧数已经数完**之后的那一段也点名（它是另一种事件，不是帧进度）：
+            //   UI 那一侧据此把**文字**换成"7192/7192 帧已烘完 · 自洽核对 第 1/8 轮"——
+            //   进度条量的仍然是"帧"，而"还在干什么"是**说出来**的（不拿一根假条骗人，
+            //   也不给这一段编一个权重：那才是假进度）。
+            report_operator_stage("self-consistency", iteration + 1, kMaxIterations);
             {
                 io::VmdFile candidate = build_file(baked);
                 std::string write_error;
@@ -853,6 +868,8 @@ Operator make_bake_operator() {
             if (residual_position <= kConvergedPosition && residual_angle <= kConvergedAngle) break;
         }
 
+        // ★ 票 12：收尾那一段也点名（写出 + 把盘上那份重放一遍核对）。
+        report_operator_stage("final-check", 1, 1);
         // 稠密骨骼的插值曲线从**最终轨迹**推导（稀疏骨骼保留源动作的曲线，上面已设）。
         for (std::size_t b = 0; b < bone_count; b++) {
             if (dense[b].any()) derive_dense_curves(baked[b]);

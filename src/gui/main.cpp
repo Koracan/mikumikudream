@@ -29,14 +29,17 @@
 //                **不接进 tools\test.bat 的判定**：见 src/gui/screenshot.h 与
 //                docs/build/qt-gui.md §12。GUI 的验收仍然只有 --smoke-test。
 #include <QtCore/QByteArray>
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QEventLoop>
 #include <QtCore/QSize>
 #include <QtCore/QString>
+#include <QtCore/QTimer>
 #include <QtCore/qglobal.h>
 #include <QtGui/QGuiApplication>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QMainWindow>
+#include <QtWidgets/QProgressBar>
 #include <QtWidgets/QStatusBar>
 #include <QtWidgets/QVBoxLayout>
 #include <QtWidgets/QWidget>
@@ -1168,6 +1171,186 @@ void print_help_evidence(const mmdm::gui::MainWindow& window, std::size_t index,
 }
 }  // namespace
 
+// ★★ 票 12：探针自己的**仪器**（[PROGRESS] 行的全部读数都从这里来）★★
+//
+// 为什么由**探针**来量（不许读被测实现自报的数当证据）：
+//   * ticks —— 一个 1ms 的 QTimer，**只可能**在事件循环真的转的时候滴答。计时器与计数都住在探针里，
+//     被测实现碰不到它 ⇒ "窗口在烘焙期间冻没冻住"这件事有一个**不是自报**的数（tick=0 ⇒ 冻结 ⇒ 红）。
+//   * 进度序列 —— 探针往窗口装的观察者逐条记下来的那一串（帧事件与阶段事件分开）；
+//     条数 / 首末 / 单调 / 每帧 +1 / 采样 / 与控件对账，全部在**探针这一侧**算。
+//
+// 顺便量两件事（票面"实测耗时"要的数）：
+//   * first_event_ms / last_event_ms —— 第一条与最后一条进度事件落在这一次 op 的**第几毫秒**
+//     （"帧烘焙那一段"与它后面那一段各占多久，从这两个数看得出来）；
+//   * widget_ahead_max / widget_behind_max —— 控件**跑在进度前面**的最多格数（必须是 0：
+//     "画一根假进度条"正是这条要防的形状）与**落后**的最多格数（窗口按 ≈1% 节流 ⇒ 有上界）；
+//   * widget_low / widget_high —— 观察到的控件值区间（判"控件真的在走"，不是只停在某一格）。
+struct ProgressInstrument {
+    long long ticks = 0;
+    QTimer timer;
+    QElapsedTimer clock;
+    std::vector<mmdm::gui::AppExportProgress> events;
+    long long first_event_ms = 0;
+    long long last_event_ms = 0;
+    bool widget_seen = false;        // 控件真的被写过吗
+    bool widget_visible_during = false;
+    int widget_value = 0;            // 观察到的**最后**一个控件读数（活控件）
+    int widget_max = 0;
+    int widget_low = 0;              // 观察到的控件值的区间（判"控件真的在走"）
+    int widget_high = 0;
+    long long widget_ahead_max = 0;  // 控件**跑在进度前面**的最大格数（必须是 0：假进度就是这一条）
+    long long widget_behind_max = 0; // 控件**落后**的最大格数（窗口按 ≈1% 节流 ⇒ 有上界）
+    std::string widget_text;
+    long long frames = 0;
+    long long frame_first = 0;
+    long long frame_last = 0;
+    long long frame_total = 0;
+    bool per_frame = true;
+    bool monotone = true;
+    long long stages = 0;
+    std::string stage;
+    long long stage_step = 0;
+    long long stage_steps = 0;
+    std::vector<long long> sequence;
+
+    void reset() {
+        ticks = 0;
+        events.clear();
+        first_event_ms = 0;
+        last_event_ms = 0;
+        widget_seen = false;
+        widget_visible_during = false;
+        widget_value = 0;
+        widget_max = 0;
+        widget_low = 0;
+        widget_high = 0;
+        widget_ahead_max = 0;
+        widget_behind_max = 0;
+        widget_text.clear();
+        frames = 0;
+        frame_first = 0;
+        frame_last = 0;
+        frame_total = 0;
+        per_frame = true;
+        monotone = true;
+        stages = 0;
+        stage.clear();
+        stage_step = 0;
+        stage_steps = 0;
+        sequence.clear();
+    }
+    void arm() {
+        clock.start();
+        timer.start();
+    }
+    void disarm() { timer.stop(); }
+    long long op_ms() const { return clock.elapsed(); }
+    void observe(const mmdm::gui::AppExportProgress& event, const mmdm::gui::MainWindow& window) {
+        if (events.empty()) first_event_ms = clock.elapsed();
+        last_event_ms = clock.elapsed();
+        events.push_back(event);
+        if (event.frame_kind) {
+            if (frames == 0) frame_first = event.done;
+            else {
+                if (event.done < frame_last) monotone = false;
+                if (event.done != frame_last + 1) per_frame = false;
+            }
+            ++frames;
+            frame_last = event.done;
+            frame_total = event.total;
+            sequence.push_back(event.done);
+        } else {
+            ++stages;
+            stage = event.stage;
+            stage_step = event.step;
+            stage_steps = event.steps;
+        }
+        // 控件那一份（窗口是先写控件、再转发给探针 ⇒ 这里读到的就是**这一条事件**写进去之后的样子）。
+        const mmdm::gui::MainWindow::ExportProgressFeedback feedback = window.export_progress_feedback();
+        if (feedback.widget_writes > 0) {
+            if (!widget_seen) widget_low = feedback.widget_value;
+            widget_seen = true;
+            widget_value = feedback.widget_value;
+            widget_max = feedback.widget_max;
+            widget_text = feedback.widget_text.toStdString();
+            widget_visible_during = widget_visible_during || feedback.widget_visible;
+            if (event.frame_kind) {
+                const long long ahead = static_cast<long long>(feedback.widget_value) - event.done;
+                const long long behind = event.done - static_cast<long long>(feedback.widget_value);
+                if (ahead > widget_ahead_max) widget_ahead_max = ahead;
+                if (behind > widget_behind_max) widget_behind_max = behind;
+                if (feedback.widget_value < widget_low) widget_low = feedback.widget_value;
+                if (feedback.widget_value > widget_high) widget_high = feedback.widget_value;
+            }
+        }
+    }
+};
+
+// ★★ 票 12：[PROGRESS] 一行 —— 这一次 op 的**进度**与"事件循环真的转过" ★★
+//
+// 读数（判据读的就是它们）：
+//   * ticks / op_ms —— 事件循环转了几次、这一次 op 花了多久（ticks>0 才叫"不冻结"）；
+//   * events / frames / frame_first / frame_last / frame_total / per_frame / monotone / seq —— 探针记的
+//     进度序列（真资产的帧数要与 [STEP] 里 state= 的 end-start+1 对得上；每帧 +1 才算"跟着帧走"）；
+//   * stages / stage / stage_step / stage_steps —— 阶段事件（帧烘完之后那一段也**点名**）；
+//   * first_event_ms / last_event_ms —— 第一条/最后一条进度事件落在第几毫秒（票面的实测耗时）；
+//   * widget_* —— **活控件** mmdm_progress 的读数 + "每一条帧事件它都跟上了吗"；
+//   * feedback_* —— 窗口那侧的反馈账（回调装没装 / 调了几次 / 写了几次控件）；
+//   * session_* —— 结论里**自报**的同一批数字（与上面探针自己算的并排：两边不许漂）。
+void print_progress_evidence(const mmdm::gui::MainWindow& window, const mmdm::gui::AppOutcome& outcome,
+                             std::size_t index, long long op_ms, const ProgressInstrument& instrument)
+{
+    const std::vector<long long>& sequence = instrument.sequence;
+    // 采样：条数不多就**全打**（夹具 41 帧 ⇒ 判据可以逐条比；真资产 7192 帧 ⇒ 首尾 + 均匀采样）。
+    std::string seq_text;
+    const std::size_t n = sequence.size();
+    for (std::size_t k = 0; k < n; ++k) {
+        bool take = n <= 64;
+        if (!take) {
+            const std::size_t stride = n / 8 == 0 ? 1 : n / 8;
+            take = k < 4 || k + 4 >= n || (stride != 0 && k % stride == 0);
+        }
+        if (!take) continue;
+        if (!seq_text.empty()) seq_text += ",";
+        seq_text += std::to_string(sequence[k]);
+    }
+    if (!n) seq_text = "-";
+    // 采样后缀里**不许有空格**（这一行的字段是空格分隔的；判据那一侧按"到下一个字段名"读它）。
+    if (n > 64) seq_text = seq_text + ",…(" + std::to_string(n) + "条)";
+
+    const mmdm::gui::MainWindow::ExportProgressFeedback feedback = window.export_progress_feedback();
+    const std::string live_widget_text = feedback.widget_text.toStdString();
+    const mmdm::gui::AppExportProgressReport& report = outcome.export_progress;
+    std::printf("[PROGRESS] window op %d ticks=%lld op_ms=%lld events=%zu frames=%lld frame_first=%lld "
+                "frame_last=%lld frame_total=%lld per_frame=%d monotone=%d stages=%lld stage=%s "
+                "stage_step=%lld/%lld first_event_ms=%lld last_event_ms=%lld seq=%s "
+                "widget_seen=%d widget_visible_during=%d widget_ahead_max=%lld widget_behind_max=%lld "
+                "widget_low=%d widget_high=%d widget_during_value=%d "
+                "widget_during_max=%d widget_during_text='%s' widget_found=%d widget_value=%d "
+                "widget_max=%d widget_visible=%d widget_text='%s' feedback_wired=%d feedback_mode=%s "
+                "feedback_callbacks=%lld feedback_widget_writes=%lld feedback_thrown=%lld "
+                "session_frames=%lld session_first=%lld session_last=%lld session_total=%lld "
+                "session_per_frame=%d session_monotone=%d session_stages=%lld session_stage=%s "
+                "session_pumps=%lld session_callback_errors=%lld session_callback_error='%s'\n",
+                static_cast<int>(index), instrument.ticks, op_ms, instrument.events.size(),
+                instrument.frames, instrument.frame_first, instrument.frame_last, instrument.frame_total,
+                instrument.per_frame ? 1 : 0, instrument.monotone ? 1 : 0, instrument.stages,
+                instrument.stage.empty() ? "-" : instrument.stage.c_str(), instrument.stage_step,
+                instrument.stage_steps, instrument.first_event_ms, instrument.last_event_ms,
+                seq_text.c_str(), instrument.widget_seen ? 1 : 0,
+                instrument.widget_visible_during ? 1 : 0, instrument.widget_ahead_max,
+                instrument.widget_behind_max, instrument.widget_low, instrument.widget_high,
+                instrument.widget_value, instrument.widget_max,
+                instrument.widget_text.c_str(), feedback.widget_found ? 1 : 0, feedback.widget_value,
+                feedback.widget_max, feedback.widget_visible ? 1 : 0, live_widget_text.c_str(),
+                feedback.wired ? 1 : 0, feedback.mode.c_str(), feedback.callbacks,
+                feedback.widget_writes, feedback.thrown, report.frame_events, report.frame_first,
+                report.frame_done, report.frame_total, report.frame_per_frame ? 1 : 0,
+                report.frame_monotone ? 1 : 0, report.stage_events,
+                report.stage.empty() ? "-" : report.stage.c_str(), report.pumps,
+                report.callback_errors, report.callback_error.empty() ? "-" : report.callback_error.c_str());
+}
+
 // 真窗口下 initialize() / 帧 / 上传都是毫秒级；这是上限（与 --gizmo-window 同一个数）。
 constexpr int kWindowProbeWaitMillis = 20000;
 
@@ -1274,18 +1457,39 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
         failed = true;
     }
 
+    // ★★ 票 12：探针自己的两件仪器 ★★
+    //
+    //  ① **事件循环真的转过吗**：一个 1ms 的 QTimer，只在事件循环真的转的时候滴答。计时器与计数
+    //     都住在**探针**里 —— 被测实现碰不到它，所以这一个数不是"自报"。
+    //  ② **进度序列**：探针往窗口装一个观察者（MainWindow::set_export_progress_observer），
+    //     逐条把进度事件记下来（[PROGRESS] 行里的条数/首末/单调/每帧 +1 都是**探针这一侧**算的）。
+    ProgressInstrument instrument;
+    instrument.timer.setInterval(1);
+    QObject::connect(&instrument.timer, &QTimer::timeout, [&instrument]() { ++instrument.ticks; });
+    // 观察者：**每一条**进度事件都记下来；并顺手把**活控件**此刻的读数记下（判据要的是
+    // "控件真的跟着进度走过"，不是"控件存在"）。注意顺序：窗口是先写控件、再转发给探针
+    //（见 MainWindow::on_export_progress）—— 所以这里读到的就是那一条事件写进去之后的样子。
+    window.set_export_progress_observer([&instrument, &window](const mmdm::gui::AppExportProgress& event) {
+        instrument.observe(event, window);
+    });
+
     std::printf("[INFO] gui window probe: 下面是每一条 --window-op 的**原始结论**"
                 "（探针只报事实；期望值由外面的测试判 —— 只有「每条 trigger 恰好一行」与"
                 "「没实现的项必须点名列票号」这两条是探针自己的判据）\n");
     for (std::size_t i = 0; i < args.ops.size(); ++i) {
         const mmdm::gui::WindowOp& op = args.ops[i];
         const std::size_t before = window.session().command_log().size();
+        // ★ 票 12：这一条 op 的两件仪器**现归零**（ticks 与进度序列都是"这一条 op 的"）。
+        instrument.reset();
+        instrument.arm();
         // ★ 票 10：控件那一侧的字据在 op **之前**取一份（于是 [NAV] 行能报"这一次 op 让控件交出去
         //   几次 / 导航吃了几次 / 掉回拾取那条路几次" —— 反证 B 就是靠这几格现形的）。
         const mmdm::gui::Viewport::ViewNavigationEvents nav_before =
             window.viewport() != nullptr ? window.viewport()->view_navigation_events()
                                          : mmdm::gui::Viewport::ViewNavigationEvents{};
         const mmdm::gui::AppOutcome& outcome = window.run_window_op(op);
+        instrument.disarm();   // 仪器只覆盖"这一条 op 本身"（后面的抽事件/刷新不算法）
+        const long long op_ms = instrument.op_ms();
         const std::size_t after = window.session().command_log().size();
         for (const std::string& note : outcome.notes) std::printf("%s\n", note.c_str());
         std::printf("[STEP] window op %d %s ok=%d status=%s action=%s command=%s log_delta=%lld "
@@ -1300,6 +1504,8 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
                     window.session().state_text().c_str(),
                     outcome.upload_error.empty() ? "-" : outcome.upload_error.c_str(),
                     outcome.message.c_str());
+        // ★★ 票 12：[PROGRESS] —— 进度 + "事件循环真的转过"（两件都由探针自己量）★★
+        print_progress_evidence(window, outcome, i, op_ms, instrument);
         // ★ 票 02：**错误面**的那一格 —— 状态栏里此刻**真的**写着什么（活控件，不是源码里的一句话）★
         //   失败 ⇒ "失败：<点名文本>"（带文件名与原因）；成功 ⇒ 会话状态那一行（票 01 的契约）。
         //   path= / from_queue= 是文件动作那一层（"路径从哪来"），非文件动作是 "-"/0。

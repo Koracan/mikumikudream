@@ -44,6 +44,7 @@ class QDockWidget;
 class QLabel;
 class QMenu;
 class QPlainTextEdit;
+class QProgressBar;
 class QStatusBar;
 class QTreeWidget;
 
@@ -173,6 +174,38 @@ public:
     // 帮助面板的**活文本**（按 objectName 找；找不到 = 空串）—— 探针用它判"面板里的就是载荷"。
     QString help_panel_text() const;
 
+    // ★★ 票 12：导出的**进度反馈**（窗口这一侧）★★
+    //
+    // 病根：导出是 UI 线程上的一次长算子调用（分钟级）—— 窗口不响应、没有任何反馈。
+    // 本票把算子挪到**工作线程**上（AppSession 那一段），窗口这一侧做两件事：
+    //   ① **泵事件循环**（set_event_loop_pump：QCoreApplication::processEvents —— 会话不认识 Qt，
+    //      "怎么转一圈"是窗口的知识）；② 把会话交出来的进度事件写进**一个**控件
+    //      （on_export_progress —— "进度进控件的唯一一处"），并转发给探针装的观察者。
+    //
+    // 控件 = 状态栏里的 QProgressBar（objectName = mmdm_progress），**空闲时隐藏**：
+    // 为什么不做模态进度对话框：无头（offscreen）下模态 exec() 会永远等下去（票 02/11 的规矩）；
+    // 为什么要一个**活控件**：判据读它的 value/maximum/formatText（不是读一句源码里的话）。
+    // 它**不**进 key_widgets()：那张表是**启动时**的骨架契约、且要求"可见"（默认隐藏的控件塞进去
+    // 自相矛盾）—— 与票 11 的帮助面板**同一个理由**（见上面 HelpDisplayReport 那一段的注）。
+    //
+    // **取消**：本票**不提供取消**（界面里没有取消按钮；进度条的文字里写着这一句）—— 见
+    // src/gui/app_session.cpp 的结论与票面 Comments 的"取消：做出的决定"。
+    void set_export_progress_observer(std::function<void(const AppExportProgress&)> observer);
+    struct ExportProgressFeedback {
+        bool wired = false;             // 回调装上了没有（$MMDM_EXPORT_PROGRESS=off ⇒ false）
+        std::string mode;               // "on" / "off" / "throw"（注入；见 .cpp 那一处）
+        long long callbacks = 0;        // 回调被调了几次（= 交给控件这一层的条数）
+        long long widget_writes = 0;    // 真的写进控件的次数（帧事件**按 ≈1% 节流**；首/末条必写）
+        long long last_frame_drawn = 0; // 上一次写进控件的帧号（节流的锚；**只影响画多勤**，不影响事件本身）
+        long long thrown = 0;           // 故意抛出去的异常次数（throw 模式）
+        bool widget_found = false;      // 控件在树上吗（活控件读数）
+        int widget_value = 0;
+        int widget_max = 0;
+        QString widget_text;            // 控件此刻真的显示什么（formatText 的结果）
+        bool widget_visible = false;
+    };
+    ExportProgressFeedback export_progress_feedback() const;
+
     // ★ 票 01：跑一条脚本 op（--window-probe 的每一行）★
     //   * Trigger 那一种**真的** QAction::trigger()（菜单那一条路本身；不许直接调命令）；
     //   * 其余几种走命令面 + apply_outcome —— 与菜单那一侧**汇在同一条路**上，
@@ -191,6 +224,8 @@ private:
     void apply_outcome(const AppOutcome& outcome);
     // ★ 票 11：Help 的载荷 -> 面板 + 显示决策（**唯一**一处；apply_outcome 每条命令调一次）。
     void show_help_payload(const AppOutcome& outcome);
+    // ★ 票 12：一条进度事件 -> 控件（**唯一**一处）+ 探针的观察者（顺序：先写控件，再转发）。
+    void on_export_progress(const AppExportProgress& event);
     void apply_view_flags(const AppViewFlags& flags);
     void refresh_panels();
 
@@ -206,6 +241,11 @@ private:
     QDockWidget* dock_help_ = nullptr;
     QPlainTextEdit* help_text_ = nullptr;
     HelpDisplayReport help_display_;
+    // ★ 票 12：导出进度那一条（状态栏里的 QProgressBar）+ 探针的观察者 + 反馈账
+    QProgressBar* progress_ = nullptr;
+    std::function<void(const AppExportProgress&)> export_progress_observer_;
+    ExportProgressFeedback export_feedback_;
+    std::string export_progress_mode_;   // "on"（默认）/ "off" / "throw"（$MMDM_EXPORT_PROGRESS）
     // ★ 票 03：两块面板（它们**不**新建关键控件；objectName 与票 13 那一份清单一个字都没变）★
     std::unique_ptr<OutlinerPanel> outliner_;
     std::unique_ptr<PropertiesPanel> properties_;
