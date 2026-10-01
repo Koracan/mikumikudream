@@ -835,7 +835,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                     meta_.log.push_back("[WARN] timeline: 装载时的这条结论留在会话里（carrier），写回路径"
                                         "会照念一遍 —— GUI **不**拒绝保存：把用户刚做的活弄没比「几个字节变了但"
                                         "说清楚了」更糟（CLI 的 motion_set_key 对同一份文件是拒绝的，那是有意的"
-                                        "差别，见 docs/build/qt-gui.md §19.2）。这里比的是**源动作文件**，"
+                                        "差别；GUI 侧那句点名由 src/gui/edit_seam.h 的"
+                                        "carrier_not_reproducible_text() 生成）。这里比的是**源动作文件**，"
                                         "工程文件里内嵌的那份动作是它**编辑之后**的样子");
                 }
             } else {
@@ -926,7 +927,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                     meta_.log.push_back("[WARN] timeline: 装载时的这条结论留在会话里（carrier），"
                                         "写回路径会照念一遍 —— GUI **不**拒绝保存：把用户刚做的活弄没比"
                                         "「几个字节变了但说清楚了」更糟（CLI 的 motion_set_key 对同一份"
-                                        "文件是拒绝的，那是有意的差别，见 docs/build/qt-gui.md §19.2）");
+                                        "文件是拒绝的，那是有意的差别；GUI 侧那句点名由 "
+                                        "src/gui/edit_seam.h 的 carrier_not_reproducible_text() 生成）");
                 }
             } else {
                 // ★ 票 20 跟进：同一条口径 —— "没有结论"必须**点名**（不是静默跳过）★

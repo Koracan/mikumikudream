@@ -2791,7 +2791,7 @@ std::string AppSession::about_text() {
     text += "        Qt 6 是 LGPLv3 的库（LGPLv3 叠在 GPLv3 上，两份正文都要能拿到）："
             "licenses/Qt-LGPL-3.0.txt + licenses/Qt-GPL-3.0.txt\n";
     text += "  源码获取路径：licenses/Qt-SOURCE-OFFER.txt（LGPLv3 要求的「可替换库 + 取回对应源码」的途径；"
-            "Qt 6.11.2 源码 tarball 的 URL 与 md5 记在 docs/build/qt-gui.md）\n";
+            "官方发布页与 code.qt.io 的 git tag 都记在它里面）\n";
     text += "  会话状态见状态栏那一行（state_text() 的唯一拼写）。\n";
     return text;
 }
