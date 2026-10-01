@@ -27,6 +27,7 @@
 #include "gui/app_session.h"        // 票 01：会话（AppSession / AppOutcome / AppAction / WindowOp）
 #include "gui/outliner.h"            // ★ 票 03：大纲面板（模型 -> 骨骼两级；粘在既有的树上）
 #include "gui/properties_panel.h"    // ★ 票 03：属性面板（选中骨当前帧的位姿，可就地编辑）
+#include "gui/usage_text.h"          // ★ 票 11：Help 的显示决策（纯函数）★
 
 #include <QtCore/QString>
 #include <QtCore/QVector>
@@ -42,6 +43,7 @@ class QAction;
 class QDockWidget;
 class QLabel;
 class QMenu;
+class QPlainTextEdit;
 class QStatusBar;
 class QTreeWidget;
 
@@ -140,6 +142,37 @@ public:
     // 不是"控件一套、探针一套"）。没接过命令时是默认值（ok=false、空 action）。
     const AppOutcome& last_outcome() const { return last_outcome_; }
 
+    // ★★ 票 11：Help 的「显示」那一步（一个真的面板 + 一个纯函数的结论）★★
+    //
+    // 病根：Help → 用法 / 关于 的结论**只进了命令日志与探针**，窗口里没有任何东西显示它。本票把
+    // 「要显示的那段话」（AppOutcome::help_payload）接到两个**看得见**的地方：
+    //   * 帮助面板 mmdm_dock_help（里面 mmdm_help_text）：载荷**逐字**写进去；
+    //   * 状态栏那一行（apply_outcome ① 把载荷折成一行接在会话状态后面）—— 无头下这是"人唯一的出口"。
+    //
+    // 「亮不亮面板」由**纯函数** gui/usage_text.h 的 help_display_decision(平台, 窗口是否可见) 决定：
+    // 无头（offscreen）⇒ log-only（票 02 的规矩：无头下模态 exec() 会永远等下去；这里也**不 show()**），
+    // 真窗口 + 窗口可见 ⇒ show。探针的 [HELP] 行把这个结论与真值表一起印出来（判据在
+    // tests/test_67_help_is_visible.py）。
+    //
+    // 这个面板**不**进 key_widgets()：那张表是**启动时**的骨架契约，而 KeyKind::Widget 要求"可见"
+    // —— 帮助面板默认是**隐藏**的（Help 点下去才亮），塞进去自相矛盾。它的判据比"找得到"更强：
+    // 活控件里的文本必须与结论里的载荷**逐字**相同（[HELP] 行的 panel_text_matches_payload）。
+    struct HelpDisplayReport {
+        bool attempted = false;         // 最近一条带载荷的命令走到了"显示决策"那一步
+        std::string kind;               // "usage" / "about"
+        bool headless = false;          // 平台是无头插件（offscreen）
+        bool interactive = false;       // 窗口真的显示在屏幕上（isVisible()）
+        std::string display;            // "show" / "log-only"（纯函数 help_display_decision 的结论）
+        std::string reason;             // 为什么这么决定（log-only 时点名）
+        std::size_t display_calls = 0;  // 走到决策那一步的次数
+        std::size_t shown = 0;          // 真的把面板亮出来的次数（无头下**一定**是 0）
+        bool panel_found = false;       // 面板的两个 objectName 在树上
+        bool panel_visible = false;     // 面板此刻真的亮着吗（活控件读数）
+    };
+    HelpDisplayReport help_display_report() const;
+    // 帮助面板的**活文本**（按 objectName 找；找不到 = 空串）—— 探针用它判"面板里的就是载荷"。
+    QString help_panel_text() const;
+
     // ★ 票 01：跑一条脚本 op（--window-probe 的每一行）★
     //   * Trigger 那一种**真的** QAction::trigger()（菜单那一条路本身；不许直接调命令）；
     //   * 其余几种走命令面 + apply_outcome —— 与菜单那一侧**汇在同一条路**上，
@@ -156,6 +189,8 @@ private:
     void build_menus();
     void run_named_action(const QString& name);
     void apply_outcome(const AppOutcome& outcome);
+    // ★ 票 11：Help 的载荷 -> 面板 + 显示决策（**唯一**一处；apply_outcome 每条命令调一次）。
+    void show_help_payload(const AppOutcome& outcome);
     void apply_view_flags(const AppViewFlags& flags);
     void refresh_panels();
 
@@ -167,6 +202,10 @@ private:
     QDockWidget* dock_properties_ = nullptr;
     QTreeWidget* outliner_tree_ = nullptr;     // 键位契约里那一个（面板粘在它上面）
     QStatusBar* status_ = nullptr;
+    // ★ 票 11：帮助面板（Help → 用法 / 关于 显示东西的地方；默认隐藏）
+    QDockWidget* dock_help_ = nullptr;
+    QPlainTextEdit* help_text_ = nullptr;
+    HelpDisplayReport help_display_;
     // ★ 票 03：两块面板（它们**不**新建关键控件；objectName 与票 13 那一份清单一个字都没变）★
     std::unique_ptr<OutlinerPanel> outliner_;
     std::unique_ptr<PropertiesPanel> properties_;

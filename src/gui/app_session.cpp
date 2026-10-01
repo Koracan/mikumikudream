@@ -19,6 +19,7 @@
 #include "io/json_writer.h"       // ★ 票 09：骨骼出口的数值格式（与 dump_bones **同一份**实现）★
 #include "io/nanoem_support.h"    // ★ 票 05：io::read_binary_file（把算子的产物读回来落盘）★
 #include "operators/registry.h"   // ★ 票 05：run_operator —— 算子入口（与 CLI / Python **同一个**入口）★
+#include "gui/usage_text.h"     // ★ 票 11：用法文本的唯一来源（Help → 用法 == --help）★
 #include "report/sha256.h"        // ★ 票 05：产物 / 会话动作的 sha256（与 CLI 报的是同一把尺子）★
 
 #include <QtCore/qglobal.h>       // QT_VERSION_STR（"关于"那一行：编译期版本）
@@ -2515,43 +2516,78 @@ AppOutcome AppSession::toggle_view(const std::string &which, const std::string &
     return finish(std::move(outcome));
 }
 
+// ★★ 票 11：「用法」要显示的那段话 = **窗口 --help 打印的那一份**（usage_text()，唯一来源）★★
+//
+// 这里**不许**手抄第二份：票面的头号判据就是"两处逐字相同（漂一个字就红）"，反证 A 正是"手抄一份
+// 并让它漂一行"。所以这一条命令只做两件事：把 usage_text() 放进载荷（面板 / 状态栏显示的就是它），
+// 再给一句人话（message 仍然是**一行**，票 01 的"每条 trigger 恰好一行"不受影响）。
 AppOutcome AppSession::help_usage(const std::string &action) {
     AppOutcome outcome = begin("help_usage", action);
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = std::string(
-                          "用法：File → 新建工程 / 导入 PMX · VMD / 打开工程 / 保存工程 / 导出烘焙 VMD / 退出"
-                          "（文件动作要一个路径：真窗口里弹真 QFileDialog，无头下用 $MMDM_FILE_DIALOG_ANSWERS "
-                          "注入答案）；") +
-                      "Edit → 撤销 / 重做 / 打关键帧；View → 视口 / 时间轴 / 面板 / 物理预览（切**会话的** "
-                      "profile：默认 " + kAppSessionProfileDefault +
-                      " = 真的推进物理，none = 纯 FK/IK）；Help → 用法 / 关于。"
-                      "无头验收：mmdm_gui --window-probe --window-op trigger:<动作稳定名>"
-                      "（见 docs/build/qt-gui.md）。";
+    outcome.help_kind = "usage";
+    outcome.help_payload = usage_text();
+    outcome.message = "Help → 用法：用法文本 = usage_text()（与 mmdm_gui --help 打印的是**同一份**；" +
+                      std::to_string(outcome.help_payload.size()) +
+                      " 字节）—— 完整文本进「帮助」面板与状态栏那一行（无头下不亮面板，只记日志）。";
     return finish(std::move(outcome));
+}
+
+// ★★ 票 11：「关于」要显示的那段话（**唯一**一份拼写，见 app_session.h 的注）★★
+//
+// 四样必须够得着（每样都有判据，缺一项 ⇒ 红）：
+//   ① 版本   —— MMDM_VERSION（顶层 CMake 的 project(VERSION)；与 --version 同一份来源）；
+//   ② Qt     —— build（QT_VERSION_STR，编译期）/ runtime（qVersion()，真的加载到的 DLL）；
+//   ③ 平台   —— QGuiApplication::platformName()（offscreen = 无头 / windows = 真窗口）；
+//   ④ 许可与源码获取路径 —— ADR-0005 的义务：便携包里 licenses/ 那一套（解压之后就是这个形状）：
+//        licenses/LICENSE（本项目 MIT）、licenses/THIRD_PARTY_NOTICES（第三方声明与许可正文）、
+//        licenses/Qt-LGPL-3.0.txt + licenses/Qt-GPL-3.0.txt（Qt 是 LGPLv3，叠在 GPLv3 上）、
+//        licenses/Qt-SOURCE-OFFER.txt（LGPLv3 要求的源码获取途径；由 tools/pack_portable.py 生成）。
+// 物理那一段是票 09 留下的（"窗口到底跑不跑物理"必须有一处看得见）。
+// 物理状态那**一句**（现读 profile / 来源 / physics / substeps + 这一帧推进了没有）。
+// 它有两个消费者：关于文本（要显示的那一段）与 help_about 的 message（**一行**的结论）——
+// 两处**同一份拼写**（票 09 的判据读的就是 message 里那几格：物理预览 / profile='…' / physics=on|off）。
+std::string AppSession::physics_state_text() {
+    const AppState now = state();
+    const AppPhysics physical = physics();
+    return "物理预览：" +
+           (now.has_session
+                ? ("profile='" + now.profile + "'（来源 " + now.profile_origin + "）physics=" +
+                   std::string(now.physics ? "on" : "off") + " substeps=" + std::to_string(now.substeps) +
+                   "；第 " + std::to_string(physical.frame) + " 帧真的推进了 substep=" +
+                   (physical.advanced ? "1" : "0"))
+                : std::string("还没有会话；默认的那一份是 '" + std::string(kAppSessionProfileDefault) + "'"));
+}
+
+std::string AppSession::about_text() {
+    std::string text;
+    text += "关于 MikuMikuDream（默认窗口里的会话外壳）\n";
+    text += "  版本：" + std::string(MMDM_VERSION) +
+            "（与 mmdm_gui --version 同一份来源：顶层 CMakeLists 的 project(VERSION)）\n";
+    text += std::string("  Qt：build ") + QT_VERSION_STR + " / runtime " + qVersion() +
+            "（**动态链接**：ADR-0005 要求终端用户能替换 Qt 库；静态链接是发布阻断项）\n";
+    text += "  平台：" + QGuiApplication::platformName().toStdString() + "\n";
+    text += "  " + physics_state_text() +
+            "（View → 物理预览 可以就地切换；预览与导出用的是同一个 profile）\n";
+    text += "  许可：本项目 MIT（licenses/LICENSE）；第三方声明与全部许可正文 licenses/THIRD_PARTY_NOTICES\n";
+    text += "        Qt 6 是 LGPLv3 的库（LGPLv3 叠在 GPLv3 上，两份正文都要能拿到）："
+            "licenses/Qt-LGPL-3.0.txt + licenses/Qt-GPL-3.0.txt\n";
+    text += "  源码获取路径：licenses/Qt-SOURCE-OFFER.txt（LGPLv3 要求的「可替换库 + 取回对应源码」的途径；"
+            "Qt 6.11.2 源码 tarball 的 URL 与 md5 记在 docs/build/qt-gui.md）\n";
+    text += "  会话状态见状态栏那一行（state_text() 的唯一拼写）。\n";
+    return text;
 }
 
 AppOutcome AppSession::help_about(const std::string &action) {
     AppOutcome outcome = begin("help_about", action);
     outcome.ok = true;
     outcome.status = "ok";
-    // ★ 票 09：把**物理状态**写进「关于」（现读：profile / 来源 / physics / substeps）—— 界面上一处
-    //   看得见的地方说清"窗口现在到底跑不跑物理"（"不搞静默默认"那条要求）。
-    const AppState now = state();
-    const AppPhysics physical = physics();
-    outcome.message = std::string("关于 MikuMikuDream：这是默认窗口（双击启动的那一个）里的会话外壳；"
-                                  "Qt build " QT_VERSION_STR " / runtime ") +
-                      qVersion() + "；平台 " + QGuiApplication::platformName().toStdString() +
-                      "。★ 物理预览：" + (now.has_session
-                                              ? ("profile='" + now.profile + "'（来源 " + now.profile_origin +
-                                                 "）physics=" + std::string(now.physics ? "on" : "off") +
-                                                 " substeps=" + std::to_string(now.substeps) + "；第 " +
-                                                 std::to_string(physical.frame) + " 帧真的推进了 substep=" +
-                                                 (physical.advanced ? "1" : "0"))
-                                              : std::string("还没有会话；默认的那一份是 '" +
-                                                            std::string(kAppSessionProfileDefault) + "'")) +
-                      "（View → 物理预览 可以就地切换；预览与导出用的是同一个 profile）★。"
-                      "会话状态见状态栏那一行（state_text() 的唯一拼写）。";
+    outcome.help_kind = "about";
+    outcome.help_payload = about_text();
+    outcome.message = "Help → 关于：版本 / Qt（build+runtime）/ 平台 / 许可与源码获取路径 + " +
+                      physics_state_text() +
+                      " —— 完整文本进「帮助」面板与状态栏那一行（无头下不亮面板，只记日志；" +
+                      std::to_string(outcome.help_payload.size()) + " 字节）。";
     return finish(std::move(outcome));
 }
 

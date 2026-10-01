@@ -1,6 +1,7 @@
 #include "gui/shell.h"
 
 #include "gui/timeline_panel.h"   // 票 15：时间轴 = 真的控件（帧号/时刻/擦洗/播放暂停）
+#include "gui/usage_text.h"         // ★ 票 11：用法文本的唯一来源 + 显示决策的纯函数 ★
 #include "gui/viewport.h"   // 票 14：视口 = QRhiWidget（默认 D3D11；后端断言见 viewport_rhi.h）
 
 #include <QtCore/QElapsedTimer>
@@ -8,6 +9,7 @@
 #include <QtCore/QStringList>
 #include <QtCore/QThread>
 #include <QtGui/QAction>
+#include <QtGui/QGuiApplication>   // ★ 票 11：platformName()（显示决策的第一个输入）★
 #include <QtGui/QPaintEvent>
 #include <QtGui/QResizeEvent>
 #include <QtWidgets/QApplication>
@@ -16,6 +18,7 @@
 #include <QtWidgets/QLayout>
 #include <QtWidgets/QMenu>
 #include <QtWidgets/QMenuBar>
+#include <QtWidgets/QPlainTextEdit>   // ★ 票 11：帮助面板的正文控件 ★
 #include <QtWidgets/QStatusBar>
 #include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QTreeWidgetItem>
@@ -265,6 +268,32 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     QStatusBar* status = statusBar();
     status->setObjectName(QString::fromUtf8("mmdm_statusbar"));
     status_ = status;
+
+    // ---- ★ 票 11：帮助面板（Help → 用法 / 关于 显示东西的地方）----
+    //
+    // 为什么是一个**面板**而不是模态对话框：① 无头下模态 exec() 会永远等下去（票 02 的规矩，
+    // 票 11 的纯函数在无头下根本不走"显示"那一支）；② 面板在**同一个窗口**里，于是 --window-shot
+    // 那张"给眼睛看"的图里真的看得见它；③ 它的正文是**活控件**，探针能按 objectName 读出来与
+    // 结论里的载荷逐字比（比"弹过一个对话框"强）。
+    //
+    // 默认**隐藏**：亮不亮由纯函数 help_display_decision(平台, 窗口是否可见) 决定（见 show_help_payload）。
+    // 它**不**进 key_widgets()：那张表是启动时的骨架契约，而 KeyKind::Widget 要求"可见"。
+    QDockWidget* help_dock = new QDockWidget(QString::fromUtf8("帮助 / Help"), this);
+    help_dock->setObjectName(QString::fromUtf8("mmdm_dock_help"));
+    QPlainTextEdit* help_text = new QPlainTextEdit(help_dock);
+    help_text->setObjectName(QString::fromUtf8("mmdm_help_text"));
+    help_text->setReadOnly(true);
+    help_dock->setWidget(help_text);
+    // 放**它自己的**一块区域（底部），默认**隐藏**：亮不亮由纯函数决定（见 show_help_payload）。
+    //   ★ 试过把它 tabify 到属性面板那一块区域里（想法是"亮出来不改视口像素"），实测会让票 01 的
+    //   头号判据当场红：toggle_panels 把面板藏掉时属性面板的数值框失去焦点 ⇒ QDoubleSpinBox 的
+    //   editingFinished ⇒ **凭空多一条 edit_pose 命令**（"每条 trigger 恰好一行"变成 2 行）。
+    //   代价写在票面 §9：这一块区域是新的 ⇒ 真窗口里 Help 按下去视口像素会变，那一条 op 的
+    //   [PIXELS] 会报 matched=0（下一条命令重新同步；没有任何判据跑这条组合）。
+    addDockWidget(Qt::BottomDockWidgetArea, help_dock);
+    dock_help_ = help_dock;
+    help_text_ = help_text;
+    help_dock->hide();
 
     // 开场把面板/状态栏/显隐按**默认结论**刷一遍 —— 与每一条命令之后走的是**同一个** apply_outcome()
     // （一处刷新，不许再有第二条）。默认结论 = 空会话：没有模型、三块都可见。
@@ -582,6 +611,14 @@ void MainWindow::apply_outcome(const AppOutcome& outcome) {
             //   "成功 ⇒ 状态栏 = 会话状态那一行"这条契约一个字都没动（没有产物的命令文本逐字不变）。
             std::string text = "会话：" + session_.state_text();
             if (!outcome.product_summary.empty()) text += "；" + outcome.product_summary;
+            // ★★ 票 11：Help 的结论也要在**状态栏**里看得见 ★★
+            //   无头（面板不亮）时这一行就是"人唯一的出口"，所以把载荷**原样**（多行折成一行，
+            //   唯一的折叠实现 = gui/usage_text.h 的 one_line）接在后面：**不截断** —— 截断会让
+            //   "漂一个字"在屏幕上藏起来（同源判据正是靠逐字比）。前缀仍是「会话：…」（票 01 的契约）。
+            if (!outcome.help_payload.empty()) {
+                text += "；Help → " + (outcome.help_kind == "about" ? std::string("关于") : std::string("用法")) +
+                        "：" + one_line(outcome.help_payload);
+            }
             status_->showMessage(QString::fromUtf8(text.c_str()));
         } else if (!outcome.command.empty()) {
             const std::string text = "失败：" + outcome.message;
@@ -627,8 +664,56 @@ void MainWindow::apply_outcome(const AppOutcome& outcome) {
     if (QAction* physics = findChild<QAction*>(QString::fromUtf8("mmdm_action_view_physics"))) {
         physics->setChecked(session_.physics().stepper);
     }
+    // ④c ★ 票 11：Help 的载荷（写进帮助面板 + 由纯函数决定亮不亮；无头下只记日志）★
+    show_help_payload(outcome);
     // ⑤ 面板。
     refresh_panels();
+}
+
+// ★★ 票 11：Help 的「显示」那一步 —— **唯一**一处 ★★
+//
+// 三件事，顺序有意：
+//   ① 载荷**逐字**写进帮助面板（一处来源：面板里的就是结论里的那一份 —— 探针读活控件文本判它）；
+//   ② 显示决策 = **纯函数** help_display_decision(平台是否无头, 窗口是否可见)；
+//   ③ 只有 show 那一支才 show() 面板；log-only 那一支**一个控件都不碰**（无头下没有窗口，
+//      模态 exec() 会永远等下去 —— 票 02 的规矩；结论已经在状态栏那一行里）。
+void MainWindow::show_help_payload(const AppOutcome& outcome) {
+    if (outcome.help_payload.empty()) return;
+    if (help_text_ != nullptr) {
+        help_text_->setPlainText(QString::fromUtf8(outcome.help_payload.c_str()));
+    }
+    const bool headless = QGuiApplication::platformName() == QString::fromUtf8("offscreen");
+    // 「是否交互」这一格**不看平台**：它只回答"窗口是不是真的显示在屏幕上"（两个输入互不相消，
+    // 于是无头 + 可见这个组合也是真值表里的一格 —— 平台那一格先判）。
+    const bool interactive = isVisible();
+    const HelpDisplayDecision decision = help_display_decision(headless, interactive);
+    ++help_display_.display_calls;
+    help_display_.attempted = true;
+    help_display_.kind = outcome.help_kind;
+    help_display_.headless = headless;
+    help_display_.interactive = interactive;
+    help_display_.display = decision.name;
+    help_display_.reason = decision.reason;
+    if (decision.display == HelpDisplay::Show && dock_help_ != nullptr) {
+        dock_help_->show();
+        ++help_display_.shown;
+    }
+    help_display_.panel_found = help_text_ != nullptr &&
+                                findChild<QPlainTextEdit*>(QString::fromUtf8("mmdm_help_text")) != nullptr;
+    help_display_.panel_visible = dock_help_ != nullptr && dock_help_->isVisible();
+}
+
+MainWindow::HelpDisplayReport MainWindow::help_display_report() const {
+    HelpDisplayReport report = help_display_;
+    report.panel_found = help_text_ != nullptr &&
+                         findChild<QPlainTextEdit*>(QString::fromUtf8("mmdm_help_text")) != nullptr;
+    report.panel_visible = dock_help_ != nullptr && dock_help_->isVisible();
+    return report;
+}
+
+QString MainWindow::help_panel_text() const {
+    QPlainTextEdit* edit = findChild<QPlainTextEdit*>(QString::fromUtf8("mmdm_help_text"));
+    return edit != nullptr ? edit->toPlainText() : QString();
 }
 
 void MainWindow::apply_view_flags(const AppViewFlags& flags) {
