@@ -1,0 +1,118 @@
+#!/usr/bin/env python3
+import os
+import re
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+TOOLS = os.path.join(ROOT, "tools")
+for _path in (HERE, TOOLS):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+import portable_support as support      # noqa: E402
+import run_all_harness as harness      # noqa: E402
+
+PYTHON = sys.executable
+RUN_ALL = os.path.join(HERE, "run_all.py")
+EMPTY_EXE_DIR = os.path.join(ROOT, "build", "test-tmp", "skip-path", "no-portable-build")
+FIXED_EXE_DIR = os.path.join(ROOT, "build", "test-tmp", "skip-path", "portable-build")
+
+#: skipTest() 只绑在用例**实例**上：接收者不是 `self` 的调用点在"缺件"场景下会 TypeError / AttributeError。
+#: 名字白名单会被下划线前缀绕开（`_case.skipTest` 里 `case` 前面没有词边界），所以判"不是 self"而不是判几个名字。
+RECEIVER_RE = re.compile(r"(?<![\w.])(?!self\.)([A-Za-z_][\w.]*)\.skipTest\(")
+
+
+class FakeCaseForClassLevelCalls(unittest.TestCase):
+    # setUpClass 那类调用点交出去的就是这个（一个类，不是实例）。
+    def test_placeholder(self):
+        pass
+
+
+class MissingThingStillSkipsTest(unittest.TestCase):
+    def test_a_missing_portable_build_skips_with_a_reason_and_a_retrieve_command(self):
+        os.makedirs(EMPTY_EXE_DIR, exist_ok=True)
+        env = dict(os.environ)
+        env["MMDM_PACK_EXE_DIR"] = EMPTY_EXE_DIR
+        # 整跑的前置阶段会把它的包交给子进程；这里要的是"缺件"，别把外层那份带进来。
+        env.pop(support.PACKAGE_ZIP_ENV, None)
+        env.pop(support.PACKAGE_STAGE_ENV, None)
+        proc = subprocess.run([PYTHON, RUN_ALL, "--pattern", "test_03_qt_whitelist.py", "-j", "1"],
+                              cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=600, env=env)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        counts = harness.result_line(proc)
+        self.assertIn("跳过 4", counts, "四条便携用例该逐条 skip")
+        self.assertIn("出错 0", counts, "缺件不许变成 error")
+        self.assertIn("失败 0", counts)
+        body = harness.result_body(proc)
+        self.assertIn("[SKIP-CENSUS] 跳过 4 条", body)
+        self.assertIn("找过的地方", body, "理由里要有它找过的地方")
+        self.assertIn(EMPTY_EXE_DIR, body, "理由里要点名找过的那个目录")
+        self.assertIn('cmd //c "tools\\pack.bat" --build-only', body, "理由里要有取回命令")
+        self.assertNotIn("TypeError", body)
+
+    def test_the_helper_style_skip_calls_accept_a_class(self):
+        def missing(exception):
+            def raiser():
+                raise exception("缺件（夹具）")
+            return raiser
+
+        saved = support.PORTABLE_EXE_DIR
+        try:
+            support.PORTABLE_EXE_DIR = EMPTY_EXE_DIR
+            with self.assertRaises(unittest.SkipTest) as caught:
+                support.require_portable_build(FakeCaseForClassLevelCalls)
+            reason = str(caught.exception)
+            self.assertIn('cmd //c "tools\\pack.bat" --build-only', reason)
+            self.assertIn(EMPTY_EXE_DIR, reason)
+        finally:
+            support.PORTABLE_EXE_DIR = saved
+
+        probes = (
+            (support.deploy_qt, "require_qt", support.deploy_qt.QtUnavailable, support.require_qt),
+            (support.python_embed, "require", support.python_embed.PythonEmbedUnavailable,
+             support.require_python_embed),
+            (support.deploy_crt, "require_crt_dir", support.deploy_crt.CrtUnavailable,
+             support.require_crt),
+        )
+        for module, name, exception, helper in probes:
+            saved_call = getattr(module, name)
+            setattr(module, name, missing(exception))
+            try:
+                with self.assertRaises(unittest.SkipTest) as caught:
+                    helper(FakeCaseForClassLevelCalls)
+                self.assertIn("缺件（夹具）", str(caught.exception))
+            finally:
+                setattr(module, name, saved_call)
+
+    def test_the_binary_helpers_of_the_other_modules_accept_a_class_too(self):
+        import test_25_interleaved_tracks as t25      # noqa: E402
+        import test_31_fold_boundary as t31           # noqa: E402
+        missing = os.path.join(ROOT, "build", "test-tmp", "skip-path", "no-such-exe.exe")
+        for helper in (t25.require_binaries, t31.require_binaries):
+            with self.assertRaises(unittest.SkipTest) as caught:
+                helper(FakeCaseForClassLevelCalls, missing)
+            self.assertIn(missing, str(caught.exception))
+
+
+class SkipCallSiteCensusTest(unittest.TestCase):
+    def test_no_skip_call_site_targets_a_class_or_a_foreign_receiver(self):
+        hits = []
+        for directory in (HERE, TOOLS):
+            for name in sorted(os.listdir(directory)):
+                if not name.endswith(".py"):
+                    continue
+                path = os.path.join(directory, name)
+                with open(path, "r", encoding="utf-8") as handle:
+                    for number, line in enumerate(handle, 1):
+                        if RECEIVER_RE.search(line):
+                            hits.append("%s:%d: %s" % (path, number, line.strip()))
+        self.assertEqual(hits, [], "skipTest() 只有绑在实例上才存在；这些接收者（类 / 夹具）在缺件"
+                         "场景下会变成 TypeError 而不是跳过：\n" + "\n".join(hits))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

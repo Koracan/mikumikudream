@@ -3,6 +3,7 @@ import os
 import shutil
 import subprocess
 import sys
+import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -25,10 +26,22 @@ TMP = os.path.join(ROOT, "build", "test-tmp", "portable")
 STAGE_ROOT = os.path.join(TMP, "stage")
 DIST = os.path.join(TMP, "dist")
 CLEAN_ROOT = os.path.join(os.environ.get("TEMP") or TMP, "mmdm-portable-accept")
-PORTABLE_EXE_DIR = os.path.join(ROOT, "build", "portable-build")
+#: 便携 exe 目录与打包脚本认同一个覆盖变量（理由行里已经在说"$…可以覆盖"，这里要真的认它）。
+PORTABLE_EXE_DIR = (os.environ.get(pack_portable.EXE_DIR_ENV)
+                    or os.path.join(ROOT, "build", "portable-build"))
 
 PACK_TIMEOUT = 1800
 BUILD_TIMEOUT = 3600
+
+#: 整跑的前置阶段打完包后，用这两个变量把产物交给各模块（模块只读它，不再各打一份）。
+PACKAGE_ZIP_ENV = "MMDM_TEST_PACKAGE_ZIP"
+PACKAGE_STAGE_ENV = "MMDM_TEST_PACKAGE_STAGE"
+
+
+def _skip(reason):
+    # skipTest() 只有绑在实例上才存在：从 setUpClass 那类“类上的调用点”调它拿到的是函数本身，
+    # 于是 TypeError 而不是跳过。抛 SkipTest 两头都对。
+    raise unittest.SkipTest(reason)
 
 
 def portable_build_available():
@@ -47,32 +60,52 @@ def portable_build_reason(missing):
                pack_portable.EXE_DIR_ENV, PORTABLE_EXE_DIR))
 
 
-def require_qt(testcase):
+def package_prerequisites():
+    """共享前置阶段能不能打这个包：(ok, 不能的理由)。**缺件不是失败** —— 由模块自己 skip 并说清缺什么。"""
+    ok, missing = portable_build_available()
+    if not ok:
+        return False, portable_build_reason(missing)
+    try:
+        deploy_qt.require_qt()
+    except deploy_qt.QtUnavailable as exc:
+        return False, str(exc)
+    try:
+        python_embed.require()
+    except (python_embed.PythonEmbedUnavailable, python_embed.PythonEmbedBroken) as exc:
+        return False, str(exc)
+    try:
+        deploy_crt.require_crt_dir()
+    except deploy_crt.CrtUnavailable as exc:
+        return False, str(exc)
+    return True, ""
+
+
+def require_qt(_testcase=None):
     try:
         return deploy_qt.require_qt()
     except deploy_qt.QtUnavailable as exc:
-        testcase.skipTest(str(exc))
+        _skip(str(exc))
 
 
-def require_python_embed(testcase):
+def require_python_embed(_testcase=None):
     try:
         return python_embed.require()
     except (python_embed.PythonEmbedUnavailable, python_embed.PythonEmbedBroken) as exc:
-        testcase.skipTest(str(exc))
+        _skip(str(exc))
 
 
-def require_crt(testcase):
+def require_crt(_testcase=None):
     try:
         path, label, _cands, toolset = deploy_crt.require_crt_dir()
         return path, label, toolset
     except deploy_crt.CrtUnavailable as exc:
-        testcase.skipTest(str(exc))
+        _skip(str(exc))
 
 
-def require_portable_build(testcase):
+def require_portable_build(_testcase=None):
     ok, missing = portable_build_available()
     if not ok:
-        testcase.skipTest(portable_build_reason(missing))
+        _skip(portable_build_reason(missing))
     return PORTABLE_EXE_DIR
 
 
@@ -89,14 +122,37 @@ def build_portable(timeout=BUILD_TIMEOUT):
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
+def package_paths(exe_dir=None, stage_root=None, dist=None):
+    """默认那份包的 (zip, 解包目录)：前置阶段与消费者说的必须是同一份。"""
+    version = common.project_version() or "0.0.0"
+    name = pack_portable.package_name(version)
+    return (os.path.join(dist or DIST, name + ".zip"),
+            os.path.join(stage_root or STAGE_ROOT, name))
+
+
+def pack_argv(exe_dir=None, stage_root=None, dist=None, extra=()):
+    return [PYTHON, os.path.join(TOOLS, "pack_portable.py"),
+            "--exe-dir", exe_dir or PORTABLE_EXE_DIR,
+            "--stage-root", stage_root or STAGE_ROOT,
+            "--dist", dist or DIST] + list(extra)
+
+
+def package_handoff():
+    """整跑的前置阶段有没有把包交过来：(zip, stage) 或 None。"""
+    zip_path = os.environ.get(PACKAGE_ZIP_ENV)
+    stage = os.environ.get(PACKAGE_STAGE_ENV)
+    if not zip_path or not stage:
+        return None
+    if not os.path.isfile(zip_path) or not os.path.isfile(os.path.join(stage, common.MANIFEST_NAME)):
+        return None
+    return zip_path, stage
+
+
 def run_pack(exe_dir=None, stage_root=None, dist=None, extra=(), timeout=PACK_TIMEOUT):
-    exe_dir = exe_dir or PORTABLE_EXE_DIR
-    stage_root = stage_root or STAGE_ROOT
+    argv = pack_argv(exe_dir, stage_root, dist, extra)
     dist = dist or DIST
     version = common.project_version() or "0.0.0"
     name = pack_portable.package_name(version)
-    argv = [PYTHON, os.path.join(TOOLS, "pack_portable.py"),
-            "--exe-dir", exe_dir, "--stage-root", stage_root, "--dist", dist] + list(extra)
     try:
         proc = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=timeout)
@@ -105,23 +161,25 @@ def run_pack(exe_dir=None, stage_root=None, dist=None, extra=(), timeout=PACK_TI
     return proc.returncode, (proc.stdout or "") + (proc.stderr or ""), os.path.join(dist, name + ".zip")
 
 
-def package(testcase, extra=()):
-    require_qt(testcase)
-    require_python_embed(testcase)
-    require_crt(testcase)
-    exe_dir = require_portable_build(testcase)
+def package(_testcase=None, extra=()):
+    handoff = package_handoff() if not extra else None
+    if handoff is not None:
+        return handoff[0], handoff[1], "[STAGE] 用的是整跑前置阶段打好的那一份：%s" % handoff[0]
+    require_qt()
+    require_python_embed()
+    require_crt()
+    exe_dir = require_portable_build()
     if not os.path.isfile(os.path.join(exe_dir, common.GUI_BUILD_NAME)):
-        testcase.skipTest("便携构建里没有 %s（GUI 目标没参与构建？）：%s\n  取回：cmd //c "
-                          "\"tools\\pack.bat\" --build-only（要先 set MMDM_QT_ROOT=...）"
-                          % (common.GUI_BUILD_NAME, exe_dir))
-    version = common.project_version() or "0.0.0"
-    name = pack_portable.package_name(version)
-    rc, blob, zip_path = run_pack(exe_dir, extra=extra)
+        _skip("便携构建里没有 %s（GUI 目标没参与构建？）：%s\n  取回：cmd //c "
+              "\"tools\\pack.bat\" --build-only（要先 set MMDM_QT_ROOT=...）"
+              % (common.GUI_BUILD_NAME, exe_dir))
+    zip_path, stage = package_paths()
+    rc, blob, _zip = run_pack(exe_dir, extra=extra)
     if rc == 4:
-        testcase.skipTest("打包脚本说缺东西（rc=4）：\n" + blob)
+        _skip("打包脚本说缺东西（rc=4）：\n" + blob)
     if rc != 0:
         raise AssertionError("打包失败了（rc=%d）：\n%s" % (rc, blob))
-    return zip_path, os.path.join(STAGE_ROOT, name), blob
+    return zip_path, stage, blob
 
 
 _PACKAGE_CACHE = {}

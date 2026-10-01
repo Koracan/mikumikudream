@@ -36,7 +36,8 @@
 
 理由里必须有：缺哪个具体文件 / 目录；找过的全部候选路径（按查找顺序标存在 / 不存在）；取回命令（如 `cmd //c "tools/fetch_vendor_refs.bat"`）。
 
-- `tests/run_all.py` 的 `[SKIP-CENSUS]` 每次跑完逐条打印 skip 的用例名与理由。
+- `tests/run_all.py` 把 skip 的逐条理由（用例名 + 理由 + `[SKIP-CENSUS]`）写进 `build/test-results/` 的结果文件；stdout 只报跳过条数与「逐条理由在文件里」的归属声明，`--verbose` 才把逐条 census 打回 stdout。
+- **该 skip 的场景不许抛异常**：`skipTest()` 只绑在用例**实例**上，从 `setUpClass` 那类「类上的调用点」调它拿到的是函数本身（`TypeError` 而不是跳过）—— helper 收 `case` 参数时一律 `raise unittest.SkipTest(理由)`。
 - 分界只有两份实现：`tests/ground_truth.py`（真值现场）、`tools/vendor_refs.py`（vendor 参考源）。
 - 现场 / 参考源整体不在本机 ⇒ skip（但带上面三样）；显式指定却不在（`$MMDM_GROUND_DIR` / `$MMDM_VENDOR_DIR`）⇒ 红；现场在而要用的具体文件不在 ⇒ 红；vendor 参考源缺一份就为那一份 skip，仍进 `[SKIP-CENSUS]`。
 - skip 基线 0 条（带 Qt 构建时：设了 `MMDM_QT_ROOT` 才有 `mmdm_gui.exe`，否则 GUI 的 9 条响亮跳过，不是回归）。
@@ -51,3 +52,12 @@
 6. 共享单例状态（真值现场 / 资源锚点）可读不可改；缺席模拟在副本上做；必须改时先报备（谁 / 多久 / 为什么）、用可逆的原子动作、立刻还原并把「已还原」写进回报。
 7. 要放行用声明式开关（`--allow-stale-binary`）并写理由；不改元数据 / 时间戳 / 环境变量让检查「恰好通过」。
 8. 判字节的检查必须落在有确定行尾规则的路径上（ADR-0016）：`git check-attr text eol -- <path>` 里 `text` 不许 `unspecified`；`text=set` 时 `eol` 必须是 `lf` / `crlf`。判内容就写清判的是内容（解析后比结构 / 数值）。守卫与路径清单在 `tools/check_recorded_bytes_eol.py`。
+
+## 4. 测试入口有两条档（ADR-0020）
+
+- 日常验证 = 构建 + **快档**（`tools\test.bat`，即 `tests\run_all.py` 默认 `--tier fast`）：重的模块**不被收集**。
+- 发布与收尾 = 构建 + **全量档**（`--tier full`）：回报里必须贴一次本次全量档的**结果文件路径**（`build\test-results\` 下按 UTC 命名的那个）。
+- 不进快档是用例**集合**的属性，不是 `skip`：0-skip 基线的语义不变（「尚未收集」与「有前提而前提不在」是两件事）。
+- 快档跑完必须报「未跑 M 条属于全量档 + 一条能跑到它们的命令」；把「快档绿」读成「全绿」就是违背这条。
+- 名单住在 `tests/run_all.py` 的代码表里（模块名 → 为什么不能进快档），理由非空且模块真实存在由判据钉住。
+

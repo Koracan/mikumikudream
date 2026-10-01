@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +25,37 @@ class D3TrivialTest(unittest.TestCase):
 """
 
 
+def without_registries(text):
+    """假仓库里没有名单上那些真模块：把两张表清空（它们钉的是本仓的 tests/ 目录，不是这个夹具）。"""
+    for name in ("FULL_TIER_ONLY", "PACKAGE_STAGE_CONSUMERS"):
+        if "%s = {}" % name in text:
+            continue
+        text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)
+        assert "%s = {}" % name in text, "没清掉 %s" % name
+    return text
+
+
+def read_result(proc):
+    for line in (proc.stdout or "").splitlines():
+        if line.startswith("[FILE] "):
+            path = line[len("[FILE] "):].split("（")[0].strip()
+            with open(path, "r", encoding="utf-8") as handle:
+                return path, handle.read()
+    return None, ""
+
+
+def result_body(proc):
+    _path, body = read_result(proc)
+    return body
+
+
+def verdict(proc):
+    for line in result_body(proc).splitlines():
+        if line.startswith("stale = "):
+            return line[len("stale = "):]
+    return ""
+
+
 def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None,
                     description=None, stamp_mtime=None):
     repo = os.path.join(TMP, name)
@@ -31,7 +63,11 @@ def build_fake_repo(name, exe_mtime, newest_src_mtime, nested=None, docs=None,
     os.makedirs(os.path.join(repo, "tests"))
     os.makedirs(os.path.join(repo, "build"))
     os.makedirs(os.path.join(repo, "src"))
-    shutil.copyfile(RUN_ALL, os.path.join(repo, "tests", "run_all.py"))
+    with open(RUN_ALL, "r", encoding="utf-8") as handle:
+        runner_text = handle.read()
+    with open(os.path.join(repo, "tests", "run_all.py"), "w",
+              encoding="utf-8", newline="\n") as handle:
+        handle.write(without_registries(runner_text))
     with open(os.path.join(repo, "tests", "test_zzz_trivial_d3.py"), "w",
               encoding="utf-8", newline="\n") as handle:
         handle.write(TRIVIAL_TEST)
@@ -113,7 +149,7 @@ class StaleBinaryGuardTest(unittest.TestCase):
         self.assertIn("--allow-stale-binary", blob)
         self.assertIn("main.cpp", blob, "必须点出 src 里最新的那个文件")
         self.assertNotIn("Ran 1 test", blob, "拒绝运行就必须一行测试都没跑（假绿的唯一形态）")
-        self.assertNotIn("[OK] 1 个用例全部通过", blob)
+        self.assertNotIn("[RESULT]", proc.stdout, "拒绝运行就不该有汇总行")
 
     def test_stale_check_walks_src_recursively(self):
         repo, exe = build_fake_repo("stale-nested", exe_mtime=self.now,
@@ -130,32 +166,32 @@ class StaleBinaryGuardTest(unittest.TestCase):
         proc = run_fake(repo, exe, "--allow-stale-binary")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("[WARN] 陈旧二进制", proc.stderr)
-        self.assertIn("Ran 1 test", proc.stdout)
-        self.assertIn("[OK] 1 个用例全部通过", proc.stdout)
+        self.assertIn("Ran 1 test", result_body(proc))
+        self.assertIn("[RESULT] 通过 1，失败 0", proc.stdout)
 
     def test_fresh_binary_is_not_refused(self):
         repo, exe = build_fake_repo("fresh", exe_mtime=self.now + 100.0, newest_src_mtime=self.now)
         proc = run_fake(repo, exe)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
+        self.assertIn("都不比它新", verdict(proc))
         self.assertNotIn("拒绝在陈旧二进制上跑测试", proc.stdout + proc.stderr)
-        self.assertIn("Ran 1 test", proc.stdout)
+        self.assertIn("Ran 1 test", result_body(proc))
 
     def test_missing_src_dir_does_not_block(self):
         repo, exe = build_fake_repo("no-src", exe_mtime=self.old, newest_src_mtime=self.now)
         shutil.rmtree(os.path.join(repo, "src"))
         proc = run_fake(repo, exe)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("跳过陈旧检查", proc.stdout)
+        self.assertIn("跳过陈旧检查", verdict(proc))
 
     def test_markdown_under_src_is_not_a_build_input(self):
         repo, exe = build_fake_repo("md-newer", exe_mtime=self.now, newest_src_mtime=self.old,
                                     docs=("io/README.md", self.now + 120.0))
         proc = run_fake(repo, exe)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
+        self.assertIn("都不比它新", verdict(proc))
         self.assertNotIn("拒绝在陈旧二进制上跑测试", proc.stdout + proc.stderr)
-        self.assertIn("Ran 1 test", proc.stdout)
+        self.assertIn("Ran 1 test", result_body(proc))
 
     def test_markdown_skip_does_not_hide_a_newer_cpp(self):
         repo, exe = build_fake_repo("md-newer-cpp", exe_mtime=self.now, newest_src_mtime=self.old,
@@ -180,8 +216,8 @@ class StaleBinaryGuardTest(unittest.TestCase):
                                     stamp_mtime=self.now + 120.0)
         proc = run_fake(repo, exe)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
-        self.assertIn("Ran 1 test", proc.stdout)
+        self.assertIn("都不比它新", verdict(proc))
+        self.assertIn("Ran 1 test", result_body(proc))
 
     def test_newer_source_next_to_a_consumed_description_is_still_stale(self):
         repo, exe = build_fake_repo("desc-consumed-src", exe_mtime=self.now,
@@ -214,7 +250,7 @@ class StaleBinaryGuardTest(unittest.TestCase):
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=300, cwd=ROOT)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
+        self.assertIn("都不比它新", verdict(proc))
 
 
 class PerBinaryStaleGuardTest(unittest.TestCase):
@@ -239,10 +275,10 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         env = fake_ninja_env(repo, {"mmdm.exe": ["../src/main.cpp"]})
         proc = run_fake(repo, exe, env=env)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
-        self.assertIn("构建图", proc.stdout, "这条必须是**问过构建图**才通过的，不是撞运气")
+        self.assertIn("都不比它新", verdict(proc))
+        self.assertIn("构建图", verdict(proc), "这条必须是**问过构建图**才通过的，不是撞运气")
         self.assertNotIn("拒绝在陈旧二进制上跑测试", proc.stdout + proc.stderr)
-        self.assertIn("Ran 1 test", proc.stdout)
+        self.assertIn("Ran 1 test", result_body(proc))
 
     def test_the_same_source_is_stale_once_a_gui_binary_exists(self):
         repo, exe, _gui = self._repo_with_gui_source("gui-consumed")
@@ -262,7 +298,7 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         os.remove(gui_exe)
         proc = run_fake(repo, exe, env=env)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("Ran 1 test", proc.stdout)
+        self.assertIn("Ran 1 test", result_body(proc))
 
     def test_headers_count_as_inputs_via_the_depfile(self):
         repo, exe = build_fake_repo("headers", exe_mtime=self.now, newest_src_mtime=self.old)
@@ -285,7 +321,7 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         os.utime(exe, (self.newer + 300.0, self.newer + 300.0))
         proc = run_fake(repo, exe, env=env)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
+        self.assertIn("都不比它新", verdict(proc))
 
     def test_an_unavailable_build_graph_falls_back_conservatively_and_says_so(self):
         repo, exe, _gui = self._repo_with_gui_source("graph-unavailable")
@@ -305,9 +341,9 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         env = fake_ninja_env(repo, None)
         proc = run_fake(repo, exe, env=env)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
-        self.assertIn("保守", proc.stdout)
-        self.assertIn("Ran 1 test", proc.stdout)
+        self.assertIn("都不比它新", verdict(proc))
+        self.assertIn("保守", verdict(proc))
+        self.assertIn("Ran 1 test", result_body(proc))
 
 
     def test_a_silent_empty_depfile_is_not_taken_for_ok(self):
@@ -339,8 +375,8 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         proc = run_fake(repo, exe, env=env)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("[INFO] 陈旧检查通过", proc.stdout)
-        self.assertIn("Ran 1 test", proc.stdout)
+        self.assertIn("都不比它新", verdict(proc))
+        self.assertIn("Ran 1 test", result_body(proc))
         self.assertNotIn("拒绝在陈旧二进制上跑测试", blob)
         self.assertIn("[WARN]", blob)
         self.assertIn("mmdm_gui.exe", blob)

@@ -60,12 +60,12 @@ def break_pin_check(repo, version="0.0.0"):
     return path
 
 
-def run_test_bat(repo, extra_env=None):
+def run_test_bat(repo, extra_env=None, extra=()):
     env = dict(os.environ)
     env["MMDM_PYTHON_ROOT"] = PYTHON_PREFIX
     env.update(extra_env or {})
     proc = subprocess.run([env.get("COMSPEC", "cmd.exe"), "/c",
-                           os.path.join("tools", "test.bat")],
+                           os.path.join("tools", "test.bat"), *extra],
                           cwd=repo, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=120, env=env)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
@@ -128,6 +128,13 @@ class TestBatFailureContractTest(unittest.TestCase):
         self.assertIn("[stub] run_all ran", out)
         self.assertIn("[OK] tests", out)
         self.assertTrue(os.path.exists(marker), "build 成功却没跑测试")
+
+    def test_the_tier_switch_reaches_the_runner_through_the_one_command_entry(self):
+        repo, marker = make_fake_repo("build-tier", "0")
+        rc, out = run_test_bat(repo, extra=("--tier", "full"))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("--tier", out)
+        self.assertIn("full", out, "全量档必须能从那条唯一的入口跑到")
 
 
 if __name__ == "__main__":

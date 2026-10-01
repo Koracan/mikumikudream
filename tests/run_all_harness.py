@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+"""跑 tests/run_all.py 的夹具：假仓库 + 真 runner 子进程。
+
+判据只从**跑 runner 的那个进程**这条缝看：stdout、退出码、它以结果文件落下的东西。
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+RUN_ALL = os.path.join(HERE, "run_all.py")
+PYTHON = sys.executable
+TMP = os.path.join(ROOT, "build", "test-tmp", "run-all-harness")
+FAKE_NINJA = os.path.join(HERE, "fake_ninja_for_tests", "fake_ninja.py")
+
+NOW = 1700000000.0
+OLD = NOW - 3600.0
+NEW = NOW + 3600.0
+
+MODULE_HEAD = """import os
+import unittest
+
+
+class ProbeTest(unittest.TestCase):
+"""
+
+
+def trivial_module(cases=1, pid=False, sleep=0.0):
+    body = []
+    for index in range(cases):
+        body.append("    def test_case_%d(self):" % index)
+        if sleep:
+            body.append("        import time")
+            body.append("        time.sleep(%s)" % sleep)
+        if pid:
+            body.append('        print("[PID] %d" % os.getpid())')
+        body.append("        self.assertTrue(True)")
+    return MODULE_HEAD + "\n".join(body) + "\n"
+
+
+def without_registries(text):
+    """假仓库里没有本仓名单上那些模块：两张表清空（它们钉的是本仓的 tests/ 目录）。"""
+    for name in ("FULL_TIER_ONLY", "PACKAGE_STAGE_CONSUMERS"):
+        if "%s = {}" % name in text:
+            continue
+        text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)
+        assert "%s = {}" % name in text, "没清掉 %s" % name
+    return text
+
+
+def register(text, table, name, reason):
+    """把一条名单硬塞进 runner 的副本里（像改 PIN_VERSION 那样改常量）。"""
+    marker = "%s = {}" % table
+    if marker in text:
+        return text.replace(marker, '%s = {\n    "%s": "%s",\n}' % (table, name, reason), 1)
+    marker = "%s = {" % table
+    assert marker in text, "找不到 %s" % table
+    return text.replace(marker, '%s = {\n    "%s": "%s",' % (table, name, reason), 1)
+
+
+def fake_ninja_env_from(repo):
+    """夹具里那份假构建图（make_repo 写下的）自动生效，免得每条判据都要记得传 env。"""
+    wrapper = os.path.join(repo, "build", "fake-ninja.cmd")
+    graph = os.path.join(repo, "build", "fake-graph.json")
+    if not os.path.isfile(wrapper):
+        return {}
+    return {"MMDM_NINJA": wrapper, "FAKE_NINJA_GRAPH": graph}
+
+
+def fake_ninja_env(repo, targets, deps=None):
+    build = os.path.join(repo, "build")
+    os.makedirs(build, exist_ok=True)
+    graph = os.path.join(build, "fake-graph.json")
+    if targets is not None:
+        with open(graph, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump({"targets": targets, "deps": deps or {}}, handle, ensure_ascii=False, indent=2)
+    wrapper = os.path.join(build, "fake-ninja.cmd")
+    with open(wrapper, "w", encoding="utf-8", newline="\r\n") as handle:
+        handle.write("@echo off\r\n\"%s\" \"%s\" %%*\r\n" % (PYTHON, FAKE_NINJA))
+    return {"MMDM_NINJA": wrapper, "FAKE_NINJA_GRAPH": graph}
+
+
+def apply_registry(text, table, mapping):
+    """把一张真的名单装回假仓库的 runner 副本里（判据要的是名单本身在起作用）。"""
+    body = "%s = {}" % table
+    assert body in text, "副本里没有空的 %s" % table
+    filled = "%s = {\n" % table + "".join('    "%s": "%s",\n' % (key, value)
+                                          for key, value in mapping.items()) + "}"
+    return text.replace(body, filled, 1)
+
+
+def make_repo(name, modules, edits=(), ninja=("mmdm.exe",), gui_exe=False, src="// fake\n",
+              registries=None):
+    repo = os.path.join(TMP, name)
+    shutil.rmtree(repo, ignore_errors=True)
+    for part in ("tests", "build", "src"):
+        os.makedirs(os.path.join(repo, part))
+    with open(RUN_ALL, "r", encoding="utf-8") as handle:
+        runner_text = without_registries(handle.read())
+    for table, mapping in (registries or {}).items():
+        runner_text = apply_registry(runner_text, table, mapping)
+    for old, new in edits:
+        assert old in runner_text, "改不到：%r" % (old,)
+        runner_text = runner_text.replace(old, new, 1)
+    with open(os.path.join(repo, "tests", "run_all.py"), "w",
+              encoding="utf-8", newline="\n") as handle:
+        handle.write(runner_text)
+    for filename, text in modules.items():
+        with open(os.path.join(repo, "tests", filename), "w",
+                  encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+    src_path = os.path.join(repo, "src", "main.cpp")
+    with open(src_path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(src)
+    os.utime(src_path, (OLD, OLD))
+    exe = os.path.join(repo, "build", "mmdm.exe")
+    with open(exe, "wb") as handle:
+        handle.write(b"not a real exe\n")
+    os.utime(exe, (NEW, NEW))
+    if gui_exe:
+        leftover = os.path.join(repo, "build", "mmdm_gui.exe")
+        with open(leftover, "wb") as handle:
+            handle.write(b"left over from another configuration\n")
+        os.utime(leftover, (OLD, OLD))
+    targets = None
+    if ninja is not None:
+        targets = {name: ["../src/main.cpp"] for name in ninja}
+    fake_ninja_env(repo, targets)
+    return repo
+
+
+def runner_argv(repo, *args):
+    return [PYTHON, os.path.join(repo, "tests", "run_all.py"),
+            "--mmdm", os.path.join(repo, "build", "mmdm.exe"), *args]
+
+
+def run(repo, *args, **kwargs):
+    env = dict(os.environ)
+    env.update(fake_ninja_env_from(repo))
+    env.update(kwargs.pop("env", None) or {})
+    return subprocess.run(runner_argv(repo, *args), capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=kwargs.pop("timeout", 900),
+                          cwd=repo, env=env)
+
+
+def result_path(proc):
+    for line in (proc.stdout or "").splitlines():
+        if line.startswith("[FILE] "):
+            return line[len("[FILE] "):].split("（")[0].strip()
+    return None
+
+
+def result_body(proc):
+    path = result_path(proc)
+    if not path or not os.path.isfile(path):
+        return ""
+    with open(path, "r", encoding="utf-8") as handle:
+        return handle.read()
+
+
+def stdout_lines(proc):
+    return [line for line in (proc.stdout or "").splitlines() if line.strip()]
+
+
+def result_line(proc):
+    for line in stdout_lines(proc):
+        if line.startswith("[RESULT] "):
+            return line
+    return ""
+
+
+def section_names(body):
+    return re.findall(r"(?m)^===== (.*) =====$", body)
+
+
+def module_text(body, name):
+    parts = re.split(r"(?m)^===== (.*) =====$", body)
+    for index in range(1, len(parts), 2):
+        if parts[index] == name:
+            return parts[index + 1]
+    return ""
+
+
+def normalise(body):
+    """去掉头、每个 [WORKER] / [STAGE] 行与转录里的耗时行 —— 剩下的应当与并行度无关。"""
+    lines = []
+    in_header = True
+    for line in body.splitlines():
+        if in_header:
+            if line == "[RESULT-BEGIN]":
+                in_header = False
+            continue
+        if line.startswith("[WORKER] ") or line.startswith("[STAGE] "):
+            continue
+        if re.match(r"^Ran \d+ tests? in ", line):
+            continue
+        lines.append(line)
+    return lines

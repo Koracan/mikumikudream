@@ -10,7 +10,7 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from test_run_all_stale_guard import build_fake_repo, run_fake  # noqa: E402
+from test_run_all_stale_guard import build_fake_repo, result_body, run_fake  # noqa: E402
 
 PYTHON = sys.executable
 TMP = os.path.join(ROOT, "build", "test-tmp", "t71-env-boundary")
@@ -125,20 +125,24 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("MMDM_LEAKED_KEY", blob, "判词必须点名是哪个键：\n%s" % blob)
-        self.assertIn("test_aa_leaks_a_key（模块边界）", blob,
+        self.assertIn("test_aa_leaks_a_key.environment_boundary", blob,
                       "判词必须点名是哪个模块动的：\n%s" % blob)
         self.assertIn("运行前 不存在", blob, "判词要说清改动前后的样子：\n%s" % blob)
-        self.assertNotIn("test_zzz_trivial_d3（模块边界）", blob,
+        self.assertNotIn("test_zzz_trivial_d3.environment_boundary", blob,
                          "没动环境的模块不许被一起点名：\n%s" % blob)
-        self.assertIn("Ran 2 tests", proc.stdout, "判环境不许把用例本身吞掉：\n%s" % blob)
-        self.assertIn("[FAIL] 2 个用例，1 个失败/出错", proc.stdout, blob)
+        body = result_body(proc)
+        # 一个模块一个进程之后没有一条 "Ran 2 tests" 了：改成点名两条真用例都跑了。
+        for line in ("test_leaves_a_key_behind (test_aa_leaks_a_key.LeaksTest.test_leaves_a_key_behind) ... ok",
+                     "test_trivial_runs (test_zzz_trivial_d3.D3TrivialTest.test_trivial_runs) ... ok"):
+            self.assertIn(line, body, "判环境不许把用例本身吞掉：\n%s" % body)
+        self.assertIn("[RESULT] 通过 1，失败 1", proc.stdout, blob)
 
     def test_a_module_that_removes_a_key_is_red_and_named_by_key(self):
         repo, exe = fake_repo("env-drop", "test_aa_drops_a_key.py", DROPS_A_KEY)
         proc = run_fake(repo, exe)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 1, blob)
-        self.assertIn("test_aa_drops_a_key（模块边界）", blob, blob)
+        self.assertIn("test_aa_drops_a_key.environment_boundary", blob, blob)
         self.assertIn("MMDM_EXE", blob, blob)
         self.assertIn("运行后 不存在", blob, "删掉一个键也要点名：\n%s" % blob)
 
@@ -147,8 +151,10 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
         proc = run_fake(repo, exe)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("[OK] 2 个用例全部通过", proc.stdout, blob)
-        self.assertNotIn("（模块边界）", blob, "环境逐键回到原样就不许判红：\n%s" % blob)
+        self.assertIn("[RESULT] 通过 2，失败 0，出错 0", proc.stdout, blob)
+        self.assertNotIn("environment_boundary", blob, "环境逐键回到原样就不许判红：\n%s" % blob)
+        self.assertNotIn("environment_boundary", result_body(proc),
+                         "环境逐键回到原样就不许在结果文件里留下判决：\n%s" % result_body(proc))
 
 
 class CollectorModulesPutTheEnvironmentBackTest(unittest.TestCase):

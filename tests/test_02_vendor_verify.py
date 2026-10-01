@@ -56,12 +56,11 @@ def env(name, value):
             os.environ[name] = saved
 
 
-def require_or_skip(test, ref):
+def require_or_skip(_test, ref):
     try:
         return vendor_refs.require(ref)
     except vendor_refs.VendorRefUnavailable as exc:
-        test.skipTest(str(exc))
-        raise  # pragma: no cover
+        raise unittest.SkipTest(str(exc))
 
 
 def copy_shared_modules(tree):
