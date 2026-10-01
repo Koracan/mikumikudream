@@ -4,7 +4,7 @@
 
 **Blocked by:** —
 
-**Status:** ready-for-agent（**登记件**；tech lead 在票 11 的回报里不接受"环境性抖动"这个判法而立此票）
+**Status:** done
 
 ## 为什么
 
@@ -94,3 +94,224 @@ src/gui/app_session.cpp:1773   空的 problem 被渲染成"算子没有给出点
 
 * **阴性实验要带功率**：多少轮、窗口多长、产物多大 —— 否则不许写成"某假设被否掉"。
 * 这条红**不是环境**、**不是测试污染**（票 16 用注入泄漏变量 + 只读审计都排除了），是**产品**在"共享目录 + 原地重写 + 拿现成的"三件事凑齐时的窗口期缺陷。
+
+## Comments
+
+**分支** `impl/gui15-atomic-bake-products`（工作树 `.dsh/wt/t-gui15`）· **实现 commit** `4ac1f81`（6 个文件：`src/bake/bake_operator.cpp` / `src/gui/app_session.cpp` / `src/report/manifest.cpp` / `src/operators/registry.h` / 新增 `src/core/file_ops.h` / 新增 `tests/test_70_atomic_bake_products.py`）· 票面（本文件）随这个分支的最后一次提交一起走。
+
+**基线**：票面写的是 `master @ 3aaa427`。我建工作树时 master 已经走到 `cee8f56`（ticket 22 把注释扫了一轮）。这不是"换个基线重判"：本票碰的四个源文件在两个提交之间**逐字节相同**，所以票面那份基线在 cee8f56 上同样成立。
+
+```text
+$ git merge-base --is-ancestor 3aaa427 HEAD ; echo $?
+0
+$ for f in src/bake/bake_operator.cpp src/gui/app_session.cpp src/report/manifest.cpp src/operators/registry.h; do git diff --quiet 3aaa427 cee8f56 -- $f && echo "same: $f"; done
+same: src/bake/bake_operator.cpp
+same: src/gui/app_session.cpp
+same: src/report/manifest.cpp
+same: src/operators/registry.h
+```
+
+### 按票面最后一节的五条做了什么
+
+1. **scratch 每进程独占**（`src/gui/app_session.cpp`）：目录名 = `mmdm-export-baked-vmd-<**绝对**目标路径的 sha256 前 16 位>-run-<pid>-<同进程单调计数>`。键不再是相对路径（同一个相对路径在两个 checkout 下是**两个**目标）；pid + 计数保证同一台机器上两个进程导出同一个目标也各用各的目录。新增 `src/core/file_ops.h`（`process_id()` / `unique_suffix(tag)` / `system_error_text(ec)`）。
+2. **产物原子落盘**（`src/bake/bake_operator.cpp`）：自洽核对每一轮的候选写 `<产物>.staging-<pid>-<n>`，收尾那一次 `rename` 成正式名 ⇒ **正式路径一辈子只被建立一次**，中间态只存在于暂存名里。`--ground-truth` 的 jsonl 同一形状；`manifest.json` 的原子写在 `src/report/manifest.cpp` 的 `write_manifest` 里（三个调用者跟着受益）。
+3. **导出核对算子报出的那一份**：`OperatorResult` 多了 `outputs`（role / path / bytes / sha256），bake 用**手里那份内存字节**填它；`app_session.cpp` 读盘之后逐项对账（没报出 / 路径不是它该写的那个 / 字节数或 sha256 不一致 ⇒ 点名拒绝、不安装、不报成功）。
+4. **失败点名**：`cannot hash … cannot open … for hashing` 那个位置上不再有"重新打开产物"这一下；改名失败报 `<正式路径> + renaming '<暂存名>' failed: <系统消息>（系统错误码 N）`；`sha256_file` 打开失败带上 errno 那一层；`app_session.cpp` 那句**空的 problem** 不再渲染成"内部错误"，改成把算子自己那一行 `[FAIL]` 摆出来，并说清"空 problem 本身是缺陷"。
+5. **哈希从内存算**：产物的 sha256/字节数取自 `final_bytes`；manifest 里 `baked_motion` 那一格也用手里的数（原来为了这一格又打开产物读了一遍）。
+
+### 判据 ①：两进程并发、**同一个仓库相对目标**
+
+形状就是票 16 说的"两个 checkout"：两个进程各自的工作目录不同（`…/root-a`、`…/root-b`），**仓库相对目标都是 `out.vmd`**，于是相对键相同、绝对目标是两个（所以不会变成两条 MoveFileEx 抢同一个绝对目标）。真资产（`Tda式ミク・アペンド` 206 骨 + `lamb-long.vmd`，7192 帧）。
+
+```text
+test_both_processes_succeed_on_the_same_relative_target ... ok
+test_the_two_runs_do_not_share_a_scratch_directory ... ok
+[T70] 窗口里出现过的临时目录 2 个（这一跑新建 2 个，同一次采样里最多同时 2 个）：
+      ['mmdm-export-baked-vmd-1a0fea5887bf85d7-run-271756-0',
+       'mmdm-export-baked-vmd-b2c65b4a941f6fd1-run-264676-0']
+[T70] CLI 参考产物 …/real-cli-out/miku_baked.vmd 83098461 字节
+      sha256=13560604de586c398dbe581b56a91c2c208cc07df10bdabda003a9dc9e040a62
+```
+
+两次导出都 ok=1 / status=ok，两个产物都 = CLI 那条命令的 `13560604…`（判据里逐字节比）；两个临时目录名里各带**自己的 pid**（`-run-271756-` / `-run-264676-`），同一次采样里最多同时看见 2 个。
+
+### 判据 ②：一边导出、一边以 ~10 ms 轮询最终路径
+
+轮询**两条**最终路径：① 算子自己的产物路径（`bake --output-dir …` 里那份 `miku_baked.vmd`，就是它每一轮自洽核对重写的那一份），② GUI 的目标路径（`root-a/out.vmd`）。
+
+```text
+test_the_poller_never_saw_a_complete_but_not_final_product ... ok
+[T70] 算子自己的产物路径：轮询 14750 次，平均周期 0.0131 s（睡 0.010 s + 文件在时的一次读+sha256）；
+      文件不在 14692 次 / 在 58 次；见到过的现场 1 种；非最终现场 0 种、窗口 0.0 s
+[T70] GUI 的目标路径：轮询 15099 次，平均周期 0.0128 s；文件不在 15092 次 / 在 7 次；
+      见到过的现场 1 种；非最终现场 0 种、窗口 0.0 s
+```
+
+**看见过的现场只有 1 种 = 最终那一份**（`13560604…`）。判据的形状是：存在就必须等于最终 sha256，或者根本不存在。
+
+### 判据 ③：产物被独占打开时跑一次烘焙（Win32 共享模式注入）
+
+注入 = `CreateFileW(path, GENERIC_WRITE, FILE_SHARE_WRITE|FILE_SHARE_DELETE, OPEN_ALWAYS)` 占住产物路径（别的进程能写它、**读不回来**），然后跑一次夹具烘焙。正控与反证走**同一个** `locked_product_verdict`：要么成功且字节 == 参考，要么失败且必须点名「哪一步、哪个文件、为什么（系统那一层的原因）」，并且**不许**是"把自己的产物重新打开来读"那一步。
+
+```text
+test_a_product_somebody_else_holds_open_is_never_read_back ... ok
+[T70] 产物被独占打开时：rc=1；判词=点名了哪一步、哪个文件、为什么
+
+（原始 [FAIL]）
+[FAIL] cannot install the baked VMD as '<产物路径>': renaming
+       '<产物路径>.staging-231676-0' failed: Access is denied.（系统错误码 5）
+```
+
+### ★ 一条 Windows 事实（判据③的形状由它决定，也是本票里唯一"票面没料到"的东西）
+
+`MoveFileEx(MOVEFILE_REPLACE_EXISTING)` 在**目标路径上有任何一句打开的句柄**时失败（`ERROR_ACCESS_DENIED` = Win32 5），**与共享模式无关**。我逐个量了 11 组 `{GENERIC_WRITE, FILE_WRITE_DATA, GENERIC_READ, FILE_READ_ATTRIBUTES, 0} × {FILE_SHARE_DELETE, FILE_SHARE_WRITE, READ|WRITE|DELETE, …}`：
+
+```text
+R/sh all           handle=600 movefileex=False err=5 content=b'old'
+R|S/sh all         handle=600 movefileex=False err=5 content=b'old'
+ATTR/sh all        handle=644 movefileex=False err=5 content=b'old'
+0/sh all           handle=644 movefileex=False err=5 content=b'old'
+W/sh all           handle=624 movefileex=False err=5 content=b'old'
+none (no handle)   handle=None movefileex=True  err=0 content=b'new'
+```
+
+⇒ 票面那条"用共享模式**独占打开**产物 ⇒ ① 仍然成功"的分支在这台机器上**不可达**（原子改名本身要替换那个路径）。所以判据③取的是票面的 ②："确实失败，必须点名哪一步、哪个文件、为什么"，并额外把"不许重新打开自己的产物"钉成判词的一条。
+
+### 判据 ④：空的 problem 不许渲染成"内部错误"
+
+注入不碰产品代码：把 `profiles/stable.json` 抄一份、把它的 `name` 改成 `no/such/profile`，放进 `$MMDM_PROFILES_DIR`，再让 GUI 用 `--profile weird` 开一个会话 —— 会话能建起来（profile 是从文件读的），但导出时**算子自己**按名字再去解析 profile，看到带路径分隔符的名字 ⇒ 判定失败、`problem` 为空（`run_operator` 只在"拒绝"那一档填 problem）。
+
+```text
+test_a_failing_operator_that_names_nothing_is_a_named_defect ... ok
+[FAIL] 导出烘焙 VMD '…/weird.vmd'：烘焙算子 bake 没跑成（execute 判定失败）：
+       算子没有给出点名信息（problem 是空的）= 它违反了「失败要点名」这条契约；
+       算子自己的日志里最后一行失败是：[FAIL] physics profile path does not exist: no/such/profile
+       (a value with a path separator is treated as a path: a typo must not silently fall back to the
+       built-in default)（临时目录已经删掉；**一个字节都没写出去**）
+```
+
+**改动前的原始输出**（主检出那份**改动前**的 `build/mmdm_gui.exe`，同一条命令）：
+
+```text
+[FAIL] 导出烘焙 VMD 'build/test-tmp/t15/weird.vmd'：烘焙算子 bake 没跑成（execute 判定失败）：
+       算子没有给出点名信息（内部错误）（临时目录已经删掉；**一个字节都没写出去**）
+```
+
+### 窗口长度（★ 阴性/阳性实验都要带功率）
+
+| 量 | 值 |
+|---|---|
+| 产物 | **83098461 字节**（7192 帧 × 206 骨，748191 骨键） |
+| 自洽核对轮数 | **2 轮**（`kMaxIterations=8`，第 2 轮收敛）⇒ 改动前正式路径被写 **3 次**（每轮 + 收尾） |
+| 一次烘焙的总时长 | **153.9 s**（改动前的构建，CLI、`--physics off`、真资产） |
+| 反证 A（原地重写最终路径）下量到的**非最终窗口** | **64.9 s** |
+| 正控下的非最终窗口 | **0.0 s**（1 种现场 = 最终字节） |
+| poller 平均周期 | 正控 0.0131 s（睡 10 ms + 文件在时的一次读取）；反证 A 下 0.0930 s（文件一直在盘上，每轮要读+sha256 83 MB） |
+
+所以：**窗口是几十秒级的**，不是毫秒级 —— 票面那句"我的并发几乎不可能撞进那个窗口"对应的正是夹具（41 帧）那一档，本票的判据用真资产把窗口做出来了。
+
+### 反证（真做：改源码 → 重建 → 红 → 还原 → 重建 → 绿）
+
+**A**：把 `vmd_staging_path` 换回 `vmd_path` 并删掉那次 rename（= 自洽核对与收尾都**原地重写最终路径**）⇒ **②红**，①③④仍绿。
+
+```text
+FAIL: test_the_poller_never_saw_a_complete_but_not_final_product
+AssertionError: 算子自己的产物路径：轮询看见了「存在、但不是最终字节」的产物：
+  [(1790867015.0777812, 83098461, '7e245964f8793bb06491aebcbe0c58df1f52d67afac781fc1a56060a44ce3afe'),
+   (1790867080.0200899, 83098461, '51d2372d02d9f1b46d194c4bc9bbf1f417f8d383b05d577cc871070580fcdd5c')]
+  最终 sha256=13560604de586c398dbe581b56a91c2c208cc07df10bdabda003a9dc9e040a62
+[T70] 算子自己的产物路径：轮询 2129 次，平均周期 0.0930 s；文件不在 453 次 / 在 1676 次；
+      见到过的现场 3 种；非最终现场 2 种、窗口 64.9 s
+```
+
+★ 这三个 sha 与票 16 在整跑里看到的那条链**逐字相同**（`7e245964…` → `51d2372d…` → `13560604…`），而且**等长**（都是 83098461 字节）—— 判据抓到的正是"完整但不是最终"的那一份。
+
+**B**：把 scratch 改回"只用目标路径当键"（`sha256(resolved)`，不带 pid）⇒ **①红**（结构那条 + 行为那条都红），②③④仍绿。
+
+```text
+FAIL: test_the_two_runs_do_not_share_a_scratch_directory
+AssertionError: 1 not greater than or equal to 2 : 两次导出（仓库相对目标都是 'out.vmd'，工作目录是两个）
+  在这段时间里只新建了 1 个临时目录 ['mmdm-export-baked-vmd-8f2a5315ff1e50d4']
+  —— 名字里没有进程身份，两个进程会互相删对方的现场
+FAIL: test_both_processes_succeed_on_the_same_relative_target
+AssertionError: 1 != 0 : 第 1 个进程没跑成：
+[FAIL] cannot install the baked VMD as
+       'C:\Users\korac\AppData\Local\Temp\mmdm-export-baked-vmd-8f2a5315ff1e50d4\miku_baked.vmd':
+       renaming '…\miku_baked.vmd.staging-262304-0' failed: The system cannot find the path specified.（系统错误码 3）
+```
+
+那条行为红就是"互相删对方的现场"本身：另一个进程跑完时的 `remove_all(scratch)` 把还在跑的那个进程的暂存目录**整个删掉了**。它是窗口期竞态（谁先跑完谁删），我这一次抓到的是它的红；结构那条（"名字里有没有进程身份"）是**确定性**的，永远红。
+
+**C**：把"从内存哈希"改回"重新打开产物哈希"（代码位置原地，就在那次改名之前）⇒ **③红**。
+
+```text
+FAIL: test_a_product_somebody_else_holds_open_is_never_read_back
+AssertionError: False is not true : 失败发生在「重新打开产物来算摘要」那一步；
+  没有点名是「把暂存文件改名成产物」那一步
+[FAIL] cannot hash '<产物路径>': cannot open '<产物路径>' for hashing: Permission denied（errno 13）
+```
+
+这句 `cannot hash … cannot open … for hashing` 就是票 19 带回来的那一句。★ 如实说：C 这个形状里"重新打开"发生在改名**之前**（原位），所以它顺带把正常路径那条参考烘焙也弄红了（那一刻产物还没改名出来）—— 这一条红是**过定**的；真正对上判据的是上面那句"失败发生在重新打开产物来算摘要那一步"。要把介质换回来、又不碰位置，就不可能让"改名"那步先失败（见上面那条 Windows 事实）。
+
+**改动前的二进制在判据③下的原始输出**（同一注入，主检出的改动前 `mmdm.exe`）：
+
+```text
+[FAIL] cannot re-read the baked motion '<产物路径>': cannot open file: <产物路径>
+```
+
+⇒ 改动前它是在"**重新打开自己的产物来读**"这一步倒下的（而且没给系统那一层的原因）。
+
+### 产物字节不变
+
+* 夹具（41 帧）：**改动前**的二进制（主检出 `build/mmdm.exe`，master 那一份）与改动后 —— 产物与 manifest **都逐字节相同**：
+
+```text
+13de1cb2c68c1dce7997984ff5a207556dfd122a5262b1527c44ec100c6b8b45  manifest.json    （前 / 后 各一份）
+26bce40f68bee1bbec5e2673ab91779c102fcdb5b97db1d0404dbf40d0934306  single-joint-pendulum_baked.vmd （前 / 后 各一份）
+```
+
+* 真资产（同一批输入字符串、同一个 `--physics off`）：前 / 后 **manifest 与产物都逐字节相同**：
+
+```text
+FILE manifest.json  1332 字节 sha256=2d2d8e91922bb43a38b82236f7a30efa4dba3012355c8a4e14e4e9a7407c0d40   （前）
+FILE miku_baked.vmd 83098461 字节 sha256=13560604de586c398dbe581b56a91c2c208cc07df10bdabda003a9dc9e040a62 （前）
+FILE manifest.json  1332 字节 sha256=2d2d8e91922bb43a38b82236f7a30efa4dba3012355c8a4e14e4e9a7407c0d40   （后）
+FILE miku_baked.vmd 83098461 字节 sha256=13560604de586c398dbe581b56a91c2c208cc07df10bdabda003a9dc9e040a62 （后）
+```
+
+`13560604…` 正是票 05/06/09/12 钉的那个数。第一次做这条对账时我的器械把模型路径写错了一层（`../../.dsh/…`，多了一个 `.dsh`），那次 rc=1 是**我的错**；上面这四行是改对之后重跑的。
+
+### 我改了谁 / 没做成的事
+
+* 我改了 `src/operators/registry.h`：给 `OperatorResult` 加了一个 `outputs`（role/path/bytes/sha256）。这是给前端"对账"用的接口，没有改任何算子的既有行为，别的算子一个字段都不填。
+* 没有改任何别人的用例；没有改 `docs/**`；没有动主检出的 HEAD。
+* 没做成/没做的：① 把"两个进程写**同一个绝对目标**"也做成判据 —— 那会变成两条 `MoveFileEx` 抢同一个目标，是上面那条 Windows 事实下的另一个窗口期，本票要的是"同一个仓库相对目标"⇒ 两个绝对目标；② `--ground-truth` 那份 jsonl 只改成了同一形状的原子写，**没有**为它写判据；③ 判据③的"仍然成功"分支在这台机器上不可达（不是没试，是 Windows 的规则），所以它判的是"点名失败"那一支。
+
+### 计数账 + 全量
+
+`tools\pack.bat --build-only`（带 `MMDM_QT_ROOT`）⇒ `[OK] portable build only`；再 `tools\test.bat`：
+
+```text
+Ran 1601 tests in 1606.019s
+
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 1601 个用例全部通过
+[OK] tests
+```
+
+（`--allow-stale-binary` 没用、没加 skip；"缺 portable 构建"那一档没撞上，因为 pack --build-only 先跑了。）
+
+**本票自己那 9 条在这次全量里逐条 `ok`**（test_70 的两组），其中两条现场是全量里现量的：
+
+```text
+[T70] CLI 参考产物 …/real-cli-out/miku_baked.vmd 83098461 字节 sha256=13560604de586c398dbe581b56a91c2c208cc07df10bdabda003a9dc9e040a62
+[T70] 算子自己的产物路径：轮询 17267 次，平均周期 0.0132 s；文件不在 17237 次 / 在 30 次；见到过的现场 1 种；非最终现场 0 种、窗口 0.0 s
+[T70] GUI 的目标路径：轮询 17490 次，平均周期 0.0130 s；文件不在 17483 次 / 在 7 次；见到过的现场 1 种；非最终现场 0 种、窗口 0.0 s
+[T70] 窗口里出现过的临时目录 2 个（这一跑新建 2 个，同一次采样里最多同时 2 个）：
+      ['mmdm-export-baked-vmd-1a0fea5887bf85d7-run-257868-0',
+       'mmdm-export-baked-vmd-b2c65b4a941f6fd1-run-282900-0']
+```
+
+判据 ①②③④ 与三条反证都是**单独**跑 `tests/test_70_atomic_bake_products.py` 时取的现场（上面各节贴的是那几次的原始输出）；全量这一次两条 poller 现场与上面同形、同结论。
