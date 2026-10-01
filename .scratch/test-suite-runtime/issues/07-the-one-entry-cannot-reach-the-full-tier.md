@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent（**登记件**；票 23① 顺手发现，我判为**必须在交付前修**）
+**Status:** done（`tools\test.bat` 分流已落地：有 runner 参数 ⇒ 整条命令行给 runner（build.bat 不带参数）、没有 ⇒ 整条原样给 build.bat、混用 ⇒ rc=6 并点名两条命令；快档与全量档各一跑都是 `[OK] tests` + `跳过 0`；`docs/build/qt-gui.md` 第 31 行核对后未改）
 
 ## 现场（原始输出在票 23① 的 `probe-testbat-tier-full.log`）
 
@@ -24,8 +24,8 @@ cmd /c "tools\test.bat" -j 2          ⇒  同理
 - [x] **判据**（已在假仓库上落地）：在假仓库（`tests/test_tools_test_bat.py` 已有的那套：假 ninja/假 cmake/真脚本）上断言 `tools\test.bat --tier full` 走到 runner 且**真的**是全量档（例如：runner 收到 `--tier full`、结果文件头 `tier=full`、或假 runner 桩打印了它收到的参数）；再断言 `-j 2` 同理；**不许**为了这条判据去跑真全量档；
 - [x] **合法路径没被误伤**：`cmd /c "tools\test.bat"`（不带参数）仍是"构建 + 快档"；给 `build.bat` 的参数（例如 `-D…`？照实核）仍能到 build；
 - [x] **反证**：把分流去掉（恢复 `%*` 全给 build.bat）⇒ 上面那条判据红（红的样子应当就是 `CMake Error: Unknown argument --tier`）；
-- [ ] **文档对齐**：`docs/build/qt-gui.md` 里那条命令改到**实际可用**的形状（若分流后 `--tier full` 已经能用，就只核对一遍、不必改；`docs/**` 只许动这一处需要对齐的行）；
-- [ ] 快档 ⇒ `OK` + 跳过 0 条（贴结果文件路径）；**全量档一次** ⇒ `OK` + 跳过 0 条（贴结果文件路径）—— 这次你可以**直接用它**来证明修复（它就是那条命令）；
+- [x] **文档对齐**（核对后**未改**，见 Comments）：`docs/build/qt-gui.md` 里那条命令改到**实际可用**的形状（若分流后 `--tier full` 已经能用，就只核对一遍、不必改；`docs/**` 只许动这一处需要对齐的行）；
+- [x] 快档 ⇒ `OK` + 跳过 0 条（贴结果文件路径）；**全量档一次** ⇒ `OK` + 跳过 0 条（贴结果文件路径）—— 这次你可以**直接用它**来证明修复（它就是那条命令）；
 - [x] 用例数只增判据模块那么多；不许新增 skip；不许改 `src/**`；注释按 ADR-0019；★ 并行度**显式 `-j 2`**（机器上可能还有别的 agent）；`MMDM_QT_ROOT` 要同时给 `build.bat`/`test.bat`（票 23① 现在会**拒绝**静默关 GUI）。
 
 ## 纪律
@@ -109,3 +109,46 @@ accident rc=2
 * 快档用例数（`--tier fast --list`）：`master` 1590 条 / 112 个模块 → 本分支 **1595 条 / 112 个模块**（+5）。
 * 全量档用例数（`--tier full --list`）：`master` 1652 条 / 115 个模块 → 本分支 **1657 条 / 115 个模块**（+5）。
 * `src/**` 一个字节没动（`git diff --stat master…impl/27-one-entry-reaches-full` 只有 `tools/test.bat`、`tests/test_tools_test_bat.py` 两处 + 本票面）。
+
+### 快档那一跑（`-j 2`，便携构建产物在位，原始输出 `.dsh/evidence/t27-fast-j2.log`）
+
+```text
+[INFO] tier=fast jobs=2 pattern=test_*.py 耗时=433.7s
+[RESULT] 通过 1595，失败 0，出错 0，跳过 0，未判定 0（逐条理由在结果文件里）；未跑 全量档 62 条（怎么跑到：… --tier full）；异配置 0 条
+[FILE] D:\Koracan\source\cpp\mikumikudream\.dsh\wt\t-27\build\test-results\20261001T231536Z-fast-j2.txt
+[OK] tests
+FAST_RC=0
+```
+
+（同一份结果文件的副本：`.dsh/evidence/t27-20261001T231536Z-fast-j2.txt`。）
+
+* 命令：`cmd //c "tools\test.bat" -j 2`（`MMDM_QT_ROOT` 给到）。`jobs=2` 就是"`-j 2` **真的**到了 runner"的现场证据（默认是 `min(cpu_count, 8)`）。
+* ★ 老实记一笔：**第一次**跑（`.dsh/evidence/t27-fast-j2-first-try-13-skips.log`）是 `跳过 13`，13 条全是"便携构建的产物不在"（这棵新工作树没有 `build\portable-build`，结果行自己给了取回命令）——照它给的取回命令跑了 `cmd //c "tools\pack.bat" --build-only`（`.dsh/evidence/t27-portable-build.log`，rc=0）之后就是上面的 `跳过 0`。这不是本票引入的 skip（主树本来就有那份产物），也不是"包产物那几条被跳过才变绿"。
+
+### 全量档那一跑（本轮**只跑一次**，就是文档那条命令；原始输出 `.dsh/evidence/t27-full-j2.log`）
+
+```text
+[INFO] tier=full jobs=2 pattern=test_*.py 耗时=770.9s
+[RESULT] 通过 1657，失败 0，出错 0，跳过 0，未判定 0（逐条理由在结果文件里）；未跑 全量档 0 条（怎么跑到：… --tier full）；异配置 0 条
+[FILE] D:\Koracan\source\cpp\mikumikudream\.dsh\wt\t-27\build\test-results\20261001T232931Z-full-j2.txt
+[OK] tests
+FULL_RC=0
+```
+
+（副本：`.dsh/evidence/t27-20261001T232931Z-full-j2.txt`。）
+
+* 命令：`cmd //c "tools\test.bat" --tier full -j 2` —— 前缀**逐字**就是 `docs/build/qt-gui.md` 第 31 行那条（`cmd //c "tools\test.bat" --tier full`），`-j 2` 是本轮纪律要求的显式并行度。
+* `build\test-results\` 下本轮只有**一份** `-full-j2` 结果文件（上面那份）——"全量档一次"没打折扣。
+* 两档都 `跳过 0` ⇒ 0-skip 基线（全量档也成立）没动。
+
+### 文档对齐（`docs/build/qt-gui.md` 第 31 行）
+
+* 那行**没改**：分流之后它已经就是"实际可用"的形状 —— 全量档那一跑的前缀逐字就是它。证据：`git diff --stat master..impl/27-one-entry-reaches-full -- docs/` 输出为空（`docs/**` 本轮一字未动）。
+
+### 没做成的 / 边界（照实写）
+
+* **混用不逐参数分流，而是 rc=6 拒绝**：实测 cmd 在 `=` 处分词、引号也救不了 ⇒ 任何"按参数重建"的分流都会把 `-DNAME=VALUE` 拆成两个参数（长成"cmake 不认识这个参数"的样子）。宁可**响亮拒绝**（rc=6 + 点名两条命令），也不静默改写参数。要同时给两类参数时：先 `tools\build.bat -D…`、再 `tools\test.bat --tier full`（各自一次）。
+* 合并写法不在分流规则里：`--tier=full` / `-j2` 会落到 build.bat 那侧（cmake 报未知参数）。两种写法（两个 token）都写进了 rem 与 `--help` 面。
+* 本轮实测 `770.9s`（全量档）与 `433.7s`（快档）都带"这一台机器 + 便携产物在位 + `-j 2`"的前提，**只进票面不进 docs**。
+* `-h` / `--help` / `/?` 打的是**本入口**的规则；runner 自己的参数面仍由 runner 讲（`"%PY%" tests\run_all.py --help`）。
+
