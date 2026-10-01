@@ -167,23 +167,18 @@ io::VmdCameraKey to_vmd_camera_key(const CameraKeyframe& source) {
 Operator make_camera_dump_operator() {
     Operator op;
     op.name = "camera_dump";
-    op.summary = "evaluate a camera motion and dump per-frame MMD-semantic camera parameters (JSONL or CSV)";
+    op.summary = "read a camera motion and write its per-frame camera parameters (position, angle, distance, perspective)";
     op.params = {
         {"motion", true, true,
-         "camera motion (VMD) to read; it must carry at least one camera keyframe (zero camera keys is a "
-         "failure, not an empty dump)"},
+         "camera motion (VMD) to read; it must contain at least one camera key"},
         {"output", true, true, "output file (JSONL for --format json, CSV for --format csv)"},
         {"format", false, true, "json (default) or csv"},
-        {"start", false, true, "first frame to dump (default 0); frames before the first camera key hold that key's value"},
-        {"end", false, true, "last frame to dump (default: the last camera keyframe's frame)"},
+        {"start", false, true, "first frame to write (default 0); frames before the first camera key repeat that key's value"},
+        {"end", false, true, "last frame to write (default: the frame of the last camera key)"},
         {"aspect", false, true,
-         "width/height; when given, each row also carries the view and projection matrices. It only ADDS "
-         "fields at the end: the semantic fields before them are byte-identical with and without it"},
+         "picture aspect ratio width/height; every row then also carries the view and projection matrices, appended after the semantic fields"},
         {"rewrite", false, true,
-         "also write the camera keyframes back out as a camera-only VMD (the read -> write round trip, read at "
-         "the file level, with its 24 byte interpolation blocks; the model name field, the light and the "
-         "self-shadow sections are handed through byte for byte). Inputs that also carry bone/morph/IK keys are "
-         "refused: an MMD camera action is camera-only"},
+         "also write the camera keys back out as a camera-only VMD (the read-then-write round trip; the light and self-shadow sections are copied through unchanged). A motion that also carries bone, morph or IK keys is refused: an MMD camera motion holds nothing but camera keys"},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;

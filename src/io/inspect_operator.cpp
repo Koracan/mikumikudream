@@ -359,7 +359,7 @@ OperatorResult fail(const std::string& message) {
 Operator make_inspect_operator() {
     Operator op;
     op.name = "inspect";
-    op.summary = "dump the scene structure of a model (and optionally a motion)";
+    op.summary = "print what is inside a model: its bones, materials and morphs (and optionally a motion's track counts)";
     op.params = {
         {"model", true, true, "PMX/PMD file to read"},
         {"motion", false, true, "VMD motion file to read (optional)"},

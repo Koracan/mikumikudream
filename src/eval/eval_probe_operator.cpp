@@ -271,17 +271,13 @@ Operator make_eval_probe_operator() {
     Operator op;
     op.name = "eval_probe";
     op.summary =
-        "self-check (ticket 11): evaluation idempotence, rest-data immutability, pose channel, mode-0 follow, "
-        "same-frame physics writeback";
+        "self-check: evaluating the same thing twice gives the same result, and the model's rest data is not modified";
     op.params = {
         {"model", true, true, "PMX/PMD file to read"},
         {"model2", false, true,
-         "second model instance (may be the same file): it is added to the same scene/physics world, so the two "
-         "instances' rigid bodies collide with each other"},
+         "second model instance (may be the same file): it joins the same scene and physics world, so the two instances collide"},
         {"instance_transform", false, true,
-         "per-instance transform: <index>:t=x,y,z[;r=x,y,z,w][;s=x,y,z] with entries separated by '|' (e.g. "
-         "\"0:t=0,0,0|1:t=1,0,0\"). Semantics: p_scene = R * p_model + T. There is no scale: any s= other than "
-         "(1,1,1) -- non-uniform in particular -- is refused with rc!=0 instead of being silently averaged"},
+         "per-instance transform: <index>:t=x,y,z[;r=x,y,z,w][;s=x,y,z], entries separated by pipe (e.g. 0:t=0,0,0|1:t=1,0,0). p_scene = R * p_model + T. There is no scale: any s other than (1,1,1) is refused"},
         {"motion", false, true, "VMD motion file (optional; without it there is nothing to follow)"},
         {"profile", false, true, "physics profile name or path (default: stable)"},
         {"substeps", false, true, "physics substeps per frame (default: the profile's default)"},
@@ -289,15 +285,11 @@ Operator make_eval_probe_operator() {
         {"frames", false, true, "how many frames each pass evaluates (default 30)"},
         {"output", false, true, "write the JSON result to this path"},
         {"dump_frames", false, true,
-         "write per-frame per-instance JSONL: {\"frame\",\"instance\",\"name\",\"bones\":[[16 numbers]...],"
-         "\"vertices\":[[x,y,z]...]} -- the bone world matrices (evaluation output, instance transform included) "
-         "and the skinned vertex world positions of every instance, for the ticket 05 acceptance"},
+         "also write, per frame and per instance, the bone world matrices and the skinned vertex positions as JSONL"},
         {"shift_compare", false, true,
-         "self-check knob: compare pass-1 frame i against pass-2 frame i+K instead of i (K>0 must FAIL; proves "
-         "the comparator is not vacuous)"},
+         "compare pass-1 frame i against pass-2 frame i+K instead of i; a K > 0 must fail the check, which is what shows the comparison is not vacuous"},
         {"corrupt_rest", false, true,
-         "self-check knob: deliberately bump one rest origin by +1 after the passes (must make the 'rest "
-         "unchanged' check FAIL; proves that check is not vacuous)"},
+         "after the passes, deliberately move one rest origin by +1; that must fail the rest-data-unchanged check, which is what shows the check is not vacuous"},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         std::vector<std::string> log;

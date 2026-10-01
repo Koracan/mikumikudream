@@ -598,8 +598,8 @@ std::string readme_md(const std::vector<ManifestEntry>& entries, const std::vect
 Operator make_generate_fixtures_operator() {
     Operator op;
     op.name = "generate_fixtures";
-    op.summary = "generate the whole set of tiny test fixtures (PMX/VMD) + malformed samples + manifest";
-    op.params = {OperatorParam{"output-dir", true, true, "directory to write the fixtures into (created if missing)"}};
+    op.summary = "write a set of small sample models and motions (plus a few deliberately broken files and a manifest)";
+    op.params = {OperatorParam{"output-dir", true, true, "directory to write the samples into (created if it does not exist)"}};
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
         const std::string output_dir = params.at("output-dir");

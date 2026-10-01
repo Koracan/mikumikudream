@@ -188,34 +188,30 @@ std::string viewport_usage_text() {
         names += name;
     }
     return std::string(
-               "  --viewport-dump <file.json>   票 14 的**数据路径**出口（无头、不建窗口）：相机语义参数与\n"
-               "                                view/projection、每实例的实例变换与矩阵、顶点数/三角形数、\n"
-               "                                顶点值、以及**上传字节的 sha256 指纹**——渲染路径上传的就是这一份\n"
-               "  --viewport-render             票 14 的**渲染路径**：真窗口 + QRhiWidget，initialize() 断言\n"
-               "                                D3D11 + 真 GPU 设备；不是就点名并以非零码退出\n"
-               "  --viewport-shot <file.png>    只在 --viewport-render 下：把 grabFramebuffer()（D3D11 画出来的\n"
-               "                                那张图）存成 PNG。★给眼睛用的，不是验收\n"
-               "  --rhi-probe                   无头探针：按 --rhi 建一个不绑窗口的 QRhi 并跑**同一个**后端判定\n"
-               "                                （offscreen 下 QRhiWidget 拿不到 RHI，反证走这条）\n"
-               "  --rhi <name>                  请求的后端（默认 d3d11；也可用 $MMDM_RHI_BACKEND，测试/反证用）。\n"
-               "                                接受：") +
+"  --viewport-dump <file.json>   无头数据路径：相机语义参数与 view/projection、每实例的实例变换与矩阵、\n"
+"                               顶点数/三角形数、顶点值，以及上传字节的 sha256 指纹\n"
+"  --viewport-render             渲染路径：真窗口 + QRhiWidget，initialize() 断言 D3D11 与真 GPU 设备；\n"
+"                               不是就点名并以非零码退出\n"
+"  --viewport-shot <file.png>    只在 --viewport-render 下：把帧缓冲截图存成 PNG（给眼睛用的，不是验收）\n"
+"  --rhi-probe                   无头探针：按 --rhi 建一个不绑窗口的渲染后端并跑同一个后端判定\n"
+"  --rhi <name>                  请求的后端（默认 d3d11）。接受：\n"
+               ) +
            names +
            std::string(
-               "\n"
-               "  --model <pmx>                 模型（视口的几何来自求值器的蒙皮结果）。读一次、放**两个**实例\n"
-               "  --motion <vmd>                动作（可选；其中的相机段也当相机来源）\n"
-               "  --camera <vmd>                相机动作（可选；覆盖 --motion 里的相机段）\n"
-               "  --frame <n>                   要显示的帧（默认 0）\n"
-               "  --start <n>                   求值起点（默认 0；与 dump_bones 的 --start 同义）\n"
-               "  --instances <spec>            两个实例的摆放（instance_transform_parse 的语法）。默认 ") +
+"\n"
+"  --model <pmx>                 模型（视口的几何来自求值器的蒙皮结果）。读一次、放两个实例\n"
+"  --motion <vmd>                动作（可选；其中的相机段也当相机来源）\n"
+"  --camera <vmd>                相机动作（可选；覆盖 --motion 里的相机段）\n"
+"  --frame <n>                   要显示的帧（默认 0）\n"
+"  --start <n>                   求值起点（默认 0）\n"
+"  --instances <spec>            两个实例的摆放。默认 \n"
+               ) +
            std::string(kDefaultInstancesSpec) +
            std::string(
-               " = 实例 1 沿 x +30\n"
-               "  --viewport-size WxH           视口像素（默认 1280x800）。它只影响相机矩阵的 aspect\n"
-               "  --viewport-print-vertices <n> dump 里每个实例打几个顶点（默认 8；0 = 全打）\n"
-               "  $MMDM_VIEWPORT_CORRUPT_VERTEX=<实例号>:<顶点号>:<dx>,<dy>,<dz>\n"
-               "                                测试注入：把那个**蒙皮**顶点挪一下（票 14 的反证②），\n"
-               "                                语法写错会点名报错\n");
+" = 实例 1 沿 x +30\n"
+"  --viewport-size WxH           视口像素（默认 1280x800）。它只影响相机矩阵的 aspect\n"
+"  --viewport-print-vertices <n> dump 里每个实例打几个顶点（默认 8；0 = 全打）\n"
+               );
 }
 
 ViewportArgs parse_viewport_args(int argc, char **argv) {

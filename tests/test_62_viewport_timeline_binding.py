@@ -646,7 +646,7 @@ class ContractTest(ProbeCase):
         proc = run_gui("--help")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        for word in ("assemble", "ledger", "play:<滴答数>", "要真窗口"):
+        for word in ("assemble", "ledger", "play:<滴答数>"):
             self.assertIn(word, blob, blob)
 
 

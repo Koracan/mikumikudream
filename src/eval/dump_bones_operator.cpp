@@ -90,21 +90,18 @@ std::string csv_matrix(const Mat4& m) {
 Operator make_dump_bones_operator() {
     Operator op;
     op.name = "dump_bones";
-    op.summary = "evaluate a model with a motion and dump per-frame bone world matrices (JSONL or CSV)";
+    op.summary = "play a model through a motion and write every bone's world matrix for every frame (JSONL or CSV)";
     op.params = {
         {"model", true, true, "PMX/PMD file to read"},
         {"motion", false, true, "VMD motion file to read (optional; without it the model stays at its rest pose)"},
-        {"start", false, true, "first frame to simulate from (default 0); the physics world is REBUILT at this frame (velocities start from zero), so this means 'start simulating here', NOT 'clip out a range' -- to clip, bake/evaluate 0..end and cut afterwards"},
-        {"end", false, true, "last frame to dump (default: the motion's last keyframe)"},
+        {"start", false, true, "first frame to simulate from (default 0): the physics world is rebuilt here from this frame's pose with zero velocities, and this frame itself is not advanced, so it means start simulating here, not clip out a range -- to clip, evaluate 0..end and cut afterwards"},
+        {"end", false, true, "last frame to write (default: the motion's last key)"},
         {"output", true, true, "output file (JSONL for --format json, CSV for --format csv)"},
         {"format", false, true, "json (default) or csv"},
         {"profile", false, true,
-         "physics profile name or path; giving it advances physics (bullets' rigid bodies/joints drive the "
-         "physics bones). Omit it for the FK/IK-only evaluation (null physics stepper)"},
+         "physics profile name or path; with it the rigid bodies and joints are advanced and the physics bones are written back, without it the model is evaluated with FK/IK only"},
         {"substeps", false, true,
-         "physics substeps per frame (default 1); requires --profile (giving it without a profile is refused with "
-         "rc=2: there is no stepper, so no substep would be taken and the dump would be byte-identical), and with "
-         "--profile it must be one of that profile's allowed values"},
+         "physics substeps per frame (default 1); needs a physics profile, and the value must be one that profile allows"},
         {"vertices", false, true,
          "optional: also dump per-frame skinned vertices as JSONL ({\"frame\":N,\"count\":V,\"v\":[[x,y,z],...]})"},
     };

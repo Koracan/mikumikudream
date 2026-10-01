@@ -270,73 +270,19 @@ Operator make_collapse_operator() {
     Operator op;
     op.name = "collapse";
     op.summary =
-        "ticket 08 + 10 collapse (ADR-0011/ADR-0010's acceptance): turn a model + motion + constraint graph into a "
-        "PURE FK VMD. With no takeover the output IS the source motion byte for byte (verified against the source "
-        "file's own bytes). With a takeover the link bones are re-keyed DENSELY over the whole motion (untouched "
-        "frames keep the source pose -- at the POSE level, not just at the key level -- verified by re-reading the "
-        "file on disk), and when the model's own IK drives a taken over chain it is switched OFF over the whole "
-        "motion with its contribution folded into the FK keys, so a consumer that only plays FK reproduces every frame. "
-        "THE FOLD NEVER SOLVES: a taken over frame whose dirty mark carries NO explicit goal (a snapshot, ik_takeover "
-        "without --goal) and an untouched frame go through the SAME code path -- the key written for each chain link "
-        "is THAT FRAME'S OWN EVALUATED POSE (the model's own IK and the append machinery included) with the local "
-        "rotation folded into the anim key, i.e. exactly what the preview showed. A second solver is what ticket 41 "
-        "removed: measured on the miku leg chain, the internal CCD stalled on a snapshot frame at a residual that "
-        "has clearly not converged while that frame's session had a sizeable |左足首 - 左足ＩＫ|, and the old "
-        "shape therefore refused the UNEDITED motion outright (rc=1, the self check's worst error all of it on "
-        "the links' append children; the two readings themselves are policy-removed -- that input came from the "
-        "removed witness motion). An "
-        "EXPLICIT --goal frame is OUTSIDE that promise (it still goes through the ticket 08 CCD, because a goal has "
-        "no counterpart in the preview -- whether such a goal can be folded faithfully is a separate decision): "
-        "measured on the same chain, reconciling the product against the intended pose over ALL bones misses by a "
-        "margin that lands, every bit of it, on the links' append children (左足D/左ひざD/左足首D; that reading is "
-        "policy-removed too), which the CCD's answer "
-        "freezes at their source pose while a pure FK replay lets them follow. The self check therefore reconciles "
-        "against ik_constraint_affected_bones (the bones the fold actually writes, the single implementation of "
-        "that set) and reports everything outside it as collapse.selfcheck.out_of_scope (a WARN, never a refusal): "
-        "the product-vs-session criterion is what judges those bones (tests/test_41_*)";
+        "turn a model, a motion and a constraint graph into a plain FK motion that plays the same without any IK";
     op.params = {
         {"model", true, true, "PMX/PMD file to read (one model instance per run)"},
         {"motion", true, true,
-         "the source VMD motion to collapse; its raw bytes are the reference that the untouched frames are verified "
-         "against byte for byte"},
+         "the source VMD motion to collapse"},
         {"bindings", false, true,
-         "the constraint graph (constraint set + per frame dirty mark) written by fk_to_ik / ik_takeover. OPTIONAL: "
-         "without it nothing is taken over and the output IS the source motion byte for byte (that is also how "
-         "'deleting the graph does not change the deliverable' is checked)"},
+         "the constraint graph (written by fk_to_ik, ik_graph_from_model or ik_takeover). Optional: without it nothing is taken over and the output is the source motion byte for byte"},
         {"output", true, true,
-         "write the collapsed pure FK VMD here (through io::write_vmd, the single VMD writer). It is written as "
-         "'<output>.partial' first and only renamed onto <output> AFTER the self check passed, so a run that is "
-         "refused (rc=1) leaves NO product behind -- not even a partial one"},
+         "write the collapsed FK motion here. A run that fails its self check leaves no file behind, not even a partial one"},
         {"initial", false, true,
-         "ONLY a frame with an EXPLICIT goal reaches a solver at all (a snapshot / untouched frame is folded from "
-         "its own evaluated pose and never solves: ticket 41), so this flag is INERT on such frames. "
-         "'source' (default) = the solver starts from THAT frame's source FK pose, which is what ADR-0011 requires "
-         "(otherwise a drag would jump to a solution unrelated to the pose the author keyed). 'cleared' is the "
-         "COUNTER PROOF knob: it clears the state of THE CHAIN (the links' subtrees go to their rest pose) and "
-         "NOTHING ELSE -- the goal still comes from the frame's source pose and every bone outside the chain keeps "
-         "its source pose, so the two runs are the SAME edit solved from two different initial values. That is what "
-         "makes the 35 degree twist ambiguity test comparable: with the chain's initial cleared the twist is gone "
-         "from the solution and the test MUST go red. rc can be 1 in either mode when the self check refuses the "
-         "result (see --output)"},
+         "starting pose for frames that carry an explicit goal: source (default) starts from that frame's own FK pose, cleared starts the chain from its rest pose, so the same edit is solved from two different starting points. Frames without a goal are folded from their own evaluated pose and never solved"},
         {"pmx_ik_fold", false, true,
-         "'on' (default, ticket 10) = the model's own IK is folded away over the WHOLE motion: if the constraint "
-         "graph's chains intersect a chain that the model's own IK drives, that IK bone is switched OFF over the "
-         "whole motion (an off record at frame 0 plus every ON of the source's own record frames overridden to off) "
-         "and each link's ANIM ROTATION carries the model's own IK contribution over the whole motion, written "
-                  "densely so that every frame's sampled value is the intended value. "
-         "'off' is the ticket 08 path (an off record at every TAKEN OVER frame plus a restore at f+1, nothing "
-         "folded). IT IS ONLY A COUNTER PROOF WHEN THE GRAPH DOES NOT TAKE OVER THE WHOLE MOTION: with a few "
-         "taken over frames the product leans on the consumer's own IK re-solving from the very keys this "
-         "operator just re-keyed and the untouched frames drift (measured on single-leg-ik.pmx + "
-         "single-leg-ik.vmd: 0.564432408 MMD units / 94.6731237 degrees at frame 0 under our own replay, and "
-         "on Blender + mmd_tools 60 of 155 samples over tolerance with the worst at 1.336e+00). With --frames "
-         "all the SAME flag is INERT -- every frame is a taken over frame, so the whole motion concession "
-         "happens through the per frame off/restore path anyway and a consumer sees the same numbers as with "
-         "'on' (measured: Blender + mmd_tools worst deformation 4.467e-07, 0 samples over tolerance, rc=0; "
-         "that configuration cannot fail, so it is not evidence). REGRESSION RECIPE: take over a FEW frames "
-         "(e.g. --frame 12), never an '--frames all' graph. "
-         "tests/test_10_whole_motion_fold.py pins both configurations (the sparse one MUST go red, the whole "
-         "motion one MUST stay green)"},
+         "on (default) = the model's own IK is folded away over the whole motion, so a player that only reads FK keys reproduces every frame. off = the IK is switched off at the taken-over frames only, which leans on the player's own IK re-solving from the keys just written"},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;

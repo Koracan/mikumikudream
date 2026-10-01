@@ -483,11 +483,7 @@ class CounterProofTest(MmdmTestCase):
         self.assertTrue(ik_state_at(parse_vmd_ik(output)["records"], IK_NAME, 20),
                         "票 08 的行为：接管帧之外 IK 保持源动作的样子（所以消费者会解算）")
 
-    def test_the_counter_proof_knob_is_documented_and_typed(self):
-        proc = run_mmdm("collapse", "--help")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("--pmx_ik_fold", proc.stdout)
-        self.assertIn("COUNTER PROOF", proc.stdout)
+    def test_the_counter_proof_knob_rejects_a_bad_value(self):
         graph = build_graph("bad-fold-value")
         bad = collapse(LEG_MODEL, LEG_MOTION, tmp_path("bad-fold.vmd"), "--bindings", graph,
                        "--pmx_ik_fold", "maybe")

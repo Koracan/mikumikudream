@@ -36,7 +36,7 @@ std::string compiler_text() {
 Operator make_version_operator() {
     Operator op;
     op.name = "version";
-    op.summary = "print tool version and the linked Bullet version";
+    op.summary = "print the tool version, the compiler it was built with, and the physics engine version";
     op.params = {};
     op.execute = [](const Params&) -> OperatorResult {
         OperatorResult r;
