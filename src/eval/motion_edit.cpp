@@ -1,5 +1,3 @@
-// 票 32：编辑核心的实现。这里**没有**任何文件 I/O、没有任何字符串参数解析 ——
-// 那是两个入口（execute / invoke）的事，见 src/eval/motion_edit_operator.cpp。
 #include "eval/motion_edit.h"
 
 #include "eval/vmd_draft.h"   // 票 35：新插入键的曲线规则（inserted_key_curves）只有那一份实现
@@ -17,7 +15,6 @@
 namespace mmdm {
 namespace {
 
-// 骨名清单（拒绝文本用）：小模型全列，大模型列前 16 个并说清还差多少 —— 点名不是「不支持」了事。
 std::string bone_name_list(const DeformSkeleton& skeleton, std::size_t cap = 16) {
     std::string text;
     const std::size_t shown = std::min(cap, skeleton.bones.size());
@@ -47,11 +44,7 @@ std::vector<std::size_t> keys_at(const BoneTrack& track, FrameIndex frame) {
     return out;
 }
 
-// 新插的键的 4 条曲线：★ 票 35：这条规则的**唯一**实现 ★ —— eval/vmd_draft.h 的 inserted_key_curves
 // （右邻优先 → 左邻 → MMD 默认）。为什么右邻优先：eval/motion_sampler.h 的「插值曲线归属」——
-// VMD 的曲线属于区间的**右端点**，所以新键要带的是「从 f 到下一个键」那一段的曲线。
-// 这个函数现在只是**转发**（与 collapse_operator.cpp 的 write_link_key 走同一个函数）：要改规则去那里改，
-// 两个调用点的用例会一起跟着红。
 void fill_inserted_curves(BoneKeyframe& key, const BoneTrack& track, FrameIndex frame) {
     set_curves(key, inserted_key_curves(
                         track.keyframes.size(), frame,
@@ -66,9 +59,6 @@ bool same_curve(const InterpolationCurve& a, const InterpolationCurve& b) {
     return a.x1 == b.x1 && a.y1 == b.y1 && a.x2 == b.x2 && a.y2 == b.y2;
 }
 
-// ★ 票 17：两条键**逐字段**相同吗 ★ —— 恢复的幂等判定用它（字节一样 ⇒ changed=false、不调 journal）。
-// 覆盖**全部**字段（含 file_record 与两个原字节向量）：少比一个字段就会把"没改"读成"改了"，
-// 而"改了"会带来一次多余的 journal 记录与一次多余的 refresh_after_edit。
 bool same_keyframe(const BoneKeyframe& a, const BoneKeyframe& b) {
     return a.frame == b.frame && same_vec3(a.translation, b.translation) && same_vec4(a.rotation, b.rotation) &&
            same_curve(a.ix, b.ix) && same_curve(a.iy, b.iy) && same_curve(a.iz, b.iz) &&
@@ -77,35 +67,13 @@ bool same_keyframe(const BoneKeyframe& a, const BoneKeyframe& b) {
            a.raw_interpolation == b.raw_interpolation;
 }
 
-// ---- ★ 票 37：结构性地判「这根骨在**这一帧**的局部旋转里有没有模型自带 IK 的贡献」★ -------------
-//
-// 为什么必须是结构性的（票 19 的裁决，tech lead 的票面补充）：求值器的局部变换是
-//   * skeleton_evaluator.cpp:261-265：local = ik_rotate * (anim * base) * append，而链节的 ik_rotate 是
-//     **逐帧解出来的**（:432-434；该 IK 在这一帧关着 ⇒ 早退，ik_rotate 留单位四元数 ⇒ 一个骨都没转）；
-//   * skeleton_evaluator.cpp:295-312（apply_append）：付与量 = slerp(单位, source, 率)，而 :310
-//     「if (is_ik_link[pi]) source = ps.ik_rotate * source」把**付与親的 ik_rotate** 混进付与量；
-//     非 local 且付与親自己也在吃付与时，source 取付与親的付与量（IK 贡献沿付与链继续传）。
-// ⇒ 「谁是链节 / 谁在吃谁的付与 / 这条 IK 这一帧开着吗」全是**模型与动作的数据**，判定里**没有任何浮点比较**。
-// **不是**判 pose.rotate != pose.anim_rotate：那条对付与/骨形態骨同样成立，而那些骨的键是承载得住的
-// （消费者自己会重算 append，见 skeleton_evaluator.h:50）—— 拿它当拒绝条件会过拒，并把票 19 的修复变成不可达。
-//
-// 数据源只有**既有实现**（不新写一份「谁被 IK 转到」，ADR-0010）：
-//   * PMX 的 IK 定义 —— core/scene.h:65 的 BoneIk（ik.enabled / joint_limits[*].bone）；
-//   * 付与 —— core/scene.h:55 的 BoneAppend；
-//   * 这一帧那条 IK 开着吗 —— motion_sampler.h:60 的 SampledMotion::ik_enabled（没有表示枠记录的骨默认 1）。
 struct IkLocalOwner {
     BoneIndex ik_bone = -1;              // 贡献 ik_rotate 的那条模型自带 IK（-1 = 这一帧没有 IK 贡献）
     BoneIndex joint = -1;                // 那条 IK 的链节（付与链的尽头）
     std::vector<BoneIndex> append_path;  // 付与链：骨自己的付与親 → … → 链节（骨自己就是链节时为空）
 };
 
-// ★ 票 40：`ik_switch_on` 的**定义**搬到了 motion_sampler.cpp（声明在 motion_sampler.h）★
-// 原先它在这里的匿名 namespace 里；票 40 的交互入口（ik_takeover 的 invoke）也要问同一个问题，
-// 继续留在这里就只能在那一边抄第二份 —— 而那正是 ADR-0010 禁止的「第二份实现」。
-// 本文件照旧调它，调用点一个字都没改（下面 joint_of_enabled_ik 里那两处）。
 
-// 骨**自己**是不是「该帧使能的某条模型自带 IK」的链节。
-// = skeleton_evaluator.cpp:186-200 的 is_ik_link（**那一份定义**），但按帧筛选：关着的 IK 一个骨都没转（:434）。
 IkLocalOwner joint_of_enabled_ik(const DeformSkeleton& skeleton, const SampledMotion& sampled, BoneIndex bone) {
     IkLocalOwner out;
     if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size()) return out;
@@ -123,7 +91,6 @@ IkLocalOwner joint_of_enabled_ik(const DeformSkeleton& skeleton, const SampledMo
     return out;
 }
 
-// 求值器的 has_append（skeleton_evaluator.cpp:283-287）：付与親的量能不能被读。
 bool has_append_transform(const DeformSkeleton& skeleton, BoneIndex bone) {
     if (bone < 0 || static_cast<std::size_t>(bone) >= skeleton.bones.size()) return false;
     const BoneAppend& ap = skeleton.bones[static_cast<std::size_t>(bone)].append;
@@ -131,7 +98,6 @@ bool has_append_transform(const DeformSkeleton& skeleton, BoneIndex bone) {
            static_cast<std::size_t>(ap.parent) < skeleton.bones.size();
 }
 
-// 骨（含自己的付与链）的局部旋转里有没有该帧使能的模型自带 IK 的贡献。
 IkLocalOwner ik_local_owner(const DeformSkeleton& skeleton, const SampledMotion& sampled, BoneIndex bone,
                             std::size_t depth) {
     IkLocalOwner own = joint_of_enabled_ik(skeleton, sampled, bone);
@@ -144,10 +110,8 @@ IkLocalOwner ik_local_owner(const DeformSkeleton& skeleton, const SampledMotion&
     if (ap.external) return own;        // 外部親：求值器不算（skeleton_evaluator.cpp:178-182）
     if (!has_append_transform(skeleton, bone)) return own;
     const BoneIndex parent = ap.parent;
-    // :310 —— 付与親自己是链节时，它的 ik_rotate **无条件**乘进 source（与付与率无关的那一条）。
     IkLocalOwner source = joint_of_enabled_ik(skeleton, sampled, parent);
     if (source.ik_bone < 0 && !ap.local && has_append_transform(skeleton, parent)) {
-        // :305-306 —— 非 local 且付与親自己吃付与 ⇒ source = 付与親的付与量（IK 贡献沿着传）。
         source = ik_local_owner(skeleton, sampled, parent, depth + 1);
     }
     if (source.ik_bone < 0) return own;
@@ -178,7 +142,6 @@ std::string ik_append_path_text(const DeformSkeleton& skeleton, const IkLocalOwn
 }
 
 // 拒绝文本：**谁**（骨 + 下标 + 帧）、**哪条 IK**（名字 + 它的链节清单）、**为什么键写不下它**、
-// **怎么办**（两条可操作的路）。少任何一条，用户只看见「被拒」而不知道该抓哪个手柄（票 37 的票面）。
 std::string ik_solved_refusal_text(const DeformSkeleton& skeleton, const std::string& op, BoneKeyEditKind kind,
                                    const std::string& bone, BoneIndex bone_index, FrameIndex frame,
                                    const IkLocalOwner& owner) {
@@ -224,7 +187,6 @@ std::string ik_solved_refusal_text(const DeformSkeleton& skeleton, const std::st
     return text;
 }
 
-// 票 37 的裁决：拒绝 / 允许（+ 那条要说明的事实）。**只给平移** = 允许（见头文件的说明）。
 struct IkKeyVerdict {
     bool refuse = false;
     std::string message;
@@ -310,13 +272,7 @@ std::string stale_max_frame_warning(const Motion& motion, const Motion& camera_m
         for (const IkKeyframe& key : track.keyframes) note(key.frame);
     }
     for (const CameraKeyframe& key : camera_motion.camera_keyframes) note(key.frame);
-    // ★ 票 17 的小修（实测踩到的假红）★：`any == false`（动作里**一条键都没有**）也是"一致"的一种 ——
     // 那时真实末帧按 0 算，而 max_frame 也是 0，两者相等 ⇒ **不许**报陈旧。
-    // 触发形态：撤销掉"动作里最后一条键"（例如在只有一条键的动作上 undo 一次 grab 写的键）之后，
-    // 这条自检会拿一句自相矛盾的话（"the motion's keys now end at frame 0 but Motion::max_frame is
-    // still 0"）把一次**正当**的撤销报成会话违规（gizmo dump 的 violation 非空）。
-    // 旧代码的 `any &&` 是那条假红的来源；去掉它之后：无键 ⇒ 0 >= 0 ⇒ 闭嘴，而"有键但 max_frame 偏大"
-    // 照样点名（票 33 的判据一个字都没放宽）。
     if (true_max >= motion.max_frame) return {};
     char buffer[512];
     std::snprintf(buffer, sizeof(buffer),
@@ -340,7 +296,6 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
         return out;
     };
 
-    // ---- 会话 / 模型 / 骨 ----
     if (ctx.scene == nullptr) {
         return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is nothing "
                            "to edit -- refusing instead of exiting 0 on an edit that never happened");
@@ -381,17 +336,13 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
                       "nothing was written");
     }
 
-    // ---- 采样一次（插值的缺省分量用它；必须在改动之前采）----
     MotionSampler sampler(model);
     SampledMotion sampled;
     sampled.resize(model);
     sampler.sample(edit.frame, sampled);
     const SampledBoneMotion& sampled_bone = sampled.bones[static_cast<std::size_t>(bone)];
 
-    // ---- ★ 票 37：模型自带 IK 解出来的链节骨 ⇒ 点名拒绝 ★ --------------------------------
-    // 判定是**结构性**的（见文件顶部的说明），数据源全是既有实现；**只给平移** = 允许 + 一条说明。
     // 位置：在所有「看数据就能判」的拒绝（未知骨 / 越界帧 / 同帧歧义）之后、任何改动之前 ——
-    // 拒绝一定「什么都没做」：一个字节都不改、一次 journal 都不调（下面的 refuse 就是这条）。
     const IkKeyVerdict verdict = judge_ik_solved_key(model.skeleton, sampled, kind, edit, at.empty());
     if (verdict.refuse) return refuse(verdict.message);
     out.note = verdict.note;
@@ -444,7 +395,6 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
             return refuse(buffer);
         }
         if (!at.empty()) {
-            // ---- 替换：只动被点到的分量 ----
             BoneKeyframe& key = track->keyframes[at[0]];
             const BoneKeyframe before = key;
             if (edit.has_translation) key.translation = edit.translation;
@@ -463,8 +413,6 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
             out.ok = true;
             out.changed = changed;
         } else {
-            // ---- 插入：没给的分量取采样值；曲线右邻→左邻→默认；file_record = -1；raw_* 空 ----
-            // ★ 票 17（E2）：这一位要如实报出去 —— 撤销"插键"必须知道"这条轨是这次编辑建出来的"，
             // 否则它只会删键、把空轨留在 bone_tracks 里，会话编辑状态摘要就回不来。
             const bool track_created = (track == nullptr);
             if (track == nullptr) {
@@ -480,7 +428,6 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
                                                     sampled_bone.rotate.z, sampled_bone.rotate.w};
             fill_inserted_curves(key, *track, edit.frame);
             key.file_record = -1;              // 源文件里没有这条记录（core/scene.h:357）
-            // raw_name_field / raw_interpolation 保持空 = 由规范编码重建（io/vmd_file.h:58-67）
             out.delta.kind = EditDeltaKind::BoneKey;
             out.delta.bone.model = edit.model;
             out.delta.bone.bone = edit.bone;
@@ -496,17 +443,10 @@ EditOutcome apply_bone_key_edit(InteractionContext& ctx, BoneKeyEditKind kind, c
         }
     }
 
-    // ---- 钩子：真的改了才**恰好调一次**（外面还要判 journal 是不是 nullptr）----
     if (out.changed && ctx.journal != nullptr) ctx.journal->record(out.delta);
     return out;
 }
 
-// ---- ★ 票 17：恢复核心（ADR-0012 —— 撤销 = 把编辑数据按记录原样恢复）★ --------------------------
-//
-// 它**不**复算逆变换：写的就是载荷里那些字节。为什么（票 17 设计轮的实测原文在
-// build/t17exp/SUMMARY.md 的 E1/E2）：逆算子给不出**槽位**（センター@10 与 操作中心@0 两处都露出来：
-// 源里的扁平记录数、恢复出来的条数、首差偏移与帧号都对不上 —— 这些读数按政策移除）与**容器**（撤销一次"插键"
-// 只删键的话，建出来的空轨留在 bone_tracks 里 ⇒ 会话编辑状态摘要回不来）。
 EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore& restore) {
     EditOutcome out;
     const std::string op = kMotionRestoreRecordOperatorName;
@@ -518,7 +458,6 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
         return out;
     };
 
-    // ---- 会话 / 模型 / 骨（与编辑核心同一批"看数据就能判"的检查）----
     if (ctx.scene == nullptr) {
         return refuse(op + ": the interactive context carries no scene (ctx.scene == nullptr), so there is "
                            "nothing to restore -- refusing instead of exiting 0 on a restore that never "
@@ -536,7 +475,6 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
                       "); refusing instead of restoring a record nothing can reach (VMD tracks are matched "
                       "by name)");
     }
-    // 载荷自相矛盾：说要写回记录，可记录自己的帧号不是这一次的目标帧。
     if (restore.record_present && restore.record.frame != restore.frame) {
         return refuse(op + ": the payload contradicts itself: record_present=true but the record's own frame is " +
                       std::to_string(restore.record.frame) + " while this restore targets frame " +
@@ -562,9 +500,7 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
                       "you -- nothing was written");
     }
 
-    // ★ 这里**故意没有** frame <= max_frame 那条界 ★（ADR-0012 的 Consequences）：
     // 撤销"删掉末帧的键"时 max_frame 已经被上一次 refresh_after_edit() 重算**变小**了，恢复必须能把
-    // 范围长回去；范围由恢复**之后**的同一条 refresh_after_edit() 重算（那是宿主的事，核心不碰）。
 
     if (restore.record_present) {
         out.delta.kind = EditDeltaKind::BoneKey;
@@ -573,7 +509,6 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
         out.delta.bone.frame = restore.frame;
         out.delta.bone.track_created = false;
         if (at.size() == 1) {
-            // ---- 覆盖：**原地**（替换不改槽位 ⇒ 撤销一次替换就是把同一个下标上的记录放回去）----
             BoneKeyframe& slot = track->keyframes[at[0]];
             const BoneKeyframe before = slot;
             slot = restore.record;
@@ -584,7 +519,6 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
             out.changed = !same_keyframe(before, slot);
         } else {
             // ---- 插回：源槽位（file_record >= 0）按 file_record 还回去；否则追加（与 motion_set_key
-            //      的插入同形：那条路也是 push_back）----
             if (track == nullptr) {
                 motion.bone_tracks.push_back(BoneTrack{});
                 motion.bone_tracks.back().bone_name = restore.bone;
@@ -594,7 +528,6 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
             std::size_t position = track->keyframes.size();
             if (restore.record.file_record >= 0) {
                 // 装载时轨内就是**文件顺序**（读侧按扁平记录逐个 push_back），所以"第一个 file_record
-                // 更大的源记录之前"正是它当初的下标 —— E1 的修法（槽位由记录自己带着）。
                 position = 0;
                 while (position < track->keyframes.size()) {
                     const int record = track->keyframes[position].file_record;
@@ -637,7 +570,6 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
         bool dropped = false;
         if (restore.drop_track_if_empty && track->keyframes.empty()) {
             // ★ E2 的修法 ★：这条轨是当初那次编辑**建出来**的 ⇒ 撤销要把它整个去掉，否则空轨留在
-            // bone_tracks 里，会话编辑状态摘要（覆盖 bone_tracks.size() 与骨名）回不到编辑前。
             for (std::size_t i = 0; i < motion.bone_tracks.size(); i++) {
                 if (&motion.bone_tracks[i] == track) {
                     motion.bone_tracks.erase(motion.bone_tracks.begin() + static_cast<std::ptrdiff_t>(i));
@@ -654,8 +586,6 @@ EditOutcome apply_bone_key_restore(InteractionContext& ctx, const BoneKeyRestore
                             : " (the track stays: it existed before that edit)");
     }
 
-    // 钩子：真的改了才**恰好调一次**（与编辑核心同一份契约）。★ 撤销/重做那条路**不**接 journal ★
-    // —— 栈动的是游标（gui/undo.h 的 EditStack），不是压一个新条目；那条路传 ctx.journal=nullptr。
     if (out.changed && ctx.journal != nullptr) ctx.journal->record(out.delta);
     return out;
 }

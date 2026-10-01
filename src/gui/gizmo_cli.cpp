@@ -1,4 +1,3 @@
-// 票 16：命令行外壳的实现（设计与两个模式的判据写在 gizmo_cli.h）。
 #include "gui/gizmo_cli.h"
 
 #include "gui/screenshot.h"   // parse_screenshot_size：WxH 的唯一判据（票 28 的实现，不另写一份）
@@ -58,8 +57,6 @@ bool write_text_file(const QString &path, const std::string &text, std::string *
     return true;
 }
 
-// 一行 op 结果。tag 由调用方给（[OK] gizmo probe widget / [OK] gizmo probe twin）——
-// 探针的两串结果因此是**同形**的，测试用同一个正则就能把两边都抽出来。
 std::string op_result_line(int index, const GizmoOpResult &result, const std::string &tag) {
     if (!result.ok) {
         return tag + "op " + std::to_string(index) + " " + result.kind + ": " + result.error;
@@ -83,7 +80,6 @@ std::string op_result_line(int index, const GizmoOpResult &result, const std::st
     return line;
 }
 
-// 两个 op 结果"必须是同一个结果"的那些字段（票面第 5 条：给定同样的射线与变换，两条路给出相同结果）。
 struct Comparison {
     bool same = false;
     std::string difference;
@@ -247,10 +243,6 @@ GizmoArgs parse_gizmo_args(int argc, char **argv) {
             else args.shot_before_path = QString::fromLocal8Bit(text.c_str());
             continue;
         }
-        // ★ 票 40：约束图的**入口**（--ik-graph）与"宿主保存产物"（--ik-graph-out）★
-        // 输入：会话持有它（ADR-0011 的补记）—— 装载时与模型对账，装载不了就**开不了会话**。
-        // 输出：跑完之后那份图的文本（唯一序列化器现写）—— 判据拿它与 CLI 自己在同一张图上做的结果
-        // 按字节 + sha256 对账（这是"会话那份图 == 算子那份图"的独立生产者）。
         if (arg == "--ik-graph") {
             if (!value("--ik-graph", &args.session.ik_graph_path)) return args;
             continue;
@@ -353,9 +345,6 @@ GizmoArgs parse_gizmo_args(int argc, char **argv) {
                        std::to_string(args.session.start_frame) + "）";
         return args;
     }
-    // ★ 票 33/18：探针与真窗口只跑**鼠标 op** ★ —— 探针比的是"控件那一路与无头那一路"，而
-    // scrub/setkey/delkey 是数据路径的 op（会话级，没有控件那一路）。给了就点名拒绝：不许"顺手帮它跑
-    // 一下"然后拿一个缺了半边的东西当"两路相同"的证据。真窗口那条路同理（它要的是鼠标那条链）。
     if (args.mode == GizmoMode::Probe || args.mode == GizmoMode::Window) {
         const char *flag = (args.mode == GizmoMode::Probe) ? "--gizmo-probe" : "--gizmo-window";
         for (const GizmoOp &op : args.session.ops) {
@@ -363,7 +352,6 @@ GizmoArgs parse_gizmo_args(int argc, char **argv) {
                 op.kind == GizmoOp::Kind::DeleteKey || op.kind == GizmoOp::Kind::KeyPose ||
                 op.kind == GizmoOp::Kind::Undo || op.kind == GizmoOp::Kind::Redo) {
                 args.error = true;
-                // 与 --gizmo-probe 的那条**同一个码**（rc=2：解析期拒绝；tests/test_33 钉着它）
                 args.message = std::string("[FAIL] ") + flag +
                                " 不接数据路径的 op（scrub / setkey / delkey / keypose / undo / redo）：这两条路"
                                "走的是**鼠标**（按下 / 移动 / 松开），而那些 op 是会话级、没有鼠标那一路。"
@@ -372,7 +360,6 @@ GizmoArgs parse_gizmo_args(int argc, char **argv) {
             }
         }
     }
-    // 两张图只在真窗口下有地方放（与 --viewport-shot 只在 --viewport-render 下有意义同一条纪律）。
     if (args.mode != GizmoMode::Window &&
         (!args.shot_path.isEmpty() || !args.shot_before_path.isEmpty())) {
         args.error = true;
@@ -392,7 +379,6 @@ GizmoArgs parse_gizmo_args(int argc, char **argv) {
 
 namespace {
 
-// 控件这一路的 op 结果（真 QMouseEvent -> 会话）逐条打印。
 void print_op_results(const std::string &tag, const std::vector<GizmoOpResult> &results) {
     for (const GizmoOpResult &result : results) {
         std::printf("[OK] %s\n", op_result_line(result.index, result, tag).c_str());
@@ -406,7 +392,6 @@ namespace {
 constexpr int kWindowWaitMillis = 20000;   // 真窗口下 initialize()/帧/上传都是毫秒级；这是上限
 constexpr int kWindowFrames = 1;           // 至少画一帧（资源建起来 + 第一次上传）
 
-// 抽事件直到**又上传了一次**（或超时）。真窗口下 WM_PAINT 不是必然来的 ⇒ 主动要帧（与票 14 同款）。
 bool wait_for_upload(Viewport *viewport, std::size_t want, QApplication &app, int timeout_ms) {
     QElapsedTimer timer;
     timer.start();
@@ -419,7 +404,6 @@ bool wait_for_upload(Viewport *viewport, std::size_t want, QApplication &app, in
     return false;
 }
 
-// 真窗口那条路的初始化等待（与 --viewport-render 同一个形状、同一批判据）。
 bool wait_for_frames(Viewport *viewport, QApplication &app, int timeout_ms) {
     QElapsedTimer timer;
     timer.start();
@@ -432,7 +416,6 @@ bool wait_for_frames(Viewport *viewport, QApplication &app, int timeout_ms) {
     return false;
 }
 
-// 真窗口那条路一条 op 的结果行（与探针/数据路径**同形**，再补上票 18 的两条账）。
 std::string window_op_line(const GizmoOpResult &result) {
     std::string line = op_result_line(result.index, result, "gizmo window | ");
     if (result.handle_hit.attempted) {
@@ -451,20 +434,7 @@ std::string window_op_line(const GizmoOpResult &result) {
     return line;
 }
 
-// ---- ★ 票 18：--gizmo-window ★（真窗口里按下 -> 抓住手柄 -> 拖动 -> 写入 -> 同一帧重求值 -> 重传）----
-//
-// 与 --viewport-render（票 14）走的是**同一条**真窗口路：真窗口 + QRhiWidget + initialize() 里的
-// 后端断言（enforce=true ⇒ 断言没过就是非零退出码、一个像素都不画）。
-// 与 --gizmo-probe（票 16）的差别有两条，正是本票要补的：
-//   ① 鼠标事件**交给 Qt 自己投递**（QApplication::sendEvent -> notify -> QWidget::event -> 控件的
-//      virtual override）—— 投递没进 handler 就点名失败，不静默退回直接调用；
-//   ② 每一条**编辑**之后：会话重新装配它**当前那一帧**的求值结果（gui/viewport_scene.h 的
-//      build_viewport_scene_from_session）并交给控件 ⇒ 控件标脏 ⇒ 下一帧**重传**顶点/索引。
-//      "画面跟着动"的**判据**是上传字节的 sha256（票 14 的指纹形状），不是像素 ——
-//      像素只出现在给眼睛看的那两张 PNG 里（--gizmo-shot / --gizmo-shot-before）。
 int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
-    // 平台：没设 QT_QPA_PLATFORM 时默认 offscreen（票 12 的决定，一个字都没改）——
-    // 真窗口要**显式**设成 windows（票 14 的 D3D11 断言只能在那条路上走；offscreen 下会点名失败）。
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
     }
@@ -475,8 +445,6 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
         std::fprintf(stderr, "[FAIL] gizmo window: 骨架里没有视口控件（shell.h 的 MainWindow::viewport()）\n");
         return 1;
     }
-    // 后端请求：本模式只认 $MMDM_RHI_BACKEND（测试/反证的显式入口）+ 默认 d3d11 —— 命令行不给 --rhi，
-    // 与 --gizmo-probe 的取舍一致（本模式的开关只有它自己那几个）。
     // ★ 后端策略必须在 show() 之前给 ★（QRhiWidget 把声明放进控件树，顶层窗口第一次 show 时按它建）。
     const char *env_rhi = std::getenv("MMDM_RHI_BACKEND");
     const std::string env_name = env_rhi == nullptr ? std::string() : std::string(env_rhi);
@@ -489,14 +457,11 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     RhiRequest rhi_request = resolved.request;
     if (env_rhi != nullptr) rhi_request.explicit_request = true;
     viewport->set_rhi_policy(rhi_request, /*enforce=*/true);
-    // 视口像素：与探针同一条纪律 —— 把控件**钉到请求的尺寸**，show() 之后再复核真实几何
-    //（会话、数据路径与眼见的画面必须说的是同一组像素）。
     viewport->setFixedSize(args.session.width, args.session.height);
 
     GizmoSessionRequest request = args.session;
     request.width = args.session.width;
     request.height = args.session.height;
-    // ★ 票 03：真窗口这条路的会话在**这里**（栈上）开，借用给 GizmoSession（同一个借用入口）★
     TimelineSession timeline;
     GizmoSession session;
     std::string error;
@@ -507,8 +472,6 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     viewport->set_gizmo_session(&session);
     viewport->set_gizmo_mouse_delivery(Viewport::GizmoMouseDelivery::QtEvent);
 
-    // 初始的那批字节 = 会话**当前**那一帧的求值结果（与 --viewport-dump 的装配是同一份实现）。
-    // ★ 它在 show() 之前给 ★ ⇒ 窗口的**第一次**上传就是这一批（上传账里每一格都有意义）。
     std::string scene_error;
     ViewportScene scene = session.assemble_upload_scene(request.frame, request.width, request.height, &scene_error);
     if (!scene.ok) {
@@ -559,7 +522,6 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
                 viewport->uploads().back().frame, viewport->uploads().back().instances,
                 viewport->uploads().back().vertex_bytes, viewport->uploads().back().index_bytes);
 
-    // 给眼睛的那一张"编辑之前"（可选）。它不是判据 —— 判据是上传字节的 sha256。
     if (!args.shot_before_path.isEmpty()) {
         const FramebufferShot shot = save_framebuffer_png(viewport->grabFramebuffer(), args.shot_before_path,
                                                           QString::fromUtf8("--gizmo-shot-before"));
@@ -583,7 +545,6 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
             failed = true;
             continue;
         }
-        // ★ 编辑之后：重新装配（会话**当前**那一帧的求值结果）+ 让控件重传 ★
         std::string next_error;
         const ViewportScene next =
             session.assemble_upload_scene(request.frame, request.width, request.height, &next_error);
@@ -675,8 +636,6 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
             std::printf("[INFO] gizmo dump: JSON 落在 '%s'（schema %s）\n",
                         args.dump_path.toStdString().c_str(), kGizmoSchema);
         }
-        // ★ 票 40：会话那份图的**产物**（宿主保存；空 = 这个会话没有图）★ —— **不静默**：
-        // 点了名要写却没有图 ⇒ rc=1（写一个空文件会把"没有图"读成"图是空的"）。
         if (!args.ik_graph_out.isEmpty()) {
             if (run.ik_graph_text.empty()) {
                 std::fprintf(stderr, "[FAIL] gizmo dump: --ik-graph-out 点了名要保存约束图，可是这个会话没有图"
@@ -708,7 +667,6 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
         return 0;
     }
 
-    // ---- --gizmo-probe：控件路径（无头）+ 无头孪生 + 逐位对照 ----
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
     }
@@ -722,8 +680,6 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
         return 1;
     }
 
-    // 视口像素：把控件**先钉到请求的那个尺寸**（--viewport-size，默认 1280x800），再读回它的真实几何。
-    // 为什么要钉：GUI 路径与无头孪生必须喂**同一组像素**；而 offscreen 布局给视口的尺寸取决于窗口与
     // dock 的排布（实测自然尺寸是 790x665），拿它当"两条路一致"的前提等于把一个偶然值写进判据。
     // 钉不住就**点名失败** —— 不许拿另一个尺寸悄悄跑。
     viewport->setFixedSize(args.session.width, args.session.height);
@@ -739,7 +695,6 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     GizmoSessionRequest request = args.session;
     request.width = viewport->width();
     request.height = viewport->height();
-    // ★ 票 03：探针这条路的会话也在栈上（与真窗口那条路同一个借用入口）★
     TimelineSession timeline;
     GizmoSession session;
     std::string error;
@@ -751,7 +706,6 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     const std::vector<GizmoOpResult> widget_results = viewport->run_gizmo_ops(request.ops);
     viewport->set_gizmo_session(nullptr);
 
-    // 无头孪生：同一个实现、同样两个像素数（控件的真实尺寸）。
     const GizmoRun twin = run_gizmo_session(request);
     if (!twin.ok && twin.results.empty()) {
         std::fprintf(stderr, "[FAIL] gizmo probe: 无头孪生跑不起来：%s\n", twin.error.c_str());

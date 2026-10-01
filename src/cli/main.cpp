@@ -1,8 +1,3 @@
-// MikuMikuDream CLI：算子的前端。将来 GUI 调的是同一批算子。
-// 无头路径只走 Operator::execute（ADR-0007）。
-//
-// --help 是**唯一用户可见的契约**（ADR-0007：算子表就是契约），所以它必须把注册表里
-// 每个算子的参数表**原样渲染出来**（名字 + 值/开关 + 必填/可选 + param.help 文本）。
 // 这里**只读注册表**，绝不 execute 任何算子 —— help 不许有副作用。
 #include "cli/embedded_python.h"
 #include "operators/registry.h"
@@ -15,7 +10,6 @@
 
 namespace {
 
-// 一行一个参数：名字（带 <value> / (flag)）+ required|optional + help 文本。
 // 稳定性要求（有测试钉着）：参数顺序 = 注册表顺序；列宽只由本算子内最长的名字决定。
 void print_param_list(std::ostream& os, const mmdm::Operator& op, const std::string& indent) {
     std::vector<std::string> tokens;
@@ -89,7 +83,6 @@ void print_usage(std::ostream& os) {
     }
 }
 
-// 解析 <operator> 之后的一串 "--key value" / "--key=value"。
 bool parse_params(const std::vector<std::string>& args, std::size_t from,
                   mmdm::Params& out, std::string& err) {
     for (std::size_t i = from; i < args.size(); ++i) {
@@ -124,24 +117,12 @@ bool parse_params(const std::vector<std::string>& args, std::size_t from,
     return true;
 }
 
-// 票 06：命令行前端**不再**自己按算子名字查表。参数表校验与 flag 适用域都由唯一的入口
-// mmdm::run_operator() 判定（算子在注册时声明自己的适用域），本函数只把那个判定翻译成
-// **退出码**与两路输出：
-//
-//   rc=2  = 拒绝（**三种**，票 27 把"这个码只有一份定义"钉在这里）：unknown operator /
-//           参数表校验没过 / 算子声明它不接受这个 flag 组合；
-//   rc=3  = 这个算子没有无头 execute()；
 //   rc=0/1 = execute 真的跑过了，rc 跟着**判定**走（rc 不是"跑完了"）。
-//
 // 拒绝时那行点名信息由入口放进 result.log，这里逐字原样写 stderr（既有测试钉着这段文本，
-// 也因为"rc=2 + 点名"是本仓库对"静默忽略"的唯一答复，见 core/flag_scope.h 的纪律）。
-// 票 27：Python 前端对同一批拒绝给**同一个码**（拒绝类上的 exit_code，见 embedded_python.cpp），
-// 两边的文本都取自入口那一行 —— 本函数只是把同一个数翻译成 rc=2，不是另一处定义。
 int run_operator_command(const std::string& name, const mmdm::Params& params) {
     mmdm::OperatorResult result;
     switch (mmdm::run_operator(name, params, result)) {
         case mmdm::RunStatus::UnknownOperator:
-            // 票 27：点名文本来自唯一入口（不再在这里拼一份），本前端只翻译成输出与退出码。
             for (const auto& line : result.log) std::cerr << line << "\n";
             std::cerr << mmdm::log_line(mmdm::LogLevel::Info, "run 'mmdm --help' to list operators") << "\n";
             return 2;
@@ -163,7 +144,6 @@ int run_operator_command(const std::string& name, const mmdm::Params& params) {
 
 }  // namespace
 
-// 批处理模式：mmdm -b --python script.py [-- args...]
 int run_batch(const std::vector<std::string>& args) {
     std::string script;
     std::vector<std::string> script_args;
@@ -192,10 +172,8 @@ int run_batch(const std::vector<std::string>& args) {
     return mmdm::run_python_script(script, script_args);
 }
 
-// 票 05 的判据出口：把「数据会落在哪、为什么」原样打出来，并且**真的把目录建出来**
 // （"数据真的落在那儿"这件事要能被判，而不是只看一行声明）。走的是与将来一切写盘路径
 // **同一个** resolve_data_dirs()/ensure_data_dirs()，所以这里说的就是那里做的。
-// 不可写时的降级（exe 旁 → %LOCALAPPDATA%）由 resolve_data_dirs 决定并给出一条 [WARN]；
 // 本函数只负责：打出来、建出来、把"建不出来"变成 rc=2（**不是**崩）。
 int run_data_dir_command() {
     const mmdm::DataDirs dirs = mmdm::resolve_data_dirs();
@@ -223,7 +201,6 @@ int main(int argc, char** argv) {
     }
     const std::string& first = args[0];
     if (first == "--help" || first == "-h" || first == "help") {
-        // 票 23 的同一纪律：--help 之外多出来的参数过去会被**静默丢弃**（"mmdm --help bake junk" 照旧 rc=0）。
         // 这里直接拒绝 —— 与"未知全局选项"同一处理。
         if (args.size() > 2) {
             std::cerr << mmdm::log_line(mmdm::LogLevel::Fail,
@@ -233,7 +210,6 @@ int main(int argc, char** argv) {
                       << "\n";
             return 2;
         }
-        // mmdm --help [<operator>]：给了算子名就只渲染它（只读注册表）。
         if (args.size() >= 2) {
             const mmdm::Operator* op = mmdm::Registry::instance().find(args[1]);
             if (op == nullptr) {
@@ -274,7 +250,6 @@ int main(int argc, char** argv) {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown global option: " + first) << "\n";
         return 2;
     }
-    // mmdm <operator> --help：与该算子的详细帮助等价（同样只读注册表）。
     if (args.size() == 2 && (args[1] == "--help" || args[1] == "-h")) {
         if (const mmdm::Operator* op = mmdm::Registry::instance().find(first); op != nullptr) {
             print_operator_help(std::cout, *op);

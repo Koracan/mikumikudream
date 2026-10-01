@@ -37,7 +37,6 @@ bool file_exists(const std::string& path) {
     return std::filesystem::is_regular_file(std::filesystem::path(path), code);
 }
 
-// ---- 取值助手：缺字段、类型不对都进 errors，并尽量继续收集后面的问题 ----
 
 const pjson::Value* require_member(const pjson::Value& object, const std::string& path, const char* key,
                                    std::vector<std::string>& errors) {
@@ -188,14 +187,8 @@ const PhysicsProfile& builtin_physics_profile() {
         p.version = "1.0.0";
         p.notes = std::string("内置默认（数值等同于 profiles/stable.json，编译进二进制；只在 --profile 定位失败时用，"
                               "一定会发 [WARN]）。") + kNonComposableNote;
-        // ★ 票 09 ★：`数值等同于 profiles/stable.json` 这句话原来**不成立**：结构默认值 solver.split_impulse
-        //   是 Bullet 2.76 的引擎默认 true（physics_profile.h:19），而那个文件显式写 false（profiles/README.md
         //   说了为什么）。bake 的缺省路径（bake_operator.cpp:487-495）在**调用方**就地把它对齐成 false，于是
-        //   "bake 不给 --profile"（对齐过）与"窗口会话 profile 定位失败"（没对齐，走这里）会得出**两份不同的
-        //   结果 —— 而票 09 要的正是"会话默认 = CLI 默认 = 内置的 stable 等价物"。
         //   修在这里（唯一一处"内置默认"的定义处）：让这个对象真的等于那个文件，两边都不再需要各自对齐。
-        //   bake 那三行对齐留着不动（成了无害的重复），票 06 的钉子 test_builtin_default_matches_the_named_stable_profile
-        //   与票 09 的 test_the_builtin_fallback_is_the_same_profile_as_the_named_one 双向盯着这件事。
         p.solver.split_impulse = false;
         p.origin = PhysicsProfile::Origin::BuiltinDefault;
         return p;
@@ -205,7 +198,6 @@ const PhysicsProfile& builtin_physics_profile() {
 
 namespace {
 
-// 语义校验（对读进来的文件与内置默认都跑一遍）。
 void validate_profile(const PhysicsProfile& profile, std::vector<std::string>& errors) {
     if (profile.schema != kPhysicsProfileSchema) {
         errors.push_back("schema must be \"" + std::string(kPhysicsProfileSchema) + "\", got \"" + profile.schema + "\"");
@@ -389,7 +381,6 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string& name_or_path,
     const bool has_json_suffix = name_or_path.size() > 5 &&
                                  name_or_path.compare(name_or_path.size() - 5, 5, ".json") == 0;
 
-    // ① 值本身是一个存在的文件路径
     if (looks_like_path) {
         if (!file_exists(name_or_path)) {
             result.errors.push_back("physics profile path does not exist: " + name_or_path +
@@ -402,12 +393,10 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string& name_or_path,
         return loaded;
     }
 
-    // 名字（允许写成 stable.json）
     std::string name = name_or_path;
     if (has_json_suffix) name = name.substr(0, name.size() - 5);
     const std::string file_name = name + ".json";
 
-    // ② $MMDM_PROFILES_DIR/<name>.json
     if (!env_profiles_dir.empty()) {
         const std::string candidate = (std::filesystem::path(env_profiles_dir) / file_name).string();
         if (file_exists(candidate)) {
@@ -420,7 +409,6 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string& name_or_path,
                                                           "next lookup step"));
     }
 
-    // ③ <mmdm.exe 所在目录>/../profiles/<name>.json
     if (!exe_dir.empty()) {
         std::error_code code;
         std::filesystem::path candidate =
@@ -437,7 +425,6 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string& name_or_path,
                                                           " next to the executable (checked " + display + ")"));
     }
 
-    // ④ 内置默认（一定要 [WARN]）
     result.profile = builtin_physics_profile();
     result.log.push_back(log_line(
         LogLevel::Warn,

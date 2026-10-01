@@ -1,24 +1,6 @@
-// ik_graph_from_model 算子（票 40 的「N 条约束的图」那一半）：
-//
-//   mmdm ik_graph_from_model --model <pmx> --bindings <file.ikgraph>
-//
-// 做的事只有一件：把**这个模型自带的每一条 IK** 派生成一条内部约束（派生只有一份实现：
 // eval/ik_derive.h），写进一份 `.ikgraph`。它是**唯一**能建出 N 条约束的图的入口 ——
-// 实测（上一轮）：`fk_to_ik` 连跑两次仍然是 `constraint.count=1`（第二次覆盖第一次）。
-//
-// 为什么不是 `fk_to_ik` 的一个 flag：fk_to_ik 的输入是**一串骨名**（人挑一条链），而这里的输入是
-// **模型自己**（PMX 写了几条 IK 就是几条）。两者的失败面/参数面完全不同，硬塞进一个参数表会让
-// 「--chain 与 --model 同时给」变成一句要先裁决的话（票 06 的 flag 适用域教训）。
-//
-// rc 纪律（与 fk_to_ik 同一套）：
-//   * 派生失败（下标越界 / 空链 / 迭代数 0）⇒ rc=1，**不写**图；
-//   * ★ 干解一次（dry probe，静置姿态）★：每条派生约束都拿**静置姿态**解一次，只为当场问清
-//     「这条链在这份骨架上跑得起来吗」。任何一条跑不起来（IkSolveOutcome::kInvalid，例如链节不是
 //     一条根→末端的链）⇒ rc=1 且**一条都不写**（宁可不写，也不留一份跑不了的图）。
-//     探针的**结果**（converged / unreachable / stalled / 残差）只是日志：不可达/停滞是**有信息的结果**，
-//     不是拒绝（票 07 的裁决 2）。探针一个字节都不落盘。
 //   * 本算子**不读动作、不写动作**：参数表里没有 --motion/--output，所以「派生只看模型」不是承诺，
-//     而是这条路不存在（ADR-0011 的同一套形状）。
 #include "eval/ik_cli_text.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/ik_derive.h"
@@ -47,8 +29,6 @@ OperatorResult fail(const std::string& message) {
     return result;
 }
 
-// 文本落盘：与 fk_to_ik / vmd_file 的写侧同一条纪律（UTF-8 路径按宽字符解释；二进制写出、不转换换行；
-// 同一份内容两次写出逐位相同）。
 bool write_text_file(const std::string& path, const std::string& text, std::string& error) {
     std::ofstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
     if (!file) {
@@ -132,7 +112,6 @@ Operator make_ik_graph_from_model_operator() {
                       report.limit_boxes);
         info(buffer);
 
-        // ---- 干解一次（dry probe，静置姿态）：不写盘，只问「跑得起来吗」----
         const std::vector<IkBoneTransform> rest_pose = ik_rest_world_pose(skeleton);
         for (std::size_t i = 0; i < constraints.size(); i++) {
             const IkConstraint& constraint = constraints[i];
@@ -140,7 +119,6 @@ Operator make_ik_graph_from_model_operator() {
             for (std::size_t k = 0; k < constraint.links.size(); k++) {
                 chain_readable += (k == 0 ? "" : ",") + ik_bone_label(skeleton, constraint.links[k].bone);
             }
-            // 骨标签用 ik_bone_label（形状是 `'左足' (index 1)`）——不要再套一层括号。
             std::snprintf(buffer, sizeof(buffer),
                           "ik_graph_from_model.chain: index=%zu name=%s ik_bone=%d %s target=%d %s links=%zu "
                           "iterations=%d limit_boxes=%zu chain=%s",
@@ -173,7 +151,6 @@ Operator make_ik_graph_from_model_operator() {
             }
         }
 
-        // ---- 图：逐帧脏标记**全空**（派生不是编辑）----
         IkConstraintGraph graph;
         ik_constraint_graph_capture_model(graph, model);
         graph.constraints = constraints;

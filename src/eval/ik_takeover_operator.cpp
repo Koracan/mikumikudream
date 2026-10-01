@@ -1,27 +1,6 @@
-// ik_takeover 算子（票 08 的「动一帧的 IK 目标」+ 票 40 的**交互入口**）：
-//
-//   mmdm ik_takeover --model <pmx> [--motion <vmd>] --bindings <file.ikgraph>
-//                    (--frame N | --frames <spec|all>) [--goal x,y,z]                    (execute)
-//   invoke: --chain <IK 骨名|约束名|约束下标> --frame N (会话提供 model/动作/约束图)      (票 40)
-//
-// 它只改**约束图**那个工程内文件 / 会话内存里那份图的**逐帧脏标记**（ADR-0011 的惰性接管）：
-//   * --frames 接受 '12' / '0-30' / '0,3,5-7'（升序去重）；--goal 只允许配**单帧**。
-//   * **--frames all（票 10 的第一条）**：把 [0..max_frame] 全标成接管，需要 --motion。
-//   * 不给 --goal = **快照**：这一帧被接管，目标点取该帧源姿态里那根 goal 骨的世界位置
-//     （ADR-0011 的「把 IK 目标放在末端当前位置」）。
 //   * 本算子**不碰动作**：源 VMD 一个字节都不写（塌陷才是写动作的那一步）。
 //   * 与模型对账失败 ⇒ rc=1 且**不写**文件（把 A 的约束图套到 B 上会静默改坏 B 的动作）。
-//
-// ★ 票 40：两条入口走**同一份核心**（eval/ik_takeover.h 的 ik_takeover_mark_frames）★
-//   execute —— 从 --bindings 读图、改完写回那个文件（无头：图就是文件）。
-//   invoke  —— 图由**会话**持有（InteractionContext::ik_graph 那一格借用视图），本入口**不读文件、
-//              不写文件**；产物是宿主的。两条入口的「哪一帧」判定与写入只经过那一个函数。
-//   ★ 目标点**不进**交互通道 ★：它已经在 IK 骨自己的键里（MMD 语义），所以交互入口**点名拒绝
 //   --goal**，并且用它**不接受的 flag**（--model/--motion/--bindings/--output/--frames）做同一件事：
-//   拒绝而不是静默忽略（票 32 的 invoke 口径）。
-//   ★ 抓 IK 骨但这一帧 IK 关着 ⇒ 点名拒绝 ★（票 19 的实测：骨自己动了 7.427 而画面一个像素都不变）：
-//   判定走 motion_sampler.h 的 ik_switch_on（票 37 的「使能」判据的**唯一**实现，票 40 从
-//   motion_edit.cpp 的匿名 namespace 里导出）。
 #include "eval/ik_cli_text.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/ik_pose.h"
@@ -53,7 +32,6 @@ OperatorResult fail(const std::string& message) {
     return result;
 }
 
-// 交互入口的拒绝**不写 stderr**：它跑在宿主的进程里（GUI），拒绝是"这次手势没做"，
 // 由宿主转达（与 motion_edit_operator.cpp 的 invoke 同一个口径）。
 OperatorResult fail_quiet(const std::string& message) {
     OperatorResult result;
@@ -95,16 +73,7 @@ const std::string* present(const Params& params, const char* key) {
     return &it->second;
 }
 
-// ---- ★ 票 40（GUI 轮）：**图的恢复** —— 与标记同一个算子、同一个核心 ★ ----
-//
-// 为什么它是算子（tech lead 的裁决 ②，逐条写在票面里）：ADR-0011 的补记要求「一次抓取 = 两处状态
-// 变化（Motion 一条键 + 图一条标记）⇒ 一个事务」，于是撤销必须**两处都回退**；而"把标记去掉"在算子
-// 面里原本无路可走 ⇒ 只剩两条都不好的路（GUI 直接写图 = 同一个状态两个写者；GUI-only 算子 = 破
-// ADR-0007「GUI 与 Python 是同一批算子的两个前端」）。这条分支是第三条：**恢复也是一次算子调用**，
-// 而且：
-//   * 标记的**规则**仍只有一份（eval/ik_takeover.h 的 ik_takeover_mark_frames 是唯一的标记写点）：
 //     恢复把记录里那几帧**逐帧经同一个核心**重新标上 —— 去重/升序/显式目标/幂等都由它写，这里不另判；
-//   * 恢复的**依据是记录字节**（ctx.takeover_restore->graph_text）：先在**副本**上做，结果与记录
 //     **逐字节**对不上就拒绝，一个字节都不写（拒绝 = 什么都没做，与别的入口同一口径）；
 //   * 约束那一半**必须与当前一致**（恢复只动标记）：约束/模型身份对不上 = 这张记录不属于这个会话。
 OperatorResult run_ik_takeover_restore_invoke(const Params& params, InteractionContext& ctx) {
@@ -132,14 +101,12 @@ OperatorResult run_ik_takeover_restore_invoke(const Params& params, InteractionC
     }
     const IkTakeoverRestore& restore = *ctx.takeover_restore;
 
-    // ② 记录必须解析得动（**唯一**解析器：与算子读 --bindings 用的是同一个函数）。
     IkConstraintGraph recorded;
     std::string error;
     if (!ik_constraint_graph_from_text(restore.graph_text, recorded, error)) {
         return fail_quiet("ik_takeover: the recorded graph image cannot be parsed (" + error +
                     "): refusing to restore anything from a record this build cannot read -- NOTHING was written");
     }
-    // ③ 约束那一半 + 模型身份必须与当前一致（恢复只动标记）。
     if (recorded.model_name != ctx.ik_graph->model_name ||
         recorded.model_bone_count != ctx.ik_graph->model_bone_count ||
         recorded.constraints.size() != ctx.ik_graph->constraints.size()) {
@@ -152,7 +119,6 @@ OperatorResult run_ik_takeover_restore_invoke(const Params& params, InteractionC
                     "-- NOTHING was written");
     }
 
-    // ④ 在**副本**上恢复：目标状态就是记录里那一份标记 ⇒ 先清空，再让**同一个核心**把记录里每一帧标上。
     const std::string before = ik_constraint_graph_to_text(*ctx.ik_graph);
     IkConstraintGraph restored = *ctx.ik_graph;
     restored.takeover.clear();
@@ -188,7 +154,6 @@ OperatorResult run_ik_takeover_restore_invoke(const Params& params, InteractionC
     result.log.push_back(log_line(LogLevel::Ok, buffer));
     return result;
 }
-// ---- invoke：宿主把会话交进来（**不读文件、不写文件**）----
 OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& ctx) {
     OperatorResult result;
     const auto info = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Info, text)); };
@@ -216,12 +181,8 @@ OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& 
                     "headless entry, which owns the file");
     }
 
-    // ---- ①b ★ 票 40（GUI 轮）：按记录恢复（图那一半的撤销动词）★ ----
-    // 同一个算子、同一个参数面：走哪条路由**载荷**决定（ctx.takeover_restore），不由 flag 决定；
-    // 两条路共用同一个标记核心（见 run_ik_takeover_restore_invoke 的注释）。
     if (ctx.takeover_restore != nullptr) return run_ik_takeover_restore_invoke(params, ctx);
 
-    // ---- ② 哪条链 / 哪一帧 ----
     const std::string* chain = present(params, "chain");
     if (chain == nullptr) {
         return fail_quiet("ik_takeover: the interactive entry needs --chain <the IK bone you grabbed>: name the IK bone "
@@ -238,7 +199,6 @@ OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& 
     }
     const FrameIndex frame = static_cast<FrameIndex>(frame_value);
 
-    // ---- ③ 会话（借用视图）----
     if (ctx.scene == nullptr) {
         return fail_quiet("ik_takeover: the interactive context carries no scene (ctx.scene == nullptr), so there is nothing "
                     "to take over -- refusing instead of exiting 0 on a takeover that never happened");
@@ -261,7 +221,6 @@ OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& 
                     "span is a separate operation -- nothing was written");
     }
 
-    // ---- ④ 哪条链（图里的哪条约束 / 哪根 IK 骨）----
     std::size_t constraint = 0;
     BoneIndex ik_bone = -1;
     std::string error;
@@ -269,7 +228,6 @@ OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& 
         return fail_quiet("ik_takeover: " + error + " (nothing was written)");
     }
 
-    // ---- ⑤ 这一帧这条 IK 使能吗（★ 唯一实现：ik_switch_on ★）----
     MotionSampler sampler(model);
     SampledMotion sampled;
     sampled.resize(model);
@@ -278,16 +236,11 @@ OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& 
         return fail_quiet(ik_takeover_ik_off_message(model.skeleton, *ctx.ik_graph, constraint, ik_bone, frame));
     }
 
-    // ---- ⑥ ★ 唯一的标记写点 ★（快照语义：has_goal = false）----
     const std::size_t before = ctx.ik_graph->takeover.size();
     const std::string text_before = ik_constraint_graph_to_text(*ctx.ik_graph);
     const IkTakeoverOutcome outcome = ik_takeover_mark_frames(*ctx.ik_graph, std::vector<FrameIndex>{frame}, false, Vec3{});
     const std::string text_after = ik_constraint_graph_to_text(*ctx.ik_graph);
 
-    // ★ 票 40（GUI 轮）：算子**报告事实** —— 图真的变了 ⇒ 恰好记一条图 delta（ADR-0011 补记的事务）★
-    // 为什么由算子记（不是宿主）：这条 delta 是「核心真的改动了图」这件事的**事实**，与票 32 的
-    // 「动了动作的核心调用报告一条键 delta」是同一条纪律（宿主只开合事务，gui/undo.h 的 EditGesture）。
-    // no-op（这一帧本来就在标记里、图文本一个字节没变）**一条都不记** —— 与 motion_edit 的 changed
     // 契约同一形状（"没改动的调用一次都不调"）。
     if (ctx.journal != nullptr && text_after != text_before) {
         IkTakeoverDelta delta;
@@ -327,7 +280,6 @@ OperatorResult run_ik_takeover_invoke(const Params& params, InteractionContext& 
     return result;
 }
 
-// ---- execute：读文件 -> 同一个核心 -> 写回文件 ----
 OperatorResult run_ik_takeover_execute(const Params& params) {
     OperatorResult result;
     const auto param = [&params](const char* name) -> std::string {
@@ -336,8 +288,6 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
     };
     const auto info = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Info, text)); };
 
-    // --chain 是交互入口的那一格（"接管哪条链"）：无头入口按帧表接管整张图，给了它只能是**静默忽略**
-    // ⇒ 点名拒绝（票 06 的 flag 适用域教训）。
     if (present(params, "chain") != nullptr) {
         return fail("ik_takeover: --chain belongs to the INTERACTIVE entry (one grabbed IK bone on one frame). The "
                     "headless entry takes frames over for the WHOLE graph (which is what makes 'carry every "
@@ -348,9 +298,6 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
     const std::string model_path = param("model");
     const std::string bindings_path = param("bindings");
     if (model_path.empty() || bindings_path.empty()) {
-        // 这两个 flag 在**共享参数表**里是 optional：交互入口从会话拿模型与图，并且**点名拒绝**它们
-        // （静默忽略是禁止的）。所以 `required=true` 表达不了「哪条入口需要它」，只能由每条入口自己判 ——
-        // 判出来仍然是 rc=1 的点名拒绝（与 motion_set_key 的 model/motion/output 同一个形状）。
         std::string missing;
         if (model_path.empty()) missing += " --model <pmx>";
         if (bindings_path.empty()) missing += " --bindings <path> (written by fk_to_ik / ik_graph_from_model)";
@@ -374,7 +321,6 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
             return fail("--frame expects exactly one frame number, got '" + frame_text + "'");
         }
     } else if (frames_text == "all") {
-        // 整段（票 10）：帧号从 --motion 的 max_frame 来。
         if (ik_trim(param("motion")).empty()) {
             return fail("--frames all needs --motion <vmd>: the constraint graph does not record how long the "
                         "motion is, so 'every frame' would have no upper bound (and taking over frames beyond the "
@@ -417,7 +363,6 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
         return fail("the constraint graph '" + bindings_path + "' does not match '" + model_path + "': " + error);
     }
 
-    // ---- '--frames all'：把动作的 [0..max_frame] 展开成逐帧标记（票 10） ----
     if (frames_text == "all") {
         Motion camera_motion;
         MotionLoadStats motion_stats;
@@ -442,7 +387,6 @@ OperatorResult run_ik_takeover_execute(const Params& params) {
         info(buffer);
     }
 
-    // ---- ★ 唯一的标记写点（execute 与 invoke 共用同一个核心）★ ----
     const IkTakeoverOutcome outcome = ik_takeover_mark_frames(graph, frames, have_goal, goal);
     for (const IkTakeoverFrameState& state : outcome.frames) {
         char buffer[512];

@@ -10,7 +10,6 @@
 namespace mmdm {
 namespace {
 
-// 每种关节类型在**物理层**（票 05）实际会发生什么（与 src/physics/bullet_physics_stepper.cpp 的分派逐条对应）。
 const char* joint_type_consequence(JointType type) {
     switch (type) {
     case JointType::Spring6Dof:
@@ -38,7 +37,6 @@ const char* joint_type_consequence(JointType type) {
 
 using namespace mmdm::nanoem_support;
 
-// PMX 头（前 17 字节）：nanoem 自己也读，但它不做失败保护；这里先自己验一遍。
 struct PmxHeader {
     bool is_pmx = false;
     bool is_pmd = false;
@@ -109,7 +107,6 @@ bool parse_header(const std::vector<std::uint8_t>& bytes, PmxHeader& header, std
     return true;
 }
 
-// nanoem 的不透明对象 → 下标（-1 = 无）。所有引用都落在它自己模型的对象数组里。
 int object_index(const nanoem_model_object_t* object) {
     if (object == nullptr) {
         return -1;
@@ -141,7 +138,6 @@ int texture_index(const nanoem_model_texture_t* texture) {
     return texture != nullptr ? object_index(nanoemModelTextureGetModelObject(texture)) : -1;
 }
 
-// ---------- 逐块转换 ----------
 
 void convert_vertices(nanoem_model_t* model, ModelInstance& out, std::string& error) {
     nanoem_rsize_t count = 0;
@@ -177,7 +173,6 @@ void convert_vertices(nanoem_model_t* model, ModelInstance& out, std::string& er
             error = "vertex " + std::to_string(i) + " has an unknown skinning type";
             return;
         }
-        // BDEF1 -> 1 项；BDEF2 / SDEF -> 2 项；BDEF4 / QDEF -> 4 项。
         int weights = 1;
         if (vertex.bone_type == VertexBoneType::Bdef2 || vertex.bone_type == VertexBoneType::Sdef) {
             weights = 2;
@@ -223,7 +218,6 @@ void convert_bones(nanoem_unicode_string_factory_t* factory, nanoem_model_t* mod
         bone.visible = nanoemModelBoneIsVisible(source) != 0;
         bone.user_handleable = nanoemModelBoneIsUserHandleable(source) != 0;
         bone.deform_after_physics = nanoemModelBoneIsAffectedByPhysicsSimulation(source) != 0;
-        // 付与 / 付与親
         bone.append.translation = nanoemModelBoneHasInherentTranslation(source) != 0;
         bone.append.orientation = nanoemModelBoneHasInherentOrientation(source) != 0;
         bone.append.local = nanoemModelBoneHasLocalInherent(source) != 0;
@@ -232,9 +226,6 @@ void convert_bones(nanoem_unicode_string_factory_t* factory, nanoem_model_t* mod
             bone.append.parent = bone_index(nanoemModelBoneGetInherentParentBoneObject(source));
             bone.append.ratio = nanoemModelBoneGetInherentCoefficient(source);
         }
-        // 接続先（PMX 的「接続先」：要么指向一根骨，要么给一个相对偏移）。
-        // 注意：文件里可以有「标志位说接続先是骨、但索引是 -1」的组合（那份第三方模型见证 里有 （数量按政策移除），
-        // 例如 toothD/左足首）：那时语义就是「没有接続先骨」，所以 has_connection_bone 只在索引有效时为真。
         const bool has_destination_bone = nanoemModelBoneHasDestinationBone(source) != 0;
         if (has_destination_bone) {
             bone.connection_bone = bone_index(nanoemModelBoneGetTargetBoneObject(source));
@@ -251,7 +242,6 @@ void convert_bones(nanoem_unicode_string_factory_t* factory, nanoem_model_t* mod
             bone.local_x_axis = to_vec3(nanoemModelBoneGetLocalXAxis(source));
             bone.local_z_axis = to_vec3(nanoemModelBoneGetLocalZAxis(source));
         }
-        // IK：注意命名 —— PMX 的「IK 目标骨」在 nanoem 里叫 effector。
         if (nanoemModelBoneHasConstraint(source)) {
             const nanoem_model_constraint_t* constraint = nanoemModelBoneGetConstraintObject(source);
             bone.ik.enabled = true;
@@ -471,9 +461,6 @@ void convert_rigid_bodies(nanoem_unicode_string_factory_t* factory, nanoem_model
         case NANOEM_MODEL_RIGID_BODY_SHAPE_TYPE_CAPSULE: body.shape = RigidBodyShape::Capsule; break;
         default: body.shape = RigidBodyShape::Unknown; break;
         }
-        // nanoem 把 PMX 的这个字节**原样**存进自己的枚举（nanoem.c 里是一句 cast），所以数值就是文件里的值。
-        // 但它的枚举名与 PMX 的语义顺序不一致（它把 value 1 叫 FROM_SIMULATION_TO_BONE、value 2 叫
-        // FROM_BONE_ORIENTATION_AND_SIMULATION_TO_BONE）。PMX 的定义是 0=ボーン追従 1=物理演算
         // 2=物理演算+ボーン位置合わせ，所以按下标对齐，**别照它的名字映射**。
         switch (nanoemModelRigidBodyGetTransformType(source)) {
         case NANOEM_MODEL_RIGID_BODY_TRANSFORM_TYPE_FROM_BONE_TO_SIMULATION: body.mode = RigidBodyMode::FollowBone; break;
@@ -512,8 +499,6 @@ void convert_joints(nanoem_unicode_string_factory_t* factory, nanoem_model_t* mo
         joint.angular_upper_limit = to_vec3(nanoemModelJointGetAngularUpperLimit(source));
         joint.linear_stiffness = to_vec3(nanoemModelJointGetLinearStiffness(source));
         joint.angular_stiffness = to_vec3(nanoemModelJointGetAngularStiffness(source));
-        // nanoem 把 PMX 的关节类型字节保真存着（nanoem.c 里按字节 switch，0..5 都接），所以这里也保真：
-        // 先留原始字节，再做语义解读。**不允许静默变成 Unknown**（票 05 会照这个字段接物理）。
         const int joint_type_byte = static_cast<int>(nanoemModelJointGetType(source));
         joint.type_byte = joint_type_byte;
         switch (joint_type_byte) {
@@ -720,7 +705,6 @@ bool validate_model(const ModelInstance& model, std::string& error) {
     return true;
 }
 
-// ---------- PMX 2.1 特性与边界情况：读一条警告一条（带后果），不静默忽略 ----------
 
 void collect_warnings(ModelInstance& out) {
     constexpr std::size_t kMaxPerKind = 5;
@@ -755,8 +739,6 @@ void collect_warnings(ModelInstance& out) {
                      "': this build does not apply physics impulses from morphs, so the driven rigid bodies are not "
                      "pushed");
     }
-    // 关节类型：0..5 全部保真读进来（见上面的 joint.type_byte），物理层（票 05）按字节分派到对应的 Bullet 约束。
-    // 这里的警告不是「没实现」，而是把**物理层实际会怎么处理**说清楚（CONTEXT.md/§5 的纪律：不静默近似）。
     // 措辞必须与 src/physics/bullet_physics_stepper.cpp 的分派一致，否则读侧会与真正的行为矛盾。
     shown = 0;
     std::size_t joint_total = 0;
@@ -833,7 +815,6 @@ bool load_model_file(const std::string& path, ModelInstance& out, std::string& e
 
     nanoem_status_t status = NANOEM_STATUS_SUCCESS;
     {
-        // buffer 不拷贝 data：bytes 必须活到 buffer 销毁（nanoem.h 对 nanoemBufferCreate 的说明）。
         Buffer buffer(bytes.data(), bytes.size());
         if (!buffer.ok()) {
             error = buffer.error();
@@ -889,8 +870,6 @@ bool load_model_file(const std::string& path, ModelInstance& out, std::string& e
     }
     collect_warnings(out);
 
-    // 无损兼容的载体：读入时的原字节（ADR-0002 修订）。nanoem 没有「未识别块原样保留」通道，
-    // 所以字面上的无损只能靠我们自己留着这份字节、交给写侧。
     out.source_bytes = std::move(bytes);
 
     if (stats != nullptr) {

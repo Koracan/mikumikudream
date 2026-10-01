@@ -16,7 +16,6 @@ constexpr float kVersion20 = 2.0f;
 constexpr float kVersion21 = 2.1f;
 const char kMagic[4] = {'P', 'M', 'X', ' '};
 
-// 写侧状态：一个显式字节汇 + 出错就停（不写半截文件、不做静默降级）。
 struct Writer {
     ByteSink out;
     PmxSetting setting;
@@ -88,8 +87,6 @@ void put_vertex(Writer& w, const PmxVertex& vertex, std::size_t vertex_index) {
             break;
         case PmxSkinningType::SDef:
             // SDEF 的字节布局（PMX 2.0/2.1 一致）：两个骨索引 + 权重 + C/R0/R1（各 f3）。
-            // 与 BDEF2 的唯一不同就是尾部多 9 个 float；**读回来确实是 SDEF** 由独立字节解析器
-            // src/fixtures/probe.cpp 的 case 3 与 tools/pmx_strict_parser.py 双向证明。
             w.index(skin.bone_index[0], w.setting.bone_index_size, "SDEF bone 1");
             w.index(skin.bone_index[1], w.setting.bone_index_size, "SDEF bone 2");
             w.out.f32(skin.bone_weight[0]);
@@ -99,7 +96,6 @@ void put_vertex(Writer& w, const PmxVertex& vertex, std::size_t vertex_index) {
             break;
         case PmxSkinningType::QDef:
             // QDEF 仍然拒绝（不是静默降级）：本轮没有 QDEF 的采集需求，多写一种类型等于多一个
-            // 没有真值对着的格式；留到有需求时按 SDEF 同一形状补。
             w.fail(where + ": QDEF skinning is read-only; the write side refuses to emit it");
             break;
     }
@@ -286,7 +282,6 @@ void put_soft_body(Writer& w, const PmxSoftBody& body) {
     w.text(body.name_en);
     w.out.u8(body.shape);
     // 索引字段按头部声明的宽度写（material_index_size），不能硬编码 4 字节：
-    // 文件声明 1 字节却写 4 字节时，第三方按 1 字节读 → 整段软体错位（票 02 的缺陷修复）。
     w.index(body.material_index, w.setting.material_index_size, "soft body material");
     w.out.u8(body.group);
     w.out.u16(body.mask);

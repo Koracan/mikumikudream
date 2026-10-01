@@ -1,28 +1,4 @@
-// ik_takeover_probe 算子（票 40 的自检缝）：★ 走**真的交互入口** ★
-//
-//   mmdm ik_takeover_probe --model <pmx> --motion <vmd> --chain <IK 骨> --frame <N> --off_frame <N>
-//                          --pre_graph <f> --invoke_graph <f> --execute_graph <f>
-//
-// 为什么需要它（而不是一个 C++ 单测目标）：**CLI 只走 execute**（src/cli 不在本票的边界里），
-// Python 的 invoke_operator 是 NotImplementedError，GUI 的会话是票 17 的地盘 —— 而「抓 IK 骨 = 一次
 // 目标编辑」这条通道的判据必须打在**真的** `run_operator_invoke("ik_takeover", ...)` 上。
-// 本算子自己搭起会话（栈上的 Scene + 一份派生出来的图）再走那个入口 —— 这正是
-// operators/interaction_context.h 记的先例（"无头 = 算子自己栈上的那个 Scene"，
-// dump_bones_operator.cpp:174-190）。形状与 eval_probe / physics_selftest 同一个：**自检算子**，
-// 每条检查一行 `ik_takeover_probe.check: ok|FAIL ...`，最后一行是 `N/N checks passed`；
-// 任何一条红 ⇒ 算子 ok=false ⇒ rc=1。
-//
-// 它检查的（每条都会红；删一条会让 tests/test_40_ik_takeover_invoke.py 的检查数断言红）：
-//   ① 派生 == 模型 enabled 的自带 IK 条数；② invoke 跑过且判定 ok；③ ★ 图真的变了 ★（前后文本 +
-//   接管帧）；④ 会话的**动作一个字节都没动**；⑤ ★ invoke 的图 == execute 的图（逐字节）★；
-//   ⑥ 幂等（already_taken_over=true，图不变）；⑦ 这一帧这条 IK **关着** ⇒ 点名拒绝；
-//   ⑧ `--goal` 被拒（目标点不进这一格：它已经在 IK 骨自己的键里）；⑨ 文件类 flag 与 `--frames` 被拒；
-//   ⑩ 未知链 / 没有图 / 没有会话 ⇒ 点名拒绝；⑪ `--chain` 三种写法指同一条约束；⑫ execute 拒绝 --chain。
-//
-// 它**产出三份证据文本**（宿主的判据要能独立对账）：
-//   --pre_graph      派生出来的图（未接管）
-//   --invoke_graph   invoke 那条路写出来的图
-//   --execute_graph  execute 那条路写出来的图（从 pre_graph 的一份副本出发）
 #include "core/scene.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/ik_derive.h"
@@ -80,7 +56,6 @@ std::string join(const std::vector<std::string>& lines) {
     return text;
 }
 
-// 会话里那份动作**重新编码**出来的字节（Anchored 摆位 = 编辑算子写盘用的同一套）。
 std::vector<std::uint8_t> session_bytes(const ModelInstance& model, const Motion& camera) {
     std::vector<std::uint8_t> out;
     std::string error;
@@ -149,7 +124,6 @@ Operator make_ik_takeover_probe_operator() {
         const std::string on_frame = param("frame");
         const std::string off_frame = param("off_frame");
 
-        // ---- ⓪ 载体：源动作字节 / 模型 / 会话 ----
         std::vector<std::uint8_t> source_bytes;
         probe.check(read_bytes(motion_path, source_bytes), "source motion is readable: " + motion_path);
         ModelInstance model;
@@ -162,7 +136,6 @@ Operator make_ik_takeover_probe_operator() {
         scene.timeline.end = model.motion.max_frame;
         scene.models.push_back(std::move(model));
 
-        // ---- ① 派生（eval/ik_derive.h，唯一一份）----
         std::vector<IkConstraint> derived;
         IkDeriveReport report;
         std::string derive_error;
@@ -176,7 +149,6 @@ Operator make_ik_takeover_probe_operator() {
                     "the derivation gives one constraint per ENABLED model IK (" + std::to_string(derived.size()) +
                         " vs " + std::to_string(enabled_ik) + " enabled)");
 
-        // ---- ② 会话的图（宿主持有；invoke 只借一格视图）----
         IkConstraintGraph graph;
         ik_constraint_graph_capture_model(graph, scene.models[0]);
         graph.constraints = derived;
@@ -198,7 +170,6 @@ Operator make_ik_takeover_probe_operator() {
         ctx.ik_graph = &graph;
         const std::string graph_before = ik_constraint_graph_to_text(graph);
 
-        // ---- ③ invoke：抓 IK 骨的那一帧 ----
         Params invoke_params;
         invoke_params["chain"] = chain;
         invoke_params["frame"] = on_frame;
@@ -212,7 +183,6 @@ Operator make_ik_takeover_probe_operator() {
                         invoke_result.log.back().compare(0, std::string("[OK] ").size(), "[OK] ") == 0,
                     "the interactive entry reports [OK]: " + join(invoke_result.log));
 
-        // ---- ④ ★ 图真的变了 ★（ADR-0011 的补记：注入式反证先证明注入改了图）----
         const std::string graph_after = ik_constraint_graph_to_text(graph);
         probe.check(graph_after != graph_before,
                     "★ the graph text really changed (before=" + std::to_string(graph_before.size()) + " bytes, after=" +
@@ -227,12 +197,10 @@ Operator make_ik_takeover_probe_operator() {
         probe.check(join(invoke_result.log).find("goal=snapshot") != std::string::npos,
                     "the log says the mark is the SNAPSHOT semantics (the goal point is not in the channel)");
 
-        // ---- ⑤ 会话的动作一个字节都没动 ----
         const std::vector<std::uint8_t> session_motion = session_bytes(scene.models[0], camera);
         probe.check(session_motion == source_bytes,
                     "the session's MOTION is byte for byte the source file (the takeover touched only the graph)");
 
-        // ---- ⑥ 幂等 ----
         OperatorResult repeat_result;
         const InvokeStatus repeat_status = run_operator_invoke("ik_takeover", invoke_params, ctx, repeat_result, &problem);
         probe.check(repeat_status == InvokeStatus::Ok && repeat_result.ok,
@@ -241,7 +209,6 @@ Operator make_ik_takeover_probe_operator() {
         probe.check(join(repeat_result.log).find("already_taken_over=true") != std::string::npos,
                     "the repeat report says already_taken_over=true");
 
-        // ---- ⑦ ★ invoke 的图 == execute 的图（逐字节）★ ----
         probe.check(write_text(param("invoke_graph"), graph_after),
                     "the invoke graph was written: " + param("invoke_graph"));
         probe.check(write_text(param("execute_graph"), pre_text),
@@ -260,7 +227,6 @@ Operator make_ik_takeover_probe_operator() {
         const std::string execute_text(execute_bytes.begin(), execute_bytes.end());
         probe.check(execute_text == graph_after, "★ the invoke graph == the execute graph, byte for byte");
 
-        // ---- ⑧ 这一帧这条 IK 关着 ⇒ 点名拒绝 ----
         {
             Params off = invoke_params;
             off["frame"] = off_frame;
@@ -277,7 +243,6 @@ Operator make_ik_takeover_probe_operator() {
                         "the IK-off refusal left the graph exactly as it was");
         }
 
-        // ---- ⑨ --goal 被拒绝（★ 目标点不进这一格 ★）----
         {
             Params with_goal = invoke_params;
             with_goal["goal"] = "0.5,0.6,0.1";
@@ -292,7 +257,6 @@ Operator make_ik_takeover_probe_operator() {
             probe.check(ik_constraint_graph_to_text(graph) == graph_after, "the --goal refusal left the graph alone");
         }
 
-        // ---- ⑩ 文件路径类 flag 与 --frames 被拒绝 ----
         for (const char* key : {"model", "motion", "bindings", "frames"}) {
             Params bad = invoke_params;
             bad[key] = std::string(key) == "frames" ? std::string("1-2") : std::string("never/") + key;
@@ -316,7 +280,6 @@ Operator make_ik_takeover_probe_operator() {
         }
         probe.check(ik_constraint_graph_to_text(graph) == graph_after, "no refused call changed the graph");
 
-        // ---- ⑪ 未知链点名拒绝 ----
         {
             Params unknown = invoke_params;
             unknown["chain"] = "this-chain-does-not-exist";
@@ -330,7 +293,6 @@ Operator make_ik_takeover_probe_operator() {
                         "an unknown chain is a NAMED refusal");
         }
 
-        // ---- ⑫ 链的三种写法指到同一条约束 ----
         {
             for (const std::string& token : {chain, graph.constraints[0].name, std::string("0")}) {
                 Params by = invoke_params;
@@ -344,7 +306,6 @@ Operator make_ik_takeover_probe_operator() {
                         "resolving the same chain three ways still leaves the graph byte identical");
         }
 
-        // ---- ⑬ 没有图 / 没有会话 ⇒ 点名拒绝 ----
         {
             InteractionContext no_graph = ctx;
             no_graph.ik_graph = nullptr;
@@ -367,7 +328,6 @@ Operator make_ik_takeover_probe_operator() {
             probe.check(ik_constraint_graph_to_text(graph) == graph_after, "the refusals above changed nothing");
         }
 
-        // ---- ⑭ execute 拒绝 --chain（那一格只属于交互入口）----
         {
             Params chain_on_execute = execute_params;
             chain_on_execute["bindings"] = param("execute_graph");

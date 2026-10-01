@@ -1,4 +1,3 @@
-// 票 03：大纲面板的实现（纪律写在 gui/outliner.h 的文件头）。
 #include "gui/outliner.h"
 
 #include "gui/app_session.h"   // 行的名字与骨数**现读**会话（state() / timeline_session()）
@@ -15,8 +14,6 @@ namespace gui {
 namespace {
 
 std::string bone_kind_text(const Bone &bone) {
-    // 类型那一列：如实说这根骨是不是模型自带 IK 的骨（BoneIk::enabled）—— 别的地方会用到它
-    //（票 40 的"抓 IK 骨 = 接管一帧"），所以大纲里看得见是好事。
     return bone.ik.enabled ? std::string("骨（IK）") : std::string("骨");
 }
 
@@ -24,8 +21,6 @@ std::string bone_kind_text(const Bone &bone) {
 
 OutlinerPanel::OutlinerPanel(QTreeWidget *tree) : tree_(tree) {
     if (tree_ == nullptr) return;
-    // 控件这条线：当前行变了 -> 回调（**只有用户/探针改的那一次**才触发；refresh() 里程序化的那一次
-    // 由 updating_ 挡住 —— 否则"刷新 -> 命令 -> 又刷新"会成环）。
     QObject::connect(tree_, &QTreeWidget::currentItemChanged, tree_,
                      [this](QTreeWidgetItem *current, QTreeWidgetItem *) {
                          if (updating_ || current == nullptr) return;
@@ -63,7 +58,6 @@ void OutlinerPanel::refresh(AppSession &session) {
     if (tree_ == nullptr) return;
     const std::vector<Row> rows = list_rows(session);
     const int wanted = session.state().selected_bone >= 0 ? session.state().selected_bone + 1 : 0;
-    // 程序化改动：**不**触发回调（见 ctor 的说明）。
     const bool previous = updating_;
     updating_ = true;
     tree_->clear();
@@ -74,7 +68,6 @@ void OutlinerPanel::refresh(AppSession &session) {
             item = new QTreeWidgetItem(tree_);
             model_item = item;
         } else {
-            // 骨挂在模型那一行底下（模型 -> 骨骼两级）。
             item = model_item != nullptr ? new QTreeWidgetItem(model_item) : new QTreeWidgetItem(tree_);
         }
         item->setText(0, QString::fromStdString(row.name));
@@ -82,8 +75,6 @@ void OutlinerPanel::refresh(AppSession &session) {
         item->setData(0, Qt::UserRole, row.bone);
     }
     tree_->expandAll();
-    // ★ 选中行**跟着会话**（视口拾取 ⇒ 大纲那一行也亮）：这是"双向同步"的控件那一半。★
-    //   会话没有选中骨时：模型那一行亮着（selected_bone = -1）。
     if (model_item != nullptr) {
         QTreeWidgetItem *target = nullptr;
         if (wanted > 0) {
@@ -122,11 +113,8 @@ bool OutlinerPanel::activate_row(int row) {
     if (item == nullptr) return false;
     updating_ = false;
     if (tree_->currentItem() == item) {
-        // 这一行**已经**是当前行 ⇒ Qt 不会为"点了当前行"发 currentItemChanged（真人点一下也不会）——
-        // 于是把这一下直接交给**同一条**线（回调 -> 一条命令），不许静默什么都不做。
         notify_row(row);
     } else {
-        // **真的**改控件的当前行 ⇒ 控件自己的信号 ⇒ 回调 ⇒ 一条命令（与 QAction::trigger() 同一个形状）。
         tree_->setCurrentItem(item);
     }
     return true;

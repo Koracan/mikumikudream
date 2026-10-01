@@ -46,7 +46,6 @@ Quat quat_slerp(const Quat& a, const Quat& b, float t) {
 }
 
 Vec3 quat_rotate(const Quat& q, const Vec3& v) {
-    // v' = v + 2 * cross(q.xyz, cross(q.xyz, v) + q.w * v)
     const Vec3 u{q.x, q.y, q.z};
     const Vec3 t = cross(u, v) + v * q.w;
     return v + cross(u, t) * 2.0f;
@@ -60,16 +59,11 @@ Quat quat_from_euler_xyz(const Vec3& euler) {
 }
 
 Vec3 euler_xyz_from_quat(const Quat& q, const Vec3& hint) {
-    // R = Rx(x) * Ry(y) * Rz(z) 的矩阵元素（推导见票 04 的注释）：
-    //   R[0][2] = sin(y)；R[1][2] = -sin(x)cos(y)；R[2][2] = cos(x)cos(y)
-    //   R[0][1] = -cos(y)sin(z)；R[0][0] = cos(y)cos(z)
     const Mat4 m = mat4_from_quat(q);
     const float r02 = mat4_at(m, 0, 2);
     Vec3 r;
     const float sy = std::fmax(-1.0f, std::fmin(1.0f, r02));
     if (std::fabs(r02) > 0.999999f) {
-        // 万向锁：y = ±90° 时 R 只依赖 (x ± z)。这里强制 z = 0，于是等价解只差 2π 的整数倍，
-        // 挑离上一次（hint）最近的那一个（同 saba 的 Decompose 想干的事）。
         r.y = (r02 > 0.0f ? 1.0f : -1.0f) * (kPi * 0.5f);
         r.z = 0.0f;
         r.x = std::atan2(mat4_at(m, 2, 1), mat4_at(m, 1, 1));

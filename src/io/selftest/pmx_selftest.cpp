@@ -1,5 +1,3 @@
-// PMX 写侧的自检（票 02，t02b）：写 → 用独立字节校验器（src/fixtures/probe.cpp）读回 → 逐字段比对。
-//
 // 校验器不经过写侧代码，所以这条链路能抓住「字段顺序写错、宽度写错、写未初始化字节」。
 #include "fixtures/probe.h"
 
@@ -25,7 +23,6 @@ void check(bool condition, const std::string& what) {
     }
 }
 
-// 一个 24 顶点的两环管子：够小，又能把 BDEF1/BDEF2/BDEF4 都覆盖到。
 void make_mesh(mmdm::io::PmxFile& model) {
     const int segments = 12;
     for (int ring = 0; ring < 2; ++ring) {
@@ -259,7 +256,6 @@ mmdm::io::PmxFile make_spec() {
 
 }  // namespace
 
-// 由 io_selftest.cpp 调用；返回 [FAIL] 条数（0 = 全绿）。
 int pmx_selftest(const char* out_dir, int* ok, int* fail) {
     const mmdm::io::PmxFile spec = make_spec();
     const std::filesystem::path path = std::filesystem::path(out_dir) / "selftest.pmx";
@@ -300,19 +296,16 @@ int pmx_selftest(const char* out_dir, int* ok, int* fail) {
         check(semantic.empty(), "semantic validation (index ranges): " + std::to_string(semantic.size()) + " problems");
     }
 
-    // 确定性：再写一次，逐位相同。
     std::vector<std::uint8_t> again;
     mmdm::io::write_pmx_bytes(spec, again, nullptr, nullptr);
     check(again == bytes, "same input -> bit-identical PMX bytes (determinism)");
 
-    // 畸变路径：在骨骼段中间截断，解析器必须报错而不是崩。
     std::vector<std::uint8_t> truncated(bytes.begin(), bytes.begin() + std::ptrdiff_t(layout.bones + 20));
     mmdm::io::PmxFile junk;
     std::string trunc_err;
     const bool rejected = !mmdm::fixtures::parse_pmx(truncated, junk, &trunc_err);
     check(rejected, "truncated-in-bones PMX is rejected with a reason: " + trunc_err);
 
-    // 语义畸变：刚体指向不存在的骨骼。
     mmdm::io::PmxFile bad = spec;
     bad.rigid_bodies[1].bone_index = 200;  // 越界但能塞进 1 字节索引：测语义检查而不是宽度检查
     std::vector<std::uint8_t> bad_bytes;

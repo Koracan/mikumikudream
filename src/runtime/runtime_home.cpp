@@ -1,10 +1,5 @@
-// 嵌入 CPython 的运行期家目录解析（规则见 runtime_home.h）。
-//
-// 判据的来源要说清（票 01 的纪律：期望值来自**外部**，不是实现自己造的）：
 //   * 「这一份运行时是什么版本」取**官方 embeddable 包自己的文件名** —— 包里同时有
 //     python3XX.dll / python3XX._pth / python3XX.zip，XX 就是 ABI 的 major.minor
-//     （本仓实测：3.14.6 的包 = python314.dll + python314._pth + python314.zip）；
-//   * 「我们编译时用的是哪一套 ABI」取**编译期写死的 MMDM_PYTHON_HOME 里那些文件的名字**；
 //   * 于是「包里的运行时与 exe 编出来的 ABI 对不对得上」是**两条独立来源**的对账，
 //     而不是实现自己生一个期望值（自证不算证据）。
 #include "runtime/runtime_home.h"
@@ -30,7 +25,6 @@ std::string lower(const std::string& text) {
     return out;
 }
 
-// 目录项名里的 python3<digits> 前缀 -> "3.<digits>"；不是那种形状就返回空串。
 // 只认最朴素的形状：python314.dll / python314._pth / python314.zip。解析要**稳**，不许猜。
 std::string version_from_python3_name(const std::string& name) {
     const std::string lowered = lower(name);
@@ -72,8 +66,7 @@ std::string join(const std::string& dir, const std::string& name) {
     return dir + "/" + name;
 }
 
-// 这一份运行时自称的 ABI 版本：只读**目录项的名字**，不加载任何东西。
-// 不加载的理由：加载失败要能解释成「这一份不能用」，而「找到但坏了」与「没找到」在票 01 里是两条不同的路。
+// 不加载的理由：加载失败要能解释成「这一份不能用」，而「找到但坏了」与「没找到」是两条不同的路。
 std::string runtime_version_in(const std::string& dir) {
 #ifdef _WIN32
     const std::wstring pattern = widen(join(dir, "*"));
@@ -88,7 +81,6 @@ std::string runtime_version_in(const std::string& dir) {
     } while (FindNextFileW(handle, &data) != 0);
     FindClose(handle);
     if (versions.empty()) return std::string();
-    // 同一份发布里 python3XX.* 那几个文件的 XX 总是一样的；排序只让「有多个」时的结果**确定**
     // （确定才能对账，否则同一份盘上的运行时会随机报两个版本）。
     std::sort(versions.begin(), versions.end());
     return versions.front();
@@ -104,7 +96,6 @@ struct Usability {
     std::string why;   // 不可用时：点名缺什么、哪里不符
 };
 
-// 一份家目录能不能当**嵌入前缀**用：必须自称「3.<exe 编译时的 minor>」，否则 exe 的导入表
 // （python3XX.dll）根本加载不上。
 Usability usable_home(const std::string& home, const std::string& expected_abi) {
     Usability result;
@@ -179,8 +170,6 @@ PythonRuntime resolve_python_runtime() {
     const std::string baked = baked_python_home();
 
     // 期望的 ABI 从**编译期**那一侧读（外部事实）。两条来源，按有没有编译期 home 二选一：
-    //   * 有 home（开发构建）：读那个目录里 python3XX.* 的**名字**（票 01 的原判据）；
-    //   * 没有 home（便携构建，票 06）：读 MMDM_PYTHON_ABI —— 它由 cmake 从 pin
     //     （tools/verify_python_pin.py --print-pin）算出来，**不是**实现自己造的期望值。
     // baked 目录在这台机器上可能不存在（「回退也没得回退」），此时期望值取不到 —— 如实空着。
     const std::string expected_abi = !baked.empty() ? runtime_version_in(baked) : baked_python_abi();
@@ -206,7 +195,6 @@ PythonRuntime resolve_python_runtime() {
         expected_note += expected_abi;
     }
 
-    // ① exe 旁有 python/ 目录但**用不了** => 红。
     //    不许静默回退到构建机路径：那正是本次要消灭的失败模式（「我指向 X、跑的却是 Y」）。
     if (!portable.empty() && directory_exists(portable) && !portable_usable.usable) {
         runtime.error = "[FAIL] exe 旁边的 Python 运行时在盘上，但用不了：" + portable + "\n"
@@ -217,14 +205,12 @@ PythonRuntime resolve_python_runtime() {
                         "让 exe 回退到编译期写死的那一份。";
         return runtime;
     }
-    // ② exe 旁有能用的运行时 => 就用它。这就是「解压即用」。
     if (portable_usable.usable) {
         runtime.home = portable;
         runtime.source = "portable";
         runtime.version = portable_usable.version;
         return runtime;
     }
-    // ③ 回退到编译期那一份，并且**说出来**。
     if (baked_usable.usable) {
         runtime.home = baked;
         runtime.source = "baked";
@@ -234,7 +220,6 @@ PythonRuntime resolve_python_runtime() {
                                 "）。这只在装了那一份 Python 的机器上成立；发布包不依赖它。";
         return runtime;
     }
-    // ④ 都不行 => 红，并**点名找过哪些路径**。
     runtime.error = "[FAIL] 找不到可用的 CPython 运行时（运行期先找 exe 旁的 python/，找不到才回退编译期路径）\n"
                     "  便携候选（exe 旁）：" + portable_usable.why + "\n"
                     "  回退候选（编译期）：" + baked_usable.why + "\n  " + expected_note + "\n"

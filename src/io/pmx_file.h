@@ -1,14 +1,3 @@
-// PMX（2.0 / 2.1）的**文件级**模型 + 写侧（票 02）。
-//
-// 分层契约（plan §2）：这里只描述 PMX 字节流里的字段，**不是**内部场景模型。
-// 写侧归票 02，读侧归票 03，两边复用同一批结构体。
-//
-// 字节布局来源（只读参考，没有直接复制代码）：
-//   - MMDBridge MikuMikuFormats/Pmx.h、Pmx.cpp（CC0）—— 字段顺序与分支条件
-//   - mmd_tools core/pmx/__init__.py —— 有分歧处用它裁决（IK 链接：先最小后最大）
-//   - 真实模型 （已移除的本机第三方见证现场）（（数量按政策移除））—— 按本文件的布局从字节 0 走到
-//     末尾**全通**（consumed 的字节数按政策移除；见 src/io/README.md 的「PMX 布局实证」一节）
-//
 // 确定性：write_pmx 绝不写时间戳/随机数/未初始化字节；同一输入 → 逐位相同的输出。
 #pragma once
 
@@ -20,7 +9,6 @@
 namespace mmdm {
 namespace io {
 
-// 文件头设置：编码方式、追加 UV 数、各索引宽度（1/2/4 字节）。
 enum class PmxEncoding : std::uint8_t { Utf16Le = 0, Utf8 = 1 };
 
 struct PmxSetting {
@@ -34,7 +22,6 @@ struct PmxSetting {
     std::uint8_t rigidbody_index_size = 1;
 };
 
-// 骨骼标志位（PMX 规范）。名字取 mmd_tools 的字段名，避免歧义。
 namespace pmx_bone_flag {
 constexpr std::uint16_t kTailIsBone = 0x0001;        // 有：接続先は骨。无：座標オフセット
 constexpr std::uint16_t kRotatable = 0x0002;
@@ -55,8 +42,6 @@ enum class PmxSkinningType : std::uint8_t {
     BDef2 = 1,
     BDef4 = 2,
     // SDEF：写侧**不再**拒绝（票 C3/C5 的资源准备）。PMX 里 SDEF 顶点 = 2 个骨索引 + 1 个权重 +
-    // C / R0 / R1 各 3 个 float（比 BDEF2 多 9 个 float）。取值理由见
-    // src/fixtures/fixture_specs.cpp 的 make_sdef_skin()（可直接复核）。
     SDef = 3,
     QDef = 4,   // 写侧不支持（只读；本轮没有 QDEF 的采集需求）
 };
@@ -74,7 +59,6 @@ struct PmxVertex {
     float position[3] = {0.0f, 0.0f, 0.0f};
     float normal[3] = {0.0f, 0.0f, 0.0f};
     float uv[2] = {0.0f, 0.0f};
-    // 追加 UV：长度应为 setting.additional_uv * 4（每个追加 UV 是 4 个 float）。
     std::vector<float> additional_uv;
     PmxSkinning skinning;
     float edge = 1.0f;
@@ -93,7 +77,6 @@ struct PmxMaterial {
     std::int32_t diffuse_texture_index = -1;
     std::int32_t sphere_texture_index = -1;
     std::uint8_t sphere_mode = 0;
-    // common_toon = 1 时 toon_texture_index 在文件里是 1 字节（共享 toon 编号）。
     std::uint8_t common_toon = 0;
     std::int32_t toon_texture_index = -1;
     std::string memo;
@@ -167,7 +150,6 @@ struct PmxMorph {
     std::string name_en;
     PmxMorphCategory category = PmxMorphCategory::Other;
     PmxMorphType type = PmxMorphType::Vertex;
-    // 只有与 type 对应的那个 vector 会被写出（偏移个数 = 它的 size）。
     std::vector<PmxMorphGroupOffset> group_offsets;
     std::vector<PmxMorphVertexOffset> vertex_offsets;
     std::vector<PmxMorphBoneOffset> bone_offsets;
@@ -177,7 +159,6 @@ struct PmxMorph {
 };
 
 struct PmxFrameElement {
-    // 0 = 骨骼（用 bone_index_size），1 = 形态（用 morph_index_size）。
     std::uint8_t target = 0;
     std::int32_t index = -1;
 };
@@ -185,7 +166,6 @@ struct PmxFrameElement {
 struct PmxFrame {
     std::string name;
     std::string name_en;
-    // 0 = 通常枠，1 = 特殊枠（Root / 表情 / IK。真实模型里 Root 与表情都是 1）。
     std::uint8_t special_flag = 0;
     std::vector<PmxFrameElement> elements;
 };
@@ -217,8 +197,6 @@ struct PmxRigidBody {
 };
 
 // PMX 规范的关节类型字节（2.0/2.1 一致）：0..5 连续，Slider = 4、Hinge = 5。
-// 票 02 返工前这里写成 5/6，比规范多一格：写出来的样机带着越界字节 6，
-// 被读取器（nanoem）归一成 -1 之后语义就丢了（票 03/05 都实测到过）。
 enum class PmxJointType : std::uint8_t {
     Generic6DofSpring = 0,
     Generic6Dof = 1,
@@ -244,7 +222,6 @@ struct PmxJoint {
     float spring_rotation[3] = {0.0f, 0.0f, 0.0f};
 };
 
-// PMX 2.1 软体段。字段顺序来自 PMX 2.1 规范；mmdbridge 的 Pmx.h 有同名成员，
 // 但它的 Read 没实现（注释掉了），所以这里只以规范为准。
 namespace pmx_soft_body_flag {
 constexpr std::uint8_t kBLnk = 0x01;
@@ -287,7 +264,6 @@ struct PmxFile {
     PmxSetting setting;
     std::string model_name;
     std::string model_name_en;
-    // model_comment 就是「文件头说明」：样机把自己的用途写在这里。
     std::string model_comment;
     std::string model_comment_en;
     std::vector<PmxVertex> vertices;
@@ -302,7 +278,6 @@ struct PmxFile {
     std::vector<PmxSoftBody> soft_bodies;
 };
 
-// 各段在写出的字节流里的起始偏移。畸变样机（在骨骼段中间截断）靠它定位。
 struct PmxLayout {
     std::size_t header = 0;
     std::size_t model_info = 0;
@@ -319,7 +294,6 @@ struct PmxLayout {
     std::size_t end = 0;
 };
 
-// 写出到内存 / 文件。layout 非空时回填各段偏移。
 bool write_pmx_bytes(const PmxFile& model, std::vector<std::uint8_t>& out, std::string* err = nullptr,
                      PmxLayout* layout = nullptr);
 bool write_pmx(const std::string& path, const PmxFile& model, std::string* err = nullptr,

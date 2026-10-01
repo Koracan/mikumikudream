@@ -57,7 +57,6 @@ std::string validate_params(const Operator& op, const Params& params) {
 
 namespace {
 
-// 三种拒绝里「未知算子」那一种（文本只在这里拼一份：票 27 之前 main.cpp 与 embedded_python.cpp
 // 各拼一份，两边一致靠的是巧合而不是结构）。
 void fill_unknown_operator(const std::string& name, OperatorResult& out, std::string* problem) {
     const std::string reason = "unknown operator: " + name;
@@ -66,9 +65,7 @@ void fill_unknown_operator(const std::string& name, OperatorResult& out, std::st
     out.log = {log_line(LogLevel::Fail, reason)};
 }
 
-// 票 32：execute 与 invoke 共用的**前两个阶段**（validate_params -> flag_scope_error）。
-// 顺序与文本一个字都没动（票 06/27 的纪律）：两条入口走的是同一个判定、同一段点名文本。
-// 返回 RunStatus::Ok = 两个阶段都过了。
+// 顺序与文本一个字都没动：两条入口走的是同一个判定、同一段点名文本。
 RunStatus check_params_and_flags(const Operator& op, const Params& params, OperatorResult& out,
                                  std::string* problem) {
     if (const std::string reason = validate_params(op, params); !reason.empty()) {
@@ -90,11 +87,8 @@ RunStatus check_params_and_flags(const Operator& op, const Params& params, Opera
 
 }  // namespace
 
-// ---- 票 06：运行一个算子的唯一入口（顺序与理由写在 registry.h）----
-//
-// 这是**三个前端的共用入口**：CLI 与 Python 都调它，"同一个判定、同一段文本"只有在这里成立。
 // 特别地：算子注册时的 flag 适用域声明（op.flag_scope_error）在 execute **之前**判 —— 拒绝就意味着
-// execute 一次都没跑，所以"被拒绝的运行"不会留下半个产物（票 29 的同一纪律）。
+// execute 一次都没跑，所以"被拒绝的运行"不会留下半个产物。
 RunStatus run_operator(const std::string& name, const Params& params, OperatorResult& out,
                        std::string* problem) {
     if (problem != nullptr) problem->clear();
@@ -112,8 +106,6 @@ RunStatus run_operator(const std::string& name, const Params& params, OperatorRe
     return RunStatus::Ok;
 }
 
-// ---- 票 32：交互入口（invoke）。与 execute **同一批**前两阶段（同一份文本），
-//      然后走 op.invoke；没有 invoke 的算子给 NoInvoke（与 NoExecute 对称）。----
 InvokeStatus run_operator_invoke(const std::string& name, const Params& params, InteractionContext& ctx,
                                  OperatorResult& out, std::string* problem) {
     if (problem != nullptr) problem->clear();

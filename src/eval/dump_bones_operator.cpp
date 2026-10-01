@@ -1,29 +1,4 @@
-// dump_bones 算子（票 04，plan §5 的名称与参数冻结）：
-//
-//   mmdm dump_bones --model <pmx> --motion <vmd> --start <f> --end <f> --output <file> --format json|csv
-//                   [--profile <name>] [--substeps <N>]
-//
-// 产物：逐帧、逐骨骼的**世界矩阵**（4x4、行主序、MMD 左手系 —— ADR-0008，与 saba dump 的 --layout math、
-// Blender 的 matrix_world 同一布局；平移在 3/7/11）。骨名用 PMX **原名**（UTF-8）。
-//
-//   --format json（默认）：JSONL，一行一个样本，字段 {"frame":N,"bone":"<名字>","idx":<序号>,"m":[16 个数]}，
-//                        方便脚本消费与 oracle 比对（字段名与 saba_dump / compare_bone_dumps.py 一致）。
-//   --format csv        ：表头 + 每行 frame,bone,idx,m00..m33（骨名按 RFC4180 需要时加引号）。
-//
-// --profile：给了名字/路径就**真的推进物理**（票 05 的 BulletPhysicsStepper），逐帧结果因此包含物理回写；
-//            不给（默认 "none"）时仍用空实现（NullPhysicsStepper）并发出 eval.physics_not_advanced 警告，
-//            也就是「纯 FK/IK 求值」这条既有契约（票 04 的 oracle 对账测试依赖它）。
-// --substeps：给了 profile 时必须落在该 profile 的 substeps.allowed 里（步长是物理离散化的一部分，
 //            允许集合之外的值会让结果无法与记录过的任何东西比较）。
-//            票 29：不给 --profile 时它**没有效果**（没有 stepper，子步一步都不走；dump 出来的 JSONL/CSV
-//            与不给 --substeps 逐位相同，只在那条 "physics_not_advanced" 的 WARN 文字里带个数）。于是本算子
-//            **声明**这个适用域（op.flag_scope_error，表在 src/core/flag_scope.cpp），由唯一的入口
-//            mmdm::run_operator() 在 execute 之前拦成"拒绝 + 一行点名"。
-//            票 06：这段声明原来只写在 CLI 前端（mmdm_eval 当时不能反向依赖 mmdm_report），于是**从 Python
-//            的 execute_operator 调用时被静默忽略**（实测：ok=true、产物与不给 --substeps 逐位相同）；
-//            表搬进 mmdm_core 之后声明跟着算子走，CLI 与 Python 得到同一个拒绝。
-//
-// 日志约定：进度/统计走 stdout 的 [INFO]/[WARN]/[OK] 行（CLI 统一打印 log）；失败行同时写 stderr，
 // 与 src/io/inspect_operator.cpp 的约定一致（出错的运行必须在 stderr 留话）。
 #include "core/flag_scope.h"   // 票 06：flag 适用域表在 mmdm_core（声明贴在本算子的工厂里）
 #include "eval/skeleton_evaluator.h"
@@ -74,7 +49,6 @@ std::string jmatrix(const Mat4& m) {
     return out;
 }
 
-// RFC4180：含逗号/引号/换行的字段加引号，内部引号翻倍。
 std::string csv_field(const std::string& value) {
     bool needs_quote = false;
     for (char c : value) {
@@ -134,9 +108,6 @@ Operator make_dump_bones_operator() {
         {"vertices", false, true,
          "optional: also dump per-frame skinned vertices as JSONL ({\"frame\":N,\"count\":V,\"v\":[[x,y,z],...]})"},
     };
-    // 票 06：算子在注册时**声明**自己接受哪些 flag（表在 src/core/flag_scope.cpp，唯一一份实现）。
-    // 声明非空 => run_operator() 在 execute 之前拒绝（ok=false + 一行 [FAIL]，execute 一次都不跑），
-    // 所以 CLI（rc=2）与 Python（同样的点名文本）走的是同一个判定。
     op.flag_scope_error = dump_bones_flag_scope_error;
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
@@ -214,7 +185,6 @@ Operator make_dump_bones_operator() {
             result.log.push_back(log_line(LogLevel::Info, summary));
         }
 
-        // 读入期的警告（含「动作里有多少轨道其实没作用于本模型」）如实带出来。
         for (const SceneWarning& warning : model.warnings) {
             result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
         }
@@ -225,9 +195,6 @@ Operator make_dump_bones_operator() {
         scene.timeline.end = static_cast<FrameIndex>(end);
         scene.timeline.fps = kTimelineFPS;
 
-        // ---- 物理接缝（票 05）----
-        // 给了 --profile 就用真的 BulletPhysicsStepper；不给就保留票 04 的「纯 FK/IK + 空物理」契约
-        // （那个分支会由求值器发出 eval.physics_not_advanced 警告，oracle 对账测试依赖它）。
         std::unique_ptr<PhysicsStepper> owned_stepper;
         PhysicsStepper* stepper = nullptr;
         std::string profile_label = profile;

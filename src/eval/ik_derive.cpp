@@ -1,7 +1,4 @@
-// 票 40：派生（PMX BoneIk → 内部 IkConstraint）的实现。对应关系与理由见 ik_derive.h 的文件头。
-//
 // 这一份是**唯一**的派生：算子 `ik_graph_from_model` 调它，判据与将来的 GUI 会话调它；不许在别处
-// 再写一份「读 BoneIk 拼约束」的循环（那种第二份实现会与这一份在链序/限位盒上慢慢漂开）。
 #include "eval/ik_derive.h"
 
 #include <string>

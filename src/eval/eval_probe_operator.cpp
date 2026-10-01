@@ -1,32 +1,5 @@
-// eval_probe 算子（票 11，**自检用**，不是 plan §5 的公开算子名；与 physics_probe 同一路数）：
-//
-//   mmdm eval_probe --model <pmx> [--motion <vmd>] [--profile stable] [--substeps 2]
-//                   [--start 0] [--frames 30] [--output <json>]
-//                   [--shift-compare 0] [--corrupt-rest 0]
-//                   [--model2 <pmx>] [--instance_transform <spec>] [--dump_frames <jsonl>]
-//
-// 票 05 往这里加了实例变换的观测缝（tech lead 的交接：dump_bones 归别票，世界矩阵的 dump 走本算子）：
-//   * --model2：第二个模型实例（可以和 --model 是同一个文件）—— 同一个 PMX 的两个实例共处一个场景；
-//   * --instance_transform：逐实例的平移 + 旋转（语法与拒绝表见 core/instance_transform.h：非均匀缩放
-//     当场报错、rc≠0）；
-//   * --dump_frames：逐帧、逐实例的**世界矩阵**（求值输出，含实例变换）与**蒙皮顶点世界坐标**，
 //     一行一个 (frame, instance)；用例据此断言「都经过实例变换」与「改一个实例不影响另一个（逐位）」。
-//   * 「静置只读」这条检查（原票 11 的 rest data unchanged）扩到 RigidBody::origin / Joint::origin，
-//     反证开关 --corrupt-rest 也一并扩（否则那条检查对刚体/关节是空的）。
-//
-// 它回答的正是票 11 的验收问题（plan §7 的唯一测试缝是 CLI，所以判定必须能从命令行复现）：
-//   ① **求值幂等性**：同一个 Scene 从同一个起始帧连跑两次，逐帧骨骼世界矩阵**逐位相同**。
-//      第二遍分两种：用**全新**的物理步进器（专门隔离「静置数据被物理改写」这一条 —— 全新世界
-//      必须重放出一模一样的结果），以及复用同一个步进器（这条要求物理世界在帧回退时被重建）。
-//   ② **静置数据未被改写**：跑完之后逐位比对每一根骨的 Bone::origin。
-//   ③ **姿态通道真的在动**：每帧都发布、恒等对齐，且姿态位置与**静置**世界位置确实不同。
-//   ④ **模式 0（跟随骨骼）跟随的是动画姿态**：刚体位移 == 宿主动画骨的位移（宿主刚体偏移为 0 的那些）。
-//   ⑤ **物理写回同一帧生效**：模式 1/2 的骨骼，求值看到的世界位置 == 物理报告的位置。
-//
-// 两个**反证开关**（没有它们，「检查通过」只是一句空话 —— 见 plan §11 的教训「验证工具本身也会骗人」）：
 //   --shift-compare K>0  故意拿第一遍的第 i 帧与第二遍的第 i+K 帧比 → 比较器必须报出差异（检查会 FAIL）；
-//   --corrupt_rest 1     刻意在产线之外改写每一根骨的 origin（+1，票 05 起再加上第一个刚体/关节）
-//                        → 「静置未变」这条必须 FAIL。
 #include "eval/skeleton_evaluator.h"
 
 #include "core/instance_transform.h"   // 票 05：实例变换的唯一实现（含解析与非均匀缩放的拒绝）
@@ -70,10 +43,6 @@ double vec_distance(const Vec3& a, const Vec3& b) {
 
 Vec3 translation_of(const Mat4& m) { return Vec3{m.m[3], m.m[7], m.m[11]}; }
 
-// ---- 静置（只读）数据的快照与逐位比对（票 05 把票 11 的「骨只读」扩到刚体与关节）----
-//
-// 旧 physics_probe 的 translate_instance() 把 --model2-offset 加进 Bone::origin / RigidBody::origin /
-// Joint::origin —— 为了让两个实例撞上而改写**静置数据**（CONTEXT.md 的「静置」是只读资产数据）。
 // 那条路径删掉之后，这里留一条**会失败**的检查（--corrupt_rest 反证）：骨、刚体、关节三样都要逐位不变。
 struct RestOrigins {
     std::vector<Vec3> bones, bodies, joints;
@@ -124,11 +93,7 @@ void accumulate_rest_diff(RestDiff& into, const RestDiff& from) {
     into.joints_worst = max_of(into.joints_worst, from.joints_worst);
 }
 
-// 静置姿态的世界位置（= 每根骨的绝对 origin）：姿态通道「确实在动」的对照。
-//
-// 票 21：这里原本自己走了一遍「沿骨链累加 (origin - parent_origin)」的层级。那条路在实数上等于
 // 直接读绝对 origin，在 float32 里**不**等于（每次减法与加法各舍入一次）—— 它是仓库里第三条
-// 「静置姿态」的算法。收敛成唯一实现（skinning.h 的 bind_world_matrices）之后这里只剩取平移分量。
 std::vector<Vec3> rest_world_positions(const DeformSkeleton& skeleton) {
     std::vector<Vec3> origins;
     origins.reserve(skeleton.bones.size());
@@ -139,12 +104,7 @@ std::vector<Vec3> rest_world_positions(const DeformSkeleton& skeleton) {
     return out;
 }
 
-// 静置（bind）世界矩阵 —— **不再自己算**，读「跑完之后当场看到的 origin」再交给唯一实现
-// （skinning.h 的 bind_world_matrices）；SkeletonEvaluator::skin() 走同一个函数、只是数据换成它
 // 建场景时抓的 bind 快照。于是这条自检剩下的唯一差别只可能是**数据**被改写（这正是它要钉的东西）。
-//
-// 票 21 之前这里是自己的一份「沿骨链累加 fl(fl(origin - parent_origin) + parent_t)」实现，
-// 与 skin() 的「T(绝对 origin)」在 single-leg-ik 上差 1.49011612e-08（= 检查里的
 // max|delta| / worst_vertex=1）——成因的逐位证据（哪根骨、哪个分量、几次舍入）写在 skinning.h。
 std::vector<Mat4> rest_world_matrices(const DeformSkeleton& skeleton) {
     std::vector<Vec3> origins;
@@ -194,8 +154,6 @@ CompareResult compare_passes(const std::vector<FrameSample>& a, const std::vecto
         const long long j = static_cast<long long>(i) + frame_shift;
         if (j < 0 || static_cast<std::size_t>(j) >= b.size()) continue;
         if (a[i].worlds.empty() || b[static_cast<std::size_t>(j)].worlds.empty()) continue;
-        // 幂等/回退的逐位比对只看实例 0（多实例的「改一个不影响另一个」由 --dump_frames 的用例断言：
-        // 本算子的这些检查在票 11 里就是围绕实例 0 写的，擅自扩成全体会让数字失去可比性）。
         const std::vector<Mat4>& wa = a[i].worlds.front();
         const std::vector<Mat4>& wb = b[static_cast<std::size_t>(j)].worlds.front();
         const std::size_t bones = wa.size() < wb.size() ? wa.size() : wb.size();
@@ -209,7 +167,6 @@ CompareResult compare_passes(const std::vector<FrameSample>& a, const std::vecto
     return result;
 }
 
-// 一帧一行（逐实例）：世界矩阵（求值输出）+ 蒙皮顶点（求值器自己的 skin()）。
 // 刻意**复用**同一次求值的结果，不另起一套蒙皮/矩阵算法 —— 「所见即所烘」的前提。
 void dump_frame_line(std::string& buffer, const Scene& scene, SkeletonEvaluator& evaluator, FrameIndex frame,
                      const std::vector<std::vector<Mat4>>& worlds) {
@@ -419,8 +376,6 @@ Operator make_eval_probe_operator() {
 
         Scene scene;
         scene.models.push_back(std::move(model));
-        // ---- 第二个实例（票 05）：同一个 PMX 可以在场景里出现多次 ----
-        // 动作是按**实例**挂的（ModelInstance::motion），所以第二个实例也加载同一份 VMD：不给的话多实例
         // 场景里只有实例 0 会动，「两个实例各自变换」就退化成一个有动作、一个停在静置。
         if (const auto it = params.find("model2"); it != params.end() && !it->second.empty()) {
             ModelInstance second;
@@ -440,9 +395,6 @@ Operator make_eval_probe_operator() {
             }
             scene.models.push_back(std::move(second));
         }
-        // ---- 实例变换（票 05）----
-        // 解析与拒绝（非均匀缩放等）只有一份实现：core/instance_transform.h。空值也算给过（会报错），
-        // 不许静默忽略 —— 旗标存在就必须被履行（票 23/29 的纪律）。
         if (const auto it = params.find("instance_transform"); it != params.end()) {
             std::vector<InstanceTransform> transforms;
             for (const ModelInstance& candidate : scene.models) transforms.push_back(candidate.transform);
@@ -474,7 +426,6 @@ Operator make_eval_probe_operator() {
                                    "construction"));
         }
 
-        // 模式 0（跟随骨骼）刚体：宿主骨 + 刚体相对静置骨骼的偏移（偏移平移为 0 时，刚体位移必须逐位等于
         // 动画骨位移 —— 这条是等式，不是上界）。
         struct FollowBinding {
             std::size_t body = 0;
@@ -500,8 +451,6 @@ Operator make_eval_probe_operator() {
             physics_bones.push_back(static_cast<std::size_t>(rb.bone));
         }
 
-        // ---- 第一遍 ----
-        // 静置快照（**建场景之后、跑之前**）：票 11 的「骨只读」在票 05 扩到刚体与关节 —— 旧的
         // physics_probe translate_instance() 正是把这三样一起改写的，所以三者都要被钉住。
         std::vector<RestOrigins> rest_before;
         for (const ModelInstance& candidate : scene.models) rest_before.push_back(snapshot_rest_origins(candidate));
@@ -517,7 +466,6 @@ Operator make_eval_probe_operator() {
         run_pass(scene, evaluator_a, *bullets_a, static_cast<int>(start), static_cast<int>(frames), pass1,
                  dump_frames ? &dump_buffer : nullptr);
 
-        // 姿态通道是否每帧都发布、是否真的与静置不同
         bool published_every_frame = true;
         double pose_vs_rest = 0.0;
         long long pose_worst_frame = -1;
@@ -539,7 +487,6 @@ Operator make_eval_probe_operator() {
             }
         }
 
-        // 模式 0 跟随 + 物理写回（都用第一遍的数据）
         std::vector<FollowReport> follow_reports;
         for (const FollowBinding& binding : follow) {
             FollowReport report;
@@ -556,7 +503,6 @@ Operator make_eval_probe_operator() {
                 continue;
             }
             const std::size_t bone = static_cast<std::size_t>(binding.bone);
-            // 逐位比对的都是**实例 0** 的世界矩阵（票 11 的这些检查围绕实例 0 写的，见 compare_passes 的注释）。
             const Vec3 body0 = pass1.front().bodies[binding.body].position;
             const Vec3 body1 = pass1.back().bodies[binding.body].position;
             const Vec3 bone0 = translation_of(pass1.front().worlds.front()[bone]);
@@ -590,8 +536,6 @@ Operator make_eval_probe_operator() {
                 break;
             }
             for (const FrameSample& frame : pass1) {
-                // 求值输出的世界位置（场景世界）与物理报告的骨位置（场景世界）必须同一帧相等（票 11）。
-                // 票 05 之后两者都含实例变换，所以这条等式在多实例场景里同样成立。
                 if (frame.worlds.empty() || bone >= frame.physics_bones.size() ||
                     bone >= frame.worlds.front().size()) {
                     continue;
@@ -603,7 +547,6 @@ Operator make_eval_probe_operator() {
             writeback_reports.push_back(report);
         }
 
-        // ---- 第二遍：全新步进器（隔离「静置数据被改写」）----
         auto stepper_b = make_bullet_physics_stepper(profile);
         BulletPhysicsStepper* bullets_b = dynamic_cast<BulletPhysicsStepper*>(stepper_b.get());
         SkeletonEvaluator evaluator_b(bullets_b, substeps, profile.name);
@@ -611,7 +554,6 @@ Operator make_eval_probe_operator() {
         run_pass(scene, evaluator_b, *bullets_b, static_cast<int>(start), static_cast<int>(frames), pass2);
         const CompareResult fresh = compare_passes(pass1, pass2, static_cast<int>(shift_compare));
 
-        // ---- 第三遍：复用同一个步进器（是否在帧回退时重建了世界）----
         SkeletonEvaluator evaluator_c(bullets_a, substeps, profile.name);
         std::vector<FrameSample> pass3;
         run_pass(scene, evaluator_c, *bullets_a, static_cast<int>(start), static_cast<int>(frames), pass3);
@@ -619,11 +561,7 @@ Operator make_eval_probe_operator() {
         const bool rewound = has_warning(bullets_a->report().warnings, "physics world rewound");
 
         if (corrupt_rest) {
-            // 反证用：产线之外刻意改写**每一根骨**的静置原点（+1）。
             // 只改一根不够：静置局部偏移是 origin - parent_origin，改父骨会在子骨里抵消掉，
-            // 只有「被改的那根骨自己承载的顶点」才会变，全改才能让这条检查在样机上也必然变红。
-            // 票 05：每个实例的第一个刚体与第一个关节也各 +1 —— 否则「刚体/关节只读」这两条是空的，
-            // 而旧 translate_instance() 改的恰恰是它们。
             for (ModelInstance& candidate : scene.models) {
                 for (Bone& bone : candidate.skeleton.bones) bone.origin.x += 1.0f;
                 if (!candidate.rigid_bodies.empty()) candidate.rigid_bodies[0].origin.x += 1.0f;
@@ -631,16 +569,6 @@ Operator make_eval_probe_operator() {
             }
         }
 
-        // ---- bind 快照 vs「当场读到的静置数据」（票 07b 与票 11 合流的关键验收点）----
-        // 票 07b 的 skin() 用「骨骼世界矩阵 × bind 逆」，bind 逆来自**第一次求值时抓的静置原点快照**。
-        // 那份快照曾经是**承重的绕法**：票 05 的物理把 Bone::origin 当回写通道，不缓存快照就会让物理位移
-        // 在蒙皮矩阵里自我抵消（票 07 实测帧 0 的 0.0955 假差异）。
-        // 票 11 之后 origin 只读，快照与「当场读 origin」必须**逐位相同** —— 这条检查就是在钉它：
-        // 用**跑完之后**的 origin（若被任何东西改写就会变）重算 bind 世界矩阵，自己做一遍蒙皮，
-        // 与 evaluator_a.skin()（用内部快照）的输出逐位比对。--corrupt_rest 1 会把这条打红（反证）。
-        // 票 21：两边现在都调用**同一个** bind 世界矩阵实现（skinning.h 的 bind_world_matrices），
-        // 所以这条检查不再受「两份公式各舍入各的」干扰：剩下的唯一差别就是**数据**被改写 ——
-        // 收敛前这里是「沿骨链累加」那一份实现，在 single-leg-ik 上恒差 1.49e-08（长期红、没人看见）。
         double bind_mismatch = 0.0;
         long long bind_worst_vertex = -1;
         bool bind_checked = false;
@@ -668,7 +596,6 @@ Operator make_eval_probe_operator() {
             }
         }
 
-        // 跑完之后逐位比对：骨 / 刚体 / 关节（与原票 11 的骨那一条同一个判据，只是覆盖面更宽）。
         RestDiff rest;
         for (std::size_t m = 0; m < scene.models.size(); ++m) {
             accumulate_rest_diff(rest, diff_rest_origins(snapshot_rest_origins(scene.models[m]), rest_before[m]));
@@ -676,7 +603,6 @@ Operator make_eval_probe_operator() {
         const int rest_changed = rest.bones_changed;   // 保持票 11 的字段语义：这个数是**骨**
         const double rest_worst = rest.bones_worst;
 
-        // ---- 判定 ----
         std::vector<Check> checks;
         {
             char buffer[320];
@@ -749,21 +675,8 @@ Operator make_eval_probe_operator() {
                                    asserted == 0 || worst <= 1.0e-5, buffer});
         }
         {
-            // ---- 这一条的两边分别来自哪里（票 30 追问过；出处写在这里，免得再猜一遍）----
-            //   * 「eval world position」= frame.worlds.front()[bone] 的平移分量 = BonePose::world
-            //     （求值的输出，**场景世界**、含实例变换）。
-            //   * 「physics position」= frame.physics_bones[bone].position = BulletPhysicsStepper 的
-            //     report().bones[bone].position（在 bullet_physics_stepper.cpp 的 end_frame 里刷）。
-            //     ★ 这条路径上**没有** NullPhysicsStepper：本算子不给 --profile 时默认 'stable'
             //     （见上面的 profile_request），并且**总是**用 make_bullet_physics_stepper() 建真 stepper
-            //     （bullets_a/bullets_b；dynamic_cast 失败就直接 fail）。SkeletonEvaluator(stepper=nullptr)
-            //     那条空实现只出现在 collapse / fk_to_ik / h1 的纯 FK 路径上：它们不跑本自检，也没有报告可读。
-            //     stepper 报的那份位置是它的**骨骼姿态缓存**（impl_->bone_pose，场景世界）：begin_frame 里由
-            //     refresh_bone_poses() 从**姿态通道**整体刷新（= 求值刚发布的"本帧动画姿态"），end_frame 里
-            //     模式 1 被物理结果整个覆盖、模式 2 **只覆盖旋转**（位置留通道里的值）。所以这条断言真正钉的是
             //     「通道里的骨姿态」与「求值最终输出的骨世界位置」在同一帧是同一个值 —— 物理的写回既没有迟到一
-            //     帧，也没有被一个假姿态喂进去。票 30 的红就是后者：deform_after_physics 的骨在第一遍被跳过
-            //     ⇒ 通道里它的位置是**父骨**的位置（详见 skeleton_evaluator.cpp 的 evaluate_pass()）。
             double worst = 0.0;
             for (const WritebackReport& report : writeback_reports) worst = max_of(worst, report.worst_distance);
             char buffer[320];
@@ -790,7 +703,6 @@ Operator make_eval_probe_operator() {
             if (!check.ok) ok = false;
         }
 
-        // ---- JSON ----
         if (const auto it = params.find("output"); it != params.end() && !it->second.empty()) {
             std::string json = "{";
             json += "\"operator\":\"eval_probe\"";
@@ -880,7 +792,6 @@ Operator make_eval_probe_operator() {
                                    "wrote " + it->second + " (" + std::to_string(json.size()) + " bytes)"));
         }
 
-        // ---- --dump_frames 落盘（票 05 的观测缝：世界矩阵 + 蒙皮顶点，逐帧逐实例）----
         if (dump_frames) {
             const std::string& path = params.at("dump_frames");
             std::error_code code;

@@ -1,32 +1,6 @@
-// bake 算子（票 06，plan §5 的算子名冻结为 "bake"）：
-//
-//   mmdm bake --model <pmx> --motion <vmd> --output-dir <dir> [--profile <name>] [--substeps N]
-//             [--start <f>] [--end <f>] [--physics on|off] [--ground-truth <jsonl>] [--stamp 0|1]
-//             （--output 是 --output-dir 的同义参数）
-//
-// 语义（ADR-0004，本票的宪法）：烘焙 = 把「模拟结果」塌陷成**纯 FK**——
-//   ① 写终值：每根被写的骨，其局部 TRS 就是求值器算出来的终值（含 IK 与物理的后果）；
-//   ② 帧 0 写 IK 关闭键：消费者不再自己解 IK（Blender 的解算器与 MMD 不同）；
 //   ③ 受付与/付与親影响的骨骼写**逆变换后的局部值**：VMD 关键帧的语义是「付与之前的局部变换」，
 //      而消费者总会重新施加付与（付与没有开关）——所以对这类骨必须先减掉消费者将要施加的付与量，
 //      否则就是 MMDBridge issue #3 的双重变换。
-//
-// 判据：任何消费者按纯 FK 播放烘出的 VMD，逐帧骨骼世界矩阵等于 MikuMikuDream 里的求值结果。
-// 本算子自带一条**可执行的自洽证据**：把烘出的文件再喂回我们自己的 reader + SkeletonEvaluator
-// （它仍然施加付与、按 IK 开关关掉 IK），逐帧与求值结果比，把最大误差打进日志；--ground-truth
-// 另写一份与 dump_bones --format json 同格式的 JSONL 供外部（Blender）比对。
-//
-// 关键帧的稠密与稀疏（票面验收项）：只有**无法用稀疏关键帧表达**的骨骼才逐帧稠密——
-//   * 被物理驱动（模式 1/2 刚体的宿主）与「模式 1 刚体宿主的直接子骨」（物理把世界位置写回宿主骨的
-//     origin，子骨的静止偏移因此逐帧变化）；
-//   * IK 链的 link（IK 的旋转是逐帧解出来的）；
-//   * deform_after_physics 的骨骼（票面明写）；
-//   * 有生效付与/付与親的骨骼（付与量逐帧由付与親的动画决定，稀疏键无法表达逆变换）。
-// 其余（纯 FK）骨骼**原样保留源动作的关键帧与插值曲线**，一个键都不多加。
-//
-// 每个模型实例一份 VMD，文件名规则：<模型文件主干名>_baked.vmd（本里程碑一次只读一个 --model）。
-// 输出目录里同时写 manifest.json（plan §6.1 的冻结模式）：inputs/outputs 的 sha256+字节数、
-// profile name/version/sha256、substeps、Bullet 版本、conventions、timeline.fps 齐全。
 #include "core/flag_scope.h"   // 票 06：flag 适用域表在 mmdm_core（唯一一份实现）
 #include "eval/math.h"
 #include "eval/motion_sampler.h"
@@ -105,7 +79,6 @@ std::string build_kind_text() {
     return kind.empty() ? std::string("unknown") : kind;
 }
 
-// profile 的 version 在文件里是字符串（"1.0.0"），manifest 的字段是整数 —— 取前导整数部分。
 long long leading_int(const std::string& text) {
     long long value = 0;
     bool any = false;
@@ -117,7 +90,6 @@ long long leading_int(const std::string& text) {
     return any ? value : 0;
 }
 
-// 路径的最后一段去掉扩展名：/a/b/那份第三方模型见证 -> 那份第三方模型见证。只用于产物命名，不做任何规范化。
 std::string file_stem(const std::string& path) {
     const std::size_t slash = path.find_last_of("/\\");
     std::string name = slash == std::string::npos ? path : path.substr(slash + 1);
@@ -192,7 +164,6 @@ std::string builtin_profile_canonical_text(const PhysicsProfile& profile) {
     return std::string(buffer);
 }
 
-// ---- 求值结果（一帧、一根骨的局部 TRS 与世界矩阵）----
 
 struct LocalPose {
     Vec3 translate;
@@ -207,16 +178,8 @@ struct EvalOutput {
     long long physics_steps = 0;
 };
 
-// 把整个区间求值一遍（逐帧、逐子步显式推进物理）。
-//
-// 物理与求值之间的接缝是**姿态通道**（core/scene.h 的 PoseChannel，票 11）：求值把「物理之前」的姿态发布到
-// scene.models[*].pose，物理读它（模式 0 跟随骨骼的驱动）并把模式 1/2 的结果写回它，求值再吃回来做
-// 「物理之后」那一遍。静置数据 Bone::origin 在整条路径上**只读**，所以这里只从 evaluator.results() 取
-// BonePose 的 translate/rotate/world —— 不读也不写场景里的静置数据（票 05 那套「物理就地改写
-// Bone::origin、下一帧才可见」的偏离已经不存在；帧 k 的产物包含帧 k 自己的子步）。
-// ★ 票 12 ★ report_progress：这一趟要不要把"已烘焙帧 / 总帧数"报给**旁听者**。
 //   * 只有**烘焙那一趟**（下面第一次调用）报 —— 它是"帧真的被烘了"这件事唯一的地方；
-//     自洽核对那几趟重放**不**报（重放的是同一批帧号：报出来会让帧序列回退，见票 12 的票面）。
+//     自洽核对那几趟重放**不**报（重放的是同一批帧号：报出来会让帧序列回退）。
 //   * 没人装出口 ⇒ report_operator_progress 只判一个线程局部变量：CLI 那条路因此一个字都不变。
 EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, int substeps, const std::string& profile_name,
                           long long start, long long end, bool want_worlds, bool report_progress = false) {
@@ -225,13 +188,11 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, int substeps, c
     out.poses.assign(static_cast<std::size_t>(end - start + 1), std::vector<LocalPose>(bone_count));
     if (want_worlds) out.worlds.assign(static_cast<std::size_t>(end - start + 1), std::vector<Mat4>(bone_count));
     SkeletonEvaluator evaluator(stepper, substeps, profile_name);
-    // 起始帧是**显式**概念（ADR-0009）：这里不是"第一帧恰好是它"，而是把 --start 明确交给求值器。
     evaluator.set_start_frame(static_cast<FrameIndex>(start));
     const long long total_frames = end - start + 1;
     for (long long frame = start; frame <= end; frame++) {
         evaluator.evaluate(scene, static_cast<FrameIndex>(frame));
-        // ★ 票 12：**每帧**一条（"已烘焙帧 / 总帧数"）。每帧而不是每 N 帧：判据要能判"进度真的跟着
-        //   帧走"（每帧 +1）；代价 = 一次线程局部变量的判断 + 一次回调（7192 帧可以忽略）。
+        // **每帧**一条（"已烘焙帧 / 总帧数"）。每帧而不是每 N 帧：判据要能判"进度真的跟着
         if (report_progress) report_operator_progress(frame - start + 1, total_frames);
         if (evaluator.results().empty()) continue;
         const std::vector<BonePose>& bones = evaluator.results().front().bones;
@@ -250,7 +211,6 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, int substeps, c
     return out;
 }
 
-// ---- 写出用的键 ----
 
 struct BakedKey {
     FrameIndex frame = 0;
@@ -297,7 +257,6 @@ io::VmdBezier curve_from_tangents(float t0, float t1) {
     return curve;
 }
 
-// 一个标量序列在键 i 处的中心差分斜率（端点退化为单侧差分）。values 与 keys 一一对应。
 float slope_at(const std::vector<float>& values, const std::vector<BakedKey>& keys, std::size_t i) {
     const std::size_t n = values.size();
     if (n < 2) return 0.0f;
@@ -424,10 +383,7 @@ Operator make_bake_operator() {
         {"stamp", false, true,
          "0 (default) or 1: add manifest.generated_at_utc (never part of the determinism comparison)"},
     };
-    // 票 06：声明我接受哪些 flag（表在 src/core/flag_scope.cpp）。声明非空 => run_operator() 在
-    // execute 之前拒绝，CLI 拿到 rc=2、Python 拿到同样的点名文本，而 execute 一次都没跑
     // （所以像 --output/--output-dir 同时给那样"拒绝 = 什么都没做"，连目录都不会被建出来）。
-    // 票 29 时代"CLI 一份 + 算子内部再调一次"的第二处调用已删：守卫现在只有入口这一处。
     op.flag_scope_error = bake_flag_scope_error;
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
@@ -456,7 +412,6 @@ Operator make_bake_operator() {
         }
         const std::string ground_truth_path = get("ground-truth");
 
-        // ---- 模型与动作 ----
         ModelInstance model;
         std::string error;
         LoadStats load_stats;
@@ -489,15 +444,11 @@ Operator make_bake_operator() {
             warn(warning.code + ": " + warning.message);
         }
 
-        // ---- 物理 profile（--profile 缺省 → 内置默认 + [WARN]，票面明写）----
         PhysicsProfileLoad profile_load;
         const std::string profile_param = get("profile");
         if (profile_param.empty()) {
             profile_load.profile = builtin_physics_profile();
-            // 内置默认必须与 profiles/stable.json **数值等价**（票面要求「缺省用 profiles/stable.json 的内置等价物」），
             // 但 src/physics 的结构默认值与那个文件有一处不同：solver.split_impulse 是 Bullet 2.76 的引擎默认 true，
-            // 而 stable.json 显式写 false（profiles/README.md 说明了为什么写 false）。tech lead 的决定是**以
-            // stable.json 为准**，所以缺省路径在这里就地对齐。不改 src/physics：那是票 05 的文件（结构默认值仍然
             // 是引擎默认 true，「内置默认」这个语义由 bake 负责）。
             // tests/test_06_bake.py::test_builtin_default_matches_the_named_stable_profile 用「不给 --profile 与
             // --profile profiles/stable.json 烘出的 VMD 逐位相同」把这条钉住：谁改了一边没改另一边，测试立刻红。
@@ -540,7 +491,6 @@ Operator make_bake_operator() {
             warn(buffer);
         }
 
-        // ---- 时间范围 ----
         long long start = 0;
         long long end = has_motion ? static_cast<long long>(model.motion.max_frame) : 0;
         if (!get("start").empty() && !parse_int(get("start"), start)) {
@@ -557,7 +507,6 @@ Operator make_bake_operator() {
         const std::size_t bone_count = model.skeleton.bones.size();
         if (bone_count == 0) return fail("bake: model '" + model_path + "' has no bones, there is nothing to bake");
 
-        // ---- 直接求值（ground truth：含 IK 与物理）----
         Scene scene;
         scene.models.push_back(std::move(model));
         scene.timeline.start = static_cast<FrameIndex>(start);
@@ -595,7 +544,6 @@ Operator make_bake_operator() {
             warn(warning.code + ": " + warning.message);
         }
 
-        // ---- 哪些骨必须逐帧稠密 ----
         std::vector<DenseReasons> dense(bone_count);
         std::vector<char> host_physics_mode1(bone_count, 0);
         for (const RigidBody& body : baked_model.rigid_bodies) {
@@ -612,14 +560,6 @@ Operator make_bake_operator() {
             const BoneIndex parent = skeleton.bones[i].parent;
             if (parent >= 0 && static_cast<std::size_t>(parent) < bone_count &&
                 host_physics_mode1[static_cast<std::size_t>(parent)] != 0) {
-                // 宿主骨被物理驱动时，它的直接子骨**曾经**必须逐帧稠密：票 11 之前物理把结果写回
-                // **静置数据** Bone::origin，子骨的静止偏移（本骨原点 - 父骨原点）因此逐帧变，稀疏键表达不了。
-                // 票 11 之后物理走姿态通道、origin 只读，子骨自己的局部量不再随物理变化 —— 这条规则于是成了
-                // **保守的冗余**（本次收尾只改注释、不动行为）。实测（那两份第三方见证，（帧域按政策移除），物理 on/off 各烘一次）：
-                // 宿主骨的直接子骨里绝大多数自己就是物理宿主骨（本来就算 physics_driver、稠密），剩下那几根纯子骨
-                // 的局部量整段只变 **float32 噪声量级**（子骨数 / 宿主子骨数 / 纯子骨数与两个偏差按政策移除）——
-                // 也就是说这些骨写出去的每一个键都是同一个值。删掉这条规则是**行为变更**（键数会少一截），
-                // 要单独做实测与验收，见票 06 Comments。
                 dense[i].physics_child = true;
             }
         }
@@ -650,7 +590,6 @@ Operator make_bake_operator() {
             }
         }
 
-        // ---- 稀疏骨骼沿用源动作的关键帧 ----
         std::vector<int> source_track(bone_count, -1);
         std::size_t unmatched_tracks = 0;
         for (std::size_t t = 0; t < baked_model.motion.bone_tracks.size(); t++) {
@@ -738,7 +677,6 @@ Operator make_bake_operator() {
                  "every IK bone, because the baked bone values are already the solved ones");
         }
 
-        // ---- 输出路径 ----
         std::error_code ec;
         std::filesystem::create_directories(std::filesystem::path(io::utf8_to_wide(output_dir)), ec);
         if (ec) return fail("cannot create output directory '" + output_dir + "': " + ec.message());
@@ -768,7 +706,7 @@ Operator make_bake_operator() {
                     file.morph_keys.push_back(out);
                 }
             }
-            // 帧 0 的 IK 关闭键（ADR-0004 的核心之一）。相机/光照键不写：烘的是模型的动作。
+            // 帧 0 的 IK 关闭键：消费者不再自己解 IK。相机/光照键不写：烘的是模型的动作。
             if (!ik_bone_names.empty()) {
                 io::VmdIkKey ik;
                 ik.frame = 0;
@@ -784,7 +722,6 @@ Operator make_bake_operator() {
             return file;
         };
 
-        // 纯 FK 重放（消费者视角）：读回烘出的文件 + SkeletonEvaluator（无物理；IK 被帧 0 的关掉键关掉）。
         bool replay_warnings_shown = false;
         auto replay = [&](std::vector<std::vector<LocalPose>>& out_poses) -> bool {
             ModelInstance replay_model;
@@ -821,8 +758,6 @@ Operator make_bake_operator() {
         std::vector<std::vector<LocalPose>> replayed_poses;
         for (int iteration = 0; iteration < kMaxIterations; iteration++) {
             iterations_used = iteration + 1;
-            // ★ 票 12：**帧数已经数完**之后的那一段也点名（它是另一种事件，不是帧进度）：
-            //   UI 那一侧据此把**文字**换成"7192/7192 帧已烘完 · 自洽核对 第 1/8 轮"——
             //   进度条量的仍然是"帧"，而"还在干什么"是**说出来**的（不拿一根假条骗人，
             //   也不给这一段编一个权重：那才是假进度）。
             report_operator_stage("self-consistency", iteration + 1, kMaxIterations);
@@ -868,9 +803,7 @@ Operator make_bake_operator() {
             if (residual_position <= kConvergedPosition && residual_angle <= kConvergedAngle) break;
         }
 
-        // ★ 票 12：收尾那一段也点名（写出 + 把盘上那份重放一遍核对）。
         report_operator_stage("final-check", 1, 1);
-        // 稠密骨骼的插值曲线从**最终轨迹**推导（稀疏骨骼保留源动作的曲线，上面已设）。
         for (std::size_t b = 0; b < bone_count; b++) {
             if (dense[b].any()) derive_dense_curves(baked[b]);
         }
@@ -882,7 +815,6 @@ Operator make_bake_operator() {
                 return fail("cannot write '" + vmd_path + "': " + write_error);
             }
         }
-        // 最终核对：把**盘上的那份文件**重放一遍（这一次不再修正）。
         {
             if (!replay(replayed_poses)) return fail(error);
             residual_position = 0.0f;
@@ -931,7 +863,6 @@ Operator make_bake_operator() {
                       ik_bone_names.size());
         info(buffer);
 
-        // ---- ground truth JSONL（与 dump_bones --format json 同格式）----
         if (!ground_truth_path.empty()) {
             if (ground_truth.worlds.empty()) {
                 return fail("internal error: --ground-truth was requested but no world matrices were captured");
@@ -963,7 +894,6 @@ Operator make_bake_operator() {
             info(buffer);
         }
 
-        // ---- manifest（plan §6.1 的冻结模式）----
         Manifest manifest;
         manifest.tool.name = kToolName;
         manifest.tool.version = MMDM_VERSION;
@@ -986,8 +916,6 @@ Operator make_bake_operator() {
         manifest.physics.gravity[0] = static_cast<double>(profile.gravity.x);
         manifest.physics.gravity[1] = static_cast<double>(profile.gravity.y);
         manifest.physics.gravity[2] = static_cast<double>(profile.gravity.z);
-        // 起始帧（ADR-0009）：机器可读的字段 + 它带来的那条代价。
-        // 代价如实记在这里：我们交付的第 0 帧（= 起始帧）比 MMD 渲染路径**少一步物理**，因为起始帧内不推进物理。
         manifest.physics.has_start_frame = true;
         manifest.physics.start_frame = start;
 
@@ -1014,8 +942,7 @@ Operator make_bake_operator() {
         }
         if (!make_entry("baked_motion", vmd_path, &entry, &error)) return fail("manifest: " + error);
         // 产物的 path 改写为**相对于 manifest 所在目录**的形式（就是文件名）：这样「同一输入 + 同一二进制，
-        // 跑到两个不同目录」得到的 manifest 才可能逐位相同（plan §6.1 硬要求 1；票 08 的
-        // tools/check_determinism.py 正是这么比的），而且路径跨机器也稳定（硬要求 6）。
+        // 跑到两个不同目录」得到的 manifest 才可能逐位相同（tools/check_determinism.py 正是这么比的），
         // 绝对路径只用于哈希与统计字节数，写出去的永远是相对形式。
         entry.path = vmd_name;
         manifest.outputs.push_back(entry);

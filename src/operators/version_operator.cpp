@@ -1,4 +1,3 @@
-// version 算子（票 01）：打印工具版本 + 链接进来的 Bullet 版本。
 #include "operators/registry.h"
 
 #include <cstdio>
@@ -52,7 +51,6 @@ Operator make_version_operator() {
         r.ok = true;
         return r;
     };
-    // invoke 留空：version 不需要交互上下文。
     return op;
 }
 

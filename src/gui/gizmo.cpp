@@ -1,7 +1,3 @@
-// 票 16：拖拽数学的实现（定义与合成次序写在 gizmo.h 的文件头）。
-//
-// 一句纪律：本文件只做"射线 + 当前变换 + 约束模式 -> 新变换"，**不碰场景、不碰动作**。
-// 把新变换落到键上是写回缝（gui/edit_seam.h）的事；本文件不知道键的存在。
 #include "gui/gizmo.h"
 
 #include "io/json_writer.h"
@@ -20,7 +16,6 @@ constexpr float kEpsilon = 1e-6f;
 
 std::string float_text(float value) { return json::number(value); }
 
-// 手柄的**规范方向**（未施加任何注入；面手柄给的是它的法向）。
 Vec3 canonical_direction(GizmoHandle handle) {
     switch (handle) {
         case GizmoHandle::TranslateX:
@@ -49,7 +44,6 @@ bool is_rotate_handle(GizmoHandle handle) {
            handle == GizmoHandle::RotateZ || handle == GizmoHandle::RotateView;
 }
 
-// 轴线上离射线最近的点（轴参数 u；轴 = pivot + u * axis）。两线平行时返回 false。
 bool closest_axis_param(const Ray &ray, const Vec3 &pivot, const Vec3 &axis, float *u_out) {
     const Vec3 w0 = pivot - ray.origin;
     const float a = dot(axis, axis);
@@ -63,7 +57,6 @@ bool closest_axis_param(const Ray &ray, const Vec3 &pivot, const Vec3 &axis, flo
     return true;
 }
 
-// 射线与过 point、法向 normal 的平面的交点（交点在**背后** = 失败：那种拖拽没有意义）。
 bool plane_hit(const Ray &ray, const Vec3 &point, const Vec3 &normal, Vec3 *out) {
     const float denom = dot(normal, ray.direction);
     if (std::fabs(denom) < kEpsilon) return false;
@@ -78,7 +71,6 @@ float snap_value(float value, float step) {
     return std::round(value / step) * step;
 }
 
-// 一次的**期望轴**（自洽性检查的基准）：它按 request 的约束模式算，**不**看注入。
 Vec3 expected_axis(const GizmoDragRequest &request) {
     const Vec3 forward = normalize(request.view_forward);
     if (request.handle == GizmoHandle::RotateView) return forward;
@@ -95,7 +87,6 @@ std::string vec3_text(const Vec3 &value) {
 
 }  // namespace
 
-// ---- 名字 <-> 枚举 ----
 bool parse_gizmo_handle(const std::string &text, GizmoHandle *out) {
     static const struct {
         const char *name;
@@ -176,7 +167,6 @@ Vec3 gizmo_handle_axis(GizmoHandle handle, const Quat &basis) {
     return normalize(quat_rotate(basis, canonical_direction(handle)));
 }
 
-// ---- 拖拽的数学（本票的核心）----
 GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
     GizmoDragOutcome outcome;
     outcome.transform = request.start;
@@ -184,17 +174,14 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
 
     const bool rotate = is_rotate_handle(request.handle);
 
-    // 测试注入：忽略约束模式（一律按 Axis 走）。
     GizmoConstraint effective = request.constraint;
     if (request.ignore_constraint) effective = GizmoConstraint::Axis;
     outcome.used_constraint = effective;
 
-    // 手柄的轴（世界）：RotateView 是视线，其余是规范方向经 basis 旋转。
     Vec3 axis = (request.handle == GizmoHandle::RotateView)
                     ? normalize(request.view_forward)
                     : gizmo_handle_axis(request.handle, request.basis);
 
-    // 测试注入：把某根轴取反（票面的反证："某个手柄的轴搞反了必须红"）。
     bool axis_injected = false;
     if (!request.flip_axis.empty() && request.handle != GizmoHandle::RotateView) {
         const Vec3 canonical = canonical_direction(request.handle);
@@ -276,7 +263,6 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
                 displacement = used_axis * amount;
             }
         }
-        // 世界位移 -> 骨骼局部（basis 的逆；space=local 时手柄轴本来就在局部坐标系里）。
         Vec3 local_delta = quat_rotate(quat_conjugate(request.basis), displacement);
         if (request.snap > 0.0f && effective != GizmoConstraint::Axis) {
             const float sx = snap_value(local_delta.x, request.snap);
@@ -288,7 +274,6 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
         outcome.transform.translate = request.start.translate + local_delta;
         outcome.axis = used_axis;
     } else {
-        // 旋转：绕世界轴 a 的角由**平面上两个交点**的夹角定（constraint=view 时轴 = 视线）。
         Vec3 world_axis = axis;
         if (request.handle == GizmoHandle::RotateView) {
             if (request.constraint != GizmoConstraint::View) {
@@ -327,7 +312,6 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
                 angle = snapped_degrees * kPi / 180.0f;
             }
         }
-        // 世界轴 -> 局部轴（父链的逆），再**左乘**（合成次序写在 gizmo.h）。
         const Vec3 local_axis = quat_rotate(quat_conjugate(request.basis), world_axis);
         outcome.transform.rotate =
             quat_normalize(quat_mul(quat_from_axis_angle(local_axis, angle), request.start.rotate));
@@ -336,8 +320,6 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
 
     outcome.ok = true;
 
-    // ★ 自洽性检查（注入命中就点名）★：实际用的轴必须等于**期望轴**，实际走的约束路必须等于
-    // **请求的约束模式**。两条注入（轴取反 / 忽略约束）各自破坏其中一条 —— 不可能悄悄成功。
     if (axis_injected || request.ignore_constraint) {
         const Vec3 expected = expected_axis(request);
         const bool axis_matches = (outcome.axis.x == expected.x && outcome.axis.y == expected.y &&
@@ -374,15 +356,11 @@ std::string gizmo_transform_json(const GizmoTransform &transform) {
            "," + json::number(transform.rotate.z) + "," + json::number(transform.rotate.w) + "]}";
 }
 
-// ================================ 票 18：屏幕空间的手柄命中 ================================
-// （几何与判定的定义写在 gizmo.h 的那一节；这里只写实现。）
 
 namespace {
 
-// 候选退场阈值：投影出来的轴向长度小于它 = 轴几乎与视线平行（分不清方向）。
 constexpr float kDegeneratePixels = 1.0f;
 
-// 点到**线段**的距离（像素）。线段退化成一个点时就是点到点的距离。
 float distance_point_segment_pixels(const Vec2 &p, const Vec2 &a, const Vec2 &b) {
     const float vx = b.x - a.x;
     const float vy = b.y - a.y;
@@ -431,8 +409,6 @@ std::vector<GizmoHandle> gizmo_handle_mode_handles(GizmoHandleMode mode) {
     return {GizmoHandle::RotateX, GizmoHandle::RotateY, GizmoHandle::RotateZ, GizmoHandle::RotateView};
 }
 
-// 世界点 -> 像素。只读投影矩阵**自己的项**（m[0] / m[5] / m[15]）：与 viewport_pixel_ray() 的反解
-// 用的是同一组项、同一条"这是透视还是正交"的判据（m[15]），所以两边的约定不可能漂。
 bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width, int height,
                             const Vec3 &point, Vec2 *out, std::string *error) {
     const auto fail = [error](const std::string &message) {
@@ -488,7 +464,6 @@ GizmoHandleHit decide_handle_hit_core(const GizmoHitRequest &request,
     for (std::size_t i = 0; i < candidates.size(); i++) {
         const GizmoHitCandidate &candidate = candidates[i];
         if (candidate.degenerate || candidate.distance < 0.0f) continue;
-        // 距离严格更小才换人 ⇒ 相等时**先到先得**（候选顺序固定：x, y, z, rotate_view）。
         if (best < 0 || candidate.distance < best_distance) {
             best = static_cast<int>(i);
             best_distance = candidate.distance;
@@ -501,7 +476,6 @@ GizmoHandleHit decide_handle_hit_core(const GizmoHitRequest &request,
         out.distance = best_distance;
         out.winner_index = best;
     } else if (best >= 0) {
-        // 未命中也要说"差多少、最近的是谁"：判据是**没命中**，而点名的对象仍要能读出来。
         out.distance = best_distance;
         out.winner_index = best;
     }
@@ -552,13 +526,9 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
                                 request.pivot, &hit.pivot_screen, &why)) {
         return fail("[FAIL] gizmo hit: 枢轴 (" + vec3_text(request.pivot) + ") 投不出屏幕坐标：" + why);
     }
-    // 视线方向（世界，单位）：view 的刚体逆的 +Z —— 与 eval/camera.h 的"相机看向 +Z"同一条约定
-    //（gizmo_session.cpp 的 camera_forward() 走的是同一个式子，两处都只读 view）。
     const Mat4 world = mat4_inverse_rigid(request.view);
     hit.view_forward = normalize(mat4_transform_direction(world, Vec3{0.0f, 0.0f, 1.0f}));
 
-    // 枢轴处的"世界/像素比"：只用投影矩阵自己的 p11（m[5]）与相机空间 z（view * P）——
-    // 与 viewport_pixel_ray() 的反解同一组项、同一条透视/正交判据（m[15]）。
     const Vec3 pivot_camera = mat4_transform_point(request.view, request.pivot);
     const float p11 = request.projection.m[5];
     const bool orthographic = (request.projection.m[15] != 0.0f);
@@ -580,7 +550,6 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
         candidate.handle = handle;
         candidate.name = gizmo_handle_name(handle);
         if (handle == GizmoHandle::RotateView) {
-            // 外圈：圆心 = 枢轴的屏幕位置、半径 = handle_pixels。距离 = |点到圆心的距离 - 半径|。
             candidate.axis = hit.view_forward;
             candidate.screen_a = hit.pivot_screen;
             candidate.radius = request.handle_pixels;
@@ -608,10 +577,7 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
         candidate.screen_a = hit.pivot_screen;
         candidate.screen_b = endpoint;
         if (length_pixels < kDegeneratePixels) {
-            // 轴几乎与视线平行：投影到屏幕上短得**分不清方向** ⇒ 这根候选退场。
-            // ★ 不许把投影出来的方向归一化成一根固定长度的箭头 ★ —— 那会把一根与视线几乎平行的轴
             // 放大成 90 像素（实测过：默认相机下 +Z 的 1.4 像素投影变成了与 +Y 一模一样的竖线，
-            // 于是"点的是哪一根"有两义）。定义见 gizmo.h 的几何一节。
             candidate.degenerate = true;
             candidate.distance = -1.0f;
             hit.degenerate_count++;
@@ -622,8 +588,6 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
         hit.candidates.push_back(candidate);
     }
 
-    // ★ 判定 ★：先算**正确判定**（容差生效），再（只有注入时）算被注入的判定。
-    // 正确判定永远是按 request.tolerance_pixels 判的 —— 注入改不了它，所以注入不可能悄悄成功。
     const GizmoHandleHit correct = decide_handle_hit_core(request, hit.candidates, false);
     std::string injection_warning;
     const bool nearest = gizmo_hit_injection_active(&injection_warning);

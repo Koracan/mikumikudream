@@ -36,7 +36,6 @@ std::string format_text(const char* format, ...) {
 
 btVector3 to_bt(const Vec3& value) { return btVector3(value.x, value.y, value.z); }
 
-// 姿态通道（core/scene.h）的旋转是四元数 (x, y, z, w)；喂给 Bullet 之前先确认能归一化。
 btQuaternion quaternion_from_vec4(const Vec4& value) {
     btQuaternion quaternion(value.x, value.y, value.z, value.w);
     if (quaternion.length2() > 0.0f) {
@@ -51,7 +50,6 @@ Vec4 to_vec4(const btQuaternion& value) { return Vec4{value.x(), value.y(), valu
 
 // 刚体/关节的初始旋转：rotMat = Ry * Rx * Rz（plan §10.2，抄 saba 的刚体创建：
 // 先 Z、再 X、再 Y 作用到向量上）。注意 saba 的关节用的是 btMatrix3x3::setEulerZYX（X 先动），
-// 两者顺序不同；本票按 plan 的 §10.2 只对刚体用了 Ry*Rx*Rz，关节也用同一个函数（见 Comments 的偏离说明）。
 btMatrix3x3 rotation_matrix_mmd(const Vec3& euler_rad) {
     // btMatrix3x3 在 2.76 只有 setRotation(btQuaternion)，所以逐轴构造四元数再转矩阵。
     const btMatrix3x3 rx(btQuaternion(btVector3(1.0f, 0.0f, 0.0f), euler_rad.x));
@@ -74,8 +72,6 @@ btTransform translation_transform(const Vec3& origin) {
     return transform;
 }
 
-// 实例变换（票 05）→ btTransform（scene <- model）。旋转矩阵直接取 core 的 basis（**唯一**一份
-// 四元数→矩阵实现）；h1.cpp:67 用同样的行主序顺序拼 btMatrix3x3。
 btTransform instance_bt_transform(const InstanceTransform& transform) {
     const InstanceTransformBasis basis = instance_transform_basis(transform);
     btTransform out;
@@ -86,7 +82,6 @@ btTransform instance_bt_transform(const InstanceTransform& transform) {
     return out;
 }
 
-// 姿态通道（模型空间）的一根骨 → 场景世界的 btTransform。
 btTransform pose_sample_to_world(const InstanceTransform& transform, const BonePoseSample& sample) {
     btTransform local;
     local.setOrigin(to_bt(sample.position));
@@ -120,7 +115,6 @@ int mode_byte(RigidBodyMode mode) {
     }
 }
 
-// 模式 0（跟随骨骼）的刚体：世界变换由骨骼当前姿态驱动（saba 的 KinematicMotionState 同义）。
 class BoneDrivenMotionState : public btMotionState {
 public:
     void set_world(const btTransform& transform) { transform_ = transform; }
@@ -142,7 +136,6 @@ struct BodyBinding {
     btTransform inverse_offset;
 };
 
-// joint.type_byte（文件里的原始字节）在 PMX 规范里的语义。
 JointType spec_joint_type(int type_byte) {
     switch (type_byte) {
     case 0: return JointType::Spring6Dof;
@@ -171,21 +164,15 @@ struct BulletPhysicsStepper::Impl {
     std::vector<std::unique_ptr<btTypedConstraint>> constraints;
     std::vector<std::unique_ptr<BodyBinding>> bindings;
 
-    // 每个实例的实例变换（票 05）：scene <- model 与它的逆，build() 时从 ModelInstance::transform 算一次。
-    // **本文件里的「世界」一律是共享物理世界的世界**：刚体、关节、bone_pose 都在场景世界里。
     // 姿态通道（core/scene.h）是**模型空间**的，所以只有在「读通道」与「写通道」两处乘/乘逆。
     std::vector<btTransform> instance_world;
     std::vector<btTransform> instance_world_inverse;
 
-    // 骨骼当前姿态（内部缓存，**场景世界**）：有姿态通道（scene.h 的 PoseChannel）时来自通道里的
-    // **动画姿态**乘上实例变换；没有通道时退回静置（origin + 单位旋转）乘实例变换。
-    // 物理的写回结果也进这里（模式 1/2），所以模式 0 的刚体下一帧拿到的还是场景世界。
     std::vector<std::vector<btTransform>> bone_pose;
     std::vector<std::vector<char>> driven_position;   // 没有姿态通道时：模式 1 宿主的位置由物理写回
     std::vector<std::vector<char>> driven_rotation;   // 没有姿态通道时：模式 1/2 宿主的旋转由物理写回
 
     bool built = false;
-    // 本帧有没有真的推进过物理（ADR-0009：起始帧上没有 -> end_frame 不回写姿态通道）。
     bool advanced_this_frame = false;
     // 上一帧的帧号：求值把时间倒回去（重跑同一段帧）时要重建世界，否则第二次跑会带着第一次的物理状态。
     FrameIndex last_frame = 0;
@@ -195,9 +182,7 @@ struct BulletPhysicsStepper::Impl {
 
     // 析构顺序是**必须显式管**的：btDiscreteDynamicsWorld 的析构会用它的碰撞对象与约束列表，
     // 如果先析构 bodies/constraints 再析构 world，就是「世界握着已经释放的指针」（实测：
-    // 那份第三方模型见证 的 （数量按政策移除） + （数量按政策移除）下，偶发**访问违规**（access violation）—— 典型的 use-after-free）。
     // 成员默认按声明逆序析构，所以这里显式按引用关系倒着拆：世界 → 约束 → 刚体 → 运动状态 → 形状 → 求解器/宽相/分发器。
-    // 重建世界（帧回退时）走同一个函数，警告集合（warned）保留：同一批警告不重复。
     void reset_world() {
         world.reset();
         constraints.clear();
@@ -227,8 +212,6 @@ struct BulletPhysicsStepper::Impl {
     }
 
     void build(Scene& scene, const PhysicsProfile& profile, PhysicsRunReport& report);
-    // 把「骨骼当前姿态」从姿态通道刷进内部缓存（**场景世界**）；没有通道时退回静置 origin + 单位旋转。
-    // 建世界与每帧开始各刷一次：建世界那一次决定刚体**初值**（ADR-0009：取自起始帧的动画姿态）。
     void refresh_bone_poses(Scene& scene);
     void build_body(Scene& scene, const PhysicsProfile& profile, std::size_t model_index, int rigid_body_index,
                     PhysicsRunReport& report);
@@ -236,7 +219,6 @@ struct BulletPhysicsStepper::Impl {
                      PhysicsRunReport& report);
     btRigidBody* find_body(std::size_t model_index, int rigid_body_index) const;
 
-    // 实例变换（场景世界 <- 模型空间）。查不到时退回单位变换：只会发生在 build() 之外的防御路径上。
     const btTransform& instance_of(std::size_t model) const {
         static const btTransform identity = btTransform::getIdentity();
         return model < instance_world.size() ? instance_world[model] : identity;
@@ -263,7 +245,6 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
     solver = std::make_unique<btSequentialImpulseConstraintSolver>();
     world = std::make_unique<btDiscreteDynamicsWorld>(dispatcher.get(), broadphase.get(), solver.get(), config.get());
 
-    // 重力：MMD 单位下是 -98（见 core/scene.h 的三条证据）；profile 覆盖它。
     world->setGravity(to_bt(profile.gravity));
     scene.physics.gravity = profile.gravity;
 
@@ -283,8 +264,6 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
     instance_world.assign(scene.models.size(), btTransform::getIdentity());
     instance_world_inverse.assign(scene.models.size(), btTransform::getIdentity());
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
-        // 实例变换（票 05）：模型空间 -> 场景世界。单位变换下 instance_of() 是精确单位矩阵，
-        // 所以「没给 transform」的那些运行与改之前逐位相同（既有样机的数字不动）。
         instance_world[model] = instance_bt_transform(scene.models[model].transform);
         instance_world_inverse[model] = instance_world[model].inverse();
         const std::size_t bone_count = scene.models[model].skeleton.bones.size();
@@ -292,23 +271,18 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
         driven_position[model].assign(bone_count, 0);
         driven_rotation[model].assign(bone_count, 0);
         for (std::size_t bone = 0; bone < bone_count; ++bone) {
-            // 内部缓存是**场景世界**的：静置原点（模型空间）乘实例变换。
             bone_pose[model][bone] = instance_world[model] *
                                      translation_transform(scene.models[model].skeleton.bones[bone].origin);
         }
     }
 
-    // ★ 起始帧的骨骼姿态（ADR-0009）★：求值器每帧**先**把该帧的动画姿态发布到姿态通道，物理才
-    //   begin_frame -> build。所以这里刷出来的就是**起始帧的动画姿态**，下面的 build_body 用它定刚体初值。
     refresh_bone_poses(scene);
 
-    // 刚体：先把所有实例的刚体装进**同一个世界**（多模型碰撞就此成立）。
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
         for (std::size_t index = 0; index < scene.models[model].rigid_bodies.size(); ++index) {
             build_body(scene, profile, model, static_cast<int>(index), report);
         }
     }
-    // 关节：刚体都就位之后再建（关节帧要用刚体的初始世界变换）。
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
         for (std::size_t index = 0; index < scene.models[model].joints.size(); ++index) {
             build_joint(scene, profile, model, static_cast<int>(index), report);
@@ -319,14 +293,8 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
 }
 
 void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene& scene) {
-    // 1) 刷新内部骨骼姿态：优先用**姿态通道**（求值每帧发布的动画姿态）—— 模式 0（跟随骨骼）的刚体
-    //    因此跟随的是**动画骨骼**，而不是静置骨骼（票 11 修复的功能性错误），动态刚体的初值也取自它。
-    //    ★ 这里是通道契约的**读侧**（票 30）：通道必须对每一根骨都带"本骨自己的本帧姿态"。求值侧曾经对
     //    deform_after_physics 的骨在第一遍跳过计算，于是通道里那根骨带着**父骨**的世界变换来到这里 ——
     //    模式 0 把刚体摆到父骨处、模式 2 拿父骨的位置去对位置、报告里那根骨的位置也是父骨的。
-    //    修法在求值侧（skeleton_evaluator.cpp 的 evaluate_pass），本文件的读写语义一个字都没改。
-    //    没有姿态通道时（physics_probe 这类直接驱动物理世界的自检调用方）退回静置 origin + 单位旋转，
-    //    并保留物理自己在上一帧写回的结果（那些调用方没有求值器来每帧重新发布姿态）。
     for (std::size_t model = 0; model < scene.models.size() && model < bone_pose.size(); ++model) {
         const DeformSkeleton& skeleton = scene.models[model].skeleton;
         const PoseChannel& channel = scene.models[model].pose;
@@ -334,10 +302,8 @@ void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene& scene) {
         for (std::size_t bone = 0; bone < skeleton.bones.size() && bone < bone_pose[model].size(); ++bone) {
             btTransform& pose = bone_pose[model][bone];
             if (posed) {
-                // 姿态通道是**模型空间**的（core/scene.h）：乘上实例变换才是共享物理世界的姿态。
                 // ★ 单位实例变换必须**逐位**走回旧路径：旧代码是 setRotation(通道里的四元数)，
                 //   而「乘单位变换再 getRotation()」会把四元数从矩阵里重新提取、再按 length2 归一化一次，
-                //   两者差最后几位 —— 那会让「单位变换」也改数字（实测：那份第三方模型见证 烘焙产物的第 （数量按政策移除）起不同）。
                 if (instance_transform_is_identity(scene.models[model].transform)) {
                     const BonePoseSample& sample = channel.bones[bone];
                     pose.setOrigin(to_bt(sample.position));
@@ -349,15 +315,10 @@ void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene& scene) {
                 driven_rotation[model][bone] = 0;
             } else {
                 if (!driven_position[model][bone]) {
-                    // 没有姿态通道（physics_probe 这类直接驱动世界的自检调用方）：退回静置原点，
-                    // 但静置是模型空间的，所以照样要乘实例变换。
                     pose.setOrigin(to_bt(instance_transform_point(scene.models[model].transform,
                                                                   skeleton.bones[bone].origin)));
                 }
                 if (!driven_rotation[model][bone]) {
-                    // 静置旋转在模型空间里恒为单位，在场景世界里就是**实例自己的旋转**；单位实例变换下
-                    // 仍然是精确的单位四元数（与旧代码逐位相同 —— 这条路径是 physics_probe 那种
-                    // 「没有姿态通道」的调用方走的）。
                     if (instance_transform_is_identity(scene.models[model].transform)) {
                         pose.setRotation(btQuaternion(0.0f, 0.0f, 0.0f, 1.0f));
                     } else {
@@ -394,7 +355,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
     const std::string label = format_text("model %zu '%s' rigid body %d '%s'", model_index, model.name.c_str(),
                                           rigid_body_index, entry.name.c_str());
 
-    // ---- 形状 ----
     std::unique_ptr<btCollisionShape> shape;
     switch (rb.shape) {
     case RigidBodyShape::Sphere:
@@ -416,7 +376,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
             return;
         }
         if (rb.size.x == 0.0f || rb.size.y == 0.0f || rb.size.z == 0.0f) {
-            // 真实资产里存在「零厚度」的方块刚体（那份第三方模型见证 有 （数量按政策移除） sway 骨是这样）。saba 原样交给
             // btBoxShape（退化盒子）；我们也原样建（不悄悄填 epsilon、也不丢掉这个刚体），但要说明后果：
             // 该轴上的转动惯量为 0 → 绕它转不了，碰撞是退化凸体，接触可能不稳。
             warn_once("degenerate-box:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index),
@@ -431,7 +390,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
     case RigidBodyShape::Capsule:
         // 照 saba 直取：btCapsuleShape(radius = size.x, height = size.y)。
         // 注意：core/scene.h 把 size.y 描述成「半高」，而 Bullet 的 height 参数是两半球心之间的距离
-        // （总长 = height + 2*radius）。我们不做 ×2 的换算，与 saba 一致（见票 05 的 Comments 的偏离说明）。
         if (!(rb.size.x > 0.0f && rb.size.y >= 0.0f)) {
             warn_once("shape:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index),
                       label + ": capsule radius must be > 0 and height >= 0, got (" + std::to_string(rb.size.x) +
@@ -448,9 +406,7 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
         return;
     }
 
-    // ---- 骨骼**建模**姿态与 offset ----
     // offset = inverse(骨骼全局变换) * rbMat（plan §10.2）。骨骼全局变换用**建模姿态**（Bone::origin + 单位旋转），
-    // 只在建世界时算一次；之后 scene 里的 origin 被物理写回覆盖也不影响这个设定。
     // 注意这里的 bone_rest_world 是**静置**（CONTEXT.md 的「静置」）：它只是 offset 的基准，**不是**刚体初值。
     btTransform bone_rest_world;
     if (rb.bone >= 0 && static_cast<std::size_t>(rb.bone) < model.skeleton.bones.size()) {
@@ -463,18 +419,12 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
                       "pose, and there is nowhere to write the physics result back. Consequence: mode-1/2 results for "
                       "this body are visible in the physics report but not in the deform skeleton.");
     }
-    // ★ 票 05：offset 的两个因子都是**模型空间**的量。实例变换在两边同时出现、互相抵消，所以它
     //   不进 offset —— 单位变换因此与「不乘」逐位相同，纯平移（--model2-offset）也不再改变 offset 的数值。
     const btTransform rb_mat_model = mmd_transform(rb.origin, rb.orientation);
     const btTransform offset = bone_rest_world.inverse() * rb_mat_model;
 
-    // ---- 刚体初值：起始帧的动画姿态所驱动的骨骼位置（ADR-0009）----
     // body_world(起始帧) = bone_pose(起始帧) * offset，与模式 0 每帧的摆位（begin_frame 的 kinematic
-    // 摆位）**同一个公式**，所以两者不可能漂移。bone_pose 来自姿态通道 —— 求值器在 begin_frame 之前
-    // 已经把**起始帧的动画姿态**发布上去了（build() 的注释）。
     // 没有宿主骨、或没有姿态通道（physics_probe 这类直接驱动物理世界的自检调用方）时退回
-    // 「实例变换 ∘ 刚体的建模摆放」：那条路径上不存在「该帧的动画姿态」可取，这也是改之前**所有**
-    // 刚体都走的路径（把**静置**位当成物理初值 —— 静置不是任何一帧的姿态）。
     const bool have_host_pose =
         rb.bone >= 0 && static_cast<std::size_t>(rb.bone) < model.skeleton.bones.size() &&
         static_cast<std::size_t>(rb.bone) < bone_pose[model_index].size();
@@ -483,13 +433,11 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
     entry.initial_position = to_vec3(rb_mat.getOrigin());
     entry.initial_rotation = to_vec4(rb_mat.getRotation());
 
-    // ---- 质量 / 惯量 ----
     btScalar mass = 0.0f;
     if (rb.mode != RigidBodyMode::FollowBone) {
         mass = rb.mass;
     }
     if (rb.mode == RigidBodyMode::FollowBone && rb.mass != 0.0f) {
-        // MMD/saba 的语义：模式 0 一律质量 0（运动学），文件里的质量不参与。
     } else if (rb.mode != RigidBodyMode::FollowBone && !(rb.mass > 0.0f)) {
         warn_once("mass:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index),
                   label + ": mode is " + entry.mode + " but mass is " + std::to_string(rb.mass) +
@@ -501,7 +449,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
         shape->calculateLocalInertia(mass, inertia);
     }
 
-    // ---- 运动状态 ----
     const bool kinematic = rb.mode == RigidBodyMode::FollowBone || rb.mode == RigidBodyMode::Unknown;
     btMotionState* motion_state = nullptr;
     BoneDrivenMotionState* kinematic_state = nullptr;
@@ -515,7 +462,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
         motion_state = dynamic_states.back().get();
     }
 
-    // ---- 刚体 ----
     btRigidBody::btRigidBodyConstructionInfo info(mass, motion_state, shape.get(), inertia);
     info.m_linearDamping = rb.linear_damping;
     info.m_angularDamping = rb.angular_damping;
@@ -532,12 +478,9 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
     btRigidBody* body = bodies.back().get();
     shapes.push_back(std::move(shape));
 
-    // ---- 线速度与角速度**显式清零**（ADR-0009 的"零速度"这一半）----
-    // 为什么够：btRigidBody 新建时本来就是 0 速度，所以在"世界每次都现建"的当前实现里这一行是**冗余的**；
     // 它在这里是为了让「初态 = 该帧动画姿态 + 零速度」在代码里是一个**写明的事实**而不是引擎的默认值 ——
     // 世界会被重建（帧回退 / 同一起始帧重跑，见 begin_frame 的 world-rewound），而"新建"这个前提一旦被
     // 后来的预滚、世界复用或运动状态拷贝打破，少了这一行就会有速度从前一次运行里悄悄带进来，**且无人报错**。
-    // 位置在刚体拿到最终初值之后、加进世界之前；清速度/清力都不改变上面那个初值。
     body->setLinearVelocity(btVector3(0.0f, 0.0f, 0.0f));
     body->setAngularVelocity(btVector3(0.0f, 0.0f, 0.0f));
     body->clearForces();
@@ -548,15 +491,12 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
         body->setCollisionFlags(body->getCollisionFlags() | btCollisionObject::CF_KINEMATIC_OBJECT);
     }
     if (profile.sleeping.disable_deactivation) {
-        // 默认（stable profile / MMD、saba 的做法）对**每一个**刚体都关掉自动休眠。
         // 注意这里必须包含运动学刚体：btSimulationIslandManager::updateActivationState
         //（btSimulationIslandManager.cpp:194-201）规定「岛里只要有一个 DISABLE_DEACTIVATION 的物体，
         // 整个岛永不休眠」，所以只给动力学刚体关、给支撑它的运动学地面开着，等于岛永远睡不着。
-        // 反过来，profile 把 disable_deactivation 设成 false 时，休眠才真的可能发生（见 tests/test_05_profile.py）。
         body->setActivationState(DISABLE_DEACTIVATION);
     }
 
-    // ---- 碰撞组 / 掩码 ----
     int group = rb.collision_group;
     if (group < 0 || group > 15) {
         warn_once("group:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index),
@@ -572,7 +512,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
                           "no contacts are generated for it.");
     }
     // 注意：这里用 Bullet 的语义（mask = 可碰撞组的位集），与 saba 的 addRigidBody(body, 1 << group, mask) 一致；
-    // PMX 规范的措辞是「非衝突グループフラグ」（置位表示不碰撞），两者相反。见票 05 的 Comments。
     world->addRigidBody(body, 1 << group, rb.collision_mask);
 
     auto binding = std::make_unique<BodyBinding>();
@@ -587,7 +526,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
     body->setUserPointer(binding.get());
     bindings.push_back(std::move(binding));
 
-    // ---- 阻尼夹取（btRigidBody.cpp:149-153）与极端值 ----
     entry.mass = static_cast<float>(mass);
     entry.linear_damping_effective = body->getLinearDamping();
     entry.angular_damping_effective = body->getAngularDamping();
@@ -632,7 +570,6 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
                               static_cast<double>(entry.angular_damping_effective), consequence.c_str()));
     }
 
-    // 合法但极端的值：原样透传给 Bullet（不改），但在报告里点名 + 说明后果。
     if (entry.friction_effective == 0.0f) {
         entry.extreme.push_back("friction=0 (passed through unchanged: the body slides without any friction, no "
                                 "tangential impulse is applied at contacts)");
@@ -702,9 +639,7 @@ void BulletPhysicsStepper::Impl::build_joint(Scene& scene, const PhysicsProfile&
         return;
     }
 
-    // 关节帧：两个刚体各拿「关节世界变换」在自己局部空间里的表示（PMX/saba 的语义：
     // 两个帧在初始姿态下重合，于是限位是相对**初始相对姿态**的）。
-    // 关节帧在**场景世界**（刚体的世界变换就在那个空间里）：关节的建模位置乘实例变换。
     // 关节的 origin/orientation 是**模型空间**的静置数据，本行只读它、不改它。
     const btTransform joint_world = instance_of(model_index) * mmd_transform(joint.origin, joint.orientation);
     const btTransform frame_a = body_a->getWorldTransform().inverse() * joint_world;
@@ -758,7 +693,6 @@ void BulletPhysicsStepper::Impl::build_joint(Scene& scene, const PhysicsProfile&
         }
         constraint = std::move(spring);
         if (!byte_available) {
-            // 回退已经发过警告
         } else if (joint.linear_stiffness.x != 0.0f || joint.linear_stiffness.y != 0.0f ||
                    joint.linear_stiffness.z != 0.0f || joint.angular_stiffness.x != 0.0f ||
                    joint.angular_stiffness.y != 0.0f || joint.angular_stiffness.z != 0.0f) {
@@ -853,7 +787,6 @@ void BulletPhysicsStepper::Impl::build_joint(Scene& scene, const PhysicsProfile&
     report.joints.push_back(std::move(entry));
 }
 
-// ---------------------------------------------------------------- 步进器
 
 BulletPhysicsStepper::BulletPhysicsStepper(const PhysicsProfile& profile) : impl_(new Impl()), profile_(profile) {
     substeps_ = profile_.substeps;
@@ -877,8 +810,6 @@ void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
         report_.step_seconds = step_seconds_;
         impl_->build(scene, profile_, report_);
     } else if (impl_->has_last_frame && frame <= impl_->last_frame) {
-        // 求值把时间倒回去了（典型情形：同一个 Scene 从同一个起始帧重跑一遍，见票 11 的幂等性验收）。
-        // 物理世界必须回到初始状态重建：否则第二遍会带着第一遍留下来的物理状态，「同一起始帧连跑两次
         // 逐位相同」不成立。重建的输入只有场景数据与 profile，所以重建本身是确定的。
         const FrameIndex previous = impl_->last_frame;
         impl_->reset_world();
@@ -899,21 +830,14 @@ void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
     }
     impl_->last_frame = frame;
     impl_->has_last_frame = true;
-    // 本帧有没有推进过物理由 substep() 置位；起始帧上求值器一个 substep 都不调用，所以这里先清零
-    // （ADR-0009：起始帧内不推进物理 -> end_frame 也不回写姿态通道）。
     impl_->advanced_this_frame = false;
 
-    // 1) 刷新内部骨骼姿态（**抽成了 refresh_bone_poses**：建世界时也要刷一次 —— 刚体初值取自
-    //    起始帧的动画姿态，见 build() 与 build_body()）。
     impl_->refresh_bone_poses(scene);
-    // 2) 模式 0（跟随骨骼）：把运动学刚体摆到「骨骼当前姿态 * offset」。
     for (const auto& binding : impl_->bindings) {
         if (binding->kinematic_state == nullptr) continue;
         if (binding->bone < 0 || static_cast<std::size_t>(binding->bone) >= impl_->bone_pose[binding->model].size()) {
             continue;   // 没有宿主骨（建世界时已警告）：保持刚体自己的初始变换
         }
-        // bone_pose 是**场景世界**的骨骼姿态，offset 是模型空间的相对变换 —— 右乘它即得场景世界里的
-        // 刚体姿态（实例变换已经在 bone_pose 里，不在 offset 里，见 build_body 的注释）。
         const btTransform bone_world =
             impl_->bone_pose[binding->model][static_cast<std::size_t>(binding->bone)];
         binding->kinematic_state->set_world(bone_world * binding->offset);
@@ -922,7 +846,6 @@ void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
 
 void BulletPhysicsStepper::substep(Scene& scene, const PhysicsStepContext& context) {
     if (!impl_->built) {
-        // 防御：调用方没按接口先调 begin_frame（正常路径不会发生）。
         impl_->warn_once("no-begin-frame",
                          "substep() was called before begin_frame(); the world is built on the fly and mode-0 bodies "
                          "stay at their initial pose for this frame");
@@ -964,21 +887,13 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
     (void)frame;
     if (!impl_->built) return;
 
-    // ★ 起始帧不推进物理，因此也不回写（ADR-0009）★
-    // 回写会把姿态通道里 physics_driven 的条目置位，求值随后把它吃进来 —— 那正是「起始帧的输出是
-    // 作者写下的姿态再前进该帧的子步」这条被 ADR-0009 否掉的语义。跳过整段回写之后，起始帧的姿态通道
     // 保持 publish_pose() 发布的 FK 姿态，求值输出因此**逐位**等于该帧的 FK 姿态（与 --physics off 的那
-    // 一次逐位相同）。下面的报告刷新照常跑：它读的是 bone_pose/driven_*，不需要回写。
-    // advanced = false 时这一帧一个子步都没跑（起始帧）：整个写回循环一次都不进（break 在循环头，
-    // 循环体本身是循环不变量）。下面的报告刷新照常跑 —— 它读的是 bone_pose/driven_*，与回写无关。
     const bool advanced = impl_->advanced_this_frame;
     for (const auto& binding : impl_->bindings) {
         if (!advanced) break;
         if (binding->mode != RigidBodyMode::Physics && binding->mode != RigidBodyMode::PhysicsAndBone) {
             continue;   // 模式 0：骨骼驱动刚体，物理不反向写
         }
-        // body_world 是场景世界里的刚体，inverse_offset 是模型空间的相对变换（见 build_body）：
-        // 右乘它得到**场景世界**里的骨骼姿态。写回内部缓存的就是这一份，报告也用它。
         const btTransform body_world = binding->body->getWorldTransform();
         const btTransform bone_world = body_world * binding->inverse_offset;
         if (binding->bone < 0 || static_cast<std::size_t>(binding->bone) >= impl_->bone_pose[binding->model].size()) {
@@ -989,12 +904,7 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
         pose.setRotation(bone_world.getRotation());
         impl_->driven_rotation[binding->model][bone] = 1;
 
-        // 写回的目标是**姿态通道**（票 11）：静置数据 Bone::origin 从此不再被物理改写。
-        // 姿态通道是**模型空间**的，所以写进去之前乘实例变换的逆（票 05）。
-        // ★ 逐位纪律：这份模型空间姿态必须与旧代码（没有实例变换时直接写 pose）**逐位相同**。
-        //   旧代码写的是 [bone_world.origin | setRotation(bone_world.getRotation())]，所以这里也走
         //   setOrigin + setRotation(getRotation())：setRotation **会按 length2 再归一化一次**，
-        //   直接拿矩阵里的四元数会差最后几位（实测：那份第三方模型见证 的烘焙 VMD 从第 （数量按政策移除）起不同）。
         PoseChannel& channel = scene.models[binding->model].pose;
         const bool posed = channel.aligned(impl_->bone_pose[binding->model].size());
         const btTransform in_model = impl_->instance_inverse_of(binding->model) * bone_world;
@@ -1002,21 +912,17 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
         model_bone.setOrigin(in_model.getOrigin());
         model_bone.setRotation(in_model.getRotation());
         if (binding->mode == RigidBodyMode::Physics) {
-            // 模式 1「物理演算」：刚体（含旋转）整个写回骨骼姿态。
             pose.setOrigin(bone_world.getOrigin());
             impl_->driven_position[binding->model][bone] = 1;
             if (posed) channel.bones[bone].position = to_vec3(model_bone.getOrigin());
         }
-        // 模式 2「物理演算 + 骨骼位置合わせ」：旋转取物理，位置保持骨骼自己的（saba 的
         // DynamicAndBoneMergeMotionState 就是 btGlobal[3] = global[3]）：通道里的位置是求值发布的
-        // **动画姿态**位置，这里不动它。
         if (posed) {
             channel.bones[bone].rotation = to_vec4(model_bone.getRotation());
             channel.bones[bone].physics_driven = true;
         }
     }
 
-    // 把物理姿态整理成报告（票 04 从这里拿旋转分量）。
     report_.bones.clear();
     for (std::size_t model = 0; model < impl_->bone_pose.size(); ++model) {
         for (std::size_t bone = 0; bone < impl_->bone_pose[model].size(); ++bone) {
@@ -1058,7 +964,6 @@ PhysicsContactStats BulletPhysicsStepper::contacts() const {
     const int count = impl_->dispatcher->getNumManifolds();
     for (int i = 0; i < count; ++i) {
         const btPersistentManifold* manifold = impl_->dispatcher->getManifoldByIndexInternal(i);
-        // 2.76 的 btPersistentManifold::getBody0/1 返回 void*，必须显式转换。
         const auto* body_a = btRigidBody::upcast(static_cast<const btCollisionObject*>(manifold->getBody0()));
         const auto* body_b = btRigidBody::upcast(static_cast<const btCollisionObject*>(manifold->getBody1()));
         if (body_a == nullptr || body_b == nullptr) continue;

@@ -43,7 +43,6 @@ bool fail_type(const std::string& manifest_path, const std::string& dotted, cons
     return false;
 }
 
-// ---- 逐字段取值（缺必需字段 / 类型不对都给出**字段全名**，票面要求「信息明确」）----
 
 bool take_string(const Value& object, const std::string& dotted, const std::string& manifest_path, bool required,
                  std::string* out, std::string* err) {
@@ -163,7 +162,6 @@ bool validate_entries(const std::vector<ManifestEntry>& entries, const std::stri
     return true;
 }
 
-// 写侧自洽性：宁可在写之前失败，也不要落下一份自相矛盾的 manifest（票面：字段缺失/不自洽要明确报错）。
 bool validate_for_write(const Manifest& manifest, std::string* err) {
     if (manifest.schema != kManifestSchema) {
         set_err(err, "manifest schema must be '" + std::string(kManifestSchema) + "', got '" + manifest.schema + "'");
@@ -352,7 +350,6 @@ std::string manifest_json(const Manifest& manifest, bool stamp) {
            ",\"substeps\":" + json::integer(manifest.physics.substeps) +
            ",\"gravity\":[" + json::number(manifest.physics.gravity[0]) + "," +
            json::number(manifest.physics.gravity[1]) + "," + json::number(manifest.physics.gravity[2]) + "]";
-    // 起始帧（ADR-0009）是**可选字段**：只有写入方真的记过它才出现（见 manifest.h 的说明）。
     if (manifest.physics.has_start_frame) {
         out += ",\"start_frame\":" + json::integer(manifest.physics.start_frame);
     }
@@ -480,7 +477,6 @@ bool read_manifest(const std::string& path, Manifest* out, std::string* err) {
         }
         manifest.physics.gravity[i] = gravity->array[i].number;
     }
-    // 起始帧（ADR-0009）：合法读者必须接受它**缺席**（老 manifest / 不驱动物理的写入方）。
     if (const Value* start_frame = physics->find("start_frame"); start_frame != nullptr) {
         if (!start_frame->is_number()) {
             set_err(err, "manifest '" + path + "' physics.start_frame must be a number");
@@ -530,7 +526,6 @@ std::vector<std::string> manifest_path_candidates(const std::string& manifest_pa
         candidates.push_back(forward_slashes(entry_path));
         return candidates;
     }
-    // 候选一律正斜杠：报错信息与 manifest 的路径口径一致（plan §6.1 硬要求 6）。
     // 顺序 = manifest 所在目录优先（文档跟着产物走），cwd 只作兜底（manifest 与产物不在一起时）。
     std::error_code ec;
     const std::filesystem::path parent = fs_path(manifest_path).parent_path();
@@ -558,7 +553,6 @@ bool verify_manifest(const std::string& path, std::vector<VerifyIssue>* issues, 
 
     std::vector<VerifyIssue> found;
     std::size_t checked = 0;
-    // 与写入路径**没有共享假设**：只按 manifest 自己写的 sha256/bytes 重算（plan §13 的教训）。
     const auto check = [&](const char* group, const std::vector<ManifestEntry>& entries) {
         for (std::size_t i = 0; i < entries.size(); ++i) {
             const ManifestEntry& entry = entries[i];

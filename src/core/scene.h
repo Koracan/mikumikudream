@@ -1,11 +1,3 @@
-// 内部场景模型（票 03 拥有布局；票 05 往 src/core 补物理 profile 类型）。
-//
-// 契约：
-//   * 坐标系与单位**沿用 MMD**（左手系、Y-up、1 单位 ≈ 8cm）——ADR-0008。本层**不做任何坐标/单位转换**，
-//     从 PMX/VMD 读进来的数值原样放进来，与 Blender/ABC 的转换只在导出侧做。
-//   * 时间轴是 **30fps 整数帧**（CONTEXT.md「时间轴」）；VMD 只是交换格式，内部精度完整。
-//   * 术语一律用 CONTEXT.md 的词：场景 / 模型实例 / 形变骨架 / 物理骨骼 / 付与 / 付与親 / 动作。
-//   * 本层不引用 nanoem：nanoem 的 C 对象 → 场景模型的转换在 \`src/io/\`（读侧）。这样票 04/05/06 不必认识 nanoem。
 #pragma once
 
 #include <array>
@@ -16,7 +8,6 @@
 
 namespace mmdm {
 
-// ---- 基本量（MMD 坐标与单位，原样）----
 
 struct Vec2 {
     float x = 0.0f, y = 0.0f;
@@ -34,7 +25,6 @@ using BoneIndex = int;                    // 形变骨架里的骨骼下标；-1
 constexpr int kTimelineFPS = 30;          // 时间轴帧率（CONTEXT.md）
 constexpr int kMaxVertexBoneWeights = 4;  // BDEF4 的上限
 
-// ---- 时间轴 ----
 
 struct Timeline {
     int fps = kTimelineFPS;
@@ -43,7 +33,6 @@ struct Timeline {
     FrameIndex length() const { return end >= start ? end - start + 1 : 0; }
 };
 
-// ---- 形变骨架 ----
 
 struct IkJointLimit {
     BoneIndex bone = -1;                  // 参与解算的骨
@@ -51,7 +40,6 @@ struct IkJointLimit {
     Vec3 lower_limit, upper_limit;        // 弧度（MMD 原样）
 };
 
-// 付与 / 付与親（CONTEXT.md）：PMX 自带的骨骼间变换传播语义。
 struct BoneAppend {
     BoneIndex parent = -1;                // 付与親；-1 = 无
     float ratio = 0.0f;                   // 付与率
@@ -61,7 +49,6 @@ struct BoneAppend {
     bool external = false;                // 外部親：付与親在本模型之外（本版不跨模型求值，读入时警告）
 };
 
-// IK（CONTEXT.md：模型自带的求值规则，不是本项目的功能）。
 struct BoneIk {
     bool enabled = false;                 // 本骨是 IK 骨
     BoneIndex target = -1;                // PMX 的「IK 目标骨」= nanoem 的 effector
@@ -88,7 +75,6 @@ struct Bone {
     BoneIk ik;                            // IK 目标 / 循环 / 角度限制
 
     // 接続先（PMX 的「接続先」）：has_connection_bone 为真时跟 connection_bone，否则用 connection_offset。
-    // 「标志位说接続先是骨、索引却是 -1」在真实资产里存在（那份第三方模型见证 （数量按政策移除）），那种情形按「没有接続先骨」处理。
     bool has_connection_bone = false;
     BoneIndex connection_bone = -1;
     Vec3 connection_offset;
@@ -99,7 +85,6 @@ struct Bone {
     Vec3 local_x_axis, local_z_axis;
 };
 
-// 形变骨架（CONTEXT.md）：PMX 自带的骨骼层级，蒙皮权重的目标，也是唯一被导出的骨骼集合。
 struct DeformSkeleton {
     std::vector<Bone> bones;
 
@@ -114,7 +99,6 @@ struct DeformSkeleton {
     }
 };
 
-// ---- 顶点与材质 ----
 
 enum class VertexBoneType { Unknown = -1, Bdef1 = 0, Bdef2 = 1, Bdef4 = 2, Sdef = 3, Qdef = 4 };
 const char* vertex_bone_type_name(VertexBoneType type);
@@ -161,7 +145,6 @@ struct Material {
     std::uint32_t vertex_index_count = 0;  // 本材质对应的索引个数（材质是索引流的连续区间）
 };
 
-// ---- 形态（PMX 的モーフ）----
 
 enum class MorphCategory { Unknown = -1, System = 0, Eyebrow = 1, Eye = 2, Mouth = 3, Other = 4 };
 enum class MorphType {
@@ -231,7 +214,6 @@ struct Morph {
     std::vector<MorphImpulseOffset> impulses;  // PMX 2.1
 };
 
-// ---- 显示枠（PMX 的表示枠）----
 
 enum class DisplayFrameItemType { Unknown = -1, Bone = 0, Morph = 1 };
 
@@ -246,11 +228,9 @@ struct DisplayFrame {
     std::vector<DisplayFrameItem> items;
 };
 
-// ---- 刚体与关节 ----
 
 enum class RigidBodyShape { Unknown = -1, Sphere = 0, Box = 1, Capsule = 2 };
 
-// 刚体的三种模式（PMX 的「物理演算」字节，0/1/2）。
 enum class RigidBodyMode {
     Unknown = -1,
     FollowBone = 0,       // 0：跟随骨骼（静态刚体——物理骨骼里作为刚体宿主的那些）
@@ -268,7 +248,7 @@ struct RigidBody {
     RigidBodyShape shape = RigidBodyShape::Unknown;
     // size.y 的语义按形状不同：球 = x 半径；箱 = 半长；
     // 胶囊 = x 半径 + y **两半球心之间的圆柱段长度**（不含两端半球）—— PMX/MMD 与 Bullet
-    // btCapsuleShape(radius, height) 同义，票 05 照 saba 原样透传、不 ×2；读侧也不做换算。
+    // btCapsuleShape(radius, height) 同义：照 saba 原样透传、不 ×2；读侧也不做换算。
     Vec3 size;
     Vec3 origin;                          // MMD 坐标与单位，原样
     Vec3 orientation;                     // 欧拉角（弧度）
@@ -281,7 +261,6 @@ struct RigidBody {
     bool bone_relative_position = false;  // 位置合わせ（相对骨骼位置）—— PMX 的额外字节
 };
 
-// PMX 的关节类型字节（0..5）。数值就是文件里的值，原样保留在 Joint::type_byte 里。
 enum class JointType {
     Unknown = -1,
     Spring6Dof = 0,   // 6DOF 弹簧（PMX 的常规关节）
@@ -305,7 +284,6 @@ struct Joint {
     int type_byte = -1;   // 文件里的原始类型字节（读到的信息一个不丢；type 是它的语义解读）
 };
 
-// ---- 软体（PMX 2.1）----
 
 struct SoftBodyAnchor {
     int rigid_body = -1;
@@ -331,10 +309,9 @@ struct SoftBody {
     std::vector<std::uint32_t> pinned_vertices;
 };
 
-// ---- 动作（CONTEXT.md：时间轴上按骨骼名与形态名索引的关键帧数据）----
 
 // VMD 的插值曲线是每条曲线 4 组 8 位量化参数（x1,y1,x2,y2）—— MMD 的「贝塞尔插值」原样保存在这里，
-// **不在读入时采样**：求值（票 04）自己决定怎么用这 4 个控制参数。
+// **不在读入时采样**：怎么用这 4 个控制参数是求值侧的决定。
 // (20,20,107,107) 是 MMD 的线性曲线（新建关键帧的默认值）。
 struct InterpolationCurve {
     std::uint8_t x1 = 20, y1 = 20, x2 = 107, y2 = 107;
@@ -348,22 +325,14 @@ struct BoneKeyframe {
     InterpolationCurve ix, iy, iz, irotation;
     bool physics_simulation_enabled = true;  // VMD 的「物理演算後」标志（见 cmake/README 的说明）
 
-    // ---- 票 25：文件里的**扁平记录顺序** + 语义字段装不下的那些原字节（都只许追加）----
-    //
-    // 为什么需要 file_record：真实 MMD 动作把**不同骨名的记录交错**写 —— 那份第三方动作见证 的记录条数
-    // 远多于骨名数、整段拼成很多条**扁平段**（记录数 / 骨名数 / 段数按政策移除）。MMD 是「按帧」写的：
     // 同一帧上所有有键的骨挨着出现。内部表示是
     // 「按骨名分轨」的，所以光靠「每条轨道内部按文件顺序」复原不出文件里的扁平顺序 ⇒ 重编码必然与源
-    // 文件不同 ⇒ collapse 的「先重编码、再与源字节逐字节比」基线检查会**正当地拒绝**（票 23 的遗留）。
     // file_record = 这条键在源文件**骨段**里的记录下标（0 起；-1 = 不是从文件读来的/未知）。
     // 它是**数据**、不是排序提示：写侧（collapse 的 VmdDraft::to_vmd_file）按它把记录摆回文件顺序。
     int file_record = -1;
     // 定长 15 字节名字段的原字节（空 = 由 bone_name 重新编码就够）。只有「解码再编码回不去」的记录才带它
-    // （那份第三方动作见证 的 （数量按政策移除）里有 （数量按政策移除）名字字段不是合法 CP932）—— 无损兼容要的是**原样交还**，不是近似。
     std::vector<std::uint8_t> raw_name_field;
     // 64 字节插值块的原字节（空 = 由 ix/iy/iz/irotation 规范重建）。块里只有 16 个字节是曲线参数，
-    // 其余 48 个是滑动副本 + 固定 0，而真实产物在若干「松弛」位置上有非零字节（那份第三方动作见证 就有；
-    // 个数与偏移按政策移除，byte 63 的「物理演算後」位也在其中）⇒ 那些记录必须把原块原样带着，否则重编码
     // 与源文件就在**第一个差异字节**上对不上。
     std::vector<std::uint8_t> raw_interpolation;
 };
@@ -371,8 +340,6 @@ struct BoneKeyframe {
 struct MorphKeyframe {
     FrameIndex frame = 0;
     float weight = 0.0f;
-    // 票 25：同骨键 —— 形态段也是**扁平交错**的（那份第三方动作见证 的记录同样远多于形态名数；记录数 /
-    // 形态名数 / 段数按政策移除）。
     int file_record = -1;
     std::vector<std::uint8_t> raw_name_field;
 };
@@ -392,10 +359,9 @@ struct IkKeyframe {                        // VMD 的 IK 开关段（表示枠�
     bool enabled = true;
 };
 
-// 一条轨道 = 一个骨骼名/形态名 + 该名下的关键帧序列。
-// **顺序 = 源文件里的原始出现顺序**（票 23）：VMD 只是交换格式，「无损兼容」承诺不重排序，
+// **顺序 = 源文件里的原始出现顺序**：VMD 只是交换格式，「无损兼容」承诺不重排序，
 // 所以同一条轨道内不与帧号顺序一致的那些键（以及两条轨道在同一帧各有键时的轨道先后）都原样保留。
-// 求值**不依赖**这个顺序：src/eval/motion_sampler.cpp 的 locate_span 按帧号定位区间（票 12 钉的）。
+// 求值**不依赖**这个顺序：src/eval/motion_sampler.cpp 的 locate_span 按帧号定位区间。
 struct BoneTrack {
     std::string bone_name;
     std::vector<BoneKeyframe> keyframes;
@@ -416,14 +382,11 @@ struct Motion {
     std::vector<BoneTrack> bone_tracks;
     std::vector<MorphTrack> morph_tracks;
     std::vector<IkTrack> ik_tracks;
-    // 相机轨属场景（CONTEXT.md「场景」），这里是一个扁平序列：**按文件里的原始出现顺序**（票 23）。
-    // 真实 MMD 产物 .dsh/ground/collect2/cam-authored.vmd 的键在文件里就是 0,15,7,26,30（不升序）。
+    // 相机轨属场景，这里是一个扁平序列：**按文件里的原始出现顺序**。
     // 采样同样按帧号定位（sample_camera → locate_span），与顺序无关。
     std::vector<CameraKeyframe> camera_keyframes;
 
-    // 票 25：VMD 头里 20 字节模型名字段的**原字节**（空 = 由 target_model_name 重新编码就够）。
-    // 真实产物里 NUL 之后可能有残串（那份第三方烘焙见证 的模型名字段上就有这样一条，基线检查正是在那个
-    // 字节上拒的；偏移与字节值按政策移除），而那条残串在语义上不属于模型名 —— 装不进 target_model_name，
+    // VMD 头里 20 字节模型名字段的**原字节**（空 = 由 target_model_name 重新编码就够）
     // 只能原样带着。
     std::vector<std::uint8_t> raw_model_name_field;
 
@@ -442,21 +405,12 @@ struct Motion {
     }
 };
 
-// ---- 姿态通道 ----
 
-// 「静置」与「姿态」是两份不同的数据（CONTEXT.md 的词）：
-//   * 静置（rest）：`Bone::origin`（局部偏移，PMX 文件里的建模数据）。**只读** —— 求值与物理都不改写它；
-//   * 姿态（pose）：本通道，骨骼在**某一帧**的当前姿态（位置 + 旋转）。逐帧可写。
-// 求值（票 04）每帧把求出来的姿态发布到这里；物理（票 05）读它驱动模式 0 的刚体，
-// 并把模式 1/2 的结果写回这里。两者因此都不需要碰 `Bone::origin`。
-//
-// 位置与旋转都是**模型空间**的世界量（MMD 坐标与单位），与 `DeformSkeleton::bones` 的下标对齐。
 // ★ 「世界」在这里指**模型自己的 MMD 世界空间**（Bone::origin 所在的那一套），**不含实例变换**：
 //   实例变换是场景对象的状态（`ModelInstance::transform`），谁把姿态变成场景世界的坐标谁就自己乘它
 //   （物理步进器在 begin_frame 读、end_frame 写；求值在 collect() 输出 BonePose::world 时乘）。
 //   这样分的好处是「通道的内容 = 资产的姿态」，与 `Bone::origin` 同一套坐标，单位变换下逐位不变。
 // 通道为空 = 本帧没有发布姿态，消费方按静置处理（origin + 单位旋转）；physics_probe 这类
-// 直接驱动物理世界的自检调用方走的就是这条。
 struct BonePoseSample {
     Vec3 position;                          // 模型空间的世界位置（不含实例变换）
     Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};  // 模型空间的世界旋转：四元数 (x, y, z, w)
@@ -472,38 +426,22 @@ struct PoseChannel {
     bool aligned(std::size_t bone_count) const { return !bones.empty() && bones.size() == bone_count; }
 };
 
-// ---- 模型实例与场景 ----
 
 struct SceneWarning {
     std::string code;                     // 机器可读的稳定标识（票 08 的报告会消费）
     std::string message;                  // 人类可读，**必须写出后果**（不是「不支持」了事）
 };
 
-// ---- 实例变换（票 05）----
 
-// 模型实例在**场景世界**里的摆放：平移 + 旋转四元数。**没有缩放**——这是设计约束，不是待办
 // （CONTEXT.md 的阶段二 spec：「模型实例拥有真正的 transform（平移 + 旋转，不支持非均匀缩放）」）。
-//
 // 语义**写死**为「在模型自己的 MMD 世界空间里，先绕模型原点旋转、再平移」：
 //     p_scene = R * p_model + T
-//   * R 由 rotation（四元数 (x, y, z, w)，与 VMD/PMX 文件里的顺序一致）归一化后得到；
-//   * T 就是 translation（MMD 坐标与单位，ADR-0008，内部不做镜像）；
-//   * p_model 是**模型空间**的量：Bone::origin、RigidBody::origin、Joint::origin、静态顶点坐标、
-//     以及姿态通道（ModelInstance::pose）里的姿态——它们全部**不**含实例变换。
 // 于是「模型空间 = 场景世界」在 transform 为单位变换时逐位成立：既有资产与既有样机的输出不变。
-//
-// 为什么先旋转再平移、为什么没有缩放：
 //   * 这是 MMD/Blender 里「物体变换」的通用读法（Blender 的 matrix_world = T * R * S，S 本版恒为 1）；
 //     把 R 与 T 的先后反过来会让「实例绕自己的原点转」变成「绕场景原点转」，这是可观测的差异。
 //   * 非均匀缩放不是刚体变换：它会把模型剪切，而蒙皮矩阵（BonePose::world × bind⁻¹）里没有任何
 //     通道能把它带下去。所以 API 层（CLI flag / 算子参数 / 日后的工程文件）收到缩放必须**当场报错**，
 //     不许静默取平均或取 x —— 解析与拒绝的**唯一**实现在 src/core/instance_transform.cpp。
-//
-// 数据只有一个存放处：ModelInstance::transform。「把模型挪过去」在整条管线上也只有一处实现
-//（src/core/instance_transform.cpp 的 instance_transform_basis），求值、蒙皮、物理初值、dump 都调它。
-// 历史（票 05 修掉的路径）：physics_probe 曾经用 translate_instance() 把偏移**加进**
-// Bone::origin / RigidBody::origin / Joint::origin —— 那是改写静置数据（CONTEXT.md 的「静置」是只读
-// 资产数据，票 11 已把它立成纪律），本票把那条路径整个删掉。
 struct InstanceTransform {
     Vec3 translation;                     // T：平移（MMD 坐标与单位，原样）
     Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};  // R：旋转四元数 (x, y, z, w)；单位 = 不旋转
@@ -519,7 +457,7 @@ struct ModelInstance {
     std::string comment, comment_en;
     std::string source_path;              // 读入路径（诊断用，绝对路径）
 
-    // 无损兼容的载体（ADR-0002 修订 2026-09-28）：**读入时的原字节**。
+    // 无损兼容的载体：**读入时的原字节**。
     // nanoem 没有任何「未识别块原样保留」通道，所以字面无损只能靠我们自己留着这份字节。
     std::vector<std::uint8_t> source_bytes;
 
@@ -527,7 +465,6 @@ struct ModelInstance {
     int text_encoding = 0;                // PMX 头的编码标志：0 = UTF-16LE，1 = UTF-8
     std::size_t additional_uv_count = 0;  // 追加 UV 个数（PMX 2.x）
 
-    // 实例变换（票 05）：这个实例在**场景世界**里的摆放。**唯一**存放处——场景对象（SceneObject）
     // 只索引它、不另存一份（两份必然漂）。语义见 InstanceTransform 的注释：p_scene = R * p_model + T。
     // 它是**场景对象**的状态（可编辑、日后进撤销栈与工程文件），不是资产数据：静置数据不许因为它而变。
     InstanceTransform transform;
@@ -547,11 +484,9 @@ struct ModelInstance {
 
     Motion motion;                        // 该实例的动作（导入的 VMD 或烘焙产物）
 
-    // 读入这个实例时发现的问题（PMX 2.1 特性、外部親、越界引用…）。inspect 会把它们汇总成 warnings 列表。
     std::vector<SceneWarning> warnings;
     void warn(const std::string& code, const std::string& message) { warnings.push_back({code, message}); }
 
-    // 顶点 i 的第 k 个追加 UV（additional_uv_count == 0 时返回零向量）
     Vec4 additional_uv(std::size_t vertex, std::size_t k) const {
         const std::size_t n = additional_uv_count;
         const std::size_t at = vertex * n + k;
@@ -560,9 +495,7 @@ struct ModelInstance {
 };
 
 struct SceneObject {
-    // CONTEXT.md 的「场景对象」：模型实例与配件都属此类。第一版只实现模型实例，但数据模型保留这一位。
-    // 可独立变换的条目就是它；变换**存在被索引的模型实例上**（ModelInstance::transform），
-    // 本结构不复制一份 —— 两份变换必然漂，而「把模型挪过去」只允许有一条路径（ADR-0010 的精神）。
+    // 本结构不复制一份 —— 两份变换必然漂，而「把模型挪过去」只允许有一条路径。
     enum class Kind { ModelInstance, Accessory };
     Kind kind = Kind::ModelInstance;
     std::size_t index = 0;                // 指向 models 下标（配件未实现）
@@ -570,14 +503,9 @@ struct SceneObject {
 };
 
 // 共享物理世界（属场景，不属模型：不同模型实例的刚体在同一个世界里互相碰撞）。
-// 票 05 会往这里加物理 profile 类型与求解器设置；本票只放 MMD 的默认重力。
 struct PhysicsWorld {
     // MMD 单位下的重力是 **-98**（= -9.8 × 10）：MMD 的 1 单位 ≈ 8cm，物理重力按它的单位写成 9.8 * 10。
-    // 证据：① 我们自己的 physics_selftest 打印 gravity=(0, -98.0, 0) 且断言全绿（票 01）；
-    //       ② 参考实现 saba 的 MMDPhysics.cpp:  btVector3(0, -9.8f * 10.0f, 0)；
-    //       ③ 冒烟配方的注释写着 "MMD gravity convention"。
-    // 差 10 倍的默认值正是 ADR-0008 说最难定位的症状（表现为「物理稍微不对」），所以按 MMD 写死；
-    // 票 05 的物理 profile 可以覆盖它。
+    // 差 10 倍的默认值最难定位（表现为「物理稍微不对」），所以按 MMD 写死；
     Vec3 gravity{0.0f, -98.0f, 0.0f};
 };
 

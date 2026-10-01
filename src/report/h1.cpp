@@ -32,7 +32,6 @@
 namespace mmdm {
 namespace {
 
-// ---- 小工具 ----
 
 bool finite_number(double value) { return value == value && value != HUGE_VAL && value != -HUGE_VAL; }
 
@@ -61,7 +60,6 @@ btTransform translation_transform(const Vec3& origin) {
     return transform;
 }
 
-// 行主序 Mat4 -> btTransform（bake/dump_bones 的世界矩阵布局：平移在 3/7/11）。
 btTransform mat4_to_bt(const Mat4& m) {
     btTransform transform;
     transform.setBasis(btMatrix3x3(m.m[0], m.m[1], m.m[2], m.m[4], m.m[5], m.m[6], m.m[8], m.m[9], m.m[10]));
@@ -83,7 +81,6 @@ double length_of(const Vec3& v) {
                      static_cast<double>(v.z) * v.z);
 }
 
-// ---- 逐帧世界矩阵的来源 ----
 
 struct FrameSource {
     long long start = 0;
@@ -125,7 +122,6 @@ bool load_worlds_by_replay(const H1Options& options, ModelInstance* model, Frame
     scene.timeline.start = static_cast<FrameIndex>(start);
     scene.timeline.end = static_cast<FrameIndex>(end);
     scene.timeline.fps = kTimelineFPS;
-    // 空物理：产物已经是纯 FK（bake 的语义就是"塌陷成纯 FK"），H1 replay 只是把产物读回来。
     SkeletonEvaluator evaluator(nullptr, 1, "none");
     out->worlds.resize(static_cast<std::size_t>(end - start + 1));
     for (long long frame = start; frame <= end; ++frame) {
@@ -294,7 +290,6 @@ bool load_worlds_by_samples(const H1Options& options, ModelInstance* model, Fram
     return true;
 }
 
-// ---- 刚体世界变换（从骨骼世界矩阵反推）----
 
 struct DetBody {
     int index = -1;
@@ -309,8 +304,6 @@ struct DetBody {
     std::unique_ptr<btCollisionObject> object;
 };
 
-// 与 physics_stepper_impl.cpp 的建世界分支一一对应（那里在 build() 里内联，本文件不引用它，
-// 所以这段 switch 必须与它保持同步：形状参数、退化盒子的处理、跳过的情形都照抄）。
 bool make_shape(const RigidBody& rb, std::unique_ptr<btCollisionShape>* out, std::string* why_skipped) {
     switch (rb.shape) {
     case RigidBodyShape::Sphere:
@@ -340,7 +333,6 @@ bool make_shape(const RigidBody& rb, std::unique_ptr<btCollisionShape>* out, std
     }
 }
 
-// A2：退化形状（零厚度/退化碰撞体）—— 它们按**构造**必然持续重叠，所以"穿透不持续"这条判据对它们
 // 不适用（不是放宽阈值）。点名而不是当成"无害"。
 std::string degenerate_reason(const RigidBody& rb) {
     const auto zero = [](float value) { return value == 0.0f; };
@@ -410,13 +402,10 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
     const std::size_t frames = static_cast<std::size_t>(report.frames);
     const std::size_t bone_count = source.bone_count;
 
-    // 场景尺度：骨骼建模原点的最大范数（位移上界的基准）。PMX 里原点都是**建模姿态**，
-    // scene 没被物理写回时它就是资产值。
     double extent = 0.0;
     for (const Bone& bone : model.skeleton.bones) extent = std::max(extent, length_of(bone.origin));
     report.scene_extent = std::max(extent, 1.0);
 
-    // ---- 逐帧位置、有限性、根骨（"整机"参考系）----
     std::vector<std::vector<Vec3>> positions(frames, std::vector<Vec3>(bone_count, Vec3{0.0f, 0.0f, 0.0f}));
     std::size_t root_bone = bone_count;
     for (std::size_t b = 0; b < bone_count; ++b) {
@@ -427,7 +416,6 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
             const Mat4& world = source.worlds[f][b];
             if (!finite_mat4(world)) {
                 ++report.non_finite;
-                // 非有限的平移不能参与后续统计（否则整份报告都是 nan）：记位置为零，但非有限计数已经记下。
                 // 这是"尽力而为"：stats_usable=false 明确告诉消费者下面的统计量不可当作可信数据。
                 positions[f][b] = Vec3{0.0f, 0.0f, 0.0f};
             } else {
@@ -438,8 +426,6 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
 
     report.rig_relative = options.rig_relative;
     if (root_bone < bone_count) report.rig_bone = model.skeleton.bones[root_bone].name;
-    // 参考系的**数学事实**（票 02 返工时提出的，tech lead 要求记账）：它决定后来的样机设计者能验什么。
-    // 相对速度 = |(p[f-1] - p[f]) + (root[f] - root[f-1])| * fps，所以世界里绝对静止的刚体的相对速度
     // **恰好等于**根骨速度。"世界里地面绝对静止"与"相对末段 < 门槛、绝对峰值 > 门槛"不可能同时成立：
     // 想验"世界静止"就不能用相对口径，整机必须一起平移。
     report.notes.push_back("rig-relative speed is |(p[f-1] - p[f]) + (root[f] - root[f-1])| * fps, so a body that is "
@@ -467,7 +453,6 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         for (std::size_t f = 0; f < frames; ++f) rig[f] = positions[f][root_bone];
     }
 
-    // ---- 位移 / 速度 ----
     const double fps = options.fps > 0.0 ? options.fps : 30.0;
     const std::size_t tail_frames = std::max<std::size_t>(3, (frames + 3) / 4);
     const std::size_t tail_begin = frames > tail_frames ? frames - tail_frames : 0;
@@ -502,7 +487,6 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         }
     }
 
-    // ---- 刚体：世界变换（从骨骼反推）----
     std::unique_ptr<btDefaultCollisionConfiguration> configuration(new btDefaultCollisionConfiguration());
     std::unique_ptr<btCollisionDispatcher> dispatcher(new btCollisionDispatcher(configuration.get()));
     std::unique_ptr<btBroadphaseInterface> broadphase(new btDbvtBroadphase());
@@ -582,10 +566,8 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
     }
     report.body_pairs_checked = pairs;
 
-    // ---- 穿透：逐帧把刚体摆到「骨骼世界矩阵 * offset」，只跑碰撞检测 ----
     // 连续的同一对刚体穿透帧数（>= tolerance 才算"穿透"，静止接触的稳态浅穿透不算）。
     std::map<std::pair<int, int>, long long> run;
-    // A2 的明细：每一对刚体的「深度 > 容差」帧列表、最深值、最长连续段（用来回答"21 帧是谁"）。
     struct PairTrace {
         double max_depth = 0.0;
         long long worst_frame = -1;
@@ -611,7 +593,6 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         const int manifold_count = dispatcher->getNumManifolds();
         for (int m = 0; m < manifold_count; ++m) {
             const btPersistentManifold* manifold = dispatcher->getManifoldByIndexInternal(m);
-            // 2.76 的 getBody0/1 返回 void*（physics_stepper_impl.cpp 里也踩过同一条）。
             const auto* a = static_cast<const DetBody*>(static_cast<const btCollisionObject*>(manifold->getBody0())->getUserPointer());
             const auto* b = static_cast<const DetBody*>(static_cast<const btCollisionObject*>(manifold->getBody1())->getUserPointer());
             if (a == nullptr || b == nullptr) continue;
@@ -659,7 +640,6 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         }
     }
 
-    // ---- A2：把明细整理成人读/机读的形状，并把退化（零厚度）形状单独记账 ----
     const auto body_name = [&bodies](int index) {
         for (const DetBody& body : bodies) {
             if (body.index == index) return body.name;
@@ -690,7 +670,6 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
                   return left.max_depth > right.max_depth;
               });
 
-    // ---- 动能（物理刚体的质量来自 PMX；速度相对整机）----
     for (std::size_t f = 1; f < frames; ++f) {
         double energy = 0.0;
         for (const DetBody& body : bodies) {
@@ -710,7 +689,6 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
         }
     }
 
-    // ---- 阈值与判定 ----
     const double velocity_limit = options.velocity_limit > 0.0 ? options.velocity_limit : options.gravity;
     const double displacement_limit =
         options.displacement_limit > 0.0 ? options.displacement_limit : 4.0 * report.scene_extent + 1.0;
@@ -791,8 +769,6 @@ bool compute_h1(const H1Options& options, H1Report* out, std::string* err) {
             std::to_string(report.max_persistent_penetration_frames_non_degenerate) + " frames, " +
             std::to_string(report.degenerate_body_count) + " degenerate shapes");
 
-    // ---- 适用域（A1）：这两条是"物理稳定性"判据，动画重放按定义不会停 ----
-    // replay 模式下它们**不参与判定**，但仍然如实列出观测值/阈值，并且带 excluded_reason；
     // 绝不显示成 PASS（verdict 是 NOT_APPLICABLE，人读文本也是"not judged"）。
     report.mode = options.mode;
     if (options.mode == "replay") {
@@ -850,7 +826,6 @@ std::vector<std::string> h1_text_lines(const H1Report& report) {
                   h1_number_text(report.max_penetration_depth).c_str(),
                   report.max_persistent_penetration_frames);
     lines.push_back(std::string("[INFO] ") + buffer);
-    // 适用域要写在用户看得见的地方（A1）：replay 下那两条稳定性判据不判，但绝不显示成 PASS。
     if (report.mode == "replay") {
         lines.push_back("[INFO] H1 mode: replay -- 'final_velocity_converged' and 'penetration_not_persistent' are "
                         "physics-stability criteria and are not judged for an animation replay (they are listed "
@@ -859,9 +834,6 @@ std::vector<std::string> h1_text_lines(const H1Report& report) {
     } else {
         lines.push_back("[INFO] H1 mode: stability -- all seven criteria are judged (this is the default)");
     }
-    // 参考系要写在用户看得见的地方（不只是票面）：ADR-0001 的 H1 判的是**仿真**是否稳定，
-    // 动作把整机（root 骨）整体平移不是不稳定，所以末段收敛按"相对根骨"判；绝对峰值同时报出来，
-    // 想要绝对口径就 --absolute-speed 1。
     if (report.rig_relative && !report.rig_bone.empty()) {
         lines.push_back("[INFO] H1 frame of reference: 'final_velocity_converged' judges the tail on the speed of every "
                         "bone RELATIVE to the root bone '" + report.rig_bone + "' (rig-relative). ADR-0001's H1 asks "
@@ -899,7 +871,6 @@ std::vector<std::string> h1_text_lines(const H1Report& report) {
             lines.push_back("[INFO]   detail: " + criterion.detail);
         }
     }
-    // A2：退化形状与 21 帧那一对要能一眼看到（人读）。
     if (report.degenerate_body_count > 0) {
         lines.push_back("[INFO] H1 degenerate collision shapes: " + std::to_string(report.degenerate_body_count) +
                         " rigid body/bodies have a zero-thickness (degenerate) shape [" +

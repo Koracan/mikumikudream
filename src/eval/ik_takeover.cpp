@@ -1,5 +1,3 @@
-// 票 40：ik_takeover 的核心（标记写点 + 「哪条链」的解析 + IK 关着的点名文本）。
-// 形状与理由见 ik_takeover.h 的文件头。
 #include "eval/ik_takeover.h"
 
 #include "eval/ik_cli_text.h"
