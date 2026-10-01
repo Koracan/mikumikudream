@@ -244,3 +244,45 @@ OK
   （那条路只在夹具上判过）。
 * ⑥ 是我**多改的一个文件**（`src/physics/physics_profile.cpp`，票面交付物表之外）—— 理由是"内置的 stable 等价物"这句话原来不成立，
   而票面明写"与 CLI 默认同一份"。如果这条越界了，撤销它就是删掉那一行 + 重建（红的那条判据会立刻说出原因）。
+
+### 12. 收（tech lead 的独立验收，在主检出 master 上）
+
+**合并**：b055a51（no-ff；基线 7b76856）。全量在**主检出**上自己跑了一遍（tools\build.bat → tools\pack.bat --build-only → tools\test.bat，日志 build/logs/gui09-accept.log）：
+
+```text
+BUILD_RC=0
+PACK_RC=0
+Ran 1499 tests in 1085.503s
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 1499 个用例全部通过
+TEST_RC=0
+```
+
+**计数账**：1474（票 06 收口后的实测）+ 25（本票新模块）= **1499 实测** ⇒ 与票面一致；其余模块条数不变。
+
+**我自己重做了两条头号判据**（不听票面）：
+
+```text
+预览（真资产 miku + lamb-long，第 120 帧）：
+  --profile 缺省（stable） 要上传的那批字节 sha256 = 3c4c6bbad5ea…
+  --profile none           要上传的那批字节 sha256 = f7ba6308a23d…   ⇒ 物理真的改变了窗口里的字节
+
+导出（fixture，0..40）：
+  GUI 缺省会话导出            = 2c9d822eedd9250e…
+  CLI bake --physics on --profile stable --substeps 2 = 2c9d822eedd9250e…  ⇒ **逐字节相同**
+  CLI bake --physics off      = 26bce40f68bee1bb…  ⇒ 与上面**不同**
+```
+
+最后那一行值得单独记一笔：**26bce40f… 正是票 05 当年量到的那个产物** —— 也就是说"修之前，窗口导出的就是 physics off 的那一份"这件事，在两次独立测量的哈希上对得上。
+
+**我单独查了那处超出 GUI 的改动（physics_profile.cpp）的爆炸半径**：
+profiles/stable.json 写的是 `split_impulse: false`，profiles/README.md 明说"这是 Bullet 2.76 的引擎默认值，只是我们显式写出来"；而结构默认写的是 `true`（头文件那句注释自己都写着"引擎默认 false"）。
+全仓只有两处调用 `builtin_physics_profile()`：bake_operator.cpp:487（**在调用方就地把它对齐**成 false）与 profile 解析兜底那一处（**没对齐**）。
+⇒ 这就是为什么既有那条 `test_builtin_default_matches_the_named_stable_profile` **之前是绿的**：它是从 **bake 那条已经对齐过的路**量的。
+★ 这条我记成一条判据层的教训：判据落在"某一处调用方已经对齐过"的路径上时，它抓不到**另一条路径**上的真差异 —— 修好之后那两条路才是真的同一份（票 09 的 ⑥ 与票 06 的钉子双向盯着）。
+
+**我接受它登记的"改了谁"**：test_59~64 的台账（动作清单规模 14 → 15，因为多了一项"物理预览"）与 run_probe(profile=) 的缺省 none（那些用例判的不是"跑不跑物理"）、properties_panel 的 refreshing_ 守卫（程序化 setEnabled(false) 会凭空发一条 edit_pose ⇒ 会破坏票 01 的"每条 trigger 恰好一行"，这是它自己的接线判据抓到的）、tools/portable_common.py 的走查那句人话（少一句打包就红）。每一处都带 ★ 票 09 ★ 注释。
+
+**我接受的披露**（§没做成）：真窗口里是 QAction::trigger() 而不是鼠标点；没有观察 play 的连续动画；内置兜底那条路只在合成环境（exe 副本 + 空 MMDM_PROFILES_DIR）判过；"工程文件里记着一个不存在的 profile"只在夹具上判过；票 12（导出进度 / UI 线程）一个字没碰 —— 那正是我要的边界。
