@@ -27,12 +27,14 @@
 
     set MMDM_QT_ROOT=<repo>\.dsh\qt\6.11.2\msvc2022_64
     cmd //c "tools\build.bat"         rem 透传成 -DMMDM_QT_ROOT；产出 build\mmdm_gui.exe
-    cmd //c "tools\test.bat"          rem build.bat + 全量测试（tests\run_all.py）
+    cmd //c "tools\test.bat"          rem build.bat + 快档（tests\run_all.py --tier fast，默认）
+    cmd //c "tools\test.bat" --tier full   rem 发布 / 收尾：全量档（重）
 
 * `MMDM_QT_ROOT` **未设或空串** ⇒ GUI 整体跳过、退出码 0：`[INFO] 跳过 GUI：未设置 MMDM_QT_ROOT（缺钉死的 Qt 6.11.2 win64_msvc2022_64…）`，随后 `[OK] …mmdm.exe`。**没有 GUI 的构建是合法的**，不是失败。
 * 指向**不存在的目录** ⇒ configure 红；指向**存在但校验不过**的目录 ⇒ configure 红（逐条 `[FAIL]`）。两种情况都**不**退化成「跳过 GUI」：路径写错必须当场看得见。
 * 通过校验时 configure 打印 `[OK] Qt 校验通过：…` 再 `find_package(Qt6)`；Debug 配置同样成立。
 * `build\mmdm_gui.exe` 受陈旧守卫管（`tests\run_all.py`）：改过源码要先 `tools\build.bat` 再跑测试，否则 rc=2。
+* 档是用例**集合**的属性：不进快档的模块**不被收集**（不是 skip），汇总会报「未跑 M 条 + 怎么跑到」。发布与收尾必须显式跑一次全量档并把结果文件路径写下（ADR-0020）。
 
 ## 跑 GUI 与自检
 

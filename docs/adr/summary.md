@@ -21,3 +21,4 @@
 - [0017 默认窗口就是编辑器：窗口持有会话，菜单是薄接线](0017-the-default-window-holds-the-session.md)：默认窗口自己持有唯一会话、菜单只把它接到会话的无头可调命令上 ——"每块逻辑都能被无头调用"不等于"那个能用的东西存在"。
 - [0018 docs 只讲环境与构建](0018-docs-are-build-guides-not-design-notes.md)：实现的标准是代码、历史住 `.scratch`、指导思想住 ADR，且不许任何判据去读 docs 的文本。
 - [0019 注释只解释"看上去奇怪/难懂"的代码](0019-comments-explain-only-what-code-does-not.md)：注释只在代码看上去奇怪或难以理解时写、且只写"为什么必须这样写"，`src/` 里不记历史、不指向文档、不复述代码。
+- [0020 默认档是快档，全量档是显式声明](0020-the-default-tier-is-the-fast-one.md)：不在快档的模块**不被收集**（不是 skip，0-skip 基线语义不变），快档必须自报"未跑多少条 + 怎么跑到"，名单住在 runner 的代码里且每条理由非空。
