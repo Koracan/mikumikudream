@@ -1,15 +1,5 @@
-// 票 20：工程文件格式层的实现（设计理由见 gui/project_file.h）。
 //
-// 三件事在这里：
-//   ① 一个**严格**的 JSON 读入器（保留每个成员的**原文** => 未知字段原样保留）；
-//   ② 一个确定性的写出去（已知字段规范化、未知成员按原顺序附在对象末尾）；
-//   ③ 文档 <-> 会话数据的映射（动作**内嵌**：file_record / raw_name_field / raw_interpolation 都在）。
 //
-// ★ 未知字段的**两条**口径（都说清楚，不静默）★
-//   * root / scene / model / viewport / session / ik_graph 这六层：**原样保留**（记原文，写回去）；
-//   * motion 以下的每一层（轨道 / 键 / 相机键）：core 的结构体里**没有**放未知成员的地方 ⇒
-//     见到不认识的成员**点名拒绝**（宁可开不了，也不静默丢掉一份我不认识的编辑数据）。
-//   版本比程序新时在 format 那一关就拒绝了 —— 所以"同版本里出现不认识的成员"只可能是手改出来的。
 #include "gui/project_file.h"
 
 #include "io/json_writer.h"   // json::number / json::integer（与既有出口同一把尺子：%.9g = float32 逐位往返）
@@ -45,7 +35,6 @@ std::string sha256_of(const std::string &bytes) {
     return hash.hex_digest();
 }
 
-// ---- UTF-8 校验（合法才敢写成 JSON 文本；否则改走 *_hex，绝不写成 U+FFFD）----
 bool utf8_is_valid(const std::string &bytes) {
     const auto *p = reinterpret_cast<const unsigned char *>(bytes.data());
     const std::size_t size = bytes.size();
@@ -84,8 +73,6 @@ bool utf8_is_valid(const std::string &bytes) {
     return true;
 }
 
-// JSON 字符串字面量（含引号）。只对**合法 UTF-8** 调用（调用方先校验；见 add_text_or_hex）。
-// 转义规则是字节的函数 => "写出 -> 读回 -> 写出"逐字节相同。
 std::string quote_bytes(const std::string &bytes) {
     std::string out;
     out.reserve(bytes.size() + 2);
@@ -119,7 +106,6 @@ std::string indent_of(int depth) {
     return std::string(static_cast<std::size_t>(depth) * 2, ' ');
 }
 
-// ---- JSON 树（读与写共用；Object 用**平行数组**表示，成员顺序即数组顺序）----
 struct JsonNode {
     enum class Kind { Null, Bool, Number, String, Array, Object };
     Kind kind = Kind::Null;
@@ -134,7 +120,6 @@ struct JsonNode {
     bool inline_array = false;      // 写出：短数值向量写成 [a, b, c]
 };
 
-// ---- 读入器：严格 JSON + 成员原文 ----
 class JsonParser {
 public:
     explicit JsonParser(const std::string &text) : text_(text) {}
@@ -199,7 +184,7 @@ private:
         return false;
     }
 
-    // 嵌套深度上限：一份**畸变**的输入（成千上万个 '['）不许把读侧爆栈 —— 与"严格解析"同一件事。
+    // 嵌套深度上限：一份畸变的输入（成千上万个 '['）不许把读侧爆栈。
     static constexpr int kMaxDepth = 64;
 
     bool parse_value(JsonNode *out, int depth, std::string *error) {
@@ -407,7 +392,6 @@ private:
     std::string reason_;
 };
 
-// ---- 写出去（失败只可能是内部错误：合法输入 ⇒ 一定能写出去）----
 bool print_node(const JsonNode &node, int depth, std::string *out, std::string *error) {
     const auto fail = [&](const std::string &message) {
         if (error != nullptr) *error = message;
@@ -459,7 +443,6 @@ bool print_node(const JsonNode &node, int depth, std::string *out, std::string *
         for (std::size_t i = 0; i < node.keys.size(); i++) {
             *out += indent_of(depth + 1);
             if (!node.raws[i].empty()) {
-                // ★ 未知成员：**原样**搬出去（含它自己的 key 与空白）★
                 *out += node.raws[i];
             } else {
                 if (!utf8_is_valid(node.keys[i])) {
@@ -479,7 +462,6 @@ bool print_node(const JsonNode &node, int depth, std::string *out, std::string *
     return fail("内部错误：不认识的节点种类");
 }
 
-// ---- 构造节点的小工具 ----
 JsonNode j_bool(bool value) {
     JsonNode node;
     node.kind = JsonNode::Kind::Bool;
@@ -543,11 +525,11 @@ void add_vec4(JsonNode *object, const std::string &key, const Vec4 &value) {
 JsonNode j_curve(const InterpolationCurve &curve) {
     return j_inline({j_int(curve.x1), j_int(curve.y1), j_int(curve.x2), j_int(curve.y2)});
 }
-// 二进制字节一律 hex（JSON 字符串对任意字节不是逐字节的）。
+// 二进制字节一律 hex：JSON 字符串对任意字节不是逐字节的。
 void add_bytes_hex(JsonNode *object, const std::string &key, const std::string &bytes) {
     add_member(object, key, j_hex(bytes));
 }
-// 给人看的字符串：合法 UTF-8 就写**逐字节文本**，否则写 <key>_hex（两条路都逐字节，绝不出 U+FFFD）。
+// 合法 UTF-8 就写逐字节文本，否则写 <key>_hex —— 两条路都必须逐字节，绝不出 U+FFFD。
 void add_text_or_hex(JsonNode *object, const std::string &key, const std::string &bytes) {
     if (utf8_is_valid(bytes)) {
         add_member(object, key, j_string(bytes));
@@ -559,7 +541,6 @@ void add_unknowns(JsonNode *object, const std::vector<ProjectUnknownMember> &unk
     for (const ProjectUnknownMember &member : unknown) add_raw_member(object, member.text);
 }
 
-// ---- 写盘前的**非有限浮点**检查（JSON 装不下 NaN/Inf ⇒ 点名拒绝，绝不静默写 0）----
 bool finite_or_fail(const std::string &path, float value, std::string *message) {
     if (std::isfinite(value)) return true;
     if (message != nullptr) {
@@ -622,7 +603,7 @@ bool document_is_finite(const ProjectDocument &doc, std::string *message) {
         if (!finite_or_fail(at + ".transform.rotation.w", model.transform.rotation.w, message)) return false;
         if (!motion_is_finite(model.motion, at + ".motion", message)) return false;
     }
-    // 场景级相机轨（core/scene.h:585）：与模型动作那一份**同一套字段检查**（一份实现两处调用）。
+    // 场景级相机轨与模型动作同一套字段 ⇒ 借 Motion 走同一份有限性检查（一份实现两处调用）。
     Motion cameras;
     cameras.camera_keyframes = doc.scene_camera_keys;
     if (!motion_is_finite(cameras, "scene", message)) return false;
@@ -633,7 +614,6 @@ bool document_is_finite(const ProjectDocument &doc, std::string *message) {
     return true;
 }
 
-// ---- 读入侧的取值器（带路径的报错）----
 struct ObjReader {
     const JsonNode *node = nullptr;
     std::string path;
@@ -801,7 +781,6 @@ struct ObjReader {
         *out = value;
         return true;
     }
-    // 取一个**对象**成员（路径跟着走）。
     const JsonNode *get_object(const std::string &key, std::string *message = nullptr) const {
         const JsonNode *value = find(key);
         if (value == nullptr) {
@@ -829,8 +808,7 @@ ObjReader at_path(const JsonNode &value, const std::string &path) {
     return out;
 }
 
-// 收集"我不认识的成员"（**原样保留**）。known 必须把两种承载拼写与全部可选字段都列上 ——
-// 少列一个就会变成"写出去两个同名字段"（JSON 直接不合法）。
+// known 必须把两种承载拼写与全部可选字段都列全：少列一个就会写出两个同名字段（JSON 直接不合法）。
 std::vector<ProjectUnknownMember> collect_unknown(const JsonNode &object,
                                                   const std::vector<std::string> &known) {
     std::vector<ProjectUnknownMember> out;
@@ -851,7 +829,7 @@ std::vector<ProjectUnknownMember> collect_unknown(const JsonNode &object,
     return out;
 }
 
-// motion 以下的层**装不下**未知成员（core 的结构体里没有放它的地方）⇒ 见到就点名拒绝。
+// motion 以下的层在 core 里没有放未知成员的地方 ⇒ 见到不认识的点名拒绝：宁可不打开，也不静默丢掉别人的编辑数据。
 bool refuse_unknown(const JsonNode &object, const std::vector<std::string> &known, const std::string &path,
                     std::string *message) {
     for (std::size_t i = 0; i < object.keys.size(); i++) {
@@ -874,7 +852,6 @@ bool refuse_unknown(const JsonNode &object, const std::vector<std::string> &know
     return true;
 }
 
-// ============ 文档 -> JSON（已知字段；未知成员按原顺序附在末尾）============
 
 JsonNode camera_key_to_json(const CameraKeyframe &key) {
     JsonNode node = j_object();
@@ -906,8 +883,7 @@ JsonNode motion_to_json(const Motion &motion) {
         add_bytes_hex(&node, "model_name_field_hex",
                       std::string(motion.raw_model_name_field.begin(), motion.raw_model_name_field.end()));
     }
-    // ★ max_frame **不写** ★：它是**派生量**（VMD 里没有这个字段），装载时从键重算 ——
-    // 写一份就是第二份真值（票 36 的两值并存口径）。
+    // max_frame 不写：它是从键重算的派生量（VMD 里没有这个字段），写一份就是第二份真值。
     JsonNode bone_tracks = j_array();
     for (const BoneTrack &track : motion.bone_tracks) {
         JsonNode item = j_object();
@@ -977,7 +953,6 @@ JsonNode motion_to_json(const Motion &motion) {
     return node;
 }
 
-// ============ JSON -> 文档（缺字段/认不出来一律拒绝）============
 
 const std::vector<std::string> &camera_key_keys() {
     static const std::vector<std::string> keys = {"frame", "look_at", "angle", "distance", "fov",
@@ -1174,7 +1149,6 @@ bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *ou
 
 }  // namespace
 
-// ============ 公开面 ============
 
 std::string project_hex_encode(const std::string &bytes) {
     std::string out;
@@ -1268,7 +1242,7 @@ bool project_write(const ProjectDocument &doc, std::string *out, std::string *er
     JsonNode timeline = j_object();
     add_member(&timeline, "fps", j_int(doc.fps));
     add_member(&timeline, "start", j_int(doc.start_frame));
-    // ★ 两个值都是**装载记录**（派生量的活值由会话从键重算，不许被这两个数覆盖）★
+    // end / end_live 只是装载记录：活值由会话从键重算，不许被这两个数覆盖。
     add_member(&timeline, "end", j_int(doc.end_record));
     add_member(&timeline, "end_live", j_int(doc.end_live));
     add_unknowns(&timeline, doc.timeline_unknown);
@@ -1299,7 +1273,6 @@ bool project_write(const ProjectDocument &doc, std::string *out, std::string *er
     if (doc.graph.present) {
         add_text_or_hex(&graph, "format", doc.graph.format);
         add_text_or_hex(&graph, "source", doc.graph.source);
-        // ★ 不透明 blob：合法 UTF-8 就写**逐字节文本**，否则写 hex —— 两条都逐字节，绝不静默降级 ★
         add_text_or_hex(&graph, "text", doc.graph.bytes);
         add_member(&graph, "bytes", j_int(static_cast<long long>(doc.graph.bytes.size())));
         add_member(&graph, "sha256", j_string(sha256_of(doc.graph.bytes)));
@@ -1333,7 +1306,7 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
     ProjectDocument doc;
     ObjReader top = at_path(root, "project");
 
-    // ---- 版本：写在 format 里；比本程序新 => 拒绝（把未来当今天读会静默丢字段）----
+    // 比本程序新的版本一律拒绝：把未来当今天读会静默丢字段。
     std::string format;
     if (!top.get_text("format", &format)) return fail("缺必需字段 'project.format'");
     const std::size_t slash = format.rfind('/');
@@ -1361,7 +1334,6 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
     }
     doc.format = format;
 
-    // ---- scene ----
     const JsonNode *scene_value = top.get_object("scene", nullptr);
     if (scene_value == nullptr) return fail("缺必需字段 'project.scene'（或它不是对象）");
     ObjReader scene = child(top, "scene", *scene_value);
@@ -1454,7 +1426,6 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
         doc.fps = static_cast<int>(number);
         if (!timeline.get_int("start", &number, &message)) return fail(message);
         doc.start_frame = static_cast<int>(number);
-        // ★ end / end_live 只是**装载记录**：装载之后活值由键重算（timeline.cpp），这里照实读进来 ★
         if (!timeline.get_int("end", &number, &message)) return fail(message);
         doc.end_record = static_cast<int>(number);
         if (!timeline.get_int("end_live", &number, &message)) return fail(message);
@@ -1473,7 +1444,6 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
 
     doc.scene_unknown = collect_unknown(*scene_value, scene_keys);
 
-    // ---- viewport / session ----
     const JsonNode *viewport_value = top.get_object("viewport", nullptr);
     if (viewport_value == nullptr) return fail("缺必需字段 'project.viewport'（或它不是对象）");
     {
@@ -1505,7 +1475,7 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
         doc.session.unknown = collect_unknown(*session_value, session_keys);
     }
 
-    // ---- ik_graph（**不透明** blob：这里只搬运字节，绝不解析内容）----
+    // ik_graph 是不透明 blob：这里只搬运字节，绝不解析内容。
     const JsonNode *graph_value = top.get_object("ik_graph", nullptr);
     if (graph_value == nullptr) return fail("缺必需字段 'project.ik_graph'（或它不是对象）");
     {
