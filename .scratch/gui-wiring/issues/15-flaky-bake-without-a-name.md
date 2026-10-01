@@ -315,3 +315,36 @@ OK
 ```
 
 判据 ①②③④ 与三条反证都是**单独**跑 `tests/test_70_atomic_bake_products.py` 时取的现场（上面各节贴的是那几次的原始输出）；全量这一次两条 poller 现场与上面同形、同结论。
+
+### 12. 收（tech lead 的独立验收）
+
+**合并**：master 上的合并提交（no-ff；基线 cee8f56；6 文件 + 新增 `src/core/file_ops.h`、`tests/test_70_atomic_bake_products.py`）。
+
+**权威读数（我自己的整跑，机器安静）**：
+
+```text
+Ran 1601 tests / OK / [SKIP-CENSUS] 跳过 0 条 / [OK] 1601 个用例全部通过 / [OK] tests
+计数账：1592（票 16 之后）→ 1601（本票 +9，全在 tests/test_70_atomic_bake_products.py）
+```
+
+**★ 第一次我跑红了 8 条 —— 那次读数无效，而且原因在我**（如实记）：
+
+我的命令是 `build.bat`（**没带 `MMDM_QT_ROOT`**）→ `pack.bat --build-only`（带了）→ `test.bat` ⇒ `FAILED (failures=8)`。8 条全在**新票自己的判据**上，失败文本却是**旧产品文本**：关于框里还写着"URL 与 md5 记在 `docs/build/qt-gui.md`"（票 16 已删）、GUI 还把空 problem 渲染成"内部错误"（本票已改）、scratch 目录名还是**旧形状**（没有 pid）。
+查出来：`build/mmdm.exe` 是新的、`build/mmdm_gui.exe` 是 **6.5 小时前**的；主构建目录缓存 `NANOEM_ENABLE_QT:BOOL=OFF` ⇒ **这次配置里没有 GUI target**（主阶段 79 步无 `mmdm_gui.exe` 链接）。而 runner **早就知道**：它打了 `[WARN] …\build\mmdm_gui.exe **不是当前构建图的 target**（ninja: error: unknown target 'mmdm_gui.exe'）… ⇒ **不参与陈旧判定**`，然后照跑。
+⇒ **8 条红是对"树上已经不存在的二进制"的判决**，红的是**已经修好的东西**。立了**票 23**（① `build.bat` 不许静默把 GUI 关掉重配；② runner 不许拿"不是本次配置产物"的二进制判绿/红）。
+
+**重跑（有效的那次）加了一道早退闸**：先 grep 二进制 —— 含被删掉的旧 md5 句子 ⇒ 立刻中止；再确认含本票新加的"problem 是空的"消息 ⇒ 才算新鲜；然后才 pack + 整跑。⇒ 旧二进制这次不可能溜进去。
+
+**我自己独立复核了两条核心**（不靠它的脚本）：
+
+```text
+① 两进程、同一个仓库相对目标（两个 cwd，目标都是 out.vmd）：
+   两次 rc=0；两个产物都 9398 字节 sha256=2c9d822e…（= 已知的 GUI/CLI 夹具 physics-on 值）
+② 运行期采样 %TEMP%：mmdm-export-baked-vmd-a5fd0ed86d3fda49-run-292452-0
+   ⇒ 名字里含**我自己那次进程的 pid（292452）**与每进程计数 ⇒ scratch 确实每进程独占
+★ 我自己那次采样先超时了 120 s —— 那是**我的仪器**：我把 stdout 接成 PIPE 却在轮询期间不读，管道写满后进程阻塞。改成落文件后 0.7 s 跑完。
+```
+
+**它纠正了我一处判据设计（我接受）**：`MoveFileEx(MOVEFILE_REPLACE_EXISTING)` 在目标上有**任何**打开句柄时都失败（`ERROR_ACCESS_DENIED`=5，**与共享模式无关**；它量了 11 组 access×share）⇒ 我写的"独占打开 ⇒ **仍然成功**"那一支在 Windows 上**不可达**。所以判据落在"失败必须点名哪一步/哪个文件/为什么"，并额外钉"不许重新打开产物"。★ 这是我这轮第三次"判据比事实强"。
+
+**我接受的披露**：① 没有为"两个进程写同一个**绝对**目标"写判据（那是另一条 `MoveFileEx` 抢同一目标的窗口期）；② `--ground-truth` 的 jsonl 只改成同形状原子写、**没写判据**；③ 判据 ③ 的"仍然成功"分支本机不可达（Windows 规则，不是没试）；④ `src/operators/registry.h` 给 `OperatorResult` 加了 `outputs` 字段（纯新增，别的算子不填）。
