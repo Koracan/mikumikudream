@@ -37,7 +37,7 @@ pin 只写在校验脚本里（nanoem → `NANOEM_SHA`；bullet → `TGZ_SHA256`
 
 ## 4. 谁在跑
 
-- **测试**：`tests/test_02_vendor_verify.py` —— 参考源在盘上时真跑三个脚本并断言 rc=0 与摘要行；不在盘上时按 skip 契约 skip（理由带取回命令与全部候选路径，由 `[SKIP-CENSUS]` 打出来）。同文件另有四条不依赖网络的反证：① 坏 sha256 的 tarball ⇒ 红；② 改 pin 一个字符（临时副本）⇒ 红；③ 改一个 vendored 字节 ⇒ `DIFFER`；④ 显式指了一个根却没有这一份参考源 ⇒ 红。
+- **测试**：`tests/test_02_vendor_verify.py` —— 参考源在盘上时真跑三个脚本并断言 rc=0 与摘要行；不在盘上时按 skip 契约 skip（理由带取回命令与全部候选路径，由 `[SKIP-CENSUS]` 打出来）。同文件另有几条不依赖网络的反证（都真跑）：坏 sha256 的 tarball、改 pin 一个字符（临时副本）、改一个 vendored 字节、显式指了一个根却没有这一份参考源 —— 每条都必须红。
 - **文档 / 通报**：`THIRD_PARTY_NOTICES` 记录每份 vendored 代码的 pin 与取回配方；`third_party/*/README.md` 的「校验」小节写清怎么重跑。
 - **手工**：任何一次「上游换了版本」或「清理了 `.dsh`」之后，跑 §2 那条命令即可复现参考源。
 
@@ -52,4 +52,4 @@ pin 只写在校验脚本里（nanoem → `NANOEM_SHA`；bullet → `TGZ_SHA256`
 
 校验分两层：① 永远要：`REVISION.txt` 点名的 revision == pin；配方文件齐；产物在；部署的副本 == 仓库配方（内容比较，行尾按 git 规矩归一化 —— 工作树是 CRLF、blob 是 LF，不归一化会假报漂移）。② 有上游 clone 时再核：clone 的 HEAD == pin，且部署的 `src/` 与 clone 的 `src/` 逐字节相同。`$MMDM_SABA_UPSTREAM` 可以指一个已有的干净 clone；显式指定了却不可用 ⇒ 红。
 
-跳过契约：`saba-harness` 登记在 `tools/vendor_refs.py` 的参考源表里，取回命令走 `FETCH_COMMANDS["saba-harness"]`；缺它时那 4 条用例按契约 skip（理由带全部候选路径与取回命令，由 `[SKIP-CENSUS]` 打出来）；`$MMDM_VENDOR_DIR` 显式指了却没有那份参考源 ⇒ 红。守卫在 `tests/test_26_saba_harness_recipe.py`：配方必须被 git 跟踪、取回链路连通、沙箱里改一个部署字节必须红。
+跳过契约：`saba-harness` 登记在 `tools/vendor_refs.py` 的参考源表里，取回命令走 `FETCH_COMMANDS["saba-harness"]`；缺它时那几条用例按契约 skip（理由带全部候选路径与取回命令，由 `[SKIP-CENSUS]` 打出来）；`$MMDM_VENDOR_DIR` 显式指了却没有那份参考源 ⇒ 红。守卫在 `tests/test_26_saba_harness_recipe.py`：配方必须被 git 跟踪、取回链路连通、沙箱里改一个部署字节必须红。

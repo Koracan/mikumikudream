@@ -488,8 +488,9 @@ class ExampleScriptTest(unittest.TestCase):
     def test_the_script_and_its_recipe_are_where_the_ticket_says(self):
         self.assertTrue(os.path.isfile(SCRIPT), "示例脚本不在 tools/ 下：%s" % SCRIPT)
         self.assertEqual(os.path.dirname(SCRIPT), os.path.join(ROOT, "tools"))
-        # 文档那一半（配方文档有没有点名脚本 / .bat / 真正的命令串）搬到了
-        # docs/verify/test_doc_fk_ik_edit_pipeline.py —— 判文档说法的判据默认不进全量套件。
+        # ★ 票 13 ★ 曾经还有「文档那一半」（配方文档有没有点名脚本 / .bat / 命令串），写在
+        # docs/verify/test_doc_fk_ik_edit_pipeline.py（**该目录已不存在**）；见 ADR-0018 已删：
+        # 判据只判代码与行为。
 
 class ExampleScriptFailureTest(unittest.TestCase):
     """[验收 3] 每一步的失败都用**非零退出码**表达，并点名是**哪一步**。

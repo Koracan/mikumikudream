@@ -751,14 +751,10 @@ class ContractTest(ProbeCase):
         for word in ("assemble", "ledger", "play:<滴答数>", "要真窗口"):
             self.assertIn(word, blob, blob)
 
-    def test_the_docs_have_a_section_for_the_binding(self):
-        path = os.path.join(ROOT, "docs", "build", "qt-gui.md")
-        with open(path, encoding="utf-8") as handle:
-            text = handle.read()
-        self.assertIn("票 04", text, path)
-        for word in ("Viewport::uploads()", "QT_QPA_PLATFORM=windows", "viewport=WxH"):
-            self.assertIn(word, text,
-                          "docs/build/qt-gui.md 里没有 '%s'（票 04 的绑定与判据必须写在文档里）" % word)
+    # ★ 票 13 ★ 删：test_the_docs_have_a_section_for_the_binding —— 它断言「票 04」/ Viewport::uploads() /
+    # viewport=WxH 这些**实现细节必须出现在 docs/build/qt-gui.md 里**。见 ADR-0018：拿代码钉文本
+    # 弊大于利（判据会红在措辞上，而不是红在事实上）。它名下那批**行为**判据仍在：本文件前面的
+    # 探针判据（真控件像素 / 真上传账本 / 帧变重传）＋ test_64 的 [PIXELS] 逐字相同。
 
 
 if __name__ == "__main__":

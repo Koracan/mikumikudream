@@ -26,7 +26,7 @@
   * $MMDM_GIZMO_IGNORE_CONSTRAINT=1（忽略约束模式）⇒ rc=1 + 点名；
   * $MMDM_GIZMO_WIDGET_CORRUPT=off-by-one-pixel（**只有控件这一路**像素偏一格）⇒ 无头 vs GUI 当场红；
   * $MMDM_EDIT_BYPASS=direct-write（绕过写回缝直接改 Motion）⇒ 对账用例红 + 点名。
-源码级反证（先红 -> 还原 -> 绿，跑法与原始输出在票面与 docs/build/qt-gui.md §15.7）：见 docs。
+源码级反证（先红 -> 还原 -> 绿，跑法与原始输出在票面 Comments）。
 
 跳过与红的分界（docs/agents/test-disciplines.md §2，与 tests/test_13_gui_shell.py **同一份定位实现**）：
   * build/mmdm_gui.exe 或它要的 <Qt>/bin 不在（干净克隆 / 没装 Qt）⇒ **skip**，理由里给全部候选路径

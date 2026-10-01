@@ -676,14 +676,10 @@ class ContractTest(ProbeCase):
         for word in ("--window-shot", "不是判据", "给眼睛看"):
             self.assertIn(word, blob, blob)
 
-    def test_the_docs_have_a_section_for_the_pixels(self):
-        path = os.path.join(ROOT, "docs", "build", "qt-gui.md")
-        with open(path, encoding="utf-8") as handle:
-            text = handle.read()
-        self.assertIn("票 07", text, path)
-        for word in ("[PIXELS]", "--window-shot", "test_61", "不是判据", "1280x800"):
-            self.assertIn(word, text,
-                          "docs/build/qt-gui.md 里没有 '%s'（票 07 的像素口径要写在文档里）" % word)
+    # ★ 票 13 ★ 删：test_the_docs_have_a_section_for_the_pixels —— 它断言「票 07」/ [PIXELS] / test_61 /
+    # 1280x800 这些**实现细节必须出现在 docs/build/qt-gui.md 里**。见 ADR-0018：拿代码钉文本
+    # 弊大于利（判据会红在措辞上，而不是红在事实上）。它名下那批**行为**判据仍在：本文件前面的
+    # [PIXELS] 逐字相同 + 在骨投影到的像素上拾取（assert_window_input_invariant）。
 
 
 if __name__ == "__main__":
