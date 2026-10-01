@@ -4,7 +4,7 @@
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** done（已合入 master；打包提成一次共享前置：两个结果文件里各恰好 1 行 `[STAGE] 打包只发生在这一次` + `prestage=` 头；失败短路 + 点名）
 
 - [x] runner 有一个前置阶段：一次打包，产物落在共享位置
 - [x] 判据：一次快档整跑里打包**只发生一次**（数阶段日志行或打包进程）

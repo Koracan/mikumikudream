@@ -4,7 +4,7 @@
 
 **Blocked by:** None（可立即开始）
 
-**Status:** ready-for-agent
+**Status:** done（已合入 master；我亲手跑过它那 7 个判据模块：58 条通过 / 0 失败 / 0 跳过 / 0 未判定，stdout 三行 + `[FILE]` 结果文件路径都到位）
 
 - [x] runner 自己写结果文件（UTC 时间戳命名），不再依赖人手 shell 重定向
 - [x] 文件头含：tier、jobs、pattern、被测可执行文件路径与 mtime、陈旧检查结论、UTC 时间、本次负载前提

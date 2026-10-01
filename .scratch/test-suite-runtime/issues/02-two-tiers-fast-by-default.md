@@ -4,7 +4,7 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** done（已合入 master；默认快档、`--tier full`；档=**收集层**（不进快档=不收集，不是 skip，0-skip 语义不变）；自报"未跑 M 条 + 怎么跑到"；名单是 runner 里的代码表，判据钉"模块真实存在 + 理由非空"；ADR-0020）
 
 - [x] 动刀前先量一次**分项基线**：python pin 检查 / 构建 / runner 三段各多少；runner 段的每模块耗时也量一份（用于点名）
 - [x] 名单是 runner 里的一张代码表（模块 → 为什么它不能进快档），理由非空；默认一切在快档，重的被**点名移出**
