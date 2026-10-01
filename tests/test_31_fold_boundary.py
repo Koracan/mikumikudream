@@ -32,11 +32,13 @@ SELFCHECK_RE = re.compile(r"collapse\.selfcheck: frames=(\d+) samples=(\d+) max_
 DRAGS_RE = re.compile(r"drags \[([^\]]*)\]")
 
 
-def require_binaries(case, *paths):
+def require_binaries(_case, *paths):
     missing = [p for p in paths if not os.path.isfile(p)]
     if missing:
-        case.skipTest("构建产物不在本机：%s（找过：%s；先 cmd //c tools\\build.bat；或用 MMDM_EXE 环境变量"
-                      "指到别处的 mmdm.exe）" % (", ".join(missing), "; ".join(paths)))
+        # setUpClass 拿到的也是这个函数（只是第一个参数是类）：抛 SkipTest 才在两种调用点都成立。
+        raise unittest.SkipTest(
+            "构建产物不在本机：%s（找过：%s；先 cmd //c tools\\build.bat；或用 MMDM_EXE 环境变量"
+            "指到别处的 mmdm.exe）" % (", ".join(missing), "; ".join(paths)))
 
 
 def run_mmdm(*argv, timeout=900):
