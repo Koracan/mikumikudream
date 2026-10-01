@@ -618,13 +618,6 @@ class TwistAmbiguityTest(unittest.TestCase):
         self.assertGreater(quat_angle_degrees(source["hip"], baseline["hip"]), 30.0)
         self.assertLess(quat_angle_degrees(cleared["hip"], baseline["hip"]), 1.0)
 
-    def test_the_counter_proof_knob_documentation_is_reachable_from_help(self):
-        proc = run_mmdm("collapse", "--help")
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("COUNTER PROOF", proc.stdout)
-        self.assertIn("--initial", proc.stdout)
-
-
 class DirtyMarkIsLoadBearingTest(unittest.TestCase):
     def test_taking_over_every_frame_is_not_a_verbatim_copy(self):
         graph = tmp_path("all-frames.ikgraph")

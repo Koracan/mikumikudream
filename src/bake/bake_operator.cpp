@@ -382,35 +382,26 @@ Operator make_bake_operator() {
     Operator op;
     op.name = "bake";
     op.summary =
-        "collapse a model + motion + physics into a pure-FK VMD (dense physics/IK/append bones, sparse FK bones, "
-        "frame-0 IK-off keys, append inverse-transformed) plus manifest.json";
+        "bake a model, a motion and physics into a plain FK motion (VMD) plus a manifest";
     op.params = {
         {"model", true, true, "PMX/PMD file to read (one model instance per run)"},
         {"motion", false, true, "VMD motion file to read (optional; without it the model stays at its rest pose)"},
         {"output-dir", false, true,
-         "output directory for the baked VMD + manifest.json (give exactly one of --output-dir / --output: giving "
-         "both is refused with rc=2, because there is no defensible winner between two destinations)"},
-        {"output", false, true, "alias of --output-dir (at most one of the two may be given)"},
+         "directory for the baked motion and its manifest (give exactly one of --output-dir and --output)"},
+        {"output", false, true, "alias of --output-dir (at most one of the two)"},
         {"profile", false, true,
-         "physics profile name or .json path (default: the built-in equivalent of profiles/stable.json, with a WARN)"},
+         "physics profile name or .json path (default: the built-in equivalent of profiles/stable.json, with a warning)"},
         {"substeps", false, true,
-         "physics substeps per frame (default: the profile's own default); only honored with --physics on -- "
-         "with --physics off no stepper exists, so no substep is taken and giving both is refused with rc=2"},
+         "physics substeps per frame (default: the profile's own default); needs --physics on"},
         {"start", false, true,
-         "the START FRAME (default 0, ADR-0009): the physics world is REBUILT here from THIS frame's animated pose "
-         "with zero velocities, and physics is NOT advanced within the start frame -- that frame's output is "
-         "bit-equal to its FK pose, so the physics starts on the next frame. This means 'start simulating here', NOT "
-         "'clip out a range' -- to clip, bake/evaluate 0..end and cut afterwards. The start frame is recorded in "
-         "manifest.json physics.start_frame"},
-        {"end", false, true, "last baked frame (default: the motion's last keyframe)"},
+         "first frame of the bake (default 0): the physics world is rebuilt here from this frame's pose with zero velocities, and this frame itself is not advanced, so it means start simulating here, not clip out a range -- to clip, bake 0..end and cut afterwards. The start frame is recorded in the manifest"},
+        {"end", false, true, "last frame to bake (default: the motion's last key)"},
         {"physics", false, true,
-         "on (default) or off: 'off' detaches the physics stepper (this is the A/B evidence that the profile really "
-         "enters the artifact)"},
+         "on (default) or off: off drops the physics stepper, so the baked motion carries the FK/IK pose only"},
         {"ground-truth", false, true,
-         "optional: also write the evaluated per-frame bone world matrices as JSONL (the same format as "
-         "dump_bones --format json): this is exactly what the bake has to reproduce"},
+         "also write the evaluated bone world matrices per frame as JSONL (the same layout as dump_bones --format json): what the bake has to reproduce"},
         {"stamp", false, true,
-         "0 (default) or 1: add manifest.generated_at_utc (never part of the determinism comparison)"},
+         "1 = also record generated_at_utc in the manifest (for people, never part of the determinism check); 0 (default) = no timestamp"},
     };
     // （所以像 --output/--output-dir 同时给那样"拒绝 = 什么都没做"，连目录都不会被建出来）。
     op.flag_scope_error = bake_flag_scope_error;

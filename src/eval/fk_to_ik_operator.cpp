@@ -49,35 +49,24 @@ Operator make_fk_to_ik_operator() {
     Operator op;
     op.name = "fk_to_ik";
     op.summary =
-        "ticket 08 conversion: build an internal IK constraint graph for a FK motion's chain WITHOUT touching any FK "
-        "value -- no VMD is written, the per frame dirty mark stays empty, so convert-then-collapse is byte identical "
-        "(ADR-0011); the graph is a project only file (ADR-0010)";
+        "build an IK constraint graph for a motion's bone chain without changing a single key";
     op.params = {
-        {"model", true, true, "PMX/PMD file to read (its bone hierarchy and rest origins are all the constraint needs)"},
+        {"model", true, true, "PMX/PMD file to read (the chain needs the bone hierarchy and the rest origins)"},
         {"motion", false, true,
-         "VMD motion file to read (optional; opened READ ONLY and used for the dry probe at frame 0 and for the max "
-         "frame report). Without it the probe starts from the rest pose"},
+         "VMD motion file to read (optional; it is only read, for the probe at frame 0 and for the last-frame report). Without it the probe starts from the rest pose"},
         {"chain", true, true,
-         "the constraint's ordered chain, ROOT BONE FIRST: comma separated bone names (or indices), e.g. 'hip,knee'. "
-         "The structure is an arbitrary chain; a leg chain is what the fixtures cover"},
+         "the constraint's bones from root to tip, comma separated names or indices (e.g. hip,knee)"},
         {"end", true, true,
-         "the chain's end bone (PMX's 'IK target bone' = effector), e.g. 'ankle'. It must be a descendant of the last "
-         "chain link: rotating the chain has to move it"},
+         "the chain's end bone (the effector, e.g. ankle); it must be a descendant of the last chain link"},
         {"goal", false, true,
-         "default goal point in world coordinates (MMD units) as 'x,y,z'; giving both --goal and --goal_bone is refused"},
+         "default goal point in world coordinates (MMD units) as x,y,z; give at most one of --goal and --goal_bone"},
         {"goal_bone", false, true,
-         "default goal bone: use ITS world position as the goal point (the MMD 'IK bone' arrangement). Giving NEITHER "
-         "--goal nor --goal_bone is the snapshot default: goal_bone = --end, i.e. the target sits on the frame's own "
-         "end effector position (ADR-0011)"},
+         "default goal bone: its world position becomes the goal point. Giving neither means the goal sits on the frame's own end bone position"},
         {"limits", false, true,
-         "per link limit boxes in DEGREES: semicolon separated 'bone=lx,ly,lz,ux,uy,uz' (three LOWER bounds then three "
-         "UPPER bounds) or 'bone=off'. A box constrains the SOLVE only and belongs to a chain link: naming a bone "
-         "outside the chain is refused (such a box would never take effect)"},
+         "per link limit boxes in degrees: semicolon separated bone=lx,ly,lz,ux,uy,uz (three lower bounds then three upper bounds) or bone=off. Naming a bone outside the chain is refused"},
         {"iterations", false, true, "solver iterations (default 40); our own number, it does not have to match PMX"},
         {"bindings", true, true,
-         "write the constraint graph (the constraint set + the per frame dirty mark) to this path. It is this tool's "
-         "OWN project only text format (never a PMX/VMD, never part of the export surface), and DELETING IT DOES NOT "
-         "CHANGE THE DELIVERABLE: collapse without --bindings collapses the source motion verbatim"},
+         "write the constraint graph here. It is this tool's own project file (never a PMX or VMD), and deleting it changes nothing: collapsing without it hands the source motion back verbatim"},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;

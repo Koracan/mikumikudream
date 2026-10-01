@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import shutil
 import subprocess
 import unittest
 
@@ -38,10 +39,10 @@ else:
 PROBE_KEYS = ("EXC", "EXIT_CODE", "CLASS_EXIT_CODE", "BASES", "TEXT", "RESULT_OK", "LOG")
 
 
-def run_mmdm(*argv, timeout=600):
+def run_mmdm(*argv, timeout=600, cwd=None):
     os.makedirs(TMP, exist_ok=True)
     return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
-                          errors="replace", timeout=timeout, cwd=ROOT)
+                          errors="replace", timeout=timeout, cwd=cwd or ROOT)
 
 
 def write_text(path, body):
@@ -160,6 +161,148 @@ class PythonRefusalExpressionTest(unittest.TestCase):
         self.assertIn("TYPE FlagScopeError 2 True", proc.stdout,
                       "票 06 的 FlagScopeError 必须仍是 RuntimeError 子类 + exit_code=2")
 
+
+HELP_CWD = os.path.join(TMP, "help-empty-cwd")
+SENTINEL_FLAG = "zzz_not_a_parameter"
+
+#: 算子的名字是兼容性承诺：这份清单就是公开的那 21 个（含没有参数的 version）。
+OPERATOR_NAMES = (
+    "abc_selftest", "bake", "camera_dump", "collapse", "dump_bones", "eval_probe", "export_abc",
+    "fk_to_ik", "generate_fixtures", "ik_graph_from_model", "ik_takeover", "ik_takeover_probe",
+    "inspect", "internal_ik", "motion_delete_key", "motion_restore_record", "motion_set_key",
+    "physics_probe", "physics_selftest", "report", "version",
+)
+
+
+def global_help_operators(text):
+    names, inside = [], False
+    for line in text.splitlines():
+        if line == "operators:":
+            inside = True
+            continue
+        if inside and line.startswith("  ") and not line.startswith("    ") and line.strip():
+            names.append(line.strip())
+    return names
+
+
+def help_param_table(text):
+    table, seen = {}, False
+    for line in text.splitlines():
+        if line.strip() == "params:":
+            seen = True
+            continue
+        if not seen:
+            continue
+        parts = line.split()
+        if len(parts) >= 3 and parts[0].startswith("--") and parts[1] in ("<value>", "(flag)") \
+                and parts[2] in ("required", "optional"):
+            table[parts[0][2:]] = (parts[2] == "required", parts[1] == "<value>")
+    return table
+
+
+def flags_in(text):
+    out, index = set(), 0
+    while True:
+        index = text.find("--", index)
+        if index < 0:
+            return out
+        end = index + 2
+        while end < len(text) and (text[end].isalnum() or text[end] in "-_"):
+            end += 1
+        out.add(text[index + 2:end])
+        index = end
+
+
+def usage_flags(text):
+    for line in text.splitlines():
+        if line.strip().startswith("mmdm "):
+            return flags_in(line)
+    return set()
+
+
+class HelpSurfaceTest(unittest.TestCase):
+    """CLI 侧的两类帮助判据：无副作用、参数名集合（措辞不判）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(HELP_CWD, exist_ok=True)
+
+    def empty_help_cwd(self):
+        shutil.rmtree(HELP_CWD, ignore_errors=True)
+        os.makedirs(HELP_CWD)
+        return HELP_CWD
+
+    def test_help_never_executes_an_operator_and_leaves_no_file(self):
+        work = self.empty_help_cwd()
+        for argv in (("--help",), ("--help", "bake"), ("bake", "--help"), ("help", "bake")):
+            proc = run_mmdm(*argv, cwd=work)
+            self.assertEqual(proc.returncode, 0, "%r -> %s%s" % (argv, proc.stdout, proc.stderr))
+            self.assertNotIn("[OK]", proc.stdout, "%r：帮助里出现了算子的成功输出" % (argv,))
+            self.assertEqual(os.listdir(work), [], "%r 在空目录里产生了文件" % (argv,))
+
+    def test_an_unknown_operator_name_for_help_is_refused_by_name(self):
+        work = self.empty_help_cwd()
+        proc = run_mmdm("--help", "no_such_operator", cwd=work)
+        self.assertEqual(proc.returncode, 2, text_of(proc))
+        self.assertIn("unknown operator", text_of(proc))
+
+    def test_the_global_help_lists_every_operator_and_renders_no_parameter_table(self):
+        work = self.empty_help_cwd()
+        proc = run_mmdm("--help", cwd=work)
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        self.assertEqual(global_help_operators(proc.stdout), sorted(OPERATOR_NAMES),
+                         "全局帮助的算子清单变了：%s" % proc.stdout)
+        self.assertNotIn("params:", proc.stdout, "全局帮助里又出现了参数表小节：%s" % proc.stdout)
+        self.assertEqual(help_param_table(proc.stdout), {},
+                         "全局帮助里出现了逐参数行：%s" % proc.stdout)
+
+    def test_every_operator_help_renders_exactly_the_registry_parameter_set(self):
+        work = self.empty_help_cwd()
+        for name in OPERATOR_NAMES:
+            with self.subTest(operator=name):
+                helped = run_mmdm("--help", name, cwd=work)
+                self.assertEqual(helped.returncode, 0,
+                                 "%s: %s%s" % (name, helped.stdout, helped.stderr))
+                table = help_param_table(helped.stdout)
+                self.assertEqual(set(table), usage_flags(helped.stdout),
+                                 "%s 的参数表与 usage 行不是同一份集合：%s" % (name, helped.stdout))
+                argv = [name]
+                for param in sorted(table):
+                    argv += ["--" + param, "1"]
+                argv += ["--" + SENTINEL_FLAG, "1"]
+                proc = run_mmdm(*argv, cwd=work)
+                self.assertEqual(proc.returncode, 2,
+                                 "%s：渲染出的每个参数 + 一个不存在的参数必须被拒绝："
+                                 "%s" % (name, text_of(proc)))
+                self.assertIn("has no parameter --" + SENTINEL_FLAG, text_of(proc),
+                              "%s 帮助里渲染出的名字不全在注册表里：%s" % (name, text_of(proc)))
+                self.assertEqual(os.listdir(work), [], "%s：拒绝之前不许留下任何文件" % name)
+
+    def test_a_flag_this_operator_does_not_declare_is_refused_by_name(self):
+        work = self.empty_help_cwd()
+        cases = (("version", "model"), ("ik_graph_from_model", "motion"),
+                 ("ik_graph_from_model", "output"), ("motion_delete_key", "translation"),
+                 ("dump_bones", "h1-mode"), ("physics_selftest", "gravity"))
+        for name, flag in cases:
+            with self.subTest(operator=name, flag=flag):
+                helped = run_mmdm("--help", name, cwd=work)
+                self.assertNotIn(flag, help_param_table(helped.stdout),
+                                 "%s 的帮助里出现了它不该有的 --%s：%s" % (name, flag, helped.stdout))
+                proc = run_mmdm(name, "--" + flag, "1", cwd=work)
+                self.assertEqual(proc.returncode, 2, "%s --%s:\n%s" % (name, flag, text_of(proc)))
+                self.assertIn("has no parameter --" + flag, text_of(proc),
+                              "%s 必须点名拒绝 --%s：%s" % (name, flag, text_of(proc)))
+
+    def test_the_three_writings_of_one_operator_help_are_the_same_bytes(self):
+        work = self.empty_help_cwd()
+        for name in ("bake", "version", "report"):
+            with self.subTest(operator=name):
+                texts = [run_mmdm(*argv, cwd=work).stdout
+                         for argv in (("--help", name), (name, "--help"), ("help", name))]
+                self.assertEqual(texts[0], texts[1],
+                                 "%s：--help <op> 与 <op> --help 不是同一份" % name)
+                self.assertEqual(texts[0], texts[2],
+                                 "%s：--help <op> 与 help <op> 不是同一份" % name)
 
 class CliAndPythonAgreeTest(unittest.TestCase):
     def test_every_refusal_has_the_same_code_and_the_same_line_on_both_fronts(self):

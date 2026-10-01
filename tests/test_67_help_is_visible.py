@@ -264,7 +264,6 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
 
     def test_the_two_sides_are_not_both_empty(self):
         self.assertGreater(len(self.payload.encode("utf-8")), 2000, "载荷太短，不像用法文本")
-        self.assertGreater(len(self.payload.splitlines()), 100, "载荷行数太少，不像用法文本")
         for needle in ("用法：mmdm_gui", "--window-probe", "--screenshot-size", "--rhi-probe"):
             self.assertIn(needle, self.payload, "载荷里缺 %r（这不是那份用法）" % needle)
 

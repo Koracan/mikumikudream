@@ -422,48 +422,19 @@ Operator make_ik_takeover_operator() {
     Operator op;
     op.name = "ik_takeover";
     op.summary =
-        "ticket 08 lazy takeover + ticket 40's interactive entry: mark one frame, a frame range, or (with --frames "
-        "all) the WHOLE motion of a constraint graph as TAKEN OVER, optionally moving that frame's IK goal. The "
-        "headless entry rewrites only the project only constraint graph file -- the motion file is never touched; "
-        "without --goal the frame keeps the snapshot semantics (the target sits on the frame's end effector), which "
-        "is what makes 'take the WHOLE motion over' a no-op edit whose export is pure FK. The INTERACTIVE entry is "
-        "the GUI gesture 'grab the IK bone's own translate handle': --chain names WHICH chain (the IK bone) and "
-        "--frame WHICH frame; the graph is the session's own (borrowed through InteractionContext::ik_graph, "
-        "ADR-0011's addendum), the goal point is NOT part of the channel (it already lives in the IK bone's own "
-        "key), and a frame where that IK is switched OFF is refused BY NAME instead of silently doing nothing";
+        "mark frames of a constraint graph as taken over (optionally moving that frame's IK goal) without touching the motion";
     op.params = {
-        {"model", false, true, "PMX/PMD file to read: the constraint graph is checked against THIS model before a single "
-                              "frame is marked (a graph built for another model is refused). NEEDED by the headless "
-                              "entry (which refuses the call without it, naming the flag); the interactive entry takes "
-                              "the model from the session and refuses the flag instead of ignoring it. It is optional "
-                              "in this SHARED table because each entry judges it itself"},
-        {"bindings", false, true, "the constraint graph to update (written by fk_to_ik / ik_graph_from_model; THIS "
-                                 "tool's own format). NEEDED by the headless entry; the interactive entry gets the "
-                                 "graph from the session (InteractionContext::ik_graph) and refuses the flag"},
+        {"model", false, true, "PMX/PMD file to read: the graph is checked against this model before any frame is marked, so a graph built for another model is refused. Needed on the command line; the window takes the model from the session"},
+        {"bindings", false, true, "the constraint graph to update (written by fk_to_ik or ik_graph_from_model). Needed on the command line; the window takes the graph from the session"},
         {"motion", false, true,
-         "the source VMD motion; ONLY needed with '--frames all' (that is how the operator learns max_frame -- the "
-         "constraint graph does not record how long the motion is). Opened READ ONLY: this operator never writes a "
-         "motion byte. The interactive entry refuses the flag (the motion is the session's)"},
-        {"frame", false, true, "a single frame to take over, e.g. '12'. Give exactly one of --frame / --frames (the "
-                               "interactive entry takes exactly one frame: the grab gesture's granularity is the frame)"},
+         "the source VMD motion; only needed with --frames all, to learn how long the motion is. It is never written"},
+        {"frame", false, true, "one frame to take over, e.g. 12; give exactly one of --frame and --frames"},
         {"frames", false, true,
-         "a frame list/range to take over: '0-30', '3,5,7-9' (sorted and deduplicated), or 'all' = every frame of "
-         "the motion given to --motion (ticket 10's 'convert the WHOLE motion to constraint driven' in one command). "
-         "Give exactly one of --frame / --frames; --goal cannot be combined with a multi frame list. The interactive "
-         "entry refuses it (one grab = one frame)"},
+         "a frame list or range: 0-30, 3,5,7-9 (sorted and deduplicated), or all for every frame of the motion given to --motion. Give exactly one of --frame and --frames, and --goal cannot be combined with a multi-frame list"},
         {"goal", false, true,
-         "the explicit goal point for that ONE frame, 'x,y,z' in world coordinates (MMD units). Without it the frame "
-         "gets the SNAPSHOT semantics: the target is that frame's own end effector position. The INTERACTIVE entry "
-         "refuses this flag: the goal point already lives in the IK bone's own key (a second copy would be a second "
-         "source of truth)"},
+         "the goal point for that one frame, x,y,z in world coordinates (MMD units). Without it the goal is that frame's own end bone position"},
         {"chain", false, true,
-         "WHICH CHAIN this takeover is about -- used by the INTERACTIVE entry only (the gesture 'grab the IK bone's "
-         "translate handle' is about exactly one chain): the IK bone's own name (e.g. the model's '左足ＩＫ'), a "
-         "constraint name, or a constraint index. The session's graph must attach that constraint to an ENABLED IK "
-         "bone of the active model, and the frame's IK state is judged at that bone (a frame where that IK is "
-         "switched OFF is refused by name). The headless entry refuses the flag instead of silently ignoring it: it "
-         "takes over the WHOLE graph by frame list, which is exactly what makes 'carry every intersecting "
-         "constraint' true by construction"},
+         "which chain this takeover is about (the window's grab-the-IK-bone-handle gesture): the IK bone's own name, a constraint name, or a constraint index. Only that gesture uses it"},
     };
     op.execute = [](const Params& params) { return run_ik_takeover_execute(params); };
     op.invoke = [](const Params& params, InteractionContext& ctx) { return run_ik_takeover_invoke(params, ctx); };

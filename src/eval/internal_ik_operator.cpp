@@ -176,41 +176,26 @@ Operator make_internal_ik_operator() {
     Operator op;
     op.name = "internal_ik";
     op.summary =
-        "ticket 07: solve an internal (project only) IK constraint from an injected initial pose and report the "
-        "residual; the constraint is never written back to PMX/VMD (ADR-0010)";
+        "solve an internal IK constraint from a given starting pose and report how far the end bone ended up from its goal";
     op.params = {
-        {"model", true, true, "PMX/PMD file to read (the solver only uses its bone hierarchy and rest origins)"},
+        {"model", true, true, "PMX/PMD file to read (only its bone hierarchy and rest origins are used)"},
         {"chain", true, true,
-         "the constraint's ordered chain, ROOT BONE FIRST: comma separated bone names (or indices), e.g. "
-         "'hip,knee'. The structure is an arbitrary chain; a leg chain is what ticket 07 tests"},
+         "the constraint's bones from root to tip, comma separated names or indices (e.g. hip,knee)"},
         {"end", true, true,
-         "the chain's end bone (PMX's 'IK target bone' = effector), e.g. 'ankle'. It must be a descendant of the "
-         "last chain link: rotating the chain has to move it"},
+         "the chain's end bone (the effector, e.g. ankle); it must be a descendant of the last chain link"},
         {"goal", false, true,
-         "goal point in world coordinates (MMD units) as 'x,y,z', e.g. '0.5,-0.15,0'. Required unless --goal_bone "
-         "is given"},
+         "goal point in world coordinates (MMD units) as x,y,z; required unless --goal_bone is given"},
         {"goal_bone", false, true,
-         "goal bone: use ITS world position as the goal point instead of --goal (the MMD 'IK bone' arrangement)"},
+         "use this bone's world position as the goal point (the MMD IK bone arrangement)"},
         {"initial", false, true,
-         "injected initial value (default 'rest'): semicolon separated 'bone:x,y,z' local euler degrees applied on "
-         "top of the rest pose (the same thing as a VMD bone key, i.e. the smallest reproducible form of 'the "
-         "frame's source FK pose'), plus the special entry 'twist=<deg>' which rolls the chain root around the "
-         "chain root -> end axis (that is the 35 degree twist ambiguity of the spec). The solver must converge to "
-         "different solutions for different initial values"},
+         "starting pose (default rest): semicolon separated bone:x,y,z local euler degrees on top of the rest pose, plus twist=<degrees> to roll the chain root around the root-to-end axis"},
         {"limits", false, true,
-         "per link limit boxes in DEGREES: semicolon separated 'bone=lx,ly,lz,ux,uy,uz' -- three LOWER bounds "
-         "then three UPPER bounds, e.g. 'knee=-180,0,0,-0.5,0,0' is X in [-180,-0.5], Y and Z pinned at 0 -- or "
-         "'bone=off' for a link whose limit switch is off. Links not listed have no limit box. A box constrains "
-         "the SOLVE only: the injected initial pose is never rewritten (if it starts outside a box that is "
-         "reported and the solve still runs), while every iteration keeps the link's total local rotation inside "
-         "the box, and the clamped amount is reported per link"},
+         "per link limit boxes in degrees: semicolon separated bone=lx,ly,lz,ux,uy,uz (three lower bounds then three upper bounds) or bone=off. Links that are not listed have no box"},
         {"iterations", false, true, "solver iterations (default 40); our own number, it does not have to match PMX"},
         {"pmx_ik", false, true,
-         "self check knob (default 'on'): 'off' clears the model's built-in IK (Bone::ik) IN MEMORY ONLY (the PMX "
-         "file is never written), proving that the internal constraint never goes through that path. The printed "
-         "ik_bones_enabled count changes, the internal solve must stay bit-identical"},
+         "off = ignore the model's own IK bones while solving (the file is never changed); the internal solve must give the same answer either way"},
         {"output", false, true,
-         "write the JSON result (residual, per link angles, initial vs solved pose, warnings) to this path"},
+         "write the JSON result (residual, per link angles, starting and solved pose, warnings) here"},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;

@@ -237,17 +237,15 @@ bool is_true(const std::string& s) { return s == "1" || s == "true" || s == "yes
 Operator make_abc_selftest_operator() {
     Operator op;
     op.name = "abc_selftest";
-    op.summary = "write a synthetic (or --model rest-pose) mesh to .abc + dump the expected Blender-side data";
+    op.summary = "self-check: write a mesh (built-in, or a model's rest pose) to .abc and dump the vertices it should have";
     op.params = {
-        {"output", true, true, "path of the .abc file to write (Ogawa, uniform 30fps TimeSampling)"},
+        {"output", true, true, "path of the .abc file to write (Ogawa, one sample per 1/30 s)"},
         {"expected-file", true, true,
-         "path of the JSON file with the expected Blender-side vertices (and normals with --model)"},
+         "path of the JSON file with the expected vertices (and, with --model, the normals)"},
         {"model", false, true,
-         "optional PMX path: write the model REST POSE (every frame = undeformed vertices) instead of the "
-         "synthetic mesh; adds the PMX per-vertex normals to the JSON for the winding check"},
+         "optional PMX path: write the model's rest pose (every frame the same undeformed vertices) instead of the built-in mesh, and add its vertex normals to the JSON"},
         {"flip-winding", false, true,
-         "optional 0/1 (default 0): deliberately write the OPPOSITE winding. A/B control for the winding "
-         "check -- the output is NOT a correct mesh"},
+         "0 (default) or 1: 1 deliberately writes the opposite winding, so that the winding check has something to catch. The output is then not a correct mesh"},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         std::vector<std::string> log;

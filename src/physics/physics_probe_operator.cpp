@@ -406,40 +406,28 @@ RestDiff diff_rest_origins(const RestOrigins& current, const RestOrigins& refere
 Operator make_physics_probe_operator() {
     Operator op;
     op.name = "physics_probe";
-    op.summary = "self-check: fixed-step physics probe (per-frame bodies/bones + clamp warnings + extreme values)";
+    op.summary = "self-check: step the physics world frame by frame and write what the bodies and the physics bones did";
     op.params = {
         {"synthetic", false, true,
-         "self-check scene instead of a PMX file: three-modes | clamp | extremes | chain-clean | pendulum-static | "
-         "collision-demo"},
+         "use a built-in scene instead of a PMX file: three-modes | clamp | extremes | chain-clean | pendulum-static | collision-demo"},
         {"model", false, true, "PMX model path (instance 0)"},
         {"model2", false, true, "second PMX model path (instance 1, same physics world)"},
         {"model2_offset", false, true,
-         "x,y,z translation of instance 1: shorthand for --instance_transform \"1:t=x,y,z\" (self-check knob to "
-         "place two instances' rigid bodies on top of each other, or to move them apart as a control). It sets the "
-         "instance transform; it does NOT touch the rest data (Bone/RigidBody/Joint origin), unlike the "
-         "translate_instance() path this replaced"},
+         "x,y,z translation of instance 1; shorthand for --instance_transform 1:t=x,y,z. It moves the instance and does not change the model's rest data"},
         {"instance_transform", false, true,
-         "per-instance transform, applied to the scene objects before stepping: <index>:t=x,y,z[;r=x,y,z,w][;s=x,y,z]"
-         " with entries separated by '|' (e.g. \"0:t=0,0,0;r=0,0,0,1|1:t=0.85,0,0\"). Semantics: p_scene = R * p_model"
-         " + T (rotate about the model's own origin, then translate). There is no scale: any s= other than "
-         "(1,1,1) -- non-uniform in particular -- is refused with rc!=0 instead of being silently averaged"},
+         "per-instance transform: <index>:t=x,y,z[;r=x,y,z,w][;s=x,y,z], entries separated by pipe. p_scene = R * p_model + T (rotate about the model's own origin, then translate). There is no scale: any s other than (1,1,1) is refused"},
         {"corrupt_rest", false, true,
-         "self-check knob: after the scene is built, deliberately bump the first bone/rigid body/joint origin of "
-         "every instance by +1 outside the production path, so the 'rest data unchanged' check MUST fail (proof "
-         "that the check is not vacuous, and that it would catch the removed translate_instance() path)"},
+         "after the scene is built, deliberately move the first bone, rigid body and joint origin of every instance by +1, so the rest-data-unchanged check has to fail"},
         {"profile", false, true, "physics profile name or path (default: stable)"},
-        {"substeps", false, true, "substeps per 30fps frame N; must be one of the profile's allowed values"},
+        {"substeps", false, true, "substeps per 30fps frame; must be one that the profile allows"},
         {"frames", false, true, "number of frames to simulate (default 90)"},
         {"start", false, true,
-         "the START FRAME (default 0): the rigid bodies are placed at the pose of this frame and the velocities are "
-         "zero (ADR-0009), and physics is NOT advanced within it -- the sample at this frame is the initial state "
-         "itself (run.start_frame_substeps_skipped tells how many substeps were skipped there)"},
+         "first frame (default 0): the bodies are placed at this frame's pose with zero velocities, and this frame itself is not advanced"},
         {"sample_every", false, true, "sample the per-frame dump every K frames (default 1)"},
         {"bones", false, true, "include per-frame bone poses in the dump (1/0, default 1)"},
         {"instances", false, true,
-         "synthetic scenes only: keep only the first K instances (K=1 is the 'half the model' control for "
-         "collision-demo)"},
-        {"output", false, true, "write the JSON result (per-frame bodies/bones + reports) to this path"},
+         "built-in scenes only: keep only the first K instances"},
+        {"output", false, true, "write the JSON result (per-frame bodies and bones, plus the reports) here"},
     };
     // 声明本身也是"哪些 flag 在这个组合下没有效果"的**唯一**出处，不再有 CLI 前端那份 if/else。
     op.flag_scope_error = physics_probe_flag_scope_error;

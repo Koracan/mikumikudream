@@ -50,24 +50,12 @@ Operator make_ik_graph_from_model_operator() {
     Operator op;
     op.name = "ik_graph_from_model";
     op.summary =
-        "ticket 40: derive ONE internal IK constraint per ENABLED IK of the model ITSELF (the PMX 'IK bone' "
-        "arrangement: target = the effector bone, goal bone = the IK bone, chain = the PMX joint list REVERSED to "
-        "root-first, iterations and per-link limit boxes copied verbatim) and write the whole set as a constraint "
-        "graph. This is the only entry that can build a graph of N constraints (two fk_to_ik runs still leave "
-        "count=1), and it is what makes 'carry every INTERSECTING constraint' true by construction: miku's "
-        "left leg IK and left toe IK share the link 左足首, and a graph that carries only one of them is refused by "
-        "name by collapse's ticket 31 fold boundary guard. The model's own IK is never switched off and no motion "
-        "is read or written: this operator has no --motion/--output at all";
+        "derive one IK constraint for every enabled IK bone of a model and write them as a constraint graph";
     op.params = {
         {"model", true, true,
-         "PMX/PMD file to read. Its own IK definitions (BoneIk: target bone, joint list, iterations, per joint "
-         "angle limit) are the ONLY input: every bone that carries an enabled IK becomes exactly one constraint, "
-         "in bone index order"},
+         "PMX/PMD file to read. Its own IK definitions are the only input: every bone with an enabled IK becomes exactly one constraint, in bone index order"},
         {"bindings", true, true,
-         "write the constraint graph here (this tool's OWN project only text format, the same writer fk_to_ik / "
-         "ik_takeover use). The graph records the model identity so applying it to another model is refused by "
-         "name. The per frame dirty mark stays EMPTY (deriving is not editing: nothing is taken over, and collapse "
-         "with this graph and no takeover hands the source motion back byte for byte)"},
+         "write the constraint graph here (the same project file format that fk_to_ik and ik_takeover write). The graph records which model it was built for, so applying it to another model is refused; no frame is marked as taken over"},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;

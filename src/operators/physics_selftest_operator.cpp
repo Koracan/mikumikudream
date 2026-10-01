@@ -70,17 +70,15 @@ bool parse_int(const std::string& text, int& out) {
 Operator make_physics_selftest_operator() {
     Operator op;
     op.name = "physics_selftest";
-    op.summary = "single-body drop + damping clamp assertions under MMD gravity";
+    op.summary = "self-check: one body drops and comes to rest under MMD gravity";
     // 本算子**故意不声明** op.flag_scope_error。--profile 是"点名 WARN"
     // （证据：tests/test_01_cli.py:116/126/175 断言 rc=0），声明成拒绝会把它变成 rc=2。
     // 由 execute 自己发 WARN —— 这里不是"第二张会漂的清单"，而是"本条按 WARN 处理"的决定本身。
     op.params = {
         {"profile", false, true,
-         "accepted but has NO effect: this operator always runs the compiled-in builtin-mmd recipe and never loads "
-         "a profile file, so any value (including 'stable') gives a WARN naming --profile and changes nothing; use "
-         "bake/export_abc/dump_bones/physics_probe when a named profile must really be resolved"},
+         "accepted but ignored: this self check always runs its built-in recipe and never reads a profile file, whatever value is given. Use bake, export_abc, dump_bones or physics_probe when a named profile has to be resolved"},
         {"substeps", false, true,
-         "substeps per 30fps frame N (1..64, default 2): dt = 1/(30*N), total steps = 90*N"},
+         "substeps per 30fps frame (1..64, default 2): dt = 1/(30*N)"},
     };
     op.execute = [](const Params& params) -> OperatorResult {
         Checker c;

@@ -441,38 +441,20 @@ Operator make_motion_set_key_operator() {
     Operator op;
     op.name = "motion_set_key";
     op.summary =
-        "insert or replace ONE bone keyframe at (--bone, --frame) in a motion, touching nothing else: every other "
-        "record keeps its bytes and the file's flat record order is preserved (verified against the source file's "
-        "own bytes). The headless entry reads --model/--motion and writes --output; the interactive entry edits the "
-        "session's own Scene and writes nothing. TICKET 37: a bone whose LOCAL ROTATION is produced by the model's "
-        "own IK at that frame (a link of an IK this motion has switched ON, or an append child of such a link) is "
-        "refused BY NAME, with the two ways out (key the IK bone's own translate handle, or fold the segment into "
-        "pure FK); --translation alone is still accepted";
+        "insert or replace one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
         {"model", false, true,
-         "PMX/PMD file to read (the skeleton: an unknown --bone must be named, and the pose is evaluated for the "
-         "visibility log). REQUIRED by the headless entry; the interactive entry takes the model from the session "
-         "and refuses the flag"},
+         "PMX/PMD file to read: needed to name an unknown bone and to evaluate the pose. Required on the command line; the window takes the model from the session"},
         {"motion", false, true,
-         "the source VMD motion. REQUIRED by the headless entry (its raw bytes are the reference for 'only your "
-         "edit changed'); the interactive entry takes the motion from the session and refuses the flag"},
+         "the source VMD motion. Required on the command line; the window takes the motion from the session"},
         {"output", false, true,
-         "write the edited motion here (through io::write_vmd, the single VMD writer). REQUIRED by the headless "
-         "entry; the interactive entry leaves saving to the host and refuses the flag"},
-        {"bone", true, true, "the bone name (matched against the model's Bone::name, exactly like VMD does); "
-                             "required by both entries"},
-        {"frame", true, true, "the frame to key (0 <= frame <= the motion's max frame; extending a motion's span "
-                              "is a separate operation)"},
+         "write the edited motion here. Required on the command line; the window leaves saving to the host"},
+        {"bone", true, true, "the bone name, matched the way MMD matches it"},
+        {"frame", true, true, "the frame to key (0 up to the motion's last frame; making a motion longer is a separate operation)"},
         {"translation", false, true,
-         "x,y,z in MMD units, written VERBATIM. On an existing key only this component changes; on a new key the "
-         "rotation is taken from the motion's sampled value at that frame"},
+         "x,y,z in MMD units, written exactly as given. On an existing key only this part changes; on a new key the rotation is taken from the motion's value at that frame"},
         {"rotation", false, true,
-         "x,y,z,w quaternion (the VMD order), written VERBATIM -- this operator never normalizes silently "
-         "(a degenerate quaternion is refused, a non unit one is a named WARN). On a new key the translation is "
-         "taken from the motion's sampled value at that frame. TICKET 37: a rotation on a bone whose local "
-         "rotation is produced by the model's own IK (the bone is a link of an IK this motion has switched ON at "
-         "that frame, or it appends one) is REFUSED by name -- a key cannot carry that pose. --translation alone "
-         "is still accepted (the IK only produces a local rotation on the link)"},
+         "x,y,z,w quaternion in VMD order, written exactly as given: a degenerate quaternion is refused and one that is not unit length is only warned about. On a new key the translation is taken from the motion's value at that frame. A bone whose rotation comes from the model's own IK at that frame is refused: key the IK bone's handle instead, or fold the segment into plain FK"},
     };
     op.flag_scope_error = motion_set_key_flag_scope_error;
     op.execute = [](const Params& params) { return run_motion_edit_execute(BoneKeyEditKind::Set, params); };
@@ -486,20 +468,13 @@ Operator make_motion_delete_key_operator() {
     Operator op;
     op.name = "motion_delete_key";
     op.summary =
-        "delete ONE bone keyframe at (--bone, --frame), touching nothing else: every other record keeps its bytes "
-        "and the file's flat record order is preserved. Inserting and then deleting the same key gives the source "
-        "file back byte for byte. No key at that frame (or more than one) is a NAMED refusal, not a silent rc=0. "
-        "TICKET 37: a bone whose LOCAL ROTATION is produced by the model's own IK at that frame is refused BY NAME "
-        "too -- a bone record carries BOTH components, so there is no translation-only half to delete";
+        "delete one bone key at (--bone, --frame), leaving every other key untouched";
     op.params = {
-        {"model", false, true, "PMX/PMD file to read (the skeleton). REQUIRED by the headless entry; the "
-                               "interactive entry takes the model from the session and refuses the flag"},
-        {"motion", false, true, "the source VMD motion. REQUIRED by the headless entry; the interactive entry takes "
-                                "the motion from the session and refuses the flag"},
-        {"output", false, true, "write the edited motion here (through io::write_vmd, the single VMD writer). "
-                                "REQUIRED by the headless entry; the interactive entry leaves saving to the host"},
-        {"bone", true, true, "the bone name (matched against the model's Bone::name, exactly like VMD does)"},
-        {"frame", true, true, "the frame whose key is deleted (0 <= frame <= the motion's max frame)"},
+        {"model", false, true, "PMX/PMD file to read. Required on the command line; the window takes the model from the session"},
+        {"motion", false, true, "the source VMD motion. Required on the command line; the window takes the motion from the session"},
+        {"output", false, true, "write the edited motion here. Required on the command line; the window leaves saving to the host"},
+        {"bone", true, true, "the bone name, matched the way MMD matches it"},
+        {"frame", true, true, "the frame whose key is deleted (0 up to the motion's last frame)"},
     };
     op.execute = [](const Params& params) { return run_motion_edit_execute(BoneKeyEditKind::Delete, params); };
     op.invoke = [](const Params& params, InteractionContext& ctx) {
@@ -512,32 +487,13 @@ Operator make_motion_restore_record_operator() {
     Operator op;
     op.name = kMotionRestoreRecordOperatorName;
     op.summary =
-        "put ONE recorded bone keyframe back EXACTLY as it was recorded (ADR-0012): the payload carries the whole "
-        "BoneKeyframe -- file_record (its slot in the source file), the raw name/interpolation bytes, all four "
-        "curves and the physics bit -- plus the one bit 'was this track created by that edit'. Restoring a "
-        "deletion re-creates the track if it is gone and puts the record back into its SOURCE SLOT; restoring an "
-        "insertion removes the key and drops the track it had created if the track would be left empty. It does "
-        "NOT sample neighbours, does NOT take curves from neighbours, does NOT normalize anything, and does NOT "
-        "recompute max_frame (the host does that after the edit). INVOKE ONLY: the record does not fit the string "
-        "parameter table, so the headless entry is empty (rc=3, NoExecute) and the host hands the payload in "
-        "through InteractionContext::restore. The flags --bone/--frame only NAME the restore and are checked "
-        "against the payload (a disagreement is a named refusal)";
+        "put one recorded bone key back exactly as it was recorded";
     op.params = {
-        {"bone", true, true, "the bone name (matched against the model's Bone::name, exactly like VMD does). It "
-                             "only NAMES the restore: it must agree with the payload's bone, otherwise this "
-                             "operator refuses by name"},
-        {"frame", true, true, "the frame being restored. It only NAMES the restore: it must agree with the "
-                              "payload's frame, otherwise this operator refuses by name. NOTE: unlike "
-                              "motion_set_key there is NO 'frame <= max_frame' bound here -- undoing the deletion "
-                              "of a last-frame key has to be able to grow the range back, and the range is "
-                              "recomputed by the host's refresh_after_edit() afterwards"},
-        {"model", false, true, "NOT accepted by the interactive entry: it takes the model from the session and "
-                               "refuses the flag by name (the payload travels through the context, not the "
-                               "command line)"},
-        {"motion", false, true, "NOT accepted by the interactive entry: it takes the motion from the session and "
-                                "refuses the flag by name"},
-        {"output", false, true, "NOT accepted by the interactive entry: it leaves saving to the host and refuses "
-                                "the flag by name"},
+        {"bone", true, true, "the bone name; it must agree with the recorded key, otherwise the restore is refused"},
+        {"frame", true, true, "the frame being restored; it must agree with the recorded key. Unlike motion_set_key there is no upper bound here, because undoing the deletion of a last key has to be able to grow the motion again"},
+        {"model", false, true, "not accepted by the window: it takes the model from the session"},
+        {"motion", false, true, "not accepted by the window: it takes the motion from the session"},
+        {"output", false, true, "not accepted by the window: it leaves saving to the host"},
     };
     // execute 位**故意留空**（invoke-only）：CLI 走 run_operator 会得到 RunStatus::NoExecute（rc=3）。
     op.invoke = [](const Params& params, InteractionContext& ctx) {

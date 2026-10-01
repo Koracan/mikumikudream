@@ -446,7 +446,7 @@ class ViewportRenderModeTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         for needle in ("--viewport-dump", "--viewport-render", "--viewport-shot", "--rhi-probe",
                        "--rhi <name>", "--instances", "--viewport-size",
-                       "MMDM_VIEWPORT_CORRUPT_VERTEX", "1:t=12,0,0"):
+                       "1:t=12,0,0"):
             self.assertIn(needle, proc.stdout, "--help 里缺 %s：\n%s" % (needle, proc.stdout))
 
     def test_shell_contract_is_unchanged_the_smoke_test_is_still_green(self):
