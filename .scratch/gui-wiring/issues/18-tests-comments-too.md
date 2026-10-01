@@ -317,3 +317,35 @@ tests/test_tools_test_bat.py | 156 -> 134 | 22
 1. **`tests/*.cpp` 的两份 C++ 单测注释（10 行）没动**：它们在 `test_12_motion_sampler_key_order.cpp` 与 `test_32_invoke_identity.cpp` 里，票面的交付面写的是 `tests/**/*.py`；而且它们是**被编译的测试目标**，本票最硬的那条证明（AST）罩不住 C++，动它们要另开一条能证明"只改了注释"的票（编译产物的 sha256 + 逐行过滤后的 diff）。三行 printf 字符串同理（那是行为）。
 2. **109 行运行时字符串没动**：见"残留"。要清得先允许改输出字节。
 3. 不许新增/删除用例、不许新增 skip、不许改 docs/、不许改 src/：都做到了（全量 skip 0、用例 1559、`git status` 只有 115 个 `tests/**/*.py`）。
+
+### 12. 收（tech lead 的独立验收，在主检出 master 上）
+
+**合并**：f954136（no-ff；基线 17ad3f7）。全量在**主检出**上自己跑了一遍（日志 build/logs/gui18-accept.log）：
+
+```text
+BUILD_RC=0
+PACK_RC=0
+Ran 1576 tests in 1297.348s
+OK
+[SKIP-CENSUS] 跳过 0 条（skip 不是失败；rc 仍只由失败/出错决定）
+[SKIP-CENSUS]   0 条：本机所有用例都真的跑了
+[OK] 1576 个用例全部通过
+TEST_RC=0
+```
+
+**计数账**：**1576 → 1576，一条不变**（它自己的基线是 1559，差 17 是它切分支之后合进来的票 12 那一个模块）⇒ 只删了文字，用例一个没少、skip 一条没加。
+
+**我自己重做了它的头号证明（AST）**：自己写仪器，逐文件把 `git show 17ad3f7:<f>` 与 `git show impl/gui18-tests-comments:<f>` 都 `ast.parse`，**去掉 module/class/function 的 docstring 节点**后 `ast.dump` 逐字符比 ⇒
+
+```text
+files compared: 115 | identical after stripping docstrings: 115 | differing: 0
+（改动后 test_06_bake.py 只剩 1 行注释：64 字节插值块的规范布局出处 —— 纪律 §1 要求的留话）
+```
+
+★ **我自己的仪器第一版是"空的"**：我拿"基线 vs **工作区**"比 —— 而那时票 18 还没合并，工作区就是基线 ⇒ 必然全绿。改成 **branch-vs-base** 才拿到真结论。这跟票 13 那条反证（被删的断言指向旧文档仍然绿）是同一个形状：**比错了对象，绿得毫无意义**。记在这里当反面教材。
+
+**它主动登记的两处没扫到（我接受，并立了票 19）**：① `tests/test_68_export_progress.py` 出生在它切分支之后（票 12 的），从未被扫；② `tests/*.cpp`（10 行注释 + 3 行 printf 字符串）—— 字符串属产品输出（ADR-0019 决定 4 不管它），注释要清但 **AST 证明罩不住 C++**。⇒ 票 19 里 C++ 那半**换介质证明**：注释过滤后的 diff 为空 + **编译产物 sha256 逐字节相同**。
+
+**它给的残留账我核过**：`grep -rn "票 [0-9]\|docs/\|\.scratch\|ADR-00" tests/` 从 1288 行降到 **122 行**，其中 109 行是 `.py` 的**运行时字符串**（断言消息 / skip 理由 —— 属行为，不算注释）、13 行在 `tests/*.cpp`（10 注释 + 3 printf）。`tests/**/*.py` 的注释与 docstring 残留 = **0**。
+
+**我接受的披露**：`tests/*.cpp` 与 `test_68` 两处（票 19）；60 个裸 sha256 常量与 40 个容差常量它审过（出处都在 ±18 行内的代码里看得见）⇒ 一个都没留，这个判断我认可（出处看得见就不需要注释）。
