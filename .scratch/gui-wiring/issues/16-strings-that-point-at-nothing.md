@@ -4,6 +4,10 @@
 
 **Blocked by:** 12（它会动 `src/gui/app_session.cpp` 的关于文本）
 
+★ **范围排除（用户 2026-10-01 的口径）**：`--help` / 用法那一批**引用文档的字符串现在不动** —— 用户之后会对 `--help` 做一次重构。所以本票**不碰** `src/gui/usage_text.*` 里的任何文字。
+本票仍然处理：① 报错/日志文本里指向**已不存在**的文档小节（`project_file.cpp` / `timeline.cpp`）；② **两处"从来就是假的"许可指路** —— `licenses/README.md`（★ 随包分发）与关于文本里那句"Qt 源码 tarball 的 URL 与 md5 记在 docs/build/qt-gui.md"。
+⚠ **关于文本那一条与 `--help` 重构有重叠**：如果那次重构会把关于文本一起改写，这条就并进去做（或者直接删掉那句承诺）—— 由用户定；在它定之前，本票按现状写。
+
 **Status:** ready-for-agent（tech lead 在票 14 停下处追根因时立此票）
 
 ## 为什么（三类，都是"说了但指不到"）
