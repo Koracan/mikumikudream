@@ -40,3 +40,10 @@
 
 * **"绿"必须是对"树上那份代码"的判决**：被测物若不是本次配置的产物，那这份结论无效 —— 这与"skip 必须点名"是同一条纪律的另一面。
 * 验收命令必须**显式带全环境**（`MMDM_QT_ROOT` 要同时给 `build.bat` 与 `pack.bat`）；本票 ① 就是让"忘了给"这件事**响亮地失败**而不是静默降级。
+
+## Comments（只记 ② 的那一半）
+
+* 判据模块 `tests/test_run_all_foreign_binary.py`（3 条）在合并后的树上跑绿（含在 `.dsh/evidence/criteria-run-all.txt` 的 58 条里）。
+* 判据：假仓库里留一枚**上一次配置**留下的 `mmdm_gui.exe`（真的能执行）⇒ 跑它的模块**不许被判**：stdout 汇总 `mmdm_gui.exe 不是本次配置的 target ⇒ 未跑 1 条（test_aaa_window）（重建：cmd //c "tools\build.bat"）`，结果文件里那个模块是 `[NOT-RUN] 未跑：它执行了 …`，另一个不碰它的模块照常 `通过 1`；构建图认得它之后就照常判（`通过 2`、`异配置 0 条`）。
+* 反证（红 → 还原 → 绿，原始输出 `.dsh/evidence/counter-proof-merged.log`）：把 `elif entry["hits"]: entry["status"] = "foreign"` 摘成 `elif False:` ⇒ `FAIL: test_a_module_that_runs_a_foreign_artifact_is_not_judged`、`AssertionError: 'mmdm_gui.exe 不是本次配置的 target' not found in '[RESULT] 通过 2…'`；`git checkout -- tests/` 还原 ⇒ `OK`。
+* ★ **① （`build.bat` 在"GUI 是开的"构建目录上不许静默关掉 GUI）本轮没有做**，仍是上面六个未打勾的框。本轮整跑一律显式带 `MMDM_QT_ROOT`（这是 ① 没做时的绕法，不是 ① 的替代品）。

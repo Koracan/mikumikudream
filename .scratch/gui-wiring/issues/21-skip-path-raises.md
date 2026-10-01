@@ -39,3 +39,15 @@
 - [x] 全仓 `skipTest(` / `unittest.SkipTest` 逐处核一遍"在缺件场景下是否真的 skip"（不是只在装好的机器上绿）。
 
 **保留的纪律**：skip 是产品的一部分 —— 它要在"东西没装好"时说清**缺什么、去哪拿**，而不是把责任推成 error。
+
+## Comments
+
+### 本轮（master 已并入的树上）的重跑证据
+
+* 判据模块 `tests/test_run_all_skip_path.py`（5 条）在合并后的树上跑绿：`[RESULT] 通过 58，失败 0，出错 0，跳过 0，未判定 0`（含在 `--pattern "test_run_all_*.py" -j 2` 那 58 条里；`.dsh/evidence/criteria-run-all.txt`）。
+* 缺件场景**真的 skip**：`MissingThingStillSkipsTest.test_a_missing_portable_build_skips_with_a_reason_and_a_retrieve_command` —— 在"便携构建不在"的夹具目录下跑**真** runner ⇒ `rc=0`、`跳过 4`、`出错 0`、结果文件里 `[SKIP-CENSUS] 跳过 4 条` + "找过的地方" + `cmd //c "tools\pack.bat" --build-only`，**且没有 `TypeError`**。
+* 同类普查：`SkipCallSiteCensusTest` 逐行扫 `tests/` 与 `tools/` 里的 `skipTest(` 接收者，**不许是类或夹具**（只有绑在实例上才存在），合并后的树上命中 0 条。
+* 反证（红 → 还原 → 绿，原始输出 `.dsh/evidence/counter-proof-merged.log`）：
+  * 把 `tests/test_25_interleaved_tracks.py` 的 `raise unittest.SkipTest(` 改回 `_case.skipTest(` ⇒ `FAIL: test_no_skip_call_site_targets_a_class_or_a_foreign_receiver`、`Lists differ: ['…skipTest('] != []`；还原 ⇒ `OK`。
+  * 把 `tests/portable_support.py` 的 `_skip(portable_build_reason(missing))` 改回 `_testcase.skipTest(…)` ⇒ `ERROR: test_the_helper_style_skip_calls_accept_a_class`（**缺件场景变成 error**，正是本票要修的那条）；还原 ⇒ `OK`。
+* 正常场景：快档 1585 条 / 全量档 1644 条两次整跑都是 `跳过 0`（详见 06 页），用例数只增不减（计数账在 01 页）。
