@@ -1,14 +1,22 @@
 #!/usr/bin/env python3
 import argparse
+import contextlib
+import glob
+import io
+import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+TOOLS = os.path.join(ROOT, "tools")
 
 
 NON_BUILD_SUFFIXES = (".md",)
@@ -234,7 +242,8 @@ def newest_file(paths):
 
 
 FOREIGN_WARNING = ("[WARN] %s **不是当前构建图的 target**（%s）：它多半是**另一次配置**（例如带 Qt 建过一次、"
-                   "这次 GUI 是 OFF）留下的产物，本次配置根本不会重建它 ⇒ **不参与陈旧判定**。"
+                   "这次 GUI 是 OFF）留下的产物，本次配置根本不会重建它 ⇒ 它既**不参与陈旧判定**，"
+                   "也不作为被测物：哪个模块执行了它，那个模块的结论就作废（记“未跑”，不记“通过”）。"
                    "要让它重新受守卫，就用同一套配置 build 一次；不再需要它就删掉。")
 
 
@@ -283,8 +292,7 @@ def newest_source_file(src_dir, predicate=None):
             except OSError:
                 continue
             if newest_mtime is None or mtime > newest_mtime:
-                newest_mtime = mtime
-                newest_path = path
+                newest_mtime, newest_path = mtime, path
     return newest_path, newest_mtime
 
 
@@ -473,78 +481,756 @@ def guarded_suite(suite):
     return unittest.TestSuite(guarded)
 
 
-def skip_census(result):
-    skipped = list(getattr(result, "skipped", []) or [])
-    lines = ["[SKIP-CENSUS] 跳过 %d 条（skip 不是失败；rc 仍只由失败/出错决定）" % len(skipped)]
+# ==================================== 档：快档默认，全量档显式声明 ====================================
+
+#: 快档**不收集**的模块：模块名 -> 为什么它不能进快档。默认一切在快档，重的被点名移出；
+#: 理由非空 + 模块真实存在由 registry_problems() 钉住。
+FULL_TIER_ONLY = {
+    "test_63_export_baked_vmd": "逐帧导出烘焙动作：GUI 冷启 × 帧数，这一个模块就把整跑的关键路径拉到分钟量级",
+    "test_68_export_progress": "导出进度与响应性：要真的跑完一次长导出并逐点取样进度",
+    "test_70_atomic_bake_products": "烘焙产物的原子写：要真的烘一遍（含中途失败那条路）才判得动",
+}
+
+#: 需要打包产物的模块：整跑开始时打一次包，之后这些模块只读它（名单与 tests/ 下的调用点要对得上）。
+PACKAGE_STAGE_CONSUMERS = {
+    "test_03_qt_whitelist": "它拿包里的 Qt 文件与 windeployqt 的候选对账",
+    "test_04_crt_app_local": "它判包里只能有一份 vcruntime，证据就是打包产物",
+    "test_06_portable_package": "它整包验收：解包、清单、跑包内的 exe",
+    "test_69_strings_point_at_real_things": "它判关于框点名的东西真的在包里",
+}
+
+TIER_FAST = "fast"
+TIER_FULL = "full"
+TIERS = (TIER_FAST, TIER_FULL)
+
+DEFAULT_JOBS_CAP = 8
+WORKER_TIMEOUT_ENV = "MMDM_TEST_WORKER_TIMEOUT"
+WORKER_TIMEOUT_SECONDS = 1800
+LOAD_ENV = "MMDM_TEST_LOAD"
+FOREIGN_ENV = "MMDM_TEST_FOREIGN_BINARIES"
+PACK_COMMAND_ENV = "MMDM_TEST_PACK"
+PACKAGE_ZIP_ENV = "MMDM_TEST_PACKAGE_ZIP"
+PACKAGE_STAGE_ENV = "MMDM_TEST_PACKAGE_STAGE"
+
+RESULTS_DIRNAME = os.path.join("build", "test-results")
+STAGE_MARK = "[STAGE]"
+COMPARE_NOTE = ("除 [HEADER] 段、每个模块的 [WORKER] / [SKIP-CENSUS] 行、以及模块转录里的 "
+                "“Ran N tests in …s” 行之外，两份结果文件按模块名排序后逐行等价")
+
+
+def cpu_count():
+    return os.cpu_count() or 1
+
+
+def default_jobs():
+    return max(1, min(cpu_count(), DEFAULT_JOBS_CAP))
+
+
+def registry_problems(table):
+    """名单里每条都要真的对得上一个模块，且理由非空。"""
+    problems = []
+    for name in sorted(table):
+        if not os.path.isfile(os.path.join(HERE, name + ".py")):
+            problems.append("%s：tests/%s.py 不存在（名单里的模块必须真实存在）" % (name, name))
+        if not str(table[name] or "").strip():
+            problems.append("%s：理由为空（每条移出都要写明为什么）" % name)
+    return problems
+
+
+def module_names(pattern):
+    names = []
+    for path in glob.glob(os.path.join(HERE, pattern)):
+        if not os.path.isfile(path) or not path.lower().endswith(".py"):
+            continue
+        name = os.path.splitext(os.path.basename(path))[0]
+        if name.startswith("_"):
+            continue
+        names.append(name)
+    return sorted(names)
+
+
+def tier_modules(pattern, tier):
+    names = module_names(pattern)
+    if tier == TIER_FAST:
+        return [name for name in names if name not in FULL_TIER_ONLY]
+    return names
+
+
+def full_tier_modules(pattern):
+    return [name for name in module_names(pattern) if name in FULL_TIER_ONLY]
+
+
+def module_suite(name):
+    return unittest.defaultTestLoader.discover(HERE, pattern=name + ".py", top_level_dir=HERE)
+
+
+def iter_cases(suite):
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            for case in iter_cases(item):
+                yield case
+        else:
+            yield item
+
+
+def case_name(case):
+    ident = getattr(case, "id", None)
+    if callable(ident):
+        try:
+            return ident()
+        except Exception:      # noqa: BLE001 —— 判据自己的 id() 不该把整跑带崩
+            pass
+    return str(case)
+
+
+def reason_first_line(text):
+    """一条失败/出错理由的第一行：traceback 里最后一个顶格的“异常头”那一行。"""
+    lines = [line for line in (text or "").rstrip().splitlines()]
+    for line in reversed(lines):
+        if line and not line[0].isspace():
+            return line.strip()
+    for line in reversed(lines):
+        if line.strip():
+            return line.strip()
+    return "（没有理由文本）"
+
+
+def flat_reason(text):
+    return " ".join(str(text or "").split())
+
+
+def utc_stamp():
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def result_path(tier, jobs):
+    stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    return os.path.abspath(os.path.join(ROOT, RESULTS_DIRNAME,
+                                        "%s-%s-j%d.txt" % (stamp, tier, jobs)))
+
+
+def load_premise():
+    explicit = os.environ.get(LOAD_ENV)
+    if explicit:
+        return explicit
+    return ("未声明（cpu_count=%d；跑的人请用 $%s 写清当时有没有别的负载，"
+            "否则这个数字不能与别的机器 / 别的时刻比）" % (cpu_count(), LOAD_ENV))
+
+
+# ==================================== 子进程：一个模块一个进程 ====================================
+
+
+class ForeignBinaryWatch(object):
+    """被测物不是本次配置的产物时，跑它的结论不算数 —— 这里只记“谁被执行了”。"""
+
+    def __init__(self, binaries):
+        self.binaries = [os.path.normcase(os.path.abspath(path)) for path in binaries]
+        self.hits = []
+
+    def note(self, argv):
+        if isinstance(argv, (list, tuple)):
+            if not argv or not isinstance(argv[0], str):
+                return
+            squashed = os.path.normcase(os.path.abspath(argv[0]))
+        else:
+            squashed = os.path.normcase(str(argv).strip().strip('"'))
+        for path in self.binaries:
+            if path not in self.hits and (squashed == path or path in squashed):
+                self.hits.append(path)
+
+    def install(self):
+        # 换上的必须还是个**类**：标准库里有人 subclass subprocess.Popen（例如 asyncio 那条链），
+        # 换成函数会让那些 import 直接 TypeError。只在真的有异配置产物时才装。
+        real = subprocess.Popen
+        watch = self
+
+        class Watched(real):
+            def __init__(self, *args, **kwargs):
+                watch.note(args[0] if args else kwargs.get("args"))
+                super().__init__(*args, **kwargs)
+
+        subprocess.Popen = Watched
+
+
+def write_report(path, payload):
+    if not path:
+        return
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(payload, handle, ensure_ascii=False)
+    os.replace(tmp, path)
+
+
+def read_report(path):
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            return json.load(handle)
+    except (OSError, ValueError):
+        return None
+
+
+def parse_shard(text):
+    parts = (text or "").split("/")
+    if len(parts) != 2:
+        return None, None
+    try:
+        return int(parts[0]), int(parts[1])
+    except ValueError:
+        return None, None
+
+
+def worker_main(args):
+    index, total = parse_shard(args._shard)
+    if index is None or total is None or index < 1 or total < 1:
+        print("[FAIL] --_shard 的形状是 i/n（第 i 个，共 n 个）：%r" % (args._shard,), file=sys.stderr)
+        return 2
+    base = tier_modules(args.pattern, args.tier)
+    if total != len(base):
+        # 父进程与子进程的模块表必须一模一样，否则“第 i 个”会指到别的模块上。
+        print("[FAIL] 模块表对不上：父进程说共 %d 个，本进程收集到 %d 个"
+              "（整跑进行中有人改了 tests/ 里的模块？）" % (total, len(base)), file=sys.stderr)
+        return 2
+    if index > len(base):
+        print("[FAIL] --_shard %d/%d 越界（收集到 %d 个模块）" % (index, total, len(base)),
+              file=sys.stderr)
+        return 2
+    name = base[index - 1]
+    foreign = [part for part in os.environ.get(FOREIGN_ENV, "").split(os.pathsep) if part]
+
+    suite = module_suite(name)
+    payload = {"module": name, "pid": os.getpid(), "status": "running",
+               "cases": [case_name(case) for case in iter_cases(suite)], "foreign": foreign}
+    write_report(args._report, payload)
+
+    watch = ForeignBinaryWatch(foreign)
+    if foreign:
+        watch.install()
+    stream = io.StringIO()
+    # 转录要等于“今天那一条 stdout”：用例自己打的东西也算证据，所以连它们一起收进来。
+    with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
+        result = unittest.TextTestRunner(verbosity=2, stream=stream).run(guarded_suite([suite]))
+    payload.update({
+        "status": "done",
+        "run": result.testsRun,
+        "ok": result.wasSuccessful(),
+        "failures": [{"case": case_name(case), "reason": reason_first_line(text)}
+                     for case, text in result.failures],
+        "errors": [{"case": case_name(case), "reason": reason_first_line(text)}
+                   for case, text in result.errors],
+        "skipped": [{"case": case_name(case), "reason": flat_reason(reason)}
+                    for case, reason in result.skipped],
+        "foreign_hits": list(watch.hits),
+        "text": stream.getvalue(),
+    })
+    write_report(args._report, payload)
+    return 0
+
+
+def count_main(names):
+    counts = {}
+    for name in names:
+        try:
+            counts[name] = len(list(iter_cases(module_suite(name))))
+        except Exception as exc:      # noqa: BLE001 —— 收集不到也是结论（按名字报）
+            counts[name] = None
+            print("[WARN] 收集不到 %s：%s" % (name, exc), file=sys.stderr)
+    print("[COUNTS] " + json.dumps(counts, ensure_ascii=False))
+    return 0
+
+
+def count_worker(names):
+    """在子进程里数“未跑”的模块有多少条用例：这样父进程不用 import 任何测试模块。"""
+    argv = [sys.executable, os.path.join(HERE, "run_all.py"), "--_count"] + list(names)
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", cwd=ROOT, timeout=900)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {}, "数不出来（%s）" % exc
+    for line in (proc.stdout or "").splitlines():
+        if line.startswith("[COUNTS] "):
+            try:
+                return json.loads(line[len("[COUNTS] "):]), None
+            except ValueError as exc:
+                return {}, "数不出来（%s）" % exc
+    return {}, "数不出来（rc=%s）" % proc.returncode
+
+
+# ==================================== 共享前置阶段：打包只发生一次 ====================================
+
+
+def pre_stage(modules):
+    """返回 {ran, fatal, command, output, why, env}；fatal=True 表示整跑短路。"""
+    consumers = [name for name in modules if name in PACKAGE_STAGE_CONSUMERS]
+    if not consumers:
+        return {"ran": False, "fatal": False, "command": None, "rc": None, "output": "",
+                "why": "本次没有需要打包产物的模块", "env": {}}
+    override = os.environ.get(PACK_COMMAND_ENV)
+    if override:
+        return _run_stage(shlex.split(override), override, None)
+    try:
+        sys.path.insert(0, TOOLS)
+        sys.path.insert(0, HERE)
+        import portable_support as support      # noqa: E402
+        ok, why = support.package_prerequisites()
+        if not ok:
+            return {"ran": False, "fatal": False, "command": None, "rc": None, "output": "",
+                    "why": why, "env": {}}
+        argv = support.pack_argv()
+    except Exception as exc:      # noqa: BLE001 —— 拿不到打包实现也是结论（按名报）
+        return {"ran": False, "fatal": False, "command": None, "rc": None, "output": "",
+                "why": "拿不到打包实现（%s）" % exc, "env": {}}
+    return _run_stage(argv, " ".join(argv), support.package_paths)
+
+
+def _run_stage(argv, command, paths_call):
+    started = time.time()
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", cwd=ROOT, timeout=WORKER_TIMEOUT_SECONDS)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {"ran": True, "fatal": True, "command": command, "rc": None,
+                "output": "跑不动：%s" % exc, "elapsed": time.time() - started, "env": {}}
+    outcome = {"ran": True, "fatal": proc.returncode != 0, "command": command,
+               "rc": proc.returncode, "output": (proc.stdout or "") + (proc.stderr or ""),
+               "elapsed": time.time() - started, "env": {}}
+    if proc.returncode == 0 and paths_call is not None:
+        zip_path, stage = paths_call()
+        outcome["env"] = {PACKAGE_ZIP_ENV: zip_path, PACKAGE_STAGE_ENV: stage}
+        outcome["products"] = [zip_path, stage]
+    return outcome
+
+
+# ==================================== 父进程：领取、点名、汇总、落盘 ====================================
+
+
+def run_one_module(slot, name, index, total, args, mmdm, report_path, foreign, handoff):
+    argv = [sys.executable, os.path.join(HERE, "run_all.py"),
+            "--mmdm", mmdm, "--pattern", args.pattern, "--tier", args.tier,
+            "--_shard", "%d/%d" % (index, total), "--_report", report_path]
+    env = dict(os.environ)
+    env["MMDM_EXE"] = mmdm
+    # 前置阶段打好的包就这样交给子进程：子进程只读它，不再各打一份。
+    env.update(handoff or {})
+    if foreign:
+        env[FOREIGN_ENV] = os.pathsep.join(foreign)
+    timeout = int(os.environ.get(WORKER_TIMEOUT_ENV, WORKER_TIMEOUT_SECONDS))
+    started = time.time()
+    timed_out = False
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", cwd=ROOT, env=env, timeout=timeout)
+        rc, tail = proc.returncode, _tail_line(proc.stderr)
+    except subprocess.TimeoutExpired:
+        timed_out, rc, tail = True, None, "超时（上限 %s 秒）" % timeout
+    except (OSError, subprocess.SubprocessError) as exc:
+        rc, tail = None, "跑不动：%s" % exc
+    report = read_report(report_path) or {}
+    return {"module": name, "slot": slot, "rc": rc, "timed_out": timed_out, "tail": tail,
+            "report": report, "elapsed": time.time() - started, "pid": report.get("pid")}
+
+
+def _tail_line(text):
+    lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    return lines[-1] if lines else ""
+
+
+def schedule(plan, base, args, mmdm, tmp_dir, foreign, jobs, handoff):
+    if not plan:
+        return []
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        futures = []
+        for slot, name in enumerate(plan, start=1):
+            index = base.index(name) + 1
+            report_path = os.path.join(tmp_dir, "%03d.json" % index)
+            futures.append((pool.submit(run_one_module, slot, name, index, len(base), args,
+                                        mmdm, report_path, foreign, handoff), name))
+        return [future.result() for future, _name in futures]
+
+
+def classify(results):
+    """每个模块的结论：ran / foreign（执行了异配置产物）/ unknown（worker 崩、超时、跑错模块）。"""
+    modules = {}
+    for result in results:
+        report = result["report"] or {}
+        entry = {"module": result["module"], "slot": result["slot"], "rc": result["rc"],
+                 "timed_out": result["timed_out"], "tail": result["tail"],
+                 "elapsed": result["elapsed"], "pid": result["pid"],
+                 "cases": list(report.get("cases") or []),
+                 "text": report.get("text") or "",
+                 "skipped": list(report.get("skipped") or []),
+                 "failures": list(report.get("failures") or []),
+                 "errors": list(report.get("errors") or []),
+                 "run": report.get("run") or 0,
+                 "given": report.get("module"),
+                 "hits": list(report.get("foreign_hits") or [])}
+        if entry["given"] not in (None, result["module"]):
+            entry["status"] = "mismatch"
+        elif report.get("status") != "done" or result["rc"] != 0:
+            entry["status"] = "unknown"
+        elif entry["hits"]:
+            entry["status"] = "foreign"
+        else:
+            entry["status"] = "ran"
+        modules[result["module"]] = entry
+    return modules
+
+
+def worker_death_line(entry):
+    if entry["timed_out"]:
+        how = "超时（上限 %s 秒）" % os.environ.get(WORKER_TIMEOUT_ENV, WORKER_TIMEOUT_SECONDS)
+    elif entry["rc"] is None:
+        how = "起不来"
+    else:
+        how = "死于 rc=%s" % entry["rc"]
+    if entry["tail"]:
+        how += "（最后一行：%s）" % entry["tail"]
+    return how
+
+
+def skip_census(skipped):
+    lines = ["[SKIP-CENSUS] 跳过 %d 条（skip 不是失败；rc 只由失败/出错/未判定决定）" % len(skipped)]
     if not skipped:
-        lines.append("[SKIP-CENSUS]   0 条：本机所有用例都真的跑了")
-    for case, reason in skipped:
-        flat = " ".join(str(reason).split())
-        lines.append("[SKIP-CENSUS]   %s :: %s" % (case, flat))
+        lines.append("[SKIP-CENSUS]   0 条：本模块所有用例都真的跑了")
+    for item in skipped:
+        lines.append("[SKIP-CENSUS]   %s :: %s" % (item["case"], item["reason"]))
     return lines
 
 
-def main(argv=None):
-    ap = argparse.ArgumentParser()
+def module_lines(name, entry):
+    lines = ["===== %s =====" % name]
+    if entry is None:
+        lines.append("[WORKER] 模块 %s 没有结果（没被领取？）" % name)
+        return lines
+    lines.append("[WORKER] module=%s pid=%s rc=%s 耗时=%.1fs"
+                 % (name, entry["pid"], entry["rc"], entry["elapsed"]))
+    if entry["status"] == "foreign":
+        lines.append("[NOT-RUN] 未跑：它执行了 %s，而它不是本次配置的 target ⇒ 这个模块的结论作废"
+                     "（重建：cmd //c \"tools\\build.bat\"，GUI 要带 MMDM_QT_ROOT）"
+                     % "、".join(entry["hits"]))
+    elif entry["status"] in ("unknown", "mismatch"):
+        note = ("worker %d 跑的不是它该跑的模块（父进程要 %s，子进程交出 %s）"
+                % (entry["slot"], name, entry["given"]) if entry["status"] == "mismatch"
+                else "worker %d %s" % (entry["slot"], worker_death_line(entry)))
+        lines.append("[UNKNOWN] %s，本片 %d 条未判定"
+                     % (note, max(1, len(entry["cases"]))))
+        for case in entry["cases"] or ["%s（整块：用例清单没交出来）" % name]:
+            lines.append("[UNKNOWN]   %s：%s" % (case, note))
+    lines.extend(skip_census(entry["skipped"]))
+    for item in entry["failures"]:
+        lines.append("[FAIL] %s：%s" % (item["case"], item["reason"]))
+    for item in entry["errors"]:
+        lines.append("[ERROR] %s：%s" % (item["case"], item["reason"]))
+    lines.append(entry["text"].rstrip("\n"))
+    return lines
+
+
+def stage_lines(prestage, fatal):
+    if not prestage.get("ran"):
+        return []
+    head = ("%s 前置阶段失败 ⇒ 整跑短路：rc=%s 命令=%s" if fatal
+            else "%s 打包只发生在这一次：rc=%s 命令=%s")
+    lines = [head % (STAGE_MARK, prestage.get("rc"), prestage.get("command")),
+             "%s 耗时=%.1fs" % (STAGE_MARK, prestage.get("elapsed") or 0.0)]
+    lines += [STAGE_MARK + " " + line for line in (prestage.get("output") or "").rstrip().splitlines()]
+    return lines
+
+
+def render_result_file(header, entries, order, blocks):
+    lines = ["[HEADER]"]
+    for key, value in header:
+        lines.append("%s = %s" % (key, value))
+    lines.append("[RESULT-BEGIN]")
+    for block in blocks:
+        lines.extend(block)
+    for name in order:
+        lines.extend(module_lines(name, entries.get(name)))
+    lines.append("[RESULT-END]")
+    return "\n".join(lines) + "\n"
+
+
+def full_tier_command():
+    return "\"%s\" \"%s\" --tier %s" % (sys.executable, os.path.join(HERE, "run_all.py"), TIER_FULL)
+
+
+def not_run_text(entries, order, hidden_cases, hidden_modules, prestage_why, with_modules=False):
+    where = "（模块：%s）" % "、".join(hidden_modules) if with_modules and hidden_modules else ""
+    text = "全量档 %d 条%s（怎么跑到：%s）" % (hidden_cases, where, full_tier_command())
+    buckets = {}
+    for name in order:
+        entry = entries.get(name)
+        if entry is None or entry["status"] != "foreign":
+            continue
+        for hit in entry["hits"]:
+            bucket = buckets.setdefault(os.path.basename(hit), {"cases": 0, "modules": []})
+            bucket["cases"] += max(1, len(entry["cases"]))
+            bucket["modules"].append(name)
+    if buckets:
+        parts = []
+        for binary in sorted(buckets):
+            bucket = buckets[binary]
+            parts.append("%s 不是本次配置的 target ⇒ 未跑 %d 条（%s）；重建：cmd //c \"tools\\build.bat\""
+                         % (binary, bucket["cases"], "、".join(sorted(bucket["modules"]))))
+        text += "；异配置 " + "，".join(parts)
+    else:
+        text += "；异配置 0 条"
+    if prestage_why:
+        text += "；前置阶段未跑（%s）" % flat_reason(prestage_why)
+    return text
+
+
+def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run_header, prestage):
+    return [
+        ("tier", args.tier),
+        ("jobs", "%d（计划并发 %d）" % (jobs, actual_jobs)),
+        ("pattern", args.pattern),
+        ("exe", mmdm),
+        ("exe-mtime", fmt_time(os.path.getmtime(mmdm))),
+        ("stale", stale_reason),
+        ("utc", utc_stamp()),
+        ("load", load_premise()),
+        ("prestage", "已跑一次：%s" % prestage.get("command") if prestage.get("ran")
+         else "未跑（%s）" % flat_reason(prestage.get("why"))),
+        ("prestage-command", prestage.get("command") or "（未跑）"),
+        ("collected", collected),
+        ("not-run", not_run_header),
+        ("compare", COMPARE_NOTE),
+    ]
+
+
+def stdout_summary(args, jobs, requested, counts, elapsed, path, not_run, failures, errors,
+                   unknowns):
+    lines = ["[INFO] tier=%s jobs=%d pattern=%s 耗时=%.1fs"
+             % (args.tier, jobs, args.pattern, elapsed) if jobs == requested else
+             "[INFO] tier=%s jobs=%d（请求 %d，只有 %d 个模块）pattern=%s 耗时=%.1fs"
+             % (args.tier, jobs, requested, jobs, args.pattern, elapsed),
+             "[RESULT] 通过 %d，失败 %d，出错 %d，跳过 %d，未判定 %d（逐条理由在结果文件里）；未跑 %s"
+             % (counts["pass"], counts["fail"], counts["error"], counts["skip"], counts["unknown"],
+                not_run),
+             "[FILE] %s（完整结果：逐用例 PASS/FAIL/SKIP + traceback + skip 逐条理由"
+             "（含找过的路径与取回命令），按模块名排序）" % path]
+    for case, reason in failures:
+        lines.append("[FAIL] %s：%s" % (case, reason))
+    for case, reason in errors:
+        lines.append("[ERROR] %s：%s" % (case, reason))
+    for case, note in unknowns:
+        lines.append("[UNKNOWN] %s：%s" % (case, note))
+    return lines
+
+
+def list_main(args):
+    modules = tier_modules(args.pattern, args.tier)
+    names = []
+    total = 0
+    for name in modules:
+        suite = module_suite(name)
+        total += suite.countTestCases()
+        for case in iter_cases(suite):
+            names.append(str(case))
+    for name in names:
+        print(name)
+    print("[INFO] %d 个用例（tier=%s；%d 个模块）" % (len(names), args.tier, len(modules)))
+    if len(names) != total:
+        print("[FAIL] --list 的条数与 countTestCases() 不一致：列出 %d 行，countTestCases()=%d"
+              % (len(names), total), file=sys.stderr)
+        return 2
+    if args.tier == TIER_FAST:
+        hidden = full_tier_modules(args.pattern)
+        print("[INFO] 另有 %d 个模块属于全量档（本次不收集）：%s；跑到它们：%s"
+              % (len(hidden), "、".join(hidden) or "（名单是空的）", full_tier_command()))
+    return 0
+
+
+def parse_args(argv):
+    ap = argparse.ArgumentParser(description="跑 tests/test_*.py 的整跑入口：一份结果、两档、并行")
     ap.add_argument("--mmdm", default=os.path.join(ROOT, "build", "mmdm.exe"),
                     help="被测 mmdm 可执行文件（默认 <repo>/build/mmdm.exe）")
     ap.add_argument("--pattern", default="test_*.py", help="收集哪些测试模块")
     ap.add_argument("--list", action="store_true", help="只列出收集到的用例，不运行")
     ap.add_argument("--allow-stale-binary", action="store_true",
                     help="显式放行陈旧二进制（默认拒绝；只给明确知道自己在做什么的场景用）")
-    args = ap.parse_args(argv)
+    ap.add_argument("--tier", choices=TIERS, default=TIER_FAST,
+                    help="fast = 快档（默认，不收集重的模块）；full = 全量档（显式声明，贵）")
+    ap.add_argument("-j", "--jobs", type=int, default=None,
+                    help="并发进程数（默认 min(cpu_count, %d)）；-j 1 是串行逃生门" % DEFAULT_JOBS_CAP)
+    ap.add_argument("--verbose", action="store_true",
+                    help="把每个模块的 verbosity=2 转录也打到 stdout（取证通道）")
+    ap.add_argument("--_shard", default=None, help=argparse.SUPPRESS)
+    ap.add_argument("--_report", default=None, help=argparse.SUPPRESS)
+    ap.add_argument("--_count", nargs="*", default=None, help=argparse.SUPPRESS)
+    return ap.parse_args(argv)
 
+
+def main(argv=None):
+    args = parse_args(argv)
+    if args._count is not None:
+        return count_main(args._count)
+    if args._shard:
+        return worker_main(args)
+
+    problems = registry_problems(FULL_TIER_ONLY) + registry_problems(PACKAGE_STAGE_CONSUMERS)
+    if problems:
+        for problem in problems:
+            print("[FAIL] 名单坏了：%s" % problem, file=sys.stderr)
+        return 2
+    if args.jobs is not None and args.jobs < 1:
+        print("[FAIL] --jobs 至少要 1（-j 1 是串行逃生门）：%r" % (args.jobs,), file=sys.stderr)
+        return 2
     if not os.path.isdir(HERE):
         print("[FAIL] tests 目录不存在: %s" % HERE, file=sys.stderr)
         return 2
+    if args.list:
+        return list_main(args)
 
     mmdm = os.path.abspath(args.mmdm)
-    if not args.list:
-        if not os.path.isfile(mmdm):
-            print("[FAIL] 找不到 mmdm: %s（先跑 tools\\build.bat）" % mmdm, file=sys.stderr)
-            return 2
-        stale, reason, detail = check_stale_binary(mmdm, os.path.join(ROOT, "src"),
-                                                    os.path.join(ROOT, "build"))
-        for warning in detail.get("warnings", []):
-            print(warning, file=sys.stderr)
-        if stale:
-            if args.allow_stale_binary:
-                print("[WARN] 陈旧二进制：%s" % reason, file=sys.stderr)
-                print("[WARN] --allow-stale-binary 已显式放行；下面的结论**不是**当前源码的结论。",
-                      file=sys.stderr)
-            else:
-                print("[FAIL] 拒绝在陈旧二进制上跑测试：%s" % reason, file=sys.stderr)
-                print("[FAIL] 请跑 tools\\test.bat（它先 build.bat 再跑本脚本；构建失败时一行 "
-                      "Ran N tests 都不会有）。", file=sys.stderr)
-                print("[INFO] 确有必要时才用 --allow-stale-binary 显式放行。", file=sys.stderr)
-                return 2
+    if not os.path.isfile(mmdm):
+        print("[FAIL] 找不到 mmdm: %s（先跑 tools\\build.bat）" % mmdm, file=sys.stderr)
+        return 2
+    stale, stale_reason, detail = check_stale_binary(mmdm, os.path.join(ROOT, "src"),
+                                                     os.path.join(ROOT, "build"))
+    for warning in detail.get("warnings", []):
+        print(warning, file=sys.stderr)
+    foreign = [os.path.abspath(check["binary"]) for check in detail.get("foreign", [])]
+    if stale:
+        if args.allow_stale_binary:
+            print("[WARN] 陈旧二进制：%s" % stale_reason, file=sys.stderr)
+            print("[WARN] --allow-stale-binary 已显式放行；下面的结论**不是**当前源码的结论。",
+                  file=sys.stderr)
         else:
-            print("[INFO] 陈旧检查通过：%s" % reason)
+            print("[FAIL] 拒绝在陈旧二进制上跑测试：%s" % stale_reason, file=sys.stderr)
+            print("[FAIL] 请跑 tools\\test.bat（它先 build.bat 再跑本脚本；构建失败时一行 "
+                  "Ran N tests 都不会有）。", file=sys.stderr)
+            print("[INFO] 确有必要时才用 --allow-stale-binary 显式放行。", file=sys.stderr)
+            return 2
+
     os.environ["MMDM_EXE"] = mmdm
+    base = tier_modules(args.pattern, args.tier)
+    plan = list(base)
+    jobs = default_jobs() if args.jobs is None else args.jobs
+    actual_jobs = max(1, min(jobs, len(plan) or 1))
 
-    sys.path.insert(0, HERE)
-    suite = unittest.defaultTestLoader.discover(HERE, pattern=args.pattern, top_level_dir=HERE)
+    hidden = full_tier_modules(args.pattern) if args.tier == TIER_FAST else []
+    hidden_counts, hidden_error = ({}, None) if not hidden else count_worker(hidden)
+    hidden_cases = sum(count for count in hidden_counts.values() if count)
 
-    if args.list:
-        names = []
-        for group in suite:
-            for case in group:
-                names.append(str(case))
-        print("\n".join(names))
-        print("[INFO] %d 个用例" % len(names))
-        return 0
+    prestage = pre_stage(plan)
+    if prestage.get("fatal"):
+        return short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs,
+                             hidden)
 
-    print("[INFO] mmdm = %s" % mmdm)
-    result = unittest.TextTestRunner(verbosity=2, stream=sys.stdout).run(guarded_suite(suite))
-    n_run = result.testsRun
-    n_bad = len(result.failures) + len(result.errors)
-    for line in skip_census(result):
+    started = time.time()
+    tmp_dir = tempfile.mkdtemp(prefix="mmdm-run-all-")
+    try:
+        results = schedule(plan, base, args, mmdm, tmp_dir, foreign, actual_jobs,
+                           prestage.get("env") or {})
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+    elapsed = time.time() - started
+
+    entries = classify(results)
+    order = sorted(plan)
+    counts = summarise(entries, order)
+    collected = sum(len(entries[name]["cases"]) for name in order if name in entries)
+    prestage_why = None if prestage.get("ran") else prestage.get("why")
+    not_run = not_run_text(entries, order, hidden_cases, hidden, prestage_why)
+    not_run_header = not_run_text(entries, order, hidden_cases, hidden, prestage_why,
+                                  with_modules=True)
+    path = result_path(args.tier, jobs)
+    header = build_header(args, mmdm, stale_reason, jobs, actual_jobs,
+                          "%d 条（tier=%s；模块 %d 个）" % (collected, args.tier, len(plan)),
+                          not_run_header, prestage)
+    body = render_result_file(header, entries, order, [stage_lines(prestage, False)])
+    write_result(path, body)
+
+    failures, errors, unknowns = [], [], []
+    for name in order:
+        entry = entries.get(name)
+        if entry is None:
+            unknowns.append(("%s（整块）" % name, "worker 没有交出结果"))
+            continue
+        if entry["status"] in ("unknown", "mismatch"):
+            note = "worker %d %s" % (entry["slot"], worker_death_line(entry))
+            if entry["status"] == "mismatch":
+                note = "worker %d 跑的不是它该跑的模块（交出 %s）" % (entry["slot"], entry["given"])
+            if entry["cases"]:
+                for case in entry["cases"]:
+                    unknowns.append((case, note))
+            else:
+                unknowns.append(("%s（整块）" % name, note))
+            continue
+        if entry["status"] == "foreign":
+            continue
+        failures.extend((item["case"], item["reason"]) for item in entry["failures"])
+        errors.extend((item["case"], item["reason"]) for item in entry["errors"])
+
+    out = stdout_summary(args, actual_jobs, jobs, counts, elapsed, path, not_run, failures,
+                         errors, unknowns)
+    if args.verbose:
+        for name in order:
+            entry = entries.get(name)
+            if entry is None:
+                continue
+            print("===== %s =====" % name)
+            print(entry["text"].rstrip("\n"))
+            for line in skip_census(entry["skipped"]):
+                print(line)
+    for line in out:
         print(line)
-    if result.wasSuccessful():
-        print("[OK] %d 个用例全部通过" % n_run)
-        return 0
-    print("[FAIL] %d 个用例，%d 个失败/出错" % (n_run, n_bad))
+    if counts["fail"] or counts["error"] or counts["unknown"]:
+        return 1
+    return 0
+
+
+def summarise(entries, order):
+    counts = {"pass": 0, "fail": 0, "error": 0, "skip": 0, "unknown": 0}
+    for name in order:
+        entry = entries.get(name)
+        if entry is None:
+            counts["unknown"] += 1
+            continue
+        if entry["status"] in ("foreign",):
+            continue
+        if entry["status"] in ("unknown", "mismatch"):
+            counts["unknown"] += max(1, len(entry["cases"]))
+            continue
+        bad = len(entry["failures"]) + len(entry["errors"])
+        counts["fail"] += len(entry["failures"])
+        counts["error"] += len(entry["errors"])
+        counts["skip"] += len(entry["skipped"])
+        counts["pass"] += max(0, entry["run"] - bad - len(entry["skipped"]))
+    return counts
+
+
+def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs, hidden):
+    print("[FAIL] 共享打包前置阶段失败（rc=%s）：短路整跑，一个模块都没跑"
+          % prestage.get("rc"), file=sys.stderr)
+    print("[FAIL] 阶段的命令是：%s" % prestage.get("command"), file=sys.stderr)
+    for line in (prestage.get("output") or "").rstrip().splitlines()[-5:]:
+        print("[FAIL]   %s" % line, file=sys.stderr)
+    path = result_path(args.tier, jobs)
+    header = [("tier", args.tier), ("jobs", "%d（计划并发 %d）" % (jobs, actual_jobs)),
+              ("pattern", args.pattern), ("exe", mmdm),
+              ("exe-mtime", fmt_time(os.path.getmtime(mmdm))), ("stale", stale_reason),
+              ("utc", utc_stamp()), ("load", load_premise()),
+              ("prestage", "失败 ⇒ 短路整跑"), ("prestage-command", prestage.get("command")),
+              ("collected", "0 条（tier=%s；模块 %d 个都没跑）" % (args.tier, len(plan))),
+              ("not-run", "全部未跑（打包前置阶段失败）：%s" % prestage.get("command")),
+              ("compare", "本次没有可比的转录：前置阶段失败，一个模块都没跑")]
+    body = render_result_file(header, {}, [], [stage_lines(prestage, True)])
+    write_result(path, body)
+    print("[INFO] tier=%s jobs=%d pattern=%s 耗时=%.1fs"
+          % (args.tier, actual_jobs, args.pattern, prestage.get("elapsed") or 0.0))
+    print("[RESULT] 通过 0，失败 0，出错 0，跳过 0，未判定 0（逐条理由在结果文件里）；"
+          "未跑 全部（打包前置阶段失败：rc=%s）" % prestage.get("rc"))
+    print("[FILE] %s（完整结果：逐用例 PASS/FAIL/SKIP + traceback + skip 逐条理由，按模块名排序）"
+          % path)
+    print("[ERROR] 打包前置阶段：rc=%s，命令 %s" % (prestage.get("rc"), prestage.get("command")))
     return 1
+
+
+def write_result(path, body):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(body)
 
 
 if __name__ == "__main__":
