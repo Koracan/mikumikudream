@@ -18,6 +18,7 @@
 #include "gui/file_dialogs.h"     // ★ 票 02：文件对话框薄壳（交互路 / 注入路**一个**入口）★
 #include "io/json_writer.h"       // ★ 票 09：骨骼出口的数值格式（与 dump_bones **同一份**实现）★
 #include "io/nanoem_support.h"    // ★ 票 05：io::read_binary_file（把算子的产物读回来落盘）★
+#include "operators/progress.h"   // ★ 票 12：算子 -> 前端的**进度旁听**出口（工作线程上装/清）★
 #include "operators/registry.h"   // ★ 票 05：run_operator —— 算子入口（与 CLI / Python **同一个**入口）★
 #include "gui/usage_text.h"     // ★ 票 11：用法文本的唯一来源（Help → 用法 == --help）★
 #include "report/sha256.h"        // ★ 票 05：产物 / 会话动作的 sha256（与 CLI 报的是同一把尺子）★
@@ -26,9 +27,14 @@
 #include <QtGui/QGuiApplication>  // qVersion() / platformName()
 
 #include <cctype>
+#include <chrono>
 #include <cstdlib>
+#include <deque>
 #include <filesystem>
 #include <fstream>
+#include <memory>
+#include <mutex>
+#include <thread>
 #include <utility>
 
 namespace mmdm {
@@ -1364,6 +1370,75 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     return finish(std::move(outcome));
 }
 
+// ★★★ 票 12：导出那一段的**工作线程**与它的共享状态 ★★★
+//
+// 为什么是工作线程（票面要求把"选哪个、为什么、线程安全怎么保证"写清楚）：
+//
+//   病根（票面 §为什么）：导出是**在 UI 线程上的一次长算子调用** —— 烘焙多久，窗口就僵多久，
+//   中间没有任何反馈（真资产 7192 帧 + 物理 = 分钟级）。所以算子必须**离开 UI 线程**。
+//
+//   两个做法里选**工作线程**（另一个是"UI 线程上跑算子 + 在进度回调里泵事件循环"）：
+//   泵那一条看着更小，但它让**任意用户代码**在**算子栈里**重入（回调和事件循环都在算子的调用栈上，
+//   用户点一下菜单就有第二份烘焙在同一个栈上跑起来）——而工作线程的形态把"算子的状态"整个关在
+//   另一条线程里，UI 线程只是**等**它、并且只碰**自己的**东西。代价（如实记）：
+//   ① 跨线程的数据都要点名（下面这一坨就是全部）；② 算子必须在非 UI 线程上是安全的（见下面的结论）；
+//   ③ 一个进程里多一条线程（Qt 的 UI 对象一律仍然只在 UI 线程上被碰 —— 工作线程一行业务代码都不碰它们）。
+//
+//   线程安全的结论与**依据**（不许拿"试了没崩"当证据 —— 依据是审计出来的，不是跑出来的）：
+//     ① **算子这一条路不碰 Qt**：bake 的实现（src/bake/bake_operator.cpp）与它调的每一个模块
+//        （eval / io / physics / report / core）里**没有一行 Qt**（判据：那些文件不 include Qt 头，
+//        见票面 §线程安全 的原始 grep）；② **不碰 CPython**：嵌入的解释器只在 --python 那条路上
+//        Py_InitializeFromConfig（src/cli/embedded_python.cpp 是全仓唯一的初始化点），窗口这条路
+//        从头到尾不调 Python C API ⇒ GIL 与"非主线程没 attach 解释器"这件事在这条路上**不适用**；
+//     ③ **没有可变全局状态**：这条路上没有任何 thread_local（全仓 thread_local 只有本票新加的
+//        进度出口那一处），也没有非 const 的文件级变量（判据见票面那两条 grep）；注册表
+//        （Registry::instance()）是函数局部静态，**静态初始化期**装好、之后**只读**；
+//     ④ **跨线程只过两样东西**：交给算子的 `Params`（按值拷进 lambda）与下面这一个 mutex 保护的队列；
+//        UI 线程的会话状态（session_ / model_path_ / …）在工作线程跑的时候**一个都不读**（下面
+//        在起线程之前就把要用的值拷成局部量 —— 这不是防御性复制，是"窗口还能继续用"这件事的要求：
+//        导出读的是**开始那一刻**的会话快照）。
+//
+// ★ 边界（不吹）：这条结论只针对**这一条路**（bake 算子 + 上面那批模块）。别的算子要上工作线程，
+//   要各自审一遍（"算子在多线程下能不能调"是**每个算子**的事实，不是注册表给的一张通行证）。
+struct ExportJob {
+    std::mutex mutex;
+    std::deque<OperatorProgress> pending;   // 还没交给前端的进度事件（**按序**：工作线程只 push_back）
+    bool finished = false;
+    OperatorResult result;
+    std::string problem;
+    RunStatus status = RunStatus::Ok;
+    std::string worker_exception;           // 工作线程里抛出来的异常（点名；非空 ⇒ 这一跑没成）
+};
+
+// ★ 票 12：进度那一笔账 -> 人读的一段（拼在导出的结论后面）。**一处拼写**：
+// 状态栏 / 探针 / 票面读的都是结论里这一段（探针另有自己**独立**记的一份，见 src/gui/main.cpp）。
+std::string export_progress_text(const AppExportProgressReport &report) {
+    std::string text = "；★ 导出期间（**在工作线程上**跑，UI 线程只泵事件循环）：帧进度 " +
+                       std::to_string(report.frame_events) + " 条（" + std::to_string(report.frame_first) +
+                       ".." + std::to_string(report.frame_done) + " / " + std::to_string(report.frame_total) +
+                       " 帧；每帧 +1=" + yes_no(report.frame_per_frame) + "，单调不减=" +
+                       yes_no(report.frame_monotone) + "）；阶段事件 " + std::to_string(report.stage_events) +
+                       " 条（最后：" + (report.stage.empty() ? std::string("-") : report.stage) + " " +
+                       std::to_string(report.stage_step) + "/" + std::to_string(report.stage_steps) +
+                       "）；事件循环被请求转了 " + std::to_string(report.pumps) +
+                       " 次（自报的账 —— \"事件循环真的转过\"那条判据的证据是探针自己的 tick 计数）；"
+                       "★ 本票**不提供取消**（导出一旦开始就跑完：界面上没有取消按钮，"
+                       "中途关窗口也不会留下半个产物）★";
+    if (report.callback_errors != 0) {
+        text += "；★ 进度回调抛了 " + std::to_string(report.callback_errors) +
+                " 次异常（已经兜住并**点名**：" + report.callback_error +
+                "）—— 导出照样跑完、产物一个字节都没变 ★";
+    }
+    return text;
+}
+
+// ★★ 票 12：两个钩子的实现（都是"调用方装"；没人装 = 退化成"仍然在别的线程上跑，只是没人听"）★★
+void AppSession::set_export_progress_callback(ExportProgressCallback callback) {
+    export_progress_callback_ = std::move(callback);
+}
+
+void AppSession::set_event_loop_pump(std::function<void()> pump) { pump_ = std::move(pump); }
+
 // ★★★ 票 05：导出烘焙 VMD ★★★
 //
 // 一句话：把**这个会话的动作**经**算子入口**（run_operator("bake", …) —— 与 CLI 的 `mmdm bake` 走
@@ -1389,6 +1464,22 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
 //      manifest.json 写在**临时目录**里、随临时目录一起删（ADR-0010 的交付面就是"未修改的 PMX +
 //      一份烘焙 VMD"，manifest **不是** GUI 的交付物）。
 AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::string &action) {
+    // ★ 票 12：**拦住重入的导出**（第一个判断，比"有没有会话"还早）。
+    //
+    // 为什么必须拦：导出期间 UI 线程在**泵事件循环**（窗口因此还能被用 —— 那正是本票要的），
+    // 于是"用户再点一次导出"是真的够得着的。两次烘焙落在**同一个临时目录**上（目录名 = 目标路径的
+    // 摘要前缀）会把第一次的产物/中间文件踩烂 ⇒ 这一次**点名拒绝**，一个字都不写。
+    // （它**不是**"禁用整个窗口"：别的命令在导出期间照常可用 —— 工作线程跑的是**开始那一刻**的会话快照。）
+    if (export_in_progress_) {
+        AppOutcome outcome = begin("export_baked_vmd", action);
+        outcome.status = "refused";
+        outcome.message = "导出烘焙 VMD：**已经在导出**了（上一次还没跑完）—— 一次只做一份，"
+                          "两次烘焙会落在同一个临时目录上、把第一份的产物踩烂。等它跑完再来"
+                          "（本票**不提供取消**：已经开始的那一次会跑完）。";
+        last_error_ = outcome.message;
+        outcome.export_problem = outcome.message;
+        return finish(std::move(outcome));
+    }
     if (session_ == nullptr) {
         AppOutcome outcome = begin("export_baked_vmd", action);
         outcome.status = "refused";
@@ -1545,10 +1636,134 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     outcome.export_operator = "bake";
     outcome.export_params = params_text;
 
-    OperatorResult result;
-    std::string problem;
-    const RunStatus status = run_operator("bake", params, result, &problem);
+    // ---- ③b ★★ 票 12：在**工作线程**上跑算子；UI 线程只做两件事 ★★
+    //
+    //   * **泵事件循环**（pump_ —— 由窗口装的：嵌套 QEventLoop + 5ms 单次定时器）：窗口在烘焙期间
+    //     真的在转（探针的 timer tick > 0 就是它的字据）；没人装 ⇒ 退化成 2ms 一次的等待
+    //     （算子**仍然**不在 UI 线程上跑 —— 这一点不许退化）。
+    //   * **抽干进度**（工作线程排的队 -> 进度回调，**在主线程上**逐条交付）：进度进控件这件事
+    //     只有主线程能做；回调抛异常 ⇒ 兜住 + 点名（票面验收项）。
+    //
+    // 起线程之前把后面要用的会话值都拷成局部量：工作线程一跑起来，窗口就**继续可以被用**了
+    //（别的命令可能改会话）—— 这一段路要用的是**开始那一刻**的快照（这是"导出读的是快照"那条
+    // 要求的实现：不是防御性复制，是语义）。
+    const std::string export_model_path = model_path_;
+    const long long export_frame_total = end_frame - static_cast<long long>(start_frame) + 1;
+
+    std::shared_ptr<ExportJob> job = std::make_shared<ExportJob>();
+    const auto deliver = [&outcome, this](const OperatorProgress &event) {
+        AppExportProgressReport &report = outcome.export_progress;
+        if (event.kind == OperatorProgress::Kind::Frames) {
+            if (report.frame_events == 0) {
+                report.frame_first = event.done;
+            } else {
+                if (event.done < report.frame_done) report.frame_monotone = false;
+                if (event.done != report.frame_done + 1) report.frame_per_frame = false;
+            }
+            ++report.frame_events;
+            report.frame_done = event.done;
+            report.frame_total = event.total;
+        } else {
+            ++report.stage_events;
+            report.stage = event.stage;
+            report.stage_step = event.step;
+            report.stage_steps = event.steps;
+        }
+        if (!export_progress_callback_) return;   // 没人装 = 一条事件都不交给前端（纪律②：旁听）
+        try {
+            AppExportProgress front;
+            front.frame_kind = event.kind == OperatorProgress::Kind::Frames;
+            front.done = event.done;
+            front.total = event.total;
+            front.stage = event.stage;
+            front.step = event.step;
+            front.steps = event.steps;
+            export_progress_callback_(front);
+        } catch (const std::exception &error) {
+            // ★ 票面验收项：「进度回调抛异常不许把窗口卡住」—— 兜住、点名、**继续跑**。
+            ++report.callback_errors;
+            if (report.callback_error.empty()) {
+                report.callback_error = std::string("进度回调抛了异常：") + error.what();
+            }
+        } catch (...) {
+            ++report.callback_errors;
+            if (report.callback_error.empty()) {
+                report.callback_error = "进度回调抛了异常（非 std::exception）";
+            }
+        }
+    };
+    const auto drain = [&job, &deliver]() {
+        std::deque<OperatorProgress> batch;
+        bool finished = false;
+        {
+            std::lock_guard<std::mutex> lock(job->mutex);
+            batch.swap(job->pending);
+            finished = job->finished;
+        }
+        for (const OperatorProgress &event : batch) deliver(event);
+        return finished;
+    };
+
+    std::thread worker;
+    try {
+        worker = std::thread([job, params]() {
+            // 出口装**在这条线程上**（thread_local；见 operators/progress.h 的纪律②）：
+            // 它只往 job 的队列里塞事件，别的一概不碰。
+            try {
+                mmdm::set_operator_progress_sink([job](const OperatorProgress &event) {
+                    std::lock_guard<std::mutex> lock(job->mutex);
+                    job->pending.push_back(event);
+                });
+                job->status = run_operator("bake", params, job->result, &job->problem);
+                mmdm::clear_operator_progress_sink();   // 装的那一处与清的那一处成对
+            } catch (const std::exception &error) {
+                job->worker_exception = error.what();
+            } catch (...) {
+                job->worker_exception = "（不是 std::exception 的异常）";
+            }
+            std::lock_guard<std::mutex> lock(job->mutex);
+            job->finished = true;
+        });
+    } catch (const std::exception &error) {
+        std::filesystem::remove_all(scratch, fs_error);
+        return refuse("导出烘焙 VMD " + quote(resolved) + "：起不了**工作线程**：" + error.what() +
+                      "（烘焙没有跑 —— 这一跑一个字节都没写出去；临时目录已经删掉）");
+    }
+    export_in_progress_ = true;   // 只由 UI 线程写/读（重入的那一次也在 UI 线程上）
+    for (;;) {
+        if (pump_) {
+            ++outcome.export_progress.pumps;
+            try {
+                pump_();
+            } catch (const std::exception &error) {
+                // 泵坏了**不许**把这一跑拖死：记一次并继续等（工作线程照样在跑）。
+                if (outcome.export_progress.callback_error.empty()) {
+                    outcome.export_progress.callback_error =
+                        std::string("事件循环泵抛了异常：") + error.what();
+                }
+            } catch (...) {
+                if (outcome.export_progress.callback_error.empty()) {
+                    outcome.export_progress.callback_error = "事件循环泵抛了异常（非 std::exception）";
+                }
+            }
+        } else {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        }
+        if (drain()) break;
+    }
+    worker.join();
+    export_in_progress_ = false;
+
     outcome.export_ran_operator = true;
+    OperatorResult result = std::move(job->result);
+    const std::string problem = job->problem;
+    const RunStatus status = job->status;
+    if (!job->worker_exception.empty()) {
+        std::filesystem::remove_all(scratch, fs_error);
+        return refuse("导出烘焙 VMD " + quote(resolved) + "：**工作线程里抛了异常**：" +
+                      job->worker_exception + "（烘焙没跑完 —— 临时目录已经删掉；"
+                      "**一个字节都没写出去**）");
+    }
     outcome.export_operator_lines = result.log.size();
     // 算子自己的日志行原样**附在结论里**（探针会打出来 —— 它们**不进**命令日志，所以"每条 trigger
     // 恰好一行"这条判据不受影响）。这是"真的跑了同一个算子"的字据：同一批 [INFO] 行 CLI 也会打。
@@ -1563,7 +1778,9 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     }
 
     // ---- ④ 把算子的产物字节落到人选的路径上（.part + 改名：不留半个产物）----
-    const std::filesystem::path product_file = scratch / (file_stem(model_path_) + "_baked.vmd");
+    // ★ 票 12：产物名用**开始那一刻**的模型路径算（export_model_path 是起线程之前的快照 ——
+    //   导出期间窗口还能用，model_path_ 可能已经指向另一个模型）。
+    const std::filesystem::path product_file = scratch / (file_stem(export_model_path) + "_baked.vmd");
     std::vector<std::uint8_t> product;
     std::string read_error;
     if (!nanoem_support::read_binary_file(product_file.string(), product, read_error)) {
@@ -1614,7 +1831,8 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
                       outcome.export_motion_sha256 + "，唯一编码器 reproduce_motion；与源动作逐字节相同=" +
                       (outcome.export_motion_matches_source ? "1" : "0") + "）；★ 源 PMX / 源 VMD "
                       "一个字节都没写，产物目录里只多了产物那一个文件（算子的 manifest 写在临时目录里、"
-                      "随它删掉了）★";
+                      "随它删掉了）★" +
+                      export_progress_text(outcome.export_progress);
     return finish(std::move(outcome));
 }
 
