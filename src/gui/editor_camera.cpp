@@ -1,8 +1,3 @@
-// ★ 票 10：编辑器相机的实现（设计理由全在 gui/editor_camera.h 的文件头）。
-//
-// 本文件只有三件事：**换算**（MMD 语义 <-> 轨道量）、**三个手势**、**鼠标真值表**。
-// 没有矩阵（那是 eval/camera.cpp 的 camera_view_projection）、没有射线（selection.h）、
-// 没有投影（gizmo.cpp 的 project_world_to_pixel）—— 三条下游都只认 CameraParameters。
 #include "gui/editor_camera.h"
 
 #include <cmath>
@@ -12,7 +7,6 @@ namespace gui {
 
 namespace {
 
-// 把一步的前后值收进账里（**唯一**一处：三个手势用同一个形状，于是探针的 [NAV] 行只有一个 schema）。
 void fill_step(EditorCameraStep *step, const EditorCamera &before, const EditorCamera &after) {
     step->pivot_before = before.pivot;
     step->pivot_after = after.pivot;
@@ -24,8 +18,6 @@ void fill_step(EditorCameraStep *step, const EditorCamera &before, const EditorC
     step->distance_after = after.distance;
 }
 
-// 相机自己的两个横向单位轴（世界）：right = R*(1,0,0)、up = R*(0,1,0)，R = Rx*Ry*Rz 那套欧拉
-// （**唯一**一份欧拉约定在 eval/camera.h 的 (E) 式；这里只借 quat_from_euler_xyz —— 不另写三角）。
 void camera_basis(const EditorCamera &editor, Vec3 *right, Vec3 *up) {
     const Quat rotation = quat_from_euler_xyz(Vec3{editor.pitch, editor.yaw, 0.0f});
     *right = quat_rotate(rotation, Vec3{1.0f, 0.0f, 0.0f});
@@ -40,7 +32,6 @@ EditorCamera editor_camera_from(const CameraParameters &camera) {
     editor.pivot = camera.look_at;
     editor.yaw = camera.angle.y;
     editor.pitch = camera.angle.x;
-    // MMD 的 distance 是**负数**（eye = look_at + R*(0,0,distance)）⇒ 到 pivot 的距离取反。
     editor.distance = -camera.distance;
     editor.fov_degrees = camera.fov_degrees;
     editor.perspective = camera.perspective;
@@ -82,7 +73,6 @@ EditorCameraStep editor_camera_orbit(EditorCamera *editor, float dx, float dy) {
     const EditorCamera before = *editor;
     editor->yaw = before.yaw + dx * kEditorCameraOrbitRadiansPerPixel;
     editor->pitch = before.pitch - dy * kEditorCameraOrbitRadiansPerPixel;
-    // 到界：**夹取 + 点名**。夹取是行为（不许翻过去），点名是同一件事的字据（不许静默）。
     if (editor->pitch > kEditorCameraPitchLimit) {
         editor->pitch = kEditorCameraPitchLimit;
         step.clamped = true;
@@ -111,7 +101,6 @@ EditorCameraStep editor_camera_pan(EditorCamera *editor, float dx, float dy, int
         return step;
     }
     if (height <= 0) {
-        // 零尺寸视口：**点名拒绝**（没有像素就没有"一个像素在世界里有多长"）。
         step.ok = false;
         step.problem = "[FAIL] 视图导航（pan）被拒绝：视口的真控件高度是 " + std::to_string(height) +
                        "（<= 0）—— 平移的比例是\"一个像素在世界里有多长\"（2*tan(fov/2)*|distance|/height），"
@@ -128,8 +117,6 @@ EditorCameraStep editor_camera_pan(EditorCamera *editor, float dx, float dy, int
     Vec3 right;
     Vec3 up;
     camera_basis(before, &right, &up);
-    // 拖右 => 画面往右走（相机往左走）：pivot += right * (-dx*s)；拖下 => 画面往下走（相机往上走）：
-    // pivot += up * (dy*s)。判据就是"投影出来的像素位移 == (dx, dy)"（与拾取的反解独立）。
     editor->pivot = before.pivot + right * (-dx * world_per_pixel) + up * (dy * world_per_pixel);
     fill_step(&step, before, *editor);
     return step;
@@ -145,7 +132,6 @@ EditorCameraStep editor_camera_zoom(EditorCamera *editor, int steps) {
         return step;
     }
     const EditorCamera before = *editor;
-    // steps > 0 = 滚轮往上 = 推近（distance 变小）。比例 = kEditorCameraZoomStepRatio^steps。
     const float ratio = std::pow(kEditorCameraZoomStepRatio, static_cast<float>(steps));
     float next = before.distance / ratio;
     if (next < kEditorCameraMinDistance) {
@@ -167,18 +153,13 @@ EditorCameraStep editor_camera_zoom(EditorCamera *editor, int steps) {
     return step;
 }
 
-// ============================ 鼠标真值表（唯一一份）============================
 
 ViewGesture view_navigation_gesture(ViewPointerButton button, bool shift, ViewPointerPhase phase) {
     if (phase == ViewPointerPhase::Wheel) return ViewGesture::Zoom;
     switch (button) {
         case ViewPointerButton::Middle:
-            // 中键的三个阶段都是**同一个**手势：press 开始、drag 继续、release 收尾
-            //（收尾也由导航吃掉 —— 中键松开不该掉进拾取那条路；"这一次拖拽结束了"这句话由
-            // phase=release 说出来，不加第二个手势名）。
             return shift ? ViewGesture::Pan : ViewGesture::Orbit;
         case ViewPointerButton::Left:
-            // ★ 票 10 的第 2 条：左键**不是**导航 ★ —— 它照旧走拾取 / 操作器那三条老入口。
             return ViewGesture::Select;
         case ViewPointerButton::Right:
         case ViewPointerButton::Other:

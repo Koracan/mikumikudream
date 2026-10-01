@@ -103,7 +103,6 @@ struct Reader {
         o += static_cast<std::size_t>(n);
         return encoding == 0 ? io::utf16le_to_utf8(raw) : raw;
     }
-    // VMD 的定长文本字段：截到第一个 0 字节，再按 CP932 解回 UTF-8。
     std::string fixed_text(std::size_t field_size, const char* field) {
         if (!need(field_size, field)) return std::string();
         std::size_t n = 0;
@@ -120,7 +119,6 @@ bool check_index_size(const std::uint8_t size, const char* what, std::string* er
     return false;
 }
 
-// ---- 逐字段比对的小工具 ----
 template <typename T>
 void eq(std::vector<std::string>& p, const std::string& ctx, const char* what, const T& got, const T& want) {
     if (!(got == want)) p.push_back(ctx + "." + what + ": got " + str_of(got) + ", want " + str_of(want));
@@ -131,9 +129,7 @@ void eq_floats(std::vector<std::string>& p, const std::string& ctx, const char* 
     for (int i = 0; i < n; ++i) eq(p, ctx, (std::string(what) + "[" + std::to_string(i) + "]").c_str(), got[i], want[i]);
 }
 
-// 定长名字段的**原字节**（票 25 / 55b）：spec 里带 raw_name_field 的记录，判据是「写出的那 15 个字节
 // 逐字节等于 spec 的」—— 而不是「解码出来的名字相等」：那种样机的名字段**故意不是合法 CP932**
-// （我们的读侧必须把原字节原样带走），解码结果本来就不是判据。反方向也判得住：spec 声明了原字节、
 // 文件里却没带（读出来是空）⇒ 这条红。
 std::string hex_of_bytes(const std::vector<std::uint8_t>& bytes) {
     static const char* kDigits = "0123456789abcdef";
@@ -172,7 +168,6 @@ bool read_file_bytes(const std::string& path, std::vector<std::uint8_t>& out, st
     return true;
 }
 
-// ============================ PMX ============================
 
 bool parse_pmx(const std::vector<std::uint8_t>& bytes, io::PmxFile& out, std::string* err) {
     if (bytes.size() < 4 || bytes[0] != 'P' || bytes[1] != 'M' || bytes[2] != 'X' || bytes[3] != ' ') {
@@ -572,7 +567,6 @@ bool parse_pmx(const std::vector<std::uint8_t>& bytes, io::PmxFile& out, std::st
     return true;
 }
 
-// ============================ VMD ============================
 
 bool parse_vmd(const std::vector<std::uint8_t>& bytes, io::VmdFile& out, std::string* err) {
     static const char kSignature[] = "Vocaloid Motion Data 0002";
@@ -593,9 +587,6 @@ bool parse_vmd(const std::vector<std::uint8_t>& bytes, io::VmdFile& out, std::st
     for (std::int32_t i = 0; i < bone_count && !r.bad; ++i) {
         r.item = static_cast<std::size_t>(i);
         io::VmdBoneKey key;
-        // 名字段的**原字节**（票 55b）：本解析器原样交出那 15 个字节。为什么要单独一格：VMD 的定长
-        // 名字段**不一定**是合法 CP932，而「解码再编码回去」不保证是同一批字节 —— spec 声明了原字节的
-        // 记录，compare_vmd 就逐字节比这一格（比「解码出来的名字相等」强）。
         const std::size_t name_at = r.o;
         key.bone_name = r.fixed_text(15, "bone_name");
         if (name_at + 15 <= bytes.size()) {
@@ -605,7 +596,6 @@ bool parse_vmd(const std::vector<std::uint8_t>& bytes, io::VmdFile& out, std::st
         key.frame = r.u32("frame");
         r.vec(key.position, 3, "position");
         r.vec(key.rotation, 4, "rotation");
-        // 64 字节插值块：按「通道」反解（写侧是按行写的，两个方向独立）。
         const std::size_t base = r.o;
         r.skip(64, "interpolation");
         for (int c = 0; c < 4; ++c) {
@@ -705,7 +695,6 @@ bool parse_vmd(const std::vector<std::uint8_t>& bytes, io::VmdFile& out, std::st
     return true;
 }
 
-// ============================ 比对与语义检查 ============================
 
 bool compare_pmx(const io::PmxFile& g, const io::PmxFile& w, std::vector<std::string>& p) {
     eq(p, "pmx", "version", g.version, w.version);
@@ -740,9 +729,6 @@ bool compare_pmx(const io::PmxFile& g, const io::PmxFile& w, std::vector<std::st
             eq(p, c, "skinning.bone_index[2]", a.skinning.bone_index[2], b.skinning.bone_index[2]);
             eq(p, c, "skinning.bone_index[3]", a.skinning.bone_index[3], b.skinning.bone_index[3]);
             eq_floats(p, c, "skinning.bone_weight", a.skinning.bone_weight, b.skinning.bone_weight, 4);
-            // SDEF 的 C/R0/R1（比 BDEF2 多 9 个 float）。**必须逐字段比**：只比 type 的话，
-            // 「写侧漏写了这 36 字节」会让后面所有顶点错位，而错位有可能被下一次 count 恰好抵消，
-            // 于是「type 对上了」变成假绿。本轮的 sdef-skin.pmx 就靠这条把 9 个 float 锁住。
             eq(p, c, "skinning.sdef_c[0]", a.skinning.sdef_c[0], b.skinning.sdef_c[0]);
             eq(p, c, "skinning.sdef_c[1]", a.skinning.sdef_c[1], b.skinning.sdef_c[1]);
             eq(p, c, "skinning.sdef_c[2]", a.skinning.sdef_c[2], b.skinning.sdef_c[2]);

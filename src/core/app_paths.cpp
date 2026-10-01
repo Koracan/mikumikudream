@@ -1,4 +1,3 @@
-// 应用自身的位置（见 app_paths.h 的「为什么单独一个文件」）。
 #include "core/app_paths.h"
 
 #include <algorithm>
@@ -14,7 +13,6 @@ namespace {
 
 #ifdef _WIN32
 
-// UTF-8 -> 宽字符（仓库路径可能含非 ASCII；同一形状的实现见 src/runtime/runtime_home.cpp）。
 std::wstring widen(const std::string& text) {
     if (text.empty()) return std::wstring();
     const int wide_len = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), static_cast<int>(text.size()), nullptr, 0);
@@ -24,7 +22,6 @@ std::wstring widen(const std::string& text) {
     return wide;
 }
 
-// 宽字符 -> UTF-8。
 std::string narrow(const std::wstring& wide) {
     if (wide.empty()) return std::string();
     const int utf8_len = WideCharToMultiByte(CP_UTF8, 0, wide.c_str(), static_cast<int>(wide.size()),

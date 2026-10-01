@@ -11,8 +11,6 @@ namespace mmdm {
 namespace nanoem_support {
 namespace {
 
-// 把 nanoem 的 status 常量名写出来（只列我们真会碰到的那些，其余给数值），
-// 目的：出错时能一眼对回 nanoem.h 里的枚举，而不是只看到一串数字。
 struct StatusName {
     nanoem_status_t code;
     const char* name;

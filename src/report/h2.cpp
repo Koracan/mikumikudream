@@ -40,13 +40,11 @@ bool read_text_file(const std::string& path, std::string* out, std::string* err)
     return true;
 }
 
-// ★ 机器可断言的稳定串（票 03）★ 报告里必须出现这句话，而且**执行与否都要出现**。
 // 它是 H2 只在稳态窗上判定的理由：帧 0 的绝对量在两侧不是同一种东西。
 const char* const kFrameZeroNote =
     "帧 0 的绝对量不可比：我们的起始帧按 ADR-0009 是作者写下的姿态 + 零速度，而 oracle 侧（MMD 预览态）的"
     "帧 0 是采集历史量（速度/位置取决于用户从哪里开始拖），所以 H2 只在稳态窗上判定（丢掉的帧数见 window）。";
 
-// 未执行的那个状态（唯一的构造点：任何"不明确"都走这里，verdict 永远是 NOT_EXECUTED）。
 H2Status not_executed(const std::string& path, const std::string& reason, const std::string& detail) {
     H2Status status;
     status.status = "NOT_EXECUTED";
@@ -64,7 +62,6 @@ H2Status not_executed(const std::string& path, const std::string& reason, const 
 H2Status load_h2_status(const std::string& manifest_path, const std::string& h2_path_override) {
     std::string path = h2_path_override;
     if (path.empty()) {
-        // 与 entry 的路径解析同一条规则：先 manifest 所在目录，再 cwd（README t09a4：「相对产物目录的 h2.json」）。
         const std::vector<std::string> candidates = manifest_path_candidates(manifest_path, "h2.json");
         std::error_code ec;
         for (const std::string& candidate : candidates) {
@@ -171,7 +168,6 @@ H2Status load_h2_status(const std::string& manifest_path, const std::string& h2_
             status.criteria.push_back(criterion);
         }
     }
-    // 稳态窗（票 03 给 h2.json 加的可选扩展）：老文件没有这一段 -> present=false，照常工作。
     if (const json::Value* window = field(document, "window"); window != nullptr && window->is_object()) {
         const auto number = [&](const char* key, long long* out) {
             const json::Value* value = field(*window, key);
@@ -238,7 +234,6 @@ std::vector<std::string> h2_text_lines(const H2Status& status) {
                         "honest default and it is never rendered as pass");
         return lines;
     }
-    // 注意措辞：已执行的那条 headline 里**不许**出现 "not executed" / "NOT_EXECUTED" 字样，
     // 否则「报告里有没有出现未执行」就不能当作机器可判的信号（判据里没有数据的条数写成 "without data"）。
     std::string headline = "[OK] H2 " + status.verdict + ": " + std::to_string(status.passed) + " PASS / " +
                            std::to_string(status.failed) + " FAIL / " + std::to_string(status.not_executed_criteria) +
@@ -250,8 +245,6 @@ std::vector<std::string> h2_text_lines(const H2Status& status) {
         lines.push_back("[WARN] H2: provenance.synthetic = true -- this is a synthetic control, NOT real "
                         "MikuMikuDance data; do not read it as 'our physics matches MMD'");
     }
-    // 稳态窗（票 03）：判定的区间与理由都打出来 —— 「帧 0 的绝对量不可比」这句在**执行过**的报告里
-    // 同样必须在场（它是 window 的来源）。
     char window_buffer[384];
     if (status.window.present) {
         const long long last_analyzed =

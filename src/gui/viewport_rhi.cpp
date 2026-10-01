@@ -1,8 +1,3 @@
-// 票 14：RHI 后端策略的实现（声明与证据链见 viewport_rhi.h）。
-//
-// 这里刻意**不**引入 Qt 的私有头：判定用到的全是公开 API
-// （QRhi::backend()/backendName()/driverInfo()、QRhiDriverInfo 的四个字段、QRhi::create() 的四种
-//  InitParams 都在 QtGui 的 rhi/qrhi.h 与 rhi/qrhi_platform.h 里）。
 #include "gui/viewport_rhi.h"
 
 #include <algorithm>
@@ -23,7 +18,6 @@ std::string lower(std::string text) {
     return text;
 }
 
-// 环境变量的值（未设 -> 空串；设了但为空 -> 空串）。std::getenv 就够：这里只要字节。
 std::string env_value(const char *name) {
     const char *value = std::getenv(name);
     return value == nullptr ? std::string() : std::string(value);
@@ -31,7 +25,6 @@ std::string env_value(const char *name) {
 
 bool env_present(const char *name) { return std::getenv(name) != nullptr; }
 
-// 环境变量回显的一个字段（值里出现空格/引号时加引号，保持"一行一个字段"可被脚本切）。
 std::string env_field(const char *name) {
     if (!env_present(name)) return std::string("env.") + name + "=<unset>";
     std::string value = env_value(name);
@@ -46,9 +39,6 @@ std::string env_field(const char *name) {
     return std::string("env.") + name + "=\"" + safe + "\"";
 }
 
-// 软件光栅的适配器描述里会出现的字样（小写比较）。deviceType == CpuDevice 是**主**判据
-// （qrhid3dhelpers.cpp 由 DXGI_ADAPTER_FLAG_SOFTWARE 得出），名字只是兜底：
-// 万一某个驱动把软件适配器报成 UnknownDevice，也不许它混过去。
 const char *const kSoftwareNamePatterns[] = {"warp", "basic render", "software", "llvmpipe",
                                              "swiftshader", "lavapipe"};
 
@@ -72,7 +62,6 @@ const char *device_type_name(QRhiDriverInfo::DeviceType type) {
 }
 
 std::string quoted_device_name(const QByteArray &raw) {
-    // 报告是**一行**文本：把名字里的引号与控制字符换成可打印字符，绝不让它把行撕开。
     std::string out;
     for (char c : raw) {
         if (c == '"' || c == '\\') {
@@ -89,7 +78,6 @@ std::string quoted_device_name(const QByteArray &raw) {
 }  // namespace
 
 const std::vector<std::string> &rhi_names() {
-    // 顺序 = --help 与报错文本里的顺序。名字只在这里定义一次。
     static const std::vector<std::string> names = {"d3d11", "d3d12", "metal", "vulkan", "opengl",
                                                    "null"};
     return names;
@@ -221,7 +209,6 @@ std::string rhi_environment_error(QRhiWidget::Api requested) {
 }
 
 std::string rhi_environment_report() {
-    // 字段顺序固定；tests/test_14_viewport.py 钉它们的**存在性**（不是值）。
     static const char *const names[] = {"QT_WIDGETS_RHI_BACKEND",
                                         "QT_WIDGETS_RHI",
                                         "QSG_RHI_PREFER_SOFTWARE_RENDERER",
@@ -285,8 +272,6 @@ RhiProbeResult probe_rhi(const RhiRequest &request) {
     if (!env_error.empty()) failure += env_error + "\n";
 
     QRhi::Flags flags;
-    // 与 QBackingStoreRhiSupport::create() 同一行（qbackingstorerhisupport.cpp:60）：
-    // 探针必须**照 Qt 的方式**建，否则「环境变量会不会把我带偏」这条就测不到。
     if (env_present("QSG_RHI_PREFER_SOFTWARE_RENDERER") &&
         std::strtol(env_value("QSG_RHI_PREFER_SOFTWARE_RENDERER").c_str(), nullptr, 10) != 0) {
         flags |= QRhi::PreferSoftwareRenderer;
@@ -314,15 +299,11 @@ RhiProbeResult probe_rhi(const RhiRequest &request) {
         break;
 #if QT_CONFIG(vulkan) && __has_include(<vulkan/vulkan.h>)
     case QRhi::Vulkan:
-        // inst 留空：Qt 自己退回 QVulkanDefaultInstance（qrhivulkan.cpp:434-441 的注释与 warning）。
         params = &vulkan_params;
         break;
 #endif
     case QRhi::Metal:
 #if defined(Q_OS_WIN)
-        // 本构建的 Qt 没有 Metal（$MMDM_QT_ROOT/config_qtbase.summary: "Metal ... no"），
-        // QRhiImplementation::newInstance() 在**碰 params 之前**就 qWarning + 返回 null
-        // （qrhi.cpp:8931-8938），所以这里传 nullptr 是安全的。
         params = nullptr;
 #else
         unavailable = "Metal";

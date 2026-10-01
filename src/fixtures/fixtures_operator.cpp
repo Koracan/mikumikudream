@@ -1,7 +1,3 @@
-// generate_fixtures 算子（票 02，t02c）：一条命令生成整套样机 + 畸变样本 + manifest + README。
-//
-// 流程：写（io::write_pmx / io::write_vmd）→ 用 src/fixtures/probe.cpp 的**独立字节校验器**读回，
-// 逐字段与 spec 比对 → 打印 [OK]/[FAIL]。畸变样本反过来断言「校验器必须报错」。
 #include "fixtures/fixtures_operator.h"
 
 #include "fixtures/fixture_specs.h"
@@ -49,22 +45,15 @@ struct ManifestEntry {
     std::string purpose;
     std::string serves;
     std::string counts_json;
-    // VMD 的关键帧号（按轨列出）：票 03/06 要对相机轨与 IK 键做逐帧断言。
     std::string key_frames_json;
-    // VMD 的**段记账**（plan §21.4 第 8 条）：本份实际含哪些段（由 tracks_of() 从内容推出，不手写）、
-    // 声明要测哪一段、以及（**只在历史负例上**）已知的污染。生成器拿它们做纪律检查，用例再独立断言。
-    // PMX 条目：下面这几个字段留默认值，manifest 里也不写它们（只对 VMD 写）。
-    // vmd_kind = 本份声明的类（模型动作 / 相机动作）：**用例据它断言类的硬约束**，不靠文件名约定。
     VmdKind vmd_kind = VmdKind::kModelMotion;
     std::vector<VmdSegment> tracks;
     VmdSegment measures = VmdSegment::kNone;
     std::string pollution;
-    // 需要让读侧知道的坑（例如某根骨的名字超过 VMD 的 15 字节上限，任何 VMD 都引用不到它）。
     std::vector<std::string> notes;
     std::string sha256;
 };
 
-// README 的「受影响的样机」清单：只登记**含非空相机段**的 VMD（plan §21.4 的现实受害者）。
 struct AffectedRow {
     std::string path;
     std::string kind;       // 声明的类（model_motion / camera_motion）—— 违规与合法一眼可分
@@ -119,9 +108,7 @@ std::string vmd_key_frames_json(const io::VmdFile& v) {
            ", \"camera\": " + frame_list(camera) + ", \"ik\": " + frame_list(ik) + "}";
 }
 
-// 「被相机段挡住的段」：相机段之后**非空**的段 + 它们的帧号。plan §21.4 实测：真实 MMD 读不到
 // 这些段 —— 这句话必须从**内容**自动推出来（README 的受影响清单靠它，不靠人抄）。
-// 自阴影段本工具不写出（恒为 0 键），所以这里只可能列出 light / ik。
 std::string blocked_by_camera_text(const io::VmdFile& vmd) {
     if (vmd.camera_keys.empty()) return "";
     std::string out;
@@ -160,7 +147,6 @@ std::string escape_json(const std::string& s) {
     return out;
 }
 
-// ------------------------------------------------- 畸变样本
 
 struct MalformedFixture {
     MalformedEntry entry;
@@ -170,7 +156,6 @@ struct MalformedFixture {
 std::vector<MalformedFixture> make_malformed() {
     std::vector<MalformedFixture> out;
 
-    // 1) 在骨骼段中间截断。
     {
         const std::vector<Fixture> fixtures = make_fixtures();
         const io::PmxFile& source = fixtures[3].pmx;  // single-leg-ik：6 根骨骼，截在中间
@@ -188,7 +173,6 @@ std::vector<MalformedFixture> make_malformed() {
         }
     }
 
-    // 2) 刚体指向不存在的骨骼。
     {
         io::PmxFile model;
         model.model_name = "不正剛体参照";
@@ -242,15 +226,12 @@ std::vector<MalformedFixture> make_malformed() {
         }
     }
 
-    // 3) 头部声明的索引宽度与实际字段宽度不一致（写侧一旦硬编码宽度就会造出这种文件）。
     {
         const std::vector<Fixture> fixtures = make_fixtures();
         const io::PmxFile& source = fixtures[6].pmx;  // pmx21-soft-body：软体段里的 material_index
         std::vector<std::uint8_t> bytes;
         std::string err;
         if (io::write_pmx_bytes(source, bytes, &err, nullptr)) {
-            // 头部布局：magic(4) version(4) info_count(1) encoding(1) additional_uv(1)
-            //           vertex(1) texture(1) material(1) bone(1) morph(1) rigid(1)
             const std::size_t material_index_size_offset = 13;
             if (bytes.size() > material_index_size_offset) {
                 MalformedFixture f;
@@ -265,7 +246,6 @@ std::vector<MalformedFixture> make_malformed() {
         }
     }
 
-    // 4) 票 02 修复前的缺陷形状（回归锁）：头部声明 material_index 1 字节、实际写 4 字节。
     {
         const std::vector<Fixture> fixtures = make_fixtures();
         const io::PmxFile& source = fixtures[6].pmx;
@@ -273,7 +253,6 @@ std::vector<MalformedFixture> make_malformed() {
         io::PmxLayout layout;
         std::string err;
         if (io::write_pmx_bytes(source, bytes, &err, &layout) && !source.soft_bodies.empty()) {
-            // 软体段布局：count(4) + name(4 + 字节数) + name_en(4 + 字节数) + shape(1) → material_index
             const std::size_t name_len = 4 + io::utf8_to_utf16le(source.soft_bodies[0].name).size();
             const std::size_t name_en_len = 4 + io::utf8_to_utf16le(source.soft_bodies[0].name_en).size();
             const std::size_t offset = layout.soft_bodies + 4 + name_len + name_en_len + 1;
@@ -289,7 +268,6 @@ std::vector<MalformedFixture> make_malformed() {
         }
     }
 
-    // 5) VMD 声明的键数与实际字节不符。
     {
         io::VmdFile motion;
         motion.version = 2;
@@ -303,7 +281,6 @@ std::vector<MalformedFixture> make_malformed() {
         std::vector<std::uint8_t> bytes;
         std::string err;
         if (io::write_vmd_bytes(motion, bytes, &err, nullptr)) {
-            // 骨骼键数在签名(30) + 模型名(20) 之后：改成 10，而字节只够 4 键。
             const std::size_t count_offset = 50;
             if (bytes.size() >= count_offset + 4) {
                 bytes[count_offset + 0] = 10;
@@ -322,7 +299,6 @@ std::vector<MalformedFixture> make_malformed() {
     return out;
 }
 
-// ------------------------------------------------- 校验
 
 void verify_pmx_file(const std::string& real_path, const std::string& label, const io::PmxFile& spec,
                      const Counts& counts, OperatorResult* result) {
@@ -389,26 +365,12 @@ void verify_vmd_file(const std::string& real_path, const std::string& label, con
                                                   " ik keys (field-by-field, real bezier curves)"));
 }
 
-// ------------------------------------------------- manifest / README
 
-// ------------------------------------------------- 冻结值登记表（票 26）
 
-// 历史负例（= 申报了 known_pollution 的那些）的**字节锚**。
-//
-// 为什么需要它（票 26）：票 24 修好了相机键 24 字节插值块的组内字节序，于是「提交的样机 == 当前
-// 生成器的输出」这条判据对这 9 份**前提本身不再成立** —— 它们的字节是**当时真正喂给 MMD 的字节**
 // （sha256 被 manifest 与已入库的真值 provenance 钉着），重造会断掉「真值 ↔ 它当时消费的输入」这条链；
 // 而「相机段的**内容**是否也参与决定 MMD 的读取行为」至今**没有定论**（plan §21.5：ikoff-goodcam 已取消），
-// 所以连「重造不影响采集结果」这句话都不能说。⇒ 锚从「生成器输出」换成「冻结常量」：
 // 提交的字节按这里的值断言，不重造、不手工改字节。
-//
-// **单一活副本**：值只写在这里 -> 写进 manifest 的 `pollution.frozen_sha256` -> 用例从 manifest 读
 // （用例里不许再抄一份）。生成器侧对账：申报了 known_pollution 的条目必须在这里有锚、这里有的锚必须有
-// 条目申报，少一边就**当场失败**并拒绝写出 manifest（见 frozen_anchors_match）。
-//
-// ⚠️ 这 9 份是**历史负例、不是模板**：它们的相机块里是**旧字节序**（(x1, y1, x2, y2)，票 24 之前的写法），
-// 照抄它们的形状写新样机会写出 MMD 不认的相机段。每份的**原因**写在它自己的 manifest 条目里
-// （pollution.note；README 只做索引）。
 struct FrozenAnchor {
     const char* logical_path;
     const char* sha256;
@@ -434,7 +396,6 @@ const FrozenAnchor* find_frozen_anchor(const std::string& logical_path) {
     return nullptr;
 }
 
-// 冻结值登记表与**实际申报**（pollution 非空 = 登记在案的已知违规）必须一一对应。
 // 少一边都不写 manifest：锚没有条目 = 悬空的冻结值；条目没有锚 = 抓不到的漂移。
 bool frozen_anchors_match(const std::vector<ManifestEntry>& entries, std::string* error) {
     std::vector<std::string> declared;
@@ -477,8 +438,6 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
     std::string out;
     out += "{\n";
     out += "  \"generator\": \"generate_fixtures\",\n";
-    // sha256 的语义要说清：它是**本次生成**的字节的摘要；冻结样机（pollution 非空）的**提交**字节是
-    // pollution.frozen_sha256（票 24 修了写侧的相机插值块之后，两者对这 9 份不再相同，见 kFrozenAnchors）。
     out += "  \"note\": \"paths are logical (assets/fixtures/...); sha256 is over the exact bytes THIS RUN "
            "produced. For entries whose pollution is non-empty (registered historical negatives) the committed "
            "file keeps the frozen bytes: pollution.frozen_sha256 is what is committed (pinned by "
@@ -495,13 +454,10 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
         out += "      \"serves\": " + quote(e.serves) + ",\n";
         out += "      \"counts\": " + e.counts_json + ",\n";
         out += "      \"key_frames\": " + e.key_frames_json + ",\n";
-        // 段的记账（plan §21.4 第 8 条 / 票 24 的更正）：只对 VMD 条目写；PMX 没有段的概念。
         if (e.kind == "vmd") {
             out += "      \"vmd_kind\": " + quote(vmd_kind_name(e.vmd_kind)) + ",\n";
             out += "      \"tracks\": " + segments_json(e.tracks) + ",\n";
             out += "      \"measures\": " + quote(segment_name(e.measures)) + ",\n";
-            // pollution 是**登记条目**（不是一句自由文本）：有申报时带**冻结值**（唯一活副本在这里，
-            // 用例从 manifest 读，不许另抄一份清单）；没申报就是空串（合法样机）。
             if (e.pollution.empty()) {
                 out += "      \"pollution\": \"\",\n";
             } else {
@@ -535,11 +491,6 @@ std::string manifest_json(const std::vector<ManifestEntry>& entries, const std::
     return out;
 }
 
-// README 的纪律一节（plan §21.4 第 8 条 + 票 24 的更正）。
-//
-// ★ 这段话把「本次更正」写进文档 ★：模型动作与相机动作在 MMD 里是**两个文件**；把相机段塞进模型动作
-// 文件里**违反用法约定**，而 plan §21.4 的单变量实测（去掉相机段就翻结论）正是这一点的证据。
-// 受影响的历史样机（含非空相机段的 VMD）由 affected 自动列出来 —— 不靠人手抄。
 std::string discipline_md(const std::vector<ManifestEntry>& entries, const std::vector<AffectedRow>& affected) {
     std::string out;
     out += "## 纪律：模型动作与相机动作**分成两个文件**（plan §21.4 第 8 条 + 票 24 的更正）\n\n";
@@ -629,7 +580,6 @@ std::string readme_md(const std::vector<ManifestEntry>& entries, const std::vect
     for (const ManifestEntry& e : entries) {
         std::string note_text;
         for (std::size_t n = 0; n < e.notes.size(); ++n) note_text += (n == 0 ? "" : "; ") + e.notes[n];
-        // 类型列带上 VMD 的**类**：模型动作 / 相机动作一眼可见（纪律的声明面）。
         const std::string kind_text =
             e.kind == "vmd" ? std::string("vmd(") + vmd_kind_name(e.vmd_kind) + ")" : e.kind;
         out += "| " + e.logical_path + " | " + kind_text + " | " + e.purpose + " | " + e.serves + " | " +
@@ -665,11 +615,8 @@ Operator make_generate_fixtures_operator() {
         result.log.push_back(log_line(LogLevel::Info, "output dir: " + output_dir));
 
         std::vector<ManifestEntry> entries;
-        // README 的「已知违规」清单：登记每一份含非空相机段的 VMD（plan §21.4 / 票 24 的更正）。
         std::vector<AffectedRow> affected;
 
-        // 写一份 VMD + 独立校验 + 段的记账与纪律检查。两条调用路径（has_pmx=false 的「只写动作」条目
-        // 与普通条目）共用它，免得两边漂移。
         auto record_vmd = [&](const Fixture& fixture) {
             const std::string name = fixture.id + ".vmd";
             const std::string path = path_join(output_dir, name);
@@ -683,14 +630,8 @@ Operator make_generate_fixtures_operator() {
             for (const std::string& warning : warnings)
                 result.log.push_back(log_line(LogLevel::Warn, name + ": " + warning));
 
-            // ---- 段的记账与纪律（plan §21.4 第 8 条 / 票 24 的更正）--------------------------------
-            // tracks 从**实际内容**推出来（不手写），再与逐份的**声明**（vmd_kind / measures）对账：
-            //   * 模型动作里带相机/光照帧、或相机动作里带骨/形态/IK 段 ⇒ 违反 MMD 的用法约定
-            //     （相机动作与模型动作是两个文件）；
             //   * 声明要测某段、却在它前面写了非空非必需段 ⇒ MMD 会读不到它
             //     （于是「没被读到」伪装成「语义不同」）。
-            // 两者都**当场失败** —— 除非这份样机登记过 known_pollution（只允许历史负例：它们的字节被
-            // manifest 与已入库的真值 provenance 钉着，重造代价大）。那时只告警 + 记账。
             const std::vector<VmdSegment> tracks = tracks_of(fixture.vmd);
             std::vector<std::string> violations;
             const std::string class_problem = vmd_class_problem(fixture.vmd_kind, fixture.vmd);
@@ -711,9 +652,6 @@ Operator make_generate_fixtures_operator() {
             std::vector<std::uint8_t> bytes;
             read_file_bytes(path, bytes, nullptr);
             const std::string fresh_sha256 = sha256_hex(bytes);
-            // 票 26：历史负例（= 冻结值登记表里有锚的那些）的**提交**字节按冻结值锚定，生成器不再能重现
-            // 它们（票 24 改了相机插值块的组内字节序）。这件事必须在日志里看得见，否则「生成器输出 ≠
-            // 提交的字节」会被人当成缺陷去追。
             const FrozenAnchor* anchor = find_frozen_anchor(std::string(kLogicalPrefix) + name);
             if (anchor != nullptr && anchor->sha256 != fresh_sha256) {
                 result.log.push_back(log_line(LogLevel::Warn, name + ": 本次生成的字节与冻结值不同（登记 " +
@@ -743,7 +681,6 @@ Operator make_generate_fixtures_operator() {
             std::string err;
             const std::string pmx_name = fixture.id + ".pmx";
             const std::string pmx_path = path_join(output_dir, pmx_name);
-            // has_pmx=false 的条目只贡献一份动作（复用别的样机的 PMX，见 fixture_specs.h）：
             // 写出来的 VMD 必须与它有 PMX 时逐字节相同，否则「唯一差别是相机段 / IK 轨」就不成立。
             if (!fixture.has_pmx) {
                 record_vmd(fixture);
@@ -783,7 +720,6 @@ Operator make_generate_fixtures_operator() {
             if (fixture.has_vmd) record_vmd(fixture);
         }
 
-        // 畸变样本：写出来，然后断言校验器按预期报错（而不是崩）。
         std::vector<MalformedEntry> malformed_entries;
         for (const MalformedFixture& malformed : make_malformed()) {
             MalformedEntry entry = malformed.entry;
@@ -829,7 +765,6 @@ Operator make_generate_fixtures_operator() {
             malformed_entries.push_back(entry);
         }
 
-        // 票 26：冻结值登记表与实际登记（pollution 非空）必须一一对应 —— 少一边都不写出 manifest。
         {
             std::string frozen_error;
             if (!frozen_anchors_match(entries, &frozen_error)) {

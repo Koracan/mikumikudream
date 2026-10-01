@@ -1,4 +1,3 @@
-// 场景模型的枚举 → 文本（票 03）。日志、inspect 的 text/json 都用这里，保证名字只有一份。
 #include "core/scene.h"
 
 namespace mmdm {

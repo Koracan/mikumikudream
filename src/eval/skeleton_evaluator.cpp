@@ -1,18 +1,4 @@
-// 形变骨架求值（票 04）：动画 → 付与/付与親 → IK → 物理 → 蒙皮。
-//
-// 语义出处（**只搬语义，不搬坐标系**：saba 内部到处 InvZ 把 z 取反，我们一律 MMD 左手系，ADR-0008）：
 //   * 求值顺序：MMDModel.cpp:156-170（morph → UpdateNodeAnimation(false) → physics → UpdateNodeAnimation(true)）。
-//   * 三遍结构（局部 → 从根递归全局 → 付与/IK）：PMXModel.cpp:143-200。
-//   * 变形层级：PMXModel.cpp:664-675 的 stable_sort(deformDepth)。
-//   * 付与：PMXModel.cpp:1324-1386（UpdateAppendTransform / OnUpdateLocalTransform）。
-//   * IK：MMDIkSolver.cpp（但我们**不**复刻它的 SolvePlane 单轴路径与镜像空间，见 solve_link 的注释）。
-//
-// 本实现刻意做的两个与 saba 不同的选择（都写在票 04 的 Comments 里）：
-//   1. 每帧开始时把 IK 旋转清零（saba 只在「解算器实际跑的时候」清零，VMD 的 IK 关闭键会让上一帧的
-//      IK 旋转留在链上）。清零让求值与「从哪一帧开始 dump」无关，也让「IK 关 → 腿回到 FK 姿态」成立。
-//   2. 全局变换在每一遍里从根骨**整个**重算（saba 只从本遍匹配的根起递归），因此 IK 目标骨的世界位置
-//      永远是最新的。
-// 另外：不按 PMX 的 kMovable/kRotateable 门控动画（与 saba 一致）——这条缺硬证据，见 Comments。
 #include "eval/skeleton_evaluator.h"
 
 #include "core/instance_transform.h"   // 票 05：实例变换的唯一实现
@@ -45,8 +31,6 @@ struct BoneState {
     Quat rotate;
     Mat4 local;
     Mat4 world;
-    // 物理写回的世界姿态（票 11）：姿态通道里 physics_driven 的条目被吃进来之后，
-    // 这根骨的世界变换以它为准（局部量按父的世界重新分解），不再由动画/付与/IK 覆盖。
     bool has_physics_world = false;
     Mat4 physics_world;
 };
@@ -61,8 +45,6 @@ struct IkChain {
 
 Vec3 world_position(const Mat4& m) { return Vec3{m.m[3], m.m[7], m.m[11]}; }
 
-// 实例变换 -> 行主序 4x4（平移在 3/7/11）。旋转部分取 core 的 basis，也就是**唯一**一份
-// 「四元数 → 旋转矩阵」（物理侧拼的是同一组浮点值的 btMatrix3x3）。
 Mat4 mat4_from_instance_transform(const InstanceTransform& transform) {
     const InstanceTransformBasis basis = instance_transform_basis(transform);
     Mat4 m;   // Mat4 的默认构造是单位阵：只需盖住左上 3x3 与第 4 列的平移。
@@ -81,7 +63,6 @@ Mat4 mat4_from_instance_transform(const InstanceTransform& transform) {
     return m;
 }
 
-// 姿态通道（core/scene.h 的 PoseChannel）用 Vec4 表示旋转（core 层不引用 eval 的 Quat）。
 Vec4 vec4_from_quat(const Quat& q) { return Vec4{q.x, q.y, q.z, q.w}; }
 Quat quat_from_vec4(const Vec4& v) { return Quat{v.x, v.y, v.z, v.w}; }
 
@@ -93,7 +74,6 @@ Vec3 world_axis_to_parent(const Mat4& parent_world, const Vec3& axis_world) {
     return quat_rotate(inv, axis_world);
 }
 
-// 一个模型实例的求值运行时。
 struct Runtime {
     ModelInstance& model;                 // 非 const：求值要往姿态通道（model.pose）写当前姿态
     const DeformSkeleton& skeleton;
@@ -133,7 +113,6 @@ struct Runtime {
         is_ik_bone.assign(bone_count, 0);
         after_physics.assign(bone_count, false);
 
-        // 有效的父骨：越界当根；父链成环也当根（畸变输入不能把递归挂死）。
         for (std::size_t i = 0; i < bone_count; i++) {
             const Bone& bone = skeleton.bones[i];
             const BoneIndex p = bone.parent;
@@ -161,7 +140,6 @@ struct Runtime {
             if (parent[i] >= 0) children[static_cast<std::size_t>(parent[i])].push_back(static_cast<BoneIndex>(i));
         }
 
-        // 变形层级：小的先求值；同层保持下标序。
         order.resize(bone_count);
         std::iota(order.begin(), order.end(), 0);
         std::stable_sort(order.begin(), order.end(), [this](BoneIndex a, BoneIndex b) {
@@ -182,7 +160,6 @@ struct Runtime {
             }
         }
 
-        // IK 链
         for (std::size_t i = 0; i < bone_count; i++) {
             const Bone& bone = skeleton.bones[i];
             if (!bone.ik.enabled) continue;
@@ -208,7 +185,6 @@ struct Runtime {
         }
     }
 
-    // ---- 一帧 ----
 
     void prepare_frame(FrameIndex frame) {
         sampler.sample(frame, sampled);
@@ -228,7 +204,6 @@ struct Runtime {
     }
 
     // 形态：组形态按「单趟、按形态下标顺序」把权重传给被引用的形态（与 saba 的 UpdateMorphAnimation 同序），
-    // 骨骼形态直接作用到 base TRS。顶点形态在蒙皮时用（morph_weights）。
     void apply_morphs() {
         for (std::size_t m = 0; m < model.morphs.size(); m++) {
             const float weight = morph_weights[m];
@@ -237,7 +212,6 @@ struct Runtime {
             if (morph.type == MorphType::Group) {
                 for (const MorphGroupOffset& group : morph.groups) {
                     if (group.morph < 0 || static_cast<std::size_t>(group.morph) >= morph_weights.size()) continue;
-                    // 负数权重在 PMX 里合法（反向形态）；原样相加。
                     morph_weights[static_cast<std::size_t>(group.morph)] += weight * group.weight;
                 }
             } else if (morph.type == MorphType::Bone) {
@@ -255,7 +229,6 @@ struct Runtime {
 
     void recompute_local(std::size_t i) {
         BoneState& st = state[i];
-        // 物理写回的骨骼（模式 1/2）：姿态以物理为准（票 11），动画/付与/IK 不再覆盖它。
         if (st.has_physics_world) return;
         st.translate = st.base_translate + st.anim_translate + st.append_translate;
         Quat r = quat_mul(st.anim_rotate, st.base_rotate);
@@ -286,11 +259,7 @@ struct Runtime {
                static_cast<std::size_t>(ap.parent) < bone_count;
     }
 
-    // 付与/付与親（saba 的 PMXNode::UpdateAppendTransform，剥掉镜像）。
-    // 旋转：slerp(单位, 付与親的「付与结果」或「动画旋转(含骨骼形态)」, 付与率)；付与親是 IK 链上的骨时
-    //       还要乘上它的 IK 旋转；付与先局部（local）时源只取付与親的动画旋转。
     // 平移：付与親自己吃付与时取它的付与平移；否则取它的**局部平移相对初始值的变化量** =
-    //       动画平移 + 骨骼形态带来的位移（票 C3 的真值：MMD 传动画平移），再乘付与率。
     //       ★ 动画平移必须计入：见 apply_append 里的实测数字（真值 +9.000000 / +4.500000 vs 旧行为 0）。
     void apply_append(std::size_t i) {
         const BoneAppend& ap = skeleton.bones[i].append;
@@ -315,55 +284,13 @@ struct Runtime {
             if (!ap.local && has_append(pi)) {
                 source = ps.append_translate;              // 付与親自己也在吃付与：链式地传它自己的付与量
             } else {
-                // 付与親的「局部平移相对初始值的变化量」= **动画平移** + 骨骼形态带来的位移。
-                // ★ 真值（真实 MMD v9.32，plan §15.2 A1 / 票 C3，样机 append-translate）：
-                //   付与親只有一条逐帧平移轨（子骨 0 键）时，子1（率 1.0）的世界位移 = 付与親的动画平移
-                //   （+9.000000），子2（率 0.5）= 它的一半（+4.500000），无标记的対照 = 0。
-                //   只吃形态位移（改前的行为，也是 saba 的 GetTranslate() - GetInitialTranslate() 在
-                //   saba 里恰好只含形态的结果）时三根子骨全程不动：与真值差 9.000000 / 4.500000。
                 source = ps.anim_translate + (ps.base_translate - ps.initial_translate);
             }
             st.append_translate = source * ap.ratio;
         }
     }
 
-    // ---- 两遍求值（saba 的 MMDModel.cpp:165/169 同序）----
-    //
-    // ★ 票 30 的修正（deform-after-physics 上那条 1.07703296 的红的根因）★
-    //
-    // 判据：`after_physics` 只回答「**第二遍**（物理之后）重算哪些骨」，它**不**回答「第一遍算不算这根骨」。
-    // 第一遍的产物是**本帧的动画姿态**，而它要经 publish_pose() 发布到姿态通道给物理读（模式 0 跟随骨骼、
-    // 模式 2 拿骨骼姿态对齐刚体、模式 1/2 的刚体初值）。所以「第一遍跳过这根骨」的后果**不是**
-    // 「这根骨等一等再算」，而是「**通道里这根骨的世界变换是假的**」：state[i].local 还是默认的单位阵
-    // ⇒ update_all_globals() 给出 world = 父骨的 world ⇒ 通道里这根骨的位置 = **父骨**的位置
-    // （本骨的静止偏移与动画平移全丢了）。
-    //
-    // 实测（工作树 t30，基线 afa8b0c，本修正前）：
-    //   $ build/mmdm.exe eval_probe --model assets/fixtures/deform-after-physics.pmx --motion assets/fixtures/deform-after-physics.vmd --frames 5
-    //   [FAIL] mode-1/2 results reach the evaluation in the same frame: physics-driven bones=2
-    //          max|eval world position - physics position|=1.07703296
-    //   [OK]   pose channel published every frame: ... max|pose-rest|=1.077033 at frame 0 bone '物理親あり'
-    //   样机（src/fixtures/fixture_specs.cpp 的 make_deform_after_physics）：bone[1] '物理親あり' 是本模型
-    //   **唯一**的 0x1000 骨（mmdm inspect: deform_after_physics=yes），父骨 全ての親 = (0,0,0)，自身静置
-    //   原点 (0,1,-0.4)（|(0,1,-0.4)| = 1.07703296），带模式 2 刚体 剛体あり，动作每帧 +0.04 X；对照骨
-    //   bone[3] '物理親なし' 除 0x1000 以外逐字段相同。dump 出来的**求值世界位置**（帧 0..4）：
-    //     frame 0    flagged(0, 1, -0.4)  ← 起始帧不推进物理 ⇒ 第二遍按动画重算，对
-    //     frame 1..4 flagged(0, 0, 0)    ← 物理写回之后：模式 2 的位置取通道里的值 = **父骨的位置**，
-    //                                      一直钉在 (0,0,0)、压根不跟动作走
-    //     frame 1..4 plain  (0.04f, 1, 0.4)（同动作、同参数，只少了 0x1000）
-    //   于是那条自检在**起始帧**上给 1.07703296 = |本骨 FK 位置 − 父骨位置|（一边来自第二遍的 FK 重算，
-    //   一边来自被污染成父骨位置的通道缓存）；帧 ≥1 时**两边读同一个（错的）通道值** ⇒ 差 0。
-    //   窗口实验（`--start f --frames 1`，单帧窗口 = 该帧自己的差）：f=0 → 1.07703296（=sqrt(1.16)）、
-    //   f=1 → 1.07777549（=sqrt(1.16+0.04²)）、f=3 → 1.08369738（=sqrt(1.16+0.12²)）
-    //   —— 差恰好 = |本骨的动画世界位置 − 父骨世界位置|。
-    //
-    // 归族（票 30 的诊断结论）：这是**次序/时机**错（C5 族：物理後変形 0x1000 的两遍次序），**不是**
-    // 「我们没做第二遍 deform」—— 第二遍一直在跑（见 evaluate() 的 3），也**不是**判据本身不成立。
-    // 修法 = 把标记的作用收回到它该管的范围：第一遍算**每一根**骨（通道里因此每根骨都是本帧的动画姿态），
     // 第二遍只重算 deform_after_physics 的骨（那时父世界已含物理写回，标记的真正后果不变）。第二遍对标记骨
-    // 的局部变换是**整个**重算的（has_physics_world 那条分支只是让物理写回的骨不被覆盖），所以
-    // 「第二遍看到第一遍的付与/IK」这条既定语义（tests/test_04_eval.py 的 DeformAfterPhysicsTest）与本修正
-    // 无关、逐位不变。
     void evaluate_pass(bool after_physics_pass) {
         for (BoneIndex i : order) {
             if (after_physics_pass && !after_physics[static_cast<std::size_t>(i)]) continue;
@@ -382,7 +309,6 @@ struct Runtime {
         }
     }
 
-    // ---- IK ----
 
     void solve_link(const IkChain& chain, std::size_t k) {
         const BoneIndex link = chain.links[k];
@@ -410,9 +336,6 @@ struct Runtime {
         recompute_local(li);
         update_globals_from(li);
 
-        // 轴限位（PMX 的「角度制限」）：把本骨的总局部旋转分解成 XYZ 欧拉角，按模型里给的上下限夹取。
-        // PMX 里「有限位」是**整条三轴盒子**（没列出的轴上下限都是 0 → 等于锁死），所以带 has_angle_limit
-        // 的 link 三轴全夹 —— 与 saba 的 glm::clamp(rotXYZ, limitMin, limitMax) 同一个意思。
         const IkJointLimit& limit = chain.ik->joint_limits[chain.link_limit[k]];
         if (!limit.has_angle_limit) return;
 
@@ -420,15 +343,6 @@ struct Runtime {
         const Quat rest = quat_normalize(quat_mul(anim, state[li].append_rotate));
         const Quat total = quat_normalize(quat_mul(state[li].ik_rotate, rest));
         Vec3 euler = euler_xyz_from_quat(total, state[li].prev_euler);
-        // 票 44（ADR-0011 补记 5）：申请角落在**单向盒外那一半**时不能夹到盒面 ——
-        // 夹到盒面会把第 0 步整步作废（膝申请 10.77° 只拿到 −0.5°）。
-        // 票 45（ADR-0011 补记 6）：折回盒内的规则改成 **关于被越过的那条盒面反射**（value = 2*face − value，
-        // 反射后仍越界才夹取），不是关于 0 取反（−value）。
-        //   出处 = **MMD 自己的停点反解**（MMD 源码不可得）：唯一"首步申请越盒"的采集格 θ3.75 上，
-        //   反解出的首步折回偏移 = 2×盒面（1.02~1.06° ± 0.08°，几何值 1.00°；盒面 −0.5°）；不触发的
-        //   四格（θ6.40 / miku θ30 / A θ10 / A near-reach）0/121 帧触发 ⇒ 逐帧逐位不变（t44i 的
-        //   before/after dump 在这两格上 sha256 相等）。saba 在同一处的规则是"关于 0 取反"
-        //   （.dsh/vendor/saba/src/Saba/Model/MMD/MMDIkSolver.cpp:449-456）—— 那一处与 MMD 不同。
         const auto mirror_into_box = [](float value, float lower, float upper) {
             if (value < lower || value > upper) {
                 const float face = (value > upper) ? upper : lower;
@@ -478,7 +392,6 @@ struct Runtime {
                     best_rotation[k] = state[static_cast<std::size_t>(chain->links[k])].ik_rotate;
                 }
             } else {
-                // 这一轮反而更差：回退到目前最好的一轮（saba 的 MMDIkSolver::Solve 也这么收尾）。
                 for (std::size_t k = 0; k < chain->links.size(); k++) {
                     const std::size_t li = static_cast<std::size_t>(chain->links[k]);
                     state[li].ik_rotate = best_rotation[k];
@@ -490,18 +403,9 @@ struct Runtime {
         }
     }
 
-    // ---- 姿态通道（票 11）----
-    // 求值与物理之间的接缝：求值把「物理之前」的姿态发布到 model.pose，物理读它（模式 0 的驱动）
-    // 并把模式 1/2 的结果写回它，求值再把它吃进来做「物理之后」那一遍。
-    // 静置数据（Bone::origin）在整条路径上**只读**，因此「从哪一帧开始跑」不再改变结果。
 
-    // 把本帧求出来的姿态整体覆盖到通道上（不是累积历史）。
     // ★ 通道是**模型空间**的（core/scene.h 的 PoseChannel 注释）：这里刻意**不**乘实例变换，
     //   因为静置数据 Bone::origin 也在模型空间，物理按「通道的骨姿态驱动模式 0」时用的是通道 + 实例变换。
-    // ★ 票 30：通道的内容必须对**每一根**骨都是"本骨自己的本帧动画姿态" —— 物理的
-    //   refresh_bone_poses()（bullet_physics_stepper.cpp）把通道整体当成骨骼当前姿态，模式 0 拿它摆刚体、
-    //   模式 2 拿它对位置、报告（PhysicsBonePose）也直接从这份缓存取位置。任何一根骨在这里"缺了姿势"，
-    //   物理看到的就不是那根骨的姿态。见 evaluate_pass 的注释与票 30 的实测。
     void publish_pose(FrameIndex frame) {
         PoseChannel& channel = model.pose;
         channel.bones.resize(bone_count);
@@ -514,8 +418,6 @@ struct Runtime {
         channel.frame = frame;
     }
 
-    // 物理跑完之后：把通道里 physics_driven 的条目吃进来（模式 1/2 的结果）。
-    // 这些骨骼的世界变换直接采用物理给的值；局部量按「父的世界」重新分解，供 collect() 与子骨使用。
     void apply_physics_pose() {
         const PoseChannel& channel = model.pose;
         if (!channel.aligned(bone_count)) return;
@@ -542,9 +444,6 @@ struct Runtime {
         }
     }
 
-    // 求值结果（BonePose）。**唯一**把实例变换加进世界矩阵的地方（票 05）：
-    // 内部（state[i].world / local / IK / 付与）全程是模型空间，输出的 world 才是场景世界。
-    // 单位变换走「原样返回」这条短路，于是「没给 transform」与「给了单位 transform」逐位相同。
     void collect(std::vector<BonePose>& out) const {
         const bool identity = instance_transform_is_identity(model.transform);
         const Mat4 instance = identity ? Mat4{} : mat4_from_instance_transform(model.transform);
@@ -569,15 +468,11 @@ struct Runtime {
 SkeletonEvaluator::SkeletonEvaluator(PhysicsStepper* stepper, int substeps, std::string profile_name)
     : stepper_(stepper), substeps_(substeps > 0 ? substeps : 1), profile_(std::move(profile_name)) {}
 
-// ADR-0009：显式指定起始帧（bake 从 --start 给）。负数与非显式设置一律不接受为"起始帧"，
-// 因为时间轴帧号是非负整数（CONTEXT.md 的「时间轴」）。
 void SkeletonEvaluator::set_start_frame(FrameIndex frame) {
     start_frame_ = frame < 0 ? 0 : frame;
     start_frame_explicit_ = true;
 }
 
-// 没有显式给起始帧时：本次求值的第一帧就是起始帧；求值到更小的帧号时跟着下调（物理世界会在那里重建）。
-// 调用方（bake / dump_bones / export_abc / eval_probe）一律从自己的 start 开始逐帧求值，因此两者同值。
 FrameIndex SkeletonEvaluator::resolve_start_frame(FrameIndex frame) {
     if (start_frame_ == kStartFrameAuto || (!start_frame_explicit_ && frame < start_frame_)) {
         start_frame_ = frame;
@@ -597,8 +492,6 @@ void SkeletonEvaluator::add_warning(const std::string& code, const std::string& 
 }
 
 void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
-    // bind 姿态：**第一次**求值之前抓一份只读副本（`Bone::origin` = 资产的静置原点）。
-    // 票 11 之后那个字段在整条管线上只读（物理的结果走姿态通道），所以这份副本与「当场读 origin」
     // 逐位相同：它不再是承重的绕法，只是一份护栏（见头文件里的说明与 eval_probe 的检查）。
     bool capture_bind = bind_origins_.size() != scene.models.size();
     if (!capture_bind) {
@@ -629,23 +522,11 @@ void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
     for (ModelInstance& model : scene.models) runtimes.emplace_back(model, &warnings_);
     for (Runtime& runtime : runtimes) runtime.prepare_frame(frame);
 
-    // 1) 动画 + 付与/付与親 + IK（物理之前那一遍）。
-    //    ★ 票 30：这一遍算**每一根**骨（含 deform_after_physics 的）—— 它就是「本帧的动画姿态」，
     //    下一步要把它发布给物理。跳过标记骨会让通道里那根骨的位置退化成**父骨**的位置（证据与后果
-    //    写在 evaluate_pass 的注释里）；标记只决定第二遍重算谁，见 3)。
     for (Runtime& runtime : runtimes) runtime.evaluate_pass(false);
 
-    // 1b) 把「物理之前」的姿态发布到姿态通道：物理的模式 0（跟随骨骼）刚体按**动画姿态**摆位，
-    //     而不是按静置姿态（票 11 的功能性修复）。每帧整体覆盖，通道不携带历史。
-    //     票 30 之后这里对**每一根**骨都是"本骨自己的动画姿态"（此前 deform_after_physics 的骨在通道里
-    //     是父骨的位置 —— 模式 2 的位置对齐与写回因此都拿到错的位置）。
     for (Runtime& runtime : runtimes) runtime.publish_pose(frame);
 
-    // 2) 物理：按固定步长**逐子步**显式推进（ADR-0001；绝不让求解器自己累加时间）。
-    //
-    // ★ 起始帧例外（ADR-0009）★：起始帧内**不推进物理** —— 它的输出逐位等于该帧的 FK 姿态，物理从
-    //   下一帧开始。所以 begin_frame 照常调用（世界要在这一帧建起来、模式 0 的刚体要摆好），但 substep
-    //   一次都不调用（start_frame 由调用方显式给；没给时取本次求值的第一帧，见 resolve_start_frame）。
     const FrameIndex start_frame = is_start_frame(frame) ? start_frame_ : resolve_start_frame(frame);
     const bool advance_physics = (frame != start_frame);
     NullPhysicsStepper null_stepper;
@@ -661,16 +542,9 @@ void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
     }
     stepper->end_frame(scene, frame);
 
-    // 3) 物理写回：模式 1/2 的结果落在姿态通道里，先把它吃进来（物理姿态胜过动画姿态），
-    //    再做「物理之后」那一遍 —— deform_after_physics 的骨骼因此能看到第一遍算好的付与/IK，
-    //    也能看到被物理驱动的父骨的最新世界变换。
-    //    ★ 票 30：这一遍**只**重算 deform_after_physics 的骨（evaluate_pass(true)）。它重算的是这些骨的
-    //    局部变换/世界矩阵，**不含**上面 1b 的"发布给物理"这一步 —— 起始帧不推进物理时它给出的就是
-    //    1) 算好的动画姿态（ADR-0009 的逐位要求），物理写回过的骨则以物理写回的 world 为准。
     for (Runtime& runtime : runtimes) runtime.apply_physics_pose();
     for (Runtime& runtime : runtimes) runtime.evaluate_pass(true);
 
-    // 4) 结果
     results_.resize(runtimes.size());
     for (std::size_t i = 0; i < runtimes.size(); i++) {
         results_[i].model_index = i;
@@ -687,25 +561,11 @@ void SkeletonEvaluator::skin(const Scene& scene, std::size_t model_index) {
     const DeformSkeleton& skeleton = scene.models[model_index].skeleton;
     const bool have_bind =
         model_index < bind_origins_.size() && bind_origins_[model_index].size() == skeleton.bones.size();
-    // 蒙皮矩阵 = 骨骼世界矩阵 × bind 逆（**不是**世界矩阵本身！）。
-    // BonePose::world 是「绝对」骨骼矩阵（与 Blender 的 matrix_world、saba 的 GetGlobalTransform 同布局，
-    // 票 04 的 oracle 就是这么对的），而 PMX 顶点在**模型空间**：所以必须先乘 bind 姿态的逆，
     // 否则每个顶点都会被自己的骨骼静置原点挪走。
-    // 参考实现逐字可查：saba/src/Saba/Model/MMD/PMXModel.cpp:289
-    //     m_transforms[i] = nodes[i]->GetGlobalTransform() * nodes[i]->GetInverseInitTransform();
-    //   MMDNode.cpp:111 m_inverseInit = glm::inverse(m_global)（静置姿态），PMXModel.cpp:1000+ 用 m_transforms 蒙皮。
-    // bind 姿态（本工程的约定）：旋转恒为单位（PMX 没有静置旋转），平移 = 骨骼的**绝对**原点 ——
-    //   Bone::origin 本身就是模型空间的绝对坐标，所以 bind_world[i] = translate(origin_i)
     //   （「沿层级累加 (origin - parent_origin)」只是它的另一种写法，在 float32 里会多两次舍入；
-    //    票 21 把那条路从仓库里删掉了，唯一实现是 skinning.h 的 bind_world_matrices()）。
-    // 历史（票 07 t07b2 改正）：这里原来把 world 直接交出去，真资产 那份第三方模型见证 静置姿态实测**所有**
-    //   顶点都被挪动（顶点数与位移统计按政策移除）。（历史触发点；见证已按政策移除，数字不可再生、不再作为判据。）
-    // 票 21：bind 世界矩阵改成调用**唯一实现**（此前这段公式内联在这里，而 eval_probe 另有一份
-    //   「沿骨链累加」的实现，两条在 single-leg-ik 上差 1.49e-08 —— 证据与成因见 skinning.h）。
     std::vector<Vec3> bind_origins;
     bind_origins.reserve(out.bones.size());
     for (std::size_t i = 0; i < out.bones.size(); i++) {
-        // bind 用**抓下来的**静置原点（不是 scene 里那个可能已被物理覆盖的字段）；没有副本时退回它。
         bind_origins.push_back(have_bind ? bind_origins_[model_index][i] : skeleton.bones[i].origin);
     }
     const std::vector<Mat4> bind_worlds = bind_world_matrices(bind_origins);

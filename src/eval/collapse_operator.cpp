@@ -1,65 +1,3 @@
-// collapse 算子（票 08 的「塌陷」，ADR-0011 的验收在这里落地）：
-//
-//   mmdm collapse --model <pmx> --motion <vmd> [--bindings <file.ikgraph>] --output <vmd>
-//                 [--initial source|cleared]
-//
-// 语义（逐条对着票面写）：
-//   * **未接管的帧：逐字节沿用源动作**。做法不是「尽量抄得像」，而是两条可判定的机制叠起来：
-//       ① 先把**没有任何接管**的那份产物重新编码一遍，与**源文件的原始字节**逐字节比（`collapse.baseline`）；
-//          不相等就**当场失败**（rc=1）并给出第一处不同的偏移 —— 与其交一份被你悄悄改了键序/插值块的文件，
-//          不如拒绝（CONTEXT.md 的「无损兼容」只承诺未修改即写出时语义等价、不重排序；
-//          本算子把「未接管的帧逐字节」**验证**成事实，而不是假设）；
-//       ② 接管只动**指名道姓的那几个键记录**（逐帧的链节骨键），其余记录连插值块都不碰。
-//      ⇒ 产物 = 基线 + 接管帧上的键差异（见 `collapse.diff`）。
-//   * ★ **票 41 的裁决 A：折叠不解算** ★ —— **接管帧里没有显式目标的那些（快照）与未接管帧走同一段折叠**：
-//     意图姿态 = **该帧求值姿态**（求值器的模型自带 IK 与付与给出的答案 —— 那正是用户在预览里看见的那一份），
-//     键 = 该帧链节的**局部旋转**写回动画旋转（VMD 的键值语义，见下面的 write_back_rotation）。
-//     **没有第二套解算器**（ADR-0010 一处实现）。票 41 的实测：内部 CCD 在 miku 腿链的快照帧上停滞
-//     在一个**明显没收敛的残差**上，而同一帧的会话里 `|左足首 − 左足ＩＫ|` 是一个可观的正值
-//     （两个读数按政策移除）⇒ 两套解算器给出不同的答案；旧形状按内部答案重打链节键，于是**未编辑的**
-//     动作在 miku 上直接 rc=1（自检偏差按政策移除，全在链节的付与子）。
-//   * **显式目标（`ik_takeover --goal` = has_goal）那条路一个字都没改**：仍是票 08 的 CCD
-//     （`solve_internal_ik`，以该帧**源 FK 姿态**为初值，把解出来的世界姿态写回动画旋转）。理由：goal 在
-//     预览里**没有对应物**（会话没有这个概念），「预览里不存在的 goal 能不能被忠实折叠」是另一个决定。
-//     ★ 它的偏差写成**适用域声明**：实测（miku 腿链 + 显式 goal）全骨对账的偏差**全部**落在链节的
-//     **付与子**（读数按政策移除；解算器的答案里它们还是源姿态，而重放时它们跟着新父骨走）。
-//     ⇒ 自检的对账范围**点名**限定在 `ik_constraint_affected_bones`（= 折叠真正写过的骨），付与闭包由**会话**那条判据管
-//     （tests/test_41_*）；超范围的偏差由 `collapse.selfcheck.out_of_scope` 如实报出来（WARN，不拦交付）。
-//   * **--initial cleared 只清空「这条链」**（链节的子树回到静置）：**只在有显式目标的帧上生效**
-//     （快照帧不解算，没有「初值」这回事 —— 票 41）。链外的骨一律保持该帧的源姿态，
-//     **快照目标点也照旧取源姿态里那个骨的世界位置**。⇒ source / cleared 两条路径是**同一个编辑**
-//     （同一个目标点、同一份链外姿态）在**两种初值**下的解 —— 这才是反证开关要的那组可比数字
-//     （票 09 的「有初值 / 无初值」）；把整副骨架都清掉的话，解算的答案会描述一个**任何文件都产生不出来
-//     的姿态**（自检会正确地拒掉，而它点名的却是链外那根骨 —— 复核撞到的就是这个）。
-//   * **模型自带 IK 的语义不被本算子改写**（票 07 的「两条路分开」）：本算子**不解算**模型自带 IK，
-//     它只用求值器算出来的那一帧姿态（含模型自带 IK/付与的结果）当初值。但消费者重放时不区分两条路：
-//     一个按纯 FK 播我们产物的 MMD/Blender 会照 PMX 把模型自带 IK 再解一遍、覆盖我们写下的键。
-//     ⇒ **票 10：整段让位 + 整段折叠**（默认；`--pmx_ik_fold off` 是那条会失败的反证开关）：
-//       ① **整段让位**：影响集与模型自带 IK 的链相交时，这些 IK 骨在 [0..max_frame] 上**一律 off**
-//          （帧 0 一条 off + 源动作自己每个记录帧的 on 改成 off）⇒ 消费者在整段上都不会解算它们；
-//       ② **整段折叠**：每个链节的**动画旋转**在整段 [0..max_frame] 上稠密写出来（模型自带 IK 的贡献
-//          折进键里，重放时 ik_new = 单位）⇒ 重放侧**不需要任何 IK** 就能逐帧复现我们看到的姿态。
-//     为什么必须**整段**（实测，single-leg-ik.pmx + single-leg-ik.vmd，只接管帧 12、模型自带 IK 关）：
-//       稀疏动作里链节本来**一个键都没有** ⇒ 新写的键成了那条轨的**第一个键** ⇒ 帧 0..11 的采样值
-//       变成「帧 12 的解」⇒ 姿势在整段上都变了（最差 左つま先 0.564432408 MMD 单位 / 94.6731228 度）。
-//       票 08 只保证「**键记录**逐字节」，并把姿势的漂移如实登记成「或该帧段」；票 10 把承诺升级成
-//       **姿势层面**的「没被碰过的帧逐位不变」：整段稠密重写之后，未接管帧的采样值 == 源姿态的值。
-//       同一份实测也是反证开关的判据：`--pmx_ik_fold off`（票 08 的逐帧让位 + 不折叠）必须让
-//       tests/test_10_whole_motion_fold.py 的那条比对**变红**并点名上面那根骨与那个数。
-//   * **★ 票 31：折叠的前置条件（可判定 ⇒ 点名的拒绝）★**：上面两条只在「与影响集相交的**模型自带 IK**
-//     的**关节集 ⊆ 我们的链节集**」时才是可复现的。模型自带 IK 旋转的骨若落在链节之外，那份旋转
-//     **没有任何键承载**（键只写给链节）⇒ 消费者重放纯 FK 时复现不出源姿态。所以本算子在解算/写盘
-//     **之前**先判这条，不满足就点名拒绝（哪个 IK 骨、转到哪些链外的骨、为什么、能怎么办），而不是把
-//     两个裸读数（数字按政策移除）留给用户去猜。判据、数据来源、反证见下面 `FoldBoundaryViolation`
-//     那一段注释；自检阈值与基线检查**一个字节都没动**。
-//   * **自洽证据**（与 bake 同一条纪律）：写完之后把**盘上的那份文件**读回来，用我们自己的求值器重放每个
-//     要对账的帧，与「意图姿态」逐骨对账（位置 + 旋转）。超差 ⇒ rc=1。这条同时证明了「写回 FK 的那套换算
-//     （动画旋转 → 世界姿态）真的能在消费者那一侧复现」。★ 对账范围**点名** = `ik_constraint_affected_bones`
-//     （折叠真正写过的骨；`ik_constraint_graph.h` 一直这么写，票 41 让代码符合它）。
-//   * **落盘纪律**：产物先写成 `<output>.partial`，**自检通过之后才改名到 `--output`**；自检失败则把
-//     .partial 删掉。⇒ rc=1 的运行在盘上**一份产物都不留**（否则「忽略 rc」的下游脚本会把它当交付物）。
-//   * 本算子**不解算模型自带 IK**（快照那条路上一次解算都不发生）、不写 PMX、不写工程文件：产物只有一份
-//     纯 FK VMD（ADR-0010 的导出面）。
 #include "eval/ik_cli_text.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/ik_pose.h"
@@ -90,14 +28,6 @@
 namespace mmdm {
 namespace {
 
-// 自洽对账的容差（MMD 单位 / 弧度）。**实测**（single-leg-ik.pmx + single-leg-ik.vmd，6 根骨全量对账，
-// 接管帧 12（模型自带 IK 关）与 20（开，走折叠那条路）各一份，见 tests/test_08b_fk_to_ik_snapshot.py
-// 打印的 collapse.selfcheck 行）：
-//   帧 12: max_position_error=3.45e-07  max_rotation_error=1.88e-07
-//   帧 20: max_position_error=3.38e-07  max_rotation_error=2.38e-07
-// 门槛取 1e-4，比实测高约 300 倍：留给「写回动画旋转 → 世界姿态」这条换算链的浮点余量，
-// 而不是把门槛调到刚好过 —— 一旦写回换算写错（例如漏掉模型自带 IK 的折叠），误差是 1e-1 量级
-// （实测把 IK 关的注入拿掉之后是 0.638 MMD 单位 / 1.926 弧度），1e-4 这条线抓得住。
 constexpr float kSelfCheckPositionTolerance = 1.0e-4f;
 constexpr float kSelfCheckRotationTolerance = 1.0e-4f;
 
@@ -155,7 +85,6 @@ struct BoneKeyChange {
     const char* kind = "changed";   // "added" / "changed" / "removed"
 };
 
-// 逐键比较（按骨名 + 帧号配对）：塌陷只应该在本算子**指名**的那些帧上产生差异。
 std::vector<BoneKeyChange> diff_bone_keys(const std::vector<BoneKeyGroup>& before,
                                           const std::vector<BoneKeyGroup>& after) {
     std::map<std::pair<std::string, FrameIndex>, const io::VmdBoneKey*> old_keys;
@@ -198,8 +127,6 @@ BoneKeyGroup* find_group(VmdDraft& draft, const std::string& name) {
     return nullptr;
 }
 
-// 这条轨在帧号 frame 处**本来就有键**吗（票 10 的整段折叠）：有键、且折叠是恒等变换时**一个字节都不动**
-// —— 稠密动作的「其余帧逐字节相同」靠的就是这一条；只有真的要写新值 / 插新键时才碰这条轨。
 bool has_key_at(const BoneKeyGroup& group, FrameIndex frame) {
     for (const DraftBoneKey& entry : group.keys) {
         if (static_cast<FrameIndex>(entry.key.frame) == frame) return true;
@@ -207,21 +134,13 @@ bool has_key_at(const BoneKeyGroup& group, FrameIndex frame) {
     return false;
 }
 
-// 单位四元数的**逐位**判定（票 10 的折叠用）：求值器把「没参与 IK」的 ik_rotate 写成 Quat{}()
-// （prepare_frame 与 solve_ik_for 里的重置都是这一个值），所以「逐位等于 Quat{}()」== 「模型自带 IK
-// 对这一节什么都没做」。这种帧上折叠是恒等变换 ⇒ 源动作自己的键值就是答案，一个 bit 都不改。
 bool is_unit_quat(const Quat& q) {
     return q.x == 0.0f && q.y == 0.0f && q.z == 0.0f && q.w == 1.0f;
 }
 
-// 在组里写下 frame 处的键：**只换旋转**（平移与 64 字节插值块原样保留 —— 源动作里那些字节没有理由被我们动）；
-// 该帧本来没有键就插一个（平移取该帧的**采样值**；插值曲线见下面那一行 —— ★ 规则的唯一实现在
-// eval/vmd_draft.h 的 inserted_key_curves ★，与 motion_edit.cpp 的 fill_inserted_curves 是同一份）。
-// 返回 true = 新插了一个键，false = 改的是已有的键。
 bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation, const Vec3& sampled_translate) {
     for (DraftBoneKey& entry : group.keys) {
         if (static_cast<FrameIndex>(entry.key.frame) != frame) continue;
-        // 改的是**已经存在**的那条记录：只换旋转，名字段 / 64 字节插值块（含票 25 的原字节）一个字节都不碰。
         entry.key.rotation[0] = rotation.x;
         entry.key.rotation[1] = rotation.y;
         entry.key.rotation[2] = rotation.z;
@@ -241,8 +160,6 @@ bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation,
     key.rotation[1] = rotation.y;
     key.rotation[2] = rotation.z;
     key.rotation[3] = rotation.w;
-    // 曲线：★ 票 35：这条规则的**唯一**实现 ★ —— eval/vmd_draft.h 的 inserted_key_curves
-    // （右邻优先 → 左邻 → MMD 默认；为什么右邻优先见那里的注释）。要改规则就去那里改。
     set_curves(key, inserted_key_curves(
                          group.keys.size(), frame,
                          [&](std::size_t i) { return static_cast<FrameIndex>(group.keys[i].key.frame); },
@@ -258,29 +175,13 @@ bool write_link_key(BoneKeyGroup& group, FrameIndex frame, const Quat& rotation,
     return true;
 }
 
-// 把解算出来的世界姿态写回**动画旋转**（VMD 的键值语义，不是总局部旋转）。
-//
-// 求值器的合成（skeleton_evaluator.cpp 的 recompute_local）：
 //     local = ik_rotate * (anim_rotate * base_rotate) * append_rotate
 // 其中 base_rotate 是**骨骼形态**（Morph::Bone）攒出来的基础旋转，没有单独暴露出来。
-//
-// ★ 关键的一步是**把模型自带 IK 的贡献折进动画旋转**（ik_new = 单位四元数）★
-// 被接管的帧在消费者重放时模型自带 IK 是**关**的（见上面的 collapse.pmx_ik：默认整段让位；
-// `--pmx_ik_fold off` 时才退回「那一帧写 off + f+1 还原源状态」）。于是重放侧的合成退化成
-//     local_new = anim_new * base_old * append_old
-// 而我们希望重放出来的世界姿态就是解算结果，所以：
 //     anim_new = local_new * conj(append_old) * conj(base_old)
-// base_old 由**同一帧的源姿态**反解出来（都来自求值器，不是我们自己猜的）：
-//     C_old    = conj(ik_old) * local_old * conj(append_old)   // == anim_old * base_old
-//     base_old = conj(anim_old) * C_old
 // 为什么 ik_old 出现在 **C_old** 里而不是 anim_new 里：源姿态在「模型自带 IK 开着」的帧上，链节的
 // local 里混着 MMD 解出来的那一份旋转；折叠（把它写进动画键、重放时 IK 关）正是「把求值结果固化为
-// 纯 FK 关键帧」这句话的字面意思 —— 模型自带 IK 的**无状态语义**没有被改写，只是它的后果变成了键。
-// 实测（本样机，无骨骼形态）：base_old 与单位四元数差 1e-7 量级，写回后的自洽误差见 collapse.selfcheck
-// （帧 20 的模型自带 IK 开着那条路径同样落在 1e-6 以下，见 tests/test_08b_fk_to_ik_snapshot.py）。
 // ★ 本算子**只动动画旋转**：CCD 绕链节原点刚性旋转整棵子树，链节自己的世界位置是旋转的支点（不动），
 //   子树里其他骨的世界变化由父链的旋转带出来 —— 所以平移（= 静止偏移 + 动画平移 + 付与平移）不必改。
-//   这是「以源 FK 姿态为初值」在写回侧的直接后果（自洽对账会逐骨验证这一点）。
 Quat write_back_rotation(const BonePose& source_pose, const Quat& local_new) {
     const Quat ik_old = quat_normalize(source_pose.ik_rotate);
     const Quat append_old = quat_normalize(source_pose.append_rotate);
@@ -293,33 +194,9 @@ Quat write_back_rotation(const BonePose& source_pose, const Quat& local_new) {
         quat_mul(local_new, quat_mul(quat_conjugate(append_old), quat_conjugate(base_old))));
 }
 
-// ---- 票 31：折叠正确性的**前置条件**（可判定 ⇒ 点名的拒绝）--------------------------------------
-//
-// **怎么判**：对每一根**模型自带 IK**（`Bone::ik`，`ik.enabled == true`），
-//   * `joints(b)` = `b.ik.joint_limits[*].bone` —— 这是求值器 `solve_link` **真正旋转**的那些骨
 //     （`skeleton_evaluator.cpp` 的 `chain.links` 就是这一份；**不是**它自己的 target）；
-//   * `affected` = `ik_constraint_affected_bones(skeleton, graph.constraints)` = 链节的子树；
-//   * **相交** = `b.ik.target ∈ affected` 或 `∃ j ∈ joints(b): j ∈ affected` —— 与下面 `conflicting_ik`
-//     用的是**同一个判定**（collapse 正是为这些 IK 整段让位：把它们在 [0..max_frame] 上关掉）；
-//   * **真的相交** = 这份动作里 `b` 至少在一帧上开着（`MotionSampler` 的 `ik_enabled`；VMD 表示枠里
-//     没有记录的骨默认 1 = 开）。整段关着的 `b` 一个骨都没转过（关掉它、不折它都不改变任何姿态），
 //     不是这条前提要拒的形状 —— 拒了会把本来能逐帧复现的产物弄红。
-// **判据**：`joints(b) ⊆ 链节集`。不满足 ⇒ **点名拒绝**（在解算 / 写盘之前，一个字节都不写）。
-//
-// **判据来自哪份数据**（都是别人造的，不是本算子自己算的期望值）：
-//   * 模型自带 IK 的关节集 / 末端骨 —— PMX 的 IK 定义，经 `io/pmx_reader` 读进 `core/scene.h` 的
-//     `BoneIk`（`ik.target` / `ik.joint_limits` / `ik.enabled`）；
-//   * 我们的影响集 —— `ik_constraint_affected_bones`（链节子树的**唯一**实现）；
-//   * 这一帧模型自带 IK 开着吗 —— VMD 表示枠的 IK 开关，经 `motion_sampler.h` 的
-//     `SampledMotion::ik_enabled`（默认 1 = 开）。
-//
-// **为什么必须是前提**：`collapse` 会让这些 IK 在整段 `[0..max_frame]` 上让位（off），并把它对链节的
 // 贡献折进**动画键**；而键**只写给链节**。`b` 旋转的骨若不在链节集里，那份旋转就没有任何键承载 ⇒
-// 消费者重放纯 FK 时复现不出源姿态（票 25 的实测：那份第三方模型见证 + `左足,左ひざ / end 左足首`，
-// `左つま先ＩＫ` 旋转链外的 `左足首`，自检的位置 / 旋转两个读数都**远超容差**，全部落在
-// `左足首` / `左つま先` / `左足首D` / `左足先EX`）。
-// **（历史触发点；见证已按政策移除，数字不可再生、不再作为判据。）**
-// **判据本身一个字都没放宽**：自检阈值（1e-4 / 1e-4）与基线检查（重编码 vs 源文件原始字节）都没动，
 // 这里做的只是把「一个数字」换成「谁、转到谁、为什么、怎么办」。
 struct FoldBoundaryViolation {
     BoneIndex ik_bone = -1;
@@ -327,10 +204,8 @@ struct FoldBoundaryViolation {
     std::vector<BoneIndex> cannot_reproduce;  // 上面这些骨的子树（含自己）+ 付与闭包：重放时对不上的骨
 };
 
-// 名单最长列几个（超出的给 +N，免得一个全身骨架的 IK 把日志埋掉）。
 constexpr std::size_t kFoldBoundaryNameCap = 16;
 
-// 一根骨（含自己）的子树 —— 复用**唯一一份**子树实现（ik_constraint_affected_bones）：
 // 把它当成一条「只有一个链节」的约束传进去，不在本文件里再写一份父子遍历。
 std::vector<BoneIndex> subtree_including(const DeformSkeleton& skeleton, BoneIndex root) {
     IkConstraint probe;
@@ -357,7 +232,6 @@ std::string bone_name_list(const DeformSkeleton& skeleton, const std::vector<Bon
 }
 
 // 点名的拒绝文本：**谁**（哪个 IK 骨）、**转到谁**（链外的骨名 + 复现不出的骨名）、**为什么**、**能怎么办**。
-// 少任何一条，用户就只剩票 25 报的那两个裸读数（数字按政策移除，见上面的历史标注），不知道该改什么。
 std::string fold_boundary_message(const DeformSkeleton& skeleton, const std::string& chain_labels,
                                   const std::vector<FoldBoundaryViolation>& violations, FrameIndex max_frame) {
     std::string text =
@@ -472,9 +346,7 @@ Operator make_collapse_operator() {
         };
         const auto info = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Info, text)); };
         const auto warn = [&result](const std::string& text) { result.log.push_back(log_line(LogLevel::Warn, text)); };
-        // 失败路径也要把**已经攒下来的日志**一起交出去：自检失败时值钱的正是前面那些数字
         // （collapse.solve / collapse.key / collapse.selfcheck）。bake 的 fail() 是独立的一份结果，
-        // 这里刻意不用它。
         const auto fail_with = [&result](const std::string& message) {
             result.ok = false;
             const std::string line = log_line(LogLevel::Fail, message);
@@ -499,10 +371,8 @@ Operator make_collapse_operator() {
         if (pmx_ik_fold != "on" && pmx_ik_fold != "off") {
             return fail_with("--pmx_ik_fold must be 'on' or 'off', got '" + pmx_ik_fold + "'");
         }
-        // 整段折叠（票 10）的总开关：见文件头与 --pmx_ik_fold 的说明。off = 票 08 的逐帧让位 + 不折叠。
         const bool fold_pmx_ik = pmx_ik_fold == "on";
 
-        // ---- 模型 + 源动作（只读）----
         ModelInstance model;
         std::string error;
         LoadStats load_stats;
@@ -534,9 +404,6 @@ Operator make_collapse_operator() {
                       param("bindings").empty() ? "(none)" : param("bindings").c_str(), initial_source.c_str());
         info(buffer);
 
-        // ---- 基线：没有任何接管的产物必须与源文件**逐字节**相同（ADR-0011 的支点）----
-        // 票 32：编码 + 「与源字节逐字节比」这两步搬进 eval/vmd_draft.{h,cpp}（两条写路径共用一份判定）；
-        // 本算子只把它翻译成自己的点名文本（下面那两段文本一字未动）。
         const VmdDraft baseline = draft_from_motion(model, camera_motion);
         const MotionReproduction reproduction = reproduce_motion(baseline, source_bytes);
         if (!reproduction.ok) return fail_with("cannot re-encode the source motion: " + reproduction.error);
@@ -561,7 +428,6 @@ Operator make_collapse_operator() {
                       baseline_bytes.size(), source_bytes.size());
         info(buffer);
 
-        // ---- 约束图（可选）----
         IkConstraintGraph graph;
         const std::string bindings_path = param("bindings");
         if (!bindings_path.empty()) {
@@ -583,12 +449,8 @@ Operator make_collapse_operator() {
         }
 
         VmdDraft output = baseline;
-        // 每个「要对账的帧」的**意图姿态**：接管帧 = 解算器的答案；整段折叠模式下其余帧 = 该帧的源姿态。
-        // 产物写完读回来之后**每一帧**都要与它对账 —— 票 10 把自检从「接管帧」扩到「整段」。
         std::map<FrameIndex, std::vector<IkBoneTransform>> intended_poses;
         std::size_t solves = 0;
-        // ★ 票 41：折叠**真正写过**的骨 = `ik_constraint_affected_bones`（链节的子树，**唯一**实现）。
-        //   它同时是自检的**对账范围**（见下面 collapse.selfcheck 的 scope=...）：链节的付与子不在这里面 ——
         //   它们跟着父骨走，由「产物 vs 会话」那条判据管（tests/test_41_*），不在这里当自检。
         std::vector<BoneIndex> affected;
 
@@ -603,12 +465,7 @@ Operator make_collapse_operator() {
                 return samples.emplace(frame, sampled).first->second;
             };
 
-            // 被约束影响到（可能被解算移动）的骨集合：链节的子树。
-            // ★ 票 41：它同时是**折叠真正写过的骨**（键只写给链节）与自检的对账范围（见文件末尾那段）。
             affected = ik_constraint_affected_bones(skeleton, graph.constraints);
-            // 与影响集相交的模型自带 IK：**消费者重放时它会把我们写下的键覆盖掉**，所以要让位。
-            // 票 10 默认是**整段**让位（collapse.pmx_ik.whole_motion）；`--pmx_ik_fold off` 退回票 08 的
-            // 逐帧让位（off@f + f+1 还原），那条路上未接管帧的姿势会漂（见文件头的实测数字）。
             std::vector<BoneIndex> conflicting_ik;
             for (std::size_t b = 0; b < skeleton.bones.size(); b++) {
                 const BoneIk& ik = skeleton.bones[b].ik;
@@ -620,10 +477,6 @@ Operator make_collapse_operator() {
                 if (intersects) conflicting_ik.push_back(static_cast<BoneIndex>(b));
             }
 
-            // ---- 票 08 的**逐帧让位**（`--pmx_ik_fold off` 时才走）----
-            // 一个接管帧如果被模型自带 IK 驱动，就让那个 IK 在**这一帧**关掉，并在 f+1 还回源动作的状态。
-            // ★ 票 41：这件事与「这一帧走折叠还是走 CCD」无关 —— **快照帧也必须让位**：否则消费者重放时
-            //   模型自带 IK 会把我们刚写下的键重新解一遍。实测（单腿样机，--frames 0-30 + --pmx_ik_fold off）
             //   漏掉它的时候 16/17/20/22/25 帧的自检误差是 2.0e-4 ~ 4.9e-4 弧度（> 1e-4 门槛 ⇒ rc=1）。
             const auto concede_frame_ik = [&](FrameIndex frame) {
                 for (BoneIndex ik_bone : conflicting_ik) {
@@ -665,10 +518,6 @@ Operator make_collapse_operator() {
                 }
             };
 
-            // ★ 票 31：折叠正确性的**前置条件**（可判定）——不满足就在解算/写盘**之前**点名拒绝 ★
-            // 判据 / 数据来源 / 为什么见文件头与函数上方那一大段注释：
-            //   模型自带 IK 的关节集（PMX 的 ik.joint_limits）是否 ⊆ 链节集。
-            // 只在真的有接管要折叠时判（没有 takeover 时本算子就是「读进来 + 写出去」，没有折叠这回事）。
             {
                 std::set<BoneIndex> chain_links;
                 for (const IkConstraint& constraint : graph.constraints) {
@@ -717,10 +566,7 @@ Operator make_collapse_operator() {
                     for (BoneIndex joint : violation.rotates_outside) {
                         for (BoneIndex dragged : subtree_including(skeleton, joint)) remember(dragged);
                     }
-                    // 骨架子树之外还有一类骨会被拖进同一份漂移：**付与子**（付与 = 从付与親复制旋转/平移，
-                    // 没有开关，ADR-（数字按政策移除） 的原话）。那份第三方模型见证 的 左足首D 就是例子（append_parent = 左足首(98)，
                     // 付与率 1）：它不在 98 的骨架子树上，但消费者重放时同样对不上；它的子树（左足先EX）
-                    // 也跟着对不上。这份闭包让「复现不出的骨」与实测漂移面同一批名字（票 25 的四个）。
                     bool grew = true;
                     while (grew) {
                         grew = false;
@@ -762,11 +608,8 @@ Operator make_collapse_operator() {
             scene.models.push_back(model);   // 求值器吃 Scene；这里拷一份，源数据在函数后面还要用
             SkeletonEvaluator evaluator(nullptr, 1, std::string());
             const std::vector<IkBoneTransform> rest_pose = ik_rest_world_pose(skeleton);
-            // 求值器自己的警告**必须**打出来（第一条就是 eval.physics_not_advanced）：本算子在没有物理步进
             // 的世界里求值，所以「链上有物理驱动的骨」这类资产在本算子这里看到的是动画姿态 —— 让物理结果
-            // 参与塌陷是票 06/10 的事。不说出来就等于假装链上物理不存在。
             bool evaluator_warnings_logged = false;
-            // 同一条求解器警告在多个接管帧上重复时只打第一条 + 计数（SkeletonEvaluator::add_warning 的先例）：
             // 静置姿态的膝角 0 度天然落在 PMX 的 [-180,-0.5] 盒外，逐帧重复同一条 WARN 会把每帧的数字埋掉。
             struct SolveWarningSeen {
                 FrameIndex first_frame;
@@ -775,15 +618,11 @@ Operator make_collapse_operator() {
             };
             std::map<std::string, SolveWarningSeen> solve_warning_seen;
 
-            // ---- 帧表（票 10）----
-            // 折叠模式：走**整段** [0..max_frame]（外加越过末帧的接管帧），因为要让每一帧的采样值都是
-            // 「意图值」而不是某个新键的外推；不折叠（反证开关 off）：只走接管帧（票 08 的行为）。
             std::set<FrameIndex> scheduled;
             for (const IkTakeoverFrame& takeover_entry : graph.takeover) scheduled.insert(takeover_entry.frame);
             if (fold_pmx_ik) {
                 for (FrameIndex frame = 0; frame <= max_frame; frame++) scheduled.insert(frame);
             }
-            // 折叠的逐骨统计（日志用：写了多少键、其中新插了多少、其中真的折进了 IK 的有多少帧）。
             struct FoldStats {
                 std::size_t written = 0;
                 std::size_t inserted = 0;
@@ -812,12 +651,6 @@ Operator make_collapse_operator() {
                 }
                 const std::vector<IkBoneTransform> source_pose = ik_world_pose_from_evaluation(source_bones);
 
-                // ★ 票 41 的裁决 A：折叠**不解算** —— 接管帧（**快照**目标）与未接管帧走的是**同一段**折叠 ★
-                // 意图姿态 = **该帧求值姿态**（= 用户在会话/预览里看见的那一份，含模型自带 IK 与付与的结果），
-                // 键 = 把链节的**局部旋转**折进 anim（重放时 ik_new = 单位 ⇒ 局部姿态还原成我们看见的那个）。
-                // 只有**一份**实现（ADR-0010）：这一段不跑第二套解算器、不读 PMX 的 IK —— 求值器的模型自带 IK
-                // 就是答案（票 41：「折叠的链节解算必须与求值器同答」）。
-                // ik_rotate 是单位四元数时折叠是**恒等变换**：那条轨本来就有键的话就**一个字节都不碰**
                 //（稠密动作的「其余帧逐字节相同」靠这一条）。没有键就插一个（值 = 该帧的采样值/折叠值）——
                 // 这样**每一帧的采样值都是意图值**，不会出现「新键成了那条轨的第一个键 ⇒ 整段被它牵着走」。
                 const auto fold_links = [&](FrameIndex fold_frame) {
@@ -853,27 +686,15 @@ Operator make_collapse_operator() {
                 };
 
                 if (entry == nullptr || !entry->has_goal) {
-                    // ① 未接管的帧（票 10 的整段折叠）；② 接管帧里**没有显式目标**的那些 = 快照目标
-                    //   （ADR-0011 的「把 IK 目标放在末端当前位置」）。两者都是「这一帧不动」：意图姿态就是
-                    //   该帧求值姿态本身，所以走同一段折叠、**一次解算都不发生**（solves 不涨）。
                     fold_links(frame);
                     if (!fold_pmx_ik) concede_frame_ik(frame);   // 逐帧让位与「走折叠还是走 CCD」无关
                     intended_poses.emplace(frame, source_pose);
                     continue;
                 }
 
-                // ---- 显式目标（ik_takeover --goal）：票 08 的 CCD 那条路，**一个字都没改** ----
-                // ★ 适用域声明（票 41 的裁决 ②(a)）★：显式目标在预览里**没有对应物**（会话没有 goal 这个概念），
-                //   所以它不在本票的修复范围内、也不在自检的对账范围（见下面 collapse.selfcheck 的 scope）；
-                //   实测（miku 腿链 + 显式 goal）：全骨对账时偏差**全部**落在链节的**付与子**（读数按政策移除）
-                //   （左足D/左ひざD/左足首D 跟随新父骨，而解算器的答案里它们还是源姿态）—— 那正是下面
-                //   collapse.selfcheck.out_of_scope 如实报出来的那一条。
 
-                // ★ 初值 = 该帧的**源 FK 姿态**（ADR-0011 的承重决定）。
-                //   --initial cleared 是反证开关，它**只清空这条链**（链节的子树回到静置）：链外的骨在产物里
                 //   仍然由源动作驱动（写回的只有链节的键），把它们一起清掉就会让「解算的答案」描述一个任何文件
                 //   都产生不出来的姿态，自检于是（正确地）拒绝 —— 而它点名的是链外那根骨（复核撞到的就是这个：
-                //   single-leg-ik 的 左足ＩＫ 的位置误差与它 |pos - 静置| 逐帧同值到 8 位）。
                 std::vector<IkBoneTransform> pose = source_pose;
                 if (initial_source == "cleared") {
                     for (BoneIndex bone : affected) {
@@ -889,9 +710,6 @@ Operator make_collapse_operator() {
                         constraint.goal_bone = -1;
                         constraint.goal_position = entry->goal;
                     } else {
-                        // 快照语义（ADR-0011 的「把 IK 目标放在末端当前位置」）。目标点**一律**取该帧**源姿态**里
-                        // 那个骨的世界位置：--initial cleared 要变的只有初值，目标点必须与 source 那条完全一样，
-                        // 否则两组数字比的不是同一件事（票 09 的「有初值 / 无初值」= 同一个编辑、两种初值）。
                         const BoneIndex goal_bone =
                             constraint.has_goal_bone() ? constraint.goal_bone : constraint.end_bone;
                         if (goal_bone < 0 || static_cast<std::size_t>(goal_bone) >= source_pose.size()) {
@@ -934,7 +752,6 @@ Operator make_collapse_operator() {
                     // 链式：下一条约束以这一条的**解**为初值（约束集是「一套」，不是各自独立的一堆）。
                     pose = solved.bones;
 
-                    // ---- 写回：只动链节骨的**动画旋转** ----
                     for (std::size_t k = 0; k < constraint.links.size(); k++) {
                         const BoneIndex bone = constraint.links[k].bone;
                         const std::size_t index = static_cast<std::size_t>(bone);
@@ -972,17 +789,10 @@ Operator make_collapse_operator() {
                 }
                 intended_poses.emplace(frame, pose);
 
-                // 逐帧让位（--pmx_ik_fold off）与「另跑 CCD」是两件事：**任何**接管帧都要让位，
-                // 所以这一份 concession 必须放在分支**外面**（票 41 的实现轮补：快照帧曾经绕过它）。
                 if (!fold_pmx_ik) concede_frame_ik(frame);
             }
 
-            // ---- 整段让位（票 10 的 ①）----
-            // 影响集与模型自带 IK 相交时，这些 IK 骨在**整段** [0..max_frame] 上一律 off：
-            //   * 源动作自己那条 IK 轨的每个记录帧，状态里 ON 的一律改成 OFF（不改别的记录、不改顺序）；
-            //   * 帧 0 必须有一条 off：采样在第一个键之前取**第一个键**的值，所以「帧 0 = off」就保证
             //     整段（含源动作一个记录都没有的那种动作）都不会解算它。
-            // 代价（票 08 Q2 已经把这件事登记过，票 10 把它从「只动接管帧」扩到「整段」）如实写在日志里。
             if (fold_pmx_ik && !conflicting_ik.empty()) {
                 for (BoneIndex ik_bone : conflicting_ik) {
                     const std::string name = skeleton.bones[static_cast<std::size_t>(ik_bone)].name;
@@ -1018,7 +828,6 @@ Operator make_collapse_operator() {
                     info(buffer);
                 }
             }
-            // ---- 折叠汇总（逐骨一行，别把 31 帧的键逐条刷出来埋掉数字）----
             for (const auto& fold_entry : fold_stats) {
                 const BoneIndex bone = fold_entry.first;
                 std::snprintf(buffer, sizeof(buffer),
@@ -1041,7 +850,6 @@ Operator make_collapse_operator() {
             }
         }
 
-        // ---- 差异报告：只应该在本算子指名的那些帧上不同 ----
         const std::vector<BoneKeyChange> changes = diff_bone_keys(baseline.bone_groups, output.bone_groups);
         std::set<FrameIndex> changed_frames;
         std::size_t added = 0, modified = 0, removed = 0;
@@ -1057,7 +865,6 @@ Operator make_collapse_operator() {
         }
         std::set<FrameIndex> expected_frames;
         for (const IkTakeoverFrame& entry : graph.takeover) expected_frames.insert(entry.frame);
-        // 允许变的帧（票 10）：接管帧本身，以及整段折叠模式下 [0..max_frame] 上的**链节骨键**。
         // 折叠只动链节（值 = 该帧的源姿态 / 解算结果）：别的骨、别的段的记录一个字节都不许变。
         std::set<FrameIndex> allowed_frames = expected_frames;
         if (fold_pmx_ik && !expected_frames.empty()) {
@@ -1095,8 +902,6 @@ Operator make_collapse_operator() {
                  "bytes (that is what 'convert then collapse is byte identical' means, ADR-0011)");
         }
 
-        // ---- 写盘（唯一的 VMD 写盘实现：src/io/vmd_file.cpp）----
-        // **落盘纪律**：自检通过之前，盘上不会出现这份产物。先写 <output>.partial（同一目录 ⇒ 同一个卷上的
         // 原子改名），自检通过之后才改名到 --output；自检失败就把 .partial 删掉。理由：rc=1 的产物是我们
         // **没验证过**的一份文件，留在盘上会被「忽略 rc」的下游脚本当成交付物。
         const std::string partial_path = output_path + ".partial";
@@ -1113,18 +918,7 @@ Operator make_collapse_operator() {
             return fail_with("cannot read back the collapsed file '" + partial_path + "': " + error);
         }
 
-        // ---- 自洽证据：把**盘上的那份文件**读回来，重放**每个要对账的帧**（接管帧 + 整段折叠模式下的整段），
-        //      与「意图姿态」逐骨对账 —— 接管帧 = 解算器的答案，其余帧 = 该帧的源姿态。超差 ⇒ rc=1。
-        //      票 10 把这里从「只对账接管帧」扩到「整段」：只对账接管帧的话，「未接管帧的姿势漂了」这件事
-        //      在自检里**看不见**（票 08 就是那样：实测帧 0 差 0.564 单位，自检照样绿）。
-        //
-        // ★ 票 41：对账范围**点名**限定在折叠真正写过的骨 = ik_constraint_affected_bones（链节的子树）。
-        //   src/eval/ik_constraint_graph.h:76-79 一直把这条写成契约（「塌陷写回、模型自带 IK 的冲突判定、
-        //   自检的对账范围都用它，只有一份实现」），而这里原先逐**所有**骨比 —— 于是链节的**付与子**
-        //   （它们跟着新父骨走，而解算器的答案里还是源姿态）被当成本算子的错，红得毫无意义（票 40 的
-        //   自检偏差**全部**落在那里；数字按政策移除）。付与闭包改由**会话**那条判据管（tests/test_41_*：产物 vs 会话，
         //   逐骨含付与子）；这里只把超出范围的偏差**如实报出来**（WARN，不拦交付）——
-        //   它报出来的那一处，正是「显式 --goal 那条路的适用域声明」里引用的同一处（那个读数已按政策移除）。
         std::vector<char> in_scope(skeleton.bones.size(), 0);
         for (BoneIndex bone : affected) {
             if (static_cast<std::size_t>(bone) < in_scope.size()) in_scope[static_cast<std::size_t>(bone)] = 1;
@@ -1164,7 +958,6 @@ Operator make_collapse_operator() {
                     const float position_error = length(replayed[i].position - entry.second[i].position);
                     const float rotation_error = ik_rotation_angle(replayed[i].rotation, entry.second[i].rotation);
                     if (i >= in_scope.size() || in_scope[i] == 0) {
-                        // 折叠没写过这根骨（链节的付与子就是这一类）：**只报数，不拦交付** —— 判据在会话那边。
                         if (position_error > worst_out_of_scope_position) {
                             worst_out_of_scope_position = position_error;
                             worst_out_of_scope_rotation = rotation_error;
@@ -1200,7 +993,6 @@ Operator make_collapse_operator() {
                       static_cast<double>(kSelfCheckRotationTolerance), "ik_constraint_affected_bones",
                       affected.size());
         info(buffer);
-        // 超范围的偏差**如实报出来**（不拦交付）：它就是「显式 --goal 那条路的适用域声明」里引用的那个数字。
         if (worst_out_of_scope_position > kSelfCheckPositionTolerance ||
             worst_out_of_scope_rotation > kSelfCheckRotationTolerance) {
             std::snprintf(buffer, sizeof(buffer),
@@ -1231,7 +1023,6 @@ Operator make_collapse_operator() {
                         ": the written back FK keys do not reproduce the solve, so this file is NOT handed out and the "
                         "unverified '" + partial_path + "' was removed (nothing was left at '" + output_path + "')");
         }
-        // 自检过了，才让它出现在 --output 这个名字上。
         {
             std::error_code rename_error;
             std::filesystem::rename(partial_path, output_path, rename_error);

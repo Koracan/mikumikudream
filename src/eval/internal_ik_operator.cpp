@@ -1,27 +1,4 @@
-// internal_ik 算子（票 07，**自检 + 编辑用**；与 eval_probe / physics_probe 同一路数）：
-//
-//   mmdm internal_ik --model <pmx> --chain <根,…> --end <末端骨>
-//                    [--goal x,y,z | --goal-bone <骨>] [--initial <spec>] [--limits <spec>]
-//                    [--iterations N] [--pmx_ik on|off] [--output <json>]
-//
-// 它把票 07 的验收问题搬到命令行（plan `7：唯一的测试缝是 CLI）：
-//   * 残差与「是否零位移」打进 stdout（一行 internal_ik.residual，机器可判）；
-//   * 不可达 / 共线奇异 / 初值在盒外三种情形各有一条**可判定的** [WARN] 行（code = 分类名）；
 //   * 初值由调用方注入（--initial：与 VMD 骨键同义的局部欧拉角，外加 twist=：绕「链根→末端」轴后旋）；
-//   * --pmx_ik off 是**自检开关**：把模型自带的 IK（Bone::ik）在内存里清掉（只影响这一份内存副本，
-//     PMX 文件一个字节都不写）。它证明内部约束的求解**完全不经过** Bone::ik 那条路：
-//     两次运行的 ik_bones_enabled 计数会变（开关确实动了那份数据），而内部解**逐位不变**。
-//   * 内部约束**不写回 PMX、不进 VMD**：本算子读模型只为拿骨架层级与静置原点（ADR-0010）。
-//
-// rc 语义（票 07 的裁决 2）：不可达 / 共线奇异 / 停滞都是**有信息的结果** ⇒ rc=0 + [WARN]；
-// 只有参数/骨架非法（链不合法、初值长度不符、迭代数 < 1、骨头查不到）才 rc=1。
-// 代价付清：--output 的 JSON 里 result 带 outcome / converged / zero_displacement / residual /
-// iterations_used / initial_outside_limit，逐节带 angle_* / clamped / clamp_* / final_euler_degrees /
-// final_local_rotation —— 脚本只读 JSON 就能分辨「解出来了」与「没解」。
-//
-// 限位盒的语义（tech lead 裁决 1 = 语义 (c)）：盒是**解算的约束**，不是输入的合法性前提 ——
-// 注入的初值逐位不改写；迭代里逐节夹取（夹取量逐节报告）；初值本来就在盒外时照实记录（警告
-// internal_ik.initial_outside_limit）但照样解。
 #include "eval/internal_ik.h"
 
 #include "io/json_writer.h"
@@ -82,7 +59,6 @@ std::vector<std::string> split(const std::string& text, char separator) {
     return out;
 }
 
-// "x,y,z" → Vec3（度 → 弧度的换算由调用方决定；这里只解析）。
 bool parse_triple(const std::string& text, Vec3& out, std::string& error) {
     const std::vector<std::string> parts = split(text, ',');
     if (parts.size() != 3) {
@@ -123,9 +99,7 @@ std::string text_number(double value, const char* format) {
     return buffer;
 }
 
-// 骨名解析：先按**下标**（纯数字），再按原名（UTF-8，与 VMD 的轨名同一套名字），最后按英文名。
 // 英文名回退只影响我们自己的 CLI 参数（VMD 的骨名匹配仍然只按原名 —— motion_sampler.h:31 那条纪律
-// 说的是**动作轨**，与本算子无关）。
 BoneIndex resolve_bone(const DeformSkeleton& skeleton, const std::string& token, std::string& error) {
     const std::string name = trim(token);
     if (name.empty()) {
@@ -156,7 +130,6 @@ BoneIndex resolve_bone(const DeformSkeleton& skeleton, const std::string& token,
     return -1;
 }
 
-// 日志用的骨标签：'左足' (index 1)。
 std::string bone_label(const DeformSkeleton& skeleton, BoneIndex bone) {
     const std::string& name = skeleton.bones[static_cast<std::size_t>(bone)].name;
     return "'" + (name.empty() ? std::string("(unnamed)") : name) + "' (index " + std::to_string(bone) + ")";
@@ -172,7 +145,6 @@ std::vector<BoneIndex> sanitized_parents(const DeformSkeleton& skeleton) {
     return parent;
 }
 
-// 静置姿态的**世界**姿态：静置没有旋转（PMX 的 bone 只有原点），平移沿层级累加。
 std::vector<IkBoneTransform> rest_pose(const DeformSkeleton& skeleton) {
     std::vector<IkBoneTransform> pose(skeleton.bones.size());
     for (std::size_t i = 0; i < skeleton.bones.size(); i++) {
@@ -301,14 +273,12 @@ Operator make_internal_ik_operator() {
         }
         std::size_t ik_bones_enabled = ik_bones_read;
         if (pmx_ik == "off") {
-            // 自检：只动这一份**内存副本**。PMX 文件与 disk 上的一切都不碰（ADR-0010：PMX 是只读资产）。
             for (Bone& bone : const_cast<DeformSkeleton&>(skeleton).bones) {
                 bone.ik.enabled = false;
             }
             ik_bones_enabled = 0;
         }
 
-        // ---- 链 / 末端 / 目标骨 ----
         IkConstraint constraint;
         constraint.name = "cli";
         constraint.iteration_count = static_cast<int>(iterations);
@@ -329,7 +299,6 @@ Operator make_internal_ik_operator() {
             constraint.goal_position = goal_position;
         }
 
-        // ---- 限位盒（度 → 弧度）----
         const std::string limits_text = param("limits");
         if (!limits_text.empty()) {
             for (const std::string& entry : split(limits_text, ';')) {
@@ -384,7 +353,6 @@ Operator make_internal_ik_operator() {
             }
         }
 
-        // ---- 初值（注入的姿态）----
         const std::vector<BoneIndex> parent = sanitized_parents(skeleton);
         std::vector<Quat> local(skeleton.bones.size(), Quat{});
         std::vector<IkBoneTransform> initial = rest_pose(skeleton);
@@ -419,7 +387,6 @@ Operator make_internal_ik_operator() {
                 local[static_cast<std::size_t>(bone)] = quat_from_euler_xyz(degrees_to_radians(degrees));
             }
         }
-        // 静置姿态 + 注入的局部旋转 → 世界姿态（与求值器「动画旋转作用在静置之上」同一个意思）。
         {
             std::vector<char> done(skeleton.bones.size(), 0);
             for (std::size_t i = 0; i < skeleton.bones.size(); i++) {
@@ -470,11 +437,9 @@ Operator make_internal_ik_operator() {
             }
         }
 
-        // ---- 求解 ----
         IkSolveResult solved;
         const bool ran = solve_internal_ik(skeleton, constraint, initial, solved);
 
-        // ---- 日志 ----
         {
             char buffer[512];
             std::snprintf(buffer, sizeof(buffer), "internal_ik: model='%s' (%zu bones) pmx_ik=%s ik_bones_enabled=%zu",
@@ -566,7 +531,6 @@ Operator make_internal_ik_operator() {
             }
         }
 
-        // ---- JSON ----
         if (!param("output").empty()) {
             std::string json = "{";
             json += "\"operator\":\"internal_ik\"";

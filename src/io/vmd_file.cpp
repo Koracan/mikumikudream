@@ -25,42 +25,22 @@ const char kSignature[kSignatureSize] = "Vocaloid Motion Data 0002";
 
 void put_signature(ByteSink& out, int version) {
     if (version != 2) {
-        // 只支持 0002；调用方已经拒绝别的版本，这里只是兜底。
         out.bytes(kSignature, kSignatureSize);
         return;
     }
     out.bytes(kSignature, kSignatureSize);  // 25 字节字符串 + 5 字节 0（数组已初始化）
 }
 
-// 骨骼键的 64 字节插值块。
-//
 // 它**不是**「4 条曲线 × (x1,y1,x2,y2) 顺序排列」这么直觉的布局：MMD 只写了 16 个「主」值，
 // 其余是滑动重复的副本，还有几个位置固定是 0（见 src/io/README.md「VMD 插值块」一节）。
-// 下面 4 行与
-//   - mmd_tools core/vmd/exporter.py::__getVMDBoneInterpolation（与 MMD 往返的社区事实标准）
-//   - 真实 MMD 产物 （已移除的本机第三方见证现场） 的默认块（（数字按政策移除） 个键逐字节比对）
-// 完全一致；默认曲线（各通道 20,20,107,107）能逐字节复现真实产物的块。
 void put_bone_interpolation(ByteSink& out, const VmdBezier curve[4]) {
-    // 票 25：布局的**唯一**实现搬到公开的 canonical_bone_interpolation_block（读侧要用它判断
-    // 「这条记录的原块是不是规范块」），这里只负责写出去。
     const std::array<std::uint8_t, kVmdBoneInterpolationSize> block = canonical_bone_interpolation_block(curve);
     for (std::size_t i = 0; i < block.size(); ++i) out.u8(block[i]);
 }
 
 // 相机键的 24 字节插值：6 条曲线，每条连续 4 字节，**组内字节序是 (x1, x2, y1, y2)**。
-// 曲线顺序 X, Y, Z, 旋转, 距离, 视野角（组序见 vmd_file.h 的 VmdCameraChannel）。
-//
-// 为什么不是直觉的 (x1, y1, x2, y2)：两条独立权威都这么说（票 24）——
-//   * mmd_tools 的导出侧（core/vmd/exporter.py::__exportCameraAnimation）把语义元组
-//     ((x1,y1),(x2,y2)) 打成 `ix[0][0], ix[1][0], ix[0][1], ix[1][1]` = (x1, x2, y1, y2)；
-//     它的导入侧（core/vmd/importer.py:716）按 `interp[idx:idx+4:2] + interp[idx+1:idx+4:2]`
-//     取字节 0,2,1,3 解回 (x1, y1, x2, y2) —— 两条路径互为逆；
 //   * 真实 MMD v9.32 的默认（线性）相机曲线在文件里是 `14 6b 14 6b`，只有按 (x1,x2,y1,y2) 读
-//     才是 (x1,y1,x2,y2) = (20,20,107,107)（另一种读法会解出 S 形，与「默认是线性」矛盾）。
-//     产物：.dsh/ground/collect2/cam-authored.vmd（sha256 63d71f84…，5 键 × 6 组全是这 4 字节）。
 // 写反（旧的 (x1,y1,x2,y2)）会让默认块变成 `14 14 6b 6b`，MMD 读到的曲线就不是线性。
-// 锚点：tests/test_24_camera_interp_byte_order.py（黄金字节）与 src/io/selftest/io_selftest.cpp。
-// 注意：骨骼键的 64 字节滑窗块是另一套布局（见下面 put_bone_interpolation），不受此影响。
 void put_camera_interpolation(ByteSink& out, const VmdBezier curve[6]) {
     for (int i = 0; i < 6; ++i) {
         out.u8(curve[i].x1);
@@ -130,8 +110,6 @@ bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std:
     {
         const std::string model_code = utf8_to_ansi(motion.model_name);
         note_truncation(warnings, "model name", motion.model_name, kModelNameSize, model_code.size());
-        // 票 25：原字节优先 —— 真实产物里 NUL 之后的残串语义上不属于模型名（那份第三方烘焙见证 的模型名字段上
-        // 就有这样一条；偏移与字节值按政策移除），重建不出来，只能原样写出。
         if (motion.raw_model_name_field.size() == kModelNameSize) {
             sink.bytes(motion.raw_model_name_field.data(), kModelNameSize);
         } else {
@@ -143,7 +121,6 @@ bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std:
     for (const VmdBoneKey& key : motion.bone_keys) {
         const std::string name = utf8_to_ansi(key.bone_name);
         note_truncation(warnings, "bone name", key.bone_name, kBoneNameSize, name.size());
-        // 票 25：名字段 / 64 字节插值块都是「原字节优先」（见 vmd_file.h 的说明）。
         if (key.raw_name_field.size() == kBoneNameSize) {
             sink.bytes(key.raw_name_field.data(), kBoneNameSize);
         } else {
@@ -190,8 +167,6 @@ bool write_vmd_bytes(const VmdFile& motion, std::vector<std::uint8_t>& out, std:
         sink.vec3(key.position);
     }
 
-    // 自阴影段：帧 4 + 模式 1 + 距离 4。默认为空 ⇒ 写 0 条（与票 23 之前的字节完全相同），
-    // 非空时逐条写回 —— 「未识别字段原样保留」需要在文件级往返里兑现（见 vmd_file.h 的 read_vmd_file）。
     sink.i32(static_cast<std::int32_t>(motion.self_shadow_keys.size()));
     for (const VmdSelfShadowKey& key : motion.self_shadow_keys) {
         sink.u32(key.frame);
@@ -220,13 +195,11 @@ bool write_vmd(const std::string& path, const VmdFile& motion, std::string* err,
                std::vector<std::string>* warnings) {
     std::vector<std::uint8_t> bytes;
     if (!write_vmd_bytes(motion, bytes, err, warnings)) return false;
-    // 路径按 UTF-8 解释再转宽字符：Windows 上非 ASCII 路径不能走窄字符构造。
     std::ofstream file(std::filesystem::path(utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
     if (!file) {
         if (err != nullptr) *err = "cannot open for writing: " + path;
         return false;
     }
-    // 逐位写出：不经过任何文本/换行转换。
     if (!bytes.empty()) file.write(reinterpret_cast<const char*>(bytes.data()), std::streamsize(bytes.size()));
     file.close();
     if (!file) {
@@ -236,37 +209,17 @@ bool write_vmd(const std::string& path, const VmdFile& motion, std::string* err,
     return true;
 }
 
-// ---- 文件级读入（票 23）：字节 → io::VmdFile，**保持文件里的出现顺序** ----
-//
-// 为什么需要它（而不是只用 load_motion_file）：内部动作模型（core/scene.h 的 Motion）装不下 VMD 的
 // 灯光段、自阴影段、模型名字段里 NUL 之后的残串、表示枠每一条的 visible 字节 —— 而「无损兼容」
-// （CONTEXT.md）承诺的是「载入后未加修改即写出」逐字节可复现 +「未识别字段原样保留」。
-// 这条承诺只能在**文件级**兑现：read_vmd_file → write_vmd。写侧仍然只有一份实现（本文件的
-// write_vmd_bytes），这里补的是它的读半边。
-//
-// 顺序：本函数**不排序、不按轨道重新分组**（缺陷来自 nanoem 的全局非稳定 qsort，
 // third_party/nanoem/vendor/nanoem/nanoem.c:5322/5354/5384/5412/5444/5476 —— 它按帧号混排全部轨道）。
 // 每个段内的记录按**文件里的字节顺序**进 vector；同一段里出现两次的记录也各自保留（不去重）。
-//
-// 已知的不逐字节情形（都在下一条自检里如实报出来，不假装成功）。票 25 把清单**缩短**成两条 ——
-// 前两条（64 字节插值块的非规范字节、非法 CP932 的定长名字段）现在是**原样带着**的
-// （VmdBoneKey::raw_interpolation / raw_name_field、VmdFile::raw_model_name_field）：真实产物
-// 那份第三方动作见证 的 （数量按政策移除）骨记录里有 （数量按政策移除）块非规范、（数量按政策移除）名字非法，不带它们就「整文件读→写 cmp」不了，
-// 而那是票 25 的头号验收。剩下的两条：
-//   * visible / enabled 字节不是 0/1（表示枠段：内部表示只有 bool，写出去只能是 0/1）；
-//   * VMD 0001（写侧只产 0002）。
 namespace {
 
 // 定长文本字段：**整段**（连 NUL 与 NUL 之后的残串）解码成 UTF-8。
-// 真实产物的模型名字段就长这样：.dsh/ground/collect2/cam-authored.vmd 的 20 字节 =
 // "カメラ・照明" + 0x00 + "on Data"；写侧的 put_fixed_text 是它的逆（UTF-8 → CP932 再补 0）。
 std::string read_fixed_text(const std::uint8_t* data, std::size_t size) {
     return ansi_to_utf8(std::string(reinterpret_cast<const char*>(data), size));
 }
 
-// 票 25：定长名字段的**原字节**要不要留着。判据 = 「解码成 UTF-8 再按规范编码，能不能回到原字节」：
-// 能回到（绝大多数文件）就不留（空 = 与旧行为逐字节相同），回不到（非法 CP932：那份第三方动作见证 （数量按政策移除））就留原字节。
-// 「内存代价」因此只落在真正需要的记录上：那份第三方动作见证 （数量按政策移除）骨键里 （数量按政策移除）（名字）+ （数量按政策移除）（插值块）。
 void keep_raw_fixed_name(const std::uint8_t* field, std::size_t size, std::size_t limit,
                          const std::string& utf8_name, std::vector<std::uint8_t>& raw) {
     const std::vector<std::uint8_t> canonical = canonical_fixed_text_field(utf8_name, limit, size);
@@ -283,7 +236,6 @@ constexpr std::size_t kSelfShadowKeyStride = 9;    // 4 帧 + 1 模式 + 4 距�
 constexpr std::size_t kIkRecordStride = 9;         // 4 帧 + 1 visible + 4 计数（后面才是逐条 20+1）
 constexpr std::size_t kIkEnableStride = 21;        // 20 名字 + 1 开/关
 
-// 字节游标：**每个字段都先问「真的还在文件里吗」**（nanoem 对畸形数据没有失败保护，见 ADR-0002 修订）。
 struct VmdCursor {
     const std::uint8_t* data = nullptr;
     std::size_t size = 0;
@@ -347,15 +299,12 @@ struct VmdCursor {
         }
         return true;
     }
-    // 段头的计数（读 4 字节）+ 上面的放得下检查。
     bool count(std::size_t stride, const char* what, std::int32_t& out_count) {
         out_count = i32();
         return fits(stride, what, out_count);
     }
 };
 
-// 把一条骨键的 64 字节插值块按**真实布局**（通道 c 的 16c + {0,4,8,12}）解成 4 条曲线。
-// 与写侧 put_bone_interpolation 互为逆（两个方向互相独立、且与真实产物 那份第三方动作见证 逐字节对齐）。
 void read_bone_interpolation(const std::uint8_t* block, VmdBezier curve[4]) {
     for (int ch = 0; ch < 4; ++ch) {
         const std::uint8_t* values = block + static_cast<std::size_t>(ch) * 16;
@@ -366,8 +315,6 @@ void read_bone_interpolation(const std::uint8_t* block, VmdBezier curve[4]) {
     }
 }
 
-// 相机键的 24 字节块：6 组连续 4 字节，组内序 (x1, x2, y1, y2)（票 24）。
-// 与写侧 put_camera_interpolation 互为逆。
 void read_camera_interpolation(const std::uint8_t* block, VmdBezier curve[6]) {
     for (int ch = 0; ch < 6; ++ch) {
         const std::uint8_t* values = block + static_cast<std::size_t>(ch) * 4;
@@ -394,7 +341,6 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
     if (std::memcmp(data, "Vocaloid Motion Data", 20) != 0) {
         return fail("not a VMD file: the 30 byte signature is not 'Vocaloid Motion Data ...'");
     }
-    // 版本位：'2' = 0002（写侧唯一的版本），'1' = 旧版 0001（写侧会拒绝，自检会把这件事报出来）。
     out.version = data[24] == '1' ? 1 : 2;
 
     VmdCursor c;
@@ -410,7 +356,6 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
     std::int32_t count = 0;
     const auto section_failed = [&]() { return !c.error.empty(); };
 
-    // ---- 骨 ----
     if (!c.count(kBoneKeyStride, "bone keyframe", count)) return fail(c.error);
     out.bone_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
@@ -424,7 +369,6 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
         if (!c.need(kBoneInterpolationSize, "a bone interpolation block")) break;
         const std::uint8_t* block = c.data + c.offset;
         read_bone_interpolation(block, key.curve);
-        // 票 25：块里那 48 个「非参数」位置上有非规范字节时（真实产物有：那份第三方动作见证 （比率数字按政策移除））原块留着。
         const std::array<std::uint8_t, kBoneInterpolationSize> canonical = canonical_bone_interpolation_block(key.curve);
         if (std::memcmp(canonical.data(), block, canonical.size()) != 0) {
             key.raw_interpolation.assign(block, block + canonical.size());
@@ -434,7 +378,6 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
     }
     if (section_failed()) return fail(c.error);
 
-    // ---- 形态 ----
     if (!c.count(kMorphKeyStride, "morph keyframe", count)) return fail(c.error);
     out.morph_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
@@ -448,7 +391,6 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
     }
     if (section_failed()) return fail(c.error);
 
-    // ---- 相机 ----
     if (!c.count(kCameraKeyStride, "camera keyframe", count)) return fail(c.error);
     out.camera_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
@@ -466,7 +408,6 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
     }
     if (section_failed()) return fail(c.error);
 
-    // ---- 灯光（内部动作模型没有这一段：只在文件级往返里保留）----
     if (!c.count(kLightKeyStride, "light keyframe", count)) return fail(c.error);
     out.light_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
@@ -478,7 +419,6 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
     }
     if (section_failed()) return fail(c.error);
 
-    // ---- 自阴影 ----
     if (!c.count(kSelfShadowKeyStride, "self shadow keyframe", count)) return fail(c.error);
     out.self_shadow_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
@@ -490,7 +430,6 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
     }
     if (section_failed()) return fail(c.error);
 
-    // ---- 表示枠（IK 开关 + visible）----
     if (!c.count(kIkRecordStride, "ik keyframe", count)) return fail(c.error);
     out.ik_keys.reserve(static_cast<std::size_t>(count));
     for (std::int32_t i = 0; i < count && !section_failed(); ++i) {
@@ -520,7 +459,6 @@ bool parse_vmd_bytes(const std::uint8_t* data, std::size_t size, VmdFile& out, s
                     "dropped), so we refuse the file");
     }
 
-    // ---- 自检：把刚读到的结构**重新编码**，与输入逐字节比对（与 collapse.baseline 同一条判据：
     //      「未加修改即写出」是**验证**出来的，不是假设出来的）。不一致就如实报出来，绝不假装成功。
     if (warnings != nullptr) {
         std::vector<std::uint8_t> again;

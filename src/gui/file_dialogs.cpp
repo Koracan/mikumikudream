@@ -1,6 +1,3 @@
-// 票 02：文件对话框薄壳的实现（设计、四条纪律、反证 A 钉在哪一条上 —— 见 gui/file_dialogs.h 的文件头）。
-//
-// 一处实现纪律：本文件**不**读环境变量（注入的唯一入口是 FileDialogAnswers，票 01）。
 #include "gui/file_dialogs.h"
 
 #include <QtCore/QDir>
@@ -14,8 +11,6 @@ namespace {
 
 std::string quote(const std::string &text) { return std::string("'") + text + "'"; }
 
-// 无头平台插件（探针 / 冒烟 / --python / 便携包验收都跑它）：**绝不**弹模态框 —— 没有人可点，
-// QFileDialog::exec 会永远等下去（那就是"挂住"，比红更坏：它没有结论）。
 bool platform_cannot_show_dialogs() {
     return QGuiApplication::platformName() == QLatin1String("offscreen");
 }
@@ -34,8 +29,6 @@ FileDialogRequest file_dialog_request(FileDialogKind kind) {
     request.kind = kind;
     switch (kind) {
         case FileDialogKind::ImportPmxVmd:
-            // ★ 一个对话框 ★：过滤器**同时**收 *.pmx 与 *.vmd（票面 1 的第一条）—— 拿到路径之后
-            // 由命令按扩展名分支（PMX ⇒ 新会话 + 模型；VMD ⇒ 装进当前会话的动作）。
             request.what = "导入 PMX / VMD";
             request.caption = "导入 PMX · VMD（PMX 模型或 VMD 动作）";
             request.filter =
@@ -72,8 +65,6 @@ FileDialogRequest file_dialog_request(FileDialogKind kind) {
     return request;
 }
 
-// 保存类（**唯一**一处判据）：这两件事在界面上是同一个形状 —— 目标是一个"要写进去的文件路径"，
-// 于是对话框要 getSaveFileName、检查要"目录在 / 目标不是目录"。
 bool is_save_kind(FileDialogKind kind) {
     return kind == FileDialogKind::SaveProject || kind == FileDialogKind::ExportBakedVmd;
 }
@@ -126,7 +117,6 @@ FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *a
     FileDialogResult result;
     std::string path;
     if (answers != nullptr && answers->armed()) {
-        // ---- 注入路（票 01 立的规矩；唯一入口就是 FileDialogAnswers）----
         std::string note;
         std::string error;
         if (!answers->next(request.what, &path, &note, &error)) {
@@ -139,7 +129,6 @@ FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *a
         result.source = "queue";
         result.notes.push_back(note);
     } else if (platform_cannot_show_dialogs()) {
-        // ---- 无头 + 没注入：点名拒绝（**绝不**弹模态框）----
         result.source = "offscreen";
         result.error = "[FAIL] 文件对话框（" + request.what +
                        "）：要一个**真**文件对话框，可是现在是**无头**（platform=" +
@@ -152,7 +141,6 @@ FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *a
         result.report = report_line(request, result.source, std::string());
         return result;
     } else {
-        // ---- 交互路：**真** QFileDialog（只有非 offscreen 平台走得到这里）----
         const QString caption = QString::fromUtf8(request.caption.c_str());
         const QString filter = QString::fromUtf8(request.filter.c_str());
         QString chosen;
@@ -176,8 +164,6 @@ FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *a
 
     std::string why;
     if (!file_dialog_answer_is_usable(request, path, &why)) {
-        // ★ 票 02 的反证 A 就动这一行 ★：摘掉这个检查 ⇒ 坏路径会被交给命令（下面的读/写盘报错），
-        // 而"**对话框包装器**点了名"这一条判据当场红（rc 非零那条由命令自己兜底）。
         result.source += "-rejected";
         result.error = why;
         result.report = report_line(request, result.source, path);

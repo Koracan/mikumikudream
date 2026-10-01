@@ -1,4 +1,3 @@
-// 票 14：视口命令行外壳的实现（设计理由见 viewport_cli.h）。
 #include "gui/viewport_cli.h"
 
 #include "gui/screenshot.h"   // parse_screenshot_size：WxH 的**唯一**判据（票 28 的实现，不另写一份）
@@ -72,7 +71,6 @@ void print_scene_log(const ViewportScene &scene) {
     }
 }
 
-// 数据路径的统一收口：建 scene、打日志、失败点名。成功返回 true。
 bool prepare_scene(const ViewportArgs &args, ViewportScene *scene) {
     *scene = build_viewport_scene(args.scene);
     print_scene_log(*scene);
@@ -99,8 +97,6 @@ std::string scene_summary(const ViewportScene &scene) {
            " fingerprint=" + scene.fingerprint;
 }
 
-// 数据路径里那些**环境变量**的如实回显：dump 不建 RHI，所以这些不改变退出码，但必须说出来
-// （"我没被带偏"这句话要有字据）。
 void print_backend_notes(const ViewportArgs &args) {
     std::printf("[INFO] gui viewport: requested_backend=%s (%s) %s\n", args.request.name.c_str(),
                 args.request.source.c_str(), rhi_environment_report().c_str());
@@ -114,10 +110,6 @@ void print_backend_notes(const ViewportArgs &args) {
 
 }  // namespace
 
-// 票 18：上面那个函数现在是**导出**的（票 14 的 --viewport-shot 与票 18 的 --gizmo-shot 共用它）。
-// PNG 落盘（与票 28 的截图**同一条纪律**：先编到内存、QSaveFile 原子落盘、从盘上读回来算 sha256/
-// 颜色数，失败要么响亮要么什么都不留）。这不是 --screenshot：这里存的是 **QRhiWidget 的
-// grabFramebuffer()**，也就是 D3D11 真的画出来的那张图（窗口 grab() 拿不到 RHI 纹理的内容）。
 FramebufferShot save_framebuffer_png(const QImage &image, const QString &path,
                                           const QString &flag) {
     FramebufferShot outcome;
@@ -371,8 +363,6 @@ ViewportArgs parse_viewport_args(int argc, char **argv) {
 
     if (args.help) return args;
     if (args.mode == ViewportMode::None) {
-        // --viewport-dump 可以**单独**当模式（无头数据路径），也可以与 --viewport-render 合用
-        // （渲染路径把**它上传的那一份**也写成 JSON ⇒ 两条路的指纹可以直接比）。
         if (!args.dump_path.isEmpty()) {
             args.mode = ViewportMode::Dump;
         } else {
@@ -425,7 +415,6 @@ ViewportArgs parse_viewport_args(int argc, char **argv) {
 
 int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
     if (args.mode == ViewportMode::Dump) {
-        // 数据路径**不需要** QApplication：不建窗口、不建 RHI，纯求值 + JSON（无头友好）。
         ViewportScene scene;
         if (!prepare_scene(args, &scene)) return 1;
         const std::string json = viewport_scene_json(scene, args.scene);
@@ -445,8 +434,6 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
     }
 
     if (args.mode == ViewportMode::RhiProbe) {
-        // 探针要一个 QApplication（平台插件/线程相关的东西在 Qt 里是懒建的）；offscreen 也能跑，
-        // 因为它**不**建窗口、不碰顶层窗口的 RHI。
         QApplication app(argc, argv);
         std::printf("[INFO] gui rhi probe: requested=%s (%s) %s\n", args.request.name.c_str(),
                     args.request.source.c_str(), rhi_environment_report().c_str());
@@ -465,7 +452,6 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
         return 0;
     }
 
-    // ---- --viewport-render：真窗口 + QRhiWidget（断言在 initialize() 里）----
     QApplication app(argc, argv);
     ViewportScene scene;
     if (!prepare_scene(args, &scene)) return 1;
@@ -496,9 +482,6 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
 
     const Viewport::Report &report = viewport->report();
     if (!report.ok) {
-        // 超时 = initialize() 一次都没被调用。最像的原因就是**顶层窗口根本没有 RHI**
-        // （QRhiWidget::paintEvent 在 ensureRhi() 拿不到 rhi() 时直接 renderFailed() 返回，
-        // 连我们的钩子都不进）—— 点名它，并把环境回显带上。
         const std::string failure =
             (report.attempted || !report.failure.empty())
                 ? report.failure

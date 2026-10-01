@@ -1,11 +1,5 @@
-// 运行期数据目录（规则见 data_dirs.h）。
-//
-// 判据的来源要说清（与 runtime_home.cpp 同一条纪律：期望值来自**外部**，不是实现自己造的）：
-//   * 「exe 在哪」问进程自己（core/app_paths.h 的 executable_dir：GetModuleFileNameW，不是 cwd、
-//     不是 argv[0]）；
 //   * 「能不能写」**真的去写一次**（建一个临时文件、删掉）—— 属性位（FILE_ATTRIBUTE_READONLY）
 //     对目录不表示"不能在里面建文件"，看它会把"Program Files 可写"这种话说出口；
-//   * 「用户目录在哪」问 %LOCALAPPDATA%（Windows 的标准答案），拿不到才退 %USERPROFILE%，
 //     再不行退 %TEMP% —— 每一级都写在 notice 里，不许静默换一个地方。
 #include "runtime/data_dirs.h"
 
@@ -55,7 +49,6 @@ std::string join_path(const std::string& dir, const std::string& name) {
     return dir + "/" + name;
 }
 
-// %LOCALAPPDATA%\MikuMikuDream（拿不到就逐级退，并把退到了哪一级记进 *where）。
 std::string user_data_root(std::string* where) {
 #ifdef _WIN32
     const char* candidates[] = {"LOCALAPPDATA", "USERPROFILE", "TEMP"};

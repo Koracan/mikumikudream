@@ -1,29 +1,4 @@
-// 票 32：内存内动作编辑的**算子面**（ADR-0007 的 invoke 半 + 它的 execute 兄弟）。
-//
-//   mmdm motion_set_key    --bone <name> --frame <n> [--translation x,y,z] [--rotation x,y,z,w]
-//                          --model <pmx> --motion <vmd> --output <vmd>      (execute)
-//   mmdm motion_delete_key --bone <name> --frame <n>
-//                          --model <pmx> --motion <vmd> --output <vmd>      (execute)
-//
-// ★ 两条入口走**同一份核心**（eval/motion_edit.h 的 apply_bone_key_edit）★：
-//   execute —— 读文件起一个**栈上的会话**（Scene），然后把同样的编辑交给核心，最后写出产物；
-//   invoke  —— 宿主把会话交进来（GUI 的 TimelineSession / 测试自己搭的 Scene），核心改的就是**那一份**
-//              数据，本入口不读任何文件、也不写任何文件（产物是宿主的事）。
-//   判据：同一组编辑，两条入口产出的动作**逐位相同**（tests/test_32_invoke_identity.cpp）。
-//
-// ★ 写路径与载体自检 ★
-//   写字节只有一份（io::write_vmd）；「内部动作 → 文件级 VMD」也只有一份（eval/vmd_draft.h，票 32 从
-//   collapse_operator.cpp 搬出来的）。写之前先做**载体自检**：把**没有任何编辑**的那份内部动作重新编码，
-//   与源文件的**原始字节**逐字节比 —— 不相等就点名拒绝（首差偏移），绝不「照常写、悄悄改键序或丢段」。
-//   这与 collapse 的基线是**同一条判据**（票 25 已在 那份第三方动作见证 与 12 份样机上证过），所以：
-//   **可编辑域 == collapse 可复现域**（实测表见票面 Comments）。
-//
-// ★ rc 纪律（tech lead 裁决 D2 = R1，票面原话「拒绝 ⇒ rc=2」被本条取代）★
-//   rc=2 只有三个来源：未知算子 / 参数表校验 / flag 适用域（registry.h:95-101 + main.cpp:139-155），
-//   它们都是**纯字符串就能判**、且入口无关的。本算子需要**看文件**才能判的那些拒绝（未知骨、越界帧、
 //   没有键可删、源不可复现、退化四元数）一律 rc=1：execute 真的跑过了，判定是「拒绝，什么都没做」，
-//   与 tests/test_11_cli_closure.py:287-330 用三个算子钉住的既有口径一致。被拒绝的运行**一个产物都不留**
-//   （写文件只在所有判定都过了之后发生）。
 #include "eval/ik_cli_text.h"
 #include "eval/motion_edit.h"
 #include "eval/skeleton_evaluator.h"
@@ -73,8 +48,6 @@ bool read_binary_file(const std::string& path, std::vector<std::uint8_t>& out, s
     return true;
 }
 
-// 两个算子共用的**一次编辑请求**（字符串参数表 → 纯数据；两条入口共用同一个解析函数，
-// 所以「同一组编辑」在两条路上的解读不会漂）。
 struct EditRequest {
     bool has_model = false, has_motion = false, has_output = false;
     std::string model_path, motion_path, output_path;
@@ -155,7 +128,6 @@ bool parse_edit_request(BoneKeyEditKind kind, const Params& params, EditRequest&
     return true;
 }
 
-// flag 适用域（**纯函数、入口无关**，registry.h:45-53）：两个 flag 都没给 = 这次调用在语义上没有任何效果。
 std::string motion_set_key_flag_scope_error(const Params& params) {
     const bool has_translation = present(params, "translation") != nullptr;
     const bool has_rotation = present(params, "rotation") != nullptr;
@@ -191,7 +163,6 @@ std::string text_mat4(const Mat4& m) {
     return text;
 }
 
-// ---- invoke：宿主把会话交进来（**不读文件、不写文件**）----
 OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params& params, InteractionContext& ctx) {
     OperatorResult result;
     const std::string op = bone_key_edit_operator_name(kind);
@@ -199,7 +170,6 @@ OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params& params
     std::string error;
     if (!parse_edit_request(kind, params, request, error)) return fail(error);
     // 会话由宿主提供、产物由宿主保存 ⇒ 给了这三个就是会被**静默忽略**的 flag，一律点名拒绝
-    // （它们不在 flag_scope_error 里：那个钩子是入口无关的，而这三个 flag 只对 execute 有意义）。
     for (const char* key : {"model", "motion", "output"}) {
         if (present(params, key) != nullptr) {
             return fail(op + ": --" + key + " is not accepted by the interactive entry: the scene comes from the "
@@ -241,14 +211,11 @@ OperatorResult run_motion_edit_invoke(BoneKeyEditKind kind, const Params& params
         const std::string warning = rotation_norm_warning(request.rotation);
         if (!warning.empty()) result.log.push_back(log_line(LogLevel::Warn, warning));
     }
-    // ★ 票 37：**允许**但要说明的那一条事实（链节骨 + 这条 IK 在这一帧开着 + 只给了 --translation）。
-    // 它是判据的一部分（「位置与旋转分开判」那条的可见面），不是装饰。
     if (!outcome.note.empty()) result.log.push_back(log_line(LogLevel::Info, outcome.note));
     result.log.push_back(log_line(LogLevel::Ok, op + " (interactive entry)"));
     return result;
 }
 
-// ---- execute：读文件起一个**栈上的会话**，把编辑交给同一个核心，然后写产物 ----
 OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& params) {
     OperatorResult result;
     const std::string op = bone_key_edit_operator_name(kind);
@@ -267,7 +234,6 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
                     "nothing was written");
     }
 
-    // ---- 源文件的原始字节：载体自检的判据（与 collapse.baseline 同一条）----
     std::vector<std::uint8_t> source_bytes;
     if (!read_binary_file(request.motion_path, source_bytes, error)) {
         return fail(op + ": cannot read the source motion '" + request.motion_path + "': " + error);
@@ -286,7 +252,6 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
         result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
     }
 
-    // ---- ★ 载体自检（写路径的前提）★ ----
     const MotionReproduction carrier =
         reproduce_motion(model, camera_motion, source_bytes, UnkeyedPlacement::Anchored);
     if (!carrier.ok) return fail(op + ": cannot re-encode the source motion: " + carrier.error);
@@ -314,7 +279,6 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
         result.log.push_back(log_line(LogLevel::Info, buffer));
     }
 
-    // ---- 会话 = 一个栈上的 Scene（与 GUI 的 TimelineSession 同一个形状：Scene 由宿主持有）----
     Scene scene;
     scene.timeline.start = 0;
     scene.timeline.end = model.motion.max_frame;
@@ -326,7 +290,6 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
     ctx.frame = request.frame;
     ctx.journal = nullptr;   // 无头：不记录（记录是票 17 的会话的事）
 
-    // ---- 求值可见：编辑前后各求值一次这一帧 ----
     SkeletonEvaluator evaluator(nullptr, 1, std::string());
     const BoneIndex bone = scene.models[0].skeleton.find(request.bone);
     BonePose before_pose;
@@ -349,7 +312,6 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
     edit.has_rotation = request.has_rotation;
     edit.rotation = request.rotation;
 
-    // ---- ★ 唯一的编辑核心 ★ ----
     const EditOutcome outcome = apply_bone_key_edit(ctx, kind, edit);
     if (!outcome.ok) return fail(outcome.message);
 
@@ -390,14 +352,11 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
         const std::string warning = rotation_norm_warning(request.rotation);
         if (!warning.empty()) result.log.push_back(log_line(LogLevel::Warn, warning));
     }
-    // ★ 票 37：**允许**但要说明的那一条事实（见 invoke 入口同一处）。
     if (!outcome.note.empty()) result.log.push_back(log_line(LogLevel::Info, outcome.note));
 
-    // ---- 陈旧 max_frame（D4）：只报，不改 ----
     const std::string stale = stale_max_frame_warning(scene.models[0].motion, camera_motion);
     if (!stale.empty()) result.log.push_back(log_line(LogLevel::Warn, stale));
 
-    // ---- 产物（写字节只有一份：io::write_vmd）----
     const VmdDraft draft = draft_from_motion(scene.models[0], camera_motion, UnkeyedPlacement::Anchored);
     std::string write_error;
     std::vector<std::string> write_warnings;
@@ -418,16 +377,9 @@ OperatorResult run_motion_edit_execute(BoneKeyEditKind kind, const Params& param
     return result;
 }
 
-// ---- ★ 票 17：恢复动词的**交互入口**（ADR-0012；execute 位留空 —— invoke-only）★ ----
-//
-// 参数表只有 --bone / --frame，而且它们**只用于点名与自检**：真正的载荷是整条 BoneKeyframe
-// （含 64 字节原字节与非规范插值块），放不进字符串参数表 —— 而参数表一旦公开就是承诺。
-// 自检的含义：参数表说的 (骨, 帧) 与 ctx.restore 说的不是同一件事 ⇒ 点名拒绝，**不猜**谁对。
 OperatorResult run_motion_restore_invoke(const Params& params, InteractionContext& ctx) {
     OperatorResult result;
     const std::string op = kMotionRestoreRecordOperatorName;
-    // 会话由宿主提供、产物由宿主保存 ⇒ 给了这三个就是会被**静默忽略**的 flag，一律点名拒绝
-    //（与 motion_set_key 的 invoke 口径**逐字同源**：同一个参数组合在哪条入口上都给同一段话）。
     for (const char* key : {"model", "motion", "output"}) {
         if (present(params, key) != nullptr) {
             return fail(op + ": --" + key + " is not accepted by the interactive entry: the scene comes from the "
@@ -439,7 +391,6 @@ OperatorResult run_motion_restore_invoke(const Params& params, InteractionContex
     const std::string* frame_text = present(params, "frame");
     long long frame = 0;
     if (bone == nullptr || frame_text == nullptr) {
-        // validate_params 已经保证两者都在（都是 required）；这里只做"参数表自己说的话要能解析"。
         return fail(op + ": --bone and --frame are both required (the parameter table is the public promise and "
                     "these two are what it names)");
     }
@@ -557,12 +508,6 @@ Operator make_motion_delete_key_operator() {
     return op;
 }
 
-// ---- ★ 票 17：motion_restore_record（ADR-0012 的恢复动词；**只走 invoke**）★ ----
-//
-// 为什么它是一个**算子动词**而不是"宿主直接写 Scene"：ADR-0007 的「变了 ⇒ 算子成功跑过」这条守卫
-// 是承重的（票 33 用它抓出绕开缝的直接写），撤销不许绕开它。execute 位**留空** ⇒ CLI 上
-// `mmdm motion_restore_record ...` 得到既有的 RunStatus::NoExecute（rc=3，
-// "operator 'motion_restore_record' has no headless execute()"）—— **不用改 src/cli**。
 Operator make_motion_restore_record_operator() {
     Operator op;
     op.name = kMotionRestoreRecordOperatorName;
@@ -606,7 +551,6 @@ Operator make_motion_restore_record_operator() {
 namespace {
 const bool k_motion_set_key_registered = mmdm::add_operator(mmdm::make_motion_set_key_operator());
 const bool k_motion_delete_key_registered = mmdm::add_operator(mmdm::make_motion_delete_key_operator());
-// 票 17：恢复动词也注册在**同一份**静态初始化里（注册表里多一个名字；没有它 = 撤销只能绕开算子）。
 const bool k_motion_restore_record_registered =
     mmdm::add_operator(mmdm::make_motion_restore_record_operator());
 }  // namespace

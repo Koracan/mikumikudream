@@ -24,8 +24,6 @@ std::string cwd_text() {
     return path_normalize(cwd.generic_string());
 }
 
-// 用一个来源 manifest 里的条目去替换 out 的 profile/physics 段之前的一致性检查：
-// 五段共享字段必须逐字段相同。
 bool same_manifest_header(const Manifest& a, const Manifest& b, std::string* err) {
     const auto fail = [&](const std::string& field, const std::string& left, const std::string& right) {
         *err = "compose: the source manifests disagree on " + field + ": " + jstr(left) + " vs " + jstr(right) +
@@ -94,7 +92,6 @@ struct MergeState {
     std::vector<std::string> provenance;               // "role path <- source manifest"
 };
 
-// 把一个来源条目重定位到 base_dir，并**重新哈希**与上游记录的值比对。
 bool rebase_entry(const std::string& source_manifest, const ManifestEntry& entry, bool is_input, MergeState* state,
                   std::string* err) {
     const std::string resolved = resolve_manifest_path(source_manifest, entry.path);

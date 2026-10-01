@@ -1,20 +1,3 @@
-// physics_probe 算子（票 05，**自检用**，不是 plan §5 的公开算子名）。
-//
-// 为什么存在：票 04 的求值器（src/eval）还没并进本树，而票 05 的物理必须有可断言、可复现的驱动与输出。
-// 这个算子用 physics_driver.h 的最小驱动逐帧跑物理（begin_frame → N×substep → end_frame），
-// 把逐帧的刚体/骨骼姿态、越界参数的夹取警告、合法但极端的取值清单 dump 成 JSON，
-// 供 tests/test_05_*.py 只经 CLI 断言（plan §7 的唯一缝）。
-//
-//   mmdm physics_probe --model assets/fixtures/chain-hang.pmx --frames 120 --output build/test-tmp/chain.json
-//   mmdm physics_probe --synthetic three-modes --output ...
-//   mmdm physics_probe --model a.pmx --model2 b.pmx --model2-offset -0.85,0,0   # 两份实例，一个世界
-//   mmdm physics_probe --model a.pmx --model2 b.pmx --instance_transform "1:t=0.05,0,0;r=0,0,0.383,0.924"
-//                       # 同上，但走的是**真正的实例变换**（票 05：平移 + 旋转四元数；--model2-offset
-//                       # 只是 "1:t=x,y,z" 的简写）。实例变换是**场景对象**的状态，不碰静态数据：
-//                       # 旧实现 translate_instance() 会把偏移加进 Bone::origin / RigidBody::origin /
-//                       # Joint::origin（= 改写只读的静置数据），那条路径本票已整个删除。
-//
-// 它依赖票 03 的读取路径（io/pmx_reader.h）把 PMX 读成场景模型；这不是运行时功能面，只是自检的输入方式。
 // 输出里**不放绝对路径**（只放模型名），这样同一份输入在不同 checkout 里跑出的 JSON 可以逐字节比对。
 #include "physics/physics_driver.h"
 #include "physics/physics_stepper_impl.h"
@@ -35,7 +18,6 @@
 namespace mmdm {
 namespace {
 
-// ---- 参数 ----
 
 const std::string* param(const Params& params, const char* key) {
     const auto it = params.find(key);
@@ -86,7 +68,6 @@ bool parse_vec3(const std::string& text, Vec3& out) {
     return true;
 }
 
-// ---- JSON 片段 ----
 
 std::string jbool(bool value) { return value ? "true" : "false"; }
 std::string jint(long long value) { return json::integer(value); }
@@ -120,7 +101,6 @@ std::string jstr_list(const std::vector<std::string>& values) {
     return list.str();
 }
 
-// ---- 合成场景（不自检用不到：都是票 05 自己的极端情形，配合真样机一起验）----
 
 BoneIndex add_bone(ModelInstance& model, const std::string& name, BoneIndex parent, const Vec3& origin) {
     Bone bone;
@@ -157,7 +137,6 @@ RigidBody make_body(const std::string& name, BoneIndex bone, int group, unsigned
 
 constexpr float kTilt30Deg = 0.5235987755982988f;
 
-// three-modes：三个同形状的方块（模式 0/1/2）+ 一个静态地面，检验三种模式的行为区分与写回语义。
 void build_three_modes_scene(Scene& scene) {
     ModelInstance model;
     model.name = "three-modes";
@@ -184,7 +163,6 @@ void build_three_modes_scene(Scene& scene) {
     scene.models.push_back(std::move(model));
 }
 
-// clamp：越界阻尼（> 1 与 < 0）+ 一个正常阻尼的对照组（角阻尼 1.0 会让它永远不滚）。
 void build_clamp_scene(Scene& scene) {
     ModelInstance model;
     model.name = "damping-clamp";
@@ -200,15 +178,12 @@ void build_clamp_scene(Scene& scene) {
     model.rigid_bodies.push_back(make_body("ground", 1, 0, 0xFFFF, RigidBodyShape::Box,
                                            Vec3{5.0f, 0.1f, 5.0f}, Vec3{0.0f, -0.1f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, 0.0f,
                                            0.0f, 0.0f, 0.5f, 0.0f, RigidBodyMode::FollowBone));
-    // 角阻尼 2.0 → 夹到 1.0 → 角速度每步清零：倾斜的方块**永远转不平**（对照组会倒平）。
     model.rigid_bodies.push_back(make_body("tilt_clamped", tilted_frozen, 1, 0xFFFF, RigidBodyShape::Box,
                                            Vec3{0.2f, 0.2f, 0.2f}, Vec3{0.0f, 1.0f, 0.0f}, Vec3{kTilt30Deg, 0.0f, 0.0f}, 1.0f,
                                            0.05f, 2.0f, 0.5f, 0.0f, RigidBodyMode::Physics));
-    // 线阻尼 1.5 → 夹到 1.0 → 线速度每步清零：它停在半空中不动。
     model.rigid_bodies.push_back(make_body("clamp_linear", frozen_move, 1, 0xFFFF, RigidBodyShape::Sphere,
                                            Vec3{0.2f, 0.0f, 0.0f}, Vec3{0.9f, 1.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, 1.0f,
                                            1.5f, 0.05f, 1.0f, 0.0f, RigidBodyMode::Physics));
-    // 负阻尼 → 夹到 0 → 完全无阻尼（角、线都没有）。
     model.rigid_bodies.push_back(make_body("clamp_negative", negative, 1, 0xFFFF, RigidBodyShape::Sphere,
                                            Vec3{0.2f, 0.0f, 0.0f}, Vec3{-0.9f, 1.0f, 0.0f}, Vec3{0.0f, 0.0f, 0.0f}, 1.0f,
                                            -0.5f, -1.0f, 0.0f, 0.0f, RigidBodyMode::Physics));
@@ -218,7 +193,6 @@ void build_clamp_scene(Scene& scene) {
     scene.models.push_back(std::move(model));
 }
 
-// extremes：合法但极端的取值（friction=0 / restitution=0 / 阻尼 0.99..0.9999 / 动态刚体质量 0）。
 void build_extremes_scene(Scene& scene) {
     ModelInstance model;
     model.name = "extreme-values";
@@ -246,9 +220,7 @@ void build_extremes_scene(Scene& scene) {
 }
 
 
-// chain-clean：**物理上良态**的链式下垂（与样机 chain-hang 同构，但把弹簧放在竖直轴 Y 上、把质量与刚度调成
 // 静态可支撑的量级）。存在理由：chain-hang.pmx 的弹簧刚度 100 放在 X 轴、质量 0.5、重力 -98，
-// 竖直方向完全由 ±0.01 的平移限位承担，是「物理上不可静态支撑」的参数组合（实测见票 05 的 Comments）。
 void build_chain_clean_scene(Scene& scene) {
     ModelInstance model;
     model.name = "chain-clean";
@@ -284,7 +256,6 @@ void build_chain_clean_scene(Scene& scene) {
         spring.origin = Vec3{0.0f, 1.7f - 0.3f * static_cast<float>(i), 0.0f};
         spring.type = JointType::Spring6Dof;
         spring.type_byte = 0;
-        // 竖直方向的弹簧（Y = 轴 1）；刚度 20000 足以静态支撑 4 节 0.1kg（4*0.1*98 = 39.2 N）。
         spring.linear_stiffness = Vec3{0.0f, 20000.0f, 0.0f};
         spring.linear_lower_limit = Vec3{-0.05f, -0.05f, -0.05f};
         spring.linear_upper_limit = Vec3{0.05f, 0.05f, 0.05f};
@@ -296,9 +267,7 @@ void build_chain_clean_scene(Scene& scene) {
     scene.models.push_back(std::move(model));
 }
 
-// pendulum-static：**真的会摆**的单摆——静态支点刚体 + 一个偏离支点的动态刚体，P2P 关节挂在支点上。
 // 存在理由：样机 single-joint-pendulum.pmx 的两个刚体都是动态的、也没有初速，所以它是「自由落体的刚体对」，
-// 相对转动恒为 0，没有摆动可衰减（实测见票 05 的 Comments）。小角度周期 T = 2*pi*sqrt(m*g*d/I) ≈ 13.7 帧。
 void build_pendulum_static_scene(Scene& scene) {
     ModelInstance model;
     model.name = "pendulum-static";
@@ -325,11 +294,8 @@ void build_pendulum_static_scene(Scene& scene) {
 }
 
 
-// collision-demo：**跨实例碰撞**的自检场景——同一个模型的**两个实例**装进同一个世界，两个球在初始姿态就互相
 // 重叠（0.25 < 2*0.2），掩码让它们只与彼此碰撞（group 1 & mask 0x0002）。配合 --instances 1 就是「只有一半
 // 模型」的对照：对照里球自由落体、x 不变；两个实例时球互相推开、x 明显分开。
-// 为什么要合成：样机 collision-pair.pmx 的两块方块都被关节锁死在各自锚点上、而且相距 1.0（见票 05 的 Comments），
-// 出厂位置永远碰不到。
 void build_collision_demo_scene(Scene& scene) {
     for (int which = 0; which < 2; ++which) {
         ModelInstance model;
@@ -346,7 +312,6 @@ void build_collision_demo_scene(Scene& scene) {
     }
 }
 
-// ---- 每帧采样 ----
 
 struct FrameSample {
     FrameIndex frame = 0;
@@ -367,12 +332,6 @@ std::string file_name_only(const std::string& path) {
     return name.empty() ? path : name.string();
 }
 
-// ---- 静置数据的只读性（票 05 / 票 11）----
-//
-// 历史（必须留着这条检查的理由）：本算子原来用 translate_instance() 把 --model2_offset **加进**
-// Bone::origin / RigidBody::origin / Joint::origin —— 为了让两个实例撞上而改写**静置数据**。
-// CONTEXT.md 的「静置」是只读的资产数据（票 11 立成纪律），所以那条路径删掉了；这里留一条**会失败**的
-// 检查（--corrupt-rest 反证），否则「不再改静置数据」只是一句空话：
 //   * 跑完之后逐位等于**建场景时的快照**：本进程内没有任何东西改写它；
 //   * 快照逐位等于**重新读一遍同一个文件**的值：字面上的「等于文件里的值」（只对 PMX 来源的实例）。
 struct RestOrigins {
@@ -429,7 +388,6 @@ void diff_rest_list(const char* kind, std::size_t model_index, const std::vector
     }
 }
 
-// current 与 reference 的静置原点逐位比对（三个列表都过一遍）。names 取 current 的（同一份资产）。
 RestDiff diff_rest_origins(const RestOrigins& current, const RestOrigins& reference, std::size_t model_index,
                            const ModelInstance& current_model) {
     RestDiff out;
@@ -483,8 +441,6 @@ Operator make_physics_probe_operator() {
          "collision-demo)"},
         {"output", false, true, "write the JSON result (per-frame bodies/bones + reports) to this path"},
     };
-    // 票 06：算子在注册时**声明**自己接受哪些 flag（表在 src/core/flag_scope.cpp，唯一一份实现）。
-    // 声明非空 => run_operator() 在 execute 之前拒绝（ok=false + 一行 [FAIL]，execute 一次都不跑）；
     // 声明本身也是"哪些 flag 在这个组合下没有效果"的**唯一**出处，不再有 CLI 前端那份 if/else。
     op.flag_scope_error = physics_probe_flag_scope_error;
     op.execute = [](const Params& params) -> OperatorResult {
@@ -494,7 +450,6 @@ Operator make_physics_probe_operator() {
             return OperatorResult{false, log};
         };
 
-        // ---- profile ----
         const std::string profile_request = param_or(params, "profile", "stable");
         PhysicsProfileLoad loaded = resolve_physics_profile(profile_request);
         for (const auto& line : loaded.log) log.push_back(line);
@@ -504,7 +459,6 @@ Operator make_physics_probe_operator() {
         }
         const PhysicsProfile& profile = loaded.profile;
 
-        // ---- 子步数（必须落在 profile 允许的集合里）----
         int substeps = profile.substeps;
         if (const std::string* value = param(params, "substeps")) {
             if (!parse_int(*value, substeps)) {
@@ -547,10 +501,8 @@ Operator make_physics_probe_operator() {
             if (!parse_bool(*value, corrupt_rest)) return fail("--corrupt-rest must be 1/0, got: " + *value);
         }
 
-        // ---- 场景 ----
         Scene scene;
         std::vector<InstanceInfo> instances;
-        // 每个实例的 PMX 来源路径（合成场景是空串）：静置只读检查要拿它**重新读一遍文件**做参照。
         std::vector<std::string> rest_source_paths;
         const std::string synthetic = param_or(params, "synthetic", "");
         if (!synthetic.empty()) {
@@ -571,7 +523,6 @@ Operator make_physics_probe_operator() {
                             "' (three-modes | clamp | extremes | chain-clean | pendulum-static | collision-demo)");
             }
             if (keep_instances > 0 && static_cast<std::size_t>(keep_instances) < scene.models.size()) {
-                // 「只有一半模型」的对照：保留前 K 个实例，其余从世界里去掉。
                 scene.models.resize(static_cast<std::size_t>(keep_instances));
                 log.push_back(log_line(LogLevel::Info, "--instances " + std::to_string(keep_instances) +
                                                            ": the synthetic scene keeps only the first " +
@@ -604,8 +555,6 @@ Operator make_physics_probe_operator() {
                                                  instance.rigid_bodies.size(), instance.joints.size()});
                 scene.models.push_back(std::move(instance));
             }
-            // 实例变换（票 05）：**唯一**一条「把模型挪过去」的路径。旧实现 translate_instance() 把偏移
-            // 加进 Bone::origin / RigidBody::origin / Joint::origin（= 改写只读的静置数据），已整个删除。
             if (const std::string* offset_text = param(params, "model2_offset")) {
                 Vec3 offset;
                 if (!parse_vec3(*offset_text, offset)) {
@@ -625,7 +574,6 @@ Operator make_physics_probe_operator() {
             if (scene.models.empty()) return fail("no model loaded");
         }
 
-        // ---- 实例变换：解析 --instance_transform（合成场景也能用）----
         if (const std::string* spec = param(params, "instance_transform")) {
             std::vector<InstanceTransform> transforms;
             for (const ModelInstance& model : scene.models) transforms.push_back(model.transform);
@@ -639,11 +587,9 @@ Operator make_physics_probe_operator() {
                                                        instance_transform_text(scene.models[i].transform)));
         }
 
-        // ---- 静置数据的快照 + 反证开关 ----
         std::vector<RestOrigins> rest_before;
         for (const ModelInstance& model : scene.models) rest_before.push_back(snapshot_rest_origins(model));
         if (corrupt_rest) {
-            // 反证（必须在快照**之后**）：刻意在产线之外改写每个实例的第一个骨/刚体/关节的静置原点（+1）。
             // 「静置只读」那条检查必须因此变红 —— 顺带证明它抓得住旧 translate_instance() 那一类改写。
             for (ModelInstance& model : scene.models) {
                 if (!model.skeleton.bones.empty()) model.skeleton.bones[0].origin.x += 1.0f;
@@ -657,7 +603,6 @@ Operator make_physics_probe_operator() {
                                    "check is not vacuous)"));
         }
 
-        // ---- 跑物理 ----
         char header[512];
         std::snprintf(header, sizeof(header),
                       "profile=%s origin=%s named_profile=%s substeps N=%d dt=1/(%g*%d) frames=%d start=%d "
@@ -714,7 +659,6 @@ Operator make_physics_probe_operator() {
             samples.push_back(std::move(sample));
         };
         const PhysicsDriverResult run = drive_physics(stepper, scene, config);
-        // 起始帧不推进物理（ADR-0009），所以"本帧一个子步都没跑"是**被核对**的，不是被假定的：
         // 跑过的 + 在起始帧上跳过的，必须正好等于 frames*N。
         if (run.steps + run.start_frame_substeps_skipped != static_cast<long long>(frames) * substeps) {
             return fail("internal invariant broken: steps=" + std::to_string(run.steps) + " + start-frame-skipped=" +
@@ -738,7 +682,6 @@ Operator make_physics_probe_operator() {
             return fail("physics produced non-finite " + non_finite + " values: the run diverged (NaN/inf)");
         }
 
-        // ---- 静置只读：跑完之后逐位比对（快照 + 重新读一遍文件）----
         RestDiff rest_snapshot_diff;
         RestDiff rest_file_diff;
         std::vector<std::string> rest_file_labels;
@@ -754,7 +697,6 @@ Operator make_physics_probe_operator() {
             if (i >= rest_source_paths.size() || rest_source_paths[i].empty()) continue;   // 合成场景：没有文件
             ModelInstance reference;
             std::string error;
-            // 参照是**重新读一遍同一个文件**：这就是「逐位等于文件里的值」的字面做法。
             if (!load_model_file(rest_source_paths[i], reference, error, nullptr)) {
                 return fail("rest check: cannot re-read '" + rest_source_paths[i] +
                             "' to compare the rest data against the file: " + error);
@@ -787,7 +729,6 @@ Operator make_physics_probe_operator() {
                           ? log_line(LogLevel::Ok, rest_text)
                           : log_line(LogLevel::Fail, rest_text));
 
-        // ---- 报告 ----
         std::vector<std::string> extreme_values;
         for (const auto& body : report.bodies) {
             for (const auto& item : body.extreme) {
@@ -825,7 +766,6 @@ Operator make_physics_probe_operator() {
                       contacts_peak.contact_points_cross_model, frames_with_cross_contacts);
         log.push_back(log_line(LogLevel::Info, header));
 
-        // 每个刚体一行：初始位置 → 最终位置 + 速度（链式下垂/单刚体下落/三模式这些断言的原料）
         if (!samples.empty()) {
             const FrameSample& first = samples.front();
             const FrameSample& last = samples.back();
@@ -852,7 +792,6 @@ Operator make_physics_probe_operator() {
             }
         }
 
-        // ---- JSON 产物 ----
         if (const std::string* output = param(params, "output")) {
             std::string json = "{";
             json += "\"operator\":\"physics_probe\"";
@@ -888,8 +827,6 @@ Operator make_physics_probe_operator() {
 
             JsonList instance_list;
             for (std::size_t i = 0; i < instances.size(); ++i) {
-                // 实例变换也进 JSON：测试据此断言「刚体初值/骨骼世界位置就是这一份变换作用出来的」，
-                // 而不是靠命令行猜（票 05 的验收要能只读产物做判断）。
                 const InstanceTransform transform = i < scene.models.size() ? scene.models[i].transform
                                                                             : InstanceTransform{};
                 instance_list.add("{\"index\":" + jint(static_cast<long long>(i)) + ",\"name\":" +
@@ -900,8 +837,6 @@ Operator make_physics_probe_operator() {
                                   ",\"rotation\":" + jvec4(transform.rotation) + "}}");
             }
             json += ",\"instances\":" + instance_list.str();
-            // 静置只读（票 05）：两个数字 —— 与建场景时的快照比、与重新读一遍文件比。任何一个非 0
-            // 都意味着「静置被改写」，也意味着下面的 rc 不是 0。
             json += ",\"rest\":{\"snapshot_changed\":" + jint(rest_snapshot_diff.changed) +
                     ",\"snapshot_max_abs_diff\":" + jnum(rest_snapshot_diff.worst) + ",\"file_changed\":" +
                     jint(rest_file_diff.changed) + ",\"file_max_abs_diff\":" + jnum(rest_file_diff.worst) +
@@ -1002,7 +937,6 @@ Operator make_physics_probe_operator() {
             std::to_string(report.bodies.size()) + " joints=" + std::to_string(report.joints.size()) +
             " warnings=" + std::to_string(report.warnings.size()) + " rest_changed=" +
             std::to_string(rest_snapshot_diff.changed + rest_file_diff.changed);
-        // rc 的语义是判定结果（票 23/29 的纪律）：静置被改写时绝不能返回 0。
         log.push_back(rest_ok ? log_line(LogLevel::Ok, summary_text)
                               : log_line(LogLevel::Fail, summary_text + " -- at least one check FAILED (see the "
                                                           "[FAIL] lines above)"));

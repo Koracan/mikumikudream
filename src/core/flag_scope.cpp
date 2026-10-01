@@ -1,5 +1,3 @@
-// 算子的 flag 适用域表 + 一行报错（票 23 建表，票 29 扩表，票 06 从 src/report 搬到 src/core）。
-// 表怎么来的、为什么放在 mmdm_core，见 core/flag_scope.h 的文件头。
 #include "core/flag_scope.h"
 
 #include <cstddef>
@@ -9,7 +7,6 @@
 namespace mmdm {
 namespace {
 
-// 参数模式（与算子自己的"exactly one of"列表一一对应；位掩码互斥）。
 enum Mode : unsigned {
     kManifest = 1u << 0,
     kVerify = 1u << 1,
@@ -18,26 +15,19 @@ enum Mode : unsigned {
     kWriteManifest = 1u << 4,
 };
 
-// 一个 flag 只在它那一位模式里才会被真的读走；其他模式下给了就是"被静默丢弃"。
-//   modes —— 生效的模式集合；
-//   need  —— 生效还需要什么（写进报错文本）。不需要额外条件的写 ""。
 struct FlagScope {
     const char* name;
     unsigned modes;
     const char* need;
 };
 
-// 票 23 的审计表（report 的全部参数逐个过了一遍）。这里的每一行都对应票面上的一个结论。
 const FlagScope kReportFlags[] = {
-    // 模式选择器本身：5 个模式各读各的。
     {"manifest", kManifest, ""},
     {"verify", kVerify, ""},
     {"compose", kCompose, ""},
     {"artifacts", kArtifacts, ""},
     {"write-manifest", kWriteManifest, ""},
-    // 每个模式都渲染 --format（text/json）。
     {"format", kManifest | kVerify | kCompose | kArtifacts | kWriteManifest, ""},
-    // 只在某几个模式里被读走的东西。
     {"from", kCompose, "--compose needs it to know which upstream manifests to merge"},
     {"inputs", kCompose | kWriteManifest, "only those two modes record artifact entries"},
     {"outputs", kCompose | kWriteManifest, "only those two modes record artifact entries"},
@@ -79,19 +69,16 @@ const FlagScope* find_flag(const std::string& name) {
     return nullptr;
 }
 
-// 与算子自己的 has() 同义：键在、值非空。
 bool has_value(const Params& params, const char* key) {
     const auto it = params.find(key);
     return it != params.end() && !it->second.empty();
 }
 
-// 与 bake 的 parse_switch 同一组字面量，但只判"确定是 off"。值非法（"--physics maybe"）时不判：
 // 那条信息该由算子自己报（"--physics expects on/off"），本表不抢。
 bool is_explicitly_off(const std::string& text) {
     return text == "0" || text == "off" || text == "false" || text == "no";
 }
 
-// 票 23/29 共用的一行拒绝文本：先点名每个被忽略的 flag 与它需要什么，再说怎么改，最后钉住 rc 的语义。
 std::string scope_refusal(const std::string& invocation, const std::vector<std::string>& ignored,
                           const std::string& advice) {
     if (ignored.empty()) return {};
@@ -156,7 +143,7 @@ std::string report_flag_scope_error(const Params& params) {
         }
         const FlagScope* scope = find_flag(kv.first);
         if (scope == nullptr) {
-            // 参数表里声明了、审计表里没有：宁可拒绝也不要猜（新 flag 必须先在票 23 的表里落一行）。
+            // 参数表里声明了、审计表里没有：宁可拒绝也不要猜。
             ignored.push_back("--" + kv.first + " (internal error: this flag has no entry in ticket 23's scope table)");
             continue;
         }
@@ -170,7 +157,6 @@ std::string report_flag_scope_error(const Params& params) {
                          "Pass the entry point that honors them, or drop the flag(s).");
 }
 
-// ---- 票 29：票 23 审计表里留给 owner 的越界项 ----
 
 std::string bake_flag_scope_error(const Params& params) {
     std::vector<std::string> ignored;
@@ -199,7 +185,7 @@ std::string bake_flag_scope_error(const Params& params) {
 std::string dump_bones_flag_scope_error(const Params& params) {
     std::vector<std::string> ignored;
     // 不给 --profile 就走 NullPhysicsStepper：substeps 只会出现在那条"物理没推进"的 WARN 文字里，
-    // dump 出来的逐帧矩阵与不给 --substeps 逐位相同（票 29 复测：cmp 两份 JSONL -> identical）。
+    // dump 出来的逐帧矩阵与不给 --substeps 逐位相同。
     if (has_value(params, "substeps") && !has_value(params, "profile")) {
         ignored.push_back("--substeps (it needs --profile <name|path>: without a profile dump_bones supplies no "
                           "PhysicsStepper, so no substep is ever taken and the dumped samples are byte-identical "
@@ -210,8 +196,8 @@ std::string dump_bones_flag_scope_error(const Params& params) {
 
 std::string physics_probe_flag_scope_error(const Params& params) {
     std::vector<std::string> ignored;
-    // 票 05 新加的 --instance_transform **不在**下面任何一张"被丢弃"名单里：它在合成场景与 PMX 场景里
-    // 都真的生效（票 05 把它放在两条分支合流之后解析），所以给它是被履行的，不是被静默忽略的。
+    // --instance_transform **不在**下面任何一张"被丢弃"名单里：它在合成场景与 PMX 场景里
+    // 都真的生效（它在两条分支合流之后解析），所以给它是被履行的，不是被静默忽略的。
     if (has_value(params, "synthetic")) {
         // --synthetic 从内置场景表建场景，PMX 那条分支根本不会走：--model/--model2/--model2_offset 全被丢掉。
         for (const char* flag : {"model", "model2", "model2_offset"}) {
@@ -230,9 +216,6 @@ std::string physics_probe_flag_scope_error(const Params& params) {
                          " on one side, --model/--model2/--model2_offset on the other.");
 }
 
-// ---- 唯一一条"点名的 WARN"（票 29 的决定 + 证据在 core/flag_scope.h 的文件头/注释里）----
-// 票 06 之前它是头里的 inline 函数（当时 mmdm_operators 不能反向依赖 mmdm_report）；现在表住在 mmdm_core，
-// mmdm_operators 公开链接它，于是这里就是普通的 .cpp 定义 —— 实现仍然只有一份，_文本逐字未变_。
 std::string physics_selftest_profile_warning(const Params& params) {
     const auto it = params.find("profile");
     if (it == params.end()) return {};

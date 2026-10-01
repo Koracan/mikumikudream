@@ -1,41 +1,7 @@
-// export_abc 算子（票 07 第二段 t07b；名称与参数表来自 plan §5，冻结）：
-//
-//   mmdm export_abc --model <pmx> --output <abc>
-//                    [--motion <vmd>] [--profile <name|path>] [--substeps <N>]
-//                    [--start <f>] [--end <f>] [--manifest <json>]
-//                    [--expected-file <json>] [--object-name <name>]
-//
-// 产物：逐帧**蒙皮后的最终顶点**（拓扑固定）写进一个 Ogawa ABC（**无相机、无 Xform**，
-// 带旋转的姿势一律烘进顶点）+ 一份 plan §6.1 的 manifest.json。
-//
-// 逐帧管线（本算子**自己接线**，不依赖别人的算子）：SkeletonEvaluator（动画 → 付与/付与親 → IK →
-// 物理 → 蒙皮，票 04）+ make_bullet_physics_stepper（票 05：逐子步显式固定步长，ADR-0001）。
-// **给了 --profile 才有物理**；不给时求值器走 NullPhysicsStepper（并发出票 04 那条说明后果的警告），
-// 物理驱动骨停在动画姿态 —— 这两种产物的差异本身就是「物理真的进了产物」的证据（见票面 Comments）。
-//
-// ---------------------------------------------------------------------------
-// 蒙皮：调 `SkeletonEvaluator::skin()`（票 07 t07b2 在 src/eval 里改正之后的那一条）
-// ---------------------------------------------------------------------------
+// **给了 --profile 才有物理**；不给时求值器走 NullPhysicsStepper（并发出一条说明后果的警告），
 // MMD/PMX 的蒙皮矩阵是 `骨骼世界矩阵 × bind 姿态的逆`，参考实现逐字可查：
-//   saba/src/Saba/Model/MMD/PMXModel.cpp:289  m_transforms[i] = nodes[i]->GetGlobalTransform()
 //                                                              * nodes[i]->GetInverseInitTransform();
 //   saba/src/Saba/Model/MMD/MMDNode.cpp:111   m_inverseInit = glm::inverse(m_global);   // 静置姿态
-// **历史（这一段是本票查出来并修掉的缺陷）**：t04 的 `skin()` 原来把**绝对**世界矩阵直接交给
-// eval/skinning.cpp，少了那一次 bind 逆 —— 真资产 那份第三方模型见证 静置姿态实测**所有**顶点被自己的
-// 骨骼静置原点挪走（顶点数与位移统计按政策移除），而 t04 的蒙皮用例是**自证**
-// 的（期望值按同一个错误公式手算，测试顶点又正好落在骨骼原点上），所以一路全绿。
-// 修法与 A/B、以及「为什么 Blender 往返抓不住它」都写在票 07 的 Comments 里；
-// 本算子只留一条蒙皮路径（不许再有第二条实现），锚点断言在
-// `tests/test_07_export_abc.py`：静置姿态导出的顶点必须等于 PMX 原始顶点。
-//
-// 面顺序：`ModelInstance::indices` 就是 PMX 原生顺序（src/io/pmx_reader.cpp 的 convert_indices()
-// 原样 assign），**原样**塞进 AbcMeshSpec::face_indices，不再逐面反转（票 07 §11 的正解；
-// 写 ABC 时的 abc = (x, y, -z) 已经是那个 det = -1 的镜像）。
-//
-// 时间轴：写进 ABC 的采样时间恒为 i/fps（i = 0..frames-1，fps = 30 整数帧），
-// 所以 ABC 里**没有**绝对帧号 —— 第 i 个采样属于时间轴帧 start + i，由 manifest 的
-// timeline.start/end/frames 与 timeline.fps（=30）还原。ABC 文件里没有 fps 字段（t07a 实测），
-// 所以 manifest 是外部消费方**唯一**的 fps 来源（plan §6.1 硬要求 4）。
 #include "eval/skeleton_evaluator.h"
 #include "export/abc_file.h"
 #include "io/json_writer.h"
@@ -72,15 +38,12 @@ static_assert(BT_BULLET_VERSION == 276, "MikuMikuDream 只支持 vendored 的 Bu
 namespace mmdm {
 namespace {
 
-// 期望 JSON 的模式串（只给票 07 的无头 Blender 验收脚本消费，不是对外契约）。
 constexpr const char* kExpectedSchema = "mmdm-abc-export-expected/1";
 
 // 写出器要一次性拿到全部采样（12 字节/顶点）：超过下面第一档就提醒，超过第二档就明确失败
-// （宁可报错，也不 OOM —— 真资产 那份第三方模型见证 （数量按政策移除） x （数量按政策移除）就要 ~（体积数字按政策移除））。
 constexpr long long kSampleWarnVertices = 32000000;    // ~384 MB
 constexpr long long kSampleLimitVertices = 250000000;  // ~3.0 GB
 
-// 没有 --profile 时 manifest 里 physics 段的**标记名**（见下面建 manifest 的地方）。
 constexpr const char* kNoPhysicsName = "none";
 
 std::string build_kind_text() {
@@ -108,7 +71,6 @@ std::string param_or(const Params& params, const char* name, const char* fallbac
     return value != nullptr ? *value : std::string(fallback);
 }
 
-// profile 的 version 是自由文本（"1.0.0"）；manifest 的 physics.profile_version 是整数。
 // 取前导十进制数字（"1.0.0" -> 1）。取不到时返回 0 并让调用方失败 —— 不许伪造一个版本号。
 long long leading_integer(const std::string& text) {
     std::size_t i = 0;
@@ -127,11 +89,6 @@ std::string sha256_of_text(const std::string& text) {
     return hash.hex_digest();
 }
 
-// ---- 期望 JSON（给 tests/blender/abc_check.py 当比对目标）----
-//
-// 与 abc_selftest 的 JSON 同一个用途：Blender 侧期望看到的 (x, z, y) 顶点。字段名与
-// abc_selftest 保持一致（vertex_count / face_vertex_counts / face_indices / abc_face_indices /
-// frames[].blender_vertices），这样外部读取器脚本只有一条读法。
 bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const ModelInstance& model,
                          const std::vector<AbcMeshSample>& samples, long long start_frame,
                          const std::string& source_motion, bool with_asset_normals, const std::string& winding_note,
@@ -164,7 +121,6 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
     for (std::size_t i = 0; i < abc_faces.size(); ++i) out << (i ? ", " : "") << abc_faces[i];
     out << "],\n";
 
-    // 绕向判据的口径：**资产的逐顶点法线是静置姿态的事实**，所以只在「这一份导出就是静置姿态」
     // （没有动作、也没有物理）时才拿它当绕向真值；动画/物理的帧只比位置（Blender 里的网格逐帧变形，
     // 但资产法线不跟着变，拿它算出来的比例没有意义）。
     out << "  \"winding_check\": " << json::quote(with_asset_normals ? "asset_normals" : "none") << ",\n";
@@ -180,7 +136,6 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
         out << "],\n";
     }
 
-    // 第一帧的内部坐标（诊断用，与 abc_selftest 的 abc_vertices_frame0 同口径）。
     out << "  \"abc_vertices_frame0\": [";
     for (std::size_t v = 0; v < samples[0].vertices.size(); ++v) {
         const std::array<float, 3>& p = samples[0].vertices[v];
@@ -196,7 +151,6 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
         out << "    {\"frame\": " << (start_frame + f) << ", \"blender_vertices\": [";
         const std::vector<std::array<float, 3>>& verts = samples[static_cast<std::size_t>(f)].vertices;
         for (std::size_t v = 0; v < verts.size(); ++v) {
-            // Blender 侧坐标 = copy_zup_from_yup(abc) = (abc.x, -abc.z, abc.y) = (x, z, y)。
             std::snprintf(buffer, sizeof(buffer), "[%.9g, %.9g, %.9g]", static_cast<double>(verts[v][0]),
                           static_cast<double>(verts[v][2]), static_cast<double>(verts[v][1]));
             out << (v ? ", " : "") << buffer;
@@ -267,7 +221,6 @@ Operator make_export_abc_operator() {
         if (output_path.empty()) return fail("export_abc requires --output <abc>");
 
 
-        // ---- 模型（+ 动作）----
         ModelInstance model;
         std::string error;
         LoadStats load_stats;
@@ -311,7 +264,6 @@ Operator make_export_abc_operator() {
             }
         }
 
-        // ---- 帧范围 ----
         long long start = 0;
         long long end = has_motion ? static_cast<long long>(model.motion.max_frame) : 0;
         if (const std::string* value = param(params, "start")) {
@@ -337,7 +289,6 @@ Operator make_export_abc_operator() {
                  std::to_string(sample_vertices * 12 / (1024 * 1024)) + " MB of positions) in memory");
         }
 
-        // ---- 物理（plan §5：给了 --profile 才建世界；不给就走 NullPhysicsStepper）----
         std::unique_ptr<PhysicsStepper> stepper;
         PhysicsProfile profile;
         std::string profile_request;
@@ -392,7 +343,6 @@ Operator make_export_abc_operator() {
                  "--profile stable to step the real world");
         }
 
-        // ---- 拓扑：PMX 的面索引**原样**透传（见文件头）----
         AbcMeshSpec spec;
         spec.object_name = param_or(params, "object-name", "");
         if (spec.object_name.empty()) spec.object_name = file_stem(model_path);
@@ -446,7 +396,6 @@ Operator make_export_abc_operator() {
             return fail(error);
         }
 
-        // ---- 期望 JSON（可选；票 07 的外部读取器验收用它）----
         const bool rest_pose = !has_motion && !stepper;
         std::string expected_path;
         if (const std::string* value = param(params, "expected-file")) {
@@ -467,7 +416,6 @@ Operator make_export_abc_operator() {
                             : "positions only -> the winding check is skipped (animated/physical frames)"));
         }
 
-        // ---- manifest.json（plan §6.1）----
         std::string manifest_path = param_or(params, "manifest", "");
         if (manifest_path.empty()) manifest_path = default_manifest_path(output_path);
         Manifest manifest;
@@ -498,8 +446,6 @@ Operator make_export_abc_operator() {
             manifest.physics.gravity[1] = profile.gravity.y;
             manifest.physics.gravity[2] = profile.gravity.z;
         } else {
-            // 没有物理：写一个**明确的标记三元组**，不是某个 profile 文件的摘要。
-            // plan §6.1 要求 profile_sha256 是 sha256 形状、profile_version >= 1，而这里根本没有
             // profile 文件可摘要：所以名字写 kNoPhysicsName（"none"），摘要写**字符串 "none" 的 sha256**
             // （tests/test_07_export_abc.py 里锁死这个值），版本只能写 1；gravity 写 [0,0,0] 表示
             // 这个世界根本没有被推进过。消费方看到 profile_name == "none" 就不该去找同名 profile 文件。

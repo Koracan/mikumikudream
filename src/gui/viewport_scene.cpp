@@ -1,12 +1,5 @@
-// 票 14：视口数据路径的实现（设计理由见 viewport_scene.h）。
-//
-// 一句纪律：本文件**没有**蒙皮数学、**没有**四元数→矩阵、**没有**相机投影约定 ——
-// 这三样分别来自 eval/skeleton_evaluator（skin）、core/instance_transform（basis）、
-// eval/camera（camera_view_projection）。这里只做：装载 → 逐帧求值 → 交错顶点 → 打指纹 → 写 JSON。
 #include "gui/viewport_scene.h"
 
-// 票 34：相机采样（sample_camera）不再由本文件直接调 —— 它藏在 gui/session_camera.h 的唯一
-// 实现里（连同默认相机）。本文件只消费「会话相机」这一份结论。
 #include "eval/skeleton_evaluator.h"
 #include "gui/timeline.h"   // 票 18：从**会话**（可能被编辑过的那份 Scene + 求值器）装配要上传的数据
 #include "io/json_writer.h"
@@ -57,8 +50,6 @@ std::string sha256_u32(const std::vector<std::uint32_t> &values) {
     return hash.hex_digest();
 }
 
-// 实例变换 -> 行主序 4x4。**只**把 core/instance_transform 的 basis（归一化后的 3x3 + 平移）
-// 摆进 4x4：一个赋值循环，没有任何数学。四元数→旋转矩阵的唯一实现在那里（位图变换也只有那一份）。
 Mat4 instance_matrix(const InstanceTransform &transform) {
     const InstanceTransformBasis basis = instance_transform_basis(transform);
     Mat4 matrix;   // 默认单位阵
@@ -73,10 +64,6 @@ Mat4 instance_matrix(const InstanceTransform &transform) {
     return matrix;
 }
 
-// 测试注入：$MMDM_VIEWPORT_CORRUPT_VERTEX=<实例号>:<顶点号>:<dx>,<dy>,<dz>
-//
-// 它是**唯一**一条"把某个蒙皮顶点改掉、看视口数据源跟不跟着变"的显式入口（票面的反证②）。
-// 语法写死、写错就点名报错（不许静默忽略一个拼错的开关 —— 那会让反证变成空转）。
 struct CorruptSpec {
     bool ok = true;
     bool present = false;
@@ -153,8 +140,6 @@ CorruptSpec parse_corrupt_vertex(const std::string &text) {
     return spec;
 }
 
-// 全部实例拼起来的顶点字节 / 索引字节的 sha256（与 fingerprint 同一个字节顺序：
-// 先所有实例的顶点、再所有实例的索引）。dump 用它把"这份 JSON 描述的字节"钉住。
 std::string sha256_of_instance_vertices(const ViewportScene &scene) {
     Sha256 hash;
     for (const ViewportInstanceData &data : scene.instances) {
@@ -171,10 +156,6 @@ std::string sha256_of_instance_indices(const ViewportScene &scene) {
     return hash.hex_digest();
 }
 
-// 一个实例的**蒙皮结果** -> 要上传的那块数据（交错顶点 + 索引 + 两个 sha + 计数）。
-// ★ 唯一一份 ★：票 14 的（按路径装载的）那条路与票 18 的（会话那条）路都调它 ——
-// 两条路的字节因此**不可能**是两套交错 / 两套校验 / 两套指纹。
-// positions/normals 必须已经与该实例的资产顶点数对齐（调用方先查过）。
 bool fill_instance_data(std::size_t index, const ModelInstance &instance,
                         const std::vector<Vec3> &positions, const std::vector<Vec3> &normals,
                         ViewportInstanceData *data, std::string *error) {
@@ -213,8 +194,6 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance,
     return true;
 }
 
-// 相机那一格（票 34 的会话相机 + 票 04 的矩阵）：两条装配路共用它，免得在"视口看到的"与
-// "拾取算的"之外再多出第三个相机来源。
 void fill_camera(ViewportScene *scene, const SessionCamera &session_camera, float aspect) {
     scene->camera = session_camera.camera;
     scene->camera_source = session_camera.source;
@@ -225,8 +204,6 @@ void fill_camera(ViewportScene *scene, const SessionCamera &session_camera, floa
 
 }  // namespace
 
-// 票 34：viewport_default_camera() 搬到了 gui/session_camera.cpp（它现在与「有轨道就用轨道」那条
-// 选择住在一起，名字与数值一个字没变）—— 本文件是它的消费者，不是它的第二个家。
 std::string viewport_scene_fingerprint(const ViewportScene &scene) {
     Sha256 hash;
     for (const ViewportInstanceData &data : scene.instances) {
@@ -275,8 +252,6 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                             std::to_string(camera_motion.camera_keyframes.size()));
     }
     if (!request.camera_path.empty()) {
-        // 相机轨属**场景**（core/scene.h），用一次丢弃式的装载把它读出来：bone/morph 轨进那个
-        // 临时模型（这里不关心），相机键进 camera_motion。
         ModelInstance camera_host;
         Motion loaded_camera;
         MotionLoadStats camera_stats;
@@ -298,9 +273,6 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                             std::to_string(loaded_camera.camera_keyframes.size()));
     }
 
-    // ---- 两个实例（同一个 PMX），各自摆位 ----
-    // 两个实例是**票面要求**（实例变换要在视口里生效，两个实例各自摆位），所以模型读一次、
-    // 场景里放两份；实例变换用 core/instance_transform 的**唯一**解析器。
     constexpr std::size_t kInstanceCount = 2;
     std::vector<InstanceTransform> transforms(kInstanceCount);
     if (!request.instances_spec.empty()) {
@@ -342,7 +314,6 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                             ")。这是**测试注入**（票 14 的反证②），不是正常路径。");
     }
 
-    // ---- 求值：与 CLI 的 dump_bones **同一个**循环形状（start..frame 逐帧）----
     SkeletonEvaluator evaluator(nullptr, 1, std::string());
     for (long long frame = request.start_frame; frame <= request.frame; frame++) {
         evaluator.evaluate(world, static_cast<FrameIndex>(frame));
@@ -359,8 +330,6 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     }
 
     for (std::size_t i = 0; i < kInstanceCount; i++) {
-        // ★ 蒙皮：**只**走 SkeletonEvaluator::skin()（票 04 的实现，唯一一份；CLI 的
-        //   dump_bones --vertices 走的是同一行）。这里绝不自己算顶点。
         evaluator.skin(world, i);
         const std::vector<ModelEvaluation> &after = evaluator.results();
         const std::vector<Vec3> &positions = after[i].skinned_positions;
@@ -369,7 +338,6 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
 
         ViewportInstanceData data;
 
-        // 顶点值从**求值器的蒙皮结果**来；注入改的就是它（所以 dump/渲染/指纹三者一起变）。
         std::vector<Vec3> vertex_positions = positions;
         if (corrupt.present && corrupt.instance == i) {
             if (corrupt.vertex >= vertex_positions.size()) {
@@ -394,10 +362,6 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         scene.instances.push_back(std::move(data));
     }
 
-    // ---- 相机：★ 会话相机（票 34）★ 唯一的实现是 gui/session_camera.h 的 session_camera_at() ----
-    // 它内部就是票 04 的那一份采样（sample_camera）+ 那一份默认值（viewport_default_camera）：
-    // 本文件不另算一份、不另写一个默认值 —— 拾取（gui/gizmo_session.h）走的是**同一个**函数，
-    // 所以「视口看到的」与「拾取算的」不可能是两台相机。
     const SessionCamera session_camera =
         session_camera_at(camera_motion.camera_keyframes, camera_source,
                           static_cast<FrameIndex>(request.frame));
@@ -409,7 +373,6 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     }
     fill_camera(&scene, session_camera, scene.aspect);
 
-    // ---- 指纹：**上传的那份字节**的 sha256（渲染路径上传后会调**同一个**函数再算一次）----
     scene.fingerprint = viewport_scene_fingerprint(scene);
 
     scene.log.push_back("[INFO] viewport: model '" + model.name + "' (" +
@@ -512,8 +475,6 @@ std::string viewport_scene_json(const ViewportScene &scene, const ViewportSceneR
     return out;
 }
 
-// ================================ 票 18：从**会话**装配要上传的那份数据 ================================
-// （契约与口径写在 viewport_scene.h 的那一节；这里只写实现。）
 ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &request, TimelineSession &session) {
     ViewportScene scene;
     scene.frame = request.frame;
@@ -522,17 +483,11 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
                        ? static_cast<float>(request.width) / static_cast<float>(request.height)
                        : 1.6f;
 
-    // ★★ 票 04：先把求值器**真的**带到这一帧 ★★
-    // 为什么需要这一步（实测到的那个假绿）：帧缓存命中时 display_frame() 会跟着请求走，而求值器
-    // 还停在**上一次真正算过**的那一帧上（5 -> 8 -> 5 之后交出去的是第 8 帧的顶点字节）。
-    // ensure_evaluation_at() 是**唯一**一条把这两者对齐的口子（同一条 go_to / seek_world）。
     std::string evaluation_problem;
     if (!session.ensure_evaluation_at(static_cast<FrameIndex>(request.frame), &evaluation_problem)) {
         scene.error = evaluation_problem;
         return scene;
     }
-    // ★ 守卫 ★：会话必须**已经停在**这一帧。不满足就点名拒绝 —— 悄悄上传"会话上次求值那一帧"的字节
-    // 会画出与编辑无关的画面，而那种错看起来像绿的（票 18 的整条链最不能出的错就是它）。
     if (session.display_frame() != request.frame) {
         scene.error = "[FAIL] viewport: 会话现在停在 " +
                       (session.display_frame() < 0 ? std::string("（还没求值过任何一帧）")
@@ -555,7 +510,6 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
     }
 
     for (std::size_t i = 0; i < instance_count; i++) {
-        // ★ 蒙皮：**只**走 SkeletonEvaluator::skin()（票 04 的唯一一套蒙皮；票 14 的装配段用的是同一行）。
         session.skin_for_render(i);
         const ModelEvaluation &evaluation = session.evaluator().results()[i];
         ViewportInstanceData data;
@@ -570,7 +524,6 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
         scene.instances.push_back(std::move(data));
     }
 
-    // 相机：**会话相机**（有相机轨取那一帧、没有才退回默认值）—— 与视口/拾取用的是同一个函数。
     const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
     fill_camera(&scene, camera, scene.aspect);
     if (!camera.from_track) {

@@ -1,8 +1,3 @@
-// 票 16：拾取数学的实现（设计与判定的定义写在 selection.h 的文件头）。
-//
-// 一句纪律：本文件**没有**第二套几何 —— 骨骼位置来自 BonePose::world（求值器），顶点来自
-// ModelEvaluation::skinned_positions（SkeletonEvaluator::skin，唯一一套蒙皮）。这里只做
-// 「像素 -> 射线」与「射线 ∩ 胶囊 / 包围盒」这两件拾取自己的数学。
 #include "gui/selection.h"
 
 #include "io/json_writer.h"
@@ -19,11 +14,6 @@ constexpr float kEpsilon = 1e-12f;
 
 std::string float_text(float value) { return json::number(value); }
 
-// 射线与线段 [a, b] 的最近点（两个参数都夹在定义域里：射线 t >= 0、线段 s ∈ [0, 1]）。
-// 算法与出处：Ericson, Real-Time Collision Detection §5.1.9（segment-segment closest points），
-// 这里把射线那一侧的自由度限制成 t >= 0。
-// 「射线 ∩ 胶囊」的判据就是它：min_{t>=0} dist(ray(t), segment) <= radius
-//（胶囊的定义 = 到线段距离 <= r 的点集，两者等价）。
 struct Closest {
     float t = 0.0f;        // 射线参数（>= 0）
     float distance = 0.0f;
@@ -91,13 +81,6 @@ bool same_decision(const PickDecision &a, const PickDecision &b) {
 
 }  // namespace
 
-// ---- 像素 -> 射线 ----
-//
-// 反解只用**投影矩阵自己的项**（m[0] / m[5] / m[15]）：
-//   透视（eval/camera.cpp 的 perspective_matrix）：w' = z ⇒ ndc = (m0*x/z, m5*y/z) ⇒ 方向 ∝ (ndc_x/m0, ndc_y/m5, 1)
-//   正交（orthographic_matrix）：w' = 1 ⇒ x = ndc_x/m0、y = ndc_y/m5（与 z 无关）⇒ 起点在眼平面上偏移、方向 +Z
-// 于是 fov / aspect / near / far 的约定**一个字都没有在这里重写**（唯一的约定在 eval/camera.cpp），
-// 而 m[15] 自己就是"这是透视还是正交"的判据（透视把 w' 设成 0、正交设成 1）。
 bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width, int height, float px,
                         float py, Ray *out, std::string *error) {
     const auto fail = [error](const std::string &message) {
@@ -110,7 +93,6 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
         return fail("视口像素必须非零，拿到 " + std::to_string(width) + "x" + std::to_string(height));
 
     const CameraViewProjection cvp = camera_view_projection(camera, aspect);
-    // view 是刚体变换（eval/camera.cpp:66），它的逆就是世界矩阵 —— 用既有的一份函数，不另写。
     const Mat4 world = mat4_inverse_rigid(cvp.view);
     const float p00 = cvp.projection.m[0];
     const float p11 = cvp.projection.m[5];
@@ -168,7 +150,6 @@ bool ray_aabb_hit(const Ray &ray, const Vec3 &mn, const Vec3 &mx, float *t) {
     return true;
 }
 
-// ---- 判定的唯一实现 ----
 PickDecision decide_pick_core(const std::vector<PickCandidate> &candidates, int dropped) {
     PickDecision best;
     for (const PickCandidate &candidate : candidates) {
@@ -187,7 +168,6 @@ PickDecision decide_pick_core(const std::vector<PickCandidate> &candidates, int 
             best.t = t;
             continue;
         }
-        // t 相等：bone 判据优先（更精确），再相等取**下标小**的（这里按下标升序遍历，先到先得）。
         if (t < best.t || (t == best.t && best.source != "bone" && use_bone)) {
             best.bone = candidate.bone;
             best.name = candidate.name;
@@ -215,7 +195,6 @@ PickInjection pick_injection_from_environment(std::string *warn_line) {
     return injection;
 }
 
-// ---- 一次性拾取 ----
 PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const CameraParameters &camera,
                      int width, int height, float px, float py, float radius) {
     PickResult result;
@@ -276,7 +255,6 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         }
     }
 
-    // 包围盒：把权重指向该骨的**蒙皮后**顶点位置包进去（权重 > 0 才算；票 04 的权重原值）。
     const ModelInstance &model = scene.models[0];
     for (std::size_t v = 0; v < model.vertices.size(); v++) {
         const Vertex &vertex = model.vertices[v];
@@ -302,7 +280,6 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
         }
     }
 
-    // 两条判据各自算一次（**都算**，与注入无关：注入只影响"用哪些判据做判定"）。
     for (PickCandidate &candidate : result.candidates) {
         if (candidate.pickable) {
             result.pickable_count++;
@@ -322,8 +299,6 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
     const PickDecision correct = decide_pick_core(result.candidates, 0);
     result.decision = decide_pick_core(result.candidates, result.injection.ignore_bounds ? 1 : 0);
     if (result.injection.nearest_bone) {
-        // 恒返回最近的那根骨（连"没命中"也返回）：把**所有**可拾取的骨按胶囊最近距离排序，
-        // 取第一根 —— 这就是票面点名的那条反证要破坏的规则。
         float best_distance = 0.0f;
         for (const PickCandidate &candidate : result.candidates) {
             if (!candidate.pickable) continue;
@@ -340,8 +315,6 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
     }
 
     // ★ 不变量 ★：注入之后的判定必须与**正确判定**一致 —— 不一致就当场点名（rc 由调用方判红）。
-    // 这条检查用的是 decide_pick_core(candidates, 0)（未被注入影响的那条路），所以"忽略包围盒 /
-    // 恒返回最近骨"这两种注入**不可能悄悄成功**。
     if (result.injection.active() && !same_decision(result.decision, correct)) {
         result.violation = "[FAIL] pick: 注入让判定偏离了正确判定（$MMDM_PICK_IGNORE_BOUNDS / "
                            "$MMDM_PICK_NEAREST_BONE）：正确判定 = " +

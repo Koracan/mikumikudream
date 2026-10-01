@@ -1,26 +1,4 @@
-// fk_to_ik 算子（票 08 的「转换」；算子先行：CLI 就是本票唯一的测试缝）：
-//
-//   mmdm fk_to_ik --model <pmx> [--motion <vmd>] --chain <根,…,末端> --end <骨>
-//                 [--goal x,y,z | --goal_bone <骨>] [--limits <spec>] [--iterations N]
-//                 --bindings <file.ikgraph>
-//
-// 语义（ADR-0011 + 票 08 的验收）：
-//   * **转换 = 只建立约束**：本算子写出**唯一一个**文件 —— 约束图（工程内文本，格式见
-//     ik_constraint_graph.h）。它**不写任何 VMD**（参数表里根本没有 --output），所以「转换只建立约束，
 //     不改写链的 FK 值」不是一句承诺，而是**这个算子不存在那条路径**。
-//   * 转换之后**逐帧脏标记全空**：没有任何一帧被接管（「未触碰」的定义写在 ik_constraint_graph.h）。
-//     于是「转换 → 立刻塌陷」把源动作逐字节抄回去（ADR-0011 的验收，票 08 的验收第 2 条）。
-//   * 默认目标是**快照语义**（ADR-0011 的「把 IK 目标放在末端当前位置」）：既不给 --goal 也不给
-//     --goal_bone 时 goal_bone = --end，即目标点取**每一帧末端骨自己的世界位置**。因此接管一帧之后、
-//     目标原样留在末端上时，解算从源姿态出发一步不动（逐位守得住 ADR-0011）。
-//   * **干解一次**（dry probe）：拿该模型 + 该动作在帧 0 的**源 FK 姿态**（没给 --motion 时用静置姿态）
-//     解一次，只为把「这条约束在这份资产上跑得起来吗」当场问清楚（链顺序、末端关系由票 07 的求解器裁决）。
-//     那次解算的结果**一个字节都不写出**（纯函数，见 internal_ik.h 的行为契约）—— 它不是塌陷，只是一次
-//     自检；代价（residual / outcome）顺手打进日志。
-//
-// rc 语义（与票 07 同一套）：约束非法（链不是「根→末端」、骨头查不到、模型没有骨）⇒ rc=1，且**不写**
-// 约束图（宁可不写也不留一份跑不了的约束）；探针给出的「不可达 / 共线停滞」是**有信息的结果**
-// （残差就是判定量），不改变 rc。
 #include "eval/ik_cli_text.h"
 #include "eval/ik_constraint_graph.h"
 #include "eval/ik_pose.h"
@@ -50,8 +28,6 @@ OperatorResult fail(const std::string& message) {
     return result;
 }
 
-// 文本落盘：与 src/io/vmd_file.cpp 的写侧同一条纪律（UTF-8 路径按宽字符解释；二进制写出、不转换换行；
-// 同一份内容两次写出逐位相同）。
 bool write_text_file(const std::string& path, const std::string& text, std::string& error) {
     std::ofstream file(std::filesystem::path(io::utf8_to_wide(path)), std::ios::binary | std::ios::trunc);
     if (!file) {
@@ -155,7 +131,6 @@ Operator make_fk_to_ik_operator() {
             return fail("model '" + model_path + "' has no bones: there is no chain to constrain");
         }
 
-        // ---- 约束：链 / 末端 / 目标 / 限位盒 ----
         IkConstraint constraint;
         constraint.name = "cli";
         constraint.iteration_count = static_cast<int>(iterations);
@@ -176,12 +151,10 @@ Operator make_fk_to_ik_operator() {
             if (constraint.goal_bone < 0) return fail("--goal_bone: " + error);
             goal_source = "goal_bone";
         } else if (have_goal) {
-            // 显式目标点：goal_bone 必须是 -1，否则求解器会优先用骨头的位置（票 07 的 has_goal_bone()）。
             constraint.goal_bone = -1;
             constraint.goal_position = goal_position;
             goal_source = "explicit";
         } else {
-            // 快照默认（ADR-0011）：目标点 = 该帧末端骨自己的世界位置。
             constraint.goal_bone = constraint.end_bone;
             constraint.goal_position = Vec3{};
             goal_source = "snapshot_end_bone";
@@ -207,7 +180,6 @@ Operator make_fk_to_ik_operator() {
                       param("limits").empty() ? "(none)" : param("limits").c_str());
         info(buffer);
 
-        // ---- 动作（只读）：给探针提供「该帧的源 FK 姿态」，并把 max_frame 打进日志 ----
         Motion camera_motion;
         bool has_motion = false;
         const std::string motion_path = param("motion");
@@ -228,10 +200,8 @@ Operator make_fk_to_ik_operator() {
             info(buffer);
         }
 
-        // ---- 干解一次（dry probe）：结果写在内存里，**不落盘** ----
         std::vector<IkBoneTransform> probe_initial;
         if (has_motion) {
-            // 探针要一份能交给求值器的模型（求值器吃 Scene）。这里**拷一份**：让 model 的所有权在函数中间
             // 搬家会把下面还要用的 skeleton 引用变成悬垂引用，而探针本来只需要一次求值。
             Scene scene;
             scene.timeline.start = 0;
@@ -271,7 +241,6 @@ Operator make_fk_to_ik_operator() {
             result.log.push_back(log_line(LogLevel::Warn, warning.code + ": " + warning.message));
         }
 
-        // ---- 约束图：逐帧脏标记**全空**（转换之后没有任何一帧被接管）----
         IkConstraintGraph graph;
         ik_constraint_graph_capture_model(graph, model);
         graph.constraints.push_back(constraint);

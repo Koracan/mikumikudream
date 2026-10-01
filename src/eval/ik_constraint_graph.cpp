@@ -1,42 +1,7 @@
-// 约束图 + 逐帧脏标记的实现（票 08）。
-//
-// ---- 文本格式（唯一持久化形态；.ikgraph）----
-//
-//     mmdm.ik.constraint-graph/1
-//     model.name=左脚ＩＫ
-//     model.bone.count=6
-//     constraint.count=1
-//     constraint.0.name=cli
-//     constraint.0.end.bone=3
-//     constraint.0.end.name=左足首
-//     constraint.0.goal_bone=3
-//     constraint.0.goal_position=0,0,0
-//     constraint.0.iterations=40
-//     constraint.0.link.count=2
-//     constraint.0.link.0.bone=1
-//     constraint.0.link.0.name=左足
-//     constraint.0.link.0.limit=off
-//     constraint.0.link.0.lower.degrees=0,0,0
-//     constraint.0.link.0.upper.degrees=0,0,0
-//     constraint.0.link.1.bone=2
-//     constraint.0.link.1.name=左ひざ
-//     constraint.0.link.1.limit=on
-//     constraint.0.link.1.lower.degrees=-180,0,0
-//     constraint.0.link.1.upper.degrees=-0.5,0,0
-//     takeover.count=1
-//     takeover.0.frame=12
-//     takeover.0.goal=0.8,0.45,0
-//
-// 为什么是这个形状（而不是 JSON / 二进制）：
-//   * **只有本算子认识**（ADR-0010 的导出面零开销）：文件第一行是自己的 magic，谁都不该拿它当交换格式；
 //   * 逐行 key=value 让「哪一帧被接管」「链是哪几节」这两件事**肉眼可读、可以 grep、可以 diff**；
-//   * 行里**没有路径、没有时间戳、没有随机数**：同一份工程数据两次写出逐字节相同（确定性，与
 //     src/io/vmd_file.h 的写侧同一条纪律）。
 // 限位盒写**度**（PMX 的角度限制在文件里也是给度数看的 UI 用；弧度只在解算内部）；
 // 目标点/名字用 %.9g / 原文 —— %.9g 足够 float32 十进制往返（9 位有效数字）。
-//
-// ---- 为什么解析必须严格 ----
-// 一个 typo 的 takeover.0.frame=（比如 key 拼错）如果被静默忽略，塌陷出来就是「未接管」的产物，
 // 而验收里「只动一帧 ⇒ 恰好那一帧变」会变成假绿。所以：未知键、缺键、重复键、格式错一律失败。
 #include "eval/ik_constraint_graph.h"
 
@@ -56,7 +21,6 @@ std::string format_limit_degrees(const Vec3& radians) {
     return ik_text_vec(ik_radians_to_degrees(radians));
 }
 
-// 名字字段：值是**原文**（骨名可以有空格/非 ASCII），只有当它跨行才是错的。
 bool valid_single_line(const std::string& text) {
     return text.find('\n') == std::string::npos && text.find('\r') == std::string::npos &&
            text.find('=') == std::string::npos;
@@ -139,7 +103,6 @@ std::string ik_constraint_graph_to_text(const IkConstraintGraph& graph) {
 
 bool ik_constraint_graph_from_text(const std::string& text, IkConstraintGraph& graph, std::string& error) {
     graph = IkConstraintGraph{};
-    // 1) 逐行拆开：magic 行 + key=value 行；空行与 # 注释跳过。
     std::map<std::string, std::string> values;
     bool magic_seen = false;
     std::size_t line_number = 0;
@@ -176,7 +139,6 @@ bool ik_constraint_graph_from_text(const std::string& text, IkConstraintGraph& g
         return false;
     }
 
-    // 2) 取用 + 记账：consumed 里的键才算「认识」，剩下的键一律报未知（严格）。
     std::set<std::string> consumed;
     const auto require = [&](const std::string& key, std::string& out) {
         const auto it = values.find(key);
@@ -470,7 +432,6 @@ std::vector<BoneIndex> ik_constraint_affected_bones(const DeformSkeleton& skelet
     for (const IkConstraint& constraint : constraints) {
         for (const IkConstraintLink& link : constraint.links) {
             if (link.bone < 0 || static_cast<std::size_t>(link.bone) >= count) continue;
-            // 链节的子树（含链节自己）：CCD 的 rotate_subtree 绕链节原点刚性旋转整棵子树。
             std::vector<BoneIndex> stack{link.bone};
             while (!stack.empty()) {
                 const BoneIndex bone = stack.back();

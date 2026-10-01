@@ -1,33 +1,3 @@
-// MikuMikuDream 的 GUI 外壳。票 12 立了「窗口程序真的链上了钉死的 Qt」这条，票 13 在它上面长大了
-// 壳子的一半：主窗口骨架（菜单 / 面板 / 时间轴占位 / 视口占位）+ 两条**无头**自证路径。
-//
-// 五条自证路径（命令见 docs/build/qt-gui.md）：
-//
-//   --version    不建 QApplication、不建窗口，只打印**编译期**与**运行期**的 Qt 版本。
-//                两者相等 = 「头文件与加载到的 Qt6Core.dll 是同一份安装」，这是「真的链到了 Qt」
-//                的最小证据；不需要平台插件，无桌面环境也能跑。（票 12 钉住，票 13 不许改）
-//
-//   --self-test  票 12 的原始自检：offscreen 下建一个 320x200 窗口 + 一个 label，跑一次
-//                show / 布局 / 事件处理，打印几何。**票 13 刻意不碰它**：那行输出
-//                （window=320x200, label=302x182）是票 12 的回归证据，改了它就是改了别人的验收。
-//
-//   --smoke-test 票 13 的无头冒烟：不显示窗口地建起**整个控件树**（shell.h 的 MainWindow），
-//                跑一次布局，然后按 **objectName** 逐条断言关键控件都在、可见、尺寸非零。
-//                缺谁就点名谁，进程以非零码结束（这就是「冒烟可被测试入口调用」的那条缝）。
-//                它**只读**：不写文件、不显示窗口、不等输入、不碰求值/物理。
-//
-//   --python <script> [-- args...]   无头下把上面那棵树建起来 + 跑冒烟，然后执行一段**嵌入 CPython**
-//                脚本。脚本里的 mmdm.execute_operator(...) 与 CLI 是**同一份实现、同一个算子注册表**
-//                （ADR-0007：GUI 与 Python 是同一批算子的两个前端）—— 于是「界面能做的脚本都能做」
-//                这句话在无头环境里可被断言，而不是口号。
-//
-//   --screenshot <path.png> [--screenshot-size WxH]    ★ **给眼睛用的**，不是验收 ★
-//                建**整棵**骨架（与 --smoke-test **同一棵树**，不是第二份）、show() + 抽干事件队列
-//                （布局落定）、grab() 主窗口、编 PNG、原子落盘，然后打印一行可核对的信息
-//                （绝对路径 / PNG 宽高 / 字节数 / 文件 sha256 / 不同颜色数 / nonblank）。
-//                为什么它不是验收、以及为什么**不做**像素金值比对 / **不往仓库放基线 PNG** /
-//                **不接进 tools\test.bat 的判定**：见 src/gui/screenshot.h 与 ADR-0017 的「截图只给眼睛」（
-//                判据 = --smoke-test + --window-probe）。GUI 的验收仍然只有 --smoke-test。
 #include <QtCore/QByteArray>
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QEventLoop>
@@ -63,15 +33,12 @@
 
 namespace {
 
-// ★ 票 11：版本**只有一处来源** —— 顶层 CMakeLists 的 project(MikuMikuDream VERSION …)。
-//   src/gui/CMakeLists.txt 把它以 MMDM_VERSION 交给这个目标（与 src/report 的 manifest 同源）。
 //   没有定义 = 构建配方被绕过：宁可编译不过，也不在这里留第二份字面量。
 #ifndef MMDM_VERSION
 #error "src/gui 的构建必须定义 MMDM_VERSION（见 src/gui/CMakeLists.txt）"
 #endif
 const char* const kToolVersion = MMDM_VERSION;
 
-// 关键控件里「要检查尺寸与可见性」的那一类有几个（报告里印出来，省得人去数表）。
 int count_size_checked()
 {
     int count = 0;
@@ -81,17 +48,11 @@ int count_size_checked()
     return count;
 }
 
-// ★ 票 11：用法文本搬到 gui/usage_text.h 的 usage_text()（**唯一一份**）★
-//
-// 为什么搬：票面要求 Help → 用法 与窗口 --help 的用法**同源** —— 只有"两处取同一个函数"才是
-// 代码事实（两处各拼一份、靠人保持同步，正是本票要消灭的那种漂）。这里只剩一行：打那一份。
 void printUsage()
 {
     std::fputs(mmdm::gui::usage_text().c_str(), stdout);
 }
 
-// 无头：qtbase 自带 offscreen 平台插件。调用者显式设了 QT_QPA_PLATFORM 就尊重它
-// （例如想在有桌面的机器上真的开一次窗口）。
 void use_offscreen_unless_overridden()
 {
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
@@ -101,8 +62,6 @@ void use_offscreen_unless_overridden()
 
 int printVersion()
 {
-    // QT_VERSION_STR 来自头文件（编译期），qVersion() 来自运行期加载的 Qt6Core.dll。
-    // 不等 = 头与 DLL 不是同一份安装：报 rc=1，不装作没事。
     std::printf("mmdm_gui %s (MikuMikuDream)\n", kToolVersion);
     std::printf("Qt: build %s / runtime %s\n", QT_VERSION_STR, qVersion());
     std::fflush(stdout);
@@ -114,7 +73,6 @@ int printVersion()
     return same ? 0 : 1;
 }
 
-// ---- 票 12 的原始自检：**一个字都不改**（输出里的 302x182 是票 12 的回归证据）----
 int runSelfTest(int argc, char** argv)
 {
     use_offscreen_unless_overridden();
@@ -141,11 +99,6 @@ int runSelfTest(int argc, char** argv)
     return 0;
 }
 
-// ---- 票 13：无头冒烟 ----
-//
-// 「无头」= 不显示窗口（offscreen 插件）也把**整棵控件树**建起来并跑一次布局：
-// show() 之后 processEvents()，布局与几何才真的算出来（否则宽高还是惰性值，
-// 「尺寸非零」这条断言就成了空转）。返回进程退出码：0 = 绿，1 = 有控件没通过（**点名**）。
 int runSmokeTest(int argc, char** argv)
 {
     use_offscreen_unless_overridden();
@@ -175,11 +128,6 @@ int runSmokeTest(int argc, char** argv)
     return 0;
 }
 
-// ---- 票 13：无头下跑一段嵌入 CPython 脚本 ----
-//
-// 先建外壳 + 跑冒烟（冒烟红就不跑脚本：连树都没建好时，脚本的结论没有意义），
-// 然后把脚本交给 src/cli/embedded_python.cpp 的**同一份实现**（同一套算子注册表、同一套
-// execute_operator 语义、同一个 FlagScopeError / 退出码约定）。rc = 脚本的 rc。
 int runPythonScript(const std::string& script, const std::vector<std::string>& script_args)
 {
     use_offscreen_unless_overridden();
@@ -205,11 +153,7 @@ int runPythonScript(const std::string& script, const std::vector<std::string>& s
     return mmdm::run_python_script(script, script_args);
 }
 
-// ---- 票 28：窗口截图（**给眼睛用的**，不是验收；理由见 src/gui/screenshot.h）----
-//
-// 「事件循环跑到布局稳定」：反复抽事件，直到连着两轮窗口**尺寸**一样（或到轮数上限）。
 // 为什么不是 app.exec()：这条路上没有人会来关窗口，exec() 会永远等下去；这里要的只是"抽干队列"。
-// 返回抽了几轮（打进报告，省得人猜）。
 int settle_layout(QApplication& app, QWidget& window)
 {
     const int max_rounds = 8;
@@ -223,7 +167,6 @@ int settle_layout(QApplication& app, QWidget& window)
     return max_rounds;
 }
 
-// --screenshot / --screenshot-size 的解析结果。
 struct ScreenshotArgs {
     bool requested = false;   // 命令行里真的要一张截图（有 --screenshot <path>）
     bool help = false;        // 出现了 --help / -h（它优先：它问的就是"有哪些模式"）
@@ -233,15 +176,6 @@ struct ScreenshotArgs {
     mmdm::gui::ScreenshotRequest request;
 };
 
-// 认「截图模式」这一组参数。三条纪律：
-//   * **只在第一个模式参数就是它**时才接管命令行 —— 所有既有调用形状（--version / --self-test /
-//     --smoke-test / --python / --help / 裸开窗口 / 未知参数）的语义因此一个字都没变；
-//   * **互斥**：接管之后，别的模式参数（--version / --self-test / --smoke-test / --python）出现
-//     = rc=1 并点名 —— 被悄悄忽略的 flag 最坏（它训练人相信它生效了；票 23/29 的教训）。
-//     --help 例外：它优先（打印用法，rc=0）。
-//   * **未知参数** = rc=2（与主循环里那条未知参数同码）。
-// 「--python」之后的参数属于**脚本自己**（main.cpp 的既有约定），本段不解析：脚本参数里出现
-// --screenshot 也不会被这一层吃掉。
 ScreenshotArgs parse_screenshot_args(int argc, char** argv)
 {
     ScreenshotArgs args;
@@ -312,7 +246,6 @@ ScreenshotArgs parse_screenshot_args(int argc, char** argv)
         return args;
     }
     if (has_size && !has_path) {
-        // 只给尺寸不给路径 = 有人以为它会截一张默认路径的图。点名，别装作没事（也**不**写进仓库）。
         args.error = true;
         args.message = QString::fromUtf8(
             "[FAIL] --screenshot-size 只在 --screenshot 下有意义：没给 --screenshot <path.png>，它无处可用");
@@ -322,13 +255,6 @@ ScreenshotArgs parse_screenshot_args(int argc, char** argv)
     return args;
 }
 
-// ---- 票 28：--screenshot ----
-//
-// 与 --smoke-test **同一棵树**（同一个 mmdm::gui::MainWindow；关键控件清单只有 shell.cpp 的
-// key_widgets() 一份），流程：resize(请求尺寸) -> show() -> 抽干事件队列 -> 先跑一遍冒烟
-// （树都没建好时截出来的图没有意义，与 --python 同一条纪律）-> grab() -> 编 PNG -> 原子落盘。
-//
-// 平台：**同一份实现**跑 offscreen 与真窗口（由 QT_QPA_PLATFORM 决定；为空时本进程用 offscreen）。
 int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** argv)
 {
     use_offscreen_unless_overridden();
@@ -371,49 +297,8 @@ int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** 
     return 0;
 }
 
-// =====================================================================================
-// 票 01（.scratch/gui-wiring）：--window-probe —— **窗口接线**的判据
-// =====================================================================================
-//
-// 它回答的问题只有一个：**默认窗口里那些菜单项真的接到会话上了吗？**
-// 做法：offscreen 建起与 --smoke-test **同一棵**控件树，然后按 --window-op 的脚本逐条跑；
-// 其中 trigger:<动作稳定名> 会**真的** QAction::trigger() 那一个菜单项（不是直接调命令 ——
-// 直接调命令只能证明"命令能跑"，证明不了"这一项接上了"）。
-//
-// 判据三样（都在下面的报告里）：
-//   ① 每条 trigger **恰好产生一行**命令日志（没接上 ⇒ 0 行 ⇒ 红）——这一条就是本票的头号判据；
-//   ② 会话状态（有没有模型/动作、当前帧、活末帧、装载记录、撤销 depth/cursor、选中骨）；
-//   ③ 要上传的那批字节的 sha256（ViewportScene 指纹 = "画面跟着动"的通货）。
-//
-// ★ 票 02 加了两样（都不改上面三样的 schema）★
-//   * 两个 op：open-project:<path> / save-project:<path>（路径留空 = 走文件对话框）—— 于是
-//     "打开工程 / 保存工程"这两条命令在**无头**下也有判据；
-//   * 一条 `[STATUS]` 行（每条 op 一行，打在它的 [STEP] 后面）：path= / from_queue= 是文件动作
-//     "路径从哪来"，statusbar= 是**活控件**此刻真的写着什么 —— 失败面（状态栏 + stderr 一行）的判据。
-//
-// ★ 反证 A（注掉「新建工程」那一处 connect）与反证 B（把它接到一个空 lambda）都走下面这**一个**
-//   check_window_op()：两条反证共用同一个判据函数（票面要求）。
-//
-// ★ 票 05 加了一样（不改上面任何一行的 schema）★
-//   * 一个 op：export-baked-vmd:<path>（路径留空 = 走文件对话框）—— 于是"导出烘焙 VMD"这条命令在
-//     **无头**下也有判据：算子自己的日志行（[INFO] bake: …，与 CLI 打的是同一批）作为 notes 原样
-//     打出来（它们**不进**命令日志，"每条 trigger 恰好一行"不受影响），产物那一笔账（路径 / 字节数 /
-//     sha256）在结论的 message 里、状态栏里、以及磁盘上（测试自己算 sha256 与 CLI 的产物比）。
-//
-// ★ 票 04 加了三样（都不改上面那些行的 schema）★
-//   * 每条 op 之后两行**活控件**的字据：[VIEWPORT]（视口控件的真像素 WxH + 控件手里那一份字节 +
-//     结论里那一份 + Viewport::uploads() 的真账本）与 [TIMELINE]（时间轴控件挂的是不是**同一份**
-//     会话：matched=1 = 控件游标 == 会话此刻那一帧）；
-//   * 真窗口（QT_QPA_PLATFORM=windows）那条路：**后端断言照旧**（D3D11），并且每一条 op 之后等一次
-//     **真的**上传（Viewport::uploads() 长一条）——"画面跟着动"在真上传层成立；offscreen 下没有 RHI
-//     ⇒ 账本必然是空的，这一格印成 ledger=unavailable，**不静默当绿**；
-//   * 两个 op：assemble（装配的失败路径）与 ledger（要真账本；无头 ⇒ 点名拒绝）。
-//   判据在 tests/test_62_viewport_timeline_binding.py（正控 + 失败路径 + 三条反证，共用同一个判据函数）。
 // ★ 为什么是"要上传的那批字节"而不是 viewport->uploads()：offscreen 平台插件拿不到 RHI
-//   （QRhiWidget 需要一个支持 RhiBasedRendering 的平台插件），所以无头下**上传账本是空的**；
 //   而"要上传的那批字节"是**同一条装配实现**（gui/viewport_scene.h 的
-//   build_viewport_scene_from_session）算出来的，与真窗口里 set_scene() 交出去的是同一份 ——
-//   这条口径与 --gizmo-dump / --viewport-dump 一致。
 struct WindowArgs {
     bool requested = false;      // 命令行里真的有本票的模式开关之一
     bool help = false;           // --help 优先
@@ -421,28 +306,18 @@ struct WindowArgs {
     int exit_code = 2;
     std::string message;
     std::vector<mmdm::gui::WindowOp> ops;
-    // ★★ 票 09：--profile <name|path> —— 窗口会话这一次运行要用的物理 profile ★★
-    //   不给 = kAppSessionProfileDefault（"stable"，真的推进物理）。它在这里就被**唯一**的
-    //   resolve_physics_profile 判过一遍：装不进来 / 打错字（名字找不到文件，且不是 "stable" /
-    //   "builtin" 这一对文档化的名字）⇒ rc=2 点名拒绝（一个会话都不会建起来 —— 不留半个产物）。
     bool profile_given = false;
     std::string profile;
-    // ★ 票 07：--window-shot <png>（**给眼睛看**的真窗口图；不是判据）★
     bool shot_requested = false;
     std::string shot_path;
 };
 
-// 三条纪律与票 14/15/16/28 的解析**同一条**：
-//   * --window-probe / --window-op **一个都不在**命令行里时，它完全不管命令行（既有形状一个字都没变）；
-//   * 接管之后与别的模式互斥 ⇒ rc=1 并点名；
-//   * 未知参数 ⇒ rc=2（与主循环同码）。
 WindowArgs parse_window_args(int argc, char** argv)
 {
     WindowArgs args;
     bool started = false;
     for (int i = 1; i < argc; ++i) {
         const std::string arg(argv[i]);
-        // ★ 票 07：--window-shot 也属于本模式（它只在 --window-probe 下有意义）★
         if (arg == "--window-probe" || arg == "--window-op" || arg == "--window-shot") {
             started = true;
             break;
@@ -489,7 +364,6 @@ WindowArgs parse_window_args(int argc, char** argv)
             args.ops.push_back(op);
             continue;
         }
-        // ★★ 票 09：--profile <name|path> ★★
         if (arg == "--profile") {
             if (args.profile_given) {
                 args.error = true;
@@ -507,9 +381,6 @@ WindowArgs parse_window_args(int argc, char** argv)
             }
             args.profile_given = true;
             args.profile = text;
-            // 名字/路径在这里判一次：**唯一**的 resolve_physics_profile（与装载那条路同一份实现）。
-            // 两条会红的路：① .json 路径不存在 / 读不动 / 字段不合法；② 名字找不到文件 —— 后者只有
-            // 文档化的那几个名字（stable / builtin / builtin-mmd）允许退回内置等价物（那条 [WARN] 与
             // CLI 的默认同一个兜底），别的名字一律点名拒绝（打错字不许静默降级成"跑成功了"）。
             if (text != "none") {
                 const mmdm::PhysicsProfileLoad loaded = mmdm::resolve_physics_profile(text);
@@ -539,8 +410,6 @@ WindowArgs parse_window_args(int argc, char** argv)
             }
             continue;
         }
-        // ★ 票 07：--window-shot <png> —— 一张"给眼睛看"的真窗口图（装好模型、擦到某一帧）★
-        //   它不是判据（不比对像素、不存基线、不进 tools\test.bat 的判定）；重复给 / 不给值都点名。
         if (arg == "--window-shot") {
             if (has_shot) {
                 args.error = true;
@@ -603,11 +472,7 @@ WindowArgs parse_window_args(int argc, char** argv)
 
 namespace {
 
-// ★ 本票**唯一**的 op 判据（反证 A / B 都靠它红）★
-//
-//   ① 每一条 op 都让命令日志长**恰好一行**（trigger 没接上 ⇒ 0 行；命令里忘了记账 ⇒ 0 行）；
 //   ② trigger 的那一条结论必须属于**被触发的那个动作**（没接上时 last_outcome() 还是上一条）；
-//   ③ 动作清单里 ticket != 0 的项必须**恰好**给出"这一票还没做（票 0X）"（不许静默、不许假装完成）；
 //   ④ 有要上传的那批字节时，控件里那一份必须与结论里那一份**逐字相同**（"控件与探针读同一份"）。
 struct OpCheck {
     bool ok = false;
@@ -659,12 +524,6 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
             return check;
         }
     }
-    // ⑤ ★ 票 11：Help 那条命令的「显示」那一步（**探针自己的判据**）★
-    //
-    //   载荷有的话：① 显示决策真的跑过、结论与理由都点名；② 无头 ⇒ 结论必须是 log-only、
-    //   **一个面板都没亮**（票 02 的规矩：无头下绝不显示）；③ 帮助面板里的**活控件文本**必须与
-    //   结论里的载荷**逐字**相同（"面板里的就是那一份"）；④ 状态栏那一行必须**读得到**载荷
-    //   （票 11 的病根正是"结论只进了日志与探针"）。
     if (!outcome.help_payload.empty()) {
         const mmdm::gui::MainWindow::HelpDisplayReport report = window.help_display_report();
         if (!report.attempted || report.display.empty() || report.reason.empty()) {
@@ -679,8 +538,6 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
                             " —— 票 02 的规矩：无头下模态 exec() 会永远等下去";
             return check;
         }
-        // ⑥ ★ 票 11：用法载荷必须**就是** usage_text()（--help 打的就是那一份）★
-        //   —— 这一条抓的是"窗口这一侧手抄了第二份用法文本"（两处各一份 = 必然漂）。
         if (outcome.help_kind == "usage" && outcome.help_payload != mmdm::gui::usage_text()) {
             check.failure = "Help → 用法 的载荷**不是** usage_text()（mmdm_gui --help 打的就是那一份）—— "
                             "窗口这一侧手抄了第二份用法文本？载荷 " +
@@ -718,25 +575,13 @@ std::string viewport_fingerprint(const mmdm::gui::MainWindow& window)
     return window.viewport()->scene().fingerprint;
 }
 
-// 数值 -> 文本（%.9g）：**唯一**一份实现在下面（本文件的证据行都用它）—— 这里只是提前声明，
-// 免得让票 04 的证据行抄第二份格式串。
 std::string number_text(double value);
 
-// ★★ 票 04：这个平台能不能给出 RHI（= 上传账本能不能读）★★
-//
-// 判据是**平台名**（与 viewport.cpp / gizmo_cli.cpp 同一条）：offscreen 平台插件没有
-// RhiBasedRendering 能力 ⇒ QRhiWidget 拿不到 RHI ⇒ 一次上传都不会发生。
-// 于是"要真上传账本"这件事在无头下**点名说清要真窗口**，绝不静默给空账本当绿。
 bool probe_is_headless()
 {
     return QGuiApplication::platformName() == QString::fromUtf8("offscreen");
 }
 
-// ★ 票 04：[VIEWPORT] 那一行 —— 真控件像素 + 帧号 + 两边（控件/结论）的字节 + 真上传账本 ★
-//
-// 三个判据都读**活控件**：viewport=WxH 是控件自己的 width()/height()；scene_frame/scene_upload 是
-// 控件手里那一份要画的东西；uploads/upload_fingerprint 是 Viewport::uploads() 的**真账本**
-//（offscreen 下它是空的 —— 这一行把 ledger=unavailable 印出来，谁也不能把它当"上传过了"）。
 void print_viewport_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                              const mmdm::gui::AppOutcome& outcome, bool headless, bool flushed)
 {
@@ -764,7 +609,6 @@ void print_viewport_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                 headless ? "unavailable(offscreen)" : "real", flushed ? 1 : 0);
 }
 
-// 一个关键子控件的**活文本**（按 objectName 找；找不到就是空串）—— [PANEL] / [TIMELINE-LIVE] 都用它。
 QString live_label_text(const mmdm::gui::MainWindow& window, const char* object_name)
 {
     QLabel* label = window.findChild<QLabel*>(QString::fromUtf8(object_name));
@@ -774,13 +618,6 @@ QString live_label_text(const mmdm::gui::MainWindow& window, const char* object_
     return text;
 }
 
-// ★ 票 04：[TIMELINE] 那一行 —— 时间轴控件挂的是不是**同一份会话** ★
-//
-// matched=1 是"控件与结论是**同一份状态**"：
-//   * 有会话：① 控件那一份游标 == 会话此刻那一帧；② 控件**真的**挂着会话（has_session=1）；
-//   * ★ 票 07 ★ 没有会话（`新建工程` 之后）：控件也必须是"没有会话"的样子 —— 游标 / 滑块 / 范围
-//     回到 0，而且**活标签**直说"没有会话"（不再复述上一次的帧号与滑块位置：那是票 04 §7 登记的缺口，
-//     屏幕上那个数当时不再有任何生产者）。这一格的原文与判据见 [TIMELINE-LIVE] 行。
 void print_timeline_evidence(mmdm::gui::MainWindow& window, std::size_t index)
 {
     const mmdm::gui::TimelinePanel* panel = window.timeline();
@@ -805,11 +642,6 @@ void print_timeline_evidence(mmdm::gui::MainWindow& window, std::size_t index)
                 report.error.empty() ? "-" : report.error.c_str());
 }
 
-// ★★ 票 07：[TIMELINE-LIVE] 那一行 —— 时间轴控件**活标签**的原文 ★★
-//
-// 为什么要有它：[TIMELINE] 的 matched 是一个**结论**（0/1），而本票的判据是"控件显示'没有会话'，
-// 不再复述旧帧/旧滑块" —— 那就得把**屏幕上真的写着什么**印出来（不拿自己算出来的 0/1 当唯一字据）。
-// 读的是活控件的 text()（按 objectName 找），不是源码里的一句话。
 void print_timeline_live_evidence(mmdm::gui::MainWindow& window, std::size_t index)
 {
     const mmdm::gui::TimelinePanel* panel = window.timeline();
@@ -827,14 +659,6 @@ void print_timeline_live_evidence(mmdm::gui::MainWindow& window, std::size_t ind
                 report.end_frame);
 }
 
-// ★★ 票 07：[PIXELS] 那一行 —— "装配用的像素"与"拾取用的像素"**并排** ★★
-//
-// 判据只有一条：三个数**逐字相同**（widget == assembly == picking，而且都不是 0x0）。
-//   * widget   = 视口控件自己的 width()/height()（**唯一的**来源）；
-//   * assembly = 结论里那一对（装配真的用了它：相机矩阵的 aspect）；
-//   * picking  = 操作器会话（GizmoSession）里那一对（像素 -> 射线真的用了它）。
-// 任何一处回落到常数（票 01 的 1280x800）都会让这三个数分开 —— 那正是"你点在手上、选中的是别处"
-// 的病根：画出来的画面与点下去的射线不是同一台相机。aspect 两格是"另一台相机"那句话的可核对的形态。
 void print_pixels_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                            const mmdm::gui::AppOutcome& outcome)
 {
@@ -862,8 +686,6 @@ void print_pixels_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                 picking_aspect.c_str());
 }
 
-// 数值 -> 文本（**唯一**一份格式：与 app_session.cpp / properties_panel.cpp 的 %.9g 同一个）——
-// 于是"控件里的数"与"结论里的数"可以**逐字**比。
 std::string number_text(double value)
 {
     char buffer[64];
@@ -871,10 +693,7 @@ std::string number_text(double value)
     return std::string(buffer);
 }
 
-// "面板上显示的是同一个数吗" —— 比的是**面板的显示精度**（QDoubleSpinBox::setDecimals(6)）。
 // 为什么不是双精度逐位比：数值框把值舍到 6 位小数显示（任何 GUI 都这样），
-// 于是"1.4101994（会话里的 double）"在框里就是 1.410199 —— 那不是漂，是**显示的精度**。
-// 行里仍然把两边的 %.9g 全量值印出来：差在第 7 位小数这件事看得见。
 bool same_as_displayed(double a, double b)
 {
     char left[64];
@@ -894,10 +713,6 @@ std::string fields_text(const std::vector<std::pair<std::string, double>>& field
     return text;
 }
 
-// ★ 票 03：属性面板那一行（**活控件**里的七个数 vs 结论里的七个数）★
-//
-// "matched=1" 是三件事同时成立：① 骨 / 名字 / 帧一致；② 七个数的文本逐个一致；
-// ③ "有骨可显示"这件事在控件上也是真的（数值框 enabled）。
 void print_panel_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                           const mmdm::gui::AppOutcome& outcome)
 {
@@ -907,7 +722,6 @@ void print_panel_evidence(mmdm::gui::MainWindow& window, std::size_t index,
     const std::vector<std::pair<std::string, double>> conclusion = outcome.pose.components();
     bool matched = (live.bone == outcome.pose.bone) && (live.bone_name == outcome.pose.bone_name) &&
                    (live.frame == outcome.pose.frame);
-    // 控件上"有没有骨可显示"的活事实：没有选中骨时数值框是禁用的（refresh() 按 pose.ok 设的）。
     if (live.has_bone != outcome.pose.ok) matched = false;
     const std::vector<std::pair<std::string, double>>& live_values = live.values;
     if (live_values.size() != conclusion.size()) matched = false;
@@ -916,7 +730,6 @@ void print_panel_evidence(mmdm::gui::MainWindow& window, std::size_t index,
             matched = false;
             break;
         }
-        // 没有选中骨时那七个数没有意义（框是禁用的）——只比"有骨可显示"这一个事实。
         if (!outcome.pose.ok) continue;
         if (!same_as_displayed(live_values[k].second, conclusion[k].second)) matched = false;
     }
@@ -928,11 +741,6 @@ void print_panel_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                 outcome.pose.problem.empty() ? live.pose_line.c_str() : outcome.pose.problem.c_str());
 }
 
-// ★ 票 03：大纲那一行（**活控件**里的行数与当前行 vs 结论里的 selected_bone）★
-//
-//   rows_matched = 行数 == 1 + 会话里的骨数（"1 个模型 + N 根骨"）；
-//   matched      = 活控件当前行的骨 == 结论里的 selected_bone（**选中必须出现在结论里**：
-//                  反证 B"只改控件状态"就是让这一格变 0）。
 void print_outline_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                             const mmdm::gui::AppOutcome& outcome)
 {
@@ -950,12 +758,6 @@ void print_outline_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                 state.selected_bone, name.c_str(), matched ? 1 : 0);
 }
 
-// ★ 票 03：**一份 Scene** 那一行 ★
-//
-//   gizmo_digest         = GizmoSession 借的那一份会话的 edit_digest()（现读）；
-//   conclusion_digest    = 窗口这一条结论里的 edit_digest（现读）；
-//   digest_same / upload_same：两条路（操作器会话 vs 窗口装配）说的是不是**同一份**会话。
-// 谁再自建第二份会话（或在 AppSession 里另开一个）⇒ 拖一次之后这两格当场变 0。
 void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                           const mmdm::gui::AppOutcome& outcome)
 {
@@ -966,9 +768,6 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
     const int frame = session.state().frame >= 0 ? session.state().frame : 0;
     std::string gizmo_upload;
     if (gizmo.has_session() && session.state().has_model) {
-        // ★ 票 07：这一格也**不留常数** —— 用操作器会话此刻那一对像素（= 视口控件的真几何；
-        //   票 01 的 1280x800 在窗口这条路上一个读点都没有了）。指纹只覆盖顶点/索引字节（不含相机），
-        //   所以它与结论里那一份仍然逐字相同 —— 而"相机是不是同一台"由 [PIXELS] 行判。★
         const mmdm::gui::GizmoUploadEvidence evidence =
             gizmo.upload_evidence(frame, gizmo.viewport_width(), gizmo.viewport_height());
         if (evidence.ok) gizmo_upload = evidence.fingerprint;
@@ -990,12 +789,6 @@ void print_gizmo_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                 outcome.edit_has_translation ? 1 : 0, outcome.edit_has_rotation ? 1 : 0);
 }
 
-// ★★ 票 09：[PHYSICS] 那一行 —— "这个会话到底跑不跑物理" + 这一帧"同一批骨"的指纹 ★★
-//
-// 为什么要有它：票面的判据要的是"窗口**默认**跑物理"与"物理真的在动"，而这两件事在指纹（蒙皮顶点）
-// 上只能看出"变了"。这一行把**会话的 profile / 来源 / 子步数 / 有没有步进器 / 这一帧有没有真的推进**
-// 与**骨级指纹**（world/bone/pose）并排交出来 —— 它就是"物理真的在跑"的出口。
-// 每一格都是现读（AppSession::physics()），与状态栏 / [STEP] state= 读的是同一份数据。
 void print_physics_evidence(mmdm::gui::MainWindow& window, std::size_t index)
 {
     const mmdm::gui::AppPhysics physical = window.session().physics();
@@ -1012,24 +805,11 @@ void print_physics_evidence(mmdm::gui::MainWindow& window, std::size_t index)
                 physical.pose_sha256.empty() ? "-" : physical.pose_sha256.c_str(),
                 physical.vertex_sha256.empty() ? "-" : physical.vertex_sha256.c_str());
 }
-// ★ 票 10：一个 Vec3 -> 证据文本（唯一一份；[NAV] / [PIXEL-OF] 两行都用它）。
 std::string vector3_text(const mmdm::Vec3& value)
 {
     return number_text(value.x) + ", " + number_text(value.y) + ", " + number_text(value.z);
 }
 
-// ★★ 票 10：[NAV] 那一行 —— "谁在用哪台相机" + 这一次视图导航做了什么 ★★
-//
-// 判据（tests/test_66_viewport_navigation.py）读的全部在这一行上：
-//   * cameras_matched=1 —— **装配用的**（assembly=）与**拾取用的**（picking=）是**逐字相同**的
-//     相机矩阵指纹（本票的头号判据；反证 A 就是让这两个数分开）；
-//   * session= 是**会话相机自己**那一台（没被编辑器相机污染：导航前后它必须逐字不变）；
-//   * active= / source= 是"谁在赢"（导航之后必须是 editor-camera）；
-//   * nav_* 是这一次事件的手势、位移、滚轮格数与到界点名；
-//   * nav_events/handled/fell_through/delivery_failures 是**控件那一侧**的字据（这一次 op 让控件
-//     交出去几次、导航吃了几次、掉回拾取那条路几次、Qt 投递失败几次）—— 与结论里的手势**并排**判，
-//     于是"中键走成了左键那条路"（反证 B）在这里当场现形。
-//   * undo_depth/undo_cursor/digest 是**现读**：导航不是编辑（撤销栈与编辑摘要必须一动不动）。
 void print_navigation_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                                const mmdm::gui::AppOutcome& outcome,
                                const mmdm::gui::Viewport::ViewNavigationEvents& nav_before)
@@ -1075,9 +855,6 @@ void print_navigation_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                 outcome.edit_digest.empty() ? "-" : outcome.edit_digest.c_str());
 }
 
-// ★ 票 10：[PIXEL-OF] 那一行 —— 那根骨投影到了哪个像素（给"导航之后在骨投影到的像素上拾取
-// 必须命中那根骨"那条判据用）。**矩阵也打出来**：判据可以从 world + view + projection **独立重算**
-// 那个像素（投影的唯一实现在 gui/gizmo.h，Python 那一边按同一组项独立算一遍 —— 不是自证）。
 void print_bone_pixel_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                                const mmdm::gui::AppOutcome& outcome)
 {
@@ -1107,17 +884,6 @@ void print_bone_pixel_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                 p.error.empty() ? "-" : p.error.c_str());
 }
 
-// ★★ 票 11：[HELP] / [HELP-PAYLOAD] —— Help 的「显示」那一步的字据 ★★
-//
-// 病根（票面 §为什么）：help_usage() / help_about() 确实返回 ok=1 与一段 message、也确实记了一行日志，
-// **但窗口里没有任何东西显示它** —— 那段话的唯一消费者是探针。所以这一行判的就是"显示那一步"：
-//   ① payload_sha256 / panel_text_sha256 / statusbar_has_payload —— 载荷**逐字**到了面板与状态栏；
-//   ② display= / reason= —— **纯函数** help_display_decision(平台是否无头, 窗口是否可见) 的结论
-//      （无头 ⇒ log-only，点名为什么；真窗口 ⇒ show）；
-//   ③ truth_table= —— 那个纯函数对三种输入组合的结论（探针判的就是它：无头下**绝不**显示）；
-//   ④ shown= / panel_visible= —— 真的亮了没有（无头下**一定**是 0；见 check_window_op ⑤）。
-// 下面再打一段 [HELP-PAYLOAD]（begin/end 之间是**原样**的载荷）：判据拿它与 mmdm_gui --help 的 stdout
-// 逐字节比 —— "Help → 用法 与 --help 同源"就是这样被钉死的（漂一个字就红）。
 void print_help_evidence(const mmdm::gui::MainWindow& window, std::size_t index,
                          const mmdm::gui::AppOutcome& outcome)
 {
@@ -1143,7 +909,6 @@ void print_help_evidence(const mmdm::gui::MainWindow& window, std::size_t index,
     for (const char ch : payload) {
         if (ch == '\n') ++lines;
     }
-    // 真值表：三种输入组合的结论（平台那一格先判 —— 无头 + "可见"这个组合也必须落在 log-only）。
     const mmdm::gui::HelpDisplayDecision arm_headless = mmdm::gui::help_display_decision(true, true);
     const mmdm::gui::HelpDisplayDecision arm_hidden = mmdm::gui::help_display_decision(false, false);
     const mmdm::gui::HelpDisplayDecision arm_window = mmdm::gui::help_display_decision(false, true);
@@ -1160,7 +925,6 @@ void print_help_evidence(const mmdm::gui::MainWindow& window, std::size_t index,
                 panel_text.size(), panel_text_sha256.c_str(),
                 panel_text == payload ? 1 : 0, statusbar_has_payload ? 1 : 0,
                 arm_headless.name.c_str(), arm_hidden.name.c_str(), arm_window.name.c_str());
-    // 载荷**原样**打出来（判据要逐字比；begin/end 之间的字节 = 结论里那一份）。
     std::printf("[HELP-PAYLOAD] window op %d kind=%s begin bytes=%zu lines=%zu sha256=%s\n",
                 static_cast<int>(index), outcome.help_kind.c_str(), payload.size(), lines,
                 payload_sha256.c_str());
@@ -1171,20 +935,7 @@ void print_help_evidence(const mmdm::gui::MainWindow& window, std::size_t index,
 }
 }  // namespace
 
-// ★★ 票 12：探针自己的**仪器**（[PROGRESS] 行的全部读数都从这里来）★★
-//
 // 为什么由**探针**来量（不许读被测实现自报的数当证据）：
-//   * ticks —— 一个 1ms 的 QTimer，**只可能**在事件循环真的转的时候滴答。计时器与计数都住在探针里，
-//     被测实现碰不到它 ⇒ "窗口在烘焙期间冻没冻住"这件事有一个**不是自报**的数（tick=0 ⇒ 冻结 ⇒ 红）。
-//   * 进度序列 —— 探针往窗口装的观察者逐条记下来的那一串（帧事件与阶段事件分开）；
-//     条数 / 首末 / 单调 / 每帧 +1 / 采样 / 与控件对账，全部在**探针这一侧**算。
-//
-// 顺便量两件事（票面"实测耗时"要的数）：
-//   * first_event_ms / last_event_ms —— 第一条与最后一条进度事件落在这一次 op 的**第几毫秒**
-//     （"帧烘焙那一段"与它后面那一段各占多久，从这两个数看得出来）；
-//   * widget_ahead_max / widget_behind_max —— 控件**跑在进度前面**的最多格数（必须是 0：
-//     "画一根假进度条"正是这条要防的形状）与**落后**的最多格数（窗口按 ≈1% 节流 ⇒ 有上界）；
-//   * widget_low / widget_high —— 观察到的控件值区间（判"控件真的在走"，不是只停在某一格）。
 struct ProgressInstrument {
     long long ticks = 0;
     QTimer timer;
@@ -1265,7 +1016,6 @@ struct ProgressInstrument {
             stage_step = event.step;
             stage_steps = event.steps;
         }
-        // 控件那一份（窗口是先写控件、再转发给探针 ⇒ 这里读到的就是**这一条事件**写进去之后的样子）。
         const mmdm::gui::MainWindow::ExportProgressFeedback feedback = window.export_progress_feedback();
         if (feedback.widget_writes > 0) {
             if (!widget_seen) widget_low = feedback.widget_value;
@@ -1286,22 +1036,10 @@ struct ProgressInstrument {
     }
 };
 
-// ★★ 票 12：[PROGRESS] 一行 —— 这一次 op 的**进度**与"事件循环真的转过" ★★
-//
-// 读数（判据读的就是它们）：
-//   * ticks / op_ms —— 事件循环转了几次、这一次 op 花了多久（ticks>0 才叫"不冻结"）；
-//   * events / frames / frame_first / frame_last / frame_total / per_frame / monotone / seq —— 探针记的
-//     进度序列（真资产的帧数要与 [STEP] 里 state= 的 end-start+1 对得上；每帧 +1 才算"跟着帧走"）；
-//   * stages / stage / stage_step / stage_steps —— 阶段事件（帧烘完之后那一段也**点名**）；
-//   * first_event_ms / last_event_ms —— 第一条/最后一条进度事件落在第几毫秒（票面的实测耗时）；
-//   * widget_* —— **活控件** mmdm_progress 的读数 + "每一条帧事件它都跟上了吗"；
-//   * feedback_* —— 窗口那侧的反馈账（回调装没装 / 调了几次 / 写了几次控件）；
-//   * session_* —— 结论里**自报**的同一批数字（与上面探针自己算的并排：两边不许漂）。
 void print_progress_evidence(const mmdm::gui::MainWindow& window, const mmdm::gui::AppOutcome& outcome,
                              std::size_t index, long long op_ms, const ProgressInstrument& instrument)
 {
     const std::vector<long long>& sequence = instrument.sequence;
-    // 采样：条数不多就**全打**（夹具 41 帧 ⇒ 判据可以逐条比；真资产 7192 帧 ⇒ 首尾 + 均匀采样）。
     std::string seq_text;
     const std::size_t n = sequence.size();
     for (std::size_t k = 0; k < n; ++k) {
@@ -1315,7 +1053,6 @@ void print_progress_evidence(const mmdm::gui::MainWindow& window, const mmdm::gu
         seq_text += std::to_string(sequence[k]);
     }
     if (!n) seq_text = "-";
-    // 采样后缀里**不许有空格**（这一行的字段是空格分隔的；判据那一侧按"到下一个字段名"读它）。
     if (n > 64) seq_text = seq_text + ",…(" + std::to_string(n) + "条)";
 
     const mmdm::gui::MainWindow::ExportProgressFeedback feedback = window.export_progress_feedback();
@@ -1351,7 +1088,6 @@ void print_progress_evidence(const mmdm::gui::MainWindow& window, const mmdm::gu
                 report.callback_errors, report.callback_error.empty() ? "-" : report.callback_error.c_str());
 }
 
-// 真窗口下 initialize() / 帧 / 上传都是毫秒级；这是上限（与 --gizmo-window 同一个数）。
 constexpr int kWindowProbeWaitMillis = 20000;
 
 int runWindowProbe(const WindowArgs& args, int argc, char** argv)
@@ -1360,14 +1096,7 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
     QApplication app(argc, argv);
 
     mmdm::gui::MainWindow window;
-    // ★★ 票 09：--profile —— 这一次运行的会话 profile（必须在**任何装载之前**交给会话）★★
-    //   不给 = app_session.h 的 kAppSessionProfileDefault（"stable"：窗口**默认真的推进物理**）。
-    //   它同时是"物理开"那一支的 profile（View → 物理预览 切回物理时用的就是它）。
     if (args.profile_given) window.session().set_profile(args.profile);
-    // ★ 票 04：真窗口那条路要**后端断言**（D3D11，与 --viewport-render / --gizmo-window 同一份）★
-    //   后端策略必须在 show() 之前给：QRhiWidget 把声明放进控件树，顶层窗口第一次 show 时按它建。
-    //   offscreen（无头）下 RHI 根本拿不到 ⇒ 不 arm（票 14 的纪律：无头模式不改变退出码，
-    //   但失败照样记在 report() 里 —— 而**上传账本**在无头下是空的，这一条由 `ledger` 那条命令点名）。
     const bool headless = probe_is_headless();
     if (!headless) {
         const char* env_rhi = std::getenv("MMDM_RHI_BACKEND");
@@ -1410,7 +1139,6 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
                 window.session().profile_choice().c_str(), args.profile_given ? 1 : 0,
                 mmdm::gui::kAppSessionProfileDefault);
 
-    // ★ 票 04：真窗口那条路先把 RHI 立起来（initialize() 的 D3D11 断言照旧）★
     if (!headless) {
         const bool drew = window.wait_for_viewport_frames(kWindowProbeWaitMillis);
         const mmdm::gui::Viewport::Report& viewport_report =
@@ -1434,8 +1162,6 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
         std::printf("%s\n", viewport_report.line.c_str());
     }
 
-    // ---- 属性面板那一格：它显示的必须是**会话状态**（「属性占位（…）」这类化石文本必须已经没了）----
-    // 判据在测试那一侧（读的是**活控件**的 text()，不是源码里 grep 一句话）：这一行把原文交出去。
     {
         QLabel* properties = window.findChild<QLabel*>(QString::fromUtf8("mmdm_properties_state"));
         QString properties_text;
@@ -1447,7 +1173,6 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
                     properties != nullptr ? 1 : 0, qPrintable(properties_text));
     }
 
-    // ---- 动作清单的契约（每个动作一行；探针与正控读**同一份**报告）----
     const mmdm::gui::ActionReport actions = mmdm::gui::action_report(window);
     std::printf("%s\n", actions.lines.c_str());
     bool failed = false;
@@ -1457,18 +1182,9 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
         failed = true;
     }
 
-    // ★★ 票 12：探针自己的两件仪器 ★★
-    //
-    //  ① **事件循环真的转过吗**：一个 1ms 的 QTimer，只在事件循环真的转的时候滴答。计时器与计数
-    //     都住在**探针**里 —— 被测实现碰不到它，所以这一个数不是"自报"。
-    //  ② **进度序列**：探针往窗口装一个观察者（MainWindow::set_export_progress_observer），
-    //     逐条把进度事件记下来（[PROGRESS] 行里的条数/首末/单调/每帧 +1 都是**探针这一侧**算的）。
     ProgressInstrument instrument;
     instrument.timer.setInterval(1);
     QObject::connect(&instrument.timer, &QTimer::timeout, [&instrument]() { ++instrument.ticks; });
-    // 观察者：**每一条**进度事件都记下来；并顺手把**活控件**此刻的读数记下（判据要的是
-    // "控件真的跟着进度走过"，不是"控件存在"）。注意顺序：窗口是先写控件、再转发给探针
-    //（见 MainWindow::on_export_progress）—— 所以这里读到的就是那一条事件写进去之后的样子。
     window.set_export_progress_observer([&instrument, &window](const mmdm::gui::AppExportProgress& event) {
         instrument.observe(event, window);
     });
@@ -1479,11 +1195,8 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
     for (std::size_t i = 0; i < args.ops.size(); ++i) {
         const mmdm::gui::WindowOp& op = args.ops[i];
         const std::size_t before = window.session().command_log().size();
-        // ★ 票 12：这一条 op 的两件仪器**现归零**（ticks 与进度序列都是"这一条 op 的"）。
         instrument.reset();
         instrument.arm();
-        // ★ 票 10：控件那一侧的字据在 op **之前**取一份（于是 [NAV] 行能报"这一次 op 让控件交出去
-        //   几次 / 导航吃了几次 / 掉回拾取那条路几次" —— 反证 B 就是靠这几格现形的）。
         const mmdm::gui::Viewport::ViewNavigationEvents nav_before =
             window.viewport() != nullptr ? window.viewport()->view_navigation_events()
                                          : mmdm::gui::Viewport::ViewNavigationEvents{};
@@ -1504,11 +1217,7 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
                     window.session().state_text().c_str(),
                     outcome.upload_error.empty() ? "-" : outcome.upload_error.c_str(),
                     outcome.message.c_str());
-        // ★★ 票 12：[PROGRESS] —— 进度 + "事件循环真的转过"（两件都由探针自己量）★★
         print_progress_evidence(window, outcome, i, op_ms, instrument);
-        // ★ 票 02：**错误面**的那一格 —— 状态栏里此刻**真的**写着什么（活控件，不是源码里的一句话）★
-        //   失败 ⇒ "失败：<点名文本>"（带文件名与原因）；成功 ⇒ 会话状态那一行（票 01 的契约）。
-        //   path= / from_queue= 是文件动作那一层（"路径从哪来"），非文件动作是 "-"/0。
         {
             QStatusBar* bar = window.findChild<QStatusBar*>(QString::fromUtf8("mmdm_statusbar"));
             QString held = bar != nullptr ? bar->currentMessage() : QString();
@@ -1518,37 +1227,19 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
                         outcome.file_path.empty() ? "-" : outcome.file_path.c_str(),
                         outcome.file_from_queue ? 1 : 0, qPrintable(held));
         }
-        // ★★ 票 11：[HELP] / [HELP-PAYLOAD] —— Help 的载荷与"显示决策"（只有 Help 那两条命令有载荷）★★
-        //   判据：载荷逐字 == mmdm_gui --help 的 stdout；无头 ⇒ 纯函数给出 log-only 且面板没亮；
-        //   状态栏那一行里读得到载荷（"只有探针看得见"这件事到此为止）。
         print_help_evidence(window, i, outcome);
-        // ★★ 票 09：[PHYSICS] 一行 —— "这个会话到底跑不跑物理、这一帧有没有真的推进" ★★
-        //   每一格都是**现读**（会话的 meta() + 当前那一帧的求值指纹）—— 状态栏 / [STEP] state= 与它
-        //   读的是同一份数据（AppSession::physics()）。判据在 tests/test_65_physics_in_the_window.py：
-        //   profile / stepper / advanced 与 world_sha256（"同一批骨"的指纹）都要能判"物理真的在跑"。
         print_physics_evidence(window, i);
-        // ★ 票 03：三行**活控件**的字据 ★
-        //   判据都是"控件里的那一份 vs 结论里的那一份"（逐字比，用同一个 %.9g 格式），
-        //   而不是"源码里 grep 一句话" —— 这就是"控件与探针读同一个结论"那条契约。
         print_panel_evidence(window, i, outcome);
         print_outline_evidence(window, i, outcome);
         print_gizmo_evidence(window, i, outcome);
-        // ★ 票 04：真窗口那条路 —— 这次 set_scene 必须**真的**传上去（等它一次）★
-        //   offscreen 下没有 RHI ⇒ 永远不会不脏 ⇒ 这一格是 0 且 [VIEWPORT] 行印 ledger=unavailable
-        //   （判据见 tests/test_62_viewport_timeline_binding.py：无头下要真账本 = 点名拒绝）。
         bool flushed = false;
         if (!headless && window.viewport() != nullptr && window.viewport()->scene_dirty()) {
             flushed = window.flush_viewport_uploads(kWindowProbeWaitMillis);
         }
         print_viewport_evidence(window, i, outcome, headless, flushed);
         print_timeline_evidence(window, i);
-        // ★ 票 07：两行新的字据 —— ①“控件显示什么”（活标签原文，不拿结论当唯一字据）；
-        //   ②“装配用的像素 vs 拾取用的像素”（并排；判据是逐字相同）。★
         print_timeline_live_evidence(window, i);
         print_pixels_evidence(window, i, outcome);
-        // ★★ 票 10：视图导航那两行字据 ★★
-        //   [NAV]      —— 谁在用哪台相机（装配 vs 拾取**并排**；判据逐字相同）+ 这一次导航做了什么；
-        //   [PIXEL-OF] —— 那根骨投影到的像素（含 view/projection 矩阵：判据可以独立重算）。
         print_navigation_evidence(window, i, outcome, nav_before);
         print_bone_pixel_evidence(window, i, outcome);
         if (window.viewport() != nullptr &&
@@ -1574,11 +1265,6 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
             continue;   // 这一条已经点名了（同一件事不报两遍）
         }
         if (!outcome.ok) {
-            // 命令自己**点名拒绝**了：打不开的文件 / 越界的帧 / 空栈的撤销 / 对话框答案队列空 /
-            // 本票还没实现的菜单项。判据：
-            //   * 「没实现」的那几项是**这一轮设计好的**拒绝（check_window_op ③ 已经要求它"恰好"这么拒绝），
-            //     它们不让探针变红（否则"触发一遍所有菜单项"这个正控自己就红了）；
-            //   * 其余的一律让探针**变红**（票面：这些失败路径要"点名 + rc 非零"）。
             const mmdm::gui::AppAction* spec = op.kind == mmdm::gui::WindowOpKind::Trigger
                                                    ? mmdm::gui::find_app_action(op.name)
                                                    : nullptr;
@@ -1596,17 +1282,7 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
                 final_upload.empty() ? "-" : final_upload.c_str());
     std::fflush(stdout);
 
-    // ★★ 票 07：--window-shot <png> —— “给眼睛看”的真窗口图（**不是判据**）★★
-    //
-    // 三条前置（缺一条就**点名拒绝**，rc=1，绝不写一张空图 / 假图）：
-    //   ① 真窗口（offscreen 拿不到 RHI ⇒ 视口一个像素都没画）；
-    //   ② 视口像素非零（0x0 = 控件还没布局出来 ⇒ 这张图没有意义）；
-    //   ③ 有会话（没有会话的窗口就是一张空壳，票 04 §7 说的正是“没有一张图是装着模型的”）。
-    // 产物那一行复用票 28 的 schema（`[OK] gui screenshot: path=… size=… bytes=… sha256=… colors=…`）——
-    // 一张 PNG 的账只有一份拼写。**它不是判据**：不比对像素、不存基线、不进 tools\\test.bat 的判定。
     if (args.shot_requested) {
-        // ★ 票 07：这一对读的是**会话手里那一对**（= 装配与拾取用的同一对像素；唯一的来源是
-        //   视口控件的真几何）—— 不是"窗口多大"，而是"要画的那套相机有没有像素"。★
         const int shot_vw = window.session().viewport_width();
         const int shot_vh = window.session().viewport_height();
         std::string refusal;
@@ -1687,9 +1363,6 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
 int runWindow(int argc, char** argv)
 {
     QApplication app(argc, argv);
-    // ★ 票 01：默认窗口就是编辑器 ★ —— 它持有会话（MainWindow 的 session_），菜单项真的接到会话上：
-    // File 的新建工程 / Edit 的撤销重做 / View 的显隐 / Help 立即可用；导入 / 打开 / 保存 / 导出
-    // 这几项由票 02/05 接真对话框，触发它们**点名**说清"这一票还没做"（不是死项）。
     mmdm::gui::MainWindow window;
     window.show();
     return app.exec();
@@ -1700,10 +1373,6 @@ int runWindow(int argc, char** argv)
 
 int main(int argc, char** argv)
 {
-    // 票 28：先把「截图模式」这一组参数认出来（--screenshot / --screenshot-size，两者顺序任意）。
-    // 纪律见 parse_screenshot_args() 的注释；关键一条：它**只在第一个模式参数就是它**时才接管命令行
-    // —— 于是所有既有调用形状（--version / --self-test / --smoke-test / --python / --help /
-    // 裸开窗口 / 未知参数）的语义**一个字都没变**。
     const ScreenshotArgs shot = parse_screenshot_args(argc, argv);
     if (shot.error) {
         std::fprintf(stderr, "%s\n", qPrintable(shot.message));
@@ -1718,8 +1387,6 @@ int main(int argc, char** argv)
         return runScreenshot(shot.request, argc, argv);
     }
 
-    // 票 16：选择/操作器模式（--gizmo-dump / --gizmo-probe）。与票 28/14/15 的解析**同一条纪律**：
-    // 本票的开关一个都不在命令行里时它完全不管命令行 —— 既有形状的语义一个字都没变。
     const mmdm::gui::GizmoArgs gizmo = mmdm::gui::parse_gizmo_args(argc, argv);
     if (gizmo.requested) {
         if (gizmo.error) {
@@ -1734,9 +1401,6 @@ int main(int argc, char** argv)
         return mmdm::gui::run_gizmo_mode(gizmo, argc, argv);
     }
 
-    // 票 14：视口模式（--viewport-dump / --viewport-render / --rhi-probe）。与票 28 的截图解析**同一
-    // 条纪律**：三个开关一个都不在命令行里时它完全不管命令行 —— 既有形状（--version / --self-test /
-    // --smoke-test / --python / --help / 裸开窗口 / 未知参数）的语义一个字都没变。
     const mmdm::gui::ViewportArgs viewport = mmdm::gui::parse_viewport_args(argc, argv);
     if (viewport.requested) {
         if (viewport.error) {
@@ -1748,15 +1412,10 @@ int main(int argc, char** argv)
             printUsage();
             return 0;
         }
-        // 平台：没设 QT_QPA_PLATFORM 时默认 offscreen（票 12 的决定，一个字都没改）。
-        // 真窗口要**显式**设 QT_QPA_PLATFORM=windows —— 票 14 的 D3D11 断言只能在那条路上走
-        // （offscreen 平台插件没有 RhiBasedRendering 能力 ⇒ QRhiWidget 拿不到 RHI）。
         use_offscreen_unless_overridden();
         return mmdm::gui::run_viewport_mode(viewport, argc, argv);
     }
 
-    // 票 15：时间轴模式（--timeline-dump / --timeline-window / --timeline-probe）。与票 14/28 的解析
-    // **同一条纪律**：本票的开关一个都不在命令行里时它完全不管命令行 —— 既有形状的语义一个字都没变。
     const mmdm::gui::TimelineArgs timeline = mmdm::gui::parse_timeline_args(argc, argv);
     if (timeline.requested) {
         if (timeline.error) {
@@ -1768,14 +1427,10 @@ int main(int argc, char** argv)
             printUsage();
             return 0;
         }
-        // 平台：没设 QT_QPA_PLATFORM 时默认 offscreen（票 12 的决定，一个字都没改）；
-        // 真窗口要**显式**设 QT_QPA_PLATFORM=windows。
         use_offscreen_unless_overridden();
         return mmdm::gui::run_timeline_mode(timeline, argc, argv);
     }
 
-    // ★ 票 01：窗口接线模式（--window-probe / --window-op）★ 与前面几个解析**同一条纪律**：
-    // 本票的开关一个都不在命令行里时它完全不管命令行 —— 既有形状的语义一个字都没变。
     const WindowArgs window_probe = parse_window_args(argc, argv);
     if (window_probe.requested) {
         if (window_probe.error) {

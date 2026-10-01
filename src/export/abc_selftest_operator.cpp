@@ -1,19 +1,3 @@
-// abc_selftest 算子（票 07，plan §5）：把「写出器 + 外部读取器验收通路」立起来。
-//
-// 默认模式**不接场景/物理**（那是第二段 t07b 的 export_abc）：自己造一个非对称闭合合成网格，
-// 逐帧加位移（含沿 z 的位移，专门盯住 abc = (x, y, -z) 那一步），写出 .abc，并把
-// 「Blender 侧应该看到的顶点」（= copy_zup_from_yup(abc) = (x, z, y)）dump 成 JSON，
-// 供 tests/blender/abc_check.py 在无头 Blender 里逐帧逐顶点比对（容差 1e-5）。
-//
-// --model <pmx>（可选，tech lead 2026-09-28 批准）：换成「真模型静置姿态」模式 —— 读真模型，
-// 所有帧都写**未形变顶点**（不做动画映射，那是 t07b），并把 PMX 自带的逐顶点法线一起 dump 进 JSON，
-// 让外部读取器拿它当**真值**判面绕向（头发/衣摆这类开片没有体积，「外向」无定义，
-// 只有「绕向与资产法线是否一致」是可判的）。
-//
-// --flip-winding 1（可选，反证用）：把写进 ABC 的绕向**故意翻回去**。产物不是正确输出，
-// 只用来给绕向判据做 A/B（一个不会失败的检查不是证据）。
-//
-// 这个算子不是用户功能，但名字（plan §5）同样是兼容性承诺。
 #include "export/abc_file.h"
 #include "io/pmx_reader.h"
 #include "operators/registry.h"
@@ -31,10 +15,8 @@ namespace {
 
 constexpr int kGrid = 3;          // 合成模式：每个轴 3 个采样点 -> 3x3x3 的盒子，只保留表面 = 26 顶点
 constexpr int kFrames = 5;        // 合成模式的采样数（帧 0..4）
-// 真模型静置模式：**只写一个采样**。静置姿态本来就是「没有动画」，而 Blender 的 Alembic 导入端
 // 对「所有采样都相同」的物体直接当静态处理（不建 MeshSequenceCache、不设场景帧范围）——
 // 实测 3 个完全相同的采样与 1 个采样在 Blender 里表现一致，所以不写无意义的重复采样。
-// 多采样路径由合成模式（5 帧、逐帧不同）覆盖。
 constexpr int kStaticFrames = 1;
 constexpr double kFps = 30.0;     // 票面 30fps 整数帧
 constexpr float kSpan[3] = {1.0f, 1.0f, 0.9f};      // 每格的边长（三轴不同 = 被拉伸的盒子）
@@ -46,11 +28,7 @@ std::string fmt3(const char* format, double a, double b, double c) {
     return std::string(buf);
 }
 
-// ---- 合成网格（默认模式）----
 
-// 顶点在 3x3x3 网格里的坐标（MMD 内部左手系）。
-// 再加一个人为的剪切，让实体在三个轴向上都不对称（法线/绕向的判别力来自「闭合」，
-// 不对称只是让「把某个轴写反」这种错误在顶点层面也一眼看出来）。
 std::array<float, 3> corner(int i, int j, int k) {
     float x = kOrigin[0] + kSpan[0] * static_cast<float>(i);
     const float y = kOrigin[1] + kSpan[1] * static_cast<float>(j);
@@ -60,7 +38,6 @@ std::array<float, 3> corner(int i, int j, int k) {
     return {x, y, z};
 }
 
-// 第 f 帧、顶点 v 的位移（含沿 z 的位移，用来验证 -z 镜像那一步）。
 std::array<float, 3> displacement(int f, int v) {
     const float ff = static_cast<float>(f);
     const float vv = static_cast<float>(v);
@@ -71,7 +48,6 @@ std::array<float, 3> displacement(int f, int v) {
     };
 }
 
-// 网格数据（两种模式共用）：顶点/法线一律是 MMD 内部坐标，面顺序一律是内部（PMX）约定。
 struct MeshData {
     std::vector<std::array<float, 3>> vertices;
     std::vector<std::array<float, 3>> normals;   // 合成模式为空；真模型模式是 PMX 法线
@@ -79,7 +55,6 @@ struct MeshData {
     std::vector<int> face_indices;
 };
 
-// 合成网格：3x3x3 盒子的表面（26 顶点 / 24 个四边形），闭合、非对称。
 MeshData build_synthetic_mesh() {
     MeshData m;
     int index[kGrid][kGrid][kGrid];
@@ -101,7 +76,6 @@ MeshData build_synthetic_mesh() {
             const int w = side == 0 ? 0 : kGrid - 1;
             for (int a = 0; a + 1 < kGrid; ++a)
                 for (int b = 0; b + 1 < kGrid; ++b) {
-                    // (u, v, axis) 是右手循环序，所以 (0,0),(1,0),(1,1),(0,1) 的右手定则法线 = +axis；
                     // -axis 那一面（side 0）把次序反过来。
                     const int corners[4][2] = {{a, b}, {a + 1, b}, {a + 1, b + 1}, {a, b + 1}};
                     const int reversed[4] = {0, 3, 2, 1};
@@ -123,15 +97,11 @@ MeshData build_synthetic_mesh() {
     m.face_indices.reserve(quads.size() * 4);
     for (const std::vector<int>& q : quads) {
         m.face_vertex_counts.push_back(4);
-        // 原样给出：上面 corners 的顺序在 (x,y,z) 数值读法下右手定则**朝外**，这正是 PMX 资产的约定
-        //（那份第三方模型见证 原始字节实测 （数字按政策移除），见 abc_file.h 的「面绕向」），所以合成网格与将来从场景模型
-        // 拿到的面是同一个口径。写出器对这两种输入都**不做**逐面反转（镜像已由 (x,y,-z) 完成）。
         for (int c = 0; c < 4; ++c) m.face_indices.push_back(q[c]);
     }
     return m;
 }
 
-// 真模型（静置姿态）：顶点/法线取 PMX 原值，三角面索引**原样**（内部/PMX 约定）给出去。
 // 依据：src/io/pmx_reader.cpp convert_indices() 把 nanoem 的索引缓冲直接 assign，没有任何重排 ——
 // 所以场景模型里的面顺序就是 PMX 文件里的面顺序。
 bool build_model_mesh(const std::string& path, MeshData& m, std::string& error) {
@@ -158,7 +128,6 @@ bool build_model_mesh(const std::string& path, MeshData& m, std::string& error) 
     return true;
 }
 
-// 把每个面的索引顺序反过来（反证用：抵消写出器内部那一次反转）。
 void reverse_each_face(MeshData& m) {
     std::size_t offset = 0;
     for (int n : m.face_vertex_counts) {
@@ -169,7 +138,6 @@ void reverse_each_face(MeshData& m) {
     }
 }
 
-// 期望 JSON 是给人看也给人读的，必须是真的 JSON：路径里有反斜杠（Windows）时不能原样吐出去。
 std::string json_quote(const std::string& s) {
     std::string out = "\"";
     for (unsigned char ch : s) {
@@ -220,13 +188,11 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
     for (std::size_t i = 0; i < mesh.face_indices.size(); ++i) out << (i ? ", " : "") << mesh.face_indices[i];
     out << "],\n";
 
-    // 真正落进 .abc 的面顺序（内部约定 -> ABC 约定要逐面反转一次，见 abc_file.h 的「面绕向」）。
     const std::vector<int> abc_faces = abc_face_indices_from_internal(spec);
     out << "  \"abc_face_indices\": [";
     for (std::size_t i = 0; i < abc_faces.size(); ++i) out << (i ? ", " : "") << abc_faces[i];
     out << "],\n";
 
-    // 写进 ABC 的坐标（= 内部坐标 (x, y, -z)），只给诊断用。
     out << "  \"abc_vertices_frame0\": [";
     for (std::size_t v = 0; v < samples[0].vertices.size(); ++v) {
         const auto& p = samples[0].vertices[v];
@@ -234,7 +200,6 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
     }
     out << "],\n";
 
-    // PMX 自带的逐顶点法线，同样换成 Blender 侧坐标 (x, z, y)：外部读取器拿它当绕向的真值。
     if (with_normals) {
         out << "  \"blender_normals\": [";
         for (std::size_t v = 0; v < mesh.normals.size(); ++v) {
@@ -245,7 +210,6 @@ bool write_expected_json(const std::string& path, const AbcMeshSpec& spec, const
     }
 
     // Blender 侧期望 = copy_zup_from_yup(abc) = (x, z, y)：这是 Blender 5.2.1 硬编码的导入变换
-    // （abc_axis_conversion.h），也是 tests/blender/abc_check.py 逐帧逐顶点比对的目标。
     out << "  \"frames\": [";
     for (int f = 0; f < spec.frame_count; ++f) {
         out << (f ? ",\n" : "\n");

@@ -1,20 +1,3 @@
-// report 算子（票 08 拥有 src/report/；plan §5 的算子名）。
-//
-// 本段（t08a）实现三个**参数模式**（约定写进票面 Comments；plan §6.1 的模式是冻结的，参数入口是
-// 本票的实现细节）：
-//   mmdm report --manifest <manifest.json>             人类可读摘要 + [OK]
-//   mmdm report --verify <manifest.json>               逐条重算 inputs/outputs 的 sha256 与字节数；
-//                                                      有任一不一致 -> rc != 0 且逐条列出
-//   mmdm report --write-manifest <out.json> ...        从 --inputs/--outputs/--profile 写一份 manifest
-//                                                      （写侧的 CLI 缝：票 06/07 将来直接在 C++ 里调
-//                                                        report/manifest.h，这个模式让"写出"也能在
-//                                                        CLI 测试缝上被驱动与断言）
-//
-// --format json 时 **stdout 只有一份 JSON**（与票 03 的 inspect 同一约定，plan §6）；失败时的
-// 人读 [FAIL] 行只走 stderr，rc 仍然非零。
-//
-// H1 不变量统计（位移上界 / 碰撞组内持续重叠 / 相邻帧速度上界）需要票 06 的烘焙产物，留给 t08b，
-// 届时接到同一个算子的 --artifacts/--output 上。
 #include "core/flag_scope.h"   // 票 06：flag 适用域表在 mmdm_core（唯一一份实现）
 #include "io/json_writer.h"
 #include "operators/registry.h"
@@ -115,7 +98,6 @@ bool parse_bool_text(const std::string& text, bool* out) {
     return false;
 }
 
-// role=path[,role=path...] -> 逐条算 sha256 与字节数（make_entry 是写入侧唯一的一份实现）
 bool parse_artifacts(const std::string& spec, const char* what, std::vector<ManifestEntry>* out, std::string* err) {
     for (const std::string& item : split_csv(spec)) {
         const std::size_t equals = item.find('=');
@@ -134,7 +116,6 @@ bool parse_artifacts(const std::string& spec, const char* what, std::vector<Mani
     return true;
 }
 
-// 摘要里的「警告」= 在磁盘上**便宜地**看出问题的条目（文件缺失 / 字节数不符）。
 // 哈希是 --verify 的活；摘要不该悄悄做一遍全量哈希。
 std::vector<std::string> collect_warnings(const std::string& manifest_path, const Manifest& manifest) {
     std::vector<std::string> warnings;
@@ -217,7 +198,6 @@ void push_summary_text(OperatorResult& result, const std::string& manifest_path,
                                       " gravity=(" + number_text(manifest.physics.gravity[0]) + "," +
                                       number_text(manifest.physics.gravity[1]) + "," +
                                       number_text(manifest.physics.gravity[2]) + ")"));
-    // 起始帧（ADR-0009）与它的**代价**：manifest 记了这一帧，报告就把这条语义连同代价一起说出来 ——
     // 「我们交付的第 0 帧（起始帧）比 MMD 渲染路径少一步物理」是这条 ADR 明写的代价，不许只写在 ADR 里。
     if (manifest.physics.has_start_frame) {
         result.log.push_back(log_line(LogLevel::Info,
@@ -322,10 +302,6 @@ Operator make_report_operator() {
         {"stamp", false, true,
          "only honored by --compose / --artifacts / --write-manifest: 1 = also write generated_at_utc (human-facing; never part of determinism checks), 0 = default"},
     };
-    // 票 06：**在这里声明**我接受哪些 flag（表在 src/core/flag_scope.cpp，唯一一份实现）。
-    // 声明非空 => run_operator() 在 execute 之前就拒绝（ok=false + 一行 [FAIL]，**不跑 execute**），
-    // 于是 CLI、Python 与将来的 GUI 得到同一个判定 —— 这里不再有第二处会漂的守卫（票 23/29 时代
-    // 那段"CLI 一份 + 算子内部一份"的写法已经删掉）。
     op.flag_scope_error = report_flag_scope_error;
     op.execute = [](const Params& params) -> OperatorResult {
         OperatorResult result;
@@ -364,9 +340,6 @@ Operator make_report_operator() {
         }
         const std::string mode = modes.front();
 
-        // ------------------------------------------------------------------
-        // --manifest <path>：人类可读摘要（只读；哈希校验是 --verify 的活）
-        // ------------------------------------------------------------------
         if (mode == "manifest") {
             const std::string path = get("manifest");
             Manifest manifest;
@@ -403,9 +376,6 @@ Operator make_report_operator() {
             return result;
         }
 
-        // ------------------------------------------------------------------
-        // --verify <path>：逐条重算 sha256 与字节数
-        // ------------------------------------------------------------------
         if (mode == "verify") {
             const std::string path = get("verify");
             Manifest manifest;
@@ -453,9 +423,6 @@ Operator make_report_operator() {
             return result;
         }
 
-        // ------------------------------------------------------------------
-        // --compose <out.json>：把上游（bake / export_abc 各自写的）manifest 合成一份
-        // ------------------------------------------------------------------
         if (mode == "compose") {
             const std::string path = get("compose");
             ComposeOptions options;
@@ -500,7 +467,6 @@ Operator make_report_operator() {
                 result.log.push_back(log_line(LogLevel::Info, line));
             }
 
-            // 合成完**立刻自校验**：新 manifest 里的路径是相对它自己的目录写的，所以从任何 cwd 都该通过。
             // 不通过说明路径重定位写错了 —— 那就不能对外声称"这份 manifest 可用"。
             std::vector<VerifyIssue> issues;
             std::string verify_error;
@@ -559,9 +525,6 @@ Operator make_report_operator() {
             return result;
         }
 
-        // ------------------------------------------------------------------
-        // --artifacts <manifest.json>：从产物重算 H1（+ 09 的 H2 执行状态）
-        // ------------------------------------------------------------------
         if (mode == "artifacts") {
             std::string manifest_path = get("artifacts");
             std::error_code dir_ec;
@@ -580,7 +543,6 @@ Operator make_report_operator() {
                 if (json_mode) push_json_failure(result, mode, message);
             };
 
-            // 产物从哪里来：model（输入）+ baked_motion（输出，回退到输入里的 motion）。
             const auto find_role = [&](const std::vector<ManifestEntry>& entries, const std::string& role)
                 -> const ManifestEntry* {
                 for (const ManifestEntry& entry : entries) {
@@ -663,7 +625,6 @@ Operator make_report_operator() {
             }
             options.rig_relative = !absolute_speed;
 
-            // 适用域（A1）：stability = 七条全判（默认，既有数字不变）；replay = 动画重放，
             // "会停/穿透不持续"两条物理稳定性判据不参与判定（报告里仍然如实列出，绝不显示成 PASS）。
             if (has("h1-mode")) {
                 const std::string mode = get("h1-mode");
@@ -692,11 +653,8 @@ Operator make_report_operator() {
                 reject("--require-h2 expects 1 or 0, got '" + get("require-h2") + "'");
                 return result;
             }
-            // H2 的执行状态（票 09 的 h2.json）：不存在 / 读不了 / h2_executed=false / verdict 不是 PASS|FAIL
-            // 一律是 NOT_EXECUTED，绝不会变成 pass（见 h2.h 的规则）。
             const H2Status h2 = load_h2_status(manifest_path, has("h2") ? get("h2") : std::string());
 
-            // 退出码策略：默认只由 H1 决定（ADR-0001：H1 硬、H2 松）；--require-h2 打开后 H2 的 FAIL 与
             // NOT_EXECUTED 都要把 rc 打非零（"没执行"最容易被误当成"没问题"，所以它也算失败）。
             const bool h1_pass = h1.verdict == "PASS";
             const bool h2_gate_failed = require_h2 && !(h2.status == "EXECUTED" && h2.verdict == "PASS");
@@ -771,12 +729,8 @@ Operator make_report_operator() {
             return result;
         }
 
-        // ------------------------------------------------------------------
-        // --write-manifest <out.json>
-        // ------------------------------------------------------------------
         const std::string path = get("write-manifest");
         Manifest manifest;
-        // 工具自称与版本都取自顶层 CMakeLists.txt 的 project(MikuMikuDream VERSION 0.1.0)：
         // manifest 记录的是"谁产生了这份产物"，两边各写各的名字就会漂（plan §6.1 硬要求 5）。
         manifest.tool.name = kToolName;
         manifest.tool.version = MMDM_VERSION;

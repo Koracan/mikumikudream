@@ -1,10 +1,3 @@
-// ★ 票 11：用法文本的**唯一**实现（见头文件的两条）。
-//
-// 为什么在这里而不在 main.cpp：票面要求 Help → 用法 与 --help **同源**，而「同源」只有写成
-// **一个函数**才是代码事实（两处各自拼一份 ≠ 同源）。
-//
-// 下面那个字面量是从 main.cpp 的 printUsage() **原样**搬过来的（当时用 build/logs 下的脚本搬，
-// 转义一个字符都没动）⇒ 打出来的字节与搬家之前逐字节相同；本票有意加进去的只有 Help 那两行说明。
 #include "gui/usage_text.h"
 
 #include "gui/gizmo_cli.h"       // 票 16 的用法（--gizmo-*）
@@ -82,14 +75,11 @@ std::string usage_text() {
                 "  --python     无头建起外壳后跑一段嵌入 CPython 脚本（脚本里用 mmdm.execute_operator）\n"
                 "  平台：没设 QT_QPA_PLATFORM 时默认 offscreen（无头）；设成 windows 就抓真窗口，实现同一份\n"
                 "  （不带参数 = 开一个窗口：菜单 / 面板 / 时间轴占位 / 视口占位）\n";
-    // 两个 %d 占位（--screenshot-size 的默认宽高）与原来那一行 printf 同一批实参。
-    // 先问长度再写一次：任何长度都不会被截断（截断会让"同源"这条判据变成空转）。
     const int needed = std::snprintf(nullptr, 0, format, kDefaultScreenshotWidth, kDefaultScreenshotHeight);
     std::string text(needed > 0 ? static_cast<std::size_t>(needed) : std::size_t(0), '\0');
     if (needed > 0) {
         std::snprintf(&text[0], text.size() + 1, format, kDefaultScreenshotWidth, kDefaultScreenshotHeight);
     }
-    // 各模式自己那一份用法（实现在各自的 *_cli.cpp）：这里只把**顺序**钉一次。
     text += timeline_usage_text();
     text += gizmo_usage_text();
     text += viewport_usage_text();
@@ -109,9 +99,6 @@ std::string one_line(const std::string &text) {
 HelpDisplayDecision help_display_decision(bool headless, bool interactive) {
     HelpDisplayDecision decision;
     if (headless) {
-        // 平台先判：无头下**什么都不弹**。理由是票 02 立的：模态 exec() 在无头下没有人点，会永远
-        // 等下去（探针会挂住）；而且 offscreen 下也没有人看得到那个面板。
-        // 结论走状态栏那一行 + 命令日志（载荷仍然写进面板，只是**不亮**它）。
         decision.display = HelpDisplay::LogOnly;
         decision.name = "log-only";
         decision.reason = "无头（platform=offscreen）：没有窗口可以显示面板、也没有人点得动模态对话框"

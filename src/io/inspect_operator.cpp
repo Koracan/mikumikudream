@@ -1,12 +1,4 @@
-// inspect 算子（票 03，plan §5）：把场景结构 dump 成可读格式。
-//
-//   mmdm inspect --model <pmx> [--motion <vmd>] [--format text|json]
-//
-// 产物：模型实例、骨骼、刚体、关节、形态、显示枠、动作轨道的**数量与名称**，加一个 warnings 列表。
-// --format json 的输出会被票 08 的报告消费，所以它必须永远是合法 JSON（转义见 io/json_writer.*）。
-//
 // 日志约定：log 走 stdout（CLI 统一打印）。**失败行同时写 stderr**：仓库约定「出错的运行要在 stderr 留话」，
-// 而 CLI 只会把 log 打到 stdout（src/cli/main.cpp:86）。
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
@@ -20,7 +12,6 @@
 namespace mmdm {
 namespace {
 
-// ---- JSON 片段 ----
 
 std::string jbool(bool value) { return value ? "true" : "false"; }
 std::string jint(long long value) { return json::integer(value); }
@@ -251,7 +242,6 @@ std::string jmodel(const ModelInstance& model, const LoadStats& stats) {
            ",\"convert_ms\":" + json::number(stats.convert_ms) + "}";
 }
 
-// ---- 文本模式 ----
 
 void text_counts(std::vector<std::string>& log, const ModelInstance& model) {
     char buffer[512];
@@ -395,7 +385,6 @@ Operator make_inspect_operator() {
             return fail("cannot read model '" + model_param->second + "': " + error);
         }
 
-        // 相机轨道属场景（CONTEXT.md），所以 VMD 读进来之后它落在场景一侧，不进模型实例的动作。
         mmdm::Motion camera_motion;
         bool has_motion = false;
         MotionLoadStats motion_stats;

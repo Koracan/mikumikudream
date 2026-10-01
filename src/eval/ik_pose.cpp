@@ -8,7 +8,6 @@
 namespace mmdm {
 namespace {
 
-// （净化过的）父骨：越界 / 自环 / 成环一律当根。与 skeleton_evaluator.cpp:137-159 和
 // internal_ik.cpp:152-177 同一套防御（畸变骨架不能把这条路径挂死）。
 std::vector<BoneIndex> sanitized_parents(const DeformSkeleton& skeleton) {
     const std::size_t count = skeleton.bones.size();
@@ -38,7 +37,6 @@ std::vector<BoneIndex> sanitized_parents(const DeformSkeleton& skeleton) {
 std::vector<IkBoneTransform> ik_world_pose_from_evaluation(const std::vector<BonePose>& bones) {
     std::vector<IkBoneTransform> pose(bones.size());
     for (std::size_t i = 0; i < bones.size(); i++) {
-        // 行主序矩阵的平移在 3/7/11（eval/math.h 的布局约定）。
         pose[i].position = Vec3{bones[i].world.m[3], bones[i].world.m[7], bones[i].world.m[11]};
         pose[i].rotation = quat_normalize(quat_from_mat4(bones[i].world));
     }
@@ -54,7 +52,6 @@ std::vector<IkBoneTransform> ik_rest_world_pose(const DeformSkeleton& skeleton) 
         pose[i].position = skeleton.bones[i].origin;
         pose[i].rotation = Quat{};
     }
-    // 沿父链从根向下累加（与 internal_ik 算子的 --initial rest 同一个意思：静置的「局部偏移」按父的
     // 世界旋转摆到世界位置；静置没有旋转，所以世界旋转全是单位四元数）。
     for (std::size_t i = 0; i < count; i++) {
         std::vector<std::size_t> chain;

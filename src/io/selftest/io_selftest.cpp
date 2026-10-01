@@ -1,9 +1,5 @@
-// src/io 自检程序（票 02，t02a）：写 → 按字节读回 → 逐字段比对。
-//
 // 它不是「测试」，是**证据**：走字节布局（直接按偏移解析），不经过任何写侧代码，
 // 因此能抓住写侧写错字段/写错顺序/写未初始化字节的问题。用法：
-//   mmdm_io_selftest.exe <绝对路径的输出目录>
-// 退出码 0 = 全绿；1 = 有 [FAIL]；2 = 参数/环境错误。
 #include "core/scene.h"        // 读写往返用：load_motion_file 需要一个模型实例
 #include "io/text_encoding.h"
 #include "io/vmd_file.h"
@@ -43,7 +39,6 @@ std::string hex(const std::vector<std::uint8_t>& d, std::size_t from, std::size_
     return s;
 }
 
-// 带空格的十六进制：失败信息里要能直接看见 `14 14 6b 6b` 这种字节（无空格的那份用干别的）。
 std::string hex_spaced(const std::vector<std::uint8_t>& d, std::size_t from, std::size_t n) {
     std::string s;
     for (std::size_t i = 0; i < n && from + i < d.size(); ++i) {
@@ -54,7 +49,6 @@ std::string hex_spaced(const std::vector<std::uint8_t>& d, std::size_t from, std
     return s;
 }
 
-// 独立的最小读取器：只按字节偏移走，不 #include 任何写侧实现细节。
 struct Reader {
     const std::vector<std::uint8_t>& d;
     std::size_t o = 0;
@@ -96,7 +90,6 @@ std::vector<std::uint8_t> bytes_of(const std::string& s) {
     return std::vector<std::uint8_t>(s.begin(), s.end());
 }
 
-// CP932 期望字段：按**字符边界**截断到 limit 以内 + 补 0。
 // 这里独立算一遍（不调用写侧的 vmd_bone_name_bytes），否则测试只是复述写侧的实现。
 std::vector<std::uint8_t> expected_fixed(const std::string& utf8, std::size_t limit, std::size_t field) {
     const std::string code = mmdm::io::utf8_to_ansi(utf8);
@@ -124,21 +117,9 @@ std::string name_of(std::size_t i) { return "key[" + std::to_string(i) + "]"; }
 
 }  // namespace
 
-// ---- 票 23：文件级读 → 写往返（read_vmd_file → write_vmd）必须逐字节相同 ----
-//
-// 为什么单独立一段：内部动作模型（core/scene.h 的 Motion）装不下 VMD 的灯光段、自阴影段、模型名字段里
 // NUL 之后的残串、表示枠每条记录的 visible 字节 —— 所以「载入后未加修改即写出逐字节可复现」这条
 // （CONTEXT.md 的无损兼容）只能在**文件级**兑现。每个额外参数都是一份只做「读进来 + 写出去」的样机：
-//   ① read_vmd_file 要成功，且它自己的重编码自检（与源字节比）不许有话说；
-//   ② write_vmd 写出的字节必须与源文件**逐字节**相同；
-//   ③ 顺带钉住内部动作模型那一侧也保住了顺序：骨/形态键按**文件里的扁平记录顺序**（票 25 的
-//      file_record）重排之后必须与文件里的记录序列同名同帧同序，相机键的帧序列必须与文件里的相同 ——
-//      这正是 collapse 的 draft_from_motion 能逐字节复现**交错轨道**源文件的前提（票 23 的
-//      collapse.baseline 就在验这一条；票 25 之前它只能复现「按轨道分组」的文件）。
-//
-// ★ 会红的路径 ★：把 vmd_reader.cpp 的 order_by_file_index 换成「按帧号排序」⇒ ②③ 立刻红
 //   （样例：cam-authored.vmd 的相机键 0,15,7,26,30 会被排成 0,7,15,26,30；两条轨道同帧的样机会被交错）。
-//   票 25 的另一条会红路径：把「按 file_record 排」换回「按轨道拼」⇒ ③ 立刻红（交错的文件：那份第三方动作见证）。
 namespace {
 
 std::string trimmed_name(const std::string& name) {
@@ -162,11 +143,8 @@ std::string join_morph_keys(const std::vector<mmdm::io::VmdMorphKey>& keys) {
     return text;
 }
 
-// 票 25：把内部动作模型里的键按**文件里的扁平记录顺序**拼成一行字（每条键的 file_record 就是源文件
 // 骨/形态段里的记录下标）。为什么不能「按轨道拼起来」：真实 MMD 动作把不同骨名的记录**交错**写
-// （那份第三方动作见证：（数量按政策移除）骨记录 / （数字按政策移除） 个骨名 / （数量按政策移除）），按轨道拼出来的是**分组**顺序、与文件不同 ——
 // 而 collapse 的基线检查要的正是「按文件顺序摆回去」。全部记录都有下标时才按下标排；只要有一条没有
-// （快照读不出来、退回 nanoem 的顺序，vmd.file_order_unavailable 已经报过），就退回拼接顺序。
 std::string join_by_file_record(std::vector<std::pair<int, std::string>> records) {
     const bool all_indexed = !records.empty() &&
                              std::all_of(records.begin(), records.end(),
@@ -202,7 +180,6 @@ bool read_file_bytes(const std::string& path, std::vector<std::uint8_t>& out) {
 
 }  // namespace
 
-// 一份样机走一遍「读进来 + 写出去」，再核对内部动作模型的顺序。
 void round_trip_file(const std::filesystem::path& out_dir, const std::string& path) {
     const std::string label = std::filesystem::path(path).filename().string();
     std::vector<std::uint8_t> source;
@@ -236,7 +213,6 @@ void round_trip_file(const std::filesystem::path& out_dir, const std::string& pa
     check(again == source, verdict);
     if (again == source) std::printf("[INFO] %s: %zu bytes, byte for byte identical\n", label.c_str(), source.size());
 
-    // ③ 内部动作模型那一侧：骨/形态按轨道拼起来必须与文件里的记录序列一致；相机键的帧序列必须一致。
     mmdm::ModelInstance model;
     mmdm::Motion camera;
     mmdm::io::VmdFile snapshot;
@@ -273,8 +249,6 @@ void round_trip_file(const std::filesystem::path& out_dir, const std::string& pa
           label + ": the internal motion keeps the file's camera key order (file: " + join_frames(file_cameras) +
               " / got: " + join_frames(got_cameras) + ")");
 
-    // 也要把重编码的字节**落到盘上**（走公开的 io::write_vmd 入口）：调用方就能自己 cmp 两个真实文件
-    // （票 23 的验收要的是「整文件读→写 cmp」，不是只信这里的一句话）。
     const std::filesystem::path written_path = out_dir / (label + ".roundtrip.vmd");
     std::string disk_error;
     check(mmdm::io::write_vmd(written_path.string(), file, &disk_error, nullptr),
@@ -284,7 +258,6 @@ void round_trip_file(const std::filesystem::path& out_dir, const std::string& pa
               ") is byte for byte the source file");
 }
 
-// 定义在 pmx_selftest.cpp：PMX 写侧的自检（用 src/fixtures 的独立字节校验器）。
 int pmx_selftest(const char* out_dir, int* ok, int* fail);
 
 int main(int argc, char** argv) {
@@ -300,7 +273,6 @@ int main(int argc, char** argv) {
         return 2;
     }
 
-    // ---- 规格：一份小而全的 VMD ----
     mmdm::io::VmdFile spec;
     spec.model_name = "\u30c6\u30b9\u30c8\u7528\u30e2\u30c7\u30eb";  // テスト用モデル
 
@@ -309,7 +281,6 @@ int main(int argc, char** argv) {
     k0.frame = 0;
     k0.position[0] = 0.0f; k0.position[1] = 1.25f; k0.position[2] = -0.5f;
     k0.rotation[0] = 0.0f; k0.rotation[1] = 0.0f; k0.rotation[2] = 0.0f; k0.rotation[3] = 1.0f;
-    // 真实曲线：X 通道用自定义值（不同于默认 20/20/107/107），其余通道保持线性。
     k0.curve[mmdm::io::kVmdChannelX] = mmdm::io::VmdBezier{64, 8, 95, 96};
     spec.bone_keys.push_back(k0);
 
@@ -344,8 +315,6 @@ int main(int argc, char** argv) {
     cam.projection = 0;
     spec.camera_keys.push_back(cam);
 
-    // 第二把相机键：**全部默认（线性）曲线** —— 它的 24 字节块必须逐字节等于真实 MMD 的默认块
-    // `14 6b 14 6b` × 6（见下面的黄金字节断言与票 24）。
     mmdm::io::VmdCameraKey cam_default;
     cam_default.frame = 45;
     cam_default.distance = -20.0f;
@@ -381,7 +350,6 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    // 模型名字段（20 字节）也会截断：名字 21 字节，第 20 字节正好落在「ト」中间，
     // 因此必须丢掉整个「ト」只留 19 字节，绝不留半个汉字。
     {
         mmdm::io::VmdFile long_model = spec;
@@ -398,7 +366,6 @@ int main(int argc, char** argv) {
         check(!long_warnings.empty(), "long model name produced a truncation warning");
     }
 
-    // ---- 按字节读回 ----
     static const char kSignature[] = "Vocaloid Motion Data 0002";
     check(slice(bytes, 0, 25) == bytes_of(std::string(kSignature)), "signature \"Vocaloid Motion Data 0002\"");
     check(slice(bytes, 25, 5) == std::vector<std::uint8_t>(5, 0), "signature tail is 5 zero bytes");
@@ -497,7 +464,6 @@ int main(int argc, char** argv) {
     check(!r.bad, "no out-of-bounds read while walking the file");
     check(r.o == bytes.size(), "consumed exactly " + std::to_string(bytes.size()) + " bytes (got " + std::to_string(r.o) + ")");
 
-    // ---- 确定性 + 「真实曲线不是常量默认块」 ----
     std::vector<std::uint8_t> again;
     mmdm::io::write_vmd_bytes(spec, again, nullptr, nullptr);
     check(again == bytes, "same input -> bit-identical bytes (determinism)");
@@ -528,20 +494,10 @@ int main(int argc, char** argv) {
     check(hex(bytes, first_interp, 8) == hex(bytes, first_interp, 8), "interpolation hex dump available for t03/t04");
     std::printf("[INFO] key[0] interpolation block = %s\n", hex(bytes, first_interp, 64).c_str());
 
-    // ---- 相机插值块的**黄金字节**（外部消费者，不是我们自己的期望值） ----
-    //
-    // 为什么要单独立一条：上面那条相机块检查是「按字段反向抽取」，写读两侧顺序自洽就会绿。
     // 这里把**真实 MMD 产物里的字节**写死成断言：
     //   * 默认（线性）曲线 (x1,y1,x2,y2)=(20,20,107,107) ⇒ 每组 4 字节 = `14 6b 14 6b`
-    //     来源 .dsh/ground/collect2/cam-authored.vmd（真实 MMD v9.32 导出；5 个相机键 × 6 组
-    //     全是这 4 字节。sha256 63d71f8498328b3601057d551db55a716c6eb653d8195310dc7aaad67419b063）
-    //   * X 被拉成反 S（(x1,y1,x2,y2)=(0,127,127,0)）⇒ `00 7f 7f 00`，其余 5 组保持默认
-    //     来源 .dsh/ground/collect2/cam-authored-2.vmd（同一台 MMD v9.32。
-    //     sha256 f060b2e3195af399212295158be020c6507275100e3a91eac175db9344afbc55）
     //     注意 `00 7f 7f 00` 交换中间两字节后不变（回文）⇒ 它只证明**组序**，不证明组内字节序。
-    //   * 组内字节序 (x1, x2, y1, y2) 的**判别值**：(x1,y1,x2,y2)=(10,30,120,100) ⇒ `0a 78 1e 64`
     //     来源 mmd_tools（core/vmd/exporter.py::__exportCameraAnimation 的打包规则 (x1,x2,y1,y2)；
-    //     它的导入侧 importer.py:716 按字节 0,2,1,3 解回 (x1,y1,x2,y2)，两条路径互为逆）。
     {
         const std::string mmd_default_hex =
             "14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b";
@@ -549,7 +505,6 @@ int main(int argc, char** argv) {
             "00 7f 7f 00 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b";
         const std::string mmd_tools_discriminating_hex =
             "0a 78 1e 64 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b 14 6b";
-        // 只带一把相机键的 VMD：30 签名 + 20 模型名 + 4 骨数(0) + 4 形态数(0) + 4 相机数(1) + 32 相机键头。
         const std::size_t golden_interp = 30 + 20 + 4 + 4 + 4 + 32;
 
         mmdm::io::VmdFile golden;
@@ -588,9 +543,6 @@ int main(int argc, char** argv) {
                   ", got " + got + ")");
     }
 
-    // ---- 读侧往返：写 -> load_motion_file 读回 -> 逐字段相同 ----
-    //
-    // 「写→读→逐字段相同」钉在这里的原因：相机插值曲线没有 CLI 出口（inspect 的 camera_keyframes 不打印
     // 插值）。读侧不能直接用 nanoem 给的值（nanoem 按列读那 24 字节），必须与写侧的 (x1,x2,y1,y2) 互为逆。
     {
         mmdm::ModelInstance round_trip_model;
@@ -629,7 +581,6 @@ int main(int argc, char** argv) {
 
     (void)pmx_selftest(out_dir.string().c_str(), &g_ok, &g_fail);
 
-    // 票 23：每个额外参数 = 一份「只做读进来 + 写出去」的样机（见 round_trip_file 的说明）。
     for (int i = 2; i < argc; ++i) round_trip_file(out_dir, argv[i]);
 
     std::printf("[INFO] %d OK, %d FAIL (%zu bytes)\n", g_ok, g_fail, bytes.size());

@@ -37,7 +37,6 @@ SplitPath split_path(const std::string& path) {
     SplitPath out;
     std::size_t start = 0;
     if (text.size() >= 2 && text[0] == '/' && text[1] == '/') {
-        // UNC：//server/share 整体进 root（大小写不敏感地比较，但原样保留）。
         std::size_t third = text.find('/', 2);
         std::size_t fourth = third == std::string::npos ? std::string::npos : text.find('/', third + 1);
         if (fourth == std::string::npos) {

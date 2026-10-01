@@ -1,4 +1,3 @@
-// 票 15：时间轴命令行外壳的实现（设计理由见 timeline_cli.h）。
 #include "gui/timeline_cli.h"
 
 #include "gui/screenshot.h"   // capture_screenshot / parse_screenshot_size（票 28 的实现，不另写一份）
@@ -38,8 +37,6 @@ bool parse_int_arg(const std::string &text, long long *out) {
     return true;
 }
 
-// 票 34：--camera-aspect <w/h> —— 会话相机**矩阵**的 aspect（宽/高），判据只有一条：> 0。
-// 语义参数（CameraParameters）与 aspect 无关，只有矩阵需要它（票 04 的硬边界）。
 bool parse_float_arg(const std::string &text, float *out) {
     if (text.empty()) return false;
     char *end = nullptr;
@@ -67,7 +64,6 @@ bool write_text_file(const QString &path, const std::string &text, std::string *
 
 std::string native(const QString &path) { return QDir::toNativeSeparators(path).toStdString(); }
 
-// 抽干事件队列（真窗口的布局落定；与票 28 的 settle_layout 同一条纪律，这里只要几轮）。
 void settle(QApplication &app) {
     for (int round = 0; round < 8; round++) app.processEvents(QEventLoop::AllEvents, 50);
 }
@@ -152,7 +148,6 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
     bool has_end = false;
     bool has_substeps = false;
     bool no_frame_cache_seen = false;
-    // ★ 票 20：与 --project-load **互斥**的那一组（值都在工程文件里；两个来源必然漂）★
     bool has_start = false;
     bool has_profile = false;
     bool has_camera_aspect = false;
@@ -270,14 +265,10 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
             if (!value("--motion", &args.request.motion_path)) return args;
             continue;
         }
-        // ★ 票 40：约束图的入口（会话持有；ADR-0011 的补记）★ —— 在这里它只影响一件事：
-        // 摘要里**图那一格**的取值（没有图 = 点名的 graph=absent；有图 = graph=<sha256>）。
-        // 擦洗仍然一个字节的编辑数据都不写（图也不动 —— 擦洗不是接管）。
         if (arg == "--ik-graph") {
             if (!value("--ik-graph", &args.request.ik_graph_path)) return args;
             continue;
         }
-        // ★ 票 20：工程文件的四条通道（内部格式，**不进交付面** —— ADR-0010：删掉它，PMX + VMD 依然完整）★
         if (arg == "--project-load") {
             if (has_project_load) {
                 args.error = true;
@@ -412,8 +403,6 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
         return args;
     }
 
-    // ★ 票 20：--project-load 与"会话数据"那一组**互斥**（那些值都住在工程文件里）★
-    // 两个来源必然漂：文件说 profile=none 而命令行说 stable —— 谁赢都要在别处记一笔，索性拒绝。
     if (has_project_load) {
         const char *conflict = nullptr;
         if (!args.request.model_path.empty()) conflict = "--model";
@@ -437,7 +426,6 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
         }
     }
 
-    // ---- 注入（只有环境变量；值写错一律点名，不许静默忽略一个拼错的开关）----
     if (const char *corrupt = std::getenv("MMDM_TIMELINE_CACHE_CORRUPT");
         corrupt != nullptr && *corrupt != '\0') {
         args.request.cache_corrupt = corrupt;
@@ -521,7 +509,6 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
         }
     }
     if (args.mode == TimelineMode::Dump && args.request.steps.empty()) {
-        // 默认：只擦一帧（--frame，默认 = --start）。DRY：一条请求也要走同一套 go_to。
         TimelineRequestStep step;
         step.kind = TimelineStepKind::Scrub;
         step.first = static_cast<FrameIndex>(has_frame ? args.frame_hint : args.request.start_frame);
@@ -529,7 +516,6 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
         args.request.steps.push_back(step);
     }
     if (args.mode != TimelineMode::Dump && has_end) {
-        // --end 在窗口/探针下也是有用的（时间轴的范围），这里只是把它说清楚：它是范围不是"擦到"。
     }
     if (has_substeps && args.request.profile == "none") {
         args.error = true;
@@ -544,7 +530,6 @@ TimelineArgs parse_timeline_args(int argc, char **argv) {
 
 namespace {
 
-// ---- --timeline-probe：控件那半的无头探针 ----
 struct WidgetLine {
     bool ok = false;
     std::string line;
@@ -682,7 +667,6 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
     return 0;
 }
 
-// ---- --timeline-window：真窗口（手工）----
 int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
     QApplication app(argc, argv);
     MainWindow window;
@@ -717,9 +701,6 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
     std::printf("%s\n", qPrintable(panel->report_line()));
 
     if (!args.shot_path.isEmpty()) {
-        // 请求尺寸用票 28 的默认值（1280x800）：窗口的实际宽度会被控件的最小宽度撑开，而 PNG 的宽高
-        // 必须等于**请求的尺寸**才可核对（capture_screenshot 会把画面缩到请求尺寸，并在报告里
-        // 如实打 scaled=1）。
         ScreenshotRequest request;
         request.path = args.shot_path;
         request.width = kDefaultScreenshotWidth;
@@ -734,8 +715,6 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
         std::printf("[INFO] 这不是验收（验收 = --timeline-dump/--timeline-probe）：这张 PNG 只用来"
                     "「看起来对」地核对时间轴控件。\n");
         std::fflush(stdout);
-        // 给了 --timeline-shot 就是"拍一张就退出"（与 --viewport-render --viewport-shot 同一条形状：
-        // 没有人会来关这个窗口，exec() 会永远等下去）。不给它在窗口里等人操作。
         return 0;
     }
     std::fflush(stdout);
@@ -746,12 +725,10 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
 
 int run_timeline_mode(const TimelineArgs &args, int argc, char **argv) {
     if (args.mode == TimelineMode::Dump) {
-        // 数据路径**不需要** QApplication：不建窗口、不建控件，纯求值 + JSON（无头友好）。
         const TimelineRun run = run_timeline(args.request);
         const std::string json = timeline_run_json(run);
         std::string error;
         if (run.ok || !run.samples.empty()) {
-            // 注意：即使判成红（例如注入让擦洗写了编辑数据）也把 JSON 落下来 —— 它就是"红在哪"的字据。
             if (!write_text_file(args.dump_path, json, &error)) {
                 std::fprintf(stderr, "%s\n", error.c_str());
                 return 1;
@@ -782,7 +759,6 @@ int run_timeline_mode(const TimelineArgs &args, int argc, char **argv) {
         std::printf("[INFO] gui timeline dump: 帧号 -> 时刻 = 帧号/%d（有理数，绝不做浮点累加）；"
                     "越界/坏参数一律点名，不静默夹取。\n",
                     run.fps);
-        // ★ 票 34：会话相机 ★ 它由「场景相机轨 + 帧号」现算（不许存两份）；视口与拾取用的是同一台。
         std::printf("[INFO] gui timeline dump: 会话相机：camera_track_source=%s camera_keyframes=%zu "
                     "camera_aspect=%s；最后一个请求 frame=%d source=%s from_track=%s eye=(%s, %s, %s) "
                     "camera_matrix_sha256=%s\n",

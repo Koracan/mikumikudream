@@ -28,10 +28,7 @@ QString size_text(int width, int height)
     return QString::fromUtf8("%1x%2").arg(width).arg(height);
 }
 
-// 不同颜色数 —— **弱**判据：它只回答"是不是一片纯色"。
-//
 // 为什么要有它：截图最容易的坏法是"一片空白 / 一片灰"，肉眼翻图之前先有个数。但它**不是**验收判据
-// （换字体、换 Qt 版本、换主题、换 DPI 都会改这个数）。nonblank 的定义就一条：> 1 色。
 struct ColorStats {
     int colors = 0;
     bool nonblank = false;
@@ -62,7 +59,6 @@ bool parse_screenshot_size(const QString& text, int* width, int* height, QString
     const qsizetype separator = trimmed.indexOf(QLatin1Char('x'), 0, Qt::CaseInsensitive);
     const qsizetype last = trimmed.lastIndexOf(QLatin1Char('x'), -1, Qt::CaseInsensitive);
     if (separator <= 0 || separator != last || separator == trimmed.size() - 1) {
-        // 0 个分隔符 / 两个分隔符 / 分隔符在头上或尾上：都不叫 WxH。
         if (failure != nullptr) *failure = fail(QString::fromUtf8("尺寸非法"),
                                                 QString::fromUtf8("“%1”：%2").arg(text, shape));
         return false;
@@ -106,16 +102,12 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
         return outcome;
     }
     if (request.width <= 0 || request.height <= 0) {
-        // 正常路径上 parse_screenshot_size() 已经挡掉了；这是同一个判据留给"直接调本函数"的调用方。
         outcome.failure = fail(QString::fromUtf8("尺寸非法"),
                                QString::fromUtf8("%1：宽和高都必须 > 0")
                                    .arg(size_text(request.width, request.height)));
         return outcome;
     }
 
-    // ---- 1) grab()：主窗口**整棵**控件树画进 QPixmap ----
-    //
-    // offscreen 与真窗口走的是这一行（没有分支）：平台由 QT_QPA_PLATFORM 决定，这里只认像素。
     const QPixmap pixmap = window.grab();
     if (pixmap.isNull() || pixmap.width() <= 0 || pixmap.height() <= 0) {
         outcome.failure = fail(QString::fromUtf8("截图失败"),
@@ -126,17 +118,12 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
     QImage image = pixmap.toImage();
     bool scaled = false;
     if (image.width() != request.width || image.height() != request.height) {
-        // 高 DPI 的真窗口上 grab() 给的是**设备像素**（请求尺寸 × DPR）；请求比窗口最小尺寸还小时
-        // Qt 也不会把窗口缩到那么小。两种情形都缩回**请求尺寸**，好让「PNG 宽高 == 请求尺寸」这条
-        // 接口契约在任何 DPR / 任何平台上都成立。缩的是我们自己刚画出来的画面，**不是**金值比对。
         image = image.scaled(request.width, request.height, Qt::IgnoreAspectRatio,
                              Qt::SmoothTransformation);
         scaled = true;
     }
-    // 定一个确定的每像素形态（颜色数统计要它；PNG 编码本身与它无关）。
     image = image.convertToFormat(QImage::Format_ARGB32);
 
-    // ---- 2) 先在**内存**里编成 PNG：编码失败不该在盘上留下任何东西 ----
     QByteArray bytes;
     QBuffer buffer(&bytes);
     if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG")) {
@@ -146,7 +133,6 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
     }
     buffer.close();
 
-    // ---- 3) 落盘：QSaveFile = 要么整份都在，要么**一份都不留** ----
     const QString absolute = QFileInfo(request.path).absoluteFilePath();
     const QString display = QDir::toNativeSeparators(absolute);
     QSaveFile file(absolute);
@@ -163,7 +149,6 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
         return outcome;
     }
 
-    // ---- 4) 从**盘上**读回来算字节数与 sha256：报告里的值必须就是那份文件的值 ----
     QFile readback(absolute);
     if (!readback.open(QIODevice::ReadOnly)) {
         QFile::remove(absolute);   // 读不回来 = 留着一个没人算过的东西没有意义
@@ -182,8 +167,6 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
     }
     const QByteArray sha256 = QCryptographicHash::hash(on_disk, QCryptographicHash::Sha256).toHex();
     const ColorStats colors = count_colors(image);
-    // 字体目录：offscreen 插件没有自己的字体库（Qt 6.11 不带字体），没有提示时文字全是豆腐块。
-    // 这一格只是**如实回显**调用者给 Qt 的那个提示（原样，不改分隔符），人看图时不用猜。
     const QString fontdir = qEnvironmentVariable("QT_QPA_FONTDIR");
 
     outcome.ok = true;

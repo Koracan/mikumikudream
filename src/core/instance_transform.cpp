@@ -1,5 +1,3 @@
-// 实例变换的唯一实现（票 05）。语义与拒绝表见头文件与 core/scene.h 的 InstanceTransform 注释。
-//
 // 这里刻意不引用 eval/math.h 或 Bullet：core 是**最底层**（别人依赖它，它不依赖别人），
 // 而实例变换在求值（Mat4）、物理（btTransform）、自检算子（文本）三处都要用。三处都取
 // instance_transform_basis() 的同一组浮点值自己拼矩阵，所以「四元数 → 旋转矩阵」只有一份代码。
@@ -40,7 +38,6 @@ std::string vec3_text(const Vec3& value) {
     return "(" + number_text(value.x) + ", " + number_text(value.y) + ", " + number_text(value.z) + ")";
 }
 
-// 把 "a,b,c" 拆成恰好 count 个数字；失败时给出**点名**的原因（写进 error）。
 bool split_numbers(const std::string& raw, int count, float* out, std::string& error) {
     std::size_t begin = 0;
     for (int i = 0; i < count; ++i) {
@@ -64,8 +61,6 @@ bool split_numbers(const std::string& raw, int count, float* out, std::string& e
     return true;
 }
 
-// 缩放的拒绝文本。要点（验收要能一行读出来）：点名**具体的缩放值**、说清它是非均匀还是均匀、
-// 说清为什么不支持（不是刚体变换 / 蒙皮矩阵没有通道）、说清拒绝而不是静默的后果。
 std::string scale_refusal(std::size_t instance, const Vec3& scale) {
     const bool uniform = scale.x == scale.y && scale.y == scale.z;
     std::string text = "--instance_transform: instance " + std::to_string(instance) + " asks for scale " +
