@@ -15,6 +15,11 @@ file(GLOB MMDM_GUI_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp"
 add_executable(mmdm_gui ${MMDM_GUI_SOURCES} "${CMAKE_SOURCE_DIR}/src/cli/embedded_python.cpp")
 mmdm_apply_common_settings(mmdm_gui)  # /MD（MultiThreadedDLL）+ /utf-8，见 cmake/mmdm_common.cmake
 
+# ★ 票 11：版本号**只有一处来源** —— 顶层 CMakeLists 的 project(MikuMikuDream VERSION …)。
+#   --version 与 Help → 关于 读的都是这一个宏（与 src/report 的 manifest 同源：那里也取 PROJECT_VERSION）；
+#   main.cpp 里留了 #ifndef ⇒ 少了它编译不过，不会悄悄退回第二份字面量。
+target_compile_definitions(mmdm_gui PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
+
 # **动态链接**（ADR-0005：静态链接 Qt 是发布阻断项）。链接 Qt6Core/Gui/Widgets 的导入库，
 # 运行期用 <Qt>/bin 下的 DLL ⇒ 终端用户可以替换 Qt 库。
 target_link_libraries(mmdm_gui PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)

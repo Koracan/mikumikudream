@@ -350,6 +350,19 @@ struct AppOutcome {
     // 空 = 这条命令没有产物（于是那些命令的状态栏**一个字都没变** —— 票 01/02 的契约不动）。
     std::string product_summary;
 
+    // ---- ★★ 票 11：Help 那两项「要显示的那一段话」★★ ----
+    //
+    // 病根：help_usage() / help_about() 确实返回 ok=1 与一段 message、也确实记了一行日志，
+    // **可是窗口里没有任何东西显示它**（那段话的唯一消费者是探针）。于是"要显示的那段话"从
+    // message 里分出来，成为一个**载荷**：
+    //   * help_payload —— 整段文本（用法 = usage_text() **逐字**；关于 = 现读拼出来）⇒ 帮助面板 /
+    //     状态栏那一行显示的都是**这一份**（一处来源：控件与探针读同一个结论）；
+    //   * help_kind    —— "usage" / "about" / ""（空 = 这条命令没有要显示的东西）。
+    // 「显示还是不显示」的决策**不**在这里：平台与"窗口是否可见"是窗口那一层的事实，口径是**纯函数**
+    // gui/usage_text.h 的 help_display_decision()（探针的 [HELP] 行把它与真值表一起印出来）。
+    std::string help_payload;
+    std::string help_kind;
+
     // ---- ★ 票 09：窗口探针的**骨骼出口**（dump-bones:<path>；"物理真的在跑"的骨级字据）----
     //
     // 它写的是**这个会话此刻那一帧**、**这个会话的求值器**算出来的每骨世界矩阵（4x4、行主序、
@@ -703,6 +716,13 @@ private:
     AppOutcome select_index(int index, const char* command, const std::string& action,
                             const std::string& extra);
     AppPose read_pose();
+    // ★ 票 11：「关于」要显示的那段话（**唯一**一份拼写）。四样必须够得着：版本（= MMDM_VERSION，
+    //   与 --version 同源）/ Qt build+runtime / 平台 / **许可与源码获取路径**（ADR-0005 的义务：
+    //   便携包 licenses/ 那一套）。逐项判据（缺一项 ⇒ 红）在 tests/test_67_help_is_visible.py。
+    std::string about_text();
+    // 物理状态那**一句**（现读 profile / 来源 / physics / substeps + 这一帧推进了没有）：
+    // 关于文本与 help_about 的 message 共用**同一份拼写**（票 09 的判据读的就是 message 里那几格）。
+    std::string physics_state_text();
     // 视口像素的宽高比（**唯一**一份：装配与拾取都用它；0x0 ⇒ 0）。
     float viewport_aspect() const {
         return viewport_size_known() ? static_cast<float>(viewport_width_) / static_cast<float>(viewport_height_)
