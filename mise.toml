@@ -1,0 +1,24 @@
+[env]
+MMDM_QT_AUTO="1"
+
+# build / test / pack 就是 tools\\*.bat 的名字：mise 只负责名字与顺序，步骤、退出码纪律、pin / GUI 守卫都在 bat 里。
+# 参数原样透传给 bat（mise 把参数接在 run 后面）：
+#   mise run build -- -DNAME=VALUE     -> cmake configure 参数
+#   mise run test --tier full          -> tests\\run_all.py 的 runner 参数（默认快档 fast）
+#   mise run pack --build-only         -> 只建便携版，不打 zip
+[tasks.build]
+description = "配置 + 构建开发版：tools\\build.bat（vcvars64 + VS 自带 cmake/ninja）-> build\\mmdm.exe"
+run = 'cmd /c "tools\build.bat"'
+
+[tasks.portable-build]
+description = "便携版构建：tools\\pack.bat --build-only -> build\\portable-build\\（test 的打包前置阶段要它）"
+run = 'cmd /c "tools\pack.bat" --build-only'
+
+[tasks.test]
+description = "构建 + 跑测试：先建便携版（否则整跑前置阶段没有包可交、消费它的模块只能 skip），再 tools\\test.bat 默认快档"
+depends = ["portable-build"]
+run = 'cmd /c "tools\test.bat"'
+
+[tasks.pack]
+description = "便携构建 + 判据 + 打 zip：tools\\pack.bat -> build\\portable-build\\"
+run = 'cmd /c "tools\pack.bat"'

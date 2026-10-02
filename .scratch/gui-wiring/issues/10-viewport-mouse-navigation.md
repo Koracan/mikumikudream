@@ -431,3 +431,28 @@ TEST_RC=0
 ★ **给后面几票的一条口径**（本轮中途 AGENTS.md 更新："保持 docs 整洁且极简，不要在其中记录历史"）：
 票面（.scratch/…）继续承载历史与原始输出；但 docs/ 与 CONTEXT.md 里的新增要**只留现状**（是什么、怎么用、键位表），**不许**把"哪一票发现的、当年怎样"写进去。
 本轮的 docs 新增（qt-gui.md 等）在交付前我会过一次，把历史味的段落挪回票面。
+
+### 13. 后续修正：中键**上下**拖动的方向（用户报的"反的"）
+
+**症状**（用户原话）：GUI 视口里中键上下拖动的效果是反的，左右正常。
+
+**根因**：`editor_camera_orbit()` 里 `yaw` 用 `+dx`、`pitch` 用 `-dy` —— 一横一竖**反号**。
+`dy` 是控件局部像素（左上角原点、y 向下，与拾取同一套），往下拖（dy > 0）本该"看到顶面"
+（相机升高 ⇒ pitch 变大），旧式子给的是 pitch 变小（相机钻到下面去）；而水平那头本来就是
+"鼠标往哪拖、物体表面往哪走"（test_66 的 `test_pan_moves_the_projected_pixel_by_exactly_the_mouse_delta`：平移 30/-10 像素，投影点正好走 30/-10 像素），
+所以看着只有竖直是反的。
+
+**改法**：`src/gui/editor_camera.cpp` 的 `pitch = before.pitch + dy * kEditorCameraOrbitRadiansPerPixel`
+（两行同号，并把注释钉住"一横一竖反号 = 上下拖动的效果是反的"），到界的两句人话跟着换
+（pitch 上限现在是"往下拖到头"、下限是"往上拖到头"）；`tests/test_66_viewport_navigation.py` 里
+那条 orbit 判据从旧符号翻成"与 dy 同号"（`orbit:40,-20` ⇒ pitch 走 `-20 * 0.01`）。
+
+**红绿**（同一棵树，只换 exe）：
+
+```text
+红（判据已翻、exe 还是旧的）：FAIL test_orbit_turns_the_camera_and_keeps_the_object_still
+  AssertionError: 0.39999998800000003 != 0.0 within 0.0001 delta（旧的 pitch 是 +0.199999988，新符号要 -0.2）
+绿（重编之后，test_66 整模块）：Ran 35 tests in 17.076s — OK
+```
+
+本页早先记的那条 `dx=100 dy=50 → yaw=1 pitch=-0.5`（§③）是**改动之前**的原始输出，按老符号读。

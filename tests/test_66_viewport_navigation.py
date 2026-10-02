@@ -348,10 +348,16 @@ class GestureTest(ProbeCase):
         step, nav = self.assert_view_navigation_invariant(
             self.proc, 2, gesture="orbit", active=True, source="editor-camera",
             cameras_matched=True, cameras_differ_from_session=False, nav_events=0, handled=0)
-        self.assertAlmostEqual((float(nav["yaw"]) - float(navs(self.proc)[1]["yaw"]))
+        seeded = navs(self.proc)[1]
+        self.assertAlmostEqual((float(nav["yaw"]) - float(seeded["yaw"]))
                                - 40 * ORBIT_RADIANS_PER_PIXEL, 0.0, delta=1e-4, msg=nav["raw"])
-        self.assertAlmostEqual((float(navs(self.proc)[1]["pitch"]) - float(nav["pitch"]))
-                               - (-20) * ORBIT_RADIANS_PER_PIXEL, 0.0, delta=1e-4, msg=nav["raw"])
+        # 上下与左右**同号**（同一套手感）：dy 是控件局部像素（y 向下），往下拖（dy > 0）= 看到顶面
+        # ⇒ pitch 变大；这里 dy = -20（往上拖）⇒ pitch 走 -20 * 0.01 —— 一横一竖反号就是
+        # "上下拖动的效果是反的"。
+        self.assertAlmostEqual((float(nav["pitch"]) - float(seeded["pitch"]))
+                               - (-20) * ORBIT_RADIANS_PER_PIXEL, 0.0, delta=1e-4,
+                               msg="orbit 的竖直方向与 dy 同号（往下拖 = pitch 变大）：\n%s\n%s"
+                                   % (nav["raw"], seeded["raw"]))
         self.assertAlmostEqual(float(nav["distance"]), float(navs(self.proc)[1]["distance"]),
                                delta=1e-4, msg="轨道旋转不该改距离：%s" % nav["raw"])
         self.assert_camera_changed(self.proc, 2, 1, changed=True)

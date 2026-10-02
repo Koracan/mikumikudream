@@ -2,13 +2,23 @@
 
 MikuMikuDream: MikuMikuDance 的编辑、预览、烘焙管线，GUI + CLI。
 
+## 测试、构建与打包
+
+使用 mise 命令，会自动处理环境变量和前置要求
+
+```bash
+mise run build
+mise run test [--tier full] # 日常不带参数执行快速档，发布与收尾 --tier full 执行全量档
+mise run pack               # 只建便携版，不打 zip
+```
+
 ## Guidelines
 
 - 架构决策记录的目录 `docs\adr\summary.md`.
 - 测试准则 `docs\agents\test-disciplines.md`.
 - 如何使用临时文件夹 `.dsh\`：`docs/agents/dsh-layout.md`
 - Windows 平台相关陷阱 `docs\agents\windows-pitfalls.md`.
-- 构建与打包相关: `docs\build\`.
+- 需要了解构建系统: `docs\build\`.
 - 保持 docs 整洁且极简，不要在其中记录历史
 
 ## Agent skills

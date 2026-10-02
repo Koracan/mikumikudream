@@ -71,20 +71,23 @@ EditorCameraStep editor_camera_orbit(EditorCamera *editor, float dx, float dy) {
         return step;
     }
     const EditorCamera before = *editor;
+    // 竖直方向与水平方向**同一套**手感：鼠标往哪拖，镜头就往哪边绕（往下拖 = 看到顶面 ⇒ 相机升高 ⇒
+    // pitch 变大）。dy 是控件局部像素（y 向下，与拾取同一套）—— 两行的符号必须同号，一横一竖反号
+    // 就是"上下拖动的效果是反的"。
     editor->yaw = before.yaw + dx * kEditorCameraOrbitRadiansPerPixel;
-    editor->pitch = before.pitch - dy * kEditorCameraOrbitRadiansPerPixel;
+    editor->pitch = before.pitch + dy * kEditorCameraOrbitRadiansPerPixel;
     if (editor->pitch > kEditorCameraPitchLimit) {
         editor->pitch = kEditorCameraPitchLimit;
         step.clamped = true;
         step.clamp = EditorCameraClamp::Pitch;
         step.clamp_text = "俯仰已经到上限（pitch=" + std::to_string(kEditorCameraPitchLimit) +
-                          " 弧度 ≈ 85.94°）：再往上拖也不动了 —— 不许翻过去（翻转会让\"上\"变成\"下\"）";
+                          " 弧度 ≈ 85.94°）：再往下拖也不动了 —— 不许翻过去（翻转会让\"上\"变成\"下\"）";
     } else if (editor->pitch < -kEditorCameraPitchLimit) {
         editor->pitch = -kEditorCameraPitchLimit;
         step.clamped = true;
         step.clamp = EditorCameraClamp::Pitch;
         step.clamp_text = "俯仰已经到下限（pitch=-" + std::to_string(kEditorCameraPitchLimit) +
-                          " 弧度 ≈ -85.94°）：再往下拖也不动了 —— 不许翻过去";
+                          " 弧度 ≈ -85.94°）：再往上拖也不动了 —— 不许翻过去";
     }
     fill_step(&step, before, *editor);
     return step;

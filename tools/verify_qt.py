@@ -43,8 +43,14 @@ stamp 把**安装当时的事实**（版本、arch、archives、aqtinstall 的 c
   <python> tools/verify_qt.py --root <Qt 安装根> --write-stamp --archives qtbase \
       --aqt-commit 7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4
   <python> tools/verify_qt.py --self-test                     # 正控 + 每条反证
+  <python> tools/verify_qt.py --print-auto-root               # 自动候选里第一个存在的 Qt（只打一行路径）
 
-退出码：0 = 通过；2 = 校验未通过（打印每一条 [FAIL]）；3 = 用法/参数错。
+退出码：0 = 通过；2 = 校验未通过（打印每一条 [FAIL]）；3 = 用法/参数错 / 自动候选里没有 Qt。
+
+`--print-auto-root` 是上面那条「只吃显式指定」的**唯一例外**：它把**自动**候选里第一个存在的 Qt 打一行给
+调用方 —— 给「声明了自己找」的构建入口用（`tools\build.bat` 的 `MMDM_QT_AUTO=1`，新工作树里没有
+`.dsh` 时省掉每次 export）。它**不读** `$MMDM_QT_ROOT`（显式指定由调用方自己优先），也不改变校验那条：
+打出来的根照样要过 `verify()`，所以拿错了是红，不是静默换一个 Qt。
 """
 import argparse
 import json
@@ -160,6 +166,33 @@ def qt_root_auto(anchor=None):
         if has_bin(path):
             return path, label
     return None, ""
+
+
+def print_auto_root(anchor=None):
+    """自动候选里第一个存在的 Qt 安装根打到 **stdout**（就一行路径）；没有就 rc=3 + 候选表到 stderr。
+
+    给「**自己声明**要自动找」的构建入口用（`tools\build.bat` 的 `MMDM_QT_AUTO=1`）：新工作树里
+    `.dsh` 不存在（它被 gitignore），Qt 全机只有主检出那一份，于是每个工作树都 export 一遍是最容易漏的
+    一步。这里必须**只打一行**（build.bat 把它重定向进临时文件再 `for /f` 读：cmd 的两条陷阱都在
+    build.bat 那段注释里），诊断消息一律走 stderr。
+
+    **不读** `$MMDM_QT_ROOT`：显式指定由调用方自己优先（那是权威，不回落）。打出来的根也不是「免检」——
+    接上构建照样要过 `verify()`，所以它是「帮忙找」，不是「换一个」。
+    """
+    auto, _label = qt_root_auto(anchor)
+    if auto:
+        print(_norm(auto))
+        return 0
+    # 措辞故意不是 [FAIL]：这一步只回答「自动候选里有没有」，没有 = 「没装 Qt」，而**没有 GUI 的构建是
+    # 合法的**（rc=3 只表示「没找到」，由调用方决定那是红还是跳过）。
+    print("[INFO] 自动候选里没有 Qt 安装根（本步不读 $MMDM_QT_ROOT：显式指定由调用方自己优先）",
+          file=sys.stderr)
+    print("[INFO] 找过的候选（按查找顺序）：%s%s"
+          % (dsh_root.render(qt_candidates(anchor)),
+             dsh_root.main_note(dsh_root.main_checkout()[1])), file=sys.stderr)
+    print("[INFO] 怎么装：cmd //c \"tools\\fetch_qt.bat\"；装好后这条命令自己就能找到它。",
+          file=sys.stderr)
+    return 3
 
 
 # ==================================== 工具 ====================================
@@ -503,12 +536,18 @@ def main(argv):
     parser.add_argument("--aqt-version", default=AQTINSTALL_VERSION,
                         help="那个 commit 的版本号（--write-stamp 用，必须等于 pin）")
     parser.add_argument("--self-test", action="store_true", help="跑正控 + 每条反证的自我验证")
+    parser.add_argument("--print-auto-root", action="store_true", dest="print_auto_root",
+                        help="把自动候选里第一个存在的 Qt 安装根打到 stdout（给声明了自找的构建入口用；"
+                             "不读 $MMDM_QT_ROOT、不做校验）")
     args = parser.parse_args(argv[1:])
 
     if args.self_test:
         base = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                             "build", "test-tmp", "qt-verify-selftest")
         return self_test(base)
+
+    if args.print_auto_root:
+        return print_auto_root()
 
     if not args.root:
         # 没给就是 rc=3（**不**自动采用自动候选：路径写错必须当场看得见），
