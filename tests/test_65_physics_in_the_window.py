@@ -11,12 +11,15 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-if HERE not in sys.path:
-    sys.path.insert(0, HERE)
+TOOLS = os.path.join(ROOT, "tools")
+for _extra in (HERE, TOOLS):
+    if _extra not in sys.path:
+        sys.path.insert(0, _extra)
 
 from test_59_window_wiring import run_probe, run_raw, text_of, steps, one_step  # noqa: E402
 from test_13_gui_shell import gui_environment  # noqa: E402
 import ground_truth as gt  # noqa: E402
+import pmx_limits  # noqa: E402
 
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
 FIXTURE_MOTION = "assets/fixtures/single-joint-pendulum.vmd"
@@ -33,6 +36,20 @@ FIXTURE_MIN_UNITS = 0.2
 FIXTURE_MIN_MARGIN = 3.0
 FIXTURE_MIN_BONES = 1
 PRODUCT_ENCODING_TOLERANCE = 1e-5
+
+#: 物理开/关的**骨位置差**的上界 = 这个比例 × 模型自身的静置尺度
+#: （骨架静置包围盒对角线 D，由 tools/pmx_limits.py 从 PMX 字节独立读出 —— 期望值来自资产，
+#: 不是被测量出来的那个数）。
+#:
+#: 为什么这一条不能只有下界：只判「差 > 1.0 单位（余量 3 倍）」的守卫，在物理真的把骨甩出去
+#: 之后**更绿**（实测：第 120 帧最大差 224.392 单位 ⇒ 余量 224 倍），于是崩坏没有任何代价。
+#:
+#: 取值理由（实测两臂，数字由用例打印）：
+#:   * 单摆样机（D = 1.166）第 20 帧最大差 1.112921 单位 = 0.95 * D —— 健康的摆动本来就能
+#:     把一个骨甩到一个模型尺度那么远（摆本来就是那个量级），所以上界必须比 1 * D 宽；
+#:   * 真资产（D = 25.553）第 120 帧最大差 224.392275 单位 = 8.78 * D。
+#: 取 2 * D：单摆样机留 2.1 倍余量，真资产这一跑越界 4.4 倍。
+MAX_UNITS_RATIO = 2.0
 
 TMP = "build/test-tmp/t65-physics-in-the-window"
 TMP_ABS = os.path.join(ROOT, TMP)
@@ -169,7 +186,7 @@ def bone_deltas(rows_a, rows_b):
 
 
 def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_margin, min_bones, dump_on,
-                                dump_off):
+                                dump_off, model_path):
     on = last_physics(on_proc)
     off = last_physics(off_proc)
     blob = "ON:\n%s\nOFF:\n%s" % (text_of(on_proc), text_of(off_proc))
@@ -200,10 +217,12 @@ def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_m
     worst = deltas[0]
     moved = [entry for entry in deltas if entry["units"] > min_units]
     margin = worst["units"] / min_units if min_units > 0 else float("inf")
+    scale = pmx_limits.scale_diagonal(pmx_limits.read(absolute(model_path)))
+    upper = MAX_UNITS_RATIO * scale
     print("[T65] 预览（第 %d 帧，%d 根骨）：最大平移差 %.6f MMD 单位 @ %s(#%d)，对应旋转差 %.6f 度；"
-          "平移差 > %.3f 单位的骨 %d 根；阈值 %.3f ⇒ 余量 %.1f 倍"
+          "平移差 > %.3f 单位的骨 %d 根；阈值 %.3f ⇒ 余量 %.1f 倍；上界 %.3f（= %.1f × 模型尺度 %.3f）"
           % (frame, len(deltas), worst["units"], worst["name"], worst["idx"], worst["degrees"],
-             min_units, len(moved), min_units, margin))
+             min_units, len(moved), min_units, margin, upper, MAX_UNITS_RATIO, scale))
     test.assertGreater(worst["units"], min_units,
                        "物理开与关在**同一帧同一批骨**上的最大平移差只有 %.6f MMD 单位（阈值 %.3f）"
                        "—— 物理没有真的动到可见的量级：%s" % (worst["units"], min_units, blob))
@@ -215,6 +234,16 @@ def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_m
                             "余量只有 %.2f 倍（要求 >= %.1f 倍）：实测最大差 %.6f @ %s(#%d)，阈值 %.3f"
                             % (margin, min_margin, worst["units"], worst["name"], worst["idx"],
                                min_units))
+    # 「物理动了它」与「物理把它甩到模型尺度之外」是两件事：只有下界的守卫在崩坏之后更绿
+    # （差越大余量越漂亮），所以这里补上**上界**。上界来自资产：模型的骨架静置包围盒对角线。
+    test.assertLessEqual(worst["units"], upper,
+                         "两跑的原始输出：\n%s\n物理开与关在同一帧同一批骨上的最大平移差 %.6f MMD 单位 "
+                         "@ %s(#%d) 超过了由模型自身尺度导出的上界 %.3f（= %.1f × 该模型的骨架静置"
+                         "包围盒对角线 %.3f，上界来自资产 %s）—— 这个量级不是「物理动了骨」，是物理"
+                         "把骨甩出了模型尺度（这是阈值上面的那条边界；下界仍然只要求 %.3f 单位，"
+                         "没有放宽）"
+                         % (blob, worst["units"], worst["name"], worst["idx"], upper, MAX_UNITS_RATIO,
+                            scale, model_path, min_units))
     step_on = one_step(on_proc, 2)
     step_off = one_step(off_proc, 2)
     test.assertNotEqual(step_on["upload"], step_off["upload"],
@@ -267,12 +296,13 @@ class RealAssetPreviewTest(unittest.TestCase):
 
     def test_the_default_session_really_runs_physics(self):
         assert_preview_physics_runs(self, self.on, self.off, REAL_FRAME, REAL_MIN_UNITS,
-                                    REAL_MIN_MARGIN, REAL_MIN_BONES, self.dump_on, self.dump_off)
+                                    REAL_MIN_MARGIN, REAL_MIN_BONES, self.dump_on, self.dump_off,
+                                    self.model)
 
     def test_the_bone_level_difference_has_the_claimed_margin(self):
         measurement = assert_preview_physics_runs(self, self.on, self.off, REAL_FRAME, REAL_MIN_UNITS,
                                                   REAL_MIN_MARGIN, REAL_MIN_BONES, self.dump_on,
-                                                  self.dump_off)
+                                                  self.dump_off, self.model)
         worst = measurement["worst"]
         self.assertGreater(worst["units"] / REAL_MIN_UNITS, REAL_MIN_MARGIN,
                            "%s(#%d) 第 %d 帧的平移差 %.6f MMD 单位对阈值 %.3f 的余量不够：%s"
@@ -293,7 +323,8 @@ class FixturePreviewTest(unittest.TestCase):
 
     def test_the_fixture_default_session_really_runs_physics_too(self):
         assert_preview_physics_runs(self, self.on, self.off, FIXTURE_FRAME, FIXTURE_MIN_UNITS,
-                                    FIXTURE_MIN_MARGIN, FIXTURE_MIN_BONES, self.dump_on, self.dump_off)
+                                    FIXTURE_MIN_MARGIN, FIXTURE_MIN_BONES, self.dump_on, self.dump_off,
+                                    FIXTURE_MODEL)
 
 
 class ExportIsThePhysicsOneTest(unittest.TestCase):

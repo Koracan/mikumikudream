@@ -2435,6 +2435,120 @@ Fixture make_shrinkable_tail() {
     return f;
 }
 
+
+// 一条「关节把两体的相对平移锁死」的多节链：4 节，每节的 6DOF 弹簧关节平移限位盒是
+// lo == hi == 0（零宽 ⇒ 两体被钉在一起），角限位 ±15 度 / ±3 度、角刚度 100（与真资产的尾巴同形状）。
+// 动作只有两个键（首末同值），把整条链的**起始姿态**绕 X 转 180 度，即「起始姿态 != 静置」。
+// 这条样机是关节限位判据的正控：同一份关节、同一份 profile 下，起点姿态 = 静置时整条链稳定
+// （最坏越界 0.215 MMD 单位 = profile 的软约束余量），起点转 180 度后第 120 帧最坏越界 47.95、
+// 全程峰值 62.03 单位 —— 两体真的离开了各自的限位盒。
+io::VmdFile pinned_start_motion(const std::string& model_name, const std::string& bone,
+                                std::uint32_t last_frame, float angle_deg) {
+    io::VmdFile vmd;
+    vmd.version = 2;
+    vmd.model_name = model_name;
+    const float half = angle_deg * 3.14159265358979323846f / 360.0f;
+    io::VmdBoneKey key = bone_key(bone, 0, 0.0f, 0.0f, 0.0f);
+    for (int c = 0; c < 4; ++c) key.curve[c] = curve(20, 20, 107, 107);
+    key.rotation[0] = std::sin(half);
+    key.rotation[3] = std::cos(half);
+    vmd.bone_keys.push_back(key);
+    io::VmdBoneKey last = key;
+    last.frame = last_frame;
+    vmd.bone_keys.push_back(last);
+    return vmd;
+}
+
+Fixture make_chain_pinned() {
+    Fixture f;
+    f.id = "chain-pinned";
+    f.purpose = "关节平移锁死的多节链（4 节刚体，零宽平移限位盒 + 角限位 ±15 度 / ±3 度 + 角刚度 100）"
+                "从一颗随骨刚体（模式 0）垂下；动作把整条链的起始姿态绕 X 转 180 度（起始姿态 != 静置）。"
+                "判据：每个关节连接的两体不许离开各自的限位盒";
+    f.serves = "72";
+    f.notes.push_back("这条链的两体间距只由关节的平移限位盒决定（lo == hi == 0 ⇒ 钉死），所以"
+                      "「两体在关节坐标系里相对**起始帧姿态**的平移」就是约束的越界量（零点不是静置）："
+                      "起点姿态 = 静置时最坏越界 0.215 单位（profile 的软约束余量），起点转 180 度后"
+                      "第 120 帧最坏越界 47.95 单位、全程峰值 62.03 单位。"
+                      "动作只有首末两个键且同值（姿态保持不动），所以触发的是起始姿态本身。");
+    io::PmxFile& m = f.pmx;
+    m.model_name = "ピン留め鎖";
+    m.model_name_en = f.id;
+    m.model_comment = "用途：" + f.purpose;
+    m.setting.bone_index_size = 1;
+    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone("アンカー", "anchor", 0, 0.0f, 3.0f, 0.0f));
+    for (int i = 0; i < 4; ++i) {
+        const std::string index = std::to_string(i);
+        m.bones.push_back(make_bone("ピン" + index, "pin" + index, i == 0 ? 1 : 1 + i, 0.0f,
+                                    2.5f - 0.5f * float(i), 0.5f + 0.5f * float(i)));
+    }
+    make_tube(m, 2, 4, 0.2f);
+    m.textures.push_back("tex/fixture.png");
+    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_test_vertex_morph(m);
+    add_root_frame(m, true);
+    f.notes.push_back(kMorphNote);
+    io::PmxRigidBody anchor;
+    anchor.name = "アンカー";
+    anchor.name_en = "anchor";
+    anchor.bone_index = 1;
+    anchor.group = 3;
+    anchor.mask = 65526;
+    anchor.shape = io::PmxShape::Capsule;
+    anchor.size[0] = 0.4f;
+    anchor.size[1] = 0.45f;
+    anchor.size[2] = 2.0f;
+    anchor.position[1] = 3.0f;
+    anchor.mass = 0.0f;
+    anchor.mode = io::PmxPhysicsMode::Static;   // 随骨（模式 0）：整条链的载荷都从它传下去
+    m.rigid_bodies.push_back(anchor);
+    for (int i = 0; i < 4; ++i) {
+        io::PmxRigidBody pin;
+        pin.name = "ピン" + std::to_string(i);
+        pin.name_en = "pin" + std::to_string(i);
+        pin.bone_index = 2 + i;
+        pin.group = 2;
+        pin.mask = 65531;
+        pin.shape = io::PmxShape::Box;
+        pin.size[0] = 0.2f;
+        pin.size[1] = 0.35f;
+        pin.size[2] = 0.15f;
+        pin.position[1] = 2.75f - 0.5f * float(i);
+        pin.position[2] = 0.25f + 0.5f * float(i);
+        pin.rotation[0] = -0.7853981f;   // 盒子的朝向与链的方向一致（45 度）
+        pin.mass = 0.8f;
+        pin.move_damping = 0.5f;
+        pin.rotation_damping = 0.3f;
+        pin.friction = 0.0f;
+        pin.restitution = 0.0f;
+        pin.mode = io::PmxPhysicsMode::Dynamic;
+        m.rigid_bodies.push_back(pin);
+    }
+    for (int i = 0; i < 4; ++i) {
+        io::PmxJoint joint;
+        joint.name = "ジョイント" + std::to_string(i);
+        joint.name_en = "joint" + std::to_string(i);
+        joint.type = io::PmxJointType::Generic6DofSpring;
+        joint.rigidbody_a = i;          // 0 = アンカー
+        joint.rigidbody_b = i + 1;
+        joint.position[1] = 2.5f - 0.5f * float(i);
+        joint.position[2] = 0.5f + 0.5f * float(i);
+        joint.rotation[0] = -0.7853981f;
+        for (int axis = 0; axis < 3; ++axis) {
+            joint.translation_limit_min[axis] = 0.0f;   // 零宽：平移被钉死
+            joint.translation_limit_max[axis] = 0.0f;
+            joint.rotation_limit_min[axis] = axis == 1 ? -0.052359879f : -0.261799395f;
+            joint.rotation_limit_max[axis] = axis == 1 ? 0.052359879f : 0.261799395f;
+            joint.spring_translation[axis] = 0.0f;
+            joint.spring_rotation[axis] = 100.0f;
+        }
+        m.joints.push_back(joint);
+    }
+    f.vmd = pinned_start_motion(m.model_name, original_bone_name(m, "root"), 120, 180.0f);
+    return f;
+}
+
 std::vector<Fixture> make_fixtures() {
     // 前 7 条是既有的（顺序**不能动**：make_malformed() 用下标 3 / 6 定位它们的字节）；
     return {make_single_body_drop(),  make_single_joint_pendulum(), make_chain_hang(),
@@ -2456,7 +2570,8 @@ std::vector<Fixture> make_fixtures() {
             make_content_rich(),
             make_degenerate_clamp(),
             make_two_key_attribution(),
-            make_shrinkable_tail()};
+            make_shrinkable_tail(),
+            make_chain_pinned()};
 }
 
 }  // namespace fixtures
