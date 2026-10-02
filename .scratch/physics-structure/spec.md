@@ -1,0 +1,94 @@
+# 物理结构理清（physics-structure）
+
+一次**前瞻性**的整理：物理在 miku+lamp 上"人眼已经不错"（一次 H3 抽查，登记在 T03），但长期积累下来的结构问题会让**下一次动物理**变得贵而危险。本目录是这次整理的工作产物（ADR-0018：历史住 `.scratch`）。
+
+## 一句话目标
+
+**让每条物理不变量都有「主人」和一条会红的判据**；清单里的每一项要么做完，要么被**显式登记为不做并给出理由**。
+
+## 排序货币（Q5）
+
+风险 > 摩擦 > 概念债 > 性能。三档：**必须做** / **建议做** / **登记不做**。
+
+- **风险** = 会静默失败的路径（子步可能一步没走 / NaN 无门 / 没有见证者的不变量）。
+- **摩擦** = 一处改动要碰几处（三个驱动器、两个时间权威、四处 downcast、两份真相）。
+- **概念债** = 词表与代码说法不一致。
+- **性能** = 运行时的重建成本（预滚 220 步 × 每次重建）。
+
+## 已核事实
+
+1. **子步默认值在入口之间不一致**（我实测）：`dump_bones --profile stable`（N=1）与 `--substeps 2`（bake/GUI 用的 N=2）在 miku + `bow.vmd` 0..120 上，**24926 条 (帧,骨) 矩阵里有 8591 条不同，世界位置最坏差 0.986421 单位 @(f27, idx21)**。配方与读数：`evidence/substeps-default-divergence.md`。
+2. **profile 身份会漂**（我实测复现）：窗口用 `--profile <路径>` 时用那份文件（重力 −50），导出的 bake 重新按**名字**解析到了仓库那份（`gravity 0/-98/0`），没有一步报错。配方与完整日志：`evidence/profile-identity-hole.md`。这违反 ADR-0021 通道登记第 4 条与 ADR-0017。
+3. **字节墙对含刚体的产物不存在**：全树唯一被记账的 physics-on 产物摘要在 `tests/test_11_cli_closure.py:33`，挂在 `single-leg-ik.pmx`（0 刚体 0 关节）上；其余字节级断言都是"同一次构建的两条路互比"。
+4. **三条只读审计**（本轮派出的三个 agent，各带 `path:line`）：物理核心结构 18 条、集成接缝 16 条、测试围栏 16 类缺口。它们的结论先按 22 项组织、再按 Q18 合并成 `issues/` 里的 3 张 A 类票 + 1 个 B 类文件。
+5. **快档的时间构成**（我自己量 `build/test-results/20261002T160327Z-fast-j8.txt`）：118 个模块、模块时间合计 1033s、墙钟约 217s（-j8）+ 34s 打包阶段；最贵的是 `test_01_python_home` 80.5s、`test_06_portable_package` 63.0s、`test_04_crt_app_local` 49.5s、`test_60_file_actions` 47.4s、`test_62_viewport_timeline_binding` 45.2s、`test_65_physics_in_the_window` 44.8s。⇒ 省时间省不到物理头上（我的解析漏了 `test_72/73/76` 的归属，物理那一族是 8–20% 的下界）。
+
+## 分类（Q6/Q13）
+
+- **[A] 不改字节**：做完之后同一 exe + 同一输入仍逐位相同（由 `bytewall` 的 `--check` 证明）。可以立刻开工。
+- **[B] 会改行为**：只有改行为才修得掉。**必须同时交三件套**：① 重新生成字节墙；② 重锚受影响的仓库内 recorded bytes（逐条写理由）；③ 回答"是否改变已有产物语义"——若是，配一条 ADR 修订。
+
+## 票单（索引，**合并后**）
+
+Q18 的决定：可并行的 A 类票**尽量合并**——agent 总要读一遍物理实现，验收标准也是统一的。于是 16 张 A 类票并成 **3 张**，B 类并成 **1 个文件**（押后）。
+
+| 票 | 类 | 档 | 覆盖的原项 | 并行性 |
+|---|---|---|---|---|
+| **T01** 物理本体与它的全部入口 | A | 必须做 | 原 T01/T02/T03/T04/T10/T11/T12/T13/T14/T15（10 项） | 与 T03 并行；与 T02 只共享 `tests/` 的新文件 |
+| **T02** 围栏与样机 | A | 必须做 | 原 T06/T07/T08 的长程判据/T22（4 项） | 与 T01/T03 并行（文件所有权已切清） |
+| **T03** 词表与判据登记 | A | 必须做 | 原 T09 | 完全独立，随时可做 |
+| **T04** [B] 子步默认值统一 | B | **押后** | 原 T16 | 等 T01–T03 全绿 |
+| **T05** [B] profile 身份不漂 | B | **押后** | 原 T17 | 等 T01–T03 全绿 |
+| **T06** [B] 越权子步数：统一拒绝（**已裁决 (a)**） | B | **押后** | 原 T18 | 等 T01–T03 全绿 |
+| **T07** [B] gravity 成为真正的工程输入（**已裁决 (a)**） | B | **押后** | 原 T19 | 等 T01–T03 全绿 |
+
+**执行顺序**：T03（文档，最便宜）→ T02 与 T01 **并行**（文件所有权已切开：T01 归 `src/` + 新建 `tests/test_77_physics_invariants.py`；T02 归 `tests/` 已有模块 + `assets/fixtures/`）→ T01 的 **S2 检查点**先判一次 → T01 收尾 → 全量档 → 再谈 B 类四张（T04–T07）。
+
+**T01 内部的六个步骤**（S1 墙 / S2 报告接口+rewind 标志 / S3 三条不变量 / S4 世界输入值对象 / S5 驱动收敛+失效+只读查询 / S6 整洁批量）见票内；S2 之后强制交判。
+
+**切分备选**（如果你看到合并结果后觉得一张太大）：按"文件所有权"再切成两张——**(i) 物理核心**（原 T02/T03/T04/T12/T13/T15：`src/physics/*` + `src/core/physics_stepper.h` + 新建测试模块）与 **(ii) 入口与 GUI**（原 T01/T10/T11/T14：`src/eval/*` 入口、`src/export/`、`src/bake/`、`src/gui/`、`src/operators/`）。代价是 `src/bake/bake_operator.cpp` 与 `src/physics/physics_probe_operator.cpp` 两个文件两边都要碰 ⇒ 必须串行，或者由我先落一次"接口占位"提交。
+
+## 登记不做（每条都要有理由）
+
+| # | 不做的事 | 理由 |
+|---|---|---|
+| 1 | 快档重分层（把重物理模块移出快档） | 省时间省不到物理头上（见已核事实 5）；移出等于**当天看不见它们红**。要救快档时间应另立一张票对付打包/GUI 那几块。 |
+| 2 | mode-2 **刚体侧位置对齐**（修漂移本身） | ADR-0023 已按实测裁决：相对位置误差最大 0.746 单位，逐帧重锚的代价与往返误差都不划算。本轮只加见证者（T01 的 S3）。 |
+| 3 | 合并「报告 vs 姿态」两份真相 | 同上，代价写在 `docs/adr/0023-mode2-writeback.md:52-54`；本轮只让偏差可读（T01 的 S2/S3）。 |
+| 4 | 求解器参数扫描 / 为更像 MMD 而调参 | ADR-0001 已放弃逐位忠实；且实测迭代 200 与预滚 2000 步都不改变那条链（`.scratch/physics-hang/spec.md:104-115`）。 |
+| 5 | PMX soft body 模拟 | 今天读、不模拟（`grep soft src/physics` 0 命中）。**但**"读了却什么都不做"必须有说法：归 T02 要求它在报告里点名。 |
+| 6 | 隐式地面 body | saba 有一个隐式地板（`.dsh/vendor/saba/src/Saba/Model/MMD/MMDPhysics.cpp:84-98`），我们没有；不复制他人实现的选择（ADR-0021）。 |
+| 7 | 窗口的 `--preroll` 覆写 | 覆写是诊断工具，窗口不需要；`tests/test_65_physics_in_the_window.py:586` 已记录这条路没有它。 |
+| 8 | 让 `physics_selftest` 真的用 profile | 改它会改它的数，而它的价值恰在"另一个独立世界"；只要求它在常量与 profile 不一致时报红（T01 的 S5）。 |
+| 9 | 真资产在 **120..15000** 帧的逐帧判据 | 逐帧对比在这个长度上没有意义；长程只做稀疏采样 + 余量 + 时间上限（T02）。 |
+
+## 字节墙怎么用（Q10）
+
+字节墙住在 `.scratch/physics-structure/bytewall/`（不进仓库——它只在这次重构期间用）。
+
+```
+python .scratch/physics-structure/bytewall/record.py --exe build/mmdm.exe --record  .scratch/physics-structure/bytewall/baseline-<标签>.txt
+python .scratch/physics-structure/bytewall/record.py --exe build/mmdm.exe --check   .scratch/physics-structure/bytewall/baseline-<标签>.txt
+```
+
+- `--record` 记下每个用例的产物/输出摘要；`--check` 逐条比较并列出**哪一条变了**（而不是只说"变了"）。
+- **A 类票**：开工前 `--check` 全绿，收尾时仍全绿。
+- **B 类票**：收尾时**重新 `--record`**（新标签），并在票里写清哪些仓库内 recorded bytes 跟着重锚。
+- 真资产用例是可选臂（`--with-real`），因为它们要 `.dsh`；缺资产时**跳过并说明**，不静默。
+- 脚本自己设 `MMDM_PROFILES_DIR=<repo>/profiles`（**仪器契约**）：否则被测 exe 换个目录就会因 `../profiles/` 找不到而回退内置默认，产物里的 profile 身份字段会与物理无关地变红。
+- **已测**：整轮约 2 秒（含真资产）；同一 exe 全绿（17 条产物 0 条不同）；修前 exe 恰好红在 4 条产物上，全部是含 mode-2 链的真资产用例。
+
+## 覆盖声明（这次扫了什么、没扫什么）
+
+**扫了**：`src/physics/*`（含 stepper 1224 行、probe 1015 行、profile 503 行、feasibility 231 行）、它的接缝（`src/eval/skeleton_evaluator.cpp`、`src/eval/eval_probe_operator.cpp`、`src/gui/timeline.cpp`、`src/gui/app_session.cpp`、`src/bake/bake_operator.cpp`、`src/export/export_abc_operator.cpp`、`src/operators/physics_selftest_operator.cpp`）、以及物理相关的测试围栏（`tests/test_05_*`、`test_11`、`test_21`、`test_29`、`test_30`、`test_65`、`test_72`、`test_73`、`test_74`、`test_75`、`test_76`）。
+
+**没扫（明确排除）**：Python API 表面（`-b --python`）与它的绑定层；`src/io` 的 PMX/VMD 语义细节（只在物理接缝处看）；渲染/视口本身；打包与便携包；控制骨架/IK/塌陷（它们与物理的交叉只在"牛顿法之外的求值顺序"这一点，已在 T01 的 S5 与 ADR-0022 的种子段登记）。
+
+**为什么排除**：这次的目标是"物理 + 它的接缝"；上面那些是另外的子系统，把它们一起扫会让清单失去可执行性（Q6 的决定）。
+
+## 验收（这轮"理清"的结束条件）
+
+1. 每条 **A 类**票：字节墙 `--check` 全绿，且新判据（含红臂）落地。
+2. 每条 **B 类**票：三件套齐（重新生成字节墙 / 重锚仓库内 recorded bytes 并写理由 / 回答是否改变已有产物语义，若是配 ADR 修订）。
+3. 全量档 `mise run test --tier full` 保持 **0 fail / 0 skip**（真资产与环境齐备时）。
+4. 每条不变量满足**三件套定义**（Q15）：产生者 + 判据 + 说法；允许"主人已经存在"，此时票只补缺的那一样。

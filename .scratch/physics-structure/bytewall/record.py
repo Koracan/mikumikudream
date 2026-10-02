@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""物理字节墙（只在这次重构期间用；住 .scratch，不进仓库）。
+
+用法：
+  python record.py --exe build/mmdm.exe --record .scratch/physics-structure/bytewall/baseline-<标签>.txt [--with-real]
+  python record.py --exe build/mmdm.exe --check  .scratch/physics-structure/bytewall/baseline-<标签>.txt [--with-real]
+
+设计要点：
+  * 每条用例是一个"输入 -> 一串产物"的映射，摘要按用例逐条记录，check 时能指出**哪一条**变了（不是只说"变了"）。
+  * 文本产物（json/jsonl/日志）先归一化：把仓库根与工作目录替换成 <ROOT>/<WORK>，否则换一台机器就会无谓变红。
+  * 真资产用例（.dsh 下的 miku + lamb/bow）是可选臂：缺资产时**跳过并说明**，不静默、也不红。
+"""
+import argparse, hashlib, json, os, shutil, subprocess, sys, time
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+TEXT_EXT = (".json", ".jsonl", ".txt", ".csv", ".log", ".md")
+
+
+def sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def norm(data: bytes, subs) -> bytes:
+    for needle, placeholder in subs:
+        if needle:
+            data = data.replace(needle.encode("utf-8"), placeholder.encode("utf-8"))
+            data = data.replace(needle.replace("\\", "/").encode("utf-8"), placeholder.encode("utf-8"))
+    return data
+
+
+def digest(path: str, subs) -> str:
+    with open(path, "rb") as handle:
+        data = handle.read()
+    if path.lower().endswith(TEXT_EXT):
+        data = norm(data, subs)
+    return sha256_bytes(data)
+
+
+def run(exe, argv, cwd, env):
+    started = time.time()
+    proc = subprocess.run([exe] + argv, cwd=cwd, env=env, capture_output=True)
+    return proc, time.time() - started
+
+
+def cases(work, with_real):
+    fixture_dir = os.path.join(ROOT, "assets", "fixtures")
+    pendulum_model = os.path.join(fixture_dir, "single-joint-pendulum.pmx")
+    pendulum_motion = os.path.join(fixture_dir, "single-joint-pendulum.vmd")
+    out = []
+
+    for scene in ("three-modes", "clamp", "extremes", "chain-clean", "pendulum-static", "collision-demo"):
+        target = os.path.join(work, "probe-%s.json" % scene)
+        out.append(dict(name="probe/synthetic:" + scene,
+                        argv=["physics_probe", "--synthetic", scene, "--frames", "240", "--bones", "0",
+                              "--output", target],
+                        files=[target], stdout=False))
+
+    out.append(dict(name="selftest", argv=["physics_selftest"], files=[], stdout=True))
+
+    for profile in ("none", "stable"):
+        target = os.path.join(work, "dump-pendulum-%s.jsonl" % profile)
+        argv = ["dump_bones", "--model", pendulum_model, "--motion", pendulum_motion,
+                "--start", "0", "--end", "40", "--output", target]
+        if profile != "none":
+            argv += ["--profile", profile, "--substeps", "2"]
+        out.append(dict(name="dump/fixture-pendulum/profile=" + profile, argv=argv, files=[target], stdout=False))
+
+    bake_dir = os.path.join(work, "bake-fixture")
+    gt = os.path.join(work, "bake-fixture-truth.jsonl")
+    out.append(dict(name="bake/fixture-pendulum/stable",
+                    argv=["bake", "--model", pendulum_model, "--motion", pendulum_motion,
+                          "--output-dir", bake_dir, "--start", "0", "--end", "40",
+                          "--physics", "on", "--profile", "stable", "--substeps", "2",
+                          "--ground-truth", gt],
+                    files=[gt, os.path.join(bake_dir, "single-joint-pendulum_baked.vmd"),
+                           os.path.join(bake_dir, "manifest.json")], stdout=False))
+
+    if with_real:
+        miku = os.path.join(ROOT, ".dsh", "tda", "miku.pmx")
+        bow = os.path.join(ROOT, ".dsh", "tmp", "bow.vmd")
+        if os.path.isfile(miku) and os.path.isfile(bow):
+            for profile in ("none", "stable"):
+                target = os.path.join(work, "dump-miku-bow-%s.jsonl" % profile)
+                argv = ["dump_bones", "--model", miku, "--motion", bow, "--start", "0", "--end", "120",
+                        "--output", target]
+                if profile != "none":
+                    argv += ["--profile", profile, "--substeps", "2"]
+                out.append(dict(name="dump/real-miku-bow/profile=" + profile, argv=argv, files=[target],
+                                stdout=False))
+            real_bake = os.path.join(work, "bake-real")
+            real_gt = os.path.join(work, "bake-real-truth.jsonl")
+            out.append(dict(name="bake/real-miku-bow/stable",
+                            argv=["bake", "--model", miku, "--motion", bow, "--output-dir", real_bake,
+                                  "--start", "0", "--end", "60", "--physics", "on", "--profile", "stable",
+                                  "--substeps", "2", "--ground-truth", real_gt],
+                            files=[real_gt, os.path.join(real_bake, "miku_baked.vmd"),
+                                   os.path.join(real_bake, "manifest.json")], stdout=False))
+    return out
+
+
+def measure(exe, case, work, subs, env):
+    for path in case["files"]:
+        if os.path.exists(path):
+            os.remove(path)
+    proc, seconds = run(exe, case["argv"], ROOT, env)
+    entries = []
+    if case.get("stdout"):
+        entries.append(("stdout", sha256_bytes(norm(proc.stdout, subs))))
+    for path in case["files"]:
+        if os.path.exists(path):
+            entries.append((os.path.relpath(path, work), digest(path, subs)))
+        else:
+            entries.append((os.path.relpath(path, work), "<MISSING>"))
+    return dict(name=case["name"], rc=proc.returncode, seconds=round(seconds, 2),
+                entries=[list(e) for e in entries],
+                stderr_tail=proc.stderr.decode("utf-8", "replace")[-200:] if proc.returncode else "")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--exe", required=True)
+    parser.add_argument("--record")
+    parser.add_argument("--check")
+    parser.add_argument("--work", default=os.path.join(ROOT, ".dsh", "tmp", "bytewall"))
+    parser.add_argument("--with-real", action="store_true")
+    parser.add_argument("--label", default="")
+    args = parser.parse_args()
+
+    exe = os.path.abspath(args.exe)
+    if not os.path.isfile(exe):
+        print("[FAIL] exe 不存在: %s" % exe)
+        return 2
+    work = os.path.abspath(args.work)
+    os.makedirs(work, exist_ok=True)
+    env = dict(os.environ)
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    # 让"具名 profile"在**任何布局下**都解析到同一份文件：否则被测 exe 放在别处（例如修前那份在
+    # .dsh/tmp/hang/bin/）会因为 ../profiles/ 找不到而回退内置默认，产物里的 profile 身份字段就与
+    # 物理无关地变红——那会让这堵墙喊狼来了。
+    profiles_dir = os.path.join(ROOT, "profiles")
+    env["MMDM_PROFILES_DIR"] = profiles_dir
+    subs = [(ROOT, "<ROOT>"), (work, "<WORK>")]
+
+    exe_sha = digest(exe, [])
+    live = {}
+    for case in cases(work, args.with_real):
+        result = measure(exe, case, work, subs, env)
+        live[result["name"]] = result
+        print("[MEASURE] %-42s rc=%d %5.2fs" % (result["name"], result["rc"], result["seconds"]))
+
+    if args.record:
+        with open(args.record, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("# physics byte wall\n")
+            handle.write("# exe %s sha256 %s\n" % (os.path.relpath(exe, ROOT).replace(os.sep, "/"), exe_sha))
+            handle.write("# label %s with-real=%d\n" % (args.label or os.path.basename(exe), int(args.with_real)))
+            handle.write("# profiles-dir %s\n" % os.path.relpath(profiles_dir, ROOT).replace(os.sep, "/"))
+            for name in sorted(live):
+                for path, value in live[name]["entries"]:
+                    handle.write("%s\t%s\t%s\n" % (name, path, value))
+                if live[name]["rc"] != 0:
+                    handle.write("%s\t$rc\t%d\n" % (name, live[name]["rc"]))
+        print("[RECORD] %s（%d 条用例）" % (args.record, len(live)))
+        return 0
+
+    baseline = {}
+    order = []
+    header = {}
+    with open(args.check, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.rstrip("\n")
+            if line.startswith("# exe "):
+                header["exe"] = line.split("sha256 ")[-1]
+                continue
+            if line.startswith("#") or not line:
+                continue
+            name, path, value = line.split("\t")
+            baseline.setdefault(name, []).append((path, value))
+            if name not in order:
+                order.append(name)
+
+    missing = [n for n in order if n not in live]
+    extra = [n for n in sorted(live) if n not in baseline]
+    if missing:
+        print("[SKIP] 基线里有、这一次没跑的用例（多半是缺真资产）：%s" % ", ".join(missing))
+    if extra:
+        print("[SKIP] 这一次跑了、基线里没有的用例：%s" % ", ".join(extra))
+
+    stale = header.get("exe") not in (None, exe_sha)
+    if stale:
+        print("[INFO] 基线是另一个 exe 记的（%s vs 现在 %s）—— 逐条比较仍然有效" % (header.get("exe", "?")[:12], exe_sha[:12]))
+
+    bad = 0
+    compared = 0
+    for name in order:
+        if name not in live:
+            continue
+        want = dict(baseline[name])
+        got = {path: value for path, value in live[name]["entries"]}
+        if live[name]["rc"] != 0 and want.get("$rc") != str(live[name]["rc"]):
+            print("[FAIL] %-42s 退出码 %d（基线 %s）" % (name, live[name]["rc"], want.get("$rc", "0")))
+            bad += 1
+            continue
+        for path in sorted(set(want) | set(got)):
+            compared += 1
+            if want.get(path) != got.get(path):
+                print("[FAIL] %-42s %-34s %s -> %s" % (name, path, str(want.get(path))[:12], str(got.get(path))[:12]))
+                bad += 1
+    print("[CHECK] 比较 %d 条产物，%d 条不同；exe sha256 %s" % (compared, bad, exe_sha[:12]))
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
