@@ -1903,11 +1903,13 @@ namespace {
 // 我们的读侧必须处理 X：MMD 写出的块里只有 16 个字节是曲线参数，其余是滑动副本与固定 0，
 // 原样带着（io::VmdBoneKey::raw_interpolation）。
 // ⇒ 读侧解出来的 4 条曲线仍然是我给定的那 4 条，只有「原字节」这一档与规范块不同。
-// 见 src/io/vmd_reader.cpp 的告警），写脏它会把「原字节」这一档与「物理开关」这一档混在一起。
+// 每个键只在下面这组「松弛位」里写脏一个字节，值由 salt 决定；集合里留着块的最后一个字节，
+// 于是有一部分键在那一位上非 0：读侧不解它、只把整块原样交还，往返判据因此在那一字节上有一位
+// 真实的载体（与「它是什么意思」无关）。
 std::vector<std::uint8_t> non_canonical_block(const io::VmdBezier curve[4], unsigned salt) {
     const std::array<std::uint8_t, io::kVmdBoneInterpolationSize> block =
         io::canonical_bone_interpolation_block(curve);
-    static const std::size_t kSlack[] = {2, 3, 15, 31, 46, 47, 61, 62};
+    static const std::size_t kSlack[] = {2, 3, 15, 31, 46, 47, 61, 62, 63};
     std::vector<std::uint8_t> out(block.begin(), block.end());
     const std::size_t at = kSlack[salt % (sizeof(kSlack) / sizeof(kSlack[0]))];
     out[at] = static_cast<std::uint8_t>(1 + (salt * 37u) % 254u);
@@ -2037,8 +2039,9 @@ Fixture make_content_rich() {
     f.notes.push_back(
         "★ 非规范插值块 ★：一部分键的 64 字节块不是规范块（规范块里固定的那些零位被写脏；曲线字段一个"
         "都没动）。理由：真实产物就是这样（历史触发点；见证已按政策移除，数字不可再生、不再作为判据），"
-        "只有把原块原样带着才能无损交还 ⇒ 编辑/往返判据有载体。byte 63 故意不写脏（那一字节是 VMD 的"
-        "「物理演算後」位，我们的读侧从 nanoem 拿不到它）。");
+        "只有把原块原样带着才能无损交还 ⇒ 编辑/往返判据有载体。byte 63 也在松弛位集合里：它是 VMD 的"
+        "「物理演算後」位，读侧从 nanoem 拿不到它、只把整块原样带着，写脏它让往返判据在这一位上有一位"
+        "真实的载体（不是替它解释语义）。");
     f.notes.push_back(
         "★ 稀疏 + 局部稠密 ★：センター 在 480..540 上逐 2 帧一条（稠密），頭 / 左足首 只有帧 0 与 620 "
         "两个端点（稀疏）。末帧（620）上**也有键**。");
