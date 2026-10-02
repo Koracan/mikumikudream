@@ -1,0 +1,377 @@
+#!/usr/bin/env python3
+"""物理不变量（T01）：S2 = 报告接口上移到 core + rewind 走标志而不匹配散文。
+
+判什么（每条都有正控，和一条**真的会红**的反证）：
+
+1. rewind 握手（行为）。GUI 时间轴往回溯（--timeline-scrub 12,8）之后：
+   * 第二次请求必须 rewound=true，而且世界真的从 12 帧回到起点连续跑到 8 帧重建
+     （world_frame_before/world_frame_after + rewinds >= 1，同一帧的字节由 frame_mismatch 追认）；
+   * 一次**纯向前**的请求必须 rewound=false **而** physics_advanced=true。
+     这条负控是必要的：否则 rewound 可能只是「物理开着」的同义语，正控也就没有分辨力。
+   * profile=none 那一路必须给同一组键、明确的 false（「物理关」也有报告对象）。
+
+2. 跨层只传标志不传散文（形状）。src/gui/timeline.cpp 与 src/eval/eval_probe_operator.cpp 的
+   rewind 结论只许读报告里的 world_rewound 标志。命中任一条即红，并点名 文件:行：
+   * 消费方在**代码或字符串**里出现散文 "physics world rewound"（注释里出现不算：判据不判措辞）；
+   * 消费方在**代码**里对 warnings 做子串搜索（find( / npos / strstr / std::search）——
+     这是同形状的另一种坏法：换一个针（例如 "world rebuilt"）也照样红。
+   反证是把散文匹配放回**真实文件**的文本里（在内存副本上做，不动工作树），两条都必须红。
+
+3. 物理开/关共用同一接口（形状）。src/physics/physics_stepper_impl.h 与类型名
+   BulletPhysicsStepper 只许出现在步进器自己那两个文件里（实现头 + 它的 .cpp）；
+   消费方一律走 core/physics_stepper.h 的接口与 physics/physics_stepper_factory.h 的工厂。
+   谁再加一次 include 或 downcast，就会重新长出「物理关那条路没有报告对象」那类分支。
+"""
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from test_13_gui_shell import gui_environment, text_of  # noqa: E402
+
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
+MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+TMP = os.path.join(ROOT, "build", "test-tmp", "t77-physics-invariants")
+
+REWIND_FLAG = "world_rewound"
+REWIND_PROSE = "physics world rewound"
+CONSUMER_FILES = ("src/gui/timeline.cpp", "src/eval/eval_probe_operator.cpp")
+
+IMPL_HEADER = "physics/physics_stepper_impl.h"
+CONCRETE_TYPE = "BulletPhysicsStepper"
+IMPL_ALLOWED = ("src/physics/bullet_physics_stepper.cpp", "src/physics/physics_stepper_impl.h")
+
+SEARCH_TOKENS = ("find(", "npos", "strstr", "std::search")
+# 命中判定看的是「warnings 所在那一行 ±N 行」：真实的那两处坏法都写成
+#   for (const std::string &line : ...report().warnings) { if (line.find(...) != npos) ... }
+# 这种跨行形状，只判同一行会漏掉它们（这条判据的第一版就漏了，反证当场把它抓住）。
+SEARCH_WINDOW = 2
+
+
+# ------------------------------------------------------------------ GUI 时间轴探针
+
+def run_gui(*argv, **kwargs):
+    timeout = kwargs.pop("timeout", 600)
+    if kwargs:
+        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+    environment = gui_environment()
+    env = dict(os.environ)
+    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    for name in ("MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_TIMELINE_WRITE_EDIT"):
+        env.pop(name, None)
+    return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+
+
+def timeline_dump(name, *argv):
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, name + ".json")
+    if os.path.isfile(path):
+        os.remove(path)
+    proc = run_gui("--timeline-dump", path, "--model", MODEL, "--motion", MOTION, *argv)
+    data = None
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    return proc, data
+
+
+# ------------------------------------------------------------------ 词法：注释 / 字符串
+
+def lex_lines(text):
+    """一遍扫描，给出两份**按行对齐**的文本：(去掉注释, 去掉注释与字符串内容)。
+
+    为什么要两份：散文出现在**字符串**里也算命中（那正是「把结论接回散文」的形状），而注释里的
+    同一串不算 —— 注释的措辞由评审管，判据不判措辞。字符串里的换行要单独开一行，否则行号会错位。
+    """
+    no_comments = [[]]
+    code_only = [[]]
+
+    def new_line():
+        no_comments.append([])
+        code_only.append([])
+
+    i, n = 0, len(text)
+    while i < n:
+        c = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if c == "\n":
+            new_line()
+            i += 1
+            continue
+        if c == "/" and nxt == "/":
+            end = text.find("\n", i)
+            i = n if end < 0 else end
+            continue
+        if c == "/" and nxt == "*":
+            end = text.find("*/", i + 2)
+            end = n if end < 0 else end + 2
+            for char in text[i:end]:
+                if char == "\n":
+                    new_line()
+            i = end
+            continue
+        if c == "R" and nxt == '"':
+            open_at = text.find("(", i + 2)
+            delim = text[i + 2:open_at] if open_at >= 0 else ""
+            end = text.find(")" + delim + '"', open_at + 1) if open_at >= 0 else -1
+            end = n if end < 0 else end + len(delim) + 2
+            while i < end:
+                char = text[i]
+                no_comments[-1].append(char)
+                code_only[-1].append(char)   # 原始字符串是产品文本，不算注释
+                if char == "\n":
+                    new_line()
+                i += 1
+            continue
+        if c == '"' or c == "'":
+            quote = c
+            no_comments[-1].append(c)
+            code_only[-1].append(c)
+            i += 1
+            while i < n:
+                char = text[i]
+                if char == "\\" and i + 1 < n:
+                    no_comments[-1].append(text[i:i + 2])
+                    code_only[-1].append("  ")
+                    if text[i + 1] == "\n":
+                        new_line()
+                    i += 2
+                    continue
+                no_comments[-1].append(char)
+                code_only[-1].append(char if char == quote else " ")
+                i += 1
+                if char == quote:
+                    break
+                if char == "\n":
+                    new_line()
+            continue
+        no_comments[-1].append(c)
+        code_only[-1].append(c)
+        i += 1
+    return ["".join(parts) for parts in no_comments], ["".join(parts) for parts in code_only]
+
+
+def source_files(root):
+    found = []
+    for base, _dirs, names in os.walk(os.path.join(root, "src")):
+        for name in names:
+            if name.endswith((".cpp", ".h")):
+                found.append(os.path.relpath(os.path.join(base, name), root).replace("\\", "/"))
+    return sorted(found)
+
+
+def load_pairs(root, rels):
+    pairs = []
+    for rel in rels:
+        path = os.path.join(root, rel.replace("/", os.sep))
+        if not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8", errors="replace", newline="") as handle:
+            pairs.append((rel, handle.read()))
+    return pairs
+
+
+def patch_pairs(pairs, victim, anchor, replacement):
+    """把 anchor 换成 replacement（只换一次），其余原样 —— 反证就在真实文件的文本上做。"""
+    out = []
+    for rel, text in pairs:
+        if rel != victim:
+            out.append((rel, text))
+            continue
+        if anchor not in text:
+            raise AssertionError("反证的锚点不在 %s 里（判据与代码脱钩了）：%r" % (victim, anchor))
+        out.append((rel, text.replace(anchor, replacement, 1)))
+    return out
+
+
+# ------------------------------------------------------------------ 判据 2：只传标志
+
+def prose_conclusion_offenders(pairs):
+    offenders = []
+    for rel, text in pairs:
+        no_comments, code_only = lex_lines(text)
+        for index, line in enumerate(no_comments, start=1):
+            if REWIND_PROSE in line:
+                offenders.append("%s:%d 命中散文 %r（消费方不许认识这句话）"
+                                 % (rel, index, REWIND_PROSE))
+        for index, line in enumerate(code_only):
+            if "warnings" not in line:
+                continue
+            window = range(max(0, index - SEARCH_WINDOW), min(len(code_only), index + SEARCH_WINDOW + 1))
+            hit = None
+            for near in window:
+                for token in SEARCH_TOKENS:
+                    if token in code_only[near]:
+                        hit = (token, near + 1)
+                        break
+                if hit is not None:
+                    break
+            if hit is not None:
+                offenders.append("%s:%d 命中对 warnings 的子串搜索（%r 在第 %d 行）："
+                                 "换一个针也还是散文结论" % (rel, index + 1, hit[0], hit[1]))
+    return offenders
+
+
+def missing_flag_readers(pairs):
+    problems = []
+    seen = {rel for rel, _text in pairs}
+    for rel in CONSUMER_FILES:
+        if rel not in seen:
+            problems.append("%s 不在扫描面上（判据扫了个空就是没分辨力）" % rel)
+            continue
+        text = dict(pairs)[rel]
+        if REWIND_FLAG not in "".join(lex_lines(text)[1]):
+            problems.append("%s 里没有读 %s：结论不是从标志来的" % (rel, REWIND_FLAG))
+    return problems
+
+
+# ------------------------------------------------------------------ 判据 3：同一接口
+
+def concrete_type_offenders(pairs):
+    offenders = []
+    for rel, text in pairs:
+        if rel in IMPL_ALLOWED:
+            continue
+        _no_comments, code_only = lex_lines(text)
+        for index, line in enumerate(code_only, start=1):
+            if IMPL_HEADER in line:
+                offenders.append("%s:%d 消费方 include 了实现头 %s" % (rel, index, IMPL_HEADER))
+            if CONCRETE_TYPE in line:
+                offenders.append("%s:%d 消费方点名了具体实现类型 %s（downcast 的口子）"
+                                 % (rel, index, CONCRETE_TYPE))
+    return offenders
+
+
+# ------------------------------------------------------------------ 判据 1：rewind 是标志
+
+class RewindIsAFlagNotProseTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.back_proc, cls.back = timeline_dump("backwards", "--timeline-scrub", "12,8")
+        cls.forward_proc, cls.forward = timeline_dump("forward", "--timeline-scrub", "0,4")
+        cls.off_proc, cls.off = timeline_dump("backwards-none", "--timeline-scrub", "12,8",
+                                              "--profile", "none")
+        for label, proc, data in (("往回溯", cls.back_proc, cls.back),
+                                  ("纯向前", cls.forward_proc, cls.forward),
+                                  ("profile=none", cls.off_proc, cls.off)):
+            if proc.returncode != 0 or data is None:
+                raise AssertionError("%s 那一次时间轴转储失败：\n%s\n%s"
+                                     % (label, text_of(proc), proc.stderr))
+
+    def test_scrubbing_backwards_reports_the_world_rebuilt_from_the_start_frame(self):
+        self.assertEqual([s["frame"] for s in self.back["requests"]], [12, 8])
+        first, second = self.back["requests"]
+        self.assertFalse(first["rewound"], "第一次（帧 12）是纯向前，不该报回溯：%r" % (first,))
+        self.assertTrue(second["rewound"],
+                        "往回擦到帧 8，步进器报告里必须有 world_rewound 标志：%r" % (second,))
+        self.assertEqual(second["world_frame_before"], 12, second)
+        self.assertEqual(second["world_frame_after"], 8, second)
+        self.assertGreaterEqual(self.back["rewinds"], 1, self.back.get("log"))
+        self.assertFalse(second["frame_mismatch"],
+                         "重建之后同一帧的字节必须逐位相同：%r" % (second,))
+        self.assertTrue(second["physics_advanced"], second)
+
+    def test_a_forward_only_request_is_not_a_rewind_but_does_advance_physics(self):
+        self.assertEqual([s["frame"] for s in self.forward["requests"]], [0, 4])
+        for sample in self.forward["requests"]:
+            self.assertFalse(sample["rewound"],
+                             "纯向前的请求没有重建世界，rewound 不许为真：%r" % (sample,))
+            self.assertTrue(sample["physics_advanced"],
+                            "负控要证明 rewound 不是「物理开着」的同义语，"
+                            "所以这一路上物理必须真的推进过：%r" % (sample,))
+        self.assertEqual(self.forward["rewinds"], 0)
+
+    def test_physics_off_answers_the_same_questions_with_false(self):
+        self.assertEqual([s["frame"] for s in self.off["requests"]], [12, 8])
+        for sample in self.off["requests"]:
+            self.assertIn("rewound", sample)
+            self.assertFalse(sample["rewound"], sample)
+            self.assertFalse(sample["physics_advanced"], sample)
+        self.assertEqual(sorted(self.off["requests"][0].keys()),
+                         sorted(self.back["requests"][0].keys()),
+                         "物理关与物理开必须给同一组键（「报告缺席」不是一个状态）")
+
+
+class CrossLayerPassesFlagsNotProseTest(unittest.TestCase):
+    def test_the_real_consumers_read_the_flag_and_do_not_know_the_prose(self):
+        pairs = load_pairs(ROOT, CONSUMER_FILES)
+        self.assertEqual(len(pairs), len(CONSUMER_FILES), [rel for rel, _t in pairs])
+        self.assertEqual(prose_conclusion_offenders(pairs), [])
+        self.assertEqual(missing_flag_readers(pairs), [])
+        for rel, text in pairs:
+            self.assertGreater(len("".join(lex_lines(text)[1])), 5000,
+                               "%s 读到的代码太少，扫描器可能读错了文件" % rel)
+
+    def test_putting_the_prose_match_back_into_the_gui_is_red_and_names_the_line(self):
+        pairs = load_pairs(ROOT, CONSUMER_FILES)
+        self.assertEqual(prose_conclusion_offenders(pairs), [],
+                         "控制组（没动过的文件）本来就红：这条判据没有分辨力")
+        patched = patch_pairs(pairs, "src/gui/timeline.cpp",
+                              "        if (!owned_stepper_->report().world_rewound) {",
+                              '        bool reported = false;\n'
+                              '        for (const std::string &line : owned_stepper_->report().warnings) {\n'
+                              '            if (line.find("' + REWIND_PROSE + '") != std::string::npos) reported = true;\n'
+                              '        }\n'
+                              '        if (!reported) {')
+        offenders = prose_conclusion_offenders(patched)
+        self.assertTrue(any(o.startswith("src/gui/timeline.cpp:") and REWIND_PROSE in o
+                            for o in offenders),
+                        "把散文匹配放回 GUI 却没红：%r" % (offenders,))
+
+    def test_a_paraphrased_needle_is_red_too(self):
+        pairs = load_pairs(ROOT, CONSUMER_FILES)
+        patched = patch_pairs(pairs, "src/eval/eval_probe_operator.cpp",
+                              "        const bool rewound = stepper_a->report().world_rewound;",
+                              '        bool rewound = false;\n'
+                              '        for (const std::string &line : stepper_a->report().warnings) {\n'
+                              '            if (line.find("world rebuilt") != std::string::npos) rewound = true;\n'
+                              '        }')
+        offenders = prose_conclusion_offenders(patched)
+        self.assertTrue(any(o.startswith("src/eval/eval_probe_operator.cpp:") and "warnings" in o
+                            for o in offenders),
+                        "换一个针的散文结论没被抓住（判据只认那一句原文）：%r" % (offenders,))
+
+
+class PhysicsOffSharesTheSameInterfaceTest(unittest.TestCase):
+    def test_the_concrete_stepper_is_named_only_by_its_own_two_files(self):
+        rels = source_files(ROOT)
+        self.assertGreaterEqual(len(rels), 150,
+                                "只扫到 %d 个 src/**/*.{cpp,h}：扫描器漏了整个目录" % len(rels))
+        for rel in IMPL_ALLOWED:
+            self.assertIn(rel, rels, "%s 不在扫到的清单里" % rel)
+        offenders = concrete_type_offenders(load_pairs(ROOT, rels))
+        self.assertEqual(offenders, [],
+                         "消费方又长出了一条通向具体实现的路（物理开/关不再共用同一接口）：\n"
+                         + "\n".join(offenders))
+        # 防空洞：那两个文件里必须真的出现，否则「只许它们出现」是空的。
+        allowed_text = "".join(text for _rel, text in load_pairs(ROOT, IMPL_ALLOWED))
+        self.assertIn(CONCRETE_TYPE, allowed_text)
+        self.assertIn(IMPL_HEADER, allowed_text)
+
+    def test_a_downcast_in_a_consumer_is_red(self):
+        rels = ("src/bake/bake_operator.cpp",)
+        pairs = load_pairs(ROOT, rels)
+        self.assertEqual(concrete_type_offenders(pairs), [],
+                         "控制组（没动过的文件）本来就红：这条判据没有分辨力")
+        patched = patch_pairs(pairs, rels[0],
+                              "    NullPhysicsStepper null_stepper;",
+                              "    if (auto* bullet = dynamic_cast<BulletPhysicsStepper*>(stepper); "
+                              "bullet != nullptr) { (void)bullet; }\n"
+                              "    NullPhysicsStepper null_stepper;")
+        offenders = concrete_type_offenders(patched)
+        self.assertTrue(any(o.startswith("src/bake/bake_operator.cpp:") and CONCRETE_TYPE in o
+                            for o in offenders),
+                        "把 downcast 放回消费方却没红：%r" % (offenders,))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

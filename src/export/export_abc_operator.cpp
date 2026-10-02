@@ -9,7 +9,7 @@
 #include "io/vmd_reader.h"
 #include "operators/registry.h"
 #include "physics/physics_profile.h"
-#include "physics/physics_stepper_impl.h"
+#include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
 #include "report/sha256.h"
 

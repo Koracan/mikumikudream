@@ -9,7 +9,7 @@
 #include "io/vmd_reader.h"
 #include "operators/registry.h"
 #include "physics/physics_profile.h"
-#include "physics/physics_stepper_impl.h"
+#include "physics/physics_stepper_factory.h"
 
 #include <cmath>
 #include <cstdio>
@@ -216,7 +216,7 @@ void dump_frame_line(std::string& buffer, const Scene& scene, SkeletonEvaluator&
     }
 }
 
-void run_pass(Scene& scene, SkeletonEvaluator& evaluator, BulletPhysicsStepper& stepper, int start, int frames,
+void run_pass(Scene& scene, SkeletonEvaluator& evaluator, PhysicsStepper& stepper, int start, int frames,
               std::vector<FrameSample>& out, std::string* dump = nullptr) {
     for (int i = 0; i < frames; i++) {
         const FrameIndex frame = static_cast<FrameIndex>(start + i);
@@ -234,13 +234,6 @@ void run_pass(Scene& scene, SkeletonEvaluator& evaluator, BulletPhysicsStepper& 
         if (dump != nullptr) dump_frame_line(*dump, scene, evaluator, frame, sample.worlds);
         out.push_back(std::move(sample));
     }
-}
-
-bool has_warning(const std::vector<std::string>& warnings, const std::string& needle) {
-    for (const std::string& line : warnings) {
-        if (line.find(needle) != std::string::npos) return true;
-    }
-    return false;
 }
 
 struct Check {
@@ -466,11 +459,9 @@ Operator make_eval_probe_operator() {
         const bool dump_frames = params.find("dump_frames") != params.end() && !params.at("dump_frames").empty();
 
         auto stepper_a = make_bullet_physics_stepper(profile);
-        BulletPhysicsStepper* bullets_a = dynamic_cast<BulletPhysicsStepper*>(stepper_a.get());
-        if (bullets_a == nullptr) return fail("internal error: the profile did not produce a BulletPhysicsStepper");
-        SkeletonEvaluator evaluator_a(bullets_a, substeps, profile.name);   // bind 快照在这一遍里被抓
+        SkeletonEvaluator evaluator_a(stepper_a.get(), substeps, profile.name);   // bind 快照在这一遍里被抓
         std::vector<FrameSample> pass1;
-        run_pass(scene, evaluator_a, *bullets_a, static_cast<int>(start), static_cast<int>(frames), pass1,
+        run_pass(scene, evaluator_a, *stepper_a, static_cast<int>(start), static_cast<int>(frames), pass1,
                  dump_frames ? &dump_buffer : nullptr);
 
         bool published_every_frame = true;
@@ -560,17 +551,17 @@ Operator make_eval_probe_operator() {
         }
 
         auto stepper_b = make_bullet_physics_stepper(profile);
-        BulletPhysicsStepper* bullets_b = dynamic_cast<BulletPhysicsStepper*>(stepper_b.get());
-        SkeletonEvaluator evaluator_b(bullets_b, substeps, profile.name);
+        SkeletonEvaluator evaluator_b(stepper_b.get(), substeps, profile.name);
         std::vector<FrameSample> pass2;
-        run_pass(scene, evaluator_b, *bullets_b, static_cast<int>(start), static_cast<int>(frames), pass2);
+        run_pass(scene, evaluator_b, *stepper_b, static_cast<int>(start), static_cast<int>(frames), pass2);
         const CompareResult fresh = compare_passes(pass1, pass2, static_cast<int>(shift_compare));
 
-        SkeletonEvaluator evaluator_c(bullets_a, substeps, profile.name);
+        SkeletonEvaluator evaluator_c(stepper_a.get(), substeps, profile.name);
         std::vector<FrameSample> pass3;
-        run_pass(scene, evaluator_c, *bullets_a, static_cast<int>(start), static_cast<int>(frames), pass3);
+        run_pass(scene, evaluator_c, *stepper_a, static_cast<int>(start), static_cast<int>(frames), pass3);
         const CompareResult same = compare_passes(pass1, pass3, static_cast<int>(shift_compare));
-        const bool rewound = has_warning(bullets_a->report().warnings, "physics world rewound");
+        // 世界重建了没有：读步进器报告里的**标志**（散文只负责报，不参与结论）。
+        const bool rewound = stepper_a->report().world_rewound;
 
         if (corrupt_rest) {
             // 只改一根不够：静置局部偏移是 origin - parent_origin，改父骨会在子骨里抵消掉，
@@ -725,7 +716,7 @@ Operator make_eval_probe_operator() {
         }
 
         // 物理侧的警告（含「世界被回退重建」）照实带出来：它们是判定的一部分，不该只留在 JSON 里。
-        for (const std::string& warning : bullets_a->report().warnings) log.push_back(warning);
+        for (const std::string& warning : stepper_a->report().warnings) log.push_back(warning);
 
         bool ok = true;
         for (const Check& check : checks) {
