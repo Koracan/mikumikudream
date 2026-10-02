@@ -15,7 +15,7 @@
 
 namespace mmdm {
 
-const char* const kPhysicsProfileSchema = "mmdm.physics.profile/1";
+const char* const kPhysicsProfileSchema = "mmdm.physics.profile/2";
 
 namespace {
 
@@ -184,7 +184,7 @@ const PhysicsProfile& builtin_physics_profile() {
         PhysicsProfile p;
         p.schema = kPhysicsProfileSchema;
         p.name = "stable";
-        p.version = "1.0.0";
+        p.version = "2.0.0";
         p.notes = std::string("内置默认（数值等同于 profiles/stable.json，编译进二进制；只在 --profile 定位失败时用，"
                               "一定会发 [WARN]）。") + kNonComposableNote;
         //   说了为什么）。bake 的缺省路径（bake_operator.cpp:487-495）在**调用方**就地把它对齐成 false，于是
@@ -199,9 +199,7 @@ const PhysicsProfile& builtin_physics_profile() {
 namespace {
 
 void validate_profile(const PhysicsProfile& profile, std::vector<std::string>& errors) {
-    if (profile.schema != kPhysicsProfileSchema) {
-        errors.push_back("schema must be \"" + std::string(kPhysicsProfileSchema) + "\", got \"" + profile.schema + "\"");
-    }
+    // schema 不在这里判：它的相等比较在读的阶段做（见 load_from_text），否则旧文件的缺字段错误会先把它挡掉。
     if (profile.name.empty()) errors.push_back("name must not be empty");
     if (!(profile.frame_rate > 0.0f)) errors.push_back("frame_rate must be > 0");
     if (profile.allowed_substeps.empty()) {
@@ -230,6 +228,9 @@ void validate_profile(const PhysicsProfile& profile, std::vector<std::string>& e
     if (profile.additional_damping.angular_threshold_sqr < 0.0f) {
         errors.push_back("additional_damping.angular_threshold_sqr must be >= 0");
     }
+    // 两段长度都是**物理步数**，负值没有意义（0 是合法的：那一段就不跑）。
+    if (profile.preroll.blend_steps < 0) errors.push_back("preroll.blend_steps must be >= 0");
+    if (profile.preroll.hold_steps < 0) errors.push_back("preroll.hold_steps must be >= 0");
 }
 
 PhysicsProfileLoad load_from_text(const std::string& text, const std::string& display_path,
@@ -251,6 +252,15 @@ PhysicsProfileLoad load_from_text(const std::string& text, const std::string& di
     p.source_path = origin == PhysicsProfile::Origin::BuiltinDefault ? std::string() : display_path;
 
     read_string(root, "profile", "schema", p.schema, result.errors);
+    // 格式升版是一次**声明的 breaking change**：schema 只做相等比较，没有迁移。
+    // 这一条必须在读的阶段就报，不能留到最后的统一校验：旧版文件同时还缺新字段，缺字段的错误会把
+    // 校验挡在门外，调用方看到的就不再是真正的死因（文件是旧版、这个构建要新版）。
+    if (const pjson::Value* schema = root.find("schema");
+        schema != nullptr && schema->is_string() && schema->text != kPhysicsProfileSchema) {
+        result.errors.push_back("schema must be \"" + std::string(kPhysicsProfileSchema) + "\", got \"" +
+                                schema->text + "\": that is an old profile version and this build wants the new "
+                                "one; an old profile file is refused by name, and there is no migration");
+    }
     read_string(root, "profile", "name", p.name, result.errors);
     read_string(root, "profile", "version", p.version, result.errors);
     read_string(root, "profile", "notes", p.notes, result.errors);
@@ -338,9 +348,15 @@ PhysicsProfileLoad load_from_text(const std::string& text, const std::string& di
         report_unknown_keys(*joints, "profile.joints", {"disable_collisions_between_linked_bodies"}, result.log);
     }
 
+    if (const pjson::Value* preroll = require_object(root, "profile", "preroll", result.errors)) {
+        read_int(*preroll, "profile.preroll", "blend_steps", p.preroll.blend_steps, result.errors);
+        read_int(*preroll, "profile.preroll", "hold_steps", p.preroll.hold_steps, result.errors);
+        report_unknown_keys(*preroll, "profile.preroll", {"blend_steps", "hold_steps"}, result.log);
+    }
+
     report_unknown_keys(root, "profile",
                         {"schema", "name", "version", "notes", "frame_rate", "substeps", "gravity", "solver", "erp",
-                         "erp2", "sleeping", "additional_damping", "joints"},
+                         "erp2", "sleeping", "additional_damping", "joints", "preroll"},
                         result.log);
 
     if (result.errors.empty()) validate_profile(p, result.errors);
@@ -433,6 +449,34 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string& name_or_path,
             "default, NOT a named profile -- the results are then explained by the binary only, not by a file in the "
             "repo. Pass --profile <path/to/profile.json> or put " + file_name + " under profiles/."));
     return result;
+}
+
+bool parse_preroll_override(const std::string& text, int& blend_steps, int& hold_steps, std::string& error) {
+    const auto bad = [&error, &text]() {
+        error = "--preroll expects <blend_steps>,<hold_steps> (two non-negative integers, both counted in physics "
+                "steps; 0 + 0 switches the pre-roll off), got '" +
+                text + "'";
+        return false;
+    };
+    const std::size_t comma = text.find(',');
+    if (comma == std::string::npos) return bad();
+    const auto parse_steps = [](const std::string& part, int& out) {
+        if (part.empty()) return false;
+        long long value = 0;
+        for (char c : part) {
+            if (c < '0' || c > '9') return false;   // 只收十进制非负整数：负数、空白、多余逗号都算写错
+            value = value * 10 + (c - '0');
+            if (value > 1000000000LL) return false;  // 上界只为不让累乘溢出：步数本身没有实际意义上的上限
+        }
+        out = static_cast<int>(value);
+        return true;
+    };
+    int blend = 0;
+    int hold = 0;
+    if (!parse_steps(text.substr(0, comma), blend) || !parse_steps(text.substr(comma + 1), hold)) return bad();
+    blend_steps = blend;
+    hold_steps = hold;
+    return true;
 }
 
 std::string current_executable_dir() {

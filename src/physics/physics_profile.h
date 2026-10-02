@@ -34,6 +34,13 @@ struct PhysicsJointSettings {
     bool disable_collisions_between_linked_bodies = true;
 };
 
+// 预滚：世界在可见范围之前先沉下来。两段长度都以**物理步**计（不是帧），0 + 0 表示关闭。
+// 它不是 Bullet 的参数，而是**世界初始化**的过程，所以与求解器设置分开成一节。
+struct PhysicsPrerollSettings {
+    int blend_steps = 0;   // 从建模静置态缓动到动作在起始帧的姿态（两端速度为零）
+    int hold_steps = 0;    // 控制骨完全不动，等动态侧收敛
+};
+
 extern const char* const kPhysicsProfileSchema;
 
 struct PhysicsProfile {
@@ -58,6 +65,8 @@ struct PhysicsProfile {
     PhysicsAdditionalDampingSettings additional_damping;
 
     PhysicsJointSettings joints;
+
+    PhysicsPrerollSettings preroll;
 
     enum class Origin { BuiltinDefault, FilePath, EnvProfilesDir, ExeRelativeProfilesDir };
     Origin origin = Origin::BuiltinDefault;
@@ -90,6 +99,11 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string& name_or_path,
                                                 const std::string& env_profiles_dir);
 
 PhysicsProfileLoad load_physics_profile_file(const std::string& path);
+
+// 命令行覆写的解析："<blend_steps>,<hold_steps>"（两个整数，单位都是**物理步**，都必须 >= 0）。
+// 成功返回 true；失败返回 false 并把整句理由写进 error（退出码由调用方决定）。
+// 覆写只改这一次运行的**有效值**：它不改 profile 名、不写回文件，谁覆写了什么由调用方记账。
+bool parse_preroll_override(const std::string& text, int& blend_steps, int& hold_steps, std::string& error);
 
 std::string current_executable_dir();
 

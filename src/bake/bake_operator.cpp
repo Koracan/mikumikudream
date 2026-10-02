@@ -169,14 +169,15 @@ void remove_staging_file(const std::string& path) {
 std::string builtin_profile_canonical_text(const PhysicsProfile& profile) {
     char buffer[1024];
     std::snprintf(buffer, sizeof(buffer),
-                  "mmdm.builtin.physics.profile/1\nname=%s\nversion=%s\nframe_rate=%.9g\nsubsteps.default=%d\n"
+                  "mmdm.builtin.physics.profile/2\nname=%s\nversion=%s\nframe_rate=%.9g\nsubsteps.default=%d\n"
                   "gravity=%.9g,%.9g,%.9g\nsolver.iterations=%d\nsolver.split_impulse=%d\n"
                   "solver.split_impulse_penetration_threshold=%.9g\nerp=%.9g\nerp2=%.9g\n"
                   "sleeping.linear_threshold=%.9g\nsleeping.angular_threshold_deg=%.9g\n"
                   "sleeping.disable_deactivation=%d\nadditional_damping.enabled=%d\n"
                   "additional_damping.factor=%.9g\nadditional_damping.linear_threshold_sqr=%.9g\n"
                   "additional_damping.angular_threshold_sqr=%.9g\n"
-                  "joints.disable_collisions_between_linked_bodies=%d\n",
+                  "joints.disable_collisions_between_linked_bodies=%d\n"
+                  "preroll.blend_steps=%d\npreroll.hold_steps=%d\n",
                   profile.name.c_str(), profile.version.c_str(), static_cast<double>(profile.frame_rate),
                   profile.substeps, static_cast<double>(profile.gravity.x), static_cast<double>(profile.gravity.y),
                   static_cast<double>(profile.gravity.z), profile.solver.iterations,
@@ -189,7 +190,8 @@ std::string builtin_profile_canonical_text(const PhysicsProfile& profile) {
                   static_cast<double>(profile.additional_damping.factor),
                   static_cast<double>(profile.additional_damping.linear_threshold_sqr),
                   static_cast<double>(profile.additional_damping.angular_threshold_sqr),
-                  profile.joints.disable_collisions_between_linked_bodies ? 1 : 0);
+                  profile.joints.disable_collisions_between_linked_bodies ? 1 : 0,
+                  profile.preroll.blend_steps, profile.preroll.hold_steps);
     return std::string(buffer);
 }
 
