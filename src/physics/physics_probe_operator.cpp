@@ -468,6 +468,7 @@ Operator make_physics_probe_operator() {
         if (const std::string* value = param(params, "start")) {
             if (!parse_int(*value, start)) return fail("--start must be an integer, got: " + *value);
         }
+        if (start < 0) return fail("--start must not be negative");
         int sample_every = 1;
         if (const std::string* value = param(params, "sample_every")) {
             if (!parse_int(*value, sample_every) || sample_every < 1) {

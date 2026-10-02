@@ -662,7 +662,6 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
             }
         }
     }
-    // VMD 骨键的「物理演算後」位在 nanoem 的解析里被跳过（见头文件说明），所以这里明确说一下，
     if (invalid_bone_names > 0) {
         model.warn("vmd.bone_name_not_cp932",
                    std::to_string(invalid_bone_names) +
@@ -691,13 +690,6 @@ bool load_motion_file(const std::string& path, ModelInstance& model, mmdm::Motio
                        " bone keyframes could not be paired with a raw 64 byte interpolation block (a file that "
                        "repeats the same bone name and frame does this); those keys fall back to the first 16 bytes, "
                        "where the Z translation and rotation x1 are not stored, so their curves are not the real ones");
-    }
-    if (!result.bone_tracks.empty()) {
-        model.warn("vmd.physics_flag_not_exposed",
-                   "VMD stores a per-keyframe 'physics off' bit in byte 63 of the 64 byte interpolation block, but "
-                   "nanoem skips bytes 16..63 while parsing (nanoem.c nanoemMotionBoneKeyframeParseVMD), so every bone "
-                   "keyframe is reported with physics_simulation_enabled=true; a motion that disables physics per "
-                   "keyframe will be evaluated and baked as if physics were on");
     }
     std::size_t unmatched_bones = 0;
     for (const auto& track : result.bone_tracks) {
