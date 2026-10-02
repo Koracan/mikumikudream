@@ -517,5 +517,109 @@ class ANonFiniteMeasurementIsVisibleTest(unittest.TestCase):
                       "注入必须自己点名（否则这一跑看起来像正常跑）")
 
 
+# ------------------------------------------------------------------ 判据：只读查询不许推进世界
+
+#: 窗口探针的 [PHYSICS] 行（与 test_65 / test_66 读的是同一条：同一批字段、同一个形状）。
+PHYSICS_LINE = re.compile(
+    r"^\[PHYSICS\] window op (?P<index>\d+) has_session=(?P<has_session>[01]) profile=(?P<profile>\S+) "
+    r"origin=(?P<origin>\S+) substeps=(?P<substeps>\d+) step_seconds=(?P<step_seconds>\S+) "
+    r"stepper=(?P<stepper>[01]) advanced=(?P<advanced>[01]) frame=(?P<frame>-?\d+) bones=(?P<bones>\d+) "
+    r"world_sha256=(?P<world_sha256>\S+) bone_sha256=(?P<bone_sha256>\S+) "
+    r"pose_sha256=(?P<pose_sha256>\S+) vertex_sha256=(?P<vertex_sha256>\S+)$")
+
+#: 「关于」框里那一格结论的原话（人看得见的那一侧）。
+ADVANCED_TEXT = "真的推进了 substep="
+
+STATE_FRAME = 20
+STATE_FINGERPRINTS = ("world_sha256", "bone_sha256", "pose_sha256", "vertex_sha256")
+
+
+def physics_lines(proc):
+    out = []
+    for line in proc.stdout.splitlines():
+        match = PHYSICS_LINE.match(line.strip())
+        if match:
+            fields = match.groupdict()
+            fields["raw"] = line.strip()
+            out.append(fields)
+    return out
+
+
+class TheStateQueryIsReadOnlyTest(unittest.TestCase):
+    """打开「关于」/ 帮助 / 探针打印是**读**物理状态 —— 读不许推进世界，也不许改会话的结论。
+
+    正控（状态查询前后帧号与那几批指纹不变）：状态查询走 `TimelineSession::frame_state()`
+    （只读：不求解、不重建、不移帧号），不走 `go_to()` 那条**请求**路。同一条命令里
+    「擦洗到第 N 帧 → 关于 → 关于 → 再擦洗到第 N 帧」四次读到的必须是同一帧、同一批字节。
+
+    这一半在结构上成立，所以它还需要一条**会红**的半条：`advanced`。
+    `advanced` 是「会话停的这一帧真的推进过 substep 没有」—— 它是**会话已经算出来的结论**
+    （CLI 那一侧同一件事的读数是 `mmdm timeline --timeline-dump` 的 physics_advanced: true），
+    不是状态查询的返回值。旧写法（查询里再走一次 go_to）会在缓存命中那条路上把这一格留在默认的
+    false 上：物理明明推进过，「关于」框却写「第 20 帧真的推进了 substep=0」。
+    把 go_to 放回 `AppSession::physics()`，下面第二条判据立刻红。
+
+    负控：同一条查询在 profile=none 的会话上必须报 stepper=0 / advanced=0 —— 否则
+    「advanced=1」只说明这一格被写死成了 1。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc = run_gui("--window-probe", "--profile", "stable",
+                           "--window-op", "open-model:" + MODEL,
+                           "--window-op", "open-motion:" + MOTION,
+                           "--window-op", "frame:%d" % STATE_FRAME,
+                           "--window-op", "trigger:mmdm_action_help_about",
+                           "--window-op", "trigger:mmdm_action_help_about",
+                           "--window-op", "frame:%d" % STATE_FRAME)
+        cls.off_proc = run_gui("--window-probe", "--profile", "none",
+                               "--window-op", "open-model:" + MODEL,
+                               "--window-op", "open-motion:" + MOTION,
+                               "--window-op", "frame:%d" % STATE_FRAME,
+                               "--window-op", "trigger:mmdm_action_help_about")
+
+    def test_the_state_query_does_not_move_the_world_or_the_frame(self):
+        blob = text_of(self.proc)
+        self.assertEqual(self.proc.returncode, 0, blob)
+        lines = physics_lines(self.proc)
+        self.assertEqual(len(lines), 6, "六条 op 要有六条 [PHYSICS] 行：\n%s" % blob)
+        read = lines[2:]   # 擦洗到第 20 帧 + 两条「关于」+ 再擦洗到第 20 帧
+        self.assertEqual([int(line["frame"]) for line in read], [STATE_FRAME] * len(read),
+                         "状态查询把帧号挪走了：%r" % ([line["raw"] for line in read],))
+        for field in STATE_FINGERPRINTS:
+            values = sorted({line[field] for line in read})
+            self.assertEqual(len(values), 1,
+                             "状态查询前后 %s 变了（世界被查询挪动了）：%r"
+                             % (field, [line["raw"] for line in read]))
+            self.assertNotEqual(values[0], "-", read[0]["raw"])
+
+    def test_the_query_does_not_overwrite_the_frames_physics_conclusion(self):
+        blob = text_of(self.proc)
+        lines = physics_lines(self.proc)
+        self.assertEqual(len(lines), 6, blob)
+        for line in lines[2:]:
+            self.assertEqual(line["stepper"], "1", line["raw"])
+            self.assertEqual(line["advanced"], "1",
+                             "状态查询把「这一帧真的推进过 substep」这个结论冲掉了"
+                             "（探针 [PHYSICS] 行）：%s\n%s" % (line["raw"], blob))
+        # 「关于」框里那一格是人看得见的那一侧（状态文本进「关于」/ 状态栏 / 属性面板），必须说同一件事：
+        # 这一跑里**没有一行**能说成 substep=0。
+        about_lines = [line for line in self.proc.stdout.splitlines() if ADVANCED_TEXT in line]
+        self.assertGreaterEqual(len(about_lines), 2,
+                                "两条 help_about 各自要带一条带结论的「关于」文本：\n%s" % blob)
+        for line in about_lines:
+            self.assertIn(ADVANCED_TEXT + "1", line,
+                          "「关于」框写的结论与探针那一格不是一件事：%s" % line)
+
+    def test_a_session_without_a_stepper_says_zero(self):
+        blob = text_of(self.off_proc)
+        self.assertEqual(self.off_proc.returncode, 0, blob)
+        lines = physics_lines(self.off_proc)
+        self.assertEqual(len(lines), 4, blob)
+        for line in lines:
+            self.assertEqual(line["stepper"], "0", line["raw"])
+            self.assertEqual(line["advanced"], "0", line["raw"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -48,6 +48,17 @@ struct TimelineFrameFingerprints {
     std::string fingerprint;
     std::size_t bone_count = 0;
     std::size_t vertex_count = 0;
+    // 「这一帧真的推进过 substep 没有」也是这一帧的事实：只读的状态查询照抄它，而不是自己再请求一遍
+    // （请求那条路命中缓存时会把这一格留在默认的 false 上）。
+    bool physics_advanced = false;
+};
+
+// 只读的一帧状态：会话**已经算出来**的那一份。状态查询（关于框 / 帮助 / 窗口探针打印）只读它 ——
+// 这条路上没有求解、没有重建、也没有帧号移动。
+struct TimelineFrameState {
+    bool present = false;
+    FrameIndex frame = 0;
+    TimelineFrameFingerprints frames;
 };
 
 
@@ -254,6 +265,7 @@ public:
 
     const TimelineFrameSample &go_to(FrameIndex frame);
     const TimelineFrameSample &advance();
+    TimelineFrameState frame_state(FrameIndex frame) const;
     int display_frame() const { return display_frame_; }
     int world_frame() const { return world_frame_; }
     bool cache_enabled() const { return request_.frame_cache; }

@@ -1253,6 +1253,30 @@ void TimelineSession::write_edit_record(FrameIndex frame) {
                         " 个键）：这是票面第 5 条**禁止**的事（擦洗不写编辑数据、不进撤销栈）。");
 }
 
+// 只读：会话**现在**这一帧的状态 —— 一次求值都不做、世界与帧号一个都不动。
+// 数据与 go_to 用时同源：帧缓存里那一格（查询键 = cache_lookup_key，注入 off-by-one 时与它一致），
+// 没有就问 frames_ 里这一帧的记账（帧缓存关掉时那条路是唯一的来源）。
+// 为什么状态查询不能走 go_to：那条路是请求（会重建世界、会推进求值），而且它命中缓存时会把
+// 「这一帧推进过没有」这个结论留在默认值上 —— 查询只报事实，不改状态。
+TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
+    TimelineFrameState state;
+    state.frame = frame;
+    if (request_.frame_cache) {
+        const auto cached = cache_.find(cache_lookup_key(frame));
+        if (cached != cache_.end()) {
+            state.present = true;
+            state.frames = cached->second.frames;
+            return state;
+        }
+    }
+    const auto seen = frames_.find(frame);
+    if (seen != frames_.end()) {
+        state.present = true;
+        state.frames = seen->second;
+    }
+    return state;
+}
+
 const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     scratch_ = TimelineFrameSample{};
     TimelineFrameSample &sample = scratch_;
@@ -1322,6 +1346,9 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     if (request_.frame_cache) cache_misses_++;
     if (!seek_world(frame, &sample)) return sample;
     sample.frames = fingerprint_frame();
+    // 「这一帧真的推进过 substep 没有」是**这一帧**的事实，跟着指纹一起记账：只读的状态查询照抄它，
+    // 而不是自己再请求一遍（请求那条路命中缓存时会把这一格留在默认的 false 上）。
+    sample.frames.physics_advanced = owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced();
 
     const auto seen = frames_.find(frame);
     if (seen != frames_.end() && seen->second.fingerprint != sample.frames.fingerprint) {
