@@ -4,9 +4,18 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done（观测已带回；报告 `.scratch/physics-preroll/research-08-vmd-flag.md`，分支 `impl/preroll-08-vmd-flag`）
 
-- [ ] 有一次可复跑的采集，现场（MMD 版本、脚本、开关值、是否做过复位）按既有惯例记进 provenance
-- [ ] 结论明确回答：该字节是不是逐键的物理开关；MMD 采用还是覆盖物理骨上的键
-- [ ] 如果观测通道本身不存在（例如 MMDBridge 拿不到刚体位姿），**明写"无法裁决"并给出为什么**，不要用推理代替
-- [ ] 报告落进本特性的目录，并在文档里把相应断言的证据分档更新一行
+- [x] 有一次可复跑的采集，现场（MMD 版本、脚本、开关值、是否做过复位）按既有惯例记进 provenance
+      —— v9.32 x64 + MMDBridge 1.2.4，`.dsh/wt/preroll-08/.dsh/mmdrun/*/provenance.json`；
+      脚本 `.scratch/physics-preroll/{mmd_drive,run_08_mmd_flag,vmd_tool,analyze_08,mmd_authored_flag}.py`
+- [x] 结论明确回答：**该字节不是逐键的物理开关**（把它置 0 / 1 / MMD 自己写的 0x40 都没让骨头回到键姿态）；
+      **MMD 覆盖**物理骨上的键（10 次物理打开的运行里骨头一次都没等于键姿态，物理关时精确等于）；
+      **但刚体的初态取自帧 0 的键姿态**（x 恒等于键的 x、误差 0；斜坡键的逐帧变化不被采纳）
+- [x] 观测通道**存在**，所以不写「无法裁决」——真 MMD 全程由脚本驱动（WM_DROPFILES / WM_COMMAND / 真键鼠），
+      采集器逐帧读回骨世界矩阵
+- [x] 报告落进本特性的目录，并给了要落到 ADR / 词表里的**逐字**文本
+- [x] **额外**（技控 2026-10-02 复测后要求）：该字节**效果的分辨率** —— 同一取值的运行间散布
+      （y 帧 0 最大 11.11）**大于** 0-vs-0x40 的差（7.07），同一个 0x40 取值自己既跑出过与 0 组逐位相同的轨迹、
+      也跑出过差 11.11 的轨迹 ⇒ **该字节的其它效果写「未裁决（测不出来）」**；
+      「逐位相同」的旧说法已撤回。原始证据留在 `.dsh/mmdrun/`（含 MMD 自写 VMD 与两边 sha256）

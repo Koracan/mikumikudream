@@ -13,6 +13,7 @@ any guess about the byte's value.
 """
 import argparse
 import ctypes
+import hashlib
 import json
 import os
 import shutil
@@ -126,16 +127,43 @@ def main(argv):
         if os.path.exists(path):
             os.remove(path)
         log("exporting the motion to %s" % path)
+        started = time.time()
         m.command("export_motion")
-        drive_save_dialog(m, path, args.tag, log)
+        lock = D.DesktopLock()
+        if not lock.acquire(log):
+            raise RuntimeError("desktop lock busy: no real input taken")
+        try:
+            drive_save_dialog(m, path, args.tag, log)
+        finally:
+            lock.release(log)
         time.sleep(2.0)
-        log("exists=%s size=%s" % (os.path.exists(path),
-                                   os.path.getsize(path) if os.path.exists(path) else None))
-        dst = os.path.join(args.out, "authored_%s.vmd" % args.tag)
-        if os.path.exists(path):
-            shutil.copyfile(path, dst)
+        # The typed path is not reliable: the shell's IME rewrites the ASCII
+        # separators into full width characters, so MMD can land the file under a
+        # mangled name in whatever folder the dialog was showing.  Take whatever new
+        # *.vmd appeared since we started, wherever it is.
+        fresh = []
+        for root in (OUT_DIR, MMD_DIR, os.path.abspath(os.path.join(args.out, "..", ".."))):
+            for dirpath, _dirnames, filenames in os.walk(root):
+                for name in filenames:
+                    if not name.lower().endswith(".vmd"):
+                        continue
+                    full = os.path.join(dirpath, name)
+                    try:
+                        if os.path.getmtime(full) >= started - 1:
+                            fresh.append(full)
+                    except OSError:
+                        pass
+        rec["fresh_vmd_candidates"] = fresh
+        log("fresh vmd files: %s" % fresh)
+        dst = os.path.join(args.out, "MMD-authored-%s.vmd" % args.tag)
+        if fresh:
+            newest = max(fresh, key=os.path.getmtime)
+            shutil.copyfile(newest, dst)
+            rec["exported_source"] = newest
             rec["exported"] = dst
+            rec["exported_sha256"] = hashlib.sha256(open(dst, "rb").read()).hexdigest()
             rec["byte63"] = {str(b.frame): b.flag for b in vmd_tool.read(dst).bones}
+            log("kept %s -> %s (sha256 %s)" % (newest, dst, rec["exported_sha256"]))
         rec["windows"] = [(D._cls(h), D._text(h)) for h in D.top_windows()
                           if D._pid(h) == m.proc.pid]
     finally:
