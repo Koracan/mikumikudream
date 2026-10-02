@@ -120,7 +120,7 @@
 
 ## Out of Scope
 
-- **稳态**的角限位越界（真资产上 11 个样本、全在左髪链）：那是 `.scratch/physics-collapse/issues/07` 的票，与预滚无关。
+- **稳态**的角限位越界（真资产上 11 个样本、全在左髪链）：那是 `.scratch/physics-collapse/issues/07` 的票，与预滚无关。**（集成时更正：那 11 个是「起始帧还推进物理、关节 frame 还没改由资产静置变换构造」时量的；今天的基上是 2 个（最坏 20.122 度 @左髪５ f17，预滚关闭），预滚开着是 0 个。数字的更正与它对本票验收的影响记在 `.scratch/physics-collapse/issues/07` 的 Comments 里。）**
 - **mode 2 的语义缺口**：实测 mode-2 刚体与它那根骨的位置差**最大 9.36 单位**，而 PMX 作者设 mode 2 的意思正是"位置对齐到骨、旋转交给物理"。它与预滚无关，也**不是**本特性悄悄放弃的东西 —— 已开成 `.scratch/physics-collapse/issues/08` 并在这里点名指向它。
 - 更接近 MMD 的求解器数值：ADR-0001 已放弃逐位忠实。
 - 在 **MMD** 里的重放一致性：本版放弃该承诺（它依赖一条本仓无法观测的语义）。
@@ -131,7 +131,7 @@
 
 ## Further Notes
 
-**证据链**（四份只读勘查报告，各自在分支上，尚未并入 master）：
+**证据链**（四份只读勘查报告，各自在分支上，尚未并入 master）**——集成时更正：这四份已经并进 master 了（`3cc1cdc` 一次并四条分支），本轮入库的勘查仪器在 `560e751`（`.scratch/physics-collapse/recon/`）。下面那些提交号是**分支上**的提交号，文件现在在 master 上**：
 
 - saba / nanoem 的初态语义（含"saba 的物理在本仓是 stub"这条重大发现）：分支 `impl/adr0009-initial-state`，提交 `d53e982`。
 - VMD 记不记物理骨、物理 ADR 清单与其中的 MMD 断言原文、词表现状、判据价签：分支 `impl/physics-adr-facts`，提交 `0106d1c`。
