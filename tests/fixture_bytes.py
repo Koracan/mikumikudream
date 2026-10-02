@@ -187,14 +187,18 @@ def pmx(data):
     for rigid_index in range(rigid_count):
         name, off = text(off)
         name_en, off = text(off)
+        offsets = {}
+        offsets["bone"] = off
         bone, off = index(off, "bone_index_size")
+        offsets["group"] = off
         group = data[off]
         off += 1
+        offsets["mask"] = off
         mask = int.from_bytes(data[off:off + 2], "little")
         off += 2
+        offsets["shape"] = off
         shape = data[off]
         off += 1
-        offsets = {}
         offsets["size"] = off
         size = struct.unpack_from("<3f", data, off)
         off += 12
@@ -231,12 +235,29 @@ def pmx(data):
 
     joint_count = int.from_bytes(data[off:off + 4], "little")
     off += 4
-    for _ in range(joint_count):
-        _name, off = text(off)
-        _name_en, off = text(off)
+    joints = []
+    for joint_index in range(joint_count):
+        name, off = text(off)
+        name_en, off = text(off)
+        offsets = {}
+        offsets["type"] = off
+        joint_type = data[off]
         off += 1
-        off += widths["rigidbody_index_size"] * 2
-        off += 12 + 12 + 12 + 12 + 12 + 12 + 12 + 12
+        offsets["rigid_body_a"] = off
+        rigid_body_a, off = index(off, "rigidbody_index_size")
+        offsets["rigid_body_b"] = off
+        rigid_body_b, off = index(off, "rigidbody_index_size")
+        fields = {}
+        for field in ("origin", "orientation", "linear_lower_limit", "linear_upper_limit",
+                      "angular_lower_limit", "angular_upper_limit", "linear_stiffness",
+                      "angular_stiffness"):
+            offsets[field] = off
+            fields[field] = struct.unpack_from("<3f", data, off)
+            off += 12
+        entry = {"index": joint_index, "name": name, "name_en": name_en, "type": joint_type,
+                 "rigid_body_a": rigid_body_a, "rigid_body_b": rigid_body_b, "offsets": offsets}
+        entry.update(fields)
+        joints.append(entry)
 
     soft_body_count = 0
     if version >= 2.1:
@@ -257,7 +278,7 @@ def pmx(data):
             off += pins * widths["vertex_index_size"]
 
     return {"widths": widths, "end": off, "size": len(data), "bones": bones, "morphs": morphs,
-            "frames": frames, "rigid_bodies": rigid_bodies, "counts": {
+            "frames": frames, "rigid_bodies": rigid_bodies, "joints": joints, "counts": {
                 "vertices": vertex_count, "indices": index_count, "textures": texture_count,
                 "materials": material_count, "bones": bone_count, "morphs": morph_count,
                 "frames": frame_count, "rigid_bodies": rigid_count, "joints": joint_count,
@@ -400,4 +421,63 @@ def patched_body_floats(data, patches):
         if base not in bodies[name]["offsets"]:
             raise AssertionError("刚体 %r 没有字段 %r" % (name, field))
         struct.pack_into("<f", out, bodies[name]["offsets"][base] + extra, value)
+    return bytes(out)
+
+
+# 刚体/关节字段的字节宽度（patched_pmx 用它决定怎么把一个值写回去）。
+# "index" = PMX 的索引槽，宽度由文件头的 bone_index_size / rigidbody_index_size 决定，-1 写全 F。
+FIELD_KINDS = {
+    "bone": "index", "group": "u8", "mask": "u16", "shape": "u8", "size": "vec3",
+    "position": "vec3", "rotation": "vec3", "mass": "f32", "move_damping": "f32",
+    "rotation_damping": "f32", "restitution": "f32", "friction": "f32", "mode": "u8",
+    "type": "u8", "rigid_body_a": "index", "rigid_body_b": "index", "origin": "vec3",
+    "orientation": "vec3", "linear_lower_limit": "vec3", "linear_upper_limit": "vec3",
+    "angular_lower_limit": "vec3", "angular_upper_limit": "vec3", "linear_stiffness": "vec3",
+    "angular_stiffness": "vec3",
+}
+
+
+def patched_pmx(data, body_patches=(), joint_patches=()):
+    """返回一份**新**字节：在副本上按字段改刚体 / 关节的数据（原 bytes 不动）。
+
+    每一项是 (名字或下标, 字段名, 值)：字段名取自 pmx() 返回的 offsets（如 "shape"/"group"/
+    "mask"/"mass"/"bone"/"type"/"rigid_body_a"/"linear_lower_limit"...）；值按 FIELD_KINDS 里的
+    宽度写回（u8/u16/f32/vec3/index）。索引槽写 -1 就是「无」（该宽度的全 F）。
+    """
+    out = bytearray(data)
+    parsed = pmx(bytes(out))
+    widths = parsed["widths"]
+
+    def slot(entries, key, what):
+        for entry in entries:
+            if entry["name"] == key or entry["index"] == key:
+                return entry
+        raise AssertionError("副本里没有%s %r（有的是 %r）"
+                             % (what, key, [entry["name"] for entry in entries]))
+
+    def write(entry, field, value, what):
+        if field not in FIELD_KINDS or field not in entry["offsets"]:
+            raise AssertionError("%s %r 没有字段 %r" % (what, entry["name"], field))
+        kind = FIELD_KINDS[field]
+        at = entry["offsets"][field]
+        if kind == "u8":
+            struct.pack_into("<B", out, at, int(value) & 0xFF)
+        elif kind == "u16":
+            struct.pack_into("<H", out, at, int(value) & 0xFFFF)
+        elif kind == "f32":
+            struct.pack_into("<f", out, at, float(value))
+        elif kind == "vec3":
+            x, y, z = value
+            struct.pack_into("<3f", out, at, float(x), float(y), float(z))
+        elif kind == "index":
+            size = widths["bone_index_size"] if field == "bone" else widths["rigidbody_index_size"]
+            raw = (1 << (8 * size)) - 1 if int(value) < 0 else int(value)
+            out[at:at + size] = raw.to_bytes(size, "little")
+        else:
+            raise AssertionError("未知字段类型 %r" % kind)
+
+    for key, field, value in body_patches:
+        write(slot(parsed["rigid_bodies"], key, "刚体"), field, value, "刚体")
+    for key, field, value in joint_patches:
+        write(slot(parsed["joints"], key, "关节"), field, value, "关节")
     return bytes(out)
