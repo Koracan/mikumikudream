@@ -3,6 +3,8 @@
 
 #include "core/instance_transform.h"
 #include "eval/skinning.h"
+#include "physics/physics_inputs.h"
+#include "physics/physics_text.h"
 
 #include <algorithm>
 #include <cmath>
@@ -493,8 +495,12 @@ struct Runtime {
 
 }  // namespace
 
-SkeletonEvaluator::SkeletonEvaluator(PhysicsStepper* stepper, int substeps, std::string profile_name)
-    : stepper_(stepper), substeps_(substeps > 0 ? substeps : 1), profile_(std::move(profile_name)) {
+SkeletonEvaluator::SkeletonEvaluator(PhysicsStepper* stepper, int substeps, std::string profile_name,
+                                   double step_seconds)
+    : stepper_(stepper),
+      substeps_(substeps > 0 ? substeps : 1),
+      step_seconds_(step_seconds),
+      profile_(std::move(profile_name)) {
     // 预滚（世界种子的一部分）在建世界时跑，用的必须是这一次的固定步长，所以 N 先交出去。
     if (stepper_ != nullptr) stepper_->set_substeps(substeps_);
 }
@@ -511,8 +517,11 @@ FrameIndex SkeletonEvaluator::resolve_start_frame(FrameIndex frame) {
     return start_frame_;
 }
 
+//   dt 由 resolve_physics_inputs() 交进来（唯一来源）。没有交（没有步进器那一路）时用仓库的整数帧
+//   时间基：那一路没有世界可推进，这个数只进那条"物理没被推进"的警告文本。
 double SkeletonEvaluator::step_seconds() const {
-    return 1.0 / (static_cast<double>(kTimelineFPS) * static_cast<double>(substeps_));
+    if (step_seconds_ > 0.0) return step_seconds_;
+    return resolve_physics_inputs_without_physics(substeps_).step_seconds;
 }
 
 void SkeletonEvaluator::add_warning(const std::string& code, const std::string& message) {
@@ -539,13 +548,11 @@ void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
     }
 
     if (stepper_ == nullptr) {
-        char buffer[640];
-        std::snprintf(buffer, sizeof(buffer),
-                      "physics: no PhysicsStepper was supplied, so the physical world is not advanced "
-                      "(profile '%s', %d substep(s), step_seconds=%.9g): physics driven bones stay at their "
-                      "animated pose and deform-after-physics bones get no physical second deformation",
-                      profile_.c_str(), substeps_, step_seconds());
-        add_warning("eval.physics_not_advanced", buffer);
+        add_warning("eval.physics_not_advanced",
+                    format_text("physics: no PhysicsStepper was supplied, so the physical world is not advanced "
+                                "(profile '%s', %d substep(s), step_seconds=%.9g): physics driven bones stay at their "
+                                "animated pose and deform-after-physics bones get no physical second deformation",
+                                profile_.c_str(), substeps_, step_seconds()));
     }
 
     std::vector<Runtime> runtimes;

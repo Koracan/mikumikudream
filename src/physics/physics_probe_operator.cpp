@@ -1,5 +1,6 @@
 // 输出里**不放绝对路径**（只放模型名），这样同一份输入在不同 checkout 里跑出的 JSON 可以逐字节比对。
 #include "physics/physics_driver.h"
+#include "physics/physics_inputs.h"
 #include "physics/physics_stepper_factory.h"
 #include "physics/physics_text.h"
 
@@ -563,6 +564,9 @@ Operator make_physics_probe_operator() {
             }
         }
 
+        // 这一次模拟的世界输入（dt 的唯一来源）：N 与 dt 都从这里拿，探针不再自己算 1/(frame_rate*N)。
+        const ResolvedPhysicsInputs inputs = resolve_physics_inputs(profile, substeps);
+
         int frames = 90;
         if (const std::string* value = param(params, "frames")) {
             if (!parse_int(*value, frames) || frames < 0) return fail("--frames must be a non-negative integer, got: " + *value);
@@ -729,8 +733,9 @@ Operator make_physics_probe_operator() {
                       "profile=%s origin=%s named_profile=%s substeps N=%d dt=1/(%g*%d) frames=%d start=%d "
                       "steps_expected=%d (frames x N: every visible frame advances N substeps) "
                       "gravity=(%g, %g, %g)",
-                      profile.name.c_str(), profile.origin_name(), profile.is_named_file() ? "yes" : "no", substeps,
-                      static_cast<double>(profile.frame_rate), substeps, frames, start, frames * substeps,
+                      profile.name.c_str(), profile.origin_name(), profile.is_named_file() ? "yes" : "no",
+                      inputs.substeps, inputs.frame_rate, inputs.substeps, frames, start,
+                      frames * inputs.substeps,
                       static_cast<double>(profile.gravity.x), static_cast<double>(profile.gravity.y),
                       static_cast<double>(profile.gravity.z));
         log.push_back(log_line(LogLevel::Info, header));
@@ -774,9 +779,8 @@ Operator make_physics_probe_operator() {
                              "warning"
                            : "step_seconds 1.5x the profile's fixed step on the first substep -> the 'the evaluator "
                              "asked for step_seconds' warning");
-            injector = std::make_unique<SubstepInjector>(
-                stepper, inject_substep, substeps,
-                1.0 / (static_cast<double>(profile.frame_rate) * static_cast<double>(substeps)));
+            injector = std::make_unique<SubstepInjector>(stepper, inject_substep, inputs.substeps,
+                                                         inputs.step_seconds);
             driven = injector.get();
             log.push_back(log_line(LogLevel::Warn,
                                    "--inject_substep " + inject_substep +
@@ -791,8 +795,7 @@ Operator make_physics_probe_operator() {
         PhysicsDriverConfig config;
         config.frames = frames;
         config.start_frame = start;
-        config.substeps = substeps;
-        config.frame_rate = static_cast<double>(profile.frame_rate);
+        config.inputs = inputs;
         config.on_frame_end = [&](FrameIndex frame, int, double) {
             const long long index = static_cast<long long>(frame) - static_cast<long long>(start);
             if (frames > 0 && index % sample_every != 0 && index != frames - 1) return;
@@ -1009,12 +1012,15 @@ Operator make_physics_probe_operator() {
                     // "profile 说的" 与 "这一次实际跑的"。
                     ",\"preroll_source\":" + jstr(preroll_source);
             json += ",\"notes\":" + jstr(profile.notes) + "}";
+            // dt_text 里的两个数也是**这一次真的用上的**那一对（以前 30 是写死的字面量：换一份
+            // frame_rate 的 profile，机读的这一份就会说另一个时间 —— 同一份结果两个 dt）。
+            const std::string dt_text =
+                "1/(" + jnum(inputs.frame_rate) + "*" + std::to_string(inputs.substeps) + ")";
             json += ",\"run\":{\"start_frame\":" + jint(start) + ",\"frames\":" + jint(frames) +
-                    ",\"substeps\":" + jint(substeps) + ",\"steps\":" + jint(run.steps) +
+                    ",\"substeps\":" + jint(inputs.substeps) + ",\"steps\":" + jint(run.steps) +
                     ",\"preroll_steps\":" + jint(report.settling.steps) +
                     ",\"stepper_steps\":" + jint(stepper.steps()) +
-                    ",\"step_seconds\":" + jnum(run.step_seconds) + ",\"dt_text\":\"1/(30*" +
-                    std::to_string(substeps) + ")\"}";
+                    ",\"step_seconds\":" + jnum(run.step_seconds) + ",\"dt_text\":" + jstr(dt_text) + "}";
             json += ",\"solver\":{\"iterations\":" + jint(profile.solver.iterations) +
                     ",\"split_impulse\":" + jbool(profile.solver.split_impulse) +
                     ",\"split_impulse_penetration_threshold\":" +

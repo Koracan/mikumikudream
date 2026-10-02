@@ -729,5 +729,54 @@ class AuditTextIsNotTruncatedTest(unittest.TestCase):
                         "把定长栈数组塞回真实文件却没红：%r" % (offenders,))
 
 
+# ------------------------------------------------------------------ 判据：dt 只有一个来源
+
+#: 「这一次模拟的 dt」只许由 resolve_physics_inputs()（src/physics/physics_inputs.h）算出来：
+#: 谁再自己写一遍 1/(frame_rate*N) 或 1/(30*N)，frame_rate != 30 的 profile 就会在两条路上给出两个时间。
+#: 唯一的例外是那两处**定义**（physics_profile.cpp 的 step_seconds、physics_inputs.h 自己）。
+DT_ENTRY_FILES = ("src/eval/skeleton_evaluator.cpp", "src/eval/dump_bones_operator.cpp",
+                  "src/eval/eval_probe_operator.cpp", "src/export/export_abc_operator.cpp",
+                  "src/bake/bake_operator.cpp", "src/gui/timeline.cpp",
+                  "src/physics/physics_driver.h", "src/physics/physics_probe_operator.cpp")
+DT_DIVISION = re.compile(r"1\.0?\s*/")
+
+
+def hand_rolled_dt_offenders(pairs):
+    offenders = []
+    for rel, text in pairs:
+        _no_comments, code_only = lex_lines(text)
+        for index, line in enumerate(code_only):
+            if "frame_rate" not in line and "substep" not in line:
+                continue   # dt 的形状是 1/(frame_rate*N)：帧号->时刻那一类除法没有 N，不是它
+            if DT_DIVISION.search(line):
+                offenders.append("%s:%d 又自己算了一遍 dt（dt 只许由 resolve_physics_inputs() 算）：%s"
+                                 % (rel, index + 1, line.strip()))
+    return offenders
+
+
+class OneSourceForTheStepSecondsTest(unittest.TestCase):
+    """一次模拟恰有一个 dt 来源（世界输入值对象）。形状判据 + 内存副本上的反证。"""
+
+    def test_no_entry_point_computes_its_own_dt(self):
+        pairs = load_pairs(ROOT, DT_ENTRY_FILES)
+        self.assertEqual(len(pairs), len(DT_ENTRY_FILES), [rel for rel, _text in pairs])
+        offenders = hand_rolled_dt_offenders(pairs)
+        self.assertEqual(offenders, [],
+                         "入口又长出了第二个时间权威（换一份 frame_rate 的 profile 就会与 profile 分岔）：\n"
+                         + "\n".join(offenders))
+
+    def test_putting_a_hand_rolled_dt_back_is_red_and_names_the_line(self):
+        pairs = load_pairs(ROOT, DT_ENTRY_FILES)
+        self.assertEqual(hand_rolled_dt_offenders(pairs), [],
+                         "控制组（没动过的文件）本来就红：这条判据没有分辨力")
+        patched = patch_pairs(pairs, "src/physics/physics_driver.h",
+                              "    result.step_seconds = config.inputs.step_seconds;",
+                              "    result.step_seconds = 1.0 / (static_cast<double>(config.frame_rate) * "
+                              "static_cast<double>(config.substeps));")
+        offenders = hand_rolled_dt_offenders(patched)
+        self.assertTrue(any(o.startswith("src/physics/physics_driver.h:") for o in offenders),
+                        "把 dt 自己算回去却没红：%r" % (offenders,))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

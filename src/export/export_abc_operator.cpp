@@ -8,6 +8,7 @@
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "operators/registry.h"
+#include "physics/physics_inputs.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
@@ -356,7 +357,9 @@ Operator make_export_abc_operator() {
         scene.timeline.fps = kTimelineFPS;
 
         const std::string profile_label = profile_request.empty() ? std::string(kNoPhysicsName) : profile.name;
-        SkeletonEvaluator evaluator(stepper.get(), substeps, profile_label);
+        const ResolvedPhysicsInputs inputs = stepper != nullptr ? resolve_physics_inputs(profile, substeps)
+                                                                : resolve_physics_inputs_without_physics(substeps);
+        SkeletonEvaluator evaluator(stepper.get(), inputs.substeps, profile_label, inputs.step_seconds);
 
         char summary[640];
         std::snprintf(summary, sizeof(summary),
@@ -364,8 +367,9 @@ Operator make_export_abc_operator() {
                       vertex_count, spec.face_vertex_counts.size(), start, end, frame_count, kTimelineFPS,
                       spec.object_name.c_str());
         info(summary);
-        std::snprintf(summary, sizeof(summary), "physics: profile=%s substeps N=%d dt=1/(30*%d) stepper=%s",
-                      profile_label.c_str(), substeps, substeps, stepper ? "bullet-2.76" : "none (not advanced)");
+        std::snprintf(summary, sizeof(summary), "physics: profile=%s substeps N=%d dt=1/(%g*%d)=%.10g stepper=%s",
+                      profile_label.c_str(), inputs.substeps, inputs.frame_rate, inputs.substeps,
+                      inputs.step_seconds, stepper ? "bullet-2.76" : "none (not advanced)");
         info(summary);
         info("skinning: SkeletonEvaluator::skin() = bone world matrix x inverse(bind pose) [MMD/saba formula]");
         info("conventions: internal MMD left-handed (x, y, z) -> ABC (x, y, -z); Blender shows (x, z, y); face indices "

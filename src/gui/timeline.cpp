@@ -8,6 +8,7 @@
 #include "io/nanoem_support.h"   // io::read_binary_file（读源动作的**原始字节**：自检的判据那一半）
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
+#include "physics/physics_inputs.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/sha256.h"
@@ -929,6 +930,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                         std::to_string(load_stats.total_ms()) + " ms)");
 
     std::string profile_label = request_.profile;
+    // 这一次模拟的世界输入（dt 的唯一来源）：profile 说的 frame_rate 与子步数 N 算出一个 step_seconds，
+    // 求值器与记账（meta_.step_seconds）都从它拿 —— 谁都不许再自己算一遍 1/(30*N)。
+    ResolvedPhysicsInputs inputs = resolve_physics_inputs_without_physics(request_.substeps);
     if (request_.profile != "none") {
         PhysicsProfileLoad loaded = resolve_physics_profile(request_.profile);
         for (const std::string &line : loaded.log) meta_.log.push_back(line);
@@ -952,24 +956,26 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         owned_stepper_ = make_bullet_physics_stepper(loaded.profile);
         meta_.profile = loaded.profile.name;
         meta_.profile_origin = loaded.profile.origin_name();
-        meta_.substeps = request_.substeps;
-        meta_.step_seconds = loaded.profile.step_seconds(request_.substeps);
+        inputs = resolve_physics_inputs(loaded.profile, request_.substeps);
+        meta_.substeps = inputs.substeps;
+        meta_.step_seconds = inputs.step_seconds;
         meta_.log.push_back("[INFO] timeline: physics: profile '" + loaded.profile.name + "' (" +
                             loaded.profile.origin_name() + "), " + std::to_string(request_.substeps) +
                             " substep(s), step_seconds=" +
-                            double_text(loaded.profile.step_seconds(request_.substeps)) +
+                            double_text(inputs.step_seconds) +
                             " -> 物理真的推进，写回落在姿态通道上（每一个可见帧，含起始帧，都推进 N 个子步）");
     } else {
         meta_.profile = "none";
         meta_.profile_origin = "null-stepper";
-        meta_.substeps = request_.substeps;
-        meta_.step_seconds = 1.0 / (static_cast<double>(kTimelineFPS) * request_.substeps);
+        meta_.substeps = inputs.substeps;
+        meta_.step_seconds = inputs.step_seconds;
         meta_.log.push_back("[INFO] timeline: physics: profile 'none' -> 空步进器（纯 FK/IK），"
                             "物理驱动的骨停在动画姿态（求值器会发 eval.physics_not_advanced）");
     }
     meta_.physics_advanced = owned_stepper_ != nullptr;
 
-    evaluator_ = std::make_unique<SkeletonEvaluator>(owned_stepper_.get(), request_.substeps, profile_label);
+    evaluator_ =
+        std::make_unique<SkeletonEvaluator>(owned_stepper_.get(), inputs.substeps, profile_label, inputs.step_seconds);
     // 起始帧显式钉住：擦洗可以从任何帧开始，不能靠「第一帧就是起始帧」的隐式推断。
     evaluator_->set_start_frame(static_cast<FrameIndex>(request_.start_frame));
 

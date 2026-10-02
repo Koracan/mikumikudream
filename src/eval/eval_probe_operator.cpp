@@ -8,6 +8,7 @@
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "operators/registry.h"
+#include "physics/physics_inputs.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
 
@@ -411,13 +412,14 @@ Operator make_eval_probe_operator() {
         const std::size_t bone_count = instance.skeleton.bones.size();
         const std::vector<Vec3> rest_positions = rest_world_positions(instance.skeleton);
 
+        const ResolvedPhysicsInputs inputs = resolve_physics_inputs(profile, substeps);
         char summary[512];
         std::snprintf(summary, sizeof(summary),
                       "eval_probe: model=%s (%zu bones, %zu rigid bodies) motion=%s frames=%lld..%lld substeps=%d "
                       "profile=%s step_seconds=%.10g",
                       instance.name.c_str(), bone_count, instance.rigid_bodies.size(),
-                      motion_path.empty() ? "(none)" : motion_path.c_str(), start, start + frames - 1, substeps,
-                      profile.name.c_str(), profile.step_seconds(substeps));
+                      motion_path.empty() ? "(none)" : motion_path.c_str(), start, start + frames - 1,
+                      inputs.substeps, profile.name.c_str(), inputs.step_seconds);
         log.push_back(log_line(LogLevel::Info, summary));
         if (motion_path.empty()) {
             log.push_back(log_line(LogLevel::Warn,
@@ -459,7 +461,8 @@ Operator make_eval_probe_operator() {
         const bool dump_frames = params.find("dump_frames") != params.end() && !params.at("dump_frames").empty();
 
         auto stepper_a = make_bullet_physics_stepper(profile);
-        SkeletonEvaluator evaluator_a(stepper_a.get(), substeps, profile.name);   // bind 快照在这一遍里被抓
+        SkeletonEvaluator evaluator_a(stepper_a.get(), inputs.substeps, profile.name,
+                                      inputs.step_seconds);   // bind 快照在这一遍里被抓
         std::vector<FrameSample> pass1;
         run_pass(scene, evaluator_a, *stepper_a, static_cast<int>(start), static_cast<int>(frames), pass1,
                  dump_frames ? &dump_buffer : nullptr);
@@ -551,12 +554,12 @@ Operator make_eval_probe_operator() {
         }
 
         auto stepper_b = make_bullet_physics_stepper(profile);
-        SkeletonEvaluator evaluator_b(stepper_b.get(), substeps, profile.name);
+        SkeletonEvaluator evaluator_b(stepper_b.get(), inputs.substeps, profile.name, inputs.step_seconds);
         std::vector<FrameSample> pass2;
         run_pass(scene, evaluator_b, *stepper_b, static_cast<int>(start), static_cast<int>(frames), pass2);
         const CompareResult fresh = compare_passes(pass1, pass2, static_cast<int>(shift_compare));
 
-        SkeletonEvaluator evaluator_c(stepper_a.get(), substeps, profile.name);
+        SkeletonEvaluator evaluator_c(stepper_a.get(), inputs.substeps, profile.name, inputs.step_seconds);
         std::vector<FrameSample> pass3;
         run_pass(scene, evaluator_c, *stepper_a, static_cast<int>(start), static_cast<int>(frames), pass3);
         const CompareResult same = compare_passes(pass1, pass3, static_cast<int>(shift_compare));

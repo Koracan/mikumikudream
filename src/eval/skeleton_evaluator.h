@@ -43,8 +43,12 @@ struct ModelEvaluation {
 
 class SkeletonEvaluator {
 public:
+    // dt 的唯一来源是 resolve_physics_inputs()（physics/physics_inputs.h）：物理开那一路的调用方把它
+    // 交进来；没有步进器时（kStepSecondsAuto）用仓库的整数帧时间基 —— 那一路没有世界，dt 只是记账。
+    static constexpr double kStepSecondsAuto = -1.0;
     explicit SkeletonEvaluator(PhysicsStepper* stepper = nullptr, int substeps = 1,
-                               std::string profile_name = std::string());
+                               std::string profile_name = std::string(),
+                               double step_seconds = kStepSecondsAuto);
 
     static constexpr FrameIndex kStartFrameAuto = -1;   // 「还没定下来」的哨兵
 
@@ -70,6 +74,7 @@ private:
 
     PhysicsStepper* stepper_ = nullptr;
     int substeps_ = 1;
+    double step_seconds_ = kStepSecondsAuto;   // 交进来的那一个（kStepSecondsAuto = 自己按整数帧时间基算）
     std::string profile_;
     FrameIndex start_frame_ = kStartFrameAuto;
     bool start_frame_explicit_ = false;

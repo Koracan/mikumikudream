@@ -7,6 +7,7 @@
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "operators/registry.h"
+#include "physics/physics_inputs.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
 
@@ -200,6 +201,7 @@ Operator make_dump_bones_operator() {
         std::unique_ptr<PhysicsStepper> owned_stepper;
         PhysicsStepper* stepper = nullptr;
         std::string profile_label = profile;
+        ResolvedPhysicsInputs inputs = resolve_physics_inputs_without_physics(substeps);
         if (profile != "none") {
             PhysicsProfileLoad loaded = resolve_physics_profile(profile);
             for (const std::string& line : loaded.log) result.log.push_back(line);
@@ -215,18 +217,19 @@ Operator make_dump_bones_operator() {
                             "would make the result incomparable with anything recorded; edit the profile instead");
             }
             profile_label = loaded.profile.name;
+            inputs = resolve_physics_inputs(loaded.profile, substeps);
             owned_stepper = make_bullet_physics_stepper(loaded.profile);
             stepper = owned_stepper.get();
             char physics_summary[512];
             std::snprintf(physics_summary, sizeof(physics_summary),
                           "physics: profile '%s' (%s), %d substep(s), step_seconds=%.10g -> rigid bodies and joints "
                           "are advanced and the physics bones are written back",
-                          loaded.profile.name.c_str(), loaded.profile.origin_name(), substeps,
-                          loaded.profile.step_seconds(substeps));
+                          loaded.profile.name.c_str(), loaded.profile.origin_name(), inputs.substeps,
+                          inputs.step_seconds);
             result.log.push_back(log_line(LogLevel::Info, physics_summary));
         }
 
-        SkeletonEvaluator evaluator(stepper, substeps, profile_label);
+        SkeletonEvaluator evaluator(stepper, inputs.substeps, profile_label, inputs.step_seconds);
         std::string buffer;
         buffer.reserve(static_cast<std::size_t>(frame_count * bone_count) * 160);
         std::string vertex_buffer;
