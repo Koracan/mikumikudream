@@ -11,7 +11,10 @@ rem the pure FK rest pose; a flat rest dump would let mmd_tools solve the model'
 rem instead of MMD's and poison S with a control bone difference -- measured 1.07e-02, see the ticket 10 report).
 setlocal
 for %%I in ("%~dp0..") do set "ROOT=%%~fI"
-set "BLENDER=D:\Koracan\Blender\Blender\blender-5.2.1-windows-x64\blender.exe"
+rem $MMDM_BLENDER_EXE (explicit input) wins; the pinned path below is only this machine's fallback,
+rem so the manual channel and the automated replay criterion take the same input.
+if not defined MMDM_BLENDER_EXE set "MMDM_BLENDER_EXE=D:\Koracan\Blender\Blender\blender-5.2.1-windows-x64\blender.exe"
+set "BLENDER=%MMDM_BLENDER_EXE%"
 if not defined MMDM_PYTHON_ROOT set "MMDM_PYTHON_ROOT=C:\Users\korac\AppData\Local\Programs\Python\Python314"
 set "PY=%MMDM_PYTHON_ROOT%\python.exe"
 set "MMDM=%ROOT%\build\mmdm.exe"
