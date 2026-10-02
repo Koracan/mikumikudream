@@ -639,11 +639,28 @@ void BulletPhysicsStepper::Impl::build_joint(Scene& scene, const PhysicsProfile&
         return;
     }
 
-    // 两个帧在初始姿态下重合，于是限位是相对**初始相对姿态**的）。
-    // 关节的 origin/orientation 是**模型空间**的静置数据，本行只读它、不改它。
-    const btTransform joint_world = instance_of(model_index) * mmd_transform(joint.origin, joint.orientation);
-    const btTransform frame_a = body_a->getWorldTransform().inverse() * joint_world;
-    const btTransform frame_b = body_b->getWorldTransform().inverse() * joint_world;
+    // ★ 关节的两个 frame 是**资产**的属性，不是「建世界那一刻刚体在哪」的函数：
+    //
+    //     frame_a = inverse(A 的静置变换) * J        frame_b = inverse(B 的静置变换) * J
+    //
+    //   MMD/saba 就是这样定义的：saba 在 CreateJoint 里写
+    //   frameA = rbA.transform.worldToLocalMatrix * mat，用的正是刚体的**建库（静置）姿态**。
+    //
+    //   为什么必须这样：这两帧在**刚体各自的局部空间**里的位置决定了限位行（线性行的力臂与
+    //   ltd 耦合项）的长度。若改用「建世界那一刻刚体的世界变换」反推（旧写法），当起始帧姿态
+    //   ≠ 静置时——姿态通道把刚体摆到动画姿态，而关节 origin 是**静置**的模型空间数据——两个
+    //   帧会被钉在一个离这对刚体 6~12 单位的点上（lamb-long 第 0 帧把整模平移出 +10.8 z，
+    //   实测 |relA| 从静置的 0.2~0.7 变成 6.5~12.6）。零宽限位盒的等式约束在 10 次迭代下
+    //   数值上解不动：13 节链逐关节漏、重力荷载沿链累积，尾巴被拉到 y=-220。
+    //   旧写法在**静置起始**时与这里逐位相同（T(o)*T(-o) 是精确单位阵，实例变换在比值里精确
+    //   约掉：(I*A)^-1 * (I*J) = A^-1 * J），所以它只影响「起始姿态 ≠ 静置」的那条路径 ——
+    //   这正是崩坏只出现在有姿态通道那条路径上的原因。
+    //   关节的 origin/orientation 是**资产**数据，本行只读它、不改它。
+    const RigidBody& body_a_asset = model.rigid_bodies[static_cast<std::size_t>(joint.rigid_body_a)];
+    const RigidBody& body_b_asset = model.rigid_bodies[static_cast<std::size_t>(joint.rigid_body_b)];
+    const btTransform joint_rest = mmd_transform(joint.origin, joint.orientation);
+    const btTransform frame_a = mmd_transform(body_a_asset.origin, body_a_asset.orientation).inverse() * joint_rest;
+    const btTransform frame_b = mmd_transform(body_b_asset.origin, body_b_asset.orientation).inverse() * joint_rest;
 
     const bool byte_available = joint.type_byte >= 0 && joint.type_byte <= 5;
     const JointType spec_type = byte_available ? spec_joint_type(joint.type_byte) : JointType::Unknown;
