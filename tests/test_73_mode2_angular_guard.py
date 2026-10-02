@@ -29,12 +29,12 @@
     不大于同一份资产、同一条动作在预滚关闭时的数量。理由写在用例里：那是另一张票的缺陷，这次
     改动不许把它弄得更糟，但它也不是这次改动要修的东西。
 
-  实测（真资产 + lamb-long 0..120、引擎口径、15 度余量）：预滚 20,200 那一跑的暂态与稳态都是
-  **0 个越界**；把预滚覆写成 0,0（世界仍按起始帧的姿态建 —— 也就是老的起始语义）时暂态 **10 个**
-  （最坏 34.540 度 @ﾈｸﾀｲ３ 第 2 帧，作者写下的领带链）、稳态 **2 个**（最坏 20.122 度 @左髪５ 第 17 帧）。
-  票面记的"暂态 17 个 / 最坏 39.471 度、稳态 11 个"是 ticket 03 之前（起始帧内不推进物理）量的：
-  起始帧现在也推进 N 个子步，领带链的起始不一致在这两个子步里被吸收了一部分，判据的量因此整体
-  移动 —— 余量与读法都没有放宽。
+  实测（真资产 + lamb-long 0..120、引擎口径、15 度余量）：**默认**那一跑（profile 的混合 20 + 保持
+  200 步，不给任何覆写）的暂态与稳态都是 **0 个越界**；把它覆写成 0,0（世界按起始帧的姿态建 ——
+  也就是老的起始语义）时暂态 **10 个**（最坏 34.540 度 @ﾈｸﾀｲ３ 第 2 帧，作者写下的领带链）、
+  稳态 **2 个**（最坏 20.122 度 @左髪５ 第 17 帧）。票面记的"暂态 17 个 / 最坏 39.471 度、稳态 11 个"
+  是 ticket 03 之前（起始帧内不推进物理）量的：起始帧现在也推进 N 个子步，领带链的起始不一致在
+  这两个子步里被吸收了一部分，判据的量因此整体移动 —— 余量与读法都没有放宽。
 
 **预滚长度取 (20, 200) 的理由（实测，数字由本模块打印）**：混合段 20 步是 ADR-0022 给的那一段的
 长度；保持段必须长到让尾巴链真的停下来 —— 实测（真资产 + lamb-long 0..120，引擎口径、15 度余量）：
@@ -45,9 +45,13 @@
     保持 200 步：暂态 0 个                          稳态  0 个（收敛残差 6.69 单位/秒）
     保持 250 步：暂态 0 个                          稳态  0 个（收敛残差 4.53 单位/秒）
 
-  绿色区间是保持 ∈ [150, 250]，200 取在区间中间而不是边界上。保持 20 步（ADR 给的默认值）在真资产上
-  **不够**：收敛残差 38.15 单位/秒、暂态 9 个、稳态 20 个 —— 尾巴链还在甩。这一票不改默认值，
-  默认值由把预滚打开的那张票决定（这条实测留给它）。
+  绿色区间是保持 ∈ [150, 250]，200 取在区间中间而不是边界上。保持 20 步在真资产上**不够**：
+  收敛残差 38.15 单位/秒、暂态 9 个、稳态 20 个 —— 尾巴链还在甩。
+
+  重锚（预滚默认落地）：这张表原来说是"留给把默认值打开的那一票"；那一票落了，profile 的默认两段
+  就是 **20 + 200**，所以本文件的主判据跑的是**默认**（不给覆写）而不是显式覆写，显式覆写只剩反证
+  那一跑（0 + 0 = 关闭）。表里每个数都是本文件自己的引擎读法在**真资产 + 长动作**上量的，可以重跑：
+  把保持段逐个换成表里的值、用 --preroll 20,<hold> 显式给，再量两个窗口即可。
 """
 import json
 import math
@@ -71,9 +75,10 @@ PROFILE = os.path.join(ROOT, "profiles", "stable.json")
 SUBSTEPS = 2
 END = 120
 
-#: 预滚（两段都以**物理步**计）：混合 20 步 + 保持 200 步，都用**显式覆写**给（这一票不动 profile 默认值）。
-#: 取值理由见文件头。
-PREROLL = "20,200"
+#: 预滚的**关闭**值（两段都以**物理步**计）：反证那一跑用它，而且必须显式给 ——
+#: 重锚（预滚默认落地）：profile 的默认两段现在是 20 + 200，所以"关闭"不再是默认值，
+#: 它只能由 --preroll 0,0 表达。判据主体那一跑**一个覆写都不给**（吃默认值）。
+PREROLL_OFF = "0,0"
 
 #: 暂态窗口 = 可见起始帧起这么多帧（含）。变异（领带链）那一批越界全落在 f0..f8。
 TRANSIENT_FRAMES = 8
@@ -350,12 +355,12 @@ class Mode2AngularGuardTest(unittest.TestCase):
         cls.model_path = gt.require_miku()
         cls.motion = gt.require_lamb()
         cls.model = pmx_limits.read(cls.model_path)
-        # 预滚开（显式覆写）那一跑：本文件的判据主体。
-        cls.preroll_proc, cls.preroll = run_bake(cls.model_path, cls.motion, "real-preroll", preroll=PREROLL)
+        # 默认跑（**不给任何覆写**：吃 profile 的混合 20 + 保持 200）：本文件的判据主体。
+        cls.preroll_proc, cls.preroll = run_bake(cls.model_path, cls.motion, "real-preroll")
         # 同一份资产、同一条动作、同一份 profile，只把预滚两段覆写成 0（关掉）：反证用。
-        cls.off_proc, cls.off = run_bake(cls.model_path, cls.motion, "real-preroll-off", preroll="0,0")
-        # 控制臂：不喂动作（起点 = 静置）。
-        cls.rest_proc, cls.rest = run_bake(cls.model_path, None, "real-rest", preroll=PREROLL)
+        cls.off_proc, cls.off = run_bake(cls.model_path, cls.motion, "real-preroll-off", preroll=PREROLL_OFF)
+        # 控制臂：不喂动作（起点 = 静置），同样不给覆写。
+        cls.rest_proc, cls.rest = run_bake(cls.model_path, None, "real-rest")
         # 纯 FK 那一跑：作者写下的姿态（第 0 帧）与「引擎读法」的锚点都取自它。
         cls.fk_proc, cls.fk = run_bake(cls.model_path, cls.motion, "real-posed-fk", physics=False)
 
@@ -380,14 +385,24 @@ class Mode2AngularGuardTest(unittest.TestCase):
                                msg="作者写下的那一帧 ﾈｸﾀｲ１ 的越界量变了：%s" % describe(self.model, item))
 
     def test_the_start_transient_stays_inside_its_angle_boxes_with_the_preroll(self):
-        """★ 判据本体（本文件判的那一半）★：真资产 + lamb-long、显式 --preroll 20,200。
+        """★ 判据本体（本文件判的那一半）★：真资产 + lamb-long，**不给任何覆写**（吃 profile 的默认值）。
 
         可见起始帧起跨过暂态窗口的那几帧里，越界样本必须是 0。预滚把世界先沉到可行位形上，
         所以这一段不再有「从不可行姿态起步」的甩动。
+
+        重锚（预滚默认落地）：这一跑原来带显式 `--preroll 20,200`，因为那时 profile 的默认还是 0 + 0。
+        现在默认就是混合 20 + 保持 200，所以这里**一个覆写都不给** —— 判的正是「默认行为下起始暂态为 0」
+        这件事。覆写有没有发生由 manifest 那一栏单独判（下面的两条断言就是它确实是 profile 来的）。
         """
         window = (0, TRANSIENT_FRAMES)
+        with open(os.path.join(TMP, "real-preroll", "manifest.json"), encoding="utf-8") as handle:
+            inputs = json.load(handle)["physics_inputs"]
+        self.assertEqual([inputs["preroll_blend_steps"], inputs["preroll_hold_steps"]], [20, 200],
+                         "这一跑跑的不是 profile 的默认预滚长度：%r" % (inputs,))
+        self.assertEqual(inputs["preroll_source"], "profile",
+                         "这一跑带了命令行覆写，那它就不再是「默认行为」那条判据：%r" % (inputs,))
         assert_no_violations(self, self.model, self.preroll, window,
-                             "真资产 + lamb-long 帧 0..%d（预滚 20,200，含 mode 2 的关节）" % TRANSIENT_FRAMES)
+                             "真资产 + lamb-long 帧 0..%d（默认预滚，无覆写；含 mode 2 的关节）" % TRANSIENT_FRAMES)
 
     def test_the_same_window_is_red_with_the_preroll_switched_off(self):
         """反证：同一份资产、同一条动作、同一份 profile、同一条判据、同一个余量，只把预滚覆写成 0,0。
@@ -433,7 +448,7 @@ class Mode2AngularGuardTest(unittest.TestCase):
 
         绿（0 个越界，最坏 5.580 度 @しっぽ吊 第 10 帧附近）⇒ 红不是仪器和余量的性质。
         """
-        assert_control_arm(self, self.model, self.rest, "真资产（不喂动作、预滚 20,200，含 mode 2 的关节）")
+        assert_control_arm(self, self.model, self.rest, "真资产（不喂动作、默认预滚无覆写，含 mode 2 的关节）")
 
     def test_the_judged_joints_are_exactly_the_mode2_ones(self):
         """口径不是一条全局常数：判的必须正好是含 mode 2 的那批，其余（两体都 mode 0/1）不判并说清理由。

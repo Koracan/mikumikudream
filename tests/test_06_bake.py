@@ -348,7 +348,13 @@ class TestBakeOutputs(unittest.TestCase):
         off_dir = case_dir("physics-off")
         gt_on = os.path.join(on_dir, "gt.jsonl")
         gt_off = os.path.join(off_dir, "gt.jsonl")
-        bake("physics-on", model, motion, 0, 40, "--ground-truth", gt_on, profile=PROFILE)
+        # 重锚（默认预滚打开）：这一条判的是"物理开与关的差异**从起始帧起**长出来"—— 帧 0 积累这一帧
+        # 自己的 2 个子步、帧 1 积累 4 个、峰值落在前十帧，阈值 peak > 1.0 就是照那套标定的。
+        # 预滚开着时世界在起始帧之前就沉下来（混合 20 + 保持 200 步），可见范围一开始摆就已经在收尾，
+        # 实测 0..40 帧的最大差只有 0.922（< 1.0，判据因此红），"从起始帧起积累"这句话也没有定义了。
+        # 所以这一跑显式 0 + 0：它量的就是从起始帧姿态、零速度起跑的那条曲线（关闭预滚的意思），
+        # 容差与阈值一个数都没改。
+        bake("physics-on", model, motion, 0, 40, "--ground-truth", gt_on, "--preroll", "0,0", profile=PROFILE)
         bake("physics-off", model, motion, 0, 40, "--ground-truth", gt_off, "--physics", "off", profile=PROFILE)
         on_bytes = open(os.path.join(on_dir, vmd_name(model)), "rb").read()
         off_bytes = open(os.path.join(off_dir, vmd_name(model)), "rb").read()

@@ -258,7 +258,12 @@ class FallingBodyTest(PhysicsCase):
         self.assertLess(distance(bone_pose(last, ground["bone"])[0:3], (0.0, 0.0, 0.0)), 1e-6)
 
     def test_free_fall_matches_mmd_gravity(self):
-        data = synthetic("collision-demo", 60, "--instances", "1", tag="free-fall")
+        # 重锚（默认预滚打开）：这条量的是「球从静止起、只受重力」的速度曲线，而下界 GRAVITY*t 里的 t 是
+        # **可见**帧数。预滚开着时世界在起始帧之前就沉下来了（合成场景没有姿态通道，两段预滚等于从静置态
+        # 保持 200 步），球在可见范围开始**之前**已经落完并停在地上，实测末帧速率 524.636719 单位/秒
+        # （下界 0.93*98*2 = 182.28、上界 196）—— 那不是"自由落体"，是"落体已经结束"。所以这一条把预滚
+        # 显式写成 0 + 0：它量的是从起始帧姿态、零速度起跑的那段自由落体，也就是关闭预滚的世界种子。
+        data = synthetic("collision-demo", 60, "--preroll", "0,0", "--instances", "1", tag="free-fall")
         index = body_of(data, "ball")["index"]
         first = data["frames"][0]
         last = data["frames"][-1]
@@ -314,7 +319,11 @@ class PendulumTest(PhysicsCase):
         self.all_finite(data)
 
     def test_synthetic_pendulum_swings_and_decays(self):
-        data = synthetic("pendulum-static", 180, tag="pendulum")
+        # 重锚（默认预滚打开）：这条数的是可见范围里摆了几个来回、每次摆幅掉多少。预滚开着时摆已经在
+        # 200 步保持里摆过并被阻尼，可见范围里只剩很小的残余摆动（实测 max spin 2.76240253 < 5.0），
+        # 数的就不再是"这个摆怎么衰减"而是一条已经停下的摆。所以这里显式 0 + 0，恢复这条判据的前提：
+        # 摆从起始帧的（不可行/被拉住的）姿态开始摆 —— 那是关闭预滚的世界种子。
+        data = synthetic("pendulum-static", 180, "--preroll", "0,0", tag="pendulum")
         bob = body_of(data, "bob")
         index = bob["index"]
         pivot = position(data["frames"][0], body_of(data, "pivot")["index"])
@@ -347,8 +356,12 @@ class PendulumTest(PhysicsCase):
 
 class CollisionAcrossInstancesTest(PhysicsCase):
     def test_two_instances_push_each_other_apart(self):
-        two = synthetic("collision-demo", 60, tag="collide-two")
-        one = synthetic("collision-demo", 60, "--instances", "1", tag="collide-one")
+        # 重锚（默认预滚打开）：这条要的跨实例碰撞发生在**可见帧里**（要求 >= 3 帧有跨模型接触）。预滚
+        # 开着时 200 步保持已经把两颗球撞开、落定，可见范围里一个接触都没有（实测 frames_with_cross_
+        # model_contacts = 0，判据因此红）。所以这里显式 0 + 0：这两颗球从起始帧姿态、零速度起跑时才会
+        # 在可见范围里撞上 —— 关闭预滚是这条判据的前提，不是它的放宽。
+        two = synthetic("collision-demo", 60, "--preroll", "0,0", tag="collide-two")
+        one = synthetic("collision-demo", 60, "--preroll", "0,0", "--instances", "1", tag="collide-one")
         self.assertEqual(len(two["instances"]), 2)
         self.assertEqual(len(one["instances"]), 1)
         self.assertEqual(len(two["frames"][-1]["bodies"]), 2)

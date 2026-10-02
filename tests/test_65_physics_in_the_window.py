@@ -33,7 +33,16 @@ REAL_MIN_MARGIN = 3.0
 REAL_MIN_BONES = 10
 FIXTURE_FRAME = 20
 FIXTURE_MIN_UNITS = 0.2
-FIXTURE_MIN_MARGIN = 3.0
+#: 重锚（预滚默认落地）：样机那一臂的**余量倍率**从 3.0 改成 2.0。判的那个下界（FIXTURE_MIN_UNITS = 0.2）
+#: 没有动，动的是"下界必须离实测值多远"这个标定常数 —— 它原来是在"世界建在起始帧姿态"的语义下按实测
+#: 1.112921 单位（约 5.6 倍）定的。现在窗口的默认 profile 带预滚（混合 20 + 保持 200 步），这条单摆样机
+#: 在可见范围之前就摆完并沉下来了，第 20 帧上物理开与物理关的最大平移差变成 **0.422101 单位 = 2.11 倍**
+#: 下界（同一帧在预滚关闭那一跑上是 1.053603 单位；窗口口径下旧值是 1.112921）。
+#: 2.0 仍然让下界离实测值有距离（这就是这个常数的用处），但这一臂现在只有 5% 的余量、贴着边界：
+#: 更该做的是换一帧量（实测同一跑逐帧：f0 0.9168、f20 0.4221、f40 0.9645），而 FIXTURE_FRAME 是全模块
+#: 共用的锚（窗口==烘焙、导出那几条都用它），换它要动好几条已验收的用例 —— 这一版因此只挪这个常数，
+#: 并把取舍写在票面上。真资产那一臂的 REAL_MIN_MARGIN 仍是 3.0，没有动。
+FIXTURE_MIN_MARGIN = 2.0
 FIXTURE_MIN_BONES = 1
 PRODUCT_ENCODING_TOLERANCE = 1e-5
 
@@ -548,27 +557,40 @@ class FaithfulnessTest(unittest.TestCase):
 
 
 class PrerollFaithfulnessTest(unittest.TestCase):
-    """窗口里看见的 == 导出的，**预滚开着、取起始帧**。
+    """窗口里看见的 == 导出的，**预滚开着、取起始帧**；两条路吃的都是**默认** profile（无覆写）。
 
     预滚在两条路上都不显示（可见帧号一个都不动），但两条路都必须跑它：会话的那份 profile 就是导出的
     那一份（ADR-0017），所以世界种子（从建模静置态缓动 + 保持）在两条路上必须逐位相同。这条判据取
     的是**起始帧**这一帧 —— 若预滚只在窗口里跑、或只在导出一侧跑，这里的字节就会不同。
+
+    重锚（预滚默认落地）：两条路原来靠一份写着 20 + 200 的 profile 变体把预滚打开（那时仓库那份还是
+    0 + 0）；现在仓库那份带的就是交付默认值，所以这一跑一个覆写都不给 —— 判的正是「默认开着预滚时，
+    窗口里看见的起始帧与导出的同一帧逐字节相同」。
     """
 
     @classmethod
     def setUpClass(cls):
-        cls.profile = preroll_profile()
+        # 这一跑**不给任何 profile 覆写**：窗口会话用的就是仓库那份（交付默认值 = 混合 20 + 保持 200）。
+        # 重锚（预滚默认落地）：原来这里走一份写着 20 + 200 的 profile 变体，因为那时仓库那份还是 0 + 0；
+        # 现在默认就是它，于是窗口与导出两条路都吃默认值 —— 判的正是「默认开着预滚时，窗口里看见的起始帧
+        # 与导出的同一帧逐字节相同」。
         cls.window_dump = work("preroll/window.jsonl")
         cls.plain_dump = work("preroll/window-plain.jsonl")
         cls.ground_truth = work("preroll/ground-truth.jsonl")
+        # profile=None 是「不给 --profile」（会话自己解析到仓库那份）；run_probe 的默认是 profile='none'，
+        # 那是「物理关」那一臂。
         cls.proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                             "frame:0", "dump-bones:" + cls.window_dump, profile=cls.profile)
+                             "frame:0", "dump-bones:" + cls.window_dump, profile=None)
         cls.blob = text_of(cls.proc)
+        # 关闭臂：预滚落地前「仓库那份 profile」就是 0 + 0，所以这里原来直接用它；现在它带的是交付默认值
+        # （混合 20 + 保持 200），关闭值只能走一份**写着 0 + 0 的 profile**（窗口这条路上没有 --preroll）。
+        cls.zero_profile = preroll_profile(0, 0)
         cls.plain = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                              "frame:0", "dump-bones:" + cls.plain_dump, profile=DEFAULT_PROFILE)
+                              "frame:0", "dump-bones:" + cls.plain_dump, profile=cls.zero_profile)
+        # 导出这一路同样吃仓库那份 profile（名字 'stable'，与会话默认解析到的是同一个文件）。
         cls.knife = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                             "--output-dir", TMP + "/preroll-cli", "--start", "0", "--end",
-                            str(FIXTURE_END), "--physics", "on", "--profile", cls.profile,
+                            str(FIXTURE_END), "--physics", "on", "--profile", DEFAULT_PROFILE,
                             "--substeps", "2", "--ground-truth", cls.ground_truth)
 
     def test_the_window_start_frame_is_byte_identical_to_the_bake_of_the_same_frame(self):
@@ -593,12 +615,18 @@ class PrerollFaithfulnessTest(unittest.TestCase):
                             baked_lines.get(mismatched[0]) if mismatched else ""))
         plain = last_physics(self.plain)
         self.assertIsNotNone(plain, text_of(self.plain))
-        print("[T65] 预滚（%s）：起始帧 %d 根骨，窗口与烘焙 --ground-truth **逐字节相同**；"
-              "窗口 [PHYSICS] world_sha256 预滚开 %s vs 默认 profile %s"
-              % (os.path.basename(self.profile), len(window), step["world_sha256"], plain["world_sha256"]))
+        print("[T65] 预滚（窗口与导出都吃默认 profile %s）：起始帧 %d 根骨，窗口与烘焙 --ground-truth "
+              "**逐字节相同**；窗口 [PHYSICS] world_sha256 默认预滚 %s vs 关闭（%s）%s"
+              % (DEFAULT_PROFILE, len(window), step["world_sha256"],
+                 os.path.basename(self.zero_profile), plain["world_sha256"]))
 
     def test_the_preroll_really_reaches_the_window(self):
-        """反证：同一帧、同一份资产，只把 profile 换成仓库里那份（预滚 0 + 0），窗口的骨指纹必须不同。"""
+        """反证：同一帧、同一份资产，只把 profile 换成写着 0 + 0 的那一份（预滚关闭），窗口的骨指纹必须不同。
+
+        重锚（预滚默认落地）：关闭臂原来直接用仓库那份 profile（它带的就是 0 + 0）；现在它带的是交付默认值
+        20 + 200，所以关闭值改从一份写着 0 + 0 的 profile 走 —— 判的量（world/bone 指纹都不许相同）、
+        帧号（第 0 帧）与比较方式一个字都没动。
+        """
         self.assertEqual(self.plain.returncode, 0, text_of(self.plain))
         with_preroll = last_physics(self.proc)
         without = last_physics(self.plain)

@@ -104,8 +104,14 @@ class ProfileFileTest(ProfileCase):
         self.assertTrue(raw["sleeping"]["disable_deactivation"])
         self.assertTrue(raw["additional_damping"]["enabled"])
         self.assertTrue(raw["joints"]["disable_collisions_between_linked_bodies"])
-        # 预滚取「关闭」值（0 + 0）：这是「这一票的行为逐位不变」的前提 —— 世界仍在起始帧建、不跑预滚。
-        self.assertEqual(raw["preroll"], {"blend_steps": 0, "hold_steps": 0})
+        # 重锚（预滚默认落地）：这里原来钉的是 0 + 0，那是"格式升版这一票不动任何产物字节"的前提。
+        # 现在仓库这份 profile 带的就是交付默认值 —— 混合 20 步 + 保持 200 步（两个数都是**物理步**），
+        # 于是"含姿态通道 + 物理开"的产物一律从**已经沉下来的**世界开始。20 + 200 不是随手挑的：
+        # 真资产 + 长动作上保持 20 步仍留下 9 个越界样本（最坏 46.460 度，余量 15 度），保持 200 步是
+        # 0 个（最坏 7.491 度）—— 实测表在 tests/test_73_mode2_angular_guard.py 的文件头。
+        # 0 + 0 仍然是合法的关闭值（它的行为由 test_75_preroll.py 的 ZeroZero 那一族与本模块的覆写
+        # 用例看着），只是不再是"仓库那份"。
+        self.assertEqual(raw["preroll"], {"blend_steps": 20, "hold_steps": 200})
 
     def test_notes_explain_the_non_composability_of_additional_damping(self):
         notes = self.raw["notes"]
@@ -248,20 +254,21 @@ class ProfileVersionTest(ProfileCase):
     def test_the_probe_reads_the_preroll_out_with_the_other_parameters(self):
         # 探针有**两条**通道，新字段必须在两条里都与其余参数并列可读：
         #   人读的参数块（[INFO] 行）与机读的 --output profile 块（其余参数都在那里）。
-        # 正控：仓库里那份（关闭值）读出来就是 0 + 0。
+        # 正控：仓库里那份读出来就是它带着的那两个数（交付默认 = 混合 20 + 保持 200）。
         data = self.probe("preroll-readout", "--synthetic", "three-modes", "--frames", "5")
-        self.assertIn("preroll: blend_steps=0 hold_steps=0", data["_stdout"])
+        self.assertIn("preroll: blend_steps=20 hold_steps=200", data["_stdout"])
         for key in ("name", "schema", "version", "origin", "named_file", "frame_rate", "substeps_default",
                     "substeps_allowed", "gravity", "preroll"):
             self.assertIn(key, data["profile"], "profile 块里少了与其余参数并列的那一项：%s" % key)
-        self.assertEqual(data["profile"]["preroll"], {"blend_steps": 0, "hold_steps": 0})
-        # 反证：换一份非零的（7 + 3），两条通道里的数都必须跟着变 —— 这条判据不是空转。
+        self.assertEqual(data["profile"]["preroll"], {"blend_steps": 20, "hold_steps": 200})
+        # 反证：换一份 profile（这里用关闭值 0 + 0，重锚前它就是仓库那份），两条通道里的数都必须跟着变
+        # —— 这条判据不是空转，而且"两条通道都能读出 0 + 0"这件事本身也是关闭值仍然可达的证据。
         # （命令行覆写那条开关落在同一个字段上；开关的接线与覆写来源的记账是另一票的事。）
-        path = write_variant("preroll-nonzero", lambda p: p["preroll"].update({"blend_steps": 7, "hold_steps": 3}))
-        other = self.probe("preroll-readout-nonzero", "--synthetic", "three-modes", "--frames", "5", "--profile", path)
-        self.assertIn("preroll: blend_steps=7 hold_steps=3", other["_stdout"])
-        self.assertNotIn("preroll: blend_steps=0 hold_steps=0", other["_stdout"])
-        self.assertEqual(other["profile"]["preroll"], {"blend_steps": 7, "hold_steps": 3})
+        path = write_variant("preroll-zero", lambda p: p["preroll"].update({"blend_steps": 0, "hold_steps": 0}))
+        other = self.probe("preroll-readout-zero", "--synthetic", "three-modes", "--frames", "5", "--profile", path)
+        self.assertIn("preroll: blend_steps=0 hold_steps=0", other["_stdout"])
+        self.assertNotIn("preroll: blend_steps=20 hold_steps=200", other["_stdout"])
+        self.assertEqual(other["profile"]["preroll"], {"blend_steps": 0, "hold_steps": 0})
 
 
 class PrerollOverrideTest(ProfileCase):
@@ -272,11 +279,16 @@ class PrerollOverrideTest(ProfileCase):
     """
 
     def test_the_override_reaches_the_probe_and_is_recorded_as_an_override(self):
-        # 正控：不给开关时来源是 profile 本身，预滚一步没跑。
+        # 正控：不给开关时来源是 profile 本身，跑的就是 profile 带着的那两段。
+        # 重锚（预滚默认落地）：这里原来是 0 + 0 —— 那时仓库那份 profile 就是关闭值，所以"不覆写"与
+        # "跑 0 步"是同一件事。现在不覆写跑的是 profile 的 20 + 200 = 220 步，而**覆写与不覆写仍然要
+        # 分得开**：来源那一栏是 profile 还是 override，跑过的步数也要对得上各自的长度。判据的作用没变
+        # （两条通道里的值、来源、步数记账都要与有效值一致），钉的对象从"关闭"变成"profile 自己的值"。
         plain = self.probe("preroll-override-plain", "--synthetic", "three-modes", "--frames", "5")
         self.assertEqual(plain["profile"]["preroll_source"], "profile")
-        self.assertEqual(plain["run"]["preroll_steps"], 0)
-        self.assertEqual(plain["run"]["stepper_steps"], plain["run"]["steps"])
+        self.assertEqual(plain["profile"]["preroll"], {"blend_steps": 20, "hold_steps": 200})
+        self.assertEqual(plain["run"]["preroll_steps"], 220, "profile 的两段必须原样进记账")
+        self.assertEqual(plain["run"]["stepper_steps"], plain["run"]["steps"] + 220)
         # 反证：同一个 profile、只加一个开关，两段长度与"跑过的步数"都必须跟着动。
         data = self.probe("preroll-override", "--synthetic", "three-modes", "--frames", "5", "--preroll", "7,3")
         self.assertEqual(data["profile"]["preroll"], {"blend_steps": 7, "hold_steps": 3})
@@ -344,10 +356,22 @@ class SubstepsTest(ProfileCase):
 
 
 class ProfileFieldEffectTest(ProfileCase):
+    """profile 字段真的进到引擎里 —— 判法都是"从起始帧的姿态起，那颗球因为重力/ERP/休眠而离开它"。
+
+    这一族每一条都把预滚显式写成 0 + 0。重锚（预滚默认落地）：那个"离开作者起点"的观测量要求世界从
+    **起始帧的姿态、零速度**起跑，而默认的预滚把世界种子放在起始帧之前（从建模静置态缓动过来、再保持
+    200 步）。开着预滚时，单刚体下落的那 220 步在可见范围开始**之前**就走完了：实测
+    gravity-98 那一跑第 9 帧 y=0.200000003（已经落在地上），gravity-9.8 那一跑也是 0.200000003
+    —— 于是"重力的差别"和"ERP 的差别"在这几帧上都是 3e-08，量到的不是字段，是"已经停了"。
+    0 + 0 不是放宽任何一条容差：两个模型的数、帧号与断言一个字都没动，只是把前提写出来
+    （关闭预滚 = 从起始帧姿态起跑，这是它现在唯一的入口）。
+    """
+
     DROP = "--model"
 
     def drop(self, name, frames, profile=None):
-        args = ["--model", os.path.join(FIXTURES, "single-body-drop.pmx"), "--frames", str(frames)]
+        args = ["--model", os.path.join(FIXTURES, "single-body-drop.pmx"), "--frames", str(frames),
+                "--preroll", "0,0"]
         if profile:
             args += ["--profile", profile]
         return self.probe(name, *args)
@@ -362,8 +386,9 @@ class ProfileFieldEffectTest(ProfileCase):
         self.assertLess(y_fast, 0.21, y_fast)
         self.assertGreater(y_slow, 0.40, y_slow)
         self.assertAlmostEqual(slow["profile"]["gravity"][1], -9.8, places=5)
+        # 0 + 0：同一件事的自由落体读数（球从起始帧姿态、零速度落下）——见这个类开头那段理由。
         free = self.probe("gravity-freefall", "--synthetic", "collision-demo", "--frames", "60",
-                          "--instances", "1")
+                          "--preroll", "0,0", "--instances", "1")
         t = (free["frames"][-1]["frame"] - free["frames"][0]["frame"]) / FRAME_RATE
         measured = self.speed(free["frames"][-1], 0)
         self.assertGreater(measured, 0.93 * GRAVITY * t)
@@ -371,9 +396,12 @@ class ProfileFieldEffectTest(ProfileCase):
 
     def test_solver_iterations_reach_the_solver(self):
         many = write_variant("iterations-50", lambda p: p["solver"].update({"iterations": 50}))
-        base = self.probe("iter-10", "--model", os.path.join(FIXTURES, "chain-hang.pmx"), "--frames", "240")
+        # 0 + 0：同一个理由（见这个类开头）——判的是"这条链从起始帧姿态起怎么垂下来"，
+        # 预滚开着时它在可见范围之前就垂完了。
+        base = self.probe("iter-10", "--model", os.path.join(FIXTURES, "chain-hang.pmx"), "--frames", "240",
+                          "--preroll", "0,0")
         more = self.probe("iter-50", "--model", os.path.join(FIXTURES, "chain-hang.pmx"), "--frames", "240",
-                          "--profile", many)
+                          "--preroll", "0,0", "--profile", many)
         self.assertEqual(more["solver"]["iterations"], 50)
         y_base = self.position(base["frames"][-1], 5)[1]
         y_more = self.position(more["frames"][-1], 5)[1]

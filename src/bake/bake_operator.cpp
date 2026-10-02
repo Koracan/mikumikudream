@@ -425,7 +425,12 @@ Operator make_bake_operator() {
         {"substeps", false, true,
          "physics substeps per frame (default: the profile's own default); needs --physics on"},
         {"start", false, true,
-         "first frame of the bake (default 0): the physics world is rebuilt here from this frame's pose with zero velocities and then this frame advances its substeps like every other visible frame, so it means start simulating here, not clip out a range -- to clip, bake 0..end and cut afterwards. The start frame is recorded in the manifest"},
+         "first frame of the bake (default 0): the physics world is seeded for this frame and this frame then advances its "
+         "substeps like every other visible frame, so it means start simulating here, not clip out a range -- to clip, bake "
+         "0..end and cut afterwards. How it is seeded depends on the pre-roll: with the pre-roll on, the world is seeded at "
+         "the modeling rest pose, eased to this frame's animated pose and held for the profile's hold steps; with it off "
+         "(0,0), the world is built straight from this frame's pose with zero velocities. The start frame is recorded in the "
+         "manifest"},
         {"end", false, true, "last frame to bake (default: the motion's last key)"},
         {"physics", false, true,
          "on (default) or off: off drops the physics stepper, so the baked motion carries the FK/IK pose only"},

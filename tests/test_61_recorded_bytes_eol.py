@@ -143,7 +143,12 @@ class RecordedBytesEolTest(unittest.TestCase):
         self.assertEqual(sorted(document.keys()),
                          sorted(["schema", "name", "version", "notes", "frame_rate", "substeps", "gravity",
                                  "solver", "erp", "erp2", "sleeping", "additional_damping", "joints", "preroll"]))
-        self.assertEqual(document["preroll"], {"blend_steps": 0, "hold_steps": 0})
+        # 重锚（预滚默认落地）：这里原来钉的是 preroll = 0 + 0 —— 格式升版那一票的前提是"这一步不动任何
+        # 产物字节"，所以仓库那份带的是关闭值。现在它带的是交付默认值（混合 20 步 + 保持 200 步），
+        # 而这条用例真正判的东西一个字都没变：**被记账的那份文件必须是纯 CRLF 的新字段集** ——
+        # profile 一改值，manifest 的 physics.profile_sha256（= 这份检出字节的 sha256）就跟着换，
+        # 行尾规则一丢，同一个内容在不同 core.autocrlf 下就有不同的 sha。
+        self.assertEqual(document["preroll"], {"blend_steps": 20, "hold_steps": 200})
         # 反证：行尾一换，被记账的那个 sha 就换 —— 这条规则对它不是空转。
         self.assertNotEqual(hashlib.sha256(raw).hexdigest(),
                             hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest(),
