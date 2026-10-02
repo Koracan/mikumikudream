@@ -29,7 +29,7 @@ Blocked by: 01, 02, 03
 | 检查 | 结果 |
 |---|---|
 | `mise run build` | 绿 |
-| `mise run test`（快档，最终树） | **通过 1679 / 失败 0 / 出错 0 / 跳过 0 / 未判定 0**（结果文件见下条补记） |
+| `mise run test`（快档，最终树） | **通过 1679 / 失败 0 / 出错 0 / 跳过 0 / 未判定 0****通过 1679 / 失败 0 / 出错 0 / 跳过 0 / 未判定 0**；`build/test-results/20261002T155853Z-fast-j8.txt`（未跑全量档 62 条） |
 | `mise run test --tier full`（最终树） | **通过 1741 / 失败 0 / 出错 0 / 跳过 0 / 未判定 0**；`build/test-results/20261002T155141Z-full-j8.txt` |
 
 **tech lead 的独立复核**（用自己的尺子 `.dsh/tmp/hang/ruler.py` 与自己的比较脚本，不用实现者的仪器）
