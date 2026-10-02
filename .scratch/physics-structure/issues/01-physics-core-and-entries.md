@@ -97,3 +97,12 @@
 
 - 这是本批最大的一张票（10 项、20+ 文件）。S2 之后有一个强制检查点。
 - **不做**：合并「报告 vs 姿态」两份真相（ADR-0023 已裁决）；N 的默认值统一（归 T04/B1）；求解器参数扫描（spec 不做表第 4 条）。
+
+## Comments
+
+- **S2（报告接口 + rewind 标志 + 探针注入缝）已交付并通过检查点**：`23b8ef5`（报告类型搬到 `src/core/physics_report.h`、`PhysicsStepper` 暴露 `report()/steps()/last_frame_advanced()/contacts()`、空步进器有稳定空报告、GUI 与 eval_probe 改读 `world_rewound`、不再匹配 `"physics world rewound"`）、`b151661`（`physics_probe --inject_substep` 缝）。判官独立复验：干净树从零构建、墙 17/0、把标志写死后 test_77 真的红、`--inject_substep` 四个取值逐条点到它那条警戒且 `--output` 无新字段。`3b9312d` 是收口（删掉两个没有主人的重建帧号字段）。
+- **S3/1、S3/2 已交付**：`0156f59`（帧内推进量按 `stepSimulation` 的返回值记账，世界没走就不回写姿态通道）、`aed3b82`+`07435dc`（零容差的盒子里非有限值算越界；`--corrupt_nan` 缝给红臂）。
+- **`chain-hang.pmx` 的 `translation 4/5`**：判官用修前那份历史 exe（`.dsh/tmp/hang/bin/mmdm-pre-fix-9ea0933.exe`）与 `a9ed97f`/`18da2ac` 三个 exe 各跑一次，读数都是 `4/5（worst スプリング2 0.037359）` ⇒ **不是 S3/2 造成的行为变化**，不用改。
+- **S3/3（mode-2 偏差的见证者）改口径**：位置那一半今天已经可读（`eval_probe` 的 writeback detail，`src/eval/eval_probe_operator.cpp:686-705`：mode-1 是判据、mode-2 只报不判），角度那一半由 `tests/test_79_physics_long_range.py` 的长程围栏看着；缺的那条"位置偏差不许变坏"围栏补在 `tests/test_77_physics_invariants.py`（见 T01b 票）。
+- **S4 / S5 / S6 的余下部分**：另立票 `09-t01b-remaining.md`（T01b）续做；**S5 的"驱动收敛"（原 T10 的探针世界种子）押后为 B 类**（会让 probe 产物随动作改变），**"重建由世界输入决定"（原 T11）未落地**并登记理由（造不出会红的反证）。
+

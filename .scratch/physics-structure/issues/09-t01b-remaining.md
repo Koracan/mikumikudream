@@ -60,3 +60,12 @@
 2. 每条新判据都有正控 + 真的会红的反证（先红 → 修好 → 转绿，原始输出）。
 3. 收尾：快档 `[RESULT]` 0 fail / 0 skip（先打便携包），并贴结果文件路径。
 4. `git status --porcelain` 干净；改动都在边界内（重锚 `test_78` 那一处要在回报里逐条点名并写清理由）。
+
+## Comments
+
+- **四件里三件完成**：`a995e72`（S5(b) 只读状态查询不推进世界：`AppSession::physics()` 改读新的只读 `TimelineSession::frame_state()`，"这一帧推进过没有"跟着指纹记账）、`c89fd94`（S6 真风险那几条：新增 `src/physics/physics_text.h`，审计正文不再被定长栈数组静默截断——旧上限 768、今天最长正文 739 字符；三处与代码矛盾的注释改对；一处空 if 头删掉并写清理由）、`b8f8f79`（S4：`src/physics/physics_inputs.h` 的 `ResolvedPhysicsInputs` 是 dt 的唯一来源，六个入口先 resolve 一次；N 的默认值一个都没改）。
+- **S5(a)（重建由世界输入决定）未做，理由成立**：今天三条失效路径在入口集合里都不可达 ⇒ 造不出会红的反证，按 test-disciplines 1.1 不交付（与 `end_frame` 那道非有限闸门同形）。下一轮二选一：一条专门的注入缝，或"说法 + 形状判据"。已登记在 `spec.md`。
+- 判官独立复验：干净树按 `b8f8f79` 从零构建、墙 17/0、`test_77`(20)/`test_78`(38)/`test_15`(33)/`test_65`(27)/`test_62`(23)/`test_05_physics`(30) 全绿；**把求值器的 dt 改回自算 30fps 常量后 `test_78` 当场红在那条重锚的用例上**（37/1），还原后 38/38。
+- 重锚了 `tests/test_78_physics_fences.py` 的 **2** 条断言（票面只点名一条；另一条 `test_a_duplicate_key_keeps_the_first_occurrence` 依赖同一条警戒当证据，不重锚必红）——判官认可，理由已写进用例。
+- **收尾补一件**：mode-2 **位置**偏差的"不许变坏"围栏（读 `eval_probe` 已有的 writeback detail，纯加判据、不动 `src/`）—— 见 §"没有落地的"第 7 条。
+

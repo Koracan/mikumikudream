@@ -93,3 +93,39 @@ python .scratch/physics-structure/bytewall/record.py --exe build/mmdm.exe --chec
 2. 每条 **B 类**票：三件套齐（重新生成字节墙 / 重锚仓库内 recorded bytes 并写理由 / 回答是否改变已有产物语义，若是配 ADR 修订）。
 3. 全量档 `mise run test --tier full` 保持 **0 fail / 0 skip**（真资产与环境齐备时）。
 4. 每条不变量满足**三件套定义**（Q15）：产生者 + 判据 + 说法；允许"主人已经存在"，此时票只补缺的那一样。
+## 本轮收口（2026-10-03，判官 = tech lead 会话）
+
+**并进 master 的（都在 A 类定义下验过：每一步一次字节墙，17 条产物 0 条不同）**
+
+| 票 | 交付 | commit |
+|---|---|---|
+| T03 | `CONTEXT.md` 的「崩坏」词条、ADR-0021 的 H3 抽查登记段、`.scratch/.../evidence/h3-observation.md` 配方 | `80f8cf1` |
+| T01 S2 | 报告接口上移到 core（`src/core/physics_report.h`）、rewind 走 `world_rewound` 标志不再匹配散文、探针 `--inject_substep` 注入缝 | `23b8ef5` `b151661`（merge `a9ed97f`） |
+| T01 S2 收口 | 删掉两个没有主人的重建帧号字段、空报告的射程写进注释 | `3b9312d` |
+| T01 S3/1 | 帧内推进量由世界证明（`stepSimulation` 的返回值记账、走了才回写） | `0156f59` |
+| T01 S3/2 | 零容差的盒子里非有限值算越界（`--corrupt_nan` 注入缝给红臂） | `aed3b82` `07435dc` |
+| T02 | `test_78`（围栏 38 条）/ `test_79`（0..3000 长程围栏）/ `test_80`（缺失资产策略）、`test_75` `test_76` 重锚、`--preroll` 实用上限 | `b289ef6`…`0c55123`（merge `19be200`） |
+| T01b | S5(b) 只读状态查询不推进世界；S6 审计正文不截断 + 三处注释/一段死代码；S4 `ResolvedPhysicsInputs` 与单一 dt 来源 | `a995e72` `c89fd94` `b8f8f79`（merge `3cbf6bd`） |
+| T08 第 1 部分 | ADR-0021 的 120 帧那句原地更正；ADR-0023 补「谁看着这条偏差」 | `2f76ad8`（merge `804435e`） |
+
+**判官独立复验过的**（不是读执行者的报告）：在干净工作树上按各步 commit 从零构建；
+每一步 `bytewall --check --with-real` 全绿；自己做过三次活体反证（S2 的 `world_rewound` 写死 ⇒
+test_77 红；T02 的"模型缺"在**仓库外的干净克隆**里从 `OK (skipped=1)` 变成
+`RequiredAssetMissing`；S4 把求值器的 dt 改回自算 30fps ⇒ test_78 红）；
+`chain-hang.pmx` 那条 `translation 4/5` 用**修前那份历史 exe** 复现过，证明它不是本轮造成的。
+
+**中途的中间集成跑**：`build/test-results/20261002T191417Z-full-j8.txt` = **1799 通过 / 0 失败 / 0 出错 / 0 跳过**
+（基线是 1741；新增的 58 条来自 test_77/78/79/80）。
+
+## 这一轮**没有**落地的（登记，不假装）
+
+| # | 没落地的东西 | 为什么 / 下一轮怎么走 |
+|---|---|---|
+| 1 | **重建由世界输入决定，不由帧号决定**（原 T11） | 今天三条失效路径在入口集合里都不可达（换 profile/子步 = 重建整个会话；换动作/实例变换只能经编辑，编辑后必紧跟一次重算）⇒ 造不出会红的反证，按 test-disciplines 1.1 不交付。下一轮二选一：给它一条专门的注入缝（像 `--inject_substep`），或写成"说法 + 形状判据"（例如"每个改 `Scene` 的入口都必须让世界失效"的两向清单）。 |
+| 2 | **探针与烘焙的"同一个世界种子"**（原 T10 的驱动收敛） | 会让 `physics_probe` 的产物随动作改变 ⇒ 与 A 类定义冲突。**押后为 B 类**。 |
+| 3 | **三份重复的引擎数学合并** | S6 只做了截断/注释/死代码那几条；合并三处欧拉分解要逐位等价的证据，留给下一轮（墙是判据）。 |
+| 4 | **`end_frame` 写回前的非有限闸门** | 注入的 NaN 到不了写回那一端 ⇒ 没有可达的反证就不交付（同 #1 的形状）。 |
+| 5 | **bake 求值范围的 NaN 门** | 会动产物 ⇒ B 类。 |
+| 6 | **探针 `--output` 的 schema/version 字段** | 见上表第 10 条（会动 6 条 probe 产物）。 |
+| 7 | **mode-2 位置偏差的"不许变坏"围栏** | 收尾时补在 `tests/test_77_physics_invariants.py`（读 `eval_probe` 已有的 writeback detail，纯加判据）。 |
+
