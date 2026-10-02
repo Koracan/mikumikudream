@@ -107,6 +107,8 @@ python .scratch/physics-structure/bytewall/record.py --exe build/mmdm.exe --chec
 | T02 | `test_78`（围栏 38 条）/ `test_79`（0..3000 长程围栏）/ `test_80`（缺失资产策略）、`test_75` `test_76` 重锚、`--preroll` 实用上限 | `b289ef6`…`0c55123`（merge `19be200`） |
 | T01b | S5(b) 只读状态查询不推进世界；S6 审计正文不截断 + 三处注释/一段死代码；S4 `ResolvedPhysicsInputs` 与单一 dt 来源 | `a995e72` `c89fd94` `b8f8f79`（merge `3cbf6bd`） |
 | T08 第 1 部分 | ADR-0021 的 120 帧那句原地更正；ADR-0023 补「谁看着这条偏差」 | `2f76ad8`（merge `804435e`） |
+| T08 第 2 部分 | CONTEXT 补两句（请求一步≠走一步 / 非有限测量算越界）、ADR-0021 加「一次模拟恰有一个 dt 来源」、ADR-0017 加两条跨层纪律 | `523524a` `0c755a3`（merge `e87c1f7`） |
+| T01b 补判据 | mode-2 **位置**偏差「不许变坏」的围栏（读 `eval_probe` 已有的 writeback detail，纯加判据） | `2a81947`（merge `c566594`） |
 
 **判官独立复验过的**（不是读执行者的报告）：在干净工作树上按各步 commit 从零构建；
 每一步 `bytewall --check --with-real` 全绿；自己做过三次活体反证（S2 的 `world_rewound` 写死 ⇒
@@ -114,8 +116,10 @@ test_77 红；T02 的"模型缺"在**仓库外的干净克隆**里从 `OK (skipp
 `RequiredAssetMissing`；S4 把求值器的 dt 改回自算 30fps ⇒ test_78 红）；
 `chain-hang.pmx` 那条 `translation 4/5` 用**修前那份历史 exe** 复现过，证明它不是本轮造成的。
 
-**中途的中间集成跑**：`build/test-results/20261002T191417Z-full-j8.txt` = **1799 通过 / 0 失败 / 0 出错 / 0 跳过**
-（基线是 1741；新增的 58 条来自 test_77/78/79/80）。
+**收尾验收（最终树 `c566594`）**：`mise run test --tier full` ⇒ `build/test-results/20261002T195757Z-full-j8.txt`
+= **1814 通过 / 0 失败 / 0 出错 / 0 跳过 / 0 未判定**（基线 1741 ⇒ 本轮新增 73 条判据）；
+字节墙 `--check --with-real` ⇒ **17 条产物 0 条不同**（exe `41bba33791f5`）。
+中途还有一次中间集成跑：`20261002T191417Z-full-j8.txt` = 1799 / 0 / 0 / 0（那是 T01b 之前的树）。
 
 ## 这一轮**没有**落地的（登记，不假装）
 
@@ -127,5 +131,5 @@ test_77 红；T02 的"模型缺"在**仓库外的干净克隆**里从 `OK (skipp
 | 4 | **`end_frame` 写回前的非有限闸门** | 注入的 NaN 到不了写回那一端 ⇒ 没有可达的反证就不交付（同 #1 的形状）。 |
 | 5 | **bake 求值范围的 NaN 门** | 会动产物 ⇒ B 类。 |
 | 6 | **探针 `--output` 的 schema/version 字段** | 见上表第 10 条（会动 6 条 probe 产物）。 |
-| 7 | **mode-2 位置偏差的"不许变坏"围栏** | 收尾时补在 `tests/test_77_physics_invariants.py`（读 `eval_probe` 已有的 writeback detail，纯加判据）。 |
+| 7 | ~~mode-2 位置偏差的"不许变坏"围栏~~ | **收尾时已补**（`2a81947`，`tests/test_77_physics_invariants.py` 的 `Mode2WritebackPositionFenceTest`：基线 3.66832726、预算 7.0 单位，`--substeps 1` 必须更大、迭代 1 必须越界）。 |
 
