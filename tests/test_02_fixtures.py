@@ -32,6 +32,7 @@ FIXTURES = [
 NEW_PMX_VMD = [
     "content-rich",
     "degenerate-clamp",
+    "chain-pinned",
 ]
 NEW_VMD_ONLY = [
     "two-key-attribution",
