@@ -1099,10 +1099,19 @@ void BulletPhysicsStepper::substep(Scene& scene, const PhysicsStepContext& conte
 
     // 逐子步**显式**推进，时间恰好等于固定步长：绝不让 Bullet 走 maxSubSteps 那条自我累加的路
     //（saba 的 stepSimulation(time, maxSubSteps, 1/60) 正是本 spec 禁止的写法）。
+    //
+    // 「推进了多少」由**世界**说：stepSimulation 返回它积分的固定步数，maxSubSteps=1 把它夹到 1。
+    // 步长 <= 0 时它会走 0/0 的分支（返回一个未定义的值），所以那一支根本不调用它。
+    // 为什么不是 ++steps：请求一步与走了一步是两件事，dt==0 时世界一步都没走，而姿态通道照样
+    // 被回写就等于把"没动"当成"动过"——账本要按世界说的记，回写也要跟着它。
     const btScalar dt = static_cast<btScalar>(context.step_seconds);
-    impl_->world->stepSimulation(dt, 1, dt);
-    impl_->advanced_this_frame = true;   // 本帧真的推进过 ⇒ end_frame 要回写姿态通道
-    ++impl_->steps;
+    int performed = 0;
+    if (dt > static_cast<btScalar>(0)) {
+        const int reported = impl_->world->stepSimulation(dt, 1, dt);
+        performed = reported > 0 ? (reported > 1 ? 1 : reported) : 0;
+    }
+    impl_->advanced_this_frame = performed > 0;   // 只有世界真的走了，end_frame 才回写姿态通道
+    impl_->steps += performed;
     report_.steps = impl_->steps;
 }
 

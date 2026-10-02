@@ -446,6 +446,12 @@ public:
                 illegal.substep_index = illegal.substep_count;        // [0, count) 之外
             } else if (mode_ == "bad-step-seconds") {
                 illegal.step_seconds = context.step_seconds * 1.5;    // 与 1/(frame_rate*N) 不符
+            } else if (mode_ == "zero-step-seconds") {
+                illegal.step_seconds = 0.0;                            // 世界一步都不会走
+            } else if (mode_ == "plus-one-ulp") {
+                // 边界：比固定步长多最后一位，世界仍然必须恰好走一步（不许把这一步吃掉）。
+                illegal.step_seconds = std::nextafter(context.step_seconds,
+                                                     std::numeric_limits<double>::infinity());
             }
             inner_.substep(scene, illegal);
             return;
@@ -489,9 +495,11 @@ Operator make_physics_probe_operator() {
         {"corrupt_rest", false, true,
          "after the scene is built, deliberately move the first bone, rigid body and joint origin of every instance by +1, so the rest-data-unchanged check has to fail"},
         {"inject_substep", false, true,
-         "deliberately hand ONE illegal substep context to the stepper on the first visible frame, so the stepper's "
-         "defensive warnings have a red arm: none | no-begin-frame | bad-range | bad-step-seconds (default none). "
-         "Only this deliberate injection reaches those warnings; no production entry point does"},
+         "deliberately hand ONE illegal substep context to the stepper on the first visible frame: none | "
+         "no-begin-frame | bad-range | bad-step-seconds | zero-step-seconds | plus-one-ulp (default none). The first "
+         "four give the stepper's defensive warnings a red arm; the last two move the fixed step itself "
+         "(zero-step-seconds = the world walks no step at all, plus-one-ulp = the boundary where it must still walk "
+         "exactly one). No production entry point reaches any of them"},
         {"profile", false, true, "physics profile name or path (default: stable)"},
         {"substeps", false, true, "substeps per 30fps frame; must be one that the profile allows"},
         {"frames", false, true, "number of frames to simulate (default 90)"},
@@ -583,10 +591,11 @@ Operator make_physics_probe_operator() {
         //（那会动字节墙里的合成场景产物），只改这一次运行的行为，并在 stdout 点名注入了什么、期望哪条警戒。
         const std::string inject_substep = param_or(params, "inject_substep", "none");
         if (inject_substep != "none" && inject_substep != "no-begin-frame" &&
-            inject_substep != "bad-range" && inject_substep != "bad-step-seconds") {
+            inject_substep != "bad-range" && inject_substep != "bad-step-seconds" &&
+            inject_substep != "zero-step-seconds" && inject_substep != "plus-one-ulp") {
             return fail("--inject_substep '" + inject_substep +
-                        "' is not one of: none | no-begin-frame | bad-range | bad-step-seconds "
-                        "(a misspelling must not be silently ignored)");
+                        "' is not one of: none | no-begin-frame | bad-range | bad-step-seconds | zero-step-seconds | "
+                        "plus-one-ulp (a misspelling must not be silently ignored)");
         }
 
         Scene scene;

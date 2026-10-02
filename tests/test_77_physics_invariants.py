@@ -301,6 +301,90 @@ class RewindIsAFlagNotProseTest(unittest.TestCase):
                          "物理关与物理开必须给同一组键（「报告缺席」不是一个状态）")
 
 
+# ------------------------------------------------------------------ 判据：帧内推进量由世界证明
+
+PROBE_FRAMES = 5
+PROBE_SUBSTEPS = 2
+
+
+def cli_exe():
+    explicit = os.environ.get("MMDM_EXE")
+    fallback = os.path.join(ROOT, "build", "mmdm.exe")
+    if explicit:
+        if os.path.isfile(explicit):
+            return explicit
+        raise AssertionError("$MMDM_EXE 显式指定了，但它不是一个文件：%s（显式指定却指空 = 红）" % explicit)
+    if os.path.isfile(fallback):
+        return fallback
+    raise unittest.SkipTest(
+        "缺 %s（这条判据要在 CLI 上跑 physics_probe 的注入缝）。\n"
+        "     找过的候选（按顺序）：\n"
+        "       1) $MMDM_EXE -> %s\n"
+        "       2) %s -> 不存在\n"
+        "     怎么补：set MMDM_QT_ROOT=<Qt 安装根> && mise run build"
+        % (fallback, "<未设置>", fallback))
+
+
+def probe_run(name, *argv):
+    """跑一次 physics_probe（合成场景 chain-clean）并把 --output 的 JSON 读回来。"""
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, name + ".json")
+    if os.path.isfile(path):
+        os.remove(path)
+    proc = subprocess.run([cli_exe(), "physics_probe", "--synthetic", "chain-clean",
+                           "--frames", str(PROBE_FRAMES), "--output", path, *argv],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=600, cwd=ROOT)
+    data = None
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    return proc, data
+
+
+class TheWorldProvesHowFarTheFrameAdvancedTest(unittest.TestCase):
+    """帧内推进量由世界证明：请求了几步不算数，世界积分了几步才算。
+
+    「请求的步数」始终是 frames*N（驱动器自己的账），「世界走的步数」是 stepSimulation 的返回值
+    之和（maxSubSteps=1 夹取）；报告里的 run.stepper_steps 记的是后者（含预滚那一栏）。两条账只在
+    「世界真的没走」时允许分岔 —— 这正是注入 dt=0 那一次要看见的东西。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.runs = {}
+        for mode in ("none", "zero-step-seconds", "plus-one-ulp"):
+            proc, data = probe_run("steps-" + mode, "--inject_substep", mode)
+            if proc.returncode != 0 or data is None:
+                raise AssertionError("physics_probe --inject_substep %s 失败：\n%s\n%s"
+                                     % (mode, text_of(proc), proc.stderr))
+            cls.runs[mode] = data
+
+    def _counters(self, mode):
+        run = self.runs[mode]["run"]
+        return run["steps"], run["stepper_steps"]
+
+    def test_a_normal_run_asks_for_and_walks_the_same_number_of_steps(self):
+        requested, walked = self._counters("none")
+        self.assertEqual(requested, PROBE_FRAMES * PROBE_SUBSTEPS,
+                         "驱动器自己的账是 frames*N：%r" % (requested,))
+        self.assertGreater(walked, requested, "stepper_steps 含预滚那一栏：%r" % (walked,))
+        # 正控的另一半：dt = 固定步 + 1ulp 不许把这一步吃掉（边界上世界仍然恰好走一步）。
+        self.assertEqual(self._counters("plus-one-ulp")[1], walked,
+                         "比固定步长多最后一位就让世界少走一步：账本对固定步的边界过敏")
+
+    def test_a_zero_step_frame_cannot_claim_a_step_the_world_did_not_take(self):
+        requested, walked = self._counters("none")
+        zero_requested, zero_walked = self._counters("zero-step-seconds")
+        self.assertEqual(zero_requested, requested,
+                         "注入只改世界走没走，不改驱动器请求了几步：%r vs %r"
+                         % (zero_requested, requested))
+        self.assertEqual(zero_walked, walked - 1,
+                         "dt=0 的那一个子步世界一步都没走，报告却把它算成走过了"
+                         "（账本必须是世界说的，不是 ++ 出来的）：%r vs %r"
+                         % (zero_walked, walked))
+
+
 class CrossLayerPassesFlagsNotProseTest(unittest.TestCase):
     def test_the_real_consumers_read_the_flag_and_do_not_know_the_prose(self):
         pairs = load_pairs(ROOT, CONSUMER_FILES)
