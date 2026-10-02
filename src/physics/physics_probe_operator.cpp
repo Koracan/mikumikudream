@@ -402,6 +402,75 @@ RestDiff diff_rest_origins(const RestOrigins& current, const RestOrigins& refere
     return out;
 }
 
+// 刻意注入非法 substep context 的缝。
+//
+// 三条 substep 警戒（substep() 在 begin_frame() 之前 / 子步序号越界 / step_seconds 与 profile 的固定步长
+// 不符）在生产路径上**不可达**：两个调用点都先 begin_frame、substep_index 恒在 [0, count) 内、
+// step_seconds 恒由 profile 算出来。它们是**防御线**，不是生产路径会走到的分支 —— 所以给它们判据时
+// 只能由这里刻意注入一次非法 context。
+//
+// 为什么写成装饰器而不是第二个循环：驱动器只有一条（drive_physics），而装饰器能用上基类的全部接口 ——
+// 只有 report / steps / last_frame_advanced / contacts / current_body_samples 都在
+// PhysicsStepper 上，这个类才写得出来（它不需要 Bullet，也不需要任何具体实现）。
+class SubstepInjector final : public PhysicsStepper {
+public:
+    SubstepInjector(PhysicsStepper& inner, std::string mode, int substeps, double step_seconds)
+        : inner_(inner), mode_(std::move(mode)), substeps_(substeps > 0 ? substeps : 1),
+          step_seconds_(step_seconds) {}
+
+    void set_substeps(int substeps) override {
+        substeps_ = substeps > 0 ? substeps : 1;
+        inner_.set_substeps(substeps);
+    }
+
+    // 第一次 begin_frame **之前**先交给步进器一个合法 context：那一支警戒（世界还没建就 substep）
+    // 只在这里可观测。之后的 begin_frame 会看到帧号没有前进 ⇒ 照常重建世界（那条警告不是本缝要的）。
+    void begin_frame(Scene& scene, FrameIndex frame) override {
+        if (mode_ == "no-begin-frame" && !injected_) {
+            injected_ = true;
+            PhysicsStepContext context;
+            context.frame = frame;
+            context.substep_index = 0;
+            context.substep_count = substeps_;
+            context.step_seconds = step_seconds_;
+            inner_.substep(scene, context);
+        }
+        inner_.begin_frame(scene, frame);
+    }
+
+    void substep(Scene& scene, const PhysicsStepContext& context) override {
+        if (!injected_ && mode_ != "none") {
+            injected_ = true;   // 只注入一次：第一个可见帧的第一个子步
+            PhysicsStepContext illegal = context;
+            if (mode_ == "bad-range") {
+                illegal.substep_index = illegal.substep_count;        // [0, count) 之外
+            } else if (mode_ == "bad-step-seconds") {
+                illegal.step_seconds = context.step_seconds * 1.5;    // 与 1/(frame_rate*N) 不符
+            }
+            inner_.substep(scene, illegal);
+            return;
+        }
+        inner_.substep(scene, context);
+    }
+
+    void end_frame(Scene& scene, FrameIndex frame) override { inner_.end_frame(scene, frame); }
+
+    const PhysicsRunReport& report() const override { return inner_.report(); }
+    long long steps() const override { return inner_.steps(); }
+    bool last_frame_advanced() const override { return inner_.last_frame_advanced(); }
+    PhysicsContactStats contacts() const override { return inner_.contacts(); }
+    void current_body_samples(std::vector<PhysicsBodySample>& out) const override {
+        inner_.current_body_samples(out);
+    }
+
+private:
+    PhysicsStepper& inner_;
+    std::string mode_;
+    int substeps_ = 2;
+    double step_seconds_ = 0.0;
+    bool injected_ = false;
+};
+
 }  // namespace
 
 Operator make_physics_probe_operator() {
@@ -419,6 +488,10 @@ Operator make_physics_probe_operator() {
          "per-instance transform: <index>:t=x,y,z[;r=x,y,z,w][;s=x,y,z], entries separated by pipe. p_scene = R * p_model + T (rotate about the model's own origin, then translate). There is no scale: any s other than (1,1,1) is refused"},
         {"corrupt_rest", false, true,
          "after the scene is built, deliberately move the first bone, rigid body and joint origin of every instance by +1, so the rest-data-unchanged check has to fail"},
+        {"inject_substep", false, true,
+         "deliberately hand ONE illegal substep context to the stepper on the first visible frame, so the stepper's "
+         "defensive warnings have a red arm: none | no-begin-frame | bad-range | bad-step-seconds (default none). "
+         "Only this deliberate injection reaches those warnings; no production entry point does"},
         {"profile", false, true, "physics profile name or path (default: stable)"},
         {"substeps", false, true, "substeps per 30fps frame; must be one that the profile allows"},
         {"frames", false, true, "number of frames to simulate (default 90)"},
@@ -505,6 +578,15 @@ Operator make_physics_probe_operator() {
         bool corrupt_rest = false;   // 反证开关：刻意改写静置数据，让「静置只读」这条检查变红
         if (const std::string* value = param(params, "corrupt_rest")) {
             if (!parse_bool(*value, corrupt_rest)) return fail("--corrupt-rest must be 1/0, got: " + *value);
+        }
+        // 反证开关（同类）：给步进器那三条**入口不可达**的防御性警戒一条红臂。它不进 --output 的 JSON
+        //（那会动字节墙里的合成场景产物），只改这一次运行的行为，并在 stdout 点名注入了什么、期望哪条警戒。
+        const std::string inject_substep = param_or(params, "inject_substep", "none");
+        if (inject_substep != "none" && inject_substep != "no-begin-frame" &&
+            inject_substep != "bad-range" && inject_substep != "bad-step-seconds") {
+            return fail("--inject_substep '" + inject_substep +
+                        "' is not one of: none | no-begin-frame | bad-range | bad-step-seconds "
+                        "(a misspelling must not be silently ignored)");
         }
 
         Scene scene;
@@ -647,6 +729,29 @@ Operator make_physics_probe_operator() {
         // 唯一入口拿到的是基类指针：探针与消费方用同一份接口（报告 / 步数 / 接触 / 刚体采样）。
         std::unique_ptr<PhysicsStepper> stepper_owned = make_bullet_physics_stepper(profile);
         PhysicsStepper& stepper = *stepper_owned;
+        std::unique_ptr<SubstepInjector> injector;
+        PhysicsStepper* driven = &stepper;
+        if (inject_substep != "none") {
+            const char* expectation =
+                inject_substep == "no-begin-frame"
+                    ? "substep() before the first begin_frame() -> the 'substep() was called before begin_frame()' "
+                      "warning"
+                    : (inject_substep == "bad-range"
+                           ? "substep_index == substep_count on the first substep -> the 'invalid substep range' "
+                             "warning"
+                           : "step_seconds 1.5x the profile's fixed step on the first substep -> the 'the evaluator "
+                             "asked for step_seconds' warning");
+            injector = std::make_unique<SubstepInjector>(
+                stepper, inject_substep, substeps,
+                1.0 / (static_cast<double>(profile.frame_rate) * static_cast<double>(substeps)));
+            driven = injector.get();
+            log.push_back(log_line(LogLevel::Warn,
+                                   "--inject_substep " + inject_substep +
+                                       ": one deliberately illegal substep context is handed to the stepper on the "
+                                       "first visible frame, expect " + expectation +
+                                       ". This seam exists only to give the stepper's defensive warnings a red arm: "
+                                       "no production entry point reaches them, and --output gains no field."));
+        }
         std::vector<FrameSample> samples;
         PhysicsContactStats contacts_peak;   // 全程出现过的最大接触数（跨实例碰撞的硬证据）
         long long frames_with_cross_contacts = 0;
@@ -672,7 +777,7 @@ Operator make_physics_probe_operator() {
             if (include_bones) sample.bones = stepper.report().bones;
             samples.push_back(std::move(sample));
         };
-        const PhysicsDriverResult run = drive_physics(stepper, scene, config);
+        const PhysicsDriverResult run = drive_physics(*driven, scene, config);
         // 每一个可见帧都推进 N 个子步：跑过的步数必须正好等于 frames*N，没有"跳过"这一栏。
         if (run.steps != static_cast<long long>(frames) * substeps) {
             return fail("internal invariant broken: steps=" + std::to_string(run.steps) + " but frames*N=" +
