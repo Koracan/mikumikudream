@@ -2,9 +2,14 @@
 
 #include <cmath>
 #include <cstddef>
+#include <limits>
 
 namespace mmdm {
 namespace {
+
+// 「这个数是不是有限的」：两个比较在 NaN 上都是假、在 ±Inf 上至少一个是假 —— 不依赖 /fp 选项，
+// 也不依赖任何宏，所以盒子的判定不会被优化器折叠掉。
+constexpr double kFiniteMax = std::numeric_limits<double>::max();
 
 struct Rigid {
     double r[9] = {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
@@ -106,14 +111,23 @@ void accumulate(JointBoxFamily& family, const std::string& name, const double va
     ++family.judged;
     double worst = 0.0;
     int worst_axis = -1;
+    bool non_finite = false;
+    const auto finite_of = [](double v) { return v >= -kFiniteMax && v <= kFiniteMax; };
     for (int axis = 0; axis < 3; ++axis) {
+        // NaN 与任何数比都是假，「excess > worst」与「worst > 0」在它上面也都是假 —— 于是它今天会
+        // 静默漏过去、被读成「在盒内」。零容差的盒子里，非有限值是**越界**。
+        if (!finite_of(value[axis]) || !finite_of(lo[axis]) || !finite_of(hi[axis])) {
+            non_finite = true;
+            if (worst_axis < 0) worst_axis = axis;
+            continue;
+        }
         const double excess = std::fmax(lo[axis] - value[axis], value[axis] - hi[axis]);
         if (excess > worst) {
             worst = excess;
             worst_axis = axis;
         }
     }
-    if (!(worst > 0.0)) return;   // 零容差：盒内就是盒内（NaN 也不会被算成越界）
+    if (!non_finite && !(worst > 0.0)) return;   // 零容差：盒内就是盒内
     ++family.violating;
     if (worst > family.worst_excess || family.worst_axis < 0) {
         family.worst_excess = worst;

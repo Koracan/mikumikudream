@@ -24,6 +24,7 @@
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -38,6 +39,7 @@ from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+CHAIN = os.path.join(FIXTURES, "chain-hang.pmx")   # 5 个关节，资产自己让其中 4 个越界
 TMP = os.path.join(ROOT, "build", "test-tmp", "t77-physics-invariants")
 
 REWIND_FLAG = "world_rewound"
@@ -455,6 +457,64 @@ class PhysicsOffSharesTheSameInterfaceTest(unittest.TestCase):
         self.assertTrue(any(o.startswith("src/bake/bake_operator.cpp:") and CONCRETE_TYPE in o
                             for o in offenders),
                         "把 downcast 放回消费方却没红：%r" % (offenders,))
+
+
+# ------------------------------------------------------------------ 判据：非有限值必须可见
+
+FEASIBILITY_LINE = re.compile(
+    r"feasibility \(zero tolerance[^)]*\), pre-roll end frame -?\d+: translation "
+    r"(?P<violating>\d+)/(?P<judged>\d+) out of range")
+
+
+def feasibility_counts(text):
+    """从 stdout 读「盒子里越界的关节数 / 判过的关节数」（预滚结束帧那一行）。"""
+    for line in text.splitlines():
+        match = FEASIBILITY_LINE.search(line)
+        if match:
+            return int(match.group("violating")), int(match.group("judged"))
+    return None
+
+
+def probe_cli(name, argv):
+    """在 fixture 上跑一次 physics_probe（不落 --output，只看 stdout）。"""
+    os.makedirs(TMP, exist_ok=True)
+    return subprocess.run([cli_exe(), "physics_probe", "--model", CHAIN, "--frames", "3", *argv],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=600, cwd=ROOT)
+
+
+class ANonFiniteMeasurementIsVisibleTest(unittest.TestCase):
+    """非有限值不许被读成「在盒内」。NaN 与任何数比都是假，而「excess > worst」与「worst > 0」在它
+    上面也都是假 —— 于是零容差的盒子里它今天会静默漏过去。这条判据要的是：NaN 必须被计成**越界**。
+
+    注入是 --corrupt_nan 1（把 NaN 放进第一个刚体的静置原点 = feasibility 的量测那一侧）。判据判的
+    是**差分**：注入的那个 NaN 必须让「越界数」恰好 +1，而「判过的关节数」不动。这个 fixture 自己
+    那几个越界是怎么来的不在这条判据的射程内（可行性只报不判），所以基线不写死成某个数。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.clean_proc = probe_cli("nan-clean", [])
+        cls.nan_proc = probe_cli("nan-corrupt", ["--corrupt_nan", "1"])
+        cls.clean = feasibility_counts(text_of(cls.clean_proc))
+        cls.nan = feasibility_counts(text_of(cls.nan_proc))
+        if cls.clean is None or cls.nan is None:
+            raise AssertionError("读不到 feasibility 那一行：\n%s" % text_of(cls.clean_proc))
+
+    def test_the_clean_run_reports_the_asset_s_own_violations(self):
+        violating, judged = self.clean
+        self.assertEqual(judged, 5, "chain-hang 有 5 个关节：%r" % (self.clean,))
+        self.assertLess(violating, judged,
+                        "干净那一跑必须留下不越界的关节，否则这条判据看不见差异：%r" % (self.clean,))
+
+    def test_a_nan_measurement_is_counted_as_out_of_range(self):
+        self.assertEqual(self.nan[1], self.clean[1],
+                         "注入不许改变「判过的关节数」：%r vs %r" % (self.nan, self.clean))
+        self.assertEqual(self.nan[0], self.clean[0] + 1,
+                         "NaN 被读成「在盒内」了：零容差的盒子里它必须算越界（%r vs %r）"
+                         % (self.nan, self.clean))
+        self.assertIn("--corrupt_nan 1", text_of(self.nan_proc),
+                      "注入必须自己点名（否则这一跑看起来像正常跑）")
 
 
 if __name__ == "__main__":

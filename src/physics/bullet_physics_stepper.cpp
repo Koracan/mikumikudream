@@ -1158,7 +1158,6 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
             channel.bones[bone].physics_position = binding->mode == RigidBodyMode::Physics;
         }
     }
-
     // 「可见起始帧」的快照：种子帧自己的 N 个子步走完之后的那一瞬间。之后不再覆盖
     //（可见帧号一个都不动，两个快照只在种子那一帧上取）。
     if (impl_->want_start_snapshot) {
