@@ -563,7 +563,7 @@ class PrerollOverrideTest(unittest.TestCase):
         self.assertIn("no recorded use here exceeds 250", over_text, over_text)
         self.assertFalse(os.path.isfile(os.path.join(TMP, "over-limit", "manifest.json")),
                          "超过上限的调用被拒绝了，却还是建了世界/写了 manifest")
-        print("[T78->T75] 预滚上限：%s" % [line for line in over_text.splitlines() if "[FAIL]" in line][0][:200])
+        print("[T75] 预滚上限：%s" % [line for line in over_text.splitlines() if "[FAIL]" in line][0][:200])
 
         at_limit = self.bake_with("%d,%d" % (limit - 1, 1), "at-limit")
         at_text = (at_limit.stdout or "") + (at_limit.stderr or "")
