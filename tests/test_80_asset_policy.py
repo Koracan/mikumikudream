@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""缺失资产策略：物理那一族的**七个模块必须给出同一结论**。
+"""缺失资产策略：物理那一族的**八个模块必须给出同一结论**。
 
-## 单一规则（写一遍；七个模块都按它判）
+## 单一规则（写一遍；八个模块都按它判）
 
 * **policy 资产**（.dsh/tda/miku.pmx、.dsh/lamb/lamb-long.vmd）缺 ⇒ **红** + 取回途径。
   唯一实现是 tests/ground_truth.py 的 require_miku / require_lamb —— 模块里**别手搓候选表**
@@ -15,12 +15,12 @@
 
 ## 三种情形（每种都有正/反两臂）
 
-  (a) **显式覆写指向不存在的路径**（$MMDM_TDA_MIKU / $MMDM_LAMB_FILE）：七个模块的资产臂**全红**，
+  (a) **显式覆写指向不存在的路径**（$MMDM_TDA_MIKU / $MMDM_LAMB_FILE）：八个模块的资产臂**全红**，
       理由里点名文件、给全部候选、给取回入口与"为什么不 skip"。反臂：不设覆写时同一批目标**不因
       这条理由红**（它们读得到真实的 .dsh/ 资产，并且有一条真跑绿了的控制臂）。
   (b) **自动缺失**（干净克隆）：把 tests/ + tools/ 的 .py 复制到**仓库外**的临时目录
       （那里没有 .dsh/、也没有主检出的候选），$MMDM_DSH_ROOT 指一个空目录、清掉显式覆写
-      ⇒ 七个模块**全红**。这一条今天在 test_76 上是 **skip**，正是本票修掉的那一处（先红后绿）。
+      ⇒ 八个模块**全红**。这一条今天在 test_76 上是 **skip**，正是本票修掉的那一处（先红后绿）。
   (c) **只有一次性现场文件缺**：把 test_76 的 SCENE_MOTION 指到一个不存在的名字 ⇒ test_76 给出
       **一条**响亮 skip（文件 + 全部候选 + "没有下载源" + recipe + 样机臂那一句），其余六个模块
       的资产臂**不受影响**（两份清单由本模块静态双向对账）。
@@ -45,7 +45,7 @@ import hashing  # noqa: E402
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 MODEL_SHA256 = "01ba8a3ce968fa14e9f9fa7958ca59264edf62bfc8d273e44166e44cdb685a47"
 
-#: 物理那一族的七个模块 -> 它的**资产臂**入口（类、或 类.方法）。入口必须是"读到资产才跑得下去"
+#: 物理那一族的八个模块 -> 它的**资产臂**入口（类、或 类.方法）。入口必须是"读到资产才跑得下去"
 #: 的那一个：判据只判这个入口的结论，不判整模块（整模块里有不依赖 .dsh/ 的样机臂）。
 PHYSICS_MODULES = {
     "test_05_physics": "DeterminismTest.test_real_asset_repeat_runs_are_bit_identical",
@@ -55,6 +55,7 @@ PHYSICS_MODULES = {
     "test_74_mmd_tools_replay": "MmdToolsReplayTest",
     "test_75_preroll": "ControlBonesAreUntouchedTest",
     "test_76_physics_hang": "RealAssetHangTest",
+    "test_77_physics_invariants": "Mode2WritebackPositionFenceTest",
 }
 
 #: 读 lamb（标准动作）的那几个（本模块静态对账：与源码里出现 require_lamb 的模块集合一致）。
@@ -68,8 +69,9 @@ NOT_PHYSICS_JUDGEMENT = {
     "test_70_atomic_bake_products": "它判烘焙产物的原子写，不判 stepper 的行为",
 }
 
-#: 一次性现场文件（.dsh/tmp/bow.vmd）只有这一个模块读它。
-ONE_OFF_SCENE_CONSUMERS = ("test_76_physics_hang",)
+#: 一次性现场文件（.dsh/tmp/bow.vmd）只有这两个模块读它（test_77 的 mode-2 位置围栏复用 test_76 的
+#: require_scene()，所以那一份文件缺时它同样响亮 skip）。
+ONE_OFF_SCENE_CONSUMERS = ("test_76_physics_hang", "test_77_physics_invariants")
 
 #: 控制臂：一条**真跑绿**的资产臂（证明 (a)(b) 的红是覆写造成的，不是这些模块本来就红）。
 CONTROL_MODULE = "test_72_joint_limit_guard"
@@ -115,14 +117,14 @@ def prepare_clean_clone():
 
 
 class AssetPolicyTest(unittest.TestCase):
-    """一条规则、七个模块、三种情形。"""
+    """一条规则、八个模块、三种情形。"""
 
     @classmethod
     def setUpClass(cls):
         os.makedirs(os.path.dirname(MISSING_MIKU), exist_ok=True)
         assert not os.path.exists(MISSING_MIKU) and not os.path.exists(MISSING_LAMB)
 
-    def test_the_seven_modules_are_the_ones_that_need_the_real_assets(self):
+    def test_the_eight_modules_are_the_ones_that_need_the_real_assets(self):
         """前置（双向清单）：列出的模块真的提到资产入口；提到资产入口的物理模块也真的都在表里。"""
         for module, target in PHYSICS_MODULES.items():
             text = module_text(module)
@@ -172,7 +174,7 @@ class AssetPolicyTest(unittest.TestCase):
         print("[T80] 控制臂：%s.%s 不设覆写时 rc=0" % (CONTROL_MODULE, CONTROL_TARGET))
 
     def test_a_missing_miku_makes_all_seven_arms_red_with_the_retrieval_path(self):
-        """★ 判据 (a) ★：显式覆写指向不存在的模型 ⇒ 七个模块全红，且理由里有点名 + 候选 + 取回入口。"""
+        """★ 判据 (a) ★：显式覆写指向不存在的模型 ⇒ 八个模块全红，且理由里有点名 + 候选 + 取回入口。"""
         results = {}
         for module, target in PHYSICS_MODULES.items():
             proc, text = run_arm(ROOT, module, target, clean_env(MMDM_TDA_MIKU=MISSING_MIKU))
@@ -196,7 +198,7 @@ class AssetPolicyTest(unittest.TestCase):
             print("[T80] lamb 覆写缺失：%s rc=%d" % (module, proc.returncode))
 
     def test_a_clean_clone_without_any_dsh_makes_all_seven_arms_red(self):
-        """★ 判据 (b) ★：自动缺失（干净克隆 + 空 $MMDM_DSH_ROOT）⇒ 七个模块全红。
+        """★ 判据 (b) ★：自动缺失（干净克隆 + 空 $MMDM_DSH_ROOT）⇒ 八个模块全红。
 
         今天 test_76 会在这里 **skip**（那是"整对现场缺"的老口径），这正是本票修掉的那一处：
         模型那一半必须按 policy 报红。允许 skip 的那一半见下一条（只有一次性现场文件缺）。
@@ -217,7 +219,7 @@ class AssetPolicyTest(unittest.TestCase):
         self.assertEqual([], skipped, "这些模块在自动缺失时 skip 了（policy 说模型缺要报红）：%r" % skipped)
 
     def test_only_the_one_off_scene_file_missing_gives_one_loud_skip(self):
-        """★ 判据 (c) ★：只有 .dsh/tmp/bow.vmd 缺 ⇒ test_76 一条响亮 skip，理由四样齐；其余不受影响。"""
+        """★ 判据 (c) ★：只有 .dsh/tmp/bow.vmd 缺 ⇒ 读它的那两个模块各一条响亮 skip，理由四样齐；其余不受影响。"""
         import test_76_physics_hang as t76
         original = t76.SCENE_MOTION
         self.assertEqual(("tmp", "bow.vmd"), original, "一次性现场文件的相对路径变了")
@@ -237,7 +239,7 @@ class AssetPolicyTest(unittest.TestCase):
         self.assertIn("模型那一半在", reason, "skip 理由必须说清模型那一半已经过了 policy 那一关：\n%s" % reason)
         print("[T80] 只有一次性现场缺：一条响亮 skip，理由 %d 字" % len(reason))
 
-        # 其余六个模块不读那份文件（它们不可能被这一条影响）：清单两向对账
+        # 剩下的模块不读那份文件（它们不可能被这一条影响）：清单两向对账
         for module in PHYSICS_MODULES:
             if module in ONE_OFF_SCENE_CONSUMERS:
                 continue

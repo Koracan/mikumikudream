@@ -778,5 +778,186 @@ class OneSourceForTheStepSecondsTest(unittest.TestCase):
                         "把 dt 自己算回去却没红：%r" % (offenders,))
 
 
+# ------------------------------------------------------------------ 判据：mode-2 写回的位置偏差不许变坏
+
+#: 读数走的是**今天已有的那条路**：eval_probe（它接受 --motion）在真资产上那条 check 的 detail
+#: 与 --output 的 JSON（src/eval/eval_probe_operator.cpp 的 writeback 段）。不动 src/、
+#: 不给 physics_probe 加 --motion、不加 --output 的字段。
+WRITEBACK_FRAMES = 121                 # 0..120（票面那一段）
+WRITEBACK_MODE1 = "physics"
+WRITEBACK_MODE2 = "physics-and-bone"
+#: 预算：今天实测 3.66832726 的 1.91 倍，也是 docs/adr/0023 记的「真资产上 mode-2 位置最大差
+#: 2.908 单位」的 2.4 倍（理由写在下面那个类的文件头里）。
+MODE2_BUDGET = 7.0
+MODE1_BUDGET = 1.0e-4                  # 与 eval_probe 那条 check 自己的容许量同一个数
+#: 正控的下界：读数必须真的是量级单位（不是噪声、也不是 0）。
+MODE2_FLOOR = 1.0
+
+DETAIL_MODE2 = re.compile(r"differs from the FK position in the report by up to ([0-9.eE+-]+)")
+
+
+def require_real_scene():
+    """真资产那一对（policy 模型 .dsh/tda/miku.pmx + 一次性现场动作 .dsh/tmp/bow.vmd）。
+
+    定位/身份/skip 口径的**唯一实现**是 tests/test_76_physics_hang.py 的 require_scene()
+    （policy 资产缺 = 红 + 取回途径；本模块的一次性现场文件缺 = 响亮 skip）—— 这里不重抄候选表。
+    只补一句：**在 test_77 里**这条 skip 为什么不会把判据变静音。
+    """
+    import test_76_physics_hang as t76  # noqa: PLC0415（这个模块自己会补 tools/ 到 sys.path）
+    try:
+        return t76.require_scene(anchor=ROOT)
+    except unittest.SkipTest as skip:
+        raise unittest.SkipTest(
+            "%s\n  在 test_77 里这条 skip 也不静音：本模块还有两条不依赖 .dsh/ 的臂"
+            "（RewriteHandshakeTest 的样机 recount / TheStateQueryIsReadOnlyTest 的合成场景）"
+            "在同一棵树上跑，而且下面这条判据自己的形状（两条来源互相追认、非零下界、"
+            "对更差的输入必须变大/越预算）都还在。" % skip)
+
+
+def writeback_probe(tag, profile, substeps, model, motion):
+    """跑一次 eval_probe（0..120），把 (proc, 文本, --output 的 JSON) 交回。"""
+    directory = os.path.join(TMP, "writeback-" + tag)
+    os.makedirs(directory, exist_ok=True)
+    out = os.path.join(directory, "eval_probe.json")
+    if os.path.isfile(out):
+        os.remove(out)
+    argv = [cli_exe(), "eval_probe", "--model", model, "--motion", motion, "--start", "0",
+            "--frames", str(WRITEBACK_FRAMES), "--profile", profile, "--substeps", str(substeps),
+            "--output", out]
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=900, cwd=ROOT)
+    text = (proc.stdout or "") + (proc.stderr or "")
+    data = None
+    if os.path.isfile(out):
+        with open(out, encoding="utf-8") as handle:
+            data = json.load(handle)
+    return proc, text, data
+
+
+def worst_writeback_row(data, mode):
+    """writeback 里那一模式最坏的一条（今天每条 bone 一行：mode / max_distance / max_rotation_delta）。"""
+    rows = [row for row in data["writeback"] if row["mode"] == mode]
+    if not rows:
+        return None
+    return max(rows, key=lambda row: row["max_distance"])
+
+
+def printed_mode2(text):
+    """detail 里那一串「... by up to X」的 X（打印的那一份）。"""
+    hit = DETAIL_MODE2.search(text)
+    return float(hit.group(1)) if hit else None
+
+
+def weak_solver_profile(tag="iterations-1"):
+    """stable 的副本，只把求解器迭代 10 -> 1（profile 校验允许的最小合法值）：已知更差的输入。"""
+    os.makedirs(TMP, exist_ok=True)
+    with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
+        document = json.load(handle)
+    document["solver"]["iterations"] = 1
+    path = os.path.join(TMP, tag + ".json")
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(document, handle, ensure_ascii=False, indent=2)
+    return path
+
+
+class Mode2WritebackPositionFenceTest(unittest.TestCase):
+    """★ 判据 ★：mode-2（physics-and-bone）写回的位置偏差 —— 可测、可读、**不许变坏**。
+
+    这是原 T01 不变量表里「mode-2 偏差可测且不许变坏」还缺的那半条：角度那一半由
+    tests/test_79_physics_long_range.py 的长程围栏看着，位置这一半今天只有「可读」、没有围栏
+    （eval_probe 的 writeback 段对 mode-2 的位置只报不判 —— 拿 0 去判它等于把两种模式的语义混为一谈）。
+
+    为什么它**必然**不是 0：mode 2 按 saba 的 DynamicAndBoneMergeMotionState::ReflectGlobalTransform
+    只把**旋转**写进骨骼，位置由求值从「物理旋转后的父链」求（父骨世界 × 自己的局部平移），而报告里那份
+    是这一帧发布的 FK 位置 —— 两者分开是语义，不是误差。所以这条判据是**回归围栏**：把今天实测的数
+    记下来、留出余量，涨上去就红；它挡的是「漂移变坏」，不是「今天必须为 0」。
+
+    今天实测（本模块自己打印；命令 = eval_probe --model <miku> --motion <bow.vmd> --start 0
+    --frames 121 --profile stable --substeps 2 --output <json>，一跑约 0.5 秒）：
+
+        mode-2 最坏 3.66832726 单位 @しっぽ１３（34 条 physics-and-bone 里）
+        mode-1 最坏 0（判据那一半，仍 <= 1e-4）
+        同一口径 --substeps 1               -> 5.88735123（更大）
+        同一口径 求解器迭代 10 -> 1         -> 12.0899952（越预算）
+        两者叠加（迭代 1 + --substeps 1）   -> 112.377685（一次性实验，读数与命令在回报里）
+
+    预算 7.0 单位的理由：今天那个数的 1.91 倍、docs/adr/0023 记的 2.908 单位的 2.4 倍 —— 这条围栏抓的
+    是量级回归（弱求解器那种 12 上下），不是几十个百分点的正常摆动（今天的数本身就比那份 ADR 记的高 26%：
+    位置差跟着物理整体量级一起摆）。
+
+    红臂（反证三问）：
+      * 用例内（三跑约 1.5 秒）：求解器迭代 1 那一跑必须**越过预算**（仪器真的把更差的输入读成红的 ⇒
+        这条围栏不空转），--substeps 1 那一跑必须**严格大于**基线（方向也对，而它仍在预算内 ⇒
+        这条围栏判的是「物理变坏了」，不是「输入变了」）；
+      * 一次性实验：迭代 1 再叠 --substeps 1 = 112.377685（继续涨，见回报）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.model, cls.motion = require_real_scene()
+        cls.base_proc, cls.base_text, cls.base = writeback_probe("base", "stable", 2, cls.model, cls.motion)
+        if cls.base_proc.returncode != 0 or cls.base is None:
+            raise AssertionError("eval_probe（基线那一跑）在真资产上不是绿的：\n%s" % cls.base_text)
+        cls.base_mode2 = worst_writeback_row(cls.base, WRITEBACK_MODE2)
+        cls.base_mode1 = worst_writeback_row(cls.base, WRITEBACK_MODE1)
+        cls.coarse_proc, cls.coarse_text, cls.coarse = writeback_probe(
+            "substeps-1", "stable", 1, cls.model, cls.motion)
+        cls.coarse_mode2 = worst_writeback_row(cls.coarse, WRITEBACK_MODE2)
+        weak = weak_solver_profile()
+        cls.weak_proc, cls.weak_text, cls.weak = writeback_probe("weak", weak, 2, cls.model, cls.motion)
+        cls.weak_mode2 = worst_writeback_row(cls.weak, WRITEBACK_MODE2)
+
+    def test_the_reading_is_produced_twice_and_is_not_zero(self):
+        """★ 正控 ★：正常那一跑真跑出那个数 —— 而且它不是 0（否则这条围栏是空的）。"""
+        self.assertIsNotNone(self.base_mode2, self.base_text[-800:])
+        value = self.base_mode2["max_distance"]
+        self.assertGreater(value, MODE2_FLOOR,
+                           "mode-2 的位置差读到 %.9g（<= 下界 %.1f）⇒ 这条读数没有量到那条链：%r"
+                           % (value, MODE2_FLOOR, self.base_mode2))
+        # 两条来源互相追认：打印的那一串（check 的 detail）与 JSON 里最坏的那一条必须是同一个数。
+        printed = printed_mode2(self.base_text)
+        self.assertIsNotNone(printed, "detail 里没有 mode-2 那一串数：\n%s" % self.base_text[-800:])
+        self.assertAlmostEqual(printed, value, delta=1e-9 * max(1.0, value),
+                               msg="detail 与 JSON 里的 mode-2 数不一样：%r vs %r" % (printed, value))
+        # 判据那一半（mode-1）仍然是干净的：这条围栏不许把两种模式混起来。
+        self.assertLessEqual(self.base_mode1["max_distance"], MODE1_BUDGET, self.base_mode1)
+        rows = [row for row in self.base["writeback"] if row["mode"] == WRITEBACK_MODE2]
+        print("[T77] mode-2 位置差 %.9g @%s（%d 条 physics-and-bone；mode-1 最坏 %.3g）"
+              % (value, self.base_mode2["bone"], len(rows), self.base_mode1["max_distance"]))
+
+    def test_the_mode2_position_deviation_stays_within_the_budget(self):
+        """★ 判据 ★：今天的那个数留在预算内（涨上去就红 —— 理由是文件头里的 1.91 倍 / 2.4 倍）。"""
+        value = self.base_mode2["max_distance"]
+        print("[T77] 预算 %.1f 单位，今天 %.9g（%.2f 倍余量）"
+              % (MODE2_BUDGET, value, MODE2_BUDGET / value))
+        self.assertLessEqual(value, MODE2_BUDGET,
+                             "mode-2 的位置差涨到 %.9g，越过预算 %.1f（今天基线那一跑是 3.66832726）："
+                             "真资产上 mode-2 的漂移变坏了；下面那条仪器自证里的越界读数就是它变坏的样子"
+                             % (value, MODE2_BUDGET))
+
+    def test_a_known_worse_input_reads_worse_and_goes_over_the_budget(self):
+        """★ 仪器自证（便宜的红臂）★：同一口径换已知更差的输入，读数必须跟着坏。
+
+        * --substeps 1（profile 允许的合法值）：必须**严格大于**基线 —— 证明这条读数会动、
+          而且动在正确的方向上（它仍在预算内：这条围栏判的是物理变坏，不是输入变了）；
+        * 求解器迭代 10 -> 1：必须**越过预算** —— 证明 7.0 那条线真的能被越过去（围栏不空转）。
+        """
+        base = self.base_mode2["max_distance"]
+        coarse = self.coarse_mode2["max_distance"]
+        weak = self.weak_mode2["max_distance"]
+        print("[T77] mode-2 位置差：基线 %.9g | --substeps 1 %.9g | 迭代 1 %.9g（预算 %.1f）"
+              % (base, coarse, weak, MODE2_BUDGET))
+        self.assertEqual(0, self.coarse_proc.returncode, self.coarse_text[-800:])
+        self.assertGreater(coarse, base,
+                           "--substeps 1 那一跑（已知更差）没有把 mode-2 的位置差读得更大：%.9g vs %.9g"
+                           % (coarse, base))
+        self.assertEqual(0, self.weak_proc.returncode, self.weak_text[-800:])
+        self.assertGreater(weak, MODE2_BUDGET,
+                           "求解器迭代 1 那一跑只有 %.9g（预算 %.1f）⇒ 这条预算线今天越不过去"
+                           "（要么预算松得没边，要么读数没跟上）" % (weak, MODE2_BUDGET))
+        self.assertAlmostEqual(printed_mode2(self.weak_text), weak, delta=1e-9 * max(1.0, weak),
+                               msg="那两跑里 detail 与 JSON 又对不上了")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
