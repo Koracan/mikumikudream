@@ -41,7 +41,7 @@ set "VCVARS=%MMDM_VCVARS%"
 set "CMAKE=%MMDM_CMAKE%"
 set "NINJA=%MMDM_NINJA%"
 
-rem Embedded CPython prefix (plan section 4: the PATH python is a broken mise shim).
+rem Embedded CPython prefix (plan section 4: the interpreter on PATH is a different patch version, and tools\verify_python_pin.py refuses a mismatch by name).
 rem TICKET 02: this default is NOT "silently point at one machine's absolute path" any more.
 rem The pinned version lives in EXACTLY one place: tools/verify_python_pin.py (PIN_VERSION).
 rem The check below must pass BEFORE configure; cmake/mmdm_python.cmake repeats it during

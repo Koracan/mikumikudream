@@ -37,7 +37,7 @@ rem ("No matching distribution found ... from versions: none"), while pypi.org r
 rem A pinned recipe must not inherit whatever index the machine happens to be configured with.
 rem
 rem Env overrides:
-rem   MMDM_PYTHON      - the real interpreter (the one on PATH is a broken mise shim)
+rem   MMDM_PYTHON      - the pinned interpreter (the one on PATH is a different patch version, which the pin check refuses)
 rem   MMDM_QT_OUT      - where the Qt SDK tree goes (default <repo>\.dsh\qt)
 rem   MMDM_QT_FORCE=1  - reinstall even if the existing install already verifies
 setlocal

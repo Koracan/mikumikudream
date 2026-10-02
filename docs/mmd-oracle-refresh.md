@@ -25,7 +25,7 @@
     * 要判**相机段之后的段**（IK 开关轨、光照、自阴影）⇒ 必须用**不带相机段**的样机
       `assets/fixtures/ik-toggle-on-nocam.vmd` / `ik-toggle-off-nocam.vmd`；
     * 相机动作本身另用 `assets/fixtures/camera-only.vmd`（只含相机段，骨/形态/IK 段全空）。
-* 真解释器：`C:/Users/korac/AppData/Local/Programs/Python/Python314/python.exe`（PATH 上的 `python` 是坏的 shim）。
+* 真解释器：`C:/Users/korac/AppData/Local/Programs/Python/Python314/python.exe`（别用 PATH 上那个：它是另一个补丁版本，而 `tools/verify_python_pin.py` 按名字拒绝版本不符的解释器）。
 * （**只有**要采顶点级真值时才需要）带 `get_vertex*` 的 MMDBridge。
   老版本没有这三个函数：采集器会 WARN，并把顶点模式自动降级为不采 —— **骨骼采集不受影响**。
 

@@ -15,7 +15,7 @@ rem %ERRORLEVEL% into a variable IMMEDIATELY; never a bare 'if errorlevel 1' (cm
 rem some failures and that is ">= 1").
 rem
 rem Env overrides:
-rem   MMDM_PYTHON_ROOT          - the real interpreter (the one on PATH is a broken mise shim)
+rem   MMDM_PYTHON_ROOT          - the pinned interpreter (the one on PATH is a different patch version, which the pin check refuses)
 rem   MMDM_PYTHON_EMBED_ZIP     - verify THIS archive instead of downloading (offline / air-gapped)
 rem   MMDM_EMBED_DIR            - where the archive goes (default <repo>\.dsh\embed)
 setlocal
