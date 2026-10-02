@@ -39,7 +39,7 @@
     "disable_collisions_between_linked_bodies": true
   },
   "preroll": {
-    "blend_steps": 0,
-    "hold_steps": 0
+    "blend_steps": 20,
+    "hold_steps": 200
   }
 }

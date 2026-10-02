@@ -333,18 +333,19 @@ class ScrubInvarianceTest(unittest.TestCase):
     def test_the_preroll_is_replayed_from_every_path(self):
         """★ 预滚是世界种子的一部分 ★：顺序播放 / 直接跳转 / 往回擦 / 关掉帧缓存，四条路的同一帧逐位相同。
 
-        窗口这条路上没有 --preroll 开关：**会话的那份 profile 就是开关**（窗口里用的那份 = 导出的那份），
-        所以这里把两段长度写进一份 profile 变体、从 --profile 走。世界从建模静置态起跑、缓动到起始帧
-        的姿态再保持一段，这段初始化在**每一次重放**里都必须原样重跑 —— 否则回溯与跳转会得到另一个世界。
+        窗口这条路上没有 --preroll 开关：**会话的那份 profile 就是开关**（窗口里用的那份 = 导出的那份）。
+        重锚（预滚默认落地）：这四条路原来走一份写着 20 + 200 的 profile 变体，因为那时仓库那份还是
+        0 + 0；现在仓库那份带的就是交付默认值，所以这四条路**一个 --profile 都不给**，跑的是默认会话，
+        判的正是「默认预滚在每一次重放里都被原样重跑」。世界从建模静置态起跑、缓动到起始帧的姿态再
+        保持一段，这段初始化少跑一步，回溯与跳转就会得到另一个世界。
         """
-        profile = preroll_profile()
+        profile = "profiles/stable.json（默认，无覆写）"
         target = 8
-        proc_play, play = timeline_dump("preroll-play", "--profile", profile, "--timeline-play", "0-%d" % target)
-        proc_off, uncached = timeline_dump("preroll-play-nocache", "--profile", profile,
+        proc_play, play = timeline_dump("preroll-play", "--timeline-play", "0-%d" % target)
+        proc_off, uncached = timeline_dump("preroll-play-nocache",
                                            "--timeline-play", "0-%d" % target, "--no-frame-cache")
-        proc_jump, jump = timeline_dump("preroll-jump", "--profile", profile, "--timeline-scrub", str(target))
-        proc_back, back = timeline_dump("preroll-back", "--profile", profile,
-                                        "--timeline-scrub", "12,%d" % target)
+        proc_jump, jump = timeline_dump("preroll-jump", "--timeline-scrub", str(target))
+        proc_back, back = timeline_dump("preroll-back", "--timeline-scrub", "12,%d" % target)
         for proc in (proc_play, proc_off, proc_jump, proc_back):
             self.assertEqual(proc.returncode, 0, text_of(proc))
         play_fp = frames_of(play, target)
@@ -357,14 +358,19 @@ class ScrubInvarianceTest(unittest.TestCase):
         back_request = [s for s in back["requests"] if s["frame"] == target][-1]
         self.assertTrue(back_request["rewound"], "往回擦没有让物理世界回溯重建（world-rewound）")
         self.assertGreaterEqual(back["rewinds"], 1)
-        # 反证：预滚真的进到窗口里了 —— 第 0 帧必须与仓库那份 profile（0 + 0）不同。
-        proc_plain, plain = timeline_dump("preroll-plain", "--timeline-scrub", "0")
+        # 反证：预滚真的进到窗口里了 —— 第 0 帧必须与**预滚关闭**那一跑不同。
+        # 重锚（预滚默认落地）：这里原来拿"仓库那份 profile"当关闭臂，因为那份带的正是 0 + 0；现在仓库
+        # 那份带的是交付默认值（混合 20 + 保持 200），于是关闭值只能走一份**写着 0 + 0 的 profile**。
+        # 这是关闭预滚仍然可达的那条路（另一条是 --preroll 0,0；窗口这条路上只有 profile 一个开关，
+        # 见上面那段），判的量、帧号与比较方式一个字都没动。
+        proc_plain, plain = timeline_dump("preroll-plain", "--profile", preroll_profile(0, 0),
+                                          "--timeline-scrub", "0")
         self.assertEqual(proc_plain.returncode, 0, text_of(proc_plain))
         self.assertNotEqual(frames_of(play, 0), frames_of(plain, 0),
                             "预滚开着与关着的第 0 帧逐位相同 ⇒ 预滚没有进到这条路上")
         print("[T15] 预滚（%s）四条路：帧 %d 的 fingerprint = %s（顺序播放/关缓存/跳转/回溯 相同）；"
-              "第 0 帧 预滚开 %s vs 关 %s"
-              % (os.path.basename(profile), target, play_fp["fingerprint"], play_fp["fingerprint"],
+              "第 0 帧 默认预滚 %s vs 关闭 %s"
+              % (profile, target, play_fp["fingerprint"], play_fp["fingerprint"],
                  frames_of(plain, 0)["fingerprint"]))
 
     def test_backwards_scrub_recomputes_the_same_bytes(self):

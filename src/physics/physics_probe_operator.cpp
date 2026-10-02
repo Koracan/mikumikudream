@@ -863,8 +863,9 @@ Operator make_physics_probe_operator() {
                     // 预滚与其余参数并列：机读的那一份也要看得到它，否则读这份结果的人解释不了这一次模拟。
                     ",\"preroll\":{\"blend_steps\":" + jint(profile.preroll.blend_steps) +
                     ",\"hold_steps\":" + jint(profile.preroll.hold_steps) + "}" +
-                    // 覆写不改变 profile 名，所以"这个值是从哪来的"必须单独记：0 + 0 与 20 + 20
-                    // 可以来自同一份 profile。
+                    // 覆写不改变 profile 名，所以"这个值是从哪来的"必须单独记：同一份 profile 可以被
+                    // 覆写成另一对长度（包括 0 + 0 那对表示关闭的值），只看两个数字就分不清
+                    // "profile 说的" 与 "这一次实际跑的"。
                     ",\"preroll_source\":" + jstr(preroll_source);
             json += ",\"notes\":" + jstr(profile.notes) + "}";
             json += ",\"run\":{\"start_frame\":" + jint(start) + ",\"frames\":" + jint(frames) +

@@ -16,8 +16,8 @@ tests/test_73_mode2_angular_guard.py，关节限位那族在 tests/test_72_joint
   4. **两个单帧快照**：起始姿态可行性的两个口径分开记（平移盒判跟随骨的关节、角盒判含 mode 2 的
      关节），零容差、只报不判；判到的关节数由资产算出来对账。
   5. **一致性比较逐项比较**：只在预滚长度上不同的两份产物必须被判为不一致。
-  6. **关闭值逐位不变**：profile 是 0 + 0 时，产物字节与自检摘要行一个字节都不动（显式 --preroll 0,0
-     与不覆写给出同一批产物字节）；确实动起来的只有记账里的「覆写发生过」。
+  6. **关闭值只有一条世界**：0 + 0 的两条入口（一份写着 0 + 0 的 profile、与 --preroll 0,0）给出
+     同一批产物字节与同一行自检摘要；确实动起来的只有记账里的「这一次的预滚是从哪来的」。
   7. **确定性**：同一起始帧 + 同一帧号逐位相同；回溯重建（同一条 stepper 重跑同一段帧）与连续跑
      逐位相同 —— 预滚是世界种子的一部分，所以它必须被一起重放。
   8. **覆写开关**：--preroll 只收 <blend_steps>,<hold_steps> 两个非负十进制整数，写错就点名拒绝；
@@ -49,8 +49,12 @@ END = 120
 FIXTURE = os.path.join(ROOT, "assets", "fixtures", "single-joint-pendulum")
 FIXTURE_END = 12
 
-#: 预滚长度（物理步）：混合 20 + 保持 200。取值理由与实测表在 tests/test_73_mode2_angular_guard.py 的
-#: 文件头 —— 保持段必须长到让尾巴链真的停下来。这一票**不改默认值**，所以两段都走显式覆写。
+#: 预滚长度（物理步）：混合 20 + 保持 200 —— 取值理由与实测表在 tests/test_73_mode2_angular_guard.py 的
+#: 文件头（保持段必须长到让尾巴链真的停下来）。
+#: 重锚（预滚默认落地）：这个数现在是 profile 的默认值，但本文件大多数用例**仍然显式给**它 —— 因为它们
+#: 判的是「这一次的运行被命令行覆写过」这条记账（physics_inputs.preroll_source = override、覆写值原样
+#: 进账、产物里看得出覆写发生过），而「不给覆写时来源是 profile」那一半由
+#: tests/test_73_mode2_angular_guard.py 的主判据判。两半合起来才是完整的来源面。
 PREROLL = "20,200"
 PREROLL_STEPS = 220
 
@@ -73,12 +77,15 @@ def workdir(name):
     return path
 
 
-def bake(tag, model, motion=None, physics=True, preroll=None, end=END, ground_truth=True):
-    """跑一次 bake，取回 (proc, manifest, ground-truth 行) —— 产物面就是判据面。"""
+def bake(tag, model, motion=None, physics=True, preroll=None, end=END, ground_truth=True, profile=None):
+    """跑一次 bake，取回 (proc, manifest, ground-truth 行) —— 产物面就是判据面。
+
+    profile=None 走仓库那份；给路径时走那一份（关闭预滚那条 profile 路线用它）。
+    """
     directory = workdir(tag)
     truth = os.path.join(directory, "gt.jsonl")
     argv = ["bake", "--model", model, "--output-dir", directory, "--start", "0", "--end", str(end),
-            "--physics", "on" if physics else "off", "--profile", PROFILE]
+            "--physics", "on" if physics else "off", "--profile", profile or PROFILE]
     if ground_truth:
         argv += ["--ground-truth", truth]
     if physics:
@@ -388,19 +395,46 @@ class ConsistencyTest(unittest.TestCase):
         self.assertFalse(os.path.isfile(target))
 
 
+def zero_preroll_profile():
+    """仓库那份 profile 的副本，只把预滚两段写成 0 + 0：关闭预滚的**文件路线**。"""
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, "zero-preroll-profile.json")
+    with open(PROFILE, encoding="utf-8") as handle:
+        document = json.load(handle)
+    document["preroll"] = {"blend_steps": 0, "hold_steps": 0}
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(document, handle, ensure_ascii=False, indent=2)
+    return path
+
+
 class ZeroZeroLeavesTheProductsAloneTest(unittest.TestCase):
-    """⑥ 关闭值：产物字节与自检摘要行一个字节都不动，动的只有记账里的「覆写发生过」。"""
+    """⑥ 关闭值（0 + 0）：两条**到达关闭**的路给出同一个世界 —— 产物字节与自检摘要行逐字节相同，
+    记账里唯一不同的一项是「这一次的预滚是从 profile 来的，还是从命令行覆写来的」。
+
+    重锚（预滚默认落地）：这一条原来判的是"不覆写"与"显式 --preroll 0,0"给出同一批字节，前提是仓库
+    那份 profile 带的就是 0 + 0 —— 那时"不覆写"就等于关闭。现在仓库那份带的是交付默认值（混合 20 +
+    保持 200），"不覆写"跑的是 220 步预滚，那条等式随之作废（这也正是这一票要说的话：默认不再是关闭）。
+    关闭值仍然可达，而且一直有两条路：一份**写着 0 + 0 的 profile**，以及 **--preroll 0,0**。这一条改成
+    判这两条路一致 —— 判的还是同一件事（关闭值是一个不动的世界种子：同一个世界、同一批字节），
+    只是入口从"默认值"换成"显式写下的关闭值"。
+    """
 
     @classmethod
     def setUpClass(cls):
         cls.model_path = os.path.join(ROOT, "assets", "fixtures", "chain-pinned.pmx")
         cls.motion = os.path.join(ROOT, "assets", "fixtures", "chain-pinned.vmd")
-        cls.plain = bake("zero-plain", cls.model_path, cls.motion, end=20)
-        cls.explicit = bake("zero-explicit", cls.model_path, cls.motion, preroll="0,0", end=20)
+        # 两跑用的是**同一份** profile（它就是那份写着 0 + 0 的），差别只有一个开关：第二跑把同样的
+        # 0 + 0 再显式写一遍。这样"除了来源那一项，记账逐字段相同"这句话还能原样成立（profile 指纹
+        # 也一样，因为两份是同一个文件）。
+        zero = zero_preroll_profile()
+        cls.plain = bake("zero-plain", cls.model_path, cls.motion, end=20, profile=zero)
+        cls.explicit = bake("zero-explicit", cls.model_path, cls.motion, preroll="0,0", end=20,
+                            profile=zero)
 
     def test_the_baked_bytes_and_the_summary_line_do_not_move(self):
+        """同一个关闭值走两条路（profile 写 0 + 0 / --preroll 0,0）必须得到同一批字节。"""
         self.assertEqual(sha256_of(self.plain["vmd"]), sha256_of(self.explicit["vmd"]),
-                         "显式把预滚写成 0,0 竟然改了产物字节")
+                         "同一个关闭值走了两条路，产物字节却不同")
         self.assertIsNotNone(ok_line(self.plain["stdout"]))
         self.assertEqual(ok_line(self.plain["stdout"]), ok_line(self.explicit["stdout"]),
                          "自检摘要行动了")

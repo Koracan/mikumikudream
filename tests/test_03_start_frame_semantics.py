@@ -15,6 +15,30 @@ TMP = os.path.join(ROOT, "build", "test-tmp", "t03-start-frame")
 
 START = 10
 SUBSTEPS = 2
+#: 这个模块判的是**种子建在起始帧上**的那套语义：世界从该帧的姿态、零速度建起来，这一帧再推进它自己的
+#: N 个子步。预滚开着时种子在**起始帧之前**（从建模静置态缓动到这一帧的姿态、再保持一段），于是
+#: 「这一帧从作者姿态起跑」这句话不再成立，下面那几个自由落体的数（一帧落体 0.08163011 与它的
+#: 10/3 倍）也失去定义 —— 它们量的就是那一刻的零速度起点。
+#: 所以本模块把预滚两段显式写成 0 + 0（= 关闭，也是这套语义现在唯一的入口），而不是吃 profile 的
+#: 默认值。默认那一跑（预滚 20 + 200）的起始帧由 tests/test_75_preroll.py 与
+#: tests/test_73_mode2_angular_guard.py 判。
+ZERO_PREROLL_STEPS = {"blend_steps": 0, "hold_steps": 0}
+ZERO_PREROLL_PROFILE = os.path.join(TMP, "zero-preroll-profile.json")
+
+
+def zero_preroll_profile():
+    """仓库那份 profile 的副本，只把预滚两段写成 0 + 0。
+
+    dump_bones 没有 --preroll 开关（它没有"这次运行的有效值"这条通道），所以关闭值只能走 profile 文件；
+    bake / physics_probe 上同一件事用 --preroll 0,0 表达（两条路都对）。
+    """
+    os.makedirs(TMP, exist_ok=True)
+    with open(PROFILE, "r", encoding="utf-8") as handle:
+        document = json.load(handle)
+    document["preroll"] = dict(ZERO_PREROLL_STEPS)
+    with open(ZERO_PREROLL_PROFILE, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(document, handle, ensure_ascii=False, indent=2)
+    return ZERO_PREROLL_PROFILE
 # 一帧的自由落体（N=2 个子步）：起始帧自己也要走这么多，所以它也是「起始帧已经离开作者姿态」的标尺。
 ONE_FRAME_FALL = 0.08163011
 FALL_TOLERANCE = 1e-3
@@ -58,8 +82,9 @@ def dump_bones(tag, *extra):
 
 
 def probe(tag, *args):
+    # 0 + 0：本模块量的是「从起始帧姿态、零速度起跑」那一刻之后的位移（见文件头）。
     out = os.path.join(TMP, "probe-%s.json" % tag)
-    proc = run_mmdm("physics_probe", *args, "--output", out)
+    proc = run_mmdm("physics_probe", *args, "--preroll", "0,0", "--output", out)
     if proc.returncode != 0 or not os.path.isfile(out):
         raise AssertionError("physics_probe %s failed (rc=%d):\n%s\n%s" % (tag, proc.returncode, proc.stdout,
                              proc.stderr))
@@ -75,11 +100,12 @@ class StartFrameIsTheAuthorPoseTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
+        zero_profile = zero_preroll_profile()
         cls.fk = dump_bones("fk")
-        cls.phys = dump_bones("phys", "--profile", PROFILE, "--substeps", str(SUBSTEPS))
+        cls.phys = dump_bones("phys", "--profile", zero_profile, "--substeps", str(SUBSTEPS))
         zero_out = os.path.join(TMP, "dump-phys-from-zero.jsonl")
         proc = run_mmdm("dump_bones", "--model", DROP, "--motion", DROP_VMD, "--start", "0",
-                        "--end", str(START + 2), "--profile", PROFILE, "--substeps", str(SUBSTEPS),
+                        "--end", str(START + 2), "--profile", zero_profile, "--substeps", str(SUBSTEPS),
                         "--output", zero_out)
         assert proc.returncode == 0, proc.stdout + proc.stderr
         cls.phys_start0 = load_worlds(zero_out)
@@ -132,7 +158,8 @@ class StartFrameIsTheAuthorPoseTest(unittest.TestCase):
     def test_bake_delivers_the_start_frames_own_physics(self):
         out_dir = workdir("bake")
         proc = run_mmdm("bake", "--model", DROP, "--motion", DROP_VMD, "--output-dir", out_dir,
-                        "--profile", PROFILE, "--substeps", str(SUBSTEPS), "--start", str(START),
+                        "--profile", PROFILE, "--substeps", str(SUBSTEPS),
+                        "--preroll", "0,0", "--start", str(START),
                         "--end", str(START + 2), "--ground-truth", os.path.join(out_dir, "gt.jsonl"))
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         replay = os.path.join(out_dir, "replay.jsonl")
@@ -165,7 +192,7 @@ class StartFrameIsTheAuthorPoseTest(unittest.TestCase):
         for start, end, expected in ((0, 2, 0), (START, START + 2, START)):
             out_dir = workdir("manifest-%d" % start)
             proc = run_mmdm("bake", "--model", DROP, "--motion", DROP_VMD, "--output-dir", out_dir,
-                            "--profile", PROFILE, "--substeps", str(SUBSTEPS),
+                            "--profile", PROFILE, "--substeps", str(SUBSTEPS), "--preroll", "0,0",
                             "--start", str(start), "--end", str(end))
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
             with open(os.path.join(out_dir, "manifest.json"), "r", encoding="utf-8") as handle:

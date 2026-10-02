@@ -36,9 +36,11 @@ struct PhysicsJointSettings {
 
 // 预滚：世界在可见范围之前先沉下来。两段长度都以**物理步**计（不是帧），0 + 0 表示关闭。
 // 它不是 Bullet 的参数，而是**世界初始化**的过程，所以与求解器设置分开成一节。
+// 默认两段都开着：混合段只是把世界送到起始姿态，真正让动态侧停下来的是保持段，而它在真资产的长动作上
+// 需要几百步（保持 20 步仍留下 9 个越界样本、保持 200 步为 0）—— 默认值因此不能取「各一段意思一下」。
 struct PhysicsPrerollSettings {
-    int blend_steps = 0;   // 从建模静置态缓动到动作在起始帧的姿态（两端速度为零）
-    int hold_steps = 0;    // 控制骨完全不动，等动态侧收敛
+    int blend_steps = 20;   // 从建模静置态缓动到动作在起始帧的姿态（两端速度为零）
+    int hold_steps = 200;   // 控制骨完全不动，等动态侧收敛
 };
 
 extern const char* const kPhysicsProfileSchema;
