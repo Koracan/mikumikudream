@@ -1,6 +1,6 @@
 // 输出里**不放绝对路径**（只放模型名），这样同一份输入在不同 checkout 里跑出的 JSON 可以逐字节比对。
 #include "physics/physics_driver.h"
-#include "physics/physics_stepper_impl.h"
+#include "physics/physics_stepper_factory.h"
 
 #include "core/flag_scope.h"
 #include "core/instance_transform.h"
@@ -12,6 +12,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -643,7 +644,9 @@ Operator make_physics_probe_operator() {
                       profile.preroll.blend_steps, profile.preroll.hold_steps, preroll_source.c_str());
         log.push_back(log_line(LogLevel::Info, header));
 
-        BulletPhysicsStepper stepper(profile);
+        // 唯一入口拿到的是基类指针：探针与消费方用同一份接口（报告 / 步数 / 接触 / 刚体采样）。
+        std::unique_ptr<PhysicsStepper> stepper_owned = make_bullet_physics_stepper(profile);
+        PhysicsStepper& stepper = *stepper_owned;
         std::vector<FrameSample> samples;
         PhysicsContactStats contacts_peak;   // 全程出现过的最大接触数（跨实例碰撞的硬证据）
         long long frames_with_cross_contacts = 0;

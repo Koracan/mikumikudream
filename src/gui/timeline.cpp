@@ -1,6 +1,7 @@
 //
 #include "gui/timeline.h"
 
+#include "core/physics_stepper.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
 #include "io/json_writer.h"
@@ -8,7 +9,7 @@
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
 #include "physics/physics_profile.h"
-#include "physics/physics_stepper_impl.h"
+#include "physics/physics_stepper_factory.h"
 #include "report/sha256.h"
 
 #include <algorithm>
@@ -949,7 +950,6 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         }
         profile_label = loaded.profile.name;
         owned_stepper_ = make_bullet_physics_stepper(loaded.profile);
-        bullet_ = static_cast<BulletPhysicsStepper *>(owned_stepper_.get());
         meta_.profile = loaded.profile.name;
         meta_.profile_origin = loaded.profile.origin_name();
         meta_.substeps = request_.substeps;
@@ -1110,12 +1110,9 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
     }
     const bool was_backwards = backwards;
     world_frame_ = target;
-    if (was_backwards && bullet_ != nullptr) {
-        bool reported = false;
-        for (const std::string &line : bullet_->report().warnings) {
-            if (line.find("physics world rewound") != std::string::npos) reported = true;
-        }
-        if (!reported) {
+    // 世界重建了没有，只看报告里的**标志**：拿英文散文做子串匹配会把「改一句话」变成「改结论」。
+    if (was_backwards && owned_stepper_ != nullptr) {
+        if (!owned_stepper_->report().world_rewound) {
             note_warning("timeline.rewind_not_reported",
                          "往回擦到第 " + std::to_string(target) + " 帧，但物理步进器**没有**报告 "
                          "world-rewound —— 世界可能带着上一段的历史继续跑（ADR-0009 要求的"
@@ -1127,7 +1124,7 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
     if (sample != nullptr) {
         sample->phys_world_frame = phys_before;
         sample->world_frame_after = static_cast<FrameIndex>(world_frame_);
-        sample->physics_advanced = bullet_ != nullptr && bullet_->last_frame_advanced();
+        sample->physics_advanced = owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced();
     }
     return true;
 }

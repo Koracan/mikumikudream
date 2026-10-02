@@ -1,7 +1,11 @@
 // 物理侧**不得**自己累加时间 —— 绝不让 Bullet 走 maxSubSteps 那条路，
 // 每个子步只推进 context.step_seconds 这一个固定步长。这是「同输入逐位相同」的前提。
+//
+// 这是**唯一**的步进器接口：物理开与物理关都从它后面走，消费方只看它、不许 downcast 到具体实现
+//（具体实现与它的工厂住在 physics/，只有物理层自己需要知道）。
 #pragma once
 
+#include "core/physics_report.h"
 #include "core/scene.h"
 
 namespace mmdm {
@@ -12,6 +16,13 @@ struct PhysicsStepContext {
     int substep_count = 0;      // 每帧子步数 N（来自物理 profile）
     double step_seconds = 0.0;  // 恰好等于 1/(30*N)：本子步要显式推进的时间
 };
+
+// 「物理关」也有报告对象：一份**稳定**的空报告 —— 同一个对象、字段永远是默认值。
+// 为什么要有它：「没有报告」与「报告说这一帧什么都没发生」是两件事，前者逼每个消费方各写一个分支。
+inline const PhysicsRunReport& empty_physics_run_report() {
+    static const PhysicsRunReport report;
+    return report;
+}
 
 class PhysicsStepper {
 public:
@@ -26,10 +37,19 @@ public:
     virtual void substep(Scene& scene, const PhysicsStepContext& context) = 0;
 
     virtual void end_frame(Scene& scene, FrameIndex frame) = 0;
+
+    // 消费方真正需要的东西。默认实现就是「什么都没发生」，于是空步进器只靠这一份默认值就有
+    // 一份报告对象，而不是一个「报告缺席」的洞。
+    virtual const PhysicsRunReport& report() const { return empty_physics_run_report(); }
+    virtual long long steps() const { return 0; }
+    virtual bool last_frame_advanced() const { return false; }
+    virtual PhysicsContactStats contacts() const { return PhysicsContactStats{}; }
+    virtual void current_body_samples(std::vector<PhysicsBodySample>& out) const { out.clear(); }
 };
 
 // 空实现：**必须**发一条说明后果的警告
 //（例如「本版不推进物理：物理驱动的骨骼停在动画姿态，物理后变形骨骼不做二次变形」）。
+// 报告 / 步数 / 接触 / 刚体采样都走基类的默认值：稳定的空报告。
 class NullPhysicsStepper final : public PhysicsStepper {
 public:
     void set_substeps(int) override {}

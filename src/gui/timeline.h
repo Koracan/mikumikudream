@@ -17,7 +17,6 @@
 namespace mmdm {
 
 class PhysicsStepper;
-class BulletPhysicsStepper;
 
 namespace gui {
 
@@ -346,7 +345,6 @@ private:
     int project_record_end_ = 0;
     std::string ik_graph_source_;
     std::unique_ptr<PhysicsStepper> owned_stepper_;
-    BulletPhysicsStepper *bullet_ = nullptr;    // 只有 profile != none 时非空（world-rewound 的见证）
     std::unique_ptr<SkeletonEvaluator> evaluator_;
     struct CacheEntry {
         int frame = 0;                          // 这份数据属于哪一帧（注入 off-by-one 时能看出来）
