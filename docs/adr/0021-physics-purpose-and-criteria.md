@@ -122,3 +122,13 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 - **它与这次主观抽查不是同一个口径**：稀疏围栏数的是关节盒越界的样本数，这次抽查问的是「人眼有没有看到解体」。两者既不互为反例，也不互为佐证 —— 0..3000 上的「无崩坏」不是这条围栏的结论，这条围栏的 267 个越界样本也不是「看到了崩坏」。
 
 **它不放松也不收紧任何现有判据。** H1 / H2 / H3 三档的口径、以及各票已有的余量一个字没动；这条修订只把「有一次 H3 抽查、看了什么、看到哪里」记下来。
+
+## 修订（2026-10-03）：一次模拟恰有一个 dt 来源
+
+**dt 只有一个来源：`ResolvedPhysicsInputs`**（`src/physics/physics_inputs.h:12-17` 的 `physics` / `substeps` / `frame_rate` / `step_seconds`；`:16` 写着「dt 只有这一个来源」）。六个入口 —— `bake` / `dump_bones` / `eval_probe` / `export_abc` / GUI 会话 / `physics_probe` —— 各自**先 resolve 一次**，再把同一个 `step_seconds` 交给求值器与驱动器（`src/bake/bake_operator.cpp:593`、`src/eval/dump_bones_operator.cpp:204`/`:220`、`src/eval/eval_probe_operator.cpp:415`、`src/export/export_abc_operator.cpp:360`、`src/gui/timeline.cpp:935`/`:959`、`src/physics/physics_probe_operator.cpp:568`）。求值器**不再**用仓库的 30fps 常量自己算一遍（`src/eval/skeleton_evaluator.h:46`；没有步进器那一路退回 `resolve_physics_inputs_without_physics()`，仍然是同一个来源，`src/eval/skeleton_evaluator.cpp:520-524`）—— 「求值器按仓库的 30fps 自算、探针按 `profile.frame_rate` 算」正是这条不一致的出处（`src/physics/physics_inputs.h:9-11`）。判据是 `tests/test_77_physics_invariants.py` 的 `OneSourceForTheStepSecondsTest`（`:757`；入口文件清单在 `:737-740`：谁再手写一遍 `1/(frame_rate*N)` 就点名 `文件:行`，反证把 dt 算回去当场红）。
+
+**射程**：这条只对 `frame_rate != 30` 的 profile 有可见差别 —— `profiles/stable.json` 是 30fps，所以**既有产物一个字节没动**（T01b 是 A 类票，它的验收就要求字节墙 `--check` 全绿：`.scratch/physics-structure/issues/09-t01b-remaining.md:3`）。
+
+**副作用如实记**：`substep()` 的 `bad-step-seconds` 守卫（`src/physics/bullet_physics_stepper.cpp:1075-1083`）在生产路径上因此**不可达** —— 它原来的红臂正是「求值器自算 30fps」那条分岔；现在求值器交出去的 dt 与步进器比对的 `profile.step_seconds()` 恒等。它今天的红臂只有 `physics_probe --inject_substep bad-step-seconds` 那条注入缝（`src/physics/physics_probe_operator.cpp:449`、`:772-786`）。`tests/test_78_physics_fences.py` 里两条依赖它的用例已重锚，理由写在用例里：`test_a_profile_frame_rate_is_the_single_source_of_the_step_seconds`（`:662-676`）改判「60fps 的 profile 下三个入口都不出现这条警戒、且报的 `step_seconds` 就是 1/(60*N)」；`test_a_duplicate_key_keeps_the_first_occurrence`（`:982-990`）改从 `physics_probe` 的 `profile.frame_rate` 与 `run.step_seconds` 读「第一个键赢」。
+
+**它不放松也不收紧任何现有判据。** 子步数 N 的默认值一个都没改（统一默认值是 T04/B 类的事）；这条修订只把 dt 的来源写成一处。

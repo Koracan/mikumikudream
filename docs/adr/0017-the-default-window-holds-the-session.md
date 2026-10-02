@@ -73,3 +73,11 @@
   包里的必需项）；探针多了一层"窗口里的每一个动作都必须能在无头下被触发与断言"的要求。
 * 菜单项的中文显示文本成了**用户可见的接口**（文档与它逐字对账），改一个名字要连着改
   `tools/portable_common.py` 的 `WALKTHROUGH_NOTES`（键是稳定名 `mmdm_action_*`，不是中文）。
+
+## 修订（2026-10-03）：两条跨层纪律 —— 只读查询不推进世界、跨层只传标志不传散文
+
+**一、只读的状态查询不许推进世界。** 「关于」框 / 帮助输出 / 窗口探针的 `[PHYSICS]` 行都是**读**物理状态：`AppSession::physics()` 改读 `TimelineSession::frame_state()`（`src/gui/timeline.h:58` 的 `TimelineFrameState`、`:268` 的声明，实现 `src/gui/timeline.cpp:1267`），这条路上**不求解、不重建、不移帧号**（`src/gui/app_session.cpp:1984-2010`）。旧写法在查询里再走一次 `go_to()`，会把「这一帧推进过 substep 没有」这个会话**已经算出来**的结论冲掉（命中缓存时那一格留在默认的 false 上）。判据在 `tests/test_77_physics_invariants.py` 的 `TheStateQueryIsReadOnlyTest`（`:548`）。
+
+**如实记它今天证伪到哪一步**：「查询前后 `frame` 与那几批 sha256 不变」那一半是**结构性正控** —— `frame_state()` 是只读的 `const` 路径，而会话的命令路本来就把世界停在 display 帧，所以它自己红不了（用例的文件头写着「这一半在结构上成立，所以它还需要一条**会红**的半条」）。**会红的那一半**锚在「这一帧推进过没有」上：`advanced` 被读成 `false` 就红（`test_the_query_does_not_overwrite_the_frames_physics_conclusion`，`:596-612`），另有一条负控 —— `profile=none` 的会话必须报 `stepper=0 / advanced=0`，否则「advanced=1」只说明这一格被写死成了 1（`:614-621`）。
+
+**二、跨层只传标志，不传散文。** 「世界重建了没有」跨层只读 `PhysicsRunReport.world_rewound`（`src/core/physics_report.h:150`）；谁把结论接回对 `warnings` 的英文散文匹配，形状守卫就点名**文件:行**（`tests/test_77_physics_invariants.py` 的 `CrossLayerPassesFlagsNotProseTest`，`:390`；含「换一个针也红」的臂 `:416-427`）。散文只负责**报**。
