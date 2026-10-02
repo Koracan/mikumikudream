@@ -510,11 +510,6 @@ Operator make_bake_operator() {
         const std::string profile_param = get("profile");
         if (profile_param.empty()) {
             profile_load.profile = builtin_physics_profile();
-            // 但 src/physics 的结构默认值与那个文件有一处不同：solver.split_impulse 是 Bullet 2.76 的引擎默认 true，
-            // 是引擎默认 true，「内置默认」这个语义由 bake 负责）。
-            // tests/test_06_bake.py::test_builtin_default_matches_the_named_stable_profile 用「不给 --profile 与
-            // --profile profiles/stable.json 烘出的 VMD 逐位相同」把这条钉住：谁改了一边没改另一边，测试立刻红。
-            profile_load.profile.solver.split_impulse = false;
             warn("bake.physics_profile_builtin_default: no --profile was given, so the bake used the **built-in "
                  "default**, which is the compiled-in equivalent of profiles/stable.json. The manifest records its "
                  "name/version/sha256 so the result is traceable, but the built-in default is not a file: it cannot "

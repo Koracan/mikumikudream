@@ -1,6 +1,7 @@
 // 输出里**不放绝对路径**（只放模型名），这样同一份输入在不同 checkout 里跑出的 JSON 可以逐字节比对。
 #include "physics/physics_driver.h"
 #include "physics/physics_stepper_factory.h"
+#include "physics/physics_text.h"
 
 #include "core/flag_scope.h"
 #include "core/instance_transform.h"
@@ -723,8 +724,8 @@ Operator make_physics_probe_operator() {
                 "reading it as 'inside the box'. This is a deliberate injection outside the production path"));
         }
 
-        char header[512];
-        std::snprintf(header, sizeof(header),
+        std::string header;
+        header = format_text(
                       "profile=%s origin=%s named_profile=%s substeps N=%d dt=1/(%g*%d) frames=%d start=%d "
                       "steps_expected=%d (frames x N: every visible frame advances N substeps) "
                       "gravity=(%g, %g, %g)",
@@ -733,13 +734,13 @@ Operator make_physics_probe_operator() {
                       static_cast<double>(profile.gravity.x), static_cast<double>(profile.gravity.y),
                       static_cast<double>(profile.gravity.z));
         log.push_back(log_line(LogLevel::Info, header));
-        std::snprintf(header, sizeof(header),
+        header = format_text(
                       "solver: iterations=%d split_impulse=%d split_impulse_penetration_threshold=%g erp=%g erp2=%g",
                       profile.solver.iterations, profile.solver.split_impulse ? 1 : 0,
                       static_cast<double>(profile.solver.split_impulse_penetration_threshold),
                       static_cast<double>(profile.erp), static_cast<double>(profile.erp2));
         log.push_back(log_line(LogLevel::Info, header));
-        std::snprintf(header, sizeof(header),
+        header = format_text(
                       "sleeping: linear_threshold=%g angular_threshold_deg=%g disable_deactivation=%d | "
                       "additional_damping: enabled=%d factor=%g linear_threshold_sqr=%g angular_threshold_sqr=%g | "
                       "joints: disable_collisions_between_linked_bodies=%d",
@@ -752,7 +753,7 @@ Operator make_physics_probe_operator() {
                       profile.joints.disable_collisions_between_linked_bodies ? 1 : 0);
         log.push_back(log_line(LogLevel::Info, header));
         // 预滚两段与其余参数并列读出：它们与子步/重力一样是**这一次模拟的有效输入**，不给出来就没法解释结果。
-        std::snprintf(header, sizeof(header),
+        header = format_text(
                       "preroll: blend_steps=%d hold_steps=%d (both counted in physics steps; 0 + 0 switches the "
                       "pre-roll off) | source=%s",
                       profile.preroll.blend_steps, profile.preroll.hold_steps, preroll_source.c_str());
@@ -820,13 +821,13 @@ Operator make_physics_probe_operator() {
         // 预滚是世界种子的一部分，所以它的物理步与可见帧的物理步分开记账：frames x N 仍然是
         // 可见帧那一栏（没有"跳过"这种事），预滚那几笔单独列出来。
         if (const long long preroll_steps = report.settling.steps; preroll_steps > 0) {
-            std::snprintf(header, sizeof(header),
+            header = format_text(
                           "pre-roll: %lld physics step(s) (blend %d + hold %d) ran before the first visible frame; "
                           "the stepper took %lld step(s) in total, of which %lld are the visible frames x N",
                           preroll_steps, report.settling.blend_steps, report.settling.hold_steps, stepper.steps(),
                           run.steps);
             log.push_back(log_line(LogLevel::Info, header));
-            std::snprintf(header, sizeof(header),
+            header = format_text(
                           "settling (at the end of the hold, reported and never judged): dynamic bodies=%d "
                           "max |linear velocity|=%.9g max |angular velocity|=%.9g max per-step displacement=%.9g",
                           report.settling.dynamic_bodies, static_cast<double>(report.settling.max_linear_velocity),
@@ -835,19 +836,19 @@ Operator make_physics_probe_operator() {
             log.push_back(log_line(LogLevel::Info, header));
         }
         const auto family_text = [](const char* label, const JointBoxFamily& family, bool angular) {
-            char text[320];
+            std::string text;
             if (angular) {
-                std::snprintf(text, sizeof(text), "%s %d/%d out of range (worst %s %.3f deg)", label,
+                text = format_text( "%s %d/%d out of range (worst %s %.3f deg)", label,
                               family.violating, family.judged, family.worst_joint.c_str(),
                               family.worst_excess * 180.0 / 3.14159265358979323846);
             } else {
-                std::snprintf(text, sizeof(text), "%s %d/%d out of range (worst %s %.6f units)", label,
+                text = format_text( "%s %d/%d out of range (worst %s %.6f units)", label,
                               family.violating, family.judged, family.worst_joint.c_str(), family.worst_excess);
             }
-            return std::string(text);
+            return text;
         };
         if (report.has_preroll_end) {
-            std::snprintf(header, sizeof(header),
+            header = format_text(
                           "start pose feasibility (zero tolerance, the boxes come from the asset), pre-roll end frame "
                           "%lld: %s | %s",
                           report.preroll_end.frame,
@@ -856,7 +857,7 @@ Operator make_physics_probe_operator() {
             log.push_back(log_line(LogLevel::Info, header));
         }
         if (report.has_start_frame) {
-            std::snprintf(header, sizeof(header),
+            header = format_text(
                           "start pose feasibility (zero tolerance), visible start frame %lld: %s | %s",
                           report.start_frame.frame,
                           family_text("translation", report.start_frame.boxes.translation, false).c_str(),
@@ -911,8 +912,8 @@ Operator make_physics_probe_operator() {
             rest_files_text += rest_file_labels[i];
         }
         if (rest_files_text.empty()) rest_files_text = "synthetic (no file to re-read)";
-        char rest_line[1024];
-        std::snprintf(rest_line, sizeof(rest_line),
+        std::string rest_line;
+        rest_line = format_text(
                       "rest data unchanged (Bone::origin / RigidBody::origin / Joint::origin are read-only): "
                       "instances=%zu changed_vs_snapshot=%lld max|d|=%.9g changed_vs_re_read_file=%lld max|d|=%.9g "
                       "files=[%s]%s",
@@ -953,7 +954,7 @@ Operator make_physics_probe_operator() {
             }
         }
         for (const auto& warning : report.warnings) log.push_back(warning);
-        std::snprintf(header, sizeof(header),
+        header = format_text(
                       "contacts (at the end of the run): same_model_manifolds=%d cross_model_manifolds=%d "
                       "cross_model_points=%d | peak over the run: cross_model_manifolds=%d cross_model_points=%d, "
                       "frames with cross-model contacts=%lld",
@@ -976,7 +977,7 @@ Operator make_physics_probe_operator() {
                                                      static_cast<double>(last.bodies[i].linear_velocity.z) *
                                                          last.bodies[i].linear_velocity.z)
                                          : 0.0;
-                std::snprintf(header, sizeof(header),
+                header = format_text(
                               "body model=%zu '%s' #%d '%s' mode=%s p0=(%.6f, %.6f, %.6f) p1=(%.6f, %.6f, %.6f) |v1|=%.6f",
                               body.model, body.model_name.c_str(), body.rigid_body_index, body.name.c_str(),
                               body.mode.c_str(), static_cast<double>(body.initial_position.x),
