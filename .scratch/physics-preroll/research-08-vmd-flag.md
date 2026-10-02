@@ -379,6 +379,26 @@ FIX=/d/Koracan/source/cpp/mikumikudream/assets/fixtures/single-body-drop.pmx
 
 ---
 
+### 9.2 安装目录的还原（逐字节）
+
+跑完把 `<MMD>/mmdbridge_scripts/` 与 `<MMD>/mmdbridge_settings/` 还原成**开工时的样子**，复跑者可以自己核：
+
+| 文件 | 开工时 | 现在 |
+|---|---|---|
+| `mmdbridge_scripts/mmd_oracle_collect.py` | 46802 B，sha256 `674749c841f1984a56523fce5d5b165e98a02557da6acdab4a9199dbc317aafb` | **同上**（从我改之前的那份原样放回） |
+| `mmdbridge_scripts/hashing.py` | **不存在** | **已删除** |
+| `mmdbridge_scripts/__pycache__/` | 不存在 | **已删除** |
+| `mmdbridge_scripts/mmd_oracle_collect.config.json` | 2381 B（= `.dsh/ground/collect/t11-two-key-attribution/` 那一份） | **同上** |
+| `mmdbridge_settings/MikuMikuDance_CHS.exe.ini` | md5 `cc5bfbcdd69e006a3fd0bfdc6398c974` | **同上**（脚本每次运行都逐字节还原） |
+| `out/dialog_*.png` | 不存在 | 已删除 |
+
+> ★ **有一个例外要说清楚**：最后一次 `K-B` 重取在等锁时被我手动停掉，它的 `finally` 没跑，
+> 所以安装里一度留着**我装的**那一版采集器（50617 B）+ `hashing.py`。上面这张表就是**事后**补做的还原：
+> 46802 B 那一份是从 `build/legacy_scan/.../scripts/mmd_oracle_collect.py` 找回来的同名同哈希副本，
+> 不是猜的。
+
+---
+
 ## 要落到文档里的一行（集成时应用）
 
 （票 01 拥有 ADR-0021 / CONTEXT.md，本票只提供文本。下面是**逐字**要应用的内容。）
