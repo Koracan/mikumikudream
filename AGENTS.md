@@ -8,8 +8,8 @@ MikuMikuDream: MikuMikuDance 的编辑、预览、烘焙管线，GUI + CLI。
 
 ```bash
 mise run build
-mise run test [--tier full] # 日常不带参数执行快速档，发布与收尾 --tier full 执行全量档
-mise run pack               # 只建便携版，不打 zip
+mise run test [--tier full]  # 日常不带参数执行快速档，发布与收尾 --tier full 执行全量档
+mise run pack [--build-only] # 打包便携版zip，传 --build-only 只构建不打包
 ```
 
 ## Guidelines
