@@ -415,6 +415,13 @@ struct BonePoseSample {
     Vec3 position;                          // 模型空间的世界位置（不含实例变换）
     Vec4 rotation{0.0f, 0.0f, 0.0f, 1.0f};  // 模型空间的世界旋转：四元数 (x, y, z, w)
     bool physics_driven = false;            // 本帧由物理写回（模式 1/2）：求值的「物理之后」那一遍以此为准
+    // ★ 写回里**位置**算不算权威（只对 physics_driven 的骨有意义）：
+    //   * 模式 1（physics）= true：刚体决定整根骨的世界姿态，position 与 rotation 都照用；
+    //   * 模式 2（physics-and-bone）= false：位置**不是**物理给的，而是「物理旋转后的父链」给的
+    //     （父骨世界 × 自己的局部平移）；通道里的 position 是求值这一帧发布的 FK 位置，物理不覆盖它。
+    //   这一位就是 saba 的 DynamicAndBoneMergeMotionState::ReflectGlobalTransform 里
+    //   「btGlobal[3] = global[3]」（位置取骨骼层级、旋转取刚体）在通道里的写法。
+    bool physics_position = true;
 };
 
 struct PoseChannel {

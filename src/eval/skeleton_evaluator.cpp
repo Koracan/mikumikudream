@@ -32,7 +32,14 @@ struct BoneState {
     Mat4 local;
     Mat4 world;
     bool has_physics_world = false;
-    Mat4 physics_world;
+    Mat4 physics_world;       // 模式 1：刚体给的**绝对**世界姿态
+    Quat physics_rotate;      // 模式 2：刚体给的世界旋转（位置由父链求，见 update_globals_from）
+    bool physics_position = true;   // 写回里位置是不是权威的（模式 1 = 是；模式 2 = 否）
+    //: 物理写回**之前**的那一份局部变换：模式 2 的位置由它（的平移）经父骨世界抬上来。
+    //: 必须单独存：apply_physics_pose 末尾会拿物理后的世界反算出 st.local，若直接用它当位置来源，
+    //: 那一趟反算的舍入（inv(父世界)×世界）会在「物理之后」那一遍里再乘一次父世界，
+    //: 于是「父链没动」的骨也会出现 ~1e-6 的位置漂移（实测 左髪２ 9.5e-07）。这一份是写回前的原值。
+    Mat4 physics_local;
 };
 
 struct IkChain {
@@ -238,12 +245,24 @@ struct Runtime {
         st.local = mat4_from_trs(st.translate, st.rotate);
     }
 
+    // 世界变换逐根重算；碰到物理写回的骨要分清是哪一种写回：
+    //   * 模式 1（physics_position = true）：整根骨的世界姿态由刚体决定（绝对姿态，旧行为不变）；
+    //   * 模式 2（physics_position = false）：**旋转**由刚体决定、**位置**由「物理旋转后的父链」决定 ——
+    //     父骨的世界在这一遍里已经是物理之后的（父先于子），所以 position 取 (父骨世界 × 自己的局部平移)
+    //     的平移。这正是 saba 的 DynamicAndBoneMergeMotionState::ReflectGlobalTransform
+    //     （btGlobal[3] = 节点自己的 global[3]，旋转取刚体）+ 紧接着的 m_node->UpdateChildTransform()。
+    // 这条链因此是「一节一节接下去」的：子骨的位置跟着父骨的物理旋转走，而不是被钉在自己的 FK 位置上。
     void update_globals_from(std::size_t i) {
         const BoneIndex p = parent[i];
-        state[i].world = state[i].has_physics_world
-                             ? state[i].physics_world
-                             : (p >= 0 ? mat4_mul(state[static_cast<std::size_t>(p)].world, state[i].local)
-                                       : state[i].local);
+        const Mat4 parent_world = p >= 0 ? state[static_cast<std::size_t>(p)].world : Mat4{};
+        BoneState& st = state[i];
+        if (!st.has_physics_world) {
+            st.world = mat4_mul(parent_world, st.local);
+        } else if (st.physics_position) {
+            st.world = st.physics_world;
+        } else {
+            st.world = mat4_from_trs(world_position(mat4_mul(parent_world, st.physics_local)), st.physics_rotate);
+        }
         for (BoneIndex child : children[i]) update_globals_from(static_cast<std::size_t>(child));
     }
 
@@ -418,17 +437,26 @@ struct Runtime {
         channel.frame = frame;
     }
 
+    // 物理写回：通道里 physics_driven 的骨，**旋转**来自刚体；**位置**是不是也来自刚体由通道的
+    // physics_position 说（模式 1 = 是；模式 2 = 否，位置在重算世界时从父链求）。
+    // 旧写法把每一根写回的骨都当成绝对世界姿态（position 与 rotation 都照抄通道），于是 mode-2 链上
+    // 每一根骨都被钉在自己的 FK 位置上：父骨的物理旋转永远传不到子骨（spec 里的「位置差恰好 0.000」）。
     void apply_physics_pose() {
         const PoseChannel& channel = model.pose;
         if (!channel.aligned(bone_count)) return;
         bool any = false;
         for (std::size_t i = 0; i < bone_count; i++) {
-            if (!channel.bones[i].physics_driven) continue;
+            const BonePoseSample& sample = channel.bones[i];
+            if (!sample.physics_driven) continue;
             any = true;
             BoneState& st = state[i];
             st.has_physics_world = true;
-            st.physics_world =
-                mat4_from_trs(channel.bones[i].position, quat_normalize(quat_from_vec4(channel.bones[i].rotation)));
+            st.physics_position = sample.physics_position;
+            st.physics_local = st.local;   // 写回前的局部变换 = 模式 2 的位置来源（见 BoneState）
+            st.physics_rotate = quat_normalize(quat_from_vec4(sample.rotation));
+            if (sample.physics_position) {
+                st.physics_world = mat4_from_trs(sample.position, st.physics_rotate);
+            }
         }
         if (!any) return;
         update_all_globals();   // 物理写回的世界姿态会传递给子树（update_globals_from 认 has_physics_world）
@@ -437,7 +465,7 @@ struct Runtime {
             const BoneIndex p = parent[i];
             const Mat4 parent_world = p >= 0 ? state[static_cast<std::size_t>(p)].world : Mat4{};
             const Mat4 local =
-                p >= 0 ? mat4_mul(mat4_inverse_rigid(parent_world), state[i].physics_world) : state[i].physics_world;
+                p >= 0 ? mat4_mul(mat4_inverse_rigid(parent_world), state[i].world) : state[i].world;
             state[i].local = local;
             state[i].translate = Vec3{local.m[3], local.m[7], local.m[11]};
             state[i].rotate = quat_from_mat4(local);

@@ -43,6 +43,20 @@ double vec_distance(const Vec3& a, const Vec3& b) {
 
 Vec3 translation_of(const Mat4& m) { return Vec3{m.m[3], m.m[7], m.m[11]}; }
 
+// 两份旋转（世界矩阵的左上 3x3）的逐元素最大差。**不比四元数夹角**：求值那一侧的世界旋转是
+// mat4_from_trs(位置, normalize(通道四元数)) 出来的矩阵，把它再抽回四元数会多一趟来回转换
+// （实测那样能到 0.039 度），于是判据的分辨力被那趟转换吃掉。矩阵对矩阵只差归一化那一步。
+double rotation_matrix_distance(const Mat4& a, const Mat4& b) {
+    double worst = 0.0;
+    for (int row = 0; row < 3; row++) {
+        for (int col = 0; col < 3; col++) {
+            const int k = row * 4 + col;
+            worst = max_of(worst, abs_of(static_cast<double>(a.m[k]) - static_cast<double>(b.m[k])));
+        }
+    }
+    return worst;
+}
+
 // 那条路径删掉之后，这里留一条**会失败**的检查（--corrupt_rest 反证）：骨、刚体、关节三样都要逐位不变。
 struct RestOrigins {
     std::vector<Vec3> bones, bodies, joints;
@@ -251,7 +265,8 @@ struct WritebackReport {
     std::string body_name;
     std::string bone_name;
     std::string mode;
-    double worst_distance = 0.0;
+    double worst_distance = 0.0;    // |求值输出的世界位置 - 物理报告的位置|
+    double worst_rotation = 0.0;    // 求值输出的世界旋转 与 物理报告的旋转 的 3x3 逐元素最大差
 };
 
 std::string jchecks(const std::vector<Check>& checks) {
@@ -535,6 +550,11 @@ Operator make_eval_probe_operator() {
                 report.worst_distance =
                     max_of(report.worst_distance, vec_distance(translation_of(frame.worlds.front()[bone]),
                                                                frame.physics_bones[bone].position));
+                const Vec4 written = frame.physics_bones[bone].rotation;
+                report.worst_rotation =
+                    max_of(report.worst_rotation,
+                           rotation_matrix_distance(frame.worlds.front()[bone],
+                                                    mat4_from_quat(Quat{written.x, written.y, written.z, written.w})));
             }
             writeback_reports.push_back(report);
         }
@@ -667,16 +687,35 @@ Operator make_eval_probe_operator() {
                                    asserted == 0 || worst <= 1.0e-5, buffer});
         }
         {
-            //     （见上面的 profile_request），并且**总是**用 make_bullet_physics_stepper() 建真 stepper
-            //     「通道里的骨姿态」与「求值最终输出的骨世界位置」在同一帧是同一个值 —— 物理的写回既没有迟到一
-            double worst = 0.0;
-            for (const WritebackReport& report : writeback_reports) worst = max_of(worst, report.worst_distance);
-            char buffer[320];
+            // ★ 写回到求值的那一步，两种模式**归属不同**：
+            //   * **旋转**：模式 1 与模式 2 都由刚体给（通道里的 rotation）⇒ 它必须与求值输出的世界旋转同帧相同
+            //     （判据，两种模式一视同仁：写回迟到一帧或者丢了，这里就红）；
+            //   * **位置**：只有模式 1（physics）由刚体给。模式 2（physics-and-bone）按 saba 的
+            //     DynamicAndBoneMergeMotionState::ReflectGlobalTransform 只把**旋转**写进骨骼，位置由求值从
+            //     「物理旋转后的父链」求（父骨世界 × 自己的局部平移，见 skeleton_evaluator 的 update_globals_from）
+            //     —— 所以模式 2 的位置与物理报告里的位置**必然**分开：报告里那份是这一帧发布的 FK 位置。
+            //     这里对它不设判据（判它等于把两种模式的语义混为一谈），但照样量出来，写进 detail 与 JSON。
+            double worst_position = 0.0;        // 模式 1 的位置（判据）
+            double worst_merge_position = 0.0;  // 模式 2 的位置（信息，不判）
+            double worst_rotation = 0.0;
+            for (const WritebackReport& report : writeback_reports) {
+                worst_rotation = max_of(worst_rotation, report.worst_rotation);
+                if (report.mode == "physics-and-bone") {
+                    worst_merge_position = max_of(worst_merge_position, report.worst_distance);
+                } else {
+                    worst_position = max_of(worst_position, report.worst_distance);
+                }
+            }
+            char buffer[480];
             std::snprintf(buffer, sizeof(buffer),
-                          "physics-driven bones=%zu max|eval world position - physics position|=%.9g",
-                          writeback_reports.size(), worst);
+                          "physics-driven bones=%zu max|eval world rotation - physics rotation|=%.9g (3x3, element-wise) "
+                          "| mode-1 max|eval world position - physics position|=%.9g (mode-2 position is the parent-chain "
+                          "derivation, so it differs from the FK position in the report by up to %.9g)",
+                          writeback_reports.size(), worst_rotation, worst_position, worst_merge_position);
             checks.push_back(Check{"mode-1/2 results reach the evaluation in the same frame",
-                                   writeback_reports.empty() || worst <= 1.0e-4, buffer});
+                                   writeback_reports.empty() ||
+                                       (worst_position <= 1.0e-4 && worst_rotation <= 1.0e-4),
+                                   buffer});
         }
         {
             char buffer[320];
@@ -765,7 +804,8 @@ Operator make_eval_probe_operator() {
                 if (i != 0) json += ",";
                 json += "{\"body\":" + json::quote(report.body_name) + ",\"bone\":" + json::quote(report.bone_name) +
                         ",\"mode\":" + json::quote(report.mode) + ",\"max_distance\":" +
-                        json::number(report.worst_distance) + "}";
+                        json::number(report.worst_distance) + ",\"max_rotation_delta\":" +
+                        json::number(report.worst_rotation) + "}";
             }
             json += "]";
             json += ",\"checks\":" + jchecks(checks);

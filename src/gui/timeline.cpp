@@ -1208,6 +1208,9 @@ TimelineFrameFingerprints TimelineSession::fingerprint_frame() {
             pose_hash.update(block, sizeof(block));
             const unsigned char driven = pose.physics_driven ? 1u : 0u;
             pose_hash.update(&driven, 1);
+            // 「写回的位置算不算权威」也是通道内容的一部分：模式 2 的骨位置来自父链，不写进指纹就漏了它
+            const unsigned char position = pose.physics_position ? 1u : 0u;
+            pose_hash.update(&position, 1);
         }
     }
     fingerprints.bone_sha256 = bone_hash.hex_digest();

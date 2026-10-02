@@ -1138,6 +1138,10 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
         if (posed) {
             channel.bones[bone].rotation = to_vec4(model_bone.getRotation());
             channel.bones[bone].physics_driven = true;
+            // ★ 模式 1 的位置**也**由刚体决定（整根骨的世界姿态是刚体给的）；模式 2 不是：
+            //   它的位置来自「物理旋转后的父链」（父骨世界 × 自己的局部平移），所以这一位带着 false
+            //   往下走，求值器据此只取旋转、把位置留在骨骼层级上（saba 的 btGlobal[3] = global[3]）。
+            channel.bones[bone].physics_position = binding->mode == RigidBodyMode::Physics;
         }
     }
 
