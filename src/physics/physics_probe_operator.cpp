@@ -797,7 +797,11 @@ Operator make_physics_probe_operator() {
             JsonList allowed;
             for (int value : profile.allowed_substeps) allowed.add(jint(value));
             json += ",\"substeps_allowed\":" + allowed.str();
-            json += ",\"gravity\":" + jvec3(profile.gravity) + ",\"notes\":" + jstr(profile.notes) + "}";
+            json += ",\"gravity\":" + jvec3(profile.gravity) +
+                    // 预滚与其余参数并列：机读的那一份也要看得到它，否则读这份结果的人解释不了这一次模拟。
+                    ",\"preroll\":{\"blend_steps\":" + jint(profile.preroll.blend_steps) +
+                    ",\"hold_steps\":" + jint(profile.preroll.hold_steps) + "}";
+            json += ",\"notes\":" + jstr(profile.notes) + "}";
             json += ",\"run\":{\"start_frame\":" + jint(start) + ",\"frames\":" + jint(frames) +
                     ",\"substeps\":" + jint(substeps) + ",\"steps\":" + jint(run.steps) +
                     ",\"start_frame_substeps_skipped\":" + jint(run.start_frame_substeps_skipped) +

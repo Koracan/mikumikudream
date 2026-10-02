@@ -244,14 +244,22 @@ class ProfileVersionTest(ProfileCase):
         self.assertIn("preroll.blend_steps must be >= 0", text)
 
     def test_the_probe_reads_the_preroll_out_with_the_other_parameters(self):
+        # 探针有**两条**通道，新字段必须在两条里都与其余参数并列可读：
+        #   人读的参数块（[INFO] 行）与机读的 --output profile 块（其余参数都在那里）。
         # 正控：仓库里那份（关闭值）读出来就是 0 + 0。
         data = self.probe("preroll-readout", "--synthetic", "three-modes", "--frames", "5")
         self.assertIn("preroll: blend_steps=0 hold_steps=0", data["_stdout"])
-        # 反证：换一份非零的，读出来的数必须跟着变（这条判据不是空转）。
+        for key in ("name", "schema", "version", "origin", "named_file", "frame_rate", "substeps_default",
+                    "substeps_allowed", "gravity", "preroll"):
+            self.assertIn(key, data["profile"], "profile 块里少了与其余参数并列的那一项：%s" % key)
+        self.assertEqual(data["profile"]["preroll"], {"blend_steps": 0, "hold_steps": 0})
+        # 反证：换一份非零的（7 + 3），两条通道里的数都必须跟着变 —— 这条判据不是空转。
+        # （命令行覆写那条开关落在同一个字段上；开关的接线与覆写来源的记账是另一票的事。）
         path = write_variant("preroll-nonzero", lambda p: p["preroll"].update({"blend_steps": 7, "hold_steps": 3}))
         other = self.probe("preroll-readout-nonzero", "--synthetic", "three-modes", "--frames", "5", "--profile", path)
         self.assertIn("preroll: blend_steps=7 hold_steps=3", other["_stdout"])
         self.assertNotIn("preroll: blend_steps=0 hold_steps=0", other["_stdout"])
+        self.assertEqual(other["profile"]["preroll"], {"blend_steps": 7, "hold_steps": 3})
 
 
 class SubstepsTest(ProfileCase):
