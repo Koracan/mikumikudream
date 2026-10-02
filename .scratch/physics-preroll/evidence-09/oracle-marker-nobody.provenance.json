@@ -1,0 +1,73 @@
+{
+  "schema": "mmdm.oracle.provenance/2",
+  "manual_step": true,
+  "collected": true,
+  "note": "本文件由人工在真实 MikuMikuDance 里跑 MMDBridge 采集得到；采集步骤见 docs/mmd-oracle-refresh.md",
+  "collector": "scripts/mmd_oracle_collect.py",
+  "collector_sha256": "e44febc0fd941ff22ca87dfc728b21131e5657c94750a5452b72596cebbfe5c2",
+  "collector_path": "C:\\Users\\korac\\Blender\\MikuMikuDance-t09\\mmdbridge_scripts\\mmd_oracle_collect.py",
+  "collector_note": "collector_sha256 由采集器自己算自己（在跑的那份副本，见 collector_path）；找不到副本就报错，不从配置里抄。找过的候选：与配置同目录 -> C:\\Users\\korac\\Blender\\MikuMikuDance-t09\\mmdbridge_scripts\\mmd_oracle_collect.py",
+  "config_path": "C:/Users/korac/Blender/MikuMikuDance-t09/mmdbridge_scripts\\mmd_oracle_collect.config.json",
+  "output_dir": "D:\\Koracan\\source\\cpp\\mikumikudream\\.dsh\\wt\\preroll-09\\.dsh\\probe\\out\\t09-marker-nobody",
+  "sample": "marker-nobody",
+  "operator": "ticket-08 automated run (win32 messages, no human at the keyboard)",
+  "mmdbridge_version": "1.2.4",
+  "mmd_version": "MikuMikuDance v9.32 x64 (MMDBridge build)",
+  "mmd_executables": [
+    {
+      "file": "MikuMikuDance.exe",
+      "sha256": "07516fd3bf1e6b1339836b6773a156f61bdd6f848eeb621fdda012375df313a1"
+    },
+    {
+      "file": "MikuMikuDance_CHS.exe",
+      "sha256": "882c97dc2ee706acb3501277bf5facc66b82606a006d5337ecb50e2bd4387156"
+    },
+    {
+      "file": "MikuMikuDance_CHT.exe",
+      "sha256": "8bfc02d0e8edbeb3583fbb05b0ed4729c47fbc561d7858df205e21601ceab4c9"
+    },
+    {
+      "file": "MikuMikuDance_Console.exe",
+      "sha256": "cd79c59c77bb1bd1573390081609f51d0f23d5ee59f54f31be9ab88d573820d8"
+    }
+  ],
+  "mmd_base_path": "C:/Users/korac/Blender/MikuMikuDance-t09/",
+  "export_fps": 30.0,
+  "mmd_fps": 30.0,
+  "frames": {
+    "start": 0,
+    "end": 60
+  },
+  "objects": [
+    0
+  ],
+  "bones": {
+    "0": [
+      0,
+      1,
+      2,
+      3
+    ]
+  },
+  "matrix_layout": "dump_bones（已从 D3DMATRIX 转置：平移 3/7/11）",
+  "model": {
+    "0": {
+      "path": "D:\\Koracan\\source\\cpp\\mikumikudream\\.dsh\\wt\\preroll-09\\.dsh\\probe\\fixtures\\marker-nobody.pmx",
+      "sha256": "9770a8ff0d630fee73abab0d5afecbf9d02507868fa4464814269ebdcfaae6dd"
+    }
+  },
+  "motion": {
+    "path": "D:\\Koracan\\source\\cpp\\mikumikudream\\.dsh\\wt\\preroll-09\\.dsh\\probe\\probe-marker-marker-nobody.vmd",
+    "sha256": "a45b0ee5522cb55b16cd71cd948be22f0fdcf6235ae4cdbbc10f03cd4e11fcb9"
+  },
+  "physics_reset": true,
+  "physics_reset_note": "true = 采集前做过「reset 物理 -> 播到 StartFrame -> 导」（docs/mmd-oracle-refresh.md 第 4 节第 2 步）；false = 没做过 ⇒ 帧 0 是**历史量**，不能当初始条件（ADR-0009）。这条永远是布尔：null 的意思是「没记」，不许拿来冒充「没做」。",
+  "switches": {
+    "physics_enabled": true,
+    "morph_weights": 0,
+    "ik_tracks": "untouched"
+  },
+  "notes": "\nautomation: .scratch/physics-preroll/run_08_mmd_flag.py case=marker-nobody",
+  "written_at": "2026-10-02T13:04:54Z",
+  "samples": 244
+}
