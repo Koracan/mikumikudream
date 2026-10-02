@@ -20,10 +20,23 @@ r"""无头 Blender + mmd_tools 的重放比对：烘出的产物逐帧重放，�
   * 分辨力：把产物里某一帧某一键挪 0.5 MMD 单位（= 0.04 Blender 单位）就让这一条红（见反证用例），
     比口径高两个数量级。
 
-产物**必须含物理**（纯 FK 的产物什么都验不了）：本模块用同样的输入再烘一份 --physics off 的产物，逐键比键字段：
-  1980 个旋转键 / 1835 个位置键不同，落在 **66 根骨**上（しっぽ*、アホ毛*、前髪*、左髪* 这些物理链），
-  最坏位置差 **5.62 MMD 单位 @ (帧 26, しっぽ１３)**。也就是说被判的那份产物里确实记着物理算出来的东西，
-  而它在 mmd_tools 里重放出来的那批数就是被断言的那批 —— 物理骨那一支单独判一次（键被丢了那里必红）。
+产物**必须含物理**（纯 FK 的产物什么都验不了）。这件事按**两条形状不同的轴**判 —— 用同样的输入再烘一份
+--physics off 的产物，并把产物喂回我们的求值器（bake --physics off = 纯 FK 重放）：
+
+  * **世界姿态（主轴）**：重放产物与 --physics off 的求值逐帧逐骨比世界姿态。实测最坏位置 **7.23 单位**
+    （左髪９ @ 帧 0）、最坏旋转 **64.50 度**（しっぽ２ @ 帧 13）。下界 1.0 单位 / 10 度锚在真 MMD 采集
+    （.scratch/physics-hang/evidence/mmd-bow.md：物理开 vs 关的世界位置差 2.96 / 2.23 / 4.29 单位 =
+    左髪８ / ﾈｸﾀｲ５ / 左髪９）。**把 --physics off 的产物当被判产物，这一轴读到 4e-06 单位 / 0.04 度 ⇒ 必红**
+    （$MMDM_T74_NO_PHYSICS_PRODUCT，见下）。
+  * **局部键的形状（副轴）**：物理开/关两份产物逐键比 —— 旋转键 2046 个不同（mode 2 的骨，物理该落在它的
+    **旋转**键上），材料级（> 1e-3 单位）动过的**位置**键只有 28 根骨，**全部**是 mode 1 的链
+    （しっぽ*、腰ベルト*、胸*、腰羽*）。这不是口味问题：真 MMD 采集逐字判定 mode-2 的局部偏移就是动画的
+    （残差 <= 4.4e-06 / 34 根），而**旧实现**把 mode-2 的绝对世界姿态（FK 位置 + 物理旋转）烘成了子骨的
+    局部平移键 —— base（未修）二进制上「材料级动过的位置键」里有 25 根 mode-2 的骨（最坏 4.14 单位 @
+    しっぽ１３），这条形状断言正是用来抓住那件事的（.scratch/physics-hang/issues/05-reanchor-test74.md）。
+
+  也就是说被判的那份产物里确实记着物理算出来的东西（世界轴），而它记在**该记的地方**（形状轴）——
+  而它在 mmd_tools 里重放出来的那批数就是被断言的那批（物理骨那一支单独判一次：键被丢了那里必红）。
 
 **消费者得先证明自己真的能重放**（不然那份"红"是仪器的性质，不是产品的）：按查找顺序**真的各跑一遍**，
 哪一份把产物放出来了才算数。实测两台上装的不一样：
@@ -60,11 +73,12 @@ r"""无头 Blender + mmd_tools 的重放比对：烘出的产物逐帧重放，�
   ③ 官方安装器的落点（%ProgramFiles%\Blender Foundation\Blender <版本>\blender.exe，版本号大的先看）。
   显式给了却不能用的那份 ⇒ **红**（不回落）；没给、机器上也没有可用的 Blender ⇒ **响亮 skip**
   （理由点名缺的具体东西、找过的来源与全部候选（标存在/不存在）与取回命令）。
-  负控（验收用）：$MMDM_BLENDER_EXE 指一个不存在的位置 ⇒ **红**；把 MMDM_T74_CORRUPT 设上，
-  正控那一条会拿"改坏了一帧的产物"去重放 ⇒ **必须红**。
+  控制臂（验收用）：把 MMDM_T74_NO_PHYSICS_PRODUCT 设上，"含物理"那一条会拿 **--physics off 的产物**
+  当被判产物 ⇒ **必须红**；把 MMDM_T74_CORRUPT 设上，正控那条会拿"改坏了一帧的产物"去重放 ⇒ **必须红**。
 """
 import glob
 import json
+import math
 import os
 import re
 import shutil
@@ -83,6 +97,7 @@ for extra in (HERE, os.path.join(ROOT, "tools")):
 import compare_bake_blender as cbb  # noqa: E402
 import dsh_root  # noqa: E402
 import ground_truth as gt  # noqa: E402
+import pmx_limits  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 DUMPER = os.path.join(ROOT, "tools", "blender_dump_bones.py")
@@ -109,6 +124,19 @@ SCALE = 0.08
 CORRUPTION_MMD_UNITS = 0.5
 #: "这一键被物理改过"的下限（float32 存储，1e-6 以下当没动）。
 KEY_EPSILON = 1.0e-6
+#: 「材料级」的键差下限：mode-2 的局部偏移本来就不该被物理改（真 MMD 采集：残差 <= 4.4e-06 / 34 根；
+#: 修后实测 mode-2 侧最大 3.8e-06）⇒ 1e-3 比那层噪声高 260 倍，是修后最坏正牌键差（0.409 @ しっぽ２）的
+#: 1/409；而 base（未修）那条人工产物是 5.4e-3 .. 4.14 单位 ⇒ 两侧都分得开。
+MATERIAL_MMD_UNITS = 1.0e-3
+#: 世界轴的下界：真 MMD 采集里「物理开 vs 关」的世界位置差 = 2.96 / 2.23 / 4.29 单位（左髪８ / ﾈｸﾀｲ５ /
+#: 左髪９）⇒ 1.0 单位 = 最小那个的 1/2.2；旋转 10 度相对实测 64.50 度留 6 倍。实测 7.23 单位 / 64.50 度。
+WORLD_POSITION_FLOOR = 1.0
+WORLD_ROTATION_FLOOR_DEG = 10.0
+#: 形状轴的非真空下限：「材料级动过的位置键」实测落在 28 根骨上（全是 mode-1 的链）；这一条只用来挡住
+#: 空集（空集会让形状断言真空通过），不是量级断言 —— 量级由世界轴承担。
+SHAPE_BONES_FLOOR = 10
+#: 控制臂开关（验收/诊断用）：设上之后把 **--physics off 的产物**当成被判产物 ⇒ "含物理"那一条必须红。
+NO_PHYSICS_ENV = "MMDM_T74_NO_PHYSICS_PRODUCT"
 #: 消费者侧"到底放没放动画"的门槛：参考侧动了 1e-2 单位以上、而消费侧一步都不动 ⇒ 这一份 mmd_tools
 #: 观测不到这条承诺（实测 Blender 4.5.5 + 它那份 mmd_tools：206 根骨里 0 根动过）。
 #: 判据宁可 skip 也不许把这种"仪器看不见"读成"产品错了"（更不许放宽容差）。
@@ -412,6 +440,78 @@ def product_physics_evidence(physics_on, physics_off):
             "bones": sorted(bones), "worst_pos": worst_pos, "worst_rot": worst_rot,
             "only_on": sorted({key[0] for key in on} - {key[0] for key in off}),
             "only_off": sorted({key[0] for key in off} - {key[0] for key in on})}
+
+
+def bone_rigid_modes(model_path):
+    """每根骨上有哪些刚体模式 —— 从 **PMX 字节**独立读出（tools/pmx_limits.py），不从产物反推。"""
+    model = pmx_limits.read(model_path)
+    modes = {}
+    for body in model["rigid_bodies"]:
+        bone = body["bone"]
+        if 0 <= bone < len(model["bones"]):
+            modes.setdefault(model["bones"][bone]["name"], set()).add(body["mode"])
+    return modes
+
+
+def material_position_keys(physics_on, physics_off, floor=MATERIAL_MMD_UNITS):
+    """位置键里**材料级**动过的那些（|差| > floor）按骨归并：{骨: {"worst": 差, "frame": 帧}}。
+
+    floor 的作用是把 float32 的往返噪声（实测 mode-2 侧最大 3.8e-06）与真被物理改过的键分开；
+    形状轴要问的是「动的那些位置键属于哪一类刚体」，不是「最坏差有多大」（那是世界轴的活）。
+    """
+    on = vmd_bone_keys(physics_on)
+    off = vmd_bone_keys(physics_off)
+    bones = {}
+    for key, a in on.items():
+        b = off.get(key)
+        if b is None:
+            continue
+        gap = max(abs(x - y) for x, y in zip(a["pos"], b["pos"]))
+        if gap > floor:
+            entry = bones.setdefault(key[0], {"worst": 0.0, "frame": key[1]})
+            if gap > entry["worst"]:
+                entry["worst"], entry["frame"] = gap, key[1]
+    return bones
+
+
+def rotation_angle_deg(a, b):
+    """两份列主序 4x4 的旋转部分之间的夹角（度）—— 逐帧逐骨比世界姿态用。"""
+    trace = sum(a[i] * b[j] for i, j in ((0, 0), (1, 1), (2, 2), (4, 4), (5, 5), (6, 6),
+                                         (8, 8), (9, 9), (10, 10)))
+    return math.degrees(math.acos(max(-1.0, min(1.0, (trace - 1.0) / 2.0))))
+
+
+def world_pose_gap(truth_a, truth_b):
+    """两份 ground truth（逐帧逐骨世界矩阵，MMD 空间）比**世界**位置/旋转。
+
+    这份量与被判产物**怎么编码**键无关（局部位置键 / 旋转键 / 四元数 / 欧拉角都不进来）：
+    所以它才是「产物里到底有没有物理」的主轴。
+    """
+    def load(path):
+        out = {}
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if line:
+                    record = json.loads(line)
+                    out[(record["bone"], int(record["frame"]))] = record["m"]
+        return out
+
+    a, b = load(truth_a), load(truth_b)
+    worst_pos, worst_rot, matched = (0.0, None), (0.0, None), 0
+    for key, m in a.items():
+        n = b.get(key)
+        if n is None:
+            continue
+        matched += 1
+        gap = max(abs(m[i] - n[i]) for i in (3, 7, 11))
+        if gap > worst_pos[0]:
+            worst_pos = (gap, key)
+        angle = rotation_angle_deg(m, n)
+        if angle > worst_rot[0]:
+            worst_rot = (angle, key)
+    return {"worst_pos": worst_pos, "worst_rot": worst_rot, "matched": matched,
+            "bones": sorted({key[0] for key in a}), "frames": sorted({key[1] for key in a})}
 
 
 def corrupt_one_key(src, dst, bone, frame, delta=CORRUPTION_MMD_UNITS):
@@ -732,28 +832,78 @@ class MmdToolsReplayTest(unittest.TestCase):
                                    % (note, reading["worst"], comparison["worst"]["deviation"]))
 
     def test_the_replayed_product_really_carries_physics(self):
-        """被判的那份产物必须含物理：同一输入下 --physics off 的产物是另一批数，而物理骨那一支单独判一遍。"""
-        physics = self.__class__.physics
+        """被判的那份产物必须含物理：**世界姿态**是主轴（锚在真 MMD 采集的跨臂读数上），局部键只判形状。
+
+        旧版这里钉的是「局部位置键最坏差 > 1.0」。那个数钉在**旧实现的人工产物**上（它把 mode-2 骨的绝对
+        世界姿态 = FK 位置 + 物理旋转烘成了子骨的局部平移键）；真 MMD 采集逐字判定 mode-2 的局部偏移就是
+        动画的（残差 <= 4.4e-06 / 34 根），所以那条人工产物被修掉之后那个数掉到 0.409（一条 mode-1 的链骨）
+        —— 不是产物少含了物理，是那个数本来就不该拿来做这件事。改成两条形状不同的轴：
+          * 主轴（世界）：把产物喂回求值器（--physics off = 纯 FK 重放），与 --physics off 的**求值**比世界姿态；
+          * 副轴（形状）：物理开/关两份产物逐键比 —— 材料级动过的**位置**键必须全部属于 mode-1 的链。
+        """
+        tag = os.environ.get(NO_PHYSICS_ENV)
+        product = self.__class__.fk_product if tag else self.__class__.product
+        note = ("控制臂 $%s=%s：把 **--physics off 的产物**当成被判产物 ⇒ 这一条**必须红**"
+                % (NO_PHYSICS_ENV, tag) if tag else "正控：被判的是含物理的那份产物")
+        physics = product_physics_evidence(product["vmd"], self.__class__.fk_product["vmd"])
+        replayed = run_bake(self.__class__.model, product["vmd"],
+                            os.path.join(self.__class__.work, "replay-physics-keys"), "off")
+        world = world_pose_gap(replayed["truth"], self.__class__.fk_product["truth"])
+        modes = bone_rigid_modes(self.__class__.model)
+        material = material_position_keys(product["vmd"], self.__class__.fk_product["vmd"])
+        foreign = sorted(name for name in material if 1 not in modes.get(name, set()))
         comparison = self.__class__.good
-        print("[t74] 产物（物理开）: %s（%d 字节，%d 键）" % (self.__class__.product["vmd"],
-                                                             self.__class__.product["bytes"], physics["keys_on"]))
-        print("[t74] 产物（物理关）: %s（%d 键）" % (self.__class__.fk_product["vmd"], physics["keys_off"]))
-        print("[t74] 两份产物的差    : 旋转键 %d 个、位置键 %d 个不同，落在 %d 根骨上；"
-              "最坏位置差 %.4f MMD 单位 @ (帧 %d, %s)"
-              % (physics["moved_rot"], physics["moved_pos"], len(physics["bones"]),
-                 physics["worst_pos"][0], physics["worst_pos"][1][1], physics["worst_pos"][1][0]))
+        print("[t74] %s" % note)
+        print("[t74] 被判产物      : %s（%d 字节，%d 键）"
+              % (product["vmd"], product["bytes"], physics["keys_on"]))
+        print("[t74] 物理关产物    : %s（%d 键）" % (self.__class__.fk_product["vmd"], physics["keys_off"]))
+        print("[t74] 世界轴（主轴）: 产物喂回求值器（--physics off = 纯 FK 重放）vs 物理关的求值，逐帧逐骨比世界姿态："
+              "位置最坏 %.6f 单位 @ (帧 %d, %s)（下界 %.1f）；旋转最坏 %.4f 度 @ (帧 %d, %s)（下界 %.1f）；%d 条样本"
+              % (world["worst_pos"][0], world["worst_pos"][1][1], world["worst_pos"][1][0],
+                 WORLD_POSITION_FLOOR, world["worst_rot"][0], world["worst_rot"][1][1], world["worst_rot"][1][0],
+                 WORLD_ROTATION_FLOOR_DEG, world["matched"]))
+        print("[t74] 形状轴（副轴）: 旋转键 %d 个不同；材料级（> %.0e 单位）动过的位置键落在 %d 根骨上：%s"
+              % (physics["moved_rot"], MATERIAL_MMD_UNITS, len(material),
+                 "、".join("%s(%.4f @ 帧 %d, 类别 %s)"
+                           % (name, material[name]["worst"], material[name]["frame"],
+                              ",".join(str(m) for m in sorted(modes.get(name, []))) or "无刚体")
+                           for name in sorted(material, key=lambda n: -material[n]["worst"])[:6])))
         print("[t74] 只在物理关那份里出现的骨: %s" % (physics["only_off"] or "（没有）"))
+        self.assertGreater(world["worst_pos"][0], WORLD_POSITION_FLOOR,
+                           "%s：把产物喂回求值器（纯 FK 重放）之后，它与「--physics off 的求值」的世界位置差最坏"
+                           "只有 %.6f 单位 < 下界 %.1f 单位（锚在真 MMD 采集的跨臂读数 2.96 / 2.23 / 4.29 上）"
+                           "⇒ **这份产物里没有物理**（%d 条样本，最坏在 %s @ 帧 %d）"
+                           % (note, world["worst_pos"][0], WORLD_POSITION_FLOOR, world["matched"],
+                              world["worst_pos"][1][0], world["worst_pos"][1][1]))
+        self.assertGreater(world["worst_rot"][0], WORLD_ROTATION_FLOOR_DEG,
+                           "%s：世界姿态的最坏旋转差只有 %.4f 度 < 下界 %.1f 度 ⇒ 这份产物里没有物理"
+                           "（最坏在 %s @ 帧 %d）"
+                           % (note, world["worst_rot"][0], WORLD_ROTATION_FLOOR_DEG,
+                              world["worst_rot"][1][0], world["worst_rot"][1][1]))
         self.assertGreaterEqual(physics["moved_rot"], 100,
-                                "同输入下物理开/关两份产物的旋转键只差 %d 个 ⇒ 被判的产物没含多少物理"
-                                % physics["moved_rot"])
+                                "%s：同输入下物理开/关两份产物的旋转键只差 %d 个 ⇒ 被判的产物没含多少物理"
+                                % (note, physics["moved_rot"]))
         self.assertGreaterEqual(physics["moved_pos"], 100,
-                                "同输入下物理开/关两份产物的位置键只差 %d 个 ⇒ 被判的产物没含多少物理"
-                                % physics["moved_pos"])
+                                "%s：同输入下物理开/关两份产物的位置键只差 %d 个 ⇒ 被判的产物没含多少物理"
+                                % (note, physics["moved_pos"]))
         self.assertGreaterEqual(len(physics["bones"]), 20,
-                                "物理只动了 %d 根骨 ⇒ 这条判据判的几乎不是物理" % len(physics["bones"]))
-        self.assertGreater(physics["worst_pos"][0], 1.0,
-                           "物理在最坏的那一键上只挪了 %s MMD 单位（差 %d 键，骨 %s）"
-                           % (physics["worst_pos"][0], physics["moved_pos"], physics["bones"][:6]))
+                                "%s：物理只动了 %d 根骨 ⇒ 这条判据判的几乎不是物理"
+                                % (note, len(physics["bones"])))
+        self.assertGreaterEqual(len(material), SHAPE_BONES_FLOOR,
+                                "%s：材料级（> %.0e 单位）动过的**位置**键只有 %d 根骨 < 下限 %d"
+                                " ⇒ 形状这一轴判不到东西（空集会让下一条真空通过）"
+                                % (note, MATERIAL_MMD_UNITS, len(material), SHAPE_BONES_FLOOR))
+        self.assertEqual(foreign, [],
+                         "%s：材料级动过的**位置**键里有 %d 根骨只有 mode 2 的刚体（或没有刚体）：%s"
+                         " ⇒ 物理被烘进了 mode-2 的局部平移键（旧实现的人工产物）。真 MMD 采集逐字判定 mode-2"
+                         " 的局部偏移就是动画的（残差 <= 4.4e-06 / 34 根）：物理只该落在 mode-2 的**旋转**键与"
+                         " mode-1 的位置键上。base（未修）二进制上这一条会点名 25 根、最坏 4.14 单位（しっぽ１３）；"
+                         "修后这一条是空的（材料级动过的 28 根全是 mode-1 的链）"
+                         % (note, len(foreign),
+                            "、".join("%s(%.4f @ 帧 %d, 类别 %s)"
+                                      % (name, material[name]["worst"], material[name]["frame"],
+                                         ",".join(str(m) for m in sorted(modes.get(name, []))) or "无刚体")
+                                      for name in foreign[:6])))
         bones = set(physics["bones"])
         rows = [row for row in comparison["rows"] if row["bone"] in bones]
         self.assertEqual(len(rows), FRAMES * len(bones),
