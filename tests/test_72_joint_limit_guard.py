@@ -347,16 +347,23 @@ class ChainPinnedFixtureTest(unittest.TestCase):
                          "样机的样本数应当等于 帧数 × 关节数")
 
     def test_the_joint_frames_are_the_assets_rest_data(self):
-        """仪器自证：不喂动作的那一跑第 0 帧，骨世界矩阵必须正好是骨架静置。
+        """仪器自证：不喂动作的那一跑第 0 帧，**物理写不到的那批骨**的世界矩阵必须正好是骨架静置。
 
         它一次挡住两类仪器错误：「骨世界矩阵不是世界矩阵」（局部原点当成世界的）与
         「把起始姿态当作静置」（那样这条自证在带姿态的那一跑上会大得离谱）。
+
+        起始帧自己也推进 N 个子步：本样机的 ピン0..ピン3 各自宿主一颗模式 1 刚体（正是这批骨的
+        宿主，链上再没有别的骨），所以它们在起始帧上已经离开静置（实测逐节变大，最坏 0.040631
+        单位在 ピン2 上）—— 那不是零点定错了，是这一帧真的跑了物理。判据因此分成两半：
+        物理写不到的骨必须逐位是静置，被物理写的那批**必须已经动过**（动了才说明
+        「起始帧也推进」真的落到了产物里）。
         """
         frames = self.rest
         rows = frames[min(frames)]
+        hosts = {int(body["bone"]) for body in self.model["rigid_bodies"] if body["mode"] != 0}
         worst = (0.0, "")
         for index, bone in enumerate(self.model["bones"]):
-            if index not in rows:
+            if index not in rows or index in hosts:
                 continue
             rotation, translation = world_of(rows[index])
             deviation = max(max(abs(rotation[r][c] - IDENTITY[r][c]) for r in range(3) for c in range(3)),
@@ -366,6 +373,16 @@ class ChainPinnedFixtureTest(unittest.TestCase):
         self.assertLess(worst[0], REST_SELF_CHECK,
                         "静置那一跑第 0 帧的骨 %r 不是骨架静置（偏差 %.6f）：读侧或零点定错了"
                         % (worst[1], worst[0]))
+        for index in sorted(hosts):
+            if index not in rows:
+                continue
+            bone = self.model["bones"][index]
+            rotation, translation = world_of(rows[index])
+            deviation = max(max(abs(rotation[r][c] - IDENTITY[r][c]) for r in range(3) for c in range(3)),
+                            max(abs(translation[k] - bone["origin"][k]) for k in range(3)))
+            self.assertGreater(deviation, 0.0,
+                               "宿主模式 1/2 刚体的骨 %r 在起始帧上必须已经动过（起始帧也推进 N 个子步），"
+                               "偏差 %r —— 逐位静置说明这一帧一步都没走" % (bone["name"], deviation))
 
     def test_the_posed_start_leaves_every_joint_box(self):
         """★ 判据本体 ★：起始姿态 != 静置的那一跑，每个关节的两体都不许离开自己的限位盒。

@@ -364,18 +364,23 @@ class TestBakeOutputs(unittest.TestCase):
         self.assertGreater(peak, 1.0,
                            "expected the physics to move a physics bone a lot; got %.3f at frame %d"
                            % (peak, peak_frame))
-        self.assertEqual(frame0, 0.0, "起始帧（帧 0）的输出必须逐位等于 FK 姿态：实测差值 %g" % frame0)
+        # 重锚（新契约：起始帧也推进 N 个子步）：帧 0 已经含物理，所以最早分歧帧就是起始帧自己；
+        # 帧 1 于是积累了**两帧**的物理（起始帧那 2 个子步 + 它自己那 2 个），实测 0.368236（旧语义 0.1078）。
+        self.assertGreater(frame0, 1e-3,
+                           "起始帧（帧 0）必须已经含它自己的物理：实测差值 %g" % frame0)
+        self.assertLess(frame0, first_moving, "差异必须随时间长出来：帧 0 = %g，帧 1 = %g" % (frame0, first_moving))
         self.assertGreater(first_moving, 1e-3, "起始帧之后必须真的动了：实测 %g" % first_moving)
-        self.assertLess(first_moving, 0.2, "起始帧之后的第一帧只该积累一帧的物理：实测 %g" % first_moving)
-        self.assertGreater(peak, 5.0 * first_moving,
+        self.assertLess(first_moving, 0.5,
+                        "帧 1 只该积累起始帧与它自己那两帧的物理（实测 %g；旧语义下一帧的标定是 0.2）"
+                        % first_moving)
+        self.assertGreater(peak, 2.5 * first_moving,
                            "差异必须随时间长出来（帧 1 = %g，peak = %g）" % (first_moving, peak))
         earliest_differing = min(frame for frame, value in per_frame.items() if value > 1e-6)
-        self.assertEqual(earliest_differing, 1,
-                         "最早分歧帧应当是起始帧之后的那一帧（帧 0 不许有差异）：实测 %d" % earliest_differing)
-        self.assertTrue(all(value > 1e-6 for frame, value in per_frame.items() if frame >= 1),
-                        "物理必须从帧 1 起每一帧都在产物里：只有 %d/%d 帧有差异"
-                        % (sum(1 for frame, value in per_frame.items() if frame >= 1 and value > 1e-6),
-                           len(per_frame) - 1))
+        self.assertEqual(earliest_differing, 0,
+                         "最早分歧帧就是起始帧自己（旧语义下帧 0 不许有差异）：实测 %d" % earliest_differing)
+        self.assertTrue(all(value > 1e-6 for frame, value in per_frame.items()),
+                        "物理必须在产物的每一帧里都看得见：只有 %d/%d 帧有差异"
+                        % (sum(1 for value in per_frame.values() if value > 1e-6), len(per_frame)))
         self.assertLessEqual(peak_frame, 10,
                              "峰值应当落在摆动最猛的早期：实测在帧 %d" % peak_frame)
         tail = max(per_frame[frame] for frame in sorted(per_frame)[-10:])

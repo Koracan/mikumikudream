@@ -262,8 +262,13 @@ class FallingBodyTest(PhysicsCase):
         index = body_of(data, "ball")["index"]
         first = data["frames"][0]
         last = data["frames"][-1]
-        t = (last["frame"] - first["frame"]) / FRAME_RATE
+        # 时间基重锚（每一个可见帧都推进 N 个子步，起始帧也是）：第一个采样帧**已经**走完它自己的 N 个子步，
+        # 所以从它到末帧的模拟时间是（末帧 - 首帧 + 1）帧，而不是（末帧 - 首帧）帧 —— 旧写法只在
+        # 「起始帧不推进」时等于模拟时间。实测：末帧速率 192.060699，g*t(2.0s)=196（旧时间基下界 192.733）。
+        t = (last["frame"] - first["frame"] + 1) / FRAME_RATE
         measured = speed(last, index)
+        self.assertGreater(speed(first, index), 0.0,
+                           "起始帧也推进 N 个子步 ⇒ 第一个采样帧上球已经有速度：实测 %r" % (speed(first, index),))
         self.assertGreater(measured, 0.93 * GRAVITY * t, measured)
         self.assertLess(measured, GRAVITY * t, measured)
         for frame in data["frames"]:

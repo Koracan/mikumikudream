@@ -45,8 +45,8 @@ struct H2Status {
     long long not_executed_criteria = 0;
     std::vector<H2Criterion> criteria;
     H2Window window;
-    //   scripts/h2_compare.py 的 WINDOW_NOTE：我们的起始帧输出是作者写下的姿态 + 零速度，而 oracle 侧
-    //   （MMD 预览态）的帧 0 是采集历史量，两侧的帧 0 不是同一种东西。
+    //   scripts/h2_compare.py 的 WINDOW_NOTE：我们的起始帧是这一帧推进 N 个子步之后的结果（控制骨是作者
+    //   写下的姿态，物理骨不是 FK 姿态），而 oracle 侧（MMD 预览态）的帧 0 是采集历史量，两侧不是同一种东西。
     std::string frame_zero_note;
 };
 

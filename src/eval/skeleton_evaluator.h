@@ -51,9 +51,6 @@ public:
     void set_start_frame(FrameIndex frame);                   // 显式指定（bake 从 --start 给）
     FrameIndex start_frame() const { return start_frame_; }   // 未求值过时是 kStartFrameAuto
     bool start_frame_explicit() const { return start_frame_explicit_; }
-    bool is_start_frame(FrameIndex frame) const {
-        return start_frame_ != kStartFrameAuto && frame == start_frame_;
-    }
 
     void evaluate(Scene& scene, FrameIndex frame);
 

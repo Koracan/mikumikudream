@@ -15,10 +15,14 @@ TMP = os.path.join(ROOT, "build", "test-tmp", "t03-start-frame")
 
 START = 10
 SUBSTEPS = 2
+# 一帧的自由落体（N=2 个子步）：起始帧自己也要走这么多，所以它也是「起始帧已经离开作者姿态」的标尺。
 ONE_FRAME_FALL = 0.08163011
 FALL_TOLERANCE = 1e-3
-MODELED_POSE_FALL_AT_THE_START_FRAME = 0.31496548
-MODELED_POSE_FALL_AT_FIRST_MOVING_FRAME = 0.505374427
+# 从起始帧姿态起走的 4 个子步（起始帧那 2 个 + 下一帧那 2 个）的落体位移：
+# 辛普勒欧拉逐子步累加，位移正比于 (1+2+3+4)，正好是一帧落体的 10/3 倍（实测 0.27203917）。
+TWO_FRAME_FALL = ONE_FRAME_FALL * 10.0 / 3.0
+CONTROL_BONES = ("全ての親", "地面")
+PHYSICS_BONE = "落下物"
 
 
 def run_mmdm(*args, timeout=600):
@@ -88,40 +92,44 @@ class StartFrameIsTheAuthorPoseTest(unittest.TestCase):
         bone = "落下物"
         self.assertGreater(max_abs_diff(self.fk[(START, bone)], self.fk[(START + 1, bone)]), 1e-3)
 
-    def test_start_frame_output_is_the_fk_pose_bit_for_bit(self):
-        worst = 0.0
-        worst_key = None
-        for key, matrix in self.fk.items():
-            if key[0] != START:
-                continue
-            diff = max_abs_diff(matrix, self.phys[key])
-            if diff > worst:
-                worst, worst_key = diff, key
-        self.assertEqual(worst, 0.0,
-                         "起始帧（帧 %d）的物理输出与 FK 姿态不逐位相同：最大差 %r 在 %r"
-                         % (START, worst, worst_key))
+    def test_the_start_frame_is_the_authors_pose_for_control_bones_only(self):
+        # 新契约：控制骨在起始帧**逐位**等于作者写下的姿态（物理从不写控制骨，这是它不变的原因）；
+        # 物理骨在起始帧**不再**等于 FK 姿态 —— 起始帧也推进 N 个子步，这一帧的输出已经是那之后的物理结果。
+        for bone in CONTROL_BONES:
+            self.assertEqual(max_abs_diff(self.fk[(START, bone)], self.phys[(START, bone)]), 0.0,
+                             "控制骨 %s 在帧 %d 上必须逐位等于作者写下的姿态" % (bone, START))
+        advanced = max_abs_diff(self.fk[(START, PHYSICS_BONE)], self.phys[(START, PHYSICS_BONE)])
+        self.assertAlmostEqual(advanced, ONE_FRAME_FALL, delta=FALL_TOLERANCE,
+                               msg="物理骨 %s 在起始帧上必须已经走完这一帧自己的 %d 个子步（= 一帧的自由落体 %r）；"
+                                   "旧语义（起始帧不推进）在这里给出 0：实测 %r"
+                                   % (PHYSICS_BONE, SUBSTEPS, ONE_FRAME_FALL, advanced))
 
-    def test_the_start_frame_is_the_only_frame_that_equals_fk(self):
-        bone = "落下物"
-        self.assertGreater(max_abs_diff(self.fk[(START + 1, bone)], self.phys[(START + 1, bone)]), 1e-3)
+    def test_no_frame_equals_fk_not_even_the_start_frame(self):
+        # 旧语义「起始帧是唯一等于 FK 姿态的那一帧」的反面：起始帧也推进 N 个子步，所以它也不再等于 FK。
+        for frame in (START, START + 1):
+            self.assertGreater(max_abs_diff(self.fk[(frame, PHYSICS_BONE)], self.phys[(frame, PHYSICS_BONE)]), 1e-3,
+                               "帧 %d 的物理骨输出不该等于 FK 姿态（每一个可见帧都推进 N 个子步）" % frame)
 
     def test_the_first_moving_frame_starts_from_the_animated_pose(self):
-        bone = "落下物"
-        observed = self.fk[(START, bone)][7] - self.phys[(START + 1, bone)][7]
-        self.assertAlmostEqual(observed, ONE_FRAME_FALL, delta=FALL_TOLERANCE,
-                               msg="FK(10)-phys(11) = %r，期望约 %r（一帧的自由落体）；"
-                                   "建模姿态初值实测 %r"
-                                   % (observed, ONE_FRAME_FALL, MODELED_POSE_FALL_AT_FIRST_MOVING_FRAME))
+        # 世界仍然在起始帧上从**该帧的姿态、零速度**建起来，但起始帧自己也走完 N 个子步：
+        # 于是帧 START+1 的输出 = 4 个子步的落体（起始帧那 2 个 + 它自己那 2 个），
+        # 位移正比于 (1+2+3+4)，正好是「一帧落体」的 10/3 倍。
+        observed = self.fk[(START, PHYSICS_BONE)][7] - self.phys[(START + 1, PHYSICS_BONE)][7]
+        self.assertAlmostEqual(observed, TWO_FRAME_FALL, delta=FALL_TOLERANCE,
+                               msg="FK(10)-phys(11) = %r，期望约 %r（4 个子步的自由落体 = 一帧落体 %r 的 10/3 倍）；"
+                                   "旧语义（起始帧不推进）在这里只积累一帧"
+                                   % (observed, TWO_FRAME_FALL, ONE_FRAME_FALL))
 
     def test_frame_zero_is_not_the_start_frame(self):
-        bone = "落下物"
-        self.assertGreater(abs(self.fk[(START, bone)][7] - self.phys_start0[(0, bone)][7]), 0.2,
+        self.assertGreater(abs(self.fk[(START, PHYSICS_BONE)][7] - self.phys_start0[(0, PHYSICS_BONE)][7]), 0.2,
                            "帧 0 与帧 10 的 FK 姿态应当差着动作走过的位移")
-        self.assertGreater(max_abs_diff(self.fk[(START, bone)], self.phys_start0[(START, bone)]), 1e-3,
+        self.assertGreater(max_abs_diff(self.fk[(START, PHYSICS_BONE)], self.phys_start0[(START, PHYSICS_BONE)]), 1e-3,
                            "--start 0 跑到帧 10 时帧 10 必须已经含物理（它的起始帧是 0）")
-        self.assertEqual(max_abs_diff(self.fk[(START, bone)], self.phys[(START, bone)]), 0.0)
+        # 起始帧（帧 10）自己也要推进：它的输出必须已经离开 FK 姿态（旧语义在这里断言逐位相等）。
+        self.assertGreater(max_abs_diff(self.fk[(START, PHYSICS_BONE)], self.phys[(START, PHYSICS_BONE)]), 1e-3,
+                           "--start 10 的起始帧也推进 N 个子步，所以它不该再等于 FK 姿态")
 
-    def test_bake_delivers_the_fk_pose_at_the_start_frame(self):
+    def test_bake_delivers_the_start_frames_own_physics(self):
         out_dir = workdir("bake")
         proc = run_mmdm("bake", "--model", DROP, "--motion", DROP_VMD, "--output-dir", out_dir,
                         "--profile", PROFILE, "--substeps", str(SUBSTEPS), "--start", str(START),
@@ -134,14 +142,23 @@ class StartFrameIsTheAuthorPoseTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         truth = load_worlds(os.path.join(out_dir, "gt.jsonl"))
         baked = load_worlds(replay)
-        bone = "落下物"
-        self.assertEqual(max_abs_diff(self.fk[(START, bone)], truth[(START, bone)]), 0.0,
-                         "起始帧的求值输出必须逐位等于该帧的 FK 姿态（ground-truth dump 与 FK dump 比）")
-        self.assertGreater(max_abs_diff(self.fk[(START + 1, bone)], truth[(START + 1, bone)]), 0.05,
+        # 控制骨：起始帧上 ground-truth 与烘出的产物都还是作者写下的姿态（逐位）。
+        for bone in CONTROL_BONES:
+            self.assertEqual(max_abs_diff(self.fk[(START, bone)], truth[(START, bone)]), 0.0,
+                             "控制骨 %s 的起始帧求值输出必须逐位等于作者写下的姿态" % bone)
+            self.assertEqual(max_abs_diff(self.fk[(START, bone)], baked[(START, bone)]), 0.0,
+                             "烘出的产物在起始帧上必须逐位保留控制骨 %s 的作者姿态" % bone)
+        # 物理骨：起始帧的求值输出已经是这一帧自己的 N 个子步之后的结果（不再等于 FK 姿态），
+        # 而烘出的产物与它逐位相同 —— 物理已经进了产物的第一帧。
+        self.assertGreater(max_abs_diff(self.fk[(START, PHYSICS_BONE)], truth[(START, PHYSICS_BONE)]), 1e-3,
+                           "起始帧的求值输出必须已经含这一帧自己的物理（旧语义在这里逐位等于 FK 姿态）")
+        self.assertEqual(max_abs_diff(self.phys[(START, PHYSICS_BONE)], truth[(START, PHYSICS_BONE)]), 0.0,
+                         "同一起始帧 + 同一帧号 ⇒ 逐位相同：bake 的 ground-truth 必须等于独立的 dump_bones 结果")
+        self.assertEqual(max_abs_diff(truth[(START, PHYSICS_BONE)], baked[(START, PHYSICS_BONE)]), 0.0,
+                         "烘出的产物在起始帧上必须逐位等于求值输出（物理已经进产物）")
+        self.assertGreater(max_abs_diff(self.fk[(START + 1, PHYSICS_BONE)], truth[(START + 1, PHYSICS_BONE)]), 0.05,
                            "起始帧之后必须真的有物理，否则上面那条相等是空转的")
-        self.assertEqual(max_abs_diff(self.fk[(START, bone)], baked[(START, bone)]), 0.0,
-                         "烘出的产物在起始帧上必须逐位等于作者写下的姿态")
-        self.assertGreater(max_abs_diff(self.fk[(START + 1, bone)], baked[(START + 1, bone)]), 0.05,
+        self.assertGreater(max_abs_diff(self.fk[(START + 1, PHYSICS_BONE)], baked[(START + 1, PHYSICS_BONE)]), 0.05,
                            "起始帧之后必须真的有物理进产物")
 
     def test_bake_records_the_start_frame_in_the_manifest(self):
@@ -167,28 +184,40 @@ class PhysicsProbeStartFrameTest(unittest.TestCase):
         cls.one = probe("one", "--model", DROP, "--frames", "1", "--start", str(START))
         cls.two = probe("two", "--model", DROP, "--frames", "2", "--start", str(START))
 
-    def test_no_substep_is_taken_in_the_start_frame(self):
+    def test_the_start_frame_advances_the_same_substeps_as_every_other_frame(self):
+        # 新契约：记账只有「steps == frames x N」这一栏，没有「跳过」这一栏。
         run = self.one["run"]
-        self.assertIn("start_frame_substeps_skipped", run,
-                      "physics_probe 必须把起始帧跳过的子步数写进 run（ADR-0009 的可断言证据）")
-        self.assertEqual(run["start_frame_substeps_skipped"], SUBSTEPS, run)
-        self.assertEqual(run["steps"], 0, run)
-        self.assertEqual(self.two["run"]["steps"], SUBSTEPS,
-                         "第二帧（= 起始帧之后）必须照常推进：跳过只发生在起始帧上")
+        self.assertNotIn("start_frame_substeps_skipped", run,
+                         "起始帧不再有「跳过」这一栏：记账就是 frames x N")
+        self.assertNotIn("start_frame_advanced", run, run)
+        self.assertEqual(run["steps"], SUBSTEPS, run)
+        self.assertEqual(run["frames"] * run["substeps"], run["steps"], run)
+        self.assertEqual(self.two["run"]["steps"], 2 * SUBSTEPS,
+                         "每一帧都推进 N 个子步（含起始帧）")
 
-    def test_every_body_is_at_rest_at_the_start_frame(self):
+    def test_the_start_frame_sample_is_the_world_after_its_own_substeps(self):
         sample = self.one["frames"][-1]
         self.assertEqual(sample["frame"], START)
+        # 模式 0（跟随骨）仍然是刚性跟随：起始帧上它一动不动。
         for index, body in enumerate(self.one["rigid_bodies"]):
+            if body["mode"] != "follow-bone":
+                continue
             state = sample["bodies"][index]
             self.assertEqual(list(state[7:10]), [0.0, 0.0, 0.0],
-                             "起始帧上 %s 的线速度必须为 0，实测 %r" % (body["name"], state[7:10]))
+                             "起始帧上跟随骨刚体 %s 的线速度必须为 0，实测 %r" % (body["name"], state[7:10]))
             self.assertEqual(list(state[10:13]), [0.0, 0.0, 0.0],
-                             "起始帧上 %s 的角速度必须为 0，实测 %r" % (body["name"], state[10:13]))
+                             "起始帧上跟随骨刚体 %s 的角速度必须为 0，实测 %r" % (body["name"], state[10:13]))
+        # 动态刚体：起始帧的采样是这一帧自己的 N 个子步**之后**，所以它已经离开作者写下的位置、并且已经有速度。
+        falling = [b for b in self.one["rigid_bodies"] if b["name"] == PHYSICS_BONE][0]
+        state = sample["bodies"][falling["index"]]
+        self.assertAlmostEqual(state[1], falling["initial_position"][1] - ONE_FRAME_FALL, delta=FALL_TOLERANCE,
+                               msg="起始帧的采样应当已经落下一帧（%r）：实测 y=%r" % (ONE_FRAME_FALL, state[1]))
+        self.assertLess(state[8], -1.0, "起始帧的采样上它已经在下落：实测 vy=%r" % (state[8],))
         after = self.two["frames"][-1]
-        falling = [b for b in self.two["rigid_bodies"] if b["name"] == "落下物"][0]["index"]
-        self.assertLess(after["bodies"][falling][8], -1.0,
-                        "起始帧之后必须真的在落：实测 %r" % (after["bodies"][falling][8],))
+        self.assertLess(after["bodies"][falling["index"]][8], -1.0,
+                        "起始帧之后必须真的在落：实测 %r" % (after["bodies"][falling["index"]][8],))
+        self.assertLess(after["bodies"][falling["index"]][1], state[1],
+                        "第二帧的采样必须比起始帧更低：%r -> %r" % (state[1], after["bodies"][falling["index"]][1]))
 
     def test_the_probe_reports_the_zeroed_initial_state(self):
         for body in self.one["rigid_bodies"]:

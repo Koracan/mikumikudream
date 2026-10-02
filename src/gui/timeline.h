@@ -95,7 +95,7 @@ struct TimelineFrameSample {
     bool frame_mismatch = false;               // 同一帧第二次被算出来（回溯之后）与第一次不同 ⇒ 当场红
     bool cache_mismatch = false;               // 缓存交回的是**别的帧**的数据 ⇒ 当场红（缓存不是加速器了）
     bool wrote_edit = false;                   // 这一次真的往编辑数据里写了东西（只有注入会为真）
-    bool physics_advanced = false;             // 这一次真的推进过 substep（起始帧上是 false）
+    bool physics_advanced = false;             // 这一次真的推进过 substep（每一个可见帧都是，含起始帧）
     FrameIndex phys_world_frame = -1;          // 这一次**推进/重建**之前世界停在哪一帧
     TimelineFrameFingerprints frames;
     std::string edit_sha256;                   // 这一帧之后编辑数据的摘要（逐请求）

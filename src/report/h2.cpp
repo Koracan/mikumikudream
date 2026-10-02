@@ -42,8 +42,10 @@ bool read_text_file(const std::string& path, std::string* out, std::string* err)
 
 // 它是 H2 只在稳态窗上判定的理由：帧 0 的绝对量在两侧不是同一种东西。
 const char* const kFrameZeroNote =
-    "帧 0 的绝对量不可比：我们的起始帧按 ADR-0009 是作者写下的姿态 + 零速度，而 oracle 侧（MMD 预览态）的"
-    "帧 0 是采集历史量（速度/位置取决于用户从哪里开始拖），所以 H2 只在稳态窗上判定（丢掉的帧数见 window）。";
+    "帧 0 的绝对量不可比：我们的起始帧是物理从该帧的姿态、零速度起跑并**在这一帧内推进 N 个子步之后**的结果"
+    "（控制骨逐位是作者写下的姿态，物理骨既不是 FK 姿态也不是零速度，所以最前面几帧是收敛暂态），"
+    "而 oracle 侧（MMD 预览态）的帧 0 是采集历史量（速度/位置取决于用户从哪里开始拖），"
+    "所以 H2 只在稳态窗上判定（丢掉的帧数见 window）。";
 
 H2Status not_executed(const std::string& path, const std::string& reason, const std::string& detail) {
     H2Status status;

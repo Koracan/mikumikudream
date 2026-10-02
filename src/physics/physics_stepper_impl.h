@@ -99,8 +99,8 @@ public:
     bool world_built() const;
     const PhysicsRunReport& report() const { return report_; }
 
-    // 一次 substep 都不调用）。end_frame 在 false 时**不回写姿态通道** —— 起始帧的输出因此逐位等于该帧的
-    // FK 姿态（写回会动姿态通道，而起始帧上物理不许动它）。
+    // 一次 substep 都不调用）。end_frame 只在真的走过 substep 时才回写姿态通道；没走过时通道里留的是
+    // publish_pose() 刚发布的 FK 姿态。
     bool last_frame_advanced() const;
 
     void current_body_samples(std::vector<PhysicsBodySample>& out) const;

@@ -958,7 +958,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                             loaded.profile.origin_name() + "), " + std::to_string(request_.substeps) +
                             " substep(s), step_seconds=" +
                             double_text(loaded.profile.step_seconds(request_.substeps)) +
-                            " -> 物理真的推进，写回落在姿态通道上（ADR-0009：起始帧内一步都不推进）");
+                            " -> 物理真的推进，写回落在姿态通道上（每一个可见帧，含起始帧，都推进 N 个子步）");
     } else {
         meta_.profile = "none";
         meta_.profile_origin = "null-stepper";

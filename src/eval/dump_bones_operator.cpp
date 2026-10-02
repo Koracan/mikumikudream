@@ -94,7 +94,7 @@ Operator make_dump_bones_operator() {
     op.params = {
         {"model", true, true, "PMX/PMD file to read"},
         {"motion", false, true, "VMD motion file to read (optional; without it the model stays at its rest pose)"},
-        {"start", false, true, "first frame to simulate from (default 0): the physics world is rebuilt here from this frame's pose with zero velocities, and this frame itself is not advanced, so it means start simulating here, not clip out a range -- to clip, evaluate 0..end and cut afterwards"},
+        {"start", false, true, "first frame to simulate from (default 0): the physics world is rebuilt here from this frame's pose with zero velocities and then this frame advances its substeps like every other visible frame, so it means start simulating here, not clip out a range -- to clip, evaluate 0..end and cut afterwards"},
         {"end", false, true, "last frame to write (default: the motion's last key)"},
         {"output", true, true, "output file (JSONL for --format json, CSV for --format csv)"},
         {"format", false, true, "json (default) or csv"},
