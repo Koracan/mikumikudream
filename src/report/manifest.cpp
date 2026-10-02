@@ -141,6 +141,57 @@ bool read_operator(const Value& value, const std::string& manifest_path, const s
     return true;
 }
 
+bool read_joint_box_family(const Value& value, const std::string& where, const std::string& manifest_path,
+                           ManifestJointBoxFamily* out, std::string* err) {
+    if (!value.is_object()) {
+        set_err(err, "manifest '" + manifest_path + "' " + where + " must be an object");
+        return false;
+    }
+    long long judged = 0;
+    long long violating = 0;
+    long long axis = 0;
+    if (!take_int(value, where + ".judged", manifest_path, true, &judged, err)) return false;
+    if (!take_int(value, where + ".violating", manifest_path, true, &violating, err)) return false;
+    if (!take_double(value, where + ".worst_excess", manifest_path, true, &out->worst_excess, err)) return false;
+    if (!take_string(value, where + ".worst_joint", manifest_path, true, &out->worst_joint, err)) return false;
+    if (!take_int(value, where + ".worst_axis", manifest_path, true, &axis, err)) return false;
+    out->judged = static_cast<int>(judged);
+    out->violating = static_cast<int>(violating);
+    out->worst_axis = static_cast<int>(axis);
+    if (out->judged < 0 || out->violating < 0 || out->violating > out->judged) {
+        set_err(err, "manifest '" + manifest_path + "' " + where +
+                         ".violating must be within 0..judged");
+        return false;
+    }
+    if (out->worst_axis < -1 || out->worst_axis > 2) {
+        set_err(err, "manifest '" + manifest_path + "' " + where + ".worst_axis must be -1..2");
+        return false;
+    }
+    return true;
+}
+
+bool read_joint_box_snapshot(const Value& value, const std::string& where, const std::string& manifest_path,
+                             ManifestJointBoxSnapshot* out, std::string* err) {
+    if (!value.is_object()) {
+        set_err(err, "manifest '" + manifest_path + "' " + where + " must be an object");
+        return false;
+    }
+    if (!take_int(value, where + ".frame", manifest_path, true, &out->frame, err)) return false;
+    const Value* translation = nullptr;
+    const Value* angular = nullptr;
+    if (!take_object(value, where + ".translation", manifest_path, true, &translation, err)) return false;
+    if (!take_object(value, where + ".angular", manifest_path, true, &angular, err)) return false;
+    if (!read_joint_box_family(*translation, where + ".translation", manifest_path, &out->translation, err)) {
+        return false;
+    }
+    if (!read_joint_box_family(*angular, where + ".angular", manifest_path, &out->angular, err)) return false;
+    if (out->frame < 0) {
+        set_err(err, "manifest '" + manifest_path + "' " + where + ".frame must not be negative");
+        return false;
+    }
+    return true;
+}
+
 bool validate_entries(const std::vector<ManifestEntry>& entries, const std::string& field, std::string* err) {
     for (std::size_t i = 0; i < entries.size(); ++i) {
         const ManifestEntry& entry = entries[i];
@@ -202,9 +253,97 @@ bool validate_for_write(const Manifest& manifest, std::string* err) {
             return false;
         }
     }
+    if (manifest.physics_inputs.recorded) {
+        const ManifestPhysicsInputs& inputs = manifest.physics_inputs;
+        if (inputs.profile_name.empty()) {
+            set_err(err, "physics_inputs.profile_name must not be empty");
+            return false;
+        }
+        if (!is_sha256_hex(inputs.profile_sha256)) {
+            set_err(err, "physics_inputs.profile_sha256 is not a 64-char lowercase hex digest: '" +
+                             inputs.profile_sha256 + "'");
+            return false;
+        }
+        if (inputs.substeps < 1 || inputs.profile_version < 1 || inputs.start_frame < 0 ||
+            inputs.preroll_blend_steps < 0 || inputs.preroll_hold_steps < 0) {
+            set_err(err, "physics_inputs carries an out-of-range value");
+            return false;
+        }
+    }
+    if (manifest.settling.recorded) {
+        const ManifestSettling& settling = manifest.settling;
+        if (settling.blend_steps < 0 || settling.hold_steps < 0 || settling.steps < 0 || settling.dynamic_bodies < 0) {
+            set_err(err, "settling carries a negative value");
+            return false;
+        }
+    }
+    if (manifest.feasibility.recorded) {
+        const ManifestJointBoxSnapshot* snapshots[2] = {&manifest.feasibility.preroll_end,
+                                                        &manifest.feasibility.start_frame};
+        for (const ManifestJointBoxSnapshot* snapshot : snapshots) {
+            const ManifestJointBoxFamily* families[2] = {&snapshot->translation, &snapshot->angular};
+            for (const ManifestJointBoxFamily* family : families) {
+                if (family->judged < 0 || family->violating < 0 || family->violating > family->judged ||
+                    family->worst_axis < -1 || family->worst_axis > 2) {
+                    set_err(err, "start_pose_feasibility carries an inconsistent joint box family");
+                    return false;
+                }
+            }
+            if (snapshot->frame < 0) {
+                set_err(err, "start_pose_feasibility carries a negative frame");
+                return false;
+            }
+        }
+    }
     if (!validate_entries(manifest.inputs, "inputs", err)) return false;
     if (!validate_entries(manifest.outputs, "outputs", err)) return false;
     return true;
+}
+
+std::string joint_box_family_json(const ManifestJointBoxFamily& family) {
+    return "{\"judged\":" + json::integer(family.judged) + ",\"violating\":" + json::integer(family.violating) +
+           ",\"worst_excess\":" + json::number(family.worst_excess) +
+           ",\"worst_joint\":" + json::quote(family.worst_joint) +
+           ",\"worst_axis\":" + json::integer(family.worst_axis) + "}";
+}
+
+std::string joint_box_snapshot_json(const ManifestJointBoxSnapshot& snapshot) {
+    return "{\"frame\":" + json::integer(snapshot.frame) +
+           ",\"translation\":" + joint_box_family_json(snapshot.translation) +
+           ",\"angular\":" + joint_box_family_json(snapshot.angular) + "}";
+}
+
+std::string physics_inputs_json(const ManifestPhysicsInputs& inputs) {
+    return "{\"profile_name\":" + json::quote(inputs.profile_name) +
+           ",\"profile_version\":" + json::integer(inputs.profile_version) +
+           ",\"profile_sha256\":" + json::quote(inputs.profile_sha256) +
+           ",\"profile_origin\":" + json::quote(inputs.profile_origin) +
+           ",\"profile_source\":" + json::quote(inputs.profile_source) +
+           ",\"substeps\":" + json::integer(inputs.substeps) +
+           ",\"substeps_source\":" + json::quote(inputs.substeps_source) +
+           ",\"gravity\":[" + json::number(inputs.gravity[0]) + "," + json::number(inputs.gravity[1]) + "," +
+           json::number(inputs.gravity[2]) + "]" +
+           ",\"gravity_source\":" + json::quote(inputs.gravity_source) +
+           ",\"start_frame\":" + json::integer(inputs.start_frame) +
+           ",\"start_frame_source\":" + json::quote(inputs.start_frame_source) +
+           ",\"preroll_blend_steps\":" + json::integer(inputs.preroll_blend_steps) +
+           ",\"preroll_hold_steps\":" + json::integer(inputs.preroll_hold_steps) +
+           ",\"preroll_source\":" + json::quote(inputs.preroll_source) + "}";
+}
+
+std::string settling_json(const ManifestSettling& settling) {
+    return "{\"blend_steps\":" + json::integer(settling.blend_steps) +
+           ",\"hold_steps\":" + json::integer(settling.hold_steps) +
+           ",\"steps\":" + json::integer(settling.steps) +
+           ",\"dynamic_bodies\":" + json::integer(settling.dynamic_bodies) +
+           ",\"max_linear_velocity\":" + json::number(settling.max_linear_velocity) +
+           ",\"max_angular_velocity\":" + json::number(settling.max_angular_velocity) +
+           ",\"max_step_displacement\":" + json::number(settling.max_step_displacement) + "}";
+}
+
+std::string feasibility_json(const ManifestStartPoseFeasibility& feasibility) {
+    return "{\"tolerance\":0,\"preroll_end\":" + joint_box_snapshot_json(feasibility.preroll_end) +
+           ",\"start_frame\":" + joint_box_snapshot_json(feasibility.start_frame) + "}";
 }
 
 std::string entry_json(const ManifestEntry& entry) {
@@ -364,6 +503,15 @@ std::string manifest_json(const Manifest& manifest, bool stamp) {
         out += ",\"start_frame\":" + json::integer(manifest.physics.start_frame);
     }
     out += "}";
+    if (manifest.physics_inputs.recorded) {
+        out += ",\"physics_inputs\":" + physics_inputs_json(manifest.physics_inputs);
+    }
+    if (manifest.settling.recorded) {
+        out += ",\"settling\":" + settling_json(manifest.settling);
+    }
+    if (manifest.feasibility.recorded) {
+        out += ",\"start_pose_feasibility\":" + feasibility_json(manifest.feasibility);
+    }
     out += ",\"inputs\":" + list_json(manifest.inputs, entry_json);
     out += ",\"outputs\":" + list_json(manifest.outputs, entry_json);
     out += ",\"operators\":" + list_json(manifest.operators, operator_json);
@@ -514,6 +662,129 @@ bool read_manifest(const std::string& path, Manifest* out, std::string* err) {
             set_err(err, "manifest '" + path + "' physics.start_frame must not be negative");
             return false;
         }
+    }
+
+    // 有效输入集 / 收敛残差 / 起始姿态可行性的两个快照：**可选**段。没记过与记了 0 是两件事，
+    // 所以缺席时不填默认值（recorded 保持 false），合成时"两份都记了"才逐项比较。
+    if (const Value* effective = root.find("physics_inputs"); effective != nullptr) {
+        if (!effective->is_object()) {
+            set_err(err, "manifest '" + path + "' field 'physics_inputs' must be an object");
+            return false;
+        }
+        ManifestPhysicsInputs& out = manifest.physics_inputs;
+        long long version = 0;
+        long long substeps = 0;
+        long long start_frame = 0;
+        long long blend = 0;
+        long long hold = 0;
+        if (!take_string(*effective, "physics_inputs.profile_name", path, true, &out.profile_name, err)) return false;
+        if (!take_int(*effective, "physics_inputs.profile_version", path, true, &version, err)) return false;
+        if (!take_string(*effective, "physics_inputs.profile_sha256", path, true, &out.profile_sha256, err))
+            return false;
+        if (!take_string(*effective, "physics_inputs.profile_origin", path, true, &out.profile_origin, err))
+            return false;
+        if (!take_string(*effective, "physics_inputs.profile_source", path, true, &out.profile_source, err))
+            return false;
+        if (!take_int(*effective, "physics_inputs.substeps", path, true, &substeps, err)) return false;
+        if (!take_string(*effective, "physics_inputs.substeps_source", path, true, &out.substeps_source, err))
+            return false;
+        const Value* gravity = nullptr;
+        if (!take_array(*effective, "physics_inputs.gravity", path, true, &gravity, err)) return false;
+        if (gravity->array.size() != 3) {
+            set_err(err, "manifest '" + path + "' physics_inputs.gravity must have 3 numbers");
+            return false;
+        }
+        for (std::size_t i = 0; i < 3; ++i) {
+            if (!gravity->array[i].is_number()) {
+                set_err(err, "manifest '" + path + "' physics_inputs.gravity[" + std::to_string(i) +
+                                 "] must be a number");
+                return false;
+            }
+            out.gravity[i] = gravity->array[i].number;
+        }
+        if (!take_string(*effective, "physics_inputs.gravity_source", path, true, &out.gravity_source, err))
+            return false;
+        if (!take_int(*effective, "physics_inputs.start_frame", path, true, &start_frame, err)) return false;
+        if (!take_string(*effective, "physics_inputs.start_frame_source", path, true, &out.start_frame_source, err))
+            return false;
+        if (!take_int(*effective, "physics_inputs.preroll_blend_steps", path, true, &blend, err)) return false;
+        if (!take_int(*effective, "physics_inputs.preroll_hold_steps", path, true, &hold, err)) return false;
+        if (!take_string(*effective, "physics_inputs.preroll_source", path, true, &out.preroll_source, err))
+            return false;
+        if (!is_sha256_hex(out.profile_sha256)) {
+            set_err(err, "manifest '" + path + "' physics_inputs.profile_sha256 is not a 64-char lowercase hex "
+                                              "digest: '" + out.profile_sha256 + "'");
+            return false;
+        }
+        if (out.profile_name.empty()) {
+            set_err(err, "manifest '" + path + "' physics_inputs.profile_name must not be empty");
+            return false;
+        }
+        if (version < 1 || substeps < 1 || start_frame < 0 || blend < 0 || hold < 0) {
+            set_err(err, "manifest '" + path + "' physics_inputs carries an out-of-range value (profile_version " +
+                             std::to_string(version) + ", substeps " + std::to_string(substeps) + ", start_frame " +
+                             std::to_string(start_frame) + ", preroll " + std::to_string(blend) + "+" +
+                             std::to_string(hold) + ")");
+            return false;
+        }
+        out.profile_version = version;
+        out.substeps = static_cast<int>(substeps);
+        out.start_frame = start_frame;
+        out.preroll_blend_steps = static_cast<int>(blend);
+        out.preroll_hold_steps = static_cast<int>(hold);
+        out.recorded = true;
+    }
+    if (const Value* settling = root.find("settling"); settling != nullptr) {
+        if (!settling->is_object()) {
+            set_err(err, "manifest '" + path + "' field 'settling' must be an object");
+            return false;
+        }
+        ManifestSettling& out = manifest.settling;
+        long long blend = 0;
+        long long hold = 0;
+        long long steps = 0;
+        long long bodies = 0;
+        if (!take_int(*settling, "settling.blend_steps", path, true, &blend, err)) return false;
+        if (!take_int(*settling, "settling.hold_steps", path, true, &hold, err)) return false;
+        if (!take_int(*settling, "settling.steps", path, true, &steps, err)) return false;
+        if (!take_int(*settling, "settling.dynamic_bodies", path, true, &bodies, err)) return false;
+        if (!take_double(*settling, "settling.max_linear_velocity", path, true, &out.max_linear_velocity, err))
+            return false;
+        if (!take_double(*settling, "settling.max_angular_velocity", path, true, &out.max_angular_velocity, err))
+            return false;
+        if (!take_double(*settling, "settling.max_step_displacement", path, true, &out.max_step_displacement, err))
+            return false;
+        if (blend < 0 || hold < 0 || steps < 0 || bodies < 0) {
+            set_err(err, "manifest '" + path + "' settling carries a negative value");
+            return false;
+        }
+        out.blend_steps = static_cast<int>(blend);
+        out.hold_steps = static_cast<int>(hold);
+        out.steps = steps;
+        out.dynamic_bodies = static_cast<int>(bodies);
+        out.recorded = true;
+    }
+    if (const Value* feasibility = root.find("start_pose_feasibility"); feasibility != nullptr) {
+        if (!feasibility->is_object()) {
+            set_err(err, "manifest '" + path + "' field 'start_pose_feasibility' must be an object");
+            return false;
+        }
+        const Value* preroll_end = nullptr;
+        const Value* start_frame = nullptr;
+        if (!take_double(*feasibility, "start_pose_feasibility.tolerance", path, true, nullptr, err)) return false;
+        if (!take_object(*feasibility, "start_pose_feasibility.preroll_end", path, true, &preroll_end, err))
+            return false;
+        if (!take_object(*feasibility, "start_pose_feasibility.start_frame", path, true, &start_frame, err))
+            return false;
+        if (!read_joint_box_snapshot(*preroll_end, "start_pose_feasibility.preroll_end", path,
+                                     &manifest.feasibility.preroll_end, err)) {
+            return false;
+        }
+        if (!read_joint_box_snapshot(*start_frame, "start_pose_feasibility.start_frame", path,
+                                     &manifest.feasibility.start_frame, err)) {
+            return false;
+        }
+        manifest.feasibility.recorded = true;
     }
 
     const Value* inputs = nullptr;

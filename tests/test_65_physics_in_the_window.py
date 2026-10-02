@@ -73,6 +73,22 @@ def absolute(relative):
     return os.path.join(ROOT, relative.replace("/", os.sep))
 
 
+def preroll_profile(blend_steps=20, hold_steps=200):
+    """仓库那份 profile 的副本，只把预滚两段覆写成 (20, 200)。
+
+    窗口这条路上没有 --preroll：会话的那份 profile 就是开关，所以预滚要打开就得走文件。
+    长度取值的实测理由在 tests/test_73_mode2_angular_guard.py 的文件头。
+    """
+    with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
+        document = json.load(handle)
+    document["preroll"] = {"blend_steps": blend_steps, "hold_steps": hold_steps}
+    os.makedirs(TMP_ABS, exist_ok=True)
+    path = os.path.join(TMP_ABS, "preroll-%d-%d.json" % (blend_steps, hold_steps))
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(document, handle, ensure_ascii=False, indent=2)
+    return path
+
+
 def work(name):
     os.makedirs(TMP_ABS, exist_ok=True)
     path = os.path.join(TMP_ABS, name)
@@ -529,6 +545,68 @@ class FaithfulnessTest(unittest.TestCase):
                 continue
             self.assertEqual(exported[idx]["bone"], window[idx]["bone"], "骨名不同：idx=%d" % idx)
             self.assertEqual(len(exported[idx]["m"]), 16, "世界矩阵不是 16 个数：idx=%d" % idx)
+
+
+class PrerollFaithfulnessTest(unittest.TestCase):
+    """窗口里看见的 == 导出的，**预滚开着、取起始帧**。
+
+    预滚在两条路上都不显示（可见帧号一个都不动），但两条路都必须跑它：会话的那份 profile 就是导出的
+    那一份（ADR-0017），所以世界种子（从建模静置态缓动 + 保持）在两条路上必须逐位相同。这条判据取
+    的是**起始帧**这一帧 —— 若预滚只在窗口里跑、或只在导出一侧跑，这里的字节就会不同。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.profile = preroll_profile()
+        cls.window_dump = work("preroll/window.jsonl")
+        cls.plain_dump = work("preroll/window-plain.jsonl")
+        cls.ground_truth = work("preroll/ground-truth.jsonl")
+        cls.proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
+                             "frame:0", "dump-bones:" + cls.window_dump, profile=cls.profile)
+        cls.blob = text_of(cls.proc)
+        cls.plain = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
+                              "frame:0", "dump-bones:" + cls.plain_dump, profile=DEFAULT_PROFILE)
+        cls.knife = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
+                            "--output-dir", TMP + "/preroll-cli", "--start", "0", "--end",
+                            str(FIXTURE_END), "--physics", "on", "--profile", cls.profile,
+                            "--substeps", "2", "--ground-truth", cls.ground_truth)
+
+    def test_the_window_start_frame_is_byte_identical_to_the_bake_of_the_same_frame(self):
+        """★ 判据本体 ★：起始帧上，窗口 dump 与 bake --ground-truth 逐字节相同。"""
+        self.assertEqual(self.proc.returncode, 0, self.blob)
+        self.assertEqual(self.knife.returncode, 0, text_of(self.knife))
+        step = last_physics(self.proc)
+        self.assertIsNotNone(step, self.blob)
+        self.assertEqual(int(step["frame"]), 0, step["raw"])
+        dump_step = [item for item in steps(self.proc) if item["op"].startswith("dump-bones:")][-1]
+        self.assertEqual(dump_step["state_fields"]["physics"], "on", dump_step["raw"])
+        window, window_lines = read_bone_dump(self.window_dump)
+        baked, baked_lines = read_bone_dump(self.ground_truth, 0)
+        self.assertTrue(baked, "bake --ground-truth 没写出第 0 帧：%s" % text_of(self.knife))
+        self.assertTrue(window, "窗口 dump 没写出第 0 帧：%s" % self.blob)
+        self.assertEqual(sorted(window), sorted(baked), "同一批骨（下标集合）不同")
+        mismatched = [idx for idx in sorted(window) if window_lines[idx] != baked_lines[idx]]
+        self.assertEqual(mismatched, [],
+                         "预滚开着时，窗口的起始帧与烘焙的同一帧不是逐字节相同（骨 %s）：\n"
+                         "  window %s\n  baked  %s"
+                         % (mismatched, window_lines.get(mismatched[0]) if mismatched else "",
+                            baked_lines.get(mismatched[0]) if mismatched else ""))
+        plain = last_physics(self.plain)
+        self.assertIsNotNone(plain, text_of(self.plain))
+        print("[T65] 预滚（%s）：起始帧 %d 根骨，窗口与烘焙 --ground-truth **逐字节相同**；"
+              "窗口 [PHYSICS] world_sha256 预滚开 %s vs 默认 profile %s"
+              % (os.path.basename(self.profile), len(window), step["world_sha256"], plain["world_sha256"]))
+
+    def test_the_preroll_really_reaches_the_window(self):
+        """反证：同一帧、同一份资产，只把 profile 换成仓库里那份（预滚 0 + 0），窗口的骨指纹必须不同。"""
+        self.assertEqual(self.plain.returncode, 0, text_of(self.plain))
+        with_preroll = last_physics(self.proc)
+        without = last_physics(self.plain)
+        self.assertIsNotNone(with_preroll, self.blob)
+        self.assertIsNotNone(without, text_of(self.plain))
+        self.assertNotEqual(with_preroll["world_sha256"], without["world_sha256"],
+                            "预滚开着与关着的窗口起始帧逐位相同 ⇒ 预滚没有进到窗口这条路里")
+        self.assertNotEqual(with_preroll["bone_sha256"], without["bone_sha256"])
 
 
 class FailurePathsTest(unittest.TestCase):

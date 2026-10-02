@@ -89,6 +89,19 @@ btTransform pose_sample_to_world(const InstanceTransform& transform, const BoneP
     return instance_bt_transform(transform) * local;
 }
 
+// 姿态通道里那根骨（模型空间）-> 世界空间。单位实例变换必须**逐位**走旧路径：
+// 「乘单位变换再 getRotation()」会把四元数从矩阵里重新提取、再按 length2 归一化一次。
+btTransform channel_bone_world(const ModelInstance& model, std::size_t bone) {
+    const BonePoseSample& sample = model.pose.bones[bone];
+    if (instance_transform_is_identity(model.transform)) {
+        btTransform pose;
+        pose.setOrigin(to_bt(sample.position));
+        pose.setRotation(quaternion_from_vec4(sample.rotation));
+        return pose;
+    }
+    return pose_sample_to_world(model.transform, sample);
+}
+
 float axis_value(const Vec3& value, int axis) {
     switch (axis) {
     case 0: return value.x;
@@ -172,6 +185,21 @@ struct BulletPhysicsStepper::Impl {
     std::vector<std::vector<char>> driven_position;   // 没有姿态通道时：模式 1 宿主的位置由物理写回
     std::vector<std::vector<char>> driven_rotation;   // 没有姿态通道时：模式 1/2 宿主的旋转由物理写回
 
+    // 预滚（世界种子的一部分）：世界从**建模静置态**起跑，缓动到建世界那一刻的姿态
+    //（两端速度为零），再保持一段等动态侧收敛。合成姿态是 (静置态, 目标姿态, 两段长度) 的
+    // 确定纯函数，所以每次重建世界都从头重放、回溯逐位相同；没有残余速度能从前一次运行带进来
+    //（刚体是新建的，build_body 显式清零速度与力）。
+    std::vector<std::vector<btTransform>> rest_pose;      // 建模静置态（世界空间）
+    std::vector<std::vector<btTransform>> blend_target;   // 目标 = 建世界那一刻的姿态（世界空间）
+    std::vector<std::vector<JointBoxBody>> box_bodies;    // 复用：刚体位姿 -> 关节盒快照
+    FrameIndex seed_frame = 0;                            // 世界是在哪一帧上被种下的
+    bool want_start_snapshot = false;                     // 下一个 end_frame 要取"可见起始帧"的快照
+
+    // 子步数与"这一次跑了多少物理步"住在 Impl 里：预滚（在建世界时跑）与可见帧都往同一个
+    // 计数器上加，所以"跑了多少步"只有一个出处，不会有两份会同意的数。
+    int substeps = 2;
+    long long steps = 0;
+
     bool built = false;
     bool advanced_this_frame = false;
     // 上一帧的帧号：求值把时间倒回去（重跑同一段帧）时要重建世界，否则第二次跑会带着第一次的物理状态。
@@ -200,6 +228,9 @@ struct BulletPhysicsStepper::Impl {
         bone_pose.clear();
         driven_position.clear();
         driven_rotation.clear();
+        rest_pose.clear();
+        blend_target.clear();
+        box_bodies.clear();
         built = false;
     }
 
@@ -213,6 +244,11 @@ struct BulletPhysicsStepper::Impl {
 
     void build(Scene& scene, const PhysicsProfile& profile, PhysicsRunReport& report);
     void refresh_bone_poses(Scene& scene);
+    void place_kinematic_bodies();
+    void capture_blend_target(Scene& scene);
+    void apply_blend_pose(double progress);
+    void run_preroll(Scene& scene, const PhysicsProfile& profile, PhysicsRunReport& report);
+    JointBoxSnapshot current_box_snapshot(Scene& scene);
     void build_body(Scene& scene, const PhysicsProfile& profile, std::size_t model_index, int rigid_body_index,
                     PhysicsRunReport& report);
     void build_joint(Scene& scene, const PhysicsProfile& profile, std::size_t model_index, int joint_index,
@@ -276,7 +312,16 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
         }
     }
 
-    refresh_bone_poses(scene);
+    // 预滚开着时，世界**从建模静置态**种下去：bone_pose 刻意留在静置态上（不 refresh），
+    // 刚体与关节因此建在静置位形上 —— 关节的参考位形就在那里。目标姿态（建世界那一刻的
+    // 姿态）先抓下来，缓动按它插值。预滚关闭时走的是原来那条路（通道姿态直接建世界），逐位不变。
+    rest_pose = bone_pose;
+    const bool preroll_on = profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0;
+    if (preroll_on) {
+        capture_blend_target(scene);
+    } else {
+        refresh_bone_poses(scene);
+    }
 
     for (std::size_t model = 0; model < scene.models.size(); ++model) {
         for (std::size_t index = 0; index < scene.models[model].rigid_bodies.size(); ++index) {
@@ -290,6 +335,149 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
     }
 
     built = true;
+    if (preroll_on) {
+        run_preroll(scene, profile, report);
+    } else {
+        // 预滚关闭 = 长度 0 + 0：世界就是种子那一刻（刚体摆在建世界那一刻的姿态、速度为零），
+        // 所以"预滚结束帧"的快照就是种子本身，而收敛残差是"没跑过"，不是"量到 0"。
+        report.settling.blend_steps = 0;
+        report.settling.hold_steps = 0;
+        report.settling.steps = 0;
+        for (const auto& binding : bindings) {
+            if (binding->mode != RigidBodyMode::Physics && binding->mode != RigidBodyMode::PhysicsAndBone) {
+                continue;
+            }
+            ++report.settling.dynamic_bodies;
+        }
+        report.preroll_end.frame = static_cast<long long>(seed_frame);
+        report.preroll_end.boxes = current_box_snapshot(scene);
+        report.has_preroll_end = true;
+    }
+    want_start_snapshot = true;
+}
+
+void BulletPhysicsStepper::Impl::place_kinematic_bodies() {
+    for (const auto& binding : bindings) {
+        if (binding->kinematic_state == nullptr) continue;
+        if (binding->bone < 0 || static_cast<std::size_t>(binding->bone) >= bone_pose[binding->model].size()) {
+            continue;   // 没有宿主骨（建世界时已警告）：保持刚体自己的初始变换
+        }
+        const btTransform bone_world = bone_pose[binding->model][static_cast<std::size_t>(binding->bone)];
+        binding->kinematic_state->set_world(bone_world * binding->offset);
+    }
+}
+
+void BulletPhysicsStepper::Impl::capture_blend_target(Scene& scene) {
+    blend_target = rest_pose;
+    for (std::size_t model = 0; model < scene.models.size() && model < rest_pose.size(); ++model) {
+        const ModelInstance& instance = scene.models[model];
+        const PoseChannel& channel = instance.pose;
+        // 没有姿态通道（physics_probe 这类直接驱动物理世界的调用方）：目标就是静置态，
+        // 于是缓动是恒等、预滚只剩下保持段 —— 那正是"世界从静置态起跑"的字面意思。
+        if (!channel.aligned(instance.skeleton.bones.size())) continue;
+        for (std::size_t bone = 0; bone < rest_pose[model].size() && bone < channel.bones.size(); ++bone) {
+            blend_target[model][bone] = channel_bone_world(instance, bone);
+        }
+    }
+}
+
+void BulletPhysicsStepper::Impl::apply_blend_pose(double progress) {
+    const btScalar t = static_cast<btScalar>(progress);
+    for (std::size_t model = 0; model < bone_pose.size(); ++model) {
+        for (std::size_t bone = 0; bone < bone_pose[model].size(); ++bone) {
+            const btTransform& from = rest_pose[model][bone];
+            const btTransform& to = blend_target[model][bone];
+            btTransform pose;
+            pose.setOrigin(from.getOrigin().lerp(to.getOrigin(), t));
+            pose.setRotation(from.getRotation().slerp(to.getRotation(), t));
+            bone_pose[model][bone] = pose;
+        }
+    }
+}
+
+void BulletPhysicsStepper::Impl::run_preroll(Scene& scene, const PhysicsProfile& profile,
+                                             PhysicsRunReport& report) {
+    const int blend_steps = profile.preroll.blend_steps;
+    const int hold_steps = profile.preroll.hold_steps;
+    const double dt = profile.step_seconds(substeps > 0 ? substeps : 1);
+
+    std::vector<const BodyBinding*> dynamic;
+    for (const auto& binding : bindings) {
+        if (binding->mode == RigidBodyMode::Physics || binding->mode == RigidBodyMode::PhysicsAndBone) {
+            dynamic.push_back(binding.get());
+        }
+    }
+    std::vector<btVector3> previous(dynamic.size());
+    for (std::size_t i = 0; i < dynamic.size(); ++i) {
+        previous[i] = dynamic[i]->body->getWorldTransform().getOrigin();
+    }
+
+    PhysicsSettlingReport settling;
+    settling.blend_steps = blend_steps;
+    settling.hold_steps = hold_steps;
+    settling.dynamic_bodies = static_cast<int>(dynamic.size());
+    const auto step_once = [&]() {
+        // 与可见帧同一个固定步长、同一句"显式推进一次"：绝不让 Bullet 走 maxSubSteps 的累加路。
+        world->stepSimulation(static_cast<btScalar>(dt), 1, static_cast<btScalar>(dt));
+        ++steps;
+        report.steps = steps;
+        double moved = 0.0;
+        for (std::size_t i = 0; i < dynamic.size(); ++i) {
+            const btVector3 now = dynamic[i]->body->getWorldTransform().getOrigin();
+            moved = max_of(moved, static_cast<double>((now - previous[i]).length()));
+            previous[i] = now;
+        }
+        settling.max_step_displacement =
+            max_of(settling.max_step_displacement, static_cast<float>(moved));
+    };
+
+    // 混合段：两端速度为零的缓动（s(0) = 0、s(1) = 1、s'(0) = s'(1) = 0），形状固定、不可传参。
+    for (int step = 1; step <= blend_steps; ++step) {
+        const double t = static_cast<double>(step) / static_cast<double>(blend_steps);
+        apply_blend_pose(t * t * (3.0 - 2.0 * t));
+        place_kinematic_bodies();
+        step_once();
+    }
+    // 保持段：控制骨完全不动，固定长度、不自动延长。
+    for (int step = 0; step < hold_steps; ++step) {
+        apply_blend_pose(1.0);
+        place_kinematic_bodies();
+        step_once();
+    }
+    apply_blend_pose(1.0);
+    place_kinematic_bodies();
+
+    for (const BodyBinding* binding : dynamic) {
+        settling.max_linear_velocity =
+            max_of(settling.max_linear_velocity, static_cast<float>(binding->body->getLinearVelocity().length()));
+        settling.max_angular_velocity = max_of(
+            settling.max_angular_velocity, static_cast<float>(binding->body->getAngularVelocity().length()));
+    }
+    settling.steps = static_cast<long long>(blend_steps) + static_cast<long long>(hold_steps);
+    report.settling = settling;
+    report.preroll_end.frame = static_cast<long long>(seed_frame);
+    report.preroll_end.boxes = current_box_snapshot(scene);
+    report.has_preroll_end = true;
+}
+
+JointBoxSnapshot BulletPhysicsStepper::Impl::current_box_snapshot(Scene& scene) {
+    box_bodies.assign(scene.models.size(), {});
+    for (std::size_t model = 0; model < scene.models.size(); ++model) {
+        box_bodies[model].assign(scene.models[model].rigid_bodies.size(), JointBoxBody{});
+    }
+    for (const auto& binding : bindings) {
+        if (binding->model >= box_bodies.size()) continue;
+        if (binding->rigid_body_index < 0 ||
+            static_cast<std::size_t>(binding->rigid_body_index) >= box_bodies[binding->model].size()) {
+            continue;
+        }
+        const btTransform& world = binding->body->getWorldTransform();
+        JointBoxBody& entry = box_bodies[binding->model][static_cast<std::size_t>(binding->rigid_body_index)];
+        entry.present = true;
+        entry.position = to_vec3(world.getOrigin());
+        entry.rotation = to_vec4(world.getRotation());
+    }
+    return joint_box_snapshot(scene, box_bodies);
 }
 
 void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene& scene) {
@@ -304,13 +492,7 @@ void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene& scene) {
             if (posed) {
                 // ★ 单位实例变换必须**逐位**走回旧路径：旧代码是 setRotation(通道里的四元数)，
                 //   而「乘单位变换再 getRotation()」会把四元数从矩阵里重新提取、再按 length2 归一化一次，
-                if (instance_transform_is_identity(scene.models[model].transform)) {
-                    const BonePoseSample& sample = channel.bones[bone];
-                    pose.setOrigin(to_bt(sample.position));
-                    pose.setRotation(quaternion_from_vec4(sample.rotation));
-                } else {
-                    pose = pose_sample_to_world(scene.models[model].transform, channel.bones[bone]);
-                }
+                pose = channel_bone_world(scene.models[model], bone);
                 driven_position[model][bone] = 0;   // 通道是本帧的权威：上一帧的写回不延续
                 driven_rotation[model][bone] = 0;
             } else {
@@ -813,15 +995,26 @@ void BulletPhysicsStepper::Impl::build_joint(Scene& scene, const PhysicsProfile&
 
 
 BulletPhysicsStepper::BulletPhysicsStepper(const PhysicsProfile& profile) : impl_(new Impl()), profile_(profile) {
-    substeps_ = profile_.substeps;
-    step_seconds_ = profile_.step_seconds(substeps_);
-    report_.substeps = substeps_;
+    impl_->substeps = profile_.substeps;
+    step_seconds_ = profile_.step_seconds(impl_->substeps);
+    report_.substeps = impl_->substeps;
     report_.step_seconds = step_seconds_;
 }
 
 BulletPhysicsStepper::~BulletPhysicsStepper() = default;
 
 bool BulletPhysicsStepper::world_built() const { return impl_ != nullptr && impl_->built; }
+
+int BulletPhysicsStepper::substeps() const { return impl_->substeps; }
+
+long long BulletPhysicsStepper::steps() const { return impl_->steps; }
+
+void BulletPhysicsStepper::set_substeps(int substeps) {
+    impl_->substeps = substeps > 0 ? substeps : 1;
+    step_seconds_ = profile_.step_seconds(impl_->substeps);
+    report_.substeps = impl_->substeps;
+    report_.step_seconds = step_seconds_;
+}
 
 bool BulletPhysicsStepper::last_frame_advanced() const {
     return impl_ != nullptr && impl_->advanced_this_frame;
@@ -830,8 +1023,9 @@ bool BulletPhysicsStepper::last_frame_advanced() const {
 void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
     if (!impl_->built) {
         report_ = PhysicsRunReport{};
-        report_.substeps = substeps_;
+        report_.substeps = impl_->substeps;
         report_.step_seconds = step_seconds_;
+        impl_->seed_frame = frame;
         impl_->build(scene, profile_, report_);
     } else if (impl_->has_last_frame && frame <= impl_->last_frame) {
         // 逐位相同」不成立。重建的输入只有场景数据与 profile，所以重建本身是确定的。
@@ -839,9 +1033,10 @@ void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
         impl_->reset_world();
         impl_->has_last_frame = false;
         report_ = PhysicsRunReport{};
-        report_.substeps = substeps_;
+        report_.substeps = impl_->substeps;
         report_.step_seconds = step_seconds_;
-        steps_ = 0;
+        impl_->steps = 0;
+        impl_->seed_frame = frame;
         impl_->build(scene, profile_, report_);
         char message[360];
         std::snprintf(message, sizeof(message),
@@ -857,15 +1052,7 @@ void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
     impl_->advanced_this_frame = false;
 
     impl_->refresh_bone_poses(scene);
-    for (const auto& binding : impl_->bindings) {
-        if (binding->kinematic_state == nullptr) continue;
-        if (binding->bone < 0 || static_cast<std::size_t>(binding->bone) >= impl_->bone_pose[binding->model].size()) {
-            continue;   // 没有宿主骨（建世界时已警告）：保持刚体自己的初始变换
-        }
-        const btTransform bone_world =
-            impl_->bone_pose[binding->model][static_cast<std::size_t>(binding->bone)];
-        binding->kinematic_state->set_world(bone_world * binding->offset);
-    }
+    impl_->place_kinematic_bodies();
 }
 
 void BulletPhysicsStepper::substep(Scene& scene, const PhysicsStepContext& context) {
@@ -893,9 +1080,9 @@ void BulletPhysicsStepper::substep(Scene& scene, const PhysicsStepContext& conte
                                      context.substep_count, expected, static_cast<double>(profile_.frame_rate)));
     }
 
-    substeps_ = context.substep_count > 0 ? context.substep_count : 1;
+    impl_->substeps = context.substep_count > 0 ? context.substep_count : 1;
     step_seconds_ = context.step_seconds;
-    report_.substeps = substeps_;
+    report_.substeps = impl_->substeps;
     report_.step_seconds = step_seconds_;
 
     // 逐子步**显式**推进，时间恰好等于固定步长：绝不让 Bullet 走 maxSubSteps 那条自我累加的路
@@ -903,8 +1090,8 @@ void BulletPhysicsStepper::substep(Scene& scene, const PhysicsStepContext& conte
     const btScalar dt = static_cast<btScalar>(context.step_seconds);
     impl_->world->stepSimulation(dt, 1, dt);
     impl_->advanced_this_frame = true;   // 本帧真的推进过 ⇒ end_frame 要回写姿态通道
-    ++steps_;
-    report_.steps = steps_;
+    ++impl_->steps;
+    report_.steps = impl_->steps;
 }
 
 void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
@@ -945,6 +1132,15 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
             channel.bones[bone].rotation = to_vec4(model_bone.getRotation());
             channel.bones[bone].physics_driven = true;
         }
+    }
+
+    // 「可见起始帧」的快照：种子帧自己的 N 个子步走完之后的那一瞬间。之后不再覆盖
+    //（可见帧号一个都不动，两个快照只在种子那一帧上取）。
+    if (impl_->want_start_snapshot) {
+        impl_->want_start_snapshot = false;
+        report_.start_frame.frame = static_cast<long long>(impl_->seed_frame);
+        report_.start_frame.boxes = impl_->current_box_snapshot(scene);
+        report_.has_start_frame = true;
     }
 
     report_.bones.clear();

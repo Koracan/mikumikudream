@@ -421,8 +421,12 @@ Operator make_physics_probe_operator() {
         {"profile", false, true, "physics profile name or path (default: stable)"},
         {"substeps", false, true, "substeps per 30fps frame; must be one that the profile allows"},
         {"frames", false, true, "number of frames to simulate (default 90)"},
+        {"preroll", false, true,
+         "override the profile's pre-roll lengths for this run: <blend_steps>,<hold_steps>, both counted in physics "
+         "steps and both >= 0 (0,0 = off). The override does not change the profile's name, and the report records "
+         "both the effective lengths and that they came from the command line"},
         {"start", false, true,
-         "first frame (default 0): the bodies are placed at this frame's pose with zero velocities, and then this frame advances its substeps like every other visible frame, so it means start simulating here, not clip out a range"},
+         "first frame (default 0): the world is seeded here (at the modeled rest pose when the pre-roll is on, at this frame's pose when it is off), and then this frame advances its substeps like every other visible frame, so it means start simulating here, not clip out a range"},
         {"sample_every", false, true, "sample the per-frame dump every K frames (default 1)"},
         {"bones", false, true, "include per-frame bone poses in the dump (1/0, default 1)"},
         {"instances", false, true,
@@ -445,7 +449,19 @@ Operator make_physics_probe_operator() {
             for (const auto& error : loaded.errors) log.push_back(log_line(LogLevel::Fail, error));
             return {false, log};
         }
-        const PhysicsProfile& profile = loaded.profile;
+        PhysicsProfile profile = loaded.profile;
+        std::string preroll_source = "profile";
+        if (const std::string* value = param(params, "preroll")) {
+            int blend_steps = 0;
+            int hold_steps = 0;
+            std::string preroll_error;
+            if (!parse_preroll_override(*value, blend_steps, hold_steps, preroll_error)) {
+                return fail(preroll_error);
+            }
+            profile.preroll.blend_steps = blend_steps;
+            profile.preroll.hold_steps = hold_steps;
+            preroll_source = "override";
+        }
 
         int substeps = profile.substeps;
         if (const std::string* value = param(params, "substeps")) {
@@ -623,8 +639,8 @@ Operator make_physics_probe_operator() {
         // 预滚两段与其余参数并列读出：它们与子步/重力一样是**这一次模拟的有效输入**，不给出来就没法解释结果。
         std::snprintf(header, sizeof(header),
                       "preroll: blend_steps=%d hold_steps=%d (both counted in physics steps; 0 + 0 switches the "
-                      "pre-roll off)",
-                      profile.preroll.blend_steps, profile.preroll.hold_steps);
+                      "pre-roll off) | source=%s",
+                      profile.preroll.blend_steps, profile.preroll.hold_steps, preroll_source.c_str());
         log.push_back(log_line(LogLevel::Info, header));
 
         BulletPhysicsStepper stepper(profile);
@@ -661,6 +677,52 @@ Operator make_physics_probe_operator() {
         }
         const PhysicsRunReport& report = stepper.report();
         const PhysicsContactStats contacts = stepper.contacts();
+        // 预滚是世界种子的一部分，所以它的物理步与可见帧的物理步分开记账：frames x N 仍然是
+        // 可见帧那一栏（没有"跳过"这种事），预滚那几笔单独列出来。
+        if (const long long preroll_steps = report.settling.steps; preroll_steps > 0) {
+            std::snprintf(header, sizeof(header),
+                          "pre-roll: %lld physics step(s) (blend %d + hold %d) ran before the first visible frame; "
+                          "the stepper took %lld step(s) in total, of which %lld are the visible frames x N",
+                          preroll_steps, report.settling.blend_steps, report.settling.hold_steps, stepper.steps(),
+                          run.steps);
+            log.push_back(log_line(LogLevel::Info, header));
+            std::snprintf(header, sizeof(header),
+                          "settling (at the end of the hold, reported and never judged): dynamic bodies=%d "
+                          "max |linear velocity|=%.9g max |angular velocity|=%.9g max per-step displacement=%.9g",
+                          report.settling.dynamic_bodies, static_cast<double>(report.settling.max_linear_velocity),
+                          static_cast<double>(report.settling.max_angular_velocity),
+                          static_cast<double>(report.settling.max_step_displacement));
+            log.push_back(log_line(LogLevel::Info, header));
+        }
+        const auto family_text = [](const char* label, const JointBoxFamily& family, bool angular) {
+            char text[320];
+            if (angular) {
+                std::snprintf(text, sizeof(text), "%s %d/%d out of range (worst %s %.3f deg)", label,
+                              family.violating, family.judged, family.worst_joint.c_str(),
+                              family.worst_excess * 180.0 / 3.14159265358979323846);
+            } else {
+                std::snprintf(text, sizeof(text), "%s %d/%d out of range (worst %s %.6f units)", label,
+                              family.violating, family.judged, family.worst_joint.c_str(), family.worst_excess);
+            }
+            return std::string(text);
+        };
+        if (report.has_preroll_end) {
+            std::snprintf(header, sizeof(header),
+                          "start pose feasibility (zero tolerance, the boxes come from the asset), pre-roll end frame "
+                          "%lld: %s | %s",
+                          report.preroll_end.frame,
+                          family_text("translation", report.preroll_end.boxes.translation, false).c_str(),
+                          family_text("angular", report.preroll_end.boxes.angular, true).c_str());
+            log.push_back(log_line(LogLevel::Info, header));
+        }
+        if (report.has_start_frame) {
+            std::snprintf(header, sizeof(header),
+                          "start pose feasibility (zero tolerance), visible start frame %lld: %s | %s",
+                          report.start_frame.frame,
+                          family_text("translation", report.start_frame.boxes.translation, false).c_str(),
+                          family_text("angular", report.start_frame.boxes.angular, true).c_str());
+            log.push_back(log_line(LogLevel::Info, header));
+        }
 
         // 数值健全性：物理一旦发散（NaN/inf），必须在这里说出来而不是悄悄写进产物。
         std::string non_finite;
@@ -800,10 +862,15 @@ Operator make_physics_probe_operator() {
             json += ",\"gravity\":" + jvec3(profile.gravity) +
                     // 预滚与其余参数并列：机读的那一份也要看得到它，否则读这份结果的人解释不了这一次模拟。
                     ",\"preroll\":{\"blend_steps\":" + jint(profile.preroll.blend_steps) +
-                    ",\"hold_steps\":" + jint(profile.preroll.hold_steps) + "}";
+                    ",\"hold_steps\":" + jint(profile.preroll.hold_steps) + "}" +
+                    // 覆写不改变 profile 名，所以"这个值是从哪来的"必须单独记：0 + 0 与 20 + 20
+                    // 可以来自同一份 profile。
+                    ",\"preroll_source\":" + jstr(preroll_source);
             json += ",\"notes\":" + jstr(profile.notes) + "}";
             json += ",\"run\":{\"start_frame\":" + jint(start) + ",\"frames\":" + jint(frames) +
                     ",\"substeps\":" + jint(substeps) + ",\"steps\":" + jint(run.steps) +
+                    ",\"preroll_steps\":" + jint(report.settling.steps) +
+                    ",\"stepper_steps\":" + jint(stepper.steps()) +
                     ",\"step_seconds\":" + jnum(run.step_seconds) + ",\"dt_text\":\"1/(30*" +
                     std::to_string(substeps) + ")\"}";
             json += ",\"solver\":{\"iterations\":" + jint(profile.solver.iterations) +

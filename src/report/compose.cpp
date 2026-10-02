@@ -81,6 +81,68 @@ bool same_manifest_header(const Manifest& a, const Manifest& b, std::string* err
             return fail("physics.gravity", number_text(a.physics.gravity[i]), number_text(b.physics.gravity[i]));
         }
     }
+    // 起始帧是**每一次调用的输入**，所以它也是"这两份是不是同一次运行"的一部分。两边都记了就必须
+    // 一致；只有一边记了不算矛盾 —— 不记 = 没声称（export_abc 的 manifest 就不记它，理由在 manifest.h：
+    // 让不认识的写入方写个 0 才是把"没记过"伪装成"起始帧是 0"）。
+    if (a.physics.has_start_frame && b.physics.has_start_frame &&
+        a.physics.start_frame != b.physics.start_frame) {
+        return fail("physics.start_frame", std::to_string(a.physics.start_frame),
+                    std::to_string(b.physics.start_frame));
+    }
+    // **完整有效输入集**逐项比较：只在预滚长度上（或只在任何一项上）不同的两份产物不是同一份产物。
+    // 同样只比两边都记过的那一份：没记过的 manifest 没声称过这些值。
+    if (a.physics_inputs.recorded && b.physics_inputs.recorded) {
+        const ManifestPhysicsInputs& left = a.physics_inputs;
+        const ManifestPhysicsInputs& right = b.physics_inputs;
+        if (left.profile_name != right.profile_name) {
+            return fail("physics_inputs.profile_name", left.profile_name, right.profile_name);
+        }
+        if (left.profile_version != right.profile_version) {
+            return fail("physics_inputs.profile_version", std::to_string(left.profile_version),
+                        std::to_string(right.profile_version));
+        }
+        if (left.profile_sha256 != right.profile_sha256) {
+            return fail("physics_inputs.profile_sha256", left.profile_sha256, right.profile_sha256);
+        }
+        if (left.profile_origin != right.profile_origin) {
+            return fail("physics_inputs.profile_origin", left.profile_origin, right.profile_origin);
+        }
+        if (left.profile_source != right.profile_source) {
+            return fail("physics_inputs.profile_source", left.profile_source, right.profile_source);
+        }
+        if (left.substeps != right.substeps) {
+            return fail("physics_inputs.substeps", std::to_string(left.substeps), std::to_string(right.substeps));
+        }
+        if (left.substeps_source != right.substeps_source) {
+            return fail("physics_inputs.substeps_source", left.substeps_source, right.substeps_source);
+        }
+        for (int i = 0; i < 3; ++i) {
+            if (left.gravity[i] != right.gravity[i]) {
+                return fail("physics_inputs.gravity", number_text(left.gravity[i]), number_text(right.gravity[i]));
+            }
+        }
+        if (left.gravity_source != right.gravity_source) {
+            return fail("physics_inputs.gravity_source", left.gravity_source, right.gravity_source);
+        }
+        if (left.start_frame != right.start_frame) {
+            return fail("physics_inputs.start_frame", std::to_string(left.start_frame),
+                        std::to_string(right.start_frame));
+        }
+        if (left.start_frame_source != right.start_frame_source) {
+            return fail("physics_inputs.start_frame_source", left.start_frame_source, right.start_frame_source);
+        }
+        if (left.preroll_blend_steps != right.preroll_blend_steps) {
+            return fail("physics_inputs.preroll_blend_steps", std::to_string(left.preroll_blend_steps),
+                        std::to_string(right.preroll_blend_steps));
+        }
+        if (left.preroll_hold_steps != right.preroll_hold_steps) {
+            return fail("physics_inputs.preroll_hold_steps", std::to_string(left.preroll_hold_steps),
+                        std::to_string(right.preroll_hold_steps));
+        }
+        if (left.preroll_source != right.preroll_source) {
+            return fail("physics_inputs.preroll_source", left.preroll_source, right.preroll_source);
+        }
+    }
     return true;
 }
 

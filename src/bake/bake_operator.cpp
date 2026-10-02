@@ -130,6 +130,24 @@ float quat_angle_between(const Quat& a, const Quat& b) {
     return 4.0f * std::asin(std::fmin(1.0f, 0.5f * distance));
 }
 
+ManifestJointBoxFamily to_manifest_family(const JointBoxFamily& family) {
+    ManifestJointBoxFamily out;
+    out.judged = family.judged;
+    out.violating = family.violating;
+    out.worst_excess = family.worst_excess;
+    out.worst_joint = family.worst_joint;
+    out.worst_axis = family.worst_axis;
+    return out;
+}
+
+ManifestJointBoxSnapshot to_manifest_snapshot(const PhysicsFeasibilitySnapshot& snapshot) {
+    ManifestJointBoxSnapshot out;
+    out.frame = snapshot.frame;
+    out.translation = to_manifest_family(snapshot.boxes.translation);
+    out.angular = to_manifest_family(snapshot.boxes.angular);
+    return out;
+}
+
 std::string sha256_text(const std::string& text) {
     Sha256 hash;
     hash.update(text.data(), text.size());
@@ -207,6 +225,11 @@ struct EvalOutput {
     std::vector<EvalWarning> warnings;
     std::vector<std::string> stepper_warnings;
     long long physics_steps = 0;
+    PhysicsSettlingReport settling;              // 步进器报的收敛残差（预滚没跑时 steps = 0）
+    bool has_preroll_end = false;
+    PhysicsFeasibilitySnapshot preroll_end;      // 预滚结束帧的单帧快照
+    bool has_start_frame = false;
+    PhysicsFeasibilitySnapshot start_frame;      // 可见起始帧的单帧快照
 };
 
 //   * 只有**烘焙那一趟**（下面第一次调用）报 —— 它是"帧真的被烘了"这件事唯一的地方；
@@ -236,8 +259,14 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, int substeps, c
     }
     out.warnings = evaluator.warnings();
     if (auto* bullet = dynamic_cast<BulletPhysicsStepper*>(stepper); bullet != nullptr) {
-        out.stepper_warnings = bullet->report().warnings;
+        const PhysicsRunReport& report = bullet->report();
+        out.stepper_warnings = report.warnings;
         out.physics_steps = bullet->steps();
+        out.settling = report.settling;
+        out.has_preroll_end = report.has_preroll_end;
+        out.preroll_end = report.preroll_end;
+        out.has_start_frame = report.has_start_frame;
+        out.start_frame = report.start_frame;
     }
     return out;
 }
@@ -400,6 +429,10 @@ Operator make_bake_operator() {
         {"end", false, true, "last frame to bake (default: the motion's last key)"},
         {"physics", false, true,
          "on (default) or off: off drops the physics stepper, so the baked motion carries the FK/IK pose only"},
+        {"preroll", false, true,
+         "override the profile's pre-roll lengths for this run: <blend_steps>,<hold_steps>, both counted in physics "
+         "steps and both >= 0 (0,0 = off). The override does not change the profile's name, and the manifest records "
+         "both the effective lengths and that they came from the command line; needs --physics on"},
         {"ground-truth", false, true,
          "also write the evaluated bone world matrices per frame as JSONL (the same layout as dump_bones --format json): what the bake has to reproduce"},
         {"stamp", false, true,
@@ -490,7 +523,7 @@ Operator make_bake_operator() {
             result.ok = false;
             return result;
         }
-        const PhysicsProfile profile = profile_load.profile;
+        PhysicsProfile profile = profile_load.profile;
         if (profile.origin == PhysicsProfile::Origin::BuiltinDefault && !profile_param.empty()) {
             warn("bake.physics_profile_builtin_default: --profile '" + profile_param +
                  "' could not be located as a file, so the built-in default was used instead (see the WARN above)");
@@ -512,6 +545,22 @@ Operator make_bake_operator() {
                           substeps, profile.allowed_substeps_text().c_str());
             warn(buffer);
         }
+
+        // --preroll 覆写的是这一次运行的**有效值**：它不改 profile 名、不写回文件，
+        // 「覆写发生过」由 manifest 的有效输入集记下来（名字一样但值不同是合法的）。
+        std::string preroll_source = "profile";
+        if (!get("preroll").empty()) {
+            int blend_steps = 0;
+            int hold_steps = 0;
+            std::string preroll_error;
+            if (!parse_preroll_override(get("preroll"), blend_steps, hold_steps, preroll_error)) {
+                return fail(preroll_error);
+            }
+            profile.preroll.blend_steps = blend_steps;
+            profile.preroll.hold_steps = hold_steps;
+            preroll_source = "override";
+        }
+        const std::string substeps_source = get("substeps").empty() ? std::string("profile") : std::string("override");
 
         long long start = 0;
         long long end = has_motion ? static_cast<long long>(model.motion.max_frame) : 0;
@@ -554,16 +603,84 @@ Operator make_bake_operator() {
                       static_cast<double>(profile.gravity.x), static_cast<double>(profile.gravity.y),
                       static_cast<double>(profile.gravity.z));
         info(buffer);
-        std::snprintf(buffer, sizeof(buffer),
-                      "bake: start frame %lld -- the physics world is rebuilt here from THIS frame's animated "
-                      "pose with zero velocities, and this frame then advances its substeps like every other "
-                      "visible frame: every visible frame advances N substeps, so the delivered frame %lld is the "
-                      "first one that already carries physics",
-                      start, start);
+        if (profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0) {
+            std::snprintf(buffer, sizeof(buffer),
+                          "bake: start frame %lld -- the physics world is seeded at the modeling rest pose, eases "
+                          "over %d physics step(s) with zero velocity at both ends to THIS frame's animated pose, "
+                          "holds %d step(s) (%s), and only then does this frame advance its own %d substep(s) like "
+                          "every other visible frame: the pre-roll is part of the world seed and never shows up in "
+                          "the frame numbers, so the delivered frame %lld is still the first visible frame",
+                          start, profile.preroll.blend_steps, profile.preroll.hold_steps,
+                          preroll_source == "override" ? "overridden on the command line" : "from the profile",
+                          substeps, start);
+        } else {
+            std::snprintf(buffer, sizeof(buffer),
+                          "bake: start frame %lld -- the physics world is rebuilt here from THIS frame's animated "
+                          "pose with zero velocities, and this frame then advances its substeps like every other "
+                          "visible frame: every visible frame advances N substeps, so the delivered frame %lld is the "
+                          "first one that already carries physics",
+                          start, start);
+        }
         info(buffer);
         for (const std::string& line : ground_truth.stepper_warnings) result.log.push_back(line);
         for (const EvalWarning& warning : ground_truth.warnings) {
             warn(warning.code + ": " + warning.message);
+        }
+
+        // 起始姿态可行性：两个单帧快照、两个口径分开，**零容差**（盒子直接来自资产字节）。
+        // 只报不判：动作不可行或动作与模型不适配不是软件的责任，所以既不发 FAIL，
+        // 也不会因此自动延长预滚。
+        if (physics_on) {
+            const auto family_text = [](const char* family_label, const JointBoxFamily& family, bool angular) {
+                const char* axis_name = family.worst_axis == 0 ? "x" : (family.worst_axis == 1 ? "y" : "z");
+                char text[320];
+                if (family.violating == 0) {
+                    std::snprintf(text, sizeof(text), "%s %d/%d in range", family_label, family.judged, family.judged);
+                    return std::string(text);
+                }
+                if (angular) {
+                    std::snprintf(text, sizeof(text),
+                                  "%s %d/%d out of range (worst joint '%s' axis %s by %.3f degrees)", family_label,
+                                  family.violating, family.judged, family.worst_joint.c_str(), axis_name,
+                                  family.worst_excess * 180.0 / 3.14159265358979323846);
+                } else {
+                    std::snprintf(text, sizeof(text),
+                                  "%s %d/%d out of range (worst joint '%s' axis %s by %.6f MMD units)", family_label,
+                                  family.violating, family.judged, family.worst_joint.c_str(), axis_name,
+                                  family.worst_excess);
+                }
+                return std::string(text);
+            };
+            std::string feasibility_worst;
+            const auto snapshot_report = [&](const char* label, const PhysicsFeasibilitySnapshot& snapshot) {
+                const std::string line =
+                    std::string("bake: start pose feasibility (zero tolerance, the boxes come from the asset), ") +
+                    label + " frame " + std::to_string(snapshot.frame) + ": " +
+                    family_text("translation", snapshot.boxes.translation, false) + " | " +
+                    family_text("angular", snapshot.boxes.angular, true);
+                info(line);
+                if (snapshot.boxes.translation.violating > 0 || snapshot.boxes.angular.violating > 0) {
+                    if (!feasibility_worst.empty()) feasibility_worst += " | ";
+                    feasibility_worst += std::string(label) + ": " +
+                                        family_text("translation", snapshot.boxes.translation, false) + ", " +
+                                        family_text("angular", snapshot.boxes.angular, true);
+                }
+            };
+            if (ground_truth.has_preroll_end) {
+                snapshot_report("pre-roll end frame", ground_truth.preroll_end);
+            }
+            if (ground_truth.has_start_frame) {
+                snapshot_report("visible start frame", ground_truth.start_frame);
+            }
+            if (!feasibility_worst.empty()) {
+                warn("bake.start_pose_infeasible: at least one joint is outside its own limit box at zero "
+                     "tolerance -- " + feasibility_worst +
+                     ". A WARNING, never a failure: an infeasible start pose is the motion's or the model's "
+                     "business, and the pre-roll is never extended automatically. The two box families are judged "
+                     "separately on purpose: the translation box covers the joints whose two bodies follow bones, "
+                     "the angular box covers the joints that contain a physics-and-bone-position-aligned body, and "
+                     "the angular reading would report a flood of false positives for the first family.");
+            }
         }
 
         std::vector<DenseReasons> dense(bone_count);
@@ -991,6 +1108,43 @@ Operator make_bake_operator() {
         }
         manifest.physics.profile_sha256 = profile_sha;
 
+        // **完整有效输入集**：值 + 来源。Profile 的指纹是**来源**的指纹、不是数值的指纹，
+        // 所以"这一次模拟的有效值是什么、它从哪来"只能在这里记全（覆写不改变 profile 名）。
+        manifest.physics_inputs.recorded = true;
+        manifest.physics_inputs.profile_name = profile.name;
+        manifest.physics_inputs.profile_version = profile_version;
+        manifest.physics_inputs.profile_sha256 = profile_sha;
+        manifest.physics_inputs.profile_origin = profile.origin_name();
+        manifest.physics_inputs.profile_source =
+            profile.origin == PhysicsProfile::Origin::BuiltinDefault ? "builtin" : "file";
+        manifest.physics_inputs.substeps = substeps;
+        manifest.physics_inputs.substeps_source = substeps_source;
+        manifest.physics_inputs.gravity[0] = static_cast<double>(profile.gravity.x);
+        manifest.physics_inputs.gravity[1] = static_cast<double>(profile.gravity.y);
+        manifest.physics_inputs.gravity[2] = static_cast<double>(profile.gravity.z);
+        manifest.physics_inputs.gravity_source = "profile";
+        manifest.physics_inputs.start_frame = start;
+        manifest.physics_inputs.start_frame_source = "invocation";
+        manifest.physics_inputs.preroll_blend_steps = profile.preroll.blend_steps;
+        manifest.physics_inputs.preroll_hold_steps = profile.preroll.hold_steps;
+        manifest.physics_inputs.preroll_source = preroll_source;
+
+        // 收敛残差与起始姿态可行性的两个快照：都从**步进器**来（世界里的真值），
+        // 只报不判，也绝不自动延长预滚。
+        manifest.settling.recorded = physics_on;
+        manifest.settling.blend_steps = ground_truth.settling.blend_steps;
+        manifest.settling.hold_steps = ground_truth.settling.hold_steps;
+        manifest.settling.steps = ground_truth.settling.steps;
+        manifest.settling.dynamic_bodies = ground_truth.settling.dynamic_bodies;
+        manifest.settling.max_linear_velocity = static_cast<double>(ground_truth.settling.max_linear_velocity);
+        manifest.settling.max_angular_velocity = static_cast<double>(ground_truth.settling.max_angular_velocity);
+        manifest.settling.max_step_displacement = static_cast<double>(ground_truth.settling.max_step_displacement);
+        manifest.feasibility.recorded = physics_on && ground_truth.has_preroll_end && ground_truth.has_start_frame;
+        if (manifest.feasibility.recorded) {
+            manifest.feasibility.preroll_end = to_manifest_snapshot(ground_truth.preroll_end);
+            manifest.feasibility.start_frame = to_manifest_snapshot(ground_truth.start_frame);
+        }
+
         ManifestEntry entry;
         if (!make_entry("model", model_path, &entry, &error)) return fail_bake("manifest: " + error);
         manifest.inputs.push_back(entry);
@@ -1016,6 +1170,10 @@ Operator make_bake_operator() {
         bake_op.params["profile"] = profile.name;
         bake_op.params["profile_origin"] = profile.origin_name();
         bake_op.params["substeps"] = std::to_string(substeps);
+        if (preroll_source == "override") {
+            bake_op.params["preroll"] = std::to_string(profile.preroll.blend_steps) + "," +
+                                        std::to_string(profile.preroll.hold_steps);
+        }
         bake_op.params["start"] = std::to_string(start);
         bake_op.params["end"] = std::to_string(end);
         bake_op.params["physics"] = physics_on ? "on" : "off";

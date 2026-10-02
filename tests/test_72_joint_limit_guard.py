@@ -80,8 +80,11 @@ TMP = os.path.join(ROOT, "build", "test-tmp", "t72-joint-limit-guard")
 IDENTITY = ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
 
 
-def run_bake(model, motion, tag, end=END):
-    """跑一次 bake 并取回逐帧骨世界矩阵（--ground-truth）。motion=None = 静置姿态。"""
+def run_bake(model, motion, tag, end=END, preroll=None):
+    """跑一次 bake 并取回逐帧骨世界矩阵（--ground-truth）。motion=None = 静置姿态。
+
+    preroll="<blend>,<hold>" 时走**显式覆写**（这一票不动 profile 默认值，那两段都从命令行给）。
+    """
     directory = os.path.join(TMP, tag)
     os.makedirs(directory, exist_ok=True)
     truth = os.path.join(directory, "ground-truth.jsonl")
@@ -89,6 +92,8 @@ def run_bake(model, motion, tag, end=END):
         os.remove(truth)
     argv = [MMDM, "bake", "--model", model, "--output-dir", directory, "--start", "0", "--end", str(end),
             "--physics", "on", "--profile", PROFILE, "--substeps", str(SUBSTEPS), "--ground-truth", truth]
+    if preroll is not None:
+        argv += ["--preroll", preroll]
     if motion:
         argv += ["--motion", motion]
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -417,6 +422,26 @@ class RealAssetJointLimitTest(unittest.TestCase):
     def test_the_real_asset_with_a_rest_start_stays_inside_its_boxes(self):
         """控制臂：同一个模型、同一份 profile、同一份判据 —— 只是不喂动作（起点 = 静置）。"""
         assert_control_arm(self, self.model, self.rest, "真资产（不喂动作）")
+
+    def test_the_family_stays_green_with_both_preroll_lengths_overridden_to_zero(self):
+        """★ 关节 frame 不依赖世界种子 ★：把预滚两段都**显式覆写成 0** 再跑一遍，这一族仍然绿。
+
+        为什么要单独跑这一条：预滚把世界种子放在**建模静置态**之后，而旧的「按建世界那一刻的刚体
+        世界变换反推 frame」写法在种子处会**碰巧**给出正确答案（种子处刚体世界变换 = 刚体静置变换）
+        —— 于是「预滚让崩坏消失」可能只是巧合，不是修复。把两段都设成 0（世界仍然建在起始帧的姿态上，
+        与修好之前那条路只差种子）再判一遍：绿，才说明 frame 是从**资产的静置变换**构造的。
+
+        两跑对照（同一个量、同一份判据、同一个余量）：预滚 20,200 那一跑与 0,0 那一跑都必须绿。
+        """
+        proc_zero, zero = run_bake(self.model_path, self.motion, "real-posed-preroll-zero", preroll="0,0")
+        proc_on, on = run_bake(self.model_path, self.motion, "real-posed-preroll-on", preroll="20,200")
+        zero_result = assert_criterion(self, self.model, zero, "真资产 + lamb-long 0..120（--preroll 0,0）")
+        on_result = assert_criterion(self, self.model, on, "真资产 + lamb-long 0..120（--preroll 20,200）")
+        print("[T72] 两跑对照：--preroll 0,0 box 最坏 %.4f / separation 最坏 %.4f；--preroll 20,200 "
+              "box 最坏 %.4f / separation 最坏 %.4f（余量 %.2f 单位）"
+              % (zero_result["worst"]["box"]["excess"], zero_result["worst"]["separation"]["excess"],
+                 on_result["worst"]["box"]["excess"], on_result["worst"]["separation"]["excess"],
+                 ALLOWANCE_UNITS))
 
     def test_the_unmeasurable_joints_are_exactly_the_mode2_ones(self):
         """判不了的必须正好是「含 mode 2」那批，而且要在输出里点名 —— 判不了不等于跳过。

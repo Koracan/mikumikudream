@@ -433,10 +433,24 @@ class TestBakeOutputs(unittest.TestCase):
 
         a = json.load(open(os.path.join(builtin_dir, "manifest.json"), encoding="utf-8"))
         b = json.load(open(os.path.join(named_dir, "manifest.json"), encoding="utf-8"))
+        # 重锚：有效输入集（physics_inputs）是新增的那一段，它记的正是**来源** —— "builtin" 与 "file"
+        # 按设计就是不同的两个来源（这也是为什么记账不能只记指纹：内置来源没有文件字节）。所以比较
+        # 两份 manifest 时把它摘出来单独判：**有效值**必须逐项相同，只有"从哪来"那一组允许不同。
+        inputs_builtin = a["physics_inputs"]
+        inputs_named = b["physics_inputs"]
         for manifest in (a, b):
             manifest.pop("physics")
             manifest.pop("operators")
+            manifest.pop("physics_inputs")
         self.assertEqual(a, b)
+        self.assertEqual(inputs_builtin["profile_source"], "builtin")
+        self.assertEqual(inputs_named["profile_source"], "file")
+        for key in ("profile_name", "profile_version", "substeps", "substeps_source", "gravity", "gravity_source",
+                    "start_frame", "start_frame_source", "preroll_blend_steps", "preroll_hold_steps",
+                    "preroll_source"):
+            self.assertEqual(inputs_builtin[key], inputs_named[key],
+                             "内置默认与 profiles/stable.json 的有效输入 %r 不同：%r vs %r"
+                             % (key, inputs_builtin[key], inputs_named[key]))
 
     def test_error_paths(self):
         model = os.path.join(FIXTURES, "single-body-drop.pmx")

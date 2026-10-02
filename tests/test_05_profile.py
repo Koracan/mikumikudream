@@ -264,6 +264,47 @@ class ProfileVersionTest(ProfileCase):
         self.assertEqual(other["profile"]["preroll"], {"blend_steps": 7, "hold_steps": 3})
 
 
+class PrerollOverrideTest(ProfileCase):
+    """命令行那一个开关：--preroll <blend_steps>,<hold_steps>。
+
+    解析器是格式升版那一票留下来的（parse_preroll_override）：收两个非负十进制整数，失败时 error 里是
+    整句理由。这里判探针那条通道 —— 值、来源、以及它真的跑了多少步都必须在两条通道里读得出来。
+    """
+
+    def test_the_override_reaches_the_probe_and_is_recorded_as_an_override(self):
+        # 正控：不给开关时来源是 profile 本身，预滚一步没跑。
+        plain = self.probe("preroll-override-plain", "--synthetic", "three-modes", "--frames", "5")
+        self.assertEqual(plain["profile"]["preroll_source"], "profile")
+        self.assertEqual(plain["run"]["preroll_steps"], 0)
+        self.assertEqual(plain["run"]["stepper_steps"], plain["run"]["steps"])
+        # 反证：同一个 profile、只加一个开关，两段长度与"跑过的步数"都必须跟着动。
+        data = self.probe("preroll-override", "--synthetic", "three-modes", "--frames", "5", "--preroll", "7,3")
+        self.assertEqual(data["profile"]["preroll"], {"blend_steps": 7, "hold_steps": 3})
+        self.assertEqual(data["profile"]["preroll_source"], "override")
+        self.assertIn("preroll: blend_steps=7 hold_steps=3", data["_stdout"])
+        self.assertIn("source=override", data["_stdout"])
+        self.assertEqual(data["run"]["preroll_steps"], 10, "预滚两段的步数必须原样进记账")
+        self.assertEqual(data["run"]["stepper_steps"], data["run"]["steps"] + 10,
+                         "预滚的物理步与可见帧的物理步要分开记，但都算在步进器走过的步数里")
+        self.assertEqual(data["profile"]["name"], plain["profile"]["name"],
+                         "覆写不许改 profile 的名字（来源另记）")
+
+    def test_the_override_value_really_moves_the_bodies(self):
+        """反证：同一个场景，跑预滚与不跑预滚必须得到不同的刚体状态。"""
+        plain = self.probe("preroll-effect-plain", "--synthetic", "three-modes", "--frames", "1")
+        with_preroll = self.probe("preroll-effect", "--synthetic", "three-modes", "--frames", "1",
+                                  "--preroll", "20,20")
+        self.assertNotEqual(plain["frames"][-1], with_preroll["frames"][-1],
+                            "跑了 40 步预滚之后最后一帧的姿态与没跑时逐位相同 ⇒ 覆写没有进到世界里")
+
+    def test_bad_override_is_refused_by_name(self):
+        for bad in ("20", "20,", ",", "7,-1", "1,2,3"):
+            with self.subTest(preroll=bad):
+                text = self.probe("preroll-bad", "--synthetic", "three-modes", "--frames", "5",
+                                  "--preroll", bad, expect_ok=False)
+                self.assertIn("--preroll expects <blend_steps>,<hold_steps>", text)
+
+
 class SubstepsTest(ProfileCase):
     def test_allowed_counts_change_the_step_count_and_dt(self):
         for n in (1, 2, 4):
