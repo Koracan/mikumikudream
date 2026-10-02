@@ -13,6 +13,7 @@
 #include "io/vmd_reader.h"
 #include "operators/progress.h"
 #include "operators/registry.h"
+#include "physics/physics_inputs.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
@@ -235,13 +236,14 @@ struct EvalOutput {
 //   * 只有**烘焙那一趟**（下面第一次调用）报 —— 它是"帧真的被烘了"这件事唯一的地方；
 //     自洽核对那几趟重放**不**报（重放的是同一批帧号：报出来会让帧序列回退）。
 //   * 没人装出口 ⇒ report_operator_progress 只判一个线程局部变量：CLI 那条路因此一个字都不变。
-EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, int substeps, const std::string& profile_name,
-                          long long start, long long end, bool want_worlds, bool report_progress = false) {
+EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedPhysicsInputs& inputs,
+                          const std::string& profile_name, long long start, long long end, bool want_worlds,
+                          bool report_progress = false) {
     EvalOutput out;
     const std::size_t bone_count = scene.models.empty() ? 0 : scene.models[0].skeleton.bones.size();
     out.poses.assign(static_cast<std::size_t>(end - start + 1), std::vector<LocalPose>(bone_count));
     if (want_worlds) out.worlds.assign(static_cast<std::size_t>(end - start + 1), std::vector<Mat4>(bone_count));
-    SkeletonEvaluator evaluator(stepper, substeps, profile_name);
+    SkeletonEvaluator evaluator(stepper, inputs.substeps, profile_name, inputs.step_seconds);
     evaluator.set_start_frame(static_cast<FrameIndex>(start));
     const long long total_frames = end - start + 1;
     for (long long frame = start; frame <= end; frame++) {
@@ -510,11 +512,6 @@ Operator make_bake_operator() {
         const std::string profile_param = get("profile");
         if (profile_param.empty()) {
             profile_load.profile = builtin_physics_profile();
-            // 但 src/physics 的结构默认值与那个文件有一处不同：solver.split_impulse 是 Bullet 2.76 的引擎默认 true，
-            // 是引擎默认 true，「内置默认」这个语义由 bake 负责）。
-            // tests/test_06_bake.py::test_builtin_default_matches_the_named_stable_profile 用「不给 --profile 与
-            // --profile profiles/stable.json 烘出的 VMD 逐位相同」把这条钉住：谁改了一边没改另一边，测试立刻红。
-            profile_load.profile.solver.split_impulse = false;
             warn("bake.physics_profile_builtin_default: no --profile was given, so the bake used the **built-in "
                  "default**, which is the compiled-in equivalent of profiles/stable.json. The manifest records its "
                  "name/version/sha256 so the result is traceable, but the built-in default is not a file: it cannot "
@@ -593,8 +590,10 @@ Operator make_bake_operator() {
 
         std::unique_ptr<PhysicsStepper> stepper;
         if (physics_on) stepper = make_bullet_physics_stepper(profile);
+        const ResolvedPhysicsInputs inputs =
+            physics_on ? resolve_physics_inputs(profile, substeps) : resolve_physics_inputs_without_physics(substeps);
         const EvalOutput ground_truth =
-            evaluate_range(scene, stepper.get(), substeps, profile.name, start, end, !ground_truth_path.empty(),
+            evaluate_range(scene, stepper.get(), inputs, profile.name, start, end, !ground_truth_path.empty(),
                            /*report_progress=*/true);
         const ModelInstance& baked_model = scene.models[0];
         const DeformSkeleton& skeleton = baked_model.skeleton;
@@ -897,7 +896,9 @@ Operator make_bake_operator() {
             Scene replay_scene;
             replay_scene.models.push_back(std::move(replay_model));
             replay_scene.timeline = scene.timeline;
-            EvalOutput replayed = evaluate_range(replay_scene, nullptr, substeps, std::string(), start, end, false);
+            EvalOutput replayed = evaluate_range(replay_scene, nullptr,
+                                                 resolve_physics_inputs_without_physics(substeps), std::string(),
+                                                 start, end, false);
             out_poses = std::move(replayed.poses);
             return true;
         };

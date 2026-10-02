@@ -187,8 +187,8 @@ const PhysicsProfile& builtin_physics_profile() {
         p.version = "2.0.0";
         p.notes = std::string("内置默认（数值等同于 profiles/stable.json，编译进二进制；只在 --profile 定位失败时用，"
                               "一定会发 [WARN]）。") + kNonComposableNote;
-        //   说了为什么）。bake 的缺省路径（bake_operator.cpp:487-495）在**调用方**就地把它对齐成 false，于是
-        //   修在这里（唯一一处"内置默认"的定义处）：让这个对象真的等于那个文件，两边都不再需要各自对齐。
+        // 内置默认要与 profiles/stable.json 逐字等价（有一条判据按「同一份动作烘出的 VMD 逐位相同」钉着它）：
+        // 包括 solver.split_impulse —— Bullet 2.76 的引擎默认是 true，而那份文件写的是 false。
         p.solver.split_impulse = false;
         p.origin = PhysicsProfile::Origin::BuiltinDefault;
         return p;

@@ -1980,6 +1980,10 @@ AppOutcome AppSession::refuse(const std::string &command, const std::string &act
 
 //
 // 全部现读会话（换过 profile 之后这里当场换一份）：没有缓存，也没有第二份拼写。
+//
+// **只读**：这里一次求值都不做、世界与帧号一个都不动（走 frame_state，不走 go_to）—— 它被
+// 「关于」框 / 帮助输出 / 窗口探针的 [PHYSICS] 行调用，那些都是**读**；走请求那条路会让「打开关于」
+// 顺带把世界重建一遍，也会把「这一帧推进过没有」这个已经算出来的结论冲掉。
 AppPhysics AppSession::physics() {
     AppPhysics evidence;
     if (session_ == nullptr) return evidence;
@@ -1992,16 +1996,17 @@ AppPhysics AppSession::physics() {
     evidence.stepper = meta.physics_advanced;
     const int frame = session_->display_frame();
     if (frame < 0) return evidence;
-    const TimelineFrameSample &sample = session_->go_to(static_cast<FrameIndex>(frame));
+    const TimelineFrameState state = session_->frame_state(static_cast<FrameIndex>(frame));
     evidence.frame = frame;
-    evidence.advanced = sample.physics_advanced;
-    evidence.bones = sample.frames.bone_count;
-    evidence.bone_sha256 = sample.frames.bone_sha256;
-    evidence.world_sha256 = sample.frames.world_sha256;
-    evidence.local_sha256 = sample.frames.local_sha256;
-    evidence.pose_sha256 = sample.frames.pose_sha256;
-    evidence.vertex_sha256 = sample.frames.vertex_sha256;
-    evidence.fingerprint = sample.frames.fingerprint;
+    if (!state.present) return evidence;   // 这一帧还没有算过 ⇒ 如实说没有，不代替调用方去算
+    evidence.advanced = state.frames.physics_advanced;
+    evidence.bones = state.frames.bone_count;
+    evidence.bone_sha256 = state.frames.bone_sha256;
+    evidence.world_sha256 = state.frames.world_sha256;
+    evidence.local_sha256 = state.frames.local_sha256;
+    evidence.pose_sha256 = state.frames.pose_sha256;
+    evidence.vertex_sha256 = state.frames.vertex_sha256;
+    evidence.fingerprint = state.frames.fingerprint;
     return evidence;
 }
 

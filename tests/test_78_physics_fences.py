@@ -54,11 +54,12 @@ PMX 关节类型字节 0..5 在 src/physics/bullet_physics_stepper.cpp 的 build
 
 ## 三、守卫与校验（GuardTest / JsonValueTest / ProfileValidationTest）
 
-* substep() 的 **bad-step-seconds** 可达：SkeletonEvaluator::step_seconds() 用常量 kTimelineFPS=30，
-  而 stepper 比对的是 profile 的 frame_rate ⇒ 一份 frame_rate=60 的 profile 会让它点名报错。
-* 另外两条守卫（no-begin-frame / bad-substep-range）在两个调用点都不可达
-  （physics_driver.h:34-41 与 skeleton_evaluator.cpp:568-574 都先 begin_frame 且下标合法）——
-  它们的红臂由 --inject_substep 那条缝提供：本模块判的是**经注入缝**的那一条红臂，
+* substep() 的三条守卫在两条生产路径上都**不可达**：两条路都先 begin_frame、下标恒合法，而且
+  step_seconds 恒等于 1/(frame_rate*N) —— S4 之后 dt 由 resolve_physics_inputs() 从 profile 算出来
+  交给求值器，求值器不再自己用常量 kTimelineFPS=30 算，于是它交给步进器的 dt 与步进器比对的
+  profile.step_seconds() 恒等（原来的形状：一份 frame_rate=60 的 profile 会让 bad-step-seconds 点名
+  报错，那条用例因此重锚成"三个入口都不许出现它"）。
+  三条的红臂由 --inject_substep 那条缝提供：本模块判的是**经注入缝**的那一条红臂，
   **不假装它们在产路径上可达**（那是缝自己那行日志与代码注释在说的事）。
 * physics_probe 自己的 --corrupt_rest 红路（src/physics/physics_probe_operator.cpp:597-609、776-786）。
 * --sample_every / --bones 的输出形状（:489-497、:657、:669）。
@@ -658,11 +659,20 @@ class GuardTest(unittest.TestCase):
         cls.fixture = fixture(PENDULUM)
         cls.motion = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 
-    def test_a_profile_frame_rate_that_disagrees_with_the_evaluator_is_reported_by_name(self):
-        """★ 判据 ★：substep() 的 bad-step-seconds 守卫**可达**：profile 的 frame_rate 与求值器不一致。
+    def test_a_profile_frame_rate_is_the_single_source_of_the_step_seconds(self):
+        """★ 判据 ★（重锚，S4）：frame_rate 是 dt 的唯一来源 —— 生产路径上求值器与步进器不再分岔。
 
-        SkeletonEvaluator::step_seconds() 用的是常量 kTimelineFPS=30（skeleton_evaluator.cpp:514-515），
-        而 stepper 比对的是 profile 的 frame_rate —— 一份 frame_rate=60 的 profile 会让两者相差一倍。
+        原来的形状：SkeletonEvaluator::step_seconds() 用常量 kTimelineFPS=30，而 stepper 比对的是
+        profile 的 frame_rate ⇒ 一份 frame_rate=60 的 profile 会让 substep() 的 bad-step-seconds
+        点名报错（这条用例当时判的就是"那个报错出现了"）。S4 之后 dt 由 resolve_physics_inputs()
+        从 profile 的 frame_rate 算出来交给求值器 ⇒ 两者恒等，**这条警戒在生产路径上不可达**
+        （它的红臂只剩 --inject_substep 那条注入缝，见下面那条用例）。
+
+        所以这条用例改判新的不变量，判据仍然是会红的：三个入口（bake / dump_bones / eval_probe）
+        喂同一份 60fps 的 profile ——
+        * 一个 bad-step-seconds 都不许出现（出现即"求值器交出去的 dt 不是 profile 算的那个"）；
+        * dump_bones 记下来的 step_seconds 就是 1/(60*N)，与 physics_probe 自己那份读数逐位相同
+          （每一条入口报的是同一个数）。
         """
         with open(PROFILE, encoding="utf-8") as handle:
             document = json.load(handle)
@@ -671,26 +681,47 @@ class GuardTest(unittest.TestCase):
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
             json.dump(document, handle, ensure_ascii=False, indent=2)
 
-        def bake(tag, profile):
-            return run_mmdm("bake", "--model", self.fixture, "--motion", self.motion, "--output-dir",
-                            work("bake-" + tag), "--start", "0", "--end", "5", "--physics", "on",
-                            "--profile", profile, "--substeps", "2")
+        expected = 1.0 / (60.0 * 2.0)
 
-        proc = bake("fps60", path)
+        def mismatch(text):
+            return [line for line in text.splitlines() if "the evaluator asked for step_seconds" in line]
+
+        # 1) bake
+        proc = run_mmdm("bake", "--model", self.fixture, "--motion", self.motion, "--output-dir",
+                        work("bake-fps60"), "--start", "0", "--end", "5", "--physics", "on",
+                        "--profile", path, "--substeps", "2")
         text = (proc.stdout or "") + (proc.stderr or "")
         self.assertEqual(0, proc.returncode, text)
-        hits = [line for line in text.splitlines() if "the evaluator asked for step_seconds" in line]
-        self.assertEqual(1, len(hits), "60fps 的 profile 没有让 bad-step-seconds 警戒出现：\n%s" % text)
-        self.assertIn("0.016666666666666666", hits[0], hits[0])
-        self.assertIn("1/(60 fps * 2) = 0.0083333333333333332", hits[0], hits[0])
-        self.assertIn("no longer 1/60 s", hits[0], hits[0])
-        print("[T78] bad-step-seconds：%s" % hits[0][:200])
+        self.assertEqual([], mismatch(text),
+                         "60fps 的 profile 让求值器与 profile 分岔了（求值器交出去的 dt 不是 1/(60*N)）：\n%s"
+                         % text)
 
-        proc30 = bake("fps30", PROFILE)
-        text30 = (proc30.stdout or "") + (proc30.stderr or "")
-        self.assertEqual(0, proc30.returncode, text30)
-        self.assertEqual([], [line for line in text30.splitlines() if "the evaluator asked for step_seconds" in line],
-                         "仓库那份 profile（30fps）也触发了这条警戒（这条判据没有分辨力）：\n%s" % text30)
+        # 2) dump_bones：它把这一次的 step_seconds 记在日志里
+        dump = run_mmdm("dump_bones", "--model", self.fixture, "--motion", self.motion, "--output",
+                        work("dump-fps60") + ".jsonl", "--start", "0", "--end", "5", "--profile", path,
+                        "--substeps", "2")
+        dump_text = (dump.stdout or "") + (dump.stderr or "")
+        self.assertEqual(0, dump.returncode, dump_text)
+        self.assertEqual([], mismatch(dump_text), dump_text)
+        self.assertIn("step_seconds=%.10g" % expected, dump_text,
+                      "dump_bones 记的 step_seconds 不是 1/(60*2)：\n%s" % dump_text)
+
+        # 3) eval_probe
+        ev = run_mmdm("eval_probe", "--model", self.fixture, "--motion", self.motion, "--frames", "4",
+                      "--substeps", "2", "--profile", path)
+        ev_text = (ev.stdout or "") + (ev.stderr or "")
+        self.assertEqual(0, ev.returncode, ev_text)
+        self.assertEqual([], mismatch(ev_text), ev_text)
+
+        # 同一个数在 physics_probe 那一侧也是同一个（机读的那一份）
+        _proc, probe_text, report = probe_ok("fps60-probe", self.fixture, "--profile", path, "--substeps", "2")
+        self.assertEqual(60.0, report["profile"]["frame_rate"], report["profile"])
+        self.assertEqual("1/(60*2)", report["run"]["dt_text"], report["run"])
+        # JSON 里的数是 %.9g 的文本（float32 逐位往返那把尺子）：比相对误差，不比逐位。
+        self.assertLess(abs(report["run"]["step_seconds"] - expected) / expected, 1e-8,
+                        "physics_probe 的 run.step_seconds 与 1/(60*2) 不是同一个数：%r" % (report["run"],))
+        self.assertEqual([], mismatch(probe_text), probe_text)
+        print("[T78] dt 单一来源：bake / dump_bones / eval_probe / physics_probe 都报 %.17g" % expected)
 
     #: substep() 那三条**生产路径不可达**的防御性警戒（physics_driver.h:34-41 与
     #: skeleton_evaluator.cpp:568-574 都先 begin_frame()、下标恒合法、step_seconds 恒由 profile 算）：
@@ -951,32 +982,31 @@ class JsonValueTest(unittest.TestCase):
     def test_a_duplicate_key_keeps_the_first_occurrence(self):
         """★ 判据 ★：对象成员保序 + find() 返回第一个 ⇒ 重复键取**第一个**。
 
-        判法：把 frame_rate 写两遍（第一个 60、第二个 30）。世界按 profile 的 60 fps 记，而求值器用 30
-        —— bad-step-seconds 警戒里的 "1/(60 fps * 2)" 就是第一个赢的证据。
+        判法：把 frame_rate 写两遍（第一个 60、第二个 30），读**这一次真的用上的**那一个：
+        physics_probe 的 --output 里 profile.frame_rate 与 run.step_seconds（= 1/(frame_rate*N)）。
+        重锚的理由（S4）：原来的证据是 bad-step-seconds 警戒里的 "1/(60 fps * 2)" —— 那条警戒要
+        求值器与 profile 分岔才可达，而 S4 之后 dt 只有 resolve_physics_inputs() 一个来源，
+        生产路径上它不再出现（见上面那条用例）。判的东西没变：还是"第一个键赢"。
         """
         payload = self.text.replace('"frame_rate": 30,', '"frame_rate": 60,\n  "frame_rate": 30,', 1)
         self.assertNotEqual(payload, self.text, "替换没有命中 frame_rate 那一行")
         path = self.write_raw("duplicate-frame-rate", payload)
-        proc = run_mmdm("bake", "--model", self.fixture, "--motion",
-                        os.path.join(FIXTURES, "single-joint-pendulum.vmd"), "--output-dir",
-                        work("json-duplicate"), "--start", "0", "--end", "3", "--physics", "on",
-                        "--profile", path, "--substeps", "2")
-        text = (proc.stdout or "") + (proc.stderr or "")
-        self.assertEqual(0, proc.returncode, text)
-        hits = [line for line in text.splitlines() if "the evaluator asked for step_seconds" in line]
-        self.assertEqual(1, len(hits), "重复键没有按第一个赢落进 profile：\n%s" % text)
-        self.assertIn("1/(60 fps * 2)", hits[0], hits[0])
+        _proc, text, report = probe_ok("duplicate-first", self.fixture, "--profile", path, "--substeps", "2")
+        self.assertEqual(60.0, report["profile"]["frame_rate"],
+                         "重复键没有按第一个赢落进 profile：\n%s" % text)
+        self.assertEqual("1/(60*2)", report["run"]["dt_text"], report["run"])
+        self.assertLess(abs(report["run"]["step_seconds"] * 60.0 * 2.0 - 1.0), 1e-8, report["run"])
 
         flipped = payload.replace('"frame_rate": 60,\n  "frame_rate": 30,',
                                   '"frame_rate": 30,\n  "frame_rate": 60,', 1)
         self.assertNotEqual(flipped, payload, "反证没有改到字节顺序")
-        proc2 = run_mmdm("bake", "--model", self.fixture, "--motion",
-                         os.path.join(FIXTURES, "single-joint-pendulum.vmd"), "--output-dir",
-                         work("json-duplicate-flipped"), "--start", "0", "--end", "3", "--physics", "on",
-                         "--profile", self.write_raw("duplicate-flipped", flipped), "--substeps", "2")
-        text2 = (proc2.stdout or "") + (proc2.stderr or "")
-        self.assertEqual([], [line for line in text2.splitlines() if "the evaluator asked for step_seconds" in line],
+        _proc2, text2, report2 = probe_ok("duplicate-flipped", self.fixture,
+                                          "--profile", self.write_raw("duplicate-flipped", flipped),
+                                          "--substeps", "2")
+        self.assertEqual(30.0, report2["profile"]["frame_rate"],
                          "反证：把 30 放到第一个之后 60 仍在生效（说明取的是最后一个）：\n%s" % text2)
+        self.assertEqual("1/(30*2)", report2["run"]["dt_text"], report2["run"])
+        self.assertLess(abs(report2["run"]["step_seconds"] * 30.0 * 2.0 - 1.0), 1e-8, report2["run"])
 
     def test_a_utf8_bom_and_crlf_are_tolerated_and_the_escape_is_decoded(self):
         """★ 判据 ★：BOM + CRLF 允许；反斜杠 u 转义解出来（输出头里的 profile 名）。"""

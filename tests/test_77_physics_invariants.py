@@ -24,6 +24,7 @@
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -38,6 +39,7 @@ from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
 MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+CHAIN = os.path.join(FIXTURES, "chain-hang.pmx")   # 5 个关节，资产自己让其中 4 个越界
 TMP = os.path.join(ROOT, "build", "test-tmp", "t77-physics-invariants")
 
 REWIND_FLAG = "world_rewound"
@@ -301,6 +303,90 @@ class RewindIsAFlagNotProseTest(unittest.TestCase):
                          "物理关与物理开必须给同一组键（「报告缺席」不是一个状态）")
 
 
+# ------------------------------------------------------------------ 判据：帧内推进量由世界证明
+
+PROBE_FRAMES = 5
+PROBE_SUBSTEPS = 2
+
+
+def cli_exe():
+    explicit = os.environ.get("MMDM_EXE")
+    fallback = os.path.join(ROOT, "build", "mmdm.exe")
+    if explicit:
+        if os.path.isfile(explicit):
+            return explicit
+        raise AssertionError("$MMDM_EXE 显式指定了，但它不是一个文件：%s（显式指定却指空 = 红）" % explicit)
+    if os.path.isfile(fallback):
+        return fallback
+    raise unittest.SkipTest(
+        "缺 %s（这条判据要在 CLI 上跑 physics_probe 的注入缝）。\n"
+        "     找过的候选（按顺序）：\n"
+        "       1) $MMDM_EXE -> %s\n"
+        "       2) %s -> 不存在\n"
+        "     怎么补：set MMDM_QT_ROOT=<Qt 安装根> && mise run build"
+        % (fallback, "<未设置>", fallback))
+
+
+def probe_run(name, *argv):
+    """跑一次 physics_probe（合成场景 chain-clean）并把 --output 的 JSON 读回来。"""
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, name + ".json")
+    if os.path.isfile(path):
+        os.remove(path)
+    proc = subprocess.run([cli_exe(), "physics_probe", "--synthetic", "chain-clean",
+                           "--frames", str(PROBE_FRAMES), "--output", path, *argv],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=600, cwd=ROOT)
+    data = None
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    return proc, data
+
+
+class TheWorldProvesHowFarTheFrameAdvancedTest(unittest.TestCase):
+    """帧内推进量由世界证明：请求了几步不算数，世界积分了几步才算。
+
+    「请求的步数」始终是 frames*N（驱动器自己的账），「世界走的步数」是 stepSimulation 的返回值
+    之和（maxSubSteps=1 夹取）；报告里的 run.stepper_steps 记的是后者（含预滚那一栏）。两条账只在
+    「世界真的没走」时允许分岔 —— 这正是注入 dt=0 那一次要看见的东西。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.runs = {}
+        for mode in ("none", "zero-step-seconds", "plus-one-ulp"):
+            proc, data = probe_run("steps-" + mode, "--inject_substep", mode)
+            if proc.returncode != 0 or data is None:
+                raise AssertionError("physics_probe --inject_substep %s 失败：\n%s\n%s"
+                                     % (mode, text_of(proc), proc.stderr))
+            cls.runs[mode] = data
+
+    def _counters(self, mode):
+        run = self.runs[mode]["run"]
+        return run["steps"], run["stepper_steps"]
+
+    def test_a_normal_run_asks_for_and_walks_the_same_number_of_steps(self):
+        requested, walked = self._counters("none")
+        self.assertEqual(requested, PROBE_FRAMES * PROBE_SUBSTEPS,
+                         "驱动器自己的账是 frames*N：%r" % (requested,))
+        self.assertGreater(walked, requested, "stepper_steps 含预滚那一栏：%r" % (walked,))
+        # 正控的另一半：dt = 固定步 + 1ulp 不许把这一步吃掉（边界上世界仍然恰好走一步）。
+        self.assertEqual(self._counters("plus-one-ulp")[1], walked,
+                         "比固定步长多最后一位就让世界少走一步：账本对固定步的边界过敏")
+
+    def test_a_zero_step_frame_cannot_claim_a_step_the_world_did_not_take(self):
+        requested, walked = self._counters("none")
+        zero_requested, zero_walked = self._counters("zero-step-seconds")
+        self.assertEqual(zero_requested, requested,
+                         "注入只改世界走没走，不改驱动器请求了几步：%r vs %r"
+                         % (zero_requested, requested))
+        self.assertEqual(zero_walked, walked - 1,
+                         "dt=0 的那一个子步世界一步都没走，报告却把它算成走过了"
+                         "（账本必须是世界说的，不是 ++ 出来的）：%r vs %r"
+                         % (zero_walked, walked))
+
+
 class CrossLayerPassesFlagsNotProseTest(unittest.TestCase):
     def test_the_real_consumers_read_the_flag_and_do_not_know_the_prose(self):
         pairs = load_pairs(ROOT, CONSUMER_FILES)
@@ -371,6 +457,325 @@ class PhysicsOffSharesTheSameInterfaceTest(unittest.TestCase):
         self.assertTrue(any(o.startswith("src/bake/bake_operator.cpp:") and CONCRETE_TYPE in o
                             for o in offenders),
                         "把 downcast 放回消费方却没红：%r" % (offenders,))
+
+
+# ------------------------------------------------------------------ 判据：非有限值必须可见
+
+FEASIBILITY_LINE = re.compile(
+    r"feasibility \(zero tolerance[^)]*\), pre-roll end frame -?\d+: translation "
+    r"(?P<violating>\d+)/(?P<judged>\d+) out of range")
+
+
+def feasibility_counts(text):
+    """从 stdout 读「盒子里越界的关节数 / 判过的关节数」（预滚结束帧那一行）。"""
+    for line in text.splitlines():
+        match = FEASIBILITY_LINE.search(line)
+        if match:
+            return int(match.group("violating")), int(match.group("judged"))
+    return None
+
+
+def probe_cli(name, argv):
+    """在 fixture 上跑一次 physics_probe（不落 --output，只看 stdout）。"""
+    os.makedirs(TMP, exist_ok=True)
+    return subprocess.run([cli_exe(), "physics_probe", "--model", CHAIN, "--frames", "3", *argv],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=600, cwd=ROOT)
+
+
+class ANonFiniteMeasurementIsVisibleTest(unittest.TestCase):
+    """非有限值不许被读成「在盒内」。NaN 与任何数比都是假，而「excess > worst」与「worst > 0」在它
+    上面也都是假 —— 于是零容差的盒子里它今天会静默漏过去。这条判据要的是：NaN 必须被计成**越界**。
+
+    注入是 --corrupt_nan 1（把 NaN 放进第一个刚体的静置原点 = feasibility 的量测那一侧）。判据判的
+    是**差分**：注入的那个 NaN 必须让「越界数」恰好 +1，而「判过的关节数」不动。这个 fixture 自己
+    那几个越界是怎么来的不在这条判据的射程内（可行性只报不判），所以基线不写死成某个数。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.clean_proc = probe_cli("nan-clean", [])
+        cls.nan_proc = probe_cli("nan-corrupt", ["--corrupt_nan", "1"])
+        cls.clean = feasibility_counts(text_of(cls.clean_proc))
+        cls.nan = feasibility_counts(text_of(cls.nan_proc))
+        if cls.clean is None or cls.nan is None:
+            raise AssertionError("读不到 feasibility 那一行：\n%s" % text_of(cls.clean_proc))
+
+    def test_the_clean_run_reports_the_asset_s_own_violations(self):
+        violating, judged = self.clean
+        self.assertEqual(judged, 5, "chain-hang 有 5 个关节：%r" % (self.clean,))
+        self.assertLess(violating, judged,
+                        "干净那一跑必须留下不越界的关节，否则这条判据看不见差异：%r" % (self.clean,))
+
+    def test_a_nan_measurement_is_counted_as_out_of_range(self):
+        self.assertEqual(self.nan[1], self.clean[1],
+                         "注入不许改变「判过的关节数」：%r vs %r" % (self.nan, self.clean))
+        self.assertEqual(self.nan[0], self.clean[0] + 1,
+                         "NaN 被读成「在盒内」了：零容差的盒子里它必须算越界（%r vs %r）"
+                         % (self.nan, self.clean))
+        self.assertIn("--corrupt_nan 1", text_of(self.nan_proc),
+                      "注入必须自己点名（否则这一跑看起来像正常跑）")
+
+
+# ------------------------------------------------------------------ 判据：只读查询不许推进世界
+
+#: 窗口探针的 [PHYSICS] 行（与 test_65 / test_66 读的是同一条：同一批字段、同一个形状）。
+PHYSICS_LINE = re.compile(
+    r"^\[PHYSICS\] window op (?P<index>\d+) has_session=(?P<has_session>[01]) profile=(?P<profile>\S+) "
+    r"origin=(?P<origin>\S+) substeps=(?P<substeps>\d+) step_seconds=(?P<step_seconds>\S+) "
+    r"stepper=(?P<stepper>[01]) advanced=(?P<advanced>[01]) frame=(?P<frame>-?\d+) bones=(?P<bones>\d+) "
+    r"world_sha256=(?P<world_sha256>\S+) bone_sha256=(?P<bone_sha256>\S+) "
+    r"pose_sha256=(?P<pose_sha256>\S+) vertex_sha256=(?P<vertex_sha256>\S+)$")
+
+#: 「关于」框里那一格结论的原话（人看得见的那一侧）。
+ADVANCED_TEXT = "真的推进了 substep="
+
+STATE_FRAME = 20
+STATE_FINGERPRINTS = ("world_sha256", "bone_sha256", "pose_sha256", "vertex_sha256")
+
+
+def physics_lines(proc):
+    out = []
+    for line in proc.stdout.splitlines():
+        match = PHYSICS_LINE.match(line.strip())
+        if match:
+            fields = match.groupdict()
+            fields["raw"] = line.strip()
+            out.append(fields)
+    return out
+
+
+class TheStateQueryIsReadOnlyTest(unittest.TestCase):
+    """打开「关于」/ 帮助 / 探针打印是**读**物理状态 —— 读不许推进世界，也不许改会话的结论。
+
+    正控（状态查询前后帧号与那几批指纹不变）：状态查询走 `TimelineSession::frame_state()`
+    （只读：不求解、不重建、不移帧号），不走 `go_to()` 那条**请求**路。同一条命令里
+    「擦洗到第 N 帧 → 关于 → 关于 → 再擦洗到第 N 帧」四次读到的必须是同一帧、同一批字节。
+
+    这一半在结构上成立，所以它还需要一条**会红**的半条：`advanced`。
+    `advanced` 是「会话停的这一帧真的推进过 substep 没有」—— 它是**会话已经算出来的结论**
+    （CLI 那一侧同一件事的读数是 `mmdm timeline --timeline-dump` 的 physics_advanced: true），
+    不是状态查询的返回值。旧写法（查询里再走一次 go_to）会在缓存命中那条路上把这一格留在默认的
+    false 上：物理明明推进过，「关于」框却写「第 20 帧真的推进了 substep=0」。
+    把 go_to 放回 `AppSession::physics()`，下面第二条判据立刻红。
+
+    负控：同一条查询在 profile=none 的会话上必须报 stepper=0 / advanced=0 —— 否则
+    「advanced=1」只说明这一格被写死成了 1。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc = run_gui("--window-probe", "--profile", "stable",
+                           "--window-op", "open-model:" + MODEL,
+                           "--window-op", "open-motion:" + MOTION,
+                           "--window-op", "frame:%d" % STATE_FRAME,
+                           "--window-op", "trigger:mmdm_action_help_about",
+                           "--window-op", "trigger:mmdm_action_help_about",
+                           "--window-op", "frame:%d" % STATE_FRAME)
+        cls.off_proc = run_gui("--window-probe", "--profile", "none",
+                               "--window-op", "open-model:" + MODEL,
+                               "--window-op", "open-motion:" + MOTION,
+                               "--window-op", "frame:%d" % STATE_FRAME,
+                               "--window-op", "trigger:mmdm_action_help_about")
+
+    def test_the_state_query_does_not_move_the_world_or_the_frame(self):
+        blob = text_of(self.proc)
+        self.assertEqual(self.proc.returncode, 0, blob)
+        lines = physics_lines(self.proc)
+        self.assertEqual(len(lines), 6, "六条 op 要有六条 [PHYSICS] 行：\n%s" % blob)
+        read = lines[2:]   # 擦洗到第 20 帧 + 两条「关于」+ 再擦洗到第 20 帧
+        self.assertEqual([int(line["frame"]) for line in read], [STATE_FRAME] * len(read),
+                         "状态查询把帧号挪走了：%r" % ([line["raw"] for line in read],))
+        for field in STATE_FINGERPRINTS:
+            values = sorted({line[field] for line in read})
+            self.assertEqual(len(values), 1,
+                             "状态查询前后 %s 变了（世界被查询挪动了）：%r"
+                             % (field, [line["raw"] for line in read]))
+            self.assertNotEqual(values[0], "-", read[0]["raw"])
+
+    def test_the_query_does_not_overwrite_the_frames_physics_conclusion(self):
+        blob = text_of(self.proc)
+        lines = physics_lines(self.proc)
+        self.assertEqual(len(lines), 6, blob)
+        for line in lines[2:]:
+            self.assertEqual(line["stepper"], "1", line["raw"])
+            self.assertEqual(line["advanced"], "1",
+                             "状态查询把「这一帧真的推进过 substep」这个结论冲掉了"
+                             "（探针 [PHYSICS] 行）：%s\n%s" % (line["raw"], blob))
+        # 「关于」框里那一格是人看得见的那一侧（状态文本进「关于」/ 状态栏 / 属性面板），必须说同一件事：
+        # 这一跑里**没有一行**能说成 substep=0。
+        about_lines = [line for line in self.proc.stdout.splitlines() if ADVANCED_TEXT in line]
+        self.assertGreaterEqual(len(about_lines), 2,
+                                "两条 help_about 各自要带一条带结论的「关于」文本：\n%s" % blob)
+        for line in about_lines:
+            self.assertIn(ADVANCED_TEXT + "1", line,
+                          "「关于」框写的结论与探针那一格不是一件事：%s" % line)
+
+    def test_a_session_without_a_stepper_says_zero(self):
+        blob = text_of(self.off_proc)
+        self.assertEqual(self.off_proc.returncode, 0, blob)
+        lines = physics_lines(self.off_proc)
+        self.assertEqual(len(lines), 4, blob)
+        for line in lines:
+            self.assertEqual(line["stepper"], "0", line["raw"])
+            self.assertEqual(line["advanced"], "0", line["raw"])
+
+
+# ------------------------------------------------------------------ 判据：审计正文不许被静默截断
+
+#: 审计正文（报告里的 warnings / extreme_values）在 src/physics 这两处组装：文字由 format_text 拼。
+#: 命中的形状 = 一个**栈上的定长数组** + 往它里面 snprintf/vsnprintf —— 超长的正文会被静默砍掉尾巴，
+#: 读的人不会知道自己少了半句。
+AUDIT_FILES = ("src/physics/bullet_physics_stepper.cpp", "src/physics/physics_probe_operator.cpp")
+BUFFER_DECL = re.compile(r"\bchar\s+(\w+)\s*\[\s*(\d+)\s*\]")
+WRITE_TOKENS = ("snprintf(", "vsnprintf(")
+#: 命中判定看「这个栈数组所在那一行 ±N 行」：真实的写法是声明与写入各占一行。
+AUDIT_WINDOW = 2
+
+#: 「正文长到需要动态长度」的实证：clamp 这个合成场景里最长的一条正文今天有 **739** 字符
+#: （旧写法是 768 的栈缓冲，只剩 29 字符余量）。上限只要被压到 739 以下，这条判据立刻红 ——
+#: 这就是它要求的反证形状（票面：把上限压小必须红）。
+LONG_AUDIT_MIN = 700
+LONG_AUDIT_SCENE = "clamp"
+LONG_AUDIT_FRAMES = 240
+
+
+def capped_audit_buffers(pairs):
+    """审计正文里还有没有「定长栈数组 + snprintf」这种会砍正文的写法。"""
+    offenders = []
+    for rel, text in pairs:
+        _no_comments, code_only = lex_lines(text)
+        for index, line in enumerate(code_only):
+            if not BUFFER_DECL.search(line):
+                continue
+            window = range(max(0, index - AUDIT_WINDOW), min(len(code_only), index + AUDIT_WINDOW + 1))
+            hit = None
+            for near in window:
+                for token in WRITE_TOKENS:
+                    if token in code_only[near]:
+                        hit = (token, near + 1)
+                        break
+                if hit is not None:
+                    break
+            if hit is not None:
+                offenders.append("%s:%d 审计正文写进了一个定长栈数组（%r 在第 %d 行）："
+                                 "正文一超长就被静默砍掉尾巴" % (rel, index + 1, hit[0], hit[1]))
+    return offenders
+
+
+def audit_texts(name):
+    """跑一次 clamp 合成场景，把产物 --output 里的审计正文读回来（warnings + extreme_values）。"""
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, name + ".json")
+    if os.path.isfile(path):
+        os.remove(path)
+    proc = subprocess.run([cli_exe(), "physics_probe", "--synthetic", LONG_AUDIT_SCENE,
+                           "--frames", str(LONG_AUDIT_FRAMES), "--bones", "0", "--output", path],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=600, cwd=ROOT)
+    texts = []
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        for key in ("warnings", "extreme_values"):
+            texts.extend(data.get(key) or [])
+    return proc, texts
+
+
+class AuditTextIsNotTruncatedTest(unittest.TestCase):
+    """审计正文的长短由内容决定，不由一个栈上的常量决定。
+
+    正控（行为）：clamp 场景里最长的那条正文必须整条出来 —— 它的长度今天远在一个 768 的栈缓冲之上
+    能看见的地方（739 字符），所以「上限压低」这件事会立刻被这一条抓住。
+
+    形状（代码）：那两个组装审计正文的文件里，没有「定长栈数组 + snprintf/vsnprintf」。
+    它的反证在内存副本上做（不动工作树）：把这种写法塞回真实文件的文本里，扫描器必须点名 文件:行。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc, cls.texts = audit_texts("audit-texts")
+        if cls.proc.returncode != 0 or not cls.texts:
+            raise AssertionError("clamp 场景没跑出审计正文：\n%s\n%s"
+                                 % (text_of(cls.proc), cls.proc.stderr))
+
+    def test_the_longest_audit_body_comes_out_whole(self):
+        longest = max(len(item) for item in self.texts)
+        print("[T77] clamp 场景的审计正文 %d 条，最长一条 %d 字符（这条判据的下界 %d）"
+              % (len(self.texts), longest, LONG_AUDIT_MIN))
+        self.assertGreaterEqual(longest, LONG_AUDIT_MIN,
+                                "最长的审计正文只有 %d 字符（下界 %d）：正文被一个定长上限砍过了 "
+                                "（旧写法的上限是 768；砍过之后读的人看不出少了半句）"
+                                % (longest, LONG_AUDIT_MIN))
+
+    def test_the_audit_path_has_no_fixed_size_buffer(self):
+        pairs = load_pairs(ROOT, AUDIT_FILES)
+        self.assertEqual(len(pairs), len(AUDIT_FILES), [rel for rel, _text in pairs])
+        self.assertEqual(capped_audit_buffers(pairs), [],
+                         "审计正文又走回定长栈数组了（超长的那一条会被静默砍掉）")
+
+    def test_putting_a_fixed_size_buffer_back_is_red_and_names_the_line(self):
+        pairs = load_pairs(ROOT, AUDIT_FILES)
+        self.assertEqual(capped_audit_buffers(pairs), [],
+                         "控制组（没动过的文件）本来就红：这条判据没有分辨力")
+        anchor = ('format_text("model %zu \'%s\' rigid body %d \'%s\'", '
+                  "model_index, model.name.c_str(),")
+        patched = patch_pairs(pairs, AUDIT_FILES[0], anchor,
+                              "    char buffer[768];\n"
+                              "    std::snprintf(buffer, sizeof(buffer), \"%s\", label.c_str());\n"
+                              "    const std::string label = " + anchor)
+        offenders = capped_audit_buffers(patched)
+        self.assertTrue(any(o.startswith(AUDIT_FILES[0] + ":") and "定长栈数组" in o for o in offenders),
+                        "把定长栈数组塞回真实文件却没红：%r" % (offenders,))
+
+
+# ------------------------------------------------------------------ 判据：dt 只有一个来源
+
+#: 「这一次模拟的 dt」只许由 resolve_physics_inputs()（src/physics/physics_inputs.h）算出来：
+#: 谁再自己写一遍 1/(frame_rate*N) 或 1/(30*N)，frame_rate != 30 的 profile 就会在两条路上给出两个时间。
+#: 唯一的例外是那两处**定义**（physics_profile.cpp 的 step_seconds、physics_inputs.h 自己）。
+DT_ENTRY_FILES = ("src/eval/skeleton_evaluator.cpp", "src/eval/dump_bones_operator.cpp",
+                  "src/eval/eval_probe_operator.cpp", "src/export/export_abc_operator.cpp",
+                  "src/bake/bake_operator.cpp", "src/gui/timeline.cpp",
+                  "src/physics/physics_driver.h", "src/physics/physics_probe_operator.cpp")
+DT_DIVISION = re.compile(r"1\.0?\s*/")
+
+
+def hand_rolled_dt_offenders(pairs):
+    offenders = []
+    for rel, text in pairs:
+        _no_comments, code_only = lex_lines(text)
+        for index, line in enumerate(code_only):
+            if "frame_rate" not in line and "substep" not in line:
+                continue   # dt 的形状是 1/(frame_rate*N)：帧号->时刻那一类除法没有 N，不是它
+            if DT_DIVISION.search(line):
+                offenders.append("%s:%d 又自己算了一遍 dt（dt 只许由 resolve_physics_inputs() 算）：%s"
+                                 % (rel, index + 1, line.strip()))
+    return offenders
+
+
+class OneSourceForTheStepSecondsTest(unittest.TestCase):
+    """一次模拟恰有一个 dt 来源（世界输入值对象）。形状判据 + 内存副本上的反证。"""
+
+    def test_no_entry_point_computes_its_own_dt(self):
+        pairs = load_pairs(ROOT, DT_ENTRY_FILES)
+        self.assertEqual(len(pairs), len(DT_ENTRY_FILES), [rel for rel, _text in pairs])
+        offenders = hand_rolled_dt_offenders(pairs)
+        self.assertEqual(offenders, [],
+                         "入口又长出了第二个时间权威（换一份 frame_rate 的 profile 就会与 profile 分岔）：\n"
+                         + "\n".join(offenders))
+
+    def test_putting_a_hand_rolled_dt_back_is_red_and_names_the_line(self):
+        pairs = load_pairs(ROOT, DT_ENTRY_FILES)
+        self.assertEqual(hand_rolled_dt_offenders(pairs), [],
+                         "控制组（没动过的文件）本来就红：这条判据没有分辨力")
+        patched = patch_pairs(pairs, "src/physics/physics_driver.h",
+                              "    result.step_seconds = config.inputs.step_seconds;",
+                              "    result.step_seconds = 1.0 / (static_cast<double>(config.frame_rate) * "
+                              "static_cast<double>(config.substeps));")
+        offenders = hand_rolled_dt_offenders(patched)
+        self.assertTrue(any(o.startswith("src/physics/physics_driver.h:") for o in offenders),
+                        "把 dt 自己算回去却没红：%r" % (offenders,))
 
 
 if __name__ == "__main__":

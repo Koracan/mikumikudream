@@ -4,6 +4,7 @@
 #include "operators/registry.h"   // log_line
 #include "physics/physics_feasibility.h"
 #include "physics/physics_stepper_factory.h"
+#include "physics/physics_text.h"
 
 #include <btBulletDynamicsCommon.h>
 
@@ -26,15 +27,6 @@ inline T max_of(T a, T b) {
 
 namespace mmdm {
 namespace {
-
-std::string format_text(const char* format, ...) {
-    char buffer[768];
-    va_list args;
-    va_start(args, format);
-    std::vsnprintf(buffer, sizeof(buffer), format, args);
-    va_end(args);
-    return std::string(buffer);
-}
 
 btVector3 to_bt(const Vec3& value) { return btVector3(value.x, value.y, value.z); }
 
@@ -483,8 +475,8 @@ JointBoxSnapshot BulletPhysicsStepper::Impl::current_box_snapshot(Scene& scene) 
 }
 
 void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene& scene) {
-    //    deform_after_physics 的骨在第一遍跳过计算，于是通道里那根骨带着**父骨**的世界变换来到这里 ——
-    //    模式 0 把刚体摆到父骨处、模式 2 拿父骨的位置去对位置、报告里那根骨的位置也是父骨的。
+    //    通道里这一帧每根骨的世界变换都是**本帧**的 FK 值（求值器第一遍算全部骨，第二遍才只重算
+    //    deform_after_physics 的骨）—— 物理从这里拿宿主骨的本帧姿态，不沿用上一帧写回的姿态。
     for (std::size_t model = 0; model < scene.models.size() && model < bone_pose.size(); ++model) {
         const DeformSkeleton& skeleton = scene.models[model].skeleton;
         const PoseChannel& channel = scene.models[model].pose;
@@ -617,12 +609,13 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
     entry.initial_position = to_vec3(rb_mat.getOrigin());
     entry.initial_rotation = to_vec4(rb_mat.getRotation());
 
+    // 模式 0（跟着骨走）的刚体一律按 0 质量建：它的位姿由动画给，质量对它是没有意义的字段，
+    // 所以文件里 mode 0 带一个非零质量不是错误 —— 报告里的 mass 记的是**交给 Bullet 的**那个值。
     btScalar mass = 0.0f;
     if (rb.mode != RigidBodyMode::FollowBone) {
         mass = rb.mass;
     }
-    if (rb.mode == RigidBodyMode::FollowBone && rb.mass != 0.0f) {
-    } else if (rb.mode != RigidBodyMode::FollowBone && !(rb.mass > 0.0f)) {
+    if (rb.mode != RigidBodyMode::FollowBone && !(rb.mass > 0.0f)) {
         warn_once("mass:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index),
                   label + ": mode is " + entry.mode + " but mass is " + std::to_string(rb.mass) +
                       " -- Bullet treats mass 0 as an immovable body (inverseMass = 0). Consequence: gravity and "
@@ -1012,8 +1005,6 @@ BulletPhysicsStepper::BulletPhysicsStepper(const PhysicsProfile& profile) : impl
 
 BulletPhysicsStepper::~BulletPhysicsStepper() = default;
 
-bool BulletPhysicsStepper::world_built() const { return impl_ != nullptr && impl_->built; }
-
 int BulletPhysicsStepper::substeps() const { return impl_->substeps; }
 
 long long BulletPhysicsStepper::steps() const { return impl_->steps; }
@@ -1047,18 +1038,16 @@ void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
         impl_->steps = 0;
         impl_->seed_frame = frame;
         impl_->build(scene, profile_, report_);
-        // 跨层的结论只有这一处来源：GUI 与 eval_probe 读这三个字段，**不再**去匹配下面那句散文。
+        // 跨层的结论只有这一处来源：GUI 与 eval_probe 读这个标志，**不再**去匹配下面那句散文
+        //（重建发生在哪一帧、之前停在哪一帧，仍然只在那句散文里）。
         report_.world_rewound = true;
-        report_.world_rewound_from_frame = static_cast<long long>(frame);
-        report_.world_rewound_previous_frame = static_cast<long long>(previous);
-        char message[360];
-        std::snprintf(message, sizeof(message),
-                      "physics world rewound: evaluate restarted at frame %d but the previous frame was %d, so "
-                      "the physics world was rebuilt from its initial state (this pass therefore reproduces a first "
-                      "pass over the same frames bit-for-bit; discarding the world state is the whole point of the "
-                      "rewind)",
-                      static_cast<int>(frame), static_cast<int>(previous));
-        impl_->warn_once("world-rewound", message);
+        impl_->warn_once(
+            "world-rewound",
+            format_text("physics world rewound: evaluate restarted at frame %d but the previous frame was %d, so "
+                        "the physics world was rebuilt from its initial state (this pass therefore reproduces a first "
+                        "pass over the same frames bit-for-bit; discarding the world state is the whole point of the "
+                        "rewind)",
+                        static_cast<int>(frame), static_cast<int>(previous)));
     }
     impl_->last_frame = frame;
     impl_->has_last_frame = true;
@@ -1100,10 +1089,19 @@ void BulletPhysicsStepper::substep(Scene& scene, const PhysicsStepContext& conte
 
     // 逐子步**显式**推进，时间恰好等于固定步长：绝不让 Bullet 走 maxSubSteps 那条自我累加的路
     //（saba 的 stepSimulation(time, maxSubSteps, 1/60) 正是本 spec 禁止的写法）。
+    //
+    // 「推进了多少」由**世界**说：stepSimulation 返回它积分的固定步数，maxSubSteps=1 把它夹到 1。
+    // 步长 <= 0 时它会走 0/0 的分支（返回一个未定义的值），所以那一支根本不调用它。
+    // 为什么不是 ++steps：请求一步与走了一步是两件事，dt==0 时世界一步都没走，而姿态通道照样
+    // 被回写就等于把"没动"当成"动过"——账本要按世界说的记，回写也要跟着它。
     const btScalar dt = static_cast<btScalar>(context.step_seconds);
-    impl_->world->stepSimulation(dt, 1, dt);
-    impl_->advanced_this_frame = true;   // 本帧真的推进过 ⇒ end_frame 要回写姿态通道
-    ++impl_->steps;
+    int performed = 0;
+    if (dt > static_cast<btScalar>(0)) {
+        const int reported = impl_->world->stepSimulation(dt, 1, dt);
+        performed = reported > 0 ? (reported > 1 ? 1 : reported) : 0;
+    }
+    impl_->advanced_this_frame = performed > 0;   // 只有世界真的走了，end_frame 才回写姿态通道
+    impl_->steps += performed;
     report_.steps = impl_->steps;
 }
 
@@ -1150,7 +1148,6 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
             channel.bones[bone].physics_position = binding->mode == RigidBodyMode::Physics;
         }
     }
-
     // 「可见起始帧」的快照：种子帧自己的 N 个子步走完之后的那一瞬间。之后不再覆盖
     //（可见帧号一个都不动，两个快照只在种子那一帧上取）。
     if (impl_->want_start_snapshot) {

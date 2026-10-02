@@ -25,7 +25,6 @@ public:
     int substeps() const;
     long long steps() const override;
     double step_seconds() const { return step_seconds_; }
-    bool world_built() const;
     const PhysicsRunReport& report() const override { return report_; }
 
     // 一次 substep 都不调用）。end_frame 只在真的走过 substep 时才回写姿态通道；没走过时通道里留的是

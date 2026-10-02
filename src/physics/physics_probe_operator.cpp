@@ -1,6 +1,8 @@
 // 输出里**不放绝对路径**（只放模型名），这样同一份输入在不同 checkout 里跑出的 JSON 可以逐字节比对。
 #include "physics/physics_driver.h"
+#include "physics/physics_inputs.h"
 #include "physics/physics_stepper_factory.h"
+#include "physics/physics_text.h"
 
 #include "core/flag_scope.h"
 #include "core/instance_transform.h"
@@ -446,6 +448,12 @@ public:
                 illegal.substep_index = illegal.substep_count;        // [0, count) 之外
             } else if (mode_ == "bad-step-seconds") {
                 illegal.step_seconds = context.step_seconds * 1.5;    // 与 1/(frame_rate*N) 不符
+            } else if (mode_ == "zero-step-seconds") {
+                illegal.step_seconds = 0.0;                            // 世界一步都不会走
+            } else if (mode_ == "plus-one-ulp") {
+                // 边界：比固定步长多最后一位，世界仍然必须恰好走一步（不许把这一步吃掉）。
+                illegal.step_seconds = std::nextafter(context.step_seconds,
+                                                     std::numeric_limits<double>::infinity());
             }
             inner_.substep(scene, illegal);
             return;
@@ -489,9 +497,15 @@ Operator make_physics_probe_operator() {
         {"corrupt_rest", false, true,
          "after the scene is built, deliberately move the first bone, rigid body and joint origin of every instance by +1, so the rest-data-unchanged check has to fail"},
         {"inject_substep", false, true,
-         "deliberately hand ONE illegal substep context to the stepper on the first visible frame, so the stepper's "
-         "defensive warnings have a red arm: none | no-begin-frame | bad-range | bad-step-seconds (default none). "
-         "Only this deliberate injection reaches those warnings; no production entry point does"},
+         "deliberately hand ONE illegal substep context to the stepper on the first visible frame: none | "
+         "no-begin-frame | bad-range | bad-step-seconds | zero-step-seconds | plus-one-ulp (default none). The first "
+         "four give the stepper's defensive warnings a red arm; the last two move the fixed step itself "
+         "(zero-step-seconds = the world walks no step at all, plus-one-ulp = the boundary where it must still walk "
+         "exactly one). No production entry point reaches any of them"},
+        {"corrupt_nan", false, true,
+         "after the scene is built, put a non-finite number into it (the first rigid body's rest origin of every "
+         "instance -- the measured side of the joint-box check), so the joint-box check has to count NaN as out of "
+         "range instead of reading it as 'inside the box'"},
         {"profile", false, true, "physics profile name or path (default: stable)"},
         {"substeps", false, true, "substeps per 30fps frame; must be one that the profile allows"},
         {"frames", false, true, "number of frames to simulate (default 90)"},
@@ -550,6 +564,9 @@ Operator make_physics_probe_operator() {
             }
         }
 
+        // 这一次模拟的世界输入（dt 的唯一来源）：N 与 dt 都从这里拿，探针不再自己算 1/(frame_rate*N)。
+        const ResolvedPhysicsInputs inputs = resolve_physics_inputs(profile, substeps);
+
         int frames = 90;
         if (const std::string* value = param(params, "frames")) {
             if (!parse_int(*value, frames) || frames < 0) return fail("--frames must be a non-negative integer, got: " + *value);
@@ -579,14 +596,19 @@ Operator make_physics_probe_operator() {
         if (const std::string* value = param(params, "corrupt_rest")) {
             if (!parse_bool(*value, corrupt_rest)) return fail("--corrupt-rest must be 1/0, got: " + *value);
         }
+        bool corrupt_nan = false;   // 反证开关（同类）：真的把 NaN 喂进这条链的量测那一侧，让非有限值闸门红一次
+        if (const std::string* value = param(params, "corrupt_nan")) {
+            if (!parse_bool(*value, corrupt_nan)) return fail("--corrupt_nan must be 1/0, got: " + *value);
+        }
         // 反证开关（同类）：给步进器那三条**入口不可达**的防御性警戒一条红臂。它不进 --output 的 JSON
         //（那会动字节墙里的合成场景产物），只改这一次运行的行为，并在 stdout 点名注入了什么、期望哪条警戒。
         const std::string inject_substep = param_or(params, "inject_substep", "none");
         if (inject_substep != "none" && inject_substep != "no-begin-frame" &&
-            inject_substep != "bad-range" && inject_substep != "bad-step-seconds") {
+            inject_substep != "bad-range" && inject_substep != "bad-step-seconds" &&
+            inject_substep != "zero-step-seconds" && inject_substep != "plus-one-ulp") {
             return fail("--inject_substep '" + inject_substep +
-                        "' is not one of: none | no-begin-frame | bad-range | bad-step-seconds "
-                        "(a misspelling must not be silently ignored)");
+                        "' is not one of: none | no-begin-frame | bad-range | bad-step-seconds | zero-step-seconds | "
+                        "plus-one-ulp (a misspelling must not be silently ignored)");
         }
 
         Scene scene;
@@ -690,24 +712,40 @@ Operator make_physics_probe_operator() {
                                    "'rest data unchanged' check MUST fail below (this is the counter-proof that the "
                                    "check is not vacuous)"));
         }
+        if (corrupt_nan) {
+            // 把 NaN 真的喂进这条链的量测那一侧：刚体的世界位姿是 feasibility 的输入，而它的静置原点
+            // 在建模时就被用掉。盒子的那一端（关节限位）与回写那一端都**不动** —— 只喂一处，红臂才
+            // 说得清是「哪一样」把它变红的。
+            const float nan = std::numeric_limits<float>::quiet_NaN();
+            for (ModelInstance& instance : scene.models) {
+                // 量测那一侧（刚体的世界位姿是 feasibility 的输入）：一个 NaN 必须被计成越界。
+                if (!instance.rigid_bodies.empty()) instance.rigid_bodies[0].origin.x = nan;
+            }
+            log.push_back(log_line(
+                LogLevel::Warn,
+                "--corrupt_nan 1: a NaN was put into the first rigid body's rest origin of every instance (the "
+                "measured side of the joint-box check), so the check has to count it as OUT OF RANGE instead of "
+                "reading it as 'inside the box'. This is a deliberate injection outside the production path"));
+        }
 
-        char header[512];
-        std::snprintf(header, sizeof(header),
+        std::string header;
+        header = format_text(
                       "profile=%s origin=%s named_profile=%s substeps N=%d dt=1/(%g*%d) frames=%d start=%d "
                       "steps_expected=%d (frames x N: every visible frame advances N substeps) "
                       "gravity=(%g, %g, %g)",
-                      profile.name.c_str(), profile.origin_name(), profile.is_named_file() ? "yes" : "no", substeps,
-                      static_cast<double>(profile.frame_rate), substeps, frames, start, frames * substeps,
+                      profile.name.c_str(), profile.origin_name(), profile.is_named_file() ? "yes" : "no",
+                      inputs.substeps, inputs.frame_rate, inputs.substeps, frames, start,
+                      frames * inputs.substeps,
                       static_cast<double>(profile.gravity.x), static_cast<double>(profile.gravity.y),
                       static_cast<double>(profile.gravity.z));
         log.push_back(log_line(LogLevel::Info, header));
-        std::snprintf(header, sizeof(header),
+        header = format_text(
                       "solver: iterations=%d split_impulse=%d split_impulse_penetration_threshold=%g erp=%g erp2=%g",
                       profile.solver.iterations, profile.solver.split_impulse ? 1 : 0,
                       static_cast<double>(profile.solver.split_impulse_penetration_threshold),
                       static_cast<double>(profile.erp), static_cast<double>(profile.erp2));
         log.push_back(log_line(LogLevel::Info, header));
-        std::snprintf(header, sizeof(header),
+        header = format_text(
                       "sleeping: linear_threshold=%g angular_threshold_deg=%g disable_deactivation=%d | "
                       "additional_damping: enabled=%d factor=%g linear_threshold_sqr=%g angular_threshold_sqr=%g | "
                       "joints: disable_collisions_between_linked_bodies=%d",
@@ -720,7 +758,7 @@ Operator make_physics_probe_operator() {
                       profile.joints.disable_collisions_between_linked_bodies ? 1 : 0);
         log.push_back(log_line(LogLevel::Info, header));
         // 预滚两段与其余参数并列读出：它们与子步/重力一样是**这一次模拟的有效输入**，不给出来就没法解释结果。
-        std::snprintf(header, sizeof(header),
+        header = format_text(
                       "preroll: blend_steps=%d hold_steps=%d (both counted in physics steps; 0 + 0 switches the "
                       "pre-roll off) | source=%s",
                       profile.preroll.blend_steps, profile.preroll.hold_steps, preroll_source.c_str());
@@ -741,9 +779,8 @@ Operator make_physics_probe_operator() {
                              "warning"
                            : "step_seconds 1.5x the profile's fixed step on the first substep -> the 'the evaluator "
                              "asked for step_seconds' warning");
-            injector = std::make_unique<SubstepInjector>(
-                stepper, inject_substep, substeps,
-                1.0 / (static_cast<double>(profile.frame_rate) * static_cast<double>(substeps)));
+            injector = std::make_unique<SubstepInjector>(stepper, inject_substep, inputs.substeps,
+                                                         inputs.step_seconds);
             driven = injector.get();
             log.push_back(log_line(LogLevel::Warn,
                                    "--inject_substep " + inject_substep +
@@ -758,8 +795,7 @@ Operator make_physics_probe_operator() {
         PhysicsDriverConfig config;
         config.frames = frames;
         config.start_frame = start;
-        config.substeps = substeps;
-        config.frame_rate = static_cast<double>(profile.frame_rate);
+        config.inputs = inputs;
         config.on_frame_end = [&](FrameIndex frame, int, double) {
             const long long index = static_cast<long long>(frame) - static_cast<long long>(start);
             if (frames > 0 && index % sample_every != 0 && index != frames - 1) return;
@@ -788,13 +824,13 @@ Operator make_physics_probe_operator() {
         // 预滚是世界种子的一部分，所以它的物理步与可见帧的物理步分开记账：frames x N 仍然是
         // 可见帧那一栏（没有"跳过"这种事），预滚那几笔单独列出来。
         if (const long long preroll_steps = report.settling.steps; preroll_steps > 0) {
-            std::snprintf(header, sizeof(header),
+            header = format_text(
                           "pre-roll: %lld physics step(s) (blend %d + hold %d) ran before the first visible frame; "
                           "the stepper took %lld step(s) in total, of which %lld are the visible frames x N",
                           preroll_steps, report.settling.blend_steps, report.settling.hold_steps, stepper.steps(),
                           run.steps);
             log.push_back(log_line(LogLevel::Info, header));
-            std::snprintf(header, sizeof(header),
+            header = format_text(
                           "settling (at the end of the hold, reported and never judged): dynamic bodies=%d "
                           "max |linear velocity|=%.9g max |angular velocity|=%.9g max per-step displacement=%.9g",
                           report.settling.dynamic_bodies, static_cast<double>(report.settling.max_linear_velocity),
@@ -803,19 +839,19 @@ Operator make_physics_probe_operator() {
             log.push_back(log_line(LogLevel::Info, header));
         }
         const auto family_text = [](const char* label, const JointBoxFamily& family, bool angular) {
-            char text[320];
+            std::string text;
             if (angular) {
-                std::snprintf(text, sizeof(text), "%s %d/%d out of range (worst %s %.3f deg)", label,
+                text = format_text( "%s %d/%d out of range (worst %s %.3f deg)", label,
                               family.violating, family.judged, family.worst_joint.c_str(),
                               family.worst_excess * 180.0 / 3.14159265358979323846);
             } else {
-                std::snprintf(text, sizeof(text), "%s %d/%d out of range (worst %s %.6f units)", label,
+                text = format_text( "%s %d/%d out of range (worst %s %.6f units)", label,
                               family.violating, family.judged, family.worst_joint.c_str(), family.worst_excess);
             }
-            return std::string(text);
+            return text;
         };
         if (report.has_preroll_end) {
-            std::snprintf(header, sizeof(header),
+            header = format_text(
                           "start pose feasibility (zero tolerance, the boxes come from the asset), pre-roll end frame "
                           "%lld: %s | %s",
                           report.preroll_end.frame,
@@ -824,7 +860,7 @@ Operator make_physics_probe_operator() {
             log.push_back(log_line(LogLevel::Info, header));
         }
         if (report.has_start_frame) {
-            std::snprintf(header, sizeof(header),
+            header = format_text(
                           "start pose feasibility (zero tolerance), visible start frame %lld: %s | %s",
                           report.start_frame.frame,
                           family_text("translation", report.start_frame.boxes.translation, false).c_str(),
@@ -879,8 +915,8 @@ Operator make_physics_probe_operator() {
             rest_files_text += rest_file_labels[i];
         }
         if (rest_files_text.empty()) rest_files_text = "synthetic (no file to re-read)";
-        char rest_line[1024];
-        std::snprintf(rest_line, sizeof(rest_line),
+        std::string rest_line;
+        rest_line = format_text(
                       "rest data unchanged (Bone::origin / RigidBody::origin / Joint::origin are read-only): "
                       "instances=%zu changed_vs_snapshot=%lld max|d|=%.9g changed_vs_re_read_file=%lld max|d|=%.9g "
                       "files=[%s]%s",
@@ -921,7 +957,7 @@ Operator make_physics_probe_operator() {
             }
         }
         for (const auto& warning : report.warnings) log.push_back(warning);
-        std::snprintf(header, sizeof(header),
+        header = format_text(
                       "contacts (at the end of the run): same_model_manifolds=%d cross_model_manifolds=%d "
                       "cross_model_points=%d | peak over the run: cross_model_manifolds=%d cross_model_points=%d, "
                       "frames with cross-model contacts=%lld",
@@ -944,7 +980,7 @@ Operator make_physics_probe_operator() {
                                                      static_cast<double>(last.bodies[i].linear_velocity.z) *
                                                          last.bodies[i].linear_velocity.z)
                                          : 0.0;
-                std::snprintf(header, sizeof(header),
+                header = format_text(
                               "body model=%zu '%s' #%d '%s' mode=%s p0=(%.6f, %.6f, %.6f) p1=(%.6f, %.6f, %.6f) |v1|=%.6f",
                               body.model, body.model_name.c_str(), body.rigid_body_index, body.name.c_str(),
                               body.mode.c_str(), static_cast<double>(body.initial_position.x),
@@ -976,12 +1012,15 @@ Operator make_physics_probe_operator() {
                     // "profile 说的" 与 "这一次实际跑的"。
                     ",\"preroll_source\":" + jstr(preroll_source);
             json += ",\"notes\":" + jstr(profile.notes) + "}";
+            // dt_text 里的两个数也是**这一次真的用上的**那一对（以前 30 是写死的字面量：换一份
+            // frame_rate 的 profile，机读的这一份就会说另一个时间 —— 同一份结果两个 dt）。
+            const std::string dt_text =
+                "1/(" + jnum(inputs.frame_rate) + "*" + std::to_string(inputs.substeps) + ")";
             json += ",\"run\":{\"start_frame\":" + jint(start) + ",\"frames\":" + jint(frames) +
-                    ",\"substeps\":" + jint(substeps) + ",\"steps\":" + jint(run.steps) +
+                    ",\"substeps\":" + jint(inputs.substeps) + ",\"steps\":" + jint(run.steps) +
                     ",\"preroll_steps\":" + jint(report.settling.steps) +
                     ",\"stepper_steps\":" + jint(stepper.steps()) +
-                    ",\"step_seconds\":" + jnum(run.step_seconds) + ",\"dt_text\":\"1/(30*" +
-                    std::to_string(substeps) + ")\"}";
+                    ",\"step_seconds\":" + jnum(run.step_seconds) + ",\"dt_text\":" + jstr(dt_text) + "}";
             json += ",\"solver\":{\"iterations\":" + jint(profile.solver.iterations) +
                     ",\"split_impulse\":" + jbool(profile.solver.split_impulse) +
                     ",\"split_impulse_penetration_threshold\":" +

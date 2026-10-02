@@ -8,6 +8,7 @@
 #include "io/nanoem_support.h"   // io::read_binary_file（读源动作的**原始字节**：自检的判据那一半）
 #include "io/pmx_reader.h"
 #include "io/vmd_reader.h"
+#include "physics/physics_inputs.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
 #include "report/sha256.h"
@@ -929,6 +930,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                         std::to_string(load_stats.total_ms()) + " ms)");
 
     std::string profile_label = request_.profile;
+    // 这一次模拟的世界输入（dt 的唯一来源）：profile 说的 frame_rate 与子步数 N 算出一个 step_seconds，
+    // 求值器与记账（meta_.step_seconds）都从它拿 —— 谁都不许再自己算一遍 1/(30*N)。
+    ResolvedPhysicsInputs inputs = resolve_physics_inputs_without_physics(request_.substeps);
     if (request_.profile != "none") {
         PhysicsProfileLoad loaded = resolve_physics_profile(request_.profile);
         for (const std::string &line : loaded.log) meta_.log.push_back(line);
@@ -952,24 +956,26 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         owned_stepper_ = make_bullet_physics_stepper(loaded.profile);
         meta_.profile = loaded.profile.name;
         meta_.profile_origin = loaded.profile.origin_name();
-        meta_.substeps = request_.substeps;
-        meta_.step_seconds = loaded.profile.step_seconds(request_.substeps);
+        inputs = resolve_physics_inputs(loaded.profile, request_.substeps);
+        meta_.substeps = inputs.substeps;
+        meta_.step_seconds = inputs.step_seconds;
         meta_.log.push_back("[INFO] timeline: physics: profile '" + loaded.profile.name + "' (" +
                             loaded.profile.origin_name() + "), " + std::to_string(request_.substeps) +
                             " substep(s), step_seconds=" +
-                            double_text(loaded.profile.step_seconds(request_.substeps)) +
+                            double_text(inputs.step_seconds) +
                             " -> 物理真的推进，写回落在姿态通道上（每一个可见帧，含起始帧，都推进 N 个子步）");
     } else {
         meta_.profile = "none";
         meta_.profile_origin = "null-stepper";
-        meta_.substeps = request_.substeps;
-        meta_.step_seconds = 1.0 / (static_cast<double>(kTimelineFPS) * request_.substeps);
+        meta_.substeps = inputs.substeps;
+        meta_.step_seconds = inputs.step_seconds;
         meta_.log.push_back("[INFO] timeline: physics: profile 'none' -> 空步进器（纯 FK/IK），"
                             "物理驱动的骨停在动画姿态（求值器会发 eval.physics_not_advanced）");
     }
     meta_.physics_advanced = owned_stepper_ != nullptr;
 
-    evaluator_ = std::make_unique<SkeletonEvaluator>(owned_stepper_.get(), request_.substeps, profile_label);
+    evaluator_ =
+        std::make_unique<SkeletonEvaluator>(owned_stepper_.get(), inputs.substeps, profile_label, inputs.step_seconds);
     // 起始帧显式钉住：擦洗可以从任何帧开始，不能靠「第一帧就是起始帧」的隐式推断。
     evaluator_->set_start_frame(static_cast<FrameIndex>(request_.start_frame));
 
@@ -1253,6 +1259,30 @@ void TimelineSession::write_edit_record(FrameIndex frame) {
                         " 个键）：这是票面第 5 条**禁止**的事（擦洗不写编辑数据、不进撤销栈）。");
 }
 
+// 只读：会话**现在**这一帧的状态 —— 一次求值都不做、世界与帧号一个都不动。
+// 数据与 go_to 用时同源：帧缓存里那一格（查询键 = cache_lookup_key，注入 off-by-one 时与它一致），
+// 没有就问 frames_ 里这一帧的记账（帧缓存关掉时那条路是唯一的来源）。
+// 为什么状态查询不能走 go_to：那条路是请求（会重建世界、会推进求值），而且它命中缓存时会把
+// 「这一帧推进过没有」这个结论留在默认值上 —— 查询只报事实，不改状态。
+TimelineFrameState TimelineSession::frame_state(FrameIndex frame) const {
+    TimelineFrameState state;
+    state.frame = frame;
+    if (request_.frame_cache) {
+        const auto cached = cache_.find(cache_lookup_key(frame));
+        if (cached != cache_.end()) {
+            state.present = true;
+            state.frames = cached->second.frames;
+            return state;
+        }
+    }
+    const auto seen = frames_.find(frame);
+    if (seen != frames_.end()) {
+        state.present = true;
+        state.frames = seen->second;
+    }
+    return state;
+}
+
 const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     scratch_ = TimelineFrameSample{};
     TimelineFrameSample &sample = scratch_;
@@ -1322,6 +1352,9 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     if (request_.frame_cache) cache_misses_++;
     if (!seek_world(frame, &sample)) return sample;
     sample.frames = fingerprint_frame();
+    // 「这一帧真的推进过 substep 没有」是**这一帧**的事实，跟着指纹一起记账：只读的状态查询照抄它，
+    // 而不是自己再请求一遍（请求那条路命中缓存时会把这一格留在默认的 false 上）。
+    sample.frames.physics_advanced = owned_stepper_ != nullptr && owned_stepper_->last_frame_advanced();
 
     const auto seen = frames_.find(frame);
     if (seen != frames_.end() && seen->second.fingerprint != sample.frames.fingerprint) {
