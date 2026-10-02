@@ -527,12 +527,14 @@ void SkeletonEvaluator::evaluate(Scene& scene, FrameIndex frame) {
 
     for (Runtime& runtime : runtimes) runtime.publish_pose(frame);
 
-    const FrameIndex start_frame = is_start_frame(frame) ? start_frame_ : resolve_start_frame(frame);
-    const bool advance_physics = (frame != start_frame);
+    //   起始帧只是"这次模拟从哪里开始"的记账，它对"这一帧推进多少子步"没有发言权：每一个可见帧都推进 N 个子步，
+    //   起始帧一步不少、也不多 —— 世界仍然在起始帧上从该帧的姿态、零速度建起来，然后照常走完这一帧。
+    resolve_start_frame(frame);
+
     NullPhysicsStepper null_stepper;
     PhysicsStepper* stepper = stepper_ != nullptr ? stepper_ : &null_stepper;
     stepper->begin_frame(scene, frame);
-    for (int substep = 0; advance_physics && substep < substeps_; substep++) {
+    for (int substep = 0; substep < substeps_; substep++) {
         PhysicsStepContext context;
         context.frame = frame;
         context.substep_index = substep;

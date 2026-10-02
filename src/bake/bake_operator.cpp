@@ -396,7 +396,7 @@ Operator make_bake_operator() {
         {"substeps", false, true,
          "physics substeps per frame (default: the profile's own default); needs --physics on"},
         {"start", false, true,
-         "first frame of the bake (default 0): the physics world is rebuilt here from this frame's pose with zero velocities, and this frame itself is not advanced, so it means start simulating here, not clip out a range -- to clip, bake 0..end and cut afterwards. The start frame is recorded in the manifest"},
+         "first frame of the bake (default 0): the physics world is rebuilt here from this frame's pose with zero velocities and then this frame advances its substeps like every other visible frame, so it means start simulating here, not clip out a range -- to clip, bake 0..end and cut afterwards. The start frame is recorded in the manifest"},
         {"end", false, true, "last frame to bake (default: the motion's last key)"},
         {"physics", false, true,
          "on (default) or off: off drops the physics stepper, so the baked motion carries the FK/IK pose only"},
@@ -555,11 +555,11 @@ Operator make_bake_operator() {
                       static_cast<double>(profile.gravity.z));
         info(buffer);
         std::snprintf(buffer, sizeof(buffer),
-                      "bake: start frame %lld (ADR-0009) -- the physics world is rebuilt here from THIS frame's "
-                      "animated pose with zero velocities, and this frame advances no physics: its output is "
-                      "bit-equal to its FK pose, so physics begins on frame %lld. The cost is recorded in the "
-                      "manifest: our delivered frame %lld has one physics step less than MMD's render path",
-                      start, start + 1, start);
+                      "bake: start frame %lld -- the physics world is rebuilt here from THIS frame's animated "
+                      "pose with zero velocities, and this frame then advances its substeps like every other "
+                      "visible frame: every visible frame advances N substeps, so the delivered frame %lld is the "
+                      "first one that already carries physics",
+                      start, start);
         info(buffer);
         for (const std::string& line : ground_truth.stepper_warnings) result.log.push_back(line);
         for (const EvalWarning& warning : ground_truth.warnings) {

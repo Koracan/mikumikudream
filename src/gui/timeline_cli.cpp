@@ -86,7 +86,7 @@ std::string timeline_usage_text() {
                "                                个数）。相机本身与它无关：这个数只进投影矩阵"
                "  --model <pmx>                 模型（骨与顶点指纹来自求值器自己的蒙皮结果）"
                "  --motion <vmd>                动作（可选；时间轴的末帧 = 动作的最后一帧）"
-               "  --start <n>                   起始帧（默认 0；起始帧内不推进物理）"
+               "  --start <n>                   起始帧（默认 0；起始帧照常推进 N 个子步）"
                "  --end <n>                     末帧（默认 = 动作的最后一帧）"
                "  --frame <n>                   只擦这一帧 / 真窗口打开时停在那一帧（默认 = --start）"
                "  --profile <name|path>         物理 profile（默认 stable；none = 纯 FK/IK）。物理真的跑起来时才"

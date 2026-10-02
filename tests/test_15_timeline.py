@@ -188,14 +188,18 @@ class TimelineDumpTest(unittest.TestCase):
         self.assertEqual(data["cache_hits"], 0)
         self.assertEqual(data["rewinds"], 0)
 
-    def test_start_frame_does_not_advance_physics(self):
-        proc_stable, stable = timeline_dump("adr09-stable", "--timeline-scrub", "0,1")
-        proc_none, none = timeline_dump("adr09-none", "--timeline-scrub", "0,1", "--profile", "none")
+    def test_every_visible_frame_advances_physics_including_the_start_frame(self):
+        proc_stable, stable = timeline_dump("start-frame-stable", "--timeline-scrub", "0,1")
+        proc_none, none = timeline_dump("start-frame-none", "--timeline-scrub", "0,1", "--profile", "none")
         self.assertEqual(proc_stable.returncode, 0, text_of(proc_stable))
         self.assertEqual(proc_none.returncode, 0, text_of(proc_none))
-        self.assertEqual(stable["requests"][0]["frames"], none["requests"][0]["frames"],
-                         "起始帧上物理**不许**推进：它的输出必须逐位等于纯 FK/IK 那份")
-        self.assertFalse(stable["requests"][0]["physics_advanced"])
+        # 新契约：起始帧不再是例外，它推进 N 个子步，所以它的输出与纯 FK/IK 那份**不同**
+        # （实测 fingerprint 73fefd7f… vs b45d6bf2…）。
+        self.assertTrue(stable["requests"][0]["physics_advanced"],
+                        "起始帧也推进 substep：physics_advanced 必须为真")
+        self.assertNotEqual(stable["requests"][0]["frames"],
+                            none["requests"][0]["frames"],
+                            "起始帧上物理必须真的推进：带物理的起始帧不能与纯 FK/IK 逐位相同")
         self.assertTrue(stable["requests"][1]["physics_advanced"], "第 1 帧起物理必须真的推进")
         self.assertNotEqual(stable["requests"][1]["frames"]["fingerprint"],
                             none["requests"][1]["frames"]["fingerprint"],
@@ -206,8 +210,10 @@ class TimelineDumpTest(unittest.TestCase):
         proc_b, from_three = timeline_dump("start3", "--start", "3", "--timeline-scrub", "3")
         self.assertEqual(proc_a.returncode, 0, text_of(proc_a))
         self.assertEqual(proc_b.returncode, 0, text_of(proc_b))
-        self.assertFalse(from_three["requests"][0]["physics_advanced"],
-                         "--start 3 的第 3 帧就是起始帧：物理一步都不许走")
+        # 新契约：起始帧照常推进 N 个子步（physics_advanced 为真），但起始帧仍然被**显式钉住** ——
+        # 两个 --start 在帧 3 上的字节必须不同（否则它就是在用隐式的 0），实测 40a8fba9… vs 6861603b…。
+        self.assertTrue(from_three["requests"][0]["physics_advanced"],
+                        "--start 3 的第 3 帧是起始帧，它照常推进 N 个子步")
         self.assertNotEqual(from_zero["requests"][0]["frames"]["fingerprint"],
                             from_three["requests"][0]["frames"]["fingerprint"],
                             "起始帧没有被真的钉住（两个 --start 给出同一份数据 ⇒ 它在用隐式的 0）")
@@ -222,16 +228,18 @@ class TimelineDumpTest(unittest.TestCase):
                            "--profile", "stable", "--substeps", "2", "--output", bones_path,
                            "--vertices", verts_path)
         self.assertEqual(proc_cli.returncode, 0, text_of(proc_cli))
+        # parse_int=float：JSON 里的 "-0" 被默认解析成整数 0（负零的符号丢掉），而两侧的摘要都是按
+        # **float32 位**算的 —— 物理写回的矩阵里有 -0.0，读成整数再转 float 就把它变成 +0.0，于是同一份
+        # 数据会被误判成不同。走 float("-0") = -0.0 才与摘要的口径一致（数值不变，只有符号保住）。
+        def load_jsonl(path):
+            with open(path, encoding="utf-8") as handle:
+                return [json.loads(line, parse_int=float) for line in handle]
         worlds = {}
-        with open(bones_path, encoding="utf-8") as handle:
-            for line in handle:
-                record = json.loads(line)
-                worlds.setdefault(record["frame"], []).append(record["m"])
+        for record in load_jsonl(bones_path):
+            worlds.setdefault(record["frame"], []).append(record["m"])
         verts = {}
-        with open(verts_path, encoding="utf-8") as handle:
-            for line in handle:
-                record = json.loads(line)
-                verts[record["frame"]] = record["v"]
+        for record in load_jsonl(verts_path):
+            verts[record["frame"]] = record["v"]
         for sample in data["requests"]:
             frame = sample["frame"]
             world_bytes = b"".join(struct.pack("<16f", *[float(x) for x in m]) for m in worlds[frame])

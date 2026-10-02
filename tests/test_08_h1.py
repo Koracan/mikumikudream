@@ -213,8 +213,15 @@ class H1ThresholdControlsTest(unittest.TestCase):
         document = self.check(["--penetration-tolerance", "0.001", "--persistent-frames", "1"],
                               "penetration_not_persistent")
         persistent = document["h1"]["stats"]["max_persistent_penetration_frames"]
-        self.assertEqual(persistent, 3, "expected 3 frames after the ticket-03 start-frame change; if the physics "
-                                        "or the fixture changed, recalibrate")
+        # 重锚（新契约：每一个可见帧都推进 N 个子步，起始帧也是）：帧 0 是它自己那 N 个子步之后的输出，
+        # 所以第一个采样帧上球已经在下落、落地比旧语义早一帧，超过容差的接触窗因此从 3 帧缩到 2 帧。
+        # 实测（改后）：max_penetration_depth=%g、最长连续穿透（默认口径）=0 帧。若物理或样机变了就重标定。
+        self.assertEqual(persistent, 2,
+                         "expected 2 frames once the start frame advances its own substeps: the ball is already "
+                         "falling when frame 0 is sampled, so it reaches the ground one frame earlier and the "
+                         "above-tolerance contact window shrinks from the 3 frames measured while the start frame "
+                         "advanced nothing (measured max_penetration_depth=%g); if the physics or the fixture "
+                         "changed, recalibrate" % stats["max_penetration_depth"])
 
     def test_thresholds_are_visible_in_the_report(self):
         for criterion in self.good["h1"]["criteria"]:

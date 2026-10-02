@@ -15,8 +15,9 @@ GRAVITY = 98.0
 FRAME_RATE = 30.0
 
 
-def steps_after_the_start_frame(frames, substeps):
-    return (frames - 1) * substeps
+def expected_steps(frames, substeps):
+    # 每一个可见帧都推进 N 个子步（起始帧也是），所以跑过的步数就是 frames x N。
+    return frames * substeps
 
 
 def run_mmdm(*args, env=None):
@@ -142,8 +143,9 @@ class ProfileResolutionTest(ProfileCase):
         self.assertEqual(data["profile"]["name"], "testenv")
         self.assertEqual(data["run"]["substeps"], 4)
         self.assertEqual(data["run"]["dt_text"], "1/(30*4)")
-        self.assertEqual(data["run"]["steps"], steps_after_the_start_frame(5, 4))
-        self.assertEqual(data["run"]["start_frame_substeps_skipped"], 4, data["run"])
+        self.assertEqual(data["run"]["steps"], expected_steps(5, 4))
+        self.assertNotIn("start_frame_substeps_skipped", data["run"],
+                         "起始帧不再有「跳过」这一栏：记账就是 frames x N")
 
     def test_env_profiles_dir_without_the_file_warns_then_falls_back(self):
         data = self.probe("res-env-missing", "--synthetic", "three-modes", "--frames", "5", "--profile", "testenv",
@@ -163,7 +165,7 @@ class ProfileResolutionTest(ProfileCase):
         self.assertEqual(data["profile"]["origin"], "builtin-default")
         self.assertFalse(data["profile"]["named_file"])
         self.assertEqual(data["run"]["substeps"], 2)
-        self.assertEqual(data["run"]["steps"], steps_after_the_start_frame(5, 2))
+        self.assertEqual(data["run"]["steps"], expected_steps(5, 2))
 
     def test_missing_path_is_an_error_and_never_a_silent_fallback(self):
         text = self.probe("res-badpath", "--synthetic", "three-modes", "--frames", "5", "--profile",
@@ -189,7 +191,7 @@ class ProfileStrictnessTest(ProfileCase):
         data = self.probe("strict-extra", "--synthetic", "three-modes", "--frames", "5", "--profile", path)
         self.assertIn("profile.not_a_field is not a known profile field and is ignored (typo?)", data["_stdout"])
         self.assertIn("profile.solver.bogus is not a known profile field and is ignored (typo?)", data["_stdout"])
-        self.assertEqual(data["run"]["steps"], steps_after_the_start_frame(5, 2))
+        self.assertEqual(data["run"]["steps"], expected_steps(5, 2))
 
     def test_bad_schema_is_an_error(self):
         path = write_variant("bad-schema", lambda p: p.update({"schema": "nope/2"}))
@@ -269,8 +271,9 @@ class SubstepsTest(ProfileCase):
                 data = self.probe("substeps-%d" % n, "--synthetic", "three-modes", "--frames", "30",
                                   "--substeps", str(n))
                 self.assertEqual(data["run"]["substeps"], n)
-                self.assertEqual(data["run"]["steps"], steps_after_the_start_frame(30, n))
-                self.assertEqual(data["run"]["start_frame_substeps_skipped"], n, data["run"])
+                self.assertEqual(data["run"]["steps"], expected_steps(30, n))
+                self.assertNotIn("start_frame_substeps_skipped", data["run"],
+                                 "起始帧不再有「跳过」这一栏：记账就是 frames x N（实测 %r）" % (data["run"],))
                 self.assertAlmostEqual(data["run"]["step_seconds"], 1.0 / (30.0 * n), places=9)
                 self.assertEqual(data["run"]["dt_text"], "1/(30*%d)" % n)
                 self.assertIn("steps_expected=%d" % (30 * n), data["_stdout"])

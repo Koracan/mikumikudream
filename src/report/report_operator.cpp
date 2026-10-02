@@ -198,15 +198,15 @@ void push_summary_text(OperatorResult& result, const std::string& manifest_path,
                                       " gravity=(" + number_text(manifest.physics.gravity[0]) + "," +
                                       number_text(manifest.physics.gravity[1]) + "," +
                                       number_text(manifest.physics.gravity[2]) + ")"));
-    // 「我们交付的第 0 帧（起始帧）比 MMD 渲染路径少一步物理」是刻意的代价：必须在这里说出来。
+    // 起始帧不再是例外：世界仍在它上面从该帧的姿态、零速度建起来，但这一帧照常推进 N 个子步。
     if (manifest.physics.has_start_frame) {
         result.log.push_back(log_line(LogLevel::Info,
                                       "physics.start_frame=" + std::to_string(manifest.physics.start_frame) +
-                                          " (ADR-0009): the physics world is rebuilt at that frame from THAT frame's "
-                                          "animated pose with zero velocities, and no physics is advanced within it -- "
-                                          "that frame's output is bit-equal to its FK pose. Cost: the delivered frame " +
-                                          std::to_string(manifest.physics.start_frame) +
-                                          " has one physics step less than MMD's render path"));
+                                          ": the physics world is rebuilt at that frame from THAT frame's animated "
+                                          "pose with zero velocities, and that frame then advances its substeps like "
+                                          "every other visible frame (every visible frame advances N substeps). Its "
+                                          "control bones are bit-equal to the authored pose; its physics bones are "
+                                          "not"));
     }
     const auto push_entries = [&](const char* label, const std::vector<ManifestEntry>& entries) {
         result.log.push_back(log_line(LogLevel::Info, std::string(label) + " (" + std::to_string(entries.size()) + "):"));

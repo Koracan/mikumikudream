@@ -911,7 +911,7 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
     (void)frame;
     if (!impl_->built) return;
 
-    // 保持 publish_pose() 发布的 FK 姿态，求值输出因此**逐位**等于该帧的 FK 姿态（与 --physics off 的那
+    // 本帧走过 substep 才回写姿态通道（advanced 为假时保留 publish_pose() 发布的 FK 姿态）。
     const bool advanced = impl_->advanced_this_frame;
     for (const auto& binding : impl_->bindings) {
         if (!advanced) break;

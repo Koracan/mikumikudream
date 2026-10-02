@@ -52,8 +52,8 @@ DEFAULT_FPS = 30.0
 #
 # 为什么必须有这个窗：H2 的三条判据（振幅 / tau / 主频）都是**稳态量**，而窗口最前面那一段是**暂态**，
 # 两侧的暂态根本不是同一件事：
-#   * 我们这一侧按 ADR-0009 从**起始帧的动画姿态 + 零速度**起步，前几帧是"从静止被重力/约束拉起来"
-#     的过程（起始帧的输出逐位等于作者写下的姿态）；
+#   * 我们这一侧从**起始帧的动画姿态 + 零速度**把世界建起来，并在**起始帧内就推进 N 个子步**，所以前几帧
+#     是"从静止被重力/约束拉起来"的暂态（起始帧的控制骨逐位等于作者写下的姿态，物理骨不是 FK 姿态）；
 #   * oracle 侧的帧 0 是 MMD **预览态**的采集历史量（实测：pendulum-free 的帧 0 已经带着 -1721 单位/s
 #     的速度、single-body-drop 的帧 0 已经落地静置）—— 它取决于用户从哪里开始拖、往哪个方向拖。
 #   => 帧 0 的**绝对量不可比**（这一条也写进 h2.json 与报告，见下面的 WINDOW_NOTE）。
@@ -67,7 +67,8 @@ DEFAULT_WINDOW = None          # None = 上面的 auto 规则；0 = 不丢暂态
 WINDOW_MIN_FRAMES = 2          # 丢完至少留这么多帧，否则判据在空窗口上会退化成"没有样本"
 
 WINDOW_NOTE = (
-    "帧 0 的绝对量不可比（ADR-0009）：我们的起始帧输出 = 作者写下的姿态 + 零速度，"
+    "帧 0 的绝对量不可比：我们的起始帧 = 物理从该帧的姿态、零速度起跑并推进 N 个子步之后的结果"
+    "（控制骨逐位是作者写下的姿态，物理骨不是 FK 姿态），"
     "而 oracle 侧（MMD 预览态）的帧 0 是采集历史量（速度/位置取决于用户从哪里开始拖）。"
     "所以 H2 只在**稳态窗**上判定：默认丢弃最前面的一段暂态（--window N 覆盖，--window 0 = 把暂态也算进来）。"
 )
@@ -724,8 +725,8 @@ def parse_args(argv):
     parser.add_argument("--end", type=int, default=None, help="只分析 <= 该帧")
     parser.add_argument("--window", type=int, default=DEFAULT_WINDOW,
                         help="稳态窗：丢掉对齐区间最前面的 N 帧再判定（默认 auto = 丢掉 tau 包络的第一段 = "
-                             "len(frames)//segments，至少 1 帧 —— 因为帧 0 的绝对量不可比：我们的起始帧按 "
-                             "ADR-0009 是作者姿态 + 零速度，而 oracle 侧 MMD 预览态的帧 0 是采集历史量）。"
+                             "len(frames)//segments，至少 1 帧 —— 因为帧 0 的绝对量不可比：我们的起始帧是这一帧 "
+                             "推进 N 个子步之后的结果，而 oracle 侧 MMD 预览态的帧 0 是采集历史量）。"
                              "--window 0 = 把暂态也算进来（等价于本票之前的行为，结论会随之变化）")
     parser.add_argument("--fps", type=float, default=DEFAULT_FPS, help="帧率（默认 30）")
     parser.add_argument("--amp-tol", type=float, default=DEFAULT_AMP_TOL, help="振幅相对容差（默认 0.20）")
