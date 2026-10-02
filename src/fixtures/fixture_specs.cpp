@@ -2552,6 +2552,102 @@ Fixture make_chain_pinned() {
     return f;
 }
 
+// 判据（tests/test_76_physics_hang.py）用的两条臂：一条「mode 2 的链挂在会弯的父骨下」，一条只差**刚体模式字节**的控制臂
+// （同形状、同关节、同动作，链刚体从模式 2 换成模式 1 = 纯物理）。
+//
+// 形状：root -> 親（动作把它**静态**绕 X 转 90 度）-> リンク0..4（每节 0.4，支点到底端 2.0 单位）。
+// 刚体：親 上一颗随骨刚体（模式 0、质量 0、半径 0.05 的球）+ 5 节链刚体（胶囊，正好填满自己那一节）；
+// 相邻两体之间是球关节（P2P：只把球心钉在一起，**没有角限位**），所以物理上这是一条自由链，
+// 平衡位形就是整条链垂直向下（没有限位可以当借口）。
+//
+// 为什么这样造：mode 2 的语义是「旋转由物理给、位置由物理旋转后的父链给」。修前本实现把它写成
+// 「位置留在本帧 FK」⇒ 链上每一根骨的**世界位置**与物理关那一跑逐位相同（差恰好 0.000）。这条样机
+// 把「父骨会弯」这个条件做出来：90 度的弯让 FK 形状整条链朝 -Z（与正下方夹角恰好 90.0 度），而物理
+// 能把它转到 -Y（0 度）。于是「位置动不动」与「方向垂不垂」两件事实都有确定的下界与阈值（见
+// tests/test_76_physics_hang.py）。控制臂把模式字节换成 1：位置也由物理写回 ⇒ 同一条判据在它上面绿。
+Fixture make_chain_hang_under_bend(const std::string& id, io::PmxPhysicsMode link_mode) {
+    Fixture f;
+    f.id = id;
+    f.purpose = "mode 2 的链挂在会弯的父骨下：父骨被动作静态绕 X 转 90 度，5 节自由链（球关节 P2P，"
+                "没有角限位）必须真的随物理动起来并垂到正下方。控制臂是同形状的另一份，只把"
+                "链刚体的模式字节从 2 换成 1";
+    f.serves = "76";
+    f.notes.push_back("链刚体的模式字节是本对样机的**唯一**自变量（两份 PMX 只差那 5 个字节、值 1<->2），"
+                      "判据因此能把「mode 2 的位置被钉住」从「物理没跑」里分出来：模式 1 那一份在同一条"
+                      "判据、同一个 profile、同一个帧窗口上是绿的。"
+                      "FK 那一跑（--physics off）的方向是可算的：父骨绕 X 转 90 度 ⇒ 链上每节"
+                      "「自己 - 父骨」都指向 -Z，与正下方夹角恰好 90.0 度。");
+    io::PmxFile& m = f.pmx;
+    m.model_name = "垂れ鎖";
+    m.model_name_en = "chain-hang-under-bend";   // 两份故意同名：这样两份 PMX 的字节差**只有**那 5 个模式字节
+    m.model_comment = "用途：" + f.purpose;
+    m.setting.bone_index_size = 1;
+    m.bones.push_back(make_bone("全ての親", "root", -1, 0.0f, 0.0f, 0.0f));
+    m.bones.push_back(make_bone("親", "parent", 0, 0.0f, 3.0f, 0.0f));
+    for (int i = 0; i < 5; ++i) {
+        const std::string index = std::to_string(i);
+        m.bones.push_back(make_bone("リンク" + index, "link" + index, i == 0 ? 1 : 1 + i, 0.0f,
+                                    3.0f - 0.4f * float(i + 1), 0.0f));
+    }
+    make_tube(m, 2, 5, 0.2f);
+    m.textures.push_back("tex/fixture.png");
+    add_material(m, "材質0", static_cast<std::int32_t>(m.indices.size()));
+    add_test_vertex_morph(m);
+    add_root_frame(m, true);
+    f.notes.push_back(kMorphNote);
+    io::PmxRigidBody anchor;
+    anchor.name = "アンカー";
+    anchor.name_en = "anchor";
+    anchor.bone_index = 1;
+    anchor.group = 0;
+    anchor.mask = 0xffff;
+    anchor.shape = io::PmxShape::Sphere;
+    anchor.size[0] = 0.05f;
+    anchor.position[1] = 3.0f;
+    anchor.mass = 0.0f;
+    anchor.mode = io::PmxPhysicsMode::Static;   // 随骨（模式 0）：父骨怎么弯它就怎么跟
+    m.rigid_bodies.push_back(anchor);
+    for (int i = 0; i < 5; ++i) {
+        io::PmxRigidBody link;
+        link.name = "リンク" + std::to_string(i);
+        link.name_en = "link" + std::to_string(i);
+        link.bone_index = 2 + i;
+        link.group = 1;
+        link.mask = 0xfffd;   // 不与自己这一组相撞（同一组 = 链上的其它节）
+        link.shape = io::PmxShape::Capsule;
+        link.size[0] = 0.03f;
+        link.size[1] = 0.2f;   // 半长 0.1：胶囊落在自己那一节里
+        link.position[1] = 3.0f - 0.4f * float(i + 1);
+        link.mass = 0.1f;   // 与 chain-hang / chain-pinned 同量级
+        link.move_damping = 0.5f;
+        link.rotation_damping = 0.5f;
+        link.friction = 0.2f;
+        link.restitution = 0.0f;
+        link.mode = link_mode;
+        m.rigid_bodies.push_back(link);
+    }
+    for (int i = 0; i < 5; ++i) {
+        io::PmxJoint ball;
+        ball.name = "ボール" + std::to_string(i);
+        ball.name_en = "ball" + std::to_string(i);
+        ball.type = io::PmxJointType::Point2Point;   // 字节 2：球关节 —— 没有角限位，链自由地垂
+        ball.rigidbody_a = i;                        // 0 = アンカー
+        ball.rigidbody_b = i + 1;
+        // 第一节的球心落在**支点上**（父骨的原点）—— 那是父骨自己旋转时唯一不动的点，于是「父骨 -> 第一根骨」
+        // 的方向就是链的方向（球心若偏出支点，量出来的方向会被那段偏移污染）。其余四节在相邻两体中心的中点。
+        ball.position[1] = i == 0 ? 3.0f : 2.8f - 0.4f * float(i);
+        for (int axis = 0; axis < 3; ++axis) {
+            ball.translation_limit_min[axis] = 0.0f;   // P2P 不吃限位盒，全写 0 以免生成器报「非零但被忽略」
+            ball.translation_limit_max[axis] = 0.0f;
+            ball.rotation_limit_min[axis] = 0.0f;
+            ball.rotation_limit_max[axis] = 0.0f;
+        }
+        m.joints.push_back(ball);
+    }
+    f.vmd = pinned_start_motion(m.model_name, original_bone_name(m, "parent"), 120, 90.0f);
+    return f;
+}
+
 std::vector<Fixture> make_fixtures() {
     // 前 7 条是既有的（顺序**不能动**：make_malformed() 用下标 3 / 6 定位它们的字节）；
     return {make_single_body_drop(),  make_single_joint_pendulum(), make_chain_hang(),
@@ -2574,7 +2670,9 @@ std::vector<Fixture> make_fixtures() {
             make_degenerate_clamp(),
             make_two_key_attribution(),
             make_shrinkable_tail(),
-            make_chain_pinned()};
+            make_chain_pinned(),
+            make_chain_hang_under_bend("chain-mode2-hang", io::PmxPhysicsMode::DynamicWithBonePosition),
+            make_chain_hang_under_bend("chain-mode1-hang", io::PmxPhysicsMode::Dynamic)};
 }
 
 }  // namespace fixtures

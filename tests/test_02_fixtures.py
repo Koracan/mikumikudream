@@ -33,6 +33,8 @@ NEW_PMX_VMD = [
     "content-rich",
     "degenerate-clamp",
     "chain-pinned",
+    "chain-mode2-hang",
+    "chain-mode1-hang",
 ]
 NEW_VMD_ONLY = [
     "two-key-attribution",
