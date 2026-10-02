@@ -14,7 +14,7 @@
 #include "operators/progress.h"
 #include "operators/registry.h"
 #include "physics/physics_profile.h"
-#include "physics/physics_stepper_impl.h"
+#include "physics/physics_stepper_factory.h"
 #include "report/manifest.h"
 #include "report/sha256.h"
 
@@ -258,16 +258,18 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, int substeps, c
         }
     }
     out.warnings = evaluator.warnings();
-    if (auto* bullet = dynamic_cast<BulletPhysicsStepper*>(stepper); bullet != nullptr) {
-        const PhysicsRunReport& report = bullet->report();
-        out.stepper_warnings = report.warnings;
-        out.physics_steps = bullet->steps();
-        out.settling = report.settling;
-        out.has_preroll_end = report.has_preroll_end;
-        out.preroll_end = report.preroll_end;
-        out.has_start_frame = report.has_start_frame;
-        out.start_frame = report.start_frame;
-    }
+    // 「物理关」这条路上也有报告对象：没有步进器时读一份稳定的空步进器，于是 report()/steps() 这份
+    // 接口在两条路上都存在，「报告缺席」不是一个状态（空报告的每个字段都等于 EvalOutput 的默认值）。
+    NullPhysicsStepper null_stepper;
+    PhysicsStepper& physics = stepper != nullptr ? *stepper : null_stepper;
+    const PhysicsRunReport& report = physics.report();
+    out.stepper_warnings = report.warnings;
+    out.physics_steps = physics.steps();
+    out.settling = report.settling;
+    out.has_preroll_end = report.has_preroll_end;
+    out.preroll_end = report.preroll_end;
+    out.has_start_frame = report.has_start_frame;
+    out.start_frame = report.start_frame;
     return out;
 }
 
