@@ -18,6 +18,7 @@ mise run pack               # 只建便携版，不打 zip
 - 测试准则 `docs\agents\test-disciplines.md`.
 - 如何使用临时文件夹 `.dsh\`：`docs/agents/dsh-layout.md`
 - Windows 平台相关陷阱 `docs\agents\windows-pitfalls.md`.
+- 无人值守驱动真实 MikuMikuDance 取观测：`docs/agents/mmd-harness.md`
 - 需要了解构建系统: `docs\build\`.
 - 保持 docs 整洁且极简，不要在其中记录历史
 
