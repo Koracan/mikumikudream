@@ -501,9 +501,9 @@ Operator make_physics_probe_operator() {
          "(zero-step-seconds = the world walks no step at all, plus-one-ulp = the boundary where it must still walk "
          "exactly one). No production entry point reaches any of them"},
         {"corrupt_nan", false, true,
-         "after the scene is built, put a non-finite number into it (the first bone's rest origin and the first "
-         "joint's translation limits of every instance), so the joint-box check has to count NaN as out of range and "
-         "the write-back gate has to refuse a NaN body pose"},
+         "after the scene is built, put a non-finite number into it (the first rigid body's rest origin of every "
+         "instance -- the measured side of the joint-box check), so the joint-box check has to count NaN as out of "
+         "range instead of reading it as 'inside the box'"},
         {"profile", false, true, "physics profile name or path (default: stable)"},
         {"substeps", false, true, "substeps per 30fps frame; must be one that the profile allows"},
         {"frames", false, true, "number of frames to simulate (default 90)"},
@@ -591,7 +591,7 @@ Operator make_physics_probe_operator() {
         if (const std::string* value = param(params, "corrupt_rest")) {
             if (!parse_bool(*value, corrupt_rest)) return fail("--corrupt-rest must be 1/0, got: " + *value);
         }
-        bool corrupt_nan = false;   // 反证开关（同类）：真的把 NaN 喂进这条链，让两条非有限值闸门各红一次
+        bool corrupt_nan = false;   // 反证开关（同类）：真的把 NaN 喂进这条链的量测那一侧，让非有限值闸门红一次
         if (const std::string* value = param(params, "corrupt_nan")) {
             if (!parse_bool(*value, corrupt_nan)) return fail("--corrupt_nan must be 1/0, got: " + *value);
         }
@@ -708,8 +708,9 @@ Operator make_physics_probe_operator() {
                                    "check is not vacuous)"));
         }
         if (corrupt_nan) {
-            // 把 NaN 真的喂进这条链：第一根骨的静置原点（会经 FK 传到刚体位姿与回写那一端）与第一个
-            // 关节的平移限位（盒子的那一端）。两条非有限值闸门由此各有一个可达的红臂。
+            // 把 NaN 真的喂进这条链的量测那一侧：刚体的世界位姿是 feasibility 的输入，而它的静置原点
+            // 在建模时就被用掉。盒子的那一端（关节限位）与回写那一端都**不动** —— 只喂一处，红臂才
+            // 说得清是「哪一样」把它变红的。
             const float nan = std::numeric_limits<float>::quiet_NaN();
             for (ModelInstance& instance : scene.models) {
                 // 量测那一侧（刚体的世界位姿是 feasibility 的输入）：一个 NaN 必须被计成越界。
@@ -717,10 +718,9 @@ Operator make_physics_probe_operator() {
             }
             log.push_back(log_line(
                 LogLevel::Warn,
-                "--corrupt_nan 1: a NaN was put into the first bone's rest origin and the first joint's translation "
-                "limits of every instance, so (a) the joint-box check has to count NaN as OUT OF RANGE and (b) the "
-                "write-back gate has to refuse a NaN body pose. Both are deliberate injections outside the "
-                "production path"));
+                "--corrupt_nan 1: a NaN was put into the first rigid body's rest origin of every instance (the "
+                "measured side of the joint-box check), so the check has to count it as OUT OF RANGE instead of "
+                "reading it as 'inside the box'. This is a deliberate injection outside the production path"));
         }
 
         char header[512];
