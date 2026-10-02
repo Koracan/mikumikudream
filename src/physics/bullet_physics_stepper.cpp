@@ -1047,10 +1047,9 @@ void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
         impl_->steps = 0;
         impl_->seed_frame = frame;
         impl_->build(scene, profile_, report_);
-        // 跨层的结论只有这一处来源：GUI 与 eval_probe 读这三个字段，**不再**去匹配下面那句散文。
+        // 跨层的结论只有这一处来源：GUI 与 eval_probe 读这个标志，**不再**去匹配下面那句散文
+        //（重建发生在哪一帧、之前停在哪一帧，仍然只在那句散文里）。
         report_.world_rewound = true;
-        report_.world_rewound_from_frame = static_cast<long long>(frame);
-        report_.world_rewound_previous_frame = static_cast<long long>(previous);
         char message[360];
         std::snprintf(message, sizeof(message),
                       "physics world rewound: evaluate restarted at frame %d but the previous frame was %d, so "

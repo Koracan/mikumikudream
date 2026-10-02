@@ -19,6 +19,10 @@ struct PhysicsStepContext {
 
 // 「物理关」也有报告对象：一份**稳定**的空报告 —— 同一个对象、字段永远是默认值。
 // 为什么要有它：「没有报告」与「报告说这一帧什么都没发生」是两件事，前者逼每个消费方各写一个分支。
+//
+// 射程如实写：今天真的读这份空报告的只有 bake 的 physics-off 那条路（它把 report()/steps() 当
+// 唯一一份接口用）。GUI 那条路没有步进器就走自己的记账（会话在 profile=none 时不建步进器，
+// 这条已被判据钉住），要让它也读这份空报告就得改输出文本，不在本次射程内。
 inline const PhysicsRunReport& empty_physics_run_report() {
     static const PhysicsRunReport report;
     return report;

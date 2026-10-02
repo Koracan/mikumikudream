@@ -142,12 +142,12 @@ struct PhysicsRunReport {
     bool has_start_frame = false;                // 可见起始帧：它推进完 N 个子步之后的那一刻
     PhysicsFeasibilitySnapshot start_frame;
 
-    // 世界被重建的那一次（帧号倒回去、或同一段帧重跑）：跨层只传这个标志与两个帧号。
+    // 世界被重建的那一次（帧号倒回去、或同一段帧重跑）：跨层只传这一个标志。
     // 为什么要有它：判断「世界重建了没有」不许去匹配 warnings 里的英文散文 —— 改一句话就会
     // 静默改掉消费方的结论，而且散文是给人读的，不是接口。
+    // 帧号不进报告：需要「重建发生在哪一帧、之前停在哪一帧」的读者已经有家（步进器那条警告散文
+    // 里带着它们），报告里再放一份就是没有主人的字段。
     bool world_rewound = false;
-    long long world_rewound_from_frame = -1;      // 重新开始求值的那一帧：世界在这里被重建
-    long long world_rewound_previous_frame = -1;  // 重建之前世界停在哪一帧
 };
 
 }  // namespace mmdm
