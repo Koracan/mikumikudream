@@ -23,7 +23,6 @@ tests/test_73_mode2_angular_guard.py，关节限位那族在 tests/test_72_joint
   8. **覆写开关**：--preroll 只收 <blend_steps>,<hold_steps> 两个非负十进制整数，写错就点名拒绝；
      而且覆写真的进到世界里（换值换产物）。
 """
-import hashlib
 import json
 import os
 import shutil
@@ -39,6 +38,7 @@ for extra in (HERE, os.path.join(ROOT, "tools")):
         sys.path.insert(0, extra)
 
 import ground_truth as gt  # noqa: E402
+import hashing  # noqa: E402
 import pmx_limits  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
@@ -116,8 +116,8 @@ def bake(tag, model, motion=None, physics=True, preroll=None, end=END, ground_tr
 
 
 def sha256_of(path):
-    with open(path, "rb") as handle:
-        return hashlib.sha256(handle.read()).hexdigest()
+    # 唯一一份实现是 tools/hashing.py（本仓只有那一份 sha256 实现，见它的守卫）；这里不再自带一份。
+    return hashing.sha256_file(path)
 
 
 def ok_line(stdout):
