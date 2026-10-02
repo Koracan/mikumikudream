@@ -652,9 +652,16 @@ void BulletPhysicsStepper::Impl::build_joint(Scene& scene, const PhysicsProfile&
     //   帧会被钉在一个离这对刚体 6~12 单位的点上（lamb-long 第 0 帧把整模平移出 +10.8 z，
     //   实测 |relA| 从静置的 0.2~0.7 变成 6.5~12.6）。零宽限位盒的等式约束在 10 次迭代下
     //   数值上解不动：13 节链逐关节漏、重力荷载沿链累积，尾巴被拉到 y=-220。
-    //   旧写法在**静置起始**时与这里逐位相同（T(o)*T(-o) 是精确单位阵，实例变换在比值里精确
-    //   约掉：(I*A)^-1 * (I*J) = A^-1 * J），所以它只影响「起始姿态 ≠ 静置」的那条路径 ——
-    //   这正是崩坏只出现在有姿态通道那条路径上的原因。
+    //   ★ 「旧写法要不要重查字节」这个问题必须分三类回答，三类都实测过（工具见 .scratch 的两张票）：
+    //     * **没有姿态通道**（physics_probe 这类）：bone_pose 就是 T(静置骨原点)，两套 frame
+    //       **逐位相同**（T(o)*T(-o) 是精确单位阵，实例变换在比值里精确约掉：
+    //       (I*A)^-1 * (I*J) = A^-1 * J）⇒ 产物逐字节不变；
+    //     * **有姿态通道、起始姿态 = 静置**：通道里那份姿态本身带浮点噪声（FK 沿层级累加出来的
+    //       世界位置与 Bone::origin 差最后一次舍入），两套 frame 差 **0.000959 单位**：206 根骨里
+    //       47 根不同、最大骨位差 **0.0698 单位且 120 帧内不增长** ⇒ 产物 sha256 会变，但只有
+    //       浮点级后果，**不是**语义差异（同一起始下关节限位残差两边都是 0.310）；
+    //     * **起始姿态 ≠ 静置**：两套 frame 差 6.5~12.6 单位（见上），这才是崩坏。
+    //   所以只对**没有姿态通道**那条路径可以承诺逐位不变；有姿态通道的产物要重取。
     //   关节的 origin/orientation 是**资产**数据，本行只读它、不改它。
     const RigidBody& body_a_asset = model.rigid_bodies[static_cast<std::size_t>(joint.rigid_body_a)];
     const RigidBody& body_b_asset = model.rigid_bodies[static_cast<std::size_t>(joint.rigid_body_b)];
