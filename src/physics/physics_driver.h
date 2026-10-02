@@ -26,6 +26,8 @@ inline PhysicsDriverResult drive_physics(PhysicsStepper& stepper, Scene& scene, 
     PhysicsDriverResult result;
     result.substeps = config.substeps;
     result.step_seconds = 1.0 / (config.frame_rate * static_cast<double>(config.substeps));
+    // 建世界（含预滚）要用与可见帧同一个固定步长，所以 N 在 begin_frame 之前就说清楚。
+    stepper.set_substeps(config.substeps);
     for (int i = 0; i < config.frames; ++i) {
         const FrameIndex frame = config.start_frame + i;
         stepper.begin_frame(scene, frame);

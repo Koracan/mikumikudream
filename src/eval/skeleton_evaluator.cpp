@@ -466,7 +466,10 @@ struct Runtime {
 }  // namespace
 
 SkeletonEvaluator::SkeletonEvaluator(PhysicsStepper* stepper, int substeps, std::string profile_name)
-    : stepper_(stepper), substeps_(substeps > 0 ? substeps : 1), profile_(std::move(profile_name)) {}
+    : stepper_(stepper), substeps_(substeps > 0 ? substeps : 1), profile_(std::move(profile_name)) {
+    // 预滚（世界种子的一部分）在建世界时跑，用的必须是这一次的固定步长，所以 N 先交出去。
+    if (stepper_ != nullptr) stepper_->set_substeps(substeps_);
+}
 
 void SkeletonEvaluator::set_start_frame(FrameIndex frame) {
     start_frame_ = frame < 0 ? 0 : frame;

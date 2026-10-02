@@ -68,6 +68,61 @@ struct ManifestPhysics {
     long long start_frame = 0;
 };
 
+// 这一次模拟的**完整有效输入集**（值 + 来源）。它与 physics 块里那几个数不是重复：
+// Profile 的指纹是**来源**的指纹、不是数值的指纹，所以「有效值是什么、它从哪来」只能在这里记全。
+// recorded = false 表示这份 manifest **没记过**它（不是"记了 0"）—— 合成时两份都记了才逐项比较。
+struct ManifestPhysicsInputs {
+    bool recorded = false;
+    std::string profile_name;
+    long long profile_version = 0;
+    std::string profile_sha256;
+    std::string profile_origin;   // profile 是从哪一步找到的（PhysicsProfile::origin_name()）
+    std::string profile_source;   // file / builtin
+    int substeps = 1;
+    std::string substeps_source;  // profile / override
+    double gravity[3] = {0.0, -98.0, 0.0};
+    std::string gravity_source;   // profile
+    long long start_frame = 0;
+    std::string start_frame_source;   // invocation
+    int preroll_blend_steps = 0;
+    int preroll_hold_steps = 0;
+    std::string preroll_source;   // profile / override
+};
+
+// 预滚结束时的收敛残差：两个速度是那一刻动态刚体的最大值，位移是预滚期间任何一步里
+// 动态刚体移动的最大距离。只报不判，也绝不自动延长预滚。
+struct ManifestSettling {
+    bool recorded = false;
+    int blend_steps = 0;
+    int hold_steps = 0;
+    long long steps = 0;
+    int dynamic_bodies = 0;
+    double max_linear_velocity = 0.0;
+    double max_angular_velocity = 0.0;
+    double max_step_displacement = 0.0;
+};
+
+struct ManifestJointBoxFamily {
+    int judged = 0;               // 量到的关节数
+    int violating = 0;            // 越界的关节数（零容差）
+    double worst_excess = 0.0;
+    std::string worst_joint;
+    int worst_axis = -1;          // 0/1/2 = x/y/z，-1 = 没有越界
+};
+
+struct ManifestJointBoxSnapshot {
+    long long frame = 0;
+    ManifestJointBoxFamily translation;   // 两体都跟随骨的关节
+    ManifestJointBoxFamily angular;       // 含「物理演算＋骨位置对齐」的关节
+};
+
+// 起始姿态可行性的两个单帧快照（零容差、只报不判）：预滚结束帧与可见起始帧。
+struct ManifestStartPoseFeasibility {
+    bool recorded = false;
+    ManifestJointBoxSnapshot preroll_end;
+    ManifestJointBoxSnapshot start_frame;
+};
+
 struct Manifest {
     std::string schema = kManifestSchema;
     ManifestTool tool;
@@ -75,6 +130,9 @@ struct Manifest {
     ManifestConventions conventions;
     ManifestTimeline timeline;
     ManifestPhysics physics;
+    ManifestPhysicsInputs physics_inputs;
+    ManifestSettling settling;
+    ManifestStartPoseFeasibility feasibility;
     std::vector<ManifestEntry> inputs;
     std::vector<ManifestEntry> outputs;
     std::vector<ManifestOperator> operators;

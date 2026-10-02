@@ -2,6 +2,9 @@
 # -*- coding: utf-8 -*-
 """独立读侧：直接从 PMX 字节里读关节限位、它连接的两颗刚体、以及每颗刚体挂在哪根骨上。
 
+骨段还读出父骨下标与「物理演算後」标志：判「物理碰得到哪些骨」要用层级（写回会沿层级传下去），
+那同样必须是**资产**口径、不能从产物反推。
+
 它是关节限位判据的**期望值来源**（资产本身），不经过产品：PMX 的关节段写的就是限位盒
 （规范里的 translation_limit_min / max），读它只要求按字节布局走一遍文件。
 
@@ -31,6 +34,8 @@ BONE_FIXED_AXIS = 0x0400
 BONE_LOCAL_AXIS = 0x0800
 BONE_EXTERNAL_PARENT = 0x2000
 BONE_IK = 0x0020
+#: 「物理演算後」变形：这一批骨的姿态由物理之后的第二遍求值决定，物理开关会改它们的输出。
+BONE_DEFORM_AFTER_PHYSICS = 0x1000
 
 MORPH_GROUP, MORPH_VERTEX, MORPH_BONE = 0, 1, 2
 MORPH_UV = 3
@@ -185,7 +190,7 @@ def _read_bones(r):
         name = r.text()
         r.text()
         origin = r.vec3()
-        r.take(r.widths["bone_index_size"])
+        parent = r.index("bone_index_size")
         r.i32()
         flags = r.u16()
         if flags & BONE_TAIL_IS_BONE:
@@ -211,7 +216,8 @@ def _read_bones(r):
                 if r.u8():
                     r.floats(3)
                     r.floats(3)
-        bones.append({"name": name, "origin": origin})
+        bones.append({"name": name, "origin": origin, "parent": parent,
+                      "deform_after_physics": bool(flags & BONE_DEFORM_AFTER_PHYSICS)})
     return bones
 
 

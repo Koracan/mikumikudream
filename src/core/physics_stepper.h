@@ -17,6 +17,10 @@ class PhysicsStepper {
 public:
     virtual ~PhysicsStepper() = default;
 
+    // 本帧推进多少个子步。求值器在 begin_frame 之前说一次，因为预滚（世界种子的一部分）
+    // 要在建世界时就用**同一个固定步长**跑 —— 步长由 N 算出来，绝不做浮点累加。
+    virtual void set_substeps(int substeps) { (void)substeps; }
+
     virtual void begin_frame(Scene& scene, FrameIndex frame) = 0;
 
     virtual void substep(Scene& scene, const PhysicsStepContext& context) = 0;
@@ -28,6 +32,7 @@ public:
 //（例如「本版不推进物理：物理驱动的骨骼停在动画姿态，物理后变形骨骼不做二次变形」）。
 class NullPhysicsStepper final : public PhysicsStepper {
 public:
+    void set_substeps(int) override {}
     void begin_frame(Scene&, FrameIndex) override {}
     void substep(Scene&, const PhysicsStepContext&) override {}
     void end_frame(Scene&, FrameIndex) override {}

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "core/physics_stepper.h"
+#include "physics/physics_feasibility.h"
 #include "physics/physics_profile.h"
 
 #include <memory>
@@ -74,6 +75,24 @@ struct PhysicsContactStats {
     int contact_points_cross_model = 0;
 };
 
+// 预滚保持段结束时的**收敛残差**：只报不判，也不自动延长预滚。
+// 两个速度是预滚结束那一刻动态刚体的最大值；位移是预滚期间**任何一步**里动态刚体移动的最大距离。
+struct PhysicsSettlingReport {
+    int blend_steps = 0;
+    int hold_steps = 0;
+    long long steps = 0;
+    int dynamic_bodies = 0;
+    float max_linear_velocity = 0.0f;
+    float max_angular_velocity = 0.0f;
+    float max_step_displacement = 0.0f;
+};
+
+// 起始姿态可行性的**单帧快照**：两个口径分开（见 physics/physics_feasibility.h），零容差。
+struct PhysicsFeasibilitySnapshot {
+    long long frame = 0;
+    JointBoxSnapshot boxes;
+};
+
 struct PhysicsRunReport {
     int substeps = 2;
     double step_seconds = 0.0;
@@ -82,6 +101,11 @@ struct PhysicsRunReport {
     std::vector<PhysicsJointReport> joints;
     std::vector<PhysicsBonePose> bones;          // end_frame 之后刷新
     std::vector<std::string> warnings;           // 已带 [WARN] 前缀
+    PhysicsSettlingReport settling;              // 预滚没跑时 steps = 0（"没量过"与"量到 0"分开看）
+    bool has_preroll_end = false;                // 预滚结束帧：可见起始帧推进之前的那一刻
+    PhysicsFeasibilitySnapshot preroll_end;
+    bool has_start_frame = false;                // 可见起始帧：它推进完 N 个子步之后的那一刻
+    PhysicsFeasibilitySnapshot start_frame;
 };
 
 class BulletPhysicsStepper final : public PhysicsStepper {
@@ -89,12 +113,13 @@ public:
     explicit BulletPhysicsStepper(const PhysicsProfile& profile);
     ~BulletPhysicsStepper() override;
 
+    void set_substeps(int substeps) override;
     void begin_frame(Scene& scene, FrameIndex frame) override;
     void substep(Scene& scene, const PhysicsStepContext& context) override;
     void end_frame(Scene& scene, FrameIndex frame) override;
 
-    int substeps() const { return substeps_; }
-    long long steps() const { return steps_; }
+    int substeps() const;
+    long long steps() const;
     double step_seconds() const { return step_seconds_; }
     bool world_built() const;
     const PhysicsRunReport& report() const { return report_; }
@@ -111,8 +136,6 @@ private:
     std::unique_ptr<Impl> impl_;
     PhysicsProfile profile_;
     PhysicsRunReport report_;
-    int substeps_ = 2;
-    long long steps_ = 0;
     double step_seconds_ = 0.0;
 };
 

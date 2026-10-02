@@ -179,6 +179,14 @@ std::string bake_flag_scope_error(const Params& params) {
         if (!advice.empty()) advice += " ";
         advice += "Drop --substeps, or turn --physics on.";
     }
+    // ③ --preroll 与 --physics off 同时给：预滚是物理初始化的过程，没有 stepper 就没有世界可种，
+    //    它一步都不会跑 —— 那个数只会进记账，改不了任何一帧的结果。
+    if (has_value(params, "preroll") && physics_off) {
+        ignored.push_back("--preroll (it needs --physics on: with --physics off no stepper is supplied, so the "
+                          "pre-roll is never replayed and the flag only changes the recorded inputs)");
+        if (!advice.empty()) advice += " ";
+        advice += "Drop --preroll, or turn --physics on.";
+    }
     return scope_refusal("bake", ignored, advice);
 }
 
