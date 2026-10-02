@@ -71,13 +71,15 @@ class ProfileFileTest(ProfileCase):
             cls.raw = json.load(fh)
 
     def test_schema_has_every_field_explicitly(self):
+        # 字段集就是契约：多一个键、少一个键都红。预滚把格式升到 /2 并加了 preroll（两段必填的步数），
+        # 所以这里「恰好相等」的那一套跟着换 —— 判据的作用不变（钉字段集），钉的对象是新的字段集。
         raw = self.raw
-        self.assertEqual(raw["schema"], "mmdm.physics.profile/1")
+        self.assertEqual(raw["schema"], "mmdm.physics.profile/2")
         self.assertEqual(raw["name"], "stable")
         self.assertTrue(raw["version"])
         self.assertEqual(sorted(raw.keys()),
                          sorted(["schema", "name", "version", "notes", "frame_rate", "substeps", "gravity",
-                                 "solver", "erp", "erp2", "sleeping", "additional_damping", "joints"]))
+                                 "solver", "erp", "erp2", "sleeping", "additional_damping", "joints", "preroll"]))
         self.assertEqual(sorted(raw["substeps"].keys()), ["allowed", "default"])
         self.assertEqual(sorted(raw["solver"].keys()),
                          ["iterations", "split_impulse", "split_impulse_penetration_threshold"])
@@ -86,6 +88,7 @@ class ProfileFileTest(ProfileCase):
         self.assertEqual(sorted(raw["additional_damping"].keys()),
                          ["angular_threshold_sqr", "enabled", "factor", "linear_threshold_sqr"])
         self.assertEqual(sorted(raw["joints"].keys()), ["disable_collisions_between_linked_bodies"])
+        self.assertEqual(sorted(raw["preroll"].keys()), ["blend_steps", "hold_steps"])
 
     def test_values_are_the_documented_ones(self):
         raw = self.raw
@@ -100,6 +103,8 @@ class ProfileFileTest(ProfileCase):
         self.assertTrue(raw["sleeping"]["disable_deactivation"])
         self.assertTrue(raw["additional_damping"]["enabled"])
         self.assertTrue(raw["joints"]["disable_collisions_between_linked_bodies"])
+        # 预滚取「关闭」值（0 + 0）：这是「这一票的行为逐位不变」的前提 —— 世界仍在起始帧建、不跑预滚。
+        self.assertEqual(raw["preroll"], {"blend_steps": 0, "hold_steps": 0})
 
     def test_notes_explain_the_non_composability_of_additional_damping(self):
         notes = self.raw["notes"]
@@ -190,13 +195,71 @@ class ProfileStrictnessTest(ProfileCase):
         path = write_variant("bad-schema", lambda p: p.update({"schema": "nope/2"}))
         text = self.probe("strict-schema", "--synthetic", "three-modes", "--frames", "5", "--profile", path,
                           expect_ok=False)
-        self.assertIn('schema must be "mmdm.physics.profile/1"', text)
+        self.assertIn('schema must be "mmdm.physics.profile/2", got "nope/2"', text)
 
     def test_out_of_range_value_is_an_error(self):
         path = write_variant("out-of-range", lambda p: p.update({"erp": 5.0}))
         text = self.probe("strict-range", "--synthetic", "three-modes", "--frames", "5", "--profile", path,
                           expect_ok=False)
         self.assertIn("erp must be in (0, 1]", text)
+
+
+class ProfileVersionTest(ProfileCase):
+    """格式升版是一次**声明的 breaking change**：旧版文件被点名拒绝，载荷只走相等比较，没有迁移逻辑。"""
+
+    def test_the_previous_profile_version_is_refused_by_name(self):
+        # 旧版文件 = 旧 schema/version + 没有 preroll（那正是这次升版之前仓库里那份）。
+        # 拒绝必须**点名版本**：只报「缺 preroll」不够 —— 缺字段是后果，不是死因；
+        # 调用方要能一眼看出「我的文件是旧版、这个构建要新版」，而不是去猜自己漏写了哪个字段。
+        def previous_version(p):
+            p["schema"] = "mmdm.physics.profile/1"
+            p["version"] = "1.0.0"
+            p.pop("preroll")
+
+        path = write_variant("previous-version", previous_version)
+        text = self.probe("old-version", "--synthetic", "three-modes", "--frames", "5", "--profile", path,
+                          expect_ok=False)
+        self.assertIn('schema must be "mmdm.physics.profile/2", got "mmdm.physics.profile/1"', text)
+        self.assertIn("old profile version", text)
+        self.assertIn("this build wants the new one", text)
+        self.assertIn("refused by name", text)
+
+    def test_the_preroll_object_and_both_of_its_fields_are_required(self):
+        # 预滚与子步/重力同类：缺一整个对象、或只缺其中一段，都必须报错（不许静默吃默认值）。
+        no_object = write_variant("no-preroll", lambda p: p.pop("preroll"))
+        text = self.probe("strict-no-preroll", "--synthetic", "three-modes", "--frames", "5", "--profile", no_object,
+                          expect_ok=False)
+        self.assertIn("profile.preroll is missing", text)
+
+        half = write_variant("preroll-half", lambda p: p["preroll"].pop("hold_steps"))
+        text = self.probe("strict-preroll-half", "--synthetic", "three-modes", "--frames", "5", "--profile", half,
+                          expect_ok=False)
+        self.assertIn("profile.preroll.hold_steps is missing", text)
+
+    def test_negative_preroll_steps_are_refused(self):
+        # 两段长度是**物理步数**：负值没有意义（0 合法，表示那一段不跑）。
+        path = write_variant("preroll-negative", lambda p: p["preroll"].update({"blend_steps": -1}))
+        text = self.probe("strict-preroll-negative", "--synthetic", "three-modes", "--frames", "5", "--profile", path,
+                          expect_ok=False)
+        self.assertIn("preroll.blend_steps must be >= 0", text)
+
+    def test_the_probe_reads_the_preroll_out_with_the_other_parameters(self):
+        # 探针有**两条**通道，新字段必须在两条里都与其余参数并列可读：
+        #   人读的参数块（[INFO] 行）与机读的 --output profile 块（其余参数都在那里）。
+        # 正控：仓库里那份（关闭值）读出来就是 0 + 0。
+        data = self.probe("preroll-readout", "--synthetic", "three-modes", "--frames", "5")
+        self.assertIn("preroll: blend_steps=0 hold_steps=0", data["_stdout"])
+        for key in ("name", "schema", "version", "origin", "named_file", "frame_rate", "substeps_default",
+                    "substeps_allowed", "gravity", "preroll"):
+            self.assertIn(key, data["profile"], "profile 块里少了与其余参数并列的那一项：%s" % key)
+        self.assertEqual(data["profile"]["preroll"], {"blend_steps": 0, "hold_steps": 0})
+        # 反证：换一份非零的（7 + 3），两条通道里的数都必须跟着变 —— 这条判据不是空转。
+        # （命令行覆写那条开关落在同一个字段上；开关的接线与覆写来源的记账是另一票的事。）
+        path = write_variant("preroll-nonzero", lambda p: p["preroll"].update({"blend_steps": 7, "hold_steps": 3}))
+        other = self.probe("preroll-readout-nonzero", "--synthetic", "three-modes", "--frames", "5", "--profile", path)
+        self.assertIn("preroll: blend_steps=7 hold_steps=3", other["_stdout"])
+        self.assertNotIn("preroll: blend_steps=0 hold_steps=0", other["_stdout"])
+        self.assertEqual(other["profile"]["preroll"], {"blend_steps": 7, "hold_steps": 3})
 
 
 class SubstepsTest(ProfileCase):

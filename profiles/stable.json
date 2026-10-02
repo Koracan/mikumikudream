@@ -1,7 +1,7 @@
 {
-  "schema": "mmdm.physics.profile/1",
+  "schema": "mmdm.physics.profile/2",
   "name": "stable",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "notes": "具名物理 profile（票 05）。每个字段都显式给出，不吃 Bullet 2.76 的引擎默认值：这样结果能从本文件解释，而不是藏在引擎里。\n\n【附加阻尼与子步数 N 不可复合】btRigidBody::applyDamping（btRigidBody.cpp:159-213）里，低速死区那一支是每步把速度乘一次 additional_damping.factor，而不是 pow(factor, dt)：所以同一帧里 N 越大（子步越细），低速死区被判定并相乘的次数越多，[0,1] 秒内的减速结果随 N 改变 —— 附加阻尼不可复合。同一段里还有两条隐含规则也用 damping 当阈值（|v| < linear_damping 时每步再减 0.005 或直接清零），同样每步一次、同样不可复合。\n反过来，纯阻尼是 m_linearVelocity *= pow(1-m_linearDamping, dt)：pow(1-d,dt1)*pow(1-d,dt2) == pow(1-d,dt1+dt2)（浮点误差内），所以纯阻尼可以精确复合。结论：换了 --substeps 就不要指望与 stable profile 的逐帧结果一致；要比较结果只能固定 N。\n\n【取值来源】gravity/frame_rate/substeps/additional_damping.enabled/sleeping 的数值取向来自 MMD 的既有实现（saba 的 MMDPhysics.cpp: rigidBody.SetDamping 直取、setSleepingThresholds(0.01, radians(0.1))、DISABLE_DEACTIVATION、m_additionalDamping = true）；solver.iterations/erp/erp2/split_impulsePenetrationThreshold/additional_damping.factor 与两个阈值取的是 Bullet 2.76 的引擎默认值，但我们**显式写出来**，不再依赖引擎。stable 这套参数是否真的比别的组合更稳，本票只给了几组样机的实测（见票 05 的 Comments），没有做参数扫描，属未取得硬证据的部分。",
   "frame_rate": 30,
   "substeps": {
@@ -37,5 +37,9 @@
   },
   "joints": {
     "disable_collisions_between_linked_bodies": true
+  },
+  "preroll": {
+    "blend_steps": 0,
+    "hold_steps": 0
   }
 }

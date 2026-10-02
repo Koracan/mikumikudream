@@ -620,6 +620,12 @@ Operator make_physics_probe_operator() {
                       static_cast<double>(profile.additional_damping.angular_threshold_sqr),
                       profile.joints.disable_collisions_between_linked_bodies ? 1 : 0);
         log.push_back(log_line(LogLevel::Info, header));
+        // 预滚两段与其余参数并列读出：它们与子步/重力一样是**这一次模拟的有效输入**，不给出来就没法解释结果。
+        std::snprintf(header, sizeof(header),
+                      "preroll: blend_steps=%d hold_steps=%d (both counted in physics steps; 0 + 0 switches the "
+                      "pre-roll off)",
+                      profile.preroll.blend_steps, profile.preroll.hold_steps);
+        log.push_back(log_line(LogLevel::Info, header));
 
         BulletPhysicsStepper stepper(profile);
         std::vector<FrameSample> samples;
@@ -792,7 +798,11 @@ Operator make_physics_probe_operator() {
             JsonList allowed;
             for (int value : profile.allowed_substeps) allowed.add(jint(value));
             json += ",\"substeps_allowed\":" + allowed.str();
-            json += ",\"gravity\":" + jvec3(profile.gravity) + ",\"notes\":" + jstr(profile.notes) + "}";
+            json += ",\"gravity\":" + jvec3(profile.gravity) +
+                    // 预滚与其余参数并列：机读的那一份也要看得到它，否则读这份结果的人解释不了这一次模拟。
+                    ",\"preroll\":{\"blend_steps\":" + jint(profile.preroll.blend_steps) +
+                    ",\"hold_steps\":" + jint(profile.preroll.hold_steps) + "}";
+            json += ",\"notes\":" + jstr(profile.notes) + "}";
             json += ",\"run\":{\"start_frame\":" + jint(start) + ",\"frames\":" + jint(frames) +
                     ",\"substeps\":" + jint(substeps) + ",\"steps\":" + jint(run.steps) +
                     ",\"start_frame_substeps_skipped\":" + jint(run.start_frame_substeps_skipped) +

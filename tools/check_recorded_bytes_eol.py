@@ -51,7 +51,10 @@ RECORDED = [
     dict(pattern="licenses/**", expect="lf",
          why="THIRD_PARTY_NOTICES 与 licenses/README.md 记的是检出字节；读者会直接 sha256sum"),
     dict(pattern="profiles/stable.json", expect="crlf",
-         why="它的 sha256 进 manifest.json 的 physics.profile_sha256（tests/test_07_export_abc.py 用真实那一份）"),
+         why="它的 sha256 进 manifest.json 的 physics.profile_sha256（tests/test_07_export_abc.py 用真实那一份）；"
+             "字段集随格式升版长过（schema/version 到 /2、加了 preroll 两段），所以记账的字节换了，"
+             "但行尾规则必须仍然落在它身上 —— 否则同一份内容在不同 core.autocrlf 下检出的字节不同，"
+             "记的 sha 随机器变（tests/test_61_recorded_bytes_eol.py 的 test_vi 钉住新字段集这一面）"),
     dict(pattern="scripts/mmd_oracle_collect.py", expect="crlf",
          why="字节是采集器的**版本身份**（入库 provenance 的 collector_sha256 记的是它在跑的那份副本；"
              "记录是历史值、不同步改）"),

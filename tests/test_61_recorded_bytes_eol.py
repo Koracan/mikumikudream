@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
+import hashlib
 import importlib.util
+import json
 import os
 import shutil
 import subprocess
@@ -121,6 +123,31 @@ class RecordedBytesEolTest(unittest.TestCase):
         bad, _table = self.guard.problems(self.root)
         self.assertTrue(bad, "空清单居然绿了")
         self.assertIn("清单是空的", "\n".join(bad))
+
+    def test_vi_the_recorded_profile_carries_the_new_field_set_with_crlf(self):
+        """重锚：被记账的那份 profile 在格式升版里长了（schema/version 升到 /2，加了 preroll 两段长度），
+        所以它被记账的字节换了 —— 而 manifest 的 physics.profile_sha256 记的就是这份**检出字节**。
+        行尾规则必须仍然落在它身上：规则一丢，同一份内容在不同 core.autocrlf 下检出的字节不同，
+        记账的 sha 就随机器变。这条把「字段集长大了，但记账的仍是**新字段集**的字节」钉住。
+        规则机制本身的红/绿路径由上面那几条注入用例（抽掉规则 / 改期望值 / 空清单）承担。"""
+        path = os.path.join(ROOT, "profiles", "stable.json")
+        with open(path, "rb") as handle:
+            raw = handle.read()
+        self.assertNotIn(b"\n", raw.replace(b"\r\n", b""),
+                         "profiles/stable.json 里混了裸 LF：检出字节随平台变，记账的 sha 也跟着变")
+        self.assertIn(b"\r\n", raw, "profiles/stable.json 的检出字节不是 CRLF")
+        document = json.loads(raw.decode("utf-8"))
+        self.assertEqual(document["schema"], "mmdm.physics.profile/2",
+                         "被记账的字节不是新字段集的字节（schema 还停在旧版）")
+        self.assertEqual(document["version"], "2.0.0")
+        self.assertEqual(sorted(document.keys()),
+                         sorted(["schema", "name", "version", "notes", "frame_rate", "substeps", "gravity",
+                                 "solver", "erp", "erp2", "sleeping", "additional_damping", "joints", "preroll"]))
+        self.assertEqual(document["preroll"], {"blend_steps": 0, "hold_steps": 0})
+        # 反证：行尾一换，被记账的那个 sha 就换 —— 这条规则对它不是空转。
+        self.assertNotEqual(hashlib.sha256(raw).hexdigest(),
+                            hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest(),
+                            "行尾变了而 sha 没变：这条规则对这份文件没有分辨力")
 
 
 if __name__ == "__main__":

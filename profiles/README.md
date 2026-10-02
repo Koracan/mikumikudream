@@ -1,6 +1,6 @@
 # 物理 profile（票 05 拥有）
 
-物理 profile 是**具名文件**：步长/子步数/求解器迭代/睡眠阈值/附加阻尼全部从这里读，不吃 Bullet 的引擎默认值
+物理 profile 是**具名文件**：步长/子步数/求解器迭代/睡眠阈值/附加阻尼/预滚全部从这里读，不吃 Bullet 的引擎默认值
 （plan §10.1 的清单）。`profiles/stable.json` 是随仓库发布的具名 profile，也是 `--profile` 的默认值。
 
 ## 定位顺序（`--profile` 的值既可以是名字也可以是路径）
@@ -15,8 +15,12 @@
 ③ 让「从别的目录、用绝对路径调 mmdm.exe」也能找到仓库里的 profiles/；② 给打包/测试用。
 ④ 一定会发 `[WARN]`：结果只能由二进制解释，不能由仓库里的具名文件解释。
 
-profile 文件是**严格**的：`schema` 必须是 `mmdm.physics.profile/1`，下面每个字段都必须出现（缺一个就报错退出，
+profile 文件是**严格**的：`schema` 必须是 `mmdm.physics.profile/2`，下面每个字段都必须出现（缺一个就报错退出，
 不许静默吃默认值），未知的键会发 `[WARN]`（提示拼写错误）。字段名的拼写就是契约。
+
+格式升版是一次**声明的 breaking change**：`schema` 与 `version` 一起升，旧版（`…/1`）文件被**点名拒绝**
+（退出码非 0，消息里写明这是旧版本、这个构建要新版），**没有迁移逻辑** —— 载荷只走加载器的相等比较，
+所以旧文件不会按新语义静默跑。
 
 ## 字段 → Bullet 2.76 成员 → 引擎默认值
 
@@ -38,6 +42,7 @@ profile 文件是**严格**的：`schema` 必须是 `mmdm.physics.profile/1`，�
 | `additional_damping.linear_threshold_sqr` | `m_additionalLinearDampingThresholdSqr` | `0.01` | 线速度平方的低速死区阈值 |
 | `additional_damping.angular_threshold_sqr` | `m_additionalAngularDampingThresholdSqr` | `0.01` | 角速度平方的低速死区阈值 |
 | `joints.disable_collisions_between_linked_bodies` | `btDiscreteDynamicsWorld::addConstraint(c, disableCollisionsBetweenLinkedBodies)` | `false` | 由关节连起来的两个刚体要不要互相碰撞。**这一项会改变结果**，所以也必须显式（见下） |
+| `preroll.blend_steps` / `preroll.hold_steps` | 无（世界**初始化**的过程，不是 Bullet 参数） | — | 可见范围之前先"沉下来"的两段长度，单位是**物理步**（不是帧）：混合（建模静置态 → 动作在起始帧的姿态，两端速度为零）+ 保持（控制骨完全不动）。`0` + `0` 表示关闭。它随 profile 一起被冻结与记账 |
 
 引擎里还有两个**没有被 profile 覆盖**、但会参与 `applyDamping` 的成员，一并说明：
 
