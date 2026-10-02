@@ -30,3 +30,9 @@ Blocked by: —
 - 本票是**测量 + 裁定**，不改产品代码。
 - 判据（现 `tests/test_73_mode2_angular_guard.py`，在 `impl/physics-collapse-guard` 的 `ddc8653` 上）
   **必须先修好欧拉读法**才可用 —— 它现在读的是自然行主序，量的是另一个量。
+
+## Owner
+
+本票的实作者是**票 05 的实现者**（它做了插桩、拿到引擎口径的原始数据、给出了替换用的分解式），
+分支 `impl/mode2-bone-alignment` 工作树 `.dsh/wt/mode2-fix`；`tests/test_73_mode2_angular_guard.py`
+的 ownership 从票 03 的分支转到这里。票 03 的 B（`ddc8653`）判为被本票取代、不合并。
