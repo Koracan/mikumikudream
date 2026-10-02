@@ -451,6 +451,12 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string& name_or_path,
     return result;
 }
 
+// 两段之和的**实用上限**（不是引擎上限）：预滚是**建世界时同步跑掉**的物理步，实测最大的资产
+//（206 根骨 / 90 颗刚体 / 69 个关节）约 0.25 ms 一步，十万步已经是 25 秒的纯步进 —— 再长的话一次
+// 诊断调用与"卡死"在操作者眼里没有区别，而本仓库已记录的用法都不超过 250 步。超限**点名报错**，
+// 不静默接受：静默接受正是这个旋钮唯一能挂住 CI 的方式。
+constexpr int kMaxPracticalPrerollSteps = 100000;
+
 bool parse_preroll_override(const std::string& text, int& blend_steps, int& hold_steps, std::string& error) {
     const auto bad = [&error, &text]() {
         error = "--preroll expects <blend_steps>,<hold_steps> (two non-negative integers, both counted in physics "
@@ -474,6 +480,16 @@ bool parse_preroll_override(const std::string& text, int& blend_steps, int& hold
     int blend = 0;
     int hold = 0;
     if (!parse_steps(text.substr(0, comma), blend) || !parse_steps(text.substr(comma + 1), hold)) return bad();
+    const long long total = static_cast<long long>(blend) + static_cast<long long>(hold);
+    if (total > kMaxPracticalPrerollSteps) {
+        error = "--preroll " + text + " asks for " + std::to_string(total) + " physics steps (" +
+                std::to_string(blend) + " + " + std::to_string(hold) + "), beyond the practical limit of " +
+                std::to_string(kMaxPracticalPrerollSteps) +
+                " for one world build: the pre-roll is stepped synchronously while the world is built "
+                "(measured ~0.25 ms per step on the largest asset in this repository, so the limit is already "
+                "about 25 s of pure stepping) and no recorded use here exceeds 250. Lower the value.";
+        return false;
+    }
     blend_steps = blend;
     hold_steps = hold;
     return true;

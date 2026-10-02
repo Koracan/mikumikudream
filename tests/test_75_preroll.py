@@ -543,6 +543,39 @@ class PrerollOverrideTest(unittest.TestCase):
         self.assertIn("--preroll", text)
         self.assertIn("no effect", text)
 
+    #: 实用上限（与 src/physics/physics_profile.cpp 的 kMaxPracticalPrerollSteps 同一件事）：两段之和。
+    #: 取值理由写在那边的注释里 —— 实测最大的资产约 0.25 ms/步，十万步已经是 25 秒的纯步进，
+    #: 而本仓已记录的用法都不超过 250 步；超过它的一次诊断调用与"卡死"没有区别。
+    PREROLL_PRACTICAL_LIMIT = 100000
+
+    def test_an_impractically_long_preroll_is_refused_by_name(self):
+        """★ 判据 ★：--preroll 的实用上限 —— 恰好到上限接受、多一步点名拒绝（拒绝就是红，不是记账）。
+
+        两条臂互为反证：同一句调用只差一个数，一条必须绿、一条必须红；拒绝发生在建世界之前
+        （所以没有 manifest），而且点名了它要多少步、上限是多少。
+        """
+        limit = self.PREROLL_PRACTICAL_LIMIT
+        over = self.bake_with("%d,%d" % (limit + 1, 0), "over-limit")
+        over_text = (over.stdout or "") + (over.stderr or "")
+        self.assertEqual(1, over.returncode, "超过上限的 --preroll 居然被接受了：\n%s" % over_text)
+        self.assertIn("--preroll %d,0 asks for %d physics steps" % (limit + 1, limit + 1), over_text, over_text)
+        self.assertIn("beyond the practical limit of %d" % limit, over_text, over_text)
+        self.assertIn("no recorded use here exceeds 250", over_text, over_text)
+        self.assertFalse(os.path.isfile(os.path.join(TMP, "over-limit", "manifest.json")),
+                         "超过上限的调用被拒绝了，却还是建了世界/写了 manifest")
+        print("[T78->T75] 预滚上限：%s" % [line for line in over_text.splitlines() if "[FAIL]" in line][0][:200])
+
+        at_limit = self.bake_with("%d,%d" % (limit - 1, 1), "at-limit")
+        at_text = (at_limit.stdout or "") + (at_limit.stderr or "")
+        self.assertEqual(0, at_limit.returncode, "恰好到上限的 --preroll 被拒绝了：\n%s" % at_text)
+        with open(os.path.join(TMP, "at-limit", "manifest.json"), encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        self.assertEqual(manifest["settling"]["steps"], limit,
+                         "恰好到上限的那一次没有真的走满（上限判据与记账不一致）")
+
+        one_below = self.bake_with("%d,%d" % (limit, 0), "one-below")
+        self.assertEqual(0, one_below.returncode, (one_below.stdout or "") + (one_below.stderr or ""))
+
     def test_the_override_really_reaches_the_world(self):
         """反证：换掉覆写值，产物字节必须跟着换（否则覆写只是记了个账）。"""
         zero = self.bake_with("0,0", "reach-zero")
