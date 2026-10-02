@@ -6,7 +6,9 @@
     {"frame": <MMD 帧号>, "bone": "<pose_bone.mmd_bone.name_j>", "m": [16 个数]}
 
 要点（都来自 .scratch/cli-bake-pipeline/recon/blender-recon.md 的既有实测，别重新发现）：
-  * mmd_tools 是扩展，模块名 bl_ext.blender_org.mmd_tools；不要用 --factory-startup（扩展不启用）。
+  * mmd_tools 是扩展：模块名随**装在哪**变（extensions.blender.org 的在线仓库 = bl_ext.blender_org.mmd_tools，
+    用户扩展目录 = bl_ext.user_default.mmd_tools，老式 scripts/addons = mmd_tools），下面按后缀认。
+    不要用 --factory-startup（扩展不启用）。
   * 骨名一律用 pose_bone.mmd_bone.name_j 并**过滤空值**（mmd_tools 会自造 dummy 骨）。
   * 导入 VMD 之前先 scene.frame_set(0)：这样 Blender 帧号 == VMD 帧号（否则默认 +1）。
   * m 是 Blender 坐标系与 Blender 单位下的原始矩阵（行主序）。MMD 空间的换算在比较脚本里做
@@ -28,7 +30,12 @@ import sys
 
 import bpy
 
-MMD_TOOLS_MODULE = "bl_ext.blender_org.mmd_tools"
+#: mmd_tools 装在哪，它的模块名就不一样（同一个扩展，三个来源三个名字）—— 全部试一遍。
+MMD_TOOLS_MODULES = (
+    "bl_ext.blender_org.mmd_tools",   # extensions.blender.org 的在线仓库
+    "bl_ext.user_default.mmd_tools",  # 手动放进用户扩展目录
+    "mmd_tools",                      # 老式 scripts/addons
+)
 MODEL_TYPES = {"MESH", "ARMATURE", "MORPHS"}
 
 
@@ -61,15 +68,31 @@ def reset_scene():
                 collection.remove(block)
 
 
+def enabled_mmd_tools():
+    """已经加载的 mmd_tools 模块名（没有就是 None）—— 按后缀认，不认死一个名字。"""
+    for name in sorted(bpy.context.preferences.addons.keys()):
+        if name.rsplit(".", 1)[-1] == "mmd_tools":
+            return name
+    return None
+
+
 def ensure_mmd_tools():
-    if MMD_TOOLS_MODULE in bpy.context.preferences.addons:
+    loaded = enabled_mmd_tools()
+    if loaded:
+        log("mmd_tools module:", loaded, "(already enabled)")
         return True
-    try:
-        bpy.ops.preferences.addon_enable(module=MMD_TOOLS_MODULE)
-    except Exception as exc:  # noqa: BLE001
-        log("addon_enable FAILED:", repr(exc))
-        return False
-    return MMD_TOOLS_MODULE in bpy.context.preferences.addons
+    for module in MMD_TOOLS_MODULES:
+        try:
+            bpy.ops.preferences.addon_enable(module=module)
+        except Exception as exc:  # noqa: BLE001
+            log("addon_enable FAILED:", module, repr(exc))
+            continue
+        loaded = enabled_mmd_tools()
+        if loaded:
+            log("mmd_tools module:", loaded, "(enabled just now)")
+            return True
+    log("mmd_tools could not be enabled under any of:", ", ".join(MMD_TOOLS_MODULES))
+    return False
 
 
 def select_only(objs):
