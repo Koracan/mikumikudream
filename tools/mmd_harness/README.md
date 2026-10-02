@@ -156,8 +156,10 @@ data.window(0, 5, bones=["落下物"])    # 一帧区间的完整 16 数矩阵
   * 票 08：`.scratch/physics-preroll/{mmd_drive.py,run_08_mmd_flag.py,vmd_tool.py}`、
     `evidence/README.md`、`research-08-vmd-flag.md`（byte 63 的观测、物理骨上的键、
     安装还原记账表、三个现场事实）；
-  * 票 09：`.dsh/wt/preroll-09/.dsh/mmd-probe/**`（205 是工程文件、命令行给模型的后果、
-    VirtualAllocEx 被拒、归属检查）。
+  * 票 09：`.scratch/physics-preroll/{make_marker_fixtures.py,run_09_marker_bone.py,analyze_09_marker.py}`
+    与 `evidence-09/`（标记骨跨帧状态的观测：205 是工程文件、命令行给模型的后果、
+    VirtualAllocEx 被拒、归属检查 —— 这些**诊断脚本**当初写在一次性目录 `.dsh/wt/preroll-09/.dsh/mmd-probe/` 下、
+    **没有入库**，所以别照那条路径去找；结论与可复跑的入口都在上面这三个已入库的文件与报告里）。
 * 本包**不改**那两份现场：票 08 的报告与证据留在 `.scratch/physics-preroll/` 里不动，
   只有 `mmd_drive.py` 变成转发壳（一行注释说明家在哪）。
 
