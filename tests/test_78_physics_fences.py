@@ -691,17 +691,59 @@ class GuardTest(unittest.TestCase):
         self.assertEqual([], [line for line in text30.splitlines() if "the evaluator asked for step_seconds" in line],
                          "仓库那份 profile（30fps）也触发了这条警戒（这条判据没有分辨力）：\n%s" % text30)
 
-    def test_the_two_unreachable_substep_guards_have_no_injection_path_yet(self):
-        """今天不可达的两条守卫（no-begin-frame / bad-substep-range）**不在这里假装判**。
+    #: substep() 那三条**生产路径不可达**的防御性警戒（physics_driver.h:34-41 与
+    #: skeleton_evaluator.cpp:568-574 都先 begin_frame()、下标恒合法、step_seconds 恒由 profile 算）：
+    #: 红臂只能由 src/physics/physics_probe_operator.cpp 的 SubstepInjector（--inject_substep）提供。
+    #: 判据按"那条警戒出现了"判，**不按 warnings 总数判** —— no-begin-frame 会连带一条 world-rewound
+    #: （世界被迫在 substep() 里建起来），那是注入的必然副作用，不是这条判据要判的东西。
+    UNREACHABLE_GUARDS = (
+        ("no-begin-frame", "substep() was called before begin_frame()"),
+        ("bad-range", "invalid substep range: index 2 of count 2"),
+        ("bad-step-seconds", "the evaluator asked for step_seconds=0.025000000000000001 "
+                             "but the profile says 1/(30 fps * 2) = 0.016666666666666666"),
+    )
 
-        调用点只有 physics_driver.h:34-41 与 skeleton_evaluator.cpp:568-574，两处都先 begin_frame()
-        且下标合法；要给出红臂需要 --inject_substep 那条注入缝（不在本模块的边界里）。这里只钉住
-        正常跑不会出现它们，并把两条警戒文本登记在这里，等缝落地后由注入用例接管。
+    def test_the_three_unreachable_guards_are_silent_on_every_production_path(self):
+        """正控：不给注入时，三条警戒一条都不许出现（它们在生产路径上不可达）。"""
+        _proc, text, report = probe_ok("inject-none", self.fixture, "--inject_substep", "none", frames="6")
+        for mode, needle in self.UNREACHABLE_GUARDS:
+            self.assertNotIn(needle, text, "不注入时出现了 %s 的警戒：\n%s" % (mode, text))
+        self.assertNotIn("deliberately illegal substep context", text, text)
+        # 这一份样机的**读侧**本来就会发一条 [WARN]（P2P 不是常见的 6DOF 弹簧），所以正控判的是
+        # "那三条警戒一条都没有"，而不是"一条 [WARN] 都没有"。
+        self.assertEqual([], [line for line in report["warnings"]
+                              if "substep" in line or "step_seconds" in line or "begin_frame" in line],
+                         report["warnings"])
+
+    def test_each_unreachable_guard_has_a_red_arm_through_the_injection_seam(self):
+        """★ 判据 ★：三条警戒各一条红臂（注入一次非法 context；缝自己也要点名这一次注入了什么）。
+
+        同时钉住：注入**不动 --output 的 JSON 键集**（动键集会改字节墙里那 6 条合成场景产物），
+        也不改那一次的记账（frames/substeps/steps/step_seconds 与不注入时相同）。
         """
-        proc, text, _report = probe_ok("guards-absent", self.fixture, frames="6")
-        self.assertEqual(0, proc.returncode)
-        for needle in ("was called before begin_frame()", "invalid substep range"):
-            self.assertNotIn(needle, text, "正常跑里出现了不可达守卫的警戒：%s" % needle)
+        _proc, _text, control = probe_ok("inject-none-keys", self.fixture, "--inject_substep", "none",
+                                         frames="6")
+        for mode, needle in self.UNREACHABLE_GUARDS:
+            proc, text, report = probe_ok("inject-" + mode, self.fixture, "--inject_substep", mode, frames="6")
+            self.assertEqual(0, proc.returncode, text)
+            # 警戒行本身以 [WARN] + 原文开头；缝自己那一行只是**引用**期望的原文，不算命中。
+            hits = [line for line in text.splitlines() if line.startswith("[WARN] " + needle)]
+            self.assertEqual(1, len(hits), "%s：没有点名那条警戒（%r）：\n%s" % (mode, needle, text))
+            self.assertTrue(any(line.startswith("[WARN] --inject_substep " + mode) for line in text.splitlines()),
+                            "缝没有点名这一次注入了什么：\n%s" % text)
+            self.assertEqual(sorted(control.keys() - {"_stdout"}), sorted(report.keys() - {"_stdout"}),
+                             "%s：注入改了 --output 的 JSON 键集" % mode)
+            self.assertEqual(control["run"], report["run"], "%s：注入改了那一次的记账" % mode)
+            print("[T78] 注入 %s -> %s" % (mode, hits[0][:150]))
+
+    def test_a_misspelled_injection_mode_is_refused_by_name(self):
+        """★ 判据 ★：拼错的注入值点名拒绝（不许被静默忽略成 none）。"""
+        proc, text, _report = probe("inject-bogus", self.fixture, "--inject_substep", "bogus", frames="4")
+        self.assertEqual(1, proc.returncode, text)
+        self.assertIn("--inject_substep 'bogus' is not one of: none | no-begin-frame | bad-range | "
+                      "bad-step-seconds", text, text)
+
+
 
     def test_the_corrupt_rest_red_path_of_this_probe_fails_by_name(self):
         """★ 判据 ★：physics_probe 自己的 --corrupt_rest 红路（今天只有 eval_probe 那一份被走过）。"""
