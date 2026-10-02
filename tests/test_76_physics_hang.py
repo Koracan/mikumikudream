@@ -26,8 +26,9 @@
   **会弯的父骨**下（父骨被动作静态绕 X 转 90 度），相邻两体是**球关节 P2P**（没有角限位，链自由）。
   控制臂是同形状的另一份 chain-mode1-hang.pmx。两份 PMX 的字节**只差 5 个刚体模式字节**（2 <-> 1），
   这条同一性由本文件的用例自己判（test_the_two_fixtures_differ_only_in_the_rigid_body_mode_bytes）。
-* **真资产臂（只住 .dsh/ ⇒ 按测试准则第 2 节 skip）**：.dsh/tda/miku.pmx（sha256 01ba8a3c…）
-  + .dsh/tmp/bow.vmd（sha256 c592a203…，一条**静态**弯腰动作：0..100 帧同一个姿态）。
+* **真资产臂**：.dsh/tda/miku.pmx（sha256 01ba8a3c…，**policy 资产**：缺 ⇒ 红 + 取回途径）
+  + .dsh/tmp/bow.vmd（sha256 c592a203…，一条**静态**弯腰动作：0..100 帧同一个姿态；它是本模块自己的
+  **一次性现场文件**，没有下载源 ⇒ 只有它缺时响亮 skip，理由里给文件 + 全部候选 + recipe）。
 
 ## 今天（base 9ea0933）实测：判据本体是**红**的
 
@@ -88,8 +89,11 @@
 
 * 候选顺序 = tools/dsh_root.py 那一条：① 显式覆盖（$MMDM_TDA_MIKU / $MMDM_TDA_DIR / $MMDM_HANG_MOTION）
   → ② 主检出的 .dsh/<子路径> → ③ 本树的 .dsh/<子路径> → ④ 祖先链（最多 6 级）；
-* 缺文件 ⇒ **skip**，理由里逐条打印「缺哪个文件 / 全部候选（存在与否）/ 取回办法」；
-* **显式指定却不在 ⇒ 红**；两个文件都在但 sha256 不是票面那两份 ⇒ **红**（现场身份要钉住）。
+* **单一规则**（与 docs/agents/dsh-layout.md 的寻址表同一份；模型那一半**只用** gt.require_miku()）：
+  policy 资产（miku.pmx）缺 ⇒ **红** + 取回途径（不许 skip，理由里给文件 + 全部候选 + 下载入口）；
+  本模块的一次性现场文件（bow.vmd，没有下载源）缺 ⇒ 响亮 skip，理由要四点齐：点名文件 + 全部候选 +
+  「没有下载源」+ 可复跑的 recipe，而且本模块还有一条不依赖 .dsh/ 的样机臂（FixtureHangTest）；
+* **显式指定却不在 ⇒ 红**；文件在但 sha256 不是票面那一份 ⇒ **红**（现场身份要钉住）。
 
 复现（本文件自己就是入口；只想看这一条）：
 
@@ -402,31 +406,29 @@ def motion_override():
     return None
 
 
-def scene_site(anchor=ROOT):
-    """现场那两个文件：候选按 tools/dsh_root.py 的顺序（含「主检出」那一条）。"""
+def motion_site(anchor=ROOT):
+    """**一次性现场文件**（.dsh/tmp/bow.vmd）的定位与全部候选。
+
+    模型那一半不在这里：policy 资产（.dsh/tda/miku.pmx）的唯一实现是 tests/ground_truth.py 的
+    gt.require_miku()（候选顺序只写在 tools/dsh_root.py 里），这里不再手搓一份候选表。
+    """
     anchor = os.path.abspath(anchor)
     main_root, main_why = dsh_root.main_checkout(anchor)
-    model_override = gt.miku_override()
-    motion_over = motion_override()
-    model_cands = dsh_root.candidates(SCENE_MODEL, anchor=anchor, override=model_override,
-                                      main=(main_root, main_why))
-    motion_cands = dsh_root.candidates(SCENE_MOTION, anchor=anchor, override=motion_over,
-                                       main=(main_root, main_why))
-
-    def pick(override, candidates):
-        if override is not None:
-            return override[1] if os.path.isfile(override[1]) else None
+    override = motion_override()
+    candidates = dsh_root.candidates(SCENE_MOTION, anchor=anchor, override=override,
+                                     main=(main_root, main_why))
+    report = ("  动作 %s 的候选（按查找顺序）：%s%s"
+              % ("/".join(SCENE_MOTION), dsh_root.render(candidates, exists=os.path.isfile),
+                 dsh_root.main_note(main_why)))
+    picked = None
+    if override is not None:
+        picked = override[1] if os.path.isfile(override[1]) else None
+    else:
         for _label, path in candidates:
             if os.path.isfile(path):
-                return path
-        return None
-
-    report = ("  模型 %s 的候选（按查找顺序）：%s%s\n  动作 %s 的候选（按查找顺序）：%s%s"
-              % ("/".join(SCENE_MODEL), dsh_root.render(model_cands, exists=os.path.isfile),
-                 dsh_root.main_note(main_why),
-                 "/".join(SCENE_MOTION), dsh_root.render(motion_cands, exists=os.path.isfile),
-                 dsh_root.main_note(main_why)))
-    return pick(model_override, model_cands), pick(motion_over, motion_cands), report, model_override, motion_over
+                picked = path
+                break
+    return picked, override, report
 
 
 def retrieval_help():
@@ -442,31 +444,39 @@ def retrieval_help():
 
 
 def require_scene(anchor=ROOT):
-    """现场整对：缺 ⇒ skip（带缺哪个文件 + 全部候选 + 取回办法）；显式指定却不在、或 sha 不对 ⇒ 红。"""
-    model, motion, report, model_override, motion_over = scene_site(anchor)
-    for override, path in ((model_override, model), (motion_over, motion)):
-        if override is not None and path is None:
-            raise AssertionError(
-                "%s 显式指向的那份文件不存在（显式指定却不在 = 环境坏了，不是「现场没有」；"
-                "而且显式指定**不回落到自动候选**）：\n%s\n%s" % (override[0], report, retrieval_help()))
-    missing = []
-    if model is None:
-        missing.append("<repo>/.dsh/tda/miku.pmx（模型）")
+    """现场整对。**单一规则**（与 docs/agents/dsh-layout.md 的寻址表是同一份）：
+
+      * policy 资产（.dsh/tda/miku.pmx）缺 ⇒ **红** + 取回途径。唯一实现是 tests/ground_truth.py 的
+        gt.require_miku(anchor=...)（不在这里手搓候选表）—— 这一条与另外六个物理模块同一结论；
+      * 本模块的**一次性现场文件**（.dsh/tmp/bow.vmd：票面现场、**没有下载源**）缺 ⇒ 只许
+        **响亮 skip**，理由要四点齐：点名文件 + 全部候选 + 「没有下载源」+ 可复跑的 recipe，
+        并且本模块还有一条不依赖 .dsh/ 的样机臂（FixtureHangTest）—— 所以这条 skip 不静音。
+    """
+    model = gt.require_miku(anchor=anchor)
+    actual_model = sha256_of(model)
+    if actual_model != MODEL_SHA256:
+        raise AssertionError(
+            "模型不是票面现场那一份（现场身份要钉住：判据的数只在这一份现场上有意义）\n"
+            "  文件：%s\n  期望：%s\n  实际：%s\n%s" % (model, MODEL_SHA256, actual_model, retrieval_help()))
+    motion, override, report = motion_site(anchor)
+    if override is not None and motion is None:
+        raise AssertionError(
+            "%s 显式指向的那份文件不存在（显式指定却不在 = 环境坏了，不是「现场没有」；"
+            "而且显式指定**不回落到自动候选**）：\n%s\n%s" % (override[0], report, retrieval_help()))
     if motion is None:
-        missing.append("<repo>/.dsh/tmp/bow.vmd（动作）")
-    if missing:
         raise unittest.SkipTest(
-            "physics-hang 的现场不在这台机器上（整对缺，缺的是：%s）。这是**真资产**上的同一个判决："
-            "样机臂（assets/fixtures/chain-mode2-hang，随代码生成、不依赖 .dsh/）仍在同一棵树上跑，"
-            "所以这一条 skip 不会让整条判据变静音。\n%s\n%s"
-            % ("、".join(missing), report, retrieval_help()))
-    for path, expected, what in ((model, MODEL_SHA256, "模型"), (motion, MOTION_SHA256, "动作")):
-        actual = sha256_of(path)
-        if actual != expected:
-            raise AssertionError(
-                "%s 的 sha256 不是票面现场那一份（现场身份要钉住：判据的数只在这一份现场上有意义）\n"
-                "  文件：%s\n  期望：%s\n  实际：%s\n%s\n%s"
-                % (what, path, expected, actual, report, retrieval_help()))
+            "physics-hang 现场里的那一份**动作**不在这台机器上（模型那一半在：%s）。\n"
+            "  缺的是：<repo>/%s（一次性的票面现场，**没有下载源**）\n%s\n%s\n"
+            "  为什么这条可以 skip：它是本模块自己的一次性现场文件，不是 policy 资产 —— 模型那一半"
+            "已经按 policy 过了那一关；而且本模块的样机臂"
+            "（assets/fixtures/chain-mode2-hang，随代码生成、不依赖 .dsh/）仍在同一棵树上跑，"
+            "所以这一条 skip 不会让整条判据变静音。"
+            % (model, "/".join((".dsh",) + SCENE_MOTION), report, retrieval_help()))
+    actual_motion = sha256_of(motion)
+    if actual_motion != MOTION_SHA256:
+        raise AssertionError(
+            "动作不是票面现场那一份（现场身份要钉住）\n  文件：%s\n  期望：%s\n  实际：%s\n%s\n%s"
+            % (motion, MOTION_SHA256, actual_motion, report, retrieval_help()))
     return model, motion
 
 
