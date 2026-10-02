@@ -288,9 +288,9 @@ def _read_rigid_bodies(r):
         group = r.u8()
         mask = r.u16()
         shape = r.u8()
-        r.floats(3)
-        r.floats(3)
-        r.floats(3)
+        size = r.vec3()
+        position = r.vec3()
+        orientation = r.vec3()
         mass = r.f32()
         r.f32()
         r.f32()
@@ -298,6 +298,7 @@ def _read_rigid_bodies(r):
         r.f32()
         mode = r.u8()
         bodies.append({"name": name, "bone": bone, "group": group, "mask": mask, "shape": shape,
+                       "size": size, "position": position, "orientation": orientation,
                        "mass": mass, "mode": mode})
     return bodies
 
