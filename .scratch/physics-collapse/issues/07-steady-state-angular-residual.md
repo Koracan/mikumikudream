@@ -49,3 +49,11 @@ Blocked by: —
    `06cb9135bc0a795f164e9cd48978f83f50fe492ce52dae8d1f175ec417ce7cf4`；6 个 `--synthetic` 与
    `physics_selftest` 各有摘要。变了的逐条摊开说；
 5. `mise run build` 绿 + 相关模块窄跑绿。
+
+## Comments
+
+### 2026-10-02 判据拆分（与新特性 `physics-preroll` 的交界）
+
+角限位那支判据（改正读法后的 `tests/test_73_mode2_angular_guard.py`，在 `impl/physics-collapse-guard` 的 `ddc8653` 上）**整支是红的**，但红的样本来自两件不同的事：可见起始帧起那几帧的**起始暂态**（17 个，归 `physics-preroll` 的预滚票）与本票的**稳态残留**（11 个）。
+
+处置：**把它拆成两支**，稳态那支随本票的修复落盘、起始暂态那支随预滚落地。这样不必等两张都修完才有一支能进 master。
