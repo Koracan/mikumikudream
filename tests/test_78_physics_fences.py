@@ -56,9 +56,10 @@ PMX 关节类型字节 0..5 在 src/physics/bullet_physics_stepper.cpp 的 build
 
 * substep() 的 **bad-step-seconds** 可达：SkeletonEvaluator::step_seconds() 用常量 kTimelineFPS=30，
   而 stepper 比对的是 profile 的 frame_rate ⇒ 一份 frame_rate=60 的 profile 会让它点名报错。
-* 另外两条守卫（no-begin-frame / bad-substep-range）今天**没有入口能注入非法 context**
-  （两个调用点 physics_driver.h:34-41 与 skeleton_evaluator.cpp:568-574 都先 begin_frame 且下标合法），
-  它们的红臂由 --inject_substep 那条缝提供，本模块不假装判它们。
+* 另外两条守卫（no-begin-frame / bad-substep-range）在两个调用点都不可达
+  （physics_driver.h:34-41 与 skeleton_evaluator.cpp:568-574 都先 begin_frame 且下标合法）——
+  它们的红臂由 --inject_substep 那条缝提供：本模块判的是**经注入缝**的那一条红臂，
+  **不假装它们在产路径上可达**（那是缝自己那行日志与代码注释在说的事）。
 * physics_probe 自己的 --corrupt_rest 红路（src/physics/physics_probe_operator.cpp:597-609、776-786）。
 * --sample_every / --bones 的输出形状（:489-497、:657、:669）。
 * profile 的四组校验分支（src/physics/physics_profile.cpp 的 validate_profile）。
