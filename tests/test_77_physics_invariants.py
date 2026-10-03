@@ -1771,5 +1771,162 @@ class TheProbeAndTheBakeAreTheSameWorldTest(unittest.TestCase):
                          "探针报告的可见帧数与判据说的不是同一段：%r" % (self.data["run"],))
         print("[T77] 判据 A 红臂：帧 0/60 的刚体 #3 位姿都真的换了世界（不只是落盘的那一份变了）")
 
+# ------------------------------------------------------------------ 判据 B：每一份 probe --output 都带格式身份
+#
+# 不变量（票 13 的 B）：探针的产物自带**格式身份**（schema + version）。读的人不必靠字段猜版本，
+# 新旧两种读法也不必靠"有没有某个业务字段"来分辨：两个字段都在 = 新格式，两个都不在 = 旧格式。
+#
+# 形状判据钉住"以后不许再出没有身份的输出"：写 --output 的那一处必须**同时**写出两半 ——
+# 少一半就红，并且点名少的是哪一半。红臂在真实文件的文本上做（内存副本，不动工作树）。
+# 运行那一半另有两条：产物里的身份与源码里的常量必须**是同一个值**（两处不会漂），
+# 以及"旧格式"这一读法真的能把一份缺身份的文件分辨出来（在内存里把两半摘掉）。
+PROBE_REPORT_FILE = "src/physics/physics_probe_operator.cpp"
+#: 写报告那一处的锚点。刻意**不**写引号/反斜杠：C++ 源码里那一行是 json += "\"operator\":\"physics_probe\""，
+#: 锚点只认「同一行里同时有 json +=、operator、physics_probe」这三样。
+PROBE_REPORT_ANCHOR = ("json +=", "operator", "physics_probe")
+PROBE_IDENTITY_WINDOW = 12
+PROBE_SCHEMA_PREFIX = "mmdm.physics.probe/"
+PROBE_SCHEMA_CONST = re.compile(r'kProbeOutputSchema\s*=\s*"([^"]+)"')
+PROBE_VERSION_CONST = re.compile(r"kProbeOutputVersion\s*=\s*(\d+)")
+
+
+def probe_report_identity_offenders(pairs):
+    """写 --output 的那一处必须同时写出 schema 与 version（少一半 = 没有身份）。"""
+    offenders = []
+    scanned = 0
+    for rel, text in pairs:
+        if rel != PROBE_REPORT_FILE:
+            continue
+        scanned += 1
+        no_comments = lex_lines(text)[0]
+        anchor = None
+        for index, line in enumerate(no_comments):
+            if all(token in line for token in PROBE_REPORT_ANCHOR):
+                anchor = index
+                break
+        if anchor is None:
+            offenders.append("%s 找不到探针写 --output 的那一处（锚点 %r 变了？）"
+                             % (rel, " + ".join(PROBE_REPORT_ANCHOR)))
+            continue
+        window = no_comments[anchor:anchor + PROBE_IDENTITY_WINDOW + 1]
+        # 判的是**身份常量**有没有被写进去，不是 "schema" 这个字面量：报告里 profile 那一段也有
+        # schema/version（那是 profile 的身份），按字面量找会让"摘掉身份"那一跑照样绿。
+        for field, constant in (("schema", "kProbeOutputSchema"), ("version", "kProbeOutputVersion")):
+            if not any(constant in line and "json +=" in line for line in window):
+                offenders.append("%s:%d 附近没有把 %s 写进报告（没有 %s）：探针 --output 的格式身份少了一半"
+                                 % (rel, anchor + 1, field, constant))
+    if not scanned:
+        offenders.append("%s 不在扫描面上（判据扫了个空就是没分辨力）" % PROBE_REPORT_FILE)
+    return offenders
+
+
+def declared_probe_identity():
+    """源码里声明的那一对身份常量（产物必须与它们逐字相同，否则两处会漂）。"""
+    text = dict(load_pairs(ROOT, [PROBE_REPORT_FILE]))[PROBE_REPORT_FILE]
+    schema = PROBE_SCHEMA_CONST.search(text)
+    version = PROBE_VERSION_CONST.search(text)
+    if schema is None or version is None:
+        raise AssertionError("%s 里找不到 kProbeOutputSchema / kProbeOutputVersion 的声明"
+                             % PROBE_REPORT_FILE)
+    return schema.group(1), int(version.group(1))
+
+
+def probe_identity_missing(data):
+    """一份 probe --output 缺哪些身份字段：空 = 新格式；两个都缺 = 旧格式（这一个读法是确定的）。"""
+    missing = []
+    schema = data.get("schema")
+    if not isinstance(schema, str) or not schema.startswith(PROBE_SCHEMA_PREFIX):
+        missing.append("schema")
+    version = data.get("version")
+    if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+        missing.append("version")
+    return missing
+
+
+def probe_output(tag, argv):
+    """跑一次 physics_probe 并交回 (proc, --output 的 JSON)。"""
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, "identity-" + tag + ".json")
+    if os.path.isfile(path):
+        os.remove(path)
+    proc = subprocess.run([cli_exe(), "physics_probe", *argv, "--output", path],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=900, cwd=ROOT)
+    data = None
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    return proc, data
+
+
+class EveryProbeOutputCarriesItsFormatIdentityTest(unittest.TestCase):
+    """★ 判据 B ★：探针的每一份 --output 都带格式身份，且源码里那一份与产物里那一份是同一个值。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.model, cls.motion = require_real_scene()
+        cls.declared = declared_probe_identity()
+        cls.runs = {}
+        cls.runs["synthetic"] = probe_output(
+            "synthetic", ["--synthetic", "chain-clean", "--frames", str(PROBE_FRAMES), "--bones", "0"])
+        cls.runs["motion"] = probe_output(
+            "motion", ["--model", cls.model, "--motion", cls.motion, "--start", "0", "--frames", "3",
+                       "--profile", PROBE_WORLD_PROFILE, "--substeps", str(PROBE_WORLD_SUBSTEPS),
+                       "--bones", "0"])
+        cls.runs["seam"] = probe_output(
+            "seam", ["--synthetic", "chain-clean", "--frames", str(PROBE_FRAMES),
+                     "--inject_substep", "bad-range"])
+        for label, (proc, data) in cls.runs.items():
+            if proc.returncode != 0 or data is None:
+                raise AssertionError("physics_probe（%s 那一跑）失败：\n%s\n%s"
+                                     % (label, text_of(proc), proc.stderr))
+
+    def test_every_output_has_both_halves(self):
+        for label, (_proc, data) in self.runs.items():
+            self.assertEqual(probe_identity_missing(data), [],
+                             "physics_probe 的 %s 那一跑没有格式身份（缺 %r）：\n%s"
+                             % (label, probe_identity_missing(data), json.dumps(data, ensure_ascii=False)[:400]))
+        print("[T77] 判据 B：%d 份 probe --output 都带 schema=%s version=%d"
+              % (len(self.runs), self.declared[0], self.declared[1]))
+
+    def test_the_product_and_the_source_declare_the_same_identity(self):
+        for label, (_proc, data) in self.runs.items():
+            self.assertEqual((data.get("schema"), data.get("version")), self.declared,
+                             "physics_probe 的 %s 那一跑产物的身份与源码里的常量不是同一个值"
+                             "（两处会漂）：产物 %r vs 源码 %r"
+                             % (label, (data.get("schema"), data.get("version")), self.declared))
+
+    def test_an_output_without_the_identity_is_read_as_the_old_format(self):
+        _proc, data = self.runs["synthetic"]
+        old = {key: value for key, value in data.items() if key not in ("schema", "version")}
+        self.assertEqual(probe_identity_missing(old), ["schema", "version"],
+                         "把两半摘掉之后读法仍然说它「有身份」⇒ 新旧两种读法分辨不出来")
+        half = dict(old, schema=data["schema"])
+        self.assertEqual(probe_identity_missing(half), ["version"],
+                         "只留 schema 时读法必须点名缺 version")
+        print("[T77] 判据 B：缺身份的产物被读成旧格式（点名 %r），只给一半也被点名"
+              % (probe_identity_missing(old),))
+
+    def test_dropping_the_identity_is_red_and_names_the_half(self):
+        pairs = load_pairs(ROOT, [PROBE_REPORT_FILE])
+        self.assertEqual(probe_report_identity_offenders(pairs), [],
+                         "控制组（没动过的文件）本来就红：这条判据没有分辨力")
+        identity_lines = [line for line in lex_lines(pairs[0][1])[0]
+                          if "json +=" in line and ("kProbeOutputSchema" in line or
+                                                    "kProbeOutputVersion" in line)]
+        self.assertEqual(len(identity_lines), 2, "身份两半在源码里不是两行：%r" % identity_lines)
+        version_line = [line for line in identity_lines if "kProbeOutputVersion" in line][0]
+        half = patch_pairs(pairs, PROBE_REPORT_FILE, version_line, "")
+        half_offenders = probe_report_identity_offenders(half)
+        self.assertTrue(any("version" in item for item in half_offenders),
+                        "只给一半（摘掉 version）却没红：%r" % (half_offenders,))
+        both = patch_pairs(pairs, PROBE_REPORT_FILE, "\n".join(identity_lines), "")
+        both_offenders = probe_report_identity_offenders(both)
+        self.assertTrue(any("schema" in item for item in both_offenders) and
+                        any("version" in item for item in both_offenders),
+                        "两半都摘掉却没同时点名两个：%r" % (both_offenders,))
+        print("[T77] 判据 B 红臂：摘掉 version -> %s" % half_offenders[0])
+        print("[T77] 判据 B 红臂：两半都摘 -> %s" % "；".join(both_offenders))
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

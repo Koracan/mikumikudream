@@ -1350,6 +1350,10 @@ Operator make_physics_probe_operator() {
         if (const std::string* output = param(params, "output")) {
             std::string json = "{";
             json += "\"operator\":\"physics_probe\"";
+            // 格式身份紧跟在 operator 后面：每一个 probe --output 都有它，两个字段一起出现（只给一半等于
+            // 没有身份）。旧产物两个都没有，所以「缺 schema/version」= 旧格式这一个确定的读法。
+            json += ",\"schema\":" + jstr(kProbeOutputSchema);
+            json += ",\"version\":" + jint(kProbeOutputVersion);
             json += ",\"profile\":{\"name\":" + jstr(profile.name) + ",\"schema\":" + jstr(profile.schema) +
                     ",\"version\":" + jstr(profile.version) + ",\"origin\":" + jstr(profile.origin_name()) +
                     ",\"named_file\":" + jbool(profile.is_named_file()) +
