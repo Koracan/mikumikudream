@@ -5,6 +5,8 @@
 // 默认 N=2 等价于 dt=1/60（MMD 自己的物理频率），也就是冒烟配方里的那个步长。
 #include "core/flag_scope.h"
 #include "operators/registry.h"
+#include "physics/physics_profile.h"
+#include "physics/physics_text.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -93,9 +95,74 @@ Operator make_physics_selftest_operator() {
                 return {false, {log_line(LogLevel::Fail, msg)}};
             }
         }
+        // ---- 第三个世界：physics_selftest 是**另一个独立世界** ----
+        //
+        // 它的配方编译在二进制里（重力 -98、帧率 30、默认 N=2、自己的地面盒与两个单位盒、自己的阻尼
+        // 配方），它**不读**任何 profile 文件。这件事必须由算子自己说出来 —— 读者不该靠读源码才知道
+        // 他看到的数不是 bake/物理探针那个世界里的数。
+        c.lines.push_back(log_line(
+            LogLevel::Info,
+            "world: physics_selftest is its own independent world -- a compiled-in recipe (frame_rate=30, "
+            "gravity=(0, -98, 0), default N=2, its own 50x1x50 ground box and two unit boxes at y=10) that reads "
+            "NO profile file. It is not the world bake / dump_bones / export_abc / physics_probe drive; use those "
+            "when a named profile has to be resolved."));
+
         std::string profile_name = "builtin-mmd";
-        // 现在任何值都给一条**点名**的 WARN —— 但不升成 rc=2：仓库内既有调用方就是这么传的
-        // （tests/test_01_cli.py:116/126/175 断言 rc=0），改坏了既有脚本比静默忽略更糟。
+        // --profile 的处理（spec 的「登记不做」第 8 条：常量与 profile 不一致时必须报出来）：
+        //   * 名字查不到 / 走文档化的内置别名 ⇒ 既有的**点名 WARN** + 退回内置默认，rc=0
+        //     （仓库内既有调用方就是这么传的：tests/test_01_cli.py:116/126/175、
+        //     tests/test_29_silent_flags.py:186-204 都断言 rc=0）；
+        //   * 解析得到一份 profile，而它的**配方常量**（frame_rate / gravity / 默认 N）与编译进来的那一份
+        //     不一致 ⇒ **点名拒绝**：那份 profile 会给出另一个世界，而这个算子无法履行它 ——
+        //     "接受并忽略"会让同一个 flag 在 bake 上是另一个结果，而读的人看不出来；
+        //   * 一致 ⇒ 照旧一条点名 WARN（"NO effect" 仍然成立：算子不读 profile 的任何字段）。
+        const auto profile_it = params.find("profile");
+        if (profile_it != params.end()) {
+            const std::string* requested = &profile_it->second;
+            const PhysicsProfileLoad loaded = resolve_physics_profile(*requested);
+            // 读不到（名字查不到 / 路径打错 / 文件坏了）：这不是"另一份配方"，而是"没有配方" —— 对这个
+            // 不读 profile 文件的算子，两者是同一件事，所以照旧走下面那条**点名 WARN**、rc=0。既有调用方
+            // 就是这么传的（tests/test_01_cli.py:116/126/175、tests/test_29_silent_flags.py:193）。
+            // 读得到：只比**配方常量**（frame_rate / gravity / 默认 N）。它们一致时 --profile 无论如何都
+            // 不改变这一跑的数（WARN 那一句"NO effect"成立）；不一致时它就是一个**另一个世界**，
+            // 而本算子无法履行它 —— 那时点名拒绝，而不是接受并忽略。
+            if (loaded.ok()) {
+                const bool substeps_given = params.find("substeps") != params.end();
+                std::vector<std::string> conflicts;
+                if (loaded.profile.frame_rate != kFrameRate) {
+                    conflicts.push_back("frame_rate=" +
+                                        std::to_string(static_cast<double>(loaded.profile.frame_rate)) +
+                                        " (the compiled-in recipe is 30)");
+                }
+                if (loaded.profile.gravity.x != 0.0f || loaded.profile.gravity.y != kGravityY ||
+                    loaded.profile.gravity.z != 0.0f) {
+                    conflicts.push_back(format_text(
+                        "gravity=(%g, %g, %g) (the compiled-in recipe is (0, %g, 0))",
+                        static_cast<double>(loaded.profile.gravity.x),
+                        static_cast<double>(loaded.profile.gravity.y),
+                        static_cast<double>(loaded.profile.gravity.z), static_cast<double>(kGravityY)));
+                }
+                if (!substeps_given && loaded.profile.substeps != kDefaultSubsteps) {
+                    conflicts.push_back("default N=" + std::to_string(loaded.profile.substeps) +
+                                        " (the compiled-in recipe is 2)");
+                }
+                if (!conflicts.empty()) {
+                    std::string message =
+                        "physics_selftest: --profile '" + *requested +
+                        "' resolves to a profile this self check cannot honor: it is an independent world with a "
+                        "compiled-in recipe and reads no profile file, so that profile would change the physics "
+                        "while this run would keep reporting the built-in numbers. Conflicting field(s): ";
+                    for (std::size_t i = 0; i < conflicts.size(); ++i) {
+                        if (i != 0) message += "; ";
+                        message += conflicts[i];
+                    }
+                    message += ". Use bake / dump_bones / export_abc / physics_probe when a named profile has to be "
+                               "resolved -- or drop --profile to run this self check as it is";
+                    c.lines.push_back(log_line(LogLevel::Fail, message));
+                    return {false, c.lines};
+                }
+            }
+        }
         if (const std::string warning = physics_selftest_profile_warning(params); !warning.empty()) {
             c.lines.push_back(log_line(LogLevel::Warn, warning));
         }

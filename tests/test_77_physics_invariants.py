@@ -1928,5 +1928,87 @@ class EveryProbeOutputCarriesItsFormatIdentityTest(unittest.TestCase):
         print("[T77] 判据 B 红臂：摘掉 version -> %s" % half_offenders[0])
         print("[T77] 判据 B 红臂：两半都摘 -> %s" % "；".join(both_offenders))
 
+# ------------------------------------------------------------------ 判据 C：第三个世界被点名（physics_selftest）
+#
+# 不变量：physics_selftest 是**另一个独立世界**（它的配方编译在二进制里：帧率 30、重力 (0,-98,0)、
+# 默认 N=2、自己的地面盒与两个单位盒、自己的阻尼配方，不读任何 profile 文件）。这件事必须由它自己说出来，
+# 而 --profile 要么**一致**（那时它不改变这一跑的数，给一条点名 WARN、rc=0），要么**点名拒绝**
+# （那份 profile 会给出另一个世界，本算子无法履行它）—— 不许"接受并忽略"。
+#
+# 为什么选"显式化 + 拒绝"而不是"并进同一个驱动器"：spec 的「登记不做」第 8 条记着这个算子的价值恰在
+# "另一个独立世界"，只要求它在常量与 profile 不一致时报出来；而"并进去"要把它自己的地面盒/两个单位盒/
+# 阻尼配方整套换成 MMDM 世界，改的是它的数、也不再是那个朴素 Bullet 冒烟测试。
+SELFTEST_WORLD_MARK = "its own independent world"
+SELFTEST_RECIPE_TEXT = ("frame_rate=30", "gravity=(0, -98, 0)", "default N=2")
+
+
+def selftest_run(*argv):
+    """跑一次 physics_selftest（CLI），交回 (proc, stdout+stderr)。"""
+    proc = subprocess.run([cli_exe(), "physics_selftest", *argv], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=600, cwd=ROOT)
+    return proc, text_of(proc)
+
+
+def other_world_profile(tag="other-world"):
+    """stable 的副本，只改三处**配方常量**（帧率 / 重力 / 默认 N）—— 那就是另一个世界。"""
+    os.makedirs(TMP, exist_ok=True)
+    with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
+        document = json.load(handle)
+    document["frame_rate"] = 60
+    document["gravity"] = [0, -50, 0]
+    document["substeps"] = {"default": 4, "allowed": [1, 2, 4]}
+    path = os.path.join(TMP, tag + ".json")
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(document, handle, ensure_ascii=False, indent=2)
+    return path
+
+
+class TheThirdWorldIsNamedAndRefusesTest(unittest.TestCase):
+    """★ 判据 C ★：独立世界被点名；--profile 要么一致（WARN，rc=0），要么点名拒绝（rc≠0）。"""
+
+    def test_the_operator_names_its_own_world(self):
+        proc, text = selftest_run()
+        self.assertEqual(proc.returncode, 0, text)
+        self.assertIn(SELFTEST_WORLD_MARK, text,
+                      "physics_selftest 没有点名它是另一个独立世界：读的人只能靠读源码才知道"
+                      "他看到的数不是 bake / 物理探针那个世界里的数：\n" + text[:600])
+        for token in SELFTEST_RECIPE_TEXT:
+            self.assertIn(token, text, "点名里缺了配方常量 %r" % token)
+        # 正控：它点名的就是它真的用的那几个数（没给 --profile 时与改动前逐行相同的那几栏）。
+        self.assertIn("N=2", text)
+        self.assertIn("steps=180", text)
+        self.assertNotIn("[WARN]", text, "没给 --profile 时不该有警告（既有判据）：\n" + text[:600])
+
+    def test_a_profile_that_agrees_is_a_named_warning_not_a_refusal(self):
+        proc, text = selftest_run("--profile", "stable")
+        self.assertEqual(proc.returncode, 0, text)
+        self.assertIn("--profile 'stable'", text)
+        self.assertIn("NO effect", text)
+
+    def test_a_profile_that_would_change_the_world_is_refused_by_name(self):
+        path = other_world_profile()
+        proc, text = selftest_run("--profile", path)
+        self.assertNotEqual(proc.returncode, 0,
+                            "一个会给出另一个世界的 profile 被接受了（rc=0）：这正是「接受并忽略」\n"
+                            + text[:800])
+        self.assertIn("[FAIL]", text)
+        self.assertIn(path, text, "拒绝那一跑没有点名它拒的是哪一份 profile")
+        for token in ("frame_rate=60", "gravity=(0, -50, 0)", "default N=4"):
+            self.assertIn(token, text, "拒绝的理由里没有点名不一致的那一项 %r" % token)
+        self.assertNotIn("[OK] bullet 2.76 linked", text,
+                         "拒绝那一跑还是把配方跑了一遍：拒绝必须发生在建世界之前")
+        print("[T77] 判据 C：另一个世界（帧率/重力/默认 N 都不一致）被点名拒绝（rc=%d）" % proc.returncode)
+
+    def test_an_explicit_n_only_removes_the_n_conflict(self):
+        path = other_world_profile()
+        proc, text = selftest_run("--profile", path, "--substeps", "4")
+        self.assertNotEqual(proc.returncode, 0,
+                            "--substeps 抵掉 N 那一项之后，帧率与重力两项仍然必须拒绝：\n" + text[:800])
+        self.assertIn("frame_rate=60", text)
+        self.assertIn("gravity=(0, -50, 0)", text)
+        self.assertNotIn("default N=4", text,
+                         "--substeps 给了 N 之后不该再拿 profile 的默认 N 说事（那一项已经被覆写）：\n"
+                         + text[:800])
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

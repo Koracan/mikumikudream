@@ -14,14 +14,17 @@ std::string bake_flag_scope_error(const Params& params);
 std::string dump_bones_flag_scope_error(const Params& params);
 std::string physics_probe_flag_scope_error(const Params& params);
 
-// physics_selftest 的 --profile 是**唯一**一条按"点名的 WARN"处理的：
-//   * 该算子永远跑编译期写死的 builtin-mmd 配方，从不加载 profile 文件；--profile 任何值都不改变结果
-//     （实测 --profile stable 与不给：输出逐行相同，且**连 WARN 都没有** -> 这正是要修的静默）。
-//   * 但不能升成 rc=2：仓库内既有调用方就是这么传的 —— tests/test_01_cli.py:116（--profile
-//     does-not-exist-yet）、:126（--profile builtin）、:175（python execute_operator profile="builtin"），
-//     三处都断言 rc=0。改坏了既有脚本比静默忽略更糟。
-// 它不是"拒绝"：physics_selftest **不**声明 flag_scope_error（声明非空就会被入口拦成 rc=2），
-// 这条 WARN 由算子自己在 execute 里发（src/operators/physics_selftest_operator.cpp）。
+// physics_selftest 的 --profile：**接受并忽略**是禁止的，所以它由算子自己（在 execute 里）三分：
+//   * 该算子的世界是编译期写死的（帧率 30 / 重力 (0,-98,0) / 默认 N=2），它从不加载 profile 文件；
+//   * **读不到**（名字查不到 / 路径打错 / 文件坏了）⇒ 这一条**点名的 WARN**、rc=0：对不读 profile
+//     文件的算子，"读不到"与"没有"是同一件事。仓库内既有调用方就是这么传的 ——
+//     tests/test_01_cli.py:116（--profile does-not-exist-yet）、:126（--profile builtin）、
+//     :175（python execute_operator profile="builtin"）、tests/test_29_silent_flags.py:186-204。
+//   * **读得到但配方常量不一致** ⇒ 算子**点名拒绝**（rc≠0，理由里逐项列出不一致的字段）：
+//     那份 profile 会给出另一个世界，而本算子无法履行它。见
+//     src/operators/physics_selftest_operator.cpp 与 tests/test_77_physics_invariants.py 的判据 C。
+// 它不是"入口级的拒绝"：physics_selftest **不**声明 flag_scope_error（声明非空就会被入口拦成 rc=2，
+// 那会打破上面那几处断言 rc=0 的既有调用方），WARN 与拒绝都由算子在 execute 里发。
 std::string physics_selftest_profile_warning(const Params& params);
 
 }  // namespace mmdm
