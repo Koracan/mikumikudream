@@ -786,9 +786,14 @@ class OneSourceForTheStepSecondsTest(unittest.TestCase):
 WRITEBACK_FRAMES = 121                 # 0..120（票面那一段）
 WRITEBACK_MODE1 = "physics"
 WRITEBACK_MODE2 = "physics-and-bone"
-#: 预算：今天实测 3.66832726 的 1.91 倍，也是 docs/adr/0023 记的「真资产上 mode-2 位置最大差
-#: 2.908 单位」的 2.4 倍（理由写在下面那个类的文件头里）。
-MODE2_BUDGET = 7.0
+#: 预算：今天实测 2.90830526 的 1.72 倍（理由写在下面那个类的文件头里）。
+#: 重锚（隐式地面）：世界现在有一个 y=0 的静态平面，模型的尾巴（しっぽ１１/１２/１３）被它托住，
+#: 于是这一跑的读数从 3.66832726 掉到 2.90830526（最坏那条骨从 しっぽ１３ 换成 左髪８）。
+#: 预算必须跟着重锚，否则「已知更差的那一跑必须越预算」那半条失去分辨力：求解器迭代 1 那一跑
+#: 从 12.0899952 掉到 6.32947324（< 7.0）⇒ 预算线今天越不过去。5.0 取在两个**实测**之间：
+#: 换输入但不换物理的那一跑（--substeps 1）是 3.06729289（仍在预算内），已知更差的那一跑是
+#: 6.32947324（越预算）—— 预算判的是「物理变坏了」，不是「输入变了」。
+MODE2_BUDGET = 5.0
 MODE1_BUDGET = 1.0e-4                  # 与 eval_probe 那条 check 自己的容许量同一个数
 #: 正控的下界：读数必须真的是量级单位（不是噪声、也不是 0）。
 MODE2_FLOOR = 1.0
@@ -875,21 +880,27 @@ class Mode2WritebackPositionFenceTest(unittest.TestCase):
     今天实测（本模块自己打印；命令 = eval_probe --model <miku> --motion <bow.vmd> --start 0
     --frames 121 --profile stable --substeps 2 --output <json>，一跑约 0.5 秒）：
 
-        mode-2 最坏 3.66832726 单位 @しっぽ１３（34 条 physics-and-bone 里）
+        mode-2 最坏 2.90830526 单位 @左髪８（34 条 physics-and-bone 里）
         mode-1 最坏 0（判据那一半，仍 <= 1e-4）
-        同一口径 --substeps 1               -> 5.88735123（更大）
-        同一口径 求解器迭代 10 -> 1         -> 12.0899952（越预算）
-        两者叠加（迭代 1 + --substeps 1）   -> 112.377685（一次性实验，读数与命令在回报里）
+        同一口径 --substeps 1               -> 3.06729289（更大，仍在预算内）
+        同一口径 求解器迭代 10 -> 1         -> 6.32947324（越预算）
+        两者叠加（迭代 1 + --substeps 1）   -> 6.79194673 @右髪６（一次性实验，读数与命令在回报里）
 
-    预算 7.0 单位的理由：今天那个数的 1.91 倍、docs/adr/0023 记的 2.908 单位的 2.4 倍 —— 这条围栏抓的
-    是量级回归（弱求解器那种 12 上下），不是几十个百分点的正常摆动（今天的数本身就比那份 ADR 记的高 26%：
-    位置差跟着物理整体量级一起摆）。
+    重锚（隐式地面）：世界现在有一个 y=0 的静态平面（不在任何 PMX 里，见
+    physics/bullet_physics_stepper.cpp 的 build_ground），这个模型的尾巴在静置/摆动姿态下会垂到 y<0，
+    地面把它托住 —— 于是这条读数整体变小、最坏那条骨从 しっぽ１３ 换成 左髪８。上面那四个数就是
+    重锚后的实测（重锚前的同一组：3.66832726 @しっぽ１３ / 5.88735123 / 12.0899952 / 112.377685）。
+
+    预算 5.0 单位的理由：它是**两个实测之间**的那条线 —— 换输入但不换物理的那一跑（--substeps 1）
+    是 3.06729289（必须留在预算内），已知更差的那一跑（求解器迭代 1）是 6.32947324（必须越过去）；
+    5.0 同时是基线 2.90830526 的 1.72 倍。这条围栏抓的是量级回归（弱求解器那种 6 上下），
+    不是几十个百分点的正常摆动（位置差跟着物理整体量级一起摆）。
 
     红臂（反证三问）：
       * 用例内（三跑约 1.5 秒）：求解器迭代 1 那一跑必须**越过预算**（仪器真的把更差的输入读成红的 ⇒
         这条围栏不空转），--substeps 1 那一跑必须**严格大于**基线（方向也对，而它仍在预算内 ⇒
         这条围栏判的是「物理变坏了」，不是「输入变了」）；
-      * 一次性实验：迭代 1 再叠 --substeps 1 = 112.377685（继续涨，见回报）。
+      * 一次性实验：迭代 1 再叠 --substeps 1 = 6.79194673（继续涨，见回报）。
     """
 
     @classmethod
@@ -926,12 +937,12 @@ class Mode2WritebackPositionFenceTest(unittest.TestCase):
               % (value, self.base_mode2["bone"], len(rows), self.base_mode1["max_distance"]))
 
     def test_the_mode2_position_deviation_stays_within_the_budget(self):
-        """★ 判据 ★：今天的那个数留在预算内（涨上去就红 —— 理由是文件头里的 1.91 倍 / 2.4 倍）。"""
+        """★ 判据 ★：今天的那个数留在预算内（涨上去就红 —— 理由是文件头里的 1.72 倍）。"""
         value = self.base_mode2["max_distance"]
         print("[T77] 预算 %.1f 单位，今天 %.9g（%.2f 倍余量）"
               % (MODE2_BUDGET, value, MODE2_BUDGET / value))
         self.assertLessEqual(value, MODE2_BUDGET,
-                             "mode-2 的位置差涨到 %.9g，越过预算 %.1f（今天基线那一跑是 3.66832726）："
+                             "mode-2 的位置差涨到 %.9g，越过预算 %.1f（今天基线那一跑是 2.90830526）："
                              "真资产上 mode-2 的漂移变坏了；下面那条仪器自证里的越界读数就是它变坏的样子"
                              % (value, MODE2_BUDGET))
 
@@ -940,7 +951,7 @@ class Mode2WritebackPositionFenceTest(unittest.TestCase):
 
         * --substeps 1（profile 允许的合法值）：必须**严格大于**基线 —— 证明这条读数会动、
           而且动在正确的方向上（它仍在预算内：这条围栏判的是物理变坏，不是输入变了）；
-        * 求解器迭代 10 -> 1：必须**越过预算** —— 证明 7.0 那条线真的能被越过去（围栏不空转）。
+        * 求解器迭代 10 -> 1：必须**越过预算** —— 证明 5.0 那条线真的能被越过去（围栏不空转）。
         """
         base = self.base_mode2["max_distance"]
         coarse = self.coarse_mode2["max_distance"]
@@ -1371,6 +1382,253 @@ class TheRebuildRuleIsWrittenOnTheWorldInputsTest(unittest.TestCase):
         offenders = frame_only_rebuild_offenders(patched)
         self.assertTrue(any("帧号相等" in item for item in offenders),
                         "把「只看帧号」放回 begin_frame 却没红：%r" % (offenders,))
+
+# ------------------------------------------------------------------ 判据：隐式地面（世界里有、资产里没有）
+
+#: 世界建起来的时候就有**一个**地面：y = 0 的静态平面（参考实现 .dsh/vendor/saba/.../MMDPhysics.cpp:84-98）。
+#: 它不在任何 PMX 里、不属于任何实例、也不在 profile 里 —— 所以它必须**被点名**（否则读报告的人看到
+#: 「刚体停在半空中 / 没掉下去」就找不到出处），而且它必须真的接得住：参考实现把它登记成「不参与
+#: group/mask 过滤」。那条豁免在我们这边**是必需的**，不是抄来的仪式：合成场景 collision-demo 的两个球
+#: 掩码 0x0002（只与 group 1 碰），而地面按 Bullet 给静态体的默认拿到 group=StaticFilter(2)、
+#: mask=AllFilter^StaticFilter（第 1 位被清掉）—— 照 PMX 那套双向判定，「球 ↔ 地面」这一对本来**不会**碰
+#: （球的 group 也是 2）。谁把豁免去掉，这两个球立刻掉穿：改动前 / 去豁免实测 p1.y = -6181.411620。
+GROUND_SCENE = "collision-demo"          # 掩码把地面排除的那两个球（唯一能分辨「豁免在不在」的合成场景）
+GROUND_SCENES = ("three-modes", "clamp", "extremes", "chain-clean", "pendulum-static", "collision-demo")
+GROUND_FRAMES = 240                      # 与字节墙同一段（不是新造的一段）
+BALL_REST_HEIGHT = 0.2                   # 球的**形状半径**：physics_probe_operator.cpp 的 make_body(..., Vec3{0.2f,
+                                         # 0, 0}, ...) —— 期望值是场景自己写死的那个半径，不是物理算出来的
+#: ε 的量级与理由（判「掉穿」，不判「接触解算的第几位」）：
+#:   * 今天实测的最坏值是 **+0.2**（= 球半径；静止刚体正正停在半径高度上，穿透是 0），所以 -ε 这一侧本来
+#:     就没有"实测值剩下的余量"可依；
+#:   * 0.05 单位 ≈ 4 毫米（MMD 里约 8 厘米/单位），是**一次 60Hz 自由落体的位移**（profile stable 的重力
+#:     98 单位/秒²、dt = 1/(30*2) ⇒ 0.0136）的 3.7 倍：一个刚体在「被接住的那一步」最多沉下这么多；
+#:   * 它同时是最矮的刚体（球半径 0.2）的四分之一 —— 而掉穿是这个数的几十倍（collision-demo 实测 240 帧
+#:     沉 6181 个单位），所以这条闸门分得开「接触解算」与「没有地面」。
+GROUND_EPS = 0.05
+GROUND_BAND = 1.0                        # 「真的被地面接过」的带宽：min y <= 1.0 才算「下来过」
+GROUND_REAL_FRAMES = 300
+GROUND_RED_ARM_Y = -1.0
+NO_GROUND_ENV = "MMDM_PHYSICS_NO_GROUND"
+
+
+def ground_probe(tag, scene=None, model=None, frames=GROUND_FRAMES, no_ground=False):
+    """跑一次 physics_probe（合成场景或真资产）并把 (proc, --output 的 JSON) 交回。
+
+    no_ground=True 时把反证开关（$MMDM_PHYSICS_NO_GROUND=1）只交给这一次子进程：世界真的会少一个 body，
+    而且它自己点名（见那条 WARN 与 implicit_ground.present=false）。
+    """
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, "ground-" + tag + ".json")
+    if os.path.isfile(path):
+        os.remove(path)
+    argv = [cli_exe(), "physics_probe"]
+    argv += ["--synthetic", scene] if scene is not None else ["--model", model]
+    argv += ["--frames", str(frames), "--bones", "0", "--output", path]
+    env = dict(os.environ)
+    env.pop(NO_GROUND_ENV, None)
+    if no_ground:
+        env[NO_GROUND_ENV] = "1"
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=900, cwd=ROOT, env=env)
+    data = None
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    return proc, data
+
+
+def body_ys(data):
+    """每个刚体的 y 轨迹：按 rigid_bodies 的下标对齐 frames[i].bodies[j]。"""
+    return [[frame["bodies"][j][1] for frame in data["frames"] if j < len(frame["bodies"])]
+            for j in range(len(data["rigid_bodies"]))]
+
+
+def dynamic_indices(data):
+    """模式 1/2（physics / physics-and-bone）的刚体下标：只有它们会被重力推着走。"""
+    return [j for j, body in enumerate(data["rigid_bodies"]) if body["mode"] in ("physics", "physics-and-bone")]
+
+
+def plain_filter_blocks(ground, body, group):
+    """照 PMX 那套**双向** group/mask 判定，这一对本来会不会碰（False = 本来不碰）。
+
+    与 Bullet 的 btHashedOverlappingPairCache::needsBroadphaseCollision 同形：
+    (组0 & 掩码1) != 0 且 (组1 & 掩码0) != 0。地面的那两个数按 Bullet 的写法可能是负的短整数
+    （AllFilter 那一支），Python 的位运算与 C++ 的两补数语义一致，所以这里直接算。
+    """
+    return bool(ground["collision_group"] & body["collision_mask"]) and \
+        bool(group & ground["collision_mask"])
+
+
+class TheImplicitGroundIsNamedAndCatchesTest(unittest.TestCase):
+    """★ 判据 ★：世界里的那个隐式地面 —— 被点名（机读 + 审计正文两侧）+ 真的接得住 + 会停。
+
+    四条（会红的那一面都在同一棵树里）：
+      1. **被点名**：--output 的 implicit_ground 说有一个、平面是 y=0、豁免装上了；审计正文里那行也这么
+         说；而且它**不在** rigid_bodies 里（那里恰好是各实例 rigid_body_count 之和）—— 这正是「隐式」
+         这个词要表达的东西：世界里有、任何资产里都没有。
+      2. **会停 / 不许穿透**（合成，掩码排除地面那两个球）：从 y=1 落到半径高度就不动了，任何一帧都
+         不低于 -ε。前置那半条（照 PMX 判定本来碰不到地面）让「是豁免接住的」这句话在同一次运行里成立。
+      3. **红臂**（同一读数、同一棵树里可复现）：$MMDM_PHYSICS_NO_GROUND=1 那一跑必须把上面的读数变红，
+         并自己点名。
+      4. **长跑**：六个合成场景 × 240 帧，任何模式 1/2 刚体 y >= -ε，而且至少有几个场景里真的有过
+         「被地面接过」的刚体（否则这条闸门是空转的）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.runs = {}
+        for scene in GROUND_SCENES:
+            proc, data = ground_probe(scene, scene=scene)
+            if proc.returncode != 0 or data is None:
+                raise AssertionError("physics_probe --synthetic %s 失败：\n%s\n%s"
+                                     % (scene, text_of(proc), proc.stderr))
+            cls.runs[scene] = (proc, data)
+        cls.red_proc, cls.red_data = ground_probe("red-arm", scene=GROUND_SCENE, no_ground=True)
+        if cls.red_proc.returncode != 0 or cls.red_data is None:
+            raise AssertionError("反证开关那一跑（%s=1）失败：\n%s\n%s"
+                                 % (NO_GROUND_ENV, text_of(cls.red_proc), cls.red_proc.stderr))
+
+    def test_the_world_s_ground_is_named_on_both_sides(self):
+        proc, data = self.runs[GROUND_SCENE]
+        ground = data["implicit_ground"]
+        self.assertTrue(ground["present"], ground)
+        self.assertAlmostEqual(ground["normal"][0], 0.0, delta=1e-12, msg=ground)
+        self.assertAlmostEqual(ground["normal"][1], 1.0, delta=1e-12, msg=ground)
+        self.assertAlmostEqual(ground["normal"][2], 0.0, delta=1e-12, msg=ground)
+        self.assertAlmostEqual(ground["offset"], 0.0, delta=1e-12, msg=ground)
+        self.assertTrue(ground["filter_exempt"], ground)
+        blob = text_of(proc)
+        self.assertIn("implicit ground", blob,
+                      "审计正文里没有那条「隐式地面」的说法：\n%s" % blob[-1500:])
+        self.assertIn("1 implicit ground", blob)
+        self.assertIn("y=0 plane", blob)
+        self.assertEqual(sum(instance["rigid_body_count"] for instance in data["instances"]),
+                         len(data["rigid_bodies"]),
+                         "rigid_bodies 不再是各实例刚体数之和 ⇒ 世界里多了一个不属于任何资产的刚体，"
+                         "而它没有在 implicit_ground 里单独点名：%r" % (ground,))
+        print("[T77] 隐式地面：%r（审计正文那一行见 stdout；rigid_bodies=%d = 各实例之和）"
+              % (ground, len(data["rigid_bodies"])))
+
+    def test_a_body_whose_mask_excludes_the_ground_still_lands_on_it(self):
+        _proc, data = self.runs[GROUND_SCENE]
+        ground = data["implicit_ground"]
+        ys = body_ys(data)
+        modes = [body["mode"] for body in data["rigid_bodies"]]
+        excluded = [j for j, body in enumerate(data["rigid_bodies"])
+                    if not plain_filter_blocks(ground, body, 1 << body["collision_group"])]
+        self.assertEqual(sorted(excluded), list(range(len(ys))),
+                         "这个场景的刚体并不都是「掩码会把地面排除」的那些 ⇒ 这条判据分辨不出豁免在不在："
+                         "地面组/掩码 %r，各刚体 %r"
+                         % ((ground["collision_group"], ground["collision_mask"]),
+                            [(body["collision_group"], body["collision_mask"]) for body in data["rigid_bodies"]]))
+        for j in range(len(ys)):
+            self.assertIn(modes[j], ("physics", "physics-and-bone"), modes[j])
+            # 前置那半条：它必须真的掉下来过。取的是**种世界时**的初始 y（预滚之前），不是第一帧 ——
+            # profile stable 的预滚 20+200 步会把"落地"这件事整个做完，第一帧看到的就是停稳的样子。
+            seeded = data["rigid_bodies"][j]["initial_position"][1]
+            self.assertGreater(seeded - min(ys[j]), 0.5,
+                               "刚体 #%d 没有真的掉下来过（这条判据是空转的）：初始 y=%.6f min=%.6f"
+                               % (j, seeded, min(ys[j])))
+            self.assertGreaterEqual(min(ys[j]), -GROUND_EPS,
+                                    "刚体 #%d 掉穿了 y=0 平面（min y = %.6f，ε = %.3f）：地面没接住它"
+                                    % (j, min(ys[j]), GROUND_EPS))
+            self.assertAlmostEqual(ys[j][-1], BALL_REST_HEIGHT, delta=GROUND_EPS,
+                                   msg="刚体 #%d 停的位置不是形状半径 %.3f（最后 y = %.6f）"
+                                       % (j, BALL_REST_HEIGHT, ys[j][-1]))
+            tail = ys[j][-30:]
+            self.assertLessEqual(max(tail) - min(tail), 1e-6,
+                                 "刚体 #%d 在最后 30 帧里还在动（y 变化 %.9g）⇒ 这不是「停住」"
+                                 % (j, max(tail) - min(tail)))
+        print("[T77] collision-demo：%d 个球的掩码把地面排除（地面组/掩码 %r），仍然停在 y=%.6f（半径 %.3f）"
+              % (len(ys), (ground["collision_group"], ground["collision_mask"]), min(ys[0]), BALL_REST_HEIGHT))
+
+    def test_removing_the_ground_makes_the_same_reading_red(self):
+        ground = self.red_data["implicit_ground"]
+        self.assertFalse(ground["present"], ground)
+        blob = text_of(self.red_proc)
+        self.assertIn(NO_GROUND_ENV, blob,
+                      "反证开关必须自己点名（否则这一跑看起来像正常跑）：\n%s" % blob[-1500:])
+        self.assertIn("0 implicit ground", blob)
+        source_ys = body_ys(self.runs[GROUND_SCENE][1])
+        red_ys = body_ys(self.red_data)
+        for j in range(len(red_ys)):
+            self.assertLess(min(red_ys[j]), GROUND_RED_ARM_Y,
+                            "没有地面时刚体 #%d 居然还停住了（min y = %.6f）⇒ 这条读数不认地面"
+                            % (j, min(red_ys[j])))
+            self.assertGreater(abs(red_ys[j][-1] - BALL_REST_HEIGHT), GROUND_EPS,
+                               "没有地面时刚体 #%d 最后仍在半径高度上（%.6f）" % (j, red_ys[j][-1]))
+        print("[T77] 红臂（%s=1）：同一个场景 min y %.6f -> %.6f（判据上界 %.1f）"
+              % (NO_GROUND_ENV, min(map(min, source_ys)), min(map(min, red_ys)), GROUND_RED_ARM_Y))
+
+    def test_no_synthetic_scene_drops_a_mode_1_or_2_body_below_the_plane(self):
+        worst = (None, None, 0.0)
+        grounded = []
+        scenes = set()
+        for scene, (_proc, data) in sorted(self.runs.items()):
+            ys = body_ys(data)
+            for j in dynamic_indices(data):
+                low = min(ys[j])
+                if worst[0] is None or low < worst[2]:
+                    worst = (scene, j, low)
+                if low <= GROUND_BAND:
+                    grounded.append("%s#%d(%.6f)" % (scene, j, low))
+                    scenes.add(scene)
+            self.assertGreaterEqual(min(min(ys[j]) for j in dynamic_indices(data)), -GROUND_EPS,
+                                    "%s：模式 1/2 的刚体掉到 y=0 平面以下（ε = %.3f）" % (scene, GROUND_EPS))
+        self.assertGreaterEqual(len(scenes), 3,
+                                "%d 个场景里只有 %d 个有刚体真的降到 y<=%.1f ⇒ 这条闸门几乎是空转的：%r"
+                                % (len(self.runs), len(scenes), GROUND_BAND, grounded))
+        print("[T77] 合成场景 ×%d 的 y 闸门：最坏 y=%.6f（%s#%s，ε=%.3f）；降到 y<=%.1f 的刚体 %d 个：%s"
+              % (len(self.runs), worst[2], worst[0], worst[1], GROUND_EPS, GROUND_BAND, len(grounded),
+                 " ".join(grounded[:6])))
+
+
+class TheRealAssetNeverDropsBelowThePlaneTest(unittest.TestCase):
+    """★ 判据 ★：真资产（Tda 式ミク）不带动画跑 300 帧 —— 任何模式 1/2 刚体都不许沉到 y=0 平面以下。
+
+    为什么这条在真资产上**非空转**：这个模型的尾巴（しっぽ１１/１２/１３）在静置姿态下会垂到 y < 0
+    （改动前实测 min y = -1.618061），所以「有没有地面」在这条读数上是 1.6 个单位的差别 —— 不是第几位
+    小数。同一条读数在反证开关那一跑上必须回到 -1 以下（红臂，同一棵树里跑）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.model, _motion = require_real_scene()
+        cls.proc, cls.data = ground_probe("real", model=cls.model, frames=GROUND_REAL_FRAMES)
+        cls.red_proc, cls.red_data = ground_probe("real-red", model=cls.model, frames=GROUND_REAL_FRAMES,
+                                                  no_ground=True)
+        for label, proc, data in (("真资产那一跑", cls.proc, cls.data),
+                                  ("真资产的反证那一跑", cls.red_proc, cls.red_data)):
+            if proc.returncode != 0 or data is None:
+                raise AssertionError("%s 失败：\n%s\n%s" % (label, text_of(proc), proc.stderr))
+
+    def test_every_mode_1_or_2_body_stays_above_the_plane(self):
+        ys = body_ys(self.data)
+        indices = dynamic_indices(self.data)
+        self.assertGreater(len(indices), 20,
+                           "这个模型里模式 1/2 的刚体只有 %d 条：判的不是那条链" % len(indices))
+        caught = [(min(ys[j]), j) for j in indices if min(ys[j]) <= GROUND_BAND]
+        self.assertGreaterEqual(len(caught), 1,
+                                "没有任何模式 1/2 刚体降到 y<=%.1f ⇒ 这条闸门是空转的（尾巴没垂下来？）"
+                                % GROUND_BAND)
+        worst = min(min(ys[j]) for j in indices)
+        for j in indices:
+            self.assertGreaterEqual(min(ys[j]), -GROUND_EPS,
+                                    "刚体 #%d '%s'（%s）沉到 y=0 平面以下：min y = %.6f（ε = %.3f）"
+                                    % (j, self.data["rigid_bodies"][j]["name"],
+                                       self.data["rigid_bodies"][j]["mode"], min(ys[j]), GROUND_EPS))
+        print("[T77] 真资产 %d 帧：模式 1/2 共 %d 条，最坏 min y = %.6f，被地面接过的 %d 条（最深的那条 %s）"
+              % (GROUND_REAL_FRAMES, len(indices), worst, len(caught),
+                 self.data["rigid_bodies"][min(caught)[1]]["name"]))
+
+    def test_without_the_ground_the_real_asset_falls_through(self):
+        ys = body_ys(self.red_data)
+        worst = min(min(ys[j]) for j in dynamic_indices(self.red_data))
+        self.assertLess(worst, GROUND_RED_ARM_Y,
+                        "没有地面时真资产最坏 min y = %.6f（没有沉到 %.1f 以下）⇒ 上面那条闸门不会红"
+                        % (worst, GROUND_RED_ARM_Y))
+        print("[T77] 真资产红臂（%s=1）：最坏 min y = %.6f（判据上界 %.1f）"
+              % (NO_GROUND_ENV, worst, GROUND_RED_ARM_Y))
 
 
 if __name__ == "__main__":

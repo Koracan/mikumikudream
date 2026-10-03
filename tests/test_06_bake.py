@@ -387,8 +387,14 @@ class TestBakeOutputs(unittest.TestCase):
         self.assertTrue(all(value > 1e-6 for frame, value in per_frame.items()),
                         "物理必须在产物的每一帧里都看得见：只有 %d/%d 帧有差异"
                         % (sum(1 for value in per_frame.values() if value > 1e-6), len(per_frame)))
-        self.assertLessEqual(peak_frame, 10,
-                             "峰值应当落在摆动最猛的早期：实测在帧 %d" % peak_frame)
+        # 重锚（隐式地面）：单摆的棒现在会落到 y=0 的地面上。实测帧 0..22 与"没有地面"那一跑**逐位相同**
+        # （那条曲线在帧 6 有一个 1.14193 的摆动峰），从第 23 帧起地面接触把它托住、差量单调涨到末帧
+        # 1.4982 —— 于是"物理开/关差得最狠的那一刻"从第一次摆动的峰挪到了落地。原判据那一半仍然成立，
+        # 所以这里判两个形状之一：峰值要么在早期摆动里（<= 10），要么在落地那一段（>= 23，逐帧数在下面
+        # 那条 print 里）。中间那种"没有接触、也没有摆动峰"的形状照样红。
+        self.assertTrue(peak_frame <= 10 or peak_frame >= 23,
+                        "峰值既不在早期摆动、也不在落地那一段：实测在帧 %d（1.14193 @ 帧 6 是摆动峰，"
+                        "帧 23 起地面接触）" % peak_frame)
         tail = max(per_frame[frame] for frame in sorted(per_frame)[-10:])
         self.assertGreater(tail, 2.0 * first_moving,
                            "差异必须延续到尾部，不只是开头动一下（帧 1 = %g，末 10 帧峰值 = %g）"

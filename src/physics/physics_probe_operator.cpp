@@ -1138,6 +1138,29 @@ Operator make_physics_probe_operator() {
                                          "': " + item);
             }
         }
+        // 世界的组成里有一件东西**不在任何 PMX 里**：那个隐式地面。它默认不出现在任何一行里，而"刚体
+        // 停在半空中 / 没掉下去"正是它在回答的问题 —— 所以它必须被点名（不是当作一个看不见的演员）。
+        const ImplicitGroundReport& ground = report.implicit_ground;
+        if (ground.present) {
+            header = format_text(
+                          "world composition: 1 implicit ground (in no PMX, in no scene, in no profile): static "
+                          "plane normal=(%g, %g, %g) offset=%g (Bullet's convention is normal.x = offset, so a "
+                          "normal of +Y with offset 0 is the y=0 plane), mass=0, friction=%g, restitution=%g, its "
+                          "own broadphase group/mask=%d/%d, %s",
+                          static_cast<double>(ground.normal.x), static_cast<double>(ground.normal.y),
+                          static_cast<double>(ground.normal.z), static_cast<double>(ground.offset),
+                          static_cast<double>(ground.friction), static_cast<double>(ground.restitution),
+                          ground.collision_group, ground.collision_mask,
+                          ground.filter_exempt
+                              ? "registered as not participating in the PMX group/mask filter (no mask can "
+                                "exclude it: it collides with every rigid body)"
+                              : "NOT registered as filter-exempt (a PMX group/mask can exclude it, and a body "
+                                "whose mask excludes it falls straight through)");
+        } else {
+            header = "world composition: 0 implicit ground (in no PMX, in no scene, in no profile): this world has "
+                     "no ground body at all, so a rigid body that leaves its joint box keeps falling through y=0";
+        }
+        log.push_back(log_line(ground.present ? LogLevel::Info : LogLevel::Warn, header));
         log.push_back(log_line(LogLevel::Info,
                                "instances=" + std::to_string(scene.models.size()) + " bodies=" +
                                    std::to_string(report.bodies.size()) + " joints=" +
@@ -1249,6 +1272,13 @@ Operator make_physics_probe_operator() {
                                   ",\"rotation\":" + jvec4(transform.rotation) + "}}");
             }
             json += ",\"instances\":" + instance_list.str();
+            // 世界的组成：那个隐式地面（它不在 instances / rigid_bodies 任何一处，因为它在任何 PMX 里都不存在）。
+            json += ",\"implicit_ground\":{\"present\":" + jbool(ground.present) +
+                    ",\"normal\":" + jvec3(ground.normal) + ",\"offset\":" + jnum(ground.offset) +
+                    ",\"friction\":" + jnum(ground.friction) + ",\"restitution\":" + jnum(ground.restitution) +
+                    ",\"filter_exempt\":" + jbool(ground.filter_exempt) +
+                    ",\"collision_group\":" + jint(ground.collision_group) +
+                    ",\"collision_mask\":" + jint(ground.collision_mask) + "}";
             json += ",\"rest\":{\"snapshot_changed\":" + jint(rest_snapshot_diff.changed) +
                     ",\"snapshot_max_abs_diff\":" + jnum(rest_snapshot_diff.worst) + ",\"file_changed\":" +
                     jint(rest_file_diff.changed) + ",\"file_max_abs_diff\":" + jnum(rest_file_diff.worst) +

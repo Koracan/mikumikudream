@@ -202,18 +202,22 @@ class EvalProbeChainHangTest(unittest.TestCase):
 
     def test_pose_channel_is_published_every_frame_and_differs_from_rest(self):
         # 重锚（默认预滚打开）：这条的正题是"姿态通道每一帧都发布、而且确实离开了静置"，两个数
-        # （0.3 的下界与 worst_frame = 最后一帧）都没动。动的是"哪根骨离静置最远"这个观测值：
-        # 预滚开着时这条链在可见范围开始之前已经沉下来（混合 20 + 保持 200 步），下来的姿态与旧语义
-        # （世界建在起始帧姿态、零速度）不同，离静置最远的因此从 リンク4 变成 リンク3；实测
-        # max_position_delta_from_rest = 0.714972232（下界 0.3，余量 2.4 倍）、worst_frame = 29。
-        # 这是观测值的重测，不是把判据放宽 —— 若链的物理或样机变了，这个数要重标定。
+        # （0.3 的下界没动）。动的是"哪根骨离静置最远、在哪一帧"这两个观测值：
+        #   * 重锚（预滚默认落地）：预滚开着时这条链在可见范围开始之前已经沉下来（混合 20 + 保持 200 步），
+        #     下来的姿态与旧语义（世界建在起始帧姿态、零速度）不同，离静置最远的因此从 リンク4 变成
+        #     リンク3；实测 max_position_delta_from_rest = 0.714972232、worst_frame = 29。
+        #   * 重锚（隐式地面）：世界现在有一个 y=0 的静态平面，而这条链垂到 y≈0.44 —— 最低那一节被地面
+        #     托住，于是"离静置最远"回到**最低的那一节** リンク4，时刻从最后一帧挪到第 24 帧（它先被
+        #     地面顶住、再摆回去）。实测 max_position_delta_from_rest = 0.652913451（下界 0.3，余量
+        #     2.2 倍）、worst_frame = 24。
+        # 这是观测值的重测，不是把判据放宽 —— 若链的物理或样机变了，这两个数要重标定。
         channel = self.report["pose_channel"]
         self.assertTrue(channel["published_every_frame"], channel)
         self.assertGreater(channel["max_position_delta_from_rest"], 0.3, channel)
-        self.assertEqual(channel["worst_bone"], "リンク3",
-                         "默认（预滚 20 + 200）下离静置最远的那根骨；旧语义（预滚关闭）是 リンク4：%r"
-                         % (channel,))
-        self.assertEqual(channel["worst_frame"], FRAMES - 1, channel)
+        self.assertEqual(channel["worst_bone"], "リンク4",
+                         "默认（预滚 20 + 200、隐式地面在 y=0）下离静置最远的那根骨（最低那一节被地面"
+                         "托住）；预滚关闭时是 リンク3：%r" % (channel,))
+        self.assertEqual(channel["worst_frame"], 24, channel)
 
     def test_skin_bind_snapshot_equals_the_live_rest_data(self):
         snapshot = self.report["bind_snapshot"]

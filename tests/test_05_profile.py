@@ -402,8 +402,11 @@ class ProfileFieldEffectTest(ProfileCase):
         self.assertGreater(y_slow, 0.40, y_slow)
         self.assertAlmostEqual(slow["profile"]["gravity"][1], -9.8, places=5)
         # 0 + 0：同一件事的自由落体读数（球从起始帧姿态、零速度落下）——见这个类开头那段理由。
+        # 重锚（隐式地面）：世界现在每个都有 y=0 的静态平面，球从 y=1 起落、0.13 秒就落地
+        # （实测末帧速率 3.57627869e-07 ⇒ 量到的不是重力，是「已经停了」）。把实例抬到 +200 单位
+        # （61 帧最多落 202.6 单位，末帧仍在空中：y = 6.0455、速率 192.060699）—— 判据与两个界没改。
         free = self.probe("gravity-freefall", "--synthetic", "collision-demo", "--frames", "60",
-                          "--preroll", "0,0", "--instances", "1")
+                          "--preroll", "0,0", "--instances", "1", "--instance_transform", "0:t=0,200,0")
         t = (free["frames"][-1]["frame"] - free["frames"][0]["frame"]) / FRAME_RATE
         measured = self.speed(free["frames"][-1], 0)
         self.assertGreater(measured, 0.93 * GRAVITY * t)
@@ -434,14 +437,23 @@ class ProfileFieldEffectTest(ProfileCase):
         self.assertGreater(y_hard, y_soft, (y_soft, y_hard))
 
     def test_additional_damping_reaches_apply_damping(self):
+        # 重锚（隐式地面）：这个样机自己的地面盒顶面正好也在 y=0，球于是坐在**两张重合的面**上，末 30
+        # 帧残差不再由这一格主导（实测 on = 2.65156393e-04、off = 1.06431162e-04 —— 方向反了）。
+        # 这条判据要的是「additional_damping 真的进到 apply_damping 里、把静止残差压下去」，那要求一个
+        # **单一面**的接触。所以这一跑把实例抬 +0.5（球落在样机自己的盒上，隐式地面在 0.5 单位之外、
+        # 超出接触距离），判据与阈值一个数都没改：实测 on = 2.86617101e-05、off = 1.28799604e-04
+        # （< off*0.5，与加地面之前逐位相同）。停住的位置跟着抬 0.5。
         off = write_variant("additional-damping-off", lambda p: p["additional_damping"].update({"enabled": False}))
-        on = self.drop("add-damping-on", 150)
-        disabled = self.drop("add-damping-off", 150, off)
+        lift = ["--instance_transform", "0:t=0,0.5,0"]
+        drop_model = os.path.join(FIXTURES, "single-body-drop.pmx")
+        on = self.probe("add-damping-on", "--model", drop_model, "--frames", "150", "--preroll", "0,0", *lift)
+        disabled = self.probe("add-damping-off", "--model", drop_model, "--frames", "150", "--preroll", "0,0",
+                              "--profile", off, *lift)
         index = 1
         on_residual = max(self.speed(f, index) for f in on["frames"][-30:])
         off_residual = max(self.speed(f, index) for f in disabled["frames"][-30:])
-        self.assertLess(abs(self.position(on["frames"][-1], index)[1] - 0.2), 1e-3)
-        self.assertLess(abs(self.position(disabled["frames"][-1], index)[1] - 0.2), 1e-3)
+        self.assertLess(abs(self.position(on["frames"][-1], index)[1] - 0.7), 1e-3)
+        self.assertLess(abs(self.position(disabled["frames"][-1], index)[1] - 0.7), 1e-3)
         self.assertLess(on_residual, off_residual * 0.5, (on_residual, off_residual))
 
     def test_sleeping_fields_reach_the_body(self):
