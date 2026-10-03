@@ -6,7 +6,7 @@
 
 **Status:** 已实施（落地记录见 Comments）
 
-- [x] 取官方 Windows embeddable package，版本**必须等于 pin**（当前 `3.14.6`），按文件哈希校验后才用
+- [x] 取官方 Windows embeddable package，版本**必须属于 pin 系列**（当前 `3.14`；这一份取到的是 `3.14.6`），按文件哈希校验后才用（**2026-10-03 修订**：pin 已放宽成**系列** —— 只钉 `3.14`，不钉 patch；随附的 embeddable 那一份仍是 `3.14.6`，但它是**事实**（打包物的身份由它自己的 sha256 决定），判据只比**系列**。见 `.scratch/python-pin/issues/01-pin-is-a-series.md`。）
 - [x] 下载物落在 `.dsh/` 下的第三方目录（按 `docs/agents/dsh-layout.md` 属 (b) 类：可依赖、不入库），带取回命令
 - [x] 校验脚本有**会失败的路径**：哈希不对 / 版本不对 ⇒ 红，并打印找到的版本与 pin 的版本
 - [x] 断言：包内 `python3XX.dll` 的版本 == 构建时的 pin（两条独立来源对账，不是自己对自己的期望）

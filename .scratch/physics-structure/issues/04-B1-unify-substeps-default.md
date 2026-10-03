@@ -23,3 +23,13 @@
 - **重新生成**字节墙（新标签）。
 - **受影响的仓库内 recorded bytes**：`tests/test_11_cli_closure.py:33`（先核实它跑的是 `--physics off`）、`tests/test_21_eval_probe_selfchecks.py` 的写回自检、任何依赖 `dump_bones` 默认 N 的判据；逐条重锚并**把理由写进用例**。
 - **是否改变已有产物语义**：**是**（对"不给 `--substeps` 的 dump_bones/export_abc"），必须配 ADR 修订。
+
+## Comments
+
+- **已交付并并进 master**：`ecfdddd`（merge `8ba535d`）。不给 `--substeps` 时 N 取 Profile 自己的默认：`dump_bones` 用 `loaded.profile.substeps`、GUI（窗口/时间轴/gizmo）用 `TimelineRequest.substeps <= 0` 表示"没点名"、会话记**有效 N**。
+- **预测与实测一致**：执行者预测 0 条产物会动（墙里每条带 Profile 的用例都显式给 `--substeps`），实测 0 条 —— 语义变化只落在"有 Profile + 不给 `--substeps`"这条路，**墙天生看不见**（覆盖缺口，已在收尾给 `record.py` 补一条走这条路的用例）。
+- **票面一处过时、已核实**：`export_abc`「同病」不成立（它出生那版就走 `profile.substeps`；那个 `int substeps = 1` 是没有 Profile 那一路）⇒ 一行未动。`report --write-manifest` 自己的 `--substeps` 有意未动（它不解析 Profile，只记调用方的声明）。
+- 被重锚的既有断言：**0 条**（`test_11` 跑的是 collapse、`test_21` 走 eval_probe 且显式给 N；全仓扫过 `dump_bones` 的 argv 窗口，只有新判据是"带 Profile 不给 N"）。
+- 判官独立复验：干净树从零构建、墙 17/0、`test_77`(26) 与相关模块全绿；**活体反证**见 T06 的 Comments（同一次改动）。
+- 判据：`tests/test_77_physics_invariants.py` 的 `OneProfileOneSubstepCountAtEveryEntryTest`（探针 Profile 默认 4，六个入口必须报同一个 4；正控：显式 `--substeps 2` 仍然赢；红臂：`{'dump_bones': 1, 'gui-timeline': 2} != 4`）。
+

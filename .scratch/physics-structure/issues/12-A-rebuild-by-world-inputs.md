@@ -30,3 +30,13 @@
 
 归本票：`src/physics/bullet_physics_stepper.cpp`、`src/physics/physics_inputs.h`、`src/physics/physics_probe_operator.cpp`、`src/physics/physics_stepper_impl.h`、`tests/test_77_physics_invariants.py`、`.scratch/physics-structure/evidence/rebuild-by-inputs.md`。
 **不碰**：`docs/**`、`src/gui/**`（GUI 侧的失效三件套是 T01 的地盘，本票只做 stepper 这一半）、`assets/**`、`src/fixtures/**`。
+
+## Comments
+
+- **已交付并并进 master**：`d824a49`（水印重建）、`0daf71b`（注入缝）、`3b52b62`（判据 8 条）、`8171ea2`（清理）→ merge `539c39a`。这一票补完了原票 T01 里唯一被判"造不出会红的反证 ⇒ 不交付"的 S5(a)。
+- **A 类成立**：墙每一步 17/0（改前/每一步/红臂还原后/最终树）。判据：`TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest`（`none` 不许重建、且那一跑与完全不给缝的对照组逐字节相同；三种换输入必须重建、注入前的帧逐位相同、注入后的轨迹不同；四条臂另判"重建恰好一次"的步数账）与 `TheRebuildRuleIsWrittenOnTheWorldInputsTest`（形状，把"只看帧号"写回真实文件文本必须点名）。
+- **判官活体反证**：把"重建读世界输入"那一行改成 `false` ⇒ `test_77` 当场红 2 条（`a_changed_world_input_rebuilds_the_world_while_the_frame_number_stands_still`、`every_seam_mode_that_changes_an_input_rebuilds_the_world`），还原后 34/34。判官另亲手跑了一遍缝，看到那条"故意注入、不在生产路径上"的 WARN 与 `world_digest_before/after`+`rewound=1` 的 INFO 行。
+- **合并冲突由判官裁决（记在 `539c39a` 的提交信息里）**：本票基点是 `b9f12c8`，没吃到后并的 T07，两边都改了 `src/physics/physics_inputs.h`。解法：保留 T07 的有效重力字段与 `resolve_physics_inputs()` 的重力覆写形参，水印**在重力定下来之后**算，并把水印里混的那一格从 `profile.gravity` 改成 **`inputs.gravity`**（有效重力）—— T07 之后重力可能来自工程文件那一格，拿 `profile.gravity` 会让"用户改了工程重力"看不见，正是本票要修的那一类漏重建。今天两条路等价，但耦合方向必须是"水印覆盖世界真的用的那一格"。
+- 执行者多动了 `src/core/physics_stepper.h`（票面清单外）：注入缝必须按基类写，否则撞 `test_77` 的"消费方不许点名具体实现"判据 —— 判官认可。
+- 证据文件 `.scratch/physics-structure/evidence/rebuild-by-inputs.md` 未写（本轮作业规则禁止执行者改 `.scratch/**`）；原始读数在回报与提交信息里，收尾时由判官归档。
+

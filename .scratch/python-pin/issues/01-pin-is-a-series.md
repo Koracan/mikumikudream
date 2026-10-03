@@ -36,3 +36,12 @@
 
 归本票：`tools/verify_python_pin.py`、`tools/*.bat` 里与 pin 有关的行、`cmake/mmdm_python.cmake`、`tests/test_02_python_pin.py`、`tests/test_01_python_home.py` 与其它断言 patch 的测试、`docs/build/portable.md`、`THIRD_PARTY_NOTICES`。
 **不碰**：`src/**` 的产品语义、`.scratch/physics-structure/**`、其它 feature 的票面文字（`.scratch/portable-zip/spec.md` 里的 pin 说法可以在回报里点名，由判官决定要不要改票）。
+
+## Comments
+
+- **已交付并并进 master**：`da60ebb`（pin 改系列）、`b76678f`（运行时对账改系列）、`b9e1ee8`（产物文档把"兼容性 pin"与"随附哪一份"分开写）、`07b10d7`（回退那条判据不再拿"跑测试的解释器"当编译期 home 的代理）→ merge `b9f12c8`。
+- **判官在主检出独立复验**：真链路 `verify_python_pin.py --root <3.14.6 那一份>` ⇒ `[OK] 找到 3.14.6（系列 3.14）== pin 的系列 3.14`；`--expect 3.13` ⇒ `[FAIL]` 且同时点名两侧；**mise 的 3.14.7 跑同一校验器也是 OK**；`mise run build`（走 `build.bat` + cmake configure 的 pin 检查）✔；5 个 pin/ABI/打包模块在 **3.14.6 与 3.14.7 下都绿**（13/8/5/21/12）。
+- **这就是本票的存在理由**：`mise run test`（PATH 上是 3.14.7）现在 **通过 1760 / 0 失败 / 0 跳过** —— 日常那条路不再需要换解释器。
+- 仍然钉着的：ABI 系列、架构、"运行库不旧于工具集"；随附的 embeddable 归档仍是 `3.14.6` 那一份（哈希与大小是**那份归档的身份**，不是判据）。
+- **判官留下的事实**：ADR 不需要动（这是工具链口径）；但别的 feature 的票面文字仍按旧口径写着"必须等于 pin（3.14.6）"（`.scratch/portable-zip/spec.md:37/55/122`、`.scratch/gui-motion-editing/issues/02-*.md:51`）—— 收尾时一并改口径。
+

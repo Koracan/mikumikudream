@@ -48,7 +48,7 @@ alembic/imath 核 tag→commit、bullet 核 tarball sha256）。三个脚本各�
 
 **4) 反证（每条都先红 → 改回 → 绿；原始输出见下面「验收」）**：
 把 `verify_nanoem_vendor.py` 的 `NANOEM_SHA` 改掉一个字符 ⇒ 测试流程红（`fatal: not a tree object`）；
-改回 ⇒ 绿且文件与备份逐字节相同。把 `PIN_VERSION` 改成 `3.13.0` ⇒ `build.bat` rc=6 + 直接 configure
+改回 ⇒ 绿且文件与备份逐字节相同。把 pin 写成别的**系列**（今天叫 `PIN_SERIES`，例如 `3.13`）⇒ `build.bat` rc=6 + 直接 configure（**2026-10-03 修订**：pin 已放宽成**系列** —— 只钉 `3.14`，不钉 patch；随附的 embeddable 那一份仍是 `3.14.6`，但它是**事实**（打包物的身份由它自己的 sha256 决定），判据只比**系列**。见 `.scratch/python-pin/issues/01-pin-is-a-series.md`。）
 `FATAL_ERROR`（点名三个信息）；改回 ⇒ `[OK] …mmdm.exe`。
 另有四条**不需要网络**的常驻反证在测试里（坏 tarball、改坏 pin 的临时副本、改一个 vendored 字节、
 显式指了根却不齐）。

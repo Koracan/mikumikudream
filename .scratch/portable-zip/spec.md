@@ -34,7 +34,7 @@
 11. 作为发布者，我想要 zip **逐字节可复现**，这样任何人能独立验证我发的包。
 12. 作为发布者，我想要打包脚本**自己带反证**：删掉一个必需 DLL、把路径改回绝对、或换掉运行时版本，都必须红。
 13. 作为发布者，我想要"包里没有构建机绝对路径"成为一条**会红的断言**，而不是靠肉眼。
-14. 作为发布者，我想要 CPython 运行时的版本**等于构建时的 pin**（`3.14.6`），不等就红。
+14. 作为发布者，我想要 CPython 运行时的版本**属于构建时的 pin 系列**（`3.14`），不属于就红。（**2026-10-03 修订**：pin 已放宽成**系列** —— 只钉 `3.14`，不钉 patch；随附的 embeddable 那一份仍是 `3.14.6`，但它是**事实**（打包物的身份由它自己的 sha256 决定），判据只比**系列**。见 `.scratch/python-pin/issues/01-pin-is-a-series.md`。）
 15. 作为发布者，我想要 Qt 的部署**按白名单**进行，而不是把整个 Qt 目录塞进去。
 16. 作为发布者，我想要 VC++ 运行库的**分发依据（许可出处）写在文档里**，而不是"别人都这么干"。
 17. 作为发布者，我想要打进包里的每一个第三方文件都**记着它的来源与哈希**。
@@ -52,7 +52,7 @@
 
 **运行时（三条硬要求）**
 
-- **CPython 用官方 Windows embeddable package**，版本**必须等于 pin（`3.14.6`）**，按 sha256 校验；不用本机安装、不自己裁标准库。
+- **CPython 用官方 Windows embeddable package**，版本**必须属于 pin 系列（`3.14`）**，按 sha256 校验；不用本机安装、不自己裁标准库。（**2026-10-03 修订**：pin 已放宽成**系列** —— 只钉 `3.14`，不钉 patch；随附的 embeddable 那一份仍是 `3.14.6`，但它是**事实**（打包物的身份由它自己的 sha256 决定），判据只比**系列**。见 `.scratch/python-pin/issues/01-pin-is-a-series.md`。）
 - **`MMDM_PYTHON_HOME` 从"编译期写死"降级为回退**：运行期先找 exe 旁的运行时目录，找到就用它；找不到才用编译期值（那是开发机上的路径），并且**当两者版本不符时报错**而不是猜。
 - **VC++ 运行库 app-local（许可已查实：允许）**：微软文档明确支持把运行库直接装进应用本地文件夹，可分发文件限定为 `[VS]\VC\redist` 下的（**不许修改、不许带 `debug_nonredist`**）。文件集取自 `%VCToolsRedistDir%\x64\Microsoft.VC143.CRT\`：`MSVCP140.dll`、`MSVCP140_1.dll`、`MSVCP140_2.dll`、`VCRUNTIME140.dll`、`VCRUNTIME140_1.dll`。**版本规则**：重新分发的运行库必须**不旧于**工具集（主版本相同、次版本不低于）。⇒ 采用 app-local，不再需要回退分支；代价如实记：**没有安装器，维护与安全更新责任就落到我们头上**。
 - **CRT 全包只能有一份**：官方 embeddable Python 包**自己就带着 `vcruntime*.dll`**，而 exe 旁再放一份，两个同名不同副本**不可能都加载**。⇒ 全包只保留一份（取最新、与工具集匹配的那份），并且这条由"净化环境里真的跑起来 + 出图"来证明，不靠推理。
@@ -119,6 +119,6 @@
 - **Qt 的 D3D11 后端在 Qt6Gui.dll 内部**：实测它只从系统导入 `d3d11/dxgi/d3d12` 与一批 `api-ms-win-crt-*`（UCRT，Windows 10+ 自带），**没有独立的 RHI 插件**，所以不需要多带插件目录。
 - 本机 `System32` 有 `d3dcompiler_47.dll`；Qt 安装里既没有 `dxcompiler.dll` 也没有 `d3dcompiler_47.dll`。⇒ **不随包携带着色器编译器**，但"缺它到底行不行"必须由净化环境里的**出图**来判，不能靠推理。
 - **许可现状**：`licenses/` 已有 Qt 的 LGPL-3.0 与 GPL-3.0 全文（含来源与 sha256）；`THIRD_PARTY_NOTICES` 覆盖的是 vendored 依赖，**Qt 与 CPython 两条运行期依赖还需要补进去**。
-- **pin 是 `3.14.6`**（`tools/verify_python_pin.py`，configure 阶段硬红）——embeddable package 必须取同一个 patch 版本。
+- **pin 是系列 `3.14`**（`tools/verify_python_pin.py`，configure 阶段硬红）—— 同一系列里换 patch 放行；随附的那一份是 `3.14.6`（事实）。（**2026-10-03 修订**：pin 已放宽成**系列** —— 只钉 `3.14`，不钉 patch；随附的 embeddable 那一份仍是 `3.14.6`，但它是**事实**（打包物的身份由它自己的 sha256 决定），判据只比**系列**。见 `.scratch/python-pin/issues/01-pin-is-a-series.md`。）
 - 那个"排进包里"的绝对路径是**实测**的，不是推测：`grep` 二进制可见 `C:/Users/korac/AppData/Local/Programs/Python/Python314` 出现在两个 exe 里。
 - **许可查证结论（2026-09-30，带出处）**：① VC++ app-local **允许**——依据是 `[VS]\VC\redist` 的可分发清单与"Deploy a Microsoft C++ Application to an App-local Folder"走查（<https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files>），并且**同一份运行库可以在工具集版本相同或更新的前提下复用**；② CPython embeddable 是官方**为嵌入而做**的形态，PSF-2.0，条件只是保留它自带的 `LICENSE.txt`；③ Qt **随包分发 DLL** 正是触发 LGPLv3 **源码传递义务**的那个动作（若库已经在用户机器上则不触发），需要给获取途径 + 许可全文 + 显著声明；我们只用 qtbase，不涉及 GPL-only 模块。

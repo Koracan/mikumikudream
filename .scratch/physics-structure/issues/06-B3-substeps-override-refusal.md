@@ -25,3 +25,12 @@ manifest 记了覆写不等于允许造一个"与任何记录过的东西都不�
 - 不改产物字节（只是拒绝）⇒ 字节墙**不需要**重新生成，但 `--check` 必须全绿（证明没有误伤）。
 - **受影响的仓库内 recorded bytes**：无产物字节；重锚"某入口接受/拒绝"的断言（`tests/test_29_silent_flags.py`、`tests/test_06_bake.py` 附近）。
 - **是否改变已有产物语义**：否（只改 CLI 契约），但要 ADR 修订记这次统一。
+
+## Comments
+
+- **已交付并并进 master**：`2198ca6`（merge `8ba535d`）。`bake` 的 `bake.substeps_not_in_profile` 从 WARN 改成拒绝，判词与 probe/eval_probe/export_abc 的**共同头**逐字相同（`dump_bones`/`physics_probe` 后面多一句"改 Profile 本身"的指路，实测为准）；拒绝发生在建输出目录之前 ⇒ 拒绝 = 什么都没做。
+- **判官活体反证**：把 `bake` 的拒绝改回"接受" ⇒ `test_29` 当场红 4 条、**全部落在 bake 那一列**（`substeps=3`/`1024` × 两条判据），还原后绿 —— 与执行者报的红臂逐条吻合。
+- 判据：`tests/test_29_silent_flags.py` 的矩阵（6 入口 × 允许/越权/非整数），正控是"允许值必须接受**而且产物里记的就是那个 N**"（rc=0 而偷偷用别的 N 不算接受）。
+- **如实记还没统一的那半**：退出码仍有两族（算子执行期 rc=1 / 解析期与 flag_scope rc=2）—— 统一它要动 `src/cli/main.cpp` 的全局约定，超出本票。这条已写进 ADR-0007 的补记。
+- 产物字节 0 条不同（只改 CLI 契约）⇒ 墙不需要重新生成，`--check` 全绿即证明没误伤。
+

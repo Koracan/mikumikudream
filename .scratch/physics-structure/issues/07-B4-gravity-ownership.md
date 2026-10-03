@@ -26,3 +26,11 @@
 - 今天默认值相同 ⇒ 现有产物多半不变，但必须逐例 `--check`。
 - **受影响的仓库内 recorded bytes**：工程文件往返的判据（`tests/test_20_project_file.py` 一类）+ `tests/test_65` 的工程装载臂。
 - **是否改变已有产物语义**：可能（用户改过重力时），要 ADR 修订。
+
+## Comments
+
+- **已交付并并进 master**：`2fb3aa9`（merge `c08f5a6`）。有效重力住在 `ResolvedPhysicsInputs`（+ `gravity_source`）；`build_world` 不再写 `scene.physics.gravity`（那一格是工程状态）；装载过工程 ⇒ 工程那一格是输入、Profile 只是默认值；会话把有效重力作为 `--gravity` 交给 `bake`，manifest 记有效值与来源；`--gravity` 与 `--physics off` 同给由 flag_scope 拒绝；非有限重力在任何物理之前拒绝。
+- 墙 17/0（默认值相同 ⇒ 默认那几条产物不动）；**语义是变的**（用户改过重力时），说法写进 ADR-0021 通道登记新增第 6 条 + ADR-0006 修订（T08 第 3 部分）。
+- **判官做了两次活体反证，结论都写进了 ADR**：① 把 `scene.physics.gravity = profile.gravity` 加回 `build_world` ⇒ `test_20`/`test_65` **今天不会红**（会话已把有效重力放进交给步进器的那一份 Profile，那行写回行为等价）⇒ "求值不写回 Scene"这半条是**结构性正控**；② 把 `resolve_physics_inputs()` 的重力覆写删掉（工程那一格不再进世界）⇒ `test_65` 当场红两条（窗口与"用工程重力烘焙"不再逐字节相同；导出交接参数是 `0,-98,0`）⇒ 会红的那一半可达。
+- 执行者自报未做：GUI 里没有"改重力"的命令（本票判据不要求）；`report --write-manifest` 的 `--gravity` 未动；python API 未加臂。
+

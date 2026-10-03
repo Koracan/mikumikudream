@@ -7,6 +7,7 @@
 ## 文件边界
 
 `CONTEXT.md`、`docs/adr/0021-physics-purpose-and-criteria.md`、`docs/adr/0022-preroll.md`、`docs/adr/0023-mode2-writeback.md`（必要时 `docs/adr/0019-*`、`.scratch/physics-structure/evidence/*`）。
+**第 3 部分（B 类轮的说法，2026-10-03 判官扩边界）**：另加 `docs/adr/0006-own-project-format-never-write-pmm.md`、`docs/adr/0007-operators-are-the-api.md`、`docs/adr/0017-the-default-window-holds-the-session.md`（T04/T05/T06/T07/T12 的说法）。**T11（隐式地面 body）落地后另起一段带日期的修订**，不要提前写。
 **不碰** `src/`、`tests/`、`profiles/`。
 
 ## 第 1 部分（现在就能做；依据已并进 master）
