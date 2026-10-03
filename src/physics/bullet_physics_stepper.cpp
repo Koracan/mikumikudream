@@ -686,7 +686,10 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
         }
         shape = std::make_unique<btCapsuleShape>(rb.size.x, rb.size.y);
         break;
-    default:
+    case RigidBodyShape::Unknown:
+        // 从文件走不到这里：形状字节不是 sphere/box/capsule 时读侧拒绝整份资产（不产出场景），
+        // 所以判据该看的是那条拒绝。这里是一条**具名**兜底而不是 catch-all：枚举里有 Unknown，
+        // 放它漏过去就会拿空 shape 指针去算转动惯量。
         warn_once("shape:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index),
                   label + ": unknown shape byte (RigidBodyShape::Unknown) -- the rigid body is skipped. Consequence: "
                           "it does not participate in the simulation at all.");
@@ -737,7 +740,9 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
         shape->calculateLocalInertia(mass, inertia);
     }
 
-    const bool kinematic = rb.mode == RigidBodyMode::FollowBone || rb.mode == RigidBodyMode::Unknown;
+    // 只有模式 0（follow bone）是运动学，模式 1/2 由物理算。模式字节不在 0..2 里时读侧拒绝整份资产，
+    // 所以这里没有"未知模式"这一支：给它留一个分支就是让代码假装那个状态走得到。
+    const bool kinematic = rb.mode == RigidBodyMode::FollowBone;
     btMotionState* motion_state = nullptr;
     BoneDrivenMotionState* kinematic_state = nullptr;
     if (kinematic) {
