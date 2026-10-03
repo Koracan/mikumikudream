@@ -740,8 +740,9 @@ def check_tree(root, dumpbin=True, needles=None):
     root = os.path.abspath(root)
     if not os.path.isdir(root):
         return 2, ["[FAIL] 这不是一棵解开的包树：%s" % root], None
-    lines = ["[INFO] 判据：%s（Qt pin %s，CPython pin %s）"
-             % (root, verify_qt.QT_VERSION, python_embed.VERSION)]
+    lines = ["[INFO] 判据：%s（Qt pin %s，CPython 随附 %s / pin 系列 %s）"
+             % (root, verify_qt.QT_VERSION, python_embed.SHIPPED_VERSION,
+                python_embed.SERIES)]
     rc, more, manifest = check_manifest(root)
     lines += more
     if rc != 0:

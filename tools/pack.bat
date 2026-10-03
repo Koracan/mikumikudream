@@ -13,7 +13,7 @@ rem EXIT-CODE DISCIPLINE: same rule as build.bat -- capture %ERRORLEVEL% into a 
 rem never a bare 'if errorlevel 1' (cmd reports -1 for some failures and that is ">= 1").
 rem
 rem Env overrides:
-rem   MMDM_PYTHON_ROOT  - the pinned interpreter (the one on PATH is a different patch version, which the pin check refuses)
+rem   MMDM_PYTHON_ROOT  - the interpreter of the pinned series (any patch of it; the pin compares series only)
 rem   MMDM_QT_ROOT      - the Qt install root (needed for the GUI; without it mmdm_gui.exe is not built)
 rem   MMDM_PACK_EXE_DIR - where the portable exes come from (default <repo>\build\portable-build)
 setlocal

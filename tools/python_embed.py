@@ -5,10 +5,14 @@
 ## 这是什么
 
 便携包里那份 CPython 运行时**不是**本机安装的那一份（那是 402 MB 的前缀，而且装在开发机上），
-而是**官方为嵌入而做**的 Windows embeddable package。本文件是它在**这一侧的唯一定位与校验实现**：
+而是**官方为嵌入而做**的 Windows embeddable package。本文件是它在**这一侧的唯一定位与校验实现**。
+这里住着**两件必须分开的事**：
 
-  * 版本从哪来：`tools/verify_python_pin.py` 的 `PIN_VERSION`（**唯一来源**，configure
-    阶段硬红）。本文件**不抄**那个字面量 —— 抄一份就会漂。
+  * **兼容性 pin = 系列**（major.minor）。来源只有一处：`tools/verify_python_pin.py` 的
+    `PIN_SERIES`（configure 阶段硬红）。本文件**不抄**那个字面量 —— 抄一份就会漂；文件名的
+    ABI（`python3XX.*` 里那个 `XX`）也由它算出来。同一系列里换 patch **不改变判据**。
+  * **我们随附的是哪一份 = 事实**：`SHIPPED_VERSION` + `PUBLISHED_SHA256`。那份归档的身份是
+    它自己的哈希（版本号只是它的可读名字），所以这一条是事实、不是 pin。
   * 哈希从哪来：**python.org 官方发布页上公布的 sha256**（见 PUBLISHED_SHA256 的注释，带 URL 与
     日期）。这是**独立来源**：文件自己的哈希当然等于它自己，那种「对账」是自证不算证据。
   * 落在哪：`.dsh/embed/` —— 按 `docs/agents/dsh-layout.md` 属 **(b) 第三方、不能入库**
@@ -60,15 +64,18 @@ import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见
 
 # ============================ 钉死值（改这里就是改「接受什么」） ============================
 
-#: 版本 = pin。**不写字面量**：tools/verify_python_pin.py 是唯一来源。
-VERSION = pin.PIN_VERSION
+#: 兼容性 pin = **系列**（major.minor）。**不写字面量**：tools/verify_python_pin.py 是唯一来源。
+SERIES = pin.PIN_SERIES
+#: ★ 事实 ★ 我们**随附**的这一份官方 embeddable 归档是哪个版本。它不是 pin：那份归档的身份是下面
+#: 的 PUBLISHED_SHA256（版本号只是它的可读名字），判据只比系列。
+SHIPPED_VERSION = "3.14.6"
 #: 包的形状：官方只出 amd64 / arm64 / win32 三种，我们只要 amd64（窗口与 exe 都是 x64）。
-ARCHIVE_NAME = "python-%s-embed-amd64.zip" % VERSION
+ARCHIVE_NAME = "python-%s-embed-amd64.zip" % SHIPPED_VERSION
 #: 取回地址（--fetch 用；也是 skip 理由里点名的那一条）。
-URL = "https://www.python.org/ftp/python/%s/%s" % (VERSION, ARCHIVE_NAME)
+URL = "https://www.python.org/ftp/python/%s/%s" % (SHIPPED_VERSION, ARCHIVE_NAME)
 #: 发布页 —— PUBLISHED_SHA256 就是从它的下载表里读到的（表里「Windows embeddable package (64-bit)」
 #: 那一行的 checksum 列）。写上它，下一个人才能**自己重读一遍**，而不是信这个文件里的一句话。
-RELEASE_PAGE = "https://www.python.org/downloads/release/python-%s/" % VERSION.replace(".", "")
+RELEASE_PAGE = "https://www.python.org/downloads/release/python-%s/" % SHIPPED_VERSION.replace(".", "")
 
 #: ★ 独立来源的哈希 ★ 2026-09-30 从 RELEASE_PAGE 的下载表读到的 sha256（那页把它拆成四段、
 #: 中间夹 <wbr> 显示，拼起来就是下面这一串）。同一串也在 2026-09-30 从 python.org 的 FTP 上重新
@@ -84,15 +91,17 @@ SUB = dsh_root.SUB_EMBED
 #: 文件级显式覆盖（与 $MMDM_TDA_MIKU / $MMDM_LAMB_FILE 同一形状）。
 FILE_ENV = "MMDM_PYTHON_EMBED_ZIP"
 
+#: 系列判据的唯一实现（`3.14.6` -> `3.14`）：与 pin 用**同一份**，不许在这里再写一遍。
+series_of = pin.series_of
+
 
 def abi():
-    """pin 的 ABI（major.minor），就是 python3XX.* 里那个 XX（X.Y.Z -> X.Y）。
+    """pin 的系列（major.minor），就是 python3XX.* 里那个 XX。
 
     刻意不在这里写出版本号：pin 的唯一来源是 tools/verify_python_pin.py，抄一份就多一个会漂的
     副本 —— tests/test_02_python_embed.py 有一条判据专门抓"别处也写了那个字面量"。
     """
-    parts = VERSION.split(".")
-    return parts[0] + "." + parts[1]
+    return SERIES
 
 
 def abi_compact():
@@ -193,7 +202,7 @@ def require(anchor=dsh_root.REPO_ROOT):
         raise PythonEmbedBroken("CPython embeddable 归档：%s" % detail)
     raise PythonEmbedUnavailable(
         "[SKIP] CPython embeddable 归档（pin %s）不在本机 —— 它是 (b) 类的工具链，"
-        "干净克隆本来就该绿。\n  %s" % (VERSION, detail))
+        "干净克隆本来就该绿。\n  %s" % (SHIPPED_VERSION, detail))
 
 
 # ============================ 校验（归档这一层） ============================
@@ -222,22 +231,22 @@ def check_archive(path, expect_sha256=PUBLISHED_SHA256, expect_size=PUBLISHED_SI
     一条判「拿到的字节对不对」，一条判「解出来之后它自称是什么版本」）。
     """
     if not os.path.isfile(path):
-        return 1, ["[FAIL] 找不到 CPython embeddable 归档：%s（pin %s；取回：%s）"
-                   % (path, VERSION, fetch_command())]
+        return 1, ["[FAIL] 找不到 CPython embeddable 归档：%s（我们随附的是 %s；取回：%s）"
+                   % (path, SHIPPED_VERSION, fetch_command())]
     size = os.path.getsize(path)
     digest = sha256_file(path)
     if size != expect_size or digest != expect_sha256:
         return 1, [
-            "[FAIL] CPython embeddable 归档与 pin 不符：%s" % path,
+            "[FAIL] CPython embeddable 归档不是我们随附的那一份（哈希 / 大小对不上）：%s" % path,
             "[FAIL]   找到：%d 字节 sha256=%s" % (size, digest),
-            "[FAIL]   期望：%d 字节 sha256=%s（来自 %s；pin 版本 %s）"
-            % (expect_size, expect_sha256, RELEASE_PAGE, VERSION),
+            "[FAIL]   期望：%d 字节 sha256=%s（来自 %s；我们随附的是 %s）"
+            % (expect_size, expect_sha256, RELEASE_PAGE, SHIPPED_VERSION),
             "[FAIL]   字节不同就是**另一份**包，构建不许继续（这一条不是「版本号看着一样」的问题）"]
-    # 归档**自己的名字**里也有版本号 —— 与 pin 对账（第二处独立读数，不读我们自己的期望）。
-    name_version = ARCHIVE_NAME.split("-")[1]
-    if name_version != VERSION:
-        return 1, ["[FAIL] 归档文件名里的版本（%s）与 pin（%s）不符：%s"
-                   % (name_version, VERSION, path)]
+    # ★ 事实与 pin 的交点 ★ 我们随附的这一份必须**属于 pin 的那个系列**（3.14.6 属于 3.14）：
+    #   这是两条不同的声明之间的唯一一条关系，也是"事实"与"判据"分开之后仍然要判的东西。
+    if series_of(SHIPPED_VERSION) != SERIES:
+        return 1, ["[FAIL] 我们随附的那一份（%s）不属于 pin 的系列（%s）：%s"
+                   % (SHIPPED_VERSION, SERIES, path)]
     try:
         members = archive_members(path)
     except (zipfile.BadZipFile, OSError) as exc:
@@ -250,8 +259,8 @@ def check_archive(path, expect_sha256=PUBLISHED_SHA256, expect_size=PUBLISHED_SI
              "[INFO]   %d 字节（公布 %d）sha256=%s" % (size, PUBLISHED_SIZE, digest),
              "[INFO]   公布来源：%s" % RELEASE_PAGE,
              "[INFO]   成员 %d 个（本机实测基线是 %d）" % (len(members), MEASURED_MEMBERS),
-             "[INFO]   版本 %s（归档名 %s；pin 来自 tools/verify_python_pin.py）"
-             % (VERSION, ARCHIVE_NAME)]
+             "[INFO]   我们随附的这一份：%s（归档名 %s）；兼容性 pin 系列 %s（来自 "
+             "tools/verify_python_pin.py）" % (SHIPPED_VERSION, ARCHIVE_NAME, SERIES)]
     return 0, lines
 
 
@@ -298,8 +307,8 @@ def check_dll_version(dll_dir, expect=None):
       把期望也拿去算文件名的话，反证就退化成「找不到 python00.dll」—— 那是**另一条**判据
       （文件名对不上），「换版本」那条判据根本没被走到（本模块的自证里**实测**踩过这个空转）。
     """
-    seq = VERSION
-    expect = expect if expect is not None else VERSION
+    seq = SERIES
+    expect = expect if expect is not None else SHIPPED_VERSION
     compact = abi_compact()
     dll = os.path.join(dll_dir, "python%s.dll" % compact)
     if not os.path.isfile(dll):
@@ -370,7 +379,7 @@ def check_package_runtime(package_root, expect=None):
 def check_extracted_version(root, expect):
     """check_extracted 的**换期望值**入口（只给 --self-test 的反证用；正常链路一律走 pin）。
 
-    它**不动**模块级的 VERSION（那会连带改掉文件名的 ABI —— 见 check_extracted 的注释里那条实测）。
+    它**不动**模块级的 SERIES（那会连带改掉文件名的 ABI —— 见 check_extracted 的注释里那条实测）。
     """
     return check_extracted(root, expect=expect)
 
@@ -505,7 +514,7 @@ def self_test(archive=None):
              lines_real[0] if lines_real else "")
         rc_bad, lines_bad = check_extracted_version(tmp, "0.0.0")
         blob_bad = "\n".join(lines_bad)
-        note(rc_bad == 1 and "0.0.0" in blob_bad and VERSION in blob_bad,
+        note(rc_bad == 1 and "0.0.0" in blob_bad and SHIPPED_VERSION in blob_bad,
              "反证④ 的反证：期望版本改成 0.0.0 ⇒ 红，且同时点名找到的与期望的版本", blob_bad)
         print("=== 反证④b：把 python%s.dll 改名 ⇒ 红，且点名缺的是哪一个 ===" % abi_compact())
         dll_path = os.path.join(tmp, dll_name())
@@ -562,10 +571,12 @@ def self_test(archive=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="官方 embeddable CPython 包（pin %s）的定位与校验" % VERSION)
+        description="官方 embeddable CPython 包（我们随附的是 %s，pin 系列 %s）的定位与校验"
+                    % (SHIPPED_VERSION, SERIES))
     parser.add_argument("--archive", default=None, help="要校验的归档（默认按 .dsh/embed 的候选找）")
     parser.add_argument("--fetch", action="store_true", help="下载到 .dsh/embed/ 并校验")
-    parser.add_argument("--print-pin", action="store_true", help="只打印 pin 的版本并退出")
+    parser.add_argument("--print-pin", action="store_true",
+                        help="只打印我们随附的那一份的版本（事实）并退出")
     parser.add_argument("--print-info", action="store_true", help="打印候选表与结论（不判红）")
     parser.add_argument("--verify-extracted", default=None, metavar="DIR",
                         help="校验盘上解出来的那份运行时（两条独立读数对账）")
@@ -575,12 +586,13 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     if args.print_pin:
-        print(VERSION)
+        print(SHIPPED_VERSION)
         return 0
     if args.self_test:
         return self_test(args.archive)
     if args.print_info:
-        print("[INFO] 版本（pin 的唯一来源 = tools/verify_python_pin.py）：%s" % VERSION)
+        print("[INFO] 我们随附的这一份（事实，身份 = 下面的 sha256）：%s" % SHIPPED_VERSION)
+        print("[INFO] 兼容性 pin（系列，唯一来源 = tools/verify_python_pin.py）：%s" % SERIES)
         print("[INFO] 归档名：%s" % ARCHIVE_NAME)
         print("[INFO] 官方地址：%s" % URL)
         print("[INFO] 回放哈希的发布页：%s" % RELEASE_PAGE)

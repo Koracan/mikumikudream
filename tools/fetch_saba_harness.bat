@@ -45,7 +45,7 @@ exit /b 5
 echo [FAIL] the saba harness fetch script is missing: "%FETCH%" 1>&2
 exit /b 5
 :python_pin_failed
-echo [FAIL] embedded CPython pin check failed (rc=%PIN_RC%): "%MMDM_PYTHON_ROOT%" is not the pinned interpreter 1>&2
+echo [FAIL] embedded CPython pin check failed (rc=%PIN_RC%): "%MMDM_PYTHON_ROOT%" is not of the pinned series 1>&2
 exit /b 1
 :fetch_failed
 echo [FAIL] saba harness fetch/build/verify failed (rc=%RC%); pin was NOT waived 1>&2

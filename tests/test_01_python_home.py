@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -36,7 +37,7 @@ def norm(text):
 
 def runtime_candidates():
     return [("$%s" % RUNTIME_ENV, os.environ.get(RUNTIME_ENV, "")),
-            ("跑本套件的解释器前缀（= pin 的那一份）", os.path.dirname(os.path.abspath(sys.executable)))]
+            ("跑本套件的解释器前缀（pin 的那个系列里的一份）", os.path.dirname(os.path.abspath(sys.executable)))]
 
 
 def library_dll(prefix):
@@ -77,8 +78,8 @@ def find_runtime():
 def missing_reason(lines):
     return ("找不到能造\"最小运行时\"的 CPython 前缀（需要前缀里同时有 python.exe、Lib/、python3XX.dll）。\n"
             "按查找顺序找过的候选：\n" + "\n".join(lines) + "\n"
-            "取回途径：用 pin 的那一份解释器跑（%s），或显式给 $%s=<前缀>；"
-            "pin 的版本见 tools/verify_python_pin.py（= %s）。") % (sys.executable, RUNTIME_ENV, pin.PIN_VERSION)
+            "取回途径：用 pin 的那个系列里的解释器跑（%s），或显式给 $%s=<前缀>；"
+            "pin 的系列见 tools/verify_python_pin.py（= %s）。") % (sys.executable, RUNTIME_ENV, pin.PIN_SERIES)
 
 
 def stage_runtime(dest, source, make_pth=True):
@@ -138,7 +139,12 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
                    cwd=root, env=unset_mmdm_env())
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("VER " + pin.PIN_VERSION, blob, blob)
+        # 判据是**系列**：exe 旁边那份最小运行时可以是同一个系列里的任意 patch（patch 是事实）。
+        found = re.search(r"VER (\d+\.\d+(?:\.\d+)?)", blob)
+        self.assertIsNotNone(found, "运行时没有报出它自己的版本：\n" + blob)
+        self.assertEqual(pin.series_of(found.group(1)), pin.PIN_SERIES,
+                         "exe 旁边那份最小运行时的系列 %s != pin 的系列 %s：\n%s"
+                         % (pin.series_of(found.group(1)), pin.PIN_SERIES, blob))
         self.assertIn("JSON_OK", blob, blob)
         self.assertIn(norm(os.path.join(root, "python")).lower(), norm(blob).lower(),
                       "没有用 exe 旁边那一份运行时：\n" + blob)

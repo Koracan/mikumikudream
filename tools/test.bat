@@ -23,8 +23,8 @@ for %%I in ("%~dp0..") do set "ROOT=%%~fI"
 rem %0 is shifted along by every `shift` below, so %~dp0 is captured before the argument scan.
 set "TOOLS=%~dp0"
 rem TICKET 02: PY is derived from the SAME pinned prefix as build.bat (MMDM_PYTHON_ROOT), and the
-rem pinned version is checked right here before anything runs. It is NOT an unchecked absolute path
-rem any more; tools/verify_python_pin.py is the ONE source of the version (PIN_VERSION).
+rem pinned series is checked right here before anything runs. It is NOT an unchecked absolute path
+rem any more; tools/verify_python_pin.py is the ONE source of the series (PIN_SERIES).
 if not defined MMDM_PYTHON_ROOT set "MMDM_PYTHON_ROOT=C:\Users\korac\AppData\Local\Programs\Python\Python314"
 set "PY=%MMDM_PYTHON_ROOT%\python.exe"
 set "PYTHON_PIN_CHECK=%ROOT%\tools\verify_python_pin.py"
@@ -96,7 +96,7 @@ exit /b 1
 echo [FAIL] the CPython pin checker is missing: "%PYTHON_PIN_CHECK%"; refusing to run tests without checking the interpreter 1>&2
 exit /b 5
 :python_pin_failed
-echo [FAIL] embedded CPython pin check failed (rc=%PIN_RC%): "%MMDM_PYTHON_ROOT%" is not the pinned interpreter; the [FAIL] line above names found vs expected 1>&2
+echo [FAIL] embedded CPython pin check failed (rc=%PIN_RC%): "%MMDM_PYTHON_ROOT%" is not of the pinned series; the [FAIL] line above names found version and pinned series 1>&2
 exit /b 4
 :runner_value_missing
 echo [FAIL] %~1 takes a value: the runner arguments --tier / --jobs / -j / --pattern / --mmdm are split into two tokens ("--flag value") 1>&2

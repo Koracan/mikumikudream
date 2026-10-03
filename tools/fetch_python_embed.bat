@@ -2,11 +2,12 @@
 rem Fetch the PINNED official Windows embeddable CPython package and verify it against the sha256
 rem published on python.org's release page (ticket 02).
 rem
-rem WHAT IS PINNED (and where the pin lives):
-rem   * the VERSION is not written here and not written in tools\python_embed.py either. The ONE
-rem     source is tools\verify_python_pin.py (PIN_VERSION), checked below before anything runs.
-rem   * the sha256 is written in tools\python_embed.py (PUBLISHED_SHA256) together with the release
-rem     page it was read from, so anyone can re-read it instead of trusting a number.
+rem TWO SEPARATE THINGS (do not mix them up):
+rem   * the COMPATIBILITY PIN is a SERIES (major.minor). The one source is tools\verify_python_pin.py
+rem     (PIN_SERIES), checked below before anything runs -- any patch of that series is accepted.
+rem   * WHICH ARCHIVE WE SHIP is a FACT, not a pin: tools\python_embed.py holds it as
+rem     SHIPPED_VERSION + PUBLISHED_SHA256 (the archive's identity is its hash), together with the
+rem     release page it was read from, so anyone can re-read it instead of trusting a number.
 rem   * landing place: <repo>\.dsh\embed\python-3.XX.Y-embed-amd64.zip (.dsh is gitignored; the
 rem     12 MB official archive must never enter git).
 rem
@@ -15,7 +16,7 @@ rem %ERRORLEVEL% into a variable IMMEDIATELY; never a bare 'if errorlevel 1' (cm
 rem some failures and that is ">= 1").
 rem
 rem Env overrides:
-rem   MMDM_PYTHON_ROOT          - the pinned interpreter (the one on PATH is a different patch version, which the pin check refuses)
+rem   MMDM_PYTHON_ROOT          - the interpreter of the pinned series (the one on PATH is a different patch version; the pin compares series only, so that does not matter)
 rem   MMDM_PYTHON_EMBED_ZIP     - verify THIS archive instead of downloading (offline / air-gapped)
 rem   MMDM_EMBED_DIR            - where the archive goes (default <repo>\.dsh\embed)
 setlocal

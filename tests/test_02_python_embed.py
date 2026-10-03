@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,17 +25,24 @@ def run(argv, timeout=900):
 
 
 class ThePinnedArchiveTest(unittest.TestCase):
-    def test_the_pin_has_exactly_one_source(self):
-        self.assertEqual(python_embed.VERSION, pin.PIN_VERSION)
+    def test_the_pin_is_a_series_and_the_shipped_archive_is_a_fact(self):
+        # 两件事分开判：**兼容性 pin = 系列**（唯一来源 tools/verify_python_pin.py），
+        # **我们随附的是哪一份 = 事实**（SHIPPED_VERSION + 哈希）。
+        self.assertEqual(python_embed.SERIES, pin.PIN_SERIES)
+        self.assertEqual(python_embed.abi(), pin.PIN_SERIES,
+                         "文件名里的 ABI 是**推出来的**（pin 的系列），不是第二个会漂的字面量")
+        self.assertEqual(python_embed.series_of(python_embed.SHIPPED_VERSION), pin.PIN_SERIES,
+                         "我们随附的那一份（%s）必须属于 pin 的系列（%s）"
+                         % (python_embed.SHIPPED_VERSION, pin.PIN_SERIES))
         offenders = []
         for name in sorted(os.listdir(TOOLS)):
-            if not name.endswith(".py"):
+            if not name.endswith(".py") or name == "verify_python_pin.py":
                 continue
             with open(os.path.join(TOOLS, name), encoding="utf-8", errors="replace") as handle:
-                if pin.PIN_VERSION in handle.read() and name != "verify_python_pin.py":
+                if re.search(r'"%s"' % re.escape(pin.PIN_SERIES), handle.read()):
                     offenders.append(name)
         self.assertEqual(offenders, [],
-                         "pin 的版本号只许出现在 tools/verify_python_pin.py（唯一来源）：%s"
+                         "pin 的系列只许出现在 tools/verify_python_pin.py（唯一来源）：%s"
                          % offenders)
         self.assertEqual(python_embed.PUBLISHED_SHA256,
                          "df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c")
@@ -47,7 +55,7 @@ class ThePinnedArchiveTest(unittest.TestCase):
         self.assertEqual(rc, 0, "\n".join(lines))
         blob = "\n".join(lines)
         self.assertIn(python_embed.PUBLISHED_SHA256, blob)
-        self.assertIn(python_embed.VERSION, blob)
+        self.assertIn(python_embed.SHIPPED_VERSION, blob)
 
     def test_the_tools_own_counter_proofs_all_hold(self):
         support.require_python_embed(self)
@@ -101,7 +109,8 @@ class TheLayoutRuleTest(unittest.TestCase):
         blob = "\n".join(lines)
         self.assertEqual(rc, 1, blob)
         self.assertIn("0.0.0", blob)
-        self.assertIn(pin.PIN_VERSION, blob)
+        self.assertIn(python_embed.SHIPPED_VERSION, blob)
+        self.assertIn(pin.PIN_SERIES, blob)
 
 
 if __name__ == "__main__":

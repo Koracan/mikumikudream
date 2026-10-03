@@ -482,7 +482,7 @@ class TheCounterProofSetTest(unittest.TestCase):
             blob = "\n".join(lines)
             self.assertEqual(rc, 1, blob)
             self.assertIn("0.0.0", blob)
-            self.assertIn(python_embed.VERSION, blob,
+            self.assertIn(python_embed.SHIPPED_VERSION, blob,
                           "红的话里要**同时**有 DLL 自称的版本与期望的版本：\n%s" % blob)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
