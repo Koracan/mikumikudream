@@ -313,8 +313,6 @@ GizmoArgs parse_gizmo_args(int argc, char **argv) {
         if (arg == "--version" || arg == "-v" || arg == "--self-test" || arg == "--smoke-test" ||
             arg == "--screenshot" || arg == "--screenshot-size" || arg == "--python" ||
             arg == "--viewport-dump" || arg == "--viewport-render" || arg == "--rhi-probe" ||
-            arg == "--timeline-dump" || arg == "--timeline-scrub" || arg == "--timeline-play" ||
-            arg == "--timeline-window" || arg == "--timeline-probe" || arg == "--no-frame-cache" ||
             arg == "--rhi") {
             args.error = true;
             args.exit_code = 1;

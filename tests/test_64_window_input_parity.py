@@ -89,7 +89,7 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 # 落产物 / 截图的请求不进账：第二次调用要的是**新产物**，不是上一次那一个。
 PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
 PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "viewport_dump",
-                  "--timeline-dump",
+                 "timeline_dump",
                  "--gizmo-dump", "--project-save")
 LAUNCHES = {}
 

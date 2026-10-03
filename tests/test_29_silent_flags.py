@@ -369,15 +369,15 @@ def matrix_export_abc(substeps):
 
 
 def matrix_gui_timeline(substeps):
-    """GUI 时间轴那一格：同一个会话（--timeline-dump）走 mmdm_gui.exe。"""
+    """GUI 时间轴那一格：同一个会话（timeline_dump）走 mmdm_gui.exe。"""
     env = dict(os.environ)
     env["PATH"] = GUI_ENV.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
     path = out_path("matrix-gui-%s.json" % substeps)
     if os.path.isfile(path):
         os.remove(path)
-    proc = subprocess.run([GUI_ENV.exe, "--timeline-dump", path, "--model", PENDULUM,
-                           "--motion", PENDULUM_MOTION, "--timeline-scrub", "0,1", "--profile", "stable",
+    proc = subprocess.run([GUI_ENV.exe, "timeline_dump", "--output", path, "--model", PENDULUM,
+                           "--motion", PENDULUM_MOTION, "--scrub", "0,1", "--profile", "stable",
                            "--substeps", substeps],
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
                           timeout=600, env=env, cwd=ROOT)

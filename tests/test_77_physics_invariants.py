@@ -3,7 +3,7 @@
 
 判什么（每条都有正控，和一条**真的会红**的反证）：
 
-1. rewind 握手（行为）。GUI 时间轴往回溯（--timeline-scrub 12,8）之后：
+1. rewind 握手（行为）。GUI 时间轴往回溯（--scrub 12,8）之后：
    * 第二次请求必须 rewound=true，而且世界真的从 12 帧回到起点连续跑到 8 帧重建
      （world_frame_before/world_frame_after + rewinds >= 1，同一帧的字节由 frame_mismatch 追认）；
    * 一次**纯向前**的请求必须 rewound=false **而** physics_advanced=true。
@@ -82,7 +82,7 @@ def timeline_dump(name, *argv):
     path = os.path.join(TMP, name + ".json")
     if os.path.isfile(path):
         os.remove(path)
-    proc = run_gui("--timeline-dump", path, "--model", MODEL, "--motion", MOTION, *argv)
+    proc = run_gui("timeline_dump", "--output", path, "--model", MODEL, "--motion", MOTION, *argv)
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
@@ -262,9 +262,9 @@ def concrete_type_offenders(pairs):
 class RewindIsAFlagNotProseTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.back_proc, cls.back = timeline_dump("backwards", "--timeline-scrub", "12,8")
-        cls.forward_proc, cls.forward = timeline_dump("forward", "--timeline-scrub", "0,4")
-        cls.off_proc, cls.off = timeline_dump("backwards-none", "--timeline-scrub", "12,8",
+        cls.back_proc, cls.back = timeline_dump("backwards", "--scrub", "12,8")
+        cls.forward_proc, cls.forward = timeline_dump("forward", "--scrub", "0,4")
+        cls.off_proc, cls.off = timeline_dump("backwards-none", "--scrub", "12,8",
                                               "--profile", "none")
         for label, proc, data in (("往回溯", cls.back_proc, cls.back),
                                   ("纯向前", cls.forward_proc, cls.forward),
@@ -1039,7 +1039,7 @@ class TheStateQueryIsReadOnlyTest(unittest.TestCase):
 
     这一半在结构上成立，所以它还需要一条**会红**的半条：`advanced`。
     `advanced` 是「会话停的这一帧真的推进过 substep 没有」—— 它是**会话已经算出来的结论**
-    （CLI 那一侧同一件事的读数是 `mmdm timeline --timeline-dump` 的 physics_advanced: true），
+    （CLI 那一侧同一件事的读数是 `mmdm timeline_dump` 的 physics_advanced: true），
     不是状态查询的返回值。旧写法（查询里再走一次 go_to）会在缓存命中那条路上把这一格留在默认的
     false 上：物理明明推进过，「关于」框却写「第 20 帧真的推进了 substep=0」。
     把 go_to 放回 `AppSession::physics()`，下面第二条判据立刻红。
@@ -1494,8 +1494,8 @@ def probe_gui_dump(name, *argv):
     path = os.path.join(SUBSTEPS_PROBE_DIR, name + ".json")
     if os.path.isfile(path):
         os.remove(path)
-    proc = run_gui("--timeline-dump", path, "--model", MODEL, "--motion", MOTION,
-                   "--timeline-scrub", "0,1", *argv)
+    proc = run_gui("timeline_dump", "--output", path, "--model", MODEL, "--motion", MOTION,
+                   "--scrub", "0,1", *argv)
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
@@ -1517,7 +1517,7 @@ def entry_substeps(profile, substeps=None, tag="probe"):
       * export_abc    -> --manifest 的 physics.substeps
       * physics_probe -> --output JSON 的 run.substeps
       * eval_probe    -> --output JSON 的 run.substeps
-      * GUI 时间轴    -> --timeline-dump JSON 的 substeps
+      * GUI 时间轴    -> timeline_dump JSON 的 substeps
     """
     os.makedirs(SUBSTEPS_PROBE_DIR, exist_ok=True)
     extra = ["--substeps", str(substeps)] if substeps is not None else []
@@ -1566,7 +1566,7 @@ def entry_substeps(profile, substeps=None, tag="probe"):
            "--output 的 run.substeps")
 
     proc, data = probe_gui_dump(tag + "-timeline", "--profile", profile, *extra)
-    record("gui-timeline", proc, data.get("substeps") if data else None, "--timeline-dump 的 substeps")
+    record("gui-timeline", proc, data.get("substeps") if data else None, "timeline_dump 的 substeps")
 
     if failures:
         raise AssertionError("这些入口没有给出 N（判不了「同一个 profile 同一个离散化」）：\n  "

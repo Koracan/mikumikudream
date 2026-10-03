@@ -210,9 +210,9 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
         cls.ops.insert(cls.ops.index("trigger:mmdm_action_keypose"), "select:0")
         os.makedirs(TMP, exist_ok=True)
         cls.project = os.path.join(TMP, "trigger-all.project.json")
-        seed = run_raw("--timeline-dump", os.path.join(TMP, "trigger-all-seed.json"),
+        seed = run_raw("timeline_dump", "--output", os.path.join(TMP, "trigger-all-seed.json"),
                        "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION, "--profile", "none",
-                       "--timeline-scrub", "0", "--project-save", cls.project)
+                       "--scrub", "0", "--project-save", cls.project)
         if seed.returncode != 0:
             raise AssertionError("造不出「打开工程」那一项要用的工程文件：\n%s" % text_of(seed))
         cls.saved = os.path.join(TMP, "trigger-all-saved.project.json")

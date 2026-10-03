@@ -227,8 +227,8 @@ class ProjectCommandsTest(unittest.TestCase):
         self.assertEqual(step["log_delta"], "1", step["raw"])
         state = step["state_fields"]
         dump_rel = work("project-load.json")
-        dump_proc = run_raw("--timeline-dump", dump_rel, "--project-load", self.project,
-                            "--timeline-scrub", state["frame"])
+        dump_proc = run_raw("timeline_dump", "--output", dump_rel, "--project-load", self.project,
+                            "--scrub", state["frame"])
         self.assertEqual(dump_proc.returncode, 0, text_of(dump_proc))
         with open(absolute(dump_rel), encoding="utf-8") as handle:
             dump = json.load(handle)
