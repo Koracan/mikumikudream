@@ -363,8 +363,8 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
                          "窗口路径那条判据读了仓库里的东西：\n%s" % blob)
         self.assertTrue(os.path.isfile(os.path.join(work, "out", "window-path.project.json")),
                         "「保存工程」那一项没有把文件写到包外的工作目录里")
-        rc, more = check_portable.check_readme_walkthrough(
-            self.pkg, actions=check_portable.parse_actions(blob))
+        # 逐语言：包里每一种语言都要有一份 README，且那一节与**用这一种语言**读回来的菜单逐字相同。
+        rc, more = check_portable.check_readmes(self.pkg)
         self.assertEqual(rc, 0, "\n".join(more))
 
     def test_the_window_path_refuses_to_bring_its_inputs_from_inside_the_package(self):
@@ -522,17 +522,18 @@ class TheCounterProofSetTest(unittest.TestCase):
     def test_proof_7_deleting_a_line_from_the_readme_walkthrough_turns_the_judge_red(self):
         tmp, copy = copy_stage(self.stage)
         try:
-            actions, more = check_portable.packaged_actions(copy)
+            language = common.package_languages()[0]
+            actions, more = check_portable.packaged_actions(copy, language)
             self.assertTrue(actions, "读不到包内那个 exe 报的菜单清单：\n%s" % "\n".join(more))
             label = actions[-1]["label"]
             check_portable.strip_walkthrough_bullet(copy, label)
-            rc, lines = check_portable.check_readme_walkthrough(copy, actions=actions)
+            rc, lines = check_portable.check_readme_walkthrough(copy, language, actions=actions)
             blob = "\n".join(lines)
             self.assertEqual(rc, 2, blob)
             self.assertIn(label, blob, "红的话里必须点名少了哪一项：\n%s" % blob)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
-        rc, lines = check_portable.check_readme_walkthrough(self.stage)
+        rc, lines = check_portable.check_readmes(self.stage)
         self.assertEqual(rc, 0, "没动过的包树必须转绿：\n%s" % "\n".join(lines))
 
     def test_proof_8_the_window_path_criterion_really_runs_the_binary(self):

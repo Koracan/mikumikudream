@@ -108,6 +108,15 @@ const char kRefusalTypes[] =
     "    def __str__(self):\n"
     "        return str(self.args[0]) if self.args else ''\n";
 
+// 四个拒绝类的名字：机器可读的出口（--api-json）与包里那份文档读的是它们，上面的 kRefusalTypes
+// 是它们的**定义**（那段是喂给 Python 的源码，所以名字在那份字符串里）。两边会漂，所以判据按字节
+// 对账这两处（tests/test_84_api_json_exit.py）：出口报了一个不存在的类名，或类定义改了名而这里没跟，
+// 都会红。
+const char kFlagScopeErrorName[] = "FlagScopeError";
+const char kInvalidParamsErrorName[] = "InvalidParamsError";
+const char kUnknownOperatorErrorName[] = "UnknownOperatorError";
+const char kContextRefusedErrorName[] = "ContextRefusedError";
+
 bool params_from_kwargs(PyObject* kwargs, Params& out) {
     if (kwargs == nullptr) return true;
     PyObject* key = nullptr;
@@ -465,7 +474,7 @@ int run_python_script(const std::string& script_path, const std::vector<std::str
     const PythonRuntime runtime = resolve_python_runtime();
     if (!runtime.error.empty()) {
         std::fprintf(stderr, "%s\n", runtime.error.c_str());
-        return 2;
+        return exit_code_refused();   // 拒绝 = 2，问那一份定义（不再写字面量）
     }
     // python3XX.dll 住在 <exe 旁>/python/ 里，而加载器不会去那里找它：
     // 第一次用到 CPython **之前**必须先把那个目录登记给加载器（exe 链接了 /DELAYLOAD 就是为了这一刻）。
@@ -478,7 +487,7 @@ int run_python_script(const std::string& script_path, const std::vector<std::str
     std::FILE* fp = open_script(script_path);
     if (fp == nullptr) {
         std::fprintf(stderr, "[FAIL] cannot open python script: %s\n", script_path.c_str());
-        return 2;
+        return exit_code_refused();
     }
 
     std::vector<std::string> argv_strings;
@@ -495,7 +504,7 @@ int run_python_script(const std::string& script_path, const std::vector<std::str
         std::fprintf(stderr, "[FAIL] %s\n", problem.c_str());
         std::fclose(fp);
         PyConfig_Clear(&config);
-        return 2;
+        return exit_code_refused();
     }
     PyStatus status = PyConfig_SetBytesArgv(&config, static_cast<int>(argv.size()), argv.data());
     if (PyStatus_Exception(status)) {
@@ -508,7 +517,7 @@ int run_python_script(const std::string& script_path, const std::vector<std::str
         std::fprintf(stderr, "[FAIL] cannot register the embedded 'mmdm' module\n");
         std::fclose(fp);
         PyConfig_Clear(&config);
-        return 2;
+        return exit_code_refused();
     }
 
     status = Py_InitializeFromConfig(&config);
@@ -594,9 +603,34 @@ int print_python_info(std::ostream& out, std::ostream& err) {
     for (const std::string& line : render_python_runtime(runtime)) out << line << "\n";
     if (!runtime.error.empty()) {
         err << runtime.error << "\n";
-        return 2;
+        return exit_code_refused();   // 「跑不起来这份运行时」是拒绝：什么都没做（不是字面量 2）
     }
-    return 0;
+    return exit_code_judged(true);
+}
+
+// ---- 模块表面：机器可读的出口与包里那份文档都读这两张表 ----
+
+const char* python_module_name() { return "mmdm"; }
+
+const std::vector<PythonEntryDecl>& python_module_entries() {
+    static const std::vector<PythonEntryDecl> table = {
+        // 名字与 kMethods 里那两行逐字相同（那两行才是「模块里真的有这两个可调用」的定义）。
+        {"execute_operator", false,
+         "run one operator with pure parameters (the same entry the command line uses)"},
+        {"invoke_operator", true,
+         "run one operator's interactive entry on the host's session; the operator's own poll is asked first"},
+    };
+    return table;
+}
+
+const std::vector<PythonRefusalDecl>& python_module_refusals() {
+    static const std::vector<PythonRefusalDecl> table = {
+        {kUnknownOperatorErrorName, "KeyError", CallStatus::UnknownOperator},
+        {kInvalidParamsErrorName, "KeyError", CallStatus::InvalidParams},
+        {kFlagScopeErrorName, "RuntimeError", CallStatus::FlagScopeRefused},
+        {kContextRefusedErrorName, "RuntimeError", CallStatus::ContextRefused},
+    };
+    return table;
 }
 
 }  // namespace mmdm

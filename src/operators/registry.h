@@ -75,6 +75,10 @@ struct Operator {
     // poll：空串 = 能跑；非空 = **一行**具名理由（点名缺什么），且**不执行**
     // （拒绝 = 什么都没做）。它只在 invoke 路径上被问：execute 本来就不需要交互上下文。
     std::function<std::string(const Params&, const InteractionContext*)> poll;
+    // 「我需要交互上下文的哪几样」那几**位**（ContextRequirement 的按位或）。机器可读的出口
+    //（--api-json）要报的就是它，而 poll 是个闭包、读不出它 ⇒ 这里存一份。**唯一的写法是
+    // declare_context()**：它同时填这两个字段，于是「poll 问的」与「出口报的」不可能漂成两份。
+    unsigned context_requirements = 0;
 
     // 声明写在每个算子自己的工厂里（make_*_operator()）——"我接受哪些 flag"是**算子的事实**，
     // 不是命令行前端的事实。表本身只有一份：src/core/flag_scope.{h,cpp}（mmdm_core，所有人的依赖）。
@@ -144,6 +148,11 @@ InvokeStatus run_operator_invoke(const std::string& name, const Params& params, 
 std::function<std::string(const Params&, const InteractionContext*)> needs_context(unsigned requirements,
                                                                                const std::string& operator_name);
 
+// declare_context：声明「我需要交互上下文的哪几样」——**同时**记下那几位与 poll。
+// 工厂里的唯一写法；返回 op.poll，好让工厂把它写在一行上（返回值与 op.poll 是同一个函数对象）。
+std::function<std::string(const Params&, const InteractionContext*)> declare_context(Operator& op,
+                                                                                  unsigned requirements);
+
 // 「在这个上下文里能跑吗」：空串 = 能跑；非空 = 一行具名理由（点名缺什么）。只问，不执行。
 std::string poll_operator(const std::string& name, const Params& params,
                           ExecutionPath path = ExecutionPath::Execute,
@@ -159,8 +168,39 @@ enum class CallStatus {
     NoInvoke,          // 这个算子没有交互入口（只 execute）  -> 这个前端没有这条入口
 };
 
-// 状态 -> 退出码：**全仓唯一的一份映射**（前端不许自己再写一个 2）。
+// RunStatus / InvokeStatus 与 CallStatus 说的是**同一件事的三种问法**（只是执行路径那一位不同）。
+// 翻译只有这两行：也就是说，CLI 手里读哪一种状态都不影响「状态 -> 退出码只有一份」这件事。
+CallStatus call_status_for(RunStatus status);
+CallStatus call_status_for(InvokeStatus status);
+
+// 退出码那四行的三个读法（前端手里只有「判过 / 判否 / 拒绝」这类结论时用它们）。
+// ★ 它们与 exit_code_for() 一起构成**全仓唯一的一份映射**：想报一个码就问它们，
+//   自己写一个 2 等于把「拒绝」又定义了一次。
+int exit_code_judged(bool judged_ok);
+int exit_code_refused();
+int exit_code_no_entry();
+
+// 状态 -> 退出码：由上面那三个拼出来（所以它也是同一份定义，不是第二份）。
 int exit_code_for(CallStatus status, bool judged_ok);
+
+// ---- 机器可读的那一份（--api-json 报的就是这几句；人读的接口文本也只在这里写一次） ----
+
+const char* call_status_name(CallStatus status);
+const std::vector<CallStatus>& call_status_values();
+
+struct ExitCodeDecl {
+    int code;
+    std::string outcomes;   // 落到这一码的那些状态名（" | " 分隔）
+    std::string meaning;    // 这一码的一句人话（英文接口文本）
+};
+const std::vector<ExitCodeDecl>& exit_code_decls();
+
+// 「哪几种状态是拒绝」不是手列的：它**问** exit_code_for()（前提仍是那一份映射）。
+struct RefusalDecl {
+    std::string status;
+    int exit_code;
+};
+const std::vector<RefusalDecl>& refusal_decls();
 
 // 一次调用 = 名字 + 参数 + 哪条执行路径（默认 execute）+ 借来的交互上下文。
 // context 指向**这次调用**借的那份（可以是一份改过一个字段的副本）；空 = 这个前端没有窗口。

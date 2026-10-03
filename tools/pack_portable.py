@@ -29,6 +29,7 @@
 import argparse
 import datetime
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -213,7 +214,103 @@ def copy_licenses(stage, archive):
     return 0, lines, records
 
 
-def assemble(stage, exe_dir, qt_root=None, verbose=True):
+# ============================ 随包文本文件（渲染出来的那一份 + 按字节搬的那些） ============================
+
+
+def api_exit(exe, timeout=300):
+    """跑一次**刚构建出来的那个二进制**的 --api-json（注册表的机器可读出口）。
+
+    ★ 为什么跑的是它自己而不是手跑一次或某份旧的 ★：文档与清单的每一行都从这里来；读了别的
+    构建的出口，就等于把上一个构建的声明打进这个包里。净化环境（语言钉死）+ cwd 在包外。
+    -> (payload 或 None, [行])
+    """
+    work, tried = common.work_dir_outside(common.REPO_ROOT)
+    if work is None:
+        return None, ["[FAIL] 造不出一个「仓库外」的工作目录（读出口要在那里跑那个 exe）：%s"
+                     % "; ".join(tried)]
+    try:
+        try:
+            proc = subprocess.run([exe, "--api-json"], cwd=work, env=common.purified_env(),
+                                  capture_output=True, text=True, encoding="utf-8",
+                                  errors="replace", timeout=timeout)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return None, ["[FAIL] 跑不动 %s --api-json：%s" % (exe, exc)]
+        blob = (proc.stdout or "") + (proc.stderr or "")
+        if proc.returncode != 0:
+            return None, ["[FAIL] %s --api-json 跑不起来（rc=%d）：%s"
+                         % (os.path.basename(exe), proc.returncode, blob.strip().replace("\n", " | ")[:400])]
+        try:
+            payload = json.loads(proc.stdout)
+        except ValueError as exc:
+            return None, ["[FAIL] %s --api-json 的输出不是 JSON：%s" % (os.path.basename(exe), exc)]
+        return payload, ["[OK] 注册表的机器可读出口：%s --api-json（schema %s，%d 个算子）"
+                         % (os.path.basename(exe), payload.get("schema"), len(payload.get("operators") or []))]
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def write_staging_attributes(stage_root, lines):
+    """给**暂存根**写一份 .gitattributes（`%s`），覆盖渲染出来的那份文本。
+
+    规则住在被管的那棵树**旁边**（不做仓库根通配 —— 那会一次动几百个文件的字节，见 ADR-0016）。
+    判据用 `git check-attr text eol -- <包内那份文件>` 核它读到的正是 text=set / eol=lf。
+    这份文件住在**暂存根**（包树的上一层）⇒ 它不进包、不进 manifest。
+    """
+    os.makedirs(stage_root, exist_ok=True)
+    path = os.path.join(stage_root, common.STAGING_ATTRIBUTES_NAME)
+    with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write("# 渲染出来的包内文本（%s 等）必须**确定行尾**：它们的 sha256 记在 manifest.json 里，\n"
+                 "# 而逐字节可复现要求同一份内容在任何机器上打出同一个包（ADR-0016）。\n"
+                 "# 规则住在这棵树旁边；不做仓库根通配。\n"
+                 "%s\n" % (common.api_doc.API_DOC_DIR, common.STAGING_ATTRIBUTES_RULE))
+    lines.append("[INFO] 暂存根的行尾规则：%s（%s）"
+                 % (path, common.STAGING_ATTRIBUTES_RULE))
+
+
+def place_text_files(stage, stage_root, exe, lines):
+    """按 tools/portable_common.py 的 PACKAGE_TEXT_FILES 摆好随包的文本文件。-> (rc, [行], 记录)"""
+    records = []
+    payload = None
+    for entry in common.PACKAGE_TEXT_FILES:
+        rel = entry["path"]
+        target = os.path.join(stage, rel.replace("/", os.sep))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        origin = entry["origin"]
+        if origin == "generated:" + common.api_doc.GENERATED_API_JSON_DOC:
+            if payload is None:
+                payload, more = api_exit(exe)
+                lines += more
+                if payload is None:
+                    return 2, lines, records
+            text = common.api_doc.api_doc_text(payload)
+            # 恒 LF：行尾是接口的一部分（ADR-0016），所以写的时候就把 newline 定死。
+            with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(text)
+            lines.append("[INFO] %s <- generated:%s（%d 字节；注册表那份出口的渲染结果）"
+                         % (rel, common.api_doc.GENERATED_API_JSON_DOC, len(text.encode("utf-8"))))
+        elif origin == "generated:readme":
+            # README 的**每一种语言**都在 assemble 那一步渲染好了（它要读菜单清单才能生成那一节）；
+            # 这里只把它记进清单与部署白名单（所以包内每一份语言版都在四处那张表里）。
+            if not os.path.isfile(target):
+                return 2, lines + ["[FAIL] %s 该在包里却没有（assemble 那一步没有渲染它）" % rel], records
+            lines.append("[INFO] %s <- generated:readme（语言版；assemble 已渲染）" % rel)
+        elif origin.startswith("repo:"):
+            source = os.path.join(common.REPO_ROOT, origin.split(":", 1)[1].replace("/", os.sep))
+            if not os.path.isfile(source):
+                return 2, lines + ["[FAIL] 仓库里没有 %s（它必须随包发）" % source], records
+            shutil.copyfile(source, target)
+            lines.append("[INFO] %s <- %s（原样搬）" % (rel, origin))
+        else:
+            return 2, lines + ["[FAIL] 不知道的放法 %r（PACKAGE_TEXT_FILES 的 origin 只认 generated:api-json、"
+                               "generated:readme 与 repo:*）"
+                               % origin], records
+        records.append({"path": rel, "origin": origin, "sha256": common.sha256_file(target),
+                        "size": os.path.getsize(target), "component": entry["component"]})
+    write_staging_attributes(stage_root, lines)
+    return 0, lines, records
+
+
+def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
     """组装暂存目录（**判据在 check_portable**，这里只负责放东西）。-> (rc, [行], manifest 或 None)"""
     lines = []
     version = common.project_version()
@@ -303,21 +400,33 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True):
     # ★ 票 06 ★ README 的那一节从**这个二进制自己**报的菜单清单生成。读不回来 ⇒ **红**、不产出包：
     #   那一节是"用户拿到包之后照着做"的那一页，名字必须与菜单里印的**逐字相同** ——
     #   手抄两份的话迟早漂，而"菜单是死项"正是上一轮从包验收底下走过去的那一个。
-    actions, action_lines = check_portable.packaged_actions(stage)
-    lines += action_lines
-    if not actions:
-        return 2, lines + ["[FAIL] README 的那一节要按这个 GUI 自己报的 app_actions() 生成，"
-                           "可是读不到那份清单（上面点名了为什么）"], None
-    problems = common.walkthrough_notes_problems([action["name"] for action in actions])
-    if problems:
-        return 2, lines + problems, None
-    readme = readme_text(version, verify_qt.QT_VERSION, python_embed.SHIPPED_VERSION,
-                         [(action["name"], action["label"]) for action in actions])
-    readme_path = os.path.join(stage, common.README_NAME)
-    with io.open(readme_path, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(readme)
-    lines.append("[INFO] licenses/Qt-SOURCE-OFFER.txt 与 README.txt 由脚本生成"
-                 "（README 的菜单那一节来自这个二进制自己的 %d 项 app_actions()）" % len(actions))
+    # ★ 每一种语言**各渲染一份** ★：语言是显式点名的（不点名就渲染 ⇒ 那份字节会跟着构建机的区域走，
+    #   而包要装的是**每一种**语言，读者按自己的区域选）。语言那份名单来自包内那份语言目录。
+    for language in common.package_languages():
+        actions, action_lines = check_portable.packaged_actions(stage, language)
+        lines += action_lines
+        if not actions:
+            return 2, lines + ["[FAIL] README 的 %s 语言版要按这个 GUI 自己报的 app_actions() 生成，"
+                               "可是读不到那份清单（上面点名了为什么）" % language], None
+        problems = common.walkthrough_notes_problems([action["name"] for action in actions])
+        if problems:
+            return 2, lines + problems, None
+        readme = readme_text(version, verify_qt.QT_VERSION, python_embed.SHIPPED_VERSION,
+                             [(action["name"], action["label"]) for action in actions])
+        readme_name = common.readme_name(language)
+        with io.open(os.path.join(stage, readme_name), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(readme)
+        lines.append("[INFO] licenses/Qt-SOURCE-OFFER.txt 与 %s 由脚本生成"
+                     "（语言 %s；README 的菜单那一节来自这个二进制自己的 %d 项 app_actions()，"
+                     "读它的时候点名了语言，不跟着构建机的区域走）"
+                     % (readme_name, language, len(actions)))
+    # ---- 6) 随包的文本文件（注册表那份出口渲染出来的 Python API 文档 …） ----
+    #   ★ 渲染的输入是**刚构建出来的那个二进制**的 --api-json（不是手跑一次，也不是上一份产物）★。
+    rc, more, text_records = place_text_files(stage, stage_root or os.path.dirname(stage),
+                                           exes[common.CLI_PACKAGE_NAME], lines)
+    lines += more
+    if rc != 0:
+        return rc, lines, None
 
     # ---- 6) 清单 ----
     components = {}
@@ -332,6 +441,8 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True):
     for record in license_records:
         components[record["path"]] = "licenses"
     components[common.README_NAME] = "app"
+    for record in text_records:
+        components[record["path"]] = record["component"]
     extra_files = [rel for rel in common.walk_files(stage)
                    if rel not in components and rel != common.MANIFEST_NAME]
     for rel in sorted(extra_files):
@@ -372,6 +483,9 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True):
                 "toolset_version": deploy_crt.toolset_version()},
         "licenses": license_records + [{"path": "licenses/Qt-SOURCE-OFFER.txt"},
                                        {"path": common.README_NAME}],
+        # 随包文本文件：放法 + 理由 + 判据读的那份 sha（判据按它与包内字节对账）。
+        "text_files": [dict(record, why=common.text_file_entry(record["path"])["why"])
+                       for record in text_records],
         "files": files,
         "reproducible": {"zip_mtime": "1980-01-01T00:00:00", "compression": "deflate level 9",
                          "file_order": "sorted by path", "metadata": "create_system=0, no extra fields",
@@ -463,7 +577,7 @@ def main(argv=None):
             stage = os.path.join(stage_root, name)
             shutil.rmtree(stage, ignore_errors=True)
             os.makedirs(stage, exist_ok=True)
-            rc, lines, _manifest = assemble(stage, exe_dir, args.qt_root)
+            rc, lines, _manifest = assemble(stage, exe_dir, args.qt_root, stage_root=stage_root)
             if rc == 0:
                 more_rc, more = run(stage_root, name, dist, stage_only=args.stage_only,
                                     dumpbin=not args.no_dumpbin)

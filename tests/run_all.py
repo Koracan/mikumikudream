@@ -497,6 +497,8 @@ PACKAGE_STAGE_CONSUMERS = {
     "test_04_crt_app_local": "它判包里只能有一份 vcruntime，证据就是打包产物",
     "test_06_portable_package": "它整包验收：解包、清单、跑包内的 exe",
     "test_69_strings_point_at_real_things": "它判关于框点名的东西真的在包里",
+    "test_84b_packaged_api_doc": "包里那份 Python API 文档：它判「文档 == 那个二进制 --api-json」"
+        "与随包文本的双向白名单，证据就是打包产物（且要跑包里那个 exe 一次）",
 }
 
 TIER_FAST = "fast"

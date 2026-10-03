@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""包里那份 Python API 文档：它在包里、在清单里、在部署白名单的双向核对里，行尾有确定规则，
+以及它与**包里那个二进制**的 --api-json 逐字节一致。
+
+判据的分层（与 spec 的「档位」一致）：
+
+* 快档（这个模块）：需要打包产物，所以缺便携构建时响亮 skip（理由带全部候选路径与取回命令，
+  由 tests/portable_support.py 给）。
+* 文档 == 出口那条**集合 + 逐字节**判据在这里跑；渲染器那一半（版本只有一处、没有绝对路径、
+  没有生成时间、行尾恒 LF）不需要包，在 tests/test_84_api_json_exit.py 里判。
+"""
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+TOOLS = os.path.join(ROOT, "tools")
+for _path in (HERE, TOOLS):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+import api_doc       # noqa: E402
+import check_portable          # noqa: E402
+import portable_common as common   # noqa: E402
+import portable_support as support  # noqa: E402
+
+#: 单测二进制那句「可判的记法」：git check-attr 报出来的那一格必须**完全确定**。
+VALID_TEXT = ("set", "unset")
+VALID_EOL = ("lf", "crlf")
+
+
+def package_parts(testcase):
+    return support.package_once(testcase)
+
+
+def copy_stage(stage):
+    tmp = tempfile.mkdtemp(prefix="t84b-tmp-")
+    parent = os.path.join(tmp, "stage")
+    os.makedirs(parent)
+    copy = os.path.join(parent, os.path.basename(stage))
+    shutil.copytree(stage, copy)
+    return tmp, copy
+
+
+def doc_path(tree):
+    return os.path.join(tree, common.api_doc.API_DOC_PATH.replace("/", os.sep))
+
+
+def read_doc(tree):
+    with io.open(doc_path(tree), encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+def write_doc(tree, text):
+    with io.open(doc_path(tree), "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(text)
+
+
+def check_attr(root, rel):
+    """git check-attr text eol -- <path> -> {"text":…, "eol":…}（git 自己说的，不是猜的）。
+
+    git 一行报一个属性（"<path>: text: set" / "<path>: eol: lf"），所以逐行读。
+    """
+    full = os.path.join(root, rel.replace("/", os.sep))
+    proc = subprocess.run(["git", "-C", ROOT, "check-attr", "text", "eol", "--", full],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        return None, proc.stderr.strip() or proc.stdout.strip()
+    table = {}
+    for line in proc.stdout.splitlines():
+        if not line.strip():
+            continue
+        _path, attribute, value = line.rsplit(":", 2)
+        table[attribute.strip()] = value.strip()
+    return table, ""
+
+
+class hostile_environment(object):
+    """临时改环境变量，退出时**逐个还原**（原本不存在的键要删回去）。
+
+    为什么必须还原：tests/run_all.py 在每个模块边界判「环境有没有回到跑之前」（改过环境却不
+    还原的模块会被判红），而这里恰恰是故意要改环境的用例。
+    """
+
+    def __init__(self, values):
+        self.values = dict(values)
+        self.saved = {}
+
+    def __enter__(self):
+        for name, value in self.values.items():
+            self.saved[name] = os.environ.get(name)
+            os.environ[name] = value
+        return self
+
+    def __exit__(self, *_exc):
+        for name, before in self.saved.items():
+            if before is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = before
+        return False
+
+
+class TheDocumentIsInThePackageTest(unittest.TestCase):
+    """它进包、进包内清单、进部署白名单的双向核对；行尾落在一条确定规则上。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.zip, cls.stage, cls.blob = package_parts(cls)
+
+    def test_the_text_files_and_the_required_ones_agree_with_what_is_on_disk(self):
+        rc, lines = check_portable.check_text_files(self.stage)
+        self.assertEqual(rc, 0, "\n".join(lines))
+        manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
+        rc, lines = check_portable.check_required(self.stage, manifest)
+        self.assertEqual(rc, 0, "\n".join(lines))
+
+    def test_the_document_is_listed_with_its_component_and_its_reason(self):
+        manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
+        entry = next((item for item in manifest["files"]
+                     if item["path"] == common.api_doc.API_DOC_PATH), None)
+        self.assertIsNotNone(entry, "清单里没有 %s（它进不了包就是一份没人说得清的文件）"
+                         % common.api_doc.API_DOC_PATH)
+        self.assertEqual(entry["sha256"], common.sha256_file(doc_path(self.stage)),
+                         "清单里那份 sha 与盘上的字节对不上")
+        self.assertEqual(entry["size"], os.path.getsize(doc_path(self.stage)))
+        listed = {item["path"]: item for item in manifest.get("text_files") or []}
+        self.assertIn(common.api_doc.API_DOC_PATH, listed,
+                      "清单的 text_files 一节里没有它（白名单与清单必须一起动）")
+        self.assertTrue(str(listed[common.api_doc.API_DOC_PATH].get("why") or "").strip(),
+                        "清单里那一条没有理由")
+
+    def test_its_line_endings_are_under_a_deterministic_rule(self):
+        attrs, problem = check_attr(self.stage, common.api_doc.API_DOC_PATH)
+        self.assertIsNotNone(attrs, "git check-attr 说不了：%s" % problem)
+        self.assertIn(attrs["text"], VALID_TEXT,
+                      "%s 的行尾规则不确定（text=%s）：没有规则它就随 core.autocrlf 变"
+                      % (common.api_doc.API_DOC_PATH, attrs["text"]))
+        if attrs["text"] == "set":
+            self.assertIn(attrs["eol"], VALID_EOL,
+                          "%s 只有 text 没有 eol（text=%s eol=%s）：那仍然平台相关"
+                          % (common.api_doc.API_DOC_PATH, attrs["text"], attrs["eol"]))
+        with open(doc_path(self.stage), "rb") as handle:
+            raw = handle.read()
+        self.assertNotIn(b"\r", raw, "被记进清单的那份文本里有 CR：它的字节不许随平台变")
+
+    def test_the_rule_carrier_is_not_part_of_the_package(self):
+        rules = os.path.join(os.path.dirname(self.stage), common.STAGING_ATTRIBUTES_NAME)
+        self.assertTrue(os.path.isfile(rules),
+                        "暂存根上那份行尾规则不在：%s（判字节的路径必须落在一条确定规则上）" % rules)
+        inside = [rel for rel in common.walk_files(self.stage)
+                  if os.path.basename(rel) == common.STAGING_ATTRIBUTES_NAME]
+        self.assertEqual(inside, [], "规则载体跑进包里了（它是暂存树的，不是给用户的字节）：%s" % inside)
+
+    def test_the_document_carries_one_version_literal_and_no_timestamp(self):
+        text = read_doc(self.stage)
+        version, blob = common.exe_version_line(os.path.join(self.stage, common.CLI_PACKAGE_NAME))
+        self.assertTrue(version, "包里那个 exe 的 --version 说不出版本：%s" % blob)
+        self.assertEqual(text.count(version), 1,
+                         "文档里有 %d 处版本字面量（只许有出口报的那一处）" % text.count(version))
+        dates = re.findall(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|\b[0-9]{2}:[0-9]{2}:[0-9]{2}\b", text)
+        self.assertEqual(dates, [], "文档里出现了日期/时刻（不许有生成时间）：%r" % dates)
+
+
+
+class TheDocumentMatchesTheExitTest(unittest.TestCase):
+    """包里那份文档 == **包里那个二进制**的 --api-json（逐字节 + 集合双向）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.zip, cls.stage, cls.blob = package_parts(cls)
+        cls.payload, cls.more = check_portable.packaged_api_exit(cls.stage)
+
+    def test_the_packaged_binary_answers_the_exit(self):
+        self.assertIsNotNone(self.payload, "\n".join(self.more))
+        self.assertTrue(self.payload.get("operators"), "那个出口没有报任何算子")
+
+    def test_the_document_in_the_package_is_that_answer_rendered(self):
+        rc, lines = check_portable.check_api_doc(self.stage, payload=self.payload)
+        self.assertEqual(rc, 0, "\n".join(lines))
+        text = read_doc(self.stage)
+        self.assertEqual(text, api_doc.api_doc_text(self.payload),
+                         "包里那份文档不是那个出口渲染出来的那一份")
+
+    def test_the_document_has_exactly_one_section_per_visible_operator(self):
+        sections = api_doc.api_doc_sections(read_doc(self.stage))
+        visible = sorted(entry["name"] for entry in api_doc.visible_operators(self.payload))
+        problems = []
+        for name in sorted(set(visible) - set(sections)):
+            problems.append("包里那份文档没有 %s 那一节（出口说它可见）" % name)
+        for name in sorted(set(sections) - set(visible)):
+            problems.append("包里那份文档有 %s 那一节，而出口没说它可见" % name)
+        self.assertEqual(problems, [], "\n".join(problems))
+        self.assertGreaterEqual(len(sections), 5, "文档里只有 %d 节：这条判据扫的是个空" % len(sections))
+
+
+class EveryLanguageIsRenderedExplicitlyTest(unittest.TestCase):
+    """包里每一种语言都要有一份 README；那次读的语言是**显式点名**的，不从环境继承。"""
+
+    HOSTILE = {"LANG": "zh_CN.UTF-8", "LC_ALL": "zh_CN.UTF-8", "LANGUAGE": "zh_CN"}
+
+    def test_the_shared_clean_environment_names_no_language_at_all(self):
+        env = common.purified_env()
+        leaked = [name for name in env
+                   if name.startswith("MMDM_") or name.upper() in ("LANG", "LC_ALL", "LANGUAGE")]
+        self.assertEqual(leaked, [],
+                         "共享的净化环境里不许有语言 / 区域：%r" % leaked)
+
+    def test_a_render_without_a_named_language_is_a_defect(self):
+        with self.assertRaises(ValueError) as caught:
+            common.render_env(None)
+        self.assertIn("点名", str(caught.exception),
+                          "不点名就渲染 ⇒ 那份字节会跟着构建机的区域走：%s" % caught.exception)
+
+    def test_a_named_render_ignores_the_build_machine_locale(self):
+        hostile = dict(self.HOSTILE)
+        hostile[common.I18N_LANGUAGE_ENV] = "ja"
+        with hostile_environment(hostile):
+            env = common.render_env("en")
+        self.assertEqual(env.get(common.I18N_LANGUAGE_ENV), "en",
+                          "环境里点名了别的语言而那次读跟了它 ⇒ 构建机的区域会进包")
+        self.assertEqual(env.get("LANG"), None, "净化之后不许留着机器的区域设置")
+
+    def test_every_language_in_the_package_has_its_own_readme(self):
+        zip_path, stage, _blob = package_parts(self)
+        languages = common.package_languages()
+        self.assertTrue(languages, "不知道包里有哪几种语言")
+        rc, lines = check_portable.check_readmes(stage, languages)
+        self.assertEqual(rc, 0, chr(10).join(lines))
+        for language in languages:
+            name = common.readme_name(language, languages)
+            self.assertTrue(os.path.isfile(os.path.join(stage, name)),
+                                            "语言 %s 的那一份 %s 不在包里" % (language, name))
+
+    def test_the_language_set_is_two_way_and_names_what_is_missing(self):
+        """少渲染一种语言 / 多渲染一种语言，两边都红，并点名是哪一种语言。"""
+        zip_path, stage, _blob = package_parts(self)
+        languages = common.package_languages()
+        real = common.package_languages
+        try:
+            common.package_languages = lambda: languages + ("xx",)
+            rc, lines = check_portable.check_readmes(stage)
+        finally:
+            common.package_languages = real
+        self.assertEqual(rc, 2, chr(10).join(lines))
+        joined = chr(10).join(lines)
+        self.assertIn("xx", joined, "红的话里必须点名那种语言：%s" % joined)
+        tmp, copy = copy_stage(stage)
+        try:
+            rc, lines = check_portable.check_readmes(copy, languages)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        self.assertEqual(rc, 0, "没动过的包树必须转绿：%s" % chr(10).join(lines))
+
+
+def refresh_manifest(tree, rel):
+    """改了包里某个文件的字节之后，把清单里那一项的大小与 sha 跟上。
+
+    不跟上的话判据先卡在「sha 对不上」——那是**另一条**判据，于是这条反证红得不是地方
+    （tests/test_06_portable_package.py 的反证②写的是同一件事）。
+    """
+    path = os.path.join(tree, rel.replace("/", os.sep))
+    manifest_file = os.path.join(tree, common.MANIFEST_NAME)
+    manifest = common.read_json(manifest_file)
+    for entry in manifest["files"]:
+        if entry["path"] == rel:
+            entry["size"] = os.path.getsize(path)
+            entry["sha256"] = common.sha256_file(path)
+    common.write_json(manifest_file, manifest)
+
+
+class TheCounterProofSetTest(unittest.TestCase):
+    """反证：包里那份文档与那份清单，各有一个方向真的坏掉。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.zip, cls.stage, cls.blob = package_parts(cls)
+        cls.payload, _more = check_portable.packaged_api_exit(cls.stage)
+
+    def assert_red_then_green(self, mutate, needle, check):
+        tmp, copy = copy_stage(self.stage)
+        try:
+            mutate(copy)
+            rc, lines = check(copy)
+            blob = "\n".join(lines)
+            self.assertEqual(rc, 2, "反证必须红：%s\n%s" % (needle, blob))
+            self.assertIn(needle, blob, "红的话里必须点名 %r：\n%s" % (needle, blob))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        tmp, copy = copy_stage(self.stage)
+        try:
+            rc, lines = check(copy)
+            self.assertEqual(rc, 0, "没改的副本必须转绿：\n%s" % "\n".join(lines))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_proof_a_deleting_one_operator_section_turns_the_judgement_red(self):
+        """往注册表里加一个假算子、文档没跟着长的等价形态：文档里少一节 ⇒ 红，并点名是哪一个算子。"""
+
+        def delete_section(copy):
+            text = read_doc(copy)
+            start = text.index(api_doc.API_DOC_SECTION_PREFIX + "bake")
+            end = text.index(api_doc.API_DOC_SECTION_PREFIX, start + 10)
+            write_doc(copy, text[:start] + text[end:])
+            refresh_manifest(copy, common.api_doc.API_DOC_PATH)
+
+        self.assert_red_then_green(delete_section, "bake",
+                                   lambda tree: check_portable.check_api_doc(tree))
+
+    def test_proof_b_a_stale_parameter_flag_turns_the_judgement_red(self):
+        def flip_flag(copy):
+            text = read_doc(copy)
+            write_doc(copy, text.replace("| --model | yes | yes |", "| --model | no | yes |", 1))
+            refresh_manifest(copy, common.api_doc.API_DOC_PATH)
+
+        self.assert_red_then_green(flip_flag, "model",
+                                   lambda tree: check_portable.check_api_doc(tree))
+
+    def test_proof_c_an_unlisted_file_in_docs_turns_the_whitelist_red(self):
+        def drop_in(tree):
+            stray = os.path.join(tree, common.api_doc.API_DOC_DIR, "STRay.md")
+            with io.open(stray, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write("stray\n")
+
+        self.assert_red_then_green(drop_in, "docs/STRay.md",
+                                   lambda tree: check_portable.check_text_files(tree))
+
+    def test_proof_d_the_document_missing_turns_the_required_items_red(self):
+        self.assert_red_then_green(
+            lambda tree: os.remove(os.path.join(tree, common.api_doc.API_DOC_PATH.replace("/", os.sep))),
+            common.api_doc.API_DOC_PATH,
+            lambda tree: check_portable.check_text_files(tree))
+

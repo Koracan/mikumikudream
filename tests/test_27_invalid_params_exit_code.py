@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import json
 import os
 import shutil
 import subprocess
@@ -165,13 +166,42 @@ class PythonRefusalExpressionTest(unittest.TestCase):
 HELP_CWD = os.path.join(TMP, "help-empty-cwd")
 SENTINEL_FLAG = "zzz_not_a_parameter"
 
-#: 算子的名字是兼容性承诺：这份清单就是公开的那 21 个（含没有参数的 version）。
+#: 算子的名字是兼容性承诺：这份清单就是注册表里那 21 个（含没有参数的 version）。
+#: ★ 它判的是「注册表里有哪些名字」与「每个名字都可被调用」—— 不是「帮助里列了哪些」★：
+#: 「内部」入口不进**全局**那份清单（它照样可被调用，--help <它> 照样给完整参数表），
+#: 所以哪几个是内部的由注册表自己的报告（--api-json）说，不在这里手抄第二份名单（抄了就会漂）。
 OPERATOR_NAMES = (
     "abc_selftest", "bake", "camera_dump", "collapse", "dump_bones", "eval_probe", "export_abc",
     "fk_to_ik", "generate_fixtures", "ik_graph_from_model", "ik_takeover", "ik_takeover_probe",
     "inspect", "internal_ik", "motion_delete_key", "motion_restore_record", "motion_set_key",
     "physics_probe", "physics_selftest", "report", "version",
 )
+
+#: 内部入口跑一次要的那些参数（一份自检算子的实参）：判据要能调它 ⇒ 它必须真的跑得起来。
+PROBE_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
+PROBE_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
+PROBE_CHAIN = "左足ＩＫ"
+PROBE_ON_FRAME = "20"
+PROBE_OFF_FRAME = "12"
+PROBE_CHECKS = 45
+
+
+def registry_exit():
+    """注册表自己的机器可读报告（它说哪些名字可见、哪些是内部的）。"""
+    proc = run_mmdm("--api-json")
+    if proc.returncode != 0:
+        raise AssertionError("--api-json 跑不起来（rc=%d）：%s" % (proc.returncode, text_of(proc)))
+    return json.loads(proc.stdout)
+
+
+def declared_visibility():
+    """(内部的那几个, 可见的那几个) —— 期望值来自注册表自己的报告。"""
+    operators = registry_exit()["operators"]
+    internal = sorted(entry["name"] for entry in operators if not entry["visible"])
+    visible = sorted(entry["name"] for entry in operators if entry["visible"])
+    return internal, visible
+
+
 
 
 def global_help_operators(text):
@@ -246,15 +276,53 @@ class HelpSurfaceTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("unknown operator", text_of(proc))
 
-    def test_the_global_help_lists_every_operator_and_renders_no_parameter_table(self):
+    def test_the_global_help_lists_every_visible_operator_and_no_internal_one(self):
+        """全局清单 == 注册表声明的**可见**集合（两向）；内部的那些一条都不许出现在里面。"""
         work = self.empty_help_cwd()
         proc = run_mmdm("--help", cwd=work)
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(global_help_operators(proc.stdout), sorted(OPERATOR_NAMES),
-                         "全局帮助的算子清单变了：%s" % proc.stdout)
+        internal, visible = declared_visibility()
+        listed = global_help_operators(proc.stdout)
+        self.assertEqual(sorted(listed), visible,
+                         "全局清单应当恰好是可见的那一份（两向）：列了 %r，注册表说可见的是 %r" % (sorted(listed), visible))
+        for name in internal:
+            self.assertNotIn(name, listed,
+                             "内部入口 %s 不许出现在全局清单里：%s" % (name, proc.stdout))
+        self.assertEqual(sorted(listed + internal), sorted(OPERATOR_NAMES),
+                         "可见 + 内部 必须恰好是那 21 个（两向）：%r" % sorted(listed + internal))
         self.assertNotIn("params:", proc.stdout, "全局帮助里又出现了参数表小节：%s" % proc.stdout)
         self.assertEqual(help_param_table(proc.stdout), {},
                          "全局帮助里出现了逐参数行：%s" % proc.stdout)
+
+    def test_an_internal_entry_is_not_listed_yet_still_callable_and_documented(self):
+        """「内部」的唯一语义：不进全局清单，仅此而已 —— --help <它> 照样给完整参数表，它也照样跑得起来。"""
+        work = self.empty_help_cwd()
+        internal, _visible = declared_visibility()
+        self.assertTrue(internal, '注册表说没有任何内部入口 ⇒ 这一条没有东西可判')
+        out = os.path.join(TMP, 'internal-probe')
+        shutil.rmtree(out, ignore_errors=True)
+        os.makedirs(out, exist_ok=True)
+        for name in internal:
+            with self.subTest(operator=name):
+                listing = run_mmdm("--help", cwd=work).stdout
+                self.assertNotIn(name, global_help_operators(listing),
+                                 "内部入口 %s 出现在全局清单里" % name)
+                helped = run_mmdm("--help", name, cwd=work)
+                self.assertEqual(helped.returncode, 0, text_of(helped))
+                self.assertTrue(helped.stdout.startswith(name + ":"),
+                                 "--help <内部> 仍然要给完整参数表（它只是不进清单，不是取消了）：%s" % helped.stdout)
+                self.assertTrue(help_param_table(helped.stdout),
+                                 "内部入口 %s 的参数表是空的" % name)
+                proc = run_mmdm(name, "--model", PROBE_MODEL,
+                                 "--motion", PROBE_MOTION, "--chain", PROBE_CHAIN,
+                                 "--frame", PROBE_ON_FRAME, "--off_frame", PROBE_OFF_FRAME,
+                                 "--pre_graph", os.path.join(out, 'pre.ikgraph'),
+                                 "--invoke_graph", os.path.join(out, 'invoke.ikgraph'),
+                                 "--execute_graph", os.path.join(out, 'execute.ikgraph'))
+                text = text_of(proc)
+                self.assertEqual(proc.returncode, 0, '内部入口跑不起来（它必须照样可被调用）：' + chr(10) + text)
+                self.assertIn("%d/%d checks passed" % (PROBE_CHECKS, PROBE_CHECKS), text,
+                                 "自检那条没全过：%s" % text)
 
     def test_every_operator_help_renders_exactly_the_registry_parameter_set(self):
         work = self.empty_help_cwd()

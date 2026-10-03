@@ -75,6 +75,16 @@ std::function<std::string(const Params&, const InteractionContext*)> needs_conte
     };
 }
 
+std::function<std::string(const Params&, const InteractionContext*)> declare_context(
+    Operator& op, unsigned requirements) {
+    // 一个入口同时填两处：poll 闭包里捕获的那几位，与 Operator 上**存下来**的那几位
+    //（--api-json 读的是后者）。写成两步的工厂早晚会只改一处，于是「poll 问的」与
+    // 「出口报的」变成两个答案。
+    op.context_requirements = requirements;
+    op.poll = needs_context(requirements, op.name);
+    return op.poll;
+}
+
 InteractionContext context_copy_at_frame(const InteractionContext& base, std::int32_t frame) {
     InteractionContext copy = base;
     copy.frame = frame;
@@ -167,10 +177,104 @@ InvokeStatus run_operator_invoke(const std::string& name, const Params& params, 
     return InvokeStatus::Ok;   // ContextRefused：算子自己说这个上下文里不能跑（out.ok 已经是 false）
 }
 
+// ---- 退出码：全仓唯一的一份映射 ----
+// 三个读法是**定义**，exit_code_for() 由它们拼出来（不是第二份映射）。
+int exit_code_judged(bool judged_ok) { return judged_ok ? kExitJudgedYes : kExitJudgedNo; }
+int exit_code_refused() { return kExitRefused; }
+int exit_code_no_entry() { return kExitNoEntry; }
+
 int exit_code_for(CallStatus status, bool judged_ok) {
-    if (status == CallStatus::Ran) return judged_ok ? kExitJudgedYes : kExitJudgedNo;
-    if (status == CallStatus::NoExecute || status == CallStatus::NoInvoke) return kExitNoEntry;
-    return kExitRefused;
+    if (status == CallStatus::Ran) return exit_code_judged(judged_ok);
+    if (status == CallStatus::NoExecute || status == CallStatus::NoInvoke) return exit_code_no_entry();
+    return exit_code_refused();
+}
+
+CallStatus call_status_for(RunStatus status) {
+    switch (status) {
+        case RunStatus::Ok:               return CallStatus::Ran;
+        case RunStatus::UnknownOperator:  return CallStatus::UnknownOperator;
+        case RunStatus::InvalidParams:    return CallStatus::InvalidParams;
+        case RunStatus::FlagScopeRefused: return CallStatus::FlagScopeRefused;
+        case RunStatus::NoExecute:        return CallStatus::NoExecute;
+    }
+    return CallStatus::UnknownOperator;   // 没有第五个值（enum 就是五个）；到不了这里
+}
+
+CallStatus call_status_for(InvokeStatus status) {
+    switch (status) {
+        case InvokeStatus::Ok:               return CallStatus::Ran;
+        case InvokeStatus::UnknownOperator:  return CallStatus::UnknownOperator;
+        case InvokeStatus::InvalidParams:    return CallStatus::InvalidParams;
+        case InvokeStatus::FlagScopeRefused: return CallStatus::FlagScopeRefused;
+        case InvokeStatus::NoInvoke:         return CallStatus::NoInvoke;
+    }
+    return CallStatus::UnknownOperator;   // 同上
+}
+
+// ---- 机器可读的那一份（--api-json 读的就是这几句） ----
+
+const std::vector<CallStatus>& call_status_values() {
+    static const std::vector<CallStatus> values = {
+        CallStatus::Ran, CallStatus::UnknownOperator, CallStatus::InvalidParams,
+        CallStatus::FlagScopeRefused, CallStatus::ContextRefused,
+        CallStatus::NoExecute, CallStatus::NoInvoke,
+    };
+    return values;
+}
+
+const char* call_status_name(CallStatus status) {
+    switch (status) {
+        case CallStatus::Ran:              return "Ran";
+        case CallStatus::UnknownOperator:  return "UnknownOperator";
+        case CallStatus::InvalidParams:    return "InvalidParams";
+        case CallStatus::FlagScopeRefused: return "FlagScopeRefused";
+        case CallStatus::ContextRefused:   return "ContextRefused";
+        case CallStatus::NoExecute:         return "NoExecute";
+        case CallStatus::NoInvoke:          return "NoInvoke";
+    }
+    return "Unknown";
+}
+
+namespace {
+
+// 落到某一码的那些状态名（" | " 分隔；判否那一行带 judged_ok=false）。
+std::string outcome_names(int code) {
+    std::string out;
+    for (CallStatus status : call_status_values()) {
+        if (exit_code_for(status, true) != code && exit_code_for(status, false) != code) continue;
+        if (!out.empty()) out += " | ";
+        out += call_status_name(status);
+    }
+    return out;
+}
+
+}  // namespace
+
+const std::vector<ExitCodeDecl>& exit_code_decls() {
+    static const std::vector<ExitCodeDecl> table = {
+        {kExitJudgedYes, "Ran (judged yes)",
+         "it ran and the judgement was yes"},
+        {kExitJudgedNo, "Ran (judged no)",
+         "it ran, and the judgement was no (a script that crashed on its own is this one too)"},
+        {kExitRefused, outcome_names(kExitRefused),
+         "it was refused: nothing was done"},
+        {kExitNoEntry, outcome_names(kExitNoEntry),
+         "this front end has no such entry"},
+    };
+    return table;
+}
+
+const std::vector<RefusalDecl>& refusal_decls() {
+    static const std::vector<RefusalDecl> table = [] {
+        std::vector<RefusalDecl> rows;
+        for (CallStatus status : call_status_values()) {
+            const int code = exit_code_for(status, false);
+            if (code != kExitRefused) continue;      // 「是不是拒绝」问的是那一份映射
+            rows.push_back(RefusalDecl{call_status_name(status), code});
+        }
+        return rows;
+    }();
+    return table;
 }
 
 CallStatus call_operator(const std::string& name, const Params& params, OperatorResult& out,
