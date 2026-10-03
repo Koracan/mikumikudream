@@ -53,6 +53,81 @@ void printUsage()
     std::fputs(mmdm::gui::usage_text().c_str(), stdout);
 }
 
+//   --help 只回答"有哪些模式"，它不吃任何参数：命令行那条路把多余的参数按 rc=2 拒绝，
+//   这里也必须一样 —— 静默吞掉一个拼错的名字，会让人以为已经拿到了帮助。
+//   这张表是 argv 解析器接受的那份名字集合，判据把它与解析器逐名双向核对。
+static const char *const kFlagNames[] = {
+"-h", "-v",
+"--camera", "--camera-aspect", "--end", "--frame",
+"--gizmo-dump", "--gizmo-op", "--gizmo-probe", "--gizmo-radius",
+"--gizmo-shot", "--gizmo-shot-before", "--gizmo-window", "--help",
+"--ik-graph", "--ik-graph-out", "--instances",
+"--model", "--motion", "--no-frame-cache",
+"--profile", "--project-load", "--project-save",
+"--project-write-graph", "--project-write-motion", "--python",
+"--rhi", "--rhi-probe", "--screenshot", "--screenshot-size",
+"--self-test", "--smoke-test", "--start", "--substeps",
+"--timeline-dump", "--timeline-play", "--timeline-probe",
+"--timeline-scrub", "--timeline-shot", "--timeline-window",
+"--version",
+"--viewport-dump", "--viewport-print-vertices", "--viewport-render",
+"--viewport-shot", "--viewport-size", "--window-op",
+"--window-probe", "--window-shot",
+};
+
+static const char *const kFlagsWithValue[] = {
+"--camera", "--camera-aspect", "--end", "--frame",
+"--gizmo-dump", "--gizmo-op", "--gizmo-radius", "--gizmo-shot",
+"--gizmo-shot-before", "--ik-graph", "--ik-graph-out", "--instances",
+"--model", "--motion", "--profile", "--project-load",
+"--project-save", "--project-write-graph", "--project-write-motion",
+"--python", "--rhi", "--screenshot", "--screenshot-size",
+"--start", "--substeps", "--timeline-dump", "--timeline-play",
+"--timeline-scrub", "--timeline-shot", "--viewport-dump",
+"--viewport-print-vertices", "--viewport-shot", "--viewport-size",
+"--window-op", "--window-shot",
+};
+
+bool list_has(const char *const *table, std::size_t count, const std::string& name)
+{
+    for (std::size_t i = 0; i < count; ++i) {
+        if (name == table[i]) return true;
+    }
+    return false;
+}
+
+bool is_known_flag(const std::string& arg)
+{
+    return list_has(kFlagNames, sizeof(kFlagNames) / sizeof(kFlagNames[0]), arg);
+}
+
+bool takes_value(const std::string& arg)
+{
+    return list_has(kFlagsWithValue, sizeof(kFlagsWithValue) / sizeof(kFlagsWithValue[0]), arg);
+}
+
+//   空串 = --help 后面没有多余的东西；否则就是那个多余的东西本身。
+std::string unexpected_after_help(int argc, char** argv)
+{
+    bool asked = false;
+    bool value_position = false;
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg(argv[i]);
+        if (arg == "--") break;
+        if (!asked) {
+            asked = arg == "--help" || arg == "-h";
+            continue;
+        }
+        if (value_position) {
+            value_position = false;
+            continue;
+        }
+        if (!is_known_flag(arg)) return arg;
+        value_position = takes_value(arg);
+    }
+    return std::string();
+}
+
 void use_offscreen_unless_overridden()
 {
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
@@ -1372,6 +1447,15 @@ int runWindow(int argc, char** argv)
 
 int main(int argc, char** argv)
 {
+    const std::string surplus = unexpected_after_help(argc, argv);
+    if (!surplus.empty()) {
+        std::fprintf(stderr,
+                     "[FAIL] unexpected argument after --help: %s (mmdm_gui --help takes no argument; "
+                     "an extra one would be silently ignored, so it is rejected)\n",
+                     surplus.c_str());
+        std::fflush(stderr);
+        return 2;
+    }
     const ScreenshotArgs shot = parse_screenshot_args(argc, argv);
     if (shot.error) {
         std::fprintf(stderr, "%s\n", qPrintable(shot.message));
