@@ -94,7 +94,8 @@ std::string timeline_usage_text() {
                "  --ik-graph <file.ikgraph>     把这个约束图交给会话持有：有了它，「抓 IK 骨的平移手柄」才是一条"
                "                                接管手势（写键 + 图里落一条标记，撤销时两处一起回退）。没有它 ⇒"
                "                                摘要里图那一格写 graph=absent"
-               "  --substeps <n>                每帧物理子步数（默认 2；必须被 profile 接受；profile none 时给它"
+               "  --substeps <n>                每帧物理子步数（默认：profile 自己的默认 —— 子步数是物理离散化"
+               "                                的一部分；必须被 profile 接受；profile none 时给它"
                "                                是拒绝 —— 没有步进器时它一个子步都不会走）"
                "  --project-load <file.json>    从工程文件打开这个会话：模型引用按相对工程文件解析，动作本身内嵌在"
                "                                文件里（GUI 从不写源 VMD：只存一个路径就会丢工作）。与 --model/"
@@ -109,7 +110,7 @@ std::string timeline_usage_text() {
 TimelineArgs parse_timeline_args(int argc, char **argv) {
     TimelineArgs args;
     args.request.profile = "stable";
-    args.request.substeps = 2;
+    // N 不给默认常量：没点名时由 timeline.cpp 取 profile 自己的默认（同一个 profile 同一个离散化）。
 
     bool started = false;
     for (int i = 1; i < argc; ++i) {
