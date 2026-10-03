@@ -15,6 +15,7 @@
 * 每条守护都配一条反证：摘掉清单里一个入口 / 渲染漏掉一个参数 / 两条命令行差一个字节，
   同一个判定必须红并点名。
 """
+import json
 import os
 import re
 import subprocess
@@ -46,6 +47,8 @@ VERSION_FACT = re.compile(r"^(?:mmdm_gui |\[INFO\] MikuMikuDream )(?P<version>\S
 #   声明表里的一条入口 / 一条参数（行首就是它，所以判据读的是那张表本身，不是测试里的名录）。
 ENTRY_ROW = re.compile(
     r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)",\s*EntryVisibility::(?P<visibility>Visible|Internal),')
+#   参数名带连字符（与渲染出来的那一列、以及全仓长 flag 的写法同形），所以这一条要收连字符；
+#   必填与是否吃值也一起读出来（"跑一遍"那一臂要按它拼命令行）。
 PARAM_DECL_ROW = re.compile(
     r'^\s*\{"(?P<name>[a-z][a-z0-9_-]*)",\s*(?P<required>true|false),\s*(?P<takes_value>true|false),')
 
@@ -58,28 +61,38 @@ GROUP_CALL = re.compile(r"\b(?P<group>session_source_params|scrub_params|play_pa
 #   「已声明的参数」那一臂要真值，于是每个参数配一个能跑通的样本值。新增一个参数而忘了配，
 #   那条判定会当场点名它（这是测试数据的完备性，不是第二份参数表）。
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-#   约束图要从一个**真的带 IK** 的模型推出来（单关节摆那份没有 IK，推不出任何约束）。
+#   样本值取**带 IK 的那份**夹具：时间轴那份约束图必须与它的模型同族（单关节摆没有 IK，推不出
+#   约束），而同一对夹具对视口与手柄两族也跑得通 —— 所以一个值服务全部入口，不必按入口覆盖。
 IK_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
+IK_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
 SAMPLE_VALUES = {
+    "op": "trigger:mmdm_action_new_project",
     "output": "declared-output.png",
+    "shot": "declared-shot.png",
     "size": "320x240",
-    #   会话来源那份参数组（三个时间轴入口共用，值取自仓库里那份最小的夹具）
-    "model": IK_MODEL,
-    "motion": os.path.join(FIXTURES, "single-leg-ik.vmd"),
+#   profile 给的是 stable（窗口的默认值）：子步要有真的步进器，所以「--profile none + --substeps」
+#   是一条点名拒绝 —— 样本值不能自己把这一臂变成拒绝臂。
     "profile": "stable",
+#   视口那一族的参数组（会话来源 + 视口 + 后端）：几何与顶点要和别的出口逐位对账，所以指真的夹具。
+    "camera": IK_MOTION,
+    "instances": "1:t=12,0,0",
+    "viewport-size": "1280x800",
+    "print-vertices": "1",
+    "backend": "d3d11",
+#   会话来源那份参数组（三个时间轴入口共用）
+    "model": IK_MODEL,
+    "motion": IK_MOTION,
     "substeps": "2",
     "start": "0",
-    #   末帧要比 --play 的最后一帧大：播放越过末帧是**点名拒绝**（不是夹取），所以样本值取 2。
+#   末帧要比 --play 的最后一帧大：播放越过末帧是**点名拒绝**（不是夹取），所以样本值取 2。
     "end": "2",
+    "frame": "0",
     "ik-graph": os.path.join(TMP, "declared-graph.ikgraph"),
     "camera-aspect": "1.6",
-    #   开关型参数没有值（这一格只是让它在完备性那一臂里露一次面）
-    "no-frame-cache": "",
-    #   请求序列 / 输出 / 真窗口那两项
+    "no-frame-cache": "",   # 开关型参数没有值（这一格只是让它在完备性那一臂里露一次面）
+#   请求序列 / 输出那两组
     "scrub": "0",
     "play": "0-1",
-    "frame": "0",
-    "shot": "declared-shot.png",
     "project-save": os.path.join(TMP, "declared-session.project.json"),
     "project-write-motion": os.path.join(TMP, "declared-session.vmd"),
     "project-write-graph": os.path.join(TMP, "declared-graph-echo.ikgraph"),
@@ -93,6 +106,19 @@ FLAG_PARAMETERS = ("no-frame-cache",)
 NOT_TOGETHER_WITH = {
     "project-load": "工程装载与会话来源其余参数互斥：这两个来源必然漂（那条判决由它自己那条判据单判）",
 }
+
+#   「照着自己声明的参数跑一遍」这一臂要每个入口都绿，可是不是每个入口都能在这台机器上判过。
+#   逐个入口写清理由（入口名 -> 期望退出码；不给 = 0）：viewport_render 要真窗口，offscreen 下
+#   顶层窗口拿不到 RHI，它**必须**判否（rc=1，「跑了但判定否」那一档），那不是拒绝（rc=2）。
+EXPECTED_RUN_EXIT = {
+    "viewport_render": 1,
+}
+
+#   有一类参数只有**真窗口**下才有意义（截图）。无头下带着它跑是一次**点名拒绝**：op 真的跑过了、
+#   判定否 ⇒ rc=1（不是 2 —— 2 是"什么都没做"）。所以「带着全部声明参数必须绿」那一臂对它们
+#   不适用；那一臂另有判据（TheRealWindowParametersAreStillCollectedTest），而这张表不许悄悄
+#   长出第二份：某个入口开始声明这样一条参数时，它得出现在这里。
+NEEDS_A_REAL_WINDOW = {"window_probe": ("shot",)}
 
 #   没声明就该被拒的探测名：别的入口的参数 + 这个程序别处还认的全部长 flag（跨家族混用
 #   正是命令面要拆的那个病）+ 两个谁都没声明过的名字。两个方向都要红。
@@ -244,12 +270,16 @@ PRODUCT_PARAMETERS = ("output", "shot")
 def run_entry_with_declared(name, params, product):
     """按**它自己声明的参数**跑那条路（少给一个必填参数是另一个读数，下面单独判）。
 
-    与别的参数互斥的那几个（NOT_TOGETHER_WITH）不给：给了就等于否掉了别的参数，那条判决由
-    它自己那条判据单判；少给一个在这里不是缺覆盖（完备性那一臂逐个点名它们）。
+    两类参数不走这一条判据，逐类点名为什么：
+      * 「要真窗口」的那几条（NEEDS_A_REAL_WINDOW）：无头下带着它跑是一次点名拒绝，不是参数表不对。
+      * 与别的参数互斥的那几个（NOT_TOGETHER_WITH）：给了它就等于否掉了别的参数，那条判决由它
+        自己那条判据单判；少给一个在这里不是缺覆盖（完备性那一臂逐个点名它们）。
+    开关型参数（FLAG_PARAMETERS）只给名字，不给值。
     """
+    skip = set(NEEDS_A_REAL_WINDOW.get(name, ()))
     argv = [name]
     for param in params:
-        if param in NOT_TOGETHER_WITH:
+        if param in skip or param in NOT_TOGETHER_WITH:
             continue
         if param in FLAG_PARAMETERS:
             argv.append("--" + param)
@@ -257,6 +287,14 @@ def run_entry_with_declared(name, params, product):
         value = product if param in PRODUCT_PARAMETERS else SAMPLE_VALUES[param]
         argv += ["--" + param, value]
     return run_gui(*argv)
+
+
+def declared_params(name, declared=None):
+    """某个入口声明的那几条参数（从声明表读，不是这里抄的一份）。"""
+    for entry, _visibility, params in (declared if declared is not None else read_declaration()):
+        if entry == name:
+            return params
+    return []
 
 
 def derived_graph(path):
@@ -301,6 +339,12 @@ EXPECTED_VISIBILITY = {
     "timeline_window": "visible",
     "timeline_dump": "internal",
     "timeline_probe": "internal",
+    "viewport_render": "visible",  # 用户自己会敲的那一条：开真窗口把视口画一遍看结果
+    "viewport_dump": "internal",   # 验收用的数据路径：几何/矩阵/指纹逐位对账靠它
+    "rhi_probe": "internal",       # 验收用的后端探针：同一套后端判定，不占用户的注意力
+    #   窗口验收那条路：op 脚本是**协议注入**（合成鼠标、按像素拾取、逐行大纲…），它不是用户
+    #   自己会敲的东西，所以是内部入口 —— 注册、照样可被调用，只是不进 --help 的清单。
+    "window_probe": "internal",
 }
 
 
@@ -491,8 +535,12 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
                 rm(product)
                 proc = run_entry_with_declared(name, params, product)
                 blob = text_of(proc)
-                self.assertEqual(proc.returncode, 0,
-                                 "%r 带着它自己声明的全部参数跑不起来：%s" % (name, blob))
+                self.assertEqual(proc.returncode, EXPECTED_RUN_EXIT.get(name, 0),
+                                 "%r 带着它自己声明的全部参数跑不起来（这一入口在这一台机器上"
+                                 "期望的退出码是 %d，理由见 EXPECTED_RUN_EXIT）：%s"
+                                 % (name, EXPECTED_RUN_EXIT.get(name, 0), blob))
+                if name in EXPECTED_RUN_EXIT:
+                    continue   # 这一档的判决在退出码里（见 EXPECTED_RUN_EXIT 写的理由），stdout 不作数
                 self.assertNotIn("[FAIL]", proc.stdout, blob)
                 self.assertTrue(proc.stdout.strip(), "%r 跑起来一个字都没说" % name)
                 if name == "screenshot":
@@ -500,6 +548,12 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
                                     "截图那一条路没落产物：%s" % blob)
                     self.assertEqual(png_ihdr(product)[:2], (320, 240),
                                      "产物不是按 --size 给的尺寸：%s" % blob)
+                if name == "viewport_dump":
+                    self.assertTrue(os.path.isfile(product),
+                                    "视口的数据路径没有落产物：%s" % blob)
+                    with open(product, "r", encoding="utf-8") as handle:
+                        self.assertEqual(json.load(handle)["schema"], "mmdm_gui.viewport.dump/1",
+                                         "落下的那份不是视口的数据路径：%s" % blob)
 
     def test_leaving_a_parameter_out_uses_the_declared_default(self):
         #   --size 的默认值不是一句帮助里的字面量：不给它的时候产物就是那个尺寸。
@@ -653,6 +707,120 @@ class TheOldFormsKeepWorkingTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("no_such_entry", blob, blob)
+
+
+
+
+#   协议注入类动词（合成鼠标、按像素拾取、逐行大纲…）只作为**内部**入口的 op 脚本存在，所以面向用户的
+#   那一面（--help 与任何一个入口渲染出来的参数表）里一个字都不许有它们；它们仍然出现在**解析期的点名
+#   拒绝**里 —— 那是判据自己也要能看见它们的地方（下面那条"不是空转"就靠它）。
+#
+#   逐条写清为什么收这几个：窗口 op 语法里的每一个动词都由**这一族**独家声明，所以 --help 里出现它们
+#   就只可能是这一族还在自己印自己的语法。
+#     · 装载 / 保存 / 导出：open-model: open-motion: open-project: save-project: export-baked-vmd:
+#     · 协议注入：outline:（逐行大纲）pixel-of:（按像素拾取）view-mouse:press/move/release/wheel（合成鼠标）
+#     · 看的方式：orbit: pan: zoom: align-camera assemble ledger play:
+#     · 其余脚本动词：dump-bones: trigger: frame:
+#   **不**收进来的（各自写理由，免得这张名单变成"看起来像全部"的糊涂账）：
+#     · pick: / drag: / grab: / select: / scrub: / setkey: / hit: —— 手柄那一族的 --gizmo-op 段也在印它们，
+#       那是那一族自己的帮助（票 07 收）；本票不替它判。
+#     · pose: —— 它是 keypose: 的子串，手柄那一族的帮助里有 keypose:，所以拿它当名字会误判。
+INJECTION_VERBS = ("open-model:", "open-motion:", "open-project:", "save-project:",
+                   "export-baked-vmd:", "outline:", "pixel-of:", "view-mouse:press:",
+                   "view-mouse:move:", "view-mouse:release", "view-mouse:wheel:",
+                   "orbit:", "pan:", "zoom:", "align-camera", "assemble", "ledger",
+                   "dump-bones:", "play:", "trigger:", "frame:")
+PROBE_ENTRY = "window_probe"
+
+
+class TheRealWindowParametersAreStillCollectedTest(unittest.TestCase):
+    """只有真窗口下才有意义的参数（截图）：它被收下了，op 真的跑完了，最后一步才点名拒绝。
+
+    这不是 rc=2 那一档：rc=2 是"什么都没做"，而这里会话已经跑过了 op（判定否 ⇒ rc=1）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.declared = read_declaration()
+        os.makedirs(TMP, exist_ok=True)
+
+    def test_the_table_of_real_window_parameters_matches_the_declarations(self):
+        #   双向：声明里少了或多了一条要真窗口的参数，都红并点名（这张表不许悄悄漂）。
+        for name, _visibility, params in self.declared:
+            wanted = sorted(p for p in params if p in NEEDS_A_REAL_WINDOW.get(name, ()))
+            got = sorted(NEEDS_A_REAL_WINDOW.get(name, ()))
+            with self.subTest(entry=name):
+                problems = set_problems(got, wanted, "入口 %r 里要真窗口的参数" % name)
+                self.assertEqual(problems, [], "%s" % problems)
+
+    def test_the_parameter_is_collected_and_the_run_refuses_it_by_name(self):
+        for name, wanted in sorted(NEEDS_A_REAL_WINDOW.items()):
+            params = declared_params(name, self.declared)
+            self.assertEqual(sorted(wanted), sorted(p for p in wanted if p in params),
+                             "入口 %r 并不声明 %s" % (name, wanted))
+            for param in wanted:
+                with self.subTest(entry=name, parameter=param):
+                    product = tmp_path("real-window-%s-%s.png" % (name, param))
+                    rm(product)
+                    argv = [name]
+                    for other in params:
+                        if other == param:
+                            continue
+                        argv += ["--" + other, SAMPLE_VALUES[other]]
+                    argv += ["--" + param, product]
+                    proc = run_gui(*argv)
+                    blob = text_of(proc)
+                    self.assertNotEqual(proc.returncode, 0,
+                                        "%r 收下了 %r 却给了别的结论：%s" % (name, param, blob))
+                    #   点名在 stderr 上（stdout 那一屏是脚本自己的结论，判据读 stderr 那一行）。
+                    self.assertIn("--" + param, proc.stderr or "",
+                                  "拒绝必须点名那个参数：%s" % (proc.stderr or ""))
+                    self.assertNotEqual(proc.stdout, "",
+                                       "参数被收下了（脚本真的跑过），不是解析期拒绝：%s" % proc.stdout)
+                    self.assertFalse(os.path.exists(product),
+                                     "拒绝却留下了产物：%s" % product)
+
+
+class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
+    """协议注入类动词只作为**内部**入口存在，不出现在面向用户的那一面。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.declared = read_declaration()
+        cls.help = run_gui("--help")
+        cls.listed = listed_entries(cls.help.stdout)
+
+    def test_the_verifying_entry_is_declared_internal(self):
+        visibility = {name: kind for name, kind, _params in self.declared}
+        self.assertEqual(visibility.get(PROBE_ENTRY), "Internal",
+                         "协议注入动词的入口必须是内部的（可见性 %r）" % visibility.get(PROBE_ENTRY))
+        self.assertNotIn(PROBE_ENTRY, self.listed,
+                         "内部入口出现在 --help 的清单里：%s" % self.listed)
+
+    def test_no_injection_verb_is_in_the_user_facing_help(self):
+        blob = self.help.stdout
+        hits = [verb for verb in INJECTION_VERBS if verb in blob]
+        self.assertEqual(hits, [],
+                         "这些协议注入动词出现在 --help 里（面向用户的那一面）：%s" % hits)
+
+    def test_no_injection_verb_is_in_any_rendered_parameter_table(self):
+        hits = []
+        for name, _visibility, _params in self.declared:
+            proc = run_gui("--help", name)
+            table = proc.stdout
+            hits += ["%s/%s" % (name, verb) for verb in INJECTION_VERBS if verb in table]
+        self.assertEqual(hits, [],
+                         "协议注入动词出现在某个入口的参数表里：%s" % hits)
+
+    def test_the_reading_is_not_vacuous(self):
+        #   反证的前提：这些词在产品里**真的**存在（解析期的点名拒绝会把完整语法打出来），
+        #   所以上面那两条不是扫一个空集合。
+        refused = run_gui(PROBE_ENTRY, "--op", "no-such-op:text")
+        blob = text_of(refused)
+        self.assertEqual(refused.returncode, 2, blob)
+        for verb in INJECTION_VERBS:
+            self.assertIn(verb, blob,
+                          "%r 没有把 %r 写进它自己的拒绝文本 ⇒ 这一组判据没有材料" % (PROBE_ENTRY, verb))
 
 
 if __name__ == "__main__":

@@ -393,8 +393,8 @@ class ExportIsThePhysicsOneTest(unittest.TestCase):
         cls.knife_off = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                                 "--output-dir", cls.cli_off_dir, "--start", "0", "--end",
                                 str(FIXTURE_END), "--physics", "off")
-        cls.note = ("\n  GUI : mmdm_gui.exe --window-probe --window-op open-model:%s --window-op "
-                    "open-motion:%s \\\n                     --window-op export-baked-vmd:%s\n"
+        cls.note = ("\n  GUI : mmdm_gui.exe window_probe --op open-model:%s --op "
+                    "open-motion:%s \\\n                     --op export-baked-vmd:%s\n"
                     "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d "
                     "--physics on --profile %s --substeps 2\n"
                     % (FIXTURE_MODEL, FIXTURE_MOTION, cls.product_on, FIXTURE_MODEL, FIXTURE_MOTION,
@@ -832,19 +832,20 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(step["log_delta"], "1", "拒绝也要恰好一行命令日志：%s" % step["raw"])
 
     def test_an_unknown_profile_name_is_refused_by_name(self):
-        proc = run_raw("--window-probe", "--profile", "does-not-exist-yet",
-                       "--window-op", "open-model:" + FIXTURE_MODEL)
+        proc = run_raw("window_probe", "--profile", "does-not-exist-yet",
+                       "--op", "open-model:" + FIXTURE_MODEL)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("does-not-exist-yet", blob, blob)
-        self.assertIn("profiles", blob, blob)
-        self.assertIn("stable", blob, blob)
-        self.assertIn("none", blob, blob)
+        self.assertIn("装不进来", blob, blob)
+        #   以前这条判据还要求拒绝的那一屏里有 "stable" / "none"：那两个字来自**整份用法文本**
+        #   （老解析器拒绝时会把用法打一遍）。现在拒绝只有一句点名文本，所以判的是"它点了名 + 说了装不进来"。
+        self.assertIn("profiles", blob, "拒绝要点名它找过哪些地方：%s" % blob)
         self.assertNotIn("[STEP]", blob, "解析期就拒绝了 ⇒ 一个会话都不该建起来：\n%s" % blob)
 
     def test_a_profile_path_that_does_not_exist_is_refused_at_parse_time(self):
         missing = TMP + "/no-such-profile.json"
-        proc = run_raw("--window-probe", "--profile", missing, "--window-op",
+        proc = run_raw("window_probe", "--profile", missing, "--op",
                        "open-model:" + FIXTURE_MODEL)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
@@ -912,21 +913,27 @@ class FailurePathsTest(unittest.TestCase):
         self.assertFalse(os.path.isfile(absolute(dump) + ".part"), "留下了半个产物：%s.part" % dump)
 
     def test_dump_bones_without_a_path_is_a_parse_error(self):
-        proc = run_raw("--window-probe", "--window-op", "dump-bones:")
+        proc = run_raw("window_probe", "--op", "dump-bones:")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("dump-bones", blob, blob)
         self.assertIn("路径", blob, blob)
 
-    def test_the_new_op_and_flag_are_named_in_the_grammar_and_in_the_help(self):
-        proc = run_raw("--window-probe", "--window-op", "bogus-op:text")
+    def test_the_new_op_and_parameter_are_named_in_the_grammar_and_in_the_entry_help(self):
+        #   op 语法不再进面向用户的那一面（合成鼠标 / 按像素拾取 / 逐行大纲这些协议注入动词
+        #   只作为**内部**入口存在），所以完整语法在**解析期的点名拒绝**里，参数表在那个入口的 --help 里。
+        proc = run_raw("window_probe", "--op", "bogus-op:text")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("dump-bones:<path>", blob,
                       "未知 op 的报错里要给出**完整**语法（新 op 没被登记会看不见）：\n%s" % blob)
-        helped = text_of(run_raw("--help"))
-        self.assertIn("dump-bones:<path>", helped, helped)
-        self.assertIn("--profile <name|path>", helped, helped)
+        helped = run_raw("--help", "window_probe")
+        helped_text = text_of(helped)
+        self.assertEqual(helped.returncode, 0, helped_text)
+        for needle in ("--op <value>", "--profile <value>", "--shot <value>"):
+            self.assertIn(needle, helped_text, helped_text)
+        self.assertNotIn("window_probe", run_raw("--help").stdout,
+                         "内部入口不许出现在 --help 的入口清单里")
 
     def test_the_default_session_profile_is_the_physics_one(self):
         proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
@@ -955,9 +962,9 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
             candidate = os.path.join(source, name)
             if os.path.isfile(candidate):
                 shutil.copy2(candidate, os.path.join(cls.isolated, name))
-        cls.ops = ["--window-op", "open-model:" + os.path.join(ROOT, FIXTURE_MODEL),
-                   "--window-op", "open-motion:" + os.path.join(ROOT, FIXTURE_MOTION),
-                   "--window-op", "frame:%d" % FIXTURE_FRAME]
+        cls.ops = ["--op", "open-model:" + os.path.join(ROOT, FIXTURE_MODEL),
+                   "--op", "open-motion:" + os.path.join(ROOT, FIXTURE_MOTION),
+                   "--op", "frame:%d" % FIXTURE_FRAME]
         cls.named = cls.probe(cls.environment.exe, ROOT, {})
         cls.builtin = cls.probe(os.path.join(cls.isolated, "mmdm_gui.exe"), cls.isolated,
                                 {"MMDM_PROFILES_DIR": cls.empty})
@@ -968,7 +975,7 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
         env["PATH"] = cls.environment.qt_bin + os.pathsep + env.get("PATH", "")
         env["QT_QPA_PLATFORM"] = "offscreen"
         env.update(extra)
-        return subprocess.run([exe, "--window-probe", *cls.ops], capture_output=True, text=True,
+        return subprocess.run([exe, "window_probe", *cls.ops], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=900, env=env, cwd=cwd)
 
     def test_the_isolated_run_really_has_no_named_profile(self):

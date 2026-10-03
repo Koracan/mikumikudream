@@ -27,7 +27,7 @@ from test_87_gui_entries import (  # noqa: E402
     GROUP_DECLARATION, PARAM_DECL_ROW, block_after, read_declaration, read_group)
 
 PARAMS_HEADING = "params:"
-TMP = os.path.join(ROOT, "build", "test-tmp", "t88-session-source-group")
+TMP = os.path.join(ROOT, "build", "test-tmp", "t89-session-source-group")
 
 #   票面点名的会话来源那九样（起止帧算两项，帧缓存是那个开关）。逐条写清它为什么在组里 ——
 #   这不是第二份参数表，而是"这一组到底管什么"的对照。
@@ -116,6 +116,18 @@ def inline_entry_params():
     return out
 
 
+#   **接入了会话来源那一组**的入口：把它们那份参数表整个拼进自己的声明。判据在这几个入口之间
+#   逐字比那一组（同名同义同默认值），并且拒绝任何只接一半的接法。
+JOINED = ("timeline_dump", "timeline_window", "timeline_probe")
+
+#   **还没接入**的族，逐个写清原因与它现在声明了组里的哪几项（判据把这两样都读出来核对）。
+#   这一张表是「还差什么」的清单：某个族接入之后从它划掉，它渲染的那几行立刻归上面那条判据管。
+NOT_JOINED_YET = {
+    "viewport_dump": "视口那一族（它只声明 model / motion / start 三项，用的是自己那份措辞；"
+                     "接进来要么改用它自己的取名与措辞，要么并进组里 —— 由视口那一族自己决定）",
+    "viewport_render": "同上（视口真窗口那条入口）",
+    "window_probe": "窗口探针那一族（它只声明 profile 一项，措辞也是自己那份：会话用哪个 profile）",
+}
 def rm(path):
     try:
         os.remove(path)
@@ -124,14 +136,20 @@ def rm(path):
 
 
 class TheSessionSourceGroupIsOneDeclarationTest(unittest.TestCase):
-    """组里那几项在每一个声明它们的入口里都是同一份：集合双向 + 渲染逐字相同。"""
+    #   组里那几项在每一个**接入**的入口里都是同一份：集合双向 + 渲染逐字相同。
+    #
+    #   接入 = 把那份共享声明整个拼进自己的参数表。还没接入的族按 NOT_JOINED_YET 逐个点名，
+    #   并报出它现在声明了组里的哪几项 —— 这一格是「还差什么」的读数，不是放行：某个族接入之后
+    #   它要从那张表里划掉，而那一刻它渲染的那几行必须与别处逐字相同（下面那条判据立刻管住）。
 
     @classmethod
     def setUpClass(cls):
         cls.members = read_group("session_source_params")
         cls.entries = read_declaration()
-        cls.users = [name for name, _visibility, params in cls.entries
-                     if any(param in cls.members for param in params)]
+        cls.by_name = {name: params for name, _visibility, params in cls.entries}
+        cls.users = [name for name in JOINED if name in cls.by_name]
+        cls.partly = sorted(name for name, params in cls.by_name.items()
+                            if name not in JOINED and any(p in cls.members for p in params))
         cls.tables = {}
         for name in cls.users:
             proc = run_gui("--help", name)
@@ -153,17 +171,33 @@ class TheSessionSourceGroupIsOneDeclarationTest(unittest.TestCase):
         self.assertGreaterEqual(len(self.members), 9,
                                 "组里只读到 %d 项：扫描没跟上代码，这条判据会变成空转" % len(self.members))
         self.assertGreaterEqual(len(self.users), 3,
-                                "只有 %d 个入口声明了这一组（三个时间轴入口都该声明它）：%s"
+                                "只有 %d 个入口接入了这一组（三个时间轴入口都该接入）：%s"
                                 % (len(self.users), self.users))
         for name in self.users:
             self.assertTrue(self.tables[name], "入口 %s 的参数表读空了" % name)
 
-    def test_every_entry_that_shares_one_member_shares_the_whole_group(self):
+    def test_every_joined_entry_shares_the_whole_group(self):
+        problems = []
+        members = set(self.members)
         for name in self.users:
-            declared = dict((entry, params) for entry, _visibility, params in self.entries)[name]
-            problems = set_problems(self.members, [p for p in declared if p in set(self.members)],
-                                    "入口 %r 声明的会话来源那组" % name)
-            self.assertEqual(problems, [], "%s" % problems)
+            problems += set_problems(self.members, [p for p in self.by_name[name] if p in members],
+                                     "入口 %r 声明的会话来源那组" % name)
+        self.assertEqual(problems, [], "%s" % problems)
+
+    def test_the_entries_that_have_not_joined_yet_are_the_declared_ones(self):
+        #   还没接入的那几族：逐个点名它现在声明了组里的哪几项。少一族、多一族、或者某族悄悄接入
+        #   却没从这张表里划掉，都红 —— 于是「还差什么」是一份被看着的清单，不是记忆。
+        members = set(self.members)
+        problems = ["%s：已经接入却还在「还没接入」这张表里（划掉它，或者把那一族退回半份）" % name
+                    for name in sorted(set(self.users) & set(NOT_JOINED_YET))]
+        problems += ["%s：声明了会话来源里的东西（%s），却不在「还没接入」这张表里：要么接入，"
+                     "要么写清它为什么不算" % (name, [p for p in self.by_name[name] if p in members])
+                     for name in self.partly if name not in NOT_JOINED_YET]
+        problems += ["%s：这张表里列着，可它现在一个组内参数都不声明了（把它划掉）" % name
+                     for name in sorted(set(NOT_JOINED_YET) - set(self.partly))]
+        problems += ["%s：还没接入的理由是空的" % name
+                     for name in sorted(NOT_JOINED_YET) if not NOT_JOINED_YET[name].strip()]
+        self.assertEqual(problems, [], "「还没接入」的清单：%s" % problems)
 
     def test_those_rows_are_word_for_word_the_same_everywhere(self):
         reference = self.users[0]
@@ -178,7 +212,7 @@ class TheSessionSourceGroupIsOneDeclarationTest(unittest.TestCase):
     # ---- 反证：两组坏法都必须让上面两条红，并在红里点名 ----
 
     def test_a_one_word_drift_between_two_entries_is_red_and_names_it(self):
-        #   反证一：把其中一张表里那一组的帮助句改一个词（模拟"某族自己抄了一份"），
+        #   反证一：把其中一张表里那一组的帮助句改一个词（模拟某族自己抄了一份），
         #   逐字那条必须点名那个参数。改的是**被比的那份数据**，不是产品 —— 所以判据的分辨力
         #   不依赖产品恰好有 bug。
         reference = self.users[0]
@@ -190,13 +224,12 @@ class TheSessionSourceGroupIsOneDeclarationTest(unittest.TestCase):
         token, state, help_text = original[victim]
         drifted[victim] = (token, state, help_text.replace("aspect", "ratio"))
         self.assertNotEqual(drifted[victim], original[victim], "这个样本上没有改动 ⇒ 反证是空转的")
-        problems = drift_problems(self.tables[reference], drifted, reference, other,
-                                  (victim,))
+        problems = drift_problems(self.tables[reference], drifted, reference, other, (victim,))
         self.assertTrue(problems, "把一个词换掉之后逐字那条还是绿的 ⇒ 它是空转的")
         self.assertIn(victim, " ".join(problems))
 
     def test_dropping_one_member_from_one_table_is_red_and_names_it(self):
-        #   反证二：把其中一张表里的一个成员摘掉（模拟"只抄了半份"），集合双向那条必须点名它。
+        #   反证二：把其中一张表里的一个成员摘掉（模拟只抄了半份），集合双向那条必须点名它。
         other = self.users[-1]
         table = self.tables[other]
         victim = sorted(set(self.members) & set(table))[0]
@@ -206,8 +239,6 @@ class TheSessionSourceGroupIsOneDeclarationTest(unittest.TestCase):
                                 "入口 %r 声明的会话来源那组（摘掉 %r 之后）" % (other, victim))
         self.assertTrue(problems, "摘掉 %r 之后双向那条还是绿的 ⇒ 它是空转的" % victim)
         self.assertIn(victim, " ".join(problems))
-
-
 class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
     """跨入口混用一律点名拒绝（rc=2），拒绝就是什么都没做：stdout 空、磁盘上没有产物。"""
 

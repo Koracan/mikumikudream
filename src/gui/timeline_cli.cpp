@@ -248,19 +248,22 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
 
     //   「工程装载与其余会话来源参数互斥」这条判决仍然在（两个来源必然漂）：点名那个撞上的参数，
     //   什么都没做，退出码 2 —— 与「参数不合法」是同一件事、同一码。
+    //   这里记的是**不带 "--" 的参数名**：拼写在下面一次性加前缀（与入口表 refuse() 同一套写法）。
+    //   差别不是口味 —— 一个入口的参数**不是 flag 拼写**，所以它不该以「一个 flag 字面量」的形状
+    //   出现在源码里（帮助的第一段只列 flag 拼写，判据按那个集合逐名核对）。
     if (!request.project_load_path.empty()) {
         const char *conflict = nullptr;
-        if (!request.model_path.empty()) conflict = "--model";
-        else if (!request.motion_path.empty()) conflict = "--motion";
-        else if (!request.ik_graph_path.empty()) conflict = "--ik-graph";
-        else if (parsed.has("start")) conflict = "--start";
-        else if (parsed.has("end")) conflict = "--end";
-        else if (parsed.has("profile")) conflict = "--profile";
-        else if (parsed.has("substeps")) conflict = "--substeps";
-        else if (parsed.has("camera-aspect")) conflict = "--camera-aspect";
-        else if (parsed.has("no-frame-cache")) conflict = "--no-frame-cache";
+        if (!request.model_path.empty()) conflict = "model";
+        else if (!request.motion_path.empty()) conflict = "motion";
+        else if (!request.ik_graph_path.empty()) conflict = "ik-graph";
+        else if (parsed.has("start")) conflict = "start";
+        else if (parsed.has("end")) conflict = "end";
+        else if (parsed.has("profile")) conflict = "profile";
+        else if (parsed.has("substeps")) conflict = "substeps";
+        else if (parsed.has("camera-aspect")) conflict = "camera-aspect";
+        else if (parsed.has("no-frame-cache")) conflict = "no-frame-cache";
         if (conflict != nullptr) {
-            return refuse(message, "[FAIL] entry '" + entry + "' cannot take " + conflict +
+            return refuse(message, "[FAIL] entry '" + entry + "' cannot take --" + conflict +
                                    " together with --project-load: every session-source parameter (model / "
                                    "motion / profile / substeps / start / end / ik-graph / frame cache / "
                                    "camera aspect) is inside that project file, and two sources would "

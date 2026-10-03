@@ -83,6 +83,41 @@ bool prepare_scene(const ViewportArgs &args, ViewportScene *scene) {
     return true;
 }
 
+//   拒绝的那一句只有一处措辞（gui/entries.cpp 的 refuse_entry），这里是它的一个薄壳：入口名、
+//   退出码与文本都从那一份来，本文件只负责说清「哪一个参数、为什么」。
+ViewportArgs refuse_for(const Entry& entry, const std::string& detail, const std::string& because)
+{
+    const EntryArgs refused = refuse_entry(entry, detail, because);
+    ViewportArgs args;
+    args.entry = entry.name;
+    args.refused = true;
+    args.exit_code = refused.exit_code;
+    args.message = refused.message;
+    return args;
+}
+
+//   后端名的接受集合与判定读的是同一份名单（gui/rhi_names.h 的那一份实现），这里不抄第二遍；
+//   这一对函数只是把「它收不收这个名字」与「那一列长什么样」摆出来，好让拒绝文本按新口径渲染。
+bool backend_accepted(const std::string& name)
+{
+    std::string wanted = name;
+    for (char& c : wanted) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    for (const std::string& accepted : rhi_names()) {
+        if (wanted == accepted) return true;
+    }
+    return false;
+}
+
+std::string accepted_backends_text()
+{
+    std::string text;
+    for (const std::string& accepted : rhi_names()) {
+        if (!text.empty()) text += " / ";
+        text += accepted;
+    }
+    return text;
+}
+
 std::string scene_summary(const ViewportScene &scene) {
     std::size_t vertices = 0;
     std::size_t triangles = 0;
@@ -103,8 +138,8 @@ void print_backend_notes(const ViewportArgs &args) {
     const std::string env_error = rhi_environment_error(args.request.api);
     if (!env_error.empty()) {
         std::printf("[WARN] %s\n", env_error.c_str());
-        std::printf("[WARN] （--viewport-dump 不建 RHI，所以这份数据不受影响；"
-                    "但上面那条会拦住 --viewport-render/裸窗口的启动。）\n");
+        std::printf("[WARN] （viewport_dump 不建 RHI，所以这份数据不受影响；"
+                    "但上面那条会拦住 viewport_render / 裸窗口的启动。）\n");
     }
 }
 
@@ -181,6 +216,8 @@ FramebufferShot save_framebuffer_png(const QImage &image, const QString &path,
     return outcome;
 }
 
+//   旧形态的用法段：这一族的解析器已经删掉（三个形态都是入口，参数表由 "--help <入口>" 渲染），
+//   这段**暂留**是因为整块「用法文本拼接」由整条命令面改造的收尾那一段统一收走；收走之前它仍被 --help 拼出去。
 std::string viewport_usage_text() {
     std::string names;
     for (const std::string &name : rhi_names()) {
@@ -214,203 +251,106 @@ std::string viewport_usage_text() {
                );
 }
 
-ViewportArgs parse_viewport_args(int argc, char **argv) {
+//   argv 的这一段已经由**声明表**按声明收过（没声明的名字在解析期就 rc=2 了，退出码与那句
+//   点名问的是同一份映射）。这里做的是剩下的那半：取值合不合法、够不够用、够不够成一份场景。
+ViewportArgs viewport_args_from_entry(const Entry& entry, const EntryArgs& parsed) {
     ViewportArgs args;
+    args.entry = entry.name;
     args.scene.instances_spec = kDefaultInstancesSpec;
-    args.scene.width = 1280;
-    args.scene.height = 800;
+    args.scene.width = kDefaultScreenshotWidth;
+    args.scene.height = kDefaultScreenshotHeight;
     if (const char *corrupt = std::getenv("MMDM_VIEWPORT_CORRUPT_VERTEX")) {
         args.scene.corrupt_vertex = corrupt;
     }
 
-    bool has_dump = false;
-    bool has_render = false;
-    bool has_probe = false;
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg(argv[i]);
-        if (arg == "--viewport-dump") has_dump = true;
-        if (arg == "--viewport-render") has_render = true;
-        if (arg == "--rhi-probe") has_probe = true;
-    }
-    if (!has_dump && !has_render && !has_probe) return args;   // 完全不管命令行（既有形状不变）
-    args.requested = true;
+    args.dump_path = QString::fromStdString(parsed.value("output"));
+    args.shot_path = QString::fromStdString(parsed.value("shot"));
+    args.scene.model_path = parsed.value("model");
+    args.scene.motion_path = parsed.value("motion");
+    args.scene.camera_path = parsed.value("camera");
+    //   不给就是那一份默认值（kDefaultInstancesSpec：帮助句、装配与脚本读的是同一个常量）。
+    if (!parsed.value("instances").empty()) args.scene.instances_spec = parsed.value("instances");
 
-    bool cli_rhi_given = false;
-    std::string cli_rhi;
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg(argv[i]);
-        const auto value = [&](const char *what, std::string *out) -> bool {
-            if (i + 1 >= argc) {
-                args.error = true;
-                args.message = std::string("[FAIL] ") + what + " 需要一个值（" + arg + " 后面什么都没有）";
-                return false;
-            }
-            *out = argv[++i];
-            return true;
-        };
-        std::string text;
-        if (arg == "--viewport-dump") {
-            if (!args.dump_path.isEmpty()) {
-                args.error = true;
-                args.message = "[FAIL] --viewport-dump 给了两次（只认一个输出路径）";
-                return args;
-            }
-            if (!value("--viewport-dump", &text)) return args;
-            args.dump_path = QString::fromLocal8Bit(text.c_str());
-            continue;
+    long long number = 0;
+    for (const char *frame_parameter : {"start", "frame"}) {
+        const std::string name = frame_parameter;
+        if (parsed.value(name).empty()) continue;
+        if (!parse_int_arg(parsed.value(name), &number)) {
+            return refuse_for(entry, name + " needs a decimal integer, got '" + parsed.value(name) + "'",
+                              "a frame is a whole number");
         }
-        if (arg == "--viewport-render") {
-            if (args.mode != ViewportMode::None) {
-                args.error = true;
-                args.message = "[FAIL] --viewport-render 与别的视口模式不能同时用（一次只做一个）";
-                return args;
-            }
-            args.mode = ViewportMode::Render;
-            continue;
+        if (number < 0) {
+            return refuse_for(entry, name + " is " + int_text(number) + ", and frames are never negative",
+                              "the frame to evaluate from and the frame to show both start at 0");
         }
-        if (arg == "--rhi-probe") {
-            
-            if (args.mode == ViewportMode::Render || !args.dump_path.isEmpty()) {
-                args.error = true;
-                args.message = "[FAIL] --rhi-probe 与别的视口模式不能同时用（一次只做一个）";
-                return args;
-            }
-            args.mode = ViewportMode::RhiProbe;
-            continue;
-        }
-        if (arg == "--viewport-shot") {
-            if (!value("--viewport-shot", &text)) return args;
-            args.shot_path = QString::fromLocal8Bit(text.c_str());
-            continue;
-        }
-        if (arg == "--model") {
-            if (!value("--model", &args.scene.model_path)) return args;
-            continue;
-        }
-        if (arg == "--motion") {
-            if (!value("--motion", &args.scene.motion_path)) return args;
-            continue;
-        }
-        if (arg == "--camera") {
-            if (!value("--camera", &args.scene.camera_path)) return args;
-            continue;
-        }
-        if (arg == "--instances") {
-            if (!value("--instances", &args.scene.instances_spec)) return args;
-            continue;
-        }
-        if (arg == "--rhi") {
-            if (!value("--rhi", &cli_rhi)) return args;
-            cli_rhi_given = true;
-            continue;
-        }
-        if (arg == "--frame" || arg == "--start" || arg == "--viewport-print-vertices") {
-            if (!value(arg.c_str(), &text)) return args;
-            long long number = 0;
-            if (!parse_int_arg(text, &number)) {
-                args.error = true;
-                args.message = "[FAIL] " + arg + " 需要一个十进制整数，拿到 '" + text + "'";
-                return args;
-            }
-            if (arg == "--frame") args.scene.frame = static_cast<int>(number);
-            if (arg == "--start") args.scene.start_frame = static_cast<int>(number);
-            if (arg == "--viewport-print-vertices") {
-                if (number < 0) {
-                    args.error = true;
-                    args.message = "[FAIL] --viewport-print-vertices 必须 >= 0（0 = 全打）";
-                    return args;
-                }
-                args.scene.print_vertices = static_cast<int>(number);
-            }
-            continue;
-        }
-        if (arg == "--viewport-size") {
-            if (!value("--viewport-size", &text)) return args;
-            QString why;
-            int width = 0;
-            int height = 0;
-            if (!parse_screenshot_size(QString::fromLocal8Bit(text.c_str()), &width, &height, &why)) {
-                args.error = true;
-                args.message = "[FAIL] --viewport-size：" + why.toStdString();
-                return args;
-            }
-            args.scene.width = width;
-            args.scene.height = height;
-            continue;
-        }
-        if (arg == "--help" || arg == "-h") {
-            args.help = true;
-            continue;
-        }
-        if (arg == "--version" || arg == "-v" || arg == "--self-test" || arg == "--smoke-test" ||
-            arg == "--python" || arg == "--screenshot" || arg == "--screenshot-size") {
-            args.error = true;
-            args.exit_code = 1;
-            args.message = "[FAIL] " + arg +
-                           " 不能与视口模式同时用（视口模式只认 --viewport-dump / --viewport-render / "
-                           "--rhi-probe 与它们的数据参数；各模式见 --help）";
-            return args;
-        }
-        args.error = true;
-        args.exit_code = 2;
-        args.message = "[FAIL] 未知参数：" + arg;
-        return args;
-    }
-
-    if (args.help) return args;
-    if (args.mode == ViewportMode::None) {
-        if (!args.dump_path.isEmpty()) {
-            args.mode = ViewportMode::Dump;
-        } else {
-            args.error = true;
-            args.message = "[FAIL] 视口模式参数不完整：--viewport-dump <file> / --viewport-render / --rhi-probe 三选一";
-            return args;
-        }
-    }
-    if (!args.shot_path.isEmpty() && args.mode != ViewportMode::Render) {
-        args.error = true;
-        args.exit_code = 1;
-        args.message = "[FAIL] --viewport-shot 只在 --viewport-render 下有意义"
-                       "（--viewport-dump 只写 JSON、--rhi-probe 连窗口都没有）";
-        return args;
-    }
-    if (args.mode != ViewportMode::RhiProbe && args.scene.model_path.empty()) {
-        args.error = true;
-        args.exit_code = 1;
-        args.message = "[FAIL] 视口需要 --model <pmx>：几何来自求值器自己的蒙皮结果，没有模型就没有几何";
-        return args;
-    }
-    if (args.scene.start_frame < 0 || args.scene.frame < 0) {
-        args.error = true;
-        args.exit_code = 1;
-        args.message = "[FAIL] --start/--frame 不许是负数";
-        return args;
+        if (name == "start") args.scene.start_frame = static_cast<int>(number);
+        else args.scene.frame = static_cast<int>(number);
     }
     if (args.scene.frame < args.scene.start_frame) {
-        args.error = true;
-        args.exit_code = 1;
-        args.message = "[FAIL] --frame (" + int_text(args.scene.frame) + ") 早于 --start (" +
-                       int_text(args.scene.start_frame) + ")";
-        return args;
+        return refuse_for(entry, "--frame " + int_text(args.scene.frame) + " is before --start " +
+                                       int_text(args.scene.start_frame),
+                          "the frame to show has to be evaluated first");
     }
 
+    if (!parsed.value("print-vertices").empty()) {
+        if (!parse_int_arg(parsed.value("print-vertices"), &number)) {
+            return refuse_for(entry,
+                              "--print-vertices needs a decimal integer, got '" +
+                                  parsed.value("print-vertices") + "'",
+                              "how many vertices to write is a whole number");
+        }
+        if (number < 0) {
+            return refuse_for(entry, "--print-vertices is " + int_text(number) + ", and it is never negative",
+                              "0 already means all of them");
+        }
+        args.scene.print_vertices = static_cast<int>(number);
+    }
+
+    const std::string size = parsed.value("viewport-size");
+    if (!size.empty()) {
+        QString why;
+        if (!parse_screenshot_size(QString::fromStdString(size), &args.scene.width, &args.scene.height,
+                                   &why)) {
+            return refuse_for(entry, "--viewport-size " + size + " is not a size: " + why.toStdString(),
+                              "write it as width x height, both sides above zero");
+        }
+    }
+
+    //   后端：判定问 resolve_rhi_request（渲染后端的选择逻辑不归这一段改），**文本**在这里按
+    //   新口径渲染：接受集合来自那一份名单，写错的名字点名拒绝，绝不静默退化成默认后端。
     const char *env_rhi = std::getenv("MMDM_RHI_BACKEND");
     const std::string env_name = env_rhi == nullptr ? std::string() : std::string(env_rhi);
+    const std::string cli_name = parsed.value("backend");
+    const bool cli_given = parsed.has("backend");
     const RhiArgs resolved =
-        resolve_rhi_request(cli_rhi, cli_rhi_given, env_name, env_rhi != nullptr);
+        resolve_rhi_request(cli_name, cli_given, env_name, env_rhi != nullptr);
     if (!resolved.ok) {
-        args.error = true;
-        args.exit_code = 2;
-        args.message = resolved.error;
-        return args;
+        const std::string accepted = accepted_backends_text();
+        if (cli_given && !backend_accepted(cli_name)) {
+            return refuse_for(entry, "--backend " + cli_name + " is not a render backend this build accepts",
+                              "it accepts " + accepted +
+                                  ", and a misspelled name is never quietly turned into the default one");
+        }
+        if (env_rhi != nullptr && !backend_accepted(env_name)) {
+            return refuse_for(entry,
+                              "$MMDM_RHI_BACKEND " + env_name + " is not a render backend this build accepts",
+                              "it accepts " + accepted +
+                                  ", and a misspelled name is never quietly turned into the default one");
+        }
+        return refuse_for(entry, "--backend " + cli_name + " and $MMDM_RHI_BACKEND " + env_name +
+                                       " ask for two different backends",
+                          "neither source is allowed to win by guessing; give only one of them (" +
+                              accepted + ")");
     }
     args.request = resolved.request;
-    if (!cli_rhi_given && env_rhi != nullptr) args.request.explicit_request = true;
+    //   来源那句也按新口径说（它会被打进 [INFO] 那一行：requested_backend=d3d11 (<source>)）。
+    if (cli_given) args.request.source = "the --backend parameter";
+    if (!cli_given && env_rhi != nullptr) args.request.explicit_request = true;
     return args;
 }
 
 int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
-    if (args.mode == ViewportMode::Dump) {
+    if (args.entry == "viewport_dump") {
         ViewportScene scene;
         if (!prepare_scene(args, &scene)) return 1;
         const std::string json = viewport_scene_json(scene, args.scene);
@@ -429,7 +369,7 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
         return 0;
     }
 
-    if (args.mode == ViewportMode::RhiProbe) {
+    if (args.entry == "rhi_probe") {
         QApplication app(argc, argv);
         std::printf("[INFO] gui rhi probe: requested=%s (%s) %s\n", args.request.name.c_str(),
                     args.request.source.c_str(), rhi_environment_report().c_str());
@@ -517,7 +457,7 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
     if (!args.shot_path.isEmpty()) {
         const QImage image = viewport->grabFramebuffer();
         const FramebufferShot shot =
-            save_framebuffer_png(image, args.shot_path, QString::fromUtf8("--viewport-shot"));
+            save_framebuffer_png(image, args.shot_path, QString::fromUtf8("the --shot parameter"));
         if (!shot.ok) {
             std::fprintf(stderr, "%s\n", shot.failure.toStdString().c_str());
             std::fprintf(stderr, "[FAIL] gui viewport render: 截图失败（渲染本身是好的，见上一行）\n");
@@ -535,7 +475,7 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
                                std::max(1, viewport->height()))
                     .c_str());
     std::printf("[INFO] gui viewport render: 上传指纹来自 ViewportScene::instances[i].vertices/indices "
-                "这两个 vector 本身（上传之后按同一批字节再算一次）⇒ 与 --viewport-dump 的 "
+                "这两个 vector 本身（上传之后按同一批字节再算一次）⇒ 与 viewport_dump 的 "
                 "fingerprint 逐字相同才是「同一份数据」。\n");
     std::fflush(stdout);
     return 0;

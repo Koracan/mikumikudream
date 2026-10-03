@@ -453,7 +453,7 @@ void Viewport::deliver_view_event(QEvent *event) {
             view_nav_events_.last_failure =
                 std::string("[FAIL] viewport: Qt 没有把合成的鼠标/滚轮事件投递给控件（type=") +
                 std::to_string(static_cast<int>(event->type())) + "）：控件留下的字据里事件计数一个都没涨。"
-                "这条路要么换平台插件、要么走 GizmoMouseDelivery::Direct（--window-probe 的默认那条）。"
+                "这条路要么换平台插件、要么走 GizmoMouseDelivery::Direct（window_probe 入口的默认那条）。"
                 "不静默退回：投递方式是被调用方点名的。";
         }
         return;

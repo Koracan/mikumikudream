@@ -70,7 +70,8 @@ ACTION_LINE = re.compile(
 # 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
 # 会落产物的 op 不进账：第二次调用要的是**新产物**，不是上一次那一个。
 PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
-PRODUCT_MODES = ("--window-shot", "--screenshot", "--viewport-dump", "timeline_dump",
+PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "viewport_dump",
+                 "timeline_dump",
                  "--gizmo-dump", "--project-save")
 LAUNCHES = {}
 
@@ -90,7 +91,7 @@ def reusable(argv, ops):
 def launch(program, base, ops, env, timeout, serves_prefixes=False):
     argv = list(base)
     for op in ops:
-        argv += ["--window-op", op]
+        argv += ["--op", op]
     key = launch_key(program, base, env)
     for recorded, proc, prefixes in LAUNCHES.get(key, ()):
         if recorded == ops or (prefixes and recorded[:len(ops)] == ops):
@@ -125,7 +126,7 @@ def probe_launch(serves_prefixes, *ops, **kwargs):
     profile = kwargs.pop("profile", "none")
     if kwargs:
         raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
-    base = ["--window-probe"]
+    base = ["window_probe"]
     if profile is not None:
         base += ["--profile", profile]
     program, env = probe_env(platform, extra)
@@ -349,13 +350,13 @@ class ViewportPixelTest(ProbeCase):
         proc = run_probe(*(FIXTURE + ["frame:5"]))
         self.assertEqual(proc.returncode, 0, text_of(proc))
         line = viewports(proc)[2]
-        dump = run_gui("--viewport-dump", dump_path("dump-5.json"),
+        dump = run_gui("viewport_dump", "--output", dump_path("dump-5.json"),
                        "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                        "--frame", "5", "--viewport-size", "%dx%d" % size)
         self.assertEqual(dump.returncode, 0, text_of(dump))
         aspect, camera = dump_camera(dump)
         self.assertEqual(line["aspect"], aspect,
-                         "探针的 aspect=%s 与 --viewport-dump --viewport-size %dx%d 的 %s 不同 —— "
+                         "探针的 aspect=%s 与 viewport_dump --viewport-size %dx%d 的 %s 不同 —— "
                          "装配没有用真控件像素（票 01 那个常数又回来了？）\n%s"
                          % (line["aspect"], size[0], size[1], aspect, line["raw"]))
         self.assertEqual(line["camera"], camera,
@@ -616,7 +617,7 @@ class RealWindowUploadTest(ProbeCase):
         size = (int(line["width"]), int(line["height"]))
         pixels = [row for row in proc.stdout.splitlines() if row.startswith("[PIXELS]")][2].strip()
         self.assertIn("widget=%dx%d" % size, pixels, pixels)
-        dump = run_gui("--viewport-dump", dump_path("dump-real.json"),
+        dump = run_gui("viewport_dump", "--output", dump_path("dump-real.json"),
                        "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                        "--frame", "5", "--viewport-size", "%dx%d" % size)
         self.assertEqual(dump.returncode, 0, text_of(dump))
@@ -648,12 +649,17 @@ class ContractTest(ProbeCase):
         for op_name in ("assemble", "ledger", "play"):
             self.assertNotIn(op_name, names, names)
 
-    def test_the_help_lists_the_new_ops_and_says_they_need_a_real_window(self):
-        proc = run_gui("--help")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
+    def test_the_refusal_lists_the_new_ops_and_the_help_does_not(self):
+        #   窗口 op 语法不再印在面向用户的那一面（协议注入动词只作为**内部**入口存在），
+        #   所以"新 op 登记了没有"这条判据改读**解析期的点名拒绝**：那里给的是完整语法。
+        refused = run_gui("window_probe", "--op", "no-such-op:text")
+        blob = text_of(refused)
+        self.assertEqual(refused.returncode, 2, blob)
         for word in ("assemble", "ledger", "play:<滴答数>"):
-            self.assertIn(word, blob, blob)
+            self.assertIn(word, blob, "未知 op 的报错里要给出**完整**语法：%s" % blob)
+        helped = run_gui("--help")
+        self.assertEqual(helped.returncode, 0, text_of(helped))
+        self.assertNotIn("window_probe", helped.stdout, helped.stdout)
 
 
 if __name__ == "__main__":

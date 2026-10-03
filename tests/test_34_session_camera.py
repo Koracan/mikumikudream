@@ -130,7 +130,7 @@ def timeline_dump(name, *argv, **kwargs):
 
 def viewport_dump(name, *argv, **kwargs):
     path = os.path.join(TMP, name)
-    proc = run_gui("--viewport-dump", path, "--model", kwargs.pop("model", MODEL),
+    proc = run_gui("viewport_dump", "--output", path, "--model", kwargs.pop("model", MODEL),
                    "--viewport-size", "1280x800", *argv, env=kwargs.pop("env", None))
     return proc, read_json(path)
 
