@@ -120,6 +120,37 @@ miku 那 230 行全部是**模式 2**（physics-and-bone）骨的**位置**：�
 `grep bone_pose tests/test_05_physics.py` 命中的三条都在合成场景上，实测那三个场景 0 条不同。
 
 
+## 4.2 判据 C 的"先红"原文（改动前那一跑）
+
+改动前的 exe（master `f4cc47d`、同树构建，sha256 9cb8ec62f985）面对同一份"另一个世界"的 profile
+（stable 的副本，只改 frame_rate=60 / gravity=(0,-50,0) / 默认 N=4）：
+
+    === BEFORE ===
+    rc=0
+    [WARN] --profile '.dsh/tmp/t13-selftest/other-world.json' has NO effect on physics_selftest: ...; unknown profile
+           '...': falling back to the builtin default (named profiles arrive with ticket 05)
+
+改动后：
+
+    === AFTER ===
+    rc=1
+    [INFO] world: physics_selftest is its own independent world -- a compiled-in recipe (frame_rate=30,
+           gravity=(0, -98, 0), default N=2, its own 50x1x50 ground box and two unit boxes at y=10) that reads
+           NO profile file. ...
+    [FAIL] physics_selftest: --profile '...' resolves to a profile this self check cannot honor: ...
+           Conflicting field(s): frame_rate=60.000000 (the compiled-in recipe is 30); gravity=(0, -50, 0)
+           (the compiled-in recipe is (0, -98, 0)); default N=4 (the compiled-in recipe is 2). Use bake /
+           dump_bones / export_abc / physics_probe when a named profile has to be resolved -- or drop --profile ...
+
+正控（必须仍然绿）：`--profile stable` / `--profile builtin` / `--profile does-not-exist-yet` /
+路径打错 四种都 rc=0 + 点名 WARN（既有调用方的那四条断言一字不动）。
+
+## 4.3 合并 master 之后
+
+分支上第 4 个 commit 之前 master 已经前进（T15 落地：`src/physics/math.h` + `bullet_physics_stepper.cpp`
+的建世界数学收成一处）。`git merge master` 自动合并（我这一侧的两处 `no_pose_seed_red_arm()` 判据点都在），
+重跑墙：**同样 7 条产物、同样的新哈希**（exe 4a85762288fa）—— T15 的数学合并一个字节都没动这些产物。
+
 ## 5. 仓库内 recorded bytes 的重锚
 
 **一条都不用重锚（实测）**：仓库里没有任何拿**探针产物**或 `selftest stdout` 当基线的 recorded bytes ——
