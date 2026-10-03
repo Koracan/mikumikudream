@@ -267,6 +267,30 @@ def write_staging_attributes(stage_root, lines):
                  % (path, common.STAGING_ATTRIBUTES_RULE))
 
 
+def copy_shipped_text_files(stage, lines):
+    """先把**按字节搬进来**的那些随包文本放进暂存目录 —— 必须在读菜单清单**之前**。
+
+    为什么：菜单名是按语言从那份目录里取的（tr()），所以读它的时候目录必须已经在包里；
+    否则 tr() 回落成 key，于是每一份 README 的菜单那一节都会印一串 key，而判据是拿同一个二进制
+    在**同一种语言**下报的菜单清单来对账的（那时它读到的是真名字）⇒ 红，而且红得莫名其妙。
+    """
+    rc = 0
+    for entry in common.PACKAGE_TEXT_FILES:
+        if not entry["origin"].startswith("repo:"):
+            continue
+        rel = entry["path"]
+        source = os.path.join(common.REPO_ROOT, entry["origin"].split(":", 1)[1].replace("/", os.sep))
+        if not os.path.isfile(source):
+            lines.append("[FAIL] 仓库里没有 %s（它必须随包发）" % source)
+            rc = 2
+            continue
+        target = os.path.join(stage, rel.replace("/", os.sep))
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copyfile(source, target)
+        lines.append("[INFO] %s <- %s（原样搬，在读菜单清单之前）" % (rel, entry["origin"]))
+    return rc
+
+
 def place_text_files(stage, stage_root, exe, lines):
     """按 tools/portable_common.py 的 PACKAGE_TEXT_FILES 摆好随包的文本文件。-> (rc, [行], 记录)"""
     records = []
@@ -295,11 +319,16 @@ def place_text_files(stage, stage_root, exe, lines):
                 return 2, lines + ["[FAIL] %s 该在包里却没有（assemble 那一步没有渲染它）" % rel], records
             lines.append("[INFO] %s <- generated:readme（语言版；assemble 已渲染）" % rel)
         elif origin.startswith("repo:"):
+            # 搬它在读菜单清单之前就做完了（copy_shipped_text_files）：这里只核它还在。
             source = os.path.join(common.REPO_ROOT, origin.split(":", 1)[1].replace("/", os.sep))
             if not os.path.isfile(source):
                 return 2, lines + ["[FAIL] 仓库里没有 %s（它必须随包发）" % source], records
-            shutil.copyfile(source, target)
-            lines.append("[INFO] %s <- %s（原样搬）" % (rel, origin))
+            if not os.path.isfile(target):
+                return 2, lines + ["[FAIL] %s 该在包里却没有（copy_shipped_text_files 没搬进来）"
+                   % rel], records
+            if common.sha256_file(target) != common.sha256_file(source):
+                return 2, lines + ["[FAIL] 包里那份 %s 与仓库里那一份不是同一份字节" % rel], records
+            lines.append("[INFO] %s <- %s（原样搬，已核过字节）" % (rel, origin))
         else:
             return 2, lines + ["[FAIL] 不知道的放法 %r（PACKAGE_TEXT_FILES 的 origin 只认 generated:api-json、"
                                "generated:readme 与 repo:*）"
@@ -388,7 +417,13 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
     lines += more
     if rc != 0:
         return rc, lines, None
-    # ---- 5) 许可 + README + 源码获取途径 ----
+    # ---- 5) 随包文本里**按字节搬**的那些（必须先于读菜单清单） ----
+    #   界面文案目录就是这一族：菜单名按语言从它那里取，所以它在不在包里，决定了 README 的菜单
+    #   那一节是真名字还是一串 key。
+    rc = copy_shipped_text_files(stage, lines)
+    if rc != 0:
+        return rc, lines, None
+    # ---- 6) 许可 + README + 源码获取途径 ----
     rc, more, license_records = copy_licenses(stage, archive)
     lines += more
     if rc != 0:
@@ -420,7 +455,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
                      "（语言 %s；README 的菜单那一节来自这个二进制自己的 %d 项 app_actions()，"
                      "读它的时候点名了语言，不跟着构建机的区域走）"
                      % (readme_name, language, len(actions)))
-    # ---- 6) 随包的文本文件（注册表那份出口渲染出来的 Python API 文档 …） ----
+    # ---- 7) 随包的文本文件收尾（渲染出来的那份文档 + 把每一条记进清单） ----
     #   ★ 渲染的输入是**刚构建出来的那个二进制**的 --api-json（不是手跑一次，也不是上一份产物）★。
     rc, more, text_records = place_text_files(stage, stage_root or os.path.dirname(stage),
                                            exes[common.CLI_PACKAGE_NAME], lines)

@@ -33,7 +33,8 @@
     python/                 python314.zip（标准库）、python314._pth、*.pyd、自带第三方 DLL 与 LICENSE.txt
     licenses/               许可与第三方声明
     manifest.json           每个文件的相对路径 + 大小 + sha256 + 组件
-    README.txt              面向用户
+    README.txt              面向用户（目录里第一种语言；其余每种语言一份 README.<lang>.txt）
+    i18n/catalog.tsv        界面文案目录（**按字节搬**，落在 <exe 目录>/i18n/ 里；tr() 按用户区域挑语言）
     docs/PYTHON-API.md      Python API 说明（**打包时从包里那个 exe 的 --api-json 渲染**，见下）
 
 ## 包内那份 Python API 文档是**生成**的
@@ -57,17 +58,30 @@
 
 ## 包里每一种语言各一份 README
 
-界面文案按**用户的区域**选语言，而打包器要从包里那个 exe 读回菜单名（README 那一节）—— 读回来的
-每个字节都会进包。所以：
+界面文案按**用户的区域**选语言。包里每一种语言都要各渲染一份 README，而「有哪几种语言」
+只有一个来源：**包内那份语言目录**（`i18n/catalog.tsv`，它的第一行声明了自己的形状：`#` 开头是注释、
+空行忽略、数据行是 `key<TAB>lang<TAB>text`，第 2 个字段是语言）：
 
-- 语言是**每次渲染的显式参数**（tools/portable_common.py 的 render_env(language)）：不点名就渲染
-  ⇒ 那份字节会跟着构建机的区域走，render_env() 宁可抛也不替调用方猜一种。共享的净化环境
-  （purified_env()）里**一个语言 / 区域都不留**。
-- 要渲染哪几种语言，唯一的一份来源是**包内那份语言目录**（package_languages() 读它的语言列）；
-  目录还没进包的这一轮，产品只有一种界面语言，于是只渲染那一种（第一种语言的文件名仍是 README.txt，
-  其余按 README.<lang>.txt 分开）。
-- 判据 tools/check_portable.py 的 check_readmes()：**语言集合两向**（少渲染一种 / 多渲染一种都红并
+- 语言是**每次渲染的显式参数**（`render_env(language)`）：不点名就渲染 ⇒ 那份字节会跟着构建机的
+  区域走，`render_env()` 宁可抛也不替调用方猜一种。共享的净化环境里**一个语言 / 区域都不留**。
+- 语言顺序取目录里**第一次出现**的顺序，所以「哪一种语言的 README 叫 `README.txt`」也是目录说了算；
+  其余按 `README.<lang>.txt` 分开。目录不在、或有一行不像数据行 ⇒ **打包红**（点名路径 / 行号）。
+- 菜单名是按语言从那份目录里取的，所以打包时**先把目录搬进暂存目录再读菜单清单**
+  （否则 `tr()` 回落成 key，README 的菜单那一节会印一串 key）。
+- 判据 `tools/check_portable.py` 的 `check_readmes()`：**语言集合两向**（少渲染一种 / 多渲染一种都红并
   点名那种语言）+ 每一份与**用同一种语言**读回来的菜单清单逐字一致。
+
+## 那份界面文案目录自己也要随包走
+
+`i18n/catalog.tsv` 是**按字节搬**进包的（`PACKAGE_TEXT_FILES` 里 `origin="repo:…"` 那一族），它落���
+`<exe 目录>/i18n/catalog.tsv` —— 那正是 `tr()` 找它的地方。不带它窗口里每个菜单项都会变成 key。
+
+- 行尾规则有**两条，各管一棵树**：仓库里那一份由 `i18n/.gitattributes` 管，暂存区里那一份由打包器
+  写在**暂存根**的那份 `.gitattributes` 管（`* text eol=lf`，不做仓库根通配）。两份的 sha 相同
+  （搬的是字节），而它们的字节都被 `manifest.json` 记着，所以两边都要有确定的规则。
+- 判据 `tools/test_84b_packaged_api_doc.py`：包里那一份与仓库里那一份逐字节相同、`tr()` 找得到它、
+  它在包内清单与部署白名单里各有一条（带理由）、两棵树的行尾规则都确定。
+
 ## 逐字节可复现
 
 `tools/portable_common.py` 的 `write_zip` 钉死四件事：文件顺序 = 按路径排序；mtime = 常量 1980-01-01 00:00:00；压缩级别 = deflate 9；zip 元数据（`create_system = 0`、`external_attr = 0`、不加 extra field、不写目录条目）。生成时间不在包里：`generated_at` 住在包外的 `build-info.json` 里（清单里搜不到 `generated_at` / `2026-`，有判据）。

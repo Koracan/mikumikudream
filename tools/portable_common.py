@@ -179,33 +179,61 @@ STAGING_ATTRIBUTES_RULE = "* text eol=lf"
 #: **一个语言 / 区域都不许留**（见 render_env）。
 I18N_LANGUAGE_ENV = "MMDM_UI_LANG"
 I18N_CATALOG_REL = "i18n/catalog.tsv"
-#: 目录还没进包的这一轮，产品只有一种界面语言（文案还写在代码里）。这不是「默认语言」，它是「只有一种」；
-#: 目录进包之后 package_languages() 改从目录读，下面这个常量就不再参与。
-PRODUCT_UI_LANGUAGE = "zh"
 
 
 def catalog_languages(catalog_path=None):
-    """包内那份语言目录里声明的语言（读它自己的语言列）。目录不在 ⇒ 空集合。"""
+    """包内那份语言目录里声明了哪几种语言 —— **按目录自己声明的形状读**。
+
+    形状是目录第一行写着的那一句（代码只认这个，目录不让步）：
+      * 空行忽略；首字符是 # 的是注释，忽略；
+      * 数据行是**三个 TAB 分隔的字段** key<TAB>lang<TAB>text —— 第 2 个字段（0 基的 1）是语言；
+      * 值里不许有 TAB / 换行 / 双引号（目录是逐行的文本，探针读数也是逐行的）。
+
+    返回的顺序是**语言在目录里第一次出现的顺序**（目录自己把行排成 en 在 zh 前面），所以
+    「哪一种语言的 README 叫 README.txt」也是目录说了算 —— 工具里没有第二份语言名单。
+
+    两件**不许悄悄接受**的事，各自点名是哪一行、为什么：
+      * 目录不在 ⇒ 抛（点名路径与取法）：包里该有哪几种语言由目录说了算，不知道就不能只出一种；
+      * 有一行不像数据行 ⇒ 抛（点名行号、拿到几个字段、那一行）。把坏目录当成「只有一种语言」，
+        就是让打包器悄悄少渲染一份 —— 那正是这条判据要挡住的事。
+    """
     path = catalog_path or os.path.join(REPO_ROOT, I18N_CATALOG_REL.replace("/", os.sep))
     if not os.path.isfile(path):
-        return ()
-    with io.open(path, encoding="utf-8", errors="replace") as handle:
+        raise ValueError(
+            "语言目录不在：%s —— 它的语言列是「包里该有哪几种语言」的唯一来源，不能猜"
+            "（缺了它就只会渲染一种语言，而用户按自己的区域选）：它在仓库里，"
+            "git show master:%s"
+            % (path, I18N_CATALOG_REL))
+    with io.open(path, encoding="utf-8", errors="strict") as handle:
         rows = handle.read().split(chr(10))
-    languages = set()
-    for row in rows[1:]:
-        if not row.strip():
+    order = []
+    problems = []
+    for number, row in enumerate(rows, 1):
+        if not row.strip() or row.startswith("#"):
             continue
-        languages.add(row.split(chr(9))[-1].strip())
-    return tuple(sorted(languages))
+        fields = row.split(chr(9))
+        if len(fields) != 3 or not fields[1].strip():
+            problems.append("第 %d 行：拿到 %d 个 TAB 分隔的字段（期望 3：key<TAB>lang<TAB>text），%r"
+                            % (number, len(fields), row[:60]))
+            continue
+        language = fields[1].strip()
+        if language not in order:
+            order.append(language)
+    if problems:
+        raise ValueError("语言目录 %s 的形状与它自己声明的不一致：%s"
+                         % (path, "；".join(problems)))
+    if not order:
+        raise ValueError("语言目录 %s 里一条数据行都没有（它声明了形状却没给内容）" % path)
+    return tuple(order)
 
 
 def package_languages():
-    """包里要**各渲染一份**的那些语言。
+    """包里要**各渲染一份**的那些语言 —— 唯一的一份来源是那份语言目录。
 
-    唯一的一份来源是**包内那份语言目录**（它的语言列）。目录还没进包 ⇒ 产品只有一种界面语言，于是
-    退化成那一种（不是「默认」，是「只有一种」）；目录进包之后这里读目录，工具里就不再有第二份名单。
+    目录不在就抛（见 catalog_languages）：「包里每一种语言都要有一份」这句话的主语是目录，工具里
+    不许有第二份语言名单，也不许在目录缺了的时候悄悄退化成一种。
     """
-    return catalog_languages() or (PRODUCT_UI_LANGUAGE,)
+    return catalog_languages()
 
 
 def readme_name(language, languages=None):
@@ -246,14 +274,15 @@ PACKAGE_TEXT_FILES = (
          component="docs",
          why="包里那份 Python API 文档：注册表的机器可读出口（mmdm --api-json）的渲染结果 —— 模块表面"
              "（两个入口、四种拒绝与退出码语义）与**每个可见算子一节**。用户解压就能读到，不必上网找。"),
+) + (
+    dict(path=I18N_CATALOG_REL, origin="repo:" + I18N_CATALOG_REL, component="app",
+         why="界面文案目录：tr() 按 <exe 目录>/i18n/catalog.tsv 找它，包里每一种语言的文案都在这一份"
+             "里（运行期按用户的区域挑）；不带它窗口里每个菜单项都变成 key —— 比不带更糟。"),
 ) + tuple(
     dict(path=readme_name(language), origin="generated:readme", component="app",
          why="README 的 %s 语言版：界面文案按语言分文件，读者按自己的区域选一份"
-             "（那一节的名字来自包里那个二进制自己报的菜单清单，所以逐字相同）。" % language)
+             "（那一节的名字来自包里那个二进制用这一种语言自己报的菜单清单，所以逐字相同）。" % language)
     for language in package_languages())
-
-# 票 13 的语言目录（i18n/catalog.tsv）合入后在这里加一行 origin="repo:i18n/catalog.tsv" 的条目：
-# 放文件、清单组件、部署白名单、判据四处都读这张表，所以那一处是一行。
 
 def text_file_top(rel):
     """包内路径的那一层目录（顶层文件返回空串 —— 它们不进白名单的双向核对范围）。"""
@@ -647,6 +676,8 @@ def walkthrough_notes_problems(action_names):
 
 
 def walkthrough_bullet(label, note):
+    # 这一行里可能有**两个**分隔符（有些人话里也写着「 —— 」），而显示文本来自目录的 key + 按语言
+    # 取到的名字：所以拆的时候取**第一个**（稳定名与显示文本里都不会有这个分隔符）。
     return README_WALKTHROUGH_PREFIX + label + README_WALKTHROUGH_SEPARATOR + note
 
 
@@ -684,6 +715,7 @@ def readme_walkthrough(text):
     for line in lines[start + 1:]:
         if line.startswith(README_WALKTHROUGH_PREFIX):
             item = line[len(README_WALKTHROUGH_PREFIX):]
+            # 取**第一个**分隔符：稳定名与显示文本里都不会有它，而「人话」里可能有（那就留在人话里）。
             label, separator, note = item.partition(README_WALKTHROUGH_SEPARATOR)
             bullets.append((label.strip(), note.strip()) if separator else (item.strip(), ""))
             continue

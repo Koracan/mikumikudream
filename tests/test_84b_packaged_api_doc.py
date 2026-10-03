@@ -108,6 +108,62 @@ class hostile_environment(object):
         return False
 
 
+class TheCatalogTravelsWithThePackageTest(unittest.TestCase):
+    """界面文案目录要随包走：staged 副本、包内清单、部署白名单、两棵树的行尾规则。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.zip, cls.stage, cls.blob = package_parts(cls)
+
+    def test_the_catalog_is_staged_byte_for_byte(self):
+        entry = common.text_file_entry(common.I18N_CATALOG_REL)
+        self.assertIsNotNone(entry, "那张表里没有 %s：它不在包里，窗口就会每个菜单项都变成 key"
+                         % common.I18N_CATALOG_REL)
+        self.assertEqual(entry["origin"], "repo:" + common.I18N_CATALOG_REL,
+                         "它应当是**按字节搬**的那一份（它本来就随包发，不是渲染出来的）：%r" % entry["origin"])
+        staged = os.path.join(self.stage, common.I18N_CATALOG_REL.replace("/", os.sep))
+        self.assertTrue(os.path.isfile(staged), "包里没有 %s" % common.I18N_CATALOG_REL)
+        source = os.path.join(ROOT, common.I18N_CATALOG_REL.replace("/", os.sep))
+        self.assertEqual(common.sha256_file(staged), common.sha256_file(source),
+                         "包里那一份与仓库里那一份不是同一份字节")
+
+    def test_the_packaged_binary_can_actually_find_it(self):
+        """它必须落在 <exe 目录>/i18n/catalog.tsv —— 位置错了窗口就回落成 key。"""
+        expected = os.path.join(os.path.dirname(os.path.join(self.stage, common.GUI_PACKAGE_NAME)),
+                                common.I18N_CATALOG_REL.replace("/", os.sep))
+        self.assertTrue(os.path.isfile(expected),
+                        "tr() 按 <exe 目录>/%s 找它，那儿没有：%s" % (common.I18N_CATALOG_REL, expected))
+
+    def test_it_is_in_the_manifest_with_its_reason(self):
+        manifest = common.read_json(os.path.join(self.stage, common.MANIFEST_NAME))
+        entry = next((item for item in manifest["files"]
+                     if item["path"] == common.I18N_CATALOG_REL), None)
+        self.assertIsNotNone(entry, "包内清单里没有 %s" % common.I18N_CATALOG_REL)
+        self.assertEqual(entry["sha256"],
+                         common.sha256_file(os.path.join(self.stage,
+                                                       common.I18N_CATALOG_REL.replace("/", os.sep))),
+                         "清单里那份 sha 与盘上的字节对不上")
+        listed = {item["path"]: item for item in manifest.get("text_files") or []}
+        self.assertIn(common.I18N_CATALOG_REL, listed, "清单的 text_files 一节里没有它")
+        self.assertTrue(str(listed[common.I18N_CATALOG_REL].get("why") or "").strip(),
+                        "清单里那一条没有理由")
+
+    def test_both_copies_have_a_deterministic_line_ending_rule(self):
+        """仓库里那一份与暂存区里那一份**各有一条**规则：它们是两棵树，字节都被记账。"""
+        for root, rel in ((ROOT, common.I18N_CATALOG_REL),
+                          (self.stage, common.I18N_CATALOG_REL)):
+            attrs, problem = check_attr(root, rel)
+            self.assertIsNotNone(attrs, "git check-attr 说不了 %s：%s" % (rel, problem))
+            self.assertIn(attrs["text"], VALID_TEXT,
+                          "%s 的行尾规则不确定（text=%s）" % (rel, attrs["text"]))
+            if attrs["text"] == "set":
+                self.assertIn(attrs["eol"], VALID_EOL,
+                              "%s 只有 text 没有 eol：仍然平台相关" % rel)
+        staged = os.path.join(self.stage, common.I18N_CATALOG_REL.replace("/", os.sep))
+        with open(staged, "rb") as handle:
+            raw = handle.read()
+        self.assertNotIn(b"\r", raw, "包里那一份有 CR：它的字节不许随平台变")
+
 class TheDocumentIsInThePackageTest(unittest.TestCase):
     """它进包、进包内清单、进部署白名单的双向核对；行尾落在一条确定规则上。"""
 
@@ -332,6 +388,12 @@ class TheCounterProofSetTest(unittest.TestCase):
         self.assert_red_then_green(drop_in, "docs/STRay.md",
                                    lambda tree: check_portable.check_text_files(tree))
 
+    def test_proof_e_the_catalog_missing_from_the_package_turns_the_whitelist_red(self):
+        """反证：包里少了那份目录（窗口会回落成 key）⇒ 白名单那条判据红并点名它。"""
+        self.assert_red_then_green(
+            lambda tree: os.remove(os.path.join(tree, common.I18N_CATALOG_REL.replace("/", os.sep))),
+            common.I18N_CATALOG_REL,
+            lambda tree: check_portable.check_text_files(tree))
     def test_proof_d_the_document_missing_turns_the_required_items_red(self):
         self.assert_red_then_green(
             lambda tree: os.remove(os.path.join(tree, common.api_doc.API_DOC_PATH.replace("/", os.sep))),

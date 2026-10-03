@@ -348,6 +348,102 @@ class TheVisibilityFilterCounterProofTest(unittest.TestCase):
         self.assertNotIn("bake", names_of(payload_operators(payload, visible=True)),
                          "这一次注入没有改到可见性 ⇒ 反证没改到被判的那一样")
 
+class TheCatalogIsTheOnlyLanguageListTest(unittest.TestCase):
+    """包里「有哪几种语言」只有一个来源：那份语言目录（按**它自己声明的形状**读）。
+
+    为什么单独判：打包器读错形状的那一次，整条快档被共享前置阶段短路（README 的文件名变成一行
+    注释，200 个字符），而当时判据只管「渲染出来的那一份」，没管「语言名单从哪儿来」。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.catalog = os.path.join(ROOT, common.I18N_CATALOG_REL.replace("/", os.sep))
+
+    def fake_catalog(self, name, body):
+        os.makedirs(TMP, exist_ok=True)
+        path = os.path.join(TMP, name)
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(body)
+        return path
+
+    def test_the_language_set_is_exactly_what_the_catalog_declares(self):
+        self.assertTrue(os.path.isfile(self.catalog), "语言目录不在：%s" % self.catalog)
+        languages = common.catalog_languages()
+        self.assertEqual(languages, common.package_languages(),
+                         "打包器用的语言名单与目录自己声明的不是同一份")
+        self.assertGreaterEqual(len(languages), 2,
+                                "只读到一种语言：这份目录带着每一种语言（用户按自己的区域选）：%r" % (languages,))
+
+    def test_every_data_row_of_the_real_catalog_has_the_three_declared_fields(self):
+        with open(self.catalog, encoding="utf-8") as handle:
+            rows = handle.read().split("\n")
+        data = [(number, row) for number, row in enumerate(rows, 1)
+                if row.strip() and not row.startswith("#")]
+        self.assertGreaterEqual(len(data), 4, "只读到 %d 行数据：这条判据扫的是个空" % len(data))
+        for number, row in data:
+            self.assertEqual(len(row.split("\t")), 3,
+                             "第 %d 行不是三个 TAB 分隔的字段：%r" % (number, row[:60]))
+
+    def test_a_comment_line_is_not_mistaken_for_a_language(self):
+        """注释行是**忽略**，不是一种语言（它曾经被当成一种语言 ⇒ 文件名变成 200 字注释）。"""
+        with open(self.catalog, encoding="utf-8") as handle:
+            body = handle.read()
+        noisy = "# 这一行是注释，不是一种语言\n" + body + "\n# 收尾也是一行注释\n"
+        path = self.fake_catalog("with-comment.tsv", noisy)
+        self.assertEqual(common.catalog_languages(path), common.catalog_languages(),
+                         "加了注释行之后读出来的语言集合变了：注释被当成语言了")
+        real = set(common.catalog_languages())
+        self.assertNotIn("这一行是注释", real, "一行注释被读成了一种语言")
+
+    def test_a_row_that_is_not_three_fields_is_red_and_names_the_line(self):
+        """反证：一行数据少了字段 ⇒ 红，并点名行号与那一行。"""
+        path = self.fake_catalog("short-row.tsv", "action.quit\ten\n"
+                                 + open(self.catalog, encoding="utf-8").read())
+        with self.assertRaises(ValueError) as caught:
+            common.catalog_languages(path)
+        joined = str(caught.exception)
+        self.assertIn("第 1 行", joined, joined)
+        self.assertIn("2 个 TAB", joined, joined)
+
+    def test_a_row_with_an_empty_language_is_red(self):
+        path = self.fake_catalog("empty-lang.tsv", "action.quit\t\tQuit\n"
+                                 + open(self.catalog, encoding="utf-8").read())
+        with self.assertRaises(ValueError) as caught:
+            common.catalog_languages(path)
+        self.assertIn("第 1 行", str(caught.exception))
+
+    def test_the_text_column_is_not_mistaken_for_a_language(self):
+        """读错列的另一种形态：语言集合与界面文案集合撞上了就说明读到了文本列。"""
+        real = set(common.catalog_languages())
+        texts = set()
+        with open(self.catalog, encoding="utf-8") as handle:
+            for row in handle.read().split("\n"):
+                if row.strip() and not row.startswith("#"):
+                    texts.add(row.split("\t")[2])
+        self.assertFalse(real & texts,
+                         "语言集合与界面文案集合撞上了：读错了列（%r）" % sorted(real & texts)[:3])
+
+    def test_a_missing_catalog_is_red_and_names_the_path(self):
+        missing = os.path.join(TMP, "no-such-catalog.tsv")
+        with self.assertRaises(ValueError) as caught:
+            common.catalog_languages(missing)
+        joined = str(caught.exception)
+        self.assertIn(missing, joined, "红的话里必须点名缺的是哪一份：%s" % joined)
+        self.assertIn(common.I18N_CATALOG_REL, joined,
+                      "红的话里还要说清那份目录在仓库的哪儿：%s" % joined)
+
+    def test_there_is_no_second_language_list_left_in_tools(self):
+        """「目录缺了就退化成一种语言」那个回落已经删掉：目录不在时是红，不是悄悄少一种。"""
+        self.assertFalse(hasattr(common, "PRODUCT_UI_LANGUAGE"),
+                         "portable_common 里还留着「只有一种界面语言」那个回落：目录是唯一的来源")
+        hits = []
+        for name in sorted(os.listdir(TOOLS)):
+            if name.endswith(".py"):
+                with open(os.path.join(TOOLS, name), encoding="utf-8", errors="replace") as handle:
+                    if "PRODUCT_UI_LANGUAGE" in handle.read():
+                        hits.append(name)
+        self.assertEqual(hits, [], "还有文件在读那个回落常量：%s" % hits)
+
 class TheRenderedDocumentTest(unittest.TestCase):
     """从出口渲染出来的那份文档（不需要包：渲染器本身也是被测实现的一半）。"""
 

@@ -778,7 +778,8 @@ def check_readmes(root, languages=None, timeout=WINDOW_PATH_TIMEOUT):
         if rc != 0:
             return rc, lines
     lines.append("[OK] 包里每一种语言各一份 README：%s"
-                 "、".join("%s->%s" % (language, wanted[language]) for language in languages))
+                 % "、".join("%s -> %s" % (language, wanted[language])
+                           for language in languages))
     return 0, lines
 
 # ============================ 随包文本文件（部署白名单的双向核对 + 文档 == 那个出口） ============================
