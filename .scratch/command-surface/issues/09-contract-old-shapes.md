@@ -21,3 +21,15 @@
 **归本票：** src/gui/main.cpp、src/gui/usage_text.cpp 与四个 *_cli.cpp 的残留、tests/ 里任何断言旧 flag 文本的地方。
 
 **不碰：** 控制台与端口（票 10、11）；i18n（票 13）。
+
+## Comments
+
+- 2026-10-03（技术负责人，票 01 合入时登记）：**本票必须删掉 `src/gui/main.cpp` 里票 01 新加的那两张名字表。**
+  票 01 为了给「`--help` 后面多给一个认不出的参数」这条判决一个依据，在 `main.cpp` 顶部加了一张
+  `kFlagNames` 表与一张 `kFlagsWithValue` 表（= argv 解析器接受的名字集合 + 每个名字吃不吃值），
+  外加 `is_known_flag` / `takes_value` / `unexpected_after_help` 三个小函数。它同时加了一条判据把
+  这两张表与解析器逐名双向核对，所以在票 04 到 08 期间它不会漂 —— **但它正是本票要收掉的那种"手抄的
+  别的族的参数名名单"**。本票「全仓搜不到第二份名单」那条判据会命中它，命中是**对的**：删掉它，让
+  「未声明的参数一律拒绝」由注册表那条路天然给出。删的时候注意：`--help junk` 的 rc=2 与点名文本是
+  票 01 的既有判据（`tests/test_67_help_is_visible.py` 的 `TheHelpLineShapeTest`），判决的**行为**
+  不许变，只许换实现。
