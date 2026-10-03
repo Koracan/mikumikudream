@@ -55,6 +55,46 @@ OperatorResult fail(const std::string& message) {
     return result;
 }
 
+// --gravity 收 "x,y,z"（每段周围允许空白）。写法与 report --write-manifest 的 --gravity 同义。
+bool parse_gravity_text(const std::string& text, Vec3& out, std::string& error) {
+    const auto bad = [&]() {
+        error = "--gravity expects x,y,z (MMD units), got '" + text + "'";
+        return false;
+    };
+    std::vector<std::string> parts;
+    std::string current;
+    for (char c : text) {
+        if (c == ',') {
+            parts.push_back(current);
+            current.clear();
+        } else {
+            current += c;
+        }
+    }
+    parts.push_back(current);
+    if (parts.size() != 3) return bad();
+    float values[3] = {0.0f, 0.0f, 0.0f};
+    for (int i = 0; i < 3; i++) {
+        std::string part = parts[i];
+        const std::size_t first = part.find_first_not_of(" \t");
+        const std::size_t last = part.find_last_not_of(" \t");
+        if (first == std::string::npos) return bad();
+        part = part.substr(first, last - first + 1);
+        char* end = nullptr;
+        const double value = std::strtod(part.c_str(), &end);
+        if (end == nullptr || *end != '\0') return bad();
+        if (!std::isfinite(value)) {
+            // profile 是 JSON，写不出 nan/inf；这一条命令行通道能 —— 非有限的重力会一路变成 NaN 姿态，
+            // 所以在这里就拒绝（拒绝要早于任何一步物理）。
+            error = "--gravity expects three **finite** numbers (MMD units), got '" + text + "'";
+            return false;
+        }
+        values[i] = static_cast<float>(value);
+    }
+    out = Vec3{values[0], values[1], values[2]};
+    return true;
+}
+
 bool parse_int(const std::string& text, long long& out) {
     if (text.empty()) return false;
     char* end = nullptr;
@@ -415,6 +455,11 @@ Operator make_bake_operator() {
         {"end", false, true, "last frame to bake (default: the motion's last key)"},
         {"physics", false, true,
          "on (default) or off: off drops the physics stepper, so the baked motion carries the FK/IK pose only"},
+        {"gravity", false, true,
+         "override the profile's gravity for this run: x,y,z in MMD units (default: the profile's own gravity). The "
+         "session hands its **effective** gravity over this way -- the project file's gravity is a real project input, "
+         "so the window and the export must eat the same one -- and the manifest then records the effective value plus "
+         "the fact that it came from outside the profile"},
         {"preroll", false, true,
          "override the profile's pre-roll lengths for this run: <blend_steps>,<hold_steps>, both counted in physics "
          "steps and both >= 0 (0,0 = off). The override does not change the profile's name, and the manifest records "
@@ -569,6 +614,16 @@ Operator make_bake_operator() {
             profile.preroll.hold_steps = hold_steps;
             preroll_source = "override";
         }
+        // --gravity 覆写的同样是**有效值**（T07）：工程文件里那一格是用户输入，会话把有效重力交到这里，
+        // 于是"窗口里跑的"与"导出烘的"是同一个世界。manifest 记有效值 + 它是从哪来的。
+        std::string gravity_source = "profile";
+        if (!get("gravity").empty()) {
+            Vec3 gravity;
+            std::string gravity_error;
+            if (!parse_gravity_text(get("gravity"), gravity, gravity_error)) return fail(gravity_error);
+            profile.gravity = gravity;
+            gravity_source = "override";
+        }
         const std::string substeps_source = get("substeps").empty() ? std::string("profile") : std::string("override");
 
         long long start = 0;
@@ -595,8 +650,10 @@ Operator make_bake_operator() {
 
         std::unique_ptr<PhysicsStepper> stepper;
         if (physics_on) stepper = make_bullet_physics_stepper(profile);
+        const Vec3 *gravity_override = gravity_source == "override" ? &profile.gravity : nullptr;
         const ResolvedPhysicsInputs inputs =
-            physics_on ? resolve_physics_inputs(profile, substeps) : resolve_physics_inputs_without_physics(substeps);
+            physics_on ? resolve_physics_inputs(profile, substeps, gravity_override, "override")
+                       : resolve_physics_inputs_without_physics(substeps);
         const EvalOutput ground_truth =
             evaluate_range(scene, stepper.get(), inputs, profile.name, start, end, !ground_truth_path.empty(),
                            /*report_progress=*/true);
@@ -1136,7 +1193,9 @@ Operator make_bake_operator() {
         manifest.physics_inputs.gravity[0] = static_cast<double>(profile.gravity.x);
         manifest.physics_inputs.gravity[1] = static_cast<double>(profile.gravity.y);
         manifest.physics_inputs.gravity[2] = static_cast<double>(profile.gravity.z);
-        manifest.physics_inputs.gravity_source = "profile";
+        // gravity_source = override ⇒ 有效重力是调用方交过来的（窗口会话交的是**工程文件里那一格**）；
+        // = profile ⇒ 就是 profile 自己那一份。值本身记在上面三行。
+        manifest.physics_inputs.gravity_source = gravity_source;
         manifest.physics_inputs.start_frame = start;
         manifest.physics_inputs.start_frame_source = "invocation";
         manifest.physics_inputs.preroll_blend_steps = profile.preroll.blend_steps;

@@ -1419,6 +1419,11 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         // 算子按名字重新解析一次 —— 同名的另一份文件会让导出的世界不是窗口里那个。
         params["profile"] = meta.profile_handover.empty() ? meta.profile : meta.profile_handover;
         if (!meta.profile_sha256.empty()) params["profile-sha256"] = meta.profile_sha256;
+        // **有效值**（T07）：世界的重力是工程输入（工程文件里那一格优先；没有工程时才是 profile 的默认值），
+        // 所以把它一起交给 bake —— 只交 profile 会让导出的世界用 profile 自己那份重力，于是"窗口跑 -50、
+        // 导出跑 -98"又是两条路两个世界。
+        params["gravity"] = number_text(meta.gravity.x) + "," + number_text(meta.gravity.y) + "," +
+                            number_text(meta.gravity.z);
         params["substeps"] = std::to_string(meta.substeps);
     }
     std::string params_text;

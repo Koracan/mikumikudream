@@ -726,6 +726,99 @@ class ProfileIdentityTest(unittest.TestCase):
                             % (gui_sha, name_sha, DEFAULT_PROFILE, self.blob))
 
 
+class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
+    """T07：工程文件里那一格重力是**真的工程输入** —— 世界的重力就是它，不是 profile 的重力。
+
+    今天 build_world 把 scene.physics.gravity 覆写成 profile 的重力，于是"工程里写 -50、profile 写
+    -98"时窗口跑的是 -98：那一格既不可信也不可编辑。判据两条：窗口的起始帧与用**工程那一格重力**烘焙的
+    那一帧逐字节相同（且与用仓库那份的不同），导出与窗口用同一格重力。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP_ABS, exist_ok=True)
+        cls.low = gravity_profile((0.0, -50.0, 0.0))         # 与仓库那份只差重力
+        cls.saved = work("gravity/session.project.json")
+        cls.save = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
+                             "save-project:" + cls.saved, profile=None)   # 会话默认 profile = stable
+        with open(absolute(cls.saved), encoding="utf-8") as handle:
+            document = json.load(handle)
+        # 手改重力：窗口今天没有编辑重力的界面，这一格就是那条"用户输入"通道（票面：每个字段都对应一个
+        # 用户输入，或者干脆不存）。
+        document["scene"]["physics"]["gravity"] = [0, -50.0, 0]
+        cls.project = work("gravity/gravity-50.project.json")
+        with open(absolute(cls.project), "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(document, handle, ensure_ascii=False, indent=2)
+        cls.product_name = "single-joint-pendulum_baked.vmd"
+        cls.window_dump = work("gravity/window.jsonl")
+        cls.window = run_probe("open-project:" + cls.project, "frame:0",
+                               "dump-bones:" + cls.window_dump)
+        cls.low_dir = TMP + "/gravity-low"
+        cls.low_gt = work("gravity/low.jsonl")
+        cls.low_bake = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
+                               "--output-dir", cls.low_dir, "--start", "0", "--end", str(FIXTURE_END),
+                               "--physics", "on", "--profile", cls.low, "--substeps", "2",
+                               "--ground-truth", cls.low_gt)
+        cls.repo_dir = TMP + "/gravity-repo"
+        cls.repo_gt = work("gravity/repo.jsonl")
+        cls.repo_bake = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
+                                "--output-dir", cls.repo_dir, "--start", "0", "--end", str(FIXTURE_END),
+                                "--physics", "on", "--profile", DEFAULT_PROFILE, "--substeps", "2",
+                                "--ground-truth", cls.repo_gt)
+        cls.export_product = work("gravity/export.vmd")
+        cls.export = run_probe("open-project:" + cls.project, "frame:0",
+                               "export-baked-vmd:" + cls.export_product)
+
+    def test_the_project_file_really_carries_the_gravity_this_test_uses(self):
+        # 前提：装载进去的那一格是 -50，而且会话的 profile 是仓库那份（这条判据不是空转）
+        self.assertEqual(self.save.returncode, 0, text_of(self.save))
+        with open(absolute(self.project), encoding="utf-8") as handle:
+            document = json.load(handle)
+        self.assertEqual(document["scene"]["physics"]["gravity"], [0, -50.0, 0])
+        self.assertEqual(document["session"]["profile"], DEFAULT_PROFILE)
+
+    def test_the_window_uses_the_gravity_that_is_in_the_project(self):
+        """★ T07 判据本体（窗口那一半）★：起始帧与"用 -50 烘焙"逐字节相同、与"用 -98 烘焙"不同。"""
+        self.assertEqual(self.window.returncode, 0, text_of(self.window))
+        self.assertEqual(self.low_bake.returncode, 0, text_of(self.low_bake))
+        self.assertEqual(self.repo_bake.returncode, 0, text_of(self.repo_bake))
+        window, window_lines = read_bone_dump(self.window_dump, 0)
+        low, low_lines = read_bone_dump(self.low_gt, 0)
+        repo, repo_lines = read_bone_dump(self.repo_gt, 0)
+        self.assertTrue(window, "窗口没写出第 0 帧：%s" % text_of(self.window))
+        self.assertEqual(sorted(window), sorted(low), "同一批骨（下标集合）不同")
+        same_as_low = [idx for idx in sorted(window) if window_lines[idx] != low_lines[idx]]
+        self.assertEqual(same_as_low, [],
+                         "工程里写着重力 -50，窗口的起始帧却与用 -50 烘焙的那一帧不是逐字节相同（骨 %s）：\n"
+                         "  window %s\n  baked  %s"
+                         % (same_as_low, window_lines.get(same_as_low[0]) if same_as_low else "",
+                            low_lines.get(same_as_low[0]) if same_as_low else ""))
+        same_as_repo = [idx for idx in sorted(window) if window_lines[idx] != repo_lines[idx]]
+        self.assertNotEqual(same_as_repo, [],
+                            "窗口的起始帧与用仓库那份（重力 -98）烘焙的那一帧**逐字节相同** ⇒ 工程里那一格"
+                            "重力被 profile 的重力盖掉了（那一格既不可信也不可编辑）")
+        print("[T65] T07：工程里 gravity=[0,-50,0] 的会话在第 0 帧与用 -50 烘焙逐字节相同；"
+              "与用 -98 烘焙的骨差异 %d/%d 根" % (len(same_as_repo), len(window)))
+
+    def test_the_export_uses_the_same_gravity_as_the_window(self):
+        """T05 的"有效值"那一半 + T07：导出的世界吃的是**工程那一格**重力（窗口==导出）。"""
+        self.assertEqual(self.export.returncode, 0, text_of(self.export))
+        step = steps(self.export)[-1]
+        params = params_text(step) or ""
+        self.assertIn("gravity='0,-50,0'", params,
+                      "交给算子的有效值里没有工程那一格重力：%s" % params)
+        gui_sha = sha256_of(self.export_product)
+        low_sha = sha256_of(self.low_dir + "/" + self.product_name)
+        repo_sha = sha256_of(self.repo_dir + "/" + self.product_name)
+        self.assertNotEqual(low_sha, repo_sha, "两份 profile 只差重力，产物却逐字节相同 ⇒ 这条判据空转")
+        self.assertEqual(gui_sha, low_sha,
+                         "导出的产物不是用工程那一格重力（-50）烘出来的：\n  GUI  %s\n  -50  %s\n%s"
+                         % (gui_sha, low_sha, text_of(self.export)))
+        self.assertNotEqual(gui_sha, repo_sha,
+                            "导出的产物与用 profile 自己的重力（-98）烘焙的逐字节相同 ⇒ 工程那一格重力"
+                            "没有交到导出手里：\n  GUI  %s\n  -98  %s" % (gui_sha, repo_sha))
+
+
 class FailurePathsTest(unittest.TestCase):
     def test_switching_physics_without_a_session_is_refused_by_name(self):
         proc = run_probe("trigger:mmdm_action_view_physics")

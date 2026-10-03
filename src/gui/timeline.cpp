@@ -977,8 +977,22 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             return fail("物理 profile '" + request_.profile + "' 的来源指纹算不出来（" + profile_sha_error +
                         "）：没有指纹就没有身份，导出会退化成「按名字再解析一次」—— 拒绝，不建会话。");
         }
-        owned_stepper_ = make_bullet_physics_stepper(loaded.profile);
-        inputs = resolve_physics_inputs(loaded.profile, substeps);
+        // **有效重力**（T07）：重力是一件**世界输入**，由 ResolvedPhysicsInputs 持有。工程文件里那一格
+        // 就是用户输入（装载过工程就听它的）；没有工程时才由 profile 提供默认值。
+        // 为什么"工程优先"：那一格今天被求值覆写成"最后一次 profile 的重力"，于是它既不可信也不可编辑；
+        // 只有让有效值真的从它来，它才是一个用户输入而不是一条没人读的记录。
+        const Vec3 *gravity_override = from_project() ? &scene_.physics.gravity : nullptr;
+        inputs = resolve_physics_inputs(loaded.profile, substeps, gravity_override);
+        meta_.gravity = inputs.gravity;
+        // 世界只认交给步进器的那一份 profile（步进器不碰 Scene），所以有效重力放进这份副本里。
+        PhysicsProfile world_profile = loaded.profile;
+        world_profile.gravity = inputs.gravity;
+        if (!from_project()) {
+            // 没有工程：把 profile 提供的默认值记进**工程状态**，因为存盘写的必须是"真的用过"的那一个
+            // （有工程时这里什么都不做 —— 装载进来的那一格不许被求值改掉）。
+            scene_.physics.gravity = inputs.gravity;
+        }
+        owned_stepper_ = make_bullet_physics_stepper(world_profile);
 
         meta_.substeps = inputs.substeps;
         meta_.step_seconds = inputs.step_seconds;
@@ -986,6 +1000,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                             loaded.profile.origin_name() + "), " + std::to_string(substeps) +
                             " substep(s), step_seconds=" +
                             double_text(inputs.step_seconds) +
+                            ", gravity=" + double_text(inputs.gravity.x) + "/" + double_text(inputs.gravity.y) +
+                            "/" + double_text(inputs.gravity.z) + " (" + inputs.gravity_source + ")" +
                             " -> 物理真的推进，写回落在姿态通道上（每一个可见帧，含起始帧，都推进 N 个子步）");
     } else {
         meta_.profile = "none";

@@ -163,6 +163,9 @@ struct TimelineRun {
     std::string profile_handover;
     // 那一份的**来源指纹**（来自文件 = 文件字节的 sha256；来自内置默认 = 规范文本的 sha256）。
     std::string profile_sha256;
+    // **有效重力**（T07）：这一次世界真的用的那一个。导出要把它一起交给 bake —— 否则窗口跑 -50、
+    // 导出跑 -98，又是"两条路两个世界"。
+    Vec3 gravity{0.0f, -98.0f, 0.0f};
     int substeps = 0;
     double step_seconds = 0.0;
     bool physics_advanced = false;             // 有没有真的物理步进器

@@ -187,6 +187,14 @@ std::string bake_flag_scope_error(const Params& params) {
         if (!advice.empty()) advice += " ";
         advice += "Drop --preroll, or turn --physics on.";
     }
+    // ④ --gravity 与 --physics off 同时给：没有 stepper 就没有世界可种，重力改不了任何一帧的结果
+    //    —— 它只会进记账（manifest 的 physics_inputs），和 --substeps / --preroll 同一个形状。
+    if (has_value(params, "gravity") && physics_off) {
+        ignored.push_back("--gravity (it needs --physics on: with --physics off no stepper is supplied, so no "
+                          "world is built and the flag only changes the recorded inputs)");
+        if (!advice.empty()) advice += " ";
+        advice += "Drop --gravity, or turn --physics on.";
+    }
     return scope_refusal("bake", ignored, advice);
 }
 

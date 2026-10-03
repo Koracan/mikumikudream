@@ -108,6 +108,51 @@ class BakeSubstepsWithPhysicsOffTest(unittest.TestCase):
         self.assertEqual(manifests, [2, 4])
 
 
+class BakeGravityWithPhysicsOffTest(unittest.TestCase):
+    """T07：--gravity 与 --physics off 同时给 ⇒ 拒绝（重力改不了没有世界的那一跑的任何一帧）。
+
+    与 --substeps / --preroll 同一个形状：没有 stepper 时它只会进记账，改不了结果 —— 那种"给了却什么
+    都没发生"的 flag 一律点名拒绝，不许静默收下。
+    """
+
+    def test_gravity_with_physics_off_is_refused(self):
+        target = out_path("gravity-phys-off")
+        shutil.rmtree(target, ignore_errors=True)
+        proc = run_mmdm("bake", "--model", DROP, "--output-dir", target, "--profile", PROFILE,
+                        "--gravity", "0,-50,0", "--physics", "off", "--end", "5")
+        text = text_of(proc)
+        self.assertEqual(proc.returncode, 2, text)
+        self.assertIn("--gravity", text)
+        self.assertIn("--physics", text)
+        self.assertIn("no effect", text)
+        self.assertFalse(os.path.exists(target), "拒绝执行的运行不该留下产物目录")
+
+    def test_a_non_finite_gravity_is_refused_before_any_physics(self):
+        """profile 是 JSON（写不出 nan/inf），命令行这一条通道能 —— 非有限的重力会一路变成 NaN 姿态。"""
+        target = out_path("gravity-nan")
+        shutil.rmtree(target, ignore_errors=True)
+        proc = run_mmdm("bake", "--model", DROP, "--output-dir", target, "--profile", PROFILE,
+                        "--gravity", "nan,0,0", "--end", "5")
+        text = text_of(proc)
+        self.assertNotEqual(proc.returncode, 0, text)
+        self.assertIn("--gravity", text)
+        self.assertIn("finite", text)
+        self.assertFalse(os.path.exists(target), "拒绝执行的运行不该留下产物目录")
+
+    def test_gravity_with_physics_on_really_changes_the_result(self):
+        ground_truth = {}
+        for gravity in ("0,-98,0", "0,-50,0"):
+            target = out_path("gravity-on-%s" % gravity.replace(",", "_").replace("-", "m"))
+            shutil.rmtree(target, ignore_errors=True)
+            gt = os.path.join(target, "gt.jsonl")
+            proc = run_mmdm("bake", "--model", PENDULUM, "--motion", PENDULUM_MOTION, "--output-dir", target,
+                            "--profile", PROFILE, "--gravity", gravity, "--end", "10", "--ground-truth", gt)
+            self.assertEqual(proc.returncode, 0, text_of(proc))
+            ground_truth[gravity] = read_bytes(gt)
+        self.assertNotEqual(ground_truth["0,-98,0"], ground_truth["0,-50,0"],
+                            "--gravity 两个值的逐帧世界矩阵必须不同（否则就是被静默忽略了）")
+
+
 class DumpBonesSubstepsWithoutProfileTest(unittest.TestCase):
     def test_substeps_without_profile_is_refused(self):
         target = out_path("db-noprofile.jsonl")
