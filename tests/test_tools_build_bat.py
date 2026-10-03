@@ -63,13 +63,13 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=Fal
     return repo
 
 
-def break_pin_check(repo, version="0.0.0"):
+def break_pin_check(repo, series="3.13"):
     path = os.path.join(repo, "tools", "verify_python_pin.py")
     with open(path, "r", encoding="utf-8") as handle:
         text = handle.read()
-    replaced = re.sub(r'^PIN_VERSION = "[^"]*"', 'PIN_VERSION = "%s"' % version, text,
+    replaced = re.sub(r'^PIN_SERIES = "[^"]*"', 'PIN_SERIES = "%s"' % series, text,
                       count=1, flags=re.M)
-    assert replaced != text, "没改到 PIN_VERSION"
+    assert replaced != text, "没改到 PIN_SERIES"
     with open(path, "w", encoding="utf-8", newline=chr(10)) as handle:
         handle.write(replaced)
     return path
@@ -159,16 +159,16 @@ class BuildBatExitCodeTest(unittest.TestCase):
         self.assertEqual(rc, 6, "pin 失败应走 :python_pin_failed（rc=6）")
         self.assertIn("python.exe", out)
         self.assertIn("pin check failed (rc=", out, "构建脚本要把校验器的 rc 带出来")
-        self.assertIn("not the pinned interpreter", out)
+        self.assertIn("not of the pinned series", out, "判词要点名「这不属于 pin 的系列」")
         self.assertNotIn("[INFO] configure", out)
 
-    def test_a_wrong_pin_version_is_red_by_name(self):
+    def test_a_wrong_pin_series_is_red_by_name(self):
         repo = make_fake_repo("py-pin-version")
         break_pin_check(repo)
         rc, out = run_build(repo)
         self.assertNotEqual(rc, 0, out)
-        self.assertEqual(rc, 6, "版本不符应走 :python_pin_failed（rc=6）")
-        self.assertIn("0.0.0", out, "要点名期望的版本")
+        self.assertEqual(rc, 6, "系列不符应走 :python_pin_failed（rc=6）")
+        self.assertIn("3.13", out, "要点名期望的系列")
         self.assertIn("%d.%d.%d" % sys.version_info[:3], out, "要点名找到的版本")
         self.assertNotIn("[INFO] configure", out, "pin 没过就不该去 configure")
         self.assertNotRegex(out, BUILD_OK_LINE)

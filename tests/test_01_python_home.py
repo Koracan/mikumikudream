@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -36,7 +37,7 @@ def norm(text):
 
 def runtime_candidates():
     return [("$%s" % RUNTIME_ENV, os.environ.get(RUNTIME_ENV, "")),
-            ("跑本套件的解释器前缀（= pin 的那一份）", os.path.dirname(os.path.abspath(sys.executable)))]
+            ("跑本套件的解释器前缀（pin 的那个系列里的一份）", os.path.dirname(os.path.abspath(sys.executable)))]
 
 
 def library_dll(prefix):
@@ -74,11 +75,28 @@ def find_runtime():
     return None, lines
 
 
+def baked_home(root):
+    """跑一次那个 exe 的 `--python-info`，读出**它自己报的**编译期 home。
+
+    为什么不用 `sys.executable` 的前缀当代理：pin 是**系列**，构建用的 patch 与跑测试的 patch
+    允许不同（3.14.6 构建 + 3.14.7 跑测试是正常组合）。这两条判据要问的是"回退到哪条编译期
+    home / 跑的是不是那条 home"，那就去读它自己报的那条 —— 拿跑测试的解释器当代理，正是票 01
+    要消灭的那种「我指向 X、跑的却是 Y」。返回（home 或 None, 那次运行的输出）。
+    """
+    proc = run([os.path.join(root, "mmdm.exe"), "--python-info"], cwd=root, env=unset_mmdm_env())
+    blob = proc.stdout + proc.stderr
+    found = re.search(r"baked MMDM_PYTHON_HOME:\s*(\S+)", blob)
+    if not found:
+        return None, blob
+    baked = found.group(1).strip()
+    return (None if baked == "(undefined)" else baked), blob
+
+
 def missing_reason(lines):
     return ("找不到能造\"最小运行时\"的 CPython 前缀（需要前缀里同时有 python.exe、Lib/、python3XX.dll）。\n"
             "按查找顺序找过的候选：\n" + "\n".join(lines) + "\n"
-            "取回途径：用 pin 的那一份解释器跑（%s），或显式给 $%s=<前缀>；"
-            "pin 的版本见 tools/verify_python_pin.py（= %s）。") % (sys.executable, RUNTIME_ENV, pin.PIN_VERSION)
+            "取回途径：用 pin 的那个系列里的解释器跑（%s），或显式给 $%s=<前缀>；"
+            "pin 的系列见 tools/verify_python_pin.py（= %s）。") % (sys.executable, RUNTIME_ENV, pin.PIN_SERIES)
 
 
 def stage_runtime(dest, source, make_pth=True):
@@ -138,13 +156,19 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
                    cwd=root, env=unset_mmdm_env())
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("VER " + pin.PIN_VERSION, blob, blob)
+        # 判据是**系列**：exe 旁边那份最小运行时可以是同一个系列里的任意 patch（patch 是事实）。
+        found = re.search(r"VER (\d+\.\d+(?:\.\d+)?)", blob)
+        self.assertIsNotNone(found, "运行时没有报出它自己的版本：\n" + blob)
+        self.assertEqual(pin.series_of(found.group(1)), pin.PIN_SERIES,
+                         "exe 旁边那份最小运行时的系列 %s != pin 的系列 %s：\n%s"
+                         % (pin.series_of(found.group(1)), pin.PIN_SERIES, blob))
         self.assertIn("JSON_OK", blob, blob)
         self.assertIn(norm(os.path.join(root, "python")).lower(), norm(blob).lower(),
                       "没有用 exe 旁边那一份运行时：\n" + blob)
-        self.assertNotIn(norm(os.path.dirname(os.path.abspath(sys.executable))).lower(),
-                         norm(proc.stdout).lower(),
-                         "跑的却是构建机那一份运行时（编译期写死的 home）：\n" + blob)
+        baked, _info = baked_home(root)
+        self.assertTrue(baked, "开发构建应当有一条编译期 home，本用例才有分辨力：\n" + blob)
+        self.assertNotIn(norm(baked).lower(), norm(proc.stdout).lower(),
+                         "跑的却是**编译期写死的那条 home**（exe 旁那份最小运行时没被用上）：\n" + blob)
 
     def test_python_info_says_which_runtime_and_where_it_looked(self):
         root = self.stage("info")
@@ -257,8 +281,10 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
         self.assertIn("python home source: baked", blob, blob)
         self.assertIn("[WARN]", blob,
                       "回退必须有一条可见提示（静默沿用构建机路径是票 01 要消灭的失败模式）")
-        self.assertIn(norm(os.path.dirname(os.path.abspath(sys.executable))).lower(),
-                      norm(blob).lower(), blob)
+        baked, _info = baked_home(root)
+        self.assertTrue(baked, "开发构建应当有一条编译期 home 可回退：\n" + blob)
+        self.assertIn(norm(baked).lower(), norm(blob).lower(),
+                      "回退那条提示要点名**它回退到的那条**编译期 home：\n" + blob)
 
 
 if __name__ == "__main__":

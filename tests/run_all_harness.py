@@ -53,7 +53,7 @@ def without_registries(text):
 
 
 def register(text, table, name, reason):
-    """把一条名单硬塞进 runner 的副本里（像改 PIN_VERSION 那样改常量）。"""
+    """把一条名单硬塞进 runner 的副本里（像改 PIN_SERIES 那样改常量）。"""
     marker = "%s = {}" % table
     if marker in text:
         return text.replace(marker, '%s = {\n    "%s": "%s",\n}' % (table, name, reason), 1)

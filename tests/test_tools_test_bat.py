@@ -111,13 +111,13 @@ def stub_header(repo, key):
     return None
 
 
-def break_pin_check(repo, version="0.0.0"):
+def break_pin_check(repo, series="3.13"):
     path = os.path.join(repo, "tools", "verify_python_pin.py")
     with open(path, "r", encoding="utf-8") as handle:
         text = handle.read()
-    replaced = re.sub(r'^PIN_VERSION = "[^"]*"', 'PIN_VERSION = "%s"' % version, text,
+    replaced = re.sub(r'^PIN_SERIES = "[^"]*"', 'PIN_SERIES = "%s"' % series, text,
                       count=1, flags=re.M)
-    assert replaced != text, "没改到 PIN_VERSION"
+    assert replaced != text, "没改到 PIN_SERIES"
     with open(path, "w", encoding="utf-8", newline=chr(10)) as handle:
         handle.write(replaced)
     return path
@@ -173,14 +173,14 @@ class TestBatFailureContractTest(unittest.TestCase):
         self.assertNotIn("[stub] run_all", out)
         self.assertNotIn("[INFO] run tests", out)
 
-    def test_a_wrong_pin_version_blocks_the_tests(self):
+    def test_a_wrong_pin_series_blocks_the_tests(self):
         repo, marker = make_fake_repo("py-pin-version", "0")
         break_pin_check(repo)
         rc, out = run_test_bat(repo)
         self.assertEqual(rc, 4, out)
         self.assertFalse(os.path.exists(marker), "pin 没过却把测试跑起来了：%s" % out)
         self.assertIn("[FAIL] embedded CPython pin check failed (rc=1)", out)
-        self.assertIn("0.0.0", out)
+        self.assertIn("3.13", out, "要点名期望的系列")
         self.assertNotIn("[OK] tests", out)
         self.assertNotIn("[stub] run_all", out)
 

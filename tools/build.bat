@@ -41,9 +41,10 @@ set "VCVARS=%MMDM_VCVARS%"
 set "CMAKE=%MMDM_CMAKE%"
 set "NINJA=%MMDM_NINJA%"
 
-rem Embedded CPython prefix (plan section 4: the interpreter on PATH is a different patch version, and tools\verify_python_pin.py refuses a mismatch by name).
+rem Embedded CPython prefix (plan section 4: the interpreter on PATH is a different patch version, and the
+rem pin below only compares the SERIES, so any patch of that series -- including the one on PATH -- is accepted).
 rem TICKET 02: this default is NOT "silently point at one machine's absolute path" any more.
-rem The pinned version lives in EXACTLY one place: tools/verify_python_pin.py (PIN_VERSION).
+rem The pinned series lives in EXACTLY one place: tools/verify_python_pin.py (PIN_SERIES).
 rem The check below must pass BEFORE configure; cmake/mmdm_python.cmake repeats it during
 rem configure and turns a mismatch into FATAL_ERROR, naming found vs expected vs path.
 if not defined MMDM_PYTHON_ROOT set "MMDM_PYTHON_ROOT=C:\Users\korac\AppData\Local\Programs\Python\Python314"
@@ -112,13 +113,13 @@ exit /b 1
 echo [FAIL] the cmake/ninja shipped with VS were not found: "%CMAKE%" / "%NINJA%" 1>&2
 exit /b 1
 :no_python
-echo [FAIL] the pinned CPython was not found: "%PYTHON%" (MMDM_PYTHON_ROOT=%MMDM_PYTHON_ROOT%); tools\verify_python_pin.py pins the exact patch version 1>&2
+echo [FAIL] the pinned CPython was not found: "%PYTHON%" (MMDM_PYTHON_ROOT=%MMDM_PYTHON_ROOT%); tools\verify_python_pin.py pins the major.minor series 1>&2
 exit /b 5
 :no_python_check
 echo [FAIL] the CPython pin checker is missing: "%PYTHON_PIN_CHECK%"; refusing to build without checking the embedded interpreter 1>&2
 exit /b 5
 :python_pin_failed
-echo [FAIL] embedded CPython pin check failed (rc=%PIN_RC%): "%MMDM_PYTHON_ROOT%" is not the pinned interpreter; tools\verify_python_pin.py names the pinned version and the path it checked 1>&2
+echo [FAIL] embedded CPython pin check failed (rc=%PIN_RC%): "%MMDM_PYTHON_ROOT%" is not of the pinned series; tools\verify_python_pin.py names found version, pinned series and the path it checked 1>&2
 exit /b 6
 :no_gui_guard
 echo [FAIL] the GUI switch guard is missing: "%GUI_GUARD%"; refusing to configure without comparing the build dir's cache 1>&2

@@ -543,8 +543,10 @@ nanoem 核 commit、alembic / imath 核 tag→commit、bullet 核对下载字节
 * **未修改**：`tools/python_embed.py` 只做 sha256 校验与搬运，不裁标准库、不加 pip。
 * 许可正文：PSF 的条件是**保留它自带的许可与版权声明** ⇒ `python/LICENSE.txt` 原样留在运行时里，
   并且**同一份**（不是另抄一份）在 `licenses/Python-PSF-LICENSE.txt`。
-* 版本对账（两条独立来源）：`tools/verify_python_pin.py` 的 `PIN_VERSION` 与 `python314.dll` 自己的
-  VERSIONINFO `FileVersion`，不一致就红。
+* 两件事分开写：**兼容性 pin = `3.14` 系列**（`tools/verify_python_pin.py` 的 `PIN_SERIES`；
+  同一系列里换 patch 放行）；**我们随附的这一份 = 3.14.6**（本节这一条，身份是上面那把 sha256）。
+* 版本对账：`python314.dll` 自己的 VERSIONINFO `FileVersion`（它自称的**完整版本**，事实）与 pin 的
+  **系列**比 —— 3.14.x 都放行，3.13 就红。
 
 * **如实记一处不完整**：这个包里的 python/ 还带着 CPython 官方 embeddable 包**自带的**第三方二进制
   （libcrypto-3.dll / libssl-3.dll / sqlite3.dll / libffi-8.dll 等）。它们不是我们加的、也没有被改过；

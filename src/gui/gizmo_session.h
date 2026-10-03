@@ -170,7 +170,7 @@ struct GizmoSessionRequest {
     int frame = 0;
     std::string profile = "none";        // 拾取用不到物理；默认空步进器（纯 FK），可 --profile 覆盖
     std::string ik_graph_path;
-    int substeps = 2;
+    int substeps = 0;                    // <= 0 = 没点名：N 取 profile 自己的默认（timeline.cpp）
     int width = 1280;
     int height = 800;
     float radius = kBonePickRadius;
