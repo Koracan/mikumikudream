@@ -541,13 +541,16 @@ Operator make_bake_operator() {
             }
             substeps = static_cast<int>(value);
         }
+        // 越权的 N 与别的入口同一个结论：**拒绝**，不是「发一条 WARN 再往下跑」—— 后者会让同一个非法组合
+        // 在 bake 上是 rc=0、在 probe/eval_probe/export_abc/GUI 上是 rc≠0，于是「入口之间可以互相替代」
+        // 这个假设还站得住。manifest 记了覆写不等于允许造一个「与任何记录过的东西都不可比」的产品
+        // （profile 的 notes 自己写着附加阻尼与子步数不可复合），而拒绝是唯一能让人当场知道的形状。
+        // 判词与 probe/eval_probe/export_abc 逐字同一条：换一个入口就要重读一遍才算数。
         if (!profile.allows_substeps(substeps)) {
-            std::snprintf(buffer, sizeof(buffer),
-                          "bake.substeps_not_in_profile: --substeps %d is not in the profile's allowed set %s; the "
-                          "profile's own note says the additional damping does not compose with the substep count, so "
-                          "this run is not comparable to one at the profile's own substeps",
-                          substeps, profile.allowed_substeps_text().c_str());
-            warn(buffer);
+            return fail("--substeps " + std::to_string(substeps) + " is not allowed by the profile '" +
+                        profile.name + "' (allowed " + profile.allowed_substeps_text() +
+                        "): the substep count is the physical discretisation, so a value outside the profile "
+                        "would make the result incomparable with anything recorded");
         }
 
         // --preroll 覆写的是这一次运行的**有效值**：它不改 profile 名、不写回文件，
