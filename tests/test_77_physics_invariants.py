@@ -1631,5 +1631,145 @@ class TheRealAssetNeverDropsBelowThePlaneTest(unittest.TestCase):
               % (NO_GROUND_ENV, worst, GROUND_RED_ARM_Y))
 
 
+# ------------------------------------------------------------------ 判据 A：probe 与 bake 是**同一个世界**
+#
+# 不变量（票 13 的 A）：只有一个世界驱动器；探针与烘焙是**同一个种子**。
+# 读数：physics_probe --model … --motion … 的 --ground-truth 与 bake --ground-truth **逐行逐位**相同。
+# 两份用的是同一套交换格式（逐帧 {"frame","bone","idx","m"} 的世界矩阵，与 dump_bones --format json 同形）。
+# 为什么这不是同义反复：两次运行是两个进程、两个算子、两套入口参数（--frames 与 --end），
+# 连起来它们的只有"世界怎么被种下去"这一件事 —— 探针带着姿态通道，于是预滚是 rest -> pose，
+# 与 bake 逐位同一条路。
+#
+# 红臂（同一棵树里跑）：$MMDM_PHYSICS_NO_POSE_SEED=1 让**步进器**假装没有姿态通道（世界退回第二条
+# 循环：预滚目标是建模静置态）。求值器照常发布姿态通道、--output 与 --ground-truth 照常写出完整的一批帧
+# —— 于是红的是**世界**（同形状的两份数据、数字不同），不是**仪器**（探针没有数据可写）。
+PROBE_WORLD_FRAMES = 121                 # 0..120，与墙里 dump/bake 的实资产那一段同一批帧
+PROBE_WORLD_END = 120
+PROBE_WORLD_PROFILE = "stable"
+PROBE_WORLD_SUBSTEPS = 2
+NO_POSE_SEED_ENV = "MMDM_PHYSICS_NO_POSE_SEED"
+
+
+def probe_world_run(model, motion, no_pose_seed=False):
+    """跑一次 physics_probe（带动作 + --ground-truth），交回 (proc, 文本, gt 行, --output 的 JSON)。"""
+    directory = os.path.join(TMP, "probe-world-red" if no_pose_seed else "probe-world")
+    os.makedirs(directory, exist_ok=True)
+    truth = os.path.join(directory, "probe-gt.jsonl")
+    out = os.path.join(directory, "probe.json")
+    for path in (truth, out):
+        if os.path.isfile(path):
+            os.remove(path)
+    argv = [cli_exe(), "physics_probe", "--model", model, "--motion", motion,
+            "--start", "0", "--frames", str(PROBE_WORLD_FRAMES),
+            "--profile", PROBE_WORLD_PROFILE, "--substeps", str(PROBE_WORLD_SUBSTEPS),
+            "--output", out, "--ground-truth", truth]
+    env = dict(os.environ)
+    env.pop(NO_POSE_SEED_ENV, None)
+    if no_pose_seed:
+        env[NO_POSE_SEED_ENV] = "1"
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=900, cwd=ROOT, env=env)
+    lines = None
+    if os.path.isfile(truth):
+        with open(truth, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    data = None
+    if os.path.isfile(out):
+        with open(out, encoding="utf-8") as handle:
+            data = json.load(handle)
+    return proc, text_of(proc), lines, data
+
+
+def bake_world_truth(model, motion):
+    """跑一次 bake --ground-truth（同一份模型/动作/profile/帧范围）并只交回那些行。"""
+    directory = os.path.join(TMP, "bake-world")
+    os.makedirs(directory, exist_ok=True)
+    truth = os.path.join(directory, "bake-gt.jsonl")
+    if os.path.isfile(truth):
+        os.remove(truth)
+    argv = [cli_exe(), "bake", "--model", model, "--motion", motion,
+            "--start", "0", "--end", str(PROBE_WORLD_END),
+            "--profile", PROBE_WORLD_PROFILE, "--substeps", str(PROBE_WORLD_SUBSTEPS),
+            "--ground-truth", truth, "--output-dir", os.path.join(directory, "out")]
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=900, cwd=ROOT)
+    lines = None
+    if os.path.isfile(truth):
+        with open(truth, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    return proc, text_of(proc), lines
+
+
+def frame_body_row(data, frame, index):
+    """--output 的逐帧刚体位姿里那一行（帧号要真的在，否则这条正控是空的）。"""
+    for row in data["frames"]:
+        if row["frame"] == frame:
+            if index >= len(row["bodies"]):
+                raise AssertionError("帧 %d 只有 %d 个刚体样本，取不到 #%d"
+                                     % (frame, len(row["bodies"]), index))
+            return row["bodies"][index]
+    raise AssertionError("%d 帧上没有刚体样本（采样的帧集变了？）" % frame)
+
+
+class TheProbeAndTheBakeAreTheSameWorldTest(unittest.TestCase):
+    """★ 判据 A ★：真资产 miku + bow.vmd 上，探针的逐帧刚体位姿与 bake --ground-truth 逐行逐位相同。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.model, cls.motion = require_real_scene()
+        cls.bake_proc, cls.bake_text, cls.truth = bake_world_truth(cls.model, cls.motion)
+        cls.proc, cls.text, cls.lines, cls.data = probe_world_run(cls.model, cls.motion)
+        cls.red_proc, cls.red_text, cls.red_lines, cls.red_data = probe_world_run(
+            cls.model, cls.motion, no_pose_seed=True)
+        for label, proc, text, lines in (("physics_probe", cls.proc, cls.text, cls.lines),
+                                         ("physics_probe 红臂", cls.red_proc, cls.red_text, cls.red_lines),
+                                         ("bake", cls.bake_proc, cls.bake_text, cls.truth)):
+            if proc.returncode != 0 or not lines:
+                raise AssertionError("%s 失败（rc=%d，gt 行 %s）：\n%s\n%s"
+                                     % (label, proc.returncode,
+                                        "无" if lines is None else len(lines), text, proc.stderr))
+
+    def test_the_probe_writes_the_same_bone_world_matrices_as_the_bake(self):
+        self.assertEqual(len(self.lines), len(self.truth),
+                         "两份交换格式的行数不同：probe %d 行，bake %d 行"
+                         % (len(self.lines), len(self.truth)))
+        differing = [i for i, (a, b) in enumerate(zip(self.lines, self.truth)) if a != b]
+        self.assertEqual(differing, [],
+                         "同一份模型/动作/profile/帧范围上，physics_probe --ground-truth 与 bake "
+                         "--ground-truth 有 %d 行不同，第一条在第 %d 行：\n  probe: %s\n  bake : %s"
+                         % (len(differing), differing[0] + 1 if differing else 0,
+                            self.lines[differing[0]] if differing else "",
+                            self.truth[differing[0]] if differing else ""))
+        self.assertGreater(len(self.truth), PROBE_WORLD_FRAMES,
+                           "交换格式只有 %d 行：这条判据在比两份几乎空的文件" % len(self.truth))
+        print("[T77] 判据 A：探针与烘焙在 miku + bow.vmd 上写出同一份逐帧骨世界矩阵"
+              "（%d 行，逐行逐位相同）" % len(self.truth))
+
+    def test_putting_the_world_back_on_the_second_loop_is_red(self):
+        self.assertNotEqual(self.red_lines, self.truth,
+                            "反证开关 %s=1 之后探针的交换格式仍然与 bake 逐行相同 ⇒ 这条判据没有分辨力"
+                            % NO_POSE_SEED_ENV)
+        differing = [i for i, (a, b) in enumerate(zip(self.red_lines, self.truth)) if a != b]
+        first = differing[0]
+        self.assertGreater(len(differing), 100,
+                           "红臂只让 %d 行不同（第一条在第 %d 行）—— 两个世界差得太小，"
+                           "这条判据可能只在比最后一位小数" % (len(differing), first + 1))
+        self.assertIn(NO_POSE_SEED_ENV, self.red_text,
+                      "红臂那一跑没有点名它自己设了哪个开关（读的人看不出这一跑是反证）")
+        print("[T77] 判据 A 红臂（%s=1）：%d/%d 行不同，第一条在第 %d 行"
+              % (NO_POSE_SEED_ENV, len(differing), len(self.truth), first + 1))
+        print("        probe:%s" % self.red_lines[first][:200])
+        print("        bake :%s" % self.truth[first][:200])
+
+    def test_the_red_arm_moved_the_bodies_not_only_the_dump(self):
+        for frame in (0, 60):
+            self.assertNotEqual(frame_body_row(self.red_data, frame, 3),
+                                frame_body_row(self.data, frame, 3),
+                                "反证开关那一跑在帧 %d 上的刚体位姿与正控逐位相同："
+                                "世界没有被换掉，只是落盘的那一份变了" % frame)
+        self.assertEqual(self.data["run"]["frames"], PROBE_WORLD_FRAMES,
+                         "探针报告的可见帧数与判据说的不是同一段：%r" % (self.data["run"],))
+        print("[T77] 判据 A 红臂：帧 0/60 的刚体 #3 位姿都真的换了世界（不只是落盘的那一份变了）")
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

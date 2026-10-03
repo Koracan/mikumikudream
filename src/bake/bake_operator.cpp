@@ -13,6 +13,7 @@
 #include "io/vmd_reader.h"
 #include "operators/progress.h"
 #include "operators/registry.h"
+#include "physics/physics_driver.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
@@ -258,24 +259,35 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedP
     SkeletonEvaluator evaluator(stepper, inputs.substeps, profile_name, inputs.step_seconds);
     evaluator.set_start_frame(static_cast<FrameIndex>(start));
     const long long total_frames = end - start + 1;
-    for (long long frame = start; frame <= end; frame++) {
-        evaluator.evaluate(scene, static_cast<FrameIndex>(frame));
-        // **每帧**一条（"已烘焙帧 / 总帧数"）。每帧而不是每 N 帧：判据要能判"进度真的跟着
-        if (report_progress) report_operator_progress(frame - start + 1, total_frames);
-        if (evaluator.results().empty()) continue;
-        const std::vector<BonePose>& bones = evaluator.results().front().bones;
-        std::vector<LocalPose>& row = out.poses[static_cast<std::size_t>(frame - start)];
-        for (std::size_t i = 0; i < bone_count && i < bones.size(); i++) {
-            row[i].translate = bones[i].translate;
-            row[i].rotate = bones[i].rotate;
-            if (want_worlds) out.worlds[static_cast<std::size_t>(frame - start)][i] = bones[i].world;
-        }
-    }
-    out.warnings = evaluator.warnings();
     // 「物理关」这条路上也有报告对象：没有步进器时读一份稳定的空步进器，于是 report()/steps() 这份
     // 接口在两条路上都存在，「报告缺席」不是一个状态（空报告的每个字段都等于 EvalOutput 的默认值）。
     NullPhysicsStepper null_stepper;
     PhysicsStepper& physics = stepper != nullptr ? *stepper : null_stepper;
+    // 这一趟走的是**唯一那条世界循环**（physics_driver.h 的 drive_physics）：求值器先发布本帧的
+    // 姿态通道（世界种子 = 建世界那一刻的姿态），再由它推进这一帧的 N 个子步。physics_probe 走的是
+    // 同一条循环、同一个种子。
+    PhysicsDriverConfig config;
+    config.frames = static_cast<int>(total_frames);
+    config.start_frame = static_cast<FrameIndex>(start);
+    config.inputs = inputs;
+    config.drive_frame = [&evaluator](Scene& target, FrameIndex frame) { evaluator.evaluate(target, frame); };
+    config.on_frame_end = [&](FrameIndex frame, int, double) {
+        // **每帧**一条（"已烘焙帧 / 总帧数"）。每帧而不是每 N 帧：判据要能判"进度真的跟着
+        if (report_progress) {
+            report_operator_progress(static_cast<long long>(frame) - start + 1, total_frames);
+        }
+        if (evaluator.results().empty()) return;
+        const std::vector<BonePose>& bones = evaluator.results().front().bones;
+        const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - start);
+        std::vector<LocalPose>& row = out.poses[at];
+        for (std::size_t i = 0; i < bone_count && i < bones.size(); i++) {
+            row[i].translate = bones[i].translate;
+            row[i].rotate = bones[i].rotate;
+            if (want_worlds) out.worlds[at][i] = bones[i].world;
+        }
+    };
+    drive_physics(physics, scene, config);
+    out.warnings = evaluator.warnings();
     const PhysicsRunReport& report = physics.report();
     out.stepper_warnings = report.warnings;
     out.physics_steps = physics.steps();
