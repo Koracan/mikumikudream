@@ -1,4 +1,4 @@
-# 一切用户可见的操作都是算子，GUI 与 Python API 是它的两个前端
+# 一切用户可见的操作都是算子：窗口、命令行，以及 Python 控制台与控制端口是它的三个前端
 
 Python API 必须能做到 GUI 能做的任何事——动作编辑、烘焙、导入导出。因此每个用户可见的操作都实现为一个**算子**：GUI 从键位或菜单调用它，Python 从脚本调用同一个算子，GUI 层不含任何业务逻辑。
 
@@ -65,3 +65,26 @@ Python API 必须能做到 GUI 能做的任何事——动作编辑、烘焙、�
 **拒绝落在 rc=1，不是 rc=2** —— 这与上文那段「退出码仍有两族」一致：它发生在**算子执行期**、拒绝的是**已解析的输入**，不是 flag_scope（那一族判的是「被静默忽略的 flag」，这里不是：它被拒绝了）。要把它升成 rc=2 就得声明 `flag_scope_error`，那会打破既有断言 rc=0 的调用方。**不要为了统一而把这条搬进 flag_scope。**
 
 判据：`tests/test_77_physics_invariants.py` 的第三世界那一族（点名 INFO 在每一次跑里都有；四种「读不到 / 一致」仍然 rc=0；常量不一致的一份 → rc=1 且逐项点名）。**产物语义：是**（`physics_selftest` 的 stdout 多一行点名；数值、判定、rc 都不变）。
+
+## Note (2026-10-03): interface text is English and is not translated; window text goes through one catalog
+
+The decision above puts the operator in front and the front ends behind it. What follows is that same decision seen from the side of the words it prints, and it draws one line.
+
+**There are two kinds of text, and only one of them is translated.**
+
+- **Interface text** — help, diagnostic lines, report lines, and the verdicts the control port and the Python console print. It is **English**, and it is **not** routed through translation. It is a contract: a caller compares the line it received against the line it expects, byte for byte, so a locale-dependent line would make the contract unspecifiable. Identifiers in source are English for the same reason.
+- **Window text** — menu items, panel titles, button labels, status bar labels. It goes through **one language catalog**: a stable key mapped to text, with one implementation that looks a key up. The key is the name in the source; the text is not.
+
+Qt's own translation mechanism is not used. The Qt on this machine ships the base module only, with no tool that compiles translation files, and the compiled form is binary — which cannot be reconciled with documents that have to be reproducible byte for byte (ADR-0016).
+
+This does not weaken the first note above: help is interface text, so the window and the command line still render it identically. What goes through the catalog is the window's own labels, not what the operator says.
+
+**Why this closes the line this ADR already drew instead of opening a new one.** The refusal line is the clearest case. The rule established above is that one implementation unit gives one verdict, so one illegal combination gets one answer. Today that answer is written twice — once where the window reports it, once where the command line reports it — and the two have already drifted into different sentences that mean the same thing. With three front ends (the window, the command line, and the Python console together with the control port) a text written per front end is three texts, three places to keep in step, and three chances for an external caller to be told three different things about one refusal. So the line belongs to the implementation unit, is written once, and is printed identically everywhere; and because a refusal also carries the same exit code everywhere (ADR-0024), a caller can match on the line or on the code and get the same answer. The language rule is not a new policy about translation. It is the rule "a front end is not an implementation unit, it is a call site" applied to the words as well as to the logic.
+
+**Consequences**
+
+- Source under the window carries interface text in English. Window text is looked up by key, so changing a wording is changing the catalog and not the code.
+- Interface text is part of that front end's contract, and it is judged on behaviour and sets rather than on wording; the wording is iterated from user feedback (the first note above).
+- A catalog entry no call site uses, and a call site whose key is not in the catalog, are both defects, and both are found by comparing the two sets against each other in both directions.
+- Strings that Qt itself supplies — the buttons in a file dialog, for instance — are not translated in the first version. This is accepted and stated in the documentation rather than silently left; pulling Qt's translations into the package is registered as future work.
+- Comments are neither interface text nor window text, and this note does not reach them.

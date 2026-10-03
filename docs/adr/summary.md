@@ -8,7 +8,7 @@
 - [0004 烘焙 = 塌陷为纯 FK，且必须抵消消费者的二次求值](0004-bake-collapses-to-pure-fk.md)：烘焙把求值结果固化为纯 FK、并对付与写逆变换；「在 mmd_tools 中重放一致」保留并要由自动化看着，「在 MMD 中重放一致」已撤销 —— 它押在本仓无法观测的语义上。
 - [0005 以 MIT 发布，并在 GitHub Release 分发二进制](0005-mit-license-and-binary-distribution.md)：以 MIT 发布并分发二进制，因此 Qt 6 必须动态链接（LGPLv3），而第三方声明的必备清单以仓库根的 `THIRD_PARTY_NOTICES` 为唯一出处。
 - [0006 自研工程文件格式，永不写出 .pmm](0006-own-project-format-never-write-pmm.md)：工程文件用自研文本 JSON + 相对路径引用外部资产，`.pmm` 永不写出、只作未来的只读导入候选 —— 不把项目押在别人的内存布局上。
-- [0007 一切用户可见的操作都是算子，GUI 与 Python API 是它的两个前端](0007-operators-are-the-api.md)：每个用户可见操作都实现为算子，GUI 与 Python API 调用同一个它，GUI 层不含业务逻辑；`--help` 与 `--help <算子>` 合起来才是完整的帮助契约（补记）。
+- [0007 一切用户可见的操作都是算子：窗口、命令行，以及 Python 控制台与控制端口是它的三个前端](0007-operators-are-the-api.md)：每个用户可见操作都实现为算子，窗口、命令行、Python 控制台与控制端口调用同一个它，前端层不含业务逻辑；`--help` 与 `--help <算子>` 合起来才是完整的帮助契约（补记）。
 - [0008 内部坐标系与单位沿用 MMD](0008-mmd-coordinate-system-internally.md)：内部一律用 MMD 的坐标系与单位（左手系、Y-up、1 单位 ≈ 8cm），只在导入/导出的边界做转换。
 - [0009 起始帧的物理初态：动画姿态 + 零速度，且起始帧内不推进物理](0009-start-frame-physics-initial-state.md)：起始帧是显式概念、与「帧 0」区分开，且「任意帧 = 从起始帧连续跑到该帧」成立；「初态 = 该帧动画姿态」与「起始帧内不推进物理」已由 0022 的预滚取代，「MMD 渲染态从起始帧的动画姿态与零速度开始」降级为本仓无法复核。
 - [0010 导出面零开销：消费者只需要未修改的 PMX 与烘焙后的动作](0010-zero-overhead-export-surface.md)：交付面只有未修改的 PMX + 烘焙 VMD（+ 可选 ABC），内部构造一律不出现，任何塌陷不成纯 FK 的功能不许进入交付路径。
@@ -25,3 +25,6 @@
 - [0021 物理的目的与判据](0021-physics-purpose-and-criteria.md)：物理的目的是还原 PMX 作者的意图，MMD 物理只是手段、不延伸到它的缺陷；判据是与 MMD 采集对比但 H2 只覆盖稳态，预滚的正当性归 H1，缺陷清单与读取侧限制在此登记。
 - [0022 预滚：物理的初始化过程，不是帧域的一部分](0022-preroll.md)：从建模静置态两端速度为零地缓动到动作在起始帧的姿态、再保持一段，参数计物理步数；起始帧的物理骨输出 = 预滚收敛后的状态，且预滚属于世界种子、重建时必须重放。
 - [0023 mode-2 的写回](0023-mode2-writeback.md)：物理演算＋骨位置对齐的骨，物理只写旋转、位置由物理旋转后的父链逐节给（真 MMD 采集判定）；通道多一位说明位置算不算物理的，产物里 mode-2 的物理落在旋转键上。
+- [0024 refusal has exactly one set of exit codes](0024-refusal-has-exactly-one-set-of-exit-codes.md)：拒绝在所有前端报同一个码，四个值定死为 0 跑完且判过 / 1 跑了但判定否或脚本自崩 / 2 拒绝（什么都没做）/ 3 这个前端没有这条入口；它取代 ADR-0007 第二条补记记下的「退出码仍有两族」，并把「拒绝」从「在哪个阶段被发现」上摘下来。
+- [0025 mmdm_gui's command line is real subcommands, generated from one table in the registry](0025-the-gui-command-line-is-real-subcommands.md)：命令行与 `mmdm` 同形，两段式帮助；入口名、参数表、默认值、可见性与执行上下文是注册表上的一份声明而不是每个前端各写一遍，未声明的参数一律拒绝（码 2），手抄的互斥清单随之消失。
+- [0026 help, README and the Python API doc share one machine-readable source (the registry)](0026-one-machine-readable-source-for-the-docs.md)：帮助、README 与 Python API 文档全部由注册表的那个机器可读出口渲染；选它而不是解析人类文本或从 C++ 源生成，因为只有它回答的是「程序实际有什么」。
