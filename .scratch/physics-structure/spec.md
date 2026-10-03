@@ -57,7 +57,7 @@ Q18 的决定：可并行的 A 类票**尽量合并**——agent 总要读一遍
 | 3 | 合并「报告 vs 姿态」两份真相 | 同上，代价写在 `docs/adr/0023-mode2-writeback.md:52-54`；本轮只让偏差可读（T01 的 S2/S3）。 |
 | 4 | 求解器参数扫描 / 为更像 MMD 而调参 | ADR-0001 已放弃逐位忠实；且实测迭代 200 与预滚 2000 步都不改变那条链（`.scratch/physics-hang/spec.md:104-115`）。 |
 | 5 | PMX soft body 模拟 | 今天读、不模拟（`grep soft src/physics` 0 命中）。**但**"读了却什么都不做"必须有说法：归 T02 要求它在报告里点名。 |
-| 6 | 隐式地面 body | saba 有一个隐式地板（`.dsh/vendor/saba/src/Saba/Model/MMD/MMDPhysics.cpp:84-98`），我们没有；不复制他人实现的选择（ADR-0021）。 |
+| 6 | ~~隐式地面 body~~ | **用户裁决翻过来做**（2026-10-03）：真 MMD 有它（`.dsh/vendor/saba/src/Saba/Model/MMD/MMDPhysics.cpp:84-98`）、落地体掉不下去，属行为保真度 ⇒ 立 `issues/11-B5-implicit-ground-body.md`（**B 类**：会动产物，要三件套）。 |
 | 7 | 窗口的 `--preroll` 覆写 | 覆写是诊断工具，窗口不需要；`tests/test_65_physics_in_the_window.py:586` 已记录这条路没有它。 |
 | 8 | 让 `physics_selftest` 真的用 profile | 改它会改它的数，而它的价值恰在"另一个独立世界"；只要求它在常量与 profile 不一致时报红（T01 的 S5）。 |
 | 9 | 真资产在 **120..7191** 帧的逐帧判据 | 逐帧对比在这个长度上没有意义；长程只做稀疏采样 + 余量 + 时间上限（T02）。（原文写 120..15000 是把 VMD 头部那个 uint32 读成了帧数——它是**骨键条数** 15037；直接解析键表得到的帧范围是 **0..7191**，判官 2026-10-03 复验。） |
@@ -132,4 +132,23 @@ test_77 红；T02 的"模型缺"在**仓库外的干净克隆**里从 `OK (skipp
 | 5 | **bake 求值范围的 NaN 门** | 会动产物 ⇒ B 类。 |
 | 6 | **探针 `--output` 的 schema/version 字段** | 见上表第 10 条（会动 6 条 probe 产物）。 |
 | 7 | ~~mode-2 位置偏差的"不许变坏"围栏~~ | **收尾时已补**（`2a81947`，`tests/test_77_physics_invariants.py` 的 `Mode2WritebackPositionFenceTest`：基线 3.66832726、预算 7.0 单位，`--substeps 1` 必须更大、迭代 1 必须越界）。 |
+
+
+## B 类轮（2026-10-03 开工，判官 = tech lead 会话）
+
+用户指令：**T04–T09 全做**（含 T09 未交付的 S5(a)），外加把「登记不做」第 6 条**翻过来做**，并先把 CPython 的 pin 从 patch 放宽到系列。
+
+| 票 | 内容 | 类 | 状态 |
+|---|---|---|---|
+| T04 | 子步默认值统一（`dump_bones`/GUI/export_abc 采纳 profile.substeps） | B | 开工（`b1`） |
+| T06 | 越权子步数统一拒绝（裁决 (a)） | B（不改字节） | 开工（`b1`，依赖 T04） |
+| T05 | profile 身份不漂（会话把路径+sha256+有效值交给导出；名字查不到就拒绝） | B | 开工（`b2`） |
+| T07 | gravity 成为真正的工程输入（`build_world` 不再覆写 `Scene`） | B | 开工（`b2`，依赖 T05） |
+| T11 | 隐式地面 body（`btStaticPlaneShape` y=0，名字见 `issues/11-B5-implicit-ground-body.md`） | B | 排队（等 T07，同一函数） |
+| T12 | 重建由世界输入决定（T09 的 S5(a)，带注入缝） | A | 排队 |
+| — | CPython pin 从 3.14.6 放宽到 3.14 系列 | 工具链 | 开工（`pin`，见 `.scratch/python-pin/issues/01-pin-is-a-series.md`） |
+
+**B 类的三件套怎么分工**：①②（重新记基线 + 逐条列出哪些产物动了、逐条重锚受影响的 recorded bytes）由各执行者交；
+③"是否改变已有产物语义"的**说法**由本轮收尾的 **T08 第 3 部分**统一写进 ADR（避免三个执行者同时改同一份 ADR）；
+最终的 `bytewall/baseline-post-fix.txt` 由判官在合并后的树上**重记一次**，并附一份"哪些产物动了、为什么"的逐条说明。
 
