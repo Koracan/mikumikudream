@@ -2,6 +2,7 @@
 
 #include "core/instance_transform.h"
 #include "operators/registry.h"   // log_line
+#include "physics/math.h"
 #include "physics/physics_feasibility.h"
 #include "physics/physics_inputs.h"
 #include "physics/physics_stepper_factory.h"
@@ -31,8 +32,6 @@ inline T max_of(T a, T b) {
 namespace mmdm {
 namespace {
 
-btVector3 to_bt(const Vec3& value) { return btVector3(value.x, value.y, value.z); }
-
 btQuaternion quaternion_from_vec4(const Vec4& value) {
     btQuaternion quaternion(value.x, value.y, value.z, value.w);
     if (quaternion.length2() > 0.0f) {
@@ -44,30 +43,6 @@ btQuaternion quaternion_from_vec4(const Vec4& value) {
 }
 Vec3 to_vec3(const btVector3& value) { return Vec3{value.x(), value.y(), value.z()}; }
 Vec4 to_vec4(const btQuaternion& value) { return Vec4{value.x(), value.y(), value.z(), value.w()}; }
-
-// 刚体/关节的初始旋转：rotMat = Ry * Rx * Rz（抄 saba 的刚体创建：
-// 先 Z、再 X、再 Y 作用到向量上）。注意 saba 的关节用的是 btMatrix3x3::setEulerZYX（X 先动），
-btMatrix3x3 rotation_matrix_mmd(const Vec3& euler_rad) {
-    // btMatrix3x3 在 2.76 只有 setRotation(btQuaternion)，所以逐轴构造四元数再转矩阵。
-    const btMatrix3x3 rx(btQuaternion(btVector3(1.0f, 0.0f, 0.0f), euler_rad.x));
-    const btMatrix3x3 ry(btQuaternion(btVector3(0.0f, 1.0f, 0.0f), euler_rad.y));
-    const btMatrix3x3 rz(btQuaternion(btVector3(0.0f, 0.0f, 1.0f), euler_rad.z));
-    return ry * rx * rz;
-}
-
-btTransform mmd_transform(const Vec3& origin, const Vec3& euler_rad) {
-    btTransform transform;
-    transform.setBasis(rotation_matrix_mmd(euler_rad));
-    transform.setOrigin(to_bt(origin));
-    return transform;
-}
-
-btTransform translation_transform(const Vec3& origin) {
-    btTransform transform;
-    transform.setIdentity();
-    transform.setOrigin(to_bt(origin));
-    return transform;
-}
 
 btTransform instance_bt_transform(const InstanceTransform& transform) {
     const InstanceTransformBasis basis = instance_transform_basis(transform);
@@ -711,7 +686,10 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
         }
         shape = std::make_unique<btCapsuleShape>(rb.size.x, rb.size.y);
         break;
-    default:
+    case RigidBodyShape::Unknown:
+        // 从文件走不到这里：形状字节不是 sphere/box/capsule 时读侧拒绝整份资产（不产出场景），
+        // 所以判据该看的是那条拒绝。这里是一条**具名**兜底而不是 catch-all：枚举里有 Unknown，
+        // 放它漏过去就会拿空 shape 指针去算转动惯量。
         warn_once("shape:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index),
                   label + ": unknown shape byte (RigidBodyShape::Unknown) -- the rigid body is skipped. Consequence: "
                           "it does not participate in the simulation at all.");
@@ -762,7 +740,9 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
         shape->calculateLocalInertia(mass, inertia);
     }
 
-    const bool kinematic = rb.mode == RigidBodyMode::FollowBone || rb.mode == RigidBodyMode::Unknown;
+    // 只有模式 0（follow bone）是运动学，模式 1/2 由物理算。模式字节不在 0..2 里时读侧拒绝整份资产，
+    // 所以这里没有"未知模式"这一支：给它留一个分支就是让代码假装那个状态走得到。
+    const bool kinematic = rb.mode == RigidBodyMode::FollowBone;
     btMotionState* motion_state = nullptr;
     BoneDrivenMotionState* kinematic_state = nullptr;
     if (kinematic) {
