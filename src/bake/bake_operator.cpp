@@ -228,6 +228,43 @@ void remove_staging_file(const std::string& path) {
 // 会话（窗口）与这里各自要算一次同一个指纹，两处各写一份就会漂。
 
 
+// ---- 非有限闸门（求值范围那一端）用的判据与反证开关 ----
+//
+// 为什么闸门落在 evaluate_range：它是 bake **唯一**一段「帧 → 姿态」的求值范围（可见帧那一趟与
+// 自洽核对的两趟重放都走它），任何非有限姿态都在这里生出来；再往下就是产物那一侧
+//（baked VMD 的浮点字节、--ground-truth 的 JSON、manifest 的数）。
+//
+// 为什么是**拒绝**而不是「把非有限值换成一个有限值再往下写」：JSON 那一端本来就把非有限值印成 0
+//（src/io/json_writer.cpp 的 json::number：非有限值走 return "0"; 那一支），所以「换一个数」=
+// 把一件非有限的事写成一个看起来正常的 0 —— 产物会带着一个没人知道是假的动作出门。拒绝 = 没有
+// 产物，而故障在 stdout 上点名（哪一帧、哪根骨、哪一半）。这也正是这条不变量要的东西：
+// 非有限值**不许静默通过**。
+bool no_nonfinite_gate_red_arm() {
+    static const bool set = [] {
+        const char* text = std::getenv("MMDM_BAKE_NO_NONFINITE_GATE");
+        return text != nullptr && std::strcmp(text, "1") == 0;
+    }();
+    return set;
+}
+
+inline bool finite_of(float value) { return std::isfinite(value); }
+inline bool finite_of(double value) { return std::isfinite(value); }
+inline bool finite_of(const Vec3& value) {
+    return finite_of(value.x) && finite_of(value.y) && finite_of(value.z);
+}
+inline bool finite_of(const Quat& value) {
+    return finite_of(value.x) && finite_of(value.y) && finite_of(value.z) && finite_of(value.w);
+}
+inline bool finite_of(const Mat4& value) {
+    for (int i = 0; i < 16; i++) {
+        if (!finite_of(value.m[i])) return false;
+    }
+    return true;
+}
+
+//: 判词里最多列出几处越界处（一帧一根骨一条；全列出来会把 stdout 淹掉，总数另行给出）。
+constexpr std::size_t kMaxNonFiniteNames = 4;
+
 struct LocalPose {
     Vec3 translate;
     Quat rotate;
@@ -244,7 +281,27 @@ struct EvalOutput {
     PhysicsFeasibilitySnapshot preroll_end;      // 预滚结束帧的单帧快照
     bool has_start_frame = false;
     PhysicsFeasibilitySnapshot start_frame;      // 可见起始帧的单帧快照
+    // 非有限闸门的读数：空 = 这一段求值里没有出现过非有限值。每一项是「哪一帧、哪根骨、哪一半」
+    // 的人话；non_finite_values 是总数（判词要给数量，而不是只给第一处）。
+    std::vector<std::string> non_finite;
+    long long non_finite_values = 0;
 };
+
+// 非有限闸门的判词只有一处（三处调用点共用）：点名第一处（帧号 + 骨名 + 哪一半）、给出总数，
+// 并说清为什么是拒绝而不是「换成 0 往下写」。
+std::string non_finite_eval_error(const EvalOutput& out, const char* pass) {
+    std::string text = std::string("bake: the evaluation range (") + pass +
+                       ") produced non-finite numbers: " + out.non_finite.front();
+    for (std::size_t i = 1; i < out.non_finite.size(); i++) {
+        text += " | " + out.non_finite[i];
+    }
+    text += " -- " + std::to_string(out.non_finite_values) +
+            " non-finite value(s) in this pass. The bake STOPS here and writes NO product: a non-finite pose must "
+            "not be laundered into one (the baked VMD would carry NaN float bytes, and every JSON number printer "
+            "turns a non-finite value into a silent 0 -- see src/io/json_writer.cpp). Fix the input asset (or the "
+            "model/motion/profile) and bake again";
+    return text;
+}
 
 //   * 只有**烘焙那一趟**（下面第一次调用）报 —— 它是"帧真的被烘了"这件事唯一的地方；
 //     自洽核对那几趟重放**不**报（重放的是同一批帧号：报出来会让帧序列回退）。
@@ -280,10 +337,38 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedP
         const std::vector<BonePose>& bones = evaluator.results().front().bones;
         const std::size_t at = static_cast<std::size_t>(static_cast<long long>(frame) - start);
         std::vector<LocalPose>& row = out.poses[at];
+        // ★ 非有限闸门（求值范围）★：每一帧每一根骨在**进入求值结果之前**判一次有限性。
+        // 非有限 ⇒ ① 记下来（帧号 + 骨名 + 哪一半，判词与总数由调用方说）② **不写进结果**
+        // —— 于是就算有人把调用方那道拒绝删掉，产物里也不会是"一个看起来正常的数"。
+        // 反证开关（$MMDM_BAKE_NO_NONFINITE_GATE=1）关掉这两条：行为退回到"照抄下去"，
+        // 判据的"去掉门就红"因此可以在同一个二进制上复现。
+        const bool gate_on = !no_nonfinite_gate_red_arm();
         for (std::size_t i = 0; i < bone_count && i < bones.size(); i++) {
-            row[i].translate = bones[i].translate;
-            row[i].rotate = bones[i].rotate;
-            if (want_worlds) out.worlds[at][i] = bones[i].world;
+            const BonePose& bone = bones[i];
+            const bool finite_position = finite_of(bone.translate);
+            const bool finite_rotation = finite_of(bone.rotate);
+            const bool finite_world = !want_worlds || finite_of(bone.world);
+            if (!finite_position || !finite_rotation || !finite_world) {
+                if (gate_on) {
+                    out.non_finite_values++;
+                    if (out.non_finite.size() < kMaxNonFiniteNames) {
+                        const std::string bone_name =
+                            !scene.models.empty() && i < scene.models.front().skeleton.bones.size()
+                                ? scene.models.front().skeleton.bones[i].name
+                                : std::string("(out of range)");
+                        std::string what = "frame " + std::to_string(static_cast<long long>(frame)) + " bone " +
+                                           std::to_string(i) + " '" + bone_name + "'";
+                        if (!finite_position) what += " position";
+                        if (!finite_rotation) what += " rotation";
+                        if (!finite_world) what += " world";
+                        out.non_finite.push_back(what);
+                    }
+                    continue;   // 非有限值不进求值结果（连"洗成 0"的机会都不给）
+                }
+            }
+            row[i].translate = bone.translate;
+            row[i].rotate = bone.rotate;
+            if (want_worlds) out.worlds[at][i] = bone.world;
         }
     };
     drive_physics(physics, scene, config);
@@ -292,6 +377,21 @@ EvalOutput evaluate_range(Scene& scene, PhysicsStepper* stepper, const ResolvedP
     out.stepper_warnings = report.warnings;
     out.physics_steps = physics.steps();
     out.settling = report.settling;
+    // 收敛残差也要过同一道门：它们进 manifest（产物那一侧），而 manifest 的 JSON 打印器同样会把
+    // 非有限值印成 0。max_of 的那笔账（NaN 不许被后面的有限操作数顶掉）在步进器那一端修，
+    // 这里判的是"交到产物手上的那份读数是不是有限的"。
+    if (!no_nonfinite_gate_red_arm()) {
+        const auto note_settling = [&out](const char* field, double value) {
+            if (finite_of(value)) return;
+            out.non_finite_values++;
+            if (out.non_finite.size() < kMaxNonFiniteNames) {
+                out.non_finite.push_back(std::string("settling ") + field + " (reported and never judged)");
+            }
+        };
+        note_settling("max_linear_velocity", out.settling.max_linear_velocity);
+        note_settling("max_angular_velocity", out.settling.max_angular_velocity);
+        note_settling("max_step_displacement", out.settling.max_step_displacement);
+    }
     out.has_preroll_end = report.has_preroll_end;
     out.preroll_end = report.preroll_end;
     out.has_start_frame = report.has_start_frame;
@@ -669,6 +769,9 @@ Operator make_bake_operator() {
         const EvalOutput ground_truth =
             evaluate_range(scene, stepper.get(), inputs, profile.name, start, end, !ground_truth_path.empty(),
                            /*report_progress=*/true);
+        if (!ground_truth.non_finite.empty()) {
+            return fail(non_finite_eval_error(ground_truth, "the baked frames"));
+        }
         const ModelInstance& baked_model = scene.models[0];
         const DeformSkeleton& skeleton = baked_model.skeleton;
 
@@ -973,6 +1076,12 @@ Operator make_bake_operator() {
             EvalOutput replayed = evaluate_range(replay_scene, nullptr,
                                                  resolve_physics_inputs_without_physics(substeps), std::string(),
                                                  start, end, false);
+            if (!replayed.non_finite.empty()) {
+                // 重放那一趟也过同一道门：它写的是同一批帧号，非有限值进去，自洽核对的残差就
+                // 变成 NaN，而残差会被用来"修正"关键帧 —— 修出来的就是 NaN 关键帧。
+                error = non_finite_eval_error(replayed, "the self-consistency replay");
+                return false;
+            }
             out_poses = std::move(replayed.poses);
             return true;
         };
