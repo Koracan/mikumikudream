@@ -1,5 +1,6 @@
 #include "gui/usage_text.h"
 
+#include "gui/entries.h"        // help_header_text()：入口清单由声明表渲染（不是第二份手抄文字）
 #include "gui/gizmo_cli.h"
 #include "gui/screenshot.h"      // kDefaultScreenshotWidth / Height（--screenshot-size 的默认值）
 #include "gui/timeline_cli.h"
@@ -11,7 +12,16 @@
 namespace mmdm {
 namespace gui {
 
-std::string usage_text() {
+namespace {
+
+//   过渡段（英文，接口文本）：上面那段是入口清单，下面这段是**还没迁成入口**的那些 flag 家族
+//   与它们仍然认得的旧拼写。这一段随着那几个家族各自迁走而变短，最后一段会整段消失。
+const char *const kLegacyNote =
+"The entries above take a parameter table of their own. The flags below are the\n"
+"other spellings this program takes: each one still selects a mode by itself, and\n"
+"each one keeps working.\n";
+
+std::string legacy_flag_usage_text() {
     const char *const format =
 "用法：mmdm_gui\n"
 "  [--version|-v] [--self-test] [--smoke-test]\n"
@@ -22,8 +32,6 @@ std::string usage_text() {
 "  [--no-frame-cache] [--viewport-dump <file.json>]\n"
 "  [--viewport-render [--viewport-shot <png>]] [--rhi-probe]\n"
 "  [--rhi <name>] [--python <script> [-- args...]] [--help|-h]\n"
-"  --version    打印编译期 / 运行期的 Qt 版本（不建窗口）\n"
-"  --help, -h   打印这一份用法（就是现在这屏）然后退出；它不吃任何参数，多给的名字一律拒绝\n"
 "  --self-test  最小窗口自检：无头建起窗口，逐条打印检查结果\n"
 "  --smoke-test 无头冒烟：建起整个控件树，按 objectName 逐条断言（这才是验收）\n"
 "  --window-probe 无头探针：把菜单项真的触发一遍，逐条打印结论 + 命令日志长了几行 + 会话状态 +\n"
@@ -55,6 +63,18 @@ std::string usage_text() {
     if (needed > 0) {
         std::snprintf(&text[0], text.size() + 1, format, kDefaultScreenshotWidth, kDefaultScreenshotHeight);
     }
+    return text;
+}
+
+}  // namespace
+
+//   mmdm_gui --help 的形状（第一段）：入口清单由**声明表**渲染（gui/entries.cpp），后面接上
+//   还没迁成入口的那些 flag 家族各自那一段。三段拼成的这一份就是窗口 Help → 用法 那个载荷
+//   （两个前端共用同一份用法文本，不许窗口那边手抄第二份）。
+std::string usage_text() {
+    std::string text = help_header_text();
+    text += kLegacyNote;
+    text += legacy_flag_usage_text();
     text += timeline_usage_text();
     text += gizmo_usage_text();
     text += viewport_usage_text();

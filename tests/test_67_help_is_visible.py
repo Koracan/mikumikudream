@@ -597,10 +597,18 @@ class TheHelpLineShapeTest(unittest.TestCase):
     # ---- 反证：摘掉一个换行，判据必须红，并且在红里点名是哪一行 ----
 
     def test_widening_one_line_past_the_limit_is_red_and_names_that_line(self):
-        broken = drop_breaks_from(self.text.split("\n"), 5)
+        #   反证要落在**这份文本真有**的那一行上：取最宽的那一行（后面还得有下一行），
+        #   把下一行粘上去，除此之外一个字节都不动。第一段已经换成表渲染，按行号硬取
+        #   前 N 行会取到一段本来就短的用法综述 —— 那时这条反证是空转的。
+        lines = self.text.split("\n")
+        widths = [len(line.encode("utf-8")) for line in lines[:-1]]
+        widest = widths.index(max(widths))
+        self.assertGreater(widths[widest] + len(lines[widest + 1].encode("utf-8")), MAX_HELP_LINE_BYTES,
+                           "最宽的那一行加上下一行仍然没破上限 ⇒ 这条反证在本机没有材料")
+        broken = "\n".join(lines[:widest + 1] + [lines[widest] + lines[widest + 1]] + lines[widest + 2:])
         problems = width_problems(broken)
-        self.assertTrue(problems, "把前 6 行并成一行之后 200 字节那条还是绿的 ⇒ 它是空转的")
-        self.assertIn("line-width: line 1", problems[0])
+        self.assertTrue(problems, "把最宽的那一行与下一行并成一行之后 200 字节那条还是绿的 ⇒ 它是空转的")
+        self.assertIn("line-width: line %d" % (widest + 2), problems[0])
 
     def test_the_shape_this_ticket_found_is_red(self):
         broken = drop_breaks_from(self.text.split("\n"), 44)

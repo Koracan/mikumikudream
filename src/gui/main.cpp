@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "cli/embedded_python.h"
+#include "gui/entries.h"
 #include "gui/gizmo_cli.h"
 #include "gui/i18n.h"
 #include "gui/screenshot.h"
@@ -108,26 +109,62 @@ bool takes_value(const std::string& arg)
     return list_has(kFlagsWithValue, sizeof(kFlagsWithValue) / sizeof(kFlagsWithValue[0]), arg);
 }
 
-//   空串 = --help 后面没有多余的东西；否则就是那个多余的东西本身。
-std::string unexpected_after_help(int argc, char** argv)
-{
+//   --help 是两段式：第一段列入口，第二段给某个入口的参数表。它至多带**一个**入口名；
+//   其余的名字一律按 rc=2 点名拒绝 —— 静默吞掉一个拼错的名字，会让人以为已经拿到了自己要的那一段。
+//   （后面跟着别的 flag 不算多余：那是这条命令行本来就要跑的东西，--help 只是照打一份用法。）
+struct HelpRequest {
     bool asked = false;
-    bool value_position = false;
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg(argv[i]);
-        if (arg == "--") break;
-        if (!asked) {
-            asked = arg == "--help" || arg == "-h";
-            continue;
+    bool for_entry = false;
+    std::string entry;
+    int exit_code = 0;
+    std::string message;
+};
+
+HelpRequest refuse_help_argument(HelpRequest request, const std::string& argument)
+{
+    request.exit_code = mmdm::exit_code_refused();
+    request.message = "[FAIL] unexpected argument after --help: " + argument +
+                      " (--help takes at most one entry name; an extra argument would be silently "
+                      "ignored, so it is rejected)";
+    return request;
+}
+
+HelpRequest parse_help_request(const std::vector<std::string>& args)
+{
+    HelpRequest request;
+    std::size_t asked_at = args.size();
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        if (args[i] == "--help" || args[i] == "-h") {
+            asked_at = i;
+            break;
         }
+    }
+    if (asked_at == args.size()) return request;
+    request.asked = true;
+
+    bool value_position = false;
+    for (std::size_t i = asked_at + 1; i < args.size(); ++i) {
+        const std::string& arg = args[i];
+        if (arg == "--") break;
         if (value_position) {
             value_position = false;
             continue;
         }
-        if (!is_known_flag(arg)) return arg;
-        value_position = takes_value(arg);
+        if (!arg.empty() && arg[0] == '-') {
+            if (!is_known_flag(arg)) return refuse_help_argument(request, arg);
+            value_position = takes_value(arg);
+            continue;
+        }
+        // 入口名：可见的与内部的都收 —— "--help <入口>" 对一个内部入口照样给完整参数表
+        //（内部入口唯一的语义是不进清单，不是拿不到帮助）。至多一个：第二个就是多余的名字。
+        if (!request.for_entry && mmdm::gui::find_entry(arg) != nullptr) {
+            request.for_entry = true;
+            request.entry = arg;
+            continue;
+        }
+        return refuse_help_argument(request, arg);
     }
-    return std::string();
+    return request;
 }
 
 void use_offscreen_unless_overridden()
@@ -1487,20 +1524,107 @@ int runWindow(int argc, char** argv)
     return app.exec();
 }
 
+//   新形态 "mmdm_gui <entry> --key value"：参数先按**声明**收（没声明的一律点名拒绝），参数表是
+//   解析期的事，于是拒绝 = 什么都没做（退出码问注册表那一份映射要）。截图尺寸的判定仍走
+//   parse_screenshot_size —— 那是唯一一份尺寸校验，新旧两种拼写共用它。
+bool screenshot_request_from(const mmdm::gui::EntryArgs& args, mmdm::gui::ScreenshotRequest* request,
+                             std::string* message)
+{
+    request->path = QString::fromStdString(args.value("output"));
+    const std::string size = args.value("size");
+    if (size.empty()) return true;
+    QString why;
+    if (mmdm::gui::parse_screenshot_size(QString::fromStdString(size), &request->width, &request->height,
+                                          &why)) {
+        return true;
+    }
+    char buffer[256];
+    std::snprintf(buffer, sizeof(buffer),
+                  "[FAIL] entry 'screenshot': --size %s is not a size: write it as width x height, both "
+                  "sides above zero and neither wider than %d (for example %dx%d); nothing was done",
+                  size.c_str(), mmdm::gui::kMaxScreenshotSide, mmdm::gui::kDefaultScreenshotWidth,
+                  mmdm::gui::kDefaultScreenshotHeight);
+    *message = buffer;
+    return false;
+}
+
+//   一个入口的实现只有这一份：新形态与旧拼写（--version / --self-test / --smoke-test /
+//   --screenshot）都走到下面这几行。第二套业务逻辑会长出来的位置就是这张分派表，所以它
+//   是 switch 而不是第二份实现。
+int run_gui_entry(const mmdm::gui::Entry& entry, const std::vector<std::string>& args, int argc, char** argv)
+{
+    const mmdm::gui::EntryArgs parsed = mmdm::gui::parse_entry_args(entry, args, 1);
+    if (parsed.refused) {
+        std::fprintf(stderr, "%s\n", parsed.message.c_str());
+        std::fflush(stderr);
+        return parsed.exit_code;
+    }
+    if (parsed.help) {
+        std::fputs(mmdm::gui::entry_help_text(entry).c_str(), stdout);
+        std::fflush(stdout);
+        return mmdm::exit_code_judged(true);
+    }
+    if (entry.name == "version") return printVersion();
+    if (entry.name == "self_test") return runSelfTest(argc, argv);
+    if (entry.name == "smoke_test") return runSmokeTest(argc, argv);
+    if (entry.name == "screenshot") {
+        mmdm::gui::ScreenshotRequest request;
+        std::string message;
+        if (!screenshot_request_from(parsed, &request, &message)) {
+            std::fprintf(stderr, "%s\n", message.c_str());
+            std::fflush(stderr);
+            return mmdm::exit_code_refused();
+        }
+        return runScreenshot(request, argc, argv);
+    }
+    // 声明里有、这里没有实现的入口：当场点名，绝不静默跑成别的东西。
+    std::fprintf(stderr,
+                 "[FAIL] entry '%s' is declared, but this front end has no implementation for it "
+                 "(rc=%d)\n",
+                 entry.name.c_str(), mmdm::exit_code_no_entry());
+    std::fflush(stderr);
+    return mmdm::exit_code_no_entry();
+}
+
 } // namespace
 
 
 int main(int argc, char** argv)
 {
-    const std::string surplus = unexpected_after_help(argc, argv);
-    if (!surplus.empty()) {
-        std::fprintf(stderr,
-                     "[FAIL] unexpected argument after --help: %s (mmdm_gui --help takes no argument; "
-                     "an extra one would be silently ignored, so it is rejected)\n",
-                     surplus.c_str());
-        std::fflush(stderr);
-        return 2;
+    const std::vector<std::string> args(argv + 1, argv + argc);
+
+    //   入口名 + 参数表（新形态）。放在 --help 之前：入口自己的 "--help" 要渲染**它**那张表，
+    //   而 "--help <入口>" 由下面那段负责。内部入口同样可被调用，只是不进 --help 的清单。
+    if (!args.empty()) {
+        if (const mmdm::gui::Entry* entry = mmdm::gui::find_entry(args.front())) {
+            return run_gui_entry(*entry, args, argc, argv);
+        }
+        if (args.front()[0] != '-') {
+            std::fprintf(stderr,
+                         "[FAIL] mmdm_gui: no entry named '%s' (an entry takes --key value parameters; "
+                         "'mmdm_gui --help' lists them)\n",
+                         args.front().c_str());
+            std::fflush(stderr);
+            return mmdm::exit_code_refused();
+        }
     }
+
+    const HelpRequest help = parse_help_request(args);
+    if (!help.message.empty()) {
+        std::fprintf(stderr, "%s\n", help.message.c_str());
+        std::fflush(stderr);
+        return help.exit_code;
+    }
+    if (help.asked) {
+        if (help.for_entry) {
+            std::fputs(mmdm::gui::entry_help_text(*mmdm::gui::find_entry(help.entry)).c_str(), stdout);
+        } else {
+            printUsage();
+        }
+        std::fflush(stdout);
+        return mmdm::exit_code_judged(true);
+    }
+
     const ScreenshotArgs shot = parse_screenshot_args(argc, argv);
     if (shot.error) {
         std::fprintf(stderr, "%s\n", qPrintable(shot.message));
@@ -1602,9 +1726,12 @@ int main(int argc, char** argv)
             printUsage();
             return 0;
         }
-        std::fprintf(stderr, "[FAIL] 未知参数：%s\n", argv[i]);
+        std::fprintf(stderr,
+                     "[FAIL] mmdm_gui: no flag named '%s' that this front end takes\n"
+                     "       ('mmdm_gui --help' lists the entries and the flags)\n",
+                     argv[i]);
         printUsage();
-        return 2;
+        return mmdm::exit_code_refused();
     }
     return runWindow(argc, argv);
 }
