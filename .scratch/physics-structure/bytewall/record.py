@@ -65,6 +65,15 @@ def cases(work, with_real):
             argv += ["--profile", profile, "--substeps", "2"]
         out.append(dict(name="dump/fixture-pendulum/profile=" + profile, argv=argv, files=[target], stdout=False))
 
+    # 「有 profile、不给 --substeps」这条路：默认 N 由 profile 自己决定（T04 改的正是它）。
+    # 旧的墙里每条带 profile 的用例都**显式**给 --substeps ⇒ 这种"默认值分岔"在墙上天生看不见：
+    # T04 落地后墙曾经仍然是 17/0，而语义已经变了。这条用例补上那个缺口（判官 2026-10-03 加）。
+    default_target = os.path.join(work, "dump-pendulum-stable-defaultN.jsonl")
+    out.append(dict(name="dump/fixture-pendulum/profile=stable-defaultN",
+                    argv=["dump_bones", "--model", pendulum_model, "--motion", pendulum_motion,
+                          "--start", "0", "--end", "40", "--output", default_target, "--profile", "stable"],
+                    files=[default_target], stdout=False))
+
     bake_dir = os.path.join(work, "bake-fixture")
     gt = os.path.join(work, "bake-fixture-truth.jsonl")
     out.append(dict(name="bake/fixture-pendulum/stable",

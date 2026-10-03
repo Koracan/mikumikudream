@@ -39,3 +39,14 @@
 
 归本票：`src/physics/bullet_physics_stepper.cpp`、`src/core/physics_report.h`（若要点名）、`src/physics/physics_probe_operator.cpp`（若审计正文要报它）、`tests/test_77_physics_invariants.py`（或本票新建的模块）、`.scratch/physics-structure/evidence/ground-body.md`。
 **不碰**：`assets/**`、`src/fixtures/**`（要新样机也先回报，别自己加）、`docs/**`、`.scratch/physics-structure/bytewall/baseline-post-fix.txt`。
+
+## Comments
+
+- **已交付并并进 master**：`537375a`（生产：世界多一个隐式地面）、`1898ce5`（判据 4 条 + 11 条既存判据重锚）、`9f70e05`（证据 `.scratch/physics-structure/evidence/ground-body.md`）→ merge `bed45e2`。
+- **地面**：每个世界一个 `btStaticPlaneShape(btVector3(0,1,0), 0.0)`（y=0 平面、mass 0、恒等变换，出处 saba `MMDPhysics.cpp:84-94`），friction/restitution 走构造默认（0.5 / 0）；借 GroundFilterCallback 豁免 ⇒ **没有任何掩码能排除它**（collision-demo 的 0x0002 球证明；去掉豁免实测 p1.y = -6181.411620）。
+- **被点名**：`PhysicsRunReport::ImplicitGroundReport` + 审计正文一行 + `--output` 顶层 `implicit_ground`；它**不**进 `rigid_bodies`。判官亲手跑 on/off 两次看过：present:true（group/mask 2/-3、filter_exempt true）↔ present:false（全 0）。
+- **B 类三件套**：控制组 17/0 → 改动后 **17 条里 14 条不同**；判官用旧基线与执行者记的 `.dsh/tmp/bytewall-t11.txt` 逐条 diff 过，差异集与声明一致（不变的 3 条 = 物理关的两条 dump + selftest）；`.scratch/physics-structure/evidence/bytewall-b-round.md` 记了全过程。**最终基线已在收尾重记为 18 条产物，`--check` 0 条不同。**
+- **"加 body 会改 broadphase 顺序"的预测实测不成立**：chain-clean / pendulum-static 的刚体逐帧轨迹逐位不变（probe JSON 只因多了 `implicit_ground` 字段而变）。
+- 判官对三处请示的裁决：**接受** env 反证开关（仓库里有 `MMDM_EDIT_BYPASS` 一族先例，它自己打 WARN 写明无生产入口）；**接受** test_72/test_73 的重锚（核过用例里的实测值与离崩坏那一跑的 10 倍/7.6 倍分开度）；**接受**证据文件。
+- `.scratch/physics-structure/evidence/ground-body.md` 是执行者按票面边界写的（与"不要改 .scratch/**"的作业规则冲突，判官认可票面优先）。
+
