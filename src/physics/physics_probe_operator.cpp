@@ -6,8 +6,10 @@
 
 #include "core/flag_scope.h"
 #include "core/instance_transform.h"
+#include "eval/skeleton_evaluator.h"
 #include "io/json_writer.h"
 #include "io/pmx_reader.h"
+#include "io/vmd_reader.h"
 #include "operators/registry.h"
 
 #include <algorithm>
@@ -21,6 +23,14 @@
 namespace mmdm {
 namespace {
 
+// 探针 --output 的**格式身份**：读的人不必靠字段猜版本，新旧两种读法也不必靠"有没有某个业务字段"来分辨。
+//   * schema = "这是什么"（名字 + 主版本），version = "第几版"；两者必须**一起**出现 ——
+//     只给一半等于没有身份（形状判据钉住这一点，见 tests/test_77_physics_invariants.py）。
+//   * 旧产物两个都没有 ⇒ "缺 schema/version" 就是"旧格式"这一个确定的读法。
+//   * 每一份 probe --output 都带它；探针没有第二种产物格式（--ground-truth 写的是 bake 的交换格式，
+//     它的身份就是 bake 那一份 —— 它必须与 bake 逐字节相同，所以自己不带头）。
+constexpr const char* kProbeOutputSchema = "mmdm.physics.probe/1";
+constexpr int kProbeOutputVersion = 1;
 
 const std::string* param(const Params& params, const char* key) {
     const auto it = params.find(key);
@@ -82,6 +92,18 @@ std::string jvec3(const Vec3& v) {
 }
 std::string jvec4(const Vec4& v) {
     return "[" + jnum(v.x) + "," + jnum(v.y) + "," + jnum(v.z) + "," + jnum(v.w) + "]";
+}
+
+// 与 bake_operator.cpp / dump_bones_operator.cpp 的 jmatrix 逐字同构：--ground-truth 是 bake 的交换
+// 格式，两边必须用同一个打印器，否则「同一个世界」会变成「同一些数、两种写法」。
+std::string jmatrix(const Mat4& m) {
+    std::string out = "[";
+    for (int i = 0; i < 16; i++) {
+        if (i != 0) out += ",";
+        out += json::number(m.m[i]);
+    }
+    out += "]";
+    return out;
 }
 
 class JsonList {
@@ -589,6 +611,12 @@ Operator make_physics_probe_operator() {
         {"synthetic", false, true,
          "use a built-in scene instead of a PMX file: three-modes | clamp | extremes | chain-clean | pendulum-static | collision-demo"},
         {"model", false, true, "PMX model path (instance 0)"},
+        {"motion", false, true,
+         "VMD motion for instance 0. With it the probe drives the **pose channel** exactly like bake/GUI do "
+         "(SkeletonEvaluator publishes this frame's FK/IK pose, then the same begin_frame -> N x substep -> "
+         "end_frame runs), so the pre-roll goes rest -> pose and the world is seeded at this frame's pose. "
+         "Without it there is no pose channel and the world is seeded from the modeled rest pose (the synthetic "
+         "self-check path). This is what makes 'probe and bake are the same world' judgeable at all"},
         {"model2", false, true, "second PMX model path (instance 1, same physics world)"},
         {"model2_offset", false, true,
          "x,y,z translation of instance 1; shorthand for --instance_transform 1:t=x,y,z. It moves the instance and does not change the model's rest data"},
@@ -631,7 +659,16 @@ Operator make_physics_probe_operator() {
         {"bones", false, true, "include per-frame bone poses in the dump (1/0, default 1)"},
         {"instances", false, true,
          "built-in scenes only: keep only the first K instances"},
-        {"output", false, true, "write the JSON result (per-frame bodies and bones, plus the reports) here"},
+        {"output", false, true,
+         "write the JSON result (per-frame bodies and bones, plus the reports) here. Every one of these documents "
+         "carries the format identity (schema + version) next to \"operator\""},
+        {"ground-truth", false, true,
+         "also write the evaluated per-frame bone world matrices of instance 0 as JSONL, in exactly the format "
+         "bake --ground-truth / dump_bones --format json write. It is the **same file** a bake of the same model, "
+         "motion, profile and frame range writes: that is how 'probe and bake are the same world' is judged (byte "
+         "for byte, line for line). It is a bake-format exchange file, so it carries bake's format identity and "
+         "not the probe's"},
+        {"bones", false, true, "include per-frame bone poses in the dump (1/0, default 1)"},
     };
     // 声明本身也是"哪些 flag 在这个组合下没有效果"的**唯一**出处，不再有 CLI 前端那份 if/else。
     op.flag_scope_error = physics_probe_flag_scope_error;
@@ -837,6 +874,39 @@ Operator make_physics_probe_operator() {
             if (!problem.empty()) return fail(problem);
             for (std::size_t i = 0; i < scene.models.size(); ++i) scene.models[i].transform = transforms[i];
         }
+        // 姿态通道（判据 A 的那一半）：给了动作，探针就与 bake/GUI 走**同一条**世界循环 —— 求值器在
+        // begin_frame 之前把本帧的 FK/IK 姿态发布到 scene.models[0].pose，世界种子（预滚的目标姿态）就是
+        // 从这里抓的，于是预滚也是 rest → pose。没有动作 = 没有通道 = 世界从建模静置态种下去。
+        std::string motion_path;
+        if (const std::string* value = param(params, "motion")) motion_path = *value;
+        if (!motion_path.empty()) {
+            if (scene.models.empty()) {
+                return fail("--motion needs a model: there is no instance 0 to sample the motion onto");
+            }
+            Motion camera_motion;
+            MotionLoadStats motion_stats;
+            std::string motion_error;
+            if (!load_motion_file(motion_path, scene.models[0], camera_motion, motion_error, &motion_stats)) {
+                return fail("cannot read motion '" + motion_path + "': " + motion_error);
+            }
+            for (const SceneWarning& warning : scene.models[0].warnings) {
+                if (warning.code.compare(0, 4, "vmd.") == 0) {
+                    log.push_back(log_line(LogLevel::Warn, "motion '" + motion_path + "' (reader): " + warning.message));
+                }
+            }
+            log.push_back(log_line(LogLevel::Info,
+                                   "motion '" + motion_path + "': sampled onto instance 0 (bone keys " +
+                                       std::to_string(scene.models[0].motion.bone_keyframe_count()) +
+                                       ", morph keys " + std::to_string(scene.models[0].motion.morph_keyframe_count()) +
+                                       "), max frame " +
+                                       std::to_string(static_cast<long long>(scene.models[0].motion.max_frame)) +
+                                       "; the pose channel is now published every frame, so the pre-roll target is "
+                                       "this frame's pose (rest -> pose, the same seed as bake)"));
+        }
+        // 时间轴与 bake 同一套：求值器不读它，但场景要给出与 bake 一致的说法（帧号就是整数帧）。
+        scene.timeline.start = static_cast<FrameIndex>(start);
+        scene.timeline.end = static_cast<FrameIndex>(static_cast<long long>(start) + static_cast<long long>(frames) - 1);
+        scene.timeline.fps = kTimelineFPS;
         for (std::size_t i = 0; i < scene.models.size(); ++i) {
             log.push_back(log_line(LogLevel::Info, "instance " + std::to_string(i) + " '" + scene.models[i].name +
                                                        "' transform: " +
@@ -976,12 +1046,36 @@ Operator make_physics_probe_operator() {
         std::vector<FrameSample> samples;
         PhysicsContactStats contacts_peak;   // 全程出现过的最大接触数（跨实例碰撞的硬证据）
         long long frames_with_cross_contacts = 0;
+        // 唯一那条世界循环里的**姿态通道**那一半：求值器就是 bake / GUI 用的那一个。探针总是把它交给
+        // 驱动器（physics_driver.h 的 drive_frame），于是「世界怎么被种下去」在 bake 与 probe 上是同一段
+        // 代码：没有动作时它发布的也是静置姿态，有动作时是本帧的姿态 —— 预滚在两边都是 rest -> pose。
+        SkeletonEvaluator evaluator(driven, inputs.substeps, profile.name, inputs.step_seconds);
+        evaluator.set_start_frame(static_cast<FrameIndex>(start));
+        // --ground-truth：逐帧骨世界矩阵，与 bake --ground-truth 是**同一个交换格式**（拿它逐字节对比，
+        // 「probe 与 bake 是同一个世界」就不是靠散文论证的）。只写实例 0，与 bake 一样。
+        const std::string* ground_truth_param = param(params, "ground-truth");
+        const std::string ground_truth_path = ground_truth_param == nullptr ? std::string() : *ground_truth_param;
+        std::vector<std::vector<Mat4>> ground_truth_worlds;
+        if (!ground_truth_path.empty()) {
+            if (scene.models.empty() || frames < 1) {
+                return fail("--ground-truth needs at least one instance and at least one frame (--frames >= 1)");
+            }
+            ground_truth_worlds.resize(static_cast<std::size_t>(frames));
+        }
         PhysicsDriverConfig config;
         config.frames = frames;
         config.start_frame = start;
         config.inputs = inputs;
+        config.drive_frame = [&evaluator](Scene& target, FrameIndex frame) { evaluator.evaluate(target, frame); };
         config.on_frame_end = [&](FrameIndex frame, int, double) {
             const long long index = static_cast<long long>(frame) - static_cast<long long>(start);
+            if (!ground_truth_worlds.empty() && index >= 0 &&
+                index < static_cast<long long>(ground_truth_worlds.size()) && !evaluator.results().empty()) {
+                const std::vector<BonePose>& bones = evaluator.results().front().bones;
+                std::vector<Mat4>& row = ground_truth_worlds[static_cast<std::size_t>(index)];
+                row.resize(bones.size());
+                for (std::size_t b = 0; b < bones.size(); ++b) row[b] = bones[b].world;
+            }
             if (frames > 0 && index % sample_every != 0 && index != frames - 1) return;
             const PhysicsContactStats frame_contacts = stepper.contacts();
             contacts_peak.manifolds_same_model =
@@ -1216,9 +1310,50 @@ Operator make_physics_probe_operator() {
             }
         }
 
+        if (!ground_truth_path.empty()) {
+            if (ground_truth_worlds.empty()) {
+                return fail("internal error: --ground-truth was requested but no world matrices were captured");
+            }
+            const std::vector<Bone>& truth_bones = scene.models[0].skeleton.bones;
+            std::string text;
+            text.reserve(ground_truth_worlds.size() * truth_bones.size() * 160);
+            for (std::size_t at = 0; at < ground_truth_worlds.size(); ++at) {
+                const long long frame = static_cast<long long>(start) + static_cast<long long>(at);
+                for (std::size_t i = 0; i < truth_bones.size() && i < ground_truth_worlds[at].size(); ++i) {
+                    text += "{\"frame\":";
+                    text += jint(frame);
+                    text += ",\"bone\":";
+                    text += jstr(truth_bones[i].name);
+                    text += ",\"idx\":";
+                    text += jint(static_cast<long long>(i));
+                    text += ",\"m\":";
+                    text += jmatrix(ground_truth_worlds[at][i]);
+                    text += "}\n";
+                }
+            }
+            std::error_code code;
+            const std::filesystem::path path(ground_truth_path);
+            if (!path.parent_path().empty()) std::filesystem::create_directories(path.parent_path(), code);
+            std::ofstream file(path, std::ios::binary | std::ios::trunc);
+            if (!file) return fail("cannot write --ground-truth " + ground_truth_path);
+            file << text;
+            file.close();
+            if (!file) return fail("failed while writing --ground-truth " + ground_truth_path);
+            log.push_back(log_line(LogLevel::Info,
+                                   "wrote the ground truth to " + ground_truth_path + " (" +
+                                       std::to_string(text.size()) +
+                                       " bytes; the layout bake --ground-truth / dump_bones --format json write, "
+                                       "instance 0 only, frames " + std::to_string(start) + ".." +
+                                       std::to_string(static_cast<long long>(start) + frames - 1) + ")"));
+        }
+
         if (const std::string* output = param(params, "output")) {
             std::string json = "{";
             json += "\"operator\":\"physics_probe\"";
+            // 格式身份紧跟在 operator 后面：每一个 probe --output 都有它，两个字段一起出现（只给一半等于
+            // 没有身份）。旧产物两个都没有，所以「缺 schema/version」= 旧格式这一个确定的读法。
+            json += ",\"schema\":" + jstr(kProbeOutputSchema);
+            json += ",\"version\":" + jint(kProbeOutputVersion);
             json += ",\"profile\":{\"name\":" + jstr(profile.name) + ",\"schema\":" + jstr(profile.schema) +
                     ",\"version\":" + jstr(profile.version) + ",\"origin\":" + jstr(profile.origin_name()) +
                     ",\"named_file\":" + jbool(profile.is_named_file()) +

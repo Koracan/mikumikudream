@@ -143,6 +143,19 @@ bool no_ground_red_arm() {
     return text != nullptr && std::strcmp(text, "1") == 0;
 }
 
+// 反证开关（**只有反证会设它**）：$MMDM_PHYSICS_NO_POSE_SEED=1 时，步进器**假装**没有姿态通道 ——
+// 预滚的目标退回静置态（capture_blend_target 的旧行为），每帧的宿主姿态也退回「建模静置态 + 上一帧
+// 写回」（refresh_bone_poses 的旧行为）。它只改「世界从哪一份姿态种下去」，一处别的世界输入都不动。
+//
+// 为什么必须是开关、而不是在探针那边「把求值器关掉」：判据「probe 与 bake 的逐帧刚体位姿逐位相同」
+// 的红臂要红在**世界**上（同形状的两份数据、数字不同），不能红在**仪器**上（探针没有数据可写）。
+// 这个开关让求值器照常发布姿态通道、--output/--ground-truth 照常写出完整的一批帧，只有步进器不读
+// 那个通道 —— 于是"第二条循环"（没有姿态通道的世界）是可复现的一跑。
+bool no_pose_seed_red_arm() {
+    const char* text = std::getenv("MMDM_PHYSICS_NO_POSE_SEED");
+    return text != nullptr && std::strcmp(text, "1") == 0;
+}
+
 struct BodyBinding {
     std::size_t model = 0;
     int rigid_body_index = -1;
@@ -362,6 +375,14 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
     // 刚体与关节因此建在静置位形上 —— 关节的参考位形就在那里。目标姿态（建世界那一刻的
     // 姿态）先抓下来，缓动按它插值。预滚关闭时走的是原来那条路（通道姿态直接建世界），逐位不变。
     rest_pose = bone_pose;
+    if (no_pose_seed_red_arm()) {
+        warn_once("no-pose-seed",
+                  "$MMDM_PHYSICS_NO_POSE_SEED=1: this world deliberately does NOT read the pose channel, so the "
+                  "pre-roll target is the modeled rest pose and the host bones come from the rest pose + the "
+                  "previous write-back (the old second loop). Consequence: the same model/motion/profile now seed "
+                  "a DIFFERENT world than a bake does. This switch exists only to give 'probe and bake are the same "
+                  "world' a red arm whose two sides are both complete data sets; no production entry point sets it.");
+    }
     const bool preroll_on = profile.preroll.blend_steps > 0 || profile.preroll.hold_steps > 0;
     if (preroll_on) {
         capture_blend_target(scene);
@@ -479,7 +500,8 @@ void BulletPhysicsStepper::Impl::capture_blend_target(Scene& scene) {
         const PoseChannel& channel = instance.pose;
         // 没有姿态通道（physics_probe 这类直接驱动物理世界的调用方）：目标就是静置态，
         // 于是缓动是恒等、预滚只剩下保持段 —— 那正是"世界从静置态起跑"的字面意思。
-        if (!channel.aligned(instance.skeleton.bones.size())) continue;
+        // 反证开关让它"看起来也没有通道"，见 no_pose_seed_red_arm()。
+        if (no_pose_seed_red_arm() || !channel.aligned(instance.skeleton.bones.size())) continue;
         for (std::size_t bone = 0; bone < rest_pose[model].size() && bone < channel.bones.size(); ++bone) {
             blend_target[model][bone] = channel_bone_world(instance, bone);
         }
@@ -591,7 +613,7 @@ void BulletPhysicsStepper::Impl::refresh_bone_poses(Scene& scene) {
     for (std::size_t model = 0; model < scene.models.size() && model < bone_pose.size(); ++model) {
         const DeformSkeleton& skeleton = scene.models[model].skeleton;
         const PoseChannel& channel = scene.models[model].pose;
-        const bool posed = channel.aligned(skeleton.bones.size());
+        const bool posed = !no_pose_seed_red_arm() && channel.aligned(skeleton.bones.size());
         for (std::size_t bone = 0; bone < skeleton.bones.size() && bone < bone_pose[model].size(); ++bone) {
             btTransform& pose = bone_pose[model][bone];
             if (posed) {

@@ -10,7 +10,10 @@ target_include_directories(mmdm_operators PUBLIC "${CMAKE_SOURCE_DIR}/src")
 
 target_compile_definitions(mmdm_operators PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 
-target_link_libraries(mmdm_operators PUBLIC bullet276 mmdm_core)
+# physics_selftest 现在会解析 --profile（常量与 profile 不一致时点名拒绝）：那一份解析器
+# （resolve_physics_profile）住在 mmdm_physics，所以这一条边是必需的。它不引入环：
+# mmdm_physics -> {mmdm_core, mmdm_io, bullet276}，没有一条指回 mmdm_operators。
+target_link_libraries(mmdm_operators PUBLIC bullet276 mmdm_core mmdm_physics)
 
 add_executable(motion_edit_invoke_identity_test "${CMAKE_SOURCE_DIR}/tests/test_32_invoke_identity.cpp")
 mmdm_apply_common_settings(motion_edit_invoke_identity_test)
