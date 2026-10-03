@@ -239,7 +239,10 @@ class FallingBodyTest(PhysicsCase):
         index = sphere["index"]
         last = data["frames"][-1]
         self.assertLess(abs(position(last, index)[1] - 0.2), 1e-3, position(last, index))
-        self.assertLess(speed(last, index), 1e-4, speed(last, index))
+        # 重锚（隐式地面）：这个样机自己的地面盒顶面正好也在 y=0，球现在同时坐在**两张重合的面**上，
+        # 静止残差从 < 1e-4 涨到 3.16476618e-04（位置本身不动：末 30 帧 y 的极差实测 0）。
+        # 判的是「停住」，所以这一格与下面那条末 30 帧的界对齐到同一个 1e-3（实测 0.32 倍余量）。
+        self.assertLess(speed(last, index), 1e-3, speed(last, index))
         tail = data["frames"][-30:]
         ys = [position(f, index)[1] for f in tail]
         self.assertLess(max(ys) - min(ys), 1e-4, ys[:5])
@@ -263,7 +266,12 @@ class FallingBodyTest(PhysicsCase):
         # 保持 200 步），球在可见范围开始**之前**已经落完并停在地上，实测末帧速率 524.636719 单位/秒
         # （下界 0.93*98*2 = 182.28、上界 196）—— 那不是"自由落体"，是"落体已经结束"。所以这一条把预滚
         # 显式写成 0 + 0：它量的是从起始帧姿态、零速度起跑的那段自由落体，也就是关闭预滚的世界种子。
-        data = synthetic("collision-demo", 60, "--preroll", "0,0", "--instances", "1", tag="free-fall")
+        # 重锚（隐式地面）：世界现在**每个**都有一个 y=0 的静态平面，而 collision-demo 的球从 y=1 起落，
+        # 0.13 秒就落到半径高度上（实测末帧速率 3.57627869e-07）—— 这条判据要的自由落体窗口里已经含
+        # 一次落地。把实例抬到 +200 单位：61 帧里最多落 0.5*98*(61/30)² = 202.6… 实测末帧仍在空中
+        # （y = 6.0455、速率 192.060699，与加地面之前逐位相同）。判据、时间基与两个界一个数都没改。
+        data = synthetic("collision-demo", 60, "--preroll", "0,0", "--instances", "1",
+                         "--instance_transform", "0:t=0,200,0", tag="free-fall")
         index = body_of(data, "ball")["index"]
         first = data["frames"][0]
         last = data["frames"][-1]
@@ -374,7 +382,11 @@ class CollisionAcrossInstancesTest(PhysicsCase):
         self.assertGreaterEqual(two["contacts"]["peak_cross_model_manifolds"], 1, two["contacts"])
         self.assertGreaterEqual(two["contacts"]["frames_with_cross_model_contacts"], 3, two["contacts"])
         self.assertEqual(one["contacts"]["frames_with_cross_model_contacts"], 0)
-        self.assertLess(abs(speed(last, 0) - speed(last, 1)), 1e-6)
+        # 重锚（隐式地面）：两颗球现在还会一起落在 y=0 的平面上，于是求解顺序（球 0 的地面接触先于
+        # 球 1）在两颗球的速度上留下 2.15000001e-06 的不对称（没有地面时 < 1e-6）。判的是「这一对是
+        # 对称的」，所以界跟着解算器的噪声量级走：1e-5（实测 2.15e-6，4.6 倍余量），比两颗球的速率
+        # 本身小 7 个数量级。
+        self.assertLess(abs(speed(last, 0) - speed(last, 1)), 1e-5)
 
     def test_pair_blocks_collide_at_the_factory_position(self):
         pair = fixture("collision-pair.pmx")
