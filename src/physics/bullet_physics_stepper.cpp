@@ -12,6 +12,8 @@
 #include <cmath>
 #include <cstdarg>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <set>
 #include <string>
 
@@ -132,6 +134,39 @@ private:
     btTransform transform_;
 };
 
+// 隐式地面的碰撞过滤豁免（照参考实现的做法：vendored saba 的 MMDFilterCallback，
+// .dsh/vendor/saba/src/Saba/Model/MMD/MMDPhysics.cpp:35-54）。
+//
+// 为什么不能只靠"给它挑一个组号"：我们的刚体走 PMX 的 group/mask（build_body 的
+// world->addRigidBody(body, 1 << group, mask)），而掩码是"这个刚体可以和哪些组碰"——资产里的掩码
+// 五花八门（真资产 Miku 里就有 0xfffe / 0xfff0 / 0xfffc / 0xfff6 这些**不含 bit 0** 的掩码，合成场景
+// collision-demo 的两个球是 0x0002）。挑任何一个组号，都必然有一类掩码把地面排除掉，而"地面在半空中
+// 接不住"于是变成一条看不见的洞（读的人只看到刚体一直往下掉，看不到"是谁被排除了"）。
+//
+// 参考实现的做法不是挑组号，而是把地面登记成"不参与过滤"：命中它的对直接返回 true，其余照旧走
+// Bullet 自己的双向组/掩码判定。于是地面与**每一个**刚体都会生成 broadphase 对，任何掩码都排除不了它。
+struct GroundFilterCallback : public btOverlapFilterCallback {
+    btBroadphaseProxy* ground = nullptr;   // 这一个 proxy 不允许被任何掩码排除
+
+    bool needBroadphaseCollision(btBroadphaseProxy* proxy0, btBroadphaseProxy* proxy1) const override {
+        if (proxy0 == ground || proxy1 == ground) return true;
+        const bool collides = (proxy0->m_collisionFilterGroup & proxy1->m_collisionFilterMask) != 0;
+        return collides && (proxy1->m_collisionFilterGroup & proxy0->m_collisionFilterMask) != 0;
+    }
+};
+
+// 反证开关（**只有反证会设它**）：$MMDM_PHYSICS_NO_GROUND=1 时整个世界一个地面都不建。
+//
+// 为什么是环境变量而不是命令行 flag：地面住在**世界**里 —— 不是场景的资产、也不是 profile 的字段。
+// 给它开一个 flag 就要动工厂与步进器的接口（make_bullet_physics_stepper / BulletPhysicsStepper），
+// 而那一层不属于本段。开关只做一件事：让世界真的少一个 body，并在报告里**自己点名**
+//（见 build_ground 里那条 WARN 与 report.implicit_ground），这样"少了一个 body"不会被读成"物理变了"。
+// 只认 "1"：别的取值（包括未设置）一律按没设处理 —— 不认识的取值不许悄悄改变世界的组成。
+bool no_ground_red_arm() {
+    const char* text = std::getenv("MMDM_PHYSICS_NO_GROUND");
+    return text != nullptr && std::strcmp(text, "1") == 0;
+}
+
 struct BodyBinding {
     std::size_t model = 0;
     int rigid_body_index = -1;
@@ -171,6 +206,13 @@ struct BulletPhysicsStepper::Impl {
     std::vector<std::unique_ptr<btTypedConstraint>> constraints;
     std::vector<std::unique_ptr<BodyBinding>> bindings;
 
+    // 隐式地面（每个世界一个，见 build_ground）：形状/运动状态/刚体，外加把它登记成"不参与过滤"的
+    // 那个回调 —— 回调住在 pair cache 里（存的是裸指针），所以它的生命期必须不短于世界。
+    std::unique_ptr<btStaticPlaneShape> ground_shape;
+    std::unique_ptr<btDefaultMotionState> ground_state;
+    std::unique_ptr<btRigidBody> ground_body;
+    std::unique_ptr<GroundFilterCallback> ground_filter;
+
     // 姿态通道（core/scene.h）是**模型空间**的，所以只有在「读通道」与「写通道」两处乘/乘逆。
     std::vector<btTransform> instance_world;
     std::vector<btTransform> instance_world_inverse;
@@ -207,6 +249,12 @@ struct BulletPhysicsStepper::Impl {
     // 成员默认按声明逆序析构，所以这里显式按引用关系倒着拆：世界 → 约束 → 刚体 → 运动状态 → 形状 → 求解器/宽相/分发器。
     void reset_world() {
         world.reset();
+        // 世界先走，然后是它握着的那几样：地面 body / 它的运动状态 / 形状 / 过滤器回调（pair cache 里
+        // 存着后者的裸指针）。世界本身不再观测它们之后，它们才可以被拆。
+        ground_body.reset();
+        ground_state.reset();
+        ground_shape.reset();
+        ground_filter.reset();
         constraints.clear();
         bodies.clear();
         dynamic_states.clear();
@@ -237,6 +285,7 @@ struct BulletPhysicsStepper::Impl {
     }
 
     void build(Scene& scene, const PhysicsProfile& profile, PhysicsRunReport& report);
+    void build_ground(PhysicsRunReport& report);
     void refresh_bone_poses(Scene& scene);
     void place_kinematic_bodies();
     void capture_blend_target(Scene& scene);
@@ -290,6 +339,11 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
     // 顺序冲量求解器默认**不**随机化（SOLVER_RANDMIZE_ORDER 不在默认 m_solverMode 里）；
     // 「同一输入连跑两次逐位相同」是硬要求，所以这里显式清掉这个开关（也防将来有人打开）。
     info.m_solverMode &= ~SOLVER_RANDMIZE_ORDER;
+
+    // 隐式地面（世界的一部分，不是任何资产的一部分）建在**所有模型刚体之前**：参考实现也是这个顺序
+    //（MMDPhysics::Create 先 addRigidBody(地面)，模型的刚体随后才加），broadphase 里的 proxy 顺序
+    // 因此与参考实现一致。
+    build_ground(report);
 
     bone_pose.assign(scene.models.size(), {});
     driven_position.assign(scene.models.size(), {});
@@ -351,6 +405,65 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
         report.has_preroll_end = true;
     }
     want_start_snapshot = true;
+}
+
+// 隐式地面：**每个物理世界恰好一个**静态平面 body（法线 +Y、constant 0 ⇒ 就是 y = 0 平面），
+// 恒等变换、mass 0、localInertia 0 —— 它不来自任何 PMX、任何场景、任何 profile。
+//
+// 出处（这里是选它、以及选那两组系数的**理由**，逐行对应的参考实现都在本机 vendor 里）：
+//   * 形状：.dsh/vendor/saba/src/Saba/Model/MMD/MMDPhysics.cpp:84
+//     btStaticPlaneShape(btVector3(0, 1, 0), 0.0f)；:86-87 恒等变换；:89 btDefaultMotionState；
+//     :91 btRigidBodyConstructionInfo(0, ...)（mass 0）+ btVector3(0,0,0)（localInertia）；
+//     :94 world->addRigidBody(地面)。
+//   * 过滤器豁免：同文件 :96-98（MMDFilterCallback 的 m_nonFilterProxy）—— 理由见上面 GroundFilterCallback。
+//   * friction = 0.5、restitution = 0：参考实现那一行只给了 mass/motionState/shape/inertia 四项，其余走
+//     btRigidBodyConstructionInfo 的构造默认值，而第三方的默认值就在本机源码里：
+//     third_party/bullet-2.76/src/BulletDynamics/Dynamics/btRigidBody.h:149 m_friction(btScalar(0.5))、
+//     :150 m_restitution(btScalar(0.))。所以这里也**不写**这两个字段，让报告里的数就是从 Bullet 里
+//     读回来的那一份（report.implicit_ground 用的是 body->getFriction()/getRestitution()）。
+//
+// 为什么是"一个世界一个"：一个 BulletPhysicsStepper::Impl 只有一个 btDiscreteDynamicsWorld，而场景里的
+// **全部**实例（scene.models）都建在这一个 world 里（build_body 的 addRigidBody 用的是同一个 world）。
+// 所以地面属于世界、不属于实例：本函数在 build() 里被调用一次；世界被重建（帧回退 / 重跑，见
+// begin_frame 的 world-rewound）时它随整个世界一起从头再来，不会叠层。
+void BulletPhysicsStepper::Impl::build_ground(PhysicsRunReport& report) {
+    // 反证开关那一跑：整个世界一个地面都不建（开关自己点名，见下面那条 WARN）。它只让世界真的少一个
+    // body —— 判据于是必须红，这正是"地面那段代码去掉 ⇒ 刚体掉不下去"那条红臂的可复现版本。
+    if (no_ground_red_arm()) {
+        warn_once("no-ground",
+                  "$MMDM_PHYSICS_NO_GROUND=1: the implicit ground body (the static plane y=0) was deliberately "
+                  "NOT added to this world. Consequence: nothing stops a rigid body that leaves its joint box -- "
+                  "it keeps falling through y=0. This switch exists only to give the 'a falling body stops at "
+                  "y=0' criterion a red arm; no production entry point sets it.");
+        return;
+    }
+
+    ground_shape = std::make_unique<btStaticPlaneShape>(btVector3(0.0f, 1.0f, 0.0f), 0.0f);
+    ground_state = std::make_unique<btDefaultMotionState>(btTransform::getIdentity());
+    btRigidBody::btRigidBodyConstructionInfo ground_info(0.0f, ground_state.get(), ground_shape.get(),
+                                                         btVector3(0.0f, 0.0f, 0.0f));
+    ground_body = std::make_unique<btRigidBody>(ground_info);
+    // 单参数那个 addRigidBody：静态体的默认 group/mask（Bullet 的 StaticFilter / AllFilter^StaticFilter）。
+    // 这里**不**挑组号 —— "不被任何掩码排除"是下面那个回调负责的，两件事分别有各自的出处。
+    world->addRigidBody(ground_body.get());
+
+    ground_filter = std::make_unique<GroundFilterCallback>();
+    ground_filter->ground = ground_body->getBroadphaseHandle();
+    world->getPairCache()->setOverlapFilterCallback(ground_filter.get());
+
+    const btVector3& plane_normal = ground_shape->getPlaneNormal();
+    report.implicit_ground.present = true;
+    report.implicit_ground.normal = to_vec3(plane_normal);
+    // Bullet 的平面常数约定：normal·x = constant（btConvexPlaneCollisionAlgorithm.cpp:76 就是
+    // distance = normal·dot(x) - planeConstant），constant 0 + 法线 +Y ⇒ 平面就是 y = 0。
+    report.implicit_ground.offset = ground_shape->getPlaneConstant();
+    report.implicit_ground.friction = ground_body->getFriction();
+    report.implicit_ground.restitution = ground_body->getRestitution();
+    report.implicit_ground.filter_exempt = ground_filter->ground != nullptr;
+    if (ground_body->getBroadphaseHandle() != nullptr) {
+        report.implicit_ground.collision_group = ground_body->getBroadphaseHandle()->m_collisionFilterGroup;
+        report.implicit_ground.collision_mask = ground_body->getBroadphaseHandle()->m_collisionFilterMask;
+    }
 }
 
 void BulletPhysicsStepper::Impl::place_kinematic_bodies() {

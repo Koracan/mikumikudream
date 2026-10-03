@@ -128,6 +128,27 @@ struct PhysicsFeasibilitySnapshot {
     JointBoxSnapshot boxes;
 };
 
+// 隐式地面：**世界**里那个不在任何 PMX 里的静态平面 body。
+//
+// 为什么它要进报告：它是整个世界里唯一一个"资产里查不到、却真的在碰撞"的刚体。世界只在代码里
+// 悄悄建一个 body，读报告的人看到"刚体停在半空中"或"刚体没掉下去"就找不到出处 —— 于是隐式的
+// 东西必须**被点名**：这里给出它的平面（法线 + 偏移）、交给 Bullet 的摩擦/恢复系数，以及"它不许被
+// PMX 的 group/mask 掩码排除"这一条是不是真的装上了。
+// 出处与取值理由写在产生它的那一段（physics/bullet_physics_stepper.cpp 的 build_ground）。
+struct ImplicitGroundReport {
+    bool present = false;              // 这个世界里有那个地面 body 吗（false 只出现在反证开关那一跑）
+    Vec3 normal;                       // 平面法线（世界空间）
+    float offset = 0.0f;               // 平面方程 normal·x + offset = 0（世界空间）
+    float friction = 0.0f;             // 真的交给 Bullet 的那两个系数（不是文件里的值：它没有文件）
+    float restitution = 0.0f;
+    bool filter_exempt = false;        // 已登记为"不参与 PMX 的 group/mask 过滤"⇒ 没有任何掩码能排除它
+    // 它**实际**拿到的 broadphase 组/掩码（Bullet 给静态体的默认：StaticFilter / AllFilter^StaticFilter，
+    // 负数是"全 1"那种写法）。为什么报出来：豁免是不是真的在做事，要看"照 PMX 那套双向组/掩码判定，
+    // 这一对本来**不**会碰"—— 只报一个 filter_exempt=true 的话，读的人没法自己算这一条。
+    int collision_group = 0;
+    int collision_mask = 0;
+};
+
 struct PhysicsRunReport {
     int substeps = 2;
     double step_seconds = 0.0;
@@ -137,6 +158,7 @@ struct PhysicsRunReport {
     std::vector<PhysicsBonePose> bones;          // end_frame 之后刷新
     std::vector<std::string> warnings;           // 已带 [WARN] 前缀，只负责**报**，不许被拿去做结论
     PhysicsSettlingReport settling;              // 预滚没跑时 steps = 0（"没量过"与"量到 0"分开看）
+    ImplicitGroundReport implicit_ground;        // 世界里的那个隐式地面（见上面那个值对象的理由）
     bool has_preroll_end = false;                // 预滚结束帧：可见起始帧推进之前的那一刻
     PhysicsFeasibilitySnapshot preroll_end;
     bool has_start_frame = false;                // 可见起始帧：它推进完 N 个子步之后的那一刻
