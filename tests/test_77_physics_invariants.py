@@ -1118,5 +1118,260 @@ class OneProfileOneSubstepCountAtEveryEntryTest(unittest.TestCase):
                          % (SUBSTEPS_PROBE_EXPLICIT, wrong))
 
 
+# ------------------------------------------------------------------ 判据：世界由**输入**重建，不由帧号重建
+
+#: 缝的四个取值（票面点名）：none 是正控，其余三个各换**一处**输入。
+INPUT_CHANGE_MODES = ("none", "gravity", "substeps", "profile-identity")
+#: 注入落在第几个可见帧上：第 3 个（下标 2）。那时世界已经真的跑过两帧 ⇒
+#: 「帧号**没有**倒回去、世界却被重建」这件事一眼可辨 —— 这正是本票要钉的那一半。
+INJECT_INDEX = 2
+SEAM_FRAMES = 5
+SEAM_SUBSTEPS = 2
+
+#: 缝自己那一条机读行。结论读的是**字段**：world_rewound 的值来自 PhysicsRunReport.world_rewound，
+#: 两个水印来自 physics_inputs.h 的 physics_world_digest（ResolvedPhysicsInputs 是它的来源）。
+SEAM_LINE = re.compile(
+    r"^\[INFO\] input-change seam: mode=(?P<mode>\S+) frame=(?P<frame>-?\d+) "
+    r"world_digest_before=(?P<before>0x[0-9a-f]{16}) world_digest_after=(?P<after>0x[0-9a-f]{16}) "
+    r"world_rewound=(?P<rewound>[01])$")
+
+
+def seam_probe(name, mode=None, frame=INJECT_INDEX, extra=()):
+    """跑一次 physics_probe（合成场景 chain-clean），交回 (proc, --output 的 JSON, 缝那一行们, 路径)。
+
+    mode=None = **不给**缝（对照组：默认路径一个字节都不许被缝动到）；frame=None = 不给帧号（用缝自己的默认）。
+    """
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, "input-change-" + name + ".json")
+    if os.path.isfile(path):
+        os.remove(path)
+    argv = [cli_exe(), "physics_probe", "--synthetic", "chain-clean", "--frames", str(SEAM_FRAMES),
+            "--substeps", str(SEAM_SUBSTEPS)]
+    if mode is not None:
+        argv += ["--inject_input_change", mode]
+        if frame is not None:
+            argv += ["--inject_input_frame", str(frame)]
+    argv += ["--output", path]
+    argv += list(extra)
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=600, cwd=ROOT)
+    data = None
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    seams = []
+    for line in (proc.stdout or "").splitlines():
+        match = SEAM_LINE.match(line.strip())
+        if match:
+            seams.append(match.groupdict())
+    return proc, data, seams, path
+
+
+def frame_rows(data):
+    """每一帧的刚体位姿（JSON 里那条 14 个数的数组，逐位比）。"""
+    return [list(frame["bodies"]) for frame in data["frames"]]
+
+
+class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
+    """★ 判据 ★：重建世界看的是**世界输入水印**，不是帧号。
+
+    缝的形状（`--inject_input_change`，见 src/physics/physics_probe_operator.cpp 的 InputChangeInjector）：
+    在第 INJECT_INDEX 帧先走一次正常的 begin_frame()，然后在**不改帧号**的前提下换一处输入，再对
+    **同一个帧号**调一次 begin_frame()。结论读步进器报告里的 `PhysicsRunReport.world_rewound` 标志与两个
+    世界水印（`physics_world_digest`，来源是 `ResolvedPhysicsInputs`）—— 都读字段，不读散文。
+
+    四条臂：
+      * `none`：同帧号 + 同水印 + 世界一步都没走 ⇒ **不许**重建（「只看帧号」的旧判据
+        `frame <= last_frame` 会把它当成回溯，红臂就落在这一条上）；
+      * `gravity`：换重力 ⇒ **必须**重建，而且注入那一帧之后的轨迹要与 none 那一跑不同
+        （否则缝没接到世界上，判据是空转），注入之前的帧必须**逐位相同**（注入只从那帧起生效）；
+      * `substeps` / `profile-identity`：各换一处输入 ⇒ 都必须重建（水印前后不同）；
+      * 记账：重建会重置步进器自己的步数账（预滚重跑），所以 stepper_steps 必须恰好等于
+        preroll + (frames - 注入下标) x N —— 这是「重建恰好发生在那一帧」的第二条独立见证。
+
+    红臂（真的会红）：把 begin_frame 的重建判据改回「只看帧号」（`frame <= impl_->last_frame`）⇒
+    none 那一跑也报 world_rewound，第一条判据当场红（一次实验的原始输出在回报里；可重放的形状那一半
+    在下面的 TheRebuildRuleIsWrittenOnTheWorldInputsTest）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.runs = {}
+        for mode in INPUT_CHANGE_MODES:
+            proc, data, seams, path = seam_probe(mode, mode)
+            if proc.returncode != 0 or data is None or len(seams) != 1:
+                raise AssertionError("physics_probe --inject_input_change %s 失败（rc=%s，缝行 %d 条）：\n%s\n%s"
+                                     % (mode, proc.returncode, len(seams), text_of(proc), proc.stderr))
+            cls.runs[mode] = (proc, data, seams[0], path)
+        cls.control_proc, cls.control, cls.control_seams, cls.control_path = seam_probe("control")
+        if cls.control_proc.returncode != 0 or cls.control is None:
+            raise AssertionError("对照组（不给缝）失败：\n%s\n%s" % (text_of(cls.control_proc),
+                                                                      cls.control_proc.stderr))
+        print("[T77] 输入缝：%s；对照组 stepper_steps=%s preroll=%s"
+              % (sorted((mode, cls.runs[mode][2]["rewound"]) for mode in INPUT_CHANGE_MODES),
+                 cls.control["run"]["stepper_steps"], cls.control["run"]["preroll_steps"]))
+
+    def _seam(self, mode):
+        return self.runs[mode][2]
+
+    def _stepper_steps(self, data, rebuilt_at_index):
+        """步进器自己的步数账：预滚 + 可见帧的 N 个子步。在 rebuilt_at_index 重建过一次时，
+        那一帧之前的账被重置（预滚重跑），所以只剩从那一帧起的那几帧。"""
+        run = data["run"]
+        visible = SEAM_FRAMES if rebuilt_at_index is None else SEAM_FRAMES - rebuilt_at_index
+        return run["preroll_steps"] + visible * SEAM_SUBSTEPS
+
+    def test_the_seam_really_fires_on_the_frame_it_names(self):
+        """正控（非空转）：四个 mode 都真的落在 INJECT_INDEX 那一帧上，水印也真的是个数。"""
+        for mode in INPUT_CHANGE_MODES:
+            seam = self._seam(mode)
+            self.assertEqual(seam["mode"], mode, seam)
+            self.assertEqual(int(seam["frame"]), INJECT_INDEX, seam)
+            self.assertNotEqual(seam["before"], "0x0000000000000000",
+                                "水印是哨兵值 0：缝读到的不是真水印：%r" % (seam,))
+            self.assertNotEqual(seam["after"], "0x0000000000000000", seam)
+        self.assertEqual(self.control_seams, [],
+                         "不给 --inject_input_change 时也出现了缝那一行：默认路径被动过")
+
+    def test_the_same_frame_with_the_same_inputs_is_not_rebuilt(self):
+        """★ 判据 ★：同一帧号、同一输入、世界一步都没走 ⇒ 不重建（「同一帧再来一次」不是回溯）。
+
+        三条互相独立的见证：
+          * 步进器报告里的 world_rewound = 0（结论的唯一来源）；
+          * 两个水印相同（这一次确实没换输入），而且步数账是「没重建过」那一份；
+          * 这一跑与**完全不给缝**的对照组逐字节相同（缝本身不许动世界）。
+        """
+        _proc, data, seam, path = self.runs["none"]
+        self.assertEqual(seam["rewound"], "0",
+                         "同一帧号、同一输入、世界没走过，却被当成回溯重建了：%r" % (seam,))
+        self.assertEqual(seam["before"], seam["after"], "mode=none 换了输入：%r" % (seam,))
+        self.assertEqual(data["run"]["stepper_steps"], self._stepper_steps(data, None),
+                         "mode=none 的步数账不像「没有重建过」那一份：%r" % (data["run"],))
+        with open(path, "rb") as handle:
+            injected_bytes = handle.read()
+        with open(self.control_path, "rb") as handle:
+            control_bytes = handle.read()
+        self.assertEqual(injected_bytes, control_bytes,
+                         "mode=none 的缝动了世界：这一跑与不给缝的对照组不是同一份字节")
+
+    def test_a_changed_world_input_rebuilds_the_world_while_the_frame_number_stands_still(self):
+        """★ 判据 ★：同一帧号换一处世界输入 ⇒ **必须**重建，而且轨迹真的跟着变。
+
+        两条来源互相追认：
+          * world_rewound = 1（步进器报告的标志）且两个水印不同（这一次真的换了输入）；
+          * 注入那一帧**之后**的刚体位姿与 mode=none 那一跑不同，而注入**之前**的帧逐位相同
+            （注入只从那一帧起生效 —— 否则「重建发生在哪一帧」就说不清了）。
+        """
+        _proc, data, seam, _path = self.runs["gravity"]
+        self.assertEqual(seam["rewound"], "1",
+                         "同一帧号换了重力却没有重建世界（世界会带着旧输入的动量继续跑）：%r" % (seam,))
+        self.assertNotEqual(seam["before"], seam["after"],
+                            "换了重力而水印没变：缝没接到水印上（判据会空转）：%r" % (seam,))
+        self.assertEqual(data["run"]["stepper_steps"], self._stepper_steps(data, INJECT_INDEX),
+                         "重建的次数不是恰好一次（步数账对不上）：%r" % (data["run"],))
+        clean = frame_rows(self.runs["none"][1])
+        injected = frame_rows(data)
+        self.assertEqual(clean[:INJECT_INDEX], injected[:INJECT_INDEX],
+                         "注入那一帧**之前**的轨迹就变了：注入不是从第 %d 帧起生效的" % INJECT_INDEX)
+        changed = [index for index in range(INJECT_INDEX, SEAM_FRAMES) if clean[index] != injected[index]]
+        self.assertNotEqual(changed, [],
+                            "换了重力之后每一帧的轨迹都还与没换时相同：世界没有被重建（缝没接到世界上）")
+        print("[T77] 输入缝 gravity：注入帧 %d，之后这些帧的轨迹变了：%s" % (INJECT_INDEX, changed))
+
+    def test_every_seam_mode_that_changes_an_input_rebuilds_the_world(self):
+        """★ 判据 ★：另外两处输入（N 与 profile 身份）各自也必须触发重建（水印前后不同）。"""
+        for mode in ("substeps", "profile-identity"):
+            _proc, data, seam, _path = self.runs[mode]
+            self.assertNotEqual(seam["before"], seam["after"], "%s：水印没变：%r" % (mode, seam))
+            self.assertEqual(seam["rewound"], "1",
+                             "%s：换了输入却没有重建世界：%r" % (mode, seam))
+            self.assertEqual(data["run"]["stepper_steps"], self._stepper_steps(data, INJECT_INDEX),
+                             "%s：重建的次数不是恰好一次（步数账对不上）：%r" % (mode, data["run"]))
+
+    def test_the_seam_says_out_loud_that_it_is_an_injection_off_the_production_path(self):
+        """缝必须老实说自己是注入、不在生产路径上，而且不许动 --output 的 JSON 键集。"""
+        control_keys = sorted(self.control.keys())
+        for mode in INPUT_CHANGE_MODES:
+            proc, data, _seam, _path = self.runs[mode]
+            text = text_of(proc)
+            warn = [line for line in text.splitlines() if line.startswith("[WARN] --inject_input_change " + mode)]
+            self.assertEqual(len(warn), 1, "%s：缝没有点名这一次注入了什么：\n%s" % (mode, text))
+            self.assertIn("deliberate injection", warn[0], warn[0])
+            self.assertIn("NOT on any production path", warn[0], warn[0])
+            self.assertEqual(sorted(data.keys()), control_keys,
+                             "%s：注入改了 --output 的 JSON 键集（那会动字节墙里的合成场景产物）" % mode)
+
+    def test_a_misspelled_mode_or_an_unreachable_frame_is_refused_by_name(self):
+        """★ 判据 ★：拼错的 mode、跑不到那一帧、以及「点了名却没有人用」的帧号都必须点名拒绝。"""
+        bogus_proc, _d, _s, _p = seam_probe("bogus", "bogus")
+        self.assertEqual(bogus_proc.returncode, 1, text_of(bogus_proc))
+        self.assertIn("--inject_input_change 'bogus' is not one of: none | gravity | substeps | profile-identity",
+                      text_of(bogus_proc), text_of(bogus_proc))
+        far, _d2, _s2, _p2 = seam_probe("far", "gravity", frame=99)
+        self.assertEqual(far.returncode, 1, text_of(far))
+        self.assertIn("outside the driven range", text_of(far), text_of(far))
+        alone, _d3, _s3, _p3 = seam_probe("alone", None, extra=["--inject_input_frame", "2"])
+        self.assertEqual(alone.returncode, 1, text_of(alone))
+        self.assertIn("--inject_input_frame needs --inject_input_change", text_of(alone), text_of(alone))
+        stacked, _d4, _s4, _p4 = seam_probe("stacked", "gravity", extra=["--inject_substep", "bad-range"])
+        self.assertEqual(stacked.returncode, 1, text_of(stacked))
+        self.assertIn("were both given", text_of(stacked), text_of(stacked))
+
+
+#: begin_frame 的「要不要重建世界」那一段（形状判据与上面那条行为判据互补）。
+STEPPER_SOURCE = "src/physics/bullet_physics_stepper.cpp"
+BEGIN_FRAME_START = "void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {"
+BEGIN_FRAME_END = "void BulletPhysicsStepper::substep(Scene& scene, const PhysicsStepContext& context) {"
+#: 「只看帧号」的写法：它把「同一帧再来一次」当成回溯。
+FRAME_ONLY_ANCHOR = "frame < impl_->last_frame"
+
+
+def begin_frame_body(pairs):
+    text = dict(pairs)[STEPPER_SOURCE]
+    start = text.find(BEGIN_FRAME_START)
+    end = text.find(BEGIN_FRAME_END)
+    if start < 0 or end <= start:
+        raise AssertionError("在 %s 里找不到 begin_frame 的那一段（判据与代码脱钩了）" % STEPPER_SOURCE)
+    return text[start:end]
+
+
+def frame_only_rebuild_offenders(pairs):
+    """重建判据里必须**同时**看得见世界输入水印与「帧号只判严格回溯」这两件事。"""
+    body = begin_frame_body(pairs)
+    problems = []
+    if "built_digest" not in body or "current_world_digest" not in body:
+        problems.append("%s 的 begin_frame 里看不见世界输入水印（built_digest / current_world_digest）："
+                        "重建又回到「只看帧号」那一条判据上了" % STEPPER_SOURCE)
+    if "frame <= impl_->last_frame" in body:
+        problems.append("%s 的 begin_frame 又把「帧号相等」当成回溯（frame <= impl_->last_frame）："
+                        "同一帧号换输入会被静默吃掉" % STEPPER_SOURCE)
+    if FRAME_ONLY_ANCHOR not in body:
+        problems.append("%s 的 begin_frame 里没有严格的时间回溯判据（%r）" % (STEPPER_SOURCE, FRAME_ONLY_ANCHOR))
+    return problems
+
+
+class TheRebuildRuleIsWrittenOnTheWorldInputsTest(unittest.TestCase):
+    """形状那一半：重建判据的**源码文本**里必须有世界输入水印，且帧号只判严格回溯。
+
+    为什么两条都要：行为判据（上面那个类）要在 CLI 上跑；这条把「改回只看帧号」这件事变成一条
+    **可重放**的红臂（在真实文件的文本上做，不动工作树），两者互为对方的见证。
+    """
+
+    def test_the_rebuild_rule_reads_the_world_input_digest(self):
+        pairs = load_pairs(ROOT, (STEPPER_SOURCE,))
+        self.assertEqual(len(pairs), 1, [rel for rel, _t in pairs])
+        offenders = frame_only_rebuild_offenders(pairs)
+        self.assertEqual(offenders, [], "begin_frame 的重建判据不是「世界输入」：\n" + "\n".join(offenders))
+
+    def test_writing_the_frame_number_only_rule_back_is_red_and_names_the_line(self):
+        pairs = load_pairs(ROOT, (STEPPER_SOURCE,))
+        self.assertEqual(frame_only_rebuild_offenders(pairs), [],
+                         "控制组（没动过的文件）本来就红：这条判据没有分辨力")
+        patched = patch_pairs(pairs, STEPPER_SOURCE, FRAME_ONLY_ANCHOR, "frame <= impl_->last_frame")
+        offenders = frame_only_rebuild_offenders(patched)
+        self.assertTrue(any("帧号相等" in item for item in offenders),
+                        "把「只看帧号」放回 begin_frame 却没红：%r" % (offenders,))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
