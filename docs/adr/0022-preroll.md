@@ -71,3 +71,25 @@
 **代价如实记。** 预滚是世界种子的一部分（正文那段不变），所以每次重建世界多跑 220 步 —— 真资产上 66 个动态体，而这不是一次性开销：回溯、跳转、重建都要付。换来的是「含姿态通道 + 物理开」的产物开头不再有收敛的甩动。
 
 **这条实测只覆盖一条动作。** 默认值是在一条长动作上量出来的，不是所有动作的保证。长度是 Profile 的字段，调用方可以自己加长；而保持段结束时的**收敛诊断**（最大线速度、最大角速度、逐步最大位移）会报出来 —— 于是「200 步对我这条动作够不够」是**可读的**，不需要用户去猜。诊断仍然**只报不判、不自动延长**（正文那段不变）。
+
+## 修订（2026-10-03）：子步数这个 Profile 字段在入口之间是同一个值
+
+正文那段「预滚参数的形状（Profile 字段与覆写）」讲的是一件更一般的事的预滚那一半：**Profile 的字段由 Profile 说了算**。这条修订补上**子步数**那一半 —— 同一个具名 Profile 在所有入口必须给出**同一个离散化**。
+
+原来的形状：`dump_bones` 把默认写死成 1、GUI 写死成 2，而 `bake` / `physics_probe` / `eval_probe` 用 `profile.substeps` —— 同一份 Profile 走两个入口是两个物理离散化，而 `profiles/stable.json` 的 notes 自己写着换了 N 就不要指望逐帧一致（实测：miku + `bow.vmd` 0..120 上 `dump_bones --profile stable` 与 `--substeps 2` 有 **8591/24926** 条 (帧,骨) 矩阵不同、世界位置最坏 **0.986421** 单位 @(f27, idx21)：`.scratch/physics-structure/evidence/substeps-default-divergence.md`）。
+
+今天：不给 `--substeps` 时 N 取 **Profile 自己的默认** —— `dump_bones` 在加载 Profile 之后取 `loaded.profile.substeps`（`src/eval/dump_bones_operator.cpp:219`）；GUI（窗口 / 时间轴 / gizmo）用 `TimelineRequest.substeps <= 0` 表示**没点名**（`src/gui/timeline.h:79-81`、`src/gui/gizmo_session.h:173`），由 `timeline.cpp` 取 Profile 的默认（`src/gui/timeline.cpp:940-942`、`:958`），会话记的是**有效 N**（`:1014-1015`），所以写出去的工程文件里是真的那个数。**票面说 `export_abc`「同病」已不成立**：它出生那版就走 `profile.substeps`（`src/export/export_abc_operator.cpp:313`；那个 `int substeps = 1` 是**没有 Profile** 那一路），这条改动**一行都没碰它**。
+
+判据：`tests/test_77_physics_invariants.py` 的 `OneProfileOneSubstepCountAtEveryEntryTest`（`:1081`）—— 探针 Profile 的默认刻意不是 2（default=4、allowed 仍是 [1, 2, 4]），六个入口（`dump_bones` / `bake` / `export_abc` / `physics_probe` / `eval_probe` / GUI 时间轴）必须报同一个 4；正控是显式 `--substeps 2` 仍然赢；红臂（改前那一份 exe）是 `{'dump_bones': 1, 'gui-timeline': 2} != 4`。
+
+**N 的默认值本身（该取几）不在本条的射程** —— 这条只要求「入口之间是同一个」。**是否改变产物语义：是**（对「给了 `--profile` 而不给 `--substeps`」的 `dump_bones` 与 GUI）；默认输入下的既有产物不动（字节墙 `--check` 17 条产物 0 条不同 —— 仓库那份 Profile 的默认恰好是 2，墙里带 Profile 的用例都显式给了 `--substeps 2`）。
+
+## 修订（2026-10-03）：世界的重建由**世界输入水印**决定，帧号只判严格回溯
+
+正文 Consequences 第 1 条写着「世界重建与回溯必须把预滚一起重放」。这条修订说的是**什么时候**必须重建 —— 原来的判据只有帧号，今天多了一条**世界输入水印**。
+
+「世界输入水印」是一个确定纯函数：同一份输入 ⇒ 同一个水印（逐位），换一处输入 ⇒ 换水印。它混进 Profile 的**全部世界输入**（身份：名字 + schema + 版本 + 来源 + 路径；以及重力、求解器、睡眠、附加阻尼、关节、预滚两段）、帧率 / N / dt，再合上**参与实例的身份**（理由段：`src/physics/physics_inputs.h:12-31`；两个函数：`:109-147`。水印只用来比较相等，不进任何产物字节）。**水印里混的是有效重力**（`inputs.gravity`）而不是 `profile.gravity`：重力今天可能来自工程文件里那一格（见 ADR-0021 的通道登记第 6 条），拿 `profile.gravity` 会让「用户改了工程的重力」看不见（`:122-125`）。
+
+`begin_frame` 的三条重建判据（`src/physics/bullet_physics_stepper.cpp:1059-1069`）：帧号**严格**回溯（`frame < last_frame`）、水印换了、或同一帧号**再来一次**而世界已经走过 substep（重跑契约）。反过来：同一帧号 + 同一水印 + 世界一步都没走 ⇒ **不重建** —— 「再要一次同一帧」本身不是回溯，把它当回溯只是白扔一次世界状态。重建时按「时间倒回」与「输入换了」分别记一句 WARN，跨层的结论仍然只读 `PhysicsRunReport.world_rewound`（`src/core/physics_report.h:150`）。
+
+判据（A 类，每一步字节墙 17/0）：`tests/test_77_physics_invariants.py` 的 `TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest`（`:1175`：四条臂 —— `none` 不许重建、`gravity` / `substeps` / `profile-identity` 必须重建且注入之前的帧逐位相同）与 `TheRebuildRuleIsWrittenOnTheWorldInputsTest`（`:1353`：形状守卫，把「只看帧号」写回去就点名 `文件:行`）。红臂由注入缝提供：`physics_probe --inject_input_change <none|gravity|substeps|profile-identity>` + `--inject_input_frame`（`src/physics/physics_probe_operator.cpp:605-616`、`:940-971`；缝自己打一条「故意注入、不在生产路径上」的 WARN，与 `--inject_substep` 叠加时拒绝，`:735-742`）。把重建判据改回「只看帧号」⇒ `none` 那一跑也报 `world_rewound`，第一条判据当场红。

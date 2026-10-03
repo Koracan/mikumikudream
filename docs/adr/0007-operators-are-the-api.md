@@ -33,3 +33,13 @@ Python API 必须能做到 GUI 能做的任何事——动作编辑、烘焙、�
   GUI 的面板与命令行的帮助**逐字节相同**。措辞不写判据：它靠用户反馈迭代，没有"一次性钉住"。
 - GUI 与命令行共用同一份用法文本，不给维护者另开一条携带内部引用的帮助通道。
 - 算子的名称与参数仍是兼容性承诺（见上文的 Consequences）：本补记只改这两段文本的形状与内容。
+
+## 补记（2026-10-03）：同一个非法参数组合在所有入口给出同一个结论
+
+算子的名称与参数是兼容性承诺（见上文 Consequences）。这条补记说的是**非法组合**那一半：同一个越权的 `--substeps` 在所有入口必须给出**同一个结论** —— 拒绝，而不是「发一条 WARN 再往下跑」。
+
+原来的形状：`bake` 收下 [1, 1024] 里的任意值，只发一条 `bake.substeps_not_in_profile` 的 WARN 就继续（rc=0），而 `dump_bones` / `physics_probe` / `eval_probe` / `export_abc` / GUI 时间轴一律拒绝 —— 同一个非法组合在两个入口是两个结论，「入口之间可以互相替代」这个假设就还站得住。今天五个 CLI 入口的判词是同一条（共同的那几句**逐字相同**，由 `tests/test_29_silent_flags.py:322-326` 的 `REFUSAL_HEAD` 钉住；`dump_bones` 与 `physics_probe` 在后面多一句「改 Profile 本身」的指路），GUI 那条按「点名 flag + Profile + 允许集合」判（`src/gui/timeline.cpp:959-965`）。`bake` 的拒绝发生在**建输出目录之前**（`src/bake/bake_operator.cpp:591-601`，目录创建在 `:888`）⇒ 拒绝 = 什么都没做。
+
+**如实记还没统一的那半：退出码仍有两族。** 拒绝发生**在算子执行期**时是 rc=1（`src/cli/main.cpp:137`：`return result.ok ? 0 : 1;`），发生在**解析期 / flag_scope** 时是 rc=2（`:120-127`、`:256-258`）。**实测**：`--substeps 3` 在 `bake` / `dump_bones` / `physics_probe` / `eval_probe` / `export_abc` 上都是 rc=1 且判词相同，而 `bake --physics off --gravity 0,-98,0` 是 rc=2（flag_scope 拒绝）。统一它要动 `src/cli/main.cpp` 的全局约定，超出这条补记的射程。
+
+**是否改变产物语义：否** —— 只改 CLI 契约（同一个非法组合从 rc=0 + WARN 变成非零 + 判词）；字节墙**不需要**重新生成，`--check` 17 条产物 0 条不同（证明没有误伤）。
