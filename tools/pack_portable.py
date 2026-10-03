@@ -311,7 +311,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True):
     problems = common.walkthrough_notes_problems([action["name"] for action in actions])
     if problems:
         return 2, lines + problems, None
-    readme = readme_text(version, verify_qt.QT_VERSION, python_embed.VERSION,
+    readme = readme_text(version, verify_qt.QT_VERSION, python_embed.SHIPPED_VERSION,
                          [(action["name"], action["label"]) for action in actions])
     readme_path = os.path.join(stage, common.README_NAME)
     with io.open(readme_path, "w", encoding="utf-8", newline="\n") as handle:
@@ -350,7 +350,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True):
                     "build_type": "Release", "zip_root": package_name(version) + "/"},
         "tool": {"version": version, "version_line": "MikuMikuDream %s (tool version)" % version,
                  "version_source": "顶层 CMakeLists.txt 的 project(MikuMikuDream VERSION ...)"},
-        "python": {"version": python_embed.VERSION, "abi": python_embed.abi(),
+        "python": {"version": python_embed.SHIPPED_VERSION, "abi": python_embed.abi(),
                    "pin_source": "tools/verify_python_pin.py",
                    "archive": {"name": python_embed.ARCHIVE_NAME,
                                "sha256": python_embed.PUBLISHED_SHA256,
@@ -452,7 +452,8 @@ def main(argv=None):
         print("[INFO] 暂存根：%s" % stage_root)
         print("[INFO] 产物目录：%s" % dist)
         print("[INFO] Qt pin：%s（tools/verify_qt.py）" % verify_qt.QT_VERSION)
-        print("[INFO] CPython pin：%s（tools/verify_python_pin.py）" % python_embed.VERSION)
+        print("[INFO] CPython：随附 %s（事实），pin 系列 %s（tools/verify_python_pin.py）"
+              % (python_embed.SHIPPED_VERSION, python_embed.SERIES))
         print("[INFO] 取回：cmd //c \"tools\\pack.bat\"")
         return 0
     try:

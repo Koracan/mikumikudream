@@ -17,13 +17,23 @@ import verify_python_pin as pin  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = os.path.join(ROOT, "build", "test-tmp", "python-pin")
-PIN_LINE = re.compile(r'^PIN_VERSION = "[^"]*"', re.M)
+PIN_LINE = re.compile(r'^PIN_SERIES = "[^"]*"', re.M)
+#: pin 的系列写成**自己的一个字面量**（不是某个完整版本的前缀）时的形状：反证与"唯一来源"都按它判。
+PIN_AS_A_LITERAL = re.compile(r"(?<![\d.])" + re.escape(pin.PIN_SERIES) + r"(?![\d.])")
 REAL_VERSION = "%d.%d.%d" % sys.version_info[:3]
+REAL_SERIES = "%d.%d" % sys.version_info[:2]
+#: 反证用的「另一个系列」：3.13 是真实存在的邻居 ABI（python313.dll），拿它当错误系列最有分辨力。
+WRONG_SERIES = "3.13" if pin.PIN_SERIES != "3.13" else "3.12"
 
 
 def read(path):
     with open(path, "r", encoding="utf-8", errors="replace") as handle:
         return handle.read()
+
+
+def squash(text):
+    """把 cmake 的 FATAL_ERROR 折行折掉再做子串断言（它按 ~70 列硬折，会拆开'系列 3.14'这种词组）。"""
+    return re.sub(r"\s+", " ", text)
 
 
 def run(argv, **kwargs):
@@ -56,36 +66,40 @@ def bat_python_default(name):
     return found.group(1) if found else None
 
 
-class PinIsASingleExplicitVersionTest(unittest.TestCase):
-    def test_the_pin_is_an_exact_version_with_a_patch_number(self):
-        self.assertRegex(pin.PIN_VERSION, r"^\d+\.\d+\.\d+$",
-                         "pin 必须显式到 patch 号（现在 = %r）" % pin.PIN_VERSION)
+class PinIsASeriesNotAPatchTest(unittest.TestCase):
+    def test_the_pin_is_a_series_without_a_patch_number(self):
+        self.assertRegex(pin.PIN_SERIES, r"^\d+\.\d+$",
+                         "pin 必须是**系列**（major.minor，不带 patch 号；现在 = %r）" % pin.PIN_SERIES)
 
     def test_the_checker_can_report_the_pin_without_a_python(self):
         proc = run([sys.executable, os.path.join(TOOLS, "verify_python_pin.py"), "--print-pin"])
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertEqual(proc.stdout.strip(), pin.PIN_VERSION)
+        self.assertEqual(proc.stdout.strip(), pin.PIN_SERIES)
 
 
-class TheRunningInterpreterIsThePinnedOneTest(unittest.TestCase):
-    def test_the_suite_runs_under_the_pinned_interpreter(self):
+class TheRunningInterpreterIsOfThePinnedSeriesTest(unittest.TestCase):
+    def test_the_suite_runs_under_the_pinned_series(self):
         rc, lines = pin.check(exe=sys.executable)
         blob = "\n".join(lines)
-        self.assertEqual(REAL_VERSION, pin.PIN_VERSION,
-                         "本套件跑在 %s 上，而 pin 的是 %s —— 请用 tools\\test.bat（或 pin 的 python.exe）"
-                         "跑测试。%s" % (REAL_VERSION, pin.PIN_VERSION, blob))
+        self.assertEqual(REAL_SERIES, pin.PIN_SERIES,
+                         "本套件跑在 %s 上（系列 %s），而 pin 的系列是 %s —— 请用 tools\\test.bat"
+                         "（或 pin 的那个系列里的任意一份 python.exe）跑测试。%s"
+                         % (REAL_VERSION, REAL_SERIES, pin.PIN_SERIES, blob))
         self.assertEqual(rc, 0, blob)
-        self.assertIn(pin.PIN_VERSION, blob)
+        self.assertIn(pin.PIN_SERIES, blob)
+        self.assertIn(REAL_VERSION, blob,
+                      "报告里要**如实打出实际解释器的完整版本**（那是事实，不是判据）")
         self.assertIn(os.path.abspath(sys.executable), blob)
 
 
 class FailingPathsTest(unittest.TestCase):
-    def test_a_wrong_expectation_is_red_and_names_found_expected_and_path(self):
-        rc, lines = pin.check(exe=sys.executable, expect="0.0.0")
+    def test_a_wrong_series_is_red_and_names_found_expected_and_path(self):
+        rc, lines = pin.check(exe=sys.executable, expect=WRONG_SERIES)
         blob = "\n".join(lines)
         self.assertEqual(rc, 1, blob)
-        self.assertIn("0.0.0", blob, "要点名**期望**的版本")
-        self.assertIn(REAL_VERSION, blob, "要点名**找到**的版本")
+        self.assertIn(WRONG_SERIES, blob, "要点名**期望的系列**")
+        self.assertIn(REAL_VERSION, blob, "要点名**找到的完整版本**（事实）")
+        self.assertIn("系列 " + REAL_SERIES, blob, "要点名**找到的系列**（判据的那一侧）")
         self.assertIn(os.path.abspath(sys.executable), blob, "要点名**从哪个路径来的**")
         self.assertIn("[FAIL]", blob)
 
@@ -96,7 +110,7 @@ class FailingPathsTest(unittest.TestCase):
         blob = "\n".join(lines)
         self.assertEqual(rc, 1, blob)
         self.assertIn(os.path.join(bogus, "python.exe").replace("\\", "/"), blob.replace("\\", "/"))
-        self.assertIn(pin.PIN_VERSION, blob, "连不上的时候也要说明 pin 的是哪个版本")
+        self.assertIn(pin.PIN_SERIES, blob, "连不上的时候也要说明 pin 的是哪个系列")
         self.assertIn("[FAIL]", blob)
 
     def test_no_prefix_at_all_is_red_not_silently_skipped(self):
@@ -119,7 +133,7 @@ class ConfigureStageGuardTest(unittest.TestCase):
             self.fail("找不到 cmake：$MMDM_CMAKE、build/CMakeCache.txt 的 CMAKE_COMMAND、"
                       "tools/build.bat 的默认值三条路都没命中；本用例要跑真的 configure 期守卫")
 
-    def build_tree(self, name, pin_version):
+    def build_tree(self, name, pin_series):
         tree = os.path.join(TMP, name)
         shutil.rmtree(tree, ignore_errors=True)
         os.makedirs(os.path.join(tree, "cmake"))
@@ -127,9 +141,9 @@ class ConfigureStageGuardTest(unittest.TestCase):
         shutil.copyfile(os.path.join(ROOT, "cmake", "mmdm_python.cmake"),
                         os.path.join(tree, "cmake", "mmdm_python.cmake"))
         checker = read(os.path.join(TOOLS, "verify_python_pin.py"))
-        mutated = PIN_LINE.sub('PIN_VERSION = "%s"' % pin_version, checker, count=1)
-        self.assertEqual(mutated != checker, pin_version != pin.PIN_VERSION,
-                         "改 PIN_VERSION 这件事本身要和期望一致（改没改到、或误改了别处）")
+        mutated = PIN_LINE.sub('PIN_SERIES = "%s"' % pin_series, checker, count=1)
+        self.assertEqual(mutated != checker, pin_series != pin.PIN_SERIES,
+                         "改 PIN_SERIES 这件事本身要和期望一致（改没改到、或误改了别处）")
         with open(os.path.join(tree, "tools", "verify_python_pin.py"), "w",
                   encoding="utf-8", newline="\n") as handle:
             handle.write(mutated)
@@ -142,26 +156,29 @@ class ConfigureStageGuardTest(unittest.TestCase):
             handle.write("mmdm_assert_python_pin()\n")
         return driver, prefix
 
-    def test_a_wrong_pin_makes_the_configure_stage_red_by_name(self):
-        driver, prefix = self.build_tree("configure-red", "0.0.0")
+    def test_a_wrong_series_makes_the_configure_stage_red_by_name(self):
+        driver, prefix = self.build_tree("configure-red", WRONG_SERIES)
         proc = run([self.cmake, "-P", driver])
         blob = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "pin 改错了 configure 却绿了：\n" + blob)
-        self.assertIn("0.0.0", blob, "configure 的红要**点名期望的版本**")
-        self.assertIn(REAL_VERSION, blob, "configure 的红要**点名找到的版本**")
+        squashed = squash(blob)
+        self.assertIn(WRONG_SERIES, squashed, "configure 的红要**点名期望的系列**")
+        self.assertIn(REAL_VERSION, squashed, "configure 的红要**点名找到的完整版本**")
+        self.assertIn("系列 " + REAL_SERIES, squashed, "configure 的红要**点名找到的系列**")
         self.assertIn(prefix.replace("\\", "/"), blob.replace("\\", "/"),
                       "configure 的红要**点名从哪个路径来的**")
         self.assertIn("嵌入的 CPython 没通过 pin 校验", blob)
 
     def test_the_same_guard_is_green_when_the_pin_is_right(self):
-        driver, _prefix = self.build_tree("configure-green", pin.PIN_VERSION)
+        driver, _prefix = self.build_tree("configure-green", pin.PIN_SERIES)
         proc = run([self.cmake, "-P", driver])
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("[OK] embedded CPython pin OK", blob)
+        self.assertIn(REAL_VERSION, blob, "绿的那一行也要如实打出实际解释器的完整版本")
 
     def test_the_guard_refuses_to_run_without_a_prefix(self):
-        driver, _prefix = self.build_tree("configure-noprefix", pin.PIN_VERSION)
+        driver, _prefix = self.build_tree("configure-noprefix", pin.PIN_SERIES)
         with open(driver, "w", encoding="utf-8", newline="\n") as handle:
             handle.write('include("%s")\n' % os.path.join(TMP, "configure-noprefix", "cmake",
                                                           "mmdm_python.cmake").replace("\\", "/"))
@@ -197,20 +214,23 @@ class BatAndCmakeShareOneDisciplineTest(unittest.TestCase):
         self.assertEqual(len(set(defaults.values())), 1,
                          "三条链路对同一个前缀给了不同的默认值，迟早漂开：%r" % defaults)
 
-    def test_the_pin_is_not_written_anywhere_else(self):
+    def test_the_pin_series_is_not_written_anywhere_else(self):
+        # 判据 = pin 的**系列**（X.Y）不许作为**自己的字面量**出现在链路里：它们要么调校验器，
+        # 要么读 --print-pin。同一个文件里写「3.14.6」那种完整版本不算（那是**事实**的写法，
+        # 不是把系列抄成判据），所以用两侧都带边界的形状，而不是裸的子串匹配。
         offenders = []
         for name in self.BATS:
-            if pin.PIN_VERSION in read(os.path.join(TOOLS, name)):
+            if PIN_AS_A_LITERAL.search(read(os.path.join(TOOLS, name))):
                 offenders.append(name)
         for name in ("mmdm_python.cmake", "mmdm_common.cmake"):
-            if pin.PIN_VERSION in read(os.path.join(ROOT, "cmake", name)):
+            if PIN_AS_A_LITERAL.search(read(os.path.join(ROOT, "cmake", name))):
                 offenders.append("cmake/" + name)
         self.assertEqual(offenders, [],
-                         "pin 的版本号只许出现在 tools/verify_python_pin.py（唯一来源）：%s" % offenders)
+                         "pin 的系列只许出现在 tools/verify_python_pin.py（唯一来源）：%s" % offenders)
 
 
 class BakedPythonHomeTest(unittest.TestCase):
-    def test_the_embedded_interpreter_reports_the_pinned_version(self):
+    def test_the_embedded_interpreter_is_of_the_pinned_series(self):
         os.makedirs(TMP, exist_ok=True)
         script = os.path.join(TMP, "report_version.py")
         with open(script, "w", encoding="utf-8", newline="\n") as handle:
@@ -220,9 +240,12 @@ class BakedPythonHomeTest(unittest.TestCase):
         proc = run([MMDM, "-b", "--python", script])
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("EMBEDDED_VERSION %s" % pin.PIN_VERSION, blob,
-                      "mmdm 里烘进去的 CPython 不是 pin 的那个版本：\n" + blob)
         self.assertIn("EMBEDDED_PREFIX", blob)
+        found = re.search(r"EMBEDDED_VERSION (\d+\.\d+(?:\.\d+)?)", blob)
+        self.assertIsNotNone(found, "mmdm 没有报出烘进去的 CPython 版本：\n" + blob)
+        self.assertEqual(pin.series_of(found.group(1)), pin.PIN_SERIES,
+                         "mmdm 里烘进去的 CPython 是 %s（系列 %s），pin 的系列是 %s：\n%s"
+                         % (found.group(1), pin.series_of(found.group(1)), pin.PIN_SERIES, blob))
 
 
 if __name__ == "__main__":

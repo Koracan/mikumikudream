@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -17,6 +18,9 @@ import portable_support as support   # noqa: E402
 import python_embed                  # noqa: E402
 import verify_python_pin as pin      # noqa: E402
 
+#: 反证用的「另一个系列」：3.13 是真实存在的邻居 ABI（python313.dll），最有分辨力。
+WRONG_SERIES = "3.13" if pin.PIN_SERIES != "3.13" else "3.12"
+
 
 def run(argv, timeout=900):
     return subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
@@ -24,17 +28,24 @@ def run(argv, timeout=900):
 
 
 class ThePinnedArchiveTest(unittest.TestCase):
-    def test_the_pin_has_exactly_one_source(self):
-        self.assertEqual(python_embed.VERSION, pin.PIN_VERSION)
+    def test_the_pin_is_a_series_and_the_shipped_archive_is_a_fact(self):
+        # 两件事分开判：**兼容性 pin = 系列**（唯一来源 tools/verify_python_pin.py），
+        # **我们随附的是哪一份 = 事实**（SHIPPED_VERSION + 哈希）。
+        self.assertEqual(python_embed.SERIES, pin.PIN_SERIES)
+        self.assertEqual(python_embed.abi(), pin.PIN_SERIES,
+                         "文件名里的 ABI 是**推出来的**（pin 的系列），不是第二个会漂的字面量")
+        self.assertEqual(python_embed.series_of(python_embed.SHIPPED_VERSION), pin.PIN_SERIES,
+                         "我们随附的那一份（%s）必须属于 pin 的系列（%s）"
+                         % (python_embed.SHIPPED_VERSION, pin.PIN_SERIES))
         offenders = []
         for name in sorted(os.listdir(TOOLS)):
-            if not name.endswith(".py"):
+            if not name.endswith(".py") or name == "verify_python_pin.py":
                 continue
             with open(os.path.join(TOOLS, name), encoding="utf-8", errors="replace") as handle:
-                if pin.PIN_VERSION in handle.read() and name != "verify_python_pin.py":
+                if re.search(r'"%s"' % re.escape(pin.PIN_SERIES), handle.read()):
                     offenders.append(name)
         self.assertEqual(offenders, [],
-                         "pin 的版本号只许出现在 tools/verify_python_pin.py（唯一来源）：%s"
+                         "pin 的系列只许出现在 tools/verify_python_pin.py（唯一来源）：%s"
                          % offenders)
         self.assertEqual(python_embed.PUBLISHED_SHA256,
                          "df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c")
@@ -47,7 +58,7 @@ class ThePinnedArchiveTest(unittest.TestCase):
         self.assertEqual(rc, 0, "\n".join(lines))
         blob = "\n".join(lines)
         self.assertIn(python_embed.PUBLISHED_SHA256, blob)
-        self.assertIn(python_embed.VERSION, blob)
+        self.assertIn(python_embed.SHIPPED_VERSION, blob)
 
     def test_the_tools_own_counter_proofs_all_hold(self):
         support.require_python_embed(self)
@@ -55,7 +66,7 @@ class ThePinnedArchiveTest(unittest.TestCase):
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("正控与", blob)
-        self.assertIn("6 条反证全部成立", blob)
+        self.assertIn("7 条反证全部成立", blob)
 
 
 class TheLayoutRuleTest(unittest.TestCase):
@@ -91,17 +102,27 @@ class TheLayoutRuleTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(stage, "python", "vcruntime140.dll")),
                         "embeddable 包自带的 vcruntime 必须原样留着（去重由票 04 那一步判）")
 
-    def test_the_extracted_runtime_is_judged_by_two_independent_sources(self):
+    def test_the_extracted_runtime_is_judged_by_series_against_the_pin(self):
         stage = os.path.join(self.tmp, "runtime")
         shutil.rmtree(stage, ignore_errors=True)
         python_embed.unpack(self.archive, stage)
         rc, lines = python_embed.check_extracted(stage)
-        self.assertEqual(rc, 0, "\n".join(lines))
-        rc, lines = python_embed.check_extracted_version(stage, "0.0.0")
+        blob = "\n".join(lines)
+        self.assertEqual(rc, 0, blob)
+        self.assertIn(python_embed.SHIPPED_VERSION, blob,
+                      "绿的那一行也要如实打出它自称的**完整版本**（事实）")
+        # ① 同一系列里的另一个 patch ⇒ **放行**（patch 是事实，不是判据）
+        rc, lines = python_embed.check_extracted_version(stage, pin.PIN_SERIES + ".5")
+        self.assertEqual(rc, 0, "同一系列里换 patch 必须放行（那是事实，不是判据）：\n"
+                         + "\n".join(lines))
+        # ② 换系列 ⇒ 红，且同时点名 DLL 自称的完整版本、期望的系列、pin 的系列与随附的那一份
+        rc, lines = python_embed.check_extracted_version(stage, WRONG_SERIES)
         blob = "\n".join(lines)
         self.assertEqual(rc, 1, blob)
-        self.assertIn("0.0.0", blob)
-        self.assertIn(pin.PIN_VERSION, blob)
+        self.assertIn(WRONG_SERIES, blob, "要点名**期望的系列**")
+        self.assertIn(pin.PIN_SERIES, blob, "要点名**pin 的系列**")
+        self.assertIn(python_embed.SHIPPED_VERSION, blob, "要点名**我们随附的那一份**")
+        self.assertIn("[FAIL]", blob)
 
 
 if __name__ == "__main__":

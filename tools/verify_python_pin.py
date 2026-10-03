@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""嵌入的 CPython 的 **pin**：显式钉到 patch 号，不符就红 —— pin 的唯一来源。
+"""嵌入的 CPython 的 **pin**：钉到**系列**（major.minor），不符就红 —— pin 的唯一来源。
 
 ## 为什么要有这个文件（票 02 的债务）
 
@@ -16,11 +16,11 @@
   * `tools/build.bat` / `tools/test.bat`：先跑本脚本，rc≠0 就 `[FAIL]` 并停（不 configure、不跑测试）；
   * `cmake/mmdm_python.cmake`（由 `cmake/mmdm_common.cmake` 在 configure 阶段接入，调用者是顶层
     `CMakeLists.txt` 的 `include(mmdm_common)`）：同样的 rc 语义 -> `FATAL_ERROR`，
-    消息里点名「找到的版本 vs pin 的期望版本 vs 从哪个路径来的」；
-  * `tests/test_02_python_pin.py`：断言「在跑的那份解释器 == pin」，并用 `mmdm -b --python` 证明
-    **编译期写死的那条 home 在运行期真的是 pin 的解释器**（不是"路径看着对"）。
+    消息里点名「**找到的完整版本** vs **pin 的期望系列** vs 从哪个路径来的」；
+  * `tests/test_02_python_pin.py`：断言「在跑的那份解释器的**系列** == pin 的系列」，并用
+    `mmdm -b --python` 证明**编译期写死的那条 home 在运行期跑的是同一个系列的**解释器。
 
-## 为什么 pin 到 patch 号，而不是「由环境决定」
+## 为什么 pin 到**系列**（major.minor），而不是某个 patch 号
 
 嵌入的 CPython 决定了三样东西，全都不该由运行机器决定：
 
@@ -28,16 +28,25 @@
   2. 运行期的 `sys.prefix`（模块搜索路径）—— 我们的 CLI 靠它 `import json` 之类的标准库；
   3. 「同一个二进制在任何机器上行为一致」这个前提。
 
-「显式声明由环境决定」只对**非嵌入**的工具链成立；嵌入的解释器我们就得钉住。所以这里是
-`PIN_VERSION = "3.14.6"`（本机实测），版本不符 = 构建红。
+这三样都只由 **major.minor** 决定：同一个系列里换 patch 不换 ABI、也不换标准库的形状。patch 号是
+**事实**（这台机器上装的是哪一份、我们**随附**的是哪一份），不是判据 —— 把它写进判据的代价是
+「换一台机器 / 换个 patch 的解释器」变成一次构建红，而小版本本来就不该有破坏性更新（用户裁决：
+*只钉 3.14，不钉 3.14.6；小版本不应有破坏性更新，钉上只是麻烦*）。所以这里是
+`PIN_SERIES = "3.14"`：**系列不符 = 构建红；系列相同 = 放行**，而解释器实际是哪个 patch
+照原样打在报告里（那是事实，不是判据）。
+
+我们**随附**的那一份是另一件事，同样是**事实**不是 pin：官方 embeddable 归档
+`python-3.14.6-embed-amd64.zip`，它的身份是它自己的 sha256（见 `tools/python_embed.py` 的
+`SHIPPED_VERSION` / `PUBLISHED_SHA256`）。pin 只负责「要哪一套 ABI / 哪个系列」。
 
 ## 用法
 
     <python.exe> tools/verify_python_pin.py [--root <CPython 前缀>] [--exe <python.exe>]
-                                            [--expect X.Y.Z] [--print-pin] [--quiet]
+                                            [--expect X.Y[.Z]] [--print-pin] [--quiet]
 
-`--expect` 只给**反证**用（把 pin 改错时应该红）；正常链路一律用 `PIN_VERSION`。
-退出码：0 = 版本相符；1 = 不符 / 跑不起来 / 缺要校验的前缀（消息里带路径与两个版本）。
+`--expect` 只给**反证**用（把它写成别的系列时应该红）；正常链路一律用 `PIN_SERIES`。
+退出码：0 = 系列相符；1 = 不符 / 跑不起来 / 缺要校验的前缀
+（消息里带**从哪个路径来的**、**找到的完整版本**与**期望的系列**）。
 """
 import argparse
 import glob
@@ -46,8 +55,8 @@ import subprocess
 import sys
 
 # ---- pin（**唯一**来源）----
-# 本机实测 3.14.6；换机器/升级必须改这里，改完 configure 会重新校验三条链路。
-PIN_VERSION = "3.14.6"
+# 只钉 major.minor：同一系列里换 patch 不换 ABI、也不换标准库的形状（本机实测：3.14.6 与 3.14.7 都过）。
+PIN_SERIES = "3.14"
 
 # 查询解释器版本用的探针：一次调用同时拿版本、sys.prefix 与真实可执行文件路径
 # （只用 stdlib，且不写 %TEMP% —— 运行期环境是空的，plan §4）。
@@ -55,6 +64,12 @@ PROBE = ("import sys;"
          "print('%d.%d.%d' % sys.version_info[:3]);"
          "print(sys.prefix);"
          "print(sys.executable)")
+
+
+def series_of(version):
+    """`3.14.6` / `3.14` -> `3.14`：判据只比前两段（patch 是事实，不是判据）。"""
+    parts = [part for part in str(version).split(".") if part != ""]
+    return ".".join(parts[:2]) if len(parts) >= 2 else str(version)
 
 
 def _norm(path):
@@ -92,41 +107,44 @@ def embeddable_bits(root):
     return missing
 
 
-def check(root=None, exe=None, expect=PIN_VERSION, quiet=False):
-    """-> (rc, [要打印的行])。rc=0 只表示**版本相符**。"""
+def check(root=None, exe=None, expect=PIN_SERIES, quiet=False):
+    """-> (rc, [要打印的行])。rc=0 只表示**系列相符**；patch 是事实，不进判据。"""
     lines = []
+    expect_series = series_of(expect)
     if exe is None:
         if not root:
             root = os.environ.get("MMDM_PYTHON_ROOT")
         if not root:
             return 1, ["[FAIL] 没有可校验的 CPython 前缀：请给 --root <前缀>（或设 MMDM_PYTHON_ROOT）；"
-                       "pin 的期望版本 = %s。过去这里会静默地默认到某台机器的绝对路径，"
-                       "现在不许了（tools/build.bat 会传这个变量）。" % expect]
+                       "pin 的期望系列 = %s。过去这里会静默地默认到某台机器的绝对路径，"
+                       "现在不许了（tools/build.bat 会传这个变量）。" % expect_series]
         exe = os.path.join(root, "python.exe")
     exe = os.path.abspath(exe)
     if not os.path.isfile(exe):
-        return 1, ["[FAIL] 找不到要校验的解释器：%s（pin 的期望版本 = %s；"
-                   "MMDM_PYTHON_ROOT=%s）" % (exe, expect, root or "(未设)")]
+        return 1, ["[FAIL] 找不到要校验的解释器：%s（pin 的期望系列 = %s；"
+                   "MMDM_PYTHON_ROOT=%s）" % (exe, expect_series, root or "(未设)")]
     found = query(exe)
     if found is None:
-        return 1, ["[FAIL] 这个解释器跑不起来，无法核对 pin：%s（pin 的期望版本 = %s；"
-                   "MMDM_PYTHON_ROOT=%s）" % (exe, expect, root or "(未设)")]
+        return 1, ["[FAIL] 这个解释器跑不起来，无法核对 pin：%s（pin 的期望系列 = %s；"
+                   "MMDM_PYTHON_ROOT=%s）" % (exe, expect_series, root or "(未设)")]
     version, sys_prefix, sys_exe = found
+    found_series = series_of(version)
     where = "来自 %s（sys.prefix=%s，MMDM_PYTHON_ROOT=%s）" % (exe, sys_prefix, root or "(未设)")
-    if version != expect:
-        return 1, ["[FAIL] 嵌入的 CPython 版本不符：找到 %s，pin 的期望版本是 %s —— %s"
-                   % (version, expect, where),
-                   "[FAIL] 不是同一套 ABI / 标准库，构建与测试都不许继续（改 pin 或换解释器，"
-                   "别把不一致留给运行期）"]
+    if found_series != expect_series:
+        return 1, ["[FAIL] 嵌入的 CPython **系列**不符：找到 %s（系列 %s），pin 期望的是 %s（系列 %s） —— %s"
+                   % (version, found_series, expect, expect_series, where),
+                   "[FAIL] 系列不同 = 不是同一套 ABI / 标准库，构建与测试都不许继续（改 pin 或换解释器，"
+                   "别把不一致留给运行期）；同一个系列里换 patch 是允许的（那是事实，不是判据）"]
     if not quiet:
-        lines.append("[OK] embedded CPython pin OK：%s == pin %s —— %s" % (version, expect, where))
+        lines.append("[OK] embedded CPython pin OK：找到 %s（系列 %s）== pin 的系列 %s —— %s"
+                     % (version, found_series, expect_series, where))
         if root and _norm(sys_prefix) != _norm(root):
             lines.append("[WARN] sys.prefix 与 MMDM_PYTHON_ROOT 不是同一个目录（%s vs %s）："
                          "两者不一致时运行期的模块搜索路径可能不在这棵前缀里"
                          % (sys_prefix, root))
         missing = embeddable_bits(root)
         if missing:
-            lines.append("[WARN] %s 里缺这几样可嵌入的部件：%s（版本对但可能链接/加载不上）"
+            lines.append("[WARN] %s 里缺这几样可嵌入的部件：%s（系列对但可能链接/加载不上）"
                          % (root, ", ".join(missing)))
         if _norm(sys_exe) != _norm(exe):
             lines.append("[INFO] 解释器报告的真实路径是 %s" % sys_exe)
@@ -134,16 +152,17 @@ def check(root=None, exe=None, expect=PIN_VERSION, quiet=False):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="校验嵌入的 CPython 是否等于 pin 的版本")
+    ap = argparse.ArgumentParser(description="校验嵌入的 CPython 是否属于 pin 的那个系列（major.minor）")
     ap.add_argument("--root", default=None, help="要校验的 CPython 前缀（默认 $MMDM_PYTHON_ROOT）")
     ap.add_argument("--exe", default=None, help="直接用这个解释器（默认 <root>/python.exe）")
-    ap.add_argument("--expect", default=PIN_VERSION, help="期望版本 X.Y.Z（只给反证用）")
-    ap.add_argument("--print-pin", action="store_true", help="只打印 pin 的版本并退出")
+    ap.add_argument("--expect", default=PIN_SERIES,
+                    help="期望的系列 X.Y（给 X.Y.Z 也行，判据只比前两段）；只给反证用")
+    ap.add_argument("--print-pin", action="store_true", help="只打印 pin 的系列（X.Y）并退出")
     ap.add_argument("--quiet", action="store_true", help="只出错时才说话")
     args = ap.parse_args(argv)
 
     if args.print_pin:
-        print(PIN_VERSION)
+        print(PIN_SERIES)
         return 0
     rc, lines = check(root=args.root, exe=args.exe, expect=args.expect, quiet=args.quiet)
     for line in lines:
