@@ -62,7 +62,6 @@ INJECTIONS = ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_TIMELINE_SHRINK_LAST_FRAME",
               "MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE",
               "MMDM_TIMELINE_WRITE_EDIT", "MMDM_EDIT_BYPASS", "MMDM_PROFILES_DIR")
 
-WEIRD_PROFILE_NAME = "no/such/profile"
 
 
 def absolute(relative):
@@ -407,13 +406,23 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         print("[T70] 产物被独占打开时：rc=%s；判词=%s" % (proc.returncode, verdict["why"]))
 
     def test_a_failing_operator_that_names_nothing_is_a_named_defect(self):
-        """算子判失败却没给出 problem 时，GUI 不许把它渲染成一句没有名字的「内部错误」。"""
-        weird_dir = work_dir("weird-profiles")
-        write_weird_profile(os.path.join(weird_dir, "weird.json"))
-        product = work("weird.vmd")
-        proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
-                         "export-baked-vmd:" + product, profile="weird",
-                         env={"MMDM_PROFILES_DIR": weird_dir})
+        """算子判失败却没给出 problem 时，GUI 不许把它渲染成一句没有名字的「内部错误」。
+
+        重锚（T05）：原来这条的触发器是一个 **name 字段带路径分隔符** 的 profile（'no/such/profile'）：
+        会话按名字解析到那一份文件，导出却按**名字**再解析一次 ⇒ 算子装不进来、problem 是空的。T05
+        之后会话交给导出的是**解析到的路径**，那一份装得进来 ⇒ 那个构造不再让算子失败（它现在是一条
+        合法的导出）。判的东西一个字没变（空 problem 的算子失败必须点名），触发器换成一个仍然可达的：
+        **交给算子的模型文件在会话装载之后被改写**（save-project 写同一个路径）—— 算子重开模型时读不
+        回来，它自己那一行 [FAIL] 里有点名的路径与原因，而 problem 仍然是空的。
+        """
+        os.makedirs(TMP_ABS, exist_ok=True)
+        model = os.path.join(TMP_ABS, "clobbered-model.pmx")
+        shutil.copy2(absolute(FIXTURE_MODEL), model)
+        relative_model = os.path.relpath(model, ROOT).replace(os.sep, "/")
+        product = work("clobbered.vmd")
+        proc = run_probe("open-model:" + relative_model, "open-motion:" + FIXTURE_MOTION,
+                         "save-project:" + relative_model,   # 把模型文件覆盖成一份工程文件
+                         "export-baked-vmd:" + product)
         blob = text_of(proc)
         step = steps(proc)[-1]
         self.assertEqual(step["op"], "export-baked-vmd:" + product, step["raw"])
@@ -423,7 +432,8 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         message = step["message"]
         self.assertIn("problem 是空的", message, "空的 problem 没有被当成缺陷说出来：%s" % message)
         self.assertIn("最后一行失败", message, "没有把算子自己那一行 [FAIL] 摆出来：%s" % message)
-        self.assertIn(WEIRD_PROFILE_NAME, message, "点名文本里没有那个装不进来的 profile：%s" % message)
+        self.assertIn(relative_model, message.replace(os.sep, "/"),
+                      "点名文本里没有那个读不回来的模型：%s" % message)
         self.assertNotIn("（内部错误）", message,
                          "又把没有名字的失败渲染成「内部错误」了：%s" % message)
         self.assertFalse(os.path.exists(absolute(product)), "失败留下了半个产物：%s" % product)
@@ -594,16 +604,6 @@ def locked_product_verdict(proc, blob, product, reference_sha):
     if "renaming" not in blob or "install the baked VMD" not in blob:
         reasons.append("没有点名是「把暂存文件改名成产物」那一步")
     return {"ok": not reasons, "why": "；".join(reasons) or "点名了哪一步、哪个文件、为什么"}
-
-
-def write_weird_profile(path):
-    with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
-        text = handle.read()
-    patched, count = re.subn(r'"name":\s*"[^"]*"', '"name": "%s"' % WEIRD_PROFILE_NAME, text, count=1)
-    if count != 1:
-        raise AssertionError("profiles/stable.json 里没有可以改名的 name 字段")
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(patched)
 
 
 if __name__ == "__main__":

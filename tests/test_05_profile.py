@@ -153,24 +153,39 @@ class ProfileResolutionTest(ProfileCase):
         self.assertNotIn("start_frame_substeps_skipped", data["run"],
                          "起始帧不再有「跳过」这一栏：记账就是 frames x N")
 
-    def test_env_profiles_dir_without_the_file_warns_then_falls_back(self):
-        data = self.probe("res-env-missing", "--synthetic", "three-modes", "--frames", "5", "--profile", "testenv",
-                          env={"MMDM_PROFILES_DIR": os.path.join(VARIANT_DIR, "no-such-dir")})
-        self.assertIn("MMDM_PROFILES_DIR is set to", data["_stdout"])
-        self.assertIn("does not exist", data["_stdout"])
-        self.assertEqual(data["profile"]["origin"], "builtin-default")
-        self.assertFalse(data["profile"]["named_file"])
+    def test_env_profiles_dir_without_the_file_is_refused_by_name(self):
+        """重锚（T05）：环境目录里没有这一份 ⇒ 那条环境警告照旧，然后是**点名拒绝**。
 
-    def test_unknown_name_warns_and_uses_the_builtin_default(self):
-        data = self.probe("res-unknown", "--synthetic", "three-modes", "--frames", "5", "--profile",
-                          "does-not-exist-yet")
-        text = data["_stdout"]
-        self.assertIn("[WARN]", text)
-        self.assertIn("unknown physics profile 'does-not-exist-yet'", text)
-        self.assertIn("using the built-in default, NOT a named profile", text)
+        原来这一条判的是"警告之后退回内置默认"。T05 之后"名字查不到"一律拒绝：静默退回内置默认会让
+        「名字打错」看起来像「跑成功了」，而且产物里会记着一个从来没被读过的 profile 名。
+        判的东西没有变窄：环境那一层的警告（找过哪里）仍然逐字要求。
+        """
+        text = self.probe("res-env-missing", "--synthetic", "three-modes", "--frames", "5", "--profile", "testenv",
+                          env={"MMDM_PROFILES_DIR": os.path.join(VARIANT_DIR, "no-such-dir")}, expect_ok=False)
+        self.assertIn("MMDM_PROFILES_DIR is set to", text)
+        self.assertIn("does not exist", text)
+        self.assertIn("[FAIL]", text)
+        self.assertIn("testenv", text)
+        self.assertIn("built-in default", text)
+
+    def test_unknown_name_is_refused_by_name_not_replaced_by_the_builtin_default(self):
+        """重锚（T05）：查不到的名字 ⇒ 拒绝并点名（不许静默退回内置默认）。
+
+        另一半是正控：文档化的拼写 builtin 仍然允许**显式**用内置等价物（"除非显式说'用内置'"那条
+        豁免）—— 那条 [WARN] 与 origin=builtin-default 都还在。
+        """
+        text = self.probe("res-unknown", "--synthetic", "three-modes", "--frames", "5", "--profile",
+                          "does-not-exist-yet", expect_ok=False)
+        self.assertIn("[FAIL]", text)
+        self.assertIn("does-not-exist-yet", text)
+        self.assertIn("profiles", text)
+        self.assertNotIn("using the built-in default, NOT a named profile", text)
+
+        data = self.probe("res-builtin-spelling", "--synthetic", "three-modes", "--frames", "5",
+                          "--profile", "builtin")
+        self.assertIn("built-in default", data["_stdout"])
         self.assertEqual(data["profile"]["origin"], "builtin-default")
         self.assertFalse(data["profile"]["named_file"])
-        self.assertEqual(data["run"]["substeps"], 2)
         self.assertEqual(data["run"]["steps"], expected_steps(5, 2))
 
     def test_missing_path_is_an_error_and_never_a_silent_fallback(self):

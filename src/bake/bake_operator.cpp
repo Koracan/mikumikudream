@@ -55,6 +55,46 @@ OperatorResult fail(const std::string& message) {
     return result;
 }
 
+// --gravity 收 "x,y,z"（每段周围允许空白）。写法与 report --write-manifest 的 --gravity 同义。
+bool parse_gravity_text(const std::string& text, Vec3& out, std::string& error) {
+    const auto bad = [&]() {
+        error = "--gravity expects x,y,z (MMD units), got '" + text + "'";
+        return false;
+    };
+    std::vector<std::string> parts;
+    std::string current;
+    for (char c : text) {
+        if (c == ',') {
+            parts.push_back(current);
+            current.clear();
+        } else {
+            current += c;
+        }
+    }
+    parts.push_back(current);
+    if (parts.size() != 3) return bad();
+    float values[3] = {0.0f, 0.0f, 0.0f};
+    for (int i = 0; i < 3; i++) {
+        std::string part = parts[i];
+        const std::size_t first = part.find_first_not_of(" \t");
+        const std::size_t last = part.find_last_not_of(" \t");
+        if (first == std::string::npos) return bad();
+        part = part.substr(first, last - first + 1);
+        char* end = nullptr;
+        const double value = std::strtod(part.c_str(), &end);
+        if (end == nullptr || *end != '\0') return bad();
+        if (!std::isfinite(value)) {
+            // profile 是 JSON，写不出 nan/inf；这一条命令行通道能 —— 非有限的重力会一路变成 NaN 姿态，
+            // 所以在这里就拒绝（拒绝要早于任何一步物理）。
+            error = "--gravity expects three **finite** numbers (MMD units), got '" + text + "'";
+            return false;
+        }
+        values[i] = static_cast<float>(value);
+    }
+    out = Vec3{values[0], values[1], values[2]};
+    return true;
+}
+
 bool parse_int(const std::string& text, long long& out) {
     if (text.empty()) return false;
     char* end = nullptr;
@@ -183,36 +223,8 @@ void remove_staging_file(const std::string& path) {
     std::filesystem::remove(std::filesystem::path(io::utf8_to_wide(path)), ignored);
 }
 
-// 内置默认 profile 的**规范文本**：字段全列、顺序固定，供 manifest 的 profile_sha256 用。
-// （内置默认不是文件，没有字节可 hash；这样「profile 变了 sha 就变」仍然成立，而且日志里说清了这一点。）
-std::string builtin_profile_canonical_text(const PhysicsProfile& profile) {
-    char buffer[1024];
-    std::snprintf(buffer, sizeof(buffer),
-                  "mmdm.builtin.physics.profile/2\nname=%s\nversion=%s\nframe_rate=%.9g\nsubsteps.default=%d\n"
-                  "gravity=%.9g,%.9g,%.9g\nsolver.iterations=%d\nsolver.split_impulse=%d\n"
-                  "solver.split_impulse_penetration_threshold=%.9g\nerp=%.9g\nerp2=%.9g\n"
-                  "sleeping.linear_threshold=%.9g\nsleeping.angular_threshold_deg=%.9g\n"
-                  "sleeping.disable_deactivation=%d\nadditional_damping.enabled=%d\n"
-                  "additional_damping.factor=%.9g\nadditional_damping.linear_threshold_sqr=%.9g\n"
-                  "additional_damping.angular_threshold_sqr=%.9g\n"
-                  "joints.disable_collisions_between_linked_bodies=%d\n"
-                  "preroll.blend_steps=%d\npreroll.hold_steps=%d\n",
-                  profile.name.c_str(), profile.version.c_str(), static_cast<double>(profile.frame_rate),
-                  profile.substeps, static_cast<double>(profile.gravity.x), static_cast<double>(profile.gravity.y),
-                  static_cast<double>(profile.gravity.z), profile.solver.iterations,
-                  profile.solver.split_impulse ? 1 : 0,
-                  static_cast<double>(profile.solver.split_impulse_penetration_threshold),
-                  static_cast<double>(profile.erp), static_cast<double>(profile.erp2),
-                  static_cast<double>(profile.sleeping.linear_threshold),
-                  static_cast<double>(profile.sleeping.angular_threshold_deg),
-                  profile.sleeping.disable_deactivation ? 1 : 0, profile.additional_damping.enabled ? 1 : 0,
-                  static_cast<double>(profile.additional_damping.factor),
-                  static_cast<double>(profile.additional_damping.linear_threshold_sqr),
-                  static_cast<double>(profile.additional_damping.angular_threshold_sqr),
-                  profile.joints.disable_collisions_between_linked_bodies ? 1 : 0,
-                  profile.preroll.blend_steps, profile.preroll.hold_steps);
-    return std::string(buffer);
-}
+// 内置默认的规范文本（`builtin_profile_canonical_text`）住在 physics_profile.cpp：
+// 会话（窗口）与这里各自要算一次同一个指纹，两处各写一份就会漂。
 
 
 struct LocalPose {
@@ -426,6 +438,11 @@ Operator make_bake_operator() {
         {"output", false, true, "alias of --output-dir (at most one of the two)"},
         {"profile", false, true,
          "physics profile name or .json path (default: the built-in equivalent of profiles/stable.json, with a warning)"},
+        {"profile-sha256", false, true,
+         "the caller's expectation for the profile's fingerprint (the sha256 of the file's bytes, or of the built-in "
+         "values' canonical text): it must equal the fingerprint of the profile this run actually read, else the bake "
+         "refuses instead of baking with a profile nobody asked for. This is how a session hands its profile over "
+         "(path + fingerprint + effective values), so a file that changed since the session resolved it is caught here"},
         {"substeps", false, true,
          "physics substeps per frame (default: the profile's own default); needs --physics on"},
         {"start", false, true,
@@ -438,6 +455,11 @@ Operator make_bake_operator() {
         {"end", false, true, "last frame to bake (default: the motion's last key)"},
         {"physics", false, true,
          "on (default) or off: off drops the physics stepper, so the baked motion carries the FK/IK pose only"},
+        {"gravity", false, true,
+         "override the profile's gravity for this run: x,y,z in MMD units (default: the profile's own gravity). The "
+         "session hands its **effective** gravity over this way -- the project file's gravity is a real project input, "
+         "so the window and the export must eat the same one -- and the manifest then records the effective value plus "
+         "the fact that it came from outside the profile"},
         {"preroll", false, true,
          "override the profile's pre-roll lengths for this run: <blend_steps>,<hold_steps>, both counted in physics "
          "steps and both >= 0 (0,0 = off). The override does not change the profile's name, and the manifest records "
@@ -533,6 +555,31 @@ Operator make_bake_operator() {
                  "' could not be located as a file, so the built-in default was used instead (see the WARN above)");
         }
 
+        // 调用方交过来的**身份**（T05）：这一趟真正读到的那一份必须与它给的那个指纹逐位相同。窗口可以在
+        // 盘上那份 profile 被改过之后才导出 —— 那时"按路径再读一份"会静默换成另一份内容，产物就不再是
+        // 窗口里看见的那个世界。对不上就点名拒绝，一个字节都不写。
+        const std::string expected_profile_sha = get("profile-sha256");
+        if (!expected_profile_sha.empty()) {
+            std::string fingerprint_error;
+            const std::string actual_profile_sha = profile_source_sha256(profile, &fingerprint_error);
+            if (actual_profile_sha.empty()) {
+                return fail("cannot hash the physics profile this run resolved (" +
+                            (profile.source_path.empty() ? std::string("built-in default") : profile.source_path) +
+                            "): " + fingerprint_error);
+            }
+            if (actual_profile_sha != expected_profile_sha) {
+                return fail("--profile-sha256 expects " + expected_profile_sha +
+                            ", but the profile this run resolved (" + profile.origin_name() + ": " +
+                            (profile.source_path.empty() ? std::string("built-in default") : profile.source_path) +
+                            ") is " + actual_profile_sha +
+                            " -- the profile the caller resolved and the one this run would read are not the same "
+                            "bytes (the file changed since, or the expectation is wrong); refusing instead of baking "
+                            "with a profile nobody asked for");
+            }
+            info("bake: the profile fingerprint handed over by the caller matches the one this run read: " +
+                 actual_profile_sha);
+        }
+
         int substeps = profile.substeps;
         if (!get("substeps").empty()) {
             long long value = 0;
@@ -567,6 +614,16 @@ Operator make_bake_operator() {
             profile.preroll.hold_steps = hold_steps;
             preroll_source = "override";
         }
+        // --gravity 覆写的同样是**有效值**（T07）：工程文件里那一格是用户输入，会话把有效重力交到这里，
+        // 于是"窗口里跑的"与"导出烘的"是同一个世界。manifest 记有效值 + 它是从哪来的。
+        std::string gravity_source = "profile";
+        if (!get("gravity").empty()) {
+            Vec3 gravity;
+            std::string gravity_error;
+            if (!parse_gravity_text(get("gravity"), gravity, gravity_error)) return fail(gravity_error);
+            profile.gravity = gravity;
+            gravity_source = "override";
+        }
         const std::string substeps_source = get("substeps").empty() ? std::string("profile") : std::string("override");
 
         long long start = 0;
@@ -593,8 +650,10 @@ Operator make_bake_operator() {
 
         std::unique_ptr<PhysicsStepper> stepper;
         if (physics_on) stepper = make_bullet_physics_stepper(profile);
+        const Vec3 *gravity_override = gravity_source == "override" ? &profile.gravity : nullptr;
         const ResolvedPhysicsInputs inputs =
-            physics_on ? resolve_physics_inputs(profile, substeps) : resolve_physics_inputs_without_physics(substeps);
+            physics_on ? resolve_physics_inputs(profile, substeps, gravity_override, "override")
+                       : resolve_physics_inputs_without_physics(substeps);
         const EvalOutput ground_truth =
             evaluate_range(scene, stepper.get(), inputs, profile.name, start, end, !ground_truth_path.empty(),
                            /*report_progress=*/true);
@@ -1105,14 +1164,15 @@ Operator make_bake_operator() {
         manifest.physics.has_start_frame = true;
         manifest.physics.start_frame = start;
 
-        std::string profile_sha;
-        if (profile.origin != PhysicsProfile::Origin::BuiltinDefault && !profile.source_path.empty()) {
-            profile_sha = sha256_file(profile.source_path, &hash_error);
-            if (profile_sha.empty()) {
-                return fail_bake("cannot hash the physics profile '" + profile.source_path + "': " + hash_error);
-            }
-        } else {
-            profile_sha = sha256_text(builtin_profile_canonical_text(profile));
+        // 指纹只有一处实现（report/manifest.cpp 的 profile_source_sha256）：会话交过来的那个数与这里
+        // 记下的那个数必须是同一条规则算出来的。
+        std::string profile_sha = profile_source_sha256(profile, &hash_error);
+        if (profile_sha.empty()) {
+            return fail_bake("cannot hash the physics profile '" +
+                             (profile.source_path.empty() ? std::string("(built-in default)") : profile.source_path) +
+                             "': " + hash_error);
+        }
+        if (profile.origin == PhysicsProfile::Origin::BuiltinDefault) {
             warn("bake.profile_sha256_from_builtin: the physics profile is the built-in default, so "
                  "manifest.physics.profile_sha256 is the sha256 of its canonical text (no file bytes exist); it "
                  "changes only when the compiled-in values change");
@@ -1133,7 +1193,9 @@ Operator make_bake_operator() {
         manifest.physics_inputs.gravity[0] = static_cast<double>(profile.gravity.x);
         manifest.physics_inputs.gravity[1] = static_cast<double>(profile.gravity.y);
         manifest.physics_inputs.gravity[2] = static_cast<double>(profile.gravity.z);
-        manifest.physics_inputs.gravity_source = "profile";
+        // gravity_source = override ⇒ 有效重力是调用方交过来的（窗口会话交的是**工程文件里那一格**）；
+        // = profile ⇒ 就是 profile 自己那一份。值本身记在上面三行。
+        manifest.physics_inputs.gravity_source = gravity_source;
         manifest.physics_inputs.start_frame = start;
         manifest.physics_inputs.start_frame_source = "invocation";
         manifest.physics_inputs.preroll_blend_steps = profile.preroll.blend_steps;

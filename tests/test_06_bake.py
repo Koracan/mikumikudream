@@ -476,6 +476,59 @@ class TestBakeOutputs(unittest.TestCase):
             self.assertIn(needle, combined(process), "unexpected message for %r:\n%s" % (args, combined(process)))
 
 
+class HandedOverProfileFingerprintTest(unittest.TestCase):
+    """T05：会话交过来的 sha256 必须与这一次真正读到的那一份逐位相同。
+
+    为什么要有这条：窗口可以开着很久，盘上那份 profile 在这期间被改过 —— 导出时"按路径再读一份"
+    会静默换成另一份内容（产物就不再是窗口里看见的那个世界）。指纹对不上就**点名拒绝**：宁可不出
+    产物，也不要出一份没人能解释的产物。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.model = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
+        cls.motion = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+        cls.dir = case_dir("profile-sha")
+        # 一份**名字相同、值不同**的副本（证据里的构造）：它的字节指纹与仓库那份必然不同，否则
+        # "指纹对不上"那一臂就是空转。
+        cls.profile = os.path.join(cls.dir, "copy-of-stable.json")
+        with open(PROFILE, encoding="utf-8") as handle:
+            document = json.load(handle)
+        document["gravity"] = [0, -50, 0]
+        with open(cls.profile, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(document, handle, ensure_ascii=False, indent=2)
+        cls.profile_sha = hashing.sha256_file(cls.profile)
+        cls.repo_sha = hashing.sha256_file(PROFILE)
+        if cls.profile_sha == cls.repo_sha:
+            raise AssertionError("两份 profile 的指纹相同 ⇒ 这条判据的前提不成立")
+
+    def test_the_manifest_records_the_bytes_of_the_profile_that_was_read(self):
+        # 正控：指纹对上 ⇒ 绿；而且 manifest 记的就是**那份文件字节**的指纹（判据①的记账面）
+        out, _ = bake("profile-sha-ok", self.model, self.motion, 0, 5, "--profile-sha256", self.profile_sha,
+                      profile=self.profile)
+        with open(os.path.join(out, "manifest.json"), encoding="utf-8") as handle:
+            manifest = json.load(handle)
+        self.assertEqual(manifest["physics"]["profile_sha256"], self.profile_sha)
+        self.assertEqual(manifest["physics_inputs"]["profile_sha256"], self.profile_sha)
+        self.assertEqual(manifest["physics_inputs"]["profile_source"], "file")
+
+    def test_a_fingerprint_that_does_not_match_is_refused_by_name(self):
+        # 反证：指纹对不上（这里给仓库那份的）⇒ 点名拒绝，且一个字节都不写
+        out = case_dir("profile-sha-mismatch")
+        for name in os.listdir(out):
+            os.remove(os.path.join(out, name))
+        process = run_mmdm("bake", "--model", self.model, "--motion", self.motion, "--output-dir", out,
+                           "--start", "0", "--end", "5", "--physics", "on", "--profile", self.profile,
+                           "--profile-sha256", self.repo_sha)
+        text = combined(process)
+        self.assertNotEqual(process.returncode, 0, "指纹对不上却绿了：\n%s" % text)
+        self.assertIn("[FAIL]", text)
+        self.assertIn(self.profile, text)
+        self.assertIn(self.repo_sha, text)
+        self.assertIn(self.profile_sha, text)
+        self.assertEqual(sorted(os.listdir(out)), [], "被拒绝的烘焙留下了产物：%s" % os.listdir(out))
+
+
 def mat_mul(a, b):
     out = [0.0] * 16
     for i in range(4):

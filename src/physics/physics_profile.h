@@ -86,6 +86,14 @@ struct PhysicsProfile {
 // 内置默认：数值与 profiles/stable.json 相同，编译进二进制。只在 ④ 兜底与自检里用。
 const PhysicsProfile& builtin_physics_profile();
 
+// 内置默认那份 profile 的**规范文本**：字段全列、顺序固定。它是"内置来源"的指纹载体 —— 内置没有
+// 字节可 hash，而"数值等价"不等于"同一个来源"（profiles/stable.json 的字节指纹与它不是同一个数）。
+std::string builtin_profile_canonical_text(const PhysicsProfile& profile);
+
+// 文档化的"用内置等价物"拼写：名字查不到时**只有**这几个允许退回内置默认。名单只有这一份
+// （命令行解析与所有入口共用）—— 名单分两处就会漂，而"打错的名字"必须一律点名拒绝。
+bool is_documented_builtin_profile_name(const std::string& name_or_path);
+
 struct PhysicsProfileLoad {
     PhysicsProfile profile;
     std::vector<std::string> log;      // 已带 [INFO]/[WARN]/[FAIL] 前缀的日志行

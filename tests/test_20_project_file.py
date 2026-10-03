@@ -494,6 +494,35 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertEqual(data3["carrier"]["unchecked_reason"], "", "%r" % (data3["carrier"],))
 
 
+class ProjectGravityIsAProjectInputTest(unittest.TestCase):
+    """T07：工程文件里那一格重力是**用户输入**，不是求值的副产品。
+
+    判据（票面）：载入工程 → 跑过物理 → 写出的工程文件里重力 == 载入时的值。今天 build_world 把它
+    覆写成 profile 的重力，于是「载入 -50、写回 -98」：那一格既不可信也不可编辑（它记的是"最后一次
+    profile 的重力"）。窗口今天没有编辑重力的界面，所以"用户输入"这条通道由文件本身承担 —— 这条判据
+    判的正是"文件里写下的那个值会不会被求值改掉"。
+    """
+
+    def test_the_gravity_that_was_loaded_is_the_gravity_that_is_written_back(self):
+        model = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
+        motion = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+        source = work("gravity-source.project.json")
+        proc, data, _ = gui_dump("gravity-source", "--model", model, "--motion", motion,
+                                 "--profile", "stable", "--timeline-scrub", "0", "--project-save", source)
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        self.assertIsNotNone(data, "没有落到 JSON：%s" % text_of(proc))
+        patched = patch_json(source, work("gravity-50.project.json"),
+                             lambda doc: doc["scene"]["physics"].update({"gravity": [0, -50.0, 0]}))
+        written = work("gravity-round-trip.project.json")
+        proc, data, _ = gui_dump("gravity-round-trip", "--project-load", patched, "--timeline-scrub", "0",
+                                 "--project-save", written)
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        loaded = load_project(patched)["scene"]["physics"]["gravity"]
+        self.assertEqual(loaded, [0, -50.0, 0], "手改的那一格没有进文件（这条判据的前提）")
+        self.assertEqual(load_project(written)["scene"]["physics"]["gravity"], loaded,
+                         "跑过物理之后写回去的重力不是载入时的值 ⇒ 工程文件里那一格成了求值的副产品")
+
+
 class ProjectRecordHonestyTest(ProjectFixture):
     def _patched_end(self, name, value):
         source = project_text(self.basic)

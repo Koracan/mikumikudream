@@ -3,6 +3,8 @@
 //      不共享写入路径的任何假设（和写入器共享假设的校验器抓不到写入器的错）。
 #pragma once
 
+#include "physics/physics_profile.h"
+
 #include <map>
 #include <string>
 #include <vector>
@@ -145,6 +147,14 @@ std::string forward_slashes(const std::string& path);
 
 // 失败返回空串并把原因写进 err（err 可为 null）。
 std::string sha256_file(const std::string& path, std::string* err);
+
+// profile 的**来源指纹**（manifest 的 physics.profile_sha256 / physics_inputs.profile_sha256 就是它）：
+//   * 来自文件 ⇒ 文件字节的 sha256；
+//   * 来自内置默认 ⇒ 那套编译进去的值写成的规范文本的 sha256（内置没有字节可 hash）。
+// 为什么它只有这一处：窗口会话要把这个数交给导出（T05 的身份交接：路径 + 指纹 + 有效值），两处各算
+// 一次就会漂 —— 而"两个来源数值等价也不是同一个来源"这条纪律靠的正是这个数。
+// 失败返回空串并把原因写进 err（err 可为 null）。
+std::string profile_source_sha256(const PhysicsProfile& profile, std::string* err);
 
 bool file_bytes(const std::string& path, long long* out_bytes, std::string* err);
 

@@ -98,6 +98,22 @@ def preroll_profile(blend_steps=20, hold_steps=200):
     return path
 
 
+def gravity_profile(gravity):
+    """仓库那份 profile 的副本，只把重力换成 gravity（**name 仍然是 'stable'**）。
+
+    T05 的构造就是这一份：名字一样、值不同 —— 按名字重新解析会漂到仓库那份，只有按路径（+ 指纹）
+    才不会漂。T07 用它当"profile 自己的重力"与"工程文件里那一格重力"不同的对照。
+    """
+    with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
+        document = json.load(handle)
+    document["gravity"] = [float(value) for value in gravity]
+    os.makedirs(TMP_ABS, exist_ok=True)
+    path = os.path.join(TMP_ABS, "gravity-%g-%g-%g.json" % tuple(gravity))
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(document, handle, ensure_ascii=False, indent=2)
+    return repo_relative(path)
+
+
 def work(name):
     os.makedirs(TMP_ABS, exist_ok=True)
     path = os.path.join(TMP_ABS, name)
@@ -291,7 +307,13 @@ def assert_export_is_the_physics_one(test, gui_proc, product, cli_on_product, cl
     on_sha = sha256_of(cli_on_product)
     off_sha = sha256_of(cli_off_product)
     params = params_text(step) or ""
-    for expected in ("physics='on'", "profile='stable'", "substeps='2'"):
+    # 重锚（T05）：这里原来钉的是 profile='stable' —— 那是**名字**。会话现在交给导出的是它解析到的
+    # 那一份的**路径 + 来源指纹**：按名字重新解析会让同名的另一份文件悄悄换成另一个世界，那正是本票要
+    # 堵的洞。判的东西没有变窄（导出仍必须按**会话的** profile/substeps 传参），只是把"会话的那一份"
+    # 从名字改成了它的身份：路径 + 该文件字节的 sha256。
+    for expected in ("physics='on'", "substeps='2'",
+                     "profile='%s'" % os.path.join(ROOT, "profiles", "stable.json"),
+                     "profile-sha256='%s'" % sha256_of("profiles/stable.json")):
         test.assertIn(expected, params,
                       "交给算子的参数里没有 %s（导出必须按**会话的** profile/substeps 传参）：%s"
                       % (expected, params))
@@ -637,6 +659,166 @@ class PrerollFaithfulnessTest(unittest.TestCase):
         self.assertNotEqual(with_preroll["bone_sha256"], without["bone_sha256"])
 
 
+class ProfileIdentityTest(unittest.TestCase):
+    """T05：会话把**解析结果的身份**（路径 + sha256）交给导出 —— 窗口里用的就是导出的那一份。
+
+    构造就是证据里那一条（.scratch/physics-structure/evidence/profile-identity-hole.md）：仓库那份
+    profile 的副本，只差 gravity = [0, -50, 0]，name 仍然是 'stable'。今天窗口用这一份
+    （origin=file-path），导出却按**名字**重新解析到仓库那份（gravity -98）—— 两条路都自称
+    profile=stable，没有一步报错。这条判据把"窗口的那一份"与"导出的那一份"钉成同一批字节。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP_ABS, exist_ok=True)
+        cls.profile = gravity_profile((0.0, -50.0, 0.0))
+        with open(absolute(cls.profile), "rb") as handle:
+            cls.profile_sha256 = hashlib.sha256(handle.read()).hexdigest()
+        cls.product_name = "single-joint-pendulum_baked.vmd"
+        cls.gui_product = work("identity/gui.vmd")
+        cls.path_dir = TMP + "/identity-path"
+        cls.name_dir = TMP + "/identity-name"
+        cls.gui = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
+                            "export-baked-vmd:" + cls.gui_product, profile=cls.profile)
+        cls.path_bake = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
+                                "--output-dir", cls.path_dir, "--start", "0", "--end", str(FIXTURE_END),
+                                "--physics", "on", "--profile", cls.profile, "--substeps", "2")
+        cls.name_bake = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
+                                "--output-dir", cls.name_dir, "--start", "0", "--end", str(FIXTURE_END),
+                                "--physics", "on", "--profile", DEFAULT_PROFILE, "--substeps", "2")
+        cls.blob = text_of(cls.gui)
+
+    def test_the_session_really_used_the_profile_it_was_given_by_path(self):
+        # 正控：会话确实用的是我给的那一份（路径形态 ⇒ origin=file-path；名字仍然是 'stable'）
+        self.assertEqual(self.gui.returncode, 0, self.blob)
+        step = last_physics(self.gui)
+        self.assertIsNotNone(step, self.blob)
+        self.assertEqual(step["origin"], "file-path", step["raw"])
+        self.assertEqual(step["profile"], DEFAULT_PROFILE, step["raw"])
+
+    def test_the_handover_carries_the_path_and_the_file_sha256(self):
+        """交给算子的参数里是**解析到的路径 + 该文件的 sha256**，不是名字 —— 判据①的交接面。"""
+        step = steps(self.gui)[-1]
+        params = params_text(step) or ""
+        self.assertIn("profile='%s'" % self.profile, params,
+                      "交给算子的 profile 不是会话解析到的那条路径：%s" % params)
+        self.assertIn("profile-sha256='%s'" % self.profile_sha256, params,
+                      "交给算子的身份里没有那份文件的 sha256：%s" % params)
+        self.assertNotIn("profile='%s'" % DEFAULT_PROFILE, params,
+                         "交给算子的仍然是**名字**（按名字重新解析就会漂到另一份文件）：%s" % params)
+
+    def test_the_export_is_the_bake_of_the_file_the_session_resolved(self):
+        """★ 判据①本体 ★：导出 == 用**那一份文件**烘焙；!= 用仓库那份（按名字解析）烘焙。"""
+        self.assertEqual(self.gui.returncode, 0, self.blob)
+        self.assertEqual(self.path_bake.returncode, 0, text_of(self.path_bake))
+        self.assertEqual(self.name_bake.returncode, 0, text_of(self.name_bake))
+        gui_sha = sha256_of(self.gui_product)
+        path_sha = sha256_of(self.path_dir + "/" + self.product_name)
+        name_sha = sha256_of(self.name_dir + "/" + self.product_name)
+        self.assertNotEqual(path_sha, name_sha,
+                            "两份 profile 只差重力，烘焙出来的产物却逐字节相同 ⇒ 这条判据空转")
+        self.assertEqual(gui_sha, path_sha,
+                         "★ 头号判据（T05）★：窗口会话用的那份 profile（%s）与导出的那份**不是同一份**：\n"
+                         "  GUI  %s\n  路径 %s（%s）\n%s" % (self.profile, gui_sha, path_sha, self.profile, self.blob))
+        self.assertNotEqual(gui_sha, name_sha,
+                            "导出的产物与「按名字重新解析到仓库那份」逐字节相同 ⇒ 会话解析到的那一份没有交到"
+                            "导出手里：\n  GUI  %s\n  名字 %s（%s）\n%s"
+                            % (gui_sha, name_sha, DEFAULT_PROFILE, self.blob))
+
+
+class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
+    """T07：工程文件里那一格重力是**真的工程输入** —— 世界的重力就是它，不是 profile 的重力。
+
+    今天 build_world 把 scene.physics.gravity 覆写成 profile 的重力，于是"工程里写 -50、profile 写
+    -98"时窗口跑的是 -98：那一格既不可信也不可编辑。判据两条：窗口的起始帧与用**工程那一格重力**烘焙的
+    那一帧逐字节相同（且与用仓库那份的不同），导出与窗口用同一格重力。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP_ABS, exist_ok=True)
+        cls.low = gravity_profile((0.0, -50.0, 0.0))         # 与仓库那份只差重力
+        cls.saved = work("gravity/session.project.json")
+        cls.save = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
+                             "save-project:" + cls.saved, profile=None)   # 会话默认 profile = stable
+        with open(absolute(cls.saved), encoding="utf-8") as handle:
+            document = json.load(handle)
+        # 手改重力：窗口今天没有编辑重力的界面，这一格就是那条"用户输入"通道（票面：每个字段都对应一个
+        # 用户输入，或者干脆不存）。
+        document["scene"]["physics"]["gravity"] = [0, -50.0, 0]
+        cls.project = work("gravity/gravity-50.project.json")
+        with open(absolute(cls.project), "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(document, handle, ensure_ascii=False, indent=2)
+        cls.product_name = "single-joint-pendulum_baked.vmd"
+        cls.window_dump = work("gravity/window.jsonl")
+        cls.window = run_probe("open-project:" + cls.project, "frame:0",
+                               "dump-bones:" + cls.window_dump)
+        cls.low_dir = TMP + "/gravity-low"
+        cls.low_gt = work("gravity/low.jsonl")
+        cls.low_bake = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
+                               "--output-dir", cls.low_dir, "--start", "0", "--end", str(FIXTURE_END),
+                               "--physics", "on", "--profile", cls.low, "--substeps", "2",
+                               "--ground-truth", cls.low_gt)
+        cls.repo_dir = TMP + "/gravity-repo"
+        cls.repo_gt = work("gravity/repo.jsonl")
+        cls.repo_bake = run_cli("bake", "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
+                                "--output-dir", cls.repo_dir, "--start", "0", "--end", str(FIXTURE_END),
+                                "--physics", "on", "--profile", DEFAULT_PROFILE, "--substeps", "2",
+                                "--ground-truth", cls.repo_gt)
+        cls.export_product = work("gravity/export.vmd")
+        cls.export = run_probe("open-project:" + cls.project, "frame:0",
+                               "export-baked-vmd:" + cls.export_product)
+
+    def test_the_project_file_really_carries_the_gravity_this_test_uses(self):
+        # 前提：装载进去的那一格是 -50，而且会话的 profile 是仓库那份（这条判据不是空转）
+        self.assertEqual(self.save.returncode, 0, text_of(self.save))
+        with open(absolute(self.project), encoding="utf-8") as handle:
+            document = json.load(handle)
+        self.assertEqual(document["scene"]["physics"]["gravity"], [0, -50.0, 0])
+        self.assertEqual(document["session"]["profile"], DEFAULT_PROFILE)
+
+    def test_the_window_uses_the_gravity_that_is_in_the_project(self):
+        """★ T07 判据本体（窗口那一半）★：起始帧与"用 -50 烘焙"逐字节相同、与"用 -98 烘焙"不同。"""
+        self.assertEqual(self.window.returncode, 0, text_of(self.window))
+        self.assertEqual(self.low_bake.returncode, 0, text_of(self.low_bake))
+        self.assertEqual(self.repo_bake.returncode, 0, text_of(self.repo_bake))
+        window, window_lines = read_bone_dump(self.window_dump, 0)
+        low, low_lines = read_bone_dump(self.low_gt, 0)
+        repo, repo_lines = read_bone_dump(self.repo_gt, 0)
+        self.assertTrue(window, "窗口没写出第 0 帧：%s" % text_of(self.window))
+        self.assertEqual(sorted(window), sorted(low), "同一批骨（下标集合）不同")
+        same_as_low = [idx for idx in sorted(window) if window_lines[idx] != low_lines[idx]]
+        self.assertEqual(same_as_low, [],
+                         "工程里写着重力 -50，窗口的起始帧却与用 -50 烘焙的那一帧不是逐字节相同（骨 %s）：\n"
+                         "  window %s\n  baked  %s"
+                         % (same_as_low, window_lines.get(same_as_low[0]) if same_as_low else "",
+                            low_lines.get(same_as_low[0]) if same_as_low else ""))
+        same_as_repo = [idx for idx in sorted(window) if window_lines[idx] != repo_lines[idx]]
+        self.assertNotEqual(same_as_repo, [],
+                            "窗口的起始帧与用仓库那份（重力 -98）烘焙的那一帧**逐字节相同** ⇒ 工程里那一格"
+                            "重力被 profile 的重力盖掉了（那一格既不可信也不可编辑）")
+        print("[T65] T07：工程里 gravity=[0,-50,0] 的会话在第 0 帧与用 -50 烘焙逐字节相同；"
+              "与用 -98 烘焙的骨差异 %d/%d 根" % (len(same_as_repo), len(window)))
+
+    def test_the_export_uses_the_same_gravity_as_the_window(self):
+        """T05 的"有效值"那一半 + T07：导出的世界吃的是**工程那一格**重力（窗口==导出）。"""
+        self.assertEqual(self.export.returncode, 0, text_of(self.export))
+        step = steps(self.export)[-1]
+        params = params_text(step) or ""
+        self.assertIn("gravity='0,-50,0'", params,
+                      "交给算子的有效值里没有工程那一格重力：%s" % params)
+        gui_sha = sha256_of(self.export_product)
+        low_sha = sha256_of(self.low_dir + "/" + self.product_name)
+        repo_sha = sha256_of(self.repo_dir + "/" + self.product_name)
+        self.assertNotEqual(low_sha, repo_sha, "两份 profile 只差重力，产物却逐字节相同 ⇒ 这条判据空转")
+        self.assertEqual(gui_sha, low_sha,
+                         "导出的产物不是用工程那一格重力（-50）烘出来的：\n  GUI  %s\n  -50  %s\n%s"
+                         % (gui_sha, low_sha, text_of(self.export)))
+        self.assertNotEqual(gui_sha, repo_sha,
+                            "导出的产物与用 profile 自己的重力（-98）烘焙的逐字节相同 ⇒ 工程那一格重力"
+                            "没有交到导出手里：\n  GUI  %s\n  -98  %s" % (gui_sha, repo_sha))
+
+
 class FailurePathsTest(unittest.TestCase):
     def test_switching_physics_without_a_session_is_refused_by_name(self):
         proc = run_probe("trigger:mmdm_action_view_physics")
@@ -688,6 +870,33 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
         self.assertIn("不能用了", step["message"], step["raw"])
         self.assertIn(missing, step["message"], step["raw"])
+        self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0",
+                         "装载失败之后居然留下了一个会话（半个产物）：%s" % steps(proc)[-1]["raw"])
+
+    def test_a_project_that_records_an_unknown_profile_name_is_refused_at_load(self):
+        """判据②（T05）：工程里写的**名字**查不到 ⇒ 拒绝并点名（不许静默退回内置默认）。
+
+        与上一条的区别：上一条写的是**路径**（带分隔符，早就被点名拒绝），这一条写的是一个**名字**
+        （没有分隔符）—— 今天它会静默退到内置默认、会话照常建起来，于是"名字打错"看起来像"跑成功了"。
+        """
+        project = work("project/unknown-profile-name.project.json")
+        save = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
+                         "save-project:" + project)
+        self.assertEqual(save.returncode, 0, text_of(save))
+        with open(absolute(project), encoding="utf-8") as handle:
+            document = json.load(handle)
+        unknown = "no-such-profile-name"          # 没有路径分隔符 = 一个**名字**，不是一个路径
+        document["session"]["profile"] = unknown
+        with open(absolute(project), "w", encoding="utf-8") as handle:
+            json.dump(document, handle, ensure_ascii=False)
+        proc = run_probe("open-project:" + project, "frame:0")
+        blob = text_of(proc)
+        self.assertNotEqual(proc.returncode, 0,
+                            "工程里写着一个不存在的 profile 名字，装载却绿了（静默退回内置默认）：\n%s" % blob)
+        step = one_step(proc, 0)
+        self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
+        self.assertIn(unknown, step["message"], step["raw"])
+        self.assertIn("profiles", step["message"], step["raw"])
         self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0",
                          "装载失败之后居然留下了一个会话（半个产物）：%s" % steps(proc)[-1]["raw"])
 

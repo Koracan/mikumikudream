@@ -11,6 +11,7 @@
 #include "physics/physics_inputs.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
+#include "report/manifest.h"   // profile_source_sha256：会话交给导出的那个指纹只有这一处实现
 #include "report/sha256.h"
 
 #include <algorithm>
@@ -963,16 +964,44 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                         "东西都不可比");
         }
         profile_label = loaded.profile.name;
-        owned_stepper_ = make_bullet_physics_stepper(loaded.profile);
         meta_.profile = loaded.profile.name;
         meta_.profile_origin = loaded.profile.origin_name();
-        inputs = resolve_physics_inputs(loaded.profile, substeps);
+
+        // **身份**（T05）：解析到的路径（内置默认没有路径 ⇒ 交本次请求的那个拼写）+ 那一份的来源指纹。
+        // 只交名字就等于让导出**按名字重新解析一次** —— 同名的另一份文件会让"窗口里看见的"与"导出的"
+        // 变成两个世界（实测：窗口用路径给的那一份，导出却按名字解析到另一份同名文件）。
+        meta_.profile_handover = loaded.profile.is_named_file() ? loaded.profile.source_path : request_.profile;
+        std::string profile_sha_error;
+        meta_.profile_sha256 = profile_source_sha256(loaded.profile, &profile_sha_error);
+        if (meta_.profile_sha256.empty()) {
+            return fail("物理 profile '" + request_.profile + "' 的来源指纹算不出来（" + profile_sha_error +
+                        "）：没有指纹就没有身份，导出会退化成「按名字再解析一次」—— 拒绝，不建会话。");
+        }
+        // **有效重力**（T07）：重力是一件**世界输入**，由 ResolvedPhysicsInputs 持有。工程文件里那一格
+        // 就是用户输入（装载过工程就听它的）；没有工程时才由 profile 提供默认值。
+        // 为什么"工程优先"：那一格今天被求值覆写成"最后一次 profile 的重力"，于是它既不可信也不可编辑；
+        // 只有让有效值真的从它来，它才是一个用户输入而不是一条没人读的记录。
+        const Vec3 *gravity_override = from_project() ? &scene_.physics.gravity : nullptr;
+        inputs = resolve_physics_inputs(loaded.profile, substeps, gravity_override);
+        meta_.gravity = inputs.gravity;
+        // 世界只认交给步进器的那一份 profile（步进器不碰 Scene），所以有效重力放进这份副本里。
+        PhysicsProfile world_profile = loaded.profile;
+        world_profile.gravity = inputs.gravity;
+        if (!from_project()) {
+            // 没有工程：把 profile 提供的默认值记进**工程状态**，因为存盘写的必须是"真的用过"的那一个
+            // （有工程时这里什么都不做 —— 装载进来的那一格不许被求值改掉）。
+            scene_.physics.gravity = inputs.gravity;
+        }
+        owned_stepper_ = make_bullet_physics_stepper(world_profile);
+
         meta_.substeps = inputs.substeps;
         meta_.step_seconds = inputs.step_seconds;
         meta_.log.push_back("[INFO] timeline: physics: profile '" + loaded.profile.name + "' (" +
                             loaded.profile.origin_name() + "), " + std::to_string(substeps) +
                             " substep(s), step_seconds=" +
                             double_text(inputs.step_seconds) +
+                            ", gravity=" + double_text(inputs.gravity.x) + "/" + double_text(inputs.gravity.y) +
+                            "/" + double_text(inputs.gravity.z) + " (" + inputs.gravity_source + ")" +
                             " -> 物理真的推进，写回落在姿态通道上（每一个可见帧，含起始帧，都推进 N 个子步）");
     } else {
         meta_.profile = "none";

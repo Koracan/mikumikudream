@@ -396,8 +396,7 @@ WindowArgs parse_window_args(int argc, char** argv)
                                    "（一个会话都没建起来；把路径改对，或者给一个具名 profile）";
                     return args;
                 }
-                const bool documented = text == "stable" || text == "builtin" || text == "builtin-mmd";
-                if (!loaded.profile.is_named_file() && !documented) {
+                if (!loaded.profile.is_named_file() && !mmdm::is_documented_builtin_profile_name(text)) {
                     args.error = true;
                     args.exit_code = 2;
                     args.message = "[FAIL] --profile " + text + "：找不到这个名字的 profile 文件（找过："

@@ -275,8 +275,11 @@ void BulletPhysicsStepper::Impl::build(Scene& scene, const PhysicsProfile& profi
     solver = std::make_unique<btSequentialImpulseConstraintSolver>();
     world = std::make_unique<btDiscreteDynamicsWorld>(dispatcher.get(), broadphase.get(), solver.get(), config.get());
 
+    // 世界的重力取**交给这个步进器的那一份 profile**（调用方已经把有效重力放进去：工程文件里那一格
+    // 优先，没有工程时才由 profile 提供默认值）。
+    // 这里**不**写 scene.physics.gravity：那一格是**工程状态**（用户输入），求值不许把它改成"最后一次
+    // profile 的重力" —— 那会让工程文件里那一格既不可信也不可编辑。
     world->setGravity(to_bt(profile.gravity));
-    scene.physics.gravity = profile.gravity;
 
     btContactSolverInfo& info = world->getSolverInfo();
     info.m_numIterations = profile.solver.iterations;

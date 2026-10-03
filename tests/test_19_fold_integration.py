@@ -178,8 +178,11 @@ def products():
 def bake_product():
     if "bake" not in _CACHE:
         out = os.path.join(TMP, "bake")
+        # 重锚（T05）：这里原来给的是 --profile none —— 那**不是**一个 profile：它今天在 bake 上静默变成
+        # 内置默认（"none" 是会话与 dump_bones 的"不要物理"拼写），T05 之后它被点名拒绝。这一跑本来就
+        # 带着 --physics off（profile 用不上），所以把它去掉：产物与它还在时逐字节相同（没有步进器）。
         run_cli("bake", "--model", MODEL, "--motion", SOURCE, "--output-dir", out,
-                "--physics", "off", "--profile", "none")
+                "--physics", "off")
         names = [n for n in os.listdir(out) if n.endswith(".vmd")]
         if len(names) != 1:
             raise AssertionError("bake 应当正好写一份 VMD，实到 %r" % names)
