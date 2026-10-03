@@ -23,8 +23,11 @@
    谁再加一次 include 或 downcast，就会重新长出「物理关那条路没有报告对象」那类分支。
 """
 import json
+import math
 import os
 import re
+import shutil
+import struct
 import subprocess
 import sys
 import unittest
@@ -659,6 +662,152 @@ class TheWriteBackEndHasANonFiniteGateTest(unittest.TestCase):
                          "--corrupt_nan 的 NaN 声称到了写回那一端：\n" + text[:1200])
         self.assertIn("physics produced non-finite body position values", text,
                       "旧缝那一跑的结果形状变了：\n" + text[:1200])
+
+# ------------------------------------------------------------------ 判据：bake 求值范围的非有限闸门
+
+#: 缝的形状：**输入资产自己带着非有限浮点** —— 把夹具动作 single-body-drop.vmd 的第一根骨键的
+#: position.x 写成 NaN（副本；原资产一个字不动）。为什么这算可达：VMD 的关键帧就是 IEEE 浮点，
+#: 读侧到今天为止没有任何一层校验有限性，所以一份损坏 / 手改的动作会原样走到求值器里。
+NONFINITE_MOTION_SOURCE = os.path.join(FIXTURES, "single-body-drop.vmd")
+NONFINITE_BAKE_MODEL = os.path.join(FIXTURES, "single-body-drop.pmx")
+VMD_POSITION_OFFSET = 19          # 骨键里 position(3f) 的偏移：name[15] + frame u32（同 fixture_bytes 的读法）
+BAKE_GATE_ENV = "MMDM_BAKE_NO_NONFINITE_GATE"
+BAKE_GATE_LINE = "produced non-finite numbers"
+
+
+def nan_motion_fixture():
+    """夹具副本：第一根骨键的 position.x = NaN（只改一个浮点，其余字节原样）。"""
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, "nan-motion.vmd")
+    data = bytearray(fixture_bytes.read_bytes(NONFINITE_MOTION_SOURCE))
+    first = fixture_bytes.vmd(bytes(data))["bone_keys"][0]
+    struct.pack_into("<f", data, first["offset"] + VMD_POSITION_OFFSET, float("nan"))
+    with open(path, "wb") as handle:
+        handle.write(bytes(data))
+    return path, first["name"], first["frame"]
+
+
+def nonfinite_bake_probe(name, motion, red_arm=False):
+    """跑一次 bake（0..2 帧 + --ground-truth），把 (proc, 输出目录, ground-truth 路径) 交回。"""
+    out = os.path.join(TMP, name)
+    shutil.rmtree(out, ignore_errors=True)
+    os.makedirs(out, exist_ok=True)
+    env = dict(os.environ)
+    env.pop(BAKE_GATE_ENV, None)
+    if red_arm:
+        env[BAKE_GATE_ENV] = "1"
+    truth = os.path.join(out, "truth.jsonl")
+    proc = subprocess.run([cli_exe(), "bake", "--model", NONFINITE_BAKE_MODEL, "--motion", motion,
+                           "--output-dir", out, "--start", "0", "--end", "2",
+                           "--ground-truth", truth],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=900, cwd=ROOT, env=env)
+    return proc, out, truth
+
+
+def baked_products(out):
+    """输出目录里的产物（目录不存在 / 空 = 没有产物）。"""
+    if not os.path.isdir(out):
+        return []
+    return sorted(os.path.join(out, name) for name in os.listdir(out))
+
+
+def vmd_non_finite_keys(path):
+    """**结构化**地判产物：解析 baked VMD 的骨键，列出 position/rotation 含非有限数的键。
+
+    为什么不扫文本：VMD 是二进制，NaN 是 4 个字节（7f c0 00 00 之类），而 JSON 那一端的打印器
+    把非有限值印成 0（src/io/json_writer.cpp 的 json::number）—— 文本扫描对这两边都没有分辨力。"""
+    parsed = fixture_bytes.vmd(fixture_bytes.read_bytes(path))
+    bad = []
+    for key in parsed["bone_keys"]:
+        values = tuple(key["position"]) + tuple(key["rotation"])
+        if not all(math.isfinite(value) for value in values):
+            bad.append((key["name"], key["frame"]))
+    return bad
+
+
+class TheEvaluationRangeHasANonFiniteGateTest(unittest.TestCase):
+    """不变量：产物里不出现非有限数，而非有限的输入必须**可见**（点名）。
+
+    bake 的求值范围（evaluate_range：可见帧那一趟 + 自洽核对的两趟重放）是唯一一处「帧 → 姿态」，
+    所以闸门在那里：遇到非有限值 ⇒ 点名（哪一帧、哪根骨、哪一半）+ **拒绝产出**（rc 非 0、输出目录
+    里没有产物、暂存文件被删掉）。
+
+    为什么是拒绝而不是「把非有限值换成一个有限值再写下去」：JSON 那一端的打印器本来就把非有限值
+    印成 0（json::number），所以「换一个数」= 让产物带着一个**看起来正常的 0** 出门 —— 那正是这条
+    不变量要消灭的静默通过。
+
+    红臂（同一棵树、同一个二进制，只多一个开关 $MMDM_BAKE_NO_NONFINITE_GATE=1）：去掉门 ⇒ 同一跑
+    rc=0，而 baked VMD 的**浮点字节**里真的有非有限值（结构化判：解析骨键、逐一 isfinite）。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.motion, cls.bone_name, cls.bone_frame = nan_motion_fixture()
+        cls.gated_proc, cls.gated_out, cls.gated_truth = nonfinite_bake_probe("nan-bake-gated", cls.motion)
+        cls.red_proc, cls.red_out, cls.red_truth = nonfinite_bake_probe("nan-bake-red", cls.motion, red_arm=True)
+        cls.clean_proc, cls.clean_out, cls.clean_truth = nonfinite_bake_probe("nan-bake-clean",
+                                                                             NONFINITE_MOTION_SOURCE)
+
+    def test_the_gate_names_the_frame_and_the_bone(self):
+        text = text_of(self.gated_proc)
+        self.assertNotEqual(self.gated_proc.returncode, 0,
+                            "非有限的求值范围居然跑绿了：\n" + text[:2000])
+        self.assertIn(BAKE_GATE_LINE, text, "闸门没有点名：\n" + text[:2000])
+        line = [row for row in text.splitlines() if BAKE_GATE_LINE in row][0]
+        self.assertIn("frame %d" % self.bone_frame, line)
+        self.assertIn("bone 0", line)
+        self.assertIn(self.bone_name, line)
+        self.assertIn("position", line)
+        self.assertIn("NO product", line)
+
+    def test_the_refused_bake_writes_no_product(self):
+        self.assertEqual([], baked_products(self.gated_out),
+                         "拒绝那一跑留下了产物：%r" % (baked_products(self.gated_out),))
+        self.assertFalse(os.path.isfile(self.gated_truth), "拒绝那一跑还是写了 --ground-truth")
+
+    def test_the_clean_bake_writes_products_and_none_of_them_carries_a_non_finite_number(self):
+        self.assertEqual(self.clean_proc.returncode, 0, text_of(self.clean_proc)[:2000])
+        products = baked_products(self.clean_out)
+        names = [os.path.basename(path) for path in products]
+        self.assertTrue(any(name.endswith("_baked.vmd") for name in names), names)
+        self.assertIn("manifest.json", names, names)
+        self.assertTrue(os.path.isfile(self.clean_truth))
+        vmd = [path for path in products if path.endswith(".vmd")][0]
+        self.assertEqual([], vmd_non_finite_keys(vmd), "干净那一跑的 VMD 里有非有限浮点")
+        for path in products + [self.clean_truth]:
+            raw = fixture_bytes.read_bytes(path)
+            self.assertNotIn(b"nan", raw.lower(), path)
+            self.assertNotIn(b"inf", raw.lower(), path)
+
+    def test_without_the_gate_the_product_carries_the_non_finite_value(self):
+        self.assertEqual(self.red_proc.returncode, 0,
+                         "去掉门之后这一跑本该照跑（红臂的意义就在这里）：\n"
+                         + text_of(self.red_proc)[:2000])
+        vmd = [path for path in baked_products(self.red_out) if path.endswith(".vmd")]
+        self.assertEqual(1, len(vmd), baked_products(self.red_out))
+        bad = vmd_non_finite_keys(vmd[0])
+        self.assertTrue(bad, "去掉门之后 VMD 里本该有非有限浮点（否则这条判据是空转）")
+        self.assertIn((self.bone_name, self.bone_frame), bad,
+                      "非有限的那几个键里没有注入的那一根骨：%r" % (bad,))
+        raw = fixture_bytes.read_bytes(self.red_truth)
+        self.assertNotIn(b"nan", raw.lower(),
+                         "--ground-truth 的 JSON 里出现了 nan：json::number 的口径变了，"
+                         "这条判据（产物那一侧要看二进制浮点而不是文本）要跟着重看")
+
+    def test_the_red_arm_only_moved_the_injected_key(self):
+        """反证三问第 2 条：红臂动的只有被判的那一样 —— 同一批键（骨名 + 帧号）与同一批产物。
+
+        干净那一跑与红臂那一跑的 VMD 键表必须逐项相同（只有数值不同），否则"非有限值进了产物"这句话
+        说的就不是这条缝。"""
+        clean_vmd = [path for path in baked_products(self.clean_out) if path.endswith(".vmd")][0]
+        red_vmd = [path for path in baked_products(self.red_out) if path.endswith(".vmd")][0]
+        clean_keys = [(key["name"], key["frame"])
+                      for key in fixture_bytes.vmd(fixture_bytes.read_bytes(clean_vmd))["bone_keys"]]
+        red_keys = [(key["name"], key["frame"])
+                    for key in fixture_bytes.vmd(fixture_bytes.read_bytes(red_vmd))["bone_keys"]]
+        self.assertEqual(clean_keys, red_keys, "红臂改了键表（那就不只是数值不同了）")
+        self.assertEqual([], vmd_non_finite_keys(clean_vmd))
 
 # ------------------------------------------------------------------ 判据：只读查询不许推进世界
 

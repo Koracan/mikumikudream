@@ -100,3 +100,82 @@
    确实带 `physics_driven=1`。
 3. **不写这段代码，这条判据会红吗？** 会 —— 1.3 的「先红」就是在**改动前的树**上跑的同一份判据。
    去掉的是闸门本身（env 开关 = 同一个二进制少一道门），不是仪器。
+## 二、bake 求值范围的非有限闸门（判据 ②）
+
+### 2.1 缝落在哪一处
+
+缝 = **输入资产自己带着非有限浮点**：夹具动作 `assets/fixtures/single-body-drop.vmd` 的第一根骨键
+（骨 0 全ての親、帧 0）的 `position.x` 写成 NaN（只用 `struct.pack_into` 改那 4 个字节，其余原样）。
+为什么算可达：VMD 的关键帧就是 IEEE 浮点，**读侧到今天没有任何一层校验有限性**，所以一份损坏或手改的
+动作会原样走到求值器里 —— 这不是一条只在测试里存在的路。
+
+闸门落在 `bake_operator.cpp` 的 `evaluate_range`：它是 bake **唯一**一段「帧 → 姿态」的求值范围
+（可见帧那一趟 + 自洽核对的两趟重放都走它）。三处调用点共用一条判词。
+
+### 2.2 三个读数（原始输出）
+
+    命令：mmdm bake --model assets/fixtures/single-body-drop.pmx --motion <副本> \
+                 --output-dir <out> --start 0 --end 2 --ground-truth <out>/truth.jsonl
+
+绿（闸门在）：
+
+    rc=1   files=[]
+    [FAIL] bake: the evaluation range (the baked frames) produced non-finite numbers: frame 0 bone 0 '全ての親'
+           position world | frame 0 bone 1 '地面' world | frame 0 bone 2 '落下物' position rotation |
+           frame 1 bone 0 '全ての親' position world -- 9 non-finite value(s) in this pass. The bake STOPS here and
+           writes NO product: ... Fix the input asset (or the model/motion/profile) and bake again
+
+红臂（同一个二进制，只多 $MMDM_BAKE_NO_NONFINITE_GATE=1）：
+
+    rc=0   files=['manifest.json', 'single-body-drop_baked.vmd', 'truth.jsonl']
+    VMD keys with non-finite floats: [('全ての親', 0), ('落下物', 0), ('落下物', 1), ('落下物', 2)]
+    truth.jsonl has literal nan/inf: False  (723 字节)
+
+不注入的正控：
+
+    rc=0   files=['manifest.json', 'single-body-drop_baked.vmd', 'truth.jsonl']
+    VMD keys with non-finite floats: []
+    truth.jsonl has literal nan/inf: False  (1084 字节)
+
+★ 两个读数要一起看：非有限值在**二进制 VMD 的浮点字节**里是真的（4 个键），而在 `--ground-truth`
+的 JSON 里**一个 nan 都扫不到** —— `json::number` 把它印成了 0。同一份动作，干净那一跑的 jsonl 是
+1084 字节、红臂那一跑是 723 字节：被洗成 0 的数印出来更短。所以「产物里扫描不到 nan/inf」这条
+判据对 JSON 是恒真的、**没有分辨力**；有分辨力的是：① 二进制产物里的浮点（结构化判）、
+② 「拒绝产出」（这一跑没有产物）、③ 同一二进制加一个开关的差分。
+
+### 2.3 先红 → 修好 → 转绿（原始输出）
+
+先红（改动前的树，同一份测试代码）：
+
+    $ MMDM_EXE=.dsh/tmp/t14-prefix/mmdm.exe python tests/test_77_physics_invariants.py \
+          TheEvaluationRangeHasANonFiniteGateTest
+    test_the_gate_names_the_frame_and_the_bone ... FAIL
+      AssertionError: 0 == 0 : 非有限的求值范围居然跑绿了：[INFO] bake: evaluated frames 0..2 ...
+    test_the_refused_bake_writes_no_product ... FAIL
+      AssertionError: Lists differ: [] != ['...manifest.json', '...single-body-drop_baked.vmd', '...truth.jsonl']
+    test_the_clean_bake_writes_products_and_none_of_them_carries_a_non_finite_number ... ok
+    test_the_red_arm_only_moved_the_injected_key ... ok
+    test_without_the_gate_the_product_carries_the_non_finite_value ... ok
+    Ran 5 tests in 0.350s   FAILED (failures=2)
+
+转绿（改动后、同一份测试代码）：
+
+    $ MMDM_EXE=.dsh/wt/t14/build/mmdm.exe python tests/test_77_physics_invariants.py \
+          TheEvaluationRangeHasANonFiniteGateTest
+    ... 5 条全 ok，Ran 5 tests in 0.285s   OK
+
+### 2.4 反证三问（求值范围闸门）
+
+1. **会让被测的那个数变吗？** 会。被测的是「产物里有没有非有限数、有没有点名」：闸门在 ⇒ rc=1、
+   没有产物、判词点名 frame/bone/哪一半；去掉门 ⇒ rc=0，VMD 里 4 个键的浮点是非有限的。
+2. **只动了被测的那一样吗？** 是。红臂与干净那一跑的 VMD **键表逐项相同**（同一批骨名 + 帧号，
+   判据 `test_the_red_arm_only_moved_the_injected_key` 钉住这一条），只有数值不同；两跑的帧范围、
+   子步、profile、预算都相同。
+3. **不写这段代码，这条判据会红吗？** 会 —— 2.3 的先红就是改动前的树上跑的同一份判据。
+
+### 2.5 为什么是拒绝，而不是「换成 0 再往下写」
+
+产物那两侧的打印器对非有限值的反应不一样：VMD 会把 NaN 原样写成 4 个字节（下游 slerp/插值立刻变
+垃圾），JSON 会把它印成 0（下游看到一个看起来正常的数）。两种都是**静默通过**。要同时守住这两侧，
+只有「点名 + 拒绝产出」这一条路：没有产物，就没有任何一种洗法。
+（另一条备选是「把非有限值换成上一帧/0 再写下去」，那样产物会带着一个没人知道是假的动作出门。）
