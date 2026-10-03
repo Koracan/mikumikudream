@@ -50,6 +50,7 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 3. **起始帧**：每次调用的输入，不进 Profile（理由见 ADR-0009 那段「起始帧这个概念住在哪」的修订）。
 4. **会话 Profile 开关**：窗口里用的那一份就是导出的那一份（ADR-0017），所以「窗口里看见的」与「导出的」不可能漂。
 5. **交付面**：物理结果只从「未修改的 PMX + 烘焙 VMD」这一条出去（ADR-0010）。
+6. **重力**：世界的重力是**工程输入**（工程文件里那一格优先；没有工程时才由 Profile 提供默认值），命令行可以用 `--gravity` 覆写。产物记这一次世界真的用的那一个值，以及它是从哪来的。见下面 2026-10-03 的修订。
 
 一致性比较必须**逐项比较**这些输入，而不是只比一个 Profile 名：只在起始帧上、或只在预滚长度上不同的两份产物，不是同一份产物。
 
@@ -132,3 +133,11 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 **副作用如实记**：`substep()` 的 `bad-step-seconds` 守卫（`src/physics/bullet_physics_stepper.cpp:1075-1083`）在生产路径上因此**不可达** —— 它原来的红臂正是「求值器自算 30fps」那条分岔；现在求值器交出去的 dt 与步进器比对的 `profile.step_seconds()` 恒等。它今天的红臂只有 `physics_probe --inject_substep bad-step-seconds` 那条注入缝（`src/physics/physics_probe_operator.cpp:449`、`:772-786`）。`tests/test_78_physics_fences.py` 里两条依赖它的用例已重锚，理由写在用例里：`test_a_profile_frame_rate_is_the_single_source_of_the_step_seconds`（`:662-676`）改判「60fps 的 profile 下三个入口都不出现这条警戒、且报的 `step_seconds` 就是 1/(60*N)」；`test_a_duplicate_key_keeps_the_first_occurrence`（`:982-990`）改从 `physics_probe` 的 `profile.frame_rate` 与 `run.step_seconds` 读「第一个键赢」。
 
 **它不放松也不收紧任何现有判据。** 子步数 N 的默认值一个都没改（统一默认值是 T04/B 类的事）；这条修订只把 dt 的来源写成一处。
+
+## 修订（2026-10-03）：通道登记表的两处落地 —— 会话 Profile 的身份、重力是工程输入
+
+**一、第 4 条（会话 Profile 开关）今天有了可断言的形状。** 正文那句「窗口里用的那一份就是导出的那一份」原来只靠一个**名字**：名字会重新解析，同名的另一份文件就让导出的世界不是窗口里那个（配方与读数：`.scratch/physics-structure/evidence/profile-identity-hole.md` —— 窗口用 `--profile <路径>` 的那一份、导出的 bake 按名字解析到仓库那份，两条路都自称 `profile=stable`，没有一步报错）。今天交出去的是**身份**：会话把解析到的那一份的**路径**与**该文件字节的 sha256** 交给导出（`src/gui/timeline.h:160-165` 的 `profile_handover` / `profile_sha256`；`src/gui/timeline.cpp:970-979`），`bake` 收 `--profile-sha256` 逐位校验、不匹配**点名拒绝**、一个字节都不写（`src/bake/bake_operator.cpp:558-581`），交接点在 `src/gui/app_session.cpp:1417-1421`。同一趟还收掉了「按名字解析」的两处静默行为：名字查不到一律**点名拒绝**（`src/physics/physics_profile.cpp:466-475`），「用内置」必须是一句显式的话（`stable` / `builtin` / `builtin-mmd`，名单只有一份：`src/physics/physics_profile.cpp:570-573`，`src/gui/main.cpp:399-408` 共用），`none` 在只认 Profile 的入口上点名拒绝并指向该入口自己的开关（`src/physics/physics_profile.cpp:456-465`）。判据：`tests/test_65_physics_in_the_window.py` 的导出臂（交的是会话解析到的那一份 + 它的指纹）与 `tests/test_05_profile.py` 的两条「点名拒绝」臂（原来的回退臂重锚，理由写在用例里）。**是否改变产物语义：是**（B 类）—— 只在「窗口用路径给 Profile」「名字打错」「用内置」这几条路上；默认输入下的成功产物逐字节不变（字节墙 `--check` 17 条产物 0 条不同）。
+
+**二、通道登记表增加第 6 条：重力。** 世界的重力现在是**工程输入**，不是求值的副产品：`ResolvedPhysicsInputs` 多一格**有效重力**与它的来源（`src/physics/physics_inputs.h:95-98`），`build_world` **不再**写 `scene.physics.gravity`（那一格是**工程状态**：`src/physics/bullet_physics_stepper.cpp:298-302`）；装载过工程 ⇒ 工程那一格就是输入、Profile 只是默认值（`src/gui/timeline.cpp:980-994`），会话把有效重力作为 `--gravity` 交给 `bake`（`src/gui/app_session.cpp:1422-1426`），manifest 记有效值与 `gravity_source`（`src/bake/bake_operator.cpp:1193-1198`）。`--gravity` 与 `--physics off` 同给由 flag_scope 拒绝（`src/core/flag_scope.cpp:190-197`，与 `--substeps` / `--preroll` 同一个形状），非有限重力在任何物理之前拒绝（`src/bake/bake_operator.cpp:89`）。正文第 2 条那张「命令行覆写」清单今天因此多一条：子步、预滚两段、以及重力。**是否改变产物语义：是**（用户改过重力时）—— 默认值今天与 Profile 相同，所以默认那几条产物不动（字节墙 `--check` 17 条产物 0 条不同）。
+
+**如实记它今天证伪到哪一步。** 把 `scene.physics.gravity = profile.gravity` 那行加回 `build_world`，`tests/test_20_project_file.py` 与 `tests/test_65_physics_in_the_window.py` **今天不会红** —— 会话已经把有效重力放进「交给步进器的那一份 Profile」，那行写回今天是**行为等价**的。**会红的那一半**是有效性本身：把 `resolve_physics_inputs()` 的重力覆写删掉（工程那一格不再进世界），`test_65` 当场红两条（会话与「用工程的重力烘焙」逐字节相同、与「用 Profile 的重力烘焙」不同；判官的活体反证）。这一条与 ADR-0017 里「查询前后 sha256 不变那半条」是同一个形状的诚实登记。
