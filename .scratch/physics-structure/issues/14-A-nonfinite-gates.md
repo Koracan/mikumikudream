@@ -32,3 +32,50 @@
 
 归本票：`src/physics/bullet_physics_stepper.cpp`、`src/physics/physics_probe_operator.cpp`（只加缝）、`src/bake/bake_operator.cpp`、`src/core/physics_report.h`（若要点名）、`tests/test_77_physics_invariants.py`、`.scratch/physics-structure/evidence/*`。
 **不碰**：`docs/**`、`CONTEXT.md`、`bytewall/*`、`src/physics/physics_feasibility.cpp`（已修好的那一半）。
+
+## Comments
+
+**判官裁决（2026-10-03，T14 并进 master 时写）**
+
+本票交的是 A 类：**每一步墙 21 条产物 0 条不同**（我自己在干净树上重跑过，用的判官参考基线
+`.dsh/tmp/wall-post-t13.txt`），产物语义没有变化；变的都是「输入里已经有非有限值」时才生效的行为。
+
+**判官活体反证（生产路径，不是他们的开关）**：我把两道门从源码里摘掉（`bulletin_physics_stepper.cpp` 的
+写回闸门条件、`bake_operator.cpp` 的 `gate_on` 与 settling 那一支）重编 ⇒ `test_77` 由 **70/0 变 66/4**，
+红的正是两个家族各自的两条：
+
+- `TheEvaluationRangeHasANonFiniteGateTest.test_the_gate_names_the_frame_and_the_bone`
+- `TheEvaluationRangeHasANonFiniteGateTest.test_the_refused_bake_writes_no_product`
+- `TheWriteBackEndHasANonFiniteGateTest.test_the_gate_names_the_body_and_the_bone_it_refused`
+- `TheWriteBackEndHasANonFiniteGateTest.test_the_pose_channel_keeps_the_finite_fk_pose`
+
+还原后干净。⇒ 两条判据都不是「形状判据」：去掉门就红，而且红在被判的那两格读数上。
+
+**我确认过的缝的形态**（票面要的「可达」）：写回那一端是**资产级**缝 —— 夹具 PMX 的副本里把 mode 1 刚体的
+**静置朝向**写成 NaN（位置保持有限），走真正的 CLI 读进来；求值范围那一端是**输入资产自带非有限浮点**
+（VMD 的骨键 position.x = NaN，读侧到今天没有一层校验有限性）。两条都是「一份损坏 / 手改的资产」这条路，
+不是测试专用开关；而两条都配了不注入的正控（平时写回真的发生 / 平时产物真的齐）。
+
+**裁决一（票面那句「产物里扫描不到 nan/inf」）：接受执行者的反驳，这是本票最有价值的一条发现。**
+`src/io/json_writer.cpp` 的 `json::number` 把非有限值印成 `0` ⇒ 对 JSON 产物来说「扫不到 nan/inf」是**恒真**的、
+没有分辨力（实测痕迹：同一份 NaN 动作的 `--ground-truth` 是 723 字节，干净那跑 1084 字节 —— 数被压短了，
+而字面 nan 一个都没有）。所以判据落在**结构化判**（解析 VMD 骨键的浮点逐一 `isfinite`）+**拒绝产出**+
+**同一个二进制加一个开关的差分**上，这是对的形态。**动 `src/io` 不在本票边界内 ⇒ 另立 T17。**
+
+**裁决二（`damping_clamped` 对非有限值 true→false）：接受。** 「夹取没发生」才是诚实的答案，而且非有限阻尼
+现在有一条点名 WARN，比原来那句错的「Bullet 2.76 clamps it to nan」（夹取也是比较，NaN 不是被夹出来的）好。
+
+**裁决三（没给探针加新 flag）：接受。** 资产级缝已经生产可达；探针 flag 那条路要么到不了写回（位置 NaN 先被
+探针自己的发散检查拦住），要么只是多一个只能用于反证的开关 —— 而且它会把 T16 的 flag 面做大。
+
+**裁决四（探针在发散那一支丢掉 `report.warnings`）：接受「登记不修 + 判据钉住现状」。** 它用
+`test_the_probe_drops_the_report_warnings_when_it_refuses_a_diverged_run` 把现状钉住了（谁修了它会红），
+这比悄悄修好更诚实。这条与 JSON 那条一起进 T17（同一条不变量：拒绝的**原因**必须可见）。
+
+**判官登记的覆盖缺口/遗留（都不属本票）：**
+
+1. **T17**：JSON 打印器把非有限值洗成 0 + 探针发散支丢 warnings（见上两条裁决）。
+2. 本票证据第四节列的「没盖住的路径」：`publish_pose`（通道输入端）、`refresh_bone_poses`（读通道端）、
+   `place_kinematic_bodies`/模式 0、刚体报告本身，以及 `dump_bones`/`eval_probe`/`export_abc`/GUI 各自的路
+   （票面边界只给了 bake）。这些**没有门**，但本票已经把它们列清了 —— 不另立票，留在证据里当索引；
+   谁要动那条路先看第四节。

@@ -43,3 +43,25 @@ Python API 必须能做到 GUI 能做的任何事——动作编辑、烘焙、�
 **如实记还没统一的那半：退出码仍有两族。** 拒绝发生**在算子执行期**时是 rc=1（`src/cli/main.cpp:137`：`return result.ok ? 0 : 1;`），发生在**解析期 / flag_scope** 时是 rc=2（`:120-127`、`:256-258`）。**实测**：`--substeps 3` 在 `bake` / `dump_bones` / `physics_probe` / `eval_probe` / `export_abc` 上都是 rc=1 且判词相同，而 `bake --physics off --gravity 0,-98,0` 是 rc=2（flag_scope 拒绝）。统一它要动 `src/cli/main.cpp` 的全局约定，超出这条补记的射程。
 
 **是否改变产物语义：否** —— 只改 CLI 契约（同一个非法组合从 rc=0 + WARN 变成非零 + 判词）；字节墙**不需要**重新生成，`--check` 17 条产物 0 条不同（证明没有误伤）。
+
+## 补记（2026-10-03）：算子的产物也要有身份
+
+上文 Consequences 说「算子的名称与参数一旦公开就是兼容性承诺，需要像文件格式一样管理版本」。这条补记把**产物**那一半补上：`physics_probe --output` 的 JSON 今天带 `"schema": "mmdm.physics.probe/1"` 与 `"version": 1`，两半**必须一起出现**（只给一半等于没有身份）。旧产物两个都没有 ⇒ 「缺 schema/version」是「旧格式」这一个**确定的**读法。
+
+射程写清楚：**每一份**探针 `--output` 都带它；而 `--ground-truth` 写的是 **bake 的交换格式**（它必须与 `bake --ground-truth` 逐字节相同 —— ADR-0022 那条修订的判据就是这条），所以它自己不带头，身份属于 bake 那一份。判据在 `tests/test_77_physics_invariants.py` 的 `EveryProbeOutputCarriesItsFormatIdentityTest`（形状那一半 + 红臂：摘掉 `version` 就点名少了哪一半）。
+
+**产物语义：是**（B 类）：6 条 `probe/synthetic:*` 的 JSON 多了两个顶层字段；摘掉这两个字段之后它们与改动前**逐格相同**（这就是「只是加了身份、没有换世界」的证据）。
+
+## 补记（2026-10-03）：「不读 profile 文件」的算子怎么对待 `--profile`
+
+`physics_selftest` 是**另一个独立世界**：它的配方编译在二进制里（帧率 30、重力 `(0, -98, 0)`、默认 `N=2`、自己的地面盒与两个单位盒），它**不读**任何 profile 文件。它今天每次跑都先用一条 INFO 把这件事说出来（读者不必靠读源码才知道「这里的数不是 bake 那个世界里的数」）。
+
+`--profile` 因此是三态（`src/operators/physics_selftest_operator.cpp`）：
+
+- **读不到**（名字查不到 / 路径打错 / 文件坏了）⇒ 既有的**点名 WARN**、rc=0：对不读 profile 文件的算子，「读不到」与「没有」是同一件事（仓库内既有调用方就是这么传的，`tests/test_01_cli.py` 三处断言 rc=0）。
+- **读得到但配方常量不一致**（frame_rate / gravity / 默认 N）⇒ **点名拒绝**（逐项列出不一致的字段）：那份 profile 会给出另一个世界，而这个算子无法履行它 —— 「接受并忽略」会让同一个 flag 在 bake 上是另一个结果，而读的人看不出来。
+- **一致** ⇒ 既有的点名 WARN（"NO effect" 仍然成立：算子不读 profile 的任何字段）。
+
+**拒绝落在 rc=1，不是 rc=2** —— 这与上文那段「退出码仍有两族」一致：它发生在**算子执行期**、拒绝的是**已解析的输入**，不是 flag_scope（那一族判的是「被静默忽略的 flag」，这里不是：它被拒绝了）。要把它升成 rc=2 就得声明 `flag_scope_error`，那会打破既有断言 rc=0 的调用方。**不要为了统一而把这条搬进 flag_scope。**
+
+判据：`tests/test_77_physics_invariants.py` 的第三世界那一族（点名 INFO 在每一次跑里都有；四种「读不到 / 一致」仍然 rc=0；常量不一致的一份 → rc=1 且逐项点名）。**产物语义：是**（`physics_selftest` 的 stdout 多一行点名；数值、判定、rc 都不变）。

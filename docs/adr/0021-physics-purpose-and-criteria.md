@@ -165,3 +165,39 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 **它的判据（新，`tests/test_77_physics_invariants.py`）**：`TheImplicitGroundIsNamedAndCatchesTest`（`:1462`：被点名 / 会停 / 不许穿透 / 掩码排除不了它 / 六个合成场景 240 帧长跑闸门）与 `TheRealAssetNeverDropsBelowThePlaneTest`（`:1586`：真资产 Miku 不喂动作 300 帧，任何模式 1/2 刚体 y >= -ε）。ε = **0.05** 单位（`:1407`；理由在 `:1403`：实测穿透是 0，0.05 是一次 60Hz 自由落体位移 0.0136 的 3.7 倍、也是最小刚体半径 0.2 的四分之一，而掉穿是这个数的几十倍）。**反证开关**：`$MMDM_PHYSICS_NO_GROUND=1` 只让世界少一个 body（`implicit_ground.present=false`），**只由用例交给那一次子进程**，它自己打一条 WARN 写明「no production entry point sets it」（`src/physics/bullet_physics_stepper.cpp:159-169`、`:452-458`；仓库里 `MMDM_EDIT_BYPASS` / `MMDM_TAKEOVER_BYPASS` / `MMDM_RESTORE_BYPASS` / `MMDM_WINDOW_NO_FRAME_CACHE` 是同一族先例）。
 
 **「这个世界由什么构成」从此有住址。** 正文那张「对外通道登记」讲的是**输入**（哪些外部东西能定义一次模拟）；世界里的**成员**（不在任何资产里的那个地面）住在本 ADR 的修订段 —— 以后再往世界里加隐式成员（或不加），都写在这里，并且都要像这一条一样：有出处、被点名、有会红的判据。
+
+## 修订（2026-10-03）：非有限数是「崩坏」边界 —— 两道闸门 + 三个相邻的洞
+
+正文的缺陷清单讲的是「别人的实现选择不算证据」。这条修订补的是**我们自己的边界**：非有限数（NaN / ±inf）不许**静默**进入姿态通道、报告或产物；它必须被**点名**，而产物宁可**不产出**也不许带着它出门。
+
+两道闸门：
+
+- **写回那一端**（`src/physics/bullet_physics_stepper.cpp` 的 `end_frame`）：回写之前判「要写进去的那个变换」是否有限 —— `body_world` 与 `bone_world` 都判、位置与旋转两半都判。非有限 ⇒ ① 一条点名的 WARN（哪一帧、哪颗刚体、哪根骨、哪一侧非有限、写回被 SKIP）② **不写**：姿态通道与 `bone_pose` 保留求值器本帧发布的有限 FK 姿态，`physics_driven` 留 0。
+  为什么判 `bone_world` 而不只判 `body_world`：写回值是 `body_world * inverse_offset`，**刚体自己的旋转非有限时，乘法会把非有限值带进 `bone_world` 的位置** —— 这条是量出来的。四条候选缝的实测表在 `.scratch/physics-structure/evidence/nonfinite-gates.md`：`--corrupt_nan` 那条旧缝**到不了**写回（它改的是模式 0 的刚体，而且位置 NaN 先被探针自己的发散检查拦住）；模式 1 的**位置** NaN 同样被拦住；骨姿态 NaN 只在「预滚关 + 无关节」这条窄路上到得了；**朝向** NaN 才让「位置有限、写回值非有限」这件事发生。缝的形状因此是「一份损坏 / 手改的资产」（PMX 的 mode-1 刚体静置朝向是 NaN），不是测试专用开关。
+- **求值范围那一端**（`src/bake/bake_operator.cpp` 的 `evaluate_range`）：每一帧每一根骨在**进入求值结果之前**判一次有限性（位置 / 旋转 / 世界矩阵），非有限 ⇒ 点名（哪一帧、哪根骨、哪一半、总数）+ **拒绝产出**（rc 非 0、不写 `--ground-truth` / manifest / baked VMD）。三处调用点（可见帧那一趟 + 自洽核对的两趟重放）共用一条判词；收敛残差三个数（它们进 manifest）也过同一道门。
+  **为什么是拒绝而不是「把非有限值换成一个有限值再往下写」**：JSON 打印器把非有限值印成 **0**（`src/io/json_writer.cpp:114-121`）⇒ 「换一个数」= 把一件非有限的事写成一个看起来正常的 0，产物会带着一个没人知道是假的动作出门。**这条事实本身登记成 T17**：它让「产物里扫不到 `nan`/`inf`」这条判据对 JSON 恒真、没有分辨力（同一份 NaN 动作的 `--ground-truth` 是 723 字节、干净那跑 1084 字节，而两跑里字面 `nan` 一个都没有）。
+
+三个相邻的洞（同一票修掉）：`max_of` 在 NaN 时返回**另一个**操作数，于是「非有限刚体」在 settling 读数里一点痕迹都没有（实测：改动前那一格与完全干净的两实例跑**逐位相同**；今天报 `nan`）；刚体系数（friction / restitution / 两个 damping）非有限时有了一条点名 WARN，而**非有限阻尼不再印出「Bullet 2.76 clamps it to nan」**这条错判词（夹取也是比较，NaN 不是被夹出来的），`damping_clamped` 对非有限值的回答从 true 变成 false。
+
+**反证开关**（都只认 `"1"`、都自己打一条 WARN、生产入口不设）：`$MMDM_PHYSICS_NO_WRITEBACK_GATE=1`、`$MMDM_BAKE_NO_NONFINITE_GATE=1` —— 它们让「去掉门就红」可以在**同一个二进制**上复现。
+
+**判据**（`tests/test_77_physics_invariants.py`，+19 条）：`TheWriteBackEndHasANonFiniteGateTest`、`TheEvaluationRangeHasANonFiniteGateTest`、`TheSettlingReadingDoesNotEraseANonFiniteMeasurementTest`、`TheRigidBodyCoefficientsAreNamedWhenTheyAreNotFiniteTest`。**判官活体反证**：把两道门从源码里摘掉重编 ⇒ `test_77` 由 70/0 变 **66/4**，红的正是两个家族各自的「点名」与「结果」两条。**产物语义：否**（A 类，墙 21 条产物 0 条不同）—— 变化的都是「输入里已经有非有限值」时才生效的行为。
+
+## 修订（2026-10-03）：同一套引擎数学每件各一处，且约定只有一处
+
+资产里的「欧拉朝向 ↔ 旋转矩阵」这套数学在本仓是**四件不同的量**，每件今天只有**一处**实现：
+
+| 量 | 唯一实现 | 判据钉住的约定 |
+|---|---|---|
+| 欧拉朝向 → 旋转矩阵（float / `btMatrix3x3`） | `src/physics/math.h`（`rotation_matrix_mmd`） | `rotMat = Ry * Rx * Rz`（先 Z、再 X、再 Y 作用到向量上） |
+| 欧拉朝向 → 旋转矩阵（double） | `src/physics/physics_feasibility.cpp`（`mmd_rotation_matrix`） | 同一套乘积顺序，double 走 `mat_mul` |
+| 旋转矩阵 → 欧拉角（转置取元素） | 同上 | `const double fi = elem(...)` 那一路 |
+| 四元数 → 旋转矩阵（double） | 同上 | `out[0] = 1.0 - (yy + zz);` 那一路 |
+
+**float 那件是共享的**：`src/physics/bullet_physics_stepper.cpp`（建世界）与 `src/report/h1.cpp`（从骨骼世界矩阵反推刚体世界变换）原来各抄了一份**逐字相同**的实现，现在都吃 `src/physics/math.h` 那份。那份抄写之所以必须共享：两份一旦漂移，h1 反推出来的刚体位姿会整体偏一个旋转，而**没有任何东西会报错**。约定的定义只写在 `math.h` 的注释里（一处）。
+
+**可行性那三件 double 故意不合并**：它们是同一件数学的另一种精度，**逐位互不可换** —— 把 `mmd_rotation_matrix` 换成共享的 float 那份之后，字节墙红在两条 `manifest.json` 的 feasibility 读数上（`0.00634207242 → 0.00634209415`、`0.180716805 → 0.1807168` 等）。所以「一处实现」落地成「**每件各一处 + 同一个乘积顺序**」，不是「两份文本相同」：约定漂移与「又抄一份」同样是坏法。
+
+**删掉 / 收窄的两条读侧不可达分支**（读侧 `src/io/pmx_reader.cpp` 才是这些枚举的生产者，它在 `:626/:630` 用 `Unknown` 当**拒绝整份资产**的理由）：`RigidBodyMode::Unknown` 那一支（运动学判定里的 `|| mode == Unknown`）删掉；`RigidBodyShape::Unknown` 那一支**不删** —— 枚举里有这个值，删掉 `default:` 不会让状态消失，只会让 shape 变成空指针（`calculateLocalInertia` / 建体当场崩），所以收成**具名** `case RigidBodyShape::Unknown:`，注释写明「从文件走不到这里，判据该看读侧那条拒绝」。**休眠阈值不许删**：`profile.sleeping.disable_deactivation` 把着 `DISABLE_DEACTIVATION` 那道门，字段被 loader 收、也进世界输入水印；实测反例：同一 exe 只换这一个字段，`body_active_false` 从 0/960 变 960/960，两个阈值都改 0 又变 480/960。
+
+**判据**：`tests/test_81_engine_math_single_implementation.py`（6 条；三条红臂在**真实文件的内存副本**上做 —— 在别处再写一份轴四元数构造 / 再抄一份 `elem(k)` 分解 / 把已登记那一处的乘积顺序改掉，都必须点名 `文件:行`）。**产物语义：否**（A 类，墙 18 条产物 0 条不同，判官复核时 18/0）。
