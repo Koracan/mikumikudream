@@ -199,8 +199,8 @@ class ProgressIsRealTest(unittest.TestCase):
                                  "export-baked-vmd:" + cls.off,
                                  env={"MMDM_EXPORT_PROGRESS": "off"})
         cls.cli_sha, cls.cli_product = fixture_cli_sha()
-        cls.note = ("  GUI : mmdm_gui.exe --window-probe --profile none --window-op open-model:%s \\\n"
-                    "                     --window-op open-motion:%s --window-op export-baked-vmd:%s\n"
+        cls.note = ("  GUI : mmdm_gui.exe window_probe --profile none --op open-model:%s \\\n"
+                    "                     --op open-motion:%s --op export-baked-vmd:%s\n"
                     "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d "
                     "--physics off" % (FIXTURE_MODEL, FIXTURE_MOTION, cls.on, FIXTURE_MODEL,
                                        FIXTURE_MOTION, TMP + "/cli-out", FIXTURE_END))

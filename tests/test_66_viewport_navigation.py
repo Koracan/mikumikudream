@@ -93,11 +93,11 @@ def run_probe(*ops, **kwargs):
     shot = kwargs.pop("shot", None)
     if kwargs:
         raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
-    argv = ["--window-probe"]
+    argv = ["window_probe"]
     for op in ops:
-        argv += ["--window-op", op]
+        argv += ["--op", op]
     if shot is not None:
-        argv += ["--window-shot", shot]
+        argv += ["--shot", shot]
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -672,7 +672,7 @@ class FailurePathTest(ProbeCase):
     def test_zoom_at_zero_or_a_bad_op_is_refused_at_parse_time(self):
         for op, word in (("zoom:0", "空操作"), ("orbit", "orbit"), ("pan:1", "pan"),
                          ("view-mouse:press:nope", "left"), ("view-mouse:wheel:0", "非零")):
-            proc = run_gui("--window-probe", "--window-op", op)
+            proc = run_gui("window_probe", "--op", op)
             blob = text_of(proc)
             self.assertEqual(proc.returncode, 2, "%s 在解析期没有被拒绝：\n%s" % (op, blob))
             self.assertIn(word, blob, blob)
@@ -688,13 +688,17 @@ class FailurePathTest(ProbeCase):
         self.assertEqual(nav["assembly"], navs(proc)[1]["assembly"],
                          "被拒绝的一次 move 却把相机改了：%s" % nav["raw"])
 
-    def test_the_help_names_the_new_ops(self):
-        proc = run_gui("--help")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
+    def test_the_refusal_names_the_new_ops_and_the_help_does_not(self):
+        #   同上：op 语法在解析期的点名拒绝里（内部入口），不在面向用户的帮助里。
+        refused = run_gui("window_probe", "--op", "no-such-op:text")
+        blob = text_of(refused)
+        self.assertEqual(refused.returncode, 2, blob)
         for word in ("orbit:<dx>,<dy>", "pan:<dx>,<dy>", "zoom:<格数>", "align-camera", "pixel-of",
                      "view-mouse:press"):
-            self.assertIn(word, blob, blob)
+            self.assertIn(word, blob, "未知 op 的报错里要给出**完整**语法：%s" % blob)
+        helped = run_gui("--help")
+        self.assertEqual(helped.returncode, 0, text_of(helped))
+        self.assertNotIn("window_probe", helped.stdout, helped.stdout)
 
 
 class ContractTest(ProbeCase):
@@ -772,7 +776,7 @@ class RealWindowTest(ProbeCase):
     def test_the_shot_is_written_and_the_report_matches_the_file(self):
         fields = shot_line_of(self.proc)
         self.assertIsNotNone(fields, "没有 [OK] gui screenshot: … 那一行：\n%s" % self.blob)
-        self.assertIn("[SHOT] --window-shot", self.blob, self.blob)
+        self.assertIn("[SHOT] --shot", self.blob, self.blob)
         self.assertTrue(os.path.isfile(self.out), "PNG 没有落盘：\n%s" % self.blob)
         self.assertEqual(int(fields["bytes"]), os.path.getsize(self.out), fields)
         self.assertEqual(fields["sha256"], sha256_of(self.out), fields)

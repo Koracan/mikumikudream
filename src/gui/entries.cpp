@@ -131,6 +131,22 @@ const std::vector<Entry>& table()
          {
              {"backend", false, true, backend_help()},
          }},
+        //   验收器械（不是用户自己会敲的那一条）：它的 op 脚本**可重复**，一条命令行按顺序跑一串。
+        //   「合成鼠标 / 按像素拾取 / 逐行大纲」这些协议注入动词只走这条**内部**入口，所以它们不出现在
+        //   面向用户的那一面（--help 的清单与任何可见入口的参数表里都没有它们）。
+        {"window_probe", EntryVisibility::Internal,
+         "drive the window headlessly: run one script of window operations, then print one line of "
+         "conclusions, the session state and the bytes to upload per operation",
+         {
+             {"op", true, true,
+              "one window operation, run in the order given; give it once per operation, and it may be "
+              "given again for the next one",
+              true},
+             {"profile", false, true,
+              "the physics profile this session uses: a named profile, a .json path, or none"},
+             {"shot", false, true,
+              "write one PNG of the real window after the last operation, to look at (not a judgement)"},
+         }},
     };
     return kEntries;
 }
@@ -195,6 +211,15 @@ std::string EntryArgs::value(const std::string& name) const
     return std::string();
 }
 
+std::vector<std::string> EntryArgs::values(const std::string& name) const
+{
+    std::vector<std::string> out;
+    for (const auto& pair : params) {
+        if (pair.first == name) out.push_back(pair.second);
+    }
+    return out;
+}
+
 const std::vector<Entry>& entries() { return table(); }
 
 const Entry* find_entry(const std::string& name)
@@ -248,7 +273,9 @@ EntryArgs parse_entry_args(const Entry& entry, const std::vector<std::string>& a
             value = argv[++i];
         }
         if (!declared->takes_value) value.clear();
-        if (args.has(key)) {
+        //   「可重复」是**声明自己的事实**（EntryParam::repeatable），不是解析器里另列的一份名字：
+        //   探针的 op 脚本按顺序跑一串，于是它给几次都收；别的参数给两次仍然点名拒绝。
+        if (args.has(key) && !declared->repeatable) {
             return refuse_entry(entry, "got --" + key + " twice", "an entry takes each parameter once");
         }
         args.params.emplace_back(key, value);

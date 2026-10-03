@@ -852,7 +852,7 @@ AppOutcome AppSession::viewport_ledger(std::size_t uploads, const std::string &f
             "上传账本（Viewport::uploads()）要**真窗口**：现在是**无头**（platform=offscreen）—— "
             "offscreen 平台插件没有 RhiBasedRendering 能力 ⇒ 视口拿不到 RHI ⇒ **一次上传都不会发生**，"
             "账本必然是空的。空账本**不是**绿（无头下「画面跟着动」只能判**要上传的那批字节**的 sha256）。"
-            "要读真账本：set QT_QPA_PLATFORM=windows 再跑同一条 --window-probe"
+            "要读真账本：set QT_QPA_PLATFORM=windows 再跑同一条 window_probe 入口"
             "（src/gui/main.cpp 会在每条 op 之后等一次**真的**上传，然后把 uploads() 的账交到这里）。";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
@@ -2085,7 +2085,7 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     outcome.bones_dump_path = path;
     if (path.empty()) {
         outcome.status = "refused";
-        outcome.message = "骨骼出口：要一个**产物路径**（--window-op dump-bones:<path>）—— 没有路径就"
+        outcome.message = "骨骼出口：要一个**产物路径**（--op dump-bones:<path>）—— 没有路径就"
                           "没有东西可写；一个字节都没写。";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
