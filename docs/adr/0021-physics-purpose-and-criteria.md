@@ -141,3 +141,27 @@ MMD 是手段、不是标准，所以属于它自己的毛病不复制。两条�
 **二、通道登记表增加第 6 条：重力。** 世界的重力现在是**工程输入**，不是求值的副产品：`ResolvedPhysicsInputs` 多一格**有效重力**与它的来源（`src/physics/physics_inputs.h:95-98`），`build_world` **不再**写 `scene.physics.gravity`（那一格是**工程状态**：`src/physics/bullet_physics_stepper.cpp:298-302`）；装载过工程 ⇒ 工程那一格就是输入、Profile 只是默认值（`src/gui/timeline.cpp:980-994`），会话把有效重力作为 `--gravity` 交给 `bake`（`src/gui/app_session.cpp:1422-1426`），manifest 记有效值与 `gravity_source`（`src/bake/bake_operator.cpp:1193-1198`）。`--gravity` 与 `--physics off` 同给由 flag_scope 拒绝（`src/core/flag_scope.cpp:190-197`，与 `--substeps` / `--preroll` 同一个形状），非有限重力在任何物理之前拒绝（`src/bake/bake_operator.cpp:89`）。正文第 2 条那张「命令行覆写」清单今天因此多一条：子步、预滚两段、以及重力。**是否改变产物语义：是**（用户改过重力时）—— 默认值今天与 Profile 相同，所以默认那几条产物不动（字节墙 `--check` 17 条产物 0 条不同）。
 
 **如实记它今天证伪到哪一步。** 把 `scene.physics.gravity = profile.gravity` 那行加回 `build_world`，`tests/test_20_project_file.py` 与 `tests/test_65_physics_in_the_window.py` **今天不会红** —— 会话已经把有效重力放进「交给步进器的那一份 Profile」，那行写回今天是**行为等价**的。**会红的那一半**是有效性本身：把 `resolve_physics_inputs()` 的重力覆写删掉（工程那一格不再进世界），`test_65` 当场红两条（会话与「用工程的重力烘焙」逐字节相同、与「用 Profile 的重力烘焙」不同；判官的活体反证）。这一条与 ADR-0017 里「查询前后 sha256 不变那半条」是同一个形状的诚实登记。
+
+## 修订（2026-10-03）：隐式地面进入世界 —— 一条 MMD 行为从「不复制」翻到「复制」
+
+**决定：每个物理世界恰好建一个隐式地面 body** —— 静态平面、法线 +Y、constant 0（就是 y = 0 平面）、恒等变换、mass 0、localInertia 0。它住在 `src/physics/bullet_physics_stepper.cpp:430-487` 的 `build_ground()` 里，在 `Impl::build` 中、**所有模型刚体之前**调用一次（`:366`）。形状、变换与质量照参考实现（**有可读实现**：`.dsh/vendor/saba/src/Saba/Model/MMD/MMDPhysics.cpp:84-94`）；friction 0.5 / restitution 0 **不写**，走 `btRigidBodyConstructionInfo` 的构造默认值（出处：`third_party/bullet-2.76/src/BulletDynamics/Dynamics/btRigidBody.h:149-150`），报告里那两个数是从 Bullet 读回来的那一份。
+
+**一个世界一个，不是每实例一个、也不会叠层**：`Impl` 只有一个 `btDiscreteDynamicsWorld`，场景里**全部**实例都建在它里面，所以地面属于**世界**、不属于实例（理由段：`src/physics/bullet_physics_stepper.cpp:445-448`）；世界重建（帧回退 / 重跑）时它随整个世界从头再来。
+
+**它必须不被任何掩码排除。** 我们的刚体走 PMX 的 group/mask，而地面照 Bullet 给静态体的默认拿到 `group=2` / `mask = AllFilter ^ StaticFilter`（报告里读回来是 `2 / -3`）。照 PMX 那套双向判定，掩码里不含 group 2 的刚体**本来碰不到**地面 —— 于是装一个 `btOverlapFilterCallback`（`GroundFilterCallback`，`src/physics/bullet_physics_stepper.cpp:145-157`）：命中地面 proxy 的对直接返回 true，其余照旧。**豁免是必需的、不是抄来的仪式**：把地面加进过滤器（`ground_filter->ground = nullptr`）⇒ 合成场景 `collision-demo` 的两个球（掩码 `0x0002`）立刻掉穿，实测 `min y = -6181.411620`（原始输出在 `.scratch/physics-structure/evidence/ground-body.md` 的「红臂 A」）。
+
+**它是隐式的，所以必须被点名。** 它不在任何 PMX / 场景 / Profile 里 ⇒ 世界只在代码里悄悄多一个 body，读的人看到「刚体停在半空中」就找不到出处。所以：`PhysicsRunReport` 多一个 `ImplicitGroundReport`（`src/core/physics_report.h:131-150`：`present` / `normal` / `offset` / `friction` / `restitution` / `filter_exempt` / `collision_group` / `collision_mask`），审计正文多一行 `world composition: 1 implicit ground (...)`（`src/physics/physics_probe_operator.cpp:1141-1163`），`physics_probe --output` 多一个**顶层**对象 `implicit_ground`（`:1275-1281`）。它**不**进 `rigid_bodies`（那里是各实例 `rigid_body_count` 之和）—— 这正是「隐式」的机器可读含义。这一条与 spec 里那条押后的「探针 JSON 加 schema/version 字段」不是同一件事：那条是**版本化**，这条是**必须点名的新世界成员**。
+
+**为什么翻过来。** 正文「不复制缺陷」那张点名清单的原则是「别人的实现选择不算证据」。这一条现在**有**证据、而且属行为保真度：真 MMD 有它（**有可读实现**：参考实现建它；「真 MMD 也有」这一条判断本身来自 **用户裁决 2026-10-03**，本仓没有为它单独做过采集），落地体掉不下去。`spec.md` 的「登记不做」第 6 条原来写着「不复制他人实现的选择」，已按用户裁决翻过来做（`.scratch/physics-structure/spec.md` 那一行）。它不新增判据档位（ADR-0001 的 H1 / H2 / H3 一个都没动），只把一条 MMD 行为收进射程。
+
+**产物语义：是**（B 类）。字节墙 `--check` 17 条产物里 **14 条不同**，不变的恰好是物理关的两条 dump 与 `selftest` stdout；逐条 diff 与理由在 `.scratch/physics-structure/evidence/ground-body.md`。被地面托住的几处：真资产 Miku 的尾巴（`しっぽ１３` 的 y 从 **-1.511697** 变成 **+0.192553**；24926 行里 3509 行不同、最坏 |Δm| 2.74514199 @しっぽ１３ 帧 29）、单摆样机的棒（**-0.416736** → **-0.001223**，164 行里 38 行不同）、`chain-pinned` 的链、`collision-demo` 的球（**-6181.411620** → **0.200000**，即形状半径高度）。**「加一个 body 会改 broadphase / 求解顺序」这个预测实测不成立**：`chain-clean` 与 `pendulum-static` 的刚体逐帧轨迹**逐位不变**（它们的 JSON 只因多了 `implicit_ground` 字段而不同）；物理关的产物逐字节不变。
+
+**连带后果如实记：预算按实测重锚，不是放宽判据。** 地面把原本会一直往下掉的刚体**托住**，于是那些「靠掉下去躲开关节盒」的样机现在被顶开 —— 三条既存判据重锚，每条都仍然与崩坏那一跑分得开：
+
+- `tests/test_72_joint_limit_guard.py` 的样机 posed 臂：余量 1.0 → **6.0**（只有这一臂：`POSED_FIXTURE_ALLOWANCE`，`:86`）。实测「有地面」盒 1.846 / 分离量 4.218，「没有地面」0.530 / 0.085，而**崩坏那一跑是 61.556 / 62.6065** —— 这条线离解体还有 **10 倍**。
+- `tests/test_73_mode2_angular_guard.py` 的静置控制臂：从「0 越界」改成预算 **130 个样本 / 最坏 25 度**（`:104-105`）。实测 121/4235、最坏 22.838 度 @しっぽ吊（没有地面时 0/4235、3.609 度）；**崩坏那一跑是 267/3535、96.215 度**（7.6%）。稳态对照的松弛样本数 0 → 8。
+- `tests/test_77_physics_invariants.py` 的 mode-2 位置围栏：预算 7.0 → **5.0** 单位（`:796`）。四个实测数：基线 3.66832726 → **2.90830526** @左髪８；`--substeps 1` 5.88735123 → **3.06729289**；迭代 1 12.0899952 → **6.32947324**；迭代 1 + 子步 1 112.377685 → **6.79194673**。5.0 取在两个实测之间（前者在预算内、后者越预算），否则「已知更差的那一跑必须越预算」那半条失去分辨力。
+
+**它的判据（新，`tests/test_77_physics_invariants.py`）**：`TheImplicitGroundIsNamedAndCatchesTest`（`:1462`：被点名 / 会停 / 不许穿透 / 掩码排除不了它 / 六个合成场景 240 帧长跑闸门）与 `TheRealAssetNeverDropsBelowThePlaneTest`（`:1586`：真资产 Miku 不喂动作 300 帧，任何模式 1/2 刚体 y >= -ε）。ε = **0.05** 单位（`:1407`；理由在 `:1403`：实测穿透是 0，0.05 是一次 60Hz 自由落体位移 0.0136 的 3.7 倍、也是最小刚体半径 0.2 的四分之一，而掉穿是这个数的几十倍）。**反证开关**：`$MMDM_PHYSICS_NO_GROUND=1` 只让世界少一个 body（`implicit_ground.present=false`），**只由用例交给那一次子进程**，它自己打一条 WARN 写明「no production entry point sets it」（`src/physics/bullet_physics_stepper.cpp:159-169`、`:452-458`；仓库里 `MMDM_EDIT_BYPASS` / `MMDM_TAKEOVER_BYPASS` / `MMDM_RESTORE_BYPASS` / `MMDM_WINDOW_NO_FRAME_CACHE` 是同一族先例）。
+
+**「这个世界由什么构成」从此有住址。** 正文那张「对外通道登记」讲的是**输入**（哪些外部东西能定义一次模拟）；世界里的**成员**（不在任何资产里的那个地面）住在本 ADR 的修订段 —— 以后再往世界里加隐式成员（或不加），都写在这里，并且都要像这一条一样：有出处、被点名、有会红的判据。
