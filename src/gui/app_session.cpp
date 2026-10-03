@@ -5,6 +5,7 @@
 
 #include "core/file_ops.h"
 #include "gui/file_dialogs.h"
+#include "gui/i18n.h"
 #include "io/json_writer.h"
 #include "io/nanoem_support.h"
 #include "operators/progress.h"
@@ -12,6 +13,7 @@
 #include "gui/usage_text.h"
 #include "report/sha256.h"
 
+#include <QtCore/QString>
 #include <QtCore/qglobal.h>       // QT_VERSION_STR（"关于"那一行：编译期版本）
 #include <QtGui/QGuiApplication>  // qVersion() / platformName()
 
@@ -281,7 +283,11 @@ const AppAction *find_app_action(const std::string &name) {
 std::string not_implemented_text(const AppAction &action) {
     std::string number = std::to_string(action.ticket);
     if (number.size() < 2) number = "0" + number;
-    return std::string(action.label) + "：这一票还没做（票 " + number + "）—— " + action.what;
+    // 显示文本与那句人话都走目录（i18n::action_label / action_tip，按稳定名取）：探针那边比的就是
+    // 这一份，两边永远是同一份查表的结果 —— 判据不用钉措辞，界面也不用把文案写两遍。
+    const QString label = i18n::action_label(action.name);
+    const QString what = i18n::action_tip(action.name);
+    return label.toStdString() + "：这一票还没做（票 " + number + "）—— " + what.toStdString();
 }
 
 

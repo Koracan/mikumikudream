@@ -1,17 +1,17 @@
 # 界面文案目录：稳定 key -> 语言 -> 文本。窗口里每一句面向人的文案都从这里出（tr(key)）。
 #
 # 形状：三个 TAB 分隔的字段 key<TAB>lang<TAB>text；'#' 开头是注释，空行忽略。
+# 值里不许有 TAB / 换行 / 双引号：目录是逐行的文本，探针读数也是逐行的。
 # 每条 key 都必须有一行 en：tr() 的回落链是「这一种语言 -> 英文默认 -> key 本身」，
 # 所以 en 行就是「目录读到了但这一种语言没翻」时用户会看到的那一句。
 # 行按 (key, lang) 排死、en 在 zh 前面：这份文件逐字节可复现，行尾恒 LF
 #（行尾规则在本目录的 .gitattributes 里，见 ADR-0016）。
 #
-# menu.* 与 window.title 两族的中英文**故意**相同：菜单栏的四个标题被既有判据逐字钉死
-#（menus=File,Edit,View,Help），本地化它们会撞红那些判据，而那些判据不归这一票改。
-#
-# 这一份只管**窗口这一层**的文案（菜单、动作、面板与窗口标题、按钮、状态栏标签）。
-# 时间轴/属性面板自己的标签与进度条那一格还在代码里（那些文件不归这一票），
-# 帮助与诊断、报告、端口结论是英文接口文本，根本不进目录。
+# 这一份管的是**窗口这一层**的全部界面文本：菜单与动作（含状态提示）、面板与窗口标题、
+# 按钮与树表头、状态栏语言格，以及时间轴 / 属性面板 / 大纲面板自己印在控件上的那几句。
+# export.progress.no_cancel 是独立一条 key：tests/test_68_export_progress.py 那条判据从目录读它
+# （控件文案随语言变，判据不许跟机器区域走）。
+# 帮助 / 诊断 / 报告 / 端口结论那些接口文本永远不进目录：它们本来就是英文契约。
 action.export_baked_vmd	en	Export Baked VMD
 action.export_baked_vmd	zh	导出烘焙 VMD
 action.help_about	en	About
@@ -44,31 +44,135 @@ action.view_timeline	en	Timeline
 action.view_timeline	zh	时间轴
 action.view_viewport	en	Viewport
 action.view_viewport	zh	视口
+action_tip.export_baked_vmd	en	File: export a baked VMD (runs bake through the operator entry so the session motion collapses into pure FK; the product is byte-identical to the CLI command)
+action_tip.export_baked_vmd	zh	File：导出烘焙 VMD（把这个会话的动作经**算子入口**跑 bake 塌陷成纯 FK；产物与 CLI 那条命令**逐字节相同**）
+action_tip.help_about	en	Help: about (version and platform)
+action_tip.help_about	zh	Help：关于（版本与平台）
+action_tip.help_usage	en	Help: usage
+action_tip.help_usage	zh	Help：用法
+action_tip.import_pmx_vmd	en	File: import PMX / VMD (one dialog; the filter takes *.pmx and *.vmd; the extension decides: PMX starts a new session and loads the model, VMD loads motion into the current session)
+action_tip.import_pmx_vmd	zh	File：导入 PMX / VMD（**一个**对话框，过滤器收 *.pmx 与 *.vmd；按扩展名分支：PMX ⇒ 新会话 + 装上模型，VMD ⇒ 装进当前会话的动作）
+action_tip.keypose	en	Edit: key pose (write the pose you see at this frame as a key; pose edits and the write-back seam are ticket 03)
+action_tip.keypose	zh	Edit：打关键帧（把这一帧看见的姿态写成键；位姿就地编辑 + 写回缝 = 票 03）
+action_tip.new_project	en	File: new project (clears the session, the undo stack and the selection back to empty)
+action_tip.new_project	zh	File：新建工程（把会话、撤销栈、选择都清回空）
+action_tip.open_project	en	File: open a project file (goes through the existing project file implementation; model references resolve relative to the project file and the motion is embedded in it)
+action_tip.open_project	zh	File：打开工程（走既有的工程文件实现；模型引用按相对工程文件解析、动作内嵌在文件里）
+action_tip.quit	en	File: quit (QApplication::quit)
+action_tip.quit	zh	File：退出（QApplication::quit）
+action_tip.redo	en	Edit: redo
+action_tip.redo	zh	Edit：重做
+action_tip.save_project	en	File: save the project file (goes through the existing project file implementation; saving is not an undoable action)
+action_tip.save_project	zh	File：保存工程（走既有的工程文件实现；存盘不是可撤销动作）
+action_tip.undo	en	Edit: undo (one gesture = one step)
+action_tip.undo	zh	Edit：撤销（一次手势 = 一步）
+action_tip.view_align_camera	en	View: align the viewport camera to the session camera (the camera track in the motion / the default camera) - after orbiting, panning or zooming with the mouse, press it to snap back
+action_tip.view_align_camera	zh	View：把视口的相机对齐到**会话相机**（动作里的相机轨 / 默认相机）—— 用鼠标转过/推过视图（中键轨道 / Shift+中键平移 / 滚轮推拉）之后，按一下它就回到会话相机
+action_tip.view_panels	en	View: show/hide the panels (the outliner and the properties docks)
+action_tip.view_panels	zh	View：面板（大纲 + 属性两个 dock）的显隐
+action_tip.view_physics	en	View: physics preview (on/off). It switches the session profile: on = stable (physics really advances), off = none (pure FK/IK). The current state is in the profile= / physics= fields of the status bar and in Help -> About.
+action_tip.view_physics	zh	View：物理预览（开/关）。切的是**会话的** profile：开 = stable（kAppSessionProfileDefault，真的推进物理）；关 = none（纯 FK/IK）。当前状态见状态栏那一行的 profile= / physics= 两格，以及 Help → 关于。
+action_tip.view_timeline	en	View: show/hide the timeline
+action_tip.view_timeline	zh	View：时间轴的显隐
+action_tip.view_viewport	en	View: show/hide the viewport
+action_tip.view_viewport	zh	View：视口的显隐
 dock.help	en	Help
 dock.help	zh	帮助 / Help
 dock.outliner	en	Outliner
 dock.outliner	zh	大纲 / Outliner
 dock.properties	en	Properties
 dock.properties	zh	属性 / Properties
+export.progress.format	en	Export baked VMD: %v/%m frames (%1)
+export.progress.format	zh	导出烘焙 VMD：%v/%m 帧（%1）
+export.progress.format_done	en	Export baked VMD: %1/%2 frames baked · %3 (%4)
+export.progress.format_done	zh	导出烘焙 VMD：%1/%2 帧已烘完 · %3（%4）
+export.progress.no_cancel	en	no cancel in v1
+export.progress.no_cancel	zh	本票不提供取消
+export.progress.tooltip	en	Export baked VMD progress: after the frames are baked there is one more self-consistency step (its percentage is UNKNOWN, so it only reports the name); NO CANCEL - an export that has already started runs to completion.
+export.progress.tooltip	zh	导出烘焙 VMD 的进度：帧烘完之后还有一步自洽核对（那一步的百分比是**未知**的，所以它只报名字）；★ 本票**不提供取消** ★ —— 已经开始的那一次会跑完
+export.stage.final_check	en	Final check
+export.stage.final_check	zh	最终核对
+export.stage.round	en	 round %1/%2
+export.stage.round	zh	 第 %1/%2 轮
+export.stage.self_consistency	en	Self-consistency check
+export.stage.self_consistency	zh	自洽核对
 language.en	en	English
 language.en	zh	English
 language.zh	en	Simplified Chinese
 language.zh	zh	简体中文
 menu.edit	en	Edit
-menu.edit	zh	Edit
+menu.edit	zh	编辑
 menu.file	en	File
-menu.file	zh	File
+menu.file	zh	文件
 menu.help	en	Help
-menu.help	zh	Help
+menu.help	zh	帮助
 menu.view	en	View
-menu.view	zh	View
+menu.view	zh	视图
 outliner.column.object	en	Object
 outliner.column.object	zh	对象
 outliner.column.type	en	Type
 outliner.column.type	zh	类型
+outliner.row.bone	en	Bone
+outliner.row.bone	zh	骨
+outliner.row.bone_ik	en	Bone (IK)
+outliner.row.bone_ik	zh	骨（IK）
+outliner.row.model	en	PMX model
+outliner.row.model	zh	PMX 模型
+prop.component.px	en	Position X (key space: one of the three numbers in a VMD key)
+prop.component.px	zh	位置 X（键空间：VMD 键里的那三个数之一）
+prop.component.py	en	Position Y
+prop.component.py	zh	位置 Y
+prop.component.pz	en	Position Z
+prop.component.pz	zh	位置 Z
+prop.component.rw	en	Rotation quaternion W
+prop.component.rw	zh	旋转四元数 W
+prop.component.rx	en	Rotation quaternion X
+prop.component.rx	zh	旋转四元数 X
+prop.component.ry	en	Rotation quaternion Y
+prop.component.ry	zh	旋转四元数 Y
+prop.component.rz	en	Rotation quaternion Z
+prop.component.rz	zh	旋转四元数 Z
+prop.no_bone	en	No bone selected
+prop.no_bone	zh	未选中骨
+prop.no_session	en	No session yet: File -> New Project / Import PMX / VMD
+prop.no_session	zh	还没有会话：File → 新建工程 / 导入 PMX · VMD
+prop.pose_line	en	bone #%1 '%2' position / rotation at frame %3 (key space: these are the numbers that get written back)
+prop.pose_line	zh	骨 #%1 '%2' 第 %3 帧的位置 / 旋转（键空间：写回去的就是这些数）
+prop.pose_unreadable	en	the pose cannot be read
+prop.pose_unreadable	zh	位姿读不出来
+prop.selected_bone	en	Selected bone #%1 '%2'
+prop.selected_bone	zh	选中骨 #%1 '%2'
+prop.state.bones	en	%1 bones
+prop.state.bones	zh	%1 根骨
+prop.state.frame	en	frame %1 / last frame %2 (load record %3)
+prop.state.frame	zh	第 %1 帧 / 末帧 %2（装载记录 %3）
+prop.state.model	en	model '%1'
+prop.state.model	zh	model '%1'
+prop.state.undo	en	undo %1/%2; %3
+prop.state.undo	zh	撤销 %1/%2；%3
 selftest.label	en	mmdm_gui self-test
 selftest.label	zh	mmdm_gui 无头自检
 status.language	en	Language: %1
 status.language	zh	语言：%1
+timeline.data	en	Frame %1: cache=%2 bone=%3 vertex=%4 fingerprint=%5
+timeline.data	zh	帧 %1：cache=%2 bone=%3 vertex=%4 fingerprint=%5
+timeline.data_no_model	en	Frame %1 (no model loaded: the frame number and the time are still real; data via --timeline-dump)
+timeline.data_no_model	zh	帧 %1（没有装载模型：帧号/时刻照样是真的；数据见 --timeline-dump）
+timeline.frame	en	Frame %1 / [%2..%3]
+timeline.frame	zh	帧 %1 / [%2..%3]
+timeline.hint	en	Timeline: drag the slider to scrub frame by frame, or press play (the data comes from the evaluator; headless exit --timeline-dump)
+timeline.hint	zh	时间轴：拖动滑块逐帧擦洗，或点播放（数据来自求值器，无头出口 --timeline-dump）
+timeline.no_session	en	No session: File -> New Project / Import PMX / VMD (the timeline only reads the session; without one there are no frames to scrub)
+timeline.no_session	zh	没有会话：File → 新建工程 / 导入 PMX · VMD（时间轴只读会话，没有会话就没有可擦洗的帧）
+timeline.no_session_short	en	No session
+timeline.no_session_short	zh	没有会话
+timeline.pause	en	Pause
+timeline.pause	zh	暂停
+timeline.play	en	Play
+timeline.play	zh	播放
+timeline.play_tooltip	en	Play / pause (each tick advances one frame; %1 ms)
+timeline.play_tooltip	zh	播放 / 暂停（每一滴答推进一帧；%1 ms）
+timeline.time	en	t = %1 s (= %2 frames / %3 fps)
+timeline.time	zh	t = %1 s（= %2 帧 / %3 fps）
 window.title	en	MikuMikuDream
 window.title	zh	MikuMikuDream

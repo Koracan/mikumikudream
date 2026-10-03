@@ -570,14 +570,21 @@ class ContractTest(unittest.TestCase):
             self.assertNotIn("（票", fields["label"], "%s 的显示文本里有化石后缀：%s" % (name, fields))
         self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 16,
                          "票 10 之后应当 16 项 ticket=0（旧 15 项 + 新的对齐会话相机）")
-        self.assertIn("ticket=0 label=导出烘焙 VMD", blob, blob)
+        # 显示文本（label=）走语言目录、随语言变 ⇒ 这一条改判**稳定读数**：那一项的稳定名、命令、
+        # 所在菜单（措辞不判，也不跟机器区域走）。
+        export_baked = found["mmdm_action_export_baked_vmd"]
+        self.assertEqual("mmdm_action_export_baked_vmd", export_baked["objectName"], blob)
+        self.assertEqual("export_baked_vmd", export_baked["command"], blob)
+        self.assertEqual("0", export_baked["ticket"], blob)
+        self.assertEqual("mmdm_menu_file", export_baked["menu"], blob)
+        self.assertNotIn("（票", export_baked["label"], blob)
 
     def test_the_smoke_test_contract_is_untouched(self):
         proc = run_raw("--smoke-test")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=13/13", blob)
-        self.assertIn("menus=File,Edit,View,Help", blob)
+        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）" % blob)
 
     def test_the_new_op_is_named_in_the_grammar_and_in_the_help(self):
         proc = run_raw("--window-probe", "--window-op", "bogus-op:text")

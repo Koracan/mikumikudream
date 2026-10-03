@@ -1,20 +1,24 @@
 #!/usr/bin/env python3
-"""界面文案目录 + tr()：两条集合判据，外加回落链的行为判据。
+"""界面文案目录 + tr()：key 集合双向相等、界面文本字面量普查、回落链与「点一下换语言」。
 
 **判据（1）key 集合双向相等**：代码里 tr() 取到的 key 集合 == 目录里的 key 集合。
-多一个或少一个都红，红的话点名那个 key。取 key 的地方有两半，两半都不是手抄的：
+多一个或少一个都红，红的话点名那个 key。取 key 的地方有四族，四族都不是手抄的：
   * 源码里的 tr("...") 字面量（先剥注释再扫 src/gui 下的 .cpp/.h）；
-  * 菜单与动作那一族：它们的 key 从**稳定名**长出来（action.<name 去掉 mmdm_action_ 前缀），
-    名字从**窗口探针**的 [OK] window action <name> 那几行读。
+  * 动作族：key 从**稳定名**长出来（action.<name 去掉 mmdm_action_ 前缀>、action_tip.<同一个后缀>），
+    名字从**窗口探针**的 [OK] window action <name> 那几行读；
+  * 菜单族（menu.<objectName 去掉 mmdm_menu_ 前缀>）与属性面板的分量族（prop.component.<分量名>）：
+    分别从菜单 objectName 与探针 [PROPS] 的 live=[...] 那一串读；
+  * language.<code>：语言码那份短名单，目录里多出第三种语言码时双向核对会点名它。
 
-**判据（2）字面量扫描（best-effort）**：装着窗口界面文本的那两个文件里，**把文字放上屏幕的那几个
-调用点**上不许有中日韩字面量。先剥注释；不做完整词法分析（不认原始字符串、字符字面量里的记号），
-所以藏在变量后面的字面量它看不见 —— (1) 对内联字面量同样隐形，两条因此互补而不是重叠。
-这两个文件里**仍然留着**的中文字面量是判据逐字钉着的报告/诊断文本与进度条那一格
-（它们是接口文本，不是界面文案），它们不在下面这份调用点清单里。
+**判据（2）字面量普查（best-effort）**：**src/gui 下每一个装着界面文本调用点的文件**都要扫，
+而那一格上的字面量只许是走 tr() 的 key —— 豁免清单必须是**空的**：窗口文案一条都不许留在代码里
+（真要留哪一句，先把抵着它的那条判据改成稳定读数，清单里再逐条写清理由）。
+先剥注释；不做完整词法分析（不认原始字符串、字符字面量里的记号），所以藏在变量后面的字面量它看不见。
+扫描的文件集本身也双向：有一个**装着调用点却没被扫**的文件就红，集合里有一个**不再有调用点**的文件也红。
 
-**行为判据**：默认语言取系统区域；点名的语言决定目录里读哪一列；目录里没有的那种语言回落英文；
-目录没读到 / key 不在目录里 ⇒ 渲染 key 本身（永远不空、不崩），并且状态栏那一格看得出来。
+**行为判据**：默认语言取系统区域；点名的语言决定读哪一列；目录里没有的那种语言回落英文；
+目录没读到 / key 不在目录里 ⇒ 渲染 key 本身（永远不空、不崩），并且状态栏那一格看得出来；
+状态栏那一格**点一下就换语言**，窗口标题 / 菜单 / 面板标题 / 动作文本立刻重画（同一次进程里）。
 """
 import os
 import re
@@ -35,51 +39,82 @@ CATALOG_REL = os.path.join("i18n", "catalog.tsv")
 CATALOG = os.path.join(ROOT, CATALOG_REL)
 CATALOG_RULES = os.path.join("i18n", ".gitattributes")
 
-#: 装着窗口界面文本的两个文件（判据 2 的射程）。
-UI_TEXT_FILES = (os.path.join("src", "gui", "shell.cpp"), os.path.join("src", "gui", "main.cpp"))
-
-#: 「把文字放上屏幕」的那几个调用点：菜单、动作、面板与窗口标题、按钮、树表头、状态栏标签。
+#: 「把文字放上屏幕」的那几个调用点：菜单、动作、面板与窗口标题、按钮与树表头、状态提示、
+#: 悬浮提示、进度条那一格。help 面板的 setPlainText 不在里面：它装的是 usage_text() 那个载荷
+#: （接口文本，由别的判据逐字钉着），不是界面文案。
 UI_TEXT_SITES = (
     "setWindowTitle", "addMenu", "new QMenu", "add_menu",
     "addAction", "new QAction",
     "addDockWidget", "new QDockWidget",
-    "new QPushButton", "new QLabel", "setText", "setHeaderLabels", "setStatusTip",
+    "new QPushButton", "new QLabel", "setText", "setHeaderLabels",
+    "setStatusTip", "setToolTip", "setFormat",
 )
+
+#: 判据（2）扫的文件集，**双向**：装着调用点却不在这里 = 红；在这里却不再有调用点 = 红。
+SCAN_FILES = (
+    os.path.join("src", "gui", "main.cpp"),
+    os.path.join("src", "gui", "outliner.cpp"),
+    os.path.join("src", "gui", "properties_panel.cpp"),
+    os.path.join("src", "gui", "shell.cpp"),
+    os.path.join("src", "gui", "timeline_panel.cpp"),
+)
+
+#: 这几个文件里的界面文案是**先落成一个值**、后面才 setText 的（属性面板的状态行、大纲的行文字、
+#: 时间轴的活标签）—— 对「调用点」那种扫法，那一句是隐形的（它压根不在 setText 的括号里）。
+#: 所以这几个文件按**整文件**扫：剥掉注释之后，任何一个带中日韩字符的字符串字面量都红。
+WHOLE_FILE_FILES = (
+    os.path.join("src", "gui", "outliner.cpp"),
+    os.path.join("src", "gui", "properties_panel.cpp"),
+    os.path.join("src", "gui", "timeline_panel.cpp"),
+)
+
+#: 留在代码里的中文界面文本：**一条都不许有**。
+#: 这套工具还没有用户、不付兼容成本：别人因为某条旧判据抵着一句中文就把界面文案留在代码里，
+#: ——那只是把债存在判据里。所以判据反过来读的那些中文字面量（menus=File,Edit,View,Help、播放按钮、
+#: 没有会话、不提供取消、label=）都改成了**稳定读数**（objectName / 布尔 / 键名 / 计数）或从目录里读。
+#: 留下来的中文只有一类：帮助 / 诊断 / 报告 / 端口结论那些**接口文本**（它们本来就是英文契约，
+#: 判据逐字钉着，也不进目录）。动作的显示文本与那句人话（label / what）都走目录了。
+EXEMPT_UI_TEXT = ()
+#: **代码**认得的语言码（i18n.cpp 的 language_code / supported_languages）：它与目录里实际出现的
+#: lang 必须**双向相等** —— 代码认得而目录没有 ⇒ 那种语言回落成英文（打包器却会以为它存在）；
+#: 目录有而代码不认得 ⇒ 那一列谁也读不到。这份短名单是判据侧对「代码认得哪些」的唯一声明。
+CODE_LANGUAGES = ("en", "zh")
 
 CJK = re.compile("[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]")
 KEY_CHARSET = re.compile(r"^[A-Za-z0-9_.-]+$")
 ACTION_PREFIX = "mmdm_action_"
 MENU_PREFIX = "mmdm_menu_"
+MENU_NAMES = ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")
 
 #: tr() 里这两个字面量是**拼接的前缀**，不是 key：完整的 key 从稳定名长出来（见 KeySetTest）。
-#: 少算它们，否则会把 "action." / "menu." 当成代码要的两个 key。
-PREFIX_KEYS = {"action.", "menu."}
+PREFIX_KEYS = {"action.", "action_tip.", "menu.", "prop.component."}
 
-#: 目录里的语言码。language.<code> 那一族同样是拼出来的（i18n.cpp 的 language_name），
-#: 所以它在「代码要的 key」里要按这一份清单列出来 —— 目录里多出第三种语言码时，双向核对会点名它。
-CATALOG_LANGUAGES = ("en", "zh")
+FIXTURE_MODEL = os.path.join("assets", "fixtures", "single-joint-pendulum.pmx")
+FIXTURE_MOTION = os.path.join("assets", "fixtures", "single-joint-pendulum.vmd")
 
-I18N_LINE = re.compile(
-    r"^\[I18N\] window i18n: language=(?P<language>\S+) requested=(?P<requested>\S*) "
-    r"locale=(?P<locale>\S+) fallback='(?P<fallback>[^']*)' catalog=(?P<catalog>\S+) "
-    r"entries=(?P<entries>\d+) skipped=(?P<skipped>\d+) notice='(?P<notice>[^']*)' "
-    r"window_title='(?P<window_title>[^']*)' menu_titles='(?P<menu_titles>[^']*)' "
-    r"docks='(?P<docks>[^']*)' status_label='(?P<status_label>[^']*)' "
-    r"action_labels='(?P<action_labels>[^']*)'$")
+I18N_HEAD = re.compile(
+    r'^\[I18N\] (?P<tag>.+): language=(?P<language>\S+) requested=(?P<requested>\S*) '
+    r'locale=(?P<locale>\S+) fallback="(?P<fallback>[^"]*)" catalog=(?P<catalog>\S+) '
+    r'entries=(?P<entries>\d+) skipped=(?P<skipped>\d+) notice="(?P<notice>[^"]*)"$')
+I18N_TITLES = re.compile(
+    r'^\[I18N\] (?P<tag>.+?) titles: window_title="(?P<window_title>[^"]*)" '
+    r'menu_titles="(?P<menu_titles>[^"]*)" docks="(?P<docks>[^"]*)" '
+    r'status_label="(?P<status_label>[^"]*)" action_labels="(?P<action_labels>[^"]*)" panels=(?P<panels>.+)$')
+I18N_TIP = re.compile(r'^\[I18N\] (?P<tag>.+?) tip (?P<name>\S+)="(?P<text>[^"]*)"$')
+PANEL_FIELD = re.compile(r'(?P<key>[a-z_]+)="(?P<value>[^"]*)"')
 ACTION_LINE = re.compile(r"^\[OK\]\s+window action (?P<name>\S+) found=1 ")
+PROPS_LIVE = re.compile(r"live=\[(?P<live>[^\]]*)\]")
 
-#: 防空洞下界：扫到的调用点 / 文件 / 剥掉的注释段至少要有这么多，否则「扫了个空」也算绿。
-MIN_SITES = 12
-MIN_SITE_FILES = 2
-MIN_STRIPPED_COMMENTS = 5
+#: 防空洞下界：扫到的调用点 / 剥掉的注释字符至少要有这么多，否则「扫了个空」也算绿。
+MIN_SITES = 40
+MIN_STRIPPED_COMMENTS = 200
 
 TMP = os.path.join(ROOT, "build", "test-tmp", "t82-i18n-catalog")
 
-
 # ================================ 目录（纯文本那一层） ================================
 
-def read_catalog(path):
-    """解析目录 -> ({(key, lang): text}, 按 (key, lang) 排序的行表, 原始字节)。"""
+def read_catalog(path=CATALOG):
+    """解析目录 -> ({(key, lang): text}, 逐行行表, 原始字节)。"""
     with open(path, "rb") as handle:
         raw = handle.read()
     text = raw.decode("utf-8")
@@ -91,8 +126,7 @@ def read_catalog(path):
         rows.append((number, fields[0] if len(fields) > 0 else "",
                      fields[1] if len(fields) > 1 else "",
                      fields[2] if len(fields) > 2 else "", len(fields)))
-    table = {(key, lang): value for _n, key, lang, value, _c in rows}
-    return table, rows, raw
+    return {(key, lang): value for _n, key, lang, value, _c in rows}, rows, raw
 
 
 def catalog_keys(table):
@@ -159,6 +193,16 @@ def strip_comments(text):
     return "".join(out)
 
 
+def read_text(path):
+    with open(path, "r", encoding="utf-8") as handle:
+        return handle.read()
+
+
+def comment_spans(path):
+    body = read_text(path)
+    return len(body) - len(strip_comments(body))
+
+
 def source_tr_keys(root=GUI):
     """源码里 tr("...") 字面量取到的 key（剥注释之后扫，所以注释里的例子不算）。"""
     keys = set()
@@ -166,34 +210,32 @@ def source_tr_keys(root=GUI):
         for name in sorted(filenames):
             if not name.endswith((".cpp", ".h")):
                 continue
-            with open(os.path.join(dirpath, name), "r", encoding="utf-8") as handle:
-                body = strip_comments(handle.read())
+            body = strip_comments(read_text(os.path.join(dirpath, name)))
             for match in re.finditer(r"(?<![\w])tr\(\s*\"([^\"]*)\"", body):
                 keys.add(match.group(1))
     return keys
 
 
-def menu_keys_from_names(names):
-    return {"menu." + name[len(MENU_PREFIX):] for name in names if name.startswith(MENU_PREFIX)}
+def key_suffix(name, prefix):
+    return name[len(prefix):] if name.startswith(prefix) else name
 
 
 def action_keys_from_names(names):
-    return {"action." + name[len(ACTION_PREFIX):] for name in names if name.startswith(ACTION_PREFIX)}
+    suffixes = {key_suffix(name, ACTION_PREFIX) for name in names if name.startswith(ACTION_PREFIX)}
+    return {"action." + s for s in suffixes} | {"action_tip." + s for s in suffixes}
+
+
+def menu_keys_from_names(names=MENU_NAMES):
+    return {"menu." + key_suffix(name, MENU_PREFIX) for name in names if name.startswith(MENU_PREFIX)}
+
+
+def component_keys_from_names(names):
+    return {"prop.component." + name for name in names}
 
 
 def key_set_verdict(asked, present):
-    """-> (缺的那几个, 多的那几个)：两个方向都要空。"""
+    """-> (缺的那几个, 多的那两个)：两个方向都要空。"""
     return sorted(asked - present), sorted(present - asked)
-
-
-def describe(report):
-    """探针那一行读数的可读形式（判词要能一眼看出是语言、目录还是哪一句对不上）。"""
-    return ("[I18N] language=%s requested=%s locale=%s fallback=%r catalog=%s entries=%s "
-            "skipped=%s notice=%r window_title=%r menu_titles=%r docks=%r status_label=%r"
-            % (report["language"], report["requested"], report["locale"], report["fallback"],
-               report["catalog"], report["entries"], report["skipped"], report["notice"],
-               report["window_title"], report["menu_titles"], report["docks"],
-               report["status_label"]))
 
 
 def describe_key_set(asked, present):
@@ -208,7 +250,19 @@ def describe_key_set(asked, present):
     return "；".join(parts)
 
 
-# ================================ 判据 2：字面量扫描 ================================
+def describe(block):
+    """探针读数的可读形式（判词要能一眼看出是语言、目录还是哪一句对不上）。"""
+    head = block["head"]
+    titles = block["titles"]
+    return ("[I18N] %s language=%s requested=%s locale=%s fallback=%r catalog=%s entries=%s "
+            "skipped=%s notice=%r window_title=%r menu_titles=%r docks=%r status_label=%r panels=%r"
+            % (head["tag"], head["language"], head["requested"], head["locale"], head["fallback"],
+               head["catalog"], head["entries"], head["skipped"], head["notice"],
+               titles.get("window_title"), titles.get("menu_titles"), titles.get("docks"),
+               titles.get("status_label"), block.get("panels", {})))
+
+
+# ================================ 判据 2：字面量普查 ================================
 
 def string_literals(text):
     """-> [(起点, 文本)]；只认普通字符串字面量（不做完整词法分析：原始字符串不在射程里）。"""
@@ -248,10 +302,10 @@ def string_literals(text):
     return found
 
 
-def site_regions(body):
+def site_regions(body, sites=UI_TEXT_SITES):
     """-> [(调用点名, 左括号位置, 右括号位置)]：调用点的参数区间。"""
     regions = []
-    for site in UI_TEXT_SITES:
+    for site in sites:
         needle = site + "("
         index = body.find(needle)
         while index >= 0:
@@ -272,9 +326,9 @@ def site_regions(body):
 
 
 def cjk_literal_offenders(path):
-    """-> [(行号, 调用点名, 字面量)]：装着界面文本的文件里，写上屏幕的字面量里的中日韩字符。
+    """-> [(行号, 调用点名, 字面量)]：界面文本调用点上的字面量里的中日韩字符。
 
-    行号是**剥掉注释之后**那个坐标系里的（剥注释会让偏移量平移，所以报原文行号是骗人的）。
+    行号是**剥掉注释之后**那个坐标系里的（剥注释会让偏移量平移，报原文行号是骗人的）。
     """
     body = strip_comments(read_text(path))
     offenders = []
@@ -285,62 +339,118 @@ def cjk_literal_offenders(path):
     return offenders
 
 
-def read_text(path):
-    with open(path, "r", encoding="utf-8") as handle:
-        return handle.read()
+def whole_file_cjk_literals(path):
+    """整文件扫（剥注释之后）：带中日韩字符的字符串字面量 [(行号, 字面量)]。
+
+    给那几份「文案先落成值、后面才 set」的文件用：按调用点扫的话那一句在括号之外，判据看不见它。
+    """
+    body = strip_comments(read_text(path))
+    offsets = [0]
+    for line in read_text(path).splitlines(keepends=True):
+        offsets.append(offsets[-1] + len(line))
+    del offsets
+    found = []
+    raw = read_text(path)
+    offsets = [0]
+    for line in raw.splitlines(keepends=True):
+        offsets.append(offsets[-1] + len(line))
+    for start, literal in string_literals(body):
+        if CJK.search(literal):
+            found.append((body.count("\n", 0, start) + 1, literal))
+    return found
 
 
-def comment_spans(path):
-    body = read_text(path)
-    return len(body) - len(strip_comments(body))
+def gui_files_with_sites():
+    """src/gui 下**装着界面文本调用点**的那些 .cpp（判据 2 的文件集自己也要双向）。"""
+    names = []
+    for entry in sorted(os.listdir(GUI)):
+        if not entry.endswith(".cpp"):
+            continue
+        body = strip_comments(read_text(os.path.join(GUI, entry)))
+        if site_regions(body):
+            names.append(os.path.join("src", "gui", entry))
+    return names
 
 
 # ================================ 窗口探针（活控件那一侧） ================================
 
-def run_probe(**env_overrides):
+def run_probe(ops=("trigger:mmdm_action_new_project",), **env_overrides):
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
     env["QT_QPA_PLATFORM"] = "offscreen"
-    env.pop("MMDM_UI_LANG", None)
-    env.pop("MMDM_I18N_CATALOG", None)
+    for name in ("MMDM_UI_LANG", "MMDM_I18N_CATALOG", "MMDM_UI_LANG_CLICKS"):
+        env.pop(name, None)
     env.update(env_overrides)
-    argv = [environment.exe, "--window-probe", "--profile", "none",
-            "--window-op", "trigger:mmdm_action_new_project"]
+    argv = [environment.exe, "--window-probe", "--profile", "none"]
+    for op in ops:
+        argv += ["--window-op", op]
     return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=900, env=env, cwd=ROOT)
-
-
-def i18n_line(proc):
-    for line in proc.stdout.splitlines():
-        match = I18N_LINE.match(line.strip())
-        if match:
-            return match.groupdict()
-    raise AssertionError("探针没有打出 [I18N] 那一行：\n%s\n%s"
-                         % (proc.stdout[-4000:], proc.stderr[-2000:]))
 
 
 def probe_blob(proc):
     return proc.stdout + proc.stderr
 
 
-def env_for(language, catalog_path=None):
+def i18n_blocks(proc):
+    """-> {tag: {"head":…, "titles":…, "tips": {name: text}, "panels": {…}}}；tag 有三种：
+    "window i18n"（起步）、"window i18n after-ops"（跑完 op 之后）、"window i18n after-clicks clicks=N"。"""
+    blocks = {}
+    current = None
+    for line in proc.stdout.splitlines():
+        head = I18N_HEAD.match(line.strip())
+        titles = I18N_TITLES.match(line.strip())
+        tip = I18N_TIP.match(line.strip())
+        if head:
+            current = head.group("tag")
+            blocks.setdefault(current, {"head": {}, "titles": {}, "tips": {}})
+            blocks[current]["head"] = head.groupdict()
+        elif titles and current:
+            fields = titles.groupdict()
+            blocks[current]["titles"] = {k: fields[k] for k in
+                                         ("window_title", "menu_titles", "docks", "status_label",
+                                          "action_labels")}
+            blocks[current]["panels"] = {m.group("key"): m.group("value")
+                                         for m in PANEL_FIELD.finditer(fields["panels"])}
+        elif tip and current:
+            blocks[current]["tips"][tip.group("name")] = tip.group("text")
+    if not blocks:
+        raise AssertionError("探针没有打出 [I18N] 读数：\n%s\n%s"
+                             % (proc.stdout[-4000:], proc.stderr[-2000:]))
+    return blocks
+
+
+def action_names_of(proc):
+    return [match.group("name") for match in
+            (ACTION_LINE.match(line.strip()) for line in proc.stdout.splitlines()) if match]
+
+
+def component_names_of(proc):
+    live = PROPS_LIVE.search(proc.stdout)
+    if live is None:
+        return []
+    return [piece.split(":")[0] for piece in live.group("live").split(",") if piece.strip()]
+
+
+def env_for(language, catalog_path=None, clicks=None):
     env = {"MMDM_UI_LANG": language}
     if catalog_path is not None:
         env["MMDM_I18N_CATALOG"] = catalog_path
+    if clicks is not None:
+        env["MMDM_UI_LANG_CLICKS"] = str(clicks)
     return env
 
 
 def status_label_expected(table, code):
-    template = text_of(table, "status.language", code)
-    return template.replace("%1", text_of(table, "language." + code, code))
-
+    return text_of(table, "status.language", code).replace(
+        "%1", text_of(table, "language." + code, code))
 
 class CatalogFileTest(unittest.TestCase):
-    """目录本身：纯文本、行尾确定、每条 key 都带英文默认。"""
+    """目录本身：纯文本、行尾确定、每条 key 都带英文默认、值里没有会破坏行形状的字符。"""
 
     def setUp(self):
-        self.table, self.rows, self.raw = read_catalog(CATALOG)
+        self.table, self.rows, self.raw = read_catalog()
 
     def test_it_is_utf8_text_with_one_row_per_key_and_language(self):
         self.assertNotIn(b"\xef\xbb\xbf", self.raw, "目录不许带 BOM（那会让第一行的 key 多三个字节）")
@@ -364,15 +474,33 @@ class CatalogFileTest(unittest.TestCase):
                 problems.append("第 %d 行的语言码 %r 不像语言码（小写 ASCII）" % (number, lang))
             if not value.strip():
                 problems.append("第 %d 行的文本是空的（空文本会让 tr() 回落，而回落是另一件事）" % number)
+            for char, why in (("\t", "TAB"), ("\n", "换行"), ('"', "双引号")):
+                if char in value:
+                    problems.append("第 %d 行的文本里有%s：目录是逐行的、探针读数也是逐行的"
+                                    "（双引号是那一行的引号）" % (number, why))
         self.assertEqual([], problems, "目录里有坏行：\n" + "\n".join(problems))
         order = [(key, lang) for _n, key, lang, _v, _c in self.rows]
         self.assertEqual(sorted(order), order,
                          "目录的行没有按 (key, 语言) 排死：同一份内容会排出两种字节")
         self.assertEqual(len(order), len(set(order)), "同一个 (key, 语言) 出现了两次：tr() 只会取第一条")
-        without_en = sorted(keys_without_english(self.table))
-        self.assertEqual([], without_en,
-                         "这些 key 没有英文默认行：回落链的第二段（这一种语言没翻 -> 英文）就没了：%s"
-                         % without_en)
+        self.assertEqual([], sorted(keys_without_english(self.table)),
+                         "这些 key 没有英文默认行：回落链的第二段（这一种语言没翻 -> 英文）就没了")
+
+    def test_the_languages_are_exactly_the_ones_the_code_knows(self):
+        """目录是**唯一**那份「有哪些语言」的声明（打包器按它枚举，一份语言一个 README 版本）：
+        它与代码认得的语言必须**双向相等**，两个方向各错一条都红。"""
+        in_catalog = {lang for _key, lang in self.table}
+        without_rows = sorted(set(CODE_LANGUAGES) - in_catalog)
+        unknown = sorted(in_catalog - set(CODE_LANGUAGES))
+        self.assertEqual([], without_rows,
+                         "代码认得而目录里一行都没有的语言：那种语言下 tr() 只会回落英文，"
+                         "而打包器会以为它存在（会生成一份回落到英文的 README）：%s" % without_rows)
+        self.assertEqual([], unknown,
+                         "目录里有而代码不认得的语言：那一列谁也读不到（打包器却会为它生成一份 README）：%s"
+                         % unknown)
+        for code in CODE_LANGUAGES:
+            self.assertTrue(any(key == "language." + code for key, _lang in self.table),
+                            "language.%s 那一条不在目录里：状态栏那一格就报不出自己在用哪种语言" % code)
 
     def test_dropping_one_key_names_it_and_a_dropped_english_row_names_it(self):
         """反证：目录少一整条 key（两行）时「缺英文默认」那一族不该误伤别的 key；
@@ -392,6 +520,7 @@ class CatalogFileTest(unittest.TestCase):
     def test_the_catalog_path_carries_its_own_line_ending_rule(self):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, CATALOG_RULES)),
                         "目录旁边没有自己的 .gitattributes（ADR-0016：规则住在那棵树旁边，不做根通配）")
+
         def attrs(rel):
             proc = subprocess.run(["git", "check-attr", "text", "eol", "--", rel],
                                   capture_output=True, text=True, encoding="utf-8",
@@ -401,6 +530,7 @@ class CatalogFileTest(unittest.TestCase):
                 _path, name, value = line.split(":")
                 got[name.strip()] = value.strip()
             return got
+
         here = attrs(CATALOG_REL)
         self.assertEqual("set", here.get("text"),
                          "目录的 text 属性不是 set：它没有「确定行尾」这条保证：%s" % here)
@@ -418,19 +548,17 @@ class KeySetTest(unittest.TestCase):
     def setUpClass(cls):
         gui_environment()
         cls.proc = run_probe()
-        cls.report = i18n_line(cls.proc)
-        cls.action_names = [match.group("name") for match in
-                            (ACTION_LINE.match(line.strip()) for line in cls.proc.stdout.splitlines())
-                            if match]
-        cls.table, _rows, _raw = read_catalog(CATALOG)
+        cls.table, _rows, _raw = read_catalog()
+        cls.action_names = action_names_of(cls.proc)
+        cls.component_names = component_names_of(cls.proc)
 
     def asked_keys(self):
-        """代码里 tr() 取到的 key 集合：三族拼起来的**结果**（前两族按稳定名长出来）。"""
-        menu_names = ["mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help"]
+        """代码里 tr() 取到的 key 集合：字面量那一族 + 三个按稳定名拼出来的族 + 语言码名单。"""
         return ((source_tr_keys() - PREFIX_KEYS)
                 | action_keys_from_names(self.action_names)
-                | menu_keys_from_names(menu_names)
-                | {"language." + code for code in CATALOG_LANGUAGES})
+                | menu_keys_from_names()
+                | component_keys_from_names(self.component_names)
+                | {"language." + code for code in CODE_LANGUAGES})
 
     def test_every_asked_key_is_in_the_catalog_and_no_catalog_key_is_unused(self):
         asked = self.asked_keys()
@@ -441,13 +569,16 @@ class KeySetTest(unittest.TestCase):
         self.assertEqual([], extra,
                          "目录里有而没有任何调用点的 key（没人用的条目：删掉或用起来）：%s" % extra)
         self.assertEqual(describe_key_set(asked, present),
-                         "key 集合双向相等（%d 个 key）" % len(asked),
-                         "两个方向都要空才算过")
-        self.assertGreaterEqual(len(asked), 28,
-                                "取到的 key 太少（%d 个）：扫描或动作清单读空了，这条判据会变成空转"
+                         "key 集合双向相等（%d 个 key）" % len(asked), "两个方向都要空才算过")
+        self.assertGreaterEqual(len(asked), 70,
+                                "取到的 key 太少（%d 个）：扫描或动作/分量清单读空了，这条判据会变成空转"
                                 % len(asked))
         self.assertEqual(len(self.action_names), 16,
-                         "探针报的动作数变了（%d）：动作那一族的 key 是从它们长出来的" % len(self.action_names))
+                         "探针报的动作数变了（%d）：动作与状态提示两族的 key 是从它们长出来的"
+                         % len(self.action_names))
+        self.assertEqual(sorted(self.component_names),
+                         sorted(["px", "py", "pz", "rx", "ry", "rz", "rw"]),
+                         "探针报的分量名变了：属性面板那一族的 key 是从它们长出来的")
 
     def test_deleting_one_key_from_the_catalog_names_that_key(self):
         """反证：目录少一个 key 时，同一个判定必须红并点名那一个。"""
@@ -462,11 +593,7 @@ class KeySetTest(unittest.TestCase):
             self.assertEqual([], extra, "只删 %s 不该产生「没人要」的方向" % victim)
 
     def test_a_missing_language_row_is_a_separate_verdict(self):
-        """少一整行语言（key 还在）时，key 集合那条判据**不会**红 —— 这是它的边界，不是它的漏洞。
-
-        写下这条边界是为了不去假装两条判据合起来管住一切：少一行 en 会让 tr() 在
-        「这一种语言没翻」时没有默认句可顶，抓它的是 CatalogFileTest 的 en 行判据。
-        """
+        """少一整行语言（key 还在）时，key 集合那条判据**不会**红 —— 这是它的边界，不是它的漏洞。"""
         asked = self.asked_keys()
         without_en_row = {(key, lang) for key, lang in self.table
                           if not (key == "dock.help" and lang == "en")}
@@ -479,161 +606,256 @@ class KeySetTest(unittest.TestCase):
 
 
 class LiteralScanTest(unittest.TestCase):
-    """判据（2）：界面文本的那些调用点上不许有中日韩字面量（best-effort：先剥注释，不做词法分析）。"""
+    """判据（2）：界面文本调用点上的字面量普查（best-effort：先剥注释，不做词法分析）。"""
 
-    def test_no_ui_text_site_carries_a_cjk_literal(self):
-        offenders = []
-        for rel in UI_TEXT_FILES:
-            for line, site, literal in cjk_literal_offenders(os.path.join(ROOT, rel)):
-                offenders.append("%s:%d [%s] %r" % (rel, line, site, literal))
-        self.assertEqual([], offenders,
-                         "这些调用点上的文字应该走 tr()（内联字面量对 key 集合那条判据完全隐形）：\n"
-                         + "\n".join(offenders))
+    def test_the_scanned_file_set_is_exactly_the_files_that_hold_ui_text_sites(self):
+        found = gui_files_with_sites()
+        missing = sorted(set(found) - set(SCAN_FILES))
+        stale = sorted(set(SCAN_FILES) - set(found))
+        self.assertEqual([], missing,
+                         "这些文件装着界面文本调用点却没有被扫到（判据 2 的文件集要跟着代码走）：%s"
+                         % missing)
+        self.assertEqual([], stale,
+                         "集合里这些文件不再有界面文本调用点了（要么删掉，要么这一条判据已经空转）：%s"
+                         % stale)
+
+    def test_no_ui_text_site_carries_an_unexempted_cjk_literal(self):
+        found = []
+        for rel in SCAN_FILES:
+            path = os.path.join(ROOT, rel)
+            if rel in WHOLE_FILE_FILES:
+                found += [(rel, "(整文件)", literal)
+                          for _line, literal in whole_file_cjk_literals(path)]
+                continue
+            for _line, site, literal in cjk_literal_offenders(path):
+                found.append((rel, site, literal))
+        declared = {(rel, site, literal) for rel, site, literal, _why in EXEMPT_UI_TEXT}
+        unexempted = sorted(set(found) - declared)
+        self.assertEqual([], unexempted,
+                         "这些调用点上的中文字面量既没走 tr()、也不在豁免清单里（内联字面量对 "
+                         "key 集合那条判据完全隐形）：\n"
+                         + "\n".join("%s [%s] %r" % row for row in unexempted))
+        stale = sorted(declared - set(found))
+        self.assertEqual([], stale,
+                         "豁免清单里有几条已经不成立了（那句话被路由走了或删了）：\n"
+                         + "\n".join("%s [%s] %r" % row for row in stale))
+
+    def test_the_exempt_list_is_empty(self):
+        """豁免清单必须是空的：多一条就红（窗口文案不许留在代码里），而清单本身是**双向**的 ——
+        少一条由上面那条判据抓（代码里真有那句没人豁免）。"""
+        self.assertEqual((), EXEMPT_UI_TEXT,
+                         "豁免清单不为空：界面文案不许留在代码里。真要留哪一句，先把抵着它的那条判据"
+                         "改成稳定读数（objectName / 布尔 / 键名 / 计数）或改成从目录读，再在这里写清理由。")
+        for rel, site, literal, why in EXEMPT_UI_TEXT:
+            self.assertTrue(str(why).strip(), "%s [%s] %r：豁免没有写理由" % (rel, site, literal))
 
     def test_the_scan_is_not_scanning_nothing(self):
         """反证 / 防空洞：扫描器必须真的扫到了调用点、真的剥掉了注释、真的看得见字面量。"""
         sites = 0
         stripped = 0
-        for rel in UI_TEXT_FILES:
+        for rel in SCAN_FILES:
             body = strip_comments(read_text(os.path.join(ROOT, rel)))
             sites += len(site_regions(body))
             spans = comment_spans(os.path.join(ROOT, rel))
             self.assertGreater(spans, 0, "%s 里一条注释都没有：剥注释那一步成了空转" % rel)
             stripped += spans
-        self.assertGreaterEqual(stripped, MIN_STRIPPED_COMMENTS,
-                                "两个文件里只剥掉了 %d 个字符的注释（下界 %d）：剥注释那一步几乎没干活"
-                                % (stripped, MIN_STRIPPED_COMMENTS))
         self.assertGreaterEqual(sites, MIN_SITES,
-                                "只扫到 %d 个调用点（下界 %d）：调用点清单与这两个文件对不上了"
+                                "只扫到 %d 个调用点（下界 %d）：调用点清单与这些文件对不上了"
                                 % (sites, MIN_SITES))
-        self.assertEqual(len(UI_TEXT_FILES), MIN_SITE_FILES)
+        self.assertGreaterEqual(stripped, MIN_STRIPPED_COMMENTS,
+                                "这些文件里只剥掉了 %d 个字符的注释（下界 %d）：剥注释几乎没干活"
+                                % (stripped, MIN_STRIPPED_COMMENTS))
         with tempfile.TemporaryDirectory() as tmp:
-            sample = os.path.join(tmp, "shell.cpp")
+            sample = os.path.join(tmp, "panel.cpp")
             with open(sample, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write('// 注释里的中文不算：新建工程\n'
-                             'void f() { setWindowTitle(QString::fromUtf8("大纲 / Outliner")); }\n')
+                             'void f() { data_label->setText(i18n::tr("timeline.hint"));\n'
+                             '          label->setText(QString::fromUtf8("面板：还没有会话"));\n'
+                             '          progress->setFormat(QString::fromUtf8("导出 %v 帧")); }\n')
             hits = cjk_literal_offenders(sample)
-            self.assertEqual(1, len(hits), "注入的中文字面量没被扫出来：%r" % hits)
-            self.assertEqual(2, hits[0][0], "红的话要点名行号：%r" % (hits,))
-            self.assertIn("大纲", hits[0][2])
+            self.assertEqual(2, len(hits), "注入的中文字面量没被扫出来：%r" % hits)
+            self.assertEqual([("setText", "面板：还没有会话"), ("setFormat", "导出 %v 帧")],
+                             [(site, literal) for _line, site, literal in hits])
+            self.assertEqual([3, 4], [line for line, _site, _literal in hits],
+                             "红的话要点名行号：%r" % (hits,))
 
 class LanguageSelectionTest(unittest.TestCase):
-    """回落链的行为判据：默认语言取系统区域、点名的语言决定读哪一列、其余一律英文、key 自己兜底。"""
+    """回落链与「点一下换语言」的行为判据：读的都是**活控件**的文本。"""
 
     @classmethod
     def setUpClass(cls):
         gui_environment()
-        cls.table, _rows, _raw = read_catalog(CATALOG)
+        cls.table, _rows, _raw = read_catalog()
 
-    def probe_report(self, **env_overrides):
+    def probe(self, **env_overrides):
         proc = run_probe(**env_overrides)
         self.assertEqual(proc.returncode, 0,
                          "探针必须绿（rc=0）：换语言不许改变任何别的结论\n%s" % probe_blob(proc))
         self.assertNotIn("[FAIL]", proc.stdout, "探针自己判红了：\n%s" % proc.stdout)
-        report = i18n_line(proc)
-        self.assertEqual("loaded", report["catalog"],
-                         "这次注入下目录应当读得到：%s" % describe(report))
-        self.assertEqual("0", report["skipped"], "目录里有坏行：%s" % describe(report))
-        self.assertEqual("", report["notice"], "目录读到了却还在点名没读到：%s" % describe(report))
-        return proc, report
+        return proc, i18n_blocks(proc)
+
+    def loaded(self, **env_overrides):
+        proc, blocks = self.probe(**env_overrides)
+        head = blocks["window i18n"]["head"]
+        self.assertEqual("loaded", head["catalog"], "这次注入下目录应当读得到：%s" % describe(blocks["window i18n"]))
+        self.assertEqual("0", head["skipped"], "目录里有坏行：%s" % describe(blocks["window i18n"]))
+        self.assertEqual("", head["notice"], "目录读到了却还在点名没读到：%s" % describe(blocks["window i18n"]))
+        return proc, blocks["window i18n"]
 
     def test_the_default_language_is_the_one_the_system_locale_asks_for(self):
-        _proc, report = self.probe_report()
-        locale = report["locale"]
+        _proc, block = self.loaded()
+        head = block["head"]
+        locale = head["locale"]
         wanted = "zh" if locale.lower().startswith("zh") else "en"
-        self.assertEqual(wanted, report["language"],
+        self.assertEqual(wanted, head["language"],
                          "默认语言没有跟着系统区域走：locale=%s 期望 language=%s，实际 %s"
-                         % (locale, wanted, report["language"]))
-        self.assertEqual(locale, report["requested"],
-                         "没有点名语言时，「按系统区域」那一格报的就该是系统区域本身：%s" % describe(report))
+                         % (locale, wanted, head["language"]))
+        self.assertEqual(locale, head["requested"],
+                         "没有点名语言时，「按系统区域」那一格报的就该是系统区域本身：%s" % describe(block))
         base = locale.split("_")[0].split("-")[0]
-        if base in CATALOG_LANGUAGES:
-            self.assertEqual("", report["fallback"],
-                             "系统区域本来就认得出来，不该再点名回落理由：%s" % describe(report))
+        if base in CODE_LANGUAGES:
+            self.assertEqual("", head["fallback"],
+                             "系统区域本来就认得出来，不该再点名回落理由：%s" % describe(block))
         else:
-            self.assertIn(locale, report["fallback"],
-                          "系统区域认不出来时，落英文要说清是因为哪个区域认不出：%s" % describe(report))
+            self.assertIn(locale, head["fallback"],
+                          "系统区域认不出来时，落英文要说清是因为哪个区域认不出：%s" % describe(block))
 
-    def assert_renders_column(self, report, code, action_names):
-        self.assertEqual(code, report["language"], "语言没切过去：%s" % describe(report))
-        self.assertEqual(text_of(self.table, "window.title", code), report["window_title"],
-                         "窗口标题不是目录里 %s 那一列：%s" % (code, describe(report)))
-        self.assertEqual([text_of(self.table, "menu." + name, code)
-                          for name in ("file", "edit", "view", "help")],
-                         report["menu_titles"].split(","),
-                         "菜单标题不是目录里 %s 那一列：%s" % (code, describe(report)))
-        self.assertEqual([text_of(self.table, "dock." + name, code)
-                          for name in ("outliner", "properties", "help")],
-                         report["docks"].split("|"),
-                         "面板标题不是目录里 %s 那一列：%s" % (code, describe(report)))
-        self.assertEqual(status_label_expected(self.table, code), report["status_label"],
-                         "状态栏那一格没说是哪一种语言：%s" % describe(report))
-        for name, shown in zip(action_names, report["action_labels"].split("|")):
-            wanted = text_of(self.table, "action." + name[len(ACTION_PREFIX):], code)
-            self.assertEqual(wanted, shown,
+    def assert_renders_column(self, case, block, code, action_names):
+        titles = block["titles"]
+        case.assertEqual(code, block["head"]["language"], "语言没切过去：%s" % describe(block))
+        case.assertEqual(text_of(case.table, "window.title", code), titles["window_title"],
+                         "窗口标题不是目录里 %s 那一列：%s" % (code, describe(block)))
+        case.assertEqual([text_of(case.table, "menu." + name, code) for name in
+                          ("file", "edit", "view", "help")],
+                         titles["menu_titles"].split(","),
+                         "菜单标题不是目录里 %s 那一列：%s" % (code, describe(block)))
+        case.assertEqual([text_of(case.table, "dock." + name, code) for name in
+                          ("outliner", "properties", "help")],
+                         titles["docks"].split("|"),
+                         "面板标题不是目录里 %s 那一列：%s" % (code, describe(block)))
+        case.assertEqual(status_label_expected(case.table, code), titles["status_label"],
+                         "状态栏那一格没说是哪一种语言：%s" % describe(block))
+        for name, shown in zip(action_names, titles["action_labels"].split("|")):
+            wanted = text_of(case.table, "action." + key_suffix(name, ACTION_PREFIX), code)
+            case.assertEqual(wanted, shown,
                              "动作 %s 的文本不是目录里 %s 那一列：%r != %r"
                              % (name, code, shown, wanted))
-
-    def action_names_of(self, proc):
-        return [match.group("name") for match in
-                (ACTION_LINE.match(line.strip()) for line in proc.stdout.splitlines()) if match]
+        for name, shown in block["tips"].items():
+            wanted = text_of(case.table, "action_tip." + key_suffix(name, ACTION_PREFIX), code)
+            case.assertEqual(wanted, shown,
+                             "动作 %s 的状态提示不是目录里 %s 那一列：%r != %r"
+                             % (name, code, shown, wanted))
 
     def test_each_requested_language_renders_that_column(self):
         for code in ("zh", "en"):
-            proc, report = self.probe_report(**env_for(code))
-            self.assert_renders_column(report, code, self.action_names_of(proc))
+            proc, block = self.loaded(**env_for(code))
+            self.assert_renders_column(self, block, code, action_names_of(proc))
+
+    def test_the_rendered_panels_are_the_catalog_rows(self):
+        """时间轴 / 属性面板 / 大纲面板自己印在控件上的那几句也要等于目录里那一列。"""
+        for code in ("zh", "en"):
+            proc, block = self.loaded(**env_for(code))
+            panels = block["panels"]
+            self.assertEqual(text_of(self.table, "timeline.no_session", code), panels["timeline_data"],
+                             "时间轴那一格不是目录里 %s 那一列：%r" % (code, panels["timeline_data"]))
+            self.assertEqual(text_of(self.table, "prop.no_session", code), panels["properties_state"],
+                             "属性面板那一格不是目录里 %s 那一列：%r" % (code, panels["properties_state"]))
+            tip_row = text_of(self.table, "timeline.play_tooltip", code)
+            interval = "".join(char for char in panels["timeline_play_tip"] if char.isdigit())
+            self.assertEqual(tip_row.replace("%1", interval), panels["timeline_play_tip"],
+                             "播放按钮的悬浮提示不是目录里 %s 那一列：%r"
+                             % (code, panels["timeline_play_tip"]))
+            self.assertEqual(text_of(self.table, "export.progress.tooltip", code),
+                             panels["progress_tip"],
+                             "进度条那一格的悬浮提示不是目录里 %s 那一列：%r"
+                             % (code, panels["progress_tip"]))
+            # 播放按钮与「没有会话」那两格也走目录（它们不再是豁免：判据改判稳定读数了）。
+            self.assertEqual(text_of(self.table, "timeline.play", code), panels["timeline_play"],
+                             "播放按钮的文本不是目录里 %s 那一列：%r" % (code, panels["timeline_play"]))
+            self.assertEqual(text_of(self.table, "timeline.no_session_short", code),
+                             panels["timeline_frame"],
+                             "时间轴帧号那一格不是目录里 %s 那一列：%r"
+                             % (code, panels["timeline_frame"]))
+            self.assertIn("还没有会话", panels["properties_pose"],
+                          "位姿那一行装的是会话自己的诊断（pose.problem），不是界面文案：%r"
+                          % panels["properties_pose"])
+
+    def test_the_rendered_panels_follow_the_session_with_a_model_loaded(self):
+        """有会话时那几句（帧号 / 时刻 / 数据行 / 大纲行）也必须等于目录里那一列。"""
+        for code in ("zh", "en"):
+            proc = run_probe(ops=("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION),
+                             **env_for(code))
+            self.assertEqual(proc.returncode, 0, "探针必须绿：\n%s" % probe_blob(proc))
+            block = i18n_blocks(proc)["window i18n after-ops"]
+            panels = block["panels"]
+            wanted_frame = text_of(self.table, "timeline.frame", code)
+            self.assertIn("帧" if code == "zh" else "Frame", wanted_frame,
+                          "目录里 timeline.frame 的形状变了：%r" % wanted_frame)
+            self.assertTrue(panels["timeline_frame"].startswith(
+                wanted_frame.split("%")[0].strip()),
+                "有会话时帧号那一格不是目录里 %s 那一列：%r" % (code, panels["timeline_frame"]))
+            self.assertTrue(panels["timeline_data"].startswith(
+                text_of(self.table, "timeline.data", code).split("%")[0].strip()),
+                "有会话时数据那一行不是目录里 %s 那一列：%r" % (code, panels["timeline_data"]))
+            self.assertEqual(text_of(self.table, "outliner.row.model", code), panels["outliner_kind"],
+                             "大纲第一行的类型不是目录里 %s 那一列：%r" % (code, panels["outliner_kind"]))
+            self.assertTrue(panels["properties_state"].startswith(
+                text_of(self.table, "prop.state.model", code).split("%")[0].strip()),
+                "属性面板的状态行不是目录里 %s 那一列：%r" % (code, panels["properties_state"]))
 
     def test_the_language_in_use_is_visible_in_the_window(self):
         for code, name in (("zh", text_of(self.table, "language.zh", "zh")),
                            ("en", text_of(self.table, "language.en", "en"))):
-            _proc, report = self.probe_report(**env_for(code))
-            self.assertIn(name, report["status_label"],
-                          "状态栏那一格（活控件的文本）里看不出用的是哪一种语言：%s" % describe(report))
-            self.assertTrue(report["status_label"].strip(),
-                            "语言指示不许渲染成空白：%r" % report["status_label"])
+            _proc, block = self.loaded(**env_for(code))
+            self.assertIn(name, block["titles"]["status_label"],
+                          "状态栏那一格（活控件的文本）里看不出用的是哪一种语言：%s" % describe(block))
+            self.assertTrue(block["titles"]["status_label"].strip(),
+                            "语言指示不许渲染成空白：%r" % block["titles"]["status_label"])
 
-    def test_the_menu_titles_stay_the_pinned_english_set_in_both_languages(self):
-        """菜单栏的四个标题被既有判据逐字钉死（menus=File,Edit,View,Help）：目录里两列因此相同。"""
-        for code in ("zh", "en"):
-            _proc, report = self.probe_report(**env_for(code))
-            self.assertEqual("File,Edit,View,Help", report["menu_titles"],
-                             "menu.* 两列必须逐字相同，否则 menus=File,Edit,View,Help 那批判据会红：%s"
-                             % describe(report))
-            for name in ("file", "edit", "view", "help"):
-                self.assertEqual(text_of(self.table, "menu." + name, "zh"),
-                                 text_of(self.table, "menu." + name, "en"),
-                                 "menu.%s 两列不相同" % name)
+    def test_the_menu_titles_are_chinese_under_the_chinese_locale(self):
+        """菜单栏的四个标题现在是真正的中文；那 12 条判据改判 objectName（它们不判措辞）。"""
+        _proc, block = self.loaded(**env_for("zh"))
+        self.assertEqual(",".join(text_of(self.table, "menu." + name, "zh")
+                                  for name in ("file", "edit", "view", "help")),
+                         block["titles"]["menu_titles"],
+                         "中文下菜单标题不是目录里 zh 那一列：%s" % describe(block))
+        _proc2, english = self.loaded(**env_for("en"))
+        self.assertEqual("File,Edit,View,Help", english["titles"]["menu_titles"],
+                         "英文下菜单标题不是目录里 en 那一列：%s" % describe(english))
 
     def test_a_language_without_a_translation_falls_back_to_english(self):
-        proc, report = self.probe_report(**env_for("fr"))
-        self.assertEqual("en", report["language"],
-                         "目录里没有 fr 那一列时必须落到英文：%s" % describe(report))
-        self.assertIn("fr", report["fallback"],
-                      "落到英文要说清是因为什么：%s" % describe(report))
-        self.assert_renders_column(report, "en", self.action_names_of(proc))
+        proc, block = self.loaded(**env_for("fr"))
+        self.assertEqual("en", block["head"]["language"],
+                         "目录里没有 fr 那一列时必须落到英文：%s" % describe(block))
+        self.assertIn("fr", block["head"]["fallback"],
+                      "落到英文要说清是因为什么：%s" % describe(block))
+        self.assert_renders_column(self, block, "en", action_names_of(proc))
 
     def test_a_missing_catalog_is_visible_and_still_renders(self):
         missing = os.path.join(TMP, "no-such-catalog.tsv")
         proc = run_probe(**env_for("zh", missing))
-        report = i18n_line(proc)
+        block = i18n_blocks(proc)["window i18n"]
+        head, titles, panels = block["head"], block["titles"], block["panels"]
         self.assertEqual(proc.returncode, 0,
                          "没有语言目录时窗口不许崩（rc 必须还是 0）：\n%s" % probe_blob(proc))
-        self.assertEqual("missing", report["catalog"], "目录明明读不到却报 loaded：%s" % describe(report))
-        self.assertEqual("0", report["entries"], "没读到目录却有条目：%s" % describe(report))
-        self.assertIn("catalog", report["notice"], "缺目录这件事必须看得见：%s" % describe(report))
-        self.assertIn("no-such-catalog.tsv", report["notice"],
-                      "缺目录那句话要点名试过哪一条：%s" % describe(report))
-        self.assertIn(report["notice"], report["status_label"],
-                      "状态栏那一格也要看得见（活控件读数）：%s" % describe(report))
-        self.assertEqual("window.title", report["window_title"],
-                         "目录读不到时窗口标题该渲染 key 本身（不许空白）：%s" % describe(report))
-        self.assertEqual("menu.file,menu.edit,menu.view,menu.help", report["menu_titles"],
-                         "目录读不到时菜单标题该渲染 key 本身：%s" % describe(report))
+        self.assertEqual("missing", head["catalog"], "目录明明读不到却报 loaded：%s" % describe(block))
+        self.assertEqual("0", head["entries"], "没读到目录却有条目：%s" % describe(block))
+        self.assertIn("catalog", head["notice"], "缺目录这件事必须看得见：%s" % describe(block))
+        self.assertIn("no-such-catalog.tsv", head["notice"],
+                      "缺目录那句话要点名试过哪一条：%s" % describe(block))
+        self.assertIn(head["notice"], titles["status_label"],
+                      "状态栏那一格也要看得见（活控件读数）：%s" % describe(block))
+        self.assertEqual("window.title", titles["window_title"],
+                         "目录读不到时窗口标题该渲染 key 本身（不许空白）：%s" % describe(block))
+        self.assertEqual("menu.file,menu.edit,menu.view,menu.help", titles["menu_titles"],
+                         "目录读不到时菜单标题该渲染 key 本身：%s" % describe(block))
         for field in ("window_title", "menu_titles", "docks", "status_label", "action_labels"):
-            self.assertTrue(report[field].strip(), "%s 渲染成了空白" % field)
-        for name, shown in zip(self.action_names_of(proc), report["action_labels"].split("|")):
-            self.assertEqual("action." + name[len(ACTION_PREFIX):], shown,
-                             "目录读不到时动作 %s 该渲染 key 本身：%r" % (name, shown))
+            self.assertTrue(titles[field].strip(), "%s 渲染成了空白" % field)
+        for name, shown in block["tips"].items():
+            self.assertEqual("action_tip." + key_suffix(name, ACTION_PREFIX), shown,
+                             "目录读不到时状态提示该渲染 key 本身：%r" % shown)
+        self.assertEqual("timeline.no_session", panels["timeline_data"],
+                         "目录读不到时时间轴那一格该渲染 key 本身：%r" % panels["timeline_data"])
 
     def test_a_key_missing_from_the_catalog_renders_the_key_itself(self):
         os.makedirs(TMP, exist_ok=True)
@@ -647,14 +869,53 @@ class LanguageSelectionTest(unittest.TestCase):
                          % (victim, len(everything) - len(kept)))
         with open(trimmed, "w", encoding="utf-8", newline="\n") as handle:
             handle.writelines(kept)
-        proc, report = self.probe_report(**env_for("en", trimmed))
-        docks = report["docks"].split("|")
+        _proc, block = self.loaded(**env_for("en", trimmed))
+        docks = block["titles"]["docks"].split("|")
         self.assertEqual(victim, docks[2],
                          "目录里删掉 %s 之后，面板标题该渲染 key 本身而不是空白：%s" % (victim, docks))
         self.assertEqual([text_of(self.table, "dock." + name, "en") for name in ("outliner", "properties")],
                          docks[:2], "只删一个 key 不该动另外两个面板：%s" % docks)
-        self.assertEqual(str(len(self.table) - 2), report["entries"],
-                         "删掉 %s 的两行之后目录的条目数应该少 2：%s" % (victim, describe(report)))
+        self.assertEqual(str(len(self.table) - 2), block["head"]["entries"],
+                         "删掉 %s 的两行之后目录的条目数应该少 2：%s" % (victim, describe(block)))
+
+    def test_clicking_the_language_cell_repaints_with_no_restart(self):
+        """状态栏那一格点一下就换语言：同一进程里，窗口标题 / 菜单 / 面板标题 / 动作文本全变。"""
+        proc, blocks = self.probe(**env_for("zh", clicks=1))
+        self.assertIn("window i18n after-clicks clicks=1", blocks,
+                      "点过之后探针应当打出第二段读数（after-clicks）：%s" % sorted(blocks))
+        before = blocks["window i18n"]
+        after = blocks["window i18n after-clicks clicks=1"]
+        self.assertEqual("zh", before["head"]["language"], "点之前应当是中文：%s" % describe(before))
+        self.assertEqual("en", after["head"]["language"],
+                         "点一下之后应当是英文（同一个进程，不许重启）：%s" % describe(after))
+        # window_title 是品牌名，两列相同，它不会变；菜单标题现在会变（zh ⇄ en）。
+        for field in ("menu_titles", "docks", "status_label", "action_labels"):
+            self.assertNotEqual(before["titles"][field], after["titles"][field],
+                                "点一下之后 %s 没有变：改语言要立刻看得到" % field)
+        self.assertEqual(status_label_expected(self.table, "en"), after["titles"]["status_label"],
+                         "点过之后状态栏那一格没有跟着重画：%s" % describe(after))
+        self.assert_renders_column(self, after, "en", list(before["tips"]))
+        self.assertEqual(text_of(self.table, "export.progress.tooltip", "en"),
+                         after["panels"]["progress_tip"],
+                         "点过之后进度条的悬浮提示没有跟着重画：%r" % after["panels"]["progress_tip"])
+        self.assertNotEqual(before["panels"]["timeline_data"], after["panels"]["timeline_data"],
+                            "点过之后时间轴那一格没有跟着重画：%r" % after["panels"]["timeline_data"])
+        proc2, blocks2 = self.probe(**env_for("zh", clicks=2))
+        back = blocks2["window i18n after-clicks clicks=2"]
+        self.assertEqual("zh", back["head"]["language"],
+                         "点两下应当回到中文：%s" % describe(back))
+        self.assertEqual(proc.returncode, proc2.returncode,
+                         "点语言不许改变探针的结论（两个 rc 必须一样）")
+
+    def test_the_language_cell_is_a_button_and_the_click_is_a_real_click(self):
+        """反证：那一格必须真的是个按钮（不是标签），且点击走的是 set_language 那条公共路。"""
+        _proc, block = self.loaded(**env_for("zh"))
+        self.assertIn("语言：", block["titles"]["status_label"],
+                      "状态栏那一格没有说出现在用的是哪一种语言：%s" % describe(block))
+        _proc2, blocks = self.probe(**env_for("zh", clicks=1))
+        self.assertIn("Language:", blocks["window i18n after-clicks clicks=1"]["titles"]["status_label"],
+                      "点一下之后那一格没有换成另一种语言的说法：%s"
+                      % describe(blocks["window i18n after-clicks clicks=1"]))
 
 
 class CatalogReachabilityTest(unittest.TestCase):

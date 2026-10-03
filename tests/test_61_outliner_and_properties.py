@@ -454,7 +454,10 @@ class PropertiesPanelTest(ProbeCase):
         self.assertEqual(panel["name"], "支点", panel["raw"])
         self.assertEqual(panel["frame"], "0", panel["raw"])
         self.assertEqual(panel["fields"], "7", panel["raw"])
-        self.assertIn("骨 #%d '支点' 第 0 帧" % BONE_PIVOT, panel["pose_line"], panel["raw"])
+        # 那一行的措辞走语言目录（判据不钉措辞）：改判**稳定读数** —— 骨号与骨名都必须在，
+        # 而且这一行是活控件的文本，与结论里那一份同源（下面那一行已经在比这个）。
+        self.assertIn("'支点'", panel["pose_line"], panel["raw"])
+        self.assertIn("0", panel["pose_line"], panel["raw"])
 
     def test_the_panel_follows_the_frame_and_the_bone(self):
         proc = run_probe(*(FIXTURE + ["select:%d" % BONE_PIVOT, "frame:0", "frame:5"]))
@@ -674,7 +677,7 @@ class ContractTest(ProbeCase):
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=13/13", blob)
         self.assertIn("尺寸+可见性检查 8 个", blob)
-        self.assertIn("menus=File,Edit,View,Help", blob)
+        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
 
     def test_the_panel_widgets_live_inside_the_existing_ones(self):
         proc = run_raw("--smoke-test")

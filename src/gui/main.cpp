@@ -11,6 +11,7 @@
 #include <QtWidgets/QMainWindow>
 #include <QtWidgets/QProgressBar>
 #include <QtWidgets/QStatusBar>
+#include <QtWidgets/QToolButton>
 #include <QtWidgets/QVBoxLayout>
 #include <QtWidgets/QWidget>
 
@@ -59,6 +60,18 @@ void use_offscreen_unless_overridden()
     if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM")) {
         qputenv("QT_QPA_PLATFORM", "offscreen");
     }
+}
+
+// 判据用：$MMDM_UI_LANG_CLICKS=<n> 让探针真的点 n 次状态栏那个语言按钮
+// （QAbstractButton::click() 与人手点同一条路：clicked -> set_language -> retranslate_ui），
+// 用来判「改语言不必重启」。不给或给 0 = 一次都不点，默认路径不受影响。
+int language_clicks()
+{
+    const QByteArray raw = qgetenv("MMDM_UI_LANG_CLICKS");
+    if (raw.isEmpty()) return 0;
+    bool ok = false;
+    const int count = raw.toInt(&ok);
+    return ok && count > 0 ? count : 0;
 }
 
 int printVersion()
@@ -626,8 +639,10 @@ void print_timeline_evidence(mmdm::gui::MainWindow& window, std::size_t index)
     const mmdm::gui::TimelinePanel::Report report = panel != nullptr ? panel->report()
                                                                      : mmdm::gui::TimelinePanel::Report{};
     const int panel_frame = panel != nullptr ? panel->frame() : -1;
+    // 界面文案走语言目录 ⇒ 这里比的是 tr()，不是一句手抄的中文字面量（否则判据会跟着机器区域走）。
     const bool live_says_no_session =
-        live_label_text(window, mmdm::gui::TimelinePanel::kFrameName).contains(QString::fromUtf8("没有会话"));
+        live_label_text(window, mmdm::gui::TimelinePanel::kFrameName) ==
+        mmdm::gui::i18n::tr("timeline.no_session_short");
     const bool matched = panel != nullptr &&
                          (report.has_session
                               ? (panel_frame == session_frame)
@@ -650,7 +665,8 @@ void print_timeline_live_evidence(mmdm::gui::MainWindow& window, std::size_t ind
     const QString frame_label = live_label_text(window, mmdm::gui::TimelinePanel::kFrameName);
     const QString time_label = live_label_text(window, mmdm::gui::TimelinePanel::kTimeName);
     const QString data_label = live_label_text(window, mmdm::gui::TimelinePanel::kDataName);
-    const bool says_no_session = frame_label.contains(QString::fromUtf8("没有会话"));
+    // 这一格是界面文案：拿 tr() 比，不许拿一句手抄的中文字面量比（那会让判据跟着机器区域走）。
+    const bool says_no_session = frame_label == mmdm::gui::i18n::tr("timeline.no_session_short");
     const bool no_session = says_no_session && !report.has_session;
     std::printf("[TIMELINE-LIVE] window op %d no_session=%d frame_label=%s time_label=%s data_label=%s "
                 "slider=%d range=%d..%d\n",
@@ -1139,7 +1155,27 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
                 window.session().profile_choice().c_str(), args.profile_given ? 1 : 0,
                 mmdm::gui::kAppSessionProfileDefault);
 
-    std::printf("%s\n", qPrintable(mmdm::gui::i18n_report(window)));
+    std::printf("%s\n", qPrintable(mmdm::gui::i18n_report(window, QString::fromUtf8("window i18n"))));
+    std::fflush(stdout);
+
+    const int clicks = language_clicks();
+    for (int i = 0; i < clicks; ++i) {
+        QToolButton* cell = window.findChild<QToolButton*>(QString::fromUtf8("mmdm_statusbar_language"));
+        if (cell == nullptr) {
+            std::fprintf(stderr, "[FAIL] $MMDM_UI_LANG_CLICKS=%d：状态栏上找不到那个语言按钮"
+                         "（mmdm_statusbar_language 不在树上，rc=2）\n", clicks);
+            std::fflush(stderr);
+            return 2;
+        }
+        cell->click();
+        app.processEvents(QEventLoop::AllEvents);
+    }
+    if (clicks > 0) {
+        const QString clicked = QString::fromUtf8("window i18n after-clicks clicks=%1").arg(clicks);
+        std::printf("%s\n", qPrintable(mmdm::gui::i18n_report(window, clicked)));
+        std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, clicked)));
+    }
+    std::fflush(stdout);
 
     if (!headless) {
         const bool drew = window.wait_for_viewport_frames(kWindowProbeWaitMillis);
@@ -1177,6 +1213,7 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
 
     const mmdm::gui::ActionReport actions = mmdm::gui::action_report(window);
     std::printf("%s\n", actions.lines.c_str());
+    std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, QString::fromUtf8("window i18n"))));
     bool failed = false;
     if (!actions.ok) {
         std::fprintf(stderr, "[FAIL] gui window probe: %zu 个菜单动作没通过（见上面逐条点名；rc=1）\n",
@@ -1278,6 +1315,11 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
             }
         }
     }
+
+    // 跑完 op 之后再报一次界面文本：面板里那几句是**有会话时**才刷新的，起步那一次读到的是空会话。
+    std::printf("%s\n", qPrintable(mmdm::gui::i18n_report(window, QString::fromUtf8("window i18n after-ops"))));
+    std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, QString::fromUtf8("window i18n after-ops"))));
+    std::fflush(stdout);
 
     const std::string final_upload = viewport_fingerprint(window);
     std::printf("[STATE] window app-session %s upload=%s\n", window.session().state_text().c_str(),

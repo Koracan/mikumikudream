@@ -20,6 +20,7 @@ class QMenu;
 class QPlainTextEdit;
 class QProgressBar;
 class QStatusBar;
+class QToolButton;
 class QTreeWidget;
 
 namespace mmdm {
@@ -129,7 +130,7 @@ private:
     QDockWidget* dock_properties_ = nullptr;
     QTreeWidget* outliner_tree_ = nullptr;     // 键位契约里那一个（面板粘在它上面）
     QStatusBar* status_ = nullptr;
-    QLabel* status_language_ = nullptr;   // 状态栏常驻那一格：现在用的是哪一种语言
+    QToolButton* status_language_ = nullptr;   // 状态栏常驻那一格：现在用的是哪一种语言（点一下换）
     int language_hook_ = -1;
     QDockWidget* dock_help_ = nullptr;
     QPlainTextEdit* help_text_ = nullptr;
@@ -144,7 +145,11 @@ private:
 
 QString menu_titles(const QMainWindow& window);
 
-QString i18n_report(const QMainWindow& window);
+// 探针读数（tag 是这一段的前缀，例如 "window i18n" / "window i18n after-clicks clicks=1"）。
+QString i18n_report(const QMainWindow& window, const QString& tag);
+
+// 状态提示一行一个动作；探针把它打在动作清单之后（理由见 .cpp 里那一句）。
+QString i18n_tip_report(const QMainWindow& window, const QString& tag);
 
 QString smoke_report(const QMainWindow& window);
 

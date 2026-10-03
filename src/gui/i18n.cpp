@@ -173,6 +173,19 @@ QString tr(const std::string& key) {
 
 QString tr(const char* key) { return tr(std::string(key != nullptr ? key : "")); }
 
+// 动作那一族的 key 从稳定名长出来：app_actions() 的 name 是**唯一**那份来源，菜单项上印的、
+// 报告里"还没做"那一行、以及打包器读到的 therefore 是同一份查表（不许两边各写一份文案）。
+std::string action_key_suffix(const std::string& name) {
+    const std::string prefix = "mmdm_action_";
+    return name.rfind(prefix, 0) == 0 ? name.substr(prefix.size()) : name;
+}
+
+QString action_label(const std::string& name) { return tr("action." + action_key_suffix(name)); }
+
+QString action_tip(const std::string& name) { return tr("action_tip." + action_key_suffix(name)); }
+
+std::vector<std::string> supported_languages() { return {kDefaultLanguage, "zh"}; }
+
 void set_language(Language value) {
     State& current = state();
     if (current.language == value) return;

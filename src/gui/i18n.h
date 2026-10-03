@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <functional>
 #include <string>
+#include <vector>
 
 namespace mmdm {
 namespace gui {
@@ -29,6 +30,14 @@ void set_language(Language language);
 // 改语言之后窗口要重画的那些标题（Qt 自己管的那些）靠这个钩子；返回句柄，窗口析构时还回去。
 int on_language_changed(std::function<void()> hook);
 void forget_language_hook(int handle);
+
+// 动作那一族的 key 从**稳定名**长出来（app_actions() 里的 name）：菜单项上印的那一句（label）
+// 与报告 / 状态提示用的那句人话（what）都从这里取，于是渲染、报告与打包器读到的永远是同一份。
+QString action_label(const std::string& name);
+QString action_tip(const std::string& name);
+
+// 目录里该有哪些语言（打包器按它枚举：一份语言一个 README 版本）。
+std::vector<std::string> supported_languages();
 
 struct Catalog {
     std::string candidate;   // 试过的那一条路径（相对写法：不含构建机前缀）
