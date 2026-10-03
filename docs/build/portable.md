@@ -72,6 +72,23 @@
 
 `tools/portable_common.py` 的 `write_zip` 钉死四件事：文件顺序 = 按路径排序；mtime = 常量 1980-01-01 00:00:00；压缩级别 = deflate 9；zip 元数据（`create_system = 0`、`external_attr = 0`、不加 extra field、不写目录条目）。生成时间不在包里：`generated_at` 住在包外的 `build-info.json` 里（清单里搜不到 `generated_at` / `2026-`，有判据）。
 
+### exe 的字节在**链接期**就定下来了
+
+链接器默认把构建时刻写进 PE 头：同一份源码、同一批目标文件，再链一次会得到**不同的 exe**。
+我们自己的可执行 target 全部带 MSVC 的 `/Brepro`（`cmake/mmdm_common.cmake` 的
+`mmdm_apply_common_settings`），所以"再链一次"必须逐字节相同 —— 上面"重打一次逐位相同"
+那条判据要真的成立，先得有这一条。
+
+自己验一遍（只删 exe，不重编译；两个 sha256 必须相同）：
+
+    del build\mmdm.exe && cmd //c "tools\build.bat" && sha256sum build\mmdm.exe
+    del build\mmdm.exe && cmd //c "tools\build.bat" && sha256sum build\mmdm.exe
+
+判据分两半：快档的**形状臂**读构建系统生成的那张图（`tests/test_85_link_determinism_flag.py`：
+每条 link.exe 的链接行都要带那个开关）；全量档的**重链臂**真的链两次比字节
+（`tests/test_86_deterministic_relink.py`，在探针构建目录里跑，不碰 `build\` 与
+`build\portable-build\`）。
+
 ## 依赖清单（每项都有判据）
 
 - **Qt 6.11.2（qtbase）**：白名单在 `tools/portable_common.py` 的 `QT_DLL_WHITELIST` + `QT_PLUGIN_WHITELIST`（逐文件列）。取候选用 `windeployqt --dry-run --list relative`，然后双向核对：白名单里每一条要么在候选里、要么在 `QT_EXTRA` 里有理由；它列的每一条要么在白名单里、要么在 `QT_DROPPED` 里有理由（多余一条就红）。不收 `sqldrivers/`、`translations/`、`dxcompiler.dll`、`d3dcompiler_47.dll`、一切 Qt debug DLL。Qt 版本由 `tools/verify_qt.py` 判（读安装记录并核每个必需文件的 sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单里并写明理由（GUI 在 `QT_QPA_PLATFORM` 为空时自己设 offscreen，只收 qwindows 的包起不来）。
