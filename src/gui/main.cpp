@@ -61,17 +61,15 @@ void printUsage()
 //   这张表是 argv 解析器接受的那份名字集合，判据把它与解析器逐名双向核对。
 static const char *const kFlagNames[] = {
 "-h", "-v",
-"--camera", "--camera-aspect", "--end", "--frame",
+"--camera", "--end", "--frame",
 "--gizmo-dump", "--gizmo-op", "--gizmo-probe", "--gizmo-radius",
 "--gizmo-shot", "--gizmo-shot-before", "--gizmo-window", "--help",
 "--ik-graph", "--ik-graph-out", "--instances",
-"--model", "--motion", "--no-frame-cache",
-"--profile", "--project-load", "--project-save",
-"--project-write-graph", "--project-write-motion", "--python",
+"--model", "--motion",
+"--profile",
+"--python",
 "--rhi", "--rhi-probe", "--screenshot", "--screenshot-size",
 "--self-test", "--smoke-test", "--start", "--substeps",
-"--timeline-dump", "--timeline-play", "--timeline-probe",
-"--timeline-scrub", "--timeline-shot", "--timeline-window",
 "--version",
 "--viewport-dump", "--viewport-print-vertices", "--viewport-render",
 "--viewport-shot", "--viewport-size", "--window-op",
@@ -79,14 +77,13 @@ static const char *const kFlagNames[] = {
 };
 
 static const char *const kFlagsWithValue[] = {
-"--camera", "--camera-aspect", "--end", "--frame",
+"--camera", "--end", "--frame",
 "--gizmo-dump", "--gizmo-op", "--gizmo-radius", "--gizmo-shot",
 "--gizmo-shot-before", "--ik-graph", "--ik-graph-out", "--instances",
-"--model", "--motion", "--profile", "--project-load",
-"--project-save", "--project-write-graph", "--project-write-motion",
+"--model", "--motion", "--profile",
 "--python", "--rhi", "--screenshot", "--screenshot-size",
-"--start", "--substeps", "--timeline-dump", "--timeline-play",
-"--timeline-scrub", "--timeline-shot", "--viewport-dump",
+"--start", "--substeps",
+"--viewport-dump",
 "--viewport-print-vertices", "--viewport-shot", "--viewport-size",
 "--window-op", "--window-shot",
 };
@@ -560,8 +557,6 @@ WindowArgs parse_window_args(int argc, char** argv)
         }
         if (arg == "--version" || arg == "-v" || arg == "--self-test" || arg == "--smoke-test" ||
             arg == "--screenshot" || arg == "--screenshot-size" || arg == "--python" ||
-            arg == "--timeline-dump" || arg == "--timeline-scrub" || arg == "--timeline-play" ||
-            arg == "--timeline-window" || arg == "--timeline-probe" || arg == "--no-frame-cache" ||
             arg == "--gizmo-dump" || arg == "--gizmo-probe" || arg == "--gizmo-window" ||
             arg == "--viewport-dump" || arg == "--viewport-render" || arg == "--rhi-probe" ||
             arg == "--rhi") {
@@ -1577,6 +1572,20 @@ int run_gui_entry(const mmdm::gui::Entry& entry, const std::vector<std::string>&
         }
         return runScreenshot(request, argc, argv);
     }
+    //   时间轴的三个形态（数据路径 / 真窗口 / 探针）是三个入口，参数表共用「会话来源」那份
+    //   参数组。参数表与「未声明就点名拒绝」在上面已经过了一遍，这里只把文本变成会话请求。
+    if (entry.name == "timeline_dump" || entry.name == "timeline_window" ||
+        entry.name == "timeline_probe") {
+        mmdm::gui::TimelineArgs timeline;
+        std::string message;
+        if (!mmdm::gui::timeline_args_from_entry(entry.name, parsed, &timeline, &message)) {
+            std::fprintf(stderr, "%s\n", message.c_str());
+            std::fflush(stderr);
+            return mmdm::exit_code_refused();
+        }
+        use_offscreen_unless_overridden();
+        return mmdm::gui::run_timeline_mode(timeline, argc, argv);
+    }
     // 声明里有、这里没有实现的入口：当场点名，绝不静默跑成别的东西。
     std::fprintf(stderr,
                  "[FAIL] entry '%s' is declared, but this front end has no implementation for it "
@@ -1666,21 +1675,6 @@ int main(int argc, char** argv)
         }
         use_offscreen_unless_overridden();
         return mmdm::gui::run_viewport_mode(viewport, argc, argv);
-    }
-
-    const mmdm::gui::TimelineArgs timeline = mmdm::gui::parse_timeline_args(argc, argv);
-    if (timeline.requested) {
-        if (timeline.error) {
-            std::fprintf(stderr, "%s\n", timeline.message.c_str());
-            printUsage();
-            return timeline.exit_code;
-        }
-        if (timeline.help) {
-            printUsage();
-            return 0;
-        }
-        use_offscreen_unless_overridden();
-        return mmdm::gui::run_timeline_mode(timeline, argc, argv);
     }
 
     const WindowArgs window_probe = parse_window_args(argc, argv);

@@ -121,7 +121,7 @@ def timeline_dump(name, model, motion, *extra, env=None):
     path = os.path.join(TMP, name + ".json")
     if os.path.exists(path):
         os.remove(path)
-    proc = run_gui("--timeline-dump", path, "--model", model, "--motion", motion, *extra, env=env)
+    proc = run_gui("timeline_dump", "--output", path, "--model", model, "--motion", motion, *extra, env=env)
     return proc, read_json(path)
 
 
@@ -532,7 +532,7 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
         bone, frame = self.replace_key["bone"], self.replace_key["frame"]
         key = self.replace_key
         proc_ref, ref = timeline_dump("c5-reference", self.model, self.source,
-                                      "--profile", "none", "--timeline-scrub", str(frame))
+                                      "--profile", "none", "--scrub", str(frame))
         self.assertEqual(proc_ref.returncode, 0, text_of(proc_ref))
         reference_pose = ref["requests"][0]["frames"]["pose_sha256"]
         proc, data = self.undo_run("c5-edit-undo", [setkey_op(bone, frame, "9,-9,9", "0,0,0,1"), "undo"])
@@ -585,7 +585,7 @@ class ScrubDoesNotTouchTheStackTest(UndoCase):
 
     def test_6_pure_timeline_scrub_leaves_the_stack_empty(self):
         proc, data = timeline_dump("c6-timeline-scrub", self.model, self.source,
-                                   "--profile", "none", "--timeline-scrub", "100,5,100")
+                                   "--profile", "none", "--scrub", "100,5,100")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(data["schema"], TIMELINE_SCHEMA)
         self.assertTrue(data["edit_unchanged"], "擦洗改了编辑数据")
@@ -599,7 +599,7 @@ class ScrubDoesNotTouchTheStackTest(UndoCase):
 
     def test_6_the_write_edit_injection_is_still_caught_and_does_not_enter_the_stack(self):
         proc, data = timeline_dump("c6-write-edit-injection", self.model, self.source,
-                                   "--profile", "none", "--timeline-scrub", "2",
+                                   "--profile", "none", "--scrub", "2",
                                    env={"MMDM_TIMELINE_WRITE_EDIT": "2"})
         self.assertEqual(proc.returncode, 1, "注入之后没有判红：%s" % text_of(proc))
         self.assertFalse(data["edit_unchanged"], "注入写了一个键，摘要却没变")
@@ -719,7 +719,7 @@ class AppendixTest(UndoCase):
         self.assertEqual(first["undo_cursor"], 0)
         self.assertEqual(first["undo_top"], "")
         proc3, data3 = timeline_dump("a2-shrink-load-time", self.model, self.source,
-                                     "--profile", "none", "--timeline-scrub", "0",
+                                     "--profile", "none", "--scrub", "0",
                                      env={"MMDM_TIMELINE_SHRINK_LAST_FRAME": "1"})
         self.assertEqual(proc3.returncode, 0, text_of(proc3))
         self.assertGreaterEqual(data3["undo_depth"], 1,
@@ -765,9 +765,9 @@ class EditDigestCoverageTest(unittest.TestCase):
         struct.pack_into("<f", data, record + 4, old + 5.0)
         with open(edited, "wb") as handle:
             handle.write(bytes(data))
-        proc_a, dump_a = timeline_dump("digest-camera-a", PENDULUM_PMX, original, "--timeline-scrub", "0")
-        proc_b, dump_b = timeline_dump("digest-camera-b", PENDULUM_PMX, control, "--timeline-scrub", "0")
-        proc_c, dump_c = timeline_dump("digest-camera-c", PENDULUM_PMX, edited, "--timeline-scrub", "0")
+        proc_a, dump_a = timeline_dump("digest-camera-a", PENDULUM_PMX, original, "--scrub", "0")
+        proc_b, dump_b = timeline_dump("digest-camera-b", PENDULUM_PMX, control, "--scrub", "0")
+        proc_c, dump_c = timeline_dump("digest-camera-c", PENDULUM_PMX, edited, "--scrub", "0")
         for proc in (proc_a, proc_b, proc_c):
             self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(dump_b["edit_before_sha256"], dump_a["edit_before_sha256"],
@@ -782,7 +782,7 @@ class EditDigestCoverageTest(unittest.TestCase):
 
     def test_the_graph_slot_is_named_and_the_ticket_15_literal_is_rerecorded(self):
         proc, data = timeline_dump("digest-pendulum-scrub5", PENDULUM_PMX, PENDULUM_VMD,
-                                   "--timeline-scrub", "5")
+                                   "--scrub", "5")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(data["edit_graph"], "graph=absent",
                          "图那一格不是点名的取值：%r" % (data["edit_graph"],))

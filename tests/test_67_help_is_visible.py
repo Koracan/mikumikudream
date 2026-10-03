@@ -486,11 +486,17 @@ def read_gui_source(name):
         return handle.read()
 
 
+#   「argv 解析器逐个比对过的那份长名集合」：**比对**的那一份。写成 arg == "--name" 的名字才是
+#   解析器真的在比的那一个；一句判决文本里点到的名字（"this parameter belongs to another entry"）
+#   不是 flag —— 它由入口表比（第二段渲染），由 tests/test_87_gui_entries.py 的双向判据钉住。
+FLAG_COMPARISON = re.compile(r'\barg\s*==\s*"(--[a-z][a-z0-9-]*)"')
+
+
 def parsed_flag_names():
     """argv 解析器逐个比对过的那份长名集合 —— 「mmdm_gui 接受什么」的声明，不是帮助自己说的。"""
     names = set()
     for name in PARSER_SOURCES:
-        names.update(QUOTED_LONG_FLAG.findall(read_gui_source(name)))
+        names.update(FLAG_COMPARISON.findall(read_gui_source(name)))
     return names
 
 
@@ -585,10 +591,13 @@ class TheHelpLineShapeTest(unittest.TestCase):
         self.assertEqual(shape_problems(self.text, self.declared), [])
 
     def test_the_rules_reach_something_to_judge(self):
+        #   下面两个下限随**迁移**一起下移：一个族迁成入口之后，它那一段 flag 用法就不再出现在
+        #   第一段帮助里（那份参数表现在由 "mmdm_gui --help <入口>" 渲染，由入口那张双向判据钉住），
+        #   所以「行首的名字」与「行数」都会变少。它们量的是"判据还扫得到东西"，不是契约本身。
         lines = self.text.split("\n")
         widest = max(len(line.encode("utf-8")) for line in lines)
-        self.assertGreaterEqual(len(lines), 80, "帮助只剩 %d 行：形状判据会扫个空" % len(lines))
-        self.assertGreaterEqual(len(entry_line_names(self.text)), 45,
+        self.assertGreaterEqual(len(lines), 100, "帮助只剩 %d 行：形状判据会扫个空" % len(lines))
+        self.assertGreaterEqual(len(entry_line_names(self.text)), 30,
                                 "行首的名字只有 %d 个" % len(entry_line_names(self.text)))
         self.assertGreater(widest, 100,
                            "最宽的一行只有 %d 字节 ⇒ 200 那条上限是一句空话" % widest)
@@ -637,9 +646,12 @@ class TheHelpLineShapeTest(unittest.TestCase):
                              "摘掉第 %d 行（%s）前面的换行之后「每个名字在行首」还是绿的"
                              % (number, match.group("name")))
             self.assertIn(match.group("name"), " ".join(problems))
-        self.assertGreaterEqual(checked, 38, "只走过了 %d 个行首，遍历没跑全" % checked)
+        #   两个下限同样随迁移下移（第一段里随一个族迁走而少掉的是它那一段 flag 用法），
+        #   而下面那份「在两段里各有一个行首」的名字表必须**每次按实测更新**：它就是"这一臂覆盖
+        #   变了"的读数，写死不放的意思是没人再看它。
+        self.assertGreaterEqual(checked, 28, "只走过了 %d 个行首，遍历没跑全" % checked)
         self.assertEqual(sorted(set(skipped)),
-                         ["--frame", "--ik-graph", "--model", "--motion", "--profile", "--start"],
+                         ["--ik-graph", "--model", "--motion", "--profile", "--start"],
                          "这些名字在两段里各有一个行首（摘掉一处还有另一处）⇒ 覆盖变了："
                          + repr(sorted(set(skipped))))
 

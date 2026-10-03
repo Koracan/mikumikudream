@@ -1,5 +1,6 @@
 #include "gui/entries.h"
 
+#include "gui/param_groups.h"   // 参数组：会话来源 / 请求序列 / 输出（声明只有那一份）
 #include "gui/screenshot.h"   // 截图宽高的默认值只有一个来源（--size 的那句帮助从这里取值）
 
 #include "operators/registry.h"   // exit_code_refused()：拒绝 = 2 只有那一份定义
@@ -43,6 +44,30 @@ const std::vector<Entry>& table()
              {"output", true, true, "where the PNG is written"},
              {"size", false, true, screenshot_size_help()},
          }},
+        //   时间轴的三个形态 = 三个入口。它们共享**会话来源**那份参数组（声明只有一份，在
+        //   gui/param_groups.cpp），于是「模型 / 动作 / 工程装载 / profile / 子步 / 起止帧 / 约束图 /
+        //   帧缓存 / 画面宽高比」这一个名字在这三个入口里是同一个意思、同一个默认值。
+        //   请求序列与输出是入口自己那部分：真窗口里是**人**在拖滑块，所以它不收请求序列，也不收输出
+        //   （那些参数在它那里无处可用 —— 收下却不用就是静默忽略，这里一律点名拒绝）。
+        {"timeline_dump", EntryVisibility::Internal,
+         "run the timeline with no display and write the data it would display as one JSON report: "
+         "every request's frame, the bone / vertex / normal / pose fingerprints, cache hit or miss, "
+         "where the physics world stopped and whether it was rebuilt",
+         entry_params({
+             {"output", true, true, "where that JSON report is written"},
+         }, session_source_params(), scrub_params(), play_params(), output_params())},
+        {"timeline_window", EntryVisibility::Visible,
+         "open a real window with a session on it, so the timeline can be scrubbed and played by hand",
+         entry_params({
+             {"frame", false, true, "the frame the cursor opens on (default: the session's first frame)"},
+             {"shot", false, true,
+              "save the window as a PNG so you can look at it; it is not an acceptance instrument"},
+         }, session_source_params())},
+        {"timeline_probe", EntryVisibility::Internal,
+         "build the widget tree with no display, find the timeline controls by objectName and really "
+         "drive them: set the frame, play, tick, pause, one line of live values per step",
+         entry_params({
+         }, scrub_params(), session_source_params())},
     };
     return kEntries;
 }

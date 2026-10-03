@@ -70,7 +70,7 @@ ACTION_LINE = re.compile(
 # 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
 # 会落产物的 op 不进账：第二次调用要的是**新产物**，不是上一次那一个。
 PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
-PRODUCT_MODES = ("--window-shot", "--screenshot", "--viewport-dump", "--timeline-dump",
+PRODUCT_MODES = ("--window-shot", "--screenshot", "--viewport-dump", "timeline_dump",
                  "--gizmo-dump", "--project-save")
 LAUNCHES = {}
 

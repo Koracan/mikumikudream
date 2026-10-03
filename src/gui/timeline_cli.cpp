@@ -68,451 +68,220 @@ void settle(QApplication &app) {
     for (int round = 0; round < 8; round++) app.processEvents(QEventLoop::AllEvents, 50);
 }
 
-}  // namespace
-
-std::string timeline_usage_text() {
-    return std::string(
-                                                                                          "  --timeline-dump <file.json>   无头数据路径：把「它实际拿去显示的那份数据」写成 JSON —— 每个请求的\n"
-               "                                帧号 + 骨/顶点/法线/姿态指纹 + 缓存命中与否 + 物理世界停在哪一帧 +\n"
-               "                                有没有回溯重建 + 有没有写编辑数据 + 帧号到时刻的精确有理数\n"
-               "  --timeline-scrub <帧[,帧...]> 擦洗序列：按给它的顺序逐个到达那些帧（逗号分隔的十进制帧号）\n"
-               "  --timeline-play <首>-<末>     顺序播放：从首帧起逐帧推进到末帧\n"
-               "  --timeline-probe              无头探针：offscreen 下建起控件树，按 objectName 找到时间轴控件，\n"
-               "                                真的调 set_frame / play / tick / pause，并把每一步的结果打出来\n"
-               "  --timeline-window             真窗口 + 会话：人拖滑块擦洗、点播放；可加 --timeline-shot <png>\n"
-               "  --timeline-shot <file.png>    只在 --timeline-window 下：把窗口存成 PNG（给眼睛看，不是验收）\n"
-               "  --no-frame-cache              关掉帧缓存（它只是加速器：关掉之后每个字节都必须一样）\n"
-               "  --camera-aspect <w/h>         会话相机矩阵用的画面宽高比（默认 1.6 = 1280/800，与视口默认尺寸同一\n"
-               "                                个数）。相机本身与它无关：这个数只进投影矩阵\n"
-               "  --model <pmx>                 模型（骨与顶点指纹来自求值器自己的蒙皮结果）\n"
-               "  --motion <vmd>                动作（可选；时间轴的末帧 = 动作的最后一帧）\n"
-               "  --start <n>                   起始帧（默认 0；起始帧照常推进 N 个子步）\n"
-               "  --end <n>                     末帧（默认 = 动作的最后一帧）\n"
-               "  --frame <n>                   只擦这一帧 / 真窗口打开时停在那一帧（默认 = --start）\n"
-               "  --profile <name|path>         物理 profile（默认 stable；none = 纯 FK/IK）。物理真的跑起来时才\n"
-               "                                看得见效果，所以默认真的推进物理\n"
-               "  --ik-graph <file.ikgraph>     把这个约束图交给会话持有：有了它，「抓 IK 骨的平移手柄」才是一条\n"
-               "                                接管手势（写键 + 图里落一条标记，撤销时两处一起回退）。没有它 ⇒\n"
-               "                                摘要里图那一格写 graph=absent\n"
-               "  --substeps <n>                每帧物理子步数（默认：profile 自己的默认 —— 子步数是物理离散化\n"
-               "                                的一部分；必须被 profile 接受；profile none 时给它\n"
-               "                                是拒绝 —— 没有步进器时它一个子步都不会走）\n"
-               "  --project-load <file.json>    从工程文件打开这个会话：模型引用按相对工程文件解析，动作本身内嵌在\n"
-               "                                文件里（GUI 从不写源 VMD：只存一个路径就会丢工作）。与 --model/\n"
-               "                                --motion/--start/--end/--profile/--substeps/--camera-aspect/\n"
-               "                                --ik-graph/--no-frame-cache 互斥（那些值都在文件里）。末帧是派生量：\n"
-               "                                装载之后从键重算\n"
-               "  --project-save <file.json>    跑完请求序列之后，把会话当前状态写成工程文件（保存不是可撤销动作）\n"
-               "  --project-write-motion <vmd>  把会话那份动作编码成 VMD 字节写出去\n"
-               "  --project-write-graph <ikgraph> 把会话那份图的文本写出去（没有图 ⇒ 点名拒绝）\n");
+// 拒绝的那一句只有这一处：入口名、判的是什么、以及「什么都没做」都在这里成型，
+// 退出码由派发处问注册表那唯一一份映射要（拒绝 = 2）。
+bool refuse(std::string *message, std::string text) {
+    *message = std::move(text);
+    return false;
 }
 
-TimelineArgs parse_timeline_args(int argc, char **argv) {
-    TimelineArgs args;
-    args.request.profile = "stable";
-    // N 不给默认常量：没点名时由 timeline.cpp 取 profile 自己的默认（同一个 profile 同一个离散化）。
+}  // namespace
 
-    bool started = false;
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg(argv[i]);
-        if (arg == "--timeline-dump" || arg == "--timeline-window" || arg == "--timeline-probe" ||
-            arg == "--timeline-scrub" || arg == "--timeline-play" || arg == "--no-frame-cache" ||
-            arg == "--project-load" || arg == "--project-save" || arg == "--project-write-motion" ||
-            arg == "--project-write-graph") {
-            started = true;
-            break;
-        }
+bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
+                              TimelineArgs *args, std::string *message) {
+    //   入口名就是形态：「三选一」不再是一份手抄的模式清单 —— 敲了哪个入口就跑哪个形态，
+    //   而「两个形态一次都用」是敲不出来的（入口名后面只跟 --key value）。
+    if (entry == "timeline_dump") {
+        args->mode = TimelineMode::Dump;
+    } else if (entry == "timeline_window") {
+        args->mode = TimelineMode::Window;
+    } else if (entry == "timeline_probe") {
+        args->mode = TimelineMode::Probe;
+    } else {
+        return refuse(message, "[FAIL] '" + entry + "' is not one of the timeline entries; nothing was done");
     }
-    if (!started) return args;   // 完全不管命令行（既有形状不变）
-    args.requested = true;
 
-    bool has_dump = false;
-    bool has_window = false;
-    bool has_probe = false;
-    bool has_scrub = false;
-    bool has_play = false;
-    bool has_frame = false;
-    bool has_end = false;
-    bool has_substeps = false;
-    bool no_frame_cache_seen = false;
-    bool has_start = false;
-    bool has_profile = false;
-    bool has_camera_aspect = false;
-    bool has_project_load = false;
-    bool has_project_save = false;
-    bool has_project_motion_out = false;
-    bool has_project_graph_out = false;
+    TimelineRequest &request = args->request;
 
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg(argv[i]);
-        const auto value = [&](const char *what, std::string *out) -> bool {
-            if (i + 1 >= argc) {
-                args.error = true;
-                args.exit_code = 2;
-                args.message = std::string("[FAIL] ") + what + " 需要一个值（" + arg + " 后面什么都没有）";
-                return false;
-            }
-            *out = argv[++i];
-            return true;
-        };
-        std::string text;
-        if (arg == "--timeline-dump") {
-            if (has_dump) {
-                args.error = true;
-                args.message = "[FAIL] --timeline-dump 给了两次（只认一个输出路径）";
-                return args;
-            }
-            if (!value("--timeline-dump", &text)) return args;
-            has_dump = true;
-            args.dump_path = QString::fromLocal8Bit(text.c_str());
-            continue;
-        }
-        if (arg == "--timeline-window") {
-            has_window = true;
-            continue;
-        }
-        if (arg == "--timeline-probe") {
-            has_probe = true;
-            continue;
-        }
-        if (arg == "--timeline-shot") {
-            if (!value("--timeline-shot", &text)) return args;
-            args.shot_path = QString::fromLocal8Bit(text.c_str());
-            continue;
-        }
-        if (arg == "--no-frame-cache") {
-            no_frame_cache_seen = true;
-            args.request.frame_cache = false;
-            continue;
-        }
-        if (arg == "--timeline-scrub") {
-            if (has_scrub) {
-                args.error = true;
-                args.message = "[FAIL] --timeline-scrub 给了两次（只认一个帧号序列）";
-                return args;
-            }
-            if (!value("--timeline-scrub", &text)) return args;
-            has_scrub = true;
-            std::size_t begin = 0;
-            while (begin <= text.size()) {
-                const std::size_t comma = text.find(',', begin);
-                const std::string piece = text.substr(begin, comma == std::string::npos
-                                                                 ? std::string::npos
-                                                                 : comma - begin);
-                long long frame = 0;
-                if (!parse_int_arg(piece, &frame) || frame < 0) {
-                    args.error = true;
-                    args.exit_code = 2;
-                    args.message = "[FAIL] --timeline-scrub 里的 '" + piece +
-                                   "' 不是非负十进制整数（语法：<帧[,帧...]>，例如 0,1,2,30）";
-                    return args;
-                }
-                TimelineRequestStep step;
-                step.kind = TimelineStepKind::Scrub;
-                step.first = static_cast<FrameIndex>(frame);
-                step.last = step.first;
-                args.request.steps.push_back(step);
-                if (comma == std::string::npos) break;
-                begin = comma + 1;
-            }
-            continue;
-        }
-        if (arg == "--timeline-play") {
-            if (has_play) {
-                args.error = true;
-                args.message = "[FAIL] --timeline-play 给了两次（只认一段 <首>-<末>）";
-                return args;
-            }
-            if (!value("--timeline-play", &text)) return args;
-            has_play = true;
-            const std::size_t dash = text.find('-', 1);
-            long long first = 0;
-            long long last = 0;
-            const std::string head = dash == std::string::npos ? text : text.substr(0, dash);
-            const std::string tail = dash == std::string::npos ? std::string() : text.substr(dash + 1);
-            if (!parse_int_arg(head, &first) || !parse_int_arg(tail, &last) || first < 0 || last < first) {
-                args.error = true;
-                args.exit_code = 2;
-                args.message = "[FAIL] --timeline-play 要的是 <首>-<末>（两个非负整数，末 >= 首），拿到 '" +
-                               text + "'";
-                return args;
-            }
-            TimelineRequestStep step;
-            step.kind = TimelineStepKind::Play;
-            step.first = static_cast<FrameIndex>(first);
-            step.last = static_cast<FrameIndex>(last);
-            args.request.steps.push_back(step);
-            continue;
-        }
-        if (arg == "--model") {
-            if (!value("--model", &args.request.model_path)) return args;
-            continue;
-        }
-        if (arg == "--motion") {
-            if (!value("--motion", &args.request.motion_path)) return args;
-            continue;
-        }
-        if (arg == "--ik-graph") {
-            if (!value("--ik-graph", &args.request.ik_graph_path)) return args;
-            continue;
-        }
-        if (arg == "--project-load") {
-            if (has_project_load) {
-                args.error = true;
-                args.exit_code = 2;
-                args.message = "[FAIL] --project-load 给了两次（只认一个工程文件）";
-                return args;
-            }
-            if (!value("--project-load", &args.request.project_load_path)) return args;
-            has_project_load = true;
-            continue;
-        }
-        if (arg == "--project-save") {
-            if (has_project_save) {
-                args.error = true;
-                args.exit_code = 2;
-                args.message = "[FAIL] --project-save 给了两次（只认一个输出路径）";
-                return args;
-            }
-            if (!value("--project-save", &args.request.project_save_path)) return args;
-            has_project_save = true;
-            continue;
-        }
-        if (arg == "--project-write-motion") {
-            if (has_project_motion_out) {
-                args.error = true;
-                args.exit_code = 2;
-                args.message = "[FAIL] --project-write-motion 给了两次（只认一个输出路径）";
-                return args;
-            }
-            if (!value("--project-write-motion", &args.request.project_motion_out)) return args;
-            has_project_motion_out = true;
-            continue;
-        }
-        if (arg == "--project-write-graph") {
-            if (has_project_graph_out) {
-                args.error = true;
-                args.exit_code = 2;
-                args.message = "[FAIL] --project-write-graph 给了两次（只认一个输出路径）";
-                return args;
-            }
-            if (!value("--project-write-graph", &args.request.project_graph_out)) return args;
-            has_project_graph_out = true;
-            continue;
-        }
-        if (arg == "--profile") {
-            if (!value("--profile", &args.request.profile)) return args;
-            has_profile = true;
-            continue;
-        }
-        if (arg == "--camera-aspect") {
-            if (!value("--camera-aspect", &text)) return args;
-            float aspect = 0.0f;
-            if (!parse_float_arg(text, &aspect) || !(aspect > 0.0f)) {
-                args.error = true;
-                args.exit_code = 2;
-                args.message = "[FAIL] --camera-aspect 需要一个 > 0 的数（宽/高，例如 1.6），拿到 '" + text +
-                               "'：会话相机矩阵的 aspect 是渲染细节，坏值不许静默夹取";
-                return args;
-            }
-            args.request.camera_aspect = aspect;
-            has_camera_aspect = true;
-            continue;
-        }
-        if (arg == "--start" || arg == "--end" || arg == "--frame" || arg == "--substeps") {
-            if (!value(arg.c_str(), &text)) return args;
+    //   会话来源那十项：入口表已经保证「哪个入口收哪个名字」（没声明的一律点名拒绝，退出码 2），
+    //   这里只把文本变成请求字段。含义与默认值住在那一份参数组声明里，不在这里重写一遍。
+    if (parsed.has("model")) request.model_path = parsed.value("model");
+    if (parsed.has("motion")) request.motion_path = parsed.value("motion");
+    if (parsed.has("project-load")) request.project_load_path = parsed.value("project-load");
+    //   输出那三项：这一次要把会话写成什么。它们在数据路径入口上真的写；另两个入口不声明它们
+    //   （在那里无处可用），所以不存在"收下却不用"的那种参数。
+    if (parsed.has("project-save")) request.project_save_path = parsed.value("project-save");
+    if (parsed.has("project-write-motion")) request.project_motion_out = parsed.value("project-write-motion");
+    if (parsed.has("project-write-graph")) request.project_graph_out = parsed.value("project-write-graph");
+    if (parsed.has("profile")) request.profile = parsed.value("profile");
+    if (parsed.has("ik-graph")) request.ik_graph_path = parsed.value("ik-graph");
+    if (parsed.has("no-frame-cache")) request.frame_cache = false;
+
+    if (parsed.has("start") || parsed.has("end") || parsed.has("substeps")) {
+        for (const char *const name : {"start", "end", "substeps"}) {
+            const std::string flag = std::string("--") + name;
+            if (!parsed.has(name)) continue;
+            const std::string text = parsed.value(name);
             long long number = 0;
             if (!parse_int_arg(text, &number)) {
-                args.error = true;
-                args.exit_code = 2;
-                args.message = "[FAIL] " + arg + " 需要一个十进制整数，拿到 '" + text + "'";
-                return args;
+                return refuse(message, "[FAIL] entry '" + entry + "' needs a decimal integer after " + flag +
+                                       ", got '" + text + "'; nothing was done");
             }
-            if (arg == "--start") {
-                if (number < 0) {
-                    args.error = true;
-                    args.exit_code = 2;
-                    args.message = "[FAIL] --start 不许是负数（时间轴是整数帧）";
-                    return args;
-                }
-                has_start = true;
-                args.request.start_frame = static_cast<int>(number);
-            } else if (arg == "--end") {
-                if (number < 0) {
-                    args.error = true;
-                    args.exit_code = 2;
-                    args.message = "[FAIL] --end 不许是负数（时间轴是整数帧）";
-                    return args;
-                }
-                has_end = true;
-                args.request.end_frame = static_cast<int>(number);
-            } else if (arg == "--frame") {
-                if (number < 0) {
-                    args.error = true;
-                    args.exit_code = 2;
-                    args.message = "[FAIL] --frame 不许是负数（时间轴是整数帧）";
-                    return args;
-                }
-                has_frame = true;
-                args.frame_hint = static_cast<int>(number);
-                args.frame_given = true;
-            } else {
+            if (flag == "--substeps") {
                 if (number < 1 || number > 1024) {
-                    args.error = true;
-                    args.exit_code = 2;
-                    args.message = "[FAIL] --substeps 要在 [1, 1024] 里，拿到 '" + text + "'";
-                    return args;
+                    return refuse(message, "[FAIL] entry '" + entry + "' needs --substeps in [1, 1024], got '" +
+                                           text + "'; nothing was done");
                 }
-                has_substeps = true;
-                args.request.substeps = static_cast<int>(number);
+                request.substeps = static_cast<int>(number);
+                continue;
             }
-            continue;
-        }
-        if (arg == "--help" || arg == "-h") {
-            args.help = true;
-            continue;
-        }
-        if (arg == "--version" || arg == "-v" || arg == "--self-test" || arg == "--smoke-test" ||
-            arg == "--python" || arg == "--screenshot" || arg == "--screenshot-size" ||
-            arg == "--viewport-dump" || arg == "--viewport-render" || arg == "--rhi-probe" ||
-            arg == "--viewport-shot" || arg == "--rhi" || arg == "--camera" ||
-            arg == "--instances" || arg == "--viewport-size" || arg == "--viewport-print-vertices") {
-            args.error = true;
-            args.exit_code = 1;
-            args.message = "[FAIL] " + arg +
-                           " 不能与时间轴模式同时用（时间轴模式只认 --timeline-* 与它们的数据参数；"
-                           "各模式见 --help）";
-            return args;
-        }
-        args.error = true;
-        args.exit_code = 2;
-        args.message = "[FAIL] 未知参数：" + arg;
-        return args;
-    }
-
-    if (has_project_load) {
-        const char *conflict = nullptr;
-        if (!args.request.model_path.empty()) conflict = "--model";
-        else if (!args.request.motion_path.empty()) conflict = "--motion";
-        else if (!args.request.ik_graph_path.empty()) conflict = "--ik-graph";
-        else if (has_start) conflict = "--start";
-        else if (has_end) conflict = "--end";
-        else if (has_profile) conflict = "--profile";
-        else if (has_substeps) conflict = "--substeps";
-        else if (has_camera_aspect) conflict = "--camera-aspect";
-        else if (no_frame_cache_seen) conflict = "--no-frame-cache";
-        if (conflict != nullptr) {
-            args.error = true;
-            args.exit_code = 2;
-            args.message = std::string("[FAIL] ") + conflict +
-                           " 不能与 --project-load 同时用：会话数据（模型/动作/起止帧/profile/substeps/"
-                           "camera-aspect/帧缓存/约束图）**都在工程文件里**，两个来源必然漂。"
-                           "要改这些值就改工程文件（例如 session.profile / scene.timeline.start），"
-                           "或者用 --model/--motion 那条路重开一个会话。";
-            return args;
+            if (number < 0) {
+                return refuse(message, "[FAIL] entry '" + entry + "' does not take a negative " + flag +
+                                       " (the timeline counts whole frames), got '" + text +
+                                       "'; nothing was done");
+            }
+            if (flag == "--start") {
+                request.start_frame = static_cast<int>(number);
+            } else {
+                request.end_frame = static_cast<int>(number);
+            }
         }
     }
+    if (parsed.has("frame")) {
+        const std::string text = parsed.value("frame");
+        long long number = 0;
+        if (!parse_int_arg(text, &number) || number < 0) {
+            return refuse(message, "[FAIL] entry '" + entry +
+                                   "' needs --frame as a non-negative decimal integer, got '" + text +
+                                   "'; nothing was done");
+        }
+        args->frame_hint = static_cast<int>(number);
+        args->frame_given = true;
+    }
+    if (parsed.has("camera-aspect")) {
+        const std::string text = parsed.value("camera-aspect");
+        float aspect = 0.0f;
+        if (!parse_float_arg(text, &aspect) || !(aspect > 0.0f)) {
+            return refuse(message, "[FAIL] entry '" + entry +
+                                   "' needs --camera-aspect as a number > 0 (width over height, for "
+                                   "example 1.6), got '" + text +
+                                   "': a bad aspect is never clamped silently; nothing was done");
+        }
+        request.camera_aspect = aspect;
+    }
 
+    if (parsed.has("scrub")) {
+        const std::string text = parsed.value("scrub");
+        std::size_t begin = 0;
+        while (begin <= text.size()) {
+            const std::size_t comma = text.find(',', begin);
+            const std::string piece = text.substr(begin, comma == std::string::npos
+                                                             ? std::string::npos
+                                                             : comma - begin);
+            long long frame = 0;
+            if (!parse_int_arg(piece, &frame) || frame < 0) {
+                return refuse(message, "[FAIL] entry '" + entry +
+                                       "' needs --scrub as non-negative decimal frames, comma separated "
+                                       "(for example 0,1,2,30); got '" + piece + "'; nothing was done");
+            }
+            TimelineRequestStep step;
+            step.kind = TimelineStepKind::Scrub;
+            step.first = static_cast<FrameIndex>(frame);
+            step.last = step.first;
+            request.steps.push_back(step);
+            if (comma == std::string::npos) break;
+            begin = comma + 1;
+        }
+    }
+    if (parsed.has("play")) {
+        const std::string text = parsed.value("play");
+        const std::size_t dash = text.find('-', 1);
+        long long first = 0;
+        long long last = 0;
+        const std::string head = dash == std::string::npos ? text : text.substr(0, dash);
+        const std::string tail = dash == std::string::npos ? std::string() : text.substr(dash + 1);
+        if (!parse_int_arg(head, &first) || !parse_int_arg(tail, &last) || first < 0 || last < first) {
+            return refuse(message, "[FAIL] entry '" + entry +
+                                   "' needs --play as <first>-<last> (two non-negative integers, last "
+                                   ">= first); got '" + text + "'; nothing was done");
+        }
+        TimelineRequestStep step;
+        step.kind = TimelineStepKind::Play;
+        step.first = static_cast<FrameIndex>(first);
+        step.last = static_cast<FrameIndex>(last);
+        request.steps.push_back(step);
+    }
+
+    if (args->mode == TimelineMode::Dump) {
+        args->dump_path = QString::fromStdString(parsed.value("output"));
+        if (request.steps.empty()) {
+            //   不给请求序列时的默认形状：起始帧上擦一次（与命令行的默认同义，不是"什么都不做"）。
+            TimelineRequestStep step;
+            step.kind = TimelineStepKind::Scrub;
+            step.first = static_cast<FrameIndex>(request.start_frame);
+            step.last = step.first;
+            request.steps.push_back(step);
+        }
+    }
+    if (parsed.has("shot")) {
+        args->shot_path = QString::fromStdString(parsed.value("shot"));
+    }
+
+    //   验收注入（只改"这一跑"的世界，不改产品）：三项各自只有一份认得出的取值。
     if (const char *corrupt = std::getenv("MMDM_TIMELINE_CACHE_CORRUPT");
         corrupt != nullptr && *corrupt != '\0') {
-        args.request.cache_corrupt = corrupt;
-        if (args.request.cache_corrupt != "off-by-one") {
-            args.error = true;
-            args.exit_code = 2;
-            args.message = "[FAIL] $MMDM_TIMELINE_CACHE_CORRUPT='" + args.request.cache_corrupt +
-                           "' 认不出来：只认 'off-by-one'";
-            return args;
+        request.cache_corrupt = corrupt;
+        if (request.cache_corrupt != "off-by-one") {
+            return refuse(message, "[FAIL] entry '" + entry + "' cannot read $MMDM_TIMELINE_CACHE_CORRUPT='" +
+                                   request.cache_corrupt + "': only 'off-by-one' is known; nothing was done");
         }
     }
     if (const char *base = std::getenv("MMDM_TIMELINE_TIME_BASE"); base != nullptr && *base != '\0') {
-        args.request.time_base = base;
-        if (args.request.time_base != kTimeBaseInteger && args.request.time_base != kTimeBaseFloat) {
-            args.error = true;
-            args.exit_code = 2;
-            args.message = std::string("[FAIL] $MMDM_TIMELINE_TIME_BASE='") + args.request.time_base +
-                           "' 认不出来：只认 '" + kTimeBaseInteger + "' 与 '" + kTimeBaseFloat + "'";
-            return args;
+        request.time_base = base;
+        if (request.time_base != kTimeBaseInteger && request.time_base != kTimeBaseFloat) {
+            return refuse(message, std::string("[FAIL] entry '") + entry +
+                                   "' cannot read $MMDM_TIMELINE_TIME_BASE='" + request.time_base +
+                                   "': only '" + kTimeBaseInteger + "' and '" + kTimeBaseFloat +
+                                   "' are known; nothing was done");
         }
     }
     if (const char *write = std::getenv("MMDM_TIMELINE_WRITE_EDIT"); write != nullptr && *write != '\0') {
         long long frame = 0;
         if (!parse_int_arg(write, &frame) || frame < 0) {
-            args.error = true;
-            args.exit_code = 2;
-            args.message = std::string("[FAIL] $MMDM_TIMELINE_WRITE_EDIT='") + write +
-                           "' 不是一个非负整数（它是「擦洗到哪一帧时写一个键」的帧号）";
-            return args;
+            return refuse(message, std::string("[FAIL] entry '") + entry +
+                                   "' cannot read $MMDM_TIMELINE_WRITE_EDIT='" + write +
+                                   "': it is the frame at which one key gets written, a non-negative "
+                                   "integer; nothing was done");
         }
-        args.request.write_edit_frame = static_cast<int>(frame);
+        request.write_edit_frame = static_cast<int>(frame);
     }
 
-    if (args.help) return args;
-    const int mode_count = (has_dump ? 1 : 0) + (has_window ? 1 : 0) + (has_probe ? 1 : 0);
-    if (mode_count == 0) {
-        args.error = true;
-        args.exit_code = 1;
-        args.message = "[FAIL] 时间轴参数不完整：--timeline-dump <file> / --timeline-window / "
-                       "--timeline-probe 三选一" +
-                       (no_frame_cache_seen
-                            ? std::string("（--no-frame-cache 只是开关，它自己不是模式）")
-                            : std::string());
-        return args;
-    }
-    if (mode_count > 1) {
-        args.error = true;
-        args.exit_code = 1;
-        args.message = "[FAIL] 时间轴的三个模式一次只能用一个（--timeline-dump / --timeline-window / "
-                       "--timeline-probe）";
-        return args;
-    }
-    args.mode = has_dump ? TimelineMode::Dump : (has_window ? TimelineMode::Window : TimelineMode::Probe);
-
-    if (args.mode == TimelineMode::Dump && args.request.model_path.empty() &&
-        args.request.project_load_path.empty()) {
-        args.error = true;
-        args.exit_code = 1;
-        args.message = "[FAIL] --timeline-dump 需要 --model <pmx>（或者 --project-load <file.json>）："
-                       "骨/顶点指纹来自求值器自己的蒙皮结果，没有模型就没有数据";
-        return args;
-    }
-    if (args.mode == TimelineMode::Window) {
-        if (has_scrub || has_play) {
-            args.error = true;
-            args.exit_code = 1;
-            args.message = "[FAIL] --timeline-scrub / --timeline-play 只在 --timeline-dump（数据路径）与 "
-                           "--timeline-probe（脚本）下有意义：真窗口里是**人**在拖滑块";
-            return args;
+    //   「工程装载与其余会话来源参数互斥」这条判决仍然在（两个来源必然漂）：点名那个撞上的参数，
+    //   什么都没做，退出码 2 —— 与「参数不合法」是同一件事、同一码。
+    if (!request.project_load_path.empty()) {
+        const char *conflict = nullptr;
+        if (!request.model_path.empty()) conflict = "--model";
+        else if (!request.motion_path.empty()) conflict = "--motion";
+        else if (!request.ik_graph_path.empty()) conflict = "--ik-graph";
+        else if (parsed.has("start")) conflict = "--start";
+        else if (parsed.has("end")) conflict = "--end";
+        else if (parsed.has("profile")) conflict = "--profile";
+        else if (parsed.has("substeps")) conflict = "--substeps";
+        else if (parsed.has("camera-aspect")) conflict = "--camera-aspect";
+        else if (parsed.has("no-frame-cache")) conflict = "--no-frame-cache";
+        if (conflict != nullptr) {
+            return refuse(message, "[FAIL] entry '" + entry + "' cannot take " + conflict +
+                                   " together with --project-load: every session-source parameter (model / "
+                                   "motion / profile / substeps / start / end / ik-graph / frame cache / "
+                                   "camera aspect) is inside that project file, and two sources would "
+                                   "drift; change the project file instead, or open a session from "
+                                   "--model; nothing was done");
         }
     }
-    if (args.mode == TimelineMode::Probe) {
-        for (const TimelineRequestStep &step : args.request.steps) {
-            if (step.kind == TimelineStepKind::Play) {
-                args.error = true;
-                args.exit_code = 1;
-                args.message = "[FAIL] --timeline-play 只在 --timeline-dump 下有意义"
-                               "（探针自己的播放脚本是固定的 play/tick/tick/pause/tick）";
-                return args;
-            }
-        }
+    if (request.substeps > 0 && request.profile == "none") {
+        return refuse(message, "[FAIL] entry '" + entry +
+                               "' cannot take --substeps with --profile none: without a stepper not one "
+                               "substep runs, so the result is bit for bit the same as leaving --substeps "
+                               "out; give --profile <name|path> or drop --substeps; nothing was done");
     }
-    if (args.mode == TimelineMode::Dump && args.request.steps.empty()) {
-        TimelineRequestStep step;
-        step.kind = TimelineStepKind::Scrub;
-        step.first = static_cast<FrameIndex>(has_frame ? args.frame_hint : args.request.start_frame);
-        step.last = step.first;
-        args.request.steps.push_back(step);
+    if (args->mode == TimelineMode::Dump && request.model_path.empty() &&
+        request.project_load_path.empty()) {
+        return refuse(message, "[FAIL] entry '" + entry +
+                               "' needs --model <file.pmx> or --project-load <file.json>: the bone, "
+                               "vertex and pose fingerprints come from the evaluator's own skinning, and "
+                               "with no model there is no data; nothing was done");
     }
-    if (args.mode != TimelineMode::Dump && has_end) {
-    }
-    if (has_substeps && args.request.profile == "none") {
-        args.error = true;
-        args.exit_code = 2;
-        args.message = "[FAIL] --substeps 需要一份真的物理 profile：--profile none 时没有步进器，"
-                       "一个子步都不会走（结果与不给 --substeps 逐位相同）—— 给 --profile <name|path>，"
-                       "或者去掉 --substeps。rc=2 是判定，不是「跑完了」。";
-        return args;
-    }
-    return args;
+    return true;
 }
 
 namespace {
@@ -571,7 +340,9 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
     for (const TimelineRequestStep &step : args.request.steps) script.push_back(step.first);
     if (script.empty()) script.push_back(static_cast<FrameIndex>(args.request.start_frame));
 
-    if (!args.request.model_path.empty()) {
+    //   会话只有两个来源：模型或工程装载。数据路径 / 探针 / 真窗口三条路都看这一句，
+    //   所以「没有会话」这三个字在这三处是同一句话。
+    if (!args.request.model_path.empty() || !args.request.project_load_path.empty()) {
         std::string error;
         session = std::make_unique<TimelineSession>();
         if (!session->open(args.request, &error)) {
@@ -590,7 +361,8 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
     } else {
         panel->set_range(args.request.start_frame,
                          args.request.end_frame >= 0 ? args.request.end_frame : args.request.start_frame);
-        std::printf("[INFO] gui timeline probe: 没有 --model ⇒ 只验控件的游标/播放逻辑（帧号与时刻照样是真的）\n");
+        std::printf("[INFO] gui timeline probe: 没有 --model 也没有 --project-load ⇒ 只验控件的游标与播放"
+                    "逻辑（帧号与时刻照样是真的）\n");
     }
     const std::vector<std::pair<std::string, std::string>> widgets = {
         {"mmdm_timeline", "时间轴控件（票 13 的占位在这里被换成真的）"},
@@ -663,7 +435,9 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
         return 1;
     }
     std::unique_ptr<TimelineSession> session;
-    if (!args.request.model_path.empty()) {
+    //   会话只有两个来源：模型或工程装载。数据路径 / 探针 / 真窗口三条路都看这一句，
+    //   所以「没有会话」这三个字在这三处是同一句话。
+    if (!args.request.model_path.empty() || !args.request.project_load_path.empty()) {
         std::string error;
         session = std::make_unique<TimelineSession>();
         if (!session->open(args.request, &error)) {
@@ -681,7 +455,7 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
                     meta.profile_origin.c_str(), meta.substeps);
     } else {
         panel->set_range(args.request.start_frame, args.request.start_frame);
-        std::printf("[INFO] gui timeline window: 没有 --model ⇒ 只有游标（装载路径是票 20 的活）\n");
+        std::printf("[INFO] gui timeline window: 没有 --model 也没有 --project-load ⇒ 只有游标\n");
     }
     window.show();
     settle(app);
@@ -699,7 +473,7 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
             return 1;
         }
         std::printf("%s\n", qPrintable(shot.line));
-        std::printf("[INFO] 这不是验收（验收 = --timeline-dump/--timeline-probe）：这张 PNG 只用来"
+        std::printf("[INFO] 这不是验收（验收 = timeline_dump / timeline_probe 两个入口）：这张 PNG 只用来"
                     "「看起来对」地核对时间轴控件。\n");
         std::fflush(stdout);
         return 0;
