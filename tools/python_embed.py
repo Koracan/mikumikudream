@@ -292,23 +292,24 @@ def dll_file_version(path):
 
 
 def check_dll_version(dll_dir, expect=None):
-    """dll_dir/python3XX.dll 自称的版本 vs pin。->（rc, 行）。
+    """dll_dir/python3XX.dll 自称的**完整版本** vs pin 的**系列**。->（rc, 行）。
 
     两条**独立**读数：
-      ① **DLL 自己**的 VERSIONINFO（python3XX.dll 的 FileVersion）—— 二进制自称的版本；
-      ② **pin**（tools/verify_python_pin.py）—— 我们期望的版本。
-    两者不一致就是红：这正是「换掉运行时版本」那条反证要打的靶子。
+      ① **DLL 自己**的 VERSIONINFO（python3XX.dll 的 FileVersion）—— 二进制自称的**完整版本**（事实）；
+      ② **pin 的系列**（tools/verify_python_pin.py 的 PIN_SERIES）—— 判据。
+    **系列**不同就是红：这正是「换掉运行时版本」那条反证要打的靶子。同一系列里换 patch **放行** ——
+    我们随附的是哪一份由归档自己的 sha256 定（check_archive），不由这条判据定。
 
     ★ 「文件叫什么」与「版本是多少」是**两件事**，不许混 ★
-      * 文件名里的 ABI（python3XX.dll）由 **pin** 决定 —— 那是「这一份运行时该长什么样」，
+      * 文件名里的 ABI（python3XX.dll）由 **pin 的系列**决定 —— 那是「这一份运行时该长什么样」，
         是**约定**，不是观测结果；
-      * 「DLL 自称多少」与「pin 期望多少」才是两个读数。expect 只替换**期望**那一侧的值
+      * 「DLL 自称多少」与「pin 期望哪个系列」才是两个读数。expect 只替换**期望**那一侧的值
         （**只给 --self-test 的反证用**；正常链路一律走 pin）。
       把期望也拿去算文件名的话，反证就退化成「找不到 python00.dll」—— 那是**另一条**判据
       （文件名对不上），「换版本」那条判据根本没被走到（本模块的自证里**实测**踩过这个空转）。
     """
     seq = SERIES
-    expect = expect if expect is not None else SHIPPED_VERSION
+    expect = expect if expect is not None else SERIES
     compact = abi_compact()
     dll = os.path.join(dll_dir, "python%s.dll" % compact)
     if not os.path.isfile(dll):
@@ -319,14 +320,18 @@ def check_dll_version(dll_dir, expect=None):
                    "这条独立读数）" % dll]
     fields = reported.split(".")
     found = ".".join(fields[:3]) if len(fields) >= 3 else reported
-    if found != expect:
-        return 1, ["[FAIL] 运行时版本与 pin 不一致（**两条独立来源**对账）：",
-                   "[FAIL]   %s 自称：%s（取前三段 = %s）" % (dll_name(), reported, found),
-                   "[FAIL]   pin（tools/verify_python_pin.py）期望：%s" % expect,
-                   "[FAIL]   文件名的 ABI 来自 pin（%s），所以找的是 python%s.dll" % (seq, compact),
+    if series_of(found) != series_of(expect):
+        return 1, ["[FAIL] 运行时**系列**与 pin 不一致（**两条独立来源**对账）：",
+                   "[FAIL]   %s 自称：%s（取前三段 = %s，系列 %s）"
+                   % (dll_name(), reported, found, series_of(found)),
+                   "[FAIL]   pin（tools/verify_python_pin.py）期望的系列：%s（给的是 %s）"
+                   % (SERIES, expect),
+                   "[FAIL]   我们随附的那一份：%s（%s；同一系列里换 patch 是允许的，换系列不是）"
+                   % (SHIPPED_VERSION, ARCHIVE_NAME),
+                   "[FAIL]   文件名的 ABI 来自 pin 的系列（%s），所以找的是 python%s.dll" % (seq, compact),
                    "[FAIL]   文件：%s" % dll]
-    return 0, ["[OK] 运行时版本对账 OK：%s 自称 %s == pin %s（文件 %s）"
-               % (os.path.basename(dll), reported, expect, dll)]
+    return 0, ["[OK] 运行时系列对账 OK：%s 自称 %s（系列 %s）== pin 的系列 %s（文件 %s）"
+               % (os.path.basename(dll), reported, series_of(found), series_of(expect), dll)]
 
 
 def check_stdlib_layout(python_dir):
@@ -506,16 +511,24 @@ def self_test(archive=None):
     note(rc_missing == 1 and "fetch_python_embed.bat" in "\n".join(lines_missing),
          "归档不存在（rc=%d，且理由里带取回命令）" % rc_missing, lines_missing[0])
 
+    #: 反证用的「另一个系列」：本机 pin 是 3.14，3.13 是真实存在的邻居 ABI（python313.dll）。
+    wrong_series = "3.13" if SERIES != "3.13" else "3.12"
     with tempfile.TemporaryDirectory(prefix="mmdm-embed-selftest-") as tmp:
         unpack(archive, tmp)
-        print("=== 反证④：换掉运行时版本 ⇒ 与 pin 的一致性断言红 ===")
+        print("=== 反证④：换掉运行时的**系列** ⇒ 与 pin 的系列对账红 ===")
         rc_real, lines_real = check_extracted(tmp)
         note(rc_real == 0, "反证④ 的正控：解出来的那份必须绿（rc=%d）" % rc_real,
              lines_real[0] if lines_real else "")
-        rc_bad, lines_bad = check_extracted_version(tmp, "0.0.0")
+        rc_bad, lines_bad = check_extracted_version(tmp, wrong_series)
         blob_bad = "\n".join(lines_bad)
-        note(rc_bad == 1 and "0.0.0" in blob_bad and SHIPPED_VERSION in blob_bad,
-             "反证④ 的反证：期望版本改成 0.0.0 ⇒ 红，且同时点名找到的与期望的版本", blob_bad)
+        note(rc_bad == 1 and wrong_series in blob_bad and SERIES in blob_bad
+             and SHIPPED_VERSION in blob_bad,
+             "反证④ 的反证：期望系列改成 %s ⇒ 红，且同时点名 DLL 自称的完整版本、期望的系列、"
+             "pin 的系列与我们随附的那一份" % wrong_series, blob_bad)
+        print("=== 反证④c：同一系列里换 patch ⇒ **放行**（patch 是事实，不是判据）===")
+        rc_patch, lines_patch = check_extracted_version(tmp, SERIES + ".5")
+        note(rc_patch == 0, "反证④c：期望 %s.5（同系列里的另一个 patch）⇒ 必须绿（rc=%d）"
+             % (SERIES, rc_patch), (lines_patch[0] if lines_patch else ""))
         print("=== 反证④b：把 python%s.dll 改名 ⇒ 红，且点名缺的是哪一个 ===" % abi_compact())
         dll_path = os.path.join(tmp, dll_name())
         renamed = os.path.join(tmp, "python313.dll")
@@ -563,7 +576,7 @@ def self_test(archive=None):
         for item in failures:
             print("[FAIL]   " + item)
         return 1
-    print("[OK] 自证：正控与 6 条反证全部成立")
+    print("[OK] 自证：正控与 7 条反证全部成立")
     return 0
 
 

@@ -475,15 +475,20 @@ class TheCounterProofSetTest(unittest.TestCase):
                        os.path.join(copy, "python313.dll"))
         self.assert_red_then_green(rename, python_embed.dll_name())
 
-    def test_proof_4_swapping_the_runtime_version(self):
+    def test_proof_4_swapping_the_runtime_series(self):
+        # 判据是**系列**：同一系列里的另一个 patch 必须放行（patch 是事实，不是判据）。
+        rc, lines = python_embed.check_package_runtime(self.stage, expect=python_embed.SERIES + ".5")
+        self.assertEqual(rc, 0, "同一系列里换 patch 必须放行：\n" + "\n".join(lines))
+        wrong_series = "3.13" if python_embed.SERIES != "3.13" else "3.12"
         tmp, copy = copy_stage(self.stage)
         try:
-            rc, lines = python_embed.check_package_runtime(copy, expect="0.0.0")
+            rc, lines = python_embed.check_package_runtime(copy, expect=wrong_series)
             blob = "\n".join(lines)
             self.assertEqual(rc, 1, blob)
-            self.assertIn("0.0.0", blob)
+            self.assertIn(wrong_series, blob, "要点名**期望的系列**")
+            self.assertIn(python_embed.SERIES, blob, "要点名**pin 的系列**")
             self.assertIn(python_embed.SHIPPED_VERSION, blob,
-                          "红的话里要**同时**有 DLL 自称的版本与期望的版本：\n%s" % blob)
+                          "红的话里要**同时**有 DLL 自称的完整版本与随附的那一份：\n%s" % blob)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         rc, lines = python_embed.check_package_runtime(self.stage)
