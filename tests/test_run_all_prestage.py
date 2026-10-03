@@ -96,7 +96,8 @@ class PackagingHappensOnceTest(unittest.TestCase):
         self.assertEqual(body.count("[STAGE] 打包只发生在这一次"), 1, body[:2000])
         self.assertIn("[FAKE-PACK] staged", body)
         self.assertIn("prestage = 已跑一次：%s" % pack, body)
-        self.assertIn("通过 4", harness.result_line(proc))
+        # 计数取自那张表本身：消费者模块一个用例，正好是「每一个都跑到了」那一行的计数。
+        self.assertIn("通过 %d" % len(run_all.PACKAGE_STAGE_CONSUMERS), harness.result_line(proc))
 
     def test_a_failing_prestage_short_circuits_the_whole_run_and_names_itself(self):
         repo = consumer_repo("pack-fail")

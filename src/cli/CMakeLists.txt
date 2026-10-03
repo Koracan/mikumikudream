@@ -1,6 +1,10 @@
-add_executable(mmdm main.cpp embedded_python.cpp)
+add_executable(mmdm main.cpp embedded_python.cpp api_json.cpp)
 
 mmdm_apply_common_settings(mmdm)
+
+# --api-json 报的那一份版本必须与 --version / manifest 是**同一个** MMDM_VERSION
+# （照 src/gui/CMakeLists.txt 的既有做法；不烘进去的话那份文档里会是另一处版本字面量）。
+target_compile_definitions(mmdm PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 
 set(MMDM_ALL_LIBS mmdm_operators ${MMDM_MODULE_LIBS})
 

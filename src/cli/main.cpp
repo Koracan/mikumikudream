@@ -1,4 +1,5 @@
-// 这里**只读注册表**，绝不 execute 任何算子 —— help 不许有副作用。
+// 这里**只读注册表**，绝不 execute 任何算子 —— help 与 --api-json 都不许有副作用。
+#include "cli/api_json.h"
 #include "cli/embedded_python.h"
 #include "operators/registry.h"
 #include "runtime/data_dirs.h"
@@ -66,6 +67,7 @@ void print_usage(std::ostream& os) {
           "  mmdm <operator> [--key value ...]     run an operator\n"
           "  mmdm -b --python script.py [-- args]  batch mode: run a script with the embedded CPython\n"
           "  mmdm --python-info                    which CPython runtime this exe will use, and why\n"
+          "  mmdm --api-json                      the registry as machine-readable JSON (reads it, runs nothing)\n"
           "  mmdm --data-dir                       where portable data goes (creates it), and why\n"
           "\n"
           "(--help only reads the operator registry; it never executes an operator)\n"
@@ -74,6 +76,10 @@ void print_usage(std::ostream& os) {
     const auto& registry = mmdm::Registry::instance();
     for (const auto& name : registry.names()) {
         const mmdm::Operator* op = registry.find(name);
+        // 「内部」的唯一语义：**不进这份清单**（它照样注册、照样可被调用，`--help <内部>` 照样给
+        // 它完整参数表 —— 验收器械要能调）。可见性是算子自己的声明，这里只读它，
+        // 不另列一张手抄的名字表。
+        if (op->visibility != mmdm::OperatorVisibility::Visible) continue;
         os << "  " << name << "\n        " << op->summary << "\n";
     }
 }
@@ -116,25 +122,31 @@ bool parse_params(const std::vector<std::string>& args, std::size_t from,
 // 拒绝时那行点名信息由入口放进 result.log，这里逐字原样写 stderr（既有测试钉着这段文本，
 int run_operator_command(const std::string& name, const mmdm::Params& params) {
     mmdm::OperatorResult result;
-    switch (mmdm::run_operator(name, params, result)) {
+    const mmdm::RunStatus status = mmdm::run_operator(name, params, result);
+    switch (status) {
         case mmdm::RunStatus::UnknownOperator:
             for (const auto& line : result.log) std::cerr << line << "\n";
             std::cerr << mmdm::log_line(mmdm::LogLevel::Info, "run 'mmdm --help' to list operators") << "\n";
-            return 2;
+            break;
         case mmdm::RunStatus::InvalidParams:
         case mmdm::RunStatus::FlagScopeRefused:
             for (const auto& line : result.log) std::cerr << line << "\n";
-            return 2;
+            break;
         case mmdm::RunStatus::NoExecute:
             std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "operator '" + name + "' has no headless execute()")
                       << "\n";
-            return 3;
+            break;
         case mmdm::RunStatus::Ok:
             break;
     }
-    for (const auto& line : result.log) std::cout << line << "\n";
-    std::cout.flush();
-    return result.ok ? 0 : 1;
+    if (status == mmdm::RunStatus::Ok) {
+        for (const auto& line : result.log) std::cout << line << "\n";
+        std::cout.flush();
+    }
+    // 「状态 -> 退出码」只有注册表那**一份**（operators/registry.h 的 exit_code_for）：
+    // 这个前端不再自己写一个 2 或 3。call_status_for() 只把 RunStatus 翻译成同一个 CallStatus，
+    // 它不碰码 —— 「拒绝 = 2」的定义因此只有一处。
+    return mmdm::exit_code_for(mmdm::call_status_for(status), result.ok);
 }
 
 }  // namespace
@@ -151,18 +163,18 @@ int run_batch(const std::vector<std::string>& args) {
         if (args[i] == "--python") {
             if (i + 1 >= args.size()) {
                 std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "--python needs a script path") << "\n";
-                return 2;
+                return mmdm::exit_code_refused();
             }
             script = args[++i];
         } else {
             std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown option for -b: " + args[i]) << "\n";
-            return 2;
+            return mmdm::exit_code_refused();
         }
     }
     for (; i < args.size(); ++i) script_args.push_back(args[i]);
     if (script.empty()) {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "-b requires --python <script.py>") << "\n";
-        return 2;
+        return mmdm::exit_code_refused();
     }
     return mmdm::run_python_script(script, script_args);
 }
@@ -177,22 +189,22 @@ int run_data_dir_command() {
     }
     if (!dirs.error.empty()) {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "data dirs: " + dirs.error) << "\n";
-        return 2;
+        return mmdm::exit_code_refused();
     }
     std::string error;
     if (!mmdm::ensure_data_dirs(dirs, &error)) {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "data dirs: " + error) << "\n";
-        return 2;
+        return mmdm::exit_code_refused();
     }
     std::cout << "[OK] data dirs are usable: " << dirs.root << "\n";
-    return 0;
+    return mmdm::exit_code_judged(true);
 }
 
 int main(int argc, char** argv) {
     const std::vector<std::string> args(argv + 1, argv + argc);
     if (args.empty()) {
         print_usage(std::cout);
-        return 0;
+        return mmdm::exit_code_judged(true);
     }
     const std::string& first = args[0];
     if (first == "--help" || first == "-h" || first == "help") {
@@ -203,38 +215,49 @@ int main(int argc, char** argv) {
                                             " (--help takes at most one operator name; an extra argument would be "
                                             "silently ignored, so it is rejected)")
                       << "\n";
-            return 2;
+            return mmdm::exit_code_refused();
         }
         if (args.size() >= 2) {
             const mmdm::Operator* op = mmdm::Registry::instance().find(args[1]);
             if (op == nullptr) {
                 std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown operator: " + args[1]) << "\n";
-                return 2;
+                return mmdm::exit_code_refused();
             }
             print_operator_help(std::cout, *op);
-            return 0;
+            return mmdm::exit_code_judged(true);
         }
         print_usage(std::cout);
-        return 0;
+        return mmdm::exit_code_judged(true);
     }
     if (first == "--version" || first == "-V") {
         if (args.size() != 1) {
             std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "--version takes no arguments") << "\n";
-            return 2;
+            return mmdm::exit_code_refused();
         }
         return run_operator_command("version", mmdm::Params{});
+    }
+    // ★ 机器可读的那一份（注册表的唯一出口；帮助与包里那份文档都从它渲染）。
+    //   只读注册表：与 --help / --version / --python-info 同族，不执行任何算子，也不写任何文件。
+    if (first == "--api-json") {
+        if (args.size() != 1) {
+            std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "--api-json takes no arguments") << "\n";
+            return mmdm::exit_code_refused();
+        }
+        std::cout << mmdm::api_json_text();
+        std::cout.flush();
+        return mmdm::exit_code_judged(true);
     }
     if (first == "--python-info") {
         if (args.size() != 1) {
             std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "--python-info takes no arguments") << "\n";
-            return 2;
+            return mmdm::exit_code_refused();
         }
         return mmdm::print_python_info(std::cout, std::cerr);
     }
     if (first == "--data-dir") {
         if (args.size() != 1) {
             std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "--data-dir takes no arguments") << "\n";
-            return 2;
+            return mmdm::exit_code_refused();
         }
         return run_data_dir_command();
     }
@@ -243,19 +266,19 @@ int main(int argc, char** argv) {
     }
     if (!first.empty() && first[0] == '-') {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, "unknown global option: " + first) << "\n";
-        return 2;
+        return mmdm::exit_code_refused();
     }
     if (args.size() == 2 && (args[1] == "--help" || args[1] == "-h")) {
         if (const mmdm::Operator* op = mmdm::Registry::instance().find(first); op != nullptr) {
             print_operator_help(std::cout, *op);
-            return 0;
+            return mmdm::exit_code_judged(true);
         }
     }
     mmdm::Params params;
     std::string err;
     if (!parse_params(args, 1, params, err)) {
         std::cerr << mmdm::log_line(mmdm::LogLevel::Fail, err) << "\n";
-        return 2;
+        return mmdm::exit_code_refused();
     }
     return run_operator_command(first, params);
 }

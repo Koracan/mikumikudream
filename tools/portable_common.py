@@ -21,6 +21,7 @@ import zipfile
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
+import api_doc       # noqa: E402 —— 包内那份 Python API 文档的渲染与判据（唯一一份形状）
 import dsh_root  # noqa: E402 —— 仓库根（.dsh/ 寻址的唯一实现也认这个）
 
 import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
@@ -160,6 +161,130 @@ def write_json(path, data):
     with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(data, handle, ensure_ascii=False, indent=2, sort_keys=True)
         handle.write("\n")
+
+
+# ============================ 随包文本文件（那张表的读法） ============================
+
+#: 暂存区里**渲染出来的文本**住在哪：打包脚本在自己的暂存根上写一份 .gitattributes（见
+#: tools/pack_portable.write_staging_attributes），规则是 text eol=lf —— 判据用 git check-attr
+#: text eol -- <那份文件> 核它（ADR-0016：谁被记了字节，就给谁一条确定行尾的规则）。
+#: **刻意不做仓库根通配**：那份文件不是仓库里的文件，它是被记账的**包内字节**（sha 进
+#: manifest.json），规则住在它旁边的那棵树里。
+STAGING_ATTRIBUTES_NAME = ".gitattributes"
+STAGING_ATTRIBUTES_RULE = "* text eol=lf"
+
+#: 界面文案目录按**用户的区域**选语言。打包器要从包里那个二进制读回菜单名（README 那一节），读回来
+#: 的每个字节都会进包 —— 所以「用哪种语言读」必须是每次渲染**显式点名**的，而不是从环境里继承：包里
+#: 每一种语言都要各渲染一份（读者按自己的区域选），钉一种语言会把这件事变成摆设。共享的净化环境里
+#: **一个语言 / 区域都不许留**（见 render_env）。
+I18N_LANGUAGE_ENV = "MMDM_UI_LANG"
+I18N_CATALOG_REL = "i18n/catalog.tsv"
+#: 目录还没进包的这一轮，产品只有一种界面语言（文案还写在代码里）。这不是「默认语言」，它是「只有一种」；
+#: 目录进包之后 package_languages() 改从目录读，下面这个常量就不再参与。
+PRODUCT_UI_LANGUAGE = "zh"
+
+
+def catalog_languages(catalog_path=None):
+    """包内那份语言目录里声明的语言（读它自己的语言列）。目录不在 ⇒ 空集合。"""
+    path = catalog_path or os.path.join(REPO_ROOT, I18N_CATALOG_REL.replace("/", os.sep))
+    if not os.path.isfile(path):
+        return ()
+    with io.open(path, encoding="utf-8", errors="replace") as handle:
+        rows = handle.read().split(chr(10))
+    languages = set()
+    for row in rows[1:]:
+        if not row.strip():
+            continue
+        languages.add(row.split(chr(9))[-1].strip())
+    return tuple(sorted(languages))
+
+
+def package_languages():
+    """包里要**各渲染一份**的那些语言。
+
+    唯一的一份来源是**包内那份语言目录**（它的语言列）。目录还没进包 ⇒ 产品只有一种界面语言，于是
+    退化成那一种（不是「默认」，是「只有一种」）；目录进包之后这里读目录，工具里就不再有第二份名单。
+    """
+    return catalog_languages() or (PRODUCT_UI_LANGUAGE,)
+
+
+def readme_name(language, languages=None):
+    """那一种语言的 README 在包内的路径：第一种语言仍是 README.txt（用户解开包就看到它），
+    其余按语言分文件。"""
+    languages = tuple(languages or package_languages())
+    if languages and language == languages[0]:
+        return README_NAME
+    return "README.%s.txt" % language
+
+
+def readme_versions(languages=None):
+    """包里应有的 README 版本（每种语言一份）。"""
+    languages = tuple(languages or package_languages())
+    return tuple(readme_name(language, languages) for language in languages)
+
+
+def render_env(language, extra=None):
+    """**点名一种语言**去读包内二进制时用的环境。
+
+    语言是参数而不是共享默认：不点名就渲染 ⇒ 那份产物会跟着构建机的区域走，而「构建机的区域进了包」
+    正是要消灭的那件事（所以这里宁可抛，也不替调用方猜一种）。extra 仍可覆盖（判据要能故意造别的）。
+    """
+    if not str(language or "").strip():
+        raise ValueError("render_env() 必须点名语言：一次渲染只出一份语言，不点名就会跟着构建机的区域走")
+    values = {I18N_LANGUAGE_ENV: str(language)}
+    values.update(extra or {})
+    return purified_env(values)
+
+
+#: 随包文本文件（渲染出来的那几份 + 将来按字节搬进来的）：包内路径 -> 放法 / 清单组件 / **理由**。
+#: ★ 这张表是唯一一份清单 ★：摆文件（tools/pack_portable.py 的 place_text_files）、包内清单的组件名
+#:   与 text_files 一节、部署白名单的双向核对（tools/check_portable.py 的 check_text_files）、以及判据的
+#:   必需项清单，四处都只读它 —— **加一份随包文本只在这张表里加一行**。每一种语言的 README 都在里面
+#:   （语言那份名单由 package_languages() 给，不在这里手抄）。
+PACKAGE_TEXT_FILES = (
+    dict(path=api_doc.API_DOC_PATH, origin="generated:" + api_doc.GENERATED_API_JSON_DOC,
+         component="docs",
+         why="包里那份 Python API 文档：注册表的机器可读出口（mmdm --api-json）的渲染结果 —— 模块表面"
+             "（两个入口、四种拒绝与退出码语义）与**每个可见算子一节**。用户解压就能读到，不必上网找。"),
+) + tuple(
+    dict(path=readme_name(language), origin="generated:readme", component="app",
+         why="README 的 %s 语言版：界面文案按语言分文件，读者按自己的区域选一份"
+             "（那一节的名字来自包里那个二进制自己报的菜单清单，所以逐字相同）。" % language)
+    for language in package_languages())
+
+# 票 13 的语言目录（i18n/catalog.tsv）合入后在这里加一行 origin="repo:i18n/catalog.tsv" 的条目：
+# 放文件、清单组件、部署白名单、判据四处都读这张表，所以那一处是一行。
+
+def text_file_top(rel):
+    """包内路径的那一层目录（顶层文件返回空串 —— 它们不进白名单的双向核对范围）。"""
+    return rel.split("/", 1)[0] if "/" in rel else ""
+
+
+TEXT_FILE_TOPS = tuple(sorted({text_file_top(entry["path"])
+                             for entry in PACKAGE_TEXT_FILES if text_file_top(entry["path"])}))
+
+
+def text_file_entry(rel):
+    """那张表里对应这一条包内路径的条目（没有就是 None）。"""
+    for entry in PACKAGE_TEXT_FILES:
+        if entry["path"] == rel:
+            return entry
+    return None
+
+
+def text_file_problems(present):
+    """白名单与候选**双向**对账，外加「每一条都要有理由」。present = 包里实际有的那一份路径集合。"""
+    listed = {entry["path"] for entry in PACKAGE_TEXT_FILES}
+    problems = []
+    for entry in PACKAGE_TEXT_FILES:
+        if not str(entry.get("why") or "").strip():
+            problems.append("[FAIL] 部署白名单里的 %s 没有理由（每一条都要说清它凭什么进包）" % entry["path"])
+    for rel in sorted(listed - present):
+        problems.append("[FAIL] 部署白名单里有 %s，包里却没有它（清单与白名单必须同时改）" % rel)
+    for rel in sorted(present - listed):
+        problems.append("[FAIL] 包里有 %s，部署白名单里没有它（多出来的东西也要说得出理由："
+                         "tools/portable_common.py 的 PACKAGE_TEXT_FILES 要跟上）" % rel)
+    return problems
 
 
 def walk_files(root):

@@ -17,6 +17,10 @@
 
 `build/**` 被 `.gitignore` 覆盖（打包脚本自己用 `git check-ignore` 判一次）。
 
+**这份包本身是产品**：它的必需项就是下面这张布局表，包判据（`tools/check_portable.py`）逐条核它。
+包内多一份文件**就是**改变已有产物语义 —— 票 12 那一票（`mmdm --api-json` 与这份文档）正是这样，
+所以那张表与部署白名单同步跟着长了一条 `docs/PYTHON-API.md`（白名单的两个方向都判）。
+
 ## 包内布局（必需项）
 
     MikuMikuDream.exe       GUI（用户双击的入口）
@@ -30,7 +34,40 @@
     licenses/               许可与第三方声明
     manifest.json           每个文件的相对路径 + 大小 + sha256 + 组件
     README.txt              面向用户
+    docs/PYTHON-API.md      Python API 说明（**打包时从包里那个 exe 的 --api-json 渲染**，见下）
 
+## 包内那份 Python API 文档是**生成**的
+
+它整份内容只来自**刚构建出来的那个** `mmdm.exe --api-json`（注册表的机器可读出口：版本 + 每个算子的
+名字 / 一句摘要 / 参数表 / 可见性 / 是否需要执行上下文 + 模块表面上的两个入口、四种拒绝与退出码语义）：
+
+- 渲染与判据共用 `tools/api_doc.py` 的一个形状；渲染一次是 `api_doc_text(payload)`，
+  判据是 `api_doc_problems(payload, text)`（少一节 / 多一节 / 少一个参数 / 少一个标记都红并点名是哪一条）。
+- **逐字节可复现**：没有生成时间、没有绝对路径、版本字面量只有一处（= 出口报的那个）、行尾恒 LF。
+- 它进**包内清单**（`files[]` 与 `text_files[]`）与**部署白名单的双向核对**（`check_portable.check_text_files`：
+  白名单里有而包里没有 = 红，包里有而白名单里没有 = 红，每一条都要有理由）。放法、清单组件、白名单条目与
+  判据都读 `tools/portable_common.py` 的 `PACKAGE_TEXT_FILES` —— **加一份随包文本只在那张表里加一行**。
+- 行尾规则住在**暂存根**的那份 `.gitattributes` 上（`* text eol=lf`，不做仓库根通配；见 ADR-0016），
+  判据用 `git check-attr text eol -- <包内那份文件>` 核它读到的是 `text=set` / `eol=lf`；
+  规则载体**不进包**（它管的是暂存树，不是给用户的字节）。
+
+单跑那两条判据：
+
+    <python> tools\check_portable.py --root <包树>     # 全部判据里就包含它们
+
+## 包里每一种语言各一份 README
+
+界面文案按**用户的区域**选语言，而打包器要从包里那个 exe 读回菜单名（README 那一节）—— 读回来的
+每个字节都会进包。所以：
+
+- 语言是**每次渲染的显式参数**（tools/portable_common.py 的 render_env(language)）：不点名就渲染
+  ⇒ 那份字节会跟着构建机的区域走，render_env() 宁可抛也不替调用方猜一种。共享的净化环境
+  （purified_env()）里**一个语言 / 区域都不留**。
+- 要渲染哪几种语言，唯一的一份来源是**包内那份语言目录**（package_languages() 读它的语言列）；
+  目录还没进包的这一轮，产品只有一种界面语言，于是只渲染那一种（第一种语言的文件名仍是 README.txt，
+  其余按 README.<lang>.txt 分开）。
+- 判据 tools/check_portable.py 的 check_readmes()：**语言集合两向**（少渲染一种 / 多渲染一种都红并
+  点名那种语言）+ 每一份与**用同一种语言**读回来的菜单清单逐字一致。
 ## 逐字节可复现
 
 `tools/portable_common.py` 的 `write_zip` 钉死四件事：文件顺序 = 按路径排序；mtime = 常量 1980-01-01 00:00:00；压缩级别 = deflate 9；zip 元数据（`create_system = 0`、`external_attr = 0`、不加 extra field、不写目录条目）。生成时间不在包里：`generated_at` 住在包外的 `build-info.json` 里（清单里搜不到 `generated_at` / `2026-`，有判据）。

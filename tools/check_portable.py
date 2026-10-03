@@ -28,6 +28,7 @@
 """
 import argparse
 import io
+import json
 import os
 import re
 import shutil
@@ -148,6 +149,7 @@ def check_required(root, manifest):
     required += deploy_qt.whitelist_paths()
     required += list(common.CRT_FILES)
     required += [rel for rel, _source in common.LICENSE_ENTRIES]
+    required += [entry["path"] for entry in common.PACKAGE_TEXT_FILES]
     missing = [rel for rel in sorted(set(required))
                if not os.path.isfile(os.path.join(root, rel.replace("/", os.sep)))]
     for rel in missing:
@@ -166,9 +168,10 @@ def check_required(root, manifest):
                         exe_blob.strip().replace("\n", " | ")))
     if missing:
         return 2, lines
-    lines.append("[OK] 必需文件都在：%d 个（两个入口、运行时布局、Qt %d 条、CRT %d 个、许可 %d 份）"
+    lines.append("[OK] 必需文件都在：%d 个（两个入口、运行时布局、Qt %d 条、CRT %d 个、许可 %d 份、"
+                 "随包文本 %d 份）"
                  % (len(set(required)), len(deploy_qt.whitelist_paths()), len(common.CRT_FILES),
-                    len(common.LICENSE_ENTRIES)))
+                    len(common.LICENSE_ENTRIES), len(common.PACKAGE_TEXT_FILES)))
     lines.append("[OK] 版本三处一致：清单 %s == project %s == %s --version %s"
                  % (packaged_version, project, common.CLI_PACKAGE_NAME, exe_version))
     return 0, lines
@@ -422,14 +425,18 @@ def window_path_answers(inbox, project):
             project]
 
 
-def run_window_probe(root, ops, answers=(), cwd=None, timeout=WINDOW_PATH_TIMEOUT):
-    """跑一次**包里那个** GUI 的 --window-probe（净化环境 + cwd 在包外）。-> (rc, 原始输出)。"""
+def run_window_probe(root, ops, answers=(), cwd=None, timeout=WINDOW_PATH_TIMEOUT, env=None):
+    """跑一次**包里那个** GUI 的 --window-probe（净化环境 + cwd 在包外）。-> (rc, 原始输出)。
+
+    env 给「那次读额外要的东西」用 —— 语言由调用方**点名**之后传进来（见 packaged_actions 与
+    common.render_env），这里不替谁猜一种。
+    """
     exe = os.path.join(os.path.abspath(root), common.GUI_PACKAGE_NAME)
     argv = [exe, "--window-probe"]
     for op in ops:
         argv += ["--window-op", op]
     extra = {DIALOG_ANSWERS_ENV: ";".join(answers)} if answers else None
-    env = common.purified_env(extra)
+    env = env if env is not None else common.purified_env(extra)
     workdir = cwd or os.path.dirname(exe)
     try:
         proc = subprocess.run(argv, cwd=workdir, env=env, capture_output=True, text=True,
@@ -439,8 +446,11 @@ def run_window_probe(root, ops, answers=(), cwd=None, timeout=WINDOW_PATH_TIMEOU
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
-def packaged_actions(root, timeout=WINDOW_PATH_TIMEOUT):
-    """跑一次包里那个 GUI（**一个无害的 op**），把 app_actions() 那张表读回来。
+def packaged_actions(root, language, timeout=WINDOW_PATH_TIMEOUT):
+    """跑一次包里那个 GUI（**一个无害的 op**），把 app_actions() 那张表**用点名的那种语言**读回来。
+
+    语言是**必填参数**：包要装每一种语言，而那次读的每个字节都会进包 —— 不点名就让它跟着构建机的
+    区域走，正是要消灭的那件事（所以这里不给默认值）。
 
     -> (actions, [失败行])。**它不判别的任何事**：读的是那个二进制自己报的菜单清单（README 与判据
     都靠它 —— 一处来源）。跑不起来 ⇒ 空表 + 点名的失败行（调用方红，不许当成"没有这一条"）。
@@ -451,7 +461,7 @@ def packaged_actions(root, timeout=WINDOW_PATH_TIMEOUT):
                     % "; ".join(tried)]
     try:
         rc, blob = run_window_probe(root, ["trigger:mmdm_action_help_about"], cwd=work,
-                                    timeout=timeout)
+                                    timeout=timeout, env=common.render_env(language))
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if rc != 0:
@@ -679,36 +689,37 @@ def check_window_path(root, work_root=None, fixtures=None, timeout=WINDOW_PATH_T
     return rc, lines, blob
 
 
-def check_readme_walkthrough(root, actions=None, timeout=WINDOW_PATH_TIMEOUT):
-    """★ 票 06 ★ 包内 README 的"怎么用"那一节 vs 菜单（**同一份来源**）。
+def check_readme_walkthrough(root, language, actions=None, timeout=WINDOW_PATH_TIMEOUT):
+    """★ 包内 README 的"怎么用"那一节 vs 菜单（**同一份来源**），**逐一种语言**判。
 
-    那一节是打包时从**包内那个二进制自己**的 app_actions() 报告生成的（见 tools/pack_portable.py 的
-    readme_text），这里再把它与**同一个**报告**双向**对账：少一条、多一条、顺序不对、哪一条没人话，
-    都红并点名是哪一项（手抄两份的话，第一条和第二条永远对不上而没人发现）。
+    那一节是打包时从**包内那个二进制自己**用**点名的那种语言**报的 app_actions() 渲染出来的（见
+    tools/pack_portable.py 的 assemble），这里再把它与**同一个**报告**双向**对账：少一条、多一条、
+    顺序不对、哪一条没人话，都红并点名是哪一项（手抄两份的话，第一条和第二条永远对不上而没人发现）。
 
-    actions=None ⇒ 自己跑一次探针把那张表拿回来（**反证**与独立调用走这条路）。
+    actions=None ⇒ 自己用这一种语言跑一次探针把那张表拿回来（**反证**与独立调用走这条路）。
     -> (rc, [行])
     """
     lines = []
-    readme = os.path.join(os.path.abspath(root), common.README_NAME)
+    readme_name = common.readme_name(language)
+    readme = os.path.join(os.path.abspath(root), readme_name)
     if not os.path.isfile(readme):
-        return 2, ["[FAIL] 包里没有 %s —— 它是**面向用户**的那一份（双击之后怎么装上模型与动作）"
-                   % common.README_NAME]
+        return 2, ["[FAIL] 包里没有 %s（语言 %s 的那一份）—— 它是**面向用户**的那一份"
+                   "（双击之后怎么装上模型与动作）" % (readme_name, language)]
     try:
         with io.open(readme, encoding="utf-8", errors="replace") as handle:
             text = handle.read()
     except OSError as exc:
         return 2, ["[FAIL] %s 读不了：%s" % (readme, exc)]
     if actions is None:
-        actions, more = packaged_actions(root, timeout=timeout)
+        actions, more = packaged_actions(root, language, timeout=timeout)
         lines += more
         if not actions:
             return 2, lines
     bullets = common.readme_walkthrough(text)
     if bullets is None:
         return 2, lines + ["[FAIL] %s 里没有那一节（标题：%s）—— 「双击之后怎么把一个模型和一段"
-                           "动作装上」就在它里面，缺了它用户只能猜" % (common.README_NAME,
-                                                                   common.README_WALKTHROUGH_HEADING)]
+                           "动作装上」就在它里面，缺了它用户只能猜"
+                           % (readme_name, common.README_WALKTHROUGH_HEADING)]
     got = [label for label, _note in bullets]
     want = [action["label"] for action in actions]
     for label in want:
@@ -730,8 +741,147 @@ def check_readme_walkthrough(root, actions=None, timeout=WINDOW_PATH_TIMEOUT):
                          % label)
     if lines:
         return 2, lines
-    lines.append("[OK] README 的那一节与菜单**逐字一致**：%d 项（顺序也一致；两边都来自那个二进制"
-                 "自己报的 app_actions()）" % len(want))
+    lines.append("[OK] %s（语言 %s）的那一节与菜单**逐字一致**：%d 项（顺序也一致；两边都来自那个"
+                 "二进制用这一种语言自己报的 app_actions()）" % (readme_name, language, len(want)))
+    return 0, lines
+
+
+#: 包根上那些「README 的语言版本」长什么样（判语言集合两向时按它认）。
+README_PREFIX = "README"
+README_SUFFIX = ".txt"
+
+def check_readmes(root, languages=None, timeout=WINDOW_PATH_TIMEOUT):
+    """包里**每一种语言**的 README：语言集合两向 + 每一份与菜单逐字一致。-> (rc, [行])
+
+    语言那份名单的唯一来源是包内那份语言目录（common.package_languages()）：包里多一种语言而没渲染，
+    或者渲染了一种语言而目录里没有，两边都红并点名是哪一种。
+    """
+    languages = tuple(languages or common.package_languages())
+    if not languages:
+        return 2, ["[FAIL] 不知道包里有哪几种语言（语言目录读不到，而那次读的每个字节都要进包）"]
+    wanted = dict(zip(languages, common.readme_versions(languages)))
+    found = set(name for name in common.walk_files(root)
+                   if name.startswith(README_PREFIX)
+                   and name.endswith(README_SUFFIX))
+    lines = []
+    for language in languages:
+        name = wanted[language]
+        if name not in found:
+            lines.append("[FAIL] 语言 %s 的那一份 README 不在包里（应有 %s）" % (language, name))
+    for name in sorted(found - set(wanted.values())):
+        lines.append("[FAIL] 包里有 %s，可它不对应任何一种语言（语言目录里没有它）" % name)
+    if lines:
+        return 2, lines
+    for language in languages:
+        rc, more = check_readme_walkthrough(root, language, timeout=timeout)
+        lines += more
+        if rc != 0:
+            return rc, lines
+    lines.append("[OK] 包里每一种语言各一份 README：%s"
+                 "、".join("%s->%s" % (language, wanted[language]) for language in languages))
+    return 0, lines
+
+# ============================ 随包文本文件（部署白名单的双向核对 + 文档 == 那个出口） ============================
+
+
+def packaged_api_exit(root, timeout=300):
+    """跑包里那个 CLI 的 --api-json（**它自己**的注册表，不是仓库那份）。-> (payload 或 None, [行])"""
+    exe = os.path.join(os.path.abspath(root), common.CLI_PACKAGE_NAME)
+    work, tried = common.work_dir_outside(common.REPO_ROOT, root)
+    if work is None:
+        return None, ["[FAIL] 造不出一个「包外/仓库外」的工作目录：%s" % "; ".join(tried)]
+    try:
+        try:
+            proc = subprocess.run([exe, "--api-json"], cwd=work, env=common.purified_env(),
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                  timeout=timeout)
+        except (OSError, subprocess.SubprocessError) as exc:
+            return None, ["[FAIL] 跑不动 %s --api-json：%s" % (common.CLI_PACKAGE_NAME, exc)]
+        if proc.returncode != 0:
+            blob = (proc.stdout or "") + (proc.stderr or "")
+            return None, ["[FAIL] %s --api-json 跑不起来（rc=%d）：%s"
+                         % (common.CLI_PACKAGE_NAME, proc.returncode,
+                            blob.strip().replace("\n", " | ")[:400])]
+        try:
+            return json.loads(proc.stdout), []
+        except ValueError as exc:
+            return None, ["[FAIL] %s --api-json 的输出不是 JSON：%s" % (common.CLI_PACKAGE_NAME, exc)]
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def check_text_files(root):
+    """部署白名单与包内那几份文本**双向**核对。-> (rc, [行])
+
+    两个方向都判：白名单里有而包里没有（红）、包里有而白名单里没有（红），以及每一条都要有理由。
+    """
+    listed = {entry["path"] for entry in common.PACKAGE_TEXT_FILES}
+    present = set()
+    for rel in common.walk_files(root):
+        if common.text_file_top(rel) in common.TEXT_FILE_TOPS:
+            present.add(rel)
+    lines = []
+    for entry in common.PACKAGE_TEXT_FILES:
+        full = os.path.join(root, entry["path"].replace("/", os.sep))
+        if not os.path.isfile(full):
+            lines.append("[FAIL] 部署白名单里有 %s，包里却没有它" % entry["path"])
+        elif not str(entry.get("why") or "").strip():
+            lines.append("[FAIL] 部署白名单里的 %s 没有理由（每一条都要说清它凭什么进包）" % entry["path"])
+        else:
+            lines.append("[OK] %s 在包里（%d 字节）：%s"
+                         % (entry["path"], os.path.getsize(full), entry["why"][:60]))
+    for rel in sorted(present - listed):
+        lines.append("[FAIL] 包里有 %s，部署白名单里没有它（多出来的东西也要说得出理由："
+                     "tools/portable_common.py 的 PACKAGE_TEXT_FILES 要跟上）" % rel)
+    if any(line.startswith("[FAIL]") for line in lines):
+        return 2, lines
+    lines.append("[OK] 随包文本与部署白名单**双向**一致：%d 条（其中 %d 条在 %s/ 下，"
+                 "其余在包根上、逐条点名）；包里的 %s/ 目录没有多出来的文件"
+                 % (len(listed), len([p for p in listed if "/" in p]),
+                    "、".join(common.TEXT_FILE_TOPS), "/".join(common.TEXT_FILE_TOPS)))
+    return 0, lines
+
+
+def check_api_doc(root, payload=None):
+    """包里那份 Python API 文档 == **包里那个二进制**的 --api-json。-> (rc, [行])
+
+    判的是**集合与逐参数**（双向），外加逐字节：渲染的那一份不许被人手改过。
+    """
+    lines = []
+    path = os.path.join(os.path.abspath(root), common.api_doc.API_DOC_PATH.replace("/", os.sep))
+    if not os.path.isfile(path):
+        return 2, ["[FAIL] 包里没有 %s —— 它是**面向用户**的那一份 Python API 说明"
+                   % common.api_doc.API_DOC_PATH]
+    if payload is None:
+        payload, more = packaged_api_exit(root)
+        lines += more
+        if payload is None:
+            return 2, lines
+    with io.open(path, encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    problems = common.api_doc.api_doc_problems(payload, text)
+    for problem in problems:
+        lines.append("[FAIL] %s" % problem)
+    if problems:
+        return 2, lines
+    expected = common.api_doc.api_doc_text(payload)
+    if text != expected:
+        got = [number for number, (left, right) in enumerate(zip(text.splitlines(),
+                                                               expected.splitlines()), 1)
+               if left != right][:5]
+        lines.append("[FAIL] %s 与那个出口渲染出来的那一份**不是同一份字节**：第 %s 行起不同"
+                     % (common.api_doc.API_DOC_PATH, got or ["末尾"]))
+        return 2, lines
+    with open(path, "rb") as handle:
+        raw = handle.read()
+    if b"\r" in raw:
+        lines.append("[FAIL] %s 里有 CR：行尾必须恒为 LF（被记进 manifest 的字节不许随平台变）"
+                     % common.api_doc.API_DOC_PATH)
+        return 2, lines
+    lines.append("[OK] %s == 那个出口（逐字节 + 集合双向：%d 个可见算子、%d 个参数）"
+                 % (common.api_doc.API_DOC_PATH, len(common.api_doc.visible_operators(payload)),
+                    sum(len(entry.get("params") or [])
+                        for entry in common.api_doc.visible_operators(payload))))
     return 0, lines
 
 
@@ -749,6 +899,8 @@ def check_tree(root, dumpbin=True, needles=None):
         return rc, lines, None
     for check in (lambda: check_tree_matches_manifest(root, manifest),
                   lambda: check_required(root, manifest),
+                  lambda: check_text_files(root),
+                  lambda: check_api_doc(root),
                   lambda: check_forbidden(root),
                   lambda: check_no_machine_paths(root, needles),
                   lambda: check_licenses(root),
@@ -774,7 +926,7 @@ def check_tree(root, dumpbin=True, needles=None):
     lines += more
     if rc != 0:
         return rc, lines, manifest
-    rc, more = check_readme_walkthrough(root, actions=parse_actions(blob))
+    rc, more = check_readmes(root)
     lines += more
     if rc != 0:
         return rc, lines, manifest
@@ -904,19 +1056,20 @@ def self_test(root, needles=None):
         # ★ 票 06 ★ 反证⑩：README 的那一节少一条 ⇒ 红并点名那一项。
         #   那一节的来源是**这个二进制自己**报的菜单清单，所以这里删的正是判据要读的那一行。
         tree = fresh("readme-walkthrough")
-        actions, more = packaged_actions(tree)
+        language = common.package_languages()[0]
+        actions, more = packaged_actions(tree, language)
         if not actions:
             note(False, "反证⑩：读不到 %s 报的菜单清单" % common.GUI_PACKAGE_NAME,
                  " | ".join(more)[:240])
         else:
             strip_walkthrough_bullet(tree, actions[-1]["label"])
-            rc, more = check_readme_walkthrough(tree, actions=actions)
+            rc, more = check_readme_walkthrough(tree, language, actions=actions)
             blob = "\n".join(more)
             note(rc == 2 and actions[-1]["label"] in blob,
                  "反证⑩：从 README 的那一节里删掉 %r 这一条 ⇒ 红且点名它（rc=%d）"
                  % (actions[-1]["label"], rc),
                  " | ".join(line for line in more if line.startswith("[FAIL]"))[:240])
-            rc, more = check_readme_walkthrough(root, actions=actions)
+            rc, more = check_readme_walkthrough(root, language, actions=actions)
             note(rc == 0, "反证⑩的正控：没动过的那一节与菜单逐字一致（rc=%d）" % rc,
                  " | ".join(more)[:240])
         # 反证⑧：改一个**不影响判据**的东西 ⇒ 必须仍然绿（否则判据在乱红）
