@@ -21,10 +21,19 @@ def sha256_bytes(data: bytes) -> str:
 
 
 def norm(data: bytes, subs) -> bytes:
-    for needle, placeholder in subs:
-        if needle:
-            data = data.replace(needle.encode("utf-8"), placeholder.encode("utf-8"))
-            data = data.replace(needle.replace("\\", "/").encode("utf-8"), placeholder.encode("utf-8"))
+    # **长的先换**：工作目录在仓库根里面（work 以 ROOT 开头），先换 ROOT 就把 work 这个名字抹掉了，
+    # 于是产物里剩下的绝对路径带着工作目录名 -> 换个 --work 就无谓变红（判官 2026-10-03 在
+    # report/bake-real/h1-replay 上撞到的正是这个：那一份产物里带 manifest 的绝对路径）。
+    # 先换 work 再换 ROOT 是严格的更一般做法：只含 ROOT 的文本一个字节都不变。
+    for needle, placeholder in sorted(subs, key=lambda pair: -len(pair[0])):
+        if not needle:
+            continue
+        # 三种写法都要换：原样（\ 分隔）、正斜杠（/），以及 **JSON 转义过的双反斜杠**（\\）——
+        # 产物里把绝对路径当 JSON 字符串写出来时就是第三种（report 的 manifest_path 正是这样），
+        # 漏掉它，换个 --work 就会无谓变红（判官 2026-10-03 在 report/bake-real/h1-replay 上撞到）。
+        forms = (needle, needle.replace("\\", "/"), needle.replace("\\", "\\\\"))
+        for form in forms:
+            data = data.replace(form.encode("utf-8"), placeholder.encode("utf-8"))
     return data
 
 
@@ -114,6 +123,18 @@ def cases(work, with_real):
                             argv=["report", "--artifacts", os.path.join(real_bake, "manifest.json"),
                                   "--h1-mode", "replay", "--output", h1_target],
                             files=[h1_target], stdout=False))
+            # 探针**带动作**这条路（判据 A 的产物那一半）：T13 之前探针没有 --motion/--ground-truth，
+            # 而墙上 6 条 probe 用例全是 --synthetic（没有动作）—— 在合成场景上"有没有姿态通道"逐位相同
+            # （求值器发布的也是静置姿态），所以那 6 条对这次改动**天生看不见**。这一条把"探针与 bake 是
+            # 同一个世界"放到字节上：分辨力有据 —— 把探针的 drive_frame 掐掉（判官活体反证）这一条就变，
+            # 其余 19 条一条不变。
+            probe_real_json = os.path.join(work, "probe-real-miku-bow.json")
+            probe_real_gt = os.path.join(work, "probe-real-miku-bow-gt.jsonl")
+            out.append(dict(name="probe/real-miku-bow/stable",
+                            argv=["physics_probe", "--model", miku, "--motion", bow,
+                                  "--profile", "stable", "--substeps", "2", "--start", "0", "--frames", "121",
+                                  "--output", probe_real_json, "--ground-truth", probe_real_gt],
+                            files=[probe_real_json, probe_real_gt], stdout=False))
     return out
 
 
