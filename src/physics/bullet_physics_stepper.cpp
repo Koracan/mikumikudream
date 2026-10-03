@@ -27,6 +27,21 @@ template <typename T>
 inline T max_of(T a, T b) {
     return a > b ? a : b;
 }
+
+// 「非有限闸门」用的判据：一次问清"这个数是不是有限的"。NaN 与任何数的比较都是假，而这里要的是
+// 「NaN 与 inf 都算非有限」——所以判据是 std::isfinite，而不是"跟某个界比大小"：后者读的人还得
+// 自己在脑子里过一遍 NaN 的比较表，还会漏掉其中一类。
+inline bool finite_of(float value) { return std::isfinite(value); }
+inline bool finite_of(double value) { return std::isfinite(value); }
+inline bool finite_of(const btVector3& value) {
+    return finite_of(value.x()) && finite_of(value.y()) && finite_of(value.z());
+}
+inline bool finite_of(const btQuaternion& value) {
+    return finite_of(value.x()) && finite_of(value.y()) && finite_of(value.z()) && finite_of(value.w());
+}
+inline bool finite_of(const btTransform& value) {
+    return finite_of(value.getOrigin()) && finite_of(value.getRotation());
+}
 }  // namespace
 
 namespace mmdm {
@@ -154,6 +169,21 @@ bool no_ground_red_arm() {
 bool no_pose_seed_red_arm() {
     const char* text = std::getenv("MMDM_PHYSICS_NO_POSE_SEED");
     return text != nullptr && std::strcmp(text, "1") == 0;
+}
+
+// 反证开关（**只有反证会设它**）：$MMDM_PHYSICS_NO_WRITEBACK_GATE=1 时 end_frame 里那道非有限闸门
+// 不生效 —— 刚体的非有限世界变换照旧被写回姿态通道（= 闸门加进来之前的行为）。
+//
+// 为什么必须是开关、而不是"扫源码里有没有那个 if"：这条判据要判的是**写回那一端的结果**
+//（姿态通道里留下的是不是有限值、那颗刚体的那根骨还带不带 physics_driven），形状判据判不了它。
+// 开关让同一条命令在**同一个二进制**上只差一道门：去掉门就红、装上门就绿。
+// 只认 "1"：别的取值（包括未设置）一律按没设处理 —— 不认识的取值不许悄悄改变写回行为。
+bool no_writeback_gate_red_arm() {
+    static const bool set = [] {
+        const char* text = std::getenv("MMDM_PHYSICS_NO_WRITEBACK_GATE");
+        return text != nullptr && std::strcmp(text, "1") == 0;
+    }();
+    return set;
 }
 
 struct BodyBinding {
@@ -1286,7 +1316,6 @@ void BulletPhysicsStepper::substep(Scene& scene, const PhysicsStepContext& conte
 }
 
 void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
-    (void)frame;
     if (!impl_->built) return;
 
     // 本帧走过 substep 才回写姿态通道（advanced 为假时保留 publish_pose() 发布的 FK 姿态）。
@@ -1302,6 +1331,45 @@ void BulletPhysicsStepper::end_frame(Scene& scene, FrameIndex frame) {
             continue;   // 没有宿主骨可写（建世界时已经警告过）
         }
         const std::size_t bone = static_cast<std::size_t>(binding->bone);
+        // ★ 非有限闸门（写回那一端）★：回写之前先判"要写进去的那个变换"是不是有限的。
+        //
+        // 为什么闸门必须在这一处：这段循环是**唯一**一条「刚体 → bone_pose / 姿态通道」的路，
+        // 而非有限的刚体变换只能从这里进通道（通道是下一次求值的输入，也是报告与产物的来源）。
+        //
+        // 闸门做两件事，缺一不可：
+        //   ① **点名**：哪一颗刚体、哪一根骨、哪一帧、两侧变换里哪一侧不是有限值（报告/审计正文）；
+        //   ② **不写**：姿态通道与 bone_pose 都保留求值器本帧发布的那个有限 FK 姿态，驱动位
+        //      （driven_rotation / physics_driven）因此留 0 —— 读通道的人看得见"这一帧这颗刚体
+        //      没有写回"，而不是看见一个被别处洗干净的 0。
+        //
+        // 判的是 bone_world（= 真正写进通道的那一个变换）而不是只判 body_world：写回值是
+        // body_world * inverse_offset，**刚体自己的旋转非有限时，乘法会把非有限值带进 bone_world
+        // 的位置**（"位置有限、旋转非有限"的刚体也会在这里被抓住）。两个都判，是为了让判词能说清
+        // 是哪一侧不干净。
+        if (!no_writeback_gate_red_arm() && (!finite_of(body_world) || !finite_of(bone_world))) {
+            const ModelInstance& host = scene.models[binding->model];
+            const std::string body_name =
+                static_cast<std::size_t>(binding->rigid_body_index) < host.rigid_bodies.size()
+                    ? host.rigid_bodies[static_cast<std::size_t>(binding->rigid_body_index)].name
+                    : std::string("(out of range)");
+            const std::string bone_name =
+                bone < host.skeleton.bones.size() ? host.skeleton.bones[bone].name : std::string("(out of range)");
+            impl_->warn_once(
+                "non-finite-writeback:" + std::to_string(binding->model) + ":" +
+                    std::to_string(binding->rigid_body_index),
+                format_text("non-finite write-back refused at frame %d: model %zu '%s' rigid body %d '%s' (mode %s) "
+                            "would have written a non-finite value into bone %zu '%s' of the pose channel -- the "
+                            "rigid body's world transform is %s, and the write-back value (body * inverse offset) is "
+                            "%s (both halves -- origin and rotation -- are checked). The write-back for this body is "
+                            "SKIPPED for this frame: the pose channel and bone_pose keep the finite FK pose the "
+                            "evaluator published, and physics_driven stays 0 for that bone, so the non-finite input "
+                            "is named here and is NOT passed into the channel",
+                            static_cast<int>(frame), binding->model, host.name.c_str(), binding->rigid_body_index,
+                            body_name.c_str(), mode_byte_name(binding->mode), bone, bone_name.c_str(),
+                            finite_of(body_world) ? "finite" : "NOT finite",
+                            finite_of(bone_world) ? "finite" : "NOT finite"));
+            continue;
+        }
         btTransform& pose = impl_->bone_pose[binding->model][bone];
         pose.setRotation(bone_world.getRotation());
         impl_->driven_rotation[binding->model][bone] = 1;

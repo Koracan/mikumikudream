@@ -34,6 +34,7 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import fixture_bytes  # noqa: E402  资产读写的唯一实现：判据只读夹具，改动只在副本上
 from test_13_gui_shell import gui_environment, text_of  # noqa: E402
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -516,6 +517,148 @@ class ANonFiniteMeasurementIsVisibleTest(unittest.TestCase):
         self.assertIn("--corrupt_nan 1", text_of(self.nan_proc),
                       "注入必须自己点名（否则这一跑看起来像正常跑）")
 
+
+# ------------------------------------------------------------------ 判据：写回那一端的非有限闸门
+
+#: 缝的形状：把非有限值喂进**写回那一端的输入本身** —— 一颗 mode 1（physics）刚体的静置**朝向**
+#: （欧拉角）在 PMX 字节里是 NaN。改的是夹具的**副本**，原资产一个字不动。
+#:
+#: 为什么只有这一处形状能到写回那一端（另外三条路都实测过，见
+#: .scratch/physics-structure/evidence/nonfinite-gates.md）：
+#:   * --corrupt_nan 1 改的是 rigid_bodies[0]，而本夹具的 body 0 是**模式 0**（骨骼驱动）：
+#:     end_frame 里模式 0 直接 continue（物理不反向写）⇒ 那个 NaN 到不了写回那一端。票面
+#:     「这一版 --corrupt_nan 注入的 NaN 到不了回写那一端」的实测因此成立（下面也复现它）。
+#:   * 任何把刚体**位置**变成非有限的缝，都会先被 physics_probe 自己那条「body position 必须有限」
+#:     的检查拦住（physics_probe_operator.cpp 的 physics produced non-finite body position values）
+#:     ⇒ 仪器先红、判据判不到写回那一端（实测：链式夹具上 NaN 经过关节把所有人的位置都染成 NaN）。
+#:   * 把 NaN 喂进 mode 1 宿主的**骨姿态**（票面的另一个建议）能到写回那一端的唯一一条路是
+#:     「预滚关闭 + 无关节」，而这条路上任何关节都会把 NaN 传成位置 NaN ⇒ 同上被拦住。
+#: 朝向非有限、位置有限的刚体恰好只让**写回值**（body * inverse_offset）非有限：位置不进 NaN，
+#: 探针那条检查不响，而 end_frame 的输入真的非有限 —— 这就是「可达」。
+NONFINITE_FIXTURE = os.path.join(FIXTURES, "single-body-drop.pmx")   # body 0 = 模式 0、body 1 = 模式 1
+NONFINITE_BODY = "落下物"          # 夹具里那颗 mode 1 刚体（骨表：0 全ての親 / 1 地面 / 2 落下物）
+NONFINITE_BONE = 2                 # 它的宿主骨在骨表里的下标
+NONFINITE_GATE_ENV = "MMDM_PHYSICS_NO_WRITEBACK_GATE"
+NONFINITE_GATE_LINE = "non-finite write-back refused at frame"
+NONFINITE_CHANNEL_SIZE = 8              # --output 的 frames[].bones[]: [px,py,pz, rx,ry,rz,rw, physics_driven]
+
+
+def nan_writeback_fixture():
+    """夹具副本：把 mode 1 刚体「落下物」的静置朝向的第一个欧拉角写成 NaN（位置保持有限）。"""
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, "nan-writeback.pmx")
+    data = fixture_bytes.patched_body_floats(
+        fixture_bytes.read_bytes(NONFINITE_FIXTURE), [(NONFINITE_BODY, "rotation[0]", float("nan"))])
+    with open(path, "wb") as handle:
+        handle.write(data)
+    return path
+
+
+def nonfinite_writeback_probe(name, model=None, red_arm=False):
+    """跑一次 physics_probe 并把 --output 读回来。red_arm=True 只给这一次子进程设反证开关。"""
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, name + ".json")
+    if os.path.isfile(path):
+        os.remove(path)
+    env = dict(os.environ)
+    env.pop(NONFINITE_GATE_ENV, None)
+    if red_arm:
+        env[NONFINITE_GATE_ENV] = "1"
+    proc = subprocess.run([cli_exe(), "physics_probe", "--model", model or NONFINITE_FIXTURE,
+                           "--frames", "2", "--output", path],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace",
+                          timeout=600, cwd=ROOT, env=env)
+    report = None
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as handle:
+            report = json.load(handle)
+    return proc, report
+
+
+def nonfinite_channel_reading(report, frame=0, bone=NONFINITE_BONE):
+    """姿态通道里那根骨那一帧的读数（就是步进器 report().bones 那一份）。"""
+    reading = report["frames"][frame]["bones"][bone]
+    assert len(reading) == NONFINITE_CHANNEL_SIZE, "姿态通道的读数形状变了：%r" % (reading,)
+    return reading
+
+
+def quat_length(reading):
+    return (reading[3] ** 2 + reading[4] ** 2 + reading[5] ** 2 + reading[6] ** 2) ** 0.5
+
+
+class TheWriteBackEndHasANonFiniteGateTest(unittest.TestCase):
+    """不变量：非有限的输入必须**可见**（点名），且**不许进姿态通道**。
+
+    end_frame 是唯一一条「刚体 → 骨 / 姿态通道」的路，所以闸门在这里。判据读的是**结果**：
+    ① 审计正文点名了（哪一颗刚体、哪一根骨、哪一帧、哪一侧非有限）；
+    ② 姿态通道里留下的还是那个**有限的 FK 姿态**（physics_driven=0，四元数是单位四元数）。
+
+    红臂（同一棵树、同一个二进制，只多一个开关 $MMDM_PHYSICS_NO_WRITEBACK_GATE=1）：去掉闸门之后
+    同一跑里姿态通道拿到的是那次非有限写回 —— 它被 JSON 打印器洗成 0（src/io/json_writer.cpp 的
+    json::number：非有限值印成 "0"），于是读通道的人看到一个**看起来正常的 0**、physics_driven=1。
+    这正是这条闸门存在的理由：非有限值不许被洗干净了接着往下走。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.injected = nan_writeback_fixture()
+        cls.gated_proc, cls.gated = nonfinite_writeback_probe("writeback-gated", model=cls.injected)
+        cls.red_proc, cls.red = nonfinite_writeback_probe("writeback-red", model=cls.injected, red_arm=True)
+        cls.clean_proc, cls.clean = nonfinite_writeback_probe("writeback-clean")
+        for label, proc, report in (("闸门那一跑", cls.gated_proc, cls.gated),
+                                    ("红臂那一跑", cls.red_proc, cls.red),
+                                    ("不注入的正控", cls.clean_proc, cls.clean)):
+            if report is None:
+                raise AssertionError("%s 没有写出 --output（rc=%s）：\n%s"
+                                     % (label, proc.returncode, text_of(proc)[:1200]))
+
+    def test_the_gate_names_the_body_and_the_bone_it_refused(self):
+        text = text_of(self.gated_proc)
+        self.assertIn(NONFINITE_GATE_LINE, text,
+                      "闸门没有点名它拒了什么（这条判据就是「点名」那一半）：\n" + text[:2000])
+        line = [row for row in text.splitlines() if NONFINITE_GATE_LINE in row][0]
+        for token in ("rigid body 1", NONFINITE_BODY, "bone %d" % NONFINITE_BONE, "mode physics",
+                      "frame 0", "NOT finite"):
+            self.assertIn(token, line, "判词里缺 %r：\n%s" % (token, line))
+        self.assertNotIn(NONFINITE_GATE_LINE, text_of(self.clean_proc),
+                         "没有注入的那一跑也报闸门 —— 那说明这道门不是被注入触发的")
+
+    def test_the_pose_channel_keeps_the_finite_fk_pose(self):
+        reading = nonfinite_channel_reading(self.gated)
+        self.assertFalse(reading[7], "闸门放行了：这一根骨还被标成 physics_driven：%r" % (reading,))
+        self.assertTrue(all(float(component) == float(component) for component in reading[:7]),
+                        "姿态通道里留下了 NaN：%r" % (reading,))
+        self.assertAlmostEqual(quat_length(reading), 1.0, places=6,
+                               msg="闸门之后剩下的必须是一个真的姿态（单位四元数）：%r" % (reading,))
+        self.assertGreater(abs(reading[1]), 1.0e-3,
+                           "FK 姿态的位置应当是非零的（否则「没写回」与「写回了 0」分不开）：%r" % (reading,))
+
+    def test_the_clean_run_proves_the_write_back_normally_happens(self):
+        reading = nonfinite_channel_reading(self.clean)
+        self.assertTrue(reading[7],
+                        "不注入的那一跑里这颗刚体本该照常写回（否则上面那条「没写回」没有分辨力）：%r"
+                        % (reading,))
+
+    def test_without_the_gate_the_non_finite_lands_in_the_channel(self):
+        text = text_of(self.red_proc)
+        self.assertNotIn(NONFINITE_GATE_LINE, text, "开关设了却还在报闸门：\n" + text[:1200])
+        reading = nonfinite_channel_reading(self.red)
+        self.assertTrue(reading[7], "去掉闸门之后写回没有发生：%r" % (reading,))
+        self.assertNotAlmostEqual(quat_length(reading), 1.0, places=6,
+                                  msg="去掉闸门之后通道里本该是那次非有限写回（四元数长度不再是 1）：%r"
+                                      % (reading,))
+        self.assertEqual(reading[0:7], [0.0] * 7,
+                         "红臂的读数应当是非有限值被 JSON 打印器洗成的 0（位置与四元数都是）：%r" % (reading,))
+
+    def test_the_old_seam_really_cannot_reach_the_write_back(self):
+        """票面那条实测（--corrupt_nan 的 NaN 到不了回写那一端）在改动之后仍然成立，而且现在有了
+        原因：它改的是模式 0 的刚体（不回写），而位置 NaN 先被探针自己的发散检查拦住。"""
+        proc = probe_cli("nan-no-writeback", ["--corrupt_nan", "1"])
+        text = text_of(proc)
+        self.assertNotIn(NONFINITE_GATE_LINE, text,
+                         "--corrupt_nan 的 NaN 声称到了写回那一端：\n" + text[:1200])
+        self.assertIn("physics produced non-finite body position values", text,
+                      "旧缝那一跑的结果形状变了：\n" + text[:1200])
 
 # ------------------------------------------------------------------ 判据：只读查询不许推进世界
 
