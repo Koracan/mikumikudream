@@ -959,5 +959,164 @@ class Mode2WritebackPositionFenceTest(unittest.TestCase):
                                msg="那两跑里 detail 与 JSON 又对不上了")
 
 
+
+# ------------------------------------------------------------------ 判据：同一个 profile 在四个入口给出同一个 N
+
+#: 「同一个具名 profile ⇒ 同一个离散化」：不给 --substeps 时，N 必须是**profile 自己的默认**
+#: （profiles/stable.json 的 notes 自己写着「换了 --substeps 就不要指望与 stable 的逐帧结果一致」，
+#: 所以 N 是 profile 的一部分，不是各入口自己的常量）。
+#:
+#: 拿 stock stable（默认 2）判不出这条：谁写死 2，看起来都是对的 —— GUI 就写死过 2，而
+#: dump_bones 写死的是 1。所以这条判据的探针 profile **默认值刻意不等于 2**（default=4，
+#: allowed 仍是 [1, 2, 4]）：任何入口自己写一个常量都会当场分岔。正控是同一份 profile 加
+#: --substeps 2 —— 显式给的值必须仍然赢（否则这条判据读的就不是这一次运行的 N，而是别的东西）。
+SUBSTEPS_PROBE_DEFAULT = 4
+SUBSTEPS_PROBE_EXPLICIT = 2
+SUBSTEPS_PROBE_FRAMES = 5
+SUBSTEPS_PROBE_DIR = os.path.join(TMP, "substeps-probe")
+SUBSTEPS_PROBE_PROFILE = os.path.join(SUBSTEPS_PROBE_DIR, "profiles", "sub4.json")
+
+
+def substeps_probe_profile():
+    """把 profiles/stable.json 拷一份、**只**把 substeps.default 改成 4：allowed 与别的字段一个都不动。"""
+    os.makedirs(os.path.dirname(SUBSTEPS_PROBE_PROFILE), exist_ok=True)
+    with open(os.path.join(ROOT, "profiles", "stable.json"), encoding="utf-8") as handle:
+        document = json.load(handle)
+    document["substeps"]["default"] = SUBSTEPS_PROBE_DEFAULT
+    with open(SUBSTEPS_PROBE_PROFILE, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(document, handle, ensure_ascii=False, indent=2)
+    return SUBSTEPS_PROBE_PROFILE
+
+
+def substeps_probe_cli(name, *argv):
+    """跑一次 CLI 入口（这一节自己的一份：模块里已有的 probe_cli 是 physics_probe 专用的形状）。"""
+    return subprocess.run([cli_exe(), name, *argv], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=900, cwd=ROOT)
+
+
+def probe_gui_dump(name, *argv):
+    path = os.path.join(SUBSTEPS_PROBE_DIR, name + ".json")
+    if os.path.isfile(path):
+        os.remove(path)
+    proc = run_gui("--timeline-dump", path, "--model", MODEL, "--motion", MOTION,
+                   "--timeline-scrub", "0,1", *argv)
+    data = None
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    return proc, data
+
+
+def read_json(path):
+    with open(path, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def entry_substeps(profile, substeps=None, tag="probe"):
+    """跑一遍**每一个**入口，把各入口自己写下来的那格 N 读回来：{入口: N}。
+
+    读的都是机读字段（不是我们从日志里猜的）：
+      * dump_bones    -> stdout 的 "N substep(s)"
+      * bake          -> <output-dir>/manifest.json 的 physics.substeps
+      * export_abc    -> --manifest 的 physics.substeps
+      * physics_probe -> --output JSON 的 run.substeps
+      * eval_probe    -> --output JSON 的 run.substeps
+      * GUI 时间轴    -> --timeline-dump JSON 的 substeps
+    """
+    os.makedirs(SUBSTEPS_PROBE_DIR, exist_ok=True)
+    extra = ["--substeps", str(substeps)] if substeps is not None else []
+    frames = str(SUBSTEPS_PROBE_FRAMES - 1)
+    got, failures = {}, []
+
+    def record(entry, proc, value, where):
+        if proc.returncode != 0:
+            failures.append("%s（%s）rc=%d：\n%s" % (entry, where, proc.returncode, text_of(proc)[-800:]))
+            return
+        if value is None:
+            failures.append("%s（%s）没有把 N 写进 %s" % (entry, where, where))
+            return
+        got[entry] = value
+
+    proc = substeps_probe_cli("dump_bones", "--model", MODEL, "--motion", MOTION, "--start", "0", "--end", frames,
+                     "--profile", profile, "--output", os.path.join(SUBSTEPS_PROBE_DIR, tag + "-dump.jsonl"),
+                     *extra)
+    match = re.search(r"(\d+) substep\(s\)", text_of(proc))
+    record("dump_bones", proc, int(match.group(1)) if match else None, "stdout 的 'N substep(s)'")
+
+    bake_dir = os.path.join(SUBSTEPS_PROBE_DIR, tag + "-bake")
+    proc = substeps_probe_cli("bake", "--model", MODEL, "--motion", MOTION, "--start", "0", "--end", frames,
+                     "--output-dir", bake_dir, "--profile", profile, *extra)
+    manifest = os.path.join(bake_dir, "manifest.json")
+    record("bake", proc, read_json(manifest)["physics"]["substeps"] if os.path.isfile(manifest) else None,
+           "manifest.json 的 physics.substeps")
+
+    abc_manifest = os.path.join(SUBSTEPS_PROBE_DIR, tag + "-abc.manifest.json")
+    proc = substeps_probe_cli("export_abc", "--model", MODEL, "--motion", MOTION, "--start", "0", "--end", frames,
+                     "--profile", profile, "--output", os.path.join(SUBSTEPS_PROBE_DIR, tag + "-abc.abc"),
+                     "--manifest", abc_manifest, *extra)
+    record("export_abc", proc, read_json(abc_manifest)["physics"]["substeps"] if os.path.isfile(abc_manifest) else None,
+           "--manifest 的 physics.substeps")
+
+    probe_json = os.path.join(SUBSTEPS_PROBE_DIR, tag + "-physics-probe.json")
+    proc = substeps_probe_cli("physics_probe", "--synthetic", "chain-clean", "--frames", str(SUBSTEPS_PROBE_FRAMES),
+                     "--profile", profile, "--output", probe_json, *extra)
+    record("physics_probe", proc, read_json(probe_json)["run"]["substeps"] if os.path.isfile(probe_json) else None,
+           "--output 的 run.substeps")
+
+    eval_json = os.path.join(SUBSTEPS_PROBE_DIR, tag + "-eval-probe.json")
+    proc = substeps_probe_cli("eval_probe", "--model", MODEL, "--motion", MOTION, "--frames", str(SUBSTEPS_PROBE_FRAMES),
+                     "--profile", profile, "--output", eval_json, *extra)
+    record("eval_probe", proc, read_json(eval_json)["run"]["substeps"] if os.path.isfile(eval_json) else None,
+           "--output 的 run.substeps")
+
+    proc, data = probe_gui_dump(tag + "-timeline", "--profile", profile, *extra)
+    record("gui-timeline", proc, data.get("substeps") if data else None, "--timeline-dump 的 substeps")
+
+    if failures:
+        raise AssertionError("这些入口没有给出 N（判不了「同一个 profile 同一个离散化」）：\n  "
+                             + "\n  ".join(failures))
+    return got
+
+
+class OneProfileOneSubstepCountAtEveryEntryTest(unittest.TestCase):
+    """★ 判据 ★：同一个具名 profile 在所有入口给出同一个 N（不给 --substeps 时 = profile 的默认）。
+
+    症状：dump_bones 把默认写成 1 而 bake/GUI 用 2/4 —— 同一份 profile 走两个入口是两个物理
+    离散化，于是「用 dump_bones 当烘焙的真值来对账」这条工作方式今天就是错的。
+    """
+
+    @classmethod
+    def setUpClass(cls):
+        cls.profile = substeps_probe_profile()
+        cls.default_runs = entry_substeps(cls.profile, None, "default")
+        cls.explicit_runs = entry_substeps(cls.profile, SUBSTEPS_PROBE_EXPLICIT, "explicit")
+        print("[T77] 子步默认值探针（profile 默认 %d，allowed [1, 2, 4]）：不给 --substeps %s；"
+              "--substeps %d %s"
+              % (SUBSTEPS_PROBE_DEFAULT, sorted(cls.default_runs.items()),
+                 SUBSTEPS_PROBE_EXPLICIT, sorted(cls.explicit_runs.items())))
+
+    def test_no_entry_has_its_own_substep_default(self):
+        wrong = {entry: value for entry, value in self.default_runs.items()
+                 if value != SUBSTEPS_PROBE_DEFAULT}
+        self.assertEqual(wrong, {},
+                         "这些入口没有采纳 profile 自己的默认 N=%d，而是用了自己的常量 %s："
+                         "同一份 profile 于是在入口之间是两个离散化（profiles/stable.json 的 notes "
+                         "自己写着换了 N 就不要指望逐帧一致）"
+                         % (SUBSTEPS_PROBE_DEFAULT, wrong))
+
+    def test_every_entry_agrees_on_the_same_n(self):
+        values = sorted(set(self.default_runs.values()))
+        self.assertEqual(values, [SUBSTEPS_PROBE_DEFAULT],
+                         "入口之间的 N 不一致：%s" % sorted(self.default_runs.items()))
+
+    def test_an_explicit_substeps_still_wins_at_every_entry(self):
+        """正控：显式给的值必须仍然赢 —— 否则上面那条判的就不是「这一次运行的 N」。"""
+        wrong = {entry: value for entry, value in self.explicit_runs.items()
+                 if value != SUBSTEPS_PROBE_EXPLICIT}
+        self.assertEqual(wrong, {},
+                         "显式 --substeps %d 在这些入口上没有生效（读到的不是这一次运行的 N）：%s"
+                         % (SUBSTEPS_PROBE_EXPLICIT, wrong))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

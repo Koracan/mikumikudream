@@ -76,7 +76,9 @@ struct TimelineRequest {
     int start_frame = 0;                       // 起始帧（与 bake / dump_bones 的 --start 同义）
     int end_frame = -1;                        // -1 = 用动作的最后一帧（只用于 clamp 与文档）
     std::string profile = "stable";            // 物理 profile 名/路径；"none" = 纯 FK/IK（空步进器）
-    int substeps = 2;
+    int substeps = 0;                          // <= 0 = **没点名**：N 取 profile 自己的默认（timeline.cpp）。
+                                               // 不许在这里写一个常量当默认：同一个具名 profile 在所有入口
+                                               // 必须给出同一个离散化，而 N 是那个离散化的一部分。
     bool frame_cache = true;                   // 帧缓存（**只是加速器**；关掉结果逐位相同）
     std::string ik_graph_path;
     std::vector<TimelineRequestStep> steps;

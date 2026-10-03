@@ -34,7 +34,8 @@ const char* const kAppSessionProfileDefault = "stable";
 
 namespace {
 
-constexpr int kAppSessionSubsteps = 2;
+// 窗口**不点名**子步数 N：那一个数由 profile 决定（timeline.cpp 取 profile 自己的默认）——
+// 「GUI 的 2」会让同一份 profile 在窗口与命令行上变成两个物理离散化。
 //
 //
 constexpr float kAppSessionAspect = 1.6f;   // 会话相机默认 aspect（1.6 = 1280/800）；不是装配的 aspect——那个来自真实控件像素，只有命令行那两条路用它
@@ -883,7 +884,6 @@ bool AppSession::load(const std::string &model_path, const std::string &motion_p
     request.end_frame = -1;
     request.frame_cache = !window_no_frame_cache();
     request.profile = profile_choice_;
-    request.substeps = kAppSessionSubsteps;
     request.camera_aspect = kAppSessionAspect;
 
     // 装进一个新对象，成功了才换上来：装载失败（文件不在 / 读不动）时旧会话原样留着 —— 半个产物不许留在窗口里。
@@ -926,7 +926,6 @@ bool AppSession::load_project(const std::string &path, std::string *error,
     request.end_frame = -1;
     request.frame_cache = true;
     request.profile = profile_choice_;
-    request.substeps = kAppSessionSubsteps;
     request.profile_override = profile_override;
     request.camera_aspect = kAppSessionAspect;
 

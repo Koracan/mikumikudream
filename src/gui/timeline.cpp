@@ -26,6 +26,10 @@ namespace mmdm {
 namespace gui {
 namespace {
 
+//: profile == "none"（空步进器）那一路没有 profile 可以拿默认：N 只是记账（一个子步都不会走），
+//: 所以沿用仓库既有的 2。它**不是**物理离散化的默认值，别把它抄到有 profile 的路上。
+constexpr int kSubstepsWithoutPhysics = 2;
+
 // 路径按 UTF-8 走 u8path：非 ASCII 路径在 Windows 上也要能开。
 bool write_binary_file(const std::string &path, const void *data, std::size_t size, std::string *error) {
     std::error_code ec;
@@ -932,7 +936,12 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     std::string profile_label = request_.profile;
     // 这一次模拟的世界输入（dt 的唯一来源）：profile 说的 frame_rate 与子步数 N 算出一个 step_seconds，
     // 求值器与记账（meta_.step_seconds）都从它拿 —— 谁都不许再自己算一遍 1/(30*N)。
-    ResolvedPhysicsInputs inputs = resolve_physics_inputs_without_physics(request_.substeps);
+    // N 没点名（request_.substeps <= 0）时取 **profile 自己的默认**：同一个具名 profile 在所有入口给出
+    // 同一个离散化（profiles/stable.json 的 notes 自己写着换了 N 就不要指望逐帧一致），所以这里没有
+    // 「GUI 的 2」这种常量。
+    const int requested_substeps = request_.substeps;
+    ResolvedPhysicsInputs inputs = resolve_physics_inputs_without_physics(
+        requested_substeps > 0 ? requested_substeps : kSubstepsWithoutPhysics);
     if (request_.profile != "none") {
         PhysicsProfileLoad loaded = resolve_physics_profile(request_.profile);
         for (const std::string &line : loaded.log) meta_.log.push_back(line);
@@ -945,8 +954,9 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             }
             return fail("物理 profile '" + request_.profile + "' 不能用了：" + joined);
         }
-        if (!loaded.profile.allows_substeps(request_.substeps)) {
-            return fail("--substeps " + std::to_string(request_.substeps) +
+        const int substeps = requested_substeps > 0 ? requested_substeps : loaded.profile.substeps;
+        if (!loaded.profile.allows_substeps(substeps)) {
+            return fail("--substeps " + std::to_string(substeps) +
                         " 不被 profile '" + loaded.profile.name + "' 接受（允许 " +
                         loaded.profile.allowed_substeps_text() +
                         "）：子步数是物理离散化的一部分，profile 允许集合之外的值让结果与任何记录过的"
@@ -956,11 +966,11 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         owned_stepper_ = make_bullet_physics_stepper(loaded.profile);
         meta_.profile = loaded.profile.name;
         meta_.profile_origin = loaded.profile.origin_name();
-        inputs = resolve_physics_inputs(loaded.profile, request_.substeps);
+        inputs = resolve_physics_inputs(loaded.profile, substeps);
         meta_.substeps = inputs.substeps;
         meta_.step_seconds = inputs.step_seconds;
         meta_.log.push_back("[INFO] timeline: physics: profile '" + loaded.profile.name + "' (" +
-                            loaded.profile.origin_name() + "), " + std::to_string(request_.substeps) +
+                            loaded.profile.origin_name() + "), " + std::to_string(substeps) +
                             " substep(s), step_seconds=" +
                             double_text(inputs.step_seconds) +
                             " -> 物理真的推进，写回落在姿态通道上（每一个可见帧，含起始帧，都推进 N 个子步）");
@@ -972,6 +982,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         meta_.log.push_back("[INFO] timeline: physics: profile 'none' -> 空步进器（纯 FK/IK），"
                             "物理驱动的骨停在动画姿态（求值器会发 eval.physics_not_advanced）");
     }
+    // 会话记的是**这一次运行的有效 N**：调用方那个 0（「没点名」）不许流进工程文件 —— 写出去的是真的那个数。
+    request_.substeps = inputs.substeps;
     meta_.physics_advanced = owned_stepper_ != nullptr;
 
     evaluator_ =

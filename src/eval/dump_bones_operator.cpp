@@ -107,7 +107,9 @@ Operator make_dump_bones_operator() {
         {"profile", false, true,
          "physics profile name or path; with it the rigid bodies and joints are advanced and the physics bones are written back, without it the model is evaluated with FK/IK only"},
         {"substeps", false, true,
-         "physics substeps per frame (default 1); needs a physics profile, and the value must be one that profile allows"},
+         "physics substeps per frame (default: the profile's own default -- the substep count is the physical "
+         "discretisation, so every entry point has to take the same one from the same profile); needs a physics "
+         "profile, and the value must be one that profile allows"},
         {"vertices", false, true,
          "optional: also dump per-frame skinned vertices as JSONL ({\"frame\":N,\"count\":V,\"v\":[[x,y,z],...]})"},
     };
@@ -130,13 +132,17 @@ Operator make_dump_bones_operator() {
             return fail("unknown --format '" + format + "': expected json or csv");
         }
 
+        // N 的默认不是这里的常量：不给 --substeps 时它取 profile 自己的默认（下面加载 profile 之后），
+        // 否则同一份 profile 在 dump_bones 与 bake/GUI 上是两个物理离散化。
         int substeps = 1;
+        bool substeps_given = false;
         if (const auto it = params.find("substeps"); it != params.end() && !it->second.empty()) {
             long long value = 0;
             if (!parse_int(it->second, value) || value < 1 || value > 1024) {
                 return fail("--substeps must be an integer in [1, 1024], got '" + it->second + "'");
             }
             substeps = static_cast<int>(value);
+            substeps_given = true;
         }
         std::string profile = "none";
         if (const auto it = params.find("profile"); it != params.end() && !it->second.empty()) profile = it->second;
@@ -210,6 +216,7 @@ Operator make_dump_bones_operator() {
                 result.ok = false;   // 非零退出码：profile 读不进来时绝不能假装求值成功
                 return result;
             }
+            if (!substeps_given) substeps = loaded.profile.substeps;   // 没点名 ⇒ profile 自己的默认
             if (!loaded.profile.allows_substeps(substeps)) {
                 return fail("--substeps " + std::to_string(substeps) + " is not allowed by the profile '" +
                             loaded.profile.name + "' (allowed " + loaded.profile.allowed_substeps_text() +
