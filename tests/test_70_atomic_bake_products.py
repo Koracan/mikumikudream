@@ -214,9 +214,9 @@ def probe_env(extra=None):
 
 
 def gui_argv(ops, profile="none"):
-    argv = ["--window-probe", "--profile", profile]
+    argv = ["window_probe", "--profile", profile]
     for op in ops:
-        argv += ["--window-op", op]
+        argv += ["--op", op]
     return argv
 
 

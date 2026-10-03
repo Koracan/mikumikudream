@@ -128,7 +128,7 @@
 - CLI：`--version` / `--python-info`（必须说 `python home source: portable`）/ `--data-dir`（数据根 = 解压位置）；
 - 一次**完整烘焙**：把 `assets/fixtures/single-body-drop.{pmx,vmd}` 拷到仓库外再喂给包里的 `mmdm.exe bake ...`，产物落仓库外，并核对它的 manifest 里没有仓库路径；
 - GUI：`--smoke-test`（整棵控件树）+ `--screenshot 640x480`（真的出图：PNG 的 IHDR 宽高等于请求的尺寸、颜色数 > 8、报告里 `nonblank=true`）；
-- **窗口路径**：解压出来的 `MikuMikuDream.exe` 跑 `--window-probe`，**真的** `QAction::trigger()` 那几个
+- **窗口路径**：解压出来的 `MikuMikuDream.exe` 跑 `window_probe --op ...`（内部入口），**真的** `QAction::trigger()` 那几个
   **菜单项** —— 导入 PMX → 导入 VMD → 擦洗 → 存工程 → 读工程 → 新建；判 ① 会话里有模型有动作且
   **活末帧 == 动作末帧**；② 擦洗 ⇒ **要上传的那批字节的 sha256 变**；③ 工程文件 存 → 读 ⇒
   **同一帧同一批字节逐字相同**（外加：回到第 0 帧时指纹与第 0 帧那一份逐字相同）。输入
@@ -170,7 +170,7 @@ connect** 的构建 ⇒ 探针点名那个菜单项、打包与验收当场红�
 
 ## 包内 README 的"怎么用"那一节是**生成**的
 
-它不是人写的：打包时跑一次**包里那个** `MikuMikuDream.exe --window-probe`，把 `app_actions()` 报出来的
+它不是人写的：打包时跑一次**包里那个** `MikuMikuDream.exe window_probe`，把 `app_actions()` 报出来的
 那一串（稳定名 + 显示文本）读回来，再从 `tools/portable_common.py` 的 `WALKTHROUGH_NOTES`
 （**键是稳定名**，不是中文）取每一项的一句人话，拼成那一节。
 

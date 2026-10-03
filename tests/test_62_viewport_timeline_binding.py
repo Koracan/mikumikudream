@@ -70,7 +70,7 @@ ACTION_LINE = re.compile(
 # 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
 # 会落产物的 op 不进账：第二次调用要的是**新产物**，不是上一次那一个。
 PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
-PRODUCT_MODES = ("--window-shot", "--screenshot", "--viewport-dump", "--timeline-dump",
+PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "--timeline-dump",
                  "--gizmo-dump", "--project-save")
 LAUNCHES = {}
 
@@ -90,7 +90,7 @@ def reusable(argv, ops):
 def launch(program, base, ops, env, timeout, serves_prefixes=False):
     argv = list(base)
     for op in ops:
-        argv += ["--window-op", op]
+        argv += ["--op", op]
     key = launch_key(program, base, env)
     for recorded, proc, prefixes in LAUNCHES.get(key, ()):
         if recorded == ops or (prefixes and recorded[:len(ops)] == ops):
@@ -125,7 +125,7 @@ def probe_launch(serves_prefixes, *ops, **kwargs):
     profile = kwargs.pop("profile", "none")
     if kwargs:
         raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
-    base = ["--window-probe"]
+    base = ["window_probe"]
     if profile is not None:
         base += ["--profile", profile]
     program, env = probe_env(platform, extra)
@@ -648,12 +648,17 @@ class ContractTest(ProbeCase):
         for op_name in ("assemble", "ledger", "play"):
             self.assertNotIn(op_name, names, names)
 
-    def test_the_help_lists_the_new_ops_and_says_they_need_a_real_window(self):
-        proc = run_gui("--help")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, blob)
+    def test_the_refusal_lists_the_new_ops_and_the_help_does_not(self):
+        #   窗口 op 语法不再印在面向用户的那一面（协议注入动词只作为**内部**入口存在），
+        #   所以"新 op 登记了没有"这条判据改读**解析期的点名拒绝**：那里给的是完整语法。
+        refused = run_gui("window_probe", "--op", "no-such-op:text")
+        blob = text_of(refused)
+        self.assertEqual(refused.returncode, 2, blob)
         for word in ("assemble", "ledger", "play:<滴答数>"):
-            self.assertIn(word, blob, blob)
+            self.assertIn(word, blob, "未知 op 的报错里要给出**完整**语法：%s" % blob)
+        helped = run_gui("--help")
+        self.assertEqual(helped.returncode, 0, text_of(helped))
+        self.assertNotIn("window_probe", helped.stdout, helped.stdout)
 
 
 if __name__ == "__main__":

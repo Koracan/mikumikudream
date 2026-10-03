@@ -264,7 +264,7 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
 
     def test_the_two_sides_are_not_both_empty(self):
         self.assertGreater(len(self.payload.encode("utf-8")), 2000, "载荷太短，不像用法文本")
-        for needle in ("用法：mmdm_gui", "--window-probe", "--screenshot-size", "--rhi-probe"):
+        for needle in ("用法：mmdm_gui", "--screenshot-size", "--rhi-probe", "--screenshot"):
             self.assertIn(needle, self.payload, "载荷里缺 %r（这不是那份用法）" % needle)
 
     def test_a_one_character_drift_would_red_the_criterion(self):
@@ -588,7 +588,9 @@ class TheHelpLineShapeTest(unittest.TestCase):
         lines = self.text.split("\n")
         widest = max(len(line.encode("utf-8")) for line in lines)
         self.assertGreaterEqual(len(lines), 80, "帮助只剩 %d 行：形状判据会扫个空" % len(lines))
-        self.assertGreaterEqual(len(entry_line_names(self.text)), 45,
+        #   44 = 47 - 3：窗口探针那一族的三个旧拼写（--window-probe / --window-op / --window-shot）
+        #   不再是解析器认的名字，于是帮助里也不再印它们。逐条理由见 TheHelpLineShapeTest 里那份名单。
+        self.assertGreaterEqual(len(entry_line_names(self.text)), 44,
                                 "行首的名字只有 %d 个" % len(entry_line_names(self.text)))
         self.assertGreater(widest, 100,
                            "最宽的一行只有 %d 字节 ⇒ 200 那条上限是一句空话" % widest)
@@ -638,8 +640,10 @@ class TheHelpLineShapeTest(unittest.TestCase):
                              % (number, match.group("name")))
             self.assertIn(match.group("name"), " ".join(problems))
         self.assertGreaterEqual(checked, 38, "只走过了 %d 个行首，遍历没跑全" % checked)
+        #   窗口探针那一族迁成入口之后，它自己那一段里的 --profile 行首随之没了（帮助里现在只剩时间轴
+        #   那一族的 --profile），所以这份名单少了一条 —— 理由：那一族的旧拼写不再印在帮助里。
         self.assertEqual(sorted(set(skipped)),
-                         ["--frame", "--ik-graph", "--model", "--motion", "--profile", "--start"],
+                         ["--frame", "--ik-graph", "--model", "--motion", "--start"],
                          "这些名字在两段里各有一个行首（摘掉一处还有另一处）⇒ 覆盖变了："
                          + repr(sorted(set(skipped))))
 

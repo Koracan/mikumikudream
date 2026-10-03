@@ -1050,18 +1050,18 @@ class TheStateQueryIsReadOnlyTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.proc = run_gui("--window-probe", "--profile", "stable",
-                           "--window-op", "open-model:" + MODEL,
-                           "--window-op", "open-motion:" + MOTION,
-                           "--window-op", "frame:%d" % STATE_FRAME,
-                           "--window-op", "trigger:mmdm_action_help_about",
-                           "--window-op", "trigger:mmdm_action_help_about",
-                           "--window-op", "frame:%d" % STATE_FRAME)
-        cls.off_proc = run_gui("--window-probe", "--profile", "none",
-                               "--window-op", "open-model:" + MODEL,
-                               "--window-op", "open-motion:" + MOTION,
-                               "--window-op", "frame:%d" % STATE_FRAME,
-                               "--window-op", "trigger:mmdm_action_help_about")
+        cls.proc = run_gui("window_probe", "--profile", "stable",
+                           "--op", "open-model:" + MODEL,
+                           "--op", "open-motion:" + MOTION,
+                           "--op", "frame:%d" % STATE_FRAME,
+                           "--op", "trigger:mmdm_action_help_about",
+                           "--op", "trigger:mmdm_action_help_about",
+                           "--op", "frame:%d" % STATE_FRAME)
+        cls.off_proc = run_gui("window_probe", "--profile", "none",
+                               "--op", "open-model:" + MODEL,
+                               "--op", "open-motion:" + MOTION,
+                               "--op", "frame:%d" % STATE_FRAME,
+                               "--op", "trigger:mmdm_action_help_about")
 
     def test_the_state_query_does_not_move_the_world_or_the_frame(self):
         blob = text_of(self.proc)

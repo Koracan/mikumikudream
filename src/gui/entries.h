@@ -14,6 +14,10 @@ struct EntryParam {
     bool required = false;
     bool takes_value = true;
     std::string help;
+    //   可重复：这条参数在一条命令行上可以给多次，按给的顺序一次不落地执行（探针的 op 脚本
+    //   就是这种）。它排在 help **之后**，于是已经声明过的那几张表一个字段都不用补（不给 = false），
+    //   解析器只在这里问一次「这一条是不是可重复」，不给第二个"哪些名字能重复"的名单。
+    bool repeatable = false;
 };
 
 // 可见 / 内部：内部入口照样注册、照样可被调用（验收器械要能调它），只是不进 --help 的清单。
@@ -44,6 +48,8 @@ struct EntryArgs {
 
     bool has(const std::string& name) const;
     std::string value(const std::string& name) const;
+    // 可重复参数的每一次取值，按命令行上给的顺序。别的参数只在这里出现一次（解析器拒绝给两次）。
+    std::vector<std::string> values(const std::string& name) const;
 };
 
 EntryArgs parse_entry_args(const Entry& entry, const std::vector<std::string>& argv, std::size_t from);

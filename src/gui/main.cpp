@@ -74,8 +74,7 @@ static const char *const kFlagNames[] = {
 "--timeline-scrub", "--timeline-shot", "--timeline-window",
 "--version",
 "--viewport-dump", "--viewport-print-vertices", "--viewport-render",
-"--viewport-shot", "--viewport-size", "--window-op",
-"--window-probe", "--window-shot",
+"--viewport-shot", "--viewport-size",
 };
 
 static const char *const kFlagsWithValue[] = {
@@ -88,7 +87,6 @@ static const char *const kFlagsWithValue[] = {
 "--start", "--substeps", "--timeline-dump", "--timeline-play",
 "--timeline-scrub", "--timeline-shot", "--viewport-dump",
 "--viewport-print-vertices", "--viewport-shot", "--viewport-size",
-"--window-op", "--window-shot",
 };
 
 bool list_has(const char *const *table, std::size_t count, const std::string& name)
@@ -425,174 +423,76 @@ int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** 
 
 // ★ 为什么是"要上传的那批字节"而不是 viewport->uploads()：offscreen 平台插件拿不到 RHI
 //   而"要上传的那批字节"是**同一条装配实现**（gui/viewport_scene.h 的
-struct WindowArgs {
-    bool requested = false;      // 命令行里真的出现了它的模式开关之一
-    bool help = false;           // --help 优先
-    bool error = false;          // 解析失败（message + exit_code）
-    int exit_code = 2;
-    std::string message;
-    std::vector<mmdm::gui::WindowOp> ops;
+struct WindowProbeRequest {
+    std::vector<mmdm::gui::WindowOp> ops;   // --op 给几次就按顺序跑几次（可重复是入口自己的声明）
     bool profile_given = false;
     std::string profile;
     bool shot_requested = false;
     std::string shot_path;
 };
 
-WindowArgs parse_window_args(int argc, char** argv)
+//   这一族的参数表**声明在入口表里**（gui/entries.cpp 的 window_probe）：哪些参数、哪个可重复、哪个必填、
+//   没声明的名字怎么点名拒绝，全在那一处 —— 这里不再抄一份参数名，也不再抄一份"别的族的参数名"当互斥
+//   清单（跨族混用因此天然落到入口表那条"没声明"上）。这一段只做**声明之后**的那件事：把 op 文本与
+//   profile 名字解析成会话要用的东西。两样都在**建窗口之前**解析，所以 op 打错、profile 打错 ⇒ 一个
+//   窗口都不建、一条命令日志都不写、一个产物都不落（拒绝 = 什么都没做）。
+bool window_probe_request_from(const mmdm::gui::EntryArgs& args, WindowProbeRequest* request,
+                               std::string* message)
 {
-    WindowArgs args;
-    bool started = false;
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg(argv[i]);
-        if (arg == "--window-probe" || arg == "--window-op" || arg == "--window-shot") {
-            started = true;
-            break;
+    for (const std::string& text : args.values("op")) {
+        mmdm::gui::WindowOp op;
+        std::string why;
+        if (!mmdm::gui::parse_window_op(text, &op, &why)) {
+            *message = "[FAIL] entry 'window_probe': nothing was done; " + why;
+            return false;
         }
+        request->ops.push_back(op);
     }
-    if (!started) return args;
-    args.requested = true;
-
-    bool has_probe = false;
-    bool has_shot = false;
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg(argv[i]);
-        const auto value = [&](const char* what, std::string* out) -> bool {
-            if (i + 1 >= argc) {
-                args.error = true;
-                args.exit_code = 2;
-                args.message = std::string("[FAIL] ") + what + " 需要一个值（" + arg + " 后面什么都没有）";
+    if (args.has("profile")) {
+        const std::string profile = args.value("profile");
+        if (profile.empty()) {
+            *message = "[FAIL] entry 'window_probe': nothing was done; --profile needs a value: one "
+                       "profile name (such as stable) or one .json path (none = plain FK/IK)";
+            return false;
+        }
+        // 名字在装载时就地解析一次。打错的名字**不许**静默退回内置默认（那会让"没找到"看起来像"跑成功了"）。
+        if (profile != "none") {
+            const mmdm::PhysicsProfileLoad loaded = mmdm::resolve_physics_profile(profile);
+            if (!loaded.ok()) {
+                std::string joined;
+                for (const std::string& line : loaded.errors) {
+                    if (!joined.empty()) joined += " | ";
+                    joined += line;
+                }
+                *message = "[FAIL] entry 'window_probe': nothing was done; --profile " + profile +
+                           "：这份 profile 装不进来：" + joined +
+                           "（一个会话都没建起来；把路径改对，或者给一个具名 profile）";
                 return false;
             }
-            *out = argv[++i];
-            return true;
-        };
-        std::string text;
-        if (arg == "--window-probe") {
-            if (has_probe) {
-                args.error = true;
-                args.exit_code = 1;
-                args.message = "[FAIL] --window-probe 给了两次（它是一次运行，不是开关）";
-                return args;
+            if (!loaded.profile.is_named_file() && !mmdm::is_documented_builtin_profile_name(profile)) {
+                *message = "[FAIL] entry 'window_probe': nothing was done; --profile " + profile +
+                           "：找不到这个名字的 profile 文件（找过：$MMDM_PROFILES_DIR/<name>.json 与 "
+                           "<mmdm_gui.exe>/../profiles/<name>.json）—— "
+                           "打错的名字**不许**静默退回内置默认（那会让「没找到」看起来像「跑成功了」）。"
+                           "文档化的名字只有 stable / builtin / builtin-mmd（那一个允许用内置等价物 + "
+                           "一条 [WARN]），或者给一个存在的 .json 路径；要纯 FK/IK 就给 none。";
+                return false;
             }
-            has_probe = true;
-            continue;
         }
-        if (arg == "--window-op") {
-            if (!value("--window-op", &text)) return args;
-            mmdm::gui::WindowOp op;
-            std::string why;
-            if (!mmdm::gui::parse_window_op(text, &op, &why)) {
-                args.error = true;
-                args.exit_code = 2;
-                args.message = "[FAIL] --window-op：" + why;
-                return args;
-            }
-            args.ops.push_back(op);
-            continue;
-        }
-        if (arg == "--profile") {
-            if (args.profile_given) {
-                args.error = true;
-                args.exit_code = 1;
-                args.message = "[FAIL] --profile 给了两次（会话只有一个 profile 选择）";
-                return args;
-            }
-            if (!value("--profile", &text)) return args;
-            if (text.empty()) {
-                args.error = true;
-                args.exit_code = 2;
-                args.message = "[FAIL] --profile 需要一个值：一个 profile 名（如 stable）或一个 .json 路径"
-                               "（none = 纯 FK/IK）";
-                return args;
-            }
-            args.profile_given = true;
-            args.profile = text;
-            // CLI 的默认同一个兜底），别的名字一律点名拒绝（打错字不许静默降级成"跑成功了"）。
-            if (text != "none") {
-                const mmdm::PhysicsProfileLoad loaded = mmdm::resolve_physics_profile(text);
-                if (!loaded.ok()) {
-                    std::string joined;
-                    for (const std::string& line : loaded.errors) {
-                        if (!joined.empty()) joined += " | ";
-                        joined += line;
-                    }
-                    args.error = true;
-                    args.exit_code = 2;
-                    args.message = "[FAIL] --profile " + text + "：这份 profile 装不进来：" + joined +
-                                   "（一个会话都没建起来；把路径改对，或者给一个具名 profile）";
-                    return args;
-                }
-                if (!loaded.profile.is_named_file() && !mmdm::is_documented_builtin_profile_name(text)) {
-                    args.error = true;
-                    args.exit_code = 2;
-                    args.message = "[FAIL] --profile " + text + "：找不到这个名字的 profile 文件（找过："
-                                   "$MMDM_PROFILES_DIR/<name>.json 与 <mmdm_gui.exe>/../profiles/<name>.json）"
-                                   "—— 打错的名字**不许**静默退回内置默认（那会让「没找到」看起来像「跑成功了」）。"
-                                   "文档化的名字只有 stable / builtin / builtin-mmd（那一个允许用内置等价物 + "
-                                   "一条 [WARN]），或者给一个存在的 .json 路径；要纯 FK/IK 就给 none。";
-                    return args;
-                }
-            }
-            continue;
-        }
-        if (arg == "--window-shot") {
-            if (has_shot) {
-                args.error = true;
-                args.exit_code = 1;
-                args.message = "[FAIL] --window-shot 给了两次（只认一个输出路径）";
-                return args;
-            }
-            if (!value("--window-shot", &text)) return args;
-            if (text.empty()) {
-                args.error = true;
-                args.exit_code = 1;
-                args.message = "[FAIL] --window-shot 需要一个 PNG 路径（--window-shot <path.png>）";
-                return args;
-            }
-            has_shot = true;
-            args.shot_requested = true;
-            args.shot_path = text;
-            continue;
-        }
-        if (arg == "--help" || arg == "-h") {
-            args.help = true;
-            continue;
-        }
-        if (arg == "--version" || arg == "-v" || arg == "--self-test" || arg == "--smoke-test" ||
-            arg == "--screenshot" || arg == "--screenshot-size" || arg == "--python" ||
-            arg == "--timeline-dump" || arg == "--timeline-scrub" || arg == "--timeline-play" ||
-            arg == "--timeline-window" || arg == "--timeline-probe" || arg == "--no-frame-cache" ||
-            arg == "--gizmo-dump" || arg == "--gizmo-probe" || arg == "--gizmo-window" ||
-            arg == "--viewport-dump" || arg == "--viewport-render" || arg == "--rhi-probe" ||
-            arg == "--rhi") {
-            args.error = true;
-            args.exit_code = 1;
-            args.message = "[FAIL] " + arg +
-                           " 不能与 --window-probe 同时用（本模式只认 --window-probe / --window-op；"
-                           "各模式见 --help）";
-            return args;
-        }
-        args.error = true;
-        args.exit_code = 2;
-        args.message = "[FAIL] 未知参数：" + arg;
-        return args;
+        request->profile_given = true;
+        request->profile = profile;
     }
-    if (args.help) return args;
-    if (!has_probe) {
-        args.error = true;
-        args.exit_code = 1;
-        args.message = "[FAIL] --window-op / --window-shot 只在 --window-probe 下有意义："
-                       "一次运行要跑哪一串 op、要不要一张给眼睛看的图，得说清楚";
-        return args;
+    if (args.has("shot")) {
+        const std::string path = args.value("shot");
+        if (path.empty()) {
+            *message = "[FAIL] entry 'window_probe': nothing was done; --shot needs a PNG "
+                       "path (--shot <path.png>)";
+            return false;
+        }
+        request->shot_requested = true;
+        request->shot_path = path;
     }
-    if (args.ops.empty()) {
-        args.error = true;
-        args.exit_code = 2;
-        args.message = "[FAIL] 一个 --window-op 都没给：要说清楚触发哪些菜单项、打开什么文件、"
-                       "擦到哪一帧（语法：" + mmdm::gui::window_op_grammar() + "）";
-        return args;
-    }
-    return args;
+    return true;
 }
 
 namespace {
@@ -1218,7 +1118,7 @@ void print_progress_evidence(const mmdm::gui::MainWindow& window, const mmdm::gu
 
 constexpr int kWindowProbeWaitMillis = 20000;
 
-int runWindowProbe(const WindowArgs& args, int argc, char** argv)
+int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
 {
     use_offscreen_unless_overridden();
     QApplication app(argc, argv);
@@ -1233,7 +1133,7 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
             mmdm::gui::resolve_rhi_request(std::string(), false, env_name, env_rhi != nullptr);
         if (!resolved.ok) {
             std::fprintf(stderr, "%s\n", resolved.error.c_str());
-            std::fprintf(stderr, "[FAIL] --window-probe：真窗口那条路的后端请求认不出来（rc=2）\n");
+            std::fprintf(stderr, "[FAIL] window_probe: 真窗口那条路的后端请求认不出来（rc=2）\n");
             return 2;
         }
         mmdm::gui::RhiRequest rhi_request = resolved.request;
@@ -1340,7 +1240,7 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
         instrument.observe(event, window);
     });
 
-    std::printf("[INFO] gui window probe: 下面是每一条 --window-op 的**原始结论**"
+    std::printf("[INFO] gui window probe: 下面是每一条 --op 的**原始结论**"
                 "（探针只报事实；期望值由外面的测试判 —— 只有「每条 trigger 恰好一行」与"
                 "「没实现的项必须点名列票号」这两条是探针自己的判据）\n");
     for (std::size_t i = 0; i < args.ops.size(); ++i) {
@@ -1443,17 +1343,17 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
         const int shot_vh = window.session().viewport_height();
         std::string refusal;
         if (headless) {
-            refusal = "--window-shot 要**真窗口**：现在是**无头**（platform=" +
+            refusal = "--shot 要**真窗口**：现在是**无头**（platform=" +
                       QGuiApplication::platformName().toStdString() +
                       "）—— offscreen 平台插件没有 RhiBasedRendering 能力 ⇒ 视口一个像素都没画，"
-                      "截出来的是一张空壳。要图：set QT_QPA_PLATFORM=windows 再跑同一条 --window-probe。";
+                      "截出来的是一张空壳。要图：set QT_QPA_PLATFORM=windows 再跑同一条 window_probe。";
         } else if (shot_vw <= 0 || shot_vh <= 0) {
-            refusal = "--window-shot：视口的**真控件像素**是 " + std::to_string(shot_vw) + "x" +
+            refusal = "--shot：视口的**真控件像素**是 " + std::to_string(shot_vw) + "x" +
                       std::to_string(shot_vh) + "（尺寸为零）—— 控件还没布局出来 ⇒ 这张图没有意义。"
                       "（票 07：装配与拾取用的是同一对；0x0 一律点名拒绝，不拿常数顶上。）";
         } else if (!window.session().has_session()) {
-            refusal = "--window-shot：**还没有会话**（先 File → 新建工程 / 导入 PMX · VMD，"
-                      "或者 --window-op open-model:<pmx> --window-op open-motion:<vmd>）—— "
+            refusal = "--shot：**还没有会话**（先 File → 新建工程 / 导入 PMX · VMD，"
+                      "或者 --op open-model:<pmx> --op open-motion:<vmd>）—— "
                       "票 04 §7 登记的缺口正是“没有一张图是**装着模型**的真窗口”。";
         }
         if (!refusal.empty()) {
@@ -1465,18 +1365,18 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
             request.path = QString::fromUtf8(args.shot_path.c_str());
             request.width = window.width();
             request.height = window.height();
-            std::printf("[SHOT] --window-shot %s：下面那一行是**产物本身**（★不是判据★：不比对像素、"
+            std::printf("[SHOT] --shot %s：下面那一行是**产物本身**（★不是判据★：不比对像素、"
                         "不存基线、不进 tools\\\\test.bat 的判定 —— 它只用来“看起来对”地核对）\n",
                         args.shot_path.c_str());
             const mmdm::gui::ScreenshotOutcome shot = mmdm::gui::capture_screenshot(window, request);
             if (!shot.ok) {
                 std::fprintf(stderr, "%s\n", qPrintable(shot.failure));
-                std::fprintf(stderr, "[FAIL] --window-shot：没有产物落下（rc=1；失败种类见上一行）\n");
+                std::fprintf(stderr, "[FAIL] --shot：没有产物落下（rc=1；失败种类见上一行）\n");
                 std::fflush(stderr);
                 failed = true;
             } else {
                 std::printf("%s\n", qPrintable(shot.line));
-                std::printf("[INFO] --window-shot 不是判据（验收 = --smoke-test + --window-probe）："
+                std::printf("[INFO] --shot 不是判据（验收 = smoke_test）："
                             "这张 PNG 只用来“看起来对”地核对；换机器时像素本来就不一样 —— "
                             "不比对、也没有基线。\n");
             }
@@ -1576,6 +1476,16 @@ int run_gui_entry(const mmdm::gui::Entry& entry, const std::vector<std::string>&
             return mmdm::exit_code_refused();
         }
         return runScreenshot(request, argc, argv);
+    }
+    if (entry.name == "window_probe") {
+        WindowProbeRequest request;
+        std::string message;
+        if (!window_probe_request_from(parsed, &request, &message)) {
+            std::fprintf(stderr, "%s\n", message.c_str());
+            std::fflush(stderr);
+            return mmdm::exit_code_refused();
+        }
+        return runWindowProbe(request, argc, argv);
     }
     // 声明里有、这里没有实现的入口：当场点名，绝不静默跑成别的东西。
     std::fprintf(stderr,
@@ -1681,20 +1591,6 @@ int main(int argc, char** argv)
         }
         use_offscreen_unless_overridden();
         return mmdm::gui::run_timeline_mode(timeline, argc, argv);
-    }
-
-    const WindowArgs window_probe = parse_window_args(argc, argv);
-    if (window_probe.requested) {
-        if (window_probe.error) {
-            std::fprintf(stderr, "%s\n", window_probe.message.c_str());
-            printUsage();
-            return window_probe.exit_code;
-        }
-        if (window_probe.help) {
-            printUsage();
-            return 0;
-        }
-        return runWindowProbe(window_probe, argc, argv);
     }
 
     for (int i = 1; i < argc; ++i) {

@@ -125,7 +125,7 @@ STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
 # 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
 # 落产物 / 截图的请求不进账：第二次调用要的是**新产物**，不是上一次那一个。
 PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
-PRODUCT_MODES = ("--window-shot", "--screenshot", "--viewport-dump", "--timeline-dump",
+PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "--timeline-dump",
                  "--gizmo-dump", "--project-save")
 LAUNCHES = {}
 
@@ -172,11 +172,11 @@ def run_probe(*ops, **kwargs):
     profile = kwargs.pop("profile", "none")
     if kwargs:
         raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
-    argv = ["--window-probe"]
+    argv = ["window_probe"]
     if profile is not None:
         argv += ["--profile", profile]
     for op in ops:
-        argv += ["--window-op", op]
+        argv += ["--op", op]
     program, env = probe_env(extra)
     return launch(program, argv, env, timeout, tuple(ops))
 
@@ -547,7 +547,7 @@ class PropertiesPanelTest(ProbeCase):
                                  selection=BONE_PIVOT, pose_ok=True, stack=(0, 0))
 
     def test_a_bad_value_is_refused_at_parse_time(self):
-        proc = run_raw("--window-probe", "--window-op", "pose:pz:abc")
+        proc = run_raw("window_probe", "--op", "pose:pz:abc")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, "值不是数 = 解析期拒绝（rc=2）：\n%s" % blob)
         self.assertIn("pose", blob, blob)

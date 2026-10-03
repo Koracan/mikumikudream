@@ -88,7 +88,7 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 # 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
 # 落产物 / 截图的请求不进账：第二次调用要的是**新产物**，不是上一次那一个。
 PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
-PRODUCT_MODES = ("--window-shot", "--screenshot", "--viewport-dump", "--timeline-dump",
+PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "--timeline-dump",
                  "--gizmo-dump", "--project-save")
 LAUNCHES = {}
 
@@ -136,11 +136,11 @@ def run_probe(*ops, **kwargs):
     shot = kwargs.pop("shot", None)
     if kwargs:
         raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
-    argv = ["--window-probe"]
+    argv = ["window_probe"]
     for op in ops:
-        argv += ["--window-op", op]
+        argv += ["--op", op]
     if shot is not None:
-        argv += ["--window-shot", shot]
+        argv += ["--shot", shot]
     program, env = probe_env(platform, extra)
     return launch(program, argv, env, timeout, tuple(ops))
 
@@ -483,7 +483,7 @@ class WindowShotTest(ProbeCase):
         self.assertEqual(self.proc.returncode, 0, self.blob)
         fields = shot_line_of(self.proc)
         self.assertIsNotNone(fields, "没有 [OK] gui screenshot: … 那一行：\n%s" % self.blob)
-        self.assertIn("[SHOT] --window-shot", self.blob, self.blob)
+        self.assertIn("[SHOT] --shot", self.blob, self.blob)
         self.assertTrue(os.path.isfile(self.out), "PNG 没有落盘：\n%s" % self.blob)
         self.assertEqual(os.path.normcase(os.path.normpath(fields["path"])),
                          os.path.normcase(os.path.normpath(self.out)), fields)
@@ -508,7 +508,7 @@ class WindowShotTest(ProbeCase):
         proc = run_probe("trigger:mmdm_action_new_project", platform="windows", shot=out, timeout=900)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
-        self.assertIn("--window-shot", blob, blob)
+        self.assertIn("--shot", blob, blob)
         self.assertIn("还没有会话", blob, blob)
         self.assertFalse(os.path.exists(out), "拒绝却还是写了文件：%s" % out)
 
@@ -530,7 +530,7 @@ class WindowShotTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("尺寸为零", blob, blob)
-        self.assertIn("--window-shot", blob, blob)
+        self.assertIn("--shot", blob, blob)
         self.assertFalse(os.path.exists(out), "拒绝却还是写了文件：%s" % out)
 
 
@@ -556,19 +556,22 @@ class FailurePathTest(ProbeCase):
         self.assertEqual(step["command"], "open_model", step["raw"])
         self.assertEqual((px["picking_w"], px["picking_h"]), ("0", "0"), px["raw"])
 
-    def test_the_shot_flag_alone_is_refused_by_name(self):
-        proc = run_gui("--window-shot", tmp_path("alone.png"))
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 1, blob)
-        self.assertIn("--window-shot", blob, blob)
-        self.assertIn("--window-probe", blob, blob)
-
-    def test_a_shot_without_a_path_is_refused(self):
-        proc = run_gui("--window-probe", "--window-op", "trigger:mmdm_action_new_project",
-                       "--window-shot")
+    def test_the_shot_without_a_script_is_refused_by_name(self):
+        #   截图是**这条入口的一个参数**（--shot），不是模式开关：不给 op 就没东西可跑 ⇒ 点名拒绝。
+        alone = tmp_path("alone.png")
+        proc = run_gui("window_probe", "--shot", alone)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("--window-shot", blob, blob)
+        self.assertIn("window_probe", blob, blob)
+        self.assertIn("--op", blob, blob)
+        self.assertFalse(os.path.exists(alone), "拒绝却还是写了文件：%s" % alone)
+
+    def test_a_shot_without_a_path_is_refused(self):
+        proc = run_gui("window_probe", "--op", "trigger:mmdm_action_new_project",
+                       "--shot")
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("--shot", blob, blob)
 
 
 class ContractTest(ProbeCase):
@@ -595,12 +598,16 @@ class ContractTest(ProbeCase):
         self.assertIn("key widgets=13/13", blob, blob)
         self.assertIn("mmdm_action_export_baked_vmd", found, sorted(found))
 
-    def test_the_help_names_the_shot_and_says_it_is_not_a_judgement(self):
-        proc = run_gui("--help")
+    def test_the_entry_help_names_the_shot_and_says_it_is_not_a_judgement(self):
+        #   截图是内部入口 window_probe 的一个参数：它出现在**那一个入口**的参数表里，并明说不是判据；
+        #   --help 的入口清单里没有这一条（内部入口唯一的语义就是不进清单）。
+        proc = run_gui("--help", "window_probe")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        for word in ("--window-shot", "给眼睛看"):
+        for word in ("--shot", "not a judgement"):
             self.assertIn(word, blob, blob)
+        listed = run_gui("--help").stdout
+        self.assertNotIn("window_probe", listed, listed)
 
 
 if __name__ == "__main__":
