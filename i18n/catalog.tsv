@@ -1,0 +1,74 @@
+# 界面文案目录：稳定 key -> 语言 -> 文本。窗口里每一句面向人的文案都从这里出（tr(key)）。
+#
+# 形状：三个 TAB 分隔的字段 key<TAB>lang<TAB>text；'#' 开头是注释，空行忽略。
+# 每条 key 都必须有一行 en：tr() 的回落链是「这一种语言 -> 英文默认 -> key 本身」，
+# 所以 en 行就是「目录读到了但这一种语言没翻」时用户会看到的那一句。
+# 行按 (key, lang) 排死、en 在 zh 前面：这份文件逐字节可复现，行尾恒 LF
+#（行尾规则在本目录的 .gitattributes 里，见 ADR-0016）。
+#
+# menu.* 与 window.title 两族的中英文**故意**相同：菜单栏的四个标题被既有判据逐字钉死
+#（menus=File,Edit,View,Help），本地化它们会撞红那些判据，而那些判据不归这一票改。
+#
+# 这一份只管**窗口这一层**的文案（菜单、动作、面板与窗口标题、按钮、状态栏标签）。
+# 时间轴/属性面板自己的标签与进度条那一格还在代码里（那些文件不归这一票），
+# 帮助与诊断、报告、端口结论是英文接口文本，根本不进目录。
+action.export_baked_vmd	en	Export Baked VMD
+action.export_baked_vmd	zh	导出烘焙 VMD
+action.help_about	en	About
+action.help_about	zh	关于
+action.help_usage	en	Usage
+action.help_usage	zh	用法
+action.import_pmx_vmd	en	Import PMX / VMD
+action.import_pmx_vmd	zh	导入 PMX · VMD
+action.keypose	en	Key Pose
+action.keypose	zh	打关键帧
+action.new_project	en	New Project
+action.new_project	zh	新建工程
+action.open_project	en	Open Project
+action.open_project	zh	打开工程
+action.quit	en	Quit
+action.quit	zh	退出
+action.redo	en	Redo
+action.redo	zh	重做
+action.save_project	en	Save Project
+action.save_project	zh	保存工程
+action.undo	en	Undo
+action.undo	zh	撤销
+action.view_align_camera	en	Align Camera to Session
+action.view_align_camera	zh	对齐会话相机
+action.view_panels	en	Panels
+action.view_panels	zh	面板
+action.view_physics	en	Physics Preview
+action.view_physics	zh	物理预览
+action.view_timeline	en	Timeline
+action.view_timeline	zh	时间轴
+action.view_viewport	en	Viewport
+action.view_viewport	zh	视口
+dock.help	en	Help
+dock.help	zh	帮助 / Help
+dock.outliner	en	Outliner
+dock.outliner	zh	大纲 / Outliner
+dock.properties	en	Properties
+dock.properties	zh	属性 / Properties
+language.en	en	English
+language.en	zh	English
+language.zh	en	Simplified Chinese
+language.zh	zh	简体中文
+menu.edit	en	Edit
+menu.edit	zh	Edit
+menu.file	en	File
+menu.file	zh	File
+menu.help	en	Help
+menu.help	zh	Help
+menu.view	en	View
+menu.view	zh	View
+outliner.column.object	en	Object
+outliner.column.object	zh	对象
+outliner.column.type	en	Type
+outliner.column.type	zh	类型
+selftest.label	en	mmdm_gui self-test
+selftest.label	zh	mmdm_gui 无头自检
+status.language	en	Language: %1
+status.language	zh	语言：%1
+window.title	en	MikuMikuDream
+window.title	zh	MikuMikuDream

@@ -42,6 +42,10 @@ class TimelinePanel;
 class MainWindow : public QMainWindow {
 public:
     explicit MainWindow(QWidget* parent = nullptr);
+    ~MainWindow() override;
+
+    // 语言变了以后由 i18n 的钩子叫它：窗口标题、菜单、动作、面板标题、树表头、状态栏语言那一格。
+    void retranslate_ui();
 
     // 两者不会漂。为什么不做成 findChild<Viewport*>：本仓不开 AUTOMOC、控件类没有 Q_OBJECT
     Viewport* viewport() const { return viewport_; }
@@ -125,6 +129,8 @@ private:
     QDockWidget* dock_properties_ = nullptr;
     QTreeWidget* outliner_tree_ = nullptr;     // 键位契约里那一个（面板粘在它上面）
     QStatusBar* status_ = nullptr;
+    QLabel* status_language_ = nullptr;   // 状态栏常驻那一格：现在用的是哪一种语言
+    int language_hook_ = -1;
     QDockWidget* dock_help_ = nullptr;
     QPlainTextEdit* help_text_ = nullptr;
     HelpDisplayReport help_display_;
@@ -137,6 +143,8 @@ private:
 };
 
 QString menu_titles(const QMainWindow& window);
+
+QString i18n_report(const QMainWindow& window);
 
 QString smoke_report(const QMainWindow& window);
 

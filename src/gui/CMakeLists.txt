@@ -10,6 +10,25 @@ mmdm_apply_common_settings(mmdm_gui)  # /MD（MultiThreadedDLL）+ /utf-8，见 
 
 target_compile_definitions(mmdm_gui PRIVATE MMDM_VERSION="${PROJECT_VERSION}")
 
+# 界面文案目录：tr() 在**运行期**按 exe 同级的 i18n/catalog.tsv 读它（不是编进去的字符串）。
+# 走一遍真实文件，构建图上就多了一条「目录变了要重建」的边。
+# 源文件在 <repo>/i18n/：src/ 下每个文件的后缀都必须已经分类，而 ADR-0016 要求行尾规则住在
+# 那棵树旁边（i18n/.gitattributes），两者相遇时搬的是目录，不是规则。
+set(MMDM_I18N_CATALOG "${CMAKE_SOURCE_DIR}/i18n/catalog.tsv")
+# 部署到**exe 同级**（tr() 按 applicationDirPath() 找它），不是 src/gui 的二进制目录。
+if(CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+  set(MMDM_I18N_CATALOG_DEPLOYED "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/i18n/catalog.tsv")
+else()
+  set(MMDM_I18N_CATALOG_DEPLOYED "${CMAKE_BINARY_DIR}/i18n/catalog.tsv")
+endif()
+add_custom_command(
+  OUTPUT "${MMDM_I18N_CATALOG_DEPLOYED}"
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different "${MMDM_I18N_CATALOG}" "${MMDM_I18N_CATALOG_DEPLOYED}"
+  DEPENDS "${MMDM_I18N_CATALOG}"
+  COMMENT "copy i18n/catalog.tsv next to mmdm_gui.exe")
+add_custom_target(mmdm_gui_i18n_catalog ALL DEPENDS "${MMDM_I18N_CATALOG_DEPLOYED}")
+add_dependencies(mmdm_gui mmdm_gui_i18n_catalog)
+
 # **动态链接**（静态链接 Qt 是发布阻断项）。链接 Qt6Core/Gui/Widgets 的导入库，
 target_link_libraries(mmdm_gui PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
 

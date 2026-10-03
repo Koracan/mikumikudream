@@ -1,5 +1,6 @@
 #include "gui/shell.h"
 
+#include "gui/i18n.h"
 #include "gui/timeline_panel.h"
 #include "gui/usage_text.h"
 #include "gui/viewport.h"
@@ -61,6 +62,29 @@ QMenu* add_menu(QMenuBar* bar, const char* object_name, const QString& title) {
     QMenu* menu = bar->addMenu(title);
     menu->setObjectName(QString::fromUtf8(object_name));
     return menu;
+}
+
+// 菜单 / 动作的 key 从它们的**稳定名**长出来（objectName、app_actions() 的 name）：
+// 加一个动作只改动作清单一处，而 key 仍然稳定 —— 那个名字本身就是兼容性承诺。
+std::string key_suffix(const std::string& object_name, const std::string& prefix) {
+    return object_name.rfind(prefix, 0) == 0 ? object_name.substr(prefix.size()) : object_name;
+}
+
+QString menu_label(const std::string& object_name) {
+    return i18n::tr("menu." + key_suffix(object_name, "mmdm_menu_"));
+}
+
+QString action_label(const AppAction& spec) {
+    return i18n::tr("action." + key_suffix(spec.name, "mmdm_action_"));
+}
+
+// 状态栏那一格永远说得出「现在用的是哪一种语言」；目录没读到时同一格里再补一句点名。
+QString language_status_text() {
+    QString label = i18n::tr("status.language");
+    if (label.contains(QLatin1String("%1"))) label = label.arg(i18n::language_name(i18n::language()));
+    const std::string notice = i18n::catalog_notice();
+    if (notice.empty()) return label;
+    return QString::fromStdString(notice) + QLatin1Char(' ') + label;
 }
 
 // 为什么需要这一条：**有 parent ≠ 进了布局**。Qt 会给一个"造出来、挂了 parent、但没人
@@ -186,7 +210,7 @@ const QVector<KeyWidget>& key_widgets() {
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setObjectName(QString::fromUtf8("mmdm_main_window"));
-    setWindowTitle(QString::fromUtf8("MikuMikuDream"));
+    setWindowTitle(i18n::tr("window.title"));
     resize(1280, 800);
 
     build_menus();
@@ -216,11 +240,11 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     timeline_ = timeline;
     setCentralWidget(central);
 
-    QDockWidget* outliner = new QDockWidget(QString::fromUtf8("大纲 / Outliner"), this);
+    QDockWidget* outliner = new QDockWidget(i18n::tr("dock.outliner"), this);
     outliner->setObjectName(QString::fromUtf8("mmdm_dock_outliner"));
     QTreeWidget* tree = new QTreeWidget(outliner);
     tree->setObjectName(QString::fromUtf8("mmdm_outliner_tree"));
-    tree->setHeaderLabels({QString::fromUtf8("对象"), QString::fromUtf8("类型")});
+    tree->setHeaderLabels({i18n::tr("outliner.column.object"), i18n::tr("outliner.column.type")});
     outliner->setWidget(tree);
     addDockWidget(Qt::LeftDockWidgetArea, outliner);
     dock_outliner_ = outliner;
@@ -233,7 +257,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         apply_outcome(last_outcome_);
     });
 
-    QDockWidget* properties = new QDockWidget(QString::fromUtf8("属性 / Properties"), this);
+    QDockWidget* properties = new QDockWidget(i18n::tr("dock.properties"), this);
     properties->setObjectName(QString::fromUtf8("mmdm_dock_properties"));
     QWidget* body = new QWidget(properties);
     body->setObjectName(QString::fromUtf8("mmdm_properties_body"));
@@ -251,7 +275,12 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     status->setObjectName(QString::fromUtf8("mmdm_statusbar"));
     status_ = status;
 
-    QDockWidget* help_dock = new QDockWidget(QString::fromUtf8("帮助 / Help"), this);
+    QLabel* language = new QLabel(status);
+    language->setObjectName(QString::fromUtf8("mmdm_statusbar_language"));
+    status->addPermanentWidget(language);
+    status_language_ = language;
+
+    QDockWidget* help_dock = new QDockWidget(i18n::tr("dock.help"), this);
     help_dock->setObjectName(QString::fromUtf8("mmdm_dock_help"));
     QPlainTextEdit* help_text = new QPlainTextEdit(help_dock);
     help_text->setObjectName(QString::fromUtf8("mmdm_help_text"));
@@ -295,16 +324,48 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     });
 
     apply_outcome(AppOutcome{});
+    language_hook_ = i18n::on_language_changed([this] { this->retranslate_ui(); });
+    retranslate_ui();
+}
+
+MainWindow::~MainWindow() {
+    i18n::forget_language_hook(language_hook_);
+}
+
+// 窗口标题、菜单标题、动作文本、面板标题、树表头、状态栏那一格都是 Qt 自己管的：
+// 建好之后要改语言，只能把它们逐个重新写一遍 —— 这一遍就是「改语言不用重启」的全部。
+void MainWindow::retranslate_ui() {
+    setWindowTitle(i18n::tr("window.title"));
+    if (QMenuBar* bar = menuBar(); bar != nullptr) {
+        for (QAction* menu_action : bar->actions()) {
+            if (QMenu* menu = menu_action->menu(); menu != nullptr) {
+                menu->setTitle(menu_label(menu->objectName().toStdString()));
+            }
+        }
+    }
+    for (const AppAction& spec : app_actions()) {
+        if (QAction* action = findChild<QAction*>(QString::fromUtf8(spec.name))) {
+            action->setText(action_label(spec));
+        }
+    }
+    if (dock_outliner_ != nullptr) dock_outliner_->setWindowTitle(i18n::tr("dock.outliner"));
+    if (dock_properties_ != nullptr) dock_properties_->setWindowTitle(i18n::tr("dock.properties"));
+    if (dock_help_ != nullptr) dock_help_->setWindowTitle(i18n::tr("dock.help"));
+    if (outliner_tree_ != nullptr) {
+        outliner_tree_->setHeaderLabels(
+            {i18n::tr("outliner.column.object"), i18n::tr("outliner.column.type")});
+    }
+    if (status_language_ != nullptr) status_language_->setText(language_status_text());
 }
 
 void MainWindow::build_menus() {
     QMenuBar* bar = menuBar();
     bar->setObjectName(QString::fromUtf8("mmdm_menubar"));
     QHash<QString, QMenu*> menus;
-    menus.insert(QString::fromUtf8("mmdm_menu_file"), add_menu(bar, "mmdm_menu_file", QString::fromUtf8("File")));
-    menus.insert(QString::fromUtf8("mmdm_menu_edit"), add_menu(bar, "mmdm_menu_edit", QString::fromUtf8("Edit")));
-    menus.insert(QString::fromUtf8("mmdm_menu_view"), add_menu(bar, "mmdm_menu_view", QString::fromUtf8("View")));
-    menus.insert(QString::fromUtf8("mmdm_menu_help"), add_menu(bar, "mmdm_menu_help", QString::fromUtf8("Help")));
+    menus.insert(QString::fromUtf8("mmdm_menu_file"), add_menu(bar, "mmdm_menu_file", menu_label("mmdm_menu_file")));
+    menus.insert(QString::fromUtf8("mmdm_menu_edit"), add_menu(bar, "mmdm_menu_edit", menu_label("mmdm_menu_edit")));
+    menus.insert(QString::fromUtf8("mmdm_menu_view"), add_menu(bar, "mmdm_menu_view", menu_label("mmdm_menu_view")));
+    menus.insert(QString::fromUtf8("mmdm_menu_help"), add_menu(bar, "mmdm_menu_help", menu_label("mmdm_menu_help")));
 
     for (const AppAction& spec : app_actions()) {
         QMenu* menu = menus.value(QString::fromUtf8(spec.menu), nullptr);
@@ -312,7 +373,7 @@ void MainWindow::build_menus() {
             continue;
         }
         if (spec.separator_before) menu->addSeparator();
-        QAction* action = menu->addAction(QString::fromUtf8(spec.label));
+        QAction* action = menu->addAction(action_label(spec));
         action->setObjectName(QString::fromUtf8(spec.name));
         action->setStatusTip(QString::fromUtf8(spec.what));
         if (std::string(spec.command) == "toggle_physics") action->setCheckable(true);
@@ -673,6 +734,44 @@ QString menu_titles(const QMainWindow& window) {
         titles << title;
     }
     return titles.join(QLatin1Char(','));
+}
+
+// 探针读数：现在用的是哪一种语言、目录读到了没有、窗口上**真的**印着的那几句。
+// 它报的是活控件的文本，不是目录的内容 —— 所以它能抓住「代码取到的 key 与目录对不上」。
+QString i18n_report(const QMainWindow& window) {
+    const i18n::Catalog& catalog = i18n::catalog();
+    QStringList action_labels;
+    for (const AppAction& spec : app_actions()) {
+        if (const QAction* action = window.findChild<QAction*>(QString::fromUtf8(spec.name))) {
+            action_labels << action->text();
+        }
+    }
+    const auto dock_title = [&window](const char* name) {
+        const QDockWidget* dock = window.findChild<QDockWidget*>(QString::fromUtf8(name));
+        return dock != nullptr ? dock->windowTitle() : QString::fromUtf8("-");
+    };
+    QStringList docks;
+    docks << dock_title("mmdm_dock_outliner") << dock_title("mmdm_dock_properties")
+          << dock_title("mmdm_dock_help");
+    const QLabel* language = window.findChild<QLabel*>(QString::fromUtf8("mmdm_statusbar_language"));
+    const QString status_label = language != nullptr ? language->text() : QString::fromUtf8("-");
+    return QString::fromUtf8(
+               "[I18N] window i18n: language=%1 requested=%2 locale=%3 fallback='%4' catalog=%5 "
+               "entries=%6 skipped=%7 notice='%8' window_title='%9' menu_titles='%10' docks='%11' "
+               "status_label='%12' action_labels='%13'")
+        .arg(QString::fromUtf8(i18n::language_code(i18n::language())))
+        .arg(QString::fromStdString(i18n::language_request()))
+        .arg(QString::fromStdString(i18n::system_locale()))
+        .arg(QString::fromStdString(i18n::language_fallback()))
+        .arg(QString::fromUtf8(catalog.loaded ? "loaded" : "missing"))
+        .arg(QString::number(static_cast<qulonglong>(catalog.entries)))
+        .arg(QString::number(static_cast<qulonglong>(catalog.skipped)))
+        .arg(QString::fromStdString(i18n::catalog_notice()))
+        .arg(window.windowTitle())
+        .arg(menu_titles(window))
+        .arg(docks.join(QLatin1Char('|')))
+        .arg(status_label)
+        .arg(action_labels.join(QLatin1Char('|')));
 }
 
 QString widget_dump(const QMainWindow& window) {

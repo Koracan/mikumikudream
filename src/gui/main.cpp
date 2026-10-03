@@ -21,6 +21,7 @@
 
 #include "cli/embedded_python.h"
 #include "gui/gizmo_cli.h"
+#include "gui/i18n.h"
 #include "gui/screenshot.h"
 #include "gui/timeline_cli.h"
 #include "gui/viewport.h"
@@ -81,11 +82,11 @@ int runSelfTest(int argc, char** argv)
     QMainWindow window;
     QWidget* central = new QWidget(&window);
     QVBoxLayout* layout = new QVBoxLayout(central);
-    QLabel* label = new QLabel(QString::fromUtf8("mmdm_gui 无头自检（票 12）"), central);
+    QLabel* label = new QLabel(mmdm::gui::i18n::tr("selftest.label"), central);
     label->setObjectName(QString::fromUtf8("mmdm_gui_selftest_label"));
     layout->addWidget(label);
     window.setCentralWidget(central);
-    window.setWindowTitle(QString::fromUtf8("MikuMikuDream"));
+    window.setWindowTitle(mmdm::gui::i18n::tr("window.title"));
     window.resize(320, 200);
     window.show();       // offscreen 下这也是一次真的 show
     app.processEvents(); // 让布局真的发生（否则几何还是惰性值）
@@ -1137,6 +1138,8 @@ int runWindowProbe(const WindowArgs& args, int argc, char** argv)
                 "[PHYSICS] 行与 state= 的 profile= / physics= 两格）\n",
                 window.session().profile_choice().c_str(), args.profile_given ? 1 : 0,
                 mmdm::gui::kAppSessionProfileDefault);
+
+    std::printf("%s\n", qPrintable(mmdm::gui::i18n_report(window)));
 
     if (!headless) {
         const bool drew = window.wait_for_viewport_frames(kWindowProbeWaitMillis);

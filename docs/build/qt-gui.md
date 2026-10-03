@@ -50,6 +50,33 @@
 * SDK 布局下只依赖 `Qt6Core.dll` / `Qt6Gui.dll` / `Qt6Widgets.dll`（动态链接）：把 `<Qt>\bin` 放进 `PATH` 即可，`plugins/` 不用额外设置。
 * 全部 flag 与用法文本的唯一来源是 `src/gui/main.cpp`：`build\mmdm_gui.exe --help`。
 
+## 界面语言
+
+窗口这一层的界面文本（菜单、动作、面板与窗口标题、树表头、状态栏那一格）走一份**文本**目录
+`i18n/catalog.tsv`（`key<TAB>语言<TAB>文本`，每条 key 都带 `en` 行）。构建把它部署到
+**exe 同级**的 `i18n/catalog.tsv`，界面在**运行期**读它（改文案只要重跑一次 `mise run build`）。
+行尾规则是那个目录自己的 `i18n/.gitattributes`（`text eol=lf`）—— 不要往仓库根加通配（ADR-0016）。
+
+    set MMDM_UI_LANG=zh                  rem 点名语言（zh / en；不给 = 系统区域，认出是哪种就用哪种）
+    set MMDM_I18N_CATALOG=<另一份目录>   rem 换一份目录；指到不存在的文件也只是回落，不崩
+
+`--window-probe` 那一行 `[I18N] window i18n: ...` 报的是**活控件**的读数：语言 / 请求 / 区域 /
+回落理由 / 目录状态与条目数 / 窗口标题 / 菜单标题 / 三个面板标题 / 状态栏那一格 / 16 个动作文本。
+
+* 回落链三段，任何一段都不渲染空白：这一种语言的那一行 → 英文默认行 → key 本身。
+* 目录读不到时状态栏那一格会点名（`[!] i18n catalog not loaded ...`），标题与动作渲染成 key 本身；
+  目录里有坏行时报 `skipped=`，目录读到了就不点名。
+* 状态栏常驻那一格始终说得出现在用的是哪一种语言。
+* 已知缺口：便携包的文件清单里目前**没有**这一份（打包那张票归它），所以从包里启动的窗口
+  会点名 catalog not loaded 并把标题渲染成 key 本身。开发树与 build/ 下都是齐的。
+* 改语言之后窗口标题、菜单标题、面板标题这些**由 Qt 自己管**的控件会立刻重画，不必重启；
+  让人能按的那个入口（Python 控制台 / 控制端口）与算子登记一起落地。
+
+**v1 不翻译的**：Qt 自带控件自己的字符串（文件对话框的按钮等）保持英文 —— 接受这个现状，
+**将来要做**的是把 Qt 官方 translations 拉进包里。`menu.*` 与 `window.title` 两族中英文相同：
+菜单栏的四个标题被既有判据逐字钉死（`menus=File,Edit,View,Help`）。
+帮助、诊断行、报告行、端口与控制台的结论是英文接口文本，不进目录；时间轴与属性面板自己的标签还在代码里。
+
 ## 校验这个构建 `tools/verify_qt.py`
 
     <python> tools\verify_qt.py --root <repo>\.dsh\qt\6.11.2\msvc2022_64
