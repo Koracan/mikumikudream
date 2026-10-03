@@ -1445,6 +1445,24 @@ bool screenshot_request_from(const mmdm::gui::EntryArgs& args, mmdm::gui::Screen
     return false;
 }
 
+//   一个入口的**帮助**只有这一份渲染："--help <入口>" 与 "<入口> --help" 两个拼写都走它，
+//   所以那两段文本逐字相同（判据就钉这一条）。入口自己声明的一段附加段落接在参数表后面 ——
+//   哪一段由这一层按入口名说（就像下面那张分派表一样：入口的行为在这一层，不在渲染器里），
+//   段落的内容由**唯一的那个来源**生成，所以它与解析期的点名拒绝不可能漂成两份。
+std::string render_entry_help(const mmdm::gui::Entry& entry)
+{
+    std::string text = mmdm::gui::entry_help_text(entry);
+    if (entry.name == "window_probe") {
+        // op 语法是这一族的私有词汇（合成鼠标 / 按像素拾取 / 逐行大纲…），所以它**不**进面向用户的
+        // 清单，只在这条**内部**入口自己的帮助里 —— 而这一段与拒绝文本读的是同一个函数
+        // （mmdm::gui::window_op_grammar()），于是「登记了没有」只有一个答案。
+        text += "\nop grammar (one --op per operation, run in the order given):\n  ";
+        text += mmdm::gui::window_op_grammar();
+        text += "\n";
+    }
+    return text;
+}
+
 //   一个入口的实现只有这一份：新形态与旧拼写（--version / --self-test / --smoke-test /
 //   --screenshot）都走到下面这几行。第二套业务逻辑会长出来的位置就是这张分派表，所以它
 //   是 switch 而不是第二份实现。
@@ -1457,7 +1475,7 @@ int run_gui_entry(const mmdm::gui::Entry& entry, const std::vector<std::string>&
         return parsed.exit_code;
     }
     if (parsed.help) {
-        std::fputs(mmdm::gui::entry_help_text(entry).c_str(), stdout);
+        std::fputs(render_entry_help(entry).c_str(), stdout);
         std::fflush(stdout);
         return mmdm::exit_code_judged(true);
     }
@@ -1551,7 +1569,7 @@ int main(int argc, char** argv)
     }
     if (help.asked) {
         if (help.for_entry) {
-            std::fputs(mmdm::gui::entry_help_text(*mmdm::gui::find_entry(help.entry)).c_str(), stdout);
+            std::fputs(render_entry_help(*mmdm::gui::find_entry(help.entry)).c_str(), stdout);
         } else {
             printUsage();
         }

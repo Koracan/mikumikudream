@@ -30,6 +30,11 @@ FIXTURE_MODEL_NAME = "単関節振り子"
 FIXTURE_END = 40
 CLI_PRODUCT_NAME = "single-joint-pendulum_baked.vmd"
 
+#   那一族 op 语法的两个**切法标记**：帮助里那一段的小标题，与解析期拒绝里那句"语法："。
+#   判据从渲染出来的那段文本里切，不从源码里读（"渲染的不是那一份"要当场被抓到）。
+GRAMMAR_HEADING = "op grammar (one --op per operation, run in the order given):"
+REFUSAL_GRAMMAR_MARK = "。语法："
+
 TMP = "build/test-tmp/t63-export-baked-vmd"
 TMP_ABS = os.path.join(ROOT, TMP)
 
@@ -584,17 +589,56 @@ class ContractTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=13/13", blob)
-        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）" % blob)
+        names = ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")
+        self.assertTrue(all(n in blob for n in names),
+                        "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
+        #   这条判定不是恒真：抽掉一个菜单名之后它必须是假的（产品那一侧的反证见报告：把菜单真的
+        #   改名 → 冒烟的按名查找当场点名，同一条判据红）。
+        self.assertFalse(all(n in blob.replace("mmdm_menu_help", "") for n in names),
+                         "抽掉 mmdm_menu_help 之后这个判定还是绿的 ⇒ 它没有牙")
 
-    def test_the_new_op_is_named_in_the_grammar_and_in_the_help(self):
+    def test_the_new_op_is_named_in_the_grammar_of_the_refusal(self):
+        #   第一条腿：解析期的点名拒绝给出**完整**语法（新 op 没被登记就看不见）。
         proc = run_raw("window_probe", "--op", "bogus-op:text")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("export-baked-vmd:<path>", blob,
                       "未知 op 的报错里要给出**完整**语法（新 op 没被登记会看不见）：\n%s" % blob)
-        helped = run_raw("--help")
-        self.assertIn("export-baked-vmd:<path>", text_of(helped),
-                      "--help 里没写这个 op：\n%s" % text_of(helped))
+
+    def test_the_new_op_is_named_in_the_entries_own_help_and_the_user_list_does_not(self):
+        #   第二条腿：op 语法是这一族的私有词汇，只由那条**内部**入口自己的帮助给出；面向用户的那
+        #   一面（--help 的入口清单）不登记它，也不列这一条入口。两条腿各判各的，所以摘掉语法里的
+        #   一个 op 时它们各自会红（而不是前一条先红、把后一条藏起来）。
+        helped = text_of(run_raw("--help", "window_probe"))
+        self.assertIn("export-baked-vmd:<path>", helped,
+                      "这条入口自己的帮助里没写这个 op：\n%s" % helped)
+        listed = text_of(run_raw("--help"))
+        self.assertNotIn("export-baked-vmd:", listed,
+                         "面向用户的 --help 不该登记协议注入的 op 语法：\n%s" % listed)
+        self.assertNotIn("window_probe", listed,
+                         "内部入口唯一的语义就是不进清单：\n%s" % listed)
+
+    def test_the_entry_help_and_the_refusal_render_the_very_same_grammar(self):
+        #   "一处事实，一处来源"：帮助里那一段语法与拒绝文本里那一段**逐字相同**。手抄第二份再改一个
+        #   字就会在这里红（它就是"不许手抄第二份"那条守卫）。两段各自的取法都写在下面：
+        #   帮助里靠**它自己那个小标题**、拒绝里靠那句"语法：" —— 都是从渲染出来的那段文本里切，
+        #   不从源码里读，所以"渲染的不是那一份"会当场被抓到。
+        helped = run_raw("--help", "window_probe").stdout
+        self.assertIn(GRAMMAR_HEADING, helped,
+                      "这条入口自己的帮助里没有 op 语法那一段：\n%s" % helped)
+        grammar_in_help = helped.split(GRAMMAR_HEADING + "\n", 1)[1].strip()
+        refused = run_raw("window_probe", "--op", "bogus-op:text")
+        refused_text = text_of(refused)
+        self.assertEqual(refused.returncode, 2, refused_text)
+        self.assertIn(REFUSAL_GRAMMAR_MARK, refused_text, refused_text)
+        grammar_in_refusal = refused_text.rsplit(REFUSAL_GRAMMAR_MARK, 1)[1].strip()
+        self.assertTrue(grammar_in_help, "帮助里那一段语法是空的：%s" % helped)
+        if grammar_in_help != grammar_in_refusal:
+            first = next((i for i, (a, b) in enumerate(zip(grammar_in_help, grammar_in_refusal))
+                          if a != b), min(len(grammar_in_help), len(grammar_in_refusal)))
+            self.fail("入口帮助与拒绝文本里的 op 语法不是同一份（第 %d 个字符起就漂了）：\n"
+                      "  帮助 %r\n  拒绝 %r\n  两者都应当来自 window_op_grammar()" % (first + 1, 
+                      grammar_in_help[first:first + 60], grammar_in_refusal[first:first + 60]))
 
     def test_the_export_action_is_wired_and_logs_exactly_one_line(self):
         product = work("contract/menu.vmd")

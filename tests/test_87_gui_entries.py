@@ -803,14 +803,26 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
         self.assertEqual(hits, [],
                          "这些协议注入动词出现在 --help 里（面向用户的那一面）：%s" % hits)
 
-    def test_no_injection_verb_is_in_any_rendered_parameter_table(self):
+    def test_no_injection_verb_is_in_any_visible_entry_help(self):
+        #   协议注入动词**不进面向用户的那一面**：--help 的清单（上一条）与每一个**可见**入口渲染
+        #   出来的帮助里都不许有它们。
         hits = []
-        for name, _visibility, _params in self.declared:
-            proc = run_gui("--help", name)
-            table = proc.stdout
+        for name, visibility, _params in self.declared:
+            if visibility != "Visible":
+                continue
+            table = run_gui("--help", name).stdout
             hits += ["%s/%s" % (name, verb) for verb in INJECTION_VERBS if verb in table]
         self.assertEqual(hits, [],
-                         "协议注入动词出现在某个入口的参数表里：%s" % hits)
+                         "协议注入动词出现在某个**可见**入口的帮助里：%s" % hits)
+
+    def test_the_owning_internal_entry_documents_its_own_grammar(self):
+        #   而那条**内部**入口要自己答自己：完整语法在它自己的帮助里（与解析期的点名拒绝读的是
+        #   同一个来源），所以"op 有没有登记"在两处问出来的答案是同一个。
+        helped = run_gui("--help", PROBE_ENTRY).stdout
+        missing = [verb for verb in INJECTION_VERBS if verb not in helped]
+        self.assertEqual(missing, [],
+                         "%r 自己的帮助里没有登记这些 op（新 op 会在这一条上被看见）：%s"
+                         % (PROBE_ENTRY, missing))
 
     def test_the_reading_is_not_vacuous(self):
         #   反证的前提：这些词在产品里**真的**存在（解析期的点名拒绝会把完整语法打出来），
