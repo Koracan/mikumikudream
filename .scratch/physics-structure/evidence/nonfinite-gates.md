@@ -246,3 +246,33 @@ test_77 的 `test_the_probe_drops_the_report_warnings_when_it_refuses_a_diverged
    逐字段比对 `--output` 里其余系数字段（质量 / 模式 / 初位 / 另外三个系数）必须逐位相同。
 3. **不写这段代码，这些判据会红吗？** 会 —— 3.1/3.2 的读数就是**改动前的树**上同一份判据的原始输出
    （先红），改动后转绿。
+## 四、别的路径：非有限值还能从哪里进产物 / 报告 / 姿态通道
+
+本票的两道门只盖住两处产生者（end_frame 的写回 + bake 的求值范围）。逐条列出**没被盖住**的路径，
+每条都写了它在哪、以及今天谁会拦住它（没有拦住的如实说没有）：
+
+| 路径 | 落点 | 今天谁拦它 |
+|---|---|---|
+| 求值器发布姿态通道（SkeletonEvaluator::publish_pose：模型/动作里的非有限值经 FK 进通道） | core/scene.h 的 PoseChannel | **没有**（探针/GUI 那条路没有门）。bake 那一侧由求值范围闸门拒绝产出（判据 ②）；probe/GUI 没有对应判据 —— 这是本票没盖的一处 |
+| refresh_bone_poses 把通道里的非有限值抄进 bone_pose | impl_->bone_pose → report_.bones | **没有**（那是「读通道」那一端；闸门盖的是「写通道」那一端）。它会把非有限值带进 report_.bones 与探针 --output 的 bones（JSON 里被印成 0） |
+| place_kinematic_bodies 用非有限的 bone_pose 摆模式 0 刚体 | 世界的模式 0 刚体 | **没有**；而模式 0 **永远不回写**（end_frame 直接 continue）⇒ 它的非有限值只会出现在 feasibility 的盒快照与刚体报告里（模式 0 的量测那一侧已由零容差盒子那条判据覆盖） |
+| 刚体报告本身（PhysicsBodyReport.initial_position/initial_rotation、current_body_samples） | 探针 --output 的 rigid_bodies / bodies、GUI 状态行 | **没有**：这些数会被 json::number 印成 0（静默）。它们不是「姿态通道」，本票没盖 |
+| json::number 把非有限值印成 0（src/io/json_writer.cpp:114-121） | 所有 JSON 产物（探针 --output、bake --ground-truth、manifest） | **没有**（本票不碰 src/io/**）。这是「产物里扫不到 nan/inf」这句判据在 JSON 上恒真的原因 |
+| bake 的收敛残差与起始姿态可行性读数 | manifest 的数 | 收敛残差那三笔已进闸门（判据 ②）；可行性的 worst_excess 靠 violating 计数（T03 已修的那一半）**点名**，worst_excess 本身可以是 0 —— 那不是静默，因为越界数已经说了 |
+| 探针在发散那一支上丢掉 report.warnings（提前返回） | stdout | **没有**（见 3.3，登记不修） |
+| dump_bones / eval_probe / export_abc / GUI 导出自己的求值路径 | 各自的产物 | 只经过 evaluate_range 的只有 bake；其余几条路本票没扫（票面边界只给了 bake）。如实登记为**没盖** |
+
+## 五、墙（每一步）
+
+    参考基线：.dsh/tmp/wall-post-t13.txt（判官的 T13 合并后参考基线，16 条用例 / 21 条产物）
+    命令（**从主检出**跑，工作树里跑不算）：
+      python .scratch/physics-structure/bytewall/record.py --exe .dsh/wt/t14/build/mmdm.exe \
+             --check .dsh/tmp/wall-post-t13.txt --with-real --work .dsh/tmp/bytewall-t14
+
+    第 0 步（开票时，未改任何源码）：  [CHECK] 比较 21 条产物，0 条不同；exe sha256 d4c43a175bb4
+    第 1 步（写回闸门）：              [CHECK] 比较 21 条产物，0 条不同；exe sha256 befad336b8ac
+    第 2 步（bake 求值范围闸门）：      [CHECK] 比较 21 条产物，0 条不同；exe sha256 c296e74a5fb2
+    第 3 步（相邻的洞）：               [CHECK] 比较 21 条产物，0 条不同；exe sha256 2c4441f0716a
+
+每一步都有 `[INFO] 基线是另一个 exe 记的（9334702fa995 vs 现在 …）—— 逐条比较仍然有效`（基线是 T13
+那一份 exe 记的，exe 摘要不同是正常的）。**A 类成立**：没有一条产物动了。
