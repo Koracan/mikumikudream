@@ -104,6 +104,16 @@ def cases(work, with_real):
                                   "--substeps", "2", "--ground-truth", real_gt],
                             files=[real_gt, os.path.join(real_bake, "miku_baked.vmd"),
                                    os.path.join(real_bake, "manifest.json")], stdout=False))
+            # h1 的反推原先不在墙上：report --h1 是 H1 的**唯一**入口（report_operator.cpp:630），
+            # 而墙里没有 report 用例（判官 2026-10-03 在 T15 复核时发现这个覆盖缺口）。用 replay 模式是
+            # 因为它 rc=0（stability 模式这条真资产路径 H1 FAIL ⇒ 每次 rc=1，会把"退出码"读成坏消息）。
+            # 分辨力有据：把 src/physics/math.h 的乘积顺序改成 ry*rz*rx 重编，这一份输出与干净的那份
+            # 在 max_penetration_depth 上不等（0.0330048986 vs 0.0332820676）。
+            h1_target = os.path.join(work, "h1-real-replay.json")
+            out.append(dict(name="report/bake-real/h1-replay",
+                            argv=["report", "--artifacts", os.path.join(real_bake, "manifest.json"),
+                                  "--h1-mode", "replay", "--output", h1_target],
+                            files=[h1_target], stdout=False))
     return out
 
 
