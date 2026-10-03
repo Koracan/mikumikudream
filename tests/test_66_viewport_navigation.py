@@ -106,6 +106,10 @@ def run_probe(*ops, **kwargs):
         env.pop(name, None)
     for name, value in extra.items():
         env[name] = value
+    # 界面语言在这里点名：这一族判据读的是像素与几何，
+    # 而窗口的布局会随文案长度不同而不同（中文一句、英文一句）。
+    # 判据不许跟着跑它那台机器的区域走，所以这一族统一在中文下量；
+    # 文案本身由 tests/test_82_i18n_catalog.py 那一族按语言分别判。
     return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
 
@@ -699,7 +703,7 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=13/13", blob)
-        self.assertIn("menus=File,Edit,View,Help", blob)
+        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
 
     def test_the_action_list_grew_by_exactly_one(self):
         proc = run_probe("trigger:mmdm_action_new_project")

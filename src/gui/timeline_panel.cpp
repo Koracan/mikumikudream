@@ -1,5 +1,7 @@
 #include "gui/timeline_panel.h"
 
+#include "gui/i18n.h"
+
 #include <QtCore/QSignalBlocker>
 #include <QtCore/QTimer>
 #include <QtWidgets/QHBoxLayout>
@@ -37,8 +39,8 @@ TimelinePanel::TimelinePanel(QWidget *parent) : QWidget(parent) {
     row->setSpacing(6);
     play_button_ = new QToolButton(this);
     play_button_->setObjectName(QString::fromUtf8(kPlayName));
-    play_button_->setText(QString::fromUtf8("播放"));
-    play_button_->setToolTip(QString::fromUtf8("播放 / 暂停（每一滴答推进一帧；%1 ms）")
+    play_button_->setText(i18n::tr("timeline.play"));
+    play_button_->setToolTip(i18n::tr("timeline.play_tooltip")
                                  .arg(playback_timer_interval_ms()));
     row->addWidget(play_button_);
 
@@ -59,8 +61,7 @@ TimelinePanel::TimelinePanel(QWidget *parent) : QWidget(parent) {
 
     data_label_ = new QLabel(this);
     data_label_->setObjectName(QString::fromUtf8(kDataName));
-    data_label_->setText(QString::fromUtf8("时间轴：拖动滑块逐帧擦洗，或点播放（数据来自求值器，"
-                                           "无头出口 --timeline-dump）"));
+    data_label_->setText(i18n::tr("timeline.hint"));
     outer->addWidget(data_label_);
 
     timer_ = new QTimer(this);
@@ -217,41 +218,39 @@ void TimelinePanel::refresh() {
     if (session_ == nullptr) report_.cache = "none";
 
     if (session_ == nullptr) {
-        if (frame_label_ != nullptr) frame_label_->setText(QString::fromUtf8("没有会话"));
-        if (time_label_ != nullptr) time_label_->setText(QString::fromUtf8("没有会话"));
-        if (play_button_ != nullptr) play_button_->setText(QString::fromUtf8("播放"));
+        if (frame_label_ != nullptr) frame_label_->setText(i18n::tr("timeline.no_session_short"));
+        if (time_label_ != nullptr) time_label_->setText(i18n::tr("timeline.no_session_short"));
+        if (play_button_ != nullptr) play_button_->setText(i18n::tr("timeline.play"));
         if (data_label_ != nullptr) {
-            data_label_->setText(QString::fromUtf8("没有会话：File → 新建工程 / 导入 PMX · VMD"
-                                                   "（时间轴只读会话，没有会话就没有可擦洗的帧）"));
+            data_label_->setText(i18n::tr("timeline.no_session"));
         }
         return;   // 下面那几行（帧号 / 时刻 / 播放按钮 / 数据行）只在有会话时有意义
     }
     if (frame_label_ != nullptr) {
-        frame_label_->setText(QString::fromUtf8("帧 %1 / [%2..%3]")
+        frame_label_->setText(i18n::tr("timeline.frame")
                                   .arg(frame_)
                                   .arg(start_)
                                   .arg(end_));
     }
     if (time_label_ != nullptr) {
-        time_label_->setText(QString::fromUtf8("t = %1 s（= %2 帧 / %3 fps）")
+        time_label_->setText(i18n::tr("timeline.time")
                                  .arg(report_.seconds_text.c_str())
                                  .arg(frame_)
                                  .arg(kTimelineFPS));
     }
     if (play_button_ != nullptr) {
-        play_button_->setText(playing_ ? QString::fromUtf8("暂停") : QString::fromUtf8("播放"));
+        play_button_->setText(playing_ ? i18n::tr("timeline.pause") : i18n::tr("timeline.play"));
     }
     if (data_label_ != nullptr) {
         if (session_ != nullptr) {
-            data_label_->setText(QString::fromUtf8("帧 %1：cache=%2 bone=%3 vertex=%4 fingerprint=%5")
+            data_label_->setText(i18n::tr("timeline.data")
                                      .arg(frame_)
                                      .arg(report_.cache.c_str())
                                      .arg(QString::fromStdString(report_.bone_sha256.substr(0, 16)))
                                      .arg(QString::fromStdString(report_.vertex_sha256.substr(0, 16)))
                                      .arg(QString::fromStdString(report_.fingerprint.substr(0, 16))));
         } else {
-            data_label_->setText(QString::fromUtf8("帧 %1（没有装载模型：帧号/时刻照样是真的；"
-                                                   "数据见 --timeline-dump）")
+            data_label_->setText(i18n::tr("timeline.data_no_model")
                                      .arg(frame_));
         }
     }

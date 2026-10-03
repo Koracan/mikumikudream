@@ -205,12 +205,13 @@ class GuiShellSmokeTest(unittest.TestCase):
             self.assertGreater(width, 0, "%s 的宽是 0（布局没把它放进去？）" % name)
             self.assertGreater(height, 0, "%s 的高是 0（布局没把它放进去？）" % name)
 
-    def test_menu_titles_include_file_edit_view_and_help(self):
+    def test_the_four_menus_are_there_by_object_name(self):
         proc = run_gui("--smoke-test")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("menus=File,Edit,View,Help", proc.stdout,
-                      "票面要求菜单含 File / Edit / View 与**帮助菜单**：\n%s" % proc.stdout)
+        self.assertTrue(all(n in proc.stdout for n in
+                              ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")),
+                        "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：\n%s" % proc.stdout)
 
     def test_version_reports_the_pinned_qt_at_build_and_runtime(self):
         proc = run_gui("--version")

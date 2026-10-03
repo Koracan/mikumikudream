@@ -1,5 +1,6 @@
 #include "gui/shell.h"
 
+#include "gui/i18n.h"
 #include "gui/timeline_panel.h"
 #include "gui/usage_text.h"
 #include "gui/viewport.h"
@@ -15,8 +16,10 @@
 #include <QtGui/QGuiApplication>
 #include <QtGui/QPaintEvent>
 #include <QtGui/QResizeEvent>
+#include <QtWidgets/QAbstractButton>
 #include <QtWidgets/QApplication>
 #include <QtWidgets/QDockWidget>
+#include <QtWidgets/QHeaderView>
 #include <QtWidgets/QLabel>
 #include <QtWidgets/QLayout>
 #include <QtWidgets/QMenu>
@@ -24,6 +27,7 @@
 #include <QtWidgets/QPlainTextEdit>
 #include <QtWidgets/QProgressBar>
 #include <QtWidgets/QStatusBar>
+#include <QtWidgets/QToolButton>
 #include <QtWidgets/QTreeWidget>
 #include <QtWidgets/QTreeWidgetItem>
 #include <QtWidgets/QVBoxLayout>
@@ -42,17 +46,21 @@ namespace {
 
 constexpr int kExportPumpMillis = 5;
 
+// 大纲两列的定宽（理由见构造函数里那一句）：列宽不由表头文案定。
+constexpr int kOutlinerNameWidth = 150;
+constexpr int kOutlinerKindWidth = 100;
+
 QString export_stage_label(const mmdm::gui::AppExportProgress& event) {
     QString label;
     if (event.stage == "self-consistency") {
-        label = QString::fromUtf8("自洽核对");
+        label = i18n::tr("export.stage.self_consistency");
     } else if (event.stage == "final-check") {
-        label = QString::fromUtf8("最终核对");
+        label = i18n::tr("export.stage.final_check");
     } else {
         label = QString::fromUtf8(event.stage.c_str());
     }
     if (event.steps > 0) {
-        label += QString::fromUtf8(" 第 %1/%2 轮").arg(event.step).arg(event.steps);
+        label += i18n::tr("export.stage.round").arg(event.step).arg(event.steps);
     }
     return label;
 }
@@ -61,6 +69,23 @@ QMenu* add_menu(QMenuBar* bar, const char* object_name, const QString& title) {
     QMenu* menu = bar->addMenu(title);
     menu->setObjectName(QString::fromUtf8(object_name));
     return menu;
+}
+
+// 菜单标题的 key 从 objectName 长出来（动作那一族在 i18n 里：渲染、报告与打包器共用一份查表）。
+QString menu_label(const std::string& object_name) {
+    const std::string prefix = "mmdm_menu_";
+    const std::string suffix = object_name.rfind(prefix, 0) == 0 ? object_name.substr(prefix.size())
+                                                                : object_name;
+    return i18n::tr("menu." + suffix);
+}
+
+// 状态栏那一格永远说得出「现在用的是哪一种语言」；目录没读到时同一格里再补一句点名。
+QString language_status_text() {
+    QString label = i18n::tr("status.language");
+    if (label.contains(QLatin1String("%1"))) label = label.arg(i18n::language_name(i18n::language()));
+    const std::string notice = i18n::catalog_notice();
+    if (notice.empty()) return label;
+    return QString::fromStdString(notice) + QLatin1Char(' ') + label;
 }
 
 // 为什么需要这一条：**有 parent ≠ 进了布局**。Qt 会给一个"造出来、挂了 parent、但没人
@@ -186,7 +211,7 @@ const QVector<KeyWidget>& key_widgets() {
 
 MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setObjectName(QString::fromUtf8("mmdm_main_window"));
-    setWindowTitle(QString::fromUtf8("MikuMikuDream"));
+    setWindowTitle(i18n::tr("window.title"));
     resize(1280, 800);
 
     build_menus();
@@ -216,11 +241,17 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     timeline_ = timeline;
     setCentralWidget(central);
 
-    QDockWidget* outliner = new QDockWidget(QString::fromUtf8("大纲 / Outliner"), this);
+    QDockWidget* outliner = new QDockWidget(i18n::tr("dock.outliner"), this);
     outliner->setObjectName(QString::fromUtf8("mmdm_dock_outliner"));
     QTreeWidget* tree = new QTreeWidget(outliner);
     tree->setObjectName(QString::fromUtf8("mmdm_outliner_tree"));
-    tree->setHeaderLabels({QString::fromUtf8("对象"), QString::fromUtf8("类型")});
+    tree->setHeaderLabels({i18n::tr("outliner.column.object"), i18n::tr("outliner.column.type")});
+    // 列宽也是布局的决定：表头那两句（对象 / 类型 vs Object / Type）长度不同，列宽跟着变，
+    // 这个 dock 就一宽一窄，中央的视口跟着变 —— 于是「装配与拾取用同一批像素」会随语言漂。
+    tree->header()->setSectionResizeMode(QHeaderView::Fixed);
+    tree->header()->resizeSection(0, kOutlinerNameWidth);
+    tree->header()->resizeSection(1, kOutlinerKindWidth);
+    tree->setMinimumWidth(kOutlinerNameWidth + kOutlinerKindWidth);
     outliner->setWidget(tree);
     addDockWidget(Qt::LeftDockWidgetArea, outliner);
     dock_outliner_ = outliner;
@@ -233,7 +264,7 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         apply_outcome(last_outcome_);
     });
 
-    QDockWidget* properties = new QDockWidget(QString::fromUtf8("属性 / Properties"), this);
+    QDockWidget* properties = new QDockWidget(i18n::tr("dock.properties"), this);
     properties->setObjectName(QString::fromUtf8("mmdm_dock_properties"));
     QWidget* body = new QWidget(properties);
     body->setObjectName(QString::fromUtf8("mmdm_properties_body"));
@@ -251,7 +282,24 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     status->setObjectName(QString::fromUtf8("mmdm_statusbar"));
     status_ = status;
 
-    QDockWidget* help_dock = new QDockWidget(QString::fromUtf8("帮助 / Help"), this);
+    // 状态栏那一格**点一下就换语言**（zh <-> en）：用户要的「改语言不用重启」就是这一下。
+    QToolButton* language = new QToolButton(status);
+    language->setObjectName(QString::fromUtf8("mmdm_statusbar_language"));
+    // 不吃焦点：它只是个开关。抢焦点会把「隐藏面板 ⇒ 焦点离开数字框 ⇒ editingFinished 多记
+    // 一条 edit_pose」那条老路重新点亮（那是窗口既有行为，不归这里改）。
+    language->setFocusPolicy(Qt::NoFocus);
+    language->setAutoRaise(true);
+    // 状态栏的高度取常驻件里最大的 sizeHint，而这个按钮比一个普通标签高 1px：中央区就被挤矮
+    // 一格（冒烟与探针两次量到的视口高度会差一格）。按「一行文字」的高度钉住它。
+    language->setFixedHeight(QFontMetrics(status->font()).height());
+    status->addPermanentWidget(language);
+    status_language_ = language;
+    QObject::connect(language, &QToolButton::clicked, this, [] {
+        i18n::set_language(i18n::language() == i18n::Language::Chinese ? i18n::Language::English
+                                                                     : i18n::Language::Chinese);
+    });
+
+    QDockWidget* help_dock = new QDockWidget(i18n::tr("dock.help"), this);
     help_dock->setObjectName(QString::fromUtf8("mmdm_dock_help"));
     QPlainTextEdit* help_text = new QPlainTextEdit(help_dock);
     help_text->setObjectName(QString::fromUtf8("mmdm_help_text"));
@@ -268,10 +316,9 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
         progress->setRange(0, 1);
         progress->setValue(0);
         progress->setTextVisible(true);
-        progress->setFormat(QString::fromUtf8("导出烘焙 VMD：%v/%m 帧（本票不提供取消）"));
-        progress->setToolTip(QString::fromUtf8("导出烘焙 VMD 的进度：帧烘完之后还有一步自洽核对"
-                                               "（那一步的百分比是**未知**的，所以它只报名字）；"
-                                               "★ 本票**不提供取消** ★ —— 已经开始的那一次会跑完"));
+        progress->setFormat(i18n::tr("export.progress.format")
+                                 .arg(i18n::tr("export.progress.no_cancel")));
+        progress->setToolTip(i18n::tr("export.progress.tooltip"));
         progress->setMinimumWidth(240);
         progress->setVisible(false);
         status->addPermanentWidget(progress);
@@ -295,16 +342,61 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     });
 
     apply_outcome(AppOutcome{});
+    language_hook_ = i18n::on_language_changed([this] { this->retranslate_ui(); });
+    retranslate_ui();
+}
+
+MainWindow::~MainWindow() {
+    i18n::forget_language_hook(language_hook_);
+}
+
+// 窗口标题、菜单标题、动作文本、面板标题、树表头、状态栏那一格都是 Qt 自己管的：
+// 建好之后要改语言，只能把它们逐个重新写一遍 —— 这一遍就是「改语言不用重启」的全部。
+void MainWindow::retranslate_ui() {
+    setWindowTitle(i18n::tr("window.title"));
+    if (QMenuBar* bar = menuBar(); bar != nullptr) {
+        for (QAction* menu_action : bar->actions()) {
+            if (QMenu* menu = menu_action->menu(); menu != nullptr) {
+                menu->setTitle(menu_label(menu->objectName().toStdString()));
+            }
+        }
+    }
+    for (const AppAction& spec : app_actions()) {
+        if (QAction* action = findChild<QAction*>(QString::fromUtf8(spec.name))) {
+            action->setText(i18n::action_label(spec.name));
+            action->setStatusTip(i18n::action_tip(spec.name));
+        }
+    }
+    if (dock_outliner_ != nullptr) dock_outliner_->setWindowTitle(i18n::tr("dock.outliner"));
+    if (dock_properties_ != nullptr) dock_properties_->setWindowTitle(i18n::tr("dock.properties"));
+    if (dock_help_ != nullptr) dock_help_->setWindowTitle(i18n::tr("dock.help"));
+    if (outliner_tree_ != nullptr) {
+        outliner_tree_->setHeaderLabels(
+            {i18n::tr("outliner.column.object"), i18n::tr("outliner.column.type")});
+    }
+    if (status_language_ != nullptr) status_language_->setText(language_status_text());
+    // 面板里那几句是**每次刷新时**从会话现读的：语言变了要把它们重新读一遍，否则停在旧语言。
+    if (timeline_ != nullptr) {
+        // set_range() 会把那几个标签重刷一遍，而它**不**动会话（set_frame() 会再走一次 go_to，
+        // 那是一次真正的求值：改语言不该顺手多记一条命令）。
+        timeline_->set_range(timeline_->start_frame(), timeline_->end_frame());
+        if (auto* play = timeline_->findChild<QToolButton*>(
+                QString::fromUtf8("mmdm_timeline_play"))) {
+            play->setToolTip(i18n::tr("timeline.play_tooltip").arg(playback_timer_interval_ms()));
+        }
+    }
+    if (progress_ != nullptr) progress_->setToolTip(i18n::tr("export.progress.tooltip"));
+    refresh_panels();
 }
 
 void MainWindow::build_menus() {
     QMenuBar* bar = menuBar();
     bar->setObjectName(QString::fromUtf8("mmdm_menubar"));
     QHash<QString, QMenu*> menus;
-    menus.insert(QString::fromUtf8("mmdm_menu_file"), add_menu(bar, "mmdm_menu_file", QString::fromUtf8("File")));
-    menus.insert(QString::fromUtf8("mmdm_menu_edit"), add_menu(bar, "mmdm_menu_edit", QString::fromUtf8("Edit")));
-    menus.insert(QString::fromUtf8("mmdm_menu_view"), add_menu(bar, "mmdm_menu_view", QString::fromUtf8("View")));
-    menus.insert(QString::fromUtf8("mmdm_menu_help"), add_menu(bar, "mmdm_menu_help", QString::fromUtf8("Help")));
+    menus.insert(QString::fromUtf8("mmdm_menu_file"), add_menu(bar, "mmdm_menu_file", menu_label("mmdm_menu_file")));
+    menus.insert(QString::fromUtf8("mmdm_menu_edit"), add_menu(bar, "mmdm_menu_edit", menu_label("mmdm_menu_edit")));
+    menus.insert(QString::fromUtf8("mmdm_menu_view"), add_menu(bar, "mmdm_menu_view", menu_label("mmdm_menu_view")));
+    menus.insert(QString::fromUtf8("mmdm_menu_help"), add_menu(bar, "mmdm_menu_help", menu_label("mmdm_menu_help")));
 
     for (const AppAction& spec : app_actions()) {
         QMenu* menu = menus.value(QString::fromUtf8(spec.menu), nullptr);
@@ -312,9 +404,9 @@ void MainWindow::build_menus() {
             continue;
         }
         if (spec.separator_before) menu->addSeparator();
-        QAction* action = menu->addAction(QString::fromUtf8(spec.label));
+        QAction* action = menu->addAction(i18n::action_label(spec.name));
         action->setObjectName(QString::fromUtf8(spec.name));
-        action->setStatusTip(QString::fromUtf8(spec.what));
+        action->setStatusTip(i18n::action_tip(spec.name));
         if (std::string(spec.command) == "toggle_physics") action->setCheckable(true);
         const QString name = action->objectName();
         QObject::connect(action, &QAction::triggered, this, [this, name]() {
@@ -619,15 +711,17 @@ void MainWindow::on_export_progress(const AppExportProgress& event) {
                 export_feedback_.last_frame_drawn = event.done;
                 progress_->setRange(0, event.total > 0 ? static_cast<int>(event.total) : 1);
                 progress_->setValue(static_cast<int>(event.done));
-                progress_->setFormat(QString::fromUtf8("导出烘焙 VMD：%v/%m 帧（本票不提供取消）"));
+                progress_->setFormat(i18n::tr("export.progress.format")
+                                         .arg(i18n::tr("export.progress.no_cancel")));
             }
             progress_->setVisible(true);
         } else {
             ++export_feedback_.widget_writes;
-            progress_->setFormat(QString::fromUtf8("导出烘焙 VMD：%1/%2 帧已烘完 · %3（本票不提供取消）")
+            progress_->setFormat(i18n::tr("export.progress.format_done")
                                      .arg(progress_->value())
                                      .arg(progress_->maximum())
-                                     .arg(export_stage_label(event)));
+                                     .arg(export_stage_label(event))
+                                     .arg(i18n::tr("export.progress.no_cancel")));
             progress_->setVisible(true);
         }
     }
@@ -673,6 +767,91 @@ QString menu_titles(const QMainWindow& window) {
         titles << title;
     }
     return titles.join(QLatin1Char(','));
+}
+
+// 探针读数：现在用的是哪一种语言、目录读到了没有、窗口上**真的**印着的那几句。
+// 它报的是活控件的文本，不是目录的内容 —— 所以它能抓住「代码取到的 key 与目录对不上」。
+QString i18n_report(const QMainWindow& window, const QString& tag) {
+    const i18n::Catalog& catalog = i18n::catalog();
+    const auto flat = [](QString text) {
+        text.replace(QLatin1Char('\n'), QLatin1Char('|'));
+        text.replace(QLatin1Char('\r'), QLatin1Char('|'));
+        return QLatin1Char('"') + text + QLatin1Char('"');
+    };
+    const auto child_label = [&window, &flat](const char* name) {
+        const QLabel* label = window.findChild<QLabel*>(QString::fromUtf8(name));
+        return flat(label != nullptr ? label->text() : QString::fromUtf8("-"));
+    };
+    const auto child_button = [&window, &flat](const char* name) {
+        const QAbstractButton* button = window.findChild<QAbstractButton*>(QString::fromUtf8(name));
+        return flat(button != nullptr ? button->text() : QString::fromUtf8("-"));
+    };
+    const auto child_tip = [&window, &flat](const char* name) {
+        const QWidget* widget = window.findChild<QWidget*>(QString::fromUtf8(name));
+        return flat(widget != nullptr ? widget->toolTip() : QString::fromUtf8("-"));
+    };
+    const auto dock_title = [&window](const char* name) {
+        const QDockWidget* dock = window.findChild<QDockWidget*>(QString::fromUtf8(name));
+        return dock != nullptr ? dock->windowTitle() : QString::fromUtf8("-");
+    };
+    QStringList action_labels;
+    for (const AppAction& spec : app_actions()) {
+        const QAction* action = window.findChild<QAction*>(QString::fromUtf8(spec.name));
+        action_labels << (action != nullptr ? action->text() : QString::fromUtf8("-"));
+    }
+    const QString docks = flat(QStringList{dock_title("mmdm_dock_outliner"),
+                                           dock_title("mmdm_dock_properties"),
+                                           dock_title("mmdm_dock_help")}
+                                    .join(QLatin1Char('|')));
+    const QTreeWidget* tree = window.findChild<QTreeWidget*>(QString::fromUtf8("mmdm_outliner_tree"));
+    const QString outliner_kind =
+        flat(tree != nullptr && tree->topLevelItemCount() > 0 ? tree->topLevelItem(0)->text(1)
+                                                              : QString::fromUtf8("-"));
+    const QString panels = QStringList{
+        QStringLiteral("properties_state=") + child_label("mmdm_properties_state"),
+        QStringLiteral("properties_pose=") + child_label("mmdm_prop_pose_line"),
+        QStringLiteral("timeline_frame=") + child_label("mmdm_timeline_frame"),
+        QStringLiteral("timeline_time=") + child_label("mmdm_timeline_time"),
+        QStringLiteral("timeline_data=") + child_label("mmdm_timeline_data"),
+        QStringLiteral("timeline_play=") + child_button("mmdm_timeline_play"),
+        QStringLiteral("timeline_play_tip=") + child_tip("mmdm_timeline_play"),
+        QStringLiteral("outliner_kind=") + outliner_kind,
+        QStringLiteral("progress_tip=") + child_tip("mmdm_progress"),
+    }.join(QLatin1Char(' '));
+    const QString head = QString::fromUtf8(
+        "[I18N] %1: language=%2 requested=%3 locale=%4 fallback=%5 catalog=%6 entries=%7 skipped=%8 notice=%9")
+        .arg(tag, QString::fromUtf8(i18n::language_code(i18n::language())),
+             QString::fromStdString(i18n::language_request()),
+             QString::fromStdString(i18n::system_locale()),
+             flat(QString::fromStdString(i18n::language_fallback())),
+             QString::fromUtf8(catalog.loaded ? "loaded" : "missing"),
+             QString::number(static_cast<qulonglong>(catalog.entries)),
+             QString::number(static_cast<qulonglong>(catalog.skipped)),
+             flat(QString::fromStdString(i18n::catalog_notice())));
+    const QString titles = QString::fromUtf8("[I18N] %1 titles: window_title=%2 menu_titles=%3 docks=%4 "
+                                             "status_label=%5 action_labels=%6 panels=%7")
+        .arg(tag, flat(window.windowTitle()), flat(menu_titles(window)), docks,
+             child_button("mmdm_statusbar_language"),
+             flat(action_labels.join(QLatin1Char('|'))), panels);
+    return QStringList{head, titles}.join(QLatin1Char('\n'));
+}
+
+// 状态提示**一行一个动作**，单独一份：探针把它打在动作清单**之后**（按动作名找行时先撞上的
+// 仍然是 [OK] window action 那一行）。
+QString i18n_tip_report(const QMainWindow& window, const QString& tag) {
+    const auto quoted = [](QString text) {
+        text.replace(QLatin1Char('\n'), QLatin1Char('|'));
+        text.replace(QLatin1Char('\r'), QLatin1Char('|'));
+        return QLatin1Char('"') + text + QLatin1Char('"');
+    };
+    QStringList lines;
+    for (const AppAction& spec : app_actions()) {
+        const QAction* action = window.findChild<QAction*>(QString::fromUtf8(spec.name));
+        lines << QString::fromUtf8("[I18N] %1 tip %2=%3")
+                     .arg(tag, QString::fromUtf8(spec.name),
+                          quoted(action != nullptr ? action->statusTip() : QString::fromUtf8("-")));
+    }
+    return lines.join(QLatin1Char('\n'));
 }
 
 QString widget_dump(const QMainWindow& window) {
@@ -729,7 +908,9 @@ ActionReport action_report(const QMainWindow& window) {
         fields << QString::fromUtf8("menu=%1").arg(menu->objectName());
         fields << QString::fromUtf8("command=%1").arg(QString::fromUtf8(spec.command));
         fields << QString::fromUtf8("ticket=%1").arg(spec.ticket);
-        fields << QString::fromUtf8("label=%1").arg(QString::fromUtf8(spec.label));
+        // label 是**显示文本**（app_session.h 里就是这么写的）⇒ 走目录，读的是控件上印的那一句；
+        // spec.what 才是报告里点名用的那一段人话，它留在 app_session.cpp 不动（接口文本）。
+        fields << QString::fromUtf8("label=%1").arg(action->text());
         lines << QString::fromUtf8("[OK]   ") + fields.join(QLatin1Char(' '));
     }
     report.ok = report.missing == 0;

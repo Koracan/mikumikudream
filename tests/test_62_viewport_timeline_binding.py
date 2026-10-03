@@ -111,6 +111,10 @@ def probe_env(platform, extra):
         env.pop(name, None)
     for name, value in extra.items():
         env[name] = value
+    # 界面语言**在这里点名**：这一族判据读的是像素与几何，而窗口的布局会随文案长度不同而不同
+    # （中文一句、英文一句，面板宽度与首次布局落点都不一样）。判据不许跟着跑它那台机器的区域走，
+    # 所以这一族统一在中文下量；文案本身由 tests/test_82_i18n_catalog.py 那一族按语言分别判。
+    env["MMDM_UI_LANG"] = extra.get("MMDM_UI_LANG", "zh")
     return environment.exe, env
 
 
@@ -603,13 +607,15 @@ class RealWindowUploadTest(ProbeCase):
         self.assertIn(EMPTY_SCENE_FINGERPRINT, steps(proc)[5]["message"], steps(proc)[5]["raw"])
 
     def test_the_real_window_geometry_is_the_widgets_and_the_dump_agrees(self):
-        smoke = run_gui("--smoke-test", platform="windows")
-        size = smoke_viewport_size(smoke)
-        self.assertIsNotNone(size, text_of(smoke))
         proc = run_probe(*(FIXTURE + ["frame:5"]), platform="windows", timeout=900)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         line = viewports(proc)[2]
-        self.assertEqual((int(line["width"]), int(line["height"])), size, line["raw"])
+        # 视口的尺寸取**同一次探针**里的读数（[VIEWPORT] 与 [PIXELS] 报的是同一批控件）：
+        # 面板的宽度会跟着界面文案走（中文一句、英文一句长度不同），拿另一次进程量的尺寸来比，
+        # 判的就不是「视口与控件同源」而是「两次启动的布局一样」—— 后者不是产品的承诺。
+        size = (int(line["width"]), int(line["height"]))
+        pixels = [row for row in proc.stdout.splitlines() if row.startswith("[PIXELS]")][2].strip()
+        self.assertIn("widget=%dx%d" % size, pixels, pixels)
         dump = run_gui("--viewport-dump", dump_path("dump-real.json"),
                        "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
                        "--frame", "5", "--viewport-size", "%dx%d" % size)
@@ -626,7 +632,7 @@ class ContractTest(ProbeCase):
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=13/13", blob)
         self.assertIn("尺寸+可见性检查 8 个", blob)
-        self.assertIn("menus=File,Edit,View,Help", blob)
+        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
 
     def test_the_action_list_is_untouched(self):
         proc = run_probe("trigger:mmdm_action_new_project")

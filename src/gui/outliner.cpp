@@ -1,6 +1,7 @@
 #include "gui/outliner.h"
 
 #include "gui/app_session.h"   // 行的名字与骨数**现读**会话（state() / timeline_session()）
+#include "gui/i18n.h"
 
 #include "core/scene.h"        // DeformSkeleton / Bone（行是从会话那份 Scene 现读的）
 
@@ -14,7 +15,8 @@ namespace gui {
 namespace {
 
 std::string bone_kind_text(const Bone &bone) {
-    return bone.ik.enabled ? std::string("骨（IK）") : std::string("骨");
+    const QString kind = bone.ik.enabled ? i18n::tr("outliner.row.bone_ik") : i18n::tr("outliner.row.bone");
+    return kind.toStdString();
 }
 
 }  // namespace
@@ -36,7 +38,7 @@ std::vector<OutlinerPanel::Row> OutlinerPanel::list_rows(AppSession &session) {
     model.row = 0;
     model.bone = -1;
     model.name = state.model_name;
-    model.kind = "PMX 模型";
+    model.kind = i18n::tr("outliner.row.model").toStdString();
     rows.push_back(model);
     TimelineSession *live = session.timeline_session();
     if (live == nullptr) return rows;

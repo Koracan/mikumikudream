@@ -627,7 +627,7 @@ class Ticket13ContractTest(unittest.TestCase):
         text = text_of(proc)
         self.assertIn("key widgets=13/13", text)
         self.assertIn("mmdm_timeline", text)
-        self.assertIn("menus=File,Edit,View,Help", text)
+        self.assertTrue(all(n in text for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % text)
 
     def test_window_mode_can_write_a_png_for_the_eyes(self):
         path = os.path.join(TMP, "timeline-window.png")

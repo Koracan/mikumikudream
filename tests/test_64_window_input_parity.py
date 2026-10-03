@@ -249,11 +249,16 @@ def _rm(path):
 
 
 def viewport_size_of(platform):
-    smoke = run_gui("--smoke-test", platform=platform)
-    size = smoke_viewport_size(smoke)
-    if size is None:
-        raise AssertionError("--smoke-test 里没有 mmdm_viewport 的尺寸行：\n%s" % text_of(smoke))
-    return size
+    """视口尺寸从**一次带会话的探针**里读（不是另一次冒烟）：面板宽度会跟着界面文案走，
+    而拾取判据是在**有会话**那一档布局里跑的 —— 量另一个状态就等于在判「两次启动布局一样」。"""
+    proc = run_probe(*(FIXTURE + ["frame:5"]), platform=platform, timeout=900)
+    if proc.returncode != 0:
+        raise AssertionError("量视口尺寸的那次探针红了：\n%s" % text_of(proc))
+    boxes = re.findall(r"viewport=(\d+)x(\d+)", proc.stdout)
+    if not boxes:
+        raise AssertionError("探针里没有 [VIEWPORT] 那一行的 viewport=WxH：\n%s" % text_of(proc))
+    width, height = boxes[-1]
+    return (int(width), int(height))
 
 
 def pick_pixel(platform):
@@ -349,7 +354,10 @@ class ProbeCase(unittest.TestCase):
             self.assertIsNotNone(live, "第 %d 条 op 少了 [TIMELINE-LIVE] 行：\n%s" % (index, blob))
             self.assertEqual(live["no_session"], "1",
                              "会话已经空了，时间轴控件的活标签却没说“没有会话”：%s" % live["raw"])
-            self.assertEqual(live["frame_label"], "没有会话", live["raw"])
+            # 那一格的**措辞**走语言目录（判据不许钉措辞、也不许跟机器区域走）：「说的是没有会话」
+            # 这件事由探针那行 no_session=1 判（它内部比的是 tr()），这里判它不是空白。
+            self.assertTrue(live["frame_label"].strip(),
+                            "会话已经空了，帧号那一格却是空白：%s" % live["raw"])
             self.assertEqual(live["slider"], "0",
                              "会话已经空了，滑块却还停在旧位置：%s" % live["raw"])
             self.assertEqual((live["range_start"], live["range_end"]), ("0", "0"), live["raw"])
@@ -570,7 +578,7 @@ class ContractTest(ProbeCase):
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=13/13", blob)
         self.assertIn("尺寸+可见性检查 8 个", blob)
-        self.assertIn("menus=File,Edit,View,Help", blob)
+        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
 
     def test_the_action_list_is_untouched(self):
         proc = run_probe("trigger:mmdm_action_new_project")
