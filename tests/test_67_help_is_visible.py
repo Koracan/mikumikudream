@@ -455,5 +455,269 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(step["ok"], "1", step["raw"])
 
 
+
+
+# ---- 帮助行的形状（票 01）：一行一件事，段与段不粘，界面文本不带过程与指路 ----
+
+MAX_HELP_LINE_BYTES = 200
+ENTRY_LINE = re.compile(r"^[ \t]+(?P<name>--[a-z][a-z0-9-]*)\b")
+#   「两个连续空格后紧跟一个 --name」= 上一段的尾字与下一段的首字被粘在同一行。
+#   行首那个 flag 前面没有字，所以要求前面必须有一个非空白字符：判的是粘住，不是缩进。
+SEAM = re.compile(r"\S {2,}(?P<name>--[a-z][a-z0-9-]*)")
+QUOTED_LONG_FLAG = re.compile(r'"(--[a-z][a-z0-9-]*)"')
+PARSER_SOURCES = ("main.cpp", "gizmo_cli.cpp", "timeline_cli.cpp", "viewport_cli.cpp")
+GUARD_TABLE = re.compile(r"kFlagNames\[\] = \{(?P<body>.*?)\};", re.S)
+
+FORBIDDEN = (
+    ("ticket number", re.compile(r"票\s*\d+|ticket\s*\d+"), "票 12 的规矩"),
+    ("ADR number", re.compile(r"ADR[-\s]?\d+"), "按 ADR-0017 的口径"),
+    ("in-repo path",
+     re.compile(r"(?<![-\w])(?:src|tests|docs|tools|profiles|assets|third_party|licenses)/|\.scratch"),
+     "见 docs/build/qt-gui.md"),
+    ("internal symbol name",
+     re.compile(r"[A-Za-z_][A-Za-z0-9_]*::|\.(?:cpp|h|hpp)\b"),
+     "看 mmdm::usage_text() 与 src/gui/usage_text.cpp"),
+    ("doc section pointer", re.compile(r"§\d+"), "见 §3"),
+)
+
+
+def read_gui_source(name):
+    with open(os.path.join(ROOT, "src", "gui", name), encoding="utf-8") as handle:
+        return handle.read()
+
+
+def parsed_flag_names():
+    """argv 解析器逐个比对过的那份长名集合 —— 「mmdm_gui 接受什么」的声明，不是帮助自己说的。"""
+    names = set()
+    for name in PARSER_SOURCES:
+        names.update(QUOTED_LONG_FLAG.findall(read_gui_source(name)))
+    return names
+
+
+def guard_table_names():
+    source = read_gui_source("main.cpp")
+    table = GUARD_TABLE.search(source)
+    if table is None:
+        raise AssertionError("main.cpp 里找不到 kFlagNames（--help 多余参数那道闸门读的就是它）")
+    return set(re.findall(r'"(-[A-Za-z0-9-]+)"', table.group("body")))
+
+
+def entry_line_occurrences(text):
+    """{入口/参数名: 它当行首的那些行号} —— 「每个名字都出现在某一行的行首」。"""
+    found = {}
+    for number, line in enumerate(text.split("\n"), 1):
+        match = ENTRY_LINE.match(line)
+        if match:
+            found.setdefault(match.group("name"), []).append(number)
+    return found
+
+
+def entry_line_names(text):
+    return {name: numbers[0] for name, numbers in entry_line_occurrences(text).items()}
+
+
+def width_problems(text, limit=MAX_HELP_LINE_BYTES):
+    problems = []
+    for number, line in enumerate(text.split("\n"), 1):
+        width = len(line.encode("utf-8"))
+        if width > limit:
+            problems.append("line-width: line %d is %d bytes, expected <= %d: %r"
+                            % (number, width, limit, line[:40]))
+    return problems
+
+
+def seam_problems(text):
+    problems = []
+    for number, line in enumerate(text.split("\n"), 1):
+        for match in SEAM.finditer(line):
+            problems.append("seam: line %d glues %r onto %s (a section boundary has to end its own line)"
+                            % (number, line[max(0, match.start() - 12):match.start()], match.group("name")))
+    return problems
+
+
+def entry_problems(text, declared):
+    starts = entry_line_names(text)
+    lines = text.split("\n")
+    problems = []
+    for name in sorted(declared - set(starts)):
+        where = [number for number, line in enumerate(lines, 1) if name in line]
+        problems.append("entry-head: %s never starts a line (mentioned on line %s)"
+                        % (name, where[:3] if where else "nowhere"))
+    for name in sorted(set(starts) - declared):
+        problems.append("entry-head: line %d starts %s, which no argv parser accepts"
+                        % (starts[name], name))
+    return problems
+
+
+def shape_problems(text, declared):
+    return width_problems(text) + seam_problems(text) + entry_problems(text, declared)
+
+
+def drop_breaks_from(lines, keep):
+    """摘掉 keep 之后的所有换行（keep 及之前原样留着）—— 一次只动一处形状。"""
+    return "".join(lines[:keep + 1]) + "\n" + "\n".join(lines[keep + 1:])
+
+class TheHelpLineShapeTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.help = run_raw("--help")
+        cls.text = cls.help.stdout
+        cls.declared = parsed_flag_names()
+
+    def test_the_help_run_itself_is_green(self):
+        self.assertEqual(self.help.returncode, 0, text_of(self.help))
+        self.assertGreater(len(self.text.encode("utf-8")), 4000, text_of(self.help))
+
+    def test_no_line_is_wider_than_the_limit(self):
+        problems = width_problems(self.text)
+        self.assertEqual(problems, [], "%d 行超宽：%s" % (len(problems), problems))
+
+    def test_every_parsed_flag_starts_a_line_and_no_other_name_does(self):
+        problems = entry_problems(self.text, self.declared)
+        self.assertEqual(problems, [],
+                         "入口/参数名与行首对不上（双向）：%s" % problems)
+
+    def test_no_section_boundary_is_glued_to_the_next_one(self):
+        problems = seam_problems(self.text)
+        self.assertEqual(problems, [], "段与段之间还有接缝：%s" % problems)
+
+    def test_the_three_rules_together_are_silent_on_this_text(self):
+        self.assertEqual(shape_problems(self.text, self.declared), [])
+
+    def test_the_rules_reach_something_to_judge(self):
+        lines = self.text.split("\n")
+        widest = max(len(line.encode("utf-8")) for line in lines)
+        self.assertGreaterEqual(len(lines), 80, "帮助只剩 %d 行：形状判据会扫个空" % len(lines))
+        self.assertGreaterEqual(len(entry_line_names(self.text)), 45,
+                                "行首的名字只有 %d 个" % len(entry_line_names(self.text)))
+        self.assertGreater(widest, 100,
+                           "最宽的一行只有 %d 字节 ⇒ 200 那条上限是一句空话" % widest)
+        self.assertLess(widest, MAX_HELP_LINE_BYTES)
+
+    # ---- 反证：摘掉一个换行，判据必须红，并且在红里点名是哪一行 ----
+
+    def test_widening_one_line_past_the_limit_is_red_and_names_that_line(self):
+        broken = drop_breaks_from(self.text.split("\n"), 5)
+        problems = width_problems(broken)
+        self.assertTrue(problems, "把前 6 行并成一行之后 200 字节那条还是绿的 ⇒ 它是空转的")
+        self.assertIn("line-width: line 1", problems[0])
+
+    def test_the_shape_this_ticket_found_is_red(self):
+        broken = drop_breaks_from(self.text.split("\n"), 44)
+        problems = shape_problems(broken, self.declared)
+        self.assertTrue(problems, "把 45 行并成一行之后判据还是绿的")
+        self.assertTrue(any(p.startswith("line-width") for p in problems), problems[:3])
+        self.assertTrue(any(p.startswith("entry-head") for p in problems), problems[:3])
+
+    def test_taking_the_newline_before_any_entry_line_is_red_and_names_it(self):
+        lines = self.text.split("\n")
+        heads = entry_line_occurrences(self.text)
+        checked = 0
+        skipped = []
+        for number, line in enumerate(lines, 1):
+            match = ENTRY_LINE.match(line)
+            previous = lines[number - 2] if number >= 2 else ""
+            if match is None or number < 2 or not previous.strip():
+                continue
+            if len(heads[match.group("name")]) > 1:
+                skipped.append(match.group("name"))
+                continue
+            broken = "\n".join(lines[:number - 2] + [previous + line] + lines[number:])
+            problems = entry_problems(broken, self.declared)
+            checked += 1
+            self.assertTrue(problems,
+                             "摘掉第 %d 行（%s）前面的换行之后「每个名字在行首」还是绿的"
+                             % (number, match.group("name")))
+            self.assertIn(match.group("name"), " ".join(problems))
+        self.assertGreaterEqual(checked, 38, "只走过了 %d 个行首，遍历没跑全" % checked)
+        self.assertEqual(sorted(set(skipped)),
+                         ["--frame", "--ik-graph", "--model", "--motion", "--profile", "--start"],
+                         "这些名字在两段里各有一个行首（摘掉一处还有另一处）⇒ 覆盖变了："
+                         + repr(sorted(set(skipped))))
+
+    def test_gluing_any_line_onto_the_next_entry_line_is_red_and_names_that_line(self):
+        lines = self.text.split("\n")
+        checked = 0
+        for number, line in enumerate(lines, 1):
+            match = ENTRY_LINE.match(line)
+            previous = lines[number - 2] if number >= 2 else ""
+            if match is None or number < 2 or not previous.strip() or previous.endswith(" "):
+                continue
+            broken = "\n".join(lines[:number - 2] + [previous + line] + lines[number:])
+            problems = seam_problems(broken)
+            checked += 1
+            self.assertTrue(problems,
+                             "把上一行粘到第 %d 行（%s）之前之后接缝那条还是绿的"
+                             % (number, match.group("name")))
+            self.assertIn("seam: line %d" % (number - 1), " ".join(problems))
+        self.assertGreaterEqual(checked, 40, "只走过了 %d 个行首，遍历没跑全" % checked)
+
+class TheHelpTextCarriesNoProcessOrPointersTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.text = run_raw("--help").stdout
+
+    def test_none_of_them_appear(self):
+        hits = ["%s -> %r on line %d" % (name, match.group(0), number)
+                for name, pattern, _probe in FORBIDDEN
+                for number, line in enumerate(self.text.split("\n"), 1)
+                for match in pattern.finditer(line)]
+        self.assertEqual(hits, [], "帮助文本里带着过程与指路：%s" % hits)
+
+    def test_every_rule_can_still_fail(self):
+        for name, pattern, probe in FORBIDDEN:
+            self.assertTrue(pattern.search(probe),
+                            "%s 这条规则对自己的样本都不响 ⇒ 它判不了任何东西（样本 %r）"
+                            % (name, probe))
+
+
+class HelpRefusesAnUnrecognisedExtraArgumentTest(unittest.TestCase):
+    def test_help_alone_is_still_green(self):
+        proc = run_raw("--help")
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+
+    def test_help_with_junk_is_rc2_and_names_the_junk(self):
+        proc = run_raw("--help", "junk")
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("junk", blob, blob)
+        self.assertEqual(proc.stdout, "",
+                         "拒绝就是什么都没做：stdout 不许有半屏帮助\n%s" % proc.stdout)
+
+    def test_a_flag_shaped_surplus_gets_the_same_verdict(self):
+        proc = run_raw("--help", "--no-such-flag")
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("--no-such-flag", blob, blob)
+        self.assertEqual(proc.stdout, "", proc.stdout)
+
+    def test_the_short_spelling_is_judged_the_same_way(self):
+        proc = run_raw("-h", "junk")
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("junk", blob, blob)
+
+    def test_a_flag_and_its_value_are_not_mistaken_for_a_surplus(self):
+        proc = run_raw("--help", "--screenshot-size", "640x480")
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+
+    def test_the_refusal_is_about_the_surplus_not_about_help(self):
+        refused = run_raw("--help", "junk")
+        accepted = run_raw("--help")
+        self.assertNotEqual(refused.returncode, accepted.returncode,
+                           "多给一个参数与不多给是同一个结论 ⇒ 那条闸门没牙")
+        self.assertIn("junk", text_of(refused))
+        self.assertNotIn("junk", text_of(accepted))
+
+    def test_the_guard_knows_exactly_the_flags_the_parsers_accept(self):
+        declared = parsed_flag_names()
+        table = guard_table_names()
+        unknown = sorted(declared - table)
+        self.assertEqual(unknown, [],
+                         "解析器认、闸门不认的名字（闸门会把它当成多余参数拒掉）：%s" % unknown)
+        self.assertEqual(sorted(table - declared), ["-h", "-v"],
+                         "闸门多认的名字：%s" % sorted(table - declared))
+
+
 if __name__ == "__main__":
     unittest.main()

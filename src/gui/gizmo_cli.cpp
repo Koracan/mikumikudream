@@ -165,7 +165,7 @@ std::string gizmo_usage_text() {
 "                             结果逐字节对账）\n"
                "  --gizmo-radius <f>         骨骼胶囊半径（MMD 单位；默认 " + json::number(kBonePickRadius) +
 "）\n"
-                             "（--frame 默认 = --start；--profile 默认 none = 纯 FK 求值）");
+                             "（--frame 默认 = --start；--profile 默认 none = 纯 FK 求值）\n");
 }
 
 GizmoArgs parse_gizmo_args(int argc, char **argv) {
