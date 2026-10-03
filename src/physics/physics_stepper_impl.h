@@ -18,6 +18,8 @@ public:
     ~BulletPhysicsStepper() override;
 
     void set_substeps(int substeps) override;
+    // 注入缝：换一处世界输入。生产路径没有调用者，见 core/physics_stepper.h 的同名声明。
+    void inject_world_inputs(const PhysicsWorldInputSwap& swap) override;
     void begin_frame(Scene& scene, FrameIndex frame) override;
     void substep(Scene& scene, const PhysicsStepContext& context) override;
     void end_frame(Scene& scene, FrameIndex frame) override;

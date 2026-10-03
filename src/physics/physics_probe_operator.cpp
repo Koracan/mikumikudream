@@ -479,6 +479,109 @@ private:
     bool injected_ = false;
 };
 
+// 刻意在**同一个帧号**上换一处世界输入的缝。
+//
+// 为什么需要它：换 profile / 换子步 / 换重力 / 换实例摆位在生产入口集合里都不可达
+//（换这些 = 重建整个会话），于是"重建看的是**世界输入**、不是帧号"这件事造不出会红的反证。
+// 这条缝照 --inject_substep 的先例：只注入一次、只改一处、自己点名，默认路径一个字节不动。
+//
+// 形状：在第 k 帧先走一次正常的 begin_frame()（世界照常向前），然后在**不改帧号**的前提下换一处
+// 输入，再对**同一个帧号**调一次 begin_frame()。结论读步进器报告里的 world_rewound（不读散文）：
+//   * mode=none                            —— 两次调用之间一处都没换 ⇒ **不许**重建
+//                                              （同帧号 + 同水印 + 世界一步都没走）；
+//   * gravity / substeps / profile-identity —— 水印变了 ⇒ **必须**重建。
+// 红臂落在 none 那一条上：把 begin_frame 的判据改回"只看帧号"（frame <= last_frame），
+// "同一帧再来一次"就会被当成回溯 ⇒ none 那一跑也报 world_rewound，那条判据当场红。
+//
+// 注入是**持续的**：注入之后每一帧都按新输入算。为什么：步进器里 N 那一半会被每个 substep 的
+// context 覆盖回入口的值，只注入一次的话水印每帧都会翻回去，变成"每帧重建"（那不是"换了一次输入"）。
+class InputChangeInjector final : public PhysicsStepper {
+public:
+    InputChangeInjector(PhysicsStepper& inner, std::string mode, FrameIndex inject_frame,
+                        const PhysicsProfile& profile, int substeps, const Scene& scene)
+        : inner_(inner), mode_(std::move(mode)), inject_frame_(inject_frame), profile_(profile),
+          substeps_(substeps > 0 ? substeps : 1) {
+        before_digest_ = physics_world_digest(resolve_physics_inputs(profile_, substeps_), scene);
+        if (mode_ == "gravity") {
+            // 换一处：重力（单位与 profile 相同，MMD 那一档是 -98）。幅度 20 够大到轨迹必然分开。
+            swap_.has_gravity = true;
+            swap_.gravity = profile_.gravity;
+            swap_.gravity.y += 20.0f;
+            profile_.gravity = swap_.gravity;
+        } else if (mode_ == "substeps") {
+            // 换一处：N。+1 正是**绕过入口**的那种值 —— 入口只接受 profile 允许的集合，这里直接改。
+            substeps_ += 1;
+        } else if (mode_ == "profile-identity") {
+            // 换一处：profile 身份（名字那一端）。这个名字入口查不到 —— 又一处"绕过入口"。
+            swap_.has_profile_identity = true;
+            swap_.profile_identity = profile_.name + "+injected";
+            profile_.name = swap_.profile_identity;
+        }
+        after_digest_ = physics_world_digest(resolve_physics_inputs(profile_, substeps_), scene);
+    }
+
+    void set_substeps(int substeps) override {
+        // 入口在建世界之前说一次 N。注入之后按**新** N 走（持续注入），所以这里不把它收回来。
+        entry_substeps_ = substeps > 0 ? substeps : 1;
+        if (mode_ != "substeps") substeps_ = entry_substeps_;
+        inner_.set_substeps(substeps);
+    }
+
+    void begin_frame(Scene& scene, FrameIndex frame) override {
+        if (applied_) apply_once();          // 持续：注入之后每一帧都按新输入算（幂等）
+        inner_.begin_frame(scene, frame);    // 第一次：入口那条路（此时还没有换输入）
+        if (!applied_ && frame >= inject_frame_) {
+            applied_ = true;
+            apply_once();
+            inner_.begin_frame(scene, frame);   // 第二次：**同一个帧号** —— 判据在这里生效
+            rewound_ = inner_.report().world_rewound;
+            observed_ = true;
+        }
+    }
+
+    void substep(Scene& scene, const PhysicsStepContext& context) override { inner_.substep(scene, context); }
+
+    void end_frame(Scene& scene, FrameIndex frame) override { inner_.end_frame(scene, frame); }
+
+    const PhysicsRunReport& report() const override { return inner_.report(); }
+    long long steps() const override { return inner_.steps(); }
+    bool last_frame_advanced() const override { return inner_.last_frame_advanced(); }
+    PhysicsContactStats contacts() const override { return inner_.contacts(); }
+    void current_body_samples(std::vector<PhysicsBodySample>& out) const override {
+        inner_.current_body_samples(out);
+    }
+
+    // 缝自己的读数（探针把它们打成一条**字段**行：读的人不许去匹配散文）。
+    bool observed() const { return observed_; }
+    bool rewound() const { return rewound_; }
+    FrameIndex inject_frame() const { return inject_frame_; }
+    int injected_substeps() const { return substeps_; }
+    std::uint64_t before_digest() const { return before_digest_; }
+    std::uint64_t after_digest() const { return after_digest_; }
+
+private:
+    void apply_once() {
+        if (mode_ == "substeps") {
+            inner_.set_substeps(substeps_);
+            return;
+        }
+        if (mode_ != "none") inner_.inject_world_inputs(swap_);
+    }
+
+    PhysicsStepper& inner_;
+    std::string mode_;
+    FrameIndex inject_frame_ = 0;
+    PhysicsProfile profile_;              // 这一次世界真的用的那一份（注入改的就是它）
+    int substeps_ = 1;                    // 这一次世界真的用的 N（注入之后是新值）
+    int entry_substeps_ = 1;              // 入口那一次说的 N（对账用）
+    PhysicsWorldInputSwap swap_;
+    std::uint64_t before_digest_ = 0;
+    std::uint64_t after_digest_ = 0;
+    bool applied_ = false;
+    bool observed_ = false;
+    bool rewound_ = false;
+};
+
 }  // namespace
 
 Operator make_physics_probe_operator() {
@@ -502,6 +605,18 @@ Operator make_physics_probe_operator() {
          "four give the stepper's defensive warnings a red arm; the last two move the fixed step itself "
          "(zero-step-seconds = the world walks no step at all, plus-one-ulp = the boundary where it must still walk "
          "exactly one). No production entry point reaches any of them"},
+        {"inject_input_change", false, true,
+         "deliberately change ONE world input between two begin_frame() calls on the SAME frame number: none | "
+         "gravity | substeps | profile-identity (default none). none is the positive control (nothing is changed, so "
+         "the world must NOT be rebuilt); the other three change exactly one input outside the entry point (which "
+         "would refuse the injected substep count and the injected profile identity), so the world MUST be rebuilt "
+         "even though the frame number does not go backwards. The conclusion is read from the stepper's "
+         "world_rewound flag, never from prose, and --output gains no field. No production entry point reaches this "
+         "seam: changing an input means rebuilding the session"},
+        {"inject_input_frame", false, true,
+         "frame the --inject_input_change seam fires on (default: the second visible frame when the run has one, "
+         "else the first). A frame outside [start, start+frames-1] is refused: an injection that cannot be reached "
+         "must not look like a clean run"},
         {"corrupt_nan", false, true,
          "after the scene is built, put a non-finite number into it (the first rigid body's rest origin of every "
          "instance -- the measured side of the joint-box check), so the joint-box check has to count NaN as out of "
@@ -609,6 +724,40 @@ Operator make_physics_probe_operator() {
             return fail("--inject_substep '" + inject_substep +
                         "' is not one of: none | no-begin-frame | bad-range | bad-step-seconds | zero-step-seconds | "
                         "plus-one-ulp (a misspelling must not be silently ignored)");
+        }
+        // 反证开关（同类）：在**同一个帧号**上换一处世界输入，让"重建看的是世界输入、不是帧号"这条
+        // 有一半真的会红的判据（另一半是 none：同帧号 + 同输入不许重建）。
+        const std::string* inject_input_value = param(params, "inject_input_change");
+        const std::string inject_input = param_or(params, "inject_input_change", "none");
+        if (inject_input != "none" && inject_input != "gravity" && inject_input != "substeps" &&
+            inject_input != "profile-identity") {
+            return fail("--inject_input_change '" + inject_input +
+                        "' is not one of: none | gravity | substeps | profile-identity (a misspelling must not be "
+                        "silently ignored)");
+        }
+        if (inject_input_value != nullptr && inject_substep != "none") {
+            // 两条缝都改"这一次运行意味着什么"，叠起来读不出是哪一条把世界变红的，所以不叠。
+            return fail("--inject_substep " + inject_substep +
+                        " and --inject_input_change " + inject_input +
+                        " were both given: both wrap the stepper and both change what the run means, so there is no "
+                        "defensible winner between them (a stack would make the red arm unattributable) -- give one "
+                        "of them");
+        }
+        if (param(params, "inject_input_frame") != nullptr && inject_input_value == nullptr) {
+            // 一个开关点了名却没有人用：它必须说出来，不许看起来像一次干净跑。
+            return fail("--inject_input_frame needs --inject_input_change: on its own it names the frame of a seam "
+                        "that is not there");
+        }
+        int inject_input_frame = -1;   // -1 = 没给（用下面那个默认帧）；给了就必须是个真的帧号
+        if (param(params, "inject_input_frame") != nullptr) {
+            if (!parse_int(*param(params, "inject_input_frame"), inject_input_frame)) {
+                return fail("--inject_input_frame must be an integer, got: " + *param(params, "inject_input_frame"));
+            }
+            if (inject_input_frame < 0) {
+                return fail("--inject_input_frame must not be negative, got: " + *param(params, "inject_input_frame") +
+                            " (the default is used only when the flag is not given at all: a negative frame must "
+                            "not silently become the default)");
+            }
         }
 
         Scene scene;
@@ -789,6 +938,44 @@ Operator make_physics_probe_operator() {
                                        ". This seam exists only to give the stepper's defensive warnings a red arm: "
                                        "no production entry point reaches them, and --output gains no field."));
         }
+        // 第二条缝：在**同一个帧号**上换一处世界输入。它必须建在场景建好之后 ——
+        // 水印里那一半是"参与实例的身份"，场景没建完就没有身份可言。
+        std::unique_ptr<InputChangeInjector> input_injector;
+        if (inject_input_value != nullptr) {
+            if (frames < 1) {
+                return fail("--inject_input_change needs at least one visible frame (--frames >= 1): the seam fires "
+                            "on a frame that is actually driven");
+            }
+            const long long first_frame = start;
+            const long long last_frame = static_cast<long long>(start) + frames - 1;
+            // 默认落在**第二个**可见帧上（有第二个的话）：那时世界已经真的跑过一帧，所以
+            // "帧号没有倒回去、世界却被重建"这件事一眼可辨；只有一个可见帧时落在第一个上。
+            const long long default_frame = frames > 1 ? first_frame + 1 : first_frame;
+            const long long seam_frame = inject_input_frame >= 0 ? inject_input_frame : default_frame;
+            if (seam_frame < first_frame || seam_frame > last_frame) {
+                return fail(format_text("--inject_input_frame %lld is outside the driven range [%lld, %lld]: an "
+                                        "injection that cannot be reached must not look like a clean run (write the "
+                                        "wrong frame and this seam would silently do nothing)",
+                                        seam_frame, first_frame, last_frame));
+            }
+            input_injector = std::make_unique<InputChangeInjector>(
+                stepper, inject_input, static_cast<FrameIndex>(seam_frame), profile, inputs.substeps, scene);
+            driven = input_injector.get();
+            log.push_back(log_line(
+                LogLevel::Warn,
+                "--inject_input_change " + inject_input + ": at frame " + std::to_string(seam_frame) +
+                    " begin_frame() is called a second time on the SAME frame number, " +
+                    (inject_input == "none"
+                         ? std::string("with the world inputs left alone (that is the positive control: the world "
+                                       "must NOT be rebuilt)")
+                         : ("after deliberately swapping ONE world input (" + inject_input +
+                            ") outside the entry point, so the world MUST be rebuilt even though the frame number "
+                            "does not go backwards")) +
+                    ". This is a deliberate injection and is NOT on any production path (changing an input means "
+                    "rebuilding the session), it exists only to give the 'the world is rebuilt because its inputs "
+                    "changed, not because the frame number went backwards' rule a red arm, and --output gains no "
+                    "field."));
+        }
         std::vector<FrameSample> samples;
         PhysicsContactStats contacts_peak;   // 全程出现过的最大接触数（跨实例碰撞的硬证据）
         long long frames_with_cross_contacts = 0;
@@ -818,6 +1005,23 @@ Operator make_physics_probe_operator() {
         if (run.steps != static_cast<long long>(frames) * substeps) {
             return fail("internal invariant broken: steps=" + std::to_string(run.steps) + " but frames*N=" +
                         std::to_string(static_cast<long long>(frames) * substeps));
+        }
+        if (input_injector && !input_injector->observed()) {
+            return fail("internal invariant broken: the --inject_input_change seam never fired although its frame "
+                        "was inside the driven range");
+        }
+        // 缝自己的读数：结论读的是步进器报告里的**标志**（world_rewound），不是那句散文。
+        // 两个水印也在这里：同输入那一跑必须前后相同（否则"同帧同输入不重建"是空转），
+        // 换了输入那一跑必须前后不同（否则缝没接上水印）。
+        if (input_injector) {
+            log.push_back(log_line(
+                LogLevel::Info,
+                format_text("input-change seam: mode=%s frame=%d world_digest_before=0x%016llx "
+                            "world_digest_after=0x%016llx world_rewound=%d",
+                            inject_input.c_str(), static_cast<int>(input_injector->inject_frame()),
+                            static_cast<unsigned long long>(input_injector->before_digest()),
+                            static_cast<unsigned long long>(input_injector->after_digest()),
+                            input_injector->rewound() ? 1 : 0)));
         }
         const PhysicsRunReport& report = stepper.report();
         const PhysicsContactStats contacts = stepper.contacts();

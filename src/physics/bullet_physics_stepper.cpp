@@ -1036,6 +1036,15 @@ void BulletPhysicsStepper::set_substeps(int substeps) {
     report_.step_seconds = step_seconds_;
 }
 
+void BulletPhysicsStepper::inject_world_inputs(const PhysicsWorldInputSwap& swap) {
+    // 注入缝：把"这一次世界真的用的输入"换成另一份。它改的是 profile_ 这一份**副本** ——
+    // 建世界的重力与水印里的 profile 身份都从它出发，所以下一次 begin_frame 算出来的水印就与建库
+    // 时记下的那一份不同 ⇒ 世界重建（begin_frame 的那三条判据）。
+    // 不碰 substeps / step_seconds_：N 那一半走的是生产 API（set_substeps），水印跟着它走。
+    if (swap.has_gravity) profile_.gravity = swap.gravity;
+    if (swap.has_profile_identity) profile_.name = swap.profile_identity;
+}
+
 bool BulletPhysicsStepper::last_frame_advanced() const {
     return impl_ != nullptr && impl_->advanced_this_frame;
 }
