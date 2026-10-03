@@ -3,6 +3,7 @@
 #include "core/instance_transform.h"
 #include "operators/registry.h"   // log_line
 #include "physics/physics_feasibility.h"
+#include "physics/physics_inputs.h"
 #include "physics/physics_stepper_factory.h"
 #include "physics/physics_text.h"
 
@@ -196,6 +197,13 @@ struct BulletPhysicsStepper::Impl {
 
     bool built = false;
     bool advanced_this_frame = false;
+    // 上一次 begin_frame 之后世界走了几步（对 watermarks 那一半见下）："同一帧号再来一次，而世界
+    // 已经走过"是**必须**重建的一种情形 —— 世界带着历史，重跑不可能逐位相同。
+    long long steps_at_begin_frame = 0;
+    // 建这个世界用的那一份**世界输入水印**（profile 身份 + 帧率 + N + dt + 重力 ⊕ 参与实例的身份）。
+    // 它取代了"帧号是唯一的失效判据"：帧号只是这件事的一半（时间倒回去了没有），
+    // 另一半是"要的世界输入还是不是当初建库的那一份"。
+    std::uint64_t built_digest = 0;
     // 上一帧的帧号：求值把时间倒回去（重跑同一段帧）时要重建世界，否则第二次跑会带着第一次的物理状态。
     FrameIndex last_frame = 0;
     bool has_last_frame = false;
@@ -249,6 +257,10 @@ struct BulletPhysicsStepper::Impl {
                      PhysicsRunReport& report);
     btRigidBody* find_body(std::size_t model_index, int rigid_body_index) const;
 
+    // 这一次**要**的那个世界（水印）：由当前的 profile/N 与场景的参与实例身份算出来。
+    // 为什么住在这里：只有步进器同时握着这三样（profile 的那一份副本、当前的 N、场景）。
+    std::uint64_t current_world_digest(const Scene& scene, const PhysicsProfile& profile) const;
+
     const btTransform& instance_of(std::size_t model) const {
         static const btTransform identity = btTransform::getIdentity();
         return model < instance_world.size() ? instance_world[model] : identity;
@@ -258,6 +270,14 @@ struct BulletPhysicsStepper::Impl {
         return model < instance_world_inverse.size() ? instance_world_inverse[model] : identity;
     }
 };
+
+std::uint64_t BulletPhysicsStepper::Impl::current_world_digest(const Scene& scene,
+                                                                  const PhysicsProfile& profile) const {
+    // N 用**当前**这一个（水印判的是"现在要建的这个世界"与"当初建的那个世界"是不是同一个）。
+    // dt 由 resolve_physics_inputs() 从 profile+N 算出来，不读 step_seconds_ —— 后者会被每个
+    // substep 的 context 覆盖（那是"谁请求了哪一步"的账，不是世界输入）。
+    return physics_world_digest(resolve_physics_inputs(profile, substeps), scene);
+}
 
 btRigidBody* BulletPhysicsStepper::Impl::find_body(std::size_t model_index, int rigid_body_index) const {
     for (const auto& binding : bindings) {
@@ -1021,15 +1041,32 @@ bool BulletPhysicsStepper::last_frame_advanced() const {
 }
 
 void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
+    // 这一次**要**的那个世界（水印）。帧号只是这件事的一半：另一半是世界输入
+    //（profile 身份 + 帧率 + N + dt + 重力，再加上参与实例的身份）。
+    const std::uint64_t digest = impl_->current_world_digest(scene, profile_);
+    // 「世界必须重建」的三条，缺一条都会留下一个静默的洞：
+    //   * 帧号倒回去了（时间倒回；今天就有这一条，逐位相同的重跑靠它）；
+    //   * 世界输入水印换了（同一帧号换 profile / N / 重力 / 实例摆位 —— 今天**完全无感**，
+    //     世界会带着上一份输入的动量继续跑）；
+    //   * 同一帧号**再来一次**，而世界已经走过 substep（世界带着历史，重跑不可能逐位相同）。
+    // 反过来：同一帧号、同一水印、世界一步都没走 ⇒ **不重建** —— "再要一次同一帧"本身不是回溯，
+    // 把它当回溯只是白扔一次世界状态（判据钉住的正是这一半）。
+    const bool rewound_time = impl_->has_last_frame && frame < impl_->last_frame;
+    const bool rewound_inputs = impl_->has_last_frame && digest != impl_->built_digest;
+    const bool rewound_repeat =
+        impl_->has_last_frame && frame == impl_->last_frame && impl_->steps != impl_->steps_at_begin_frame;
     if (!impl_->built) {
         report_ = PhysicsRunReport{};
         report_.substeps = impl_->substeps;
         report_.step_seconds = step_seconds_;
         impl_->seed_frame = frame;
         impl_->build(scene, profile_, report_);
-    } else if (impl_->has_last_frame && frame <= impl_->last_frame) {
-        // 逐位相同」不成立。重建的输入只有场景数据与 profile，所以重建本身是确定的。
+        impl_->built_digest = digest;
+    } else if (rewound_time || rewound_inputs || rewound_repeat) {
+        // 重建的输入只有场景数据与 profile，所以重建本身是确定的；重建之后世界就是"第一次跑"的
+        // 那个世界（逐位相同的重跑靠这一条）。
         const FrameIndex previous = impl_->last_frame;
+        const std::uint64_t previous_digest = impl_->built_digest;
         impl_->reset_world();
         impl_->has_last_frame = false;
         report_ = PhysicsRunReport{};
@@ -1038,20 +1075,36 @@ void BulletPhysicsStepper::begin_frame(Scene& scene, FrameIndex frame) {
         impl_->steps = 0;
         impl_->seed_frame = frame;
         impl_->build(scene, profile_, report_);
+        impl_->built_digest = digest;
         // 跨层的结论只有这一处来源：GUI 与 eval_probe 读这个标志，**不再**去匹配下面那句散文
-        //（重建发生在哪一帧、之前停在哪一帧，仍然只在那句散文里）。
+        //（重建发生在哪一帧、之前停在哪一帧、是时间倒回去还是输入换了，仍然只在那句散文里）。
         report_.world_rewound = true;
-        impl_->warn_once(
-            "world-rewound",
-            format_text("physics world rewound: evaluate restarted at frame %d but the previous frame was %d, so "
-                        "the physics world was rebuilt from its initial state (this pass therefore reproduces a first "
-                        "pass over the same frames bit-for-bit; discarding the world state is the whole point of the "
-                        "rewind)",
-                        static_cast<int>(frame), static_cast<int>(previous)));
+        if (rewound_time) {
+            impl_->warn_once(
+                "world-rewound",
+                format_text("physics world rewound: evaluate restarted at frame %d but the previous frame was %d, so "
+                            "the physics world was rebuilt from its initial state (this pass therefore reproduces a first "
+                            "pass over the same frames bit-for-bit; discarding the world state is the whole point of the "
+                            "rewind)",
+                            static_cast<int>(frame), static_cast<int>(previous)));
+        } else {
+            // 时间**没有**倒回去，是世界输入换了（或同一帧、世界已经走过）。为什么值得单独一句话：
+            // 这两件事的修法完全不同 —— 倒回去要重放，输入换了要拿新输入重新种世界。
+            impl_->warn_once(
+                "world-inputs-changed",
+                format_text("physics world rebuilt at frame %d: the world inputs it was built with are not the ones "
+                            "asked for now (world inputs 0x%016llx -> 0x%016llx; the frame number did not go "
+                            "backwards, it was %d), so the world was discarded and rebuilt from its initial state "
+                            "under the new inputs -- this pass therefore reproduces a first pass under them "
+                            "bit-for-bit",
+                            static_cast<int>(frame), static_cast<unsigned long long>(previous_digest),
+                            static_cast<unsigned long long>(digest), static_cast<int>(previous)));
+        }
     }
     impl_->last_frame = frame;
     impl_->has_last_frame = true;
     impl_->advanced_this_frame = false;
+    impl_->steps_at_begin_frame = impl_->steps;
 
     impl_->refresh_bone_poses(scene);
     impl_->place_kinematic_bodies();
