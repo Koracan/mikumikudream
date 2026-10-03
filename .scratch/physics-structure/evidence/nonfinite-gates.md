@@ -179,3 +179,70 @@
 垃圾），JSON 会把它印成 0（下游看到一个看起来正常的数）。两种都是**静默通过**。要同时守住这两侧，
 只有「点名 + 拒绝产出」这一条路：没有产物，就没有任何一种洗法。
 （另一条备选是「把非有限值换成上一帧/0 再写下去」，那样产物会带着一个没人知道是假的动作出门。）
+## 三、相邻的洞（票据 B 段登记的）
+
+### 3.1 `max_of` 遇 NaN 返回另一个操作数
+
+位置：`src/physics/bullet_physics_stepper.cpp` 的 `max_of`。今天它是三目 `a > b ? a : b` ——
+a 是 NaN 时返回 **b**，于是一个已经出现的非有限值会被**下一个有限操作数**悄悄擦掉。settling 那三笔账
+正是这么累加的（对每一颗动态刚体逐个 `max_of`）。
+
+缝：两个实例同一个世界（`--model <NaN 位置的副本> --model2 <干净夹具> --model2_offset 3,0,0`）。
+为什么必须两个实例：一个实例时 NaN 自己跟自己比还是 NaN，看不到这个洞；两个实例时 NaN 刚体在前、
+有限刚体在后，读数就被顶成有限的了。
+
+原始读数（同一命令、同一份输入，只有 `max_of` 那一行不同）：
+
+    改动前（.dsh/tmp/t14-prefix/mmdm.exe）：
+      settling ... dynamic bodies=2 max |linear velocity|=346.288666 max |angular velocity|=1.15606654e-05 max per-step displacement=0.21744813
+    改动后（.dsh/wt/t14/build/mmdm.exe）：
+      settling ... dynamic bodies=2 max |linear velocity|=346.288666 max |angular velocity|=1.15606654e-05 max per-step displacement=nan
+
+★ 同一个数在两个二进制上分别是「一个看起来正常的有限数」与「nan」：改动前那一格与**完全干净**的
+两实例跑（0.21744813）逐位相同 —— 一个非有限的刚体在读数里**一点痕迹都没有**。
+（两跑都是 rc=1：探针自己那条「body position 必须有限」的检查先拒了这一跑；settling 那一行照样
+印在 log 里，因为它是在拒绝之前算出来的。）
+
+### 3.2 刚体系数的非有限值（摩擦 / 恢复 / 阻尼）
+
+位置：`build_body` 里那两条判定 —— 「被夹了吗」（`!=`）与「合法但极端吗」（`== 0.0f`）。两条都是
+**比较**，而 NaN 与任何数的比较都是假 ⇒ 非有限值既不点名、也没有一句说法；阻尼那一支还会冒出
+「被 Bullet 夹到 NaN」这种**错**的说法（`NaN != NaN` 为真）。（夹取本身也是比较，对 NaN 不生效。）
+
+缝：夹具副本上把某个系数的 f32 写成 NaN（链式夹具 `chain-hang.pmx`：摩擦与恢复打在 mode 1 的
+`リンク0` 上，阻尼打在 mode 0 的 `アンカー` 上 —— 后者不会把世界改发散，见 3.3）。
+
+原始读数：
+
+    friction（先红，rc=0）：没有任何一句点名它
+    friction（转绿，rc=0）：[WARN] model 0 '鎖' rigid body 1 'リンク0': the PMX friction is NOT finite (nan) --
+                              it is handed to Bullet as-is, and neither of this report's two rules can name it
+                             (both are comparisons, and every comparison against a non-finite value is false),
+                              so this warning is the only thing that says it out loud
+
+    linear_damping（先红，rc=0）：[WARN] ... PMX linear damping nan is out of range and Bullet 2.76 clamps it to
+                                        nan (btRigidBody::setDamping, ...). Consequence: pow(1-0, dt) = 1, ...
+                                  ← 这是**错**的说法：夹取也是比较，NaN 不是被夹出来的
+    linear_damping（转绿，rc=0）：[WARN] ... the PMX linear_damping is NOT finite (nan) -- it is handed to
+                                        Bullet as-is, ...
+
+### 3.3 登记缺口（本票不修，只点名）
+
+探针 `physics_probe_operator.cpp` 的「body position 必须有限」那条拒绝发生在把 `report.warnings`
+打进 log **之前**，所以一次**发散**的那跑里，所有世界警戒（包括 3.2 刚加的那条点名）都不出现在
+stdout 上。实测：NaN 阻尼打在 **mode 1** 刚体上 ⇒ 世界发散（rc=1、`physics produced non-finite body
+position values`）⇒ stdout 里**没有**那条点名；同一个 NaN 打在 mode 0 刚体上（不发散）⇒ 点名在。
+test_77 的 `test_the_probe_drops_the_report_warnings_when_it_refuses_a_diverged_run` 钉住了这个现状
+（谁把 warnings 提前打印了，它会红 —— 那时把那条判据改成「发散那一跑也点名了原因」即可）。
+本票不修的理由：那属于探针的日志顺序，与「非有限闸门」无关；而这条点名在 `report.warnings` 里是
+存在的（`--output` 的 `warnings` 数组里有），只是 stdout 上被那条提前返回吞掉。
+
+### 3.4 反证三问（相邻的洞）
+
+1. **会让被测的那个数变吗？** 会。settling 那一格从 0.21744813 变成 nan；三个系数字段从「没有一句
+   点名」变成有一条点名（阻尼还从错的夹取说法变成对的说法）。
+2. **只动了被测的那一样吗？** 是。同一命令的其余读数（两个速度读数、两个实例的动态刚体数、
+   feasibility 两行、`rest data unchanged`、步数）逐位不变；判据 `test_the_seam_only_moved_the_field_it_names`
+   逐字段比对 `--output` 里其余系数字段（质量 / 模式 / 初位 / 另外三个系数）必须逐位相同。
+3. **不写这段代码，这些判据会红吗？** 会 —— 3.1/3.2 的读数就是**改动前的树**上同一份判据的原始输出
+   （先红），改动后转绿。

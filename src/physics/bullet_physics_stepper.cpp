@@ -25,6 +25,11 @@ inline double abs_of(double value) { return value < 0.0 ? -value : value; }
 inline float abs_of(float value) { return value < 0.0f ? -value : value; }
 template <typename T>
 inline T max_of(T a, T b) {
+    // ★ NaN 不许被后面的操作数顶掉 ★：三目（a > b ? a : b）在 a 是 NaN 时会返回 **b**，于是一个已经
+    // 出现的非有限值会被**下一个有限值**悄悄擦掉。settling 那三笔账正是这么累加的（对每一颗动态
+    // 刚体逐个 max_of）：一颗刚体的位移/速度是 NaN、后面跟着一颗有限的，读数就变成一个有限的数 ——
+    // 非有限值于是不可见。NaN 留下来，读数才看得见它。
+    if (std::isnan(a)) return a;
     return a > b ? a : b;
 }
 
@@ -877,8 +882,32 @@ void BulletPhysicsStepper::Impl::build_body(Scene& scene, const PhysicsProfile& 
     entry.friction_effective = body->getFriction();
     entry.restitution_effective = body->getRestitution();
 
-    const bool linear_clamped = entry.linear_damping_effective != entry.linear_damping_file;
-    const bool angular_clamped = entry.angular_damping_effective != entry.angular_damping_file;
+    // ★ 非有限值的具名兜底（报告那一端）★：这四个系数是「资产里的值直接交给 Bullet」的那一批，
+    // 而本报告对它们只有两条判定 —— 被夹了吗（不等于文件里的值）、合法但极端吗（等于 0）—— 两条
+    // 都是**比较**，而 NaN 与任何数的比较都是假：于是非有限值既不点名、也没有一句说法，还顺带让
+    // 「被 Bullet 夹了」这种**错**的说法冒出来（NaN 不等于 NaN 为真）。先判有限性，再谈夹取与极端。
+    const bool linear_damping_finite = std::isfinite(entry.linear_damping_effective);
+    const bool angular_damping_finite = std::isfinite(entry.angular_damping_effective);
+    const bool friction_finite = std::isfinite(entry.friction_effective);
+    const bool restitution_finite = std::isfinite(entry.restitution_effective);
+    const auto name_if_not_finite = [&](const char* field, float value, bool is_finite) {
+        if (is_finite) return;
+        warn_once("non-finite:" + std::to_string(model_index) + ":" + std::to_string(rigid_body_index) + ":" + field,
+                  format_text("%s: the PMX %s is NOT finite (%g) -- it is handed to Bullet as-is, and neither of "
+                              "this report's two rules can name it (both are comparisons, and every comparison "
+                              "against a non-finite value is false), so this warning is the only thing that says it "
+                              "out loud",
+                              label.c_str(), field, static_cast<double>(value)));
+    };
+    name_if_not_finite("friction", entry.friction_file, friction_finite);
+    name_if_not_finite("restitution", entry.restitution_file, restitution_finite);
+    name_if_not_finite("linear_damping", entry.linear_damping_file, linear_damping_finite);
+    name_if_not_finite("angular_damping", entry.angular_damping_file, angular_damping_finite);
+    // 夹取判定只对**有限**值有意义：非有限的"有效值"不是被夹出来的（Bullet 的夹取也是比较），
+    // 说成"夹到 NaN"是错的。
+    const bool linear_clamped = linear_damping_finite && entry.linear_damping_effective != entry.linear_damping_file;
+    const bool angular_clamped =
+        angular_damping_finite && entry.angular_damping_effective != entry.angular_damping_file;
     entry.damping_clamped = linear_clamped || angular_clamped;
     if (linear_clamped) {
         const std::string consequence =
