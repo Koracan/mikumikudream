@@ -89,8 +89,7 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 # 落产物 / 截图的请求不进账：第二次调用要的是**新产物**，不是上一次那一个。
 PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
 PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "viewport_dump",
-                 "timeline_dump",
-                 "--gizmo-dump", "--project-save")
+                 "timeline_dump", "gizmo_dump", "--project-save")
 LAUNCHES = {}
 
 
@@ -265,11 +264,12 @@ def viewport_size_of(platform):
 def pick_pixel(platform):
     width, height = viewport_size_of(platform)
     dump = tmp_path("pick-pixel-%dx%d.json" % (width, height))
-    proc = run_gui("--gizmo-dump", dump, "--model", PICK_MODEL, "--motion", PICK_MOTION,
+    proc = run_gui("gizmo_dump", "--output", dump, "--model", PICK_MODEL,
+                   "--motion", PICK_MOTION,
                    "--viewport-size", "%dx%d" % (width, height),
-                   "--gizmo-op", "select:%d" % PICK_BONE, "--gizmo-op", "hit:translate:0,0")
+                   "--op", "select:%d" % PICK_BONE, "--op", "hit:translate:0,0")
     if proc.returncode != 0:
-        raise AssertionError("--gizmo-dump 红了（拿不到那根骨的投影像素）：\n%s" % text_of(proc))
+        raise AssertionError("gizmo_dump 红了（拿不到那根骨的投影像素）：\n%s" % text_of(proc))
     with open(dump, encoding="utf-8") as handle:
         data = json.load(handle)
     hit = data["results"][1]["handle_hit"]

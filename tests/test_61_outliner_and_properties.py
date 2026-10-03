@@ -43,11 +43,12 @@ def derived_viewport_pixels():
     if not os.path.isdir(TMP):
         os.makedirs(TMP)
     dump = os.path.join(TMP, "pick-pixels-%dx%d.json" % (width, height))
-    proc = run_raw("--gizmo-dump", dump, "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION,
+    proc = run_raw("gizmo_dump", "--output", dump, "--model", FIXTURE_MODEL,
+                   "--motion", FIXTURE_MOTION,
                    "--viewport-size", "%dx%d" % (width, height),
-                   "--gizmo-op", "select:%d" % BONE_PIVOT, "--gizmo-op", "hit:translate:0,0")
+                   "--op", "select:%d" % BONE_PIVOT, "--op", "hit:translate:0,0")
     if proc.returncode != 0:
-        raise AssertionError("--gizmo-dump 红了（拿不到那根骨的手柄几何）：\n%s" % text_of(proc))
+        raise AssertionError("gizmo_dump 红了（拿不到那根骨的手柄几何）：\n%s" % text_of(proc))
     with open(dump, encoding="utf-8") as handle:
         data = json.load(handle)
     hit = data["results"][1]["handle_hit"]
@@ -126,8 +127,7 @@ STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
 # 落产物 / 截图的请求不进账：第二次调用要的是**新产物**，不是上一次那一个。
 PRODUCT_OPS = ("save-project:", "export-baked-vmd:", "dump-bones:")
 PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "viewport_dump",
-                 "timeline_dump",
-                 "--gizmo-dump", "--project-save")
+                 "timeline_dump", "gizmo_dump", "--project-save")
 LAUNCHES = {}
 
 

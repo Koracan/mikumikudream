@@ -32,9 +32,10 @@ def require_fixture(paths):
 def gizmo_dump(model, motion, frame, ops, name):
     os.makedirs(TMP, exist_ok=True)
     path = os.path.join(TMP, name)
-    argv = ["--gizmo-dump", path, "--model", model, "--motion", motion, "--frame", str(frame)]
+    argv = ["gizmo_dump", "--output", path, "--model", model, "--motion", motion,
+            "--frame", str(frame)]
     for op in ops:
-        argv += ["--gizmo-op", op]
+        argv += ["--op", op]
     proc = run_gui(*argv)
     data = None
     if os.path.isfile(path):

@@ -83,9 +83,9 @@ def run_cli(*argv, **kwargs):
 
 def gizmo_dump(name, ops, extra=(), env=None, viewport="1280x800"):
     path = os.path.join(TMP, name)
-    argv = ["--gizmo-dump", path, "--model", MODEL, "--viewport-size", viewport]
+    argv = ["gizmo_dump", "--output", path, "--model", MODEL, "--viewport-size", viewport]
     for op in ops:
-        argv += ["--gizmo-op", op]
+        argv += ["--op", op]
     argv += list(extra)
     proc = run_gui(*argv, env=env)
     data = None
@@ -595,9 +595,9 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
         global MODEL
         MODEL = require_miku()
         os.makedirs(TMP, exist_ok=True)
-        argv = ["--gizmo-probe", "--model", MODEL]
+        argv = ["gizmo_probe", "--model", MODEL]
         for op in cls.OPS:
-            argv += ["--gizmo-op", op]
+            argv += ["--op", op]
         cls.proc = run_gui(*argv)
         cls.text = text_of(cls.proc)
 
@@ -634,12 +634,12 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
             if op["kind"] != "drag":
                 continue
             self.assertEqual(op["transform_sha256"], twin[index]["sha"],
-                             "op %d：独立的 --gizmo-dump 与探针的指纹不一致" % index)
+                             "op %d：独立的 gizmo_dump 与探针的指纹不一致" % index)
 
     def test_widget_pixel_injection_is_caught_and_named(self):
-        argv = ["--gizmo-probe", "--model", MODEL]
+        argv = ["gizmo_probe", "--model", MODEL]
         for op in self.OPS:
-            argv += ["--gizmo-op", op]
+            argv += ["--op", op]
         proc = run_gui(*argv, env={"MMDM_GIZMO_WIDGET_CORRUPT": "off-by-one-pixel"})
         text = text_of(proc)
         self.assertEqual(proc.returncode, 1, text)
@@ -695,38 +695,249 @@ class WriteBackSeamTest(unittest.TestCase):
         self.assertFalse(dump["edit_unchanged"], "绕过的那次竟然没改动编辑数据（注入没生效？）")
 
 
-class GizmoCliContractTest(unittest.TestCase):
-    def test_help_lists_the_two_modes_and_the_op_grammar(self):
-        proc = run_gui("--gizmo-dump", os.path.join(TMP, "never.json"), "--help")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
-        text = text_of(proc)
-        self.assertIn("--gizmo-dump", text)
-        self.assertIn("--gizmo-probe", text)
-        self.assertIn("--gizmo-op", text)
-        self.assertIn("translate_x", text)
+GIZMO_ENTRIES = ("gizmo_dump", "gizmo_probe", "gizmo_window")
+#   这一族认的那些操作器。每一对都是「喂一条 -> 真的过了解析期 / 被点名拒绝」，
+#   不是读帮助里那句话。
+GIZMO_OPS = ("pick:640,300", "select:3", "hit:translate:640,300",
+             "drag:translate_x:world:axis:0:600,150:700,150",
+             "grab:rotate:world:axis:0:723,489:723,589", "scrub:0",
+             "keypose:\u652d\u70b9:0", "setkey:\u652d\u70b9:0:0,0,0:0,0,0,1", "delkey:\u652d\u70b9:0",
+             "undo", "redo")
+#   探针与真窗口不接的那几个（会话级、没有鼠标那一路）。给它们一条必须是点名拒绝。
+MOUSE_ONLY_ENTRIES = ("gizmo_probe", "gizmo_window")
+DATA_PATH_OPS = ("scrub:0", "setkey:\u652d\u70b9:0:0,0,0:0,0,0,1", "delkey:\u652d\u70b9:0",
+                 "keypose:\u652d\u70b9:0", "undo", "redo")
+#   故意不存在的模型：把「解析器认下了」与「会话开不起来」这两条臂分开。
+NO_SUCH_MODEL = "no-such-model.pmx"
+SYNTAX_MARK = "(syntax: "
+SYNTAX_TAIL = "); nothing was done"
 
-    def test_bad_arguments_are_named_with_a_nonzero_code(self):
-        proc = run_gui("--gizmo-dump", os.path.join(TMP, "nomodel.json"), "--gizmo-op", "pick:1,1")
+
+def entry_help(name):
+    proc = run_gui("--help", name)
+    return proc, proc.stdout or ""
+
+
+def op_grammar_row(help_text):
+    """--op 那一行的帮助句（声明表渲染的那一份，不是第二份手抄）。"""
+    for line in help_text.split("\n"):
+        if line.startswith("  --op "):
+            return line
+    raise AssertionError("入口的参数表里没有 --op 那一行：%s" % help_text[:1200])
+
+
+def syntax_bytes():
+    """手柄操作器语法的**唯一一份**文本，就取命令自己打出来的那一串字节：
+    认不出一条 op 时的点名里印的那一段。判据从输出里读它，而不是从源码里抄它。"""
+    proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "grammar.json"),
+                   "--model", NO_SUCH_MODEL, "--op", "no-such-op:1")
+    if proc.returncode != 2:
+        raise AssertionError("这一条命令没有按拒绝走（rc=%d）：%s" % (proc.returncode, text_of(proc)))
+    blob = (proc.stderr or "") + (proc.stdout or "")
+    start = blob.index(SYNTAX_MARK) + len(SYNTAX_MARK)
+    stop = blob.index(SYNTAX_TAIL, start)
+    return blob[start:stop]
+
+
+def op_token(op):
+    """一个操作器在语法文本里出现的样子：带参的那种是 name:，undo/redo 那样的是裸名字。"""
+    return op if ":" not in op else op.split(":")[0] + ":"
+
+
+def set_problems(wanted, got, what):
+    """双向：多出来的与少掉的都点名（判集合，不判顺序也不判措辞）。"""
+    problems = []
+    if sorted(set(wanted) - set(got)):
+        problems.append("%s：应该有而没有的：%s" % (what, sorted(set(wanted) - set(got))))
+    if sorted(set(got) - set(wanted)):
+        problems.append("%s：多出来的：%s" % (what, sorted(set(got) - set(wanted))))
+    return problems
+
+
+class GizmoEntryHelpTest(unittest.TestCase):
+    """三个入口各自的参数表 + 操作器语法：集合与字节都判。"""
+
+    def test_each_entry_renders_its_own_parameter_table_and_the_op_grammar(self):
+        for name in GIZMO_ENTRIES:
+            with self.subTest(entry=name):
+                proc, text = entry_help(name)
+                blob = text_of(proc)
+                self.assertEqual(proc.returncode, 0, "%s 的 --help 必须绿：%s" % (name, blob))
+                self.assertIn("--op", text, "%s 的参数表里没有 --op：%s" % (name, blob))
+                self.assertIn("repeat this parameter", text,
+                              "%s 的 --op 没有说清它可以重复（那正是一串 op 的参数）：%s" % (name, blob))
+                for needle in ("pick:<x>,<y>", "hit:", "grab:", "keypose:<bone>", "translate|rotate",
+                               "translate_x"):
+                    self.assertIn(needle, text, "%s 的操作器语法里少了 %r：%s" % (name, needle, blob))
+
+    def test_op_is_the_repeatable_one_and_the_others_are_not(self):
+        #   判**行为**，不判帮助里有没有某个标记：给两次 --op 被收下（按顺序跑一串），
+        #   给两次别的参数按"一个入口一个参数各一次"点名拒绝。
+        for name in GIZMO_ENTRIES:
+            with self.subTest(entry=name):
+                argv = [name, "--model", NO_SUCH_MODEL, "--op", "select:1", "--op", "undo"]
+                if name == "gizmo_dump":
+                    argv = ["gizmo_dump", "--output", os.path.join(TMP, "twice.json")] + argv[1:]
+                twice_op = run_gui(*argv)
+                blob = text_of(twice_op)
+                self.assertNotIn("got --op twice", blob,
+                                 "%s 收不下第二条 op（它是那一条可重复的参数）：%s" % (name, blob))
+                twice_other = run_gui(*(argv[:-2] + ["--radius", "0.5", "--radius", "0.6"]))
+                blob = text_of(twice_other)
+                self.assertEqual(twice_other.returncode, 2, blob)
+                self.assertIn("got --radius twice", blob,
+                              "非可重复的参数给两次必须点名拒绝：%s" % blob)
+
+    def test_the_syntax_bytes_come_from_one_definition(self):
+        #   手柄操作器语法的唯一一份文本 = 命令自己打出来的那一串字节（syntax_bytes()）。
+        #   三个入口的参数表里 --op 那一行都必须含着那同一串字节，不是三份看起来一样的手抄。
+        syntax = syntax_bytes()
+        self.assertTrue(syntax.startswith("pick:") and "undo redo" in syntax,
+                        "从命令输出里取到的那段语法不像语法：%r" % syntax[:200])
+        for name in GIZMO_ENTRIES:
+            with self.subTest(entry=name):
+                _proc, text = entry_help(name)
+                row = op_grammar_row(text)
+                #   逐字相同 = **末尾就是那同一串字节**（声明把入口自己那句放在语法前面，
+                #   于是语法只能是尾巴）："含有"判不出"多打了一个字节"那种漂移。
+                self.assertTrue(row.endswith(syntax),
+                                "%r 的 --op 那一行末尾不是命令面打出的那一串语法字节：%r"
+                                % (name, row[-160:]))
+
+    def test_a_second_hand_written_copy_of_the_syntax_is_red(self):
+        #   反证：把帮助里那一段换成差一个字节的另一份手抄，同一个字节判定必须红。
+        syntax = syntax_bytes()
+        _proc, text = entry_help("gizmo_dump")
+        row = op_grammar_row(text)
+        self.assertTrue(row.endswith(syntax),
+                        "控制组（帮助末尾就是那一串字节）本来就红 ⇒ 这条判定没有分辨力")
+        drifted = row[:-len(syntax)] + syntax.replace("undo redo", "undo")
+        self.assertNotEqual(drifted, row, "这一处替换什么也没改 ⇒ 反证是空转的")
+        self.assertFalse(drifted.endswith(syntax),
+                         "帮助末尾那一段与命令面印的那一段不再逐字相同，同一个判定还是绿的 ⇒ 它是空转的")
+
+    def test_the_declared_operator_set_is_exactly_what_the_parser_accepts(self):
+        #   集合双向：语法文本里点名的每一个操作器，真喂进去都被认下；再加两个谁都不认的名字，
+        #   它们必须被点名拒绝（于是「帮助里多写了一个」与「帮助里漏写了一个」都会红）。
+        syntax = syntax_bytes()
+        listed = [op for op in GIZMO_OPS if op_token(op) in syntax]
+        problems = set_problems(sorted(GIZMO_OPS), sorted(listed), "语法文本点名的操作器")
+        self.assertEqual(problems, [], "%s" % problems)
+        #   对照用的模型故意不存在：于是「被解析器认下」的那一臂一定死在开不了会话上（rc=1、
+        #   点名那个模型），而「被解析器拒了」的那一臂死在解析期（rc=2、nothing was done）。
+        #   两臂的差别因此是解析器给的，不是模型给的。
+        for op in GIZMO_OPS:
+            with self.subTest(op=op):
+                parsed = run_gui("gizmo_dump", "--output", os.path.join(TMP, "op.json"),
+                                 "--model", NO_SUCH_MODEL, "--op", op)
+                blob = text_of(parsed)
+                self.assertEqual(parsed.returncode, 1,
+                                 "语法文本点名的操作器 %r 没有被解析器认下：%s" % (op, blob))
+                self.assertNotIn("认不出来的 op", blob,
+                                 "操作器 %r 被解析器拒了，可语法文本里点名了它：%s" % (op, blob))
+        for invented in ("no_such_op:1", "another-op"):
+            with self.subTest(op=invented):
+                parsed = run_gui("gizmo_dump", "--output", os.path.join(TMP, "op.json"),
+                                 "--model", NO_SUCH_MODEL, "--op", invented)
+                blob = text_of(parsed)
+                self.assertEqual(parsed.returncode, 2, blob)
+                self.assertIn("认不出来的 op", blob,
+                              "谁都没声明过的操作器 %r 必须被点名拒绝：%s" % (invented, blob))
+                self.assertIn("nothing was done", blob, "拒绝就是什么都没做：%s" % blob)
+
+    def test_dropping_one_operator_from_the_syntax_is_red_and_names_it(self):
+        #   反证：从语法文本里摘掉一个操作器的名字之后，同一个双向判定必须点名它。
+        syntax = syntax_bytes()
+        for victim in GIZMO_OPS:
+            trimmed = syntax.replace(op_token(victim), "", 1)
+            self.assertNotEqual(trimmed, syntax, "这一处替换什么也没改（%r）⇒ 反证是空转的" % victim)
+            listed = [op for op in GIZMO_OPS if op_token(op) in trimmed]
+            problems = set_problems(sorted(GIZMO_OPS), sorted(listed),
+                                    "语法文本（摘掉 %r 之后）" % victim)
+            self.assertTrue(problems, "摘掉 %r 之后双向判定还是绿的 ⇒ 它是空转的" % victim)
+            self.assertIn(op_token(victim).rstrip(":"), " ".join(problems))
+
+
+class GizmoEntryRefusalTest(unittest.TestCase):
+    """拒绝：点名、rc=2、stdout 什么都不许有、磁盘上不许留产物。"""
+
+    def bad_arguments_are_named_with_a_nonzero_code(self):
+        proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "nomodel.json"), "--op", "pick:1,1")
         self.assertEqual(proc.returncode, 1, text_of(proc))
         self.assertIn("--model", text_of(proc))
-        proc = run_gui("--gizmo-dump", os.path.join(TMP, "noops.json"), "--model", MODEL or "x")
+        proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "noops.json"), "--model", MODEL or "x")
         self.assertEqual(proc.returncode, 2, text_of(proc))
-        self.assertIn("--gizmo-op", text_of(proc))
-        proc = run_gui("--gizmo-dump", os.path.join(TMP, "badhandle.json"), "--model", MODEL or "x",
-                       "--gizmo-op", "drag:translate_w:world:axis:0:1,1:2,2")
+        self.assertIn("--op", text_of(proc))
+        proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "badhandle.json"),
+                       "--model", MODEL or "x", "--op", "drag:translate_w:world:axis:0:1,1:2,2")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("translate_w", text_of(proc))
-        proc = run_gui("--gizmo-dump", os.path.join(TMP, "baddrag.json"), "--model", MODEL or "x",
-                       "--gizmo-op", "drag:translate_x:world:axis")
+        proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "baddrag.json"),
+                       "--model", MODEL or "x", "--op", "drag:translate_x:world:axis")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("drag", text_of(proc))
-        proc = run_gui("--gizmo-dump", os.path.join(TMP, "unknown.json"), "--model", MODEL or "x",
-                       "--gizmo-fps", "30")
+        proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "unknown.json"),
+                       "--model", MODEL or "x", "--gizmo-fps", "30")
         self.assertEqual(proc.returncode, 2, text_of(proc))
-        self.assertIn("未知参数", text_of(proc))
-        proc = run_gui("--gizmo-probe", "--viewport-dump", os.path.join(TMP, "x.json"))
-        self.assertEqual(proc.returncode, 1, text_of(proc))
+        self.assertIn("--gizmo-fps", text_of(proc))
+        self.assertEqual(proc.stdout, "", "拒绝就是什么都没做：stdout 不许有半屏东西")
+        proc = run_gui("gizmo_probe", "--viewport-dump", os.path.join(TMP, "x.json"))
+        self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--viewport-dump", text_of(proc))
+
+    def test_bad_arguments_are_named_with_a_nonzero_code(self):
+        self.bad_arguments_are_named_with_a_nonzero_code()
+
+    def test_the_mouse_entries_refuse_a_data_path_operator_by_name_and_name_the_entry(self):
+        #   票面的反证：给探针入口喂一个数据路径的操作器 ⇒ 点名拒绝，并说清该用哪个入口。
+        for entry in MOUSE_ONLY_ENTRIES:
+            for op in DATA_PATH_OPS:
+                with self.subTest(entry=entry, op=op):
+                    product = os.path.join(TMP, "refused-%s.json" % entry)
+                    if os.path.exists(product):
+                        os.remove(product)
+                    proc = run_gui(entry, "--model", NO_SUCH_MODEL, "--op", op)
+                    blob = text_of(proc)
+                    self.assertEqual(proc.returncode, 2,
+                                     "%s 收下了数据路径的操作器 %r（rc=%d）：%s"
+                                     % (entry, op, proc.returncode, blob))
+                    self.assertIn("data-path operator", blob,
+                                  "拒绝必须点名那是哪个操作器：%s" % blob)
+                    self.assertIn("gizmo_dump", blob,
+                                  "拒绝必须说清该用哪个入口：%s" % blob)
+                    self.assertEqual(proc.stdout, "", "拒绝就是什么都没做：%s" % proc.stdout)
+                    self.assertFalse(os.path.exists(product),
+                                     "被拒绝的那一次留下了产物：%s" % product)
+
+    def test_renaming_the_recommended_entry_makes_that_judgement_red(self):
+        #   反证：把「该用哪个入口」那一段换成别的名字，同一个判定必须红。
+        blob = text_of(run_gui("gizmo_probe", "--model", NO_SUCH_MODEL, "--op", "scrub:0"))
+        self.assertIn("gizmo_dump", blob, "控制组本来就红 ⇒ 这条判定没有分辨力")
+        drifted = blob.replace("gizmo_dump", "gizmo_probe")
+        self.assertNotEqual(drifted, blob, "这一处替换什么也没改 ⇒ 反证是空转的")
+        self.assertNotIn("gizmo_dump", drifted,
+                         "点名里已经不含那个入口名了，同一个判定还是绿的 ⇒ 它是空转的")
+
+    def test_the_dump_entry_takes_the_data_path_operators_the_others_refuse(self):
+        #   对照臂：同一个操作器在数据路径那条入口上过了解析期（它死在开不了会话上，不是死在
+        #   「数据路径的操作器」那条拒绝上）—— 否则「点名拒绝」没有判别力。
+        proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "accepted-on-the-data-path.json"),
+                       "--model", NO_SUCH_MODEL, "--op", "undo")
+        blob = text_of(proc)
+        self.assertNotEqual(proc.returncode, 2, "数据路径那条入口把 undo 也拒了 ⇒ 那条判定没有分辨力")
+        self.assertNotIn("data-path operator", blob, blob)
+
+
+class GizmoCliContractTest(unittest.TestCase):
+    def test_a_flag_from_the_deleted_spelling_is_no_longer_accepted(self):
+        #   旧形态在本票结束时删除：那些 flag 一个都不许再被认下（rc=2、点名）。
+        for old in ("--gizmo-dump", "--gizmo-probe", "--gizmo-window", "--gizmo-op",
+                    "--gizmo-shot", "--gizmo-shot-before", "--gizmo-radius"):
+            with self.subTest(flag=old):
+                proc = run_gui(old, os.path.join(TMP, "old.json"))
+                blob = text_of(proc)
+                self.assertEqual(proc.returncode, 2, blob)
+                self.assertIn(old, blob, "拒绝必须点名那个 flag：%s" % blob)
 
     def test_smoke_test_contract_is_untouched(self):
         proc = run_gui("--smoke-test")
@@ -734,7 +945,3 @@ class GizmoCliContractTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, text)
         self.assertIn("key widgets=13/13", text)
         self.assertTrue(all(n in text for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % text)
-
-
-if __name__ == "__main__":
-    unittest.main(verbosity=2)

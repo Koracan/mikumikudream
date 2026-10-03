@@ -597,11 +597,12 @@ class TheHelpLineShapeTest(unittest.TestCase):
         #   下面两个下限随**迁移**一起下移：一个族迁成入口之后，它那一段 flag 用法就不再印在
         #   第一段里（那份参数表现在由 "mmdm_gui --help <入口>" 渲染，由入口那张双向判据钉住），
         #   所以「行首的名字」与「行数」都会变少。它们量的是"判据还扫得到东西"，不是契约本身。
-        #   本树此刻的行首名字是 32 个：窗口探针一族迁走少 3 个（--window-probe / --window-op /
-        #   --window-shot），时间轴一族那一整段用法不再印，而「会话来源」那 7 个名字改由那份共享
-        #   声明渲染出来（手柄与视口两族仍然按 flag 收它们，所以它们还得印）。
-        self.assertGreaterEqual(len(lines), 80, "帮助只剩 %d 行：形状判据会扫个空" % len(lines))
-        self.assertGreaterEqual(len(entry_line_names(self.text)), 30,
+        #   本树此刻的行首名字是 27 个、行数 70（生产者：mmdm_gui --help）：窗口探针一族迁走少 3 个
+        #   （--window-probe / --window-op / --window-shot），时间轴一族与手柄一族各自那一整段用法
+        #   都不再印（它们现在由 "mmdm_gui --help <入口>" 渲染，由入口那张双向判据钉住），而
+        #   「会话来源」那 7 个名字改由那份共享声明渲染出来（视口那一族仍然按 flag 收其中几个）。
+        self.assertGreaterEqual(len(lines), 60, "帮助只剩 %d 行：形状判据会扫个空" % len(lines))
+        self.assertGreaterEqual(len(entry_line_names(self.text)), 24,
                                 "行首的名字只有 %d 个" % len(entry_line_names(self.text)))
         self.assertGreater(widest, 100,
                            "最宽的一行只有 %d 字节 ⇒ 200 那条上限是一句空话" % widest)
@@ -650,12 +651,13 @@ class TheHelpLineShapeTest(unittest.TestCase):
                              "摘掉第 %d 行（%s）前面的换行之后「每个名字在行首」还是绿的"
                              % (number, match.group("name")))
             self.assertIn(match.group("name"), " ".join(problems))
-        #   这个下限同样随迁移下移（本树此刻这一臂走过 28 个行首），而下面那份「在两段里各有一个
+        #   这个下限同样随迁移下移（本树此刻这一臂走过 21 个行首），而下面那份「在两段里各有一个
         #   行首」的名字表必须**每次按实测更新**：它就是"这一臂覆盖变了"的读数，写死不放的意思
-        #   是没人再看它。本树此刻是这四个：它们在会话来源那一段与手柄/视口那两段里各有一个行首。
-        self.assertGreaterEqual(checked, 26, "只走过了 %d 个行首，遍历没跑全" % checked)
+        #   是没人再看它。本树此刻是这三个：手柄一族迁走之后，会话来源那一段里的 --model / --motion /
+        #   --start 只剩视口那一族仍按 flag 收（所以各有一个行首），--ik-graph 已经只有一处了。
+        self.assertGreaterEqual(checked, 18, "只走过了 %d 个行首，遍历没跑全" % checked)
         self.assertEqual(sorted(set(skipped)),
-                         ["--ik-graph", "--model", "--motion", "--start"],
+                         ["--model", "--motion", "--start"],
                          "这些名字在两段里各有一个行首（摘掉一处还有另一处）⇒ 覆盖变了："
                          + repr(sorted(set(skipped))))
 
@@ -675,7 +677,7 @@ class TheHelpLineShapeTest(unittest.TestCase):
                              % (number, match.group("name")))
             self.assertIn("seam: line %d" % (number - 1), " ".join(problems))
         #   同一个下限随迁移下移（本树此刻这一臂走过 36 个行首：随一个族迁走，那一段里的行首也没了）。
-        self.assertGreaterEqual(checked, 34, "只走过了 %d 个行首，遍历没跑全" % checked)
+        self.assertGreaterEqual(checked, 24, "只走过了 %d 个行首，遍历没跑全" % checked)
 
 class TheHelpTextCarriesNoProcessOrPointersTest(unittest.TestCase):
     @classmethod

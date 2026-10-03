@@ -76,16 +76,16 @@ def run_cli(*argv, **kwargs):
 def gizmo_dump(name, ops, extra=(), env=None, frame=MOTION_FRAME, viewport="1280x800", model=None,
                motion=True):
     path = os.path.join(TMP, name)
-    argv = ["--gizmo-dump", path, "--model", model or MODEL, "--viewport-size", viewport,
-            "--frame", str(frame)]
+    argv = ["gizmo_dump", "--output", path, "--model", model or MODEL,
+            "--viewport-size", viewport, "--frame", str(frame)]
     if motion:
         argv += ["--motion", MOTION]
     for op in ops:
-        argv += ["--gizmo-op", op]
+        argv += ["--op", op]
     argv += list(extra)
     proc = run_gui(*argv, env=env)
     if proc.returncode == 0 and not os.path.isfile(path):
-        raise AssertionError("--gizmo-dump 报成功却没落盘 %s：\n%s" % (path, text_of(proc)))
+        raise AssertionError("gizmo_dump 报成功却没落盘 %s：\n%s" % (path, text_of(proc)))
     payload = None
     if os.path.isfile(path):
         with open(path, "r", encoding="utf-8") as handle:
@@ -445,44 +445,63 @@ class WindowModeTest(unittest.TestCase):
         shot = os.path.join(TMP, "must-not-exist.png")
         if os.path.exists(shot):
             os.remove(shot)
-        proc = run_gui("--gizmo-window", "--model", MODEL, "--motion", MOTION,
+        proc = run_gui("gizmo_window", "--model", MODEL, "--motion", MOTION,
                        "--frame", str(MOTION_FRAME), "--viewport-size", "1280x800",
-                       "--gizmo-op", "select:2",
-                       "--gizmo-op", "grab:rotate:world:axis:0:723,489:723,589",
-                       "--gizmo-shot", shot)
+                       "--op", "select:2",
+                       "--op", "grab:rotate:world:axis:0:723,489:723,589",
+                       "--shot", shot)
         text = dump_text(proc)
         self.assertNotEqual(proc.returncode, 0, text)
         self.assertIn("RHI", text)
         self.assertIn("一个像素都没画", text)
         self.assertFalse(os.path.exists(shot), "失败时不许留下半个 PNG")
 
-    def test_shot_flags_are_only_meaningful_with_the_window_mode(self):
-        proc = run_gui("--gizmo-dump", os.path.join(TMP, "x.json"), "--model", MODEL,
-                       "--gizmo-op", "select:2", "--gizmo-shot", os.path.join(TMP, "x.png"))
-        self.assertEqual(proc.returncode, 1, dump_text(proc))
-        self.assertIn("--gizmo-shot", dump_text(proc))
+    def test_the_shot_parameter_belongs_to_the_window_entry_only(self):
+        #   互斥不再靠一张手抄的清单：那个参数只有真窗口那个入口声明，于是别的入口点名拒绝它。
+        for entry in ("gizmo_dump", "gizmo_probe"):
+            with self.subTest(entry=entry):
+                product = os.path.join(TMP, "refused-shot-%s.png" % entry)
+                if os.path.exists(product):
+                    os.remove(product)
+                argv = [entry, "--model", MODEL, "--op", "select:2", "--shot", product]
+                if entry == "gizmo_dump":
+                    argv = ["gizmo_dump", "--output", os.path.join(TMP, "x.json"),
+                            "--model", MODEL, "--op", "select:2", "--shot", product]
+                proc = run_gui(*argv)
+                text = dump_text(proc)
+                self.assertEqual(proc.returncode, 2, text)
+                self.assertIn("--shot", text, "拒绝必须点名那个参数：%s" % text)
+                self.assertEqual(proc.stdout, "", "拒绝就是什么都没做：%s" % proc.stdout)
+                self.assertFalse(os.path.exists(product),
+                                 "被拒绝的那一次留下了产物：%s" % product)
 
-    def test_window_mode_and_the_other_modes_are_mutually_exclusive(self):
-        proc = run_gui("--gizmo-window", "--gizmo-probe", "--model", MODEL)
-        self.assertEqual(proc.returncode, 1, dump_text(proc))
-        self.assertIn("--gizmo-window", dump_text(proc))
-        proc = run_gui("--gizmo-window", "--viewport-dump", os.path.join(TMP, "y.json"))
-        self.assertEqual(proc.returncode, 1, dump_text(proc))
-
-    def test_window_mode_refuses_data_path_ops_by_name(self):
-        proc = run_gui("--gizmo-window", "--model", MODEL, "--gizmo-op", "scrub:0")
+    def test_the_three_entries_are_three_entries(self):
+        #   形态由入口名给定：第二个入口名不是参数，于是按"入口只吃 --key value"点名拒绝；
+        #   别的族的 flag 同样点名拒绝（rc=2）。
+        proc = run_gui("gizmo_window", "gizmo_probe", "--model", MODEL)
         text = dump_text(proc)
         self.assertEqual(proc.returncode, 2, text)
-        self.assertIn("数据路径的 op", text)
-        self.assertIn("keypose", text)
+        self.assertIn("gizmo_probe", text, "拒绝必须点名那个名字：%s" % text)
+        proc = run_gui("gizmo_window", "--viewport-dump", os.path.join(TMP, "y.json"))
+        text = dump_text(proc)
+        self.assertEqual(proc.returncode, 2, text)
+        self.assertIn("--viewport-dump", text)
 
-    def test_usage_lists_the_window_mode_and_the_new_ops(self):
-        proc = run_gui("--help")
+    def test_window_mode_refuses_data_path_ops_by_name(self):
+        proc = run_gui("gizmo_window", "--model", MODEL, "--op", "scrub:0")
+        text = dump_text(proc)
+        self.assertEqual(proc.returncode, 2, text)
+        self.assertIn("data-path operator", text)
+        self.assertIn("keypose", text)
+        self.assertIn("gizmo_dump", text, "拒绝必须说清该用哪个入口：%s" % text)
+
+    def test_the_entry_help_lists_the_window_mode_and_the_new_ops(self):
+        proc = run_gui("--help", "gizmo_window")
         text = dump_text(proc)
         self.assertEqual(proc.returncode, 0, text)
-        for needle in ("--gizmo-window", "--gizmo-shot", "--gizmo-shot-before", "hit:", "grab:",
-                       "keypose:", "translate|rotate"):
-            self.assertIn(needle, text, "--help 里少了 %r" % needle)
+        for needle in ("gizmo_window", "--shot", "--shot-before", "--op", "hit:", "grab:",
+                       "keypose:<bone>", "translate|rotate"):
+            self.assertIn(needle, text, "gizmo_window 的 --help 里少了 %r" % needle)
 
     def test_smoke_contract_is_untouched(self):
         proc = run_gui("--smoke-test")

@@ -1,7 +1,6 @@
 #include "gui/usage_text.h"
 
 #include "gui/entries.h"        // help_header_text()：入口清单由声明表渲染（不是第二份手抄文字）
-#include "gui/gizmo_cli.h"
 #include "gui/param_groups.h"   // 会话来源那份声明：下面那段「仍然按 flag 收」的行由它渲染
 #include "gui/screenshot.h"      // kDefaultScreenshotWidth / Height（--screenshot-size 的默认值）
 #include "gui/viewport_cli.h"
@@ -72,7 +71,6 @@ std::string usage_text() {
     text += legacy_flag_usage_text();
     text += kSessionSourceNote;
     text += session_source_flag_lines(still_plain_flags);
-    text += gizmo_usage_text();
     text += viewport_usage_text();
     return text;
 }

@@ -19,10 +19,12 @@ namespace gui {
 //     起止帧、约束图、帧缓存、画面宽高比。时间轴、手柄、视口三族共用这一份（同义、同默认值）。
 //   请求序列 scrub_params / play_params：这一次要走哪一串帧请求（擦洗 / 顺序播放）。
 //   输出 output_params：这一次要把会话写成什么 —— 工程文件、动作字节、约束图文本。
+//   视口 viewport_params：装配与拾取用的那一对画面宽高（手柄与视口两族是同一个意思、同一对数）。
 const std::vector<EntryParam>& session_source_params();
 const std::vector<EntryParam>& scrub_params();
 const std::vector<EntryParam>& play_params();
 const std::vector<EntryParam>& output_params();
+const std::vector<EntryParam>& viewport_params();
 
 // 会话来源那组的参数名（判据与派发都要按名字问这一份，不许手抄第二份名单）。
 const std::vector<std::string>& session_source_names();

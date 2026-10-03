@@ -127,7 +127,12 @@ NOT_JOINED_YET = {
                      "接进来要么改用它自己的取名与措辞，要么并进组里 —— 由视口那一族自己决定）",
     "viewport_render": "同上（视口真窗口那条入口）",
     "window_probe": "窗口探针那一族（它只声明 profile 一项，措辞也是自己那份：会话用哪个 profile）",
+    "gizmo_dump": "手柄那一族：这一族的画面宽高比**就是**视口那一对像素（装配与拾取读的是同一对），另立一个 camera-aspect 会变成一个名字两个意思；而 project-load 与 no-frame-cache 这一族今天没有实现，接进来就得先声明一个不收的参数（帮助会骗人）。它声明的 model / motion / profile / substeps / start / end / ik-graph 七项是同一个意思、同一个默认值，措辞按这一族自己的说法写",
+    "gizmo_probe": "同上（同一族的无头控件 / 孪生对账那条入口）",
+    "gizmo_window": "同上（同一族的真窗口那条入口）",
 }
+
+
 def rm(path):
     try:
         os.remove(path)
@@ -362,7 +367,8 @@ class TheGroupLivesInExactlyOnePlaceTest(unittest.TestCase):
         #   没有第三种出处（"只在帮助里"、"只在判据里"都不算）。
         declared = {name: params for name, _visibility, params in read_declaration()}
         groups = set(read_group("session_source_params") + read_group("scrub_params") +
-                     read_group("play_params") + read_group("output_params"))
+                     read_group("play_params") + read_group("output_params") +
+                     read_group("viewport_params"))
         own = inline_entry_params()
         problems = []
         for entry, params in sorted(declared.items()):

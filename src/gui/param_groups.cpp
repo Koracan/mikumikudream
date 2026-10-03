@@ -1,6 +1,7 @@
 #include "gui/param_groups.h"
 
-#include "gui/timeline.h"   // 会话请求自己的默认值住在那儿：profile 与画面宽高比不是这里第二份字面量
+#include "gui/screenshot.h"   // 画面宽高的默认值住在那儿：这里不写第二份字面量
+#include "gui/timeline.h"     // 会话请求自己的默认值住在那儿：profile 与画面宽高比不是这里第二份字面量
 
 #include <cstdio>
 #include <string>
@@ -37,6 +38,18 @@ std::string start_help()
                   "the first frame of the range (default %d; the first frame advances its substeps like "
                   "every other frame)",
                   TimelineRequest().start_frame);
+    return std::string(buffer);
+}
+
+//   --viewport-size：它在视口与手柄两族里是**同一个意思**（视口自己的像素，只喂相机矩阵的
+//   aspect），默认值也不是第二份字面量。
+std::string viewport_size_help()
+{
+    char buffer[220];
+    std::snprintf(buffer, sizeof(buffer),
+                  "the viewport pixels as WxH, both sides above zero (default %dx%d); assembly and "
+                  "picking read this one pair",
+                  kDefaultScreenshotWidth, kDefaultScreenshotHeight);
     return std::string(buffer);
 }
 
@@ -96,6 +109,17 @@ const std::vector<EntryParam>& output_params()
          "write the session's motion as VMD bytes to this path"},
         {"project-write-graph", false, true,
          "write the session's constraint graph to this path (refused by name when the session holds no graph)"},
+    };
+    return kParams;
+}
+
+// 视口组：装配与拾取用的那一对画面宽高。它**不是**会话来源的一部分（那里管的是会话从哪儿来），
+// 但它同样是"一个名字在两族里是同一个意思"的那一类，所以它也住在这份声明里。
+// 默认值不是第二份字面量：同样从那两个常量取。
+const std::vector<EntryParam>& viewport_params() {
+    //   那一句里的默认值不是第二份字面量：同样从那两个常量取（改那边一句，这边跟着走）。
+    static const std::vector<EntryParam> kParams = {
+        {"viewport-size", false, true, viewport_size_help()},
     };
     return kParams;
 }

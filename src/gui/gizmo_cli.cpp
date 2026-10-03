@@ -6,6 +6,7 @@
 #include "gui/viewport_cli.h"
 #include "gui/viewport_rhi.h"
 #include "io/json_writer.h"
+#include "operators/registry.h"   // exit_code_refused()：拒绝 = 2 只有那一份定义
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QElapsedTimer>
@@ -128,241 +129,138 @@ void settle_layout(QApplication &app, QWidget &window) {
 
 }  // namespace
 
-std::string gizmo_usage_text() {
-    return std::string(
-"  --gizmo-dump <file.json>   无头数据路径：把 --gizmo-op 里的脚本逐条跑一遍，报「命中了哪根骨、\n"
-"                             走的是哪个判据（bone/bounds）、拖拽输出变换的指纹、写回缝（motion_set_key /\n"
-"                             motion_delete_key）的结论与产物字节的 sha256」，并写成 JSON\n"
-"  --gizmo-probe              无头控件路径：同一棵骨架 + 真的鼠标事件喂给视口控件，然后再跑一次\n"
-"                             无头孪生并逐位对照指纹（只跑鼠标 op：pick / select / hit / drag / grab）\n"
-"  --gizmo-window             真窗口闭环：真窗口 + QRhiWidget，鼠标事件交给 Qt 自己投递，逐条跑\n"
-"                             pick / select / hit / drag / grab；每一条编辑之后重新装配（会话当前那一帧的\n"
-"                             求值结果）并重传给渲染，所以画面跟着动。需要真窗口（QT_QPA_PLATFORM=windows；\n"
-"                             offscreen 下拿不到 RHI ⇒ 点名失败、不写任何 PNG）\n"
-"  --gizmo-shot <file.png>    只在 --gizmo-window 下：跑完之后那张帧缓冲截图的 PNG（给眼睛看，不是验收）\n"
-"  --gizmo-shot-before <file.png>  只在 --gizmo-window 下：第一个 op 之前那张（给眼睛对比）\n"
-"  --gizmo-op <op>            脚本 op（可重复、按顺序执行）：\n"
-"                               pick:<x>,<y>\n"
-"                               select:<骨下标>\n"
-"                               drag:<handle>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>\n"
-"                               scrub:<帧>\n"
-"                               setkey:<骨名>:<帧>:<tx,ty,tz>:<rx,ry,rz,rw>\n"
-"                               delkey:<骨名>:<帧>\n"
-"                               hit:<mode>:<x>,<y>\n"
-"                               keypose:<骨名>:<帧>\n"
-"                               undo / redo              （一步撤销/重做；一次手势 = 一步，无参数）\n"
-"                               grab:<mode>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>\n"
-               "                             mode=" + gizmo_handle_mode_list() +
-"（平移手柄 / 旋转手柄；hit 与 grab 用它）\n"
-               "                             handle=" + gizmo_handle_list() +
-" space=world|local constraint=axis|plane|view\n"
-"                             snap=0 表示不吸附（否则是平移步长 / 旋转度数的步长）\n"
-"                             setkey/delkey 的参数与命令行的 motion_set_key / motion_delete_key 同一套\n"
-"  --ik-graph <file.ikgraph>   把这个约束图交给这个会话持有：有了它，「抓 IK 骨的平移手柄」才是一条\n"
-"                             接管手势（写键 + 图里落一条标记，一个事务，撤销时两处一起回退）。没有它 ⇒\n"
-"                             摘要写点名的 graph=absent，接管这件事不成立\n"
-"  --ik-graph-out <file>       跑完之后把会话那份图的文本写到这里（判据拿它与命令行在同一张图上做出的\n"
-"                             结果逐字节对账）\n"
-               "  --gizmo-radius <f>         骨骼胶囊半径（MMD 单位；默认 " + json::number(kBonePickRadius) +
-"）\n"
-                             "（--frame 默认 = --start；--profile 默认 none = 纯 FK 求值）\n");
+namespace {
+
+//   入口名**就是**这一族的形态（不再有"模式开关"那个概念）：三个入口一份声明，形态由名字给定。
+bool gizmo_mode_for(const std::string &name, GizmoMode *mode) {
+    if (name == "gizmo_dump") { *mode = GizmoMode::Dump; return true; }
+    if (name == "gizmo_probe") { *mode = GizmoMode::Probe; return true; }
+    if (name == "gizmo_window") { *mode = GizmoMode::Window; return true; }
+    return false;
 }
 
-GizmoArgs parse_gizmo_args(int argc, char **argv) {
-    GizmoArgs args;
-    bool has_dump = false;
-    bool has_probe = false;
-    bool has_window = false;
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg(argv[i]);
-        if (arg == "--gizmo-dump") has_dump = true;
-        if (arg == "--gizmo-probe") has_probe = true;
-        if (arg == "--gizmo-window") has_window = true;
-    }
-    if (!has_dump && !has_probe && !has_window) return args;   // 完全不管命令行（既有形状一个字都不变）
-    args.requested = true;
-    args.session.frame = 0;
-    bool frame_given = false;
+//   数据路径那几个 op（会话级、没有鼠标那一路）—— 探针与真窗口两条路都不接它们。
+bool is_data_path_op(const GizmoOp &op) {
+    return op.kind == GizmoOp::Kind::Scrub || op.kind == GizmoOp::Kind::SetKey ||
+           op.kind == GizmoOp::Kind::DeleteKey || op.kind == GizmoOp::Kind::KeyPose ||
+           op.kind == GizmoOp::Kind::Undo || op.kind == GizmoOp::Kind::Redo;
+}
 
-    for (int i = 1; i < argc; ++i) {
-        const std::string arg(argv[i]);
-        const auto value = [&](const char *what, std::string *out) -> bool {
-            if (i + 1 >= argc) {
-                args.error = true;
-                args.message = std::string("[FAIL] ") + what + " 需要一个值（" + arg + " 后面什么都没有）";
-                return false;
-            }
-            *out = argv[++i];
-            return true;
-        };
-        std::string text;
-        if (arg == "--gizmo-dump") {
-            if (has_dump && !args.dump_path.isEmpty()) {
-                args.error = true;
-                args.message = "[FAIL] --gizmo-dump 给了两次（只认一个输出路径）";
-                return args;
-            }
-            if (!value("--gizmo-dump", &text)) return args;
-            args.dump_path = QString::fromLocal8Bit(text.c_str());
-            args.mode = GizmoMode::Dump;
-            continue;
-        }
-        if (arg == "--gizmo-probe") {
-            if (args.mode != GizmoMode::None) {
-                args.error = true;
-                args.exit_code = 1;
-                args.message = "[FAIL] --gizmo-probe 与别的模式不能同时用（一次只做一个）";
-                return args;
-            }
-            args.mode = GizmoMode::Probe;
-            continue;
-        }
-        if (arg == "--gizmo-window") {
-            if (args.mode != GizmoMode::None) {
-                args.error = true;
-                args.exit_code = 1;
-                args.message = "[FAIL] --gizmo-window 与别的模式不能同时用（一次只做一个）";
-                return args;
-            }
-            args.mode = GizmoMode::Window;
-            continue;
-        }
-        if (arg == "--gizmo-shot" || arg == "--gizmo-shot-before") {
-            if (!value(arg.c_str(), &text)) return args;
-            if (arg == "--gizmo-shot") args.shot_path = QString::fromLocal8Bit(text.c_str());
-            else args.shot_before_path = QString::fromLocal8Bit(text.c_str());
-            continue;
-        }
-        if (arg == "--ik-graph") {
-            if (!value("--ik-graph", &args.session.ik_graph_path)) return args;
-            continue;
-        }
-        if (arg == "--ik-graph-out") {
-            if (!value("--ik-graph-out", &text)) return args;
-            args.ik_graph_out = QString::fromLocal8Bit(text.c_str());
-            continue;
-        }
-        if (arg == "--gizmo-op") {
-            if (!value("--gizmo-op", &text)) return args;
+}  // namespace
+
+bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *out, std::string *message) {
+    *out = GizmoArgs();
+    out->requested = true;
+    if (!gizmo_mode_for(entry.name, &out->mode)) {
+        *message = "[FAIL] entry '" + entry.name + "' is not one of the gizmo entries; nothing was done";
+        return false;
+    }
+    const auto refuse = [&](const std::string &detail) {
+        *message = "[FAIL] entry '" + entry.name + "' " + detail + "; nothing was done";
+        return false;
+    };
+    out->session.frame = 0;
+    bool frame_given = false;
+    std::vector<std::string> op_texts;   // 与 session.ops 同一个下标：点名要念出那一条原文
+
+    for (const auto &given : args.params) {
+        const std::string &name = given.first;
+        const std::string &text = given.second;
+        if (name == "op") {
             GizmoOp op;
             std::string why;
             if (!parse_gizmo_op(text, &op, &why)) {
-                args.error = true;
-                args.message = "[FAIL] --gizmo-op：" + why;
-                return args;
+                //   语法文本不是第二份手抄：报错里印的那一段与入口参数表里的是同一个函数的产物。
+                return refuse("--op " + text + ": " + why + " (syntax: " + gizmo_op_syntax_text() + ")");
             }
-            args.session.ops.push_back(op);
+            op_texts.push_back(text);
+            out->session.ops.push_back(op);
             continue;
         }
-        if (arg == "--gizmo-radius") {
-            if (!value("--gizmo-radius", &text)) return args;
-            if (!parse_float_arg(text, &args.session.radius) || !(args.session.radius > 0.0f)) {
-                args.error = true;
-                args.message = "[FAIL] --gizmo-radius 需要一个 > 0 的数（拿到 '" + text + "'）";
-                return args;
+        if (name == "output") {
+            out->dump_path = QString::fromLocal8Bit(text.c_str());
+            continue;
+        }
+        if (name == "ik-graph-out") {
+            out->ik_graph_out = QString::fromLocal8Bit(text.c_str());
+            continue;
+        }
+        if (name == "shot") {
+            out->shot_path = QString::fromLocal8Bit(text.c_str());
+            continue;
+        }
+        if (name == "shot-before") {
+            out->shot_before_path = QString::fromLocal8Bit(text.c_str());
+            continue;
+        }
+        if (name == "model") {
+            out->session.model_path = text;
+            continue;
+        }
+        if (name == "motion") {
+            out->session.motion_path = text;
+            continue;
+        }
+        if (name == "profile") {
+            out->session.profile = text;
+            continue;
+        }
+        if (name == "ik-graph") {
+            out->session.ik_graph_path = text;
+            continue;
+        }
+        if (name == "radius") {
+            if (!parse_float_arg(text, &out->session.radius) || !(out->session.radius > 0.0f)) {
+                return refuse("needs a number above zero after --radius, got '" + text + "'");
             }
             continue;
         }
-        if (arg == "--model") {
-            if (!value("--model", &args.session.model_path)) return args;
-            continue;
-        }
-        if (arg == "--motion") {
-            if (!value("--motion", &args.session.motion_path)) return args;
-            continue;
-        }
-        if (arg == "--profile") {
-            if (!value("--profile", &args.session.profile)) return args;
-            continue;
-        }
-        if (arg == "--start" || arg == "--end" || arg == "--frame" || arg == "--substeps") {
-            if (!value(arg.c_str(), &text)) return args;
+        if (name == "start" || name == "end" || name == "frame" || name == "substeps") {
             long long number = 0;
             if (!parse_int_arg(text, &number)) {
-                args.error = true;
-                args.message = "[FAIL] " + arg + " 需要一个十进制整数，拿到 '" + text + "'";
-                return args;
+                return refuse("needs a decimal integer after --" + name + ", got '" + text + "'");
             }
-            if (arg == "--start") args.session.start_frame = static_cast<int>(number);
-            if (arg == "--end") args.session.end_frame = static_cast<int>(number);
-            if (arg == "--frame") {
-                args.session.frame = static_cast<int>(number);
+            if (name == "start") out->session.start_frame = static_cast<int>(number);
+            if (name == "end") out->session.end_frame = static_cast<int>(number);
+            if (name == "frame") {
+                out->session.frame = static_cast<int>(number);
                 frame_given = true;
             }
-            if (arg == "--substeps") args.session.substeps = static_cast<int>(number);
+            if (name == "substeps") out->session.substeps = static_cast<int>(number);
             continue;
         }
-        if (arg == "--viewport-size") {
-            if (!value("--viewport-size", &text)) return args;
+        if (name == "viewport-size") {
             QString why;
             int width = 0;
             int height = 0;
             if (!parse_screenshot_size(QString::fromLocal8Bit(text.c_str()), &width, &height, &why)) {
-                args.error = true;
-                args.message = "[FAIL] --viewport-size：" + why.toStdString();
-                return args;
+                return refuse("--viewport-size " + text + ": " + why.toStdString());
             }
-            args.session.width = width;
-            args.session.height = height;
+            out->session.width = width;
+            out->session.height = height;
             continue;
         }
-        if (arg == "--help" || arg == "-h") {
-            args.help = true;
-            continue;
-        }
-        if (arg == "--version" || arg == "-v" || arg == "--self-test" || arg == "--smoke-test" ||
-            arg == "--screenshot" || arg == "--screenshot-size" || arg == "--python" ||
-            arg == "--viewport-dump" || arg == "--viewport-render" || arg == "--rhi-probe" ||
-            arg == "--rhi") {
-            args.error = true;
-            args.exit_code = 1;
-            args.message = "[FAIL] " + arg +
-                           " 不能与选择/操作器模式同时用（本模式只认 --gizmo-dump / --gizmo-probe 与它们"
-                           "的数据参数；各模式见 --help）";
-            return args;
-        }
-        args.error = true;
-        args.exit_code = 2;
-        args.message = "[FAIL] 未知参数：" + arg;
-        return args;
+        //   声明里有、这里没有实现的名字：当场点名（绝不静默忽略 —— 那会让"少接了一个参数"
+        //   看起来像"跑成功了"）。
+        return refuse("has no implementation for its own parameter --" + name);
     }
-    if (!frame_given) args.session.frame = args.session.start_frame;
-    if (args.session.start_frame < 0) {
-        args.error = true;
-        args.message = "[FAIL] --start 不许是负数（时间轴是整数帧，拿到 " +
-                       std::to_string(args.session.start_frame) + "）";
-        return args;
+
+    if (!frame_given) out->session.frame = out->session.start_frame;
+    if (out->session.start_frame < 0) {
+        return refuse("--start must not be negative (frames are integers, got " +
+                      std::to_string(out->session.start_frame) + ")");
     }
-    if (args.mode == GizmoMode::Probe || args.mode == GizmoMode::Window) {
-        const char *flag = (args.mode == GizmoMode::Probe) ? "--gizmo-probe" : "--gizmo-window";
-        for (const GizmoOp &op : args.session.ops) {
-            if (op.kind == GizmoOp::Kind::Scrub || op.kind == GizmoOp::Kind::SetKey ||
-                op.kind == GizmoOp::Kind::DeleteKey || op.kind == GizmoOp::Kind::KeyPose ||
-                op.kind == GizmoOp::Kind::Undo || op.kind == GizmoOp::Kind::Redo) {
-                args.error = true;
-                args.message = std::string("[FAIL] ") + flag +
-                               " 不接数据路径的 op（scrub / setkey / delkey / keypose / undo / redo）：这两条路"
-                               "走的是**鼠标**（按下 / 移动 / 松开），而那些 op 是会话级、没有鼠标那一路。"
-                               "要跑它们用 --gizmo-dump。";
-                return args;
-            }
+    if (out->mode != GizmoMode::Dump) {
+        for (std::size_t i = 0; i < out->session.ops.size(); i++) {
+            if (!is_data_path_op(out->session.ops[i])) continue;
+            return refuse("refuses the data-path operator " + op_texts[i] +
+                          ": this entry drives the gizmo with the mouse (press, move, release), "
+                          "while the data-path operators (scrub / setkey / delkey / keypose / "
+                          "undo / redo) are session-level and have no mouse path; run that "
+                          "operator with entry 'gizmo_dump' (syntax: " + gizmo_op_syntax_text() + ")");
         }
     }
-    if (args.mode != GizmoMode::Window &&
-        (!args.shot_path.isEmpty() || !args.shot_before_path.isEmpty())) {
-        args.error = true;
-        args.exit_code = 1;
-        args.message = "[FAIL] --gizmo-shot / --gizmo-shot-before 只在 --gizmo-window 下有意义"
-                       "（--gizmo-dump 只写 JSON、--gizmo-probe 是无头控件路径，都没有 grabFramebuffer() 那张图）";
-        return args;
-    }
-    if (args.session.ops.empty() && !args.help) {
-        args.error = true;
-        args.message = "[FAIL] 一个 --gizmo-op 都没给：要说清楚拾取哪几个像素、拖哪个手柄、"
-                       "或者在哪个（骨, 帧）上写/删一个键（见 --help）";
-        return args;
-    }
-    return args;
+    return true;
 }
 
 namespace {
@@ -439,8 +337,9 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     const RhiArgs resolved = resolve_rhi_request(std::string(), false, env_name, env_rhi != nullptr);
     if (!resolved.ok) {
         std::fprintf(stderr, "%s\n", resolved.error.c_str());
-        std::fputs(gizmo_usage_text().c_str(), stderr);
-        return 2;
+        //   印的是**这个入口自己**的参数表（声明表渲染的那一份），不是一份手抄的用法段落。
+        std::fputs(entry_help_text(*find_entry("gizmo_window")).c_str(), stderr);
+        return exit_code_refused();
     }
     RhiRequest rhi_request = resolved.request;
     if (env_rhi != nullptr) rhi_request.explicit_request = true;
@@ -512,7 +411,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
 
     if (!args.shot_before_path.isEmpty()) {
         const FramebufferShot shot = save_framebuffer_png(viewport->grabFramebuffer(), args.shot_before_path,
-                                                          QString::fromUtf8("--gizmo-shot-before"));
+                                                          QString::fromUtf8("shot-before"));
         if (!shot.ok) {
             std::fprintf(stderr, "%s\n", shot.failure.toStdString().c_str());
             std::fprintf(stderr, "[FAIL] gizmo window: 编辑之前那张图没落下（rc=1）\n");
@@ -572,7 +471,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
 
     if (!args.shot_path.isEmpty()) {
         const FramebufferShot shot = save_framebuffer_png(viewport->grabFramebuffer(), args.shot_path,
-                                                          QString::fromUtf8("--gizmo-shot"));
+                                                          QString::fromUtf8("shot"));
         if (!shot.ok) {
             std::fprintf(stderr, "%s\n", shot.failure.toStdString().c_str());
             std::fprintf(stderr, "[FAIL] gizmo window: 跑完之后那张图没落下（rc=1）\n");

@@ -91,10 +91,11 @@ def timeline_dump(name, model, motion, *argv, **kwargs):
 
 def gizmo_dump(name, model, motion, *ops, **kwargs):
     path = work_path(name + ".json")
-    full = ["--gizmo-dump", path, "--model", model, "--motion", motion, "--frame", "0"]
+    full = ["gizmo_dump", "--output", path, "--model", model, "--motion", motion,
+            "--frame", "0"]
     env = kwargs.pop("env", None)
     for op in ops:
-        full.extend(["--gizmo-op", op])
+        full.extend(["--op", op])
     proc = run_gui(*full, env=env, timeout=kwargs.pop("timeout", 900))
     if kwargs:
         raise TypeError("gizmo_dump 收到多余的关键字参数：%r" % (kwargs,))

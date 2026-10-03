@@ -1,9 +1,12 @@
 #include "gui/entries.h"
 
-#include "gui/param_groups.h"    // 参数组：会话来源 / 请求序列 / 输出（声明只有那一份）
+#include "gui/gizmo.h"            // gizmo_op_syntax_text()：手柄操作器语法的唯一一份
+#include "gui/param_groups.h"    // 参数组：会话来源 / 请求序列 / 输出 / 视口（声明只有那一份）
 #include "gui/rhi_names.h"        // 后端名的接受集合（--backend 那句帮助从这里渲染，不抄第二份）
 #include "gui/screenshot.h"       // 宽高的默认值只有一个来源（--size / --viewport-size 从这里取值）
 #include "gui/viewport_scene.h"   // kDefaultInstancesSpec：--instances 的默认值从这里取
+
+#include "io/json_writer.h"       // 浮点的写法只有一个（--radius 那句帮助里的默认值从这里取）
 
 #include "operators/registry.h"   // exit_code_refused()：拒绝 = 2 只有那一份定义
 
@@ -70,6 +73,27 @@ std::string backend_help()
     return "the render backend to create; one of: " + accepted +
            " (default d3d11). $MMDM_RHI_BACKEND asks for one too, and a name this build does not "
            "know is refused rather than turned into the default one";
+}
+
+//   会话来源那几个名字在**手柄这一族**的措辞：它与 param_groups 那一份是同一个意思、同一个默认值，
+//   措辞按这一族自己的说法写（这一族挑的是手柄，不是一台相机的宽高比）。
+//   并入那份共享声明的理由登记在 tests/test_89 的 NOT_JOINED_YET 里。
+const char *const MODEL_HELP_GIZMO =
+    "the PMX model whose handles this session poses; bone, vertex and normal fingerprints come from "
+    "the evaluator's own skinning";
+const char *const MOTION_HELP_GIZMO = "a VMD, optional; its last frame is the end of the range";
+const char *const PROFILE_HELP_GIZMO =
+    "the physics profile this session loads: none, a named profile or a .json path "
+    "(default none = pure FK, no stepping)";
+const char *const SUBSTEPS_HELP_GIZMO = "physics substeps per frame (default: the profile's own)";
+const char *const START_HELP_GIZMO = "the first frame of the live range (default 0)";
+const char *const IK_GRAPH_HELP_GIZMO =
+    "the IK constraint graph (.ikgraph) this session holds; without it an IK bone's translate handle "
+    "is not a takeover gesture";
+
+std::string gizmo_radius_help()
+{
+    return "bone capsule radius in MMD units (default " + json::number(kBonePickRadius) + ")";
 }
 
 //   入口的声明表：名字 / 可见性 / 一句人话 / 参数表。**一份**，帮助渲染、argv 解析、
@@ -150,6 +174,65 @@ const std::vector<Entry>& table()
              {"shot", false, true, SHOT_HELP},
              {"output", false, true, OUTPUT_HELP},
          }},
+        //   手柄的三个形态 = 三个入口。op 脚本是**可重复**的一条参数（一条命令行按顺序跑一串）。
+        //   画面宽高走视口那份参数组；会话来源那几个名字仍按本族自己的措辞声明（理由见
+        //   tests/test_89 的 NOT_JOINED_YET：这一族的画面宽高比就是那一对像素，
+        //   另立一个 camera-aspect 会变成"一个名字两个意思"）。
+        {"gizmo_dump", EntryVisibility::Internal,
+         "run the gizmo operators over one session with no window and write every result as JSON",
+         entry_params({
+             {"output", true, true, "where the JSON report is written"},
+             {"ik-graph-out", false, true, "write this session's constraint graph here after the run"},
+             {"op", true, true,
+              "repeat this parameter, run in the order written; " + gizmo_op_syntax_text(), true},
+             {"model", false, true, MODEL_HELP_GIZMO},
+             {"motion", false, true, MOTION_HELP_GIZMO},
+             {"profile", false, true, PROFILE_HELP_GIZMO},
+             {"substeps", false, true, SUBSTEPS_HELP_GIZMO},
+             {"start", false, true, START_HELP_GIZMO},
+             {"end", false, true, "the last frame of the range (default: the motion's own last frame)"},
+             {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
+             {"ik-graph", false, true, IK_GRAPH_HELP_GIZMO},
+             {"radius", false, true, gizmo_radius_help()},
+         }, viewport_params())},
+        {"gizmo_probe", EntryVisibility::Internal,
+         "feed the same operators to the real viewport widget and to a headless twin, then compare "
+         "the two bit for bit",
+         entry_params({
+             {"op", true, true,
+              "only pick / select / hit / drag / grab run here; repeat this parameter; "
+              + gizmo_op_syntax_text(), true},
+             {"model", false, true, MODEL_HELP_GIZMO},
+             {"motion", false, true, MOTION_HELP_GIZMO},
+             {"profile", false, true, PROFILE_HELP_GIZMO},
+             {"substeps", false, true, SUBSTEPS_HELP_GIZMO},
+             {"start", false, true, START_HELP_GIZMO},
+             {"end", false, true, "the last frame of the range (default: the motion's own last frame)"},
+             {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
+             {"ik-graph", false, true, IK_GRAPH_HELP_GIZMO},
+             {"radius", false, true, gizmo_radius_help()},
+         }, viewport_params())},
+        {"gizmo_window", EntryVisibility::Visible,
+         "drive the gizmo in a real window, re-uploading the scene after every edit so the picture "
+         "follows",
+         entry_params({
+             {"op", true, true,
+              "only pick / select / hit / drag / grab run here; repeat this parameter; "
+              + gizmo_op_syntax_text(), true},
+             {"model", false, true, MODEL_HELP_GIZMO},
+             {"motion", false, true, MOTION_HELP_GIZMO},
+             {"profile", false, true, PROFILE_HELP_GIZMO},
+             {"substeps", false, true, SUBSTEPS_HELP_GIZMO},
+             {"start", false, true, START_HELP_GIZMO},
+             {"end", false, true, "the last frame of the range (default: the motion's own last frame)"},
+             {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
+             {"ik-graph", false, true, IK_GRAPH_HELP_GIZMO},
+             {"radius", false, true, gizmo_radius_help()},
+             {"shot", false, true,
+              "save the frame buffer after the last operator (to look at, not to judge)"},
+             {"shot-before", false, true,
+              "save the frame buffer before the first operator (to look at)"},
+         }, viewport_params())},
         {"rhi_probe", EntryVisibility::Internal,
          "create the render backend with no window attached and run the same backend verdict the "
          "real window runs",

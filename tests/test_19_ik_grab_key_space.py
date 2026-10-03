@@ -114,9 +114,10 @@ def run_cli(*argv):
 
 def gizmo_dump(name, ops, extra=()):
     path = os.path.join(TMP, name)
-    argv = ["--gizmo-dump", path, "--model", MODEL, "--motion", MOTION, "--frame", str(FRAME)]
+    argv = ["gizmo_dump", "--output", path, "--model", MODEL, "--motion", MOTION,
+            "--frame", str(FRAME)]
     for op in ops:
-        argv += ["--gizmo-op", op]
+        argv += ["--op", op]
     argv += list(extra)
     proc = run_gui(*argv)
     data = None

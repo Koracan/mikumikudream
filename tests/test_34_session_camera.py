@@ -137,10 +137,10 @@ def viewport_dump(name, *argv, **kwargs):
 
 def gizmo_dump(name, ops, *argv, **kwargs):
     path = os.path.join(TMP, name)
-    argv2 = ["--gizmo-dump", path, "--model", kwargs.pop("model", MODEL),
+    argv2 = ["gizmo_dump", "--output", path, "--model", kwargs.pop("model", MODEL),
              "--viewport-size", "1280x800"]
     for op in ops:
-        argv2 += ["--gizmo-op", op]
+        argv2 += ["--op", op]
     argv2 += list(argv)
     proc = run_gui(*argv2, env=kwargs.pop("env", None))
     return proc, read_json(path)
@@ -370,9 +370,9 @@ class ViewportEqualsPickingTest(CameraComparison):
         print("[INFO] t34 视口 view = %r" % (self.vp["view"],))
         print("[INFO] t34 拾取 view = %r" % (self.pick["camera"]["view"],))
         self.assert_same_matrix(self.vp["view"], self.pick["camera"]["view"], "view",
-                                "视口（--viewport-dump）vs 拾取（--gizmo-dump）")
+                                "视口（--viewport-dump）vs 拾取（gizmo_dump）")
         self.assert_same_matrix(self.vp["projection"], self.pick["camera"]["projection"], "projection",
-                                "视口（--viewport-dump）vs 拾取（--gizmo-dump）")
+                                "视口（--viewport-dump）vs 拾取（gizmo_dump）")
         for key in ("distance", "perspective"):
             self.assertEqual(self.vp["camera"][key], self.pick["camera"][key], key)
         self.assertEqual(struct.pack("<f", camera_fov(self.vp["camera"])),

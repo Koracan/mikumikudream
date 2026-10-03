@@ -56,7 +56,8 @@ PARAM_DECL_ROW = re.compile(
 #   「这个入口拼了哪几组」，并从那份声明里读它自己那几行 —— 所以拼出来的参数表也在判据射程里，
 #   而不是"声明表里看不到、只有帮助渲染看得见"的一截。
 GROUP_DECLARATION = os.path.join(ROOT, "src", "gui", "param_groups.cpp")
-GROUP_CALL = re.compile(r"\b(?P<group>session_source_params|scrub_params|play_params|output_params)\(")
+GROUP_CALL = re.compile(
+    r"\b(?P<group>session_source_params|scrub_params|play_params|output_params|viewport_params)\(")
 
 #   「已声明的参数」那一臂要真值，于是每个参数配一个能跑通的样本值。新增一个参数而忘了配，
 #   那条判定会当场点名它（这是测试数据的完备性，不是第二份参数表）。
@@ -96,6 +97,18 @@ SAMPLE_VALUES = {
     "project-save": os.path.join(TMP, "declared-session.project.json"),
     "project-write-motion": os.path.join(TMP, "declared-session.vmd"),
     "project-write-graph": os.path.join(TMP, "declared-graph-echo.ikgraph"),
+#   手柄那一族自己那几项
+    "ik-graph-out": os.path.join(TMP, "declared-graph-echo.ikgraph"),
+    "radius": "0.5",
+    "shot-before": "declared-shot-before.png",
+}
+
+#   一个参数在不同族里是**不同的词**（--op 收窗口 op 还是手柄 op），所以按入口给一份覆盖：
+#   全局那张表给"大多数入口能用"的那一个值，这里逐条写清哪一个入口为什么不一样。
+ENTRY_SAMPLE_OVERRIDES = {
+    "gizmo_dump": {"op": "select:1"},
+    "gizmo_probe": {"op": "select:1"},
+    "gizmo_window": {"op": "select:1"},
 }
 
 #   开关型参数没有值（入口表里 takes_value=false 那一半就是这件事）。
@@ -112,6 +125,7 @@ NOT_TOGETHER_WITH = {
 #   顶层窗口拿不到 RHI，它**必须**判否（rc=1，「跑了但判定否」那一档），那不是拒绝（rc=2）。
 EXPECTED_RUN_EXIT = {
     "viewport_render": 1,
+    "gizmo_window": 1,
 }
 
 #   有一类参数只有**真窗口**下才有意义（截图）。无头下带着它跑是一次**点名拒绝**：op 真的跑过了、
@@ -264,7 +278,7 @@ def rm(path):
         pass
 
 
-PRODUCT_PARAMETERS = ("output", "shot")
+PRODUCT_PARAMETERS = ("output", "shot", "shot-before")
 
 
 def run_entry_with_declared(name, params, product):
@@ -284,7 +298,13 @@ def run_entry_with_declared(name, params, product):
         if param in FLAG_PARAMETERS:
             argv.append("--" + param)
             continue
-        value = product if param in PRODUCT_PARAMETERS else SAMPLE_VALUES[param]
+        overrides = ENTRY_SAMPLE_OVERRIDES.get(name, {})
+        if param in overrides:
+            value = overrides[param]
+        elif param in PRODUCT_PARAMETERS:
+            value = product
+        else:
+            value = SAMPLE_VALUES[param]
         argv += ["--" + param, value]
     return run_gui(*argv)
 
@@ -345,6 +365,11 @@ EXPECTED_VISIBILITY = {
     #   窗口验收那条路：op 脚本是**协议注入**（合成鼠标、按像素拾取、逐行大纲…），它不是用户
     #   自己会敲的东西，所以是内部入口 —— 注册、照样可被调用，只是不进 --help 的清单。
     "window_probe": "internal",
+    #   手柄的三个形态：真窗口那一条是用户自己会开的（拖手柄、画面跟着动）；数据路径与无头
+    #   控件/孪生对账是验收器械（JSON 报告、逐位指纹），可被调用但不占用户的注意力。
+    "gizmo_window": "visible",
+    "gizmo_dump": "internal",
+    "gizmo_probe": "internal",
 }
 
 
@@ -554,6 +579,25 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
                     with open(product, "r", encoding="utf-8") as handle:
                         self.assertEqual(json.load(handle)["schema"], "mmdm_gui.viewport.dump/1",
                                          "落下的那份不是视口的数据路径：%s" % blob)
+
+    def test_an_entry_that_needs_a_real_window_writes_nothing_when_it_refuses(self):
+        #   要真窗口的入口在无头下判否（EXPECTED_RUN_EXIT 里写着为什么）：它不许顺手落下半份产物 ——
+        #   一张"看着像成功"的图或一份 JSON，比一个非零码坏得多。
+        declared = {name: params for name, _visibility, params in self.declared}
+        for name in sorted(EXPECTED_RUN_EXIT):
+            with self.subTest(entry=name):
+                self.assertIn(name, declared, "要真窗口的入口 %r 不在声明表里" % name)
+                product = tmp_path("real-window-%s.png" % name)
+                leftovers = [product, product + ".shot.png", product + ".shot-before.png"]
+                for path in leftovers:
+                    rm(path)
+                proc = run_entry_with_declared(name, declared[name], product)
+                blob = text_of(proc)
+                self.assertEqual(proc.returncode, EXPECTED_RUN_EXIT[name],
+                                 "%r 在无头下的退出码不是它该有的那一档：%s" % (name, blob))
+                self.assertTrue(blob.strip(), "%r 连一句话都没说就退了" % name)
+                for path in leftovers:
+                    self.assertFalse(os.path.exists(path), "%r 判否时留下了产物：%s" % (name, path))
 
     def test_leaving_a_parameter_out_uses_the_declared_default(self):
         #   --size 的默认值不是一句帮助里的字面量：不给它的时候产物就是那个尺寸。
