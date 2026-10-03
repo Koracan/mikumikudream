@@ -1,4 +1,4 @@
-0024 refusal has exactly one set of exit codes
+# 0024 refusal has exactly one set of exit codes
 
 **Status:** Accepted (2026-10-03)
 

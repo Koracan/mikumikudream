@@ -1,4 +1,4 @@
-0026 help, README and the Python API doc share one machine-readable source (the registry)
+# 0026 help, README and the Python API doc share one machine-readable source (the registry)
 
 **Status:** Accepted (2026-10-03)
 

@@ -8,7 +8,7 @@
 - [0004 烘焙 = 塌陷为纯 FK，且必须抵消消费者的二次求值](0004-bake-collapses-to-pure-fk.md)：烘焙把求值结果固化为纯 FK、并对付与写逆变换；「在 mmd_tools 中重放一致」保留并要由自动化看着，「在 MMD 中重放一致」已撤销 —— 它押在本仓无法观测的语义上。
 - [0005 以 MIT 发布，并在 GitHub Release 分发二进制](0005-mit-license-and-binary-distribution.md)：以 MIT 发布并分发二进制，因此 Qt 6 必须动态链接（LGPLv3），而第三方声明的必备清单以仓库根的 `THIRD_PARTY_NOTICES` 为唯一出处。
 - [0006 自研工程文件格式，永不写出 .pmm](0006-own-project-format-never-write-pmm.md)：工程文件用自研文本 JSON + 相对路径引用外部资产，`.pmm` 永不写出、只作未来的只读导入候选 —— 不把项目押在别人的内存布局上。
-- [0007 一切用户可见的操作都是算子，GUI 与 Python API 是它的两个前端](0007-operators-are-the-api.md)：每个用户可见操作都实现为算子，GUI 与 Python API 调用同一个它，GUI 层不含业务逻辑；`--help` 与 `--help <算子>` 合起来才是完整的帮助契约（补记）。
+- [0007 一切用户可见的操作都是算子：窗口、命令行，以及 Python 控制台与控制端口是它的三个前端](0007-operators-are-the-api.md)：每个用户可见操作都实现为算子，窗口、命令行、Python 控制台与控制端口调用同一个它，前端层不含业务逻辑；`--help` 与 `--help <算子>` 合起来才是完整的帮助契约（补记）。
 - [0008 内部坐标系与单位沿用 MMD](0008-mmd-coordinate-system-internally.md)：内部一律用 MMD 的坐标系与单位（左手系、Y-up、1 单位 ≈ 8cm），只在导入/导出的边界做转换。
 - [0009 起始帧的物理初态：动画姿态 + 零速度，且起始帧内不推进物理](0009-start-frame-physics-initial-state.md)：起始帧是显式概念、与「帧 0」区分开，且「任意帧 = 从起始帧连续跑到该帧」成立；「初态 = 该帧动画姿态」与「起始帧内不推进物理」已由 0022 的预滚取代，「MMD 渲染态从起始帧的动画姿态与零速度开始」降级为本仓无法复核。
 - [0010 导出面零开销：消费者只需要未修改的 PMX 与烘焙后的动作](0010-zero-overhead-export-surface.md)：交付面只有未修改的 PMX + 烘焙 VMD（+ 可选 ABC），内部构造一律不出现，任何塌陷不成纯 FK 的功能不许进入交付路径。

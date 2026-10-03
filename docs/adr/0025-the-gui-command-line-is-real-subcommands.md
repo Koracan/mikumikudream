@@ -1,4 +1,4 @@
-0025 mmdm_gui's command line is real subcommands, generated from one table in the registry
+# 0025 mmdm_gui's command line is real subcommands, generated from one table in the registry
 
 **Status:** Accepted (2026-10-03)
 
