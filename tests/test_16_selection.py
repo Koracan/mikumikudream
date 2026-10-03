@@ -261,7 +261,7 @@ class PickTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.proc, cls.dump = gizmo_dump("pick.json", ["pick:%d,%d" % p for p in PICK_PIXELS])
         vp_path = os.path.join(TMP, "viewport.json")
-        cls.vp_proc = run_gui("--viewport-dump", vp_path, "--model", MODEL,
+        cls.vp_proc = run_gui("viewport_dump", "--output", vp_path, "--model", MODEL,
                               "--viewport-size", "1280x800", "--frame", "0")
         with open(vp_path, encoding="utf-8") as handle:
             cls.vp = json.load(handle)
@@ -764,11 +764,29 @@ class GizmoEntryHelpTest(unittest.TestCase):
                 blob = text_of(proc)
                 self.assertEqual(proc.returncode, 0, "%s 的 --help 必须绿：%s" % (name, blob))
                 self.assertIn("--op", text, "%s 的参数表里没有 --op：%s" % (name, blob))
-                self.assertIn("repeatable", text,
-                              "%s 的 --op 没有标成可重复（那正是一串 op 的参数）：%s" % (name, blob))
+                self.assertIn("repeat this parameter", text,
+                              "%s 的 --op 没有说清它可以重复（那正是一串 op 的参数）：%s" % (name, blob))
                 for needle in ("pick:<x>,<y>", "hit:", "grab:", "keypose:<bone>", "translate|rotate",
                                "translate_x"):
                     self.assertIn(needle, text, "%s 的操作器语法里少了 %r：%s" % (name, needle, blob))
+
+    def test_op_is_the_repeatable_one_and_the_others_are_not(self):
+        #   判**行为**，不判帮助里有没有某个标记：给两次 --op 被收下（按顺序跑一串），
+        #   给两次别的参数按"一个入口一个参数各一次"点名拒绝。
+        for name in GIZMO_ENTRIES:
+            with self.subTest(entry=name):
+                argv = [name, "--model", NO_SUCH_MODEL, "--op", "select:1", "--op", "undo"]
+                if name == "gizmo_dump":
+                    argv = ["gizmo_dump", "--output", os.path.join(TMP, "twice.json")] + argv[1:]
+                twice_op = run_gui(*argv)
+                blob = text_of(twice_op)
+                self.assertNotIn("got --op twice", blob,
+                                 "%s 收不下第二条 op（它是那一条可重复的参数）：%s" % (name, blob))
+                twice_other = run_gui(*(argv[:-2] + ["--radius", "0.5", "--radius", "0.6"]))
+                blob = text_of(twice_other)
+                self.assertEqual(twice_other.returncode, 2, blob)
+                self.assertIn("got --radius twice", blob,
+                              "非可重复的参数给两次必须点名拒绝：%s" % blob)
 
     def test_the_syntax_bytes_come_from_one_definition(self):
         #   手柄操作器语法的唯一一份文本 = 命令自己打出来的那一串字节（syntax_bytes()）。

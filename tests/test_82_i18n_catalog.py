@@ -382,9 +382,9 @@ def run_probe(ops=("trigger:mmdm_action_new_project",), **env_overrides):
     for name in ("MMDM_UI_LANG", "MMDM_I18N_CATALOG", "MMDM_UI_LANG_CLICKS"):
         env.pop(name, None)
     env.update(env_overrides)
-    argv = [environment.exe, "--window-probe", "--profile", "none"]
+    argv = [environment.exe, "window_probe", "--profile", "none"]
     for op in ops:
-        argv += ["--window-op", op]
+        argv += ["--op", op]
     return subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=900, env=env, cwd=ROOT)
 

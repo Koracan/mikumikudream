@@ -275,7 +275,7 @@ def check_licenses(root):
 # 为什么打包的判据里要有"真的跑一遍窗口"这一条：
 #   上一轮的包验收判了三件事 —— 控件树建得起来、真的渲染出图、CLI 能烘焙 —— 三条都真，可是**没有一条
 #   看着"点得动"**，于是"菜单是死项"（用户最初的抱怨）从包验收底下走了过去。这一条补的就是它：
-#   在**净化环境**里跑包里那个 exe 的 `--window-probe`，用 QAction::trigger() **真的**点那几个菜单项，
+#   在**净化环境**里跑包里那个 exe 的 `window_probe` 入口，用 QAction::trigger() **真的**点那几个菜单项，
 #   然后判会话状态与"要上传的那批字节"的 sha256。
 #
 # 三条纪律（与票 09 同源）：
@@ -426,15 +426,15 @@ def window_path_answers(inbox, project):
 
 
 def run_window_probe(root, ops, answers=(), cwd=None, timeout=WINDOW_PATH_TIMEOUT, env=None):
-    """跑一次**包里那个** GUI 的 --window-probe（净化环境 + cwd 在包外）。-> (rc, 原始输出)。
+    """跑一次**包里那个** GUI 的 window_probe 入口（净化环境 + cwd 在包外）。-> (rc, 原始输出)。
 
     env 给「那次读额外要的东西」用 —— 语言由调用方**点名**之后传进来（见 packaged_actions 与
     common.render_env），这里不替谁猜一种。
     """
     exe = os.path.join(os.path.abspath(root), common.GUI_PACKAGE_NAME)
-    argv = [exe, "--window-probe"]
+    argv = [exe, "window_probe"]
     for op in ops:
-        argv += ["--window-op", op]
+        argv += ["--op", op]
     extra = {DIALOG_ANSWERS_ENV: ";".join(answers)} if answers else None
     env = env if env is not None else common.purified_env(extra)
     workdir = cwd or os.path.dirname(exe)
@@ -465,7 +465,7 @@ def packaged_actions(root, language, timeout=WINDOW_PATH_TIMEOUT):
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if rc != 0:
-        return [], ["[FAIL] %s --window-probe 跑不起来（rc=%d）：%s"
+        return [], ["[FAIL] %s window_probe 跑不起来（rc=%d）：%s"
                     % (common.GUI_PACKAGE_NAME, rc, blob.strip().replace("\n", " | ")[:400])]
     actions = parse_actions(blob)
     if not actions:

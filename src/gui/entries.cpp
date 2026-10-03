@@ -1,9 +1,13 @@
 #include "gui/entries.h"
 
-#include "gui/gizmo.h"           // gizmo_op_syntax_text() / kBonePickRadius：操作器语法的唯一一份
-#include "gui/screenshot.h"   // 截图宽高的默认值只有一个来源（--size 的那句帮助从这里取值）
+#include "gui/gizmo.h"            // gizmo_op_syntax_text()：手柄操作器语法的唯一一份
+#include "gui/param_groups.h"    // 参数组：会话来源 / 请求序列 / 输出 / 视口（声明只有那一份）
+#include "gui/rhi_names.h"        // 后端名的接受集合（--backend 那句帮助从这里渲染，不抄第二份）
+#include "gui/screenshot.h"       // 宽高的默认值只有一个来源（--size / --viewport-size 从这里取值）
+#include "gui/viewport_scene.h"   // kDefaultInstancesSpec：--instances 的默认值从这里取
 
-#include "io/json_writer.h"    // 浮点的写法只有一个（帮助句里那个默认值从这里取）
+#include "io/json_writer.h"       // 浮点的写法只有一个（--radius 那句帮助里的默认值从这里取）
+
 #include "operators/registry.h"   // exit_code_refused()：拒绝 = 2 只有那一份定义
 
 #include <cstdio>
@@ -24,37 +28,68 @@ std::string screenshot_size_help()
     return std::string(buffer);
 }
 
-//   参数组（"一个名字一个含义一个默认值"的结构性手段）：若干入口共享的一组参数，那个名字
-//   只在这张组表里写一次。入口的 params 是若干组按顺序接起来的那一份，于是"同名不同义"
-//   在结构上不可能发生 —— 而它今天正是这个程序最刺眼的那个病。
-const std::vector<EntryParam>& session_source_params()
+//   --viewport-size：它在视口与手柄两族里是**同一个意思**（视口自己的像素，只喂相机矩阵的
+//   aspect），默认值也不是第二份字面量：同样从那两个常量取。
+std::string viewport_size_help()
 {
-    static const std::vector<EntryParam> kParams = {
-        {"model", false, true, "the PMX model this session poses"},
-        {"motion", false, true, "the VMD motion this session loads"},
-        {"profile", false, true,
-         "the physics profile this session loads: none, a named profile or a .json path "
-         "(default none = pure FK, no stepping)"},
-        {"substeps", false, true, "physics substeps per frame (default: the profile's own)"},
-        {"start", false, true, "first frame of the live range (default 0)"},
-        {"end", false, true, "last frame of the live range (default: the motion's own last frame)"},
-        {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
-        {"ik-graph", false, true,
-         "an IK constraint graph this session takes ownership of; without it an IK bone's "
-         "translate handle is not a takeover gesture"},
-    };
-    return kParams;
+    char buffer[220];
+    std::snprintf(buffer, sizeof(buffer),
+                  "the viewport's own pixels as WxH; they only feed the aspect of the camera "
+                  "matrices (default %dx%d)",
+                  kDefaultScreenshotWidth, kDefaultScreenshotHeight);
+    return std::string(buffer);
 }
 
-const std::vector<EntryParam>& viewport_params()
+std::string instances_help()
 {
-    static const std::vector<EntryParam> kParams = {
-        {"viewport-size", false, true,
-         "the viewport pixels as WxH, both sides above zero (default 1280x800); assembly and "
-         "picking read this one pair"},
-    };
-    return kParams;
+    return std::string("where the two instances are placed (default ") + kDefaultInstancesSpec +
+           " = instance 1 along x +30)";
 }
+
+//   会话来源参数组：**一句人话一个名字一个默认值**，写一次、由用到它的入口都指过来。视口的
+//   数据路径与真窗口渲染共享它；手柄与时间轴两族迁过来时也指这几句，而不是再抄一遍
+//   （同一族里两个入口都必须逐字相同，否则「一个名字一个含义」当场就漂了）。
+const char *const MODEL_HELP =
+    "the PMX the geometry comes from: the evaluator's own skinning result, read once and placed as "
+    "two instances";
+const char *const MOTION_HELP = "a VMD, optional; a camera section inside it is the camera source too";
+const char *const CAMERA_HELP = "a camera VMD, optional; it wins over the camera section inside motion";
+const char *const FRAME_HELP = "the frame to show (default 0)";
+const char *const START_HELP = "the frame to evaluate from (default 0)";
+const char *const PRINT_VERTICES_HELP =
+    "how many vertices of each instance the JSON carries (default 8; 0 writes all of them)";
+const char *const SHOT_HELP = "where to save the framebuffer as a PNG, for looking at; it is not a check";
+const char *const OUTPUT_HELP = "also write this run's data to that JSON file, the way viewport_dump does";
+
+//   「接受哪几个后端」与判定用的是同一份名单（gui/rhi_names.h 的那一份实现），所以拼错的名字
+//   在 --help 里看得到它**不在**这一列里。
+std::string backend_help()
+{
+    std::string accepted;
+    for (const std::string& name : rhi_names()) {
+        if (!accepted.empty()) accepted += " / ";
+        accepted += name;
+    }
+    return "the render backend to create; one of: " + accepted +
+           " (default d3d11). $MMDM_RHI_BACKEND asks for one too, and a name this build does not "
+           "know is refused rather than turned into the default one";
+}
+
+//   会话来源那几个名字在**手柄这一族**的措辞：它与 param_groups 那一份是同一个意思、同一个默认值，
+//   措辞按这一族自己的说法写（这一族挑的是手柄，不是一台相机的宽高比）。
+//   并入那份共享声明的理由登记在 tests/test_89 的 NOT_JOINED_YET 里。
+const char *const MODEL_HELP_GIZMO =
+    "the PMX model whose handles this session poses; bone, vertex and normal fingerprints come from "
+    "the evaluator's own skinning";
+const char *const MOTION_HELP_GIZMO = "a VMD, optional; its last frame is the end of the range";
+const char *const PROFILE_HELP_GIZMO =
+    "the physics profile this session loads: none, a named profile or a .json path "
+    "(default none = pure FK, no stepping)";
+const char *const SUBSTEPS_HELP_GIZMO = "physics substeps per frame (default: the profile's own)";
+const char *const START_HELP_GIZMO = "the first frame of the live range (default 0)";
+const char *const IK_GRAPH_HELP_GIZMO =
+    "the IK constraint graph (.ikgraph) this session holds; without it an IK bone's translate handle "
+    "is not a takeover gesture";
 
 std::string gizmo_radius_help()
 {
@@ -82,38 +117,144 @@ const std::vector<Entry>& table()
              {"output", true, true, "where the PNG is written"},
              {"size", false, true, screenshot_size_help()},
          }},
+        //   时间轴的三个形态 = 三个入口。它们共享**会话来源**那份参数组（声明只有一份，在
+        //   gui/param_groups.cpp），于是「模型 / 动作 / 工程装载 / profile / 子步 / 起止帧 / 约束图 /
+        //   帧缓存 / 画面宽高比」这一个名字在这三个入口里是同一个意思、同一个默认值。
+        //   请求序列与输出是入口自己那部分：真窗口里是**人**在拖滑块，所以它不收请求序列，也不收输出
+        //   （那些参数在它那里无处可用 —— 收下却不用就是静默忽略，这里一律点名拒绝）。
+        {"timeline_dump", EntryVisibility::Internal,
+         "run the timeline with no display and write the data it would display as one JSON report: "
+         "every request's frame, the bone / vertex / normal / pose fingerprints, cache hit or miss, "
+         "where the physics world stopped and whether it was rebuilt",
+         entry_params({
+             {"output", true, true, "where that JSON report is written"},
+         }, session_source_params(), scrub_params(), play_params(), output_params())},
+        {"timeline_window", EntryVisibility::Visible,
+         "open a real window with a session on it, so the timeline can be scrubbed and played by hand",
+         entry_params({
+             {"frame", false, true, "the frame the cursor opens on (default: the session's first frame)"},
+             {"shot", false, true,
+              "save the window as a PNG so you can look at it; it is not an acceptance instrument"},
+         }, session_source_params())},
+        {"timeline_probe", EntryVisibility::Internal,
+         "build the widget tree with no display, find the timeline controls by objectName and really "
+         "drive them: set the frame, play, tick, pause, one line of live values per step",
+         entry_params({
+         }, scrub_params(), session_source_params())},
+        // ---- 视口的三个形态：数据路径 / 真窗口渲染 / 后端探针（参数据环抱成两组，见下） ----
+        {"viewport_dump", EntryVisibility::Internal,
+         "build the viewport's scene with no display and write it as JSON: the camera parameters "
+         "and its matrices, each instance's transform and matrix, its vertex and triangle counts, "
+         "the vertex values, and the sha256 of the bytes that get uploaded",
+         {
+             {"output", true, true, "where that JSON is written"},
+             {"model", true, true, MODEL_HELP},
+             {"motion", false, true, MOTION_HELP},
+             {"camera", false, true, CAMERA_HELP},
+             {"frame", false, true, FRAME_HELP},
+             {"start", false, true, START_HELP},
+             {"instances", false, true, instances_help()},
+             {"viewport-size", false, true, viewport_size_help()},
+             {"print-vertices", false, true, PRINT_VERTICES_HELP},
+             {"backend", false, true, backend_help()},
+         }},
+        {"viewport_render", EntryVisibility::Visible,
+         "open a real window, draw the viewport in it, and report the backend, the frames and the "
+         "uploaded fingerprint",
+         {
+             {"model", true, true, MODEL_HELP},
+             {"motion", false, true, MOTION_HELP},
+             {"camera", false, true, CAMERA_HELP},
+             {"frame", false, true, FRAME_HELP},
+             {"start", false, true, START_HELP},
+             {"instances", false, true, instances_help()},
+             {"viewport-size", false, true, viewport_size_help()},
+             {"print-vertices", false, true, PRINT_VERTICES_HELP},
+             {"backend", false, true, backend_help()},
+             {"shot", false, true, SHOT_HELP},
+             {"output", false, true, OUTPUT_HELP},
+         }},
+        //   手柄的三个形态 = 三个入口。op 脚本是**可重复**的一条参数（一条命令行按顺序跑一串）。
+        //   画面宽高走视口那份参数组；会话来源那几个名字仍按本族自己的措辞声明（理由见
+        //   tests/test_89 的 NOT_JOINED_YET：这一族的画面宽高比就是那一对像素，
+        //   另立一个 camera-aspect 会变成"一个名字两个意思"）。
         {"gizmo_dump", EntryVisibility::Internal,
          "run the gizmo operators over one session with no window and write every result as JSON",
-         concat_params({session_source_params(), viewport_params(), {
+         entry_params({
              {"output", true, true, "where the JSON report is written"},
-             {"ik-graph-out", false, true,
-              "write this session's constraint graph here after the run"},
+             {"ik-graph-out", false, true, "write this session's constraint graph here after the run"},
              {"op", true, true,
               "repeat this parameter, run in the order written; " + gizmo_op_syntax_text(), true},
+             {"model", false, true, MODEL_HELP_GIZMO},
+             {"motion", false, true, MOTION_HELP_GIZMO},
+             {"profile", false, true, PROFILE_HELP_GIZMO},
+             {"substeps", false, true, SUBSTEPS_HELP_GIZMO},
+             {"start", false, true, START_HELP_GIZMO},
+             {"end", false, true, "the last frame of the range (default: the motion's own last frame)"},
+             {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
+             {"ik-graph", false, true, IK_GRAPH_HELP_GIZMO},
              {"radius", false, true, gizmo_radius_help()},
-         }})},
+         }, viewport_params())},
         {"gizmo_probe", EntryVisibility::Internal,
-         "feed the same operators to the real viewport widget and to a headless twin, then "
-         "compare the two bit for bit",
-         concat_params({session_source_params(), viewport_params(), {
+         "feed the same operators to the real viewport widget and to a headless twin, then compare "
+         "the two bit for bit",
+         entry_params({
              {"op", true, true,
               "only pick / select / hit / drag / grab run here; repeat this parameter; "
               + gizmo_op_syntax_text(), true},
+             {"model", false, true, MODEL_HELP_GIZMO},
+             {"motion", false, true, MOTION_HELP_GIZMO},
+             {"profile", false, true, PROFILE_HELP_GIZMO},
+             {"substeps", false, true, SUBSTEPS_HELP_GIZMO},
+             {"start", false, true, START_HELP_GIZMO},
+             {"end", false, true, "the last frame of the range (default: the motion's own last frame)"},
+             {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
+             {"ik-graph", false, true, IK_GRAPH_HELP_GIZMO},
              {"radius", false, true, gizmo_radius_help()},
-         }})},
+         }, viewport_params())},
         {"gizmo_window", EntryVisibility::Visible,
-         "drive the gizmo in a real window, re-uploading the scene after every edit so the "
-         "picture follows",
-         concat_params({session_source_params(), viewport_params(), {
+         "drive the gizmo in a real window, re-uploading the scene after every edit so the picture "
+         "follows",
+         entry_params({
              {"op", true, true,
               "only pick / select / hit / drag / grab run here; repeat this parameter; "
               + gizmo_op_syntax_text(), true},
+             {"model", false, true, MODEL_HELP_GIZMO},
+             {"motion", false, true, MOTION_HELP_GIZMO},
+             {"profile", false, true, PROFILE_HELP_GIZMO},
+             {"substeps", false, true, SUBSTEPS_HELP_GIZMO},
+             {"start", false, true, START_HELP_GIZMO},
+             {"end", false, true, "the last frame of the range (default: the motion's own last frame)"},
+             {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
+             {"ik-graph", false, true, IK_GRAPH_HELP_GIZMO},
              {"radius", false, true, gizmo_radius_help()},
              {"shot", false, true,
               "save the frame buffer after the last operator (to look at, not to judge)"},
              {"shot-before", false, true,
               "save the frame buffer before the first operator (to look at)"},
-         }})},
+         }, viewport_params())},
+        {"rhi_probe", EntryVisibility::Internal,
+         "create the render backend with no window attached and run the same backend verdict the "
+         "real window runs",
+         {
+             {"backend", false, true, backend_help()},
+         }},
+        //   验收器械（不是用户自己会敲的那一条）：它的 op 脚本**可重复**，一条命令行按顺序跑一串。
+        //   「合成鼠标 / 按像素拾取 / 逐行大纲」这些协议注入动词只走这条**内部**入口，所以它们不出现在
+        //   面向用户的那一面（--help 的清单与任何可见入口的参数表里都没有它们）。
+        {"window_probe", EntryVisibility::Internal,
+         "drive the window headlessly: run one script of window operations, then print one line of "
+         "conclusions, the session state and the bytes to upload per operation",
+         {
+             {"op", true, true,
+              "one window operation, run in the order given; give it once per operation, and it may be "
+              "given again for the next one",
+              true},
+             {"profile", false, true,
+              "the physics profile this session uses: a named profile, a .json path, or none"},
+             {"shot", false, true,
+              "write one PNG of the real window after the last operation, to look at (not a judgement)"},
+         }},
     };
     return kEntries;
 }
@@ -142,8 +283,18 @@ bool looks_like_a_flag(const std::string& token)
     return token.size() >= 2 && token.compare(0, 2, "--") == 0;
 }
 
-// 拒绝的那一句只有这一处：参数表、argv 解析与派发读的是同一个函数。
-EntryArgs refuse(const Entry& entry, const std::string& detail, const std::string& because)
+EntryArgs refuse_unknown_parameter(const Entry& entry, const std::string& parameter)
+{
+    return refuse_entry(entry, "has no parameter " + parameter,
+                        declared_text(entry) +
+                            "; an argument this entry does not declare would be silently ignored, "
+                            "so it is refused");
+}
+
+}  // namespace
+
+// 拒绝的那一句只有这一处：参数表、argv 解析、取值判定与派发读的是同一个函数。
+EntryArgs refuse_entry(const Entry& entry, const std::string& detail, const std::string& because)
 {
     EntryArgs args;
     args.refused = true;
@@ -151,16 +302,6 @@ EntryArgs refuse(const Entry& entry, const std::string& detail, const std::strin
     args.message = "[FAIL] entry '" + entry.name + "' " + detail + " (" + because + "); nothing was done";
     return args;
 }
-
-EntryArgs refuse_unknown_parameter(const Entry& entry, const std::string& parameter)
-{
-    return refuse(entry, "has no parameter " + parameter,
-                  declared_text(entry) +
-                      "; an argument this entry does not declare would be silently ignored, "
-                      "so it is refused");
-}
-
-}  // namespace
 
 bool EntryArgs::has(const std::string& name) const
 {
@@ -187,23 +328,6 @@ std::vector<std::string> EntryArgs::values(const std::string& name) const
     return out;
 }
 
-std::vector<std::string> EntryArgs::parameter_names() const
-{
-    std::vector<std::string> out;
-    out.reserve(params.size());
-    for (const auto& pair : params) out.push_back(pair.first);
-    return out;
-}
-
-std::vector<EntryParam> concat_params(const std::vector<std::vector<EntryParam>>& groups)
-{
-    std::vector<EntryParam> out;
-    for (const std::vector<EntryParam>& group : groups) {
-        out.insert(out.end(), group.begin(), group.end());
-    }
-    return out;
-}
-
 const std::vector<Entry>& entries() { return table(); }
 
 const Entry* find_entry(const std::string& name)
@@ -225,14 +349,14 @@ EntryArgs parse_entry_args(const Entry& entry, const std::vector<std::string>& a
         //   入口帮助也是这两个形状等价）。要帮助就什么都别跑：多给一个名字一律点名拒绝。
         if (token == "--help" || token == "-h") {
             if (i + 1 != argv.size()) {
-                return refuse(entry, "was asked for its help together with " + argv[i + 1],
+                return refuse_entry(entry, "was asked for its help together with " + argv[i + 1],
                               "asking for the help and running the entry are two different requests");
             }
             args.help = true;
             return args;
         }
         if (token.size() < 3 || token.compare(0, 2, "--") != 0) {
-            return refuse(entry, "takes --key value arguments, got this one: " + token,
+            return refuse_entry(entry, "takes --key value arguments, got this one: " + token,
                           "the parameters of an entry are named");
         }
         std::string key = token.substr(2);
@@ -245,26 +369,28 @@ EntryArgs parse_entry_args(const Entry& entry, const std::vector<std::string>& a
             value_in_token = true;
         }
         if (key.empty()) {
-            return refuse(entry, "got an empty parameter name in " + token, "a parameter is named");
+            return refuse_entry(entry, "got an empty parameter name in " + token, "a parameter is named");
         }
         const EntryParam* declared = find_param(entry, key);
         if (declared == nullptr) return refuse_unknown_parameter(entry, "--" + key);
         if (declared->takes_value && !value_in_token) {
             if (i + 1 >= argv.size() || looks_like_a_flag(argv[i + 1])) {
-                return refuse(entry, "needs a value after --" + key,
+                return refuse_entry(entry, "needs a value after --" + key,
                               declared->required ? "it is required" : "it takes a value");
             }
             value = argv[++i];
         }
         if (!declared->takes_value) value.clear();
+        //   「可重复」是**声明自己的事实**（EntryParam::repeatable），不是解析器里另列的一份名字：
+        //   探针的 op 脚本按顺序跑一串，于是它给几次都收；别的参数给两次仍然点名拒绝。
         if (args.has(key) && !declared->repeatable) {
-            return refuse(entry, "got --" + key + " twice", "an entry takes each parameter once");
+            return refuse_entry(entry, "got --" + key + " twice", "an entry takes each parameter once");
         }
         args.params.emplace_back(key, value);
     }
     for (const EntryParam& param : entry.params) {
         if (param.required && !args.has(param.name)) {
-            return refuse(entry, "requires --" + param.name, "it is the one parameter this entry needs");
+            return refuse_entry(entry, "requires --" + param.name, "it is the one parameter this entry needs");
         }
     }
     return args;
@@ -294,13 +420,11 @@ std::string entry_help_text(const Entry& entry)
         if (param.required) {
             out += " --" + param.name;
             if (param.takes_value) out += " <value>";
-            if (param.repeatable) out += " ...";
             continue;
         }
         out += " [--" + param.name;
         if (param.takes_value) out += " <value>";
         out += "]";
-        if (param.repeatable) out += " ...";
     }
     out += "\n\nparams:\n";
     if (entry.params.empty()) {
@@ -312,7 +436,6 @@ std::string entry_help_text(const Entry& entry)
     std::size_t width = 0;
     for (const EntryParam& param : entry.params) {
         std::string token = "--" + param.name + (param.takes_value ? " <value>" : " (flag)");
-        if (param.repeatable) token += " (repeatable)";
         if (token.size() > width) width = token.size();
         tokens.push_back(token);
     }

@@ -95,7 +95,7 @@ def gizmo_dump(name, ops, extra=(), env=None, frame=MOTION_FRAME, viewport="1280
 
 def viewport_dump(name, model, motion, frame):
     path = os.path.join(TMP, name)
-    proc = run_gui("--viewport-dump", path, "--model", model, "--motion", motion, "--frame", str(frame))
+    proc = run_gui("viewport_dump", "--output", path, "--model", model, "--motion", motion, "--frame", str(frame))
     assert proc.returncode == 0, text_of(proc)
     with open(path, "r", encoding="utf-8") as handle:
         return json.load(handle)

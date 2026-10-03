@@ -394,7 +394,7 @@ bool GizmoSession::validate_request(const GizmoSessionRequest &request, bool req
                     std::to_string(request.height) + "）");
     }
     if (!(request.radius > 0.0f)) {
-        return fail("--gizmo-radius 必须 > 0（拿到 " + float_text(request.radius) + "）");
+        return fail("骨骼胶囊半径必须 > 0（拿到 " + float_text(request.radius) + "）");
     }
     if (require_ops && request.ops.empty()) {
         return fail("一个 --gizmo-op 都没给：拾取/拖拽要跑什么，得说出来（语法见 --help）");

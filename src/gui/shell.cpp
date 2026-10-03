@@ -547,7 +547,7 @@ void MainWindow::sync_viewport_size() {
             std::fprintf(stderr,
                          "[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 已注入：sync_viewport_size() 交出去的是 "
                          "0x0（视口控件的真几何被故意丢掉）—— 这是**测试注入**，不是正常路径；"
-                         "装配 / 拾取 / --window-shot 都该**点名拒绝**。\n");
+                         "装配 / 拾取 / --shot 都该**点名拒绝**。\n");
             std::fflush(stderr);
         }
         session_.set_viewport_size(0, 0);

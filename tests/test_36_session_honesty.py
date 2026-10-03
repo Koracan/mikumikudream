@@ -77,7 +77,7 @@ def work_path(name):
 
 def timeline_dump(name, model, motion, *argv, **kwargs):
     path = work_path(name + ".json")
-    full = ["--timeline-dump", path, "--model", model, "--motion", motion]
+    full = ["timeline_dump", "--output", path, "--model", model, "--motion", motion]
     full.extend(argv)
     proc = run_gui(*full, env=kwargs.pop("env", None), timeout=kwargs.pop("timeout", 900))
     if kwargs:
@@ -128,7 +128,7 @@ class CarrierSelfCheckTest(unittest.TestCase):
         cls.bone = CAM_BONE
 
     def test_reproducible_source_says_identical(self):
-        proc, data = timeline_dump("carrier-prototype", self.model, self.source, "--timeline-scrub", "0")
+        proc, data = timeline_dump("carrier-prototype", self.model, self.source, "--scrub", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertIsNotNone(data, "没有落到 JSON：%s" % text_of(proc))
         carrier = data["carrier"]
@@ -145,7 +145,7 @@ class CarrierSelfCheckTest(unittest.TestCase):
                          "可复现的文件被点名成不可复现（过度判红）：%s" % text_of(proc))
 
     def test_not_reproducible_source_is_named_with_offset_and_both_lengths(self):
-        proc, data = timeline_dump("carrier-cam", self.model, self.cam, "--timeline-scrub", "0")
+        proc, data = timeline_dump("carrier-cam", self.model, self.cam, "--scrub", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertIsNotNone(data, "没有落到 JSON：%s" % text_of(proc))
         carrier = data["carrier"]
@@ -214,14 +214,14 @@ class LiveEndBoundaryTest(unittest.TestCase):
 
     def test_play_refused_only_outside_the_live_end(self):
         proc_clean, data_clean = timeline_dump("live-clean-play", self.model, self.tail,
-                                               "--timeline-play", "614-616")
+                                               "--play", "614-616")
         self.assertEqual(proc_clean.returncode, 0,
                          "没有编辑时活范围 == 装载记录，这段播放本来就该是绿的：%s" % text_of(proc_clean))
         self.assertEqual(data_clean["end_frame"], data_clean["live_end_frame"],
                          "没有编辑时两个末帧必须相同：end=%r live=%r"
                          % (data_clean["end_frame"], data_clean["live_end_frame"]))
         proc, data = timeline_dump("live-shrunk-play", self.model, self.tail,
-                                   "--timeline-play", "614-616", env={SHRINK: "1"})
+                                   "--play", "614-616", env={SHRINK: "1"})
         self.assertEqual(proc.returncode, 1,
                          "注入让活范围缩到 615，播放还必须点名拒绝第 616 帧：%s" % text_of(proc))
         text = text_of(proc)
@@ -242,12 +242,12 @@ class LiveEndBoundaryTest(unittest.TestCase):
 
     def test_scrub_refused_only_outside_the_live_end(self):
         proc_clean, data_clean = timeline_dump("live-clean-scrub", self.model, self.tail,
-                                               "--timeline-scrub", "616")
+                                               "--scrub", "616")
         self.assertEqual(proc_clean.returncode, 0,
                          "没有编辑时活范围 == 装载记录，616 在范围里：%s" % text_of(proc_clean))
         self.assertEqual(data_clean["live_end_frame"], 620, "%r" % (data_clean["live_end_frame"],))
         proc, data = timeline_dump("live-shrunk-scrub", self.model, self.tail,
-                                   "--timeline-scrub", "616", env={SHRINK: "1"})
+                                   "--scrub", "616", env={SHRINK: "1"})
         self.assertEqual(proc.returncode, 1,
                          "注入让活范围缩到 615，擦洗到 616 必须点名（不许静默夹取）：%s"
                          % text_of(proc))
@@ -262,14 +262,14 @@ class LiveEndBoundaryTest(unittest.TestCase):
                          % (data["edit_records_after"],))
 
     def test_probe_play_stops_at_the_live_end(self):
-        proc, data = timeline_dump("live-dump", self.model, self.tail, "--timeline-scrub", "0",
+        proc, data = timeline_dump("live-dump", self.model, self.tail, "--scrub", "0",
                                    env={SHRINK: "1"})
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(data["live_end_frame"], 615, "%r" % (data["live_end_frame"],))
         self.assertEqual(data["edit_records_after"], 2, "注入必须走唯一的写回缝：%r"
                          % (data["edit_records_after"],))
-        probe = run_gui("--timeline-probe", "--model", self.model, "--motion", self.tail,
-                        "--timeline-scrub", "614", env={SHRINK: "1"})
+        probe = run_gui("timeline_probe", "--model", self.model, "--motion", self.tail,
+                        "--scrub", "614", env={SHRINK: "1"})
         self.assertEqual(probe.returncode, 0, text_of(probe))
         states = panel_states(text_of(probe))
         self.assertGreaterEqual(len(states), 6, "探针的每一步都要有一行 report：%r" % (text_of(probe),))
@@ -295,8 +295,8 @@ class LiveEndBoundaryTest(unittest.TestCase):
                         "日志里没有活范围的重算记录：%r" % (log_lines(data),))
 
     def test_probe_without_the_injection_keeps_the_record_end(self):
-        probe = run_gui("--timeline-probe", "--model", self.model, "--motion", self.tail,
-                        "--timeline-scrub", "614")
+        probe = run_gui("timeline_probe", "--model", self.model, "--motion", self.tail,
+                        "--scrub", "614")
         self.assertEqual(probe.returncode, 0, text_of(probe))
         states = panel_states(text_of(probe))
         self.assertGreaterEqual(len(states), 6, "%r" % (text_of(probe),))

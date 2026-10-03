@@ -227,8 +227,8 @@ class ProjectCommandsTest(unittest.TestCase):
         self.assertEqual(step["log_delta"], "1", step["raw"])
         state = step["state_fields"]
         dump_rel = work("project-load.json")
-        dump_proc = run_raw("--timeline-dump", dump_rel, "--project-load", self.project,
-                            "--timeline-scrub", state["frame"])
+        dump_proc = run_raw("timeline_dump", "--output", dump_rel, "--project-load", self.project,
+                            "--scrub", state["frame"])
         self.assertEqual(dump_proc.returncode, 0, text_of(dump_proc))
         with open(absolute(dump_rel), encoding="utf-8") as handle:
             dump = json.load(handle)
@@ -498,7 +498,7 @@ class ContractTest(unittest.TestCase):
         self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
 
     def test_the_new_ops_are_named_in_the_help_and_the_grammar(self):
-        proc = run_raw("--window-probe", "--window-op", "bogus-op:text")
+        proc = run_raw("window_probe", "--op", "bogus-op:text")
         blob = text_of(proc)
         self.assertIn("open-project:<path>", blob, blob)
         self.assertIn("save-project:<path>", blob, blob)

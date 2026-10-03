@@ -14,8 +14,9 @@ struct EntryParam {
     bool required = false;
     bool takes_value = true;
     std::string help;
-    //   repeatable：这条参数入口收多次（脚本 op 那种「按顺序跑一串」的就是它）。不写就是收一次 ——
-    //   给了两次按「一个入口一个参数各一次」拒绝，于是重复写错的东西当场看得见。
+    //   可重复：这条参数在一条命令行上可以给多次，按给的顺序一次不落地执行（探针的 op 脚本
+    //   就是这种）。它排在 help **之后**，于是已经声明过的那几张表一个字段都不用补（不给 = false），
+    //   解析器只在这里问一次「这一条是不是可重复」，不给第二个"哪些名字能重复"的名单。
     bool repeatable = false;
 };
 
@@ -47,22 +48,15 @@ struct EntryArgs {
 
     bool has(const std::string& name) const;
     std::string value(const std::string& name) const;
-    //   repeatable 参数按命令行顺序**全取**（"一串 op"就是它）；非 repeatable 的只有 0 或 1 个。
+    // 可重复参数的每一次取值，按命令行上给的顺序。别的参数只在这里出现一次（解析器拒绝给两次）。
     std::vector<std::string> values(const std::string& name) const;
-    //   这次调用真的收下的参数名（按命令行顺序）—— 解析器给值层面的校验与派发读它。
-    std::vector<std::string> parameter_names() const;
 };
 
-//   参数组：若干入口共享的一组参数，**一个名字一个含义一个默认值**（"同名不同义"因此在结构上
-//   不可能发生 —— 那个名字只在一张组表里写一次，入口只是把几张组按顺序接起来）。
-//   会话来源组：模型 / 动作 / profile / 子步 / 起止帧 / 约束图。视口组：装配与拾取用的画面宽高。
-const std::vector<EntryParam>& session_source_params();
-const std::vector<EntryParam>& viewport_params();
-
-//   入口的 params = 若干参数组按顺序接起来的那一份（帮助渲染与 argv 解析读的还是接起来的那份）。
-std::vector<EntryParam> concat_params(const std::vector<std::vector<EntryParam>>& groups);
-
 EntryArgs parse_entry_args(const Entry& entry, const std::vector<std::string>& argv, std::size_t from);
+
+//   拒绝的那一句**全局只有那一个措辞**：参数表收不下的、取值不合法的、两个来源打架的，全走它。
+//   于是「解析期拒绝」与「取值期拒绝」说出来是逐字相同的一句话（退出码同样问那份唯一映射要）。
+EntryArgs refuse_entry(const Entry& entry, const std::string& detail, const std::string& because);
 
 // 两段式帮助：清单一段、单个入口的参数表一段。渲染读的是上面那份声明，不是第二份手抄的文字。
 std::string help_header_text();

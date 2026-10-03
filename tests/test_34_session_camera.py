@@ -123,14 +123,14 @@ def read_json(path):
 
 def timeline_dump(name, *argv, **kwargs):
     path = os.path.join(TMP, name)
-    proc = run_gui("--timeline-dump", path, "--model", kwargs.pop("model", MODEL),
+    proc = run_gui("timeline_dump", "--output", path, "--model", kwargs.pop("model", MODEL),
                    "--motion", kwargs.pop("motion", CAM_MOTION), *argv, env=kwargs.pop("env", None))
     return proc, read_json(path)
 
 
 def viewport_dump(name, *argv, **kwargs):
     path = os.path.join(TMP, name)
-    proc = run_gui("--viewport-dump", path, "--model", kwargs.pop("model", MODEL),
+    proc = run_gui("viewport_dump", "--output", path, "--model", kwargs.pop("model", MODEL),
                    "--viewport-size", "1280x800", *argv, env=kwargs.pop("env", None))
     return proc, read_json(path)
 
@@ -198,7 +198,7 @@ class SessionCameraMatchesCameraDump(CameraComparison):
         os.makedirs(TMP, exist_ok=True)
         require_fixture(MODEL)
         require_fixture(CAM_MOTION)
-        cls.proc, cls.data = timeline_dump("cam-dump.json", "--timeline-scrub",
+        cls.proc, cls.data = timeline_dump("cam-dump.json", "--scrub",
                                            ",".join(str(f) for f in CAM_FRAMES),
                                            "--camera-aspect", ASPECT_TEXT)
         cls.cli_proc, cls.rows = camera_dump("cam-dump-ref.jsonl", CAM_MOTION, CAM_FRAMES)
@@ -229,7 +229,7 @@ class SessionCameraMatchesCameraDump(CameraComparison):
     def test_every_frame_matches_the_camera_dump_export_path(self):
         for sample in self.data["requests"]:
             frame = sample["frame"]
-            context = "第 %d 帧（--timeline-dump vs camera_dump --aspect %s）" % (frame, ASPECT_TEXT)
+            context = "第 %d 帧（timeline_dump vs camera_dump --aspect %s）" % (frame, ASPECT_TEXT)
             print("[INFO] t34 frame=%d 会话相机 eye=%r distance=%r"
                   % (frame, sample["camera"]["eye"], sample["camera"]["distance"]))
             print("[INFO] t34 frame=%d 会话 view      =%r" % (frame, sample["camera"]["view"]))
@@ -251,7 +251,7 @@ class RealMmdProductSessionCameraTest(CameraComparison):
         require_fixture(MODEL)
         cls.motion = mmd_authored("cam-authored.vmd")
         cls.frames = [0, 5, 15, 26, 30]
-        cls.proc, cls.data = timeline_dump("cam-authored.json", "--timeline-scrub",
+        cls.proc, cls.data = timeline_dump("cam-authored.json", "--scrub",
                                            ",".join(str(f) for f in cls.frames),
                                            "--camera-aspect", ASPECT_TEXT, motion=cls.motion)
         cls.cli_proc, cls.rows = camera_dump("cam-authored-ref.jsonl", cls.motion, cls.frames)
@@ -276,9 +276,9 @@ class CameraAspectTest(CameraComparison):
         os.makedirs(TMP, exist_ok=True)
         require_fixture(MODEL)
         require_fixture(CAM_MOTION)
-        cls.wide_proc, cls.wide = timeline_dump("aspect-wide.json", "--timeline-scrub", "15",
+        cls.wide_proc, cls.wide = timeline_dump("aspect-wide.json", "--scrub", "15",
                                                 "--camera-aspect", ASPECT_TEXT)
-        cls.tall_proc, cls.tall = timeline_dump("aspect-tall.json", "--timeline-scrub", "15",
+        cls.tall_proc, cls.tall = timeline_dump("aspect-tall.json", "--scrub", "15",
                                                 "--camera-aspect", "0.75")
         cls.tall_ref, cls.tall_rows = camera_dump("aspect-tall-ref.jsonl", CAM_MOTION, [0, 15],
                                                   aspect="0.75")
@@ -294,10 +294,10 @@ class CameraAspectTest(CameraComparison):
         self.assertNotEqual(packed(wide["projection"]), packed(tall["projection"]),
                             "换了 aspect 投影矩阵必须跟着变 —— 否则这条参数没有承重")
         self.assert_same_matrix(tall["projection"], self.tall_rows[15]["projection"],
-                                "aspect=0.75 时的 projection", "(--timeline-dump vs camera_dump)")
+                                "aspect=0.75 时的 projection", "(timeline_dump vs camera_dump)")
 
     def test_a_bad_aspect_is_refused_by_name(self):
-        proc = run_gui("--timeline-dump", os.path.join(TMP, "bad-aspect.json"), "--model", MODEL,
+        proc = run_gui("timeline_dump", "--output", os.path.join(TMP, "bad-aspect.json"), "--model", MODEL,
                        "--motion", CAM_MOTION, "--camera-aspect", "0")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--camera-aspect", text_of(proc))
@@ -310,7 +310,7 @@ class DefaultCameraFallbackTest(CameraComparison):
         os.makedirs(TMP, exist_ok=True)
         require_fixture(MODEL_NO_TRACK)
         require_fixture(NO_CAM_MOTION)
-        cls.proc, cls.data = timeline_dump("no-track.json", "--timeline-scrub", "0,3", "--end", "3",
+        cls.proc, cls.data = timeline_dump("no-track.json", "--scrub", "0,3", "--end", "3",
                                            "--camera-aspect", ASPECT_TEXT, model=MODEL_NO_TRACK,
                                            motion=NO_CAM_MOTION)
 
@@ -431,7 +431,7 @@ class CameraFollowsTheFrameTest(CameraComparison):
         os.makedirs(TMP, exist_ok=True)
         require_fixture(MODEL)
         require_fixture(CAM_MOTION)
-        cls.proc, cls.data = timeline_dump("frames-5-9.json", "--timeline-scrub", "5,9",
+        cls.proc, cls.data = timeline_dump("frames-5-9.json", "--scrub", "5,9",
                                            "--camera-aspect", ASPECT_TEXT)
         cls.cli_proc, cls.rows = camera_dump("frames-5-9-ref.jsonl", CAM_MOTION, [0, 5, 9, 15])
 
@@ -450,9 +450,9 @@ class CameraFollowsTheFrameTest(CameraComparison):
                                     "第 %d 帧（擦洗）" % sample["frame"])
 
     def test_play_and_scrub_give_the_same_camera_at_every_frame(self):
-        play_proc, play = timeline_dump("frames-play.json", "--timeline-play", "0-9",
+        play_proc, play = timeline_dump("frames-play.json", "--play", "0-9",
                                         "--camera-aspect", ASPECT_TEXT)
-        scrub_proc, scrub = timeline_dump("frames-scrub.json", "--timeline-scrub",
+        scrub_proc, scrub = timeline_dump("frames-scrub.json", "--scrub",
                                           ",".join(str(f) for f in range(10)),
                                           "--camera-aspect", ASPECT_TEXT)
         self.assertEqual(play_proc.returncode, 0, text_of(play_proc))
@@ -473,9 +473,9 @@ class NoSecondCameraCopyTest(CameraComparison):
         require_fixture(MODEL)
         require_fixture(CAM_MOTION)
         cls.sequence = "0,1,2,1"
-        cls.on_proc, cls.on = timeline_dump("cache-on.json", "--timeline-scrub", cls.sequence,
+        cls.on_proc, cls.on = timeline_dump("cache-on.json", "--scrub", cls.sequence,
                                             "--camera-aspect", ASPECT_TEXT)
-        cls.off_proc, cls.off = timeline_dump("cache-off.json", "--timeline-scrub", cls.sequence,
+        cls.off_proc, cls.off = timeline_dump("cache-off.json", "--scrub", cls.sequence,
                                               "--no-frame-cache", "--camera-aspect", ASPECT_TEXT)
         cls.ref_proc, cls.rows = camera_dump("cache-ref.jsonl", CAM_MOTION, [0, 1, 2])
 
@@ -496,7 +496,7 @@ class NoSecondCameraCopyTest(CameraComparison):
             self.assertEqual(left["camera"]["matrix_sha256"], right["camera"]["matrix_sha256"])
 
     def test_the_camera_does_not_come_from_the_cache(self):
-        proc, data = timeline_dump("cache-corrupt.json", "--timeline-scrub", self.sequence,
+        proc, data = timeline_dump("cache-corrupt.json", "--scrub", self.sequence,
                                    "--camera-aspect", ASPECT_TEXT,
                                    env={"MMDM_TIMELINE_CACHE_CORRUPT": "off-by-one"})
         self.assertEqual(proc.returncode, 1, "票 15 的缓存守卫必须仍然红：%s" % text_of(proc))

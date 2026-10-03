@@ -129,46 +129,6 @@ void settle_layout(QApplication &app, QWidget &window) {
 
 }  // namespace
 
-std::string gizmo_usage_text() {
-    return std::string(
-"  --gizmo-dump <file.json>   无头数据路径：把 --gizmo-op 里的脚本逐条跑一遍，报「命中了哪根骨、\n"
-"                             走的是哪个判据（bone/bounds）、拖拽输出变换的指纹、写回缝（motion_set_key /\n"
-"                             motion_delete_key）的结论与产物字节的 sha256」，并写成 JSON\n"
-"  --gizmo-probe              无头控件路径：同一棵骨架 + 真的鼠标事件喂给视口控件，然后再跑一次\n"
-"                             无头孪生并逐位对照指纹（只跑鼠标 op：pick / select / hit / drag / grab）\n"
-"  --gizmo-window             真窗口闭环：真窗口 + QRhiWidget，鼠标事件交给 Qt 自己投递，逐条跑\n"
-"                             pick / select / hit / drag / grab；每一条编辑之后重新装配（会话当前那一帧的\n"
-"                             求值结果）并重传给渲染，所以画面跟着动。需要真窗口（QT_QPA_PLATFORM=windows；\n"
-"                             offscreen 下拿不到 RHI ⇒ 点名失败、不写任何 PNG）\n"
-"  --gizmo-shot <file.png>    只在 --gizmo-window 下：跑完之后那张帧缓冲截图的 PNG（给眼睛看，不是验收）\n"
-"  --gizmo-shot-before <file.png>  只在 --gizmo-window 下：第一个 op 之前那张（给眼睛对比）\n"
-"  --gizmo-op <op>            脚本 op（可重复、按顺序执行）：\n"
-"                               pick:<x>,<y>\n"
-"                               select:<骨下标>\n"
-"                               drag:<handle>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>\n"
-"                               scrub:<帧>\n"
-"                               setkey:<骨名>:<帧>:<tx,ty,tz>:<rx,ry,rz,rw>\n"
-"                               delkey:<骨名>:<帧>\n"
-"                               hit:<mode>:<x>,<y>\n"
-"                               keypose:<骨名>:<帧>\n"
-"                               undo / redo              （一步撤销/重做；一次手势 = 一步，无参数）\n"
-"                               grab:<mode>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1>\n"
-               "                             mode=" + gizmo_handle_mode_list() +
-               "（平移手柄 / 旋转手柄；hit 与 grab 用它）\n"
-               "                             handle=" + gizmo_handle_list() +
-               " space=world|local constraint=axis|plane|view\n"
-               "                             snap=0 表示不吸附（否则是平移步长 / 旋转度数的步长）\n"
-               "                             setkey/delkey 的参数与命令行的 motion_set_key / motion_delete_key 同一套\n"
-"  --ik-graph <file.ikgraph>   把这个约束图交给这个会话持有：有了它，「抓 IK 骨的平移手柄」才是一条\n"
-"                             接管手势（写键 + 图里落一条标记，一个事务，撤销时两处一起回退）。没有它 ⇒\n"
-"                             摘要写点名的 graph=absent，接管这件事不成立\n"
-"  --ik-graph-out <file>       跑完之后把会话那份图的文本写到这里（判据拿它与命令行在同一张图上做出的\n"
-"                             结果逐字节对账）\n"
-               "  --gizmo-radius <f>         骨骼胶囊半径（MMD 单位；默认 " + json::number(kBonePickRadius) +
-               "）\n"
-                              "（--frame 默认 = --start；--profile 默认 none = 纯 FK 求值）\n");
-}
-
 namespace {
 
 //   入口名**就是**这一族的形态（不再有"模式开关"那个概念）：三个入口一份声明，形态由名字给定。
@@ -451,7 +411,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
 
     if (!args.shot_before_path.isEmpty()) {
         const FramebufferShot shot = save_framebuffer_png(viewport->grabFramebuffer(), args.shot_before_path,
-                                                          QString::fromUtf8("--gizmo-shot-before"));
+                                                          QString::fromUtf8("shot-before"));
         if (!shot.ok) {
             std::fprintf(stderr, "%s\n", shot.failure.toStdString().c_str());
             std::fprintf(stderr, "[FAIL] gizmo window: 编辑之前那张图没落下（rc=1）\n");
@@ -511,7 +471,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
 
     if (!args.shot_path.isEmpty()) {
         const FramebufferShot shot = save_framebuffer_png(viewport->grabFramebuffer(), args.shot_path,
-                                                          QString::fromUtf8("--gizmo-shot"));
+                                                          QString::fromUtf8("shot"));
         if (!shot.ok) {
             std::fprintf(stderr, "%s\n", shot.failure.toStdString().c_str());
             std::fprintf(stderr, "[FAIL] gizmo window: 跑完之后那张图没落下（rc=1）\n");

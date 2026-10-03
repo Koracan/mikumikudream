@@ -117,8 +117,8 @@ def run_cli(*argv, **kwargs):
 def cli_materialize_motion(model, motion, out):
     dump = work("cli-motion/materialize.json")
     os.makedirs(os.path.dirname(absolute(dump)), exist_ok=True)
-    return run_cli("--timeline-dump", dump, "--model", model, "--motion", motion,
-                   "--profile", "none", "--timeline-scrub", "0", "--project-write-motion", out,
+    return run_cli("timeline_dump", "--output", dump, "--model", model, "--motion", motion,
+                   "--profile", "none", "--scrub", "0", "--project-write-motion", out,
                    exe=gui_environment().exe)
 
 
@@ -148,8 +148,8 @@ def params_text(step):
 
 
 def two_commands(model, motion, product, cli_dir, start, end):
-    return ("  GUI : mmdm_gui.exe --window-probe --profile none --window-op open-model:%s \\\n"
-            "                     --window-op open-motion:%s --window-op export-baked-vmd:%s\n"
+    return ("  GUI : mmdm_gui.exe window_probe --profile none --op open-model:%s \\\n"
+            "                     --op open-motion:%s --op export-baked-vmd:%s\n"
             "  CLI : mmdm.exe bake --model %s --motion %s --output-dir %s --start %d --end %d --physics off"
             % (model, motion, product, model, motion, cli_dir, start, end))
 
@@ -587,7 +587,7 @@ class ContractTest(unittest.TestCase):
         self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）" % blob)
 
     def test_the_new_op_is_named_in_the_grammar_and_in_the_help(self):
-        proc = run_raw("--window-probe", "--window-op", "bogus-op:text")
+        proc = run_raw("window_probe", "--op", "bogus-op:text")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("export-baked-vmd:<path>", blob,
@@ -652,10 +652,10 @@ class RealAssetsTest(unittest.TestCase):
 
     def test_the_real_export_is_byte_identical_to_the_cli_product(self):
         self.assertEqual(self.cli.returncode, 0, text_of(self.cli))
-        note = ("  GUI : mmdm_gui.exe --window-probe --profile none --window-op open-model:%s \\\n"
-                "                     --window-op open-motion:%s --window-op export-baked-vmd:%s\n"
-                "  CLI : mmdm_gui.exe --timeline-dump <dump.json> --model %s --motion %s --profile none \\\n"
-                "                     --timeline-scrub 0 --project-write-motion %s   （物化同一批动作字节）\n"
+        note = ("  GUI : mmdm_gui.exe window_probe --profile none --op open-model:%s \\\n"
+                "                     --op open-motion:%s --op export-baked-vmd:%s\n"
+                "  CLI : mmdm_gui.exe timeline_dump --output <dump.json> --model %s --motion %s --profile none \\\n"
+                "                     --scrub 0 --project-write-motion %s   （物化同一批动作字节）\n"
                 "        mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d --physics off"
                 % (self.model, self.motion, self.product, self.model, self.motion, self.materialized,
                    self.model, self.materialized, self.cli_dir, self.end))

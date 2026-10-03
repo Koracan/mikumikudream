@@ -71,11 +71,11 @@ def run_probe(*ops, **kwargs):
     profile = kwargs.pop("profile", "none")
     if kwargs:
         raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
-    argv = ["--window-probe"]
+    argv = ["window_probe"]
     if profile is not None:
         argv += ["--profile", profile]
     for op in ops:
-        argv += ["--window-op", op]
+        argv += ["--op", op]
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -210,9 +210,9 @@ class EveryTriggerProducesExactlyOneLogLineTest(unittest.TestCase):
         cls.ops.insert(cls.ops.index("trigger:mmdm_action_keypose"), "select:0")
         os.makedirs(TMP, exist_ok=True)
         cls.project = os.path.join(TMP, "trigger-all.project.json")
-        seed = run_raw("--timeline-dump", os.path.join(TMP, "trigger-all-seed.json"),
+        seed = run_raw("timeline_dump", "--output", os.path.join(TMP, "trigger-all-seed.json"),
                        "--model", FIXTURE_MODEL, "--motion", FIXTURE_MOTION, "--profile", "none",
-                       "--timeline-scrub", "0", "--project-save", cls.project)
+                       "--scrub", "0", "--project-save", cls.project)
         if seed.returncode != 0:
             raise AssertionError("造不出「打开工程」那一项要用的工程文件：\n%s" % text_of(seed))
         cls.saved = os.path.join(TMP, "trigger-all-saved.project.json")
@@ -420,7 +420,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(steps(proc)[-1]["state_fields"]["selected_bone"], "-1", blob)
 
     def test_an_unknown_op_is_refused_by_name_at_parse_time(self):
-        proc = run_raw("--window-probe", "--window-op", "bogus-op:text")
+        proc = run_raw("window_probe", "--op", "bogus-op:text")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, "未知 op 文本 = 解析期拒绝（rc=2）：\n%s" % blob)
         self.assertIn("bogus-op:text", blob, blob)
@@ -428,24 +428,39 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn("trigger:<动作稳定名>", blob, "报错里要给出语法：\n%s" % blob)
 
     def test_an_unknown_action_name_is_refused_by_name(self):
-        proc = run_raw("--window-probe", "--window-op", "trigger:mmdm_action_no_such_action")
+        proc = run_raw("window_probe", "--op", "trigger:mmdm_action_no_such_action")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("mmdm_action_no_such_action", blob, blob)
         self.assertIn("mmdm_action_new_project", blob, "报错里要列出清单：\n%s" % blob)
 
-    def test_the_window_mode_is_mutually_exclusive_with_the_other_modes(self):
-        proc = run_raw("--window-probe", "--window-op", "trigger:mmdm_action_new_project", "--smoke-test")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 1, blob)
-        self.assertIn("--smoke-test", blob, blob)
-        self.assertIn("不能与 --window-probe 同时用", blob, blob)
-
-    def test_the_window_probe_needs_at_least_one_op(self):
-        proc = run_raw("--window-probe")
+    def test_another_family_s_parameter_is_refused_by_name_and_nothing_happens(self):
+        #   互斥不再由一份手抄的名单表达：入口表里没声明的参数一律**点名拒绝**（rc=2），
+        #   拒绝 = 什么都没做（stdout 空、一个窗口都不建）。
+        proc = run_raw("window_probe", "--op", "trigger:mmdm_action_new_project", "--smoke-test")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("一个 --window-op 都没给", blob, blob)
+        self.assertIn("window_probe", blob, blob)
+        self.assertIn("--smoke-test", blob, blob)
+        self.assertEqual(proc.stdout, "", proc.stdout)
+        self.assertNotIn("[STEP]", blob, "拒绝就是什么都没做：\n%s" % blob)
+
+    def test_the_window_probe_needs_at_least_one_op(self):
+        proc = run_raw("window_probe")
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("window_probe", blob, blob)
+        self.assertIn("--op", blob, blob)
+        self.assertEqual(proc.stdout, "", proc.stdout)
+
+    def test_the_old_window_flags_are_gone_and_say_so_by_name(self):
+        #   这一族的旧 flag 解析器连同它的互斥清单一起删掉了，所以旧拼写只能拿到一句点名拒绝。
+        for spelling in ("--window-probe", "--window-op", "--window-shot"):
+            with self.subTest(flag=spelling):
+                proc = run_raw(spelling, "trigger:mmdm_action_new_project")
+                blob = text_of(proc)
+                self.assertEqual(proc.returncode, 2, blob)
+                self.assertIn(spelling, blob, blob)
 
 
 class FileDialogInjectionTest(unittest.TestCase):
@@ -477,6 +492,112 @@ class FileDialogInjectionTest(unittest.TestCase):
         self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", blob,
                       "没注入时要**点名**那条注入通道（无头下 QFileDialog 会永远等下去）：\n%s" % blob)
         self.assertIn("没有", blob, blob)
+
+
+
+
+# ---- 这一族迁成入口之后的样子：op 脚本是**一个可重复的参数**，旧 flag 解析器连同它的互斥清单已删 ----
+
+#   这一族的三个旧 flag 拼写：删掉解析器之后它们只能拿到一句点名拒绝（rc=2、什么都没做）。
+RETIRED_FLAGS = ("--window-probe", "--window-op", "--window-shot")
+#   旧解析器与它的互斥清单这两个符号：形状判据看的是它们**不再存在**（下面有反证）。
+RETIRED_SYMBOLS = ("parse_window_args", "struct WindowArgs", "WindowArgs")
+
+
+class TheScriptIsOneRepeatableParameterTest(unittest.TestCase):
+    """op 脚本是一个**可重复**的参数：给几次就按顺序跑几次，每条恰好一行命令日志。"""
+
+    def test_the_ops_run_in_the_order_they_were_given(self):
+        ops = ("trigger:mmdm_action_new_project", "trigger:mmdm_action_view_viewport",
+               "trigger:mmdm_action_view_timeline", "trigger:mmdm_action_view_panels")
+        proc = run_probe(*ops)
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 0, blob)
+        self.assertNotIn("[FAIL]", blob)
+        lines = steps(proc)
+        self.assertEqual([step["op"] for step in lines], list(ops),
+                         "[STEP] 的次序/内容与脚本给的 op 不一致：%s" % blob)
+        self.assertEqual([int(step["index"]) for step in lines], list(range(len(ops))),
+                         "op 的序号不是 0 起连续：%s" % blob)
+
+    def test_the_same_op_given_twice_runs_twice(self):
+        #   可重复是**声明自己**的事实（入口表里 op 那一行 repeatable），不是解析器里另列的名单。
+        ops = ("trigger:mmdm_action_view_viewport", "trigger:mmdm_action_view_timeline",
+                "trigger:mmdm_action_view_viewport")
+        proc = run_probe(*ops)
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 0, blob)
+        lines = steps(proc)
+        self.assertEqual([step["op"] for step in lines], list(ops), blob)
+        self.assertEqual(len(lines), 3, blob)
+
+    def test_one_trigger_is_exactly_one_command_log_line(self):
+        proc = run_probe("trigger:mmdm_action_new_project", "trigger:mmdm_action_view_viewport")
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 0, blob)
+        lines = steps(proc)
+        self.assertEqual(len(lines), 2, blob)
+        for step in lines:
+            self.assertEqual(step["log_delta"], "1",
+                             "每条 trigger 恰好一行命令日志：%s" % step["raw"])
+        self.assertEqual(lines[-1]["log_lines"], "2", lines[-1]["raw"])
+
+    def test_a_parameter_that_is_not_declared_repeatable_is_refused_when_given_twice(self):
+        #   与上一条成对：op 可重复，别的参数给两次仍然点名拒绝（同一份声明说了算）。
+        proc = run_raw("window_probe", "--op", "undo", "--op", "redo",
+                       "--profile", "none", "--profile", "stable")
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("--profile", blob, blob)
+        self.assertEqual(proc.stdout, "", proc.stdout)
+
+
+class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
+    """旧 flag 解析器与它手抄的互斥清单都删掉了：旧拼写只剩一句点名拒绝，源码里一个名字都不剩。"""
+
+    def gui_source(self, name):
+        with open(os.path.join(ROOT, "src", "gui", name), encoding="utf-8") as handle:
+            return handle.read()
+
+    def every_gui_source(self):
+        folder = os.path.join(ROOT, "src", "gui")
+        return {name: self.gui_source(name) for name in sorted(os.listdir(folder))
+                if name.endswith((".cpp", ".h"))}
+
+    def test_every_retired_spelling_is_refused_by_name(self):
+        for spelling in RETIRED_FLAGS:
+            with self.subTest(flag=spelling):
+                proc = run_raw(spelling, "trigger:mmdm_action_new_project")
+                blob = text_of(proc)
+                self.assertEqual(proc.returncode, 2,
+                                 "旧拼写 %r 居然还认：%s" % (spelling, blob))
+                self.assertIn(spelling, blob, blob)
+
+    def test_no_argv_source_still_names_a_retired_flag(self):
+        hits = []
+        for name, body in sorted(self.every_gui_source().items()):
+            hits += ["%s: %s" % (name, flag) for flag in RETIRED_FLAGS if '"%s"' % flag in body]
+        self.assertEqual(hits, [],
+                         "这些名字仍然被当成 argv 的名字写着（判据读的是源码本身）：%s" % hits)
+
+    def test_the_old_parser_and_its_request_structure_are_gone(self):
+        hits = []
+        for name, body in sorted(self.every_gui_source().items()):
+            hits += ["%s: %s" % (name, symbol) for symbol in RETIRED_SYMBOLS if symbol in body]
+        self.assertEqual(hits, [],
+                         "这一族的旧解析器（或它的互斥清单）还在：%s" % hits)
+
+    def test_the_entry_table_is_the_only_place_that_declares_this_family_s_parameters(self):
+        #   「没有第二份别的族的参数名名单」这一条在**窗口这一族**上的读数：这一族的参数只有入口表
+        #   声明的那三条（--op / --profile / --shot），而 main.cpp 里只剩"声明之后"的解析。
+        with open(os.path.join(ROOT, "src", "gui", "entries.cpp"), encoding="utf-8") as handle:
+            declaration = handle.read()
+        for param in ("op", "profile", "shot"):
+            self.assertIn('{"%s", ' % param, declaration,
+                          "入口表里没有声明 %r" % param)
+        body = self.gui_source("main.cpp")
+        self.assertIn("window_probe_request_from", body,
+                      "这一族的参数解析应当走入口声明之后的那一段")
 
 
 if __name__ == "__main__":

@@ -125,7 +125,7 @@ def offer_problems(offer_text):
 
 def timeline_run(name, argv):
     os.makedirs(TMP, exist_ok=True)
-    return run_raw("--timeline-dump", os.path.join(TMP, name + ".json"), *argv)
+    return run_raw("timeline_dump", "--output", os.path.join(TMP, name + ".json"), *argv)
 
 
 def log_lines(proc, needle):
@@ -133,7 +133,7 @@ def log_lines(proc, needle):
 
 
 def walkthrough(name, argv):
-    return timeline_run(name, ["--model", MODEL, "--timeline-scrub", "0"] + list(argv))
+    return timeline_run(name, ["--model", MODEL, "--scrub", "0"] + list(argv))
 
 
 class TheLoadLogsPointAtTheirOwnImplementationTest(unittest.TestCase):
@@ -143,7 +143,7 @@ class TheLoadLogsPointAtTheirOwnImplementationTest(unittest.TestCase):
         cls.motion_run = walkthrough("motion", ["--motion", NOT_REPRODUCIBLE_MOTION])
         cls.control_run = walkthrough("reproducible", ["--motion", REPRODUCIBLE_MOTION])
         cls.project = os.path.join(TMP, "cam-authored-project.json")
-        timeline_run("save", ["--model", MODEL, "--timeline-scrub", "0",
+        timeline_run("save", ["--model", MODEL, "--scrub", "0",
                               "--motion", NOT_REPRODUCIBLE_MOTION, "--project-save", cls.project])
         cls.load_run = timeline_run("load", ["--project-load", cls.project])
 

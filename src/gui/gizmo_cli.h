@@ -30,10 +30,6 @@ struct GizmoArgs {
 //   注册表那一份映射要）。互斥不再需要一张手抄的清单：那个参数只有数据路径那个入口声明。
 bool gizmo_request_from(const Entry &entry, const EntryArgs &args, GizmoArgs *out, std::string *message);
 
-//   这一族**还没迁完**的那些旧 flag 的用法文本：帮助的第二段还印着它们，所以这一段也还在。
-//   那一段连同 argv 闸门表里这一族的名字一起，随着旧形态的收尾一起删。
-std::string gizmo_usage_text();
-
 int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv);
 
 }  // namespace gui
