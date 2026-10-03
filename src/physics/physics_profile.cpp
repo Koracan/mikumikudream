@@ -442,12 +442,36 @@ PhysicsProfileLoad resolve_physics_profile_from(const std::string& name_or_path,
     }
 
     result.profile = builtin_physics_profile();
-    result.log.push_back(log_line(
-        LogLevel::Warn,
+    if (is_documented_builtin_profile_name(name_or_path)) {
+        // 文档化的拼写（stable / builtin / builtin-mmd）**就是**"用内置等价物"这句话：允许，但必须留一条
+        // [WARN] 说清"结果是二进制解释的、不是仓库里某个文件解释的"。
+        result.log.push_back(log_line(
+            LogLevel::Warn,
+            "unknown physics profile '" + name_or_path + "': no " + file_name +
+                " found (checked the executable directory's ../profiles/ and MMDM_PROFILES_DIR); using the built-in "
+                "default, NOT a named profile -- the results are then explained by the binary only, not by a file in the "
+                "repo. Pass --profile <path/to/profile.json> or put " + file_name + " under profiles/."));
+        return result;
+    }
+    // 'none' 在别处是一个**有意义的拼写**（会话与 dump_bones 的"不要物理"），它不是一个 profile 名：
+    // 在只认 profile 的入口上它今天静默变成内置默认，那会让"不要物理"看起来像"跑了一个内置世界"。
+    if (name_or_path == "none") {
+        result.errors.push_back(
+            "'none' is not a physics profile: it is the spelling for **no physics** in the session "
+            "(mmdm_gui --profile none) and in dump_bones. This entry has its own switch for that (bake: "
+            "--physics off); drop --profile to use the repository's named profile instead. There is no "
+            "none.json to look for.");
+        return result;
+    }
+    // 别的名字一律**点名拒绝**（T05）：静默退回内置默认会让「名字打错」看起来像「跑成功了」，而且产物里
+    // 会记着一个从来没被读过的 profile 名 —— "用内置"必须是一句显式的话（就是上面那几个拼写）。
+    result.errors.push_back(
         "unknown physics profile '" + name_or_path + "': no " + file_name +
-            " found (checked the executable directory's ../profiles/ and MMDM_PROFILES_DIR); using the built-in "
-            "default, NOT a named profile -- the results are then explained by the binary only, not by a file in the "
-            "repo. Pass --profile <path/to/profile.json> or put " + file_name + " under profiles/."));
+        " found (checked the executable directory's ../profiles/ and MMDM_PROFILES_DIR) -- a name that is not found "
+        "is refused by name, never silently replaced by the built-in default: the run would then be explained by "
+        "the binary while its record names a profile that was never read. Pass --profile <path/to/profile.json>, "
+        "put " + file_name + " under profiles/, or say 'builtin' (or 'stable' / 'builtin-mmd') to ask for the "
+        "built-in equivalent on purpose.");
     return result;
 }
 
@@ -509,6 +533,44 @@ std::string current_executable_dir() {
     if (code) return std::string();
     return path.parent_path().string();
 #endif
+}
+
+// 内置默认那份 profile 的**规范文本**：字段全列、顺序固定，供"内置来源"的指纹用。
+// （内置默认不是文件，没有字节可 hash；这样「profile 变了 sha 就变」仍然成立，日志里也说清了这一点。）
+// 它只有这一份实现：会话（窗口）与烘焙各自算一次这个指纹，两处各写一遍就会漂。
+std::string builtin_profile_canonical_text(const PhysicsProfile& profile) {
+    char buffer[1024];
+    std::snprintf(buffer, sizeof(buffer),
+                  "mmdm.builtin.physics.profile/2\nname=%s\nversion=%s\nframe_rate=%.9g\nsubsteps.default=%d\n"
+                  "gravity=%.9g,%.9g,%.9g\nsolver.iterations=%d\nsolver.split_impulse=%d\n"
+                  "solver.split_impulse_penetration_threshold=%.9g\nerp=%.9g\nerp2=%.9g\n"
+                  "sleeping.linear_threshold=%.9g\nsleeping.angular_threshold_deg=%.9g\n"
+                  "sleeping.disable_deactivation=%d\nadditional_damping.enabled=%d\n"
+                  "additional_damping.factor=%.9g\nadditional_damping.linear_threshold_sqr=%.9g\n"
+                  "additional_damping.angular_threshold_sqr=%.9g\n"
+                  "joints.disable_collisions_between_linked_bodies=%d\n"
+                  "preroll.blend_steps=%d\npreroll.hold_steps=%d\n",
+                  profile.name.c_str(), profile.version.c_str(), static_cast<double>(profile.frame_rate),
+                  profile.substeps, static_cast<double>(profile.gravity.x), static_cast<double>(profile.gravity.y),
+                  static_cast<double>(profile.gravity.z), profile.solver.iterations,
+                  profile.solver.split_impulse ? 1 : 0,
+                  static_cast<double>(profile.solver.split_impulse_penetration_threshold),
+                  static_cast<double>(profile.erp), static_cast<double>(profile.erp2),
+                  static_cast<double>(profile.sleeping.linear_threshold),
+                  static_cast<double>(profile.sleeping.angular_threshold_deg),
+                  profile.sleeping.disable_deactivation ? 1 : 0, profile.additional_damping.enabled ? 1 : 0,
+                  static_cast<double>(profile.additional_damping.factor),
+                  static_cast<double>(profile.additional_damping.linear_threshold_sqr),
+                  static_cast<double>(profile.additional_damping.angular_threshold_sqr),
+                  profile.joints.disable_collisions_between_linked_bodies ? 1 : 0,
+                  profile.preroll.blend_steps, profile.preroll.hold_steps);
+    return std::string(buffer);
+}
+
+// 文档化的"用内置等价物"拼写：名字查不到时**只有**这几个允许退回内置默认（命令行的 --profile 解析与
+// 所有入口共用这一份名单 —— 名单分两处就会漂）。
+bool is_documented_builtin_profile_name(const std::string& name_or_path) {
+    return name_or_path == "stable" || name_or_path == "builtin" || name_or_path == "builtin-mmd";
 }
 
 PhysicsProfileLoad resolve_physics_profile(const std::string& name_or_path) {

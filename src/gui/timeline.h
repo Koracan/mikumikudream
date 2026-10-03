@@ -155,6 +155,12 @@ struct TimelineRun {
     bool frame_cache = true;
     std::string profile;
     std::string profile_origin;
+    // **身份**（T05）：交给导出时必须交的是"我解析到的**那一份**"，不是它的名字 —— 名字会重新解析，
+    // 而同名的另一份文件就漂到别处去了。来自文件 = 那条路径；来自内置默认 = 本次请求的那个拼写
+    // （文档化的 stable / builtin / builtin-mmd：在同一套查找下它仍然解析到内置默认）。
+    std::string profile_handover;
+    // 那一份的**来源指纹**（来自文件 = 文件字节的 sha256；来自内置默认 = 规范文本的 sha256）。
+    std::string profile_sha256;
     int substeps = 0;
     double step_seconds = 0.0;
     bool physics_advanced = false;             // 有没有真的物理步进器

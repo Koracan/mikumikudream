@@ -183,36 +183,8 @@ void remove_staging_file(const std::string& path) {
     std::filesystem::remove(std::filesystem::path(io::utf8_to_wide(path)), ignored);
 }
 
-// 内置默认 profile 的**规范文本**：字段全列、顺序固定，供 manifest 的 profile_sha256 用。
-// （内置默认不是文件，没有字节可 hash；这样「profile 变了 sha 就变」仍然成立，而且日志里说清了这一点。）
-std::string builtin_profile_canonical_text(const PhysicsProfile& profile) {
-    char buffer[1024];
-    std::snprintf(buffer, sizeof(buffer),
-                  "mmdm.builtin.physics.profile/2\nname=%s\nversion=%s\nframe_rate=%.9g\nsubsteps.default=%d\n"
-                  "gravity=%.9g,%.9g,%.9g\nsolver.iterations=%d\nsolver.split_impulse=%d\n"
-                  "solver.split_impulse_penetration_threshold=%.9g\nerp=%.9g\nerp2=%.9g\n"
-                  "sleeping.linear_threshold=%.9g\nsleeping.angular_threshold_deg=%.9g\n"
-                  "sleeping.disable_deactivation=%d\nadditional_damping.enabled=%d\n"
-                  "additional_damping.factor=%.9g\nadditional_damping.linear_threshold_sqr=%.9g\n"
-                  "additional_damping.angular_threshold_sqr=%.9g\n"
-                  "joints.disable_collisions_between_linked_bodies=%d\n"
-                  "preroll.blend_steps=%d\npreroll.hold_steps=%d\n",
-                  profile.name.c_str(), profile.version.c_str(), static_cast<double>(profile.frame_rate),
-                  profile.substeps, static_cast<double>(profile.gravity.x), static_cast<double>(profile.gravity.y),
-                  static_cast<double>(profile.gravity.z), profile.solver.iterations,
-                  profile.solver.split_impulse ? 1 : 0,
-                  static_cast<double>(profile.solver.split_impulse_penetration_threshold),
-                  static_cast<double>(profile.erp), static_cast<double>(profile.erp2),
-                  static_cast<double>(profile.sleeping.linear_threshold),
-                  static_cast<double>(profile.sleeping.angular_threshold_deg),
-                  profile.sleeping.disable_deactivation ? 1 : 0, profile.additional_damping.enabled ? 1 : 0,
-                  static_cast<double>(profile.additional_damping.factor),
-                  static_cast<double>(profile.additional_damping.linear_threshold_sqr),
-                  static_cast<double>(profile.additional_damping.angular_threshold_sqr),
-                  profile.joints.disable_collisions_between_linked_bodies ? 1 : 0,
-                  profile.preroll.blend_steps, profile.preroll.hold_steps);
-    return std::string(buffer);
-}
+// 内置默认的规范文本（`builtin_profile_canonical_text`）住在 physics_profile.cpp：
+// 会话（窗口）与这里各自要算一次同一个指纹，两处各写一份就会漂。
 
 
 struct LocalPose {
@@ -426,6 +398,11 @@ Operator make_bake_operator() {
         {"output", false, true, "alias of --output-dir (at most one of the two)"},
         {"profile", false, true,
          "physics profile name or .json path (default: the built-in equivalent of profiles/stable.json, with a warning)"},
+        {"profile-sha256", false, true,
+         "the caller's expectation for the profile's fingerprint (the sha256 of the file's bytes, or of the built-in "
+         "values' canonical text): it must equal the fingerprint of the profile this run actually read, else the bake "
+         "refuses instead of baking with a profile nobody asked for. This is how a session hands its profile over "
+         "(path + fingerprint + effective values), so a file that changed since the session resolved it is caught here"},
         {"substeps", false, true,
          "physics substeps per frame (default: the profile's own default); needs --physics on"},
         {"start", false, true,
@@ -531,6 +508,31 @@ Operator make_bake_operator() {
         if (profile.origin == PhysicsProfile::Origin::BuiltinDefault && !profile_param.empty()) {
             warn("bake.physics_profile_builtin_default: --profile '" + profile_param +
                  "' could not be located as a file, so the built-in default was used instead (see the WARN above)");
+        }
+
+        // 调用方交过来的**身份**（T05）：这一趟真正读到的那一份必须与它给的那个指纹逐位相同。窗口可以在
+        // 盘上那份 profile 被改过之后才导出 —— 那时"按路径再读一份"会静默换成另一份内容，产物就不再是
+        // 窗口里看见的那个世界。对不上就点名拒绝，一个字节都不写。
+        const std::string expected_profile_sha = get("profile-sha256");
+        if (!expected_profile_sha.empty()) {
+            std::string fingerprint_error;
+            const std::string actual_profile_sha = profile_source_sha256(profile, &fingerprint_error);
+            if (actual_profile_sha.empty()) {
+                return fail("cannot hash the physics profile this run resolved (" +
+                            (profile.source_path.empty() ? std::string("built-in default") : profile.source_path) +
+                            "): " + fingerprint_error);
+            }
+            if (actual_profile_sha != expected_profile_sha) {
+                return fail("--profile-sha256 expects " + expected_profile_sha +
+                            ", but the profile this run resolved (" + profile.origin_name() + ": " +
+                            (profile.source_path.empty() ? std::string("built-in default") : profile.source_path) +
+                            ") is " + actual_profile_sha +
+                            " -- the profile the caller resolved and the one this run would read are not the same "
+                            "bytes (the file changed since, or the expectation is wrong); refusing instead of baking "
+                            "with a profile nobody asked for");
+            }
+            info("bake: the profile fingerprint handed over by the caller matches the one this run read: " +
+                 actual_profile_sha);
         }
 
         int substeps = profile.substeps;
@@ -1102,14 +1104,15 @@ Operator make_bake_operator() {
         manifest.physics.has_start_frame = true;
         manifest.physics.start_frame = start;
 
-        std::string profile_sha;
-        if (profile.origin != PhysicsProfile::Origin::BuiltinDefault && !profile.source_path.empty()) {
-            profile_sha = sha256_file(profile.source_path, &hash_error);
-            if (profile_sha.empty()) {
-                return fail_bake("cannot hash the physics profile '" + profile.source_path + "': " + hash_error);
-            }
-        } else {
-            profile_sha = sha256_text(builtin_profile_canonical_text(profile));
+        // 指纹只有一处实现（report/manifest.cpp 的 profile_source_sha256）：会话交过来的那个数与这里
+        // 记下的那个数必须是同一条规则算出来的。
+        std::string profile_sha = profile_source_sha256(profile, &hash_error);
+        if (profile_sha.empty()) {
+            return fail_bake("cannot hash the physics profile '" +
+                             (profile.source_path.empty() ? std::string("(built-in default)") : profile.source_path) +
+                             "': " + hash_error);
+        }
+        if (profile.origin == PhysicsProfile::Origin::BuiltinDefault) {
             warn("bake.profile_sha256_from_builtin: the physics profile is the built-in default, so "
                  "manifest.physics.profile_sha256 is the sha256 of its canonical text (no file bytes exist); it "
                  "changes only when the compiled-in values change");

@@ -1415,7 +1415,11 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         params["physics"] = "off";
     } else {
         params["physics"] = "on";
-        params["profile"] = meta.profile;
+        // **身份**（T05）：交给算子的是会话**解析到的那一份**（来自文件 = 那条路径；来自内置默认 = 本次
+        // 请求的那个拼写），外加它的来源指纹。只交名字（meta.profile 是 profile 的 name 字段）就等于让
+        // 算子按名字重新解析一次 —— 同名的另一份文件会让导出的世界不是窗口里那个。
+        params["profile"] = meta.profile_handover.empty() ? meta.profile : meta.profile_handover;
+        if (!meta.profile_sha256.empty()) params["profile-sha256"] = meta.profile_sha256;
         params["substeps"] = std::to_string(meta.substeps);
     }
     std::string params_text;

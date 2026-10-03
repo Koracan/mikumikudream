@@ -11,6 +11,7 @@
 #include "physics/physics_inputs.h"
 #include "physics/physics_profile.h"
 #include "physics/physics_stepper_factory.h"
+#include "report/manifest.h"   // profile_source_sha256：会话交给导出的那个指纹只有这一处实现
 #include "report/sha256.h"
 
 #include <algorithm>
@@ -953,9 +954,19 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                         "东西都不可比");
         }
         profile_label = loaded.profile.name;
-        owned_stepper_ = make_bullet_physics_stepper(loaded.profile);
         meta_.profile = loaded.profile.name;
         meta_.profile_origin = loaded.profile.origin_name();
+        // **身份**（T05）：解析到的路径（内置默认没有路径 ⇒ 交本次请求的那个拼写）+ 那一份的来源指纹。
+        // 只交名字就等于让导出**按名字重新解析一次** —— 同名的另一份文件会让"窗口里看见的"与"导出的"
+        // 变成两个世界（实测：窗口用路径给的那一份，导出却按名字解析到另一份同名文件）。
+        meta_.profile_handover = loaded.profile.is_named_file() ? loaded.profile.source_path : request_.profile;
+        std::string profile_sha_error;
+        meta_.profile_sha256 = profile_source_sha256(loaded.profile, &profile_sha_error);
+        if (meta_.profile_sha256.empty()) {
+            return fail("物理 profile '" + request_.profile + "' 的来源指纹算不出来（" + profile_sha_error +
+                        "）：没有指纹就没有身份，导出会退化成「按名字再解析一次」—— 拒绝，不建会话。");
+        }
+        owned_stepper_ = make_bullet_physics_stepper(loaded.profile);
         inputs = resolve_physics_inputs(loaded.profile, request_.substeps);
         meta_.substeps = inputs.substeps;
         meta_.step_seconds = inputs.step_seconds;
