@@ -46,3 +46,14 @@
       在文档里写明英文那份的说明文字仍是中文。
   不许出现第三种状态：判据假装判了整份，而散文其实只有中文。
 
+
+- 2026-10-03（技术负责人，票 06 用「PATH 里没有 Qt」的环境跑整档时实测到）：**又一条判据依赖机器环境。**
+  tests/test_03_qt_whitelist.py::TheWhitelistIsCrossCheckedTest::test_a_windeployqt_candidate_with_no_place_to_go_is_red
+  那一臂跑 windeployqt.exe，而 windeployqt **通过环境里的 PATH 解析依赖**：PATH 里没有 Qt 时它列出的候选是
+  13 个而不是 14 个，于是「弹掉 dxcompiler.dll 必须 rc=2」这件事根本没发生，它报「双向核对通过」并返回 rc=0，
+  判据红。隔离实测：同一棵树，PATH 里有 Qt → 7 绿；PATH 里没有 Qt → 6 绿 1 红。
+  与票 06 刚修掉的那条同类：**起外部 exe 的判据必须自己把 Qt 的 bin 目录前置**，不许吃环境里现成的 PATH。
+  本票处置：给那条臂同样的显式 Qt 路径（或让 windeployqt 的调用走仓里已有的那套环境构造），
+  并且**证明方式要能抓住这件事**：在 PATH 里没有 Qt 的 shell 里跑绿 + 一条「弹掉一个真被用到的 dll 必须红」的反证。
+  顺带记一条方法：**「PATH 里没有 Qt」应当成为收尾时的一个常规读数** —— 它一次就抓出两条环境依赖。
+
