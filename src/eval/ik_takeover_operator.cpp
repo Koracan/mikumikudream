@@ -436,6 +436,8 @@ Operator make_ik_takeover_operator() {
         {"chain", false, true,
          "which chain this takeover is about (the window's grab-the-IK-bone-handle gesture): the IK bone's own name, a constraint name, or a constraint index. Only that gesture uses it"},
     };
+    op.poll = needs_context(kNeedsWindow | kNeedsSession | kNeedsIkConstraintGraph, op.name);
+    op.writes_edit_data = true;
     op.execute = [](const Params& params) { return run_ik_takeover_execute(params); };
     op.invoke = [](const Params& params, InteractionContext& ctx) { return run_ik_takeover_invoke(params, ctx); };
     return op;

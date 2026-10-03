@@ -422,16 +422,20 @@ class StructureTest(unittest.TestCase):
         self.assertNotIn('"unknown operator: " + name', cli,
                          "CLI 前端不许再自己拼那份文本（翻译成 rc 与输出即可）")
 
-    def test_the_three_refusals_share_one_expression_in_the_python_front_end(self):
+    def test_every_refusal_of_the_python_front_end_is_the_same_expression(self):
         text = self.read("src/cli/embedded_python.cpp")
-        for needle in ("raise_refusal(g_unknown_operator_error, name, result);",
-                       "raise_refusal(g_invalid_params_error, name, result);",
-                       "raise_refusal(g_flag_scope_error, name, result);"):
-            self.assertIn(needle, text, "三种拒绝必须是同一条表达：%s" % needle)
+        refusals = ("raise_refusal(g_unknown_operator_error, name, result);",
+                    "raise_refusal(g_invalid_params_error, name, result);",
+                    "raise_refusal(g_flag_scope_error, name, result);",
+                    "raise_refusal(g_context_refused_error, name, result);")
+        for needle in refusals:
+            self.assertIn(needle, text, "每一种拒绝都必须是同一条表达：%s" % needle)
         for name in ("class FlagScopeError(RuntimeError):", "class InvalidParamsError(KeyError):",
-                     "class UnknownOperatorError(KeyError):"):
+                     "class UnknownOperatorError(KeyError):", "class ContextRefusedError(RuntimeError):"):
             self.assertIn(name, text, "拒绝类的定义必须在嵌入 Python 前端里：%s" % name)
-        self.assertEqual(text.count("exit_code = 2"), 3, "三种拒绝的码必须是同一个数（rc=2）")
+        # 四种拒绝 = 四条类定义 = 四个 rc=2（多一种拒绝而少一个类，或反过来，都红）。
+        self.assertEqual(text.count("exit_code = 2"), len(refusals),
+                         "每一种拒绝的码必须是同一个数（rc=2）")
 
 
 if __name__ == "__main__":

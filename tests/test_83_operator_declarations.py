@@ -1,0 +1,308 @@
+#!/usr/bin/env python3
+"""算子自己声明的那三件事（poll / 可见性 / 写编辑数据）与「执行路径是一次调用的参数」。
+
+判的是行为与集合，不是措辞：
+
+* 一个算子能在执行前被问「在这个上下文里能跑吗」；答否时给一行具名理由，**且不执行**
+  （退出码 2，磁盘上不留任何产物 —— 连半个文件都没有）。
+* 缺窗口 / 缺会话 / 缺约束图三种情形各有自己的理由，且三种都能被**同一个**前端 API 问到。
+* execute 与 invoke 是同一次调用的参数，默认 execute；两条路产出的编辑仍然逐位相同。
+* 交互上下文能复制成一份可变副本、改一个字段当这一次调用用，原上下文不受影响；副本**绕不过** poll。
+* 同一句拒绝只有一处实现（句子的原文从跑着的二进制里读回来，不在这个文件里抄一遍）。
+"""
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+BUILD = os.environ.get("MMDM_BUILD") or os.path.join(ROOT, "build")
+MMDM = os.environ.get("MMDM_EXE") or os.path.join(BUILD, "mmdm.exe")
+UNIT = os.path.join(BUILD, "motion_edit_invoke_identity_test.exe")
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
+MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
+BONE = "左足ＩＫ"
+FRAME = "15"
+TRANSLATION = "0.25,-0.5,0.125"
+TMP = os.path.join(BUILD, "test-tmp", "t83-operator-declarations")
+WORK = os.path.join(TMP, "unit")
+UNIT_HINT = ("先 build（或设 MMDM_BUILD）：目标名 motion_edit_invoke_identity_test，"
+             "声明在 src/operators/CMakeLists.txt")
+
+#: 该单测二进制的总检查数（与 tests/test_32_invoke_identity.py 里的那个数同源）。
+UNIT_CHECKS = 44
+
+#: 被判的三件事之所以必须可见的地方：单测二进制把它们一行一行打出来。
+DECL_PREFIX = "decl: "
+
+
+def source_files(root):
+    found = []
+    for base, _dirs, names in os.walk(os.path.join(root, "src")):
+        for name in names:
+            if name.endswith((".cpp", ".h")):
+                found.append(os.path.join(base, name))
+    return sorted(found)
+
+
+def read(path):
+    with open(path, encoding="utf-8", errors="replace", newline="") as handle:
+        return handle.read()
+
+
+def locate(root, needle):
+    """这句拒绝写在哪些源文件里（相对路径）。"""
+    return sorted(os.path.relpath(path, root).replace(os.sep, "/")
+                  for path in source_files(root) if needle in read(path))
+
+
+def run_unit(name):
+    """跑单测二进制（它验的正是「真的交互入口」），返回它的输出与退出码。"""
+    out_dir = os.path.join(WORK, name)
+    shutil.rmtree(out_dir, ignore_errors=True)
+    os.makedirs(out_dir, exist_ok=True)
+    argv = [UNIT, MODEL, MOTION, out_dir, BONE, FRAME,
+            "0.25", "-0.5", "0.125", "0.0", "0.0", "0.25881905", "0.96592583"]
+    proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=900)
+    return proc, proc.stdout + proc.stderr
+
+
+def decl_lines(text):
+    """单测二进制打出来的那几行（不论过没过），每行剥掉 'decl: ' 前缀。"""
+    out = []
+    for line in text.splitlines():
+        for tag in ("[ ok ] ", "[FAIL] "):
+            if line.startswith(tag + DECL_PREFIX):
+                out.append(line[len(tag) + len(DECL_PREFIX):])
+                break
+    return out
+
+
+def ran(text):
+    """其中**过了**的那几行。"""
+    return [line[len("[ ok ] " + DECL_PREFIX):] for line in text.splitlines()
+            if line.startswith("[ ok ] " + DECL_PREFIX)]
+
+
+def reason_after(lines, marker):
+    for line in lines:
+        if line.startswith(marker):
+            return line[len(marker):].strip()
+    return ""
+
+
+def sentence_of(reason):
+    """把 '<算子名>: refusing: …' 里的那半句取出来：那是**源码里那一个字面量**。"""
+    at = reason.find(": refusing: ")
+    return reason[at + len(": refusing: "):] if at >= 0 else ""
+
+
+def run_mmdm(*argv, timeout=600):
+    os.makedirs(TMP, exist_ok=True)
+    return subprocess.run([MMDM, *argv], capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=timeout, cwd=ROOT)
+
+
+def text_of(proc):
+    return proc.stdout + proc.stderr
+
+
+def write_script(name, body):
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, name)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(body)
+    return path
+
+
+def edit_call(entry, output_path):
+    return ("mmdm.{entry}('motion_set_key', model={model!r}, motion={motion!r}, output={output!r}, "
+            "bone={bone!r}, frame={frame!r}, translation={translation!r})".format(
+                entry=entry, model=MODEL, motion=MOTION, output=output_path, bone=BONE,
+                frame=FRAME, translation=TRANSLATION))
+
+
+class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
+    """Python 前端：它不自己判断「这个算子在这儿能不能用」，问算子的 poll。"""
+
+    def test_the_positive_control_writes_the_product(self):
+        out = os.path.join(TMP, "control.vmd")
+        if os.path.exists(out):
+            os.remove(out)
+        script = write_script("control.py", "import mmdm\n" + edit_call("execute_operator", out) + "\n")
+        proc = run_mmdm("-b", "--python", script)
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        self.assertTrue(os.path.isfile(out),
+                        "正控组本身没写出产物：这条判据就无法证明「拒绝下不落产物」：%s" % text_of(proc))
+
+    def test_a_refused_invoke_exits_two_and_produces_no_artefact_at_all(self):
+        out = os.path.join(TMP, "must_not_exist.vmd")
+        if os.path.exists(out):
+            os.remove(out)
+        script = write_script("refused.py",
+                              "import mmdm\n" + edit_call("invoke_operator", out) + "\n")
+        proc = run_mmdm("-b", "--python", script)
+        self.assertEqual(proc.returncode, 2,
+                         "poll 拒绝必须是退出码 2（拒绝 = 什么都没做）：\n%s" % text_of(proc))
+        self.assertFalse(os.path.exists(out),
+                         "被拒绝的调用留下了产物（连半个文件都不许有）：%s" % out)
+        self.assertIn("refusing", text_of(proc),
+                      "拒绝必须是一句具名理由，不是一句模糊的拒绝：\n%s" % text_of(proc))
+        self.assertIn("window", text_of(proc),
+                      "这条拒绝必须点名缺的是什么（这里是缺窗口）：\n%s" % text_of(proc))
+
+    def test_the_refusal_carries_the_shared_code_and_one_named_line(self):
+        out = os.path.join(TMP, "caught.vmd")
+        if os.path.exists(out):
+            os.remove(out)
+        script = write_script("caught.py", (
+            "import mmdm\n"
+            "try:\n"
+            "    " + edit_call("invoke_operator", out) + "\n"
+            "except BaseException as exc:\n"
+            "    print('EXC', type(exc).__name__)\n"
+            "    print('EXIT_CODE', getattr(exc, 'exit_code', '<none>'))\n"
+            "    print('CLASS_EXIT_CODE', getattr(type(exc), 'exit_code', '<none>'))\n"
+            "    print('TEXT', exc)\n"
+            "    payload = getattr(exc, 'result', None)\n"
+            "    print('RESULT_OK', payload['ok'] if payload else '<none>')\n"
+            "    for line in (payload['log'] if payload else []):\n"
+            "        print('LOG', line)\n"))
+        proc = run_mmdm("-b", "--python", script)
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        fields = {}
+        for line in proc.stdout.splitlines():
+            key, sep, value = line.partition(" ")
+            if sep:
+                fields.setdefault(key, []).append(value)
+        self.assertEqual(fields.get("EXC", ["<missing>"])[0], "ContextRefusedError",
+                         "上下文缺失必须点出我们命名的拒绝类：\n%s" % text_of(proc))
+        self.assertEqual(fields["EXIT_CODE"][0], "2",
+                         "跨进程读到的 exit_code 必须是同一份退出码表里的 2")
+        self.assertEqual(fields["CLASS_EXIT_CODE"][0], "2",
+                         "exit_code 必须是**类属性**（判据是异常的种类，不是 raise 时的记账）")
+        self.assertEqual(fields["RESULT_OK"][0], "False", "拒绝必须是 ok=false")
+        text = fields["TEXT"][0]
+        self.assertEqual(fields["LOG"], [text],
+                         "result.log 必须就是那一行（与 CLI 打印的同一行）")
+        self.assertEqual(len(fields["LOG"]), 1, "拒绝只说一句：\n%s" % text_of(proc))
+        self.assertFalse(os.path.exists(out), "被拒绝的调用不得留产物")
+
+    def test_an_operator_without_an_interactive_entry_is_not_a_refusal(self):
+        script = write_script("no_entry.py", "import mmdm\nmmdm.invoke_operator('version')\n")
+        proc = run_mmdm("-b", "--python", script)
+        self.assertNotEqual(proc.returncode, 0, text_of(proc))
+        self.assertIn("no interactive entry", text_of(proc),
+                      "这个前端没有这条入口，不是「参数写错了」：\n%s" % text_of(proc))
+        self.assertNotIn("ContextRefusedError", text_of(proc),
+                         "没有这条入口不是拒绝：\n%s" % text_of(proc))
+
+
+class TheRegistryAsksAndRefuses(unittest.TestCase):
+    """注册表那一侧：三种缺上下文的具名理由、拒绝 = 什么都没做、执行路径参数、上下文副本。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc, cls.text = run_unit("declarations")
+        cls.decl = decl_lines(cls.text)
+        cls.ran = ran(cls.text)
+
+    def test_the_unit_binary_ran_every_check(self):
+        self.assertTrue(os.path.isfile(UNIT), "%s 没有构建出来（%s）" % (UNIT, UNIT_HINT))
+        self.assertEqual(self.proc.returncode, 0, self.text)
+        self.assertIn("%d/%d 检查通过" % (UNIT_CHECKS, UNIT_CHECKS), self.text)
+
+    def assert_ran(self, needle):
+        self.assertTrue(any(needle in line for line in self.ran),
+                        "判据没跑到 %r（它读的是单测二进制打出来的那几行）：\n%s" % (needle, self.text))
+
+    def test_the_three_missing_context_reasons_are_three_named_sentences(self):
+        window = reason_after(self.decl, "no window is a named reason of its own: ")
+        session = reason_after(self.decl, "no session is a named reason of its own: ")
+        graph = reason_after(self.decl, "no constraint graph is a named reason of its own: ")
+        self.assertTrue(window and session and graph, "三个具名理由都要跑到：%s" % self.text)
+        self.assertEqual(len({window, session, graph}), 3,
+                         "缺窗口 / 缺会话 / 缺约束图是三件事，不是一句话说三次：%s" % self.text)
+        for reason, missing in ((window, "window"), (session, "session"), (graph, "constraint graph")):
+            self.assertIn(missing, reason,
+                          "每一句都要点名自己缺的那一样（%s）：%r" % (missing, reason))
+        for check in ("no window is a named reason of its own: ",
+                      "no session is a named reason of its own: ",
+                      "no constraint graph is a named reason of its own: ",
+                      "the three missing-context reasons are three different sentences",
+                      "a complete context makes both polls say yes"):
+            self.assert_ran(check)
+
+    def test_a_poll_that_says_no_is_exit_two_and_nothing_happened(self):
+        for check in ("a poll that says no exits 2 with exactly that one line: ",
+                      "the refused call recorded nothing and changed no byte of the session"):
+            self.assert_ran(check)
+
+    def test_the_execution_path_is_a_parameter_and_execute_is_the_default(self):
+        for check in ("a call without an execution path runs the headless entry: ",
+                      "the same call with path=invoke ran: ",
+                      "★ execute and invoke through the one call API still produce the same bytes"):
+            self.assert_ran(check)
+
+    def test_a_copied_context_is_usable_and_cannot_get_around_the_poll(self):
+        for check in ("a copied context carries the changed field and the host's context is untouched",
+                      "a copy of a session-less context is still refused (no override back door around the poll)"):
+            self.assert_ran(check)
+
+    def test_the_declared_sets_are_what_the_registry_reports(self):
+        for check in ("exactly these entries declare a poll (",
+                      "exactly the entries that write edit data declare it (",
+                      "exactly the acceptance instruments are internal (",
+                      "one status -> exit code table (0 judged yes / 1 judged no / 2 refused / 3 no entry)"):
+            self.assert_ran(check)
+
+
+class OneSentencePerMissingThing(unittest.TestCase):
+    """同一句拒绝不许在前端各写一份：句子的原文从跑着的二进制里读回来，不在这个文件里抄一遍。"""
+
+    @classmethod
+    def setUpClass(cls):
+        _proc, text = run_unit("sentences")
+        lines = decl_lines(text)
+        cls.reasons = [
+            reason_after(lines, "no window is a named reason of its own: "),
+            reason_after(lines, "no session is a named reason of its own: "),
+            reason_after(lines, "no constraint graph is a named reason of its own: "),
+        ]
+
+    def test_each_refusal_sentence_is_written_in_exactly_one_source_file(self):
+        sentences = [sentence_of(r) for r in self.reasons]
+        self.assertEqual(len([r for r in sentences if r]), 3, sentences)
+        for sentence in sentences:
+            files = locate(ROOT, sentence)
+            self.assertEqual(files, ["src/operators/registry.cpp"],
+                             "这句拒绝写在了 %s：前端各写一份就会漂成两个「同一件事」" % files)
+
+    def test_the_scan_really_covered_the_source_tree(self):
+        files = source_files(ROOT)
+        self.assertGreaterEqual(len(files), 150, "只扫到了 %d 个源文件" % len(files))
+
+    def test_putting_a_second_copy_into_a_front_end_is_caught(self):
+        """反证：把那句拒绝复制进一个前端文件之后，这条判据必须点出它。"""
+        stage = os.path.join(TMP, "src-copy")
+        shutil.rmtree(stage, ignore_errors=True)
+        shutil.copytree(os.path.join(ROOT, "src"), os.path.join(stage, "src"))
+        reason = sentence_of(self.reasons[0])
+        self.assertTrue(reason)
+        self.assertEqual(locate(stage, reason), ["src/operators/registry.cpp"],
+                         "控制组（副本未改动）本来就红：这条判据没有分辨力")
+        with open(os.path.join(stage, "src", "cli", "main.cpp"), "a",
+                  encoding="utf-8", newline="\n") as handle:
+            handle.write("\n// %s\n" % reason)
+        self.assertEqual(locate(stage, reason), ["src/cli/main.cpp", "src/operators/registry.cpp"],
+                         "把那句拒绝复制进前端之后判据没红：它没有发现第二份")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

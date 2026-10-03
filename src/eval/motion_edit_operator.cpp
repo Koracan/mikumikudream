@@ -457,6 +457,8 @@ Operator make_motion_set_key_operator() {
          "x,y,z,w quaternion in VMD order, written exactly as given: a degenerate quaternion is refused and one that is not unit length is only warned about. On a new key the translation is taken from the motion's value at that frame. A bone whose rotation comes from the model's own IK at that frame is refused: key the IK bone's handle instead, or fold the segment into plain FK"},
     };
     op.flag_scope_error = motion_set_key_flag_scope_error;
+    op.poll = needs_context(kNeedsWindow | kNeedsSession, op.name);
+    op.writes_edit_data = true;
     op.execute = [](const Params& params) { return run_motion_edit_execute(BoneKeyEditKind::Set, params); };
     op.invoke = [](const Params& params, InteractionContext& ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Set, params, ctx);
@@ -476,6 +478,8 @@ Operator make_motion_delete_key_operator() {
         {"bone", true, true, "the bone name, matched the way MMD matches it"},
         {"frame", true, true, "the frame whose key is deleted (0 up to the motion's last frame)"},
     };
+    op.poll = needs_context(kNeedsWindow | kNeedsSession, op.name);
+    op.writes_edit_data = true;
     op.execute = [](const Params& params) { return run_motion_edit_execute(BoneKeyEditKind::Delete, params); };
     op.invoke = [](const Params& params, InteractionContext& ctx) {
         return run_motion_edit_invoke(BoneKeyEditKind::Delete, params, ctx);
@@ -496,6 +500,8 @@ Operator make_motion_restore_record_operator() {
         {"output", false, true, "not accepted by the window: it leaves saving to the host"},
     };
     // execute 位**故意留空**（invoke-only）：CLI 走 run_operator 会得到 RunStatus::NoExecute（rc=3）。
+    op.poll = needs_context(kNeedsWindow | kNeedsSession, op.name);
+    op.writes_edit_data = true;
     op.invoke = [](const Params& params, InteractionContext& ctx) {
         return run_motion_restore_invoke(params, ctx);
     };
