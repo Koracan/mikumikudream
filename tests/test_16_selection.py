@@ -261,7 +261,7 @@ class PickTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         cls.proc, cls.dump = gizmo_dump("pick.json", ["pick:%d,%d" % p for p in PICK_PIXELS])
         vp_path = os.path.join(TMP, "viewport.json")
-        cls.vp_proc = run_gui("--viewport-dump", vp_path, "--model", MODEL,
+        cls.vp_proc = run_gui("viewport_dump", "--output", vp_path, "--model", MODEL,
                               "--viewport-size", "1280x800", "--frame", "0")
         with open(vp_path, encoding="utf-8") as handle:
             cls.vp = json.load(handle)

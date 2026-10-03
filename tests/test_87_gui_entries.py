@@ -15,6 +15,7 @@
 * 每条守护都配一条反证：摘掉清单里一个入口 / 渲染漏掉一个参数 / 两条命令行差一个字节，
   同一个判定必须红并点名。
 """
+import json
 import os
 import re
 import subprocess
@@ -46,13 +47,35 @@ VERSION_FACT = re.compile(r"^(?:mmdm_gui |\[INFO\] MikuMikuDream )(?P<version>\S
 #   声明表里的一条入口 / 一条参数（行首就是它，所以判据读的是那张表本身，不是测试里的名录）。
 ENTRY_ROW = re.compile(
     r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)",\s*EntryVisibility::(?P<visibility>Visible|Internal),')
-PARAM_DECL_ROW = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)",\s*(?:true|false),\s*(?:true|false),')
+#   参数名带连字符（与渲染出来的那一列、以及全仓长 flag 的写法同形），所以这一条要收连字符。
+PARAM_DECL_ROW = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_-]*)",\s*(?:true|false),\s*(?:true|false),')
 
 #   「已声明的参数」那一臂要真值，于是每个参数配一个能跑通的样本值。新增一个参数而忘了配，
 #   那条判定会当场点名它（这是测试数据的完备性，不是第二份参数表）。
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+
 SAMPLE_VALUES = {
     "output": "declared-output.png",
     "size": "320x240",
+    #   视口那一族的参数组（会话来源 + 视口 + 后端）。样本值必须是**跑得通**的那些：模型与动作
+    #   指真的 fixture（几何与顶点要和别的出口逐位对账，不能拿一个假路径糊过去）。
+    "model": os.path.join(FIXTURES, "chain-hang.pmx"),
+    "motion": os.path.join(FIXTURES, "chain-hang.vmd"),
+    "camera": os.path.join(FIXTURES, "chain-hang.vmd"),
+    "frame": "0",
+    "start": "0",
+    "instances": "1:t=12,0,0",
+    "viewport-size": "1280x800",
+    "print-vertices": "1",
+    "backend": "d3d11",
+    "shot": "declared-shot.png",
+}
+
+#   「照着自己声明的参数跑一遍」这一臂要每个入口都绿，可是不是每个入口都能在这台机器上判过。
+#   逐个入口写清理由（入口名 -> 期望退出码；不给 = 0）：viewport_render 要真窗口，offscreen 下
+#   顶层窗口拿不到 RHI，它**必须**判否（rc=1，「跑了但判定否」那一档），那不是拒绝（rc=2）。
+EXPECTED_RUN_EXIT = {
+    "viewport_render": 1,
 }
 
 #   没声明就该被拒的探测名：别的入口的参数 + 这个程序别处还认的全部长 flag（跨家族混用
@@ -196,6 +219,9 @@ EXPECTED_VISIBILITY = {
     "screenshot": "visible",   # 用户自己会敲的那一条：把窗口存成图看一眼
     "self_test": "internal",   # 验收用的最小自检：可被调用，但不占用户的注意力
     "smoke_test": "internal",  # 验收用的整树冒烟：同上
+    "viewport_render": "visible",  # 用户自己会敲的那一条：开真窗口把视口画一遍看结果
+    "viewport_dump": "internal",   # 验收用的数据路径：几何/矩阵/指纹逐位对账靠它
+    "rhi_probe": "internal",       # 验收用的后端探针：同一套后端判定，不占用户的注意力
 }
 
 
@@ -380,8 +406,12 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
                 rm(product)
                 proc = run_entry_with_declared(name, params, product)
                 blob = text_of(proc)
-                self.assertEqual(proc.returncode, 0,
-                                 "%r 带着它自己声明的全部参数跑不起来：%s" % (name, blob))
+                self.assertEqual(proc.returncode, EXPECTED_RUN_EXIT.get(name, 0),
+                                 "%r 带着它自己声明的全部参数跑不起来（这一入口在这一台机器上"
+                                 "期望的退出码是 %d，理由见 EXPECTED_RUN_EXIT）：%s"
+                                 % (name, EXPECTED_RUN_EXIT.get(name, 0), blob))
+                if name in EXPECTED_RUN_EXIT:
+                    continue   # 这一档的判决在退出码里（见 EXPECTED_RUN_EXIT 写的理由），stdout 不作数
                 self.assertNotIn("[FAIL]", proc.stdout, blob)
                 self.assertTrue(proc.stdout.strip(), "%r 跑起来一个字都没说" % name)
                 if name == "screenshot":
@@ -389,6 +419,12 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
                                     "截图那一条路没落产物：%s" % blob)
                     self.assertEqual(png_ihdr(product)[:2], (320, 240),
                                      "产物不是按 --size 给的尺寸：%s" % blob)
+                if name == "viewport_dump":
+                    self.assertTrue(os.path.isfile(product),
+                                    "视口的数据路径没有落产物：%s" % blob)
+                    with open(product, "r", encoding="utf-8") as handle:
+                        self.assertEqual(json.load(handle)["schema"], "mmdm_gui.viewport.dump/1",
+                                         "落下的那份不是视口的数据路径：%s" % blob)
 
     def test_leaving_a_parameter_out_uses_the_declared_default(self):
         #   --size 的默认值不是一句帮助里的字面量：不给它的时候产物就是那个尺寸。

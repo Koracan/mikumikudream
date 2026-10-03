@@ -100,7 +100,7 @@ def dump_json(name, *extra_argv, **kwargs):
     path = os.path.join(TMP, name)
     if os.path.exists(path):
         os.remove(path)
-    proc = run_gui("--viewport-dump", path, "--model", MODEL, "--motion", MOTION,
+    proc = run_gui("viewport_dump", "--output", path, "--model", MODEL, "--motion", MOTION,
                    *extra_argv, **kwargs)
     data = None
     if proc.returncode == 0 and os.path.isfile(path):
@@ -139,7 +139,7 @@ class ViewportDataPathTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
 
     def test_dump_has_the_whole_schema_and_two_instances(self):
-        proc, data, path = dump_json("schema.json", "--viewport-print-vertices", "0")
+        proc, data, path = dump_json("schema.json", "--print-vertices", "0")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, "数据路径出口必须 rc=0：\n%s" % blob)
         self.assertIsNotNone(data, "没有解析到 JSON（%s）：\n%s" % (path, blob))
@@ -161,13 +161,13 @@ class ViewportDataPathTest(unittest.TestCase):
             self.assertGreater(instance["vertex_count"], 0)
             self.assertGreater(instance["triangle_count"], 0)
             self.assertEqual(len(instance["vertices"]), instance["vertex_count"],
-                             "--viewport-print-vertices 0 = 全打")
+                             "--print-vertices 0 = 全打")
         self.assertIn("fingerprint=", proc.stdout, "报告行里必须有指纹：\n%s" % blob)
 
     def test_dump_vertices_are_the_same_skinning_result_as_dump_bones_vertices(self):
         frame = 5
         proc, data, _path = dump_json("crosscheck.json", "--frame", str(frame), "--start", "0",
-                                      "--viewport-print-vertices", "0")
+                                      "--print-vertices", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         cli_out = os.path.join(TMP, "crosscheck-bones.jsonl")
         cli_vertices = os.path.join(TMP, "crosscheck-vertices.jsonl")
@@ -191,7 +191,7 @@ class ViewportDataPathTest(unittest.TestCase):
                          % (worst, actual[:3], expected[:3]))
 
     def test_two_instances_are_placed_differently_and_the_printed_matrix_explains_it(self):
-        proc, data, _path = dump_json("instances.json", "--viewport-print-vertices", "0",
+        proc, data, _path = dump_json("instances.json", "--print-vertices", "0",
                                       "--instances", "1:t=12,0,0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         first, second = data["instances"][0], data["instances"][1]
@@ -212,7 +212,7 @@ class ViewportDataPathTest(unittest.TestCase):
                              "打印的 model_matrix 与顶点数据不是同一个变换（最大偏差 %g）" % worst_matrix)
 
     def test_rotation_instance_is_applied_too(self):
-        proc, data, _path = dump_json("instances-rot.json", "--viewport-print-vertices", "0",
+        proc, data, _path = dump_json("instances-rot.json", "--print-vertices", "0",
                                       "--instances", "1:t=6,0,0;r=0,0.7071068,0,0.7071068")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         first, second = data["instances"][0], data["instances"][1]
@@ -225,7 +225,7 @@ class ViewportDataPathTest(unittest.TestCase):
                             "绕 Y 转 90° 之后顶点应当明显不同")
 
     def test_fingerprint_is_the_sha256_of_the_dumped_vertex_bytes(self):
-        proc, data, _path = dump_json("fingerprint.json", "--viewport-print-vertices", "0")
+        proc, data, _path = dump_json("fingerprint.json", "--print-vertices", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         for instance in data["instances"]:
             self.assertEqual(vertex_sha256(instance["vertices"]),
@@ -239,7 +239,7 @@ class ViewportDataPathTest(unittest.TestCase):
     def test_camera_matrices_match_the_camera_dump_export_path(self):
         width, height = 1280, 800
         proc, data, _path = dump_json("camera.json", "--viewport-size", "%dx%d" % (width, height),
-                                      "--viewport-print-vertices", "1")
+                                      "--print-vertices", "1")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         out = os.path.join(TMP, "camera-dump.jsonl")
         aspect = "%.9g" % (float(width) / float(height))
@@ -261,7 +261,7 @@ class ViewportDataPathTest(unittest.TestCase):
 
     def test_camera_without_keys_is_named_as_the_vmd_key_defaults(self):
         path = os.path.join(TMP, "no-camera.json")
-        proc = run_gui("--viewport-dump", path, "--model", MODEL)
+        proc = run_gui("viewport_dump", "--output", path, "--model", MODEL)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         with open(path, "r", encoding="utf-8") as handle:
@@ -275,9 +275,9 @@ class ViewportDataPathTest(unittest.TestCase):
 
     def test_viewport_size_changes_the_aspect_and_therefore_the_projection(self):
         _proc, wide, _path = dump_json("aspect-wide.json", "--viewport-size", "1280x800",
-                                       "--viewport-print-vertices", "1")
+                                       "--print-vertices", "1")
         _proc2, tall, _path2 = dump_json("aspect-tall.json", "--viewport-size", "640x480",
-                                         "--viewport-print-vertices", "1")
+                                         "--print-vertices", "1")
         self.assertAlmostEqual(wide["aspect"], 1280.0 / 800.0, places=5)
         self.assertAlmostEqual(tall["aspect"], 640.0 / 480.0, places=5)
         self.assertNotEqual(wide["projection"], tall["projection"],
@@ -292,8 +292,8 @@ class ViewportInjectionTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
 
     def test_injection_moves_exactly_one_vertex_and_changes_the_fingerprint(self):
-        proc_a, clean, _path_a = dump_json("inject-clean.json", "--viewport-print-vertices", "0")
-        proc_b, dirty, _path_b = dump_json("inject-dirty.json", "--viewport-print-vertices", "0",
+        proc_a, clean, _path_a = dump_json("inject-clean.json", "--print-vertices", "0")
+        proc_b, dirty, _path_b = dump_json("inject-dirty.json", "--print-vertices", "0",
                                            env={"MMDM_VIEWPORT_CORRUPT_VERTEX": "0:3:100,0,0"})
         self.assertEqual(proc_a.returncode, 0, text_of(proc_a))
         self.assertEqual(proc_b.returncode, 0, text_of(proc_b))
@@ -326,7 +326,7 @@ class ViewportInjectionTest(unittest.TestCase):
             path = os.path.join(TMP, "inject-bad.json")
             if os.path.exists(path):
                 os.remove(path)
-            proc = run_gui("--viewport-dump", path, "--model", MODEL,
+            proc = run_gui("viewport_dump", "--output", path, "--model", MODEL,
                            env={"MMDM_VIEWPORT_CORRUPT_VERTEX": spec})
             blob = text_of(proc)
             self.assertNotEqual(proc.returncode, 0, "坏注入规格必须红：%r\n%s" % (spec, blob))
@@ -336,7 +336,7 @@ class ViewportInjectionTest(unittest.TestCase):
 
     def test_out_of_range_injection_is_refused_by_name(self):
         path = os.path.join(TMP, "inject-range.json")
-        proc = run_gui("--viewport-dump", path, "--model", MODEL,
+        proc = run_gui("viewport_dump", "--output", path, "--model", MODEL,
                        env={"MMDM_VIEWPORT_CORRUPT_VERTEX": "0:999999:1,0,0"})
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
@@ -345,7 +345,7 @@ class ViewportInjectionTest(unittest.TestCase):
 
     def test_bad_instance_spec_is_refused_by_name(self):
         path = os.path.join(TMP, "bad-instances.json")
-        proc = run_gui("--viewport-dump", path, "--model", MODEL, "--instances", "1:t=1,2")
+        proc = run_gui("viewport_dump", "--output", path, "--model", MODEL, "--instances", "1:t=1,2")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("--instances", blob, blob)
@@ -354,7 +354,7 @@ class ViewportInjectionTest(unittest.TestCase):
 
 class ViewportRhiPolicyTest(unittest.TestCase):
     def test_probe_uses_d3d11_and_names_the_adapter(self):
-        proc = run_gui("--rhi-probe")
+        proc = run_gui("rhi_probe")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, "默认后端探针必须绿：\n%s" % blob)
         self.assertIn("backend=D3D11", proc.stdout, "必须点名实际后端：\n%s" % blob)
@@ -363,7 +363,7 @@ class ViewportRhiPolicyTest(unittest.TestCase):
             self.assertIn(field, proc.stdout, "报告行必须如实回显 %s：\n%s" % (field, blob))
 
     def test_unavailable_backend_fails_and_names_it(self):
-        proc = run_gui("--rhi-probe", "--rhi", "metal")
+        proc = run_gui("rhi_probe", "--backend", "metal")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0,
                             "请求一个本构建不存在的后端必须**失败**，不许悄悄改用 d3d11 成功：\n%s" % blob)
@@ -371,7 +371,7 @@ class ViewportRhiPolicyTest(unittest.TestCase):
         self.assertNotIn("[OK]", proc.stdout, "失败时不许打 [OK]：\n%s" % blob)
 
     def test_software_rasterizer_is_refused_with_the_device_named(self):
-        proc = run_gui("--rhi-probe", env={"QSG_RHI_PREFER_SOFTWARE_RENDERER": "1"})
+        proc = run_gui("rhi_probe", env={"QSG_RHI_PREFER_SOFTWARE_RENDERER": "1"})
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0,
                             "软件光栅必须**红**（票面：不许静默退回软件光栅）：\n%s" % blob)
@@ -383,24 +383,24 @@ class ViewportRhiPolicyTest(unittest.TestCase):
         self.assertNotIn("[OK]", proc.stdout, blob)
 
     def test_backend_env_coercion_is_refused_by_name(self):
-        proc = run_gui("--rhi-probe", "--rhi", "d3d11", env={"QT_WIDGETS_RHI_BACKEND": "vulkan"})
+        proc = run_gui("rhi_probe", "--backend", "d3d11", env={"QT_WIDGETS_RHI_BACKEND": "vulkan"})
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "被环境变量带偏必须**红**：\n%s" % blob)
         self.assertIn("QT_WIDGETS_RHI_BACKEND", blob, "必须点名那个变量：\n%s" % blob)
         self.assertIn("vulkan", blob, blob)
 
     def test_unknown_backend_name_is_a_usage_error(self):
-        proc = run_gui("--rhi-probe", "--rhi", "d3d99")
+        proc = run_gui("rhi_probe", "--backend", "d3d99")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, "认不出的后端名是**用法错**（rc=2）：\n%s" % blob)
         self.assertIn("d3d99", blob, blob)
         self.assertIn("d3d11", blob, "报错必须列出接受的名字：\n%s" % blob)
 
     def test_cli_and_env_backend_disagreement_is_refused(self):
-        proc = run_gui("--rhi-probe", "--rhi", "d3d11", env={"MMDM_RHI_BACKEND": "metal"})
+        proc = run_gui("rhi_probe", "--backend", "d3d11", env={"MMDM_RHI_BACKEND": "metal"})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, "两个来源不一致必须拒绝（rc=2）：\n%s" % blob)
-        self.assertIn("--rhi", blob, blob)
+        self.assertIn("--backend", blob, blob)
         self.assertIn("MMDM_RHI_BACKEND", blob, blob)
 
 
@@ -413,41 +413,60 @@ class ViewportRenderModeTest(unittest.TestCase):
         shot = os.path.join(TMP, "must-not-exist.png")
         if os.path.exists(shot):
             os.remove(shot)
-        proc = run_gui("--viewport-render", "--model", MODEL, "--motion", MOTION,
-                       "--viewport-shot", shot)
+        proc = run_gui("viewport_render", "--model", MODEL, "--motion", MOTION,
+                       "--shot", shot)
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0,
                             "offscreen 下拿不到 RHI ⇒ 必须失败（不许假装画过了）：\n%s" % blob)
         self.assertIn("根本没有 RHI", blob, "必须点名顶层窗口没有 RHI：\n%s" % blob)
         self.assertFalse(os.path.exists(shot), "失败时不许留下半个 PNG")
 
-    def test_probe_and_render_modes_are_mutually_exclusive(self):
-        proc = run_gui("--viewport-render", "--rhi-probe", "--model", MODEL)
+    def test_the_two_shapes_are_two_entries_and_each_takes_only_its_own(self):
+        #   旧形态里这条判决是「两个模式开关不能同时用」。新形态里同一件事由**入口**天然给出：
+        #   一条命令行只说得出一个入口，于是问另一个入口专有的参数就是点名拒绝（rc=2）。
+        shot = os.path.join(TMP, "probe-shot-must-not-exist.png")
+        if os.path.exists(shot):
+            os.remove(shot)
+        proc = run_gui("rhi_probe", "--shot", shot)
         blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("--rhi-probe", blob, blob)
-        self.assertIn("不能同时用", blob, blob)
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("--shot", blob, "拒绝要点名那个只属于渲染的参数：\n%s" % blob)
+        self.assertFalse(os.path.exists(shot), "被拒绝的那一次留下了产物：%s" % shot)
 
     def test_unknown_viewport_argument_is_a_usage_error(self):
-        proc = run_gui("--viewport-dump", os.path.join(TMP, "x.json"), "--model", MODEL,
+        proc = run_gui("viewport_dump", "--output", os.path.join(TMP, "x.json"), "--model", MODEL,
                        "--viewport-bogus-flag")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("--viewport-bogus-flag", blob, blob)
 
     def test_dump_without_a_model_is_refused(self):
-        proc = run_gui("--viewport-dump", os.path.join(TMP, "no-model.json"))
+        proc = run_gui("viewport_dump", "--output", os.path.join(TMP, "no-model.json"))
         blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, "没有模型就没有几何：必须红，不许写空 JSON：\n%s" % blob)
+        self.assertEqual(proc.returncode, 2, "没有模型就没有几何：必须拒绝，不许写空 JSON：\n%s" % blob)
         self.assertIn("--model", blob, blob)
 
-    def test_help_documents_the_viewport_modes(self):
+    def test_help_documents_the_viewport_entries(self):
+        #   新口径：--help 清单里是**入口**（只有用户自己会敲的那一条可见），每个入口的完整
+        #   参数表由 "--help <入口>" 给；旧的三个 flag 拼写不再是入口名。
         proc = run_gui("--help")
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        for needle in ("--viewport-dump", "--viewport-render", "--viewport-shot", "--rhi-probe",
-                       "--rhi <name>", "--instances", "--viewport-size",
-                       "1:t=12,0,0"):
-            self.assertIn(needle, proc.stdout, "--help 里缺 %s：\n%s" % (needle, proc.stdout))
+        listing = proc.stdout.split("entries:")[1]
+        self.assertIn("viewport_render", listing,
+                      "--help 的入口清单里没有视口渲染那一条：\n%s" % listing)
+        for retired in ("viewport_dump", "rhi_probe"):
+            self.assertNotIn(retired, listing,
+                             "内部入口 %r 不许出现在 --help 的清单里（唯一的语义就是不进清单）" % retired)
+        for entry, needles in (("viewport_dump", ("--output", "--model", "--instances",
+                                                  "--viewport-size", "--backend", "1:t=12,0,0")),
+                               ("viewport_render", ("--shot", "--backend")),
+                               ("rhi_probe", ("--backend", "d3d11", "d3d12", "metal", "vulkan",
+                                              "opengl", "null"))):
+            rendered = run_gui("--help", entry)
+            self.assertEqual(rendered.returncode, 0, text_of(rendered))
+            for needle in needles:
+                self.assertIn(needle, rendered.stdout,
+                              "--help %s 里缺 %s：\n%s" % (entry, needle, rendered.stdout))
 
     def test_shell_contract_is_unchanged_the_smoke_test_is_still_green(self):
         proc = run_gui("--smoke-test")
