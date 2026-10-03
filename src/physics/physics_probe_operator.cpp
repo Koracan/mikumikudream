@@ -522,8 +522,7 @@ public:
 
     void set_substeps(int substeps) override {
         // 入口在建世界之前说一次 N。注入之后按**新** N 走（持续注入），所以这里不把它收回来。
-        entry_substeps_ = substeps > 0 ? substeps : 1;
-        if (mode_ != "substeps") substeps_ = entry_substeps_;
+        if (mode_ != "substeps") substeps_ = substeps > 0 ? substeps : 1;
         inner_.set_substeps(substeps);
     }
 
@@ -555,7 +554,6 @@ public:
     bool observed() const { return observed_; }
     bool rewound() const { return rewound_; }
     FrameIndex inject_frame() const { return inject_frame_; }
-    int injected_substeps() const { return substeps_; }
     std::uint64_t before_digest() const { return before_digest_; }
     std::uint64_t after_digest() const { return after_digest_; }
 
@@ -573,7 +571,6 @@ private:
     FrameIndex inject_frame_ = 0;
     PhysicsProfile profile_;              // 这一次世界真的用的那一份（注入改的就是它）
     int substeps_ = 1;                    // 这一次世界真的用的 N（注入之后是新值）
-    int entry_substeps_ = 1;              // 入口那一次说的 N（对账用）
     PhysicsWorldInputSwap swap_;
     std::uint64_t before_digest_ = 0;
     std::uint64_t after_digest_ = 0;
