@@ -22,7 +22,7 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from test_59_window_wiring import run_raw as run_gui  # noqa: E402
+from test_59_window_wiring import gui_environment, run_raw as run_gui, text_of  # noqa: E402
 from test_87_gui_entries import (  # noqa: E402
     GROUP_DECLARATION, PARAM_DECL_ROW, block_after, read_declaration, read_group)
 
@@ -309,20 +309,23 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
                 self.assertIn(old, blob, "拒绝要点名它：%s" % blob)
 
     def test_the_three_entries_are_registered_and_two_of_them_stay_out_of_the_list(self):
-        listed = subprocess.run([os.path.join(ROOT, "build", "mmdm_gui.exe"), "--help"],
-                                capture_output=True, text=True, encoding="utf-8", errors="replace",
-                                env=dict(os.environ, QT_QPA_PLATFORM="offscreen"), timeout=600,
-                                cwd=ROOT)
-        self.assertEqual(listed.returncode, 0, listed.stderr)
+        #   清单也走**本模块自己的**启动器（它把 Qt 的 bin 目录加进 PATH 并固定 offscreen）：
+        #   直接 subprocess.run + dict(os.environ) 的话，判据会不会过就取决于跑它那台机器的
+        #   环境里有没有 Qt —— 那正是"判据跟着环境走"：Qt6Core.dll 找不到时进程死在 0xC0000135。
+        listed = run_gui("--help")
+        self.assertEqual(listed.returncode, 0,
+                         "mmdm_gui --help 自己跑不起来（%s）：%s"
+                         % (os.path.basename(gui_environment().exe), text_of(listed)))
         for name in ("timeline_dump", "timeline_window", "timeline_probe"):
             help_text = run_gui("--help", name)
             self.assertEqual(help_text.returncode, 0,
                              "%s 是一等入口，可 --help 就给得出它那张表：%s"
                              % (name, help_text.stderr))
+        listing = text_of(listed)   # 折成一行：整屏帮助进失败理由会把点名的那一句盖掉
         for internal in ("timeline_dump", "timeline_probe"):
-            self.assertNotIn(internal, listed.stdout,
-                             "内部入口出现在清单里（它唯一的语义就是不进清单）")
-        self.assertIn("timeline_window", listed.stdout, "真窗口那一条是用户自己会开的，它必须在清单里")
+            self.assertNotIn(internal, listing,
+                             "内部入口出现在清单里（它唯一的语义就是不进清单）：%s" % listing)
+        self.assertIn("timeline_window", listing, "真窗口那一条是用户自己会开的，它必须在清单里")
 
 
 class TheGroupLivesInExactlyOnePlaceTest(unittest.TestCase):
