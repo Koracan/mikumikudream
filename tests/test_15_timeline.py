@@ -554,10 +554,13 @@ class CliDisciplineTest(unittest.TestCase):
                        "--timeline-probe")
         self.assertEqual(proc.returncode, 1)
         self.assertIn("一次只能用一个", text_of(proc))
+        #   视口那一族迁成入口之后，这条命令行归时间轴自己判并点名 --viewport-dump。
+        #   时间轴那一族迁完之后这一行会被它重新锚定（跨族参数在新形态下是 rc=2）。
         proc = run_gui("--timeline-dump", os.path.join(TMP, "mix2.json"), "--model", MODEL,
                        "--viewport-dump", os.path.join(TMP, "vp.json"))
-        self.assertEqual(proc.returncode, 2)
-        self.assertIn("未知参数：--timeline-dump", text_of(proc))
+        self.assertEqual(proc.returncode, 1, text_of(proc))
+        self.assertIn("--viewport-dump", text_of(proc))
+        self.assertNotIn("未知参数：--timeline-dump", text_of(proc))
         proc = run_gui("--timeline-dump", os.path.join(TMP, "mix3.json"), "--model", MODEL,
                        "--viewport-size", "800x600")
         self.assertEqual(proc.returncode, 1)

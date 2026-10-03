@@ -18,6 +18,11 @@ constexpr int kViewportVertexFloats = 6;
 constexpr int kViewportVertexStride = kViewportVertexFloats * 4;
 constexpr const char *kViewportVertexFormat = "interleaved float32 x6: position.xyz normal.xyz";
 
+//   两个实例的默认摆放（"1:" = 第一个实例跟着会话本身，"t=12,0,0" = 沿 x 平移 12）。它住在
+//   ViewportSceneRequest 这一层：视口的数据参数由三处读它（声明表的帮助句、数据装配、脚本），
+//   所以默认值不是第二份字面量。
+constexpr const char *kDefaultInstancesSpec = "1:t=12,0,0";
+
 struct ViewportInstanceData {
     std::size_t index = 0;
     std::string name;                       // 人读的名字（PMX 模型名 + 实例号）

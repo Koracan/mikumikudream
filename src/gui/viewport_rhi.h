@@ -1,5 +1,7 @@
 #pragma once
 
+#include "gui/rhi_names.h"  // rhi_names()：接受集合的那一份声明（Qt 无关，入口声明表也读它）
+
 #include <QRhiWidget>       // QRhiWidget::Api（QtWidgets）
 #include <rhi/qrhi.h>       // QRhi / QRhiDriverInfo（QtGui 的公开 RHI API）
 
@@ -17,8 +19,6 @@ struct RhiRequest {
     std::string source = "默认（票面要求：D3D11）";       // "--rhi <name>" / "$MMDM_RHI_BACKEND" / 默认
     QRhiWidget::Api api = QRhiWidget::Api::Direct3D11;
 };
-
-const std::vector<std::string> &rhi_names();
 
 bool rhi_request_from_name(const std::string &name, const std::string &source, RhiRequest *out,
                            std::string *error);

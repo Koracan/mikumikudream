@@ -1577,6 +1577,19 @@ int run_gui_entry(const mmdm::gui::Entry& entry, const std::vector<std::string>&
         }
         return runScreenshot(request, argc, argv);
     }
+    //   视口的三个形态（数据路径 / 真窗口渲染 / 后端探针）：参数已经按声明收过，这里只把取值
+    //   判定接上——没声明的名字在解析期就 rc=2 了，所以这一段做不出「拒绝」以外的别的东西。
+    if (entry.name == "viewport_dump" || entry.name == "viewport_render" ||
+        entry.name == "rhi_probe") {
+        const mmdm::gui::ViewportArgs viewport = mmdm::gui::viewport_args_from_entry(entry, parsed);
+        if (viewport.refused) {
+            std::fprintf(stderr, "%s\n", viewport.message.c_str());
+            std::fflush(stderr);
+            return viewport.exit_code;
+        }
+        use_offscreen_unless_overridden();
+        return mmdm::gui::run_viewport_mode(viewport, argc, argv);
+    }
     // 声明里有、这里没有实现的入口：当场点名，绝不静默跑成别的东西。
     std::fprintf(stderr,
                  "[FAIL] entry '%s' is declared, but this front end has no implementation for it "
@@ -1651,21 +1664,6 @@ int main(int argc, char** argv)
             return 0;
         }
         return mmdm::gui::run_gizmo_mode(gizmo, argc, argv);
-    }
-
-    const mmdm::gui::ViewportArgs viewport = mmdm::gui::parse_viewport_args(argc, argv);
-    if (viewport.requested) {
-        if (viewport.error) {
-            std::fprintf(stderr, "%s\n", viewport.message.c_str());
-            printUsage();
-            return viewport.exit_code;
-        }
-        if (viewport.help) {
-            printUsage();
-            return 0;
-        }
-        use_offscreen_unless_overridden();
-        return mmdm::gui::run_viewport_mode(viewport, argc, argv);
     }
 
     const mmdm::gui::TimelineArgs timeline = mmdm::gui::parse_timeline_args(argc, argv);

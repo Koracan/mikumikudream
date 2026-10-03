@@ -1,6 +1,8 @@
 #include "gui/entries.h"
 
-#include "gui/screenshot.h"   // 截图宽高的默认值只有一个来源（--size 的那句帮助从这里取值）
+#include "gui/rhi_names.h"       // 后端名的接受集合（--backend 那句帮助从这里渲染，不抄第二份）
+#include "gui/screenshot.h"     // 宽高的默认值只有一个来源（--size / --viewport-size 从这里取值）
+#include "gui/viewport_scene.h" // kDefaultInstancesSpec：--instances 的默认值从这里取
 
 #include "operators/registry.h"   // exit_code_refused()：拒绝 = 2 只有那一份定义
 
@@ -20,6 +22,53 @@ std::string screenshot_size_help()
                   "width and height as WxH, both above zero (default %dx%d)",
                   kDefaultScreenshotWidth, kDefaultScreenshotHeight);
     return std::string(buffer);
+}
+
+//   --viewport-size：它在视口与手柄两族里是**同一个意思**（视口自己的像素，只喂相机矩阵的
+//   aspect），默认值也不是第二份字面量：同样从那两个常量取。
+std::string viewport_size_help()
+{
+    char buffer[220];
+    std::snprintf(buffer, sizeof(buffer),
+                  "the viewport's own pixels as WxH; they only feed the aspect of the camera "
+                  "matrices (default %dx%d)",
+                  kDefaultScreenshotWidth, kDefaultScreenshotHeight);
+    return std::string(buffer);
+}
+
+std::string instances_help()
+{
+    return std::string("where the two instances are placed (default ") + kDefaultInstancesSpec +
+           " = instance 1 along x +30)";
+}
+
+//   会话来源参数组：**一句人话一个名字一个默认值**，写一次、由用到它的入口都指过来。视口的
+//   数据路径与真窗口渲染共享它；手柄与时间轴两族迁过来时也指这几句，而不是再抄一遍
+//   （同一族里两个入口都必须逐字相同，否则「一个名字一个含义」当场就漂了）。
+const char *const MODEL_HELP =
+    "the PMX the geometry comes from: the evaluator's own skinning result, read once and placed as "
+    "two instances";
+const char *const MOTION_HELP = "a VMD, optional; a camera section inside it is the camera source too";
+const char *const CAMERA_HELP = "a camera VMD, optional; it wins over the camera section inside motion";
+const char *const FRAME_HELP = "the frame to show (default 0)";
+const char *const START_HELP = "the frame to evaluate from (default 0)";
+const char *const PRINT_VERTICES_HELP =
+    "how many vertices of each instance the JSON carries (default 8; 0 writes all of them)";
+const char *const SHOT_HELP = "where to save the framebuffer as a PNG, for looking at; it is not a check";
+const char *const OUTPUT_HELP = "also write this run's data to that JSON file, the way viewport_dump does";
+
+//   「接受哪几个后端」与判定用的是同一份名单（gui/rhi_names.h 的那一份实现），所以拼错的名字
+//   在 --help 里看得到它**不在**这一列里。
+std::string backend_help()
+{
+    std::string accepted;
+    for (const std::string& name : rhi_names()) {
+        if (!accepted.empty()) accepted += " / ";
+        accepted += name;
+    }
+    return "the render backend to create; one of: " + accepted +
+           " (default d3d11). $MMDM_RHI_BACKEND asks for one too, and a name this build does not "
+           "know is refused rather than turned into the default one";
 }
 
 //   入口的声明表：名字 / 可见性 / 一句人话 / 参数表。**一份**，帮助渲染、argv 解析、
@@ -42,6 +91,45 @@ const std::vector<Entry>& table()
          {
              {"output", true, true, "where the PNG is written"},
              {"size", false, true, screenshot_size_help()},
+         }},
+        // ---- 视口的三个形态：数据路径 / 真窗口渲染 / 后端探针（参数据环抱成两组，见下） ----
+        {"viewport_dump", EntryVisibility::Internal,
+         "build the viewport's scene with no display and write it as JSON: the camera parameters "
+         "and its matrices, each instance's transform and matrix, its vertex and triangle counts, "
+         "the vertex values, and the sha256 of the bytes that get uploaded",
+         {
+             {"output", true, true, "where that JSON is written"},
+             {"model", true, true, MODEL_HELP},
+             {"motion", false, true, MOTION_HELP},
+             {"camera", false, true, CAMERA_HELP},
+             {"frame", false, true, FRAME_HELP},
+             {"start", false, true, START_HELP},
+             {"instances", false, true, instances_help()},
+             {"viewport-size", false, true, viewport_size_help()},
+             {"print-vertices", false, true, PRINT_VERTICES_HELP},
+             {"backend", false, true, backend_help()},
+         }},
+        {"viewport_render", EntryVisibility::Visible,
+         "open a real window, draw the viewport in it, and report the backend, the frames and the "
+         "uploaded fingerprint",
+         {
+             {"model", true, true, MODEL_HELP},
+             {"motion", false, true, MOTION_HELP},
+             {"camera", false, true, CAMERA_HELP},
+             {"frame", false, true, FRAME_HELP},
+             {"start", false, true, START_HELP},
+             {"instances", false, true, instances_help()},
+             {"viewport-size", false, true, viewport_size_help()},
+             {"print-vertices", false, true, PRINT_VERTICES_HELP},
+             {"backend", false, true, backend_help()},
+             {"shot", false, true, SHOT_HELP},
+             {"output", false, true, OUTPUT_HELP},
+         }},
+        {"rhi_probe", EntryVisibility::Internal,
+         "create the render backend with no window attached and run the same backend verdict the "
+         "real window runs",
+         {
+             {"backend", false, true, backend_help()},
          }},
     };
     return kEntries;
@@ -71,8 +159,18 @@ bool looks_like_a_flag(const std::string& token)
     return token.size() >= 2 && token.compare(0, 2, "--") == 0;
 }
 
-// 拒绝的那一句只有这一处：参数表、argv 解析与派发读的是同一个函数。
-EntryArgs refuse(const Entry& entry, const std::string& detail, const std::string& because)
+EntryArgs refuse_unknown_parameter(const Entry& entry, const std::string& parameter)
+{
+    return refuse_entry(entry, "has no parameter " + parameter,
+                        declared_text(entry) +
+                            "; an argument this entry does not declare would be silently ignored, "
+                            "so it is refused");
+}
+
+}  // namespace
+
+// 拒绝的那一句只有这一处：参数表、argv 解析、取值判定与派发读的是同一个函数。
+EntryArgs refuse_entry(const Entry& entry, const std::string& detail, const std::string& because)
 {
     EntryArgs args;
     args.refused = true;
@@ -80,16 +178,6 @@ EntryArgs refuse(const Entry& entry, const std::string& detail, const std::strin
     args.message = "[FAIL] entry '" + entry.name + "' " + detail + " (" + because + "); nothing was done";
     return args;
 }
-
-EntryArgs refuse_unknown_parameter(const Entry& entry, const std::string& parameter)
-{
-    return refuse(entry, "has no parameter " + parameter,
-                  declared_text(entry) +
-                      "; an argument this entry does not declare would be silently ignored, "
-                      "so it is refused");
-}
-
-}  // namespace
 
 bool EntryArgs::has(const std::string& name) const
 {
@@ -128,14 +216,14 @@ EntryArgs parse_entry_args(const Entry& entry, const std::vector<std::string>& a
         //   入口帮助也是这两个形状等价）。要帮助就什么都别跑：多给一个名字一律点名拒绝。
         if (token == "--help" || token == "-h") {
             if (i + 1 != argv.size()) {
-                return refuse(entry, "was asked for its help together with " + argv[i + 1],
+                return refuse_entry(entry, "was asked for its help together with " + argv[i + 1],
                               "asking for the help and running the entry are two different requests");
             }
             args.help = true;
             return args;
         }
         if (token.size() < 3 || token.compare(0, 2, "--") != 0) {
-            return refuse(entry, "takes --key value arguments, got this one: " + token,
+            return refuse_entry(entry, "takes --key value arguments, got this one: " + token,
                           "the parameters of an entry are named");
         }
         std::string key = token.substr(2);
@@ -148,26 +236,26 @@ EntryArgs parse_entry_args(const Entry& entry, const std::vector<std::string>& a
             value_in_token = true;
         }
         if (key.empty()) {
-            return refuse(entry, "got an empty parameter name in " + token, "a parameter is named");
+            return refuse_entry(entry, "got an empty parameter name in " + token, "a parameter is named");
         }
         const EntryParam* declared = find_param(entry, key);
         if (declared == nullptr) return refuse_unknown_parameter(entry, "--" + key);
         if (declared->takes_value && !value_in_token) {
             if (i + 1 >= argv.size() || looks_like_a_flag(argv[i + 1])) {
-                return refuse(entry, "needs a value after --" + key,
+                return refuse_entry(entry, "needs a value after --" + key,
                               declared->required ? "it is required" : "it takes a value");
             }
             value = argv[++i];
         }
         if (!declared->takes_value) value.clear();
         if (args.has(key)) {
-            return refuse(entry, "got --" + key + " twice", "an entry takes each parameter once");
+            return refuse_entry(entry, "got --" + key + " twice", "an entry takes each parameter once");
         }
         args.params.emplace_back(key, value);
     }
     for (const EntryParam& param : entry.params) {
         if (param.required && !args.has(param.name)) {
-            return refuse(entry, "requires --" + param.name, "it is the one parameter this entry needs");
+            return refuse_entry(entry, "requires --" + param.name, "it is the one parameter this entry needs");
         }
     }
     return args;

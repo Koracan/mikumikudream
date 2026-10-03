@@ -48,6 +48,10 @@ struct EntryArgs {
 
 EntryArgs parse_entry_args(const Entry& entry, const std::vector<std::string>& argv, std::size_t from);
 
+//   拒绝的那一句**全局只有那一个措辞**：参数表收不下的、取值不合法的、两个来源打架的，全走它。
+//   于是「解析期拒绝」与「取值期拒绝」说出来是逐字相同的一句话（退出码同样问那份唯一映射要）。
+EntryArgs refuse_entry(const Entry& entry, const std::string& detail, const std::string& because);
+
 // 两段式帮助：清单一段、单个入口的参数表一段。渲染读的是上面那份声明，不是第二份手抄的文字。
 std::string help_header_text();
 std::string entry_list_text();
