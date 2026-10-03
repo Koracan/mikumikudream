@@ -489,6 +489,8 @@ FULL_TIER_ONLY = {
     "test_63_export_baked_vmd": "逐帧导出烘焙动作：GUI 冷启 × 帧数，这一个模块就把整跑的关键路径拉到分钟量级",
     "test_68_export_progress": "导出进度与响应性：要真的跑完一次长导出并逐点取样进度",
     "test_70_atomic_bake_products": "烘焙产物的原子写：要真的烘一遍（含中途失败那条路）才判得动",
+    "test_86_deterministic_relink": "真的把同一个 target 链两次：探针冷构建一遍 + 只删 exe 重链一遍（各含一次完整的"
+        " link.exe，分钟量级）；便宜的形状那一半在 test_85_link_determinism_flag.py",
 }
 
 #: 需要打包产物的模块：整跑开始时打一次包，之后这些模块只读它（名单与 tests/ 下的调用点要对得上）。

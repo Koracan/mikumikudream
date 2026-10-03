@@ -11,10 +11,44 @@ function(mmdm_set_runtime_library target)
   endif()
 endfunction()
 
-# 我们自己的 target 的公共设置：运行时库 + UTF-8 源码。
+# 票 16：链接可复现。**exe 的字节是链接期确定的** —— 同一份源码、同一批目标文件，
+# 再链一次必须产出逐字节相同的 exe。
+#
+# 为什么这不是"顺手加个 flag"：包的判据是「重打一次逐位相同」，而打包前一定会先跑一遍构建。
+# MSVC 链接器默认把构建时刻写进 PE 头，于是只要 ninja 真的决定重新链接一次（删过 exe、
+# 换过配置、增量状态不同），同一份源码就打出**不同的 exe**、不同的包，而"两次打包相同"
+# 因为两次之间 ninja 恰好是 no-op 仍然是绿的 —— 一条只在什么都没发生时才成立的判据。
+# /Brepro 就是关掉那一份非确定性的官方开关。
+#
+# 覆盖范围（有意为之，不是"忘了"）：
+#   * 我们自己的**有链接步的** target（mmdm / mmdm_gui / mmdm_io_selftest / 两个 *_test）：加。
+#   * STATIC_LIBRARY：不加。它们没有链接步（产物由 lib.exe 归档），/Brepro 是链接器开关，对归档器
+#     无意义。实测（Ninja 生成器 + MSVC）：把 target_link_options 挂到静态库上，CMake **静默丢掉**
+#     它 —— 那条边的 LINK_FLAGS 仍然只有 /machine:x64，构建也不报错（只有一条 /Brepro 的命令行，
+#     没有一句警告）。写了等于没写、而且没人会发现 ⇒ 显式不加，并把为什么写在这里。
+#   * vendored（Bullet / Alembic / Imath / nanoem）：**不覆盖**。它们是上游的 CMakeLists，
+#     本来就没调 mmdm_apply_common_settings（third_party/bullet-2.76/CMakeLists.txt 只调
+#     mmdm_set_runtime_library），而且本仓库里它们全是静态库 ⇒ 一次 link.exe 都不产生。
+#     换句话说：我们自己 exe 的链接就是本构建里 100% 的 link.exe 调用，没有漏网的第三方链接步。
+function(mmdm_apply_deterministic_link target)
+  if(NOT MSVC)
+    return()
+  endif()
+  get_target_property(_mmdm_kind ${target} TYPE)
+  if(NOT _mmdm_kind)
+    message(FATAL_ERROR "mmdm_apply_deterministic_link(${target})：这个 target 不存在")
+  endif()
+  if(_mmdm_kind STREQUAL "STATIC_LIBRARY" OR _mmdm_kind STREQUAL "UTILITY")
+    return()
+  endif()
+  target_link_options(${target} PRIVATE /Brepro)
+endfunction()
+
+# 我们自己的 target 的公共设置：运行时库 + UTF-8 源码 + 可复现链接。
 # 源码/日志用 UTF-8 无 BOM，不加 /utf-8 时 cl 会按 GBK 解释中文常量（plan §9.4）。
 function(mmdm_apply_common_settings target)
   mmdm_set_runtime_library(${target})
+  mmdm_apply_deterministic_link(${target})
   if(MSVC)
     target_compile_options(${target} PRIVATE /utf-8)
   endif()
