@@ -1577,6 +1577,18 @@ int run_gui_entry(const mmdm::gui::Entry& entry, const std::vector<std::string>&
         }
         return runScreenshot(request, argc, argv);
     }
+    //   手柄三入口：入口名**就是**形态（数据路径 / 探针 / 真窗口），参数表来自上面那份声明，
+    //   值层面的校验与"探针与真窗口不接数据路径操作器"那条判决都在 gizmo_cli 里做。
+    if (entry.name == "gizmo_dump" || entry.name == "gizmo_probe" || entry.name == "gizmo_window") {
+        mmdm::gui::GizmoArgs gizmo;
+        std::string message;
+        if (!mmdm::gui::gizmo_request_from(entry, parsed, &gizmo, &message)) {
+            std::fprintf(stderr, "%s\n", message.c_str());
+            std::fflush(stderr);
+            return mmdm::exit_code_refused();
+        }
+        return mmdm::gui::run_gizmo_mode(gizmo, argc, argv);
+    }
     // 声明里有、这里没有实现的入口：当场点名，绝不静默跑成别的东西。
     std::fprintf(stderr,
                  "[FAIL] entry '%s' is declared, but this front end has no implementation for it "
@@ -1637,20 +1649,6 @@ int main(int argc, char** argv)
     }
     if (shot.requested) {
         return runScreenshot(shot.request, argc, argv);
-    }
-
-    const mmdm::gui::GizmoArgs gizmo = mmdm::gui::parse_gizmo_args(argc, argv);
-    if (gizmo.requested) {
-        if (gizmo.error) {
-            std::fprintf(stderr, "%s\n", gizmo.message.c_str());
-            printUsage();
-            return gizmo.exit_code;
-        }
-        if (gizmo.help) {
-            printUsage();
-            return 0;
-        }
-        return mmdm::gui::run_gizmo_mode(gizmo, argc, argv);
     }
 
     const mmdm::gui::ViewportArgs viewport = mmdm::gui::parse_viewport_args(argc, argv);

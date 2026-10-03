@@ -105,13 +105,13 @@ def gizmo_dump(name, ops, model=None, motion=None, extra=(), env=None, frame=Non
     path = os.path.join(TMP, name + ".json")
     if os.path.exists(path):
         os.remove(path)
-    argv = ["--gizmo-dump", path, "--model", model, "--profile", "none"]
+    argv = ["gizmo_dump", "--output", path, "--model", model, "--profile", "none"]
     if motion:
         argv += ["--motion", motion]
     if frame is not None:
         argv += ["--frame", str(frame)]
     for op in ops:
-        argv += ["--gizmo-op", op]
+        argv += ["--op", op]
     argv += list(extra)
     proc = run_gui(*argv, env=env)
     return proc, read_json(path)

@@ -402,6 +402,19 @@ const char *gizmo_handle_mode_name(GizmoHandleMode mode) {
     return mode == GizmoHandleMode::Translate ? "translate" : "rotate";
 }
 std::string gizmo_handle_mode_list() { return "translate|rotate"; }
+
+std::string gizmo_op_syntax_text() {
+    //   词汇表问那两个函数，常量一个都不在这里重写；这一份是**唯一**的那一份
+    //   （入口帮助、解析器的点名拒绝、窗口那一路的 drag:/grab: 都读它）。
+    return std::string(
+        "pick:<x>,<y> select:<bone> hit:<mode>:<x>,<y> "
+        "drag:<handle>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1> "
+        "grab:<mode>:<space>:<constraint>:<snap>:<x0>,<y0>:<x1>,<y1> "
+        "scrub:<frame> keypose:<bone>:<frame> "
+        "setkey:<bone>:<frame>:<tx>,<ty>,<tz>:<rx>,<ry>,<rz>,<rw> delkey:<bone>:<frame> undo redo; ") +
+        "mode=" + gizmo_handle_mode_list() + " handle=" + gizmo_handle_list() +
+        " space=world|local constraint=axis|plane|view snap=0 means no snapping";
+}
 std::vector<GizmoHandle> gizmo_handle_mode_handles(GizmoHandleMode mode) {
     if (mode == GizmoHandleMode::Translate) {
         return {GizmoHandle::TranslateX, GizmoHandle::TranslateY, GizmoHandle::TranslateZ};

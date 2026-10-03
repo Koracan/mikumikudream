@@ -88,11 +88,11 @@ def delkey_op(bone, frame):
 def gizmo_dump(name, ops, extra=(), env=None, motion=None, frame=None):
     path = os.path.join(TMP, name)
     motion = motion if motion is not None else SOURCE
-    argv = ["--gizmo-dump", path, "--model", MODEL, "--motion", motion]
+    argv = ["gizmo_dump", "--output", path, "--model", MODEL, "--motion", motion]
     if frame is not None:
         argv += ["--frame", str(frame)]
     for op in ops:
-        argv += ["--gizmo-op", op]
+        argv += ["--op", op]
     argv += list(extra)
     proc = run_gui(*argv, env=env)
     data = None
@@ -454,11 +454,11 @@ class SeamContractTest(unittest.TestCase):
         self.assertEqual(dump["results"][0]["edit"]["operator"], SET_OPERATOR)
 
     def test_the_probe_refuses_data_path_ops(self):
-        proc = run_gui("--gizmo-probe", "--model", MODEL, "--motion", SOURCE, "--gizmo-op", "scrub:10")
+        proc = run_gui("gizmo_probe", "--model", MODEL, "--motion", SOURCE, "--op", "scrub:10")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         text = text_of(proc)
         self.assertIn("scrub", text)
-        self.assertIn("--gizmo-dump", text)
+        self.assertIn("gizmo_dump", text)
 
     def test_bad_op_grammar_is_named(self):
         for op, needle in (("setkey:センター:518:1,2:0,0,0,1", "setkey"),
@@ -468,8 +468,8 @@ class SeamContractTest(unittest.TestCase):
                            ("delkey:センター", "delkey"),
                            ("scrub:-1", "帧号"),
                            ("wat:1", "认不出来")):
-            proc = run_gui("--gizmo-dump", os.path.join(TMP, "bad.json"), "--model", MODEL,
-                           "--motion", SOURCE, "--gizmo-op", op)
+            proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "bad.json"),
+                           "--model", MODEL, "--motion", SOURCE, "--op", op)
             self.assertEqual(proc.returncode, 2, "%s ⇒ rc=%d\n%s" % (op, proc.returncode, text_of(proc)))
             self.assertIn(needle, text_of(proc), "%s 的报错里没有点名 %s" % (op, needle))
 

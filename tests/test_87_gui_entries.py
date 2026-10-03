@@ -33,6 +33,12 @@ from test_67_help_is_visible import parsed_flag_names  # noqa: E402
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t87-gui-entries")
 DECLARATION = os.path.join(ROOT, "src", "gui", "entries.cpp")
+#   样本用那份**有 IK** 的装置：约束图要从这个模型现派生（图与模型要对账），
+#   而单关节摆锤那一份根本没有 IK，派生不出来。
+FIXTURE_MODEL = os.path.join("assets", "fixtures", "single-leg-ik.pmx")
+FIXTURE_MOTION = os.path.join("assets", "fixtures", "single-leg-ik.vmd")
+IK_GRAPH_SAMPLE = os.path.join(TMP, "declared.ikgraph")
+IK_GRAPH_ECHO = os.path.join(TMP, "declared-echo.ikgraph")
 
 LIST_HEADING = "entries:"
 PARAMS_HEADING = "params:"
@@ -46,13 +52,58 @@ VERSION_FACT = re.compile(r"^(?:mmdm_gui |\[INFO\] MikuMikuDream )(?P<version>\S
 #   声明表里的一条入口 / 一条参数（行首就是它，所以判据读的是那张表本身，不是测试里的名录）。
 ENTRY_ROW = re.compile(
     r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)",\s*EntryVisibility::(?P<visibility>Visible|Internal),')
-PARAM_DECL_ROW = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)",\s*(?:true|false),\s*(?:true|false),')
+#   参数名里可以有连字符（--viewport-size / --ik-graph-out / --shot-before）。
+PARAM_DECL_ROW = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_-]*)",\s*(?:true|false),\s*(?:true|false),')
+#   参数组（"一个名字一个含义一个默认值"的那张组表）与入口里拼接它们的调用。
+GROUP_DECL = re.compile(r'^const std::vector<EntryParam>& (?P<name>[a-z_]+)\(\)')
+GROUP_CALL = re.compile(r'\b(?P<name>[a-z_]+)\(\)')
 
 #   「已声明的参数」那一臂要真值，于是每个参数配一个能跑通的样本值。新增一个参数而忘了配，
 #   那条判定会当场点名它（这是测试数据的完备性，不是第二份参数表）。
 SAMPLE_VALUES = {
     "output": "declared-output.png",
     "size": "320x240",
+    "model": FIXTURE_MODEL,
+    "motion": FIXTURE_MOTION,
+    "profile": "none",
+    "substeps": "1",
+    "start": "0",
+    "end": "5",
+    "frame": "0",
+    "viewport-size": "1280x800",
+    "op": "select:1",
+    "radius": "0.5",
+    "ik-graph": IK_GRAPH_SAMPLE,
+    "ik-graph-out": IK_GRAPH_ECHO,
+    "shot": "declared-shot.png",
+    "shot-before": "declared-shot-before.png",
+}
+
+#   约束图不是仓库里的一件现成资产：它由独立生产者（mmdm ik_graph_from_model）从那个模型
+#   现派生，所以样本值是一个**当场做出来**的路径，而不是一句手抄的字面量。
+#   （派生不出来 ⇒ 那一条参数没有可跑通的样本值，下面那条判据当场点名它。）
+def derive_ik_graph():
+    os.makedirs(TMP, exist_ok=True)
+    proc = subprocess.run([MMDM, "ik_graph_from_model", "--model", FIXTURE_MODEL,
+                           "--bindings", IK_GRAPH_SAMPLE], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=600, cwd=ROOT)
+    if proc.returncode != 0 or not os.path.isfile(IK_GRAPH_SAMPLE):
+        raise AssertionError("独立生产者建不出那份约束图（%s）：\n%s"
+                             % (IK_GRAPH_SAMPLE, (proc.stdout or "") + (proc.stderr or "")))
+    return IK_GRAPH_SAMPLE
+
+
+def sample_value(param):
+    value = SAMPLE_VALUES[param]
+    if param == "ik-graph":
+        return derive_ik_graph()
+    return value
+
+
+#   这些入口要一个**真窗口**（offscreen 的平台插件拿不到 RHI）：无头下它们必须**点名**缺什么，
+#   而不是假装跑成功了。这不是"跳过一次"，是它自己的另一种被判定的方式。
+NEEDS_REAL_WINDOW = {
+    "gizmo_window": "真窗口 + QRhiWidget 才有 RHI；offscreen 下视口一个像素都没画"
 }
 
 #   没声明就该被拒的探测名：别的入口的参数 + 这个程序别处还认的全部长 flag（跨家族混用
@@ -71,20 +122,50 @@ def text_of(proc):
     return fold((proc.stdout or "") + (proc.stderr or ""))
 
 
+def ends_block(line):
+    """一条声明块（入口的参数表 / 一张组表）到此为止：下一行以 } 或 {} 开头。"""
+    text = line.strip()
+    return text.startswith("}") or text.startswith("{}")
+
+
 def read_declaration(path=DECLARATION):
-    """-> [(name, visibility, [param, ...])]：那张声明表（帮助渲染与 argv 解析读的是它）。"""
+    """-> [(name, visibility, [param, ...])]：那张声明表（帮助渲染与 argv 解析读的是它）。
+
+    入口的参数表可以是字面量，也可以是若干参数组按顺序接起来的那一份 —— 两种写法这里
+    一视同仁：组里的每一行与入口自己写的每一行，按它们在文件里出现的先后，一起算成这个
+    入口的参数集合。
+    """
     with open(path, encoding="utf-8") as handle:
-        body = handle.read()
-    rows = []
-    for line in body.split("\n"):
-        entry = ENTRY_ROW.match(line)
-        if entry is not None:
-            rows.append([entry.group("name"), entry.group("visibility"), []])
+        lines = handle.read().split("\n")
+    groups = {}
+    for number, line in enumerate(lines):
+        declared = GROUP_DECL.match(line)
+        if declared is None:
             continue
-        param = PARAM_DECL_ROW.match(line)
-        if param is not None and rows:
-            rows[-1][2].append(param.group("name"))
-    return [(name, visibility, params) for name, visibility, params in rows]
+        params = []
+        for follow in lines[number + 1:]:
+            if ends_block(follow):
+                break
+            param = PARAM_DECL_ROW.match(follow)
+            if param is not None:
+                params.append(param.group("name"))
+        groups[declared.group("name")] = params
+    rows = []
+    for number, line in enumerate(lines):
+        entry = ENTRY_ROW.match(line)
+        if entry is None:
+            continue
+        params = []
+        for follow in lines[number + 1:]:
+            if ends_block(follow):
+                break
+            for call in GROUP_CALL.finditer(follow):
+                params.extend(groups.get(call.group("name"), []))
+            param = PARAM_DECL_ROW.match(follow)
+            if param is not None:
+                params.append(param.group("name"))
+        rows.append((entry.group("name"), entry.group("visibility"), params))
+    return rows
 
 
 def block_after(text, heading):
@@ -175,7 +256,16 @@ def run_entry_with_declared(name, params, product):
     """按**它自己声明的参数**跑那条路（少给一个必填参数是另一个读数，下面单独判）。"""
     argv = [name]
     for param in params:
-        argv += ["--" + param, product if param == "output" else SAMPLE_VALUES[param]]
+        if param == "output":
+            argv += ["--output", product]
+            continue
+        if param == "ik-graph-out":
+            argv += ["--ik-graph-out", IK_GRAPH_ECHO]
+            continue
+        if param in ("shot", "shot-before"):
+            argv += ["--" + param, product + ".%s.png" % param]
+            continue
+        argv += ["--" + param, sample_value(param)]
     return run_gui(*argv)
 
 
@@ -192,10 +282,13 @@ def verbatim_version(stdout):
 #   并给每一个名字写清它为什么落在这一边。产品里**没有**第二份名单：帮助渲染与 argv 解析读的都是
 #   那张声明表；这里是判据自己的期望值，不是另一份声明。
 EXPECTED_VISIBILITY = {
-    "version": "visible",      # 用户自己会敲的那一条：版本与 Qt 版本
-    "screenshot": "visible",   # 用户自己会敲的那一条：把窗口存成图看一眼
-    "self_test": "internal",   # 验收用的最小自检：可被调用，但不占用户的注意力
-    "smoke_test": "internal",  # 验收用的整树冒烟：同上
+    "version": "visible",       # 用户自己会敲的那一条：版本与 Qt 版本
+    "screenshot": "visible",    # 用户自己会敲的那一条：把窗口存成图看一眼
+    "gizmo_window": "visible",  # 用户自己会敲的那一条：真窗口里拖手柄，画面跟着动
+    "self_test": "internal",    # 验收用的最小自检：可被调用，但不占用户的注意力
+    "smoke_test": "internal",   # 验收用的整树冒烟：同上
+    "gizmo_dump": "internal",   # 验收用的数据路径（JSON 产物、指纹、写回缝）：同上
+    "gizmo_probe": "internal",  # 验收用的无头控件 / 孪生逐位对账：同上
 }
 
 
@@ -374,6 +467,8 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
 
     def test_the_declared_parameters_really_run_the_entry(self):
         for name, _visibility, params in self.declared:
+            if name in NEEDS_REAL_WINDOW:
+                continue
             with self.subTest(entry=name):
                 os.makedirs(TMP, exist_ok=True)
                 product = tmp_path("runs-%s.png" % name)
@@ -389,6 +484,24 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
                                     "截图那一条路没落产物：%s" % blob)
                     self.assertEqual(png_ihdr(product)[:2], (320, 240),
                                      "产物不是按 --size 给的尺寸：%s" % blob)
+
+    def test_an_entry_that_needs_a_real_window_says_so_by_name_and_writes_nothing(self):
+        #   要真窗口的入口在无头下的判定方式**不是**跳过，是点名缺什么：不绿、不假装成功、不留产物。
+        declared = {name: params for name, _visibility, params in self.declared}
+        self.assertTrue(NEEDS_REAL_WINDOW, "一个要真窗口的入口都没有 ⇒ 这条判据没有材料")
+        for name, why in sorted(NEEDS_REAL_WINDOW.items()):
+            with self.subTest(entry=name):
+                self.assertIn(name, declared, "要真窗口的入口 %r 不在声明表里" % name)
+                product = tmp_path("window-%s.png" % name)
+                rm(product)
+                proc = run_entry_with_declared(name, declared[name], product)
+                blob = text_of(proc)
+                self.assertNotEqual(proc.returncode, 0,
+                                    "%r 在无头下报成功，而它要的是真窗口（%s）：%s" % (name, why, blob))
+                self.assertTrue(blob.strip(), "%r 连一句话都没说就退了" % name)
+                for leftover in (product, product + ".shot.png", product + ".shot-before.png"):
+                    self.assertFalse(os.path.exists(leftover),
+                                     "%r 失败时留下了产物：%s" % (name, leftover))
 
     def test_leaving_a_parameter_out_uses_the_declared_default(self):
         #   --size 的默认值不是一句帮助里的字面量：不给它的时候产物就是那个尺寸。

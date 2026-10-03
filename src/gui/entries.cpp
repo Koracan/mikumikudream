@@ -1,7 +1,9 @@
 #include "gui/entries.h"
 
+#include "gui/gizmo.h"           // gizmo_op_syntax_text() / kBonePickRadius：操作器语法的唯一一份
 #include "gui/screenshot.h"   // 截图宽高的默认值只有一个来源（--size 的那句帮助从这里取值）
 
+#include "io/json_writer.h"    // 浮点的写法只有一个（帮助句里那个默认值从这里取）
 #include "operators/registry.h"   // exit_code_refused()：拒绝 = 2 只有那一份定义
 
 #include <cstdio>
@@ -20,6 +22,43 @@ std::string screenshot_size_help()
                   "width and height as WxH, both above zero (default %dx%d)",
                   kDefaultScreenshotWidth, kDefaultScreenshotHeight);
     return std::string(buffer);
+}
+
+//   参数组（"一个名字一个含义一个默认值"的结构性手段）：若干入口共享的一组参数，那个名字
+//   只在这张组表里写一次。入口的 params 是若干组按顺序接起来的那一份，于是"同名不同义"
+//   在结构上不可能发生 —— 而它今天正是这个程序最刺眼的那个病。
+const std::vector<EntryParam>& session_source_params()
+{
+    static const std::vector<EntryParam> kParams = {
+        {"model", false, true, "the PMX model this session poses"},
+        {"motion", false, true, "the VMD motion this session loads"},
+        {"profile", false, true,
+         "the physics profile this session loads: none, a named profile or a .json path "
+         "(default none = pure FK, no stepping)"},
+        {"substeps", false, true, "physics substeps per frame (default: the profile's own)"},
+        {"start", false, true, "first frame of the live range (default 0)"},
+        {"end", false, true, "last frame of the live range (default: the motion's own last frame)"},
+        {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
+        {"ik-graph", false, true,
+         "an IK constraint graph this session takes ownership of; without it an IK bone's "
+         "translate handle is not a takeover gesture"},
+    };
+    return kParams;
+}
+
+const std::vector<EntryParam>& viewport_params()
+{
+    static const std::vector<EntryParam> kParams = {
+        {"viewport-size", false, true,
+         "the viewport pixels as WxH, both sides above zero (default 1280x800); assembly and "
+         "picking read this one pair"},
+    };
+    return kParams;
+}
+
+std::string gizmo_radius_help()
+{
+    return "bone capsule radius in MMD units (default " + json::number(kBonePickRadius) + ")";
 }
 
 //   入口的声明表：名字 / 可见性 / 一句人话 / 参数表。**一份**，帮助渲染、argv 解析、
@@ -43,6 +82,38 @@ const std::vector<Entry>& table()
              {"output", true, true, "where the PNG is written"},
              {"size", false, true, screenshot_size_help()},
          }},
+        {"gizmo_dump", EntryVisibility::Internal,
+         "run the gizmo operators over one session with no window and write every result as JSON",
+         concat_params({session_source_params(), viewport_params(), {
+             {"output", true, true, "where the JSON report is written"},
+             {"ik-graph-out", false, true,
+              "write this session's constraint graph here after the run"},
+             {"op", true, true,
+              "repeat this parameter, run in the order written; " + gizmo_op_syntax_text(), true},
+             {"radius", false, true, gizmo_radius_help()},
+         }})},
+        {"gizmo_probe", EntryVisibility::Internal,
+         "feed the same operators to the real viewport widget and to a headless twin, then "
+         "compare the two bit for bit",
+         concat_params({session_source_params(), viewport_params(), {
+             {"op", true, true,
+              "only pick / select / hit / drag / grab run here; repeat this parameter; "
+              + gizmo_op_syntax_text(), true},
+             {"radius", false, true, gizmo_radius_help()},
+         }})},
+        {"gizmo_window", EntryVisibility::Visible,
+         "drive the gizmo in a real window, re-uploading the scene after every edit so the "
+         "picture follows",
+         concat_params({session_source_params(), viewport_params(), {
+             {"op", true, true,
+              "only pick / select / hit / drag / grab run here; repeat this parameter; "
+              + gizmo_op_syntax_text(), true},
+             {"radius", false, true, gizmo_radius_help()},
+             {"shot", false, true,
+              "save the frame buffer after the last operator (to look at, not to judge)"},
+             {"shot-before", false, true,
+              "save the frame buffer before the first operator (to look at)"},
+         }})},
     };
     return kEntries;
 }
@@ -107,6 +178,32 @@ std::string EntryArgs::value(const std::string& name) const
     return std::string();
 }
 
+std::vector<std::string> EntryArgs::values(const std::string& name) const
+{
+    std::vector<std::string> out;
+    for (const auto& pair : params) {
+        if (pair.first == name) out.push_back(pair.second);
+    }
+    return out;
+}
+
+std::vector<std::string> EntryArgs::parameter_names() const
+{
+    std::vector<std::string> out;
+    out.reserve(params.size());
+    for (const auto& pair : params) out.push_back(pair.first);
+    return out;
+}
+
+std::vector<EntryParam> concat_params(const std::vector<std::vector<EntryParam>>& groups)
+{
+    std::vector<EntryParam> out;
+    for (const std::vector<EntryParam>& group : groups) {
+        out.insert(out.end(), group.begin(), group.end());
+    }
+    return out;
+}
+
 const std::vector<Entry>& entries() { return table(); }
 
 const Entry* find_entry(const std::string& name)
@@ -160,7 +257,7 @@ EntryArgs parse_entry_args(const Entry& entry, const std::vector<std::string>& a
             value = argv[++i];
         }
         if (!declared->takes_value) value.clear();
-        if (args.has(key)) {
+        if (args.has(key) && !declared->repeatable) {
             return refuse(entry, "got --" + key + " twice", "an entry takes each parameter once");
         }
         args.params.emplace_back(key, value);
@@ -197,11 +294,13 @@ std::string entry_help_text(const Entry& entry)
         if (param.required) {
             out += " --" + param.name;
             if (param.takes_value) out += " <value>";
+            if (param.repeatable) out += " ...";
             continue;
         }
         out += " [--" + param.name;
         if (param.takes_value) out += " <value>";
         out += "]";
+        if (param.repeatable) out += " ...";
     }
     out += "\n\nparams:\n";
     if (entry.params.empty()) {
@@ -213,6 +312,7 @@ std::string entry_help_text(const Entry& entry)
     std::size_t width = 0;
     for (const EntryParam& param : entry.params) {
         std::string token = "--" + param.name + (param.takes_value ? " <value>" : " (flag)");
+        if (param.repeatable) token += " (repeatable)";
         if (token.size() > width) width = token.size();
         tokens.push_back(token);
     }

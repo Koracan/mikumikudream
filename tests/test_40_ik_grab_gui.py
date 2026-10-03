@@ -66,15 +66,16 @@ def run_gui(*argv, env=None, timeout=900):
 def gizmo_dump(name, ops, extra=(), env=None, model=LEG_PMX, motion=LEG_VMD, frame=ON_FRAME,
                viewport="1280x800"):
     path = os.path.join(TMP, name)
-    argv = ["--gizmo-dump", path, "--model", model, "--viewport-size", viewport, "--frame", str(frame)]
+    argv = ["gizmo_dump", "--output", path, "--model", model, "--viewport-size", viewport,
+            "--frame", str(frame)]
     if motion:
         argv += ["--motion", motion]
     for op in ops:
-        argv += ["--gizmo-op", op]
+        argv += ["--op", op]
     argv += list(extra)
     proc = run_gui(*argv, env=env)
     if proc.returncode == 0 and not os.path.isfile(path):
-        raise AssertionError("--gizmo-dump 报成功却没落盘 %s：\n%s" % (path, text_of(proc)))
+        raise AssertionError("gizmo_dump 报成功却没落盘 %s：\n%s" % (path, text_of(proc)))
     payload = None
     if os.path.isfile(path):
         with open(path, "r", encoding="utf-8") as handle:
