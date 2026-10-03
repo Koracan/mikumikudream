@@ -208,7 +208,7 @@ else:
         self.assertEqual(p.returncode, 0, out)
         self.assertIn("CAUGHT_OK", p.stdout)
 
-    def test_invoke_operator_is_not_available_headless(self):
+    def test_invoke_operator_without_an_interactive_entry_is_named(self):
         script = self.write_script("invoke_op.py", """\
 import mmdm
 
@@ -216,7 +216,7 @@ mmdm.invoke_operator("version")
 """)
         p = run_mmdm("-b", "--python", script)
         self.assertNotEqual(p.returncode, 0)
-        self.assertIn("NotImplementedError", p.stderr)
+        self.assertIn("no interactive entry", p.stderr)
 
     def test_missing_script_exits_nonzero(self):
         missing = os.path.join(self.tmp, "definitely-missing.py")

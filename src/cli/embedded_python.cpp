@@ -31,7 +31,8 @@ namespace {
 PyObject* g_flag_scope_error = nullptr;
 PyObject* g_invalid_params_error = nullptr;
 PyObject* g_unknown_operator_error = nullptr;
-PyObject* g_refusal_types = nullptr;   // (上面三个,) —— "这是不是拒绝"只问这一句
+PyObject* g_context_refused_error = nullptr;
+PyObject* g_refusal_types = nullptr;   // (上面四个,) —— "这是不是拒绝"只问这一句
 
 const char kModuleDoc[] =
     "mmdm: headless access to MikuMikuDream operators.\n"
@@ -40,7 +41,7 @@ const char kModuleDoc[] =
     "  Runs an operator with pure parameters (the same code path the CLI uses).\n"
     "  Raises TypeError/KeyError for a bad call, RuntimeError when the operator\n"
     "  reports failure; the RuntimeError carries the result dict in .result.\n"
-    "  Three REFUSALS (the table said no, so execute never ran) are subclasses\n"
+    "  Four REFUSALS (the table said no, so execute never ran) are subclasses\n"
     "  carrying .exit_code == the CLI's rc for that same refusal, with str(exc)\n"
     "  being the very [FAIL] line the CLI prints and .result the same ok=false\n"
     "  dict; uncaught, they also exit the batch process with that code:\n"
@@ -49,8 +50,15 @@ const char kModuleDoc[] =
     "    InvalidParamsError   (KeyError)     validate_params refused the call\n"
     "                            (unknown --param / missing required one; rc=2)\n"
     "    UnknownOperatorError (KeyError)     no operator has that name (rc=2)\n"
+    "    ContextRefusedError  (RuntimeError) the operator's own poll says this context\n"
+    "                            cannot run it: no window / no session / no IK\n"
+    "                            constraint graph (rc=2)\n"
     "invoke_operator(name, **params) -> dict\n"
-    "  Reserved for interactive contexts (ADR-0007); not available headless.\n";
+    "  Runs the INTERACTIVE entry of an operator on this front end's context:\n"
+    "  the execution path is a parameter of the call (invoke here, execute\n"
+    "  otherwise) and the operator's own poll is asked BEFORE anything runs. A\n"
+    "  poll that says no comes back as ContextRefusedError (rc=2) with the\n"
+    "  operator's one named reason, and nothing is executed.\n";
 
 //   * __str__ 是**槽** —— 找到的可调用要不要带 self 调由描述符规则决定；从 C 塞一个 PyCFunction
 //     进 dict，槽会按"无 self"调它（实测：把 len 当 __str__ ⇒ "len() takes exactly one argument
@@ -59,6 +67,20 @@ const char kModuleDoc[] =
 const char kRefusalTypes[] =
     "class FlagScopeError(RuntimeError):\n"
     "    \"\"\"The operator does NOT accept this flag combination (ticket 06).\"\"\"\n"
+    "\n"
+    "    exit_code = 2\n"
+    "\n"
+    "    def __str__(self):\n"
+    "        return str(self.args[0]) if self.args else ''\n"
+    "\n"
+    "\n"
+    "class ContextRefusedError(RuntimeError):\n"
+    "    \"\"\"The operator's own poll says this call cannot run in this context.\n"
+    "\n"
+    "    Same exit_code (2) and the same bare text as the other refusals; a\n"
+    "    separate name because what is missing is the CONTEXT (no window / no\n"
+    "    session / no IK constraint graph), not a flag.\n"
+    "    \"\"\"\n"
     "\n"
     "    exit_code = 2\n"
     "\n"
@@ -255,11 +277,51 @@ PyObject* py_execute_operator(PyObject* /*self*/, PyObject* args, PyObject* kwar
     return run_operator_from_python(args, kwargs);
 }
 
-PyObject* py_invoke_operator(PyObject* /*self*/, PyObject* /*args*/, PyObject* /*kwargs*/) {
-    PyErr_SetString(PyExc_NotImplementedError,
-                    "invoke_operator needs an interactive context (ADR-0007); "
-                    "headless -b mode only provides execute_operator");
-    return nullptr;
+// 交互入口 = 同一条注册表 API，只是把「用哪条执行路径」这一次调用的参数取成 invoke。
+// 前端不自己判断「这个算子在这儿能不能用」：问算子自己的 poll，答否就是一次具名拒绝。
+PyObject* py_invoke_operator(PyObject* /*self*/, PyObject* args, PyObject* kwargs) {
+    if (PyTuple_Size(args) != 1 || !PyUnicode_Check(PyTuple_GetItem(args, 0))) {
+        PyErr_SetString(PyExc_TypeError, "invoke_operator(name, **params): name must be the only positional str");
+        return nullptr;
+    }
+    const char* name = PyUnicode_AsUTF8(PyTuple_GetItem(args, 0));
+    if (name == nullptr) return nullptr;
+
+    Params params;
+    if (!params_from_kwargs(kwargs, params)) return nullptr;
+
+    // 这一批前端没有窗口：context 传空指针就是「没有窗口」这个答复，算子的 poll 会点名它。
+    OperatorResult result;
+    std::string problem;
+    switch (const CallStatus status = call_operator(name, params, result, ExecutionPath::Invoke, nullptr, &problem);
+           status) {
+        case CallStatus::UnknownOperator:
+            raise_refusal(g_unknown_operator_error, name, result);
+            return nullptr;
+        case CallStatus::InvalidParams:
+            raise_refusal(g_invalid_params_error, name, result);
+            return nullptr;
+        case CallStatus::FlagScopeRefused:
+            raise_refusal(g_flag_scope_error, name, result);
+            return nullptr;
+        case CallStatus::ContextRefused:
+            raise_refusal(g_context_refused_error, name, result);
+            return nullptr;
+        case CallStatus::NoInvoke:
+            PyErr_Format(PyExc_RuntimeError,
+                         "operator '%s' has no interactive entry: this front end offers execute only for it", name);
+            return nullptr;
+        case CallStatus::NoExecute:
+            PyErr_Format(PyExc_RuntimeError, "operator '%s' has no headless execute()", name);
+            return nullptr;
+        case CallStatus::Ran:
+            break;
+    }
+    if (!result.ok) {
+        raise_operator_failure(name, result);
+        return nullptr;
+    }
+    return make_result_dict(name, result);
 }
 
 PyMethodDef kMethods[] = {
@@ -295,17 +357,21 @@ PyObject* PyInit_mmdm() {
     g_flag_scope_error = PyObject_GetAttrString(module, "FlagScopeError");
     g_invalid_params_error = PyObject_GetAttrString(module, "InvalidParamsError");
     g_unknown_operator_error = PyObject_GetAttrString(module, "UnknownOperatorError");
+    g_context_refused_error = PyObject_GetAttrString(module, "ContextRefusedError");
     if (g_flag_scope_error != nullptr && g_invalid_params_error != nullptr &&
-        g_unknown_operator_error != nullptr) {
-        g_refusal_types = PyTuple_Pack(3, g_flag_scope_error, g_invalid_params_error, g_unknown_operator_error);
+        g_unknown_operator_error != nullptr && g_context_refused_error != nullptr) {
+        g_refusal_types = PyTuple_Pack(4, g_flag_scope_error, g_invalid_params_error, g_unknown_operator_error,
+                                       g_context_refused_error);
     }
     if (g_refusal_types == nullptr) {
         Py_XDECREF(g_flag_scope_error);
         Py_XDECREF(g_invalid_params_error);
         Py_XDECREF(g_unknown_operator_error);
+        Py_XDECREF(g_context_refused_error);
         g_flag_scope_error = nullptr;
         g_invalid_params_error = nullptr;
         g_unknown_operator_error = nullptr;
+        g_context_refused_error = nullptr;
         Py_DECREF(module);
         return nullptr;
     }

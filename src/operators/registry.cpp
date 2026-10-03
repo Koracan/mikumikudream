@@ -1,5 +1,7 @@
 #include "operators/registry.h"
 
+#include "operators/interaction_context.h"
+
 #include <algorithm>
 
 namespace mmdm {
@@ -41,6 +43,50 @@ bool add_operator(const Operator& op) {
     return Registry::instance().add(op);
 }
 
+// 缺窗口 / 缺会话 / 缺约束图各有一句具名理由，**全仓只有这一处实现**：前端换一套、
+// 端口再写一份、帮助里再抄一遍，都会立刻漂成两份「同一件拒绝」。
+std::string missing_context_reason(unsigned requirement, const std::string& operator_name) {
+    // 三句都写成**一整行**字面量：这样「这句拒绝在全仓只写了一次」是可以判的（判据按字节找它）。
+    switch (requirement) {
+        case kNeedsWindow:
+            return operator_name + ": refusing: this entry needs a window to run in and this call carries no interactive context at all (ctx == nullptr), so nothing was done";
+        case kNeedsSession:
+            return operator_name + ": refusing: the interactive context carries no scene (ctx.scene == nullptr), so there is no session to act on and nothing was done";
+        case kNeedsIkConstraintGraph:
+            return operator_name + ": refusing: the interactive context carries no IK constraint graph (ctx.ik_graph == nullptr), so there is no graph to act on and nothing was done";
+        default:
+            break;
+    }
+    return operator_name + ": refusing: the interactive context is missing something this entry needs";
+}
+
+std::function<std::string(const Params&, const InteractionContext*)> needs_context(
+    unsigned requirements, const std::string& operator_name) {
+    return [requirements, operator_name](const Params&, const InteractionContext* context) -> std::string {
+        if (requirements == 0) return {};
+        if (context == nullptr) return missing_context_reason(kNeedsWindow, operator_name);
+        if ((requirements & kNeedsSession) != 0 && context->scene == nullptr) {
+            return missing_context_reason(kNeedsSession, operator_name);
+        }
+        if ((requirements & kNeedsIkConstraintGraph) != 0 && context->ik_graph == nullptr) {
+            return missing_context_reason(kNeedsIkConstraintGraph, operator_name);
+        }
+        return {};
+    };
+}
+
+InteractionContext context_copy_at_frame(const InteractionContext& base, std::int32_t frame) {
+    InteractionContext copy = base;
+    copy.frame = frame;
+    return copy;
+}
+
+InteractionContext context_copy_with_selection(const InteractionContext& base, const BoneSelection& selection) {
+    InteractionContext copy = base;
+    copy.selection = &selection;
+    return copy;
+}
+
 std::string validate_params(const Operator& op, const Params& params) {
     for (const auto& kv : params) {
         bool declared = false;
@@ -57,32 +103,41 @@ std::string validate_params(const Operator& op, const Params& params) {
 
 namespace {
 
-// 各拼一份，两边一致靠的是巧合而不是结构）。
-void fill_unknown_operator(const std::string& name, OperatorResult& out, std::string* problem) {
-    const std::string reason = "unknown operator: " + name;
-    if (problem != nullptr) *problem = reason;
-    out.ok = false;
-    out.log = {log_line(LogLevel::Fail, reason)};
-}
-
-// 顺序与文本一个字都没动：两条入口走的是同一个判定、同一段点名文本。
-RunStatus check_params_and_flags(const Operator& op, const Params& params, OperatorResult& out,
-                                 std::string* problem) {
-    if (const std::string reason = validate_params(op, params); !reason.empty()) {
-        if (problem != nullptr) *problem = reason;
-        out.ok = false;
-        out.log = {log_line(LogLevel::Fail, reason)};
-        return RunStatus::InvalidParams;
+// 执行之前的全部判定，写在**一处**：名字 -> 参数表 -> flag 适用域 -> 有没有这条入口 -> poll。
+// poll 排在 invoke 位之后、execute/invoke 之前：答否就意味着这一次调用什么都没做。
+CallStatus gate(const std::string& name, const Params& params, ExecutionPath path,
+                const InteractionContext* context, const Operator** op, std::string* reason) {
+    *op = Registry::instance().find(name);
+    if (*op == nullptr) {
+        *reason = "unknown operator: " + name;
+        return CallStatus::UnknownOperator;
     }
-    if (op.flag_scope_error) {
-        if (const std::string reason = op.flag_scope_error(params); !reason.empty()) {
-            if (problem != nullptr) *problem = reason;
-            out.ok = false;
-            out.log = {log_line(LogLevel::Fail, reason)};
-            return RunStatus::FlagScopeRefused;
+    if (const std::string why = validate_params(**op, params); !why.empty()) {
+        *reason = why;
+        return CallStatus::InvalidParams;
+    }
+    if ((*op)->flag_scope_error) {
+        if (const std::string why = (*op)->flag_scope_error(params); !why.empty()) {
+            *reason = why;
+            return CallStatus::FlagScopeRefused;
         }
     }
-    return RunStatus::Ok;
+    if (path == ExecutionPath::Execute) {
+        if (!(*op)->execute) return CallStatus::NoExecute;
+        return CallStatus::Ran;
+    }
+    if (!(*op)->invoke) return CallStatus::NoInvoke;
+    if (context == nullptr) {
+        *reason = missing_context_reason(kNeedsWindow, name);
+        return CallStatus::ContextRefused;
+    }
+    if ((*op)->poll) {
+        if (const std::string why = (*op)->poll(params, context); !why.empty()) {
+            *reason = why;
+            return CallStatus::ContextRefused;
+        }
+    }
+    return CallStatus::Ran;
 }
 
 }  // namespace
@@ -91,37 +146,61 @@ RunStatus check_params_and_flags(const Operator& op, const Params& params, Opera
 // execute 一次都没跑，所以"被拒绝的运行"不会留下半个产物。
 RunStatus run_operator(const std::string& name, const Params& params, OperatorResult& out,
                        std::string* problem) {
-    if (problem != nullptr) problem->clear();
-    const Operator* op = Registry::instance().find(name);
-    if (op == nullptr) {
-        fill_unknown_operator(name, out, problem);
-        return RunStatus::UnknownOperator;
-    }
-
-    const RunStatus stage = check_params_and_flags(*op, params, out, problem);
-    if (stage != RunStatus::Ok) return stage;
-
-    if (!op->execute) return RunStatus::NoExecute;
-    out = op->execute(params);
-    return RunStatus::Ok;
+    const CallStatus status = call_operator(name, params, out, ExecutionPath::Execute, nullptr, problem);
+    if (status == CallStatus::Ran) return RunStatus::Ok;
+    if (status == CallStatus::UnknownOperator) return RunStatus::UnknownOperator;
+    if (status == CallStatus::InvalidParams) return RunStatus::InvalidParams;
+    if (status == CallStatus::FlagScopeRefused) return RunStatus::FlagScopeRefused;
+    return RunStatus::NoExecute;   // execute 路上剩下的只有「这个算子没有 execute 位」这一格
 }
 
+// 既有的交互入口：它把 poll 的拒绝折叠成 out.ok = false（这一档调用方读的是 ok，不是状态码），
+// 所以窗口派发那一档今天怎么读它、明天还怎么读；要按退出码语义判就问 call_operator()。
 InvokeStatus run_operator_invoke(const std::string& name, const Params& params, InteractionContext& ctx,
                                  OperatorResult& out, std::string* problem) {
+    const CallStatus status = call_operator(name, params, out, ExecutionPath::Invoke, &ctx, problem);
+    if (status == CallStatus::Ran) return InvokeStatus::Ok;
+    if (status == CallStatus::UnknownOperator) return InvokeStatus::UnknownOperator;
+    if (status == CallStatus::InvalidParams) return InvokeStatus::InvalidParams;
+    if (status == CallStatus::FlagScopeRefused) return InvokeStatus::FlagScopeRefused;
+    if (status == CallStatus::NoInvoke) return InvokeStatus::NoInvoke;
+    return InvokeStatus::Ok;   // ContextRefused：算子自己说这个上下文里不能跑（out.ok 已经是 false）
+}
+
+int exit_code_for(CallStatus status, bool judged_ok) {
+    if (status == CallStatus::Ran) return judged_ok ? kExitJudgedYes : kExitJudgedNo;
+    if (status == CallStatus::NoExecute || status == CallStatus::NoInvoke) return kExitNoEntry;
+    return kExitRefused;
+}
+
+CallStatus call_operator(const std::string& name, const Params& params, OperatorResult& out,
+                         ExecutionPath path, InteractionContext* context, std::string* problem) {
     if (problem != nullptr) problem->clear();
-    const Operator* op = Registry::instance().find(name);
-    if (op == nullptr) {
-        fill_unknown_operator(name, out, problem);
-        return InvokeStatus::UnknownOperator;
+    const Operator* op = nullptr;
+    std::string reason;
+    const CallStatus status = gate(name, params, path, context, &op, &reason);
+    if (status != CallStatus::Ran) {
+        out.ok = false;
+        out.log = {log_line(LogLevel::Fail, reason)};
+        if (problem != nullptr) *problem = reason;
+        return status;
     }
+    if (path == ExecutionPath::Invoke) {
+        out = op->invoke(params, *context);
+    } else {
+        out = op->execute(params);
+    }
+    return CallStatus::Ran;
+}
 
-    const RunStatus stage = check_params_and_flags(*op, params, out, problem);
-    if (stage == RunStatus::InvalidParams) return InvokeStatus::InvalidParams;
-    if (stage == RunStatus::FlagScopeRefused) return InvokeStatus::FlagScopeRefused;
-
-    if (!op->invoke) return InvokeStatus::NoInvoke;
-    out = op->invoke(params, ctx);
-    return InvokeStatus::Ok;
+std::string poll_operator(const std::string& name, const Params& params, ExecutionPath path,
+                          const InteractionContext* context) {
+    const Operator* op = nullptr;
+    std::string reason;
+    const CallStatus status = gate(name, params, path, context, &op, &reason);
+    // 「这个前端没有这条入口」不是一个上下文理由：它由调用方按状态读，不是由这句话说的。
+    if (status == CallStatus::Ran || status == CallStatus::NoExecute || status == CallStatus::NoInvoke) return {};
+    return reason;
 }
 
 }  // namespace mmdm

@@ -1,5 +1,6 @@
 // 故意不用 assert：Release 构建把它优化掉（判据改用 check() 累计失败数 + 退出码）。
 #include "core/scene.h"
+#include "eval/ik_constraint_graph.h"
 #include "eval/motion_edit.h"
 #include "eval/vmd_draft.h"
 #include "io/pmx_reader.h"
@@ -87,6 +88,145 @@ public:
     void record(const mmdm::EditDelta& delta) override { records.push_back(delta); }
     std::vector<mmdm::EditDelta> records;
 };
+
+
+// 算子自己声明的那三件事（poll / 可见性 / 写编辑数据）以及「执行路径是一次调用的参数」：
+// 全部在这里判，判的是行为与集合，不是措辞。
+void operator_declarations(const std::string& model_path, const std::string& motion_path,
+                           const mmdm::Params& base_params, const std::string& out_dir) {
+    mmdm::ModelInstance model;
+    mmdm::Motion camera;
+    std::string error;
+    const bool loaded = mmdm::load_model_file(model_path, model, error) &&
+                        mmdm::load_motion_file(motion_path, model, camera, error);
+    check(loaded, "decl: the declaration checks get their own model + motion (" + error + ")");
+    mmdm::Scene scene;
+    scene.models.push_back(std::move(model));
+    CountingJournal journal;
+    mmdm::IkConstraintGraph graph;
+    mmdm::ik_constraint_graph_capture_model(graph, scene.models[0]);
+
+    mmdm::InteractionContext full;
+    full.scene = &scene;
+    full.active_model = 0;
+    full.frame = static_cast<mmdm::FrameIndex>(std::stoi(base_params.at("frame")));
+    full.journal = &journal;
+    full.ik_graph = &graph;
+
+    mmdm::Params edit_params;
+    edit_params["bone"] = base_params.at("bone");
+    edit_params["frame"] = base_params.at("frame");
+    edit_params["translation"] = "0.25,-0.5,0.125";
+    mmdm::Params takeover_params;
+    takeover_params["chain"] = base_params.at("bone");
+    takeover_params["frame"] = base_params.at("frame");
+    const mmdm::Operator* set_key = mmdm::Registry::instance().find("motion_set_key");
+    const mmdm::Operator* delete_key = mmdm::Registry::instance().find("motion_delete_key");
+    const mmdm::Operator* takeover = mmdm::Registry::instance().find("ik_takeover");
+    const mmdm::Operator* version = mmdm::Registry::instance().find("version");
+    check(set_key != nullptr && delete_key != nullptr && takeover != nullptr && version != nullptr,
+          "decl: the interactive entries are in the registry");
+
+    // 三件声明：集合是双向的（白名单 ⊆ 候选 + 候选 ⊆ 白名单）。
+    std::vector<std::string> declared_poll;
+    std::vector<std::string> declared_editors;
+    std::vector<std::string> declared_internal;
+    for (const std::string& name : mmdm::Registry::instance().names()) {
+        const mmdm::Operator* op = mmdm::Registry::instance().find(name);
+        if (op->poll) declared_poll.push_back(name);
+        if (op->writes_edit_data) declared_editors.push_back(name);
+        if (op->visibility == mmdm::OperatorVisibility::Internal) declared_internal.push_back(name);
+    }
+    const std::vector<std::string> want_poll = {"ik_takeover", "motion_delete_key", "motion_restore_record",
+                                                "motion_set_key"};
+    const std::vector<std::string> want_editors = want_poll;
+    const std::vector<std::string> want_internal = {"ik_takeover_probe"};
+    check(declared_poll == want_poll, "decl: exactly these entries declare a poll (" + join(declared_poll) + ")");
+    check(declared_editors == want_editors,
+          "decl: exactly the entries that write edit data declare it (" + join(declared_editors) + ")");
+    check(declared_internal == want_internal,
+          "decl: exactly the acceptance instruments are internal (" + join(declared_internal) + ")");
+
+    // 退出码只有一份映射：0 / 1 / 2 / 3。
+    check(mmdm::exit_code_for(mmdm::CallStatus::Ran, true) == 0 &&
+              mmdm::exit_code_for(mmdm::CallStatus::Ran, false) == 1 &&
+              mmdm::exit_code_for(mmdm::CallStatus::ContextRefused, false) == 2 &&
+              mmdm::exit_code_for(mmdm::CallStatus::NoInvoke, false) == 3,
+          "decl: one status -> exit code table (0 judged yes / 1 judged no / 2 refused / 3 no entry)");
+
+    // 三种「缺上下文」各有自己的具名理由，三种都能被**同一个**前端 API 问到。
+    const std::string no_window = mmdm::poll_operator("motion_set_key", edit_params, mmdm::ExecutionPath::Invoke,
+                                                      nullptr);
+    mmdm::InteractionContext no_scene;
+    no_scene.journal = &journal;
+    const std::string no_session =
+        mmdm::poll_operator("motion_set_key", edit_params, mmdm::ExecutionPath::Invoke, &no_scene);
+    mmdm::InteractionContext no_graph = full;
+    no_graph.ik_graph = nullptr;
+    const std::string no_ik_graph =
+        mmdm::poll_operator("ik_takeover", takeover_params, mmdm::ExecutionPath::Invoke, &no_graph);
+    check(no_window.find("motion_set_key") != std::string::npos && no_window.find("window") != std::string::npos,
+          "decl: no window is a named reason of its own: " + no_window);
+    check(no_session.find("motion_set_key") != std::string::npos &&
+              no_session.find("no scene") != std::string::npos,
+          "decl: no session is a named reason of its own: " + no_session);
+    check(no_ik_graph.find("ik_takeover") != std::string::npos &&
+              no_ik_graph.find("constraint graph") != std::string::npos,
+          "decl: no constraint graph is a named reason of its own: " + no_ik_graph);
+    check(no_window != no_session && no_session != no_ik_graph && no_window != no_ik_graph,
+          "decl: the three missing-context reasons are three different sentences");
+    check(mmdm::poll_operator("motion_set_key", edit_params, mmdm::ExecutionPath::Invoke, &full).empty() &&
+              mmdm::poll_operator("ik_takeover", takeover_params, mmdm::ExecutionPath::Invoke, &full).empty(),
+          "decl: a complete context makes both polls say yes");
+
+    // 答否 = 拒绝 = 什么都没做：退出码 2、没跑算子、一个字节都没动。
+    const std::vector<std::uint8_t> before_refusal = session_bytes(scene.models[0], camera);
+    mmdm::OperatorResult refused_result;
+    std::string problem;
+    const mmdm::CallStatus refused_status =
+        mmdm::call_operator("motion_set_key", edit_params, refused_result, mmdm::ExecutionPath::Invoke, &no_scene,
+                            &problem);
+    check(refused_status == mmdm::CallStatus::ContextRefused &&
+              mmdm::exit_code_for(refused_status, refused_result.ok) == 2 &&
+              !refused_result.ok && refused_result.log.size() == 1 && refused_result.log.front() ==
+              mmdm::log_line(mmdm::LogLevel::Fail, no_session) && problem == no_session,
+          "decl: a poll that says no exits 2 with exactly that one line: " + problem);
+    check(journal.records.empty() && session_bytes(scene.models[0], camera) == before_refusal,
+          "decl: the refused call recorded nothing and changed no byte of the session");
+
+    // 「用哪条执行路径」是同一次调用的参数，默认 execute。
+    const std::string set_output_default = out_dir + "/decl_default_path.vmd";
+    mmdm::Params execute_params = edit_params;
+    execute_params["model"] = model_path;
+    execute_params["motion"] = motion_path;
+    execute_params["output"] = set_output_default;
+    mmdm::OperatorResult execute_out;
+    const mmdm::CallStatus execute_status = mmdm::call_operator("motion_set_key", execute_params, execute_out);
+    std::vector<std::uint8_t> execute_bytes;
+    check(execute_status == mmdm::CallStatus::Ran && execute_out.ok &&
+              read_bytes(set_output_default, execute_bytes),
+          "decl: a call without an execution path runs the headless entry: " + join(execute_out.log));
+
+    mmdm::InteractionContext invoke_view = full;
+    invoke_view.journal = nullptr;   // 这一臂只比字节，撤销由上面那一臂判
+    mmdm::OperatorResult invoke_out;
+    const mmdm::CallStatus invoke_status =
+        mmdm::call_operator("motion_set_key", edit_params, invoke_out, mmdm::ExecutionPath::Invoke, &invoke_view);
+    check(invoke_status == mmdm::CallStatus::Ran && invoke_out.ok,
+          "decl: the same call with path=invoke ran: " + join(invoke_out.log));
+    check(session_bytes(scene.models[0], camera) == execute_bytes,
+          "decl: ★ execute and invoke through the one call API still produce the same bytes");
+
+    // 交互上下文能被复制成一份可变副本：改一个字段，原上下文不受影响。
+    const mmdm::FrameIndex host_frame = full.frame;
+    mmdm::InteractionContext moved = mmdm::context_copy_at_frame(full, host_frame + 7);
+    check(moved.frame == host_frame + 7 && full.frame == host_frame,
+          "decl: a copied context carries the changed field and the host's context is untouched");
+    mmdm::InteractionContext empty_copy = mmdm::context_copy_at_frame(no_scene, 3);
+    check(empty_copy.scene == nullptr &&
+              !mmdm::poll_operator("motion_set_key", edit_params, mmdm::ExecutionPath::Invoke, &empty_copy).empty(),
+          "decl: a copy of a session-less context is still refused (no override back door around the poll)");
+}
 
 }  // namespace
 
@@ -265,6 +405,8 @@ int main(int argc, char** argv) {
     const std::vector<std::uint8_t> after_delete = session_bytes(scene.models[1], camera1);
     check(after_delete == source_bytes,
           "★ the delete entry is identical on both sides too" + bytes_report(after_delete, source_bytes));
+
+    operator_declarations(model_path, motion_path, params, out_dir);
 
     std::printf("%d/%d 检查通过\n", checks - failures, checks);
     return failures == 0 ? 0 : 1;
