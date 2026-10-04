@@ -28,8 +28,10 @@ STAGE_ROOT = os.path.join(TMP, "stage")
 DIST = os.path.join(TMP, "dist")
 CLEAN_ROOT = os.path.join(os.environ.get("TEMP") or TMP, "mmdm-portable-accept")
 #: 便携 exe 目录与打包脚本认同一个覆盖变量（理由行里已经在说"$…可以覆盖"，这里要真的认它）。
-PORTABLE_EXE_DIR = (os.environ.get(pack_portable.EXE_DIR_ENV)
-                    or os.path.join(ROOT, "build", "portable-build"))
+#:   判据拿它去和 exe 自己报出来的数据根**逐字**比（那个根是绝对的），所以这里交给调用方的
+#:   必须是绝对路径：mise.toml 里那个默认值是相对的（build/portable-build），相对值按仓库根解析。
+PORTABLE_EXE_DIR = os.path.abspath(os.path.join(
+    ROOT, os.environ.get(pack_portable.EXE_DIR_ENV) or os.path.join("build", "portable-build")))
 
 PACK_TIMEOUT = 1800
 BUILD_TIMEOUT = 3600
