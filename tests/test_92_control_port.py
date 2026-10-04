@@ -1203,56 +1203,5 @@ class ThePortUsesTheOneExecutorTest(unittest.TestCase):
         self.assertTrue(problems, "换成旧路径之后那条判定还是绿的 ⇒ 它是空转的")
 
 
-# ============================ 包内 README 也写明那三条 ============================
-
-
-class ThePackagedReadmeCarriesTheNoticesTest(unittest.TestCase):
-    # 包内 README（面向用户的那一份）写明：无鉴权、只绑回环、**不是安全边界**。
-    #
-    # 那一节是**生成**的，生成源是**包里那个二进制自己的 --help**（与菜单那一节同一份来源），
-    # 所以「文档说的那几条」与「程序自己报的那几条」是同一个集合；这一条判的是那几条 **id**
-    # （判集合，不判措辞），双向。
-    #
-    # 这一族判据需要打包产物：没有便携构建时**响亮 skip**（理由带全部候选路径与取回命令）。
-
-    @classmethod
-    def setUpClass(cls):
-        _zip_path, cls.stage, _blob = support.package_once(cls)
-
-    def readme_ids(self, language=None):
-        languages = common.package_languages()
-        name = common.readme_name(language, languages) if language else common.README_NAME
-        with open(os.path.join(self.stage, name), encoding="utf-8") as handle:
-            return common.readme_control_port_ids(handle.read())
-
-    def test_every_language_readme_carries_exactly_the_declared_notices(self):
-        languages = common.package_languages()
-        self.assertTrue(languages, "不知道包里有哪几种语言（这一族判据扫的是个空）")
-        for language in languages:
-            with self.subTest(language=language):
-                ids = self.readme_ids(language)
-                self.assertIsNotNone(ids, "语言 %s 的那一份 README 里没有控制端口那一节" % language)
-                problems = set_problems(NOTICE_IDS, ids,
-                                        "语言 %s 的 README 里那几条 notice" % language)
-                self.assertEqual(problems, [], "%s" % problems)
-
-    def test_the_notices_in_the_package_are_the_ones_the_packaged_binary_reports(self):
-        #   ★ 同一份来源：包里那个二进制自己的 --help 报出来的 id 集合 == README 里那几条。
-        help_text, lines = check_portable.packaged_help(self.stage, common.package_languages()[0])
-        self.assertEqual(lines, [], "%s" % lines)
-        reported = check_portable.control_port_notice_ids(help_text)
-        self.assertTrue(reported, "包里那个二进制自己的 --help 里没有 notices 那一段：%s"
-                        % fold(help_text))
-        problems = set_problems(reported, self.readme_ids(), "包里那个二进制报的 notice 与 README 那几条")
-        self.assertEqual(problems, [], "%s" % problems)
-
-    def test_dropping_one_notice_from_the_readme_is_red_and_names_it(self):
-        victim = NOTICE_IDS[1]
-        trimmed = [name for name in self.readme_ids() if name != victim]
-        problems = set_problems(NOTICE_IDS, trimmed, "README 里那几条 notice（抽掉 %r 之后）" % victim)
-        self.assertTrue(problems, "抽掉一条之后双向判定还是绿的 ⇒ 它是空转的")
-        self.assertIn(victim, " ".join(problems))
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

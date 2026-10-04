@@ -510,13 +510,17 @@ FULL_TIER_ONLY = {
     "test_62_viewport_timeline_binding": "视口与时间轴绑定的窗口路径：同上，逐条冷启窗口",
     "test_65_physics_in_the_window": "真窗口里跑物理：一个用例要驱动一串 op 才判得动，窗口路径里最贵的几个之一",
     "test_66_viewport_navigation": "视口导航的窗口路径：同上，逐条冷启窗口",
+    # ---- 需要打包产物的那几条（它要读包里的东西，所以它一在快档，整跑就得先打一次包）--------
+    "test_93_control_port_notices_in_the_package": "包内 README 的控制端口那一节与包里那个二进制自己的"
+        " --help 对账：证据是**打包产物**；它在快档会让整跑每次先打一次包 + 先建一份便携构建，"
+        "而这一条判的是发布物，所以它与其余打包判据一起进全量档",
 }
 
 #: 需要打包产物的模块：整跑开始时打一次包，之后这些模块只读它（名单与 tests/ 下的调用点要对得上）。
 PACKAGE_STAGE_CONSUMERS = {
     "test_03_qt_whitelist": "它拿包里的 Qt 文件与 windeployqt 的候选对账",
-    "test_92_control_port": "它判包内 README 的控制端口那一节：证据是**打包产物**（那一节由包里那个"
-        "二进制自己的 --help 渲染）",
+    "test_93_control_port_notices_in_the_package": "它判包内 README 的控制端口那一节：证据是"
+        "**打包产物**（那一节由包里那个二进制自己的 --help 渲染）",
     "test_04_crt_app_local": "它判包里只能有一份 vcruntime，证据就是打包产物",
     "test_06_portable_package": "它整包验收：解包、清单、跑包内的 exe",
     "test_69_strings_point_at_real_things": "它判关于框点名的东西真的在包里",
