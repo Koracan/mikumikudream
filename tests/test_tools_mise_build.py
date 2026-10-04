@@ -165,7 +165,10 @@ class BuildEntryPointExitCodeTest(unittest.TestCase):
         self.assertEqual(rc, 5, "python 不在要走「pinned CPython 不在」那条路（rc=5）")
         self.assertNotIn("[INFO] configure", out, "pin 没过就不该去 configure")
 
-    def test_a_python_that_cannot_run_is_red_by_name(self):
+    def test_a_python_that_is_not_a_program_is_red_by_name_without_starting_it(self):
+        #   这一条以前会**真的去执行**那个假 exe，于是 Windows 弹一个模态框（「不支持的 16 位应用程序」），
+        #   整跑挂在那儿等人点确定 —— 自动化里不能有这种副作用，而且那个框说的是加载器的事，
+        #   不是我们判的那件事。判词改由**映像头**给出：不交给系统加载器，路径与原因照样点名。
         broken = os.path.join(TMP, "broken-python")
         shutil.rmtree(broken, ignore_errors=True)
         os.makedirs(broken)
@@ -175,9 +178,12 @@ class BuildEntryPointExitCodeTest(unittest.TestCase):
         self.assertNotEqual(rc, 0, out)
         self.assertNotRegex(out, BUILD_OK_LINE, "构建失败却打印了构建成功那行 [OK] ...mmdm.exe")
         self.assertEqual(rc, 6, "pin 失败要走 pin 不符那条路（rc=6）")
-        self.assertIn("python.exe", out)
-        self.assertIn("pin check failed (rc=", out, "入口脚本要把校验器的 rc 带出来")
-        self.assertIn("not of the pinned series", out, "判词要点名「这不属于 pin 的系列」")
+        self.assertIn(os.path.join(broken, "python.exe").replace("\\", "/"),
+                      out.replace("\\", "/"), "判词要点名那个文件")
+        self.assertIn("not a program that can be started", out,
+                      "判词要点名「它不是一个能起的程序」——由映像头给出，不是系统加载器给的")
+        self.assertIn("refused here instead of being started", out,
+                      "要写清这次**没有**去起它（起了就会弹模态框）")
         self.assertNotIn("[INFO] configure", out)
 
     def test_a_wrong_pin_series_is_red_by_name(self):

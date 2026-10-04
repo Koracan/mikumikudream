@@ -23,6 +23,23 @@ def fail(message):
     print("[FAIL] " + message, file=sys.stderr)
 
 
+def is_a_windows_image(path):
+    """这个文件像不像 Windows 能加载的映像（MZ 头）。
+
+    为什么要先看这一眼：把一个**不是映像**的文件交给系统去起，Windows 会弹一个模态框
+    （「不支持的 16 位应用程序」），整跑就挂在那儿等人点确定 —— 自动化里不能有这种副作用，
+    而且那个框说的是加载器的事，不是我们判的那件事。判词由我们自己给，路径与原因都点名。
+    别的平台没有这一步：那边「不是可执行文件」是 execve 的一个 errno，不会弹框。
+    """
+    if os.name != "nt":
+        return True
+    try:
+        with open(path, "rb") as handle:
+            return handle.read(2) == b"MZ"
+    except OSError:
+        return False
+
+
 def check(root=None, env=None, exit_missing=5, exit_no_checker=5, exit_pin=6):
     """-> (解释器, 0) 或 (None, 退出码)。pin 必须**在任何东西跑起来之前**过。"""
     env = os.environ if env is None else env
@@ -32,6 +49,12 @@ def check(root=None, env=None, exit_missing=5, exit_no_checker=5, exit_pin=6):
         fail("the pinned CPython was not found: \"%s\" (%s=%s); tools\\verify_python_pin.py pins "
              "the major.minor series" % (python, ENV_ROOT, root))
         return None, exit_missing
+    if not is_a_windows_image(python):
+        fail("the pinned CPython is not a program that can be started: \"%s\" (it does not begin with "
+             "the Windows image header, so the system would not load it either; it is refused here "
+             "instead of being started, because starting it puts a modal dialog in the middle of an "
+             "unattended run)" % python)
+        return None, exit_pin
     if not os.path.isfile(PIN_CHECK):
         fail('the CPython pin checker is missing: "%s"; refusing to go on without checking the '
              "interpreter" % PIN_CHECK)

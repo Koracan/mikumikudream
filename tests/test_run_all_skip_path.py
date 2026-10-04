@@ -39,7 +39,12 @@ class MissingThingStillSkipsTest(unittest.TestCase):
         # 整跑的前置阶段会把它的包交给子进程；这里要的是"缺件"，别把外层那份带进来。
         env.pop(support.PACKAGE_ZIP_ENV, None)
         env.pop(support.PACKAGE_STAGE_ENV, None)
-        proc = subprocess.run([PYTHON, RUN_ALL, "--pattern", "test_03_qt_whitelist.py", "-j", "1"],
+        #   这一条判的是"缺件要逐条 skip"，而它借的那个模块（test_03_qt_whitelist）现在**属于全量档**
+        #   （消费便携产物的那一族整体移到了全量档：包是发布物，不是提交前的默认动作）。
+        #   所以要显式声明档位，否则快档根本不收集它，"缺件"这件事就无从发生 —— 那样这条判据会
+        #   悄悄变成"什么都没跑也算绿"。
+        proc = subprocess.run([PYTHON, RUN_ALL, "--pattern", "test_03_qt_whitelist.py", "-j", "1",
+                               "--tier", "full"],
                               cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=600, env=env)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)

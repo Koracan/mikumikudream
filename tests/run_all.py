@@ -491,6 +491,25 @@ FULL_TIER_ONLY = {
     "test_70_atomic_bake_products": "烘焙产物的原子写：要真的烘一遍（含中途失败那条路）才判得动",
     "test_86_deterministic_relink": "真的把同一个 target 链两次：探针冷构建一遍 + 只删 exe 重链一遍（各含一次完整的"
         " link.exe，分钟量级）；便宜的形状那一半在 test_85_link_determinism_flag.py",
+    # ---- 构建/测试入口自己（判的是工具链，不是产品）----------------------------------------
+    "test_tools_mise_build": "构建入口自己的契约：拿假仓库真跑一遍那个入口（configure 与 build 两条失败路各一遍），"
+        "判的是构建系统；构建系统改动是刻意、低频的动作，不必进提交前的默认动作",
+    "test_tools_mise_test": "测试入口与分档编排：同样拿假仓库真跑一遍整跑，判的是 runner 的编排与射程自报",
+    "test_run_all_stale_guard": "陈旧二进制守卫：它要跑构建图（ninja -t inputs + -t deps，上千个节点）才判得动",
+    "test_run_all_tiers": "分档的名单与射程：与 stale guard 同族，判的是 runner 自己的清单",
+    "test_run_all_parallel": "并行不改结论：要真的把同一批用例跑两遍（j=1 与 j=N）再逐条比，才比得出",
+    # ---- 便携包（发布时才有意义）----------------------------------------------------------
+    "test_03_qt_whitelist": "拿包里的 Qt 文件与 windeployqt 的候选对账：证据是打包产物，发布时才看",
+    "test_04_crt_app_local": "包里只能有一份 vcruntime：证据就是打包产物，与上一条同族",
+    "test_06_portable_package": "整包验收：解包、清单、跑包内的 exe —— 这条是发布动作的一部分",
+    "test_69_strings_point_at_real_things": "关于框点名的东西真的在包里：证据是打包产物",
+    "test_84b_packaged_api_doc": "包里那份 Python API 文档与随包文本的白名单：证据是打包产物（还要跑包里那个 exe）",
+    # ---- 真窗口里跑长脚本的那几个（窗口路径里最贵的一档）----------------------------------
+    "test_60_file_actions": "真窗口里的文件动作：导入/导出/存读工程，每条都要冷启一次窗口再走一串 op",
+    "test_61_outliner_and_properties": "大纲与属性的窗口路径：同上，逐条冷启窗口",
+    "test_62_viewport_timeline_binding": "视口与时间轴绑定的窗口路径：同上，逐条冷启窗口",
+    "test_65_physics_in_the_window": "真窗口里跑物理：一个用例要驱动一串 op 才判得动，窗口路径里最贵的几个之一",
+    "test_66_viewport_navigation": "视口导航的窗口路径：同上，逐条冷启窗口",
 }
 
 #: 需要打包产物的模块：整跑开始时打一次包，之后这些模块只读它（名单与 tests/ 下的调用点要对得上）。
