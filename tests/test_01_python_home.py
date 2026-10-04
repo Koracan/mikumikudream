@@ -118,7 +118,7 @@ class PythonHomeIsRelativeToTheExeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM):
-            raise unittest.SkipTest("被测的 mmdm.exe 不在：%s（先跑 tools\\test.bat 构建）" % MMDM)
+            raise unittest.SkipTest("被测的 mmdm.exe 不在：%s（先跑 mise run test 构建）" % MMDM)
         cls.source, cls.lines = find_runtime()
         cls.explicit = os.environ.get(RUNTIME_ENV, "")
         if cls.source is None and not cls.explicit:

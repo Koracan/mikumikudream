@@ -21,8 +21,8 @@ MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t15-timeline")
 
 CLI_ENV = "MMDM_CLI_EXE"
-FETCH_QT = 'cmd //c "tools\\fetch_qt.bat"'
-BUILD = 'set MMDM_QT_ROOT=<Qt 安装根> && cmd //c "tools\\build.bat"'
+FETCH_QT = 'mise run fetch_qt'
+BUILD = 'set MMDM_QT_ROOT=<Qt 安装根> && mise run build'
 
 SCHEMA = "mmdm_gui.timeline.dump/1"
 INJECT_ENV = ("MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_TIMELINE_WRITE_EDIT")
@@ -44,7 +44,7 @@ def cli_exe_candidates():
     if explicit:
         candidates.append((explicit, "$%s（显式指定）" % CLI_ENV, True))
     candidates.append((os.path.join(ROOT, "build", "mmdm.exe"),
-                       "<树根>/build/mmdm.exe（tools\\build.bat 的产物）", False))
+                       "<树根>/build/mmdm.exe（mise run build 的产物）", False))
     return candidates
 
 

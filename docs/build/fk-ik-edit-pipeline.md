@@ -4,7 +4,7 @@
 
 ## 一条命令（推荐）
 
-    cmd //c "tools\fk_ik_edit_pipeline.bat" [--out-dir <目录>] [--model <pmx>] [--motion <vmd>] [...]
+    mise run fk_ik_edit_pipeline [--out-dir <目录>] [--model <pmx>] [--motion <vmd>] [...]
 
 等价的长命令：
 
@@ -42,13 +42,13 @@
 
 - 退出码 `1..4` = 那一步失败了（脚本用步号当退出码），stderr 上有 `[FAIL] [step N/4] <原因>`，`<原因>` 是算子自己那行 `[FAIL]` 的正文。
 - 退出码 `2` 也可能是 argparse 的用法错误。
-- 退出码 `5` 来自 `.bat`：它找不到 `build/mmdm.exe`。
+- 退出码 `5` 来自入口任务：它找不到 `build/mmdm.exe`。
 
 三条现成的失败路径（`tests/test_11_cli_closure.py` 各有一条用例钉着；前两条停在第 1 步，第三条停在第 2 步）：
 
-    cmd //c "tools\fk_ik_edit_pipeline.bat" --model assets/fixtures/no-such-model.pmx
-    cmd //c "tools\fk_ik_edit_pipeline.bat" --chain hip,nosuchbone
-    cmd //c "tools\fk_ik_edit_pipeline.bat" --reuse --bindings <别的模型建出来的图> --model assets/fixtures/append-chain.pmx
+    mise run fk_ik_edit_pipeline --model assets/fixtures/no-such-model.pmx
+    mise run fk_ik_edit_pipeline --chain hip,nosuchbone
+    mise run fk_ik_edit_pipeline --reuse --bindings <别的模型建出来的图> --model assets/fixtures/append-chain.pmx
 
 反证：`tests/test_11_cli_closure.py` 的 `ScriptUsesBothFrontsTest` 把脚本复制一份、把调用点上的 `front=API` 全部换成 `front=CLI`（只调 CLI），断言「两个前端都走过」的守卫必须红（副本照样 rc=0 跑完、产物逐字节相同，所以红的原因只可能是 Python 前端没被用过）。
 

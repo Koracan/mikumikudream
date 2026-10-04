@@ -2,9 +2,9 @@
 # -*- coding: utf-8 -*-
 """钉死的 Qt 安装校验（票 12：Qt 获取与构建集成）。
 
-**这份脚本里的 pin 是「第二份独立来源」，故意不与 tools\fetch_qt.bat 共享**：
+**这份脚本里的 pin 是「第二份独立来源」，故意不与 mise run fetch_qt 共享**：
 
-  * `tools\fetch_qt.bat` 决定「装什么」（6.11.2 / win64_msvc2022_64 / --archives qtbase /
+  * `mise run fetch_qt` 决定「装什么」（6.11.2 / win64_msvc2022_64 / --archives qtbase /
     aqtinstall git+7e5a5c3d95cf）；
   * 本脚本决定「接受什么」。
 
@@ -14,7 +14,7 @@
 
 五组断言，每组都有能失败的路（`--self-test` 会把正控与每一条反证都跑一遍）：
 
-  1. 安装根目录存在、且含 `mmdm_qt_stamp.json`（`fetch_qt.bat` 装的当时写下的安装记录）；
+  1. 安装根目录存在、且含 `mmdm_qt_stamp.json`（`mise run fetch_qt` 装的当时写下的安装记录）；
   2. stamp 的 `qt_version` / `qt_arch` / `archives` / `aqtinstall_commit` /
      `aqtinstall_version` / `schema` 与 pin **精确相等** —— `archives` 逐元素比，多一个少一个都红；
   3. 安装目录**自己**报的版本（`lib/cmake/Qt6*/Qt6*ConfigVersion.cmake` 里的
@@ -48,7 +48,7 @@ stamp 把**安装当时的事实**（版本、arch、archives、aqtinstall 的 c
 退出码：0 = 通过；2 = 校验未通过（打印每一条 [FAIL]）；3 = 用法/参数错 / 自动候选里没有 Qt。
 
 `--print-auto-root` 是上面那条「只吃显式指定」的**唯一例外**：它把**自动**候选里第一个存在的 Qt 打一行给
-调用方 —— 给「声明了自己找」的构建入口用（`tools\build.bat` 的 `MMDM_QT_AUTO=1`，新工作树里没有
+调用方 —— 给「声明了自己找」的构建入口用（`mise run build` 的 `MMDM_QT_AUTO=1`，新工作树里没有
 `.dsh` 时省掉每次 export）。它**不读** `$MMDM_QT_ROOT`（显式指定由调用方自己优先），也不改变校验那条：
 打出来的根照样要过 `verify()`，所以拿错了是红，不是静默换一个 Qt。
 """
@@ -85,10 +85,15 @@ QT_ARCHIVES = ["qtbase"]
 #: commit 7e5a5c3d95cf「Support Qt 6.11+ for Windows x64」（2026-03-01）是第一个会为 win64_* 在
 #: Qt >= 6.11 上加 arch 后缀的提交；它的 dry run 解析出
 #: .../qt6_6112/qt6_6112_msvc2022_64/qt.qt6.6112.win64_msvc2022_64/6.11.2-0-202608131017qtbase-...7z。
-#: fetch_qt.bat 从 GitHub 的归档 tarball 装这个 commit，并把 tarball 的 sha256 也钉死。
+#: 取回任务（mise run fetch_qt）从 GitHub 的归档 tarball 装这个 commit，并把 tarball 的 sha256 也钉死。
+#: 为什么是 commit 而不是 "aqtinstall==3.3.0"：那个版本在 Windows 上装不了 Qt 6.11（它按版本号拼仓库目录，
+#: Qt 6.11+ 只有带 arch 后缀的目录名 ⇒ HTTP 404）；commit 7e5a5c3d95cf 是第一个在 Qt >= 6.11 的 win64 上
+#: 加 arch 后缀的。commit + tarball sha256 本来就比一个 PyPI 版本号更硬的 pin。
 AQTINSTALL_COMMIT = "7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4"
+AQTINSTALL_TARBALL = "https://github.com/miurahr/aqtinstall/archive/%s.tar.gz" % AQTINSTALL_COMMIT
+AQTINSTALL_TARBALL_SHA256 = "aaa608c6d6dad68b4071a4982bd71833039b76b823b4da8dcf0aeb6624bc7a57"
 #: 那个 commit 对应的版本号 = v3.3.0 之后第 79 个提交。归档 tarball 没有 .git，setuptools_scm
-#: 推不出版本，fetch_qt.bat 显式喂 SETUPTOOLS_SCM_PRETEND_VERSION=这个值；这里做展示与交叉核对。
+#: 推不出版本，取回任务显式喂 SETUPTOOLS_SCM_PRETEND_VERSION=这个值；这里做展示与交叉核对。
 AQTINSTALL_VERSION = "3.3.1.dev79"
 
 STAMP_NAME = "mmdm_qt_stamp.json"
@@ -171,10 +176,10 @@ def qt_root_auto(anchor=None):
 def print_auto_root(anchor=None):
     """自动候选里第一个存在的 Qt 安装根打到 **stdout**（就一行路径）；没有就 rc=3 + 候选表到 stderr。
 
-    给「**自己声明**要自动找」的构建入口用（`tools\build.bat` 的 `MMDM_QT_AUTO=1`）：新工作树里
+    给「**自己声明**要自动找」的构建入口用（`mise run build` 的 `MMDM_QT_AUTO=1`）：新工作树里
     `.dsh` 不存在（它被 gitignore），Qt 全机只有主检出那一份，于是每个工作树都 export 一遍是最容易漏的
-    一步。这里必须**只打一行**（build.bat 把它重定向进临时文件再 `for /f` 读：cmd 的两条陷阱都在
-    build.bat 那段注释里），诊断消息一律走 stderr。
+    一步。这里必须**只打一行**（构建入口把 stdout 整段读成那一行，多一行就当路径用了），
+    诊断消息一律走 stderr。
 
     **不读** `$MMDM_QT_ROOT`：显式指定由调用方自己优先（那是权威，不回落）。打出来的根也不是「免检」——
     接上构建照样要过 `verify()`，所以它是「帮忙找」，不是「换一个」。
@@ -190,7 +195,7 @@ def print_auto_root(anchor=None):
     print("[INFO] 找过的候选（按查找顺序）：%s%s"
           % (dsh_root.render(qt_candidates(anchor)),
              dsh_root.main_note(dsh_root.main_checkout()[1])), file=sys.stderr)
-    print("[INFO] 怎么装：cmd //c \"tools\\fetch_qt.bat\"；装好后这条命令自己就能找到它。",
+    print("[INFO] 怎么装：mise run fetch_qt；装好后这条命令自己就能找到它。",
           file=sys.stderr)
     return 3
 
@@ -285,7 +290,7 @@ def verify(root, pin_version=QT_VERSION, pin_archives=None, pin_arch=QT_ARCH,
     # --- 1. stamp 在不在 ---
     stamp_path = os.path.join(root, STAMP_NAME)
     if not os.path.isfile(stamp_path):
-        return ["[FAIL] 缺少安装记录 %s\n        这个 Qt 不是用 tools\\fetch_qt.bat 按钉死配方装的"
+        return ["[FAIL] 缺少安装记录 %s\n        这个 Qt 不是用 mise run fetch_qt 按钉死配方装的"
                 "（没有记录就证明不了 --archives 集合与版本），拒绝把它接到构建上。" % _norm(stamp_path)]
     try:
         stamp = json.load(open(stamp_path, encoding="utf-8"))
@@ -471,7 +476,7 @@ def self_test(base):
         # (说明, root, verify 的参数覆盖, 失败信息里必须出现的子串；None = 期望无失败)
         ("正控：完整的假安装 + 真许可正文", ok_root, {"license_hashes": fake_licenses}, None),
         ("根目录不存在", missing_root, {"license_hashes": fake_licenses}, "不存在"),
-        ("没有 stamp（不是 fetch_qt.bat 装的）", no_stamp_root, {"license_hashes": fake_licenses}, "stamp"),
+        ("没有 stamp（不是 mise run fetch_qt 装的）", no_stamp_root, {"license_hashes": fake_licenses}, "stamp"),
         ("stamp 的 qt_version 被改成 6.11.1", ver_root, {"license_hashes": fake_licenses}, "qt_version"),
         ("stamp 的 archives 被改成 []", arch_root, {"license_hashes": fake_licenses}, "archives"),
         ("stamp 的 aqtinstall_commit 被改掉", aqt_root, {"license_hashes": fake_licenses},
@@ -528,7 +533,7 @@ def main(argv):
                         help="Qt 安装根目录（默认取 MMDM_QT_ROOT 环境变量）")
     parser.add_argument("--repo-root", default=None, help="仓库根（默认由本脚本位置推出来）")
     parser.add_argument("--write-stamp", action="store_true",
-                        help="校验通过后写 <root>/mmdm_qt_stamp.json（fetch_qt.bat 用）")
+                        help="校验通过后写 <root>/mmdm_qt_stamp.json（mise run fetch_qt 用）")
     parser.add_argument("--archives", default=None,
                         help="安装时用的 --archives 集合（逗号分隔；--write-stamp 用，必须等于 pin）")
     parser.add_argument("--aqt-commit", default=AQTINSTALL_COMMIT,
@@ -562,7 +567,7 @@ def main(argv):
         print("[INFO] Qt 的候选（按查找顺序）：%s%s"
               % (dsh_root.render(qt_candidates()), dsh_root.main_note(dsh_root.main_checkout()[1])),
               file=sys.stderr)
-        print("[INFO] 怎么装：cmd //c \"tools\\fetch_qt.bat\"，然后把 MMDM_QT_ROOT 指到那个根。",
+        print("[INFO] 怎么装：mise run fetch_qt，然后把 MMDM_QT_ROOT 指到那个根。",
               file=sys.stderr)
         return 3
 

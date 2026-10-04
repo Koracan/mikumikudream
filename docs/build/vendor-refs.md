@@ -15,7 +15,7 @@ pin 只写在校验脚本里（nanoem → `NANOEM_SHA`；bullet → `TGZ_SHA256`
 
 ## 2. 换一台机器：从零取回（一条命令）
 
-    cmd //c "tools\fetch_vendor_refs.bat"
+    mise run fetch_vendor_refs
 
 它按顺序跑三个脚本的 `--fetch`，取回时就把 pin 核过；任何一步 pin 不符 ⇒ 当场红（rc 2/3/4），不做「取回来再说」。单独取一份也可以：
 
@@ -43,9 +43,10 @@ pin 只写在校验脚本里（nanoem → `NANOEM_SHA`；bullet → `TGZ_SHA256`
 
 ## 5. saba oracle harness（配方进 git，产物不进）
 
-配方进 git：`tools/saba_harness/**`（`saba_dump.cpp`、`saba_physics_stub.cpp`、`CMakeLists.txt`、`build.bat`、`compare_bone_dumps.py`、`README.md`、`selftest.py`、`fidelity.py`）；产物不进（`saba_dump.exe` 是构建产物）。
+配方进 git：`tools/saba_harness/**`（`saba_dump.cpp`、`saba_physics_stub.cpp`、`CMakeLists.txt`、`compare_bone_dumps.py`
+、`README.md`、`selftest.py`、`fidelity.py`）；产物不进（`saba_dump.exe` 是构建产物）。
 
-    cmd //c "tools\fetch_saba_harness.bat"          :: 取回 + 部署 + 编译 + 校验
+    mise run fetch_saba_harness          :: 取回 + 部署 + 编译 + 校验
     <python> tools\verify_saba_harness.py            :: 只校验
     <python> tools\verify_saba_harness.py --deploy   :: 改过配方后只重新部署（不 clone、不编译）
     <python> tools\verify_saba_harness.py --status   :: 只打印状态

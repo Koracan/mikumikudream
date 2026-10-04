@@ -159,7 +159,7 @@ class CollapseReproducesTheTwelveSamplesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM):
-            raise unittest.SkipTest("没有 build/mmdm.exe（先 cmd //c tools\\build.bat）")
+            raise unittest.SkipTest("没有 build/mmdm.exe（先 mise run build）")
         shutil.rmtree(WORK, ignore_errors=True)
         os.makedirs(WORK, exist_ok=True)
 
@@ -197,7 +197,7 @@ class FileLevelRoundTripTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(IO_SELFTEST):
-            raise unittest.SkipTest("没有 build/mmdm_io_selftest.exe（先 cmd //c tools\\build.bat）")
+            raise unittest.SkipTest("没有 build/mmdm_io_selftest.exe（先 mise run build）")
         shutil.rmtree(WORK + "-selftest", ignore_errors=True)
         os.makedirs(WORK + "-selftest", exist_ok=True)
         cls.files = [mmd_authored(*CAM_AUTHORED_REL), mmd_authored(*CAM_AUTHORED_2_REL)]
@@ -241,7 +241,7 @@ class HandmadeWorstCaseTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM) or not os.path.isfile(IO_SELFTEST):
-            raise unittest.SkipTest("没有 build/mmdm.exe / build/mmdm_io_selftest.exe（先 cmd //c tools\\build.bat）")
+            raise unittest.SkipTest("没有 build/mmdm.exe / build/mmdm_io_selftest.exe（先 mise run build）")
         shutil.rmtree(WORK + "-worst", ignore_errors=True)
         os.makedirs(WORK + "-worst", exist_ok=True)
         cls.path = os.path.join(WORK + "-worst", "worst-case.vmd")
@@ -281,7 +281,7 @@ class TheJudgementWasNotRelaxedTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM):
-            raise unittest.SkipTest("没有 build/mmdm.exe（先 cmd //c tools\\build.bat）")
+            raise unittest.SkipTest("没有 build/mmdm.exe（先 mise run build）")
         os.makedirs(WORK, exist_ok=True)
         cls.interleaved_path = os.path.join(WORK, "interleaved.vmd")
         with open(cls.interleaved_path, "wb") as handle:
@@ -329,7 +329,7 @@ class TheJudgementWasNotRelaxedTest(unittest.TestCase):
 
     def test_the_self_check_still_reports_what_it_cannot_reproduce(self):
         if not os.path.isfile(IO_SELFTEST):
-            raise unittest.SkipTest("没有 build/mmdm_io_selftest.exe（先 cmd //c tools\\build.bat）")
+            raise unittest.SkipTest("没有 build/mmdm_io_selftest.exe（先 mise run build）")
         out_dir = os.path.join(WORK, "selftest-refused")
         shutil.rmtree(out_dir, ignore_errors=True)
         os.makedirs(out_dir, exist_ok=True)

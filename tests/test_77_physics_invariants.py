@@ -327,7 +327,7 @@ def cli_exe():
         "     找过的候选（按顺序）：\n"
         "       1) $MMDM_EXE -> %s\n"
         "       2) %s -> 不存在\n"
-        "     怎么补：set MMDM_QT_ROOT=<Qt 安装根> && mise run build"
+        "     怎么补：mise run build（`MMDM_QT_ROOT=<Qt 安装根>`）"
         % (fallback, "<未设置>", fallback))
 
 

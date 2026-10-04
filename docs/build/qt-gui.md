@@ -7,35 +7,36 @@
 
 | 项 | 值 | 唯一来源 |
 |---|---|---|
-| Qt | **6.11.2**（arch **win64_msvc2022_64**、archives **{qtbase}**：Core / Gui / Widgets 都在里面，不用 QML） | `tools/fetch_qt.bat`（装）＋ `tools/verify_qt.py`（收） |
-| 安装位置 | `<repo>\.dsh\qt\6.11.2\msvc2022_64`（`.dsh` 已 gitignore） | `tools/fetch_qt.bat` |
-| 安装器 | aqtinstall commit `7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4`（= `3.3.1.dev79`），GitHub 归档 tarball 的 sha256 `aaa608c6d6dad68b4071a4982bd71833039b76b823b4da8dcf0aeb6624bc7a57` | `fetch_qt.bat`（装）＋ `verify_qt.py`（只收这个） |
+| Qt | **6.11.2**（arch **win64_msvc2022_64**、archives **{qtbase}**：Core / Gui / Widgets 都在里面，不用 QML） | `mise run fetch_qt`（装）＋ `tools/verify_qt.py`（收） |
+| 安装位置 | `<repo>\.dsh\qt\6.11.2\msvc2022_64`（`.dsh` 已 gitignore） | `mise run fetch_qt` |
+| 安装器 | aqtinstall commit `7e5a5c3d95cf962cfc2f36c86ffa0d2c07f1a0d4`（= `3.3.1.dev79`），GitHub 归档 tarball 的 sha256 `aaa608c6d6dad68b4071a4982bd71833039b76b823b4da8dcf0aeb6624bc7a57` | `mise run fetch_qt`（装）＋ `verify_qt.py`（只收这个） |
 | 运行时库 | **/MD**（`MultiThreadedDLL`），Debug 配置同样成立 | `cmake/mmdm_common.cmake` 的 `mmdm_assert_md_runtime_library()` |
 | 许可正文 | `licenses/Qt-LGPL-3.0.txt`、`licenses/Qt-GPL-3.0.txt` 两份全文按 sha256 钉死 | `tools/verify_qt.py`（构建时校验，改一个字就红） |
 | 逐文件清单 | pin 列的每个必需文件 + sha256，记在安装目录的 `mmdm_qt_stamp.json` | `tools/verify_qt.py` |
 
 ## 装 Qt
 
-    cmd //c "tools\fetch_qt.bat"      rem 首装约 120 MB：17 MB 安装器 + 约 100 MB Qt（几分钟）
+    mise run fetch_qt      rem 首装约 120 MB：17 MB 安装器 + 约 100 MB Qt（几分钟）
     set MMDM_QT_FORCE=1                rem 已装且通过校验时的重装开关
 
 * 已装且通过校验 ⇒ 打印 `[INFO] … already installed and verified` 且 rc=0；任何一步失败都不写 `mmdm_qt_stamp.json`。
-* 装到别处：`set MMDM_QT_OUT=<目录>`（默认 `<repo>\.dsh\qt`）；换解释器：`set MMDM_PYTHON=<python.exe>`。
+* 装到别处：`set MMDM_QT_OUT=<目录>`（默认 `<repo>\.dsh\qt`）；换解释器前缀：`set MMDM_PYTHON_ROOT=<前缀>`（同一个 MMDM_PYTHON_ROOT 构建入口也在用）。
+
 * 脚本自己钉死 `--arch` / `--archives` / `--index-url` 与 tarball 的 sha256；失败时按 rc 点名（缺 python / venv / pip / aqt / 安装 / 校验 / 下载 / 哈希…），照那行 `[FAIL]` 修。
 
 ## 构建
 
     set MMDM_QT_ROOT=<repo>\.dsh\qt\6.11.2\msvc2022_64
     set MMDM_QT_AUTO=1                 rem 没显式给 MMDM_QT_ROOT 时自找（工作树里没有 .dsh，Qt 只有主检出那一份）
-    cmd //c "tools\build.bat"         rem 透传成 -DMMDM_QT_ROOT；产出 build\mmdm_gui.exe
-    cmd //c "tools\test.bat"          rem build.bat + 快档（tests\run_all.py --tier fast，默认）
-    cmd //c "tools\test.bat" --tier full   rem 发布 / 收尾：全量档（重）
+    mise run build         rem 透传成 -DMMDM_QT_ROOT；产出 build\mmdm_gui.exe
+    mise run test          rem mise run build + 快档（tests\run_all.py --tier fast，默认）
+    mise run test --tier full   rem 发布 / 收尾：全量档（重）
 
 * `MMDM_QT_ROOT` **未设或空串** ⇒ GUI 整体跳过、退出码 0：`[INFO] 跳过 GUI：未设置 MMDM_QT_ROOT（缺钉死的 Qt 6.11.2 win64_msvc2022_64…）`，随后 `[OK] …mmdm.exe`。**没有 GUI 的构建是合法的**，不是失败。
 * 指向**不存在的目录** ⇒ configure 红；指向**存在但校验不过**的目录 ⇒ configure 红（逐条 `[FAIL]`）。两种情况都**不**退化成「跳过 GUI」：路径写错必须当场看得见。
 * `MMDM_QT_AUTO=1` ⇒ **未显式给** `MMDM_QT_ROOT` 时按 `.dsh` 的候选顺序自找（`tools\verify_qt.py --print-auto-root`：主检出的 `.dsh/qt/6.11.2/msvc2022_64` 是第一自动候选），找到就打印 `[INFO] MMDM_QT_AUTO=1: Qt found automatically = …` 再照常 configure；一个候选都没有 ⇒ 打印找过的候选、按「这次没有 GUI」继续（rc=0，不是失败）。显式给的 `MMDM_QT_ROOT` 永远优先，`MMDM_GUI_OFF=1` 仍然表示这次就是要没有 GUI。
 * 通过校验时 configure 打印 `[OK] Qt 校验通过：…` 再 `find_package(Qt6)`；Debug 配置同样成立。
-* `build\mmdm_gui.exe` 受陈旧守卫管（`tests\run_all.py`）：改过源码要先 `tools\build.bat` 再跑测试，否则 rc=2。
+* `build\mmdm_gui.exe` 受陈旧守卫管（`tests\run_all.py`）：改过源码要先 `mise run build` 再跑测试，否则 rc=2。
 * 档是用例**集合**的属性：不进快档的模块**不被收集**（不是 skip），汇总会报「未跑 M 条 + 怎么跑到」。发布与收尾必须显式跑一次全量档并把结果文件路径写下（ADR-0020）。
 
 ## 跑 GUI 与自检
@@ -93,7 +94,7 @@
 ## 打包入口
 
     set MMDM_QT_ROOT=<Qt 安装根>
-    cmd //c "tools\pack.bat"                  rem 便携构建 + 组装 + 判据 + zip（没有 MMDM_QT_ROOT 就没有 GUI）
-    cmd //c "tools\pack.bat" --build-only     rem 只建不打包（给判据 / 测试预热）
+    mise run pack                  rem 便携构建 + 组装 + 判据 + zip（没有 MMDM_QT_ROOT 就没有 GUI）
+    mise run portable-build     rem 只建不打包（给判据 / 测试预热）
 
 步骤、包内布局、净化环境验收与反证见 `docs/build/portable.md`。

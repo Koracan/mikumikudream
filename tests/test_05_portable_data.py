@@ -24,7 +24,7 @@ def cli_path(testcase):
     for path in MMDM_CANDIDATES:
         if os.path.isfile(path):
             return path
-    testcase.fail("找不到 mmdm.exe（试过：%s）—— 先跑 tools\\build.bat 或 tools\\pack.bat --build-only"
+    testcase.fail("找不到 mmdm.exe（试过：%s）—— 先跑 mise run build 或 mise run portable-build"
                   % "; ".join(MMDM_CANDIDATES))
 
 

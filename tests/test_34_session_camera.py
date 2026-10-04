@@ -35,7 +35,7 @@ NO_CAM_MOTION = os.path.join(FIXTURES, "pendulum-tilt.vmd")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t34-session-camera")
 CLI = os.path.join(ROOT, "build", "mmdm.exe")
 CLI_ENV = "MMDM_CLI_EXE"
-BUILD = 'set MMDM_QT_ROOT=<Qt 安装根> && cmd //c "tools\\build.bat"'
+BUILD = 'set MMDM_QT_ROOT=<Qt 安装根> && mise run build'
 
 TIMELINE_SCHEMA = "mmdm_gui.timeline.dump/1"
 VIEWPORT_SCHEMA = "mmdm_gui.viewport.dump/1"
@@ -63,7 +63,7 @@ def resolve_cli_exe():
     candidates = []
     if explicit:
         candidates.append((explicit, "$%s（显式指定）" % CLI_ENV, True))
-    candidates.append((CLI, "<树根>/build/mmdm.exe（tools\\build.bat 的产物）", False))
+    candidates.append((CLI, "<树根>/build/mmdm.exe（mise run build 的产物）", False))
     for path, note, was_explicit in candidates:
         if os.path.isfile(path):
             return path

@@ -16,7 +16,7 @@
   C **登记的对象**：登记的文件必须在扫描面上**仍然存在**（且是文件）⇒ 不在 ⇒ **红**（陈旧条目）。
 
 ★ 扫描面 = 盘上的文件，**不是 git 索引** ★（<root>/tools、<root>/tests、<root>/scripts 下的
-*.py / *.bat，递归，跳过 __pycache__ 与二进制）。为什么用盘而不是索引：要挡的正是「新写一处实现、
+*.py，递归，跳过 __pycache__ 与二进制）。为什么用盘而不是索引：要挡的正是「新写一处实现、
 还没进 git」这种增长；git ls-files 会让它**隐形**。
 
 用法：
@@ -44,12 +44,6 @@ ALWAYS_ALLOWED = {
 #: 扫描面里的**豁免**：每条都必须写 reason，并写清「允许几处」（count）。
 #: ★ 这些**不是**"别的地方的实现"，而是**别的东西**（内存里的数、当场构造的 payload、别的解释器上的一行脚本）★
 EXEMPTIONS = [
-    dict(
-        path="tools/fetch_qt.bat",
-        count=1,
-        reason="取回链的自检：这一行跑在 %VPY%（下载期那台解释器，可能是另一个 Python）上，"
-               "只算一次下载 tarball 的字节，不参与任何记账，也不该依赖本仓的模块布局。",
-    ),
     dict(
         path="tests/test_08_manifest.py",
         count=3,
@@ -85,7 +79,7 @@ PATTERNS = (
     ("from hashlib import sha256", re.compile(r"from\s+hashlib\s+import\s+[^\n]*\bsha256\b")),
 )
 SCAN_DIRS = ("tools", "tests", "scripts")
-SCAN_SUFFIXES = (".py", ".bat")
+SCAN_SUFFIXES = (".py",)
 SKIP_DIRS = ("__pycache__",)
 
 

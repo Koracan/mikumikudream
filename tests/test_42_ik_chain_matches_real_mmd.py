@@ -98,7 +98,7 @@ class MmdmTestCase(unittest.TestCase):
     def setUpClass(cls):
         if not os.path.exists(MMDM):
             raise unittest.SkipTest(
-                "mmdm.exe 不在：%s（补：cmd //c \"tools\\build.bat\"）" % MMDM)
+                "mmdm.exe 不在：%s（补：mise run build）" % MMDM)
         for path in (MODEL, MOTION):
             if not os.path.isfile(path):
                 raise AssertionError(

@@ -116,7 +116,7 @@ def camera_interp_blocks(data):
 
 def require_mmdm():
     if not os.path.isfile(MMDM):
-        raise unittest.SkipTest("没有 build/mmdm.exe（先 cmd //c tools\\build.bat）")
+        raise unittest.SkipTest("没有 build/mmdm.exe（先 mise run build）")
 
 
 def work_file(name):

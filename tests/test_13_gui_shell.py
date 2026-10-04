@@ -22,9 +22,9 @@ CHAIN_MODEL = os.path.join(FIXTURES, "chain-hang.pmx")
 CHAIN_MOTION = os.path.join(FIXTURES, "chain-hang.vmd")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t13-gui-shell")
 
-FETCH_QT = 'cmd //c "tools\\fetch_qt.bat"'
-BUILD_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && cmd //c "tools\\build.bat"'
-TEST_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && cmd //c "tools\\test.bat"'
+FETCH_QT = 'mise run fetch_qt'
+BUILD_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && mise run build'
+TEST_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && mise run test'
 
 KEY_WIDGET_NAMES = ("mmdm_menubar", "mmdm_menu_help", "mmdm_central", "mmdm_viewport",
                     "mmdm_timeline", "mmdm_dock_outliner", "mmdm_dock_properties")
@@ -46,7 +46,7 @@ def exe_candidates():
     if explicit:
         candidates.append((explicit, "$%s（显式指定）" % EXE_ENV, True))
     candidates.append((os.path.join(ROOT, "build", "mmdm_gui.exe"),
-                       "<树根>/build/mmdm_gui.exe（tools\\build.bat 的产物）", False))
+                       "<树根>/build/mmdm_gui.exe（mise run build 的产物）", False))
     return candidates
 
 

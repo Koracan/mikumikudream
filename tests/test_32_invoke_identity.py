@@ -19,7 +19,7 @@ WORK = os.path.join(ROOT, "build", "t32_invoke_identity")
 #: 26 条身份检查 + 18 条算子声明检查（poll / 可见性 / 写编辑数据 / 执行路径 / 上下文副本）。
 EXPECTED_CHECKS = 44
 
-BUILD_HINT = ("先 cmd //c \"tools\\build.bat\"（或设 MMDM_BUILD 指向别的构建目录）；"
+BUILD_HINT = ("先 mise run build（或设 MMDM_BUILD 指向别的构建目录）；"
               "目标名 motion_edit_invoke_identity_test，声明在 src/operators/CMakeLists.txt")
 
 

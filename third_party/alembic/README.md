@@ -99,7 +99,7 @@ Alembic 全程（2009 首个公开版 → 1.8.12）都是 **3-clause BSD**，SPD
 取回时**连 tag→commit 一起核**（tag 被别人挪了、或拿到别的 revision ⇒ 当场红）：
 
 ```bat
-cmd //c "tools\fetch_vendor_refs.bat"                    rem 三个参考源一起取
+mise run fetch_vendor_refs                    rem 三个参考源一起取
 <python> tools\verify_alembic_vendor.py --fetch          rem 只取这两个 tag
 <python> tools\verify_alembic_vendor.py --fetch --only imath
 ```

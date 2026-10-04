@@ -145,7 +145,7 @@ class StaleBinaryGuardTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, "陈旧必须 rc=2（不是 0，也不是 1）：%r" % (proc.stdout,))
         blob = proc.stdout + proc.stderr
         self.assertIn("拒绝在陈旧二进制上跑测试", blob)
-        self.assertIn("tools\\test.bat", blob)
+        self.assertIn("mise run test", blob)
         self.assertIn("--allow-stale-binary", blob)
         self.assertIn("main.cpp", blob, "必须点出 src 里最新的那个文件")
         self.assertNotIn("Ran 1 test", blob, "拒绝运行就必须一行测试都没跑（假绿的唯一形态）")

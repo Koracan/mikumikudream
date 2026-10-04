@@ -430,7 +430,7 @@ class MmdmTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.exists(MMDM):
-            raise unittest.SkipTest("mmdm.exe 不在：%s（补：cmd //c \"tools\\build.bat\"）" % MMDM)
+            raise unittest.SkipTest("mmdm.exe 不在：%s（补：mise run build）" % MMDM)
         ensure_tmp()
         cls.cases = {}
         for asset in miku_assets():
@@ -617,7 +617,7 @@ def rotation_angle_degrees(quaternion):
 class AppendLinkWriteBackTest(unittest.TestCase):
     def test_a_link_that_appends_its_parent_carries_its_append_in_the_written_key(self):
         if not os.path.exists(MMDM):
-            raise unittest.SkipTest("mmdm.exe 不在：%s（补：cmd //c \"tools\\build.bat\"）" % MMDM)
+            raise unittest.SkipTest("mmdm.exe 不在：%s（补：mise run build）" % MMDM)
         ensure_tmp()
         tracks = vmd_bone_tracks(APPEND_MOTION)
         parent_keys = tracks.get("親") or []

@@ -160,7 +160,7 @@ class CameraInterpByteOrderTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM):
-            raise unittest.SkipTest("没有 build/mmdm.exe（先 cmd /c tools\\build.bat）")
+            raise unittest.SkipTest("没有 build/mmdm.exe（先 mise run build）")
         shutil.rmtree(WORK, ignore_errors=True)
         os.makedirs(WORK, exist_ok=True)
         proc = subprocess.run([MMDM, "generate_fixtures", "--output-dir", WORK],

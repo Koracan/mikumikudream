@@ -46,7 +46,7 @@
 
 | 路径 | 规则 | 为什么 |
 |---|---|---|
-| `tools/*.bat`（13 份） | `text eol=crlf` | 索引里全是 LF，而 `tests/test_11_cli_closure.py` 要求 CRLF：今天只靠本机全局 autocrlf |
+| ~~`tools/*.bat`（13 份）~~ | — | 已无 .bat：入口迁到 `mise-tasks/*.py`（Python 不吃行尾），`tools/.gitattributes` 里那条规则随之删除 |
 | `scripts/mmd_oracle_collect.py` | `text eol=crlf` | 字节是采集器的**版本身份**（`collector_sha256` 记的是它在跑的那份副本；记录是历史值、不同步改） |
 | `profiles/stable.json` | `text eol=crlf` | 它的 sha 进 `manifest.json` 的 `physics.profile_sha256` |
 | `tools/saba_harness/**`（8 份配方） | `text eol=crlf` | 配方与部署副本要"逐字节相等"（`tools/verify_saba_harness.py`） |

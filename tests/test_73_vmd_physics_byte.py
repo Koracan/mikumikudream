@@ -106,11 +106,11 @@ class FixtureCarriesANonZeroPhysicsByteTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM):
-            raise unittest.SkipTest("没有 build/mmdm.exe（找过：%s）。取回：cmd //c \"tools\\build.bat\""
+            raise unittest.SkipTest("没有 build/mmdm.exe（找过：%s）。取回：mise run build"
                                     % os.path.join(ROOT, "build", "mmdm.exe"))
         if not os.path.isfile(IO_SELFTEST):
-            raise unittest.SkipTest("没有 build/mmdm_io_selftest.exe（找过：%s）。取回：cmd //c "
-                                    "\"tools\\build.bat\"" % os.path.join(ROOT, "build", "mmdm_io_selftest.exe"))
+            raise unittest.SkipTest("没有 build/mmdm_io_selftest.exe（找过：%s）。取回：mise run build"
+                                    % os.path.join(ROOT, "build", "mmdm_io_selftest.exe"))
         shutil.rmtree(WORK, ignore_errors=True)
         os.makedirs(WORK, exist_ok=True)
         cls.source = CONTENT_VMD
@@ -170,7 +170,7 @@ class BakedProductsWriteZeroThereTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM):
-            raise unittest.SkipTest("没有 build/mmdm.exe（找过：%s）。取回：cmd //c \"tools\\build.bat\""
+            raise unittest.SkipTest("没有 build/mmdm.exe（找过：%s）。取回：mise run build"
                                     % os.path.join(ROOT, "build", "mmdm.exe"))
         shutil.rmtree(WORK + "-bake", ignore_errors=True)
         cls.drop_dir = os.path.join(WORK + "-bake", "single-body-drop")
@@ -230,7 +230,7 @@ class ThePerFileWarningIsGoneTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM):
-            raise unittest.SkipTest("没有 build/mmdm.exe（找过：%s）。取回：cmd //c \"tools\\build.bat\""
+            raise unittest.SkipTest("没有 build/mmdm.exe（找过：%s）。取回：mise run build"
                                     % os.path.join(ROOT, "build", "mmdm.exe"))
         shutil.rmtree(WORK + "-warn", ignore_errors=True)
         os.makedirs(WORK + "-warn", exist_ok=True)
@@ -259,7 +259,7 @@ class ProbeRefusesANegativeStartFrameTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM):
-            raise unittest.SkipTest("没有 build/mmdm.exe（找过：%s）。取回：cmd //c \"tools\\build.bat\""
+            raise unittest.SkipTest("没有 build/mmdm.exe（找过：%s）。取回：mise run build"
                                     % os.path.join(ROOT, "build", "mmdm.exe"))
         shutil.rmtree(WORK + "-probe", ignore_errors=True)
         os.makedirs(WORK + "-probe", exist_ok=True)

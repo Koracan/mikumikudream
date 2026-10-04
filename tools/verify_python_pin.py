@@ -6,14 +6,14 @@
 
 三条链路以前各写一份「钉死到某台机器的绝对路径」，而**没有一处**检查那个路径上到底装的是哪个版本：
 
-  * `tools/build.bat` 的 `MMDM_PYTHON_ROOT` 默认值；
-  * `tools/test.bat` 的 `PY`；
+  * `mise run build` 的 `MMDM_PYTHON_ROOT` 默认值；
+  * `mise run test` 的 `PY`；
   * `src/cli/CMakeLists.txt` 把 `MMDM_PYTHON_ROOT` 编译期写死进 `MMDM_PYTHON_HOME`。
 
 换机器 / 换版本全凭运气，而且「默认到某台机器的绝对路径而不检查」正是 spec 点名的债务。
 现在 pin 只有这里一份，三条链路都在**用之前**过这里，并且在 **configure 阶段**变成硬红：
 
-  * `tools/build.bat` / `tools/test.bat`：先跑本脚本，rc≠0 就 `[FAIL]` 并停（不 configure、不跑测试）；
+  * `mise run build` / `mise run test`：先跑本脚本，rc≠0 就 `[FAIL]` 并停（不 configure、不跑测试）；
   * `cmake/mmdm_python.cmake`（由 `cmake/mmdm_common.cmake` 在 configure 阶段接入，调用者是顶层
     `CMakeLists.txt` 的 `include(mmdm_common)`）：同样的 rc 语义 -> `FATAL_ERROR`，
     消息里点名「**找到的完整版本** vs **pin 的期望系列** vs 从哪个路径来的」；
@@ -117,7 +117,7 @@ def check(root=None, exe=None, expect=PIN_SERIES, quiet=False):
         if not root:
             return 1, ["[FAIL] 没有可校验的 CPython 前缀：请给 --root <前缀>（或设 MMDM_PYTHON_ROOT）；"
                        "pin 的期望系列 = %s。过去这里会静默地默认到某台机器的绝对路径，"
-                       "现在不许了（tools/build.bat 会传这个变量）。" % expect_series]
+                       "现在不许了（mise run build 会传这个变量）。" % expect_series]
         exe = os.path.join(root, "python.exe")
     exe = os.path.abspath(exe)
     if not os.path.isfile(exe):

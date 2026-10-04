@@ -63,7 +63,7 @@ def run_cli(*argv, **kwargs):
     if kwargs:
         raise TypeError("run_cli 收到多余的关键字参数：%r" % (kwargs,))
     if not os.path.isfile(CLI):
-        raise unittest.SkipTest("缺 %s（逐位对账的独立生产者）；补：cmd //c tools\\build.bat" % CLI)
+        raise unittest.SkipTest("缺 %s（逐位对账的独立生产者）；补：mise run build" % CLI)
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")

@@ -909,7 +909,7 @@ def module_lines(name, entry):
                  % (name, entry["pid"], entry["rc"], entry["elapsed"]))
     if entry["status"] == "foreign":
         lines.append("[NOT-RUN] 未跑：它执行了 %s，而它不是本次配置的 target ⇒ 这个模块的结论作废"
-                     "（重建：cmd //c \"tools\\build.bat\"，GUI 要带 MMDM_QT_ROOT）"
+                     "（重建：mise run build，GUI 要带 MMDM_QT_ROOT）"
                      % "、".join(entry["hits"]))
     elif entry["status"] in ("unknown", "mismatch"):
         note = ("worker %d 跑的不是它该跑的模块（父进程要 %s，子进程交出 %s）"
@@ -972,7 +972,7 @@ def not_run_text(entries, order, hidden_cases, hidden_modules, prestage_why, wit
         parts = []
         for binary in sorted(buckets):
             bucket = buckets[binary]
-            parts.append("%s 不是本次配置的 target ⇒ 未跑 %d 条（%s）；重建：cmd //c \"tools\\build.bat\""
+            parts.append("%s 不是本次配置的 target ⇒ 未跑 %d 条（%s）；重建：mise run build"
                          % (binary, bucket["cases"], "、".join(sorted(bucket["modules"]))))
         text += "；异配置 " + "，".join(parts)
     else:
@@ -1087,7 +1087,7 @@ def main(argv=None):
 
     mmdm = os.path.abspath(args.mmdm)
     if not os.path.isfile(mmdm):
-        print("[FAIL] 找不到 mmdm: %s（先跑 tools\\build.bat）" % mmdm, file=sys.stderr)
+        print("[FAIL] 找不到 mmdm: %s（先跑 mise run build）" % mmdm, file=sys.stderr)
         return 2
     stale, stale_reason, detail = check_stale_binary(mmdm, os.path.join(ROOT, "src"),
                                                      os.path.join(ROOT, "build"))
@@ -1101,7 +1101,7 @@ def main(argv=None):
                   file=sys.stderr)
         else:
             print("[FAIL] 拒绝在陈旧二进制上跑测试：%s" % stale_reason, file=sys.stderr)
-            print("[FAIL] 请跑 tools\\test.bat（它先 build.bat 再跑本脚本；构建失败时一行 "
+            print("[FAIL] 请跑 mise run test（它先 mise run build 再跑本脚本；构建失败时一行 "
                   "Ran N tests 都不会有）。", file=sys.stderr)
             print("[INFO] 确有必要时才用 --allow-stale-binary 显式放行。", file=sys.stderr)
             return 2

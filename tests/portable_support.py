@@ -22,6 +22,7 @@ import python_embed            # noqa: E402
 import verify_qt               # noqa: E402
 
 PYTHON = sys.executable
+MISE = "mise"
 TMP = os.path.join(ROOT, "build", "test-tmp", "portable")
 STAGE_ROOT = os.path.join(TMP, "stage")
 DIST = os.path.join(TMP, "dist")
@@ -53,8 +54,8 @@ def portable_build_available():
 def portable_build_reason(missing):
     return ("便携构建的产物不在：%s 里缺 %s\n"
             "  找过的地方：%s（$%s 可以覆盖）\n"
-            "  取回：cmd //c \"tools\\pack.bat\" --build-only\n"
-            "  （它设 MMDM_BUILD_DIR=%s 与 MMDM_PORTABLE_BUILD=ON，再调 tools\\build.bat；\n"
+            "  取回：mise run portable-build\n"
+            "  （它设 MMDM_BUILD_DIR=%s 与 MMDM_PORTABLE_BUILD=ON，再调 mise run build；\n"
             "   没设 MMDM_QT_ROOT 时 GUI 目标不参与构建 ⇒ 会缺 mmdm_gui.exe）"
             % (PORTABLE_EXE_DIR, ", ".join(missing), PORTABLE_EXE_DIR,
                pack_portable.EXE_DIR_ENV, PORTABLE_EXE_DIR))
@@ -110,15 +111,15 @@ def require_portable_build(_testcase=None):
 
 
 def build_portable(timeout=BUILD_TIMEOUT):
-    bat = os.path.join(TOOLS, "pack.bat")
+    """走 mise 那条便携构建任务（tools/pack_portable.py 之前必须先有便携构建的产物）。"""
+    argv = [MISE, "run", "portable-build"]
     env = dict(os.environ)
-    env["MSYS_NO_PATHCONV"] = "1"
+    env["MISE_TRUSTED_CONFIG_PATHS"] = ROOT
     try:
-        proc = subprocess.run(["cmd", "/c", bat, "--build-only"], cwd=ROOT, env=env,
-                              capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              timeout=timeout)
+        proc = subprocess.run(argv, cwd=ROOT, env=env, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
-        return 1, "跑不动 %s：%s" % (bat, exc)
+        return 1, "跑不动 %s：%s" % (" ".join(argv), exc)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
@@ -170,8 +171,8 @@ def package(_testcase=None, extra=()):
     require_crt()
     exe_dir = require_portable_build()
     if not os.path.isfile(os.path.join(exe_dir, common.GUI_BUILD_NAME)):
-        _skip("便携构建里没有 %s（GUI 目标没参与构建？）：%s\n  取回：cmd //c "
-              "\"tools\\pack.bat\" --build-only（要先 set MMDM_QT_ROOT=...）"
+        _skip("便携构建里没有 %s（GUI 目标没参与构建？）：%s\n"
+              "  取回：mise run portable-build（要先给 MMDM_QT_ROOT=...）"
               % (common.GUI_BUILD_NAME, exe_dir))
     zip_path, stage = package_paths()
     rc, blob, _zip = run_pack(exe_dir, extra=extra)

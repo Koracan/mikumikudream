@@ -9,7 +9,7 @@
 官方 tarball **不进版本库**，走 tools/vendor_refs.py 的定位规则：
 
   <vendor 根>/bullet/bullet-2.76.tgz     pin 的 sha256 见下面的 TGZ_SHA256
-  取回：本脚本的 `--fetch`，或一条命令跑三个：`cmd //c "tools\\\\fetch_vendor_refs.bat"`
+  取回：本脚本的 `--fetch`，或一条命令跑三个：`mise run fetch_vendor_refs`
 
 上游没有 2.76 的 tag（bulletphysics/bullet3 最早是 2.82），Ubuntu pool / launchpad / PyPI 全 404，
 Debian snapshot 最早是 `2.81-rev2613` 且是 `+dfsg` 重打包。**唯一**能拿到的原始 tarball 是 Wayback Machine 的

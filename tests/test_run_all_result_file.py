@@ -17,7 +17,7 @@ class SkipProbeTest(unittest.TestCase):
     def test_needs_a_missing_thing(self):
         raise unittest.SkipTest("缺 build/portable-build/mmdm.exe（它不在）\n"
                                 "  找过的候选：build/portable-build（不存在）\n"
-                                "  取回：cmd //c \"tools\\pack.bat\" --build-only")
+                                "  取回：mise run portable-build")
 
     def test_still_runs(self):
         self.assertTrue(True)
@@ -71,7 +71,7 @@ class ResultFileContractTest(unittest.TestCase):
                          ["test_aaa_green", "test_bbb_skip", "test_ccc_fail"],
                          "文件体必须按模块名排序")
         self.assertIn("[SKIP-CENSUS] 跳过 1 条", harness.module_text(body, "test_bbb_skip"))
-        self.assertIn('取回：cmd //c "tools\\pack.bat" --build-only', body,
+        self.assertIn('取回：mise run portable-build', body,
                       "skip 的理由（含取回命令）必须留在文件里")
         self.assertIn("test_needs_a_missing_thing", body)
         self.assertIn("Traceback (most recent call last)", body,

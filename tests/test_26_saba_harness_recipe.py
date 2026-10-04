@@ -20,8 +20,8 @@ import vendor_refs  # noqa: E402
 PY = sys.executable
 RECIPE = os.path.join(TOOLS, "saba_harness")
 VERIFY = os.path.join(TOOLS, "verify_saba_harness.py")
-FETCH = os.path.join(TOOLS, "fetch_saba_harness.bat")
-RECIPE_FILES = ("saba_dump.cpp", "saba_physics_stub.cpp", "CMakeLists.txt", "build.bat",
+TASK = os.path.join(ROOT, "mise-tasks", "fetch_saba_harness.py")
+RECIPE_FILES = ("saba_dump.cpp", "saba_physics_stub.cpp", "CMakeLists.txt",
                 "compare_bone_dumps.py", "README.md", "selftest.py", "fidelity.py")
 
 
@@ -44,18 +44,19 @@ class SabaRecipeIsInGitTest(unittest.TestCase):
             self.assertTrue(tracked(path),
                             "%s 在盘上但**没有被 git 跟踪** —— 配方必须进版本库，否则删掉就没法重建" % path)
 
-    def test_the_verifier_and_fetch_script_are_tracked_too(self):
-        for path in (VERIFY, FETCH):
+    def test_the_verifier_and_the_task_are_tracked_too(self):
+        for path in (VERIFY, TASK):
             self.assertTrue(os.path.isfile(path), "不在盘上：%s" % path)
             self.assertTrue(tracked(path), "没有被 git 跟踪：%s" % path)
 
 
 class SabaFetchChainTest(unittest.TestCase):
-    def test_the_fetch_script_calls_the_verifier_in_fetch_mode(self):
-        text = read(FETCH)
-        self.assertIn("verify_saba_harness.py", text, "fetch 脚本必须调校验器（pin 只住在那里）")
-        self.assertIn("--fetch", text, "fetch 脚本必须以 --fetch 调它")
-        self.assertIn("verify_python_pin.py", text, "要沿用仓库的 CPython pin 纪律")
+    def test_the_task_calls_the_verifier_in_fetch_mode(self):
+        text = read(TASK)
+        self.assertIn("verify_saba_harness", text, "取回任务必须调校验器（pin 只住在那里）")
+        self.assertIn(".fetch()", text, "取回任务必须走 fetch 那条路（取回+部署+构建+校验）")
+        self.assertIn("pinned_python", text, "要沿用仓库的 CPython pin 纪律")
+
 
     def test_the_pin_lives_in_the_verifier_and_is_a_full_sha(self):
         text = read(VERIFY)
@@ -68,7 +69,7 @@ class SabaFetchChainTest(unittest.TestCase):
         text = read(os.path.join(TOOLS, "vendor_refs.py"))
         self.assertIn("\"saba-harness\"", text, "参考源表里必须登记这一份")
         self.assertIn("FETCH_COMMANDS", text, "每份参考源的取回命令只有一份")
-        self.assertIn("fetch_saba_harness.bat", text)
+        self.assertIn("mise run fetch_saba_harness", text)
 
 
 class SabaDeployedHarnessTest(unittest.TestCase):

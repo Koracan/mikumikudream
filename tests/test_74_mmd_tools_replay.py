@@ -15,7 +15,7 @@ r"""无头 Blender + mmd_tools 的重放比对：烘出的产物逐帧重放，�
     mmd_tools 把它们写进 Blender 的 fcurve，Blender 用单精度算骨矩阵 —— 这个量不可能比 float32 的往返噪声更小；
   * 这份资产（Tda式ミク・アペンド 206 骨 × 31 帧 = 6386 样本）实测最坏 **5.407e-05**（左目戻 @ 帧 30，形变）、
     位置 **8.607e-06**（両目 @ 帧 13）⇒ 口径留了约 2 倍余量（数字由本模块的用例打印，不是抄来的）；
-  * 1e-4 不是这里新发明的数：它是本仓离线通道一直用的那一份（tools/blender_motion_check.bat 的 TOL 默认
+  * 1e-4 不是这里新发明的数：它是本仓离线通道一直用的那一份（mise run blender_motion_check 的 TOL 默认
     1e-4），也就是"消费者约定"那一侧的口径；
   * 分辨力：把产物里某一帧某一键挪 0.5 MMD 单位（= 0.04 Blender 单位）就让这一条红（见反证用例），
     比口径高两个数量级。
@@ -340,7 +340,7 @@ def require_mmdm():
     candidates = [MMDM, os.path.join(ROOT, "build", "mmdm.exe")]
     raise unittest.SkipTest(
         "mmdm.exe 不在本机（它是**可再生成**的构建产物）⇒ 这条用例这次没跑。找过的候选：%s。"
-        "取回命令：cmd //c \"tools\\build.bat\""
+        "取回命令：mise run build"
         % "; ".join("%s(%s)" % (path, "存在" if os.path.isfile(path) else "不存在") for path in candidates))
 
 

@@ -4,7 +4,7 @@
 
 ## 做什么（顺序就是依赖顺序）
 
-  1. 两个 exe 从**便携构建**目录拿（`build/portable-build/`，由 `tools/pack.bat` 先建）——
+  1. 两个 exe 从**便携构建**目录拿（`build/portable-build/`，由 `mise run portable-build` 先建）——
      那一次构建不烘 `MMDM_PYTHON_HOME`（发布包里一个构建机绝对路径都不许有，用户故事 13）；
   2. 官方 embeddable CPython：先校验 sha256（票 02 的那一份实现），再按**唯一一份**布局规则摊开
      （`python_embed.stage_runtime`：python3XX.dll 去包根，其余进 python/）；
@@ -101,7 +101,7 @@ def check_portable_build(exe_dir, cli_path):
                    % (cli_path, blob.strip().replace("\n", " | "))]
     if baked != "(undefined)":
         return 2, ["[FAIL] 这不是**便携构建**的 exe：它烘着编译期的 home = %s" % baked,
-                   "[FAIL]   发布包里不许有构建机的绝对路径（用户故事 13）⇒ 请用 tools\\pack.bat 建",
+                   "[FAIL]   发布包里不许有构建机的绝对路径（用户故事 13）⇒ 请用 mise run pack 建",
                    "[FAIL]   （它设 MMDM_BUILD_DIR=build\\portable-build 与 MMDM_PORTABLE_BUILD=ON）"]
     return 0, ["[OK] 便携构建确认：%s 的 baked MMDM_PYTHON_HOME 是空的（没有烘任何绝对路径）"
                % os.path.basename(cli_path)]
@@ -350,7 +350,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
         raise PackUnavailable(
             "[SKIP] 便携构建的产物不在：%s 里缺 %s —— 打包要它。\n"
             "  找过的地方：%s（$%s 可以覆盖）\n"
-            "  取回：cmd //c \"tools\\pack.bat\"（它先按 MMDM_PORTABLE_BUILD=ON 建一次，再打包）\n"
+            "  取回：mise run pack\"（它先按 MMDM_PORTABLE_BUILD=ON 建一次，再打包）\n"
             "  只有 mmdm.exe 而没有 mmdm_gui.exe 时，多半是没设 MMDM_QT_ROOT（GUI 目标不参与构建）"
             % (exe_dir, ", ".join(missing), exe_dir, EXE_DIR_ENV))
     rc, more = check_portable_build(exe_dir, exes[common.CLI_PACKAGE_NAME])
@@ -603,7 +603,7 @@ def main(argv=None):
         print("[INFO] Qt pin：%s（tools/verify_qt.py）" % verify_qt.QT_VERSION)
         print("[INFO] CPython：随附 %s（事实），pin 系列 %s（tools/verify_python_pin.py）"
               % (python_embed.SHIPPED_VERSION, python_embed.SERIES))
-        print("[INFO] 取回：cmd //c \"tools\\pack.bat\"")
+        print("[INFO] 取回：mise run pack\"")
         return 0
     try:
         if args.from_stage:

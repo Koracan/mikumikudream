@@ -60,8 +60,6 @@ RECORDED = [
              "记录是历史值、不同步改）"),
     dict(pattern="tools/saba_harness/**", expect="crlf",
          why="8 份配方要和部署副本逐字节相等（tools/verify_saba_harness.py 的 recipe_drift）"),
-    dict(pattern="tools/*.bat", expect="crlf",
-         why="tests/test_11_cli_closure.py 要求它们是 ASCII + CRLF；索引里的 blob 是 LF"),
     dict(pattern="assets/fixtures/**", expect=None,
          why="入库样机：manifest.json / README.md 是文本（lf），*.pmx / *.vmd 是二进制（binary）"),
     # ---- ② 文档里给读者的复算配方指向的路径 ------------------------------------------------
