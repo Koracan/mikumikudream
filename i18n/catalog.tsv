@@ -76,6 +76,12 @@ action_tip.view_timeline	en	View: show/hide the timeline
 action_tip.view_timeline	zh	View：时间轴的显隐
 action_tip.view_viewport	en	View: show/hide the viewport
 action_tip.view_viewport	zh	View：视口的显隐
+console.hint	en	Python: one line at a time; it runs on the session in this window (print and the value of a bare expression come back here)
+console.hint	zh	Python：一行一行地写；它跑在这个窗口的会话上（print 与裸表达式的值会回到这里）
+console.run	en	Run
+console.run	zh	运行
+dock.console	en	Python console
+dock.console	zh	Python 控制台
 dock.help	en	Help
 dock.help	zh	帮助 / Help
 dock.outliner	en	Outliner
@@ -174,5 +180,9 @@ timeline.play_tooltip	en	Play / pause (each tick advances one frame; %1 ms)
 timeline.play_tooltip	zh	播放 / 暂停（每一滴答推进一帧；%1 ms）
 timeline.time	en	t = %1 s (= %2 frames / %3 fps)
 timeline.time	zh	t = %1 s（= %2 帧 / %3 fps）
+view.console	en	Python Console
+view.console	zh	Python 控制台
+view.console_tip	en	View: show/hide the Python console panel (hidden by default). It runs on the session in this window, shares one executor with the script entry, and keeps its namespace between executions.
+view.console_tip	zh	View：显示 / 隐藏 Python 控制台面板（默认隐藏）。它跑在这个窗口的会话上，与脚本入口**共用同一个执行器**，命名空间在多次执行之间保持。
 window.title	en	MikuMikuDream
 window.title	zh	MikuMikuDream

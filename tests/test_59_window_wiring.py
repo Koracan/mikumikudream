@@ -197,7 +197,7 @@ class ActionListContractTest(unittest.TestCase):
         self.assertNotIn("（票", panel["text"], "属性面板里还留着「（票 N）」化石：%r" % panel["text"])
 
     def test_the_menu_titles_and_the_key_widget_contract_are_untouched(self):
-        self.assertIn("key widgets=13/13", self.proc.stdout, self.blob)
+        self.assertIn("key widgets=15/15", self.proc.stdout, self.blob)
         self.assertTrue(all(n in self.proc.stdout for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), self.blob)
 
 

@@ -3,9 +3,14 @@
 // 所以本头文件只声明有一个这样的结构体，把它塞进函数签名**指针**里；
 struct PyConfig;
 typedef struct PyConfig PyConfig;
+//   同理：解释器对象也只是一个**指针**（这份头文件不进 Python.h 的依赖面）。
+struct _object;
+typedef struct _object PyObject;
 
+#include <memory>
 #include <ostream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "operators/registry.h"
@@ -41,5 +46,118 @@ int run_python_script(const std::string& script_path, const std::vector<std::str
 std::string prepare_python_config(PyConfig* config, const PythonRuntime& runtime);
 
 int print_python_info(std::ostream& out, std::ostream& err);
+
+// ---- 嵌入解释器的一份生命周期 ----
+//
+// 控制台要一个**长活**的命名空间（REPL 语义：第一次执行定义的变量，第二次仍可见），
+// 命令行的脚本入口要一次性的。两者共用同一份初始化（同一份 sys.path 口径），所以起停
+// 只有这一份实现，而且是**引用计数**的：嵌套持有不许互相 Finalize。
+class PythonHost {
+public:
+    PythonHost();
+    ~PythonHost();
+    PythonHost(const PythonHost&) = delete;
+    PythonHost& operator=(const PythonHost&) = delete;
+
+    bool ok() const { return problem_.empty(); }
+    const std::string& problem() const { return problem_; }
+    PyObject* main_module() const { return main_module_; }
+    // 一份**空的**全局命名空间：它就是 REPL 语义的那份身份（执行器持有它，跨执行复用）。
+    PyObject* fresh_globals() const;
+
+private:
+    std::string problem_;
+    PyObject* main_module_ = nullptr;
+};
+
+// ---- mmdm.session：脚本看**那个会话**的那一面 ----
+//
+// 算子层与 Python 层都不许依赖 GUI 层（mmdm.exe 不链接 Qt），所以这里是**一个抽象**：
+// 绑什么由那一侧给（gui/session_executor.cpp 给的是窗口持有的 AppSession），这一侧只转发。
+// 绑一次执行的会话只有一个入口（set_session_binding）—— 窗口里的控制台、窗口探针那条
+// 「跑代码」的 op、命令行上的脚本入口都经它，所以「一段 Python 看得见哪个会话」只有一个答案。
+
+struct SessionCommandResult {
+    bool refused = false;     // 拒绝 = 什么都没做（退出码问那唯一一份映射要）
+    int exit_code = 0;        // 0 / 1 / 2
+    std::string text;         // 接口文本（英文）：结论；拒绝时**逐字**就是拒绝那一句
+    std::string state_json;   // 跑完之后**现读**的会话状态（一个 JSON 对象的文本）
+};
+
+class SessionBinding {
+public:
+    virtual ~SessionBinding() = default;
+    virtual bool has_session() const = 0;
+    // 眼前有没有一个**真**窗口（无头平台的空壳不算）：没有 ⇒ 要窗口的调用被具名拒绝。
+    virtual bool has_window() const = 0;
+    virtual std::string surface() const = 0;
+    virtual std::string state_json() const = 0;
+    virtual std::vector<std::string> command_log() const = 0;
+    //   位置参数与关键字参数分开给：命令收哪几个参数是**声明**（session_command_decls），
+    //   形状判定与实现在会话那一侧做，这一侧不猜。
+    virtual SessionCommandResult run(const std::string& command,
+                                     const std::vector<std::string>& positional,
+                                     const std::vector<std::pair<std::string, std::string>>& named) = 0;
+};
+
+void set_session_binding(SessionBinding* binding);
+void clear_session_binding();
+
+// 缺会话 / 缺窗口那两句**具名**拒绝：它们问的是注册表那唯一的一份实现，所以同一件拒绝在
+// 命令行、在控制台、在端口上是逐字相同的那一句。前端要报缺什么就问这两句，不要自己写。
+std::string no_session_refusal(const std::string& what);
+std::string no_window_refusal(const std::string& what);
+
+// mmdm.session 上那些方法的**唯一**声明：Python 那一侧的名字、会话命令稳定名、文档句。
+// 方法表由这张表**生成**（PyInit_mmdm 里那一段），所以「模块里真的有这些」与「声明说这些」
+// 不可能漂成两份。
+struct SessionCommandDecl {
+    const char* name;      // mmdm.session.<这个>
+    const char* command;   // 会话命令稳定名（与窗口 op / AppOutcome::command 同一族）
+    const char* params;    // 这一条收哪几个参数（逗号分隔，按顺序；空 = 不收参数）
+    const char* doc;       // 一句英文接口文本
+};
+const std::vector<SessionCommandDecl>& session_command_decls();
+
+// ---- 执行器：窗口里的控制台、将来的控制端口、命令行上的脚本入口**共用这一个** ----
+
+struct ScriptReport {
+    bool ready = false;      // 解释器起来了
+    std::string problem;     // 起不来的具名理由（拒绝 = 什么都没做）
+    bool ran = false;        // 这一段代码真的跑了
+    bool refused = false;    // 拒绝：什么都没做
+    int exit_code = 0;       // 0 / 1 / 2（问那唯一一份映射要）
+    std::string text;        // 这一段代码印出来的东西（print / 表达式求值 / traceback）
+    std::string traceback;   // 代码自己抛了才有（Python 的 traceback）
+    std::string refusal;     // 拒绝那一句，**逐字**与命令行打印的那一行相同
+    std::size_t log_before = 0;
+    std::size_t log_after = 0;
+    std::vector<std::string> log;   // 这一次往会话命令日志里追加的那几行
+    std::string state_json;         // 跑完之后**现读**的会话状态
+};
+
+// 一个**持久命名空间**：第一次执行定义的变量，第二次仍可见（REPL 语义）。
+// 端口那一份每次新建（控制端口那一族），控制台这一份长活 —— 差别只是命名空间的生命周期，
+// 执行器只有这一个实现：没有「控制台专用」与「命令行专用」的第二条路。
+class ScriptInterpreter {
+public:
+    ScriptInterpreter();
+    ~ScriptInterpreter();
+    ScriptInterpreter(const ScriptInterpreter&) = delete;
+    ScriptInterpreter& operator=(const ScriptInterpreter&) = delete;
+
+    bool ready() const;
+    const std::string& problem() const;
+    // 在这一份命名空间里跑一段代码。会话由**这一次**的绑定给出（bind/clear 在 run 之内完成）。
+    ScriptReport run(const std::string& code);
+    long long executions() const { return executions_; }
+
+private:
+    //   解释器**懒启动**：窗口一建起来就把 CPython 拉起来是不该的（冒烟、截图、每一条探针
+    //   都要建一次窗口，而绝大多数窗口里那个控制台一次都没被用过）。第一次 run() 才起。
+    std::unique_ptr<PythonHost> host_;
+    PyObject* globals_ = nullptr;
+    long long executions_ = 0;
+};
 
 }  // namespace mmdm

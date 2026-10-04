@@ -148,6 +148,11 @@ InvokeStatus run_operator_invoke(const std::string& name, const Params& params, 
 std::function<std::string(const Params&, const InteractionContext*)> needs_context(unsigned requirements,
                                                                                const std::string& operator_name);
 
+// 缺窗口 / 缺会话 / 缺约束图这三句具名理由的**唯一**实现（就在上面那个文件里）。
+// 算子的 poll 问它，窗口里的 Python 控制台与将来的控制端口也问它 —— 于是「同一件拒绝」
+// 在每个前端都是**逐字相同**的那一句，而不是每个前端各写一遍（前端一写就会漂）。
+std::string missing_context_reason(unsigned requirement, const std::string& operator_name);
+
 // declare_context：声明「我需要交互上下文的哪几样」——**同时**记下那几位与 poll。
 // 工厂里的唯一写法；返回 op.poll，好让工厂把它写在一行上（返回值与 op.poll 是同一个函数对象）。
 std::function<std::string(const Params&, const InteractionContext*)> declare_context(Operator& op,

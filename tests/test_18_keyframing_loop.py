@@ -507,7 +507,7 @@ class WindowModeTest(unittest.TestCase):
         proc = run_gui("--smoke-test")
         text = dump_text(proc)
         self.assertEqual(proc.returncode, 0, text)
-        self.assertIn("key widgets=13/13", text)
+        self.assertIn("key widgets=15/15", text)
 
 
 def dump_bones_rest(names, tag):

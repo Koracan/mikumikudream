@@ -280,6 +280,23 @@ const AppAction *find_app_action(const std::string &name) {
     return nullptr;
 }
 
+const std::vector<PanelToggle> &panel_toggles() {
+    //   「窗口上亮不亮某个面板」这一族：View 菜单上自己建的那些 QAction。它们**不是**会话
+    //   命令（不进 app_actions()，命令日志与撤销都不按它们记账），所以它们只有稳定名与
+    //   所属菜单。
+    static const std::vector<PanelToggle> table = {
+        {"mmdm_action_view_console", "mmdm_menu_view"},
+    };
+    return table;
+}
+
+const PanelToggle *find_panel_toggle(const std::string &name) {
+    for (const PanelToggle &toggle : panel_toggles()) {
+        if (name == toggle.name) return &toggle;
+    }
+    return nullptr;
+}
+
 std::string not_implemented_text(const AppAction &action) {
     std::string number = std::to_string(action.ticket);
     if (number.size() < 2) number = "0" + number;
@@ -350,7 +367,8 @@ std::string window_op_grammar() {
            " | assemble | ledger | play:<滴答数> | dump-bones:<path> | "
            "orbit:<dx>,<dy> | pan:<dx>,<dy> | zoom:<格数> | align-camera | pixel-of:<骨下标> | "
            "view-mouse:press:<left|middle|right>[:shift] | view-mouse:move:<x>,<y> | "
-           "view-mouse:release[:<键>] | view-mouse:wheel:<格数>[:<x>,<y>]";
+           "view-mouse:release[:<键>] | view-mouse:wheel:<格数>[:<x>,<y>] | "
+           "console:<python 代码>";
 }
 
 bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) {
@@ -368,13 +386,18 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
 
     if (head == "trigger") {
         if (tail.empty()) return fail("trigger 后面要给一个**动作稳定名**（不是中文显示文本）");
-        if (find_app_action(tail) == nullptr) {
+        if (find_app_action(tail) == nullptr && find_panel_toggle(tail) == nullptr) {
             std::string names;
             for (const AppAction &action : app_actions()) {
                 if (!names.empty()) names += ", ";
                 names += action.name;
             }
-            return fail("动作稳定名 " + quote(tail) + " 不在动作清单（app_actions()）里；清单：" + names);
+            for (const PanelToggle &toggle : panel_toggles()) {
+                if (!names.empty()) names += ", ";
+                names += toggle.name;
+            }
+            return fail("动作稳定名 " + quote(tail) + " 不在动作清单（app_actions()）或面板开关"
+                        "（panel_toggles()）里；清单：" + names);
         }
         op->kind = WindowOpKind::Trigger;
         op->name = tail;
@@ -452,6 +475,16 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         }
         op->kind = WindowOpKind::DumpBones;
         op->path = tail;
+        return true;
+    }
+    if (head == "console") {
+        //   一段 Python 代码**原样**交给窗口里那个控制台（同一个执行器）。代码里可以带 ':'，
+        //   所以这里取的是第一个冒号之后的全部，不做二次拆分。
+        if (tail.empty()) {
+            return fail("console 后面要有一段 Python 代码：console:<代码>（代码原样交给那个执行器）");
+        }
+        op->kind = WindowOpKind::Console;
+        op->code = tail;
         return true;
     }
     if (head == "keypose") {
@@ -842,6 +875,15 @@ AppOutcome AppSession::note_playback(int ticks, int from_frame, int to_frame, in
     return finish(std::move(outcome));
 }
 
+AppOutcome AppSession::note_console(const std::string &code, const std::string &verdict, bool ok,
+                                    const std::string &action) {
+    AppOutcome outcome = begin("console", action);
+    outcome.ok = ok;
+    outcome.status = ok ? "ok" : "refused";
+    outcome.message = "python console (" + std::to_string(code.size()) + " bytes of code): " + verdict;
+    return finish(std::move(outcome));
+}
+
 //
 // 无头下 QRhiWidget 拿不到 RHI ⇒ 一次上传都不会发生：空账本与画面没动在输出里一模一样 ⇒ 在这里点名说清要真窗口，不许当绿。
 AppOutcome AppSession::viewport_ledger(std::size_t uploads, const std::string &first_fingerprint,
@@ -895,7 +937,14 @@ bool AppSession::load(const std::string &model_path, const std::string &motion_p
     request.frame_cache = !window_no_frame_cache();
     request.profile = profile_choice_;
     request.camera_aspect = kAppSessionAspect;
+    return load_request(request, model_path, error);
+}
 
+//   「会话来源」那份参数组 -> 一个窗口持有的会话。这是**窗口会话**自己的装载入口：命令行的
+//   脚本入口把那份参数组解析成**一份** TimelineRequest（只有一份口径，见 gui/timeline_cli.cpp），
+//   然后交给它 —— 于是那十项在这个入口里也真的有效果（收下却不用就是静默忽略）。
+bool AppSession::load_request(const TimelineRequest &request, const std::string &model_path,
+                              std::string *error) {
     // 装进一个新对象，成功了才换上来：装载失败（文件不在 / 读不动）时旧会话原样留着 —— 半个产物不许留在窗口里。
     auto fresh = std::make_unique<TimelineSession>();
     if (!fresh->open(request, error)) return false;
@@ -923,11 +972,36 @@ bool AppSession::load(const std::string &model_path, const std::string &motion_p
     // unique_ptr 搬的只是所有权 ⇒ 对象地址不变：借给操作器会话的就是这一份（唯一的一份 Scene）。
     gizmo_.adopt(*session_, gizmo_request);
     model_path_ = model_path;
-    motion_path_ = motion_path;
+    motion_path_ = request.motion_path;
     return true;
 }
 
 //
+AppOutcome AppSession::open_request(const TimelineRequest &request, const std::string &action) {
+    AppOutcome outcome = begin("open_request", action);
+    //   会话用哪个 profile 是**装载那一刻**定的（与菜单里「物理预览」切 profile 那条路同一个
+    //   约定）：先落到 profile_choice_，再装。
+    if (!request.profile.empty()) profile_choice_ = request.profile;
+    std::string error;
+    const bool loaded = !request.project_load_path.empty()
+                              ? load_project(request.project_load_path, &error, request.profile)
+                              : load_request(request, request.model_path, &error);
+    if (!loaded) {
+        outcome.status = "refused";
+        outcome.message = error;
+        last_error_ = error;
+        return finish(std::move(outcome));
+    }
+    outcome.ok = true;
+    outcome.status = "ok";
+    outcome.message = "opened the session from the given parameters: model '" + model_path_ +
+                      "' motion '" + (motion_path_.empty() ? std::string("<none>") : motion_path_) +
+                      "' frames " + std::to_string(session_->meta().start_frame) + ".." +
+                      std::to_string(static_cast<int>(session_->timeline_end())) + " profile '" +
+                      profile_choice_ + "'";
+    return finish(std::move(outcome));
+}
+
 bool AppSession::load_project(const std::string &path, std::string *error,
                               const std::string &profile_override) {
     TimelineRequest request;

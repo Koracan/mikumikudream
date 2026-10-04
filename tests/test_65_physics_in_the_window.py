@@ -495,7 +495,7 @@ class TheSwitchIsVisibleTest(unittest.TestCase):
         self.assertNotIn("（票", match.group("label"), match.group(0))
         smoke = run_raw("--smoke-test")
         self.assertEqual(smoke.returncode, 0, text_of(smoke))
-        self.assertIn("key widgets=13/13", text_of(smoke))
+        self.assertIn("key widgets=15/15", text_of(smoke))
         self.assertTrue(all(n in text_of(smoke) for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % text_of(smoke))
 
 class FaithfulnessTest(unittest.TestCase):

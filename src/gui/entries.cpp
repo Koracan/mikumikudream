@@ -104,6 +104,18 @@ const std::vector<Entry>& table()
     static const std::vector<Entry> kEntries = {
         //   旧拼写写在**自己那条入口**的声明里（不进 --help：它们不是面向用户的那一面）。
         //   加一条入口就只加这一行：帮助、拒绝、互斥都是派生的，而不是另外维护的名单。
+        //   脚本入口：把一个会话交给**一段 Python**。会话来自「会话来源」那份参数组（声明只有
+        //   一份，与时间轴那三个入口逐字相同），代码来自 --script 指向的文件。执行走的是**那个**
+        //   执行器（cli/embedded_python.cpp 的 ScriptInterpreter）—— 与窗口里的控制台、控制端口
+        //   是同一份实现，不是三条路径。会话可以是**无头的**（默认：offscreen，没有真窗口），也可以
+        //   是**真窗口**（把平台给成 windows）：代码只有一条。
+        {"python", EntryVisibility::Visible,
+         "open one session out of the session-source parameters, hand it to one Python script, "
+         "and report what that script concluded",
+         entry_params({
+             {"script", true, true, "the Python file to run; inside it the session is mmdm.session"},
+             {"frame", false, true, "the frame the session opens on (default: the session's first frame)"},
+         }, session_source_params())},
         {"version", EntryVisibility::Visible,
          "print this program's version and the Qt version it was built and runs against",
          {},

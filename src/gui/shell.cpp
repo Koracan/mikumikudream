@@ -1,6 +1,7 @@
 #include "gui/shell.h"
 
 #include "gui/i18n.h"
+#include "gui/session_executor.h"
 #include "gui/timeline_panel.h"
 #include "gui/usage_text.h"
 #include "gui/viewport.h"
@@ -164,6 +165,20 @@ Check check_key_widget(const QMainWindow& window, const KeyWidget& key) {
         check.line = failure(name, what, QString::fromUtf8("有同名对象，但它不是 QWidget"));
         return check;
     }
+    //   默认隐藏的面板：契约是「在树上**且此刻不亮**」。它亮着不是缺陷（用户开了它），
+    //   但判据读的就是默认状态，所以这一档判 default-hidden 那一格。
+    if (key.kind == KeyKind::HiddenPanel) {
+        if (widget->isVisible()) {
+            check.line = failure(name, what,
+                                 QString::fromUtf8("默认隐藏的面板此刻**亮着** —— 窗口一建起来就把它"
+                                                   "点亮了（View 菜单那一项的初值错了？）"));
+            return check;
+        }
+        check.ok = true;
+        check.line = QString::fromUtf8("[OK]   %1 [%2]: found=1 hidden_by_default=1")
+                         .arg(name, what);
+        return check;
+    }
     if (!widget->isVisible()) {
         check.line = failure(name, what,
                              QString::fromUtf8("控件在树上但**不可见**（show() 没带上它 / 它被 hide 了？）"));
@@ -190,6 +205,7 @@ Check check_key_widget(const QMainWindow& window, const KeyWidget& key) {
 
 }  // namespace
 
+
 const QVector<KeyWidget>& key_widgets() {
     static const QVector<KeyWidget> keys = {
         {"mmdm_menubar", KeyKind::Node, "菜单栏"},
@@ -205,6 +221,11 @@ const QVector<KeyWidget>& key_widgets() {
         {"mmdm_dock_properties", KeyKind::Widget, "面板：属性（dock）"},
         {"mmdm_properties_body", KeyKind::Widget, "面板内容：属性体"},
         {"mmdm_statusbar", KeyKind::Widget, "状态栏"},
+        //   Python 控制台：默认**隐藏**的可停靠面板（View 菜单开合）。它进这张表是因为它必须
+        //   按 objectName 可认；HiddenPanel 那一档判的是「在树上**且此刻不亮**」—— 默认隐藏
+        //   本身就是契约，所以它不能按「可见 + 非零尺寸」那一档判（那样它一开就红）。
+        {"mmdm_dock_console", KeyKind::HiddenPanel, "面板：Python 控制台（默认隐藏）"},
+        {"mmdm_console_output", KeyKind::HiddenPanel, "面板内容：控制台的输出"},
     };
     return keys;
 }
@@ -213,6 +234,16 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     setObjectName(QString::fromUtf8("mmdm_main_window"));
     setWindowTitle(i18n::tr("window.title"));
     resize(1280, 800);
+
+    //   Python 控制台：可停靠面板，**默认隐藏**，View 菜单开合，跑在眼前这个会话上。
+    //   绑定是**一次执行**里的事，所以这里给的是一个「这一次绑谁」的提供器；面板与执行器
+    //   都在（面板自己不依赖会话怎么来的）。
+    console_.reset(new ConsolePanel(this));
+    console_binding_ = std::make_unique<WindowSessionBinding>(&session_, this, has_a_real_window(),
+                                                              std::string("console"));
+    console_->set_target_provider([this]() -> mmdm::SessionBinding* { return console_binding_.get(); });
+    addDockWidget(Qt::BottomDockWidgetArea, console_->dock());
+    console_->dock()->hide();
 
     build_menus();
 
@@ -370,6 +401,11 @@ void MainWindow::retranslate_ui() {
     if (dock_outliner_ != nullptr) dock_outliner_->setWindowTitle(i18n::tr("dock.outliner"));
     if (dock_properties_ != nullptr) dock_properties_->setWindowTitle(i18n::tr("dock.properties"));
     if (dock_help_ != nullptr) dock_help_->setWindowTitle(i18n::tr("dock.help"));
+    if (console_ != nullptr) console_->retranslate();
+    if (action_console_ != nullptr) {
+        action_console_->setText(i18n::tr("view.console"));
+        action_console_->setStatusTip(i18n::tr("view.console_tip"));
+    }
     if (outliner_tree_ != nullptr) {
         outliner_tree_->setHeaderLabels(
             {i18n::tr("outliner.column.object"), i18n::tr("outliner.column.type")});
@@ -412,6 +448,23 @@ void MainWindow::build_menus() {
         QObject::connect(action, &QAction::triggered, this, [this, name]() {
             this->run_named_action(name);
         });
+    }
+
+    //   View → 控制台：开合那个可停靠的面板。它**不是**会话命令（会话命令清单 app_actions()
+    //   是「会话上可调用的动作」那一份），所以它是菜单上自己建的那一个 QAction：勾选态就是
+    //   面板此刻亮不亮，改语言时跟着重画。
+    if (QMenu* view = menus.value(QString::fromUtf8("mmdm_menu_view"), nullptr);
+        view != nullptr) {
+        QAction* toggle = view->addAction(i18n::tr("view.console"));
+        toggle->setObjectName(QString::fromUtf8("mmdm_action_view_console"));
+        toggle->setStatusTip(i18n::tr("view.console_tip"));
+        toggle->setCheckable(true);
+        toggle->setChecked(console_ != nullptr && console_->visible());
+        QObject::connect(toggle, &QAction::triggered, this, [this, toggle](bool on) {
+            if (console_ != nullptr) console_->set_visible(on);
+            toggle->setChecked(console_ != nullptr && console_->visible());
+        });
+        action_console_ = toggle;
     }
 }
 
@@ -523,6 +576,19 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
                     std::to_string(session_.state().bones) + "）—— 点一行要落在真的那一行上");
             apply_outcome(last_outcome_);
             return last_outcome_;
+        }
+        case WindowOpKind::Console: {
+            //   这一条**就是控制台**：窗口探针把代码交给面板，面板交给那**一个**执行器。
+            //   所以「控制台那条判据」判的确实是控制台 —— 换成执行器，它就红。
+            if (console_ == nullptr) {
+                outcome = session_.refuse("console", "mmdm_dock_console",
+                                          "console: this window has no console panel (mmdm_dock_console "
+                                          "is gone from the tree) - there is nowhere to run code");
+                break;
+            }
+            const mmdm::ScriptReport report = console_->run(op.code);
+            if (console_binding_ != nullptr) outcome = console_binding_->note(op.code, report);
+            break;
         }
         case WindowOpKind::Trigger: break;   // 上面已经返回
     }
@@ -790,6 +856,10 @@ QString i18n_report(const QMainWindow& window, const QString& tag) {
         const QWidget* widget = window.findChild<QWidget*>(QString::fromUtf8(name));
         return flat(widget != nullptr ? widget->toolTip() : QString::fromUtf8("-"));
     };
+    const auto dock_visible = [&window](const char* name) {
+        const QDockWidget* dock = window.findChild<QDockWidget*>(QString::fromUtf8(name));
+        return dock != nullptr && dock->isVisible() ? QString::fromUtf8("1") : QString::fromUtf8("0");
+    };
     const auto dock_title = [&window](const char* name) {
         const QDockWidget* dock = window.findChild<QDockWidget*>(QString::fromUtf8(name));
         return dock != nullptr ? dock->windowTitle() : QString::fromUtf8("-");
@@ -817,6 +887,8 @@ QString i18n_report(const QMainWindow& window, const QString& tag) {
         QStringLiteral("timeline_play_tip=") + child_tip("mmdm_timeline_play"),
         QStringLiteral("outliner_kind=") + outliner_kind,
         QStringLiteral("progress_tip=") + child_tip("mmdm_progress"),
+        QStringLiteral("console_dock=") + dock_title("mmdm_dock_console"),
+        QStringLiteral("console_visible=") + dock_visible("mmdm_dock_console"),
     }.join(QLatin1Char(' '));
     const QString head = QString::fromUtf8(
         "[I18N] %1: language=%2 requested=%3 locale=%4 fallback=%5 catalog=%6 entries=%7 skipped=%8 notice=%9")

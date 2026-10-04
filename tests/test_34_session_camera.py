@@ -521,7 +521,7 @@ class ShellContractTest(unittest.TestCase):
         proc = run_gui("--smoke-test")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("key widgets=13/13", blob)
+        self.assertIn("key widgets=15/15", blob)
         self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
 
 

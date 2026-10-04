@@ -34,6 +34,9 @@ PyObject* g_unknown_operator_error = nullptr;
 PyObject* g_context_refused_error = nullptr;
 PyObject* g_refusal_types = nullptr;   // (上面四个,) —— "这是不是拒绝"只问这一句
 
+//   模块初始化时把 mmdm.session 装上去（函数体在下面那一段；这里先声明，因为 PyInit 在前）。
+void attach_session_namespace(PyObject* module);
+
 const char kModuleDoc[] =
     "mmdm: headless access to MikuMikuDream operators.\n"
     "\n"
@@ -363,6 +366,7 @@ PyObject* PyInit_mmdm() {
         return nullptr;
     }
     Py_DECREF(defined);
+    attach_session_namespace(module);
     g_flag_scope_error = PyObject_GetAttrString(module, "FlagScopeError");
     g_invalid_params_error = PyObject_GetAttrString(module, "InvalidParamsError");
     g_unknown_operator_error = PyObject_GetAttrString(module, "UnknownOperatorError");
@@ -468,6 +472,175 @@ std::string pth_file_for(const std::string& home, const std::string& abi) {
     return out;
 }
 
+// ============================================================================
+// mmdm.session：脚本看**那个会话**的那一面（控制台 / 端口 / 脚本入口共用这一份）
+// ============================================================================
+
+//   一个会话蕴含一个窗口（窗口持有会话）。所以「缺窗口」「缺会话」这两句拒绝都问注册表那
+//   **唯一**的一份实现（operators/registry.cpp 的 missing_context_reason）⇒ 同一件拒绝在
+//   命令行、在控制台、在端口上是**逐字相同**的那一句，而不是每个前端各写一遍（前端一写就漂）。
+std::string no_session_refusal_impl(const std::string& what)
+{
+    return missing_context_reason(kNeedsSession, what);
+}
+
+std::string no_window_refusal_impl(const std::string& what)
+{
+    return missing_context_reason(kNeedsWindow, what);
+}
+
+}  // namespace
+
+std::string no_session_refusal(const std::string& what) { return no_session_refusal_impl(what); }
+
+std::string no_window_refusal(const std::string& what) { return no_window_refusal_impl(what); }
+
+const std::vector<SessionCommandDecl>& session_command_decls()
+{
+    //   name = Python 那一侧的属性名；command = 会话命令稳定名（与窗口 op / AppOutcome::command
+    //   同一族）；doc = 一句英文接口文本。方法表由这张表**生成** ⇒ 「模块里真的有这些」与
+    //   「声明说有这些」只有一个答案。
+    static const std::vector<SessionCommandDecl> table = {
+        {"state", "state", "", "the live state of this session, read now (not a cached copy)"},
+        {"log", "log", "", "the session command log so far, one line per command"},
+        {"new_project", "new_project", "", "clear the session, the undo stack and the selection"},
+        {"open_model", "open_model", "path", "open a PMX as the session model: open_model(path)"},
+        {"open_motion", "open_motion", "path", "load a VMD into the session: open_motion(path)"},
+        {"open_project", "open_project", "path", "open a project file as the session: open_project(path)"},
+        {"save_project", "save_project", "path", "write the session to a project file: save_project(path)"},
+        {"export_baked_vmd", "export_baked_vmd", "path",
+         "bake the session motion and write it as a VMD: export_baked_vmd(path)"},
+        {"dump_bones", "dump_bones", "path", "write this session bones as JSONL: dump_bones(path)"},
+        {"set_frame", "set_frame", "frame", "scrub the session to a frame: set_frame(frame)"},
+        {"select_bone", "select_bone", "index", "select a bone by index: select_bone(index)"},
+        {"select_model", "select_model", "", "select the model itself (no bone)"},
+        {"edit_pose", "edit_pose", "component,value",
+         "set one pose component of the selected bone: edit_pose(component, value)"},
+        {"keypose", "keypose", "bone,frame",
+         "write the pose at a frame as a key: keypose(bone_name_or_None, frame)"},
+        {"undo", "undo", "", "undo one step of the session undo stack"},
+        {"redo", "redo", "", "redo one step of the session undo stack"},
+        {"window", "window", "",
+         "what the window in front of this session shows; refused by name when there is none"},
+    };
+    return table;
+}
+
+namespace {
+
+//   一次执行所绑的会话。空 = 这个前端压根没有会话（mmdm.exe 那一边就是这样），于是每一条
+//   会话命令都按缺会话具名拒绝 —— 而不是「静默半成功」。
+SessionBinding* g_session_binding = nullptr;
+
+//   mmdm.session.<名字> 的实现：self 是**命令名**（PyCFunction_NewEx 把它绑在描述符上），
+//   参数是位置参数 + 关键字参数（都按 str 收，形状判定与会话名都在会话那一侧做）。
+PyObject* py_session_command(PyObject* self, PyObject* args, PyObject* kwargs)
+{
+    const char* command = PyUnicode_AsUTF8(self);
+    if (command == nullptr) return nullptr;
+    const std::string name = std::string("session.") + command;
+    SessionBinding* binding = g_session_binding;
+    if (binding == nullptr) {
+        PyErr_SetString(g_context_refused_error, no_session_refusal(name).c_str());
+        return nullptr;
+    }
+    if (std::strcmp(command, "state") == 0) {
+        const std::string json = binding->state_json();
+        return PyUnicode_FromString(json.c_str());   // 一个 JSON 文本（标准库在运行期里）
+    }
+    if (std::strcmp(command, "log") == 0) {
+        PyObject* list = PyList_New(0);
+        if (list == nullptr) return nullptr;
+        for (const std::string& line : binding->command_log()) {
+            PyObject* item = PyUnicode_FromString(line.c_str());
+            if (item == nullptr || PyList_Append(list, item) != 0) {
+                Py_XDECREF(item);
+                Py_DECREF(list);
+                return nullptr;
+            }
+            Py_DECREF(item);
+        }
+        return list;
+    }
+    std::vector<std::string> positional;
+    const Py_ssize_t count = PyTuple_Size(args);
+    for (Py_ssize_t i = 0; i < count; ++i) {
+        PyObject* item = PyObject_Str(PyTuple_GetItem(args, i));
+        if (item == nullptr) return nullptr;
+        const char* text = PyUnicode_AsUTF8(item);
+        if (text != nullptr) positional.push_back(std::string(text));
+        Py_DECREF(item);
+        if (PyErr_Occurred() != nullptr) return nullptr;
+    }
+    std::vector<std::pair<std::string, std::string>> named;
+    if (kwargs != nullptr) {
+        PyObject* key = nullptr;
+        PyObject* value = nullptr;
+        Py_ssize_t pos = 0;
+        while (PyDict_Next(kwargs, &pos, &key, &value)) {
+            PyObject* text = PyObject_Str(value);
+            if (text == nullptr) return nullptr;
+            const char* body = PyUnicode_AsUTF8(text);
+            const char* field = PyUnicode_AsUTF8(key);
+            if (field == nullptr || body == nullptr) {
+                Py_DECREF(text);
+                return nullptr;
+            }
+            named.emplace_back(std::string(field), std::string(body));
+            Py_DECREF(text);
+        }
+    }
+    const SessionCommandResult result = binding->run(command, positional, named);
+    if (result.refused) {
+        PyErr_SetString(g_context_refused_error, result.text.c_str());
+        return nullptr;
+    }
+    return PyUnicode_FromString(result.state_json.c_str());
+}
+
+//   一个方法描述符，**每一项**都拿它：区分它们的是绑在 self 上的那个命令名，所以「模块里
+//   真的有这些方法」与 session_command_decls() 是同一份声明生成的。
+PyMethodDef kSessionMethod = {
+    "session_command",
+    reinterpret_cast<PyCFunction>(reinterpret_cast<void (*)()>(py_session_command)),
+    METH_VARARGS | METH_KEYWORDS,
+    "run one session command on the session this front end is driving",
+};
+
+}  // namespace
+
+namespace {
+
+void attach_session_namespace(PyObject* module)
+{
+    PyObject* space = PyModule_New("mmdm.session");
+    if (space == nullptr) return;
+    for (const SessionCommandDecl& decl : session_command_decls()) {
+        PyObject* command = PyUnicode_FromString(decl.command);
+        if (command == nullptr) break;
+        PyObject* method = PyCFunction_NewEx(&kSessionMethod, command, module);
+        Py_DECREF(command);
+        if (method == nullptr) break;
+        //   逐条的那一句文档住在声明表里（session_command_decls()），不进 __doc__：
+        //   builtin_function_or_method 的 __doc__ 不可写，硬写会让整个模块初始化崩。
+        const int put = PyObject_SetAttrString(space, decl.name, method);
+        Py_DECREF(method);
+        if (put != 0) break;
+    }
+    PyObject* doc = PyUnicode_FromString(
+        "the session this front end is driving, read and changed the way the window changes it\n"
+        "state() / log() read it now; every other name runs one session command and returns\n"
+        "the state after that command. A command this context cannot run is refused by name\n"
+        "(ContextRefusedError, exit_code 2, nothing done) with the very line the command line\n"
+        "prints for the same refusal.");
+    if (doc != nullptr) {
+        PyObject_SetAttrString(space, "__doc__", doc);
+        Py_DECREF(doc);
+    }
+    PyObject_SetAttrString(module, "session", space);
+    Py_DECREF(space);
+}
+
 }  // namespace
 
 int run_python_script(const std::string& script_path, const std::vector<std::string>& script_args) {
@@ -541,6 +714,304 @@ int run_python_script(const std::string& script_path, const std::vector<std::str
 
     if (Py_FinalizeEx() < 0 && rc == 0) rc = 1;
     return rc;
+}
+
+
+void set_session_binding(SessionBinding* binding) { g_session_binding = binding; }
+void clear_session_binding() { g_session_binding = nullptr; }
+
+namespace {
+
+//   解释器是**进程里一份**：控制台要一个长活的命名空间，命令行脚本入口要一次性的。
+//   起停都走这一个引用计数，于是「起一次」只有一份实现（同一份 sys.path 口径），而嵌套
+//   持有（脚本入口那一层与执行器那一层各持一个）不会互相 Finalize。
+int g_python_users = 0;
+PyObject* g_main_module = nullptr;
+
+}  // namespace
+
+PythonHost::PythonHost()
+{
+    if (g_python_users > 0) {   // 已经在跑：只加一次引用
+        ++g_python_users;
+        main_module_ = g_main_module;
+        return;
+    }
+    const PythonRuntime runtime = resolve_python_runtime();
+    if (!runtime.error.empty()) {
+        std::fprintf(stderr, "%s\n", runtime.error.c_str());
+        problem_ = runtime.error;
+        return;
+    }
+    // python3XX.dll 住在 <exe 旁>/python/ 里，而加载器不会去那里找它：
+    // 第一次用到 CPython **之前**必须先把那个目录登记给加载器。
+    register_python_runtime_dll_dir(runtime);
+    // 回退是**可见**的：静默沿用构建机路径正是要消灭的失败模式。
+    if (!runtime.fallback_note.empty()) {
+        std::fprintf(stderr, "[WARN] %s\n", runtime.fallback_note.c_str());
+    }
+
+    PyConfig config;
+    PyConfig_InitPythonConfig(&config);
+    config.parse_argv = 0;   // sys.argv 自己给，别让 CPython 去解析命令行
+    const std::string config_problem = prepare_python_config(&config, runtime);
+    if (!config_problem.empty()) {
+        std::fprintf(stderr, "[FAIL] %s\n", config_problem.c_str());
+        PyConfig_Clear(&config);
+        problem_ = config_problem;
+        return;
+    }
+    if (PyImport_AppendInittab("mmdm", PyInit_mmdm) != 0) {
+        const std::string why = "cannot register the embedded 'mmdm' module";
+        std::fprintf(stderr, "[FAIL] %s\n", why.c_str());
+        PyConfig_Clear(&config);
+        problem_ = why;
+        return;
+    }
+    const PyStatus status = Py_InitializeFromConfig(&config);
+    PyConfig_Clear(&config);
+    if (PyStatus_Exception(status)) {
+        Py_ExitStatusException(status);   // 打印原因并以非 0 结束
+        problem_ = status.err_msg != nullptr ? std::string(status.err_msg)
+                                             : std::string("cannot initialize the embedded interpreter");
+        return;
+    }
+    std::printf("[INFO] embedded CPython %s (home=%s)\n", Py_GetVersion(), runtime.home.c_str());
+    std::fflush(stdout);
+    g_main_module = PyImport_AddModule("__main__");   // 借用引用
+    main_module_ = g_main_module;
+    ++g_python_users;
+}
+
+PythonHost::~PythonHost()
+{
+    if (!problem_.empty() || g_python_users == 0) return;   // 没起来就没什么可停的
+    --g_python_users;
+    if (g_python_users > 0) return;
+    g_main_module = nullptr;
+    if (Py_FinalizeEx() < 0) {
+        std::fprintf(stderr, "[WARN] the embedded interpreter did not finalize cleanly\n");
+    }
+}
+
+PyObject* PythonHost::fresh_globals() const
+{
+    if (main_module_ == nullptr) return nullptr;
+    PyObject* dict = PyDict_New();
+    if (dict == nullptr) return nullptr;
+    //   __builtins__ 必须真的塞进去：这份命名空间不是 __main__.__dict__，不会自动有它。
+    PyObject* builtins = PyEval_GetBuiltins();
+    if (builtins != nullptr && PyDict_SetItemString(dict, "__builtins__", builtins) != 0) {
+        Py_DECREF(dict);
+        return nullptr;
+    }
+    return dict;
+}
+
+
+namespace {
+
+//   这一段代码回显出来的东西（裸表达式的 repr）。它是控制台面板与命令行**同一份**文本：
+//   两个前端走的是同一个执行器，所以两处看到的逐字相同。
+std::string g_display_output;
+
+}  // namespace
+
+
+namespace {
+
+//   未捕获异常的分类：**一次** fetch 就把三样都拿到（错误指示器必须先清掉，否则后面
+//   import traceback 会在「已经有错」的状态下失败，于是 traceback 变空 —— 那正是「报错不带
+//   traceback」这个缺陷）。
+//     * exit_code = 0：不是拒绝（脚本自己崩了）
+//     * exit_code > 0：一次**拒绝**（那几个类的 exit_code 是**类属性**，问的是种类不是标记）
+//     * headline   = str(exc)，拒绝时**逐字**就是命令行打印的那一行
+//     * text       = traceback.format_exception 的全文
+int classify_pending(std::string* headline, std::string* text)
+{
+    if (PyErr_Occurred() == nullptr) return 0;
+    PyObject* type = nullptr;
+    PyObject* value = nullptr;
+    PyObject* trace = nullptr;
+    PyErr_Fetch(&type, &value, &trace);
+    PyErr_NormalizeException(&type, &value, &trace);
+    if (headline != nullptr) {
+        headline->clear();
+        if (value != nullptr) {
+            PyObject* shown = PyObject_Str(value);
+            if (shown != nullptr) {
+                const char* body = PyUnicode_AsUTF8(shown);
+                if (body != nullptr) *headline = body;
+                Py_DECREF(shown);
+            } else {
+                PyErr_Clear();
+            }
+        }
+    }
+    int code = 0;
+    if (value != nullptr && g_refusal_types != nullptr) {
+        const int matches = PyObject_IsInstance(value, g_refusal_types);
+        if (matches > 0) {
+            PyObject* attr = PyObject_GetAttrString(value, "exit_code");
+            if (attr != nullptr && PyLong_Check(attr)) {
+                const long number = PyLong_AsLong(attr);
+                if (number > 0 && PyErr_Occurred() == nullptr) code = static_cast<int>(number);
+            }
+            Py_XDECREF(attr);
+            PyErr_Clear();
+        } else {
+            PyErr_Clear();
+        }
+    }
+    PyObject* module = PyImport_ImportModule("traceback");
+    if (module == nullptr) {
+        PyErr_Clear();
+    } else {
+        PyObject* formatter = PyObject_GetAttrString(module, "format_exception");
+        Py_DECREF(module);
+        if (formatter == nullptr) {
+            PyErr_Clear();
+        } else {
+            PyObject* lines = PyObject_CallFunctionObjArgs(
+                formatter, type == nullptr ? Py_None : type, value == nullptr ? Py_None : value,
+                trace == nullptr ? Py_None : trace, nullptr);
+            Py_DECREF(formatter);
+            if (lines == nullptr) {
+                PyErr_Clear();
+            } else {
+                const Py_ssize_t count = PySequence_Size(lines);
+                for (Py_ssize_t i = 0; i < count; ++i) {
+                    PyObject* item = PySequence_GetItem(lines, i);
+                    if (item == nullptr) {
+                        PyErr_Clear();
+                        continue;
+                    }
+                    const char* body = PyUnicode_AsUTF8(item);
+                    if (body != nullptr && text != nullptr) text->append(body);
+                    Py_DECREF(item);
+                }
+                Py_DECREF(lines);
+            }
+        }
+    }
+    Py_XDECREF(type);
+    Py_XDECREF(value);
+    Py_XDECREF(trace);
+    PyErr_Clear();
+    return code;
+}
+
+
+}  // namespace
+
+
+ScriptInterpreter::ScriptInterpreter() = default;
+
+ScriptInterpreter::~ScriptInterpreter()
+{
+    clear_session_binding();
+    //   命名空间属于解释器：必须先 DECREF 它，再停解释器。
+    if (globals_ != nullptr) Py_DECREF(globals_);
+    globals_ = nullptr;
+    host_.reset();
+}
+
+bool ScriptInterpreter::ready() const { return host_ != nullptr && host_->ok(); }
+
+const std::string& ScriptInterpreter::problem() const
+{
+    static const std::string kNone;
+    if (host_ == nullptr || host_->ok()) return kNone;
+    return host_->problem();
+}
+
+ScriptReport ScriptInterpreter::run(const std::string& code)
+{
+    ScriptReport report;
+    if (host_ == nullptr) host_ = std::make_unique<PythonHost>();
+    if (!host_->ok()) {
+        //   解释器起不来 = 拒绝：一个字节都没跑（什么都没做）。
+        report.refused = true;
+        report.exit_code = exit_code_refused();
+        report.refusal = host_->problem();
+        report.text = host_->problem();
+        return report;
+    }
+    if (globals_ == nullptr) {
+        globals_ = host_->fresh_globals();
+        if (globals_ == nullptr) {
+            report.refused = true;
+            report.exit_code = exit_code_refused();
+            report.refusal = "this front end cannot get a namespace from the embedded interpreter";
+            report.text = report.refusal;
+            return report;
+        }
+    }
+    report.ready = true;
+    SessionBinding* binding = g_session_binding;
+    std::vector<std::string> before;
+    if (binding != nullptr) before = binding->command_log();
+    //   这一次回显的东西**只有它自己的**：上一次执行回显过的不许流进来（那是 REPL 的屏幕，
+    //   不是这一次的结论）。
+    g_display_output.clear();
+
+    //   REPL 语义的第一半：先按**一个表达式**编译（拿得到值就回显它的 repr）；
+    //   语法不成（赋值 / 多行块 / 复合语句）就退回 exec 那一路。两次都语法错 ⇒ 报 SyntaxError。
+    PyObject* compiled = Py_CompileString(code.c_str(), "<console>", Py_eval_input);
+    bool expression = compiled != nullptr;
+    if (!expression) {
+        if (!PyErr_ExceptionMatches(PyExc_SyntaxError)) {
+            report.problem = "the embedded interpreter cannot compile this line";
+            report.refused = true;
+            report.exit_code = exit_code_refused();
+            report.refusal = report.problem;
+            report.text = report.problem;
+            PyErr_Clear();
+            return report;
+        }
+        PyErr_Clear();
+        compiled = Py_CompileString(code.c_str(), "<console>", Py_file_input);
+    }
+    PyObject* object = compiled == nullptr ? nullptr : PyEval_EvalCode(compiled, globals_, globals_);
+    Py_XDECREF(compiled);
+    if (object != nullptr && expression && object != Py_None) {
+        PyObject* shown = PyObject_Repr(object);
+        if (shown != nullptr) {
+            const char* body = PyUnicode_AsUTF8(shown);
+            if (body != nullptr) g_display_output += std::string(body) + "\n";
+            Py_DECREF(shown);
+        } else {
+            PyErr_Clear();
+        }
+    }
+    if (object == nullptr) {
+        std::string headline;
+        const int refusal_code = classify_pending(&headline, &report.traceback);
+        report.ran = true;
+        report.text = report.traceback;
+        if (refusal_code > 0) {
+            report.refused = true;
+            report.exit_code = refusal_code;
+            report.refusal = headline;   // 与命令行打印的那一行逐字相同
+        } else {
+            report.exit_code = exit_code_judged(false);   // 脚本自己崩了：跑了，判定否
+        }
+    } else {
+        Py_DECREF(object);
+        report.ran = true;
+        report.exit_code = exit_code_judged(true);
+        report.text = g_display_output;
+    }
+    ++executions_;
+
+    if (binding != nullptr) {
+        const std::vector<std::string> after = binding->command_log();
+        report.log_before = before.size();
+        report.log_after = after.size();
+        for (std::size_t i = before.size(); i < after.size(); ++i) report.log.push_back(after[i]);
+        report.state_json = binding->state_json();
+    }
+    return report;
 }
 
 // 关键是它**不加载 CPython**（可以在"连不上运行时"的机器上跑，判据才有得判）。

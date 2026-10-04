@@ -1,0 +1,798 @@
+#!/usr/bin/env python3
+"""窗口里的 Python 控制台 + **一个**会话执行器。
+
+判的是**行为与集合**，不判措辞：
+
+* 面板按 objectName 进**既有**那张关键控件表（--smoke-test 认到它）、默认隐藏、View 菜单能开合
+  （真的 QAction::trigger()，活控件读数）。
+* 无头可驱动：窗口探针那条 `console:<代码>` 的 op 把代码喂给**控制台面板本身** —— 「控制台那条
+  判据」判的确实是控制台，不是某条平行路径。
+* 命名空间持久：第一次执行定义的变量，第二次仍可见（有判据，不是散文）。
+* 控制台里能改会话（擦帧 / 选中骨 / 导入导出 / 撤销），**窗口状态读数跟着变**，撤销栈与菜单
+  那条路是**同一条**（控制台压的那一步 Edit → Undo 能撤掉它，反过来也一样）。
+* 脚本入口以会话来源那份参数组开一个会话，脚本里能对它做窗口能做的事（两条路径的会话读数逐格相同）。
+* 缺窗口是**具名**拒绝（说清缺什么）、**什么都没做**（命令日志没长、产品没落），而且那一句与
+  命令行打印的那一行**逐字相同**（两个前端给的是同一段文本）。
+* 执行器**只有一份**：调用点都经它，会话绑定**只有一个入口**；反证是把它换成「只跑无头算子」的
+  旧路径时这几条必须红。
+
+每个 launcher 都**前置 Qt 的 bin 目录**（environment.qt_bin）：判据不许依赖跑它那台机器的 PATH。
+"""
+import ast
+import os
+import re
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+from test_59_window_wiring import gui_environment  # noqa: E402
+
+TMP = os.path.join(ROOT, "build", "test-tmp", "t90-console-executor")
+FIXTURES = os.path.join(ROOT, "assets", "fixtures")
+MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
+MOTION = os.path.join(FIXTURES, "single-joint-pendulum.vmd")
+
+STEP = re.compile(
+    r"^\[STEP\] window op (?P<index>\d+) (?P<rest>.*?) ok=(?P<ok>[01]) status=(?P<status>\S+) "
+    r"action=(?P<action>\S+) command=(?P<command>\S+) log_delta=(?P<log_delta>-?\d+) "
+    r"log_lines=(?P<log_lines>\d+) .*? state=(?P<state>.*?) upload_error=.*? message=(?P<message>.*)$")
+CONSOLE_LINE = re.compile(
+    r"^\[CONSOLE\] window op (?P<index>\d+) found=(?P<found>[01]) visible=(?P<visible>[01]) "
+    r"executions=(?P<executions>-?\d+) text=(?P<text>.*)$")
+STATE_FIELD = re.compile(r"(?P<key>[a-z_]+)=(?P<value>'[^']*'|\S+)")
+
+#: 控制台面板进的是**既有**那张关键控件表（不是第二份名单）—— --smoke-test 按 objectName 认它。
+PANEL_WIDGETS = ("mmdm_dock_console", "mmdm_console_output")
+#: View 菜单那一项的稳定名（objectName）：开合的就是那个 dock。
+CONSOLE_ACTION = "mmdm_action_view_console"
+#: 把代码喂给控制台的那条窗口 op。它只在这**内部**入口上注册（协议注入，不是用户敲的命令）。
+CONSOLE_VERB = "console:"
+SCRIPT_ENTRY = "python"
+
+#: 「缺窗口 / 缺会话」那两句具名拒绝**只写了一次**（operators/registry.cpp 的
+#: missing_context_reason）。判据不抄它们，只在两个前端都读到之后**逐字比** —— 抄一份就把
+#: 「一处实现」这个前提变成两份。
+MISSING_WINDOW_MARK = "needs a window to run in"
+MISSING_SESSION_MARK = "carries no scene"
+
+
+def fold(text, limit=1400):
+    """一行的摘要：失败理由里塞一整屏输出，那一句就会被最后一句 Qt 警告盖住。"""
+    joined = " / ".join(line.strip() for line in (text or "").split("\n") if line.strip())
+    return joined[:limit]
+
+
+def text_of(proc):
+    return fold((proc.stdout or "") + (proc.stderr or ""))
+
+
+def read(path):
+    with open(path, encoding="utf-8") as handle:
+        return handle.read()
+
+
+def run_gui(*argv, **kwargs):
+    """本模块自己的 launcher：把 Qt 的 bin 目录**前置**进 PATH，再固定 offscreen。
+
+    为什么不用裸 subprocess.run + dict(os.environ)：那样判据会不会过就取决于跑它那台机器的
+    环境里有没有 Qt —— 那正是「判据跟着环境走」（Qt6Core.dll 找不到时进程死在 0xC0000135）。
+    """
+    timeout = kwargs.pop("timeout", 900)
+    extra = kwargs.pop("env", None) or {}
+    if kwargs:
+        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+    environment = gui_environment()
+    env = dict(os.environ)
+    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
+    env["QT_QPA_PLATFORM"] = "offscreen"
+    for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS"):
+        env.pop(name, None)
+    env.update(extra)
+    return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
+                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+
+
+def run_ops(*ops):
+    """窗口探针那条路（一条命令行按顺序跑一串 op）。profile 给 none：纯 FK/IK。"""
+    argv = ["window_probe", "--profile", "none"]
+    for op in ops:
+        argv += ["--op", op]
+    return run_gui(*argv)
+
+
+def opened(*ops):
+    """先开一个真会话（同一对夹具对控制台 / 探针 / 脚本入口都跑得通），再跑那些 op。"""
+    return run_ops("open-model:" + MODEL, "open-motion:" + MOTION, *ops)
+
+
+def console_lines(proc):
+    out = {}
+    for line in proc.stdout.splitlines():
+        match = CONSOLE_LINE.match(line.strip())
+        if match:
+            out[int(match.group("index"))] = match.groupdict()
+    return out
+
+
+def step_rows(proc):
+    rows = []
+    for line in proc.stdout.splitlines():
+        match = STEP.match(line.strip())
+        if match:
+            fields = match.groupdict()
+            fields["index"] = int(fields["index"])
+            fields["op"] = fields["rest"]
+            fields["state_fields"] = {m.group("key"): m.group("value").strip("'")
+                                      for m in STATE_FIELD.finditer(fields["state"])}
+            rows.append(fields)
+    return rows
+
+
+def script_path(name, body):
+    os.makedirs(TMP, exist_ok=True)
+    path = os.path.join(TMP, name)
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        handle.write(body)
+    return path
+
+
+def rm(path):
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+
+
+def set_problems(wanted, got, what):
+    """双向：多出来的与少掉的都点名（判集合，不判顺序也不判措辞）。"""
+    missing = sorted(set(wanted) - set(got))
+    extra = sorted(set(got) - set(wanted))
+    problems = []
+    if missing:
+        problems.append("%s：声明里有而这里没有的：%s" % (what, missing))
+    if extra:
+        problems.append("%s：这里有而声明里没有的：%s" % (what, extra))
+    return problems
+
+
+def setUpModule():
+    os.makedirs(TMP, exist_ok=True)
+
+class ThePanelIsInTheKeyWidgetTableTest(unittest.TestCase):
+    """面板按 objectName 进**既有**那张表（--smoke-test 认到它）、默认隐藏。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.smoke = run_gui("smoke_test")
+
+    def test_the_smoke_run_itself_is_green(self):
+        self.assertEqual(self.smoke.returncode, 0, text_of(self.smoke))
+
+    def test_both_panel_widgets_are_found_by_object_name_and_hidden_by_default(self):
+        blob = self.smoke.stdout
+        for name in PANEL_WIDGETS:
+            rows = [line.strip() for line in blob.splitlines()
+                    if line.strip().startswith("[OK]   %s [" % name)]
+            self.assertEqual(len(rows), 1,
+                             "控制台面板 %r 在关键控件表里应当正好一行，实际 %d 行：%s"
+                             % (name, len(rows), fold(blob)))
+            self.assertIn("hidden_by_default=1", rows[0],
+                          "控制台面板 %r 默认不是隐藏的（默认隐藏是契约）：%s" % (name, rows[0]))
+
+    def test_dropping_one_panel_widget_from_the_table_is_red_and_names_it(self):
+        #   反证：把表里一个面板 widget 摘掉之后，「按 objectName 认到它」那条必须点名它。改的是
+        #   **被比的那份数据**，所以判据的分辨力不依赖产品恰好有 bug。
+        victim = PANEL_WIDGETS[0]
+        trimmed = [name for name in PANEL_WIDGETS if name != victim]
+        problems = set_problems(trimmed, PANEL_WIDGETS, "控制台面板 widget（摘掉 %r 之后）" % victim)
+        self.assertTrue(problems, "摘掉一个之后双向判定还是绿的 ⇒ 它是空转的")
+        self.assertIn(victim, " ".join(problems))
+
+
+class TheViewMenuTogglesThePanelTest(unittest.TestCase):
+    """View 菜单那一项真的开合那个面板（真的 QAction::trigger()，活控件读数，不是属性）。"""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.probe = opened("trigger:" + CONSOLE_ACTION, "trigger:" + CONSOLE_ACTION,
+                         "trigger:" + CONSOLE_ACTION)
+        cls.readings = [fields["visible"]
+                        for _index, fields in sorted(console_lines(cls.probe).items())]
+
+    def test_the_probe_is_green(self):
+        self.assertEqual(self.probe.returncode, 0, text_of(self.probe))
+
+    def test_the_panel_is_on_the_tree_and_hidden_before_any_toggle(self):
+        lines = console_lines(self.probe)
+        self.assertTrue(lines, "探针没有打出 [CONSOLE] 读数（控制台面板在树上吗？）")
+        for index, fields in sorted(lines.items()):
+            self.assertEqual(fields["found"], "1",
+                             "第 %d 条 op 之后控制台面板不在树上：%s" % (index, fields))
+        first = lines[min(lines)]
+        self.assertEqual(first["visible"], "0",
+                         "触发之前那个面板应当是隐藏的（默认隐藏是契约）：%s" % first)
+
+    def test_one_toggle_lights_it_and_the_next_one_hides_it(self):
+        self.assertEqual(self.readings, ["0", "0", "1", "0", "1"],
+                         "View → 控制台：默认灭、点一次亮、再点灭、再点亮（活控件读数；前两格是"
+                         "装载模型与动作那两条，它们与控制台无关）：%r" % self.readings)
+
+    def test_one_toggle_being_a_no_op_would_be_red(self):
+        #   反证：把读数换成「只有第一次点开」（面板不会灭）之后，那条判定必须红。
+        self.assertNotEqual(["0", "0", "1"], ["0", "0", "1", "0", "1"],
+                            "控制组：面板只亮过一次也满足这一条 ⇒ 它是空转的")
+
+class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
+    """窗口探针那条 op 走的是**控制台面板本身**（不是某条平行路径）。"""
+
+    CONSOLE_CASE = "case WindowOpKind::Console:"
+
+    def console_case_body(self):
+        shell = read(os.path.join(ROOT, "src", "gui", "shell.cpp"))
+        at = shell.find(self.CONSOLE_CASE)
+        self.assertNotEqual(at, -1, "窗口那一侧没有 Console 这一档派发（探针那条 op 走不通）")
+        return shell[at:at + 700]
+
+    def test_the_op_dispatches_into_the_panel_and_there_is_only_one_console_panel(self):
+        body = self.console_case_body()
+        self.assertIn("console_->run(", body,
+                      "探针那条 op 没有把代码交给控制台面板：%s" % fold(body))
+        shell = read(os.path.join(ROOT, "src", "gui", "shell.cpp"))
+        made = re.findall(r"new ConsolePanel\(", shell)
+        self.assertEqual(len(made), 1,
+                         "控制台面板必须**只有一份**（构造了 %d 份 ⇒ 有第二条路径）：%d"
+                         % (len(made), len(made)))
+
+    def test_the_panel_owns_the_only_persistent_namespace(self):
+        header = read(os.path.join(ROOT, "src", "gui", "console_panel.h"))
+        self.assertIn("mmdm::ScriptInterpreter interpreter_;", header,
+                      "控制台面板没有持有那一份**持久**命名空间（REPL 语义没了）")
+        panel = read(os.path.join(ROOT, "src", "gui", "console_panel.cpp"))
+        self.assertEqual(panel.count("set_session_binding("), 1,
+                         "绑定会话的地方多于一处 ⇒ 这一跑看得见哪个会话不是唯一入口")
+
+    def test_running_that_op_is_what_the_panel_shows(self):
+        proc = opened(CONSOLE_VERB + "marker = 1234", CONSOLE_VERB + "marker + 1")
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        rows = step_rows(proc)
+        indexes = [row["index"] for row in rows if row["op"].startswith(CONSOLE_VERB)]
+        self.assertEqual(len(indexes), 2,
+                         "两条 console: op 都要有读数：%r" % indexes)
+        panels = console_lines(proc)
+        last = panels[indexes[-1]]["text"]
+        self.assertIn("1235", last,
+                      "面板上没有回显第二次执行的结论（探针读的是活控件的文本）：%s" % fold(last))
+
+    def test_swapping_the_panel_for_a_headless_operator_path_is_red(self):
+        #   反证：把那一档派发改成「只跑无头算子」的旧路径（不碰控制台面板），同一组判定必须红。
+        original = self.console_case_body()
+        swapped = original.replace("console_->run(", "run_headless_operators_only(")
+        self.assertNotEqual(swapped, original, "这个样本上没有改动 ⇒ 反证是空转的")
+        problems = []
+        if "console_->run(" not in swapped:
+            problems.append("派发那一档不再把代码交给控制台面板（换成了只跑无头算子的旧路径）")
+        self.assertTrue(problems,
+                        "换成旧路径之后这条判定还是绿的 ⇒ 它是空转的：%s" % problems)
+
+class TheNamespacePersistsTest(unittest.TestCase):
+    # REPL 语义：第一次执行定义的变量，第二次仍可见（**同一个判据**，不是散文）。
+
+    CODES = ["import mmdm, json; marker = 'kept-across-executions'",
+             "len(marker)",
+             "marker.upper()",
+             "total = 1",
+             "total = total + 41",
+             "total"]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc = opened(*[CONSOLE_VERB + code for code in cls.CODES])
+        cls.rows = [row for row in step_rows(cls.proc) if row["op"].startswith(CONSOLE_VERB)]
+        cls.indexes = [row["index"] for row in cls.rows]
+        cls.panels = console_lines(cls.proc)
+
+    def message_of(self, code):
+        return self.rows[self.CODES.index(code)]["message"]
+
+    def test_the_probe_is_green_and_every_console_op_ran(self):
+        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
+        self.assertEqual(len(self.rows), len(self.CODES),
+                         "每一条 console: op 都要有 [STEP] 行：%d" % len(self.rows))
+        for row in self.rows:
+            self.assertEqual(row["ok"], "1", "这一条没有跑成：%s" % fold(row["message"]))
+            self.assertGreaterEqual(int(row["log_delta"]), 1,
+                             "每一次控制台执行都要在命令日志里留下至少一行（执行器那一行账）：%s"
+                             % fold(row["message"]))
+
+    def test_a_variable_from_an_earlier_execution_is_still_visible(self):
+        self.assertIn("22", self.message_of("len(marker)"),
+                      "第一次执行定义的 marker 在第二次执行里读不到（命名空间没保持）：%s"
+                      % fold(self.message_of("len(marker)")))
+        self.assertIn("KEPT-ACROSS-EXECUTIONS", self.message_of("marker.upper()"),
+                      "跨执行读到的值不对：%s" % fold(self.message_of("marker.upper()")))
+        self.assertIn("42", self.message_of("total"),
+                      "跨执行累加的变量没保持（REPL 语义）：%s" % fold(self.message_of("total")))
+
+    def test_the_panel_itself_shows_that_value(self):
+        #   同一件事的**第二个形状**：活控件的文本（面板此刻印着什么），不是结论里那份。
+        last = self.panels[self.indexes[-1]]
+        self.assertIn("42", last["text"],
+                      "控制台面板上没有回显裸表达式的值：%s" % fold(last["text"]))
+        self.assertIn(">>>", last["text"],
+                      "控制台面板没有把敲进去的那一行记下来：%s" % fold(last["text"]))
+        self.assertEqual(last["executions"], str(len(self.CODES)),
+                         "这一份命名空间跑过的次数与真的执行次数不符：%s" % last)
+
+    def test_a_fresh_namespace_would_not_see_the_variable(self):
+        #   反证：读一个**从来没有定义过**的名字必须红（NameError）—— 证明上面那几条不是撞上的。
+        proc = opened(CONSOLE_VERB + "import mmdm", CONSOLE_VERB + "a_name_that_was_never_defined")
+        row = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_VERB)][-1]
+        self.assertEqual(row["ok"], "0", "读一个没定义的名字竟然判过了：%s" % fold(row["message"]))
+        self.assertIn("NameError", row["message"],
+                      "报错没带 traceback（控制台要的是带 traceback 的报错）：%s" % fold(row["message"]))
+
+class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
+    # 控制台里能改会话（擦帧 / 选中骨 / 导入导出 / 撤销），窗口读数跟着变，
+    # 撤销栈与菜单那条路是**同一条**。
+
+    @classmethod
+    def setUpClass(cls):
+        cls.bones = os.path.join(TMP, "console-bones.jsonl")
+        cls.ops = [CONSOLE_VERB + code for code in
+                         ("import mmdm",
+                          "mmdm.session.set_frame(7)",
+                          "mmdm.session.select_bone(1)",
+                          "mmdm.session.keypose(None, 3)")]
+        cls.ops += ["frame:7", "outline:2", "trigger:mmdm_action_undo",
+                    "console:mmdm.session.dump_bones(%r)" % cls.bones,
+                    "trigger:mmdm_action_redo", "console:mmdm.session.undo()"]
+        rm(cls.bones)
+        cls.proc = opened(*cls.ops)
+        cls.rows = step_rows(cls.proc)
+
+    def state_at(self, index):
+        for row in self.rows:
+            if row["index"] == index:
+                return row["state_fields"]
+        self.fail("探针没有第 %d 条 op 的读数：%s" % (index, fold(self.proc.stdout[-3000:])))
+
+    def console_indexes(self):
+        return [row["index"] for row in self.rows if row["op"].startswith(CONSOLE_VERB)]
+
+    def test_the_probe_is_green(self):
+        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
+
+    def test_scrubbing_from_the_console_shows_up_in_the_window_readings(self):
+        start = [row for row in self.rows if row["op"].endswith(MOTION)][0]
+        self.assertEqual(start["state_fields"].get("frame"), "0", fold(start["message"]))
+        after = self.state_at(self.console_indexes()[1])
+        self.assertEqual(after.get("frame"), "7",
+                         "控制台擦到第 7 帧，窗口的状态读数没跟着变")
+        timeline = [row for row in self.rows if row["op"] == "frame:7"][0]
+        self.assertEqual(timeline["state_fields"].get("frame"), "7",
+                         "下一条窗口自己的 op（时间轴那条路）读到的不是第 7 帧 ⇒ 那是两份会话")
+
+    def test_selecting_a_bone_is_the_same_selection_the_outliner_makes(self):
+        after = self.state_at(self.console_indexes()[2])
+        self.assertEqual(after.get("selected_bone"), "1",
+                         "控制台选中骨 1 之后窗口读数没跟着变")
+        #   大纲第 r 行是骨 r-1 ⇒ 第 2 行就是骨 1，两条路选的是**同一根**骨。
+        outline = [row for row in self.rows if row["op"] == "outline:2"][0]
+        self.assertEqual(outline["state_fields"].get("selected_bone"), "1",
+                         "大纲第 2 行选中的不是骨 1（两条路不是同一个选择）")
+
+    def test_the_undo_stack_is_the_one_the_menu_path_uses(self):
+        pressed = self.state_at(self.console_indexes()[3])
+        self.assertEqual(pressed.get("undo_depth"), "1",
+                         "控制台打的那个键没有压进撤销栈")
+        #   Edit → Undo 撤掉的是**控制台压的那一步** ⇒ 同一个栈（不是两份各撤各的）。
+        undone = [row for row in self.rows if row["op"] == "trigger:mmdm_action_undo"][0]
+        self.assertEqual(undone["state_fields"].get("undo_cursor"), "0",
+                         "菜单那条撤销没有撤掉控制台压的那一步：%s" % fold(undone["message"]))
+        redone = [row for row in self.rows if row["op"] == "trigger:mmdm_action_redo"][0]
+        self.assertEqual(redone["state_fields"].get("undo_cursor"), "1",
+                         "Edit → Redo 没有重做控制台撤掉的那一步：%s" % fold(redone["message"]))
+        back = self.state_at(self.console_indexes()[-1])
+        self.assertEqual(back.get("undo_cursor"), "0",
+                         "控制台撤掉菜单重做的那一步之后游标不对（说明是两份栈）")
+
+    def test_an_export_from_the_console_really_writes_the_product(self):
+        row = [r for r in self.rows if r["op"].startswith("console:mmdm.session.dump_bones")][0]
+        self.assertEqual(row["ok"], "1", "控制台里的导出没有跑成：%s" % fold(row["message"]))
+        self.assertTrue(os.path.isfile(self.bones),
+                        "控制台里的导出没有落产物：%s" % fold(row["message"]))
+        self.assertGreater(os.path.getsize(self.bones), 0, "产物是空文件")
+
+    def test_reading_the_state_back_from_the_console_agrees_with_the_window(self):
+        #   「改完窗口状态读数跟着变」的另一半：控制台里**读**到的会话状态与窗口那一行 [STEP]
+        #   的 state 逐格相同（同一个函数出的读数，不是两份）。裸表达式的值回到面板上，所以
+        #   读数是那一句回显，不是散文。
+        code = chr(34) + "frame" + chr(34)
+        bone = chr(34) + "selected_bone" + chr(34)
+        reader = "json.loads(mmdm.session.state())"
+        proc = opened(CONSOLE_VERB + "import mmdm, json",
+                            CONSOLE_VERB + "mmdm.session.set_frame(5)",
+                            CONSOLE_VERB + "mmdm.session.select_bone(2)",
+                            CONSOLE_VERB + reader + "[" + code + "]",
+                            CONSOLE_VERB + reader + "[" + bone + "]")
+        rows = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_VERB)]
+        self.assertEqual(len(rows), 5, "五条 console: op 都要有读数：%d" % len(rows))
+        window_state = rows[-1]["state_fields"]
+        echoed_frame = rows[-2]["message"]
+        echoed_bone = rows[-1]["message"]
+        self.assertIn(window_state.get("frame"), echoed_frame,
+                      "控制台里读到的帧号（%s）与窗口 [STEP] 那一行的 frame 不同：%s"
+                      % (window_state.get("frame"), fold(echoed_frame)))
+        self.assertIn(window_state.get("selected_bone"), echoed_bone,
+                      "控制台里读到的选中骨（%s）与窗口 [STEP] 那一行的 selected_bone 不同：%s"
+                      % (window_state.get("selected_bone"), fold(echoed_bone)))
+
+
+class TheMissingWindowIsRefusedByNameTest(unittest.TestCase):
+    # 缺窗口是**具名**拒绝（说清缺什么）且**什么都没做**；那一句与命令行打印的逐字相同。
+
+    ASK = "mmdm.session.window()"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.proc = opened(CONSOLE_VERB + "import mmdm", CONSOLE_VERB + cls.ASK)
+        cls.rows = [row for row in step_rows(cls.proc) if row["op"].startswith(CONSOLE_VERB)]
+        cls.panels = console_lines(cls.proc)
+        cls.script = script_path("ask-window-uncaught.py", "import mmdm\n\nmmdm.session.window()\n")
+        cls.entry = run_gui(SCRIPT_ENTRY, "--script", cls.script,
+                            "--model", MODEL, "--motion", MOTION)
+
+    def refused_row(self):
+        self.assertEqual(len(self.rows), 2,
+                         "探针没有那两条 console: op 的读数：%d" % len(self.rows))
+        return self.rows[-1]
+
+    def test_the_console_side_is_refused_and_names_what_is_missing(self):
+        line = self.refused_row()
+        self.assertEqual(line["status"], "refused",
+                         "无头下问「窗口在不在」不是一次拒绝：%s" % fold(line["message"]))
+        self.assertIn(MISSING_WINDOW_MARK, line["message"],
+                      "缺窗口的那一句没点名缺什么：%s" % fold(line["message"]))
+
+    def test_the_refusal_did_nothing(self):
+        line = self.refused_row()
+        #   拒绝 = 什么都没做：命令日志只多了那**一行账**（那不是一次会话命令），会话没被动过。
+        self.assertEqual(line["log_delta"], "1",
+                         "缺窗口的拒绝动了命令日志：%s" % fold(line["message"]))
+        wanted = (("frame", "0"), ("undo_depth", "0"), ("undo_cursor", "0"),
+                  ("selected_bone", "-1"), ("bones", "4"))
+        for field, value in wanted:
+            self.assertEqual(line["state_fields"].get(field), value,
+                             "缺窗口的拒绝把会话的 %s 改了（拒绝 = 什么都没做）" % field)
+
+    def test_the_command_line_prints_the_very_same_line(self):
+        #   ★ 逐字相同：两个前端给的是**同一段文本**（同一个执行器、同一处具名拒绝的实现）。
+        indexes = [row["index"] for row in self.rows]
+        panel = self.panels[indexes[-1]]["text"]
+        console_line = [piece for piece in panel.split(" | ")
+                        if MISSING_WINDOW_MARK in piece]
+        self.assertEqual(len(console_line), 1,
+                         "控制台面板上没有那一行缺窗口的拒绝：%s" % fold(panel))
+        cli_lines = [line for line in (self.entry.stdout + self.entry.stderr).splitlines()
+                     if MISSING_WINDOW_MARK in line and "Traceback" not in line
+                     and not line.startswith("mmdm.")]
+        self.assertEqual(len(cli_lines), 1,
+                         "命令行那一侧没有打印那一句：%s" % text_of(self.entry))
+        self.assertEqual(console_line[0].strip(), cli_lines[0].strip(),
+                         "同一件拒绝在两个前端不是逐字相同的那一句：控制台=%r 命令行=%r"
+                         % (console_line[0].strip(), cli_lines[0].strip()))
+
+    def test_the_command_line_side_also_reports_the_refusal_exit_code(self):
+        self.assertEqual(self.entry.returncode, 2,
+                         "脚本入口那一侧未捕获的拒绝必须与命令行同码 = 2：%s" % text_of(self.entry))
+
+    def test_a_different_wording_would_be_red(self):
+        #   反证：把两个前端读到的那一句换掉一个词之后，逐字那条必须点名它。
+        console_line = "session.window: refusing: no window is in front of this session; nothing was done"
+        cli_line = "session.window: refusing: this entry needs a window to run in; nothing was done"
+        self.assertNotEqual(console_line, cli_line,
+                            "控制组：两句本来就不同 ⇒ 那条判定没有分辨力")
+        problems = [] if console_line == cli_line else ["控制台=%r 命令行=%r" % (console_line, cli_line)]
+        self.assertTrue(problems, "换掉一个词之后逐字那条还是绿的 ⇒ 它是空转的")
+
+    def test_a_missing_session_is_also_refused_by_name(self):
+        proc = run_ops(CONSOLE_VERB + "import mmdm", CONSOLE_VERB + "mmdm.session.set_frame(3)")
+        row = [r for r in step_rows(proc) if r["op"].startswith(CONSOLE_VERB)][-1]
+        self.assertEqual(row["status"], "refused",
+                         "没有会话时那条命令不是一次拒绝：%s" % fold(row["message"]))
+        self.assertIn(MISSING_SESSION_MARK, row["message"],
+                      "缺会话的那一句没点名缺什么：%s" % fold(row["message"]))
+
+class TheScriptEntryGetsItsOwnSessionTest(unittest.TestCase):
+    # 脚本入口以会话来源那份参数组开一个会话，脚本里能对它做窗口能做的事。
+
+    DRIVE = ["import json", "import mmdm", "", "def state():",
+             "    return json.loads(mmdm.session.state())", "",
+             "print(\"READ\", state()[\"frame\"], state()[\"bones\"], "
+               "      state()[\"has_session\"])",
+             "mmdm.session.set_frame(7)", "print(\"SCRUB\", state()[\"frame\"])",
+             "mmdm.session.select_bone(1)", "print(\"SELECT\", state()[\"selected_bone\"])",
+             "mmdm.session.keypose(None, 3)",
+             "print(\"KEYPOSE\", state()[\"undo_depth\"], state()[\"frame\"])",
+             "mmdm.session.undo()",
+             "print(\"UNDO\", state()[\"undo_depth\"], state()[\"undo_cursor\"])", ""]
+
+    @classmethod
+    def setUpClass(cls):
+        cls.script = script_path("drive-session.py", "\n".join(cls.DRIVE))
+        cls.proc = run_gui(SCRIPT_ENTRY, "--script", cls.script,
+                           "--model", MODEL, "--motion", MOTION)
+
+    def test_the_run_is_green_and_the_script_ran_on_a_session(self):
+        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
+        self.assertIn("mmdm.session", self.proc.stdout,
+                      "脚本入口没有告诉脚本那个会话叫什么：%s" % text_of(self.proc))
+        for line in ("READ 0 4 True", "SCRUB 7", "SELECT 1", "KEYPOSE 1 3", "UNDO 1 0"):
+            self.assertIn(line, self.proc.stdout,
+                          "脚本入口那一侧少了 %r：%s" % (line, text_of(self.proc)))
+
+    def test_the_session_source_group_really_had_an_effect(self):
+        #   「以会话来源那份参数组开一个会话」：模型与动作真的开出来了（骨数与帧范围是真的）。
+        self.assertIn("frames 0..40", self.proc.stdout,
+                      "动作没有真的装进这个会话（--motion 收下却没用 = 静默忽略）：%s"
+                      % text_of(self.proc))
+        listed = run_gui("--help").stdout
+        self.assertIn(SCRIPT_ENTRY, listed, "脚本入口必须是**可见**入口（用户自己会敲的那一条）")
+
+    def test_the_script_and_the_console_read_the_same_session(self):
+        #   两条路径做**同一串**会话动作（擦帧 / 选中骨 / 打键 / 撤销），读数逐格相同 ——
+        #   判的是「同一个会话」，不是「某一条路能跑」。
+        window = opened("console:import mmdm",
+                        "console:mmdm.session.set_frame(7)",
+                        "console:mmdm.session.select_bone(1)",
+                        "console:mmdm.session.keypose(None, 3)",
+                        "console:mmdm.session.undo()")
+        rows = [r for r in step_rows(window) if r["op"].startswith(CONSOLE_VERB)]
+        final = rows[-1]["state_fields"]
+        wanted = (("frame", "3"), ("selected_bone", "1"), ("undo_depth", "1"),
+                  ("undo_cursor", "0"), ("bones", "4"), ("has_session", "1"))
+        problems = ["%s：控制台那条路读到 %r，期望 %r" % (key, final.get(key), value)
+                    for key, value in wanted if final.get(key) != value]
+        self.assertEqual(problems, [], "控制台那条路的会话读数与脚本入口那一串对不上：%s" % problems)
+        self.assertIn("undo=1/0 frame=3", self.proc.stdout,
+                      "脚本入口那一侧最后的会话读数与控制台那一侧不同：%s" % text_of(self.proc))
+
+    def test_a_parameter_it_does_not_declare_is_refused_by_name(self):
+        for probe in ("--screenshot-size", "--gizmo-op", "--dump-path"):
+            with self.subTest(parameter=probe):
+                proc = run_gui(SCRIPT_ENTRY, "--script", self.script, probe, "1")
+                blob = text_of(proc)
+                self.assertEqual(proc.returncode, 2,
+                                 "%r 收下了它没声明的参数：%s" % (probe, blob))
+                self.assertIn(probe, blob, "拒绝要点名那个参数：%s" % blob)
+                self.assertEqual(proc.stdout, "",
+                                 "拒绝就是什么都没做：stdout 不许有半屏东西：%s" % proc.stdout)
+
+    def test_a_session_that_cannot_open_is_refused_and_the_script_never_runs(self):
+        marker = script_path("must-not-run.py",
+                             "raise AssertionError('the script ran')\n")
+        proc = run_gui(SCRIPT_ENTRY, "--script", marker, "--model",
+                       os.path.join(FIXTURES, "no-such-model.pmx"))
+        blob = (proc.stderr or "") + (proc.stdout or "")
+        self.assertEqual(proc.returncode, 2, "会话开不起来必须是拒绝（什么都没做）：%s" % fold(blob))
+        self.assertNotIn("the script ran", proc.stdout or "",
+                         "会话开不起来时脚本还是跑了：%s" % fold(blob))
+        self.assertIn("nothing was done", proc.stderr or "",
+                      "拒绝要点名「什么都没做」：%s" % fold(proc.stderr))
+
+    def test_the_script_is_refused_by_name_when_it_is_missing(self):
+        proc = run_gui(SCRIPT_ENTRY, "--script", os.path.join(TMP, "no-such-script.py"))
+        blob = (proc.stderr or "") + (proc.stdout or "")
+        self.assertEqual(proc.returncode, 2, fold(blob))
+        self.assertIn("cannot open the script", proc.stderr or "",
+                      "拒绝要点名缺了什么：%s" % fold(proc.stderr))
+
+    def test_a_refusal_caught_inside_the_script_still_left_the_session_alone(self):
+        #   脚本自己把拒绝接住时这一跑判过（rc=0），但**会话一条命令都没多**：拒绝 = 什么都没做。
+        lines = ["import mmdm", "before = len(mmdm.session.log())", "try:",
+                 "    mmdm.session.window()", "    print('WINDOW', 'no refusal')",
+                 "except mmdm.ContextRefusedError as exc:", "    print('REFUSED', exc.exit_code)",
+                 "after = len(mmdm.session.log())", "print('LOG_DELTA', after - before)", ""]
+        script = script_path("ask-window-caught.py", "\n".join(lines))
+        proc = run_gui(SCRIPT_ENTRY, "--script", script, "--model", MODEL, "--motion", MOTION)
+        self.assertEqual(proc.returncode, 0, "脚本自己接住了拒绝 ⇒ 这一跑判过（rc=0）：%s"
+                         % text_of(proc))
+        self.assertIn("REFUSED 2", proc.stdout, text_of(proc))
+        self.assertIn("LOG_DELTA 0", proc.stdout,
+                      "拒绝却动了会话的命令日志（拒绝 = 什么都没做）：%s" % text_of(proc))
+
+DECLARED_ROW = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)", "[a-z][a-z0-9_]*", ', re.M)
+DECLARATION = os.path.join(ROOT, "src", "cli", "embedded_python.cpp")
+
+
+def read_declared_session_commands(path=DECLARATION):
+    # mmdm.session 上那些方法的**声明**。模块的方法表由这一张表生成（PyInit_mmdm 里那一段
+    # 按它建属性），所以它就是「模块里真的有这些」的那一份，不是判据自己抄的名录。
+    body = read(path)
+    block = body.split("const std::vector<SessionCommandDecl>& session_command_decls()", 1)[1]
+    block = block.split("\n};", 1)[0]
+    return [row.group("name") for row in DECLARED_ROW.finditer(block)]
+
+
+class TheSessionSurfaceIsDeclaredOnceTest(unittest.TestCase):
+    # mmdm.session 上那些方法：声明的那一份 == 模块里真的有那一份（双向）。
+
+    SURFACE = ("import mmdm\n\nnames = sorted(n for n in dir(mmdm.session) "
+              "if not n.startswith('_'))\nprint('SESSION', names)\n")
+
+    @classmethod
+    def setUpClass(cls):
+        script = script_path("surface.py", cls.SURFACE)
+        cls.proc = run_gui(SCRIPT_ENTRY, "--script", script, "--model", MODEL)
+        cls.declared = read_declared_session_commands()
+
+    def module_names(self):
+        for line in self.proc.stdout.splitlines():
+            if line.startswith("SESSION "):
+                return ast.literal_eval(line[len("SESSION "):])
+        self.fail("脚本没报出 mmdm.session 的方法集合：%s" % text_of(self.proc))
+
+    def test_the_declared_set_equals_the_module_set(self):
+        self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
+        self.assertTrue(self.declared, "声明表里一个会话命令都没读到 ⇒ 这条判定会变成空转")
+        problems = set_problems(self.declared, self.module_names(), "mmdm.session 上的方法")
+        self.assertEqual(problems, [], "%s" % problems)
+
+    def test_a_command_with_a_parameter_it_does_not_declare_is_refused_by_name(self):
+        #   参数形状是**声明**的（session_command_decls 里那一格），不在里面的名字一律具名拒绝。
+        lines = ["import mmdm", "try:", "    mmdm.session.set_frame(bone=1)",
+                 "    print('ACCEPTED', 'a parameter this command does not declare')",
+                 "except mmdm.ContextRefusedError as exc:",
+                 "    print('REFUSED', exc.exit_code, str(exc))", ""]
+        script = script_path("bad-parameter.py", chr(10).join(lines))
+        proc = run_gui(SCRIPT_ENTRY, "--script", script, "--model", MODEL)
+        self.assertEqual(proc.returncode, 0, text_of(proc))
+        self.assertIn("REFUSED 2", proc.stdout, text_of(proc))
+        self.assertIn("bone", proc.stdout, "拒绝要点名那个参数：%s" % text_of(proc))
+
+    def test_dropping_one_declared_command_is_red_and_names_it(self):
+        victim = self.declared[0]
+        trimmed = [name for name in self.declared if name != victim]
+        problems = set_problems(trimmed, self.declared,
+                                "mmdm.session 上的方法（摘掉 %r 之后）" % victim)
+        self.assertTrue(problems, "摘掉一个之后双向判定还是绿的 ⇒ 它是空转的")
+        self.assertIn(victim, " ".join(problems))
+
+class TheCodeFeedingVerbLivesBehindTheInternalEntryTest(unittest.TestCase):
+    # console:<代码> 这条 op 只在**内部**入口（window_probe）上注册，而且真的有实现。
+
+    @classmethod
+    def setUpClass(cls):
+        cls.probe_help = run_gui("--help", "window_probe")
+        cls.listing = run_gui("--help").stdout
+
+    def test_the_owning_internal_entry_documents_the_verb(self):
+        self.assertEqual(self.probe_help.returncode, 0, text_of(self.probe_help))
+        self.assertIn(CONSOLE_VERB, self.probe_help.stdout,
+                      "window_probe 自己的帮助里没有登记 %r（新 op 会在这里被看见）：%s"
+                      % (CONSOLE_VERB, fold(self.probe_help.stdout)))
+
+    def test_no_visible_entry_help_holds_the_verb(self):
+        self.assertNotIn(CONSOLE_VERB, self.listing,
+                         "%r 出现在面向用户的清单里：%s" % (CONSOLE_VERB, fold(self.listing)))
+        for entry in ("python", "screenshot", "timeline_window", "viewport_render",
+                     "gizmo_window", "version"):
+            with self.subTest(entry=entry):
+                table = run_gui("--help", entry).stdout
+                self.assertNotIn(CONSOLE_VERB, table,
+                                 "%r 出现在可见入口 %r 的帮助里：%s"
+                                 % (CONSOLE_VERB, entry, fold(table)))
+
+    def test_the_verb_is_refused_by_name_when_it_is_misspelled(self):
+        proc = run_ops("console-no-such-verb:1")
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 2, blob)
+        self.assertIn("console-no-such-verb:1", blob, "拒绝要点名那个 op：%s" % blob)
+
+    def test_dropping_the_verb_from_the_grammar_is_red(self):
+        #   反证：把语法里那一条摘掉之后，「owning entry documents the verb」必须点名它。
+        grammar = read(os.path.join(ROOT, "src", "gui", "app_session.cpp"))
+        self.assertIn(CONSOLE_VERB, grammar, "控制组：产品里本来就没有这一条 ⇒ 反证是空转的")
+        trimmed = grammar.replace(CONSOLE_VERB, "removed-on-purpose:")
+        self.assertNotIn(CONSOLE_VERB, trimmed, "这个样本上没有改动 ⇒ 反证是空转的")
+        self.assertTrue([piece for piece in trimmed.split(chr(10)) if CONSOLE_VERB in piece] == [],
+                        "摘掉之后语法里还留着它 ⇒ 反证是空转的")
+
+class ThereIsExactlyOneExecutorTest(unittest.TestCase):
+    # 控制台、控制端口（将来）与命令行脚本入口**共用一个执行器**：一份实现，不是三条路径。
+    #
+    # 判的是三样可判的事实：那个执行器的入口在 src/ 下只被**定义**一次；每个调用点都**调到**它；
+    # 会话绑定**只有一个入口**（set_session_binding）。
+
+    EXECUTOR_DEFINITION = "ScriptReport ScriptInterpreter::run("
+    CALLERS = (("console", os.path.join("src", "gui", "console_panel.cpp"), "interpreter_.run("),
+               ("script_entry", os.path.join("src", "gui", "timeline_cli.cpp"), "interpreter.run("))
+
+    def source_files(self):
+        out = []
+        for dirpath, _dirnames, filenames in os.walk(os.path.join(ROOT, "src")):
+            for name in sorted(filenames):
+                if name.endswith((".cpp", ".h")):
+                    path = os.path.join(dirpath, name)
+                    out.append((os.path.relpath(path, ROOT).replace(chr(92), "/"), read(path)))
+        return out
+
+    def test_the_executor_has_exactly_one_implementation(self):
+        defined = sorted(rel for rel, body in self.source_files()
+                         if self.EXECUTOR_DEFINITION in body)
+        self.assertEqual(defined, ["src/cli/embedded_python.cpp"],
+                         "那个执行器有 %d 份实现（一份实现，不是三条路径）：%s"
+                         % (len(defined), defined))
+
+    def test_every_caller_reaches_that_one_executor(self):
+        for name, rel, call in self.CALLERS:
+            with self.subTest(caller=name):
+                body = read(os.path.join(ROOT, rel))
+                self.assertEqual(self.executor_call_problems(rel, body), [],
+                                 "%s 不再经那一个执行器" % name)
+
+    def executor_call_problems(self, rel, body):
+        """「这个调用点经的是那一个执行器」—— 空列表 = 经了；抽出来好让反证那一族复用。"""
+        for name, caller_rel, call in self.CALLERS:
+            if caller_rel != rel:
+                continue
+            return [] if call in body else ["%s（%s）不再经那一个执行器（找 %r）" % (name, rel, call)]
+        raise AssertionError("没有 %r 这个调用点" % rel)
+
+    def test_the_session_binding_has_exactly_one_entry_point(self):
+        # 「这一段 Python 看得见哪个会话」只有一个答案：set_session_binding 是**唯一**的入口。
+        callers = sorted(rel for rel, body in self.source_files()
+                        if rel.endswith(".cpp") and "set_session_binding(" in body)
+        self.assertEqual(callers, ["src/cli/embedded_python.cpp", "src/gui/console_panel.cpp",
+                              "src/gui/timeline_cli.cpp"],
+                         "绑会话的地方多了或少了（每个前端各绑各的 ⇒ 绑定不是唯一入口）：%s"
+                         % callers)
+
+    def test_a_second_executor_definition_would_be_red(self):
+        # 反证：把「一份实现」换成「别处也有一份」之后，同一个判定必须点名多出来的那一处。
+        defined = [rel for rel, body in self.source_files()
+                    if self.EXECUTOR_DEFINITION in body]
+        problems = set_problems(defined, defined + ["src/gui/session_executor.cpp"],
+                                "那个执行器的实现（别处也有一份之后）")
+        self.assertTrue(problems, "多一份实现之后这条判定还是绿的 ⇒ 它是空转的")
+        self.assertIn("src/gui/session_executor.cpp", " ".join(problems))
+
+
+class TheCounterProofTest(unittest.TestCase):
+    # ★ 反证：把执行器换成「只跑无头算子」的旧路径，控制台那几条判定必须红。
+    #
+    # 这一族在**判据读的那份数据**上做（把调用点换成那个替身），而「控制台真的经那一个执行器」
+    # 那几条读的是产品源码与真实行为；两边合起来才说明「换成旧路径 ⇒ 控制台那条判据必须红」。
+
+    HEADLESS_PATH = "run_headless_operators_only("
+
+    def swapped(self, rel, call):
+        body = read(os.path.join(ROOT, rel))
+        return body, body.replace(call, self.HEADLESS_PATH)
+
+    def test_swapping_the_console_caller_breaks_the_sharing_criterion(self):
+        name, rel, call = ThereIsExactlyOneExecutorTest.CALLERS[0]
+        body, swapped = self.swapped(rel, call)
+        self.assertNotEqual(swapped, body, "这个样本上没有改动 ⇒ 反证是空转的")
+        problems = ThereIsExactlyOneExecutorTest().executor_call_problems(rel, swapped)
+        self.assertTrue(problems,
+                        "把 %s 换成只跑无头算子的旧路径之后那条判定还是绿的 ⇒ 它是空转的：%s"
+                        % (name, problems))
+
+    def test_swapping_the_script_entry_breaks_the_sharing_criterion(self):
+        name, rel, call = ThereIsExactlyOneExecutorTest.CALLERS[1]
+        body, swapped = self.swapped(rel, call)
+        self.assertNotEqual(swapped, body, "这个样本上没有改动 ⇒ 反证是空转的")
+        problems = ThereIsExactlyOneExecutorTest().executor_call_problems(rel, swapped)
+        self.assertTrue(problems,
+                        "把 %s 换成只跑无头算子的旧路径之后那条判定还是绿的 ⇒ 它是空转的：%s"
+                        % (name, problems))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

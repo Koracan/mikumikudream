@@ -457,7 +457,10 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(found[name]["ticket"], "0", found[name])
 
     def test_the_key_widget_contract_is_untouched(self):
-        self.assertIn("key widgets=13/13", self.blob, self.blob)
+        #   15 = 既有那 13 个 + Python 控制台那两个（它的 dock 与它的输出；「默认隐藏」那一档）。
+        #   面板按 objectName 被认到、默认隐藏这两条由 tests/test_91_console_and_executor.py 判
+        #   （那一族读 --smoke-test 的逐条 widget_dump 与活控件读数）。
+        self.assertIn("key widgets=15/15", self.blob, self.blob)
 
     def test_each_help_trigger_still_produces_exactly_one_log_line(self):
         from test_59_window_wiring import steps
