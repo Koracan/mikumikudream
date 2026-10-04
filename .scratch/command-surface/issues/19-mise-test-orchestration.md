@@ -38,7 +38,7 @@
 
 **Blocked by:** None
 
-**Status:** claimed（2026-10-04 派工：分支 `t19-mise-test-orchestration`，工作树 `.dsh/wt/wt-misetest`）
+**Status:** accepted（2026-10-04 合入 master）
 
 ## 判据
 
@@ -62,8 +62,13 @@
       （旧习惯一定会照样粘过来，这句话值两行代码。）
 - [ ] **`--tier` 取值要自己校验**：不是 `fast`/`full` ⇒ 点名拒绝，**且一次构建都没跑**
       —— 因为"先构建"发生在把参数交给 runner 之前，这个次序是这条判据的要点。
-- [ ] `mise run test --help` 仍然不构建、不跑测试，并且用法里把 **任务参数**（`--no-build`）与
-      **runner 参数**分开写。
+- [x] `--help` 不构建、不跑测试（技术负责人复核：rc=0，一次 configure 都没有）。**复核后改判**：
+      `mise run test --help` 被 **mise 自己**截住，打的是 mise 的任务信息（`Task:` / `Description:` /
+      `Source:` 三行），不是本入口的用法；本入口那份用法（两组参数分开写）走 `mise run test -- --help`
+      或 `mise run test /?`（实测两条都能到，后者是脚本自己的 `HELP_FLAGS` 里那一条）。
+      **不改成"必须让 `--help` 打出我们的用法"**：那要走 mise 的 `#USAGE` KDL，而它会让 mise **先自己
+      校验 argv**、把本入口那套点名拒绝（rc=6 的判词）整个换掉 —— 代价是换掉本票一批判据，收益只是少打
+      两个字符。要做的话得连判词一起重新设计，登记为后续。
 - [ ] **既有判据跟着改，不留第二套**（用户裁定：不为过时判据留技术债）：
       `tests/test_tools_mise_test.py` 第 264-273 行（构建参数到构建）、第 275-282 行（mixed = 6）、
       第 310-325 行（`TestTaskCompositionTest`：整跑先建便携版）三处要**改成钉新事实**。
@@ -106,3 +111,36 @@ build(args) 的支持，还支持解析外部传的构建参数，有点冗余�
 另：`--mmdm <别的 exe>` 与"替你构建默认那份"是矛盾的 —— **2026-10-04 由用户裁定：`--mmdm` 隐含
 `--no-build`**（指定了自己那份 exe 就不替你建默认那份），而且这条隐含关系要**自己报一行**
 （"给了自己那份 exe ⇒ 这次不构建"），不许是静默的魔法。
+
+**2026-10-04（技术负责人，验收）：** 票 19 已合入 master（分支 `t19-mise-test-orchestration`，commit `fc11515`，
+合并 `4132cf3`）。验收不是读回报，是**自己重跑**：
+
+- 工作树里重跑判据：`python tests/test_tools_mise_test.py -v` ⇒ `Ran 28 tests in 109.182s` / `OK`。
+- 退出码与"零构建"逐条自己量过（**不带管道**量 rc，不然 `tail` 会把 rc 吃掉）：
+
+  | 命令 | rc | `[INFO] configure` 行数 |
+  |---|---|---|
+  | `--help` | 0 | 0 |
+  | `-DMMDM_PORTABLE_BUILD=ON` | 6 | 0 |
+  | `-- -DMMDM_PORTABLE_BUILD=ON` | 6 | 0 |
+  | `--tier quick` | 6 | 0 |
+  | `--nosuchflag` | 6 | 0 |
+  | `--tier`（缺值） | 6 | 0 |
+  | `--no-build --pattern …` | 0 | 0 |
+  | `--mmdm build/mmdm.exe --pattern …` | 0 | 0 |
+
+- 判据 1（快档不建便携版）的正控我自己做了一遍：`touch src/cli/main.cpp` → `mise run test --pattern …` ⇒
+  `build/mmdm.exe` 的 mtime `1791117753 -> 1791120123`（重建了），`build/portable-build/mmdm.exe` 的 mtime
+  `1791118352` **一个纳秒都没动** ⇒ 快档确实没建便携那份。
+- 编排表、`--mmdm` 隐含 `--no-build`、`--tier` 在构建**之前**校验，这三条我读了实现（`build_plan()` 是唯一的
+  编排声明，`main()` 里 `refuse_tier` 在 `build_plan` 之前）—— 与判据对得上。
+
+**改判一处**（见上面 `--help` 那条）：`mise run test --help` 是 mise 自己截住的（实测它打
+`Task:/Description:/Source:` 三行，不是"This task does not accept any arguments."；回报里那句话与实测不符，
+按实测记），本入口的用法要 `-- --help` 或 `/?` 才到。不为此上 `#USAGE`：那会换掉本入口整套点名拒绝的判词。
+
+**实现代理登记的三条不在射程内的缺陷，我确认登记、不修**（都写进它的回报，这里只记要点）：
+① `--help` 被 mise 截住（本条的改判就是它的处置）；
+② `mise-tasks/build.py` 的 `[INFO]` 行在 stdout 是管道时块缓冲（它在本票的 `test.py` 里加了 `flush=True`，`build.py` 没动）；
+③ 入口对"runner 拒绝"记 rc=3（入口的 2 是"构建失败"，两件事不共用一个码）。
+
