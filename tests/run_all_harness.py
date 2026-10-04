@@ -196,8 +196,18 @@ def module_text(body, name):
     return ""
 
 
+ELAPSED_FIELD = re.compile(r"(?<==)\s*[0-9.]+s\b")
+JOBS_FIELD = re.compile(r"(?<=jobs=)\d+")
+
+
 def normalise(body):
-    """去掉头、每个 [WORKER] / [STAGE] 行与转录里的耗时行 —— 剩下的应当与并行度无关。"""
+    """去掉头、每个 [WORKER] 行、**所有耗时字段**与**并发度那一格** —— 剩下的应当与并行度无关。
+
+    与并行度一起变的就三样：每个模块的 `[WORKER]` 整行（pid / 耗时）、`[RUN]` / `[MODULE]` /
+    `[CASE]` 行里的 `elapsed=` 那一格，以及 `[RUN]` 上的 `jobs=`（那是**实际**并发度，
+    不是用例集合的一部分 —— 它是旋钮，判据比的是结论）。转录里 unittest 自己的
+    “Ran N tests in …s” 同样与并行度无关地要去掉。
+    """
     lines = []
     in_header = True
     for line in body.splitlines():
@@ -209,5 +219,5 @@ def normalise(body):
             continue
         if re.match(r"^Ran \d+ tests? in ", line):
             continue
-        lines.append(line)
+        lines.append(JOBS_FIELD.sub("<jobs>", ELAPSED_FIELD.sub("<elapsed>", line)))
     return lines
