@@ -37,6 +37,14 @@ const std::vector<EntryParam>& viewport_params();
 
 // 把「入口自己那几项」与若干份参数组按声明顺序拼成一张参数表。参数组之间不重叠（重叠会让同一行
 // 渲染两次），所以哪一族接哪几层就是「它接哪几层」。
+//
+//   **某一层里的那一项**（member_param）：给「只实现了某一层里的一项」的族用 —— 窗口探针实现了
+//   --profile，没实现同一层的 substeps / end / ik-graph，所以它接不了整层；但它**实现的那一项**
+//   不许自己抄一句话：member_param 返回的就是那份共享声明里的那一行（名字、吃不吃值、必填、
+//   那句话一个字都不在调用点重写）。「必填 / 名称 / 帮助句」因此在**每一个**声明它的入口里
+//   逐字相同；能被豁免的只有「整层」，豁免要写理由。
+EntryParam member_param(const std::string& tier, const std::string& member);
+
 template <typename... Rest>
 std::vector<EntryParam> entry_params(std::initializer_list<EntryParam> own, Rest... groups)
 {

@@ -66,10 +66,10 @@ JOINED = {
 #   **声明了某一层里的一部分**的入口（半份 = 自己抄了一份）：逐个写清它为什么接不了整层。
 #   「一项都不声明、整层不接」的族在下面那张 NOT_A_TIER 里 —— 那是另一种缺口（没实现）。
 NOT_JOINED_YET = {
-    "window_probe": "窗口探针只驱动窗口自己那几个动作，它不建会话：会话来源第 1 层三项与第 3 层三项"
-                    "（工程装载 / 帧缓存 / 相机宽高比）它都没有实现，唯一与会话有关的是 --profile，"
-                    "而那一层还有 substeps / end / ik-graph 三项它同样没有 —— 接进来就得声明三个它不"
-                    "接受的参数。",
+    "window_probe": "它实现了第 2 层里的 --profile（整行读那份共享声明，所以这一句与别处**逐字相同**，"
+                    "那句话没有豁免），但这一层还有 substeps / end / ik-graph 三项它没有实现 ⇒ 接不了整层。"
+                    "豁免的是「整层」，不是那句话：接进来就得声明三个它不接受的参数。第 1 层与第 3 层它一"
+                    "项都不声明（它不建会话），见 NOT_A_TIER。",
 }
 
 #   **一层都不接**的族 × 层：逐条写清它为什么不接。票 07 报的两个阻塞项就落在这张表上
@@ -217,6 +217,25 @@ def rendered_table(name):
 
 
 NL = chr(10)
+
+
+#   「同一个组内参数，在**每一个**声明它的入口里逐字相同」：不一致就点名哪一族、哪个名字、
+#   第几个字符起漂。tables = {入口: {参数名: (写法, 状态, 帮助句)}}。
+#
+#   这条判定**不豁免那句话**：只接了某一层里一项的族（窗口探针的 --profile）也在射程里；
+#   能豁免的是「整层」，豁免要写理由（NOT_JOINED_YET / NOT_A_TIER）。
+def one_sentence_per_member(tables):
+    rows = {}
+    for name in sorted(tables):
+        for member, row in sorted(tables[name].items()):
+            rows.setdefault(member, []).append((name, row))
+    problems = []
+    for member, pairs in sorted(rows.items()):
+        reference_name, reference = pairs[0]
+        for name, row in pairs[1:]:
+            problems += drift_problems({member: reference}, {member: row}, reference_name,
+                                       name, (member,))
+    return problems
 
 
 def members_of(tier):
@@ -389,6 +408,25 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
                                      "%s 在 %s 里渲染的 %s **不是逐字同一份**：%s"
                                      % (tier, name, self.members[tier], problems))
 
+    def test_a_member_is_word_for_word_wherever_any_entry_declares_it(self):
+        #   ★ 本族那条正面读数：**任何一个**声明了组内成员的入口（含只接了一项的那一族），都必须把
+        #   那一项渲染成同一行 —— 写法、状态、帮助句三个字段逐字相同。豁免的是「整层」，不是那句话。
+        declaring = sorted(name for name, params in self.by_name.items()
+                           if not set(params).isdisjoint(self.every_member()))
+        self.assertGreaterEqual(len(declaring), 10,
+                                "只有 %d 个入口声明了会话来源里的成员：判定会读空（%s）"
+                                % (len(declaring), declaring))
+        tables = {}
+        for name in declaring:
+            rendered = rendered_table(name)
+            wanted = sorted(set(self.by_name[name]) & set(self.every_member()))
+            missing = [member for member in wanted if member not in rendered]
+            self.assertEqual(missing, [],
+                             "入口 %r 声明了 %s，可帮助里没有它" % (name, missing))
+            tables[name] = {member: rendered[member] for member in wanted}
+        problems = one_sentence_per_member(tables)
+        self.assertEqual(problems, [], "同一个组内参数在几个入口里不是同一句：%s" % problems)
+
     def test_the_shared_declaration_carries_no_requiredness(self):
         #   那一列写着 optional 是**声明的事实**：必填不是这一层的事，它是每个入口自己的事实
         #   （不给模型时每个入口给什么结论由下面那条判据真跑一次二进制读）。所以共享声明里出现
@@ -439,6 +477,35 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
                                 "入口 %r 声明的 %s（摘掉 %r 之后）" % (other, tier, victim))
         self.assertTrue(problems, "摘掉 %r 之后双向那条还是绿的 ⇒ 它是空转的" % victim)
         self.assertIn(victim, " ".join(problems))
+
+    def test_one_word_drift_in_a_partly_joined_family_is_red_and_names_it(self):
+        #   反证：只接了某一层里**一项**的那一族（窗口探针的 --profile）把那句话改一个词 ——
+        #   也就是「自己抄了一份」的最小形状 —— 上面那条必须点名窗口探针、--profile、
+        #   第几个字符起漂。
+        victim_entry = sorted(NOT_JOINED_YET)[0]
+        self.assertIn(victim_entry, self.by_name, "反证要落在真的只接了一项的那一族上")
+        members = sorted(set(self.by_name[victim_entry]) & set(self.every_member()))
+        self.assertEqual(len(members), 1,
+                         "反证的前提是那一族只声明了组内的一项：%s" % members)
+        victim = members[0]
+        row = rendered_table(victim_entry)[victim]
+        #   改**一个字**：取那句话的第 6 个字符换掉它（不挑某个具体的词，所以产品换了措辞之后
+        #   这条反证照样成立 —— 它判的是"漂了会不会被看见"，不是"哪一句会被换掉"）。
+        position = min(5, len(row[2]) - 1)
+        replacement = "x" if row[2][position] != "x" else "y"
+        drifted = (row[0], row[1], row[2][:position] + replacement + row[2][position + 1:])
+        self.assertNotEqual(drifted, row, "这个样本上没有改动 ⇒ 反证是空转的")
+        reference = sorted(name for name in self.by_name
+                           if name != victim_entry and victim in self.by_name[name])[0]
+        tables = {reference: {victim: rendered_table(reference)[victim]},
+                  victim_entry: {victim: drifted}}
+        problems = one_sentence_per_member(tables)
+        self.assertTrue(problems,
+                        "只接了一项的那一族改了措辞之后判定还是绿的 ⇒ 它是空转的")
+        self.assertIn(victim_entry, problems[0])
+        self.assertIn(victim, problems[0])
+        self.assertIn("第 %d 个字符" % first_difference(rendered_table(reference)[victim],
+                                                      drifted), problems[0])
 
     def test_a_family_declaring_a_parameter_it_does_not_accept_is_red_and_names_it(self):
         #   反证三：**真的跑一次二进制**，读"这一族到底收不收这个参数"；然后假装某一族多声明了

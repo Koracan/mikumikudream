@@ -218,8 +218,9 @@ const std::vector<Entry>& table()
               "one window operation, run in the order given; give it once per operation, and it may be "
               "given again for the next one",
               true},
-             {"profile", false, true,
-              "the physics profile this session uses: a named profile, a .json path, or none"},
+             //   它实现了这一层里的 --profile（整行读那份共享声明，所以这一句与别处逐字相同），
+             //   没实现同一层的 substeps / end / ik-graph ⇒ 接不了整层，理由写在 tests/test_89 里。
+             member_param("session_range_params", "profile"),
              {"shot", false, true,
               "write one PNG of the real window after the last operation, to look at (not a judgement)"},
          }},

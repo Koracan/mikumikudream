@@ -55,6 +55,10 @@ PARAM_DECL_ROW = re.compile(
 #   「这个入口拼了哪几组」，并从那份声明里读它自己那几行 —— 所以拼出来的参数表也在判据射程里，
 #   而不是"声明表里看不到、只有帮助渲染看得见"的一截。
 GROUP_DECLARATION = os.path.join(ROOT, "src", "gui", "param_groups.cpp")
+#   **某一层里的那一项**（member_param）：只实现了某一层里一项的族用它 —— 它返回的是那份共享
+#   声明里的那一行，所以调用点上没有自己的名字 / 必填 / 帮助句。声明读取器要认得这一种拼法，
+#   否则那张表读出来就少了那一项（帮助渲染出来的那几行会比声明多）。
+MEMBER_CALL = re.compile(r'member_param\("(?P<tier>[a-z_]+)",\s*"(?P<member>[a-z0-9-]+)"\)')
 GROUP_CALL = re.compile(
     r"\b(?P<group>session_source_params|session_range_params|session_load_params|scrub_params|play_params|output_params|viewport_params)\(")
 
@@ -195,6 +199,8 @@ def read_declaration(path=DECLARATION):
             continue
         for group in GROUP_CALL.finditer(line):
             rows[-1][2].extend(read_group(group.group("group")))
+        for one in MEMBER_CALL.finditer(line):
+            rows[-1][2].append(one.group("member"))
         param = PARAM_DECL_ROW.match(line)
         if param is not None:
             rows[-1][2].append(param.group("name"))

@@ -4,6 +4,8 @@
 #include "gui/timeline.h"     // 会话请求自己的默认值住在那儿：起始帧不是这里第二份字面量
 
 #include <cstdio>
+#include <cstdlib>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -140,6 +142,34 @@ const std::vector<EntryParam>& output_params()
 // 视口组：装配与拾取用的那一对画面宽高。它**不是**会话来源的一部分（那里管的是会话从哪儿来），
 // 但它同样是"一个名字在两族里是同一个意思"的那一类，所以它也住在这份声明里。
 // 默认值不是第二份字面量：同样从那两个常量取。
+//   名字 -> 那份声明。它是一张**索引**（每层一行），不是第二份参数表：名字、必填与那句话都还在
+//   各自那一份里，这里只是让 member_param 找得到它们。
+const std::vector<std::pair<std::string, const std::vector<EntryParam>*>>& tier_index()
+{
+    static const std::vector<std::pair<std::string, const std::vector<EntryParam>*>> kIndex = {
+        {"session_source_params", &session_source_params()},
+        {"session_range_params", &session_range_params()},
+        {"session_load_params", &session_load_params()},
+        {"viewport_params", &viewport_params()},
+    };
+    return kIndex;
+}
+
+//   某一层里的那一项，原样返回（找不到是写错了声明，不是用户能碰到的路径，所以这里直接停下）。
+EntryParam member_param(const std::string& tier, const std::string& member)
+{
+    for (const auto& row : tier_index()) {
+        if (row.first != tier) continue;
+        for (const EntryParam& param : *row.second) {
+            if (param.name == member) return param;
+        }
+    }
+    std::fprintf(stderr, "[FAIL] parameter group %s has no member %s\n", tier.c_str(),
+                 member.c_str());
+    std::fflush(stderr);
+    std::abort();
+}
+
 const std::vector<EntryParam>& viewport_params() {
     //   那一句里的默认值不是第二份字面量：同样从那两个常量取（改那边一句，这边跟着走）。
     static const std::vector<EntryParam> kParams = {
