@@ -106,6 +106,42 @@ def set_problems(label, left, right, why):
     return problems
 
 
+EVIDENCE_LIMIT = 4000
+PARAMS_HEADING = "params:"
+
+
+def both_sides(entry, table, helped, problems):
+    """判词 + **两边的原文**（`--api-json` 报的那一份，与 `--help <算子>` 渲染的那一份）。
+
+    为什么：2026-10-04 这一族在 `operator='ik_takeover'` 上偶发红过一次（票面 Comments 已登记：
+    只红那一次、单独跑三次全绿、同一二进制全量档全绿），而当时红里只有一句结论 —— 拿它判不出
+    是哪一侧变了。判据红了要留下**判得动的证据**，不是只留一句结论（docs/agents/test-disciplines.md
+    §1.3「红了先排除三个候选」的前提是先看得见那三样）。
+
+    截断到 `EVIDENCE_LIMIT`：整份 `--help` 原样打进来会让结果文件那几行没法读，而出问题的那张
+    参数表就在开头 —— 所以先给渲染出来的那一段（`params:` 之后），再给整份的截断。
+    """
+    declared = {param["name"]: (bool(param["required"]), bool(param["takes_value"]))
+                for param in entry["params"]}
+    helped_text = helped.stdout or ""
+    params_at = helped_text.find(PARAMS_HEADING)
+    table_section = (helped_text[params_at:params_at + EVIDENCE_LIMIT]
+                     if params_at >= 0 else "(没有 params: 那一段)")
+    return "\n".join([
+        "判词：%s" % ("; ".join(problems) if problems else "(空)"),
+        "解析出来的那张表（help_param_table 的产物）：%r" % (table,),
+        "--- 出口 --api-json 报的这一侧：%s 的 params ---" % entry["name"],
+        json.dumps(declared, ensure_ascii=False, sort_keys=True),
+        "--- 帮助渲染的那一侧：mmdm --help %s （params: 之后）---" % entry["name"],
+        table_section,
+        "--- 帮助渲染的那一侧：整份（截断到 %d 字符）---" % EVIDENCE_LIMIT,
+        helped_text[:EVIDENCE_LIMIT],
+        "--- 命令与退出码 ---",
+        "mmdm --help %s -> rc=%d（stdout 共 %d 字符；stderr：%s）"
+        % (entry["name"], helped.returncode, len(helped_text), (helped.stderr or "(空)")[:400]),
+    ])
+
+
 UNIT_LINE_PREFIX = "[ ok ] decl: "
 
 
@@ -221,11 +257,20 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
                             for param in entry["params"]}
                 problems = set_problems("params(%s)" % entry["name"], set(table), set(declared),
                                         "逐算子参数集合（帮助渲染的那张表 vs 出口报的那张表）")
-                self.assertEqual(problems, [], "\n".join(problems))
+                #   红的时候**留下判得动的原文**：两边都打。
+                #
+                #   这一族红过一次（2026-10-04，operator='ik_takeover'，只红那一次、单独跑三次全绿、
+                #   同一二进制全量档全绿），而当时留在这条判据里的只有一句结论
+                #   「params(ik_takeover): 另一侧有 motion，而 params(ik_takeover) 这一侧没有」——
+                #   拿它无法定位：是 `help_param_table` 的解析形状变了，还是 `--api-json` 那一侧的
+                #   来源变了，还是并行时哪一处共享状态被踩。把两边的原文都打出来，下次复现时
+                #   判词自己就是证据（票 18 硬要求 5；票面 Comments 已登记）。
+                self.assertEqual(problems, [], both_sides(entry, table, helped, problems))
                 for name, flags in declared.items():
                     self.assertEqual(table[name], flags,
-                                     "%s --%s：required / takes-value 两个标记与帮助渲染的不一致"
-                                     % (entry["name"], name))
+                                     both_sides(entry, table, helped,
+                                                ["%s --%s：required / takes-value 两个标记与帮助渲染的不一致"
+                                                 % (entry["name"], name)]))
 
     def test_the_visible_partition_is_the_one_the_registry_unit_expects(self):
         decl = unit_decl_sets()

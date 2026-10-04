@@ -43,8 +43,8 @@ def trivial_module(cases=1, pid=False, sleep=0.0):
 
 
 def without_registries(text):
-    """假仓库里没有本仓名单上那些模块：两张表清空（它们钉的是本仓的 tests/ 目录）。"""
-    for name in ("FULL_TIER_ONLY", "PACKAGE_STAGE_CONSUMERS"):
+    """假仓库里没有本仓名单上那些模块：这三张表清空（它们钉的是本仓的 tests/ 目录）。"""
+    for name in ("FULL_TIER_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS"):
         if "%s = {}" % name in text:
             continue
         text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)
@@ -84,11 +84,22 @@ def fake_ninja_env(repo, targets, deps=None):
     return {"MMDM_NINJA": wrapper, "FAKE_NINJA_GRAPH": graph}
 
 
+def render_registry_value(value):
+    """名单的值原样写进副本：字符串照旧，元组写成 Python 字面量。
+
+    窗口冷启预算那张表的值是 (预算, 理由)，所以这里不能一律套引号 —— 套上就成字符串，
+    runner 里 unpack 就炸（判据红在一个与被测行为无关的地方）。
+    """
+    if isinstance(value, tuple):
+        return "(%s)" % ", ".join(repr(item) for item in value)
+    return '"%s"' % value
+
+
 def apply_registry(text, table, mapping):
     """把一张真的名单装回假仓库的 runner 副本里（判据要的是名单本身在起作用）。"""
     body = "%s = {}" % table
     assert body in text, "副本里没有空的 %s" % table
-    filled = "%s = {\n" % table + "".join('    "%s": "%s",\n' % (key, value)
+    filled = "%s = {\n" % table + "".join('    "%s": %s,\n' % (key, render_registry_value(value))
                                           for key, value in mapping.items()) + "}"
     return text.replace(body, filled, 1)
 

@@ -453,6 +453,39 @@ class EnvironmentBoundarySuite(unittest.TestSuite):
                 result.addFailure(ModuleBoundaryCase(self.label), sys.exc_info())
 
 
+class TimedTextResult(unittest.TextTestResult):
+    """除了 unittest 本来给的东西，再记下**每一条用例的耗时**。
+
+    结果文件今天答不了「这次哪 10 条用例最慢」，因为逐用例耗时哪儿都没有：unittest 的 verbose
+    行只有用例名（还重复三遍）与 `... ok`。这里在 `startTest` / `stopTest` 之间掐表，于是
+    「一条用例一行 + 稳定前缀 + 带耗时」有了一个真的来源 —— 不是从模块耗时里摊出来的。
+
+    **跳过也要掐**：skip 是一条用例，它同样花掉的那点时间属于它。
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.case_times = {}
+        self.order = []
+        self._started = None
+
+    def startTest(self, test):
+        self._started = time.time()
+        name = case_name(test)
+        if name not in self.case_times:
+            self.order.append(name)
+        super().startTest(test)
+
+    def stopTest(self, test):
+        if self._started is not None:
+            self.case_times[case_name(test)] = time.time() - self._started
+        self._started = None
+        super().stopTest(test)
+
+    def elapsed_of(self, name):
+        return self.case_times.get(name)
+
+
 def first_case(suite):
     for item in suite:
         if isinstance(item, unittest.TestSuite):
@@ -548,8 +581,58 @@ PACKAGE_STAGE_ENV = "MMDM_TEST_PACKAGE_STAGE"
 
 RESULTS_DIRNAME = os.path.join("build", "test-results")
 STAGE_MARK = "[STAGE]"
-COMPARE_NOTE = ("除 [HEADER] 段、每个模块的 [WORKER] / [SKIP-CENSUS] 行、以及模块转录里的 "
-                "“Ran N tests in …s” 行之外，两份结果文件按模块名排序后逐行等价")
+COMPARE_NOTE = ("除 [HEADER] 段、[RUN] / [MODULE] / [CASE] 行里的耗时字段、每个模块的 [WORKER] / "
+                "[SKIP-CENSUS] 行、以及模块转录里的 “Ran N tests in …s” 行之外，两份结果文件"
+                "按模块名排序后逐行等价")
+
+#: 窗口冷启**预算**：模块名 -> (这个模块允许起几次窗口进程, 为什么是这个数)。
+#:
+#: 一次「窗口调用」= 一次窗口二进制（mmdm_gui.exe）的进程启动。它不是按耗时估的：worker 进程
+#: 里数的是**真的** launch 次数（数 launch 的那个钩子就在窗口二进制被 spawn 的那条缝上），
+#: 父进程拿这个数与这里的预算比。超过 ⇒ **这个模块的结论作废**（记未判定，点名模块与两个数）。
+#: 名单的完整性由 registry_problems() 钉住（模块真实存在 + 预算与理由都非空）。
+#:
+#: 为什么要有预算：争用来自反复起**短命窗口进程**（进程创建 + 映像加载），不是 CPU 核数。
+#: 「一次窗口调用跑一串 op，断言读那一串的逐 op 读数」是省掉它的办法，而判据就是这张表 ——
+#: 把某个模块改回「每条断言起一次窗口」，它自己的那笔账立刻超过预算 ⇒ 整跑红并点名它。
+WINDOW_COLD_START_BUDGETS = {
+    "test_13_gui_shell": (7, "冒烟与五个入口各一次：版本 / 冒烟 / 截图 / python 脚本各一，逐字一样的命令行共用"),
+    "test_14_viewport": (32, "视口那一族的读数（几何 / 顶点 / 矩阵指纹）逐位对账：每族一次窗口读一串 op"),
+    "test_15_timeline": (71, "时间轴那一族的转储与探针：命令逐字一样就共用一次窗口；**落产物的转储**按帧 / 按配置各一次"),
+    "test_16_selection": (79, "选中 / 手柄那一族：每一族一次窗口跑完它那串 op，再逐 op 读；手柄导出不共用"),
+    "test_17_undo": (28, "撤销 / 重做：命令逐字一样就共用一次窗口"),
+    "test_18_keyframing_loop": (26, "关键帧循环：同一条 op 串共用一次窗口"),
+    "test_19_ik_grab_key_space": (3, "手柄键空间：三条入口各一次"),
+    "test_20_project_file": (62, "工程存读：每族一次窗口读一串 op；每次落一份新工程文件的那几次不共用"),
+    "test_28_gui_screenshot": (26, "截图那一族：尺寸 / 字体目录 / 落产物各一次窗口（每次要一张**新**图）"),
+    "test_29_silent_flags": (6, "静默开关：每个开关一次"),
+    "test_33_write_back": (22, "写回那一族：同一条命令共用一次窗口"),
+    "test_34_session_camera": (17, "会话相机：一次窗口读一串 op"),
+    "test_36_session_honesty": (11, "会话自报：命令逐字一样就共用一次窗口；带真夹具的探针各一次"),
+    "test_38_append_translation_key_space": (4, "只有一个入口：四条命令各一次"),
+    "test_40_ik_grab_gui": (23, "IK 手柄抓取：每一族一次窗口跑完它那串 op；手柄导出不共用"),
+    "test_59_window_wiring": (25, "窗口接线那一族：每族一次窗口跑一串 op，逐 op 读数（真夹具那几次不共用）"),
+    "test_64_window_input_parity": (19, "输入对等：每族一次窗口跑一串 op"),
+    "test_67_help_is_visible": (15, "帮助可见性：命令逐字一样就共用一次窗口"),
+    "test_77_physics_invariants": (7, "物理不变量：命令逐字一样就共用一次窗口；时间轴转储按变体各一次"),
+    "test_82_i18n_catalog": (19, "文案目录：每种语言一次窗口读一串 op"),
+    "test_87_gui_entries": (510, "入口清单 / 参数表 / 拒绝三族：18 个入口 × 逐条参数，每一条都是一次**独立**的读数"),
+    "test_88_viewport_entries": (28, "视口那一族的入口：每族一次窗口读一串 op"),
+    "test_89_session_source_group": (52, "会话来源参数组：命令逐字一样就共用一次窗口；带真夹具的探针各一次"),
+    "test_90_help_matches_the_binary": (187, "帮助里起行的每个长名都要**真跑一次二进制**，逐个名字的判决不能共用（判的就是「逐个」）"),
+    "test_91_console_and_executor": (29, "控制台与执行器：每族一次窗口读一串 op；控制台输出一条一条来"),
+    "test_92_control_port": (17, "控制端口：每族一次窗口读一串 op；端口每一次都要真的绑一个"),
+}#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
+#: 环境变量），所以这条判据在任何机器上数的是同一件事。
+WINDOW_BINARY_NAME = "mmdm_gui.exe"
+
+#: 报告里最多带多少条窗口命令行样本（超预算时点名用；再多只是噪声，命令本身可以重跑复现）。
+COLD_START_COMMAND_SAMPLE = 12
+
+#: 模块源码里那一句「本模块起窗口」的声明（注释形式）。它让「哪些模块该在预算表里」这件事
+#: 由**模块自己**写出来，而不是由 runner 猜 —— 猜的那一版会把「import 了 launcher」与「真的起窗口」
+#: 混为一谈，而预算要管的是后者。
+WINDOW_MODULE_MARK = "WINDOW-MODULE:"
 
 
 def cpu_count():
@@ -569,6 +652,48 @@ def registry_problems(table):
         if not str(table[name] or "").strip():
             problems.append("%s：理由为空（每条移出都要写明为什么）" % name)
     return problems
+
+
+def cold_start_budget_problems():
+    """窗口冷启预算表：模块真实存在、预算是非负整数、理由非空。
+
+    「没人维护的清单」是这张表唯一的失败模式，所以形状与那两张名单一样由这里钉住；
+    它判的是表（形状），模块自己的冷启次数由 worker 数出来、这里在 summarise 里比。
+    """
+    problems = []
+    for name in sorted(WINDOW_COLD_START_BUDGETS):
+        if not os.path.isfile(os.path.join(HERE, name + ".py")):
+            problems.append("%s：tests/%s.py 不存在（预算表里的模块必须真实存在）" % (name, name))
+        budget, why = WINDOW_COLD_START_BUDGETS[name]
+        if not isinstance(budget, int) or isinstance(budget, bool) or budget < 0:
+            problems.append("%s：预算必须是非负整数（收到 %r）" % (name, budget))
+        if not str(why or "").strip():
+            problems.append("%s：预算的理由为空（每个数都要写明为什么是这个数）" % name)
+    #   **反向那一半**：某个模块源码里声明了「本模块起窗口」，却没登记预算 ⇒ 它不受任何约束 ⇒
+    #   「冷启次数是被判出来的」这句话对它是假的。这是这张表唯一会静默腐烂的方向，所以它要被判。
+    for name in declared_window_modules():
+        if name not in WINDOW_COLD_START_BUDGETS:
+            problems.append("%s：源码里声明了 %s，却没有登记窗口冷启预算（它现在起几次窗口都不红）"
+                            % (name, WINDOW_MODULE_MARK))
+    return problems
+
+
+def declared_window_modules():
+    """哪些模块声明自己起窗口 —— 读的是各模块源码里那一句**结构化**声明，不猜它 import 了什么。
+
+    这份名单是预算表的**反向那一半**：某个模块开始起窗口却没登记预算 ⇒ 它不受任何约束 ⇒
+    「冷启次数是被判出来的」这句话对它是假的。
+    """
+    found = []
+    for name in module_names("test_*.py"):
+        try:
+            with open(os.path.join(HERE, name + ".py"), "r", encoding="utf-8") as handle:
+                text = handle.read()
+        except OSError:
+            continue
+        if WINDOW_MODULE_MARK in text:
+            found.append(name)
+    return found
 
 
 def module_names(pattern):
@@ -643,6 +768,14 @@ def result_path(tier, jobs):
                                         "%s-%s-j%d.txt" % (stamp, tier, jobs)))
 
 
+def jsonl_path(path):
+    """机器可读的那一份：与人读的那份**同一个记录器**产出，只是换一种渲染（一条记录一行）。
+
+    文件名只换后缀 ⇒ 两份一定指的是同一次运行（同一个 UTC 戳 / 同一档 / 同一个并发度）。
+    """
+    return os.path.splitext(path)[0] + ".jsonl"
+
+
 def load_premise():
     explicit = os.environ.get(LOAD_ENV)
     if explicit:
@@ -684,6 +817,39 @@ class ForeignBinaryWatch(object):
                 super().__init__(*args, **kwargs)
 
         subprocess.Popen = Watched
+
+
+class WindowColdStartCounter(object):
+    """窗口冷启的账：**真的**数进程启动，不是按耗时估的。
+
+    数的那条缝就是窗口二进制被 spawn 的那一刻（`subprocess.Popen`），所以「一次窗口调用 =
+    一次冷启」在结构上成立，而不是靠约定。认的是**可执行文件名**，因此不依赖跑它那台机器的
+    PATH / 环境变量 —— 这条判据在任何机器上数的是同一件事。
+    """
+
+    def __init__(self):
+        self.count = 0
+        self.commands = []
+
+    def note(self, argv):
+        if not isinstance(argv, (list, tuple)) or not argv or not isinstance(argv[0], str):
+            return
+        if os.path.basename(argv[0]) != WINDOW_BINARY_NAME:
+            return
+        self.count += 1
+        if len(self.commands) < COLD_START_COMMAND_SAMPLE:
+            self.commands.append(" ".join(str(a) for a in argv))
+
+    def install(self):
+        real = subprocess.Popen
+        watch = self
+
+        class Counted(real):
+            def __init__(self, *args, **kwargs):
+                watch.note(args[0] if args else kwargs.get("args"))
+                super().__init__(*args, **kwargs)
+
+        subprocess.Popen = Counted
 
 
 def write_report(path, payload):
@@ -732,17 +898,23 @@ def worker_main(args):
     foreign = [part for part in os.environ.get(FOREIGN_ENV, "").split(os.pathsep) if part]
 
     suite = module_suite(name)
+    # 用例名要在**跑之前**取：unittest 跑完会把 suite 清成 [None, None, ...]，之后再遍历拿不到名字。
+    collected = [case_name(case) for case in iter_cases(suite)]
     payload = {"module": name, "pid": os.getpid(), "status": "running",
-               "cases": [case_name(case) for case in iter_cases(suite)], "foreign": foreign}
+               "cases": collected, "foreign": foreign}
     write_report(args._report, payload)
 
     watch = ForeignBinaryWatch(foreign)
     if foreign:
         watch.install()
+    # 窗口冷启的账：数的是真的进程启动，与 foreign 那个钩子各管一件事，可以叠加。
+    cold = WindowColdStartCounter()
+    cold.install()
     stream = io.StringIO()
     # 转录要等于“今天那一条 stdout”：用例自己打的东西也算证据，所以连它们一起收进来。
     with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
-        result = unittest.TextTestRunner(verbosity=2, stream=stream).run(guarded_suite([suite]))
+        result = unittest.TextTestRunner(verbosity=2, stream=stream,
+                                         resultclass=TimedTextResult).run(guarded_suite([suite]))
     payload.update({
         "status": "done",
         "run": result.testsRun,
@@ -753,6 +925,9 @@ def worker_main(args):
                    for case, text in result.errors],
         "skipped": [{"case": case_name(case), "reason": flat_reason(reason)}
                     for case, reason in result.skipped],
+        "case_times": [[case, result.elapsed_of(case)] for case in collected],
+        "window_cold_starts": cold.count,
+        "window_commands": list(cold.commands),
         "foreign_hits": list(watch.hits),
         "text": stream.getvalue(),
     })
@@ -896,6 +1071,10 @@ def classify(results):
                  "errors": list(report.get("errors") or []),
                  "run": report.get("run") or 0,
                  "given": report.get("module"),
+                 "cold_starts": report.get("window_cold_starts") or 0,
+                 "cold_commands": list(report.get("window_commands") or []),
+                 "case_times": {name: seconds for name, seconds
+                                in (report.get("case_times") or []) if seconds is not None},
                  "hits": list(report.get("foreign_hits") or [])}
         if entry["given"] not in (None, result["module"]):
             entry["status"] = "mismatch"
@@ -930,6 +1109,123 @@ def skip_census(skipped):
     return lines
 
 
+class ResultRecorder(object):
+    """一次运行的一份记录器。
+
+    **两份产物由同一个记录器产出**：给人看的那份文本与机器可读的那份 JSONL，都是这里同一批
+    `record()` 调用的两种渲染。不许两处各拼一份字符串 —— 两处一定会漂，而「最慢的若干条用例」
+    「失败/跳过在哪一行」这两个问题正是靠两份一致才答得出来。
+
+    形状（这是**用户看得见的契约**，钉在 tests/test_run_all_result_file.py 里）：
+
+        [RUN]    … 整跑自己的耗时、用例总数、五个计数
+        [STAGE]  … 前置阶段：**不管它跑没跑**都有一行（ran=0 时耗时记 0.0s，理由写清为什么没跑）
+        [MODULE] … 逐模块：条数、耗时、窗口冷启次数与预算
+        [CASE]   … **一条用例一行**：稳定前缀 + 模块 + 用例名 + 判决 + 耗时
+
+    一条用例为什么值得独占一行：今天那一行是 unittest 的 verbose 行（用例名重复三遍、没有耗时，
+    而且与用例自己打印的东西混在一起），所以「这次哪 10 条最慢」只能靠写正则啃散文。
+    """
+
+    def __init__(self, header):
+        self.header = list(header)
+        self.run_row = None
+        self.stages = []
+        self.modules = []
+        self.cases = []
+        self.transcripts = []
+
+    def attach_transcripts(self, prologue, blocks):
+        """逐模块的转录块（traceback、skip 逐条理由、用例自己的 stdout）挂在**人读**那份后面。
+
+        它们只在文本那份里：JSONL 那份是「一条记录一行」，转录是自由文本，混进去就既不好读
+        也不好 grep。要取证走 `--verbose`（stdout）或人读那份。
+        """
+        self.transcripts = [list(prologue), list(blocks)]
+
+    # ---- 记录：只有这一个入口，两份产物都从它长出来 ----
+
+    def record_run(self, **fields):
+        self.run_row = fields
+
+    def record_stage(self, **fields):
+        self.stages.append(fields)
+
+    def record_module(self, **fields):
+        self.modules.append(fields)
+
+    def record_case(self, **fields):
+        self.cases.append(fields)
+
+    # ---- 渲染 ----
+
+    def text_lines(self):
+        lines = ["[HEADER]"]
+        lines += ["%s = %s" % (key, value) for key, value in self.header]
+        lines.append("[RESULT-BEGIN]")
+        if self.run_row is not None:
+            lines.append(format_run_row(self.run_row))
+        lines += [format_stage_row(item) for item in self.stages]
+        by_module = {}
+        for row in self.cases:
+            by_module.setdefault(row["module"], []).append(row)
+        for module in self.modules:
+            name = module["module"]
+            lines.append(format_module_row(module))
+            for row in by_module.get(name, []):
+                lines.append(format_case_row(row))
+        for block in self.transcripts:
+            for chunk in block:
+                lines.extend(chunk)
+        lines.append("[RESULT-END]")
+        return lines
+
+    def jsonl_lines(self):
+        lines = [json.dumps({"kind": "header",
+                             "fields": {key: value for key, value in self.header}},
+                            ensure_ascii=False)]
+        if self.run_row is not None:
+            lines.append(json.dumps({"kind": "run", **self.run_row}, ensure_ascii=False))
+        for item in self.stages:
+            lines.append(json.dumps({"kind": "stage", **item}, ensure_ascii=False))
+        for module in self.modules:
+            lines.append(json.dumps({"kind": "module", **module}, ensure_ascii=False))
+        for row in self.cases:
+            lines.append(json.dumps({"kind": "case", **row}, ensure_ascii=False))
+        return lines
+
+
+def format_run_row(row):
+    return ("[RUN] tier=%s jobs=%s elapsed=%.1fs cases=%d pass=%d fail=%d error=%d skip=%d unknown=%d"
+            % (row["tier"], row["jobs"], row["elapsed"], row["cases"], row["passed"],
+               row["failed"], row["errored"], row["skipped"], row["unknown"]))
+
+
+def format_stage_row(item):
+    elapsed = "%.1fs" % item["elapsed"] if item["ran"] else "0.0s"
+    return ("[STAGE] name=%s ran=%d rc=%s elapsed=%s command=%s why=%s"
+            % (item["name"], 1 if item["ran"] else 0, item["rc"], elapsed,
+               item["command"] or "(none)", flat_reason(item["why"])))
+
+
+def format_module_row(module):
+    budget = module["cold_start_budget"]
+    budget_text = "-" if budget is None else str(budget)
+    return ("[MODULE] module=%s cases=%d elapsed=%.1fs window_cold_starts=%d window_cold_start_budget=%s"
+            % (module["module"], module["cases"], module["elapsed"],
+               module["window_cold_starts"], budget_text))
+
+
+def format_case_row(row):
+    # 耗时真的来自 TimedTextResult 掐的表。没掐到（worker 崩了 / 超时）时写 unknown 而不是编一个数。
+    elapsed = "unknown" if row["elapsed"] is None else "%.3fs" % row["elapsed"]
+    reason = ""
+    if row.get("reason"):
+        reason = " reason=%s" % flat_reason(row["reason"])
+    return ("[CASE] module=%s case=%s status=%s elapsed=%s%s"
+            % (row["module"], row["case"], row["status"], elapsed, reason))
+
+
 def module_lines(name, entry):
     lines = ["===== %s =====" % name]
     if entry is None:
@@ -941,6 +1237,16 @@ def module_lines(name, entry):
         lines.append("[NOT-RUN] 未跑：它执行了 %s，而它不是本次配置的 target ⇒ 这个模块的结论作废"
                      "（重建：mise run build，GUI 要带 MMDM_QT_ROOT）"
                      % "、".join(entry["hits"]))
+    elif entry.get("cold_start_problems"):
+        note = "；".join(entry["cold_start_problems"])
+        lines.append("[OVER-BUDGET] 本片 %d 条未判定" % max(1, len(entry["cases"])))
+        for problem in entry["cold_start_problems"]:
+            lines.append("[OVER-BUDGET]   %s" % problem)
+        if entry["cold_commands"]:
+            lines.append("[OVER-BUDGET]   窗口命令样本（前 %d 条）：%s"
+                         % (len(entry["cold_commands"]), " ｜ ".join(entry["cold_commands"])))
+        for case in entry["cases"]:
+            lines.append("[OVER-BUDGET]   %s：%s" % (case, note))
     elif entry["status"] in ("unknown", "mismatch"):
         note = ("worker %d 跑的不是它该跑的模块（父进程要 %s，子进程交出 %s）"
                 % (entry["slot"], name, entry["given"]) if entry["status"] == "mismatch"
@@ -969,17 +1275,65 @@ def stage_lines(prestage, fatal):
     return lines
 
 
-def render_result_file(header, entries, order, blocks):
-    lines = ["[HEADER]"]
-    for key, value in header:
-        lines.append("%s = %s" % (key, value))
-    lines.append("[RESULT-BEGIN]")
-    for block in blocks:
-        lines.extend(block)
+def cold_start_budget(module):
+    """这个模块允许起几次窗口进程；不在名单里 = 没有预算（不许它偷偷起窗口）。"""
+    entry = WINDOW_COLD_START_BUDGETS.get(module)
+    return None if entry is None else entry[0]
+
+
+def cold_start_over_budget(entry):
+    """超过窗口冷启预算 ⇒ 这个模块的结论作废（判据：冷启次数是被判出来的，不是被写的）。
+
+    超预算时逐条点名，让「哪个模块比上一轮更贵」在结果文件里直接读得到。
+    """
+    name = entry["module"]
+    budget = cold_start_budget(name)
+    if budget is None or entry["cold_starts"] <= budget:
+        return []
+    why = WINDOW_COLD_START_BUDGETS[name][1]
+    return ["%s 起了 %d 次窗口（预算 %d 次）⇒ 这一模块的结论作废：窗口冷启是按「每条断言起一次窗口」"
+            "的写法涨上来的，改成「一次窗口调用跑一串 op，断言读那一串的逐 op 读数」；预算的理由：%s"
+            % (name, entry["cold_starts"], budget, why)]
+
+
+def case_rows(name, entry):
+    """这个模块**逐条**用例的判决与耗时（一条一行）。判决优先：失败 > 出错 > 跳过 > 通过。"""
+    verdict = {}
+    for item in entry["failures"]:
+        verdict[item["case"]] = ("fail", item["reason"])
+    for item in entry["errors"]:
+        verdict.setdefault(item["case"], ("error", item["reason"]))
+    for item in entry["skipped"]:
+        verdict.setdefault(item["case"], ("skip", item["reason"]))
+    times = entry["case_times"]
+    rows = []
+    for case in entry["cases"]:
+        status, reason = verdict.get(case, ("pass", ""))
+        rows.append({"module": name, "case": case, "status": status,
+                     "elapsed": times.get(case), "reason": reason})
+    return rows
+
+
+def record_into(recorder, entries, order, prestage, args, jobs, counts, elapsed):
+    """把一次运行的结论**喂给记录器**（不渲染 —— 渲染是记录器自己的事，两份产物同源）。"""
+    recorder.record_run(tier=args.tier, jobs=jobs, elapsed=float(elapsed), cases=counts["cases"],
+                        passed=counts["pass"], failed=counts["fail"], errored=counts["error"],
+                        skipped=counts["skip"], unknown=counts["unknown"])
+    recorder.record_stage(name="package", ran=bool(prestage.get("ran")),
+                          rc=prestage.get("rc"), elapsed=float(prestage.get("elapsed") or 0.0),
+                          command=prestage.get("command"),
+                          why=None if prestage.get("ran") else prestage.get("why"))
     for name in order:
-        lines.extend(module_lines(name, entries.get(name)))
-    lines.append("[RESULT-END]")
-    return "\n".join(lines) + "\n"
+        entry = entries.get(name)
+        if entry is None:
+            continue
+        recorder.record_module(module=name, cases=len(entry["cases"]), elapsed=entry["elapsed"],
+                               window_cold_starts=entry["cold_starts"],
+                               cold_start_budget=cold_start_budget(name),
+                               status=entry["status"])
+        for row in case_rows(name, entry):
+            recorder.record_case(**row)
+    return recorder
 
 
 def full_tier_command():
@@ -1040,8 +1394,11 @@ def stdout_summary(args, jobs, requested, counts, elapsed, path, not_run, failur
              "[RESULT] 通过 %d，失败 %d，出错 %d，跳过 %d，未判定 %d（逐条理由在结果文件里）；未跑 %s"
              % (counts["pass"], counts["fail"], counts["error"], counts["skip"], counts["unknown"],
                 not_run),
-             "[FILE] %s（完整结果：逐用例 PASS/FAIL/SKIP + traceback + skip 逐条理由"
-             "（含找过的路径与取回命令），按模块名排序）" % path]
+             "[FILE] %s（完整结果：一条用例一行 [CASE]（稳定前缀 + 判决 + 耗时）、逐模块 [MODULE]、"
+             "整跑 [RUN]、前置阶段 [STAGE]、traceback 与 skip 逐条理由（含找过的路径与取回命令），"
+             "按模块名排序）" % path,
+             "[FILE] %s（机器可读：与上面那一份同一个记录器产出，一条记录一行；"
+             "最慢的用例 / 失败跳过 / 逐模块耗时这三问直接读它）" % jsonl_path(path)]
     for case, reason in failures:
         lines.append("[FAIL] %s：%s" % (case, reason))
     for case, reason in errors:
@@ -1101,7 +1458,8 @@ def main(argv=None):
     if args._shard:
         return worker_main(args)
 
-    problems = registry_problems(FULL_TIER_ONLY) + registry_problems(PACKAGE_STAGE_CONSUMERS)
+    problems = (registry_problems(FULL_TIER_ONLY) + registry_problems(PACKAGE_STAGE_CONSUMERS)
+                + cold_start_budget_problems())
     if problems:
         for problem in problems:
             print("[FAIL] 名单坏了：%s" % problem, file=sys.stderr)
@@ -1172,14 +1530,24 @@ def main(argv=None):
     header = build_header(args, mmdm, stale_reason, jobs, actual_jobs,
                           "%d 条（tier=%s；模块 %d 个）" % (collected, args.tier, len(plan)),
                           not_run_header, prestage)
-    body = render_result_file(header, entries, order, [stage_lines(prestage, False)])
-    write_result(path, body)
+    recorder = record_into(ResultRecorder(header), entries, order, prestage, args,
+                           actual_jobs, dict(counts, cases=collected), elapsed)
+    # 给人看的那份与机器可读的那份都出自这一个记录器 —— 两处各拼一份字符串一定会漂。
+    # 人读的那份 = 记录器的前几段（[HEADER] / [RUN] / [STAGE] / [MODULE] / [CASE]）+ 逐模块转录块。
+    recorder.attach_transcripts([stage_lines(prestage, False)],
+                                [module_lines(name, entries.get(name)) for name in order])
+    write_result(path, "\n".join(recorder.text_lines()) + "\n")
+    write_result(jsonl_path(path), "\n".join(recorder.jsonl_lines()) + "\n")
 
     failures, errors, unknowns = [], [], []
     for name in order:
         entry = entries.get(name)
         if entry is None:
             unknowns.append(("%s（整块）" % name, "worker 没有交出结果"))
+            continue
+        if entry.get("cold_start_problems"):
+            for problem in entry["cold_start_problems"]:
+                unknowns.append(("%s（整块）" % name, problem))
             continue
         if entry["status"] in ("unknown", "mismatch"):
             note = "worker %d %s" % (entry["slot"], worker_death_line(entry))
@@ -1223,6 +1591,12 @@ def summarise(entries, order):
             continue
         if entry["status"] in ("foreign",):
             continue
+        over = cold_start_over_budget(entry)
+        if over:
+            #   冷启次数是被判出来的：超预算 ⇒ 这一模块的结论**作废**（整片记未判定），不是「记一笔」。
+            entry["cold_start_problems"] = over
+            counts["unknown"] += max(1, len(entry["cases"]))
+            continue
         if entry["status"] in ("unknown", "mismatch"):
             counts["unknown"] += max(1, len(entry["cases"]))
             continue
@@ -1249,14 +1623,24 @@ def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs, h
               ("collected", "0 条（tier=%s；模块 %d 个都没跑）" % (args.tier, len(plan))),
               ("not-run", "全部未跑（打包前置阶段失败）：%s" % prestage.get("command")),
               ("compare", "本次没有可比的转录：前置阶段失败，一个模块都没跑")]
-    body = render_result_file(header, {}, [], [stage_lines(prestage, True)])
-    write_result(path, body)
+    # 短路的那一次也要有**同样的形状**：整跑耗时、前置阶段耗时（它跑了，且失败了）都进文件。
+    recorder = ResultRecorder(header)
+    recorder.record_run(tier=args.tier, jobs=actual_jobs,
+                        elapsed=float(prestage.get("elapsed") or 0.0), cases=0,
+                        passed=0, failed=0, errored=0, skipped=0, unknown=0)
+    recorder.record_stage(name="package", ran=True, rc=prestage.get("rc"),
+                          elapsed=float(prestage.get("elapsed") or 0.0),
+                          command=prestage.get("command"), why=None)
+    recorder.attach_transcripts([stage_lines(prestage, True)], [])
+    write_result(path, "\n".join(recorder.text_lines()) + "\n")
+    write_result(jsonl_path(path), "\n".join(recorder.jsonl_lines()) + "\n")
     print("[INFO] tier=%s jobs=%d pattern=%s 耗时=%.1fs"
           % (args.tier, actual_jobs, args.pattern, prestage.get("elapsed") or 0.0))
     print("[RESULT] 通过 0，失败 0，出错 0，跳过 0，未判定 0（逐条理由在结果文件里）；"
           "未跑 全部（打包前置阶段失败：rc=%s）" % prestage.get("rc"))
-    print("[FILE] %s（完整结果：逐用例 PASS/FAIL/SKIP + traceback + skip 逐条理由，按模块名排序）"
-          % path)
+    print("[FILE] %s（完整结果：一条用例一行 [CASE]、逐模块 [MODULE]、整跑 [RUN]、"
+          "前置阶段 [STAGE]、traceback 与 skip 逐条理由，按模块名排序）" % path)
+    print("[FILE] %s（机器可读：与上面那一份同一个记录器产出，一条记录一行）" % jsonl_path(path))
     print("[ERROR] 打包前置阶段：rc=%s，命令 %s" % (prestage.get("rc"), prestage.get("command")))
     return 1
 

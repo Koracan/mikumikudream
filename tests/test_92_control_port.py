@@ -20,6 +20,8 @@
 每个 launcher 都**前置 Qt 的 bin 目录**（environment.qt_bin）：判据不许依赖跑它那台机器的 PATH。
 端口号永远是「产品报的那个」（--port 0 让系统挑一个空闲的），判据从不假定某个固定端口是空的。
 """
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import ast
 import hashlib
 import json

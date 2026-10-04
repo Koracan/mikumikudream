@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import os
 import re
 import subprocess
@@ -10,7 +12,7 @@ ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
-from test_13_gui_shell import gui_environment  # noqa: E402
+from test_13_gui_shell import gui_environment, launch_key, produces_product, SAME_COMMAND  # noqa: E402
 import ground_truth as gt  # noqa: E402
 
 FIXTURE_MODEL = "assets/fixtures/single-joint-pendulum.pmx"
@@ -66,6 +68,7 @@ ACTION_COUNT = re.compile(r"^\[OK\] gui window probe: actions=(?P<actions>\d+) o
 
 
 def run_probe(*ops, **kwargs):
+    """一次窗口调用跑**一串** op（探针逐 op 打一行状态读数，断言读那一串的逐 op 读数）。"""
     timeout = kwargs.pop("timeout", 900)
     extra = kwargs.pop("env", None) or {}
     profile = kwargs.pop("profile", "none")
@@ -76,20 +79,19 @@ def run_probe(*ops, **kwargs):
         argv += ["--profile", profile]
     for op in ops:
         argv += ["--op", op]
-    environment = gui_environment()
-    env = dict(os.environ)
-    env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
-    env["QT_QPA_PLATFORM"] = "offscreen"
-    for name in INJECTIONS:
-        env.pop(name, None)
-    for name, value in extra.items():
-        env[name] = value
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
-                          encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+    return run_raw(*argv, timeout=timeout, env=extra)
 
 
 def run_raw(*argv, **kwargs):
+    """起一次窗口进程。**只读**命令逐字一样就只起一次窗口（票 18 第 1 项）。
+
+    记忆的那本账在 `test_13_gui_shell` 里（全仓唯一一份实现，`test_91` 等模块也走它）：
+    读数只由被测二进制与那一行 argv 决定，同一个 argv 在一个模块里跑两次得到的是**同一份读数**，
+    第二次那一次冷启（进程创建 + 映像加载 ≈ 0.1-1.2s，且是并行争用的来源）买不到新信息。
+    **落产物 / 截图 / 写工程的那类不进记忆**：第二次调用要的是**新产物**（`PRODUCT_MODES`）。
+    """
     timeout = kwargs.pop("timeout", 300)
+    extra = kwargs.pop("env", None) or {}
     if kwargs:
         raise TypeError("run_raw 收到多余的关键字参数：%r" % (kwargs,))
     environment = gui_environment()
@@ -98,8 +100,16 @@ def run_raw(*argv, **kwargs):
     env["QT_QPA_PLATFORM"] = "offscreen"
     for name in INJECTIONS:
         env.pop(name, None)
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
+    for name, value in extra.items():
+        env[name] = value
+    key = launch_key(environment.exe, argv, env)
+    if key in SAME_COMMAND:
+        return SAME_COMMAND[key]
+    proc = subprocess.run([environment.exe, *argv], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+    if not produces_product(argv):
+        SAME_COMMAND[key] = proc
+    return proc
 
 
 def text_of(proc):

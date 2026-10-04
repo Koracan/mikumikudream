@@ -12,6 +12,8 @@
 * 反证：给后端探针入口喂一个只属于真窗口渲染的参数 ⇒ 点名拒绝（rc=2、stdout 空、无产物）。
   每条守护都配一条反证：把被守护的那一样动一下，同一个判定必须红并点名。
 """
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import os
 import re
 import sys

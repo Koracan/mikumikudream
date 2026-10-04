@@ -22,6 +22,8 @@
    消费方一律走 core/physics_stepper.h 的接口与 physics/physics_stepper_factory.h 的工厂。
    谁再加一次 include 或 downcast，就会重新长出「物理关那条路没有报告对象」那类分支。
 """
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import json
 import math
 import os
@@ -38,7 +40,8 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import fixture_bytes  # noqa: E402  资产读写的唯一实现：判据只读夹具，改动只在副本上
-from test_13_gui_shell import gui_environment, text_of  # noqa: E402
+from test_13_gui_shell import (gui_environment, launch_key, produces_product,  # noqa: E402
+                                text_of, SAME_COMMAND)
 
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
 MODEL = os.path.join(FIXTURES, "single-joint-pendulum.pmx")
@@ -64,6 +67,8 @@ SEARCH_WINDOW = 2
 # ------------------------------------------------------------------ GUI 时间轴探针
 
 def run_gui(*argv, **kwargs):
+    """起一次窗口进程。**只读**命令逐字一样就只起一次窗口（记忆是全仓唯一一份，在
+    `test_13_gui_shell` 里；票 18 第 1 项）：读数只由被测二进制与那一行 argv 决定。"""
     timeout = kwargs.pop("timeout", 600)
     if kwargs:
         raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
@@ -73,8 +78,14 @@ def run_gui(*argv, **kwargs):
     env["QT_QPA_PLATFORM"] = "offscreen"
     for name in ("MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_TIMELINE_WRITE_EDIT"):
         env.pop(name, None)
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
+    key = launch_key(environment.exe, argv, env)
+    if key in SAME_COMMAND:
+        return SAME_COMMAND[key]
+    proc = subprocess.run([environment.exe, *argv], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+    if not produces_product(argv):
+        SAME_COMMAND[key] = proc
+    return proc
 
 
 def timeline_dump(name, *argv):

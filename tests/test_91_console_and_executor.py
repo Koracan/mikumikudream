@@ -18,6 +18,8 @@
 
 每个 launcher 都**前置 Qt 的 bin 目录**（environment.qt_bin）：判据不许依赖跑它那台机器的 PATH。
 """
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import ast
 import os
 import re
@@ -31,6 +33,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 from test_59_window_wiring import gui_environment  # noqa: E402
+from test_13_gui_shell import launch_key, produces_product, SAME_COMMAND  # noqa: E402
 
 TMP = os.path.join(ROOT, "build", "test-tmp", "t90-console-executor")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
@@ -93,8 +96,15 @@ def run_gui(*argv, **kwargs):
     for name in ("MMDM_FILE_DIALOG_ANSWERS", "MMDM_UI_LANG", "MMDM_UI_LANG_CLICKS"):
         env.pop(name, None)
     env.update(extra)
-    return subprocess.run([environment.exe, *argv], capture_output=True, text=True,
+    #   只读命令逐字一样就只起一次窗口（票 18 第 1 项）：记忆是全仓唯一一份，在 test_13_gui_shell 里。
+    key = launch_key(environment.exe, argv, env)
+    if key in SAME_COMMAND:
+        return SAME_COMMAND[key]
+    proc = subprocess.run([environment.exe, *argv], capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=ROOT)
+    if not produces_product(argv):
+        SAME_COMMAND[key] = proc
+    return proc
 
 
 def run_ops(*ops):

@@ -16,6 +16,8 @@
 * 每一条守护都配一条反证：把某一族那句话改一个词 / 从一张表里摘掉一个成员 / 让某一族多声明
   一个它不接受的参数，同一个判定必须红并点名它。
 """
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import os
 import re
 import sys
