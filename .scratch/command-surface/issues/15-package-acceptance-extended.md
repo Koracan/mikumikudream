@@ -57,3 +57,35 @@
   并且**证明方式要能抓住这件事**：在 PATH 里没有 Qt 的 shell 里跑绿 + 一条「弹掉一个真被用到的 dll 必须红」的反证。
   顺带记一条方法：**「PATH 里没有 Qt」应当成为收尾时的一个常规读数** —— 它一次就抓出两条环境依赖。
 
+- 2026-10-04（票 15 落地时对上面那条二选一的**结论**）：**(b)** —— 明确接受「只有菜单那一节按语言」，
+  并让判据**只**判那一节；散文与其余各节是同一份中文（英文那份的说明文字仍是中文）。
+  落点：`tools/check_portable.py` 的 `check_readme_language_scope()` —— 它把那个范围变成**可判的事实**：
+  每种语言的那一份与第一种语言的那一份**逐行**比，不同的行**只**许落在菜单那一节里（散文哪天也按语言
+  翻了，这条红并点名那些行，那时连同文档一起改成 (a)，而不是让判据假装判了整份）。
+  判在 `tests/test_15_packaged_acceptance_extended.py` 的
+  `ThePackagedCatalogDrivesTheWindowTest.test_the_readme_language_scope_is_exactly_the_menu_section`；
+  `docs/build/portable.md` 的验收一节写明了这件事。
+
+- 2026-10-04（票 15 对票 06 那条环境依赖的处置，本机实测）：**只「把 Qt 的 bin 前置」不够，而且不够
+  的原因比票面写的更深一层**。同一棵 portable-build 树、同一个 exe 实测：PATH 里有 Qt ⇒ 14 个候选；
+  PATH 里没有 Qt ⇒ 13 个；而**只**把 pin 的那一份 Qt 的 bin 放进 PATH ⇒ 仍然只有 13 个 —— 那个多出来的
+  `dxcompiler.dll` **不是 pin 的那一份 Qt 带出来的**（`$QT/bin` 里没有它），是 windeployqt 从 PATH 上
+  **别的**东西里找到的：把另一份 Qt 的 bin 或 Windows SDK 的 bin 放进 PATH 它就出现，去掉它就不出现。
+  于是「PATH 上恰好装了另一份 Qt」也是一条环境依赖，而它与我们要打包的那一份毫无关系。
+  处置：`tools/deploy_qt.py` 新增 `windeployqt_env()`，**PATH 只留 pin 的那一份 Qt 的 bin，不继承
+  调用者的**（其余环境变量照常继承）。处置后实测：真实环境与净化环境给出**同一个**候选清单与同一个 rc。
+  **旧判据跟着新事实改了**（不留第二套兼容路径）：
+  `tests/test_03_qt_whitelist.py` 里那条 `test_a_windeployqt_candidate_with_no_place_to_go_is_red`
+  整条重写成 `test_a_really_used_dll_dropped_from_the_whitelist_is_red` —— 它原来拿
+  `dxcompiler.dll` 做反证，而那个名字**不是我们 pin 的那一份 Qt 需要的**；现在改用 `Qt6Network.dll`
+  （控制端口走的就是它，**确定**会被列出来），所以那条反证与机器无关。
+  `common.QT_DROPPED["dxcompiler.dll"]` 这一条**按名字留着**（windeployqt 在某些环境下列它时它得有
+  去处，否则打包红），但理由改写成事实（它不是 pin 的那一份带出来的），且判据不再依赖它出现。
+  票面要求的**证明方式**两条都在：
+  ①「PATH 里没有 Qt 的 shell 里跑绿」= `test_the_candidates_do_not_depend_on_the_machine_path`
+  （净化环境里候选清单与结论必须与真实环境逐字相同）与 `test_15` 的 proof_8 前半；
+  ②「弹掉一个真被用到的 dll 必须红」= `test_a_really_used_dll_dropped_from_the_whitelist_is_red`
+  与 `test_15` 的 proof_8 后半。
+  隔离复跑（PATH 只有 Windows 那两个目录 + CPython，`MMDM_QT_ROOT` 显式给）：`test_03_qt_whitelist`
+  **8 绿 0 红**（处置前同一环境是 6 绿 1 红）。
+

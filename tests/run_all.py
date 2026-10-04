@@ -514,6 +514,9 @@ FULL_TIER_ONLY = {
     "test_93_control_port_notices_in_the_package": "包内 README 的控制端口那一节与包里那个二进制自己的"
         " --help 对账：证据是**打包产物**；它在快档会让整跑每次先打一次包 + 先建一份便携构建，"
         "而这一条判的是发布物，所以它与其余打包判据一起进全量档",
+    "test_15_packaged_acceptance_extended": "包验收的新三面：新入口名的窗口路径、包内文档与包里那个 exe 的出口"
+        "双向对账、净化环境里真的连得上的控制端口（每一条都要起包里那个 exe，最贵的一档）；"
+        "证据是**打包产物**，所以与其余打包判据一起进全量档",
 }
 
 #: 需要打包产物的模块：整跑开始时打一次包，之后这些模块只读它（名单与 tests/ 下的调用点要对得上）。
@@ -526,6 +529,8 @@ PACKAGE_STAGE_CONSUMERS = {
     "test_69_strings_point_at_real_things": "它判关于框点名的东西真的在包里",
     "test_84b_packaged_api_doc": "包里那份 Python API 文档：它判「文档 == 那个二进制 --api-json」"
         "与随包文本的双向白名单，证据就是打包产物（且要跑包里那个 exe 一次）",
+    "test_15_packaged_acceptance_extended": "包验收的新三面：新入口名的窗口路径、净化环境里渲染的是包内那份"
+        "界面文案目录、控制端口在净化环境里真的连得上 —— 三条都要**起包里那个 exe**（证据是打包产物）",
 }
 
 TIER_FAST = "fast"

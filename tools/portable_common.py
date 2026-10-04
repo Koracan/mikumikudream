@@ -84,10 +84,20 @@ QT_EXTRA = {
 }
 
 #: windeployqt 会列出来、我们**明确不收**的东西 —— 每一条都要写清理由（否则下一个读的人只能猜）。
+#:
+#: ★ 票 15 改过这一份 ★ windeployqt 的候选清单**由它看到的 PATH 决定**（它靠 PATH 解析依赖），
+#: 而实测那多出来的 dxcompiler.dll **不是 pin 的那一份 Qt 带出来的**（$QT/bin 里没有它）——
+#: 它是 windeployqt 从 PATH 上别的东西里找到的（"D:\Program Files\Video2X Qt6"、Windows SDK 的
+#: bin）。所以 "dxcompiler.dll" 这一条**按名字留着**（windeployqt 仍可能在某些环境下列它，那时它
+#: 必须有去处，否则打包红），但**判据不再依赖它出现**：tools/deploy_qt.py 的 windeployqt_env()
+#: 把 PATH 收成只有 pin 的那一份 Qt 的 bin，于是清单与机器无关。
 QT_DROPPED = {
     "dxcompiler.dll":
-        "Qt 安装里没有它（windeployqt 列了但取不到）；实测 Qt6Gui 只从系统导入 d3d11/dxgi/d3d12，"
-        "没有独立的 RHI 插件。缺它到底行不行由净化环境里的**出图**来判（票 03 / 09），不靠推理。",
+        "它**不是 pin 的那一份 Qt 带出来的**（本机 $QT/bin 里没有它；windeployqt 是在 PATH 上的"
+        "另一份 Qt / Windows SDK 里找到它的），而且 pin 的那一份安装里也取不到；实测 Qt6Gui 只从"
+        "系统导入 d3d11/dxgi/dx12，没有独立的 RHI 插件。缺它到底行不行由净化环境里的**出图**来判"
+        "（票 03 / 09），不靠推理。按名字留着是因为 windeployqt 在某些环境下仍会列它 —— 那一刻"
+        "它得有去处，否则打包红（它不再出现也不影响：工具的 PATH 已经固定）。",
     "sqldrivers/":
         "我们用不到 Qt SQL：白名单之外，整目录不收（体积与攻击面都省了）。",
     "translations/":
@@ -696,6 +706,17 @@ def walkthrough_section(actions):
             "\n"
             "%s\n" % (README_WALKTHROUGH_HEADING, body))
 
+
+# ============================ 控制端口的线协议（票 15 在包验收里用） ============================
+#
+# 这两格是**判据**这一侧读包内那个 GUI 时认的东西；产品那一份在
+# src/gui/control_port.cpp（control_port_loopback_address() / control_port_protocol()）。
+# 判据按**字面量**比，不从产品那边解析 —— 判据读的是"包解压出来之后能连上"，不是"源码里写着什么"。
+
+#: 只绑回环（用户故事："别的机器连不上"）。判据拿它比那一行报出来的绑定地址。
+LOOPBACK_ADDRESS = "127.0.0.1"
+#: 线协议版本（响应里 protocol 那一格）。
+PORT_PROTOCOL = "mmdm.control/1"
 
 # ============================ 包内 README 的"控制端口"那一节 ============================
 #

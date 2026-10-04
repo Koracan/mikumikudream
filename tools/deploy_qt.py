@@ -120,17 +120,49 @@ def windeployqt_path(qt_root):
     return os.path.join(qt_root, "bin", "windeployqt.exe")
 
 
-def windeployqt_candidates(qt_root, exe, timeout=600):
+def windeployqt_env(qt_root, base=None):
+    """起 windeployqt 用的环境：**PATH 只留 pin 的那一份 Qt 的 bin**（票 15 Comments 的实测）。
+
+    为什么必须**完全自己给**、而不是继承调用者的 PATH —— 两件事都会改掉候选清单（本机实测）：
+
+      ① windeployqt 靠 PATH 解析它自己的依赖。调用者（判据 / 打包脚本）的 PATH 上没有 Qt 时它
+         仍然能跑，但它列出来的候选从 14 个掉到 13 个 —— 于是「把 dxcompiler.dll 从 QT_DROPPED
+         里拿掉 ⇒ 必须 rc=2」这一条**根本没发生**（那个名字压根没被列出来），交叉核对于是报
+         「双向核对通过」并返回 rc=0：判据红，而它本该抓住的正是「自己被环境吃了」这件事。
+      ② 更隐蔽的一层（本机实测）：候选清单里那个 dxcompiler.dll **不是我们 pin 的那一份 Qt 带
+         的**（$QT/bin 里没有它），它是 windeployqt 从 PATH 上的**别的东西**里找到的 ——
+         本机是 \"D:\\Program Files\\Video2X Qt6\" 与 Windows SDK 的 bin。于是「PATH 上恰好
+         装了另一份 Qt」也会改掉清单，而它与我们要打包的那一份毫无关系。
+
+    所以 PATH 只给 pin 的那一份 Qt 的 bin（windeployqt 与它要用的 Qt6Core.dll 等都在那儿），
+    **不继承**调用者的 PATH；其余环境变量照常继承（base 给什么就是什么）。候选清单于是只由
+    「pin 的那一份 Qt + 我们那个 exe」决定，与跑它那台机器无关。
+
+    反向的那条纪律见 tests/test_03_qt_whitelist.py 与 tests/test_15_packaged_acceptance_extended.py：
+    「PATH 里没有 Qt 时那条臂仍然绿」+「弹掉一个真被用到的 dll 必须红」。
+    """
+    env = dict(os.environ if base is None else base)
+    env["PATH"] = os.path.abspath(os.path.join(qt_root, "bin"))
+    return env
+
+
+def windeployqt_candidates(qt_root, exe, timeout=600, base=None):
     """跑 `windeployqt --dry-run --list relative <exe>`。-> (候选名列表, 原始输出)。
 
     windeployqt 会往 stdout 前面打一个进度点（实测：第一行是 `.Qt6Core.dll`），所以逐行
     `lstrip(".")` 之后再判 —— 不这么做的话白名单里第一条永远"没被列出来"，交叉核对就假红。
+
+    PATH 由 windeployqt_env() 自己给（**只有** pin 的那一份 Qt 的 bin）：windeployqt 靠 PATH
+    解析依赖，吃调用者的 PATH 会让候选清单随机器变（本机实测 13 / 14 / 15 三种，见 windeployqt_env
+    的注释）。base 传进来的只是「其余环境变量」（判据要证明自己在没有 Qt 的 PATH 里也成立时，
+    传净化环境 + 一个会被忽略的 PATH，见 tests/test_03_qt_whitelist.py）。
     """
     tool = windeployqt_path(qt_root)
     if not os.path.isfile(tool):
         return [], "找不到 windeployqt：%s" % tool
     try:
         proc = subprocess.run([tool, "--dry-run", "--list", "relative", exe],
+                              env=windeployqt_env(qt_root, base=base),
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
@@ -171,14 +203,17 @@ def source_label(rel):
     return "<Qt 安装根>/bin/%s" % rel
 
 
-def crosscheck(qt_root, exe):
+def crosscheck(qt_root, exe, base=None):
     """白名单 vs windeployqt 的**双向**核对。-> (rc, [行])。
 
     会失败的路径（两条都有）：
       * 白名单里多一个 windeployqt 没列的东西 ⇒ 红（我们收了一个 Qt 不认为需要的文件）；
       * windeployqt 列了一个既不在白名单、也不在 QT_DROPPED 的东西 ⇒ 红（Qt 的需求变了，人要来做决定）。
+
+    base 是"调用者的其余变量"（默认 = 真实环境）；判据要证明自己在**没有 Qt 的 PATH** 里也成立时
+    传净化环境 —— 见 tests/test_03_qt_whitelist.py 的那条常规读数（票 15 Comments 的处置）。
     """
-    listed, blob = windeployqt_candidates(qt_root, exe)
+    listed, blob = windeployqt_candidates(qt_root, exe, base=base)
     lines = ["[INFO] windeployqt 列出 %d 个候选（%s）" % (len(listed), windeployqt_path(qt_root))]
     if not listed:
         return 2, lines + ["[FAIL] windeployqt 一个候选都没列出来：%s"
@@ -218,13 +253,13 @@ def crosscheck(qt_root, exe):
     return 0, lines
 
 
-def cli_is_qt_free(cli_exe, qt_root):
+def cli_is_qt_free(cli_exe, qt_root, base=None):
     """CLI **必须不链 Qt**（spec 明说保留两个 exe 的好处就是这个）。-> (rc, [行])。
 
     判据不是"看一眼 CMakeLists"，而是问 windeployqt：它读导入表，不是 Qt 程序时会直说
     「does not seem to be a Qt executable.」。真的链了 Qt 就会列出候选 —— 那时这条红并点名。
     """
-    listed, blob = windeployqt_candidates(qt_root, cli_exe)
+    listed, blob = windeployqt_candidates(qt_root, cli_exe, base=base)
     if listed:
         return 2, ["[FAIL] CLI（%s）链了 Qt：windeployqt 列出了 %s —— CLI 不链 Qt 是两个 exe"
                    "分开留着的全部理由（无头场景）" % (cli_exe, ", ".join(listed))]

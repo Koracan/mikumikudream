@@ -105,7 +105,7 @@
 
 ## 依赖清单（每项都有判据）
 
-- **Qt 6.11.2（qtbase）**：白名单在 `tools/portable_common.py` 的 `QT_DLL_WHITELIST` + `QT_PLUGIN_WHITELIST`（逐文件列）。取候选用 `windeployqt --dry-run --list relative`，然后双向核对：白名单里每一条要么在候选里、要么在 `QT_EXTRA` 里有理由；它列的每一条要么在白名单里、要么在 `QT_DROPPED` 里有理由（多余一条就红）。不收 `sqldrivers/`、`translations/`、`dxcompiler.dll`、`d3dcompiler_47.dll`、一切 Qt debug DLL。Qt 版本由 `tools/verify_qt.py` 判（读安装记录并核每个必需文件的 sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单里并写明理由（GUI 在 `QT_QPA_PLATFORM` 为空时自己设 offscreen，只收 qwindows 的包起不来）。
+- **Qt 6.11.2（qtbase）**：白名单在 `tools/portable_common.py` 的 `QT_DLL_WHITELIST` + `QT_PLUGIN_WHITELIST`（逐文件列）。取候选用 `windeployqt --dry-run --list relative`，**环境由 `tools/deploy_qt.py` 的 `windeployqt_env()` 自己给：PATH 只留 pin 的那一份 Qt 的 `bin`，不继承调用者的** —— windeployqt 靠 PATH 解析依赖，吃调用者的 PATH 会让候选清单**随机器变**（本机实测 13 / 14 / 15 三种；那多出来的 `dxcompiler.dll` 甚至不是 pin 的那一份 Qt 带出来的，是 windeployqt 在 PATH 上的另一份 Qt / Windows SDK 里找到的）。然后双向核对：白名单里每一条要么在候选里、要么在 `QT_EXTRA` 里有理由；它列的每一条要么在白名单里、要么在 `QT_DROPPED` 里有理由（多余一条就红）。不收 `sqldrivers/`、`translations/`、`dxcompiler.dll`、`d3dcompiler_47.dll`、一切 Qt debug DLL。Qt 版本由 `tools/verify_qt.py` 判（读安装记录并核每个必需文件的 sha256），打包时调用它。`platforms/qoffscreen.dll` 必须在白名单里并写明理由（GUI 在 `QT_QPA_PLATFORM` 为空时自己设 offscreen，只收 qwindows 的包起不来）。
 - **CPython（兼容性 pin = `3.14` 系列）**：判据是**系列**（major.minor）—— 嵌入那份运行时的 ABI 与标准库形状由它决定，pin 的唯一来源是 `tools/verify_python_pin.py` 的 `PIN_SERIES`；**同一系列里换 patch 放行**（报告里照原样打出实际解释器的完整版本，那是事实）。
 - **我们随附的那一份（事实）= CPython 3.14.6**：官方 Windows embeddable 包（python.org），归档名 `python-3.14.6-embed-amd64.zip`，sha256 `df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c`（12,570,832 字节），取自 https://www.python.org/ftp/python/3.14.6/ 。取回：`mise run fetch_python_embed`。**这一份是事实，不是 pin**：它的身份是这把 sha256（`tools/python_embed.py` 的 `SHIPPED_VERSION` / `PUBLISHED_SHA256`）—— 发布物的可复现性靠它自己的哈希，不靠 pin。
 - **VC++ 运行库**：MSVCP140.dll / MSVCP140_1.dll / MSVCP140_2.dll / VCRUNTIME140.dll / VCRUNTIME140_1.dll，取自 `[VS]\VC\Redist\MSVC\<工具集版本>\x64\Microsoft.VC*CRT\`。版本规则：不旧于工具集（主版本相同、次版本不低于），判据是运行库自己的 VERSIONINFO 与工具集目录名对账；全包 `vcruntime*.dll` 每个名字恰好一份（embeddable 包自带的那一份按版本去重删掉）。`tools/deploy_crt.py` 每次打包都重新读工具集版本并判版本规则。来源写进包内 `manifest.json` 的 crt 一节，用相对形态（`<Redist>/x64/Microsoft.VC145.CRT/<文件>`）—— 构建机的绝对路径不许进包。
@@ -125,35 +125,67 @@
 
 ## 净化环境验收（本地就能跑，不需要第二台干净机器）
 
-    <python> tests/run_all.py --pattern "test_06_portable_package.py" --mmdm build\mmdm.exe
+    <python> tests/run_all.py --tier full --pattern "test_06_portable_package.py|test_15_packaged_acceptance_extended.py" --mmdm build\mmdm.exe
 
 那批用例自己会：把 zip 解到**仓库外**、剥掉 PATH 上的 Qt/Python、清空所有 `MMDM_*` 变量、cwd 定在干净区，然后跑：
 
 - CLI：`--version` / `--python-info`（必须说 `python home source: portable`）/ `--data-dir`（数据根 = 解压位置）；
 - 一次**完整烘焙**：把 `assets/fixtures/single-body-drop.{pmx,vmd}` 拷到仓库外再喂给包里的 `mmdm.exe bake ...`，产物落仓库外，并核对它的 manifest 里没有仓库路径；
 - GUI：`--smoke-test`（整棵控件树）+ `--screenshot 640x480`（真的出图：PNG 的 IHDR 宽高等于请求的尺寸、颜色数 > 8、报告里 `nonblank=true`）；
-- **窗口路径**：解压出来的 `MikuMikuDream.exe` 跑 `window_probe --op ...`（内部入口），**真的** `QAction::trigger()` 那几个
+- **窗口路径**：解压出来的 `MikuMikuDream.exe` 跑 `window_probe --op ...`（**新入口名**，不是旧的
+  `--window-probe` 形态 —— 旧形态那个二进制已经点名拒绝了），**真的** `QAction::trigger()` 那几个
   **菜单项** —— 导入 PMX → 导入 VMD → 擦洗 → 存工程 → 读工程 → 新建；判 ① 会话里有模型有动作且
   **活末帧 == 动作末帧**；② 擦洗 ⇒ **要上传的那批字节的 sha256 变**；③ 工程文件 存 → 读 ⇒
   **同一帧同一批字节逐字相同**（外加：回到第 0 帧时指纹与第 0 帧那一份逐字相同）。输入
   （`assets/fixtures/single-body-drop.{pmx,vmd}`，按资产自己的清单核对 sha256）**从包外**带进去、
-  cwd 在包外；跑不起来 / 某一步点名拒绝 ⇒ **红**（不是 skip）。
+  cwd 在包外；跑不起来 / 某一步点名拒绝 ⇒ **红**（不是 skip）；
+- **界面文案目录真的被读到了**（`check_catalog_rendering`）：**每种语言**各跑一次，窗口标题 /
+  菜单标题 / 面板标题三处读数与**包内那份** `i18n/catalog.tsv` 里同一种语言的文本逐字相同，且
+  **不是 key**（回落成 key 时红并点名是哪一格）；
+- **控制端口在净化环境里真的连得上**（`check_control_port_in_purified_env`）：**不带任何 flag**
+  起包里那个 GUI（"新装" = 没有偏好文件 ⇒ 默认开），读 stdout 那一行 `[PORT]`，用**只用标准库
+  socket** 的客户端连上去、发一条 `{"op":"status"}`、收一条 JSON 响应；端口号永远是**产品报的
+  那个**，判据从不假定某个固定端口是空的。偏好开关那一档（`check_control_port_preference_off`）
+  先原样开一次证明那个号上**确实有人在听**，再把 `config/control-port` 写成 `off` 重开一次，断言
+  那一行明说 `listening=0` 并点名是那份偏好文件决定的，且连那个号**真的被拒绝**（看得见的失败）。
+  两族都跑**包的一份副本**（净化环境里没有 `MMDM_DATA_DIR`，数据根跟着 exe 走 —— 就地跑会在包里
+  写下运行期文件，那是判据改了被它判的东西）。
+
+判据里那几条的反证都改坏**包**（不是改判据自己）：删包内文档、删/掏空包内那份文案目录、把包里那个
+GUI 换成 CLI、在数据根里预置一份 `control-port = off`。每一条都必须红并点名改坏的是哪一样，
+复原之后转绿 —— `tests/test_15_packaged_acceptance_extended.py` 的 `TheCounterProofSetTest`。
+
+### README 的「按语言」范围：只有菜单那一节
+
+包里每种语言一份 README，而**按语言的只有菜单那一节**（菜单名从目录取）；散文与其余各节是**同一份
+中文** —— 英文那份的说明文字仍是中文。这是票 12 登记的那条二选一的**结论 (b)**，不是待办。
+`check_readme_language_scope` 把这个范围变成可判的事实：每种语言的那一份与第一种语言的那一份
+**逐行**比，不同的行**只**许落在菜单那一节里。哪天有人把散文也按语言翻了，那条判据会红并点名那些行
+—— 那时要连同本文档一起改成 (a)（散文也进一份按语言的来源），而不是让判据假装判了整份。
 
 手工跑一遍：
 
     <python> tools\pack_portable.py --exe-dir build\portable-build
     <python> tools\check_portable.py --root build\dist\stage\MikuMikuDream-0.1.0-win64-portable
 
-## 窗口路径也是打包门槛
+## 窗口路径、界面文案与控制端口也都是打包门槛
 
 `mise run pack` → `tools/pack_portable.py` 在**打 zip 之前**跑 `tools/check_portable.py` 的全部判据，
-最后两条是"这棵树**点得动**吗"：
+最后几条是"这棵树**用得起来**吗"（都要真的起包里那个 exe）：
 
 1. **窗口路径**：净化环境里真的走一遍上面那 8 条 op（`check_portable.check_window_path()`）；
-2. **README 的那一节**：包内 `README.txt` 的"怎么把一个模型和一段动作装上（照着做）"与
-   **包里那个二进制自己**报的 `app_actions()` 逐字一致（`check_portable.check_readme_walkthrough()`）。
+2. **README 的那一节**：包内每一份语言版的 README 里"怎么把一个模型和一段动作装上（照着做）"与
+   **包里那个二进制自己**用**同一种语言**报的 `app_actions()` 逐字一致
+   （`check_portable.check_readmes()` / `check_readme_walkthrough()`），以及**按语言的范围**
+   （`check_readme_language_scope()`，见上一节）；
+3. **新入口名**：那条 op 脚本走的是 `MikuMikuDream.exe window_probe ...`（**入口名**），旧的
+   `--window-probe` 形态必须被那个二进制**点名拒绝**（`check_window_path_entry_name()`）；
+4. **界面文案目录真的被读到了**：每种语言各一次，窗口标题 / 菜单 / 面板标题三处读数 = 包内那份
+   `i18n/catalog.tsv` 的文本（不是 key）（`check_catalog_rendering()`）；
+5. **控制端口**：净化环境里默认开、连得上、跑得通一条请求（`check_control_port_in_purified_env()`）；
+   偏好开关 off 之后连不上是**看得见的失败**（`check_control_port_preference_off()`）。
 
-⇒ 菜单没接上时**打不出包**（不是"先打出来、再等测试发现"）。单跑这两条：
+⇒ 菜单没接上、或者解压出来连不上的话**打不出包**（不是"先打出来、再等测试发现"）。单跑这几条：
 
     <python> tools\check_portable.py --root <包树> --no-dumpbin   # 全部判据（含窗口路径）
     <python> tools\check_portable.py --root <包树> --self-test    # 每条反证都在副本上真的跑一遍
