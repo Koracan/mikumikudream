@@ -474,6 +474,57 @@ def packaged_actions(root, language, timeout=WINDOW_PATH_TIMEOUT):
     return actions, []
 
 
+def packaged_help(root, language, timeout=WINDOW_PATH_TIMEOUT):
+    """包里那个 GUI 二进制自己的 --help 文本。-> (文本, [失败行])。
+
+    读不回�� ⇒ 空串 + 点名的失败行（调用方红，不许当成"帮助里没有这一段"）。
+    """
+    exe = os.path.join(os.path.abspath(root), common.GUI_PACKAGE_NAME)
+    if not os.path.isfile(exe):
+        return "", ["[FAIL] 读帮助：包里没有 %s" % common.GUI_PACKAGE_NAME]
+    work, tried = common.work_dir_outside(common.REPO_ROOT, root)
+    if work is None:
+        return "", ["[FAIL] 读帮助：造不出一个「包外/仓库外」的工作目录（找过：%s）" % "; ".join(tried)]
+    try:
+        proc = subprocess.run([exe, "--help"], capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", cwd=work, timeout=timeout,
+                              env=common.render_env(language))
+        blob = (proc.stdout or "") + (proc.stderr or "")
+        if proc.returncode != 0:
+            return "", ["[FAIL] %s --help 跑不起来（rc=%d）：%s"
+                       % (common.GUI_PACKAGE_NAME, proc.returncode,
+                          blob.strip().replace("\n", " | ")[:400])]
+    except (OSError, subprocess.SubprocessError) as exc:
+        return "", ["[FAIL] %s --help 跑不动：%s" % (common.GUI_PACKAGE_NAME, exc)]
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    if not blob.strip():
+        return "", ["[FAIL] %s --help 一个字都没印出来" % common.GUI_PACKAGE_NAME]
+    return blob, []
+
+
+def control_port_notice_ids(help_text):
+    """帮助里那一段 notices -> [id]（那一段不在 ⇒ []，调用方据此判红）。
+
+    ★ 这是那些 notice id 的**唯一出口**（那个二进制自己报的）★ —— 与菜单那一节同一条纪律。
+    """
+    ids = []
+    inside = False
+    for line in help_text.splitlines():
+        if line.strip() == common.CONTROL_PORT_HELP_HEADING:
+            inside = True
+            continue
+        if not inside:
+            continue
+        if not line.startswith(common.CONTROL_PORT_HELP_PREFIX):
+            break
+        name, separator, text = line.strip().partition(": ")
+        if not separator or not text.strip():
+            break
+        ids.append(name)
+    return ids
+
+
 def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_source=None):
     """读探针的原始输出，判那三件事（+ 新建）。-> [行]（有 [FAIL] ⇒ 红）。"""
     lines = []

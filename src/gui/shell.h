@@ -103,6 +103,13 @@ public:
     HelpDisplayReport help_display_report() const;
     QString help_panel_text() const;
 
+    //   控制端口在状态栏那一格（**报出点之一**）。界面文案走语言目录，端口号本身是接口文本。
+    //   关掉端口时这一格说明白「为什么没开」—— 关掉必须是**看得见**的。
+    void set_control_port_text(const QString& text);
+    QString control_port_text() const;
+    //   状态栏此刻真的印着的那一行（活控件读数，不是缓存的一份）。
+    QString statusbar_message() const;
+
     void set_export_progress_observer(std::function<void(const AppExportProgress&)> observer);
     struct ExportProgressFeedback {
         bool wired = false;             // 回调装上了没有（$MMDM_EXPORT_PROGRESS=off ⇒ false）
@@ -143,6 +150,7 @@ private:
     QTreeWidget* outliner_tree_ = nullptr;     // 键位契约里那一个（面板粘在它上面）
     QStatusBar* status_ = nullptr;
     QToolButton* status_language_ = nullptr;   // 状态栏常驻那一格：现在用的是哪一种语言（点一下换）
+    QLabel* status_port_ = nullptr;              // 状态栏常驻那一格：控制端口在几号（报出点之一）
     int language_hook_ = -1;
     QDockWidget* dock_help_ = nullptr;
     QPlainTextEdit* help_text_ = nullptr;

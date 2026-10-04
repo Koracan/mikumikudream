@@ -52,6 +52,8 @@ UI_TEXT_SITES = (
 
 #: 判据（2）扫的文件集，**双向**：装着调用点却不在这里 = 红；在这里却不再有调用点 = 红。
 SCAN_FILES = (
+    #   票 11：控制端口在状态栏那一格上写界面文案（tr()），另外那个注入的模态对话框也有窗口标题。
+    os.path.join("src", "gui", "control_port.cpp"),
     os.path.join("src", "gui", "console_panel.cpp"),
     os.path.join("src", "gui", "main.cpp"),
     os.path.join("src", "gui", "outliner.cpp"),

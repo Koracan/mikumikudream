@@ -496,6 +496,8 @@ FULL_TIER_ONLY = {
 #: 需要打包产物的模块：整跑开始时打一次包，之后这些模块只读它（名单与 tests/ 下的调用点要对得上）。
 PACKAGE_STAGE_CONSUMERS = {
     "test_03_qt_whitelist": "它拿包里的 Qt 文件与 windeployqt 的候选对账",
+    "test_92_control_port": "它判包内 README 的控制端口那一节：证据是**打包产物**（那一节由包里那个"
+        "二进制自己的 --help 渲染）",
     "test_04_crt_app_local": "它判包里只能有一份 vcruntime，证据就是打包产物",
     "test_06_portable_package": "它整包验收：解包、清单、跑包内的 exe",
     "test_69_strings_point_at_real_things": "它判关于框点名的东西真的在包里",

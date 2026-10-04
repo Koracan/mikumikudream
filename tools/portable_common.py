@@ -697,6 +697,81 @@ def walkthrough_section(actions):
             "%s\n" % (README_WALKTHROUGH_HEADING, body))
 
 
+# ============================ 包内 README 的"控制端口"那一节 ============================
+#
+# ★ 同一个道理：**这一节是生成的**，生成源是包里那个二进制自己的 `--help` ★
+#   端口的那三条事实（没有鉴权 / 只绑回环 / 不是安全边界）住在 C++ 那一份声明表里
+#   （src/gui/control_port.cpp 的 control_port_notices()），帮助把每一条渲染成
+#   "    <id>: <text>"。这里把 **id** 从那份帮助里读回来，只写**每个 id 的一句人话**（中文），
+#   于是「文档说的那几条」与「程序自己报的那几条」是**同一个集合**，多一条少一条都红。
+
+#: 那一节的标题（生成与判据取的是**同一个**常量）。
+CONTROL_PORT_HEADING = "控制端口（GUI 一启动就开着）"
+#: 帮助里那一段的形状："    <id>: <text>"（四格缩进）。
+CONTROL_PORT_HELP_PREFIX = "    "
+CONTROL_PORT_HELP_HEADING = "notices:"
+#: README 里每一行的形状："  - <id> —— <人话>"。
+CONTROL_PORT_PREFIX = "  - "
+CONTROL_PORT_SEPARATOR = " —— "
+
+#: notice id -> 那一句人话（键是**稳定 id**，与 C++ 那一份声明表逐字相同）。
+CONTROL_PORT_NOTES = {
+    "no-authentication":
+        "这个端口**没有鉴权**：没有口令、没有令牌、没有任何登录 —— 本机任何一个进程都能连上来"
+        "驱动这个会话",
+    "loopback-only":
+        "它**只绑 127.0.0.1**：别的机器连不上（端口号在状态栏、启动那一行 stdout、"
+        "以及数据目录 config\\control-port.json 里都能看到）",
+    "not-a-security-boundary":
+        "它**不是安全边界**：它不挡任何东西，只是让同一个会话在本机可以被脚本驱动 —— "
+        "别拿它当隔离层",
+}
+
+
+def control_port_notes_problems(ids):
+    """双向：二进制报的那些 id 里有没有一句人话（没有 ⇒ 打包红，逼着人补文档）。"""
+    lines = []
+    for name in ids:
+        if not str(CONTROL_PORT_NOTES.get(name, "")).strip():
+            lines.append("[FAIL] README 的控制端口那一节没有 %s 的一句人话（那个二进制自己报了这一条 ⇒ "
+                         "读者该看到它）" % name)
+    return lines
+
+
+def control_port_lines(ids):
+    """[(id, 人话)] -> 那一节里的每一条（id 与人话之间用同一个分隔符，判据按它解析）。"""
+    return [CONTROL_PORT_PREFIX + name + CONTROL_PORT_SEPARATOR + CONTROL_PORT_NOTES[name]
+            for name in ids]
+
+
+def control_port_section(ids):
+    if not ids:
+        return ""
+    body = "\n".join(control_port_lines(ids))
+    return "\n%s\n%s\n" % (CONTROL_PORT_HEADING, body)
+
+
+def readme_control_port_ids(text):
+    """包内 README 那一节 -> [id]（那一节不存在 ⇒ None）。"""
+    found = None
+    for line in text.splitlines():
+        if line.strip() == CONTROL_PORT_HEADING:
+            found = []
+            continue
+        if found is None:
+            continue
+        if not line.startswith(CONTROL_PORT_PREFIX):
+            if line.strip():
+                found = None
+            continue
+        item = line[len(CONTROL_PORT_PREFIX):]
+        name, separator, note = item.partition(CONTROL_PORT_SEPARATOR)
+        if not separator or not note.strip():
+            raise AssertionError("README 的控制端口那一节有一行不是 \"  - <id> —— <人话>\"：%r" % line)
+        found.append(name)
+    return found
+
+
 def readme_walkthrough(text):
     """把 README 里那一节解析成 [(显示文本, 人话)]；没有那一节 ⇒ None。
 

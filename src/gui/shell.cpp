@@ -313,6 +313,14 @@ MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
     status->setObjectName(QString::fromUtf8("mmdm_statusbar"));
     status_ = status;
 
+    //   控制端口那一格（**报出点之一**）：常驻件，所以它不会与会话那一行抢位置。
+    //   端口还没开起来时它是空的（空 = 还没有端口，不是「端口号是 0」）。
+    QLabel* port_cell = new QLabel(status);
+    port_cell->setObjectName(QString::fromUtf8("mmdm_statusbar_port"));
+    port_cell->setText(QString());
+    status->addPermanentWidget(port_cell);
+    status_port_ = port_cell;
+
     // 状态栏那一格**点一下就换语言**（zh <-> en）：用户要的「改语言不用重启」就是这一下。
     QToolButton* language = new QToolButton(status);
     language->setObjectName(QString::fromUtf8("mmdm_statusbar_language"));
@@ -792,6 +800,20 @@ void MainWindow::on_export_progress(const AppExportProgress& event) {
         }
     }
     if (export_progress_observer_) export_progress_observer_(event);   // 探针那一份（同一条事件）
+}
+
+void MainWindow::set_control_port_text(const QString& text) {
+    if (status_port_ != nullptr) status_port_->setText(text);
+}
+
+QString MainWindow::control_port_text() const {
+    const QLabel* cell = findChild<QLabel*>(QString::fromUtf8("mmdm_statusbar_port"));
+    return cell != nullptr ? cell->text() : QString();
+}
+
+QString MainWindow::statusbar_message() const {
+    const QStatusBar* bar = findChild<QStatusBar*>(QString::fromUtf8("mmdm_statusbar"));
+    return bar != nullptr ? bar->currentMessage() : QString();
 }
 
 void MainWindow::set_export_progress_observer(std::function<void(const AppExportProgress&)> observer) {
