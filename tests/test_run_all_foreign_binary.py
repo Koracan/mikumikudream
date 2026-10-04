@@ -48,7 +48,7 @@ class ForeignBinaryTest(unittest.TestCase):
         self.assertIn("未跑 全量档 0 条", line)
         self.assertIn("mmdm_gui.exe 不是本次配置的 target", line)
         self.assertIn("未跑 1 条（test_aaa_window）", line)
-        self.assertIn('重建：cmd //c "tools\\build.bat"', line)
+        self.assertIn('重建：mise run build', line)
         self.assertIn("通过 1", line, "只有那个不碰它的模块算通过")
         self.assertNotIn("[FAIL] ", proc.stdout, "没跑就不许判它红")
         body = harness.result_body(proc)

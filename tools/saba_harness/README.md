@@ -1,4 +1,4 @@
-<!-- 本目录是**配方**（进 git）。构建时 tools/fetch_saba_harness.bat 会把这里的文件复制到
+<!-- 本目录是**配方**（进 git）。构建时 mise run fetch_saba_harness 会把这里的文件复制到
      <repo>/.dsh/vendor/saba-harness/ 再编译（CMakeLists 按自己的位置推 <repo>，所以必须在那一层）。
      校验器 tools/verify_saba_harness.py 会核对「部署的副本 == 这份配方」，改一边不改另一边就红。 -->
 
@@ -18,7 +18,7 @@
       saba_dump.cpp              oracle 可执行文件（MMDPhysics 走空实现）
       saba_physics_stub.cpp      物理空实现（见 §4）
       CMakeLists.txt             两个目标：saba_dump + MMDPhysics 的 Bullet 交叉编译校验
-      build.bat                  vcvars64 + VS 自带的 cmake/ninja；产物复制到本目录
+      （构建脚本不随部署分发：`mise run saba_harness_build` 在仓里）
       compare_bone_dumps.py      比较器（--tol/--json/--key/--exclude-bone/--shift/--fail-on-missing）
       selftest.py                plan §12 的三条自测（自比 / --shift 1 / 换动作；输入 = 库内样机）
       fidelity.py                把我们自己样机上记的基线逐条重测（对照表生成器）
@@ -34,11 +34,12 @@ harness 需要的那部分（`src/` + `external/glm/include` + `external/spdlog/
 
 ## 2. 构建配方（cmake/ninja 不在 PATH 上）
 
-    cmd /c "D:\Koracan\source\cpp\mikumikudream\.dsh\vendor\saba-harness\build.bat"
+    mise run saba_harness_build
 
-`build.bat` 做三件事（与 `tools/build.bat` 同一套路径与退出码纪律）：
+`tools/verify_saba_harness.py` 的 `build()` 做三件事（与仓里的构建入口共用 `tools/cmake_driver.py`）：
 
-1. `call "%MMDM_VCVARS%"`（默认 VS 18 Community 的 `vcvars64.bat`）并检查 `cl.exe` 真的在 PATH 上；
+1. `call "%MMDM_VCVARS%"`（默认 VS 18 Community 的 `vcvars64.bat`）并检查 `cl.exe` 真的在 PATH 上（这一步在 `tools/cmake_driver.py` 里，每条 cmake 命令行各包一次）；
+
 2. 用 VS 自带的 cmake/ninja（`Common7\IDE\CommonExtensions\Microsoft\CMake\...`）configure + build：
    `cmake -S <harness> -B <harness>\build -G Ninja -DCMAKE_MAKE_PROGRAM=<ninja> -DCMAKE_BUILD_TYPE=Release`；
 3. 把 `build\saba_dump.exe` 复制到本目录（测试找的就是这个路径）。
@@ -87,7 +88,7 @@ Update/Reset/Reflect/Add/Remove 全是 no-op、`GetDynamicsWorld()` 返回 nullp
 
 **但这不等于绕开 Bullet**：CMake 的第二个目标 `saba_mmdphysics_bullet_compile_check`
 把**上游原封的** `MMDPhysics.cpp` 对着仓库 vendored 的 Bullet 2.76（`third_party/bullet-2.76/src`）
-单独编一遍 —— plan §12 把这条当作对 vendoring 的**独立交叉验证**。`build.bat` 每次都编它
+单独编一遍 —— plan §12 把这条当作对 vendoring 的**独立交叉验证**。`saba_harness_build` 每次都编它
 （干净重建日志：`build/evidence/build_clean.log`，25/25 步，0 error）。
 
 ## 5. `compare_bone_dumps.py` 的契约
@@ -193,8 +194,9 @@ stride 1 取列 ⇒ 平移 Z 与旋转 x1 永远读成填充字节 0，nanoem �
 
 ## 9. 复跑（不重建仓库、不碰被 git 跟踪的文件）
 
-    # 1) 编 harness（cmake/ninja 不在 PATH 上，所以走 build.bat）
-    cmd /c "D:\Koracan\source\cpp\mikumikudream\.dsh\vendor\saba-harness\build.bat"
+    # 1) 编 harness（cmake/ninja 不在 PATH 上，所以走那条构建配方）
+
+    mise run saba_harness_build
     # 2) 比较器自测（该绿的绿、该红的红）
     <python> .dsh\vendor\saba-harness\selftest.py
     # 3) 旧基线对照表

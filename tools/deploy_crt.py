@@ -75,7 +75,7 @@ def toolset_version(root=common.REPO_ROOT):
     """工具集版本（例如 14.51.36231）：从构建真的用过的那条编译器路径里读。
 
     为什么不用 _MSC_VER：那是「编译器自称的版本」（19.51），与 Redist 目录名（14.51）不是同一套编号；
-    而**目录名**才是「这一份运行库配哪一套工具集」的写法。同一条路径 build.bat 也用它（同源）。
+    而**目录名**才是「这一份运行库配哪一套工具集」的写法。同一条路径构建入口也用它（同源）。
     """
     compiler = read_cache_entry("CMAKE_CXX_COMPILER:FILEPATH", root)
     if not compiler:

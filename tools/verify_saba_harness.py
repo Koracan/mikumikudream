@@ -2,7 +2,7 @@
 """saba oracle harness：**pin 只住在本文件**（与 tools/verify_*_vendor.py 同形状）。
 
 配方（**进 git**）：`tools/saba_harness/**` —— saba_dump.cpp / saba_physics_stub.cpp / CMakeLists.txt /
-                   build.bat / compare_bone_dumps.py / README.md / selftest.py / fidelity.py
+                   compare_bone_dumps.py / README.md / selftest.py / fidelity.py
 部署（**不进 git**）：`<vendor>/saba/**`          上游只读子集（src + external/glm + external/spdlog + LICENCE
                                                + REVISION.txt）
                      `<vendor>/saba-harness/**`  配方副本 + 构建产物 saba_dump.exe
@@ -38,6 +38,7 @@ REPO_ROOT = os.path.dirname(HERE)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import cmake_driver  # noqa: E402 —— 工具链解析只有一份实现
 import vendor_refs  # noqa: E402  —— vendor 根解析的**唯一**实现
 
 import hashing  # noqa: E402 —— 唯一的 sha256 实现（只算字节；见 ADR-0016）
@@ -53,7 +54,7 @@ REVISION_FILENAME = "REVISION.txt"
 
 RECIPE_DIRNAME = "saba_harness"
 RECIPE_FILES = (
-    "saba_dump.cpp", "saba_physics_stub.cpp", "CMakeLists.txt", "build.bat",
+    "saba_dump.cpp", "saba_physics_stub.cpp", "CMakeLists.txt",
     "compare_bone_dumps.py", "README.md", "selftest.py", "fidelity.py",
 )
 SABA_SUBTREES = ("src", os.path.join("external", "glm"), os.path.join("external", "spdlog"))
@@ -164,7 +165,7 @@ def revision_file_text():
         "(CMake target saba_mmdphysics_bullet_compile_check); the running exe swaps it",
         "for saba_physics_stub.cpp (physics must not write back into bones; see README.md).",
         "",
-        "Re-fetch and re-verify: cmd //c tools\\fetch_saba_harness.bat",
+        "Re-fetch and re-verify: mise run fetch_saba_harness",
         "pin lives in tools/verify_saba_harness.py (SABA_REV).",
         "",
     ]
@@ -232,15 +233,39 @@ def fetch(log=print):
 
 
 def build(log=print):
-    script = os.path.join(harness_dir(), "build.bat")
-    if not os.path.isfile(script):
-        raise vendor_refs.VendorRefFetchError("构建脚本不在（先 --fetch？）：%s" % script)
-    log("[INFO] 构建：%s" % script)
-    proc = subprocess.run(["cmd", "/c", script], cwd=harness_dir(),
-                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    out = proc.stdout.decode("utf-8", "replace")
-    if proc.returncode != 0:
-        raise vendor_refs.VendorRefFetchError("构建失败（rc=%d）：%s" % (proc.returncode, out[-2000:]))
+    """按配方构建部署副本，并把 saba_dump.exe 放到 tests 认的那个位置。
+
+    构建目录是 <harness>/build（在被 gitignore 的 .dsh 下，不进版本库）。**源码与 CMakeLists
+    随部署分发，构建命令不随**：它住在这里，`mise run saba_harness_build` 调的就是这一个函数
+    —— 取回脚本与任务脚本不许各写一份 cmake 命令行。
+    """
+    source = harness_dir()
+    recipe = os.path.join(source, "CMakeLists.txt")
+    if not os.path.isfile(recipe):
+        raise vendor_refs.VendorRefFetchError(
+            "配方还没部署（先 mise run fetch_saba_harness）：%s" % recipe)
+    try:
+        toolchain = cmake_driver.toolchain()
+    except cmake_driver.ToolchainMissing as exc:
+        raise vendor_refs.VendorRefFetchError("工具链不在（%s）：%s" % (exc.label, exc.path))
+    ok, detail = toolchain.compiler_present()
+    if not ok:
+        raise vendor_refs.VendorRefFetchError("vcvars 之后 PATH 上没有 cl.exe（%s）" % detail)
+    build_dir = os.path.join(source, "build")
+    log("[INFO] configure %s -> %s" % (source, build_dir))
+    rc = toolchain.run([toolchain.cmake, "-S", source, "-B", build_dir, "-G", "Ninja",
+                        '-DCMAKE_MAKE_PROGRAM="%s"' % toolchain.ninja,
+                        "-DCMAKE_BUILD_TYPE=Release"], cwd=source).returncode
+    if rc != 0:
+        raise vendor_refs.VendorRefFetchError("configure 失败（rc=%d）；没有尝试编译" % rc)
+    log("[INFO] build saba_dump + saba_mmdphysics_bullet_compile_check")
+    rc = toolchain.run([toolchain.cmake, "--build", build_dir], cwd=source).returncode
+    if rc != 0:
+        raise vendor_refs.VendorRefFetchError("构建失败（rc=%d）：saba_dump.exe 没有被重建" % rc)
+    built = os.path.join(build_dir, "saba_dump.exe")
+    if not os.path.isfile(built):
+        raise vendor_refs.VendorRefFetchError("构建结束但产物不在：%s" % built)
+    shutil.copyfile(built, harness_exe())
     log("[OK] 构建通过（rc=0）：%s" % harness_exe())
 
 

@@ -31,8 +31,7 @@ TREE = {
     "profiles/stable.json": "{}\n",
     "scripts/.gitattributes": "mmd_oracle_collect.py text eol=crlf\n",
     "scripts/mmd_oracle_collect.py": "# collector\n",
-    "tools/.gitattributes": "*.bat text eol=crlf\nsaba_harness/** text eol=crlf\n",
-    "tools/counter.bat": "@echo off\n",
+    "tools/.gitattributes": "saba_harness/** text eol=crlf\n",
     "tools/saba_harness/saba_dump.cpp": "int main() {}\n",
     "assets/fixtures/.gitattributes": "*.pmx binary\nmanifest.json text eol=lf\n",
     "assets/fixtures/manifest.json": "{}\n",
@@ -77,7 +76,7 @@ class RecordedBytesEolTest(unittest.TestCase):
         bad, table = self.guard.problems(ROOT)
         self.assertEqual([], bad, "真树上就该绿：\n" + "\n".join(bad))
         for needle in ("scripts/mmd_oracle_collect.py", "profiles/stable.json",
-                       "tools/saba_harness/saba_dump.cpp", "tools/test.bat"):
+                       "tools/saba_harness/saba_dump.cpp"):
             self.assertIn(needle, table, "命中表里少了被钉的对象：%s" % needle)
         self.assertTrue(any(path.startswith("assets/oracle/") and path.endswith("oracle.jsonl")
                             for path in table), "命中表里少了 oracle 资产")

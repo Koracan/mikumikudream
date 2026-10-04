@@ -2,8 +2,8 @@
 # -*- coding: utf-8 -*-
 r"""票 11 的可运行样例：一次完整的无头编辑 —— 转换 / 改一帧的目标 / 烘焙 / 导出。
 
-    cmd //c "tools\fk_ik_edit_pipeline.bat" [--out-dir <dir>] [...]
-    <build>\mmdm.exe -b --python tools\fk_ik_edit_pipeline.py -- [--model ...] [--motion ...] [--out-dir ...]
+    mise run fk_ik_edit_pipeline [--out-dir <dir>] [...]
+    <build>\mmdm.exe -b --python mise run fk_ik_edit_pipeline.py -- [--model ...] [--motion ...] [--out-dir ...]
 
 ## 为什么要跑在 mmdm 自己的嵌入解释器里
 
@@ -117,7 +117,7 @@ def cli_binary(explicit, root):
         if os.path.isfile(candidate):
             return candidate, "<repo>/build/mmdm.exe"
     return None, ("找不到：试过 --mmdm、$MMDM_EXE、本进程自己的映像、<repo>/build/mmdm.exe"
-                  "（先跑 cmd //c \"tools\build.bat\"）")
+                  "（先跑 mise run build）")
 
 
 def last_fail_line(lines):
@@ -148,7 +148,7 @@ def invoke(step, front, operator, what, binary=None, **params):
         banner(step, API, what)
         if mmdm is None:
             raise StepFailure(step, "'import mmdm' 失败：ADR-0007 的 Python 前端只存在于嵌入解释器里，"
-                                    "请用 mmdm -b --python tools/fk_ik_edit_pipeline.py（或同目录的 .bat）跑这个例子")
+                                    "请用 mmdm -b --python tools/fk_ik_edit_pipeline.py（或 mise run fk_ik_edit_pipeline）跑这个例子")
         try:
             result = mmdm.execute_operator(operator, **params)
         except mmdm.FlagScopeError as exc:

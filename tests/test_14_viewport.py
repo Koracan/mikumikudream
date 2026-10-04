@@ -20,8 +20,8 @@ MOTION = os.path.join(FIXTURES, "chain-hang.vmd")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t14-viewport")
 
 CLI_ENV = "MMDM_CLI_EXE"
-FETCH_QT = 'cmd //c "tools\\fetch_qt.bat"'
-BUILD = 'set MMDM_QT_ROOT=<Qt 安装根> && cmd //c "tools\\build.bat"'
+FETCH_QT = 'mise run fetch_qt'
+BUILD = 'set MMDM_QT_ROOT=<Qt 安装根> && mise run build'
 
 DUMP_SCHEMA = "mmdm_gui.viewport.dump/1"
 ENV_FIELDS = ("env.QT_WIDGETS_RHI_BACKEND=", "env.QT_WIDGETS_RHI=",
@@ -38,7 +38,7 @@ def cli_exe_candidates():
     if explicit:
         candidates.append((explicit, "$%s（显式指定）" % CLI_ENV, True))
     candidates.append((os.path.join(ROOT, "build", "mmdm.exe"),
-                       "<树根>/build/mmdm.exe（tools\\build.bat 的产物）", False))
+                       "<树根>/build/mmdm.exe（mise run build 的产物）", False))
     return candidates
 
 

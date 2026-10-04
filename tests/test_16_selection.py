@@ -73,7 +73,7 @@ def run_gui(*argv, **kwargs):
 def run_cli(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 600)
     if not os.path.isfile(CLI):
-        raise unittest.SkipTest("缺 %s（拾取要有'骨骼清单'这个独立生产者）；补：cmd //c \"tools\\build.bat\"" % CLI)
+        raise unittest.SkipTest("缺 %s（拾取要有'骨骼清单'这个独立生产者）；补：mise run build" % CLI)
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")

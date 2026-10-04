@@ -97,7 +97,7 @@ def ik_state(parsed, bone):
 
 def need_cli():
     if not os.path.isfile(CLI):
-        raise unittest.SkipTest("缺 %s；补：cmd //c tools\\build.bat" % CLI)
+        raise unittest.SkipTest("缺 %s；补：mise run build" % CLI)
 
 
 def run_cli(*argv):

@@ -11,7 +11,7 @@
 隔离：探针构建目录 = <repo>/build/link-probe/（build/ 被 .gitignore 覆盖），**不碰**
 build/ 与 build/portable-build/。整跑是并行的：别的模块正在执行 build/mmdm.exe、正在读便携构建
 那个 exe；把它们删掉再重链会造出与产品无关的偶发红。探针是同一份源码、同一套配置的独立构建，
-走的是同一个入口 tools\\build.bat（vcvars + configure + ninja，别的什么都不做）。
+走的是同一个入口 mise run build（vcvars + configure + ninja，别的什么都不做）。
 
 读数要能自证不是空转（否则这条判据自己就会空转）：
   * 第一次是真冷构建（日志里必须有编译也有链接）；
@@ -38,7 +38,8 @@ import gui_cache_guard          # noqa: E402 —— 「这个构建目录开着 
 import hashing                   # noqa: E402 —— 唯一的 sha256 实现（只算字节；ADR-0016）
 import portable_common as common   # noqa: E402 —— 发布物的构建名（唯一来源）
 
-BUILD_BAT = os.path.join(TOOLS, "build.bat")
+MISE = "mise"
+BUILD_COMMAND = [MISE, "run", "build"]
 DEV_BUILD_DIR = os.path.join(ROOT, "build")
 PROBE_DIR = os.path.join(DEV_BUILD_DIR, "link-probe")
 CACHE_NAME = "CMakeCache.txt"
@@ -110,13 +111,14 @@ def probe_env(build_dir=DEV_BUILD_DIR):
 
 
 def run_build(env):
-    """走那个唯一的构建入口（tools/build.bat）。-> (rc, stdout+stderr)"""
+    """走那个唯一的构建入口（mise run build）。-> (rc, stdout+stderr)"""
+
     try:
-        proc = subprocess.run(["cmd", "/c", BUILD_BAT], cwd=ROOT, env=env,
+        proc = subprocess.run(BUILD_COMMAND, cwd=ROOT, env=env,
                               capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=BUILD_TIMEOUT)
     except (OSError, subprocess.SubprocessError) as exc:
-        return 1, "跑不动 %s：%s" % (BUILD_BAT, exc)
+        return 1, "跑不动 %s：%s" % (" ".join(BUILD_COMMAND), exc)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
@@ -195,7 +197,7 @@ class TheSameSourceLinksToTheSameBytesTest(unittest.TestCase):
         cold = linked_exes(self.log_cold)
         self.assertTrue(self.first, "探针一个 exe 都没产出：这次读数什么也判不到（探针=%s）" % PROBE_DIR)
         self.assertIn(common.CLI_BUILD_NAME.lower(), cold,
-                      "冷构建里没有 %s 的链接（tools\\build.bat 自己也会因为它不在而 rc=4）：\n%s"
+                      "冷构建里没有 %s 的链接（mise run build 自己也会因为它不在而 rc=4）：\n%s"
                       % (common.CLI_BUILD_NAME, tail(self.log_cold)))
         for name in sorted(self.first):
             self.assertIn(name.lower(), cold,

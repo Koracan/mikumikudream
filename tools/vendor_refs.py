@@ -16,7 +16,7 @@ Bullet 2.76 的官方 tarball、Alembic 1.8.12 / Imath 3.2.1 的 pin 死 tag。
 
 `saba-harness` 也走这里 —— 它不是「上游原封产物」，而是**测试用的独立 oracle 可执行**：
 配方进 git（`tools/saba_harness/**`：C++ 源码 + CMakeLists + 比较器 + README + 自测），
-产物由 `tools\fetch_saba_harness.bat` 按 `tools/verify_saba_harness.py` 里的 `SABA_REV` 重建。
+产物由 `mise run fetch_saba_harness` 按 `tools/verify_saba_harness.py` 里的 `SABA_REV` 重建。
 为什么它必须在这里判：2026-09 的清理把它删掉后，5 条 saba 交叉验证用例**静默跳过**了很久 ——
 「这一份在不在」只能有一个地方判（本文件），skip 理由里必须带取回命令。
 
@@ -51,7 +51,7 @@ anchor 默认 = 本文件所在仓库的根。集成工作树在 `<repo>/.dsh/wt
 只取一部分参考源是**合法的工作状态**（三份由各自的脚本 `--fetch` 取回；本仓库还有并行 worktree），
 所以「这一份不在」是 skip —— 但它**不会静默溜走**：理由会进 `[SKIP-CENSUS]`。
 每一份参考源各自带取回命令（`FETCH_COMMANDS`，只有一份）：saba harness 是**编译**出来的，要跑它自己的脚本；
-`tools\fetch_vendor_refs.bat` 一次把另外三份都取回，并且**取回时就逐份核 pin**。
+`mise run fetch_vendor_refs` 一次把另外三份都取回，并且**取回时就逐份核 pin**。
 
 「显式指定」永远优先于任何猜测：显式指定却不在 = 环境坏了，**不是**「没有参考源」。
 
@@ -84,10 +84,10 @@ VENDOR_DIR_ENV = "MMDM_VENDOR_DIR"
 ANCESTOR_LOOKUPS = 6
 
 # 唯一的取回命令（skip 理由与文档都引用它；改这里等于改所有提示）。
-FETCH_COMMAND = 'cmd //c "tools\\fetch_vendor_refs.bat"'
+FETCH_COMMAND = "mise run fetch_vendor_refs"
 # 个别参考源的取回命令不一样（saba harness 要 clone 上游 + 编译）。**名字 -> 命令，只有一份**。
 FETCH_COMMANDS = {
-    "saba-harness": 'cmd //c "tools\\fetch_saba_harness.bat"',
+    "saba-harness": "mise run fetch_saba_harness",
 }
 
 # 上游地址。**pin 不在这里** —— pin 留在各自的校验脚本里（那里是反证的靶子）：

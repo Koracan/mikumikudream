@@ -84,7 +84,7 @@ def require_fixture():
         if not os.path.isfile(path):
             raise AssertionError(
                 "缺 tracked 装置 %s（票 39 的 append-keys，由 build/mmdm.exe generate_fixtures 生成、"
-                "在 assets/fixtures/manifest.json 里记账）；取回：cmd //c tools\\build.bat 再跑那条 generate_fixtures" % path)
+                "在 assets/fixtures/manifest.json 里记账）；取回：mise run build 再跑那条 generate_fixtures" % path)
 
 
 def run_gui(*argv, **kwargs):
@@ -107,7 +107,7 @@ def run_gui(*argv, **kwargs):
 
 def run_cli(*argv):
     if not os.path.isfile(CLI):
-        raise unittest.SkipTest("缺 %s；补：cmd //c tools\\build.bat" % CLI)
+        raise unittest.SkipTest("缺 %s；补：mise run build" % CLI)
     return subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=600, cwd=ROOT)
 

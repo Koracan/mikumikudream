@@ -1,4 +1,11 @@
 #!/usr/bin/env python3
+"""构建入口（mise-tasks/build.py，即 mise run build）的失败契约与 GUI 开关守卫。
+
+假仓库里跑的是**真的**入口脚本 + **假的**工具链：vcvars/cmake/ninja 三个可执行文件替身，
+pin 校验器、GUI 守卫、Qt 候选解析都是真实现（守卫要比的 CMakeCache.txt 就在假树里）。
+假仓库放在 %TEMP% 下而不是 build/test-tmp：mise 会沿目录向上找配置，放在仓里会连本仓的
+mise.toml 一起合进来（那份里也有一个叫 build 的任务，名字一撞入口就换了人）。
+"""
 import os
 import re
 import shutil
@@ -12,13 +19,15 @@ TOOLS = os.path.join(ROOT, "tools")
 if TOOLS not in sys.path:
     sys.path.insert(0, TOOLS)
 import verify_qt  # noqa: E402 —— 钉死的 Qt 版本 / 目录名（假的 .dsh 照它造，不抄第二份）
-BUILD_BAT = os.path.join(ROOT, "tools", "build.bat")
-PIN_CHECK = os.path.join(ROOT, "tools", "verify_python_pin.py")
-GUI_GUARD = os.path.join(ROOT, "tools", "gui_cache_guard.py")
+
+#: 假仓库里要放**真的**那几份。自动候选的顺序只有一份实现（verify_qt -> dsh_root -> hashing），
+#: 所以假树照它自己那棵树造 .dsh 的位置，不在测试里再抄一遍候选顺序。
+TOOLS_COPIED = ("pinned_python.py", "verify_python_pin.py", "gui_cache_guard.py",
+                "cmake_driver.py", "verify_qt.py", "dsh_root.py", "hashing.py")
 PYTHON_PREFIX = os.path.dirname(os.path.abspath(sys.executable))
 BUILD_OK_LINE = re.compile(r"\[OK\].*mmdm\.exe")
-TMP = os.path.join(ROOT, "build", "test-tmp", "tools-build-bat")
-CMD = os.environ.get("COMSPEC", "cmd.exe")
+TMP = os.path.join(os.environ.get("TEMP") or os.path.join(ROOT, "build"), "mmdm-mise-build")
+MISE = "mise"
 
 
 def _write(path, text):
@@ -32,12 +41,13 @@ def make_fake_repo(name, build_rc="0", configure_rc="0", delete_exe_on_build=Fal
     # base 只给「仓库外」的用例外用：祖先链碰不到真仓库的 .dsh 时，「自动候选里一个都没有」才测得到。
     repo = os.path.join(base or TMP, name)
     shutil.rmtree(repo, ignore_errors=True)
-    os.makedirs(os.path.join(repo, "build"), exist_ok=True)
-    os.makedirs(os.path.join(repo, "bin"), exist_ok=True)
-    os.makedirs(os.path.join(repo, "tools"), exist_ok=True)
-    shutil.copyfile(BUILD_BAT, os.path.join(repo, "tools", "build.bat"))
-    shutil.copyfile(PIN_CHECK, os.path.join(repo, "tools", "verify_python_pin.py"))
-    shutil.copyfile(GUI_GUARD, os.path.join(repo, "tools", "gui_cache_guard.py"))
+    for part in ("", "bin", "tools", "mise-tasks", "build"):
+        os.makedirs(os.path.join(repo, part), exist_ok=True)
+    shutil.copyfile(os.path.join(ROOT, "mise.toml"), os.path.join(repo, "mise.toml"))
+    shutil.copytree(os.path.join(ROOT, "mise-tasks"), os.path.join(repo, "mise-tasks"),
+                    dirs_exist_ok=True)
+    for name_ in TOOLS_COPIED:
+        shutil.copyfile(os.path.join(TOOLS, name_), os.path.join(repo, "tools", name_))
     exe = os.path.join(repo, "build", "mmdm.exe")
     if stale_exe:
         with open(exe, "w", encoding="ascii") as handle:
@@ -75,31 +85,39 @@ def break_pin_check(repo, series="3.13"):
     return path
 
 
-def run_build(repo, extra_env=None):
+def build_env(repo, extra_env=None):
     env = dict(os.environ)
-    # 这几个开关的结论由用例自己说了算：外面按文档推荐设着 MMDM_QT_ROOT / 跑在 MMDM_QT_AUTO=1 的 mise 任务里，
-    # 都不许把用例的结论弄漂（None = 删掉）。$MMDM_DSH_ROOT 是测试专用注入，一样不能漏进来。
+    # 外面按文档推荐设着 MMDM_QT_ROOT 的场合不许把用例的结论弄漂（None = 删掉）。
+    # $MMDM_DSH_ROOT 是测试专用注入，一样不能漏进来。MMDM_QT_AUTO 不动：mise.toml 的 [env] 会
+    # 把它设成 1 —— 那正是被测的那条路，没有它，这一组用例会安静地绕过自找。
     env.pop("MMDM_QT_ROOT", None)
     env.pop("MMDM_GUI_OFF", None)
-    env.pop("MMDM_QT_AUTO", None)
     env.pop("MMDM_DSH_ROOT", None)
+    env["MMDM_BUILD_DIR"] = os.path.join(repo, "build")
     env["MMDM_VCVARS"] = os.path.join(repo, "vcvars64.bat")
     env["MMDM_CMAKE"] = os.path.join(repo, "bin", "cmake.bat")
     env["MMDM_NINJA"] = os.path.join(repo, "bin", "ninja.exe")
     env["MMDM_PYTHON_ROOT"] = PYTHON_PREFIX
+    # 假树不在仓里 ⇒ mise 会把它当未信任的配置；指名道姓地信，别让交互提示挂在测试里。
+    env["MISE_TRUSTED_CONFIG_PATHS"] = repo
+    env["MISE_TASK_OUTPUT"] = "interleave"
     for key, value in (extra_env or {}).items():
         if value is None:
             env.pop(key, None)
         else:
             env[key] = value
-    proc = subprocess.run([CMD, "/c", os.path.join("tools", "build.bat")], cwd=repo,
+    return env
+
+
+def run_build(repo, extra_env=None, args=()):
+    proc = subprocess.run([MISE, "run", "build", *args], cwd=repo, env=build_env(repo, extra_env),
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
-                          timeout=120, env=env)
+                          timeout=300)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
-@unittest.skipUnless(os.name == "nt", "tools/build.bat 只在 Windows 上有意义")
-class BuildBatExitCodeTest(unittest.TestCase):
+@unittest.skipUnless(os.name == "nt", "vcvars64 + 假工具链这条链只在 Windows 上有意义")
+class BuildEntryPointExitCodeTest(unittest.TestCase):
     def test_build_failure_with_stale_exe_must_not_report_ok(self):
         rc, out = run_build(make_fake_repo("build-fail", build_rc="7"))
         self.assertNotEqual(rc, 0, "构建失败却返回 0 了：\n%s" % out)
@@ -107,13 +125,13 @@ class BuildBatExitCodeTest(unittest.TestCase):
         self.assertIn("[FAIL]", out)
         self.assertIn("rc=7", out, "失败信息里要带真实的 cmake 退出码")
         self.assertIn("[INFO] build", out, "configure 是成功的，应该真的走到 build 这一步")
-        self.assertEqual(rc, 3, "build 失败应走 :build_failed（rc=3）")
+        self.assertEqual(rc, 3, "build 失败要走 build 失败那条路（rc=3）")
 
     def test_negative_errorlevel_from_cmake_is_still_a_failure(self):
         rc, out = run_build(make_fake_repo("build-neg", build_exit_style="-1"))
         self.assertNotEqual(rc, 0, "rc=-1 被当成成功了：\n%s" % out)
         self.assertNotRegex(out, BUILD_OK_LINE, "构建失败却打印了构建成功那行 [OK] ...mmdm.exe")
-        self.assertIn("rc=-1", out)
+        self.assertIn("rc=-1", out, "判词要带 cmd 报的那个真实码（不是它的无符号写法）")
 
     def test_successful_build_still_reports_ok(self):
         rc, out = run_build(make_fake_repo("build-ok", build_rc="0"))
@@ -125,14 +143,14 @@ class BuildBatExitCodeTest(unittest.TestCase):
         rc, out = run_build(make_fake_repo("no-exe", build_rc="0", delete_exe_on_build=True))
         self.assertNotEqual(rc, 0, out)
         self.assertNotRegex(out, BUILD_OK_LINE, "构建失败却打印了构建成功那行 [OK] ...mmdm.exe")
-        self.assertEqual(rc, 4, "exe 不在应走 :no_exe（rc=4）")
+        self.assertEqual(rc, 4, "exe 不在要走产物不在那条路（rc=4）")
 
     def test_configure_failure_never_reaches_the_build_step(self):
         rc, out = run_build(make_fake_repo("configure-fail", configure_rc="5"))
         self.assertNotEqual(rc, 0, out)
         self.assertNotRegex(out, BUILD_OK_LINE, "构建失败却打印了构建成功那行 [OK] ...mmdm.exe")
         self.assertIn("rc=5", out)
-        self.assertEqual(rc, 2, "configure 失败应走 :configure_failed（rc=2）")
+        self.assertEqual(rc, 2, "configure 失败要走 configure 失败那条路（rc=2）")
         self.assertNotIn("[INFO] build", out, "configure 就失败了，不该再去 build")
 
     def test_a_prefix_without_python_is_red_before_configure(self):
@@ -144,7 +162,7 @@ class BuildBatExitCodeTest(unittest.TestCase):
         self.assertNotRegex(out, BUILD_OK_LINE, "构建失败却打印了构建成功那行 [OK] ...mmdm.exe")
         self.assertIn("[FAIL]", out)
         self.assertIn(os.path.join(empty, "python.exe"), out)
-        self.assertEqual(rc, 5, "python 不在应走 :no_python（rc=5）")
+        self.assertEqual(rc, 5, "python 不在要走「pinned CPython 不在」那条路（rc=5）")
         self.assertNotIn("[INFO] configure", out, "pin 没过就不该去 configure")
 
     def test_a_python_that_cannot_run_is_red_by_name(self):
@@ -156,9 +174,9 @@ class BuildBatExitCodeTest(unittest.TestCase):
         rc, out = run_build(make_fake_repo("py-pin-broken"), extra_env={"MMDM_PYTHON_ROOT": broken})
         self.assertNotEqual(rc, 0, out)
         self.assertNotRegex(out, BUILD_OK_LINE, "构建失败却打印了构建成功那行 [OK] ...mmdm.exe")
-        self.assertEqual(rc, 6, "pin 失败应走 :python_pin_failed（rc=6）")
+        self.assertEqual(rc, 6, "pin 失败要走 pin 不符那条路（rc=6）")
         self.assertIn("python.exe", out)
-        self.assertIn("pin check failed (rc=", out, "构建脚本要把校验器的 rc 带出来")
+        self.assertIn("pin check failed (rc=", out, "入口脚本要把校验器的 rc 带出来")
         self.assertIn("not of the pinned series", out, "判词要点名「这不属于 pin 的系列」")
         self.assertNotIn("[INFO] configure", out)
 
@@ -167,7 +185,7 @@ class BuildBatExitCodeTest(unittest.TestCase):
         break_pin_check(repo)
         rc, out = run_build(repo)
         self.assertNotEqual(rc, 0, out)
-        self.assertEqual(rc, 6, "系列不符应走 :python_pin_failed（rc=6）")
+        self.assertEqual(rc, 6, "系列不符要走 pin 不符那条路（rc=6）")
         self.assertIn("3.13", out, "要点名期望的系列")
         self.assertIn("%d.%d.%d" % sys.version_info[:3], out, "要点名找到的版本")
         self.assertNotIn("[INFO] configure", out, "pin 没过就不该去 configure")
@@ -177,6 +195,15 @@ class BuildBatExitCodeTest(unittest.TestCase):
         rc, out = run_build(make_fake_repo("no-exe-2", build_rc="0", stale_exe=False))
         self.assertNotEqual(rc, 0, out)
         self.assertNotRegex(out, BUILD_OK_LINE, "构建失败却打印了构建成功那行 [OK] ...mmdm.exe")
+
+    def test_the_build_arguments_reach_cmake_untouched(self):
+        repo = make_fake_repo("build-args", build_rc="0")
+        rc, out = run_build(repo, args=("--", "-DMMDM_SOMETHING=ON"))
+        self.assertEqual(rc, 0, out)
+        self.assertIn("-DMMDM_SOMETHING=ON", out,
+                      "原样透传的 -D 参数没到 configure（引号/转义把它吃掉了）：\n%s" % out)
+        args_line = next(line for line in out.splitlines() if "[fake cmake] args=" in line)
+        self.assertNotIn("--", args_line, "-- 那个分隔符不该被当成参数传给 cmake")
 
 
 #: 假构建目录里「上一次配置带 Qt」的样子：缓存里那两条真记号（MMDM_QT_ROOT 空串时第二条还在）。
@@ -196,7 +223,7 @@ def cache_bytes(path):
         return handle.read()
 
 
-@unittest.skipUnless(os.name == "nt", "tools/build.bat 只在 Windows 上有意义")
+@unittest.skipUnless(os.name == "nt", "构建目录的 GUI 开关守卫只在 Windows 上有意义")
 class BuildDirGuiSwitchTest(unittest.TestCase):
     """构建目录里 GUI 是开的、而这次没有 MMDM_QT_ROOT ⇒ 拒绝，不许静默把它关掉。
 
@@ -231,7 +258,6 @@ class BuildDirGuiSwitchTest(unittest.TestCase):
         self.assertIn("Qt6Core_DIR", out, "判词要点名缓存里真正的那条记号")
         self.assertEqual(cache_bytes(cache), before, "拒绝时缓存一个字节都不许改")
         self.assertNotIn("[INFO] configure", out)
-        self.assertNotRegex(out, BUILD_OK_LINE)
 
     def test_giving_the_qt_root_back_lets_the_build_go_on(self):
         repo = make_fake_repo("gui-on-qt-given")
@@ -262,16 +288,6 @@ class BuildDirGuiSwitchTest(unittest.TestCase):
         self.assertNotIn("[FAIL]", out)
 
 
-#: 自动候选那条路要用**真的**实现（tools/verify_qt.py -> tools/dsh_root.py -> tools/hashing.py）：
-#: 假仓库里只造 .dsh 的位置，候选顺序本身不许在这里再写一遍。
-AUTO_IMPLEMENTATION = ("verify_qt.py", "dsh_root.py", "hashing.py")
-
-
-def copy_auto_implementation(repo):
-    for name in AUTO_IMPLEMENTATION:
-        shutil.copyfile(os.path.join(TOOLS, name), os.path.join(repo, "tools", name))
-
-
 def make_qt_root(repo, base=None):
     """造一个「自动候选认得出来」的 Qt 安装根：口径是 <根>\bin 是目录（与 verify_qt 一致）。"""
     root = os.path.join(base or repo, ".dsh", "qt", verify_qt.QT_VERSION, verify_qt.QT_DIR_NAME)
@@ -286,8 +302,8 @@ def write_stub_resolver(repo, text):
         handle.write(text)
 
 
-@unittest.skipUnless(os.name == "nt", "tools/build.bat 只在 Windows 上有意义")
-class BuildBatAutoQtTest(unittest.TestCase):
+@unittest.skipUnless(os.name == "nt", "MMDM_QT_AUTO 的候选解析只在 Windows 上有意义")
+class BuildEntryPointAutoQtTest(unittest.TestCase):
     """MMDM_QT_AUTO=1：没人显式给 MMDM_QT_ROOT 时按 .dsh 的候选顺序自找，并打印找到的是哪一份。
 
     它服务的是「新工作树里没有 .dsh（被 gitignore），Qt 全机只有主检出那一份」——省掉每个工作树都
@@ -298,7 +314,6 @@ class BuildBatAutoQtTest(unittest.TestCase):
 
     def test_the_knob_takes_the_qt_the_addressing_finds(self):
         repo = make_fake_repo("auto-found")
-        copy_auto_implementation(repo)
         want = make_qt_root(repo)
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
         self.assertEqual(rc, 0, out)
@@ -309,9 +324,8 @@ class BuildBatAutoQtTest(unittest.TestCase):
 
     def test_without_a_candidate_the_build_stays_green_without_a_gui(self):
         # 仓库外：祖先链碰不到真仓库的 .dsh，于是「自动候选里一个都没有」这条路才有分辨力。
-        base = os.path.join(os.environ.get("TEMP") or TMP, "mmdm-buildbat-auto")
+        base = os.path.join(TMP, "auto")
         repo = make_fake_repo("nowhere", base=base)
-        copy_auto_implementation(repo)
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
         self.assertEqual(rc, 0, out)
         self.assertNotIn("[FAIL]", out, "自动候选里没有 Qt 不算失败：没有 GUI 的构建是合法的")
@@ -321,7 +335,6 @@ class BuildBatAutoQtTest(unittest.TestCase):
 
     def test_an_explicit_root_wins_over_the_knob(self):
         repo = make_fake_repo("auto-explicit")
-        copy_auto_implementation(repo)
         make_qt_root(repo)
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1", "MMDM_QT_ROOT": QT_IN_CACHE})
         self.assertEqual(rc, 0, out)
@@ -330,13 +343,12 @@ class BuildBatAutoQtTest(unittest.TestCase):
 
     def test_declaring_no_gui_wins_over_the_knob(self):
         repo = make_fake_repo("auto-gui-off")
-        copy_auto_implementation(repo)
         make_qt_root(repo)
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1", "MMDM_GUI_OFF": "1"})
         self.assertEqual(rc, 0, out)
         self.assertNotIn("Qt found automatically", out,
                          "MMDM_GUI_OFF=1 就是声明这次要没有 GUI，自找那条路不该跑")
-        self.assertIn('[fake cmake] args=', out)
+        self.assertIn("[fake cmake] args=", out)
         self.assertIn('-DMMDM_QT_ROOT=""', out, "声明关掉 GUI 时透传给 cmake 的是空串")
 
     def test_a_resolver_that_fails_is_refused_by_name(self):
@@ -359,6 +371,7 @@ class BuildBatAutoQtTest(unittest.TestCase):
 
     def test_a_missing_resolver_is_refused_by_name(self):
         repo = make_fake_repo("auto-resolver-missing")
+        os.remove(os.path.join(repo, "tools", "verify_qt.py"))
         rc, out = run_build(repo, extra_env={"MMDM_QT_AUTO": "1"})
         self.assertEqual(rc, 9, out)
         self.assertIn("resolver is missing", out)

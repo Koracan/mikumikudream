@@ -129,7 +129,7 @@ def require_binaries(_case, *paths):
     if missing:
         # setUpClass 拿到的也是这个函数（只是第一个参数是类）：抛 SkipTest 才在两种调用点都成立。
         raise unittest.SkipTest(
-            "构建产物不在本机：%s（找过：%s；先 cmd //c tools\\build.bat；或用 MMDM_EXE 环境变量"
+            "构建产物不在本机：%s（找过：%s；先 mise run build；或用 MMDM_EXE 环境变量"
             "指到别处的 mmdm.exe）" % (", ".join(missing), "; ".join(paths)))
 
 

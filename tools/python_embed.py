@@ -169,7 +169,7 @@ def render_candidates(cands):
 
 def fetch_command():
     """取回命令（skip / 红的理由里必须带它）。"""
-    return 'cmd //c "tools\\fetch_python_embed.bat"'
+    return 'mise run fetch_python_embed'
 
 
 def locate(anchor=dsh_root.REPO_ROOT):
@@ -508,7 +508,7 @@ def self_test(archive=None):
     expect("大小改错", 1, archive, expect_size=PUBLISHED_SIZE + 1)
     print("=== 反证③：归档不在 ⇒ 红，且点名路径与取回命令 ===")
     rc_missing, lines_missing = check_archive(archive + ".no-such-file")
-    note(rc_missing == 1 and "fetch_python_embed.bat" in "\n".join(lines_missing),
+    note(rc_missing == 1 and "mise run fetch_python_embed" in "\n".join(lines_missing),
          "归档不存在（rc=%d，且理由里带取回命令）" % rc_missing, lines_missing[0])
 
     #: 反证用的「另一个系列」：本机 pin 是 3.14，3.13 是真实存在的邻居 ABI（python313.dll）。

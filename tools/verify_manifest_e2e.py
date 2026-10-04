@@ -56,7 +56,7 @@ def main(argv=None):
 
     mmdm = os.path.abspath(args.mmdm)
     if not os.path.isfile(mmdm):
-        print("[FAIL] mmdm not found: %s (run tools\\build.bat first)" % mmdm, file=sys.stderr)
+        print("[FAIL] mmdm not found: %s (run mise run build first)" % mmdm, file=sys.stderr)
         return 2
 
     out = os.path.abspath(args.out)

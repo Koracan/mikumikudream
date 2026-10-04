@@ -169,7 +169,7 @@ def run_cli(*argv, **kwargs):
     if kwargs:
         raise TypeError("run_cli 收到多余的关键字参数：%r" % (kwargs,))
     if not os.path.isfile(CLI):
-        raise unittest.SkipTest("缺独立生产者 %s；补：cmd //c tools\\build.bat" % CLI)
+        raise unittest.SkipTest("缺独立生产者 %s；补：mise run build" % CLI)
     env = dict(os.environ)
     for name in INJECTIONS:
         env.pop(name, None)

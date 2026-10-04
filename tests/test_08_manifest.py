@@ -66,7 +66,7 @@ class ManifestTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM):
-            raise AssertionError("找不到 mmdm: %s（先跑 tools\\build.bat）" % MMDM)
+            raise AssertionError("找不到 mmdm: %s（先跑 mise run build）" % MMDM)
         os.makedirs(TMP, exist_ok=True)
         cls.profile = os.path.join(TMP, "stable.json")
         with open(cls.profile, "w", encoding="utf-8") as handle:

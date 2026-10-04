@@ -90,7 +90,7 @@ C:/Users/korac/AppData/Local/Programs/Python/Python314/python.exe tools/verify_n
 `$MMDM_VENDOR_DIR` > `<anchor>/.dsh/vendor` > 从 anchor 往上找 `<p>/.dsh/vendor`。
 
 ```bat
-cmd //c "tools\fetch_vendor_refs.bat"             rem 三个参考源一起取
+mise run fetch_vendor_refs             rem 三个参考源一起取
 <python> tools\verify_nanoem_vendor.py --fetch    rem 只取这一份
 ```
 

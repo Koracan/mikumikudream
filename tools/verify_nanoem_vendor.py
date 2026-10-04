@@ -10,7 +10,7 @@
 （`$MMDM_VENDOR_DIR` > `<anchor>/.dsh/vendor` > 祖先的 `.dsh/vendor`）：
 
   <vendor 根>/nanoem    只读 clone，pin 的 commit 见下面的 NANOEM_SHA
-  取回：本脚本的 `--fetch`，或一条命令跑三个：`cmd //c "tools\\fetch_vendor_refs.bat"`
+  取回：本脚本的 `--fetch`，或一条命令跑三个：`mise run fetch_vendor_refs`
 
 对比的是 `git archive <sha> nanoem` 打出来的**字节**，不是源 clone 工作树里的字节：
 clone 所在机器的 core.autocrlf=true，工作树里的文本文件是 CRLF，而 blob 是 LF。

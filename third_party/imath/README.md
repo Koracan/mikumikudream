@@ -75,7 +75,7 @@ Imath = **BSD-3-Clause**，零 copyleft 风险，允许静态链接进 MIT 产�
 走 `tools/vendor_refs.py` 的定位规则；取回时就把 tag→commit 核过（不符当场红）：
 
 ```bat
-cmd //c "tools\fetch_vendor_refs.bat"                    rem 三个参考源一起取
+mise run fetch_vendor_refs                    rem 三个参考源一起取
 <python> tools\verify_alembic_vendor.py --fetch          rem 两个 tag 一起
 <python> tools\verify_alembic_vendor.py --fetch --only imath
 ```

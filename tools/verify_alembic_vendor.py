@@ -11,7 +11,7 @@
 
   <vendor 根>/alembic    只读 clone，tag `1.8.12`  -> commit `6f59e4d0…`（见 VENDORS）
   <vendor 根>/imath      只读 clone，tag `v3.2.1`  -> commit `fbcfb983…`
-  取回：本脚本的 `--fetch`，或一条命令跑三个：`cmd //c "tools\\fetch_vendor_refs.bat"`
+  取回：本脚本的 `--fetch`，或一条命令跑三个：`mise run fetch_vendor_refs`
   也可以 `--alembic-git` / `--imath-git` 指别的 clone，或 `--alembic-rev` 换 revision。
 
 比对口径 = 「git archive 该 tag 出来的对应文件」，逐文件 sha256 + 逐字节：

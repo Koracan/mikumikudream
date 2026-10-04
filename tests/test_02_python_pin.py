@@ -4,7 +4,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -17,6 +16,8 @@ import verify_python_pin as pin  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = os.path.join(ROOT, "build", "test-tmp", "python-pin")
+MISE_TOML = os.path.join(ROOT, "mise.toml")
+MISE_TASKS = os.path.join(ROOT, "mise-tasks")
 PIN_LINE = re.compile(r'^PIN_SERIES = "[^"]*"', re.M)
 #: pin 的系列写成**自己的一个字面量**（不是某个完整版本的前缀）时的形状：反证与"唯一来源"都按它判。
 PIN_AS_A_LITERAL = re.compile(r"(?<![\d.])" + re.escape(pin.PIN_SERIES) + r"(?![\d.])")
@@ -24,6 +25,11 @@ REAL_VERSION = "%d.%d.%d" % sys.version_info[:3]
 REAL_SERIES = "%d.%d" % sys.version_info[:2]
 #: 反证用的「另一个系列」：3.13 是真实存在的邻居 ABI（python313.dll），拿它当错误系列最有分辨力。
 WRONG_SERIES = "3.13" if pin.PIN_SERIES != "3.13" else "3.12"
+
+#: 每条入口都真的用那个解释器 ⇒ 都得先过 pin。判据是「它引的是那一份实现」，不是「它抄了一遍」。
+PIN_ENTRY_POINTS = ("build.py", "test.py", "fetch_qt.py", "fetch_python_embed.py",
+                   "fetch_vendor_refs.py", "fetch_saba_harness.py", "saba_harness_build.py",
+                   "blender_motion_check.py")
 
 
 def read(path):
@@ -41,6 +47,12 @@ def run(argv, **kwargs):
                           errors="replace", timeout=300, **kwargs)
 
 
+def mise_env(name):
+    """mise.toml 的 [env] 里那一条声明的默认值（读它，不抄一份 —— 抄了就会漂）。"""
+    found = re.search(r"^" + re.escape(name) + r" = .*?:-(.*)}", read(MISE_TOML), re.M)
+    return found.group(1).strip() if found else None
+
+
 def find_cmake():
     declared = os.environ.get("MMDM_CMAKE")
     if declared and os.path.isfile(declared):
@@ -52,18 +64,8 @@ def find_cmake():
                 exe = line.split("=", 1)[1].strip()
                 if os.path.isfile(exe):
                     return exe
-    bat = os.path.join(TOOLS, "build.bat")
-    if os.path.isfile(bat):
-        found = re.search(r'set "MMDM_CMAKE=([^"]+)"', read(bat))
-        if found and os.path.isfile(found.group(1)):
-            return found.group(1)
-    return None
-
-
-def bat_python_default(name):
-    found = re.search(r'if not defined MMDM_PYTHON_ROOT set "MMDM_PYTHON_ROOT=([^"]+)"',
-                      read(os.path.join(TOOLS, name)))
-    return found.group(1) if found else None
+    fallback = mise_env("MMDM_CMAKE")
+    return fallback if fallback and os.path.isfile(fallback) else None
 
 
 class PinIsASeriesNotAPatchTest(unittest.TestCase):
@@ -82,7 +84,7 @@ class TheRunningInterpreterIsOfThePinnedSeriesTest(unittest.TestCase):
         rc, lines = pin.check(exe=sys.executable)
         blob = "\n".join(lines)
         self.assertEqual(REAL_SERIES, pin.PIN_SERIES,
-                         "本套件跑在 %s 上（系列 %s），而 pin 的系列是 %s —— 请用 tools\\test.bat"
+                         "本套件跑在 %s 上（系列 %s），而 pin 的系列是 %s —— 请用 mise run test"
                          "（或 pin 的那个系列里的任意一份 python.exe）跑测试。%s"
                          % (REAL_VERSION, REAL_SERIES, pin.PIN_SERIES, blob))
         self.assertEqual(rc, 0, blob)
@@ -131,7 +133,7 @@ class ConfigureStageGuardTest(unittest.TestCase):
         self.cmake = find_cmake()
         if not self.cmake:
             self.fail("找不到 cmake：$MMDM_CMAKE、build/CMakeCache.txt 的 CMAKE_COMMAND、"
-                      "tools/build.bat 的默认值三条路都没命中；本用例要跑真的 configure 期守卫")
+                      "mise.toml 的默认值三条路都没命中；本用例要跑真的 configure 期守卫")
 
     def build_tree(self, name, pin_series):
         tree = os.path.join(TMP, name)
@@ -192,36 +194,45 @@ class ConfigureStageGuardTest(unittest.TestCase):
         self.assertIn("MMDM_PYTHON_ROOT", blob)
 
 
-class BatAndCmakeShareOneDisciplineTest(unittest.TestCase):
-    BATS = ("build.bat", "test.bat", "fetch_vendor_refs.bat")
-
-    def test_every_link_calls_the_one_checker(self):
-        for name in self.BATS:
-            text = read(os.path.join(TOOLS, name))
-            self.assertIn("verify_python_pin.py", text, "%s 没有调用 pin 校验器" % name)
-            self.assertIn("PYTHON_PIN_CHECK", text, "%s 没有把校验器当一步来判" % name)
-            self.assertIn("python_pin_failed", text, "%s 没有 pin 失败的去处" % name)
+class EntriesAndCmakeShareOneDisciplineTest(unittest.TestCase):
+    def test_every_entry_point_calls_the_one_checker(self):
+        for name in PIN_ENTRY_POINTS:
+            text = read(os.path.join(MISE_TASKS, name))
+            self.assertIn("pinned_python", text, "%s 没有走那一份 pin 前置" % name)
         cmake_text = read(os.path.join(ROOT, "cmake", "mmdm_python.cmake"))
         self.assertIn("verify_python_pin.py", cmake_text)
         self.assertIn("FATAL_ERROR", cmake_text)
         self.assertIn("mmdm_assert_python_pin", read(os.path.join(ROOT, "cmake", "mmdm_common.cmake")),
                       "configure 阶段没有接上这条断言")
 
-    def test_the_three_bats_agree_on_the_default_prefix(self):
-        defaults = {name: bat_python_default(name) for name in self.BATS}
-        for name, value in defaults.items():
-            self.assertTrue(value, "%s 里找不到 MMDM_PYTHON_ROOT 的默认值" % name)
-        self.assertEqual(len(set(defaults.values())), 1,
-                         "三条链路对同一个前缀给了不同的默认值，迟早漂开：%r" % defaults)
+    def test_the_default_prefix_is_declared_exactly_once(self):
+        # 默认前缀只住在 mise.toml 的 [env]；别的地方只许**读**它（tools/check_portable.py 读它当针），
+        # 抄一份就等于两份各自会漂。
+        self.assertRegex(read(MISE_TOML), r"(?m)^MMDM_PYTHON_ROOT = ",
+                         "mise.toml 的 [env] 里没有 MMDM_PYTHON_ROOT 的声明")
+        tools_dir = os.path.join(ROOT, "tools")
+        literal = re.compile(r'^\s*MMDM_PYTHON_ROOT\s*=[^ ]', re.M)
+        offenders = [name for name in os.listdir(tools_dir)
+                     if name.endswith(".py")
+                     and literal.search(read(os.path.join(tools_dir, name)))]
+        self.assertEqual(offenders, [], "这几处抄了默认值，各自会漂：%s" % offenders)
+
+    def test_the_host_interpreter_is_of_the_pinned_series(self):
+        # mise 的 [tools] python 是同一条 pin 的另一面：它保证**任务脚本本身**跑在同系列上。
+        # 这一条的反证（失败路径）：把 mise.toml 里的规格改成别的系列，必须当场红。
+        spec = re.search(r'^python = "([^"]+)"', read(MISE_TOML), re.M)
+        self.assertTrue(spec, "mise.toml 的 [tools] 里没有 python 规格")
+        self.assertEqual(pin.series_of(spec.group(1)), pin.PIN_SERIES,
+                         "任务宿主解释器是 %s，而 pin 的系列是 %s" % (spec.group(1), pin.PIN_SERIES))
 
     def test_the_pin_series_is_not_written_anywhere_else(self):
-        # 判据 = pin 的**系列**（X.Y）不许作为**自己的字面量**出现在链路里：它们要么调校验器，
-        # 要么读 --print-pin。同一个文件里写「3.14.6」那种完整版本不算（那是**事实**的写法，
-        # 不是把系列抄成判据），所以用两侧都带边界的形状，而不是裸的子串匹配。
-        offenders = []
-        for name in self.BATS:
-            if PIN_AS_A_LITERAL.search(read(os.path.join(TOOLS, name))):
-                offenders.append(name)
+        # pin 的**系列**（X.Y）不许作为**自己的字面量**出现在别处：它们要么引那一份实现，要么读
+        # mise.toml 的 [tools]（上面那条已经钉住它与 pin 同系列）。同一个文件里写「3.14.6」那种完整
+        # 版本不算（那是**事实**的写法，不是把系列抄成判据），所以用两侧都带边界的形状。
+        offenders = [
+            "mise-tasks/" + name for name in os.listdir(MISE_TASKS)
+            if name.endswith(".py")
+            and PIN_AS_A_LITERAL.search(read(os.path.join(MISE_TASKS, name)))] 
         for name in ("mmdm_python.cmake", "mmdm_common.cmake"):
             if PIN_AS_A_LITERAL.search(read(os.path.join(ROOT, "cmake", name))):
                 offenders.append("cmake/" + name)
@@ -250,3 +261,4 @@ class BakedPythonHomeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+

@@ -21,7 +21,7 @@ LEG_PMX = os.path.join(FIXTURES, "single-leg-ik.pmx")
 LEG_VMD = os.path.join(FIXTURES, "single-leg-ik.vmd")
 OTHER_PMX = os.path.join(FIXTURES, "append-chain.pmx")
 SCRIPT = os.path.join(ROOT, "tools", "fk_ik_edit_pipeline.py")
-SCRIPT_BAT = os.path.join(ROOT, "tools", "fk_ik_edit_pipeline.bat")
+TASK = os.path.join(ROOT, "mise-tasks", "fk_ik_edit_pipeline.py")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t11")
 
 CHAIN = "hip,knee"
@@ -342,28 +342,30 @@ class ExampleScriptTest(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(ROOT)), root_before,
                          "示例脚本在仓库根留下了文件：%r" % (sorted(os.listdir(ROOT)),))
 
-    def test_the_batch_wrapper_runs_the_same_script(self):
-        work = ensure_tmp("script-bat")
-        comspec = os.environ.get("COMSPEC") or "cmd.exe"
-        proc = subprocess.run([comspec, "/c", SCRIPT_BAT, "--out-dir", work], capture_output=True,
-                              text=True, encoding="utf-8", errors="replace", timeout=900, cwd=ROOT)
+    def test_the_task_entry_runs_the_same_script(self):
+        work = ensure_tmp("script-task")
+        proc = subprocess.run([sys.executable, TASK, "--out-dir", work], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace",
+                              timeout=900, cwd=ROOT)
         text = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, text)
         assert_dual_front(self, text)
         self.assertEqual(sha256_file(os.path.join(work, "single-leg-ik-baked.vmd")), CLOSURE_VMD_SHA256,
-                         "走 .bat 与直接跑脚本不是同一份产物")
+                         "走入口任务与直接跑脚本不是同一份产物")
 
-    def test_the_batch_wrapper_is_cmd_safe(self):
-        raw = read_bytes(SCRIPT_BAT)
-        try:
-            text = raw.decode("ascii")
-        except UnicodeDecodeError as exc:
-            self.fail("bat 里有非 ASCII 字节（cmd.exe 需要 ASCII + CRLF）：%s" % exc)
-        self.assertTrue(text.startswith("@echo off"), "bat 不是以 @echo off 开头")
-        self.assertNotIn("\n", text.replace("\r\n", ""), "bat 里有裸 LF 行尾（cmd、goto 都会读错）")
-        offending = [line for line in text.split("\r\n")
-                     if any(char in line.replace("1>&2", "") for char in "<>|&")]
-        self.assertEqual(offending, [], "bat 行里有 cmd 元字符（连 rem 行都会被当成重定向执行）：%r" % offending)
+    def test_the_entry_is_a_mise_file_task(self):
+        # 这条入口由 mise 发现并调用：shebang 与 #MISE 声明缺一不可 —— 少了 shebang，Windows 上
+        # mise 看不见这个文件；少了声明，mise tasks 里就没有它和它的说明。
+        head = open(TASK, encoding="utf-8").read()
+
+
+        self.assertTrue(head.startswith("#!/usr/bin/env python"),
+                        "入口没有 shebang（Windows 上 mise 不会把它当任务）：%r" % head)
+        self.assertIn("#MISE description=", head, "入口没有声明描述")
+
+
+
+
 
     def test_the_script_hardcodes_no_host_absolute_path(self):
         source = open(SCRIPT, encoding="utf-8").read()

@@ -47,7 +47,7 @@ C:\Users\<某人>\AppData\Local\Programs\Python\Python314。
 
 ## 后果
 
-* 打包要**另建一次**（build/portable-build/，tools/pack.bat 的第一个动作）。代价如实记：冷构建几分钟，
+* 打包要**另建一次**（build/portable-build/，mise run pack 的第一个动作）。代价如实记：冷构建几分钟，
   之后增量。
 * --python-info 多一行 baked MMDM_PYTHON_ABI: 3.14 —— 判据有地方问「这个 exe 期望哪套 ABI」。
 * 便携构建**没有**任何回退：<exe 旁>/python/ 不在就是**硬错**（不是「悄悄用本机装的」）。这正是发布物

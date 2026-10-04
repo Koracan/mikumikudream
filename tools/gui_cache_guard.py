@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """构建目录的 GUI 开关比对：这次 configure 会不会把上一次开着的 GUI **悄悄**关掉。
 
-`tools/build.bat` 每次都把 `MMDM_QT_ROOT`（未设时是空串）透传成 `-DMMDM_QT_ROOT=...`，
+构建入口（mise-tasks/build.py）每次都把 `MMDM_QT_ROOT`（未设时是空串）透传成 `-DMMDM_QT_ROOT=...`，
 而 CMake 侧只认这一个开关（`cmake/mmdm_qt.cmake`）。所以「这次忘了带 Qt」不是无操作：
 它把一个本来带 GUI 的构建目录重配成**没有 mmdm_gui 这个 target**，而上一枚 mmdm_gui.exe
 会留在原地 —— 谁跑那枚 exe，判的就是树外的代码。这个脚本只做一件事：在 configure **之前**
@@ -27,7 +27,7 @@ KNOB = "MMDM_QT_ROOT"
 QT_DIR_PREFIX = "Qt6"
 QT_DIR_SUFFIX = "_DIR"
 CACHE_NAME = "CMakeCache.txt"
-#: 调用者（tools/build.bat）按这个码走「拒绝并点名」那条路，而不是「校验器自己坏了」那条路。
+#: 调用者（mise-tasks/build.py）按这个码走「拒绝并点名」那条路，而不是「校验器自己坏了」那条路。
 REFUSED = 3
 
 

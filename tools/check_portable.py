@@ -46,31 +46,27 @@ import python_embed        # noqa: E402
 import verify_qt           # noqa: E402
 
 
-def bat_default_python_root(root=common.REPO_ROOT):
-    """tools/build.bat 里 MMDM_PYTHON_ROOT 的默认值（这台机器上"会被烘进去"的那条路径）。
-
-    判据不能只依赖环境变量：跑测试的人可能没设 MMDM_PYTHON_ROOT，而**默认值**照样会被
-    build.bat 烘进 exe。所以把它也当针之一（读它，不抄一份 —— 抄了就会漂）。
-    """
-    path = os.path.join(root, "tools", "build.bat")
+def declared_python_root(root=common.REPO_ROOT):
+    # mise.toml 的 [env] 里 MMDM_PYTHON_ROOT 的默认值（这台机器上"会被烘进去"的那条路径）。
+    #
+    # 判据不能只依赖环境变量：跑测试的人可能没设 MMDM_PYTHON_ROOT，而**默认值**照样会被
+    # 构建烘进 exe。所以把它也当针之一（读那份声明，不抄一份 —— 抄了就会漂）。
+    path = os.path.join(root, "mise.toml")
     if not os.path.isfile(path):
         return None
     with io.open(path, encoding="utf-8", errors="replace") as handle:
         for line in handle:
             text = line.strip()
-            if text.startswith("if not defined MMDM_PYTHON_ROOT set ") and '"' in text:
-                # 那一行的形状：if not defined MMDM_PYTHON_ROOT set "MMDM_PYTHON_ROOT=<值>"
-                # 取引号里那一段，再去掉「名字=」前缀 —— 少去这一步就会把 MMDM_PYTHON_ROOT=
-                # 当成路径的一部分（本文件第一版就是这么错的：打印出来的针长成
-                # "MMDM_PYTHON_ROOT=C:/Users/..."）。
-                value = text.split('"', 1)[1].rsplit('"', 1)[0]
-                return value.split("=", 1)[1] if "=" in value else None
+            if text.startswith("MMDM_PYTHON_ROOT = ") and ":-" in text:
+                return text.split(":-", 1)[1].rstrip("}").strip()
+                # 之间那段 —— 少去这一步就会把 ${MMDM_PYTHON_ROOT:- 当成路径的一部分。
+                return text.split(":-", 1)[1].rstrip(QUOTED_CLOSE).strip()
     return None
 
 
 def local_needles(root=common.REPO_ROOT):
     """这台机器上"包里不该出现"的那些前缀（具体、可解释；见 portable_common.machine_path_needles）。"""
-    return common.machine_path_needles(root=root, extra=[bat_default_python_root(root)])
+    return common.machine_path_needles(root=root, extra=[declared_python_root(root)])
 
 
 def check_manifest(root):

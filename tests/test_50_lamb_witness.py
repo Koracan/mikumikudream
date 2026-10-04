@@ -98,7 +98,7 @@ def git_ignores(relpath):
 def run_mmdm(*args, timeout=900):
     if not os.path.isfile(MMDM):
         raise AssertionError("缺少 mmdm.exe（用 $MMDM_EXE 指到主检出的那一份，或先跑 "
-                             "cmd //c tools\\build.bat）：%s" % MMDM)
+                             "mise run build）：%s" % MMDM)
     return subprocess.run([MMDM] + list(args), cwd=ROOT, capture_output=True, text=True,
                           encoding="utf-8", errors="replace", timeout=timeout)
 
@@ -106,7 +106,7 @@ def run_mmdm(*args, timeout=900):
 def run_io_selftest(path, tag):
     if not os.path.isfile(IO_SELFTEST):
         raise AssertionError("缺少 mmdm_io_selftest.exe（文件级读侧的唯一入口；用 $MMDM_IO_SELFTEST 指到"
-                             "主检出的那一份，或先跑 cmd //c tools\\build.bat）：%s" % IO_SELFTEST)
+                             "主检出的那一份，或先跑 mise run build）：%s" % IO_SELFTEST)
     out_dir = tmp_path("io-selftest-" + tag)
     os.makedirs(out_dir, exist_ok=True)
     return subprocess.run([IO_SELFTEST, out_dir, path], cwd=ROOT, capture_output=True, text=True,

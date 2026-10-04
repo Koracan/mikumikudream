@@ -70,7 +70,7 @@ def require_mmdm():
     raise unittest.SkipTest(
         "mmdm.exe 不在本机（它是**可再生成**的构建产物，不是库的依赖）⇒ 这条用例这次没跑。"
         "找过的候选：%s。取回命令：set MMDM_QT_ROOT=%%CD%%\\.dsh\\qt\\6.11.2\\msvc2022_64 && "
-        "cmd //c \"tools\\build.bat\""
+        "mise run build"
         % "; ".join("%s(%s)" % (path, "存在" if os.path.isfile(path) else "不存在") for path in candidates))
 
 

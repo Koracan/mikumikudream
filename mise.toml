@@ -1,24 +1,55 @@
-[env]
-MMDM_QT_AUTO="1"
-
-# build / test / pack 就是 tools\\*.bat 的名字：mise 只负责名字与顺序，步骤、退出码纪律、pin / GUI 守卫都在 bat 里。
-# 参数原样透传给 bat（mise 把参数接在 run 后面）：
+# 任务入口、环境默认值、宿主工具都声明在这一个文件里；入口自己的逻辑在 mise-tasks/（file task）。
+#
+# 分工：**需要分支与退出码的**住在 mise-tasks/；这里只留「谁先谁后」与「这个任务额外改哪几个变量」。
+# 参数原样透传给入口：
 #   mise run build -- -DNAME=VALUE     -> cmake configure 参数
-#   mise run test --tier full          -> tests\\run_all.py 的 runner 参数（默认快档 fast）
-#   mise run pack --build-only         -> 只建便携版，不打 zip
-[tasks.build]
-description = "配置 + 构建开发版：tools\\build.bat（vcvars64 + VS 自带 cmake/ninja）-> build\\mmdm.exe"
-run = 'cmd /c "tools\build.bat"'
+#   mise run test --tier full          -> tests\run_all.py 的 runner 参数（默认快档 fast）
+#   mise run pack                      -> 便携构建 + 判据 + zip
+
+[tools]
+# file task 的宿主解释器。它与 tools/verify_python_pin.py 的 PIN_SERIES 是同一条约束的两面：
+# 唯一来源仍是那个文件（tests/test_02_python_pin.py 钉住两边不漂），这里只保证任务脚本跑在同系列上。
+python = "3.14"
+
+[env]
+# 没人显式给 MMDM_QT_ROOT 时按 .dsh 的候选顺序自找并打印找到的是哪一份（见 mise-tasks/build.py）。
+# 新工作树里没有 .dsh（被 gitignore）而 Qt 全机只有主检出那一份，这一项免掉每个工作树各 export 一遍。
+MMDM_QT_AUTO = "1"
+
+# 工具链。Windows 上 cl.exe 与 VS 自带的 cmake/ninja 都不在 PATH 上；别的平台上这三个都留空，直接用
+# PATH 上的同名工具。**这三个旋钮的默认值在 tools/cmake_driver.py 的 DEFAULTS（唯一一份）**，这里只声明
+# 旋钮本身 —— 两份默认值各自会漂。
+MMDM_VCVARS = "${MMDM_VCVARS:-}"
+MMDM_CMAKE = "${MMDM_CMAKE:-}"
+MMDM_NINJA = "${MMDM_NINJA:-}"
+
+# 嵌入 CPython 的前缀（ABI 就是它的；系列由 tools/verify_python_pin.py 钉住，这里只是本机的默认位置）。
+MMDM_PYTHON_ROOT = '${MMDM_PYTHON_ROOT:-C:\Users\korac\AppData\Local\Programs\Python\Python314}'
+
+# 构建开关。相对路径按项目根解析（mise 把任务的 cwd 定在配置所在目录）。
+MMDM_BUILD_DIR = "${MMDM_BUILD_DIR:-build}"
+MMDM_PORTABLE_BUILD = "${MMDM_PORTABLE_BUILD:-OFF}"
+MMDM_GUI_OFF = "${MMDM_GUI_OFF:-0}"
+MMDM_QT_ROOT = "${MMDM_QT_ROOT:-}"
+
+# 便携构建的产物目录（tools/pack_portable.py 与 portable-build 都认它）。
+MMDM_PACK_EXE_DIR = "${MMDM_PACK_EXE_DIR:-build/portable-build}"
+
+# 手工验收通道的默认值（Blender 是外部工具，Qt 按 .dsh 寻址；不在时各自响亮 skip）。
+MMDM_BLENDER_EXE = '${MMDM_BLENDER_EXE:-D:\Koracan\Blender\Blender\blender-5.2.1-windows-x64\blender.exe}'
+MMDM_GUI_EXE = "${MMDM_GUI_EXE:-build/mmdm_gui.exe}"
+MMDM_SCREENSHOT_OUT = "${MMDM_SCREENSHOT_OUT:-build/screenshots/mmdm_gui.png}"
+MMDM_QT_OUT = "${MMDM_QT_OUT:-.dsh/qt}"
+MMDM_QT_FORCE = "${MMDM_QT_FORCE:-}"
+MMDM_PYTHON_EMBED_ZIP = "${MMDM_PYTHON_EMBED_ZIP:-}"
+MMDM_EMBED_DIR = "${MMDM_EMBED_DIR:-.dsh/embed}"
 
 [tasks.portable-build]
-description = "便携版构建：tools\\pack.bat --build-only -> build\\portable-build\\（test 的打包前置阶段要它）"
-run = 'cmd /c "tools\pack.bat" --build-only'
-
-[tasks.test]
-description = "构建 + 跑测试：先建便携版（否则整跑前置阶段没有包可交、消费它的模块只能 skip），再 tools\\test.bat 默认快档"
-depends = ["portable-build"]
-run = 'cmd /c "tools\test.bat"'
+description = "便携版构建（整跑的前置阶段要它）：MMDM_BUILD_DIR=${MMDM_PACK_EXE_DIR} + MMDM_PORTABLE_BUILD=ON"
+env = { MMDM_BUILD_DIR = "{{ env.MMDM_PACK_EXE_DIR }}", MMDM_PORTABLE_BUILD = "ON" }
+run = "mise run build"
 
 [tasks.pack]
-description = "便携构建 + 判据 + 打 zip：tools\\pack.bat -> build\\portable-build\\"
-run = 'cmd /c "tools\pack.bat"'
+description = "便携构建 + 判据 + 打 zip -> build/portable-build/ 与 build/dist/"
+depends = ["portable-build"]
+run = "python tools/pack_portable.py"

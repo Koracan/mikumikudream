@@ -39,7 +39,7 @@ import portable_common as common  # noqa: E402
 import verify_qt                    # noqa: E402 —— Qt 的 pin 与安装记录（唯一判据，不另写一份）
 
 QT_ROOT_ENV = "MMDM_QT_ROOT"
-FETCH_COMMAND = 'cmd //c "tools\\fetch_qt.bat"'
+FETCH_COMMAND = "mise run fetch_qt"
 
 
 class QtUnavailable(Exception):

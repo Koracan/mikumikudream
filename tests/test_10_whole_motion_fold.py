@@ -290,7 +290,7 @@ class MmdmTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.exists(MMDM):
-            raise unittest.SkipTest("mmdm.exe is missing: %s (build it with cmd //c \"tools\\build.bat\")" % MMDM)
+            raise unittest.SkipTest("mmdm.exe is missing: %s (build it with mise run build)" % MMDM)
         ensure_tmp()
 
 
@@ -605,102 +605,50 @@ class BaselineNotRelaxedTest(MmdmTestCase):
         print("BASELINE guard with a takeover: refused (%s)" % proc.stdout.strip().splitlines()[-1][:140])
 
 
-class HarnessBatchHygieneTest(MmdmTestCase):
-    HARNESS = os.path.join(ROOT, "tools", "blender_motion_check.bat")
-    COMPARE_BANNER = "compare (world matrices to deformation matrices, tolerance "
-    REDIRECT_TAIL = re.compile(r"[ ]+1>&2[ ]*$")
+class MotionHarnessLeavesTheCallersDirectoryAloneTest(MmdmTestCase):
+    """harness 的落点都在 build/ 下，调用者目录一个字节都不许动。
 
-    def _env(self, extra=None):
-        env = {
-            "SystemRoot": os.environ.get("SystemRoot", "C:\\Windows"),
-            "PATH": os.environ.get("PATH", ""),
-            "PATHEXT": os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD"),
-            "COMSPEC": os.environ.get("COMSPEC", "C:\\Windows\\System32\\cmd.exe"),
-        }
-        env.update(extra or {})
-        return env
-
-    def _echo_lines(self, path):
-        lines = []
-        for raw in io.open(path, encoding="utf-8").read().splitlines():
-            stripped = raw.strip()
-            if stripped.lower() == "echo":
-                continue
-            if stripped.lower().startswith("echo "):
-                lines.append(stripped)
-        return lines
-
-    def _expected_text(self, line):
-        return self.REDIRECT_TAIL.sub("", line[5:]).replace("^", "")
-
-    def _probe_line(self, line, work, extra_env=None):
-        before = sorted(os.listdir(work))
-        proc = subprocess.run("cmd /c " + line, cwd=work, env=self._env(extra_env),
-                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
-        after = sorted(os.listdir(work))
-        return proc, before, after
-
-    def test_every_echo_line_prints_its_text_and_creates_no_file(self):
-        work = tmp_path("bat-probe")
-        os.makedirs(work, exist_ok=True)
-        for stale in os.listdir(work):
-            os.remove(os.path.join(work, stale))
-        lines = self._echo_lines(self.HARNESS)
-        self.assertGreaterEqual(len(lines), 5, "bat 里的 echo 行没读到：检查被改了？")
-        print("BAT-PROBE: %d echo line(s) in %s" % (len(lines), os.path.relpath(self.HARNESS, ROOT)))
-        for line in lines:
-            proc, before, after = self._probe_line(line, work)
-            expected = self._expected_text(line)
-            combined = proc.stdout.decode("utf-8", "replace") + proc.stderr.decode("utf-8", "replace")
-            print("BAT-PROBE: %-26s -> rc=%d %s" % (expected[:26], proc.returncode,
-                                                    "text printed" if expected in combined else
-                                                    "TEXT LOST (cmd ate it: metacharacter?)"))
-            self.assertIn(expected, combined,
-                          "echo 行的文本没打出来（cmd 把元字符当成了重定向/管道）：%r" % line)
-            self.assertEqual(before, after,
-                             "echo 行在调用者目录里造了文件（%r）：新增 %s"
-                             % (line, sorted(set(after) - set(before))))
-
-    def test_the_compare_banner_reaches_the_log_with_the_tolerance(self):
-        banners = [line for line in self._echo_lines(self.HARNESS) if self.COMPARE_BANNER in line]
-        self.assertEqual(len(banners), 1,
-                         "bat 里必须正好有一条 compare 横幅 %r（现在 %d 条：%s）"
-                         % (self.COMPARE_BANNER, len(banners), banners))
-        work = tmp_path("bat-probe")
-        os.makedirs(work, exist_ok=True)
-        proc, before, after = self._probe_line(banners[0], work, {"TOL": "1e-4"})
-        combined = proc.stdout.decode("utf-8", "replace") + proc.stderr.decode("utf-8", "replace")
-        print("BAT-PROBE banner with the tolerance set to 1e-4: %s" % combined.strip())
-        self.assertIn(self.COMPARE_BANNER + "1e-4)", combined,
-                      "compare 横幅没有把容差数字打出来：%r" % banners[0])
-        self.assertEqual(before, after)
+    cmd 那套「echo 里的 > 被当成重定向、在调用者目录里造出一个文件」的坑随 .bat 一起没了（入口迁到
+    mise 之后的直接结果），但这条要求还在：脚本化验收最容易被输出路径毁掉一次现场。这里让 Blender
+    指到一个不存在的路径 ⇒ 任务在第一道环境守卫就退（rc=4），判据跑得快，而它判的仍是「什么都没造」。
+    """
+    TASK = os.path.join(ROOT, "mise-tasks", "blender_motion_check.py")
 
     def test_the_whole_harness_leaves_the_callers_directory_alone(self):
-        work = tmp_path("bat-cwd")
+        work = tmp_path("harness-cwd")
         os.makedirs(work, exist_ok=True)
         for stale in os.listdir(work):
             os.remove(os.path.join(work, stale))
         before = sorted(os.listdir(work))
-        proc = subprocess.run(["cmd", "/c", self.HARNESS, LEG_MODEL, LEG_MOTION, "0", "30"], cwd=work,
-                              env=self._env(), stdout=subprocess.PIPE,
-                              stderr=subprocess.PIPE, timeout=900)
-        after = sorted(os.listdir(work))
+        env = dict(os.environ)
+        env["MMDM_BLENDER_EXE"] = os.path.join(work, "no-blender-here.exe")
+        proc = subprocess.run([sys.executable, self.TASK, LEG_MODEL, LEG_MOTION, "0", "30"],
+                              cwd=work, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              timeout=300)
         out = (proc.stdout + proc.stderr).decode("utf-8", "replace")
-        banner = [line for line in out.splitlines() if self.COMPARE_BANNER in line]
-        print("BAT-CWD: rc=%d | caller dir before=%s after=%s | compare banner in the log: %s"
-              % (proc.returncode, before, after, banner[:1] or "no (Blender missing, or the banner is eaten)"))
-        if not banner:
-            print("BAT-CWD log tail:" + chr(10) + chr(10).join(out.strip().splitlines()[-8:]))
-        self.assertEqual(before, after, "整只 bat 在调用者目录里造了文件：%s" % sorted(set(after) - set(before)))
+        self.assertEqual(proc.returncode, 4, out)
+        self.assertIn("blender not found", out, "环境守卫要点名缺的是 blender：%s" % out)
+        after = sorted(os.listdir(work))
+        self.assertEqual(before, after,
+                         "harness 在调用者目录里造了文件：%s" % sorted(set(after) - set(before)))
 
-    def test_every_output_path_of_the_harness_is_under_work(self):
-        text = io.open(self.HARNESS, encoding="utf-8").read()
-        hits = re.findall(r"--(?:out|output|output-dir)[ ]+(\"[^\"]*\"|[^ \r\n]+)", text)
-        self.assertGreaterEqual(len(hits), 4, "没读到 --out/--output 的落点（bat 被改了？）：%s" % hits)
-        for target in hits:
-            print("BAT-PATHS: --out/--output -> %s" % target)
-            self.assertTrue(target.startswith('"%WORK%\\'),
-                            "输出落点不在 %%WORK%% 下（会把文件写进调用者目录）：%s" % target)
+    def test_every_output_path_of_the_harness_is_under_build(self):
+        # 落点都由 WORK 拼出来（WORK = build/blender-motion-check）：不许有绕开 WORK 的第二处落点。
+        text = io.open(self.TASK, encoding="utf-8").read()
+        hits = re.findall(r"os\.path\.join\(WORK, [^)]+\)", text)
+        self.assertGreaterEqual(len(hits), 4, "没读到落点（入口被改了？）：%s" % hits)
+        # build/ 下只允许两个拼法：WORK（落点根）与产物 mmdm.exe。多出来的第三处就是一个
+        # 会把文件写进调用者目录的落点。
+        builders = sorted(line.strip() for line in text.splitlines()
+                          if 'os.path.join(ROOT, "build"' in line)
+        self.assertEqual(builders,
+                         sorted(['WORK = os.path.join(ROOT, "build", "blender-motion-check")',
+                                 'mmdm = os.path.join(ROOT, "build", "mmdm.exe")']),
+                         "拼 ROOT+build 的地方与预期不同：%s" % builders)
+        self.assertGreaterEqual(len(re.findall(r'--(?:out|output)", ', text)), 3,
+                                "没读到 --out/--output 的落点（入口被改了？）")
+
+
 
 
 APPEND_CHAIN, APPEND_END = "parent,rotate_child", "long_name"

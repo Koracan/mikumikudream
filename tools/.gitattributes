@@ -1,12 +1,11 @@
 # 被记账的字节必须有**确定的行尾**（ADR-0016；机制表见 .scratch/eol-policy/spec.md）。
 #
 # 为什么是 `text eol=crlf` 而不是 `-text`：`-text` 保的是 **blob**，而这些文件的 blob 里是 LF ——
-# 于是工作树会变成 LF，tests/test_11_cli_closure.py 要求的 CRLF、以及
+# 于是工作树会变成 LF，采集器那套 CRLF 假设、以及
 # tests/test_58_real_mmd_attribution.py 钉住的采集器字节**当场断掉**（与目标相反）。
 # `text eol=crlf` = blob 仍是 LF（历史不动一个字节）、检出恒 CRLF（换机器也确定）。
 #
 # 规则住在这棵树**旁边**；不做仓库根通配 —— 那会一次动 404 个文件的字节。
-*.bat text eol=crlf
 # tools/saba_harness/** 的 8 份配方要被「部署副本 == 仓库配方」**逐字节**比
 # （tools/verify_saba_harness.py 的 recipe_drift；部署走 shutil.copyfile 字节拷贝）
 # ⇒ 两边都必须是确定的 CRLF，否则哪边按检出配置变一下都会假报漂移。

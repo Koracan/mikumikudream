@@ -15,7 +15,7 @@
 | 复制进本目录 | `src/{LinearMath,BulletCollision,BulletDynamics}` + `src/{Bullet-C-Api.h,btBulletCollisionCommon.h,btBulletDynamicsCommon.h}` + `LICENSE` + `BulletLicense.txt` |
 
 **为什么一行都不打补丁**：这套 2.76 源码在本工具链下（VS 18 / MSVC 14.51）已实测零补丁编过并跑通冒烟
-（`.dsh\spike\build.bat`：115 个 .cpp → `bullet276.lib` → `smoke.exe`）。一旦开始打补丁，
+（`.dsh\spike\mise run build`：115 个 .cpp → `bullet276.lib` → `smoke.exe`）。一旦开始打补丁，
 “物理行为 = 官方 2.76” 这个前提就没了，而我们后面全靠它当物理真值。
 逐字节一致性由 `tools/verify_bullet_vendor.py` 校验（对着上面的 tgz 比 115 个 .cpp + 170 个 .h）。
 
@@ -38,7 +38,7 @@ tarball 自带的 `src/*/CMakeLists.txt` 等构建脚本**一律不使用**，�
 现在它可以自己取回来，并且**下载完就先核 sha256**（不符就删掉半成品并红）：
 
 ```bat
-cmd //c "tools\fetch_vendor_refs.bat"              rem 三个参考源一起取
+mise run fetch_vendor_refs              rem 三个参考源一起取
 <python> tools\verify_bullet_vendor.py --fetch     rem 只取这一份
 ```
 

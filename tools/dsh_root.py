@@ -11,9 +11,9 @@
   | `.dsh/tda/miku.pmx` | 需要完整人物模型的用例（`tests/ground_truth.py` 的 `require_miku`） | **红** + 下载入口（**不许** skip） |
   | `.dsh/lamb/lamb-long.vmd` | 需要标准动作的用例（`tests/ground_truth.py` 的 `require_lamb`） | **红** + 下载入口与密码指引（**不许** skip） |
   | `.dsh/vendor/**` | `tools/vendor_refs.py` 的契约表（三个 vendor 校验脚本 + saba harness） | **响亮 skip** + 取回命令 |
-  | `.dsh/qt/<版本>/<arch>` | GUI 目标（`tools/verify_qt.py` / `MMDM_QT_ROOT`） | **响亮 skip** + `fetch_qt.bat` |
+  | `.dsh/qt/<版本>/<arch>` | GUI 目标（`tools/verify_qt.py` / `MMDM_QT_ROOT`） | **响亮 skip** + `mise run fetch_qt` |
   | `.dsh/ground/**` | 真值现场（`tests/ground_truth.py` 的 `require`） | **响亮 skip** + 采集流程 |
-  | `.dsh/embed/**` | 便携打包要的官方 embeddable CPython 归档（`tools/python_embed.py`） | **响亮 skip** + `fetch_python_embed.bat` |
+  | `.dsh/embed/**` | 便携打包要的官方 embeddable CPython 归档（`tools/python_embed.py`） | **响亮 skip** + `mise run fetch_python_embed` |
 
 （票 50 加的 lamb 那一行就在上面；它与 tda 同档 —— **缺 ⇒ 红**。）
 

@@ -34,7 +34,7 @@
 
 ## 2. skip 必须打印原因与它找过的所有路径
 
-理由里必须有：缺哪个具体文件 / 目录；找过的全部候选路径（按查找顺序标存在 / 不存在）；取回命令（如 `cmd //c "tools/fetch_vendor_refs.bat"`）。
+理由里必须有：缺哪个具体文件 / 目录；找过的全部候选路径（按查找顺序标存在 / 不存在）；取回命令（如 `mise run fetch_vendor_refs`）。
 
 - `tests/run_all.py` 把 skip 的逐条理由（用例名 + 理由 + `[SKIP-CENSUS]`）写进 `build/test-results/` 的结果文件；stdout 只报跳过条数与「逐条理由在文件里」的归属声明，`--verbose` 才把逐条 census 打回 stdout。
 - **该 skip 的场景不许抛异常**：`skipTest()` 只绑在用例**实例**上，从 `setUpClass` 那类「类上的调用点」调它拿到的是函数本身（`TypeError` 而不是跳过）—— helper 收 `case` 参数时一律 `raise unittest.SkipTest(理由)`。
@@ -55,7 +55,7 @@
 
 ## 4. 测试入口有两条档（ADR-0020）
 
-- 日常验证 = 构建 + **快档**（`tools\test.bat`，即 `tests\run_all.py` 默认 `--tier fast`）：重的模块**不被收集**。
+- 日常验证 = 构建 + **快档**（`mise run test`，即 `tests\run_all.py` 默认 `--tier fast`）：重的模块**不被收集**。
 - 发布与收尾 = 构建 + **全量档**（`--tier full`）：回报里必须贴一次本次全量档的**结果文件路径**（`build\test-results\` 下按 UTC 命名的那个）。
 - 不进快档是用例**集合**的属性，不是 `skip`：0-skip 基线的语义不变（「尚未收集」与「有前提而前提不在」是两件事）。
 - 快档跑完必须报「未跑 M 条属于全量档 + 一条能跑到它们的命令」；把「快档绿」读成「全绿」就是违背这条。

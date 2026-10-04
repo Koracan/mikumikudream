@@ -427,7 +427,7 @@ class AppendFixtureShapeTest(unittest.TestCase):
     def test_our_reader_reads_the_same_numbers(self):
         if not os.path.isfile(MMDM):
             self.fail("需要 mmdm.exe 才能验「我们的读侧也认这份样机」：%s 不存在；"
-                      "先构建 cmd //c \"tools\\build.bat\"（带 Qt 时另设 MMDM_QT_ROOT）" % MMDM)
+                      "先构建 mise run build（带 Qt 时另设 MMDM_QT_ROOT）" % MMDM)
         proc = subprocess.run([MMDM, "inspect", "--model", MODEL, "--motion", MOTION, "--format", "json"],
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               cwd=ROOT, timeout=300)

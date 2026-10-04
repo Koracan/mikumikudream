@@ -22,7 +22,7 @@ QT_ENV = "MMDM_QT_ROOT"
 QT_VERSION = "6.11.2"
 QT_ARCH = "msvc2022_64"
 
-BAT = os.path.join(ROOT, "tools", "gui_screenshot.bat")
+TASK = os.path.join(ROOT, "mise-tasks", "gui_screenshot.py")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t28-gui-screenshot")
 
 def default_screenshot_size():
@@ -47,9 +47,9 @@ DEFAULT_WIDTH, DEFAULT_HEIGHT = default_screenshot_size()
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 LEGAL_COLOR_TYPES = (0, 2, 3, 4, 6)
 
-FETCH_QT = 'cmd //c "tools\\fetch_qt.bat"'
-BUILD_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && cmd //c "tools\\build.bat"'
-TEST_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && cmd //c "tools\\test.bat"'
+FETCH_QT = 'mise run fetch_qt'
+BUILD_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && mise run build'
+TEST_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && mise run test'
 
 SHOT_LINE = re.compile(
     r"^\[OK\] gui screenshot: path=(?P<path>.+?) size=(?P<width>\d+)x(?P<height>\d+) "
@@ -69,7 +69,7 @@ def exe_candidates():
     if explicit:
         candidates.append((explicit, "$%s（显式指定）" % EXE_ENV, True))
     candidates.append((os.path.join(ROOT, "build", "mmdm_gui.exe"),
-                       "<树根>/build/mmdm_gui.exe（tools\\build.bat 的产物）", False))
+                       "<树根>/build/mmdm_gui.exe（mise run build 的产物）", False))
     return candidates
 
 
@@ -190,14 +190,15 @@ def run_gui(*argv, **kwargs):
                           encoding="utf-8", errors="replace", timeout=timeout, env=env, cwd=cwd)
 
 
-def run_bat(*argv, **kwargs):
+def run_task(*argv, **kwargs):
     overrides = dict(kwargs.pop("env", {}))
     overrides.setdefault("QT_QPA_PLATFORM", None)
     timeout = kwargs.pop("timeout", 300)
     if kwargs:
-        raise TypeError("run_bat 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_task 收到多余的关键字参数：%r" % (kwargs,))
     env = _subprocess_env(**overrides)
-    return subprocess.run([env.get("COMSPEC", "cmd.exe"), "/c", BAT, *argv],
+    return subprocess.run([sys.executable, TASK, *argv],
+
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
                           timeout=timeout, env=env, cwd=ROOT)
 
@@ -490,8 +491,8 @@ class HelpPinsTest(unittest.TestCase):
 
 
 
-@unittest.skipUnless(os.name == "nt", "tools/gui_screenshot.bat 只在 Windows 上有意义")
-class GuiScreenshotBatTest(unittest.TestCase):
+@unittest.skipUnless(os.name == "nt", "gui_screenshot 这条任务只在 Windows 上有意义")
+class GuiScreenshotTaskTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
@@ -499,7 +500,7 @@ class GuiScreenshotBatTest(unittest.TestCase):
     def test_bat_writes_the_default_product_without_any_qt_on_path(self):
         out = _p("bat-default.png")
         _rm(out)
-        proc = run_bat(env={"MMDM_SCREENSHOT_OUT": out,
+        proc = run_task(env={"MMDM_SCREENSHOT_OUT": out,
                             "PATH": os.pathsep.join([r"C:\Windows\system32", r"C:\Windows"]),
                             "QT_QPA_PLATFORM": None})
         blob = text_of(proc)
@@ -513,7 +514,7 @@ class GuiScreenshotBatTest(unittest.TestCase):
         #   所以这里判的是"传出来的那个码与 exe 自己的一致"，以及失败不留产物。
         out = _p("bat-bad-size.png")
         _rm(out)
-        proc = run_bat("--screenshot-size", "0x0", env={"MMDM_SCREENSHOT_OUT": out})
+        proc = run_task("--screenshot-size", "0x0", env={"MMDM_SCREENSHOT_OUT": out})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, "bat 必须把 exe 的码原样传出来：\n%s" % blob)
         self.assertIn("rc=2", blob, "bat 要报出 exe 交回来的那个码：\n%s" % blob)
@@ -522,14 +523,14 @@ class GuiScreenshotBatTest(unittest.TestCase):
 
     def test_bat_refuses_an_explicitly_wrong_qt_root(self):
         wrong = _p("no-such-qt-root")
-        proc = run_bat(env={"MMDM_QT_ROOT": wrong})
+        proc = run_task(env={"MMDM_QT_ROOT": wrong})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 4, blob)
         self.assertIn("has no bin", blob, blob)
         self.assertIn(wrong, blob, "点名那个错的路径：\n%s" % blob)
 
     def test_bat_names_a_missing_exe(self):
-        proc = run_bat(env={"MMDM_GUI_EXE": _p("no-such-mmdm_gui.exe")})
+        proc = run_task(env={"MMDM_GUI_EXE": _p("no-such-mmdm_gui.exe")})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("mmdm_gui.exe not found", blob, blob)

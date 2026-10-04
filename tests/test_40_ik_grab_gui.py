@@ -42,7 +42,7 @@ DERIVED_MIKU = os.path.join(TMP, "derived-miku.ikgraph")
 
 def run_cli(*argv, timeout=900):
     if not os.path.isfile(CLI):
-        raise unittest.SkipTest("缺独立生产者 %s；补：cmd //c tools\build.bat" % CLI)
+        raise unittest.SkipTest("缺独立生产者 %s；补：mise run build" % CLI)
     env = dict(os.environ)
     for name in INJECTIONS:
         env.pop(name, None)
@@ -147,7 +147,7 @@ def find_handle_pixel(label, mode, wanted, frame=ON_FRAME):
 
 def setUpModule():
     if not os.path.isfile(CLI):
-        raise unittest.SkipTest("缺独立生产者 %s；补：cmd //c tools\build.bat" % CLI)
+        raise unittest.SkipTest("缺独立生产者 %s；补：mise run build" % CLI)
     shutil.rmtree(TMP, ignore_errors=True)
     os.makedirs(TMP, exist_ok=True)
     derive = run_cli("ik_graph_from_model", "--model", LEG_PMX, "--bindings", DERIVED)

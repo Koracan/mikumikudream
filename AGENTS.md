@@ -7,10 +7,13 @@ MikuMikuDream: MikuMikuDance 的编辑、预览、烘焙管线，GUI + CLI。
 使用 mise 命令，会自动处理环境变量和前置要求
 
 ```bash
-mise run build
-mise run test [--tier full]  # 日常不带参数执行快速档，发布与收尾 --tier full 执行全量档
-mise run pack [--build-only] # 打包便携版zip，传 --build-only 只构建不打包
+mise run build              # 配置 + 构建开发版 -> build/mmdm.exe
+mise run test [--tier full] # 日常不带参数执行快速档，发布与收尾 --tier full 执行全量档
+mise run pack               # 便携构建 + 判据 + zip
+mise run portable-build     # 只构建便携版，不打包（test 的前置阶段要它）
 ```
+
+任务的声明与全部环境变量默认值在 `mise.toml`；需要分支与退出码的入口逻辑在 `mise-tasks/`（mise 的 file task）。
 
 ## Guidelines
 

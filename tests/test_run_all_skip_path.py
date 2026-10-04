@@ -51,7 +51,7 @@ class MissingThingStillSkipsTest(unittest.TestCase):
         self.assertIn("[SKIP-CENSUS] 跳过 4 条", body)
         self.assertIn("找过的地方", body, "理由里要有它找过的地方")
         self.assertIn(EMPTY_EXE_DIR, body, "理由里要点名找过的那个目录")
-        self.assertIn('cmd //c "tools\\pack.bat" --build-only', body, "理由里要有取回命令")
+        self.assertIn('mise run portable-build', body, "理由里要有取回命令")
         self.assertNotIn("TypeError", body)
 
     def test_the_helper_style_skip_calls_accept_a_class(self):
@@ -66,7 +66,7 @@ class MissingThingStillSkipsTest(unittest.TestCase):
             with self.assertRaises(unittest.SkipTest) as caught:
                 support.require_portable_build(FakeCaseForClassLevelCalls)
             reason = str(caught.exception)
-            self.assertIn('cmd //c "tools\\pack.bat" --build-only', reason)
+            self.assertIn('mise run portable-build', reason)
             self.assertIn(EMPTY_EXE_DIR, reason)
         finally:
             support.PORTABLE_EXE_DIR = saved
