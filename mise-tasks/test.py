@@ -39,7 +39,7 @@ EXIT_NO_PIN_CHECKER = 5
 EXIT_BAD_ARGUMENTS = 6
 
 USAGE = """usage: mise run test [runner argument]...
-  runner arguments (go to tests\run_all.py): --tier fast|full  --jobs N|-j N  --pattern GLOB  --mmdm EXE  --verbose  --allow-stale-binary  --list
+  runner arguments (go to tests/run_all.py): --tier fast|full  --jobs N|-j N  --pattern GLOB  --mmdm EXE  --verbose  --allow-stale-binary  --list
     the whole line goes to the runner and the build runs with no arguments
   build arguments (go to the cmake configure line): -DNAME=VALUE ...
     with runner arguments: the whole line goes to the build untouched, the runner runs at its default tier
