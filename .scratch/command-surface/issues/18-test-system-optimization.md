@@ -47,7 +47,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** claimed（2026-10-04 派工：分支 `t18-test-system-optimization`，工作树 `.dsh/wt/wt-testsys`）
 
 ## 判据
 
