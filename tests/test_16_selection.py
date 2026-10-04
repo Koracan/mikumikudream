@@ -943,5 +943,5 @@ class GizmoCliContractTest(unittest.TestCase):
         proc = run_gui("--smoke-test")
         text = text_of(proc)
         self.assertEqual(proc.returncode, 0, text)
-        self.assertIn("key widgets=13/13", text)
+        self.assertIn("key widgets=15/15", text)
         self.assertTrue(all(n in text for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % text)

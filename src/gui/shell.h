@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gui/app_session.h"
+#include "gui/console_panel.h"
 #include "gui/outliner.h"
 #include "gui/properties_panel.h"
 #include "gui/usage_text.h"
@@ -26,7 +27,11 @@ class QTreeWidget;
 namespace mmdm {
 namespace gui {
 
-enum class KeyKind { Node, Widget };
+enum class KeyKind {
+    Node,          // 菜单栏 / 菜单：内容非空即可
+    Widget,        // 默认就亮着的控件：可见 + 非零尺寸 + 在父控件的布局里
+    HiddenPanel,   // 默认**隐藏**的面板（可停靠的控制台）：在树上，且此刻就是不亮的
+};
 
 struct KeyWidget {
     const char* name;  // objectName —— 冒烟的查找键，也是红的时候点名的东西
@@ -39,6 +44,10 @@ const QVector<KeyWidget>& key_widgets();
 class Viewport;
 
 class TimelinePanel;
+
+// 控制台那一次执行所绑的会话（gui/session_executor.h 里的那一个）。这里只存一个指针：真正
+// 的类型在 .cpp 里（这个头文件不需要知道执行器怎么实现）。
+class WindowSessionBinding;
 
 class MainWindow : public QMainWindow {
 public:
@@ -58,6 +67,9 @@ public:
 
     OutlinerPanel* outliner() const { return outliner_.get(); }
     PropertiesPanel* properties() const { return properties_.get(); }
+    // 窗口里那个 Python 控制台（默认隐藏；View 菜单开合）。窗口探针那条「跑代码」的 op
+    // 走的就是它 —— 所以「控制台那条判据」判的真的是控制台，不是另一条执行路径。
+    ConsolePanel* console() const { return console_.get(); }
 
     void sync_viewport_size();
     void sync_viewport_to_session();
@@ -135,6 +147,9 @@ private:
     QDockWidget* dock_help_ = nullptr;
     QPlainTextEdit* help_text_ = nullptr;
     HelpDisplayReport help_display_;
+    QAction* action_console_ = nullptr;
+    std::unique_ptr<ConsolePanel> console_;
+    std::unique_ptr<WindowSessionBinding> console_binding_;
     QProgressBar* progress_ = nullptr;
     std::function<void(const AppExportProgress&)> export_progress_observer_;
     ExportProgressFeedback export_feedback_;

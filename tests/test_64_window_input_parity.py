@@ -580,7 +580,7 @@ class ContractTest(ProbeCase):
         proc = run_gui("--smoke-test")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("key widgets=13/13", blob)
+        self.assertIn("key widgets=15/15", blob)
         self.assertIn("尺寸+可见性检查 8 个", blob)
         self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
 
@@ -596,7 +596,7 @@ class ContractTest(ProbeCase):
         self.assertEqual(len(found), 16, sorted(found))
         self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
         self.assertIn("mmdm_action_view_physics", found, sorted(found))
-        self.assertIn("key widgets=13/13", blob, blob)
+        self.assertIn("key widgets=15/15", blob, blob)
         self.assertIn("mmdm_action_export_baked_vmd", found, sorted(found))
 
     def test_the_entry_help_names_the_shot_and_says_it_is_not_a_judgement(self):

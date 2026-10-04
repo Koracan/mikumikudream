@@ -29,6 +29,16 @@ const std::vector<AppAction>& app_actions();
 const AppAction* find_app_action(const std::string& name);
 std::string not_implemented_text(const AppAction& action);
 
+//   View 菜单上那些**面板开关**。它们动的是「窗口上亮不亮某个面板」，**不是**会话 —— 所以它们
+//   不在 app_actions()（那份清单是「会话上可调用的动作」，命令日志与撤销都按它记账）。窗口探针
+//   那条 trigger: 因此要认它们：一份**短的**声明，不是第二份动作表。
+struct PanelToggle {
+    const char* name;   // 稳定名（= QAction::objectName）
+    const char* menu;   // 所属菜单的 objectName
+};
+const std::vector<PanelToggle>& panel_toggles();
+const PanelToggle* find_panel_toggle(const std::string& name);
+
 
 struct AppViewFlags {
     bool viewport = true;
@@ -280,6 +290,7 @@ enum class WindowOpKind {
     Assemble, ViewportLedger, Play,
     ExportBakedVmd,
     DumpBones,
+    Console,   // console:<python 代码>：把代码交给窗口里那个控制台（同一个执行器）
     Orbit, Pan, Zoom, AlignCamera, PixelOf, ViewMouse
 };
 
@@ -296,6 +307,7 @@ struct WindowOp {
     std::string component;   // Pose：分量名（px/py/pz/rx/ry/rz/rw）
     double value = 0.0;      // Pose：那个分量要改成的新值
     GizmoOp gizmo;           // Mouse：drag / grab（与 --gizmo-op 同一套解析）
+    std::string code;        // Console：一段 Python（原样；报告与命令日志里点名用）
     float dx = 0.0f;         // Orbit / Pan：鼠标拖了几个像素（可以是负数）
     float dy = 0.0f;
     int steps = 0;           // Zoom：滚轮格数（正 = 上滚 = 推近；0 在解析期被拒绝）
@@ -317,6 +329,9 @@ public:
     AppOutcome open_motion(const std::string& path, const std::string& action = std::string());
     AppOutcome import_file(const std::string& action = std::string());
     AppOutcome open_project(const std::string& path, const std::string& action = std::string());
+    //   「会话来源」那份参数组解析出来的请求 -> 开一个会话（工程装载那条走它自己的入口）。
+    //   命令行的脚本入口用它：所以那十项参数在这个入口里**真的有效果**（收下却不用就是静默忽略）。
+    AppOutcome open_request(const TimelineRequest& request, const std::string& action = std::string());
     AppOutcome save_project(const std::string& path, const std::string& action = std::string());
     AppOutcome export_baked_vmd(const std::string& path, const std::string& action = std::string());
     using ExportProgressCallback = std::function<void(const AppExportProgress &)>;
@@ -381,6 +396,12 @@ public:
     AppOutcome note_playback(int ticks, int from_frame, int to_frame, int session_frame,
                              const std::string& action = std::string());
 
+    //   控制台那一次执行的**账**。它不是一条会话命令（会话命令是脚本自己在会话上跑的那些），
+    //   但每一次执行都要在命令日志里留下**恰好一行** —— 否则「每条 op 恰好一行」那条契约有洞。
+    //   结论与点名文本由调用方给（那是执行器的文本，接口文本，英文）。
+    AppOutcome note_console(const std::string& code, const std::string& verdict, bool ok,
+                            const std::string& action = std::string());
+
     AppOutcome viewport_ledger(std::size_t uploads, const std::string& first_fingerprint,
                                const std::string& last_fingerprint, int last_scene_frame,
                                std::size_t last_vertex_bytes, const std::string& action = std::string());
@@ -394,6 +415,7 @@ private:
     AppOutcome finish(AppOutcome outcome);
     AppOutcome undo_or_redo(bool undo_direction, const std::string& action);
     bool load(const std::string& model_path, const std::string& motion_path, std::string* error);
+    bool load_request(const TimelineRequest& request, const std::string& model_path, std::string* error);
     bool reload_with_profile(const std::string& profile, std::string* error);
     bool load_project(const std::string& path, std::string* error,
                       const std::string& profile_override = std::string());

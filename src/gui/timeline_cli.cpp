@@ -1,6 +1,8 @@
 #include "gui/timeline_cli.h"
 
+#include "cli/embedded_python.h"
 #include "gui/screenshot.h"
+#include "gui/session_executor.h"
 #include "gui/shell.h"
 #include "gui/timeline_panel.h"
 #include "io/json_writer.h"
@@ -8,6 +10,7 @@
 #include <QtCore/QByteArray>
 #include <QtCore/QDir>
 #include <QtCore/QEventLoop>
+#include <QtCore/QFile>
 #include <QtCore/QFileInfo>
 #include <QtGui/QGuiApplication>
 #include <QtWidgets/QApplication>
@@ -87,6 +90,15 @@ bool timeline_args_from_entry(const std::string &entry, const EntryArgs &parsed,
         args->mode = TimelineMode::Window;
     } else if (entry == "timeline_probe") {
         args->mode = TimelineMode::Probe;
+    } else if (entry == "python") {
+        //   脚本入口：与时间轴那三个入口共用**这一份**会话来源解析（含「工程装载与其余会话
+        //   来源参数互斥」那条判决），所以它声明的那十项在每个入口里都是同一个意思。
+        args->mode = TimelineMode::Script;
+        args->script_path = QString::fromStdString(parsed.value("script"));
+        if (args->script_path.isEmpty()) {
+            return refuse(message, "[FAIL] entry 'python' needs --script <file.py>: there is no script "
+                                   "to run; nothing was done");
+        }
     } else {
         return refuse(message, "[FAIL] '" + entry + "' is not one of the timeline entries; nothing was done");
     }
@@ -485,6 +497,108 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
     return app.exec();   // 人拖滑块 / 点播放（真窗口手工那半）
 }
 
+//   脚本入口：开一个会话（会话来源那份参数组解析出来的那一份请求），把 --script 指向的
+//   那一段 Python 交给**那个**执行器（窗口里的控制台、控制端口与它共用）。
+//
+//   「无头还是真窗口」**不是**两种代码：这一段只建一次 QApplication 与一个 MainWindow，
+//   平台是 offscreen 就是无头，平台给成 windows 就是真窗口 —— 区别由 has_a_real_window()
+//   读出来，脚本问「窗口在不在」时读的是那个事实。
+int run_script_mode(const TimelineArgs &args, int argc, char **argv) {
+    QApplication app(argc, argv);
+    MainWindow window;
+    window.show();
+    settle(app);
+
+    const QString smoke = smoke_report(window);
+    if (!smoke.isEmpty()) {
+        std::fprintf(stderr, "%s\n", qPrintable(smoke));
+        std::fprintf(stderr, "[FAIL] entry 'python': the shell smoke check went red first, so the "
+                     "script did not run (rc=1)\n");
+        std::fflush(stderr);
+        return 1;
+    }
+
+    if (!args.request.model_path.empty() || !args.request.project_load_path.empty()) {
+        const AppOutcome opened = window.session().open_request(args.request);
+        std::printf("%s\n", opened.log_line.c_str());
+        if (!opened.ok) {
+            std::fprintf(stderr, "[FAIL] entry 'python': %s\n", opened.message.c_str());
+            std::fprintf(stderr, "[FAIL] entry 'python': the session named by the parameters does not "
+                         "open, so the script did not run; nothing was done (rc=%d)\n",
+                         exit_code_refused());
+            std::fflush(stderr);
+            return exit_code_refused();
+        }
+        if (args.frame_given) {
+            const AppOutcome moved = window.session().set_frame(args.frame_hint);
+            std::printf("%s\n", moved.log_line.c_str());
+            if (!moved.ok) {
+                std::fprintf(stderr, "[FAIL] entry 'python': --frame %d: %s\n", args.frame_hint,
+                             moved.message.c_str());
+                std::fprintf(stderr, "[FAIL] entry 'python': the session opened but --frame was "
+                             "refused; nothing was done (rc=%d)\n", exit_code_refused());
+                std::fflush(stderr);
+                return exit_code_refused();
+            }
+        }
+    } else {
+        std::printf("[INFO] entry 'python': no --model and no --project-load => an EMPTY session "
+                    "(the frame number and the undo stack are real; there is no geometry)\n");
+    }
+    window.sync_viewport_size();
+    std::printf("[INFO] entry 'python': the session is open in this process; the script sees it as "
+                "mmdm.session (has_window=%d on platform=%s)\n",
+                has_a_real_window() ? 1 : 0, qPrintable(QGuiApplication::platformName()));
+    std::fflush(stdout);
+
+    QFile file(args.script_path);
+    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        std::fprintf(stderr, "[FAIL] entry 'python': cannot open the script '%s' (nothing was done, "
+                     "rc=%d)\n",
+                     qPrintable(args.script_path), exit_code_refused());
+        std::fflush(stderr);
+        return exit_code_refused();
+    }
+    const std::string source = QString::fromUtf8(file.readAll()).toStdString();
+    file.close();
+
+    WindowSessionBinding binding(&window.session(), &window, has_a_real_window(),
+                                 std::string("script_entry"));
+    ScriptInterpreter interpreter;
+    //   「起没起来」是**这一次执行**的读数（report.ready），不是一个预先的属性：解释器是懒
+    //   启动的，预先问只会问出一个「还没起」。
+    set_session_binding(&binding);
+    const ScriptReport report = interpreter.run(source);
+    clear_session_binding();
+    if (!report.ready) {
+        std::fprintf(stderr, "[FAIL] %s\n", report.problem.c_str());
+        std::fprintf(stderr, "[FAIL] entry 'python': the embedded interpreter does not start, so the "
+                     "script did not run; nothing was done (rc=%d)\n", exit_code_refused());
+        std::fflush(stderr);
+        return exit_code_refused();
+    }
+    if (!report.text.empty()) {
+        std::printf("%s", report.text.c_str());
+        if (report.text[report.text.size() - 1] != '\n') std::printf("\n");
+    }
+    if (!report.traceback.empty()) {
+        std::fprintf(stderr, "%s\n", report.traceback.c_str());
+    }
+    if (report.refused && !report.refusal.empty()) {
+        std::fprintf(stderr, "%s\n", report.refusal.c_str());
+    }
+    std::printf("[INFO] entry 'python': the script ran on this session; session commands=%zu "
+                "undo=%zu/%zu frame=%d\n",
+                binding.command_log().size(), window.session().state().undo_depth,
+                window.session().state().undo_cursor, window.session().state().frame);
+    std::fflush(stdout);
+    if (report.exit_code != 0) {
+        std::fprintf(stderr, "[FAIL] entry 'python': the script itself concluded %s (exit %d)\n",
+                     report.refused ? "refused" : "crashed", report.exit_code);
+        std::fflush(stderr);
+    }
+    return report.exit_code;
+}
 }  // namespace
 
 int run_timeline_mode(const TimelineArgs &args, int argc, char **argv) {
@@ -536,6 +650,7 @@ int run_timeline_mode(const TimelineArgs &args, int argc, char **argv) {
         return 0;
     }
     if (args.mode == TimelineMode::Probe) return run_probe(args, argc, argv);
+    if (args.mode == TimelineMode::Script) return run_script_mode(args, argc, argv);
     return run_window_mode(args, argc, argv);
 }
 

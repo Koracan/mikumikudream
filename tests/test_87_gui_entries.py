@@ -68,6 +68,8 @@ IK_MODEL = os.path.join(FIXTURES, "single-leg-ik.pmx")
 IK_MOTION = os.path.join(FIXTURES, "single-leg-ik.vmd")
 SAMPLE_VALUES = {
     "op": "trigger:mmdm_action_new_project",
+    #   脚本入口要的那一份：真的存在、真的能被读成一段 Python（判据会真跑它，所以不能是空壳）。
+    "script": os.path.join(TMP, "declared-script.py"),
     "output": "declared-output.png",
     "shot": "declared-shot.png",
     "size": "320x240",
@@ -106,6 +108,7 @@ SAMPLE_VALUES = {
 #   一个参数在不同族里是**不同的词**（--op 收窗口 op 还是手柄 op），所以按入口给一份覆盖：
 #   全局那张表给"大多数入口能用"的那一个值，这里逐条写清哪一个入口为什么不一样。
 ENTRY_SAMPLE_OVERRIDES = {
+    "python": {"script": os.path.join(ROOT, "tests", "blender", "empty_session_probe.py")},
     "gizmo_dump": {"op": "select:1"},
     "gizmo_probe": {"op": "select:1"},
     "gizmo_window": {"op": "select:1"},
@@ -351,6 +354,9 @@ def verbatim_version(stdout):
 #   那张声明表；这里是判据自己的期望值，不是另一份声明。
 EXPECTED_VISIBILITY = {
     "version": "visible",      # 用户自己会敲的那一条：版本与 Qt 版本
+    #   脚本入口：用户自己会敲的那一条（给他一个会话、跑一段脚本）。它**可见**，因为它是
+    #   用户诉求里点名要的那个东西（拿会话、批量做窗口能做的事）；探针与转储那些才是内部的。
+    "python": "visible",
     "screenshot": "visible",   # 用户自己会敲的那一条：把窗口存成图看一眼
     "self_test": "internal",   # 验收用的最小自检：可被调用，但不占用户的注意力
     "smoke_test": "internal",  # 验收用的整树冒烟：同上
@@ -769,6 +775,10 @@ class TheOldFormsKeepWorkingTest(unittest.TestCase):
 #     · pick: / drag: / grab: / select: / scrub: / setkey: / hit: —— 手柄那一族的 --gizmo-op 段也在印它们，
 #       那是那一族自己的帮助（票 07 收）；本票不替它判。
 #     · pose: —— 它是 keypose: 的子串，手柄那一族的帮助里有 keypose:，所以拿它当名字会误判。
+#     · console: —— 把一段 Python 喂给窗口里那个控制台面板。那是**代码**不是协议注入（人敲的是面板上
+#       那一格），同族的 pose: / keypose: 也不在这张名单里；它「只属于内部入口」那一半由
+#       tests/test_90_console_and_executor.py 单独判（它在 window_probe 自己的帮助里、不在任何可见入口的
+#       帮助里、而且真的有实现 —— 换句话说它不是一张没人兑现的名单）。
 INJECTION_VERBS = ("open-model:", "open-motion:", "open-project:", "save-project:",
                    "export-baked-vmd:", "outline:", "pixel-of:", "view-mouse:press:",
                    "view-mouse:move:", "view-mouse:release", "view-mouse:wheel:",

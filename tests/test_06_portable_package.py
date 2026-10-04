@@ -340,7 +340,7 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         proc = support.run_in(self, [self.gui(), "--smoke-test"], self.clean)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("key widgets=13/13", blob)
+        self.assertIn("key widgets=15/15", blob)
         self.assertIn("platform=offscreen", blob)
         self.assertIn("Qt build %s" % verify_qt.QT_VERSION, blob,
                       "包里的 Qt 必须正是 pin 的那一份：\n%s" % blob)

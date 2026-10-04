@@ -52,6 +52,7 @@ UI_TEXT_SITES = (
 
 #: 判据（2）扫的文件集，**双向**：装着调用点却不在这里 = 红；在这里却不再有调用点 = 红。
 SCAN_FILES = (
+    os.path.join("src", "gui", "console_panel.cpp"),
     os.path.join("src", "gui", "main.cpp"),
     os.path.join("src", "gui", "outliner.cpp"),
     os.path.join("src", "gui", "properties_panel.cpp"),

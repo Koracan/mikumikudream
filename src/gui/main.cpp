@@ -505,6 +505,30 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
     OpCheck check;
     const long long delta = static_cast<long long>(log_after) - static_cast<long long>(log_before);
     const mmdm::gui::AppOutcome& outcome = window.last_outcome();
+    //   控制台那一条**不适用**「恰好一行」：动会话的不是这条 op，是那段代码（脚本跑了几条会话
+    //   命令，日志就长几行，外加这一行执行器的账）。它要判的是另一件事：账与命令**都**记上了，
+    //   且行数只增不减（少行 = 有人把记账摘掉了）。所以这里放行，正控由「每一行都来自会话或执行器」。
+    //   面板开关（View → 控制台那一项）也**不动会话** —— 它不是会话命令，所以它一条命令日志
+    //   都不该长。这一档反过来判 delta == 0：长了行就是它偷偷记了账（会话命令与面板开关要分开）。
+    if (op.kind == mmdm::gui::WindowOpKind::Trigger &&
+        mmdm::gui::find_panel_toggle(op.name) != nullptr) {
+        if (delta != 0) {
+            check.failure = "op '" + op.text + "' 让命令日志长了 " + std::to_string(delta) +
+                            " 行（期望**0 行**：面板开关不是会话命令，不该记账）";
+            return check;
+        }
+        check.ok = true;
+        return check;
+    }
+    if (op.kind == mmdm::gui::WindowOpKind::Console) {
+        if (delta < 1) {
+            check.failure = "op '" + op.text + "' 让命令日志长了 " + std::to_string(delta) +
+                            " 行（期望**至少 1 行**：那一条是执行器的账）";
+            return check;
+        }
+        check.ok = true;
+        return check;
+    }
     if (delta != 1) {
         check.failure = "op '" + op.text + "' 让命令日志长了 " + std::to_string(delta) +
                         " 行（期望**恰好 1 行**）：这一项**没有接到会话上**"
@@ -907,6 +931,23 @@ void print_bone_pixel_evidence(mmdm::gui::MainWindow& window, std::size_t index,
                 p.error.empty() ? "-" : p.error.c_str());
 }
 
+//   控制台面板的**活控件**读数：它此刻印着什么、亮不亮、这一份命名空间跑过几次。
+//   窗口探针那条 console: op 与人按面板上那个「运行」走的是**同一条**执行器，所以这一行
+//   读到的就是控制台本身（换成执行器，它就红）。
+void print_console_evidence(const mmdm::gui::MainWindow& window, std::size_t index)
+{
+    const mmdm::gui::ConsolePanel* console = window.console();
+    if (console == nullptr) {
+        std::printf("[CONSOLE] window op %d found=0\n", static_cast<int>(index));
+        return;
+    }
+    QString text = console->panel_text();
+    text.replace(QString::fromUtf8("\n"), QString::fromUtf8(" | "));
+    std::printf("[CONSOLE] window op %d found=1 visible=%d executions=%lld text=%s\n",
+                static_cast<int>(index), console->visible() ? 1 : 0,
+                console->executions(), qPrintable(text));
+}
+
 void print_help_evidence(const mmdm::gui::MainWindow& window, std::size_t index,
                          const mmdm::gui::AppOutcome& outcome)
 {
@@ -1273,6 +1314,7 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
                         outcome.file_path.empty() ? "-" : outcome.file_path.c_str(),
                         outcome.file_from_queue ? 1 : 0, qPrintable(held));
         }
+        print_console_evidence(window, i);
         print_help_evidence(window, i, outcome);
         print_physics_evidence(window, i);
         print_panel_evidence(window, i, outcome);
@@ -1503,8 +1545,21 @@ int run_gui_entry(const mmdm::gui::Entry& entry, const std::vector<std::string>&
         use_offscreen_unless_overridden();
         return mmdm::gui::run_viewport_mode(viewport, argc, argv);
     }
+    //   脚本入口：与时间轴那三个入口共用**一份**「会话来源」解析（同一个函数），只是拿它去
+    //   开一个会话、再把一段 Python 交给那**一个**执行器（控制台与它共用）。
     //   时间轴的三个形态（数据路径 / 真窗口 / 探针）是三个入口，参数表共用「会话来源」那份
     //   参数组。参数表与「未声明就点名拒绝」在上面已经过了一遍，这里只把文本变成会话请求。
+    if (entry.name == "python") {
+        mmdm::gui::TimelineArgs script;
+        std::string message;
+        if (!mmdm::gui::timeline_args_from_entry(entry.name, parsed, &script, &message)) {
+            std::fprintf(stderr, "%s\n", message.c_str());
+            std::fflush(stderr);
+            return mmdm::exit_code_refused();
+        }
+        use_offscreen_unless_overridden();
+        return mmdm::gui::run_timeline_mode(script, argc, argv);
+    }
     if (entry.name == "timeline_dump" || entry.name == "timeline_window" ||
         entry.name == "timeline_probe") {
         mmdm::gui::TimelineArgs timeline;
