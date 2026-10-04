@@ -58,53 +58,13 @@ void printUsage()
 
 //   --help 只回答"有哪些模式"，它不吃任何参数：命令行那条路把多余的参数按 rc=2 拒绝，
 //   这里也必须一样 —— 静默吞掉一个拼错的名字，会让人以为已经拿到了帮助。
-//   这张表是 argv 解析器接受的那份名字集合，判据把它与解析器逐名双向核对。
-static const char *const kFlagNames[] = {
-"-h", "-v",
-"--camera", "--end", "--frame",
-"--help",
-"--ik-graph", "--instances",
-"--model", "--motion", 
-"--profile", 
-"--python",
-"--rhi", "--rhi-probe", "--screenshot", "--screenshot-size",
-"--self-test", "--smoke-test", "--start", "--substeps",
-"--version",
-"--viewport-dump", "--viewport-print-vertices", "--viewport-render",
-"--viewport-shot", "--viewport-size",
-};
-
-static const char *const kFlagsWithValue[] = {
-"--camera", "--end", "--frame",
-"--ik-graph", "--instances",
-"--model", "--motion", "--profile", 
-"--python", "--rhi", "--screenshot", "--screenshot-size",
-"--start", "--substeps", 
-"--viewport-dump",
-"--viewport-print-vertices", "--viewport-shot", "--viewport-size",
-};
-
-bool list_has(const char *const *table, std::size_t count, const std::string& name)
-{
-    for (std::size_t i = 0; i < count; ++i) {
-        if (name == table[i]) return true;
-    }
-    return false;
-}
-
-bool is_known_flag(const std::string& arg)
-{
-    return list_has(kFlagNames, sizeof(kFlagNames) / sizeof(kFlagNames[0]), arg);
-}
-
-bool takes_value(const std::string& arg)
-{
-    return list_has(kFlagsWithValue, sizeof(kFlagsWithValue) / sizeof(kFlagsWithValue[0]), arg);
-}
+//   被接受的名字只有一类：**注册表里的入口名**（见下面 parse_help_request）。这一道闸门因此
+//   不需要一张“还认得哪些 flag、哪些吃值”的名单 —— 那两张表正是“手拼的别的族的
+//   参数名”，它们会随入口增删而漂，而 --help 又依赖它们 —— 所以它们已经整张删掉。
 
 //   --help 是两段式：第一段列入口，第二段给某个入口的参数表。它至多带**一个**入口名；
-//   其余的名字一律按 rc=2 点名拒绝 —— 静默吞掉一个拼错的名字，会让人以为已经拿到了自己要的那一段。
-//   （后面跟着别的 flag 不算多余：那是这条命令行本来就要跑的东西，--help 只是照打一份用法。）
+//   其余的名字（不论它是个拼错的 flag 还是第二个名字）一律按 rc=2 点名拒绝：--help 不跑任何东西，
+//   所以它后面那些字段一定是敲错了的 —— 静默吞掉它会让人以为已经拿到了自己要的那一段。
 struct HelpRequest {
     bool asked = false;
     bool for_entry = false;
@@ -135,21 +95,12 @@ HelpRequest parse_help_request(const std::vector<std::string>& args)
     if (asked_at == args.size()) return request;
     request.asked = true;
 
-    bool value_position = false;
     for (std::size_t i = asked_at + 1; i < args.size(); ++i) {
         const std::string& arg = args[i];
         if (arg == "--") break;
-        if (value_position) {
-            value_position = false;
-            continue;
-        }
-        if (!arg.empty() && arg[0] == '-') {
-            if (!is_known_flag(arg)) return refuse_help_argument(request, arg);
-            value_position = takes_value(arg);
-            continue;
-        }
         // 入口名：可见的与内部的都收 —— "--help <入口>" 对一个内部入口照样给完整参数表
         //（内部入口唯一的语义是不进清单，不是拿不到帮助）。至多一个：第二个就是多余的名字。
+        //   判据只问注册表：一个名字是不是入口名、它取不取值，都是声明里的事实。
         if (!request.for_entry && mmdm::gui::find_entry(arg) != nullptr) {
             request.for_entry = true;
             request.entry = arg;
@@ -284,94 +235,6 @@ int settle_layout(QApplication& app, QWidget& window)
         previous = current;
     }
     return max_rounds;
-}
-
-struct ScreenshotArgs {
-    bool requested = false;   // 命令行里真的要一张截图（有 --screenshot <path>）
-    bool help = false;        // 出现了 --help / -h（它优先：它问的就是"有哪些模式"）
-    bool error = false;       // 解析失败（message + exit_code 说明是哪一种）
-    int exit_code = 1;
-    QString message;
-    mmdm::gui::ScreenshotRequest request;
-};
-
-ScreenshotArgs parse_screenshot_args(int argc, char** argv)
-{
-    ScreenshotArgs args;
-    bool started = false;
-    bool has_path = false;
-    bool has_size = false;
-    for (int i = 1; i < argc; ++i) {
-        const QByteArray arg(argv[i]);
-        if (!started) {
-            if (arg != "--screenshot" && arg != "--screenshot-size") {
-                return args;   // 第一个模式参数不是截图 => 交给主循环（它认得其余的每一种形态）
-            }
-            started = true;
-        }
-        if (arg == "--screenshot") {
-            if (has_path) {
-                args.error = true;
-                args.message = QString::fromUtf8("[FAIL] --screenshot 给了两次（只认一个输出路径）");
-                return args;
-            }
-            if (i + 1 >= argc) {
-                args.error = true;
-                args.message = QString::fromUtf8(
-                    "[FAIL] --screenshot 需要一个 PNG 路径（--screenshot <path.png>）");
-                return args;
-            }
-            has_path = true;
-            args.request.path = QString::fromLocal8Bit(argv[++i]);
-            continue;
-        }
-        if (arg == "--screenshot-size") {
-            if (has_size) {
-                args.error = true;
-                args.message = QString::fromUtf8("[FAIL] --screenshot-size 给了两次（只认一个 WxH）");
-                return args;
-            }
-            if (i + 1 >= argc) {
-                args.error = true;
-                args.message = QString::fromUtf8(
-                    "[FAIL] --screenshot-size 需要一个 WxH（例如 1280x800）");
-                return args;
-            }
-            QString why;
-            if (!mmdm::gui::parse_screenshot_size(QString::fromLocal8Bit(argv[++i]),
-                                                  &args.request.width, &args.request.height, &why)) {
-                args.error = true;
-                args.message = why;
-                return args;
-            }
-            has_size = true;
-            continue;
-        }
-        if (arg == "--help" || arg == "-h") {
-            args.help = true;
-            continue;
-        }
-        if (arg == "--version" || arg == "-v" || arg == "--self-test" || arg == "--smoke-test"
-            || arg == "--python") {
-            args.error = true;
-            args.message = QString::fromUtf8(
-                "[FAIL] --screenshot 不能与 %1 同时用（截图模式只认 --screenshot / --screenshot-size；"
-                "各模式见 --help）").arg(QString::fromLocal8Bit(arg));
-            return args;
-        }
-        args.error = true;
-        args.exit_code = 2;   // 与主循环里那条"未知参数"同码
-        args.message = QString::fromUtf8("[FAIL] 未知参数：%1").arg(QString::fromLocal8Bit(arg));
-        return args;
-    }
-    if (has_size && !has_path) {
-        args.error = true;
-        args.message = QString::fromUtf8(
-            "[FAIL] --screenshot-size 只在 --screenshot 下有意义：没给 --screenshot <path.png>，它无处可用");
-        return args;
-    }
-    args.requested = has_path;
-    return args;
 }
 
 int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** argv)
@@ -1587,53 +1450,56 @@ int main(int argc, char** argv)
         return mmdm::exit_code_judged(true);
     }
 
-    const ScreenshotArgs shot = parse_screenshot_args(argc, argv);
-    if (shot.error) {
-        std::fprintf(stderr, "%s\n", qPrintable(shot.message));
-        printUsage();
-        return shot.exit_code;
-    }
-    if (shot.help) {          // --help 优先：它问的就是"有哪些模式"
-        printUsage();
-        return 0;
-    }
-    if (shot.requested) {
-        return runScreenshot(shot.request, argc, argv);
+    //   旧拼写（"--version" / "--self-test" / "--smoke-test" / "--screenshot" /
+    //   "--screenshot-size"）收下来，翻译成"入口名 + 已声明的参数"之后走**同一条路**：这几条这么
+    //   写的写在**它所属那条入口的声明里**（gui/entries.cpp），所以这里没有一张“还认得哪些名字”的
+    //   手拼名单，两种拼写的退出码与拒绝也是逐字相同的那一份。
+    const mmdm::gui::EntryLegacyFlag* legacy = nullptr;
+    if (const mmdm::gui::Entry* spelled = mmdm::gui::find_legacy_flag(args.front(), &legacy)) {
+        std::vector<std::string> translated;
+        translated.push_back(spelled->name);
+        std::size_t start = 1;
+        //   那个旧拼写自己带值时（--screenshot <path>），它的值归到那个已声明的参数。
+        if (!legacy->parameter.empty()) {
+            translated.push_back("--" + legacy->parameter);
+            if (start < args.size()) translated.push_back(args[start++]);
+        }
+        for (std::size_t i = start; i < args.size(); ++i) {
+            const mmdm::gui::EntryLegacyFlag* again = nullptr;
+            //   只翻译**同一条入口**的那几个旧拼写；别的入口的旧拼写原样透传，所以
+            //   "版本 --screenshot" 这种互用仍然是一条点名拒绝（那条入口没声明它）。
+            if (mmdm::gui::find_legacy_flag(args[i], &again) == spelled) {
+                if (again->parameter.empty()) continue;   // 只把入口选出来，不带值
+                translated.push_back("--" + again->parameter);
+                if (i + 1 < args.size()) translated.push_back(args[++i]);
+                continue;
+            }
+            translated.push_back(args[i]);
+        }
+        return run_gui_entry(*spelled, translated, argc, argv);
     }
 
-    for (int i = 1; i < argc; ++i) {
-        const QByteArray arg(argv[i]);
-        if (arg == "--version" || arg == "-v") {
-            return printVersion();
-        }
-        if (arg == "--self-test") {
-            return runSelfTest(argc, argv);
-        }
-        if (arg == "--smoke-test") {
-            return runSmokeTest(argc, argv);
-        }
-        if (arg == "--python") {
-            if (i + 1 >= argc) {
-                std::fprintf(stderr, "[FAIL] --python 需要一个脚本路径\n");
-                printUsage();
-                return 2;
-            }
-            const std::string script(argv[i + 1]);
-            std::vector<std::string> script_args;
-            for (int j = i + 2; j < argc; ++j) {
-                if (std::strcmp(argv[j], "--") == 0) continue;   // 与 CLI 同形状：分隔符就是它本身
-                script_args.push_back(argv[j]);
-            }
-            return runPythonScript(script, script_args);
-        }
-        if (arg == "--help" || arg == "-h") {
+    //   --python：脚本入口今天还没有入口的身份，所以它进不了注册表（它一旦拥有身份就会自己
+    //   带上参数表与那一套退出码）。因此这里是**一条**有名有姓的分支，不是一张名单里的一行。
+    if (args.front() == "--python") {
+        if (args.size() < 2) {
+            std::fprintf(stderr, "[FAIL] --python 需要一个脚本路径\n");
             printUsage();
-            return 0;
+            return mmdm::exit_code_refused();
         }
+        std::vector<std::string> script_args;
+        for (std::size_t j = 2; j < args.size(); ++j) {
+            if (args[j] == "--") continue;   // 与 CLI 同形状：分隔符就是它本身
+            script_args.push_back(args[j]);
+        }
+        return runPythonScript(args[1], script_args);
+    }
+
+    if (!args.front().empty() && args.front()[0] == '-') {
         std::fprintf(stderr,
                      "[FAIL] mmdm_gui: no flag named '%s' that this front end takes\n"
                      "       ('mmdm_gui --help' lists the entries and the flags)\n",
-                     argv[i]);
+                     args.front().c_str());
         printUsage();
         return mmdm::exit_code_refused();
     }

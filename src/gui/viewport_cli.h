@@ -29,8 +29,6 @@ struct ViewportArgs {
 
 ViewportArgs viewport_args_from_entry(const Entry& entry, const EntryArgs& parsed);
 
-std::string viewport_usage_text();
-
 int run_viewport_mode(const ViewportArgs& args, int argc, char** argv);
 
 struct FramebufferShot {

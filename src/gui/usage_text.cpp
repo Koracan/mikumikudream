@@ -1,78 +1,20 @@
 #include "gui/usage_text.h"
 
-#include "gui/entries.h"        // help_header_text()：入口清单由声明表渲染（不是第二份手抄文字）
-#include "gui/param_groups.h"   // 会话来源那份声明：下面那段「仍然按 flag 收」的行由它渲染
-#include "gui/screenshot.h"      // kDefaultScreenshotWidth / Height（--screenshot-size 的默认值）
-#include "gui/viewport_cli.h"
+#include "gui/entries.h"        // help_header_text()：整份帮助由**声明表**渲染（不是第二份手抄文字）
 
-#include <cstdio>
-#include <iterator>
 #include <string>
-#include <vector>
 
 namespace mmdm {
 namespace gui {
 
-namespace {
-
-//   过渡段（英文，接口文本）：上面那段是入口清单，下面这段是**还没迁成入口**的那些 flag 家族
-//   与它们仍然认得的旧拼写。这一段随着那几个家族各自迁走而变短，最后一段会整段消失。
-const char *const kLegacyNote =
-"The entries above take a parameter table of their own. The flags below are the\n"
-"other spellings this program takes: each one still selects a mode by itself, and\n"
-"each one keeps working.\n";
-
-//   下面这几行是**会话来源**那几个名字（模型 / 动作 / profile / 子步 / 起止帧 / 约束图）：
-//   它们已经进了入口的参数表，而手柄与视口两族还没迁，所以那两族仍然按 flag 收它们。
-//   这一段由会话来源那份声明渲染 —— 同一个名字在那两边是同一个意思、同一个默认值。
-const char *const kSessionSourceNote =
-"\nThe families that are not entries yet still take the session-source names below as plain\n"
-"flags. The entries that share a parameter group declare each of them once, so the meaning and\n"
-"the default here are the same ones.\n";
-
-std::string legacy_flag_usage_text() {
-    const char *const format =
-"用法：mmdm_gui\n"
-"  [--version|-v] [--self-test] [--smoke-test]\n"
-"  [--screenshot <path.png> [--screenshot-size WxH]]\n"
-"  [--viewport-dump <file.json>]\n"
-"  [--viewport-render [--viewport-shot <png>]] [--rhi-probe]\n"
-"  [--rhi <name>] [--python <script> [-- args...]] [--help|-h]\n"
-"  --self-test  最小窗口自检：无头建起窗口，逐条打印检查结果\n"
-"  --smoke-test 无头冒烟：建起整个控件树，按 objectName 逐条断言（这才是验收）\n"
-"  --screenshot 建起与 --smoke-test 同一棵控件树，把主窗口存成 PNG（给眼睛看，不是验收）\n"
-"  --screenshot-size WxH   PNG 的宽高（默认 %dx%d；两边都必须 > 0，例：640x480）\n"
-"  --python     无头建起外壳后跑一段嵌入 CPython 脚本（脚本里用 mmdm.execute_operator）\n"
-"  平台：没设 QT_QPA_PLATFORM 时默认 offscreen（无头）；设成 windows 就抓真窗口，实现同一份\n"
-"  （不带参数 = 开一个窗口：菜单 / 面板 / 时间轴占位 / 视口占位）\n";
-    const int needed = std::snprintf(nullptr, 0, format, kDefaultScreenshotWidth, kDefaultScreenshotHeight);
-    std::string text(needed > 0 ? static_cast<std::size_t>(needed) : std::size_t(0), '\0');
-    if (needed > 0) {
-        std::snprintf(&text[0], text.size() + 1, format, kDefaultScreenshotWidth, kDefaultScreenshotHeight);
-    }
-    return text;
-}
-
-}  // namespace
-
-//   mmdm_gui --help 的形状（第一段）：入口清单由**声明表**渲染（gui/entries.cpp），后面接上
-//   还没迁成入口的那些 flag 家族各自那一段。三段拼成的这一份就是窗口 Help → 用法 那个载荷
-//   （两个前端共用同一份用法文本，不许窗口那边手抄第二份）。
+//   mmdm_gui --help 的全部形状：用法综述、全局 flag、入口清单 —— 三段都是一份渲染的输出，
+//   源头只有那张声明表（gui/entries.cpp 的 help_header_text()）。旧形态留下的那几段手工拼接的
+//   用法文字（全局 flag 段、"还没迁成入口的那几族仍然按 flag 收"那一段、视口那一段）已经整段删掉：
+//   它们写的那些名字不再有解析器会比（那几个族都是入口了），却还在第一段里被印下来 —— 帮助对用户说了谎。
+//   入口那一层的完整参数表由 "mmdm_gui --help <入口>" 渲染，窗口 Help → 用法 的载荷与 --help 的
+//   stdout 逐字相同（不许窗口那边手抄第二份）。
 std::string usage_text() {
-    //   会话来源那几个名字里，还有几个**仍然按 flag 收**（手柄与视口两族还没迁成入口）。
-    //   那一段由会话来源那份声明渲染（名字、含义、默认值都不在这里重抄一遍）；两族各自迁走之后
-    //   这个名单就空了，整段随之消失。
-    static const char *const kStillPlainFlags[] = {"model", "motion", "profile", "substeps", "start", "end",
-                                                    "ik-graph"};
-    std::vector<std::string> still_plain_flags(std::begin(kStillPlainFlags),
-                                                std::end(kStillPlainFlags));
-    std::string text = help_header_text();
-    text += kLegacyNote;
-    text += legacy_flag_usage_text();
-    text += kSessionSourceNote;
-    text += session_source_flag_lines(still_plain_flags);
-    text += viewport_usage_text();
-    return text;
+    return help_header_text();
 }
 
 std::string one_line(const std::string &text) {

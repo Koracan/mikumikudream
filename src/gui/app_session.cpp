@@ -340,10 +340,14 @@ bool FileDialogAnswers::next(const std::string &what, std::string *path, std::st
 
 
 std::string window_op_grammar() {
+    //   drag: / grab: 那两条语法直接读手柄那一份（gizmo_drag_grab_syntax_text），不再写 "drag:..."
+    //   那个省略—— 它与真解析的那套语法会漂，而它却是用户在这一张面子里唯一能看到它的地方。
+    //   窗口这一族的**行为**（谁收 drag:/grab:、哪些动作属于鼠标那一路）一字未动。
     return "trigger:<动作稳定名> | open-model:<path> | open-motion:<path> | open-project:<path> | "
            "save-project:<path> | export-baked-vmd:<path> | frame:<n> | undo | redo | select:<骨下标> | "
-           "pick:<px>,<py> | outline:<行号> | pose:<分量>:<值> | keypose[:<骨名>[:<帧>]] | drag:... | "
-           "grab:... | assemble | ledger | play:<滴答数> | dump-bones:<path> | "
+           "pick:<px>,<py> | outline:<行号> | pose:<分量>:<值> | keypose[:<骨名>[:<帧>]] | " +
+           gizmo_drag_grab_syntax_text() +
+           " | assemble | ledger | play:<滴答数> | dump-bones:<path> | "
            "orbit:<dx>,<dy> | pan:<dx>,<dy> | zoom:<格数> | align-camera | pixel-of:<骨下标> | "
            "view-mouse:press:<left|middle|right>[:shift] | view-mouse:move:<x>,<y> | "
            "view-mouse:release[:<键>] | view-mouse:wheel:<格数>[:<x>,<y>]";

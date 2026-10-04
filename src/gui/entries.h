@@ -23,11 +23,22 @@ struct EntryParam {
 // 可见 / 内部：内部入口照样注册、照样可被调用（验收器械要能调它），只是不进 --help 的清单。
 enum class EntryVisibility { Visible, Internal };
 
+//   一条**旧拼写**：用户与判据目前还在敲的那几个。它声明在**它所属的那条入口上**，
+//   所以解析器里没有一张“别的名字”的名单（那两张表已经整张删掉）。翻译之后与新拼写走同一条路
+//   ⇒ 两种拼写是同一份实现，拒绝也出自那一份拒绝。
+//   --python 不在这里：脚本入口今天还没有入口的身份，它进了注册表就会自己带上参数表。
+struct EntryLegacyFlag {
+    std::string flag;        // "--screenshot-size"
+    std::string parameter;   // 归到入口的哪一个**已声明**参数（空 = 这个 flag 只把入口选出来）
+    std::string short_flag;  // "-v"（可空）
+};
+
 struct Entry {
     std::string name;
     EntryVisibility visibility = EntryVisibility::Visible;
     std::string summary;   // 一句人话（英文，接口文本）
     std::vector<EntryParam> params;
+    std::vector<EntryLegacyFlag> legacy;
 };
 
 // 声明表（唯一的来源）。顺序 = 表里的顺序，帮助按它渲染。
@@ -36,6 +47,10 @@ const std::vector<Entry>& entries();
 const Entry* find_entry(const std::string& name);
 
 bool is_entry_name(const std::string& name);
+
+// 旧拼写 -> （它所属的入口，那条声明）。给不出就是 nullptr ，于是那个名字照常走“没有这个 flag”那条拒绝，
+// 而不是被某一张手拼的名单接下去。
+const Entry* find_legacy_flag(const std::string& flag, const EntryLegacyFlag** legacy);
 
 // argv 的这一段 -> 参数。入口没声明的名字一律**点名拒绝**（退出码问那份唯一映射要，
 // 于是「拒绝 = 2」在窗口程序这一侧也没有第二个定义）。

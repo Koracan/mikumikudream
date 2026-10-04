@@ -83,8 +83,12 @@ const char *gizmo_handle_mode_name(GizmoHandleMode mode);
 std::string gizmo_handle_mode_list();
 std::vector<GizmoHandle> gizmo_handle_mode_handles(GizmoHandleMode mode);
 
+//   drag / grab 那两条的语法：它们自己也只有**这一份**（下面那个函数由它们拼出来，窗口那一路
+//   的 op 语法直接读它）。字面上有两个名字的事实是“帮助里写的语法与真解析的语法漂开”。
+std::string gizmo_drag_grab_syntax_text();
+
 //   手柄操作器语法的**唯一一份**文本（英文，接口文本）：入口的参数表渲染它、解析器点名一条
-//   认不出来的 op 时印它、窗口那一路的 drag:/grab: 也该印它。手柄清单与手柄模式清单不是第二份
+//   认不出来的 op 时印它、窗口那一路的 drag:/grab: 也读它。手柄清单与手柄模式清单不是第二份
 //   字面量，是上面那两个函数 —— 于是"帮助里写的那套语法"与"真解析的那套语法"不可能漂开。
 //   （这一份里没有真的换行：源码目录没有行尾规则，换行一律写成转义。）
 std::string gizmo_op_syntax_text();
