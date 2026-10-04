@@ -38,7 +38,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent —— 但**用户 2026-10-04 明确"现在不要开工"**：排在票 15 / 14 / 18 之后，等用户发话再派。
+**Status:** ready-for-agent
 
 ## 判据
 
