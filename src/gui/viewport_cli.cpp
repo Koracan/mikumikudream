@@ -231,6 +231,20 @@ ViewportArgs viewport_args_from_entry(const Entry& entry, const EntryArgs& parse
     args.dump_path = QString::fromStdString(parsed.value("output"));
     args.shot_path = QString::fromStdString(parsed.value("shot"));
     args.scene.model_path = parsed.value("model");
+    //   「这个入口没有模型就装不出场景」是**这个入口自己的事实**，所以它在这里点名拒绝，而不
+    //   是靠共享声明里那个所有族共用的 required bool（那句话说的是名字与含义，不是「这个入口
+    //   能不能没有它」）。视口这几条路都在装配之前，所以这是「什么都没做」那一档。
+    //   只判**声明了 --model 的那两条入口**：后端探针不声明它，也就不存在「缺了它」这件事
+    //   （这一段不靠入口名做判断 —— 读的是那张声明表）。
+    bool declares_model = false;
+    for (const EntryParam &param : entry.params) {
+        if (param.name == "model") declares_model = true;
+    }
+    if (declares_model && parsed.value("model").empty()) {
+        return refuse_for(entry, "requires --model <file.pmx>",
+                          "the geometry it reports is the evaluator's own skinning result, and with no"
+                              " model there is nothing to assemble");
+    }
     args.scene.motion_path = parsed.value("motion");
     args.scene.camera_path = parsed.value("camera");
     //   不给就是那一份默认值（kDefaultInstancesSpec：帮助句、装配与脚本读的是同一个常量）。

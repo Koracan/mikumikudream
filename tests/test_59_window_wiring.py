@@ -590,11 +590,18 @@ class TheOldFlagParserAndItsExclusionListAreGoneTest(unittest.TestCase):
     def test_the_entry_table_is_the_only_place_that_declares_this_family_s_parameters(self):
         #   「没有第二份别的族的参数名名单」这一条在**窗口这一族**上的读数：这一族的参数只有入口表
         #   声明的那三条（--op / --profile / --shot），而 main.cpp 里只剩"声明之后"的解析。
+        #   声明有两种拼法，都算数：入口自己写的那一行，或者 member_param(...) 从共享参数组里取的
+        #   那一项（--profile 走这一条：这一族实现了会话来源某一层里的 profile，没实现同一层的
+        #   substeps / end / ik-graph，所以接不了整层，但那句话仍然读那份共享声明）。
         with open(os.path.join(ROOT, "src", "gui", "entries.cpp"), encoding="utf-8") as handle:
             declaration = handle.read()
+        from_a_group = re.findall(r"member_param\([^)]*\)", declaration)
         for param in ("op", "profile", "shot"):
-            self.assertIn('{"%s", ' % param, declaration,
-                          "入口表里没有声明 %r" % param)
+            own_row = ('{"%s", ' % param) in declaration
+            from_the_shared_group = any('"%s")' % param in call
+                                     for call in from_a_group)
+            self.assertTrue(own_row or from_the_shared_group,
+                            "入口表里没有声明 %r（自己的那一行，或者从参数组里取的那一项）" % param)
         body = self.gui_source("main.cpp")
         self.assertIn("window_probe_request_from", body,
                       "这一族的参数解析应当走入口声明之后的那一段")

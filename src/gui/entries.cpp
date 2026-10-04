@@ -28,34 +28,18 @@ std::string screenshot_size_help()
     return std::string(buffer);
 }
 
-//   --viewport-size：它在视口与手柄两族里是**同一个意思**（视口自己的像素，只喂相机矩阵的
-//   aspect），默认值也不是第二份字面量：同样从那两个常量取。
-std::string viewport_size_help()
-{
-    char buffer[220];
-    std::snprintf(buffer, sizeof(buffer),
-                  "the viewport's own pixels as WxH; they only feed the aspect of the camera "
-                  "matrices (default %dx%d)",
-                  kDefaultScreenshotWidth, kDefaultScreenshotHeight);
-    return std::string(buffer);
-}
-
 std::string instances_help()
 {
     return std::string("where the two instances are placed (default ") + kDefaultInstancesSpec +
            " = instance 1 along x +30)";
 }
 
-//   会话来源参数组：**一句人话一个名字一个默认值**，写一次、由用到它的入口都指过来。视口的
-//   数据路径与真窗口渲染共享它；手柄与时间轴两族迁过来时也指这几句，而不是再抄一遍
-//   （同一族里两个入口都必须逐字相同，否则「一个名字一个含义」当场就漂了）。
-const char *const MODEL_HELP =
-    "the PMX the geometry comes from: the evaluator's own skinning result, read once and placed as "
-    "two instances";
-const char *const MOTION_HELP = "a VMD, optional; a camera section inside it is the camera source too";
-const char *const CAMERA_HELP = "a camera VMD, optional; it wins over the camera section inside motion";
+//   会话来源那几个名字（model / motion / start / profile / substeps / end / ik-graph / project-load /
+//   no-frame-cache / camera-aspect）**不在这里**：它们是 gui/param_groups.cpp 那份共享声明，三族都
+//   指那几句，所以「一个名字一个含义」不可能漂。视口与手柄两族**额外**的几项（相机轨、看的是哪一
+//   帧、两个实例放哪、上传多少顶点、后端、截图、顺手写出的数据）是这一族自己的事实，就住在这里。
+const char *const CAMERA_HELP = "a camera VMD, optional; it wins over the camera track inside motion";
 const char *const FRAME_HELP = "the frame to show (default 0)";
-const char *const START_HELP = "the frame to evaluate from (default 0)";
 const char *const PRINT_VERTICES_HELP =
     "how many vertices of each instance the JSON carries (default 8; 0 writes all of them)";
 const char *const SHOT_HELP = "where to save the framebuffer as a PNG, for looking at; it is not a check";
@@ -75,22 +59,8 @@ std::string backend_help()
            "know is refused rather than turned into the default one";
 }
 
-//   会话来源那几个名字在**手柄这一族**的措辞：它与 param_groups 那一份是同一个意思、同一个默认值，
-//   措辞按这一族自己的说法写（这一族挑的是手柄，不是一台相机的宽高比）。
-//   并入那份共享声明的理由登记在 tests/test_89 的 NOT_JOINED_YET 里。
-const char *const MODEL_HELP_GIZMO =
-    "the PMX model whose handles this session poses; bone, vertex and normal fingerprints come from "
-    "the evaluator's own skinning";
-const char *const MOTION_HELP_GIZMO = "a VMD, optional; its last frame is the end of the range";
-const char *const PROFILE_HELP_GIZMO =
-    "the physics profile this session loads: none, a named profile or a .json path "
-    "(default none = pure FK, no stepping)";
-const char *const SUBSTEPS_HELP_GIZMO = "physics substeps per frame (default: the profile's own)";
-const char *const START_HELP_GIZMO = "the first frame of the live range (default 0)";
-const char *const IK_GRAPH_HELP_GIZMO =
-    "the IK constraint graph (.ikgraph) this session holds; without it an IK bone's translate handle "
-    "is not a takeover gesture";
-
+//   手柄这一族**自己**的那几项（op 脚本、拾取半径、截图、看的是哪一帧、约束图回写）：会话来源与
+//   画面宽高都不在这里，它们指 param_groups 那两份共享声明。
 std::string gizmo_radius_help()
 {
     return "bone capsule radius in MMD units (default " + json::number(kBonePickRadius) + ")";
@@ -104,8 +74,8 @@ const std::vector<Entry>& table()
     static const std::vector<Entry> kEntries = {
         //   旧拼写写在**自己那条入口**的声明里（不进 --help：它们不是面向用户的那一面）。
         //   加一条入口就只加这一行：帮助、拒绝、互斥都是派生的，而不是另外维护的名单。
-        //   脚本入口：把一个会话交给**一段 Python**。会话来自「会话来源」那份参数组（声明只有
-        //   一份，与时间轴那三个入口逐字相同），代码来自 --script 指向的文件。执行走的是**那个**
+        //   脚本入口：把一个会话交给**一段 Python**。会话来自「会话来源」那三层参数组（声明只有
+        //   一份，与时间轴、视口、手柄三族逐字相同），代码来自 --script 指向的文件。
         //   执行器（cli/embedded_python.cpp 的 ScriptInterpreter）—— 与窗口里的控制台、控制端口
         //   是同一份实现，不是三条路径。会话可以是**无头的**（默认：offscreen，没有真窗口），也可以
         //   是**真窗口**（把平台给成 windows）：代码只有一条。
@@ -115,7 +85,7 @@ const std::vector<Entry>& table()
          entry_params({
              {"script", true, true, "the Python file to run; inside it the session is mmdm.session"},
              {"frame", false, true, "the frame the session opens on (default: the session's first frame)"},
-         }, session_source_params())},
+         }, session_source_params(), session_range_params(), session_load_params())},
         {"version", EntryVisibility::Visible,
          "print this program's version and the Qt version it was built and runs against",
          {},
@@ -135,9 +105,10 @@ const std::vector<Entry>& table()
              {"size", false, true, screenshot_size_help()},
          },
          {{"--screenshot", "output", ""}, {"--screenshot-size", "size", ""}}},
-        //   时间轴的三个形态 = 三个入口。它们共享**会话来源**那份参数组（声明只有一份，在
-        //   gui/param_groups.cpp），于是「模型 / 动作 / 工程装载 / profile / 子步 / 起止帧 / 约束图 /
-        //   帧缓存 / 画面宽高比」这一个名字在这三个入口里是同一个意思、同一个默认值。
+        //   时间轴的三个形态 = 三个入口。它们把**会话来源那三层**（声明只有一份，在
+        //   gui/param_groups.cpp）整个拼进自己的参数表，于是「模型 / 动作 / 起始帧 / profile /
+        //   子步 / 末帧 / 约束图 / 工程装载 / 帧缓存 / 画面宽高比」这一个名字在**每一个**声明它的
+        //   入口里都是同一个意思 —— 视口与手柄两族也指那三层，所以这句话覆盖的是三族，不是一个族。
         //   请求序列与输出是入口自己那部分：真窗口里是**人**在拖滑块，所以它不收请求序列，也不收输出
         //   （那些参数在它那里无处可用 —— 收下却不用就是静默忽略，这里一律点名拒绝）。
         {"timeline_dump", EntryVisibility::Internal,
@@ -146,56 +117,56 @@ const std::vector<Entry>& table()
          "where the physics world stopped and whether it was rebuilt",
          entry_params({
              {"output", true, true, "where that JSON report is written"},
-         }, session_source_params(), scrub_params(), play_params(), output_params())},
+         }, session_source_params(), session_range_params(), session_load_params(), scrub_params(),
+            play_params(), output_params())},
         {"timeline_window", EntryVisibility::Visible,
          "open a real window with a session on it, so the timeline can be scrubbed and played by hand",
          entry_params({
              {"frame", false, true, "the frame the cursor opens on (default: the session's first frame)"},
              {"shot", false, true,
               "save the window as a PNG so you can look at it; it is not an acceptance instrument"},
-         }, session_source_params())},
+         }, session_source_params(), session_range_params(), session_load_params())},
         {"timeline_probe", EntryVisibility::Internal,
          "build the widget tree with no display, find the timeline controls by objectName and really "
          "drive them: set the frame, play, tick, pause, one line of live values per step",
          entry_params({
-         }, scrub_params(), session_source_params())},
-        // ---- 视口的三个形态：数据路径 / 真窗口渲染 / 后端探针（参数据环抱成两组，见下） ----
+         }, session_source_params(), session_range_params(), session_load_params(),
+            scrub_params())},
+        // ---- 视口的三个形态：数据路径 / 真窗口渲染 / 后端探针 ----
+        //   数据路径与真窗口渲染共享**会话来源第 1 层**（几何 / 动作 / 起始帧，三族都实现的那部分）与**视口**那一组画面宽高；后端探针只问后端。
+        //   第 2 层（末帧 / profile / 子步 / 约束图）与第 3 层（工程装载 / 帧缓存 / 相机宽高比）这一族没有实现，理由在 tests/test_89 的 NOT_A_TIER 里。
         {"viewport_dump", EntryVisibility::Internal,
          "build the viewport's scene with no display and write it as JSON: the camera parameters "
          "and its matrices, each instance's transform and matrix, its vertex and triangle counts, "
          "the vertex values, and the sha256 of the bytes that get uploaded",
-         {
+         entry_params({
              {"output", true, true, "where that JSON is written"},
-             {"model", true, true, MODEL_HELP},
-             {"motion", false, true, MOTION_HELP},
-             {"camera", false, true, CAMERA_HELP},
-             {"frame", false, true, FRAME_HELP},
-             {"start", false, true, START_HELP},
-             {"instances", false, true, instances_help()},
-             {"viewport-size", false, true, viewport_size_help()},
-             {"print-vertices", false, true, PRINT_VERTICES_HELP},
-             {"backend", false, true, backend_help()},
-         }},
+              {"camera", false, true, CAMERA_HELP},
+              {"frame", false, true, FRAME_HELP},
+              {"instances", false, true, instances_help()},
+              {"print-vertices", false, true, PRINT_VERTICES_HELP},
+              {"backend", false, true, backend_help()},
+         }, session_source_params(), viewport_params())},
         {"viewport_render", EntryVisibility::Visible,
          "open a real window, draw the viewport in it, and report the backend, the frames and the "
          "uploaded fingerprint",
-         {
-             {"model", true, true, MODEL_HELP},
-             {"motion", false, true, MOTION_HELP},
-             {"camera", false, true, CAMERA_HELP},
-             {"frame", false, true, FRAME_HELP},
-             {"start", false, true, START_HELP},
-             {"instances", false, true, instances_help()},
-             {"viewport-size", false, true, viewport_size_help()},
-             {"print-vertices", false, true, PRINT_VERTICES_HELP},
-             {"backend", false, true, backend_help()},
-             {"shot", false, true, SHOT_HELP},
-             {"output", false, true, OUTPUT_HELP},
-         }},
+         //   --model 在这一族是**必填**的（没有模型就装不出场景），而那是**这个入口自己的事实**：
+         //   它在取值期点名拒绝（gui/viewport_cli.cpp），不是共享声明里那个所有族共用的 bool。
+         entry_params({
+              {"output", false, true, OUTPUT_HELP},
+              {"shot", false, true, SHOT_HELP},
+              {"camera", false, true, CAMERA_HELP},
+              {"frame", false, true, FRAME_HELP},
+              {"instances", false, true, instances_help()},
+              {"print-vertices", false, true, PRINT_VERTICES_HELP},
+              {"backend", false, true, backend_help()},
+         }, session_source_params(), viewport_params())},
         //   手柄的三个形态 = 三个入口。op 脚本是**可重复**的一条参数（一条命令行按顺序跑一串）。
-        //   画面宽高走视口那份参数组；会话来源那几个名字仍按本族自己的措辞声明（理由见
-        //   tests/test_89 的 NOT_JOINED_YET：这一族的画面宽高比就是那一对像素，
-        //   另立一个 camera-aspect 会变成"一个名字两个意思"）。
+        //   会话来源的前两层（几何 / 动作 / 起始帧 + 末帧 / profile / 子步 / 约束图）与画面宽高都指
+        //   param_groups 那份共享声明，于是这三个入口渲染出来的那几行与时间轴那一族**逐字相同**。
+        //   第三层（工程装载 / 帧缓存 / 相机宽高比）这一族**没有实现**，理由写在 tests/test_89 的
+        //   NOT_A_TIER 里 —— 其中相机宽高比这一条的理由是：这一族的宽高比就是
+        //   --viewport-size 那一对像素。
         {"gizmo_dump", EntryVisibility::Internal,
          "run the gizmo operators over one session with no window and write every result as JSON",
          entry_params({
@@ -203,16 +174,9 @@ const std::vector<Entry>& table()
              {"ik-graph-out", false, true, "write this session's constraint graph here after the run"},
              {"op", true, true,
               "repeat this parameter, run in the order written; " + gizmo_op_syntax_text(), true},
-             {"model", false, true, MODEL_HELP_GIZMO},
-             {"motion", false, true, MOTION_HELP_GIZMO},
-             {"profile", false, true, PROFILE_HELP_GIZMO},
-             {"substeps", false, true, SUBSTEPS_HELP_GIZMO},
-             {"start", false, true, START_HELP_GIZMO},
-             {"end", false, true, "the last frame of the range (default: the motion's own last frame)"},
              {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
-             {"ik-graph", false, true, IK_GRAPH_HELP_GIZMO},
              {"radius", false, true, gizmo_radius_help()},
-         }, viewport_params())},
+         }, session_source_params(), session_range_params(), viewport_params())},
         {"gizmo_probe", EntryVisibility::Internal,
          "feed the same operators to the real viewport widget and to a headless twin, then compare "
          "the two bit for bit",
@@ -220,16 +184,9 @@ const std::vector<Entry>& table()
              {"op", true, true,
               "only pick / select / hit / drag / grab run here; repeat this parameter; "
               + gizmo_op_syntax_text(), true},
-             {"model", false, true, MODEL_HELP_GIZMO},
-             {"motion", false, true, MOTION_HELP_GIZMO},
-             {"profile", false, true, PROFILE_HELP_GIZMO},
-             {"substeps", false, true, SUBSTEPS_HELP_GIZMO},
-             {"start", false, true, START_HELP_GIZMO},
-             {"end", false, true, "the last frame of the range (default: the motion's own last frame)"},
              {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
-             {"ik-graph", false, true, IK_GRAPH_HELP_GIZMO},
              {"radius", false, true, gizmo_radius_help()},
-         }, viewport_params())},
+         }, session_source_params(), session_range_params(), viewport_params())},
         {"gizmo_window", EntryVisibility::Visible,
          "drive the gizmo in a real window, re-uploading the scene after every edit so the picture "
          "follows",
@@ -237,20 +194,13 @@ const std::vector<Entry>& table()
              {"op", true, true,
               "only pick / select / hit / drag / grab run here; repeat this parameter; "
               + gizmo_op_syntax_text(), true},
-             {"model", false, true, MODEL_HELP_GIZMO},
-             {"motion", false, true, MOTION_HELP_GIZMO},
-             {"profile", false, true, PROFILE_HELP_GIZMO},
-             {"substeps", false, true, SUBSTEPS_HELP_GIZMO},
-             {"start", false, true, START_HELP_GIZMO},
-             {"end", false, true, "the last frame of the range (default: the motion's own last frame)"},
              {"frame", false, true, "the frame this run evaluates (default: the start frame)"},
-             {"ik-graph", false, true, IK_GRAPH_HELP_GIZMO},
              {"radius", false, true, gizmo_radius_help()},
              {"shot", false, true,
               "save the frame buffer after the last operator (to look at, not to judge)"},
              {"shot-before", false, true,
               "save the frame buffer before the first operator (to look at)"},
-         }, viewport_params())},
+         }, session_source_params(), session_range_params(), viewport_params())},
         {"rhi_probe", EntryVisibility::Internal,
          "create the render backend with no window attached and run the same backend verdict the "
          "real window runs",
@@ -268,8 +218,9 @@ const std::vector<Entry>& table()
               "one window operation, run in the order given; give it once per operation, and it may be "
               "given again for the next one",
               true},
-             {"profile", false, true,
-              "the physics profile this session uses: a named profile, a .json path, or none"},
+             //   它实现了这一层里的 --profile（整行读那份共享声明，所以这一句与别处逐字相同），
+             //   没实现同一层的 substeps / end / ik-graph ⇒ 接不了整层，理由写在 tests/test_89 里。
+             member_param("session_range_params", "profile"),
              {"shot", false, true,
               "write one PNG of the real window after the last operation, to look at (not a judgement)"},
          }},
