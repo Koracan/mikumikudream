@@ -107,7 +107,7 @@ def check_portable_build(exe_dir, cli_path):
                % os.path.basename(cli_path)]
 
 
-def readme_text(version, qt_version, python_version, actions):
+def readme_text(version, qt_version, python_version, actions, control_port_ids):
     """面向用户的 README。
 
     ★ 票 06 ★ "怎么把一个模型和一段动作装上（照着做）"那一节是**生成**出来的，而且每一条的
@@ -144,8 +144,9 @@ def readme_text(version, qt_version, python_version, actions):
   两种情况下 mmdm.exe --data-dir 都会告诉你现在生效的是哪一个。
 
 不需要安装任何东西：Qt、CPython、VC++ 运行库都在包里。
-""" % (version, "=" * (len("MikuMikuDream %s 便携版（Windows x64）" % version)),
-       common.walkthrough_section(actions), qt_version, python_version)
+%s""" % (version, "=" * (len("MikuMikuDream %s 便携版（Windows x64）" % version)),
+       common.walkthrough_section(actions), qt_version, python_version,
+       common.control_port_section(control_port_ids))
 
 
 def qt_source_offer_text(qt_version, whitelist):
@@ -437,6 +438,20 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
     #   手抄两份的话迟早漂，而"菜单是死项"正是上一轮从包验收底下走过去的那一个。
     # ★ 每一种语言**各渲染一份** ★：语言是显式点名的（不点名就渲染 ⇒ 那份字节会跟着构建机的区域走，
     #   而包要装的是**每一种**语言，读者按自己的区域选）。语言那份名单来自包内那份语言目录。
+    # ★ 控制端口那三条 notice 的 id 从**包里那个二进制自己的 --help** 里读（与菜单那一节同一份
+    #   来源）：读不回来 ⇒ 打包红，不产出一个「文档少说了三条」的包。
+    help_text, help_lines = check_portable.packaged_help(stage, common.package_languages()[0])
+    lines += help_lines
+    if not help_lines:
+        control_port_ids = check_portable.control_port_notice_ids(help_text)
+        if not control_port_ids:
+            return 2, lines + ["[FAIL] README 的控制端口那一节要按这个 GUI 自己报的 notice 生成，"
+                               "可是 --help 里没有那一段 notices"], None
+        problems = common.control_port_notes_problems(control_port_ids)
+        if problems:
+            return 2, lines + problems, None
+        lines.append("[INFO] README 的控制端口那一节来自这个二进制自己的 --help：%s"
+                     % "、".join(control_port_ids))
     for language in common.package_languages():
         actions, action_lines = check_portable.packaged_actions(stage, language)
         lines += action_lines
@@ -447,7 +462,8 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
         if problems:
             return 2, lines + problems, None
         readme = readme_text(version, verify_qt.QT_VERSION, python_embed.SHIPPED_VERSION,
-                             [(action["name"], action["label"]) for action in actions])
+                             [(action["name"], action["label"]) for action in actions],
+                             control_port_ids)
         readme_name = common.readme_name(language)
         with io.open(os.path.join(stage, readme_name), "w", encoding="utf-8", newline="\n") as handle:
             handle.write(readme)

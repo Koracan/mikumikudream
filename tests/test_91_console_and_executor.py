@@ -710,8 +710,11 @@ class ThereIsExactlyOneExecutorTest(unittest.TestCase):
     # 会话绑定**只有一个入口**（set_session_binding）。
 
     EXECUTOR_DEFINITION = "ScriptReport ScriptInterpreter::run("
+    #: ★ 票 11 加进来的第三处调用点：控制端口（src/gui/control_port.cpp）跑脚本时调的是**同一个**
+    #:   执行器（端口自己新起的只是一份**命名空间**，执行器类型与入口都是那一个）。
     CALLERS = (("console", os.path.join("src", "gui", "console_panel.cpp"), "interpreter_.run("),
-               ("script_entry", os.path.join("src", "gui", "timeline_cli.cpp"), "interpreter.run("))
+               ("script_entry", os.path.join("src", "gui", "timeline_cli.cpp"), "interpreter.run("),
+               ("control_port", os.path.join("src", "gui", "control_port.cpp"), "runner.run(code)"))
 
     def source_files(self):
         out = []
@@ -748,8 +751,10 @@ class ThereIsExactlyOneExecutorTest(unittest.TestCase):
         # 「这一段 Python 看得见哪个会话」只有一个答案：set_session_binding 是**唯一**的入口。
         callers = sorted(rel for rel, body in self.source_files()
                         if rel.endswith(".cpp") and "set_session_binding(" in body)
+        #   ★ 票 11 加进来的第四处：控制端口也要把「这一次执行看得见哪个会话」交出去，而它走的
+        #   仍然是那**唯一**的入口（set_session_binding），不是自己绑一份。
         self.assertEqual(callers, ["src/cli/embedded_python.cpp", "src/gui/console_panel.cpp",
-                              "src/gui/timeline_cli.cpp"],
+                                   "src/gui/control_port.cpp", "src/gui/timeline_cli.cpp"],
                          "绑会话的地方多了或少了（每个前端各绑各的 ⇒ 绑定不是唯一入口）：%s"
                          % callers)
 

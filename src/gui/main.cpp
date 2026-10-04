@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "cli/embedded_python.h"
+#include "gui/control_port.h"
 #include "gui/entries.h"
 #include "gui/gizmo_cli.h"
 #include "gui/i18n.h"
@@ -1316,12 +1317,36 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
     return 0;
 }
 
-int runWindow(int argc, char** argv)
+//   控制端口：GUI 一启动就开一个（默认开，两个显式开关：--port <n> / --no-port，
+//   外加便携数据目录里那个偏好开关）。开不开是**先于窗口**的一个决定：偏好开关认不出来时
+//   什么都不做（连窗口都不建），因为「拒绝 = 什么都没做」。
+int runWindow(int argc, char** argv, const mmdm::gui::ControlPortRequest& port_request)
 {
+    const mmdm::gui::ControlPortPlan plan = mmdm::gui::plan_control_port(port_request);
+    if (plan.refused) {
+        std::fprintf(stderr, "%s\n", plan.message.c_str());
+        std::fflush(stderr);
+        return plan.exit_code;
+    }
+
     QApplication app(argc, argv);
     mmdm::gui::MainWindow window;
     window.show();
-    return app.exec();
+
+    mmdm::gui::ControlPort port;
+    const mmdm::gui::ControlPortStart started = port.start(window, plan);
+    if (started.refused) {
+        std::fprintf(stderr, "%s\n", started.message.c_str());
+        std::fflush(stderr);
+        return started.exit_code;
+    }
+    //   报出点之二：stdout **一行**（端口号、绑定地址、三条限额、端口文件、为什么是这个开关）。
+    std::fputs((started.report_line + "\n").c_str(), stdout);
+    std::fflush(stdout);
+
+    const int code = app.exec();
+    port.stop();
+    return code;
 }
 
 //   新形态 "mmdm_gui <entry> --key value"：参数先按**声明**收（没声明的一律点名拒绝），参数表是
@@ -1509,6 +1534,10 @@ int main(int argc, char** argv)
     //   "--screenshot-size"）收下来，翻译成"入口名 + 已声明的参数"之后走**同一条路**：这几条这么
     //   写的写在**它所属那条入口的声明里**（gui/entries.cpp），所以这里没有一张“还认得哪些名字”的
     //   手拼名单，两种拼写的退出码与拒绝也是逐字相同的那一份。
+    //   ★「不带参数 = 开窗口」（双击 exe 的形态）必须在这里就接走：下面那几处 args.front() 在空
+    //   vector 上是**未定义行为** —— 实测：不接走的话，双击 exe 这一条最常见的路直接崩在读 front() 上。
+    if (args.empty()) return runWindow(argc, argv, mmdm::gui::ControlPortRequest{});
+
     const mmdm::gui::EntryLegacyFlag* legacy = nullptr;
     if (const mmdm::gui::Entry* spelled = mmdm::gui::find_legacy_flag(args.front(), &legacy)) {
         std::vector<std::string> translated;
@@ -1550,6 +1579,22 @@ int main(int argc, char** argv)
         return runPythonScript(args[1], script_args);
     }
 
+    //   控制端口的两个**全局 flag**：--port <n> / --no-port。它们只属于「不带参数 = 开窗口」那条路
+    //   （入口的参数表里没有它们 ⇒ 别的入口给了它们就是一条点名拒绝，下面那张「没有这个 flag」
+    //   已经接住了别的名字）。这里收下它们之后交给开窗口那条路，端口在那里开起来。
+    for (const std::string& arg : args) {
+        if (arg == "--port" || arg == "--no-port" || arg.compare(0, 7, "--port=") == 0) {
+            const mmdm::gui::ControlPortRequestParse parsed =
+                mmdm::gui::parse_control_port_request(args);
+            if (parsed.refused) {
+                std::fprintf(stderr, "%s\n", parsed.message.c_str());
+                std::fflush(stderr);
+                return parsed.exit_code;
+            }
+            return runWindow(argc, argv, parsed.request);
+        }
+    }
+
     if (!args.front().empty() && args.front()[0] == '-') {
         std::fprintf(stderr,
                      "[FAIL] mmdm_gui: no flag named '%s' that this front end takes\n"
@@ -1558,5 +1603,6 @@ int main(int argc, char** argv)
         printUsage();
         return mmdm::exit_code_refused();
     }
-    return runWindow(argc, argv);
+
+    return runWindow(argc, argv, mmdm::gui::ControlPortRequest{});
 }

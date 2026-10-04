@@ -118,6 +118,10 @@
 - 解到**不可写**的位置（Program Files、只读介质）⇒ 自动落到 `%LOCALAPPDATA%\MikuMikuDream`，并打一条**可见**的 `[WARN]`；不崩（rc 仍是 0）。
 - 判据出口：`mmdm.exe --data-dir` —— 打印模式 / 数据根 / 三个子目录 / 为什么，并真的把目录建出来。
 - 逃生口：`$MMDM_DATA_DIR`（直接指定数据根）与 `$MMDM_DATA_MODE=portable|user`（强制某一条路）。
+- `config/` 里还住着控制端口那两份：`control-port`（偏好开关，一行 `on` / `off`，不在 = 默认开）与
+  `control-port.json`（GUI 起来时写的：端口号、绑定地址、pid、三条限额；窗口正常关掉时删掉，
+  崩了会留下，它里面记着 pid）。读法：端口号在**状态栏**、**启动那一行 stdout** 与这个文件三处，
+  三处是同一个数字。判据：`tests/test_92_control_port.py`。
 
 ## 净化环境验收（本地就能跑，不需要第二台干净机器）
 
