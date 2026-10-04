@@ -30,7 +30,8 @@
     set MMDM_QT_AUTO=1                 rem 没显式给 MMDM_QT_ROOT 时自找（工作树里没有 .dsh，Qt 只有主检出那一份）
     mise run build         rem 透传成 -DMMDM_QT_ROOT；产出 build\mmdm_gui.exe
     mise run test          rem mise run build + 快档（tests\run_all.py --tier fast，默认）
-    mise run test --tier full   rem 发布 / 收尾：全量档（重）
+    mise run test --tier full   rem 发布 / 收尾：开发版 + 便携版两份构建 + 全量档（重）
+    mise run test --no-build     rem 我自己建好了：一份都不建，在盘上那份上测（守卫照旧生效）
 
 * `MMDM_QT_ROOT` **未设或空串** ⇒ GUI 整体跳过、退出码 0：`[INFO] 跳过 GUI：未设置 MMDM_QT_ROOT（缺钉死的 Qt 6.11.2 win64_msvc2022_64…）`，随后 `[OK] …mmdm.exe`。**没有 GUI 的构建是合法的**，不是失败。
 * 指向**不存在的目录** ⇒ configure 红；指向**存在但校验不过**的目录 ⇒ configure 红（逐条 `[FAIL]`）。两种情况都**不**退化成「跳过 GUI」：路径写错必须当场看得见。
