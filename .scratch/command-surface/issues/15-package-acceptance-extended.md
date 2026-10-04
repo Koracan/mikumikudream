@@ -8,7 +8,7 @@
 
 **Blocked by:** 08, 09, 11, 12
 
-**Status:** ready-for-agent
+**Status:** accepted（2026-10-04 合入 master）
 
 - [ ] 窗口路径在新入口名下跑通，且判的仍然是会话状态与要上传那批字节的 sha256（判据的形状不变）
 - [ ] 包内文档存在，且其算子名与参数名集合与包内那个 exe 的机器可读出口双向相等
@@ -88,4 +88,24 @@
   与 `test_15` 的 proof_8 后半。
   隔离复跑（PATH 只有 Windows 那两个目录 + CPython，`MMDM_QT_ROOT` 显式给）：`test_03_qt_whitelist`
   **8 绿 0 红**（处置前同一环境是 6 绿 1 红）。
+
+
+**2026-10-04（技术负责人，验收）：** 票 15 已合入 master（分支 `t15-package-acceptance`，commit `7af4fe4` +
+`852423b`，合并 `73a8398`）。自己重跑过的：
+
+- 新模块在它的工作树里重跑：`python tests/run_all.py --pattern "test_15_*.py" --tier full` ⇒
+  `通过 56，失败 0，出错 0，跳过 0`（pattern 顺带命中别的 `test_15*`；本模块 23 条）。
+- 合入后的整档：**快档 1849 / 0 / 0 / 0**（`20261004T140606Z-fast-j8.txt`，274.5s，这一次没有偶发红）；
+  **全量档 2273 / 0 / 0 / 0**（`20261004T142015Z-full-j8.txt`）。
+- 票 06 那条常规读数我自己在净化 PATH 里跑了一遍 `tests/test_03_qt_whitelist`：**那四条交叉核对全绿**，
+  含新加的「PATH 里没有 Qt 时那条臂仍然绿」⇒ 处置成立（`windeployqt_env()` 只留 pin 的那一份 Qt 的 bin）。
+
+**验收时顺手查到一条（登记，不在本票射程）：** 同一个净化 PATH 里，`test_03` 里那个**要打包**的类
+（`ThePackageHasExactlyTheWhitelistTest.setUpClass`）会红，报
+`MSVCP140.dll：读不出 VERSIONINFO FileVersion（拿到的是 None）`（CRT 那五个 dll 全报）。
+机制找到了：`tools/python_embed.py:dll_file_version()` 是**起 `powershell`** 去问 `VersionInfo.FileVersion`，
+而 `powershell` 是**按 PATH 解析**的 —— PATH 里没有 `%SystemRoot%\System32\WindowsPowerShell\v1.0`
+就 OSError ⇒ 返回 None ⇒ 打包红。与票 06 那两条同类（工具按环境 PATH 找外部程序），
+但 `powershell.exe` 的位置是固定的系统路径，风险比 `windeployqt` 小。要处置就把它解析成绝对路径
+（`%SystemRoot%` 是权威来源），别只前置 PATH。
 
