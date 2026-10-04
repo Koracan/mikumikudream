@@ -216,41 +216,6 @@ FramebufferShot save_framebuffer_png(const QImage &image, const QString &path,
     return outcome;
 }
 
-//   旧形态的用法段：这一族的解析器已经删掉（三个形态都是入口，参数表由 "--help <入口>" 渲染），
-//   这段**暂留**是因为整块「用法文本拼接」由整条命令面改造的收尾那一段统一收走；收走之前它仍被 --help 拼出去。
-std::string viewport_usage_text() {
-    std::string names;
-    for (const std::string &name : rhi_names()) {
-        if (!names.empty()) names += "|";
-        names += name;
-    }
-    return std::string(
-"  --viewport-dump <file.json>   无头数据路径：相机语义参数与 view/projection、每实例的实例变换与矩阵、\n"
-"                               顶点数/三角形数、顶点值，以及上传字节的 sha256 指纹\n"
-"  --viewport-render             渲染路径：真窗口 + QRhiWidget，initialize() 断言 D3D11 与真 GPU 设备；\n"
-"                               不是就点名并以非零码退出\n"
-"  --viewport-shot <file.png>    只在 --viewport-render 下：把帧缓冲截图存成 PNG（给眼睛用的，不是验收）\n"
-"  --rhi-probe                   无头探针：按 --rhi 建一个不绑窗口的渲染后端并跑同一个后端判定\n"
-"  --rhi <name>                  请求的后端（默认 d3d11）。接受：\n"
-               ) +
-           names +
-           std::string(
-"\n"
-"  --model <pmx>                 模型（视口的几何来自求值器的蒙皮结果）。读一次、放两个实例\n"
-"  --motion <vmd>                动作（可选；其中的相机段也当相机来源）\n"
-"  --camera <vmd>                相机动作（可选；覆盖 --motion 里的相机段）\n"
-"  --frame <n>                   要显示的帧（默认 0）\n"
-"  --start <n>                   求值起点（默认 0）\n"
-"  --instances <spec>            两个实例的摆放。默认 \n"
-               ) +
-           std::string(kDefaultInstancesSpec) +
-           std::string(
-" = 实例 1 沿 x +30\n"
-"  --viewport-size WxH           视口像素（默认 1280x800）。它只影响相机矩阵的 aspect\n"
-"  --viewport-print-vertices <n> dump 里每个实例打几个顶点（默认 8；0 = 全打）\n"
-               );
-}
-
 //   argv 的这一段已经由**声明表**按声明收过（没声明的名字在解析期就 rc=2 了，退出码与那句
 //   点名问的是同一份映射）。这里做的是剩下的那半：取值合不合法、够不够用、够不够成一份场景。
 ViewportArgs viewport_args_from_entry(const Entry& entry, const EntryArgs& parsed) {

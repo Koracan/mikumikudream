@@ -263,15 +263,29 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
                          % self.help_line["raw"])
 
     def test_the_two_sides_are_not_both_empty(self):
-        self.assertGreater(len(self.payload.encode("utf-8")), 2000, "载荷太短，不像用法文本")
-        for needle in ("用法：mmdm_gui", "--screenshot-size", "--rhi-probe", "--screenshot"):
-            self.assertIn(needle, self.payload, "载荷里缺 %r（这不是那份用法）" % needle)
+        #   这里判的是"这两面都不是空的"，不是某几个字面。原来的旧拼法文字（用法：mmdm_gui、
+        #   --screenshot、--rhi-probe、--screenshot-size 那几行）整段删掉之后，载荷里的那些行不再存在
+        #   （票 09），所以这一条重新锚在那张声明表渲染出来的判词上：用法综述、全局 flag、入口清单
+        #   三段，那是面向用户的那一面。
+        self.assertGreater(len(self.payload.encode("utf-8")), 600, "载荷太短，不像那份帮助")
+        for needle in ("usage:", "global flags:", "entries:"):
+            self.assertIn(needle, self.payload, "载荷里缺 %r（这不是那份帮助）" % needle)
+        for dead in ("--screenshot-size", "--rhi-probe", "--viewport-dump", "--gizmo-dump",
+                     "--camera", "--instances", "--viewport-print-vertices", "--viewport-shot"):
+            #   这几个名字既然不再有任何解析器会比（那几个族都是入口了），它们却还印在第一段里 ——
+            #   那就是"帮助对用户说了谎"；删掉它们就是本票要做的事。
+            self.assertNotIn(dead, self.payload,
+                             "载荷里还有 %r：它不再是任何入口都声明的参数，却还印在第一段里" % dead)
+
 
     def test_a_one_character_drift_would_red_the_criterion(self):
-        broken = self.payload.replace("用法：mmdm_gui", "用法：mmdm_gui ", 1)
+        marker = "entries:"
+        self.assertIn(marker, self.payload, "这个反证在本机没有材料（载荷里没有 entries:）")
+        broken = self.payload.replace(marker, marker + " ", 1)
         problem = same_source_problem(self.help_text, broken)
         self.assertIsNotNone(problem, "把载荷改一个字节之后判据还是绿的 ⇒ 它是空转的")
         self.assertIn("不是同一份", problem)
+
 
     def test_the_panel_and_the_status_bar_hold_that_very_payload(self):
         self.assertEqual(self.help_line["kind"], "usage", self.help_line["raw"])
@@ -464,9 +478,10 @@ ENTRY_LINE = re.compile(r"^[ \t]+(?P<name>--[a-z][a-z0-9-]*)\b")
 #   「两个连续空格后紧跟一个 --name」= 上一段的尾字与下一段的首字被粘在同一行。
 #   行首那个 flag 前面没有字，所以要求前面必须有一个非空白字符：判的是粘住，不是缩进。
 SEAM = re.compile(r"\S {2,}(?P<name>--[a-z][a-z0-9-]*)")
-QUOTED_LONG_FLAG = re.compile(r'"(--[a-z][a-z0-9-]*)"')
-PARSER_SOURCES = ("main.cpp", "gizmo_cli.cpp", "timeline_cli.cpp", "viewport_cli.cpp")
-GUARD_TABLE = re.compile(r"kFlagNames\[\] = \{(?P<body>.*?)\};", re.S)
+
+#   这个模块判的是**形状**：段与段自己起行、没有一行超过 200 字节、帮助里不带过程与指路。
+#   “行首的那些名字是不是真的被二进制收下”那一半在 tests/test_90_help_matches_the_binary.py 里，
+#   那一条真跑一次二进制才判 —— 原来那个文本代理读的是三份从源码扫出来的过时名单，它们可以互相作证。
 
 FORBIDDEN = (
     ("ticket number", re.compile(r"票\s*\d+|ticket\s*\d+"), "票 12 的规矩"),
@@ -481,29 +496,6 @@ FORBIDDEN = (
 )
 
 
-def read_gui_source(name):
-    with open(os.path.join(ROOT, "src", "gui", name), encoding="utf-8") as handle:
-        return handle.read()
-
-
-def parsed_flag_names():
-    """argv 解析器逐个比对过的那份长名集合 —— 「mmdm_gui 接受什么」的声明，不是帮助自己说的。
-
-    这是一份**flag 拼写**的读数：入口自己的参数由入口表比（第二段渲染），不在这一面 ——
-    所以源码里那些「点名某个入口参数」的判决文本写的是不带前缀的参数名（拼写在那里拼一次）。
-    """
-    names = set()
-    for name in PARSER_SOURCES:
-        names.update(QUOTED_LONG_FLAG.findall(read_gui_source(name)))
-    return names
-
-
-def guard_table_names():
-    source = read_gui_source("main.cpp")
-    table = GUARD_TABLE.search(source)
-    if table is None:
-        raise AssertionError("main.cpp 里找不到 kFlagNames（--help 多余参数那道闸门读的就是它）")
-    return set(re.findall(r'"(-[A-Za-z0-9-]+)"', table.group("body")))
 
 
 def entry_line_occurrences(text):
@@ -539,70 +531,53 @@ def seam_problems(text):
     return problems
 
 
-def entry_problems(text, declared):
+def entry_problems(text, wanted):
+    """wanted 里那些名字，每一个都必须以自己那一行起头（不被上一段的尾字粘住）。
+
+    这里判的是"每个长名自己起行"那一半**形状**。"它真的被二进制收下吗"那一半在
+    tests/test_90_help_matches_the_binary.py 里，那一条真跑一次二进制才判 —— 原来那个文本
+    代理读的是三份从源码扫出来的过时名单，它们可以互相作证。
+    """
     starts = entry_line_names(text)
-    lines = text.split("\n")
-    problems = []
-    for name in sorted(declared - set(starts)):
-        where = [number for number, line in enumerate(lines, 1) if name in line]
-        problems.append("entry-head: %s never starts a line (mentioned on line %s)"
-                        % (name, where[:3] if where else "nowhere"))
-    for name in sorted(set(starts) - declared):
-        problems.append("entry-head: line %d starts %s, which no argv parser accepts"
-                        % (starts[name], name))
-    return problems
+    return ["entry-head: %s never starts a line in this text" % name
+            for name in sorted(wanted) if name not in starts]
 
 
-def shape_problems(text, declared):
-    return width_problems(text) + seam_problems(text) + entry_problems(text, declared)
 
+def shape_problems(text):
+    return width_problems(text) + seam_problems(text)
 
-def drop_breaks_from(lines, keep):
-    """摘掉 keep 之后的所有换行（keep 及之前原样留着）—— 一次只动一处形状。"""
-    return "".join(lines[:keep + 1]) + "\n" + "\n".join(lines[keep + 1:])
 
 class TheHelpLineShapeTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.help = run_raw("--help")
         cls.text = cls.help.stdout
-        cls.declared = parsed_flag_names()
 
     def test_the_help_run_itself_is_green(self):
         self.assertEqual(self.help.returncode, 0, text_of(self.help))
-        self.assertGreater(len(self.text.encode("utf-8")), 4000, text_of(self.help))
+        self.assertGreater(len(self.text.encode("utf-8")), 600, text_of(self.help))
 
     def test_no_line_is_wider_than_the_limit(self):
         problems = width_problems(self.text)
         self.assertEqual(problems, [], "%d 行超宽：%s" % (len(problems), problems))
 
-    def test_every_parsed_flag_starts_a_line_and_no_other_name_does(self):
-        problems = entry_problems(self.text, self.declared)
-        self.assertEqual(problems, [],
-                         "入口/参数名与行首对不上（双向）：%s" % problems)
-
     def test_no_section_boundary_is_glued_to_the_next_one(self):
         problems = seam_problems(self.text)
         self.assertEqual(problems, [], "段与段之间还有接缝：%s" % problems)
 
-    def test_the_three_rules_together_are_silent_on_this_text(self):
-        self.assertEqual(shape_problems(self.text, self.declared), [])
+    def test_the_rules_together_are_silent_on_this_text(self):
+        self.assertEqual(shape_problems(self.text), [])
 
     def test_the_rules_reach_something_to_judge(self):
-        #   下面两个下限随**迁移**一起下移：一个族迁成入口之后，它那一段 flag 用法就不再出现在
-        #   第一段帮助里（那份参数表现在由 "mmdm_gui --help <入口>" 渲染，由入口那张双向判据钉住），
-        #   所以「行首的名字」与「行数」都会变少。它们量的是"判据还扫得到东西"，不是契约本身。
+        #   下面这些下限量的是"判据还扫得到东西"，不是契约本身。本树此刻（生产者：mmdm_gui --help）
+        #   18 行、最宽一行 127 字节、行首的长名 2 个（--help / --version）：帮助里那几段手工拼接的旧
+        #   形态用法文字整段删掉之后，全部内容都是那张声明表渲染出来的输出，所以行数与行首名字的下限
+        #   一起下移。参数名那一半在第二段（mmdm_gui --help <入口>）里，由 test_90 与 test_87 判。
         lines = self.text.split("\n")
         widest = max(len(line.encode("utf-8")) for line in lines)
-        #   下面两个下限随**迁移**一起下移：一个族迁成入口之后，它那一段 flag 用法就不再印在
-        #   第一段里（那份参数表现在由 "mmdm_gui --help <入口>" 渲染，由入口那张双向判据钉住），
-        #   所以「行首的名字」与「行数」都会变少。它们量的是"判据还扫得到东西"，不是契约本身。
-        #   本树此刻的行首名字是 27 个、行数 70（生产者：mmdm_gui --help）：窗口探针一族迁走少 3 个
-        #   （--window-probe / --window-op / --window-shot），时间轴一族与手柄一族各自那一整段用法
-        #   都不再印（它们现在由 "mmdm_gui --help <入口>" 渲染，由入口那张双向判据钉住），而
-        #   「会话来源」那 7 个名字改由那份共享声明渲染出来（视口那一族仍然按 flag 收其中几个）。
-        self.assertGreaterEqual(len(lines), 60, "帮助只剩 %d 行：形状判据会扫个空" % len(lines))
-        self.assertGreaterEqual(len(entry_line_names(self.text)), 24,
+        self.assertGreaterEqual(len(lines), 15, "帮助只剩 %d 行：形状判据会扫个空" % len(lines))
+        self.assertGreaterEqual(len(entry_line_names(self.text)), 2,
                                 "行首的名字只有 %d 个" % len(entry_line_names(self.text)))
         self.assertGreater(widest, 100,
                            "最宽的一行只有 %d 字节 ⇒ 200 那条上限是一句空话" % widest)
@@ -612,8 +587,7 @@ class TheHelpLineShapeTest(unittest.TestCase):
 
     def test_widening_one_line_past_the_limit_is_red_and_names_that_line(self):
         #   反证要落在**这份文本真有**的那一行上：取最宽的那一行（后面还得有下一行），
-        #   把下一行粘上去，除此之外一个字节都不动。第一段已经换成表渲染，按行号硬取
-        #   前 N 行会取到一段本来就短的用法综述 —— 那时这条反证是空转的。
+        #   把下一行粘上去，除此之外一个字节都不动。
         lines = self.text.split("\n")
         widths = [len(line.encode("utf-8")) for line in lines[:-1]]
         widest = widths.index(max(widths))
@@ -624,44 +598,32 @@ class TheHelpLineShapeTest(unittest.TestCase):
         self.assertTrue(problems, "把最宽的那一行与下一行并成一行之后 200 字节那条还是绿的 ⇒ 它是空转的")
         self.assertIn("line-width: line %d" % (widest + 2), problems[0])
 
-    def test_the_shape_this_ticket_found_is_red(self):
-        broken = drop_breaks_from(self.text.split("\n"), 44)
-        problems = shape_problems(broken, self.declared)
-        self.assertTrue(problems, "把 45 行并成一行之后判据还是绿的")
-        self.assertTrue(any(p.startswith("line-width") for p in problems), problems[:3])
-        self.assertTrue(any(p.startswith("entry-head") for p in problems), problems[:3])
-
-    def test_taking_the_newline_before_any_entry_line_is_red_and_names_it(self):
+    def test_taking_the_newline_before_a_named_line_is_red_and_names_it(self):
+        #   把一行粘到下一行的行首之前（一个字节都不动）：那个名字不再起行了，同一条判定必须点名它。
         lines = self.text.split("\n")
-        heads = entry_line_occurrences(self.text)
+        heads = [match.group("name")
+                 for line in lines for match in [ENTRY_LINE.match(line)] if match]
         checked = 0
-        skipped = []
         for number, line in enumerate(lines, 1):
             match = ENTRY_LINE.match(line)
             previous = lines[number - 2] if number >= 2 else ""
             if match is None or number < 2 or not previous.strip():
                 continue
-            if len(heads[match.group("name")]) > 1:
-                skipped.append(match.group("name"))
-                continue
             broken = "\n".join(lines[:number - 2] + [previous + line] + lines[number:])
-            problems = entry_problems(broken, self.declared)
+            problems = entry_problems(broken, [match.group("name")])
             checked += 1
             self.assertTrue(problems,
-                             "摘掉第 %d 行（%s）前面的换行之后「每个名字在行首」还是绿的"
-                             % (number, match.group("name")))
+                            "摘掉第 %d 行（%s）前面的换行之后「那个名字起行」还是绿的"
+                            % (number, match.group("name")))
             self.assertIn(match.group("name"), " ".join(problems))
-        #   这个下限同样随迁移下移（本树此刻这一臂走过 21 个行首），而下面那份「在两段里各有一个
-        #   行首」的名字表必须**每次按实测更新**：它就是"这一臂覆盖变了"的读数，写死不放的意思
-        #   是没人再看它。本树此刻是这三个：手柄一族迁走之后，会话来源那一段里的 --model / --motion /
-        #   --start 只剩视口那一族仍按 flag 收（所以各有一个行首），--ik-graph 已经只有一处了。
-        self.assertGreaterEqual(checked, 18, "只走过了 %d 个行首，遍历没跑全" % checked)
-        self.assertEqual(sorted(set(skipped)),
-                         ["--model", "--motion", "--start"],
-                         "这些名字在两段里各有一个行首（摘掉一处还有另一处）⇒ 覆盖变了："
-                         + repr(sorted(set(skipped))))
+        #   正控（控制组）：不粘的时候同一个判定是绿的，否则上面那一臂是空转的。
+        self.assertEqual(entry_problems(self.text, heads), [],
+                         "原封不动的那一份被判成有问题了 ⇒ 这一条判据坏了")
+        self.assertGreaterEqual(len(heads), 2, "这份帮助只起行了 %d 个长名" % len(heads))
+        self.assertGreaterEqual(checked, 2, "只走过了 %d 个行首，遍历没跑全" % checked)
 
-    def test_gluing_any_line_onto_the_next_entry_line_is_red_and_names_that_line(self):
+
+    def test_gluing_any_line_onto_the_next_named_line_is_red_and_names_that_line(self):
         lines = self.text.split("\n")
         checked = 0
         for number, line in enumerate(lines, 1):
@@ -676,8 +638,9 @@ class TheHelpLineShapeTest(unittest.TestCase):
                              "把上一行粘到第 %d 行（%s）之前之后接缝那条还是绿的"
                              % (number, match.group("name")))
             self.assertIn("seam: line %d" % (number - 1), " ".join(problems))
-        #   同一个下限随迁移下移（本树此刻这一臂走过 36 个行首：随一个族迁走，那一段里的行首也没了）。
-        self.assertGreaterEqual(checked, 24, "只走过了 %d 个行首，遍历没跑全" % checked)
+        self.assertGreaterEqual(checked, 2, "只走过了 %d 个行首，遍历没跑全" % checked)
+
+
 
 class TheHelpTextCarriesNoProcessOrPointersTest(unittest.TestCase):
     @classmethod
@@ -724,9 +687,19 @@ class HelpRefusesAnUnrecognisedExtraArgumentTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("junk", blob, blob)
 
-    def test_a_flag_and_its_value_are_not_mistaken_for_a_surplus(self):
-        proc = run_raw("--help", "--screenshot-size", "640x480")
-        self.assertEqual(proc.returncode, 0, text_of(proc))
+    def test_a_flag_shaped_surplus_is_still_refused_after_the_guard_tables_are_gone(self):
+        #   原来这一条判“一个 flag 加它的值不算多余”，判据是 main.cpp 里那两张手拼的名单。那两张表
+        #   已经删掉（票 09），所以“--help 后面还能带一条要跑的命令行”这个形态不存在了：--help 不跑任何东西，
+        #   所以它后面那些字段一定是敲错了的 —— 重新锚定在同一条判据上：多给一个名字，就是点名拒绝。
+        #   被判的是**那个名字**，不是它的拼法：拼法是旧形态，它们本来就不该在 --help 的口径里。
+        for surplus in (["--screenshot-size", "640x480"], ["--version"], ["--model", "M"]):
+            with self.subTest(surplus=surplus):
+                proc = run_raw("--help", *surplus)
+                blob = text_of(proc)
+                self.assertEqual(proc.returncode, 2, blob)
+                self.assertIn(surplus[0], blob, blob)
+                self.assertEqual(proc.stdout, "",
+                                 "拒绝就是什么都没做：stdout 不许有半屏帮助\n%s" % proc.stdout)
 
     def test_the_refusal_is_about_the_surplus_not_about_help(self):
         refused = run_raw("--help", "junk")
@@ -736,14 +709,20 @@ class HelpRefusesAnUnrecognisedExtraArgumentTest(unittest.TestCase):
         self.assertIn("junk", text_of(refused))
         self.assertNotIn("junk", text_of(accepted))
 
-    def test_the_guard_knows_exactly_the_flags_the_parsers_accept(self):
-        declared = parsed_flag_names()
-        table = guard_table_names()
-        unknown = sorted(declared - table)
-        self.assertEqual(unknown, [],
-                         "解析器认、闸门不认的名字（闸门会把它当成多余参数拒掉）：%s" % unknown)
-        self.assertEqual(sorted(table - declared), ["-h", "-v"],
-                         "闸门多认的名字：%s" % sorted(table - declared))
+    def test_the_gate_only_accepts_names_the_entry_table_declares(self):
+        #   这道闸门认的名字只有一条路：**注册表里的入口名**。原来这里有一张手拼的名单（kFlagNames /
+        #   kFlagsWithValue），它们正好是“别的族的参数名”手拼，已经整张删掉（票 09）。因此这条判据换成同一个
+        #   读数：一个**声明里的入口名**放在 --help 后面照样给完整参数表（内部入口也算），而一个**没声明的**
+        #   名字（含参数名）无论成为什么形状都是多余的名字 ⇒ rc=2。
+        internal = "window_probe"   # 内部入口：它不进清单，但 --help <它> 照样给完整参数表
+        helped = run_raw("--help", internal)
+        self.assertEqual(helped.returncode, 0, text_of(helped))
+        self.assertTrue(helped.stdout.strip(), "注册表里那个入口的 --help 空了")
+        for junk in ("junk", "--no-such-flag", "--model", internal + "_x"):
+            with self.subTest(junk=junk):
+                proc = run_raw("--help", junk)
+                self.assertEqual(proc.returncode, 2, text_of(proc))
+                self.assertIn(junk, text_of(proc))
 
 
 if __name__ == "__main__":

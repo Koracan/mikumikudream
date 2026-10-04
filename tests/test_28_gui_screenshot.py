@@ -102,7 +102,7 @@ def skip_reason(exes, qts):
         "钉死校验并被构建过之后才存在 —— 干净克隆 / 没装 Qt 的机器上它本来就不该在。\n"
         "%s\n"
         "%s\n"
-        "     怎么补：\n"
+        "     怎么补：\n%s"
         "       1) %s        （装钉死的 Qt %s / win64_%s；<repo>\\.dsh 已 gitignore，不进 git）\n"
         "       2) %s\n"
         "       3) %s\n"
@@ -417,39 +417,78 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
                          "失败却在目标目录里留下了东西：%s" % blob)
 
     def test_illegal_sizes_are_red_and_named(self):
+        #   旧拼写（--screenshot / --screenshot-size）现在由**入口声明**翻译过去，所以走的是截图那条入口
+        #   自己的点名拒绝：拒绝 = 什么都没做 ⇒ rc=2（ADR-0024），文本要点名那个参数与那个尺寸，
+        #   stdout 空、磁盘上没有半个文件。原来判的是 rc=1 + 那句中文"尺寸非法"，那是尺寸校验自己
+        #   （parse_screenshot_size）那一半的措辞；现在由截图入口那句英文拒绝出面，所以判**行为**。
         for text in ("0x0", "320x0", "0x240", "-320x240", "abc", "320", "320x", "x240",
                      "16777216x10"):
             out = _p("size-%s.png" % re.sub(r"[^0-9a-zA-Z]", "_", text))
             _rm(out)
             proc = run_gui("--screenshot", out, "--screenshot-size", text)
             blob = text_of(proc)
-            self.assertEqual(proc.returncode, 1, "尺寸 %r 非法，必须 rc=1：\n%s" % (text, blob))
-            self.assertIn("尺寸非法", blob, "尺寸 %r 必须点名「尺寸非法」：\n%s" % (text, blob))
+            self.assertEqual(proc.returncode, 2, "尺寸 %r 非法，必须点名拒绝（rc=2）：\n%s" % (text, blob))
+            self.assertIn("--size", blob, "拒绝要点名那个参数：\n%s" % blob)
+            self.assertIn(text, blob, "拒绝要点名那个尺寸：\n%s" % blob)
+            self.assertEqual(proc.stdout, "", "拒绝就是什么都没做：stdout 不许有半屏东西\n%s" % proc.stdout)
             self.assertFalse(os.path.exists(out), "尺寸非法却还是写了文件：%s" % out)
 
     def test_a_size_without_a_path_is_named(self):
-        proc = run_gui("--screenshot-size", "320x240")
-        blob = text_of(proc)
-        self.assertEqual(proc.returncode, 1, blob)
-        self.assertIn("--screenshot-size 只在 --screenshot 下有意义", blob, blob)
+        #   "给了尺寸却没给去处"有两种拼法，两种都必须点名那条欠着的参数（新的那条是入口声明的
+        #   必填项，旧的那条同样走入口）：
+        #     · mmdm_gui screenshot --size 320x240   → 点名 --output
+        #     · mmdm_gui --screenshot-size 320x240   → 点名 --output（旧拼写翻译过去之后一样）
+        for argv in (["screenshot", "--size", "320x240"], ["--screenshot-size", "320x240"]):
+            with self.subTest(argv=argv):
+                proc = run_gui(*argv)
+                blob = text_of(proc)
+                self.assertEqual(proc.returncode, 2, blob)
+                self.assertIn("--output", blob, "尺寸无处可用时必须点名 --output：\n%s" % blob)
+                self.assertEqual(proc.stdout, "", proc.stdout)
 
     def test_mixing_screenshot_with_another_mode_is_named(self):
+        #   互斥不再需要一份手抄的名单：截图那条入口没声明 --smoke-test，于是它被点名拒绝
+        #   （rc=2，什么都没做）—— 这就是 ADR-0025 的"未声明即拒绝"。
         out = _p("mixed-mode.png")
         _rm(out)
         proc = run_gui("--screenshot", out, "--smoke-test")
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 1, blob)
+        self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("--smoke-test", blob, "必须点名那个被混进来的模式：\n%s" % blob)
+        self.assertEqual(proc.stdout, "", "拒绝就是什么都没做：\n%s" % proc.stdout)
         self.assertFalse(os.path.exists(out), "混用被拒时不许写文件：%s" % out)
 
 
+
 class HelpPinsTest(unittest.TestCase):
-    def test_help_names_the_screenshot_flags(self):
+    """帮助把截图那条入口的参数表指出来（旧拼写那一段已经整段删掉，票 09）。
+
+    重新锚定的理由：原来这里钉的是"第一段帮助里印着 --screenshot / --screenshot-size WxH"，
+    而那两行属于旧形态那段手工拼接的用法文字 —— 那四族都成了入口之后它不再有任何解析器会比，
+    却还印在帮助里（帮助对用户说了谎）。所以这条判据改钉两段帮助真正给出的那份事实：
+    第一段只列入口（不列任何旧 flag），截图那条入口的第二段参数表里点名它声明的那两个参数。
+    """
+
+    def test_the_first_stage_lists_entries_and_no_legacy_flag(self):
         proc = run_gui("--help")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("--screenshot ", proc.stdout)
-        self.assertIn("--screenshot-size WxH", proc.stdout)
+        for legacy in ("--screenshot ", "--screenshot-size WxH", "--rhi-probe", "--viewport-dump"):
+            self.assertNotIn(legacy, proc.stdout,
+                             "第一段帮助里还有旧形态那一句 %r（它不再有任何解析器会比）" % legacy)
+        for entry in ("screenshot", "timeline_window", "viewport_render", "gizmo_window"):
+            self.assertIn(entry, proc.stdout, "第一段帮助的清单里少了入口 %r" % entry)
+
+    def test_the_screenshot_entry_help_names_its_declared_parameters(self):
+        proc = run_gui("--help", "screenshot")
+        blob = text_of(proc)
+        self.assertEqual(proc.returncode, 0, blob)
+        for param in ("--output", "--size"):
+            self.assertIn(param, proc.stdout,
+                          "截图那条入口自己的帮助里没有点名它的参数 %r：\n%s" % (param, blob))
+        self.assertIn("required", proc.stdout, "必填的那一个必须标出来：\n%s" % blob)
+
+
 
 @unittest.skipUnless(os.name == "nt", "tools/gui_screenshot.bat 只在 Windows 上有意义")
 class GuiScreenshotBatTest(unittest.TestCase):
@@ -470,13 +509,16 @@ class GuiScreenshotBatTest(unittest.TestCase):
                       "没设 QT_QPA_PLATFORM 时 bat 默认 offscreen：\n%s" % blob)
 
     def test_bat_passes_the_exe_exit_code_through(self):
+        #   尺寸不合法现在是**入口的拒绝**（rc=2），不是 1：bat 只负责把 exe 的码原样传出来，
+        #   所以这里判的是"传出来的那个码与 exe 自己的一致"，以及失败不留产物。
         out = _p("bat-bad-size.png")
         _rm(out)
         proc = run_bat("--screenshot-size", "0x0", env={"MMDM_SCREENSHOT_OUT": out})
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 1, "bat 必须把 exe 的码原样传出来：\n%s" % blob)
-        self.assertIn("尺寸非法", blob, blob)
+        self.assertEqual(proc.returncode, 2, "bat 必须把 exe 的码原样传出来：\n%s" % blob)
+        self.assertIn("rc=2", blob, "bat 要报出 exe 交回来的那个码：\n%s" % blob)
         self.assertFalse(os.path.exists(out), "失败不许留产物：%s" % out)
+
 
     def test_bat_refuses_an_explicitly_wrong_qt_root(self):
         wrong = _p("no-such-qt-root")

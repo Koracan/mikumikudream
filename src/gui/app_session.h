@@ -295,7 +295,7 @@ struct WindowOp {
     int count = 0;           // Play：滴答数（控件那一侧 tick 几次）
     std::string component;   // Pose：分量名（px/py/pz/rx/ry/rz/rw）
     double value = 0.0;      // Pose：那个分量要改成的新值
-    GizmoOp gizmo;           // Mouse：drag / grab（与 --gizmo-op 同一套解析）
+    GizmoOp gizmo;           // Mouse：drag / grab（与手柄那三个入口的 --op 同一套解析；语法文字也是同一份：gizmo_drag_grab_syntax_text）
     float dx = 0.0f;         // Orbit / Pan：鼠标拖了几个像素（可以是负数）
     float dy = 0.0f;
     int steps = 0;           // Zoom：滚轮格数（正 = 上滚 = 推近；0 在解析期被拒绝）

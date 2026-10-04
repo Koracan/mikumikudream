@@ -26,13 +26,6 @@ const std::vector<EntryParam>& play_params();
 const std::vector<EntryParam>& output_params();
 const std::vector<EntryParam>& viewport_params();
 
-// 会话来源那组的参数名（判据与派发都要按名字问这一份，不许手抄第二份名单）。
-const std::vector<std::string>& session_source_names();
-
-// 帮助里那一段「还没迁成入口的那几族仍然按 flag 收」的行：名字与含义从上面那一份声明渲染，
-// still_plain_flags 只是「还有哪个族按 flag 收它」这一个事实（那几族各自迁走后它变短到空）。
-std::string session_source_flag_lines(const std::vector<std::string>& still_plain_flags);
-
 // 把「入口自己那几项」与若干份参数组按声明顺序拼成一张参数表。
 template <typename... Rest>
 std::vector<EntryParam> entry_params(std::initializer_list<EntryParam> own, Rest... groups)

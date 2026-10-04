@@ -124,58 +124,5 @@ const std::vector<EntryParam>& viewport_params() {
     return kParams;
 }
 
-std::string session_source_flag_lines(const std::vector<std::string> &still_plain_flags) {
-    //   这一段是**过渡段**：还没迁成入口的那几族仍然按 flag 收会话来源那几个名字。名字与含义从
-    //   上面那一份声明取（不重抄一遍），而 still_plain_flags 只是「还有哪个族按 flag 收它」这
-    //   一个事实 —— 它随着那几个族各自迁走而变短，最后整段空掉、整段消失。
-    const std::size_t column = 24;
-    const std::size_t width = 96;
-    std::string out;
-    for (const EntryParam &param : session_source_params()) {
-        bool still_a_flag = false;
-        for (const std::string &name : still_plain_flags) {
-            if (name == param.name) still_a_flag = true;
-        }
-        if (!still_a_flag) continue;
-        std::string head = std::string("  --") + param.name;
-        if (param.takes_value) head += " <value>";
-        const std::string indent = std::string(column, ' ');
-        if (head.size() < column) {
-            head += std::string(column - head.size(), ' ');
-        } else {
-            out += head + "\n";
-            head = indent;
-        }
-        const std::string &body = param.help;
-        std::size_t at = 0;
-        bool first = true;
-        while (at < body.size()) {
-            const std::size_t room = first ? column : width;
-            std::string piece;
-            while (at < body.size() && (piece.empty() || piece.size() + 1 < room)) {
-                const std::size_t space = body.find(' ', at);
-                const std::size_t end = space == std::string::npos ? body.size() : space;
-                piece += body.substr(at, end - at);
-                piece += ' ';
-                at = end + 1;
-            }
-            if (!piece.empty()) piece.pop_back();
-            out += (first ? head : indent) + piece + "\n";
-            first = false;
-        }
-    }
-    return out;
-}
-
-const std::vector<std::string>& session_source_names()
-{
-    static const std::vector<std::string> kNames = [] {
-        std::vector<std::string> names;
-        for (const EntryParam& param : session_source_params()) names.push_back(param.name);
-        return names;
-    }();
-    return kNames;
-}
-
 }  // namespace gui
 }  // namespace mmdm

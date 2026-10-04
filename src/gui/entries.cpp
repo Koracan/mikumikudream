@@ -102,21 +102,27 @@ std::string gizmo_radius_help()
 const std::vector<Entry>& table()
 {
     static const std::vector<Entry> kEntries = {
+        //   旧拼写写在**自己那条入口**的声明里（不进 --help：它们不是面向用户的那一面）。
+        //   加一条入口就只加这一行：帮助、拒绝、互斥都是派生的，而不是另外维护的名单。
         {"version", EntryVisibility::Visible,
          "print this program's version and the Qt version it was built and runs against",
-         {}},
+         {},
+         {{"--version", "", "-v"}}},
         {"self_test", EntryVisibility::Internal,
          "build one minimal window with no display and print one line of check results",
-         {}},
+         {},
+         {{"--self-test", "", ""}}},
         {"smoke_test", EntryVisibility::Internal,
          "build the whole widget tree with no display and check every key widget by name",
-         {}},
+         {},
+         {{"--smoke-test", "", ""}}},
         {"screenshot", EntryVisibility::Visible,
          "build the window and save it as a PNG file, so you can look at it",
          {
              {"output", true, true, "where the PNG is written"},
              {"size", false, true, screenshot_size_help()},
-         }},
+         },
+         {{"--screenshot", "output", ""}, {"--screenshot-size", "size", ""}}},
         //   时间轴的三个形态 = 三个入口。它们共享**会话来源**那份参数组（声明只有一份，在
         //   gui/param_groups.cpp），于是「模型 / 动作 / 工程装载 / profile / 子步 / 起止帧 / 约束图 /
         //   帧缓存 / 画面宽高比」这一个名字在这三个入口里是同一个意思、同一个默认值。
@@ -339,6 +345,20 @@ const Entry* find_entry(const std::string& name)
 }
 
 bool is_entry_name(const std::string& name) { return find_entry(name) != nullptr; }
+
+const Entry* find_legacy_flag(const std::string& flag, const EntryLegacyFlag** legacy)
+{
+    if (flag.empty() || flag[0] != '-') return nullptr;
+    for (const Entry& entry : table()) {
+        for (const EntryLegacyFlag& spelled : entry.legacy) {
+            if (spelled.flag == flag || (!spelled.short_flag.empty() && spelled.short_flag == flag)) {
+                if (legacy != nullptr) *legacy = &spelled;
+                return &entry;
+            }
+        }
+    }
+    return nullptr;
+}
 
 EntryArgs parse_entry_args(const Entry& entry, const std::vector<std::string>& argv, std::size_t from)
 {

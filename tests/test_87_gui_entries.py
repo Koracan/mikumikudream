@@ -29,7 +29,6 @@ if HERE not in sys.path:
 
 from test_28_gui_screenshot import png_ihdr  # noqa: E402
 from test_59_window_wiring import run_raw as run_gui  # noqa: E402
-from test_67_help_is_visible import parsed_flag_names  # noqa: E402
 
 MMDM = os.environ.get("MMDM_EXE") or os.path.join(ROOT, "build", "mmdm.exe")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t87-gui-entries")
@@ -134,9 +133,14 @@ EXPECTED_RUN_EXIT = {
 #   长出第二份：某个入口开始声明这样一条参数时，它得出现在这里。
 NEEDS_A_REAL_WINDOW = {"window_probe": ("shot",)}
 
-#   没声明就该被拒的探测名：别的入口的参数 + 这个程序别处还认的全部长 flag（跨家族混用
-#   正是命令面要拆的那个病）+ 两个谁都没声明过的名字。两个方向都要红。
+#   没声明就该被拒的探测名：**别的入口声明的那些参数**（含那几条入口自己声明的旧拼写）
+#   + 两个谁都没声明过的名字。两个方向都要红。
+#   名字全部来自**声明表**（读下面那几个正则），不再扫源码里引号包的长 flag：那扫描读的是
+#   "源码里还写着这个名字"，而不是"解析器认得它"（票 09 把那种判据换成了真跑一次二进制）。
 INVENTED = ("no_such_parameter", "another-one")
+
+#   旧拼写（那几条入口自己声明的）只写在那个条入口的声明里，所以这里读的是声明，不是手拼。
+LEGACY_ROW = re.compile(r'\{"(?P<flag>--[a-z][a-z0-9-]*)",\s*"(?P<parameter>[a-z0-9-]*)",')
 
 
 def fold(text):
@@ -328,6 +332,13 @@ def derived_graph(path):
     if proc.returncode != 0 or not os.path.isfile(path):
         raise AssertionError("造不出那份约束图（rc=%d）：%s" % (proc.returncode, text_of(proc)))
     return path
+
+
+def declared_legacy_flags(path=DECLARATION):
+    """那几条入口自己声明的旧拼写（读声明表，不是扫源码里的引号）。
+    """
+    with open(path, encoding="utf-8") as handle:
+        return [match.group("flag") for match in LEGACY_ROW.finditer(handle.read())]
 
 
 def setUpModule():
@@ -529,7 +540,7 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
     def test_a_parameter_the_entry_does_not_declare_is_refused_with_its_name(self):
         declared = {name: set(params) for name, _visibility, params in self.declared}
         probes = sorted({param for params in declared.values() for param in params}
-                        | set(parsed_flag_names())
+                        | {flag.lstrip("-") for flag in declared_legacy_flags()}
                         | set(INVENTED))
         for name, params in sorted(declared.items()):
             for probe in probes:
@@ -870,13 +881,17 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
 
     def test_the_reading_is_not_vacuous(self):
         #   反证的前提：这些词在产品里**真的**存在（解析期的点名拒绝会把完整语法打出来），
-        #   所以上面那两条不是扫一个空集合。
+        #   所以上面那两条不是扫一个空集合。这里读的是**产品自己的那一整句**（不是折成一行
+        #   的摘要）：窗口那一路的语法现在与手柄那一份是同一个定义（drag:/grab: 由 gizmo.cpp 里那
+        #   个函数拼出来），所以整句比先前长了一截。
         refused = run_gui(PROBE_ENTRY, "--op", "no-such-op:text")
-        blob = text_of(refused)
-        self.assertEqual(refused.returncode, 2, blob)
-        for verb in INJECTION_VERBS:
-            self.assertIn(verb, blob,
-                          "%r 没有把 %r 写进它自己的拒绝文本 ⇒ 这一组判据没有材料" % (PROBE_ENTRY, verb))
+        blob = (refused.stdout or "") + (refused.stderr or "")
+        self.assertEqual(refused.returncode, 2, text_of(refused))
+        missing = [verb for verb in INJECTION_VERBS if verb not in blob]
+        self.assertEqual(missing, [],
+                         "%r 的拒绝文本里没有登记这些 op（这一组判据就没有材料）：%s"
+                         % (PROBE_ENTRY, missing))
+
 
 
 if __name__ == "__main__":
