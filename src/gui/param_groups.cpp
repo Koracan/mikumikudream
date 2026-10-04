@@ -1,7 +1,7 @@
 #include "gui/param_groups.h"
 
 #include "gui/screenshot.h"   // 画面宽高的默认值住在那儿：这里不写第二份字面量
-#include "gui/timeline.h"     // 会话请求自己的默认值住在那儿：profile 与画面宽高比不是这里第二份字面量
+#include "gui/timeline.h"     // 会话请求自己的默认值住在那儿：起始帧不是这里第二份字面量
 
 #include <cstdio>
 #include <string>
@@ -12,16 +12,6 @@ namespace gui {
 namespace {
 
 // 帮助句里的默认值**不是**第二份字面量：它从会话请求自己的默认字段取，改那边一句，这边跟着走。
-std::string profile_help()
-{
-    char buffer[320];
-    std::snprintf(buffer, sizeof(buffer),
-                  "the physics profile by name or path, or none for pure FK/IK (default %s, which really "
-                  "advances physics)",
-                  TimelineRequest().profile.c_str());
-    return std::string(buffer);
-}
-
 std::string aspect_help()
 {
     char buffer[200];
@@ -33,10 +23,9 @@ std::string aspect_help()
 
 std::string start_help()
 {
-    char buffer[240];
+    char buffer[160];
     std::snprintf(buffer, sizeof(buffer),
-                  "the first frame of the range (default %d; the first frame advances its substeps like "
-                  "every other frame)",
+                  "the first frame of the range this run evaluates (default %d)",
                   TimelineRequest().start_frame);
     return std::string(buffer);
 }
@@ -55,26 +44,61 @@ std::string viewport_size_help()
 
 }  // namespace
 
-// 会话来源组：模型、动作、工程装载、profile、子步、起止帧、约束图、帧缓存、画面宽高比。
+// 会话来源，第 1 层：**三族都实现**的那三项（几何、动作、起始帧）。
 // 顺序 = 表里的顺序（帮助按它渲染，所以顺序本身就是这份声明的一部分）。
+//
+// 这一层声明的是**名字与含义**，它不声明「这个入口能不能没有它」：视口那两条路没有模型就装不出场景，
+// 所以它们在取值期点名拒绝（gui/viewport_cli.cpp）；时间轴 / 手柄 / 脚本那几族照样收下。必填是每个
+// 入口自己的事实 —— 把它写成共享声明里那个 bool，「视口必须有模型」就会对所有族都成立，而它对别的族
+// 并不成立。
 const std::vector<EntryParam>& session_source_params()
 {
     static const std::vector<EntryParam> kParams = {
         {"model", false, true,
-         "the model (.pmx) to load; bone, vertex and normal fingerprints come from the evaluator's own skinning"},
+         "the model (.pmx) the geometry comes from; the evaluator's own skinning produces every vertex, "
+         "normal and bone position this run reports"},
         {"motion", false, true,
-         "the motion (.vmd) to play; its last frame is the end of the range unless --end says otherwise"},
-        {"project-load", false, true,
-         "open the session from this project file instead; every other session-source parameter is inside that "
-         "file, so it is refused together with them"},
-        {"profile", false, true, profile_help()},
-        {"substeps", false, true,
-         "physics substeps per frame; the value has to be one this profile accepts, and with --profile none "
-         "there is no stepper, so it is refused"},
+         "the motion (.vmd) to play; a camera track inside it is the session's camera source too"},
         {"start", false, true, start_help()},
+    };
+    return kParams;
+}
+
+// 会话来源，第 2 层：**时间轴 / 脚本 / 手柄**三族实现（视口只看一帧：既没有末帧，也没有物理）。
+// 这一层**没有**被视口那一族接过去：它装场景时根本不读 profile / 子步 / 约束图，接过去等于在帮助里
+// 声明三个它不接受的参数 —— 那正是本 epic 要拆掉的「帮助对用户说了谎」。
+//
+//   --profile 的默认值**不写进这一句**：时间轴那一族的默认是 stable（真的推进物理），手柄那一族的
+//   默认是 none（纯 FK）—— 两个默认值真的不同，而把它们统一要改手柄那一族的产物字节，不在
+//   「一份声明」这一轮的射程里。于是这一句声明的是含义，默认值是每个入口自己的行为事实，
+//   由 tests/test_89 按行为判。
+const std::vector<EntryParam>& session_range_params()
+{
+    static const std::vector<EntryParam> kParams = {
+        {"profile", false, true,
+         "the physics profile by name or path, or none for pure FK/IK with no stepping at all"},
+        {"substeps", false, true,
+         "physics substeps per frame; not given means the profile's own default, and a profile of none "
+         "steps nothing at all"},
         {"end", false, true, "the last frame of the range (default: the motion's last frame)"},
         {"ik-graph", false, true,
          "the constraint graph (.ikgraph) this session holds; without it there is no IK grab takeover"},
+    };
+    return kParams;
+}
+
+// 会话来源，第 3 层：**只有时间轴 / 脚本**那一族实现的那三项。它不接的两族各有理由：
+//   · camera-aspect：手柄那一族的画面宽高比**就是** --viewport-size 那一对像素（装配与拾取读的是同一
+//     对数），另立一个 camera-aspect 就是「一个名字两个意思」—— 正是这一组要拆掉的东西；视口那一族
+//     同理，它的宽高比也来自那一对像素。
+//   · project-load / no-frame-cache：手柄与视口两族**没有实现**（工程装载与帧缓存都住在会话装载那条
+//     路上），把它们接过去同样等于声明一个入口不接受的参数。
+const std::vector<EntryParam>& session_load_params()
+{
+    static const std::vector<EntryParam> kParams = {
+        {"project-load", false, true,
+         "open the session from this project file instead; every other session-source parameter is inside that "
+         "file, so it is refused together with them"},
         {"no-frame-cache", false, false,
          "turn the frame cache off; it is only an accelerator and every byte of the result stays the same"},
         {"camera-aspect", false, true, aspect_help()},

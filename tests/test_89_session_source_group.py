@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""会话来源那份参数组在**每一个声明它的入口**里都是同一份：一个名字一个含义一个默认值。
+"""会话来源那几个名字在**每一个声明它们的入口**里都是同一份声明：一个名字一个含义。
 
 判的是**行为与集合**，不判措辞：
 
-* 会话来源组的成员来自它自己的那份声明（src/gui/param_groups.cpp），不是测试里的名录；本文件
-  只把它与「票面点名的那九样」逐条对上（多一个少一个都点名，并写清为什么）。
-* 任何声明了这组里**任何一项**的入口，必须声明**全部**（双向，逐条点名）：半份就是"这一族
-  自己抄了一份"，那正是这一组要拆掉的东西。
-* 这些入口渲染出来的那几行（名字 / required / 帮助句）**逐字相同** —— 同一份声明拼出来的表
-  本来就该逐字相同；手抄一份就会立刻漂，而这正是这条判据抓的坏法。
-* 反证：把其中一组的帮助句改一个词、把其中一个成员从一张表里摘掉，同一个判定必须红并点名它。
+* 会话来源**分三层**（src/gui/param_groups.cpp），分层的依据只有一条：**哪一族真的实现了它**。
+  成员从那份声明里读，不是本文件里的名录；本文件只把每一层与「票面点名的那九样」逐条对上。
+* 每一层的成员，声明了它的入口必须**整层**声明（双向，逐条点名）：半份就是"这一族自己抄了
+  了一份"，那正是这一组要拆掉的东西。
+* 这些入口渲染出来的那几行（写法 / required / 帮助句）**逐字相同** —— 同一份声明拼出来的表
+  本来就该逐字相同；手抄一份就会立刻漂，而这正是这条判据抓的坏法。红的时候点名是哪一族、哪个
+  名字、**从第几个字符起**漂了。
+* 「必填」是**每个入口自己的事实**：共享声明里没有它，缺模型的入口在**取值期**自己点名拒绝或
+  判定否（NO_MODEL_VERDICT 逐条写清是这一档、为什么）。把它做成共享声明里一个所有族共用的
+  bool，会把"视口没有模型就装不出场景"这句话对所有族都讲一遍，而它对别的族不成立。
+* 每一条守护都配一条反证：把某一族那句话改一个词 / 从一张表里摘掉一个成员 / 让某一族多声明
+  一个它不接受的参数，同一个判定必须红并点名它。
 """
 import os
 import re
-import subprocess
 import sys
 import unittest
 
@@ -24,29 +28,109 @@ if HERE not in sys.path:
 
 from test_59_window_wiring import gui_environment, run_raw as run_gui, text_of  # noqa: E402
 from test_87_gui_entries import (  # noqa: E402
-    GROUP_DECLARATION, PARAM_DECL_ROW, block_after, read_declaration, read_group)
+    GROUP_CALL, GROUP_DECLARATION, PARAM_DECL_ROW, block_after, read_declaration, read_group)
 
 PARAMS_HEADING = "params:"
 TMP = os.path.join(ROOT, "build", "test-tmp", "t89-session-source-group")
 
-#   票面点名的会话来源那九样（起止帧算两项，帧缓存是那个开关）。逐条写清它为什么在组里 ——
-#   这不是第二份参数表，而是"这一组到底管什么"的对照。
+#   会话来源那三层。每一层回答"哪一族真的实现了这一层"，所以它不是按名字分的组。
+TIERS = ("session_source_params", "session_range_params", "session_load_params")
+
+#   票面点名的会话来源那九样（起止帧算两项，帧缓存是那个开关）：逐条写清它落在**哪一层**、
+#   以及它为什么在会话来源里 —— 这不是第二份参数表，而是"这一层到底管什么"的对照。
 EXPECTED_MEMBERS = {
-    "model": "会话来自哪个模型",
-    "motion": "会话来自哪个动作",
-    "project-load": "会话也可以整个来自一份工程文件（那时其余几项互斥）",
-    "profile": "物理 profile：纯 FK/IK 还是真的推进物理",
-    "substeps": "每个可见帧推进几个子步（离散化的一部分）",
-    "start": "范围的起始帧",
-    "end": "范围的末帧",
-    "ik-graph": "会话持有的约束图（没有它就没有 IK 接管手势）",
-    "no-frame-cache": "帧缓存这个加速器的开关（关掉之后逐位相同）",
-    "camera-aspect": "会话相机矩阵用的画面宽高比",
+    "model": ("session_source_params", "会话来自哪个模型"),
+    "motion": ("session_source_params", "会话来自哪个动作"),
+    "start": ("session_source_params", "范围的起始帧"),
+    "profile": ("session_range_params", "物理 profile：纯 FK/IK 还是真的推进物理"),
+    "substeps": ("session_range_params", "每个可见帧推进几个子步（离散化的一部分）"),
+    "end": ("session_range_params", "范围的末帧"),
+    "ik-graph": ("session_range_params", "会话持有的约束图（没有它就没有 IK 接管手势）"),
+    "project-load": ("session_load_params", "会话也可以整个来自一份工程文件（那时其余几项互斥）"),
+    "no-frame-cache": ("session_load_params", "帧缓存这个加速器的开关（关掉之后逐位相同）"),
+    "camera-aspect": ("session_load_params", "会话相机矩阵用的画面宽高比"),
 }
 
+#   **接了某一层**的入口：那一层的成员整个拼进它的参数表，于是渲染出来的那几行与别的入口逐字
+#   相同。视口与手柄两族也在里面 —— 它们接的是自己真的实现了的那几层，而不是整份（接了不实现的
+#   那几项就等于在帮助里声明一个入口不接受的参数，那正是票 09 刚拆掉的病）。
+JOINED = {
+    "session_source_params": ("python", "timeline_dump", "timeline_window", "timeline_probe",
+                              "viewport_dump", "viewport_render",
+                              "gizmo_dump", "gizmo_probe", "gizmo_window"),
+    "session_range_params": ("python", "timeline_dump", "timeline_window", "timeline_probe",
+                             "gizmo_dump", "gizmo_probe", "gizmo_window"),
+    "session_load_params": ("python", "timeline_dump", "timeline_window", "timeline_probe"),
+}
+
+#   **声明了某一层里的一部分**的入口（半份 = 自己抄了一份）：逐个写清它为什么接不了整层。
+#   「一项都不声明、整层不接」的族在下面那张 NOT_A_TIER 里 —— 那是另一种缺口（没实现）。
+NOT_JOINED_YET = {
+    "window_probe": "窗口探针只驱动窗口自己那几个动作，它不建会话：会话来源第 1 层三项与第 3 层三项"
+                    "（工程装载 / 帧缓存 / 相机宽高比）它都没有实现，唯一与会话有关的是 --profile，"
+                    "而那一层还有 substeps / end / ik-graph 三项它同样没有 —— 接进来就得声明三个它不"
+                    "接受的参数。",
+}
+
+#   **一层都不接**的族 × 层：逐条写清它为什么不接。票 07 报的两个阻塞项就落在这张表上
+#   （camera-aspect 那一行是第一个；project-load / no-frame-cache 那一行是第二个）。
+NOT_A_TIER = {
+    ("viewport_dump", "session_range_params"):
+        "视口只看一帧（--start 到 --frame）：没有末帧，也不读 profile / 子步 / 约束图。接进来就得"
+        "声明四个它不接受的参数，帮助会骗人。",
+    ("viewport_render", "session_range_params"):
+        "同上（真窗口渲染那一条也是只看一帧）。",
+    ("viewport_dump", "session_load_params"):
+        "这一族没有工程装载、没有帧缓存；它的画面宽高比就是 --viewport-size 那一对像素，所以另立一个 "
+        "camera-aspect 就是「一个名字两个意思」。",
+    ("viewport_render", "session_load_params"):
+        "同上（真窗口渲染那一条的宽高比也来自那一对像素）。",
+    ("gizmo_dump", "session_load_params"):
+        "票 07 报的两个阻塞项都在这一层：这一族的宽高比**就是** --viewport-size 那一对像素（装配与拾取"
+        "读的是同一对数），另立一个 camera-aspect 就是「一个名字两个意思」；工程装载与帧缓存这一族"
+        "根本没有实现。",
+    ("gizmo_probe", "session_load_params"):
+        "同上（同一族的无头控件 / 孪生对账那一条）。",
+    ("gizmo_window", "session_load_params"):
+        "同上（同一族的真窗口那一条）。",
+    ("window_probe", "session_source_params"):
+        "它不建会话：模型 / 动作 / 起始帧三项对它无处可用。",
+    ("window_probe", "session_load_params"):
+        "同上：工程装载 / 帧缓存 / 相机宽高比这三项都住在会话装载那条路上，窗口探针没有那条路。",
+}
+
+#   「不给 --model 时这一条入口给什么结论」：**每个入口自己的事实**，逐条写清是这一档、为什么。
+#   判的是行为：真的跑一次二进制读它的退出码、那一行有没有点名 --model、以及磁盘上有没有东西。
+#   refused   = 什么都没做（rc=2，点名 --model，stdout 空，没有产物）
+#   judged_no = 跑了、判定否（rc=1，点名 --model）—— 这一族把「为什么红」写进那份 JSON，它就是字据
+#   runs      = 模型对它可选：这一条不报告那些指纹，没有模型照样跑完
+#   window    = 这一条打开真窗口等人，不在本判据里真跑（理由逐条写在那一格里）
+NO_MODEL_VERDICT = {
+    "viewport_dump": ("refused",
+                      "没有模型就装不出场景，而它跑的任何一步都在装配之前 ⇒ 点名拒绝、什么都没做。"),
+    "viewport_render": ("refused",
+                        "同上：真窗口渲染也是先装配再画，没有模型就没什么可画的 ⇒ 什么都没做。"),
+    "timeline_dump": ("refused",
+                      "这一条报告的指纹全部来自求值器自己的蒙皮，而它也接受 --project-load（同一份会话"
+                      "的另一个来源）⇒ 没有模型也没有数据时点名拒绝。"),
+    "gizmo_dump": ("judged_no",
+                   "这一族把「为什么红」写进那份 JSON 报告（它就是字据），所以它跑了、判否 ⇒ rc=1，"
+                   "不是拒绝：那份 JSON 已经落盘了。"),
+    "gizmo_probe": ("judged_no", "同上（无头孪生那条路也是跑了再判否）。"),
+    "gizmo_window": ("judged_no", "同上（真窗口那条路：会话装不起来就判否，而不是拒绝）。"),
+    "timeline_probe": ("runs",
+                       "这一条驱动的是时间轴控件，没有会话时它如实报 has_session=0，跑完判过。"),
+    "python": ("runs", "脚本入口的会话可以没有模型，脚本自己决定要什么。"),
+    "timeline_window": ("window",
+                        "这一条打开真窗口等人（不给 --shot 时它一直待在事件循环里），所以本判据不真跑它；"
+                        "它把模型收为可选，与 timeline_probe / python 同一理由：真窗口那一条不报告指纹。"),
+}
 
 ROW = re.compile(r"^ {2}(?P<token>--[a-z][a-z0-9-]* <value>|--[a-z][a-z0-9-]* \(flag\))"
-                      r" +(?P<state>required|optional)(?: {2}(?P<help>.*))?$")
+                  r" +(?P<state>required|optional)(?: {2}(?P<help>.*))?$")
+
+ENTRY_ROW = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)",\s*EntryVisibility::(?P<visibility>Visible|Internal),')
+DECLARATION = os.path.join(ROOT, "src", "gui", "entries.cpp")
 
 
 def rendered_param_lines(entry_help):
@@ -67,17 +151,26 @@ def rendered_param_lines(entry_help):
     return out
 
 
+def first_difference(left, right):
+    """两个句子第一个不一样的字符在第几个（从 1 数）。"""
+    for index, pair in enumerate(zip(left, right)):
+        if pair[0] != pair[1]:
+            return index + 1
+    return min(len(left), len(right)) + 1
+
+
 def drift_problems(reference, other, reference_name, other_name, members):
-    """两张表里那一组逐字比：不一致就点名是哪一项、两个值分别是什么。"""
+    """两张表里那一层逐字比：不一致就点名是哪一族、哪个名字、从第几个字符起漂了。"""
     problems = []
     for name in sorted(members):
         left = reference.get(name)
         right = other.get(name)
-        if left is None or right is None:
+        if left is None or right is None or left == right:
             continue
-        if left == right:
-            continue
-        problems.append("%s 的 %s：%r vs %r" % (reference_name, name, left, right))
+        problems.append("%s 渲染的 %s 与 %s 的**不是逐字同一份**：写法/状态/帮助句 %r vs %r，"
+                        "第 %d 个字符起漂了"
+                        % (other_name, name, reference_name, left, right,
+                           first_difference(left, right)))
     return problems
 
 
@@ -92,13 +185,9 @@ def set_problems(wanted, got, what):
     return problems
 
 
-ENTRY_ROW = re.compile(r'^\s*\{"(?P<name>[a-z][a-z0-9_]*)",\s*EntryVisibility::(?P<visibility>Visible|Internal),')
-DECLARATION = os.path.join(ROOT, "src", "gui", "entries.cpp")
-
-
-def inline_entry_params():
-    """{入口名: 入口**自己**写在表里那几行} —— 不含拼进去的参数组（那是另一份声明）。"""
-    with open(DECLARATION, encoding="utf-8") as handle:
+def splices_by_entry(path=DECLARATION):
+    """{入口名: 它拼了哪几层参数组} —— 读的是那张声明表本身，不是本文件里的名录。"""
+    with open(path, encoding="utf-8") as handle:
         lines = handle.read().split("\n")
     out = {}
     entry = None
@@ -110,28 +199,35 @@ def inline_entry_params():
             continue
         if entry is None:
             continue
-        param = PARAM_DECL_ROW.match(line)
-        if param is not None:
-            out[entry].append(param.group("name"))
+        for call in GROUP_CALL.finditer(line):
+            if call.group("group") not in out[entry]:
+                out[entry].append(call.group("group"))
     return out
 
 
-#   **接入了会话来源那一组**的入口：把它们那份参数表整个拼进自己的声明。判据在这几个入口之间
-#   逐字比那一组（同名同义同默认值），并且拒绝任何只接一半的接法。脚本入口也在这一列里：它把这一组
-#   解析成**一份** TimelineRequest（与时间轴那三条同一个函数），所以它接的是**整份**。
-JOINED = ("timeline_dump", "timeline_window", "timeline_probe", "python")
+RENDERED = {}
 
-#   **还没接入**的族，逐个写清原因与它现在声明了组里的哪几项（判据把这两样都读出来核对）。
-#   这一张表是「还差什么」的清单：某个族接入之后从它划掉，它渲染的那几行立刻归上面那条判据管。
-NOT_JOINED_YET = {
-    "viewport_dump": "视口那一族（它只声明 model / motion / start 三项，用的是自己那份措辞；"
-                     "接进来要么改用它自己的取名与措辞，要么并进组里 —— 由视口那一族自己决定）",
-    "viewport_render": "同上（视口真窗口那条入口）",
-    "window_probe": "窗口探针那一族（它只声明 profile 一项，措辞也是自己那份：会话用哪个 profile）",
-    "gizmo_dump": "手柄那一族：这一族的画面宽高比**就是**视口那一对像素（装配与拾取读的是同一对），另立一个 camera-aspect 会变成一个名字两个意思；而 project-load 与 no-frame-cache 这一族今天没有实现，接进来就得先声明一个不收的参数（帮助会骗人）。它声明的 model / motion / profile / substeps / start / end / ik-graph 七项是同一个意思、同一个默认值，措辞按这一族自己的说法写",
-    "gizmo_probe": "同上（同一族的无头控件 / 孪生对账那条入口）",
-    "gizmo_window": "同上（同一族的真窗口那条入口）",
-}
+
+def rendered_table(name):
+    if name not in RENDERED:
+        proc = run_gui("--help", name)
+        assert proc.returncode == 0, "%s 的 --help 渲染不出来：%s" % (name, proc.stderr)
+        RENDERED[name] = rendered_param_lines(proc.stdout)
+    return RENDERED[name]
+
+
+NL = chr(10)
+
+
+def members_of(tier):
+    return read_group(tier)
+
+
+def declared_of(name, declared=None):
+    for entry, _visibility, params in (declared if declared is not None else read_declaration()):
+        if entry == name:
+            return params
+    return []
 
 
 def rm(path):
@@ -141,118 +237,335 @@ def rm(path):
         pass
 
 
-class TheSessionSourceGroupIsOneDeclarationTest(unittest.TestCase):
-    #   组里那几项在每一个**接入**的入口里都是同一份：集合双向 + 渲染逐字相同。
-    #
-    #   接入 = 把那份共享声明整个拼进自己的参数表。还没接入的族按 NOT_JOINED_YET 逐个点名，
-    #   并报出它现在声明了组里的哪几项 —— 这一格是「还差什么」的读数，不是放行：某个族接入之后
-    #   它要从那张表里划掉，而那一刻它渲染的那几行必须与别处逐字相同（下面那条判据立刻管住）。
+#   那一项吃不吃值：读那份共享声明，不看某个入口渲染出来的表 —— 那个入口本来就没声明它。
+def takes_value(tier, member):
+    with open(GROUP_DECLARATION, encoding="utf-8") as handle:
+        body = handle.read().split(NL)
+    inside = False
+    for line in body:
+        if line.startswith("const std::vector<EntryParam>& %s(" % tier):
+            inside = True
+            continue
+        if not inside:
+            continue
+        if line.strip() == "};":
+            break
+        row = PARAM_DECL_ROW.match(line)
+        if row is not None and row.group("name") == member:
+            return row.group("takes_value") == "true"
+    raise AssertionError("%s 那一层里没有 %s" % (tier, member))
+
+
+#   给一个参数拼一条它被收下了吗的命令行（开关型的不给值）。
+def argv_for(member, eats_value):
+    return ["--" + member, "1"] if eats_value else ["--" + member]
+
+
+class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
+    #   每一层在每一个**接了它的入口**里都是同一份：集合双向 + 渲染逐字相同（红的时候点名到字符）。
 
     @classmethod
     def setUpClass(cls):
-        cls.members = read_group("session_source_params")
+        cls.members = {tier: members_of(tier) for tier in TIERS}
+        cls.splices = splices_by_entry()
         cls.entries = read_declaration()
         cls.by_name = {name: params for name, _visibility, params in cls.entries}
-        cls.users = [name for name in JOINED if name in cls.by_name]
+        cls.joined = {tier: [name for name in JOINED[tier] if name in cls.by_name] for tier in TIERS}
+        #   "半份"= 声明了某一层里的成员，可那一层它**没有整层接上**：那才是自己抄了一份。
         cls.partly = sorted(name for name, params in cls.by_name.items()
-                            if name not in JOINED and any(p in cls.members for p in params))
+                            if any(tier not in cls.splices.get(name, [])
+                                   and not set(params).isdisjoint(set(cls.members[tier]))
+                                   for tier in TIERS))
         cls.tables = {}
-        for name in cls.users:
-            proc = run_gui("--help", name)
-            assert proc.returncode == 0, "%s 的 --help 渲染不出来：%s" % (name, proc.stderr)
-            cls.tables[name] = rendered_param_lines(proc.stdout)
+        for tier in TIERS:
+            for name in cls.joined[tier]:
+                if name in cls.tables:
+                    continue
+                proc = run_gui("--help", name)
+                assert proc.returncode == 0, "%s 的 --help 渲染不出来：%s" % (name, proc.stderr)
+                cls.tables[name] = rendered_param_lines(proc.stdout)
 
-    def test_the_group_is_the_nine_things_the_ticket_names(self):
+    @classmethod
+    def every_member(cls):
+        return {member for tier in TIERS for member in cls.members[tier]}
+
+    def test_the_nine_names_live_in_the_declared_tiers(self):
+        declared = {member: tier for tier in TIERS for member in self.members[tier]}
         problems = []
-        for name in sorted(set(EXPECTED_MEMBERS) - set(self.members)):
-            problems.append("%s：票面点名它是会话来源的一组，声明里没有它" % name)
-        for name in sorted(set(self.members) - set(EXPECTED_MEMBERS)):
-            problems.append("%s：声明里有，票面没点名（要么写进票面并给理由，要么从组里删掉）" % name)
-        for name in sorted(EXPECTED_MEMBERS):
-            if not EXPECTED_MEMBERS[name].strip():
-                problems.append("%s：这一条没有写它为什么在组里" % name)
-        self.assertEqual(problems, [], "会话来源那一组的成员：%s" % problems)
+        for name in sorted(set(EXPECTED_MEMBERS) - set(declared)):
+            problems.append("%s：票面点名它是会话来源的一组，三层声明里没有它" % name)
+        for name in sorted(set(declared) - set(EXPECTED_MEMBERS)):
+            problems.append("%s：%s 里有它，票面没点名（要么写进票面并给理由，要么从那一层删掉）"
+                            % (name, [tier for tier in TIERS if name in self.members[tier]][0]))
+        for name, (tier, reason) in sorted(EXPECTED_MEMBERS.items()):
+            if declared.get(name) != tier:
+                problems.append("%s：票面说它在 %s，声明里它在 %r"
+                                % (name, tier, declared.get(name)))
+            if not reason.strip():
+                problems.append("%s：这一条没有写它为什么在会话来源里" % name)
+        self.assertEqual(problems, [], "会话来源三层的成员：%s" % problems)
 
     def test_the_reading_is_not_vacuous(self):
-        self.assertGreaterEqual(len(self.members), 9,
-                                "组里只读到 %d 项：扫描没跟上代码，这条判据会变成空转" % len(self.members))
-        self.assertGreaterEqual(len(self.users), 3,
-                                "只有 %d 个入口接入了这一组（三个时间轴入口都该接入）：%s"
-                                % (len(self.users), self.users))
-        for name in self.users:
+        for tier in TIERS:
+            self.assertGreaterEqual(len(self.members[tier]), 1,
+                                    "%s 一项都没有读到：扫描没跟上代码，这条判据会变成空转" % tier)
+        self.assertGreaterEqual(len(self.every_member()), 9,
+                                "三层合起来只读到 %d 项" % len(self.every_member()))
+        joined_names = {name for tier in TIERS for name in self.joined[tier]}
+        self.assertGreaterEqual(len(joined_names), 9,
+                                "只有 %d 个入口接了会话来源（三族的九条都得接第 1 层）：%s"
+                                % (len(joined_names), sorted(joined_names)))
+        for name in sorted(joined_names):
             self.assertTrue(self.tables[name], "入口 %s 的参数表读空了" % name)
 
-    def test_every_joined_entry_shares_the_whole_group(self):
+    def test_every_tier_is_spliced_by_exactly_the_entries_the_table_says(self):
         problems = []
-        members = set(self.members)
-        for name in self.users:
-            problems += set_problems(self.members, [p for p in self.by_name[name] if p in members],
-                                     "入口 %r 声明的会话来源那组" % name)
+        for tier in TIERS:
+            got = sorted(name for name, groups in self.splices.items() if tier in groups)
+            problems += set_problems(JOINED[tier], got, "拼了 %s 的入口" % tier)
+        self.assertEqual(problems, [], "哪一族接了哪一层：%s" % problems)
+
+    def test_every_joined_entry_declares_that_whole_tier(self):
+        problems = []
+        for tier in TIERS:
+            members = self.members[tier]
+            for name in self.joined[tier]:
+                declared = [param for param in self.by_name[name] if param in set(members)]
+                problems += set_problems(members, declared, "入口 %r 声明的 %s" % (name, tier))
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_the_entries_that_have_not_joined_yet_are_the_declared_ones(self):
-        #   还没接入的那几族：逐个点名它现在声明了组里的哪几项。少一族、多一族、或者某族悄悄接入
-        #   却没从这张表里划掉，都红 —— 于是「还差什么」是一份被看着的清单，不是记忆。
-        members = set(self.members)
-        problems = ["%s：已经接入却还在「还没接入」这张表里（划掉它，或者把那一族退回半份）" % name
-                    for name in sorted(set(self.users) & set(NOT_JOINED_YET))]
-        problems += ["%s：声明了会话来源里的东西（%s），却不在「还没接入」这张表里：要么接入，"
-                     "要么写清它为什么不算" % (name, [p for p in self.by_name[name] if p in members])
+        #   「声明了某一层里的一部分」：接了整层的入口不在这一格里（它归上面那条判据管），一个组内
+        #   参数都不声明的也不在（那是 NOT_A_TIER，那是另一种缺口）。
+        problems = ["%s：会话来源每一层它都接上了，却还留在「没接」这张表里（把它划掉）" % name
+                    for name in sorted(NOT_JOINED_YET)
+                    if name in self.by_name
+                    and all(tier in self.splices.get(name, []) for tier in TIERS)]
+        problems += ["%s：声明了会话来源里的东西（%s），却不在「没接」这张表里：要么接整层，"
+                     "要么写清它为什么不算" % (name, sorted(set(self.by_name[name])
+                                                            & set(self.every_member())))
                      for name in self.partly if name not in NOT_JOINED_YET]
         problems += ["%s：这张表里列着，可它现在一个组内参数都不声明了（把它划掉）" % name
-                     for name in sorted(set(NOT_JOINED_YET) - set(self.partly))]
-        problems += ["%s：还没接入的理由是空的" % name
+                     for name in sorted(set(NOT_JOINED_YET) & set(self.by_name))
+                     if name not in self.partly]
+        problems += ["%s：没接的理由是空的" % name
                      for name in sorted(NOT_JOINED_YET) if not NOT_JOINED_YET[name].strip()]
-        self.assertEqual(problems, [], "「还没接入」的清单：%s" % problems)
+        self.assertEqual(problems, [], "「没接」的清单：%s" % problems)
+
+    def test_the_tiers_nobody_spliced_are_named_with_a_reason(self):
+        #   「一层都不接」也是契约的一部分：多一族、少一族、或者某族悄悄接了却没从这张表里划掉，都红。
+        #   只看**与会话来源打交道**的入口（version / screenshot 那一族与这一组无关，不在表里）。
+        touching = sorted(name for name, params in self.by_name.items()
+                          if not set(params).isdisjoint(self.every_member()))
+        wanted = set()
+        for name in touching:
+            for tier in TIERS:
+                if tier in self.splices.get(name, []):
+                    continue
+                if set(self.by_name[name]).isdisjoint(self.members[tier]):
+                    wanted.add((name, tier))
+        problems = []
+        for pair in sorted(set(NOT_A_TIER) - wanted):
+            problems.append("%s 的 %s：这张表说它没接，可它要么接了、要么声明了组里的东西"
+                            % pair)
+        for pair in sorted(wanted - set(NOT_A_TIER)):
+            problems.append("%s 的 %s：这一层它一项都不声明，却不在「没接」这张表里 —— "
+                            "要么写清它为什么不算" % pair)
+        problems += ["%s 的 %s：没接的理由是空的" % pair
+                     for pair in sorted(NOT_A_TIER) if not NOT_A_TIER[pair].strip()]
+        self.assertEqual(problems, [], "「没接某一层」的清单：%s" % problems)
 
     def test_those_rows_are_word_for_word_the_same_everywhere(self):
-        reference = self.users[0]
-        for name in self.users[1:]:
-            with self.subTest(entry=name):
-                problems = drift_problems(self.tables[reference], self.tables[name], reference, name,
-                                          self.members)
-                self.assertEqual(problems, [],
-                                 "%s 与 %s 渲染出的会话来源那一组**逐字**不同：%s"
-                                 % (name, reference, problems))
+        for tier in TIERS:
+            names = self.joined[tier]
+            self.assertGreaterEqual(len(names), 3,
+                                    "%s 只有 %d 个入口接了它 ⇒ 这一条读空了" % (tier, len(names)))
+            reference = names[0]
+            for name in names[1:]:
+                with self.subTest(tier=tier, entry=name):
+                    problems = drift_problems(self.tables[reference], self.tables[name], reference,
+                                              name, self.members[tier])
+                    self.assertEqual(problems, [],
+                                     "%s 在 %s 里渲染的 %s **不是逐字同一份**：%s"
+                                     % (tier, name, self.members[tier], problems))
 
-    # ---- 反证：两组坏法都必须让上面两条红，并在红里点名 ----
+    def test_the_shared_declaration_carries_no_requiredness(self):
+        #   那一列写着 optional 是**声明的事实**：必填不是这一层的事，它是每个入口自己的事实
+        #   （不给模型时每个入口给什么结论由下面那条判据真跑一次二进制读）。所以共享声明里出现
+        #   required 的话，那一列就会在不同入口里长得不一样 —— 那正是"一个名字一个含义"被拆开。
+        problems = []
+        for tier in TIERS:
+            for name in self.joined[tier]:
+                for member in self.members[tier]:
+                    row = self.tables[name].get(member)
+                    if row is None:
+                        problems.append("%s 的 %s 不在渲染出来的那张表里" % (name, member))
+                    elif row[1] != "optional":
+                        problems.append("%s 的 %s 在共享声明里被标成 %s ⇒ 必填被塞进这一层了"
+                                        % (name, member, row[1]))
+        self.assertEqual(problems, [], "%s" % problems)
 
-    def test_a_one_word_drift_between_two_entries_is_red_and_names_it(self):
-        #   反证一：把其中一张表里那一组的帮助句改一个词（模拟某族自己抄了一份），
-        #   逐字那条必须点名那个参数。改的是**被比的那份数据**，不是产品 —— 所以判据的分辨力
-        #   不依赖产品恰好有 bug。
-        reference = self.users[0]
-        other = self.users[-1]
+    # ---- 反证：两条坏法都必须让上面那几条红，并在红里点名 ----
+
+    def test_a_one_word_drift_in_one_family_is_red_and_names_it(self):
+        #   反证一：模拟某一族自己抄了那份句子（把它的渲染结果改一个词），逐字那条必须点名那个族、
+        #   那个名字、从第几个字符起。改的是**被比的那份数据**，不是产品 —— 判据的分辨力因此不依赖
+        #   产品恰好有 bug。
+        tier = "session_source_params"
+        reference = self.joined[tier][0]
+        other = self.joined[tier][-1]
         original = self.tables[other]
-        victim = "camera-aspect"
-        self.assertIn(victim, original, "反证要落在真有的那一项上：%s 没有 %s" % (other, victim))
+        victim = sorted(set(self.members[tier]) & set(original))[0]
+        token, state, text = original[victim]
         drifted = dict(original)
-        token, state, help_text = original[victim]
-        drifted[victim] = (token, state, help_text.replace("aspect", "ratio"))
+        drifted[victim] = (token, state, text.replace("the", "a", 1))
         self.assertNotEqual(drifted[victim], original[victim], "这个样本上没有改动 ⇒ 反证是空转的")
         problems = drift_problems(self.tables[reference], drifted, reference, other, (victim,))
         self.assertTrue(problems, "把一个词换掉之后逐字那条还是绿的 ⇒ 它是空转的")
-        self.assertIn(victim, " ".join(problems))
+        self.assertIn(other, problems[0])
+        self.assertIn(victim, problems[0])
+        self.assertIn("第 %d 个字符" % first_difference(self.tables[reference][victim],
+                                                      drifted[victim]), problems[0])
 
-    def test_dropping_one_member_from_one_table_is_red_and_names_it(self):
-        #   反证二：把其中一张表里的一个成员摘掉（模拟只抄了半份），集合双向那条必须点名它。
-        other = self.users[-1]
+    def test_dropping_one_member_from_one_family_is_red_and_names_it(self):
+        #   反证二：模拟某一族只抄了半份（从它的渲染结果里摘掉一个成员），集合双向那条必须点名它。
+        tier = "session_range_params"
+        other = self.joined[tier][-1]
         table = self.tables[other]
-        victim = sorted(set(self.members) & set(table))[0]
+        victim = sorted(set(self.members[tier]) & set(table))[0]
         trimmed = dict(table)
         del trimmed[victim]
-        problems = set_problems(self.members, [p for p in trimmed if p in set(self.members)],
-                                "入口 %r 声明的会话来源那组（摘掉 %r 之后）" % (other, victim))
+        problems = set_problems(self.members[tier], [p for p in trimmed if p in set(self.members[tier])],
+                                "入口 %r 声明的 %s（摘掉 %r 之后）" % (other, tier, victim))
         self.assertTrue(problems, "摘掉 %r 之后双向那条还是绿的 ⇒ 它是空转的" % victim)
         self.assertIn(victim, " ".join(problems))
+
+    def test_a_family_declaring_a_parameter_it_does_not_accept_is_red_and_names_it(self):
+        #   反证三：**真的跑一次二进制**，读"这一族到底收不收这个参数"；然后假装某一族多声明了
+        #   一个（票 07 记的那个病：接进来就得声明一个入口不接受的参数），同一个判定必须点名它。
+        os.makedirs(TMP, exist_ok=True)
+        entry, tier = sorted(NOT_A_TIER)[-1]
+        members = self.members[tier]
+        self.assertNotIn(entry, self.joined[tier], "反证要落在一族没接的层上")
+        verdicts = {}
+        for member in members:
+            proc = run_gui(entry, *argv_for(member, takes_value(tier, member)))
+            blob = (proc.stdout or "") + (proc.stderr or "")
+            self.assertEqual(proc.returncode, 2,
+                             "%s 收下了它没声明的 %r（rc=%d）：%s"
+                             % (entry, member, proc.returncode, blob))
+            self.assertIn("--" + member, blob, "拒绝必须点名那个参数：%s" % blob)
+            verdicts[member] = proc.returncode
+
+        def acceptance_problems(declared):
+            problems = []
+            for member in members:
+                claims = member in declared
+                accepts = verdicts[member] != 2
+                if claims != accepts:
+                    problems.append("%s 的 %s：%s，可二进制真跑一次给的是 %s（两个读数不一致）"
+                                    % (entry, member,
+                                       "声明收下了它" if claims else "声明没声明它",
+                                       "收下了" if accepts else "点名拒绝了"))
+            return problems
+
+        self.assertEqual(acceptance_problems(declared_of(entry, self.entries)), [],
+                         "正控：这一族现在没有声明它不接受的参数")
+        smuggled = set(declared_of(entry, self.entries)) | {members[0]}
+        problems = acceptance_problems(smuggled)
+        self.assertTrue(problems, "让这一族多声明一个它不接受的参数之后判定还是绿的 ⇒ 它是空转的")
+        self.assertIn(members[0], problems[0])
+
+
+class TheRequirednessIsAPerEntryFactTest(unittest.TestCase):
+    """「必填」是每个入口自己的事实：不给 --model 时逐条点名拒绝或判定否，理由逐条写着。"""
+
+    @classmethod
+    def setUpClass(cls):
+        os.makedirs(TMP, exist_ok=True)
+        cls.declared = read_declaration()
+        cls.declares_model = {name: params for name, _visibility, params in cls.declared
+                              if "model" in params}
+
+    def test_every_entry_that_declares_the_model_has_a_written_verdict(self):
+        wanted = sorted(self.declares_model)
+        problems = ["%s：声明了会话来源的 --model，却没有写清不给它时这一条给什么结论"
+                    % name for name in wanted if name not in NO_MODEL_VERDICT]
+        problems += ["%s：这张表里列着，可它现在不声明 --model 了（把它划掉）" % name
+                     for name in sorted(NO_MODEL_VERDICT) if name not in self.declares_model]
+        problems += ["%s：不给 --model 的结论与理由有一个是空的" % name
+                     for name in sorted(NO_MODEL_VERDICT)
+                     if len(NO_MODEL_VERDICT[name]) != 2 or not NO_MODEL_VERDICT[name][1].strip()]
+        self.assertEqual(problems, [], "「必填是每个入口自己的事实」那张表：%s" % problems)
+
+    def test_a_missing_model_is_judged_by_the_entry_that_declares_it(self):
+        products = {
+            "viewport_dump": os.path.join(TMP, "no-model.json"),
+            "viewport_render": os.path.join(TMP, "no-model.png"),
+            "timeline_dump": os.path.join(TMP, "no-model-timeline.json"),
+            "gizmo_dump": os.path.join(TMP, "no-model-gizmo.json"),
+        }
+        for path in products.values():
+            rm(path)
+        extra = {
+            "viewport_dump": ["--output", products["viewport_dump"]],
+            "viewport_render": ["--shot", products["viewport_render"]],
+            "timeline_dump": ["--output", products["timeline_dump"], "--scrub", "0"],
+            "gizmo_dump": ["--output", products["gizmo_dump"], "--op", "select:1"],
+            "gizmo_probe": ["--op", "select:1"],
+            "gizmo_window": ["--op", "select:1"],
+            "timeline_probe": ["--scrub", "0"],
+            "python": ["--script", os.path.join(ROOT, "tests", "blender", "empty_session_probe.py")],
+        }
+        for name in sorted(extra):
+            verdict, reason = NO_MODEL_VERDICT[name]
+            if verdict == "window":
+                continue
+            with self.subTest(entry=name):
+                self.assertIn("model", rendered_table(name)["model"][0],
+                              "这一族不声明 --model 了（这张表该划掉它）")
+                proc = run_gui(name, *extra[name], timeout=600)
+                blob = (proc.stdout or "") + (proc.stderr or "")
+                if verdict == "runs":
+                    self.assertEqual(proc.returncode, 0,
+                                     "%s 把 --model 收为可选，可它不给就跑不完（理由：%s）：%s"
+                                     % (name, reason, text_of(proc)))
+                    continue
+                self.assertIn("--model", blob, "结论必须点名缺的是哪一个参数：%s" % text_of(proc))
+                self.assertEqual(proc.returncode, 2 if verdict == "refused" else 1,
+                                 "%s 不给 --model 时的退出码不是 %s 那一档（理由：%s）：%s"
+                                 % (name, verdict, reason, text_of(proc)))
+                if verdict == "refused":
+                    self.assertEqual(proc.stdout, "",
+                                     "拒绝就是什么都没做：stdout 不许有半屏东西%s" % proc.stdout)
+                    self.assertFalse(os.path.exists(products[name]),
+                                     "被拒绝的那一次留下了产物：%s" % products.get(name))
+        #   正控：给足了模型必须是**另一个**结论，否则「什么都拒」也能过这一条。
+        model = os.path.join(ROOT, "assets", "fixtures", "single-leg-ik.pmx")
+        for name, given in (("viewport_dump", [("--output", products["viewport_dump"])]),
+                            ("gizmo_dump", [("--output", products["gizmo_dump"]),
+                                            ("--op", "select:1")])):
+            argv = [name, "--model", model]
+            for flag, value in given:
+                argv += [flag, value]
+            rm(products[name])
+            proc = run_gui(*argv, timeout=600)
+            self.assertNotEqual(proc.returncode, 2,
+                                "%s 连给了 --model 都拒绝 ⇒ 那条判定对什么都成立：%s"
+                                % (name, text_of(proc)))
+            self.assertTrue(os.path.isfile(products[name]),
+                            "%s 给了模型却没有落产物：%s" % (name, text_of(proc)))
+
+
 class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
     """跨入口混用一律点名拒绝（rc=2），拒绝就是什么都没做：stdout 空、磁盘上没有产物。"""
 
     @classmethod
     def setUpClass(cls):
         os.makedirs(TMP, exist_ok=True)
+        every = {member for tier in TIERS for member in read_group(tier)}
         cls.users = [name for name, _visibility, params in read_declaration()
-                     if any(param in read_group("session_source_params") for param in params)]
+                     if any(param in every for param in params)]
 
     def test_a_parameter_of_another_entry_is_refused_with_its_name(self):
         #   ★ 本族的那条反证：给数据路径入口喂一个只属于真窗口入口的参数（--shot）。
@@ -335,41 +648,41 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
 
 
 class TheGroupLivesInExactlyOnePlaceTest(unittest.TestCase):
-    """这一组**只有一份声明**：手抄第二份就是这一族要拆的病，判据钉住它住在哪。"""
+    """会话来源这三层**各只有一份声明**：手抄第二份就是这一族要拆的病，判据钉住它住在哪。"""
 
-    def test_the_group_is_declared_in_the_shared_declaration_file(self):
+    def test_every_tier_is_declared_in_the_shared_declaration_file(self):
         self.assertTrue(os.path.isfile(GROUP_DECLARATION),
                         "参数组的那份声明不在 %s" % GROUP_DECLARATION)
-        self.assertTrue(read_group("session_source_params"),
-                        "会话来源那份声明读不出参数")
-        #   每个参数名在这份声明里**只出现一次**（重复 = 有第二份手抄）。
-        body = open(GROUP_DECLARATION, encoding="utf-8").read()
-        block = body.split("const std::vector<EntryParam>& session_source_params()")[1]
-        block = block.split("\n};")[0]
-        rows = PARAM_DECL_ROW.findall(block)
-        names = [row[0] for row in rows]
-        self.assertEqual(len(names), len(set(names)),
-                         "会话来源那一组里有重名（一份声明里一个名字只该有一条）：%s" % names)
+        with open(GROUP_DECLARATION, encoding="utf-8") as handle:
+            body = handle.read()
+        for tier in TIERS:
+            with self.subTest(tier=tier):
+                self.assertTrue(read_group(tier), "%s 读不出参数" % tier)
+                #   每一个参数名在这份声明里**只出现一次**（重复 = 有第二份手抄）。
+                block = body.split("const std::vector<EntryParam>& %s()" % tier)[1].split("\n};")[0]
+                names = [row[0] for row in PARAM_DECL_ROW.findall(block)]
+                self.assertEqual(len(names), len(set(names)),
+                                 "%s 里有重名（一份声明里一个名字只该有一条）：%s" % (tier, names))
 
-    def test_the_entry_parameters_are_the_group_plus_what_that_entry_adds(self):
+    def test_the_entry_parameters_are_the_groups_plus_what_that_entry_adds(self):
         declared = {name: params for name, _visibility, params in read_declaration()}
-        group = set(read_group("session_source_params"))
+        groups = set()
+        for tier in TIERS:
+            groups |= set(read_group(tier))
         for entry, params in declared.items():
             with self.subTest(entry=entry):
-                shared = [p for p in params if p in group]
-                self.assertEqual(shared, [p for p in params if p in group],
-                                 "入口 %r 的会话来源那几项顺序不是声明顺序" % entry)
-                if entry.startswith("timeline_"):
-                    self.assertEqual(set(shared), group,
-                                     "时间轴入口 %r 没有把会话来源那一组整个接上" % entry)
+                shared = [param for param in params if param in groups]
+                self.assertEqual(len(shared), len(set(shared)),
+                                 "入口 %r 把同一个组内参数声明了两次：%s" % (entry, shared))
 
     def test_every_declared_parameter_comes_from_a_group_or_from_the_entry_itself(self):
         #   每一项参数要么来自某一份参数组，要么是那个入口自己写在表里的一行 ——
         #   没有第三种出处（"只在帮助里"、"只在判据里"都不算）。
         declared = {name: params for name, _visibility, params in read_declaration()}
-        groups = set(read_group("session_source_params") + read_group("scrub_params") +
-                     read_group("play_params") + read_group("output_params") +
-                     read_group("viewport_params"))
+        groups = set(read_group("session_source_params") + read_group("session_range_params")
+                     + read_group("session_load_params") + read_group("scrub_params")
+                     + read_group("play_params") + read_group("output_params")
+                     + read_group("viewport_params"))
         own = inline_entry_params()
         problems = []
         for entry, params in sorted(declared.items()):
@@ -384,6 +697,29 @@ class TheGroupLivesInExactlyOnePlaceTest(unittest.TestCase):
                     problems.append("%s 自己在表里写了 %s，可拼出来的那张表里没有它"
                                     % (entry, param))
         self.assertEqual(problems, [], "入口表里出现了没有出处的那几项：%s" % problems)
+
+
+ENTRY_ROW_INLINE = ENTRY_ROW
+
+
+def inline_entry_params():
+    """{入口名: 入口**自己**写在表里那几行} —— 不含拼进去的参数组（那是另一份声明）。"""
+    with open(DECLARATION, encoding="utf-8") as handle:
+        lines = handle.read().split("\n")
+    out = {}
+    entry = None
+    for line in lines:
+        row = ENTRY_ROW_INLINE.match(line)
+        if row is not None:
+            entry = row.group("name")
+            out.setdefault(entry, [])
+            continue
+        if entry is None:
+            continue
+        param = PARAM_DECL_ROW.match(line)
+        if param is not None:
+            out[entry].append(param.group("name"))
+    return out
 
 
 if __name__ == "__main__":

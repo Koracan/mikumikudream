@@ -56,7 +56,7 @@ PARAM_DECL_ROW = re.compile(
 #   而不是"声明表里看不到、只有帮助渲染看得见"的一截。
 GROUP_DECLARATION = os.path.join(ROOT, "src", "gui", "param_groups.cpp")
 GROUP_CALL = re.compile(
-    r"\b(?P<group>session_source_params|scrub_params|play_params|output_params|viewport_params)\(")
+    r"\b(?P<group>session_source_params|session_range_params|session_load_params|scrub_params|play_params|output_params|viewport_params)\(")
 
 #   「已声明的参数」那一臂要真值，于是每个参数配一个能跑通的样本值。新增一个参数而忘了配，
 #   那条判定会当场点名它（这是测试数据的完备性，不是第二份参数表）。
