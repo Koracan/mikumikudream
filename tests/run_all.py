@@ -621,6 +621,15 @@ WINDOW_COLD_START_BUDGETS = {
     "test_89_session_source_group": (52, "会话来源参数组：命令逐字一样就共用一次窗口；带真夹具的探针各一次"),
     "test_90_help_matches_the_binary": (187, "帮助里起行的每个长名都要**真跑一次二进制**，逐个名字的判决不能共用（判的就是「逐个」）"),
     "test_91_console_and_executor": (29, "控制台与执行器：每族一次窗口读一串 op；控制台输出一条一条来"),
+    "test_60_file_actions": (31, "文件动作那一族：导入 / 导出 / 存读工程，命令逐字一样就共用一次窗口"),
+    "test_61_outliner_and_properties": (22, "大纲与属性：每族一次窗口跑一串 op，逐 op 读数"),
+    "test_62_viewport_timeline_binding": (27, "视口与时间轴的绑定：每族一次窗口跑一串 op"),
+    "test_63_export_baked_vmd": (22, "逐帧导出烘焙：每帧一次窗口（那是这一族判的东西本身），其余共用"),
+    "test_65_physics_in_the_window": (35, "真窗口里跑物理：每族一次窗口跑一串 op，逐 op 读数"),
+    "test_66_viewport_navigation": (26, "视口导航：每族一次窗口跑一串 op"),
+    "test_68_export_progress": (7, "导出进度：每族一次窗口跑一串 op，进度逐点取样共用那一次"),
+    "test_69_strings_point_at_real_things": (7, "关于框点名的东西：每族一次窗口跑一串 op"),
+    "test_70_atomic_bake_products": (4, "烘焙产物原子写：每族一次窗口跑一串 op"),
     "test_92_control_port": (17, "控制端口：每族一次窗口读一串 op；端口每一次都要真的绑一个"),
 }#: 「窗口冷启」= 一次窗口二进制的进程启动。数它的钩子按**可执行文件名**认（不依赖 PATH /
 #: 环境变量），所以这条判据在任何机器上数的是同一件事。
