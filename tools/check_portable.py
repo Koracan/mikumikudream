@@ -32,9 +32,12 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 if _HERE not in sys.path:
@@ -279,6 +282,11 @@ def check_licenses(root):
 #   ② 输入（模型 / 动作 / 工程文件）从**包外**带进去：产品那一步只看得见工作目录里的路径；
 #   ③ 跑不起来 / 某一步点名拒绝 / 造不出包外的工作目录 ⇒ **红**（不是 skip —— skip 会让它变空洞）。
 
+#: 窗口路径走的是**新入口名**（argv[1]），不是旧的 flag 形态（--window-probe）。
+#: 名字只在**判据**这一侧写一份；产品那一份是 src/gui/entries.cpp 的入口表。
+WINDOW_PATH_ENTRY = "window_probe"
+#: 旧的 flag 形态（判据**不许**用它跑窗口路径 —— 这一族判的就是"走新入口名"）。
+WINDOW_PATH_LEGACY_FLAG = "--window-probe"
 #: 这条判据带进包外去的两份输入与一个产物。
 WINDOW_PATH_MODEL = "single-body-drop.pmx"
 WINDOW_PATH_MOTION = "single-body-drop.vmd"
@@ -421,14 +429,17 @@ def window_path_answers(inbox, project):
             project]
 
 
-def run_window_probe(root, ops, answers=(), cwd=None, timeout=WINDOW_PATH_TIMEOUT, env=None):
+def run_window_probe(root, ops, answers=(), cwd=None, timeout=WINDOW_PATH_TIMEOUT, env=None,
+                       entry=WINDOW_PATH_ENTRY):
     """跑一次**包里那个** GUI 的 window_probe 入口（净化环境 + cwd 在包外）。-> (rc, 原始输出)。
 
     env 给「那次读额外要的东西」用 —— 语言由调用方**点名**之后传进来（见 packaged_actions 与
     common.render_env），这里不替谁猜一种。
     """
     exe = os.path.join(os.path.abspath(root), common.GUI_PACKAGE_NAME)
-    argv = [exe, "window_probe"]
+    #   ★ 新入口名形态：argv[1] 是**入口名**（window_probe），不是旧的 flag 形态（--window-probe）。
+    #   票 15 第一项判的就是这件事，所以 argv 的第一格由常量给，不在这里手写字符串。
+    argv = [exe, entry]
     for op in ops:
         argv += ["--op", op]
     extra = {DIALOG_ANSWERS_ENV: ";".join(answers)} if answers else None
@@ -519,6 +530,542 @@ def control_port_notice_ids(help_text):
             break
         ids.append(name)
     return ids
+
+
+# ============================ 包内那个 GUI 的控制端口（票 15 的第三/第四项） ============================
+#
+# 这一族与 check_window_path 同形，但驱动的是**另一条缝**：包里的 GUI 起来就监听一个本机端口，
+# 一个只用标准库 socket 的客户端发一条 JSON 请求（收一条 JSON 响应）。为什么它属于「包验收」：
+# 窗口路径判的是"净化环境里点得动菜单"，端口判的是"净化环境里**外部工具真的驱得动**"——
+# 用户拿到包之后第二个会做的事就是拿脚本连它。
+#
+# 三条纪律（与窗口路径同源，理由见上面那段）：
+#   ① 净化环境：**剥掉 PATH 上的 Qt 与 Python、清空所有 MMDM_\* 变量**，cwd 在仓库外。
+#      净化环境里没有 $MMDM_DATA_DIR，于是产品按「便携」那条路把数据根放在 **exe 旁边** ——
+#      那是**包里**。所以判据跑的是**包的一份副本**（复制到仓库外的工作区），绝不改包本身：
+#      偏好开关、端口文件与运行期目录全部落在那份副本里，判完删掉。
+#   ② 端口号永远是**产品报的那个**：默认那一档**不带 flag**（新装 = 没有偏好文件 + 系统挑一个
+#      空闲端口），判据从不假定某个固定端口是空的。注意那一行的 source 判的是「是谁决定的」：
+#      带上 --port 0 时它变成 command-line，而「新装默认开」那一档要判的是 default。
+#   ③ 跑不起来 / 连不上 / 请求被拒 ⇒ **红**（不是 skip）：这一族的整个意义就是"它真的能用"。
+
+#: stdout 那一行 [PORT] 的形状（产品自己印的 key=value，判据按它读）。
+PORT_LINE_RE = re.compile(r"^\[PORT\] (?P<fields>.*)$")
+#: 偏好开关那份文件 / 端口号那份文件（相对便携数据根；名字只在**判据**这一侧写一份，
+#: 产品那一份是 src/gui/control_port.cpp 的 control_port_preference_file_name()）。
+PORT_PREFERENCE_FILE = "control-port"
+PORT_PUBLISHED_FILE = "control-port.json"
+PORT_TIMEOUT = 180
+
+
+def port_line_fields(line):
+    """stdout 那一行 [PORT] -> {key: value}（双引号那一格原样留着，判据只比内容）。"""
+    match = PORT_LINE_RE.match(str(line).strip())
+    if match is None:
+        return None
+    fields = {}
+    for piece in match.group("fields").split(" "):
+        if "=" not in piece:
+            continue
+        key, _, value = piece.partition("=")
+        fields[key] = value
+    return fields
+
+
+def copy_package_outside(root, work_root):
+    """把一棵包树**复制**到仓库外的工作区里，返回那份副本的路径。
+
+    为什么必须复制而不是就地跑：净化环境里没有 $MMDM_DATA_DIR，于是产品按「便携」那条路把
+    数据根放在 exe 旁边 —— 也就是**包里**。就地跑会在包里写下 config/control-port.json 与
+    config/control-port（偏好开关），那是判据**改了被它判的东西**（还顺手破坏逐字节可复现：
+    多出来的运行期文件会进下一次 zip）。所以判据跑副本，判完删掉。
+    """
+    os.makedirs(work_root, exist_ok=True)
+    copy = os.path.join(work_root, os.path.basename(os.path.abspath(root)))
+    shutil.rmtree(copy, ignore_errors=True)
+    shutil.copytree(os.path.abspath(root), copy)
+    return copy
+
+
+class PackagedPort(object):
+    """包内那个 GUI 在**净化环境**里跑起来的那一面：它的端口就是被驱动的那一面。
+
+    它跑的是**包的一份副本**（见 copy_package_outside）：净化环境里数据根跟着 exe 走，
+    判据必须能写偏好开关 / 端口文件而不碰包本身。cwd 在仓库外，也不在这棵副本里。
+    """
+
+    def __init__(self, copy_root, work_root, argv=None, preference=None, env=None,
+                 timeout=PORT_TIMEOUT):
+        self.root = os.path.abspath(copy_root)
+        self.work = os.path.abspath(work_root)
+        os.makedirs(self.work, exist_ok=True)
+        #   便携数据根 = exe 旁边（净化环境里没有 $MMDM_DATA_DIR，产品走的就是这一条）。
+        self.data = self.root
+        if preference is not None:
+            self.write_preference(preference)
+        self.env = env if env is not None else common.purified_env()
+        self.argv = list(argv if argv is not None else [])
+        self.proc = subprocess.Popen(
+            [os.path.join(self.root, common.GUI_PACKAGE_NAME)] + self.argv,
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=self.work, env=self.env,
+            text=True, encoding="utf-8", errors="replace", bufsize=1)
+        self.lines = []
+        self._reader = threading.Thread(target=self._pump, daemon=True)
+        self._reader.start()
+        self.port = None
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            fields = self._find_port_line()
+            if fields is not None:
+                if fields.get("listening") == "1":
+                    self.port = int(fields.get("port", "0"))
+                return
+            if self.proc.poll() is not None:
+                return
+            time.sleep(0.05)
+
+    # ---- 偏好开关与端口文件（都在那份副本的便携数据根里）----
+    @property
+    def preference_path(self):
+        return os.path.join(self.data, "config", PORT_PREFERENCE_FILE)
+
+    def write_preference(self, value):
+        os.makedirs(os.path.dirname(self.preference_path), exist_ok=True)
+        with open(self.preference_path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(value + "\n")
+
+    @property
+    def port_file(self):
+        path = os.path.join(self.data, "config", PORT_PUBLISHED_FILE)
+        if not os.path.isfile(path):
+            return None
+        try:
+            with open(path, encoding="utf-8") as handle:
+                return json.load(handle)
+        except (OSError, ValueError):
+            return None
+
+    # ---- 报出的那一行 ----
+    @property
+    def stdout_line(self):
+        found = self._find_port_line()
+        return found
+
+    def blob(self):
+        return "\n".join(self.lines)
+
+    def _pump(self):
+        try:
+            for line in self.proc.stdout:
+                self.lines.append(line.rstrip("\n"))
+        except Exception:      # noqa: BLE001 —— 管道关了就是读完了
+            pass
+
+    def _find_port_line(self):
+        for line in self.lines:
+            fields = port_line_fields(line)
+            if fields is not None:
+                return fields
+        return None
+
+    # ---- 一次请求 ----
+    def ask_json(self, request, read_timeout=PORT_TIMEOUT):
+        payload = json.dumps(request).encode("utf-8")
+        sock = socket.create_connection(("127.0.0.1", self.port), timeout=read_timeout)
+        try:
+            sock.sendall(payload + b"\x00")
+            sock.shutdown(socket.SHUT_WR)
+            chunks = []
+            while True:
+                chunk = sock.recv(65536)
+                if not chunk:
+                    break
+                chunks.append(chunk)
+        finally:
+            sock.close()
+        return json.loads(b"".join(chunks).rstrip(b"\x00").decode("utf-8"))
+
+    @staticmethod
+    def connect_refused(port, timeout=5):
+        """连那个端口 ⇒ 必须是**看得见的**失败（抛 OSError），不是静默地把请求丢掉。"""
+        probe = socket.socket()
+        probe.settimeout(timeout)
+        try:
+            probe.connect(("127.0.0.1", port))
+        except OSError:
+            return True, "拒绝连接"
+        finally:
+            probe.close()
+        return False, "连上了：那个端口有人在听"
+
+    def close(self):
+        try:
+            self.proc.terminate()
+            self.proc.wait(timeout=30)
+        except Exception:      # noqa: BLE001 —— 关掉自己起的进程，失败就硬杀
+            try:
+                self.proc.kill()
+            except Exception:
+                pass
+        self._reader.join(timeout=10)
+        if self.proc.stdout is not None:
+            #   关掉它自己起的那个管道（不关的话 unittest 会报 ResourceWarning，而那会让整跑的输出
+            #   变脏 —— 判据自己的噪声不许盖住产品的结论）。
+            try:
+                self.proc.stdout.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_exc):
+        self.close()
+        return False
+
+
+def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEOUT):
+    """★ 票 15 第一项 ★ 窗口路径走**新入口名**：包里那个 GUI 的 argv[1] 是入口名，不是旧的 flag 形态。
+
+    判两件事（各有一个会失败的路径）：
+      ① 正控：新入口名那条路**真的**跑得起来（一条无害的 op，净化环境 + cwd 在包外），
+         而它报出的东西与 check_window_path 判的是同一批读数（会话状态 + 要上传那批字节的
+         sha256）—— 判据的形状不变。
+      ② 反向：旧的 flag 形态**不再**被接受（rc=2 且点名是哪个 flag 不认识）。这一条是"判据不许
+         靠旧拼写蒙对"的保证：如果哪天 flag 形态又被接上去了，这条红。
+    -> (rc, [行], 探针原始输出)
+    """
+    root = os.path.abspath(root)
+    lines = []
+    exe = os.path.join(root, common.GUI_PACKAGE_NAME)
+    if not os.path.isfile(exe):
+        return 2, ["[FAIL] 窗口路径入口名：包里没有 %s" % common.GUI_PACKAGE_NAME], ""
+
+    def note(ok, good, bad):
+        lines.append(("[OK] " + good) if ok else ("[FAIL] " + bad))
+        return ok
+
+    made = work_root is None
+    if made:
+        work_root, tried = common.work_dir_outside(common.REPO_ROOT, root)
+        if work_root is None:
+            return 2, lines + ["[FAIL] 窗口路径入口名：造不出一个「包外/仓库外」的工作目录：%s"
+                               % "; ".join(tried)], ""
+    work_root = os.path.abspath(work_root)
+    inside = [tree for tree in (common.REPO_ROOT, root) if common.is_inside(work_root, tree)]
+    if inside:
+        return 2, lines + ["[FAIL] 窗口路径入口名：工作目录 %s 在 %s 里面" % (work_root, inside[0])], ""
+    try:
+        #   一条无害的 op（点"关于"那个菜单项）：它不碰会话也不碰视口，于是这一臂只判"入口跑不跑得起来
+        #   + 判据读的那几格还在不在"，不重复 check_window_path 的那 8 条 op。
+        probe_op = "trigger:mmdm_action_help_about"
+        rc_new, blob = run_window_probe(root, [probe_op], cwd=work_root, timeout=timeout)
+        note(rc_new == 0,
+             "新入口名 %s 那条路跑得起来（rc=0；包里那个二进制认这个 argv[1]）" % WINDOW_PATH_ENTRY,
+             "新入口名 %s 跑不起来（rc=%s）：%s" % (WINDOW_PATH_ENTRY, rc_new, blob.strip()[-300:]))
+        summary = probe_summary(blob)
+        note(summary is not None and summary.get("log_lines") == "1",
+             "探针报出了那一行结论（%s）" % json.dumps(summary, ensure_ascii=False)[:180],
+             "新入口名跑起来了却没报出那一行结论（判据的形状变了）：%r" % summary)
+        #   判据的形状不变：check_window_path 判的是**会话状态**与**要上传那批字节的 sha256**，
+        #   所以这一格探针输出里必须有那两样东西（字段名由同一个正则解析，判据不许换读法）。
+        steps = parse_steps(blob)
+        shape = steps[0] if steps else {}
+        note(shape.get("state_fields", {}).get("has_session") in ("0", "1"),
+             "会话状态那一格还在（has_session=%r）：判据读的那一半没变"
+             % shape.get("state_fields", {}).get("has_session"),
+             "探针输出里读不到会话状态（has_session 那一格不在）：%r" % sorted(shape))
+        note("upload" in shape,
+             "要上传那批字节的 sha256 那一格还在（upload=%r）：判据读的那另一半没变" % shape.get("upload"),
+             "探针输出里读不到 upload=%r ⇒ judge_window_path 判的那一半没了" % shape.get("upload"))
+        rc_old, blob_old = run_window_probe(root, [probe_op], cwd=work_root, timeout=timeout,
+                                            entry=WINDOW_PATH_LEGACY_FLAG)
+        note(rc_old == 2 and WINDOW_PATH_LEGACY_FLAG in blob_old,
+             "旧的 flag 形态 %s 不再被接受（rc=2，点名是哪个 flag 不认识）" % WINDOW_PATH_LEGACY_FLAG,
+             "旧的 flag 形态 %s 竟然还能用（rc=%s）：%s"
+             % (WINDOW_PATH_LEGACY_FLAG, rc_old, blob_old.strip()[-300:]))
+    finally:
+        if made:
+            shutil.rmtree(work_root, ignore_errors=True)
+    if any(line.startswith("[FAIL]") for line in lines):
+        return 2, lines, blob if "blob" in dir() else ""
+    lines.append("[OK] 窗口路径走的是新入口名 %s（旧的 %s 形态已被那个二进制点名拒绝）"
+                 % (WINDOW_PATH_ENTRY, WINDOW_PATH_LEGACY_FLAG))
+    return 0, lines, blob if "blob" in dir() else ""
+
+
+def check_control_port_in_purified_env(root, work_root=None, timeout=PORT_TIMEOUT):
+    """★ 票 15 ★ 净化环境里：包里那个 GUI 的控制端口**默认开**、连得上、跑得通一条请求。
+
+    净化环境由 common.purified_env() 给（剥掉 PATH 上的 Qt 与 Python、清空所有 MMDM_* 变量），
+    cwd 在仓库外，跑的是**包的一份副本**（净化环境里数据根跟着 exe 走，就地跑会改包）。
+    **不带任何 flag**：那是"新装"那一档（没有偏好文件 ⇒ 默认开），端口号由系统挑一个空闲的。
+    -> (rc, [行])
+    """
+    root = os.path.abspath(root)
+    lines = ["[INFO] 控制端口：净化环境（PATH=%s；MMDM_* 一律不带）；跑的是包的一份副本，判据不改包"
+             % common.purified_env()["PATH"]]
+    if not os.path.isfile(os.path.join(root, common.GUI_PACKAGE_NAME)):
+        return 2, lines + ["[FAIL] 控制端口：包里没有 %s" % common.GUI_PACKAGE_NAME]
+
+    def note(ok, good, bad):
+        lines.append(("[OK] " + good) if ok else ("[FAIL] " + bad))
+        return ok
+
+    made = work_root is None
+    if made:
+        work_root, tried = common.work_dir_outside(common.REPO_ROOT, root)
+        if work_root is None:
+            return 2, lines + ["[FAIL] 控制端口：造不出一个「包外/仓库外」的工作目录 —— 这条判据的前提"
+                               "就是 cwd 与数据根都不在仓库里。试过的候选：%s" % "; ".join(tried)]
+    work_root = os.path.abspath(work_root)
+    inside = [tree for tree in (common.REPO_ROOT, root) if common.is_inside(work_root, tree)]
+    if inside:
+        return 2, lines + ["[FAIL] 控制端口：工作目录 %s 在 %s 里面" % (work_root, inside[0])]
+    port = None
+    try:
+        copy = copy_package_outside(root, work_root)
+        with PackagedPort(copy, work_root, timeout=timeout) as session:
+            reported = session.stdout_line or {}
+            lines.append("[INFO] 控制端口那一行：%s" % (session.blob().splitlines()[:1] or ["(没有)"])[0])
+            ok = note(reported.get("listening") == "1",
+                      "净化环境里端口默认开：%s" % json.dumps(reported, ensure_ascii=False)[:220],
+                      "净化环境里端口没有开（偏好开关默认必须是开）：%s"
+                      % json.dumps(reported, ensure_ascii=False)[:220])
+            ok &= note(reported.get("source") == "default",
+                       "没有偏好文件时 source=default（新装即默认开）：%r" % reported.get("source"),
+                       "没有偏好文件而 source=%r（应当是 default）" % reported.get("source"))
+            ok &= note(reported.get("address") == common.LOOPBACK_ADDRESS,
+                       "绑定回环地址：%r" % reported.get("address"),
+                       "绑定地址不是回环：%r" % reported.get("address"))
+            port = session.port
+            ok &= note(isinstance(port, int) and port > 1,
+                       "端口号是产品报的那个：%s" % port,
+                       "那一行没有报出一个可连的端口号：%r" % reported.get("port"))
+            published = session.port_file
+            ok &= note(published is not None and int(published.get("port", 0)) == port,
+                       "便携数据目录里那份 %s 报的是同一个号：%s" % (PORT_PUBLISHED_FILE, port),
+                       "便携数据目录里没有 %s（或号对不上）：%r" % (PORT_PUBLISHED_FILE, published))
+            if isinstance(port, int) and port > 1:
+                response = session.ask_json({"op": "status"})
+                ok &= note(response.get("ok") is True and response.get("protocol") == common.PORT_PROTOCOL,
+                           "一条 status 请求跑通了：protocol=%s ok=%s exit_code=%s"
+                           % (response.get("protocol"), response.get("ok"), response.get("exit_code")),
+                           "一条 status 请求没跑通：%s"
+                           % json.dumps(response, ensure_ascii=False)[:220])
+                ok &= note(int(response.get("port", 0)) == port,
+                           "响应里的端口号与那一行相同：%s" % port,
+                           "响应里的端口号 %r 与那一行的 %s 不是同一个"
+                           % (response.get("port"), port))
+                refused = session.ask_json({"op": "run_operator",
+                                            "operator": "no_such_operator_in_the_package_acceptance"})
+                ok &= note(refused.get("refused") is True and refused.get("exit_code") == 2,
+                           "不认识的算子被点名拒绝且退出码是 2：%s"
+                           % str(refused.get("refusal"))[:140],
+                           "不认识的算子没有被拒：%s" % json.dumps(refused, ensure_ascii=False)[:220])
+    finally:
+        if made:
+            shutil.rmtree(work_root, ignore_errors=True)
+    if any(line.startswith("[FAIL]") for line in lines):
+        return 2, lines
+    lines.append("[OK] 净化环境里的控制端口可用：默认开 ⇒ 连得上 ⇒ 跑通一条请求 ⇒ 拒绝有退出码")
+    return 0, lines
+
+
+def check_control_port_preference_off(root, work_root=None, timeout=PORT_TIMEOUT):
+    """★ 票 15 ★ 偏好开关写成 off 之后，净化环境里**连不上**，而那是**看得见**的失败（点名原因）。
+
+    "看得见"判两样：① 那一行明说 listening=0 并点名是那份偏好文件；② 连那个端口真的被拒绝
+    （抛 OSError，而不是静默把请求丢掉）。控制组：1 号端口本来就通，那一臂不许靠它成立。
+    -> (rc, [行])
+    """
+    root = os.path.abspath(root)
+    lines = []
+    if not os.path.isfile(os.path.join(root, common.GUI_PACKAGE_NAME)):
+        return 2, ["[FAIL] 控制端口：包里没有 %s" % common.GUI_PACKAGE_NAME]
+
+    def note(ok, good, bad):
+        lines.append(("[OK] " + good) if ok else ("[FAIL] " + bad))
+        return ok
+
+    control_refused, control_why = PackagedPort.connect_refused(1)
+    note(control_refused, "控制组：1 号端口本来就通不了（那一臂不是靠它成立的）",
+         "控制组失效：1 号端口居然连上了（%s）" % control_why)
+
+    made = work_root is None
+    if made:
+        work_root, tried = common.work_dir_outside(common.REPO_ROOT, root)
+        if work_root is None:
+            return 2, lines + ["[FAIL] 控制端口：造不出一个「包外/仓库外」的工作目录：%s" % "; ".join(tried)]
+    work_root = os.path.abspath(work_root)
+    try:
+        copy = copy_package_outside(root, work_root)
+        #   先原样开一次（拿到产品挑的那个号，并证明那个号上**有人**在听），再在**同一棵副本**里
+        #   把偏好开关写成 off 重开一次，断言那个号上**没有人在听** —— 于是"连不上"判的是产品，
+        #   不是碰巧，也不是"那个号本来就不通"。
+        with PackagedPort(copy, work_root, timeout=timeout) as on_session:
+            taken = on_session.port
+            ok = note(isinstance(taken, int) and taken > 1,
+                      "正控：原样开一次，产品报了一个端口号：%s" % taken,
+                      "正控：原样开一次拿不到一个可连的端口号：%r" % (on_session.stdout_line or {}))
+            listening_before, _why = (PackagedPort.connect_refused(taken)
+                                      if isinstance(taken, int) and taken > 1 else (None, "没号"))
+            ok &= note(listening_before is False,
+                       "正控：那个端口上**确实有人在听**（所以下面那次连不上才是产品的行为）：%s" % taken,
+                       "正控失效：%s 上本来就没人听，这一臂判不了任何东西" % taken)
+            on_session.close()
+            #   正控那一次是我们**硬结束**的（terminate），产品没走到"窗口正常关掉时删掉它"那一步，
+            #   于是它那份端口文件留在副本里。它是上一场的残留，不是这一场写的 ——
+            #   "关着就不写端口文件"这一条要判的是**这一场**，所以先把这块残留删掉。
+            stale = os.path.join(copy, "config", PORT_PUBLISHED_FILE)
+            if os.path.isfile(stale):
+                os.remove(stale)
+        off_session = PackagedPort(copy, work_root, preference="off", timeout=timeout)
+        try:
+            reported = off_session.stdout_line or {}
+            note(reported.get("listening") == "0",
+                 "偏好开关写成 off 之后那一行明说 listening=0：%r" % reported.get("listening"),
+                 "偏好开关写着 off 而那一行说端口在听：%r" % json.dumps(reported, ensure_ascii=False)[:200])
+            note(reported.get("source") == "preference",
+                 "source=preference（点名是那份偏好文件决定的）：%r" % reported.get("source"),
+                 "source=%r（应当是 preference）" % reported.get("source"))
+            reason = str(reported.get("reason", ""))
+            note(PORT_PREFERENCE_FILE in reason,
+                 "那一行点名了原因（%s）：%s" % (PORT_PREFERENCE_FILE, reason[:140]),
+                 "那一行没有点名是哪个文件决定的：reason=%r" % reason[:160])
+            note(off_session.port_file is None,
+                 "端口关着就没有写 %s（那会让人去连一个不存在的端口）" % PORT_PUBLISHED_FILE,
+                 "端口关着却写了 %s：%r" % (PORT_PUBLISHED_FILE, off_session.port_file))
+            if ok and isinstance(taken, int) and taken > 1:
+                refused, why = PackagedPort.connect_refused(taken)
+                note(refused,
+                     "偏好开关 off 之后连 %s 被拒绝（看得见的失败，不是静默）：%s" % (taken, why),
+                     "偏好开关 off 之后 %s 居然连上了（%s）" % (taken, why))
+        finally:
+            off_session.close()
+    finally:
+        if made:
+            shutil.rmtree(work_root, ignore_errors=True)
+    if any(line.startswith("[FAIL]") for line in lines):
+        return 2, lines
+    lines.append("[OK] 偏好开关 off 是**看得见**的失败：那一行点名了原因，那个端口上没人听")
+    return 0, lines
+
+
+#: 探针打出的那一行界面读数（[I18N] … titles: …）的形状。与 tests/test_82_i18n_catalog.py
+#: 的 I18N_TITLES 同形；这里只取判"渲染的是目录里的文本还是 key"要用的那三格。
+I18N_TITLES_RE = re.compile(
+    r'^\[I18N\] (?P<tag>.+?) titles: window_title="(?P<window_title>[^"]*)" '
+    r'menu_titles="(?P<menu_titles>[^"]*)" docks="(?P<docks>[^"]*)"')
+#: 那三格分别对应目录里的哪几条 key（窗口标题 / 四个菜单标题 / 三个 dock 标题）。
+#: 键与顺序**由目录与产品各给一半**：顺序取的是窗口自己摆的顺序（src/gui/shell.cpp 的
+#: add_menu 顺序与三个 dock 的顺序），key 那一列由这份表点���。
+CATALOG_TITLE_KEYS = (("window_title", ("window.title",)),
+                      ("menu_titles", ("menu.file", "menu.edit", "menu.view", "menu.help")),
+                      ("docks", ("dock.outliner", "dock.properties", "dock.help")))
+
+
+def catalog_rows(path):
+    """包内那份目录 -> {key: {lang: text}}（形状与 common.catalog_languages 判的是同一份：
+    三个 TAB 分隔的字段、# 开头是注释、空行忽略）。这里读的是**包里那一份**，不是仓库那份。"""
+    table = {}
+    with io.open(path, encoding="utf-8", errors="strict") as handle:
+        for line in handle:
+            row = line.rstrip("\n")
+            if not row.strip() or row.startswith("#"):
+                continue
+            fields = row.split("\t")
+            if len(fields) != 3:
+                raise ValueError("%s 里有一行不是三个 TAB 分隔的字段：%r" % (path, row[:60]))
+            table.setdefault(fields[0], {})[fields[1].strip()] = fields[2]
+    return table
+
+
+def i18n_titles(blob):
+    """探针输出里那一行界面读数 -> {字段: 文本}（取**最后**一行 after-ops 的：那是 op 跑完之后的状态）。"""
+    found = {}
+    for line in str(blob).splitlines():
+        match = I18N_TITLES_RE.match(line.strip())
+        if match:
+            found = match.groupdict()
+    return found or None
+
+
+def check_catalog_rendering(root, language=None, work_root=None, timeout=WINDOW_PATH_TIMEOUT):
+    """★ 票 15（票 13 的登记项）★ 解压出来的 GUI 在**净化环境**里渲染的是目录里的文本，不是 key。
+
+    三处读数（窗口标题 / 菜单标题 / 面板标题）逐个与**包内那份目录**里同一种语言的文本比。
+    期望值来自**包里的资产**（不是仓库那份，也不是手抄的字符串）—— 判据要判的是"包里那份目录
+    真的被读到了"，所以两边必须读同一个包。
+
+    红的三条路：① 目录不在包里（点那份文件）；② 渲染出来的是 key 而不是文本（点哪一格）；
+    ③ 探针没打出那一行读数。
+    -> (rc, [行])
+    """
+    root = os.path.abspath(root)
+    lines = []
+    catalog_rel = common.I18N_CATALOG_REL.replace("/", os.sep)
+    catalog_path = os.path.join(root, catalog_rel)
+    language = language or (common.package_languages() or ("en",))[0]
+
+    def note(ok, good, bad):
+        lines.append(("[OK] " + good) if ok else ("[FAIL] " + bad))
+        return ok
+
+    if not os.path.isfile(catalog_path):
+        return 2, ["[FAIL] 界面文案目录不在包里：%s —— tr() 按 <exe 目录>/%s 找它，"
+                   "不带它窗口里每个菜单项都渲染成 key" % (catalog_rel, common.I18N_CATALOG_REL)]
+    try:
+        table = catalog_rows(catalog_path)
+    except (OSError, ValueError) as exc:
+        return 2, ["[FAIL] 读不了包内那份界面文案目录（%s）：%s" % (catalog_rel, exc)]
+
+    made = work_root is None
+    if made:
+        work_root, tried = common.work_dir_outside(common.REPO_ROOT, root)
+        if work_root is None:
+            return 2, lines + ["[FAIL] 界面文案：造不出一个「包外/仓库外」的工作目录：%s" % "; ".join(tried)]
+    work_root = os.path.abspath(work_root)
+    inside = [tree for tree in (common.REPO_ROOT, root) if common.is_inside(work_root, tree)]
+    if inside:
+        return 2, lines + ["[FAIL] 界面文案：工作目录 %s 在 %s 里面" % (work_root, inside[0])]
+    try:
+        #   语言是**点名**的（不点名就让它跟着构建机的区域走，那正是要消灭的那件事）；
+        #   环境是净化环境 + 那一格 —— 除此之外与窗口路径那条判据用同一个构造。
+        rc, blob = run_window_probe(root, ["trigger:mmdm_action_help_about"], cwd=work_root,
+                                    timeout=timeout, env=common.render_env(language))
+        if rc != 0:
+            return 2, lines + ["[FAIL] 包里那个 GUI 的 %s 入口跑不起来（rc=%d）：%s"
+                               % (WINDOW_PATH_ENTRY, rc, blob.strip()[-300:])]
+        titles = i18n_titles(blob)
+        if titles is None:
+            return 2, lines + ["[FAIL] 探针没有打出那一行界面读数（[I18N] … titles: …）：%s"
+                               % blob.strip()[-300:]]
+        for field, keys in CATALOG_TITLE_KEYS:
+            want = [str(table.get(key, {}).get(language, "")) for key in keys]
+            got = [piece for piece in titles.get(field, "").split("\n") if piece != ""]
+            if field == "menu_titles":
+                got = got[0].split(",") if got else []
+            elif field == "docks":
+                got = got[0].split("|") if got else []
+            elif field == "window_title":
+                got = [got[0]] if got else []
+            as_keys = [piece for piece in got if piece in keys]
+            note(not as_keys,
+                 "%s 渲染的是目录里的文本（%s）：%s" % (field, "、".join(keys), " / ".join(got)),
+                 "%s 渲染出来的是 key 而不是文本：%r（包内 %s 里那几条 %s 的 %s 文本是 %r）"
+                 % (field, got, catalog_rel, "、".join(keys), language, want))
+            note(got == want,
+                 "%s 与包内那份目录逐字相同（%d 项）" % (field, len(want)),
+                 "%s 与包内那份目录对不上：读数=%r 期望=%r" % (field, got, want))
+    finally:
+        if made:
+            shutil.rmtree(work_root, ignore_errors=True)
+    if any(line.startswith("[FAIL]") for line in lines):
+        return 2, lines
+    lines.append("[OK] 界面文案目录真的被读到了：窗口标题 / 菜单 / 面板标题三处渲染的都是文本（语言 %s）"
+                 % language)
+    return 0, lines
 
 
 def judge_window_path(blob, ops, expect_end, scrub, project_path, fixtures_source=None):
@@ -829,6 +1376,72 @@ def check_readmes(root, languages=None, timeout=WINDOW_PATH_TIMEOUT):
                            for language in languages))
     return 0, lines
 
+def check_readme_language_scope(root, languages=None, timeout=WINDOW_PATH_TIMEOUT):
+    """★ 票 15（票 12 的登记项）★ README 的**按语言范围**被钉死：只有菜单那一节按语言。
+
+    这是票 12 Comments 里那条二选一的**结论**：(b) —— 明确接受「只有菜单那一节按语言」，
+    并让判据**只**判那一节。所以这一条把那个范围变成**可判的事实**，而不是文档里的一句话：
+
+      ① 每一种语言的那一份，与第一种语言的那一份**逐行**比：**不同**的行必须全部落在菜单那一节里
+         （散文与其余各节逐字节相同 —— 那就是"散文只有中文"这句话的机器形状）；
+      ② 菜单那一节本身仍然与那个二进制用**同一种语言**自己报的菜单逐字一致（check_readmes 判它）。
+
+    不许出现第三种状态：如果哪天有人把散文也按语言翻了，① 会红并点名那些行 —— 那时这条判据
+    要连同文档一起改成 (a)（散文也进一份按语言的来源），而不是让判据假装判了整份。
+    -> (rc, [行])
+    """
+    root = os.path.abspath(root)
+    languages = tuple(languages or common.package_languages())
+    lines = []
+    if not languages:
+        return 2, ["[FAIL] 不知道包里有哪几种语言（语言目录读不到）"]
+    base_language, base_name = languages[0], common.readme_name(languages[0], languages)
+    base_path = os.path.join(root, base_name)
+    if not os.path.isfile(base_path):
+        return 2, ["[FAIL] 包里没有 %s（语言 %s 的那一份）" % (base_name, base_language)]
+    with io.open(base_path, encoding="utf-8", errors="replace") as handle:
+        base_lines = handle.read().splitlines()
+    section = set()
+    inside = False
+    for index, line in enumerate(base_lines):
+        if line.strip() == common.README_WALKTHROUGH_HEADING:
+            inside = True
+        elif inside and line.strip() and not line.startswith("  "):
+            inside = False
+        if inside:
+            section.add(index)
+
+    for language in languages[1:]:
+        name = common.readme_name(language, languages)
+        path = os.path.join(root, name)
+        if not os.path.isfile(path):
+            lines.append("[FAIL] 语言 %s 的那一份 README 不在包里（应有 %s）" % (language, name))
+            continue
+        with io.open(path, encoding="utf-8", errors="replace") as handle:
+            other = handle.read().splitlines()
+        if len(other) != len(base_lines):
+            lines.append("[FAIL] %s 与 %s 行数不同（%d vs %d）：按语言的范围变了，"
+                         "而判据只判菜单那一节" % (name, base_name, len(other), len(base_lines)))
+            continue
+        outside = [index for index in range(len(base_lines))
+                   if base_lines[index] != other[index] and index not in section]
+        inside_diff = [index for index in section if base_lines[index] != other[index]]
+        for index in outside[:5]:
+            lines.append("[FAIL] %s 的第 %d 行与 %s 不同，而它**不在**菜单那一节里：%r vs %r"
+                         % (name, index + 1, base_name, other[index][:60], base_lines[index][:60]))
+        if len(outside) > 5:
+            lines.append("[FAIL] …… 还有 %d 行在菜单那一节之外也不同" % (len(outside) - 5))
+        if not outside and inside_diff:
+            lines.append("[OK] %s（语言 %s）与 %s 逐行相同，**只有**菜单那一节不同（%d 行）："
+                         "散文与其余各节是同一份（票 15 的结论 (b)：散文只有中文）"
+                         % (name, language, base_name, len(inside_diff)))
+    if any(line.startswith("[FAIL]") for line in lines):
+        return 2, lines
+    lines.append("[OK] README 的按语言范围钉死：每种语言各一份，差异**只**在菜单那一节；"
+                 "散文与其余各节逐字节相同（英文那份的说明文字仍是中文）")
+    return 0, lines
+
+
 # ============================ 随包文本文件（部署白名单的双向核对 + 文档 == 那个出口） ============================
 
 
@@ -967,14 +1580,38 @@ def check_tree(root, dumpbin=True, needles=None):
         lines += more
         if rc != 0:
             return rc, lines, manifest
-    # ★ 票 06：最后两条 —— "点得动"与"文档说的是菜单里的那些项" ★
-    #   为什么放在最后：前面几条是"包里有没有正确的文件"，这两条是"这些文件合起来是不是一个能用的窗口"
+    # ★ 票 06：最后几条 —— "点得动"与"文档说的是菜单里的那些项" ★
+    #   为什么放在最后：前面几条是"包里有没有正确的文件"，这几条是"这些文件合起来是不是一个能用的窗口"
     #   （要真的跑它）。判据自己会造一个**包外**的工作目录、把输入从包外带进去（见 check_window_path）。
     rc, more, blob = check_window_path(root)
     lines += more
     if rc != 0:
         return rc, lines, manifest
     rc, more = check_readmes(root)
+    lines += more
+    if rc != 0:
+        return rc, lines, manifest
+    # ★ 票 15：spec 的「既有的包缝」点名的那三件新增的事 ——
+    #   窗口路径走**新入口名**、界面文案目录真的被读到了、控制端口在净化环境里真的连得上。
+    #   同样放在最后：它们都要**真的起包里那个 exe**（前一条已经把包的可运行性前提立住了）。
+    rc, more, _entry_blob = check_window_path_entry_name(root)
+    lines += more
+    if rc != 0:
+        return rc, lines, manifest
+    for language in common.package_languages():
+        rc, more = check_catalog_rendering(root, language=language)
+        lines += more
+        if rc != 0:
+            return rc, lines, manifest
+    rc, more = check_readme_language_scope(root)
+    lines += more
+    if rc != 0:
+        return rc, lines, manifest
+    rc, more = check_control_port_in_purified_env(root)
+    lines += more
+    if rc != 0:
+        return rc, lines, manifest
+    rc, more = check_control_port_preference_off(root)
     lines += more
     if rc != 0:
         return rc, lines, manifest

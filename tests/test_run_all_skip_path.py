@@ -48,16 +48,28 @@ class MissingThingStillSkipsTest(unittest.TestCase):
                               cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=600, env=env)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
         counts = harness.result_line(proc)
-        self.assertIn("跳过 4", counts, "四条便携用例该逐条 skip")
+        skipped = int(re.search(r"跳过 (\d+)", counts).group(1))
+        #   跳过的条数**不写死**：写死一个数字的话，模块里加一条用例（票 15 就给 test_03 加了一条）
+        #   这条判据会以"4 != 5"红，而那与它要判的事（缺件 ⇒ 逐条 skip、不是 error）无关。
+        #   真正的不变量是：skip 逐条列出来，且它的条数与汇总对得上（下面按汇总那个数去核）。
+        self.assertGreater(skipped, 0,
+                           "缺便携构建却一条都没 skip（这一族模块收集到 %s 条用例）：\n%s"
+                           % (self.collected(body), counts))
         self.assertIn("出错 0", counts, "缺件不许变成 error")
         self.assertIn("失败 0", counts)
-        body = harness.result_body(proc)
-        self.assertIn("[SKIP-CENSUS] 跳过 4 条", body)
+        self.assertIn("[SKIP-CENSUS] 跳过 %d 条" % skipped, body,
+                      "skip 逐条理由的条数与汇总对不上")
         self.assertIn("找过的地方", body, "理由里要有它找过的地方")
         self.assertIn(EMPTY_EXE_DIR, body, "理由里要点名找过的那个目录")
         self.assertIn('mise run portable-build', body, "理由里要有取回命令")
         self.assertNotIn("TypeError", body)
+
+    @staticmethod
+    def collected(body):
+        """结果文件里那一行收集条数（判"这一族到底有几条用例"，而不是记一个会过期的数字）。"""
+        return int(re.search(r"(?m)^collected = (\d+) 条", body).group(1))
 
     def test_the_helper_style_skip_calls_accept_a_class(self):
         def missing(exception):

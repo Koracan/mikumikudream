@@ -46,20 +46,66 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
         self.assertEqual(rc, 2, blob)
         self.assertIn("Qt6Bogus.dll", blob)
 
-    def test_a_windeployqt_candidate_with_no_place_to_go_is_red(self):
+    def test_a_really_used_dll_dropped_from_the_whitelist_is_red(self):
+        """★ 票 15 改过这一条 ★ 弹掉一个**真被用到**的 Qt 运行库 ⇒ 交叉核对必须红并点名它。
+
+        为什么不再拿 dxcompiler.dll 做这一条的反证（票 06 那条臂就是这么写的）：那个候选**不是**
+        我们 pin 的那一份 Qt 带出来的 —— 本机实测 $QT/bin 里没有它，它是 windeployqt 从 PATH 上**别的**
+        东西里找到的（"D:\\Program Files\\Video2X Qt6"、Windows SDK 的 bin）。于是那条臂判的是
+        「跑它那台机器的 PATH 上恰好装了什么」，而不是「我们要打包的那一份 Qt 需要什么」。
+
+        windeployqt_env() 现在把 PATH 收成**只有 pin 的那一份 Qt 的 bin**（见 tools/deploy_qt.py），
+        候选清单于是与机器无关；这一条改用一条**确定会被列出来**的候选（Qt6Network.dll：控制端口走
+        的就是它）做反证，红得起来也与机器无关。
+        """
         qt_root = support.require_qt(self)
         exe = os.path.join(support.PORTABLE_EXE_DIR, common.GUI_BUILD_NAME)
         support.require_portable_build(self)
-        saved = dict(common.QT_DROPPED)
+        self.assertIn("Qt6Network.dll", common.QT_DLL_WHITELIST,
+                      "这一条的反证假定 Qt6Network.dll 在白名单里（它就是控制端口用的那一份）")
+        saved = tuple(common.QT_DLL_WHITELIST)
         try:
-            common.QT_DROPPED.pop("dxcompiler.dll", None)
+            common.QT_DLL_WHITELIST = tuple(x for x in saved if x != "Qt6Network.dll")
             rc, lines = deploy_qt.crosscheck(qt_root, exe)
         finally:
-            common.QT_DROPPED.clear()
-            common.QT_DROPPED.update(saved)
+            common.QT_DLL_WHITELIST = saved
         blob = "\n".join(lines)
-        self.assertEqual(rc, 2, blob)
-        self.assertIn("dxcompiler.dll", blob)
+        self.assertEqual(rc, 2, "弹掉一个真被用到的 dll 竟然没有红：\n%s" % blob)
+        self.assertIn("Qt6Network.dll", blob)
+        rc, lines = deploy_qt.crosscheck(qt_root, exe)
+        self.assertEqual(rc, 0, "复原之后必须转绿：\n%s" % "\n".join(lines))
+
+    def test_the_candidates_do_not_depend_on_the_machine_path(self):
+        """★ 票 15 登记的常规读数 ★「PATH 里没有 Qt」时，那条臂必须仍然绿。
+
+        windeployqt 靠 PATH 解析依赖，而它的候选清单会随 PATH 变（本机实测 13 / 14 / 15 三种）——
+        所以这一条在**净化环境**（PATH 只有 Windows 那两个目录）里跑一遍：它必须与在真实环境里
+        给出同一个清单、同一个结论。windeployqt_env() 只把 PATH 收成 pin 的那一份 Qt 的 bin，
+        于是这条恒等。
+        """
+        qt_root = support.require_qt(self)
+        exe = os.path.join(support.PORTABLE_EXE_DIR, common.GUI_BUILD_NAME)
+        if not os.path.isfile(exe):
+            support.require_portable_build(self)
+        purified = common.purified_env()
+        for name in ("Qt6Core.dll", "windeployqt.exe", "python.exe"):
+            found, _blob = self.ask_where(purified, name)
+            self.assertFalse(found, "%s 竟然在净化环境的 PATH 上" % name)
+        real, _blob = deploy_qt.windeployqt_candidates(qt_root, exe)
+        clean, blob = deploy_qt.windeployqt_candidates(qt_root, exe, base=purified)
+        self.assertEqual(sorted(clean), sorted(real),
+                         "候选清单随 PATH 变了 ⇒ windeployqt 吃的是调用者的环境：\n%s" % blob[-300:])
+        self.assertTrue(real, "一个候选都没有列出来：\n%s" % blob[-300:])
+        rc, lines = deploy_qt.crosscheck(qt_root, exe, base=purified)
+        self.assertEqual(rc, 0, "PATH 里没有 Qt 时那条臂必须是绿的：\n%s" % "\n".join(lines))
+
+    @staticmethod
+    def ask_where(env, name):
+        """在给定环境里问 Windows「这个名字在不在 PATH 上」。-> (找得到吗, 原始输出)"""
+        import subprocess
+        proc = subprocess.run(["where", name], env=env, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=120)
+        return proc.returncode == 0, (proc.stdout or "") + (proc.stderr or "")
 
 
 class ThePackageHasExactlyTheWhitelistTest(unittest.TestCase):
