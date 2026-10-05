@@ -128,9 +128,9 @@ class AssetPolicyTest(unittest.TestCase):
         """前置（双向清单）：列出的模块真的提到资产入口；提到资产入口的物理模块也真的都在表里。"""
         for module, target in PHYSICS_MODULES.items():
             text = module_text(module)
-            self.assertIn(target.split(".")[0], text, "%s 里没有 %s" % (module, target))
+            self.assertIn(target.split(".")[0], text, "%s does not mention %s" % (module, target))
             self.assertTrue("require_miku" in text or "require_scene" in text,
-                            "%s 的资产臂没有走 tests/ground_truth.py 的 require_miku" % module)
+                            "the asset arm of %s does not go through the require_miku of tests/ground_truth.py" % module)
         derived = set()
         for path in glob.glob(os.path.join(HERE, "test_*.py")):
             name = os.path.splitext(os.path.basename(path))[0]
@@ -168,9 +168,9 @@ class AssetPolicyTest(unittest.TestCase):
     def test_the_control_arm_really_runs_green_without_any_override(self):
         """反臂：不设覆写时同一条资产臂**真的绿**（证明下面那些红是覆写造成的）。"""
         proc, text = run_arm(ROOT, CONTROL_MODULE, CONTROL_TARGET, clean_env())
-        self.assertEqual(0, proc.returncode, "%s 在真实资产上不是绿的：\n%s" % (CONTROL_MODULE, text[-1500:]))
+        self.assertEqual(0, proc.returncode, "%s is not green on the real assets:\n%s" % (CONTROL_MODULE, text[-1500:]))
         self.assertNotIn("RequiredAssetMissing", text, text[-800:])
-        print("[T80] 控制臂：%s.%s 不设覆写时 rc=0" % (CONTROL_MODULE, CONTROL_TARGET))
+        print("[T80] control arm: %s.%s is rc=0 with no override" % (CONTROL_MODULE, CONTROL_TARGET))
 
     def test_a_missing_miku_makes_all_seven_arms_red_with_the_retrieval_path(self):
         """★ 判据 (a) ★：显式覆写指向不存在的模型 ⇒ 八个模块全红，且理由里有点名 + 候选 + 取回入口。"""
@@ -178,23 +178,23 @@ class AssetPolicyTest(unittest.TestCase):
         for module, target in PHYSICS_MODULES.items():
             proc, text = run_arm(ROOT, module, target, clean_env(MMDM_TDA_MIKU=MISSING_MIKU))
             results[module] = proc.returncode
-            self.assertNotEqual(0, proc.returncode, "%s：显式覆写缺失居然没有红：\n%s" % (module, text))
-            self.assertNotIn("skipped", text.lower(), "%s：该红的这一条被 skip 了：\n%s" % (module, text))
-            self.assertIn(MISSING_MIKU, text, "%s 的理由没有点名那个路径：\n%s" % (module, text))
-            self.assertIn("candidates searched (in lookup order)", text, "%s 的理由没有全部候选：\n%s" % (module, text))
-            self.assertIn(gt.MIKU_DOWNLOAD_URL, text, "%s 的理由没有取回入口：\n%s" % (module, text))
-            self.assertIn("explicitly given but not there", text, "%s 的理由没有说清是哪一种缺失：\n%s" % (module, text))
-        print("[T80] 显式覆写缺失：%s" % "；".join("%s rc=%d" % (m, results[m]) for m in sorted(results)))
+            self.assertNotEqual(0, proc.returncode, "%s: a missing explicitly given model did not go red:\n%s" % (module, text))
+            self.assertNotIn("skipped", text.lower(), "%s: the case that has to go red was skipped:\n%s" % (module, text))
+            self.assertIn(MISSING_MIKU, text, "the reason of %s does not name that path:\n%s" % (module, text))
+            self.assertIn("candidates searched (in lookup order)", text, "the reason of %s does not give all candidates:\n%s" % (module, text))
+            self.assertIn(gt.MIKU_DOWNLOAD_URL, text, "the reason of %s does not give the retrieval entry point:\n%s" % (module, text))
+            self.assertIn("explicitly given but not there", text, "the reason of %s does not say which kind of absence it is:\n%s" % (module, text))
+        print("[T80] explicit override missing: %s" % "; ".join("%s rc=%d" % (m, results[m]) for m in sorted(results)))
 
     def test_a_missing_lamb_makes_its_consumers_red_with_their_retrieval_path(self):
         """★ 判据 (a) ★：lamb 的覆写缺失 ⇒ 读它的那几个模块全红（同一条规则，另一份资产）。"""
         for module in LAMB_CONSUMERS:
             proc, text = run_arm(ROOT, module, PHYSICS_MODULES[module],
                                  clean_env(MMDM_LAMB_FILE=MISSING_LAMB))
-            self.assertNotEqual(0, proc.returncode, "%s：lamb 覆写缺失没有红：\n%s" % (module, text))
+            self.assertNotEqual(0, proc.returncode, "%s: a missing lamb override did not go red:\n%s" % (module, text))
             self.assertIn(MISSING_LAMB, text, text)
             self.assertIn(gt.LAMB_DOWNLOAD_URL, text, text)
-            print("[T80] lamb 覆写缺失：%s rc=%d" % (module, proc.returncode))
+            print("[T80] lamb override missing: %s rc=%d" % (module, proc.returncode))
 
     def test_a_clean_clone_without_any_dsh_makes_all_seven_arms_red(self):
         """★ 判据 (b) ★：自动缺失（干净克隆 + 空 $MMDM_DSH_ROOT）⇒ 八个模块全红。
@@ -204,18 +204,18 @@ class AssetPolicyTest(unittest.TestCase):
         """
         root, empty = prepare_clean_clone()
         self.assertFalse(os.path.abspath(root).startswith(os.path.abspath(ROOT) + os.sep),
-                         "干净克隆不能住在被检出的树里面（祖先链会找到真的 .dsh/）：%s" % root)
+                         "the clean clone must not live inside the checked-out tree (the ancestor chain would find the real .dsh/): %s" % root)
         skipped = []
         for module, target in PHYSICS_MODULES.items():
             proc, text = run_arm(root, module, target, clean_env(MMDM_DSH_ROOT=empty))
             if proc.returncode == 0:
                 skipped.append(module)
             self.assertNotEqual(0, proc.returncode,
-                                "%s：整台机器没有 .dsh/ 时它没有报红：\n%s" % (module, text[-1200:]))
-            self.assertIn(gt.MIKU_DOWNLOAD_URL, text, "%s 的理由没有取回入口：\n%s" % (module, text[-1200:]))
-            self.assertIn("why it does not skip like the other assets", text, "%s 的理由没有说清为什么不 skip" % module)
-            print("[T80] 干净克隆：%s rc=%d" % (module, proc.returncode))
-        self.assertEqual([], skipped, "这些模块在自动缺失时 skip 了（policy 说模型缺要报红）：%r" % skipped)
+                                "%s: it did not go red on a machine with no .dsh/ at all:\n%s" % (module, text[-1200:]))
+            self.assertIn(gt.MIKU_DOWNLOAD_URL, text, "the reason of %s does not give the retrieval entry point:\n%s" % (module, text[-1200:]))
+            self.assertIn("why it does not skip like the other assets", text, "the reason of %s does not say why it does not skip" % module)
+            print("[T80] clean clone: %s rc=%d" % (module, proc.returncode))
+        self.assertEqual([], skipped, "these modules skipped themselves on an automatic absence (policy says a missing model must go red): %r" % skipped)
 
     def test_only_the_one_off_scene_file_missing_gives_one_loud_skip(self):
         """★ 判据 (c) ★：只有 .dsh/tmp/bow.vmd 缺 ⇒ 读它的那两个模块各一条响亮 skip，理由四样齐；其余不受影响。"""
@@ -231,25 +231,25 @@ class AssetPolicyTest(unittest.TestCase):
         reason = str(ctx.exception)
         self.assertIn("bow-vmd-that-is-not-there.vmd", reason, reason)
         self.assertIn("no download source", reason, "the skip reason has to say that this file has no download source:\n%s" % reason)
-        self.assertIn("candidates searched (in lookup order)", reason, "skip 理由必须给全部候选：\n%s" % reason)
-        self.assertIn("(missing)", reason, "skip 理由里的候选必须标出存在与否：\n%s" % reason)
-        self.assertIn("recipe", reason, "skip 理由必须给出可复跑的 recipe：\n%s" % reason)
-        self.assertIn("chain-mode2-hang", reason, "skip 理由必须点明还有一条不依赖 .dsh/ 的样机臂：\n%s" % reason)
-        self.assertIn("the model half is here", reason, "skip 理由必须说清模型那一半已经过了 policy 那一关：\n%s" % reason)
-        print("[T80] 只有一次性现场缺：一条响亮 skip，理由 %d 字" % len(reason))
+        self.assertIn("candidates searched (in lookup order)", reason, "the skip reason must give all candidates:\n%s" % reason)
+        self.assertIn("(missing)", reason, "the candidates in the skip reason must be marked present or absent:\n%s" % reason)
+        self.assertIn("recipe", reason, "the skip reason must give a reproducible recipe:\n%s" % reason)
+        self.assertIn("chain-mode2-hang", reason, "the skip reason must point out the sample arm that does not depend on .dsh/:\n%s" % reason)
+        self.assertIn("the model half is here", reason, "the skip reason must say the model half has already passed the policy gate:\n%s" % reason)
+        print("[T80] only the one-off field file is missing: one loud skip, reason of %d chars" % len(reason))
 
         # 剩下的模块不读那份文件（它们不可能被这一条影响）：清单两向对账
         for module in PHYSICS_MODULES:
             if module in ONE_OFF_SCENE_CONSUMERS:
                 continue
             self.assertNotIn("bow.vmd", module_text(module),
-                             "%s 也读了那个一次性现场文件，它就不该被列在不受影响的那一批里" % module)
+                             "%s reads that one-off field file too, so it must not be listed among the unaffected ones" % module)
 
     def test_the_real_miku_on_this_machine_is_the_pinned_one(self):
         """前置：本机那份 miku 的 sha256 就是票面钉住的那一份（(b) 的正臂读的是真资产）。"""
         path = gt.require_miku()
         self.assertEqual(MODEL_SHA256, hashing.sha256_file(path),
-                         "本机那份 miku 不是票面钉住的那一份：%s" % path)
+                         "the miku on this machine is not the one pinned by the issue: %s" % path)
 
 
 if __name__ == "__main__":
