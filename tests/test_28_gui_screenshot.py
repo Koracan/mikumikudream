@@ -50,8 +50,8 @@ PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 LEGAL_COLOR_TYPES = (0, 2, 3, 4, 6)
 
 FETCH_QT = 'mise run fetch_qt'
-BUILD_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && mise run build'
-TEST_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && mise run test'
+BUILD_QT = 'set MMDM_QT_ROOT=<Qt install root> && mise run build'
+TEST_QT = 'set MMDM_QT_ROOT=<Qt install root> && mise run test'
 
 SHOT_LINE = re.compile(
     r"^\[OK\] gui screenshot: path=(?P<path>.+?) size=(?P<width>\d+)x(?P<height>\d+) "
@@ -69,9 +69,9 @@ def exe_candidates():
     candidates = []
     explicit = os.environ.get(EXE_ENV)
     if explicit:
-        candidates.append((explicit, "$%s（显式指定）" % EXE_ENV, True))
+        candidates.append((explicit, "$%s (given explicitly)" % EXE_ENV, True))
     candidates.append((os.path.join(ROOT, "build", "mmdm_gui.exe"),
-                       "<树根>/build/mmdm_gui.exe（mise run build 的产物）", False))
+                       "<tree root>/build/mmdm_gui.exe (the product of mise run build)", False))
     return candidates
 
 
@@ -81,36 +81,37 @@ def qt_candidates():
     for label, path in dsh_root.candidates(qt_sub(), anchor=ROOT):
         candidates.append((path, label, bool(explicit) and os.path.abspath(explicit) == path))
     if dsh_root.main_checkout(ROOT)[0] is None:
-        candidates.append((None, "<主检出>/.dsh/qt/%s/%s（拿不到：%s）"
+        candidates.append((None, "<main checkout>/.dsh/qt/%s/%s (cannot be reached: %s)"
                            % (QT_VERSION, QT_ARCH, dsh_root.main_checkout(ROOT)[1]), False))
     return candidates
 
 
 def _render_candidates(label, candidates, ok):
-    lines = ["     %s 的候选路径（按顺序找）：" % label]
+    lines = ["     candidate paths for %s (looked up in this order):" % label]
     for index, (path, note, _explicit) in enumerate(candidates):
         if path is None:
-            lines.append("       %d) %s -> 不可用" % (index + 1, note))
+            lines.append("       %d) %s -> unavailable" % (index + 1, note))
         else:
-            lines.append("       %d) %s -> %s（%s）"
-                         % (index + 1, path, "存在" if ok(path) else "不存在", note))
+            lines.append("       %d) %s -> %s (%s)"
+                         % (index + 1, path, "present" if ok(path) else "absent", note))
     return "\n".join(lines)
 
 
 def skip_reason(exes, qts):
     qt_bin_ok = lambda path: os.path.isdir(os.path.join(path, "bin"))  # noqa: E731
     return (
-        "缺 %s（或它运行所需的 <Qt>/bin）：GUI 目标只在 MMDM_QT_ROOT 通过 tools/verify_qt.py 的"
-        "钉死校验并被构建过之后才存在 —— 干净克隆 / 没装 Qt 的机器上它本来就不该在。\n"
+        "%s is missing (or the <Qt>/bin it needs to run): the GUI target only exists once MMDM_QT_ROOT has\n"
+        "passed the pinned verification of tools/verify_qt.py and has been built -- on a clean clone / a\n"
+        "machine without Qt it is not supposed to be there.\n"
         "%s\n"
         "%s\n"
-        "     怎么补：\n%s"
-        "       1) %s        （装钉死的 Qt %s / win64_%s；<repo>\\.dsh 已 gitignore，不进 git）\n"
+        "     how to fix it:\n%s"
+        "       1) %s        (installs the pinned Qt %s / win64_%s; <repo>\\.dsh is gitignored and does not go into git)\n"
         "       2) %s\n"
         "       3) %s\n"
         % (os.path.join(ROOT, "build", "mmdm_gui.exe"),
-           _render_candidates("<树根>/build/mmdm_gui.exe", exes, os.path.isfile),
-           _render_candidates("<Qt 安装根>", qts, qt_bin_ok),
+           _render_candidates("<tree root>/build/mmdm_gui.exe", exes, os.path.isfile),
+           _render_candidates("<Qt install root>", qts, qt_bin_ok),
            FETCH_QT, QT_VERSION, QT_ARCH, BUILD_QT, TEST_QT))
 
 
@@ -134,8 +135,9 @@ def resolve_gui_environment():
             break
         if explicit:
             raise AssertionError(
-                "$%s 显式指定了，但它不是一个文件：%s\n"
-                "**显式指定却指空 = 红**（不是 skip）：要嘛改成真的路径，要嘛 unset 它。\n%s"
+                "$%s was given explicitly but it is not a file: %s\n"
+                "**explicitly given yet pointing nowhere = red** (not a skip): either change it to a real path\n"
+                "or unset it.\n%s"
                 % (EXE_ENV, path, _render_candidates("build/mmdm_gui.exe", exes, os.path.isfile)))
 
     qts = qt_candidates()
@@ -147,9 +149,10 @@ def resolve_gui_environment():
             break
         if explicit:
             raise AssertionError(
-                "$%s 显式指定了，但它下面没有 bin/：%s\n"
-                "**显式指定却指空 = 红**（不是 skip）：换机器时路径写错必须当场看得见。\n%s"
-                % (QT_ENV, path, _render_candidates("<Qt 安装根>", qts, qt_bin_ok)))
+                "$%s was given explicitly but there is no bin/ under it: %s\n"
+                "**explicitly given yet pointing nowhere = red** (not a skip): a wrong path after a machine\n"
+                "change has to be visible right there.\n%s"
+                % (QT_ENV, path, _render_candidates("<Qt install root>", qts, qt_bin_ok)))
 
     if chosen_exe is None or chosen_qt is None:
         raise unittest.SkipTest(skip_reason(exes, qts))
@@ -184,7 +187,7 @@ def run_gui(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 300)
     cwd = kwargs.pop("cwd", ROOT)
     if kwargs:
-        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_gui got surplus keyword arguments: %r" % (kwargs,))
     merged = {"QT_QPA_PLATFORM": "offscreen"}
     merged.update(overrides)
     env = _subprocess_env(**merged)
@@ -197,7 +200,7 @@ def run_task(*argv, **kwargs):
     overrides.setdefault("QT_QPA_PLATFORM", None)
     timeout = kwargs.pop("timeout", 300)
     if kwargs:
-        raise TypeError("run_task 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_task got surplus keyword arguments: %r" % (kwargs,))
     env = _subprocess_env(**overrides)
     return subprocess.run([sys.executable, TASK, *argv],
 
@@ -214,22 +217,22 @@ def shot_line_of(proc):
         match = SHOT_LINE.match(line.strip())
         if match:
             return match.groupdict()
-    raise AssertionError("stdout 里没有可核对的那行 [OK] gui screenshot: ...：\n%s" % text_of(proc))
+    raise AssertionError("stdout has no checkable [OK] gui screenshot: ... line:\n%s" % text_of(proc))
 
 
 def png_ihdr(path):
     with open(path, "rb") as handle:
         head = handle.read(33)
     if head[:8] != PNG_MAGIC:
-        raise AssertionError("%s 不是 PNG（头 8 字节 = %r）" % (path, head[:8]))
+        raise AssertionError("%s is not a PNG (first 8 bytes = %r)" % (path, head[:8]))
     length, chunk = struct.unpack(">I4s", head[8:16])
     if chunk != b"IHDR":
-        raise AssertionError("%s 的第一个 chunk 不是 IHDR（%r）" % (path, chunk))
+        raise AssertionError("the first chunk of %s is not IHDR (%r)" % (path, chunk))
     if length != 13:
-        raise AssertionError("%s 的 IHDR 长度不是 13（%d）" % (path, length))
+        raise AssertionError("the IHDR length of %s is not 13 (%d)" % (path, length))
     width, height, depth, color_type = struct.unpack(">IIBB", head[16:26])
     if color_type not in LEGAL_COLOR_TYPES:
-        raise AssertionError("%s 的 IHDR color_type=%d 不是合法 PNG 取值" % (path, color_type))
+        raise AssertionError("the IHDR color_type=%d of %s is not a legal PNG value" % (path, color_type))
     return width, height, depth, color_type
 
 
@@ -259,20 +262,20 @@ class ScreenshotInterfaceTest(unittest.TestCase):
         _rm(out)
         proc = run_gui("--screenshot", out, "--screenshot-size", "320x240")
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, "截图必须 rc=0：\n%s" % blob)
+        self.assertEqual(proc.returncode, 0, "the screenshot has to be rc=0:\n%s" % blob)
         self.assertNotIn("[FAIL]", blob)
-        self.assertTrue(os.path.isfile(out), "PNG 没有落盘：\n%s" % blob)
+        self.assertTrue(os.path.isfile(out), "the PNG did not land on disk:\n%s" % blob)
         self.assertGreater(os.path.getsize(out), 8 + 25, "the file is not even long enough for a PNG header")
         width, height, _depth, _color = png_ihdr(out)
         self.assertEqual((width, height), (320, 240),
-                         "IHDR 里的宽高必须等于请求的尺寸（--screenshot-size 320x240）：\n%s" % blob)
+                         "the width/height in the IHDR has to equal the requested size (--screenshot-size 320x240):\n%s" % blob)
         fields = shot_line_of(proc)
         self.assertEqual((int(fields["width"]), int(fields["height"])),
                          (int(fields["req_w"]), int(fields["req_h"])),
-                         "报告里的 PNG 尺寸与请求尺寸不一致：%r\n%s" % (fields, blob))
+                         "the PNG size in the report does not match the requested size: %r\n%s" % (fields, blob))
         self.assertEqual((int(fields["req_w"]), int(fields["req_h"])), (320, 240))
         self.assertEqual(fields["platform"], "offscreen",
-                         "测试强制 offscreen（可复现）；真窗口是另一条路（同一份实现）：\n%s" % blob)
+                         "the test forces offscreen (reproducible); a real window is another route (the same implementation):\n%s" % blob)
         self.assertIn(fields["scaled"], ("0", "1"))
 
     def test_the_report_line_matches_the_file_on_disk(self):
@@ -283,14 +286,14 @@ class ScreenshotInterfaceTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         fields = shot_line_of(proc)
         reported = fields["path"]
-        self.assertTrue(os.path.isabs(reported), "报告里必须是**绝对**路径：%r" % reported)
+        self.assertTrue(os.path.isabs(reported), "the report has to carry an **absolute** path: %r" % reported)
         self.assertEqual(os.path.normcase(os.path.normpath(reported)),
                          os.path.normcase(os.path.normpath(out)),
-                         "报告里的路径不是落盘的那个：%r vs %r" % (reported, out))
+                         "the path in the report is not the one that landed on disk: %r vs %r" % (reported, out))
         self.assertEqual(int(fields["bytes"]), os.path.getsize(out),
-                         "报告的字节数 != 实际文件大小：\n%s" % blob)
+                         "the byte count in the report != the real file size:\n%s" % blob)
         self.assertEqual(fields["sha256"], sha256_of(out),
-                         "报告的 sha256 != 文件实际 sha256：\n%s" % blob)
+                         "the sha256 in the report != the real sha256 of the file:\n%s" % blob)
 
     def test_colors_and_nonblank_are_self_consistent_but_weak(self):
         out = _p("weak-criteria-320x240.png")
@@ -301,7 +304,7 @@ class ScreenshotInterfaceTest(unittest.TestCase):
         colors = int(fields["colors"])
         self.assertGreaterEqual(colors, 1, "one picture must have at least one colour")
         self.assertEqual(fields["nonblank"], "true" if colors > 1 else "false",
-                         "nonblank 的定义是 colors > 1：%r" % fields)
+                         "nonblank is defined as colors > 1: %r" % fields)
 
     def test_default_size_is_the_documented_one_and_the_default_platform_is_offscreen(self):
         out = _p("default-size-1280x800.png")
@@ -310,16 +313,16 @@ class ScreenshotInterfaceTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertEqual(png_ihdr(out)[:2], (DEFAULT_WIDTH, DEFAULT_HEIGHT),
-                         "默认尺寸必须是 --help / 文档里的 %dx%d：\n%s"
+                         "the default size has to be the %dx%d of --help / the docs:\n%s"
                          % (DEFAULT_WIDTH, DEFAULT_HEIGHT, blob))
         self.assertEqual(shot_line_of(proc)["platform"], "offscreen",
-                         "没设 QT_QPA_PLATFORM 时必须自己走 offscreen（无头）：\n%s" % blob)
+                         "without QT_QPA_PLATFORM set it has to pick offscreen on its own (headless):\n%s" % blob)
 
     def test_it_builds_the_same_tree_as_the_smoke_test(self):
         smoke = run_gui("--smoke-test")
         self.assertEqual(smoke.returncode, 0, text_of(smoke))
         smoke_match = KEY_WIDGETS.search(smoke.stdout or "")
-        self.assertIsNotNone(smoke_match, "--smoke-test 那行没有关键控件数：\n%s" % text_of(smoke))
+        self.assertIsNotNone(smoke_match, "the --smoke-test line has no key-widget count:\n%s" % text_of(smoke))
 
         out = _p("same-tree-320x240.png")
         _rm(out)
@@ -327,11 +330,11 @@ class ScreenshotInterfaceTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         shot_match = KEY_WIDGETS.search(proc.stdout or "")
-        self.assertIsNotNone(shot_match, "截图那条路没打印外壳冒烟那行：\n%s" % blob)
+        self.assertIsNotNone(shot_match, "the screenshot route did not print the shell smoke line:\n%s" % blob)
         self.assertEqual(shot_match.groups(), smoke_match.groups(),
-                         "截图建的树与 --smoke-test 的不是同一棵（关键控件数不同）：\n%s" % blob)
+                         "the tree built for the screenshot is not the same one as for --smoke-test (different key-widget counts):\n%s" % blob)
         self.assertIn("gui smoke", proc.stdout,
-                      "截图前必须先跑一遍外壳冒烟（树都没建好时截图没有意义）：\n%s" % blob)
+                      "the shell smoke test has to run once before the screenshot (a screenshot of a tree that was not built means nothing):\n%s" % blob)
 
     def test_the_report_line_keeps_the_deviation_fields_verbatim(self):
         out = _p("schema-320x240.png")
@@ -341,11 +344,11 @@ class ScreenshotInterfaceTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         line = next((candidate.strip() for candidate in (proc.stdout or "").splitlines()
                      if candidate.strip().startswith("[OK] gui screenshot:")), None)
-        self.assertIsNotNone(line, "没有那行 [OK] gui screenshot: …：\n%s" % blob)
+        self.assertIsNotNone(line, "there is no [OK] gui screenshot: ... line:\n%s" % blob)
         for key in ("path=", "size=", "requested=", "bytes=", "sha256=", "colors=", "nonblank=",
                     "scaled=", "platform=", "fontdir="):
             self.assertIn(key, line,
-                          "报告那一行缺字段 %r（schema 固定；删掉它 = 默默把偏离藏起来）：\n%s"
+                          "the report line is missing the field %r (the schema is fixed; dropping it = silently hiding the deviation):\n%s"
                           % (key, line))
         fields = shot_line_of(proc)
         self.assertIn(fields["scaled"], ("0", "1"))
@@ -360,7 +363,7 @@ class ScreenshotInterfaceTest(unittest.TestCase):
                        env={"QT_QPA_FONTDIR": None})
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(shot_line_of(proc)["fontdir"], "none",
-                         "没有字体目录提示时必须写 none（不许装作找到了）：\n%s" % text_of(proc))
+                         "without a font-directory hint it has to write none (it must not pretend it found one):\n%s" % text_of(proc))
 
         given = _p("fonts-dir")
         os.makedirs(given, exist_ok=True)
@@ -372,7 +375,7 @@ class ScreenshotInterfaceTest(unittest.TestCase):
         self.assertEqual(proc2.returncode, 0, blob2)
         self.assertEqual(os.path.normcase(os.path.normpath(shot_line_of(proc2)["fontdir"])),
                          os.path.normcase(os.path.normpath(given)),
-                         "给了字体目录就要原样写出来：\n%s" % blob2)
+                         "when a font directory is given it has to be written out verbatim:\n%s" % blob2)
 
     def test_a_relative_path_resolves_against_the_working_directory(self):
         workdir = _p("relative-cwd")
@@ -384,13 +387,13 @@ class ScreenshotInterfaceTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertTrue(os.path.isfile(product),
-                        "相对路径必须按 cwd 解析：期望 %s，那里什么都没有：\n%s" % (product, blob))
+                        "a relative path has to resolve against the cwd: expected %s, nothing is there:\n%s" % (product, blob))
         fields = shot_line_of(proc)
         self.assertTrue(os.path.isabs(fields["path"]),
-                        "报告里必须是绝对路径：%r" % fields["path"])
+                        "the report has to carry an absolute path: %r" % fields["path"])
         self.assertEqual(os.path.normcase(os.path.normpath(fields["path"])),
                          os.path.normcase(os.path.normpath(product)),
-                         "报告里的绝对路径不是 cwd 下那份：%r vs %r" % (fields["path"], product))
+                         "the absolute path in the report is not the copy under the cwd: %r vs %r" % (fields["path"], product))
         self.assertEqual(fields["sha256"], sha256_of(product), blob)
 
 
@@ -403,10 +406,10 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
         out = _p("no-such-dir", "must-not-exist.png")
         proc = run_gui("--screenshot", out, "--screenshot-size", "320x240")
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 1, "输出不可写必须 rc=1：\n%s" % blob)
-        self.assertIn("cannot write", blob, "必须点名是哪一种失败：\n%s" % blob)
-        self.assertIn("must-not-exist.png", blob, "必须点名那个路径：\n%s" % blob)
-        self.assertFalse(os.path.exists(out), "失败不许留半成品：%s" % out)
+        self.assertEqual(proc.returncode, 1, "an unwritable output has to be rc=1:\n%s" % blob)
+        self.assertIn("cannot write", blob, "it has to name which kind of failure it is:\n%s" % blob)
+        self.assertIn("must-not-exist.png", blob, "it has to name that path:\n%s" % blob)
+        self.assertFalse(os.path.exists(out), "a failure must not leave half a product behind: %s" % out)
 
     def test_a_directory_as_the_output_path_is_red_and_named(self):
         target = _p("i-am-a-directory.png")
@@ -417,7 +420,7 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("cannot write", blob, blob)
         self.assertEqual(sorted(os.listdir(target)), before,
-                         "失败却在目标目录里留下了东西：%s" % blob)
+                         "it failed yet left something in the target directory: %s" % blob)
 
     def test_illegal_sizes_are_red_and_named(self):
         #   旧拼写（--screenshot / --screenshot-size）现在由**入口声明**翻译过去，所以走的是截图那条入口
@@ -430,11 +433,11 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
             _rm(out)
             proc = run_gui("--screenshot", out, "--screenshot-size", text)
             blob = text_of(proc)
-            self.assertEqual(proc.returncode, 2, "尺寸 %r 非法，必须点名拒绝（rc=2）：\n%s" % (text, blob))
-            self.assertIn("--size", blob, "拒绝要点名那个参数：\n%s" % blob)
-            self.assertIn(text, blob, "拒绝要点名那个尺寸：\n%s" % blob)
-            self.assertEqual(proc.stdout, "", "拒绝就是什么都没做：stdout 不许有半屏东西\n%s" % proc.stdout)
-            self.assertFalse(os.path.exists(out), "尺寸非法却还是写了文件：%s" % out)
+            self.assertEqual(proc.returncode, 2, "the size %r is illegal, it has to be refused by name (rc=2):\n%s" % (text, blob))
+            self.assertIn("--size", blob, "the refusal has to name that argument:\n%s" % blob)
+            self.assertIn(text, blob, "the refusal has to name that size:\n%s" % blob)
+            self.assertEqual(proc.stdout, "", "a refusal is doing nothing at all: stdout must not hold half a screen of stuff\n%s" % proc.stdout)
+            self.assertFalse(os.path.exists(out), "the size was illegal and it still wrote a file: %s" % out)
 
     def test_a_size_without_a_path_is_named(self):
         #   "给了尺寸却没给去处"有两种拼法，两种都必须点名那条欠着的参数（新的那条是入口声明的
@@ -446,7 +449,7 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
                 proc = run_gui(*argv)
                 blob = text_of(proc)
                 self.assertEqual(proc.returncode, 2, blob)
-                self.assertIn("--output", blob, "尺寸无处可用时必须点名 --output：\n%s" % blob)
+                self.assertIn("--output", blob, "when the size has nowhere to go it has to name --output:\n%s" % blob)
                 self.assertEqual(proc.stdout, "", proc.stdout)
 
     def test_mixing_screenshot_with_another_mode_is_named(self):
@@ -457,9 +460,9 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
         proc = run_gui("--screenshot", out, "--smoke-test")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("--smoke-test", blob, "必须点名那个被混进来的模式：\n%s" % blob)
-        self.assertEqual(proc.stdout, "", "拒绝就是什么都没做：\n%s" % proc.stdout)
-        self.assertFalse(os.path.exists(out), "混用被拒时不许写文件：%s" % out)
+        self.assertIn("--smoke-test", blob, "it has to name the mode that was mixed in:\n%s" % blob)
+        self.assertEqual(proc.stdout, "", "a refusal is doing nothing at all:\n%s" % proc.stdout)
+        self.assertFalse(os.path.exists(out), "when the mix-up is refused it must not write a file: %s" % out)
 
 
 
@@ -478,9 +481,9 @@ class HelpPinsTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         for legacy in ("--screenshot ", "--screenshot-size WxH", "--rhi-probe", "--viewport-dump"):
             self.assertNotIn(legacy, proc.stdout,
-                             "第一段帮助里还有旧形态那一句 %r（它不再有任何解析器会比）" % legacy)
+                             "the first stage of the help still carries that old-shape sentence %r (nothing parses it any more)" % legacy)
         for entry in ("screenshot", "timeline_window", "viewport_render", "gizmo_window"):
-            self.assertIn(entry, proc.stdout, "第一段帮助的清单里少了入口 %r" % entry)
+            self.assertIn(entry, proc.stdout, "the list in the first stage of the help is missing the entry %r" % entry)
 
     def test_the_screenshot_entry_help_names_its_declared_parameters(self):
         proc = run_gui("--help", "screenshot")
@@ -488,12 +491,12 @@ class HelpPinsTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         for param in ("--output", "--size"):
             self.assertIn(param, proc.stdout,
-                          "截图那条入口自己的帮助里没有点名它的参数 %r：\n%s" % (param, blob))
-        self.assertIn("required", proc.stdout, "必填的那一个必须标出来：\n%s" % blob)
+                          "the help of the screenshot entry does not name its argument %r:\n%s" % (param, blob))
+        self.assertIn("required", proc.stdout, "the required one has to be marked:\n%s" % blob)
 
 
 
-@unittest.skipUnless(os.name == "nt", "gui_screenshot 这条任务只在 Windows 上有意义")
+@unittest.skipUnless(os.name == "nt", "the gui_screenshot task only makes sense on Windows")
 class GuiScreenshotTaskTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -506,10 +509,10 @@ class GuiScreenshotTaskTest(unittest.TestCase):
                             "PATH": os.pathsep.join([r"C:\Windows\system32", r"C:\Windows"]),
                             "QT_QPA_PLATFORM": None})
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, "bat 必须自己找到 Qt（PATH 里干干净净）：\n%s" % blob)
+        self.assertEqual(proc.returncode, 0, "the bat has to find Qt on its own (the PATH is scrubbed clean):\n%s" % blob)
         self.assertEqual(png_ihdr(out)[:2], (DEFAULT_WIDTH, DEFAULT_HEIGHT), blob)
         self.assertIn("platform=offscreen", blob,
-                      "没设 QT_QPA_PLATFORM 时 bat 默认 offscreen：\n%s" % blob)
+                      "without QT_QPA_PLATFORM set the bat defaults to offscreen:\n%s" % blob)
 
     def test_bat_passes_the_exe_exit_code_through(self):
         #   尺寸不合法现在是**入口的拒绝**（rc=2），不是 1：bat 只负责把 exe 的码原样传出来，
@@ -518,9 +521,9 @@ class GuiScreenshotTaskTest(unittest.TestCase):
         _rm(out)
         proc = run_task("--screenshot-size", "0x0", env={"MMDM_SCREENSHOT_OUT": out})
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, "bat 必须把 exe 的码原样传出来：\n%s" % blob)
-        self.assertIn("rc=2", blob, "bat 要报出 exe 交回来的那个码：\n%s" % blob)
-        self.assertFalse(os.path.exists(out), "失败不许留产物：%s" % out)
+        self.assertEqual(proc.returncode, 2, "the bat has to pass the exe exit code through unchanged:\n%s" % blob)
+        self.assertIn("rc=2", blob, "the bat has to report the code the exe handed back:\n%s" % blob)
+        self.assertFalse(os.path.exists(out), "a failure must not leave a product behind: %s" % out)
 
 
     def test_bat_refuses_an_explicitly_wrong_qt_root(self):
@@ -529,7 +532,7 @@ class GuiScreenshotTaskTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 4, blob)
         self.assertIn("has no bin", blob, blob)
-        self.assertIn(wrong, blob, "点名那个错的路径：\n%s" % blob)
+        self.assertIn(wrong, blob, "it has to name that wrong path:\n%s" % blob)
 
     def test_bat_names_a_missing_exe(self):
         proc = run_task(env={"MMDM_GUI_EXE": _p("no-such-mmdm_gui.exe")})
