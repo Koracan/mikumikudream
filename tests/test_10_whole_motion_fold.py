@@ -714,7 +714,7 @@ class InsertedLinkKeyCurvesTest(MmdmTestCase):
         source_keys = {(name, frame): rec for name, frame, rec in source}
         left_curves = record_curves(source_keys[("親", 0)])
         right_curves = record_curves(source_keys[("親", 20)])
-        self.assertNotEqual(left_curves, right_curves, "the curves of 亲@0 and 親@20 are the same => this criterion cannot catch right-neighbour-first")
+        self.assertNotEqual(left_curves, right_curves, "the curves of 親@0 and 親@20 are the same => this criterion cannot catch right-neighbour-first")
         self.assertNotEqual(right_curves, DEFAULT_KEY_CURVES, "the curve of 親@20 is the default curve => it cannot catch right-neighbour-first")
         checked = 0
         for name, frame, rec in product:
