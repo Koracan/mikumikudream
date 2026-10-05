@@ -559,7 +559,7 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
                          " were unreadable (%d of them)" % state["denials"])
         self.assertEqual(digest, hashlib.sha256(payload).hexdigest(), "hold for a while and read back, and it is not that batch of bytes")
         self.assertIn(path, transcript.getvalue(), "after the retry it did not report that path in the output (the unreadable was swallowed silently)")
-        self.assertIn("读不到", transcript.getvalue(), "after the retry it did not report it in the output (the unreadable was swallowed silently)")
+        self.assertIn("was unreadable", transcript.getvalue(), "after the retry it did not report it in the output (the unreadable was swallowed silently)")
 
     def test_a_product_that_never_comes_back_is_red_by_its_own_name(self):
         relative = self.write_product("read-back/never-comes-back.vmd", b"held for the whole read back")
