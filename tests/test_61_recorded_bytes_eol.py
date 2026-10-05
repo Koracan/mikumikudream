@@ -92,14 +92,14 @@ class RecordedBytesEolTest(unittest.TestCase):
         joined = "\n".join(bad)
         self.assertIn("assets/oracle/sample/oracle.jsonl", joined, "红的话必须点名具体路径：\n" + joined)
         self.assertIn("assets/oracle/sample/provenance.json", joined, joined)
-        self.assertIn("没有确定行尾", joined, joined)
+        self.assertIn("has no fixed line endings", joined, joined)
         self.assertIn("text eol=lf", joined, "红的话要告诉它该加哪种规则：\n" + joined)
 
     def test_ii_b_text_without_eol_is_red_too(self):
         self._write("assets/oracle/.gitattributes", "* text\n")
         bad, _table = self.guard.problems(self.root)
         joined = "\n".join(bad)
-        self.assertIn("规则不完整", joined, "只写 text 应该判红：\n" + joined)
+        self.assertIn("the rule for", joined, "只写 text 应该判红：\n" + joined)
         self.assertIn("text eol=lf", joined, joined)
 
     def test_iii_a_stale_entry_reds(self):
@@ -115,13 +115,13 @@ class RecordedBytesEolTest(unittest.TestCase):
         bad, _table = self.guard.problems(self.root)
         joined = "\n".join(bad)
         self.assertIn("profiles/stable.json", joined, joined)
-        self.assertIn("规则与清单不符", joined, joined)
+        self.assertIn("disagrees with the registry", joined, joined)
 
     def test_v_an_empty_list_reds(self):
         self.guard.RECORDED = []
         bad, _table = self.guard.problems(self.root)
         self.assertTrue(bad, "空清单居然绿了")
-        self.assertIn("清单是空的", "\n".join(bad))
+        self.assertIn("the registry is empty", "\n".join(bad))
 
     def test_vi_the_recorded_profile_carries_the_new_field_set_with_crlf(self):
         """重锚：被记账的那份 profile 在格式升版里长了（schema/version 升到 /2，加了 preroll 两段长度），

@@ -62,7 +62,7 @@ class Sha256SingleImplementationTest(unittest.TestCase):
         rc, out = run_guard(self.root)
         self.assertEqual(0, rc, "干净副本就应该绿（前提不成立）：\n" + out)
         self.assertIn("[OK]", out)
-        self.assertIn("命中 %d 个文件" % (len(self.allowed) + len(self.exemptions)), out)
+        self.assertIn("%d files hit" % (len(self.allowed) + len(self.exemptions)), out)
 
     def test_a_new_bare_implementation_in_tools_is_red_and_names_the_line(self):
         self._write("tools/new_helper.py",
@@ -71,7 +71,7 @@ class Sha256SingleImplementationTest(unittest.TestCase):
                     "    return " + BARE + "blob).hexdigest()" + chr(10))
         rc, out = run_guard(self.root)
         self.assertNotEqual(0, rc, "新长出一处裸实现却没红：\n" + out)
-        self.assertIn("[A] 未登记的裸实现：tools/new_helper.py:4:", out,
+        self.assertIn("[A] an unregistered raw implementation: tools/new_helper.py:4:", out,
                       "红的话必须点名 文件:行：\n" + out)
 
     def test_replacing_the_bare_call_with_the_shared_helper_stays_green(self):
@@ -90,7 +90,7 @@ class Sha256SingleImplementationTest(unittest.TestCase):
         self._write(victim, original.replace(BARE, "hashing." + "sha256_bytes("))
         rc, out = run_guard(self.root)
         self.assertNotEqual(0, rc, "豁免的实现在文件里没了却没红：\n" + out)
-        self.assertIn("[B] 豁免登记与实际不符：%s" % victim, out,
+        self.assertIn("[B] an exemption entry does not match reality: %s" % victim, out,
                       "红的话必须点名那条登记：\n" + out)
 
     def test_an_exemption_pointing_at_a_deleted_file_is_red(self):
@@ -98,7 +98,7 @@ class Sha256SingleImplementationTest(unittest.TestCase):
         os.remove(self._path(victim))
         rc, out = run_guard(self.root)
         self.assertNotEqual(0, rc, "豁免指向的文件不见了却没红：\n" + out)
-        self.assertIn("[C] 豁免登记指向的文件不在扫描面上：%s" % victim, out, out)
+        self.assertIn("[C] an exemption entry points at a file that is not on the scan surface: %s" % victim, out, out)
 
 
 if __name__ == "__main__":
