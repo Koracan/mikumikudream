@@ -262,7 +262,7 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
 
     def test_invariant_catches_one_camera_key_added_to_a_model_motion(self):
         pristine = copy.deepcopy(self.fresh_manifest)
-        self.assertEqual([], channel_problems(pristine), "先决条件：原始 manifest 必须干净")
+        self.assertEqual([], channel_problems(pristine), "precondition: the original manifest has to be clean")
         target = "ik-toggle-off-nocam.vmd"
         for entry in pristine["fixtures"]:
             if entry["path"].endswith("/" + target):
@@ -275,7 +275,7 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
             self.fail("manifest 里找不到 " + target)
 
         problems = channel_problems(pristine)
-        self.assertTrue(problems, "给模型动作加了相机段，判据却没红 —— 这条不变量是空的")
+        self.assertTrue(problems, "a camera section was added to the model motion and the criterion did not go red -- this invariant is empty")
         joined = " ".join(problems)
         self.assertIn(target, joined)
         self.assertIn("model_motion", joined)
@@ -290,7 +290,7 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
         else:
             self.fail("manifest 里找不到 " + target)
         problems = channel_problems(tampered)
-        self.assertTrue(problems, "撤掉登记后判据没红 —— 逃生门是敞开的")
+        self.assertTrue(problems, "after removing the registration the criterion did not go red -- the escape hatch is open")
         self.assertIn("没有 pollution 记账", " ".join(problems))
 
     def test_known_violations_are_exactly_the_frozen_nine(self):
@@ -298,7 +298,7 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
         registered = {name for name, entry in entries.items() if entry.get("pollution")}
         self.assertEqual(set(KNOWN_VIOLATIONS), registered)
         frozen = frozen_registry(self.committed_manifest)
-        self.assertEqual(sorted(KNOWN_VIOLATIONS), sorted(frozen), "冻结登记必须逐份带上冻结值")
+        self.assertEqual(sorted(KNOWN_VIOLATIONS), sorted(frozen), "a frozen registration has to carry the frozen value entry by entry")
         for name in sorted(KNOWN_VIOLATIONS):
             entry = entries[name]
             self.assertEqual("model_motion", entry["vmd_kind"], name)
@@ -340,7 +340,7 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
     def test_nocam_fixtures_are_byte_identical_to_the_files_the_ground_truth_consumed(self):
         ground = require_ground_files(GROUND_CONSUMED_REL)
         self.assertEqual([], ground_identity_problems(COMMITTED, ground),
-                         "仓库样机与真值消费过的那份文件不再逐字节相同 —— 真值对这份样机不再适用")
+                         "the repository sample model and the file the ground truth consumed are no longer byte-for-byte identical -- the ground truth no longer applies to this sample")
         entries = vmd_entries(self.committed_manifest)
         for name, path in sorted(ground.items()):
             self.assertEqual(sha256_of(path), entries[name]["sha256"], name + " 的 manifest 记账对不上")
@@ -352,14 +352,14 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
                 copy = os.path.join(tmp, "ground-" + name)
                 shutil.copyfile(os.path.join(COMMITTED, name), copy)
                 synthetic[name] = copy
-            self.assertEqual([], ground_identity_problems(COMMITTED, synthetic), "先决条件：副本必须干净")
+            self.assertEqual([], ground_identity_problems(COMMITTED, synthetic), "precondition: the copy has to be clean")
             target = "ik-toggle-on-nocam.vmd"
             mutated = bytearray(read_bytes(synthetic[target]))
             mutated[20] ^= 0x01
             with open(synthetic[target], "wb") as handle:
                 handle.write(mutated)
             problems = ground_identity_problems(COMMITTED, synthetic)
-            self.assertTrue(problems, "改了一个字节却没红 —— 这条字节同一性断言是空的")
+            self.assertTrue(problems, "one byte was changed and it did not go red -- this byte-identity assertion is empty")
             self.assertIn(target, " ".join(problems))
 
     def test_ground_checks_are_red_when_the_file_is_missing_and_skip_when_the_site_is_absent(self):
@@ -394,13 +394,13 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
             self.assertEqual(3, a["camera_count"])
             self.assertEqual(0, b["camera_count"])
             self.assertEqual(a["camera_count_offset"], b["camera_count_offset"],
-                             "相机段之前的布局必须一致")
+                             "the layout before the camera section has to agree")
             prefix = a["camera_count_offset"]
             self.assertEqual(with_camera[:prefix], without[:prefix],
-                             "前缀（头 + 骨键 + 形态键）必须逐字节相同")
+                             "the prefix (header + bone keys + morph keys) has to be byte-for-byte identical")
             self.assertEqual(with_camera[a["camera_end"]:], without[b["camera_end"]:],
-                             "相机段之后的后缀（light/shadow/ik）必须逐字节相同")
-            self.assertEqual(183, a["camera_end"] - a["camera_start"], "差的必须正好是 3 条相机键")
+                             "the suffix after the camera section (light/shadow/ik) has to be byte-for-byte identical")
+            self.assertEqual(183, a["camera_end"] - a["camera_start"], "the difference has to be exactly the 3 camera keys")
             self.assertEqual(183, len(with_camera) - len(without))
             self.assertEqual(3, int.from_bytes(with_camera[prefix:prefix + 4], "little"))
             self.assertEqual(0, int.from_bytes(without[prefix:prefix + 4], "little"))
@@ -408,31 +408,31 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
     def test_nocam_pair_differs_only_in_the_ik_enable_bits(self):
         on = read_bytes(os.path.join(COMMITTED, "ik-toggle-on-nocam.vmd"))
         off = read_bytes(os.path.join(COMMITTED, "ik-toggle-off-nocam.vmd"))
-        self.assertEqual(len(on), len(off), "两份 -nocam 的长度必须相同")
+        self.assertEqual(len(on), len(off), "the two -nocam files have to have the same length")
         layout = vmd_layout(on)
         self.assertEqual(3, layout["ik_count"])
-        self.assertEqual(layout["total"], layout["end"], "VMD 必须被完整读完")
+        self.assertEqual(layout["total"], layout["end"], "the VMD has to be read to the end")
         diffs = [index for index in range(len(on)) if on[index] != off[index]]
         self.assertEqual(layout["ik_enable_offsets"], diffs,
-                         "差异必须**只**落在 IK 段的 enabled 字节上")
+                         "the difference must land **only** on the enabled byte of the IK section")
         for index in diffs:
-            self.assertEqual(1, on[index], "on 那份的 IK 位必须是 1")
-            self.assertEqual(0, off[index], "off 那份的 IK 位必须是 0")
+            self.assertEqual(1, on[index], "the IK bit of the on copy has to be 1")
+            self.assertEqual(0, off[index], "the IK bit of the off copy has to be 0")
 
     def test_camera_only_fixture_carries_the_real_camera_keys(self):
         path = os.path.join(COMMITTED, "camera-only.vmd")
         cameras, ik_keys, consumed, total = t02.read_vmd_tracks(path)
-        self.assertEqual(consumed, total, "相机段之后的字节没有对上（VMD 没被完整读完）")
-        self.assertEqual([], ik_keys, "相机动作里不该有 IK 段")
-        self.assertEqual([0, 15, 30], [camera["frame"] for camera in cameras], "相机帧号不是稀疏分布")
+        self.assertEqual(consumed, total, "the bytes after the camera section do not line up (the VMD was not read to the end)")
+        self.assertEqual([], ik_keys, "a camera motion should hold no IK section")
+        self.assertEqual([0, 15, 30], [camera["frame"] for camera in cameras], "the camera frame numbers are not a sparse distribution")
         self.assertTrue(any(abs(camera["distance"] + 40.0) < 1e-5 for camera in cameras),
-                        "没有非默认距离 -40")
-        self.assertTrue(any(camera["fov"] == 45 for camera in cameras), "没有非默认视野角 45")
-        self.assertGreater(len({camera["position"] for camera in cameras}), 1, "相机位置没有变化")
-        self.assertGreater(len({camera["rotation"] for camera in cameras}), 1, "相机旋转没有变化")
+                        "there is no non-default distance -40")
+        self.assertTrue(any(camera["fov"] == 45 for camera in cameras), "there is no non-default field of view 45")
+        self.assertGreater(len({camera["position"] for camera in cameras}), 1, "the camera position did not change")
+        self.assertGreater(len({camera["rotation"] for camera in cameras}), 1, "the camera rotation did not change")
         default_block = bytes([20, 20, 107, 107] * 6)
         self.assertTrue(any(camera["interp"] != default_block for camera in cameras),
-                        "相机插值块全是默认值")
+                        "the camera interpolation block is all default values")
 
 
     def test_no_vmd_mixes_bone_keys_with_camera_keys(self):

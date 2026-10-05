@@ -510,9 +510,9 @@ class FixtureHangTest(unittest.TestCase):
         modes = bone_rigid_modes(self.model)
         root = self.chain["root"]
         parent = self.model["bones"][root]["parent"]
-        self.assertEqual(modes[root], MODE_PHYSICS_AND_BONE, "链根不是 mode 2")
+        self.assertEqual(modes[root], MODE_PHYSICS_AND_BONE, "the chain root is not mode 2")
         self.assertEqual(modes[parent], MODE_FOLLOW_BONE,
-                         "链根的父骨不是「随骨」（模式 0）—— 它不是那根会弯的父骨")
+                         "the parent bone of the chain root is not the follow bone (mode 0) -- it is not that bending parent")
         self.assertEqual([self.model["bones"][index]["name"] for index in self.chain["judged"]],
                          ["リンク1", "リンク2", "リンク3", "リンク4"])
         for index in self.chain["judged"]:
@@ -545,23 +545,23 @@ class FixtureHangTest(unittest.TestCase):
             first = handle.read()
         with open(absolute(CONTROL_MODEL), "rb") as handle:
             second = handle.read()
-        self.assertEqual(len(first), len(second), "两份 PMX 的长度不同")
+        self.assertEqual(len(first), len(second), "the two PMX files have different lengths")
         diffs = [offset for offset in range(len(first)) if first[offset] != second[offset]]
         self.assertEqual(len(diffs), 5, "两份 PMX 的字节差不是 5 个：%d（%r）" % (len(diffs), diffs))
         pairs = sorted({(first[offset], second[offset]) for offset in diffs})
         self.assertEqual(pairs, [(MODE_PHYSICS_AND_BONE, MODE_PHYSICS)],
                          "差的不是「第一份 mode 2、第二份 mode 1」那 5 个字节，是 %r" % (pairs,))
-        self.assertEqual(self.model["bones"], self.control_model["bones"], "两份的骨段不同")
-        self.assertEqual(self.model["joints"], self.control_model["joints"], "两份的关节段不同")
+        self.assertEqual(self.model["bones"], self.control_model["bones"], "the bone sections of the two differ")
+        self.assertEqual(self.model["joints"], self.control_model["joints"], "the joint sections of the two differ")
         strip_mode = lambda bodies: [{key: value for key, value in body.items() if key != "mode"}
                                      for body in bodies]
         self.assertEqual(strip_mode(self.model["rigid_bodies"]), strip_mode(self.control_model["rigid_bodies"]),
-                         "两份的刚体段除模式外还有别的差别")
+                         "the rigid-body sections of the two differ in more than the mode")
         self.assertEqual([body["mode"] for body in self.control_model["rigid_bodies"]],
                          [MODE_FOLLOW_BONE, MODE_PHYSICS, MODE_PHYSICS, MODE_PHYSICS, MODE_PHYSICS,
                           MODE_PHYSICS])
         self.assertEqual(sha256_of(absolute(FIXTURE_MOTION)), sha256_of(absolute(CONTROL_MOTION)),
-                         "两份的动作不是逐字节相同（那两臂就不止差模式字节了）")
+                         "the two motions are not byte-for-byte identical (then the two arms differ by more than the mode byte)")
 
     def test_the_default_run_is_the_profile_physics(self):
         """仪器自证：物理开那一跑真的是 profile 的物理（默认预滚、2 个子步）。"""
@@ -681,8 +681,8 @@ class RealAssetHangTest(unittest.TestCase):
                  sum(len(chain["judged"]) for chain in self.mode2),
                  "、".join("%s(%d 节, 角刚度 %s)" % (chain["names"][0], len(chain["members"]),
                                                     chain["stiffness"]) for chain in self.mode2)))
-        self.assertEqual(len(self.mode2), 12, "mode 2 的链数变了（这份资产是被 sha 钉住的那一份）")
-        self.assertEqual(sum(len(chain["judged"]) for chain in self.mode2), 22, "「链根以下的 mode 2 骨」总数变了")
+        self.assertEqual(len(self.mode2), 12, "the number of mode 2 chains changed (this asset is the one pinned by sha)")
+        self.assertEqual(sum(len(chain["judged"]) for chain in self.mode2), 22, "the total number of mode 2 bones below the chain root changed")
         free = [chain for chain in self.judged_chains()
                 if chain["stiffness"] is not None and chain["stiffness"] <= FREE_ANGULAR_STIFFNESS]
         self.assertEqual([chain["names"][0] for chain in free], ["ﾈｸﾀｲ１"],
@@ -730,7 +730,7 @@ class RealAssetHangTest(unittest.TestCase):
         """
         free = [chain for chain in self.judged_chains()
                 if chain["stiffness"] is not None and chain["stiffness"] <= FREE_ANGULAR_STIFFNESS]
-        self.assertTrue(free, "「角弹簧自由」这条口径没选出任何链 —— 这条判据是空的")
+        self.assertTrue(free, "the angular-spring-free rule selected no chain at all -- this criterion is empty")
         bad = []
         for chain in free:
             rows = measure_directions(self.model, self.on, chain, STEADY)
@@ -755,7 +755,7 @@ class RealAssetHangTest(unittest.TestCase):
         hair = [chain for chain in self.judged_chains()
                 if len(chain["members"]) >= LONG_CHAIN_BONES
                 and chain["stiffness"] is not None and chain["stiffness"] > FREE_ANGULAR_STIFFNESS]
-        self.assertTrue(hair, "长链里没有「角弹簧不自由」的链 —— 髪那一条口径是空的")
+        self.assertTrue(hair, "there is no "angular spring not free" chain among the long chains -- that rule is empty")
         bad = []
         for chain in hair:
             indices = tail_of(chain, HAIR_TAIL_BONES)
@@ -780,7 +780,7 @@ class RealAssetHangTest(unittest.TestCase):
         缺的正是把 mode 2 的骨自己也放回这条求导链上）。
         """
         controls = [chain for chain in self.mode1 if len(chain["members"]) >= SHORT_CHAIN_BONES]
-        self.assertTrue(controls, "mode 1 里没有可判的链 —— 这条控制臂是空的")
+        self.assertTrue(controls, "there is no judgeable chain in mode 1 -- this control arm is empty")
         tips = []
         for chain in controls:
             tips.append(chain_end_row(self.model, self.on, self.off, chain, STEADY, REAL_CHAIN_END_UNITS))
