@@ -71,7 +71,7 @@ def run_gui(*argv, **kwargs):
     `test_13_gui_shell` 里；票 18 第 1 项）：读数只由被测二进制与那一行 argv 决定。"""
     timeout = kwargs.pop("timeout", 600)
     if kwargs:
-        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_gui got an unexpected keyword argument: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -205,7 +205,7 @@ def patch_pairs(pairs, victim, anchor, replacement):
             out.append((rel, text))
             continue
         if anchor not in text:
-            raise AssertionError("反证的锚点不在 %s 里（判据与代码脱钩了）：%r" % (victim, anchor))
+            raise AssertionError("the counter-evidence anchor is not in %s (the criterion has come adrift from the code): %r" % (victim, anchor))
         out.append((rel, text.replace(anchor, replacement, 1)))
     return out
 
@@ -218,7 +218,7 @@ def prose_conclusion_offenders(pairs):
         no_comments, code_only = lex_lines(text)
         for index, line in enumerate(no_comments, start=1):
             if REWIND_PROSE in line:
-                offenders.append("%s:%d 命中散文 %r（消费方不许认识这句话）"
+                offenders.append("%s:%d matched the prose %r (the consumer must not know this sentence)"
                                  % (rel, index, REWIND_PROSE))
         for index, line in enumerate(code_only):
             if "warnings" not in line:
@@ -233,8 +233,8 @@ def prose_conclusion_offenders(pairs):
                 if hit is not None:
                     break
             if hit is not None:
-                offenders.append("%s:%d 命中对 warnings 的子串搜索（%r 在第 %d 行）："
-                                 "换一个针也还是散文结论" % (rel, index + 1, hit[0], hit[1]))
+                offenders.append("%s:%d matched a substring search on warnings（%r 在第 %d 行）："
+                                 "(another needle still lands on the prose conclusion)" % (rel, index + 1, hit[0], hit[1]))
     return offenders
 
 
@@ -243,11 +243,11 @@ def missing_flag_readers(pairs):
     seen = {rel for rel, _text in pairs}
     for rel in CONSUMER_FILES:
         if rel not in seen:
-            problems.append("%s 不在扫描面上（判据扫了个空就是没分辨力）" % rel)
+            problems.append("%s is not on the scan surface (a criterion that scans an empty set has no discriminating power)" % rel)
             continue
         text = dict(pairs)[rel]
         if REWIND_FLAG not in "".join(lex_lines(text)[1]):
-            problems.append("%s 里没有读 %s：结论不是从标志来的" % (rel, REWIND_FLAG))
+            problems.append("%s does not read %s: the verdict does not come from the flag" % (rel, REWIND_FLAG))
     return problems
 
 
@@ -261,9 +261,9 @@ def concrete_type_offenders(pairs):
         _no_comments, code_only = lex_lines(text)
         for index, line in enumerate(code_only, start=1):
             if IMPL_HEADER in line:
-                offenders.append("%s:%d 消费方 include 了实现头 %s" % (rel, index, IMPL_HEADER))
+                offenders.append("%s:%d the consumer includes the implementation header %s" % (rel, index, IMPL_HEADER))
             if CONCRETE_TYPE in line:
-                offenders.append("%s:%d 消费方点名了具体实现类型 %s（downcast 的口子）"
+                offenders.append("%s:%d the consumer names the concrete implementation type %s (the downcast back door)"
                                  % (rel, index, CONCRETE_TYPE))
     return offenders
 
@@ -281,30 +281,30 @@ class RewindIsAFlagNotProseTest(unittest.TestCase):
                                   ("纯向前", cls.forward_proc, cls.forward),
                                   ("profile=none", cls.off_proc, cls.off)):
             if proc.returncode != 0 or data is None:
-                raise AssertionError("%s 那一次时间轴转储失败：\n%s\n%s"
+                raise AssertionError("%s that timeline dump run failed:\n%s\n%s"
                                      % (label, text_of(proc), proc.stderr))
 
     def test_scrubbing_backwards_reports_the_world_rebuilt_from_the_start_frame(self):
         self.assertEqual([s["frame"] for s in self.back["requests"]], [12, 8])
         first, second = self.back["requests"]
-        self.assertFalse(first["rewound"], "第一次（帧 12）是纯向前，不该报回溯：%r" % (first,))
+        self.assertFalse(first["rewound"], "the first one (frame 12) is purely forward and must not report a rewind: %r" % (first,))
         self.assertTrue(second["rewound"],
-                        "往回擦到帧 8，步进器报告里必须有 world_rewound 标志：%r" % (second,))
+                        "after scrubbing back to frame 8 the stepper report must carry the world_rewound flag: %r" % (second,))
         self.assertEqual(second["world_frame_before"], 12, second)
         self.assertEqual(second["world_frame_after"], 8, second)
         self.assertGreaterEqual(self.back["rewinds"], 1, self.back.get("log"))
         self.assertFalse(second["frame_mismatch"],
-                         "重建之后同一帧的字节必须逐位相同：%r" % (second,))
+                         "after the rebuild the bytes of the same frame have to be identical bit for bit: %r" % (second,))
         self.assertTrue(second["physics_advanced"], second)
 
     def test_a_forward_only_request_is_not_a_rewind_but_does_advance_physics(self):
         self.assertEqual([s["frame"] for s in self.forward["requests"]], [0, 4])
         for sample in self.forward["requests"]:
             self.assertFalse(sample["rewound"],
-                             "纯向前的请求没有重建世界，rewound 不许为真：%r" % (sample,))
+                             "a purely forward request does not rebuild the world, so rewound must not be true: %r" % (sample,))
             self.assertTrue(sample["physics_advanced"],
-                            "负控要证明 rewound 不是「物理开着」的同义语，"
-                            "所以这一路上物理必须真的推进过：%r" % (sample,))
+                            "the negative control has to show rewound is not a synonym of physics-on, "
+                            "so physics really has to have advanced along the way：%r" % (sample,))
         self.assertEqual(self.forward["rewinds"], 0)
 
     def test_physics_off_answers_the_same_questions_with_false(self):
@@ -330,16 +330,16 @@ def cli_exe():
     if explicit:
         if os.path.isfile(explicit):
             return explicit
-        raise AssertionError("$MMDM_EXE 显式指定了，但它不是一个文件：%s（显式指定却指空 = 红）" % explicit)
+        raise AssertionError("$MMDM_EXE was given explicitly but it is not a file: %s (an explicit value that points at nothing is a red)" % explicit)
     if os.path.isfile(fallback):
         return fallback
     raise unittest.SkipTest(
-        "缺 %s（这条判据要在 CLI 上跑 physics_probe 的注入缝）。\n"
-        "     找过的候选（按顺序）：\n"
+        "%s is missing (this criterion has to run the physics_probe injection seam on the CLI).\n"
+        "     candidates searched (in order):\n"
         "       1) $MMDM_EXE -> %s\n"
-        "       2) %s -> 不存在\n"
+        "       2) %s -> missing\n"
         "     怎么补：mise run build（`MMDM_QT_ROOT=<Qt 安装根>`）"
-        % (fallback, "<未设置>", fallback))
+        % (fallback, "<not set>", fallback))
 
 
 def probe_run(name, *argv):
@@ -373,7 +373,7 @@ class TheWorldProvesHowFarTheFrameAdvancedTest(unittest.TestCase):
         for mode in ("none", "zero-step-seconds", "plus-one-ulp"):
             proc, data = probe_run("steps-" + mode, "--inject_substep", mode)
             if proc.returncode != 0 or data is None:
-                raise AssertionError("physics_probe --inject_substep %s 失败：\n%s\n%s"
+                raise AssertionError("physics_probe --inject_substep %s failed:\n%s\n%s"
                                      % (mode, text_of(proc), proc.stderr))
             cls.runs[mode] = data
 
@@ -384,8 +384,8 @@ class TheWorldProvesHowFarTheFrameAdvancedTest(unittest.TestCase):
     def test_a_normal_run_asks_for_and_walks_the_same_number_of_steps(self):
         requested, walked = self._counters("none")
         self.assertEqual(requested, PROBE_FRAMES * PROBE_SUBSTEPS,
-                         "驱动器自己的账是 frames*N：%r" % (requested,))
-        self.assertGreater(walked, requested, "stepper_steps 含预滚那一栏：%r" % (walked,))
+                         "the driver's own accounting is frames*N: %r" % (requested,))
+        self.assertGreater(walked, requested, "stepper_steps holds the preroll column: %r" % (walked,))
         # 正控的另一半：dt = 固定步 + 1ulp 不许把这一步吃掉（边界上世界仍然恰好走一步）。
         self.assertEqual(self._counters("plus-one-ulp")[1], walked,
                          "one digit past the fixed step makes the world take one step fewer: the accounting is sensitive to the fixed-step boundary")
@@ -394,11 +394,11 @@ class TheWorldProvesHowFarTheFrameAdvancedTest(unittest.TestCase):
         requested, walked = self._counters("none")
         zero_requested, zero_walked = self._counters("zero-step-seconds")
         self.assertEqual(zero_requested, requested,
-                         "注入只改世界走没走，不改驱动器请求了几步：%r vs %r"
+                         "the injection only changes whether the world moved, not how many steps the driver asked for: %r vs %r"
                          % (zero_requested, requested))
         self.assertEqual(zero_walked, walked - 1,
-                         "dt=0 的那一个子步世界一步都没走，报告却把它算成走过了"
-                         "（账本必须是世界说的，不是 ++ 出来的）：%r vs %r"
+                         "the dt=0 substep moved the world not at all, yet the report counts it as having moved"
+                         "(the ledger has to be what the world says, not what ++ produced)：%r vs %r"
                          % (zero_walked, walked))
 
 
@@ -410,7 +410,7 @@ class CrossLayerPassesFlagsNotProseTest(unittest.TestCase):
         self.assertEqual(missing_flag_readers(pairs), [])
         for rel, text in pairs:
             self.assertGreater(len("".join(lex_lines(text)[1])), 5000,
-                               "%s 读到的代码太少，扫描器可能读错了文件" % rel)
+                               "%s it read too little code, the scanner may have read the wrong file" % rel)
 
     def test_putting_the_prose_match_back_into_the_gui_is_red_and_names_the_line(self):
         pairs = load_pairs(ROOT, CONSUMER_FILES)
@@ -426,7 +426,7 @@ class CrossLayerPassesFlagsNotProseTest(unittest.TestCase):
         offenders = prose_conclusion_offenders(patched)
         self.assertTrue(any(o.startswith("src/gui/timeline.cpp:") and REWIND_PROSE in o
                             for o in offenders),
-                        "把散文匹配放回 GUI 却没红：%r" % (offenders,))
+                        "putting the prose match back into the GUI did not go red: %r" % (offenders,))
 
     def test_a_paraphrased_needle_is_red_too(self):
         pairs = load_pairs(ROOT, CONSUMER_FILES)
@@ -439,19 +439,19 @@ class CrossLayerPassesFlagsNotProseTest(unittest.TestCase):
         offenders = prose_conclusion_offenders(patched)
         self.assertTrue(any(o.startswith("src/eval/eval_probe_operator.cpp:") and "warnings" in o
                             for o in offenders),
-                        "换一个针的散文结论没被抓住（判据只认那一句原文）：%r" % (offenders,))
+                        "the prose conclusion under a different needle was not caught (the criterion only knows that one sentence): %r" % (offenders,))
 
 
 class PhysicsOffSharesTheSameInterfaceTest(unittest.TestCase):
     def test_the_concrete_stepper_is_named_only_by_its_own_two_files(self):
         rels = source_files(ROOT)
         self.assertGreaterEqual(len(rels), 150,
-                                "只扫到 %d 个 src/**/*.{cpp,h}：扫描器漏了整个目录" % len(rels))
+                                "it only scanned %d src/**/*.{cpp,h} files: the scanner missed a whole directory" % len(rels))
         for rel in IMPL_ALLOWED:
-            self.assertIn(rel, rels, "%s 不在扫到的清单里" % rel)
+            self.assertIn(rel, rels, "%s is not in the scanned listing" % rel)
         offenders = concrete_type_offenders(load_pairs(ROOT, rels))
         self.assertEqual(offenders, [],
-                         "消费方又长出了一条通向具体实现的路（物理开/关不再共用同一接口）：\n"
+                         "the consumer grew another path to the concrete implementation (physics on/off no longer share one interface):\n"
                          + "\n".join(offenders))
         # 防空洞：那两个文件里必须真的出现，否则「只许它们出现」是空的。
         allowed_text = "".join(text for _rel, text in load_pairs(ROOT, IMPL_ALLOWED))
@@ -471,7 +471,7 @@ class PhysicsOffSharesTheSameInterfaceTest(unittest.TestCase):
         offenders = concrete_type_offenders(patched)
         self.assertTrue(any(o.startswith("src/bake/bake_operator.cpp:") and CONCRETE_TYPE in o
                             for o in offenders),
-                        "把 downcast 放回消费方却没红：%r" % (offenders,))
+                        "putting the downcast back into the consumer did not go red: %r" % (offenders,))
 
 
 # ------------------------------------------------------------------ 判据：非有限值必须可见
@@ -514,19 +514,19 @@ class ANonFiniteMeasurementIsVisibleTest(unittest.TestCase):
         cls.clean = feasibility_counts(text_of(cls.clean_proc))
         cls.nan = feasibility_counts(text_of(cls.nan_proc))
         if cls.clean is None or cls.nan is None:
-            raise AssertionError("读不到 feasibility 那一行：\n%s" % text_of(cls.clean_proc))
+            raise AssertionError("cannot read the feasibility line:\n%s" % text_of(cls.clean_proc))
 
     def test_the_clean_run_reports_the_asset_s_own_violations(self):
         violating, judged = self.clean
-        self.assertEqual(judged, 5, "chain-hang 有 5 个关节：%r" % (self.clean,))
+        self.assertEqual(judged, 5, "chain-hang has 5 joints: %r" % (self.clean,))
         self.assertLess(violating, judged,
-                        "干净那一跑必须留下不越界的关节，否则这条判据看不见差异：%r" % (self.clean,))
+                        "the clean run must leave joints that do not go out of bounds, otherwise this criterion cannot see a difference: %r" % (self.clean,))
 
     def test_a_nan_measurement_is_counted_as_out_of_range(self):
         self.assertEqual(self.nan[1], self.clean[1],
-                         "注入不许改变「判过的关节数」：%r vs %r" % (self.nan, self.clean))
+                         "the injection must not change the number of judged joints: %r vs %r" % (self.nan, self.clean))
         self.assertEqual(self.nan[0], self.clean[0] + 1,
-                         "NaN 被读成「在盒内」了：零容差的盒子里它必须算越界（%r vs %r）"
+                         "a NaN was read as inside the box: in a zero-tolerance box it has to count as out of bounds (%r vs %r)"
                          % (self.nan, self.clean))
         self.assertIn("--corrupt_nan 1", text_of(self.nan_proc),
                       "the injection has to name itself (otherwise this run looks like a normal one)")
@@ -592,7 +592,7 @@ def nonfinite_writeback_probe(name, model=None, red_arm=False):
 def nonfinite_channel_reading(report, frame=0, bone=NONFINITE_BONE):
     """姿态通道里那根骨那一帧的读数（就是步进器 report().bones 那一份）。"""
     reading = report["frames"][frame]["bones"][bone]
-    assert len(reading) == NONFINITE_CHANNEL_SIZE, "姿态通道的读数形状变了：%r" % (reading,)
+    assert len(reading) == NONFINITE_CHANNEL_SIZE, "the shape of the pose-channel reading changed: %r" % (reading,)
     return reading
 
 
@@ -619,50 +619,50 @@ class TheWriteBackEndHasANonFiniteGateTest(unittest.TestCase):
         cls.gated_proc, cls.gated = nonfinite_writeback_probe("writeback-gated", model=cls.injected)
         cls.red_proc, cls.red = nonfinite_writeback_probe("writeback-red", model=cls.injected, red_arm=True)
         cls.clean_proc, cls.clean = nonfinite_writeback_probe("writeback-clean")
-        for label, proc, report in (("闸门那一跑", cls.gated_proc, cls.gated),
-                                    ("红臂那一跑", cls.red_proc, cls.red),
-                                    ("不注入的正控", cls.clean_proc, cls.clean)):
+        for label, proc, report in (("the gated run", cls.gated_proc, cls.gated),
+                                    ("the red-arm run", cls.red_proc, cls.red),
+                                    ("the non-injected positive control", cls.clean_proc, cls.clean)):
             if report is None:
-                raise AssertionError("%s 没有写出 --output（rc=%s）：\n%s"
+                raise AssertionError("%s did not write --output (rc=%s):\n%s"
                                      % (label, proc.returncode, text_of(proc)[:1200]))
 
     def test_the_gate_names_the_body_and_the_bone_it_refused(self):
         text = text_of(self.gated_proc)
         self.assertIn(NONFINITE_GATE_LINE, text,
-                      "闸门没有点名它拒了什么（这条判据就是「点名」那一半）：\n" + text[:2000])
+                      "the gate did not name what it refused (naming is the half this criterion judges):\n" + text[:2000])
         line = [row for row in text.splitlines() if NONFINITE_GATE_LINE in row][0]
         for token in ("rigid body 1", NONFINITE_BODY, "bone %d" % NONFINITE_BONE, "mode physics",
                       "frame 0", "NOT finite"):
-            self.assertIn(token, line, "判词里缺 %r：\n%s" % (token, line))
+            self.assertIn(token, line, "the verdict is missing %r:\n%s" % (token, line))
         self.assertNotIn(NONFINITE_GATE_LINE, text_of(self.clean_proc),
                          "the run without the injection reported the gate too -- that means the gate is not triggered by the injection")
 
     def test_the_pose_channel_keeps_the_finite_fk_pose(self):
         reading = nonfinite_channel_reading(self.gated)
-        self.assertFalse(reading[7], "闸门放行了：这一根骨还被标成 physics_driven：%r" % (reading,))
+        self.assertFalse(reading[7], "the gate let it through: this bone is still marked physics_driven: %r" % (reading,))
         self.assertTrue(all(float(component) == float(component) for component in reading[:7]),
-                        "姿态通道里留下了 NaN：%r" % (reading,))
+                        "a NaN was left in the pose channel: %r" % (reading,))
         self.assertAlmostEqual(quat_length(reading), 1.0, places=6,
-                               msg="闸门之后剩下的必须是一个真的姿态（单位四元数）：%r" % (reading,))
+                               msg="what remains after the gate has to be a real pose (a unit quaternion): %r" % (reading,))
         self.assertGreater(abs(reading[1]), 1.0e-3,
-                           "FK 姿态的位置应当是非零的（否则「没写回」与「写回了 0」分不开）：%r" % (reading,))
+                           "the position of the FK pose has to be non-zero (otherwise not-written-back and wrote-back-zero cannot be told apart): %r" % (reading,))
 
     def test_the_clean_run_proves_the_write_back_normally_happens(self):
         reading = nonfinite_channel_reading(self.clean)
         self.assertTrue(reading[7],
-                        "不注入的那一跑里这颗刚体本该照常写回（否则上面那条「没写回」没有分辨力）：%r"
+                        "in the non-injected run this rigid body has to be written back as usual (otherwise the not-written-back criterion above has no discriminating power): %r"
                         % (reading,))
 
     def test_without_the_gate_the_non_finite_lands_in_the_channel(self):
         text = text_of(self.red_proc)
-        self.assertNotIn(NONFINITE_GATE_LINE, text, "开关设了却还在报闸门：\n" + text[:1200])
+        self.assertNotIn(NONFINITE_GATE_LINE, text, "the switch was set yet the gate is still reported:\n" + text[:1200])
         reading = nonfinite_channel_reading(self.red)
-        self.assertTrue(reading[7], "去掉闸门之后写回没有发生：%r" % (reading,))
+        self.assertTrue(reading[7], "with the gate removed the write-back did not happen: %r" % (reading,))
         self.assertNotAlmostEqual(quat_length(reading), 1.0, places=6,
-                                  msg="去掉闸门之后通道里本该是那次非有限写回（四元数长度不再是 1）：%r"
+                                  msg="with the gate removed the channel should hold that non-finite write-back (the quaternion length is no longer 1): %r"
                                       % (reading,))
         self.assertEqual(reading[0:7], [0.0] * 7,
-                         "红臂的读数应当是非有限值被 JSON 打印器洗成的 0（位置与四元数都是）：%r" % (reading,))
+                         "the red-arm readings should be the non-finite values washed into 0 by the JSON printer (both position and quaternion): %r" % (reading,))
 
     def test_the_old_seam_really_cannot_reach_the_write_back(self):
         """票面那条实测（--corrupt_nan 的 NaN 到不了回写那一端）在改动之后仍然成立，而且现在有了
@@ -670,9 +670,9 @@ class TheWriteBackEndHasANonFiniteGateTest(unittest.TestCase):
         proc = probe_cli("nan-no-writeback", ["--corrupt_nan", "1"])
         text = text_of(proc)
         self.assertNotIn(NONFINITE_GATE_LINE, text,
-                         "--corrupt_nan 的 NaN 声称到了写回那一端：\n" + text[:1200])
+                         "the NaN of --corrupt_nan claimed to have reached the write-back end:\n" + text[:1200])
         self.assertIn("physics produced non-finite body position values", text,
-                      "旧缝那一跑的结果形状变了：\n" + text[:1200])
+                      "the shape of the result of the old-seam run changed:\n" + text[:1200])
 
 # ------------------------------------------------------------------ 判据：bake 求值范围的非有限闸门
 
@@ -763,8 +763,8 @@ class TheEvaluationRangeHasANonFiniteGateTest(unittest.TestCase):
     def test_the_gate_names_the_frame_and_the_bone(self):
         text = text_of(self.gated_proc)
         self.assertNotEqual(self.gated_proc.returncode, 0,
-                            "非有限的求值范围居然跑绿了：\n" + text[:2000])
-        self.assertIn(BAKE_GATE_LINE, text, "闸门没有点名：\n" + text[:2000])
+                            "the non-finite evaluation range ran green:\n" + text[:2000])
+        self.assertIn(BAKE_GATE_LINE, text, "the gate named nothing:\n" + text[:2000])
         line = [row for row in text.splitlines() if BAKE_GATE_LINE in row][0]
         self.assertIn("frame %d" % self.bone_frame, line)
         self.assertIn("bone 0", line)
@@ -774,7 +774,7 @@ class TheEvaluationRangeHasANonFiniteGateTest(unittest.TestCase):
 
     def test_the_refused_bake_writes_no_product(self):
         self.assertEqual([], baked_products(self.gated_out),
-                         "拒绝那一跑留下了产物：%r" % (baked_products(self.gated_out),))
+                         "the refusing run left a product behind: %r" % (baked_products(self.gated_out),))
         self.assertFalse(os.path.isfile(self.gated_truth), "the refusing run still wrote --ground-truth")
 
     def test_the_clean_bake_writes_products_and_none_of_them_carries_a_non_finite_number(self):
@@ -793,14 +793,14 @@ class TheEvaluationRangeHasANonFiniteGateTest(unittest.TestCase):
 
     def test_without_the_gate_the_product_carries_the_non_finite_value(self):
         self.assertEqual(self.red_proc.returncode, 0,
-                         "去掉门之后这一跑本该照跑（红臂的意义就在这里）：\n"
+                         "with the gate removed this run should run as usual (that is the whole point of the red arm):\n"
                          + text_of(self.red_proc)[:2000])
         vmd = [path for path in baked_products(self.red_out) if path.endswith(".vmd")]
         self.assertEqual(1, len(vmd), baked_products(self.red_out))
         bad = vmd_non_finite_keys(vmd[0])
         self.assertTrue(bad, "with the gate removed the VMD should hold non-finite floats (otherwise this criterion spins on nothing)")
         self.assertIn((self.bone_name, self.bone_frame), bad,
-                      "非有限的那几个键里没有注入的那一根骨：%r" % (bad,))
+                      "the injected bone is not among the non-finite keys: %r" % (bad,))
         raw = fixture_bytes.read_bytes(self.red_truth)
         self.assertNotIn(b"nan", raw.lower(),
                          "nan showed up in the --ground-truth JSON: the json::number reading changed,"
@@ -899,25 +899,25 @@ class TheSettlingReadingDoesNotEraseANonFiniteMeasurementTest(unittest.TestCase)
         cls.clean_proc, cls.clean_value = two_instance_settling("settling-clean",
                                                                 NONFINITE_SETTLING_SOURCE)
         if cls.nan_value is None or cls.clean_value is None:
-            raise AssertionError("读不到 settling 那一行：\n%s\n%s"
+            raise AssertionError("cannot read the settling line:\n%s\n%s"
                                  % (text_of(cls.nan_proc)[:800], text_of(cls.clean_proc)[:800]))
 
     def test_the_seam_really_put_a_non_finite_body_in_the_world(self):
         text = text_of(self.nan_proc)
-        self.assertIn("dynamic bodies=2", text, "两个实例各有一颗动态刚体：\n" + text[:800])
+        self.assertIn("dynamic bodies=2", text, "the two instances each have one dynamic rigid body:\n" + text[:800])
         self.assertIn("physics produced non-finite body position values", text,
-                      "注入没有真的让世界带上一个非有限刚体：\n" + text[:800])
+                      "the injection did not really put a non-finite rigid body into the world:\n" + text[:800])
 
     def test_a_non_finite_displacement_is_not_erased_by_the_next_finite_body(self):
         self.assertTrue(is_non_finite_reading(self.nan_value),
-                        "非有限的位移被后面那颗有限刚体顶掉了（读数成了 %r）：%s"
+                        "the non-finite displacement was pushed out by the finite rigid body behind it (the reading came out as %r): %s"
                         % (self.nan_value, text_of(self.nan_proc)[:800]))
 
     def test_the_control_run_reads_a_finite_displacement(self):
         self.assertFalse(is_non_finite_reading(self.clean_value),
-                         "干净那一跑的读数不该是非有限的：%r" % (self.clean_value,))
+                         "the reading of the clean run must not be non-finite: %r" % (self.clean_value,))
         self.assertGreater(float(self.clean_value), 0.0,
-                           "干净那一跑该量到一个真的位移：%r" % (self.clean_value,))
+                           "the clean run has to measure a real displacement: %r" % (self.clean_value,))
 
     def test_the_seam_did_not_turn_the_other_two_settling_readings_non_finite(self):
         """反证三问第 2 条：只有被判的那一格该变。缝只让一颗刚体的**位移**是 NaN；两个速度读数是
@@ -925,9 +925,9 @@ class TheSettlingReadingDoesNotEraseANonFiniteMeasurementTest(unittest.TestCase)
         text = text_of(self.nan_proc)
         for field in ("max |linear velocity|", "max |angular velocity|"):
             match = re.search(re.escape(field) + r"=(?P<value>\S+)", text)
-            self.assertIsNotNone(match, "读不到 %s：%s" % (field, text[:800]))
+            self.assertIsNotNone(match, "cannot read %s: %s" % (field, text[:800]))
             self.assertFalse(is_non_finite_reading(match.group("value")),
-                             "%s 也成了非有限值 —— 那说明动的不是被判的那一样：%r"
+                             "%s also became non-finite -- that means what moved is not the thing being judged: %r"
                              % (field, match.group("value")))
 
 
@@ -961,18 +961,18 @@ class TheRigidBodyCoefficientsAreNamedWhenTheyAreNotFiniteTest(unittest.TestCase
     def test_each_non_finite_coefficient_is_named_with_its_field(self):
         for field, (body, (proc, _report)) in self.runs.items():
             text = text_of(proc)
-            self.assertEqual(proc.returncode, 0, "这一跑本该照常跑完：\n" + text[:1200])
+            self.assertEqual(proc.returncode, 0, "this run should have finished as usual:\n" + text[:1200])
             lines = [row for row in text.splitlines() if COEFFICIENT_VERDICT in row]
-            self.assertTrue(lines, "%s 是 NaN，却没有任何一句点名它：\n%s" % (field, text[:1200]))
+            self.assertTrue(lines, "%s is NaN, yet not one sentence names it:\n%s" % (field, text[:1200]))
             line = lines[0]
-            self.assertIn(field, line, "点名里没有说出是哪一个字段：%s" % line)
-            self.assertIn(body, line, "点名里没有说出是哪一颗刚体：%s" % line)
+            self.assertIn(field, line, "the naming does not say which field: %s" % line)
+            self.assertIn(body, line, "the naming does not say which rigid body: %s" % line)
 
     def test_a_non_finite_damping_is_not_reported_as_a_bullet_clamp(self):
         text = text_of(self.runs["linear_damping"][1][0])
         self.assertNotIn("clamps it to nan", text,
-                         "非有限值被说成「被 Bullet 夹到 NaN」—— 夹取也是比较，这个说法是错的：\n" + text[:1200])
-        self.assertNotIn("clamps it to", text, "非有限的阻尼不该走夹取那条判词：\n" + text[:1200])
+                         "a non-finite value was described as clamped to NaN by Bullet -- clamping is a comparison too, so that statement is wrong:\n" + text[:1200])
+        self.assertNotIn("clamps it to", text, "a non-finite damping must not take the clamping verdict:\n" + text[:1200])
 
     def test_the_clean_run_names_nothing(self):
         self.assertNotIn(COEFFICIENT_VERDICT, text_of(self.clean_proc),
@@ -992,7 +992,7 @@ class TheRigidBodyCoefficientsAreNamedWhenTheyAreNotFiniteTest(unittest.TestCase
                     if key == changed[field]:
                         continue
                     self.assertEqual(entry[key], other[key],
-                                     "%s: 改了 %s，刚体 %s 的 %s 也跟着变了"
+                                     "%s: changed %s, and the %s of rigid body %s changed with it"
                                      % (field, field, entry["index"], key))
 
     def test_the_probe_drops_the_report_warnings_when_it_refuses_a_diverged_run(self):
@@ -1007,10 +1007,10 @@ class TheRigidBodyCoefficientsAreNamedWhenTheyAreNotFiniteTest(unittest.TestCase
         proc, _report = coefficient_probe("coefficient-damping-mode1", model)
         text = text_of(proc)
         self.assertIn("physics produced non-finite body position values", text,
-                      "这颗刚体上的 NaN 阻尼本该把世界改发散：\n" + text[:1200])
-        self.assertNotIn("clamps it to", text, "发散那一支不许冒出错的说法：\n" + text[:1200])
+                      "the NaN damping on this rigid body was supposed to send the world diverging:\n" + text[:1200])
+        self.assertNotIn("clamps it to", text, "the diverging branch must not produce a wrong statement:\n" + text[:1200])
         self.assertNotIn(COEFFICIENT_VERDICT, text,
-                         "探针现在会把 report.warnings 打进 log 了 —— 把这条判据改成「点名可见」：\n"
+                         "the probe now prints report.warnings into the log -- rewrite this criterion as a visible naming:\n"
                          + text[:1200])
 
 # ------------------------------------------------------------------ 判据：只读查询不许推进世界
@@ -1078,14 +1078,14 @@ class TheStateQueryIsReadOnlyTest(unittest.TestCase):
         blob = text_of(self.proc)
         self.assertEqual(self.proc.returncode, 0, blob)
         lines = physics_lines(self.proc)
-        self.assertEqual(len(lines), 6, "六条 op 要有六条 [PHYSICS] 行：\n%s" % blob)
+        self.assertEqual(len(lines), 6, "six ops have to produce six [PHYSICS] lines:\n%s" % blob)
         read = lines[2:]   # 擦洗到第 20 帧 + 两条「关于」+ 再擦洗到第 20 帧
         self.assertEqual([int(line["frame"]) for line in read], [STATE_FRAME] * len(read),
-                         "状态查询把帧号挪走了：%r" % ([line["raw"] for line in read],))
+                         "the state query moved the frame number away: %r" % ([line["raw"] for line in read],))
         for field in STATE_FINGERPRINTS:
             values = sorted({line[field] for line in read})
             self.assertEqual(len(values), 1,
-                             "状态查询前后 %s 变了（世界被查询挪动了）：%r"
+                             "%s changed across the state query (the query moved the world): %r"
                              % (field, [line["raw"] for line in read]))
             self.assertNotEqual(values[0], "-", read[0]["raw"])
 
@@ -1102,10 +1102,10 @@ class TheStateQueryIsReadOnlyTest(unittest.TestCase):
         # 这一跑里**没有一行**能说成 substep=0。
         about_lines = [line for line in self.proc.stdout.splitlines() if ADVANCED_TEXT in line]
         self.assertGreaterEqual(len(about_lines), 2,
-                                "两条 help_about 各自要带一条带结论的「关于」文本：\n%s" % blob)
+                                "the two help_about entries each have to carry an About text that states a conclusion:\n%s" % blob)
         for line in about_lines:
             self.assertIn(ADVANCED_TEXT + "1", line,
-                          "「关于」框写的结论与探针那一格不是一件事：%s" % line)
+                          "the conclusion the About box states is not the same thing as that probe field: %s" % line)
 
     def test_a_session_without_a_stepper_says_zero(self):
         blob = text_of(self.off_proc)
@@ -1154,8 +1154,8 @@ def capped_audit_buffers(pairs):
                 if hit is not None:
                     break
             if hit is not None:
-                offenders.append("%s:%d 审计正文写进了一个定长栈数组（%r 在第 %d 行）："
-                                 "正文一超长就被静默砍掉尾巴" % (rel, index + 1, hit[0], hit[1]))
+                offenders.append("%s:%d 审计正文went into a fixed-length stack array（%r 在第 %d 行）："
+                                 "an over-long body has its tail silently cut" % (rel, index + 1, hit[0], hit[1]))
     return offenders
 
 
@@ -1192,16 +1192,16 @@ class AuditTextIsNotTruncatedTest(unittest.TestCase):
     def setUpClass(cls):
         cls.proc, cls.texts = audit_texts("audit-texts")
         if cls.proc.returncode != 0 or not cls.texts:
-            raise AssertionError("clamp 场景没跑出审计正文：\n%s\n%s"
+            raise AssertionError("the clamp scenario produced no audit body:\n%s\n%s"
                                  % (text_of(cls.proc), cls.proc.stderr))
 
     def test_the_longest_audit_body_comes_out_whole(self):
         longest = max(len(item) for item in self.texts)
-        print("[T77] clamp 场景的审计正文 %d 条，最长一条 %d 字符（这条判据的下界 %d）"
+        print("[T77] clamp scenario audit body: %d entries, longest %d chars (the lower bound of this criterion is %d)"
               % (len(self.texts), longest, LONG_AUDIT_MIN))
         self.assertGreaterEqual(longest, LONG_AUDIT_MIN,
-                                "最长的审计正文只有 %d 字符（下界 %d）：正文被一个定长上限砍过了 "
-                                "（旧写法的上限是 768；砍过之后读的人看不出少了半句）"
+                                "the longest audit body is only %d chars（下界 %d）：the body was cut by a fixed cap "
+                                "（旧写法的上限是 768；after the cut a reader cannot see that half a sentence is missing）"
                                 % (longest, LONG_AUDIT_MIN))
 
     def test_the_audit_path_has_no_fixed_size_buffer(self):
@@ -1222,7 +1222,7 @@ class AuditTextIsNotTruncatedTest(unittest.TestCase):
                               "    const std::string label = " + anchor)
         offenders = capped_audit_buffers(patched)
         self.assertTrue(any(o.startswith(AUDIT_FILES[0] + ":") and "定长栈数组" in o for o in offenders),
-                        "把定长栈数组塞回真实文件却没红：%r" % (offenders,))
+                        "putting the fixed-length stack array back into the real file did not go red: %r" % (offenders,))
 
 
 # ------------------------------------------------------------------ 判据：dt 只有一个来源
@@ -1245,7 +1245,7 @@ def hand_rolled_dt_offenders(pairs):
             if "frame_rate" not in line and "substep" not in line:
                 continue   # dt 的形状是 1/(frame_rate*N)：帧号->时刻那一类除法没有 N，不是它
             if DT_DIVISION.search(line):
-                offenders.append("%s:%d 又自己算了一遍 dt（dt 只许由 resolve_physics_inputs() 算）：%s"
+                offenders.append("%s:%d computed dt itself again (dt may only be computed by resolve_physics_inputs()): %s"
                                  % (rel, index + 1, line.strip()))
     return offenders
 
@@ -1258,7 +1258,7 @@ class OneSourceForTheStepSecondsTest(unittest.TestCase):
         self.assertEqual(len(pairs), len(DT_ENTRY_FILES), [rel for rel, _text in pairs])
         offenders = hand_rolled_dt_offenders(pairs)
         self.assertEqual(offenders, [],
-                         "入口又长出了第二个时间权威（换一份 frame_rate 的 profile 就会与 profile 分岔）：\n"
+                         "the entry point grew a second authority on time (a profile with another frame_rate diverges from the profile):\n"
                          + "\n".join(offenders))
 
     def test_putting_a_hand_rolled_dt_back_is_red_and_names_the_line(self):
@@ -1271,7 +1271,7 @@ class OneSourceForTheStepSecondsTest(unittest.TestCase):
                               "static_cast<double>(config.substeps));")
         offenders = hand_rolled_dt_offenders(patched)
         self.assertTrue(any(o.startswith("src/physics/physics_driver.h:") for o in offenders),
-                        "把 dt 自己算回去却没红：%r" % (offenders,))
+                        "computing dt back in itself did not go red: %r" % (offenders,))
 
 
 # ------------------------------------------------------------------ 判据：mode-2 写回的位置偏差不许变坏
