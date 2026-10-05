@@ -254,3 +254,16 @@ def set_problems(wanted, got, what):
 
 **它留下的一条环境事实**（收口时注意）：`test_29` 与另外 8 个模块单独跑需要 `PYTHONPATH=tests`（`test_29` 会 `from test_13_gui_shell import …` 而没把 `tests/` 插进 `sys.path`）—— **基线就有的形状**，`run_all.py` 自己会铺路径，整档不受影响。
 
+
+**2026-10-04（技术负责人，切片 9 验收）：** 已合入（分支 `t14-s9-expr`，HEAD `13649dd`，合并 `716397b`）：13 个文件、**376 条（402 处）**、1:1 行替换；本批 88 个 tests 文件 `ast.parse` **0 失败**。
+
+**它把我广播的三条全做了，而且做得最细**：
+- **渲染抽查**：376 条新消息**逐条渲染读了一遍** ⇒ 抓到 **3 处隐式拼接丢空格**（`test_15:100` / `test_34:27` / `test_36:32` / `test_67:205` 那几类），已修。
+- **格式表达式审计**：387 条 `"…" % args` 对齐基线逐条比「转换符序列 + 参数元组 AST」⇒ **problems: 0**（过程中抓到它自己在 `test_73` 写错的一条并修掉）。
+- **反向针普查**：378 个被删片段做全树 `git grep -F`，命中 100 处，逐处判位置 ⇒ **没有一处是别的模块把产品输出当针钉着**。
+- **1 条同文件自钉针**（`test_67:289` `"不是同一份"` ← 本文件 `same_source_problem()`）按裁定**两边同改**。
+
+**它的诚实度值得记**：它明确写出「**真正跑到了我改的东西的只有 4 个模块**（test_26 8 条 / test_27 24 条 / test_94 17 条 + test_84b 2 条 + test_15 2 条），其余因缺产物 skip 或 setUpClass 就红」，并且证明那些红**基线即红**（master 上同模块同样 errors=1 / errors=14）。**没有把 skip 当验证**。
+
+**它交出的收口清单**（我按它做最后的「同文异处」普查）：`BUILD_QT` 与 `"$%s（显式指定）"` 在 test_13_gui_shell / test_14_viewport / test_15_timeline / test_28_gui_screenshot 各有副本；`mmd_authored` 缺产物句在 test_04c / test_23 / test_24 / test_32；`被拒绝的运行留下了产物` 在 test_11 / test_27_invalid_params / test_32；`test_03_qt_whitelist` 的 windeployqt 臂 = `test_15` 那份的副本（它改了 test_15 那份，另一份是切片 6 的地盘）；`test_06_portable_package` 的 `assert_red_then_green` 三条。
+
