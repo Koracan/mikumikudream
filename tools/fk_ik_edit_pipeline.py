@@ -116,8 +116,8 @@ def cli_binary(explicit, root):
         candidate = os.path.join(root, "build", "mmdm.exe" if os.name == "nt" else "mmdm")
         if os.path.isfile(candidate):
             return candidate, "<repo>/build/mmdm.exe"
-    return None, ("找不到：试过 --mmdm、$MMDM_EXE、本进程自己的映像、<repo>/build/mmdm.exe"
-                  "（先跑 mise run build）")
+    return None, ("not found: tried --mmdm, $MMDM_EXE, the image of this process, <repo>/build/mmdm.exe"
+                  " (run mise run build first)")
 
 
 def last_fail_line(lines):
@@ -147,23 +147,25 @@ def invoke(step, front, operator, what, binary=None, **params):
     if front == API:
         banner(step, API, what)
         if mmdm is None:
-            raise StepFailure(step, "'import mmdm' 失败：ADR-0007 的 Python 前端只存在于嵌入解释器里，"
-                                    "请用 mmdm -b --python tools/fk_ik_edit_pipeline.py（或 mise run fk_ik_edit_pipeline）跑这个例子")
+            raise StepFailure(step, "'import mmdm' failed: the Python front end of ADR-0007 exists only"
+                                    " in the embedded interpreter; run this example with"
+                                    " mmdm -b --python tools/fk_ik_edit_pipeline.py"
+                                    " (or mise run fk_ik_edit_pipeline)")
         try:
             result = mmdm.execute_operator(operator, **params)
         except mmdm.FlagScopeError as exc:
             # 票 06：被拒的参数组合。exit_code 与 CLI 在同一个状态下的 rc 同码同文本。
-            raise StepFailure(step, "%s 拒绝了这组参数（FlagScopeError exit_code=%d）: %s"
+            raise StepFailure(step, "%s refused this set of parameters (FlagScopeError exit_code=%d): %s"
                                     % (operator, exc.exit_code, exc))
         except RuntimeError as exc:
-            raise StepFailure(step, "%s 失败: %s" % (operator, operator_cause(exc)))
+            raise StepFailure(step, "%s failed: %s" % (operator, operator_cause(exc)))
         except KeyError as exc:
-            raise StepFailure(step, "%s 的调用被拒（参数表校验没过）: %s" % (operator, exc))
+            raise StepFailure(step, "%s was refused (the parameter table did not validate): %s" % (operator, exc))
         return API, list(result["log"])
 
     banner(step, CLI, what)
     if not binary:
-        raise StepFailure(step, "没有可 spawn 的 mmdm CLI")
+        raise StepFailure(step, "no mmdm CLI to spawn")
     argv = [binary, operator]
     for key in sorted(params):
         argv += ["--" + key, str(params[key])]
@@ -173,7 +175,7 @@ def invoke(step, front, operator, what, binary=None, **params):
     for line in lines:
         print("    | " + line, flush=True)
     if proc.returncode != 0:
-        raise StepFailure(step, "%s 退出 %d: %s" % (operator, proc.returncode, last_fail_line(lines)))
+        raise StepFailure(step, "%s exited %d: %s" % (operator, proc.returncode, last_fail_line(lines)))
     return CLI, lines
 
 
@@ -182,13 +184,14 @@ def invoke(step, front, operator, what, binary=None, **params):
 def step1_convert(args, binary):
     """转换：建约束图。--reuse 时沿用现成的那一份（于是「图与模型不匹配」这条失败路径在第 2 步被点名）。"""
     if args.reuse:
-        banner(1, LOCAL, "convert: --reuse，沿用现成的约束图 %s" % args.bindings)
+        banner(1, LOCAL, "convert: --reuse, taking the constraint graph that is already there: %s" % args.bindings)
         if not os.path.isfile(args.bindings):
-            raise StepFailure(1, "--reuse 给了，但约束图 %s 不存在：去掉 --reuse 让 fk_to_ik 建一份，"
-                                 "或用 --bindings 指到已有的图上" % args.bindings)
+            raise StepFailure(1, "--reuse was given, but the constraint graph %s does not exist:"
+                                 " drop --reuse to let fk_to_ik build one, or point --bindings"
+                                 " at an existing graph" % args.bindings)
     else:
         invoke(1, front=CLI, operator="fk_to_ik",
-               what="convert: fk_to_ik 建约束图（工程内文件；一个 VMD 字节都不写）",
+               what="convert: fk_to_ik builds the constraint graph (a file in the project; not one VMD byte is written)",
                binary=binary, model=args.model, motion=args.motion, chain=args.chain, end=args.end,
                bindings=args.bindings)
     print("[INFO] [step 1/4] graph=%s bytes=%d sha256=%s"
@@ -198,10 +201,10 @@ def step1_convert(args, binary):
 def step2_retarget(args, binary):
     """改一帧的目标：先把整段标成约束驱动（否则只有一帧接管），再真的动第 12 帧的目标。"""
     invoke(2, front=API, operator="ik_takeover",
-           what="retarget: 整段标成约束驱动（ik_takeover --frames all）",
+           what="retarget: mark the whole motion as constraint-driven (ik_takeover --frames all)",
            binary=binary, model=args.model, bindings=args.bindings, motion=args.motion, frames="all")
     invoke(2, front=API, operator="ik_takeover",
-           what="retarget: 把第 %s 帧的目标移到 %s（ik_takeover --frame %s --goal %s）"
+           what="retarget: move the goal of frame %s to %s (ik_takeover --frame %s --goal %s)"
                 % (args.goal_frame, args.goal, args.goal_frame, args.goal),
            binary=binary, model=args.model, bindings=args.bindings, frame=args.goal_frame, goal=args.goal)
     print("[INFO] [step 2/4] graph=%s bytes=%d sha256=%s"
@@ -211,7 +214,7 @@ def step2_retarget(args, binary):
 def step3_bake(args, binary):
     """烘焙：把约束塌陷回纯 FK，写出交付用的 VMD。"""
     invoke(3, front=CLI, operator="collapse",
-           what="bake: collapse 塌陷成纯 FK 并落盘（ADR-0010：消费者只需要未修改的 PMX + 这份 VMD）",
+           what="bake: collapse collapses the constraints back to pure FK and writes them out (ADR-0010: consumers need only the unmodified PMX + this VMD)",
            binary=binary, model=args.model, motion=args.motion, bindings=args.bindings, output=args.baked)
     print("[INFO] [step 3/4] baked=%s bytes=%d sha256=%s"
           % (args.baked, os.path.getsize(args.baked), sha256_file(args.baked)), flush=True)
@@ -219,10 +222,11 @@ def step3_bake(args, binary):
 
 def step4_export(args, source_pmx_sha256):
     """导出 + 自证：交付面 = 未修改的 PMX + 烘焙 VMD，PMX 的 sha256 前后必须不变。"""
-    banner(4, LOCAL, "export: 组装交付面（未修改的 PMX + 烘焙 VMD）并逐字节核对 PMX")
+    banner(4, LOCAL, "export: assemble the delivery surface (unmodified PMX + baked VMD) and check the PMX byte for byte")
     if source_pmx_sha256 is None:
-        raise StepFailure(4, "第 0 步没能读到源 PMX 的 sha256（%s）：导出这一步没有可比的基准，"
-                             "宁可不导出也不给一个没验过的产物" % args.model)
+        raise StepFailure(4, "step 0 could not read the sha256 of the source PMX (%s): the export step"
+                             " has no baseline to compare against, and an unverified product is"
+                             " worse than no export at all" % args.model)
     exported_pmx = os.path.join(args.out_dir, os.path.basename(args.model))
     shutil.copyfile(args.model, exported_pmx)    # 导出面是**拷贝**：PMX 依然只读（ADR-0010）
     after = sha256_file(args.model)
@@ -234,12 +238,13 @@ def step4_export(args, source_pmx_sha256):
     print("[INFO] export.vmd: path=%s bytes=%d sha256=%s"
           % (args.baked, os.path.getsize(args.baked), product), flush=True)
     if after != source_pmx_sha256:
-        raise StepFailure(4, "源 PMX %s 在整条流水线里被改过了：sha256 %s 变成 %s（PMX 是只读资产，ADR-0010）"
+        raise StepFailure(4, "the source PMX %s was modified somewhere along the pipeline: sha256 %s became %s"
+                          " (the PMX is a read-only asset, ADR-0010)"
                           % (args.model, source_pmx_sha256, after))
     if exported != source_pmx_sha256:
-        raise StepFailure(4, "导出的 PMX %s 与源不是同一份字节：%s != %s"
+        raise StepFailure(4, "the exported PMX %s is not the same bytes as the source: %s != %s"
                           % (exported_pmx, exported, source_pmx_sha256))
-    print("[OK] export: PMX sha256 前后不变（%s）；产物 VMD sha256=%s" % (source_pmx_sha256, product), flush=True)
+    print("[OK] export: PMX sha256 is unchanged before and after (%s); the product VMD has sha256=%s" % (source_pmx_sha256, product), flush=True)
 
 
 # --------------------------------------------------------------------- 入口
@@ -247,25 +252,25 @@ def step4_export(args, source_pmx_sha256):
 def build_parser(defaults):
     parser = argparse.ArgumentParser(
         prog="fk_ik_edit_pipeline",
-        description="票 11 的样例：转换 -> 改一帧的目标 -> 烘焙 -> 导出（只用 CLI + Python API）")
+        description="the ticket 11 example: convert -> retarget one frame -> bake -> export (CLI + Python API only)")
     parser.add_argument("--model", default=defaults["model"],
-                        help="要编辑的 PMX（默认 <repo>/assets/fixtures/single-leg-ik.pmx）")
+                        help="the PMX to edit (default <repo>/assets/fixtures/single-leg-ik.pmx)")
     parser.add_argument("--motion", default=defaults["motion"],
-                        help="源动作 VMD（默认 <repo>/assets/fixtures/single-leg-ik.vmd）")
+                        help="the source motion VMD (default <repo>/assets/fixtures/single-leg-ik.vmd)")
     parser.add_argument("--out-dir", default=defaults["out_dir"],
-                        help="产物目录（默认 <repo>/build/fk-ik-edit-pipeline）")
+                        help="where the products go (default <repo>/build/fk-ik-edit-pipeline)")
     parser.add_argument("--bindings", default=None,
-                        help="约束图（工程内文件）的路径；默认 <out-dir>/edit.ikgraph")
+                        help="path of the constraint graph (a file in the project); default <out-dir>/edit.ikgraph")
     parser.add_argument("--reuse", action="store_true",
-                        help="不跑第 1 步：--bindings 指的那份约束图已经存在，直接拿它做第 2 步")
+                        help="do not run step 1: the constraint graph --bindings points at is already there, take it straight into step 2")
     parser.add_argument("--chain", default="hip,knee",
-                        help="链（根在前，逗号分隔；骨名或索引）——样机单腿链的默认值")
-    parser.add_argument("--end", default="ankle", help="末端骨（IK target / effector）")
+                        help="the chain (root first, comma separated; bone name or index) -- the default for the sample one-leg chain")
+    parser.add_argument("--end", default="ankle", help="the end bone (IK target / effector)")
     parser.add_argument("--goal", default="0.8,0.45,0",
-                        help="第 --goal-frame 帧的新目标点 'x,y,z'（MMD 单位）")
-    parser.add_argument("--goal-frame", default="12", help="要改目标点的那一帧")
+                        help="the new goal point 'x,y,z' (MMD units) for the frame --goal-frame names")
+    parser.add_argument("--goal-frame", default="12", help="the frame whose goal point gets changed")
     parser.add_argument("--mmdm", default=None,
-                        help="CLI 那几步 spawn 的 mmdm 可执行文件；默认 $MMDM_EXE，再默认本进程自己的映像")
+                        help="the mmdm executable that the CLI steps spawn; default $MMDM_EXE, then the image of this process")
     return parser
 
 
@@ -287,17 +292,17 @@ def main(argv=None):
     try:
         os.makedirs(args.out_dir, exist_ok=True)
     except OSError as exc:
-        print("[FAIL] [step 1/4] 建不出产物目录 %s: %s" % (args.out_dir, exc), file=sys.stderr, flush=True)
+        print("[FAIL] [step 1/4] cannot create the product directory %s: %s" % (args.out_dir, exc), file=sys.stderr, flush=True)
         raise SystemExit(1)
 
     print("[INFO] fk_ik_edit_pipeline: model=%s" % args.model, flush=True)
     print("[INFO] fk_ik_edit_pipeline: motion=%s" % args.motion, flush=True)
     print("[INFO] fk_ik_edit_pipeline: out_dir=%s" % args.out_dir, flush=True)
-    print("[INFO] fk_ik_edit_pipeline: repo_root=%s (向上找过的候选：%s)"
-          % (root or "(没找到)", " | ".join(candidates)), flush=True)
-    print("[INFO] fk_ik_edit_pipeline: cli=%s (%s)" % (binary or "(没有)", how), flush=True)
+    print("[INFO] fk_ik_edit_pipeline: repo_root=%s (the candidates walked up through: %s)"
+          % (root or "(not found)", " | ".join(candidates)), flush=True)
+    print("[INFO] fk_ik_edit_pipeline: cli=%s (%s)" % (binary or "(none)", how), flush=True)
     source_pmx_sha256 = sha256_file(args.model) if os.path.isfile(args.model) else None
-    print("[INFO] fk_ik_edit_pipeline: source pmx sha256=%s" % (source_pmx_sha256 or "(读不到，留给第 1 步点名)"),
+    print("[INFO] fk_ik_edit_pipeline: source pmx sha256=%s" % (source_pmx_sha256 or "(unreadable, step 1 will name it)"),
           flush=True)
 
     try:
@@ -311,8 +316,8 @@ def main(argv=None):
               % (exc.step, STEP_COUNT, exc.step), file=sys.stderr, flush=True)
         raise SystemExit(exc.step)
 
-    print("[OK] fk_ik_edit_pipeline: 4/4 步跑完 —— 转换 -> 改一帧的目标 -> 烘焙 -> 导出；"
-          "产物 %s（sha256 见上）" % args.baked, flush=True)
+    print("[OK] fk_ik_edit_pipeline: all 4/4 steps ran -- convert -> retarget one frame -> bake ->"
+          " export; the product is %s (sha256 above)" % args.baked, flush=True)
     return 0
 
 
