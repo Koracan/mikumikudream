@@ -1154,7 +1154,7 @@ def capped_audit_buffers(pairs):
                 if hit is not None:
                     break
             if hit is not None:
-                offenders.append("%s:%d 审计正文went into a fixed-length stack array（%r 在第 %d 行）："
+                offenders.append("%s:%d the audit body went into a fixed-length stack array (%r on line %d):"
                                  "an over-long body has its tail silently cut" % (rel, index + 1, hit[0], hit[1]))
     return offenders
 
@@ -1221,7 +1221,7 @@ class AuditTextIsNotTruncatedTest(unittest.TestCase):
                               "    std::snprintf(buffer, sizeof(buffer), \"%s\", label.c_str());\n"
                               "    const std::string label = " + anchor)
         offenders = capped_audit_buffers(patched)
-        self.assertTrue(any(o.startswith(AUDIT_FILES[0] + ":") and "定长栈数组" in o for o in offenders),
+        self.assertTrue(any(o.startswith(AUDIT_FILES[0] + ":") and "fixed-length stack array" in o for o in offenders),
                         "putting the fixed-length stack array back into the real file did not go red: %r" % (offenders,))
 
 
@@ -1995,14 +1995,14 @@ class TheImplicitGroundIsNamedAndCatchesTest(unittest.TestCase):
         self.assertTrue(ground["filter_exempt"], ground)
         blob = text_of(proc)
         self.assertIn("implicit ground", blob,
-                      "审计正文里没有那条「隐式地面」的说法：\n%s" % blob[-1500:])
+                      "the audit body does not carry the implicit-ground statement:\n%s" % blob[-1500:])
         self.assertIn("1 implicit ground", blob)
         self.assertIn("y=0 plane", blob)
         self.assertEqual(sum(instance["rigid_body_count"] for instance in data["instances"]),
                          len(data["rigid_bodies"]),
-                         "rigid_bodies 不再是各实例刚体数之和 ⇒ 世界里多了一个不属于任何资产的刚体，"
-                         "而它没有在 implicit_ground 里单独点名：%r" % (ground,))
-        print("[T77] 隐式地面：%r（审计正文那一行见 stdout；rigid_bodies=%d = 各实例之和）"
+                         "rigid_bodies is no longer the sum of the per-instance rigid body counts ⇒ 世界里多了一个不属于任何资产的刚体，"
+                         "and it is not named on its own in implicit_ground:%r" % (ground,))
+        print("[T77] implicit ground: %r (that audit body line is in stdout;rigid_bodies=%d = 各实例之和）"
               % (ground, len(data["rigid_bodies"])))
 
     def test_a_body_whose_mask_excludes_the_ground_still_lands_on_it(self):
@@ -2013,7 +2013,7 @@ class TheImplicitGroundIsNamedAndCatchesTest(unittest.TestCase):
         excluded = [j for j, body in enumerate(data["rigid_bodies"])
                     if not plain_filter_blocks(ground, body, 1 << body["collision_group"])]
         self.assertEqual(sorted(excluded), list(range(len(ys))),
-                         "这个场景的刚体并不都是「掩码会把地面排除」的那些 ⇒ 这条判据分辨不出豁免在不在："
+                         "the rigid bodies of this scenario are not all of them the ones whose mask excludes the ground => this criterion cannot see whether the exemption is in place:"
                          "地面组/掩码 %r，各刚体 %r"
                          % ((ground["collision_group"], ground["collision_mask"]),
                             [(body["collision_group"], body["collision_mask"]) for body in data["rigid_bodies"]]))
@@ -2023,19 +2023,19 @@ class TheImplicitGroundIsNamedAndCatchesTest(unittest.TestCase):
             # profile stable 的预滚 20+200 步会把"落地"这件事整个做完，第一帧看到的就是停稳的样子。
             seeded = data["rigid_bodies"][j]["initial_position"][1]
             self.assertGreater(seeded - min(ys[j]), 0.5,
-                               "刚体 #%d 没有真的掉下来过（这条判据是空转的）：初始 y=%.6f min=%.6f"
+                               "rigid body #%d never actually fell (this criterion spins on nothing):初始 y=%.6f min=%.6f"
                                % (j, seeded, min(ys[j])))
             self.assertGreaterEqual(min(ys[j]), -GROUND_EPS,
-                                    "刚体 #%d 掉穿了 y=0 平面（min y = %.6f，ε = %.3f）：地面没接住它"
+                                    "rigid body #%d fell through the y=0 plane (min y = %.6f, epsilon = %.3f): the ground did not catch it"
                                     % (j, min(ys[j]), GROUND_EPS))
             self.assertAlmostEqual(ys[j][-1], BALL_REST_HEIGHT, delta=GROUND_EPS,
-                                   msg="刚体 #%d 停的位置不是形状半径 %.3f（最后 y = %.6f）"
+                                   msg="rigid body #%d did not come to rest at the shape radius %.3f (final y = %.6f)"
                                        % (j, BALL_REST_HEIGHT, ys[j][-1]))
             tail = ys[j][-30:]
             self.assertLessEqual(max(tail) - min(tail), 1e-6,
-                                 "刚体 #%d 在最后 30 帧里还在动（y 变化 %.9g）⇒ 这不是「停住」"
+                                 "rigid body #%d is still moving over the last 30 frames (y changes %.9g) => that is not coming to rest"
                                  % (j, max(tail) - min(tail)))
-        print("[T77] collision-demo：%d 个球的掩码把地面排除（地面组/掩码 %r），仍然停在 y=%.6f（半径 %.3f）"
+        print("[T77] collision-demo: the masks of %d spheres exclude the ground（地面组/掩码 %r），and it still rests at y=%.6f (radius %.3f)"
               % (len(ys), (ground["collision_group"], ground["collision_mask"]), min(ys[0]), BALL_REST_HEIGHT))
 
     def test_removing_the_ground_makes_the_same_reading_red(self):
@@ -2043,17 +2043,17 @@ class TheImplicitGroundIsNamedAndCatchesTest(unittest.TestCase):
         self.assertFalse(ground["present"], ground)
         blob = text_of(self.red_proc)
         self.assertIn(NO_GROUND_ENV, blob,
-                      "反证开关必须自己点名（否则这一跑看起来像正常跑）：\n%s" % blob[-1500:])
+                      "the counter-evidence switch has to name itself (otherwise this run looks normal):\n%s" % blob[-1500:])
         self.assertIn("0 implicit ground", blob)
         source_ys = body_ys(self.runs[GROUND_SCENE][1])
         red_ys = body_ys(self.red_data)
         for j in range(len(red_ys)):
             self.assertLess(min(red_ys[j]), GROUND_RED_ARM_Y,
-                            "没有地面时刚体 #%d 居然还停住了（min y = %.6f）⇒ 这条读数不认地面"
+                            "with no ground at all rigid body #%d still came to rest (min y = %.6f) => this reading does not know about the ground"
                             % (j, min(red_ys[j])))
             self.assertGreater(abs(red_ys[j][-1] - BALL_REST_HEIGHT), GROUND_EPS,
-                               "没有地面时刚体 #%d 最后仍在半径高度上（%.6f）" % (j, red_ys[j][-1]))
-        print("[T77] 红臂（%s=1）：同一个场景 min y %.6f -> %.6f（判据上界 %.1f）"
+                               "with no ground rigid body #%d still ends at the radius height (%.6f)" % (j, red_ys[j][-1]))
+        print("[T77] red arm (%s=1): the same scenario min y %.6f -> %.6f (the criterion upper bound is %.1f)"
               % (NO_GROUND_ENV, min(map(min, source_ys)), min(map(min, red_ys)), GROUND_RED_ARM_Y))
 
     def test_no_synthetic_scene_drops_a_mode_1_or_2_body_below_the_plane(self):
@@ -2070,11 +2070,11 @@ class TheImplicitGroundIsNamedAndCatchesTest(unittest.TestCase):
                     grounded.append("%s#%d(%.6f)" % (scene, j, low))
                     scenes.add(scene)
             self.assertGreaterEqual(min(min(ys[j]) for j in dynamic_indices(data)), -GROUND_EPS,
-                                    "%s：模式 1/2 的刚体掉到 y=0 平面以下（ε = %.3f）" % (scene, GROUND_EPS))
+                                    "%s: a mode 1/2 rigid body fell below the y=0 plane (epsilon = %.3f)" % (scene, GROUND_EPS))
         self.assertGreaterEqual(len(scenes), 3,
-                                "%d 个场景里只有 %d 个有刚体真的降到 y<=%.1f ⇒ 这条闸门几乎是空转的：%r"
+                                "%d scenarios only %d of them have a rigid body that really drops to y<=%.1f => this gate is almost spinning on nothing:%r"
                                 % (len(self.runs), len(scenes), GROUND_BAND, grounded))
-        print("[T77] 合成场景 ×%d 的 y 闸门：最坏 y=%.6f（%s#%s，ε=%.3f）；降到 y<=%.1f 的刚体 %d 个：%s"
+        print("[T77] synthetic scenario x%d y gate: worst y=%.6f（%s#%s，ε=%.3f）；rigid bodies that drop to y<=%.1f: %d:%s"
               % (len(self.runs), worst[2], worst[0], worst[1], GROUND_EPS, GROUND_BAND, len(grounded),
                  " ".join(grounded[:6])))
 
@@ -2093,8 +2093,8 @@ class TheRealAssetNeverDropsBelowThePlaneTest(unittest.TestCase):
         cls.proc, cls.data = ground_probe("real", model=cls.model, frames=GROUND_REAL_FRAMES)
         cls.red_proc, cls.red_data = ground_probe("real-red", model=cls.model, frames=GROUND_REAL_FRAMES,
                                                   no_ground=True)
-        for label, proc, data in (("真资产那一跑", cls.proc, cls.data),
-                                  ("真资产的反证那一跑", cls.red_proc, cls.red_data)):
+        for label, proc, data in (("the real-asset run", cls.proc, cls.data),
+                                  ("the counter-evidence run of the real asset", cls.red_proc, cls.red_data)):
             if proc.returncode != 0 or data is None:
                 raise AssertionError("%s 失败：\n%s\n%s" % (label, text_of(proc), proc.stderr))
 
@@ -2102,18 +2102,18 @@ class TheRealAssetNeverDropsBelowThePlaneTest(unittest.TestCase):
         ys = body_ys(self.data)
         indices = dynamic_indices(self.data)
         self.assertGreater(len(indices), 20,
-                           "这个模型里模式 1/2 的刚体只有 %d 条：判的不是那条链" % len(indices))
+                           "this model has only %d mode 1/2 rigid bodies: that is not the chain being judged" % len(indices))
         caught = [(min(ys[j]), j) for j in indices if min(ys[j]) <= GROUND_BAND]
         self.assertGreaterEqual(len(caught), 1,
-                                "没有任何模式 1/2 刚体降到 y<=%.1f ⇒ 这条闸门是空转的（尾巴没垂下来？）"
+                                "no mode 1/2 rigid body drops to y<=%.1f => this gate is spinning on nothing (did the tail not hang down?)"
                                 % GROUND_BAND)
         worst = min(min(ys[j]) for j in indices)
         for j in indices:
             self.assertGreaterEqual(min(ys[j]), -GROUND_EPS,
-                                    "刚体 #%d '%s'（%s）沉到 y=0 平面以下：min y = %.6f（ε = %.3f）"
+                                    "刚体 #%d '%s'（%s）sank below the y=0 plane: min y = %.6f (epsilon = %.3f)"
                                     % (j, self.data["rigid_bodies"][j]["name"],
                                        self.data["rigid_bodies"][j]["mode"], min(ys[j]), GROUND_EPS))
-        print("[T77] 真资产 %d 帧：模式 1/2 共 %d 条，最坏 min y = %.6f，被地面接过的 %d 条（最深的那条 %s）"
+        print("[T77] real asset %d frames: %d mode 1/2 bodies in total, worst min y = %.6f, %d of them caught by the ground (deepest %s)"
               % (GROUND_REAL_FRAMES, len(indices), worst, len(caught),
                  self.data["rigid_bodies"][min(caught)[1]]["name"]))
 
@@ -2121,9 +2121,9 @@ class TheRealAssetNeverDropsBelowThePlaneTest(unittest.TestCase):
         ys = body_ys(self.red_data)
         worst = min(min(ys[j]) for j in dynamic_indices(self.red_data))
         self.assertLess(worst, GROUND_RED_ARM_Y,
-                        "没有地面时真资产最坏 min y = %.6f（没有沉到 %.1f 以下）⇒ 上面那条闸门不会红"
+                        "with no ground the real asset worst min y = %.6f (it did not sink below %.1f) => the gate above will not go red"
                         % (worst, GROUND_RED_ARM_Y))
-        print("[T77] 真资产红臂（%s=1）：最坏 min y = %.6f（判据上界 %.1f）"
+        print("[T77] real asset red arm (%s=1): worst min y = %.6f (the criterion upper bound is %.1f)"
               % (NO_GROUND_ENV, worst, GROUND_RED_ARM_Y))
 
 
