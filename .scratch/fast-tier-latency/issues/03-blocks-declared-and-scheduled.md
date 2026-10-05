@@ -257,3 +257,17 @@ $ python tests/run_all.py --pattern "test_87_gui_entries.py"        # rc=0
 `docs/agents/test-disciplines.md`、别的票文件、`src/**`。
 ★ **改了**：`docs/adr/0027-a-module-is-the-blocks-it-declares.md`（补「契约是成员集合，不是顺序」
 一段，含「指纹按集合比」的理由）。
+
+## Comments —— tech lead（合入后）
+
+★ **档位决定（本轮唯一的档位改动）**：`test_run_all_blocks` 登记进了 `FULL_TIER_ONLY`。理由与实测数字写在
+`tests/run_all.py` 那一笔里：它在 `-j 8` 下**正好压在关键路径上**（模块名把那 31 条判据排进最后一批提交），
+放进快档 **188.2s / 189.6s**，挪到全量档 **152.2s / 150.9s**（同一天、同一台机器、两次采样各自相差 ≤1.4s；
+离 8 工位打包地板的高出量 45s → 13s）。它与 `test_run_all_parallel` 同族（整天真跑真 runner 的假仓库夹具），
+而那一条本来就在全量档。
+
+★ **这个取舍的覆盖面**：快档**仍然**判这条机制的正路 —— `test_87_gui_entries` 是真正声明四块的模块，
+它的四行 `[BLOCK]`、`blocks=4`、524 冷启预算都在快档里判；`[BLOCK]` / `[MODULE]` 的形状判据留在
+`test_run_all_result_file.py`。挪出去的只是**对抗性那一半**（坏声明 / 漂移 / 块内崩溃与超时 / 跨块预算）。
+若日后要让快档重新覆盖对抗性那一半，正确的做法是把那 31 条里最便宜的几条**单独拆成一个小模块**留在快档，
+而不是把整个 66s 的模块搬回来。
