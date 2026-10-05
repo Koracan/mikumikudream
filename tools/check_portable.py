@@ -1336,7 +1336,7 @@ def check_readme_walkthrough(root, language, actions=None, timeout=WINDOW_PATH_T
     if lines:
         return 2, lines
     lines.append("[OK] the section of %s (language %s) is **verbatim identical** to the menu: %d entries (the order matches too; both sides come from the"
-                 "binary app_actions() reported by the binary itself in that language)" % (readme_name, language, len(want)) % (readme_name, language, len(want)))
+                 "binary app_actions() reported by the binary itself in that language)" % (readme_name, language, len(want)))
     return 0, lines
 
 
