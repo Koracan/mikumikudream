@@ -292,7 +292,7 @@ class PickTest(unittest.TestCase):
         self.assertEqual(self.dump["camera_source"], self.vp["camera_source"])
         self.assertFalse(self.dump["camera_from_track"])
         self.assertEqual(self.dump["camera_matrix_sha256"], self.vp["camera_matrix_sha256"],
-                         "拾取与视口报的相机矩阵指纹不同 ⇒ 它们不是同一台相机（票 34 第 3 条）")
+                         "the camera matrix fingerprints reported by picking and by the viewport differ => they are not the same camera (ticket 34 item 3)")
 
     def test_every_candidate_and_the_decision_match_an_independent_recomputation(self):
         hits = misses = bounds_winners = 0
@@ -328,10 +328,10 @@ class PickTest(unittest.TestCase):
                 hits += 1
                 if op["source"] == "bounds":
                     bounds_winners += 1
-        self.assertGreaterEqual(hits, 3, "真资产上的命中用例太少（票面要求给命中/未命中各若干条）")
-        self.assertGreaterEqual(misses, 3, "真资产上的未命中用例太少")
+        self.assertGreaterEqual(hits, 3, "too few hit cases on the real asset (the ticket asks for several hits and several misses)")
+        self.assertGreaterEqual(misses, 3, "too few miss cases on the real asset")
         self.assertGreaterEqual(bounds_winners, 1,
-                                "没有任何一条是靠**包围盒**赢的 —— 那'忽略包围体必须红'就是空转")
+                                "not one of them wins by **bounding box** -- so ignore-the-bounding-box-must-go-red is spinning on nothing")
 
     def test_bounds_criterion_is_load_bearing(self):
         changed = 0
@@ -345,7 +345,7 @@ class PickTest(unittest.TestCase):
                 if key(with_bounds) != key(without):
                     changed += 1
         self.assertGreaterEqual(changed, 1,
-                                "没有任何像素的判定依赖包围盒 ⇒ 这条判据没有承重（凑数的）")
+                                "no pixel decision depends on the bounding box => this criterion carries no weight (it is filler)")
 
     def test_only_pickable_bones_are_candidates(self):
         output = os.path.join(TMP, "bones.jsonl")
@@ -354,21 +354,21 @@ class PickTest(unittest.TestCase):
         with open(output, encoding="utf-8") as handle:
             total = sum(1 for line in handle if line.strip())
         self.assertEqual(self.dump["results"][0]["candidate_count"], len(self.dump["results"][0]["candidates"]),
-                         "candidate_count 与候选数组长度不一致")
+                         "candidate_count disagrees with the length of the candidate array")
         self.assertLess(self.dump["results"][0]["candidate_count"], total,
                         "候选数 == 骨总数：'操作不可 / 不表示'的骨没有被排除（%d 根）" % total)
         for op in self.dump["results"]:
             bones = [cand["bone"] for cand in op["candidates"]]
-            self.assertEqual(bones, sorted(bones), "候选集不是按骨下标升序（平局规则依赖它）")
+            self.assertEqual(bones, sorted(bones), "the candidate set is not sorted by ascending bone index (the tie rule depends on it)")
             if op["picked"]:
-                self.assertIn(op["bone"], bones, "胜者不在候选集里")
+                self.assertIn(op["bone"], bones, "the winner is not in the candidate set")
 
     def test_ignore_bounds_injection_is_caught_and_named(self):
         proc, _ = gizmo_dump("pick-ignore-bounds.json", ["pick:640,300"],
                              env={"MMDM_PICK_IGNORE_BOUNDS": "1"})
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertIn("MMDM_PICK_IGNORE_BOUNDS", proc.stdout + proc.stderr,
-                      "注入被抓住了，但没有点名那个变量")
+                      "the injection was caught but it did not name that variable")
         self.assertIn("correct verdict", proc.stdout + proc.stderr)
 
     def test_nearest_bone_injection_is_caught_on_a_miss_pixel(self):
@@ -377,7 +377,7 @@ class PickTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         combined = proc.stdout + proc.stderr
         self.assertIn("MMDM_PICK_NEAREST_BONE", combined)
-        self.assertIn("miss", combined, "这条注入要抓的正是'没命中却返回了一根骨'")
+        self.assertIn("miss", combined, "what this injection has to catch is a bone being returned on a miss")
 
 
 class DragMathTest(unittest.TestCase):
@@ -518,27 +518,27 @@ class DragMathTest(unittest.TestCase):
         self.assertGreater(abs(world[0]), 1.0, "沿 x 拖了 100 像素，x 位移只有 %.6g" % world[0])
         self.assertLess(abs(world[1]), 1e-4, "x 手柄把 y 也动了：%.6g" % world[1])
         self.assertLess(abs(world[2]), 1e-4, "x 手柄把 z 也动了：%.6g" % world[2])
-        self.assertGreater(world[0], 0.0, "拖到右边却往 -x 走 —— 手柄轴反了")
+        self.assertGreater(world[0], 0.0, "dragging to the right went towards -x -- the gizmo axis is reversed")
 
     def test_constraint_mode_changes_the_result(self):
         axis_op = self.results()[0]
         view_op = self.results()[7]
         self.assertNotEqual(axis_op["transform_sha256"], view_op["transform_sha256"],
-                            "constraint 换了结果没变 ⇒ 约束模式被忽略了")
+                            "changing the constraint did not change the result => the constraint mode is ignored")
         self.assertNotEqual(axis_op["transform"], view_op["transform"])
 
     def test_snap_quantizes_the_delta(self):
         op = self.results()[6]
         drag = op["drag"]
         self.assertEqual(drag["snap"], 10.0)
-        self.assertTrue(op["snapped"], "snap=10 的拖拽没有报 snapped")
+        self.assertTrue(op["snapped"], "the snap=10 drag did not report snapped")
         delta = sub(op["transform"]["translate"], drag["start"]["translate"])
         world = rotate(drag["basis"], delta)
         self.assertLess(abs(abs(world[0]) % 10.0), 1e-3, "吸附后的位移 %.6g 不是 10 的整数倍" % world[0])
 
     def test_all_handle_kinds_produce_distinct_results(self):
         shas = [o["transform_sha256"] for o in self.results()]
-        self.assertEqual(len(set(shas)), len(shas), "有两个 op 给出了同一个变换（手柄/约束没生效？）")
+        self.assertEqual(len(set(shas)), len(shas), "two ops gave the same transform (did the gizmo/constraint take?)")
 
     def test_undefined_combinations_are_refused_by_name(self):
         proc, _ = gizmo_dump("drag-refuse.json", ["drag:translate_xy:world:axis:0:600,150:700,220"])
@@ -554,7 +554,7 @@ class DragMathTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         combined = proc.stdout + proc.stderr
         self.assertIn("MMDM_GIZMO_FLIP_AXIS", combined)
-        self.assertIn("expected", combined, "轴反了被抓住了，但没把'实际 vs 期望'写出来")
+        self.assertIn("expected", combined, "the reversed axis was caught but it did not write out actual vs expected")
 
     def test_ignore_constraint_injection_is_caught_and_named(self):
         proc, _ = gizmo_dump("drag-ignore-constraint.json",
@@ -572,17 +572,17 @@ def closest_axis_param(origin, direction, pivot, axis):
     d, e = dot(axis, w0), dot(direction, w0)
     denom = a * c - b * b
     if abs(denom) < 1e-6 * a * c:
-        raise AssertionError("轴与射线平行（测试脚本挑的像素不好）")
+        raise AssertionError("the axis is parallel to the ray (the pixel the test script picked is a bad one)")
     return (b * e - c * d) / denom
 
 
 def plane_hit(origin, direction, point, normal):
     denom = dot(normal, direction)
     if abs(denom) < 1e-6:
-        raise AssertionError("射线与平面平行（测试脚本挑的像素不好）")
+        raise AssertionError("the ray is parallel to the plane (the pixel the test script picked is a bad one)")
     t = dot(normal, sub(point, origin)) / denom
     if not t > 0.0:
-        raise AssertionError("交点在背后（测试脚本挑的像素不好）")
+        raise AssertionError("the intersection point is behind (the pixel the test script picked is a bad one)")
     return add(origin, mul(direction, t))
 
 
@@ -609,8 +609,8 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
         self.assertIn("same=true", self.text)
         widget = parse_probe_ops(self.text, "widget")
         twin = parse_probe_ops(self.text, "twin")
-        self.assertEqual(sorted(widget), list(range(len(self.OPS))), "控件这一路的 op 不齐")
-        self.assertEqual(sorted(twin), list(range(len(self.OPS))), "无头孪生的 op 不齐")
+        self.assertEqual(sorted(widget), list(range(len(self.OPS))), "the ops of the widget path are not complete")
+        self.assertEqual(sorted(twin), list(range(len(self.OPS))), "the ops of the headless twin are not complete")
         for index in widget:
             self.assertEqual(widget[index]["kind"], twin[index]["kind"])
             if widget[index]["kind"] == "drag":
@@ -622,12 +622,12 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
             self.assertEqual(widget[index]["bone"], twin[index]["bone"],
                              "op %d 的命中骨两路不同" % index)
         events = re.search(r"the widget path was fed (\d+) mouse events", self.text)
-        self.assertIsNotNone(events, "探针没有报它喂了多少个鼠标事件")
+        self.assertIsNotNone(events, "the probe did not report how many mouse events it fed")
         self.assertGreaterEqual(int(events.group(1)), 2 * len(self.OPS) - 2)
 
     def test_third_party_dump_with_the_same_pixels_agrees(self):
         match = re.search(r"viewport=(\d+)x(\d+)", self.text)
-        self.assertIsNotNone(match, "探针没有报视口像素")
+        self.assertIsNotNone(match, "the probe did not report the viewport pixels")
         size = "%sx%s" % (match.group(1), match.group(2))
         proc, dump = gizmo_dump("gizmo-third.json", self.OPS, viewport=size)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -660,28 +660,28 @@ class WriteBackSeamTest(unittest.TestCase):
     def test_write_back_goes_through_the_operator_and_lands(self):
         self.assertEqual(self.proc.returncode, 0, self.proc.stdout + self.proc.stderr)
         self.assertFalse(self.dump["edit_unchanged"],
-                         "拖拽之后编辑数据的只读摘要没变 —— 编辑没落地（要么算子没跑，要么它被拒绝了）")
+                         "after the drag the read-only digest of the edit data did not change -- the edit did not land (either the operator never ran or it was refused)")
         self.assertNotEqual(self.dump["edit_before_sha256"], self.dump["edit_after_sha256"])
         for op in self.dump["results"]:
             edit = op["edit"]
             self.assertTrue(edit["attempted"], "op %d 根本没有走写回缝" % op["index"])
-            self.assertEqual(edit["operator"], "motion_set_key", "写回的算子名不是钉死的那个")
-            self.assertTrue(edit["operator_found"], "算子不在注册表里（票 32 的交付没进来？）")
+            self.assertEqual(edit["operator"], "motion_set_key", "the name of the operator that wrote back is not the pinned one")
+            self.assertTrue(edit["operator_found"], "the operator is not in the registry (did the ticket 32 delivery not get in?)")
             self.assertFalse(edit["wrote_edit"] and not edit["operator_found"],
-                             "编辑数据变了、算子却没跑 ⇒ 绕过了唯一的写回缝")
+                             "the edit data changed but the operator never ran => the only write-back seam was bypassed")
             self.assertFalse(edit["bypassed"])
             self.assertEqual(edit["status"], "ok", "写回没走到底：" + edit["problem"])
             self.assertTrue(edit["ok"])
             self.assertTrue(edit["wrote_edit"])
             self.assertTrue(edit["changed"])
             self.assertIn("interactive entry", edit["log"],
-                          "算子的日志里没有交互入口那一行 —— 这条缝可能走的是 execute（CLI 那条路）")
-            self.assertGreater(edit["product_bytes"], 0, "写回成功了却没有产物字节")
-            self.assertEqual(len(edit["product_sha256"]), 64, "产品字节没有 sha256")
+                          "the operator log has no interactive-entry line -- this seam may go through execute (the CLI path)")
+            self.assertGreater(edit["product_bytes"], 0, "the write-back succeeded but there are no product bytes")
+            self.assertEqual(len(edit["product_sha256"]), 64, "the product bytes have no sha256")
             self.assertEqual(edit["product_error"], "")
             self.assertTrue(op["range_recomputed"])
             self.assertEqual(op["stale_max_frame_after"], "",
-                             "会话重算之后独立判据还在喊陈旧 ⇒ 重算没做对")
+                             "after the session recompute the independent criterion still shouts stale => the recompute is wrong")
 
     def test_bypass_injection_is_caught_and_named(self):
         proc, dump = gizmo_dump("writeback-bypass.json", DRAGS[:1], env={"MMDM_EDIT_BYPASS": "direct-write"})
@@ -690,11 +690,11 @@ class WriteBackSeamTest(unittest.TestCase):
         self.assertIn("MMDM_EDIT_BYPASS", combined)
         self.assertIn("BYPASS", combined)
         self.assertIsNotNone(dump)
-        self.assertTrue(dump["violation"], "dump 里没有记下这条违规")
+        self.assertTrue(dump["violation"], "the dump does not record this violation")
         op = dump["results"][0]
         self.assertTrue(op["edit"]["bypassed"])
         self.assertTrue(op["edit"]["wrote_edit"])
-        self.assertFalse(dump["edit_unchanged"], "绕过的那次竟然没改动编辑数据（注入没生效？）")
+        self.assertFalse(dump["edit_unchanged"], "the bypassing run did not even change the edit data (did the injection not take?)")
 
 
 GIZMO_ENTRIES = ("gizmo_dump", "gizmo_probe", "gizmo_window")
@@ -812,18 +812,18 @@ class GizmoEntryHelpTest(unittest.TestCase):
         _proc, text = entry_help("gizmo_dump")
         row = op_grammar_row(text)
         self.assertTrue(row.endswith(syntax),
-                        "控制组（帮助末尾就是那一串字节）本来就红 ⇒ 这条判定没有分辨力")
+                        "the control group (the help ends with exactly that byte string) is already red => this criterion has no discriminating power")
         drifted = row[:-len(syntax)] + syntax.replace("undo redo", "undo")
-        self.assertNotEqual(drifted, row, "这一处替换什么也没改 ⇒ 反证是空转的")
+        self.assertNotEqual(drifted, row, "this replacement changed nothing => the counter-evidence spins on nothing")
         self.assertFalse(drifted.endswith(syntax),
-                         "帮助末尾那一段与命令面印的那一段不再逐字相同，同一个判定还是绿的 ⇒ 它是空转的")
+                         "the tail of the help and the one the command surface prints are no longer verbatim identical, yet the same criterion is still green => it spins on nothing")
 
     def test_the_declared_operator_set_is_exactly_what_the_parser_accepts(self):
         #   集合双向：语法文本里点名的每一个操作器，真喂进去都被认下；再加两个谁都不认的名字，
         #   它们必须被点名拒绝（于是「帮助里多写了一个」与「帮助里漏写了一个」都会红）。
         syntax = syntax_bytes()
         listed = [op for op in GIZMO_OPS if op_token(op) in syntax]
-        problems = set_problems(sorted(GIZMO_OPS), sorted(listed), "语法文本点名的操作器")
+        problems = set_problems(sorted(GIZMO_OPS), sorted(listed), "the operators the syntax text names")
         self.assertEqual(problems, [], "%s" % problems)
         #   对照用的模型故意不存在：于是「被解析器认下」的那一臂一定死在开不了会话上（rc=1、
         #   点名那个模型），而「被解析器拒了」的那一臂死在解析期（rc=2、nothing was done）。
@@ -882,7 +882,7 @@ class GizmoEntryRefusalTest(unittest.TestCase):
                        "--model", MODEL or "x", "--gizmo-fps", "30")
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--gizmo-fps", text_of(proc))
-        self.assertEqual(proc.stdout, "", "拒绝就是什么都没做：stdout 不许有半屏东西")
+        self.assertEqual(proc.stdout, "", "a refusal means nothing happened: stdout must not carry half a screen of things")
         proc = run_gui("gizmo_probe", "--viewport-dump", os.path.join(TMP, "x.json"))
         self.assertEqual(proc.returncode, 2, text_of(proc))
         self.assertIn("--viewport-dump", text_of(proc))
@@ -914,11 +914,11 @@ class GizmoEntryRefusalTest(unittest.TestCase):
     def test_renaming_the_recommended_entry_makes_that_judgement_red(self):
         #   反证：把「该用哪个入口」那一段换成别的名字，同一个判定必须红。
         blob = text_of(run_gui("gizmo_probe", "--model", NO_SUCH_MODEL, "--op", "scrub:0"))
-        self.assertIn("gizmo_dump", blob, "控制组本来就红 ⇒ 这条判定没有分辨力")
+        self.assertIn("gizmo_dump", blob, "the control group is already red => this criterion has no discriminating power")
         drifted = blob.replace("gizmo_dump", "gizmo_probe")
-        self.assertNotEqual(drifted, blob, "这一处替换什么也没改 ⇒ 反证是空转的")
+        self.assertNotEqual(drifted, blob, "this replacement changed nothing => the counter-evidence spins on nothing")
         self.assertNotIn("gizmo_dump", drifted,
-                         "点名里已经不含那个入口名了，同一个判定还是绿的 ⇒ 它是空转的")
+                         "the naming no longer holds that entry name, yet the same criterion is still green => it spins on nothing")
 
     def test_the_dump_entry_takes_the_data_path_operators_the_others_refuse(self):
         #   对照臂：同一个操作器在数据路径那条入口上过了解析期（它死在开不了会话上，不是死在
@@ -926,7 +926,7 @@ class GizmoEntryRefusalTest(unittest.TestCase):
         proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "accepted-on-the-data-path.json"),
                        "--model", NO_SUCH_MODEL, "--op", "undo")
         blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 2, "数据路径那条入口把 undo 也拒了 ⇒ 那条判定没有分辨力")
+        self.assertNotEqual(proc.returncode, 2, "the data-path entry refused undo as well => that criterion has no discriminating power")
         self.assertNotIn("data-path operator", blob, blob)
 
 
