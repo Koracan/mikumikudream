@@ -343,7 +343,7 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         problems = []
         for tier in TIERS:
             got = sorted(name for name, groups in self.splices.items() if tier in groups)
-            problems += set_problems(JOINED[tier], got, "拼了 %s 的入口" % tier)
+            problems += set_problems(JOINED[tier], got, "the entries joined for %s" % tier)
         self.assertEqual(problems, [], "which family takes which tier: %s" % problems)
 
     def test_every_joined_entry_declares_that_whole_tier(self):
@@ -352,7 +352,7 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
             members = self.members[tier]
             for name in self.joined[tier]:
                 declared = [param for param in self.by_name[name] if param in set(members)]
-                problems += set_problems(members, declared, "入口 %r 声明的 %s" % (name, tier))
+                problems += set_problems(members, declared, "what the entry %r declares for %s" % (name, tier))
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_the_entries_that_have_not_joined_yet_are_the_declared_ones(self):
@@ -476,7 +476,7 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         trimmed = dict(table)
         del trimmed[victim]
         problems = set_problems(self.members[tier], [p for p in trimmed if p in set(self.members[tier])],
-                                "入口 %r 声明的 %s（摘掉 %r 之后）" % (other, tier, victim))
+                                "what the entry %r declares for %s (after dropping %r)" % (other, tier, victim))
         self.assertTrue(problems, "after dropping %r the bidirectional check is still green => it spins on nothing" % victim)
         self.assertIn(victim, " ".join(problems))
 
