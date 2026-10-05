@@ -53,9 +53,10 @@ def mmd_authored(*relparts):
     path = os.path.join(AUTHORED, *relparts)
     if not os.path.isfile(path):
         raise AssertionError(
-            "库内的真实 MMD 产物不在：%s —— 它随仓库走（assets/mmd-authored/，票 48 入库、票 52 起"
-            "消费者读这里，不再读 .dsh/ground/collect2/）。缺了 = 这棵树不完整 ⇒ **红**（不是 skip）。"
-            % path)
+            "the real MMD product is not in the repository: %s -- it ships with the repository"
+            " (assets/mmd-authored/, landed in by ticket 48; since ticket 52 the consumers read it from"
+            " here instead of .dsh/ground/collect2/). Missing it = this tree is incomplete => **red**"
+            " (not a skip)." % path)
     return path
 
 WORST_CASE_MODEL = os.path.join(FIXTURES, "pendulum-free.pmx")
@@ -159,7 +160,7 @@ class CollapseReproducesTheTwelveSamplesTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM):
-            raise unittest.SkipTest("没有 build/mmdm.exe（先 mise run build）")
+            raise unittest.SkipTest("no build/mmdm.exe (run mise run build first)")
         shutil.rmtree(WORK, ignore_errors=True)
         os.makedirs(WORK, exist_ok=True)
 
@@ -167,7 +168,7 @@ class CollapseReproducesTheTwelveSamplesTest(unittest.TestCase):
         missing = [name for name in SAMPLES
                    if not os.path.isfile(os.path.join(FIXTURES, name + ".vmd"))
                    or not os.path.isfile(os.path.join(FIXTURES, name + ".pmx"))]
-        self.assertEqual(missing, [], "票面的 12 份样机缺了文件：%s" % missing)
+        self.assertEqual(missing, [], "the 12 samples of the ticket are missing files: %s" % missing)
         self.assertEqual(len(SAMPLES), 12, "the census table of the ticket holds exactly 12")
         for name in PREVIOUSLY_REFUSED:
             self.assertIn(name, SAMPLES, "the three that ticket 08 refused must be in the manifest (otherwise it is only '9 by coincidence')")
@@ -179,25 +180,25 @@ class CollapseReproducesTheTwelveSamplesTest(unittest.TestCase):
             proc = run_mmdm("collapse", "--model", os.path.join(FIXTURES, name + ".pmx"),
                             "--motion", source, "--output", output)
             self.assertEqual(proc.returncode, 0,
-                             "%s: collapse 失败了（rc=%d）\n%s%s" % (name, proc.returncode, proc.stdout, proc.stderr))
-            self.assertIn("collapse.baseline:", proc.stdout, "%s: 没看到基线行" % name)
+                             "%s: collapse failed (rc=%d)\n%s%s" % (name, proc.returncode, proc.stdout, proc.stderr))
+            self.assertIn("collapse.baseline:", proc.stdout, "%s: the baseline line was not seen" % name)
             self.assertIn("identical=true", proc.stdout,
-                          "%s: 基线行必须说 identical=true（重编码 vs 源文件原始字节）" % name)
+                          "%s: the baseline line must say identical=true (re-encoded vs the source file's raw bytes)" % name)
             source_bytes, output_bytes = read_bytes(source), read_bytes(output)
             source_sha, output_sha = sha256_of(source), sha256_of(output)
             self.assertEqual(source_bytes, output_bytes,
-                             "%s: 读->写必须逐字节相同（源 %d 字节 / 输出 %d 字节）\n%s%s"
+                             "%s: read->write must be byte for byte identical (source %d bytes / output %d bytes)\n%s%s"
                              % (name, len(source_bytes), len(output_bytes), proc.stdout, proc.stderr))
             print("[INFO] %-26s %6d bytes  sha256=%s  cmp=identical" % (name, len(source_bytes), source_sha))
             if name in PREVIOUSLY_REFUSED:
-                self.assertNotIn("[FAIL]", proc.stdout, "%s: 票 08 里被拒的样机现在必须绿" % name)
+                self.assertNotIn("[FAIL]", proc.stdout, "%s: the sample that ticket 08 refused must be green now" % name)
 
 
 class FileLevelRoundTripTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(IO_SELFTEST):
-            raise unittest.SkipTest("没有 build/mmdm_io_selftest.exe（先 mise run build）")
+            raise unittest.SkipTest("no build/mmdm_io_selftest.exe (run mise run build first)")
         shutil.rmtree(WORK + "-selftest", ignore_errors=True)
         os.makedirs(WORK + "-selftest", exist_ok=True)
         cls.files = [mmd_authored(*CAM_AUTHORED_REL), mmd_authored(*CAM_AUTHORED_2_REL)]
@@ -208,24 +209,24 @@ class FileLevelRoundTripTest(unittest.TestCase):
         cls.proc = proc
 
     def test_selftest_is_green_on_the_real_products_and_the_twelve_samples(self):
-        self.assertEqual(self.proc.returncode, 0, "mmdm_io_selftest 红了：\n" + self.proc.stdout[-4000:])
+        self.assertEqual(self.proc.returncode, 0, "mmdm_io_selftest is red:\n" + self.proc.stdout[-4000:])
         self.assertNotIn("[FAIL]", self.proc.stdout)
         for path in self.files:
             name = os.path.basename(path)
-            self.assertIn("[INFO] %s: " % name, self.proc.stdout, "%s 没有被自检走到" % name)
+            self.assertIn("[INFO] %s: " % name, self.proc.stdout, "%s was not reached by the self-check" % name)
             self.assertIn("%s: file level read then write is byte for byte" % name, self.proc.stdout)
 
     def test_the_real_mmd_product_is_byte_for_byte(self):
         source = mmd_authored(*CAM_AUTHORED_REL)
         self.assertEqual(sha256_of(source), CAM_AUTHORED_SHA, "the external product has been changed: first confirm that it is still the product of that MMD v9.32 run")
         roundtrip = os.path.join(WORK + "-selftest", "cam-authored.vmd.roundtrip.vmd")
-        self.assertTrue(os.path.isfile(roundtrip), "自检没有把重编码结果落到盘上：%s" % roundtrip)
+        self.assertTrue(os.path.isfile(roundtrip), "the self-check did not write the re-encoded result to disk: %s" % roundtrip)
         source_bytes, roundtrip_bytes = read_bytes(source), read_bytes(roundtrip)
         self.assertEqual(len(source_bytes), 416, "this product is 416 bytes (30+20+4 counts + 5*61 camera + lamp/self-shadow/show-frame)")
         self.assertEqual(source_bytes, roundtrip_bytes,
-                         "整文件必须逐字节相同：源 %s / 写回 %s\n源 sha256   = %s\n写回 sha256 = %s"
+                         "the whole file must be byte for byte identical: source %s / written back %s\nsource sha256   = %s\nwritten sha256 = %s"
                          % (len(source_bytes), len(roundtrip_bytes), sha256_of(source), sha256_of(roundtrip)))
-        print("[INFO] cam-authored.vmd 整文件读->写 cmp=identical  bytes=%d  sha256=%s"
+        print("[INFO] cam-authored.vmd whole-file read->write cmp=identical  bytes=%d  sha256=%s"
               % (len(roundtrip_bytes), sha256_of(roundtrip)))
 
     def test_the_camera_key_order_survives(self):
@@ -241,7 +242,7 @@ class HandmadeWorstCaseTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM) or not os.path.isfile(IO_SELFTEST):
-            raise unittest.SkipTest("没有 build/mmdm.exe / build/mmdm_io_selftest.exe（先 mise run build）")
+            raise unittest.SkipTest("no build/mmdm.exe / build/mmdm_io_selftest.exe (run mise run build first)")
         shutil.rmtree(WORK + "-worst", ignore_errors=True)
         os.makedirs(WORK + "-worst", exist_ok=True)
         cls.path = os.path.join(WORK + "-worst", "worst-case.vmd")
@@ -258,7 +259,7 @@ class HandmadeWorstCaseTest(unittest.TestCase):
         self.assertEqual(len(self.bytes), 30 + 20 + 4 + 4 * 111 + 20, "the hand-computed byte count = header 54 + 4 bone records + 5 empty-section counts")
 
     def test_read_then_write_is_byte_for_byte(self):
-        self.assertEqual(self.proc.returncode, 0, "mmdm_io_selftest 红了：\n" + self.proc.stdout[-3000:])
+        self.assertEqual(self.proc.returncode, 0, "mmdm_io_selftest is red:\n" + self.proc.stdout[-3000:])
         self.assertNotIn("[FAIL]", self.proc.stdout)
         self.assertIn("worst-case.vmd: file level read then write is byte for byte", self.proc.stdout)
         self.assertIn("worst-case.vmd: the internal motion keeps the file's bone record order", self.proc.stdout)
@@ -269,11 +270,11 @@ class HandmadeWorstCaseTest(unittest.TestCase):
 
         output = os.path.join(WORK + "-worst", "worst-case.collapsed.vmd")
         proc = run_mmdm("collapse", "--model", WORST_CASE_MODEL, "--motion", self.path, "--output", output)
-        self.assertEqual(proc.returncode, 0, "collapse 拒绝了这份样机：\n%s%s" % (proc.stdout, proc.stderr))
+        self.assertEqual(proc.returncode, 0, "collapse refused this sample:\n%s%s" % (proc.stdout, proc.stderr))
         self.assertIn("collapse.baseline:", proc.stdout)
         self.assertIn("identical=true", proc.stdout)
         self.assertEqual(read_bytes(output), self.bytes,
-                         "collapse（读进来 + 写出去）必须逐字节相同\n%s%s" % (proc.stdout, proc.stderr))
+                         "collapse (read in + written out) must be byte for byte identical\n%s%s" % (proc.stdout, proc.stderr))
         print("[INFO] worst-case.vmd %d bytes sha256=%s cmp=identical" % (len(self.bytes), sha256_of(self.path)))
 
 
@@ -281,7 +282,7 @@ class TheJudgementWasNotRelaxedTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM):
-            raise unittest.SkipTest("没有 build/mmdm.exe（先 mise run build）")
+            raise unittest.SkipTest("no build/mmdm.exe (run mise run build first)")
         os.makedirs(WORK, exist_ok=True)
         cls.interleaved_path = os.path.join(WORK, "interleaved.vmd")
         with open(cls.interleaved_path, "wb") as handle:
@@ -296,7 +297,7 @@ class TheJudgementWasNotRelaxedTest(unittest.TestCase):
             os.remove(output)
         proc = run_mmdm("collapse", "--model", WORST_CASE_MODEL, "--motion", self.interleaved_path,
                         "--output", output)
-        self.assertEqual(proc.returncode, 0, "collapse 拒绝了交错轨道的文件：\n%s%s" % (proc.stdout, proc.stderr))
+        self.assertEqual(proc.returncode, 0, "collapse refused the file with interleaved tracks:\n%s%s" % (proc.stdout, proc.stderr))
         self.assertIn("collapse.baseline:", proc.stdout)
         self.assertIn("identical=true", proc.stdout)
         source = read_bytes(self.interleaved_path)
@@ -312,15 +313,15 @@ class TheJudgementWasNotRelaxedTest(unittest.TestCase):
                         "--output", output)
         text = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0,
-                            "装不下的源文件被当成可复现了 —— 判据被放宽成「记录级相同即可」了？\n" + text)
+                            "a source that does not fit was taken for reproducible -- has the criterion been relaxed to 'matching at record level'?\n" + text)
         self.assertIn("collapse.source_not_reproducible", text)
         match = re.search(r"first difference is at byte (\d+)", text)
-        self.assertIsNotNone(match, "报错必须点名首差偏移\n" + text)
+        self.assertIsNotNone(match, "the error must name the first differing offset\n" + text)
         at = int(match.group(1))
         bone_end = 54 + 1 * 111
         self.assertGreaterEqual(at, bone_end,
-                                "首差应当落在骨段（到 byte %d）**之后**，实际 byte %d\n%s" % (bone_end, at, text))
-        print("[INFO] ik-visible.vmd: collapse 拒绝，首差 byte %d（骨段到 byte %d）" % (at, bone_end))
+                                "the first difference must land **after** the bone section (which ends at byte %d), actual byte %d\n%s" % (bone_end, at, text))
+        print("[INFO] ik-visible.vmd: collapse refused, first difference at byte %d (the bone section ends at byte %d)" % (at, bone_end))
         for line in text.splitlines():
             if "source_not_reproducible" in line:
                 print("[INFO] " + line.strip()[:400])
@@ -329,7 +330,7 @@ class TheJudgementWasNotRelaxedTest(unittest.TestCase):
 
     def test_the_self_check_still_reports_what_it_cannot_reproduce(self):
         if not os.path.isfile(IO_SELFTEST):
-            raise unittest.SkipTest("没有 build/mmdm_io_selftest.exe（先 mise run build）")
+            raise unittest.SkipTest("no build/mmdm_io_selftest.exe (run mise run build first)")
         out_dir = os.path.join(WORK, "selftest-refused")
         shutil.rmtree(out_dir, ignore_errors=True)
         os.makedirs(out_dir, exist_ok=True)
