@@ -398,7 +398,7 @@ class NearReachMotionTest(unittest.TestCase):
                 want = anchor_b[i] + scale * (float(by_frame_a[frame][i]) - anchor_a[i])
                 self.assertAlmostEqual(want, float(by_frame_b[frame][i]), places=5,
                                        msg="component %d of frame %d: the two files are not on the same d/L schedule"
-                                           % (frame, i))
+                                           % (i, frame))
         for frame in (0, 60, 120):
             key = next(key for key in self.vmd_b["bone_keys"] if key["frame"] == frame)
             target = tuple(self.ik_b[i] + float(key["position"][i]) for i in range(3))
@@ -428,7 +428,7 @@ class NearReachMotionTest(unittest.TestCase):
             for i in range(3):
                 self.assertAlmostEqual(MIKU_GEOMETRY[name][i], origins[name][i], places=6,
                                        msg="component %d of %s: the frozen constants do not agree with the model on this machine"
-                                           % (name, i))
+                                           % (i, name))
         print("[t43] the four rest origins of the local model agree with the frozen constants: %s" % path)
 
     def test_manifest_accounts_for_both_motions(self):
