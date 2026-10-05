@@ -55,7 +55,7 @@ def interp_block(curves):
 def write_vmd(path, keys):
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     name = ROOT_BONE.encode("cp932")
-    assert len(name) <= 15, "骨名必须 <= 15 字节（VMD 是定长）"
+    assert len(name) <= 15, "the bone name must be <= 15 bytes (VMD is fixed length)"
     out = bytearray()
     out += b"Vocaloid Motion Data 0002".ljust(30, b"\x00")
     out += "t18".encode("cp932").ljust(20, b"\x00")
@@ -84,7 +84,7 @@ def dump_bones(motion, end, extra=()):
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
                           cwd=ROOT, timeout=300)
     if proc.returncode != 0:
-        raise AssertionError("dump_bones 失败：\n%s\n%s" % (proc.stdout, proc.stderr))
+        raise AssertionError("dump_bones failed:\n%s\n%s" % (proc.stdout, proc.stderr))
     samples = {}
     with open(out, "r", encoding="utf-8") as handle:
         for line in handle:
@@ -110,10 +110,10 @@ class CurveAttributionTest(unittest.TestCase):
         got = rotation_angle_degrees(samples[(30, ROOT_BONE)])
         want_right = 90.0 * curve_y(SHARP_CURVE, 0.5)
         want_left = 90.0 * curve_y(DEFAULT_CURVE, 0.5)
-        print("[INFO] 帧 30 旋转角：实测 %.4f° | 右键曲线 %.4f° | 左键曲线 %.4f°"
+        print("[INFO] frame 30 rotation angle: measured %.4f° | right-key curve %.4f° | left-key curve %.4f°"
               % (got, want_right, want_left))
         self.assertAlmostEqual(got, want_right, delta=0.02,
-                               msg="旋转没有用右端点（目标键）的曲线：实测 %.4f，期望 %.4f"
+                               msg="the rotation did not use the curve of the right endpoint (the target key): measured %.4f, expected %.4f"
                                    % (got, want_right))
         self.assertGreater(abs(got - want_left), 5.0,
                            "the results of the two attributions did not separate (this condition cannot measure this at all)")
@@ -129,10 +129,10 @@ class CurveAttributionTest(unittest.TestCase):
         got = samples[(30, ROOT_BONE)][7]
         want_right = 10.0 * curve_y(SHARP_CURVE, 0.5)
         want_left = 10.0 * curve_y(DEFAULT_CURVE, 0.5)
-        print("[INFO] 帧 30 平移 y：实测 %.4f | 右键曲线 %.4f | 左键曲线 %.4f"
+        print("[INFO] frame 30 translation y: measured %.4f | right-key curve %.4f | left-key curve %.4f"
               % (got, want_right, want_left))
         self.assertAlmostEqual(got, want_right, delta=0.01,
-                               msg="平移没有用右端点（目标键）的曲线：实测 %.4f，期望 %.4f"
+                               msg="the translation did not use the curve of the right endpoint (the target key): measured %.4f, expected %.4f"
                                    % (got, want_right))
         self.assertGreater(abs(got - want_left), 1.0,
                            "the results of the two attributions did not separate (this condition cannot measure this at all)")
