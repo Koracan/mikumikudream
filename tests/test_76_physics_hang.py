@@ -402,7 +402,7 @@ def describe_directions(rows):
 def motion_override():
     declared = os.environ.get(MOTION_FILE_ENV)
     if declared:
-        return ("$%s（显式指定文件）" % MOTION_FILE_ENV, os.path.abspath(declared))
+        return ("$%s (given explicitly as a file)" % MOTION_FILE_ENV, os.path.abspath(declared))
     return None
 
 
@@ -432,14 +432,16 @@ def motion_site(anchor=ROOT):
 
 
 def retrieval_help():
-    return ("  取回（模型）：去 %s 下载、解压到 <repo>/.dsh/tda/（最终路径 <repo>/.dsh/tda/miku.pmx；"
-            "也可用 $%s 指文件、$%s 指目录）—— 与 tests/ground_truth.py 的 require_miku 是同一份资产、"
-            "同一条寻址顺序；这一份的 sha256 必须是 %s。\n"
-            "  取回（动作）：**没有下载源** —— .dsh/tmp/bow.vmd 是票 01/02 的现场（一条**静态**弯腰动作），"
-            "只住主检出。recipe：全部骨各 1 个帧 0 单位键 + 上半身 在帧 0 与帧 100 两个**相同**的键"
-            " rotation=(-0.394018322, 0, 0, 0.919101894)（约 -46 度绕 X）。拿到任何一份都先核对 "
-            "sha256 = %s（python -c \"import hashlib,sys;"
-            "print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())\" <那一份>）。"
+    return ("  retrieve (model): download it from %s and unpack it into <repo>/.dsh/tda/ (the final path\n"
+            "  is <repo>/.dsh/tda/miku.pmx; $%s can point at the file and $%s at the directory instead) -- the\n"
+            "  same asset and the same lookup order as the require_miku of tests/ground_truth.py; the sha256\n"
+            "  of this copy has to be %s.\n"
+            "  retrieve (motion): **there is no download source** -- .dsh/tmp/bow.vmd is the scene of tickets\n"
+            "  01/02 (a **static** bowing motion) and it lives in the main checkout only. recipe: every bone gets\n"
+            "  one identity key on frame 0 + 上半身 gets two **identical** keys on frame 0 and frame 100 with\n"
+            "  rotation=(-0.394018322, 0, 0, 0.919101894) (about -46 degrees about X). Check the sha256 = %s\n"
+            "  of any copy you get first (python -c \"import hashlib,sys;"
+            "print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest())\" <that copy>)."
             % (gt.MIKU_DOWNLOAD_URL, gt.TDA_MIKU_ENV, gt.TDA_DIR_ENV, MODEL_SHA256, MOTION_SHA256))
 
 

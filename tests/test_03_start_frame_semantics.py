@@ -123,18 +123,21 @@ class StartFrameIsTheAuthorPoseTest(unittest.TestCase):
         # 物理骨在起始帧**不再**等于 FK 姿态 —— 起始帧也推进 N 个子步，这一帧的输出已经是那之后的物理结果。
         for bone in CONTROL_BONES:
             self.assertEqual(max_abs_diff(self.fk[(START, bone)], self.phys[(START, bone)]), 0.0,
-                             "控制骨 %s 在帧 %d 上必须逐位等于作者写下的姿态" % (bone, START))
+                             "the control bone %s on frame %d has to be bit for bit the pose the author wrote"
+                             % (bone, START))
         advanced = max_abs_diff(self.fk[(START, PHYSICS_BONE)], self.phys[(START, PHYSICS_BONE)])
         self.assertAlmostEqual(advanced, ONE_FRAME_FALL, delta=FALL_TOLERANCE,
-                               msg="物理骨 %s 在起始帧上必须已经走完这一帧自己的 %d 个子步（= 一帧的自由落体 %r）；"
-                                   "旧语义（起始帧不推进）在这里给出 0：实测 %r"
+                               msg="the physics bone %s on the start frame has to have already run that frame's "
+                                   "own %d substeps (= one frame of free fall %r); the old semantics (the start "
+                                   "frame does not advance) gives 0 here: measured %r"
                                    % (PHYSICS_BONE, SUBSTEPS, ONE_FRAME_FALL, advanced))
 
     def test_no_frame_equals_fk_not_even_the_start_frame(self):
         # 旧语义「起始帧是唯一等于 FK 姿态的那一帧」的反面：起始帧也推进 N 个子步，所以它也不再等于 FK。
         for frame in (START, START + 1):
             self.assertGreater(max_abs_diff(self.fk[(frame, PHYSICS_BONE)], self.phys[(frame, PHYSICS_BONE)]), 1e-3,
-                               "帧 %d 的物理骨输出不该等于 FK 姿态（每一个可见帧都推进 N 个子步）" % frame)
+                               "the physics bone output on frame %d must not equal the FK pose (every visible frame "
+                               "advances N substeps)" % frame)
 
     def test_the_first_moving_frame_starts_from_the_animated_pose(self):
         # 世界仍然在起始帧上从**该帧的姿态、零速度**建起来，但起始帧自己也走完 N 个子步：
@@ -142,8 +145,9 @@ class StartFrameIsTheAuthorPoseTest(unittest.TestCase):
         # 位移正比于 (1+2+3+4)，正好是「一帧落体」的 10/3 倍。
         observed = self.fk[(START, PHYSICS_BONE)][7] - self.phys[(START + 1, PHYSICS_BONE)][7]
         self.assertAlmostEqual(observed, TWO_FRAME_FALL, delta=FALL_TOLERANCE,
-                               msg="FK(10)-phys(11) = %r，期望约 %r（4 个子步的自由落体 = 一帧落体 %r 的 10/3 倍）；"
-                                   "旧语义（起始帧不推进）在这里只积累一帧"
+                               msg="FK(10)-phys(11) = %r, expected about %r (the free fall of 4 substeps = 10/3 x "
+                                   "the fall of one frame %r); the old semantics (the start frame does not "
+                                   "advance) accumulates only one frame here"
                                    % (observed, TWO_FRAME_FALL, ONE_FRAME_FALL))
 
     def test_frame_zero_is_not_the_start_frame(self):
@@ -172,9 +176,11 @@ class StartFrameIsTheAuthorPoseTest(unittest.TestCase):
         # 控制骨：起始帧上 ground-truth 与烘出的产物都还是作者写下的姿态（逐位）。
         for bone in CONTROL_BONES:
             self.assertEqual(max_abs_diff(self.fk[(START, bone)], truth[(START, bone)]), 0.0,
-                             "控制骨 %s 的起始帧求值输出必须逐位等于作者写下的姿态" % bone)
+                             "the start frame evaluation of the control bone %s has to be bit for bit the pose "
+                             "the author wrote" % bone)
             self.assertEqual(max_abs_diff(self.fk[(START, bone)], baked[(START, bone)]), 0.0,
-                             "烘出的产物在起始帧上必须逐位保留控制骨 %s 的作者姿态" % bone)
+                             "the baked product has to keep the author's pose of the control bone %s bit for bit "
+                             "on the start frame" % bone)
         # 物理骨：起始帧的求值输出已经是这一帧自己的 N 个子步之后的结果（不再等于 FK 姿态），
         # 而烘出的产物与它逐位相同 —— 物理已经进了产物的第一帧。
         self.assertGreater(max_abs_diff(self.fk[(START, PHYSICS_BONE)], truth[(START, PHYSICS_BONE)]), 1e-3,
@@ -231,25 +237,30 @@ class PhysicsProbeStartFrameTest(unittest.TestCase):
                 continue
             state = sample["bodies"][index]
             self.assertEqual(list(state[7:10]), [0.0, 0.0, 0.0],
-                             "起始帧上跟随骨刚体 %s 的线速度必须为 0，实测 %r" % (body["name"], state[7:10]))
+                             "the linear velocity of the follow-bone rigid body %s on the start frame has to be "
+                             "0, measured %r" % (body["name"], state[7:10]))
             self.assertEqual(list(state[10:13]), [0.0, 0.0, 0.0],
-                             "起始帧上跟随骨刚体 %s 的角速度必须为 0，实测 %r" % (body["name"], state[10:13]))
+                             "the angular velocity of the follow-bone rigid body %s on the start frame has to be "
+                             "0, measured %r" % (body["name"], state[10:13]))
         # 动态刚体：起始帧的采样是这一帧自己的 N 个子步**之后**，所以它已经离开作者写下的位置、并且已经有速度。
         falling = [b for b in self.one["rigid_bodies"] if b["name"] == PHYSICS_BONE][0]
         state = sample["bodies"][falling["index"]]
         self.assertAlmostEqual(state[1], falling["initial_position"][1] - ONE_FRAME_FALL, delta=FALL_TOLERANCE,
-                               msg="起始帧的采样应当已经落下一帧（%r）：实测 y=%r" % (ONE_FRAME_FALL, state[1]))
-        self.assertLess(state[8], -1.0, "起始帧的采样上它已经在下落：实测 vy=%r" % (state[8],))
+                               msg="the sample on the start frame has to have fallen one frame already (%r): "
+                                   "measured y=%r" % (ONE_FRAME_FALL, state[1]))
+        self.assertLess(state[8], -1.0, "on the sample of the start frame it is already falling: measured vy=%r"
+                        % (state[8],))
         after = self.two["frames"][-1]
         self.assertLess(after["bodies"][falling["index"]][8], -1.0,
-                        "起始帧之后必须真的在落：实测 %r" % (after["bodies"][falling["index"]][8],))
+                        "it really has to be falling after the start frame: measured %r" % (after["bodies"][falling["index"]][8],))
         self.assertLess(after["bodies"][falling["index"]][1], state[1],
-                        "第二帧的采样必须比起始帧更低：%r -> %r" % (state[1], after["bodies"][falling["index"]][1]))
+                        "the sample of the second frame has to be lower than the start frame: %r -> %r" % (state[1], after["bodies"][falling["index"]][1]))
 
     def test_the_probe_reports_the_zeroed_initial_state(self):
         for body in self.one["rigid_bodies"]:
             self.assertIn("initial_linear_velocity", body,
-                          "刚体报告必须带初始线速度（ADR-0009 的零速度在这里落笔）：%r" % (body,))
+                          "the rigid body report has to carry the initial linear velocity (the zero velocity of "
+                          "ADR-0009 lands here): %r" % (body,))
             self.assertIn("initial_angular_velocity", body, body)
             self.assertEqual(list(body["initial_linear_velocity"]), [0.0, 0.0, 0.0], body)
             self.assertEqual(list(body["initial_angular_velocity"]), [0.0, 0.0, 0.0], body)

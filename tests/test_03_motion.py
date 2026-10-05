@@ -29,7 +29,7 @@ def run_mmdm(*argv, timeout=600):
 def inspect_json(model, motion):
     process = run_mmdm("inspect", "--model", model, "--motion", motion, "--format", "json")
     if process.returncode != 0:
-        raise AssertionError("inspect 失败 (%s): %s" % (motion, process.stderr))
+        raise AssertionError("inspect failed (%s): %s" % (motion, process.stderr))
     return json.loads(process.stdout)
 
 
@@ -53,8 +53,9 @@ class MalformedMotionTest(unittest.TestCase):
 
     def assert_rejected(self, path, expect_text=None):
         process = run_mmdm("inspect", "--model", self.model, "--motion", path, "--format", "json")
-        self.assertNotEqual(process.returncode, 0, "畸变输入必须非零退出: %s" % path)
-        self.assertTrue(0 < process.returncode < 0xC0000000, "非正常退出码 %d（崩溃？）" % process.returncode)
+        self.assertNotEqual(process.returncode, 0, "a corrupted input has to exit non-zero: %s" % path)
+        self.assertTrue(0 < process.returncode < 0xC0000000,
+                        "abnormal exit code %d (a crash?)" % process.returncode)
         self.assertIn("[FAIL]", process.stderr)
         self.assertNotIn("Traceback", process.stderr)
         if expect_text is not None:
@@ -164,10 +165,11 @@ class InterpolationBlockTest(unittest.TestCase):
             block = raw[at + 47:at + 111]
             self.assertEqual(len(block), 64)
             got = [tuple(key["interpolation"][channel]) for channel in self.CHANNELS]
-            self.assertEqual(got, true_curves_of_block(block), "%s@%d 的曲线不是真实布局" % (name, frame))
+            self.assertEqual(got, true_curves_of_block(block),
+                             "the curves of %s@%d are not the true layout" % (name, frame))
             old = old_curves_of_block(block)
-            self.assertEqual(got[0], old[0], "平移 X 变了（%s@%d）" % (name, frame))
-            self.assertEqual(got[1], old[1], "平移 Y 变了（%s@%d）" % (name, frame))
+            self.assertEqual(got[0], old[0], "the X translation changed (%s@%d)" % (name, frame))
+            self.assertEqual(got[1], old[1], "the Y translation changed (%s@%d)" % (name, frame))
             non_default += 1 if got != [(20, 20, 107, 107)] * 4 else 0
             checked += 1
         return checked, skipped, non_default
@@ -189,13 +191,14 @@ class InterpolationBlockTest(unittest.TestCase):
         at = VMD_HEADER
         for name, stride in (("bone", BONE_KEYFRAME_STRIDE), ("morph", 23), ("camera", 61), ("light", 28)):
             if at + 4 > len(raw):
-                raise AssertionError("%s: 读到 %s 段之前文件就结束了（截断？）" % (path, name))
+                raise AssertionError("%s: the file ended before the %s section was read (truncated?)" % (path, name))
             counts[name] = struct.unpack_from("<i", raw, at)[0]
             at += 4 + counts[name] * stride
         counts["shadow"] = struct.unpack_from("<i", raw, at)[0]
         if counts["shadow"] != 0:
-            raise AssertionError("%s: 自阴影段有 %d 条键 —— 本工具不产出它，本用例的字节步长里也没有它"
-                                 % (path, counts["shadow"]))
+            raise AssertionError("%s: the self-shadow section holds %d keys -- this tool does not produce it, "
+                                  "and the byte strides of this case do not have it either"
+                                  % (path, counts["shadow"]))
         at += 4
         counts["ik"] = struct.unpack_from("<i", raw, at)[0]
         return counts
@@ -223,14 +226,15 @@ class InterpolationBlockTest(unittest.TestCase):
             self.assertEqual(
                 "camera_motion" if measured_camera else "model_motion",
                 "camera_motion" if name in declared_camera else "model_motion",
-                "%s 的类：字节读出来是 %s 动作，manifest 声明的是 %s 动作（生成器贴错标签？）"
-                % (name, "相机" if measured_camera else "模型",
-                   "相机" if name in declared_camera else "模型"))
+                "the kind of %s: the bytes read out say it is a %s motion, the manifest declares it a %s "
+                "motion (did the generator paste the wrong label?)"
+                % (name, "camera" if measured_camera else "model",
+                   "camera" if name in declared_camera else "model"))
             if measured_camera:
                 self.assertGreater(counts["camera"], 0, motion)
-                self.assertEqual(0, counts["bone"], "%s 是相机动作，不许有骨键" % name)
-                self.assertEqual(0, counts["morph"], "%s 是相机动作，不许有形态键" % name)
-                self.assertEqual(0, counts["ik"], "%s 是相机动作，不许有 IK 段" % name)
+                self.assertEqual(0, counts["bone"], "%s is a camera motion, it may not have bone keys" % name)
+                self.assertEqual(0, counts["morph"], "%s is a camera motion, it may not have morph keys" % name)
+                self.assertEqual(0, counts["ik"], "%s is a camera motion, it may not have IK blocks" % name)
                 camera_checked.append(name)
                 continue
             checked, _skipped, keys_non_default = self.check_motion(model, motion)
