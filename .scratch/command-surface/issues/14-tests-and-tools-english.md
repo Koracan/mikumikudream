@@ -383,3 +383,20 @@ tools1 已合入（3 个文件：`tools/verify_saba_harness.py` 34 条 / `tools/
 
 **它顺带登记**：`docs/build/fk-ik-edit-pipeline.md:39` 与 `:47` 仍记着工具的旧输出（`[OK] export: PMX sha256 前后不变…` / 「停在第 1/步」）—— `docs/` 是层 3/4、本票不做规定，收口的"同文异处"普查要一起更新。
 
+
+**2026-10-04（技术负责人，针侧专片 nd 的结论：**派单前提被实测否掉，该片零提交关闭**）：**
+
+我派 nd 片的前提是「tools2 把 `tools/verify_*.py` 翻成了英文、而 `tests/` 的针没跟上 ⇒ 只翻了一边」。**实测不成立**：
+
+- `tools/verify_*.py` 里**被针钉的那几行是 tools2 有意留的中文**（它的提交标题白纸黑字写着 `keep the 5 cross-file needles` / `keep 2 cross-file needles`，而那份保留清单**正好就是派单点名要改的那几条**）。
+- ⇒ **针与产出者现在是自洽的**，翻针 = **把一条绿判据打红**。它给了原始输出（反证 B）：把 `test_02_vendor_verify.py:77` 的针改成英文 ⇒
+  `AssertionError: 'VERDICT : byte-for-byte identical' not found in '…VERDICT : 逐字节一致（与 git archive 30acffaa29f5d2eb 相同）…'` ⇒ **红**。
+- 它还实测确认 `:89` 那条**正则里的括号仍是全角**（`（pin …）`：全角正则 True、半角 False）⇒ 动一条就红。
+- 读数：`Ran 26 / OK (skipped=0)`（先 `MMDM_CMAKE` 指向主检出那一支 + 复制 `mmdm.exe`，**只复制不构建**）；并把首跑的红证明成**基线即红**（`git checkout <基线> -- tests/…` 在同一棵树复跑，读数一致）。
+- **零提交**，而且它明确说「**我没有为了让交差而造一个空提交**」。
+- 它把这两个文件里**剩余的全部中日韩字面量**列了出来：`test_02_vendor_verify.py` **12 条全是针**；`test_02_python_pin.py` 6 条 = 2 条 `系列 ` 针 + 2 条**产出者在 `cmake/mmdm_python.cmake`** 的针（`嵌入的 CPython 没通过 pin 校验` / `找不到要校验的 CPython 前缀`）+ 2 条 docstring。**没有一条是 msg、也没有一条是资产数据。**
+
+**可复用的判据（写进票面）**：**派单的假设必须先跑一次工具核对再动手**；**当派单与提交标题矛盾时，以工具实跑输出为准**。
+
+**真正的缺口在产出者那侧**（tools 的几行输出仍是中文 ⇒ 工具输出是"混血"的）：正确做法是**产出者与针放在同一次改动里一起翻**，产出者是 `tools/verify_*.py` ⇒ 我另派一片（能同时碰 tools 与 tests）。**`cmake/mmdm_python.cmake` 那两条针的产出者不在票 14 射程内（cmake 是构建接口文本，属别的票）⇒ 那两条针留着并登记。**
+
