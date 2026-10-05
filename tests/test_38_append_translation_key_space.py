@@ -28,7 +28,7 @@ CONTROLS = ("対照", "付与親")
 def require_fixture(paths):
     for path in paths:
         if not os.path.isfile(path):
-            raise AssertionError("缺 tracked 装置 %s（assets/fixtures/manifest.json 记账）" % path)
+            raise AssertionError("the tracked fixture %s is missing (it is on the books in assets/fixtures/manifest.json)" % path)
 
 
 def gizmo_dump(model, motion, frame, ops, name):
@@ -61,7 +61,7 @@ def bone_row(model, name):
     for row in (proc.stdout + proc.stderr).split(chr(10)):
         if "bone[" in row and ("'" + name + "'") in row:
             return row
-    raise AssertionError("inspect 里没有 %s" % name)
+    raise AssertionError("inspect does not have %s" % name)
 
 
 def bone_index(model, name):
@@ -87,13 +87,13 @@ class TranslationKeySpaceTest(unittest.TestCase):
         self.assertTrue(result["ok"], self.text)
         expected = key_at(KEYS_MOTION, TRANSLATION_CHILD, FRAME)[1]
         self.assertTrue(same_f32(result["transform"]["translate"], expected),
-                        "交出去的平移不是这根骨自己的键 | 交出去 = %s | 期望 = %s | %s"
+                        "the handed-out translation is not this bone's own key | handed out = %s | expected = %s | %s"
                         % (result["transform"]["translate"], list(expected), self.text))
         self.assertTrue(same_f32(result["edit_request"]["transform"]["translate"], expected), self.text)
         seen = seen_translate(self.text)
         self.assertIsNotNone(seen, self.text)
         gap = max(abs(a - b) for a, b in zip(seen, expected))
-        self.assertGreater(gap, 1e-3, "解算空间的数与键空间的数几乎一样（差 %.9g）⇒ 这条锚没有判别力" % gap)
+        self.assertGreater(gap, 1e-3, "the number from the solve space is nearly the same as the one from the key space (difference %.9g) => this anchor has no discriminating power" % gap)
 
     def test_the_child_without_its_own_key_gets_zero(self):
         self.assertIsNotNone(self.dump2, self.text2)
@@ -101,7 +101,7 @@ class TranslationKeySpaceTest(unittest.TestCase):
         self.assertTrue(result["ok"], self.text2)
         self.assertNotIn(SECOND_CHILD, vmd_bone_keys(TRANS_MOTION))
         self.assertTrue(same_f32(result["transform"]["translate"], (0.0, 0.0, 0.0)),
-                        "交出去的应当是 0（它没有自己的键）| 交出去 = %s | %s"
+                        "what is handed out must be 0 (it has no key of its own) | handed out = %s | %s"
                         % (result["transform"]["translate"], self.text2))
 
     def test_the_control_bones_are_unchanged_by_this_fix(self):
@@ -111,7 +111,7 @@ class TranslationKeySpaceTest(unittest.TestCase):
             self.assertTrue(result["ok"], self.text)
             expected = key_at(KEYS_MOTION, bone, FRAME)[1]
             self.assertTrue(same_f32(result["transform"]["translate"], expected),
-                            "%s 被动了 | 交出去 = %s | 期望 = %s" % (bone, result["transform"]["translate"], list(expected)))
+                            "%s was moved | handed out = %s | expected = %s" % (bone, result["transform"]["translate"], list(expected)))
 
 
 class DragSeedTest(unittest.TestCase):
@@ -137,7 +137,7 @@ class DragSeedTest(unittest.TestCase):
         self.assertTrue(result["ok"], self.text)
         expected = key_at(KEYS_MOTION, TRANSLATION_CHILD, FRAME)[1]
         self.assertTrue(same_f32(result["drag"]["start"]["translate"], expected),
-                        "拖拽种子不是键空间的数 | 种子 = %s | 期望 = %s | %s"
+                        "the drag seed is not a number from the key space | seed = %s | expected = %s | %s"
                         % (result["drag"]["start"]["translate"], list(expected), self.text))
 
 
