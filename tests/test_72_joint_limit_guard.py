@@ -117,7 +117,7 @@ def run_bake(model, motion, tag, end=END, preroll=None):
     proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                           cwd=ROOT, timeout=1800)
     if proc.returncode != 0:
-        raise AssertionError("bake 失败（%s）：\n%s" % (tag, (proc.stdout or "") + (proc.stderr or "")))
+        raise AssertionError("bake failed (%s):\n%s" % (tag, (proc.stdout or "") + (proc.stderr or "")))
     frames = {}
     with open(truth, encoding="utf-8") as handle:
         for line in handle:
@@ -127,7 +127,7 @@ def run_bake(model, motion, tag, end=END, preroll=None):
             record = json.loads(line)
             frames.setdefault(int(record["frame"]), {})[int(record["idx"])] = record
     if not frames:
-        raise AssertionError("bake --ground-truth 没有写出任何帧（%s）" % tag)
+        raise AssertionError("bake --ground-truth wrote no frames at all (%s)" % tag)
     return proc, frames
 
 
@@ -195,14 +195,16 @@ def unmeasurable_reason(model, joint):
     bodies = model["rigid_bodies"]
     index_a, index_b = joint["rigid_body_a"], joint["rigid_body_b"]
     if index_a < 0 or index_b < 0 or index_a >= len(bodies) or index_b >= len(bodies):
-        return "关节引用的刚体下标越界或为「无」"
+        return "the joint points at a rigid body index that is out of range or 'none'"
     modes = (bodies[index_a]["mode"], bodies[index_b]["mode"])
     if any(mode not in MEASURABLE_MODES for mode in modes):
-        return ("两体模式是 %s：含 mode 2 的关节上「相对平移」在产物里没有定义"
-                "（产品只把 mode 1 的位置写回骨；拿 physics_probe 的真实刚体位姿比，重建误差可达 3.2 单位）"
+        return ("the two bodies have modes %s: the 'relative translation' of a joint carrying mode 2 "
+                "is not defined in the product (only the position of a mode 1 body is written back to a "
+                "bone; measured against the real rigid body poses from physics_probe, the reconstruction "
+                "error reaches 3.2 units)"
                 % (modes,))
     if bodies[index_a]["bone"] < 0 or bodies[index_b]["bone"] < 0:
-        return "刚体没有宿主骨，物理结果不会写回任何骨"
+        return "a rigid body has no host bone, so the physics result is not written back to any bone"
     return None
 
 
@@ -214,9 +216,10 @@ def joint_state(model, joint, reference, rows, first_rows):
     index_a, index_b = joint["rigid_body_a"], joint["rigid_body_b"]
     bone_a = model["rigid_bodies"][index_a]["bone"]
     bone_b = model["rigid_bodies"][index_b]["bone"]
-    for rowset, why in ((reference, "静置骨矩阵"), (rows, "这一帧的骨矩阵"), (first_rows, "第一帧的骨矩阵")):
+    for rowset, why in ((reference, "the rest bone matrices"), (rows, "this frame's bone matrices"),
+                           (first_rows, "the first frame's bone matrices")):
         if bone_a not in rowset or bone_b not in rowset:
-            return {"joint": joint, "reason": "宿主骨不在%s里" % why}
+            return {"joint": joint, "reason": "the host bone is not in %s" % why}
     e_a = displacement(reference[bone_a], world_of(rows[bone_a]))
     e_b = displacement(reference[bone_b], world_of(rows[bone_b]))
     basis_a = matrix_product(e_a[0], euler_to_matrix(joint["orientation"]))
@@ -274,16 +277,16 @@ def measure(model, frames, allowance=ALLOWANCE_UNITS):
 
 def describe(model, entry, allowance=ALLOWANCE_UNITS):
     joint = entry["joint"]
-    head = ("关节 %r（刚体 %s -> %s，模式 %s）第 %d 帧："
+    head = ("joint %r (body %s -> %s, modes %s), frame %d: "
             % (joint["name"], entry["body_a"], entry["body_b"], entry["modes"], entry["frame"]))
     if entry["kind"] == "separation":
-        return (head + "第一帧时两体在 A 的坐标系里的相对平移是 (%s)，这一帧是 (%s)：分离量 %.4f 单位"
-                "（余量 %.3f，来自资产 %s）"
+        return (head + "the relative translation of the two bodies in A's frame is (%s) on the first "
+                "frame and (%s) on this frame: separation %.4f units (allowance %.3f, from asset %s)"
                 % (", ".join("%.4f" % v for v in entry["separation_zero"]),
                    ", ".join("%.4f" % v for v in entry["separation_now"]), entry["excess"],
                    allowance, model["path"]))
-    return (head + "期望平移区间 [%s] .. [%s]（余量 %.3f 单位，来自资产 %s），实际相对平移 = (%s)，"
-            "越界 %.3f 单位"
+    return (head + "expected translation range [%s] .. [%s] (allowance %.3f units, from asset %s), "
+            "measured relative translation = (%s), out of range by %.3f units"
             % (", ".join("%.3f" % v for v in entry["lower"]), ", ".join("%.3f" % v for v in entry["upper"]),
                allowance, model["path"], ", ".join("%.3f" % v for v in entry["value"]), entry["excess"]))
 
@@ -299,38 +302,44 @@ def assert_criterion(case, model, frames, label, allowance=ALLOWANCE_UNITS):
     joints = len(model["joints"])
     judged = joints - len(result["excluded"])
     case.assertEqual(judged + len(result["excluded"]), joints,
-                     "%s：可判的 %d + 判不了的 %d 不等于全部 %d 个关节"
+                     "%s: judgeable %d + unjudgeable %d does not add up to all %d joints"
                      % (label, judged, len(result["excluded"]), joints))
     case.assertEqual(result["measured"], result["frames"] * judged,
-                     "%s：可判的 %d 个关节应当量到 %d 个样本，实际 %d 个"
+                     "%s: the %d judgeable joints must measure %d samples, actually %d"
                      % (label, judged, result["frames"] * judged, result["measured"]))
     if result["excluded"]:
-        print("[T72] %s：判不了 %d / %d 个关节（不判，因为那个量在它们身上没有定义）：%s"
+        print("[T72] %s: %d / %d joints cannot be judged (they are not judged because that quantity is "
+              "not defined on them): %s"
               % (label, len(result["excluded"]), joints,
-                 "；".join("%s -> %s" % (name, reason) for _, name, reason in result["excluded"][:2])))
+                 "; ".join("%s -> %s" % (name, reason) for _, name, reason in result["excluded"][:2])))
     first = result["first_frame"]
     if first is not None:
         case.assertLess(first["excess"], allowance,
-                        "%s：第一帧就有 %.3f 单位的越界 —— 起始姿态本身不是违例，判据把它自己算进去了：%s"
+                        "%s: the first frame is already %.3f units out of range -- the starting pose is "
+                        "not a violation in itself, the criterion folded it into its own accounting: %s"
                         % (label, first["excess"], describe(model, first, allowance)))
-        print("[T72] %s：第一帧（起始姿态本身）最坏越界 %.3f 单位（余量 %.3f）；可判关节 %d 个"
+        print("[T72] %s: worst out-of-range on the first frame (the starting pose itself) %.3f units "
+              "(allowance %.3f); %d judgeable joints"
               % (label, first["excess"], allowance, judged))
-    for kind, title in (("box", "(1) 资产口径的盒"), ("separation", "(2) 与 frame 无关的分离量")):
+    for kind, title in (("box", "(1) the box in the asset's terms"),
+                           ("separation", "(2) the frame-independent separation")):
         worst = result["worst"][kind]
         if worst is None:
             continue
-        print("[T72] %s：%s 余量 %.3f 单位；%d 帧 × %d 个关节 = %d 个样本；越界 %d 个；最坏 %.3f 单位：%s"
+        print("[T72] %s: %s allowance %.3f units; %d frames x %d joints = %d samples; %d out of range; "
+              "worst %.3f units: %s"
               % (label, title, allowance, result["frames"], judged, result["measured"],
                  len(result["violations"][kind]), worst["excess"], describe(model, worst, allowance)))
     failures = []
-    for kind, title in (("box", "(1) 资产口径的盒"), ("separation", "(2) 与 frame 无关的分离量")):
+    for kind, title in (("box", "(1) the box in the asset's terms"),
+                           ("separation", "(2) the frame-independent separation")):
         if result["violations"][kind]:
-            failures.append("%s：%d 个样本越界（余量 %.3f 单位）。最坏 5 条：\n%s"
+            failures.append("%s: %d samples out of range (allowance %.3f units). Worst 5:\n%s"
                             % (title, len(result["violations"][kind]), allowance,
                                "\n".join("  " + describe(model, entry, allowance)
                                          for entry in result["violations"][kind][:5])))
     if failures:   # 两条一起报：只报先撞上的那一条会把另一条藏起来
-        case.fail("%s：\n%s" % (label, "\n".join(failures)))
+        case.fail("%s:\n%s" % (label, "\n".join(failures)))
     return result
 
 
@@ -342,7 +351,8 @@ def assert_control_arm(case, model, frames, label, allowance=ALLOWANCE_UNITS):
         if worst is None:
             continue
         case.assertLess(worst["excess"], CONTROL_MARGIN * allowance,
-                        "%s：控制臂自己就贴着 %s 的余量（%.4f 对 %.4f）—— 这条判据没有分辨力"
+                        "%s: the control arm itself is hugging the %s allowance (%.4f against %.4f) -- "
+                        "this criterion has no resolving power"
                         % (label, kind, worst["excess"], allowance))
     return result
 
@@ -362,16 +372,19 @@ class ChainPinnedFixtureTest(unittest.TestCase):
         self.assertEqual(len(self.model["joints"]), 4, "the joint count of the sample changed")
         for joint in self.model["joints"]:
             self.assertEqual(list(joint["linear_lower_limit"]), [0.0, 0.0, 0.0],
-                             "%s 的平移下限不是零宽：%s" % (joint["name"], joint["linear_lower_limit"]))
+                             "the lower translation limit of %s is not zero-width: %s"
+                             % (joint["name"], joint["linear_lower_limit"]))
             self.assertEqual(list(joint["linear_upper_limit"]), [0.0, 0.0, 0.0],
-                             "%s 的平移上限不是零宽：%s" % (joint["name"], joint["linear_upper_limit"]))
+                             "the upper translation limit of %s is not zero-width: %s"
+                             % (joint["name"], joint["linear_upper_limit"]))
 
     def test_every_joint_of_the_mock_is_measurable(self):
         """样机的两体都是模式 0/1，所以四个关节全部可判 —— 一个都不许被「判不了」吞掉。"""
         self.assertGreater(len(self.model["joints"]), 0, "the sample has no joints")
         for joint in self.model["joints"]:
             self.assertIsNone(unmeasurable_reason(self.model, joint),
-                              "%s：样机的刚体模式不是 0/1，平移口径在它上面没有定义" % joint["name"])
+                              "%s: the rigid body modes of the sample are not 0/1, the translation "
+                              "reading is not defined on it" % joint["name"])
         result = measure(self.model, self.posed)
         self.assertEqual(result["excluded"], [], "the sample must not have joints that cannot be judged")
         self.assertEqual(result["measured"], len(self.posed) * len(self.model["joints"]),
@@ -402,7 +415,8 @@ class ChainPinnedFixtureTest(unittest.TestCase):
             if deviation > worst[0]:
                 worst = (deviation, bone["name"])
         self.assertLess(worst[0], REST_SELF_CHECK,
-                        "静置那一跑第 0 帧的骨 %r 不是骨架静置（偏差 %.6f）：读侧或零点定错了"
+                        "the bone %r on frame 0 of the rest run is not the skeleton rest (deviation "
+                        "%.6f): the read side or the zero point is wrong"
                         % (worst[1], worst[0]))
         for index in sorted(hosts):
             if index not in rows:
@@ -412,8 +426,10 @@ class ChainPinnedFixtureTest(unittest.TestCase):
             deviation = max(max(abs(rotation[r][c] - IDENTITY[r][c]) for r in range(3) for c in range(3)),
                             max(abs(translation[k] - bone["origin"][k]) for k in range(3)))
             self.assertGreater(deviation, 0.0,
-                               "宿主模式 1/2 刚体的骨 %r 在起始帧上必须已经动过（起始帧也推进 N 个子步），"
-                               "偏差 %r —— 逐位静置说明这一帧一步都没走" % (bone["name"], deviation))
+                               "the bone %r that hosts a mode 1/2 rigid body must already have moved on "
+                               "the starting frame (the starting frame advances N substeps too), deviation "
+                               "%r -- bit for bit rest means this frame did not step at all"
+                               % (bone["name"], deviation))
 
     def test_the_posed_start_leaves_every_joint_box(self):
         """★ 判据本体 ★：起始姿态 != 静置的那一跑，每个关节的两体都不许离开自己的限位盒。
@@ -425,7 +441,7 @@ class ChainPinnedFixtureTest(unittest.TestCase):
         地面时是 0.530 / 0.085 / 0.455）。所以这一臂的余量单独取 POSED_FIXTURE_ALLOWANCE（6.0），
         它离崩坏那一跑（61.556 / 62.6065）还有 10 倍 —— 判的仍然是解体。
         """
-        assert_criterion(self, self.model, self.posed, "样机 chain-pinned：起始姿态转 180 度",
+        assert_criterion(self, self.model, self.posed, "sample chain-pinned: the starting pose is turned 180 degrees",
                          allowance=POSED_FIXTURE_ALLOWANCE)
 
     def test_the_same_model_with_a_rest_start_stays_inside_its_boxes(self):
@@ -433,7 +449,7 @@ class ChainPinnedFixtureTest(unittest.TestCase):
 
         绿 ⇒ 红不是仪器和余量的性质，而是「起始姿态 != 静置」那一跑真的把链接两体拉开了。
         """
-        assert_control_arm(self, self.model, self.rest, "样机 chain-pinned：起始姿态 = 静置")
+        assert_control_arm(self, self.model, self.rest, "sample chain-pinned: the starting pose = rest")
 
 
 class RealAssetJointLimitTest(unittest.TestCase):
@@ -449,11 +465,11 @@ class RealAssetJointLimitTest(unittest.TestCase):
 
     def test_the_real_asset_tail_leaves_its_boxes(self):
         """★ 判据本体 ★：真资产、真动作（7191 帧的动作取 0..120）。今天这条红。"""
-        assert_criterion(self, self.model, self.posed, "真资产 + lamb-long 0..120")
+        assert_criterion(self, self.model, self.posed, "the real asset + lamb-long 0..120")
 
     def test_the_real_asset_with_a_rest_start_stays_inside_its_boxes(self):
         """控制臂：同一个模型、同一份 profile、同一份判据 —— 只是不喂动作（起点 = 静置）。"""
-        assert_control_arm(self, self.model, self.rest, "真资产（不喂动作）")
+        assert_control_arm(self, self.model, self.rest, "the real asset (no motion fed)")
 
     def test_the_family_stays_green_with_both_preroll_lengths_overridden_to_zero(self):
         """★ 关节 frame 不依赖世界种子 ★：把预滚两段都**显式覆写成 0** 再跑一遍，这一族仍然绿。
@@ -467,10 +483,12 @@ class RealAssetJointLimitTest(unittest.TestCase):
         """
         proc_zero, zero = run_bake(self.model_path, self.motion, "real-posed-preroll-zero", preroll="0,0")
         proc_on, on = run_bake(self.model_path, self.motion, "real-posed-preroll-on", preroll="20,200")
-        zero_result = assert_criterion(self, self.model, zero, "真资产 + lamb-long 0..120（--preroll 0,0）")
-        on_result = assert_criterion(self, self.model, on, "真资产 + lamb-long 0..120（--preroll 20,200）")
-        print("[T72] 两跑对照：--preroll 0,0 box 最坏 %.4f / separation 最坏 %.4f；--preroll 20,200 "
-              "box 最坏 %.4f / separation 最坏 %.4f（余量 %.2f 单位）"
+        zero_result = assert_criterion(self, self.model, zero,
+                                         "the real asset + lamb-long 0..120 (--preroll 0,0)")
+        on_result = assert_criterion(self, self.model, on,
+                                     "the real asset + lamb-long 0..120 (--preroll 20,200)")
+        print("[T72] the two runs side by side: --preroll 0,0 box worst %.4f / separation worst %.4f; "
+              "--preroll 20,200 box worst %.4f / separation worst %.4f (allowance %.2f units)"
               % (zero_result["worst"]["box"]["excess"], zero_result["worst"]["separation"]["excess"],
                  on_result["worst"]["box"]["excess"], on_result["worst"]["separation"]["excess"],
                  ALLOWANCE_UNITS))
@@ -492,11 +510,11 @@ class RealAssetJointLimitTest(unittest.TestCase):
         self.assertLess(len(excluded), len(self.model["joints"]), "no joint can be judged, the criterion is vacuous")
         result = measure(self.model, self.posed)
         self.assertEqual(len(result["excluded"]), len(excluded),
-                         "判不了的关节数（%d）与按资产算出来的（%d）对不上"
+                         "the number of unjudgeable joints (%d) does not match the one the asset says (%d)"
                          % (len(result["excluded"]), len(excluded)))
         self.assertEqual(result["measured"], len(self.posed) * (len(self.model["joints"]) - len(excluded)),
                          "the sample count of the judgeable batch must be the frame count x the number of judgeable joints")
-        print("[T72] 真资产：可判 %d 个关节、判不了 %d 个（含 mode 2：%s …）"
+        print("[T72] the real asset: %d judgeable joints, %d unjudgeable (the ones carrying mode 2: %s ...)"
               % (len(self.model["joints"]) - len(excluded), len(excluded), ", ".join(excluded[:4])))
 
 
