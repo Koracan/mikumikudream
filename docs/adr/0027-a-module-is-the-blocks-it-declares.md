@@ -61,6 +61,15 @@ The parent and every worker must agree verbatim on how many blocks there are and
 holds. Drift means the declaration depends on run-time state, which makes "which cases does
 this block run" a coin flip; it is red and named, never quietly accepted.
 
+**A block's contract is its member set, not the order the members are written in.** The worker
+runs the cases in unittest's collection order, and order is not the declaration's to decide, so
+the two orders routinely differ for a completely correct declaration. Only a real difference in
+membership counts: a case the block ran that is not its own (it ran another block's), or one of
+its own it did not run. Both are named case by case. The same holds for the drift fingerprint,
+which sorts each block's members before hashing them — otherwise a declaration that happens to
+return them in a different order each call (iterating a set does this) would be reported as
+drift, when order has no effect on which cases the block runs at all.
+
 ## Scheduling
 
 A plan item is `(module, block)`. Blocks are tasks in the **same** work pool, so peak

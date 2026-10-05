@@ -1069,11 +1069,15 @@ def partition_problems(module_name, blocks, cases):
 
 
 def partition_fingerprint(module_name, blocks):
-    """一份划分的指纹：块序、块名、理由、块内用例序逐字进去。
+    """一份划分的指纹：块序、块名、理由、**块内用例的集合**。
 
     父进程调一次、每条块的 worker 各调一次，三处必须给出同一个指纹 —— 漂移就是指纹不同。
+
+    块内用例**排序后**进去：契约是成员集合而不是成员顺序，所以一份「同一批用例、顺序写得
+    不同」的声明不算漂移。它若不排序，一个只是每次返回顺序不同的声明（迭代一个 set 就会这样）
+    会被误判成漂移 —— 而那份顺序对「这一块跑哪些用例」没有任何影响。
     """
-    shape = [[item["name"], item["why"], list(item["cases"])] for item in blocks]
+    shape = [[item["name"], item["why"], sorted(item["cases"])] for item in blocks]
     return hashlib.sha256(json.dumps([module_name, shape], ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
@@ -1631,6 +1635,25 @@ def schedule(items, plans, args, mmdm, tmp_dir, foreign, jobs, handoff):
         return [future.result() for future, _item in futures]
 
 
+def block_membership_diff(ran, planned):
+    """这一块**实际跑过**的用例与**父进程计划给它**的那些，差在哪（只看集合，不看顺序）。
+
+    一个块的契约是它的**成员集合**，不是成员的书写顺序：worker 跑的是 unittest 的收集顺序，
+    而声明里写的顺序只是作者读起来顺不顺。于是
+
+      * 完全一致（顺序可能不同）⇒ 不是问题，不记 diff；
+      * 多出来的那几条 = 它跑了**别人块**的用例；
+      * 少掉的那几条 = 它**漏跑**了自己块的用例。
+
+    两种都记进 entry["wrong_cases"]，由 wrong_cases_note() 逐条点名。
+    """
+    planned_set = set(planned)
+    ran_set = set(ran)
+    extra = [case for case in ran if case not in planned_set]
+    missing = [case for case in planned if case not in ran_set]
+    return extra, missing
+
+
 def classify(results, plans):
     """每个**块**的结论，再聚成每个模块的结论（一个模块 = 它声明的块）。
 
@@ -1657,6 +1680,10 @@ def classify(results, plans):
                  "case_times": {name: seconds for name, seconds
                                 in (report.get("case_times") or []) if seconds is not None},
                  "hits": list(report.get("foreign_hits") or [])}
+        #   这一块**实际跑过**的用例与父进程计划给它的那些差在哪：只看集合，不看顺序
+        #   （未声明的模块 = 一块，没有「计划给它的那一份」，那就不比）。
+        extra, missing = (((), ()) if result["planned_cases"] is None
+                          else block_membership_diff(entry["cases"], result["planned_cases"]))
         if entry["drift"]:
             entry["status"] = "drift"
         elif (entry["given"] not in (None, result["module"])
@@ -1664,13 +1691,12 @@ def classify(results, plans):
             #   worker 交回的**块**名不是父进程点的那一块 ⇒ 这一块的名字就不能当它跑过的那些
             #   用例的名字用：mismatch。
             entry["status"] = "mismatch"
-        elif result["planned_cases"] is not None and entry["cases"] != result["planned_cases"]:
-            #   一块只跑**自己**那一块的用例：worker 交回的用例名单与父进程计划里这一块的那一份
-            #   不一致（多一条 = 跑了别人块的用例；少一条 = 漏跑），一律 mismatch，并把多 / 少
-            #   的那几条点名 —— 否则「跑错了块」这件事在文件里读不出来。
-            extra = [case for case in entry["cases"] if case not in result["planned_cases"]]
-            missing = [case for case in result["planned_cases"] if case not in entry["cases"]]
-            entry["wrong_cases"] = (extra, missing)
+        elif extra or missing:
+            #   一块只跑**自己**那一块的用例：不一致的是**成员集合**，不是成员的**书写顺序**。
+            #   worker 跑的是 unittest 的收集顺序，而顺序不归声明管 —— 所以这里比集合，
+            #   并且只在真的多了一条（跑了别人块的用例）/ 少了一条（漏跑）时才判 mismatch。
+            #   两条都逐条点名：否则「跑错了块」这件事在文件里读不出来。
+            entry["wrong_cases"] = (list(extra), list(missing))
             entry["status"] = "mismatch"
         elif report.get("status") != "done" or result["rc"] != 0:
             entry["status"] = "unknown"
@@ -2085,12 +2111,16 @@ def build_header(args, mmdm, stale_reason, jobs, actual_jobs, collected, not_run
     ]
 
 
-def stdout_summary(args, jobs, requested, counts, elapsed, path, not_run, failures, errors,
-                   unknowns):
+def stdout_summary(args, jobs, requested, work_items, modules, counts, elapsed, path, not_run,
+                   failures, errors, unknowns):
+    #   夹子数的是**工作项**（块），判词也必须说工作项：块引入之后 len(items) 是块数，
+    #   而这一行原来印的是 "there are only %d modules" —— 计数与判词看的是两份不同的数据。
+    #   两个数都印出来（块数 / 模块数），任何一种 pattern 下都不会自相矛盾。
     lines = ["[INFO] tier=%s jobs=%d pattern=%s elapsed=%.1fs"
              % (args.tier, jobs, args.pattern, elapsed) if jobs == requested else
-             "[INFO] tier=%s jobs=%d (asked for %d, there are only %d modules) pattern=%s elapsed=%.1fs"
-             % (args.tier, jobs, requested, jobs, args.pattern, elapsed),
+             "[INFO] tier=%s jobs=%d (asked for %d, there are only %d blocks to hand out, in %d modules)"
+             " pattern=%s elapsed=%.1fs"
+             % (args.tier, jobs, requested, work_items, modules, args.pattern, elapsed),
              "[RESULT] passed %d, failed %d, errored %d, skipped %d, unknown %d (per-item reasons are in the result file); not run %s"
              % (counts["pass"], counts["fail"], counts["error"], counts["skip"], counts["unknown"],
                 not_run),
@@ -2494,8 +2524,8 @@ def whole_run(args):
             failures.extend((item["case"], item["reason"]) for item in block["failures"])
             errors.extend((item["case"], item["reason"]) for item in block["errors"])
 
-    out = stdout_summary(args, actual_jobs, jobs, counts, elapsed, path, not_run, failures,
-                         errors, unknowns)
+    out = stdout_summary(args, actual_jobs, jobs, len(items), len(base), counts, elapsed, path,
+                         not_run, failures, errors, unknowns)
     if args.verbose:
         for name in order:
             entry = entries.get(name)

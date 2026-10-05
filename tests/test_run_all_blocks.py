@@ -684,5 +684,74 @@ class ParentAndWorkerMustAgreeTest(unittest.TestCase):
         self.assertIn("[BLOCK]", body, "the block rows still record what really happened")
 
 
+class BlockOrderIsNotTheContractTest(unittest.TestCase):
+    """一个块的契约是它的**成员集合**，不是成员的**书写顺序**。
+
+    声明里写成员的顺序只是作者读起来顺不顺；worker 跑的是 unittest 的收集顺序。两者不同
+    是**正常**的，不该有任何一条判据因此变红。这条判据就是钉住这一点：它与
+    `ParentAndWorkerMustAgreeTest` 里「一块跑了别人块的用例 ⇒ 红并逐条点名」是同一族的另一半 ——
+    放松顺序**不许**把真跑错块的那一条一起放松掉，所以那一条仍然在这里（先红 → 转绿的证据
+    见提交信息）。
+    """
+
+    def swapped_module(self, cases=3):
+        """一份**合法**的声明，只是 alpha 块里两条用例的书写顺序与收集顺序相反。"""
+        module = harness.blocked_module(blocks=GOOD_BLOCKS, cases=cases)
+        swapped = module.replace("ProbeTest.test_case_0, ProbeTest.test_case_1",
+                                 "ProbeTest.test_case_1, ProbeTest.test_case_0", 1)
+        self.assertNotEqual(module, swapped,
+                            "positive control: the patch really swapped the two members")
+        return swapped
+
+    def test_members_written_in_the_other_order_are_still_green(self):
+        module = self.swapped_module()
+        repo = harness.make_repo("order-swapped", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "4")
+        self.assertEqual(proc.returncode, 0,
+                         "a correct declaration whose members are written in the other order must"
+                         " stay green:\n%s" % (proc.stdout + proc.stderr))
+        self.assertIn("passed 3", harness.result_line(proc), harness.result_line(proc))
+        body = harness.result_body(proc)
+        self.assertNotIn("[UNKNOWN]", body,
+                         "order is not the contract: nothing may be undetermined because of it:\n%s" % body)
+        self.assertNotIn("did not run the block", proc.stdout + proc.stderr,
+                         "the mismatch branch must not be reachable by reordering:\n%s"
+                         % (proc.stdout + proc.stderr))
+        self.assertEqual(names_of(block_rows(body, "test_aaa_blocks")), ["alpha", "beta"], body)
+
+    def test_the_set_is_the_contract_so_swapping_every_block_stays_green(self):
+        """不止一块：每一块都反过来写一遍，整跑仍然绿。"""
+        module = harness.blocked_module(
+            blocks=(("alpha", "these cases only read the argv name table; their product paths do"
+                             " not intersect and they share no mutable state", 0, 1, 2),
+                    ("beta", "this case runs the entry once; its product path is its own and it"
+                             " touches no mutable state the other block touches", 3)),
+            cases=4)
+        module = module.replace("ProbeTest.test_case_0, ProbeTest.test_case_1, ProbeTest.test_case_2",
+                                "ProbeTest.test_case_2, ProbeTest.test_case_1, ProbeTest.test_case_0", 1)
+        repo = harness.make_repo("order-swapped-all", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "4")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        self.assertIn("passed 4", harness.result_line(proc), harness.result_line(proc))
+
+    def test_reordering_is_still_accepted_by_the_declaration_itself(self):
+        """顺序变了，声明本身照样成立：runner 收下的成员**集合**与顺序无关（指纹按集合比）。"""
+        module = self.swapped_module()
+        repo = harness.make_repo("order-fingerprint", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "4")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        cases = [line for line in body.splitlines() if line.startswith("[CASE] ")]
+        self.assertEqual(len(cases), 3, "every case still gets exactly one row: %s" % cases)
+        #   收集顺序是 test_case_0, test_case_1, test_case_2 —— 与声明里写的顺序相反。
+        names = [re.search(r"case=(\S+)", line).group(1) for line in cases]
+        self.assertEqual([name.rsplit(".", 1)[1] for name in names],
+                         ["test_case_0", "test_case_1", "test_case_2"],
+                         "the rows come out in collection order, which is not the declared order: %s"
+                         % names)
+
+
 if __name__ == "__main__":
+    unittest.main(verbosity=2)
+
     unittest.main(verbosity=2)
