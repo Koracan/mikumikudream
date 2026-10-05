@@ -148,8 +148,8 @@ def probe(tag, model, *extra, frames="6"):
 def probe_ok(tag, model, *extra, frames="6"):
     proc, text, report = probe(tag, model, *extra, frames=frames)
     assert proc.returncode == 0, "physics_probe %s rc=%d:\n%s" % (tag, proc.returncode, text)
-    assert "[FAIL]" not in text, "physics_probe %s 报了失败:\n%s" % (tag, text)
-    assert report is not None, "physics_probe %s 没有写出报告:\n%s" % (tag, text)
+    assert "[FAIL]" not in text, "physics_probe %s reported a failure:\n%s" % (tag, text)
+    assert report is not None, "physics_probe %s did not write a report:\n%s" % (tag, text)
     return proc, text, report
 
 
