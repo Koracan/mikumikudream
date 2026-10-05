@@ -58,7 +58,7 @@ def run_mmdm(tag, *args, timeout=1800):
 def required_motion():
     path = os.path.join(FIXTURES, "miku-leg-ik-near-reach.vmd")
     if not os.path.isfile(path):
-        raise AssertionError("库内动作缺失（这棵树不完整）：%s" % path)
+        raise AssertionError("the in-repo motion is missing (this tree is incomplete): %s" % path)
     return path
 
 
@@ -73,7 +73,7 @@ def inspect_text(model):
     if cached is None or cached[0] != state:
         proc = run_mmdm("inspect", "inspect", "--model", model, "--format", "json")
         if proc.returncode != 0:
-            raise AssertionError("inspect 失败：%s%s" % (proc.stdout, proc.stderr))
+            raise AssertionError("inspect failed: %s%s" % (proc.stdout, proc.stderr))
         cached = (state, proc.stdout)
         INSPECTED[model] = cached
     return cached[1]
@@ -152,7 +152,7 @@ def dump_world(model, motion, start, end, tag):
     proc = run_mmdm("dump_" + tag, "dump_bones", "--model", model, "--motion", motion, "--start", str(start),
                     "--end", str(end), "--output", output, "--format", "json")
     if proc.returncode != 0:
-        raise AssertionError("dump_bones 失败：%s%s" % (proc.stdout, proc.stderr))
+        raise AssertionError("dump_bones failed: %s%s" % (proc.stdout, proc.stderr))
     rows = {}
     with open(output, encoding="utf-8") as handle:
         for line in handle:
@@ -219,7 +219,7 @@ def index_of(bones, name):
     for bone in bones:
         if bone["name"] == name:
             return bone["index"]
-    raise AssertionError("PMX 里没有这根骨：%s" % name)
+    raise AssertionError("the PMX has no such bone: %s" % name)
 
 
 def miku_assets():
@@ -232,13 +232,15 @@ def miku_assets():
     leg_joints = sorted(bones[joint["bone"]]["name"] for joint in leg_ik["joints"])
     toe_joints = sorted(bones[joint["bone"]]["name"] for joint in toe_ik["joints"])
     if leg_joints != sorted([LEG_LINKS[0], LEG_LINKS[1]]) or toe_joints != [LEG_LINKS[2]]:
-        raise AssertionError("PMX 的腿 IK 关节集变了：%s / %s（这份样机的判据要跟着更新）"
+        raise AssertionError("the leg IK joint set of the PMX changed: %s / %s "
+                             "(this sample's criteria have to be updated along with it)"
                              % (leg_joints, toe_joints))
     tail_ik = by_name[TAIL_IK]["ik"]
     tail_chain = [bones[joint["bone"]]["name"] for joint in reversed(tail_ik["joints"])]
     tail_end = bones[tail_ik["target"]]["name"]
     if tail_end != TAIL_END or len(tail_chain) != 12:
-        raise AssertionError("PMX 的尾链变了：end=%s links=%d" % (tail_end, len(tail_chain)))
+        raise AssertionError("the tail chain of the PMX changed: end=%s links=%d"
+                             % (tail_end, len(tail_chain)))
     return [
         Asset("leg", model, motion, LEG_LINKS, LEG_END, LEG_IK, LEG_IK, LEG_EFFECTOR, EDIT_DELTA_Y),
         Asset("tail", model, motion, tail_chain, tail_end, TAIL_IK, TAIL_IK, tail_end, EDIT_DELTA_Y),
@@ -298,7 +300,7 @@ def fk_to_ik(asset, tag, chain, end, goal_bone):
                     "--chain", ",".join(chain), "--end", end, "--goal_bone", goal_bone,
                     "--bindings", graph)
     if proc.returncode != 0:
-        raise AssertionError("fk_to_ik 失败：%s%s" % (proc.stdout, proc.stderr))
+        raise AssertionError("fk_to_ik failed: %s%s" % (proc.stdout, proc.stderr))
     return graph
 
 
@@ -327,7 +329,7 @@ def edit_key(tag, model, motion, bone, frame, delta_y):
                     "--bone", bone, "--frame", str(frame), "--translation",
                     "%.9g,%.9g,%.9g" % target)
     if proc.returncode != 0:
-        raise AssertionError("motion_set_key 失败：%s%s" % (proc.stdout, proc.stderr))
+        raise AssertionError("motion_set_key failed: %s%s" % (proc.stdout, proc.stderr))
     return output, base, target
 
 
@@ -339,7 +341,7 @@ def selfcheck_line(text):
     for line in text.splitlines():
         if "collapse.selfcheck:" in line:
             return line
-    raise AssertionError("没有 collapse.selfcheck 行：%s" % text)
+    raise AssertionError("no collapse.selfcheck line: %s" % text)
 
 
 _PIPELINES = {}
@@ -351,7 +353,7 @@ def pipeline(asset):
     graph = fk_to_ik(asset, asset.tag + "-fold", asset.chain, asset.end, asset.goal_bone)
     marked = take_over("t41-%s-takeover" % asset.tag, asset.model, graph, "--frame", str(EDIT_FRAME))
     if marked.returncode != 0:
-        raise AssertionError("ik_takeover 失败：%s%s" % (marked.stdout, marked.stderr))
+        raise AssertionError("ik_takeover failed: %s%s" % (marked.stdout, marked.stderr))
     control_proc, control_product = collapse("t41-%s-control" % asset.tag, asset.model, asset.motion, graph)
     edited, base, target = edit_key("t41-%s-motion" % asset.tag, asset.model, asset.motion,
                                     asset.ik_bone, EDIT_FRAME, asset.delta_y)
@@ -376,7 +378,8 @@ def pipeline(asset):
     def row(rows, frame, index):
         found = rows.get((frame, index))
         if found is None:
-            raise AssertionError("dump 里没有 (frame=%d, bone=%d)：那份产物/会话根本没交出来" % (frame, index))
+            raise AssertionError("the dump carries no (frame=%d, bone=%d): "
+                                 "that product/session was never handed over" % (frame, index))
         return found
 
     floors = {}
@@ -430,7 +433,7 @@ class MmdmTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.exists(MMDM):
-            raise unittest.SkipTest("mmdm.exe 不在：%s（补：mise run build）" % MMDM)
+            raise unittest.SkipTest("mmdm.exe is not there: %s (get it back with: mise run build)" % MMDM)
         ensure_tmp()
         cls.cases = {}
         for asset in miku_assets():
@@ -465,10 +468,11 @@ class FoldHandsOutAProductTest(MmdmTestCase):
             self.report(tag, case)
             with self.subTest(asset=tag):
                 self.assertEqual(case["control_proc"].returncode, 0,
-                                 "控制组（同一份图、**未编辑**的动作）被拒了：%s" % case["control_proc"].stdout[-2000:])
+                                 "the control group (the same graph, the **unedited** motion) was refused: %s"
+                                 % case["control_proc"].stdout[-2000:])
                 self.assertIsNotNone(case["control_product"], "the control group has rc=0 but no product")
                 self.assertEqual(case["edited_proc"].returncode, 0,
-                                 "编辑组被拒了：%s" % case["edited_proc"].stdout[-2000:])
+                                 "the edited group was refused: %s" % case["edited_proc"].stdout[-2000:])
                 self.assertIsNotNone(case["edited_product"], "the edited group has rc=0 but no product")
                 for proc in (case["control_proc"], case["edited_proc"]):
                     self.assertNotIn("collapse.selfcheck_failed", proc.stdout)
@@ -482,22 +486,24 @@ class FoldAgreesWithTheSessionTest(MmdmTestCase):
             numbers = case["numbers"]
             with self.subTest(asset=tag):
                 self.assertEqual(len(numbers["floors"]), len(FLOOR_FRAMES),
-                                 "地板没量够 4 次：%s" % numbers["floors"])
+                                 "the floor was not measured 4 times: %s" % numbers["floors"])
                 for frame, value in sorted(numbers["floors"].items()):
                     print("T41[%s] floor@%d = %.9g" % (tag, frame, value))
                 self.assertLessEqual(numbers["floor"], FLOOR_LINE,
-                                     "%s：同一份图上**未编辑**的控制组与会话差 %.9g > %g ⇒ 折叠连「不动」都做不到"
+                                     "%s: on the same graph the **unedited** control group differs from the session "
+                                     "by %.9g > %g => the fold cannot even do 'not moving'"
                                      % (tag, numbers["floor"], FLOOR_LINE))
 
     def test_the_edited_product_is_no_worse_than_the_control_floor(self):
         for tag, case in sorted(self.cases.items()):
             numbers = case["numbers"]
             with self.subTest(asset=tag):
-                self.assertIn("edited_delta", numbers, "%s：编辑组没有产物 ⇒ 比不了" % tag)
-                print("T41[%s] edited delta = %.9g at %s（bound=%.6g，地板=%.6g）"
+                self.assertIn("edited_delta", numbers, "%s: the edited group has no product => nothing to compare" % tag)
+                print("T41[%s] edited delta = %.9g at %s (bound=%.6g, floor=%.6g)"
                       % (tag, numbers["edited_delta"], numbers["edited_delta_at"], numbers["bound"], numbers["floor"]))
                 self.assertLessEqual(numbers["edited_delta"], numbers["bound"],
-                                     "%s：编辑帧上产物与用户看见的会话差 %.9g（bound=%.9g）"
+                                     "%s: at the edited frame the product differs from the session the user sees by "
+                                     "%.9g (bound=%.9g)"
                                      % (tag, numbers["edited_delta"], numbers["bound"]))
 
 
@@ -506,16 +512,20 @@ class GoalArrivalIsComparedBothWaysTest(MmdmTestCase):
         for tag, case in sorted(self.cases.items()):
             numbers = case["numbers"]
             with self.subTest(asset=tag):
-                self.assertIn("product_arrival", numbers, "%s：没有产物 ⇒ 比不了" % tag)
-                print("T41[%s] arrival product=%.9g session=%.9g gap=%.9g（会话这一条要够大才有判别力）"
+                self.assertIn("product_arrival", numbers, "%s: no product => nothing to compare" % tag)
+                print("T41[%s] arrival product=%.9g session=%.9g gap=%.9g "
+                      "(the session side has to be big enough to have discriminating power)"
                       % (tag, numbers["product_arrival"], numbers["session_arrival"], numbers["arrival_gap"]))
                 self.assertGreater(max(numbers["product_arrival"], numbers["session_arrival"]), 1e-3,
-                                   "%s：两边的目标到达都接近 0 ⇒ 这条判据分辨不出候选" % tag)
+                                   "%s: the goal arrival of both sides is near 0 "
+                                   "=> this criterion cannot tell the candidates apart" % tag)
                 self.assertLessEqual(numbers["arrival_gap"], numbers["bound"],
-                                     "%s：|产物到达 − 会话到达| = %.9g > bound=%.9g"
+                                     "%s: |product arrival - session arrival| = %.9g > bound=%.9g"
                                      % (tag, numbers["arrival_gap"], numbers["bound"]))
                 self.assertGreater(numbers["edit_moved"], 0.1,
-                                   "%s：编辑帧上会话几乎没动（%.9g）⇒ 判据没有判别力" % (tag, numbers["edit_moved"]))
+                                   "%s: the session barely moved at the edited frame (%.9g) "
+                                   "=> the criterion has no discriminating power"
+                                   % (tag, numbers["edit_moved"]))
 
 
 class FoldDoesNotSolveTest(MmdmTestCase):
@@ -525,15 +535,16 @@ class FoldDoesNotSolveTest(MmdmTestCase):
                 proc = case[label + "_proc"]
                 text = proc.stdout + proc.stderr
                 with self.subTest(asset=tag, run=label):
-                    print("T41[%s/%s] solves=%d | 有 collapse.solve: 行：%d | collapse.takeover 行：%s"
+                    print("T41[%s/%s] solves=%d | collapse.solve: lines: %d | "
+                          "collapse.takeover line: %s"
                           % (tag, label, len(solve_lines(text)), len(solve_lines(text)),
                              [line for line in text.splitlines() if "collapse.takeover:" in line][:1]))
                     self.assertEqual(solve_lines(text), [],
-                                     "快照帧（没有 --goal）跑到了解算器：%s" % solve_lines(text)[:2])
+                                     "a snapshot frame (no --goal) reached the solver: %s" % solve_lines(text)[:2])
                     takeover_lines = [line for line in text.splitlines() if "collapse.takeover:" in line]
                     self.assertTrue(takeover_lines, "there is no collapse.takeover line")
                     self.assertIn("solves=0", takeover_lines[0],
-                                  "快照接管的运行里 solves 不是 0：%s" % takeover_lines[0])
+                                  "solves is not 0 in the snapshot takeover run: %s" % takeover_lines[0])
 
 
 class SelfCheckScopeTest(MmdmTestCase):
@@ -542,12 +553,13 @@ class SelfCheckScopeTest(MmdmTestCase):
             line = case["numbers"]["control_selfcheck"]
             subtree = link_subtree(case["asset"])
             with self.subTest(asset=tag):
-                print("T41[%s] scope 期望 %d 根（PMX 的链节子树 %s）：%s"
+                print("T41[%s] scope expects %d bones (the link subtree of the PMX %s): %s"
                       % (tag, len(subtree), [bones_of(case["asset"])[i]["name"] for i in subtree], line[-220:]))
                 self.assertIn("SCOPE=ik_constraint_affected_bones", line,
-                              "自检没有点名对账范围：%s" % line)
+                              "the self check did not name the reconciliation scope: %s" % line)
                 self.assertIn("the %d bone(s)" % len(subtree), line,
-                              "自检的对账范围与 PMX 推出来的链节子树（%d 根）不一致：%s" % (len(subtree), line))
+                              "the reconciliation scope of the self check does not match the link subtree "
+                              "derived from the PMX (%d bones): %s" % (len(subtree), line))
 
 
 class AppendClosureFollowsTest(MmdmTestCase):
@@ -556,19 +568,25 @@ class AppendClosureFollowsTest(MmdmTestCase):
             numbers = case["numbers"]
             with self.subTest(asset=tag):
                 if not case["edited_product"]:
-                    self.fail("%s：编辑组没有产物（rc=%d）⇒ 这条判据的对象不存在"
+                    self.fail("%s: the edited group has no product (rc=%d) "
+                              "=> the object of this criterion does not exist"
                               % (tag, case["edited_proc"].returncode))
-                print("T41[%s] 付与闭包 = %s" % (tag, numbers["closure_names"] or "（这份资产没有付与骨）"))
+                print("T41[%s] append closure = %s"
+                      % (tag, numbers["closure_names"] or "(this asset has no append bone)"))
                 self.assertGreater(numbers["link_moved"], 0.1,
-                                   "%s：链节在编辑帧上几乎没动 ⇒ 付与闭包这条判据没有判别力" % tag)
+                                   "%s: the links barely moved at the edited frame "
+                                   "=> the append-closure criterion has no discriminating power" % tag)
                 if not case["closure"]:
-                    print("T41[%s] 这份资产没有付与骨 ⇒ 付与闭包这条判据只在腿链上量" % tag)
+                    print("T41[%s] this asset has no append bone "
+                          "=> the append-closure criterion is only measured on the leg chain" % tag)
                     continue
                 self.assertGreater(numbers["closure_moved"], 0.1,
-                                   "%s：付与子在编辑帧上几乎没动（%.9g）⇒ 判据没有判别力"
+                                   "%s: the append child barely moved at the edited frame (%.9g) "
+                                   "=> the criterion has no discriminating power"
                                    % (tag, numbers["closure_moved"]))
                 self.assertLessEqual(numbers["closure_delta"], numbers["bound"],
-                                     "%s：付与闭包上产物与会话差 %.9g（bound=%.9g）—— 付与子被冻住了？"
+                                     "%s: on the append closure the product differs from the session by %.9g "
+                                     "(bound=%.9g) -- is the append child frozen?"
                                      % (tag, numbers["closure_delta"], numbers["bound"]))
 
 
@@ -595,18 +613,26 @@ class ExplicitGoalDomainTest(MmdmTestCase):
                  len(out_of_scope_bone)))
         for line in solves[:1] + out_of_scope[:1]:
             print("T41[leg/goal] " + line[:240])
-        self.assertEqual(len(solves), 1, "显式 --goal 那条路没走 CCD（(a) 的决定被动了）：%s" % text[-2000:])
-        self.assertEqual(proc.returncode, 0, "对账范围收窄之后这一跑不该被拒：%s" % text[-2000:])
+        self.assertEqual(len(solves), 1,
+                         "the explicit --goal path did not go through CCD "
+                         "(the decision of (a) was changed): %s" % text[-2000:])
+        self.assertEqual(proc.returncode, 0,
+                         "after the reconciliation scope was narrowed this run must not be refused: %s"
+                         % text[-2000:])
         self.assertIsNotNone(product)
-        self.assertTrue(out_of_scope, "the deviation on the 付与 child was silenced: there is no collapse.selfcheck.out_of_scope line")
+        self.assertTrue(out_of_scope, "the deviation on the append child was silenced: "
+                                  "there is no collapse.selfcheck.out_of_scope line")
         line = out_of_scope[0]
         for name in ("左足D", "左ひざD", "左足首D"):
-            self.assertIn(name, line, "点名的骨不全（缺 %s）：%s" % (name, line))
+            self.assertIn(name, line, "the bones it names are not all there (missing %s): %s" % (name, line))
         match = re.search(r"position_error=(\S+)", line)
-        self.assertIsNotNone(match, "out_of_scope 行里没有数字：%s" % line)
+        self.assertIsNotNone(match, "the out_of_scope line carries no number: %s" % line)
         drift = float(match.group(1))
-        print("T41[leg/goal] 超出自检范围的偏差 = %.9g（设计轮同一格上的读数按政策移除）" % drift)
-        self.assertGreater(drift, 1e-3, "这一跑的超范围偏差只有 %.9g ⇒ 这不是「付与子被冻住」那条路" % drift)
+        print("T41[leg/goal] deviation out of the self-check scope = %.9g "
+              "(the reading in the same cell of the design round is removed by policy)" % drift)
+        self.assertGreater(drift, 1e-3,
+                           "the out-of-scope deviation of this run is only %.9g "
+                           "=> this is not the 'append child is frozen' path" % drift)
 
 
 def rotation_angle_degrees(quaternion):
@@ -617,15 +643,17 @@ def rotation_angle_degrees(quaternion):
 class AppendLinkWriteBackTest(unittest.TestCase):
     def test_a_link_that_appends_its_parent_carries_its_append_in_the_written_key(self):
         if not os.path.exists(MMDM):
-            raise unittest.SkipTest("mmdm.exe 不在：%s（补：mise run build）" % MMDM)
+            raise unittest.SkipTest("mmdm.exe is not there: %s (get it back with: mise run build)" % MMDM)
         ensure_tmp()
         tracks = vmd_bone_tracks(APPEND_MOTION)
         parent_keys = tracks.get("親") or []
-        self.assertTrue(parent_keys, "there are no 親 keys in append-chain.vmd => this asset cannot measure 付与")
+        self.assertTrue(parent_keys, "there are no 親 keys in append-chain.vmd "
+                                "=> this asset cannot measure append")
         frames = [entry[0] for entry in parent_keys]
         turning = max(frames, key=lambda frame: rotation_angle_degrees(sampled_key(tracks, "親", frame)[2]))
         angle = rotation_angle_degrees(sampled_key(tracks, "親", turning)[2])
-        print("T41[append] 親 的键帧 = %s；转得最多的是 %d（%.3f 度）；付与率 0.6 ⇒ 回転付与子 的付与 ~%.3f 度"
+        print("T41[append] keys of 親 = %s; the one that turns most is %d (%.3f degrees); "
+              "append rate 0.6 => the append of 回転付与子 is ~%.3f degrees"
               % (frames, turning, angle, angle * 0.6))
         self.assertGreater(angle, 5.0, "the parent bone barely turns => this criterion has no discriminating power")
         session = dump_world(APPEND_MODEL, APPEND_MOTION, turning, turning, "t41-append-session")
@@ -641,20 +669,25 @@ class AppendLinkWriteBackTest(unittest.TestCase):
         self.assertEqual(marked.returncode, 0, marked.stdout + marked.stderr)
         collapsed, product = collapse("t41-append-goal", APPEND_MODEL, APPEND_MOTION, graph)
         text = collapsed.stdout + collapsed.stderr
-        print("T41[append] 回転付与子（付与子，付与率 0.6）在帧 %d 被显式 goal 写回：rc=%d product=%s"
+        print("T41[append] 回転付与子 (the append child, append rate 0.6) was written back by an "
+              "explicit goal at frame %d: rc=%d product=%s"
               % (turning, collapsed.returncode, "YES" if product else "NO"))
         for line in text.splitlines():
             if "collapse.selfcheck:" in line or "collapse.solve:" in line:
                 print("T41[append] " + line[:220])
-        self.assertIn("moved=false", text, "这一跑本该是「工具已经在目标点上」（moved=false）：%s" % text[-800:])
-        self.assertEqual(collapsed.returncode, 0, "自检拒了这一跑：%s" % text[-1500:])
+        self.assertIn("moved=false", text,
+                      "this run was supposed to be 'the tool is already on the goal' "
+                      "(moved=false): %s" % text[-800:])
+        self.assertEqual(collapsed.returncode, 0, "the self check refused this run: %s" % text[-1500:])
         self.assertIsNotNone(product)
-        self.assertNotIn("collapse.selfcheck.bone:", text, "自检点名了骨：%s" % text[-1500:])
+        self.assertNotIn("collapse.selfcheck.bone:", text, "the self check named a bone: %s" % text[-1500:])
         folded = dump_world(APPEND_MODEL, product, turning, turning, "t41-append-product")
         delta, where, _ = worst_delta(folded, session, {turning})
-        print("T41[append] 产物 vs 会话（这一帧 CCD 没动） = %.9g @%s" % (delta, where))
+        print("T41[append] product vs session (CCD did not move on this frame) = %.9g @%s"
+              % (delta, where))
         self.assertLessEqual(delta, max(1e-6, FLOOR_LINE),
-                             "付与子链节的写回没把 append 算进去：产物与会话差 %.9g @%s" % (delta, where))
+                             "the write-back of the append-child link did not account for the append: "
+                             "the product differs from the session by %.9g @%s" % (delta, where))
 
 
 if __name__ == "__main__":
