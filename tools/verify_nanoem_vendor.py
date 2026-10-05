@@ -50,7 +50,7 @@ def archive_files(src_repo):
     cmd = ["git", "-C", src_repo, "archive", NANOEM_SHA] + ARCHIVE_PATHS
     proc = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     if proc.returncode != 0:
-        raise RuntimeError("git archive 失败（pin 的 commit %s 在 %s 里？）：%s"
+        raise RuntimeError("git archive failed (is the pinned commit %s in %s?): %s"
                            % (NANOEM_SHA, src_repo,
                               proc.stderr.decode("utf-8", "replace").strip()))
     out = {}
@@ -144,14 +144,14 @@ def main(argv):
     n_c = sum(1 for r in expected if r.endswith(".c"))
     print("upstream: %s @ %s" % (src_repo, NANOEM_SHA))
     print("vendor  : %s" % vendor)
-    print("files   : archive 校验 %d (其中 .c %d) | disk %d" % (len(expected), n_c, len(on_disk)))
+    print("files   : archive verified %d (of which .c %d) | disk %d" % (len(expected), n_c, len(on_disk)))
     for line in problems[:MAX_DIFF_LINES]:
         print("  ! " + line)
     if len(problems) > MAX_DIFF_LINES:
         print("  ! ... and %d more" % (len(problems) - MAX_DIFF_LINES))
-    print("VERDICT : %s" % ("逐字节一致（与 git archive %s 相同）" % NANOEM_SHA[:16]
-                            if not problems else "有 %d 处不一致" % len(problems)))
-    print("%s 参考源 %s @ %s" % ("[OK]" if not problems else "[FAIL]", src_repo, NANOEM_SHA[:16]))
+    print("VERDICT : %s" % ("byte-for-byte identical (same as git archive %s)" % NANOEM_SHA[:16]
+                            if not problems else "%d mismatch(es)" % len(problems)))
+    print("%s reference source %s @ %s" % ("[OK]" if not problems else "[FAIL]", src_repo, NANOEM_SHA[:16]))
     return 1 if problems else 0
 
 
