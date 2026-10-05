@@ -58,7 +58,7 @@ def angles_for(tag, block):
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
                           timeout=300)
     if proc.returncode != 0:
-        raise AssertionError("dump_bones 失败：%s%s" % (proc.stdout, proc.stderr))
+        raise AssertionError("dump_bones failed: %s%s" % (proc.stdout, proc.stderr))
     frames = {}
     with open(out_jsonl, "r", encoding="utf-8") as handle:
         for line in handle:

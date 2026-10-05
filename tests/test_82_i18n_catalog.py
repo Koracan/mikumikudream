@@ -247,13 +247,13 @@ def key_set_verdict(asked, present):
 def describe_key_set(asked, present):
     missing, extra = key_set_verdict(asked, present)
     if not missing and not extra:
-        return "key 集合双向相等（%d 个 key）" % len(asked)
+        return "the key sets are equal in both directions (%d keys)" % len(asked)
     parts = []
     if missing:
-        parts.append("代码要而目录没有的 key：%s" % "、".join(missing))
+        parts.append("keys the code asks for and the catalog does not have: %s" % ", ".join(missing))
     if extra:
-        parts.append("目录有而没人要的 key：%s" % "、".join(extra))
-    return "；".join(parts)
+        parts.append("keys the catalog has but no call site asks for: %s" % ", ".join(extra))
+    return "; ".join(parts)
 
 
 def describe(block):
@@ -598,7 +598,7 @@ class KeySetTest(unittest.TestCase):
         self.assertEqual([], extra,
                          "keys in the catalog that no call site asks for (unused entries: delete them or use them): %s" % extra)
         self.assertEqual(describe_key_set(asked, present),
-                         "key 集合双向相等（%d 个 key）" % len(asked), "only when both directions are empty does it pass")
+                         "the key sets are equal in both directions (%d keys)" % len(asked), "only when both directions are empty does it pass")
         self.assertGreaterEqual(len(asked), 70,
                                 "too few keys were picked up (%d): the scan or the action/component list came back empty, this criterion would spin idle"
                                 % len(asked))
@@ -653,7 +653,7 @@ class LiteralScanTest(unittest.TestCase):
         for rel in SCAN_FILES:
             path = os.path.join(ROOT, rel)
             if rel in WHOLE_FILE_FILES:
-                found += [(rel, "(整文件)", literal)
+                found += [(rel, "(whole file)", literal)
                           for _line, literal in whole_file_cjk_literals(path)]
                 continue
             for _line, site, literal in cjk_literal_offenders(path):

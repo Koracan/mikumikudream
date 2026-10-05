@@ -38,9 +38,9 @@ def pinned_site_positions(anchor=None):
     positions = []
     main_root = dsh_root.main_checkout(anchor)[0]
     if main_root:
-        positions.append(("主检出/.dsh/ground（第一自动候选；与 tests/test_02_dsh_root.py 钉住的②同一位置）",
+        positions.append(("the main checkout's .dsh/ground (first automatic candidate; the same position tests/test_02_dsh_root.py pins as ②)",
                           os.path.join(main_root, *PINNED_SITE_SUBPARTS)))
-    positions.append(("<anchor>/.dsh/ground（anchor=%s）" % anchor,
+    positions.append(("<anchor>/.dsh/ground (anchor=%s)" % anchor,
                       os.path.join(anchor, *PINNED_SITE_SUBPARTS)))
     directory = anchor
     for _ in range(PINNED_ANCESTOR_LOOKUPS):
@@ -48,9 +48,9 @@ def pinned_site_positions(anchor=None):
         if parent == directory:
             break
         directory = parent
-        positions.append(("祖先 %s 下的 .dsh/ground" % directory,
+        positions.append(("the .dsh/ground under the ancestor %s" % directory,
                           os.path.join(directory, *PINNED_SITE_SUBPARTS)))
-    positions.append(("旧布局 dirname(dirname(anchor))/ground（写死深度，仅兼容）",
+    positions.append(("the old layout dirname(dirname(anchor))/ground (depth hardcoded, kept only for compatibility)",
                       gt.legacy_ground_dir(anchor)))
     return positions
 
@@ -64,18 +64,23 @@ def _judge_the_missing_site(anchor, resolved):
     for _label, path in existing:
         if path not in paths:
             paths.append(path)
-    found = "、".join(paths)
+    found = ", ".join(paths)
     table = dsh_root.render(positions, exists=os.path.isdir)
     raise SiteGuardDisagreement(
-        "★ 判据自己坏了 ★ 真值现场在 %s，但定位器看不见它 —— 两个独立判定不一致 ⇒ **红**"
-        "（这既不是 skip，也不是「环境坏了」）。\n"
-        "  · 主判定（唯一实现 `gt.site()`）：%s\n"
-        "  · 副判定（钉住的位置**字面量**表；与 tests/test_02_dsh_root.py 钉住的候选位置同源）：%s\n"
-        "  · 钉住的位置全表（%d 条，逐条标存在/不存在）：%s\n"
-        "  含义：现场明明在这些钉住的位置上，主判定却报「没现场」⇒ 定位器（tests/ground_truth.py 的 "
-        "site()/candidates()）或它依赖的候选表（tools/dsh_root.py）**回归了**。\n"
-        "  修法：查 site()/candidates() 的候选表与存在性检查；★ 不许把这条守卫改成「主判定说没有就 "
-        "skip」★ —— 一条能被被测对象的回归静默废掉的守卫不是守卫（静默 skip 看起来像通过）。"
+        "★ the criterion itself is broken ★ the ground-truth site is at %s but the locator cannot see it"
+        " -- two independent verdicts disagree => **red**"
+        " (this is neither a skip nor \"the environment is broken\").\n"
+        "  - primary verdict (the one implementation, `gt.site()`): %s\n"
+        "  - secondary verdict (the **literal** table of pinned positions; same source as the candidate"
+        " positions pinned by tests/test_02_dsh_root.py): %s\n"
+        "  - the whole table of pinned positions (%d entries, each marked present/absent): %s\n"
+        "  meaning: the site really is at one of those pinned positions but the primary verdict reports"
+        " \"no site\" => the locator (site()/candidates() in tests/ground_truth.py) or the candidate table"
+        " it depends on (tools/dsh_root.py) has **regressed**.\n"
+        "  how to fix: read the candidate table and the existence check in site()/candidates();"
+        " ★ never turn this guard into \"skip when the primary verdict says there is none\" ★"
+        " -- a guard that the regression of the thing under test can silently void is not a guard"
+        " (a silent skip looks like a pass)."
         % (found, resolved.describe(), table, len(positions), table))
 
 
@@ -110,9 +115,9 @@ class GroundSiteResolutionTest(unittest.TestCase):
     def test_the_canonical_site_wins_over_the_legacy_depth_expression(self):
         resolved = gt.site(gt.REPO_ROOT)
         if not resolved.found:
-            self.skipTest("真值现场整体不在本机（干净克隆）。" + resolved.describe())
+            self.skipTest("the ground-truth site as a whole is not on this machine (a clean clone). " + resolved.describe())
         self.assertTrue(resolved.root.endswith(os.path.join(".dsh", "ground")),
-                        "现场必须解析到某个 <X>/.dsh/ground：" + resolved.describe())
+                        "the site must resolve to some <X>/.dsh/ground: " + resolved.describe())
         repo_root = os.path.dirname(os.path.dirname(resolved.root))
         self.assertEqual(gt.site(repo_root).root, resolved.root, "the repository root has to hit the same site")
         self.assertNotEqual(gt.legacy_ground_dir(repo_root), resolved.root,
@@ -131,7 +136,7 @@ class GroundSiteResolutionTest(unittest.TestCase):
             self.assertTrue(os.path.isfile(found), found)
             legacy = gt.legacy_ground_dir(tmp)
             self.assertFalse(os.path.isdir(legacy),
-                             "旧写法在这个锚点上解析到父目录（本机恰好存在才会绿）：%s" % legacy)
+                             "the old spelling resolves to the parent directory on this anchor (it is only green when that directory happens to exist here): %s" % legacy)
             self.assertNotEqual(os.path.dirname(os.path.dirname(found)), legacy)
 
 
@@ -157,7 +162,7 @@ class SkipVersusRedTest(unittest.TestCase):
     def test_pointing_at_the_real_site_is_green(self):
         resolved = gt.site(gt.REPO_ROOT)
         if not resolved.found:
-            self.skipTest("真值现场整体不在本机。" + resolved.describe())
+            self.skipTest("the ground-truth site as a whole is not on this machine. " + resolved.describe())
         with env(gt.GROUND_DIR_ENV, resolved.root):
             self.assertTrue(os.path.isfile(gt.require("collect2", "ikon-nocam", "ikon-nocam.vmd")))
             self.assertTrue(os.path.isfile(gt.require("collect2", "ikoff-nocam", "ikoff-nocam.vmd")))
@@ -170,7 +175,7 @@ class SkipVersusRedTest(unittest.TestCase):
                 text = str(caught.exception)
         self.assertIn("candidates searched", text)
         for _label, path in gt.candidates(lonely):
-            self.assertIn(path, text, "skip 理由里少了候选路径：%s" % path)
+            self.assertIn(path, text, "the skip reason is missing a candidate path: %s" % path)
 
     def test_an_explicit_file_override_that_is_missing_is_red(self):
         name = "MMDM_EXPLICIT_FILE_OVERRIDE"
@@ -184,8 +189,9 @@ class RequiredTruthFilesTest(unittest.TestCase):
     def test_every_required_truth_file_exists_when_the_site_marker_is_present(self):
         marker = site_marker()
         if marker is None:
-            self.skipTest("真值现场整体不在本机（干净克隆？采集流程见 docs/mmd-oracle-refresh.md），"
-                          "也没设 $%s；本套件要用的真值文件有 %d 份。%s"
+            self.skipTest("the ground-truth site as a whole is not on this machine (a clean clone? "
+                          "the collection flow is in docs/mmd-oracle-refresh.md), and $%s is not set "
+                          "either; this suite needs %d truth files. %s"
                           % (gt.GROUND_DIR_ENV, len(REQUIRED_TRUTH_FILES),
                              gt.site(gt.REPO_ROOT).describe()))
         problems = []
@@ -193,11 +199,12 @@ class RequiredTruthFilesTest(unittest.TestCase):
             try:
                 gt.require(*relative)
             except gt.GroundTruthUnavailable as exc:
-                problems.append("现场标记成立（%s）却整体解析不到：%s" % (marker, exc))
+                problems.append("the site marker holds (%s) but nothing resolves at all: %s" % (marker, exc))
             except gt.GroundTruthBroken as exc:
                 problems.append(str(exc))
-        self.assertEqual(problems, [], "现场标记成立（%s），但这些真值文件不在（补齐它们，或删掉用例里"
-                                       "对它的依赖，或把 $%s 指到该指的地方）：\n  "
+        self.assertEqual(problems, [], "the site marker holds (%s) but these truth files are not there "
+                                       "(fill them in, or drop the case's dependency on them, or point "
+                                       "$%s at where it belongs):\n  "
                                        % (marker, gt.GROUND_DIR_ENV) + "\n  ".join(problems))
 
 
@@ -227,7 +234,7 @@ class SiteMarkerJudgesTheSiteNotTheDshDirTest(unittest.TestCase):
 def _resolver_that_sees_nothing(anchor=gt.REPO_ROOT):
     anchor = os.path.abspath(anchor)
     return gt.GroundSite(None, gt.candidates(anchor),
-                         main_why="反证①：gt.site() 被**单点** patch 成「找不到」")
+                         main_why="counter-evidence ①: gt.site() was patched at a **single** point into \"finds nothing\"")
 
 
 class TheTwoJudgementsMustAgreeTest(unittest.TestCase):
@@ -235,7 +242,7 @@ class TheTwoJudgementsMustAgreeTest(unittest.TestCase):
         with env(gt.GROUND_DIR_ENV, None):
             resolved = gt.site(gt.REPO_ROOT)
             if not resolved.found:
-                self.skipTest("真值现场整体不在本机（干净克隆）。" + resolved.describe())
+                self.skipTest("the ground-truth site as a whole is not on this machine (a clean clone). " + resolved.describe())
             marker = site_marker()
             main_root = dsh_root.main_checkout(gt.REPO_ROOT)[0]
         literals = [os.path.join(gt.REPO_ROOT, *PINNED_SITE_SUBPARTS)]
@@ -243,24 +250,27 @@ class TheTwoJudgementsMustAgreeTest(unittest.TestCase):
             literals.append(os.path.join(main_root, *PINNED_SITE_SUBPARTS))
         self.assertEqual(marker, resolved.root, "the normal layout: the flag = the site root the primary verdict (gt.site) resolves to")
         self.assertIn(marker, literals,
-                      "正常布局：现场必须落在**钉住的位置** ②（主检出）/③（anchor）上 ⇒ 主副一致"
-                      "（副判定的表里就有这两条，见下面那条钉住用例）：%s" % literals)
+                      "the normal layout: the site must land on a **pinned position**, "
+                      "② (main checkout) / ③ (anchor) => primary and secondary agree "
+                      "(the secondary verdict's table has both of them, see the pinning case "
+                      "below): %s" % literals)
 
     def test_counterproof_a_a_single_point_patch_of_the_resolver_turns_the_guard_red(self):
         with env(gt.GROUND_DIR_ENV, None):
             resolved = gt.site(gt.REPO_ROOT)
             if not resolved.found:
-                self.skipTest("真值现场整体不在本机（干净克隆）—— 钉住的位置上也没有现场，本条没有前提。"
-                              + resolved.describe())
+                self.skipTest("the ground-truth site as a whole is not on this machine (a clean clone) -- "
+                              "there is no site at the pinned positions either, so this case has no "
+                              "premise. " + resolved.describe())
             with mock.patch.object(gt, "site", _resolver_that_sees_nothing):
                 with self.assertRaises(SiteGuardDisagreement) as caught:
                     site_marker()
         text = str(caught.exception)
-        self.assertIn("但定位器看不见它", text, "红的话必须点名「现场在 X，但定位器看不见它」：%s" % text)
-        self.assertIn(resolved.root, text, "红的话必须点名现场在哪：%s" % text)
-        self.assertIn("gt.site()", text, "红的话必须点名是主判定说的「没有」：%s" % text)
+        self.assertIn("the locator cannot see it", text, "when it goes red it has to name \"the site is at X but the locator cannot see it\": %s" % text)
+        self.assertIn(resolved.root, text, "when it goes red it has to name where the site is: %s" % text)
+        self.assertIn("gt.site()", text, "when it goes red it has to name that it was the primary verdict reporting \"none\": %s" % text)
         self.assertEqual(text.splitlines()[0].count(resolved.root), 1,
-                         "红的话里那个现场只许点名一次（去重规则）：%s" % text.splitlines()[0])
+                         "that site may only be named once in the red text (the de-duplication rule): %s" % text.splitlines()[0])
 
     def test_counterproof_a_holds_on_a_built_tree_not_only_on_this_machine(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -273,15 +283,15 @@ class TheTwoJudgementsMustAgreeTest(unittest.TestCase):
                 with self.assertRaises(SiteGuardDisagreement) as caught:
                     site_marker(tmp)
             text = str(caught.exception)
-        self.assertIn("但定位器看不见它", text)
+        self.assertIn("the locator cannot see it", text)
         self.assertIn(os.path.join(os.path.abspath(tmp), ".dsh", "ground"), text,
-                      "红的话必须点名那个钉住的位置：%s" % text)
+                      "when it goes red it has to name that pinned position: %s" % text)
 
     def test_counterproof_b_an_empty_pinned_table_does_not_change_the_normal_conclusion(self):
         with env(gt.GROUND_DIR_ENV, None):
             resolved = gt.site(gt.REPO_ROOT)
             if not resolved.found:
-                self.skipTest("真值现场整体不在本机（干净克隆）。" + resolved.describe())
+                self.skipTest("the ground-truth site as a whole is not on this machine (a clean clone). " + resolved.describe())
             expected = site_marker()
             self.assertEqual(expected, resolved.root)
             with mock.patch(__name__ + ".pinned_site_positions", return_value=[]):
@@ -294,27 +304,30 @@ class TheTwoJudgementsMustAgreeTest(unittest.TestCase):
             positions = pinned_site_positions(anchor)
             primary = gt.candidates(anchor)
             main_root, why = dsh_root.main_checkout(anchor)
-        self.assertIsNotNone(main_root, "本机这棵树必须解析出主检出（%s）" % why)
+        self.assertIsNotNone(main_root, "this tree must resolve the main checkout (%s)" % why)
         self.assertEqual([path for _label, path in positions], [path for _label, path in primary],
-                         "副判定的位置表必须与主判定的候选表**逐条同位置同顺序**（同源）；"
-                         "**表空 / 漏条 / 次序不对本身就是缺陷**（副判定被静默关掉或看错位置 ⇒ "
-                         "主判定一坏就没人复核了）：\n  表   = %s\n  候选表 = %s" % (positions, primary))
+                         "the secondary verdict's position table must be entry for entry the same "
+                         "positions in the same order as the primary verdict's candidate table (same "
+                         "source); **an empty table / a missing entry / a wrong order is itself a "
+                         "defect** (once the secondary verdict is silently switched off or looks at the "
+                         "wrong position, nobody cross-checks when the primary verdict breaks):\n"
+                         "  table           = %s\n  candidate table = %s" % (positions, primary))
         self.assertEqual(positions[0][1], os.path.join(main_root, ".dsh", "ground"),
-                         "②主检出必须是**第一个**位置（票 47；test_02_dsh_root.py 钉的就是它）：%s" % positions)
+                         "② the main checkout must be the **first** position (ticket 47; that is exactly what test_02_dsh_root.py pins): %s" % positions)
         self.assertEqual(positions[1][1], os.path.join(anchor, ".dsh", "ground"),
-                         "③anchor 必须**紧跟**在②之后：%s" % positions)
+                         "③ the anchor must come **immediately** after ②: %s" % positions)
         self.assertEqual(positions[-1][1], gt.legacy_ground_dir(anchor),
-                         "⑤旧布局（写死深度，仅兼容）必须是**最后**一个位置：%s" % positions)
+                         "⑤ the old layout (depth hardcoded, kept only for compatibility) must be the **last** position: %s" % positions)
         for _label, path in positions[2:-1]:
             parent = os.path.dirname(os.path.dirname(path))
             self.assertTrue(os.path.abspath(anchor).startswith(os.path.join(parent, "")),
-                            "④祖先链里这条不在 anchor 上面：%s（全表 = %s）" % (path, positions))
+                            "④ this entry of the ancestor chain is not above the anchor: %s (whole table = %s)" % (path, positions))
         if os.path.abspath(anchor) == os.path.abspath(main_root):
             self.assertEqual(positions[0][1], positions[1][1],
-                             "anchor 就是主检出 ⇒ ②③指同一个路径，但两条**都要在**（表不去重）：%s" % positions)
+                             "the anchor is the main checkout => ② and ③ name the same path, but both **have to be there** (the table is not de-duplicated): %s" % positions)
         else:
             self.assertNotEqual(positions[0][1], positions[1][1],
-                                "the anchor is not the main checkout => 2 and 3 have to be **two different** positions：%s" % positions)
+                                "the anchor is not the main checkout => 2 and 3 have to be **two different** positions: %s" % positions)
         self.assertEqual(PINNED_ANCESTOR_LOOKUPS, dsh_root.ANCESTOR_LOOKUPS,
                          "the ancestor depth is hardcoded here = = the same value as the dsh_root contract; if that side changes this has to go **red**, "
                          "not let the secondary verdict quietly drift along")
@@ -351,15 +364,15 @@ class NoHandRolledGroundLocatorTest(unittest.TestCase):
                     continue
                 for argument in node.args:
                     if _is_dirname_of_dirname(argument) and _ground_words(node):
-                        offenders.append("%s:%d 用写死深度的 dirname(dirname(...)) 定位真值"
+                        offenders.append("%s:%d locates the ground truth with the depth-hardcoded dirname(dirname(...))"
                                          % (os.path.basename(path), node.lineno))
                         break
                     if _is_absolute_path_literal(argument):
-                        offenders.append("%s:%d 用本机绝对路径 %r 拼路径（定位请走 ground_truth）"
+                        offenders.append("%s:%d builds the path out of a machine-local absolute path %r (locate through ground_truth)"
                                          % (os.path.basename(path), node.lineno, argument.value))
                         break
         self.assertEqual(offenders, [],
-                         "真值现场/本机路径的定位只许在 tests/ground_truth.py 里：\n  "
+                         "locating the ground-truth site or a machine-local path is only allowed in tests/ground_truth.py:\n  "
                          + "\n  ".join(offenders))
 
 
