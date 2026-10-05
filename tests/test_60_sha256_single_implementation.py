@@ -60,7 +60,7 @@ class Sha256SingleImplementationTest(unittest.TestCase):
 
     def test_the_clean_copy_is_green_and_the_surface_is_not_empty(self):
         rc, out = run_guard(self.root)
-        self.assertEqual(0, rc, "干净副本就应该绿（前提不成立）：\n" + out)
+        self.assertEqual(0, rc, "the clean copy should be green (premise violated):\n" + out)
         self.assertIn("[OK]", out)
         self.assertIn("%d files hit" % (len(self.allowed) + len(self.exemptions)), out)
 
@@ -70,9 +70,9 @@ class Sha256SingleImplementationTest(unittest.TestCase):
                     "def fingerprint(blob):" + chr(10) +
                     "    return " + BARE + "blob).hexdigest()" + chr(10))
         rc, out = run_guard(self.root)
-        self.assertNotEqual(0, rc, "新长出一处裸实现却没红：\n" + out)
+        self.assertNotEqual(0, rc, "a new bare implementation appeared but it did not turn red:\n" + out)
         self.assertIn("[A] an unregistered raw implementation: tools/new_helper.py:4:", out,
-                      "红的话必须点名 文件:行：\n" + out)
+                      "if red, it must name file:line:\n" + out)
 
     def test_replacing_the_bare_call_with_the_shared_helper_stays_green(self):
         self._write("tools/new_helper.py",
@@ -80,7 +80,7 @@ class Sha256SingleImplementationTest(unittest.TestCase):
                     "def fingerprint(blob):" + chr(10) +
                     "    return hashing.sha256_bytes(blob)" + chr(10))
         rc, out = run_guard(self.root)
-        self.assertEqual(0, rc, "用了唯一实现却被判红（假红）：\n" + out)
+        self.assertEqual(0, rc, "it uses the single implementation yet was judged red (false red):\n" + out)
         self.assertNotIn("[A]", out)
 
     def test_an_exemption_whose_implementation_is_gone_is_red(self):
@@ -89,15 +89,15 @@ class Sha256SingleImplementationTest(unittest.TestCase):
             original = handle.read().decode("utf-8", "replace")
         self._write(victim, original.replace(BARE, "hashing." + "sha256_bytes("))
         rc, out = run_guard(self.root)
-        self.assertNotEqual(0, rc, "豁免的实现在文件里没了却没红：\n" + out)
+        self.assertNotEqual(0, rc, "the exemption's implementation is gone from the file but it did not turn red:\n" + out)
         self.assertIn("[B] an exemption entry does not match reality: %s" % victim, out,
-                      "红的话必须点名那条登记：\n" + out)
+                      "if red, it must name that registry entry:\n" + out)
 
     def test_an_exemption_pointing_at_a_deleted_file_is_red(self):
         victim = self.exemptions[-1]["path"]
         os.remove(self._path(victim))
         rc, out = run_guard(self.root)
-        self.assertNotEqual(0, rc, "豁免指向的文件不见了却没红：\n" + out)
+        self.assertNotEqual(0, rc, "the file the exemption points at is missing but it did not turn red:\n" + out)
         self.assertIn("[C] an exemption entry points at a file that is not on the scan surface: %s" % victim, out, out)
 
 
