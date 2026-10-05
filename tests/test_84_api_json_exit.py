@@ -182,8 +182,8 @@ class TheExitItselfTest(unittest.TestCase):
         proc = run_mmdm("--api-json")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         payload = json.loads(proc.stdout)
-        self.assertEqual(payload["schema"], API_SCHEMA, "出口的形状钉在代码里（src/cli/api_json.h）")
-        self.assertTrue(payload["version"], "出口必须报版本（文档里那唯一一处版本字面量就是它）")
+        self.assertEqual(payload["schema"], API_SCHEMA, "the shape of the exit is pinned in the code (src/cli/api_json.h)")
+        self.assertTrue(payload["version"], "the exit has to report the version (it is the one and only version literal of the document)")
 
     def test_the_version_it_reports_is_the_one_version_prints(self):
         proc, payload = api_exit()
@@ -192,7 +192,7 @@ class TheExitItselfTest(unittest.TestCase):
         found = re.search(r"MikuMikuDream ([0-9.]+) \(tool version\)", printed.stdout)
         self.assertIsNotNone(found, printed.stdout + printed.stderr)
         self.assertEqual(payload["version"], found.group(1),
-                         "两个出口各说了一个版本：一份包内文档里就会有两处版本字面量")
+                         "the two exits each state a version: the packaged document would then hold two version literals")
 
     def test_it_only_reads_the_registry_and_leaves_nothing_on_disk(self):
         work = empty_cwd("read-only")
@@ -207,7 +207,7 @@ class TheExitItselfTest(unittest.TestCase):
         first = run_mmdm("--api-json").stdout.encode("utf-8")
         second = run_mmdm("--api-json").stdout.encode("utf-8")
         self.assertEqual(hashlib.sha256(first).hexdigest(), hashlib.sha256(second).hexdigest(),
-                         "同一次构建两次跑出口的字节不同 ⇒ 打进包里的文档不可能逐字节可复现")
+                         "two runs of the exit from the same build produce different bytes => the packaged document cannot be byte-for-byte reproducible")
 
     def test_an_extra_argument_is_refused_and_nothing_is_printed(self):
         proc = run_mmdm("--api-json", "junk")
@@ -233,7 +233,7 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
         listed = global_help_operators(self.help.stdout)
         visible = names_of(payload_operators(self.payload, visible=True))
         problems = set_problems("global-listing", listed, visible,
-                                "帮助列出的可见入口集合 == 出口报的那一份")
+                                "the set of visible entries the help lists == the one the exit reports")
         self.assertEqual(problems, [], "\n".join(problems))
 
     def test_every_registered_operator_is_still_reachable_by_name(self):
@@ -256,7 +256,7 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
                 declared = {param["name"]: (bool(param["required"]), bool(param["takes_value"]))
                             for param in entry["params"]}
                 problems = set_problems("params(%s)" % entry["name"], set(table), set(declared),
-                                        "逐算子参数集合（帮助渲染的那张表 vs 出口报的那张表）")
+                                        "the per-operator parameter sets (the table the help renders vs the one the exit reports)")
                 #   红的时候**留下判得动的原文**：两边都打。
                 #
                 #   这一族红过一次（2026-10-04，operator='ik_takeover'，只红那一次、单独跑三次全绿、
@@ -277,11 +277,11 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
         self.assertIsNotNone(decl["internal"], "单测二进制没报内部集合：\n%s" % decl["text"][:400])
         internal = names_of(payload_operators(self.payload, visible=False))
         problems = set_problems("internal", internal, decl["internal"],
-                                "哪些入口是内部的（注册表单测二进制的那份期望 vs 出口报的那份）")
+                                "which entries are internal (the expectation the registry records for the tested binary vs the one the exit reports)")
         self.assertEqual(problems, [], "\n".join(problems))
         visible = names_of(payload_operators(self.payload, visible=True))
         self.assertEqual(sorted(internal + visible), names_of(payload_operators(self.payload)),
-                         "出口自己那份「可见 + 内部」必须恰好是全部算子（少一个就是有算子没报可见性）")
+                         "the exit own visible + internal must be exactly all the operators (one missing means an operator whose visibility was not reported)")
 
     def test_needs_context_is_exactly_the_set_that_declares_a_poll(self):
         decl = unit_decl_sets()
@@ -289,7 +289,7 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
         needs = names_of([entry for entry in payload_operators(self.payload)
                           if entry["requires_context"]])
         problems = set_problems("requires-context", needs, decl["poll"],
-                                "哪些入口需要执行上下文（poll 集合 vs 出口报的那一位）")
+                                "which entries need an execution context (the poll set vs the bit the exit reports)")
         self.assertEqual(problems, [], "\n".join(problems))
         for entry in payload_operators(self.payload):
             bits = entry["context_requirements"]
@@ -312,7 +312,7 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
             self.assertIn(str(code), decl["codes_line"][0],
                           "单测二进制那行里没有码 %s：%s" % (code, decl["codes_line"][0]))
         refusals = self.payload["python_module"]["refusals"]
-        self.assertTrue(refusals, "出口没有报任何拒绝类型")
+        self.assertTrue(refusals, "the exit reports no refusal type at all")
         for row in refusals:
             self.assertEqual(row["exit_code"], 2,
                              "%s 这一类拒绝的码不是 2（拒绝只有一份定义）" % row["exception"])
@@ -333,7 +333,7 @@ class TheDeclaredSetsAreTwoWayTest(unittest.TestCase):
 
     def test_the_named_classes_and_entries_exist_in_the_real_module(self):
         module = self.payload["python_module"]
-        self.assertEqual(module["name"], "mmdm", "模块名就是 import 进去的那一个")
+        self.assertEqual(module["name"], "mmdm", "the module name is the one that gets imported")
         wanted_entries = [entry["name"] for entry in module["entries"]]
         wanted_refusals = [row["exception"] for row in module["refusals"]]
         script = os.path.join(TMP, "surface.py")
@@ -370,7 +370,7 @@ class TheVisibilityFilterCounterProofTest(unittest.TestCase):
         """那条判据本身（帮助列出来的 == 出口说可见的），便于反证复用同一份判断。"""
         return set_problems("global-listing", global_help_operators(self.help.stdout),
                             names_of(payload_operators(payload, visible=True)),
-                            "帮助列出的可见入口集合 == 出口报的那一份")
+                            "the set of visible entries the help lists == the one the exit reports")
 
     def test_the_control_arm_is_silent(self):
         self.assertEqual(self.listing_problems(self.payload), [])
@@ -382,16 +382,16 @@ class TheVisibilityFilterCounterProofTest(unittest.TestCase):
                 entry["visible"] = False
                 break
         else:
-            self.fail("出口里没有 bake（反证没改到任何东西）")
+            self.fail("there is no bake in the exit (the counter-evidence changed nothing)")
         problems = self.listing_problems(payload)
         self.assertTrue(problems,
-                        "把一个入口翻成内部而全局清单那条判据还是绿的 ⇒ 它是空转的")
+                        "after turning one entry internal the whole-list criterion is still green => it spins on nothing")
         joined = "\n".join(problems)
         self.assertIn("bake", joined, "红的话里必须点名是哪一个：%s" % joined)
         self.assertIn("bake", global_help_operators(self.help.stdout),
-                         "控制组：帮助里列着它（它今天可见）—— 判据要抓的是「出口说它不可见」这一侧")
+                         "control group: the help lists it (it is visible today) -- what the criterion has to catch is the side where the exit says it is not visible")
         self.assertNotIn("bake", names_of(payload_operators(payload, visible=True)),
-                         "这一次注入没有改到可见性 ⇒ 反证没改到被判的那一样")
+                         "this injection did not change the visibility => the counter-evidence did not change the thing being judged")
 
 class TheCatalogIsTheOnlyLanguageListTest(unittest.TestCase):
     """包里「有哪几种语言」只有一个来源：那份语言目录（按**它自己声明的形状**读）。
@@ -415,7 +415,7 @@ class TheCatalogIsTheOnlyLanguageListTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(self.catalog), "语言目录不在：%s" % self.catalog)
         languages = common.catalog_languages()
         self.assertEqual(languages, common.package_languages(),
-                         "打包器用的语言名单与目录自己声明的不是同一份")
+                         "the language list the packer uses is not the one the catalog declares itself")
         self.assertGreaterEqual(len(languages), 2,
                                 "只读到一种语言：这份目录带着每一种语言（用户按自己的区域选）：%r" % (languages,))
 
@@ -436,9 +436,9 @@ class TheCatalogIsTheOnlyLanguageListTest(unittest.TestCase):
         noisy = "# 这一行是注释，不是一种语言\n" + body + "\n# 收尾也是一行注释\n"
         path = self.fake_catalog("with-comment.tsv", noisy)
         self.assertEqual(common.catalog_languages(path), common.catalog_languages(),
-                         "加了注释行之后读出来的语言集合变了：注释被当成语言了")
+                         "after adding comment lines the language set that is read changed: the comments were taken for languages")
         real = set(common.catalog_languages())
-        self.assertNotIn("这一行是注释", real, "一行注释被读成了一种语言")
+        self.assertNotIn("这一行是注释", real, "a comment line was read as a language")
 
     def test_a_row_that_is_not_three_fields_is_red_and_names_the_line(self):
         """反证：一行数据少了字段 ⇒ 红，并点名行号与那一行。"""
@@ -480,7 +480,7 @@ class TheCatalogIsTheOnlyLanguageListTest(unittest.TestCase):
     def test_there_is_no_second_language_list_left_in_tools(self):
         """「目录缺了就退化成一种语言」那个回落已经删掉：目录不在时是红，不是悄悄少一种。"""
         self.assertFalse(hasattr(common, "PRODUCT_UI_LANGUAGE"),
-                         "portable_common 里还留着「只有一种界面语言」那个回落：目录是唯一的来源")
+                         "portable_common still keeps the fallback to a single interface language: the catalog is the only source")
         hits = []
         for name in sorted(os.listdir(TOOLS)):
             if name.endswith(".py"):
@@ -499,7 +499,7 @@ class TheRenderedDocumentTest(unittest.TestCase):
 
     def test_rendering_twice_gives_the_same_bytes(self):
         self.assertEqual(self.text, api_doc.api_doc_text(self.payload),
-                         "同一份出口渲染两次不是同一份字节 ⇒ 包不可能逐字节可复现")
+                         "rendering the same exit twice does not give the same bytes => the package cannot be byte-for-byte reproducible")
 
     def test_the_version_literal_appears_exactly_once(self):
         version = self.payload["version"]
@@ -508,14 +508,14 @@ class TheRenderedDocumentTest(unittest.TestCase):
 
     def test_no_machine_path_and_no_date_in_the_document(self):
         needles = common.machine_path_needles()
-        self.assertTrue(needles, "针是空的 ⇒ 这条判据在空转")
+        self.assertTrue(needles, "the needles are empty => this criterion spins on nothing")
         hits = [needle for needle in needles if needle in self.text]
         self.assertEqual(hits, [], "文档里出现了构建机的绝对路径：%r" % hits)
         dates = re.findall(r"[0-9]{4}-[0-9]{2}-[0-9]{2}|\b[0-9]{2}:[0-9]{2}:[0-9]{2}\b", self.text)
         self.assertEqual(dates, [], "文档里出现了日期/时刻（不许有生成时间）：%r" % dates)
 
     def test_the_line_endings_are_lf_only(self):
-        self.assertNotIn("\r", self.text, "文档里有 CR：行尾必须恒为 LF（ADR-0016）")
+        self.assertNotIn("\r", self.text, "the document holds a CR: the line endings have to stay LF (ADR-0016)")
 
     def test_the_document_and_the_exit_agree(self):
         self.assertEqual(api_doc.api_doc_problems(self.payload, self.text), [])
@@ -537,18 +537,18 @@ class CounterProofTest(unittest.TestCase):
                                      "context_requirements": [], "writes_edit_data": False,
                                      "params": []})
         problems = api_doc.api_doc_problems(payload, self.text)
-        self.assertTrue(problems, "出口里多了一个可见算子而判据还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "the exit gained a visible operator and the criterion is still green => it spins on nothing")
         joined = "\n".join(problems)
         self.assertIn("fake_probe", joined, "红的话里必须点名那个算子：%s" % joined)
         self.assertIn("no section", joined, joined)
         self.assertEqual(api_doc.api_doc_problems(payload, api_doc.api_doc_text(payload)), [],
-                         "同一份出口渲染一次就绿了 ⇒ 刚才的红来自那份旧文档，不是来自判据本身")
+                         "rendering the same exit once turns it green => the red just now came from that old document, not from the criterion itself")
 
     def test_a_section_the_exit_does_not_report_turns_it_red(self):
         payload = copy.deepcopy(self.payload)
         payload["operators"] = [entry for entry in payload["operators"] if entry["name"] != "bake"]
         problems = api_doc.api_doc_problems(payload, self.text)
-        self.assertTrue(problems, "出口少报了一个可见算子而判据还是绿的")
+        self.assertTrue(problems, "the exit under-reports a visible operator and the criterion is still green")
         joined = "\n".join(problems)
         self.assertIn("bake", joined, "红的话里必须点名多出来的那一节：%s" % joined)
 
@@ -557,7 +557,7 @@ class CounterProofTest(unittest.TestCase):
         start = text.index(api_doc.API_DOC_SECTION_PREFIX + "bake")
         end = text.index(api_doc.API_DOC_SECTION_PREFIX, start + 10)
         problems = api_doc.api_doc_problems(self.payload, text[:start] + text[end:])
-        self.assertTrue(problems, "把文档里的一节删掉而判据还是绿的")
+        self.assertTrue(problems, "deleting a section of the document and the criterion is still green")
         self.assertIn("bake", "\n".join(problems))
 
     def test_one_parameter_flag_drifting_turns_it_red(self):

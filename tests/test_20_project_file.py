@@ -291,9 +291,9 @@ class ProjectRoundTripTest(ProjectFixture):
                 self.assertEqual(before["frames"][field], after["frames"][field],
                                  "第 %d 帧的 %s 在存读之后变了：%s -> %s"
                                  % (before["frame"], field, before["frames"][field], after["frames"][field]))
-            self.assertEqual(before["camera"]["eye"], after["camera"]["eye"], "会话相机变了")
+            self.assertEqual(before["camera"]["eye"], after["camera"]["eye"], "the session camera changed")
             self.assertEqual(before["camera"]["matrix_sha256"], after["camera"]["matrix_sha256"],
-                             "会话相机矩阵变了")
+                             "the session camera matrix changed")
         self.assertEqual(data_a["start_frame"], data_b["start_frame"])
         self.assertEqual(data_a["end_frame"], data_b["end_frame"])
         self.assertEqual(data_b["profile"], "none", "装载后 profile 不是文件里的 none：%r" % (data_b["profile"],))
@@ -307,22 +307,22 @@ class ProjectRoundTripTest(ProjectFixture):
         sections_source = vmd_sections(self.source)
         sections_edited = vmd_sections(self.edited_product)
         self.assertGreater(len([b for b in sections_source["bones"] if b["frame"] == 620]), 0,
-                           "源文件的末帧 620 上没有骨键 —— 这个例子构造不出「删掉末帧的键」")
+                           "the source file has no bone key on last frame 620 -- this example cannot construct the delete-the-last-frame-key case")
         self.assertEqual([b for b in sections_edited["bones"] if b["frame"] == 620], [],
-                         "编辑后的产品里末帧 620 上还有骨键（编辑没生效？）")
+                         "the edited product still has a bone key on last frame 620 (did the edit take?)")
         self.assertEqual(len(sections_source["bones"]) - len(sections_edited["bones"]), SHRINK_DELETED,
                          "删掉的骨键条数与票 36 的实测不符：%d vs %d"
                          % (len(sections_source["bones"]), len(sections_edited["bones"])))
         doc = load_project(self.edited)
         self.assertEqual(len(project_bone_keys(doc)), len(sections_edited["bones"]),
-                         "工程文件里的骨键条数与编辑后的产品不一致")
+                         "the number of bone keys in the project file disagrees with the edited product")
         again = work("edited-product-2.vmd")
         proc, data, _ = gui_dump("edited-load", "--project-load", self.edited, "--scrub", "0",
                                  "--project-write-motion", again)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(sha256_of(again), sha256_of(self.edited_product),
                          "从工程文件装载回来再编码的产品与编辑后那份不同：\n%s" % text_of(proc))
-        self.assertNotEqual(sha256_of(again), sha256_of(self.source), "产品等于源文件 ⇒ 编辑丢了")
+        self.assertNotEqual(sha256_of(again), sha256_of(self.source), "the product equals the source file => the edit was lost")
         self.assertEqual(data["end_frame"], 620, "装载记录变了：%r" % (data["end_frame"],))
         self.assertEqual(data["live_end_frame"], 615, "活末帧不是从键重算出来的：%r" % (data["live_end_frame"],))
         self.assertEqual(data["live_max_frame"], 615, "%r" % (data["live_max_frame"],))
@@ -344,7 +344,7 @@ class ProjectRoundTripTest(ProjectFixture):
         sections = vmd_sections(self.source)
         doc = load_project(self.basic)
         flat = project_bone_keys(doc)
-        self.assertEqual(len(flat), len(sections["bones"]), "工程文件里的骨键条数不等于源文件")
+        self.assertEqual(len(flat), len(sections["bones"]), "the number of bone keys in the project file does not equal the source file")
         expect_raw_interp = set()
         expect_raw_name = set()
         for row in sections["bones"]:
@@ -352,8 +352,8 @@ class ProjectRoundTripTest(ProjectFixture):
                 expect_raw_interp.add(row["index"])
             if not cp932_decodes(row["name_field"]):
                 expect_raw_name.add(row["index"])
-        self.assertEqual(len(expect_raw_interp), 99, "Python 算出来的「块非规范」记录数不是 99")
-        self.assertEqual(len(expect_raw_name), 2, "Python 算出来的「名字段解码失败」记录数不是 2")
+        self.assertEqual(len(expect_raw_interp), 99, "the number of non-canonical-block records that Python computes is not 99")
+        self.assertEqual(len(expect_raw_name), 2, "the number of name-field-decode-failure records that Python computes is not 2")
         got_raw_interp = {i for i, key in flat.items() if "raw_interpolation" in key}
         got_raw_name = {i for i, key in flat.items() if "raw_name_field" in key}
         self.assertEqual(got_raw_interp, expect_raw_interp,
@@ -380,7 +380,7 @@ class ProjectRoundTripTest(ProjectFixture):
                     bad.append((row["index"], "raw_name_field 的字节与源文件不同"))
         self.assertEqual(bad, [], "逐位对账失败：%r" % (bad[:6],))
         morphs = project_morph_keys(doc)
-        self.assertEqual(len(morphs), len(sections["morphs"]), "工程文件里的形态键条数不等于源文件")
+        self.assertEqual(len(morphs), len(sections["morphs"]), "the number of morph keys in the project file does not equal the source file")
         morph_bad = []
         for row in sections["morphs"]:
             key = morphs[row["index"]]
@@ -413,7 +413,7 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertEqual(evidence["stack_cursor_after"], evidence["stack_cursor_before"], "%r" % (evidence,))
         self.assertEqual(evidence["stack_top_bytes_after"], evidence["stack_top_bytes_before"],
                          "存盘把栈顶字节改了：%r" % (evidence,))
-        self.assertGreater(evidence["stack_top_bytes_before"], 0, "栈顶是空的 ⇒ 这条判据是空的")
+        self.assertGreater(evidence["stack_top_bytes_before"], 0, "the top of the stack is empty => this criterion is empty")
         self.assertEqual(evidence["stack_top_sha256_after"], evidence["stack_top_sha256_before"])
         self.assertNotEqual(evidence["stack_top_sha256_before"], "")
         proc2, data2, _ = gui_dump("no-save-stack", "--model", self.model, "--motion", self.source,
@@ -421,12 +421,12 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
         self.assertEqual(data2["undo_depth"], 1, "%r" % (data2["undo_depth"],))
         self.assertEqual(data2["undo_top_sha256"], evidence["stack_top_sha256_before"],
-                         "同一次编辑在另一跑里的栈顶不同 ⇒ 这条（自报的）判据没有分辨力")
+                         "the stack top of the same edit differs in another run => this (self-reported) criterion has no discriminating power")
         self.assertEqual(data2["undo_top_bytes"], evidence["stack_top_bytes_before"])
         text = project_text(saved)
         self.assertNotIn("shrink-last-frame-keys", text,
-                         "工程文件里出现了撤销栈那条手势的名字 ⇒ 栈被写进文件了")
-        self.assertNotIn("\"undo\"", text, "工程文件里出现了 undo 这一层")
+                         "the name of the undo-stack gesture shows up in the project file => the stack was written into the file")
+        self.assertNotIn("\"undo\"", text, "the undo layer shows up in the project file")
         self.assertTrue(evidence["saved"])
 
     def test_load_is_a_new_session_with_an_empty_stack(self):
@@ -436,11 +436,11 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertEqual(data["undo_cursor"], 0)
         self.assertEqual(data["undo_record_calls"], 0)
         self.assertEqual(data["undo_top_bytes"], 0, "栈顶还有字节：%r" % (data["undo_top_bytes"],))
-        self.assertEqual(data["undo_top_sha256"], "", "栈顶还有 sha256（空 = 没有栈顶，不是空串）")
+        self.assertEqual(data["undo_top_sha256"], "", "the stack top still has a sha256 (empty means no stack top, not an empty string)")
         proc2, data2, _ = gui_dump("load-stack-control", "--model", self.model, "--motion", self.source,
                                    "--profile", "none", "--scrub", "0", env=SHRINK)
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
-        self.assertEqual(data2["undo_depth"], 1, "控制组没有非空栈 ⇒ 「load 之后是空栈」这句话是空的")
+        self.assertEqual(data2["undo_depth"], 1, "the control group has no non-empty stack => the sentence that the stack is empty after load is empty")
         self.assertNotEqual(data2["undo_top_sha256"], "")
 
 
@@ -448,7 +448,7 @@ class ProjectRoundTripTest(ProjectFixture):
         source = project_text(self.basic)
         reference = load_project(self.basic)["scene"]["models"][0]["motion_source"]
         needle = '"motion_source": "' + reference + '"'
-        self.assertIn(needle, source, "工程文件里没有 motion_source 那一格（格式变了？）")
+        self.assertIn(needle, source, "the project file has no motion_source field (did the format change?)")
         patched = work("missing-source.project.json")
         with open(patched, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(source.replace(needle, '"motion_source": "../../ground/t20-does-not-exist.vmd"', 1))
@@ -482,7 +482,7 @@ class ProjectRoundTripTest(ProjectFixture):
         source = project_text(self.basic)
         reference = load_project(self.basic)["scene"]["models"][0]["motion_source"]
         needle = '"motion_source": "' + reference + '"'
-        self.assertIn(needle, source, "工程文件里没有 motion_source 那一格（格式变了？）")
+        self.assertIn(needle, source, "the project file has no motion_source field (did the format change?)")
         patched = work("no-reference.project.json")
         with open(patched, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(source.replace(needle, '"motion_source": ""', 1))
@@ -520,16 +520,16 @@ class ProjectGravityIsAProjectInputTest(unittest.TestCase):
                                  "--project-save", written)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         loaded = load_project(patched)["scene"]["physics"]["gravity"]
-        self.assertEqual(loaded, [0, -50.0, 0], "手改的那一格没有进文件（这条判据的前提）")
+        self.assertEqual(loaded, [0, -50.0, 0], "the hand-edited field did not go into the file (the premise of this criterion)")
         self.assertEqual(load_project(written)["scene"]["physics"]["gravity"], loaded,
-                         "跑过物理之后写回去的重力不是载入时的值 ⇒ 工程文件里那一格成了求值的副产品")
+                         "the gravity written back after physics is not the value at load time => that field in the project file became a by-product of the evaluation")
 
 
 class ProjectRecordHonestyTest(ProjectFixture):
     def _patched_end(self, name, value):
         source = project_text(self.basic)
         needle = '"end": 620,'
-        self.assertIn(needle, source, "工程文件里没有 end 那一格（格式变了？）")
+        self.assertIn(needle, source, "the project file has no end field (did the format change?)")
         target = work(name + ".project.json")
         with open(target, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(source.replace(needle, '"end": %d,' % value, 1))
@@ -537,7 +537,7 @@ class ProjectRecordHonestyTest(ProjectFixture):
 
     def test_a_record_larger_than_the_truth_does_not_win(self):
         truth = true_last_frame(vmd_sections(self.source))
-        self.assertEqual(truth, 620, "Python 数出来的真实末帧不是 620（源文件换了？）")
+        self.assertEqual(truth, 620, "the real last frame that Python counts is not 620 (is it a different source file?)")
         patched = self._patched_end("end-hi", 900)
         proc, data, _ = gui_dump("end-hi", "--project-load", patched, "--scrub", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
@@ -564,14 +564,14 @@ class ProjectRecordHonestyTest(ProjectFixture):
         self.assertEqual(data["live_end_frame"], truth, "%r" % (data,))
         self.assertEqual(data["requests"][0]["frame"], truth)
         self.assertNotEqual(data["end_frame"], data["live_end_frame"],
-                            "两个值相等 ⇒ 这个例子构造不出「记录 != 活值」")
+                            "the two values are equal => this example cannot construct the record != live-value case")
 
 
 class ProjectStartOptionTest(ProjectFixture):
     def test_the_start_option_comes_from_the_file_and_the_end_is_still_recomputed(self):
         truth = true_last_frame(vmd_sections(self.source))
         source = project_text(self.basic)
-        self.assertIn('"start": 0,', source, "工程文件里没有 start 那一格（格式变了？）")
+        self.assertIn('"start": 0,', source, "the project file has no start field (did the format change?)")
         patched = work("start-5.project.json")
         with open(patched, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(source.replace('"start": 0,', '"start": 5,', 1))
@@ -653,7 +653,7 @@ class ProjectFormatTest(ProjectFixture):
         proc, data, _ = gui_dump("unknown", "--project-load", patched, "--scrub", "0",
                                  "--project-save", again)
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertIn(snippet, project_text(again), "未知成员没有原样出现在写出去的文件里")
+        self.assertIn(snippet, project_text(again), "the unknown member does not appear verbatim in the file that was written")
         self.assertEqual(sha256_of(patched), sha256_of(again),
                          "带未知成员的工程文件读回来再写出去不是逐字节相同：\n%s" % text_of(proc))
         self.assertEqual(data["project"]["preserved_unknown_members"], 1,
@@ -662,7 +662,7 @@ class ProjectFormatTest(ProjectFixture):
         proc2, data2, _ = gui_dump("unknown-2", "--project-load", again, "--scrub", "0",
                                    "--project-save", third)
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
-        self.assertEqual(sha256_of(third), sha256_of(again), "第二轮不再是不动点")
+        self.assertEqual(sha256_of(third), sha256_of(again), "the second round is no longer a fixed point")
         self.assertEqual(data2["project"]["preserved_unknown_members"], 1)
 
     def test_unknown_members_at_every_level_survive(self):
@@ -713,13 +713,13 @@ class ProjectGraphTest(ProjectFixture):
 
     def test_graph_blob_round_trips_byte_for_byte(self):
         self.assertEqual(read_bytes(self.graph_echo), read_bytes(self.derived),
-                         "会话交出来的图不是派生图的原样字节")
+                         "the graph the session hands back is not the derived graph verbatim")
         again = work("graph-again.project.json")
         echo2 = work("graph-echo-2.ikgraph")
         proc, data, _ = gui_dump("graph-load", "--project-load", self.with_graph, "--scrub", "0",
                                  "--project-save", again, "--project-write-graph", echo2)
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertEqual(read_bytes(echo2), read_bytes(self.derived), "从工程文件装载回来的图变了")
+        self.assertEqual(read_bytes(echo2), read_bytes(self.derived), "the graph loaded back from the project file changed")
         self.assertEqual(sha256_of(again), sha256_of(self.with_graph),
                          "带图的工程文件读回来再写出去不是逐字节相同：\n%s" % text_of(proc))
         doc = load_project(self.with_graph)
@@ -728,7 +728,7 @@ class ProjectGraphTest(ProjectFixture):
         self.assertEqual(blob["format"], "mmdm.project.ikgraph/1", "%r" % (blob,))
         carrier = "text" if "text" in blob else "hex"
         payload = blob[carrier].encode("utf-8") if carrier == "text" else bytes.fromhex(blob[carrier])
-        self.assertEqual(payload, read_bytes(self.derived), "工程文件里那格的字节与派生图不同")
+        self.assertEqual(payload, read_bytes(self.derived), "the bytes of that field in the project file differ from the derived graph")
         self.assertEqual(blob["sha256"], hashing.sha256_bytes(payload), "%r" % (blob,))
         self.assertEqual(blob["bytes"], len(payload), "%r" % (blob,))
         self.assertEqual(data["project"]["graph_bytes"], len(payload))
@@ -756,7 +756,7 @@ class ProjectGraphTest(ProjectFixture):
             doc["ik_graph"]["text"] = payload.decode("utf-8")
             doc["ik_graph"]["bytes"] = len(payload)
             doc["ik_graph"]["sha256"] = hashing.sha256_bytes(payload)
-            self.assertNotIn("text_hex", doc["ik_graph"], "这次改的是 text 承载")
+            self.assertNotIn("text_hex", doc["ik_graph"], "this change was carried by text")
 
         broken = patch_json(self.with_graph, work("broken-graph.project.json"), corrupt)
         proc3, _, _ = gui_dump("broken-graph", "--project-load", broken, "--scrub", "0")
@@ -795,9 +795,9 @@ class ProjectExportSurfaceTest(ProjectFixture):
         proc, _, _ = gui_dump("surface", "--model", LEG_PMX, "--motion", LEG_VMD, "--profile", "none",
                               "--scrub", "0", "--project-save", project)
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertTrue(os.path.isfile(project), "工程文件没落盘 ⇒ 这个用例的前提不成立")
+        self.assertTrue(os.path.isfile(project), "the project file did not land on disk => the premise of this case does not hold")
         self.assertEqual((sha256_of(LEG_PMX), sha256_of(LEG_VMD)), before,
-                         "工程文件的存读改动了源资产（PMX / VMD）—— 它们必须是只读的")
+                         "the save/load of the project file modified the source assets (PMX / VMD) -- they have to be read-only")
         out_with = work("delivery-with-project.vmd")
         proc_cli = run_cli("motion_set_key", "--model", LEG_PMX, "--motion", LEG_VMD, "--bone", self.BONE,
                            "--frame", "5", "--translation", "1,2,3", "--rotation", "0,0,0,1",
@@ -812,6 +812,6 @@ class ProjectExportSurfaceTest(ProjectFixture):
         self.assertEqual(proc_cli2.returncode, 0,
                          "删掉工程文件之后交付路径跑不起来了：\n%s" % text_of(proc_cli2))
         self.assertEqual(sha256_of(out_with), sha256_of(out_without),
-                         "交付的 VMD 与工程文件在不在有关（它不该出现在导出面上）")
-        self.assertEqual((sha256_of(LEG_PMX), sha256_of(LEG_VMD)), before, "源资产变了")
+                         "the delivered VMD depends on whether the project file is there (it must not show up on the export surface)")
+        self.assertEqual((sha256_of(LEG_PMX), sha256_of(LEG_VMD)), before, "the source asset changed")
         self.assertGreater(os.path.getsize(out_with), 0)

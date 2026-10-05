@@ -161,11 +161,11 @@ class TimelineDumpTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertIsNotNone(data, "没有落到 JSON：%s" % text_of(proc))
         self.assertEqual(data["schema"], SCHEMA)
-        self.assertEqual(data["fps"], FPS, "时间基必须是整数 30fps")
+        self.assertEqual(data["fps"], FPS, "the time base must be an integer 30fps")
         self.assertEqual(data["instances"], 1)
         self.assertEqual(data["start_frame"], 0)
-        self.assertEqual(data["end_frame"], 40, "末帧 = 动作的最后一帧")
-        self.assertTrue(data["profile"] != "none", "默认必须真的推进物理（ADR-0009 的语义要靠它才可观测）")
+        self.assertEqual(data["end_frame"], 40, "the last frame = the last frame of the motion")
+        self.assertTrue(data["profile"] != "none", "by default physics really has to advance (the semantics of ADR-0009 are only observable through it)")
         self.assertEqual(data["substeps"], 2)
         self.assertAlmostEqual(float(data["step_seconds"]), 1.0 / 60.0, places=12)
         self.assertEqual(data["time_base"], TIME_BASE_INTEGER)
@@ -184,7 +184,7 @@ class TimelineDumpTest(unittest.TestCase):
             for digest in ("bone_sha256", "world_sha256", "local_sha256", "vertex_sha256",
                            "normal_sha256", "pose_sha256", "fingerprint"):
                 self.assertRegex(sample["frames"][digest], r"^[0-9a-f]{64}$", digest)
-            self.assertEqual(sample["frames"]["bone_count"], 4, "single-joint-pendulum 有 4 根骨")
+            self.assertEqual(sample["frames"]["bone_count"], 4, "single-joint-pendulum has 4 bones")
             self.assertEqual(sample["frames"]["vertex_count"], 24)
         self.assertIn("log", data)
         self.assertTrue(any("[OK] timeline" in line and "edit data" in line for line in data["log"]))
@@ -214,14 +214,14 @@ class TimelineDumpTest(unittest.TestCase):
         # 新契约：起始帧不再是例外，它推进 N 个子步，所以它的输出与纯 FK/IK 那份**不同**
         # （实测 fingerprint 73fefd7f… vs b45d6bf2…）。
         self.assertTrue(stable["requests"][0]["physics_advanced"],
-                        "起始帧也推进 substep：physics_advanced 必须为真")
+                        "the start frame advances a substep too: physics_advanced has to be true")
         self.assertNotEqual(stable["requests"][0]["frames"],
                             none["requests"][0]["frames"],
-                            "起始帧上物理必须真的推进：带物理的起始帧不能与纯 FK/IK 逐位相同")
-        self.assertTrue(stable["requests"][1]["physics_advanced"], "第 1 帧起物理必须真的推进")
+                            "physics really has to advance on the start frame: the start frame with physics must not be bit-for-bit equal to the pure FK/IK one")
+        self.assertTrue(stable["requests"][1]["physics_advanced"], "from frame 1 on, physics really has to advance")
         self.assertNotEqual(stable["requests"][1]["frames"]["fingerprint"],
                             none["requests"][1]["frames"]["fingerprint"],
-                            "带物理的第 1 帧与纯 FK 的第 1 帧必须不同（否则物理根本没跑）")
+                            "frame 1 with physics and frame 1 in pure FK have to differ (otherwise physics never ran)")
 
     def test_start_frame_is_respected_not_implicitly_zero(self):
         proc_a, from_zero = timeline_dump("start0", "--start", "0", "--scrub", "3")
@@ -231,10 +231,10 @@ class TimelineDumpTest(unittest.TestCase):
         # 新契约：起始帧照常推进 N 个子步（physics_advanced 为真），但起始帧仍然被**显式钉住** ——
         # 两个 --start 在帧 3 上的字节必须不同（否则它就是在用隐式的 0），实测 40a8fba9… vs 6861603b…。
         self.assertTrue(from_three["requests"][0]["physics_advanced"],
-                        "--start 3 的第 3 帧是起始帧，它照常推进 N 个子步")
+                        "frame 3 of --start 3 is the start frame and it advances N substeps as usual")
         self.assertNotEqual(from_zero["requests"][0]["frames"]["fingerprint"],
                             from_three["requests"][0]["frames"]["fingerprint"],
-                            "起始帧没有被真的钉住（两个 --start 给出同一份数据 ⇒ 它在用隐式的 0）")
+                            "the start frame is not really pinned (two --start values give the same data => it is using an implicit 0)")
 
     def test_vertex_and_world_digests_match_dump_bones(self):
         resolve_cli_exe()

@@ -114,11 +114,11 @@ class GroundSiteResolutionTest(unittest.TestCase):
         self.assertTrue(resolved.root.endswith(os.path.join(".dsh", "ground")),
                         "现场必须解析到某个 <X>/.dsh/ground：" + resolved.describe())
         repo_root = os.path.dirname(os.path.dirname(resolved.root))
-        self.assertEqual(gt.site(repo_root).root, resolved.root, "从仓库根也必须命中同一个现场")
+        self.assertEqual(gt.site(repo_root).root, resolved.root, "the repository root has to hit the same site")
         self.assertNotEqual(gt.legacy_ground_dir(repo_root), resolved.root,
-                            "旧写法 dirname(dirname(<repo>))/ground 指向仓库的**父目录**")
+                            "the old spelling dirname(dirname(<repo>))/ground points at the **parent** of the repository")
         self.assertEqual(resolved.candidates[-1][1], gt.legacy_ground_dir(gt.REPO_ROOT),
-                         "旧写法只许当最后一名候选（兼容旧布局）")
+                         "the old spelling may only be the last candidate (kept for the old layout)")
 
     def test_the_legacy_expression_alone_misses_a_repo_root_shaped_tree(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -209,19 +209,19 @@ class SiteMarkerJudgesTheSiteNotTheDshDirTest(unittest.TestCase):
             os.makedirs(os.path.join(tmp, "proj", ".dsh", "miku"))
             os.makedirs(os.path.join(tmp, "proj", ".dsh", "vendor"))
             self.assertTrue(os.path.isdir(os.path.join(tmp, "proj", ".dsh")),
-                            "前提：这棵树里 `.dsh/` 是有的（清场只删 ground）")
+                            "premise: this tree does have a .dsh/ (the clean-up only removes ground) `.dsh/` 是有的（清场只删 ground）")
             self.assertFalse(os.path.isdir(os.path.join(tmp, "proj", ".dsh", "ground")),
-                             "前提：`.dsh/ground` 不在（这就是清场后的常态）")
+                             "premise: .dsh/ground is not there (that is the normal state after a clean-up)`.dsh/ground` 不在（这就是清场后的常态）")
             with env(gt.GROUND_DIR_ENV, None):
                 self.assertIsNone(site_marker(anchor),
-                                  "`.dsh/` 在而 `.dsh/ground` 不在 ⇒ 真值现场不在本机 ⇒ 标记必须不成立"
-                                  "（否则常态化清场会被这条守卫打红）")
+                                  "`.dsh/` is there and `.dsh/ground` is not => the ground-truth site is not on this machine => the flag must not hold"
+                                  "(otherwise the routine clean-up would make this guard go red)")
 
     def test_an_explicit_ground_dir_keeps_the_marker_present_even_when_it_is_empty(self):
         with tempfile.TemporaryDirectory() as empty:
             with env(gt.GROUND_DIR_ENV, empty):
                 self.assertEqual(site_marker(), os.path.abspath(empty),
-                                 "显式指定 = 「环境坏了」那一档，必须让守卫去判（红），不许退化成 skip")
+                                 "an explicit value is the broken-environment tier; the guard has to judge it (red), it must not degrade into a skip")
 
 
 def _resolver_that_sees_nothing(anchor=gt.REPO_ROOT):
@@ -241,7 +241,7 @@ class TheTwoJudgementsMustAgreeTest(unittest.TestCase):
         literals = [os.path.join(gt.REPO_ROOT, *PINNED_SITE_SUBPARTS)]
         if main_root:
             literals.append(os.path.join(main_root, *PINNED_SITE_SUBPARTS))
-        self.assertEqual(marker, resolved.root, "正常布局：标记 = 主判定（gt.site）解析到的现场根")
+        self.assertEqual(marker, resolved.root, "the normal layout: the flag = the site root the primary verdict (gt.site) resolves to")
         self.assertIn(marker, literals,
                       "正常布局：现场必须落在**钉住的位置** ②（主检出）/③（anchor）上 ⇒ 主副一致"
                       "（副判定的表里就有这两条，见下面那条钉住用例）：%s" % literals)
@@ -286,7 +286,7 @@ class TheTwoJudgementsMustAgreeTest(unittest.TestCase):
             self.assertEqual(expected, resolved.root)
             with mock.patch(__name__ + ".pinned_site_positions", return_value=[]):
                 self.assertEqual(site_marker(), expected,
-                                 "表空**不许**改变正常布局的结论（红只由两个判定冲突触发）")
+                                 "an empty table **must not** change the conclusion of the normal layout (red is only triggered by the two verdicts conflicting)")
 
     def test_the_pinned_table_is_the_same_positions_as_the_addressing_contract(self):
         anchor = gt.REPO_ROOT
@@ -314,10 +314,10 @@ class TheTwoJudgementsMustAgreeTest(unittest.TestCase):
                              "anchor 就是主检出 ⇒ ②③指同一个路径，但两条**都要在**（表不去重）：%s" % positions)
         else:
             self.assertNotEqual(positions[0][1], positions[1][1],
-                                "anchor 不是主检出 ⇒ ②③必须是**两个不同**的位置：%s" % positions)
+                                "the anchor is not the main checkout => 2 and 3 have to be **two different** positions：%s" % positions)
         self.assertEqual(PINNED_ANCESTOR_LOOKUPS, dsh_root.ANCESTOR_LOOKUPS,
-                         "祖先级数写死在这里 = 与 dsh_root 的契约同值；那边改了的话这条要**红**，"
-                         "而不是副判定偷偷跟着飘")
+                         "the ancestor depth is hardcoded here = = the same value as the dsh_root contract; if that side changes this has to go **red**, "
+                         "not let the secondary verdict quietly drift along")
 
 
 def _is_dirname_call(node):

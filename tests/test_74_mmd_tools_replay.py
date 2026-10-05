@@ -751,7 +751,7 @@ class MmdToolsReplayTest(unittest.TestCase):
         if cls.bad is None:
             target = cls.physics["worst_pos"][1] or cls.physics["worst_rot"][1]
             if target is None:
-                raise AssertionError("产物里没有一键盘被物理改过 ⇒ 反证没有靶（这条判据本来也不该存在）")
+                raise AssertionError("no key in the product was changed by physics => the counter-evidence has no target (this criterion should not exist in the first place)")
             bone, frame = target
             path = os.path.join(cls.work, "product-one-bad-key.vmd")
             at = corrupt_one_key(cls.product["vmd"], path, bone, frame)
@@ -960,21 +960,21 @@ class BlenderIsAnInputNotAPrerequisiteTest(unittest.TestCase):
         """反证（显式给错这一条）：指到不存在的位置 ⇒ 红，且红里点名给的值、不回落、拒绝回落的候选全在。"""
         forced = os.path.join(TMP, "no-such-blender", "blender.exe")
         with mock.patch.dict(os.environ, {BLENDER_ENV: forced}):
-            self.assertIsNone(blender_path(), "显式指到不存在的位置时 blender_path() 必须判「没有」（不回落）")
+            self.assertIsNone(blender_path(), "when explicitly pointed at a position that does not exist, blender_path() has to say none (no fallback)")
             with self.assertRaises(ExplicitBlenderBroken) as ctx:
                 require_blender()
             reason = str(ctx.exception)
         print("[t74][RED-REASON] " + reason)
         self.assertIsInstance(ctx.exception, AssertionError,
-                              "显式给错必须是 AssertionError（一条失败/出错），不许是别的信号")
+                              "an explicit mistake must be an AssertionError (a failure/error), never any other signal")
         self.assertNotIsInstance(ctx.exception, unittest.SkipTest,
-                                 "显式给错**不许** skip：那会让一个打错的变量把判据降级成「这次没跑」")
+                                 "an explicit mistake must **not** skip: that would let a mistyped variable downgrade the criterion to not-run-this-time")
         self.assertIn(forced, reason, "红里必须点名它拿到的那个值：%s" % reason)
-        self.assertIn("不回落", reason, "红里必须说清「显式指定是权威、不回落」")
+        self.assertIn("不回落", reason, "the red has to make clear that an explicit value is authoritative and never falls back")
         refused = dsh_root.render(candidate_census(explicit=forced), exists=os.path.isfile)
         self.assertIn(refused, reason, "红里必须把它拒绝回落的所有候选逐条列出来（按查找顺序）：%s" % reason)
-        self.assertIn("blender.exe", reason, "红里要点名要补的是 blender.exe")
-        self.assertIn(FETCH_COMMAND, reason, "红里要有取回命令")
+        self.assertIn("blender.exe", reason, "the red has to name blender.exe as the thing to add")
+        self.assertIn(FETCH_COMMAND, reason, "the red has to carry the fetch-back command")
 
     def test_an_explicit_path_whose_blender_has_no_mmd_tools_also_turns_red(self):
         """显式那一份跑得动、但 mmd_tools 起不来 ⇒ 也是红（同一条规则：给了就必须能用）。"""
@@ -982,10 +982,10 @@ class BlenderIsAnInputNotAPrerequisiteTest(unittest.TestCase):
                                           str(MmToolsUnavailable("C:\\somewhere\\blender.exe",
                                                                  ["[blender_dump] mmd_tools could not be enabled under any of: a, b"])))
         print("[t74][RED-REASON] " + reason)
-        self.assertIn("mmd_tools could not be enabled", reason, "红里要带 dumper 自己的结论")
+        self.assertIn("mmd_tools could not be enabled", reason, "the red has to carry the dumper own conclusion")
         self.assertIn("不回落", reason)
         self.assertIn(FETCH_COMMAND, reason)
-        self.assertNotIn("这次没跑", reason, "这是红，不是「这次没跑」")
+        self.assertNotIn("这次没跑", reason, "this is a red, not not-run-this-time")
 
     def test_nothing_given_and_nothing_found_skips_with_every_candidate_and_the_fetch_command(self):
         """没给、也没得找 ⇒ 响亮 skip：缺的具体文件 + 找过的来源与全部候选（标存在/不存在）+ 取回命令。"""
@@ -994,23 +994,23 @@ class BlenderIsAnInputNotAPrerequisiteTest(unittest.TestCase):
         patched = dict((name, empty) for name in self.EMPTY_SOURCES)
         with mock.patch.dict(os.environ, patched):
             os.environ.pop(BLENDER_ENV, None)
-            self.assertIsNone(shutil.which("blender"), "把 PATH 搬空之后不该还能按名字找到 blender")
+            self.assertIsNone(shutil.which("blender"), "after emptying PATH it must not still find blender by name")
             census = candidate_census()
             self.assertEqual(census, [],
                              "这一跑的自动候选必须是空的（否则这条用例没在测「一份都找不到」）：%s" % census)
-            self.assertIsNone(blender_path(), "空来源下必须判「没有」")
+            self.assertIsNone(blender_path(), "with an empty source it has to say none")
             with self.assertRaises(unittest.SkipTest) as ctx:
                 require_blender()
             reason = str(ctx.exception)
         print("[t74][SKIP-REASON] " + reason)
         self.assertNotIsInstance(ctx.exception, AssertionError,
-                                 "「没给也没找到」是 skip，不是失败（它只是这次没跑）")
-        self.assertIn("blender.exe", reason, "skip 理由必须点名缺的具体文件")
-        self.assertIn("$%s" % BLENDER_ENV, reason, "skip 理由要说清也没给那个显式输入")
+                                 "not given and not found is a skip, not a failure (it simply did not run this time)")
+        self.assertIn("blender.exe", reason, "the skip reason has to name the concrete file that is missing")
+        self.assertIn("$%s" % BLENDER_ENV, reason, "the skip reason has to make clear that the explicit input was not given either")
         for source in SEARCH_SOURCES:
             self.assertIn(source, reason, "理由要说清找过哪些来源：%s" % source)
-        self.assertIn("这次没跑", reason, "这是 skip（不是红）")
-        self.assertIn(FETCH_COMMAND, reason, "skip 理由必须有取回命令")
+        self.assertIn("这次没跑", reason, "this is a skip (not a red)")
+        self.assertIn(FETCH_COMMAND, reason, "the skip reason has to carry the fetch-back command")
         self.assertIn(os.path.basename(empty), reason,
                       "来源为空时也要说清「一个候选都没枚举出来」：%s" % reason)
         # 非空的候选表也要逐条进理由（用本机真实候选渲染，但只是渲染，不再去跑 Blender）
@@ -1023,8 +1023,8 @@ class BlenderIsAnInputNotAPrerequisiteTest(unittest.TestCase):
         with open(mine, "w", encoding="utf-8") as handle:
             handle.write("not really Blender -- this case only judges *which* path is taken\n")
         with mock.patch.dict(os.environ, {BLENDER_ENV: mine}):
-            self.assertEqual(blender_path(), mine, "显式给的那份就是被用的那份")
-            self.assertEqual(require_blender(), mine, "显式给了存在的文件就必须用它（不许去猜别的）")
+            self.assertEqual(blender_path(), mine, "the one given explicitly is the one that gets used")
+            self.assertEqual(require_blender(), mine, "an explicitly given existing file has to be used (no guessing at something else)")
         with mock.patch.dict(os.environ, {BLENDER_ENV: os.path.dirname(mine)}):
             self.assertEqual(blender_path(), mine, "pointing at an install directory has to be accepted too (<dir>\\blender.exe）")
         print("[t74] 显式输入权威：$%s=%s 被原样采用（目录形态也认）" % (BLENDER_ENV, mine))
@@ -1036,11 +1036,11 @@ class BlenderIsAnInputNotAPrerequisiteTest(unittest.TestCase):
                  "bl_ext.user_default.mmd_tools, mmd_tools"]
         reason = mmd_tools_missing_detail("C:\\somewhere\\blender.exe", lines, dirs)
         print("[t74][SKIP-REASON] " + reason)
-        self.assertIn("blender.exe", reason, "skip 理由必须点名是哪一份 Blender")
-        self.assertIn("mmd_tools could not be enabled", reason, "理由里要带 dumper 自己的结论（试过哪些模块名）")
+        self.assertIn("blender.exe", reason, "the skip reason has to name which copy of Blender")
+        self.assertIn("mmd_tools could not be enabled", reason, "the reason has to carry the dumper own conclusion (which module names it tried)")
         self.assertIn(dsh_root.render(dirs, exists=os.path.isdir), reason,
                       "找不到 mmd_tools 时要把找过的扩展目录逐条列出来：%s" % reason)
-        self.assertIn(FETCH_COMMAND, reason, "skip 理由必须有取回命令")
+        self.assertIn(FETCH_COMMAND, reason, "the skip reason has to carry the fetch-back command")
         real = mmd_tools_extension_dirs()
         print("[t74] 这台机器上 %%APPDATA%% 下的扩展目录候选 %d 条：%s"
               % (len(real), dsh_root.render(real, exists=os.path.isdir)))
