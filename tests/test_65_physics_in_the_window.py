@@ -254,8 +254,8 @@ def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_m
     rows_on, _ = read_bone_dump(dump_on)
     rows_off, _ = read_bone_dump(dump_off)
     test.assertTrue(rows_on, "骨骼出口没有写出任何骨：%s" % dump_on)
-    test.assertEqual(set(rows_on), set(rows_off), "两次 dump 的骨集合不同（同一批骨那条要求）")
-    test.assertEqual(len(rows_on), int(on["bones"]), "dump 里的骨数与 [PHYSICS] 报的不一致")
+    test.assertEqual(set(rows_on), set(rows_off), "the two dumps hold different bone sets (the same-bone-set requirement)")
+    test.assertEqual(len(rows_on), int(on["bones"]), "the bone count in the dump disagrees with what [PHYSICS] reports")
     deltas = bone_deltas(rows_on, rows_off)
     worst = deltas[0]
     moved = [entry for entry in deltas if entry["units"] > min_units]
@@ -421,7 +421,7 @@ class ExportIsThePhysicsOneTest(unittest.TestCase):
         self.assertEqual(sha256_of(self.product_off), sha256_of(self.cli_off),
                          "profile=none 的会话没有映射到 CLI 的 --physics off 那一份：\n%s" % blob)
         self.assertNotEqual(sha256_of(self.product_off), sha256_of(self.cli_on),
-                            "physics off 那份居然与 physics on 相同（那这一条判据就空转了）")
+                            "the physics-off one equals the physics-on one (so this criterion spins on nothing)")
 
 class TheSwitchIsVisibleTest(unittest.TestCase):
     def test_the_view_item_really_switches_the_session_profile(self):
@@ -534,7 +534,7 @@ class FaithfulnessTest(unittest.TestCase):
         window, window_lines = read_bone_dump(self.window_dump)
         baked, baked_lines = read_bone_dump(self.ground_truth, FIXTURE_FRAME)
         self.assertTrue(baked, "bake --ground-truth 没写出那一帧：%s" % text_of(self.knife))
-        self.assertEqual(sorted(window), sorted(baked), "同一批骨（下标集合）不同")
+        self.assertEqual(sorted(window), sorted(baked), "a different set of bones (different index sets)")
         mismatched = [idx for idx in sorted(window) if window_lines[idx] != baked_lines[idx]]
         self.assertEqual(mismatched, [],
                          "窗口里那一帧与烘焙求值的那一帧不是逐字节相同（同一帧 %d，骨 %s）：\n"
@@ -630,7 +630,7 @@ class PrerollFaithfulnessTest(unittest.TestCase):
         baked, baked_lines = read_bone_dump(self.ground_truth, 0)
         self.assertTrue(baked, "bake --ground-truth 没写出第 0 帧：%s" % text_of(self.knife))
         self.assertTrue(window, "窗口 dump 没写出第 0 帧：%s" % self.blob)
-        self.assertEqual(sorted(window), sorted(baked), "同一批骨（下标集合）不同")
+        self.assertEqual(sorted(window), sorted(baked), "a different set of bones (different index sets)")
         mismatched = [idx for idx in sorted(window) if window_lines[idx] != baked_lines[idx]]
         self.assertEqual(mismatched, [],
                          "预滚开着时，窗口的起始帧与烘焙的同一帧不是逐字节相同（骨 %s）：\n"
@@ -657,7 +657,7 @@ class PrerollFaithfulnessTest(unittest.TestCase):
         self.assertIsNotNone(with_preroll, self.blob)
         self.assertIsNotNone(without, text_of(self.plain))
         self.assertNotEqual(with_preroll["world_sha256"], without["world_sha256"],
-                            "预滚开着与关着的窗口起始帧逐位相同 ⇒ 预滚没有进到窗口这条路里")
+                            "the window start frame is bit-for-bit identical with preroll on and off => preroll never reached the window path")
         self.assertNotEqual(with_preroll["bone_sha256"], without["bone_sha256"])
 
 
@@ -718,7 +718,7 @@ class ProfileIdentityTest(unittest.TestCase):
         path_sha = sha256_of(self.path_dir + "/" + self.product_name)
         name_sha = sha256_of(self.name_dir + "/" + self.product_name)
         self.assertNotEqual(path_sha, name_sha,
-                            "两份 profile 只差重力，烘焙出来的产物却逐字节相同 ⇒ 这条判据空转")
+                            "the two profiles differ only in gravity yet the baked products are byte-for-byte identical => this criterion spins on nothing")
         self.assertEqual(gui_sha, path_sha,
                          "★ 头号判据（T05）★：窗口会话用的那份 profile（%s）与导出的那份**不是同一份**：\n"
                          "  GUI  %s\n  路径 %s（%s）\n%s" % (self.profile, gui_sha, path_sha, self.profile, self.blob))
@@ -788,7 +788,7 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
         low, low_lines = read_bone_dump(self.low_gt, 0)
         repo, repo_lines = read_bone_dump(self.repo_gt, 0)
         self.assertTrue(window, "窗口没写出第 0 帧：%s" % text_of(self.window))
-        self.assertEqual(sorted(window), sorted(low), "同一批骨（下标集合）不同")
+        self.assertEqual(sorted(window), sorted(low), "a different set of bones (different index sets)")
         same_as_low = [idx for idx in sorted(window) if window_lines[idx] != low_lines[idx]]
         self.assertEqual(same_as_low, [],
                          "工程里写着重力 -50，窗口的起始帧却与用 -50 烘焙的那一帧不是逐字节相同（骨 %s）：\n"
@@ -797,8 +797,8 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
                             low_lines.get(same_as_low[0]) if same_as_low else ""))
         same_as_repo = [idx for idx in sorted(window) if window_lines[idx] != repo_lines[idx]]
         self.assertNotEqual(same_as_repo, [],
-                            "窗口的起始帧与用仓库那份（重力 -98）烘焙的那一帧**逐字节相同** ⇒ 工程里那一格"
-                            "重力被 profile 的重力盖掉了（那一格既不可信也不可编辑）")
+                            "the window start frame is **byte-for-byte identical** to the frame baked with the repository profile (gravity -98) => the gravity field"
+                            "in the project file is overridden by the profile gravity(that field is neither trustworthy nor editable)")
         print("[T65] T07：工程里 gravity=[0,-50,0] 的会话在第 0 帧与用 -50 烘焙逐字节相同；"
               "与用 -98 烘焙的骨差异 %d/%d 根" % (len(same_as_repo), len(window)))
 
@@ -812,7 +812,7 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
         gui_sha = sha256_of(self.export_product)
         low_sha = sha256_of(self.low_dir + "/" + self.product_name)
         repo_sha = sha256_of(self.repo_dir + "/" + self.product_name)
-        self.assertNotEqual(low_sha, repo_sha, "两份 profile 只差重力，产物却逐字节相同 ⇒ 这条判据空转")
+        self.assertNotEqual(low_sha, repo_sha, "the two profiles differ only in gravity yet the products are byte-for-byte identical => this criterion spins on nothing")
         self.assertEqual(gui_sha, low_sha,
                          "导出的产物不是用工程那一格重力（-50）烘出来的：\n  GUI  %s\n  -50  %s\n%s"
                          % (gui_sha, low_sha, text_of(self.export)))
@@ -935,7 +935,7 @@ class FailurePathsTest(unittest.TestCase):
         for needle in ("--op <value>", "--profile <value>", "--shot <value>"):
             self.assertIn(needle, helped_text, helped_text)
         self.assertNotIn("window_probe", run_raw("--help").stdout,
-                         "内部入口不许出现在 --help 的入口清单里")
+                         "the internal entry point must not show up in the entry listing of --help")
 
     def test_the_default_session_profile_is_the_physics_one(self):
         proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
@@ -982,7 +982,7 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
 
     def test_the_isolated_run_really_has_no_named_profile(self):
         self.assertFalse(os.path.isdir(os.path.join(os.path.dirname(self.isolated), "profiles")),
-                         "那个目录里有 profiles/ ⇒ 这一次根本就不是「找不到具名 profile」")
+                         "that directory holds profiles/ => this is not the named-profile-not-found case at all")
         self.assertEqual(self.builtin.returncode, 0, text_of(self.builtin))
         self.assertEqual(last_physics(self.named)["origin"], "exe-relative-profiles",
                          text_of(self.named))

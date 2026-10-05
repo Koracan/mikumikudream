@@ -260,10 +260,10 @@ class ContentRichStructureTest(unittest.TestCase):
         cls.parsed = fb.vmd(cls.raw_vmd)
 
     def test_the_bytes_are_self_consistent(self):
-        self.assertEqual(self.pmx["end"], self.pmx["size"], "PMX 没被完整读完")
-        self.assertEqual(self.parsed["end"], self.parsed["size"], "VMD 没被完整读完")
+        self.assertEqual(self.pmx["end"], self.pmx["size"], "the PMX was not read to the end")
+        self.assertEqual(self.parsed["end"], self.parsed["size"], "the VMD was not read to the end")
         self.assertEqual(fb.canonical_bone_block(fb.DEFAULT_CURVES), fb.golden_default_block(),
-                         "规范插值块的自检黄金字节对不上 —— 本文件的第二实现漂了")
+                         "the golden bytes of the canonical interpolation block self-check do not match -- the second implementation in this file has drifted")
 
     def test_the_declared_structure_holds(self):
         self.assertEqual([], content_rich_problems(self.pmx, self.parsed))
@@ -280,7 +280,7 @@ class ContentRichStructureTest(unittest.TestCase):
 
     def test_a_non_canonical_block_really_differs_from_its_canonical_form(self):
         non_canonical = fb.non_canonical_blocks(self.parsed)
-        self.assertTrue(non_canonical, "一条非规范块都没有 —— 「原字节」这一档没有载体")
+        self.assertTrue(non_canonical, "not one non-canonical block -- the original-bytes tier has no carrier")
         for key in non_canonical[:5]:
             rebuilt = fb.canonical_bone_block(fb.curve_fields(key["block"]))
             self.assertNotEqual(key["block"], rebuilt, "%s@%d 的块其实是规范块" % (key["name"], key["frame"]))
@@ -362,12 +362,12 @@ class ContentRichReverseProofTest(unittest.TestCase):
         cls.good = fb.vmd(read(CONTENT_VMD))
 
     def test_the_pristine_copy_is_clean(self):
-        self.assertEqual([], content_rich_problems(self.pmx, self.good), "先决条件：仓库里那份必须干净")
+        self.assertEqual([], content_rich_problems(self.pmx, self.good), "precondition: the copy in the repository has to be clean")
 
     def test_reverse_proof_a_one_block_rebuilt_canonically(self):
         stolen = fb.non_canonical_blocks(self.good)[0]
         mutated_bytes = mutated_content_vmd(drop_non_canonical=True)
-        self.assertNotEqual(mutated_bytes, read(CONTENT_VMD), "副本没被改动 —— 这条反证什么都没测")
+        self.assertNotEqual(mutated_bytes, read(CONTENT_VMD), "the copy was not modified -- this counter-evidence tested nothing")
         mutated = fb.vmd(mutated_bytes)
         counts = len(fb.non_canonical_blocks(mutated))
         self.assertEqual(CONTENT_NON_CANONICAL - 1, counts, "非规范块数没有减 1")
