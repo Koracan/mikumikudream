@@ -118,18 +118,18 @@ def check_provenance_pins(provenance, fixtures_root=None, source="<in-memory>"):
     fixtures_root = fixtures_root or fixtures_dir()
     problems = []
     for kind, path, sha in provenance_pins(provenance):
-        label = "%s 的 %s" % (source, kind)
+        label = "%s %s" % (source, kind)
         if not path or not sha:
-            problems.append("%s 记录不完整：path=%r sha256=%r" % (label, path, sha))
+            problems.append("%s record incomplete: path=%r sha256=%r" % (label, path, sha))
             continue
         name = os.path.basename(str(path).replace("\\", "/"))
         target = os.path.join(fixtures_root, name)
         if not os.path.exists(target):
-            problems.append("%s 指向 %s，但样机目录里没有 %s" % (label, path, name))
+            problems.append("%s points at %s, but the fixture directory has no %s" % (label, path, name))
             continue
         actual = sha256_of(target)
         if actual != sha:
-            problems.append("%s 的 sha256 不命中：provenance=%s 实际=%s（%s）" % (label, sha, actual, name))
+            problems.append("%s sha256 does not match: provenance=%s actual=%s (%s)" % (label, sha, actual, name))
     return problems
 
 
