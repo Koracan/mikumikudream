@@ -314,10 +314,10 @@ class TheTwoJudgementsMustAgreeTest(unittest.TestCase):
                              "anchor 就是主检出 ⇒ ②③指同一个路径，但两条**都要在**（表不去重）：%s" % positions)
         else:
             self.assertNotEqual(positions[0][1], positions[1][1],
-                                "anchor 不是主检出 ⇒ ②③必须是**两个不同**的位置：%s" % positions)
+                                "the anchor is not the main checkout => 2 and 3 have to be **two different** positions：%s" % positions)
         self.assertEqual(PINNED_ANCESTOR_LOOKUPS, dsh_root.ANCESTOR_LOOKUPS,
-                         "the ancestor depth is hardcoded here = 与 dsh_root 的契约同值；那边改了的话这条要**红**，"
-                         "而不是副判定偷偷跟着飘")
+                         "the ancestor depth is hardcoded here = = the same value as the dsh_root contract; if that side changes this has to go **red**, "
+                         "not let the secondary verdict quietly drift along")
 
 
 def _is_dirname_call(node):
