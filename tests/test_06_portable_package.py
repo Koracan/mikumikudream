@@ -356,7 +356,7 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
                           "the window path must be triggered from a **menu entry** (not a bypass around the menu): %r is not in %r"
                           % (needle, ops))
         rc, lines, blob = check_portable.check_window_path(self.pkg, work_root=work)
-        self.assertEqual(rc, 0, "\n".join(lines) + "\n\n---- 探针原始输出 ----\n" + blob)
+        self.assertEqual(rc, 0, "\n".join(lines) + "\n\n---- raw probe output ----\n" + blob)
         self.assertIn("platform=offscreen", blob,
                       "the purified environment (QT_QPA_PLATFORM not in the PATH environment) must take the headless route:\n%s" % blob)
         self.assertNotIn(ROOT.replace("\\", "/"), blob.replace("\\", "/"),
