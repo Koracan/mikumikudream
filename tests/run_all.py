@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 import argparse
+import ast
 import contextlib
 import glob
+import hashlib
+import importlib
 import io
 import json
 import os
@@ -585,7 +588,7 @@ PACKAGE_STAGE_ENV = "MMDM_TEST_PACKAGE_STAGE"
 
 RESULTS_DIRNAME = os.path.join("build", "test-results")
 STAGE_MARK = "[STAGE]"
-COMPARE_NOTE = ("apart from the [HEADER] section, the elapsed fields on the [RUN] / [MODULE] / [CASE] lines, each module's [WORKER] / "
+COMPARE_NOTE = ("apart from the [HEADER] section, the elapsed fields on the [RUN] / [BLOCK] / [CASE] lines, each module's [BLOCK] / "
                 "[SKIP-CENSUS] lines, and the \"Ran N tests in ...s\" lines inside the module transcripts, the two result files are"
                 "line-for-line equivalent once sorted by module name")
 
@@ -646,6 +649,21 @@ COLD_START_COMMAND_SAMPLE = 12
 #: 由**模块自己**写出来，而不是由 runner 猜 —— 猜的那一版会把「import 了 launcher」与「真的起窗口」
 #: 混为一谈，而预算要管的是后者。
 WINDOW_MODULE_MARK = "WINDOW-MODULE:"
+
+#: 模块源码里那一句「本模块把自己的用例划成块」的标记（注释形式，与 WINDOW-MODULE: 同族）。
+#:
+#: marker **只**用来知道「该问谁」，所以 runner 不带任何名单表：缺这一句 = 不并行 = 永远安全的
+#: 方向（执行行为与今天逐字一样）；有一句却没有那个函数、或者有那个函数却没有这一句，
+#: 两半都能被判（见 declaration_scan 与 partition_problems）。
+BLOCK_MODULE_MARK = "BLOCK-MODULE:"
+
+#: 声明函数的约定名字（marker 指向它）。约定名是「有函数没 marker」那一半能被判的前提。
+BLOCK_PLAN_FUNCTION = "block_partition"
+
+#: 规划子进程的超时。声明函数跑在规划阶段：它崩了 / 挂住 / 不纯都必须被点名，
+#: **不许把整跑的父进程带崩** —— 所以规划发生在一个子进程里，父进程只读它交回的东西。
+PLAN_TIMEOUT_ENV = "MMDM_TEST_PLAN_TIMEOUT"
+PLAN_TIMEOUT_SECONDS = 300
 
 
 def cpu_count():
@@ -753,6 +771,455 @@ def case_name(case):
         except Exception:      # noqa: BLE001 —— 判据自己的 id() 不该把整跑带崩
             pass
     return str(case)
+
+
+# ==================================== 块：模块声明自己的划分，runner 只调度它 ================
+
+
+class BlockDeclarationError(Exception):
+    """声明本身不成立（引用解析不到 / 形状不对 / 崩了 / 不纯）。
+
+    它跑在规划阶段，所以它出的每一样东西都必须**被点名**，不许把整跑的父进程带崩。
+    """
+
+
+class DeclaredMember(object):
+    """块成员：模块源码里写的**方法对象**引用（例如 ATests.test_x），不是手打的用例名。
+
+    为什么是方法对象而不是字符串名册：改名 / 删用例会立刻在这里炸（取不到属性），
+    而手打的字符串名册只会静默腐烂 —— 腐烂之后「并集 = 全部用例」那条校验才会迟到地红，
+    而那时已经没人知道是哪里写错了。
+    """
+
+    __slots__ = ("reference", "error", "_case_name")
+
+    def __init__(self, reference):
+        self.reference = reference
+        self.error = None
+        self._case_name = None
+        try:
+            qualname = getattr(reference, "__qualname__", "")
+            owner_name, _, method_name = qualname.rpartition(".")
+            owner = method_owner(reference, owner_name)
+            if owner is None or not method_name:
+                raise AttributeError("a block member has to be a method object of a test class, got %r"
+                                     % (reference,))
+            getattr(owner, method_name)
+            self._case_name = "%s.%s" % (getattr(reference, "__module__", ""), qualname)
+        except Exception as exc:      # noqa: BLE001 —— 解析不到也是一条结论（点名它，不崩掉）
+            self.error = "%s: %s" % (type(exc).__name__, exc)
+
+    def case_name(self):
+        """方法对象 -> 用例 id。
+
+        这一份 id 与 unittest 自己给一条用例的 id 是**同一件事的同一处拼法**：
+        strclass(cls) + "." + 方法名 == 模块名 + "." + 方法对象的 qualname（qualname 本身就
+        是「类名.方法名」）。所以两条路必然落在同一个字符串上，这里不另立一套拼法 ——
+        而「并集 = 全部用例」那条校验正是靠这个等式成立，它把两边当不同的字符串时立刻红。
+        """
+        return self._case_name
+
+    def __str__(self):
+        return getattr(self.reference, "__qualname__", None) or repr(self.reference)
+
+
+def method_owner(reference, owner_name):
+    """方法对象的主人（那个 TestCase 类）：按方法所在模块去找，不引入任何猜测。"""
+    module_name = getattr(reference, "__module__", None)
+    module = sys.modules.get(module_name) if module_name else None
+    return getattr(module, owner_name, None) if module is not None else None
+
+
+def block(name, why, *members):
+    """模块源码里的一块：短名 + 非空理由 + 成员（**方法对象**引用）。
+
+    这是模块作者唯一要写的东西。runner 不带名单表：缺了 marker 就照旧整块跑，永远安全。
+
+    这里**原样**收下引用、不做翻译：模块是另一个模块对象（测试模块 import 的是 run_all，
+    而 runner 自己跑在 __main__ 下），所以「这个成员是不是 DeclaredMember」不能靠 isinstance
+    判 —— 翻译一律由 normalise_block 在规划进程里做，那里的形状是数据而不是对象身份。
+    """
+    return {"name": name, "why": why, "members": list(members)}
+
+
+def marker_comment_line(text):
+    """那一句 marker 在不在**注释**里 —— 「有 marker 没函数」那一半靠它被看见。
+
+    这里扫的是 token 而不是 grep：正文里出现 "BLOCK-MODULE:" 这个**字符串**（判据自己就有一份，
+    夹具与文档里也有）不算 marker。marker 的形状就是一句注释（`# BLOCK-MODULE: block_partition`），
+    所以只有 COMMENT token 算数 —— 用 grep 的话，一份**谈论**这套声明的模块会被当成声明了块
+    却没有函数，判据把自己判红了。
+    """
+    import io as _io
+    import tokenize
+    try:
+        tokens = list(tokenize.generate_tokens(_io.StringIO(text).readline))
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return None
+    for token in tokens:
+        if token.type == tokenize.COMMENT and BLOCK_MODULE_MARK in token.string:
+            return token.string.strip()
+    return None
+
+def declaration_scan(name):
+    """模块声明的**两半**从这里读（读源码文本，不 import 任何测试模块）。
+
+    * BLOCK-MODULE: 这句 marker 说「该问谁」；
+    * 约定的函数名 block_partition() 是那份声明。
+
+    返回两半各自在不在：两半都能被判，才谈得上「有 marker 没函数」与「有函数没 marker」。
+    """
+    try:
+        with open(os.path.join(HERE, name + ".py"), "r", encoding="utf-8") as handle:
+            text = handle.read()
+    except OSError:
+        return {"marker": False, "function": False, "where": None}
+    marker = marker_comment_line(text)
+    function = declared_function_line(text)
+    return {"marker": marker is not None, "function": function is not None,
+            "where": marker or function}
+
+
+def declared_function_line(text):
+    """模块**真的**在模块层定义了那个声明函数 —— 「有函数没 marker」那一半靠它被看见。
+
+    这里**解析**而不是 grep：正文里出现 "def block_partition(" 这个**字符串**（夹具、文档、注释
+    里都会出现）不算数，只有模块层真的有一个同名函数才算。用 grep 的话，判据自己那份写着坏样子
+    的模块就会被误判成「声明了块却没写 marker」—— 判据把自己判红了。
+    """
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return None
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef) and node.name == BLOCK_PLAN_FUNCTION:
+            return "def %s(...)" % BLOCK_PLAN_FUNCTION
+    return None
+
+
+def collected_case_names(name):
+    """这个模块**真的**有哪些用例（收集到的那一份，不是谁写下来的）。"""
+    suite = module_suite(name)
+    return [case_name(case) for case in iter_cases(suite)]
+
+
+def declaration_of(name):
+    """在这个进程里读一个模块的块声明，并把形状与引用翻好。
+
+    这个函数只在**子进程**里被调用（规划子进程 / 每条块的 worker）：父进程因此仍然
+    「不 import 任何测试模块」，而声明崩了 / 挂住 / 不纯也只毁掉那一个子进程。
+    """
+    outcome = {"module": name, "problems": [], "blocks": [], "cases": []}
+    scan = declaration_scan(name)
+    if not scan["marker"] and not scan["function"]:
+        return outcome
+    if scan["marker"] and not scan["function"]:
+        outcome["problems"].append(
+            "%s: its source carries the %s marker but there is no %s() to ask (the marker names a"
+            " declaration function that is not there)" % (name, BLOCK_MODULE_MARK, BLOCK_PLAN_FUNCTION))
+        return outcome
+    if scan["function"] and not scan["marker"]:
+        outcome["problems"].append(
+            "%s: its source defines %s() but it carries no %s marker, so nothing would ever ask it"
+            " (the marker is what tells the runner to look)"
+            % (name, BLOCK_PLAN_FUNCTION, BLOCK_MODULE_MARK))
+        return outcome
+    try:
+        outcome["cases"] = collected_case_names(name)
+    except Exception as exc:      # noqa: BLE001 —— 收集不到也是结论（点名它）
+        outcome["problems"].append("%s: cannot collect its cases (%s: %s)"
+                                   % (name, type(exc).__name__, exc))
+        return outcome
+    try:
+        module = importlib.import_module(name)
+    except Exception as exc:      # noqa: BLE001 —— import 不到也是结论（点名它）
+        outcome["problems"].append("%s: cannot import it (%s: %s)" % (name, type(exc).__name__, exc))
+        return outcome
+    declared = getattr(module, BLOCK_PLAN_FUNCTION, None)
+    if not callable(declared):
+        outcome["problems"].append("%s: it declares a block partition but %s is not a callable there"
+                                   % (name, BLOCK_PLAN_FUNCTION))
+        return outcome
+    watch = DeclarationWatch()
+    watch.install()
+    try:
+        raw = declared()
+    except Exception as exc:      # noqa: BLE001 —— 声明崩了也是结论（点名它，不带崩父进程）
+        outcome["problems"].append("%s: its %s() raised %s: %s (a declaration has to be pure and cheap)"
+                                   % (name, BLOCK_PLAN_FUNCTION, type(exc).__name__, exc))
+        raw = None
+    finally:
+        watch.uninstall()
+    outcome["problems"].extend("%s: its %s() %s" % (name, BLOCK_PLAN_FUNCTION, note)
+                               for note in watch.notes())
+    if raw is None:
+        return outcome
+    blocks = []
+    for index, item in enumerate(raw):
+        try:
+            blocks.append(normalise_block(item, index, name))
+        except BlockDeclarationError as exc:
+            outcome["blocks"] = []
+            outcome["problems"].append(str(exc))
+            return outcome
+    outcome["blocks"] = blocks
+    return outcome
+
+
+def normalise_block(item, index, module_name):
+    """把声明函数返回的一块翻成 {name, why, cases}：短名 + 理由 + 用例 id 列表。
+
+    引用解析不到、形状不对、理由不是字符串 —— 都是这一层的结论，逐条点名，不抛给上层。
+    """
+    if not isinstance(item, dict):
+        raise BlockDeclarationError(
+            "%s: block %d is a %s, not a block() value (a short name + a reason + method references)"
+            % (module_name, index + 1, type(item).__name__))
+    name, why, members = item.get("name"), item.get("why"), item.get("members")
+    if not isinstance(name, str):
+        raise BlockDeclarationError("%s: block %d has a %s as its name, not a short string"
+                                    % (module_name, index + 1, type(name).__name__))
+    label = "%s: block %r" % (module_name, name)
+    if not isinstance(why, str):
+        raise BlockDeclarationError("%s: its reason is a %s, not a sentence"
+                                    % (label, type(why).__name__))
+    if not isinstance(members, (list, tuple)):
+        raise BlockDeclarationError("%s: its members are a %s, not a list of method references"
+                                    % (label, type(members).__name__))
+    cases = []
+    for member in members:
+        declared = as_declared_member(member)
+        if declared is None:
+            raise BlockDeclarationError(
+                "%s: %r is not a method object reference (write ATests.test_x, not the string \"test_x\":"
+                " a hand-written roster rots silently)" % (label, member))
+        if declared.error is not None:
+            raise BlockDeclarationError("%s: its member %s does not resolve (%s)"
+                                        % (label, declared, declared.error))
+        cases.append(declared.case_name())
+    return {"name": name, "why": why, "cases": cases}
+
+
+def as_declared_member(reference):
+    """把一个块成员引用认成 DeclaredMember —— **按形状**，不按对象身份。
+
+    模块源码 import 的是 run_all 这个模块，而 runner 自己跑在 __main__ 下：同一个文件的两份
+    副本，类对象不相同。所以 isinstance 会永远说「不是」，这里只问「它有没有 qualname /
+    __module__」这个真正要紧的形状。
+    """
+    if isinstance(reference, DeclaredMember):
+        return reference
+    if hasattr(reference, "__qualname__") and hasattr(reference, "__module__"):
+        return DeclaredMember(reference)
+    return None
+
+
+def partition_problems(module_name, blocks, cases):
+    """**父进程**校验并点名：这份划分成立吗？
+
+    逐条：每个引用都解析得到（normalise_block 已经把不解析的点名了）/ 并集 = 该模块的全部用例 /
+    两两不相交 / 每块理由非空 / 块名非空且唯一。任何一条不满足 ⇒ 这个模块记未判定，
+    并点名**是哪一条**。
+    """
+    problems = []
+    if not blocks:
+        return ["%s: its %s() returned no block at all (a declaration is the **complete** partition, so at"
+                " least one block has to come back)" % (module_name, BLOCK_PLAN_FUNCTION)]
+    for item in blocks:
+        label = "%s: block %r" % (module_name, item["name"])
+        if not item["name"].strip():
+            problems.append("%s: its name is empty (a block name is the public subject of the result file,"
+                            " of the reason line and of \"who is the new tail\")" % label)
+        if not item["why"].strip():
+            problems.append("%s: its reason is empty (every block has to say why its cases may overlap:"
+                            " their product paths do not intersect and they share no mutable state)" % label)
+    seen_names = {}
+    for item in blocks:
+        if not item["name"].strip():
+            continue
+        if item["name"] in seen_names:
+            problems.append("%s: that block name is used twice: %r (block names have to be unique:"
+                            " they are the public subject of the result file)"
+                            % (module_name, item["name"]))
+        seen_names[item["name"]] = True
+    holder = {}
+    for item in blocks:
+        for case in item["cases"]:
+            if case in holder:
+                problems.append("%s: %s is in block %r and in block %r (blocks have to be pairwise disjoint)"
+                                % (module_name, case, holder[case], item["name"]))
+            holder[case] = item["name"]
+    for case in cases:
+        if case not in holder:
+            problems.append("%s: no block holds %s (the declared partition is not the complete one:"
+                            " every case has to be in exactly one block)" % (module_name, case))
+    for case, name in sorted(holder.items()):
+        if case not in cases:
+            problems.append("%s: block %r holds %s, which is not a case of this module"
+                            % (module_name, name, case))
+    return problems
+
+
+def partition_fingerprint(module_name, blocks):
+    """一份划分的指纹：块序、块名、理由、块内用例序逐字进去。
+
+    父进程调一次、每条块的 worker 各调一次，三处必须给出同一个指纹 —— 漂移就是指纹不同。
+    """
+    shape = [[item["name"], item["why"], list(item["cases"])] for item in blocks]
+    return hashlib.sha256(json.dumps([module_name, shape], ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+class DeclarationWatch(object):
+    """「声明函数必须纯且廉价」是**数**出来的，不是被相信的。
+
+    两条缝：起进程（subprocess.Popen）与写文件（open 的写模式 / os.remove / os.rename /
+    os.mkdir / Path.write_text）。它跑在规划阶段 —— 它一不纯，规划阶段就污染现场。
+    """
+
+    def __init__(self):
+        self._notes = []
+        self._saved = {}
+
+    def install(self):
+        import builtins
+        import pathlib
+        watch = self
+        self._saved = {"popen": subprocess.Popen, "open": builtins.open, "remove": os.remove,
+                       "rename": os.rename, "mkdir": os.mkdir, "write_text": pathlib.Path.write_text}
+        real = self._saved
+
+        def watched_popen(*args, **kwargs):
+            argv = args[0] if args else kwargs.get("args")
+            shown = " ".join(str(a) for a in argv) if isinstance(argv, (list, tuple)) else str(argv)
+            watch._notes.append("started a process (%s); a declaration has to be pure: it runs in the"
+                                " planning phase, before anything is measured" % shown)
+            return real["popen"](*args, **kwargs)
+
+        def watched_open(file, mode="r", *args, **kwargs):
+            if any(flag in str(mode) for flag in "wxa+"):
+                watch._notes.append("opened %r for writing; a declaration has to be pure: it runs in the"
+                                    " planning phase, before anything is measured" % (file,))
+            return real["open"](file, mode, *args, **kwargs)
+
+        def watched_remove(path, *args, **kwargs):
+            watch._notes.append("removed %r; a declaration has to be pure: it runs in the planning phase"
+                                % (path,))
+            return real["remove"](path, *args, **kwargs)
+
+        def watched_rename(src, dst, *args, **kwargs):
+            watch._notes.append("renamed %r -> %r; a declaration has to be pure: it runs in the planning"
+                                " phase" % (src, dst))
+            return real["rename"](src, dst, *args, **kwargs)
+
+        def watched_mkdir(path, *args, **kwargs):
+            watch._notes.append("created the directory %r; a declaration has to be pure: it runs in the"
+                                " planning phase" % (path,))
+            return real["mkdir"](path, *args, **kwargs)
+
+        def watched_write_text(self, *args, **kwargs):
+            watch._notes.append("wrote %r; a declaration has to be pure: it runs in the planning phase"
+                                % (self,))
+            return real["write_text"](self, *args, **kwargs)
+
+        subprocess.Popen = watched_popen
+        builtins.open = watched_open
+        os.remove, os.rename, os.mkdir = watched_remove, watched_rename, watched_mkdir
+        pathlib.Path.write_text = watched_write_text
+
+    def uninstall(self):
+        import builtins
+        import pathlib
+        if not self._saved:
+            return
+        real = self._saved
+        subprocess.Popen = real["popen"]
+        builtins.open = real["open"]
+        os.remove, os.rename, os.mkdir = real["remove"], real["rename"], real["mkdir"]
+        pathlib.Path.write_text = real["write_text"]
+        self._saved = {}
+
+    def notes(self):
+        return list(self._notes)
+
+
+def plan_main(names):
+    """规划子进程：把这些模块的块声明算出来，逐字交给父进程。
+
+    父进程**不 import 任何测试模块**（与 --_count 同一条纪律）：它只读这里交回的 [PLAN] 行。
+    """
+    payload = []
+    for name in names:
+        outcome = declaration_of(name)
+        outcome["fingerprint"] = partition_fingerprint(name, outcome["blocks"])
+        payload.append(outcome)
+    print("[PLAN] " + json.dumps(payload, ensure_ascii=False))
+    return 0
+
+
+def plan_worker(names):
+    """在**子进程**里问声明：崩了 / 挂住 / 不纯都只毁掉那一个子进程，父进程点名它。"""
+    argv = [sys.executable, os.path.join(HERE, "run_all.py"), "--_plan"] + list(names)
+    timeout = int(os.environ.get(PLAN_TIMEOUT_ENV, PLAN_TIMEOUT_SECONDS))
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", cwd=ROOT, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return {}, ("the block declaration of %s did not come back within %d seconds (it hangs: a"
+                    " declaration has to be pure and cheap)" % (", ".join(names), timeout))
+    except (OSError, subprocess.SubprocessError) as exc:
+        return {}, "the block declaration of %s cannot be asked (%s)" % (", ".join(names), exc)
+    for line in (proc.stdout or "").splitlines():
+        if line.startswith("[PLAN] "):
+            try:
+                payload = json.loads(line[len("[PLAN] "):])
+            except ValueError as exc:
+                return {}, "the planning child did not hand back a readable plan (%s)" % exc
+            return {item["module"]: item for item in payload}, None
+    return {}, ("the planning child said nothing useful (rc=%s, last line: %s)"
+                % (proc.returncode, _tail_line(proc.stderr)))
+
+
+def declared_block_modules(names):
+    """哪些模块**说了**要划块（marker 与约定函数任一半在源码里）。
+
+    读的是源码文本 —— 不 import 任何测试模块，所以这一步永远便宜。
+    """
+    asked = []
+    for name in names:
+        scan = declaration_scan(name)
+        if scan["marker"] or scan["function"]:
+            asked.append(name)
+    return asked
+
+
+def plan_blocks(names):
+    """**父进程**这一步：算出每个模块的块计划。声明坏了 = 整模块一块 = 今天的行为。
+
+    返回 {模块: {"items": [...], "problems": [...], "cases": [...], "fingerprint": str,
+    "declared": bool}}。任何一条校验不满足 ⇒ problems 非空 ⇒ 这个模块照旧整块跑
+    （它的用例一条不少），但它的结论记未判定并点名是哪一条。
+    """
+    asked = declared_block_modules(names)
+    answers, error = ({}, None) if not asked else plan_worker(asked)
+    plans = {}
+    for name in names:
+        outcome = answers.get(name)
+        problems = list(outcome.get("problems") or []) if outcome else []
+        if outcome is None and name in asked:
+            problems = [error] if error else ["%s: the planning child did not answer for it" % name]
+        blocks = list(outcome.get("blocks") or []) if outcome else []
+        cases = list(outcome.get("cases") or []) if outcome else []
+        if outcome is not None and not problems:
+            try:
+                problems = partition_problems(name, blocks, cases)
+            except Exception as exc:      # noqa: BLE001 —— 校验自己崩了也是结论，**不许带崩父进程**
+                problems = ["%s: the block partition could not be checked (%s: %s)"
+                            % (name, type(exc).__name__, exc)]
+        usable = not problems and bool(blocks)
+        plans[name] = {"items": blocks if usable else [], "problems": problems, "cases": cases,
+                       "fingerprint": (outcome or {}).get("fingerprint") or "",
+                       "declared": usable}
+    return plans
 
 
 def reason_first_line(text):
@@ -892,29 +1359,92 @@ def parse_shard(text):
         return None, None
 
 
+WHOLE_MODULE_BLOCK = "whole-module"
+
+
+def plan_items(base, plans):
+    """**计划项 = (模块, 块)**。未声明的模块 = 一块（块名 whole-module），执行行为逐字不变。
+
+    块数由**声明**固定，不跟随 -j：-j 只决定工作池有多大，而块是同一个池子里的任务。
+    声明坏了的模块也照旧整块跑（它的用例一条不少），只是它的结论记未判定。
+    """
+    items = []
+    for name in base:
+        plan = plans.get(name) or {"items": [], "problems": [], "declared": False}
+        if plan["declared"]:
+            for entry in plan["items"]:
+                items.append({"module": name, "block": entry["name"], "cases": list(entry["cases"]),
+                              "declared": True})
+        else:
+            items.append({"module": name, "block": WHOLE_MODULE_BLOCK, "cases": None,
+                          "declared": False})
+    return items
+
+
+def partition_drift(module_name, expected, outcome):
+    """worker 自己再算一遍分块，与父进程交给它的那一份逐字核对（指纹不同 = 漂移）。
+
+    漂移要红并点名：一份划分在规划阶段算两次而两次不同，说明它依赖了运行时状态
+    （文件、环境变量、时钟……），于是「这一块跑哪些用例」这件事本身是随机的。
+    """
+    mine = partition_fingerprint(module_name, outcome["blocks"])
+    if expected and mine != expected:
+        return ["%s: the parent and this worker disagree about the block partition"
+                " (parent fingerprint %s, this worker %s): the declaration has to be pure and"
+                " independent of run order, otherwise \"which cases this block runs\" is a coin flip"
+                % (module_name, expected[:12], mine[:12])]
+    problems = partition_problems(module_name, outcome["blocks"], outcome["cases"])
+    return ["%s: this worker computed an unusable partition (%s)" % (module_name, problem)
+            for problem in problems]
+
+
 def worker_main(args):
     index, total = parse_shard(args._shard)
     if index is None or total is None or index < 1 or total < 1:
         print("[FAIL] --_shard has the shape i/n (i-th of n): %r" % (args._shard,), file=sys.stderr)
         return 2
     base = tier_modules(args.pattern, args.tier)
-    if total != len(base):
+    #   块数由声明固定：worker 走的是**父进程同一条**规划路径，所以它算出来的项数必须一样。
+    plans = plan_blocks(base)
+    items = plan_items(base, plans)
+    if total != len(items):
         # 父进程与子进程的模块表必须一模一样，否则“第 i 个”会指到别的模块上。
-        print("[FAIL] the module tables do not line up: the parent says %d modules in total, this process collected %d"
-              "(did somebody change the modules in tests/ while the run was in progress?)" % (total, len(base)), file=sys.stderr)
+        print("[FAIL] the plans do not line up: the parent says %d block(s) in total, this process"
+              " computed %d (did somebody change the modules in tests/ while the run was in progress?)"
+              % (total, len(items)), file=sys.stderr)
         return 2
-    if index > len(base):
-        print("[FAIL] --_shard %d/%d is out of range (collected %d modules)" % (index, total, len(base)),
+    if index > len(items):
+        print("[FAIL] --_shard %d/%d is out of range (computed %d block(s))" % (index, total, len(items)),
               file=sys.stderr)
         return 2
-    name = base[index - 1]
+    item = items[index - 1]
+    name, block_name = item["module"], item["block"]
+    if args._block and args._block != block_name:
+        print("[FAIL] --_block %s is not the block this process computed for item %d (%s / %s)"
+              % (args._block, index, name, block_name), file=sys.stderr)
+        return 2
+    drift = []
+    if item["declared"]:
+        # worker 自己再算一遍分块，与父进程核对：漂移 ⇒ 红并点名，不许静默跑错的那一块。
+        drift = partition_drift(name, args._fp, declaration_of(name))
     foreign = [part for part in os.environ.get(FOREIGN_ENV, "").split(os.pathsep) if part]
 
     suite = module_suite(name)
     # 用例名要在**跑之前**取：unittest 跑完会把 suite 清成 [None, None, ...]，之后再遍历拿不到名字。
     collected = [case_name(case) for case in iter_cases(suite)]
-    payload = {"module": name, "pid": os.getpid(), "status": "running",
-               "cases": collected, "foreign": foreign}
+    if item["declared"]:
+        wanted = set(item["cases"])
+        ran = [case for case in collected if case in wanted]
+    else:
+        ran = collected
+    payload = {"module": name, "block": block_name, "pid": os.getpid(), "status": "running",
+               "cases": list(ran), "foreign": foreign}
+    if drift:
+        payload.update({"status": "drift", "drift": drift})
+        write_report(args._report, payload)
+        for problem in drift:
+            print("[FAIL] %s" % problem, file=sys.stderr)
+        return 2
     write_report(args._report, payload)
 
     watch = ForeignBinaryWatch(foreign)
@@ -927,7 +1457,7 @@ def worker_main(args):
     # 转录要等于“今天那一条 stdout”：用例自己打的东西也算证据，所以连它们一起收进来。
     with contextlib.redirect_stdout(stream), contextlib.redirect_stderr(stream):
         result = unittest.TextTestRunner(verbosity=2, stream=stream,
-                                         resultclass=TimedTextResult).run(guarded_suite([suite]))
+                                         resultclass=TimedTextResult).run(guarded_suite([suite_of(ran, suite)]))
     payload.update({
         "status": "done",
         "run": result.testsRun,
@@ -938,7 +1468,7 @@ def worker_main(args):
                    for case, text in result.errors],
         "skipped": [{"case": case_name(case), "reason": flat_reason(reason)}
                     for case, reason in result.skipped],
-        "case_times": [[case, result.elapsed_of(case)] for case in collected],
+        "case_times": [[case, result.elapsed_of(case)] for case in ran],
         "window_cold_starts": cold.count,
         "window_commands": list(cold.commands),
         "foreign_hits": list(watch.hits),
@@ -946,6 +1476,20 @@ def worker_main(args):
     })
     write_report(args._report, payload)
     return 0
+
+
+def suite_of(case_names, suite):
+    """只留下这些用例，结构（类 -> 方法）保持原样：块的用例不该被摊平成一张列表。"""
+    wanted = set(case_names)
+    kept = unittest.TestSuite()
+    for item in suite:
+        if isinstance(item, unittest.TestSuite):
+            inner = suite_of(case_names, item)
+            if inner.countTestCases():
+                kept.addTest(inner)
+        elif case_name(item) in wanted:
+            kept.addTest(item)
+    return kept
 
 
 def count_main(names):
@@ -1025,10 +1569,15 @@ def _run_stage(argv, command, paths_call):
 # ==================================== 父进程：领取、点名、汇总、落盘 ====================================
 
 
-def run_one_module(slot, name, index, total, args, mmdm, report_path, foreign, handoff):
+def run_one_block(slot, item, index, total, plans, args, mmdm, report_path, foreign, handoff):
+    """派发**一个块**：一个块 = 一个进程（未声明的模块 = 一块，所以执行行为逐字不变）。"""
+    name = item["module"]
     argv = [sys.executable, os.path.join(HERE, "run_all.py"),
             "--mmdm", mmdm, "--pattern", args.pattern, "--tier", args.tier,
-            "--_shard", "%d/%d" % (index, total), "--_report", report_path]
+            "--_shard", "%d/%d" % (index, total),
+            "--_block", item["block"],
+            "--_fp", (plans.get(name) or {}).get("fingerprint") or "",
+            "--_report", report_path]
     env = dict(os.environ)
     env["MMDM_EXE"] = mmdm
     # 前置阶段打好的包就这样交给子进程：子进程只读它，不再各打一份。
@@ -1047,8 +1596,9 @@ def run_one_module(slot, name, index, total, args, mmdm, report_path, foreign, h
     except (OSError, subprocess.SubprocessError) as exc:
         rc, tail = None, "cannot run it: %s" % exc
     report = read_report(report_path) or {}
-    return {"module": name, "slot": slot, "rc": rc, "timed_out": timed_out, "tail": tail,
-            "report": report, "elapsed": time.time() - started, "pid": report.get("pid")}
+    return {"module": name, "block": item["block"], "slot": slot, "rc": rc, "timed_out": timed_out,
+            "tail": tail, "report": report, "elapsed": time.time() - started, "pid": report.get("pid"),
+            "planned_cases": list(item["cases"]) if item["cases"] is not None else None}
 
 
 def _tail_line(text):
@@ -1056,40 +1606,63 @@ def _tail_line(text):
     return lines[-1] if lines else ""
 
 
-def schedule(plan, base, args, mmdm, tmp_dir, foreign, jobs, handoff):
-    if not plan:
+def schedule(items, plans, args, mmdm, tmp_dir, foreign, jobs, handoff):
+    """块是同一个工作池里的任务：峰值并发仍然 <= -j，而块数由**声明**固定、不跟随 -j。
+
+    动态领取（谁空谁领下一个）：提交次序 = 模块名 + 块序，结果按提交次序收，
+    所以「完成次序」不会漏进任何产物。
+    """
+    if not items:
         return []
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         futures = []
-        for slot, name in enumerate(plan, start=1):
-            index = base.index(name) + 1
+        for index, item in enumerate(items, start=1):
             report_path = os.path.join(tmp_dir, "%03d.json" % index)
-            futures.append((pool.submit(run_one_module, slot, name, index, len(base), args,
-                                        mmdm, report_path, foreign, handoff), name))
-        return [future.result() for future, _name in futures]
+            futures.append((pool.submit(run_one_block, index, item, index, len(items), plans, args,
+                                        mmdm, report_path, foreign, handoff), item))
+        return [future.result() for future, _item in futures]
 
 
-def classify(results):
-    """每个模块的结论：ran / foreign（执行了异配置产物）/ unknown（worker 崩、超时、跑错模块）。"""
-    modules = {}
+def classify(results, plans):
+    """每个**块**的结论，再聚成每个模块的结论（一个模块 = 它声明的块）。
+
+    ran / foreign（执行了异配置产物）/ unknown（worker 崩、超时、跑错模块、划分漂移）。
+    """
+    blocks = {}
     for result in results:
         report = result["report"] or {}
-        entry = {"module": result["module"], "slot": result["slot"], "rc": result["rc"],
-                 "timed_out": result["timed_out"], "tail": result["tail"],
+        entry = {"module": result["module"], "block": result["block"], "slot": result["slot"],
+                 "rc": result["rc"], "timed_out": result["timed_out"], "tail": result["tail"],
                  "elapsed": result["elapsed"], "pid": result["pid"],
-                 "cases": list(report.get("cases") or []),
+                 # 崩在收集之前的 worker 交不回用例名，这时用**父进程计划里**那一块的名单点名。
+                 "cases": list(report.get("cases") or result["planned_cases"] or []),
                  "text": report.get("text") or "",
                  "skipped": list(report.get("skipped") or []),
                  "failures": list(report.get("failures") or []),
                  "errors": list(report.get("errors") or []),
                  "run": report.get("run") or 0,
                  "given": report.get("module"),
+                 "given_block": report.get("block"),
+                 "drift": list(report.get("drift") or []),
                  "cold_starts": report.get("window_cold_starts") or 0,
                  "cold_commands": list(report.get("window_commands") or []),
                  "case_times": {name: seconds for name, seconds
                                 in (report.get("case_times") or []) if seconds is not None},
                  "hits": list(report.get("foreign_hits") or [])}
-        if entry["given"] not in (None, result["module"]):
+        if entry["drift"]:
+            entry["status"] = "drift"
+        elif (entry["given"] not in (None, result["module"])
+              or (entry["given_block"] or result["block"]) != result["block"]):
+            #   worker 交回的**块**名不是父进程点的那一块 ⇒ 这一块的名字就不能当它跑过的那些
+            #   用例的名字用：mismatch。
+            entry["status"] = "mismatch"
+        elif result["planned_cases"] is not None and entry["cases"] != result["planned_cases"]:
+            #   一块只跑**自己**那一块的用例：worker 交回的用例名单与父进程计划里这一块的那一份
+            #   不一致（多一条 = 跑了别人块的用例；少一条 = 漏跑），一律 mismatch，并把多 / 少
+            #   的那几条点名 —— 否则「跑错了块」这件事在文件里读不出来。
+            extra = [case for case in entry["cases"] if case not in result["planned_cases"]]
+            missing = [case for case in result["planned_cases"] if case not in entry["cases"]]
+            entry["wrong_cases"] = (extra, missing)
             entry["status"] = "mismatch"
         elif report.get("status") != "done" or result["rc"] != 0:
             entry["status"] = "unknown"
@@ -1097,7 +1670,43 @@ def classify(results):
             entry["status"] = "foreign"
         else:
             entry["status"] = "ran"
-        modules[result["module"]] = entry
+        blocks.setdefault(result["module"], []).append(entry)
+
+    modules = {}
+    for name, entries in blocks.items():
+        problems = list((plans.get(name) or {}).get("problems") or [])
+        first = entries[0]
+        merged = {"module": name, "slot": first["slot"], "blocks": entries,
+                  "pid": first["pid"], "rc": first["rc"], "timed_out": first["timed_out"],
+                  "tail": first["tail"], "given": first["given"], "drift": first["drift"],
+                  "status": first["status"],
+                  "cases": [], "text": "", "skipped": [], "failures": [], "errors": [],
+                  "run": 0, "case_times": {}, "hits": [],
+                  "cold_starts": 0, "cold_commands": [],
+                  # 冷启预算按**模块跨块求和**：块数不影响预算的语义，模块才是被预算管的那一层。
+                  "elapsed": max(entry["elapsed"] for entry in entries)}
+        for entry in entries:
+            merged["cases"].extend(entry["cases"])
+            merged["text"] += entry["text"]
+            merged["skipped"].extend(entry["skipped"])
+            merged["failures"].extend(entry["failures"])
+            merged["errors"].extend(entry["errors"])
+            merged["run"] += entry["run"]
+            merged["case_times"].update(entry["case_times"])
+            merged["hits"].extend(entry["hits"])
+            merged["cold_starts"] += entry["cold_starts"]
+            merged["cold_commands"].extend(entry["cold_commands"])
+            if entry["status"] == "ran":
+                merged["status"] = "ran"
+            elif entry["status"] == "foreign":
+                merged["status"] = "foreign"
+        #   声明坏了 ⇒ 整个模块记未判定：它的用例一条不少地跑了，但结论不作废**不行**，作废。
+        if problems:
+            merged["status"] = "undeclared"
+            merged["declaration_problems"] = problems
+        else:
+            merged["declaration_problems"] = []
+        modules[name] = merged
     return modules
 
 
@@ -1145,6 +1754,7 @@ class ResultRecorder(object):
         self.run_row = None
         self.stages = []
         self.modules = []
+        self.blocks = []
         self.cases = []
         self.transcripts = []
 
@@ -1167,6 +1777,9 @@ class ResultRecorder(object):
     def record_module(self, **fields):
         self.modules.append(fields)
 
+    def record_block(self, **fields):
+        self.blocks.append(fields)
+
     def record_case(self, **fields):
         self.cases.append(fields)
 
@@ -1182,9 +1795,14 @@ class ResultRecorder(object):
         by_module = {}
         for row in self.cases:
             by_module.setdefault(row["module"], []).append(row)
+        blocks_by_module = {}
+        for row in self.blocks:
+            blocks_by_module.setdefault(row["module"], []).append(row)
         for module in self.modules:
             name = module["module"]
             lines.append(format_module_row(module))
+            for row in blocks_by_module.get(name, []):
+                lines.append(format_block_row(row))
             for row in by_module.get(name, []):
                 lines.append(format_case_row(row))
         for block in self.transcripts:
@@ -1203,6 +1821,8 @@ class ResultRecorder(object):
             lines.append(json.dumps({"kind": "stage", **item}, ensure_ascii=False))
         for module in self.modules:
             lines.append(json.dumps({"kind": "module", **module}, ensure_ascii=False))
+        for row in self.blocks:
+            lines.append(json.dumps({"kind": "block", **row}, ensure_ascii=False))
         for row in self.cases:
             lines.append(json.dumps({"kind": "case", **row}, ensure_ascii=False))
         return lines
@@ -1224,9 +1844,18 @@ def format_stage_row(item):
 def format_module_row(module):
     budget = module["cold_start_budget"]
     budget_text = "-" if budget is None else str(budget)
-    return ("[MODULE] module=%s cases=%d elapsed=%.1fs window_cold_starts=%d window_cold_start_budget=%s"
-            % (module["module"], module["cases"], module["elapsed"],
+    #   模块行**不带耗时**：块并发之后「模块耗时」不再是一个时长（是 max？是 span？是求和？
+    #   都没有意义）。耗时归到每块那一行 —— 那是真正跑过的那一段时间。
+    return ("[MODULE] module=%s cases=%d blocks=%d window_cold_starts=%d window_cold_start_budget=%s"
+            % (module["module"], module["cases"], module["blocks"],
                module["window_cold_starts"], budget_text))
+
+
+def format_block_row(row):
+    """每块一行：模块 / 块名 / pid / rc / 耗时 / 用例数。**取代**今天的 [WORKER] 行
+    （一个进程就是一个块，[WORKER] 的信息是它的子集）。"""
+    return ("[BLOCK] module=%s block=%s pid=%s rc=%s elapsed=%.1fs cases=%d"
+            % (row["module"], row["block"], row["pid"], row["rc"], row["elapsed"], row["cases"]))
 
 
 def format_case_row(row):
@@ -1239,18 +1868,70 @@ def format_case_row(row):
             % (row["module"], row["case"], row["status"], elapsed, reason))
 
 
+def wrong_cases_note(entry):
+    """块名对得上但**用例名单**对不上时，把多跑 / 漏跑的那几条点名。
+
+    「一块跑了别人块的用例」这件事在结果文件里必须读得到：只写一句「跑错了块」不够，
+    要写清是哪几条。
+    """
+    pair = entry.get("wrong_cases")
+    if not pair:
+        return ""
+    extra, missing = pair
+    parts = []
+    if extra:
+        parts.append("it also ran %d case(s) that are not this block's: %s" % (len(extra), ", ".join(extra)))
+    if missing:
+        parts.append("it did not run %d case(s) of this block: %s" % (len(missing), ", ".join(missing)))
+    return "; " + "; ".join(parts)
+
+
+def block_lines(entry):
+    lines = ["----- %s / %s -----" % (entry["module"], entry["block"])]
+    if entry["status"] == "foreign":
+        lines.append("[NOT-RUN] not run: it executed %s, and that is not a target of this configuration => this block's verdict is void"
+                     "(rebuild: mise run build, the GUI needs MMDM_QT_ROOT)"
+                     % ", ".join(entry["hits"]))
+    elif entry["status"] == "drift":
+        note = "; ".join(entry["drift"])
+        lines.append("[DRIFT] %s: the block partition this process computed is not the one the parent planned"
+                     " => %d cases unknown in this block" % (note, max(1, len(entry["cases"]))))
+        for case in entry["cases"] or ["%s (the case list was not handed back)" % entry["block"]]:
+            lines.append("[DRIFT]   %s: %s" % (case, note))
+    elif entry["status"] in ("unknown", "mismatch"):
+        note = ("worker %d did not run the block it was supposed to (the parent asked for %s / %s,"
+                " the child handed back %s / %s%s)"
+                % (entry["slot"], entry["module"], entry["block"], entry["given"], entry["given_block"],
+                   wrong_cases_note(entry))
+                if entry["status"] == "mismatch"
+                else "worker %d %s" % (entry["slot"], worker_death_line(entry)))
+        lines.append("[UNKNOWN] %s, %d cases unknown in this block"
+                     % (note, max(1, len(entry["cases"]))))
+        for case in entry["cases"] or ["%s (the case list was not handed back)" % entry["block"]]:
+            lines.append("[UNKNOWN]   %s: %s" % (case, note))
+    lines.extend(skip_census(entry["skipped"]))
+    for item in entry["failures"]:
+        lines.append("[FAIL] %s: %s" % (item["case"], item["reason"]))
+    for item in entry["errors"]:
+        lines.append("[ERROR] %s: %s" % (item["case"], item["reason"]))
+    lines.append(entry["text"].rstrip("\n"))
+    return lines
+
+
 def module_lines(name, entry):
     lines = ["===== %s =====" % name]
     if entry is None:
-        lines.append("[WORKER] module %s has no result (was it never claimed?)" % name)
+        lines.append("[BLOCK] module %s has no result (was it never claimed?)" % name)
         return lines
-    lines.append("[WORKER] module=%s pid=%s rc=%s elapsed=%.1fs"
-                 % (name, entry["pid"], entry["rc"], entry["elapsed"]))
-    if entry["status"] == "foreign":
-        lines.append("[NOT-RUN] not run: it executed %s, and that is not a target of this configuration => this module's verdict is void"
-                     "(rebuild: mise run build, the GUI needs MMDM_QT_ROOT)"
-                     % ", ".join(entry["hits"]))
-    elif entry.get("cold_start_problems"):
+    if entry.get("declaration_problems"):
+        note = "; ".join(entry["declaration_problems"])
+        lines.append("[UNDECLARED] %d cases unknown in this module: its block declaration is not usable"
+                     % max(1, len(entry["cases"])))
+        for problem in entry["declaration_problems"]:
+            lines.append("[UNDECLARED]   %s" % problem)
+        lines.append("[UNDECLARED]   it ran as ONE block, exactly like a module that declares nothing;"
+                     " the verdict is void, not the run")
+    if entry.get("cold_start_problems"):
         note = "; ".join(entry["cold_start_problems"])
         lines.append("[OVER-BUDGET] %d cases unknown in this slice" % max(1, len(entry["cases"])))
         for problem in entry["cold_start_problems"]:
@@ -1260,20 +1941,8 @@ def module_lines(name, entry):
                          % (len(entry["cold_commands"]), " | ".join(entry["cold_commands"])))
         for case in entry["cases"]:
             lines.append("[OVER-BUDGET]   %s: %s" % (case, note))
-    elif entry["status"] in ("unknown", "mismatch"):
-        note = ("worker %d did not run the module it was supposed to (the parent asked for %s, the child handed back %s)"
-                % (entry["slot"], name, entry["given"]) if entry["status"] == "mismatch"
-                else "worker %d %s" % (entry["slot"], worker_death_line(entry)))
-        lines.append("[UNKNOWN] %s, %d cases unknown in this slice"
-                     % (note, max(1, len(entry["cases"]))))
-        for case in entry["cases"] or ["%s (whole block: the case list was not handed back)" % name]:
-            lines.append("[UNKNOWN]   %s: %s" % (case, note))
-    lines.extend(skip_census(entry["skipped"]))
-    for item in entry["failures"]:
-        lines.append("[FAIL] %s: %s" % (item["case"], item["reason"]))
-    for item in entry["errors"]:
-        lines.append("[ERROR] %s: %s" % (item["case"], item["reason"]))
-    lines.append(entry["text"].rstrip("\n"))
+    for block in entry["blocks"]:
+        lines.extend(block_lines(block))
     return lines
 
 
@@ -1340,10 +2009,15 @@ def record_into(recorder, entries, order, prestage, args, jobs, counts, elapsed)
         entry = entries.get(name)
         if entry is None:
             continue
-        recorder.record_module(module=name, cases=len(entry["cases"]), elapsed=entry["elapsed"],
+        recorder.record_module(module=name, cases=len(entry["cases"]),
+                               blocks=len(entry["blocks"]),
                                window_cold_starts=entry["cold_starts"],
                                cold_start_budget=cold_start_budget(name),
                                status=entry["status"])
+        for block in entry["blocks"]:
+            recorder.record_block(module=name, block=block["block"], pid=block["pid"], rc=block["rc"],
+                                  elapsed=block["elapsed"], cases=len(block["cases"]),
+                                  status=block["status"])
         for row in case_rows(name, entry):
             recorder.record_case(**row)
     return recorder
@@ -1413,10 +2087,11 @@ def stdout_summary(args, jobs, requested, counts, elapsed, path, not_run, failur
              % (counts["pass"], counts["fail"], counts["error"], counts["skip"], counts["unknown"],
                 not_run),
              "[FILE] %s (full result: one line per case [CASE] (stable prefix + verdict + elapsed), per-module [MODULE], "
+             "per-block [BLOCK] (the elapsed of a module is no longer one number: its blocks run in parallel), "
              "whole-run [RUN], prestage [STAGE], and the tracebacks plus the per-item skip reasons (with the paths that were searched and the fetch-back command), "
              "sorted by module name)" % path,
              "[FILE] %s (machine readable: produced by the same recorder as the one above, one record per line; "
-             "the three questions -- slowest cases / failures and skips / per-module elapsed -- are answered by reading it directly)" % jsonl_path(path)]
+             "the three questions -- slowest cases / failures and skips / per-block elapsed -- are answered by reading it directly)" % jsonl_path(path)]
     for case, reason in failures:
         lines.append("[FAIL] %s: %s" % (case, reason))
     for case, reason in errors:
@@ -1467,6 +2142,9 @@ def parse_args(argv):
     ap.add_argument("--_shard", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--_report", default=None, help=argparse.SUPPRESS)
     ap.add_argument("--_count", nargs="*", default=None, help=argparse.SUPPRESS)
+    ap.add_argument("--_plan", nargs="*", default=None, help=argparse.SUPPRESS)
+    ap.add_argument("--_block", default=None, help=argparse.SUPPRESS)
+    ap.add_argument("--_fp", default=None, help=argparse.SUPPRESS)
     return ap.parse_args(argv)
 
 
@@ -1474,6 +2152,8 @@ def main(argv=None):
     args = parse_args(argv)
     if args._count is not None:
         return count_main(args._count)
+    if args._plan is not None:
+        return plan_main(args._plan)
     if args._shard:
         return worker_main(args)
 
@@ -1516,8 +2196,12 @@ def main(argv=None):
     os.environ["MMDM_EXE"] = mmdm
     base = tier_modules(args.pattern, args.tier)
     plan = list(base)
+    #   规划：问那些**说了**要划块的模块（规划在子进程里做，父进程不 import 任何测试模块）。
+    #   块数由声明固定，**不跟随 -j**：-j 只决定工作池有多大。
+    plans = plan_blocks(base)
+    items = plan_items(base, plans)
     jobs = default_jobs() if args.jobs is None else args.jobs
-    actual_jobs = max(1, min(jobs, len(plan) or 1))
+    actual_jobs = max(1, min(jobs, len(items) or 1))
 
     hidden = full_tier_modules(args.pattern) if args.tier == TIER_FAST else []
     hidden_counts, hidden_error = ({}, None) if not hidden else count_worker(hidden)
@@ -1531,13 +2215,13 @@ def main(argv=None):
     started = time.time()
     tmp_dir = tempfile.mkdtemp(prefix="mmdm-run-all-")
     try:
-        results = schedule(plan, base, args, mmdm, tmp_dir, foreign, actual_jobs,
+        results = schedule(items, plans, args, mmdm, tmp_dir, foreign, actual_jobs,
                            prestage.get("env") or {})
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
     elapsed = time.time() - started
 
-    entries = classify(results)
+    entries = classify(results, plans)
     order = sorted(plan)
     counts = summarise(entries, order)
     collected = sum(len(entries[name]["cases"]) for name in order if name in entries)
@@ -1562,26 +2246,36 @@ def main(argv=None):
     for name in order:
         entry = entries.get(name)
         if entry is None:
-            unknowns.append(("%s (whole block)" % name, "the worker handed back no result"))
+            unknowns.append(("%s (whole module)" % name, "no block handed back a result"))
             continue
         if entry.get("cold_start_problems"):
             for problem in entry["cold_start_problems"]:
-                unknowns.append(("%s (whole block)" % name, problem))
+                unknowns.append(("%s (whole module)" % name, problem))
             continue
-        if entry["status"] in ("unknown", "mismatch"):
-            note = "worker %d %s" % (entry["slot"], worker_death_line(entry))
-            if entry["status"] == "mismatch":
-                note = "worker %d did not run the module it was supposed to (it handed back %s)" % (entry["slot"], entry["given"])
-            if entry["cases"]:
-                for case in entry["cases"]:
+        if entry["status"] == "undeclared":
+            #   声明坏了 => 整个模块记未判定：用例照跑（一条不少），但结论作废并点名是哪一条。
+            for problem in entry["declaration_problems"]:
+                unknowns.append(("%s (whole module)" % name, problem))
+            continue
+        for block in entry["blocks"]:
+            if block["status"] == "drift":
+                for problem in block["drift"]:
+                    unknowns.append(("%s (block %s)" % (name, block["block"]), problem))
+                continue
+            if block["status"] in ("unknown", "mismatch"):
+                note = "worker %d %s" % (block["slot"], worker_death_line(block))
+                if block["status"] == "mismatch":
+                    note = ("worker %d did not run the block it was supposed to"
+                            " (the parent asked for %s / %s, the child handed back %s / %s%s)"
+                            % (block["slot"], block["module"], block["block"],
+                               block["given"], block["given_block"], wrong_cases_note(block)))
+                for case in block["cases"]:
                     unknowns.append((case, note))
-            else:
-                unknowns.append(("%s (whole block)" % name, note))
-            continue
-        if entry["status"] == "foreign":
-            continue
-        failures.extend((item["case"], item["reason"]) for item in entry["failures"])
-        errors.extend((item["case"], item["reason"]) for item in entry["errors"])
+                continue
+            if block["status"] == "foreign":
+                continue
+            failures.extend((item["case"], item["reason"]) for item in block["failures"])
+            errors.extend((item["case"], item["reason"]) for item in block["errors"])
 
     out = stdout_summary(args, actual_jobs, jobs, counts, elapsed, path, not_run, failures,
                          errors, unknowns)
@@ -1616,14 +2310,20 @@ def summarise(entries, order):
             entry["cold_start_problems"] = over
             counts["unknown"] += max(1, len(entry["cases"]))
             continue
-        if entry["status"] in ("unknown", "mismatch"):
+        if entry["status"] == "undeclared":
+            #   声明坏了 => 整模块记未判定（用例照跑，一条不少），并点名是哪一条。
             counts["unknown"] += max(1, len(entry["cases"]))
             continue
-        bad = len(entry["failures"]) + len(entry["errors"])
-        counts["fail"] += len(entry["failures"])
-        counts["error"] += len(entry["errors"])
-        counts["skip"] += len(entry["skipped"])
-        counts["pass"] += max(0, entry["run"] - bad - len(entry["skipped"]))
+        for block in entry["blocks"]:
+            if block["status"] == "ran":
+                bad = len(block["failures"]) + len(block["errors"])
+                counts["fail"] += len(block["failures"])
+                counts["error"] += len(block["errors"])
+                counts["skip"] += len(block["skipped"])
+                counts["pass"] += max(0, block["run"] - bad - len(block["skipped"]))
+            else:
+                #   一块崩了只毁掉这一块：块内用例逐条 unknown，其它块照常计入。
+                counts["unknown"] += max(1, len(block["cases"]))
     return counts
 
 

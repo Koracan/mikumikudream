@@ -33,7 +33,16 @@ class HangProbeTest(unittest.TestCase):
 
 
 class OneProcessPerModuleTest(unittest.TestCase):
-    def test_every_module_gets_its_own_process_and_the_pids_differ(self):
+    """一个模块一个进程 —— 契约从「一模块一进程」放宽成「一个模块 = 它声明的块」。
+
+    这是**有意识**的语义改动，所以这一族钉的是放宽之后**仍然成立**的那一半：没有声明的模块
+    仍然恰好一个进程、恰好一个 pid（声明过的模块 = 声明的块、每块自己的 pid 由
+    tests/test_run_all_blocks.py 钉）。放宽的方向只有「更多进程」，不是「更少」。
+
+    [BLOCK] 那一行**取代**了今天的 [WORKER] 行（一个进程就是一个块，[WORKER] 的信息是它的子集）。
+    """
+
+    def test_an_undeclared_module_is_still_exactly_one_process_with_one_pid(self):
         modules = {"test_aaa_%s.py" % tag: harness.trivial_module(cases=1, pid=True)
                    for tag in ("one", "two", "three")}
         repo = harness.make_repo("pids", modules)
@@ -42,11 +51,18 @@ class OneProcessPerModuleTest(unittest.TestCase):
         body = harness.result_body(proc)
         names = harness.section_names(body)
         self.assertEqual(len(names), 3, names)
+        block_rows = [line for line in body.splitlines() if line.startswith("[BLOCK] ")]
+        self.assertEqual(len(block_rows), 3,
+                         "a module that declares no block partition is exactly one block: %s" % block_rows)
+        for line in block_rows:
+            self.assertRegex(line, r"(?m)^\[BLOCK\] module=\S+ block=whole-module pid=\d+ rc=\S+ "
+                                   r"elapsed=\S+ cases=1$",
+                             "the implicit block of an undeclared module is named whole-module: %r" % line)
         worker_pids = {}
-        for line in body.splitlines():
-            if line.startswith("[WORKER] "):
-                module = re.search(r"module=(\S+)", line).group(1)
-                worker_pids[module] = re.search(r"pid=(\d+)", line).group(1)
+        for line in block_rows:
+            module = re.search(r"module=(\S+)", line).group(1)
+            worker_pids[module] = re.search(r"pid=(\d+)", line).group(1)
+        self.assertEqual(sorted(worker_pids), sorted(names), worker_pids)
         printed = {}
         for name in names:
             found = re.findall(r"\[PID\] (\d+)", harness.module_text(body, name))
@@ -54,7 +70,7 @@ class OneProcessPerModuleTest(unittest.TestCase):
             printed[name] = found[0]
         self.assertEqual(len(set(printed.values())), 3,
                          "one module, one process: the pids must all differ %s" % printed)
-        self.assertEqual(printed, worker_pids, "the pid the module prints is the one of its own worker")
+        self.assertEqual(printed, worker_pids, "the pid the module prints is the one of its own block worker")
 
 
 class ParallelAgreementTest(unittest.TestCase):

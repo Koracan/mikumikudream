@@ -42,6 +42,62 @@ def trivial_module(cases=1, pid=False, sleep=0.0):
     return MODULE_HEAD + "\n".join(body) + "\n"
 
 
+BLOCK_MARK = "# BLOCK-MODULE: block_partition"
+
+#: 一个**声明了块**的假模块：一句 marker + 一个返回完整划分的函数。
+#: blocks 是 [(块名, 理由, 用例下标...)]；用例名固定成 test_case_<i>，所以块成员写方法引用。
+def blocked_module(blocks=((0, 1), (2,)), cases=3, pid=False, sleep=0.0, head="", body_extra="",
+                  declaration=None, mark=True, function_name="block_partition", whole=False,
+                  imports=()):
+    """声明了块的假模块。blocks 里每一项是 (块名, 理由, 用例下标...)。
+
+    declaration 可以是**函数体**（默认，每个来源行缩进 4 空格），也可以是**整个函数**
+    （whole=True，每行顶格）—— 反证「声明函数里起进程 / 写文件」要写 import 和完整的一行
+    return，两种形状都要能造出来。mark / function_name 可以被单独改掉：「有 marker 没函数」
+    与「有函数没 marker」两半就靠改这一个入口造出来，不是靠手抄两份不同的模块。
+    """
+    body = [BLOCK_MARK if mark else "", "", "", head, "", "",
+            "class ProbeTest(unittest.TestCase):"]
+    if pid:
+        body.append("    def test_prints_its_pid(self):")
+        body.append('        print("[PID] %d" % os.getpid())')
+        body.append("        self.assertTrue(True)")
+    for index in range(cases):
+        body.append("    def test_case_%d(self):" % index)
+        if sleep:
+            body.append("        import time")
+            body.append("        time.sleep(%s)" % sleep)
+        body.append("        self.assertTrue(True)")
+    if declaration is None:
+        declaration = _default_declaration(blocks)
+    body.append("")
+    body.append("")
+    if whole:
+        body.extend(declaration)
+    else:
+        body.append("def %s():" % function_name)
+        body.append('    """这三块的产物路径互不相交，也不共享可变状态。"""')
+        for line in declaration:
+            body.append("    " + line)
+    body.append(body_extra)
+    header = "import os\nimport unittest\n\nfrom run_all import block\n"
+    for extra_import in imports:
+        header += extra_import + "\n"
+    return header + "\n\n" + "\n".join(line for line in body if line is not None) + "\n"
+
+
+def _default_declaration(blocks):
+    lines = ["return ("]
+    entries = []
+    for item in blocks:
+        name, why = item[0], item[1]
+        members = ", ".join("ProbeTest.test_case_%d" % index for index in item[2:]) or "None"
+        entries.append('        block(%r, %r, %s),' % (name, why, members))
+    lines += entries
+    lines.append("    )")
+    return lines
+
+
 def without_registries(text):
     """假仓库里没有本仓名单上那些模块：这三张表清空（它们钉的是本仓的 tests/ 目录）。"""
     for name in ("FULL_TIER_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS"):
@@ -201,12 +257,15 @@ JOBS_FIELD = re.compile(r"(?<=jobs=)\d+")
 
 
 def normalise(body):
-    """去掉头、每个 [WORKER] 行、**所有耗时字段**与**并发度那一格** —— 剩下的应当与并行度无关。
+    """去掉头、每个 [BLOCK] 行、**所有耗时字段**与**并发度那一格** —— 剩下的应当与并行度无关。
 
-    与并行度一起变的就三样：每个模块的 `[WORKER]` 整行（pid / 耗时）、`[RUN]` / `[MODULE]` /
-    `[CASE]` 行里的 `elapsed=` 那一格，以及 `[RUN]` 上的 `jobs=`（那是**实际**并发度，
+    与并行度一起变的就三样：每个块的 `[BLOCK]` 整行（pid / 耗时）、`[RUN]` / `[CASE]` /
+    `[STAGE]` 行里的 `elapsed=` 那一格，以及 `[RUN]` 上的 `jobs=`（那是**实际**并发度，
     不是用例集合的一部分 —— 它是旋钮，判据比的是结论）。转录里 unittest 自己的
     “Ran N tests in …s” 同样与并行度无关地要去掉。
+
+    块名与块数**不在**这个名单里：它们由模块的声明固定，不跟随 -j，所以它们必须留在归一化
+    之后的结果里 —— 否则「块数不随 -j 变」这条不变量就没有被比对过。
     """
     lines = []
     in_header = True
@@ -215,7 +274,7 @@ def normalise(body):
             if line == "[RESULT-BEGIN]":
                 in_header = False
             continue
-        if line.startswith("[WORKER] ") or line.startswith("[STAGE] "):
+        if line.startswith("[BLOCK] ") or line.startswith("[STAGE] "):
             continue
         if re.match(r"^Ran \d+ tests? in ", line):
             continue

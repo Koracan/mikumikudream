@@ -54,9 +54,15 @@ HEADER_KEYS = ("tier", "jobs", "pattern", "exe", "exe-mtime", "stale", "utc", "l
 #: 一条 [CASE] 行的形状：稳定前缀 + 模块 + 用例名 + 判决 + 耗时（+ 可选的第一条理由）。
 CASE_ROW = re.compile(r"^\[CASE\] module=(?P<module>\S+) case=(?P<case>\S+) status=(?P<status>\S+) "
                       r"elapsed=(?P<elapsed>\S*)(?: reason=(?P<reason>.*))?$")
+#: 一条 [MODULE] 行的形状：模块 + 条数 + **块数** + 窗口冷启次数与预算。
+#: 它**没有** elapsed：块并发之后「模块耗时」不再是一个时长（max？span？求和？都没有意义），
+#: 耗时归到每块那一行。
 MODULE_ROW = re.compile(r"^\[MODULE\] module=(?P<module>\S+) cases=(?P<cases>\d+) "
-                        r"elapsed=(?P<elapsed>\S+) window_cold_starts=(?P<cold>\d+) "
+                        r"blocks=(?P<blocks>\d+) window_cold_starts=(?P<cold>\d+) "
                         r"window_cold_start_budget=(?P<budget>\S+)$")
+#: 一条 [BLOCK] 行的形状：模块 / 块名 / pid / rc / 耗时 / 用例数。**取代**今天的 [WORKER] 行。
+BLOCK_ROW = re.compile(r"^\[BLOCK\] module=(?P<module>\S+) block=(?P<block>\S+) pid=(?P<pid>\S+) "
+                       r"rc=(?P<rc>\S+) elapsed=(?P<elapsed>\S+) cases=(?P<cases>\d+)$")
 RUN_ROW = re.compile(r"^\[RUN\] tier=(?P<tier>\S+) jobs=(?P<jobs>\S+) elapsed=(?P<elapsed>\S+) "
                      r"cases=(?P<cases>\d+) pass=(?P<pass>\d+) fail=(?P<fail>\d+) "
                      r"error=(?P<error>\d+) skip=(?P<skip>\d+) unknown=(?P<unknown>\d+)$")
@@ -81,6 +87,17 @@ def module_rows(body):
         if not line.startswith("[MODULE] "):
             continue
         match = MODULE_ROW.match(line)
+        rows.append(match.groupdict() if match else {"raw": line})
+    return rows
+
+
+def block_rows(body):
+    """结果文件里那几行 [BLOCK]（形状不对的那一行照样给出来，让判据能点名它长什么样）。"""
+    rows = []
+    for line in body.splitlines():
+        if not line.startswith("[BLOCK] "):
+            continue
+        match = BLOCK_ROW.match(line)
         rows.append(match.groupdict() if match else {"raw": line})
     return rows
 
@@ -257,9 +274,13 @@ class OneLinePerCaseWithAnElapsedTest(unittest.TestCase):
 
 
 class TimingsAreAllInTheFileTest(unittest.TestCase):
-    """整跑 / 逐模块 / 前置阶段三档耗时**都在文件里**（今天整跑那一个数只在 stdout）。"""
+    """整跑 / 逐**块** / 前置阶段三档耗时都在文件里。
 
-    def test_the_run_the_modules_and_the_stage_all_carry_their_elapsed(self):
+    模块行**不带**耗时 —— 这是本票一处**有意的契约改动**：块并发之后「模块耗时」不再是一个
+    时长（是 max？是 span？是求和？都没有意义），所以耗时归到每块那一行，模块行改成带块数。
+    """
+
+    def test_the_run_the_blocks_and_the_stage_all_carry_their_elapsed(self):
         repo = harness.make_repo("elapsed", {"test_aaa.py": harness.trivial_module(cases=2),
                                               "test_zzz.py": harness.trivial_module(cases=1)})
         proc = harness.run(repo, "-j", "2")
@@ -274,8 +295,17 @@ class TimingsAreAllInTheFileTest(unittest.TestCase):
         modules = module_rows(body)
         self.assertEqual([row["module"] for row in modules], ["test_aaa", "test_zzz"])
         for row in modules:
-            self.assertTrue(row["elapsed"].endswith("s"), row)
+            self.assertEqual(row["blocks"], "1", "an undeclared module is exactly one block: %s" % row)
             self.assertEqual(row["cold"], "0", "the fake modules start no windows")
+            self.assertNotIn("elapsed", row, "the module row must not carry an elapsed any more: %s" % row)
+
+        blocks = block_rows(body)
+        self.assertEqual([(row["module"], row["cases"]) for row in blocks],
+                         [("test_aaa", "2"), ("test_zzz", "1")],
+                         "one block row per block, with its own case count and elapsed")
+        for row in blocks:
+            self.assertTrue(row["elapsed"].endswith("s"), row)
+            self.assertRegex(row["pid"], r"^\d+$", row)
 
         stages = [STAGE_ROW.match(line) for line in body.splitlines() if line.startswith("[STAGE] ")]
         self.assertEqual(len(stages), 1, "the prestage needs a line whether it ran or not")
@@ -319,7 +349,7 @@ class OneRecorderTwoProductsTest(unittest.TestCase):
                          "both files have to point at the same run (same UTC stamp / tier / job count)")
         records = records_of(proc)
         self.assertEqual({record["kind"] for record in records},
-                         {"header", "run", "stage", "module", "case"})
+                         {"header", "run", "stage", "module", "block", "case"})
 
         text_cases = [(row["module"], row["case"], row["status"])
                       for row in case_rows(harness.result_body(proc))]
@@ -330,6 +360,13 @@ class OneRecorderTwoProductsTest(unittest.TestCase):
         text_modules = [row["module"] for row in module_rows(harness.result_body(proc))]
         jsonl_modules = [record["module"] for record in records if record["kind"] == "module"]
         self.assertEqual(text_modules, jsonl_modules)
+        #   块行同样对称：[BLOCK] 与 JSONL 的 block 记录是同一批 record() 的两种渲染。
+        text_blocks = [(row["module"], row["block"], int(row["cases"]))
+                       for row in block_rows(harness.result_body(proc))]
+        jsonl_blocks = [(record["module"], record["block"], record["cases"])
+                        for record in records if record["kind"] == "block"]
+        self.assertEqual(text_blocks, jsonl_blocks,
+                         "the per-block rows of the two files have to agree (they come out of the same recorder)")
 
     def test_the_three_questions_are_answerable_by_reading_the_jsonl(self):
         repo = harness.make_repo("three-questions", {
@@ -350,11 +387,15 @@ class OneRecorderTwoProductsTest(unittest.TestCase):
         self.assertEqual(len(bad), 1, bad)
         self.assertIn("test_case_0", bad[0][0])
         self.assertIn("deliberately red", bad[0][1])
-        #   ③ 逐模块耗时
-        per_module = {record["module"]: record["elapsed"] for record in records
-                      if record["kind"] == "module"}
-        self.assertEqual(sorted(per_module), ["test_aaa", "test_bbb_fail", "test_zzz"])
-        self.assertGreaterEqual(per_module["test_aaa"], per_module["test_zzz"])
+        #   ③ 逐**块**耗时（模块行不再有耗时：块并发之后它不再是一个时长）
+        per_block = {(record["module"], record["block"]): record["elapsed"] for record in records
+                     if record["kind"] == "block"}
+        self.assertEqual(sorted(per_block),
+                         [("test_aaa", run_all.WHOLE_MODULE_BLOCK),
+                          ("test_bbb_fail", run_all.WHOLE_MODULE_BLOCK),
+                          ("test_zzz", run_all.WHOLE_MODULE_BLOCK)])
+        self.assertGreaterEqual(per_block[("test_aaa", run_all.WHOLE_MODULE_BLOCK)],
+                                 per_block[("test_zzz", run_all.WHOLE_MODULE_BLOCK)])
 
 
 if __name__ == "__main__":
