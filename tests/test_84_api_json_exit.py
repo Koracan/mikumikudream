@@ -447,7 +447,7 @@ class TheCatalogIsTheOnlyLanguageListTest(unittest.TestCase):
         with self.assertRaises(ValueError) as caught:
             common.catalog_languages(path)
         joined = str(caught.exception)
-        self.assertIn("第 1 行", joined, joined)
+        self.assertIn("line 1", joined, joined)
         self.assertIn("2 个 TAB", joined, joined)
 
     def test_a_row_with_an_empty_language_is_red(self):
@@ -455,7 +455,7 @@ class TheCatalogIsTheOnlyLanguageListTest(unittest.TestCase):
                                  + open(self.catalog, encoding="utf-8").read())
         with self.assertRaises(ValueError) as caught:
             common.catalog_languages(path)
-        self.assertIn("第 1 行", str(caught.exception))
+        self.assertIn("line 1", str(caught.exception))
 
     def test_the_text_column_is_not_mistaken_for_a_language(self):
         """读错列的另一种形态：语言集合与界面文案集合撞上了就说明读到了文本列。"""
