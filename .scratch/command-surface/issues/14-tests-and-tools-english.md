@@ -21,3 +21,19 @@
 **归本票：** tests/ 与 tools/ 下的英文代码文本。
 
 **不碰：** src/ 下的代码（票 13 与 16/17/18 已管）；.scratch 与 docs（层 3/4 不做规定）；任何期望值。
+
+
+**2026-10-04（技术负责人，第一批验收）：** 票 14 的**第一批**已合入 master（分支 `t14-tests-and-tools-english`，commit `dd51336` / `da00a0b` / `a3f8cc3`，合并 `7fe2708`）。它是**部分交付**，这一点它自己先说了，我核过之后同意：这一轮做的是 **runner 的报告行 + skip 理由帧 + 钉着它们的约 100 条判据**（55 个文件、约 1160 处替换）。
+
+自己重跑过的：
+- 钉文本那一族判据（12 个模块：`test_run_all_*` 全部 + `test_02_dsh_root` + `test_80_asset_policy` + 两个 guard）⇒ `Ran 113 tests in 138.297s` / `OK`。
+- 合入后的快档 ⇒ `[RESULT] passed 1865, failed 0, errored 0, skipped 0, unknown 0`。
+- 报告行确实是英文（小跑一次直接看 `[RESULT]` 行）。
+
+**票面"用例名改英文"这一项实测是空集**：全树 2289 个 `test_*` 定义里**含中日韩字符的 0 个**（本来就是英文 snake_case）。所以反证改在"它真的改过的那条被钉文本"上做 —— 处置正确。
+
+**它顺手修的一个真缺陷（我确认该修）**：`tests/run_all_harness.py:render_registry_value()` 用 `'"%s"' % value` 生成表值，**值里含双引号就会生成一份解析不了的 `run_all.py`** —— 中文时无害，正是本票会踩的坑；改成 `repr()`，只动文本生成、不动判定。
+
+**三处文档漂移由技术负责人改掉**（`50653d3`）：`docs/agents/test-disciplines.md` 两处、`docs/adr/0020` 一处。
+
+**剩下的（第二轮，已发回同一个代理）**：`tools/` 的产出者与诊断（`check_portable.py` / `portable_common.py` / `pack_portable.py` / `python_embed.py` / `verify_qt.py` / `deploy_*.py` / `mmd_harness/**` / `saba_harness/**`）+ `tests/` 里剩下的约 700-900 条**断言消息**。**`assertIn("<中文>", <产品输出>)` 那一类是期望值、不是消息 ⇒ 本票不许翻**（`src/` 正被票 20/21 改成英文，那些期望归它们各自的票）。
