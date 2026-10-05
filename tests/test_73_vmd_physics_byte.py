@@ -187,7 +187,7 @@ class BakedProductsWriteZeroThereTest(unittest.TestCase):
         for product in (self.drop_product, self.content_product):
             entries = byte63_entries(product)
             self.assertTrue(entries, "%s has not one bone key" % product)
-            problems += ["%s：%s" % (os.path.basename(product), line)
+            problems += ["%s: %s" % (os.path.basename(product), line)
                          for line in byte63_problem_lines(product)]
             stats.append((os.path.basename(product), len(entries),
                           sorted({entry["value"] for entry in entries})))
