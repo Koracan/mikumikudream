@@ -587,19 +587,26 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
 
     def test_the_declared_parameters_really_run_the_entry(self):
         for name, _visibility, params in self.declared:
+            if name in EXPECTED_RUN_EXIT:
+                #   要真窗口的那两个入口（viewport_render / gizmo_window）**不在这里跑**：它们归
+                #   test_an_entry_that_needs_a_real_window_writes_nothing_when_it_refuses（那张表自己
+                #   就是判据：EXPECTED_RUN_EXIT 的每一个入口都由那条用例跑，不在本表里的才归这里）。
+                #   理由不是"少判一点"，而是那边判的**一样强**：它对退出码的判决同样是
+                #   "恰为 EXPECTED_RUN_EXIT[name]"（不是"非 0"），另加"判否就不许留产物"这一条。
+                #   而两边跑的是**逐字相同的两条命令行**（各自声明的全部参数，只有产物路径不同），
+                #   所以在这里再抄一遍是同一笔判决的第二次抄写，而每次都要付满一整笔等待预算。
+                continue
             with self.subTest(entry=name):
                 os.makedirs(TMP, exist_ok=True)
                 product = tmp_path("runs-%s.png" % name)
                 rm(product)
                 proc = run_entry_with_declared(name, params, product)
                 blob = text_of(proc)
-                self.assertEqual(proc.returncode, EXPECTED_RUN_EXIT.get(name, 0),
-                                 "%r cannot run with the full set of parameters it declares itself (the exit"
-                                 " code expected for this entry on this machine is %d, the reason is"
-                                 " in EXPECTED_RUN_EXIT): %s"
-                                 % (name, EXPECTED_RUN_EXIT.get(name, 0), blob))
-                if name in EXPECTED_RUN_EXIT:
-                    continue   # 这一档的判决在退出码里（见 EXPECTED_RUN_EXIT 写的理由），stdout 不作数
+                self.assertEqual(proc.returncode, 0,
+                                 "%r cannot run with the full set of parameters it declares itself (the entries"
+                                 " that cannot are the ones in EXPECTED_RUN_EXIT, and they are judged by"
+                                 " test_an_entry_that_needs_a_real_window_writes_nothing_when_it_refuses): %s"
+                                 % (name, blob))
                 self.assertNotIn("[FAIL]", proc.stdout, blob)
                 self.assertTrue(proc.stdout.strip(), "%r ran without saying a single word" % name)
                 if name == "screenshot":
@@ -617,6 +624,13 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
     def test_an_entry_that_needs_a_real_window_writes_nothing_when_it_refuses(self):
         #   要真窗口的入口在无头下判否（EXPECTED_RUN_EXIT 里写着为什么）：它不许顺手落下半份产物 ——
         #   一张"看着像成功"的图或一份 JSON，比一个非零码坏得多。
+        #
+        #   **EXPECTED_RUN_EXIT 那张表就是这个模块里"谁归谁判"的分工表**：表里的入口由本条跑
+        #   （循环的就是那张表的键，不在本表里的入口归 test_the_declared_parameters_really_run_the_entry），
+        #   所以把某个入口挪进 / 挪出那张表，两边的覆盖面一起动，不会出现"没人跑"的那一格。
+        #   下面那条退出码断言是**恰为** EXPECTED_RUN_EXIT[name]（不是"非 0"），它与原先**并行**写在
+        #   test_the_declared_parameters_really_run_the_entry 里那一条逐字同形 —— 所以那边把这两个入口
+        #   跳掉之后，"无头下这两个入口的退出码必须恰为 1"这一条判决仍然留着，且只留一份。
         declared = {name: params for name, _visibility, params in self.declared}
         for name in sorted(EXPECTED_RUN_EXIT):
             with self.subTest(entry=name):
