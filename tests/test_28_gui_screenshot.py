@@ -232,7 +232,7 @@ def png_ihdr(path):
         raise AssertionError("the IHDR length of %s is not 13 (%d)" % (path, length))
     width, height, depth, color_type = struct.unpack(">IIBB", head[16:26])
     if color_type not in LEGAL_COLOR_TYPES:
-        raise AssertionError("the IHDR color_type=%d of %s is not a legal PNG value" % (path, color_type))
+        raise AssertionError("%s: the IHDR color_type=%d is not a legal PNG value" % (path, color_type))
     return width, height, depth, color_type
 
 
