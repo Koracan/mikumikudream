@@ -107,7 +107,7 @@ class OneImplementationCensusTest(unittest.TestCase):
                          "默认曲线字面量散落在多处：%s ⇒ 改成只有 %s 一份（io::VmdBezier/InterpolationCurve 的"
                          "成员初值是**类型**默认值，不是这条规则，不在本 census 范围里）" % (found, RULE_HOME))
         self.assertIn("return kDefaultInsertedKeyCurves;", read_text(os.path.join(EVAL_SRC, RULE_HOME)),
-                      "规则里没有回到默认曲线那一档（inserted_key_curves 的 return 被改了？）")
+                      "the rule has no branch that goes back to the default curve (was the return of inserted_key_curves changed?)")
         print("T35 CENSUS: default curve literal only in %s (%d hit(s)); the rule still returns it"
               % (RULE_HOME, found[RULE_HOME]))
 
@@ -187,7 +187,7 @@ class BothCallSitesAgreeTest(unittest.TestCase):
         self.assertEqual(edit_block, expected,
                          "编辑插入的曲线不是右邻（左腕@%d）的：%s" % (self.right_frame, edit_proc.stdout[-400:]))
         self.assertEqual(fold_block, edit_block,
-                         "两个调用点对同一个键写出了**不同**的曲线 ⇒ 「一份实现」的缺口又回来了")
+                         "the two call sites wrote different curves for the same key => the one-single-implementation gap is back")
         print("T35 AGREE: ★ 两条调用点（折叠 / 编辑）对 左腕@%d 写出了逐字节相同的曲线 ★" % self.frame)
 
 

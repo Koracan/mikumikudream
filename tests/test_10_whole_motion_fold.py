@@ -303,7 +303,7 @@ class WholeMotionConversionTest(MmdmTestCase):
         text = open(graph, encoding="utf-8").read()
         marked = sorted(int(m.group(1)) for m in re.finditer(r"takeover\.\d+\.frame=(-?\d+)", text))
         print("ALL-FRAMES graph marks %d frame(s): %s" % (len(marked), marked))
-        self.assertEqual(marked, list(range(0, 31)), "整段接管 = 0..max_frame 全标上")
+        self.assertEqual(marked, list(range(0, 31)), "whole-segment takeover = everything from 0..max_frame marked")
 
     def test_frames_all_needs_a_motion(self):
         graph = build_graph("all-no-motion")
@@ -311,7 +311,7 @@ class WholeMotionConversionTest(MmdmTestCase):
         self.assertNotEqual(mark.returncode, 0, mark.stdout + mark.stderr)
         self.assertIn("--motion", mark.stdout)
         text = open(graph, encoding="utf-8").read()
-        self.assertEqual(re.findall(r"takeover\.\d+\.frame=", text), [], "被拒时一个标记都不许写下")
+        self.assertEqual(re.findall(r"takeover\.\d+\.frame=", text), [], "on refusal not one marker may be written")
 
     def test_frames_all_refuses_a_single_goal(self):
         graph = build_graph("all-with-goal")
@@ -344,7 +344,7 @@ class WholeMotionFoldTest(MmdmTestCase):
         self.assertLess(worst_rot[0], TOL_ROTATION_DEGREES, proc.stdout)
         moved = changed_frames(source, product)
         print("FOLD single frame 12: frames whose POSE differs beyond tolerance = %s" % moved)
-        self.assertEqual(moved, [12], "只接管了一帧 ⇒ 只有那一帧的姿势可以变")
+        self.assertEqual(moved, [12], "only one frame was taken over => only the pose of that frame may change")
         self.assertIn("collapse.pmx_ik.whole_motion:", proc.stdout)
         goal = tuple(float(v) for v in GOAL_MOVED.split(","))
         reach = math.dist(world_position(product[(12, ANKLE_NAME)]), goal)
@@ -394,7 +394,7 @@ class WholeMotionFoldTest(MmdmTestCase):
             states = [ik_state_at(section["records"], IK_NAME, frame) for frame in range(0, 31)]
             print("PURE-FK %s: ik_frames=%d distinct states over 0..30=%s"
                   % (tag, len(section["records"]), sorted(set(states))))
-            self.assertEqual(sorted(set(states)), [False], "整段都必须是 off（一次解算都不发生）")
+            self.assertEqual(sorted(set(states)), [False], "the whole segment must be off (not a single solve happens)")
             self.assertIn("is OFF over the whole motion", proc.stdout)
 
     def test_the_source_ik_records_are_kept_and_overridden_to_off(self):
@@ -419,7 +419,7 @@ class WholeMotionFoldTest(MmdmTestCase):
         product = parse_vmd_ik(output)
         print("IK-OFF-SOURCE source records=%d product records=%d (identical=%s)"
               % (len(source["records"]), len(product["records"]), source["records"] == product["records"]))
-        self.assertEqual(source["records"], product["records"], "整段 off 的源动作不需要改 IK 段")
+        self.assertEqual(source["records"], product["records"], "a source motion that is off for the whole segment needs no change to its IK section")
 
     def test_collapsing_twice_with_the_fold_is_byte_identical(self):
         output, marks, proc = whole_motion_pipeline("fold-determinism", LEG_MOTION, goal_frame=12,
@@ -430,7 +430,7 @@ class WholeMotionFoldTest(MmdmTestCase):
         graph = tmp_path("fold-determinism.ikgraph")
         again = collapse(LEG_MODEL, LEG_MOTION, second_out, "--bindings", graph)
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
-        self.assertEqual(read_bytes(second_out), first, "同一份输入两次塌陷必须逐字节相同")
+        self.assertEqual(read_bytes(second_out), first, "collapsing the same input twice must be byte for byte identical")
         print("FOLD determinism: %d bytes sha256=%s" % (len(first), sha256_file(output)))
 
 
@@ -447,7 +447,7 @@ class PureFkDisclosureTest(MmdmTestCase):
         idle = [f for f in range(0, 31) if not ik_state_at(section["records"], IK_NAME, f)]
         print("DISCLOSURE single-leg-ik.vmd: model IK live on %d frame(s) [%d..%d], off on %d frame(s) [%s]"
               % (len(live), live[0], live[-1], len(idle), ",".join(str(f) for f in idle)))
-        self.assertTrue(live and idle, "这条判据要两个集合都非空")
+        self.assertTrue(live and idle, "this criterion needs both sets to be non-empty")
 
         worst_live = max(math.dist(world_position(product[(f, ANKLE_NAME)]),
                                     world_position(no_ik[(f, ANKLE_NAME)])) for f in live)
@@ -472,16 +472,16 @@ class CounterProofTest(MmdmTestCase):
         worst_pos, worst_rot = compare_poses(source, product, "no-fold")
         self.assertGreater(worst_pos[0], 0.5, proc.stdout)
         self.assertGreater(worst_rot[0], 90.0, proc.stdout)
-        self.assertEqual(worst_pos[2], LEGACY_DRIFT_BONE, "点名：漂得最狠的是这根骨")
+        self.assertEqual(worst_pos[2], LEGACY_DRIFT_BONE, "named: this is the bone that drifts the most")
         self.assertEqual(worst_pos[1], LEGACY_DRIFT_FRAME)
         self.assertAlmostEqual(worst_pos[0], LEGACY_DRIFT_UNITS, places=6,
-                               msg="实测的漂移量变了：这条判据要么跟着更新、要么说明实现变了")
+                               msg="the measured drift changed: either this criterion follows it, or the implementation changed")
         self.assertAlmostEqual(worst_rot[0], LEGACY_DRIFT_DEGREES, places=4)
         print("COUNTER-PROOF (--pmx_ik_fold off, only frame 12 taken over): %s at frame %d drifts %.9g MMD "
               "units; %s rotates %.9g deg -- the old per-frame self check was GREEN here (%d frame checked)"
               % (worst_pos[2], worst_pos[1], worst_pos[0], LEGACY_DRIFT_ROT_BONE, worst_rot[0], check["frames"]))
         self.assertTrue(ik_state_at(parse_vmd_ik(output)["records"], IK_NAME, 20),
-                        "票 08 的行为：接管帧之外 IK 保持源动作的样子（所以消费者会解算）")
+                        "the behaviour of ticket 08: outside the taken-over frames the IK keeps the shape of the source motion (so the consumer solves it)")
 
     def test_the_counter_proof_knob_rejects_a_bad_value(self):
         graph = build_graph("bad-fold-value")
@@ -500,7 +500,7 @@ class CounterProofIsSparseOnlyTest(MmdmTestCase):
         states = sorted({ik_state_at(records, IK_NAME, frame) for frame in range(0, 31)})
         print("INERT (--frames all + --pmx_ik_fold off): sampled IK state over 0..30 = %s, ik record frames = %s"
               % (states, sorted({entry["frame"] for entry in records})))
-        self.assertEqual(states, [False], "整段都不解算那根模型自带 IK（所以消费者看到的还是纯 FK）")
+        self.assertEqual(states, [False], "that model-native IK is not solved at all for the whole segment (so the consumer still sees pure FK)")
         source = dump_world(LEG_MODEL, LEG_MOTION, "inert-src")
         product = dump_world(LEG_MODEL, output, "inert-out")
         worst_pos, worst_rot = compare_poses(source, product, "inert", skip_frames=[12])
@@ -522,8 +522,8 @@ class CounterProofIsSparseOnlyTest(MmdmTestCase):
         print("SPARSE RECIPE (--frame 12 + --pmx_ik_fold off): %d frame(s) drift, worst = %s at frame %d "
               "position=%.9g units rotation=%.9g deg -- take over a FEW frames to regression this, never an "
               "'--frames all' graph" % (len(moved), worst_pos[2], worst_pos[1], worst_pos[0], worst_rot[0]))
-        self.assertGreater(len(moved), 1, "只接管一帧却整段漂：这就是反证要用的配置")
-        self.assertEqual(worst_pos[2], LEGACY_DRIFT_BONE, "点名漂得最狠的那根骨")
+        self.assertGreater(len(moved), 1, "only one frame is taken over yet the whole segment drifts: this is the configuration the counter-evidence needs")
+        self.assertEqual(worst_pos[2], LEGACY_DRIFT_BONE, "name the bone that drifts the most")
         self.assertAlmostEqual(worst_pos[0], LEGACY_DRIFT_UNITS, places=6)
         self.assertGreater(worst_rot[0], 90.0)
 
@@ -556,7 +556,7 @@ class PmxStaysUntouchedTest(MmdmTestCase):
         after = sha256_file(model)
         print("PMX read-only run: sha256 %s -> %s (unchanged=%s), product=%d bytes"
               % (before, after, before == after, os.path.getsize(output)))
-        self.assertEqual(before, after, "整条流水线不许改 PMX 一个字节")
+        self.assertEqual(before, after, "not one byte of the PMX may be changed by the whole pipeline")
         with self.assertRaises(PermissionError):
             open(model, "wb")
         print("PMX read-only counter proof: opening it for writing raises PermissionError "
@@ -646,7 +646,7 @@ class MotionHarnessLeavesTheCallersDirectoryAloneTest(MmdmTestCase):
                                  'mmdm = os.path.join(ROOT, "build", "mmdm.exe")']),
                          "拼 ROOT+build 的地方与预期不同：%s" % builders)
         self.assertGreaterEqual(len(re.findall(r'--(?:out|output)", ', text)), 3,
-                                "没读到 --out/--output 的落点（入口被改了？）")
+                                "the landing spot of --out/--output was not read (was the entry point changed?)")
 
 
 
@@ -693,7 +693,7 @@ class InsertedLinkKeyCurvesTest(MmdmTestCase):
                         20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0, 0,
                         20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0, 0, 0])
         self.assertEqual(canonical_curve_block(DEFAULT_KEY_CURVES), golden,
-                         "本文件的规范块布局与票 25 的黄金字节不一致")
+                         "the canonical block layout of this file does not agree with the golden bytes of ticket 25")
 
     def fold_whole_motion(self, tag):
         graph = tmp_path(tag + ".ikgraph")
@@ -714,8 +714,8 @@ class InsertedLinkKeyCurvesTest(MmdmTestCase):
         source_keys = {(name, frame): rec for name, frame, rec in source}
         left_curves = record_curves(source_keys[("親", 0)])
         right_curves = record_curves(source_keys[("親", 20)])
-        self.assertNotEqual(left_curves, right_curves, "亲@0 与 親@20 的曲线相同 ⇒ 这条判据抓不住右邻优先")
-        self.assertNotEqual(right_curves, DEFAULT_KEY_CURVES, "親@20 的曲线就是默认曲线 ⇒ 抓不住右邻优先")
+        self.assertNotEqual(left_curves, right_curves, "the curves of 亲@0 and 親@20 are the same => this criterion cannot catch right-neighbour-first")
+        self.assertNotEqual(right_curves, DEFAULT_KEY_CURVES, "the curve of 親@20 is the default curve => it cannot catch right-neighbour-first")
         checked = 0
         for name, frame, rec in product:
             if (name, frame) in source_keys:
@@ -739,7 +739,7 @@ class InsertedLinkKeyCurvesTest(MmdmTestCase):
         for name, frame, rec in product:
             if name != "回転付与子":
                 continue
-            self.assertNotIn((name, frame), source_keys, "回転付与子 在源里居然有键？这份样机的前提不成立")
+            self.assertNotIn((name, frame), source_keys, "回転付与子 has keys in the source after all? the premise of this sample does not hold")
             self.assertEqual(rec[47:111], expected,
                              "回転付与子@%d 的默认曲线不对（它一条源键都没有 ⇒ 只能取默认）" % frame)
             checked += 1

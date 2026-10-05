@@ -86,7 +86,7 @@ class RecordedBytesEolTest(unittest.TestCase):
                        "tools/saba_harness/saba_dump.cpp"):
             self.assertIn(needle, table, "命中表里少了被钉的对象：%s" % needle)
         self.assertTrue(any(path.startswith("assets/oracle/") and path.endswith("oracle.jsonl")
-                            for path in table), "命中表里少了 oracle 资产")
+                            for path in table), "the oracle asset is missing from the hit table")
 
     def test_the_small_tree_is_green_before_injection(self):
         bad, _table = self.guard.problems(self.root)
@@ -95,7 +95,7 @@ class RecordedBytesEolTest(unittest.TestCase):
     def test_ii_dropping_the_rule_reds_and_names_the_paths(self):
         self._write("assets/oracle/.gitattributes", "# 规则被抽掉了\n")
         bad, _table = self.guard.problems(self.root)
-        self.assertTrue(bad, "规则抽掉了却没红")
+        self.assertTrue(bad, "the rule was pulled out and it did not go red")
         joined = "\n".join(bad)
         self.assertIn("assets/oracle/sample/oracle.jsonl", joined, "红的话必须点名具体路径：\n" + joined)
         self.assertIn("assets/oracle/sample/provenance.json", joined, joined)
@@ -138,7 +138,7 @@ class RecordedBytesEolTest(unittest.TestCase):
     def test_v_an_empty_list_reds(self):
         self.guard.RECORDED = []
         bad, _table = self.guard.problems(self.root)
-        self.assertTrue(bad, "空清单居然绿了")
+        self.assertTrue(bad, "an empty manifest went green")
         self.assertIn("the registry is empty", "\n".join(bad))
 
     def test_vi_the_recorded_profile_carries_the_new_field_set_with_crlf(self):
@@ -151,11 +151,11 @@ class RecordedBytesEolTest(unittest.TestCase):
         with open(path, "rb") as handle:
             raw = handle.read()
         self.assertNotIn(b"\n", raw.replace(b"\r\n", b""),
-                         "profiles/stable.json 里混了裸 LF：检出字节随平台变，记账的 sha 也跟着变")
-        self.assertIn(b"\r\n", raw, "profiles/stable.json 的检出字节不是 CRLF")
+                         "profiles/stable.json has bare LF mixed in: the checked-out bytes vary with the platform and so does the recorded sha")
+        self.assertIn(b"\r\n", raw, "the checked-out bytes of profiles/stable.json are not CRLF")
         document = json.loads(raw.decode("utf-8"))
         self.assertEqual(document["schema"], "mmdm.physics.profile/2",
-                         "被记账的字节不是新字段集的字节（schema 还停在旧版）")
+                         "the recorded bytes are not the bytes of the new field set (the schema is still on the old version)")
         self.assertEqual(document["version"], "2.0.0")
         self.assertEqual(sorted(document.keys()),
                          sorted(["schema", "name", "version", "notes", "frame_rate", "substeps", "gravity",
@@ -169,7 +169,7 @@ class RecordedBytesEolTest(unittest.TestCase):
         # 反证：行尾一换，被记账的那个 sha 就换 —— 这条规则对它不是空转。
         self.assertNotEqual(hashlib.sha256(raw).hexdigest(),
                             hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest(),
-                            "行尾变了而 sha 没变：这条规则对这份文件没有分辨力")
+                            "the line endings changed and the sha did not: this rule has no resolving power for this file")
 
 
 if __name__ == "__main__":

@@ -231,11 +231,11 @@ class TheSameSourceLinksToTheSameBytesTest(unittest.TestCase):
         """反证的替身：给判据两个**不同**的摘要，它必须红并点名是哪个 exe（否则它只会比相等）。"""
         same = {common.CLI_BUILD_NAME: "a" * 64}
         self.assertEqual([], comparison_problems(same, dict(same), [common.CLI_BUILD_NAME]),
-                         "正控不成立：两个相同的摘要竟然被判红")
+                         "the positive control does not hold: two identical digests were judged red")
         other = {common.CLI_BUILD_NAME: "b" * 64}
         problems = comparison_problems(same, other, [common.CLI_BUILD_NAME])
         joined = "\n".join(problems)
-        self.assertTrue(problems, "两个不同的摘要被判成相同：这条判据没有分辨力")
+        self.assertTrue(problems, "two different digests were judged the same: this criterion has no resolving power")
         self.assertIn(common.CLI_BUILD_NAME, joined, joined)
 
 

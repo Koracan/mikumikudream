@@ -442,8 +442,7 @@ class Mode2AngularGuardTest(unittest.TestCase):
         result = report(self, self.model, measure(self.model, self.off, window),
                         "真资产 + lamb-long 帧 0..%d（预滚关闭 = 反证）" % TRANSIENT_FRAMES)
         self.assertGreater(len(result["violations"]), 0,
-                           "预滚关闭那一跑在暂态窗口里一个越界都没有了：反证失效，"
-                           "要么动作/资产换了，要么判据量错了")
+                           "the run with the preroll disabled has not one out-of-range left in the transient window: the counter-evidence is broken -- either the motion or the asset changed, or the criterion measures the wrong thing")
         worst = result["violations"][0]
         self.assertGreater(math.degrees(worst["excess"]), ANGLE_ALLOWANCE_DEG,
                            "反证里最坏那条并没有越过余量：%s" % describe(self.model, worst))
@@ -505,14 +504,14 @@ class Mode2AngularGuardTest(unittest.TestCase):
                       if ANGULAR_MODE in (self.model["rigid_bodies"][joint["rigid_body_a"]]["mode"],
                                           self.model["rigid_bodies"][joint["rigid_body_b"]]["mode"])]
         self.assertEqual(sorted(joint["name"] for joint in judged), sorted(containing),
-                         "判的关节与「含 mode 2」的关节对不上")
+                         "the joints being judged do not match the joints that carry mode 2")
         self.assertEqual(len(judged), 35, "含 mode 2 的关节数变了：%d" % len(judged))
-        self.assertLess(len(judged), len(self.model["joints"]), "全部关节都被这条判了，判据越界")
+        self.assertLess(len(judged), len(self.model["joints"]), "every joint is judged by this one, so the criterion is out of range")
         result = measure(self.model, self.preroll, (0, END))
         self.assertEqual(result["measured"], len(self.preroll) * len(judged),
-                         "样本数应当是 帧数 × 含 mode 2 的关节数")
+                         "the sample count must be the frame count x the number of joints carrying mode 2")
         self.assertEqual(result["skipped"], len(self.model["joints"]) - len(judged),
-                         "「不判」的关节数对不上")
+                         "the number of joints that are not judged does not match")
 
 
 if __name__ == "__main__":

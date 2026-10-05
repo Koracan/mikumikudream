@@ -475,7 +475,7 @@ class TheInternalEntriesAreCallableButNotListedTest(unittest.TestCase):
 
     def test_there_is_at_least_one_internal_entry_to_judge(self):
         self.assertTrue(self.internal,
-                        "声明表里一个内部入口都没有：这条判据判不了「内部入口仍可被调用」")
+                        "the declaration table holds not one internal entry: this criterion cannot judge that the internal entries are still callable")
 
     def test_no_internal_entry_is_in_the_list(self):
         listed = [name for name, _params in self.internal if name in self.listed]
@@ -655,7 +655,7 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
                 proc = run_gui("--help", name)
                 extra = rendered_params(proc.stdout) + ["not_declared"]
                 problems = set_problems(params, extra, "入口 %r 的参数表（多渲染了一个）" % name)
-                self.assertTrue(problems, "多渲染一个参数之后双向判定还是绿的 ⇒ 它是空转的")
+                self.assertTrue(problems, "after rendering one more parameter the two-way verdict is still green => it is vacuous")
                 self.assertIn("not_declared", " ".join(problems))
 
 
@@ -698,7 +698,7 @@ class TheEntryAndTheOldSpellingAreOneImplementationTest(unittest.TestCase):
             old_bytes = handle.read()
         problem = same_run_problem(new_form, old_form, "mmdm_gui screenshot", "mmdm_gui --screenshot")
         self.assertIsNone(problem, problem)
-        self.assertEqual(new_bytes, old_bytes, "两种拼写落下的 PNG 字节不同 ⇒ 它们不是同一份实现")
+        self.assertEqual(new_bytes, old_bytes, "the two spellings produce different PNG bytes => they are not one and the same implementation")
 
     def test_the_version_entry_reports_the_facts_the_two_programs_share(self):
         proc = run_gui("version")
@@ -713,17 +713,17 @@ class TheEntryAndTheOldSpellingAreOneImplementationTest(unittest.TestCase):
                              encoding="utf-8", errors="replace", timeout=600, cwd=ROOT)
         self.assertEqual(cli.returncode, 0, text_of(cli))
         self.assertEqual(verbatim_version(proc.stdout), verbatim_version(cli.stdout),
-                         "两个程序报的工具版本不是同一个（那一条事实只有一个来源）")
+                         "the two programs report different tool versions (that one fact has a single source)")
 
     def test_a_one_character_drift_between_the_two_spellings_would_be_red(self):
         new_form = run_gui("version")
         old_form = run_gui("--version")
         self.assertIsNone(same_run_problem(new_form, old_form, "新形态", "旧拼写"),
-                          "控制组（两条命令行此刻相同）本来就红 ⇒ 这条判定没有分辨力")
+                          "the control group (the two command lines are identical right now) is red to begin with => this verdict has no resolving power")
         drifted = subprocess.CompletedProcess(new_form.args, new_form.returncode,
                                               (new_form.stdout or "") + "x", new_form.stderr)
         problem = same_run_problem(drifted, old_form, "新形态（多一个字节）", "旧拼写")
-        self.assertIsNotNone(problem, "两条命令行差一个字节之后判据还是绿的 ⇒ 它是空转的")
+        self.assertIsNotNone(problem, "after the two command lines differ by one byte the criterion is still green => it is vacuous")
         self.assertIn("不是同一份", problem)
 
 

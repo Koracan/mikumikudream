@@ -132,9 +132,9 @@ def require_mmd_truth():
 class FixtureIsolationTest(unittest.TestCase):
     def test_fixture_bytes_are_the_pinned_ones(self):
         self.assertEqual(sha256_file(MODEL), MODEL_SHA256,
-                         "append-translate.pmx 的字节变了：解析解与真值都必须重新推")
+                         "the bytes of append-translate.pmx changed: both the parse solution and the ground truth have to be derived again")
         self.assertEqual(sha256_file(MOTION), MOTION_SHA256,
-                         "append-translate.vmd 的字节变了：解析解与真值都必须重新推")
+                         "the bytes of append-translate.vmd changed: both the parse solution and the ground truth have to be derived again")
 
     def test_pmx_isolates_the_translation_append_bit(self):
         walker = C3C5.PmxWalker(C3C5.read_bytes(MODEL), "append-translate.pmx").walk_to_bones()
@@ -148,17 +148,17 @@ class FixtureIsolationTest(unittest.TestCase):
             self.assertEqual(bone["parent"], by_name[ROOT_BONE]["index"],
                              name + " 的层次父必须是 全ての親（否则层级继承也能解释位移）")
         control = by_name[CONTROL]
-        self.assertFalse(control["flags"] & 0x0300, "対照 骨不能有任何付与标记（内部负控）")
-        self.assertIsNone(control["append"], "対照 骨的付与字段根本不该被写出")
+        self.assertFalse(control["flags"] & 0x0300, "the control bone must not carry any 付与 marker at all (internal negative control)")
+        self.assertIsNone(control["append"], "the 付与 field of the control bone must not be written out at all")
         for name in (ROOT_BONE, PARENT):
             self.assertIsNone(by_name[name]["append"], name + " 自己不吃付与（两种口径同解）")
 
     def test_motion_drives_only_the_append_parent(self):
         tracks = track(read_vmd_bone_keys(MOTION))
-        self.assertEqual(sorted(tracks), [PARENT], "VMD 里只能有付与親 一条轨（子骨 0 键的隔离）")
+        self.assertEqual(sorted(tracks), [PARENT], "the VMD may only carry the one 付与親 track (isolation of the 0 keys of the child bone)")
         keys = sorted(tracks[PARENT], key=lambda key: key["frame"])
         self.assertEqual([key["frame"] for key in keys], list(range(LAST_FRAME + 1)),
-                         "付与親 必须是逐帧稠密键（插值不参与求值）")
+                         "付与親 must be a per-frame dense key (interpolation does not take part in the evaluation)")
         for key in keys:
             self.assertAlmostEqual(key["position"][0], PER_FRAME_X * key["frame"], places=5,
                                    msg="付与親 帧 %d 的动画平移 x" % key["frame"])
@@ -209,7 +209,7 @@ class EvalAppendTranslateTest(unittest.TestCase):
         self.assertAlmostEqual(displacement[CHILD_HALF], 4.5, delta=POS_TOL)
         self.assertAlmostEqual(displacement[CONTROL], 0.0, delta=POS_TOL)
         self.assertGreater(abs(displacement[CHILD_HALF] - displacement[PARENT]), 1.0,
-                           "子2 的位移必须明显**不等于**付与親的位移（否则「率读成 1.0」就分辨不出来）")
+                           "the displacement of 子2 must be clearly **not equal to** the displacement of 付与親 (otherwise 'the rate was read as 1.0' cannot be told apart)")
         self.assertAlmostEqual(displacement[CHILD_HALF], 0.5 * displacement[PARENT], delta=POS_TOL)
 
     def test_children_do_not_drift_in_the_other_axes(self):
@@ -228,9 +228,9 @@ class EvalAppendTranslateTest(unittest.TestCase):
         with open(provenance_path, encoding="utf-8") as handle:
             provenance = json.load(handle)
         self.assertEqual(provenance["model"]["0"]["sha256"], sha256_file(MODEL),
-                         "真值采集时用的 PMX 与本仓库的样机不是同一份字节 ⇒ 不能拿来对账")
+                         "the PMX used when the ground truth was collected is not the same bytes as the sample in this repository => it cannot be used for the reconciliation")
         self.assertEqual(provenance["motion"]["sha256"], sha256_file(MOTION),
-                         "真值采集时用的 VMD 与本仓库的样机不是同一份字节 ⇒ 不能拿来对账")
+                         "the VMD used when the ground truth was collected is not the same bytes as the sample in this repository => it cannot be used for the reconciliation")
         self.assertEqual(provenance["mmd_version"], "MikuMikuDance v9.32 x64")
         truth = load_world_positions(truth_path)
         worst = 0.0
@@ -244,7 +244,7 @@ class EvalAppendTranslateTest(unittest.TestCase):
             samples += 1
             if deviation > worst:
                 worst, worst_key = deviation, (frame, name)
-        self.assertEqual(samples, len(BONES) * (LAST_FRAME + 1), "真值的 (帧, 骨) 覆盖不全")
+        self.assertEqual(samples, len(BONES) * (LAST_FRAME + 1), "the (frame, bone) coverage of the ground truth is not complete")
         self.assertLess(worst, POS_TOL,
                         "与真实 MMD v9.32 的最大世界位置差 %.3e（在 %s）超过 %.1e" % (worst, worst_key, POS_TOL))
 
@@ -285,7 +285,7 @@ class BakeAppendReverseTransformTest(unittest.TestCase):
         self.assertIn(PARENT, self.tracks)
         keys = sorted(self.tracks[PARENT], key=lambda key: key["frame"])
         self.assertEqual([key["frame"] for key in keys], list(range(LAST_FRAME + 1)),
-                         "付与親 是纯 FK 骨：沿用源动作自己的键（31 个稠密键）")
+                         "付与親 is a pure FK bone: it keeps the keys of the source motion itself (31 dense keys)")
         for key in keys:
             self.assertAlmostEqual(key["position"][0], PER_FRAME_X * key["frame"], places=5,
                                    msg="付与親 帧 %d 的动画平移必须原样保留（消费者要用它算付与）" % key["frame"])

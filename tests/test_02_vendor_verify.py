@@ -88,8 +88,8 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
         self.assertIn("[OK] 参考源", out)
         found = re.search(r"sha256  : ([0-9a-f]{64})（pin ([0-9a-f]{64})）", out)
         self.assertTrue(found, "要把实测 sha256 与 pin 一起打出来：\n" + out)
-        self.assertEqual(found.group(1), found.group(2), "实测值与 pin 必须逐字符相等")
-        self.assertEqual(len(found.group(1)), 64, "sha256 是 64 个十六进制字符")
+        self.assertEqual(found.group(1), found.group(2), "the measured value and the pin must be equal character by character")
+        self.assertEqual(len(found.group(1)), 64, "a sha256 is 64 hexadecimal characters")
 
     def test_alembic_and_imath_verify_are_green(self):
         require_or_skip(self, "alembic")
@@ -141,7 +141,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         mutated = re.sub(r'NANOEM_SHA = "([0-9a-f]{40})"',
                          lambda m: 'NANOEM_SHA = "%s"' % ("0" * 39 + ("1" if m.group(1)[-1] != "1" else "2")),
                          text, count=1)
-        self.assertNotEqual(mutated, text, "没改到 NANOEM_SHA？那这条反证不成立")
+        self.assertNotEqual(mutated, text, "NANOEM_SHA was not changed? then this counter-evidence does not hold")
         script = os.path.join(tree, NANOEM)
         write(script, mutated)
         vendor = os.path.join(ROOT, "third_party", "nanoem")
@@ -162,7 +162,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         mutated = re.sub(r'TGZ_SHA256 = "([0-9a-f]{64})"',
                          lambda m: 'TGZ_SHA256 = "%s"' % ("f" * 63 + ("0" if m.group(1)[-1] != "0" else "1")),
                          text, count=1)
-        self.assertNotEqual(mutated, text, "没改到 TGZ_SHA256？那这条反证不成立")
+        self.assertNotEqual(mutated, text, "TGZ_SHA256 was not changed? then this counter-evidence does not hold")
         script = os.path.join(tree, BULLET)
         write(script, mutated)
         vendor = os.path.join(ROOT, "third_party", "bullet-2.76")
@@ -203,7 +203,7 @@ class VendorLocatorSkipContractTest(unittest.TestCase):
                     self.assertIn("candidates searched", text)
                     for _label, path in vendor_refs.vendor_candidates(lonely):
                         self.assertIn(path, text, "skip 理由里少了候选路径：%s" % path)
-                    self.assertIn("mise run fetch_vendor_refs", text, "skip 理由里必须有取回命令")
+                    self.assertIn("mise run fetch_vendor_refs", text, "the skip reason must carry the fetch-back command")
 
     def test_an_explicit_vendor_dir_that_does_not_exist_is_red(self):
         bogus = os.path.join(TMP, "no-such-vendor-root")

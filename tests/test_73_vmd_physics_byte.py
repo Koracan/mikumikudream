@@ -156,7 +156,7 @@ class FixtureCarriesANonZeroPhysicsByteTest(unittest.TestCase):
         doctored = bytearray(source)
         doctored[entry["byte63_offset"]] = 0
         self.assertEqual(entry["byte63_offset"], first_difference(bytes(source), bytes(doctored)),
-                         "反证的第一次差异不在被改的那一字节上 —— 这条判据的分辨力没有落在 byte 63")
+                         "the first difference of the counter-evidence is not on the byte that was changed -- the resolving power of this criterion did not land on byte 63")
         write_bytes(os.path.join(WORK, "doctored-byte63.vmd"), bytes(doctored))
         self.assertNotEqual(bytes(source), bytes(doctored),
                             "把 %s@%d 的 byte 63 改成 0，字节流却没变" % (entry["name"], entry["frame"]))
@@ -202,15 +202,15 @@ class BakedProductsWriteZeroThereTest(unittest.TestCase):
         self.assertTrue(physics, "产物里没有物理骨 %r 的键：%r"
                         % (sorted(self.physics_bones), sorted({e["name"] for e in entries})))
         self.assertTrue(others, "产物里没有非物理骨的键：%r" % sorted({e["name"] for e in entries}))
-        self.assertEqual([], [e for e in physics if e["value"] != 0], "物理骨的键带非 0 byte 63")
-        self.assertEqual([], [e for e in others if e["value"] != 0], "非物理骨的键带非 0 byte 63")
+        self.assertEqual([], [e for e in physics if e["value"] != 0], "the keys of a physics bone carry a non-zero byte 63")
+        self.assertEqual([], [e for e in others if e["value"] != 0], "the keys of a non-physics bone carry a non-zero byte 63")
         print("[t73] single-body-drop_baked.vmd：物理骨键 %d（%r）/ 非物理骨键 %d（%r），byte 63 全 0"
               % (len(physics), sorted({e["name"] for e in physics}), len(others),
                  sorted({e["name"] for e in others})))
 
     def test_the_zero_pin_goes_red_when_one_key_carries_something_else(self):
         self.assertEqual([], byte63_problem_lines(self.drop_product),
-                         "控制组（未改动的产物）本来就红：这条判据没有分辨力")
+                         "the control group (the unmodified product) is red to begin with: this criterion has no resolving power")
         doctored_path = os.path.join(self.drop_dir, "doctored_baked.vmd")
         doctored = bytearray(read_bytes(self.drop_product))
         entry = byte63_entries(self.drop_product)[0]

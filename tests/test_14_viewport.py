@@ -146,7 +146,7 @@ class ViewportDataPathTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, "数据路径出口必须 rc=0：\n%s" % blob)
         self.assertIsNotNone(data, "没有解析到 JSON（%s）：\n%s" % (path, blob))
         self.assertEqual(data["schema"], DUMP_SCHEMA)
-        self.assertEqual(data["instance_count"], 2, "票面要求**两个**实例各自摆位")
+        self.assertEqual(data["instance_count"], 2, "the ticket asks for **two** instances each placed on its own")
         self.assertEqual(len(data["instances"]), 2)
         self.assertEqual(len(data["view"]), 16)
         self.assertEqual(len(data["projection"]), 16)
@@ -163,7 +163,7 @@ class ViewportDataPathTest(unittest.TestCase):
             self.assertGreater(instance["vertex_count"], 0)
             self.assertGreater(instance["triangle_count"], 0)
             self.assertEqual(len(instance["vertices"]), instance["vertex_count"],
-                             "--print-vertices 0 = 全打")
+                             "--print-vertices 0 = print all")
         self.assertIn("fingerprint=", proc.stdout, "报告行里必须有指纹：\n%s" % blob)
 
     def test_dump_vertices_are_the_same_skinning_result_as_dump_bones_vertices(self):
@@ -177,7 +177,7 @@ class ViewportDataPathTest(unittest.TestCase):
                       "--end", str(frame), "--output", cli_out, "--vertices", cli_vertices)
         self.assertEqual(cli.returncode, 0, "dump_bones 必须绿：\n%s" % text_of(cli))
         rows = [json.loads(line) for line in open(cli_vertices, "r", encoding="utf-8") if line.strip()]
-        self.assertEqual(len(rows), frame + 1, "start..end 每帧一行")
+        self.assertEqual(len(rows), frame + 1, "one line per frame over start..end")
         last = rows[-1]
         self.assertEqual(last["frame"], frame)
         expected = [v for v in last["v"]]
@@ -198,13 +198,13 @@ class ViewportDataPathTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         first, second = data["instances"][0], data["instances"][1]
         self.assertNotEqual(first["transform"], second["transform"],
-                            "两个实例的变换必须不同（票面：各自摆位）")
+                            "the transforms of the two instances must differ (the ticket: each placed on its own)")
         self.assertEqual(first["model_matrix"],
                          [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
-                         "实例 0 是单位变换时 model_matrix 必须**逐位**是单位阵")
+                         "when instance 0 has the identity transform, model_matrix must be the identity matrix bit for bit")
         p0 = [v[:3] for v in first["vertices"]]
         p1 = [v[:3] for v in second["vertices"]]
-        self.assertNotEqual(p0, p1, "两个实例的顶点必须不同（同一个 PMX 两处摆放）")
+        self.assertNotEqual(p0, p1, "the vertices of the two instances must differ (the same PMX placed twice)")
         worst_shift = max(max(abs(f32(a[k] + (12.0 if k == 0 else 0.0)) - b[k]) for k in range(3))
                           for a, b in zip(p0, p1))
         self.assertLessEqual(worst_shift, 1e-6, "实例 1 不是实例 0 平移 +12（最大偏差 %g）" % worst_shift)
@@ -224,7 +224,7 @@ class ViewportDataPathTest(unittest.TestCase):
                         for k in range(3)) for a, b in zip(p0, p1))
         self.assertLessEqual(worst, 1e-3, "旋转实例的 model_matrix 与顶点不一致（最大偏差 %g）" % worst)
         self.assertNotEqual([round(v, 3) for v in p0[0]], [round(v, 3) for v in p1[0]],
-                            "绕 Y 转 90° 之后顶点应当明显不同")
+                            "after a 90 degree turn about Y the vertices must differ clearly")
 
     def test_fingerprint_is_the_sha256_of_the_dumped_vertex_bytes(self):
         proc, data, _path = dump_json("fingerprint.json", "--print-vertices", "0")
@@ -251,9 +251,9 @@ class ViewportDataPathTest(unittest.TestCase):
         rows = [json.loads(line) for line in open(out, "r", encoding="utf-8") if line.strip()]
         self.assertEqual(len(rows), 1)
         self.assertEqual(data["view"], rows[0]["view"],
-                         "视口的 view 不是 camera_dump --aspect 给的那一份（票 04 的唯一实现）")
+                         "the view of the viewport is not the one camera_dump --aspect gives (the single implementation of ticket 04)")
         self.assertEqual(data["projection"], rows[0]["projection"],
-                         "视口的 projection 不是 camera_dump --aspect 给的那一份")
+                         "the projection of the viewport is not the one camera_dump --aspect gives")
         for key in ("distance", "fov", "perspective"):
             self.assertEqual(data["camera"][key], rows[0][key])
         self.assertEqual([round(v, 6) for v in data["camera"]["look_at"]],
@@ -283,7 +283,7 @@ class ViewportDataPathTest(unittest.TestCase):
         self.assertAlmostEqual(wide["aspect"], 1280.0 / 800.0, places=5)
         self.assertAlmostEqual(tall["aspect"], 640.0 / 480.0, places=5)
         self.assertNotEqual(wide["projection"], tall["projection"],
-                            "换了宽高比，投影矩阵必须跟着变（相机矩阵是渲染细节，语义参数不变）")
+                            "with a changed aspect ratio the projection matrix must change too (the camera matrix is a rendering detail, the semantic parameters do not change)")
         self.assertEqual([round(v, 6) for v in wide["camera"]["look_at"]],
                          [round(v, 6) for v in tall["camera"]["look_at"]])
 
@@ -302,10 +302,10 @@ class ViewportInjectionTest(unittest.TestCase):
         self.assertIn("MMDM_VIEWPORT_CORRUPT_VERTEX", proc_b.stdout,
                       "注入是**测试用的偏离**，必须在日志里说出来：\n%s" % proc_b.stdout)
         self.assertNotEqual(clean["fingerprint"], dirty["fingerprint"],
-                            "改了一个蒙皮顶点，指纹（= 上传字节的 sha256）必须跟着变")
+                            "after one skinned vertex is changed the fingerprint (= the sha256 of the uploaded bytes) must change too")
         self.assertEqual(clean["instances"][0]["vertex_count"], dirty["instances"][0]["vertex_count"])
         self.assertEqual(clean["instances"][1], dirty["instances"][1],
-                         "注入只该动被点名的那一个实例")
+                         "the injection must move only the one instance that was named")
         before = clean["instances"][0]["vertices"]
         after = dirty["instances"][0]["vertices"]
         changed = [i for i, (a, b) in enumerate(zip(before, after)) if a != b]
@@ -421,7 +421,7 @@ class ViewportRenderModeTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0,
                             "offscreen 下拿不到 RHI ⇒ 必须失败（不许假装画过了）：\n%s" % blob)
         self.assertIn("has no RHI at all", blob, "必须点名顶层窗口没有 RHI：\n%s" % blob)
-        self.assertFalse(os.path.exists(shot), "失败时不许留下半个 PNG")
+        self.assertFalse(os.path.exists(shot), "on failure it must not leave half a PNG behind")
 
     def test_the_two_shapes_are_two_entries_and_each_takes_only_its_own(self):
         #   旧形态里这条判决是「两个模式开关不能同时用」。新形态里同一件事由**入口**天然给出：

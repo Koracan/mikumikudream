@@ -214,7 +214,7 @@ class LoopClosedTest(unittest.TestCase):
         self.assertEqual(self.proc.returncode, 0, dump_text(self.proc))
         hit = self.result["handle_hit"]
         self.assertTrue(hit["ok"], "命中根本没跑起来：%s" % hit["error"])
-        self.assertTrue(hit["hit"], "没有抓住任何手柄（票 18 要的就是鼠标真的抓住了红箭头）")
+        self.assertTrue(hit["hit"], "it did not grab any handle (what ticket 18 asks for is the mouse really grabbing the red arrow)")
         self.assertEqual(hit["handle"], "rotate_x",
                          "抓到的不是测试按几何重算出来的那一根（像素 %r）" % (self.grab_from,))
         self.assertLess(hit["distance"], 1.0, "抓握像素不在手柄上（距 %.4f 像素）" % hit["distance"])
@@ -225,14 +225,14 @@ class LoopClosedTest(unittest.TestCase):
         after = self.result["upload_after"]
         self.assertEqual(before["instance0_vertex_sha256"],
                          self.source_dump["instances"][0]["vertex_bytes_sha256"],
-                         "编辑**之前**要上传的那批字节与独立生产者（--viewport-dump 的源动作）不一致")
-        self.assertTrue(self.result["upload_changed"], "编辑之后上传的字节没变（闭环断了）")
+                         "the bytes to be uploaded **before** the edit differ from the independent producer (the source motion of --viewport-dump)")
+        self.assertTrue(self.result["upload_changed"], "the uploaded bytes did not change after the edit (the closed loop is broken)")
         self.assertNotEqual(after["instance0_vertex_sha256"], before["instance0_vertex_sha256"])
         self.assertNotEqual(after["fingerprint"], before["fingerprint"])
-        self.assertEqual(after["vertex_bytes"], before["vertex_bytes"], "顶点字节数不该变（几何形状没变）")
+        self.assertEqual(after["vertex_bytes"], before["vertex_bytes"], "the vertex byte count must not change (the geometry did not change)")
         request = self.result["edit_request"]
         self.assertTrue(request["has_rotation"])
-        self.assertFalse(request["has_translation"], "rotate 手柄不该写平移分量")
+        self.assertFalse(request["has_translation"], "the rotate handle must not write the translation component")
         written = ",".join(repr(float(v)) for v in request["transform"]["rotate"])
         cli = run_cli("motion_set_key", "--model", MODEL, "--motion", MOTION, "--output", self.cli_product,
                       "--bone", BONE, "--frame", str(MOTION_FRAME), "--rotation", written)
@@ -240,16 +240,15 @@ class LoopClosedTest(unittest.TestCase):
         product = viewport_dump("loop-cli.json", MODEL, self.cli_product, MOTION_FRAME)
         self.assertEqual(after["instance0_vertex_sha256"],
                          product["instances"][0]["vertex_bytes_sha256"],
-                         "上传给渲染的那批字节 != 独立生产者（CLI 产物重新求值）在**同一帧**给出的那一批："
-                         "「画面跟着动」的无头判据就是这条")
+                         "the bytes uploaded for rendering != the batch the independent producer (re-evaluating the CLI product) gives on the **same frame**: this is the headless criterion for 'the picture follows'")
         self.assertEqual(after["camera_matrix_sha256"], product["camera_matrix_sha256"],
-                         "会话相机与 --viewport-dump 的相机矩阵不是同一份")
+                         "the session camera and the camera matrix of --viewport-dump are not the same one")
 
     def test_the_grab_is_the_pixel_the_test_computed(self):
         camera = self.probe["camera"]
         candidates = expected_candidates(self.hit, camera["view"], camera["projection"], 1280, 800)
         winner, _ = expected_decision(candidates, self.grab_from[0], self.grab_from[1], 8.0)
-        self.assertIsNotNone(winner, "测试自己重算的结果说这个像素没命中（测试挑错了像素）")
+        self.assertIsNotNone(winner, "the test's own recomputation says this pixel is not hit (the test picked the wrong pixel)")
         self.assertEqual(winner["name"], "rotate_x")
         self.assertEqual(self.dump["results"][1]["px"], self.grab_from[0])
         self.assertEqual(self.dump["results"][1]["py"], self.grab_from[1])
@@ -276,7 +275,7 @@ class HandleHitTest(unittest.TestCase):
 
     def test_every_candidate_matches_an_independent_recomputation(self):
         for recomputed, reported in zip(self.translate_candidates, self.translate_hit["candidates"]):
-            self.assertEqual(recomputed["name"], reported["name"], "候选顺序/名字不一致")
+            self.assertEqual(recomputed["name"], reported["name"], "the candidate order/names do not match")
             if recomputed.get("axis") is None:
                 continue
             self.assertFalse(reported["degenerate"], "%s 被实现判成退化，测试重算说不是" % reported["name"])
@@ -292,10 +291,10 @@ class HandleHitTest(unittest.TestCase):
 
     def test_a_near_parallel_axis_is_short_and_not_normalised(self):
         lengths = {c["name"]: c["length"] for c in self.translate_candidates if c.get("axis")}
-        self.assertGreater(lengths["translate_x"], 88.0, "x 轴应当接近手柄的满长（90 像素）")
+        self.assertGreater(lengths["translate_x"], 88.0, "the x axis should be close to the full length of the handle (90 pixels)")
         self.assertGreater(lengths["translate_y"], 88.0)
         self.assertLess(lengths["translate_z"], 6.0,
-                        "z 轴几乎与视线平行 ⇒ 屏幕线段必须被透视缩短（不许归一化成 90 像素的箭头）")
+                        "the z axis is almost parallel to the line of sight => the screen segment must be shortened by perspective (it must not be normalised into a 90-pixel arrow)")
 
     def test_hit_and_miss_pixels_agree_with_the_independent_decision(self):
         first, second = self.translate_candidates[0], self.translate_candidates[1]
@@ -336,7 +335,7 @@ class HandleHitTest(unittest.TestCase):
         hit = dump["results"][1]["handle_hit"]
         winner, _ = expected_decision(self.rotate_candidates, ring[0], ring[1],
                                      self.rotate_hit["tolerance_pixels"])
-        self.assertEqual(winner["name"], "rotate_view", "测试自己重算的胜者不是外圈（挑错像素了）")
+        self.assertEqual(winner["name"], "rotate_view", "the winner of the test's own recomputation is not the outer ring (it picked the wrong pixel)")
         self.assertEqual(hit["handle"], "rotate_view")
 
     def test_injection_that_always_returns_the_nearest_is_caught_and_named(self):
@@ -383,22 +382,22 @@ class KeyingTest(unittest.TestCase):
         baseline = self.scrub["pose_after_sha256"]
         self.assertTrue(baseline)
         self.assertNotEqual(self.setkey["pose_before_sha256"], self.setkey["pose_after_sha256"],
-                            "打键之后那一帧的姿态没变 —— 编辑不可见")
+                            "the pose of that frame did not change after keying -- the edit is not visible")
         self.assertTrue(self.setkey["pose_changed"])
         self.assertTrue(self.setkey["upload_changed"])
         self.assertNotEqual(self.setkey["upload_before"]["fingerprint"],
                             self.setkey["upload_after"]["fingerprint"])
-        self.assertEqual(self.delkey["pose_after_sha256"], baseline, "删键之后姿态没恢复（逐位）")
+        self.assertEqual(self.delkey["pose_after_sha256"], baseline, "the pose did not come back after deleting the key (bit for bit)")
         self.assertEqual(self.delkey["upload_after"]["fingerprint"],
                          self.setkey["upload_before"]["fingerprint"],
-                         "删键之后上传的字节没回到打键之前那一批（逐位）")
+                         "the uploaded bytes did not go back to the batch from before keying (bit for bit)")
         self.assertEqual(self.delkey["upload_after"]["instance0_vertex_sha256"],
                          self.setkey["upload_before"]["instance0_vertex_sha256"])
 
     def test_the_delete_product_is_the_source_file_itself(self):
         self.assertEqual(self.delkey["edit"]["status"], "ok", self.delkey["edit"]["problem"])
         self.assertEqual(self.delkey["edit"]["product_sha256"], sha256_file(MOTION),
-                         "删键之后的产物与源文件不是同一份字节")
+                         "the product after deleting the key is not the same bytes as the source file")
 
     def test_keypose_keys_what_you_see_and_changes_nothing(self):
         ops = ["scrub:%d" % POSE_FRAME, "keypose:%s:%d" % (BONE, POSE_FRAME),
@@ -408,9 +407,9 @@ class KeyingTest(unittest.TestCase):
         scrub, keypose, delkey = dump["results"]
         self.assertEqual(keypose["edit"]["status"], "ok", keypose["edit"]["problem"])
         self.assertEqual(keypose["pose_before_sha256"], keypose["pose_after_sha256"],
-                         "打键改变了你看得见的东西（键空间 vs 解算空间的换算错了）")
+                         "keying changed the thing you can see (the key space vs the solver space conversion is wrong)")
         self.assertEqual(keypose["bone_world_before"], keypose["bone_world_after"])
-        self.assertFalse(keypose["upload_changed"], "姿态没变，上传的字节就不该变")
+        self.assertFalse(keypose["upload_changed"], "if the pose did not change, the uploaded bytes must not change either")
         rest_path = os.path.join(TMP, "rest.jsonl")
         rest = run_cli("dump_bones", "--model", MODEL, "--start", "0", "--end", "0",
                        "--output", rest_path)
@@ -456,7 +455,7 @@ class WindowModeTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0, text)
         self.assertIn("RHI", text)
         self.assertIn("drew NOT ONE PIXEL", text)
-        self.assertFalse(os.path.exists(shot), "失败时不许留下半个 PNG")
+        self.assertFalse(os.path.exists(shot), "on failure it must not leave half a PNG behind")
 
     def test_the_shot_parameter_belongs_to_the_window_entry_only(self):
         #   互斥不再靠一张手抄的清单：那个参数只有真窗口那个入口声明，于是别的入口点名拒绝它。
@@ -576,13 +575,13 @@ class KeySpaceAnchorTest(unittest.TestCase):
     def test_a_translate_drag_moves_the_bone_along_its_axis_only(self):
         self.assertEqual(self.proc.returncode, 0, dump_text(self.proc))
         result = self.result
-        self.assertEqual(result["bone_name"], HEAD_BONE, "拖的不是测试点名的那根骨")
+        self.assertEqual(result["bone_name"], HEAD_BONE, "the drag did not move the bone the test named")
         self.assertTrue(result["edit_request"]["has_translation"])
-        self.assertFalse(result["edit_request"]["has_rotation"], "translate 手柄不该写旋转")
+        self.assertFalse(result["edit_request"]["has_rotation"], "the translate handle must not write the rotation")
         before = [float(v) for v in result["bone_world_before"].split(",")]
         after = [float(v) for v in result["bone_world_after"].split(",")]
         dx, dy, dz = after[3] - before[3], after[7] - before[7], after[11] - before[11]
-        self.assertGreater(dx, 0.0, "往右拖却往 -x 走")
+        self.assertGreater(dx, 0.0, "dragged to the right but it went towards -x")
         self.assertLess(abs(dy), 1e-3, "沿 x 拖 100 像素，y 却动了 %.6f（多带了一份静置）" % dy)
         self.assertLess(abs(dz), 1e-3, "沿 x 拖 100 像素，z 却动了 %.6f（多带了一份静置）" % dz)
         camera = self.probe["camera"]
@@ -610,10 +609,10 @@ class KeySpaceAnchorTest(unittest.TestCase):
         for slot, name in enumerate("xyz"):
             self.assertAlmostEqual(key["edit_request"]["transform"]["translate"][slot], 0.0, delta=1e-6,
                                    msg="静止姿态上打键，键里的 %s 不是 0（换算用错了静置）" % name)
-        self.assertEqual(key["pose_before_sha256"], key["pose_after_sha256"], "打键改变了看见的姿态")
+        self.assertEqual(key["pose_before_sha256"], key["pose_after_sha256"], "keying changed the pose that is seen")
         self.assertFalse(key["upload_changed"])
         rest = dump_bones_rest([HEAD_BONE, HEAD_PARENT], "space-rest-pair")
-        self.assertGreater(abs(rest[HEAD_PARENT][1]), 10.0, "測試挑的骨太靠近原点，这一条会变成空断言")
+        self.assertGreater(abs(rest[HEAD_PARENT][1]), 10.0, "the bone the test picked is too close to the origin, so this one becomes an empty assertion")
         self.assertGreater(abs(rest[HEAD_BONE][1] - rest[HEAD_PARENT][1]), 0.1)
 
     def test_keypose_reproduces_the_authors_numbers(self):
@@ -625,8 +624,8 @@ class KeySpaceAnchorTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, dump_text(proc))
         scrub, key = dump["results"]
         self.assertEqual(key["edit"]["status"], "ok", key["edit"]["problem"])
-        self.assertFalse(key["edit"]["wrote_edit"], "把作者本人的数写回去**不该重写文件**（no-op）")
-        self.assertEqual(key["edit"]["product_sha256"], "", "no-op 不该有产物")
+        self.assertFalse(key["edit"]["wrote_edit"], "writing the author's own number back **must not rewrite the file** (a no-op)")
+        self.assertEqual(key["edit"]["product_sha256"], "", "a no-op must not produce a product")
         written = key["edit_request"]["transform"]["translate"]
         def as_f32(value):
             return struct.unpack("<f", struct.pack("<f", value))[0]
@@ -644,7 +643,7 @@ class KeySpaceAnchorTest(unittest.TestCase):
         self.assertEqual(key["bone_name"], HEAD_BONE)
         self.assertEqual(key["edit"]["status"], "ok", key["edit"]["problem"])
         self.assertEqual(key["pose_before_sha256"], key["pose_after_sha256"],
-                         "打键改变了你看得见的东西（键空间 vs 解算空间的换算错了）")
+                         "keying changed the thing you can see (the key space vs the solver space conversion is wrong)")
         self.assertEqual(key["bone_world_before"], key["bone_world_after"])
         self.assertEqual(key["pose_after_sha256"], scrub["pose_after_sha256"])
         self.assertFalse(key["upload_changed"])

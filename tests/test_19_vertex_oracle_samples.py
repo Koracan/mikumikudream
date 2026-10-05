@@ -48,7 +48,7 @@ class VertexOracleSampleTest(unittest.TestCase):
         status = json.load(open(os.path.join(ORACLE, "status.json"), encoding="utf-8"))
         recorded = {entry["run"]: entry for entry in status["collected_vertex_samples"]}
         self.assertEqual(set(recorded), set(RUNS) | set(EXTRA_VERTEX_RUNS),
-                         "status.json 的顶点记账与用例表不一致")
+                         "the vertex bookkeeping in status.json does not match the case table")
         for run, (sample, mode, samples, vertices_sha) in RUNS.items():
             directory = os.path.join(ORACLE, run)
             self.assertEqual(sha256_of(os.path.join(directory, "oracle.vertices.jsonl")), vertices_sha, run)
@@ -76,17 +76,17 @@ class VertexOracleSampleTest(unittest.TestCase):
             self.assertEqual(sorted({row["frame"] for row in rows}), list(range(41)), "%s 的帧号必须是 0..40" % run)
         problems, checked, files = oc.check_all_provenances(ORACLE, FIXTURES)
         self.assertEqual(problems, [], "provenance 没有钉住仓库里的样机文件：\n  " + "\n  ".join(problems))
-        self.assertGreater(checked, 0, "一条 provenance 记录都没检查到 ⇒ 这条断言是空的")
+        self.assertGreater(checked, 0, "not one provenance record was examined => this assertion is vacuous")
         self.assertEqual(files, len(oc.iter_provenance_files(ORACLE)))
         checked_runs = {os.path.basename(os.path.dirname(p)) for p in oc.iter_provenance_files(ORACLE)}
-        self.assertTrue(set(RUNS) <= checked_runs, "顶点级那 7 次采集必须也在被检查的 provenance 里")
+        self.assertTrue(set(RUNS) <= checked_runs, "the 7 vertex-level collections must also be among the provenance records examined")
 
     def test_a_tampered_provenance_sha256_is_caught(self):
-        self.assertEqual(oc.check_all_provenances(ORACLE, FIXTURES)[0], [], "正对照：真文件必须干净")
+        self.assertEqual(oc.check_all_provenances(ORACLE, FIXTURES)[0], [], "the positive control: the real file must be clean")
         with tempfile.TemporaryDirectory() as tmp:
             root, target = oc.make_tampered_oracle_root(os.path.join(tmp, "tampered"), mode="sha")
             provenance = json.load(open(target, encoding="utf-8"))
-            self.assertTrue(oc.provenance_pins(provenance), "临时副本里应当有 model/motion 记录")
+            self.assertTrue(oc.provenance_pins(provenance), "the temporary copy must have model/motion records")
             problems, _, _ = oc.check_all_provenances(root, FIXTURES)
             self.assertEqual(len(problems), 1, "改一个 hex 字符必须恰好报一条问题：%s" % problems)
             self.assertIn("不命中", problems[0])
@@ -120,7 +120,7 @@ class VertexOracleSampleTest(unittest.TestCase):
             self.assertEqual([row["vertex"] for row in rows], expected_indices, run)
             for row in rows:
                 self.assertEqual(row["frame"], 0)
-                self.assertEqual(row["buffer"], 0, "本样机只有 1 个顶点缓冲：buf 必须恒为 0")
+                self.assertEqual(row["buffer"], 0, "this sample has only 1 vertex buffer: buf must be 0 throughout")
                 self.assertEqual(len(row["p"]), 3)
             skeleton = load_rows(os.path.join(ORACLE, run, "oracle.jsonl"))
             self.assertEqual({row["frame"] for row in skeleton}, {0})
@@ -129,16 +129,16 @@ class VertexOracleSampleTest(unittest.TestCase):
     def test_buffer_index_is_the_pmx_vertex_number_and_world_differs_from_morph(self):
         full0 = {row["vertex"]: row["p"] for row in load_rows(os.path.join(ORACLE, "single-leg-ik-vertex-full-0", "oracle.vertices.jsonl"))}
         full1 = {row["vertex"]: row["p"] for row in load_rows(os.path.join(ORACLE, "single-leg-ik-vertex-full-1", "oracle.vertices.jsonl"))}
-        self.assertEqual(len(full0), len(full1), "两份全缓冲必须覆盖同一批顶点")
+        self.assertEqual(len(full0), len(full1), "the two full buffers must cover the same set of vertices")
         differing = [v for v in full0 if full0[v] != full1[v]]
         self.assertEqual(sorted(differing), [0, 5],
-                         "只有 PMX 形态表里列出的顶点能动；别的顶点动了说明 buffer 下标 != PMX 顶点号")
+                         "only the vertices listed in the PMX morph table may move; another vertex moving means the buffer index != the PMX vertex number")
         delta0 = [round(full1[0][k] - full0[0][k], 6) for k in range(3)]
         delta5 = [round(full1[5][k] - full0[5][k], 6) for k in range(3)]
-        self.assertEqual(delta0, [0.0, 0.05, 0.0], "顶点 0 是单骨权重 w=1 ⇒ 世界位移逐位等于形态偏移")
-        self.assertEqual(delta5, [0.0, 0.04, 0.0], "多骨权重的顶点：世界位移 != 形态偏移（见 README 使用须知）")
+        self.assertEqual(delta0, [0.0, 0.05, 0.0], "vertex 0 has a single-bone weight w=1 => the world displacement is bit for bit the morph offset")
+        self.assertEqual(delta5, [0.0, 0.04, 0.0], "a vertex with multi-bone weights: the world displacement != the morph offset (see the usage note in the README)")
         self.assertNotEqual(delta5[1], -0.05,
-                            "如果这条成立了，说明世界位移 == 形态偏移，README 的使用须知要重写")
+                            "if this one holds it means the world displacement == the morph offset and the usage note in the README has to be rewritten")
 
     def test_repeat_run_is_bit_identical_so_differences_are_state_not_noise(self):
         a, b = os.path.join(ORACLE, "chain-hang-vertex-0"), os.path.join(ORACLE, "chain-hang-vertex-0-another")
@@ -147,7 +147,7 @@ class VertexOracleSampleTest(unittest.TestCase):
                              "同一条链同一配置重采必须逐字节相同（噪声 0）：%s" % name)
         c = os.path.join(ORACLE, "chain-hang-vertex-1")
         self.assertNotEqual(sha256_of(os.path.join(a, "oracle.jsonl")), sha256_of(os.path.join(c, "oracle.jsonl")),
-                            "chain-hang-vertex-1 与 -0 的骨矩阵不同 ⇒ 两次采集的物理状态不同（不是噪声）")
+                            "the bone matrices of chain-hang-vertex-1 and -0 differ => the physics state of the two collections is different (not noise)")
 
 
 if __name__ == "__main__":

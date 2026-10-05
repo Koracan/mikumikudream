@@ -480,11 +480,11 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(int(fields["ticket"]), ticket, "%s 的票号台账不对：%s" % (name, fields))
             self.assertNotIn("（票", fields["label"], "%s 的显示文本里有化石后缀：%s" % (name, fields))
         self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 16,
-                         "票 10 之后 16 项应当全都是 ticket=0（旧 15 项 + 新的对齐会话相机）")
+                         "after ticket 10 all 16 entries must be ticket=0 (the old 15 plus the new align-session-camera one)")
 
     def test_the_ticket_05_action_is_now_real_and_has_its_own_judgement(self):
         self.assertEqual(STILL_NOT_IMPLEMENTED, {},
-                         "票 05 之后不该还有「这一票还没做」的项")
+                         "after ticket 05 there must be no entry left saying this ticket is not done yet")
         proc = run_probe("trigger:mmdm_action_new_project")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)

@@ -58,7 +58,7 @@ def tree_hits_with(rel, text, strip=True):
 
 def reds(case, bad, needle, rel):
     """The red has to be there, and it has to name both the literal and the file."""
-    case.assertTrue(bad, "这一条没有红：判据已经不判这件事了")
+    case.assertTrue(bad, "this one did not go red: the criterion no longer judges this")
     joined = "\n".join(bad)
     case.assertIn(needle, joined, "红里必须点名 %r：\n%s" % (needle, joined))
     case.assertIn(rel, joined, "红里必须点名文件 %s：\n%s" % (rel, joined))
@@ -95,7 +95,7 @@ class TheScanTest(unittest.TestCase):
         without = without.replace("/* 块注释里的中文 \" 不算字面量 */\n", "")
         self.assertEqual([body for _rel, _line, body in hits_of(CLEAN_FILE, self.SAMPLE)],
                          [body for _rel, _line, body in hits_of(CLEAN_FILE, without)],
-                         "注释里的中文被当成了字面量")
+                         "the Chinese inside a comment was taken for a literal")
 
     def test_full_width_forms_and_cjk_punctuation_are_caught(self):
         """票面点名的一条：中日韩标点与全角形式也要红，不只是汉字。"""
@@ -129,9 +129,9 @@ class TheScanTest(unittest.TestCase):
         self.assertEqual([], hits_of("x.cpp", sample),
                          "原始字符串里的中文被当成了普通字面量：%s" % (hits_of("x.cpp", sample),))
         self.assertEqual([("x.cpp", 1, "中文")], hits_of("x.cpp", 'const char *a = "中文";\n'),
-                         "控制组不成立：同样的中文放在普通字面量里居然没被抓住")
+                         "the control group does not hold: the same Chinese inside an ordinary literal was not caught")
         self.assertEqual([(5, "tint")], lits_of(sample),
-                         "跳过的是原始字符串那一段，不是它后面的一切")
+                         "what was skipped is that raw-string section, not everything after it")
 
     def test_no_raw_string_in_src_carries_cjk(self):
         """跳过原始字符串是个已知边界，所以它自己被钉住：src/ 今天有几条原始字符串，它们里一条
@@ -151,8 +151,8 @@ class TheScanTest(unittest.TestCase):
                 if guard.CJK.search(text[start:end]):
                     with_cjk.append("%s:%d" % (rel, text[:start].count("\n") + 1))
                 index = end
-        self.assertGreaterEqual(found, 1, "src/ 里一条原始字符串都没有了：这条边界已经过时")
-        self.assertEqual([], with_cjk, "原始字符串里出现 CJK：判据按设计跳过它，所以这里必须自己判")
+        self.assertGreaterEqual(found, 1, "there is not one raw string left in src/: this boundary is out of date")
+        self.assertEqual([], with_cjk, "CJK shows up in a raw string: the criterion skips it by design, so this has to be judged here")
 
     def test_stripping_comments_is_what_keeps_a_quote_inside_one_out(self):
         """反证（票面点名的那一条构造）：注释里含引号、注释后面跟着中文字面量。
@@ -189,7 +189,7 @@ class TheAllowlistTest(unittest.TestCase):
         bad, table = guard.problems()
         self.assertEqual([], bad, "真树上就该绿：\n" + "\n".join(bad))
         self.assertGreaterEqual(len(table), 590, "只读到 %d 条互异的 CJK 字面量：扫描器漏了" % len(table))
-        self.assertGreaterEqual(len(guard.scan()), 700, "全树只读到 700 条以下：扫描器漏了")
+        self.assertGreaterEqual(len(guard.scan()), 700, "the whole tree reads fewer than 700 entries: the scanner is missing some")
 
     def test_a_chinese_literal_put_back_into_a_real_source_file_is_red_and_names_the_line(self):
         """反证一：往 src/ 里塞一个字面量中文 ⇒ 红，红里点名文件与**那一行**。"""
@@ -255,7 +255,7 @@ class TheAllowlistTest(unittest.TestCase):
         entries = [entry for entry in allowlist if entry["kind"] == "gui-widget-copy"]
         self.assertEqual({"src/gui/app_session.cpp", "src/gui/file_dialogs.cpp"},
                          {entry["path"] for entry in entries},
-                         "这一类的落点变了：要么它变空了（票 13 收口），要么清单要跟上")
+                         "where this category lands has changed: either it became empty (ticket 13 closed it) or the manifest has to follow")
         occurrences = sum(entry.get("count", 1) for entry in entries)
         self.assertEqual(49, occurrences,
                          "票 20 登记的界面文本是 49 条：实测 %d（票 13 收口后这个数应当变小，"
@@ -286,7 +286,7 @@ class TheAllowlistTest(unittest.TestCase):
         self.assertGreaterEqual(len(hits), 700, "全树只读到 %d 条 CJK 字面量" % len(hits))
         covered = {entry["path"] for entry in guard.load_allowlist()}
         self.assertEqual(sorted({hit[0] for hit in hits}), sorted(covered),
-                         "带 CJK 字面量的文件集合与清单里的路径集合不一致")
+                         "the set of files carrying CJK literals differs from the set of paths in the manifest")
 
 
 if __name__ == "__main__":

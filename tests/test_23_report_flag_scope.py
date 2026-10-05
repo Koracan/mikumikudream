@@ -74,9 +74,9 @@ class OutOfScopeFlagGuardTest(unittest.TestCase):
         text = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 2, text)
         self.assertIn("--h1-mode", text)
-        self.assertIn("--artifacts", text, "报错必须说清它需要什么才能生效")
+        self.assertIn("--artifacts", text, "the error message must say what it needs in order to take effect")
         self.assertIn("no effect", text)
-        self.assertNotIn("[OK]", proc.stdout, "不许一边报错一边留一行绿色")
+        self.assertNotIn("[OK]", proc.stdout, "it must not report an error and leave a green line at the same time")
 
     def test_every_h1_only_flag_is_rejected_with_verify(self):
         for flag, value in (("--velocity-limit", "1"), ("--converge-limit", "0.5"),

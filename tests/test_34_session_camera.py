@@ -208,20 +208,20 @@ class SessionCameraMatchesCameraDump(CameraComparison):
     def test_dump_is_green_and_schema_is_pinned(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
         self.assertEqual(self.data["schema"], TIMELINE_SCHEMA)
-        self.assertEqual(self.data["camera_keyframes"], 3, "camera-only.vmd 有 3 个相机键")
+        self.assertEqual(self.data["camera_keyframes"], 3, "camera-only.vmd has 3 camera keys")
         self.assertEqual(self.data["camera_track_source"], "motion(%s)" % CAM_MOTION)
         self.assertEqual(struct.pack("<f", self.data["camera_aspect"]),
                          struct.pack("<f", float(ASPECT_TEXT)))
         self.assertEqual([s["frame"] for s in self.data["requests"]], CAM_FRAMES)
         for sample in self.data["requests"]:
-            self.assertIn("camera", sample, "请求里少了 camera")
+            self.assertIn("camera", sample, "the request is missing camera")
             for key in ("source", "from_track", "frame", "look_at", "angle", "distance", "fov",
                         "perspective", "eye", "aspect", "view", "projection", "matrix_sha256"):
                 self.assertIn(key, sample["camera"], "会话相机里少了 %s" % key)
             self.assertEqual(sample["camera"]["source"], "motion(%s)" % CAM_MOTION)
-            self.assertTrue(sample["camera"]["from_track"], "有相机轨时 from_track 必须是 true")
+            self.assertTrue(sample["camera"]["from_track"], "when there is a camera track from_track must be true")
             self.assertEqual(sample["camera"]["frame"], sample["frame"],
-                             "会话相机的帧号必须就是被请求的那一帧")
+                             "the frame number of the session camera must be exactly the one that was requested")
 
     def test_camera_dump_is_green(self):
         self.assertEqual(self.cli_proc.returncode, 0, text_of(self.cli_proc))
@@ -269,7 +269,7 @@ class RealMmdProductSessionCameraTest(CameraComparison):
     def test_the_camera_actually_moves_between_those_frames(self):
         eyes = packed(self.data["requests"][0]["camera"]["eye"])
         self.assertTrue(any(packed(s["camera"]["eye"]) != eyes for s in self.data["requests"]),
-                        "这份真实相机动作的 5 个帧上相机一动不动 ⇒ 那份对照是空转的")
+                        "the camera does not move on any of the 5 frames of this real camera motion => that control is vacuous")
 
 
 class CameraAspectTest(CameraComparison):
@@ -291,10 +291,10 @@ class CameraAspectTest(CameraComparison):
         wide = self.wide["requests"][0]["camera"]
         tall = self.tall["requests"][0]["camera"]
         self.assertEqual(packed(wide["eye"]), packed(tall["eye"]),
-                         "换了 aspect，语义参数（eye）不许变（它只属于矩阵）")
+                         "with a changed aspect the semantic parameters (eye) must not change (it belongs to the matrix only)")
         self.assertEqual(packed(wide["look_at"]), packed(tall["look_at"]))
         self.assertNotEqual(packed(wide["projection"]), packed(tall["projection"]),
-                            "换了 aspect 投影矩阵必须跟着变 —— 否则这条参数没有承重")
+                            "with a changed aspect the projection matrix must change too -- otherwise this parameter carries nothing")
         self.assert_same_matrix(tall["projection"], self.tall_rows[15]["projection"],
                                 "aspect=0.75 时的 projection", "(timeline_dump vs camera_dump)")
 
@@ -320,7 +320,7 @@ class DefaultCameraFallbackTest(CameraComparison):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
         self.assertEqual(self.data["camera_keyframes"], 0)
         self.assertEqual(self.data["camera_track_source"], "",
-                         "没有相机轨时 camera_track_source 必须是空串（它不是「默认相机」）")
+                         "when there is no camera track camera_track_source must be the empty string (it is not the default camera)")
         for sample in self.data["requests"]:
             self.assertEqual(sample["camera"]["source"], "vmd-key-defaults")
             self.assertFalse(sample["camera"]["from_track"])
@@ -392,16 +392,16 @@ class ViewportEqualsPickingTest(CameraComparison):
         self.assert_same_matrix(self.pick["camera"]["projection"], row["projection"],
                                 "拾取的 projection", "vs camera_dump")
         self.assertEqual(self.vp["camera_matrix_sha256"], self.pick["camera_matrix_sha256"],
-                         "视口与拾取报的相机矩阵指纹不同 ⇒ 它们不是同一台相机")
+                         "the viewport and the picking report different camera matrix fingerprints => they are not the same camera")
         self.assertEqual(self.vp["camera_matrix_sha256"],
                          camera_matrix_sha256(self.vp["view"], self.vp["projection"]))
 
     def test_picking_with_a_camera_track_is_not_the_default_camera(self):
         row = self.rows[15]
         self.assertNotEqual(packed(self.pick["camera"]["eye"]), packed(DEFAULT_CAMERA["eye"]),
-                            "拾取用了默认相机的 eye ⇒ 它没消费动作里的相机轨")
+                            "the picking used the eye of the default camera => it does not consume the camera track of the motion")
         self.assertNotEqual(self.pick["camera"]["distance"], DEFAULT_CAMERA["distance"],
-                            "拾取用了默认相机的 distance（-45）⇒ 它没消费动作里的相机轨")
+                            "the picking used the distance of the default camera (-45) => it does not consume the camera track of the motion")
         self.assertEqual(self.pick["camera"]["distance"], row["distance"])
 
 
@@ -444,7 +444,7 @@ class CameraFollowsTheFrameTest(CameraComparison):
         print("[INFO] t34 第 5 帧 view = %r" % (five["camera"]["view"],))
         print("[INFO] t34 第 9 帧 view = %r" % (nine["camera"]["view"],))
         self.assertNotEqual(packed(five["camera"]["view"]), packed(nine["camera"]["view"]),
-                            "第 5 帧与第 9 帧的相机一模一样 ⇒ 会话相机没有跟着帧走")
+                            "the camera of frame 5 and the camera of frame 9 are identical => the session camera does not follow the frame")
         self.assertNotEqual(packed(five["camera"]["eye"]), packed(nine["camera"]["eye"]))
         self.assertNotEqual(five["camera"]["matrix_sha256"], nine["camera"]["matrix_sha256"])
         for sample in (five, nine):
@@ -503,7 +503,7 @@ class NoSecondCameraCopyTest(CameraComparison):
                                    env={"MMDM_TIMELINE_CACHE_CORRUPT": "off-by-one"})
         self.assertEqual(proc.returncode, 1, "票 15 的缓存守卫必须仍然红：%s" % text_of(proc))
         self.assertTrue(any(s["cache_mismatch"] for s in data["requests"]),
-                        "注入没有生效（一条 cache_mismatch 都没有）⇒ 这条对照是空转")
+                        "the injection did not take effect (not one cache_mismatch) => this control is vacuous")
         for sample in data["requests"]:
             self.assert_same_camera(sample["camera"], self.rows[sample["frame"]],
                                     "第 %d 帧（缓存被注入成前一帧时的会话相机）" % sample["frame"])

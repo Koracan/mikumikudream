@@ -28,9 +28,9 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
         rc, lines = deploy_qt.crosscheck(qt_root, exe)
         self.assertEqual(rc, 0, "\n".join(lines))
         self.assertIn("platforms/qoffscreen.dll", deploy_qt.whitelist_paths(),
-                      "无头那条路要 qoffscreen.dll（实测：不收它时这个包起不来）")
+                      "the headless path needs qoffscreen.dll (measured: without collecting it this package does not start)")
         self.assertIn("platforms/qoffscreen.dll", common.QT_EXTRA,
-                      "白名单比 windeployqt 多的每一条都要在 QT_EXTRA 里写清理由")
+                      "every entry the whitelist has beyond windeployqt needs its reason written down in QT_EXTRA")
 
     def test_an_extra_whitelist_entry_without_a_reason_is_red(self):
         qt_root = support.require_qt(self)
@@ -62,7 +62,7 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
         exe = os.path.join(support.PORTABLE_EXE_DIR, common.GUI_BUILD_NAME)
         support.require_portable_build(self)
         self.assertIn("Qt6Network.dll", common.QT_DLL_WHITELIST,
-                      "这一条的反证假定 Qt6Network.dll 在白名单里（它就是控制端口用的那一份）")
+                      "the counter-evidence of this one assumes Qt6Network.dll is in the whitelist (it is the one the control port uses)")
         saved = tuple(common.QT_DLL_WHITELIST)
         try:
             common.QT_DLL_WHITELIST = tuple(x for x in saved if x != "Qt6Network.dll")

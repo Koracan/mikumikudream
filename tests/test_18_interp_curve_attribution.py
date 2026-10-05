@@ -116,7 +116,7 @@ class CurveAttributionTest(unittest.TestCase):
                                msg="旋转没有用右端点（目标键）的曲线：实测 %.4f，期望 %.4f"
                                    % (got, want_right))
         self.assertGreater(abs(got - want_left), 5.0,
-                           "两种归属的结果没有分开（这条件就测不出这件事）")
+                           "the results of the two attributions did not separate (this condition cannot measure this at all)")
 
     def test_translation_uses_the_target_key_curve(self):
         keys = [
@@ -135,7 +135,7 @@ class CurveAttributionTest(unittest.TestCase):
                                msg="平移没有用右端点（目标键）的曲线：实测 %.4f，期望 %.4f"
                                    % (got, want_right))
         self.assertGreater(abs(got - want_left), 1.0,
-                           "两种归属的结果没有分开（这条件就测不出这件事）")
+                           "the results of the two attributions did not separate (this condition cannot measure this at all)")
 
 
 if __name__ == "__main__":

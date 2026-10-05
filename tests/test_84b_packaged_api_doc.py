@@ -125,7 +125,7 @@ class TheCatalogTravelsWithThePackageTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(staged), "包里没有 %s" % common.I18N_CATALOG_REL)
         source = os.path.join(ROOT, common.I18N_CATALOG_REL.replace("/", os.sep))
         self.assertEqual(common.sha256_file(staged), common.sha256_file(source),
-                         "包里那一份与仓库里那一份不是同一份字节")
+                         "the copy in the package is not the same bytes as the copy in the repository")
 
     def test_the_packaged_binary_can_actually_find_it(self):
         """它必须落在 <exe 目录>/i18n/catalog.tsv —— 位置错了窗口就回落成 key。"""
@@ -142,11 +142,11 @@ class TheCatalogTravelsWithThePackageTest(unittest.TestCase):
         self.assertEqual(entry["sha256"],
                          common.sha256_file(os.path.join(self.stage,
                                                        common.I18N_CATALOG_REL.replace("/", os.sep))),
-                         "清单里那份 sha 与盘上的字节对不上")
+                         "the sha in the manifest does not match the bytes on disk")
         listed = {item["path"]: item for item in manifest.get("text_files") or []}
-        self.assertIn(common.I18N_CATALOG_REL, listed, "清单的 text_files 一节里没有它")
+        self.assertIn(common.I18N_CATALOG_REL, listed, "it is not in the text_files section of the manifest")
         self.assertTrue(str(listed[common.I18N_CATALOG_REL].get("why") or "").strip(),
-                        "清单里那一条没有理由")
+                        "that entry in the manifest carries no reason")
 
     def test_both_copies_have_a_deterministic_line_ending_rule(self):
         """仓库里那一份与暂存区里那一份**各有一条**规则：它们是两棵树，字节都被记账。"""
@@ -162,7 +162,7 @@ class TheCatalogTravelsWithThePackageTest(unittest.TestCase):
         staged = os.path.join(self.stage, common.I18N_CATALOG_REL.replace("/", os.sep))
         with open(staged, "rb") as handle:
             raw = handle.read()
-        self.assertNotIn(b"\r", raw, "包里那一份有 CR：它的字节不许随平台变")
+        self.assertNotIn(b"\r", raw, "the copy in the package has CRs: its bytes must not vary with the platform")
 
 class TheDocumentIsInThePackageTest(unittest.TestCase):
     """它进包、进包内清单、进部署白名单的双向核对；行尾落在一条确定规则上。"""
@@ -185,13 +185,13 @@ class TheDocumentIsInThePackageTest(unittest.TestCase):
         self.assertIsNotNone(entry, "清单里没有 %s（它进不了包就是一份没人说得清的文件）"
                          % common.api_doc.API_DOC_PATH)
         self.assertEqual(entry["sha256"], common.sha256_file(doc_path(self.stage)),
-                         "清单里那份 sha 与盘上的字节对不上")
+                         "the sha in the manifest does not match the bytes on disk")
         self.assertEqual(entry["size"], os.path.getsize(doc_path(self.stage)))
         listed = {item["path"]: item for item in manifest.get("text_files") or []}
         self.assertIn(common.api_doc.API_DOC_PATH, listed,
-                      "清单的 text_files 一节里没有它（白名单与清单必须一起动）")
+                      "it is not in the text_files section of the manifest (the whitelist and the manifest have to move together)")
         self.assertTrue(str(listed[common.api_doc.API_DOC_PATH].get("why") or "").strip(),
-                        "清单里那一条没有理由")
+                        "that entry in the manifest carries no reason")
 
     def test_its_line_endings_are_under_a_deterministic_rule(self):
         attrs, problem = check_attr(self.stage, common.api_doc.API_DOC_PATH)
@@ -205,7 +205,7 @@ class TheDocumentIsInThePackageTest(unittest.TestCase):
                           % (common.api_doc.API_DOC_PATH, attrs["text"], attrs["eol"]))
         with open(doc_path(self.stage), "rb") as handle:
             raw = handle.read()
-        self.assertNotIn(b"\r", raw, "被记进清单的那份文本里有 CR：它的字节不许随平台变")
+        self.assertNotIn(b"\r", raw, "the text recorded in the manifest has CRs: its bytes must not vary with the platform")
 
     def test_the_rule_carrier_is_not_part_of_the_package(self):
         rules = os.path.join(os.path.dirname(self.stage), common.STAGING_ATTRIBUTES_NAME)
@@ -236,14 +236,14 @@ class TheDocumentMatchesTheExitTest(unittest.TestCase):
 
     def test_the_packaged_binary_answers_the_exit(self):
         self.assertIsNotNone(self.payload, "\n".join(self.more))
-        self.assertTrue(self.payload.get("operators"), "那个出口没有报任何算子")
+        self.assertTrue(self.payload.get("operators"), "that export point reports no operator at all")
 
     def test_the_document_in_the_package_is_that_answer_rendered(self):
         rc, lines = check_portable.check_api_doc(self.stage, payload=self.payload)
         self.assertEqual(rc, 0, "\n".join(lines))
         text = read_doc(self.stage)
         self.assertEqual(text, api_doc.api_doc_text(self.payload),
-                         "包里那份文档不是那个出口渲染出来的那一份")
+                         "the document in the package is not the one that export point rendered")
 
     def test_the_document_has_exactly_one_section_per_visible_operator(self):
         sections = api_doc.api_doc_sections(read_doc(self.stage))
@@ -281,13 +281,13 @@ class EveryLanguageIsRenderedExplicitlyTest(unittest.TestCase):
         with hostile_environment(hostile):
             env = common.render_env("en")
         self.assertEqual(env.get(common.I18N_LANGUAGE_ENV), "en",
-                          "环境里点名了别的语言而那次读跟了它 ⇒ 构建机的区域会进包")
-        self.assertEqual(env.get("LANG"), None, "净化之后不许留着机器的区域设置")
+                          "another language is named in the environment and that read followed it => the build machine's locale gets into the package")
+        self.assertEqual(env.get("LANG"), None, "after scrubbing, no machine locale may remain")
 
     def test_every_language_in_the_package_has_its_own_readme(self):
         zip_path, stage, _blob = package_parts(self)
         languages = common.package_languages()
-        self.assertTrue(languages, "不知道包里有哪几种语言")
+        self.assertTrue(languages, "we do not know which languages the package holds")
         rc, lines = check_portable.check_readmes(stage, languages)
         self.assertEqual(rc, 0, chr(10).join(lines))
         for language in languages:

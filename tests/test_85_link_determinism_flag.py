@@ -302,22 +302,22 @@ class EveryLinkEdgeIsDeterministicTest(unittest.TestCase):
                       "连 mmdm.exe 的链接边都不在：判据没作用到发布物上（表=%r）" % (sorted(linked),))
         if gui_build_enabled(BUILD_DIR):
             self.assertIn(os.path.normcase(common.GUI_BUILD_NAME), linked,
-                          "缓存开着 GUI，图里却没有 mmdm_gui.exe 的链接边")
+                          "the cache has the GUI on, yet the graph has no link edge for mmdm_gui.exe")
         for entry in table:
             self.assertTrue(entry["switch"], entry)
             self.assertIn("link.exe", entry["tools"], entry)
 
     def test_ii_the_graph_is_newer_than_the_build_descriptions(self):
         self.assertEqual([], stale_graph_problems(BUILD_DIR),
-                         "改了构建描述还没 configure+build，这张图不能当判据")
+                         "the build description was changed but there was no configure+build, so this graph cannot serve as a criterion")
 
     def test_iii_dropping_the_switch_is_red_and_names_every_exe(self):
         doctored = strip_switch(self.graph)
         self.assertNotEqual(self.graph, doctored,
-                            "反证没有改到图：这张图里本来就没有那个开关（正控不成立？）")
+                            "the counter-evidence did not reach the graph: that switch is not in this graph in the first place (is the positive control invalid?)")
         problems, table = graph_problems(doctored, self.rules, self.expected)
         joined = "\n".join(problems)
-        self.assertTrue(problems, "把开关抽掉之后还是绿的 ⇒ 这条判据是空转的")
+        self.assertTrue(problems, "after pulling the switch out it is still green => this criterion is vacuous")
         missing = [line for line in problems if "的链接行没有" in line]
         self.assertEqual(len(table), len(missing),
                          "每条链接边都要有一条点名它的理由（表 %d 条 vs 理由 %d 条）：\n%s"
@@ -338,7 +338,7 @@ class EveryLinkEdgeIsDeterministicTest(unittest.TestCase):
     def test_v_a_graph_without_any_link_edge_is_red(self):
         problems, table = graph_problems("", self.rules, self.expected)
         joined = "\n".join(problems)
-        self.assertTrue(problems, "空的图居然绿了：那这条判据什么都判不到")
+        self.assertTrue(problems, "an empty graph went green: then this criterion judges nothing at all")
         self.assertEqual([], table)
         self.assertIn("没有作用对象", joined)
 

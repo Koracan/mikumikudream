@@ -170,8 +170,8 @@ class ControlBonesAreUntouchedTest(unittest.TestCase):
     def test_the_two_sets_are_both_non_empty(self):
         """前置：控制骨那批与物理碰得到的那批都不许为空，否则下面的相等是空转的。"""
         total = len(self.model["bones"])
-        self.assertGreater(len(self.touched), 0, "一颗被物理碰到的骨都没有：这一条没有分辨力")
-        self.assertLess(len(self.touched), total, "全部骨都被算成物理碰得到的：控制骨那批是空的")
+        self.assertGreater(len(self.touched), 0, "not one bone was touched by the physics: this one has no resolving power")
+        self.assertLess(len(self.touched), total, "every bone is counted as reachable by the physics: the control-bone batch is empty")
         print("[T75] 资产 %s：%d 根骨里 %d 根物理碰得到（模式 1/2 的宿主 + 子树 + deform_after_physics），"
               "%d 根控制骨" % (os.path.basename(self.model_path), total, len(self.touched),
                               total - len(self.touched)))
@@ -180,7 +180,7 @@ class ControlBonesAreUntouchedTest(unittest.TestCase):
         """★ 判据本体 ★：每一帧、每一根控制骨的 ground-truth 行逐字节相同。"""
         control = [index for index in range(len(self.model["bones"])) if index not in self.touched]
         frames = sorted(set(self.on["rows"]) & set(self.off["rows"]))
-        self.assertEqual(frames, list(range(END + 1)), "两跑的帧集合都不完整")
+        self.assertEqual(frames, list(range(END + 1)), "the frame sets of the two runs are incomplete")
         compared = 0
         mismatched = []
         for frame in frames:
@@ -209,7 +209,7 @@ class ControlBonesAreUntouchedTest(unittest.TestCase):
                 right = self.off["rows"][frame].get(index)
                 if left is not None and right is not None and left != right:
                     moved += 1
-        self.assertGreater(moved, 0, "物理开与关在两跑里一个字节都没差：物理没有进到产物里")
+        self.assertGreater(moved, 0, "physics on and off differ by not one byte across the two runs: the physics did not enter the product")
 
 
 class ManifestAccountingTest(unittest.TestCase):
@@ -236,18 +236,18 @@ class ManifestAccountingTest(unittest.TestCase):
         self.assertEqual(inputs["profile_version"], physics["profile_version"])
         self.assertEqual(inputs["profile_sha256"], physics["profile_sha256"])
         self.assertEqual(inputs["profile_sha256"], sha256_of(PROFILE),
-                         "profile 的来源指纹不是那份文件字节的 sha256")
+                         "the source fingerprint of the profile is not the sha256 of that file's bytes")
         self.assertEqual(inputs["profile_source"], "file")
         self.assertNotEqual(inputs["profile_origin"], "")
         self.assertEqual(inputs["substeps"], SUBSTEPS)
-        self.assertEqual(inputs["substeps_source"], "override", "--substeps 是显式给的")
+        self.assertEqual(inputs["substeps_source"], "override", "--substeps was given explicitly")
         self.assertEqual(inputs["gravity"], [0, -98, 0])
         self.assertEqual(inputs["gravity_source"], "profile")
         self.assertEqual(inputs["start_frame"], 0)
         self.assertEqual(inputs["start_frame_source"], "invocation")
         self.assertEqual([inputs["preroll_blend_steps"], inputs["preroll_hold_steps"]], [20, 200])
         self.assertEqual(inputs["preroll_source"], "override")
-        self.assertEqual(physics["profile_name"], "stable", "覆写不许改 profile 名")
+        self.assertEqual(physics["profile_name"], "stable", "an override must not change the profile name")
         # 反证：换掉覆写值，这一段必须跟着动。
         other = self.off["manifest"]["physics_inputs"]
         self.assertNotEqual([other["preroll_blend_steps"], other["preroll_hold_steps"]], [20, 200])
@@ -262,11 +262,11 @@ class ManifestAccountingTest(unittest.TestCase):
         self.assertEqual(settling["blend_steps"], 20)
         self.assertEqual(settling["hold_steps"], 200)
         self.assertEqual(settling["steps"], PREROLL_STEPS,
-                         "预滚记的步数必须正好是给的两段（绝不自动延长）")
+                         "the steps the preroll records must be exactly the two segments given (never lengthened automatically)")
         self.assertGreater(settling["dynamic_bodies"], 0)
-        self.assertGreater(settling["max_linear_velocity"], 0.0, "速度诊断没有被量到")
-        self.assertGreater(settling["max_angular_velocity"], 0.0, "角速度诊断没有被量到")
-        self.assertGreater(settling["max_step_displacement"], 0.0, "位移诊断没有被量到")
+        self.assertGreater(settling["max_linear_velocity"], 0.0, "the velocity diagnostic was not measured")
+        self.assertGreater(settling["max_angular_velocity"], 0.0, "the angular velocity diagnostic was not measured")
+        self.assertGreater(settling["max_step_displacement"], 0.0, "the displacement diagnostic was not measured")
         print("[T75] 收敛诊断（预滚 20 + 200 步，%d 颗动态刚体）：max |v| = %.6g，max |w| = %.6g，"
               "逐帧最大位移 = %.6g"
               % (settling["dynamic_bodies"], settling["max_linear_velocity"], settling["max_angular_velocity"],
@@ -279,17 +279,17 @@ class ManifestAccountingTest(unittest.TestCase):
         self.assertEqual(off["max_linear_velocity"], 0.0)
         self.assertEqual(off["max_angular_velocity"], 0.0)
         self.assertEqual(off["max_step_displacement"], 0.0)
-        self.assertGreater(off["dynamic_bodies"], 0, "关闭值下动态刚体数不该是 0（它只是没跑）")
+        self.assertGreater(off["dynamic_bodies"], 0, "under the off value the dynamic rigid body count must not be 0 (it simply did not run)")
 
     def test_the_two_feasibility_snapshots_are_itemised_and_scoped_by_the_asset(self):
         """两个单帧快照：口径分开、零容差、判到的关节数由资产算出来对账。"""
         feasibility = self.on["manifest"]["start_pose_feasibility"]
         self.assertEqual(sorted(feasibility.keys()), ["preroll_end", "start_frame", "tolerance"])
-        self.assertEqual(feasibility["tolerance"], 0, "零容差要写出来")
+        self.assertEqual(feasibility["tolerance"], 0, "the zero tolerance has to be written out")
         for label, snapshot in (("preroll_end", feasibility["preroll_end"]),
                                 ("start_frame", feasibility["start_frame"])):
             self.assertEqual(sorted(snapshot.keys()), ["angular", "frame", "translation"])
-            self.assertEqual(snapshot["frame"], 0, "两个快照都取在种子那一帧上（可见帧号一个都不动）")
+            self.assertEqual(snapshot["frame"], 0, "both snapshots are taken at the seed frame (not one visible frame number moves)")
             for family in ("translation", "angular"):
                 self.assertEqual(sorted(snapshot[family].keys()),
                                  ["judged", "violating", "worst_axis", "worst_excess", "worst_joint"])
@@ -328,14 +328,14 @@ class ManifestAccountingTest(unittest.TestCase):
         self.assertGreater(
             self.off["manifest"]["start_pose_feasibility"]["preroll_end"]["angular"]["worst_excess"],
             angular["worst_excess"],
-            "预滚关闭时作者写下的那一帧的角越界没有比预滚后更大：快照没有分辨力")
+            "at the frame the author wrote down with the preroll off, the angular out-of-range is no bigger than after the preroll: the snapshot has no resolving power")
 
     def test_an_infeasible_start_pose_is_a_warning_never_a_failure(self):
         """不可行的起始姿态只发 [WARN]，进程仍然 rc=0，产物照写（动作不可行不是软件的责任）。"""
         text = self.off["stdout"]
         self.assertIn("[WARN] bake.start_pose_infeasible", text)
         self.assertNotIn("[FAIL]", text)
-        self.assertTrue(os.path.isfile(self.off["vmd"]), "预警却把产物吞了")
+        self.assertTrue(os.path.isfile(self.off["vmd"]), "the warning swallowed the product anyway")
 
 
 class ConsistencyTest(unittest.TestCase):
@@ -360,12 +360,12 @@ class ConsistencyTest(unittest.TestCase):
         left = os.path.join(self.a["dir"], "manifest.json")
         right = os.path.join(self.b["dir"], "manifest.json")
         self.assertEqual(self.a["manifest"]["physics"], self.b["manifest"]["physics"],
-                         "这两份除预滚外还差了别的输入，反证就不是「只在预滚长度上不同」")
+                         "the two differ in inputs other than the preroll, so the counter-evidence is not 'different only in the preroll length'")
         proc, target = self.compose([left, right], "consistency-different-preroll")
         text = (proc.stdout or "") + (proc.stderr or "")
         self.assertEqual(proc.returncode, 1, "只在预滚长度上不同的两份产物居然合上了：\n%s" % text)
         self.assertIn("physics_inputs.preroll_", text, text)
-        self.assertFalse(os.path.isfile(target), "失败时不得留下半截 manifest")
+        self.assertFalse(os.path.isfile(target), "on failure it must not leave a half-written manifest behind")
 
     def test_the_same_manifest_composes_cleanly(self):
         """正向控制：把同一份 manifest 当两个来源合一次，必须成功（否则上面那条红是仪器自己的）。"""
@@ -434,10 +434,10 @@ class ZeroZeroLeavesTheProductsAloneTest(unittest.TestCase):
     def test_the_baked_bytes_and_the_summary_line_do_not_move(self):
         """同一个关闭值走两条路（profile 写 0 + 0 / --preroll 0,0）必须得到同一批字节。"""
         self.assertEqual(sha256_of(self.plain["vmd"]), sha256_of(self.explicit["vmd"]),
-                         "同一个关闭值走了两条路，产物字节却不同")
+                         "the same off value took two paths, yet the product bytes differ")
         self.assertIsNotNone(ok_line(self.plain["stdout"]))
         self.assertEqual(ok_line(self.plain["stdout"]), ok_line(self.explicit["stdout"]),
-                         "自检摘要行动了")
+                         "the self-check digest line moved")
         print("[T75] 0 + 0：产物 %s（两次相同），自检行 %r"
               % (sha256_of(self.plain["vmd"])[:16], ok_line(self.plain["stdout"])))
 
@@ -450,7 +450,7 @@ class ZeroZeroLeavesTheProductsAloneTest(unittest.TestCase):
             self.assertEqual(before[section], after[section], "0 + 0 的 %s 段动了" % section)
         self.assertEqual(before["physics_inputs"]["preroll_source"], "profile")
         self.assertEqual(after["physics_inputs"]["preroll_source"], "override",
-                         "覆写发生过这件事必须看得出来")
+                         "the fact that an override happened has to be visible")
         self.assertEqual({k: v for k, v in before["physics_inputs"].items() if k != "preroll_source"},
                          {k: v for k, v in after["physics_inputs"].items() if k != "preroll_source"})
         self.assertNotIn("preroll", before["operators"][0]["params"])
@@ -479,7 +479,7 @@ class DeterminismTest(unittest.TestCase):
         left = os.path.join(self.first["dir"], "manifest.json")
         right = os.path.join(self.second["dir"], "manifest.json")
         with open(left, "rb") as a, open(right, "rb") as b:
-            self.assertEqual(a.read(), b.read(), "同一输入的 manifest 不是逐位相同")
+            self.assertEqual(a.read(), b.read(), "the manifests of the same input are not bit for bit identical")
 
     def probe(self, *extra):
         out = os.path.join(TMP, "eval-probe.json")
@@ -562,7 +562,7 @@ class PrerollOverrideTest(unittest.TestCase):
         self.assertIn("beyond the practical limit of %d" % limit, over_text, over_text)
         self.assertIn("no recorded use here exceeds 250", over_text, over_text)
         self.assertFalse(os.path.isfile(os.path.join(TMP, "over-limit", "manifest.json")),
-                         "超过上限的调用被拒绝了，却还是建了世界/写了 manifest")
+                         "the call over the limit was refused, yet it still built a world / wrote a manifest")
         print("[T75] 预滚上限：%s" % [line for line in over_text.splitlines() if "[FAIL]" in line][0][:200])
 
         at_limit = self.bake_with("%d,%d" % (limit - 1, 1), "at-limit")
@@ -571,7 +571,7 @@ class PrerollOverrideTest(unittest.TestCase):
         with open(os.path.join(TMP, "at-limit", "manifest.json"), encoding="utf-8") as handle:
             manifest = json.load(handle)
         self.assertEqual(manifest["settling"]["steps"], limit,
-                         "恰好到上限的那一次没有真的走满（上限判据与记账不一致）")
+                         "the call that is exactly at the limit did not really run the whole way (the limit criterion and the bookkeeping disagree)")
 
         one_below = self.bake_with("%d,%d" % (limit, 0), "one-below")
         self.assertEqual(0, one_below.returncode, (one_below.stdout or "") + (one_below.stderr or ""))
@@ -584,7 +584,7 @@ class PrerollOverrideTest(unittest.TestCase):
         self.assertEqual(full.returncode, 0, full.stdout + full.stderr)
         zero_sha = sha256_of(os.path.join(TMP, "reach-zero", "chain-pinned_baked.vmd"))
         full_sha = sha256_of(os.path.join(TMP, "reach-full", "chain-pinned_baked.vmd"))
-        self.assertNotEqual(zero_sha, full_sha, "预滚开与关的产物逐位相同 ⇒ 覆写没有进到世界里")
+        self.assertNotEqual(zero_sha, full_sha, "the products with the preroll on and off are bit for bit identical => the override never entered the world")
         with open(os.path.join(TMP, "reach-full", "manifest.json"), encoding="utf-8") as handle:
             manifest = json.load(handle)
         self.assertEqual(manifest["settling"]["steps"], PREROLL_STEPS)

@@ -55,12 +55,12 @@ class OracleSampleFilesTest(unittest.TestCase):
     def test_every_provenance_pin_points_at_a_real_fixture_file(self):
         problems, checked, files = oc.check_all_provenances(ORACLE, FIXTURES)
         self.assertEqual(problems, [], "provenance 没有钉住仓库里的样机文件：\n  " + "\n  ".join(problems))
-        self.assertGreater(checked, 0, "一条 provenance 记录都没检查到 ⇒ 这条断言是空的")
+        self.assertGreater(checked, 0, "not one provenance record was examined => this assertion is vacuous")
         paths = oc.iter_provenance_files(ORACLE)
         self.assertEqual(files, len(paths))
         counts = [(os.path.basename(os.path.dirname(p)), len(oc.provenance_pins(json.load(open(p, encoding="utf-8")))))
                   for p in paths]
-        self.assertEqual(checked, sum(count for _, count in counts), "检查过的记录数要对得上")
+        self.assertEqual(checked, sum(count for _, count in counts), "the number of examined records has to add up")
         thin = [name for name, count in counts if count < 2 and name != "synthetic"]
         self.assertEqual(thin, [], "这些 provenance 一条 model/motion 都没钉住（真值记账漏了）：%s" % thin)
         gate_problems = []
@@ -74,7 +74,7 @@ class OracleSampleFilesTest(unittest.TestCase):
 
     def test_a_tampered_provenance_sha256_is_caught(self):
         good, _, _ = oc.check_all_provenances(ORACLE, FIXTURES)
-        self.assertEqual(good, [], "正对照：真文件必须是干净的")
+        self.assertEqual(good, [], "the positive control: the real file has to be clean")
         with tempfile.TemporaryDirectory() as tmp:
             for mode, hint in (("sha", "不命中"), ("missing", "没有"), ("truncated", "不完整")):
                 root, _ = oc.make_tampered_oracle_root(os.path.join(tmp, mode), mode=mode)
@@ -92,10 +92,10 @@ class OracleSampleFilesTest(unittest.TestCase):
             problems, checked, _ = oc.check_all_provenances(ORACLE, grown)
             self.assertEqual(problems, [], "样机集合长大不该让逐条断言红：%s" % problems)
             self.assertEqual(census["samples_on_disk"], baseline["samples_on_disk"] + 24,
-                             "临时样机根应当多出 12 份样机（每份 .pmx + .vmd）")
+                             "the temporary sample root must have gained 12 samples (each a .pmx + .vmd)")
             self.assertGreaterEqual(len(census["without_provenance"]), 12,
-                                    "新增的 12 份样机不该出现在任何 provenance 里")
-            self.assertEqual(checked, base_checked, "被检查的 provenance 记录数应当与样机集合大小无关")
+                                    "the 12 new samples must not show up in any provenance")
+            self.assertEqual(checked, base_checked, "the number of provenance records examined must be independent of the size of the sample set")
 
     def test_manifest_census_is_diagnostic_only(self):
         manifest_path = os.path.join(FIXTURES, "manifest.json")
@@ -127,7 +127,7 @@ class OracleSampleFilesTest(unittest.TestCase):
         self.assertIs(status["collected"], True)
         self.assertIs(status.get("default_oracle_missing"), True)
         self.assertFalse(os.path.exists(os.path.join(ORACLE, "oracle.jsonl")),
-                         "assets/oracle/oracle.jsonl 被创建了：第三方模型资产不得入库（ADR-0005）")
+                         "assets/oracle/oracle.jsonl was created: third-party model assets must not enter the repository (ADR-0005)")
         recorded = {entry["sample"]: entry["sha256"] for entry in status["collected_samples"]}
         expected = {sample: item[0] for sample, item in SAMPLES.items()}
         expected.update(NOCAM_SAMPLES)

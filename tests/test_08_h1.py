@@ -307,7 +307,7 @@ class H1ModeTest(unittest.TestCase):
     def test_stability_is_the_default_and_judges_all_seven(self):
         _, by_default = report(self.manifest, "--samples", self.never_stops)
         _, explicit = report(self.manifest, "--samples", self.never_stops, "--h1-mode", "stability")
-        self.assertEqual(explicit, by_default, "默认必须就是 stability（既有已验收数字不许动）")
+        self.assertEqual(explicit, by_default, "the default has to be stability (the already accepted numbers must not move)")
         self.assertEqual(by_default["h1"]["mode"], "stability")
         self.assertEqual(by_default["h1"]["verdict"], "FAIL")
         self.assertEqual(len(by_default["h1"]["criteria"]), 7)
@@ -412,7 +412,7 @@ class H1DegenerateClampSampleTest(unittest.TestCase):
     def assert_the_longest_run_is_the_degenerate_pair(self, document):
         h1 = document["h1"]
         pairs = h1["penetration_pairs"]
-        self.assertTrue(pairs, "这份样机上一条穿透都没数到：H1 的记账没跑到")
+        self.assertTrue(pairs, "not a single penetration was counted on this sample: the bookkeeping of H1 never ran")
         longest = max(pairs, key=lambda pair: pair["max_run"])
         runs = [pair["max_run"] for pair in pairs]
         self.assertEqual({DEGENERATE_PLATE, DEGENERATE_SPHERE}, {longest["a"], longest["b"]},
@@ -460,7 +460,7 @@ class H1DegenerateClampSampleTest(unittest.TestCase):
             original = handle.read()
         with tempfile.TemporaryDirectory() as tmp:
             mutated_bytes = fb.patched_body_floats(original, [(DEGENERATE_PLATE, "size[2]", 0.05)])
-            self.assertNotEqual(mutated_bytes, original, "副本没被改动 —— 这条反证什么都没测")
+            self.assertNotEqual(mutated_bytes, original, "the copy was not modified -- this counter-evidence tested nothing")
             mutated = os.path.join(tmp, "degenerate-clamp-not-degenerate.pmx")
             with open(mutated, "wb") as handle:
                 handle.write(mutated_bytes)
@@ -470,7 +470,7 @@ class H1DegenerateClampSampleTest(unittest.TestCase):
             print("[t08] 反证（薄板 的 z 半宽 0.0 -> 0.05）后的 degenerate_shapes = %r"
                   % (document["h1"]["degenerate_shapes"],))
             self.assertEqual([], document["h1"]["degenerate_shapes"],
-                             "盒改厚了却还是被标成退化形状")
+                             "the box was made thicker and it is still flagged as a degenerate shape")
             with self.assertRaises(AssertionError):
                 self.assert_the_longest_run_is_the_degenerate_pair(document)
 

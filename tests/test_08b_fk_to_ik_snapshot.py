@@ -363,7 +363,7 @@ class ConversionIsConstraintOnlyTest(unittest.TestCase):
         self.assertIn("fk_to_ik.takeover: frames=0", proc.stdout)
         after = sha256_file(LEG_MOTION)
         print("CONVERT motion sha256 %s -> %s (unchanged=%s)" % (before, after, before == after))
-        self.assertEqual(before, after, "转换改写了动作文件的字节：它只允许写约束图")
+        self.assertEqual(before, after, "the transform rewrote the bytes of the motion file: it is only allowed to write the constraint graph")
         text = read_text(self.graph)
         raw = read_bytes(self.graph)
         print("GRAPH %d bytes %d lines, head=%r" % (len(raw), text.count("\n"), text.splitlines()[0]))
@@ -404,7 +404,7 @@ class ConversionIsConstraintOnlyTest(unittest.TestCase):
         proc = convert(LEG_MODEL, LEG_MOTION, "knee,hip", LEG_END, illegal)
         self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("internal_ik.invalid_constraint", proc.stdout)
-        self.assertFalse(os.path.exists(illegal), "跑不了的约束不许留下约束图")
+        self.assertFalse(os.path.exists(illegal), "a constraint that cannot run must not leave a constraint graph behind")
 
     def test_conversion_refuses_a_goal_and_a_goal_bone_together(self):
         proc = convert(LEG_MODEL, LEG_MOTION, LEG_CHAIN, LEG_END, tmp_path("both-goals.ikgraph"),
@@ -475,12 +475,12 @@ class TakeoverBoundaryTest(unittest.TestCase):
         frames, details = bone_key_diff(self.dense, output)
         print("BOUNDARY dense changed frames=%s details=%s" % (frames, details))
         print("BOUNDARY tool said %s" % tool_diff(proc.stdout))
-        self.assertEqual(frames, [12], "只有帧 12 的键可以不同")
+        self.assertEqual(frames, [12], "only the key at frame 12 may differ")
         self.assertEqual(sorted(d[0] for d in details), sorted([HIP_NAME, KNEE_NAME]))
         self.assertEqual({d[2] for d in details}, {"changed"})
         source, collapsed = parse_vmd(self.dense), parse_vmd(output)
         self.assertEqual(source["size"], collapsed["size"])
-        self.assertEqual(source["tail"], collapsed["tail"], "骨段之后的字节不许变")
+        self.assertEqual(source["tail"], collapsed["tail"], "the bytes after the bone section must not change")
         untouched = {(k["name"], k["frame"]): k["raw"] for k in source["bones"] if k["frame"] != 12}
         after = {(k["name"], k["frame"]): k["raw"] for k in collapsed["bones"] if k["frame"] != 12}
         self.assertEqual(untouched, after)
@@ -512,9 +512,9 @@ class TakeoverBoundaryTest(unittest.TestCase):
         frames, details = bone_key_diff(LEG_MOTION, output)
         print("BOUNDARY sparse key-level: %d changed/added record(s) over frames %s..%s (the fold re-keys the two "
               "link tracks densely)" % (len(details), frames[0], frames[-1]))
-        self.assertEqual(frames, list(range(0, 31)), "票 10 的稠密折叠：链节骨整段都有键")
+        self.assertEqual(frames, list(range(0, 31)), "the dense fold of ticket 10: the chain-link bones carry keys over the whole segment")
         self.assertEqual(sorted({d[0] for d in details}), sorted([HIP_NAME, KNEE_NAME]),
-                         "只有链节骨的那两条轨被重写")
+                         "only those two tracks of the chain-link bones were rewritten")
         untouched = {(k["name"], k["frame"]): k["raw"] for k in source["bones"]}
         untouched_count = 0
         for record in collapsed["bones"]:
@@ -530,7 +530,7 @@ class TakeoverBoundaryTest(unittest.TestCase):
                        if pose_over_tolerance(source_world[frame], output_world[frame]))
         print("BOUNDARY sparse pose: frames over tolerance=%s (frames with any bit difference=%s)"
               % (moved, bit_different))
-        self.assertEqual(moved, [12], "只有被接管的那一帧的姿势可以超出容差")
+        self.assertEqual(moved, [12], "only the pose of the taken-over frame may exceed the tolerance")
         self.assertEqual(source_world[0][0], output_world[0][0])
 
 
@@ -636,7 +636,7 @@ class DirtyMarkIsLoadBearingTest(unittest.TestCase):
         print("ALL-FRAMES changed frames=%d first=%s last=%s" % (len(frames), frames[:4], frames[-4:]))
         print("ALL-FRAMES collapsed=%d bytes vs source=%d bytes"
               % (os.path.getsize(output), os.path.getsize(LEG_MOTION)))
-        self.assertGreater(len(frames), 20, "全帧接管必须真的写出东西来")
+        self.assertGreater(len(frames), 20, "a whole-frame takeover must really write something")
         with self.assertRaises(AssertionError):
             assert_identical_bytes(self, LEG_MOTION, output, "全帧接管：这条本该红")
         print("ALL-FRAMES the byte identity assertion is RED for the all-frames case (as required)")
@@ -651,7 +651,7 @@ class DirtyMarkIsLoadBearingTest(unittest.TestCase):
         frames, details = bone_key_diff(LEG_MOTION, output)
         print("ONE-FRAME dirty keys (ticket 10 folds the two link tracks densely over the whole motion): %s"
               % tool_diff(proc.stdout))
-        self.assertEqual(frames, list(range(0, 31)), "票 10 的稠密折叠：链节骨整段都有键")
+        self.assertEqual(frames, list(range(0, 31)), "the dense fold of ticket 10: the chain-link bones carry keys over the whole segment")
         self.assertEqual(tool_diff(proc.stdout)["frames"], list(range(0, 31)))
         self.assertEqual(solve_lines(proc.stdout), [],
                          "快照帧（没有 --goal）不该跑解算器：%s" % solve_lines(proc.stdout)[:2])
@@ -679,8 +679,8 @@ class ModelOwnIkTest(unittest.TestCase):
         self.assertIn("is OFF over the whole motion", proc.stdout)
         records = {entry["frame"]: entry["entries"] for entry in parse_vmd(output)["iks"]}
         print("PMX-IK output ik frames: %s (ticket 10: off over the whole motion)" % sorted(records))
-        self.assertEqual(records[0][IK_NAME], 0, "帧 0 必须 off（采样在第一个键之前取第一个键的值）")
-        self.assertEqual(records[15][IK_NAME], 0, "源动作自己的 on 被改写成 off：整段让位")
+        self.assertEqual(records[0][IK_NAME], 0, "frame 0 must be off (the sampling before the first key takes the value of the first key)")
+        self.assertEqual(records[15][IK_NAME], 0, "the on of the source motion itself was rewritten to off: yielding for the whole segment")
         self.assertEqual(records[30][IK_NAME], 0)
 
         def state_at(frame):
@@ -693,7 +693,7 @@ class ModelOwnIkTest(unittest.TestCase):
         states = {state_at(frame) for frame in range(0, 31)}
         print("PMX-IK sampled state over 0..30: %s (the concession is an off record at frame 0 plus the source's "
               "own record frames; a recorder only writes at key frames)" % sorted(states))
-        self.assertEqual(sorted(states), [0], "整段都不解算这根模型自带 IK")
+        self.assertEqual(sorted(states), [0], "that model-native IK is not solved for the whole segment")
         self.assertLess(selfcheck(proc.stdout)["position"], 1e-4)
         world = dump_world_matrices(LEG_MODEL, output, "pmxik-on-world", IK_ON_FRAME, IK_ON_FRAME)[IK_ON_FRAME]
         reach = distance(world_position(world[ANKLE]), tuple(float(v) for v in GOAL_MOVED.split(",")))
@@ -728,7 +728,7 @@ class ModelOwnIkTest(unittest.TestCase):
         proc = collapse(LEG_MODEL, TOGGLE_OFF_MOTION, output, "--bindings", graph)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         source, collapsed = parse_vmd(TOGGLE_OFF_MOTION), parse_vmd(output)
-        self.assertEqual(source["iks"], collapsed["iks"], "IK 段一个字节都不该动")
+        self.assertEqual(source["iks"], collapsed["iks"], "not one byte of the IK section may move")
         self.assertEqual(source["cameras"], collapsed["cameras"])
         print("PMX-IK frame %d: the IK section is untouched (%d entries) because the source says off the whole time"
               % (IK_OFF_FRAME, len(collapsed["iks"])))
@@ -737,7 +737,7 @@ class ModelOwnIkTest(unittest.TestCase):
                                "--pmx_ik_fold", "off")
         self.assertEqual(legacy_proc.returncode, 0, legacy_proc.stdout + legacy_proc.stderr)
         self.assertIn("state=off_in_the_source", legacy_proc.stdout)
-        self.assertEqual(parse_vmd(legacy)["iks"], source["iks"], "反证那条路上 IK 段同样保持源动作的状态")
+        self.assertEqual(parse_vmd(legacy)["iks"], source["iks"], "on the counter-evidence path the IK section likewise keeps the state of the source motion")
 
 
 class CollapseGuardsTest(unittest.TestCase):
@@ -753,7 +753,7 @@ class CollapseGuardsTest(unittest.TestCase):
         proc = collapse(APPEND_MODEL, interleaved, output)
         self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("collapse.source_not_reproducible", proc.stdout)
-        self.assertFalse(os.path.exists(output), "拒绝的时候不许留下产物")
+        self.assertFalse(os.path.exists(output), "on refusal it must not leave a product behind")
         print("GUARD interleaved source refused: %s" % proc.stdout.strip().splitlines()[-1][:150])
 
     def test_initial_must_be_source_or_cleared(self):
@@ -828,7 +828,7 @@ class DeterminismTest(unittest.TestCase):
         assert_identical_bytes(self, first, second, "塌陷两次")
         normalize = lambda text: text.replace(first, "<out>").replace(second, "<out>")
         self.assertEqual(normalize(a.stdout), normalize(b.stdout),
-                         "同一份输入两次塌陷的日志也该相同（确定性；把输出路径归一化之后再比）")
+                         "the logs of collapsing the same input twice must be the same too (determinism; normalise the output paths before comparing)")
         print("DETERMINISM collapse twice: %d bytes, sha256=%s" % (os.path.getsize(first), sha256_file(first)))
 
     def test_the_solver_is_not_reached_when_nothing_is_taken_over(self):
@@ -863,7 +863,7 @@ class ClearedInitialIsChainScopedTest(unittest.TestCase):
             drift = distance(world_position(source_world[frame][IK_BONE]), rest[IK_BONE])
             print("CLEARED-SCOPE frame %d 左足ＩＫ |pos - 静置| = %.9f（修复前 selfcheck 点名的就是这个数）"
                   % (frame, drift))
-            self.assertGreater(drift, 0.1, "这条判据要能分辨「清空链外」与「只清空链」")
+            self.assertGreater(drift, 0.1, "this criterion has to tell clearing-outside-the-chain from clearing-only-the-chain apart")
         output_world = dump_world_matrices(LEG_MODEL, cleared_out, "cleared-scope-out", 10, 12)
         for frame in (10, 11, 12):
             self.assertEqual(output_world[frame][IK_BONE], source_world[frame][IK_BONE],
@@ -889,7 +889,7 @@ class ClearedInitialIsChainScopedTest(unittest.TestCase):
               % (*source_end, *rest_end, separation))
         print("FOLDED-LEG --initial cleared 解出来的末端=(%.6f,%.6f,%.6f)：到源姿态 %.9f，到静置 %.6f"
               % (*solved_end, distance(solved_end, source_end), distance(solved_end, rest_end)))
-        self.assertGreater(separation, 0.1, "两个候选点太近，这条判据没有分辨力")
+        self.assertGreater(separation, 0.1, "the two candidate points are too close, this criterion has no resolving power")
         self.assertLess(distance(solved_end, source_end), 1e-3, proc.stdout)
         self.assertGreater(distance(solved_end, rest_end), 0.1, proc.stdout)
 
@@ -906,10 +906,10 @@ class RefusalLeavesNoProductTest(unittest.TestCase):
         proc = collapse(APPEND_MODEL, APPEND_MOTION, output, "--bindings", graph)
         self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("collapse.selfcheck_failed", proc.stdout)
-        self.assertIn("collapse.selfcheck.bone", proc.stdout, "拒绝时要点名是哪根骨、差多少")
+        self.assertIn("collapse.selfcheck.bone", proc.stdout, "on refusal it must name which bone and by how much")
         self.assertIn("was removed", proc.stdout)
         self.assertFalse(os.path.exists(output), "自检拒绝了却把产物留在盘上：%s" % output)
-        self.assertFalse(os.path.exists(output + ".partial"), "自检拒绝了却把 .partial 留在盘上")
+        self.assertFalse(os.path.exists(output + ".partial"), "the self-check refused yet left a .partial on disk")
         worst = max(float(value) for value in re.findall(r"position_error=(\S+)", proc.stdout))
         print("REFUSAL append-chain（付与亲在链上）：rc=%d 最差位置差=%.6f，盘上无产物、无 .partial"
               % (proc.returncode, worst))
@@ -925,8 +925,8 @@ class RefusalLeavesNoProductTest(unittest.TestCase):
         first_bytes = read_bytes(output)
         second = collapse(LEG_MODEL, LEG_MOTION, output, "--bindings", graph)
         self.assertEqual(second.returncode, 0, second.stdout + second.stderr)
-        self.assertEqual(read_bytes(output), first_bytes, "写第二次的内容必须与第一次逐字节相同")
-        self.assertFalse(os.path.exists(partial), "成功之后不该留下 .partial")
+        self.assertEqual(read_bytes(output), first_bytes, "what is written the second time must be byte for byte identical to the first")
+        self.assertFalse(os.path.exists(partial), "a .partial must not be left behind after success")
         print("PRODUCT 同名输出写了两次：都能替换（%d bytes，sha256=%s），无 .partial 残留"
               % (len(first_bytes), sha256_file(output)))
 

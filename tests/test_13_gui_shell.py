@@ -271,7 +271,7 @@ print("GUI_PY_OK", version["operator"], dump["operator"], len(dump["log"]))
                       "脚本必须在**外壳已经建起来**的同一个进程里跑：\n%s" % proc.stdout)
         self.assertIn("GUI_PY_OK version dump_bones", proc.stdout)
         self.assertTrue(os.path.isfile(out), "dump_bones 的产物没有落盘：\n%s" % blob)
-        self.assertGreater(os.path.getsize(out), 0, "产物是空文件")
+        self.assertGreater(os.path.getsize(out), 0, "the product is an empty file")
 
     def test_script_arguments_after_the_separator_reach_the_script(self):
         script = self.write_script("argv.py", """import sys
@@ -321,7 +321,7 @@ mmdm.execute_operator("dump_bones", model=%(model)r, motion=%(motion)r,
                          "越界 flag 是**拒绝**：rc 必须与 CLI 同码 = 2：\n%s" % blob)
         self.assertIn("--substeps", blob, "报错必须点名那个 flag：\n%s" % blob)
         self.assertIn("--profile", blob, "报错必须说清它需要什么才能生效：\n%s" % blob)
-        self.assertFalse(os.path.exists(out), "拒绝 = 什么都没做（不许留下半个产物）")
+        self.assertFalse(os.path.exists(out), "a refusal = nothing was done (it must not leave half a product behind)")
 
 
 if __name__ == "__main__":

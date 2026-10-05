@@ -359,20 +359,20 @@ class AppendFixtureShapeTest(unittest.TestCase):
     def test_exact_values_match_the_declared_shape(self):
         bones = {bone["name"]: bone for bone in self.pmx["bones"]}
         self.assertEqual(sorted([ROOT_NAME, PARENT_NAME, ROT_CHILD, MOVE_CHILD, CONTROL]),
-                         sorted(bones), "骨名/骨数不是这份样机声明的那 5 根")
+                         sorted(bones), "the bone names/count are not the 5 this sample declares")
         rotate_child = bones[ROT_CHILD]
         self.assertTrue(rotate_child["append_rotate"] and not rotate_child["append_move"],
-                        "回転付与子 必须**只开** 回転付与（两支各自只留一个付与位）")
+                        "回転付与子 must have only 回転付与 on (each of the two keeps one 付与 slot)")
         self.assertAlmostEqual(ROT_WEIGHT, rotate_child["append_weight"], places=6)
         move_child = bones[MOVE_CHILD]
         self.assertTrue(move_child["append_move"] and not move_child["append_rotate"],
-                        "移動付与子 必须**只开** 移動付与")
+                        "移動付与子 must have only 移動付与 on")
         self.assertAlmostEqual(MOVE_WEIGHT, move_child["append_weight"], places=6)
         self.assertFalse(bones[CONTROL]["append_rotate"] or bones[CONTROL]["append_move"],
-                         "対照 骨是样机内部的负控，**不许**带付与标记")
+                         "the control bone is the internal negative control of the sample and must not carry a 付与 marker")
         self.assertEqual(PARENT_NAME, self.pmx["bones"][rotate_child["append_parent"]]["name"])
         self.assertEqual(PARENT_NAME, self.pmx["bones"][move_child["append_parent"]]["name"])
-        self.assertEqual(0, len(ik_bones(self.pmx)), "本份样机声明 IK 骨 0 根（不牵票 37）")
+        self.assertEqual(0, len(ik_bones(self.pmx)), "this sample declares 0 IK bones (that does not involve ticket 37)")
 
         parent_keys = keys_of(self.vmd, PARENT_NAME)
         child_keys = keys_of(self.vmd, ROT_CHILD)
@@ -380,20 +380,20 @@ class AppendFixtureShapeTest(unittest.TestCase):
         for label, table in (("付与親", parent_keys), ("回転付与子", child_keys), ("移動付与子", move_keys)):
             self.assertEqual([0, KEY_FRAME], sorted(table), "%s 的键应当只在帧 0 / %d 上" % (label, KEY_FRAME))
         self.assertTrue(is_identity_rotation(parent_keys[0][1]) and is_zero_translation(parent_keys[0][0]),
-                        "帧 0 必须是单位键（形状的两端才读得出来）")
+                        "frame 0 must be the identity key (only then are the two ends of the shape readable)")
         for label, expected, got in (("付与親 帧 20 的旋转", PARENT_ROT, parent_keys[KEY_FRAME][1]),
                                      ("回転付与子 帧 20 的旋转", CHILD_ROT, child_keys[KEY_FRAME][1])):
             for index, (want, actual) in enumerate(zip(expected, got)):
                 self.assertAlmostEqual(want, actual, places=6, msg="%s 的第 %d 个分量" % (label, index))
         self.assertAlmostEqual(0.5, parent_keys[KEY_FRAME][0][0], places=6,
-                               msg="付与親 帧 20 的平移应当是 +0.5x（平移付与的来源）")
+                               msg="the translation of 付与親 at frame 20 must be +0.5x (the source of the translation 付与)")
         for index, expected in enumerate(CHILD_MOVE):
             self.assertAlmostEqual(expected, move_keys[KEY_FRAME][0][index], places=6,
-                                   msg="移動付与子 帧 20 的平移（平移支自己的键）")
+                                   msg="the translation of 移動付与子 at frame 20 (the translation branch's own key)")
         self.assertTrue(is_identity_rotation(move_keys[KEY_FRAME][1]),
-                        "平移支的旋转全程单位 —— 位移只能来自平移付与（变量隔离）")
+                        "the rotation of the translation branch is the identity throughout -- the displacement can only come from the translation 付与 (variable isolation)")
         self.assertEqual(child_keys, keys_of(self.vmd, CONTROL),
-                         "対照 必须与 回転付与子 **逐键相同**（唯一差别是它没有付与标记）")
+                         "the control must be key for key identical to 回転付与子 (the only difference is that it carries no 付与 marker)")
         self.assertEqual(0, self.vmd["counts"]["camera"])
         self.assertEqual(0, self.vmd["counts"]["light"])
         self.assertEqual(0, self.vmd["counts"]["ik"])
@@ -413,11 +413,11 @@ class AppendFixtureShapeTest(unittest.TestCase):
             self.assertTrue(entry["notes"], name + " 没有备注")
         vmd_entry = entries["append-keys.vmd"]
         self.assertEqual("model_motion", vmd_entry["vmd_kind"])
-        self.assertEqual(["bone"], vmd_entry["tracks"], "本份只有骨键段（0 相机 / 0 光照 / 0 IK）")
+        self.assertEqual(["bone"], vmd_entry["tracks"], "this one has only the bone key section (0 camera / 0 lighting / 0 IK)")
         self.assertEqual(8, vmd_entry["counts"]["bone_keys"])
         self.assertEqual([key["frame"] for key in self.vmd["bone_keys"]],
                          vmd_entry["key_frames"]["bone"],
-                         "manifest 记的骨键帧与字节里的逐条帧不一致")
+                         "the bone key frames recorded in the manifest disagree with the per-entry frames in the bytes")
         self.assertEqual([0, KEY_FRAME], sorted(set(vmd_entry["key_frames"]["bone"])),
                          "骨键只该落在帧 0 与 %d 上（这条样机的形状就是两个端点）" % KEY_FRAME)
         self.assertEqual([], vmd_entry["key_frames"]["camera"])
@@ -467,7 +467,7 @@ class AppendFixtureShapeTest(unittest.TestCase):
 
     def test_red_when_the_child_key_becomes_identity(self):
         self.assertEqual([], shape_problems(self.pmx, self.vmd),
-                         "先决条件：原始样机必须干净（否则下面的红说明不了什么）")
+                         "precondition: the original sample must be clean (otherwise the red below explains nothing)")
         for child in (ROT_CHILD, MOVE_CHILD):
             mutated = child_key_to_identity(self.vmd_bytes, child)
             self.assertNotEqual(self.vmd_bytes, mutated,
@@ -479,7 +479,7 @@ class AppendFixtureShapeTest(unittest.TestCase):
             print("[t39] 反证 A（%s 的键 -> 单位）红：%s" % (child, joined))
 
     def test_red_when_the_append_weight_becomes_zero(self):
-        self.assertEqual([], shape_problems(self.pmx, self.vmd), "先决条件：原始样机必须干净")
+        self.assertEqual([], shape_problems(self.pmx, self.vmd), "precondition: the original sample must be clean")
         for child in (ROT_CHILD, MOVE_CHILD):
             mutated = append_weight_to_zero(self.pmx_bytes, child)
             self.assertNotEqual(self.pmx_bytes, mutated, "副本没被改动（%s）" % child)
@@ -494,16 +494,16 @@ class AppendFixtureShapeTest(unittest.TestCase):
             print("[t39] 反证 B（%s 的付与率 -> 0）红：%s" % (child, joined))
 
     def test_red_when_the_child_key_is_copied_from_the_parent(self):
-        self.assertEqual([], shape_problems(self.pmx, self.vmd), "先决条件：原始样机必须干净")
+        self.assertEqual([], shape_problems(self.pmx, self.vmd), "precondition: the original sample must be clean")
         mutated = parent_keys_copied_into_child(self.vmd_bytes, PARENT_NAME, ROT_CHILD)
-        self.assertNotEqual(self.vmd_bytes, mutated, "副本没被改动 —— 这条反证什么都没测")
+        self.assertNotEqual(self.vmd_bytes, mutated, "the copy was not modified -- this counter-evidence tested nothing")
         patched = parse_vmd(mutated)
         self.assertEqual(keys_of(self.vmd, ROT_CHILD)[0], keys_of(patched, ROT_CHILD)[0],
                          "帧 0 不该被动到（只改帧 %d 那条）" % KEY_FRAME)
         self.assertEqual(len(keys_of(self.vmd, ROT_CHILD)), len(keys_of(patched, ROT_CHILD)),
-                         "键数不该变 —— 这条反证要证明判据不是「只比个数」")
+                         "the key count must not change -- this counter-evidence has to prove that the criterion does not only compare counts")
         problems = shape_problems(self.pmx, patched)
-        self.assertTrue(problems, "子骨的键抄成父骨的后判据没红 —— 「父骨与子骨的键不同」是空的")
+        self.assertTrue(problems, "after copying the keys of the child bone into the parent bone the criterion did not go red -- the keys of the parent differ from those of the child is vacuous")
         joined = " ".join(problems)
         self.assertIn("与付与親", joined, joined)
         print("[t39] 反证 C（把父骨的键抄给子骨）红：%s" % joined)

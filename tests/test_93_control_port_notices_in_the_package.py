@@ -44,7 +44,7 @@ class ThePackagedReadmeCarriesTheNoticesTest(unittest.TestCase):
 
     def test_every_language_readme_carries_exactly_the_declared_notices(self):
         languages = common.package_languages()
-        self.assertTrue(languages, "不知道包里有哪几种语言（这一族判据扫的是个空）")
+        self.assertTrue(languages, "we do not know which languages the package holds (this family of criteria is scanning an empty set)")
         for language in languages:
             with self.subTest(language=language):
                 ids = self.readme_ids(language)
@@ -67,7 +67,7 @@ class ThePackagedReadmeCarriesTheNoticesTest(unittest.TestCase):
         victim = NOTICE_IDS[1]
         trimmed = [name for name in self.readme_ids() if name != victim]
         problems = set_problems(NOTICE_IDS, trimmed, "README 里那几条 notice（抽掉 %r 之后）" % victim)
-        self.assertTrue(problems, "抽掉一条之后双向判定还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after pulling one out the two-way verdict is still green => it is vacuous")
         self.assertIn(victim, " ".join(problems))
 
 

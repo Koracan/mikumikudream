@@ -88,16 +88,16 @@ class PythonPathRefusalTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(fields.get("EXC", ["<missing>"])[0], "FlagScopeError",
                          "越界组合必须抛 FlagScopeError（改前这里是 \"<none>\"，即静默成功）：\n" + text_of(proc))
-        self.assertEqual(fields["EXIT_CODE"][0], "2", "Python 侧的等价表达必须带着 CLI 的 rc=2")
-        self.assertEqual(fields["RESULT_OK"][0], "False", "拒绝必须是 ok=false")
+        self.assertEqual(fields["EXIT_CODE"][0], "2", "the equivalent expression on the Python side must carry the CLI's rc=2")
+        self.assertEqual(fields["RESULT_OK"][0], "False", "a refusal must be ok=false")
         self.assertIn("RuntimeError", fields["BASES"][0],
-                      "必须仍是 RuntimeError 的子类：既有脚本的 except RuntimeError 不许被打破")
+                      "it must still be a subclass of RuntimeError: the except RuntimeError of the existing scripts must not be broken")
         line = fields["TEXT"][0]
         self.assertTrue(line.startswith("[FAIL] "), line)
         self.assertIn(flag, line)
-        self.assertIn(requirement, line, "报错必须说清它需要什么才能生效")
+        self.assertIn(requirement, line, "the error message must say what it needs in order to take effect")
         self.assertIn("no effect", line)
-        self.assertEqual(fields["LOG"], [line], "result.log 必须就是那一行（与 CLI 打印的同一行）")
+        self.assertEqual(fields["LOG"], [line], "result.log must be exactly that line (the same line the CLI prints)")
 
     def test_dump_bones_substeps_without_profile_is_refused_from_python(self):
         target = out_path("py-db-noprofile.jsonl")
@@ -107,7 +107,7 @@ class PythonPathRefusalTest(unittest.TestCase):
                 "output=%r, substeps=\"4\")") % (CHAIN, CHAIN_MOTION, target)
         proc, fields = run_call(expr, "probe-dump-bones.py")
         self.assert_refused(proc, fields, "--substeps", "--profile")
-        self.assertFalse(os.path.exists(target), "拒绝的运行不许留下半个产物")
+        self.assertFalse(os.path.exists(target), "a refused run must not leave half a product behind")
 
     def test_physics_probe_instances_without_synthetic_is_refused_from_python(self):
         target = out_path("py-pp-instances.json")
@@ -117,7 +117,7 @@ class PythonPathRefusalTest(unittest.TestCase):
                 "instances=\"2\")") % (CHAIN, target)
         proc, fields = run_call(expr, "probe-physics-probe.py")
         self.assert_refused(proc, fields, "--instances", "--synthetic")
-        self.assertFalse(os.path.exists(target), "拒绝的运行不许留下半个产物")
+        self.assertFalse(os.path.exists(target), "a refused run must not leave half a product behind")
 
     def test_report_h1_mode_with_verify_is_refused_from_python(self):
         expr = ("mmdm.execute_operator(\"report\", verify=%r, **{\"h1-mode\": \"replay\"})"
@@ -134,19 +134,19 @@ class PythonPathRefusalTest(unittest.TestCase):
                 "profile=%r, end=\"5\")") % (DROP, one, two, PROFILE)
         proc, fields = run_call(expr, "probe-bake.py")
         self.assert_refused(proc, fields, "--output and --output-dir", "--output")
-        self.assertFalse(os.path.exists(one), "--output 的目录被建了")
-        self.assertFalse(os.path.exists(two), "--output-dir 的目录被建了")
+        self.assertFalse(os.path.exists(one), "the --output directory was created")
+        self.assertFalse(os.path.exists(two), "the --output-dir directory was created")
 
 
 class CliAndPythonAgreeTest(unittest.TestCase):
     def assert_same_refusal(self, cli, fields, flag):
         self.assertEqual(cli.returncode, 2, text_of(cli))
-        self.assertEqual(cli.stdout, "", "拒绝时 stdout 不许有半行绿色输出")
+        self.assertEqual(cli.stdout, "", "on refusal stdout must not carry half a line of green output")
         cli_line = cli.stderr.strip()
         self.assertTrue(cli_line.startswith("[FAIL] "), cli.stderr)
         self.assertIn(flag, cli_line)
-        self.assertEqual(fields["EXIT_CODE"][0], "2", "CLI rc 与 Python exit_code 必须是同一个数")
-        self.assertEqual(fields["TEXT"][0], cli_line, "CLI stderr 与 Python 的异常文本必须逐字相同")
+        self.assertEqual(fields["EXIT_CODE"][0], "2", "the CLI rc and the Python exit_code must be the same number")
+        self.assertEqual(fields["TEXT"][0], cli_line, "the CLI stderr and the Python exception text must be word for word identical")
         self.assertEqual(fields["LOG"], [cli_line])
 
     def test_dump_bones_refusal_is_the_same_on_both_front_ends(self):
@@ -202,7 +202,7 @@ class PositiveControlTest(unittest.TestCase):
             self.assertTrue(os.path.isfile(target), expr)
             with open(target, "rb") as handle:
                 dumps.append(handle.read())
-        self.assertNotEqual(dumps[0], dumps[1], "--substeps 2 与 4 的产物必须不同（否则就是被忽略了）")
+        self.assertNotEqual(dumps[0], dumps[1], "the products of --substeps 2 and 4 must differ (otherwise it was ignored)")
 
     def test_physics_probe_instances_still_works_with_synthetic(self):
         target = out_path("ok-pp-instances.json")
@@ -235,7 +235,7 @@ class PositiveControlTest(unittest.TestCase):
         warnings = [line for line in fields["LOG"] if line.startswith("[WARN] --profile")]
         self.assertEqual(len(warnings), 1, fields["LOG"])
         self.assertIn("NO effect", warnings[0])
-        self.assertEqual(fields["EXIT_CODE"], ["<none>"], "这条不是拒绝，不该有 exit_code")
+        self.assertEqual(fields["EXIT_CODE"], ["<none>"], "this one is not a refusal, it must not carry an exit_code")
 
 
 class UncaughtRefusalExitCodeTest(unittest.TestCase):
@@ -262,8 +262,8 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2,
                          "未捕获的拒绝必须与 CLI 同码 rc=2（不是 Python 的通用 1）：\n" + text_of(proc))
         self.assertIn("FlagScopeError", proc.stderr)
-        self.assertIn(cli.stderr.strip(), proc.stderr, "traceback 里必须有与 CLI 逐字相同的那一行")
-        self.assertFalse(os.path.exists(self.TARGET), "拒绝的运行不许留下半个产物")
+        self.assertIn(cli.stderr.strip(), proc.stderr, "the traceback must hold the line that is word for word identical to the CLI's")
+        self.assertFalse(os.path.exists(self.TARGET), "a refused run must not leave half a product behind")
 
     def test_caught_refusal_leaves_the_exit_code_to_the_script(self):
         body = ("import mmdm\n\ntry:\n    " + self.scope_call() +
@@ -310,7 +310,7 @@ class TableLocationTest(unittest.TestCase):
                      "physics_probe_flag_scope_error", 'name == "report"', 'name == "dump_bones"',
                      'name == "physics_probe"', 'name == "bake"'):
             self.assertNotIn(name, text, "CLI 前端不许再按算子名字点名调表：%s" % name)
-        self.assertIn("mmdm::run_operator(", text, "CLI 必须走那个唯一入口")
+        self.assertIn("mmdm::run_operator(", text, "the CLI must go through that single entry point")
 
     def test_every_guarded_operator_declares_its_flag_scope(self):
         for path, factory in (("src/report/report_operator.cpp", "report_flag_scope_error"),
@@ -324,7 +324,7 @@ class TableLocationTest(unittest.TestCase):
     def test_physics_selftest_deliberately_declares_nothing(self):
         text = self.read("src/operators/physics_selftest_operator.cpp")
         self.assertNotIn("op.flag_scope_error =", text,
-                         "physics_selftest 的 --profile 是点名 WARN（rc=0），声明成拒绝会打破既有用例")
+                         "the --profile of physics_selftest is a named WARN (rc=0); declaring it a refusal would break the existing cases")
 
 
 if __name__ == "__main__":

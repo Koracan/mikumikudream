@@ -466,10 +466,10 @@ class FoldHandsOutAProductTest(MmdmTestCase):
             with self.subTest(asset=tag):
                 self.assertEqual(case["control_proc"].returncode, 0,
                                  "控制组（同一份图、**未编辑**的动作）被拒了：%s" % case["control_proc"].stdout[-2000:])
-                self.assertIsNotNone(case["control_product"], "控制组 rc=0 却没有产物")
+                self.assertIsNotNone(case["control_product"], "the control group has rc=0 but no product")
                 self.assertEqual(case["edited_proc"].returncode, 0,
                                  "编辑组被拒了：%s" % case["edited_proc"].stdout[-2000:])
-                self.assertIsNotNone(case["edited_product"], "编辑组 rc=0 却没有产物")
+                self.assertIsNotNone(case["edited_product"], "the edited group has rc=0 but no product")
                 for proc in (case["control_proc"], case["edited_proc"]):
                     self.assertNotIn("collapse.selfcheck_failed", proc.stdout)
                 self.assertFalse(os.path.exists(case["edited_product"] + ".partial"))
@@ -531,7 +531,7 @@ class FoldDoesNotSolveTest(MmdmTestCase):
                     self.assertEqual(solve_lines(text), [],
                                      "快照帧（没有 --goal）跑到了解算器：%s" % solve_lines(text)[:2])
                     takeover_lines = [line for line in text.splitlines() if "collapse.takeover:" in line]
-                    self.assertTrue(takeover_lines, "没有 collapse.takeover 行")
+                    self.assertTrue(takeover_lines, "there is no collapse.takeover line")
                     self.assertIn("solves=0", takeover_lines[0],
                                   "快照接管的运行里 solves 不是 0：%s" % takeover_lines[0])
 
@@ -598,7 +598,7 @@ class ExplicitGoalDomainTest(MmdmTestCase):
         self.assertEqual(len(solves), 1, "显式 --goal 那条路没走 CCD（(a) 的决定被动了）：%s" % text[-2000:])
         self.assertEqual(proc.returncode, 0, "对账范围收窄之后这一跑不该被拒：%s" % text[-2000:])
         self.assertIsNotNone(product)
-        self.assertTrue(out_of_scope, "付与子上的偏差被**沉默**了：没有 collapse.selfcheck.out_of_scope 行")
+        self.assertTrue(out_of_scope, "the deviation on the 付与 child was silenced: there is no collapse.selfcheck.out_of_scope line")
         line = out_of_scope[0]
         for name in ("左足D", "左ひざD", "左足首D"):
             self.assertIn(name, line, "点名的骨不全（缺 %s）：%s" % (name, line))
@@ -621,13 +621,13 @@ class AppendLinkWriteBackTest(unittest.TestCase):
         ensure_tmp()
         tracks = vmd_bone_tracks(APPEND_MOTION)
         parent_keys = tracks.get("親") or []
-        self.assertTrue(parent_keys, "append-chain.vmd 里没有 親 的键 ⇒ 这份资产测不了付与")
+        self.assertTrue(parent_keys, "there are no 親 keys in append-chain.vmd => this asset cannot measure 付与")
         frames = [entry[0] for entry in parent_keys]
         turning = max(frames, key=lambda frame: rotation_angle_degrees(sampled_key(tracks, "親", frame)[2]))
         angle = rotation_angle_degrees(sampled_key(tracks, "親", turning)[2])
         print("T41[append] 親 的键帧 = %s；转得最多的是 %d（%.3f 度）；付与率 0.6 ⇒ 回転付与子 的付与 ~%.3f 度"
               % (frames, turning, angle, angle * 0.6))
-        self.assertGreater(angle, 5.0, "父骨几乎没转 ⇒ 这条判据没有判别力")
+        self.assertGreater(angle, 5.0, "the parent bone barely turns => this criterion has no discriminating power")
         session = dump_world(APPEND_MODEL, APPEND_MOTION, turning, turning, "t41-append-session")
         tip = position(session[(turning, 3)][1])
         graph = tmp_path("t41-append-goal.ikgraph")

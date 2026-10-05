@@ -345,7 +345,7 @@ class LimitBoxTest(unittest.TestCase):
         self.assertTrue([w for w in result["warnings"] if w["code"] == "internal_ik.initial_outside_limit"])
         self.assertIn("internal_ik.initial_outside_limit", proc.stdout)
         self.assertAlmostEqual(link["initial_euler_degrees"][0], 20.0, places=4,
-                               msg="调用方注入的初值必须被原样回显（这里是 +20 度）：拿到别的值说明初值被改掉了")
+                               msg="the initial value injected by the caller must be echoed back as is (+20 degrees here): getting another value means the initial value was altered")
         self.assertLessEqual(link["final_euler_degrees"][0], -0.5 + 1e-4)
         self.assertGreaterEqual(link["final_euler_degrees"][0], -180.0 - 1e-4)
         self.assertTrue(link["clamped"])
@@ -370,9 +370,9 @@ class LimitBoxTest(unittest.TestCase):
               % (json.dumps(first, sort_keys=True) == json.dumps(second, sort_keys=True),
                  solved_links(data_with_box)[KNEE]["initial_euler_degrees"][0]))
         self.assertEqual(json.dumps(first, sort_keys=True), json.dumps(second, sort_keys=True),
-                         "限位盒不许改写调用方注入的初值：JSON 的 initial 块在给盒/不给盒两次必须逐字节相同")
+                         "the limit box must not rewrite the initial value injected by the caller: the initial block of the JSON must be byte for byte identical with and without the box")
         self.assertAlmostEqual(solved_links(data_with_box)[KNEE]["initial_euler_degrees"][0], 20.0, places=4,
-                               msg="调用方注入的初值必须被原样回显（这里是 +20 度）：拿到别的值说明初值被改掉了")
+                               msg="the initial value injected by the caller must be echoed back as is (+20 degrees here): getting another value means the initial value was altered")
         self.assertFalse(solved_links(data_without)[KNEE]["initial_outside_limit"])
         self.assertTrue(solved_links(data_with_box)[KNEE]["initial_outside_limit"])
 

@@ -124,7 +124,7 @@ class OperatorDualPathTest(unittest.TestCase):
         self.assertIn("[driver] operator=fk_to_ik ok=True", py.stdout,
                       "Python 那一路没有真的跑 fk_to_ik（驱动脚本的横幅没出现）：" + py.stdout)
         self.assertEqual(sha256_file(cli_graph), sha256_file(py_graph),
-                         "两条路的约束图不是同一份字节：ADR-0007 要求它们是同一个算子")
+                         "the constraint graphs of the two paths are not the same bytes: ADR-0007 requires them to be one and the same operator")
 
     def test_ik_takeover_writes_the_same_graph_and_the_same_goal_on_both_fronts(self):
         work = ensure_tmp("dual")
@@ -146,7 +146,7 @@ class OperatorDualPathTest(unittest.TestCase):
         self.assertEqual(py_all.returncode, 0, py_all.stdout + py_all.stderr)
         self.assertIn("[driver] operator=ik_takeover ok=True", py_all.stdout)
         self.assertEqual(read_bytes(cli_graph), read_bytes(py_graph),
-                         "--frames all 之后两条路的约束图不是同一份字节")
+                         "after --frames all the constraint graphs of the two paths are not the same bytes")
 
         cli_goal = run_mmdm("ik_takeover", "--model", LEG_PMX, "--bindings", cli_graph,
                             "--frame", GOAL_FRAME, "--goal", GOAL)
@@ -180,7 +180,7 @@ class OperatorDualPathTest(unittest.TestCase):
         self.assertEqual(py.returncode, 0, py.stdout + py.stderr)
         self.assertIn("[driver] operator=collapse ok=True", py.stdout)
         self.assertEqual(read_bytes(cli_vmd), read_bytes(py_vmd),
-                         "两条路的烘焙 VMD 不是同一份字节")
+                         "the baked VMDs of the two paths are not the same bytes")
 
     def test_the_three_operators_are_all_in_the_cli_registry(self):
         helped = run_mmdm("--help")
@@ -210,14 +210,14 @@ class FailureCodeParityTest(unittest.TestCase):
             "    raise SystemExit('expected mmdm.FlagScopeError')\n")
         self.assertEqual(caught.returncode, 0, caught.stdout + caught.stderr)
         self.assertEqual(text_after(caught.stdout, "[driver] exit_code="), "2",
-                         "FlagScopeError.exit_code 与 CLI 的 rc 不同码")
+                         "the exit_code of the FlagScopeError and the rc of the CLI are different codes")
         self.assertEqual(text_after(caught.stdout, "[driver] str="), cli_line,
-                         "FlagScopeError 的文本与 CLI 那行 [FAIL] 不是逐字相同")
+                         "the text of the FlagScopeError is not word for word identical to that [FAIL] line of the CLI")
 
         uncaught = run_python_front_raw("flagscope_uncaught",
             "mmdm.execute_operator('dump_bones', model=%r, substeps='2', output=%r)\n" % (LEG_PMX, out))
         self.assertEqual(uncaught.returncode, cli.returncode,
-                         "未捕获的 FlagScopeError 没有让进程与 CLI 同码（拒绝不是'脚本自己崩了'）")
+                         "the uncaught FlagScopeError did not give the process the same code as the CLI (a refusal is not the script crashing on its own)")
         self.assertFalse(os.path.exists(out), "被拒绝的运行留下了产物：%s" % out)
 
     def test_operator_level_failure_is_code_1_with_the_same_reason_on_both_fronts(self):
@@ -271,7 +271,7 @@ class DisclosedInvalidParamsAsymmetryTest(unittest.TestCase):
         cli = run_mmdm("fk_to_ik", "--chain", CHAIN, "--end", END, "--bindings", bindings)
         self.assertEqual(cli.returncode, 2, cli.stdout + cli.stderr)
         cli_line = "[FAIL] operator 'fk_to_ik' requires --model"
-        self.assertIn(cli_line, cli.stderr + cli.stdout, "CLI 的拒绝文本变了")
+        self.assertIn(cli_line, cli.stderr + cli.stdout, "the refusal text of the CLI changed")
 
         caught = run_python_front_raw("invalid_params_caught",
             "try:\n"
@@ -283,9 +283,9 @@ class DisclosedInvalidParamsAsymmetryTest(unittest.TestCase):
             "    raise SystemExit('expected mmdm.InvalidParamsError')\n")
         self.assertEqual(caught.returncode, 0, caught.stdout + caught.stderr)
         self.assertEqual(text_after(caught.stdout, "[driver] exit_code="), str(cli.returncode),
-                         "Python 的 exit_code 必须与 CLI 的 rc 是同一个数（票 27 对齐的就是这一条）")
+                         "the exit_code of Python and the rc of the CLI must be the same number (this is exactly what ticket 27 aligned)")
         self.assertEqual(text_after(caught.stdout, "[driver] str="), cli_line,
-                         "两条路的拒绝文本必须逐字节相同")
+                         "the refusal texts of the two paths must be byte for byte identical")
 
         py = run_python_front_raw("invalid_params",
             "mmdm.execute_operator('fk_to_ik', chain=%r, end=%r, bindings=%r)\n" % (CHAIN, END, bindings))
@@ -311,7 +311,7 @@ class ExampleScriptTest(unittest.TestCase):
         self.assertEqual(fronts, {"cli", "python", "local"},
                          "三个前端不是各就各位：%r" % sorted(fronts))
         self.assertIn("this process's own image (GetModuleFileNameW)", text,
-                      "CLI 那几步没有用'本进程自己的映像'定位 mmdm.exe（$MMDM_EXE 已经被摘掉了）")
+                      "those CLI steps did not locate mmdm.exe by the image of this very process ($MMDM_EXE has been taken out of them)")
         self.assertIn("model=" + LEG_PMX, text, "默认模型不是样机：" + text[:1200])
         self.assertIn("motion=" + LEG_VMD, text)
 
@@ -319,7 +319,7 @@ class ExampleScriptTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(baked), "第 3 步的产物不在 %s" % baked)
         self.assertEqual(os.path.getsize(baked), CLOSURE_VMD_BYTES)
         self.assertEqual(sha256_file(baked), CLOSURE_VMD_SHA256,
-                         "闭环产物与票 10 验收 3 不是同一份字节")
+                         "the closed-loop product is not the same bytes as acceptance 3 of ticket 10")
         printed_vmd = first_line_with(text, "[INFO] export.vmd:")
         self.assertTrue(printed_vmd, "脚本没有打印产物的 sha256：" + text[-2000:])
         self.assertIn("sha256=" + CLOSURE_VMD_SHA256, printed_vmd,
@@ -331,13 +331,13 @@ class ExampleScriptTest(unittest.TestCase):
         self.assertIn("sha256_before=" + LEG_PMX_SHA256, printed_pmx)
         self.assertIn("sha256_after=" + LEG_PMX_SHA256, printed_pmx)
         self.assertIn("unchanged=true", printed_pmx)
-        self.assertEqual(pmx_before, LEG_PMX_SHA256, "样机的 sha256 变了（资产被改过？）")
-        self.assertEqual(sha256_file(LEG_PMX), pmx_before, "整条流水线改动了源 PMX")
+        self.assertEqual(pmx_before, LEG_PMX_SHA256, "the sha256 of the sample changed (was the asset modified?)")
+        self.assertEqual(sha256_file(LEG_PMX), pmx_before, "the whole pipeline changed the source PMX")
         exported = os.path.join(work, os.path.basename(LEG_PMX))
         self.assertTrue(os.path.isfile(exported), "第 4 步没有导出 PMX 拷贝：%s" % exported)
         self.assertEqual(read_bytes(exported), read_bytes(LEG_PMX),
-                         "导出的 PMX 不是源 PMX 的同一份字节")
-        self.assertIn("[OK] export: PMX sha256", text, "脚本没有把'PMX 没变'当成一步的判定")
+                         "the exported PMX is not the same bytes as the source PMX")
+        self.assertIn("[OK] export: PMX sha256", text, "the script did not take the-unchanged-PMX as one step of the criterion")
 
         self.assertEqual(sorted(os.listdir(ROOT)), root_before,
                          "示例脚本在仓库根留下了文件：%r" % (sorted(os.listdir(ROOT)),))
@@ -351,7 +351,7 @@ class ExampleScriptTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, text)
         assert_dual_front(self, text)
         self.assertEqual(sha256_file(os.path.join(work, "single-leg-ik-baked.vmd")), CLOSURE_VMD_SHA256,
-                         "走入口任务与直接跑脚本不是同一份产物")
+                         "going through the entry task and running the script directly are not the same product")
 
     def test_the_entry_is_a_mise_file_task(self):
         # 这条入口由 mise 发现并调用：shebang 与 #MISE 声明缺一不可 —— 少了 shebang，Windows 上
@@ -361,7 +361,7 @@ class ExampleScriptTest(unittest.TestCase):
 
         self.assertTrue(head.startswith("#!/usr/bin/env python"),
                         "入口没有 shebang（Windows 上 mise 不会把它当任务）：%r" % head)
-        self.assertIn("#MISE description=", head, "入口没有声明描述")
+        self.assertIn("#MISE description=", head, "the entry declares no description")
 
 
 
@@ -374,7 +374,7 @@ class ExampleScriptTest(unittest.TestCase):
         unc = [line.strip() for line in source.splitlines() if line.strip().startswith("//")]
         self.assertEqual(offenders, [], "示例脚本里写死了本机绝对路径：%r" % offenders)
         self.assertEqual(unc, [], "示例脚本里出现了 UNC 路径：%r" % unc)
-        self.assertIn("find_repo_root", source, "示例脚本没有'向上找资产'这一步，那它只能靠写死路径")
+        self.assertIn("find_repo_root", source, "the example script has no walk-up-to-find-the-asset step, so it can only rely on hardcoded paths")
 
     def test_the_script_and_its_recipe_are_where_the_ticket_says(self):
         self.assertTrue(os.path.isfile(SCRIPT), "示例脚本不在 tools/ 下：%s" % SCRIPT)
@@ -427,8 +427,8 @@ class ExampleScriptFailureTest(unittest.TestCase):
         proc = run_mmdm("-b", "--python", SCRIPT, "--", "--reuse", "--bindings", graph,
                         "--model", OTHER_PMX, "--out-dir", work)
         self.assertIn("does not match", proc.stdout + proc.stderr,
-                      "图与模型不匹配的拒绝没有点名'does not match'")
-        self.assertEqual(sha256_file(graph), before, "被拒绝的运行改动了约束图（拒绝 = 什么都没做）")
+                      "the refusal for a graph that does not match the model did not name does not match")
+        self.assertEqual(sha256_file(graph), before, "the refused run changed the constraint graph (a refusal = nothing was done)")
 
 
 class ScriptUsesBothFrontsTest(unittest.TestCase):
@@ -439,14 +439,14 @@ class ScriptUsesBothFrontsTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, text)
         assert_dual_front(self, text)
         self.assertEqual(sorted({banner[2] for banner in step_banners(text)}), ["cli", "local", "python"],
-                         "三个前端不是各就各位")
+                         "the three front ends are not each in their place")
 
     def test_a_cli_only_copy_makes_the_same_check_go_red(self):
         work = ensure_tmp("fronts-cli-only")
         source = open(SCRIPT, encoding="utf-8").read()
         mutated = source.replace("front=API", "front=CLI")
         self.assertNotEqual(mutated, source,
-                            "示例脚本里没有 'front=API' 这个令牌，反证无从下手（脚本改过？）")
+                            "the example script has no front=API token, so the counter-evidence has nothing to work with (was the script changed?)")
         shutil.copyfile(os.path.join(ROOT, "tools", "hashing.py"),
                         os.path.join(work, "hashing.py"))
         copy = write_text(os.path.join(work, "cli_only.py"), mutated)
@@ -458,9 +458,9 @@ class ScriptUsesBothFrontsTest(unittest.TestCase):
             assert_dual_front(self, text)
         self.assertIn("没有走 python 前端", str(caught.exception))
         self.assertEqual(sorted({banner[2] for banner in step_banners(text)}), ["cli", "local"],
-                         "副本居然还有别的前端？")
+                         "does the copy have other front ends after all?")
         self.assertEqual(sha256_file(os.path.join(work, "single-leg-ik-baked.vmd")), CLOSURE_VMD_SHA256,
-                         "副本是'同一个算子的另一条前端'，产物必须与真脚本逐字节相同")
+                         "the copy is another front end of the same operator, so its product must be byte for byte identical to that of the real script")
 
 
 if __name__ == "__main__":

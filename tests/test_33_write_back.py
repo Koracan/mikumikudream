@@ -240,7 +240,7 @@ class ByteExactReconciliationTest(unittest.TestCase):
                                translation=EDIT_TRANSLATION, rotation=EDIT_ROTATION)
         self.assertEqual(cli.returncode, 0, text_of(cli))
         self.assertEqual(edit["product_sha256"], file_sha256(output),
-                         "插键这条路两侧的产品字节不同（曲线/file_record/记录序必然漂了）")
+                         "the product bytes on the two sides of the key-insertion path differ (the curves / file_record / record order must have drifted)")
         self.assertEqual(edit["product_bytes"], os.path.getsize(output))
 
     def test_deleting_the_last_bone_keys_matches_the_cli_product_byte_for_byte(self):
@@ -283,11 +283,11 @@ class ByteExactReconciliationTest(unittest.TestCase):
         result = dump["results"][0]
         edit = result["edit"]
         self.assertEqual(edit["status"], "ok")
-        self.assertFalse(edit["changed"], "同一条 Set 再来一次竟然报改了")
+        self.assertFalse(edit["changed"], "the same Set applied a second time reported a change")
         self.assertFalse(edit["wrote_edit"])
         self.assertEqual(edit["before_sha256"], edit["after_sha256"])
-        self.assertEqual(edit["product_sha256"], "", "没改动的编辑不该有产物字节")
-        self.assertFalse(result["range_recomputed"], "没改动就不该有'重算范围'这回事")
+        self.assertEqual(edit["product_sha256"], "", "an edit that changed nothing must not produce bytes")
+        self.assertFalse(result["range_recomputed"], "when nothing changed there must be no recomputed range at all")
         self.assertTrue(dump["edit_unchanged"])
 
     def test_deleting_a_key_that_is_not_there_is_refused_by_name(self):
@@ -314,7 +314,7 @@ class ByteExactReconciliationTest(unittest.TestCase):
         edit = dump["results"][0]["edit"]
         self.assertTrue(edit["bypassed"])
         self.assertTrue(edit["wrote_edit"])
-        self.assertTrue(edit["operator_found"], "算子**在**注册表里 —— 正因如此这条反证才必须靠'跑过'判定")
+        self.assertTrue(edit["operator_found"], "the operator **is** in the registry -- precisely because of that this counter-evidence has to rely on 'it ran'")
         self.assertFalse(dump["edit_unchanged"])
 
     def test_the_source_file_on_disk_is_never_touched(self):
@@ -340,7 +340,7 @@ class EditVisibilityTest(unittest.TestCase):
         result = self.dump["results"][0]
         self.assertEqual(result["frame"], EDIT_FRAME)
         self.assertEqual(result["bone_name"], "センター")
-        self.assertTrue(result["pose_changed"], "编辑之后同一帧的姿态指纹没变 —— 编辑不可见")
+        self.assertTrue(result["pose_changed"], "after the edit the pose fingerprint of the same frame did not change -- the edit is not visible")
         self.assertNotEqual(result["pose_before_sha256"], result["pose_after_sha256"])
         self.assertNotEqual(result["bone_world_before"], result["bone_world_after"])
         self.assertEqual(len(result["pose_before_sha256"]), 64)
@@ -360,7 +360,7 @@ class EditVisibilityTest(unittest.TestCase):
                                 "编辑之后那一帧没有重新求值（只见到 %d 次 cache=miss）：\n%s"
                                 % (len(misses), text_of(self.proc)))
         self.assertGreater(self.dump["results"][0]["cache_entries_dropped"], 0,
-                           "编辑之后帧缓存没有被作废")
+                           "the frame cache was not invalidated after the edit")
 
 
 class RangeRecomputeTest(unittest.TestCase):
@@ -404,7 +404,7 @@ class RangeRecomputeTest(unittest.TestCase):
         self.assertEqual(second["max_frame_after"], self.expected_end)
         self.assertTrue(second["range_recomputed"])
         self.assertEqual(second["stale_max_frame_after"], "",
-                         "会话重算之后独立判据还在喊陈旧 ⇒ 重算没做对")
+                         "after the session recomputed, the independent criterion still shouts stale => the recompute is wrong")
         self.assertGreater(second["cache_entries_dropped"], 0)
 
     def test_the_second_producer_agrees_on_the_new_max_frame(self):
@@ -426,13 +426,13 @@ class RangeRecomputeTest(unittest.TestCase):
         clean_proc, clean_dump, _path = gizmo_dump("range-clean.json", ["scrub:%d" % self.expected_end])
         self.assertEqual(clean_proc.returncode, 0, text_of(clean_proc))
         self.assertNotEqual(clean_dump["results"][0]["pose_after_sha256"], edited["pose_after_sha256"],
-                            "编辑前后这一帧的姿态竟然一样 ⇒ 这条判据没有分量")
+                            "the pose of this frame is the same before and after the edit => this criterion has no weight")
         roundtrip_proc, roundtrip_dump, _path = gizmo_dump("range-roundtrip.json",
                                                            ["scrub:%d" % self.expected_end],
                                                            motion=self.last)
         self.assertEqual(roundtrip_proc.returncode, 0, text_of(roundtrip_proc))
         self.assertEqual(roundtrip_dump["results"][0]["pose_after_sha256"], edited["pose_after_sha256"],
-                         "内存里编辑过的会话与装载产物文件的会话在同一帧上不是逐位相同")
+                         "the session edited in memory and the session loaded from the product file are not bit for bit identical on the same frame")
         self.assertEqual(roundtrip_dump["max_frame"], self.expected_end)
         self.assertEqual(roundtrip_dump["timeline_end"], self.expected_end)
         self.assertEqual(roundtrip_dump["end"], self.expected_end)

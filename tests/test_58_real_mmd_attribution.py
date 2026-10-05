@@ -163,7 +163,7 @@ class IngestCensusTest(unittest.TestCase):
         self.assertGreater(checked, 0)
         self.assertEqual(files, len(oc.iter_provenance_files(ORACLE)))
         recorded = {entry["sample"]: entry for entry in status["collected_samples"]}
-        self.assertIn(SAMPLE, recorded, "票 58 的这份没进 status.json 的 collected_samples")
+        self.assertIn(SAMPLE, recorded, "this one of ticket 58 did not make it into collected_samples of status.json")
         self.assertEqual(recorded[SAMPLE]["samples"], ROWS)
         self.assertEqual(recorded[SAMPLE]["frames"], "0..30")
         self.assertEqual(recorded[SAMPLE]["sha256"], ORACLE_JSONL_SHA256)
@@ -182,21 +182,20 @@ class IngestCensusTest(unittest.TestCase):
         rows = load_rows(oracle_path)
 
         self.assertEqual(oc.provenance_schema(provenance), oc.PROVENANCE_SCHEMA_V2,
-                         "票 58 的这份是 /2；把它降成 /1 就是把开关值读成未知")
+                         "this one of ticket 58 is /2; demoting it to /1 is reading the switch value as unknown")
         self.assertEqual(oc.check_provenance_schema(provenance, source=SAMPLE), [])
         self.assertEqual(oc.check_provenance_inputs(provenance, source=SAMPLE), [])
         self.assertEqual(oc.provenance_switches(provenance),
                          {"physics_enabled": True, "morph_weights": 0, "ik_tracks": "untouched"})
         self.assertIs(oc.provenance_physics_reset(provenance), False,
-                      "这份记的是 physics_reset=false（布尔）—— 不许用 null 冒充")
+                      "this one records physics_reset=false (a boolean) -- it must not be passed off as null")
         self.assertEqual(oc.provenance_collector(provenance)["sha256"], COLLECTOR_SHA256)
         collector = os.path.join(ROOT, "scripts", "mmd_oracle_collect.py")
         if os.path.isfile(collector):
             self.assertNotEqual(sha256_of(collector), COLLECTOR_SHA256,
-                                "入库的 collector_sha256 是**历史值**（当时那份副本的字节）；它等于本仓"
-                                "这份说明有人把记录同步过来了 —— 那会把 provenance 的历史改掉")
+                                "the recorded collector_sha256 is a historical value (the bytes of that copy back then); it equalling the copy in this repository means somebody synced the record over -- that would rewrite the history of the provenance")
         self.assertIsNone(oc.provenance_vertex_stream(provenance),
-                          "配置 vertices=none ⇒ 没有顶点流（合法的『没有那条流』，不是未知）")
+                          "the configuration says vertices=none => there is no vertex stream (a legitimate no-such-stream, not unknown)")
 
         self.assertEqual(oc.check_provenance_pins(provenance, FIXTURES, source=SAMPLE), [])
         names = {os.path.basename(str(path).replace("\\", "/"))
@@ -251,7 +250,7 @@ class IngestCensusTest(unittest.TestCase):
             self.assertEqual(raw, ingested, "%s：入库副本与采集现场不是逐字节相同" % name)
             self.assertEqual(hashing.sha256_bytes(raw), digest, name)
         provenance = oc.load_json(os.path.join(DIR, "provenance.json"))
-        self.assertNotIn("ingest", provenance, "入库是零改动 ⇒ 不许有 ingest 块")
+        self.assertNotIn("ingest", provenance, "the ingest changed nothing => there must be no ingest block")
         print("[INFO] 采集现场在场：oracle.jsonl / provenance.json 逐字节相同；provenance 无 ingest 块")
 
 
@@ -279,7 +278,7 @@ class AttributionWitnessTest(unittest.TestCase):
         self.assertEqual(len(blob), 296)
         self.assertEqual(self.original_sha, "ff9d72d4c91324790cf72afd3bf802079323f97ba15853e7b14aeca94eef0334")
         self.assertNotEqual(self.swapped_sha, self.original_sha)
-        self.assertEqual(self.swapped_bytes_diff, 80, "互换两块应当只动 80 个字节（40 对不同）")
+        self.assertEqual(self.swapped_bytes_diff, 80, "swapping the two blocks must move only 80 bytes (40 differing pairs)")
         self.assertEqual(os.path.getsize(self.swapped_path), 296)
 
     def test_the_inputs_are_consistent_at_the_two_keys(self):
@@ -312,7 +311,7 @@ class AttributionWitnessTest(unittest.TestCase):
         print("[t58]   判据（阈值 %.4f° / %.0e）在互换后成立？ %s"
               % (MAX_MID_ANGLE_DEG, MAX_ROT_COMPONENT_DIFF, criterion_holds(stats)))
         self.assertFalse(criterion_holds(stats),
-                         "互换两块后判据仍然成立 ⇒ 这条判据没有牙（它判不出归属）")
+                         "the criterion still holds after swapping the two blocks => it has no teeth (it cannot tell the attribution)")
         self.assertGreater(stats["angle"], FLIPPED_MIN_ANGLE_DEG,
                            "互换后与 MMD 的差（%.6f°）没有远超阈值 ⇒ 这条件分不开两种归属"
                            % stats["angle"])

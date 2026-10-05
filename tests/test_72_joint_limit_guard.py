@@ -359,7 +359,7 @@ class ChainPinnedFixtureTest(unittest.TestCase):
 
     def test_the_mock_really_has_zero_width_boxes(self):
         """正控的前提：这条链的平移限位盒是零宽的（lo == hi == 0），否则它测的不是那件事。"""
-        self.assertEqual(len(self.model["joints"]), 4, "样机的关节数变了")
+        self.assertEqual(len(self.model["joints"]), 4, "the joint count of the sample changed")
         for joint in self.model["joints"]:
             self.assertEqual(list(joint["linear_lower_limit"]), [0.0, 0.0, 0.0],
                              "%s 的平移下限不是零宽：%s" % (joint["name"], joint["linear_lower_limit"]))
@@ -368,14 +368,14 @@ class ChainPinnedFixtureTest(unittest.TestCase):
 
     def test_every_joint_of_the_mock_is_measurable(self):
         """样机的两体都是模式 0/1，所以四个关节全部可判 —— 一个都不许被「判不了」吞掉。"""
-        self.assertGreater(len(self.model["joints"]), 0, "样机没有关节")
+        self.assertGreater(len(self.model["joints"]), 0, "the sample has no joints")
         for joint in self.model["joints"]:
             self.assertIsNone(unmeasurable_reason(self.model, joint),
                               "%s：样机的刚体模式不是 0/1，平移口径在它上面没有定义" % joint["name"])
         result = measure(self.model, self.posed)
-        self.assertEqual(result["excluded"], [], "样机不该有判不了的关节")
+        self.assertEqual(result["excluded"], [], "the sample must not have joints that cannot be judged")
         self.assertEqual(result["measured"], len(self.posed) * len(self.model["joints"]),
-                         "样机的样本数应当等于 帧数 × 关节数")
+                         "the sample count of the sample must equal the frame count x the joint count")
 
     def test_the_joint_frames_are_the_assets_rest_data(self):
         """仪器自证：不喂动作的那一跑第 0 帧，**物理写不到的那批骨**的世界矩阵必须正好是骨架静置。
@@ -487,15 +487,15 @@ class RealAssetJointLimitTest(unittest.TestCase):
                       if 2 in (self.model["rigid_bodies"][joint["rigid_body_a"]]["mode"],
                                self.model["rigid_bodies"][joint["rigid_body_b"]]["mode"])]
         self.assertEqual(sorted(excluded), sorted(containing),
-                         "判不了的关节与「含 mode 2」的关节对不上")
-        self.assertGreater(len(excluded), 0, "一个含 mode 2 的关节都没有，这一条的控诉对象变了")
-        self.assertLess(len(excluded), len(self.model["joints"]), "全部关节都判不了，判据空转")
+                         "the joints that cannot be judged do not match the joints that carry mode 2")
+        self.assertGreater(len(excluded), 0, "there is not one joint carrying mode 2, so the object of this complaint has changed")
+        self.assertLess(len(excluded), len(self.model["joints"]), "no joint can be judged, the criterion is vacuous")
         result = measure(self.model, self.posed)
         self.assertEqual(len(result["excluded"]), len(excluded),
                          "判不了的关节数（%d）与按资产算出来的（%d）对不上"
                          % (len(result["excluded"]), len(excluded)))
         self.assertEqual(result["measured"], len(self.posed) * (len(self.model["joints"]) - len(excluded)),
-                         "可判那批的样本数应当是 帧数 × 可判关节数")
+                         "the sample count of the judgeable batch must be the frame count x the number of judgeable joints")
         print("[T72] 真资产：可判 %d 个关节、判不了 %d 个（含 mode 2：%s …）"
               % (len(self.model["joints"]) - len(excluded), len(excluded), ", ".join(excluded[:4])))
 

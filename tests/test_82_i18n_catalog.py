@@ -459,9 +459,9 @@ class CatalogFileTest(unittest.TestCase):
         self.table, self.rows, self.raw = read_catalog()
 
     def test_it_is_utf8_text_with_one_row_per_key_and_language(self):
-        self.assertNotIn(b"\xef\xbb\xbf", self.raw, "目录不许带 BOM（那会让第一行的 key 多三个字节）")
+        self.assertNotIn(b"\xef\xbb\xbf", self.raw, "the catalog must not carry a BOM (that would give the key on the first line three extra bytes)")
         self.assertEqual([], catalog_line_ending_problems(self.raw),
-                         "行尾有问题（判的是**检出字节**：解析后比结构，判字节就先要有确定行尾）")
+                         "the line endings are wrong (what is judged is the checked-out bytes: after parsing one compares the structure; to judge the bytes you need deterministic line endings first)")
         with tempfile.TemporaryDirectory() as tmp:
             crlf = os.path.join(tmp, "catalog.tsv")
             with open(crlf, "wb") as handle:
@@ -487,10 +487,10 @@ class CatalogFileTest(unittest.TestCase):
         self.assertEqual([], problems, "目录里有坏行：\n" + "\n".join(problems))
         order = [(key, lang) for _n, key, lang, _v, _c in self.rows]
         self.assertEqual(sorted(order), order,
-                         "目录的行没有按 (key, 语言) 排死：同一份内容会排出两种字节")
-        self.assertEqual(len(order), len(set(order)), "同一个 (key, 语言) 出现了两次：tr() 只会取第一条")
+                         "the lines of the catalog are not ordered by (key, language): the same content would lay itself out as two different byte sequences")
+        self.assertEqual(len(order), len(set(order)), "the same (key, language) appears twice: tr() only takes the first one")
         self.assertEqual([], sorted(keys_without_english(self.table)),
-                         "这些 key 没有英文默认行：回落链的第二段（这一种语言没翻 -> 英文）就没了")
+                         "these keys have no English default line: the second leg of the fallback chain (this language is not translated -> English) is gone")
 
     def test_the_languages_are_exactly_the_ones_the_code_knows(self):
         """目录是**唯一**那份「有哪些语言」的声明（打包器按它枚举，一份语言一个 README 版本）：
@@ -525,7 +525,7 @@ class CatalogFileTest(unittest.TestCase):
 
     def test_the_catalog_path_carries_its_own_line_ending_rule(self):
         self.assertTrue(os.path.isfile(os.path.join(ROOT, CATALOG_RULES)),
-                        "目录旁边没有自己的 .gitattributes（ADR-0016：规则住在那棵树旁边，不做根通配）")
+                        "the catalog has no .gitattributes of its own next to it (ADR-0016: the rule lives next to that tree, no root-wide wildcard)")
 
         def attrs(rel):
             proc = subprocess.run(["git", "check-attr", "text", "eol", "--", rel],
@@ -547,8 +547,7 @@ class CatalogFileTest(unittest.TestCase):
         #  ② 在一个临时小树里真做一次：一棵子树 eol=lf、兄弟树什么都没有 →
         #    同一条命令必须能分开两者（探针自己没错，不靠“哪一棵树还没规则”）。
         self.assertFalse(os.path.isfile(os.path.join(ROOT, ".gitattributes")),
-                         "仓库根多了 .gitattributes：它会一次动数百个文件的检出字节，且让「有规则」失去意义"
-                         "（ADR-0016）")
+                         "there is an extra .gitattributes at the repository root: it would move the checked-out bytes of hundreds of files at once and make 'there is a rule' meaningless (ADR-0016)")
         probe = tempfile.mkdtemp(prefix="t82-attr-control-")
         try:
             with open(os.path.join(probe, ".gitattributes"), "w", encoding="utf-8") as handle:
@@ -597,7 +596,7 @@ class KeySetTest(unittest.TestCase):
         self.assertEqual([], extra,
                          "目录里有而没有任何调用点的 key（没人用的条目：删掉或用起来）：%s" % extra)
         self.assertEqual(describe_key_set(asked, present),
-                         "key 集合双向相等（%d 个 key）" % len(asked), "两个方向都要空才算过")
+                         "key 集合双向相等（%d 个 key）" % len(asked), "only when both directions are empty does it pass")
         self.assertGreaterEqual(len(asked), 70,
                                 "取到的 key 太少（%d 个）：扫描或动作/分量清单读空了，这条判据会变成空转"
                                 % len(asked))
@@ -606,7 +605,7 @@ class KeySetTest(unittest.TestCase):
                          % len(self.action_names))
         self.assertEqual(sorted(self.component_names),
                          sorted(["px", "py", "pz", "rx", "ry", "rz", "rw"]),
-                         "探针报的分量名变了：属性面板那一族的 key 是从它们长出来的")
+                         "the component names the probe reports have changed: the keys of the property-panel family grow out of them")
 
     def test_deleting_one_key_from_the_catalog_names_that_key(self):
         """反证：目录少一个 key 时，同一个判定必须红并点名那一个。"""
@@ -672,8 +671,7 @@ class LiteralScanTest(unittest.TestCase):
         """豁免清单必须是空的：多一条就红（窗口文案不许留在代码里），而清单本身是**双向**的 ——
         少一条由上面那条判据抓（代码里真有那句没人豁免）。"""
         self.assertEqual((), EXEMPT_UI_TEXT,
-                         "豁免清单不为空：界面文案不许留在代码里。真要留哪一句，先把抵着它的那条判据"
-                         "改成稳定读数（objectName / 布尔 / 键名 / 计数）或改成从目录读，再在这里写清理由。")
+                         "the exemption list is not empty: interface copy must not stay in the code. If a sentence really has to stay, first turn the criterion that pins it into a stable reading (objectName / boolean / key name / count) or into a read from the catalog, and write the reason down here.")
         for rel, site, literal, why in EXEMPT_UI_TEXT:
             self.assertTrue(str(why).strip(), "%s [%s] %r：豁免没有写理由" % (rel, site, literal))
 
@@ -933,7 +931,7 @@ class LanguageSelectionTest(unittest.TestCase):
         self.assertEqual("zh", back["head"]["language"],
                          "点两下应当回到中文：%s" % describe(back))
         self.assertEqual(proc.returncode, proc2.returncode,
-                         "点语言不许改变探针的结论（两个 rc 必须一样）")
+                         "clicking a language must not change the conclusion of the probe (the two rc must be the same)")
 
     def test_the_language_cell_is_a_button_and_the_click_is_a_real_click(self):
         """反证：那一格必须真的是个按钮（不是标签），且点击走的是 set_language 那条公共路。"""
@@ -953,14 +951,13 @@ class CatalogReachabilityTest(unittest.TestCase):
         environment = gui_environment()
         deployed = os.path.join(os.path.dirname(environment.exe), "i18n", "catalog.tsv")
         self.assertTrue(os.path.isfile(deployed),
-                        "exe 旁边没有 i18n/catalog.tsv：tr() 在运行期按 applicationDirPath() 找它，"
-                        "构建必须把目录部署到那里（src/gui/CMakeLists.txt）")
+                        "there is no i18n/catalog.tsv next to the exe: tr() looks for it by applicationDirPath() at run time, so the build has to deploy the catalog there (src/gui/CMakeLists.txt)")
         with open(deployed, "rb") as handle:
             got = handle.read()
         with open(CATALOG, "rb") as handle:
             want = handle.read()
         self.assertEqual(want, got,
-                         "部署的那一份与入库的那一份不是同一份字节：改文案会看不到效果（或看到旧效果）")
+                         "the deployed copy and the committed copy are not the same bytes: a copy change will show no effect (or the old effect)")
 
 
 if __name__ == "__main__":

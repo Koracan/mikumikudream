@@ -151,7 +151,7 @@ class ProfileResolutionTest(ProfileCase):
         self.assertEqual(data["run"]["dt_text"], "1/(30*4)")
         self.assertEqual(data["run"]["steps"], expected_steps(5, 4))
         self.assertNotIn("start_frame_substeps_skipped", data["run"],
-                         "起始帧不再有「跳过」这一栏：记账就是 frames x N")
+                         "the starting frame no longer has a skip column: the accounting is frames x N")
 
     def test_env_profiles_dir_without_the_file_is_refused_by_name(self):
         """重锚（T05）：环境目录里没有这一份 ⇒ 那条环境警告照旧，然后是**点名拒绝**。
@@ -302,7 +302,7 @@ class PrerollOverrideTest(ProfileCase):
         plain = self.probe("preroll-override-plain", "--synthetic", "three-modes", "--frames", "5")
         self.assertEqual(plain["profile"]["preroll_source"], "profile")
         self.assertEqual(plain["profile"]["preroll"], {"blend_steps": 20, "hold_steps": 200})
-        self.assertEqual(plain["run"]["preroll_steps"], 220, "profile 的两段必须原样进记账")
+        self.assertEqual(plain["run"]["preroll_steps"], 220, "both segments of the profile must go into the accounting verbatim")
         self.assertEqual(plain["run"]["stepper_steps"], plain["run"]["steps"] + 220)
         # 反证：同一个 profile、只加一个开关，两段长度与"跑过的步数"都必须跟着动。
         data = self.probe("preroll-override", "--synthetic", "three-modes", "--frames", "5", "--preroll", "7,3")
@@ -310,11 +310,11 @@ class PrerollOverrideTest(ProfileCase):
         self.assertEqual(data["profile"]["preroll_source"], "override")
         self.assertIn("preroll: blend_steps=7 hold_steps=3", data["_stdout"])
         self.assertIn("source=override", data["_stdout"])
-        self.assertEqual(data["run"]["preroll_steps"], 10, "预滚两段的步数必须原样进记账")
+        self.assertEqual(data["run"]["preroll_steps"], 10, "the step counts of both preroll segments must go into the accounting verbatim")
         self.assertEqual(data["run"]["stepper_steps"], data["run"]["steps"] + 10,
-                         "预滚的物理步与可见帧的物理步要分开记，但都算在步进器走过的步数里")
+                         "the preroll physics steps and the physics steps of the visible frames are recorded separately, but both count towards the steps the stepper walked")
         self.assertEqual(data["profile"]["name"], plain["profile"]["name"],
-                         "覆写不许改 profile 的名字（来源另记）")
+                         "an override must not change the profile name (the source is recorded separately)")
 
     def test_the_override_value_really_moves_the_bodies(self):
         """反证：同一个场景，跑预滚与不跑预滚必须得到不同的刚体状态。"""
@@ -322,7 +322,7 @@ class PrerollOverrideTest(ProfileCase):
         with_preroll = self.probe("preroll-effect", "--synthetic", "three-modes", "--frames", "1",
                                   "--preroll", "20,20")
         self.assertNotEqual(plain["frames"][-1], with_preroll["frames"][-1],
-                            "跑了 40 步预滚之后最后一帧的姿态与没跑时逐位相同 ⇒ 覆写没有进到世界里")
+                            "after 40 preroll steps the pose of the last frame is bit for bit identical to the one without the preroll => the override never entered the world")
 
     def test_bad_override_is_refused_by_name(self):
         for bad in ("20", "20,", ",", "7,-1", "1,2,3"):

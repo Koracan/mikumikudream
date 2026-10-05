@@ -264,10 +264,10 @@ class JointMappingTest(unittest.TestCase):
 
     def test_the_committed_fixture_really_is_one_zero_width_box(self):
         """前置：样机的那一条关节的限位盒是全零（变体从它出发），否则下面判的不是同一件事。"""
-        self.assertEqual(len(self.model["joints"]), 1, "样机的关节数变了")
+        self.assertEqual(len(self.model["joints"]), 1, "the joint count of the sample machine changed")
         for field in ("linear_lower_limit", "linear_upper_limit", "angular_lower_limit", "angular_upper_limit"):
             self.assertEqual(list(self.joint[field]), [0.0, 0.0, 0.0], "样机的 %s 不是全零" % field)
-        self.assertEqual(self.joint["type"], 2, "样机的类型字节不是 P2P")
+        self.assertEqual(self.joint["type"], 2, "the type byte of the sample machine is not P2P")
 
     def test_each_type_byte_reports_its_own_mapping(self):
         """★ 判据（1）★：六个类型字节各自的映射名、语义名与 approximate 标记。"""
@@ -334,7 +334,7 @@ class JointMappingTest(unittest.TestCase):
         self.assertEqual([], pairs, "这些类型字节的**被判向量**相同 ⇒ 交换它们不会有东西红：%r"
                          % [(a, b, vectors[a]) for a, b in pairs])
         self.assertEqual(4, len({vectors[kind][:5] for kind in range(6)}),
-                         "分类矩阵的分组数变了（组内那两对必须靠排序判据分开）")
+                         "the group count of the classification matrix changed (the two pairs inside the group must be separated by the ordering criterion)")
         print("[T78] 被判向量两两不同：%s" % {k: (vectors[k][:5], vectors[k][5:]) for k in sorted(vectors)})
 
     def test_a_wrong_byte_shows_up_in_the_name_and_in_the_behaviour(self):
@@ -345,7 +345,7 @@ class JointMappingTest(unittest.TestCase):
         tag = "swap-4-to-3"
         path_a, changed_a = patched_copy(PENDULUM, tag + "-a", joint=[("P2Pジョイント", "type", 4)])
         path_b, changed_b = patched_copy(PENDULUM, tag + "-b", joint=[("P2Pジョイント", "type", 3)])
-        self.assertTrue(changed_a and changed_b, "补丁没有改动字节")
+        self.assertTrue(changed_a and changed_b, "the patch did not change a single byte")
         _p1, _t1, slider = probe_ok(tag + "-a", path_a)
         _p2, _t2, cone = probe_ok(tag + "-b", path_b)
         self.assertEqual(slider["joints"][0]["mapping"].split(" ")[0], MAPPINGS[4][1])
@@ -391,7 +391,7 @@ class JointFallbackTest(unittest.TestCase):
     def test_an_unavailable_type_byte_falls_back_to_the_6dof_spring(self):
         """★ 判据 ★：类型字节 6（PMX 范围外）到达引擎时是 -1 ⇒ 回退到 6DOF 弹簧 + 点名一句话。"""
         path, changed = patched_copy(PAIR, "pair-type6", joint=[("スライダー", "type", 6)])
-        self.assertTrue(changed, "补丁没有改动字节：这条判据的输入是空的")
+        self.assertTrue(changed, "the patch did not change a single byte: the input of this criterion is empty")
         _proc, text, report = probe_ok("pair-type6", path, frames="10")
         entry = report["joints"][0]
         self.assertEqual(entry["type_byte"], -1,
@@ -433,14 +433,14 @@ class JointFallbackTest(unittest.TestCase):
             self.assertEqual(1, len(hits), report["warnings"])
             self.assertIn(expected, hits[0], hits[0])
             self.assertIn("the joint is skipped", hits[0], hits[0])
-            self.assertEqual(2, len(report["rigid_bodies"]), "刚体不该被这条路径影响")
+            self.assertEqual(2, len(report["rigid_bodies"]), "the rigid body must not be affected by this path")
 
     def test_a_joint_whose_rigid_body_was_skipped_is_skipped_too(self):
         """★ 判据 ★：A 的刚体因坏形状被跳过 ⇒ 引用它的关节也被跳过，并说清是哪一条链。"""
         path, changed = patched_copy(PENDULUM, "pendulum-anchor-skipped", body=[("支点", "size", (0.0, 0.5, 0.5))])
-        self.assertTrue(changed, "补丁没有改动字节")
+        self.assertTrue(changed, "the patch did not change a single byte")
         _proc, _text, report = probe_ok("pendulum-anchor-skipped", path, frames="6")
-        self.assertEqual(["棒"], body_names(report), "被跳过的刚体不该出现在报告里")
+        self.assertEqual(["棒"], body_names(report), "a skipped rigid body must not show up in the report")
         entry = report["joints"][0]
         self.assertEqual(entry["note"], "referenced rigid body was skipped (invalid shape)", entry)
         hits = any_warning(report, "one of the referenced rigid bodies was skipped earlier")
@@ -577,7 +577,7 @@ class RigidBodyFenceTest(unittest.TestCase):
         self.assertIn("host bone index -1 is out of range", hits[0], hits[0])
         self.assertIn("nowhere to write the physics result back", hits[0], hits[0])
         self.assertEqual([], any_warning(self.control, "no host bone"),
-                         "正控（宿主骨存在）里不该有这条警戒")
+                         "this warning must not appear in the positive control (the host bone exists)")
 
     def test_the_reverse_proof_of_a_skipped_body_puts_the_value_back(self):
         """反证：把 capsule 半径 0 改回 0.1 ⇒ 上面那条"被跳过"的判据必须红。
@@ -589,13 +589,13 @@ class RigidBodyFenceTest(unittest.TestCase):
         self.assertTrue(changed)
         _proc, _text, report = probe_ok("fence-capsule-legal", path, frames="6")
         built = body_by_name(report, CAPSULE_BODY)
-        self.assertIsNotNone(built, "改回合法半径后刚体还是没被建起来")
+        self.assertIsNotNone(built, "after putting the legal radius back the rigid body still was not built")
         self.assertEqual(built["shape"], "capsule", built)
         self.assertEqual([], [line for line in report["warnings"] if "capsule radius" in line],
                          report["warnings"])
         with self.assertRaises(AssertionError):
             # 原判据在这份副本上确实红（刚体在报告里，且没有那条警戒）
-            self.assertIsNone(body_by_name(report, CAPSULE_BODY), "反证失效：改回合法后刚体反而不见了")
+            self.assertIsNone(body_by_name(report, CAPSULE_BODY), "counter-evidence broken: after putting the legal value back the rigid body disappeared instead")
 
 
 # ==================================== 读侧的拒绝 / 归一（不可达分支的形态） ====================================
@@ -613,7 +613,7 @@ class ReaderRefusalTest(unittest.TestCase):
         self.assertTrue(changed)
         proc, text, report = probe("shape-byte-3", path, frames="6")
         self.assertEqual(1, proc.returncode, text)
-        self.assertIsNone(report, "被拒绝的文件不该产出报告")
+        self.assertIsNone(report, "a refused file must not produce a report")
         self.assertIn("cannot read model", text, text)
         self.assertTrue(any("nanoem rejected the file" in line for line in text.splitlines()),
                         "读侧没有点名是谁拒绝的：\n%s" % text)
@@ -626,10 +626,10 @@ class ReaderRefusalTest(unittest.TestCase):
         block = [body for body in committed["rigid_bodies"] if body["name"] == "ブロック"][0]
         self.assertEqual(block["shape"], 1, "这份样机的ブロック本来是 box：%r" % block)
         path, changed = patched_copy(PAIR, "shape-byte-0", body=[("ブロック", "shape", 0)])
-        self.assertTrue(changed, "把 box 改成 sphere 应当改动字节")
+        self.assertTrue(changed, "turning box into sphere has to change the bytes")
         _proc, _text, report = probe_ok("shape-byte-0", path, frames="6")
         self.assertEqual(body_by_name(report, "ブロック")["shape"], "sphere",
-                         "改回规范内的形状字节后没有建起来")
+                         "after putting the in-spec shape bytes back it was not built")
 
     def test_a_positive_out_of_range_host_bone_arrives_normalised_to_minus_one(self):
         """★ 判据 ★：宿主骨下标 99（越界）到达引擎时是 -1 ⇒ 引擎看到的是没有宿主骨。
@@ -810,22 +810,22 @@ class GuardTest(unittest.TestCase):
         expected = [index for index in range(frames) if index % every == 0 or index == frames - 1]
         self.assertEqual([frame["frame"] for frame in sampled["frames"]], expected,
                          "采样帧集合不是输出里那条规则：%r" % [f["frame"] for f in sampled["frames"]])
-        self.assertEqual(len(expected), 4, "这条用例的前提（4 个采样帧）变了")
-        self.assertEqual({0}, {len(frame["bones"]) for frame in sampled["frames"]}, "--bones 0 仍然写了骨")
+        self.assertEqual(len(expected), 4, "the premise of this case (4 sample frames) changed")
+        self.assertEqual({0}, {len(frame["bones"]) for frame in sampled["frames"]}, "--bones 0 still wrote bones")
         self.assertEqual({2}, {len(frame["bodies"]) for frame in sampled["frames"]})
         self.assertEqual(sampled["run"]["frames"], frames)
         self.assertEqual(sampled["run"]["steps"], frames * sampled["run"]["substeps"],
-                         "steps 必须正好是 frames x N（输出里没有跳过那一栏）")
+                         "steps must be exactly frames x N (the output has no skip column)")
 
         _p, _t, with_bones = probe_ok("shape-bones1", self.fixture, "--sample_every", str(every),
                                       "--bones", "1", frames=str(frames))
         model = pmx_limits.read(self.fixture)
         self.assertEqual({len(model["bones"])}, {len(frame["bones"]) for frame in with_bones["frames"]},
-                         "--bones 1 的骨数不是模型的骨数")
+                         "the bone count of --bones 1 is not the bone count of the model")
 
         _p, _t, every1 = probe_ok("shape-every1", self.fixture, frames=str(frames))
         self.assertEqual(list(range(frames)), [frame["frame"] for frame in every1["frames"]],
-                         "不给 --sample_every 时应当是每一帧")
+                         "without --sample_every it must be every frame")
         print("[T78] 采样帧 %s；--bones 0 的骨数 %s，--bones 1 的骨数 %s"
               % ([f["frame"] for f in sampled["frames"]], sorted({len(f["bones"]) for f in sampled["frames"]}),
                  sorted({len(f["bones"]) for f in with_bones["frames"]})))
@@ -989,7 +989,7 @@ class JsonValueTest(unittest.TestCase):
         生产路径上它不再出现（见上面那条用例）。判的东西没变：还是"第一个键赢"。
         """
         payload = self.text.replace('"frame_rate": 30,', '"frame_rate": 60,\n  "frame_rate": 30,', 1)
-        self.assertNotEqual(payload, self.text, "替换没有命中 frame_rate 那一行")
+        self.assertNotEqual(payload, self.text, "the substitution did not hit the frame_rate line")
         path = self.write_raw("duplicate-frame-rate", payload)
         _proc, text, report = probe_ok("duplicate-first", self.fixture, "--profile", path, "--substeps", "2")
         self.assertEqual(60.0, report["profile"]["frame_rate"],
@@ -999,7 +999,7 @@ class JsonValueTest(unittest.TestCase):
 
         flipped = payload.replace('"frame_rate": 60,\n  "frame_rate": 30,',
                                   '"frame_rate": 30,\n  "frame_rate": 60,', 1)
-        self.assertNotEqual(flipped, payload, "反证没有改到字节顺序")
+        self.assertNotEqual(flipped, payload, "the counter-evidence did not reach the byte order")
         _proc2, text2, report2 = probe_ok("duplicate-flipped", self.fixture,
                                           "--profile", self.write_raw("duplicate-flipped", flipped),
                                           "--substeps", "2")

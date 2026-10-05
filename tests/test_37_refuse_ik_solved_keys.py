@@ -267,11 +267,11 @@ class IndependentParserTest(unittest.TestCase):
     def test_the_fixture_ik_track_is_independently_0_off_15_on_30_off(self):
         parsed = parse_vmd(SOURCE)
         self.assertEqual(parsed.ik_tracks.get("左足ＩＫ"), [(0, 0), (15, 1), (30, 0)],
-                         "样机的表示枠不再是 0=off / 15=on / 30=off ⇒ 本票的前提变了")
+                         "the show frame of the sample is no longer 0=off / 15=on / 30=off => the premise of this ticket has changed")
         proc = run_mmdm("inspect", "--model", MODEL, "--motion", SOURCE)
         self.assertEqual(proc.returncode, 0, output_text(proc))
-        self.assertIn("ik_track '左足ＩＫ' keyframes=3", output_text(proc), "loader 与我的解析器对条数不一致")
-        self.assertIn("links=2", output_text(proc), "这条 IK 的链节数不再是 2")
+        self.assertIn("ik_track '左足ＩＫ' keyframes=3", output_text(proc), "the loader and my parser disagree on the count")
+        self.assertIn("links=2", output_text(proc), "the chain-link count of this IK is no longer 2")
 
 
 class RefusalTest(unittest.TestCase):
@@ -312,7 +312,7 @@ class RefusalTest(unittest.TestCase):
                 proc = run_mmdm("motion_set_key", "--model", MODEL, "--motion", SOURCE, "--bone", IK_BONE,
                                 "--frame", str(frame), "--rotation", "0,0,0.5,0.8660254", "--output", out)
                 self.assertEqual(proc.returncode, 0, output_text(proc))
-                self.assertTrue(os.path.exists(out), "允许了却没写产物")
+                self.assertTrue(os.path.exists(out), "it was allowed and yet nothing was written")
                 product = parse_vmd(out)
                 self.assertEqual(product.keys_of(IK_BONE), [frame], "帧 %d 的键没有落在那根骨上" % frame)
                 self.assertEqual(product.ik_tracks, parse_vmd(SOURCE).ik_tracks,
@@ -330,10 +330,10 @@ class RefusalTest(unittest.TestCase):
         self.assertIn("'左足ＩＫ'", text)
         product = parse_vmd(out)
         raw, _offset = product.record_of(IK_BONE, ON_FRAME)
-        self.assertIsNotNone(raw, "平移键没有落在那根骨上")
+        self.assertIsNotNone(raw, "the translation key did not land on that bone")
         self.assertEqual(struct.unpack_from("<3f", raw, 19), (0.125, -0.25, 0.5))
         self.assertEqual(struct.unpack_from("<4f", raw, 31), (0.0, 0.0, 0.0, 1.0))
-        self.assertEqual(product.ik_tracks, parse_vmd(SOURCE).ik_tracks, "允许的那条路不该动 IK 段")
+        self.assertEqual(product.ik_tracks, parse_vmd(SOURCE).ik_tracks, "the path that was allowed must not touch the IK section")
 
     def test_a_delete_on_a_link_at_an_on_frame_is_refused_even_though_a_key_is_there(self):
         work = ensure_work()
@@ -343,7 +343,7 @@ class RefusalTest(unittest.TestCase):
         hand = os.path.join(work, "knee-keys.vmd")
         with open(hand, "wb") as handle:
             handle.write(hand_blob)
-        self.assertEqual(parse_vmd(hand).keys_of(IK_BONE), [12, 20], "手工样机没造出两根键")
+        self.assertEqual(parse_vmd(hand).keys_of(IK_BONE), [12, 20], "the hand-built sample did not produce two keys")
         refused = os.path.join(work, "delete-knee-on.vmd")
         if os.path.exists(refused):
             os.remove(refused)
@@ -361,7 +361,7 @@ class RefusalTest(unittest.TestCase):
         proc = run_mmdm("motion_delete_key", "--model", MODEL, "--motion", hand, "--bone", IK_BONE,
                         "--frame", "12", "--output", allowed)
         self.assertEqual(proc.returncode, 0, output_text(proc))
-        self.assertEqual(parse_vmd(allowed).keys_of(IK_BONE), [20], "帧 12 的删除没有生效（正控）")
+        self.assertEqual(parse_vmd(allowed).keys_of(IK_BONE), [20], "the deletion at frame 12 did not take effect (the positive control)")
         self.assertEqual(len(parse_vmd(allowed).bone_records), len(Vmd(hand_blob).bone_records) - 1)
 
     def test_a_bone_that_is_not_a_link_is_allowed(self):
@@ -372,7 +372,7 @@ class RefusalTest(unittest.TestCase):
                         "--frame", str(ON_FRAME), "--rotation", "0,0,0.5,0.8660254", "--output", out)
         self.assertEqual(proc.returncode, 0, output_text(proc))
         self.assertEqual(parse_vmd(out).keys_of(NON_LINK), [ON_FRAME])
-        self.assertNotIn("ik_link_translation_only", output_text(proc), "非链节骨不该打那条链节的说明")
+        self.assertNotIn("ik_link_translation_only", output_text(proc), "a bone that is not a chain link must not be given that chain link's note")
 
 
 class MainSamplerTest(unittest.TestCase):
@@ -406,7 +406,7 @@ class MainSamplerTest(unittest.TestCase):
         text = output_text(proc)
         self.assertEqual(proc.returncode, 0, text)
         self.assertIn("ik_link_translation_only", text, text)
-        self.assertTrue(os.path.exists(out), "允许了却没写产物")
+        self.assertTrue(os.path.exists(out), "it was allowed and yet nothing was written")
 
     def test_a_bone_that_is_not_a_link_is_allowed_on_the_main_sampler(self):
         for bone, tag in (("センター", "center"), ("頭", "head")):
@@ -473,32 +473,32 @@ class CandidateDistinguishingTest(unittest.TestCase):
             verdicts[name] = (self.judge_ik_switch(parsed), self.judge_density(parsed), changed, worst, worst_at)
             print("T37 CANDIDATE %s: ik_still_on=%s links_not_dense=%s frames_over_tol=%d/%d worst=%.9g at %s"
                   % (name, verdicts[name][0], verdicts[name][1], len(changed), MAX_FRAME + 1, worst, worst_at))
-        self.assertEqual(verdicts["B"][0], [], "B 的产物里那条 IK 还开着（整段让位没发生）")
-        self.assertEqual(verdicts["B"][1], [], "B 的产物里链节轨不是整段稠密")
+        self.assertEqual(verdicts["B"][0], [], "that IK is still on in the product of B (the whole-segment yield did not happen)")
+        self.assertEqual(verdicts["B"][1], [], "the chain-link track in the product of B is not dense over the whole segment")
         self.assertEqual(verdicts["B"][2], [], "B 的产物重放对不上源（> %g）" % REPLAY_TOL)
         self.assertLessEqual(verdicts["B"][3], REPLAY_TOL)
-        self.assertEqual(verdicts["A"][0], [15], "A 的产物里那条 IK 的开关状态不是「原样不动」")
-        self.assertEqual(verdicts["A"][1], [IK_ROOT, IK_BONE], "A 的链节轨居然稠密了")
-        self.assertEqual(len(verdicts["A"][2]), MAX_FRAME + 1, "A 的重放没有全帧漂")
-        self.assertGreater(verdicts["A"][3], 0.1, "A 的最差漂移量级不对")
-        self.assertNotEqual(verdicts["C"][0], [], "C 的产物里那条 IK 在别的帧还开着（只在帧 20 让位）")
-        self.assertEqual(verdicts["C"][1], [IK_ROOT, IK_BONE], "C 的链节轨居然稠密了")
-        self.assertGreater(len(verdicts["C"][2]), 0, "C 的重放没有漂")
+        self.assertEqual(verdicts["A"][0], [15], "the switch state of that IK in the product of A is not unchanged")
+        self.assertEqual(verdicts["A"][1], [IK_ROOT, IK_BONE], "the chain-link track of A is dense after all")
+        self.assertEqual(len(verdicts["A"][2]), MAX_FRAME + 1, "the replay of A does not drift on every frame")
+        self.assertGreater(verdicts["A"][3], 0.1, "the worst drift magnitude of A is wrong")
+        self.assertNotEqual(verdicts["C"][0], [], "that IK is still on at other frames in the product of C (the yield happens only at frame 20)")
+        self.assertEqual(verdicts["C"][1], [IK_ROOT, IK_BONE], "the chain-link track of C is dense after all")
+        self.assertGreater(len(verdicts["C"][2]), 0, "the replay of C does not drift")
 
     def test_a_key_value_judge_cannot_tell_a_from_b(self):
         a_raw, _offset = self.a_vmd.record_of(IK_BONE, ON_FRAME)
         self.assertIsNotNone(a_raw)
         self.assertEqual(a_raw[31:47], self.b_rotation_bytes,
-                         "候选 A 与 B 在 左ひざ@20 上写的数不再是同一批 ⇒ 这条演示的前提变了")
+                         "candidates A and B no longer write the same numbers at 左ひざ@20 => the premise of this demonstration has changed")
         self.assertNotEqual(self.judge_ik_switch(self.a_vmd), self.judge_ik_switch(self.fold_on_vmd))
         self.assertNotEqual(self.judge_density(self.a_vmd), self.judge_density(self.fold_on_vmd))
 
     def test_the_density_and_switch_judges_have_a_third_opinion(self):
         self.assertEqual(self.judge_density(self.fold_off_vmd), [IK_ROOT, IK_BONE])
         self.assertEqual(self.fold_off_vmd.keys_of(IK_BONE), [ON_FRAME],
-                         "fold-off 形状变了（票 19 记的是各 1 键 @20）")
+                         "the fold-off shape changed (ticket 19 records one key each @20)")
         self.assertEqual(self.fold_on_vmd.keys_of(IK_BONE), list(range(0, MAX_FRAME + 1)),
-                         "fold-on 形状变了（票 19 记的是 0..30 稠密）")
+                         "the fold-on shape changed (ticket 19 records 0..30 dense)")
 
 
 class CarrierPremiseTest(unittest.TestCase):
@@ -506,13 +506,13 @@ class CarrierPremiseTest(unittest.TestCase):
 
     def test_the_new_carrier_keeps_the_premise(self):
         parsed = parse_vmd(SOURCE)
-        self.assertEqual(parsed.keys_of(NON_LINK), [], "(a) 源动作里 左つま先 居然有轨")
-        self.assertIsNone(parsed.record_of(NON_LINK, 15)[0], "(d) 帧 15 上居然有 左つま先 的键")
+        self.assertEqual(parsed.keys_of(NON_LINK), [], "(a) the source motion has a track for 左つま先 after all")
+        self.assertIsNone(parsed.record_of(NON_LINK, 15)[0], "(d) there is a key of 左つま先 at frame 15 after all")
         proc = run_mmdm("inspect", "--model", MODEL, "--motion", SOURCE)
         text = output_text(proc)
         self.assertEqual(proc.returncode, 0, text)
         self.assertNotRegex(text, r"append_parent=[0-9]",
-                            "(c) 这份模型里出现付与骨了 ⇒ 「不是付与子」这条前提要重判")
+                            "(c) a 付与 bone showed up in this model => the premise that it is not a 付与子 has to be judged again")
         on = dump_world("t37-premise-on", MODEL, os.path.join(FIXTURES, "ik-toggle-on-nocam.vmd"))
         off = dump_world("t37-premise-off", MODEL, os.path.join(FIXTURES, "ik-toggle-off-nocam.vmd"))
         diffs = {}
@@ -524,8 +524,8 @@ class CarrierPremiseTest(unittest.TestCase):
                 worst = max(worst, max(abs(x - y) for x, y in zip(a, b)))
             diffs[bone] = worst
         print("T37 CARRIER premise: max |delta local| over the IK on/off pair = " + json.dumps(diffs))
-        self.assertLess(diffs[NON_LINK], 1.0e-5, "(b) 左つま先 的局部里居然有 IK 贡献 ⇒ 它不是干净载体")
-        self.assertGreater(diffs[IK_BONE], 1.0e-2, "(b) 的对照失效：左ひざ 的局部里居然没有 IK 贡献")
+        self.assertLess(diffs[NON_LINK], 1.0e-5, "(b) there is an IK contribution in the local of 左つま先 => it is not a clean carrier")
+        self.assertGreater(diffs[IK_BONE], 1.0e-2, "the control of (b) does not hold: there is no IK contribution in the local of 左ひざ")
 
 
 if __name__ == "__main__":

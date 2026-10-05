@@ -140,13 +140,13 @@ class FixtureRecordScriptTest(unittest.TestCase):
             20, 20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0, 0,
             20, 20, 20, 20, 20, 107, 107, 107, 107, 107, 107, 107, 107, 0, 0, 0,
         ])
-        self.assertEqual(default, golden, "本文件的规范块布局与票 25 的黄金字节不一致")
+        self.assertEqual(default, golden, "the canonical block layout of this file does not agree with the golden bytes of ticket 25")
 
     def test_the_fixture_block_carries_a_non_default_Y_curve(self):
         raw = self.records[0][2][47:111]
         curves = curve_fields(raw)
-        self.assertEqual(raw, canonical_block(curves), "这份样机的块不是『曲线的规范编码』")
-        self.assertNotEqual(curves[1], (20, 20, 107, 107), "Y 通道是默认曲线 ⇒ 换一份能测曲线的样机")
+        self.assertEqual(raw, canonical_block(curves), "the blocks of this sample are not the canonical encoding of the curves")
+        self.assertNotEqual(curves[1], (20, 20, 107, 107), "the Y channel is the default curve => use a sample whose curves can be measured")
 
     def test_insert_splices_one_record_after_its_frame_neighbour(self):
         work = ensure_work()
@@ -164,9 +164,9 @@ class FixtureRecordScriptTest(unittest.TestCase):
                                   canonical_block(curve_fields(right[2][47:111])))
         splice = self.records[0][3] + BONE_STRIDE
         expected = with_bone_count(self.blob[:splice] + new_record + self.blob[splice:], len(self.records) + 1)
-        self.assertEqual(len(got), len(self.blob) + BONE_STRIDE, "产物必须正好长一条 111 字节的记录")
-        self.assertEqual(got, expected, "插入的记录没有落在『同一轨按帧号的邻居』之间，或字节不对")
-        self.assertEqual(got[self.bone_end + BONE_STRIDE:], self.blob[self.bone_end:], "骨段之外的段被改了")
+        self.assertEqual(len(got), len(self.blob) + BONE_STRIDE, "the product must grow by exactly one 111-byte record")
+        self.assertEqual(got, expected, "the inserted record did not land between the frame-number neighbours on the same track, or the bytes are wrong")
+        self.assertEqual(got[self.bone_end + BONE_STRIDE:], self.blob[self.bone_end:], "a section other than the bone section was changed")
 
     def test_replace_changes_only_the_named_bytes_and_keeps_the_raw_block(self):
         work = ensure_work()
@@ -182,7 +182,7 @@ class FixtureRecordScriptTest(unittest.TestCase):
         offset = self.records[1][3]
         expected = (self.blob[:offset + 31] + struct.pack("<4f", *rotation)
                     + self.blob[offset + 47:])
-        self.assertEqual(got, expected, "替换只能改被点名的 16 字节（名字段与 64 字节插值块必须原样）")
+        self.assertEqual(got, expected, "the substitution may only touch the named 16 bytes (the name field and the 64-byte interpolation block have to stay as they are)")
         self.assertEqual(got[offset + 47:offset + 111], self.blob[offset + 47:offset + 111])
 
     def test_a_key_inserted_into_a_track_with_no_keys_uses_the_default_curve(self):
@@ -191,7 +191,7 @@ class FixtureRecordScriptTest(unittest.TestCase):
         if os.path.exists(out):
             os.remove(out)
         self.assertEqual([r for r in self.records if r[0].decode("cp932", "replace") == "左つま先"], [],
-                         "这份样机的 左つま先 居然有键 ⇒ 它不是「没有邻居」那个档")
+                         "the 左つま先 of this sample has keys after all => it is not the no-neighbour case")
         proc = run_mmdm("motion_set_key", "--model", self.model, "--motion", self.source,
                         "--bone", "左つま先", "--frame", "15", "--rotation", "0,0,0,1", "--output", out)
         self.assertEqual(proc.returncode, 0, output_text(proc))
@@ -202,7 +202,7 @@ class FixtureRecordScriptTest(unittest.TestCase):
         expected = with_bone_count(self.blob[:bones_end] + expected_record + self.blob[bones_end:],
                                    len(self.records) + 1)
         self.assertEqual(got, expected,
-                         "没有邻居的新键没有取默认曲线（左つま先@15 落在骨段末尾）")
+                         "the new key without a neighbour did not take the default curve (左つま先@15 lands at the end of the bone section)")
 
     def test_a_key_inserted_after_the_last_key_takes_the_left_neighbour(self):
         work = ensure_work()
@@ -214,10 +214,10 @@ class FixtureRecordScriptTest(unittest.TestCase):
         with open(hand, "wb") as handle:
             handle.write(hand_blob)
         last = self.records[1]
-        self.assertEqual(last[1], 30, "左足ＩＫ 的最后一条键不在帧 30 ⇒ 这份样机的前提变了")
+        self.assertEqual(last[1], 30, "the last key of 左足ＩＫ is not at frame 30 => the premise of this sample has changed")
         left_block = last[2][47:111]
         self.assertNotEqual(curve_fields(left_block), DEFAULT_CURVES,
-                            "帧 30 的曲线就是默认曲线 ⇒ 这条判据抓不住「取左邻」")
+                            "the curve at frame 30 is the default curve => this criterion cannot catch take-the-left-neighbour")
         translation = struct.unpack_from("<3f", last[2], 19)
         out = os.path.join(work, "left-neighbour-out.vmd")
         if os.path.exists(out):
@@ -232,7 +232,7 @@ class FixtureRecordScriptTest(unittest.TestCase):
                                        canonical_block(curve_fields(left_block)))
         expected = with_bone_count(hand_blob[:bones_end] + expected_record + hand_blob[bones_end:],
                                    len(self.records) + 2)
-        self.assertEqual(got, expected, "没有右邻的新键没有取左邻（帧 30）的曲线，或槽位不对")
+        self.assertEqual(got, expected, "the new key with no right neighbour did not take the curve of the left neighbour (frame 30), or the slot is wrong")
 
     def test_delete_removes_exactly_that_record(self):
         work = ensure_work()
@@ -245,7 +245,7 @@ class FixtureRecordScriptTest(unittest.TestCase):
         got = read_bytes(out)
         offset = self.records[1][3]
         expected = with_bone_count(self.blob[:offset] + self.blob[offset + BONE_STRIDE:], len(self.records) - 1)
-        self.assertEqual(got, expected, "删除必须正好去掉那一条 111 字节的记录")
+        self.assertEqual(got, expected, "the deletion must remove exactly that one 111-byte record")
 
 
 class InterleavedPrototypeTest(unittest.TestCase):
@@ -277,10 +277,10 @@ class InterleavedPrototypeTest(unittest.TestCase):
                                   canonical_block(curve_fields(following[2][47:111])))
         splice = previous[3] + BONE_STRIDE
         expected = with_bone_count(self.blob[:splice] + new_record + self.blob[splice:], len(self.records) + 1)
-        self.assertEqual(len(got), len(self.blob) + BONE_STRIDE, "必须正好多一条 111 字节记录")
-        self.assertEqual(got, expected, "扁平记录顺序被重排，或新记录的槽位/字节不对")
+        self.assertEqual(len(got), len(self.blob) + BONE_STRIDE, "there must be exactly one more 111-byte record")
+        self.assertEqual(got, expected, "the flat record order was rearranged, or the slot/bytes of the new record are wrong")
         self.assertEqual(got[self.bone_end + BONE_STRIDE:], self.blob[self.bone_end:],
-                         "骨段之外的段（形态/相机/IK…）被改了")
+                         "a section other than the bone section (morph/camera/IK...) was changed")
 
     def test_insert_slot_is_after_the_source_record_at_flat_index_4(self):
         work = ensure_work()
@@ -293,15 +293,15 @@ class InterleavedPrototypeTest(unittest.TestCase):
         records, _ = bone_records(read_bytes(out))
         inserted = [i for i, r in enumerate(records)
                     if r[0].decode("cp932", "replace") == self.bone and r[1] == 10]
-        self.assertEqual(len(inserted), 1, "插入的记录数不是 1")
-        self.assertEqual(inserted[0], 5, "新记录不在左腕@0（下标 4）之后")
+        self.assertEqual(len(inserted), 1, "the number of inserted records is not 1")
+        self.assertEqual(inserted[0], 5, "the new record is not after 左腕@0 (index 4)")
         self.assertEqual(records[4][1], 0)
-        self.assertEqual(records[6][1], 0, "5 之后的记录不该被挤走")
+        self.assertEqual(records[6][1], 0, "the records after 5 must not be pushed out of the way")
 
     def test_the_prototype_really_has_non_canonical_blocks(self):
         non_canonical = [r for r in self.records if r[2][47:111] != canonical_block(curve_fields(r[2][47:111]))]
         self.assertGreaterEqual(len(non_canonical), 100,
-                                "content-rich.vmd 的非规范插值块少于 100 条（实测 107）⇒ 靶子没了")
+                                "content-rich.vmd has fewer than 100 non-canonical interpolation blocks (measured 107) => the target is gone")
 
     def test_replace_keeps_a_non_canonical_block_of_the_edited_record(self):
         work = ensure_work()
@@ -324,8 +324,8 @@ class InterleavedPrototypeTest(unittest.TestCase):
                         "--rotation", ",".join(repr(v) for v in rotation), "--output", out)
         self.assertEqual(proc.returncode, 0, output_text(proc))
         got = read_bytes(out)
-        self.assertEqual(len(got), len(self.blob), "替换不该改变文件长度")
-        self.assertEqual(got[offset + 47:offset + 111], block, "那条记录的原字节插值块被重写了")
+        self.assertEqual(len(got), len(self.blob), "the substitution must not change the file length")
+        self.assertEqual(got[offset + 47:offset + 111], block, "the original-bytes interpolation block of that record was rewritten")
         self.assertEqual(got[:offset + 31], self.blob[:offset + 31])
         self.assertEqual(got[offset + 47:], self.blob[offset + 47:])
 
@@ -343,7 +343,7 @@ class InterleavedPrototypeTest(unittest.TestCase):
                           "--bone", self.bone, "--frame", "10", "--output", deleted)
         self.assertEqual(second.returncode, 0, output_text(second))
         self.assertEqual(read_bytes(deleted), self.blob,
-                         "插入再删除必须**逐字节**回到入库样机（13373 字节）")
+                         "insert then delete must come back byte for byte to the committed sample (13373 bytes)")
 
 
 class IdempotenceTest(unittest.TestCase):
@@ -362,8 +362,8 @@ class IdempotenceTest(unittest.TestCase):
         self.assertEqual(first.returncode, 0, output_text(first))
         second = run_mmdm("motion_set_key", "--motion", once, "--output", twice, *args)
         self.assertEqual(second.returncode, 0, output_text(second))
-        self.assertIn("motion_set_key.unchanged", output_text(second), "第二次必须点名『什么都没改』")
-        self.assertEqual(read_bytes(twice), read_bytes(once), "幂等：同样输入两次产出逐字节相同")
+        self.assertIn("motion_set_key.unchanged", output_text(second), "the second run must name that nothing was changed")
+        self.assertEqual(read_bytes(twice), read_bytes(once), "idempotent: the same input twice yields byte for byte identical output")
 
 
 class RefusalTest(unittest.TestCase):
@@ -439,7 +439,7 @@ class RefusalTest(unittest.TestCase):
         with open(hand, "wb") as handle:
             handle.write(duplicate)
         records, _ = bone_records(duplicate)
-        self.assertEqual(sum(1 for r in records if r[1] == 30), 2, "手工样机没造出同帧两条记录")
+        self.assertEqual(sum(1 for r in records if r[1] == 30), 2, "the hand-built sample did not produce two records on the same frame")
         self._refuse("set-ambiguous",
                      ["--model", self.model, "--motion", hand, "--bone", self.bone,
                       "--frame", "30", "--rotation", "0,0,0,1"],
@@ -483,9 +483,9 @@ class EvaluationVisibilityTest(unittest.TestCase):
             self.assertEqual(dump.returncode, 0, output_text(dump))
         lines_before = read_bytes(before).decode("utf-8").strip().splitlines()
         lines_after = read_bytes(after).decode("utf-8").strip().splitlines()
-        self.assertEqual(len(lines_before), len(lines_after), "骨数变了")
+        self.assertEqual(len(lines_before), len(lines_after), "the bone count changed")
         changed = [i for i, (a, b) in enumerate(zip(lines_before, lines_after)) if a != b]
-        self.assertTrue(changed, "编辑之后那一帧的骨姿态一个都没变")
+        self.assertTrue(changed, "not a single bone pose on that frame changed after the edit")
         for index in changed:
             self.assertIn('"bone":"%s"' % bone, lines_after[index],
                           "变的不只是被编辑的那根骨：%s" % lines_after[index])

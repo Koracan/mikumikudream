@@ -152,9 +152,9 @@ class IngestCensusTest(unittest.TestCase):
         print("[CENSUS] 骨骼级 %d 份 / %d 样本；顶点级 %d 次；实际记账目录 %d 个"
               % (len(bone), sum(entry["samples"] for entry in bone), len(vertex),
                  len(oc.iter_provenance_files(ORACLE))))
-        self.assertEqual(len(bone), BONE_SAMPLES_NOW, "骨骼级份数变了：先说清为什么，再改这条")
+        self.assertEqual(len(bone), BONE_SAMPLES_NOW, "the bone-level count changed: say why first, then change this")
         self.assertEqual(sum(entry["samples"] for entry in bone), BONE_SAMPLE_ROWS_NOW)
-        self.assertEqual(len(vertex), VERTEX_RUNS_NOW, "顶点级次数变了：先说清为什么，再改这条")
+        self.assertEqual(len(vertex), VERTEX_RUNS_NOW, "the vertex-level count changed: say why first, then change this")
         self.assertIn("append-translate", {entry["sample"] for entry in bone})
         self.assertIn("sdef-skin", {entry["run"] for entry in vertex})
         for name in INGESTED:
@@ -162,7 +162,7 @@ class IngestCensusTest(unittest.TestCase):
 
     def test_a_wrong_census_is_caught(self):
         status = oc.load_json(os.path.join(ORACLE, "status.json"))
-        self.assertEqual(t28.census_problems(ORACLE, status), [], "正对照：真文件必须干净")
+        self.assertEqual(t28.census_problems(ORACLE, status), [], "the positive control: the real file must be clean")
 
         def with_new_sample_changed(**changes):
             copy = json.loads(json.dumps(status))
@@ -193,7 +193,7 @@ class IngestCensusTest(unittest.TestCase):
             for name in ("oracle.jsonl", "provenance.json"):
                 shutil.copyfile(os.path.join(ORACLE, "append-translate", name), os.path.join(extra, name))
             self.assertTrue(any("figment-sample" in problem for problem in t28.census_problems(tmp, status)),
-                            "多了一个没记账的目录却没报问题")
+                            "an extra directory that is not on the books reported no problem")
 
     def test_the_sample_count_is_the_line_count_and_the_frames_are_self_consistent(self):
         status = oc.load_json(os.path.join(ORACLE, "status.json"))
@@ -232,7 +232,7 @@ class IngestCensusTest(unittest.TestCase):
                 self.assertEqual(provenance["bones"], {"0": [0, 1, 2, 3, 4]})
             else:
                 vertices = load_rows(os.path.join(directory, "oracle.vertices.jsonl"))
-                self.assertEqual(len(vertices), info["rows"], "sdef-skin 的顶点样本数")
+                self.assertEqual(len(vertices), info["rows"], "the vertex sample count of sdef-skin")
                 self.assertEqual(len(vertices), provenance["vertices"]["samples"])
                 self.assertEqual(len(vertices), vertex[name]["samples"])
                 self.assertEqual(sorted({row["frame"] for row in vertices}), list(range(41)))
@@ -277,11 +277,11 @@ class IngestShapeTest(unittest.TestCase):
     def test_a_v2_upgrade_of_a_v1_file_is_caught(self):
         for name in INGESTED:
             provenance = oc.load_json(os.path.join(ORACLE, name, "provenance.json"))
-            self.assertEqual(oc.check_provenance_schema(provenance, source=name), [], "正对照必须干净")
+            self.assertEqual(oc.check_provenance_schema(provenance, source=name), [], "the positive control must be clean")
             upgraded = json.loads(json.dumps(provenance))
             upgraded["schema"] = oc.PROVENANCE_SCHEMA_V2
             problems = oc.check_provenance_schema(upgraded, source=name + "(升版)")
-            self.assertTrue(problems, "把 /1 升成 /2 却没报问题 ⇒ 这条纪律没人守")
+            self.assertTrue(problems, "promoting /1 to /2 reported no problem => nobody keeps this discipline")
             self.assertIn("switches", " ".join(problems))
 
 
@@ -322,7 +322,7 @@ class IngestZeroEditTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = os.path.join(tmp, "oracle")
             shutil.copytree(ORACLE, root)
-            self.assertEqual(t28.census_problems(root, status), [], "先决条件：逐字节拷贝出来的根必须干净")
+            self.assertEqual(t28.census_problems(root, status), [], "precondition: the root copied byte for byte must be clean")
             for name in INGESTED:
                 target = os.path.join(root, name, "provenance.json")
                 with open(target, "rb") as handle:
@@ -342,7 +342,7 @@ class IngestZeroEditTest(unittest.TestCase):
             root, _ = oc.make_tampered_oracle_root(
                 tmp, source=os.path.join(ORACLE, "append-translate", "provenance.json"))
             problems, _, _ = oc.check_all_provenances(root, FIXTURES)
-            self.assertTrue(problems, "读侧门槛没抓到被改过的 pin")
+            self.assertTrue(problems, "the read-side threshold did not catch the modified pin")
             self.assertIn("不命中", " ".join(problems))
 
 
@@ -375,7 +375,7 @@ class AuthoredCameraWitnessTest(unittest.TestCase):
             else:
                 self.assertEqual(walked["camera_records"][1][32:36], bytes([0x00, 0x7F, 0x7F, 0x00]), name)
                 self.assertEqual(groups[6], bytes([0x00, 0x7F, 0x7F, 0x00]), name)
-                self.assertEqual(set(groups[7:]), {DEFAULT_CAMERA_GROUP}, "除帧 20 的 X 之外必须全默认")
+                self.assertEqual(set(groups[7:]), {DEFAULT_CAMERA_GROUP}, "apart from the X at frame 20 everything must be default")
             print("[WALK] %s：%d 字节全部被认领；0 bone / 0 morph / 0 IK / %d camera / %d light / %d self-shadow"
                   % (name, len(blob), walked["cameras"], walked["lights"], walked["self_shadows"]))
 
@@ -434,7 +434,7 @@ class AuthoredCameraWitnessTest(unittest.TestCase):
         for name, want in AUTHORED_CAMERA.items():
             with open(os.path.join(AUTHORED, name), "rb") as handle:
                 blob = bytearray(handle.read())
-            self.assertEqual(hashing.sha256_bytes(bytes(blob)), want["sha256"], "正对照")
+            self.assertEqual(hashing.sha256_bytes(bytes(blob)), want["sha256"], "the positive control")
             content_byte = VMD_HEADER + 12 + 8
             self.assertLess(content_byte, len(blob), name)
             blob[content_byte] ^= 0x01
@@ -444,8 +444,8 @@ class AuthoredCameraWitnessTest(unittest.TestCase):
             struct.pack_into("<i", grafted, VMD_HEADER, 1)
             grafted[VMD_HEADER + 4:VMD_HEADER + 4] = b"\x00" * BONE_STRIDE
             walked = vmd_sections(bytes(grafted))
-            self.assertEqual(walked["end"], len(grafted), "接上去之后走查仍应恰好走到 EOF（这个嫁接是良构的）")
-            self.assertEqual(walked["bones"], 1, "接上去的骨段没有被认出来 ⇒ 段走查是空的")
+            self.assertEqual(walked["end"], len(grafted), "after grafting on, the walk must still land exactly on EOF (this graft is well-formed)")
+            self.assertEqual(walked["bones"], 1, "the grafted bone section was not recognised => the section walk is empty")
             self.assertEqual(walked["cameras"], len(want["camera_keys"]),
                              "%s：嫁接之后相机段仍应被认出来" % name)
 

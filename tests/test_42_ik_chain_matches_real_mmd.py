@@ -158,7 +158,7 @@ class CaptureIntegrityTest(unittest.TestCase):
     def test_the_ik_switch_is_recorded_as_unknown_not_as_on(self):
         provenance = oc.load_json(PROVENANCE)
         self.assertEqual(oc.provenance_schema(provenance), oc.PROVENANCE_SCHEMA_V1,
-                         "这份是 /1 的历史记账；它一旦升版，这条判据与下面的 UNKNOWN 断言都要重看")
+                         "this one is the historical bookkeeping of /1; if it is ever promoted, this criterion and the UNKNOWN assertion below have to be looked at again")
         switches = oc.provenance_switches(provenance)
         self.assertIs(switches["ik_tracks"], oc.UNKNOWN,
                       "ik_tracks 必须是 UNKNOWN（没记）；拿到 %r 说明读侧把缺席当成了值"

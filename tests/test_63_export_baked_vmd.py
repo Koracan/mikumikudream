@@ -263,7 +263,7 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
         extra = sorted(listing(TMP + "/one") - self.dir_before)
         self.assertEqual(extra, [os.path.basename(self.product)],
                          "产物目录里多出来的东西不止产物那一个：%s" % extra)
-        self.assertFalse(os.path.exists(absolute(self.product + ".part")), "留下了 .part")
+        self.assertFalse(os.path.exists(absolute(self.product + ".part")), "a .part was left behind")
 
     def test_the_outcome_reports_the_operator_entry_and_the_parameter_semantics(self):
         step = export_step(self.proc)
@@ -317,7 +317,7 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
         self.assertEqual(step["log_delta"], "1", "这一项必须让命令日志长**恰好一行**：%s" % step["raw"])
         self.assertEqual(sha256_of(product), self.cli_sha,
                          "菜单那一项的产物与 CLI 的产物不同：\n%s" % step["raw"])
-        self.assertFalse(os.path.exists(absolute(product + ".part")), "留下了 .part")
+        self.assertFalse(os.path.exists(absolute(product + ".part")), "a .part was left behind")
         dialogs = [line for line in blob.splitlines() if line.startswith("[DIALOG]")]
         self.assertEqual(len(dialogs), 1, blob)
         self.assertIn("kind=export-baked-vmd", dialogs[0], dialogs[0])
@@ -417,7 +417,7 @@ class FailurePathsTest(unittest.TestCase):
         assert_named_refusal(self, proc, words=("DIRECTORY", "cannot write"), path=product,
                              source_sha=self.source_sha)
         self.assertTrue(os.path.isdir(absolute(product)), "被拒绝的导出动了那个目录：%s" % product)
-        self.assertEqual(os.listdir(absolute(product)), [], "被拒绝的导出往那个目录里写了东西")
+        self.assertEqual(os.listdir(absolute(product)), [], "the refused export wrote something into that directory")
 
     def test_a_target_that_cannot_be_written_is_refused_and_leaves_nothing(self):
         product = work("read-only.vmd")
@@ -434,7 +434,7 @@ class FailurePathsTest(unittest.TestCase):
                              "被拒绝的导出把原来那个文件改了：%s" % step["raw"])
         finally:
             os.chmod(absolute(product), stat.S_IWRITE | stat.S_IREAD)
-        self.assertFalse(os.path.exists(absolute(product + ".part")), "留下了 .part 临时文件")
+        self.assertFalse(os.path.exists(absolute(product + ".part")), "a .part temporary file was left behind")
 
     def test_a_target_directory_that_does_not_exist_is_refused_by_the_dialog_wrapper_too(self):
         missing_dir = TMP + "/wrapper-no-such-dir"
@@ -506,7 +506,7 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
             atomic_bake.read_back = original
         self.assertEqual(calls, [absolute(relative)],
                          "这份读回没有走那一份实现（自己抄了一份读盘）：它读了 %s" % calls)
-        self.assertEqual(digest, hashlib.sha256(payload).hexdigest(), "读回来的不是那批字节的摘要")
+        self.assertEqual(digest, hashlib.sha256(payload).hexdigest(), "what came back is not the digest of that batch of bytes")
 
     def test_a_product_that_is_unreadable_for_a_moment_is_read_back_anyway(self):
         payload = bytes(range(256)) * 16
@@ -539,9 +539,9 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
                 atomic_bake.release(token)
         self.assertEqual(state["denials"], 3,
                          "注入的窗口没生效：按住的那三次读不是都读不到（%d 次）" % state["denials"])
-        self.assertEqual(digest, hashlib.sha256(payload).hexdigest(), "按住一会儿再读回来，读到的不是那批字节")
-        self.assertIn(path, transcript.getvalue(), "重试过却没在输出里报出那个路径（读不到被静默吞掉了）")
-        self.assertIn("读不到", transcript.getvalue(), "重试过却没在输出里报出来（读不到被静默吞掉了）")
+        self.assertEqual(digest, hashlib.sha256(payload).hexdigest(), "hold for a while and read back, and it is not that batch of bytes")
+        self.assertIn(path, transcript.getvalue(), "after the retry it did not report that path in the output (the unreadable was swallowed silently)")
+        self.assertIn("读不到", transcript.getvalue(), "after the retry it did not report it in the output (the unreadable was swallowed silently)")
 
     def test_a_product_that_never_comes_back_is_red_by_its_own_name(self):
         relative = self.write_product("read-back/never-comes-back.vmd", b"held for the whole read back")
@@ -577,7 +577,7 @@ class ContractTest(unittest.TestCase):
             self.assertEqual(int(fields["ticket"]), ticket, "%s 的票号台账不对：%s" % (name, fields))
             self.assertNotIn("（票", fields["label"], "%s 的显示文本里有化石后缀：%s" % (name, fields))
         self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 16,
-                         "票 10 之后应当 16 项 ticket=0（旧 15 项 + 新的对齐会话相机）")
+                         "after ticket 10 there should be 16 entries with ticket=0 (the old 15 plus the new align-session-camera one)")
         # 显示文本（label=）走语言目录、随语言变 ⇒ 这一条改判**稳定读数**：那一项的稳定名、命令、
         # 所在菜单（措辞不判，也不跟机器区域走）。
         export_baked = found["mmdm_action_export_baked_vmd"]
@@ -598,7 +598,7 @@ class ContractTest(unittest.TestCase):
         #   这条判定不是恒真：抽掉一个菜单名之后它必须是假的（产品那一侧的反证见报告：把菜单真的
         #   改名 → 冒烟的按名查找当场点名，同一条判据红）。
         self.assertFalse(all(n in blob.replace("mmdm_menu_help", "") for n in names),
-                         "抽掉 mmdm_menu_help 之后这个判定还是绿的 ⇒ 它没有牙")
+                         "after pulling out mmdm_menu_help this verdict is still green => it has no teeth")
 
     def test_the_new_op_is_named_in_the_grammar_of_the_refusal(self):
         #   第一条腿：解析期的点名拒绝给出**完整**语法（新 op 没被登记就看不见）。

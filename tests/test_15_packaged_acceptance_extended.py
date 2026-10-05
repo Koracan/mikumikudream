@@ -179,7 +179,7 @@ class ThePackagedDocumentMatchesThatBinaryTest(unittest.TestCase):
 
     def test_the_packaged_binary_answers_the_machine_readable_exit(self):
         self.assertIsNotNone(self.payload, "\n".join(self.more))
-        self.assertTrue(self.payload.get("operators"), "那个出口没有报任何算子")
+        self.assertTrue(self.payload.get("operators"), "that export point reports no operator at all")
 
     def test_the_document_is_in_the_package_and_is_that_answer_rendered(self):
         path = os.path.join(self.stage, common.api_doc.API_DOC_PATH.replace("/", os.sep))
@@ -196,11 +196,11 @@ class ThePackagedDocumentMatchesThatBinaryTest(unittest.TestCase):
         with open(path, encoding="utf-8", newline="") as handle:
             sections = api_doc.api_doc_sections(handle.read())
         want_operators = {entry["name"] for entry in api_doc.visible_operators(self.payload)}
-        self.assertTrue(want_operators, "那个出口没有报任何可见算子：这一族判据扫的是个空")
+        self.assertTrue(want_operators, "that export point reports no visible operator at all: this family of criteria is scanning an empty set")
         self.assertEqual(sorted(want_operators - set(sections)), [],
-                         "文档缺这些算子的一节（出口说它们可见）")
+                         "the document is missing a section for these operators (the export point says they are visible)")
         self.assertEqual(sorted(set(sections) - want_operators), [],
-                         "文档有这些节而出口没报它们")
+                         "the document has those sections and the export point does not report them")
         want_params = {
             entry["name"]: {param["name"] for param in (entry.get("params") or [])}
             for entry in api_doc.visible_operators(self.payload)}
@@ -211,7 +211,7 @@ class ThePackagedDocumentMatchesThatBinaryTest(unittest.TestCase):
             self.assertEqual(sorted(want_params[name] - got), [],
                              "%s 的文档缺了出口声明的参数" % name)
         self.assertTrue(any(want_params.values()),
-                        "所有算子都没有参数 ⇒ 参数名那一半判据扫的是个空")
+                        "no operator has any parameter => the parameter-name half of the criterion is scanning an empty set")
 
 
 class ThePackagedCatalogDrivesTheWindowTest(unittest.TestCase):
@@ -226,7 +226,7 @@ class ThePackagedCatalogDrivesTheWindowTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(staged), "包里没有 %s" % common.I18N_CATALOG_REL)
         source = os.path.join(ROOT, common.I18N_CATALOG_REL.replace("/", os.sep))
         self.assertEqual(common.sha256_file(staged), common.sha256_file(source),
-                         "包里那一份与仓库里那一份不是同一份字节")
+                         "the copy in the package is not the same bytes as the copy in the repository")
 
     def test_every_language_renders_the_catalog_text_and_not_the_keys(self):
         languages = common.package_languages()
@@ -289,9 +289,9 @@ class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
             shutil.rmtree(work, ignore_errors=True)
         wanted = str(line.get("port"))
         self.assertEqual(str((published or {}).get("port")), wanted,
-                         "端口文件里的号与那一行不是同一个")
+                         "the number in the port file is not the same as the one on that line")
         self.assertEqual(str(response.get("port")), wanted,
-                         "响应里的号与那一行不是同一个")
+                         "the number in the response is not the same as the one on that line")
         self.assertIn(wanted, str(response.get("window", {}).get("statusbar_port")),
                       "状态栏那一格 %r 里读不到端口号" % response.get("window", {}))
 
@@ -383,7 +383,7 @@ class TheCounterProofSetTest(unittest.TestCase):
         got = ["menu.file", "menu.edit"]
         problems = [] if any(piece in ("文件", "编辑") for piece in got) else [
             "menu_titles 渲染出来的是 key 而不是文本：%r" % got]
-        self.assertTrue(problems, "把读数换成 key 之后判定还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after swapping the reading for key the verdict is still green => it is vacuous")
         self.assertIn("menu.file", problems[0])
 
     def test_proof_7_the_whitelist_and_the_manifest_agree_in_both_directions(self):
@@ -441,7 +441,7 @@ class TheCounterProofSetTest(unittest.TestCase):
         self.assertEqual(rc, 0, "PATH 里没有 Qt 时那条臂必须是绿的：\n%s" % "\n".join(lines))
 
         self.assertIn("Qt6Network.dll", common.QT_DLL_WHITELIST,
-                      "这一条的反证假定 Qt6Network.dll 在白名单里（它就是控制端口用的那一份）")
+                      "the counter-evidence of this one assumes Qt6Network.dll is in the whitelist (it is the one the control port uses)")
         saved = tuple(common.QT_DLL_WHITELIST)
         try:
             common.QT_DLL_WHITELIST = tuple(x for x in saved if x != "Qt6Network.dll")

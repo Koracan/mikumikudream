@@ -86,15 +86,15 @@ class H2Case(unittest.TestCase):
         self.assertEqual(h2["verdict"], "NOT_EXECUTED", h2)
         self.assertIs(h2["executed"], False, h2)
         self.assertNotEqual(h2["verdict"], "PASS")
-        self.assertEqual(h2["criteria"], [], "未执行时不许带出任何判据")
-        self.assertNotEqual(h2["reason"], "", "未执行必须给理由")
+        self.assertEqual(h2["criteria"], [], "when it did not run it must not produce any verdict")
+        self.assertNotEqual(h2["reason"], "", "not having run must come with a reason")
 
 
 class H2NotExecutedTest(H2Case):
     def test_no_file_at_all(self):
         directory = self.fresh_dir()
         proc, document = report(os.path.join(directory, "manifest.json"))
-        self.assertEqual(proc.returncode, 0, "H2 未执行不影响 H1 的结论")
+        self.assertEqual(proc.returncode, 0, "H2 not having run does not affect the conclusion of H1")
         self.assert_not_executed(document)
         self.assertIn("does not exist", document["h2"]["detail"])
 
@@ -226,7 +226,7 @@ class H2ExecutedTest(H2Case):
                           "thresholds": [0.8, 1.2], "unit": "mmd units", "reason": "too big"}],
         })
         proc, after = report(manifest)
-        self.assertEqual(proc.returncode, 0, "H2 的 FAIL 不改 H1 的退出码")
+        self.assertEqual(proc.returncode, 0, "a FAIL of H2 does not change the exit code of H1")
         self.assertEqual(after["h2"]["status"], "EXECUTED")
         self.assertEqual(after["h2"]["verdict"], "FAIL")
         self.assertIs(after["h2"]["executed"], True)
@@ -249,7 +249,7 @@ class H2ExitCodePolicyTest(H2Case):
         directory = self.fresh_dir()
         self.write_h2(directory, self._h2("FAIL"))
         proc, document = report(os.path.join(directory, "manifest.json"))
-        self.assertEqual(proc.returncode, 0, "默认（ADR-0001：H1 硬、H2 松）rc 只由 H1 决定")
+        self.assertEqual(proc.returncode, 0, "by default (ADR-0001: H1 hard, H2 soft) the rc is decided by H1 alone")
         self.assertEqual(document["h2"]["verdict"], "FAIL")
         self.assertEqual(document["h1"]["verdict"], "PASS")
         self.assertIs(document["require_h2"], False)
@@ -261,7 +261,7 @@ class H2ExitCodePolicyTest(H2Case):
         self.write_h2(directory, self._h2("FAIL"))
         proc, document = report(os.path.join(directory, "manifest.json"), "--require-h2", "1")
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        self.assertEqual(document["h1"]["verdict"], "PASS", "判定本身没变，变的是退出码策略")
+        self.assertEqual(document["h1"]["verdict"], "PASS", "the verdict itself did not change; what changed is the exit-code policy")
         self.assertEqual(document["h2"]["verdict"], "FAIL")
         self.assertIs(document["ok"], False)
         self.assertIs(document["require_h2"], True)
@@ -275,7 +275,7 @@ class H2ExitCodePolicyTest(H2Case):
     def test_h2_not_executed_with_the_switch_is_rc1(self):
         directory = self.fresh_dir()
         proc, document = report(os.path.join(directory, "manifest.json"), "--require-h2", "1")
-        self.assertEqual(proc.returncode, 1, "「没执行」最容易被误当成「没问题」，所以开关打开时它也要挡")
+        self.assertEqual(proc.returncode, 1, "'did not run' is the easiest thing to mistake for 'no problem', so with the switch on it has to block as well")
         self.assertEqual(document["h2"]["status"], "NOT_EXECUTED")
         self.assertEqual(document["h1"]["verdict"], "PASS")
         self.assertIs(document["ok"], False)
@@ -346,7 +346,7 @@ class H2PathTest(H2Case):
         self.write_h2(elsewhere, {"schema": "mmdm.h2/1", "h2_executed": True, "summary": {"verdict": "PASS"},
                                   "criteria": []})
         _, document = report(os.path.join(directory, "manifest.json"), cwd=elsewhere)
-        self.assertEqual(document["h2"]["verdict"], "FAIL", "必须用 manifest 旁边那一份")
+        self.assertEqual(document["h2"]["verdict"], "FAIL", "it has to use the copy that sits next to the manifest")
 
     def test_cwd_is_the_fallback(self):
         directory = self.fresh_dir()
