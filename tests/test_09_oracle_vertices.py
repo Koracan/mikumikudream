@@ -164,7 +164,7 @@ class DefaultBehaviourUnchangedTest(unittest.TestCase):
             provenance = json.load(handle)
         self.assertNotIn("vertices", provenance, "no vertex field may show up in the provenance of the default path")
         for key in provenance:
-            self.assertNotIn("vertex", key.lower(), "provenance 里出现了顶点相关键: %s" % key)
+            self.assertNotIn("vertex", key.lower(), "the provenance carries a vertex-related key: %s" % key)
         self.assertIn("写 2 个采样", stdout_text)
         self.assertNotIn("顶点采样", stdout_text, "the default path must not touch the vertex API")
 

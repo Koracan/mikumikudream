@@ -55,7 +55,7 @@ class DeformAfterPhysicsFrameOrderTest(unittest.TestCase):
     def test_the_dump_actually_covers_every_frame(self):
         self.assertIsNotNone(self.raised, self.proc.stdout + self.proc.stderr)
         self.assertEqual(sorted(self.raised), list(range(FRAMES)),
-                         "dump 没有覆盖 %d 帧：%s" % (FRAMES, sorted(self.raised)))
+                         "the dump does not cover %d frames: %s" % (FRAMES, sorted(self.raised)))
 
     def test_the_flagged_bone_follows_its_own_animation(self):
         for frame in sorted(self.raised):
@@ -64,9 +64,11 @@ class DeformAfterPhysicsFrameOrderTest(unittest.TestCase):
             for axis, (a, b) in enumerate(zip(got, want)):
                 self.assertAlmostEqual(
                     a, b, delta=TOL,
-                    msg="帧 %d 的 '物理親あり'(0x1000) 第 %d 个分量 = %r，期望 %r（静置原点 + 0.04*frame X）"
-                        "；整根骨的实测位置 = %r，同帧未开标记的对照骨 = %r。"
-                        "若实测是 (0,0,0)，说明第一遍又把这根骨跳过了（通道里它的位置变成了父骨的位置）。"
+                    msg="frame %d, the '物理親あり'(0x1000) bone, component %d = %r, expected %r (rest "
+                        "origin + 0.04*frame X); the measured position of the whole bone = %r, the "
+                        "control bone without the flag in the same frame = %r. If the measurement is "
+                        "(0,0,0), the first pass skipped this bone again (in the channel its "
+                        "position became the parent's position)."
                         % (frame, axis, a, b, got, self.raised[frame]["plain"]))
 
     def test_the_two_parents_stay_mirror_images(self):
@@ -76,7 +78,7 @@ class DeformAfterPhysicsFrameOrderTest(unittest.TestCase):
             mirror = (plain[0], plain[1], -plain[2])
             for axis, (a, b) in enumerate(zip(flagged, mirror)):
                 self.assertAlmostEqual(a, b, delta=TOL,
-                                       msg="帧 %d：flagged=%r 与 plain=%r 的镜像 %r 在第 %d 个分量上不同"
+                                       msg="frame %d: the mirror %r of plain=%r differs from flagged=%r in component %d"
                                            % (frame, flagged, plain, mirror, axis))
 
     def test_the_unflagged_twin_satisfies_the_same_expectation(self):
@@ -85,7 +87,7 @@ class DeformAfterPhysicsFrameOrderTest(unittest.TestCase):
             want = animated_position(frame, REST_PLAIN)
             for axis, (a, b) in enumerate(zip(got, want)):
                 self.assertAlmostEqual(a, b, delta=TOL,
-                                       msg="帧 %d 的 '物理親なし' 第 %d 个分量 = %r，期望 %r"
+                                       msg="frame %d, the '物理親なし' bone, component %d = %r, expected %r"
                                            % (frame, axis, a, b))
 
 
