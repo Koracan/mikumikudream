@@ -71,7 +71,7 @@ def find_cmake():
 class PinIsASeriesNotAPatchTest(unittest.TestCase):
     def test_the_pin_is_a_series_without_a_patch_number(self):
         self.assertRegex(pin.PIN_SERIES, r"^\d+\.\d+$",
-                         "pin 必须是**系列**（major.minor，不带 patch 号；现在 = %r）" % pin.PIN_SERIES)
+                         "the pin must be a series (major.minor, no patch number; now = %r)" % pin.PIN_SERIES)
 
     def test_the_checker_can_report_the_pin_without_a_python(self):
         proc = run([sys.executable, os.path.join(TOOLS, "verify_python_pin.py"), "--print-pin"])
@@ -84,8 +84,8 @@ class TheRunningInterpreterIsOfThePinnedSeriesTest(unittest.TestCase):
         rc, lines = pin.check(exe=sys.executable)
         blob = "\n".join(lines)
         self.assertEqual(REAL_SERIES, pin.PIN_SERIES,
-                         "本套件跑在 %s 上（系列 %s），而 pin 的系列是 %s —— 请用 mise run test"
-                         "（或 pin 的那个系列里的任意一份 python.exe）跑测试。%s"
+                         "this suite runs on %s (series %s) while the pin series is %s -- run the tests with mise run test"
+                         " (or with any python.exe of the pinned series). %s"
                          % (REAL_VERSION, REAL_SERIES, pin.PIN_SERIES, blob))
         self.assertEqual(rc, 0, blob)
         self.assertIn(pin.PIN_SERIES, blob)
@@ -162,7 +162,7 @@ class ConfigureStageGuardTest(unittest.TestCase):
         driver, prefix = self.build_tree("configure-red", WRONG_SERIES)
         proc = run([self.cmake, "-P", driver])
         blob = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "pin 改错了 configure 却绿了：\n" + blob)
+        self.assertNotEqual(proc.returncode, 0, "the pin was changed wrongly but configure stayed green:\n" + blob)
         squashed = squash(blob)
         self.assertIn(WRONG_SERIES, squashed, "the red of configure must name the expected series")
         self.assertIn(REAL_VERSION, squashed, "the red of configure must name the full version that was found")
@@ -198,7 +198,7 @@ class EntriesAndCmakeShareOneDisciplineTest(unittest.TestCase):
     def test_every_entry_point_calls_the_one_checker(self):
         for name in PIN_ENTRY_POINTS:
             text = read(os.path.join(MISE_TASKS, name))
-            self.assertIn("pinned_python", text, "%s 没有走那一份 pin 前置" % name)
+            self.assertIn("pinned_python", text, "%s does not go through that one pin prerequisite" % name)
         cmake_text = read(os.path.join(ROOT, "cmake", "mmdm_python.cmake"))
         self.assertIn("verify_python_pin.py", cmake_text)
         self.assertIn("FATAL_ERROR", cmake_text)
@@ -215,7 +215,7 @@ class EntriesAndCmakeShareOneDisciplineTest(unittest.TestCase):
         offenders = [name for name in os.listdir(tools_dir)
                      if name.endswith(".py")
                      and literal.search(read(os.path.join(tools_dir, name)))]
-        self.assertEqual(offenders, [], "这几处抄了默认值，各自会漂：%s" % offenders)
+        self.assertEqual(offenders, [], "these places copied the default value and each of them will drift: %s" % offenders)
 
     def test_the_host_interpreter_is_of_the_pinned_series(self):
         # mise 的 [tools] python 是同一条 pin 的另一面：它保证**任务脚本本身**跑在同系列上。
@@ -223,7 +223,7 @@ class EntriesAndCmakeShareOneDisciplineTest(unittest.TestCase):
         spec = re.search(r'^python = "([^"]+)"', read(MISE_TOML), re.M)
         self.assertTrue(spec, "there is no python spec in the [tools] of mise.toml")
         self.assertEqual(pin.series_of(spec.group(1)), pin.PIN_SERIES,
-                         "任务宿主解释器是 %s，而 pin 的系列是 %s" % (spec.group(1), pin.PIN_SERIES))
+                         "the task host interpreter is %s while the pin series is %s" % (spec.group(1), pin.PIN_SERIES))
 
     def test_the_pin_series_is_not_written_anywhere_else(self):
         # pin 的**系列**（X.Y）不许作为**自己的字面量**出现在别处：它们要么引那一份实现，要么读
@@ -237,7 +237,7 @@ class EntriesAndCmakeShareOneDisciplineTest(unittest.TestCase):
             if PIN_AS_A_LITERAL.search(read(os.path.join(ROOT, "cmake", name))):
                 offenders.append("cmake/" + name)
         self.assertEqual(offenders, [],
-                         "pin 的系列只许出现在 tools/verify_python_pin.py（唯一来源）：%s" % offenders)
+                         "the pin series may only appear in tools/verify_python_pin.py (the one source): %s" % offenders)
 
 
 class BakedPythonHomeTest(unittest.TestCase):
@@ -253,9 +253,9 @@ class BakedPythonHomeTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("EMBEDDED_PREFIX", blob)
         found = re.search(r"EMBEDDED_VERSION (\d+\.\d+(?:\.\d+)?)", blob)
-        self.assertIsNotNone(found, "mmdm 没有报出烘进去的 CPython 版本：\n" + blob)
+        self.assertIsNotNone(found, "mmdm did not report the baked-in CPython version:\n" + blob)
         self.assertEqual(pin.series_of(found.group(1)), pin.PIN_SERIES,
-                         "mmdm 里烘进去的 CPython 是 %s（系列 %s），pin 的系列是 %s：\n%s"
+                         "the CPython baked into mmdm is %s (series %s) while the pin series is %s:\n%s"
                          % (found.group(1), pin.series_of(found.group(1)), pin.PIN_SERIES, blob))
 
 

@@ -416,14 +416,15 @@ class H1DegenerateClampSampleTest(unittest.TestCase):
         longest = max(pairs, key=lambda pair: pair["max_run"])
         runs = [pair["max_run"] for pair in pairs]
         self.assertEqual({DEGENERATE_PLATE, DEGENERATE_SPHERE}, {longest["a"], longest["b"]},
-                         "最长持续穿透对不是「零厚度盒 <-> 球」：%r" % (longest,))
+                         "the longest persistent penetration pair is not the zero-thickness box <-> sphere: %r"
+                         % (longest,))
         self.assertGreaterEqual(longest["max_run"], 20, longest)
         self.assertIs(longest["degenerate"], True,
-                      "最长的那一对没有被标成退化形状：%r" % (longest,))
+                      "the longest pair was not flagged as a degenerate shape: %r" % (longest,))
         self.assertTrue(any("zero thickness" in reason for reason in longest["degenerate_reasons"]),
                         longest)
         self.assertEqual(1, runs.count(longest["max_run"]),
-                         "最长穿透帧数并列：被点名的那一对不是良定义的 %r" % (runs,))
+                         "the longest penetration run is tied: the named pair is not well defined %r" % (runs,))
         self.assertEqual(longest["max_run"], h1["stats"]["max_persistent_penetration_frames"])
         self.assertLessEqual(h1["stats"]["max_persistent_penetration_frames_non_degenerate"],
                              longest["max_run"])
@@ -467,7 +468,7 @@ class H1DegenerateClampSampleTest(unittest.TestCase):
             manifest, _vmd = bake_sample(os.path.join(DEGENERATE_TMP, "not-degenerate"), mutated,
                                          DEGENERATE_MOTION)
             _proc, document = report(manifest)
-            print("[t08] 反证（薄板 的 z 半宽 0.0 -> 0.05）后的 degenerate_shapes = %r"
+            print("[t08] counter-proof (薄板 z half-extent 0.0 -> 0.05): degenerate_shapes = %r"
                   % (document["h1"]["degenerate_shapes"],))
             self.assertEqual([], document["h1"]["degenerate_shapes"],
                              "the box was made thicker and it is still flagged as a degenerate shape")

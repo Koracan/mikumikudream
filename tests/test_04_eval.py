@@ -31,14 +31,15 @@ def saba_oracle_paths():
     if override:
         if not os.path.isfile(override):
             raise AssertionError(
-                "%s=%s 显式指定了却不在（显式指定却不在 = 环境坏了，不是「没有 oracle」；取回：%s）"
+                "%s=%s was given explicitly but is not there (explicitly given yet absent means the"
+                " environment is broken, not 'no oracle'; fetch it: %s)"
                 % (SABA_DUMP_ENV, override, vendor_refs.fetch_hint("saba-harness")))
         dump = override
     else:
         dump = vendor_refs.require("saba-harness")
     compare = os.path.join(os.path.dirname(dump), "compare_bone_dumps.py")
     if not os.path.isfile(compare):
-        raise AssertionError("比较器不在：%s（取回：%s）" % (compare, vendor_refs.fetch_hint("saba-harness")))
+        raise AssertionError("the comparator is not there: %s (fetch it: %s)" % (compare, vendor_refs.fetch_hint("saba-harness")))
     return dump, compare
 PYTHON = os.environ.get("MMDM_PYTHON") or "C:/Users/korac/AppData/Local/Programs/Python/Python314/python.exe"
 
@@ -609,9 +610,10 @@ class AppendChainAnalyticTest(unittest.TestCase):
                          append_chain_expected(self.bone_keys, frame, side="left")[index])
             for frame in range(0, 21) for index in range(5))
         self.assertGreater(left_worst, 1e-3,
-                           "左键归属的解析解必须与右键的显著不同，否则这条断言测不出归属（实测 %g）" % left_worst)
+                           "the analytic solution of the left-key attribution must differ markedly from the right-key"
+                           " one, otherwise this assertion cannot see the attribution (measured %g)" % left_worst)
         self.assertLessEqual(worst[0], ANALYTIC_TOL,
-                             "重推后最差残差 %g @ %s" % (worst[0], worst[1]))
+                             "worst residual after the re-solve %g @ %s" % (worst[0], worst[1]))
 
     def test_frame_20_is_hand_computable(self):
         got = self.by_frame[20]
@@ -664,11 +666,13 @@ class AppendChainAnalyticTest(unittest.TestCase):
         parent_keys = [k for k in self.bone_keys if k["name"] == "親".encode("cp932")]
         self.assertEqual([k["frame"] for k in parent_keys], [0, 20])
         k0, k1 = parent_keys
-        for channel, label in ((2, "Z"), (3, "旋转")):
+        for channel, label in ((2, "Z"), (3, "rotation")):
             self.assertNotEqual(k1["curves_read"][channel], DEFAULT_CURVES[channel],
-                                "%s 通道（右端点键）的曲线应当是样机里的非默认曲线" % label)
+                                "the curve of the %s channel (the key at the right endpoint) should be a non-default"
+                                " curve from the sample" % label)
             self.assertNotEqual(k0["curves_read"][channel], k1["curves_read"][channel],
-                                "%s 通道两端键的曲线必须不同（否则归属不可判）" % label)
+                                "the curves of the two end keys of the %s channel must differ (otherwise the"
+                                " attribution cannot be decided)" % label)
         right_expect = append_chain_expected(self.bone_keys, frame)
         self.assertLessEqual(max_abs_diff(got, right_expect[1]), ANALYTIC_TOL)
         left_expect = append_chain_expected(self.bone_keys, frame, side="left")
@@ -709,7 +713,7 @@ class SingleLegIkTest(unittest.TestCase):
             goal = mat4_translation(got[self.ik_bone["name"]])
             distance = math.dist(ankle, goal)
             worst = max(worst, distance)
-        self.assertLessEqual(worst, self.TOL, "最差残差 %.3g" % worst)
+        self.assertLessEqual(worst, self.TOL, "worst residual %.3g" % worst)
 
     def test_ik_chain_is_fk_where_the_vmd_disables_ik(self):
         for frame in list(range(0, 15)) + [30]:
@@ -726,7 +730,7 @@ class SingleLegIkTest(unittest.TestCase):
             rot_knee = [[knee[0], knee[1], knee[2]], [knee[4], knee[5], knee[6]], [knee[8], knee[9], knee[10]]]
             transpose = [[rot_hip[c][r] for c in range(3)] for r in range(3)]
             local = [[sum(transpose[r][k] * rot_knee[k][c] for k in range(3)) for c in range(3)] for r in range(3)]
-            self.assertLess(abs(local[0][1]), 1e-4, "frame %d: 局部旋转有 Y/Z 分量" % frame)
+            self.assertLess(abs(local[0][1]), 1e-4, "frame %d: the local rotation has Y/Z components" % frame)
             self.assertLess(abs(local[0][2]), 1e-4)
             self.assertLess(abs(local[1][0]), 1e-4)
             self.assertLess(abs(local[2][0]), 1e-4)
@@ -853,10 +857,12 @@ class IkOneSidedBoxMirrorTest(unittest.TestCase):
 
     def test_a_request_on_the_outside_half_is_folded_not_clamped(self):
         self.assertLessEqual(self.angle["one_sided"], -1.0,
-                             "膝角 %.6f 度贴在盒面上 —— 申请角被夹取而不是折回" % self.angle["one_sided"])
+                             "knee angle %.6f deg sits on the box face -- the requested angle was clamped"
+                             " instead of folded" % self.angle["one_sided"])
         expected = -(REQUEST_ANGLE_DEG + FOLD_OFFSET_DEG)
         self.assertAlmostEqual(self.angle["one_sided"], expected, delta=0.01,
-                               msg="膝角应当是 2·盒面 − 申请角 = %.6f 度（关于被越过的面折回），实得 %.6f 度"
+                               msg="the knee angle should be 2*box face - requested angle = %.6f deg (folded about"
+                                    " the crossed face), got %.6f deg"
                                    % (expected, self.angle["one_sided"]))
 
     def test_the_fold_is_about_the_face_not_a_constant_shift(self):
@@ -865,7 +871,8 @@ class IkOneSidedBoxMirrorTest(unittest.TestCase):
               % (-math.degrees(ONE_SIDED_KNEE_BOX[1]), self.angle["one_sided"],
                  -(REQUEST_ANGLE_DEG + FOLD_OFFSET_DEG), self.angle["wide_face"], expected))
         self.assertAlmostEqual(self.angle["wide_face"], expected, delta=0.01,
-                               msg="上界 −%.0f° 的盒上折回 +%.1f° 应当是 2·(−%.0f°) − %.1f° = %.1f°，实得 %.6f 度"
+                               msg="the fold about the upper-bound box face -%.0f deg gives +%.1f deg; it should be"
+                                    " 2*(-%.0f deg) - %.1f deg = %.1f deg, got %.6f deg"
                                    % (WIDE_FACE_KNEE_BOX_UPPER_DEG, REQUEST_ANGLE_DEG,
                                       WIDE_FACE_KNEE_BOX_UPPER_DEG, REQUEST_ANGLE_DEG, expected,
                                       self.angle["wide_face"]))
@@ -1039,11 +1046,11 @@ class SkinningTest(unittest.TestCase):
         sdef = self.verts[0]["v"][7]
         deviation = max(abs(a - b) for a, b in zip(sdef, bdef2))
         self.assertGreaterEqual(deviation, 1e-3,
-                                "SDEF 顶点又变回 BDEF2 语义了（got %s == BDEF2 %s，差 %.3e）"
+                                "the SDEF vertex fell back to BDEF2 semantics (got %s == BDEF2 %s, differs by %.3e)"
                                 % (sdef, bdef2, deviation))
         want = degenerate_sdef_expected(point, 30.0)
         self.assertLessEqual(max(abs(a - b) for a, b in zip(sdef, want)), 1e-5,
-                             "SDEF got %s want %s（退化参数下的解析期望值）" % (sdef, want))
+                             "SDEF got %s want %s (the analytic expectation under degenerate parameters)" % (sdef, want))
 
 
 def key_order_model():
@@ -1213,7 +1220,8 @@ class OracleCrossCheckTest(unittest.TestCase):
         detail = self.known_difference_detail(report)
         self.assertGreater(report["paired_samples"], 0, detail)
         self.assertEqual(report["over_tolerance"], 0,
-                         "适用域内不该有超差样本（tol=%g）：%s" % (SABA_ALIGNED_TOL, detail))
+                         "there must be no over-tolerance sample inside the domain of applicability (tol=%g): %s"
+                         % (SABA_ALIGNED_TOL, detail))
         self.assertLessEqual(report["max_abs_err"], SABA_ALIGNED_TOL, detail)
         return report
 
@@ -1226,7 +1234,8 @@ class OracleCrossCheckTest(unittest.TestCase):
         code, out, report = oracle_compare(ours, theirs, ORACLE_TOL, args)
         detail = self.known_difference_detail(report)
         self.assertGreater(report["max_abs_err"], bound,
-                           "原封动作上 saba 必须与我们明显不同（§17 的适用域边界）：%s" % detail)
+                           "on the untouched motion saba must differ markedly from us (the domain-of-applicability"
+                           " boundary of §17): %s" % detail)
         return report
 
     @staticmethod

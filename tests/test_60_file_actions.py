@@ -116,18 +116,18 @@ def last_step(proc):
 def assert_named_refusal(test, proc, words=(), path=None, state=None):
     blob = text_of(proc)
     step = last_step(proc)
-    test.assertEqual(step["ok"], "0", "失败的动作必须 ok=0（不许静默成功）：%s" % step["raw"])
-    test.assertEqual(step["status"], "refused", "失败的动作必须点名拒绝：%s" % step["raw"])
-    test.assertNotEqual(proc.returncode, 0, "点名拒绝了，可是 rc=0（失败不许看起来像绿）：\n%s" % blob)
+    test.assertEqual(step["ok"], "0", "a failed action must report ok=0 (no silent success): %s" % step["raw"])
+    test.assertEqual(step["status"], "refused", "a failed action must be refused by name: %s" % step["raw"])
+    test.assertNotEqual(proc.returncode, 0, "it was refused by name, yet rc=0 (a failure must not look green):\n%s" % blob)
     for word in words:
         test.assertIn(word, step["message"],
-                      "点名文本里没有 %r（要求：文件名 + 原因 + 怎么办）：%s" % (word, step["raw"]))
+                      "the refusal text does not contain %r (it has to name the file + the reason + what to do): %s" % (word, step["raw"]))
     if path is not None:
-        test.assertIn(path, step["message"], "点名文本里没有那个路径 %r：%s" % (path, step["raw"]))
+        test.assertIn(path, step["message"], "the refusal text does not contain that path %r: %s" % (path, step["raw"]))
     if state is not None:
         for key, value in state.items():
             test.assertEqual(step["state_fields"][key], value,
-                             "%s=%s（期望 %s）—— 失败的动作动了它不该动的东西：%s"
+                             "%s=%s (expected %s) -- the failed action changed something it must not change: %s"
                              % (key, step["state_fields"][key], value, step["raw"]))
     return step
 
@@ -137,7 +137,7 @@ def make_project(name, frame=5):
     proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
                      "frame:%d" % frame, "save-project:" + path)
     if proc.returncode != 0:
-        raise AssertionError("存不出工程文件（%s）：\n%s" % (path, text_of(proc)))
+        raise AssertionError("cannot write the project file (%s):\n%s" % (path, text_of(proc)))
     return path, proc
 
 
@@ -151,7 +151,7 @@ class ImportPmxVmdTest(unittest.TestCase):
         self.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
         self.assertEqual(step["action"], "mmdm_action_import_pmx_vmd", step["raw"])
         self.assertEqual(step["command"], "open_model", step["raw"])
-        self.assertEqual(step["log_delta"], "1", "这一项必须让命令日志长**恰好一行**：%s" % step["raw"])
+        self.assertEqual(step["log_delta"], "1", "this entry must make the command log grow by **exactly one line**: %s" % step["raw"])
         state = step["state_fields"]
         self.assertEqual(state["has_model"], "1", step["raw"])
         self.assertEqual(state["has_motion"], "0", step["raw"])
@@ -165,7 +165,7 @@ class ImportPmxVmdTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         dialogs = dialog_lines(proc)
-        self.assertEqual(len(dialogs), 2, "两次触发应当只开**两个**对话框（各一个）：\n%s" % blob)
+        self.assertEqual(len(dialogs), 2, "two triggers must open **two** dialogs (one each):\n%s" % blob)
         for entry in dialogs:
             self.assertEqual(entry["kind"], "import-pmx-vmd", entry)
             self.assertIn("*.pmx", entry["filter"], entry)
@@ -177,7 +177,8 @@ class ImportPmxVmdTest(unittest.TestCase):
         self.assertEqual(model_step["state_fields"]["has_model"], "1", model_step["raw"])
         self.assertEqual(model_step["state_fields"]["has_motion"], "0", model_step["raw"])
         self.assertEqual(motion_step["command"], "open_motion",
-                         "同一个对话框的 .vmd 答案必须走『装进当前会话』那条命令：%s" % motion_step["raw"])
+                         "the .vmd answer of the same dialog must go through the 'load into the current"
+                          " session' command: %s" % motion_step["raw"])
         self.assertEqual(motion_step["state_fields"]["has_motion"], "1", motion_step["raw"])
         self.assertEqual(motion_step["state_fields"]["end"], str(FIXTURE_END), motion_step["raw"])
         self.assertEqual(motion_step["log_delta"], "1", motion_step["raw"])
@@ -208,7 +209,7 @@ class ImportPmxVmdTest(unittest.TestCase):
         self.assertEqual(dialogs[1]["kind"], "import-pmx-vmd", dialogs[1])
         self.assertIn("*.pmx", dialogs[0]["filter"], dialogs[0])
         self.assertNotIn("*.vmd", dialogs[0]["filter"],
-                         "open-model 的过滤器不该收 *.vmd（那是导入那一项的一个对话框）：%s" % (dialogs[0],))
+                         "the filter of open-model must not take *.vmd (that is a dialog of the import entry): %s" % (dialogs[0],))
         self.assertIn("answer 1/2 of", blob, blob)
         self.assertIn("answer 2/2 of", blob, blob)
         for step in steps(proc):
@@ -238,7 +239,7 @@ class ProjectCommandsTest(unittest.TestCase):
         pairs = [
             ("start_frame", state["start"], dump["start_frame"]),
             ("live_end_frame", state["end"], dump["live_end_frame"]),
-            ("end_frame（装载记录）", state["load_end"], dump["end_frame"]),
+            ("end_frame (load record)", state["load_end"], dump["end_frame"]),
             ("model_name", state["model"], dump["model_name"]),
             ("requests[0].frame", state["frame"], request["frame"]),
             ("requests[0].frames.bone_count", state["bones"], request["frames"]["bone_count"]),
@@ -251,9 +252,9 @@ class ProjectCommandsTest(unittest.TestCase):
         ]
         for name, mine, theirs in pairs:
             self.assertEqual(str(mine), str(theirs),
-                             "GUI 的 open_project 与 --project-load 在同一份工程文件上的 %s 不一致："
+                             "the %s of the GUI open_project and of --project-load on the same project file disagree:"
                              "%r vs %r\n%s" % (name, mine, theirs, step["raw"]))
-        self.assertEqual(state["frame"], "5", "工程文件里记的游标帧没有被恢复：%s" % step["raw"])
+        self.assertEqual(state["frame"], "5", "the cursor frame recorded in the project file was not restored: %s" % step["raw"])
         self.assertEqual(state["has_motion"], "1", step["raw"])
         self.assertIn("mmdm.project/1", step["message"], step["raw"])
 
@@ -264,14 +265,14 @@ class ProjectCommandsTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         first, second = sha256_of(self.project), sha256_of(again)
         self.assertEqual(first, second,
-                         "存 -> 读 -> 再存 不是逐字节相同：\n  第一份 %s\n  第二份 %s\n%s"
+                         "save -> load -> save is not byte-for-byte identical:\n  first %s\n  second %s\n%s"
                          % (first, second, blob))
         step = one_step(proc, 1)
         match = SAVE_HASH.search(step["message"])
-        self.assertIsNotNone(match, "保存那一步没有报出 sha256：%s" % step["raw"])
-        self.assertEqual(match.group("sha"), second, "实现自报的 sha256 与盘上那份不同：%s" % step["raw"])
+        self.assertIsNotNone(match, "the save step did not report a sha256: %s" % step["raw"])
+        self.assertEqual(match.group("sha"), second, "the sha256 the implementation reports differs from the one on disk: %s" % step["raw"])
         self.assertEqual("5", step["state_fields"]["frame"],
-                         "存盘不该动游标（它记的就是那一刻的帧）：%s" % step["raw"])
+                         "writing to disk must not move the cursor (it records the frame of that very moment): %s" % step["raw"])
 
     def test_the_project_session_uploads_the_same_bytes_as_the_model_and_motion_session(self):
         direct = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, "frame:5")
@@ -280,7 +281,8 @@ class ProjectCommandsTest(unittest.TestCase):
         self.assertEqual(from_project.returncode, 0, text_of(from_project))
         self.assertNotEqual(last_step(direct)["upload"], "-", last_step(direct)["raw"])
         self.assertEqual(last_step(direct)["upload"], last_step(from_project)["upload"],
-                         "从工程文件打开的会话与模型+动作那条路的字节不同（装载实现漂了？）：\n%s\n%s"
+                         "the session opened from the project file has different bytes from the model+motion"
+                         " path (did the loading implementation drift?):\n%s\n%s"
                          % (last_step(direct)["raw"], last_step(from_project)["raw"]))
 
     def test_a_vmd_can_still_be_imported_onto_a_project_session(self):
@@ -318,7 +320,7 @@ class ProjectCommandsTest(unittest.TestCase):
                          opened["raw"])
         self.assertEqual(opened["state_fields"]["frame"], "10", opened["raw"])
         self.assertEqual(sha256_of(first), sha256_of(second),
-                         "真资产的工程文件存 -> 读 -> 再存不是逐字节相同：\n%s" % blob2)
+                         "save -> load -> save of a real-asset project file is not byte-for-byte identical:\n%s" % blob2)
 
 
 class DialogPathTest(unittest.TestCase):
@@ -332,7 +334,7 @@ class DialogPathTest(unittest.TestCase):
         proc = run_probe("trigger:mmdm_action_import_pmx_vmd", "trigger:mmdm_action_open_project",
                          "trigger:mmdm_action_save_project")
         blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, "没注入却在无头下点菜单必须 rc 非零：\n%s" % blob)
+        self.assertNotEqual(proc.returncode, 0, "clicking a menu headless without an injection must give a non-zero rc:\n%s" % blob)
         import_step = one_step(proc, 0)
         self.assertIn("platform=offscreen", import_step["message"], import_step["raw"])
         self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", import_step["message"], import_step["raw"])
@@ -342,14 +344,15 @@ class DialogPathTest(unittest.TestCase):
         self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", project_step["message"], project_step["raw"])
         save_step = one_step(proc, 2)
         self.assertIn("no session yet", save_step["message"],
-                      "保存工程在没有会话时先点名『没有会话』（比『没有对话框』更贴近事实）：%s"
+                      "saving a project with no session names 'no session' first (closer to the truth than"
+                      " 'no dialog'): %s"
                       % save_step["raw"])
         for step in steps(proc):
             self.assertEqual(step["ok"], "0", step["raw"])
             self.assertEqual(step["status"], "refused", step["raw"])
             self.assertEqual(step["log_delta"], "1", step["raw"])
         self.assertTrue(status_lines(proc)[2]["statusbar"].startswith("failed:"),
-                        "失败必须写进状态栏：%s" % (status_lines(proc)[2],))
+                        "the failure must be written into the status bar: %s" % (status_lines(proc)[2],))
         for entry in dialog_lines(proc):
             self.assertIn(entry["source"], ("offscreen", "dialog"), entry)
 
@@ -359,7 +362,7 @@ class DialogPathTest(unittest.TestCase):
                          env={"MMDM_FILE_DIALOG_ANSWERS": target})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertTrue(os.path.isfile(absolute(target)), "队列里的答案没有被真的写出去：\n%s" % blob)
+        self.assertTrue(os.path.isfile(absolute(target)), "the answer from the queue was not really written out:\n%s" % blob)
         dialogs = dialog_lines(proc)
         self.assertEqual(len(dialogs), 1, blob)
         self.assertEqual(dialogs[0]["kind"], "save-project", dialogs[0])
@@ -376,11 +379,11 @@ class ErrorSurfaceTest(unittest.TestCase):
         self.assertIn(missing, step["message"], step["raw"])
         status = status_lines(proc)[0]
         self.assertTrue(status["statusbar"].startswith("failed:"),
-                        "失败必须写进状态栏（活控件）：%s" % (status,))
+                        "the failure must be written into the status bar (the live widget): %s" % (status,))
         self.assertIn(missing, status["statusbar"], status)
         self.assertIn("does not exist", status["statusbar"], status)
         self.assertIn("[FAIL] " + step["message"], proc.stderr,
-                      "同一句点名必须**原样**落在 stderr 一行上：\n%s" % blob)
+                      "the very same refusal must land **verbatim** on one stderr line:\n%s" % blob)
 
     def test_a_successful_command_puts_the_session_state_back_into_the_status_bar(self):
         proc = run_probe("open-model:" + FIXTURE_MODEL)
@@ -389,7 +392,7 @@ class ErrorSurfaceTest(unittest.TestCase):
         self.assertTrue(status["statusbar"].startswith("session:"), status)
         self.assertIn("has_model=1", status["statusbar"], status)
         self.assertEqual(status["path"], FIXTURE_MODEL,
-                         "文件动作的 path= 要报出路径从哪来：%s" % (status,))
+                         "the path= of a file action has to say where the path came from: %s" % (status,))
 
 
 class FailurePathsTest(unittest.TestCase):
@@ -401,8 +404,8 @@ class FailurePathsTest(unittest.TestCase):
         dialogs = dialog_lines(proc)
         self.assertEqual(len(dialogs), 1, text_of(proc))
         self.assertEqual(dialogs[0]["source"], "queue-rejected",
-                         "包装器没有在交出去之前拒绝这个路径：%s" % (dialogs[0],))
-        self.assertFalse(os.path.exists(absolute(missing)), "不存在的文件不该被创建：%s" % missing)
+                         "the wrapper did not refuse that path before handing it over: %s" % (dialogs[0],))
+        self.assertFalse(os.path.exists(absolute(missing)), "a file that does not exist must not be created: %s" % missing)
 
     def test_a_non_existent_project_from_the_dialog_is_refused_by_the_wrapper(self):
         missing = TMP + "/no-such-project-anywhere.json"
@@ -438,9 +441,9 @@ class FailurePathsTest(unittest.TestCase):
         dialogs = dialog_lines(proc)
         self.assertEqual(len(dialogs), 1, text_of(proc))
         self.assertEqual(dialogs[0]["source"], "queue-rejected",
-                         "包装器没有在交出去之前拒绝这个保存目标：%s" % (dialogs[0],))
-        self.assertFalse(os.path.exists(absolute(target)), "保存失败留下了半个文件：%s" % target)
-        self.assertFalse(os.path.isdir(absolute(missing_dir)), "包装器不该替人建目录：%s" % missing_dir)
+                         "the wrapper did not refuse that save target before handing it over: %s" % (dialogs[0],))
+        self.assertFalse(os.path.exists(absolute(target)), "the failed save left a half file behind: %s" % target)
+        self.assertFalse(os.path.isdir(absolute(missing_dir)), "the wrapper must not create directories on the user's behalf: %s" % missing_dir)
 
     def test_a_save_into_a_missing_directory_is_also_refused_when_the_path_is_explicit(self):
         missing_dir = TMP + "/also-no-such-dir"
@@ -454,7 +457,7 @@ class FailurePathsTest(unittest.TestCase):
         target = work("no-session.project.json")
         proc = run_probe("save-project:" + target)
         assert_named_refusal(self, proc, words=("no session yet",), state={"has_session": "0"})
-        self.assertFalse(os.path.exists(absolute(target)), "没有会话却写出了一个文件：%s" % target)
+        self.assertFalse(os.path.exists(absolute(target)), "it wrote out a file although there is no session: %s" % target)
 
     def test_an_open_of_a_directory_is_refused_by_name(self):
         proc = run_probe("open-project:", env={"MMDM_FILE_DIALOG_ANSWERS": "assets/fixtures"})
@@ -470,15 +473,15 @@ class ContractTest(unittest.TestCase):
         found = action_lines(proc)
         expected = set(ACTIONS)
         self.assertEqual(expected - set(found), set(),
-                         "窗口里少了这些动作：%s\n%s" % (sorted(expected - set(found)), blob))
+                         "these actions are missing from the window: %s\n%s" % (sorted(expected - set(found)), blob))
         self.assertEqual(set(found) - expected, set(),
-                         "窗口里多出这些动作：%s\n%s" % (sorted(set(found) - expected), blob))
+                         "the window has these extra actions: %s\n%s" % (sorted(set(found) - expected), blob))
         for name, fields in found.items():
             menu, command, ticket = ACTIONS[name]
-            self.assertEqual(fields["menu"], menu, "%s 挂错菜单：%s" % (name, fields))
-            self.assertEqual(fields["command"], command, "%s 接错命令：%s" % (name, fields))
-            self.assertEqual(int(fields["ticket"]), ticket, "%s 的票号台账不对：%s" % (name, fields))
-            self.assertNotIn("（票", fields["label"], "%s 的显示文本里有化石后缀：%s" % (name, fields))
+            self.assertEqual(fields["menu"], menu, "%s is wired to the wrong menu: %s" % (name, fields))
+            self.assertEqual(fields["command"], command, "%s is wired to the wrong command: %s" % (name, fields))
+            self.assertEqual(int(fields["ticket"]), ticket, "the ticket ledger of %s is wrong: %s" % (name, fields))
+            self.assertNotIn("（票", fields["label"], "the display text of %s still carries a fossilised suffix: %s" % (name, fields))
         self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 16,
                          "after ticket 10 all 16 entries must be ticket=0 (the old 15 plus the new align-session-camera one)")
 
@@ -497,7 +500,8 @@ class ContractTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=15/15", blob)
-        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
+        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are there by objectName (the interface wording goes through the language"
+                          " catalogue, the criterion does not judge phrasing): %s" % blob)
 
     def test_the_new_ops_are_named_in_the_help_and_the_grammar(self):
         proc = run_raw("window_probe", "--op", "bogus-op:text")

@@ -97,15 +97,17 @@ def step_banners(text):
 def assert_dual_front(case, text):
     banners = step_banners(text)
     case.assertTrue(banners,
-                    "一行 [step N/4] front=... 横幅都没有：示例脚本没有点名任何一步\n" + text[-4000:])
-    case.assertEqual({banner[1] for banner in banners}, {4}, "步骤总数不是 4：%r" % (banners,))
+                    "not a single [step N/4] front=... banner: the example script names no step at all\n"
+                    + text[-4000:])
+    case.assertEqual({banner[1] for banner in banners}, {4}, "the number of steps is not 4: %r" % (banners,))
     case.assertEqual(sorted({banner[0] for banner in banners}), [1, 2, 3, 4],
-                     "四步没有全部点名：%r" % (sorted({banner[0] for banner in banners}),))
+                     "the four steps are not all named: %r" % (sorted({banner[0] for banner in banners}),))
     fronts = {banner[2] for banner in banners}
     for required in ("cli", "python"):
         case.assertIn(required, fronts,
-                      "示例脚本没有走 %s 前端：看到的前端只有 %r（票 11 要求 CLI 与 Python API "
-                      "两条路都真的用过）" % (required, sorted(fronts)))
+                      "the example script did not go through the %s front end: the front ends"
+                      " seen are only %r (ticket 11 requires the CLI and the Python API paths both to"
+                      " be really used)" % (required, sorted(fronts)))
     return sorted({banner[0] for banner in banners}), fronts
 
 
@@ -122,7 +124,8 @@ class OperatorDualPathTest(unittest.TestCase):
             % (LEG_PMX, LEG_VMD, CHAIN, END, py_graph)))
         self.assertEqual(py.returncode, 0, py.stdout + py.stderr)
         self.assertIn("[driver] operator=fk_to_ik ok=True", py.stdout,
-                      "Python 那一路没有真的跑 fk_to_ik（驱动脚本的横幅没出现）：" + py.stdout)
+                      "the Python path did not really run fk_to_ik (the banner of the driver script never"
+                      " appeared): " + py.stdout)
         self.assertEqual(sha256_file(cli_graph), sha256_file(py_graph),
                          "the constraint graphs of the two paths are not the same bytes: ADR-0007 requires them to be one and the same operator")
 
@@ -156,9 +159,11 @@ class OperatorDualPathTest(unittest.TestCase):
             % (LEG_PMX, py_graph, GOAL_FRAME, GOAL)))
         self.assertEqual(py_goal.returncode, 0, py_goal.stdout + py_goal.stderr)
         self.assertNotEqual(read_bytes(cli_graph), read_bytes(seed_graph),
-                            "第 %s 帧的目标一个字节都没写进去：下面这次比对没有承重" % GOAL_FRAME)
+                            "not a single byte of the goal for frame %s was written in: the comparison below"
+                            " carries no weight" % GOAL_FRAME)
         self.assertEqual(read_bytes(cli_graph), read_bytes(py_graph),
-                         "改第 %s 帧目标之后两条路的约束图不是同一份字节" % GOAL_FRAME)
+                         "after changing the goal for frame %s the constraint graphs of the two paths are not"
+                         " the same bytes" % GOAL_FRAME)
 
     def test_collapse_writes_the_same_vmd_on_both_fronts(self):
         work = ensure_tmp("dual")
@@ -186,7 +191,7 @@ class OperatorDualPathTest(unittest.TestCase):
         helped = run_mmdm("--help")
         self.assertEqual(helped.returncode, 0, helped.stdout + helped.stderr)
         for name in ("fk_to_ik", "ik_takeover", "collapse"):
-            self.assertIn(name, helped.stdout, "--help 的算子表里没有 %s" % name)
+            self.assertIn(name, helped.stdout, "the operator table of --help does not list %s" % name)
 
 
 class FailureCodeParityTest(unittest.TestCase):
@@ -197,8 +202,8 @@ class FailureCodeParityTest(unittest.TestCase):
         cli = run_mmdm("dump_bones", "--model", LEG_PMX, "--substeps", "2", "--output", out)
         self.assertEqual(cli.returncode, 2, cli.stdout + cli.stderr)
         cli_line = first_line_with(cli.stderr + cli.stdout, "[FAIL] dump_bones:")
-        self.assertTrue(cli_line, "CLI 的拒绝没有点名那个 flag：" + cli.stderr + cli.stdout)
-        self.assertFalse(os.path.exists(out), "被拒绝的运行留下了产物：%s" % out)
+        self.assertTrue(cli_line, "the refusal of the CLI did not name that flag: " + cli.stderr + cli.stdout)
+        self.assertFalse(os.path.exists(out), "the refused run left a product behind: %s" % out)
 
         caught = run_python_front_raw("flagscope_caught",
             "try:\n"
@@ -218,7 +223,7 @@ class FailureCodeParityTest(unittest.TestCase):
             "mmdm.execute_operator('dump_bones', model=%r, substeps='2', output=%r)\n" % (LEG_PMX, out))
         self.assertEqual(uncaught.returncode, cli.returncode,
                          "the uncaught FlagScopeError did not give the process the same code as the CLI (a refusal is not the script crashing on its own)")
-        self.assertFalse(os.path.exists(out), "被拒绝的运行留下了产物：%s" % out)
+        self.assertFalse(os.path.exists(out), "the refused run left a product behind: %s" % out)
 
     def test_operator_level_failure_is_code_1_with_the_same_reason_on_both_fronts(self):
         work = ensure_tmp("parity")
@@ -247,10 +252,11 @@ class FailureCodeParityTest(unittest.TestCase):
             with self.subTest(operator=name):
                 cli = run_mmdm(*argv)
                 self.assertEqual(cli.returncode, 1, "%s: " % name + cli.stdout + cli.stderr)
-                self.assertIn(reason, cli.stdout + cli.stderr, "%s：CLI 没点名原因" % name)
+                self.assertIn(reason, cli.stdout + cli.stderr, "%s: the CLI did not name the reason" % name)
                 uncaught = run_python_front_raw("op_fail_" + name, call + "\n")
                 self.assertEqual(uncaught.returncode, cli.returncode,
-                                 "%s：算子判失败时两条路的进程码不同" % name)
+                                 "%s: the process codes of the two paths differ although the operator judged it a failure"
+                                 % name)
                 caught = run_python_front_raw("op_caught_" + name,
                     "try:\n"
                     "    " + call + "\n"
@@ -260,9 +266,10 @@ class FailureCodeParityTest(unittest.TestCase):
                     "    raise SystemExit('expected RuntimeError')\n")
                 self.assertEqual(caught.returncode, 0, caught.stdout + caught.stderr)
                 self.assertIn(reason, caught.stdout,
-                              "%s：Python 那一路的 RuntimeError 里没有算子自己那行点名" % name)
+                              "%s: the RuntimeError of the Python path does not carry the operator's own naming line"
+                               % name)
         for path in (never_graph, never_vmd):
-            self.assertFalse(os.path.exists(path), "被拒绝的运行留下了产物：%s" % path)
+            self.assertFalse(os.path.exists(path), "the refused run left a product behind: %s" % path)
 
 
 class DisclosedInvalidParamsAsymmetryTest(unittest.TestCase):
@@ -290,10 +297,12 @@ class DisclosedInvalidParamsAsymmetryTest(unittest.TestCase):
         py = run_python_front_raw("invalid_params",
             "mmdm.execute_operator('fk_to_ik', chain=%r, end=%r, bindings=%r)\n" % (CHAIN, END, bindings))
         self.assertEqual(py.returncode, cli.returncode,
-                         "未捕获的拒绝必须让进程与 CLI 同码（不是 Python 通用的 1），实际 %d：%s"
+                         "an uncaught refusal must give the process the same code as the CLI (not Python's"
+                         " generic 1), actual %d: %s"
                          % (py.returncode, py.stdout + py.stderr))
-        self.assertIn(cli_line, py.stderr, "traceback 里必须有与 CLI 逐字相同的那一行：" + py.stderr)
-        self.assertFalse(os.path.exists(bindings), "被拒绝的运行留下了产物：%s" % bindings)
+        self.assertIn(cli_line, py.stderr, "the traceback must carry the line that is word for word identical to the CLI one: "
+                         + py.stderr)
+        self.assertFalse(os.path.exists(bindings), "the refused run left a product behind: %s" % bindings)
 
 
 class ExampleScriptTest(unittest.TestCase):
@@ -309,38 +318,39 @@ class ExampleScriptTest(unittest.TestCase):
         steps, fronts = assert_dual_front(self, text)
         self.assertEqual(steps, [1, 2, 3, 4])
         self.assertEqual(fronts, {"cli", "python", "local"},
-                         "三个前端不是各就各位：%r" % sorted(fronts))
+                         "the three front ends are not each in their place: %r" % sorted(fronts))
         self.assertIn("this process's own image (GetModuleFileNameW)", text,
                       "those CLI steps did not locate mmdm.exe by the image of this very process ($MMDM_EXE has been taken out of them)")
-        self.assertIn("model=" + LEG_PMX, text, "默认模型不是样机：" + text[:1200])
+        self.assertIn("model=" + LEG_PMX, text, "the default model is not the sample: " + text[:1200])
         self.assertIn("motion=" + LEG_VMD, text)
 
         baked = os.path.join(work, "single-leg-ik-baked.vmd")
-        self.assertTrue(os.path.isfile(baked), "第 3 步的产物不在 %s" % baked)
+        self.assertTrue(os.path.isfile(baked), "the product of step 3 is not at %s" % baked)
         self.assertEqual(os.path.getsize(baked), CLOSURE_VMD_BYTES)
         self.assertEqual(sha256_file(baked), CLOSURE_VMD_SHA256,
                          "the closed-loop product is not the same bytes as acceptance 3 of ticket 10")
         printed_vmd = first_line_with(text, "[INFO] export.vmd:")
-        self.assertTrue(printed_vmd, "脚本没有打印产物的 sha256：" + text[-2000:])
+        self.assertTrue(printed_vmd, "the script did not print the sha256 of the product: " + text[-2000:])
         self.assertIn("sha256=" + CLOSURE_VMD_SHA256, printed_vmd,
-                      "脚本打印的产物 sha256 与盘上的不一致：%r" % printed_vmd)
+                      "the sha256 of the product printed by the script differs from the one on disk: %r"
+                      % printed_vmd)
         self.assertIn("bytes=%d" % CLOSURE_VMD_BYTES, printed_vmd)
 
         printed_pmx = first_line_with(text, "[INFO] export.pmx:")
-        self.assertTrue(printed_pmx, "脚本没有打印 PMX 的 sha256：" + text[-2000:])
+        self.assertTrue(printed_pmx, "the script did not print the sha256 of the PMX: " + text[-2000:])
         self.assertIn("sha256_before=" + LEG_PMX_SHA256, printed_pmx)
         self.assertIn("sha256_after=" + LEG_PMX_SHA256, printed_pmx)
         self.assertIn("unchanged=true", printed_pmx)
         self.assertEqual(pmx_before, LEG_PMX_SHA256, "the sha256 of the sample changed (was the asset modified?)")
         self.assertEqual(sha256_file(LEG_PMX), pmx_before, "the whole pipeline changed the source PMX")
         exported = os.path.join(work, os.path.basename(LEG_PMX))
-        self.assertTrue(os.path.isfile(exported), "第 4 步没有导出 PMX 拷贝：%s" % exported)
+        self.assertTrue(os.path.isfile(exported), "step 4 did not export a copy of the PMX: %s" % exported)
         self.assertEqual(read_bytes(exported), read_bytes(LEG_PMX),
                          "the exported PMX is not the same bytes as the source PMX")
         self.assertIn("[OK] export: PMX sha256", text, "the script did not take the-unchanged-PMX as one step of the criterion")
 
         self.assertEqual(sorted(os.listdir(ROOT)), root_before,
-                         "示例脚本在仓库根留下了文件：%r" % (sorted(os.listdir(ROOT)),))
+                         "the example script left files in the repository root: %r" % (sorted(os.listdir(ROOT)),))
 
     def test_the_task_entry_runs_the_same_script(self):
         work = ensure_tmp("script-task")
@@ -360,7 +370,7 @@ class ExampleScriptTest(unittest.TestCase):
 
 
         self.assertTrue(head.startswith("#!/usr/bin/env python"),
-                        "入口没有 shebang（Windows 上 mise 不会把它当任务）：%r" % head)
+                        "the entry has no shebang (on Windows mise does not take it for a task): %r" % head)
         self.assertIn("#MISE description=", head, "the entry declares no description")
 
 
@@ -372,12 +382,12 @@ class ExampleScriptTest(unittest.TestCase):
         pattern = re.compile("[A-Za-z]:[\\/]")
         offenders = [line.strip() for line in source.splitlines() if pattern.search(line)]
         unc = [line.strip() for line in source.splitlines() if line.strip().startswith("//")]
-        self.assertEqual(offenders, [], "示例脚本里写死了本机绝对路径：%r" % offenders)
-        self.assertEqual(unc, [], "示例脚本里出现了 UNC 路径：%r" % unc)
+        self.assertEqual(offenders, [], "the example script hardcodes a host absolute path: %r" % offenders)
+        self.assertEqual(unc, [], "the example script contains a UNC path: %r" % unc)
         self.assertIn("find_repo_root", source, "the example script has no walk-up-to-find-the-asset step, so it can only rely on hardcoded paths")
 
     def test_the_script_and_its_recipe_are_where_the_ticket_says(self):
-        self.assertTrue(os.path.isfile(SCRIPT), "示例脚本不在 tools/ 下：%s" % SCRIPT)
+        self.assertTrue(os.path.isfile(SCRIPT), "the example script is not under tools/: %s" % SCRIPT)
         self.assertEqual(os.path.dirname(SCRIPT), os.path.join(ROOT, "tools"))
 
 class ExampleScriptFailureTest(unittest.TestCase):
@@ -385,30 +395,30 @@ class ExampleScriptFailureTest(unittest.TestCase):
         proc = run_mmdm("-b", "--python", SCRIPT, "--", *argv)
         text = proc.stdout + proc.stderr
         with self.subTest(case=label):
-            self.assertNotEqual(proc.returncode, 0, "坏输入居然绿了（%s）：\n%s" % (label, text))
+            self.assertNotEqual(proc.returncode, 0, "bad input went green (%s):\n%s" % (label, text))
             self.assertEqual(proc.returncode, step,
-                             "%s：退出码没有点名步号（期望 %d，实际 %d）\n%s"
+                             "%s: the exit code does not name the step number (expected %d, actual %d)\n%s"
                              % (label, step, proc.returncode, text))
-            self.assertIn("[step %d/4]" % step, text, "%s：输出里没有第 %d 步的横幅" % (label, step))
-            self.assertIn("[FAIL] [step %d/4]" % step, text, "%s：失败没有点名第 %d 步" % (label, step))
-            self.assertIn(reason, text, "%s：失败没有点名原因 %r" % (label, reason))
-            self.assertIn("停在第 %d/4 步" % step, text, "%s：没有说清停在哪一步" % label)
-            self.assertNotIn(next_banner, text, "%s：停是停了，可后面的步骤还是跑了" % label)
-            self.assertNotIn("[OK] export", text, "%s：导出那一步跑了" % label)
+            self.assertIn("[step %d/4]" % step, text, "%s: the output has no banner for step %d" % (label, step))
+            self.assertIn("[FAIL] [step %d/4]" % step, text, "%s: the failure does not name step %d" % (label, step))
+            self.assertIn(reason, text, "%s: the failure does not name the reason %r" % (label, reason))
+            self.assertIn("停在第 %d/4 步" % step, text, "%s: it does not say at which step it stopped" % label)
+            self.assertNotIn(next_banner, text, "%s: it stopped, but the later steps ran anyway" % label)
+            self.assertNotIn("[OK] export", text, "%s: the export step ran" % label)
             for path in absent:
-                self.assertFalse(os.path.exists(path), "%s：被拒绝的运行留下了产物 %s" % (label, path))
+                self.assertFalse(os.path.exists(path), "%s: the refused run left a product behind %s" % (label, path))
 
     def test_a_model_path_that_does_not_exist_names_step_1(self):
         work = ensure_tmp("fail-a")
         missing = os.path.join(FIXTURES, "no-such-model.pmx")
-        self.check_step_failure("模型不存在", ["--model", missing, "--out-dir", work], 1,
+        self.check_step_failure("model does not exist", ["--model", missing, "--out-dir", work], 1,
                                 "cannot read model '%s'" % missing, "[step 2/4]",
                                 absent=(os.path.join(work, "edit.ikgraph"),
                                         os.path.join(work, "single-leg-ik-baked.vmd")))
 
     def test_a_chain_bone_that_the_model_does_not_have_names_step_1(self):
         work = ensure_tmp("fail-b")
-        self.check_step_failure("链名不存在", ["--chain", "hip,nosuchbone", "--out-dir", work], 1,
+        self.check_step_failure("chain bone does not exist", ["--chain", "hip,nosuchbone", "--out-dir", work], 1,
                                 "no bone named 'nosuchbone'", "[step 2/4]",
                                 absent=(os.path.join(work, "edit.ikgraph"),
                                         os.path.join(work, "single-leg-ik-baked.vmd")))
@@ -420,7 +430,7 @@ class ExampleScriptFailureTest(unittest.TestCase):
                         "--end", END, "--bindings", graph)
         self.assertEqual(seed.returncode, 0, seed.stdout + seed.stderr)
         before = sha256_file(graph)
-        self.check_step_failure("图与模型不匹配",
+        self.check_step_failure("graph does not match the model",
                                 ["--reuse", "--bindings", graph, "--model", OTHER_PMX, "--out-dir", work],
                                 2, "bone indices would point at different bones", "[step 3/4]",
                                 absent=(os.path.join(work, "single-leg-ik-baked.vmd"),))
@@ -453,10 +463,11 @@ class ScriptUsesBothFrontsTest(unittest.TestCase):
         proc = run_mmdm("-b", "--python", copy, "--", "--out-dir", work)
         text = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0,
-                         "反证副本自己先崩了（那就成了'跑不起来'，不是'只调 CLI'）：\n" + text[-2000:])
+                         "the counter-evidence copy crashed first (that would make it 'does not run', not"
+                         " 'CLI only'):\n" + text[-2000:])
         with self.assertRaises(AssertionError) as caught:
             assert_dual_front(self, text)
-        self.assertIn("没有走 python 前端", str(caught.exception))
+        self.assertIn("did not go through the python front end", str(caught.exception))
         self.assertEqual(sorted({banner[2] for banner in step_banners(text)}), ["cli", "local"],
                          "does the copy have other front ends after all?")
         self.assertEqual(sha256_file(os.path.join(work, "single-leg-ik-baked.vmd")), CLOSURE_VMD_SHA256,
