@@ -534,8 +534,8 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
                 if claims != accepts:
                     problems.append("%s / %s: %s, but running the binary for real gives %s (the two readings disagree)"
                                     % (entry, member,
-                                       "声明收下了它" if claims else "声明没声明它",
-                                       "收下了" if accepts else "点名拒绝了"))
+                                       "the declaration accepts it" if claims else "the declaration does not name it",
+                                       "accepts it" if accepts else "refuses it by name"))
             return problems
 
         self.assertEqual(acceptance_problems(declared_of(entry, self.entries)), [],
