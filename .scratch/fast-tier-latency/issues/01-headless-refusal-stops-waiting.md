@@ -4,7 +4,7 @@
 
 **Blocked by:** None（可立即开始）
 
-**Status:** ready-for-agent
+**Status:** done（分支 `ftl01-headless-refusal`，已合入；前置判断是 `rhi_can_arrive()` —— 读 Qt 平台集成自报的 `RhiBasedRendering`，不是平台名开关）
 
 - [x] 无头跑这两条入口（各自带声明的全部参数）的单次耗时从 ~15.6s / ~20.6s 降到远小于等待预算；实测值与负载前提写进票面
 - [x] 判否的措辞逐字保留（`initialize() was never called before the timeout - the top-level window of platform offscreen has no RHI at all`）、rc=1、不留产物 —— 已经在断言这三样的三个模块（`test_14_viewport` / `test_18_keyframing_loop` / `test_87_gui_entries`）不改一行就绿
