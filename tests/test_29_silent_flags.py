@@ -473,8 +473,8 @@ class IllegalSubstepsIsRefusedAtEveryEntryTest(unittest.TestCase):
             for entry, (proc, text, _recorded) in sorted(self.table[substeps].items()):
                 with self.subTest(substeps=substeps, entry=entry):
                     self.assertNotEqual(proc.returncode, 0,
-                                        "%s took the over-privileged --substeps %s (rc=0) -- the same illegal combination gets two"
-                                        "conclusions at different entries:\n%s" % (entry, substeps, text))
+                                        "%s took the over-privileged --substeps %s (rc=0) -- the same illegal combination gets "
+                                        "two conclusions at different entries:\n%s" % (entry, substeps, text))
                     self.assertIn("--substeps", text, "the refusal of %s does not name the flag:\n%s" % (entry, text))
                     self.assertIn("'stable'", text, "the refusal of %s does not name the profile:\n%s" % (entry, text))
                     self.assertIn("[1, 2, 4]", text, "the refusal of %s does not name the allowed set:\n%s" % (entry, text))
