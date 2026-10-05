@@ -94,7 +94,7 @@ def run_probe(*ops, **kwargs):
     extra = kwargs.pop("env", None) or {}
     shot = kwargs.pop("shot", None)
     if kwargs:
-        raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_probe got extra keyword arguments: %r" % (kwargs,))
     argv = ["window_probe"]
     for op in ops:
         argv += ["--op", op]
@@ -120,7 +120,7 @@ def run_gui(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 600)
     platform = kwargs.pop("platform", "offscreen")
     if kwargs:
-        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_gui got extra keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -195,10 +195,10 @@ def png_ihdr(path):
     with open(path, "rb") as handle:
         head = handle.read(33)
     if head[:8] != PNG_MAGIC:
-        raise AssertionError("%s 不是 PNG（头 8 字节 = %r）" % (path, head[:8]))
+        raise AssertionError("%s is not a PNG (the first 8 bytes = %r)" % (path, head[:8]))
     length, chunk = struct.unpack(">I4s", head[8:16])
     if chunk != b"IHDR" or length != 13:
-        raise AssertionError("%s 的第一个 chunk 不是 IHDR/13（%r/%d）" % (path, chunk, length))
+        raise AssertionError("the first chunk of %s is not IHDR/13 (%r/%d)" % (path, chunk, length))
     return struct.unpack(">IIBB", head[16:26])
 
 
@@ -236,46 +236,48 @@ class ProbeCase(unittest.TestCase):
                                         clamped=None, clamp=None, digest=None, pixel_bone=None):
         blob = text_of(proc)
         step = steps(proc).get(index)
-        self.assertIsNotNone(step, "探针没有打出第 %d 条 op 的 [STEP] 行：\n%s" % (index, blob))
+        self.assertIsNotNone(step, "the probe printed no [STEP] line for op %d:\n%s" % (index, blob))
         nav = navs(proc).get(index)
-        self.assertIsNotNone(nav, "第 %d 条 op 少了 [NAV] 行（票 10 的字据）：\n%s" % (index, blob))
+        self.assertIsNotNone(nav, "op %d has no [NAV] line (the ticket 10 evidence):\n%s" % (index, blob))
         self.assertEqual(step["log_delta"], log_delta,
-                         "op '%s' 让命令日志长了 %s 行（期望 %s 行）—— 这一条没接到会话上？：\n%s"
+                         "op '%s' grew the command log by %s lines (expected %s) — is this one not wired to the session?:\n%s"
                          % (step["op"], step["log_delta"], log_delta, step["raw"]))
         self.assertEqual(step["ok"], "1" if ok else "0", step["raw"])
         if status is not None:
             self.assertEqual(step["status"], status, step["raw"])
         for word in words:
             self.assertIn(word, step["message"],
-                          "op '%s' 的点名里没有 '%s'：\n%s" % (step["op"], word, step["raw"]))
+                          "op '%s' does not name '%s' in its naming:\n%s" % (step["op"], word, step["raw"]))
         assembly = nav["assembly"]
         picking = nav["picking"]
         session = nav["session"]
         if cameras_matched:
             self.assertEqual(nav["cameras_matched"], "1",
-                             "装配用的相机（%s）与拾取用的相机（%s）不是同一台（会话相机 %s）："
-                             "画出来的画面与点下去的射线不是同一台相机 —— 票 10 的头号判据。\n%s"
+                             "the camera used for assembly (%s) and the camera used for picking (%s) are not the same one "
+                             "(session camera %s): the picture that gets drawn and the ray that gets clicked are not from the "
+                             "same camera — the headline criterion of ticket 10.\n%s"
                              % (assembly, picking, session, nav["raw"]))
             self.assertNotEqual(assembly, "-", nav["raw"])
             self.assertNotEqual(picking, "-", nav["raw"])
             self.assertEqual(assembly, picking, nav["raw"])
             if cameras_differ_from_session:
                 self.assertNotEqual(assembly, session,
-                                    "编辑器相机没有在赢（assembly == session == %s）⇒ 「一台相机」这条"
-                                    "判据会**空转**（两台本来就是同一台）：%s" % (assembly, nav["raw"]))
+                                    "the editor camera is not the one that wins (assembly == session == %s) => the "
+                                    "'one camera' criterion would **run vacuously** (the two were the same to begin with): %s" % (assembly, nav["raw"]))
         else:
             self.assertEqual(nav["cameras_matched"], "0",
-                             "装配与拾取用的**不是**同一台相机时 cameras_matched 必须是 0"
-                             "（把两台当成绿是最坏的一种假绿）：\n%s" % nav["raw"])
+                             "when the cameras used for assembly and for picking are **not** the same one, cameras_matched must be 0 "
+                             "(treating the two as green is the worst kind of false green):\n%s" % nav["raw"])
         if cameras_matched and nav["has_session"] == "1" and nav["widget_camera"] != "-":
             self.assertEqual(nav["widget_camera"], assembly,
-                             "控件手里那份相机（%s）与结论里那份（%s）不是同一台 —— 画面不会跟着"
-                             "相机动（票 04 的 set_scene 去重要把相机矩阵指纹算进去）：\n%s"
+                             "the camera the widget holds (%s) and the one in the conclusion (%s) are not the same one — the "
+                             "picture will not follow the camera (the set_scene de-duplication of ticket 04 has to count the "
+                             "camera matrix fingerprint):\n%s"
                              % (nav["widget_camera"], assembly, nav["raw"]))
         if gesture is not None:
             self.assertEqual(nav["gesture"], gesture,
-                             "op '%s' 的手势是 %s（期望 %s）—— 哪个键是什么手势只有一份真值表"
-                             "（gui/editor_camera.h）\n%s" % (step["op"], nav["gesture"], gesture, nav["raw"]))
+                             "the gesture of op '%s' is %s (expected %s) — there is exactly one truth table for which key is "
+                             "which gesture (gui/editor_camera.h)\n%s" % (step["op"], nav["gesture"], gesture, nav["raw"]))
         if active is not None:
             self.assertEqual(nav["active"], "1" if active else "0", nav["raw"])
         if source is not None:
@@ -286,21 +288,22 @@ class ProbeCase(unittest.TestCase):
             self.assertEqual(nav["button"], button, nav["raw"])
         if nav_events is not None:
             self.assertEqual(nav["nav_events"], str(nav_events),
-                             "控件这一次交出去的事件数不对（期望 %s）：\n%s" % (nav_events, nav["raw"]))
+                             "the number of events the widget handed over this time is wrong (expected %s):\n%s" % (nav_events, nav["raw"]))
         if handled is not None:
             self.assertEqual(nav["handled"], str(handled),
-                             "导航吃掉的事件数不对（期望 %s）—— 「左键不是 orbit」/「中键是导航」"
-                             "就长在这一格上：\n%s" % (handled, nav["raw"]))
+                             "the number of events navigation consumed is wrong (expected %s) — 'the left button is not orbit' / "
+                             "'the middle button is navigation' grow out of exactly this cell:\n%s" % (handled, nav["raw"]))
         if fell_through is not None:
             self.assertEqual(nav["fell_through"], str(fell_through), nav["raw"])
         self.assertEqual(nav["delivery_failures"], delivery_failures,
-                         "Qt 没有把合成的鼠标事件投递给控件 %s 次（期望 %s）—— 投递方式不许静默退回：\n%s"
+                         "Qt delivered the synthesised mouse events to the widget %s times (expected %s) — the delivery path "
+                         "must not fall back silently:\n%s"
                          % (nav["delivery_failures"], delivery_failures, nav["raw"]))
         self.assertEqual(nav["undo_depth"], "0", nav["raw"])
         self.assertEqual(nav["undo_cursor"], "0", nav["raw"])
         if digest is not None:
             self.assertEqual(nav["digest"], digest,
-                             "导航把会话的编辑摘要改了（它**不是**编辑）：%s" % nav["raw"])
+                             "navigation changed the session's edit digest (it is **not** an edit): %s" % nav["raw"])
         if distance is not None:
             self.assertAlmostEqual(float(nav["distance"]), distance, delta=1e-4, msg=nav["raw"])
         if clamped is not None:
@@ -308,26 +311,26 @@ class ProbeCase(unittest.TestCase):
             self.assertEqual(nav["clamp"], clamp if clamped else "-", nav["raw"])
         if pixel_bone is not None:
             pixel = pixel_ofs(proc).get(index)
-            self.assertIsNotNone(pixel, "第 %d 条 op 少了 [PIXEL-OF] 行：\n%s" % (index, blob))
+            self.assertIsNotNone(pixel, "op %d has no [PIXEL-OF] line:\n%s" % (index, blob))
             self.assertEqual(pixel["ok"], "1", pixel["raw"])
             self.assertEqual(int(pixel["bone"]), pixel_bone, pixel["raw"])
             self.assertEqual(pixel["camera"], assembly,
-                             "骨像素用的相机（%s）与装配用的（%s）不是同一台：\n%s"
+                             "the camera the bone pixel used (%s) and the one used for assembly (%s) are not the same one:\n%s"
                              % (pixel["camera"], assembly, pixel["raw"]))
         return step, nav
 
     def assert_camera_changed(self, proc, index, previous_index, *, changed):
         current = navs(proc).get(index)
         previous = navs(proc).get(previous_index)
-        self.assertIsNotNone(current, "缺少第 %d 条的 [NAV] 行" % index)
-        self.assertIsNotNone(previous, "缺少第 %d 条的 [NAV] 行" % previous_index)
+        self.assertIsNotNone(current, "entry %d has no [NAV] line" % index)
+        self.assertIsNotNone(previous, "entry %d has no [NAV] line" % previous_index)
         if changed:
             self.assertNotEqual(current["assembly"], previous["assembly"],
-                                "第 %d 条 op 之后相机矩阵一个字节都没变（期望变）—— 导航没接上？\n%s\n%s"
+                                "after op %d not one byte of the camera matrix changed (it was expected to change) — is navigation not wired up?\n%s\n%s"
                                 % (index, previous["raw"], current["raw"]))
         else:
             self.assertEqual(current["assembly"], previous["assembly"],
-                             "第 %d 条 op 之后相机矩阵变了（期望一个字节都不变）：\n%s\n%s"
+                             "after op %d the camera matrix changed (not one byte was expected to change):\n%s\n%s"
                              % (index, previous["raw"], current["raw"]))
 
 
@@ -362,15 +365,15 @@ class GestureTest(ProbeCase):
         # "上下拖动的效果是反的"。
         self.assertAlmostEqual((float(nav["pitch"]) - float(seeded["pitch"]))
                                - (-20) * ORBIT_RADIANS_PER_PIXEL, 0.0, delta=1e-4,
-                               msg="orbit 的竖直方向与 dy 同号（往下拖 = pitch 变大）：\n%s\n%s"
+                               msg="the vertical direction of orbit has the same sign as dy (dragging down = pitch grows):\n%s\n%s"
                                    % (nav["raw"], seeded["raw"]))
         self.assertAlmostEqual(float(nav["distance"]), float(navs(self.proc)[1]["distance"]),
-                               delta=1e-4, msg="轨道旋转不该改距离：%s" % nav["raw"])
+                               delta=1e-4, msg="orbiting must not change the distance: %s" % nav["raw"])
         self.assert_camera_changed(self.proc, 2, 1, changed=True)
         self.assertEqual(physics(self.proc)[2]["world_sha256"], physics(self.proc)[1]["world_sha256"],
-                         "转了一下相机，骨骼的世界矩阵却变了（是物体在动？）：%s" % self.blob)
+                         "the camera was turned yet the bone's world matrix changed (is the object moving?): %s" % self.blob)
         self.assertEqual(steps(self.proc)[2]["upload"], steps(self.proc)[1]["upload"],
-                         "转了一下相机，要上传的那批字节却变了：%s" % self.blob)
+                         "the camera was turned yet the bytes to be uploaded changed: %s" % self.blob)
 
     def test_pan_moves_the_pivot_and_keeps_the_angles(self):
         before = navs(self.proc)[2]
@@ -378,7 +381,7 @@ class GestureTest(ProbeCase):
             self.proc, 3, gesture="pan", active=True, source="editor-camera", cameras_matched=True,
             cameras_differ_from_session=True)
         self.assertNotEqual(nav["pivot"], before["pivot"],
-                            "pan 之后 pivot 一个数都没动：%s" % nav["raw"])
+                            "after the pan not one number of the pivot moved: %s" % nav["raw"])
         self.assertAlmostEqual(float(nav["yaw"]), float(before["yaw"]), delta=1e-6, msg=nav["raw"])
         self.assertAlmostEqual(float(nav["pitch"]), float(before["pitch"]), delta=1e-6, msg=nav["raw"])
         self.assertAlmostEqual(float(nav["distance"]), float(before["distance"]), delta=1e-6, msg=nav["raw"])
@@ -397,10 +400,10 @@ class GestureTest(ProbeCase):
         dx = float(second["px"]) - float(first["px"])
         dy = float(second["py"]) - float(first["py"])
         self.assertAlmostEqual(dx, 30.0, delta=0.5,
-                              msg="平移 30 像素之后，那根骨投影到的像素只走了 %.3f 像素：\n%s\n%s"
+                              msg="after panning 30 pixels, the pixel that bone projects to moved only %.3f pixels:\n%s\n%s"
                                   % (dx, first["raw"], second["raw"]))
         self.assertAlmostEqual(dy, -10.0, delta=0.5,
-                              msg="平移 -10 像素之后，那根骨投影到的像素只走了 %.3f 像素：\n%s\n%s"
+                              msg="after panning -10 pixels, the pixel that bone projects to moved only %.3f pixels:\n%s\n%s"
                                   % (dy, first["raw"], second["raw"]))
 
     def test_zoom_changes_only_the_distance(self):
@@ -410,7 +413,7 @@ class GestureTest(ProbeCase):
             cameras_differ_from_session=True, clamped=False)
         expected = float(before["distance"]) / (ZOOM_STEP_RATIO ** 3)
         self.assertAlmostEqual(float(nav["distance"]), expected, delta=1e-4,
-                              msg="zoom:3 之后的 distance 不是 distance/1.2^3：\n%s" % nav["raw"])
+                              msg="after zoom:3 the distance is not distance/1.2^3:\n%s" % nav["raw"])
         self.assertGreater(float(nav["distance"]), 0.0, nav["raw"])
         self.assertEqual(nav["pivot"], before["pivot"], nav["raw"])
         self.assertAlmostEqual(float(nav["yaw"]), float(before["yaw"]), delta=1e-6, msg=nav["raw"])
@@ -425,16 +428,16 @@ class GestureTest(ProbeCase):
             self.proc, 5, gesture="align", active=False, cameras_matched=True)
         self.assertNotEqual(before["assembly"], after["assembly"], self.blob)
         self.assertEqual(nav["assembly"], before["assembly"],
-                         "「对齐会话相机」之后相机矩阵与导航之前**不一致**：\n%s\n%s"
+                         "after 'align to the session camera' the camera matrix is **not** identical to the one before navigation:\n%s\n%s"
                          % (before["raw"], nav["raw"]))
         self.assertEqual(nav["source"], nav["session_source"], nav["raw"])
         seeded = pixel_ofs(self.proc)[6]
         self.assertEqual(seeded["ok"], "1", seeded["raw"])
         self.assertEqual(numbers(nav["pivot"]), numbers(seeded["look_at"]),
-                         "对齐之后 pivot 没有播种成会话相机的注视点：\n%s\n%s" % (nav["raw"], seeded["raw"]))
+                         "after the alignment the pivot was not seeded with the session camera's look-at point:\n%s\n%s" % (nav["raw"], seeded["raw"]))
         for index in (1, 2, 3, 4, 5):
             self.assertEqual(navs(self.proc)[index]["session"], before["session"],
-                             "会话相机（导出契约那一头）被编辑器相机污染了：\n%s"
+                             "the session camera (the export-contract end of it) was polluted by the editor camera:\n%s"
                              % navs(self.proc)[index]["raw"])
 
     def test_zoom_hits_the_limits_by_name_and_never_crosses_them(self):
@@ -461,7 +464,7 @@ class OneCameraTest(ProbeCase):
         cls.first = run_probe(*cls.prelude)
         cls.blob = text_of(cls.first)
         if cls.first.returncode != 0:
-            raise AssertionError("拿到骨投影像素那一次探针就红了：\n%s" % cls.blob)
+            raise AssertionError("the probe went red on the run that took the bone projection pixel:\n%s" % cls.blob)
         pixel = pixel_ofs(cls.first)[4]
         cls.pixel = (int(round(float(pixel["px"]))), int(round(float(pixel["py"]))))
         cls.size = (int(pixel["width"]), int(pixel["height"]))
@@ -479,7 +482,7 @@ class OneCameraTest(ProbeCase):
                 self.assertEqual(nav["source"], "editor-camera", nav["raw"])
         nav = navs(self.proc)[4]
         self.assertNotEqual(nav["assembly"], nav["session"],
-                            "编辑器相机没有在赢（assembly == session）⇒ 这条判据会空转：%s" % nav["raw"])
+                            "the editor camera is not the one that wins (assembly == session) => this criterion would run vacuously: %s" % nav["raw"])
 
     def test_the_known_bone_is_picked_at_the_pixel_it_projects_to(self):
         step, nav = self.assert_view_navigation_invariant(
@@ -488,15 +491,15 @@ class OneCameraTest(ProbeCase):
         selected = step["state"].split("selected_bone=")[1].split(" ")[0]
         selected_name = step["state"].split("selected_name=")[1].split(" ")[0]
         self.assertEqual(selected, str(PICK_BONE),
-                         "在骨 #%d '%s' **投影到的像素** %s 上拾取，命中的却是 #%s %s —— "
-                         "拾取用的相机不是装配用的那一台（导航之后两台相机漂了）：\n%s\n%s"
+                         "picking at the pixel bone #%d '%s' **projects to**, %s, hit #%s %s — "
+                         "the camera used for picking is not the one used for assembly (the two cameras drifted apart after navigation):\n%s\n%s"
                          % (PICK_BONE, PICK_BONE_NAME, self.pixel, selected, selected_name,
                             nav["raw"], step["raw"]))
         self.assertIn(PICK_BONE_NAME, step["message"], step["raw"])
         self.assertIn("bones / hit", step["message"], step["raw"])
         width, height = self.size
         self.assertTrue(0 <= self.pixel[0] < width and 0 <= self.pixel[1] < height,
-                        "判据用的像素 %r 不在视口 %dx%d 里 —— 它不是「看得见的那一点」"
+                        "the pixel this criterion uses, %r, is not inside the %dx%d viewport — it is not 'the point that is visible'"
                         % (self.pixel, width, height))
 
     def test_the_pixel_comes_from_the_projection_and_can_be_recomputed(self):
@@ -543,8 +546,8 @@ class OrbitKeepsThePivotCentredTest(ProbeCase):
             self.assertAlmostEqual(float(pixel["ly"]), height / 2.0, delta=0.5, msg=pixel["raw"])
         moved = abs(float(after["px"]) - float(before["px"])) + abs(float(after["py"]) - float(before["py"]))
         self.assertGreater(moved, 5.0,
-                           "绕 pivot 转 80 像素之后，那根骨的投影像素几乎没动（%.3f 像素）—— "
-                           "这不是轨道旋转：\n%s\n%s" % (moved, before["raw"], after["raw"]))
+                           "after turning 80 pixels around the pivot, the projected pixel of that bone barely moved (%.3f pixels) — "
+                           "this is not an orbit:\n%s\n%s" % (moved, before["raw"], after["raw"]))
         self.assertEqual(navs(self.proc)[2]["session"], navs(self.proc)[1]["session"], self.blob)
 
 
@@ -582,7 +585,7 @@ class LeftButtonIsNotNavigationTest(ProbeCase):
         self.assertIn("left button", step["message"], step["raw"])
         self.assert_camera_changed(self.proc, 5, 4, changed=False)
         self.assertEqual(nav["active"], "1",
-                         "左键把编辑器相机**关掉**了（它什么都不该改）：%s" % nav["raw"])
+                         "the left button **switched the editor camera off** (it must not change anything): %s" % nav["raw"])
 
     def test_a_plain_wheel_event_is_navigation_too(self):
         proc = run_probe(*(FIXTURE + ["view-mouse:wheel:2:359,332"]))
@@ -629,8 +632,8 @@ class NavigationIsNotAnEditTest(ProbeCase):
         self.assertTrue(os.path.isfile(self.plain), text_of(self.before))
         self.assertTrue(os.path.isfile(self.navigated), self.blob)
         self.assertEqual(sha256_of(self.plain), sha256_of(self.navigated),
-                         "导航过之后存出来的工程文件与没导航过的那一份**不一样** —— "
-                         "编辑器相机进了工程文件（它是「看的方式」，不该进去）：\n%s\n%s"
+                         "the project file saved after navigating is **not** the same as the one saved without navigating — "
+                         "the editor camera got into the project file (it is 'a way of looking', it must not get in):\n%s\n%s"
                          % (self.plain, self.navigated))
 
     def test_the_undo_stack_and_the_edit_digest_never_move(self):
@@ -676,7 +679,7 @@ class FailurePathTest(ProbeCase):
                          ("view-mouse:press:nope", "left"), ("view-mouse:wheel:0", "NON-ZERO")):
             proc = run_gui("window_probe", "--op", op)
             blob = text_of(proc)
-            self.assertEqual(proc.returncode, 2, "%s 在解析期没有被拒绝：\n%s" % (op, blob))
+            self.assertEqual(proc.returncode, 2, "%s was not refused at parse time:\n%s" % (op, blob))
             self.assertIn(word, blob, blob)
 
     def test_a_drag_without_a_press_is_refused_by_name(self):
@@ -688,7 +691,7 @@ class FailurePathTest(ProbeCase):
         nav = navs(proc)[2]
         self.assertIsNotNone(nav, blob)
         self.assertEqual(nav["assembly"], navs(proc)[1]["assembly"],
-                         "被拒绝的一次 move 却把相机改了：%s" % nav["raw"])
+                         "a refused move nevertheless changed the camera: %s" % nav["raw"])
 
     def test_the_refusal_names_the_new_ops_and_the_help_does_not(self):
         #   同上：op 语法在解析期的点名拒绝里（内部入口），不在面向用户的帮助里。
@@ -697,7 +700,7 @@ class FailurePathTest(ProbeCase):
         self.assertEqual(refused.returncode, 2, blob)
         for word in ("orbit:<dx>,<dy>", "pan:<dx>,<dy>", "zoom:<notches>", "align-camera", "pixel-of",
                      "view-mouse:press"):
-            self.assertIn(word, blob, "未知 op 的报错里要给出**完整**语法：%s" % blob)
+            self.assertIn(word, blob, "the error for an unknown op has to give the **complete** syntax: %s" % blob)
         helped = run_gui("--help")
         self.assertEqual(helped.returncode, 0, text_of(helped))
         self.assertNotIn("window_probe", helped.stdout, helped.stdout)
@@ -709,7 +712,7 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=15/15", blob)
-        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
+        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are there by objectName (the interface text goes through the language catalog, this criterion does not judge wording): %s" % blob)
 
     def test_the_action_list_grew_by_exactly_one(self):
         proc = run_probe("trigger:mmdm_action_new_project")
@@ -777,9 +780,9 @@ class RealWindowTest(ProbeCase):
 
     def test_the_shot_is_written_and_the_report_matches_the_file(self):
         fields = shot_line_of(self.proc)
-        self.assertIsNotNone(fields, "没有 [OK] gui screenshot: … 那一行：\n%s" % self.blob)
+        self.assertIsNotNone(fields, "there is no [OK] gui screenshot: ... line:\n%s" % self.blob)
         self.assertIn("[SHOT] --shot", self.blob, self.blob)
-        self.assertTrue(os.path.isfile(self.out), "PNG 没有落盘：\n%s" % self.blob)
+        self.assertTrue(os.path.isfile(self.out), "the PNG did not land on disk:\n%s" % self.blob)
         self.assertEqual(int(fields["bytes"]), os.path.getsize(self.out), fields)
         self.assertEqual(fields["sha256"], sha256_of(self.out), fields)
         width, height, _depth, _color = png_ihdr(self.out)
@@ -791,7 +794,7 @@ class RealWindowTest(ProbeCase):
                                   os.path.relpath(self.out, ROOT)],
                                  capture_output=True, text=True, encoding="utf-8", cwd=ROOT)
         self.assertNotEqual(tracked.returncode, 0,
-                            "产物居然被 git 跟踪了（那就是基线了）：%s" % self.out)
+                            "the artifact is tracked by git after all (then it is the baseline): %s" % self.out)
 
 
 def _rel(path):
