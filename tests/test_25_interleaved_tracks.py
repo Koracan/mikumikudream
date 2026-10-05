@@ -129,8 +129,8 @@ def require_binaries(_case, *paths):
     if missing:
         # setUpClass 拿到的也是这个函数（只是第一个参数是类）：抛 SkipTest 才在两种调用点都成立。
         raise unittest.SkipTest(
-            "构建产物不在本机：%s（找过：%s；先 mise run build；或用 MMDM_EXE 环境变量"
-            "指到别处的 mmdm.exe）" % (", ".join(missing), "; ".join(paths)))
+            "the build products are not on this machine: %s (looked at: %s; first mise run build; or point the MMDM_EXE environment"
+            "variable at an mmdm.exe elsewhere)" % (", ".join(missing), "; ".join(paths)))
 
 
 class HandmadeInterleavedTest(unittest.TestCase):
@@ -158,7 +158,7 @@ class HandmadeInterleavedTest(unittest.TestCase):
         self.assertEqual(list(zip(names, frames)), file_order)
 
     def test_file_level_and_internal_order_round_trip(self):
-        self.assertEqual(self.proc.returncode, 0, "mmdm_io_selftest 红了：\n" + self.proc.stdout[-4000:])
+        self.assertEqual(self.proc.returncode, 0, "mmdm_io_selftest went red:\n" + self.proc.stdout[-4000:])
         self.assertNotIn("[FAIL]", self.proc.stdout)
         self.assertIn("interleaved.vmd: file level read then write is byte for byte", self.proc.stdout)
         self.assertIn("interleaved.vmd: the internal motion keeps the file's bone record order", self.proc.stdout)
@@ -167,7 +167,7 @@ class HandmadeInterleavedTest(unittest.TestCase):
         self.assertIn("interleaved.vmd: the internal motion keeps the file's morph record order", self.proc.stdout)
         self.assertIn("笑い@5 怒り@0 笑い@0 怒り@5", self.proc.stdout, "the morph section has to go back into the file order as well")
         roundtrip = os.path.join(WORK, "selftest", "interleaved.vmd.roundtrip.vmd")
-        self.assertTrue(os.path.isfile(roundtrip), "自检没有把重编码结果落到盘上：%s" % roundtrip)
+        self.assertTrue(os.path.isfile(roundtrip), "the self test did not write the re-encoded result to disk: %s" % roundtrip)
         self.assertEqual(read_bytes(roundtrip), self.bytes, "the file-level read->write must be byte for byte identical")
         for line in self.proc.stdout.splitlines():
             if "interleaved.vmd" in line:
@@ -178,11 +178,11 @@ class HandmadeInterleavedTest(unittest.TestCase):
         if os.path.exists(output):
             os.remove(output)
         proc = run_mmdm("collapse", "--model", MODEL, "--motion", self.path, "--output", output)
-        self.assertEqual(proc.returncode, 0, "collapse 拒绝了交错样机：\n%s%s" % (proc.stdout, proc.stderr))
+        self.assertEqual(proc.returncode, 0, "collapse refused the interleaved sample:\n%s%s" % (proc.stdout, proc.stderr))
         self.assertIn("collapse.baseline:", proc.stdout)
         self.assertIn("identical=true", proc.stdout)
         self.assertEqual(read_bytes(output), self.bytes,
-                         "collapse（读进来 + 写出去）必须逐字节相同\n%s%s" % (proc.stdout, proc.stderr))
+                         "collapse (read in + written out) must be byte for byte identical\n%s%s" % (proc.stdout, proc.stderr))
         print("[INFO] collapse interleaved %d bytes sha256=%s cmp=identical" % (len(self.bytes), sha256_of(output)))
 
 
@@ -219,19 +219,19 @@ class StillRefusedTest(unittest.TestCase):
     def assert_refused(self, tag, must_name):
         proc, output = self.collapse(tag)
         text = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "%s 被当成可复现了 —— 判据被放宽了？\n%s" % (tag, text))
-        self.assertIn(must_name, text, "%s 的拒绝必须点名原因（找的是 %r）\n%s" % (tag, must_name, text))
+        self.assertNotEqual(proc.returncode, 0, "%s was taken for reproducible - was the criterion relaxed?\n%s" % (tag, text))
+        self.assertIn(must_name, text, "the refusal of %s must name the reason (what it looked for was %r)\n%s" % (tag, must_name, text))
         self.assertFalse(os.path.isfile(output), "a refusal must not leave a half-finished output behind")
         return text
 
     def test_ik_visible_byte_that_is_not_0_or_1_is_refused(self):
         text = self.assert_refused("visible2", "collapse.source_not_reproducible")
         match = re.search(r"first difference is at byte (\d+)", text)
-        self.assertIsNotNone(match, "报错必须点名首差偏移\n" + text)
+        self.assertIsNotNone(match, "the error must name the first-difference offset\n" + text)
         at = int(match.group(1))
         end = bone_section_end(self.refused["visible2"])
-        self.assertGreaterEqual(at, end, "首差应当落在骨段（到 byte %d）之外，实际 byte %d" % (end, at))
-        print("[INFO] visible=2: 拒绝、首差 byte %d（骨段到 byte %d）" % (at, end))
+        self.assertGreaterEqual(at, end, "the first difference must fall outside the bone section (which ends at byte %d), actual byte %d" % (end, at))
+        print("[INFO] visible=2: refused, first difference at byte %d (the bone section ends at byte %d)" % (at, end))
 
     def test_ik_enabled_byte_that_is_not_0_or_1_is_refused(self):
         text = self.assert_refused("enabled2", "collapse.source_not_reproducible")
@@ -259,7 +259,7 @@ class StillRefusedTest(unittest.TestCase):
         if os.path.exists(plain_out):
             os.remove(plain_out)
         proc = run_mmdm("collapse", "--model", MODEL, "--motion", plain_path, "--output", plain_out)
-        self.assertEqual(proc.returncode, 0, "去掉 IK 段的那份必须绿（骨段本身可复现）：\n%s%s"
+        self.assertEqual(proc.returncode, 0, "the copy with the IK section removed must be green (the bone section itself is reproducible):\n%s%s"
                          % (proc.stdout, proc.stderr))
         self.assertEqual(read_bytes(plain_out), plain, "the copy with the IK section removed must be byte for byte identical")
         end = bone_section_end(plain)
@@ -267,9 +267,9 @@ class StillRefusedTest(unittest.TestCase):
         text = self.assert_refused("visible2", "collapse.source_not_reproducible")
         at = int(re.search(r"first difference is at byte (\d+)", text).group(1))
         self.assertGreaterEqual(at, end,
-                                "放宽的判据会看不见这一条：首差 byte %d 必须落在骨段（到 byte %d）之外"
+                                "a relaxed criterion would not see this one: the first difference at byte %d must fall outside the bone section (which ends at byte %d)"
                                 % (at, end))
-        print("[INFO] 放宽可检出性：骨段（到 byte %d）逐字节可复现，被拒的那份差在 byte %d（骨段之外）" % (end, at))
+        print("[INFO] loosened detectability: the bone section (up to byte %d) is reproducible byte for byte, the refused copy differs at byte %d (outside the bone section)" % (end, at))
 
     def test_the_file_level_self_check_still_reports_what_it_cannot_reproduce(self):
         require_binaries(self, IO_SELFTEST)
