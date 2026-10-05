@@ -341,3 +341,27 @@ m1 已合入（分支 `t14-m1-expr`，3 个提交、每文件一个）：`test_3
 
 **登记给收口普查**：`被拒绝的运行留下了产物：%s` 仍在 `tests/test_27_invalid_params_exit_code.py:394` 与 `:413`（m1 的 `test_77` 那份早已是英文）。
 
+
+**2026-10-04（技术负责人，修掉 master 上的一处真红：跨文件自钉针被"按文件切片"劈成两半）：**
+
+**症状**：`tests/test_48_ingest_witnesses.py::IngestZeroEditTest::test_a_flipped_provenance_byte_makes_the_census_red` 在 **master 上红**：
+
+```
+AssertionError: '与记账不一致' not found in
+'append-translate: the sha256 of provenance.json disagrees with the bookkeeping (did somebody edit this historical bookkeeping?)'
+Ran 13 tests / FAILED (failures=1)
+```
+
+**根因**：`test_48:337` 的**针** `self.assertIn("与记账不一致", " ".join(problems), name)` 钉的是 **`test_28_clean_ik_truth_ingest.py` 的 `census_problems()` 产出的文本**（跨文件）。收尾片 s10 把**产出者**翻成了英文（`aa86d3c` 只动了 `test_28` 与 `test_71`），而 `test_48` 不在它的清单里 ⇒ **只翻了一边**。票面那条裁定（"跨文件的自钉针 ⇒ 两边同一次改动；产出者不在你清单里 ⇒ 留中文并点名"）要求的是**两边同时**，但**按文件切片让这件事天然看不见**：test_48 的拥有者（更早一片）按当时的口径**正确地留了**中文针，test_28 的拥有者按当时的口径**正确地翻了**产出者 —— 两边各自都"合规"。
+
+**处置**：`test_48:337` 的针改成 `"disagrees with the bookkeeping"`（与 s10 的英文产出者对齐），**一处一字符**。`test_48` 复跑 **`Ran 13 tests / OK`**（改前是 `FAILED (failures=1)`）。
+
+**我为此写了一支"跨文件针"审计**（判据：对每一条 `assertIn`/`assertNotIn` 第一个参数里的中日韩字面量，看它在**别的文件**里是否还作为字面量出现；若**基线里出现、现在不出现** ⇒ 它的产出者被翻了而针没跟）：
+```
+CJK needles whose producer used to emit them but no longer does: 1
+   tests/test_48_ingest_witnesses.py:337  '与记账不一致'  (producer was: test_13_oracle_samples.py, test_28_clean_ik_truth_ingest.py)
+```
+⇒ **全树只有这一条**，已修。**结论：这类"跨切片劈开的针"目前只有 1 处，已清零。**
+
+**教训（写进票面）**：**按文件切片对"跨文件的针"是结构性盲区** —— 每个代理只看自己那一片的射程，两边各自合规、合起来就红。⇒ 收口必须有一支**跨文件的针审计**（上面那条判据），而不是指望各片自觉。
+

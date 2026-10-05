@@ -334,7 +334,7 @@ class IngestZeroEditTest(unittest.TestCase):
                     handle.write(blob)
                 problems = t28.census_problems(root, status)
                 self.assertTrue(problems, "%s: one digit was flipped yet it did not go red => this pin is void" % name)
-                self.assertIn("与记账不一致", " ".join(problems), name)
+                self.assertIn("disagrees with the bookkeeping", " ".join(problems), name)
                 with open(target, "rb") as handle:
                     blob = bytearray(handle.read())
                 blob[len(blob) // 2] ^= 0x01
