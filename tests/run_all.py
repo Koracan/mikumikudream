@@ -568,6 +568,10 @@ PACKAGE_STAGE_CONSUMERS = {
 
 TIER_FAST = "fast"
 TIER_FULL = "full"
+
+#: 「怎么跑到全量档」那一句里印的命令：**推荐用法**（文档与 AGENTS.md 里就是这一条），
+#: 不是裸的 python 绝对路径。只有一处来源，判据钉的是它里面那个 `--tier full`。
+FULL_TIER_HINT = "mise run test --tier full"
 TIERS = (TIER_FAST, TIER_FULL)
 
 DEFAULT_JOBS_CAP = 8
@@ -1353,7 +1357,10 @@ def case_count(n):
 
 def not_run_text(entries, order, hidden_cases, hidden_modules, prestage_why, with_modules=False):
     where = " (modules: %s)" % ", ".join(hidden_modules) if with_modules and hidden_modules else ""
-    text = "full tier %d cases%s" % (hidden_cases, where)
+    #   「怎么跑到它们」给的是**推荐用法**那条命令（mise run test --tier full）。
+    #   以前这里打的是裸的 python 绝对路径 + 脚本路径：既长又与文档里的推荐用法不符（用户 2026-10-05 指出），
+    #   但**这一句本身是契约**（快档必须自报射程 + 怎么跑到剩下的那部分），所以换命令、不删这一句。
+    text = "full tier %d cases%s (run them with: %s)" % (hidden_cases, where, FULL_TIER_HINT)
     buckets = {}
     for name in order:
         entry = entries.get(name)
@@ -1438,7 +1445,8 @@ def list_main(args):
     if args.tier == TIER_FAST:
         hidden = full_tier_modules(args.pattern)
         print("[INFO] %d more modules belong to the full tier (not collected this time): %s;"
-              % (len(hidden), ", ".join(hidden) or "(the registry is empty)"))
+              " run them with: %s"
+              % (len(hidden), ", ".join(hidden) or "(the registry is empty)", FULL_TIER_HINT))
     return 0
 
 
