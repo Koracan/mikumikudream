@@ -141,3 +141,119 @@ Qt found automatically = …/qt/6.11.2/msvc2022_64`）再跑，于是它绿了�
 * 规划子进程的超时是 `$MMDM_TEST_PLAN_TIMEOUT`（默认 300s）；声明挂住时被点名
   「did not come back within N seconds」，**没有**为它单独写一条判据（这一族里没有挂住的夹具，
   它的形状由 `plan_worker()` 的 `TimeoutExpired` 分支保证）。
+
+### 追补（票 04 在**真实模块**上撞出来的两个缺口，分支 `ftl03b-block-order`）
+
+票 04 把 `test_87_gui_entries` 转成四块之后，两个缺口才在真实数据上显形。两处都在
+`tests/run_all.py`，都是本票的地盘，已修。
+
+#### 缺口 A：块内用例的**顺序**被当成了契约（真缺陷）
+
+`classify()` 那一条比的是**列表**：`entry["cases"] != result["planned_cases"]`。前者是 worker
+交回的 unittest **收集顺序**，后者是**声明顺序**。于是一份完全正确的声明只要块内顺序不同就被
+判成「跑错了块」，而消息里两个名字一模一样、看不出所以然。
+
+**先红**（master 的 runner，`--pattern "test_87*.py"` 实测；假仓库夹具上同形）：
+```
+$ python build/test-tmp/t03b/order_probe.py        # alpha 块写成 test_case_1, test_case_0
+rc=1
+[RESULT] passed 1, failed 0, errored 0, skipped 0, unknown 2
+[UNKNOWN] test_aaa_blocks.ProbeTest.test_case_0: worker 1 did not run the block it was supposed to
+  (the parent asked for test_aaa_blocks / alpha, the child handed back test_aaa_blocks / alpha; )
+[UNKNOWN] test_aaa_blocks.ProbeTest.test_case_1: worker 1 did not run the block it was supposed to
+  (the parent asked for test_aaa_blocks / alpha, the child handed back test_aaa_blocks / alpha; )
+```
+—— 两边印的是同一个块名 `alpha`，`extra` / `missing` 都是空的，而它判了 mismatch。
+
+**修法**：抽出 `block_membership_diff(ran, planned)`，只比**集合**；契约 = 成员集合。
+`extra`（跑了别人块的用例）/ `missing`（漏跑自己块的）仍然逐条点名，那两条才是判据。
+顺带把 `partition_fingerprint()` 也改成**排序后**再哈希 —— 否则一份「同一批用例、返回顺序不同」
+的声明（迭代一个 set 就会这样）会被误判成漂移，而顺序对「这一块跑哪些用例」没有任何影响。
+
+**转绿**（同一条探针，修好之后）：
+```
+rc=0
+[RESULT] passed 3, failed 0, errored 0, skipped 0, unknown 0
+```
+
+★ 途中自己抓到的一个真 bug：第一版写成
+`elif result["planned_cases"] is not None and (diff := block_membership_diff(...))[0] or diff[1]:`
+—— `and` 短路时（未声明的模块 `planned_cases is None`）`diff` 从未被绑定，
+`classify()` 直接 `UnboundLocalError`，**12 条判据红**（那条分支正是「未声明的模块 = 一块」）。
+改成先把 `extra, missing` 算出来再进 `elif`，不依赖赋值表达式的副作用。
+
+#### 缺口 B：`--pattern` 的并发夹子数错了对象，而且那句话现在是错的
+
+`actual_jobs = max(1, min(jobs, len(items) or 1))` 里 `items` 是**块**，而那句自报说的是
+"modules" —— 计数与判词看的是两份不同的数据（准则 §3.3）。
+
+**先红**（master 的 runner，真实模块）：
+```
+$ python tests/run_all.py --pattern "test_87*.py"
+[INFO] tier=fast jobs=4 (asked for 8, there are only 4 modules) pattern=test_87*.py elapsed=30.2s
+```
+—— `jobs=4`，可那里只有**一个**模块（四个块）。
+
+**修法**：**只改判词，不改夹子语义**（并发不许超过可派发的工作项数，这个语义是对的）。
+那句自报现在把两个数都说出来：`there are only %d blocks to hand out, in %d modules`。
+
+**转绿**（同一条命令，修好之后）：
+```
+$ python tests/run_all.py --pattern "test_87*.py"
+[INFO] tier=fast jobs=4 (asked for 8, there are only 4 blocks to hand out, in 1 modules) pattern=test_87*.py elapsed=30.3s
+[RESULT] passed 35, failed 0, errored 0, skipped 0, unknown 0
+```
+
+#### 真实模块上的一条（验收）
+
+```
+$ python tests/run_all.py --pattern "test_87_gui_entries.py"        # rc=0
+[MODULE] module=test_87_gui_entries cases=35 blocks=4 window_cold_starts=524 window_cold_start_budget=524
+[BLOCK] module=test_87_gui_entries block=refusals pid=62564 rc=0 elapsed=29.9s cases=1
+[BLOCK] module=test_87_gui_entries block=declared-runs pid=71668 rc=0 elapsed=7.6s cases=1
+[BLOCK] module=test_87_gui_entries block=real-window-no-products pid=6688 rc=0 elapsed=2.8s cases=1
+[BLOCK] module=test_87_gui_entries block=everything-else pid=75384 rc=0 elapsed=14.2s cases=32
+```
+—— `blocks=4`、跨块求和的冷启 `524` 与票 04 的预算一致（**没碰**那张表）。
+
+#### 判据（本轮新增 5 条，都是先红 → 转绿）
+
+* `tests/test_run_all_blocks.py::BlockOrderIsNotTheContractTest`（3 条）：声明里把块成员按**与
+  收集顺序相反**的顺序写 ⇒ 整跑仍然绿（`passed 3` / `passed 4`、`[UNKNOWN]` 不出现、
+  "did not run the block" 不出现）；外加一条钉住 `[CASE]` 行仍按**收集顺序**出来 ——
+  证明顺序确实不同，只是顺序不再是契约。
+  **反证**：把缺口 A 的修法退回（换回按列表比）⇒ 这 3 条**全红**
+  （`AssertionError: 1 != 0 : a correct declaration whose members are written in the other order must stay green`）。
+* `tests/test_run_all_parallel.py::JobsArgumentTest`（2 条新增 + 1 条改名）：
+  `test_the_clamp_self_report_counts_work_items_not_modules`（一个模块四块 ⇒ `jobs=4`，
+  判词必须是 "4 blocks to hand out, in 1 modules"，且**不许**出现 "there are only 4 modules"）、
+  `test_the_self_report_is_consistent_whatever_the_split_is`（3 块 2 模块 ⇒ "3 blocks …, in 2 modules"）。
+  `test_more_jobs_than_modules_is_clamped_and_still_green` **改名** 为
+  `test_more_jobs_than_work_items_is_clamped_and_still_green`：名字原来读着是错的（夹子数的是
+  工作项）。它断言的读数（两个未声明模块 ⇒ `jobs = 99 (planned concurrency 2)`）**逐字不变**，仍绿。
+  **反证**：把判词退回旧句 ⇒ 那 2 条**全红**
+  （`AssertionError: 'there are only 4 modules' unexpectedly found in '[INFO] tier=fast jobs=4 (asked for 8, there are only 4 modules) …'`）。
+* **放松顺序没有把真跑错块的那一条一起放松掉**：既有的
+  `test_a_worker_that_really_runs_another_blocks_cases_is_named_case_by_case` 仍然红并**逐条点名**
+  （`it also ran 1 case(s) that are not this block's: test_aaa_blocks.ProbeTest.test_case_0`）。
+
+#### 本轮判据读数（本工作树；墙钟 = 假仓库夹具）
+
+| 判据模块 | 结果 | 墙钟 |
+|---|---|---|
+| `tests/test_run_all_blocks.py` | `Ran 31 tests … OK`（28 + 新增 3） | 63.2s |
+| `tests/test_run_all_parallel.py` | `Ran 11 tests … OK`（9 + 改名 1 + 新增 2） | 16.1s |
+| `tests/test_run_all_result_file.py` | `Ran 13 tests … OK` | 19.1s |
+| `tests/test_run_all_cold_start_budget.py` | `Ran 9 tests … OK` | 5.4s |
+| `tests/test_run_all_skip_path.py` | `Ran 5 tests … OK` | 3.1s |
+| `tests/test_run_all_prestage.py` | `Ran 4 tests … OK` | 3.6s |
+| `tests/test_run_all_foreign_binary.py` | `Ran 3 tests … OK` | 5.0s |
+| `tests/test_run_all_tiers.py`（顺带） | `Ran 8 tests … OK` | 8.8s |
+| **整族一起跑**（`--pattern "test_run_all_*.py" -j 2`） | `[RESULT] passed 69, failed 0, errored 0, skipped 0, unknown 0` | 61.6s |
+| **真实模块**（`--pattern "test_87_gui_entries.py"`） | `rc=0`，`blocks=4 window_cold_starts=524` | 29.9s |
+
+★ **没有跑整跑快档**（同一台机器上有人在做权威墙钟对账）。
+★ **没有碰**：`test_87_gui_entries.py`、`WINDOW_COLD_START_BUDGETS`（524 是票 04 的数字）、
+`docs/agents/test-disciplines.md`、别的票文件、`src/**`。
+★ **改了**：`docs/adr/0027-a-module-is-the-blocks-it-declares.md`（补「契约是成员集合，不是顺序」
+一段，含「指纹按集合比」的理由）。

@@ -10,6 +10,11 @@ if HERE not in sys.path:
 
 import run_all_harness as harness  # noqa: E402
 
+
+#: [MODULE] 行（块引入之后它带 blocks= 而不是 elapsed=）。
+def module_rows(body):
+    return [line for line in body.splitlines() if line.startswith("[MODULE] ")]
+
 CRASHING = '''import os
 import unittest
 
@@ -154,11 +159,58 @@ class JobsArgumentTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
         self.assertIn("--jobs", proc.stderr)
 
-    def test_more_jobs_than_modules_is_clamped_and_still_green(self):
+    def test_more_jobs_than_work_items_is_clamped_and_still_green(self):
+        """名字改过：夹子数的是**工作项**（块），不是模块 —— 块引入之后一个模块可以是好几块。
+
+        夹子的**语义没变**（并发不许超过可派发的工作项数，这是对的），变的是**判词**：
+        以前那句 "there are only %d modules" 数的是块数、说的是模块，两份数据。
+        这里两个未声明模块（块数 = 模块数 = 2），所以读数与从前逐字相同。
+        """
         proc = harness.run(self.repo, "--jobs", "99")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertRegex(harness.result_body(proc), r"(?m)^jobs = 99 \(planned concurrency 2\)$")
         self.assertIn("jobs=2", proc.stdout)
+
+    def test_the_clamp_self_report_counts_work_items_not_modules(self):
+        """**缺口 B 的判据**：夹子数的是块，而那句话原来印的是模块数 —— 计数与判词看的是
+        两份不同的数据（准则 §3.3）。一个模块、四块、`--jobs 8` ⇒ jobs=4，而那句自报必须
+        说的是「4 blocks to hand out, in 1 modules」，不能印 "there are only 4 modules"。
+        """
+        repo = harness.make_repo("jobs-blocks", {
+            "test_aaa_blocks.py": harness.blocked_module(
+                blocks=(("one", "product paths disjoint, no shared mutable state", 0),
+                        ("two", "product paths disjoint, no shared mutable state", 1),
+                        ("three", "product paths disjoint, no shared mutable state", 2),
+                        ("four", "product paths disjoint, no shared mutable state", 3)),
+                cases=4)})
+        proc = harness.run(repo, "--jobs", "8")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        info = next(line for line in harness.stdout_lines(proc) if line.startswith("[INFO] "))
+        self.assertIn("jobs=4", info)
+        self.assertNotIn("there are only 4 modules", info,
+                         "the count is blocks but the sentence said modules: %r" % info)
+        self.assertRegex(info, r"there are only 4 blocks to hand out, in 1 modules",
+                         "the self-report must name both numbers, and they must be the real ones: %r" % info)
+        rows = module_rows(harness.result_body(proc))
+        self.assertEqual(len(rows), 1, rows)
+        self.assertRegex(rows[0], r"blocks=4 ", "the result file agrees with the self-report: %r" % rows[0])
+
+    def test_the_self_report_is_consistent_whatever_the_split_is(self):
+        """同一个 pattern、不同的划分 ⇒ 判词里的两个数都跟着变，且都不自相矛盾。"""
+        repo = harness.make_repo("jobs-mixed", {
+            "test_aaa_blocks.py": harness.blocked_module(
+                blocks=(("one", "product paths disjoint, no shared mutable state", 0),
+                        ("two", "product paths disjoint, no shared mutable state", 1)),
+                cases=2),
+            "test_bbb_plain.py": harness.trivial_module(cases=1)})
+        proc = harness.run(repo, "--jobs", "8")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        info = next(line for line in harness.stdout_lines(proc) if line.startswith("[INFO] "))
+        #   3 块（aaa 两块 + bbb 一块）在 2 个模块里
+        self.assertIn("jobs=3", info)
+        self.assertRegex(info, r"there are only 3 blocks to hand out, in 2 modules", info)
+
+
 
 
 class HelpSurfaceTest(unittest.TestCase):
