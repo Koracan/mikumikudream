@@ -534,6 +534,10 @@ FULL_TIER_ONLY = {
     "test_run_all_stale_guard": "the stale-binary guard: it has to walk the build graph (ninja -t inputs + -t deps, thousands of nodes) before it can judge anything",
     "test_run_all_tiers": "the tier registry and the scope it reports: same family as the stale guard, it judges the runner's own registry",
     "test_run_all_parallel": "parallelism does not change the verdicts: the same batch of cases has to really run twice (j=1 and j=N) and be compared case by case before anything can be compared",
+    "test_run_all_blocks": "the block mechanism's adversarial half: 31 criteria that each really run the whole runner on a fake repo (bad declarations, drift, crash / timeout inside one block, cross-block budget),"
+        " and it is the module that pays for them -- measured at -j 8 on 2026-10-05, this one module held the critical path: with it in the fast tier the run was 188.2 s / 189.6 s, with it moved out 152.2 s / 150.9 s"
+        " (tail loss above the 8-slot packing floor 45 s -> 13 s). The happy path of the same mechanism stays judged in the fast tier by the modules that really declare blocks (test_87_gui_entries: four [BLOCK] rows + its cold-start budget),"
+        " and the [BLOCK] / [MODULE] shape criteria stay in test_run_all_result_file.py, so this family's default-tier coverage is the same shape as test_run_all_parallel's",
     # ---- 便携包（发布时才有意义）----------------------------------------------------------
     "test_03_qt_whitelist": "reconciles the Qt files in the package against the windeployqt candidates: the evidence is the packaged artifact, which only matters at release time",
     "test_04_crt_app_local": "the package may hold exactly one vcruntime: the evidence is the packaged artifact, same family as the one above",
