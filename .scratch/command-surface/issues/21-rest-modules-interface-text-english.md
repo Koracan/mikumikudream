@@ -56,3 +56,5 @@
 4. **`scripts/h2_compare.py:728` 的 `--window` argparse 帮助里还有一句中文** —— `scripts/` 不在票 14（tests/tools）也不在本票射程内，登记给票 23 的整树扫。
 5. **本树没有行尾规则**：`core.autocrlf=true`（checkout CRLF / blob LF），而这些 `src/`、`tests/`、`scripts/` 路径在 `git check-attr text eol` 下是 `unspecified`，也不在 `tools/check_recorded_bytes_eol.py` 的清单里。它做批量替换时差点把两个文件的行尾翻掉（发现并回滚了）。**票 23 要加整树判据之前，这些路径得先有行尾规则**，否则那条判据本身就依赖平台。
 6. **文档漂移（只登记不改）**：`docs/adr/0014-portable-data-lives-next-to-the-exe.md:44` 转述了它改掉的 `dirs.notice`（不是逐字引用，但读者会当成产品原话）。
+
+**合入后的整档读数（技术负责人，`a85c309`）：** 快档 `[RESULT] passed 1865, failed 0, errored 0, skipped 0, unknown 0`；全量档 `[RESULT] passed 2289, failed 0, errored 0, skipped 0, unknown 0`。
