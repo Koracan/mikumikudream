@@ -220,7 +220,7 @@ def write_cache(repo, entries):
     """在假构建目录里写一份 CMakeCache.txt（真格式：KEY:TYPE=VALUE）。"""
     path = os.path.join(repo, "build", "CMakeCache.txt")
     with open(path, "w", encoding="utf-8", newline="\r\n") as handle:
-        handle.write("//上一次 configure 写下的缓存\n" + "\n".join(entries) + "\n")
+        handle.write("//the cache a previous configure wrote\n" + "\n".join(entries) + "\n")
     return path
 
 
