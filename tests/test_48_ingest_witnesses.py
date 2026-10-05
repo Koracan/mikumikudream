@@ -345,7 +345,7 @@ class IngestZeroEditTest(unittest.TestCase):
                 tmp, source=os.path.join(ORACLE, "append-translate", "provenance.json"))
             problems, _, _ = oc.check_all_provenances(root, FIXTURES)
             self.assertTrue(problems, "the read-side threshold did not catch the modified pin")
-            self.assertIn("不命中", " ".join(problems))
+            self.assertIn("does not match", " ".join(problems))
 
 
 class AuthoredCameraWitnessTest(unittest.TestCase):

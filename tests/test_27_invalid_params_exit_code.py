@@ -91,7 +91,7 @@ def case_refusals():
     bindings_py = os.path.join(work, "invalid_py.ikgraph")
     return (
         dict(
-            name="fk_to_ik 不给 --model",
+            name="fk_to_ik without --model",
             argv=["fk_to_ik", "--chain", CHAIN, "--end", END, "--bindings", bindings_cli],
             script="invalid_fk",
             call="mmdm.execute_operator('fk_to_ik', chain=%r, end=%r, bindings=%r)"
@@ -101,7 +101,7 @@ def case_refusals():
             products=[bindings_cli, bindings_py],
         ),
         dict(
-            name="version 多给一个 --bogus",
+            name="version with one --bogus too many",
             argv=["version", "--bogus", "1"],
             script="invalid_param",
             call="mmdm.execute_operator('version', bogus='1')",
@@ -110,7 +110,7 @@ def case_refusals():
             products=[],
         ),
         dict(
-            name="调用不存在的算子",
+            name="calling an operator that does not exist",
             argv=["no_such_operator_at_all"],
             script="unknown_op",
             call="mmdm.execute_operator('no_such_operator_at_all')",
@@ -125,7 +125,7 @@ class PythonRefusalExpressionTest(unittest.TestCase):
     def assert_refusal(self, proc, fields, case):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(fields.get("EXC", ["<missing>"])[0], case["exception"],
-                         "%s：Python 侧必须抛 %s（改前这里是 KeyError）：\n%s"
+                         "%s: the Python side has to raise %s (before the change this was a KeyError):\n%s"
                          % (case["name"], case["exception"], text_of(proc)))
         self.assertEqual(fields["EXIT_CODE"][0], "2", "the exit_code read across processes must be the rc=2 of the CLI")
         self.assertEqual(fields["CLASS_EXIT_CODE"][0], "2",
@@ -135,9 +135,10 @@ class PythonRefusalExpressionTest(unittest.TestCase):
                       "the base class must still be KeyError (for the except KeyError of the existing scripts); but the name (the EXC line) must be our refusal type -- the name describes the problem, the base class is only compatibility")
         line = fields["TEXT"][0]
         self.assertTrue(line.startswith("[FAIL] "),
-                        "拒绝文本必须是裸文本（KeyError 的默认 __str__ 会带引号）：%r" % line)
+                        "the refusal text must be bare text (the default __str__ of KeyError adds quotes): %r" % line)
         self.assertFalse(line.startswith(("'", '"')),
-                         "拒绝文本必须是裸文本（KeyError 的默认 __str__ 会把整句 repr 成带引号的形式）：%r" % line)
+                         "the refusal text must be bare text (the default __str__ of KeyError reprs the whole sentence "
+                         "into a quoted form): %r" % line)
         self.assertEqual(fields["LOG"], [line], "result.log must be exactly that line (the same line the CLI prints)")
 
     def test_every_refusal_is_a_typed_python_expression(self):
@@ -189,7 +190,7 @@ def registry_exit():
     """注册表自己的机器可读报告（它说哪些名字可见、哪些是内部的）。"""
     proc = run_mmdm("--api-json")
     if proc.returncode != 0:
-        raise AssertionError("--api-json 跑不起来（rc=%d）：%s" % (proc.returncode, text_of(proc)))
+        raise AssertionError("--api-json does not run (rc=%d): %s" % (proc.returncode, text_of(proc)))
     return json.loads(proc.stdout)
 
 
@@ -266,8 +267,8 @@ class HelpSurfaceTest(unittest.TestCase):
         for argv in (("--help",), ("--help", "bake"), ("bake", "--help"), ("help", "bake")):
             proc = run_mmdm(*argv, cwd=work)
             self.assertEqual(proc.returncode, 0, "%r -> %s%s" % (argv, proc.stdout, proc.stderr))
-            self.assertNotIn("[OK]", proc.stdout, "%r：帮助里出现了算子的成功输出" % (argv,))
-            self.assertEqual(os.listdir(work), [], "%r 在空目录里产生了文件" % (argv,))
+            self.assertNotIn("[OK]", proc.stdout, "%r: the help shows the success output of the operator" % (argv,))
+            self.assertEqual(os.listdir(work), [], "%r produced a file in an empty directory" % (argv,))
 
     def test_an_unknown_operator_name_for_help_is_refused_by_name(self):
         work = self.empty_help_cwd()
@@ -283,15 +284,16 @@ class HelpSurfaceTest(unittest.TestCase):
         internal, visible = declared_visibility()
         listed = global_help_operators(proc.stdout)
         self.assertEqual(sorted(listed), visible,
-                         "全局清单应当恰好是可见的那一份（两向）：列了 %r，注册表说可见的是 %r" % (sorted(listed), visible))
+                         "the global listing has to be exactly the visible one (both directions): it lists %r, "
+                         "the registry says the visible ones are %r" % (sorted(listed), visible))
         for name in internal:
             self.assertNotIn(name, listed,
-                             "内部入口 %s 不许出现在全局清单里：%s" % (name, proc.stdout))
+                             "the internal entry %s must not appear in the global listing: %s" % (name, proc.stdout))
         self.assertEqual(sorted(listed + internal), sorted(OPERATOR_NAMES),
-                         "可见 + 内部 必须恰好是那 21 个（两向）：%r" % sorted(listed + internal))
-        self.assertNotIn("params:", proc.stdout, "全局帮助里又出现了参数表小节：%s" % proc.stdout)
+                         "visible + internal has to be exactly those 21 (both directions): %r" % sorted(listed + internal))
+        self.assertNotIn("params:", proc.stdout, "the global help has the parameter-table section again: %s" % proc.stdout)
         self.assertEqual(help_param_table(proc.stdout), {},
-                         "全局帮助里出现了逐参数行：%s" % proc.stdout)
+                         "the global help has per-parameter lines: %s" % proc.stdout)
 
     def test_an_internal_entry_is_not_listed_yet_still_callable_and_documented(self):
         """「内部」的唯一语义：不进全局清单，仅此而已 —— --help <它> 照样给完整参数表，它也照样跑得起来。"""
@@ -305,13 +307,14 @@ class HelpSurfaceTest(unittest.TestCase):
             with self.subTest(operator=name):
                 listing = run_mmdm("--help", cwd=work).stdout
                 self.assertNotIn(name, global_help_operators(listing),
-                                 "内部入口 %s 出现在全局清单里" % name)
+                                 "the internal entry %s appears in the global listing" % name)
                 helped = run_mmdm("--help", name, cwd=work)
                 self.assertEqual(helped.returncode, 0, text_of(helped))
                 self.assertTrue(helped.stdout.startswith(name + ":"),
-                                 "--help <内部> 仍然要给完整参数表（它只是不进清单，不是取消了）：%s" % helped.stdout)
+                                 "--help <internal> still has to give the full parameter table (it only stays out of "
+                                 "the listing, it is not cancelled): %s" % helped.stdout)
                 self.assertTrue(help_param_table(helped.stdout),
-                                 "内部入口 %s 的参数表是空的" % name)
+                                 "the parameter table of the internal entry %s is empty" % name)
                 proc = run_mmdm(name, "--model", PROBE_MODEL,
                                  "--motion", PROBE_MOTION, "--chain", PROBE_CHAIN,
                                  "--frame", PROBE_ON_FRAME, "--off_frame", PROBE_OFF_FRAME,
@@ -319,9 +322,9 @@ class HelpSurfaceTest(unittest.TestCase):
                                  "--invoke_graph", os.path.join(out, 'invoke.ikgraph'),
                                  "--execute_graph", os.path.join(out, 'execute.ikgraph'))
                 text = text_of(proc)
-                self.assertEqual(proc.returncode, 0, '内部入口跑不起来（它必须照样可被调用）：' + chr(10) + text)
+                self.assertEqual(proc.returncode, 0, 'the internal entry does not run (it still has to be callable): ' + chr(10) + text)
                 self.assertIn("%d/%d checks passed" % (PROBE_CHECKS, PROBE_CHECKS), text,
-                                 "自检那条没全过：%s" % text)
+                                 "the selftest line did not all pass: %s" % text)
 
     def test_every_operator_help_renders_exactly_the_registry_parameter_set(self):
         work = self.empty_help_cwd()
@@ -332,18 +335,18 @@ class HelpSurfaceTest(unittest.TestCase):
                                  "%s: %s%s" % (name, helped.stdout, helped.stderr))
                 table = help_param_table(helped.stdout)
                 self.assertEqual(set(table), usage_flags(helped.stdout),
-                                 "%s 的参数表与 usage 行不是同一份集合：%s" % (name, helped.stdout))
+                                 "the parameter table of %s and the usage line are not the same set: %s" % (name, helped.stdout))
                 argv = [name]
                 for param in sorted(table):
                     argv += ["--" + param, "1"]
                 argv += ["--" + SENTINEL_FLAG, "1"]
                 proc = run_mmdm(*argv, cwd=work)
                 self.assertEqual(proc.returncode, 2,
-                                 "%s：渲染出的每个参数 + 一个不存在的参数必须被拒绝："
+                                 "%s: every rendered parameter + one parameter that does not exist must be refused: "
                                  "%s" % (name, text_of(proc)))
                 self.assertIn("has no parameter --" + SENTINEL_FLAG, text_of(proc),
-                              "%s 帮助里渲染出的名字不全在注册表里：%s" % (name, text_of(proc)))
-                self.assertEqual(os.listdir(work), [], "%s：拒绝之前不许留下任何文件" % name)
+                              "the names %s renders in its help are not all in the registry: %s" % (name, text_of(proc)))
+                self.assertEqual(os.listdir(work), [], "%s: not one file may be left behind before the refusal" % name)
 
     def test_a_flag_this_operator_does_not_declare_is_refused_by_name(self):
         work = self.empty_help_cwd()
@@ -354,11 +357,11 @@ class HelpSurfaceTest(unittest.TestCase):
             with self.subTest(operator=name, flag=flag):
                 helped = run_mmdm("--help", name, cwd=work)
                 self.assertNotIn(flag, help_param_table(helped.stdout),
-                                 "%s 的帮助里出现了它不该有的 --%s：%s" % (name, flag, helped.stdout))
+                                 "the help of %s has a --%s it must not have: %s" % (name, flag, helped.stdout))
                 proc = run_mmdm(name, "--" + flag, "1", cwd=work)
                 self.assertEqual(proc.returncode, 2, "%s --%s:\n%s" % (name, flag, text_of(proc)))
                 self.assertIn("has no parameter --" + flag, text_of(proc),
-                              "%s 必须点名拒绝 --%s：%s" % (name, flag, text_of(proc)))
+                              "%s has to refuse --%s by name: %s" % (name, flag, text_of(proc)))
 
     def test_the_three_writings_of_one_operator_help_are_the_same_bytes(self):
         work = self.empty_help_cwd()
@@ -367,31 +370,31 @@ class HelpSurfaceTest(unittest.TestCase):
                 texts = [run_mmdm(*argv, cwd=work).stdout
                          for argv in (("--help", name), (name, "--help"), ("help", name))]
                 self.assertEqual(texts[0], texts[1],
-                                 "%s：--help <op> 与 <op> --help 不是同一份" % name)
+                                 "%s: --help <op> and <op> --help are not the same one" % name)
                 self.assertEqual(texts[0], texts[2],
-                                 "%s：--help <op> 与 help <op> 不是同一份" % name)
+                                 "%s: --help <op> and help <op> are not the same one" % name)
 
 class CliAndPythonAgreeTest(unittest.TestCase):
     def test_every_refusal_has_the_same_code_and_the_same_line_on_both_fronts(self):
         for case in case_refusals():
             with self.subTest(refusal=case["name"]):
                 cli = run_mmdm(*case["argv"])
-                self.assertEqual(cli.returncode, 2, "%s（CLI）:\n%s" % (case["name"], text_of(cli)))
+                self.assertEqual(cli.returncode, 2, "%s (CLI):\n%s" % (case["name"], text_of(cli)))
                 self.assertEqual(cli.stdout, "", "on refusal stdout must not carry half a line of green output")
                 cli_line = cli_fail_line(cli)
                 self.assertEqual(cli_line, case["cli_line"],
-                                 "CLI 的拒绝文本变了：%r" % (text_of(cli),))
+                                 "the refusal text of the CLI changed: %r" % (text_of(cli),))
                 proc, fields = probe_call(case["call"], "agree_%s.py" % case["script"])
                 self.assertEqual(proc.returncode, 0, text_of(proc))
                 self.assertEqual(fields["EXIT_CODE"][0], str(cli.returncode),
-                                 "CLI rc=%d 而 Python exit_code=%s：同一个拒绝两种码"
+                                 "the CLI has rc=%d while the Python exit_code=%s: one refusal, two codes"
                                  % (cli.returncode, fields["EXIT_CODE"][0]))
                 self.assertEqual(fields["TEXT"][0], cli_line,
-                                 "两条前端同一行拒绝文本必须逐字节相同：CLI=%r Python=%r"
+                                 "the refusal line of the two front ends must be byte for byte the same: CLI=%r Python=%r"
                                  % (cli_line, fields["TEXT"][0]))
                 for product in case["products"]:
                     self.assertFalse(os.path.exists(product),
-                                     "被拒绝的运行留下了产物：%s" % product)
+                                     "the refused run left a product behind: %s" % product)
 
 
 class UncaughtRefusalExitCodeTest(unittest.TestCase):
@@ -402,19 +405,19 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
                 self.assertEqual(cli.returncode, 2, text_of(cli))
                 proc = run_raw("uncaught_%s.py" % case["script"], case["call"] + "\n")
                 self.assertEqual(proc.returncode, cli.returncode,
-                                 "%s：未捕获的拒绝必须与 CLI 同码（rc=%d），实际 %d：\n%s"
+                                 "%s: an uncaught refusal must carry the same code as the CLI (rc=%d), it is %d:\n%s"
                                  % (case["name"], cli.returncode, proc.returncode, text_of(proc)))
                 self.assertIn(case["cli_line"], proc.stderr,
-                              "traceback 里必须有与 CLI 逐字相同的那一行：\n%s" % proc.stderr)
+                              "the traceback must carry the line that is word for word the CLI one: \n%s" % proc.stderr)
                 self.assertIn("mmdm." + case["exception"], proc.stderr,
-                              "traceback 里必须点出**我们的**拒绝类型（模块限定的名字）：\n" + proc.stderr)
+                              "the traceback must name **our** refusal type (the module-qualified name):\n" + proc.stderr)
                 for product in case["products"]:
                     self.assertFalse(os.path.exists(product),
-                                     "被拒绝的运行留下了产物：%s" % product)
+                                     "the refused run left a product behind: %s" % product)
 
     def test_an_unrelated_uncaught_exception_still_exits_one(self):
         proc = run_raw("valueerror.py", "raise ValueError('boom')\n")
-        self.assertEqual(proc.returncode, 1, "脚本自己崩了是 1，不许被当成拒绝：\n" + text_of(proc))
+        self.assertEqual(proc.returncode, 1, "the script crashing on its own is 1, it must not be taken for a refusal:\n" + text_of(proc))
         self.assertIn("ValueError", proc.stderr)
 
     def test_catching_the_refusal_then_crashing_still_exits_one(self):
@@ -424,7 +427,8 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
                        "except mmdm.InvalidParamsError:\n    pass\n"
                        "raise ValueError('a different failure after catching the refusal')\n")
         self.assertEqual(proc.returncode, 1,
-                         "catch 住拒绝之后再崩在别处必须还是 1（反向的混淆同样不许）：\n" + text_of(proc))
+                         "crashing somewhere else after catching the refusal must still be 1 (the reverse confusion is "
+                         "not allowed either):\n" + text_of(proc))
         self.assertIn("ValueError", proc.stderr)
 
     def test_a_caught_refusal_leaves_the_exit_code_to_the_script(self):
@@ -443,7 +447,8 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
             "\n"
             "raise LooksLikeARefusal('not ours')\n"))
         self.assertEqual(proc.returncode, 1,
-                         "自己造的、恰好带 exit_code 的异常不算拒绝（否则'脚本崩了'能伪装成拒绝）：\n"
+                         "an exception of your own that happens to carry exit_code is not a refusal (otherwise "
+                         "'the script crashed' could masquerade as a refusal):\n"
                          + text_of(proc))
 
 
@@ -496,10 +501,10 @@ class StructureTest(unittest.TestCase):
                     "raise_refusal(g_flag_scope_error, name, result);",
                     "raise_refusal(g_context_refused_error, name, result);")
         for needle in refusals:
-            self.assertIn(needle, text, "每一种拒绝都必须是同一条表达：%s" % needle)
+            self.assertIn(needle, text, "every kind of refusal has to be the same expression: %s" % needle)
         for name in ("class FlagScopeError(RuntimeError):", "class InvalidParamsError(KeyError):",
                      "class UnknownOperatorError(KeyError):", "class ContextRefusedError(RuntimeError):"):
-            self.assertIn(name, text, "拒绝类的定义必须在嵌入 Python 前端里：%s" % name)
+            self.assertIn(name, text, "the definitions of the refusal classes have to be in the embedded Python front end: %s" % name)
         # 四种拒绝 = 四条类定义 = 四个 rc=2（多一种拒绝而少一个类，或反过来，都红）。
         self.assertEqual(text.count("exit_code = 2"), len(refusals),
                          "the code of every kind of refusal must be the same number (rc=2)")

@@ -76,7 +76,7 @@ class OracleSampleFilesTest(unittest.TestCase):
         good, _, _ = oc.check_all_provenances(ORACLE, FIXTURES)
         self.assertEqual(good, [], "the positive control: the real file has to be clean")
         with tempfile.TemporaryDirectory() as tmp:
-            for mode, hint in (("sha", "不命中"), ("missing", "没有"), ("truncated", "不完整")):
+            for mode, hint in (("sha", "does not match"), ("missing", "has no"), ("truncated", "record incomplete")):
                 root, _ = oc.make_tampered_oracle_root(os.path.join(tmp, mode), mode=mode)
                 problems, _, _ = oc.check_all_provenances(root, FIXTURES)
                 self.assertTrue(problems, "the %s mode was tampered with yet reported no problem => this counter-evidence is void" % mode)
