@@ -120,12 +120,12 @@ def require_mmd_truth():
     if declared:
         declared = os.path.abspath(declared)
         if not os.path.isfile(declared):
-            raise AssertionError("$%s=%s 显式指向的这个文件不存在（显式指定却不在 = 环境坏了，"
-                                 "不是「没有真值」）" % (TRUTH_ENV, declared))
+            raise AssertionError("the file %s=%s points at explicitly does not exist (explicitly given yet missing = the environment is broken, "
+                                 "not the no-ground-truth case)" % (TRUTH_ENV, declared))
         return declared
     if not os.path.isfile(TRUTH_PATH):
-        raise AssertionError("库内真值不在：%s —— 它随仓库一起走（assets/oracle/append-translate/），"
-                             "缺了 = 仓库不完整，不是「本机没有真值」" % TRUTH_PATH)
+        raise AssertionError("the in-repo ground truth is not there: %s -- it ships with the repository (assets/oracle/append-translate/); "
+                             "missing = the repository is incomplete, not a machine-without-ground-truth case" % TRUTH_PATH)
     return TRUTH_PATH
 
 
@@ -141,17 +141,17 @@ class FixtureIsolationTest(unittest.TestCase):
         by_name = {bone["name"]: bone for bone in walker.bones}
         for name, ratio in RATE.items():
             bone = by_name[name]
-            self.assertTrue(bone["flags"] & 0x0200, name + " 必须开 移動付与（0x0200）")
-            self.assertFalse(bone["flags"] & 0x0100, name + " 不能开 回転付与（0x0100，隔离变量）")
-            self.assertAlmostEqual(bone["append"][1], ratio, places=6, msg=name + " 的付与率")
-            self.assertEqual(bone["append"][0], by_name[PARENT]["index"], name + " 的付与親")
+            self.assertTrue(bone["flags"] & 0x0200, name + " must have 移動付与 (0x0200) on")
+            self.assertFalse(bone["flags"] & 0x0100, name + " must not have 回転付与 (0x0100, the isolated variable) on")
+            self.assertAlmostEqual(bone["append"][1], ratio, places=6, msg=name + " append rate")
+            self.assertEqual(bone["append"][0], by_name[PARENT]["index"], name + " append parent")
             self.assertEqual(bone["parent"], by_name[ROOT_BONE]["index"],
-                             name + " 的层次父必须是 全ての親（否则层级继承也能解释位移）")
+                             name + " hierarchy parent must be 全ての親 (otherwise the hierarchy inheritance could explain the displacement too)")
         control = by_name[CONTROL]
         self.assertFalse(control["flags"] & 0x0300, "the control bone must not carry any 付与 marker at all (internal negative control)")
         self.assertIsNone(control["append"], "the 付与 field of the control bone must not be written out at all")
         for name in (ROOT_BONE, PARENT):
-            self.assertIsNone(by_name[name]["append"], name + " 自己不吃付与（两种口径同解）")
+            self.assertIsNone(by_name[name]["append"], name + " itself takes no append (both readings agree)")
 
     def test_motion_drives_only_the_append_parent(self):
         tracks = track(read_vmd_bone_keys(MOTION))
@@ -161,7 +161,7 @@ class FixtureIsolationTest(unittest.TestCase):
                          "付与親 must be a per-frame dense key (interpolation does not take part in the evaluation)")
         for key in keys:
             self.assertAlmostEqual(key["position"][0], PER_FRAME_X * key["frame"], places=5,
-                                   msg="付与親 帧 %d 的动画平移 x" % key["frame"])
+                                   msg="付与親 frame %d animation translation x" % key["frame"])
             self.assertAlmostEqual(max(abs(key["position"][1]), abs(key["position"][2])), 0.0, places=6)
             self.assertAlmostEqual(max(abs(key["rotation"][0]), abs(key["rotation"][1]),
                                        abs(key["rotation"][2])), 0.0, places=6)
@@ -183,7 +183,7 @@ class EvalAppendTranslateTest(unittest.TestCase):
     def test_parent_animation_translation_is_untouched(self):
         for frame in range(LAST_FRAME + 1):
             self.assertAlmostEqual(self.world[(frame, PARENT)][0], PER_FRAME_X * frame, delta=POS_TOL,
-                                   msg="付与親 帧 %d 的世界 x（它自己不吃付与，两种口径同解）" % frame)
+                                   msg="付与親 frame %d world x (it itself takes no append, both readings agree)" % frame)
             self.assertAlmostEqual(self.world[(frame, ROOT_BONE)][0], 0.0, delta=POS_TOL)
 
     def test_child_world_x_is_the_parent_animation_translation_times_the_ratio(self):
@@ -193,14 +193,14 @@ class EvalAppendTranslateTest(unittest.TestCase):
                 got = self.world[(frame, name)][0]
                 self.assertAlmostEqual(
                     got, want, delta=POS_TOL,
-                    msg="%s 帧 %d 的世界 x：期望 %.6f（静止偏移 %.1f + 付与率 %.1f × 付与親的动画平移 "
-                        "%.3f），实测 %.6f —— 只吃「骨骼形态带来的位移」时这里会恒等于静止偏移"
+                    msg="%s frame %d world x: expected %.6f (rest offset %.1f + append rate %.1f x the animation "
+                        "translation of 付与親 %.3f), measured %.6f -- if only the displacement coming from the bone pose "
                         % (name, frame, want, REST_X[name], ratio, PER_FRAME_X * frame, got))
 
     def test_control_bone_stays_put_and_the_ratio_is_actually_discriminating(self):
         for frame in range(LAST_FRAME + 1):
             self.assertAlmostEqual(self.world[(frame, CONTROL)][0], REST_X[CONTROL], delta=POS_TOL,
-                                   msg="対照（无付与标记）帧 %d 必须不动" % frame)
+                                   msg="対照 (no append marker) frame %d must not move" % frame)
         displacement = {}
         for name in BONES:
             displacement[name] = self.world[(LAST_FRAME, name)][0] - self.world[(0, name)][0]
@@ -217,13 +217,13 @@ class EvalAppendTranslateTest(unittest.TestCase):
             for frame in range(LAST_FRAME + 1):
                 _, y, z = self.world[(frame, name)]
                 rest_y, rest_z = REST_YZ[name]
-                self.assertAlmostEqual(y, rest_y, delta=POS_TOL, msg="%s 帧 %d 的 y" % (name, frame))
-                self.assertAlmostEqual(z, rest_z, delta=POS_TOL, msg="%s 帧 %d 的 z" % (name, frame))
+                self.assertAlmostEqual(y, rest_y, delta=POS_TOL, msg="%s frame %d y" % (name, frame))
+                self.assertAlmostEqual(z, rest_z, delta=POS_TOL, msg="%s frame %d z" % (name, frame))
 
     def test_matches_the_real_mmd_truth_all_four_bones(self):
         truth_path = require_mmd_truth()
         self.assertEqual(sha256_file(truth_path), TRUTH_SHA256,
-                         "入库的真值字节被改动过 ⇒ 本文件的（以及解析解的）对账不再成立：%s" % truth_path)
+                         "the committed ground truth bytes were modified => the reconciliation of this file (and of the analytic solution) no longer holds: %s" % truth_path)
         provenance_path = os.path.join(os.path.dirname(truth_path), "provenance.json")
         with open(provenance_path, encoding="utf-8") as handle:
             provenance = json.load(handle)
@@ -246,7 +246,7 @@ class EvalAppendTranslateTest(unittest.TestCase):
                 worst, worst_key = deviation, (frame, name)
         self.assertEqual(samples, len(BONES) * (LAST_FRAME + 1), "the (frame, bone) coverage of the ground truth is not complete")
         self.assertLess(worst, POS_TOL,
-                        "与真实 MMD v9.32 的最大世界位置差 %.3e（在 %s）超过 %.1e" % (worst, worst_key, POS_TOL))
+                        "the largest world position difference against the real MMD v9.32 is %.3e (at %s), above %.1e" % (worst, worst_key, POS_TOL))
 
 
 class BakeAppendReverseTransformTest(unittest.TestCase):
@@ -265,21 +265,21 @@ class BakeAppendReverseTransformTest(unittest.TestCase):
 
     def test_append_children_are_dense_and_written_as_the_inverse_transformed_value(self):
         for name, ratio in RATE.items():
-            self.assertIn(name, self.tracks, "%s 必须被写（付与没有开关）" % name)
+            self.assertIn(name, self.tracks, "%s must be written (the append has no switch)" % name)
             keys = self.tracks[name]
             self.assertEqual([key["frame"] for key in keys], list(range(LAST_FRAME + 1)),
-                             "%s 必须逐帧稠密（付与量逐帧由付与親的动画决定）" % name)
+                             "%s must be dense per frame (the append amount is decided frame by frame by the animation of 付与親)" % name)
             for key in keys:
                 self.assertLess(max(abs(value) for value in key["position"]), 1e-6,
-                                "%s 帧 %d 的局部平移必须是逆变换后的值（0），实测 %r —— 写终值就会在 MMD 里"
-                                "被再加一次（位移翻倍）" % (name, key["frame"], key["position"]))
+                                "%s frame %d local translation must be the inverse-transformed value (0), measured %r -- writing the final "
+                                "value would have it added once more in MMD (the displacement doubles)" % (name, key["frame"], key["position"]))
                 self.assertLess(max(abs(key["rotation"][0]), abs(key["rotation"][1]),
                                     abs(key["rotation"][2]), abs(key["rotation"][3] - 1.0)), 1e-6,
-                                "%s 帧 %d 的旋转必须是单位四元数（没开回転付与、自己也没键）"
+                                "%s frame %d rotation must be the identity quaternion (no 回転付与 and no keys of its own)"
                                 % (name, key["frame"]))
             final_x = self.ground_truth[(LAST_FRAME, name)][0]
             self.assertAlmostEqual(final_x, REST_X[name] + ratio * PER_FRAME_X * LAST_FRAME, delta=POS_TOL,
-                                   msg="%s 帧 %d 的终值世界 x（= 终值局部 x）" % (name, LAST_FRAME))
+                                   msg="%s frame %d final world x (= final local x)" % (name, LAST_FRAME))
 
     def test_the_parent_keeps_its_own_animation_keys(self):
         self.assertIn(PARENT, self.tracks)
@@ -288,12 +288,12 @@ class BakeAppendReverseTransformTest(unittest.TestCase):
                          "付与親 is a pure FK bone: it keeps the keys of the source motion itself (31 dense keys)")
         for key in keys:
             self.assertAlmostEqual(key["position"][0], PER_FRAME_X * key["frame"], places=5,
-                                   msg="付与親 帧 %d 的动画平移必须原样保留（消费者要用它算付与）" % key["frame"])
+                                   msg="付与親 frame %d animation translation must be kept as is (the consumer needs it to compute the append)" % key["frame"])
 
     def test_control_and_root_are_not_written_at_all(self):
         for name in (CONTROL, ROOT_BONE):
             self.assertNotIn(name, self.tracks,
-                             "%s 没有键、也不需要逆变换：一个键都不该写" % name)
+                             "%s has no keys and needs no inverse transform: not a single key should be written" % name)
 
     def test_baked_vmd_replays_into_the_mmd_truth_world_positions(self):
         replay_path = os.path.join(self.out, "replay.jsonl")
@@ -307,7 +307,7 @@ class BakeAppendReverseTransformTest(unittest.TestCase):
             for frame in range(LAST_FRAME + 1):
                 want = REST_X[name] + ratio * PER_FRAME_X * frame
                 self.assertAlmostEqual(replay[(frame, name)][0], want, delta=POS_TOL,
-                                       msg="回放 %s 帧 %d 的世界 x" % (name, frame))
+                                       msg="replay %s frame %d world x" % (name, frame))
         for frame in range(LAST_FRAME + 1):
             self.assertAlmostEqual(replay[(frame, PARENT)][0], PER_FRAME_X * frame, delta=POS_TOL)
             self.assertAlmostEqual(replay[(frame, CONTROL)][0], REST_X[CONTROL], delta=POS_TOL)

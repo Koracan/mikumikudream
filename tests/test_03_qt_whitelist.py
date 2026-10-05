@@ -70,10 +70,10 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
         finally:
             common.QT_DLL_WHITELIST = saved
         blob = "\n".join(lines)
-        self.assertEqual(rc, 2, "弹掉一个真被用到的 dll 竟然没有红：\n%s" % blob)
+        self.assertEqual(rc, 2, "dropping a dll that is really used did not go red:\n%s" % blob)
         self.assertIn("Qt6Network.dll", blob)
         rc, lines = deploy_qt.crosscheck(qt_root, exe)
-        self.assertEqual(rc, 0, "复原之后必须转绿：\n%s" % "\n".join(lines))
+        self.assertEqual(rc, 0, "it must turn green again after the restore:\n%s" % "\n".join(lines))
 
     def test_the_candidates_do_not_depend_on_the_machine_path(self):
         """★ 票 15 登记的常规读数 ★「PATH 里没有 Qt」时，那条臂必须仍然绿。
@@ -90,14 +90,14 @@ class TheWhitelistIsCrossCheckedTest(unittest.TestCase):
         purified = common.purified_env()
         for name in ("Qt6Core.dll", "windeployqt.exe", "python.exe"):
             found, _blob = self.ask_where(purified, name)
-            self.assertFalse(found, "%s 竟然在净化环境的 PATH 上" % name)
+            self.assertFalse(found, "%s is on the PATH of the purified environment anyway" % name)
         real, _blob = deploy_qt.windeployqt_candidates(qt_root, exe)
         clean, blob = deploy_qt.windeployqt_candidates(qt_root, exe, base=purified)
         self.assertEqual(sorted(clean), sorted(real),
-                         "候选清单随 PATH 变了 ⇒ windeployqt 吃的是调用者的环境：\n%s" % blob[-300:])
-        self.assertTrue(real, "一个候选都没有列出来：\n%s" % blob[-300:])
+                         "the candidate list changed with PATH => windeployqt consumes the caller environment:\n%s" % blob[-300:])
+        self.assertTrue(real, "not a single candidate was listed:\n%s" % blob[-300:])
         rc, lines = deploy_qt.crosscheck(qt_root, exe, base=purified)
-        self.assertEqual(rc, 0, "PATH 里没有 Qt 时那条臂必须是绿的：\n%s" % "\n".join(lines))
+        self.assertEqual(rc, 0, "that arm must stay green when there is no Qt on PATH:\n%s" % "\n".join(lines))
 
     @staticmethod
     def ask_where(env, name):
@@ -137,7 +137,7 @@ class ThePackageHasExactlyTheWhitelistTest(unittest.TestCase):
     def test_the_import_closure_covers_every_qt_dll(self):
         tool, tried = common.find_dumpbin()
         if tool is None:
-            self.fail("找不到 dumpbin（导入表闭包要它）：%s" % "; ".join(tried))
+            self.fail("dumpbin was not found (the import table closure needs it): %s" % "; ".join(tried))
         rc, lines = deploy_qt.dependency_closure(self.stage, tool)
         self.assertEqual(rc, 0, "\n".join(lines))
 
