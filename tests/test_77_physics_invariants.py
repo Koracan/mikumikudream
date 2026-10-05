@@ -304,7 +304,7 @@ class RewindIsAFlagNotProseTest(unittest.TestCase):
                              "a purely forward request does not rebuild the world, so rewound must not be true: %r" % (sample,))
             self.assertTrue(sample["physics_advanced"],
                             "the negative control has to show rewound is not a synonym of physics-on, "
-                            "so physics really has to have advanced along the way：%r" % (sample,))
+                            "so physics really has to have advanced  along the way: %r" % (sample,))
         self.assertEqual(self.forward["rewinds"], 0)
 
     def test_physics_off_answers_the_same_questions_with_false(self):
@@ -338,7 +338,7 @@ def cli_exe():
         "     candidates searched (in order):\n"
         "       1) $MMDM_EXE -> %s\n"
         "       2) %s -> missing\n"
-        "     怎么补：mise run build（`MMDM_QT_ROOT=<Qt 安装根>`）"
+        "     how to complete it: mise run build (MMDM_QT_ROOT=<Qt install root>)"
         % (fallback, "<not set>", fallback))
 
 
@@ -398,7 +398,7 @@ class TheWorldProvesHowFarTheFrameAdvancedTest(unittest.TestCase):
                          % (zero_requested, requested))
         self.assertEqual(zero_walked, walked - 1,
                          "the dt=0 substep moved the world not at all, yet the report counts it as having moved"
-                         "(the ledger has to be what the world says, not what ++ produced)：%r vs %r"
+                         "(the ledger has to be what the world says, not what ++ produced): %r vs %r"
                          % (zero_walked, walked))
 
 
@@ -938,7 +938,7 @@ class TheRigidBodyCoefficientsAreNamedWhenTheyAreNotFiniteTest(unittest.TestCase
     判定，而两条都是比较（NaN 与任何数比都是假）—— 于是三个字段里没有一个会被点名，
     阻尼还会被说成「被 Bullet 夹到 NaN」（那是错的：夹取也是比较）。
 
-    读数取自 stdout 的 [WARN]（报告里 warnings 那一份）。damping 那一格刻意打在 **mode 0** 的刚体上：
+    读数取自 the [WARN]（报告里 warnings 那一份）。damping 那一格刻意打在 **mode 0** 的刚体上：
     打在 mode 1 上会把世界改发散，而探针在发散那一支上会**提前返回**、把所有世界警戒都丢掉
     （见下面那条登记缺口）。
     """
@@ -1096,7 +1096,7 @@ class TheStateQueryIsReadOnlyTest(unittest.TestCase):
         for line in lines[2:]:
             self.assertEqual(line["stepper"], "1", line["raw"])
             self.assertEqual(line["advanced"], "1",
-                             "状态查询把「这一帧真的推进过 substep」这个结论冲掉了"
+                             "the state query washed away the conclusion that this frame really advanced a substep"
                              "（探针 [PHYSICS] 行）：%s\n%s" % (line["raw"], blob))
         # 「关于」框里那一格是人看得见的那一侧（状态文本进「关于」/ 状态栏 / 属性面板），必须说同一件事：
         # 这一跑里**没有一行**能说成 substep=0。
@@ -1311,7 +1311,7 @@ def require_real_scene():
         raise unittest.SkipTest(
             "%s\n  在 test_77 里这条 skip 也不静音：本模块还有两条不依赖 .dsh/ 的臂"
             "（RewriteHandshakeTest 的样机 recount / TheStateQueryIsReadOnlyTest 的合成场景）"
-            "在同一棵树上跑，而且下面这条判据自己的形状（两条来源互相追认、非零下界、"
+            "that run on the same tree, and the shape of this criterion itself（两条来源互相追认、非零下界、"
             "对更差的输入必须变大/越预算）都还在。" % skip)
 
 
@@ -1404,7 +1404,7 @@ class Mode2WritebackPositionFenceTest(unittest.TestCase):
         cls.model, cls.motion = require_real_scene()
         cls.base_proc, cls.base_text, cls.base = writeback_probe("base", "stable", 2, cls.model, cls.motion)
         if cls.base_proc.returncode != 0 or cls.base is None:
-            raise AssertionError("eval_probe（基线那一跑）在真资产上不是绿的：\n%s" % cls.base_text)
+            raise AssertionError("eval_probe (the baseline run) is not green on the real asset:\n%s" % cls.base_text)
         cls.base_mode2 = worst_writeback_row(cls.base, WRITEBACK_MODE2)
         cls.base_mode1 = worst_writeback_row(cls.base, WRITEBACK_MODE1)
         cls.coarse_proc, cls.coarse_text, cls.coarse = writeback_probe(
@@ -1419,23 +1419,23 @@ class Mode2WritebackPositionFenceTest(unittest.TestCase):
         self.assertIsNotNone(self.base_mode2, self.base_text[-800:])
         value = self.base_mode2["max_distance"]
         self.assertGreater(value, MODE2_FLOOR,
-                           "mode-2 的位置差读到 %.9g（<= 下界 %.1f）⇒ 这条读数没有量到那条链：%r"
+                           "the mode-2 position difference reads %.9g (<= lower bound %.1f) => this reading did not measure that chain: %r"
                            % (value, MODE2_FLOOR, self.base_mode2))
         # 两条来源互相追认：打印的那一串（check 的 detail）与 JSON 里最坏的那一条必须是同一个数。
         printed = printed_mode2(self.base_text)
-        self.assertIsNotNone(printed, "detail 里没有 mode-2 那一串数：\n%s" % self.base_text[-800:])
+        self.assertIsNotNone(printed, "the detail does not carry that run of mode-2 numbers:\n%s" % self.base_text[-800:])
         self.assertAlmostEqual(printed, value, delta=1e-9 * max(1.0, value),
-                               msg="detail 与 JSON 里的 mode-2 数不一样：%r vs %r" % (printed, value))
+                               msg="the mode-2 number in the detail and in the JSON differ: %r vs %r" % (printed, value))
         # 判据那一半（mode-1）仍然是干净的：这条围栏不许把两种模式混起来。
         self.assertLessEqual(self.base_mode1["max_distance"], MODE1_BUDGET, self.base_mode1)
         rows = [row for row in self.base["writeback"] if row["mode"] == WRITEBACK_MODE2]
-        print("[T77] mode-2 位置差 %.9g @%s（%d 条 physics-and-bone；mode-1 最坏 %.3g）"
+        print("[T77] mode-2 位置差 %.9g @%s (%d physics-and-bone rows; worst mode-1 %.3g)"
               % (value, self.base_mode2["bone"], len(rows), self.base_mode1["max_distance"]))
 
     def test_the_mode2_position_deviation_stays_within_the_budget(self):
         """★ 判据 ★：今天的那个数留在预算内（涨上去就红 —— 理由是文件头里的 1.72 倍）。"""
         value = self.base_mode2["max_distance"]
-        print("[T77] 预算 %.1f 单位，今天 %.9g（%.2f 倍余量）"
+        print("[T77] 预算 %.1f 单位，今天 %.9g (%.2f times the margin)"
               % (MODE2_BUDGET, value, MODE2_BUDGET / value))
         self.assertLessEqual(value, MODE2_BUDGET,
                              "mode-2 的位置差涨到 %.9g，越过预算 %.1f（今天基线那一跑是 2.90830526）："
@@ -1452,18 +1452,18 @@ class Mode2WritebackPositionFenceTest(unittest.TestCase):
         base = self.base_mode2["max_distance"]
         coarse = self.coarse_mode2["max_distance"]
         weak = self.weak_mode2["max_distance"]
-        print("[T77] mode-2 位置差：基线 %.9g | --substeps 1 %.9g | 迭代 1 %.9g（预算 %.1f）"
+        print("[T77] mode-2 位置差：基线 %.9g | --substeps 1 %.9g | iteration 1 %.9g (budget %.1f)"
               % (base, coarse, weak, MODE2_BUDGET))
         self.assertEqual(0, self.coarse_proc.returncode, self.coarse_text[-800:])
         self.assertGreater(coarse, base,
-                           "--substeps 1 那一跑（已知更差）没有把 mode-2 的位置差读得更大：%.9g vs %.9g"
+                           "the --substeps 1 run (known worse) did not read a larger mode-2 position difference: %.9g vs %.9g"
                            % (coarse, base))
         self.assertEqual(0, self.weak_proc.returncode, self.weak_text[-800:])
         self.assertGreater(weak, MODE2_BUDGET,
                            "求解器迭代 1 那一跑只有 %.9g（预算 %.1f）⇒ 这条预算线今天越不过去"
                            "（要么预算松得没边，要么读数没跟上）" % (weak, MODE2_BUDGET))
         self.assertAlmostEqual(printed_mode2(self.weak_text), weak, delta=1e-9 * max(1.0, weak),
-                               msg="那两跑里 detail 与 JSON 又对不上了")
+                               msg="the detail and the JSON disagree again in those two runs")
 
 
 
@@ -1523,9 +1523,9 @@ def entry_substeps(profile, substeps=None, tag="probe"):
     """跑一遍**每一个**入口，把各入口自己写下来的那格 N 读回来：{入口: N}。
 
     读的都是机读字段（不是我们从日志里猜的）：
-      * dump_bones    -> stdout 的 "N substep(s)"
+      * dump_bones    -> the "N substep(s)"
       * bake          -> <output-dir>/manifest.json 的 physics.substeps
-      * export_abc    -> --manifest 的 physics.substeps
+      * export_abc    -> --manifest physics.substeps
       * physics_probe -> --output JSON 的 run.substeps
       * eval_probe    -> --output JSON 的 run.substeps
       * GUI 时间轴    -> timeline_dump JSON 的 substeps
@@ -1537,10 +1537,10 @@ def entry_substeps(profile, substeps=None, tag="probe"):
 
     def record(entry, proc, value, where):
         if proc.returncode != 0:
-            failures.append("%s（%s）rc=%d：\n%s" % (entry, where, proc.returncode, text_of(proc)[-800:]))
+            failures.append("%s（%s) rc=%d:\n%s" % (entry, where, proc.returncode, text_of(proc)[-800:]))
             return
         if value is None:
-            failures.append("%s（%s）没有把 N 写进 %s" % (entry, where, where))
+            failures.append("%s（%s) does not write N into %s" % (entry, where, where))
             return
         got[entry] = value
 
@@ -1548,7 +1548,7 @@ def entry_substeps(profile, substeps=None, tag="probe"):
                      "--profile", profile, "--output", os.path.join(SUBSTEPS_PROBE_DIR, tag + "-dump.jsonl"),
                      *extra)
     match = re.search(r"(\d+) substep\(s\)", text_of(proc))
-    record("dump_bones", proc, int(match.group(1)) if match else None, "stdout 的 'N substep(s)'")
+    record("dump_bones", proc, int(match.group(1)) if match else None, "the 'N substep(s)'")
 
     bake_dir = os.path.join(SUBSTEPS_PROBE_DIR, tag + "-bake")
     proc = substeps_probe_cli("bake", "--model", MODEL, "--motion", MOTION, "--start", "0", "--end", frames,
@@ -1580,7 +1580,7 @@ def entry_substeps(profile, substeps=None, tag="probe"):
     record("gui-timeline", proc, data.get("substeps") if data else None, "timeline_dump 的 substeps")
 
     if failures:
-        raise AssertionError("这些入口没有给出 N（判不了「同一个 profile 同一个离散化」）：\n  "
+        raise AssertionError("these entry points give no N (so one profile and one discretisation cannot be judged):\n  "
                              + "\n  ".join(failures))
     return got
 
@@ -1614,14 +1614,14 @@ class OneProfileOneSubstepCountAtEveryEntryTest(unittest.TestCase):
     def test_every_entry_agrees_on_the_same_n(self):
         values = sorted(set(self.default_runs.values()))
         self.assertEqual(values, [SUBSTEPS_PROBE_DEFAULT],
-                         "入口之间的 N 不一致：%s" % sorted(self.default_runs.items()))
+                         "the N differs across entry points: %s" % sorted(self.default_runs.items()))
 
     def test_an_explicit_substeps_still_wins_at_every_entry(self):
         """正控：显式给的值必须仍然赢 —— 否则上面那条判的就不是「这一次运行的 N」。"""
         wrong = {entry: value for entry, value in self.explicit_runs.items()
                  if value != SUBSTEPS_PROBE_EXPLICIT}
         self.assertEqual(wrong, {},
-                         "显式 --substeps %d 在这些入口上没有生效（读到的不是这一次运行的 N）：%s"
+                         "the explicit --substeps %d does not take effect on these entry points (what was read is not this run N): %s"
                          % (SUBSTEPS_PROBE_EXPLICIT, wrong))
 
 
@@ -1707,14 +1707,14 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
         for mode in INPUT_CHANGE_MODES:
             proc, data, seams, path = seam_probe(mode, mode)
             if proc.returncode != 0 or data is None or len(seams) != 1:
-                raise AssertionError("physics_probe --inject_input_change %s 失败（rc=%s，缝行 %d 条）：\n%s\n%s"
+                raise AssertionError("physics_probe --inject_input_change %s failed (rc=%s, %d seam lines):\n%s\n%s"
                                      % (mode, proc.returncode, len(seams), text_of(proc), proc.stderr))
             cls.runs[mode] = (proc, data, seams[0], path)
         cls.control_proc, cls.control, cls.control_seams, cls.control_path = seam_probe("control")
         if cls.control_proc.returncode != 0 or cls.control is None:
-            raise AssertionError("对照组（不给缝）失败：\n%s\n%s" % (text_of(cls.control_proc),
+            raise AssertionError("the control group (no seam) failed:\n%s\n%s" % (text_of(cls.control_proc),
                                                                       cls.control_proc.stderr))
-        print("[T77] 输入缝：%s；对照组 stepper_steps=%s preroll=%s"
+        print("[T77] input seam: %s; control group stepper_steps=%s preroll=%s"
               % (sorted((mode, cls.runs[mode][2]["rewound"]) for mode in INPUT_CHANGE_MODES),
                  cls.control["run"]["stepper_steps"], cls.control["run"]["preroll_steps"]))
 
@@ -1735,7 +1735,7 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
             self.assertEqual(seam["mode"], mode, seam)
             self.assertEqual(int(seam["frame"]), INJECT_INDEX, seam)
             self.assertNotEqual(seam["before"], "0x0000000000000000",
-                                "水印是哨兵值 0：缝读到的不是真水印：%r" % (seam,))
+                                "the watermark is the sentinel value 0: the seam did not read a real watermark: %r" % (seam,))
             self.assertNotEqual(seam["after"], "0x0000000000000000", seam)
         self.assertEqual(self.control_seams, [],
                          "the seam line showed up even without --inject_input_change: the default path was touched")
@@ -1750,10 +1750,10 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
         """
         _proc, data, seam, path = self.runs["none"]
         self.assertEqual(seam["rewound"], "0",
-                         "同一帧号、同一输入、世界没走过，却被当成回溯重建了：%r" % (seam,))
-        self.assertEqual(seam["before"], seam["after"], "mode=none 换了输入：%r" % (seam,))
+                         "same frame number, same input, the world did not move, yet it was treated as a rewind rebuild: %r" % (seam,))
+        self.assertEqual(seam["before"], seam["after"], "mode=none changed the input: %r" % (seam,))
         self.assertEqual(data["run"]["stepper_steps"], self._stepper_steps(data, None),
-                         "mode=none 的步数账不像「没有重建过」那一份：%r" % (data["run"],))
+                         "the stepper accounting of mode=none does not look like the never-rebuilt one: %r" % (data["run"],))
         with open(path, "rb") as handle:
             injected_bytes = handle.read()
         with open(self.control_path, "rb") as handle:
@@ -1771,29 +1771,29 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
         """
         _proc, data, seam, _path = self.runs["gravity"]
         self.assertEqual(seam["rewound"], "1",
-                         "同一帧号换了重力却没有重建世界（世界会带着旧输入的动量继续跑）：%r" % (seam,))
+                         "the same frame number with a changed gravity did not rebuild the world (the world keeps running with the old input momentum): %r" % (seam,))
         self.assertNotEqual(seam["before"], seam["after"],
-                            "换了重力而水印没变：缝没接到水印上（判据会空转）：%r" % (seam,))
+                            "the gravity changed and the watermark did not: the seam never reached the watermark (the criterion would spin on nothing): %r" % (seam,))
         self.assertEqual(data["run"]["stepper_steps"], self._stepper_steps(data, INJECT_INDEX),
-                         "重建的次数不是恰好一次（步数账对不上）：%r" % (data["run"],))
+                         "the number of rebuilds is not exactly one (the stepper accounting does not line up): %r" % (data["run"],))
         clean = frame_rows(self.runs["none"][1])
         injected = frame_rows(data)
         self.assertEqual(clean[:INJECT_INDEX], injected[:INJECT_INDEX],
-                         "注入那一帧**之前**的轨迹就变了：注入不是从第 %d 帧起生效的" % INJECT_INDEX)
+                         "the trajectory **before** the injected frame already changed: the injection does not take effect from frame %d on" % INJECT_INDEX)
         changed = [index for index in range(INJECT_INDEX, SEAM_FRAMES) if clean[index] != injected[index]]
         self.assertNotEqual(changed, [],
                             "after changing gravity every frame trajectory is still the same as without the change: the world was not rebuilt (the seam never reached the world)")
-        print("[T77] 输入缝 gravity：注入帧 %d，之后这些帧的轨迹变了：%s" % (INJECT_INDEX, changed))
+        print("[T77] input seam gravity: injected frame %d, the trajectory of these frames changed after it: %s" % (INJECT_INDEX, changed))
 
     def test_every_seam_mode_that_changes_an_input_rebuilds_the_world(self):
         """★ 判据 ★：另外两处输入（N 与 profile 身份）各自也必须触发重建（水印前后不同）。"""
         for mode in ("substeps", "profile-identity"):
             _proc, data, seam, _path = self.runs[mode]
-            self.assertNotEqual(seam["before"], seam["after"], "%s：水印没变：%r" % (mode, seam))
+            self.assertNotEqual(seam["before"], seam["after"], "%s: the watermark did not change: %r" % (mode, seam))
             self.assertEqual(seam["rewound"], "1",
-                             "%s：换了输入却没有重建世界：%r" % (mode, seam))
+                             "%s: the input changed and the world was not rebuilt: %r" % (mode, seam))
             self.assertEqual(data["run"]["stepper_steps"], self._stepper_steps(data, INJECT_INDEX),
-                             "%s：重建的次数不是恰好一次（步数账对不上）：%r" % (mode, data["run"]))
+                             "%s：the number of rebuilds is not exactly one (the stepper accounting does not line up): %r" % (mode, data["run"]))
 
     def test_the_seam_says_out_loud_that_it_is_an_injection_off_the_production_path(self):
         """缝必须老实说自己是注入、不在生产路径上，而且不许动 --output 的 JSON 键集。"""
@@ -1802,11 +1802,11 @@ class TheWorldIsRebuiltByItsInputsNotByTheFrameNumberTest(unittest.TestCase):
             proc, data, _seam, _path = self.runs[mode]
             text = text_of(proc)
             warn = [line for line in text.splitlines() if line.startswith("[WARN] --inject_input_change " + mode)]
-            self.assertEqual(len(warn), 1, "%s：缝没有点名这一次注入了什么：\n%s" % (mode, text))
+            self.assertEqual(len(warn), 1, "%s: the seam did not name what this injection injected:\n%s" % (mode, text))
             self.assertIn("deliberate injection", warn[0], warn[0])
             self.assertIn("NOT on any production path", warn[0], warn[0])
             self.assertEqual(sorted(data.keys()), control_keys,
-                             "%s：注入改了 --output 的 JSON 键集（那会动字节墙里的合成场景产物）" % mode)
+                             "%s: the injection changed the key set of the --output JSON (that would move the synthetic-scenario product in the byte wall)" % mode)
 
     def test_a_misspelled_mode_or_an_unreachable_frame_is_refused_by_name(self):
         """★ 判据 ★：拼错的 mode、跑不到那一帧、以及「点了名却没有人用」的帧号都必须点名拒绝。"""
@@ -1838,7 +1838,7 @@ def begin_frame_body(pairs):
     start = text.find(BEGIN_FRAME_START)
     end = text.find(BEGIN_FRAME_END)
     if start < 0 or end <= start:
-        raise AssertionError("在 %s 里找不到 begin_frame 的那一段（判据与代码脱钩了）" % STEPPER_SOURCE)
+        raise AssertionError("cannot find the begin_frame passage in %s (the criterion has come adrift from the code)" % STEPPER_SOURCE)
     return text[start:end]
 
 
