@@ -73,14 +73,14 @@ def resolve_reference(explicit, fetch, vendor_root_arg):
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(description="逐字节校验 vendored nanoem 与上游钉死 commit 一致")
+    ap = argparse.ArgumentParser(description="verify byte for byte that the vendored nanoem matches the pinned upstream commit")
     ap.add_argument("src_repo", nargs="?", default=None,
-                    help="上游 nanoem clone（默认 = 盘上解析到的 <vendor 根>/nanoem）")
+                    help="the upstream nanoem clone (default = the <vendor root>/nanoem resolved on disk)")
     ap.add_argument("vendor_dir", nargs="?", default=None,
-                    help="被校验的 vendored 目录（默认 <repo>/third_party/nanoem）")
+                    help="the vendored directory to verify (default <repo>/third_party/nanoem)")
     ap.add_argument("--fetch", action="store_true",
-                    help="先从上游取回参考源（取回时就核对 pin 的 commit，不符当场红），再校验")
-    ap.add_argument("--vendor-root", default=None, help="取回到哪个 vendor 根（默认按定位规则）")
+                    help="first fetch the reference from upstream (the pinned commit is checked while fetching and a mismatch is red right there), then verify")
+    ap.add_argument("--vendor-root", default=None, help="which vendor root to fetch into (default = by the locator's rule)")
     args = ap.parse_args(argv[1:])
 
     vendor = args.vendor_dir or os.path.join(REPO, "third_party", "nanoem")
@@ -88,17 +88,17 @@ def main(argv):
         src_repo = resolve_reference(args.src_repo, args.fetch, args.vendor_root)
     except (vendor_refs.VendorRefUnavailable, vendor_refs.VendorRefBroken,
             vendor_refs.VendorRefFetchError) as exc:
-        print("[FAIL] 参考源不可用：%s" % exc)
+        print("[FAIL] the reference is unavailable: %s" % exc)
         return 1
     if not src_repo:
         print("[FAIL] %s" % vendor_refs.fetch_hint())
         return 1
     if not os.path.isdir(os.path.join(src_repo, ".git")):
-        print("[FAIL] 找不到上游 clone: %s（%s）" % (src_repo, vendor_refs.fetch_hint()))
+        print("[FAIL] cannot find the upstream clone: %s (%s)" % (src_repo, vendor_refs.fetch_hint()))
         return 1
 
     problems = []
-    print("[INFO] 参考源 clone：%s（pin 的 commit = %s）" % (src_repo, NANOEM_SHA))
+    print("[INFO] the reference clone: %s (the pinned commit = %s)" % (src_repo, NANOEM_SHA))
     try:
         upstream = archive_files(src_repo)
     except RuntimeError as exc:
@@ -115,7 +115,7 @@ def main(argv):
     on_disk = {}
     root = os.path.join(vendor, "vendor")
     if not os.path.isdir(root):
-        problems.append("缺目录 %s" % root)
+        problems.append("missing directory %s" % root)
     else:
         for dirpath, _dirnames, filenames in os.walk(root):
             for name in filenames:
@@ -135,7 +135,7 @@ def main(argv):
         if rel not in on_disk:
             problems.append("MISSING " + rel)
         elif on_disk[rel] != expected[rel]:
-            problems.append("DIFFER  %s (上游 %d B sha %s / 本地 %d B sha %s)"
+            problems.append("DIFFER  %s (upstream %d B sha %s / local %d B sha %s)"
                             % (rel, len(expected[rel]), sha256_of(expected[rel])[:12],
                                len(on_disk[rel]), sha256_of(on_disk[rel])[:12]))
     for rel in sorted(set(on_disk) - set(expected)):
@@ -148,7 +148,7 @@ def main(argv):
     for line in problems[:MAX_DIFF_LINES]:
         print("  ! " + line)
     if len(problems) > MAX_DIFF_LINES:
-        print("  ! ... 还有 %d 条" % (len(problems) - MAX_DIFF_LINES))
+        print("  ! ... and %d more" % (len(problems) - MAX_DIFF_LINES))
     print("VERDICT : %s" % ("逐字节一致（与 git archive %s 相同）" % NANOEM_SHA[:16]
                             if not problems else "有 %d 处不一致" % len(problems)))
     print("%s 参考源 %s @ %s" % ("[OK]" if not problems else "[FAIL]", src_repo, NANOEM_SHA[:16]))
