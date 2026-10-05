@@ -38,6 +38,12 @@ std::string rhi_environment_error(QRhiWidget::Api requested);
 
 std::string rhi_environment_report();
 
+//   「RHI 会不会来」——读 Qt 的**平台集成自报的能力**（QPlatformIntegration::RhiBasedRendering），
+//   不是读平台名。为假时 QRhiWidget 在它的 ensureRhi() 那一关就退回来（rhi() 是空的），于是
+//   Viewport::initialize() 一次都不会被调用：不是"慢"，是**永远不会**，等满预算也等不到。
+//   **读不到集成时当作"可能会来"**（保守）：宁可照等满预算，也不凭一个读不到的读数提前判否。
+bool rhi_can_arrive();
+
 std::string validate_rhi(QRhi *rhi, QRhiWidget::Api requested);
 
 std::string rhi_description(QRhi *rhi);
