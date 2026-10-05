@@ -138,27 +138,27 @@ class MmdInstall(object):
         """逐条说出「为什么不 usable」。空列表 = 可用。"""
         bad = []
         if not _is_dir(self.root):
-            bad.append("%s 不是一个可读目录" % self.root)
+            bad.append("%s is not a readable directory" % self.root)
             return bad
         if not _is_file(self.exe):
             present = [n for n in EXE_CANDIDATES if _is_file(os.path.join(self.root, n))]
-            bad.append("没有可执行文件：%s 里一个都不在（找过的名字：%s）"
+            bad.append("no executable: not one of them is in %s (the names tried: %s)"
                        % (self.root, ", ".join(EXE_CANDIDATES))
                        if not present else
-                       "%s 存在但没有 %s" % (self.root, self.exe_name))
+                       "%s exists but has no %s" % (self.root, self.exe_name))
         if not _is_file(os.path.join(self.root, "d3d9.dll")):
-            bad.append("没有 d3d9.dll：%s 不是 MMDBridge 的安装（它的钩子就在这个文件里）"
+            bad.append("no d3d9.dll: %s is not an MMDBridge install (its hook lives in that file)"
                        % self.root)
         if not _is_dir(self.scripts):
-            bad.append("没有 %s/：MMDBridge 的采集脚本目录不在" % SCRIPTS_DIRNAME)
+            bad.append("no %s/: the MMDBridge capture script directory is not there" % SCRIPTS_DIRNAME)
         return bad
 
     def deploy_problems(self):
         """部署前的检查（比 usable 更细：我们要改的那几个文件必须在）。"""
         bad = list(self.problems())
         if _is_dir(self.root) and not _is_file(self.settings_ini):
-            bad.append("没有插件设置 %s：这台 MMD 从没跑过 MMDBridge 插件，"
-                       "采集器的 ScriptName 没法登记（先手工开一次 MMD -> MMDBridge -> 插件设置）"
+            bad.append("no plugin setting %s: this MMD has never run the MMDBridge plugin, "
+                       "so the collector ScriptName cannot be registered (open MMD -> MMDBridge -> plugin settings once by hand first)"
                        % self.settings_ini)
         return bad
 
@@ -181,9 +181,9 @@ def candidates():
     out = []
     here = os.getcwd()
     for root in SEARCH:
-        out.append(("候选安装目录", root))
-    out.append(("环境变量 %s" % ENV_VAR, os.environ.get(ENV_VAR) or "<未设>"))
-    out.append(("当前工作目录（只在它是 MMD 安装时才可能命中）", here))
+        out.append(("a candidate install directory", root))
+    out.append(("the environment variable %s" % ENV_VAR, os.environ.get(ENV_VAR) or "<not set>"))
+    out.append(("the current working directory (it can only hit when it is an MMD install)", here))
     return out
 
 
@@ -198,26 +198,26 @@ def resolve(path=None):
         bad = install.problems()
         if bad:
             raise InstallError(
-                "显式给出的 MMD 安装用不了（**不回落**到任何别的安装）：%s\n  - %s\n"
-                "值来自：%s" % (explicit, "\n  - ".join(bad),
-                               "--install 参数" if path else "$%s" % ENV_VAR))
+                "the explicitly given MMD install is unusable (**no fallback** to any other install): %s\n  - %s\n"
+                "the value comes from: %s" % (explicit, "\n  - ".join(bad),
+                               "the --install argument" if path else "$%s" % ENV_VAR))
         return install
     tried = []
     for label, root in candidates():
-        if root in ("<未设>", None) or not root:
-            tried.append("%s：%s" % (label, root))
+        if root in ("<not set>", None) or not root:
+            tried.append("%s: %s" % (label, root))
             continue
         install = MmdInstall(root)
         bad = install.problems()
-        tried.append("%s：%s -> %s" % (label, root, "可用" if not bad else "、".join(bad)))
+        tried.append("%s: %s -> %s" % (label, root, "usable" if not bad else ", ".join(bad)))
         if not bad:
             self_label = label
             install.found_via = self_label        # 说清楚是哪一条候选命中的，不猜
             return install
     raise InstallError(
-        "没有给出 MMD 安装，也没有找到任何一份（**没有猜**：下面就是找过的全部地方，"
-        "按顺序，每条带它为什么不算）：\n  " + "\n  ".join(tried) +
-        "\n请显式给出：--install <MMD 目录> 或 set %s=<MMD 目录>" % ENV_VAR)
+        "no MMD install was given and none was found (**nothing was guessed**: below is every place that was searched, "
+        "in order, each with why it does not count):\n  " + "\n  ".join(tried) +
+        "\nplease give one explicitly: --install <MMD dir> or set %s=<MMD dir>" % ENV_VAR)
 
 
 # ------------------------------------------------------------------ 部署 / 还原
@@ -297,7 +297,7 @@ class Deployment(object):
                 if size > GUARD_SIZE_CAP:
                     self._guarded[full] = None
                     self._guarded_meta[full] = (size, sha256_file(full))
-                    self.log("被守护的文件超过 %d 字节，只记哈希、不保留字节：%s（%d 字节）"
+                    self.log("the guarded file is over %d bytes, so only its hash is recorded and the bytes are not kept: %s (%d bytes)"
                              % (GUARD_SIZE_CAP, full, size))
                 else:
                     with open(full, "rb") as handle:
@@ -352,7 +352,7 @@ class Deployment(object):
         self._remember(path)
         with open(path, "wb") as handle:
             handle.write(data)
-        self.log("装上了 %s（%d 字节，sha256 %s）" % (path, len(data), sha256_bytes(data)[:16]))
+        self.log("installed %s (%d bytes, sha256 %s)" % (path, len(data), sha256_bytes(data)[:16]))
         return path
 
     def replace_file(self, path, source):
@@ -416,12 +416,12 @@ class Deployment(object):
                     handle.write(blob)
                 guarded_restored.append(path)
         if restored:
-            self.log("还原了 %d 个文件" % len(restored))
+            self.log("restored %d files" % len(restored))
         if guarded_restored:
-            self.log("按后缀守护还回去 %d 个文件（%s）"
+            self.log("handed back %d files guarded by suffix (%s)"
                      % (len(guarded_restored), ", ".join(os.path.basename(p) for p in guarded_restored[:3])))
         if removed:
-            self.log("删掉了本次新出现的 %d 个文件" % len(removed))
+            self.log("deleted the %d files that appeared this time" % len(removed))
         return {"restored": restored, "removed": removed, "guarded_restored": guarded_restored}
 
     # ---- 证据 -------------------------------------------------------------
@@ -497,12 +497,12 @@ class Deployment(object):
         out = []
         for path, (size, digest) in sorted(self._guarded_meta.items()):
             if not os.path.exists(path):
-                out.append({"path": path, "why": "被删掉了，且字节没有保留"})
+                out.append({"path": path, "why": "it was deleted and the bytes were not kept"})
             elif sha256_file(path) != digest:
-                out.append({"path": path, "why": "内容变了，且超过 %d 字节没有保留原字节" % GUARD_SIZE_CAP})
+                out.append({"path": path, "why": "the content changed and, being over %d bytes, the original bytes were not kept" % GUARD_SIZE_CAP})
         for path in self.changes()["modified"]:
             if path not in self._guarded:
-                out.append({"path": path, "why": "跑完之后变了，但它不在守护后缀（%s）里"
+                out.append({"path": path, "why": "it changed after the run, but it is not in the guarded suffixes (%s)"
                             % ", ".join(self.guard_suffixes)})
         return out
 
@@ -516,7 +516,7 @@ class Deployment(object):
         finally:
             bad = self.verify()
             if bad:
-                self.log("★ 还原不干净（%d 项）：%r" % (len(bad), bad[:10]))
+                self.log("★ the restore is not clean (%d entries): %r" % (len(bad), bad[:10]))
         return False
 
 
@@ -569,7 +569,7 @@ def patch_plugin_ini(data, settings, required=PLUGIN_KEYS):
         out.append(line)
     missing = [k for k in required if k not in seen]
     if missing:
-        raise DeployError("插件 ini 的 [Settings] 里没有这些键：%s —— 不写（MMDBridge 没被配过？）"
+        raise DeployError("the [Settings] of the plugin ini lacks these keys: %s -- not writing (was MMDBridge ever configured?)"
                           % ", ".join(missing))
     return ("\r\n".join(out)).encode(enc)
 

@@ -134,10 +134,10 @@ class MMD(object):
                         and W.class_name(self.hwnd) == MMD_CLASS):
                     return True
             if self.proc.poll() is not None:
-                raise MmdError("MMD 在等它就绪的时候退出了（rc=%s）；桌面上的其它 MMD 窗口：%r"
+                raise MmdError("MMD exited while we waited for it to become ready (rc=%s); the other MMD windows on the desktop: %r"
                                % (self.proc.returncode, [W.text(h) for h in self.other_windows()]))
             time.sleep(0.5)
-        raise MmdError("等了 %ss，主窗口 %s 还是不回应 WM_NULL（IsWindow=%s）"
+        raise MmdError("waited %ss and the main window %s still does not answer WM_NULL (IsWindow=%s)"
                        % (timeout, self.hwnd,
                           bool(self.hwnd and W.u32.IsWindow(self.hwnd))))
 
@@ -160,11 +160,11 @@ class MMD(object):
             if self.proc.poll() is not None:
                 others = [W.text(h) for h in W.top_windows(cls=MMD_CLASS) if W.pid_of(h) != self.proc.pid]
                 raise MmdError(
-                    "MMD 在启动期就退出了（rc=%s）：%s。注意 MMD 是单实例的，"
-                    "如果同一个 exe 已经有一个进程在跑，新进程会把请求转交出去然后自己退出；"
-                    "此刻桌面上的其它 MMD 窗口：%r" % (self.proc.returncode, self.exe, others))
+                    "MMD exited during startup (rc=%s): %s. Note that MMD is single-instance, "
+                    "so if a process of the same exe is already running, the new process hands the request over and exits by itself; "
+                    "the other MMD windows on the desktop right now: %r" % (self.proc.returncode, self.exe, others))
             time.sleep(0.5)
-        raise MmdError("启动 %ss 内没有找到属于 pid=%s 的 %r 窗口"
+        raise MmdError("no %r window belonging to pid=%s showed up within %ss of the launch"
                        % (timeout, self.proc.pid, MMD_CLASS))
 
     def alive(self):
@@ -199,7 +199,7 @@ class MMD(object):
         """PostMessage(WM_COMMAND, id)。菜单命令一律**投递**，不发：MMD 的处理器可能阻塞。"""
         cid = MENU[id_or_name] if isinstance(id_or_name, str) else int(id_or_name)
         if not W.post(self.hwnd, W.WM_COMMAND, cid, 0):
-            raise MmdError("WM_COMMAND %d 投递失败（窗口还在吗？）" % cid)
+            raise MmdError("posting WM_COMMAND %d failed (is the window still there?)" % cid)
         return cid
 
     def command_to(self, dlg, cid, ctl=None):
@@ -237,14 +237,14 @@ class MMD(object):
                 except RuntimeError as exc:
                     last = str(exc)
             else:
-                last = "窗口不在或不应答（hwnd=%s IsWindow=%s）" % (
+                last = "the window is not there or does not answer (hwnd=%s IsWindow=%s)" % (
                     self.hwnd, bool(self.hwnd and W.u32.IsWindow(self.hwnd)))
             if self.proc.poll() is not None:
-                raise MmdError("MMD 在我们投拖放之前退出了（rc=%s）；桌面上的其它 MMD 窗口：%r"
+                raise MmdError("MMD exited before we posted the drop (rc=%s); the other MMD windows on the desktop: %r"
                                % (self.proc.returncode,
                                   [W.text(h) for h in self.other_windows()]))
             time.sleep(1.0)
-        raise MmdError("WM_DROPFILES 试了 6 次都投不进 %r：%s" % (paths, last))
+        raise MmdError("WM_DROPFILES did not get into %r after 6 attempts: %s" % (paths, last))
 
     def open_project(self, path):
         """205 只认 .pmm 工程文件。
@@ -254,8 +254,8 @@ class MMD(object):
         这里先判一次扩展名，把那条弯路堵在本地。载入模型/动作走 drop()。
         """
         if not str(path).lower().endswith(".pmm"):
-            raise MmdError("205 是工程文件（.pmm）打开，不是载入模型：%r。"
-                           "模型/动作请用 drop()（WM_DROPFILES）" % path)
+            raise MmdError("205 opens a project file (.pmm), it does not load a model: %r."
+                           "for a model or a motion use drop() (WM_DROPFILES)" % path)
         return self.command("open_project")
 
     def dialogs(self, timeout=0.0, title_contains=None, cls=CLASS_DIALOG, visible_only=True):
@@ -340,7 +340,7 @@ class MMD(object):
         """填帧号框（cdid 554）再点「跳到」（553）。返回 (是否写进去了, 字段长度)。"""
         edit = self.by_id(FRAME_EDIT)
         if edit is None:
-            raise MmdError("主窗口上没有帧号框（cid %d）" % FRAME_EDIT)
+            raise MmdError("the main window has no frame number box (cid %d)" % FRAME_EDIT)
         W.bound_set_text(edit, str(frame))
         time.sleep(0.4)
         took = self.field_length(edit) == len(str(frame))
@@ -355,7 +355,7 @@ class MMD(object):
     def play(self, seconds, settle=1.5):
         button = self.by_id(PLAY_BUTTON)
         if button is None:
-            raise MmdError("主窗口上没有播放按钮（cid %d）" % PLAY_BUTTON)
+            raise MmdError("the main window has no play button (cid %d)" % PLAY_BUTTON)
         self.click(button)
         time.sleep(seconds)
         self.click(button)
@@ -366,5 +366,5 @@ class MMD(object):
         try:
             return W.screenshot_bmp(hwnd, path)
         except Exception as exc:                     # 图只是给人看的，失败不该毁掉一次 run
-            self.log("截图失败（%s）：%s" % (path, exc))
+            self.log("the screenshot failed (%s): %s" % (path, exc))
             return None
