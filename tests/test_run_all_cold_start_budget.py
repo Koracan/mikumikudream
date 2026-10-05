@@ -96,7 +96,8 @@ class PerAssertionProbeTest(unittest.TestCase):
 
 OVER_BUDGET_REASON = re.compile(r"^\[OVER-BUDGET\]   (?P<name>\S+) started (?P<cold>\d+) windows"
                                 r" \(budget (?P<budget>\d+)\)", re.M)
-MODULE_ROW = re.compile(r"^\[MODULE\] module=(?P<module>\S+) cases=\d+ elapsed=\S+ "
+#: 模块行**没有** elapsed（块并发之后它不再是一个时长），它带的是**块数**。
+MODULE_ROW = re.compile(r"^\[MODULE\] module=(?P<module>\S+) cases=\d+ blocks=(?P<blocks>\d+) "
                         r"window_cold_starts=(?P<cold>\d+) window_cold_start_budget=(?P<budget>\S+)$")
 
 

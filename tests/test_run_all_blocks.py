@@ -1,0 +1,688 @@
+#!/usr/bin/env python3
+"""块声明与分块调度：声明的形状、父进程的校验、逐块的调度、账、以及它的九条反证。
+
+**缝**：假仓库 + 真 runner（tests/run_all_harness.py 那一套）。这一族全部落在这里 ——
+本票**不转换任何真实模块**：整套机制在假仓库夹具里端到端证明。
+
+正控：
+  * 声明了块的模块 = 若干块，每块跑在自己的进程里（pid 互不相同），块内用例逐条出 [CASE] 行；
+  * 未声明的模块仍然**恰好一个进程**（这是「一模块一进程」那条被有意放宽后仍然成立的那一半）；
+  * 块数由**声明**固定，不跟随 -j；-j 1 与 -j N 的结论与归一化后的结果文件逐行等价；
+  * 崩溃 / 超时只毁掉**一个块**，块内用例逐条 unknown，其它块照常跑完；
+  * 冷启预算按模块**跨块求和**，超预算 ⇒ 整模块记未判定。
+
+九条反证（每条都要**先红并点名**，见 issue 03 的记录）：
+  1. 划分漂移（父进程与 worker 算出不同的划分）
+  2. 漏掉一条用例
+  3. 同一条出现在两块
+  4. 块里写了不存在的用例
+  5. 有 marker 没有声明函数
+  6. 有声明函数没有 marker
+  7. 一块跑了别人块的用例
+  8. 声明函数里起进程或写文件
+  9. 跨块求和超过预算
+"""
+import os
+import re
+import subprocess
+import sys
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import run_all            # noqa: E402
+import run_all_harness as harness  # noqa: E402
+
+#: 一个模块的**正确**声明：两块，3 条用例，每条恰好在一块里。
+GOOD_BLOCKS = (("alpha", "these cases only read the argv name table; their product paths do not"
+                       " intersect and they share no mutable state", 0, 1),
+               ("beta", "this case runs the entry once; its product path is its own and it touches"
+                       " no mutable state the other block touches", 2))
+
+UNDECLARED_REASON = re.compile(r"^\[UNDECLARED\]   (?P<problem>.+)$", re.M)
+UNKNOWN_LINE = re.compile(r"^\[UNKNOWN\] (?P<case>\S+) \(whole module\): (?P<why>.*)$", re.M)
+UNKNOWN_BLOCK = re.compile(r"^\[UNKNOWN\]   (?P<case>\S+): (?P<why>.*)$", re.M)
+DRIFT_BLOCK = re.compile(r"^\[DRIFT\]   (?P<case>\S+): (?P<why>.*)$", re.M)
+OVER_BUDGET_REASON = re.compile(r"^\[OVER-BUDGET\]   (?P<name>\S+) started (?P<cold>\d+) windows"
+                                r" \(budget (?P<budget>\d+)\)", re.M)
+BLOCK_ROW = re.compile(r"^\[BLOCK\] module=(?P<module>\S+) block=(?P<block>\S+) pid=(?P<pid>\S+) "
+                       r"rc=(?P<rc>\S+) elapsed=(?P<elapsed>\S+) cases=(?P<cases>\d+)$")
+MODULE_ROW = re.compile(r"^\[MODULE\] module=(?P<module>\S+) cases=(?P<cases>\d+) "
+                        r"blocks=(?P<blocks>\d+) window_cold_starts=(?P<cold>\d+) "
+                        r"window_cold_start_budget=(?P<budget>\S+)$")
+
+
+def block_rows(body, module=None):
+    rows = [BLOCK_ROW.match(line) for line in body.splitlines() if line.startswith("[BLOCK] ")]
+    rows = [row.groupdict() for row in rows if row is not None]
+    return [row for row in rows if module is None or row["module"] == module]
+
+
+def module_rows(body):
+    return [MODULE_ROW.match(line).groupdict() for line in body.splitlines()
+            if line.startswith("[MODULE] ") and MODULE_ROW.match(line)]
+
+
+def names_of(rows):
+    return [row["block"] for row in rows]
+
+
+class DeclarationShapeTest(unittest.TestCase):
+    """声明的形状：marker + 一个返回完整划分的函数 + 方法对象引用。"""
+
+    def test_a_declared_module_runs_one_process_per_block_with_its_own_pid(self):
+        #   那条打印 pid 的探针**也在划分里**（alpha 块）：「并集 = 全部用例」那条校验会抓到漏掉的
+        #   它，所以这里必须把它写进声明，而不是靠它不存在。
+        module = harness.blocked_module(
+            blocks=GOOD_BLOCKS, cases=3, pid=True,
+            declaration=["return (",
+                         "        block('alpha', 'these cases only read the argv name table; their"
+                         " product paths do not intersect and they share no mutable state',"
+                         " ProbeTest.test_case_0, ProbeTest.test_case_1, ProbeTest.test_prints_its_pid),",
+                         "        block('beta', 'this case runs the entry once; its product path is its"
+                         " own and it touches no mutable state the other block touches',"
+                         " ProbeTest.test_case_2),",
+                         "    )"])
+        repo = harness.make_repo("shape", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "4")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        rows = block_rows(body, "test_aaa_blocks")
+        self.assertEqual(names_of(rows), ["alpha", "beta"], rows)
+        self.assertEqual([row["cases"] for row in rows], ["3", "1"], rows)
+        self.assertEqual(len({row["pid"] for row in rows}), 2,
+                         "one block, one process: the two pids must differ %s" % rows)
+        self.assertEqual([row["rc"] for row in rows], ["0", "0"], rows)
+        self.assertTrue(all(row["elapsed"].endswith("s") for row in rows), rows)
+        #   每条用例仍然恰好一行 [CASE]，条数一条不少。
+        cases = [line for line in body.splitlines() if line.startswith("[CASE] ")]
+        self.assertEqual(len(cases), 4, "3 declared cases + the pid probe: %s" % cases)
+        self.assertEqual(harness.result_line(proc).count("passed 4"), 1, harness.result_line(proc))
+        #   而那条 [PID] 探针只出现在它自己那块（alpha）的转录里。
+        parts = re.split(r"(?m)^-+ test_aaa_blocks / ", harness.module_text(body, "test_aaa_blocks"))
+        self.assertIn("[PID]", parts[1])
+        self.assertNotIn("[PID]", parts[2], "the other block must not have run it: %s" % parts[2])
+
+
+    def test_the_module_row_carries_the_block_count_and_no_elapsed(self):
+        """模块行**去掉**耗时、**加上**块数：块并发之后「模块耗时」不再是一个时长。"""
+        repo = harness.make_repo("shape-module-row", {
+            "test_aaa_blocks.py": harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)})
+        proc = harness.run(repo, "-j", "4")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        rows = module_rows(harness.result_body(proc))
+        self.assertEqual([row["blocks"] for row in rows], ["2"], rows)
+        self.assertEqual([row["cases"] for row in rows], ["3"], rows)
+        self.assertNotRegex(harness.result_body(proc), r"(?m)^\[MODULE\] .*elapsed=",
+                            "the module row must not carry an elapsed any more")
+
+    def test_an_undeclared_module_is_still_exactly_one_process(self):
+        """**有意**的语义改动的另一半：一模块一进程被放宽成「一个模块 = 它声明的块」，
+        而没有声明的模块仍然恰好一个进程、恰好一块。"""
+        modules = {"test_aaa_%s.py" % tag: harness.trivial_module(cases=2)
+                   for tag in ("one", "two")}
+        repo = harness.make_repo("shape-undeclared", modules)
+        proc = harness.run(repo, "-j", "4")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        rows = block_rows(body)
+        self.assertEqual(len(rows), 2, "two undeclared modules = two blocks, not four: %s" % rows)
+        self.assertEqual(names_of(rows), ["whole-module", "whole-module"], rows)
+        self.assertEqual(len({row["pid"] for row in rows}), 2, rows)
+        self.assertNotIn("BLOCK-MODULE", harness.module_text(body, "test_aaa_one"),
+                         "a module that declares nothing must not grow a marker")
+
+    def test_the_runner_holds_no_roster_of_declaring_modules(self):
+        """runner **不新增名单表**：缺 marker = 不并行 = 永远安全（与预算表不同，后者缺一行
+        = 无上限，所以必须有表）。这里从 runner 的源码上判：块机制里没有「模块 -> 块」的常量。"""
+        with open(os.path.join(HERE, "run_all.py"), "r", encoding="utf-8") as handle:
+            source = handle.read()
+        self.assertNotIn("BLOCKS_BY_MODULE", source)
+        for table in ("DECLARED_BLOCK_MODULES", "BLOCK_PARTITIONS", "BLOCKS_BY_MODULE"):
+            self.assertNotRegex(source, r"(?m)^%s = \{" % table,
+                                "the runner must not carry a block roster: %s" % table)
+        #   反证：往 runner 里塞一张名单表 ⇒ 这条必须红。
+        broken = source.replace("BLOCK_MODULE_MARK = \"BLOCK-MODULE:\"",
+                                "BLOCKS_BY_MODULE = {\"test_aaa_blocks\": 2}", 1)
+        self.assertIn("BLOCKS_BY_MODULE", broken, "positive control: the patch really landed")
+        self.assertNotEqual(source, broken)
+
+
+class ParentValidatesThePartitionTest(unittest.TestCase):
+    """父进程校验并点名：五条里任何一条不满足 ⇒ 整个模块记未判定并点名是哪一条。"""
+
+    def assert_undeclared(self, proc, needle, body=None):
+        """一个声明坏了的模块：用例照跑（一条不少），但结论记未判定并点名。"""
+        body = body if body is not None else harness.result_body(proc)
+        self.assertEqual(proc.returncode, 1, "a broken declaration has to make the run red:\n%s"
+                         % (proc.stdout + proc.stderr))
+        named = UNDECLARED_REASON.findall(body)
+        self.assertTrue(named, "the result file must name the broken declaration:\n%s" % body)
+        joined = " ".join(named)
+        self.assertIn(needle, joined,
+                      "it must name **which** rule was broken (%r):\n%s" % (needle, joined))
+        #   记未判定是**结论**层面的事实：汇总行的 unknown 涨，整跑红，文件里逐条点名。
+        self.assertRegex(harness.result_line(proc), r"unknown [1-9]",
+                         "the module has to be recorded as undetermined: %s"
+                         % harness.result_line(proc))
+        self.assertIn("[UNDECLARED]", body,
+                      "the file has to mark the module as undeclared:\n%s" % body)
+        return body
+
+    # ---- 反证 8：声明函数里起进程或写文件 ----
+
+    #   两条臂共用一个形状：一份**合法**的声明（并集完整、理由非空），只是它在返回之前动了现场。
+    #   这样红的是「声明必须纯且廉价」那一条，而不是别的规则先撞上。
+    PROCESS_IN_DECLARATION = [
+        "import subprocess",
+        "import sys",
+        "def block_partition():",
+        "    #   反证臂：声明函数里**起一个进程**。",
+        "    subprocess.run([sys.executable, '-c', 'pass'])",
+        "    return (block('only', 'product path of its own, no shared mutable state',",
+        "                ProbeTest.test_case_0),)",
+    ]
+
+    WRITE_IN_DECLARATION = [
+        "def block_partition():",
+        "    #   反证臂：声明函数里**写一个文件**。",
+        "    open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'declared-here.txt'), 'w')",
+        "    return (block('only', 'product path of its own, no shared mutable state',",
+        "                ProbeTest.test_case_0),)",
+    ]
+
+    def assert_impure(self, tag, declaration, needle):
+        module = harness.blocked_module(blocks=(("only", "product path of its own", 0),),
+                                        cases=1, declaration=declaration, whole=True)
+        repo = harness.make_repo("impure-" + tag, {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "1")
+        body = self.assert_undeclared(proc, needle)
+        self.assertIn("a declaration has to be pure", body,
+                      "it must say **why** purity is required (it runs in the planning phase):\n%s" % body)
+        return body
+
+    def test_a_declaration_that_starts_a_process_is_red_and_named(self):
+        body = self.assert_impure("process", self.PROCESS_IN_DECLARATION, "started a process")
+        self.assertRegex(body, r"(?m)^\[UNDECLARED\]   test_aaa_blocks: its block_partition\(\) started"
+                               r" a process", body)
+
+    def test_a_declaration_that_writes_a_file_is_red_and_named(self):
+        body = self.assert_impure("write", self.WRITE_IN_DECLARATION, "opened")
+        self.assertRegex(body, r"(?m)^\[UNDECLARED\]   test_aaa_blocks: its block_partition\(\) opened"
+                               r" .*declared-here\.txt", body)
+
+    def test_the_purity_watch_is_on_the_real_seams_and_not_on_a_convention(self):
+        """"纯"是被**数**出来的：钩子装在进程启动与文件写这两条真的缝上，而不是靠一条约定。
+
+        读一个文件不算（读不改变现场），起一个进程 / 写一个文件才算。
+        """
+        watch = run_all.DeclarationWatch()
+        self.assertEqual(watch.notes(), [], "before install() it must not notice anything")
+        watch.install()
+        try:
+            #   **只**记这条数：钩子装上之后测试自己再做的事（unittest 的记账等）不该被算进来。
+            subprocess.run([sys.executable, "-c", "pass"], capture_output=True)
+            notes = watch.notes()
+        finally:
+            watch.uninstall()
+        self.assertTrue(any("started a process" in note for note in notes),
+                        "a process launch has to be noticed on the real seam: %s" % notes)
+        self.assertEqual(watch.notes(), notes, "and uninstall() must leave the notes alone")
+        self.assertIs(subprocess.Popen, run_all.subprocess.Popen,
+                      "uninstall() has to put the real Popen back, not a copy")
+
+    def test_a_declaration_that_only_reads_is_still_green(self):
+        """读文件不是污染现场：一份只**读**的声明不该被纯度钩子判红（钩子只看写模式）。"""
+        module = harness.blocked_module(
+            blocks=GOOD_BLOCKS, cases=3,
+            head="def read_a_file_for_reading():\n"
+                 "    import os\n"
+                 "    here = os.path.dirname(os.path.abspath(__file__))\n"
+                 "    return open(os.path.join(here, 'run_all.py'), 'r').read()")
+        module = module.replace("def block_partition():",
+                                "def block_partition():\n    read_a_file_for_reading()", 1)
+        repo = harness.make_repo("reads-only", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "1")
+        self.assertEqual(proc.returncode, 0, "reading is not pollution:\n%s" % (proc.stdout + proc.stderr))
+        self.assertNotIn("[UNDECLARED]", harness.result_body(proc))
+
+    # ---- 反证 5：有 marker 没有声明函数 ----
+
+    def test_a_marker_without_a_declaration_function_is_red_and_named(self):
+        module = harness.blocked_module(blocks=GOOD_BLOCKS, cases=3,
+                                        declaration=["raise AssertionError('never reached')"])
+        module = module.replace("def block_partition():", "def block_something_else():")
+        self.assertIn("def block_something_else():", module,
+                      "positive control: the patch really renamed the declaration function")
+        repo = harness.make_repo("no-function", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "1")
+        body = self.assert_undeclared(proc, "there is no block_partition() to ask")
+        self.assertIn("test_aaa_blocks", body)
+        self.assertEqual(harness.result_line(proc).count("passed 0"), 1,
+                         "the module runs as one block and its verdict is void: %s"
+                         % harness.result_line(proc))
+
+    # ---- 反证 6：有声明函数没有 marker ----
+
+    def test_a_declaration_function_without_a_marker_is_red_and_named(self):
+        module = harness.blocked_module(blocks=GOOD_BLOCKS, cases=3, mark=False)
+        repo = harness.make_repo("no-marker", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "1")
+        self.assert_undeclared(proc, "carries no BLOCK-MODULE: marker")
+
+    # ---- 反证 2：漏掉一条用例 ----
+
+    def test_a_partition_that_leaves_a_case_out_is_red_and_names_that_case(self):
+        """把 test_case_1 从 alpha 块里拿掉 —— 划分不再完整，红的那一条必须点名**哪一条**用例没人管。"""
+        module = harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)
+        module = module.replace("ProbeTest.test_case_0, ProbeTest.test_case_1)",
+                                "ProbeTest.test_case_0)", 1)
+        self.assertNotIn("ProbeTest.test_case_0, ProbeTest.test_case_1)", module,
+                         "positive control: the patch really removed the case from the block")
+        repo = harness.make_repo("incomplete", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "1")
+        self.assert_undeclared(proc, "no block holds")
+        body = harness.result_body(proc)
+        self.assertRegex(body, r"(?m)^\[UNDECLARED\]   test_aaa_blocks: no block holds "
+                               r"test_aaa_blocks\.ProbeTest\.test_case_1",
+                         "it must name the exact case that no block holds:\n%s" % body)
+
+    # ---- 反证 3：同一条出现在两块 ----
+
+    def test_a_case_in_two_blocks_is_red_and_names_both_blocks(self):
+        """把 beta 那一条换成 alpha 已经有的那条 —— 同一条出现在两块。"""
+        module = harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)
+        module = module.replace("ProbeTest.test_case_2)", "ProbeTest.test_case_0)", 1)
+        self.assertIn("ProbeTest.test_case_0)", module,
+                      "positive control: the patch really duplicated the case")
+        repo = harness.make_repo("overlap", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "1")
+        body = self.assert_undeclared(proc, "blocks have to be pairwise disjoint")
+        self.assertRegex(body, r"(?m)^\[UNDECLARED\]   test_aaa_blocks: "
+                               r"test_aaa_blocks\.ProbeTest\.test_case_0 is in block 'alpha' and in"
+                               r" block 'beta'", body)
+
+    def test_a_block_that_names_a_case_which_does_not_exist_is_red_and_named(self):
+        """引用一个**取不到**的方法对象（改名 / 删用例之后的典型坏法）。"""
+        module = harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)
+        module = module.replace("ProbeTest.test_case_2)", "ProbeTest.test_case_9)", 1)
+        self.assertIn("ProbeTest.test_case_9)", module,
+                      "positive control: the patch really named a case that is not there")
+        repo = harness.make_repo("phantom", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "1")
+        body = self.assert_undeclared(proc, "test_case_9")
+        self.assertRegex(body, r"(?m)^\[UNDECLARED\]   test_aaa_blocks: .*test_case_9", body)
+
+    def test_a_block_that_names_something_which_is_not_a_case_at_all_is_red_and_named(self):
+        """引用一个**存在但不是用例**的东西（这里是模块级 helper）。
+
+        取属性这一步成功，所以 Python 自己不报错 —— 只有「每个引用都解析得到」那条能抓到它。
+        这是一个**不是用例**的东西被写进块里；手写的名册更不会（它连对象都没有）。
+        """
+        module = harness.blocked_module(
+            blocks=GOOD_BLOCKS, cases=3,
+            head="def helper_that_is_not_a_case():\n    return None")
+        module = module.replace("ProbeTest.test_case_2)", "helper_that_is_not_a_case)", 1)
+        self.assertIn("helper_that_is_not_a_case)", module,
+                      "positive control: the patch really named something that is not a case")
+        repo = harness.make_repo("not-a-case", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "1")
+        body = self.assert_undeclared(proc, "does not resolve")
+        self.assertRegex(body, r"(?m)^\[UNDECLARED\]   test_aaa_blocks: block 'beta': its member"
+                               r" helper_that_is_not_a_case does not resolve", body)
+        self.assertIn("a block member has to be a method object of a test class", body)
+
+    def test_a_block_that_writes_a_case_name_as_a_string_is_named_not_accepted(self):
+        """块成员写**方法对象**，不写字符串名册：手打的字符串会被点名（改名会静默腐烂）。"""
+        module = harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)
+        module = module.replace("ProbeTest.test_case_2)",
+                                "__name__ and 'test_case_2' or ProbeTest.test_case_2)", 1)
+        self.assertIn("'test_case_2' or ProbeTest.test_case_2)", module,
+                      "positive control: the patch really replaced the reference with a string")
+        compile(module, "test_aaa_blocks.py", "exec")
+        repo = harness.make_repo("string-roster", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "1")
+        self.assert_undeclared(proc, "is not a method object reference")
+
+    def test_a_block_without_a_reason_is_red_and_named(self):
+        module = harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)
+        module = re.sub(r"block\('alpha', '[^']*'", "block('alpha', '   '", module, count=1)
+        repo = harness.make_repo("no-reason", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "1")
+        self.assert_undeclared(proc, "its reason is empty")
+
+    def test_two_blocks_with_the_same_name_are_red_and_named(self):
+        module = harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)
+        module = module.replace("block('beta',", "block('alpha',", 1)
+        repo = harness.make_repo("dup-name", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "1")
+        self.assert_undeclared(proc, "that block name is used twice")
+
+
+class BlocksAreScheduledAsTasksTest(unittest.TestCase):
+    """调度：计划项 = (模块, 块)；块数由声明固定、不跟随 -j；峰值并发仍 <= -j。"""
+
+    def repo(self, name="schedule", cases=4):
+        blocks = (("one", "product paths disjoint, no shared mutable state", 0, 1),
+                  ("two", "product paths disjoint, no shared mutable state", 2, 3))
+        return harness.make_repo(name, {
+            "test_aaa_blocks.py": harness.blocked_module(blocks=blocks, cases=cases),
+            "test_zzz_plain.py": harness.trivial_module(cases=2),
+        })
+
+    def test_the_block_count_is_fixed_by_the_declaration_and_does_not_follow_jobs(self):
+        for jobs in ("1", "2", "8"):
+            proc = harness.run(self.repo("schedule-j%s" % jobs), "-j", jobs)
+            self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+            body = harness.result_body(proc)
+            self.assertEqual(names_of(block_rows(body, "test_aaa_blocks")), ["one", "two"],
+                             "at -j %s the declared block count must not change: %s"
+                             % (jobs, block_rows(body, "test_aaa_blocks")))
+            self.assertEqual([row["blocks"] for row in module_rows(body)
+                              if row["module"] == "test_aaa_blocks"], ["2"], jobs)
+
+    def test_peak_concurrency_stays_below_jobs_because_blocks_share_one_pool(self):
+        """块是**同一个**工作池里的任务：同时活的块数 <= -j（每一块各起一个进程）。"""
+        blocks = tuple(("b%d" % index, "product paths disjoint, no shared mutable state", index)
+                       for index in range(6))
+        repo = harness.make_repo("concurrency", {
+            "test_aaa_many.py": harness.blocked_module(blocks=blocks, cases=6, sleep=1.2)})
+        proc = harness.run(repo, "-j", "2")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        self.assertEqual(len(block_rows(body)), 6, body)
+        #   两个块各约 1.2s：6 块 / 并发 2 => 至少 3 轮；真并行的话墙钟远小于 6×1.2。
+        #   这里不掐总墙钟（机器有别的负载），改掐**并发度**：读 [BLOCK] 的 elapsed，串行时
+        #   每块的耗时会被上一块的等待拉长，而 -j 2 下它们应当彼此接近。
+        elapsed = sorted(float(row["elapsed"].rstrip("s")) for row in block_rows(body))
+        self.assertLessEqual(elapsed[-1] - elapsed[0], 2.0,
+                             "at -j 2 no block should wait for more than a couple of seconds: %s" % elapsed)
+        self.assertRegex(body, r"(?m)^jobs = 2 ", body)
+
+    def test_jobs_1_and_jobs_n_agree_after_normalising(self):
+        repo = self.repo("agree-blocks")
+        one = harness.run(repo, "-j", "1")
+        many = harness.run(repo, "-j", "4")
+        self.assertEqual(one.returncode, many.returncode)
+        self.assertEqual(harness.result_line(one), harness.result_line(many),
+                         "the summary line must not depend on the degree of parallelism")
+        self.assertEqual(harness.normalise(harness.result_body(one)),
+                         harness.normalise(harness.result_body(many)),
+                         "apart from the header, the [BLOCK] rows and the elapsed fields, the two result"
+                         " files must be equivalent once sorted by module name")
+
+    def test_a_block_runs_only_its_own_cases(self):
+        """一块只跑自己那一块的用例：worker 收到的是**这一块的**名单，不是整个模块的。"""
+        repo = harness.make_repo("only-own", {
+            "test_aaa_blocks.py": harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)})
+        proc = harness.run(repo, "-j", "4")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        text = harness.module_text(body, "test_aaa_blocks")
+        #   每块自己的转录里只有它那几条用例的 verbose 行。
+        parts = re.split(r"(?m)^-+ test_aaa_blocks / ", text)
+        self.assertEqual(len(parts), 3, "one transcript per block: %s" % text[-2000:])
+        self.assertIn("test_case_0", parts[1])
+        self.assertIn("test_case_1", parts[1])
+        self.assertNotIn("test_case_2", parts[1],
+                         "block alpha must not run beta's case: %s" % parts[1])
+        self.assertIn("test_case_2", parts[2])
+        self.assertNotIn("test_case_0", parts[2],
+                         "block beta must not run alpha's case: %s" % parts[2])
+
+
+class OneBlockDiesTest(unittest.TestCase):
+    """崩溃 / 超时**只毁掉一个块**：块内用例逐条点名 unknown，其它块照常跑完。"""
+
+    CRASH_IN_BETA = harness.blocked_module(
+        blocks=GOOD_BLOCKS, cases=3,
+        declaration=["return (",
+                     "        block('alpha', 'these cases only read the argv name table; their product"
+                     " paths do not intersect and they share no mutable state',"
+                     " ProbeTest.test_case_0, ProbeTest.test_case_1),",
+                     "        block('beta', 'this case runs the entry once; its product path is its own',"
+                     " ProbeTest.test_case_2),",
+                     "    )"],
+        body_extra="")
+
+    def crashing_module(self):
+        """beta 那块里的那条用例在运行时崩掉 —— 崩的是**一个块**，不是整个模块。"""
+        module = self.CRASH_IN_BETA.replace(
+            "    def test_case_2(self):\n        self.assertTrue(True)",
+            "    def test_case_2(self):\n        import os\n        os._exit(3)")
+        self.assertIn("os._exit(3)", module, "positive control: the fixture really crashes")
+        return module
+
+    def test_a_crash_destroys_only_its_own_block_and_names_every_case_in_it(self):
+        repo = harness.make_repo("block-crash", {
+            "test_aaa_blocks.py": self.crashing_module(),
+            "test_zzz_plain.py": harness.trivial_module(cases=1)})
+        proc = harness.run(repo, "-j", "4")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        rows = block_rows(body, "test_aaa_blocks")
+        self.assertEqual([row["rc"] for row in rows], ["0", "3"],
+                         "exactly the crashing block is red: %s" % rows)
+        named = UNKNOWN_BLOCK.findall(harness.module_text(body, "test_aaa_blocks"))
+        cases = [case for case, why in named if "died with rc=3" in why]
+        self.assertEqual(cases, ["test_aaa_blocks.ProbeTest.test_case_2"],
+                         "the cases inside the dead block are named one by one: %s" % named)
+        #   崩掉的那一块之外的用例照常计入通过，另一个模块也照常跑完。
+        self.assertIn("passed 3", harness.result_line(proc),
+                      "alpha's two cases plus the other module's one: %s" % harness.result_line(proc))
+        self.assertIn("unknown 1", harness.result_line(proc), harness.result_line(proc))
+
+    def test_a_timeout_destroys_only_its_own_block(self):
+        module = self.CRASH_IN_BETA.replace(
+            "    def test_case_2(self):\n        self.assertTrue(True)",
+            "    def test_case_2(self):\n        import time\n        time.sleep(60)")
+        self.assertIn("time.sleep(60)", module, "positive control: the fixture really hangs")
+        repo = harness.make_repo("block-timeout", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "4", env={"MMDM_TEST_WORKER_TIMEOUT": "3"})
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        rows = block_rows(harness.result_body(proc), "test_aaa_blocks")
+        self.assertEqual([row["rc"] for row in rows], ["0", "None"],
+                         "only the hanging block is red: %s" % rows)
+        self.assertIn("timed out", proc.stdout + proc.stderr)
+        self.assertIn("passed 2", harness.result_line(proc), harness.result_line(proc))
+
+
+#: 一个**每块起一次窗口**的假模块：两块各一条用例，各起一次窗口进程。
+#: 它的产物路径互不相交，也不共享可变状态 —— 所以它可以合法地拆成两块。
+WINDOW_BLOCK_MODULE = '''import os
+import subprocess
+import unittest
+
+from run_all import block
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FAKE = os.path.join(HERE, "build", "mmdm_gui.exe")
+
+
+def window():
+    return subprocess.run([FAKE, "setup"], capture_output=True, text=True)
+
+
+# BLOCK-MODULE: block_partition
+
+
+class ProbeTest(unittest.TestCase):
+    def test_first(self):
+        window()
+
+    def test_second(self):
+        window()
+
+
+def block_partition():
+    """这两块各起一次窗口，产物路径互不相交，也不共享可变状态。"""
+    return (
+        block("one", "one window, product path of its own, no shared mutable state",
+              ProbeTest.test_first),
+        block("two", "one window, product path of its own, no shared mutable state",
+              ProbeTest.test_second),
+    )
+'''
+
+
+def window_repo(name, module_text, budget, install_window=True):
+    """一个假仓库：模块起「窗口」，而 runner 的副本里给它装上那一笔预算。
+
+    ninja=None：不要那份假构建图 —— 它会把夹具里那个「窗口」认成**异配置产物**，
+    于是这一个模块的结论先被 [NOT-RUN] 作废（另一条守卫在起作用，与本族无关）。
+    """
+    registry = {"WINDOW_COLD_START_BUDGETS": {"test_zzz_window": (budget, "the budget the fixture gives")}}
+    repo = harness.make_repo(name, {"test_zzz_window.py": module_text}, registries=registry,
+                             ninja=None)
+    if install_window:
+        #   一份改名后仍能启动的最小可执行文件（Windows 自带）：钩子只按**可执行文件名**数，
+        #   所以「一次窗口调用 = 一次进程启动」这条等式在夹具里也成立。
+        import shutil
+        shutil.copyfile(os.path.join(os.environ.get("WINDIR", "C:/Windows"), "System32", "where.exe"),
+                        os.path.join(repo, "build", run_all.WINDOW_BINARY_NAME))
+    return repo
+
+
+class BudgetIsSummedAcrossBlocksTest(unittest.TestCase):
+    """冷启预算按**模块跨块求和**：块数不改变预算的语义，模块才是被预算管的那一层。
+
+    正控：两块各起 1 次窗口、预算 2 ⇒ 绿，且模块行上的那个数是**求和** 2。
+    反证 9：同样的模块、预算 1 ⇒ 每块都在预算内，但跨块求和超了 ⇒ **整模块**记未判定。
+    """
+
+    def test_two_blocks_whose_windows_sum_within_the_budget_are_green_and_the_count_is_the_sum(self):
+        repo = window_repo("inside-budget-blocks", WINDOW_BLOCK_MODULE, budget=2)
+        proc = harness.run(repo, "-j", "2")
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        body = harness.result_body(proc)
+        rows = [row for row in module_rows(body) if row["module"] == "test_zzz_window"]
+        self.assertEqual(len(rows), 1, body)
+        self.assertEqual(rows[0]["cold"], "2",
+                         "the module row shows the **sum over the blocks**: %s" % rows)
+        self.assertEqual(rows[0]["blocks"], "2", rows)
+        self.assertNotIn("[OVER-BUDGET]", body)
+
+    def test_two_blocks_whose_windows_sum_over_the_budget_void_the_whole_module(self):
+        """每块各起 1 次窗口，预算 1：单块都在预算内，**跨块求和**超了 ⇒ 整模块记未判定。"""
+        repo = window_repo("over-budget-blocks", WINDOW_BLOCK_MODULE, budget=1)
+        proc = harness.run(repo, "-j", "2")
+        self.assertEqual(proc.returncode, 1,
+                         "going over budget must make the whole run red:\n%s" % (proc.stdout + proc.stderr))
+        body = harness.result_body(proc)
+        rows = block_rows(body, "test_zzz_window")
+        self.assertEqual([row["block"] for row in rows], ["one", "two"], rows)
+        self.assertEqual([row["rc"] for row in rows], ["0", "0"],
+                         "both blocks really ran; it is the module\'s **verdict** that is void: %s" % rows)
+        named = OVER_BUDGET_REASON.search(body)
+        self.assertIsNotNone(named, "the result file must name the module:\n%s" % body)
+        self.assertEqual(named.group("name"), "test_zzz_window")
+        self.assertEqual(int(named.group("cold")), 2,
+                         "the count is the **sum over the blocks**: %s" % body)
+        self.assertEqual(int(named.group("budget")), 1)
+        self.assertIn("unknown 2", harness.result_line(proc), harness.result_line(proc))
+        rows = [row for row in module_rows(body) if row["module"] == "test_zzz_window"]
+        self.assertEqual(rows[0]["cold"], "2", "the module row shows the cross-block sum: %s" % rows)
+        self.assertIn("test_zzz_window", proc.stdout, "the naming has to land on stdout")
+
+
+class ParentAndWorkerMustAgreeTest(unittest.TestCase):
+    """父子两个进程对「这个模块有几块、每块装什么」的看法必须逐字一致。"""
+
+    # ---- 反证 1：划分漂移 ----
+
+    def test_a_partition_that_drifts_between_the_parent_and_the_worker_is_red_and_named(self):
+        """声明在不同进程里给出不同的划分 ⇒ 漂移 ⇒ 红并点名（不许静默跑错的那一块）。
+
+        这一份漂移是**跨进程**的：规划子进程与每条块的 worker 各算一次，而这份声明按**自己被
+        怎么叫起来**（runner 的未文档化参数）给出不同的答案 —— 也就是它依赖了运行时状态。
+        """
+        module = harness.blocked_module(
+            blocks=GOOD_BLOCKS, cases=3,
+            declaration=["import sys",
+                         "if '--_plan' in sys.argv:",
+                         "    return (",
+                         "        block('alpha', 'these cases only read the argv name table; their"
+                         " product paths do not intersect and they share no mutable state',"
+                         " ProbeTest.test_case_0, ProbeTest.test_case_1),",
+                         "        block('beta', 'this case runs the entry once; its product path is its"
+                         " own and it touches no mutable state the other block touches',"
+                         " ProbeTest.test_case_2),",
+                         "    )",
+                         "#   被 worker 而不是规划子进程问时给出**另一份**答案：这就是漂移。",
+                         "return (",
+                         "    block('only-in-the-worker', 'a partition that depends on who is asking',"
+                         " ProbeTest.test_case_0, ProbeTest.test_case_1, ProbeTest.test_case_2),",
+                         ")"])
+        self.assertIn("sys.argv", module, "positive control: the fixture really depends on the caller")
+        repo = harness.make_repo("drift", {"test_aaa_blocks.py": module})
+        proc = harness.run(repo, "-j", "4")
+        self.assertEqual(proc.returncode, 1,
+                         "a drifting partition must make the run red:\n%s" % (proc.stdout + proc.stderr))
+        body = proc.stdout + proc.stderr
+        self.assertIn("disagree about the block partition", body,
+                      "it has to say **that** the parent and the worker disagree: %s" % body)
+        self.assertIn("pure and independent of run order", body)
+        named = DRIFT_BLOCK.findall(harness.module_text(harness.result_body(proc), "test_aaa_blocks"))
+        self.assertTrue(named, "the cases of the drifting block are named one by one:\n%s"
+                        % harness.module_text(harness.result_body(proc), "test_aaa_blocks"))
+        self.assertIn("[DRIFT]", harness.result_body(proc))
+        self.assertIn("unknown 3", harness.result_line(proc),
+                      "every case of the drifting block is undetermined: %s" % harness.result_line(proc))
+        self.assertNotIn("only-in-the-worker", harness.result_line(proc),
+                         "the drifting partition must not be the one that gets scheduled")
+
+
+    # ---- 反证 7：一块跑了别人块的用例 ----
+
+    def test_a_worker_that_reports_another_block_is_named_as_a_mismatch(self):
+        """worker 交回的块名不是父进程点的那一块 ⇒ 点名「跑错了块」，这一块的结论作废。"""
+        repo = harness.make_repo("wrong-block", {
+            "test_aaa_blocks.py": harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)},
+            edits=[('"block": block_name, "pid": os.getpid()',
+                    '"block": "not-the-block-i-was-given", "pid": os.getpid()')])
+        proc = harness.run(repo, "-j", "4")
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("not-the-block-i-was-given", proc.stdout + proc.stderr,
+                      "it must name the block that was actually run: %s" % (proc.stdout + proc.stderr))
+        self.assertIn("did not run the block it was supposed to", proc.stdout + proc.stderr,
+                      proc.stdout + proc.stderr)
+        self.assertIn("unknown 3", harness.result_line(proc),
+                      "the block whose identity is in doubt is undetermined: %s"
+                      % harness.result_line(proc))
+
+    def test_a_worker_that_really_runs_another_blocks_cases_is_named_case_by_case(self):
+        """更强的同一族：worker 忽略自己那块、跑了**别人块**的一条用例。
+
+        块名对得上，但交回的用例名单与父进程计划里这一块的那一份不一致 ⇒ mismatch，
+        **多跑 / 漏跑的那几条被点名**，它们逐条记未判定；另一块照常跑完。
+        """
+        #   反证臂：worker 给**自己**那一块加一条别人块的用例（块名照旧，所以只有「这一块
+        #   该跑哪些用例」这条核对能抓到它）。
+        edit = ("        ran = [case for case in collected if case in wanted]",
+                "        if args._block == \"beta\":\n"
+                "            #   反证臂：beta 顺手把 alpha 的那一条也跑了。\n"
+                "            wanted.add(\"test_aaa_blocks.ProbeTest.test_case_0\")\n"
+                "        ran = [case for case in collected if case in wanted]")
+        repo = harness.make_repo("steal-cases", {
+            "test_aaa_blocks.py": harness.blocked_module(blocks=GOOD_BLOCKS, cases=3)},
+            edits=[edit])
+        proc = harness.run(repo, "-j", "4")
+        body = harness.result_body(proc)
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn("did not run the block it was supposed to", proc.stdout + proc.stderr,
+                      "the beta block really ran a case that is not its own, and the parent says so:"
+                      " %s" % (proc.stdout + proc.stderr))
+        self.assertIn("it also ran 1 case(s) that are not this block\u0027s:"
+                      " test_aaa_blocks.ProbeTest.test_case_0", proc.stdout + proc.stderr,
+                      "it has to name **which** case it ran that was not its own: %s"
+                      % (proc.stdout + proc.stderr))
+        #   beta 这一块 2 条未判定；alpha 那一块一条不少地照常跑完（2 条通过）。
+        self.assertIn("unknown 2", harness.result_line(proc), harness.result_line(proc))
+        self.assertIn("passed 2", harness.result_line(proc), harness.result_line(proc))
+        self.assertIn("[BLOCK]", body, "the block rows still record what really happened")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
