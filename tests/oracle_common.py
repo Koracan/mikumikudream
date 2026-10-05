@@ -138,13 +138,16 @@ def check_provenance_schema(provenance, source="<in-memory>"):
     if schema == PROVENANCE_SCHEMA_V2:
         problems = []
         if not isinstance(provenance.get("switches"), dict):
-            problems.append("%s 是 /2 形状但**没有** switches 块：开关值记不下来，采集流程没按纪律跑" % source)
+            problems.append("%s has the /2 shape but **no** switches block: the switch values cannot be recorded, "
+                            "the collection run did not follow the discipline" % source)
         if provenance.get("vertices") is not None and provenance.get("vertex_stream") is None:
-            problems.append("%s 采了顶点却没有 vertex_stream 块：顶点流的相位/首帧事实没记下来" % source)
+            problems.append("%s collected vertices but has no vertex_stream block: the phase / first-frame facts "
+                            "of the vertex stream were not recorded" % source)
         return problems
     if schema == PROVENANCE_SCHEMA_V1:
         return []
-    return ["%s 的 schema=%r 不认识（读侧只认 %s）" % (source, schema, " 与 ".join(PROVENANCE_SCHEMAS))]
+    return ["%s has an unrecognised schema=%r (the read side only knows %s)"
+            % (source, schema, " and ".join(PROVENANCE_SCHEMAS))]
 
 
 def check_provenance_inputs(provenance, source="<in-memory>"):
@@ -153,37 +156,41 @@ def check_provenance_inputs(provenance, source="<in-memory>"):
     problems = []
     reset = provenance.get("physics_reset")
     if not isinstance(reset, bool):
-        problems.append("%s 的 physics_reset = %r 不是布尔（ADR-0009 的渲染路径要求按"
-                        "「reset 物理 -> 播到 StartFrame -> 导」；没做过记 false，**不许用 null 冒充**）"
+        problems.append("%s has physics_reset = %r which is not a boolean (the rendering path of ADR-0009 "
+                        "requires \"reset physics -> play to StartFrame -> export\"; if it was never done, "
+                        "record false, **never pass null off as it**)"
                         % (source, reset))
     sha = provenance.get("collector_sha256")
     if not isinstance(sha, str) or len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha.lower()):
-        problems.append("%s 的 collector_sha256 = %r 不是 64 位十六进制（采集器必须自己算自己，"
-                        "不许从配置里抄）" % (source, sha))
+        problems.append("%s has collector_sha256 = %r which is not 64 hex digits (the collector has to hash "
+                        "itself, it must not copy the value out of the configuration)" % (source, sha))
     path = provenance.get("collector_path")
     if not isinstance(path, str) or not path.strip():
-        problems.append("%s 的 collector_path = %r 不是非空字符串（要说清算的是哪一份副本）" % (source, path))
+        problems.append("%s has collector_path = %r which is not a non-empty string (it has to say which copy "
+                        "the accounting is about)" % (source, path))
     for kind, pin_path, pin_sha in provenance_pins(provenance):
         if not pin_path or not pin_sha:
-            problems.append("%s 的 %s 记录不完整：path=%r sha256=%r（输入路径/哈希缺失 ⇒ 红，"
-                            "不许静默省略）" % (source, kind, pin_path, pin_sha))
+            problems.append("%s has an incomplete %s record: path=%r sha256=%r (a missing input path / "
+                            "hash means red, **never omit it silently**)" % (source, kind, pin_path, pin_sha))
     return problems
 
 
 def diagnostics_for_provenance_gate(provenance, fixtures_root=None, source="<in-memory>"):
     fixtures_root = fixtures_root or fixtures_dir()
-    lines = ["%s：schema=%r；找过的字段：switches / physics_reset / collector_sha256 / collector_path /"
-             " model / motion / models / motions" % (source, provenance_schema(provenance))]
-    lines.append("%s：physics_reset=%r，collector=%r（这四项是票 01 新增的输入记账）"
+    lines = ["%s: schema=%r; the fields it looked at: switches / physics_reset / collector_sha256 / "
+             "collector_path / model / motion / models / motions" % (source, provenance_schema(provenance))]
+    lines.append("%s: physics_reset=%r, collector=%r (those four are the input accounting ticket 01 added)"
                  % (source, provenance.get("physics_reset"), provenance.get("collector_sha256")))
     pins = provenance_pins(provenance)
     if not pins:
-        lines.append("%s：**一条 model/motion 记录都没有** —— 这条门槛对它无事可做（空转）" % source)
+        lines.append("%s: **not one model/motion record at all** -- this threshold has nothing to do "
+                     "for it (it idles)" % source)
     for kind, path, sha in pins:
         name = os.path.basename(str(path).replace("\\", "/")) if path else None
         target = os.path.join(fixtures_root, name) if name else None
-        lines.append("%s：%s path=%r -> 样机目录里的 %s（%s），sha256=%r"
-                     % (source, kind, path, target, "存在" if target and os.path.exists(target) else "不存在", sha))
+        lines.append("%s: %s path=%r -> %s in the fixtures directory (%s), sha256=%r"
+                     % (source, kind, path, target,
+                        "present" if target and os.path.exists(target) else "absent", sha))
     return lines
 
 
@@ -208,8 +215,8 @@ def diagnostics_for_other_provenances(oracle_root=None, fixtures_root=None):
         provenance = load_json(path)
         records = provenance_pins(provenance)
         problems = check_provenance_pins(provenance, fixtures_root, source=os.path.basename(path))
-        lines.append("%s：%d 条记录，%s" % (os.path.basename(path), len(records),
-                                          "全部命中" if not problems else "；".join(problems)))
+        lines.append("%s: %d records, %s" % (os.path.basename(path), len(records),
+                                          "all of them hit" if not problems else "; ".join(problems)))
     return lines
 
 
@@ -236,13 +243,14 @@ def fixture_census(oracle_root=None, fixtures_root=None):
 
 
 def census_message(census):
-    return ("样机普查（**诊断量，不是失败条件**）：manifest sha256=%s（%s 条），目录里 %d 个样机文件，"
-            "被 provenance 引用 %d 个，**没有任何 provenance 引用的 %d 个**%s —— "
-            "样机集合变了（变多/变少）本身**不是**失败。" % (
-                census.get("manifest_sha256", "<无 manifest>"), census.get("manifest_fixtures"),
+    return ("fixture census (**a diagnostic, not a failure condition**): manifest sha256=%s (%s entries), "
+            "%d fixture files in the directory, %d of them referenced by a provenance, "
+            "**%d referenced by no provenance at all**%s -- the fixture set changing "
+            "(growing / shrinking) is **not** a failure by itself." % (
+                census.get("manifest_sha256", "<no manifest>"), census.get("manifest_fixtures"),
                 census["samples_on_disk"], census["referenced_by_provenance"],
                 len(census["without_provenance"]),
-                ("（例如 %s 等）" % ", ".join(census["without_provenance"][:3])) if census["without_provenance"] else ""))
+                (" (e.g. %s and so on)" % ", ".join(census["without_provenance"][:3])) if census["without_provenance"] else ""))
 
 def make_tampered_oracle_root(tmp_root, source=None, mode="sha"):
     source = source or iter_provenance_files()[0]
