@@ -15,7 +15,7 @@
 
 **Blocked by:** 13, 20, 21, 22
 
-**Status:** ready-for-agent
+**Status:** claimed（2026-10-04 派工：分支 `t23-contract-no-cjk-literal-judge`，工作树 `.dsh/wt/wt-noCJK`）
 
 - [ ] 往 src 里塞一个字面量中文时红，红里点名文件与那一行
 - [ ] 把 allowlist 里任意一条翻成英文时红（那条变成空条目）
