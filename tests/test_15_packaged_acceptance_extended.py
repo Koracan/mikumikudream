@@ -375,7 +375,7 @@ class TheCounterProofSetTest(unittest.TestCase):
                 handle.write("off\n")
 
         self.assert_red_then_green(
-            ship_off, ["偏好开关默认必须是开"],
+            ship_off, ["the preference switch has to default to on"],
             lambda tree: check_portable.check_control_port_in_purified_env(tree))
 
     def test_proof_6_a_reading_that_is_a_key_is_red(self):
