@@ -274,7 +274,7 @@ class ProfileVersionTest(ProfileCase):
         self.assertIn("preroll: blend_steps=20 hold_steps=200", data["_stdout"])
         for key in ("name", "schema", "version", "origin", "named_file", "frame_rate", "substeps_default",
                     "substeps_allowed", "gravity", "preroll"):
-            self.assertIn(key, data["profile"], "profile 块里少了与其余参数并列的那一项：%s" % key)
+            self.assertIn(key, data["profile"], "the profile block is missing the entry that must sit beside the other parameters: %s" % key)
         self.assertEqual(data["profile"]["preroll"], {"blend_steps": 20, "hold_steps": 200})
         # 反证：换一份 profile（这里用关闭值 0 + 0，重锚前它就是仓库那份），两条通道里的数都必须跟着变
         # —— 这条判据不是空转，而且"两条通道都能读出 0 + 0"这件事本身也是关闭值仍然可达的证据。
@@ -341,7 +341,7 @@ class SubstepsTest(ProfileCase):
                 self.assertEqual(data["run"]["substeps"], n)
                 self.assertEqual(data["run"]["steps"], expected_steps(30, n))
                 self.assertNotIn("start_frame_substeps_skipped", data["run"],
-                                 "起始帧不再有「跳过」这一栏：记账就是 frames x N（实测 %r）" % (data["run"],))
+                                 "the starting frame no longer has a 'skipped' column: the accounting is frames x N (measured %r)" % (data["run"],))
                 self.assertAlmostEqual(data["run"]["step_seconds"], 1.0 / (30.0 * n), places=9)
                 self.assertEqual(data["run"]["dt_text"], "1/(30*%d)" % n)
                 self.assertIn("steps_expected=%d" % (30 * n), data["_stdout"])
