@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import os
 import re
 import subprocess
@@ -143,12 +145,21 @@ def gui_environment():
     return _ENVIRONMENT
 
 
-# 命令行逐字一样的请求只起一次进程，这本账只在模块内共享。
+# 命令行逐字一样的请求只起一次进程，这本账只在模块内共享（票 18 第 1 项）。
 # 键里带上注入与平台：注入是判据的自变量，换了就是另一次实验。
-# 落产物 / 截图的请求不进账：第二次调用要的是**新产物**，不是上一次那一个。
+# 落产物 / 截图 / 写文件 / **驱动 op** / **读真夹具** 的请求不进账：第二次调用要的是**新产物**
+# 或**另一串 op**，不是上一次那一个。`--op` 也在名单里 —— 探针那一串 op 就是要真跑一遍的那件事；
+# `--model` / `--motion` 在名单里 —— 带真夹具的会话每次都是另一次实验（帧号、缓存状态都不同）。
 PRODUCT_MODES = ("--shot", "--screenshot", "--viewport-dump", "viewport_dump",
-                 "timeline_dump", "gizmo_dump", "--project-save")
+                 "timeline_dump", "gizmo_dump", "--project-save", "--project-write-motion",
+                 "--project-write-graph", "--ik-graph-out", "--script", "--op",
+                 "--model", "--motion", "--camera")
 SAME_COMMAND = {}
+
+
+def produces_product(argv):
+    """这一次调用会不会落产物 / 改状态 / 驱动一串 op（那样就不能复用上一次的读数）。"""
+    return any(arg in PRODUCT_MODES for arg in argv)
 
 
 def launch_key(program, argv, env):

@@ -21,6 +21,8 @@
 两个方向都判：帮助里起行的名字必须被收下（抓"帮助对用户说了谎"），注册表声明的参数必须
 在**它那条入口**的帮助里起行（抓"声明漂了、帮助没跟上"）。多出来的每一条都点名。
 """
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import os
 import re
 import sys

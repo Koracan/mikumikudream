@@ -20,6 +20,8 @@
 目录没读到 / key 不在目录里 ⇒ 渲染 key 本身（永远不空、不崩），并且状态栏那一格看得出来；
 状态栏那一格**点一下就换语言**，窗口标题 / 菜单 / 面板标题 / 动作文本立刻重画（同一次进程里）。
 """
+# WINDOW-MODULE: 本模块起窗口进程，所以它在 tests/run_all.py 的 WINDOW_COLD_START_BUDGETS 里有一笔预算。
+#   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import os
 import re
 import subprocess

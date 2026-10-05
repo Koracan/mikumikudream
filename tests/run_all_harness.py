@@ -43,8 +43,8 @@ def trivial_module(cases=1, pid=False, sleep=0.0):
 
 
 def without_registries(text):
-    """假仓库里没有本仓名单上那些模块：两张表清空（它们钉的是本仓的 tests/ 目录）。"""
-    for name in ("FULL_TIER_ONLY", "PACKAGE_STAGE_CONSUMERS"):
+    """假仓库里没有本仓名单上那些模块：这三张表清空（它们钉的是本仓的 tests/ 目录）。"""
+    for name in ("FULL_TIER_ONLY", "PACKAGE_STAGE_CONSUMERS", "WINDOW_COLD_START_BUDGETS"):
         if "%s = {}" % name in text:
             continue
         text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)
@@ -84,11 +84,22 @@ def fake_ninja_env(repo, targets, deps=None):
     return {"MMDM_NINJA": wrapper, "FAKE_NINJA_GRAPH": graph}
 
 
+def render_registry_value(value):
+    """名单的值原样写进副本：字符串照旧，元组写成 Python 字面量。
+
+    窗口冷启预算那张表的值是 (预算, 理由)，所以这里不能一律套引号 —— 套上就成字符串，
+    runner 里 unpack 就炸（判据红在一个与被测行为无关的地方）。
+    """
+    if isinstance(value, tuple):
+        return "(%s)" % ", ".join(repr(item) for item in value)
+    return '"%s"' % value
+
+
 def apply_registry(text, table, mapping):
     """把一张真的名单装回假仓库的 runner 副本里（判据要的是名单本身在起作用）。"""
     body = "%s = {}" % table
     assert body in text, "副本里没有空的 %s" % table
-    filled = "%s = {\n" % table + "".join('    "%s": "%s",\n' % (key, value)
+    filled = "%s = {\n" % table + "".join('    "%s": %s,\n' % (key, render_registry_value(value))
                                           for key, value in mapping.items()) + "}"
     return text.replace(body, filled, 1)
 
@@ -185,8 +196,18 @@ def module_text(body, name):
     return ""
 
 
+ELAPSED_FIELD = re.compile(r"(?<==)\s*[0-9.]+s\b")
+JOBS_FIELD = re.compile(r"(?<=jobs=)\d+")
+
+
 def normalise(body):
-    """去掉头、每个 [WORKER] / [STAGE] 行与转录里的耗时行 —— 剩下的应当与并行度无关。"""
+    """去掉头、每个 [WORKER] 行、**所有耗时字段**与**并发度那一格** —— 剩下的应当与并行度无关。
+
+    与并行度一起变的就三样：每个模块的 `[WORKER]` 整行（pid / 耗时）、`[RUN]` / `[MODULE]` /
+    `[CASE]` 行里的 `elapsed=` 那一格，以及 `[RUN]` 上的 `jobs=`（那是**实际**并发度，
+    不是用例集合的一部分 —— 它是旋钮，判据比的是结论）。转录里 unittest 自己的
+    “Ran N tests in …s” 同样与并行度无关地要去掉。
+    """
     lines = []
     in_header = True
     for line in body.splitlines():
@@ -198,5 +219,5 @@ def normalise(body):
             continue
         if re.match(r"^Ran \d+ tests? in ", line):
             continue
-        lines.append(line)
+        lines.append(JOBS_FIELD.sub("<jobs>", ELAPSED_FIELD.sub("<elapsed>", line)))
     return lines
