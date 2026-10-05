@@ -29,34 +29,34 @@ FileDialogRequest file_dialog_request(FileDialogKind kind) {
     request.kind = kind;
     switch (kind) {
         case FileDialogKind::ImportPmxVmd:
-            request.what = "导入 PMX / VMD";
+            request.what = "Import PMX / VMD";
             request.caption = "导入 PMX · VMD（PMX 模型或 VMD 动作）";
             request.filter =
                 "模型 / 动作 (*.pmx *.vmd);;PMX 模型 (*.pmx);;VMD 动作 (*.vmd);;全部文件 (*)";
             break;
         case FileDialogKind::OpenModel:
-            request.what = "导入 PMX / VMD：打开模型";
+            request.what = "Import PMX / VMD: open a model";
             request.caption = "打开 PMX 模型";
             request.filter = "PMX 模型 (*.pmx);;全部文件 (*)";
             break;
         case FileDialogKind::OpenMotion:
-            request.what = "导入 PMX / VMD：打开动作";
+            request.what = "Import PMX / VMD: open a motion";
             request.caption = "打开 VMD 动作";
             request.filter = "VMD 动作 (*.vmd);;全部文件 (*)";
             break;
         case FileDialogKind::OpenProject:
-            request.what = "打开工程";
+            request.what = "Open Project";
             request.caption = "打开工程文件";
             request.filter = "工程文件 (*.project.json *.json);;全部文件 (*)";
             break;
         case FileDialogKind::SaveProject:
-            request.what = "保存工程";
+            request.what = "Save Project";
             request.caption = "保存工程文件";
             request.filter = "工程文件 (*.project.json *.json);;全部文件 (*)";
             request.suggested = "未命名.project.json";
             break;
         case FileDialogKind::ExportBakedVmd:   // 保存类：默认文件名由调用方按模型名给
-            request.what = "导出烘焙 VMD";
+            request.what = "Export Baked VMD";
             request.caption = "导出烘焙 VMD（产物是一个 .vmd）";
             request.filter = "VMD 动作 (*.vmd);;全部文件 (*)";
             request.suggested = "未命名_baked.vmd";
@@ -85,30 +85,30 @@ bool file_dialog_answer_is_usable(const FileDialogRequest &request, const std::s
                                   std::string *error) {
     const QFileInfo info(QString::fromUtf8(path.c_str()));
     const auto fail = [&](const std::string &why) {
-        if (error != nullptr) *error = "[FAIL] 文件对话框（" + request.what + "）：" + why;
+        if (error != nullptr) *error = "[FAIL] file dialog (" + request.what + "): " + why;
         return false;
     };
     if (is_save_kind(request.kind)) {
         const QDir parent = info.absoluteDir();
         if (!parent.exists()) {
-            return fail("要写进去的**目录**不存在：" + quote(parent.absolutePath().toStdString()) +
-                        "（目标 " + quote(path) +
-                        "）—— 先建目录再存；这一层**不**替你建目录，也**不留**下半个文件。");
+            return fail("the DIRECTORY to write into does not exist: " + quote(parent.absolutePath().toStdString()) +
+                        " (target " + quote(path) +
+                        ") - create the directory first, then save; this layer does NOT create the directory for you and leaves NO half file behind.");
         }
         if (info.exists() && info.isDir()) {
-            return fail("目标 " + quote(path) +
-                        " 已经是一个**目录**，写不进去 —— 换一个文件名（这一层不猜你要写哪一个）。");
+            return fail("the target " + quote(path) +
+                        " is already a DIRECTORY, cannot write into it - choose another file name (this layer does not guess which one you meant).");
         }
         return true;
     }
     if (!info.exists()) {
-        return fail("选的文件**不存在**：" + quote(path) + " —— " +
+        return fail("the chosen file does not exist: " + quote(path) + " - " +
                     quote(info.absolutePath().toStdString()) +
-                    " 里没有这个名字（打错了？文件被挪走了？）。换一个存在的文件；"
-                    "$MMDM_FILE_DIALOG_ANSWERS 注入进来的路径也要真的在盘上。");
+                    " has no file with that name (typo? the file was moved?). Choose a file that exists;"
+                    " a path injected through $MMDM_FILE_DIALOG_ANSWERS must really be on disk too.");
     }
     if (!info.isFile()) {
-        return fail(quote(path) + " 不是普通文件（是个目录？）—— 换一个文件（不许拿目录冒充模型 / 动作 / 工程）。");
+        return fail(quote(path) + " is not a regular file (is it a directory?) - choose a file (a directory may not pass itself off as a model / motion / project).");
     }
     return true;
 }
@@ -130,14 +130,14 @@ FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *a
         result.notes.push_back(note);
     } else if (platform_cannot_show_dialogs()) {
         result.source = "offscreen";
-        result.error = "[FAIL] 文件对话框（" + request.what +
-                       "）：要一个**真**文件对话框，可是现在是**无头**（platform=" +
+        result.error = "[FAIL] file dialog (" + request.what +
+                       "): a REAL file dialog is required, but this is HEADLESS (platform=" +
                        QGuiApplication::platformName().toStdString() +
-                       "）—— 无头下**绝不**弹模态框（没有人可点，QFileDialog 会永远等下去，"
-                       "那会变成「挂住」而不是一个有结论的红），也**不假装**用户取消了。要驱动这条路："
-                       "① 无头判据设 $MMDM_FILE_DIALOG_ANSWERS=<path>[;<path>...] 注入答案"
-                       "（唯一入口是 FileDialogAnswers）；② 真窗口（set QT_QPA_PLATFORM=windows）"
-                       "下这一项会弹真 QFileDialog。";
+                       ") - under a headless platform a modal dialog is NEVER shown (nobody can click it and QFileDialog would wait forever,"
+                       " which would turn into a hang rather than a red with a verdict), and the user is NOT pretended to have cancelled. To drive this path:"
+                       " 1) a headless test sets $MMDM_FILE_DIALOG_ANSWERS=<path>[;<path>...] to inject the answers"
+                       " (the only entry point is FileDialogAnswers); 2) under a real window (set QT_QPA_PLATFORM=windows)"
+                       " this one shows a real QFileDialog.";
         result.report = report_line(request, result.source, std::string());
         return result;
     } else {
@@ -152,9 +152,9 @@ FileDialogResult ask_file(const FileDialogRequest &request, FileDialogAnswers *a
         }
         if (chosen.isEmpty()) {
             result.source = "cancel";
-            result.error = "[FAIL] 文件对话框（" + request.what +
-                           "）：真对话框里**没有**拿到路径（用户取消了）—— **点名**说清楚，"
-                           "不假装成功（与注入队列那条规矩同源：不把「没反应」当成绿）。";
+            result.error = "[FAIL] file dialog (" + request.what +
+                           "): the real dialog produced NO path (the user cancelled) - say so by name,"
+                           " never pretend it succeeded (same rule as the injected queue: no-response is not green).";
             result.report = report_line(request, result.source, std::string());
             return result;
         }

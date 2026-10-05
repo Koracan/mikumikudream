@@ -52,13 +52,13 @@ bool write_text_file(const QString &path, const std::string &text, std::string *
     const QString absolute = QFileInfo(path).absoluteFilePath();
     std::ofstream out(absolute.toStdString(), std::ios::binary | std::ios::trunc);
     if (!out) {
-        *error = "[FAIL] viewport: 打不开输出文件 '" + absolute.toStdString() + "'（写不进去）";
+        *error = "[FAIL] viewport: cannot open the output file '" + absolute.toStdString() + "' (cannot write into it)";
         return false;
     }
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
     out.flush();
     if (!out) {
-        *error = "[FAIL] viewport: 写 '" + absolute.toStdString() + "' 失败（可能盘满 / 只读）";
+        *error = "[FAIL] viewport: writing '" + absolute.toStdString() + "' failed (disk full / read-only?)";
         return false;
     }
     return true;
@@ -76,7 +76,7 @@ bool prepare_scene(const ViewportArgs &args, ViewportScene *scene) {
     print_scene_log(*scene);
     if (!scene->ok) {
         std::fprintf(stderr, "%s\n", scene->error.c_str());
-        std::fprintf(stderr, "[FAIL] gui viewport: 数据路径建不起来（上面点名了原因）\n");
+        std::fprintf(stderr, "[FAIL] gui viewport: the data path cannot be built (the reason is named above)\n");
         std::fflush(stderr);
         return false;
     }
@@ -138,8 +138,8 @@ void print_backend_notes(const ViewportArgs &args) {
     const std::string env_error = rhi_environment_error(args.request.api);
     if (!env_error.empty()) {
         std::printf("[WARN] %s\n", env_error.c_str());
-        std::printf("[WARN] （viewport_dump 不建 RHI，所以这份数据不受影响；"
-                    "但上面那条会拦住 viewport_render / 裸窗口的启动。）\n");
+        std::printf("[WARN] (viewport_dump builds no RHI, so this data is unaffected;"
+                    " but the one above stops viewport_render / the bare window from starting.)\n");
     }
 }
 
@@ -149,19 +149,19 @@ FramebufferShot save_framebuffer_png(const QImage &image, const QString &path,
                                           const QString &flag) {
     FramebufferShot outcome;
     if (path.isEmpty()) {
-        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8(" 没有给输出路径");
+        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8(" no output path given");
         return outcome;
     }
     if (image.isNull() || image.width() <= 0 || image.height() <= 0) {
         outcome.failure = QString::fromUtf8(
-            "[FAIL] ") + flag + QString::fromUtf8("：grabFramebuffer() 给的是空图（RHI 没把视口画出来？）");
+            "[FAIL] ") + flag + QString::fromUtf8(": grabFramebuffer() returned an empty image (the RHI did not draw the viewport?)");
         return outcome;
     }
     const QImage converted = image.convertToFormat(QImage::Format_ARGB32);
     QByteArray bytes;
     QBuffer buffer(&bytes);
     if (!buffer.open(QIODevice::WriteOnly) || !converted.save(&buffer, "PNG")) {
-        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8("：PNG 编码失败");
+        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8(": PNG encoding failed");
         return outcome;
     }
     buffer.close();
@@ -170,13 +170,13 @@ FramebufferShot save_framebuffer_png(const QImage &image, const QString &path,
     const QString display = QDir::toNativeSeparators(absolute);
     QSaveFile file(absolute);
     if (!file.open(QIODevice::WriteOnly)) {
-        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8("：写不进去 %1（%2）")
+        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8(": cannot write %1 (%2)")
                               .arg(display, file.errorString());
         return outcome;
     }
     if (file.write(bytes) != static_cast<qint64>(bytes.size()) || !file.commit()) {
         file.cancelWriting();
-        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8("：写不进去 %1（%2；半成品已丢弃）")
+        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8(": cannot write %1 (%2; the half product has been discarded)")
                               .arg(display, file.errorString());
         return outcome;
     }
@@ -184,7 +184,7 @@ FramebufferShot save_framebuffer_png(const QImage &image, const QString &path,
     QFile readback(absolute);
     if (!readback.open(QIODevice::ReadOnly)) {
         QFile::remove(absolute);
-        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8("：产物读不回来 %1（%2）")
+        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8(": the product cannot be read back %1 (%2)")
                               .arg(display, readback.errorString());
         return outcome;
     }
@@ -192,7 +192,7 @@ FramebufferShot save_framebuffer_png(const QImage &image, const QString &path,
     readback.close();
     if (on_disk.size() != bytes.size()) {
         QFile::remove(absolute);
-        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8("：产物不完整 %1").arg(display);
+        outcome.failure = QString::fromUtf8("[FAIL] ") + flag + QString::fromUtf8(": the product is incomplete %1").arg(display);
         return outcome;
     }
     QSet<QRgb> seen;
@@ -357,7 +357,7 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
             std::fprintf(stderr, "%s", probe.failure.c_str());
             if (!probe.failure.empty() && probe.failure.back() != '\n') std::fprintf(stderr, "\n");
             std::fprintf(stderr,
-                         "[FAIL] gui rhi probe: 请求的后端 '%s' 没有通过判定（见上面逐条点名）\n",
+                         "[FAIL] gui rhi probe: the requested backend '%s' did not pass the verdict (see the ones named above, one by one)\n",
                          args.request.name.c_str());
             std::fflush(stderr);
             return 1;
@@ -376,7 +376,7 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
     Viewport *viewport = window.viewport();
     if (viewport == nullptr) {
         std::fprintf(stderr,
-                     "[FAIL] gui viewport render: 主窗口里找不到 objectName=mmdm_viewport 的视口控件\n");
+                     "[FAIL] gui viewport render: no viewport widget with objectName=mmdm_viewport in the main window\n");
         return 1;
     }
     viewport->set_rhi_policy(args.request, /*enforce=*/true);
@@ -400,18 +400,18 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
         const std::string failure =
             (report.attempted || !report.failure.empty())
                 ? report.failure
-                : std::string("[FAIL] gui viewport render: initialize() 到超时都没被调用 —— 平台 ") +
+                : std::string("[FAIL] gui viewport render: initialize() was never called before the timeout - the top-level window of platform ") +
                       QGuiApplication::platformName().toStdString() +
-                      " 的顶层窗口根本没有 RHI（offscreen 平台插件没有 RhiBasedRendering 能力就是这种："
-                      "QRhiWidget 在 ensureRhi() 拿不到 rhi() 时直接失败返回，我们的钩子一次都没进）。"
-                      "请求后端 " +
-                      args.request.name + "（来源 " + args.request.source + "）。 " +
+                      " has no RHI at all (that is what an offscreen platform plugin without the RhiBasedRendering capability looks like:"
+                      " QRhiWidget fails and returns as soon as ensureRhi() gets no rhi(), and our hook never ran once)."
+                      " requested backend " +
+                      args.request.name + " (source " + args.request.source + "). " +
                       rhi_environment_report();
         std::fprintf(stderr, "%s", failure.c_str());
         if (!failure.empty() && failure.back() != '\n') std::fprintf(stderr, "\n");
         std::fprintf(stderr,
-                     "[FAIL] gui viewport render: 后端断言没过 ⇒ 视口**一个像素都没画**（rc=1；"
-                     "请求 %s，来源 %s）\n",
+                     "[FAIL] gui viewport render: the backend assertion did not hold => the viewport drew NOT ONE PIXEL (rc=1;"
+                     " requested %s, source %s)\n",
                      args.request.name.c_str(), args.request.source.c_str());
         std::fflush(stderr);
         return 1;
@@ -426,7 +426,7 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
             std::fprintf(stderr, "%s\n", error.c_str());
             return 1;
         }
-        std::printf("[INFO] gui viewport render: 同一份数据也写到了 %s（bytes=%zu）\n",
+        std::printf("[INFO] gui viewport render: the same data was also written to %s (bytes=%zu)\n",
                     QDir::toNativeSeparators(QFileInfo(args.dump_path).absoluteFilePath())
                         .toStdString()
                         .c_str(),
@@ -439,7 +439,7 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
             save_framebuffer_png(image, args.shot_path, QString::fromUtf8("the --shot parameter"));
         if (!shot.ok) {
             std::fprintf(stderr, "%s\n", shot.failure.toStdString().c_str());
-            std::fprintf(stderr, "[FAIL] gui viewport render: 截图失败（渲染本身是好的，见上一行）\n");
+            std::fprintf(stderr, "[FAIL] gui viewport render: the screenshot failed (the rendering itself is fine, see the previous line)\n");
             return 1;
         }
         std::printf("%s\n", shot.line.toStdString().c_str());
@@ -453,9 +453,9 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
                 std::to_string(static_cast<double>(viewport->width()) /
                                std::max(1, viewport->height()))
                     .c_str());
-    std::printf("[INFO] gui viewport render: 上传指纹来自 ViewportScene::instances[i].vertices/indices "
-                "这两个 vector 本身（上传之后按同一批字节再算一次）⇒ 与 viewport_dump 的 "
-                "fingerprint 逐字相同才是「同一份数据」。\n");
+    std::printf("[INFO] gui viewport render: the upload fingerprint comes from the ViewportScene::instances[i].vertices/indices"
+    " vectors themselves (recomputed over the same batch of bytes after the upload) => being byte-for-byte identical to the"
+    " fingerprint of viewport_dump is what means one and the same data.\n");
     std::fflush(stdout);
     return 0;
 }

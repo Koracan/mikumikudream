@@ -399,7 +399,7 @@ class FailurePathsTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "没有模型就 frame:10 必须 rc 非零：\n%s" % blob)
         self.assertIn("frame:10", blob, blob)
-        self.assertIn("还没有会话", blob, blob)
+        self.assertIn("there is no session yet", blob, blob)
         self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0", blob)
 
     def test_an_out_of_range_frame_is_refused_and_the_cursor_does_not_move(self):
@@ -407,8 +407,8 @@ class FailurePathsTest(unittest.TestCase):
                          "frame:%d" % (FIXTURE_END + 1))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("第 %d 帧不在" % (FIXTURE_END + 1), blob, blob)
-        self.assertIn("越界的擦洗不许静默夹取", blob, blob)
+        self.assertIn("frame %d is not in" % (FIXTURE_END + 1), blob, blob)
+        self.assertIn("must not be silently clamped", blob, blob)
         last = steps(proc)[-1]
         self.assertEqual(last["ok"], "0", last["raw"])
         self.assertEqual(last["state_fields"]["frame"], "0", "越界的擦洗把游标动了：%s" % last["raw"])
@@ -417,7 +417,7 @@ class FailurePathsTest(unittest.TestCase):
         proc = run_probe("open-model:" + FIXTURE_MODEL, "undo")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("没有可撤销的一步", blob, blob)
+        self.assertIn("there is nothing to ", blob, blob)
         last = steps(proc)[-1]
         self.assertEqual(last["state_fields"]["undo_depth"], "0", last["raw"])
         self.assertEqual(last["state_fields"]["undo_cursor"], "0", last["raw"])
@@ -426,7 +426,7 @@ class FailurePathsTest(unittest.TestCase):
         proc = run_probe("open-model:" + FIXTURE_MODEL, "select:%d" % (FIXTURE_BONES + 5))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("只有 %d 根骨" % FIXTURE_BONES, blob, blob)
+        self.assertIn(" has only %d bones" % FIXTURE_BONES, blob, blob)
         self.assertEqual(steps(proc)[-1]["state_fields"]["selected_bone"], "-1", blob)
 
     def test_an_unknown_op_is_refused_by_name_at_parse_time(self):
@@ -434,8 +434,8 @@ class FailurePathsTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, "未知 op 文本 = 解析期拒绝（rc=2）：\n%s" % blob)
         self.assertIn("bogus-op:text", blob, blob)
-        self.assertIn("认不出来", blob, blob)
-        self.assertIn("trigger:<动作稳定名>", blob, "报错里要给出语法：\n%s" % blob)
+        self.assertIn("is not recognised", blob, blob)
+        self.assertIn("trigger:<action stable name>", blob, "报错里要给出语法：\n%s" % blob)
 
     def test_an_unknown_action_name_is_refused_by_name(self):
         proc = run_raw("window_probe", "--op", "trigger:mmdm_action_no_such_action")
@@ -479,9 +479,9 @@ class FileDialogInjectionTest(unittest.TestCase):
                          env={"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MODEL + ";" + FIXTURE_MOTION})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("[INFO] 文件对话框注入：", blob, blob)
-        self.assertIn("第 1/2 个答案", blob, blob)
-        self.assertIn("第 2/2 个答案", blob, blob)
+        self.assertIn("[INFO] file dialog injection:", blob, blob)
+        self.assertIn("answer 1/2 of", blob, blob)
+        self.assertIn("answer 2/2 of", blob, blob)
         self.assertEqual(one_step(proc, 0)["state_fields"]["model"], FIXTURE_MODEL_NAME, blob)
         self.assertEqual(one_step(proc, 1)["state_fields"]["has_motion"], "1", blob)
         for step in steps(proc):
@@ -491,8 +491,8 @@ class FileDialogInjectionTest(unittest.TestCase):
         proc = run_probe("open-model:", env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, "队列空必须是**拒绝**（rc 非零）：\n%s" % blob)
-        self.assertIn("答案队列**空了**", blob, blob)
-        self.assertIn("不许静默当成「用户取消了」", blob, blob)
+        self.assertIn("is EMPTY", blob, blob)
+        self.assertIn("silently taken for the user cancelling", blob, blob)
         self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0", blob)
 
     def test_without_an_injection_the_dialog_is_a_named_refusal(self):
@@ -501,7 +501,7 @@ class FileDialogInjectionTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", blob,
                       "没注入时要**点名**那条注入通道（无头下 QFileDialog 会永远等下去）：\n%s" % blob)
-        self.assertIn("没有", blob, blob)
+        self.assertIn("nobody can click it", blob, blob)
 
 
 

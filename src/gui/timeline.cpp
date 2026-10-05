@@ -37,13 +37,13 @@ bool write_binary_file(const std::string &path, const void *data, std::size_t si
     const std::filesystem::path fs_path = std::filesystem::u8path(path);
     std::ofstream stream(fs_path, std::ios::binary | std::ios::trunc);
     if (!stream) {
-        if (error != nullptr) *error = "打不开输出文件 '" + path + "'（写不进去）";
+        if (error != nullptr) *error = "cannot open the output file '" + path + "' (cannot write into it)";
         return false;
     }
     if (size != 0) stream.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
     stream.flush();
     if (!stream) {
-        if (error != nullptr) *error = "写 '" + path + "' 失败（盘满 / 只读？）";
+        if (error != nullptr) *error = "writing '" + path + "' failed (disk full / read-only?)";
         return false;
     }
     return true;
@@ -470,11 +470,11 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
     out.top_before = undo_stack_.top_serialized();
 
     const UndoEntry *entry = undo_direction ? undo_stack_.entry_above() : undo_stack_.entry_below();
-    const std::string action = undo_direction ? "撤销" : "重做";
+    const std::string action = undo_direction ? "undo" : "redo";
     if (entry == nullptr) {
-        out.problem = std::string("撤销栈：没有可") + action + "的一步（depth=" + std::to_string(out.depth_before) +
-                      "，cursor=" + std::to_string(out.cursor_before) +
-                      "）。注意：撤销的是**编辑**（一次手势 = 一步），擦洗不进栈 —— 擦洗之后栈当然还是原样";
+        out.problem = std::string("undo stack: there is nothing to ") + action + " (depth=" + std::to_string(out.depth_before) +
+                      ", cursor=" + std::to_string(out.cursor_before) +
+                      "). Note: what is undone is an EDIT (one gesture = one step), and scrubbing does not go on the stack - so after a scrub the stack is of course unchanged";
         out.depth_after = out.depth_before;
         out.cursor_after = out.cursor_before;
         out.top_after = out.top_before;
@@ -503,19 +503,19 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
             out.graph_problem = seam.ok ? std::string() : seam.problem;
             out.graph_restored = seam.ok;
             if (!seam.ok) {
-                out.problem = std::string("撤销栈：") + action + "在恢复第 " + std::to_string(step + 1) + "/" +
-                              std::to_string(count) + " 条 delta（**图那一半**）时被拒绝（算子 '" +
-                              seam.operator_name + "' status=" + seam.status + "）：" + seam.problem +
-                              "。游标**不动**（这一步没做成）；已经生效的那几条如实留在数据里";
+                out.problem = std::string("undo stack: ") + action + " was refused while restoring the " + std::to_string(step + 1) + "/" +
+                              std::to_string(count) + "-th delta (the graph half) (operator '" +
+                              seam.operator_name + "' status=" + seam.status + "): " + seam.problem +
+                              ". The cursor does NOT move (this step did not happen); the ones already applied stay in the data truthfully";
                 break;
             }
             if (step + 1 == count) out.ok = true;
             continue;
         }
         if (delta.kind != EditDeltaKind::BoneKey) {
-            out.problem = std::string("撤销栈：这条事务里有一条 delta 的种类没有恢复路径（kind=") +
-                          std::to_string(static_cast<int>(delta.kind)) + "）。" + action +
-                          "停在这里：**已经生效的那几条留在数据里**，本函数不假装原子";
+            out.problem = std::string("undo stack: one delta in this transaction has a kind with no restore path (kind=") +
+                          std::to_string(static_cast<int>(delta.kind)) + ")." + action +
+                          " stopping here: THE ONES ALREADY APPLIED STAY IN THE DATA, and this function does not pretend to be atomic";
             break;
         }
         const BoneKeyRestore restore = restore_target(delta.bone, undo_direction);
@@ -525,10 +525,10 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
         out.log = seam.log;
         if (!seam.ok) {
             out.restore_problem = seam.problem;
-            out.problem = std::string("撤销栈：") + action + "在恢复第 " + std::to_string(step + 1) + "/" +
-                          std::to_string(count) + " 条 delta 时被拒绝（算子 '" + seam.operator_name + "' status=" +
-                          seam.status + "）：" + seam.problem +
-                          "。游标**不动**（这一步没做成）；已经生效的那几条如实留在数据里";
+            out.problem = std::string("undo stack: ") + action + " was refused while restoring the " + std::to_string(step + 1) + "/" +
+                          std::to_string(count) + " deltas (operator '" + seam.operator_name + "' status=" +
+                          seam.status + "): " + seam.problem +
+                          ". The cursor does NOT move (this step did not happen); the ones already applied stay in the data truthfully";
             break;
         }
         if (step + 1 == count) out.ok = true;
@@ -545,11 +545,11 @@ UndoOutcome TimelineSession::redo_or_undo(bool undo_direction) {
     out.top_after = undo_stack_.top_serialized();
     out.graph_sha256_after = ik_graph_sha256();
     out.digest_after = edit_digest();
-    log_.push_back(std::string("[INFO] timeline: ") + action + " '" + out.label + "' 的图那一半：sha256 " +
+    log_.push_back(std::string("[INFO] timeline: ") + action + " '" + out.label + "' graph half: sha256 " +
                    (out.graph_sha256_before.empty() ? std::string("absent") : out.graph_sha256_before) + " -> " +
                    (out.graph_sha256_after.empty() ? std::string("absent") : out.graph_sha256_after) +
-                   "（经算子恢复=" + (out.graph_restored ? "true" : "false") +
-                   (out.graph_problem.empty() ? std::string() : ("，点名：" + out.graph_problem)) + "）");
+                   " (restored through the operator=" + (out.graph_restored ? "true" : "false") +
+                   (out.graph_problem.empty() ? std::string() : (", named:" + out.graph_problem)) + ")");
     return out;
 }
 
@@ -623,13 +623,13 @@ bool TimelineSession::set_ik_graph_text(const std::string &text, std::string *er
     IkConstraintGraph graph;
     std::string parse_error;
     if (!ik_constraint_graph_from_text(text, graph, parse_error)) {
-        return fail("约束图解析不了（**唯一**解析器说：" + parse_error + "）");
+        return fail("the constraint graph does not parse (the SINGLE parser says:" + parse_error + ")");
     }
-    if (scene_.models.empty()) return fail("会话里还没有模型实例：约束图必须与模型对账（骨名/骨数）");
+    if (scene_.models.empty()) return fail("the session has no model instance yet: the constraint graph must be reconciled against the model (bone names / bone count)");
     std::string match_error;
     if (!ik_constraint_graph_matches_model(graph, scene_.models[0], match_error)) {
-        return fail("约束图与模型对不上（" + match_error +
-                    "）—— 把 A 的图套到 B 上会静默改坏 B 的动作，所以这里拒绝装载");
+        return fail("the constraint graph does not match the model (" + match_error +
+                    ") - putting A's graph onto B would silently corrupt B's motion, so loading is refused here");
     }
     ik_graph_ = std::move(graph);
     has_ik_graph_ = true;
@@ -690,12 +690,12 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     };
 
     if (request.model_path.empty() && request.project_load_path.empty()) {
-        return fail("时间轴需要 --model <pmx>：骨/顶点指纹来自求值器自己的蒙皮结果，没有模型就没有数据"
-                    "（或者用 --project-load <file.json> 从一个工程文件打开）");
+        return fail("the timeline needs --model <pmx>: the bone/vertex fingerprints come from the evaluator's own skinning result, and without a model there is no data"
+        " (or open a session from a project file with --project-load <file.json>)");
     }
     if (request.start_frame < 0) {
-        return fail("--start 不许是负数（时间轴是整数帧，起始帧 " +
-                    std::to_string(request.start_frame) + "）");
+        return fail("--start must not be negative (the timeline is integer frames, the start frame " +
+                    std::to_string(request.start_frame) + ")");
     }
 
     ModelInstance model;
@@ -707,23 +707,23 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         std::vector<std::uint8_t> document_bytes;
         std::string read_error;
         if (!nanoem_support::read_binary_file(request.project_load_path, document_bytes, read_error)) {
-            return fail("读不了工程文件 '" + request.project_load_path + "'：" + read_error);
+            return fail("cannot read the project file '" + request.project_load_path + "':" + read_error);
         }
         const std::string document_text(document_bytes.begin(), document_bytes.end());
         std::string document_error;
         if (!project_read(document_text, &project_, &document_error)) {
-            return fail("工程文件 '" + request.project_load_path + "' 用不了：" + document_error);
+            return fail("the project file '" + request.project_load_path + "' cannot be used:" + document_error);
         }
         project_.project_path = request.project_load_path;
         if (project_.models.size() > 1) {
-            return fail("工程文件里有 " + std::to_string(project_.models.size()) +
-                        " 个模型实例：多实例不在本票的范围内（会话是单实例形状，ctx.active_model 恒 0）"
-                        "—— 拒绝装载，免得静默只用第一条");
+            return fail("the project file has " + std::to_string(project_.models.size()) +
+                        " model instances: multiple instances are out of scope here (the session is single-instance, ctx.active_model is always 0)"
+                        "- loading is refused rather than silently using only the first one");
         }
         if (project_.fps != kTimelineFPS) {
-            return fail("工程文件里的 timeline.fps=" + std::to_string(project_.fps) +
-                        " 与本程序的时间基 " + std::to_string(kTimelineFPS) +
-                        " 不一致：帧号 -> 时刻只有一份实现，拒绝按别的 fps 解释这些帧号");
+            return fail("the timeline.fps= of the project file " + std::to_string(project_.fps) +
+                        " does not match the time base of this program " + std::to_string(kTimelineFPS) +
+                        ": there is one single implementation of frame number -> time, so interpreting these frame numbers by another fps is refused");
         }
         // 会话选项来自文件；唯一例外是调用方点名的 profile 覆盖（窗口的「物理预览」开关）：非空时 profile 用它、substeps 用本次运行带来的那一个。
         const bool profile_overridden = !request.profile_override.empty();
@@ -739,8 +739,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
             project_resolve_reference(request.project_load_path, project_.models[0].reference);
         std::string model_error;
         if (!load_model_file(model_path, model, model_error, &load_stats)) {
-            return fail("工程文件 '" + request.project_load_path + "' 的模型引用 '" +
-                        project_.models[0].reference + "'（解析成 '" + model_path + "'）读不了：" +
+            return fail("the project file '" + request.project_load_path + " of the model reference '" +
+                        project_.models[0].reference + "' (resolved to '" + model_path + "') cannot be read:" +
                         model_error);
         }
         model.transform = project_.models[0].transform;
@@ -756,14 +756,14 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         meta_.camera_keyframes = scene_.camera_keyframes.size();
         motion_frames = project_.end_record;
         project_record_end_ = project_.end_record;
-        meta_.log.push_back("[INFO] timeline: 工程文件 '" + request.project_load_path + "' 装载：format=" +
-                            project_.format + "；模型引用='" + project_.models[0].reference +
-                            "'（解析成 '" + model_path + "'）；动作**内嵌**：骨键 " +
-                            std::to_string(scene_.models[0].motion.bone_keyframe_count()) + " / 形态键 " +
-                            std::to_string(scene_.models[0].motion.morph_keyframe_count()) + " / 相机键 " +
+        meta_.log.push_back("[INFO] timeline: project file '" + request.project_load_path + "' loaded: format=" +
+                            project_.format + "; model reference='" + project_.models[0].reference +
+                            "' (resolved to '" + model_path + "'); the motion is EMBEDDED: bone keys " +
+                            std::to_string(scene_.models[0].motion.bone_keyframe_count()) + " / morph keys " +
+                            std::to_string(scene_.models[0].motion.morph_keyframe_count()) + " / camera keys " +
                             std::to_string(scene_.camera_keyframes.size()) +
-                            "；文件里的装载记录 end=" + std::to_string(project_.end_record) + " end_live=" +
-                            std::to_string(project_.end_live) + "（末帧是**派生量**：装载之后从键重算）");
+                            "; the load record in the file end=" + std::to_string(project_.end_record) + " end_live=" +
+                            std::to_string(project_.end_live) + " (the end frame is a DERIVED quantity: recomputed from the keys after loading)");
         // 引用的源动作解析得到才自检：拿不到就是「没有结论」，**不是**「通过了」。
         if (!project_.models[0].motion_source.empty()) {
             const std::string source_path =
@@ -784,35 +784,35 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                 carrier_.first_difference = reproduction.first_difference;
                 for (const std::string &text : reproduction.warnings) meta_.log.push_back("[WARN] vmd: " + text);
                 if (!reproduction.ok) {
-                    meta_.log.push_back("[WARN] motion_edit.carrier: 载体自检跑不完（重编码失败：" +
+                    meta_.log.push_back("[WARN] motion_edit.carrier: the carrier self-check cannot run to the end (re-encoding failed:" +
                                         reproduction.error +
-                                        "）⇒ 这份动作能不能逐字节复现**没有结论**（写回时也会如实这么说）");
+                                        ") => whether this motion reproduces byte for byte has NO VERDICT (the write-back says so too)");
                 } else if (reproduction.matches_source) {
                     meta_.log.push_back("[INFO] " + carrier_identical_text(carrier_));
                 } else {
                     meta_.log.push_back("[WARN] " + carrier_not_reproducible_text(carrier_));
-                    meta_.log.push_back("[WARN] timeline: 装载时的这条结论留在会话里（carrier），写回路径"
-                                        "会照念一遍 —— GUI **不**拒绝保存：把用户刚做的活弄没比「几个字节变了但"
-                                        "说清楚了」更糟（CLI 的 motion_set_key 对同一份文件是拒绝的，那是有意的"
-                                        "差别；GUI 侧那句点名由 src/gui/edit_seam.h 的"
-                                        "carrier_not_reproducible_text() 生成）。这里比的是**源动作文件**，"
-                                        "工程文件里内嵌的那份动作是它**编辑之后**的样子");
+                    meta_.log.push_back("[WARN] timeline: this verdict from loading stays in the session (carrier); the write-back path"
+                    " says it again verbatim - the GUI does NOT refuse to save: destroying what the user just did is worse than a few"
+                    " bytes changing while saying so clearly (the CLI motion_set_key does refuse on the same file, that is a deliberate"
+                    " difference; the naming on the GUI side is produced by"
+                    " carrier_not_reproducible_text() in src/gui/edit_seam.h). What is compared here is the SOURCE MOTION FILE,"
+                                        " and the motion embedded in the project file is that source AFTER the edits");
                 }
             } else {
                 carrier_.unchecked_reason =
-                    "源动作的引用 motion_source='" + project_.models[0].motion_source + "' 读不到（" +
-                    source_error + "）：它只是**诊断引用**（动作本身内嵌在工程文件里，不影响装载），" +
-                    "载体的可复现性**没有结论**（不是「通过了」）";
+                    "the source motion reference motion_source='" + project_.models[0].motion_source + "' cannot be read (" +
+                    source_error + "): it is only a DIAGNOSTIC reference (the motion itself is embedded in the project file and loading is unaffected)," +
+                    " the reproducibility of the carrier has NO VERDICT (it is not passed)";
                 meta_.log.push_back("[WARN] motion_edit.carrier: " + carrier_.unchecked_reason);
             }
         } else {
             carrier_.unchecked_reason =
-                "工程文件没有记源动作的引用（motion_source 为空）⇒ 载体自检**没有结论**（不是「通过了」）";
+                "the project file records no source motion reference (motion_source is empty) => the carrier self-check has NO VERDICT (it is not passed)";
             meta_.log.push_back("[INFO] timeline: " + carrier_.unchecked_reason);
         }
     } else {
         if (!load_model_file(request.model_path, model, load_error, &load_stats)) {
-            return fail("读不了模型 '" + request.model_path + "'：" + load_error);
+            return fail("cannot read model '" + request.model_path + "':" + load_error);
         }
         scene_.models.push_back(model);
     }
@@ -823,7 +823,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         std::string motion_error;
         if (!load_motion_file(request.motion_path, scene_.models[0], camera_motion, motion_error,
                               &motion_stats)) {
-            return fail("读不了动作 '" + request.motion_path + "'：" + motion_error);
+            return fail("cannot read motion '" + request.motion_path + "':" + motion_error);
         }
         motion_frames = static_cast<long long>(scene_.models[0].motion.max_frame);
         // 相机轨属场景、不属模型实例：模型动作里不该有相机帧是 MMD 的用法约定，相机是场景的。
@@ -839,7 +839,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                             " | morph keyframes " +
                             std::to_string(scene_.models[0].motion.morph_keyframe_count()) +
                             " | camera keyframes " + std::to_string(camera_motion.camera_keyframes.size()) +
-                            "（票 34：相机轨进**场景**（Scene::camera_keyframes）；视口与拾取都用它取样）");
+                            " (the camera track goes into the SCENE (Scene::camera_keyframes); the viewport and the pick both sample it)");
         //
         // 与 CLI 的 execute 同一份实现（把读进来的内部动作重新编码，与源文件原始字节逐字节比）。
         // 为什么在装载时做：那是**源文件**的性质（内部表示装不装得下这份动作），与用户后来编辑了什么无关；之后写回时照着念。
@@ -863,34 +863,34 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                     meta_.log.push_back("[WARN] vmd: " + text);
                 }
                 if (!reproduction.ok) {
-                    meta_.log.push_back("[WARN] motion_edit.carrier: 载体自检跑不完（重编码失败：" +
+                    meta_.log.push_back("[WARN] motion_edit.carrier: the carrier self-check cannot run to the end (re-encoding failed:" +
                                         reproduction.error +
-                                        "）⇒ 这份动作能不能逐字节复现**没有结论**（写回时也会如实这么说）");
+                                        ") => whether this motion reproduces byte for byte has NO VERDICT (the write-back says so too)");
                 } else if (reproduction.matches_source) {
                     meta_.log.push_back("[INFO] " + carrier_identical_text(carrier_));
                 } else {
                     meta_.log.push_back("[WARN] " + carrier_not_reproducible_text(carrier_));
-                    meta_.log.push_back("[WARN] timeline: 装载时的这条结论留在会话里（carrier），"
-                                        "写回路径会照念一遍 —— GUI **不**拒绝保存：把用户刚做的活弄没比"
-                                        "「几个字节变了但说清楚了」更糟（CLI 的 motion_set_key 对同一份"
-                                        "文件是拒绝的，那是有意的差别；GUI 侧那句点名由 "
-                                        "src/gui/edit_seam.h 的 carrier_not_reproducible_text() 生成）");
+                    meta_.log.push_back("[WARN] timeline: this verdict from loading stays in the session (carrier);"
+                                        " the write-back path says it again verbatim - the GUI does NOT refuse to save: destroying what the user"
+                                        " just did is worse than a few bytes changing while saying so clearly (the CLI motion_set_key does"
+                                        " refuse on the same file, that is a deliberate difference; the naming on the GUI side is produced by "
+                                        "carrier_not_reproducible_text() in src/gui/edit_seam.h)");
                 }
             } else {
                 carrier_.unchecked_reason =
-                    "读不到源动作的原始字节（" + read_error +
-                    "）⇒ 载体的可复现性**没有结论**（不是「通过了」）";
+                    "the original bytes of the source motion cannot be read (" + read_error +
+                    ") => the reproducibility of the carrier has NO VERDICT (it is not passed)";
                 meta_.log.push_back("[WARN] motion_edit.carrier: " + carrier_.unchecked_reason);
             }
         }
         if (scene_.camera_keyframes.empty()) {
-            meta_.log.push_back("[INFO] timeline: 这份动作里一个相机键都没有 ⇒ 会话相机 = "
-                                "viewport_default_camera(帧)（source=vmd-key-defaults）。这不是"
-                                "「读到了默认相机」，是「没读到相机」（票 14 §13.7 的同一条记账）。");
+            meta_.log.push_back("[INFO] timeline: this motion has NOT ONE camera key => the session camera = "
+                                "viewport_default_camera(frame) (source=vmd-key-defaults). This is not "
+                                " a default camera that was read, it is no camera that was read (the same accounting as in the viewport work).");
         }
     } else if (request.project_load_path.empty()) {
-        carrier_.unchecked_reason = "这个会话没有动作文件（没有 --motion，也不是从工程文件装载）"
-                                    "⇒ 载体自检**没有结论**（不是「通过了」）";
+        carrier_.unchecked_reason = "this session has no motion file (no --motion, and it was not loaded from a project file)"
+                                    "=> the carrier self-check has NO VERDICT (it is not passed)";
         meta_.log.push_back("[INFO] timeline: " + carrier_.unchecked_reason);
     }
     for (const SceneWarning &warning : scene_.models[0].warnings) {
@@ -905,7 +905,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                    ? std::max<long long>(motion_frames, static_cast<long long>(request_.start_frame))
                    : static_cast<long long>(request_.start_frame));
     if (end_frame < request_.start_frame) {
-        return fail("--end (" + std::to_string(end_frame) + ") 早于 --start (" +
+        return fail("--end (" + std::to_string(end_frame) + ") is earlier than --start (" +
                     std::to_string(request_.start_frame) + ")");
     }
     meta_.end_frame = static_cast<int>(end_frame);
@@ -920,10 +920,10 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         const FrameIndex record = static_cast<FrameIndex>(end_frame);
         scene_.models[0].motion.max_frame = live;
         scene_.timeline.end = live;
-        meta_.log.push_back("[INFO] timeline: 工程文件装载：末帧是**派生量** —— 从键重算出来的活值 = " +
-                            std::to_string(live) + "；文件里的装载记录 end=" + std::to_string(record) +
+        meta_.log.push_back("[INFO] timeline: project file loaded: the end frame is a DERIVED quantity - the live value recomputed from the keys = " +
+                            std::to_string(live) + "; the load record in the file end=" + std::to_string(record) +
                             " / end_live=" + std::to_string(project_.end_live) +
-                            "（两个记录只作诊断，**不许**覆盖活值 —— 票 36 的两值并存）");
+                            " (the two records are diagnostics only and must NOT overwrite the live value - two values side by side)");
     }
 
     meta_.log.push_back("[INFO] timeline: model '" + scene_.models[0].name + "' (" +
@@ -953,15 +953,15 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                 if (!joined.empty()) joined += " | ";
                 joined += line;
             }
-            return fail("物理 profile '" + request_.profile + "' 不能用了：" + joined);
+            return fail("the physics profile '" + request_.profile + "' cannot be used:" + joined);
         }
         const int substeps = requested_substeps > 0 ? requested_substeps : loaded.profile.substeps;
         if (!loaded.profile.allows_substeps(substeps)) {
             return fail("--substeps " + std::to_string(substeps) +
-                        " 不被 profile '" + loaded.profile.name + "' 接受（允许 " +
+                        " is not allowed by the profile '" + loaded.profile.name + "' (allowed " +
                         loaded.profile.allowed_substeps_text() +
-                        "）：子步数是物理离散化的一部分，profile 允许集合之外的值让结果与任何记录过的"
-                        "东西都不可比");
+                        "): the substep count is part of the physical discretisation, and a value outside the allowed set of the"
+                        " profile makes the result incomparable with anything recorded");
         }
         profile_label = loaded.profile.name;
         meta_.profile = loaded.profile.name;
@@ -974,8 +974,8 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         std::string profile_sha_error;
         meta_.profile_sha256 = profile_source_sha256(loaded.profile, &profile_sha_error);
         if (meta_.profile_sha256.empty()) {
-            return fail("物理 profile '" + request_.profile + "' 的来源指纹算不出来（" + profile_sha_error +
-                        "）：没有指纹就没有身份，导出会退化成「按名字再解析一次」—— 拒绝，不建会话。");
+            return fail("the physics profile '" + request_.profile + "': the source fingerprint of it cannot be computed (" + profile_sha_error +
+                        "): without a fingerprint there is no identity and the export would degrade into resolving by name once again - refused, no session is created.");
         }
         // **有效重力**（T07）：重力是一件**世界输入**，由 ResolvedPhysicsInputs 持有。工程文件里那一格
         // 就是用户输入（装载过工程就听它的）；没有工程时才由 profile 提供默认值。
@@ -1002,14 +1002,14 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
                             double_text(inputs.step_seconds) +
                             ", gravity=" + double_text(inputs.gravity.x) + "/" + double_text(inputs.gravity.y) +
                             "/" + double_text(inputs.gravity.z) + " (" + inputs.gravity_source + ")" +
-                            " -> 物理真的推进，写回落在姿态通道上（每一个可见帧，含起始帧，都推进 N 个子步）");
+                            " -> physics really advances and the write-back lands on the pose channels (every visible frame, the start frame included, advances N substeps)");
     } else {
         meta_.profile = "none";
         meta_.profile_origin = "null-stepper";
         meta_.substeps = inputs.substeps;
         meta_.step_seconds = inputs.step_seconds;
-        meta_.log.push_back("[INFO] timeline: physics: profile 'none' -> 空步进器（纯 FK/IK），"
-                            "物理驱动的骨停在动画姿态（求值器会发 eval.physics_not_advanced）");
+        meta_.log.push_back("[INFO] timeline: physics: profile 'none' -> an empty stepper (pure FK/IK),"
+                            " physics-driven bones stay at the animated pose (the evaluator emits eval.physics_not_advanced)");
     }
     // 会话记的是**这一次运行的有效 N**：调用方那个 0（「没点名」）不许流进工程文件 —— 写出去的是真的那个数。
     request_.substeps = inputs.substeps;
@@ -1021,31 +1021,31 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
     evaluator_->set_start_frame(static_cast<FrameIndex>(request_.start_frame));
 
     meta_.log.push_back("[INFO] timeline: time base: fps=" + std::to_string(kTimelineFPS) +
-                        " 整数帧；帧号 -> 时刻 = 帧号/" + std::to_string(kTimelineFPS) +
-                        "（有理数，绝不做浮点累加），定时器节拍 " +
-                        std::to_string(playback_timer_interval_ms()) + " ms 只影响 Qt 的节拍");
+                        " integer frames; frame number -> time = frame number / " + std::to_string(kTimelineFPS) +
+                        " (an exact rational, never a floating point accumulation), the timer tick " +
+                        std::to_string(playback_timer_interval_ms()) + " ms only affects Qt's ticking");
     if (request.time_base == kTimeBaseFloat) {
-        meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_TIME_BASE=float-fps 已注入：帧号 -> 时刻改成了"
-                            "「每帧 += 1/fps」的**浮点累加**（会漂移）。这是**测试注入**"
-                            "（票 15 的反证④），不是正常路径。");
+        meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_TIME_BASE=float-fps is injected: frame number -> time became"
+        " a FLOATING POINT ACCUMULATION of += 1/fps per frame (it drifts). This is a TEST INJECTION"
+        " (counter-proof of the timeline: the time base must go red), not a normal path.");
     }
     if (request.cache_corrupt == "off-by-one") {
-        meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_CACHE_CORRUPT=off-by-one 已注入：帧缓存的"
-                            "**查询**键错开了一位（查询第 N 帧时用的是第 N-1 帧的键）⇒ 命中时交回的是"
-                            "**前一帧**的数据。这是**测试注入**（票 15 的反证③），不是正常路径。");
+        meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_CACHE_CORRUPT=off-by-one is injected: the LOOKUP"
+        " key of the frame cache is shifted by one (querying frame N uses the key of frame N-1) => a hit returns the data of"
+        " the PREVIOUS frame. This is a TEST INJECTION (counter-proof: the cache must go red), not a normal path.");
     } else if (!request.cache_corrupt.empty()) {
         return fail("$MMDM_TIMELINE_CACHE_CORRUPT='" + request.cache_corrupt +
-                    "' 认不出来：只认 'off-by-one'（拼错不许静默忽略）");
+                    "' is not recognised: only 'off-by-one' is (a mistyped value must not be silently ignored)");
     }
     if (request.write_edit_frame >= 0) {
         meta_.log.push_back("[WARN] timeline: $MMDM_TIMELINE_WRITE_EDIT=" +
                             std::to_string(request.write_edit_frame) +
-                            " 已注入：擦洗到这一帧时会往动作里**写一个键**（= 擦洗写了编辑数据，"
-                            "票面第 5 条禁止的事）。这是**测试注入**（票 15 的反证⑤），不是正常路径。");
+                            " is injected: scrubbing to this frame writes A KEY into the motion (= scrubbing wrote edit data,"
+                            " which the ticket forbids in item 5). This is a TEST INJECTION (counter-proof: scrubbing must go red), not a normal path.");
         if (request.write_edit_frame < request_.start_frame || request.write_edit_frame > end_frame) {
             return fail("$MMDM_TIMELINE_WRITE_EDIT=" + std::to_string(request.write_edit_frame) +
-                        " 落在 [start, end] = [" + std::to_string(request_.start_frame) + ", " +
-                        std::to_string(end_frame) + "] 之外：注入本来就跑不到那一帧（写错不许静默）");
+                        " falls outside [start, end] = [" + std::to_string(request_.start_frame) + ", " +
+                        std::to_string(end_frame) + "]: the injection would never reach that frame anyway (a typo must not be silent)");
         }
     }
 
@@ -1056,11 +1056,11 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         std::vector<std::string> deleted;
         std::string shrink_problem;
         shrink_last_frame_keys(&deleted, &shrink_problem);
-        meta_.log.push_back("[INFO] timeline: $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 注入之后："
-                            "活范围 [start, end] = [" + std::to_string(request_.start_frame) + ", " +
-                            std::to_string(scene_.timeline.end) + "]，删掉 " +
-                            std::to_string(deleted.size()) + " 条骨键" +
-                            (shrink_problem.empty() ? "" : ("（点名：" + shrink_problem + "）")));
+        meta_.log.push_back("[INFO] timeline: after the $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 injection:"
+                            " the live range [start, end] = [" + std::to_string(request_.start_frame) + ", " +
+                            std::to_string(scene_.timeline.end) + "], " +
+                            std::to_string(deleted.size()) + " bone keys deleted" +
+                            (shrink_problem.empty() ? "" : ("(named:" + shrink_problem + ")")));
     }
     // 读盘 -> 唯一解析器 -> 与模型对账（骨名 / 骨数 / 末端骨）：任何一步失败都开不了会话 —— 一张对不上模型的图会静默改坏这份动作。
     // 图不进 Scene：依赖方向不允许（core 不能依赖 eval），它也不是编辑数据的一半。
@@ -1071,7 +1071,7 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         std::vector<std::uint8_t> graph_bytes;
         std::string read_error;
         if (!nanoem_support::read_binary_file(request.ik_graph_path, graph_bytes, read_error)) {
-            return fail("读不了约束图 '" + request.ik_graph_path + "'：" + read_error);
+            return fail("cannot read the constraint graph '" + request.ik_graph_path + "':" + read_error);
         }
         graph_text.assign(graph_bytes.begin(), graph_bytes.end());
         graph_label = "'" + request.ik_graph_path + "'";
@@ -1081,30 +1081,30 @@ bool TimelineSession::open(const TimelineRequest &request, std::string *error) {
         // 图进工程文件当不透明 blob：这里只把那份字节交给唯一的解析器，本函数不解析内容；对不上模型 ⇒ 点名拒绝。
         graph_text = project_.graph.bytes;
         ik_graph_source_ = project_.graph.source;
-        graph_label = "工程文件里的不透明 blob（承载 " + std::string(project_blob_carrier(graph_text)) +
-                      "，source=" + (project_.graph.source.empty() ? std::string("<none>")
-                                                                   : project_.graph.source) + "）";
+        graph_label = "the opaque blob in the project file (carrier " + std::string(project_blob_carrier(graph_text)) +
+                      ", source=" + (project_.graph.source.empty() ? std::string("<none>")
+                                                                   : project_.graph.source) + ")";
         have_graph = true;
     }
     if (have_graph) {
         std::string graph_error;
         if (!set_ik_graph_text(graph_text, &graph_error)) {
-            return fail("约束图 " + graph_label + " 用不了：" + graph_error);
+            return fail("the constraint graph " + graph_label + " cannot be used:" + graph_error);
         }
         meta_.ik_graph_text_bytes = ik_graph_text().size();
         meta_.ik_graph_text_sha256 = ik_graph_sha256();
-        meta_.log.push_back("[INFO] timeline: 约束图 " + graph_label + " 装载完成：" +
-                            std::to_string(ik_graph_.constraints.size()) + " 条约束 / " +
-                            std::to_string(ik_graph_.takeover.size()) + " 帧接管、文本 " +
-                            std::to_string(meta_.ik_graph_text_bytes) + " 字节 sha256=" +
+        meta_.log.push_back("[INFO] timeline: constraint graph " + graph_label + " loaded:" +
+                            std::to_string(ik_graph_.constraints.size()) + " constraints / " +
+                            std::to_string(ik_graph_.takeover.size()) + " takeover frames, text " +
+                            std::to_string(meta_.ik_graph_text_bytes) + " bytes sha256=" +
                             meta_.ik_graph_text_sha256 +
-                            "（会话持有；唯一的序列化器是 ik_constraint_graph_to_text/from_text —— 装载时"
-                            "按它逐字节复写一遍，读写稳定）");
+                            " (held by the session; the only serialiser is ik_constraint_graph_to_text/from_text - at load time"
+                            " it is rewritten byte for byte with it, read and write are stable)");
     }
     meta_.edit_graph = edit_graph_slot();
     meta_.edit_before_sha256 = edit_digest();
-    meta_.log.push_back("[INFO] timeline: 编辑数据（只读摘要）before=" + meta_.edit_before_sha256 + "（" +
-                        meta_.edit_graph + "）");
+    meta_.log.push_back("[INFO] timeline: edit data (read-only digest) before=" + meta_.edit_before_sha256 + " (" +
+                        meta_.edit_graph + ")");
     meta_.ok = true;
     log_ = meta_.log;
     return true;
@@ -1140,9 +1140,9 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
         // 不许只算这一帧、也不许把世界留在后头。
         from = start;
         rewinds_++;
-        log_.push_back("[INFO] timeline: 往回擦（世界在 " + std::to_string(world_frame_) +
-                            " 帧，目标 " + std::to_string(target) + "）：物理世界从起始帧（" +
-                            std::to_string(start) + "）**重建**后连续跑到目标帧");
+        log_.push_back("[INFO] timeline: scrubbing backwards (the world is at " + std::to_string(world_frame_) +
+                            " frames, the target " + std::to_string(target) + "): the physics world is REBUILT from the start frame (" +
+                            std::to_string(start) + ") and runs continuously to the target frame");
     }
     if (world_frame_ == target) {
         if (sample != nullptr) {
@@ -1161,9 +1161,9 @@ bool TimelineSession::seek_world(FrameIndex target, TimelineFrameSample *sample)
     if (was_backwards && owned_stepper_ != nullptr) {
         if (!owned_stepper_->report().world_rewound) {
             note_warning("timeline.rewind_not_reported",
-                         "往回擦到第 " + std::to_string(target) + " 帧，但物理步进器**没有**报告 "
-                         "world-rewound —— 世界可能带着上一段的历史继续跑（ADR-0009 要求的"
-                         "「从起始帧重建」没有发生）。同一帧的字节追认在下面的 frame_mismatch 里。");
+                         "scrubbed back to frame " + std::to_string(target) + ", but the physics stepper did NOT report "
+                         "world-rewound - the world may keep running with the history of the previous segment (the rebuild-from-the-start-frame"
+                         " required by ADR-0009 did not happen). The retroactive byte acceptance for the same frame is in the frame_mismatch below.");
         } else if (sample != nullptr) {
             sample->rewound = true;
         }
@@ -1187,7 +1187,7 @@ bool TimelineSession::ensure_evaluation_at(FrameIndex frame, std::string *proble
     if (!seek_world(frame, &rerun)) {
         if (problem != nullptr) {
             *problem = last_error_.empty()
-                           ? ("[FAIL] timeline: 把求值器重算到第 " + std::to_string(frame) + " 帧失败")
+                           ? ("[FAIL] timeline: recomputing the evaluator to frame " + std::to_string(frame) + " failed")
                            : last_error_;
         }
         return false;
@@ -1198,9 +1198,9 @@ bool TimelineSession::ensure_evaluation_at(FrameIndex frame, std::string *proble
     const auto found = cache_.find(cache_key(frame));
     if (found != cache_.end() && found->second.frames.fingerprint != now.fingerprint) {
         const std::string text =
-            "[FAIL] timeline: 视口装配重算第 " + std::to_string(frame) +
-            " 帧的字节与帧缓存里那一份不同（缓存 " + found->second.frames.fingerprint + " -> 重算 " +
-            now.fingerprint + "）：帧缓存只是加速器，两条路必须逐位相同";
+            "[FAIL] timeline: the bytes of the viewport assembly recomputed for frame " + std::to_string(frame) +
+            " differ from the copy in the frame cache (cache " + found->second.frames.fingerprint + " -> recomputed " +
+            now.fingerprint + "): the frame cache is only an accelerator, the two paths must be bit-for-bit identical";
         if (violation_.empty()) violation_ = text;
         log_.push_back(text);
     }
@@ -1294,10 +1294,10 @@ void TimelineSession::write_edit_record(FrameIndex frame) {
     track->keyframes.push_back(key);
     model.motion.max_frame = std::max<FrameIndex>(model.motion.max_frame, frame);
     edit_records_written_++;
-    log_.push_back("[FAIL] timeline: 擦洗到第 " + std::to_string(frame) +
-                        " 帧时往动作里写了一个键（轨道 '" + track->bone_name + "'，现在 " +
+    log_.push_back("[FAIL] timeline: scrubbing to frame " + std::to_string(frame) +
+                        " wrote a key into the motion (track '" + track->bone_name + "', now " +
                         std::to_string(track->keyframes.size()) +
-                        " 个键）：这是票面第 5 条**禁止**的事（擦洗不写编辑数据、不进撤销栈）。");
+                        " keys): this is what the ticket FORBIDS in item 5 (a scrub writes no edit data and does not go on the undo stack).");
 }
 
 // 只读：会话**现在**这一帧的状态 —— 一次求值都不做、世界与帧号一个都不动。
@@ -1336,18 +1336,18 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     sample.camera_matrix_sha256 = session_camera_matrix_sha256(sample.camera.camera, request_.camera_aspect);
     last_error_.clear();
     if (evaluator_ == nullptr) {
-        last_error_ = "[FAIL] timeline: 会话没打开就擦洗了";
+        last_error_ = "[FAIL] timeline: a scrub happened before the session was opened";
         sample.cache = "none";
         return sample;
     }
     // 越界判据跟的是活范围（Scene::timeline.end），装载记录只作诊断：编辑会让活范围变小，拿记录判会拒绝显示会话自己认为在范围内的帧。
     if (frame < static_cast<FrameIndex>(request_.start_frame) ||
         frame > scene_.timeline.end) {
-        last_error_ = "[FAIL] timeline: 第 " + std::to_string(frame) + " 帧不在 [start, end] = [" +
+        last_error_ = "[FAIL] timeline: frame " + std::to_string(frame) + " is not in [start, end] = [" +
                       std::to_string(request_.start_frame) + ", " +
                       std::to_string(scene_.timeline.end) +
-                      "] 里（时间轴只有这一段；越界的擦洗不许静默夹取。这里的 end 是**活**范围："
-                      "装载记录是 " + std::to_string(meta_.end_frame) + "，编辑之后两者会不同）";
+                      "] (the timeline has only this segment; an out-of-range scrub must not be silently clamped. The end here is the LIVE range:"
+                      " the load record is " + std::to_string(meta_.end_frame) + ", and the two differ after an edit)";
         sample.cache = "out-of-range";
         log_.push_back(last_error_);
         return sample;
@@ -1366,23 +1366,23 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
             cache_hits_++;
             if (found->second.frame != frame) {
                 sample.cache_mismatch = true;
-                const std::string text = "[FAIL] timeline: 帧缓存交回的是**别的帧**的数据（请求第 " +
-                                         std::to_string(frame) + " 帧，命中的键 " + std::to_string(key) +
-                                         " 记的是第 " + std::to_string(found->second.frame) +
-                                         " 帧）。缓存只是加速器：它必须逐位给出「连续跑到被请求那一帧」的结果。";
+                const std::string text = "[FAIL] timeline: the frame cache handed back the data of ANOTHER frame (requested frame " +
+                                         std::to_string(frame) + ", the key it hit " + std::to_string(key) +
+                                         " records frame " + std::to_string(found->second.frame) +
+                                         "). The cache is only an accelerator: it must return bit for bit the result of running continuously to the requested frame.";
                 if (violation_.empty()) violation_ = text;
                 log_.push_back(text);
             }
             if (request_.cache_corrupt == "off-by-one") {
                 note_warning("timeline.cache_corrupt",
-                             "帧缓存注入了 off-by-one（查询键 = 帧号 - 1）：请求第 " + std::to_string(frame) +
-                                 " 帧，命中的键是 " + std::to_string(key) + "（记的是第 " +
+                             "the frame cache has an off-by-one injected (lookup key = frame number - 1): requested frame " + std::to_string(frame) +
+                                 ", the key it hit is " + std::to_string(key) + " (it records the data of frame " +
                                  std::to_string(found->second.frame) +
-                                 " 帧的数据）—— 这正是「缓存返回前一帧」那条反证要看见的东西。");
+                                 " data) - this is exactly what the cache-returns-the-previous-frame counter-proof must see.");
             }
             log_.push_back("[INFO] timeline: frame=" + std::to_string(frame) + " cache=hit key=" +
-                           std::to_string(key) + "（记的是第 " + std::to_string(found->second.frame) +
-                           " 帧）world=" + std::to_string(world_frame_) + " evaluations=" +
+                           std::to_string(key) + " (it records the data of frame " + std::to_string(found->second.frame) +
+                           " frames) world=" + std::to_string(world_frame_) + " evaluations=" +
                            std::to_string(evaluations_));
             display_frame_ = frame;
             return sample;
@@ -1400,12 +1400,12 @@ const TimelineFrameSample &TimelineSession::go_to(FrameIndex frame) {
     const auto seen = frames_.find(frame);
     if (seen != frames_.end() && seen->second.fingerprint != sample.frames.fingerprint) {
         sample.frame_mismatch = true;
-        violation_ = "[FAIL] timeline: 回到第 " + std::to_string(frame) +
-                      " 帧之后算出来的字节与**第一次**到达这一帧时不同（bone " +
-                      seen->second.bone_sha256 + " -> " + sample.frames.bone_sha256 + "，vertex " +
+        violation_ = "[FAIL] timeline: after going back to frame " + std::to_string(frame) +
+                      " the computed bytes differ from the FIRST time this frame was reached (bone " +
+                      seen->second.bone_sha256 + " -> " + sample.frames.bone_sha256 + ", vertex " +
                       seen->second.vertex_sha256 + " -> " + sample.frames.vertex_sha256 +
-                      "）：回溯/重建没有复现出同一帧（ADR-0009 的「任意帧 == 从起始帧连续跑到该帧」"
-                      "当场被违反）";
+                      "): the rewind/rebuild did not reproduce the same frame (the any-frame-equals-running-from-the-start-frame rule of ADR-0009"
+                      " is violated on the spot)";
         log_.push_back(violation_);
     }
     frames_[frame] = sample.frames;
@@ -1490,13 +1490,13 @@ MotionRange TimelineSession::refresh_after_edit() {
     world_frame_ = -1;
 
     range.stale_after = stale_max_frame_warning(model_motion, camera_motion);
-    log_.push_back("[INFO] timeline: 编辑之后重算动作范围：max_frame " +
+    log_.push_back("[INFO] timeline: the motion range recomputed after the edit: max_frame " +
                    std::to_string(range.max_frame_before) + " -> " + std::to_string(range.max_frame_after) +
-                   "；时间轴末帧 " + std::to_string(range.timeline_end_before) + " -> " +
-                   std::to_string(range.timeline_end_after) + "；帧缓存失效 " +
-                   std::to_string(range.cache_entries_dropped) + " 条"
-                   "（max_frame 是派生量：本函数重算它，不存第二份真值）" +
-                   (range.stale_before.empty() ? "" : "；重算前的点名： " + range.stale_before));
+                   "; timeline end frame " + std::to_string(range.timeline_end_before) + " -> " +
+                   std::to_string(range.timeline_end_after) + "; frame cache invalidated " +
+                   std::to_string(range.cache_entries_dropped) + " entries"
+                   " (max_frame is a derived quantity: this function recomputes it and stores no second true value)" +
+                   (range.stale_before.empty() ? "" : "; the naming before the recompute: " + range.stale_before));
     return range;
 }
 
@@ -1609,28 +1609,28 @@ bool TimelineSession::save_project(const std::string &path, ProjectEvidence *evi
         evidence->record_end = doc.end_record;
         evidence->live_end = doc.end_live;
     }
-    log_.push_back("[INFO] timeline: 工程文件写好了：'" + path + "' " + std::to_string(text.size()) +
-                   " 字节 sha256=" + sha256_of_text(text) + "；编辑数据**内嵌**（骨键 " +
+    log_.push_back("[INFO] timeline: the project file was written: '" + path + "' " + std::to_string(text.size()) +
+                   " bytes sha256=" + sha256_of_text(text) + "; the edit data is EMBEDDED (bone keys " +
                    std::to_string(scene_.models.empty() ? 0 : scene_.models[0].motion.bone_keyframe_count()) +
-                   " / 形态键 " +
+                   " / morph keys " +
                    std::to_string(scene_.models.empty() ? 0 : scene_.models[0].motion.morph_keyframe_count()) +
-                   " / 相机键 " + std::to_string(scene_.camera_keyframes.size()) + "）；图 blob " +
-                   (doc.graph.present ? (std::to_string(doc.graph.bytes.size()) + " 字节（承载 " +
-                                         std::string(project_blob_carrier(doc.graph.bytes)) + "）")
+                   " / camera keys " + std::to_string(scene_.camera_keyframes.size()) + "); the graph blob " +
+                   (doc.graph.present ? (std::to_string(doc.graph.bytes.size()) + " bytes (carrier " +
+                                         std::string(project_blob_carrier(doc.graph.bytes)) + ")")
                                       : std::string("absent")) +
-                   "；末帧：装载记录 end=" + std::to_string(doc.end_record) + " 活值 end_live=" +
+                   "; end frame: the load record end=" + std::to_string(doc.end_record) + " the live value end_live=" +
                    std::to_string(doc.end_live) +
-                   "；★ 存盘**不是**可撤销动作：depth=" + std::to_string(depth_before) + " cursor=" +
-                   std::to_string(cursor_before) + " 栈顶 " + std::to_string(top_before.size()) + " 字节 sha256=" +
-                   (top_before.empty() ? std::string("<无栈顶>") : sha256_of_text(top_before)) +
-                   " —— 写盘前后逐位不变（栈**不进**工程文件）★");
+                   "; * saving is NOT an undoable action: depth=" + std::to_string(depth_before) + " cursor=" +
+                   std::to_string(cursor_before) + " top of stack " + std::to_string(top_before.size()) + " bytes sha256=" +
+                   (top_before.empty() ? std::string("<no top of stack>") : sha256_of_text(top_before)) +
+                   " - bit-for-bit unchanged before and after the write (the stack does NOT go into the project file) *");
     return true;
 }
 
 // 唯一编码器 reproduce_motion（与装载自检、写回缝同一份实现）—— 不是第二份草稿，也不重写编码器。
 bool TimelineSession::write_motion_bytes(std::vector<std::uint8_t> *out, std::string *error) {
     if (scene_.models.empty()) {
-        if (error != nullptr) *error = "会话里没有模型实例（没有动作可编码）";
+        if (error != nullptr) *error = "the session has no model instance (no motion to encode)";
         return false;
     }
     Motion camera_motion;
@@ -1639,7 +1639,7 @@ bool TimelineSession::write_motion_bytes(std::vector<std::uint8_t> *out, std::st
         reproduce_motion(scene_.models[0], camera_motion, std::vector<std::uint8_t>(),
                          UnkeyedPlacement::Anchored);
     if (!reproduction.ok) {
-        if (error != nullptr) *error = "把会话里的动作编码成 VMD 失败：" + reproduction.error;
+        if (error != nullptr) *error = "encoding the motion of the session into VMD failed:" + reproduction.error;
         return false;
     }
     for (const std::string &line : reproduction.warnings) log_.push_back("[WARN] vmd: " + line);
@@ -1694,7 +1694,7 @@ MotionRange TimelineSession::shrink_last_frame_keys(std::vector<std::string> *de
     if (problem != nullptr) problem->clear();
     if (deleted_bones != nullptr) deleted_bones->clear();
     if (scene_.models.empty()) {
-        if (problem != nullptr) *problem = "会话里没有模型实例（没有末帧可删）";
+        if (problem != nullptr) *problem = "the session has no model instance (no end frame to delete)";
         return refresh_after_edit();
     }
     const FrameIndex last = scene_.models[0].motion.max_frame;
@@ -1735,15 +1735,15 @@ MotionRange TimelineSession::shrink_last_frame_keys(std::vector<std::string> *de
 
 std::string TimelineSession::shrink_line(FrameIndex last, int removed, int refused,
                                          const MotionRange &range) {
-    return "[WARN] timeline: $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 已注入：删掉末帧（第 " +
-           std::to_string(last) + " 帧）上的 " + std::to_string(removed) + " 条骨键"
-           "（走的是**唯一**的写回缝 gui/edit_seam.h 的 apply_edit_request）" +
-           (refused != 0 ? "；另有 " + std::to_string(refused) + " 条被算子拒绝（点名见上）" : "") +
-           " ⇒ 活范围 timeline_end " + std::to_string(range.timeline_end_before) + " -> " +
-           std::to_string(range.timeline_end_after) + "；**装载记录 end_frame=" +
-           std::to_string(meta_.end_frame) + " 一个字没动**（它就是诊断那一份）。"
-           "这是**测试注入**（票 36 的 (ii) 反证：让播放仍按装载记录停 ⇒ 用例必须红），"
-           "不是正常路径。";
+    return "[WARN] timeline: $MMDM_TIMELINE_SHRINK_LAST_FRAME=1 is injected: the keys on the end frame (frame " +
+           std::to_string(last) + ") were deleted" + std::to_string(removed) + " bone keys deleted"
+           " (through the ONLY write-back seam, apply_edit_request in gui/edit_seam.h)" +
+           (refused != 0 ? "; another " + std::to_string(refused) + " entries were refused by the operator (named above)" : "") +
+           " => the live range timeline_end " + std::to_string(range.timeline_end_before) + " -> " +
+           std::to_string(range.timeline_end_after) + "; the LOAD RECORD end_frame=" +
+           std::to_string(meta_.end_frame) + " was not touched by a single character (it is the diagnostic one)."
+           " This is a TEST INJECTION (counter-proof (ii): make the play still stop by the load record => the case must go red),"
+           " not a normal path.";
 }
 
 const TimelineFrameSample &TimelineSession::advance() {
@@ -1755,11 +1755,11 @@ const TimelineFrameSample &TimelineSession::advance() {
         scratch_.frame = next;
         scratch_.kind = "play";
         scratch_.cache = "none";
-        last_error_ = "[FAIL] timeline: 播放越过了最后一帧（第 " + std::to_string(next) +
-                      " 帧 > end=" + std::to_string(scene_.timeline.end) +
-                      "）：播放到末尾必须**暂停**，不许继续（也不许回绕）。这里的 end 是**活**范围"
-                      "（Scene::timeline.end）；装载记录是 " + std::to_string(meta_.end_frame) +
-                      "，编辑之后两者会不同（票 36 的 (ii)：播放范围跟随活范围）";
+        last_error_ = "[FAIL] timeline: play went past the last frame (frame " + std::to_string(next) +
+                      " > end=" + std::to_string(scene_.timeline.end) +
+                      "): playing to the end MUST PAUSE, it must not continue (nor wrap). The end here is the LIVE range"
+                      " (Scene::timeline.end); the load record is " + std::to_string(meta_.end_frame) +
+                      ", and the two differ after an edit (the play range follows the live range)";
         log_.push_back(last_error_);
         return scratch_;
     }
@@ -1826,18 +1826,18 @@ TimelineRun run_timeline(const TimelineRequest &request) {
                 run.project.motion_out_path = request.project_motion_out;
                 run.project.motion_out_bytes = bytes.size();
                 run.project.motion_out_sha256 = hash.hex_digest();
-                run.log.push_back("[INFO] timeline: 会话那份**动作**写成了 VMD：'" +
+                run.log.push_back("[INFO] timeline: the MOTION of the session was written as VMD: '" +
                                   request.project_motion_out + "' " + std::to_string(bytes.size()) +
-                                  " 字节 sha256=" + run.project.motion_out_sha256 +
-                                  "（唯一编码器 reproduce_motion，与装载自检/写回缝同一份实现）");
+                                  " bytes sha256=" + run.project.motion_out_sha256 +
+                                  " (the single encoder reproduce_motion, the same implementation as the load self-check and the write-back seam)");
             }
         }
     }
     if (run.error.empty() && !request.project_graph_out.empty()) {
         if (!session.has_ik_graph()) {
             run.project.write_error =
-                "这个会话**没有**约束图：--project-write-graph 没有东西可写（宁可不写，也不写一个空文件"
-                "冒充「图」）";
+                "this session has NO constraint graph: --project-write-graph has nothing to write (better write nothing than write an empty file"
+                " passing itself off as the graph)";
             run.error = run.project.write_error;
         } else {
             const std::string text = session.ik_graph_text();
@@ -1850,10 +1850,10 @@ TimelineRun run_timeline(const TimelineRequest &request) {
                 hash.update(text.data(), text.size());
                 run.project.graph_out_path = request.project_graph_out;
                 run.project.graph_out_sha256 = hash.hex_digest();
-                run.log.push_back("[INFO] timeline: 会话那份**图**写成了 .ikgraph：'" +
+                run.log.push_back("[INFO] timeline: the GRAPH of the session was written as .ikgraph: '" +
                                   request.project_graph_out + "' " + std::to_string(text.size()) +
-                                  " 字节 sha256=" + run.project.graph_out_sha256 +
-                                  "（唯一序列化器 ik_constraint_graph_to_text）");
+                                  " bytes sha256=" + run.project.graph_out_sha256 +
+                                  " (the single serialiser ik_constraint_graph_to_text)");
             }
         }
     }
@@ -1891,21 +1891,21 @@ TimelineRun run_timeline(const TimelineRequest &request) {
                       " evaluations=" + std::to_string(run.evaluations) + " cache hits=" +
                       std::to_string(run.cache_hits) + " misses=" + std::to_string(run.cache_misses) +
                       " size=" + std::to_string(run.cache_size));
-    run.log.push_back("[INFO] timeline: 编辑数据（只读摘要）after=" + run.edit_after_sha256 +
-                      " unchanged=" + (run.edit_unchanged ? "true" : "false") + " 编辑记录 +" +
+    run.log.push_back("[INFO] timeline: edit data (read-only digest) after=" + run.edit_after_sha256 +
+                      " unchanged=" + (run.edit_unchanged ? "true" : "false") + " edit records +" +
                       std::to_string(run.edit_records_after - run.edit_records_before));
     if (run.edit_unchanged) {
-        run.log.push_back("[OK] timeline: 擦洗一个字节的编辑数据都没写（模型/动作/静置骨架/顶点/实例"
-                          "变换的只读摘要逐位不变，本次运行编辑记录 +" +
+        run.log.push_back("[OK] timeline: the scrub wrote NOT ONE byte of edit data (the read-only digest of the model / motion / rest skeleton / vertices / instance"
+                          " transforms is bit-for-bit unchanged, this run has edit records +" +
                           std::to_string(run.edit_records_after - run.edit_records_before) +
-                          " 条 —— 注入的情形下那几条是**装载时**写的（$MMDM_TIMELINE_SHRINK_LAST_"
-                          "FRAME），不是擦洗写的）");
+                          " entries - under the injection those were written AT LOAD TIME ($MMDM_TIMELINE_SHRINK_LAST_"
+                          "FRAME), not by the scrub)");
     } else {
         run.ok = false;
-        run.error = "[FAIL] timeline: 擦洗**写进了编辑数据**（edit 摘要 " + run.edit_before_sha256 + " -> " +
-                    run.edit_after_sha256 + "，编辑记录 +" +
+        run.error = "[FAIL] timeline: the scrub WROTE EDIT DATA (edit digest " + run.edit_before_sha256 + " -> " +
+                    run.edit_after_sha256 + ", edit records +" +
                     std::to_string(run.edit_records_after - run.edit_records_before) +
-                    "）：票面第 5 条禁止这件事（擦洗不许写编辑数据、不许进撤销栈）";
+                    "): the ticket forbids this in item 5 (a scrub writes no edit data and does not go on the undo stack)";
         run.log.push_back(run.error);
     }
     if (run.ok) run.ok = run.error.empty();
@@ -1913,16 +1913,16 @@ TimelineRun run_timeline(const TimelineRequest &request) {
         for (const TimelineFrameSample &sample : run.samples) {
             if (sample.frame_mismatch) {
                 run.ok = false;
-                run.error = "[FAIL] timeline: 第 " + std::to_string(sample.frame) +
-                            " 帧在回溯之后与第一次到达时不同（见上面的点名）";
+                run.error = "[FAIL] timeline: frame " + std::to_string(sample.frame) +
+                            " differ after the rewind from the first time it was reached (see the naming above)";
                 break;
             }
             if (sample.cache_mismatch) {
                 run.ok = false;
-                run.error = "[FAIL] timeline: 帧缓存交回的是别的帧的数据（请求第 " +
-                            std::to_string(sample.frame) + " 帧，键 " +
-                            std::to_string(sample.cache_key_frame) + "）：缓存只是加速器，"
-                            "它必须逐位给出「连续跑到被请求那一帧」的结果";
+                run.error = "[FAIL] timeline: the frame cache handed back the data of another frame (requested frame " +
+                            std::to_string(sample.frame) + ", key " +
+                            std::to_string(sample.cache_key_frame) + "): the cache is only an accelerator,"
+                            " it must return bit for bit the result of running continuously to the requested frame";
                 break;
             }
         }

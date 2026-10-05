@@ -39,7 +39,7 @@ namespace {
 
 //   没有定义 = 构建配方被绕过：宁可编译不过，也不在这里留第二份字面量。
 #ifndef MMDM_VERSION
-#error "src/gui 的构建必须定义 MMDM_VERSION（见 src/gui/CMakeLists.txt）"
+#error "the build of src/gui must define MMDM_VERSION (see src/gui/CMakeLists.txt)"
 #endif
 const char* const kToolVersion = MMDM_VERSION;
 
@@ -138,7 +138,7 @@ int printVersion()
     std::fflush(stdout);
     const bool same = std::strcmp(QT_VERSION_STR, qVersion()) == 0;
     if (!same) {
-        std::fprintf(stderr, "[FAIL] 编译期 Qt %s 与运行期 Qt %s 不一致：头与 DLL 不是同一份安装\n",
+        std::fprintf(stderr, "[FAIL] the build-time Qt %s and the run-time Qt %s differ: the headers and the DLL are not the same installation\n",
                      QT_VERSION_STR, qVersion());
     }
     return same ? 0 : 1;
@@ -182,12 +182,12 @@ int runSmokeTest(int argc, char** argv)
     const QString report = mmdm::gui::smoke_report(window);
     if (!report.isEmpty()) {
         std::fprintf(stderr, "%s\n", qPrintable(report));
-        std::fprintf(stderr, "[FAIL] gui smoke: 见上面逐条点名（rc=1）\n");
+        std::fprintf(stderr, "[FAIL] gui smoke: see the ones named above, one by one (rc=1)\n");
         std::fflush(stderr);
         return 1;
     }
     std::printf("[OK] gui smoke: Qt build %s / runtime %s, platform=%s, window=%dx%d, "
-                "key widgets=%d/%d（尺寸+可见性检查 %d 个）, menus=%s, top-level widgets=%d\n",
+                "key widgets=%d/%d (size + visibility checked on %d of them), menus=%s, top-level widgets=%d\n",
                 QT_VERSION_STR, qVersion(), qPrintable(QGuiApplication::platformName()),
                 window.width(), window.height(),
                 static_cast<int>(mmdm::gui::key_widgets().size()),
@@ -214,11 +214,11 @@ int runPythonScript(const std::string& script, const std::vector<std::string>& s
     const QString report = mmdm::gui::smoke_report(window);
     if (!report.isEmpty()) {
         std::fprintf(stderr, "%s\n", qPrintable(report));
-        std::fprintf(stderr, "[FAIL] gui --python: 外壳冒烟先红了，脚本没有运行（rc=1）\n");
+        std::fprintf(stderr, "[FAIL] gui --python: the shell smoke test went red first, so the script did not run (rc=1)\n");
         std::fflush(stderr);
         return 1;
     }
-    std::printf("[INFO] gui shell 无头建起（%d 个关键控件按 objectName 全在）；下面跑脚本：%s\n",
+    std::printf("[INFO] gui shell came up headless (%d key widgets all present by objectName); running the script now: %s\n",
                 static_cast<int>(mmdm::gui::key_widgets().size()), script.c_str());
     std::fflush(stdout);
     return mmdm::run_python_script(script, script_args);
@@ -251,7 +251,7 @@ int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** 
     const QString report = mmdm::gui::smoke_report(window);
     if (!report.isEmpty()) {
         std::fprintf(stderr, "%s\n", qPrintable(report));
-        std::fprintf(stderr, "[FAIL] gui --screenshot: 外壳冒烟先红了，截图没有意义（rc=1）\n");
+        std::fprintf(stderr, "[FAIL] gui --screenshot: the shell smoke test went red first, so the screenshot means nothing (rc=1)\n");
         std::fflush(stderr);
         return 1;
     }
@@ -259,13 +259,13 @@ int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** 
     const mmdm::gui::ScreenshotOutcome shot = mmdm::gui::capture_screenshot(window, request);
     if (!shot.ok) {
         std::fprintf(stderr, "%s\n", qPrintable(shot.failure));
-        std::fprintf(stderr, "[FAIL] gui --screenshot: 没有产物落下（rc=1；失败种类见上一行）\n");
+        std::fprintf(stderr, "[FAIL] gui --screenshot: no product landed (rc=1; the kind of failure is in the previous line)\n");
         std::fflush(stderr);
         return 1;
     }
 
     std::printf("[OK] gui smoke: Qt build %s / runtime %s, platform=%s, window=%dx%d, "
-                "key widgets=%d/%d（尺寸+可见性检查 %d 个）, menus=%s, top-level widgets=%d\n",
+                "key widgets=%d/%d (size + visibility checked on %d of them), menus=%s, top-level widgets=%d\n",
                 QT_VERSION_STR, qVersion(), qPrintable(QGuiApplication::platformName()),
                 window.width(), window.height(),
                 static_cast<int>(mmdm::gui::key_widgets().size()),
@@ -273,8 +273,8 @@ int runScreenshot(const mmdm::gui::ScreenshotRequest& request, int argc, char** 
                 count_size_checked(), qPrintable(mmdm::gui::menu_titles(window)),
                 static_cast<int>(QApplication::topLevelWidgets().size()));
     std::printf("%s\n", qPrintable(shot.line));
-    std::printf("[INFO] 这不是验收（验收 = --smoke-test）：这张 PNG 只用来「看起来对」地核对；"
-                "布局落定抽了 %d 轮事件。换机器时像素本来就不一样 —— 不比对、也没有基线。\n",
+    std::printf("[INFO] this is not acceptance (acceptance = --smoke-test): this PNG is only for checking that it looks right;"
+                " %d event rounds were pumped while the layout settled. The pixels differ from machine to machine anyway - nothing is compared and there is no baseline.\n",
                 rounds);
     std::fflush(stdout);
     return 0;
@@ -324,17 +324,17 @@ bool window_probe_request_from(const mmdm::gui::EntryArgs& args, WindowProbeRequ
                     joined += line;
                 }
                 *message = "[FAIL] entry 'window_probe': nothing was done; --profile " + profile +
-                           "：这份 profile 装不进来：" + joined +
-                           "（一个会话都没建起来；把路径改对，或者给一个具名 profile）";
+                           ": this profile cannot be installed:" + joined +
+                           " (not a single session was created; fix the path, or give a named profile)";
                 return false;
             }
             if (!loaded.profile.is_named_file() && !mmdm::is_documented_builtin_profile_name(profile)) {
                 *message = "[FAIL] entry 'window_probe': nothing was done; --profile " + profile +
-                           "：找不到这个名字的 profile 文件（找过：$MMDM_PROFILES_DIR/<name>.json 与 "
-                           "<mmdm_gui.exe>/../profiles/<name>.json）—— "
-                           "打错的名字**不许**静默退回内置默认（那会让「没找到」看起来像「跑成功了」）。"
-                           "文档化的名字只有 stable / builtin / builtin-mmd（那一个允许用内置等价物 + "
-                           "一条 [WARN]），或者给一个存在的 .json 路径；要纯 FK/IK 就给 none。";
+                           ": no profile file with this name was found (looked for: $MMDM_PROFILES_DIR/<name>.json and "
+                           "<mmdm_gui.exe>/../profiles/<name>.json) - "
+                           "a mistyped name must NOT silently fall back to the built-in default (that would make not-found look like it-ran-successfully)."
+                           " the documented names are only stable / builtin / builtin-mmd (the last one allows the built-in equivalent plus "
+                           "one [WARN]), or give the path of an existing .json; for pure FK/IK give none.";
                 return false;
             }
         }
@@ -377,8 +377,8 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
     if (op.kind == mmdm::gui::WindowOpKind::Trigger &&
         mmdm::gui::find_panel_toggle(op.name) != nullptr) {
         if (delta != 0) {
-            check.failure = "op '" + op.text + "' 让命令日志长了 " + std::to_string(delta) +
-                            " 行（期望**0 行**：面板开关不是会话命令，不该记账）";
+            check.failure = "op '" + op.text + "' made the command log grow by " + std::to_string(delta) +
+                            " lines (expected 0: a panel toggle is not a session command and must not be accounted)";
             return check;
         }
         check.ok = true;
@@ -386,38 +386,38 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
     }
     if (op.kind == mmdm::gui::WindowOpKind::Console) {
         if (delta < 1) {
-            check.failure = "op '" + op.text + "' 让命令日志长了 " + std::to_string(delta) +
-                            " 行（期望**至少 1 行**：那一条是执行器的账）";
+            check.failure = "op '" + op.text + "' made the command log grow by " + std::to_string(delta) +
+                            " lines (expected at least 1: that one is the executor's ledger)";
             return check;
         }
         check.ok = true;
         return check;
     }
     if (delta != 1) {
-        check.failure = "op '" + op.text + "' 让命令日志长了 " + std::to_string(delta) +
-                        " 行（期望**恰好 1 行**）：这一项**没有接到会话上**"
-                        "（connect 被摘掉了？接到一个空 lambda 了？命令里忘了记账？）。"
-                        "这一条就是票 01 的头号判据 —— 反证 A（注掉一处 connect）与反证 B"
-                        "（把它接到空 lambda）都靠它红。";
+        check.failure = "op '" + op.text + "' made the command log grow by " + std::to_string(delta) +
+                        " lines (expected exactly 1): this one is NOT wired to the session"
+                        " (was the connect removed? wired to an empty lambda? did the command forget to account?)."
+                        " This is the top verdict of the window work - both counter-proof A (commenting out one connect)"
+                        " and counter-proof B (wiring it to an empty lambda) go red on it.";
         return check;
     }
     if (op.kind == mmdm::gui::WindowOpKind::Trigger) {
         const mmdm::gui::AppAction* spec = mmdm::gui::find_app_action(op.name);
         if (spec == nullptr) {
-            check.failure = "动作 '" + op.name + "' 不在动作清单（app_actions()）里";
+            check.failure = "the action '" + op.name + "' is not in the action list (app_actions())";
             return check;
         }
         if (outcome.action != op.name) {
-            check.failure = "触发 '" + op.name + "' 之后的结论属于 '" + outcome.action +
-                            "' —— 那个 QAction 没接上（或者 objectName 与动作清单漂了）";
+            check.failure = "triggering '" + op.name + "' yields a verdict that belongs to '" + outcome.action +
+                            "' - that QAction is not wired up (or the objectName has drifted from the action list)";
             return check;
         }
         if (spec->ticket != 0) {
             const std::string expected = mmdm::gui::not_implemented_text(*spec);
             if (outcome.ok || outcome.message.find(expected) == std::string::npos) {
-                check.failure = "动作 '" + op.name + "' 在清单里是**没实现**的那一类（票 " +
-                                std::to_string(spec->ticket) + "），所以它必须给出 ok=false 且点名「" +
-                                expected + "」；实际 ok=" + (outcome.ok ? "1" : "0") + " message='" +
+                check.failure = "the action '" + op.name + "' is one of the NOT IMPLEMENTED ones in the list (ticket " +
+                                std::to_string(spec->ticket) + "), so it must give ok=false and name " +
+                                expected + "; the actual ok=" + (outcome.ok ? "1" : "0") + " message='" +
                                 outcome.message + "'";
                 return check;
             }
@@ -427,38 +427,38 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
         const std::string held = window.viewport()->scene().fingerprint;
         const std::string produced = outcome.upload_scene.fingerprint;
         if (held != produced) {
-            check.failure = "控件里那份要上传的字节（" + held + "）与结论里那份（" + produced +
-                            "）不是同一批 —— 控件与探针读的必须是**同一份**结论";
+            check.failure = "the bytes to upload in the widget (" + held + ") and the ones in the verdict (" + produced +
+                            ") are not the same batch - the widget and the probe must read the SAME verdict";
             return check;
         }
     }
     if (!outcome.help_payload.empty()) {
         const mmdm::gui::MainWindow::HelpDisplayReport report = window.help_display_report();
         if (!report.attempted || report.display.empty() || report.reason.empty()) {
-            check.failure = "Help 的载荷没有走到「显示决策」那一步（display='" + report.display +
-                            "' reason='" + report.reason + "'）—— 票 11 的纯函数没被调用？";
+            check.failure = "the payload of Help never reached the display-decision step (display='" + report.display +
+                            "' reason='" + report.reason + "') - was the pure function never called?";
             return check;
         }
         if (report.headless && (report.display != "log-only" || report.shown != 0 || report.panel_visible)) {
-            check.failure = "无头（offscreen）下 Help 的显示结论必须是 log-only 且**一个面板都不亮**，"
-                            "实际 display='" + report.display + "' shown=" + std::to_string(report.shown) +
+            check.failure = "under a headless (offscreen) platform the display verdict of Help must be log-only and NOT ONE panel may be shown,"
+                            " the actual display='" + report.display + "' shown=" + std::to_string(report.shown) +
                             " panel_visible=" + (report.panel_visible ? "1" : "0") +
-                            " —— 票 02 的规矩：无头下模态 exec() 会永远等下去";
+                            " - a modal exec() under a headless platform would wait forever";
             return check;
         }
         if (outcome.help_kind == "usage" && outcome.help_payload != mmdm::gui::usage_text()) {
-            check.failure = "Help → 用法 的载荷**不是** usage_text()（mmdm_gui --help 打的就是那一份）—— "
-                            "窗口这一侧手抄了第二份用法文本？载荷 " +
-                            std::to_string(outcome.help_payload.size()) + " 字节 vs usage_text() " +
-                            std::to_string(mmdm::gui::usage_text().size()) + " 字节";
+            check.failure = "the payload of Help -> Usage is NOT usage_text() (mmdm_gui --help prints exactly that) - "
+                            "did the window side hand-copy a second usage text? payload " +
+                            std::to_string(outcome.help_payload.size()) + " bytes vs usage_text() " +
+                            std::to_string(mmdm::gui::usage_text().size()) + " bytes";
             return check;
         }
         const std::string panel_text = window.help_panel_text().toStdString();
         if (panel_text != outcome.help_payload) {
-            check.failure = "帮助面板里的活控件文本与结论里的载荷不是同一份（面板 " +
-                            std::to_string(panel_text.size()) + " 字节 vs 载荷 " +
+            check.failure = "the live widget text in the help panel and the payload in the verdict are not the same one (panel " +
+                            std::to_string(panel_text.size()) + " bytes vs payload " +
                             std::to_string(outcome.help_payload.size()) +
-                            " 字节）—— 控件与探针读的必须是**同一份**结论";
+                            " bytes) - the widget and the probe must read the SAME verdict";
             return check;
         }
         QStatusBar* bar = window.findChild<QStatusBar*>(QString::fromUtf8("mmdm_statusbar"));
@@ -467,9 +467,9 @@ OpCheck check_window_op(const mmdm::gui::MainWindow& window, const mmdm::gui::Wi
         const bool has = !folded.empty() && held.size() >= folded.size() &&
                          held.compare(held.size() - folded.size(), folded.size(), folded) == 0;
         if (!has) {
-            check.failure = "状态栏那一行里**读不到** Help 的载荷（票 11 的病根：结论只进了日志与探针）—— "
-                            "状态栏此刻写着 " + std::to_string(held.size()) + " 字节，载荷折成一行是 " +
-                            std::to_string(folded.size()) + " 字节";
+            check.failure = "the payload of Help cannot be read in the status bar line (the root cause: the verdict only reached the log and the probe) - "
+                            "the status bar currently holds " + std::to_string(held.size()) + " bytes, the payload folded onto one line is " +
+                            std::to_string(folded.size()) + " bytes";
             return check;
         }
     }
@@ -981,7 +981,7 @@ void print_progress_evidence(const mmdm::gui::MainWindow& window, const mmdm::gu
         seq_text += std::to_string(sequence[k]);
     }
     if (!n) seq_text = "-";
-    if (n > 64) seq_text = seq_text + ",…(" + std::to_string(n) + "条)";
+    if (n > 64) seq_text = seq_text + ",…(" + std::to_string(n) + " lines)";
 
     const mmdm::gui::MainWindow::ExportProgressFeedback feedback = window.export_progress_feedback();
     const std::string live_widget_text = feedback.widget_text.toStdString();
@@ -1033,7 +1033,7 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
             mmdm::gui::resolve_rhi_request(std::string(), false, env_name, env_rhi != nullptr);
         if (!resolved.ok) {
             std::fprintf(stderr, "%s\n", resolved.error.c_str());
-            std::fprintf(stderr, "[FAIL] window_probe: 真窗口那条路的后端请求认不出来（rc=2）\n");
+            std::fprintf(stderr, "[FAIL] window_probe: the backend request of the real-window path is not recognised (rc=2)\n");
             return 2;
         }
         mmdm::gui::RhiRequest rhi_request = resolved.request;
@@ -1048,7 +1048,7 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
     const QString report = mmdm::gui::smoke_report(window);
     if (!report.isEmpty()) {
         std::fprintf(stderr, "%s\n", qPrintable(report));
-        std::fprintf(stderr, "[FAIL] gui window probe: 外壳冒烟先红了，接线探针没有意义（rc=1）\n");
+        std::fprintf(stderr, "[FAIL] gui window probe: the shell smoke test went red first, so the wiring probe means nothing (rc=1)\n");
         std::fflush(stderr);
         return 1;
     }
@@ -1061,9 +1061,9 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
                 static_cast<int>(mmdm::gui::key_widgets().size()),
                 qPrintable(mmdm::gui::menu_titles(window)));
 
-    std::printf("[INFO] gui window probe: 会话 profile 选择='%s'（--profile 给过=%d；不给 = 默认 '%s' —— "
-                "窗口默认真的推进物理。「物理预览」那一项（View 菜单）可以在会话里切；状态见每条 op 的 "
-                "[PHYSICS] 行与 state= 的 profile= / physics= 两格）\n",
+    std::printf("[INFO] gui window probe: the session profile selection is '%s' (--profile was given=%d; not given = the default '%s' -"
+                " the window default really advances physics. The physics preview item (View menu) can switch it in the session; the state is in the"
+                " [PHYSICS] line of every op and in the profile= / physics= cells of state=)\n",
                 window.session().profile_choice().c_str(), args.profile_given ? 1 : 0,
                 mmdm::gui::kAppSessionProfileDefault);
 
@@ -1074,8 +1074,8 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
     for (int i = 0; i < clicks; ++i) {
         QToolButton* cell = window.findChild<QToolButton*>(QString::fromUtf8("mmdm_statusbar_language"));
         if (cell == nullptr) {
-            std::fprintf(stderr, "[FAIL] $MMDM_UI_LANG_CLICKS=%d：状态栏上找不到那个语言按钮"
-                         "（mmdm_statusbar_language 不在树上，rc=2）\n", clicks);
+            std::fprintf(stderr, "[FAIL] $MMDM_UI_LANG_CLICKS=%d: the language button cannot be found on the status bar"
+            " (mmdm_statusbar_language is not in the tree, rc=2)\n", clicks);
             std::fflush(stderr);
             return 2;
         }
@@ -1097,15 +1097,15 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
             const std::string failure =
                 (viewport_report.attempted || !viewport_report.failure.empty())
                     ? viewport_report.failure
-                    : std::string("[FAIL] gui window probe: initialize() 到超时都没被调用 —— 平台 ") +
+                    : std::string("[FAIL] gui window probe: initialize() was never called before the timeout - the top-level window of platform ") +
                           QGuiApplication::platformName().toStdString() +
-                          " 的顶层窗口根本没有 RHI。请求后端见 $MMDM_RHI_BACKEND（默认 d3d11）。 " +
+                          " has no RHI at all. The requested backend is in $MMDM_RHI_BACKEND (default d3d11). " +
                           mmdm::gui::rhi_environment_report();
             std::fprintf(stderr, "%s", failure.c_str());
             if (!failure.empty() && failure.back() != '\n') std::fprintf(stderr, "\n");
             std::fprintf(stderr,
-                         "[FAIL] gui window probe: 真窗口那条路的后端断言没过 ⇒ 视口**一个像素都没画**、"
-                         "也没有任何上传（rc=1）：这就是「要真上传账本」那条路的前提（票 04）\n");
+                         "[FAIL] gui window probe: the backend assertion of the real-window path did not hold => the viewport drew NOT ONE PIXEL and"
+                         " there was no upload at all (rc=1): that is the premise of the path that needs a real upload ledger\n");
             std::fflush(stderr);
             return 1;
         }
@@ -1128,7 +1128,7 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
     std::printf("%s\n", qPrintable(mmdm::gui::i18n_tip_report(window, QString::fromUtf8("window i18n"))));
     bool failed = false;
     if (!actions.ok) {
-        std::fprintf(stderr, "[FAIL] gui window probe: %zu 个菜单动作没通过（见上面逐条点名；rc=1）\n",
+        std::fprintf(stderr, "[FAIL] gui window probe: %zu menu actions did not pass (see the ones named above, one by one; rc=1)\n",
                      actions.missing);
         failed = true;
     }
@@ -1140,9 +1140,9 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
         instrument.observe(event, window);
     });
 
-    std::printf("[INFO] gui window probe: 下面是每一条 --op 的**原始结论**"
-                "（探针只报事实；期望值由外面的测试判 —— 只有「每条 trigger 恰好一行」与"
-                "「没实现的项必须点名列票号」这两条是探针自己的判据）\n");
+    std::printf("[INFO] gui window probe: below are the RAW verdicts of every --op"
+    " (the probe only reports facts; the expected values are judged by the tests outside - only one-line-per-trigger"
+    " and a not-implemented item must name its ticket number are verdicts of the probe itself)\n");
     for (std::size_t i = 0; i < args.ops.size(); ++i) {
         const mmdm::gui::WindowOp& op = args.ops[i];
         const std::size_t before = window.session().command_log().size();
@@ -1197,21 +1197,21 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
         if (window.viewport() != nullptr &&
             window.viewport()->view_navigation_events().delivery_failures >
                 nav_before.delivery_failures) {
-            std::fprintf(stderr, "[FAIL] window op %d %s：%s\n", static_cast<int>(i), op.text.c_str(),
+            std::fprintf(stderr, "[FAIL] window op %d %s: %s\n", static_cast<int>(i), op.text.c_str(),
                          window.viewport()->view_navigation_events().last_failure.c_str());
             failed = true;
         }
         if (!headless && !flushed && window.viewport() != nullptr &&
             window.viewport()->scene_dirty()) {
             std::fprintf(stderr,
-                         "[FAIL] window op %d %s：控件**没有**把新的一批字节传上去（scene 一直是脏的，"
-                         "uploads 停在 %zu）—— 「画面跟着动」在真上传这一层断了（rc=1）\n",
+                         "[FAIL] window op %d %s: the widget did NOT hand over a new batch of bytes (the scene stayed dirty,"
+                         " uploads stayed at %zu) - that-the-picture-follows is broken at the real upload layer (rc=1)\n",
                          static_cast<int>(i), op.text.c_str(), window.viewport_ledger().uploads);
             failed = true;
         }
         const OpCheck check = check_window_op(window, op, before, after);
         if (!check.ok) {
-            std::fprintf(stderr, "[FAIL] window op %d %s：%s\n", static_cast<int>(i), op.text.c_str(),
+            std::fprintf(stderr, "[FAIL] window op %d %s: %s\n", static_cast<int>(i), op.text.c_str(),
                          check.failure.c_str());
             failed = true;
             continue;   // 这一条已经点名了（同一件事不报两遍）
@@ -1222,7 +1222,7 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
                                                    : nullptr;
             const bool designed_refusal = spec != nullptr && spec->ticket != 0;
             if (!designed_refusal) {
-                std::fprintf(stderr, "[FAIL] window op %d %s：命令点名拒绝了（rc=1）：%s\n",
+                std::fprintf(stderr, "[FAIL] window op %d %s: the command named a refusal (rc=1): %s\n",
                              static_cast<int>(i), op.text.c_str(), outcome.message.c_str());
                 failed = true;
             }
@@ -1244,18 +1244,18 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
         const int shot_vh = window.session().viewport_height();
         std::string refusal;
         if (headless) {
-            refusal = "--shot 要**真窗口**：现在是**无头**（platform=" +
+            refusal = "--shot needs a REAL WINDOW: this is HEADLESS (platform=" +
                       QGuiApplication::platformName().toStdString() +
-                      "）—— offscreen 平台插件没有 RhiBasedRendering 能力 ⇒ 视口一个像素都没画，"
-                      "截出来的是一张空壳。要图：set QT_QPA_PLATFORM=windows 再跑同一条 window_probe。";
+                      ") - the offscreen platform plugin has no RhiBasedRendering capability => the viewport drew not one pixel,"
+                      " so what is captured is an empty shell. For a picture: set QT_QPA_PLATFORM=windows and run the same window_probe again.";
         } else if (shot_vw <= 0 || shot_vh <= 0) {
-            refusal = "--shot：视口的**真控件像素**是 " + std::to_string(shot_vw) + "x" +
-                      std::to_string(shot_vh) + "（尺寸为零）—— 控件还没布局出来 ⇒ 这张图没有意义。"
-                      "（票 07：装配与拾取用的是同一对；0x0 一律点名拒绝，不拿常数顶上。）";
+            refusal = "--shot: the real widget pixels of the viewport are " + std::to_string(shot_vw) + "x" +
+                      std::to_string(shot_vh) + " (size zero) - the widget has not been laid out yet => this picture means nothing."
+                      " (assembly and picking use the same pair; 0x0 is always a named refusal and a constant is never substituted.)";
         } else if (!window.session().has_session()) {
-            refusal = "--shot：**还没有会话**（先 File → 新建工程 / 导入 PMX · VMD，"
-                      "或者 --op open-model:<pmx> --op open-motion:<vmd>）—— "
-                      "票 04 §7 登记的缺口正是“没有一张图是**装着模型**的真窗口”。";
+            refusal = "--shot: there is NO SESSION yet (first File -> New Project / Import PMX . VMD,"
+                      " or --op open-model:<pmx> --op open-motion:<vmd>) - "
+                      "the gap registered in item 7 is exactly that there is no picture of a real window WITH a model loaded.";
         }
         if (!refusal.empty()) {
             std::fprintf(stderr, "[FAIL] %s\n", refusal.c_str());
@@ -1266,45 +1266,45 @@ int runWindowProbe(const WindowProbeRequest& args, int argc, char** argv)
             request.path = QString::fromUtf8(args.shot_path.c_str());
             request.width = window.width();
             request.height = window.height();
-            std::printf("[SHOT] --shot %s：下面那一行是**产物本身**（★不是判据★：不比对像素、"
-                        "不存基线、不进 tools\\\\test.bat 的判定 —— 它只用来“看起来对”地核对）\n",
+            std::printf("[SHOT] --shot %s: the line below is the PRODUCT ITSELF (* not a verdict *: the pixels are not compared,"
+                        " no baseline is stored, it does not enter the tools\\test.bat judgement - it is only for checking that it looks right)\n",
                         args.shot_path.c_str());
             const mmdm::gui::ScreenshotOutcome shot = mmdm::gui::capture_screenshot(window, request);
             if (!shot.ok) {
                 std::fprintf(stderr, "%s\n", qPrintable(shot.failure));
-                std::fprintf(stderr, "[FAIL] --shot：没有产物落下（rc=1；失败种类见上一行）\n");
+                std::fprintf(stderr, "[FAIL] --shot: no product landed (rc=1; the kind of failure is in the previous line)\n");
                 std::fflush(stderr);
                 failed = true;
             } else {
                 std::printf("%s\n", qPrintable(shot.line));
-                std::printf("[INFO] --shot 不是判据（验收 = smoke_test）："
-                            "这张 PNG 只用来“看起来对”地核对；换机器时像素本来就不一样 —— "
-                            "不比对、也没有基线。\n");
+                std::printf("[INFO] --shot is not a verdict (acceptance = smoke_test):"
+                            " this PNG is only for checking that it looks right; the pixels differ from machine to machine anyway -"
+                            " nothing is compared and there is no baseline.\n");
             }
             std::fflush(stdout);
         }
     }
     if (failed) {
-        std::fprintf(stderr, "[FAIL] gui window probe: 上面逐条点名的那一条没过（rc=1）\n");
+        std::fprintf(stderr, "[FAIL] gui window probe: one of the ones named above did not hold (rc=1)\n");
         std::fflush(stderr);
         return 1;
     }
     const mmdm::gui::MainWindow::ViewportLedger final_ledger = window.viewport_ledger();
     std::printf("[OK] gui window probe: actions=%zu ops=%zu log_lines=%zu viewport=%dx%d uploads=%zu "
-                "ledger=%s（每条 trigger 恰好一行；会话状态、要上传的那批字节的 sha256 与真上传账本见上）\n",
+                "ledger=%s (exactly one line per trigger; the session state, the sha256 of the bytes to upload and the real upload ledger are above)\n",
                 mmdm::gui::app_actions().size(), args.ops.size(), window.session().command_log().size(),
                 window.viewport() != nullptr ? window.viewport()->width() : 0,
                 window.viewport() != nullptr ? window.viewport()->height() : 0, final_ledger.uploads,
                 headless ? "unavailable(offscreen)" : "real");
     if (headless) {
-        std::printf("[INFO] gui window probe: 无头（offscreen）拿不到 RHI ⇒ 上传账本**空**（ledger="
-                    "unavailable）；这里判的是**要上传的那批字节**的 sha256（与真窗口里 set_scene() 交出去的"
-                    "是同一份装配实现）。要读真账本：set QT_QPA_PLATFORM=windows 再跑同一条命令"
-                    "（每一条 op 之后探针会等一次**真的**上传，然后打 [VIEWPORT] 行 + ledger 那条 op）。\n");
+        std::printf("[INFO] gui window probe: headless (offscreen) gets no RHI => the upload ledger is EMPTY (ledger="
+                    " unavailable); what is judged here is the sha256 of the bytes to upload (the same assembly implementation that set_scene()"
+                    " hands over in a real window). To read the real ledger: set QT_QPA_PLATFORM=windows and run the same command again"
+                    " (after every op the probe waits for a REAL upload, then prints a [VIEWPORT] line + the ledger op).\n");
     } else {
-        std::printf("[INFO] gui window probe: 真窗口（platform=%s）—— uploads=%zu，第一次指纹 %s，"
-                    "最后一次指纹 %s（指纹变过=%s）。账本来自 Viewport::uploads()：每一条记录都是"
-                    "**上传那一刻**按同一批字节算的 sha256。\n",
+        std::printf("[INFO] gui window probe: real window (platform=%s) - uploads=%zu, first fingerprint %s,"
+                    " last fingerprint %s (fingerprints changed=%s). The ledger comes from Viewport::uploads(): every record is the"
+                    " sha256 computed over that same batch of bytes AT THE MOMENT OF UPLOAD.\n",
                     qPrintable(QGuiApplication::platformName()), final_ledger.uploads,
                     final_ledger.first_fingerprint.empty() ? "-" : final_ledger.first_fingerprint.c_str(),
                     final_ledger.last_fingerprint.empty() ? "-" : final_ledger.last_fingerprint.c_str(),
@@ -1567,7 +1567,7 @@ int main(int argc, char** argv)
     //   带上参数表与那一套退出码）。因此这里是**一条**有名有姓的分支，不是一张名单里的一行。
     if (args.front() == "--python") {
         if (args.size() < 2) {
-            std::fprintf(stderr, "[FAIL] --python 需要一个脚本路径\n");
+            std::fprintf(stderr, "[FAIL] --python needs a script path\n");
             printUsage();
             return mmdm::exit_code_refused();
         }

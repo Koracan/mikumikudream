@@ -67,7 +67,7 @@ EditorCameraStep editor_camera_orbit(EditorCamera *editor, float dx, float dy) {
     step.dy = dy;
     if (editor == nullptr) {
         step.ok = false;
-        step.problem = "[FAIL] 视图导航（orbit）：没有编辑器相机可以转";
+        step.problem = "[FAIL] view navigation (orbit): no editor camera to orbit";
         return step;
     }
     const EditorCamera before = *editor;
@@ -80,14 +80,14 @@ EditorCameraStep editor_camera_orbit(EditorCamera *editor, float dx, float dy) {
         editor->pitch = kEditorCameraPitchLimit;
         step.clamped = true;
         step.clamp = EditorCameraClamp::Pitch;
-        step.clamp_text = "俯仰已经到上限（pitch=" + std::to_string(kEditorCameraPitchLimit) +
-                          " 弧度 ≈ 85.94°）：再往下拖也不动了 —— 不许翻过去（翻转会让\"上\"变成\"下\"）";
+        step.clamp_text = "pitch is already at its upper bound (pitch=" + std::to_string(kEditorCameraPitchLimit) +
+                          " radians, about 85.94 deg): dragging further down moves nothing - it must never flip over (a flip turns up into down)";
     } else if (editor->pitch < -kEditorCameraPitchLimit) {
         editor->pitch = -kEditorCameraPitchLimit;
         step.clamped = true;
         step.clamp = EditorCameraClamp::Pitch;
-        step.clamp_text = "俯仰已经到下限（pitch=-" + std::to_string(kEditorCameraPitchLimit) +
-                          " 弧度 ≈ -85.94°）：再往上拖也不动了 —— 不许翻过去";
+        step.clamp_text = "pitch is already at its lower bound (pitch=-" + std::to_string(kEditorCameraPitchLimit) +
+                          " radians, about -85.94 deg): dragging further up moves nothing - it must never flip over";
     }
     fill_step(&step, before, *editor);
     return step;
@@ -100,14 +100,14 @@ EditorCameraStep editor_camera_pan(EditorCamera *editor, float dx, float dy, int
     step.dy = dy;
     if (editor == nullptr) {
         step.ok = false;
-        step.problem = "[FAIL] 视图导航（pan）：没有编辑器相机可以平移";
+        step.problem = "[FAIL] view navigation (pan): no editor camera to pan";
         return step;
     }
     if (height <= 0) {
         step.ok = false;
-        step.problem = "[FAIL] 视图导航（pan）被拒绝：视口的真控件高度是 " + std::to_string(height) +
-                       "（<= 0）—— 平移的比例是\"一个像素在世界里有多长\"（2*tan(fov/2)*|distance|/height），"
-                       "没有像素就没有这个比例（与票 04/07 同一条纪律：拿一个常数顶上就是第二个来源）。";
+        step.problem = "[FAIL] view navigation (pan) refused: the real widget height of the viewport is " + std::to_string(height) +
+                       " (<= 0) - the pan scale is how long one pixel is in the world (2*tan(fov/2)*|distance|/height),"
+                       " without pixels there is no such scale (the same discipline as the viewport work: substituting a constant would be a second source).";
         return step;
     }
     const EditorCamera before = *editor;
@@ -131,7 +131,7 @@ EditorCameraStep editor_camera_zoom(EditorCamera *editor, int steps) {
     step.steps = steps;
     if (editor == nullptr) {
         step.ok = false;
-        step.problem = "[FAIL] 视图导航（zoom）：没有编辑器相机可以推拉";
+        step.problem = "[FAIL] view navigation (zoom): no editor camera to dolly";
         return step;
     }
     const EditorCamera before = *editor;
@@ -141,15 +141,15 @@ EditorCameraStep editor_camera_zoom(EditorCamera *editor, int steps) {
         next = kEditorCameraMinDistance;
         step.clamped = true;
         step.clamp = EditorCameraClamp::DistanceNear;
-        step.clamp_text = "已经推到最近（distance=" + std::to_string(kEditorCameraMinDistance) +
-                          " MMD 单位）：再往上滚也不近了 —— 下限 > 0，所以不会穿过 pivot、也不会翻转";
+        step.clamp_text = "already dollied in as far as it goes (distance=" + std::to_string(kEditorCameraMinDistance) +
+                          " MMD units): scrolling up does not get closer - the lower bound is > 0, so it never passes the pivot and never flips";
     } else if (next > kEditorCameraMaxDistance) {
         next = kEditorCameraMaxDistance;
         step.clamped = true;
         step.clamp = EditorCameraClamp::DistanceFar;
-        step.clamp_text = "已经拉到最远（distance=" + std::to_string(kEditorCameraMaxDistance) +
-                          " MMD 单位，仍 < 远裁剪面 " + std::to_string(kCameraFarClip) +
-                          "）：再往下滚也不远了";
+        step.clamp_text = "already dollied out as far as it goes (distance=" + std::to_string(kEditorCameraMaxDistance) +
+                          " MMD units, still below the far clip plane " + std::to_string(kCameraFarClip) +
+                          "): scrolling down does not get further";
     }
     editor->distance = next;
     fill_step(&step, before, *editor);

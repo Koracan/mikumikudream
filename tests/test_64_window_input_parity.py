@@ -324,7 +324,7 @@ class ProbeCase(unittest.TestCase):
                           % (expected_pick, PICK_BONE_NAME, where, actual, selected_name,
                              px["raw"], step["raw"]))
             self.assertIn(PICK_BONE_NAME, step["message"], step["raw"])
-            self.assertIn("命中", step["message"], step["raw"])
+            self.assertIn("bones / hit", step["message"], step["raw"])
         widget = (px["widget_w"], px["widget_h"])
         assembly = (px["assembly_w"], px["assembly_h"])
         picking = (px["picking_w"], px["picking_h"])
@@ -395,7 +395,7 @@ class PixelsOneSourceTest(ProbeCase):
         step, px, _ = self.assert_window_input_invariant(
             self.proc, 2, expected_pick=PICK_BONE, pick_pixel_used=self.pixel,
             timeline_matched=True, timeline_has_session=True)
-        self.assertIn("像素 (%d, %d)" % self.pixel, step["message"], step["raw"])
+        self.assertIn("pixel (%d, %d)" % self.pixel, step["message"], step["raw"])
         self.assertEqual(px["matched"], "1", px["raw"])
 
 
@@ -426,7 +426,7 @@ class NewProjectResetTest(ProbeCase):
         panel = props(self.proc)[4]
         outline = outlines(self.proc)[4]
         self.assertEqual(panel["has_bone"], "0", panel["raw"])
-        self.assertIn("还没有会话", panel["pose_line"], panel["raw"])
+        self.assertIn("no session yet", panel["pose_line"], panel["raw"])
         for key, value in field_map(panel["live"]).items():
             self.assertEqual(float(value), 0.0,
                              "面板还在复述上一次那根骨的数（%s=%s）：%s" % (key, value, panel["raw"]))
@@ -460,9 +460,9 @@ class RealWindowPickTest(ProbeCase):
         step, px, _ = self.assert_window_input_invariant(
             self.proc, 2, expected_pick=PICK_BONE, pick_pixel_used=self.pixel,
             timeline_matched=True, timeline_has_session=True, pixels_pair=self.size)
-        self.assertIn("像素 (%d, %d)" % self.pixel, step["message"], step["raw"])
-        self.assertIn("判据 bone", step["message"], step["raw"])
-        self.assertIn("命中 1 根", step["message"], step["raw"])
+        self.assertIn("pixel (%d, %d)" % self.pixel, step["message"], step["raw"])
+        self.assertIn("verdict bone", step["message"], step["raw"])
+        self.assertIn("hit 1 bones", step["message"], step["raw"])
 
     def test_the_pixel_comes_from_the_projection_and_lives_inside_the_widget(self):
         width, height = self.size
@@ -512,7 +512,7 @@ class WindowShotTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("--shot", blob, blob)
-        self.assertIn("还没有会话", blob, blob)
+        self.assertIn("no session yet", blob, blob)
         self.assertFalse(os.path.exists(out), "拒绝却还是写了文件：%s" % out)
 
     def test_the_shot_offscreen_is_refused_by_name(self):
@@ -521,7 +521,7 @@ class WindowShotTest(ProbeCase):
         proc = run_probe(*(FIXTURE + ["frame:5"]), shot=out)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
-        self.assertIn("要**真窗口**", blob, blob)
+        self.assertIn("needs a REAL WINDOW", blob, blob)
         self.assertIn("offscreen", blob, blob)
         self.assertFalse(os.path.exists(out), "拒绝却还是写了文件：%s" % out)
 
@@ -532,7 +532,7 @@ class WindowShotTest(ProbeCase):
                          env={"MMDM_WINDOW_ZERO_VIEWPORT": "1"}, timeout=900)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
-        self.assertIn("尺寸为零", blob, blob)
+        self.assertIn("size zero", blob, blob)
         self.assertIn("--shot", blob, blob)
         self.assertFalse(os.path.exists(out), "拒绝却还是写了文件：%s" % out)
 
@@ -543,7 +543,7 @@ class FailurePathTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step, px, _ = self.assert_window_input_invariant(
-            proc, 0, ok=False, status="refused", words=("还没有会话",), timeline_has_session=False)
+            proc, 0, ok=False, status="refused", words=("no session yet",), timeline_has_session=False)
         self.assertEqual(step["command"], "pick", step["raw"])
         self.assertEqual(px["matched"], "1", px["raw"])
 
@@ -552,10 +552,10 @@ class FailurePathTest(ProbeCase):
                          env={"MMDM_WINDOW_ZERO_VIEWPORT": "1"})
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 已注入", blob, blob)
+        self.assertIn("[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 is injected", blob, blob)
         step, px, _ = self.assert_window_input_invariant(
             proc, 0, ok=False, status="refused",
-            words=("真控件像素", "0x0"), pixels_matched=False)
+            words=("real widget pixels", "0x0"), pixels_matched=False)
         self.assertEqual(step["command"], "open_model", step["raw"])
         self.assertEqual((px["picking_w"], px["picking_h"]), ("0", "0"), px["raw"])
 
@@ -583,7 +583,7 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=15/15", blob)
-        self.assertIn("尺寸+可见性检查 8 个", blob)
+        self.assertIn("size + visibility checked on 8 of them", blob)
         self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
 
     def test_the_action_list_is_untouched(self):

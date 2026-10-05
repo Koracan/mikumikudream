@@ -404,7 +404,7 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
         proc = run_gui("--screenshot", out, "--screenshot-size", "320x240")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, "输出不可写必须 rc=1：\n%s" % blob)
-        self.assertIn("写不进去", blob, "必须点名是哪一种失败：\n%s" % blob)
+        self.assertIn("cannot write", blob, "必须点名是哪一种失败：\n%s" % blob)
         self.assertIn("must-not-exist.png", blob, "必须点名那个路径：\n%s" % blob)
         self.assertFalse(os.path.exists(out), "失败不许留半成品：%s" % out)
 
@@ -415,7 +415,7 @@ class ScreenshotFailurePathsTest(unittest.TestCase):
         proc = run_gui("--screenshot", target, "--screenshot-size", "320x240")
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 1, blob)
-        self.assertIn("写不进去", blob, blob)
+        self.assertIn("cannot write", blob, blob)
         self.assertEqual(sorted(os.listdir(target)), before,
                          "失败却在目标目录里留下了东西：%s" % blob)
 

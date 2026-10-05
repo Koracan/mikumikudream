@@ -49,7 +49,8 @@ PROGRESS = re.compile(
     r"session_callback_errors=(?P<session_callback_errors>-?\d+) "
     r"session_callback_error='(?P<session_callback_error>.*)'$")
 
-NO_CANCEL = "不提供取消"
+NO_CANCEL_WIDGET = "本票不提供取消"        # 界面文案：语言目录那一格（控件上的那一格）
+NO_CANCEL_OUTCOME = "this work offers NO CANCEL"   # 接口文本：结论那一行
 
 
 def work(name):
@@ -182,10 +183,10 @@ def assert_progress_closed(test, proc, note=""):
 
 
 def assert_no_cancel_is_written(test, step, prog, note=""):
-    test.assertIn(NO_CANCEL, step["message"],
+    test.assertIn(NO_CANCEL_OUTCOME, step["message"],
                   "结论里没有写明不提供取消：%s\n%s" % (step["raw"], note))
     during = prog["widget_during_text"] if prog["widget_seen"] == "1" else prog["widget_text"]
-    test.assertIn(NO_CANCEL, during,
+    test.assertIn(NO_CANCEL_WIDGET, during,
                   "控件（界面）里没有写明不提供取消：%s\n%s" % (during, note))
 
 
@@ -219,7 +220,7 @@ class ProgressIsRealTest(unittest.TestCase):
                         FIXTURE_MOTION: sha256_of(FIXTURE_MOTION)},
             note=self.note)
         print("[T68] 夹具：GUI %s 字节 sha256=%s == CLI %s"
-              % (re.search(r"产物 (\d+) 字节", step["message"]).group(1),
+              % (re.search(r"the product (\d+) bytes", step["message"]).group(1),
                  sha256_of(self.on), self.cli_sha))
 
     def test_the_progress_is_the_real_frame_sequence(self):
@@ -262,7 +263,7 @@ class ProgressIsRealTest(unittest.TestCase):
     def test_the_no_cancel_decision_is_written_on_the_interface_and_in_the_outcome(self):
         step = step_of(self.proc)
         assert_no_cancel_is_written(self, step, progress_of(self.proc), note=self.note)
-        print("[T68] 取消：界面与结论都写着 %r" % NO_CANCEL)
+        print("[T68] 取消：界面与结论都写着 %r / %r" % (NO_CANCEL_WIDGET, NO_CANCEL_OUTCOME))
 
     def test_the_progress_is_not_a_command(self):
         step = step_of(self.proc)
@@ -300,7 +301,7 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
 
     def test_the_real_product_is_on_disk_and_matches_what_the_outcome_reported(self):
         step = step_of(self.proc)
-        match = re.search(r"产物 (?P<bytes>\d+) 字节 sha256=(?P<sha>[0-9a-f]{64})", step["message"])
+        match = re.search(r"the product (?P<bytes>\d+) bytes sha256=(?P<sha>[0-9a-f]{64})", step["message"])
         self.assertIsNotNone(match, step["raw"])
         path = absolute(self.product)
         self.assertTrue(os.path.isfile(path), "真资产那一次没有产物：%s" % self.product)
@@ -322,7 +323,7 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
         proc = run_probe("export-baked-vmd:" + product)
         self.assertNotEqual(proc.returncode, 0, text_of(proc))
         step = step_of(proc)
-        self.assertIn("还没有会话", step["message"], step["raw"])
+        self.assertIn("there is no session yet", step["message"], step["raw"])
         assert_progress_closed(self, proc, note=step["raw"])
         self.assertFalse(os.path.exists(absolute(product)), "被拒绝的导出留下了产物：%s" % product)
 
@@ -331,7 +332,7 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
         proc = run_probe("open-model:" + FIXTURE_MODEL, "export-baked-vmd:" + product)
         self.assertNotEqual(proc.returncode, 0, text_of(proc))
         step = step_of(proc)
-        self.assertIn("还没有动作", step["message"], step["raw"])
+        self.assertIn("has no motion yet", step["message"], step["raw"])
         assert_progress_closed(self, proc, note=step["raw"])
         self.assertFalse(os.path.exists(absolute(product)), product)
 
@@ -343,7 +344,7 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
                          "export-baked-vmd:" + product)
         self.assertNotEqual(proc.returncode, 0, text_of(proc))
         step = step_of(proc)
-        self.assertIn("不存在", step["message"], step["raw"])
+        self.assertIn("does not exist", step["message"], step["raw"])
         assert_progress_closed(self, proc, note=step["raw"])
         self.assertFalse(os.path.exists(absolute(product)), product)
         self.assertFalse(os.path.exists(absolute(product + ".part")), product + ".part")
@@ -364,9 +365,9 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
         self.assertEqual(prog["feedback_thrown"], "1", "注入的异常没有真的抛出来：%s" % prog)
         self.assertGreaterEqual(int(prog["session_callback_errors"]), 1,
                                 "回调抛的异常没有被兜住并点名：%s" % prog)
-        self.assertIn("进度回调抛了异常", prog["session_callback_error"],
+        self.assertIn("progress callback threw", prog["session_callback_error"],
                       "点名文本里没说清是进度回调抛的：%s" % prog)
-        self.assertIn("点名", step["message"], step["raw"])
+        self.assertIn("NAMED", step["message"], step["raw"])
         self.assertNotIn("[FAIL]", blob, blob[-4000:])
         print("[T68] 回调抛异常：兜住并点名（%s），导出照样跑完、产物 %s == CLI %s"
               % (prog["session_callback_error"][:40], sha256_of(product)[:16], cli_sha[:16]))

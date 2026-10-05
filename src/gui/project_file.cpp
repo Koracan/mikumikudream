@@ -130,7 +130,7 @@ public:
         skip_space();
         if (pos_ != text_.size()) {
             where_ = pos_;
-            reason_ = "JSON 文档末尾还有多余内容";
+            reason_ = "there is trailing content after the JSON document";
             return fail(error);
         }
         return true;
@@ -150,7 +150,7 @@ private:
             }
         }
         if (error != nullptr) {
-            *error = "第 " + std::to_string(line) + " 行第 " + std::to_string(column) + " 列：" + reason_;
+            *error = "line " + std::to_string(line) + ", column " + std::to_string(column) + ":" + reason_;
         }
         return false;
     }
@@ -188,9 +188,9 @@ private:
     static constexpr int kMaxDepth = 64;
 
     bool parse_value(JsonNode *out, int depth, std::string *error) {
-        if (depth > kMaxDepth) return reject(pos_, "嵌套太深（超过 64 层）", error);
+        if (depth > kMaxDepth) return reject(pos_, "nested too deeply (more than 64 levels)", error);
         skip_space();
-        if (pos_ >= text_.size()) return reject(pos_, "内容意外结束（缺一个值）", error);
+        if (pos_ >= text_.size()) return reject(pos_, "the content ended unexpectedly (a value is missing)", error);
         const char c = text_[pos_];
         if (c == '{') return parse_object(out, depth, error);
         if (c == '[') return parse_array(out, depth, error);
@@ -218,7 +218,7 @@ private:
             out->kind = JsonNode::Kind::Number;
             return parse_number(&out->number, error);
         }
-        return reject(pos_, std::string("这里不是合法的 JSON 值（遇到 '") + c + "'）", error);
+        return reject(pos_, std::string("this is not a legal JSON value (encountered '") + c + "')", error);
     }
 
     bool parse_number(std::string *out, std::string *error) {
@@ -229,7 +229,7 @@ private:
             pos_++;
             digits++;
         }
-        if (digits == 0) return reject(pos_, "数字里没有数字（'-' 后面什么都没有）", error);
+        if (digits == 0) return reject(pos_, "no digit in the number (nothing follows the '-')", error);
         if (pos_ < text_.size() && text_[pos_] == '.') {
             pos_++;
             std::size_t frac = 0;
@@ -237,7 +237,7 @@ private:
                 pos_++;
                 frac++;
             }
-            if (frac == 0) return reject(pos_, "小数点后面没有数字", error);
+            if (frac == 0) return reject(pos_, "no digit after the decimal point", error);
         }
         if (pos_ < text_.size() && (text_[pos_] == 'e' || text_[pos_] == 'E')) {
             pos_++;
@@ -247,7 +247,7 @@ private:
                 pos_++;
                 exp++;
             }
-            if (exp == 0) return reject(pos_, "指数后面没有数字", error);
+            if (exp == 0) return reject(pos_, "no digit after the exponent", error);
         }
         *out = text_.substr(start, pos_ - start);
         return true;
@@ -272,17 +272,17 @@ private:
     }
 
     bool parse_string(std::string *out, std::string *error) {
-        if (!expect('"')) return reject(pos_, "这里应当是一个字符串（缺开引号）", error);
+        if (!expect('"')) return reject(pos_, "a string was expected here (the opening quote is missing)", error);
         out->clear();
         while (true) {
-            if (pos_ >= text_.size()) return reject(pos_, "字符串没有收尾的引号", error);
+            if (pos_ >= text_.size()) return reject(pos_, "the string has no closing quote", error);
             const char c = text_[pos_];
             if (c == '"') {
                 pos_++;
                 return true;
             }
             if (static_cast<unsigned char>(c) < 0x20) {
-                return reject(pos_, "字符串里出现了未转义的控制字符（JSON 不允许）", error);
+                return reject(pos_, "the string contains an unescaped control character (JSON does not allow it)", error);
             }
             if (c != '\\') {
                 out->push_back(c);
@@ -290,7 +290,7 @@ private:
                 continue;
             }
             pos_++;
-            if (pos_ >= text_.size()) return reject(pos_, "转义符后面什么都没有", error);
+            if (pos_ >= text_.size()) return reject(pos_, "nothing follows the escape character", error);
             const char esc = text_[pos_++];
             switch (esc) {
             case '"': out->push_back('"'); break;
@@ -310,29 +310,29 @@ private:
                         std::uint32_t low = 0;
                         if (!hex4(&low, error)) return false;
                         if (low < 0xDC00 || low > 0xDFFF) {
-                            return reject(pos_, "代理对（surrogate pair）的后一半不是低位代理", error);
+                            return reject(pos_, "the second half of the surrogate pair is not a low surrogate", error);
                         }
                         code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
                     } else {
-                        return reject(pos_, "字符串里有一个孤立的高位代理（JSON 不允许）", error);
+                        return reject(pos_, "the string contains a lone high surrogate (JSON does not allow it)", error);
                     }
                 } else if (code >= 0xDC00 && code <= 0xDFFF) {
-                    return reject(pos_, "字符串里有一个孤立的低位代理（JSON 不允许）", error);
+                    return reject(pos_, "the string contains a lone low surrogate (JSON does not allow it)", error);
                 }
                 append_utf8(out, code);
                 break;
             }
-            default: return reject(pos_ - 1, "不认识的转义序列", error);
+            default: return reject(pos_ - 1, "unrecognised escape sequence", error);
             }
         }
     }
 
     bool hex4(std::uint32_t *out, std::string *error) {
-        if (pos_ + 4 > text_.size()) return reject(pos_, "\\u 转义少了十六进制位", error);
+        if (pos_ + 4 > text_.size()) return reject(pos_, "\\u escape is missing hexadecimal digits", error);
         std::uint32_t code = 0;
         for (int i = 0; i < 4; i++) {
             const int value = hex_value(text_[pos_ + static_cast<std::size_t>(i)]);
-            if (value < 0) return reject(pos_ + static_cast<std::size_t>(i), "\\u 转义里不是十六进制位", error);
+            if (value < 0) return reject(pos_ + static_cast<std::size_t>(i), "\\u escape has something that is not a hexadecimal digit", error);
             code = (code << 4) | static_cast<std::uint32_t>(value);
         }
         pos_ += 4;
@@ -341,7 +341,7 @@ private:
     }
 
     bool parse_array(JsonNode *out, int depth, std::string *error) {
-        if (!expect('[')) return reject(pos_, "这里应当是一个数组", error);
+        if (!expect('[')) return reject(pos_, "an array was expected here", error);
         out->kind = JsonNode::Kind::Array;
         skip_space();
         if (expect(']')) return true;
@@ -352,12 +352,12 @@ private:
             skip_space();
             if (expect(',')) continue;
             if (expect(']')) return true;
-            return reject(pos_, "数组里期望 ',' 或 ']'", error);
+            return reject(pos_, "expected ',' or ']' in the array", error);
         }
     }
 
     bool parse_object(JsonNode *out, int depth, std::string *error) {
-        if (!expect('{')) return reject(pos_, "这里应当是一个对象", error);
+        if (!expect('{')) return reject(pos_, "an object was expected here", error);
         out->kind = JsonNode::Kind::Object;
         skip_space();
         if (expect('}')) return true;
@@ -367,12 +367,12 @@ private:
             std::string key;
             if (!parse_string(&key, error)) return false;
             skip_space();
-            if (!expect(':')) return reject(pos_, "成员名后面期望 ':'", error);
+            if (!expect(':')) return reject(pos_, "expected ':' after the member name", error);
             JsonNode value;
             if (!parse_value(&value, depth + 1, error)) return false;
             for (const std::string &existing : out->keys) {
                 if (existing == key) {
-                    return reject(key_start, "同一个对象里出现了重复的成员名 '" + key + "'（读侧不挑一个用）",
+                    return reject(key_start, "a duplicate member name '" + key + "' appeared in the same object (the reader does not pick one of them)",
                                   error);
                 }
             }
@@ -382,7 +382,7 @@ private:
             skip_space();
             if (expect(',')) continue;
             if (expect('}')) return true;
-            return reject(pos_, "对象里期望 ',' 或 '}'", error);
+            return reject(pos_, "expected ',' or '}' in the object", error);
         }
     }
 
@@ -401,12 +401,12 @@ bool print_node(const JsonNode &node, int depth, std::string *out, std::string *
     case JsonNode::Kind::Null: *out += "null"; return true;
     case JsonNode::Kind::Bool: *out += node.boolean ? "true" : "false"; return true;
     case JsonNode::Kind::Number:
-        if (node.number.empty()) return fail("内部错误：一个数字节点没有文本");
+        if (node.number.empty()) return fail("internal error: a number node has no text");
         *out += node.number;
         return true;
     case JsonNode::Kind::String:
         if (!utf8_is_valid(node.text)) {
-            return fail("内部错误：要写出去的字符串不是合法 UTF-8（应当走 *_hex 承载）");
+            return fail("internal error: the string to write is not valid UTF-8 (it should go through the *_hex carrier)");
         }
         *out += quote_bytes(node.text);
         return true;
@@ -446,7 +446,7 @@ bool print_node(const JsonNode &node, int depth, std::string *out, std::string *
                 *out += node.raws[i];
             } else {
                 if (!utf8_is_valid(node.keys[i])) {
-                    return fail("内部错误：要写出去的成员名不是合法 UTF-8");
+                    return fail("internal error: the member name to write is not valid UTF-8");
                 }
                 *out += quote_bytes(node.keys[i]);
                 *out += ": ";
@@ -459,7 +459,7 @@ bool print_node(const JsonNode &node, int depth, std::string *out, std::string *
         return true;
     }
     }
-    return fail("内部错误：不认识的节点种类");
+    return fail("internal error: unrecognised node kind");
 }
 
 JsonNode j_bool(bool value) {
@@ -544,9 +544,9 @@ void add_unknowns(JsonNode *object, const std::vector<ProjectUnknownMember> &unk
 bool finite_or_fail(const std::string &path, float value, std::string *message) {
     if (std::isfinite(value)) return true;
     if (message != nullptr) {
-        *message = "字段 '" + path + "' 不是有限浮点（NaN/Inf）：JSON 装不下它，工程文件宁可不写也不" +
-                   "静默改成 0（适用域 = src/gui/project_file.cpp 的 document_is_finite() 检查的"
-                   "每一个浮点字段）";
+        *message = "the field '" + path + "' is not a finite float (NaN/Inf): JSON cannot hold it, so the project file would rather not write it than" +
+                   " silently turn it into 0 (the domain is every floating point field that document_is_finite()"
+                   " in src/gui/project_file.cpp checks)";
     }
     return false;
 }
@@ -632,8 +632,8 @@ struct ObjReader {
         return false;
     }
     bool missing(const std::string &key, std::string *message) const {
-        return fail(message, "缺必需字段 '" + where(key) +
-                                 "'（工程文件缺字段一律拒绝：静默用默认值会把'装载记录'读成'真值'）");
+        return fail(message, "required field '" + where(key) +
+                                 "' is missing (a project file with a missing field is always refused: silently using a default would read a load record as a true value)");
     }
     const char *kind_name(const JsonNode &value) const {
         switch (value.kind) {
@@ -648,22 +648,22 @@ struct ObjReader {
     }
     bool wrong(const std::string &key, const char *want, std::string *message) const {
         const JsonNode *value = find(key);
-        return fail(message, "字段 '" + where(key) + "' 要的是 " + want + "，拿到 " +
-                                 (value == nullptr ? "缺" : kind_name(*value)));
+        return fail(message, "the field '" + where(key) + "' wants " + want + ", got " +
+                                 (value == nullptr ? "missing" : kind_name(*value)));
     }
     bool get_int(const std::string &key, long long *out, std::string *message = nullptr) const {
         const JsonNode *value = find(key);
         if (value == nullptr) return missing(key, message);
-        if (value->kind != JsonNode::Kind::Number) return wrong(key, "一个整数", message);
+        if (value->kind != JsonNode::Kind::Number) return wrong(key, "an integer", message);
         const std::string &text = value->number;
         bool plain = !text.empty();
         for (char c : text) {
             if (c != '-' && !(c >= '0' && c <= '9')) plain = false;
         }
-        if (!plain || text == "-") return wrong(key, "一个整数（不许小数/指数）", message);
+        if (!plain || text == "-") return wrong(key, "an integer (no fraction, no exponent)", message);
         char *end = nullptr;
         const long long parsed = std::strtoll(text.c_str(), &end, 10);
-        if (end == nullptr || *end != '\0') return wrong(key, "一个能在 64 位里表示的整数", message);
+        if (end == nullptr || *end != '\0') return wrong(key, "an integer representable in 64 bits", message);
         *out = parsed;
         return true;
     }
@@ -677,18 +677,18 @@ struct ObjReader {
     bool get_float(const std::string &key, float *out, std::string *message = nullptr) const {
         const JsonNode *value = find(key);
         if (value == nullptr) return missing(key, message);
-        if (value->kind != JsonNode::Kind::Number) return wrong(key, "一个数", message);
+        if (value->kind != JsonNode::Kind::Number) return wrong(key, "a number", message);
         char *end = nullptr;
         const float parsed = std::strtof(value->number.c_str(), &end);
-        if (end == nullptr || *end != '\0') return wrong(key, "一个数", message);
-        if (!std::isfinite(parsed)) return wrong(key, "一个有限数", message);
+        if (end == nullptr || *end != '\0') return wrong(key, "a number", message);
+        if (!std::isfinite(parsed)) return wrong(key, "a finite number", message);
         *out = parsed;
         return true;
     }
     bool get_text(const std::string &key, std::string *out, std::string *message = nullptr) const {
         const JsonNode *value = find(key);
         if (value == nullptr) return missing(key, message);
-        if (value->kind != JsonNode::Kind::String) return wrong(key, "一个字符串", message);
+        if (value->kind != JsonNode::Kind::String) return wrong(key, "a string", message);
         *out = value->text;
         return true;
     }
@@ -696,15 +696,15 @@ struct ObjReader {
         const JsonNode *plain = find(key);
         const JsonNode *encoded = find(key + "_hex");
         if (plain != nullptr && encoded != nullptr) {
-            return fail(message, "字段 '" + where(key) + "' 与 '" + where(key + "_hex") +
-                                     "' 同时出现：承载方式是**二选一**，两个都在无从判断哪份是真的");
+            return fail(message, "the field '" + where(key) + "' and '" + where(key + "_hex") +
+                                     "' are both present: the carrier is either-or, and with both present there is no telling which one is the real one");
         }
         if (plain != nullptr) return get_text(key, out, message);
         if (encoded == nullptr) return missing(key, message);
-        if (encoded->kind != JsonNode::Kind::String) return wrong(key + "_hex", "一个字符串", message);
+        if (encoded->kind != JsonNode::Kind::String) return wrong(key + "_hex", "a string", message);
         std::string decode_error;
         if (!project_hex_decode(encoded->text, out, &decode_error)) {
-            return fail(message, "字段 '" + where(key + "_hex") + "' 不是十六进制字节流：" + decode_error);
+            return fail(message, "the field '" + where(key + "_hex") + "' is not a hex byte stream:" + decode_error);
         }
         return true;
     }
@@ -712,10 +712,10 @@ struct ObjReader {
         *found = false;
         const JsonNode *value = find(key);
         if (value == nullptr) return true;
-        if (value->kind != JsonNode::Kind::String) return wrong(key, "一个十六进制字符串", message);
+        if (value->kind != JsonNode::Kind::String) return wrong(key, "a hex string", message);
         std::string decode_error;
         if (!project_hex_decode(value->text, out, &decode_error)) {
-            return fail(message, "字段 '" + where(key) + "' 不是十六进制字节流：" + decode_error);
+            return fail(message, "the field '" + where(key) + "' is not a hex byte stream:" + decode_error);
         }
         *found = true;
         return true;
@@ -724,14 +724,14 @@ struct ObjReader {
         const JsonNode *value = find(key);
         if (value == nullptr) return missing(key, message);
         if (value->kind != JsonNode::Kind::Array || value->items.size() != count) {
-            return wrong(key, count == 3 ? "3 个数" : "4 个数", message);
+            return wrong(key, count == 3 ? "3 numbers" : "4 numbers", message);
         }
         for (std::size_t i = 0; i < count; i++) {
             const JsonNode &item = value->items[i];
-            if (item.kind != JsonNode::Kind::Number) return wrong(key, "一串数", message);
+            if (item.kind != JsonNode::Kind::Number) return wrong(key, "a run of numbers", message);
             char *end = nullptr;
             out[i] = std::strtof(item.number.c_str(), &end);
-            if (end == nullptr || *end != '\0' || !std::isfinite(out[i])) return wrong(key, "一串有限数", message);
+            if (end == nullptr || *end != '\0' || !std::isfinite(out[i])) return wrong(key, "a run of finite numbers", message);
         }
         return true;
     }
@@ -756,20 +756,20 @@ struct ObjReader {
         const JsonNode *value = find(key);
         if (value == nullptr) return missing(key, message);
         if (value->kind != JsonNode::Kind::Array || value->items.size() != 4) {
-            return wrong(key, "4 个 0..255 的字节", message);
+            return wrong(key, "4 bytes in 0..255", message);
         }
         std::uint8_t *targets[4] = {&out->x1, &out->y1, &out->x2, &out->y2};
         for (int i = 0; i < 4; i++) {
             const JsonNode &item = value->items[static_cast<std::size_t>(i)];
-            if (item.kind != JsonNode::Kind::Number) return wrong(key, "4 个 0..255 的字节", message);
+            if (item.kind != JsonNode::Kind::Number) return wrong(key, "4 bytes in 0..255", message);
             const std::string &text = item.number;
             bool plain = !text.empty();
             for (char c : text) {
                 if (c < '0' || c > '9') plain = false;
             }
-            if (!plain) return wrong(key, "4 个 0..255 的字节（不许小数/符号）", message);
+            if (!plain) return wrong(key, "4 bytes in 0..255 (no fractions, no sign)", message);
             const long long parsed = std::strtoll(text.c_str(), nullptr, 10);
-            if (parsed < 0 || parsed > 255) return wrong(key, "4 个 0..255 的字节", message);
+            if (parsed < 0 || parsed > 255) return wrong(key, "4 bytes in 0..255", message);
             *targets[i] = static_cast<std::uint8_t>(parsed);
         }
         return true;
@@ -777,7 +777,7 @@ struct ObjReader {
     bool get_array(const std::string &key, const JsonNode **out, std::string *message = nullptr) const {
         const JsonNode *value = find(key);
         if (value == nullptr) return missing(key, message);
-        if (value->kind != JsonNode::Kind::Array) return wrong(key, "一个数组", message);
+        if (value->kind != JsonNode::Kind::Array) return wrong(key, "an array", message);
         *out = value;
         return true;
     }
@@ -788,7 +788,7 @@ struct ObjReader {
             return nullptr;
         }
         if (value->kind != JsonNode::Kind::Object) {
-            wrong(key, "一个对象", message);
+            wrong(key, "an object", message);
             return nullptr;
         }
         return value;
@@ -842,9 +842,9 @@ bool refuse_unknown(const JsonNode &object, const std::vector<std::string> &know
         }
         if (!recognized) {
             if (message != nullptr) {
-                *message = "字段 '" + path + "." + object.keys[i] +
-                           "' 不认识：motion 以下的这一层**装不下**未知成员（结构体里没有放它的地方），"
-                           "所以拒绝读 —— 宁可开不了，也不静默丢掉一份我不认识的编辑数据";
+                *message = "the field '" + path + "." + object.keys[i] +
+                           "' is not recognised: the level below motion cannot HOLD an unknown member (the struct has nowhere to put it),"
+                           " so reading is refused - rather fail to open than silently drop edit data that is not recognised";
             }
             return false;
         }
@@ -990,7 +990,7 @@ bool camera_keys_from_json(const ObjReader &reader, const std::string &key, std:
         const std::string at = path + "[" + std::to_string(i) + "]";
         const JsonNode &value = array->items[i];
         if (value.kind != JsonNode::Kind::Object) {
-            if (message != nullptr) *message = "字段 '" + at + "' 要的是一个对象";
+            if (message != nullptr) *message = "the field '" + at + "' wants an object";
             return false;
         }
         ObjReader object = at_path(value, at);
@@ -1021,7 +1021,7 @@ bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *ou
         const std::string track_path = object.path + ".bone_tracks[" + std::to_string(t) + "]";
         const JsonNode &track_value = bone_tracks->items[t];
         if (track_value.kind != JsonNode::Kind::Object) {
-            if (message != nullptr) *message = "字段 '" + track_path + "' 要的是一个对象";
+            if (message != nullptr) *message = "the field '" + track_path + "' wants an object";
             return false;
         }
         ObjReader track = at_path(track_value, track_path);
@@ -1035,7 +1035,7 @@ bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *ou
             const std::string key_path = track_path + ".keys[" + std::to_string(k) + "]";
             const JsonNode &key_value = keys->items[k];
             if (key_value.kind != JsonNode::Kind::Object) {
-                if (message != nullptr) *message = "字段 '" + key_path + "' 要的是一个对象";
+                if (message != nullptr) *message = "the field '" + key_path + "' wants an object";
                 return false;
             }
             ObjReader key = at_path(key_value, key_path);
@@ -1073,7 +1073,7 @@ bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *ou
         const std::string track_path = object.path + ".morph_tracks[" + std::to_string(t) + "]";
         const JsonNode &track_value = morph_tracks->items[t];
         if (track_value.kind != JsonNode::Kind::Object) {
-            if (message != nullptr) *message = "字段 '" + track_path + "' 要的是一个对象";
+            if (message != nullptr) *message = "the field '" + track_path + "' wants an object";
             return false;
         }
         ObjReader track = at_path(track_value, track_path);
@@ -1087,7 +1087,7 @@ bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *ou
             const std::string key_path = track_path + ".keys[" + std::to_string(k) + "]";
             const JsonNode &key_value = keys->items[k];
             if (key_value.kind != JsonNode::Kind::Object) {
-                if (message != nullptr) *message = "字段 '" + key_path + "' 要的是一个对象";
+                if (message != nullptr) *message = "the field '" + key_path + "' wants an object";
                 return false;
             }
             ObjReader key = at_path(key_value, key_path);
@@ -1115,7 +1115,7 @@ bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *ou
         const std::string track_path = object.path + ".ik_tracks[" + std::to_string(t) + "]";
         const JsonNode &track_value = ik_tracks->items[t];
         if (track_value.kind != JsonNode::Kind::Object) {
-            if (message != nullptr) *message = "字段 '" + track_path + "' 要的是一个对象";
+            if (message != nullptr) *message = "the field '" + track_path + "' wants an object";
             return false;
         }
         ObjReader track = at_path(track_value, track_path);
@@ -1129,7 +1129,7 @@ bool motion_from_json(const ObjReader &reader, const JsonNode &value, Motion *ou
             const std::string key_path = track_path + ".keys[" + std::to_string(k) + "]";
             const JsonNode &key_value = keys->items[k];
             if (key_value.kind != JsonNode::Kind::Object) {
-                if (message != nullptr) *message = "字段 '" + key_path + "' 要的是一个对象";
+                if (message != nullptr) *message = "the field '" + key_path + "' wants an object";
                 return false;
             }
             ObjReader key = at_path(key_value, key_path);
@@ -1165,9 +1165,9 @@ bool project_hex_decode(const std::string &text, std::string *bytes, std::string
         if (error != nullptr) *error = message;
         return false;
     };
-    if (bytes == nullptr) return fail("内部错误：没有接收缓冲区");
+    if (bytes == nullptr) return fail("internal error: no receiving buffer");
     if (text.size() % 2 != 0) {
-        return fail("长度 " + std::to_string(text.size()) + " 是奇数（每字节两个十六进制位）");
+        return fail("the length " + std::to_string(text.size()) + " is odd (every byte needs two hex digits)");
     }
     bytes->clear();
     bytes->reserve(text.size() / 2);
@@ -1175,7 +1175,7 @@ bool project_hex_decode(const std::string &text, std::string *bytes, std::string
         const int high = hex_value(text[i]);
         const int low = hex_value(text[i + 1]);
         if (high < 0 || low < 0) {
-            return fail("第 " + std::to_string(i) + " 个字符起不是十六进制：" + text.substr(i, 2));
+            return fail("line " + std::to_string(i) + " is not hexadecimal from character " + text.substr(i, 2));
         }
         bytes->push_back(static_cast<char>((high << 4) | low));
     }
@@ -1201,7 +1201,7 @@ std::string project_resolve_reference(const std::string &from_file, const std::s
 
 bool project_write(const ProjectDocument &doc, std::string *out, std::string *error) {
     const auto fail = [&](const std::string &message) {
-        if (error != nullptr) *error = "[FAIL] project: 写工程文件失败：" + message;
+        if (error != nullptr) *error = "[FAIL] project: writing the project file failed:" + message;
         return false;
     };
     std::string message;
@@ -1293,67 +1293,67 @@ bool project_write(const ProjectDocument &doc, std::string *out, std::string *er
 
 bool project_read(const std::string &text, ProjectDocument *out, std::string *error) {
     const auto fail = [&](const std::string &message) {
-        if (error != nullptr) *error = "[FAIL] project: 读工程文件失败：" + message;
+        if (error != nullptr) *error = "[FAIL] project: reading the project file failed:" + message;
         return false;
     };
-    if (out == nullptr) return fail("内部错误：没有接收缓冲区");
+    if (out == nullptr) return fail("internal error: no receiving buffer");
 
     JsonNode root;
     std::string parse_error;
     if (!JsonParser(text).parse(&root, &parse_error)) return fail(parse_error);
-    if (root.kind != JsonNode::Kind::Object) return fail("顶层不是一个对象");
+    if (root.kind != JsonNode::Kind::Object) return fail("the top level is not an object");
 
     ProjectDocument doc;
     ObjReader top = at_path(root, "project");
 
     // 比本程序新的版本一律拒绝：把未来当今天读会静默丢字段。
     std::string format;
-    if (!top.get_text("format", &format)) return fail("缺必需字段 'project.format'");
+    if (!top.get_text("format", &format)) return fail("required field 'project.format' is missing");
     const std::size_t slash = format.rfind('/');
     if (slash == std::string::npos || format.compare(0, slash, kProjectFormatName) != 0) {
-        return fail("format='" + format + "' 认不出来（本程序认的是 '" + kProjectFormatName + "/<版本>'）");
+        return fail("format='" + format + "' is not recognised (this program knows '" + kProjectFormatName + "/<version>')");
     }
     const std::string version_text = format.substr(slash + 1);
     bool digits = !version_text.empty();
     for (char c : version_text) {
         if (c < '0' || c > '9') digits = false;
     }
-    if (!digits) return fail("format='" + format + "' 里的版本不是十进制整数");
+    if (!digits) return fail("format='" + format + " the version in it is not a decimal integer");
     const long long version = std::strtoll(version_text.c_str(), nullptr, 10);
     if (version > kProjectFormatVersion) {
-        return fail("这份工程文件的 format='" + format + "' 比本程序认识的 '" + kProjectFormat +
-                    "' **新**（版本 " + std::to_string(version) + " > " +
+        return fail("the format= of this project file is '" + format + "', which is NEWER than what this program knows ('" + kProjectFormat +
+                    "' - version " + std::to_string(version) + " > " +
                     std::to_string(kProjectFormatVersion) +
-                    "）：拒绝读它 —— 读一份自己不认识的版本会把手里的未知字段悄悄丢掉");
+                    "): reading it is refused - reading a version this program does not know would silently drop the unknown fields it holds");
     }
     if (version < kProjectFormatVersion) {
-        return fail("这份工程文件的 format='" + format + "' 比本程序认识的 '" + kProjectFormat +
-                    "' 旧（版本 " + std::to_string(version) + " < " +
+        return fail("the format= of this project file is '" + format + "', which is NEWER than what this program knows ('" + kProjectFormat +
+                    "' is OLDER (version " + std::to_string(version) + " < " +
                     std::to_string(kProjectFormatVersion) +
-                    "）：没有升级路径，拒绝读它（宁可开不了，也不许静默按新规矩解释旧字节）");
+                    "): there is no upgrade path, so reading it is refused (rather fail to open than silently interpret old bytes by new rules)");
     }
     doc.format = format;
 
     const JsonNode *scene_value = top.get_object("scene", nullptr);
-    if (scene_value == nullptr) return fail("缺必需字段 'project.scene'（或它不是对象）");
+    if (scene_value == nullptr) return fail("required field 'project.scene' is missing (or it is not an object)");
     ObjReader scene = child(top, "scene", *scene_value);
     static const std::vector<std::string> scene_keys = {"models", "objects", "camera_keys", "timeline",
                                                         "physics"};
 
     const JsonNode *models = nullptr;
-    if (!scene.get_array("models", &models)) return fail("缺必需字段 'project.scene.models'（或它不是数组）");
+    if (!scene.get_array("models", &models)) return fail("required field 'project.scene.models' is missing (or it is not an array)");
     if (models->items.empty()) {
-        return fail("scene.models 是空的：工程文件至少要有一个模型实例（模型引用不能为空）");
+        return fail("scene.models is empty: a project file needs at least one model instance (a model reference cannot be empty)");
     }
     for (std::size_t i = 0; i < models->items.size(); i++) {
         const std::string path = "project.scene.models[" + std::to_string(i) + "]";
         const JsonNode &value = models->items[i];
         std::string message;
-        if (value.kind != JsonNode::Kind::Object) return fail("字段 '" + path + "' 要的是一个对象");
+        if (value.kind != JsonNode::Kind::Object) return fail("the field '" + path + "' wants an object");
         ObjReader reader = at_path(value, path);
         ProjectModel model;
         if (!reader.get_text_or_hex("reference", &model.reference, &message)) return fail(message);
-        if (model.reference.empty()) return fail(path + ".reference 是空串：模型引用不能为空");
+        if (model.reference.empty()) return fail(path + ".reference is an empty string: a model reference cannot be empty");
         if (!reader.get_text_or_hex("motion_source", &model.motion_source, &message)) {
             return fail(message);
         }
@@ -1368,7 +1368,7 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
         if (!transform.get_vec4("rotation", &model.transform.rotation, &message)) return fail(message);
         const JsonNode *motion = reader.get_object("motion", &message);
         if (motion == nullptr) {
-            return fail("字段 '" + path + ".motion' 缺或不是对象（动作本身**必须**内嵌在工程文件里）");
+            return fail("the field '" + path + ".motion' is missing or is not an object (the motion itself MUST be embedded in the project file)");
         }
         if (!motion_from_json(reader, *motion, &model.motion, &message)) return fail(message);
         model.unknown = collect_unknown(value, {"reference", "reference_hex", "motion_source",
@@ -1378,13 +1378,13 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
 
     const JsonNode *objects = nullptr;
     if (!scene.get_array("objects", &objects)) {
-        return fail("缺必需字段 'project.scene.objects'（或它不是数组）");
+        return fail("required field 'project.scene.objects' is missing (or it is not an array)");
     }
     for (std::size_t i = 0; i < objects->items.size(); i++) {
         const std::string path = "project.scene.objects[" + std::to_string(i) + "]";
         const JsonNode &value = objects->items[i];
         std::string message;
-        if (value.kind != JsonNode::Kind::Object) return fail("字段 '" + path + "' 要的是一个对象");
+        if (value.kind != JsonNode::Kind::Object) return fail("the field '" + path + "' wants an object");
         ObjReader reader = at_path(value, path);
         static const std::vector<std::string> object_keys = {"kind", "index", "name", "name_hex"};
         if (!refuse_unknown(value, object_keys, path, &message)) return fail(message);
@@ -1396,12 +1396,12 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
         } else if (kind == "accessory") {
             object.kind = SceneObject::Kind::Accessory;
         } else {
-            return fail("字段 '" + path + ".kind' = '" + kind +
-                        "' 认不出来（只认 model-instance / accessory）");
+            return fail("the field '" + path + ".kind' = '" + kind +
+                        "' is not recognised (only model-instance / accessory are)");
         }
         long long index = 0;
         if (!reader.get_int("index", &index, &message)) return fail(message);
-        if (index < 0) return fail("字段 '" + path + ".index' 是负数");
+        if (index < 0) return fail("the field '" + path + ".index' is negative");
         object.index = static_cast<std::size_t>(index);
         if (!reader.get_text_or_hex("name", &object.name, &message)) return fail(message);
         doc.objects.push_back(std::move(object));
@@ -1415,7 +1415,7 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
     }
 
     const JsonNode *timeline_value = scene.get_object("timeline", nullptr);
-    if (timeline_value == nullptr) return fail("缺必需字段 'project.scene.timeline'（或它不是对象）");
+    if (timeline_value == nullptr) return fail("required field 'project.scene.timeline' is missing (or it is not an object)");
     ObjReader timeline = child(scene, "timeline", *timeline_value);
     {
         std::string message;
@@ -1433,7 +1433,7 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
     }
 
     const JsonNode *physics_value = scene.get_object("physics", nullptr);
-    if (physics_value == nullptr) return fail("缺必需字段 'project.scene.physics'（或它不是对象）");
+    if (physics_value == nullptr) return fail("required field 'project.scene.physics' is missing (or it is not an object)");
     {
         ObjReader physics = child(scene, "physics", *physics_value);
         std::string message;
@@ -1445,14 +1445,14 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
     doc.scene_unknown = collect_unknown(*scene_value, scene_keys);
 
     const JsonNode *viewport_value = top.get_object("viewport", nullptr);
-    if (viewport_value == nullptr) return fail("缺必需字段 'project.viewport'（或它不是对象）");
+    if (viewport_value == nullptr) return fail("required field 'project.viewport' is missing (or it is not an object)");
     {
         ObjReader viewport = child(top, "viewport", *viewport_value);
         std::string message;
         static const std::vector<std::string> viewport_keys = {"camera_aspect", "frame"};
         if (!viewport.get_float("camera_aspect", &doc.viewport.camera_aspect, &message)) return fail(message);
         if (!(doc.viewport.camera_aspect > 0.0f)) {
-            return fail("viewport.camera_aspect 必须是 > 0 的数（宽/高）");
+            return fail("viewport.camera_aspect must be a number > 0 (width / height)");
         }
         long long number = 0;
         if (!viewport.get_int("frame", &number, &message)) return fail(message);
@@ -1461,7 +1461,7 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
     }
 
     const JsonNode *session_value = top.get_object("session", nullptr);
-    if (session_value == nullptr) return fail("缺必需字段 'project.session'（或它不是对象）");
+    if (session_value == nullptr) return fail("required field 'project.session' is missing (or it is not an object)");
     {
         ObjReader session = child(top, "session", *session_value);
         std::string message;
@@ -1477,7 +1477,7 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
 
     // ik_graph 是不透明 blob：这里只搬运字节，绝不解析内容。
     const JsonNode *graph_value = top.get_object("ik_graph", nullptr);
-    if (graph_value == nullptr) return fail("缺必需字段 'project.ik_graph'（或它不是对象）");
+    if (graph_value == nullptr) return fail("required field 'project.ik_graph' is missing (or it is not an object)");
     {
         ObjReader graph = child(top, "ik_graph", *graph_value);
         std::string message;
@@ -1491,19 +1491,19 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
             const JsonNode *plain = graph.find("text");
             const JsonNode *encoded = graph.find("text_hex");
             if (plain != nullptr && encoded != nullptr) {
-                return fail("ik_graph 的 blob 承载要**恰好一种**（text / text_hex），现在两种都在");
+                return fail("the blob carrier of ik_graph must be EXACTLY one of (text / text_hex), both are present");
             }
             if (plain == nullptr && encoded == nullptr) {
-                return fail("ik_graph 少了 blob 的承载（text 或 text_hex）：present=true 就必须有内容");
+                return fail("ik_graph has no blob carrier (text or text_hex): present=true requires content");
             }
             if (plain != nullptr) {
-                if (plain->kind != JsonNode::Kind::String) return fail("ik_graph.text 要的是字符串");
+                if (plain->kind != JsonNode::Kind::String) return fail("ik_graph.text wants a string");
                 doc.graph.bytes = plain->text;
             } else {
-                if (encoded->kind != JsonNode::Kind::String) return fail("ik_graph.text_hex 要的是字符串");
+                if (encoded->kind != JsonNode::Kind::String) return fail("ik_graph.text_hex wants a string");
                 std::string decode_error;
                 if (!project_hex_decode(encoded->text, &doc.graph.bytes, &decode_error)) {
-                    return fail("ik_graph.text_hex 不是十六进制字节流：" + decode_error);
+                    return fail("ik_graph.text_hex is not a hex byte stream:" + decode_error);
                 }
             }
             long long size = 0;
@@ -1511,14 +1511,14 @@ bool project_read(const std::string &text, ProjectDocument *out, std::string *er
             std::string digest;
             if (!graph.get_text("sha256", &digest, &message)) return fail(message);
             if (size != static_cast<long long>(doc.graph.bytes.size())) {
-                return fail("ik_graph.bytes=" + std::to_string(size) + " 与 blob 的实际长度 " +
+                return fail("ik_graph.bytes=" + std::to_string(size) + " does not match the actual length of the blob " +
                             std::to_string(doc.graph.bytes.size()) +
-                            " 不符：这份文件自相矛盾，宁可不读也不要静默用一份来路不明的图");
+                            ": this file contradicts itself, rather not read than silently use a graph of unknown provenance");
             }
             const std::string actual = sha256_of(doc.graph.bytes);
             if (digest != actual) {
-                return fail("ik_graph.sha256=" + digest + " 与 blob 的实际 sha256=" + actual +
-                            " 不符：这份文件自相矛盾，宁可不读也不要静默用一份来路不明的图");
+                return fail("ik_graph.sha256=" + digest + " does not match the actual sha256 of the blob=" + actual +
+                            ": this file contradicts itself, rather not read than silently use a graph of unknown provenance");
             }
         }
         doc.graph.unknown = collect_unknown(*graph_value, graph_keys);

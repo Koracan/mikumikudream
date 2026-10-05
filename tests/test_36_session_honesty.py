@@ -236,16 +236,16 @@ class LiveEndBoundaryTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1,
                          "注入让活范围缩到 615，播放还必须点名拒绝第 616 帧：%s" % text_of(proc))
         text = text_of(proc)
-        self.assertIn("播放越过了最后一帧", text, text)
+        self.assertIn("play went past the last frame", text, text)
         self.assertIn("end=615", text, "点名里没有**活**末帧：%s" % text)
-        self.assertIn("装载记录是 620", text, "点名里没有装载记录（诊断那一份）：%s" % text)
+        self.assertIn("the load record is 620", text, "点名里没有装载记录（诊断那一份）：%s" % text)
         self.assertIsNotNone(data, "红的时候 JSON 必须留着（它就是「红在哪」的字据）")
         self.assertEqual(data["end_frame"], 620, "装载记录不许被注入改掉：%r" % (data["end_frame"],))
         self.assertEqual(data["live_end_frame"], 615, "活范围应当是 615：%r" % (data["live_end_frame"],))
         self.assertEqual(data["edit_records_after"], 2,
                          "注入必须走**唯一的写回缝**（会话的编辑记录 +2），不是直接改数据：%r"
                          % (data["edit_records_after"],))
-        self.assertTrue(any("MMDM_TIMELINE_SHRINK_LAST_FRAME" in line and "测试注入" in line
+        self.assertTrue(any("MMDM_TIMELINE_SHRINK_LAST_FRAME" in line and "TEST INJECTION" in line
                             for line in log_lines(data)),
                         "注入生效时没有一行点名「这是测试注入」（必须响亮）：%r" % (log_lines(data),))
         self.assertTrue(any("timeline_end 620 -> 615" in line for line in log_lines(data)),
@@ -263,9 +263,9 @@ class LiveEndBoundaryTest(unittest.TestCase):
                          "注入让活范围缩到 615，擦洗到 616 必须点名（不许静默夹取）：%s"
                          % text_of(proc))
         text = text_of(proc)
-        self.assertIn("不在 [start, end]", text, text)
+        self.assertIn("is not in [start, end]", text, text)
         self.assertIn("[start, end] = [0, 615]", text, "点名里的 end 不是**活**范围：%s" % text)
-        self.assertIn("装载记录是 620", text, "点名里没有装载记录（诊断那一份）：%s" % text)
+        self.assertIn("the load record is 620", text, "点名里没有装载记录（诊断那一份）：%s" % text)
         self.assertIsNotNone(data, "红的时候 JSON 必须留着（它就是「红在哪」的字据）")
         self.assertEqual(data["end_frame"], 620, "装载记录不许被注入改掉：%r" % (data["end_frame"],))
         self.assertEqual(data["live_end_frame"], 615, "活范围应当是 615：%r" % (data["live_end_frame"],))

@@ -95,13 +95,13 @@ CorruptSpec parse_corrupt_vertex(const std::string &text) {
     CorruptSpec spec;
     if (text.empty()) return spec;
     spec.present = true;
-    const std::string syntax = "语法 <实例号>:<顶点号>:<dx>,<dy>,<dz>（例如 0:17:100,0,0）";
+    const std::string syntax = "syntax <instance>:<vertex>:<dx>,<dy>,<dz> (for example 0:17:100,0,0)";
     const std::size_t first = text.find(':');
     const std::size_t second = first == std::string::npos ? std::string::npos : text.find(':', first + 1);
     if (first == std::string::npos || second == std::string::npos) {
         spec.ok = false;
         spec.error = std::string("[FAIL] viewport: $") + kCorruptEnv + "='" + text +
-                     "' 里找不到两个 ':' —— " + syntax;
+                     "' does not contain two ':' - " + syntax;
         return spec;
     }
     const std::string head = text.substr(0, first);
@@ -110,7 +110,7 @@ CorruptSpec parse_corrupt_vertex(const std::string &text) {
     if (!parse_size(head, &spec.instance) || !parse_size(index, &spec.vertex)) {
         spec.ok = false;
         spec.error = std::string("[FAIL] viewport: $") + kCorruptEnv + "='" + text +
-                     "' 的实例号/顶点号不是十进制整数 —— " + syntax;
+                     "' has a non-decimal instance/vertex number - " + syntax;
         return spec;
     }
     const std::size_t c1 = tail.find(',');
@@ -118,7 +118,7 @@ CorruptSpec parse_corrupt_vertex(const std::string &text) {
     if (c1 == std::string::npos || c2 == std::string::npos) {
         spec.ok = false;
         spec.error = std::string("[FAIL] viewport: $") + kCorruptEnv + "='" + text +
-                     "' 的位移不是三个逗号分开的浮点数 —— " + syntax;
+                     "' has a delta that is not three comma-separated floating point numbers - " + syntax;
         return spec;
     }
     if (!parse_float(tail.substr(0, c1), &spec.delta.x) ||
@@ -126,14 +126,14 @@ CorruptSpec parse_corrupt_vertex(const std::string &text) {
         !parse_float(tail.substr(c2 + 1), &spec.delta.z)) {
         spec.ok = false;
         spec.error = std::string("[FAIL] viewport: $") + kCorruptEnv + "='" + text +
-                     "' 的位移里有不是数字的分量 —— " + syntax;
+                     "' has a component of the delta that is not a number - " + syntax;
         return spec;
     }
     for (const float component : {spec.delta.x, spec.delta.y, spec.delta.z}) {
         if (!(component == component)) {   // NaN
             spec.ok = false;
             spec.error = std::string("[FAIL] viewport: $") + kCorruptEnv + "='" + text +
-                         "' 的位移有 NaN —— " + syntax;
+                         "' has a NaN in the delta - " + syntax;
             return spec;
         }
     }
@@ -160,16 +160,16 @@ bool fill_instance_data(std::size_t index, const ModelInstance &instance,
                         const std::vector<Vec3> &positions, const std::vector<Vec3> &normals,
                         ViewportInstanceData *data, std::string *error) {
     if (positions.size() != instance.vertices.size() || normals.size() != positions.size()) {
-        *error = "[FAIL] viewport: 实例 " + std::to_string(index) +
-                 " 的蒙皮结果与资产顶点数不一致（资产 " + std::to_string(instance.vertices.size()) +
-                 " 个顶点，蒙皮位置 " + std::to_string(positions.size()) + "、法线 " +
-                 std::to_string(normals.size()) + "）：拒绝上传半份几何";
+        *error = "[FAIL] viewport: instance " + std::to_string(index) +
+                 " has a skinned result whose vertex count differs from the asset (the asset has " + std::to_string(instance.vertices.size()) +
+                 " vertices, skinned positions " + std::to_string(positions.size()) + ", normals " +
+                 std::to_string(normals.size()) + "): refuse to upload half a geometry";
         return false;
     }
     if (instance.indices.size() % 3 != 0) {
-        *error = "[FAIL] viewport: 实例 " + std::to_string(index) + " 的索引数 " +
+        *error = "[FAIL] viewport: instance " + std::to_string(index) + " has an index count " +
                  std::to_string(instance.indices.size()) +
-                 " 不是 3 的倍数（PMX 的三角面索引应当是）：拒绝当成 TriangleList 上传";
+                 " that is not a multiple of 3 (PMX triangle indices must be): refuse to upload it as a TriangleList";
         return false;
     }
     data->index = index;
@@ -224,8 +224,8 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                        : 1.6f;
 
     if (request.model_path.empty()) {
-        scene.error = "[FAIL] viewport: 需要 --model <pmx>（视口的几何来自求值器自己的蒙皮结果，"
-                      "没有模型就没有几何）";
+        scene.error = "[FAIL] viewport: --model <pmx> is required (the geometry of the viewport comes from the evaluator's own skinning result,"
+                      " without a model there is no geometry)";
         return scene;
     }
 
@@ -233,7 +233,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     ModelInstance model;
     LoadStats load_stats;
     if (!load_model_file(request.model_path, model, error, &load_stats)) {
-        scene.error = "[FAIL] viewport: 读不了模型 '" + request.model_path + "'：" + error;
+        scene.error = "[FAIL] viewport: cannot read model '" + request.model_path + "':" + error;
         return scene;
     }
 
@@ -243,7 +243,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         MotionLoadStats motion_stats;
         std::string motion_error;
         if (!load_motion_file(request.motion_path, model, camera_motion, motion_error, &motion_stats)) {
-            scene.error = "[FAIL] viewport: 读不了动作 '" + request.motion_path + "'：" + motion_error;
+            scene.error = "[FAIL] viewport: cannot read motion '" + request.motion_path + "':" + motion_error;
             return scene;
         }
         if (!camera_motion.camera_keyframes.empty()) camera_source = "motion(" + request.motion_path + ")";
@@ -257,13 +257,13 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         MotionLoadStats camera_stats;
         std::string camera_error;
         if (!load_motion_file(request.camera_path, camera_host, loaded_camera, camera_error, &camera_stats)) {
-            scene.error = "[FAIL] viewport: 读不了相机动作 '" + request.camera_path + "'：" + camera_error;
+            scene.error = "[FAIL] viewport: cannot read the camera motion '" + request.camera_path + "':" + camera_error;
             return scene;
         }
         if (loaded_camera.camera_keyframes.empty()) {
             scene.error = "[FAIL] viewport: --camera '" + request.camera_path +
-                          "' 里一个相机键都没有（这不是「没相机」，是这份文件根本不含相机轨）"
-                          "：拒绝静默改用别的相机来源。";
+                          "' contains no camera key at all (this is not no-camera, the file simply carries no camera track)"
+                          ": refuse to silently switch to another camera source.";
             return scene;
         }
         camera_motion = loaded_camera;
@@ -279,7 +279,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         const std::string parse_error =
             instance_transform_parse(request.instances_spec, kInstanceCount, transforms);
         if (!parse_error.empty()) {
-            scene.error = "[FAIL] viewport: --instances '" + request.instances_spec + "' 解析失败：" +
+            scene.error = "[FAIL] viewport: --instances '" + request.instances_spec + "' failed to parse:" +
                           parse_error;
             return scene;
         }
@@ -307,11 +307,11 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
     if (corrupt.present) {
         scene.log.push_back(std::string("[WARN] viewport: $") + kCorruptEnv + "='" +
                             request.corrupt_vertex +
-                            "' 已注入：实例 " + std::to_string(corrupt.instance) + " 的第 " +
-                            std::to_string(corrupt.vertex) + " 个蒙皮顶点 += (" +
+                            "' is injected: instance " + std::to_string(corrupt.instance) + ", the " +
+                            std::to_string(corrupt.vertex) + "-th skinned vertex += (" +
                             std::to_string(corrupt.delta.x) + ", " + std::to_string(corrupt.delta.y) +
                             ", " + std::to_string(corrupt.delta.z) +
-                            ")。这是**测试注入**（票 14 的反证②），不是正常路径。");
+                            "). This is a TEST INJECTION (counter-proof: perturbing one skinned vertex must go red), not a normal path.");
     }
 
     SkeletonEvaluator evaluator(nullptr, 1, std::string());
@@ -324,8 +324,8 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
 
     const std::vector<ModelEvaluation> &results = evaluator.results();
     if (results.size() != kInstanceCount) {
-        scene.error = "[FAIL] viewport: 求值器给了 " + std::to_string(results.size()) +
-                      " 个实例的结果，期望 " + std::to_string(kInstanceCount);
+        scene.error = "[FAIL] viewport: the evaluator gave results for " + std::to_string(results.size()) +
+                      " instances, expected " + std::to_string(kInstanceCount);
         return scene;
     }
 
@@ -341,9 +341,9 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         std::vector<Vec3> vertex_positions = positions;
         if (corrupt.present && corrupt.instance == i) {
             if (corrupt.vertex >= vertex_positions.size()) {
-                scene.error = "[FAIL] viewport: $" + std::string(kCorruptEnv) + " 指的顶点号 " +
-                              std::to_string(corrupt.vertex) + " 越界（实例 " + std::to_string(i) +
-                              " 只有 " + std::to_string(vertex_positions.size()) + " 个顶点）";
+                scene.error = "[FAIL] viewport: $" + std::string(kCorruptEnv) + " names the vertex number " +
+                              std::to_string(corrupt.vertex) + " which is out of range (instance " + std::to_string(i) +
+                              " has only " + std::to_string(vertex_positions.size()) + " vertices)";
                 return scene;
             }
             Vec3 &target = vertex_positions[corrupt.vertex];
@@ -366,10 +366,10 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
         session_camera_at(camera_motion.camera_keyframes, camera_source,
                           static_cast<FrameIndex>(request.frame));
     if (!session_camera.from_track) {
-        scene.log.push_back("[WARN] viewport: 这份动作里**一个相机键都没有**，视口用 VMD 相机**键的默认值**"
-                            "（nanoem document.c:549-556：look_at=(0,10,0) angle=0 distance=-45 fov=30 "
-                            "perspective=true）。这不是「读到了默认相机」，是「没读到相机」——"
-                            "camera_source 字段与这行都在说这件事。");
+        scene.log.push_back("[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"
+                            " (nanoem document.c:549-556: look_at=(0,10,0) angle=0 distance=-45 fov=30 "
+                            " perspective=true). This is not a default camera that was read, it is no camera that was read -"
+                            " the camera_source field and this line both say so.");
     }
     fill_camera(&scene, session_camera, scene.aspect);
 
@@ -391,7 +391,7 @@ ViewportScene build_viewport_scene(const ViewportSceneRequest &request) {
                         (scene.camera.perspective ? "true" : "false") + " eye=" + jvec3(scene.camera.eye) +
                         " aspect=" + json::number(scene.aspect) +
                         " camera_matrix_sha256=" + scene.camera_matrix_sha256 +
-                        "（票 34：视口与拾取用的是同一台会话相机；这个指纹是与拾取对账用的）");
+                        " (the viewport and the pick use the same session camera; this fingerprint is the one reconciled against the pick)");
     scene.log.push_back(std::string("[INFO] viewport: vertex format=") + kViewportVertexFormat +
                         " stride=" + std::to_string(kViewportVertexStride) + " bytes, vertices " +
                         std::to_string(scene.vertex_bytes / sizeof(float) / kViewportVertexFloats) +
@@ -489,23 +489,23 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
         return scene;
     }
     if (session.display_frame() != request.frame) {
-        scene.error = "[FAIL] viewport: 会话现在停在 " +
-                      (session.display_frame() < 0 ? std::string("（还没求值过任何一帧）")
-                                                   : ("第 " + std::to_string(session.display_frame()) + " 帧")) +
-                      "，要装配的是第 " + std::to_string(request.frame) +
-                      " 帧：先把会话求值到目标帧（go_to）再来装配 —— 上传别的帧的字节是最难查的一类假绿。";
+        scene.error = "[FAIL] viewport: the session currently stands at " +
+                      (session.display_frame() < 0 ? std::string("(no frame has been evaluated yet)")
+                                                   : ("line " + std::to_string(session.display_frame()) + " frame")) +
+                      ", but what has to be assembled is frame " + std::to_string(request.frame) +
+                      ": evaluate the session to the target frame (go_to) before assembling - uploading the bytes of another frame is the hardest kind of false green.";
         return scene;
     }
     const Scene &world = session.scene();
     if (world.models.empty()) {
-        scene.error = "[FAIL] viewport: 会话里没有模型实例（没有几何可装配）";
+        scene.error = "[FAIL] viewport: the session has no model instance (no geometry to assemble)";
         return scene;
     }
     const std::size_t instance_count = world.models.size();
     if (session.evaluator().results().size() != instance_count) {
-        scene.error = "[FAIL] viewport: 求值结果与场景实例不对齐（" +
+        scene.error = "[FAIL] viewport: the evaluated result does not line up with the scene instance (" +
                       std::to_string(session.evaluator().results().size()) + " vs " +
-                      std::to_string(instance_count) + "）：拒绝上传错位的几何";
+                      std::to_string(instance_count) + "): refuse to upload misaligned geometry";
         return scene;
     }
 
@@ -527,15 +527,15 @@ ViewportScene build_viewport_scene_from_session(const SessionSceneRequest &reque
     const SessionCamera camera = session.camera_at(static_cast<FrameIndex>(request.frame));
     fill_camera(&scene, camera, scene.aspect);
     if (!camera.from_track) {
-        scene.log.push_back("[WARN] viewport: 这份动作里**一个相机键都没有**，视口用 VMD 相机**键的默认值**"
-                            "（viewport_default_camera）。这不是「读到了默认相机」，是「没读到相机」"
-                            "—— camera_source 字段与这行都在说这件事。");
+        scene.log.push_back("[WARN] viewport: this motion has NOT ONE camera key, so the viewport uses the VMD camera KEY DEFAULTS"
+                            " (viewport_default_camera). This is not a default camera that was read, it is no camera that was read"
+                            "- the camera_source field and this line both say so.");
     }
     scene.fingerprint = viewport_scene_fingerprint(scene);
-    scene.log.push_back("[INFO] viewport(session): 会话第 " + std::to_string(request.frame) + " 帧的**当前**求值结果"
-                        "（model '" + world.models[0].name + "', instances " +
-                        std::to_string(instance_count) + "），条带与指纹走的是与票 14 同一条装配实现"
-                        "（fill_instance_data）");
+    scene.log.push_back("[INFO] viewport(session): the CURRENT evaluation of session frame " + std::to_string(request.frame) + " of the session"
+                        " (model '" + world.models[0].name + "', instances " +
+                        std::to_string(instance_count) + "); the strips and the fingerprint come from the same assembly implementation"
+                        " (fill_instance_data)");
     scene.log.push_back("[INFO] viewport(session): camera source=" + scene.camera_source + " from_track=" +
                         (scene.camera_from_track ? "true" : "false") + " aspect=" +
                         json::number(scene.aspect) + " camera_matrix_sha256=" + scene.camera_matrix_sha256);

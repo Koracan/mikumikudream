@@ -16,7 +16,7 @@ constexpr const char *kDefaultRhiName = "d3d11";
 struct RhiRequest {
     bool explicit_request = false;                       // true = 来自 --rhi / $MMDM_RHI_BACKEND
     std::string name = kDefaultRhiName;                  // 规范名（小写，见 rhi_names()）
-    std::string source = "默认（票面要求：D3D11）";       // "--rhi <name>" / "$MMDM_RHI_BACKEND" / 默认
+    std::string source = "default (D3D11)";       // "--rhi <name>" / "$MMDM_RHI_BACKEND" / 默认
     QRhiWidget::Api api = QRhiWidget::Api::Direct3D11;
 };
 

@@ -267,7 +267,7 @@ print("GUI_PY_OK", version["operator"], dump["operator"], len(dump["log"]))
         proc = run_gui("--python", script)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, "无头跑脚本必须 rc=0：\n%s" % blob)
-        self.assertIn("gui shell 无头建起", proc.stdout,
+        self.assertIn("gui shell came up headless", proc.stdout,
                       "脚本必须在**外壳已经建起来**的同一个进程里跑：\n%s" % proc.stdout)
         self.assertIn("GUI_PY_OK version dump_bones", proc.stdout)
         self.assertTrue(os.path.isfile(out), "dump_bones 的产物没有落盘：\n%s" % blob)

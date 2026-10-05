@@ -369,7 +369,7 @@ class PickTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertIn("MMDM_PICK_IGNORE_BOUNDS", proc.stdout + proc.stderr,
                       "注入被抓住了，但没有点名那个变量")
-        self.assertIn("正确判定", proc.stdout + proc.stderr)
+        self.assertIn("correct verdict", proc.stdout + proc.stderr)
 
     def test_nearest_bone_injection_is_caught_on_a_miss_pixel(self):
         proc, _ = gizmo_dump("pick-nearest.json", ["pick:100,100"],
@@ -377,7 +377,7 @@ class PickTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         combined = proc.stdout + proc.stderr
         self.assertIn("MMDM_PICK_NEAREST_BONE", combined)
-        self.assertIn("未命中", combined, "这条注入要抓的正是'没命中却返回了一根骨'")
+        self.assertIn("miss", combined, "这条注入要抓的正是'没命中却返回了一根骨'")
 
 
 class DragMathTest(unittest.TestCase):
@@ -543,7 +543,7 @@ class DragMathTest(unittest.TestCase):
     def test_undefined_combinations_are_refused_by_name(self):
         proc, _ = gizmo_dump("drag-refuse.json", ["drag:translate_xy:world:axis:0:600,150:700,220"])
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
-        self.assertIn("没有定义", proc.stdout + proc.stderr)
+        self.assertIn("is undefined", proc.stdout + proc.stderr)
         proc, _ = gizmo_dump("drag-refuse2.json", ["drag:rotate_view:world:axis:0:600,150:700,220"])
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         self.assertIn("rotate_view", proc.stdout + proc.stderr)
@@ -554,7 +554,7 @@ class DragMathTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         combined = proc.stdout + proc.stderr
         self.assertIn("MMDM_GIZMO_FLIP_AXIS", combined)
-        self.assertIn("期望", combined, "轴反了被抓住了，但没把'实际 vs 期望'写出来")
+        self.assertIn("expected", combined, "轴反了被抓住了，但没把'实际 vs 期望'写出来")
 
     def test_ignore_constraint_injection_is_caught_and_named(self):
         proc, _ = gizmo_dump("drag-ignore-constraint.json",
@@ -605,7 +605,7 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
 
     def test_probe_reports_both_paths_and_they_are_bit_identical(self):
         self.assertEqual(self.proc.returncode, 0, self.text)
-        self.assertIn("无头 == GUI", self.text)
+        self.assertIn("headless == GUI", self.text)
         self.assertIn("same=true", self.text)
         widget = parse_probe_ops(self.text, "widget")
         twin = parse_probe_ops(self.text, "twin")
@@ -621,7 +621,7 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
                 self.assertIsNotNone(widget[index]["bone"], "op %d（拾取）没有报命中的骨" % index)
             self.assertEqual(widget[index]["bone"], twin[index]["bone"],
                              "op %d 的命中骨两路不同" % index)
-        events = re.search(r"控件这一路喂了 (\d+) 个鼠标事件", self.text)
+        events = re.search(r"the widget path was fed (\d+) mouse events", self.text)
         self.assertIsNotNone(events, "探针没有报它喂了多少个鼠标事件")
         self.assertGreaterEqual(int(events.group(1)), 2 * len(self.OPS) - 2)
 
@@ -645,7 +645,7 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
         proc = run_gui(*argv, env={"MMDM_GIZMO_WIDGET_CORRUPT": "off-by-one-pixel"})
         text = text_of(proc)
         self.assertEqual(proc.returncode, 1, text)
-        self.assertIn("不是**同一个结果", text)
+        self.assertIn("is NOT the same result", text)
         self.assertIn("transform_sha256", text)
 
 
@@ -688,7 +688,7 @@ class WriteBackSeamTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         combined = proc.stdout + proc.stderr
         self.assertIn("MMDM_EDIT_BYPASS", combined)
-        self.assertIn("绕过", combined)
+        self.assertIn("BYPASS", combined)
         self.assertIsNotNone(dump)
         self.assertTrue(dump["violation"], "dump 里没有记下这条违规")
         op = dump["results"][0]
@@ -835,7 +835,7 @@ class GizmoEntryHelpTest(unittest.TestCase):
                 blob = text_of(parsed)
                 self.assertEqual(parsed.returncode, 1,
                                  "语法文本点名的操作器 %r 没有被解析器认下：%s" % (op, blob))
-                self.assertNotIn("认不出来的 op", blob,
+                self.assertNotIn("is not recognised (only", blob,
                                  "操作器 %r 被解析器拒了，可语法文本里点名了它：%s" % (op, blob))
         for invented in ("no_such_op:1", "another-op"):
             with self.subTest(op=invented):
@@ -843,7 +843,7 @@ class GizmoEntryHelpTest(unittest.TestCase):
                                  "--model", NO_SUCH_MODEL, "--op", invented)
                 blob = text_of(parsed)
                 self.assertEqual(parsed.returncode, 2, blob)
-                self.assertIn("认不出来的 op", blob,
+                self.assertIn("is not recognised (only", blob,
                               "谁都没声明过的操作器 %r 必须被点名拒绝：%s" % (invented, blob))
                 self.assertIn("nothing was done", blob, "拒绝就是什么都没做：%s" % blob)
 

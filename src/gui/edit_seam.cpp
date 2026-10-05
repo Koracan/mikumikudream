@@ -66,7 +66,7 @@ std::string bytes_sha256(const std::vector<std::uint8_t> &bytes) {
 
 bool encode_product(const Scene &scene, std::vector<std::uint8_t> &bytes, std::string *error) {
     if (scene.models.empty()) {
-        *error = "会话里没有模型实例，编不出产物";
+        *error = "the session has no model instance, so no product can be encoded";
         return false;
     }
     Motion camera_motion;
@@ -205,12 +205,12 @@ bool restore_bypass_from_environment(std::string *warn_line) {
     if (warn_line != nullptr) {
         warn_line->clear();
         if (bypass) {
-            *warn_line = "[WARN] edit seam: $MMDM_RESTORE_BYPASS=direct-write 已注入：**绕过算子**直接改动作"
-                         "（撤销的恢复路径被直接写掉了）。这是**测试注入**（反证：绕过算子直接改数据必须"
-                         "红 —— 与票 33 的 $MMDM_EDIT_BYPASS 同一条守卫），不是正常路径。";
+            *warn_line = "[WARN] edit seam: $MMDM_RESTORE_BYPASS=direct-write is injected: the motion is modified DIRECTLY, BYPASSING the operator"
+            " (the restore path of undo was written directly). This is a TEST INJECTION (counter-proof: bypassing the operator to modify data must go"
+            " red - the same guard as $MMDM_EDIT_BYPASS), not a normal path.";
         } else if (text != nullptr && *text != '\0') {
             *warn_line = std::string("[WARN] edit seam: $MMDM_RESTORE_BYPASS='") + text +
-                         "' 认不出来（只认 'direct-write'）；按**没注入**处理 —— 拼错的注入不许静默生效。";
+                         "' is not recognised (only 'direct-write' is); treated as NOT injected - a mistyped injection must never take effect silently.";
         }
     }
     return bypass;
@@ -222,12 +222,12 @@ bool edit_bypass_from_environment(std::string *warn_line) {
     if (warn_line != nullptr) {
         warn_line->clear();
         if (bypass) {
-            *warn_line = "[WARN] edit seam: $MMDM_EDIT_BYPASS=direct-write 已注入：**绕过缝**直接往动作里"
-                         "塞了一个键（= 票面第 4 条禁止的那条路）。这是**测试注入**（反证："
-                         "绕过算子直接改数据必须红），不是正常路径。";
+            *warn_line = "[WARN] edit seam: $MMDM_EDIT_BYPASS=direct-write is injected: a key is put into the motion DIRECTLY, BYPASSING the seam"
+            " (the path the ticket forbids in item 4). This is a TEST INJECTION (counter-proof:"
+                         " bypassing the operator to modify data must go red), not a normal path.";
         } else if (text != nullptr && *text != '\0') {
             *warn_line = std::string("[WARN] edit seam: $MMDM_EDIT_BYPASS='") + text +
-                         "' 认不出来（只认 'direct-write'）；按**没注入**处理 —— 拼错的注入不许静默生效。";
+                         "' is not recognised (only 'direct-write' is); treated as NOT injected - a mistyped injection must never take effect silently.";
         }
     }
     return bypass;
@@ -279,7 +279,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     if (bypass) {
         bypass_direct_write(scene, request);
         outcome.status = "bypassed";
-        outcome.problem = "写回**绕过了**算子（$MMDM_EDIT_BYPASS=direct-write）：编辑数据被直接改掉了";
+        outcome.problem = "the write-back BYPASSED the operator ($MMDM_EDIT_BYPASS=direct-write): the edit data was changed directly";
         outcome.ok = false;
     } else {
         OperatorResult result;
@@ -300,12 +300,12 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
     if (outcome.wrote_edit && !ran_operator) {
         outcome.bypassed = true;
         outcome.ok = false;
-        outcome.problem = "写回之后**编辑数据变了**（" + outcome.before_sha256 + " -> " +
-                          outcome.after_sha256 + "），可是算子 '" + outcome.operator_name +
-                          "' 一次都没跑成（" +
-                          (outcome.operator_found ? "它在注册表里，但这一跑没走到它" : "注册表里没有它") +
-                          "）⇒ 有人绕过了唯一的写回缝，直接改了 Motion/Scene。"
-                          "票面第 4 条禁止这件事（ADR-0007：GUI 层不含业务逻辑、数据只有算子能改）。";
+        outcome.problem = "the edit data CHANGED after the write-back (" + outcome.before_sha256 + " -> " +
+                          outcome.after_sha256 + "), yet the operator '" + outcome.operator_name +
+                          "' never ran once (" +
+                          (outcome.operator_found ? "it is in the registry, but this run never reached it" : "it is not in the registry") +
+                          ") => someone bypassed the only write-back seam and changed Motion/Scene directly."
+                          " The ticket forbids this in item 4 (ADR-0007: the GUI layer holds no business logic, only operators may change data).";
         outcome.log += (outcome.log.empty() ? "" : "\n") +
                        log_line(LogLevel::Fail, outcome.problem);
     }
@@ -316,7 +316,7 @@ EditOutcome apply_edit_request(TimelineSession &session, const EditRequest &requ
         std::string encode_error;
         if (!encode_product(scene, bytes, &encode_error)) {
             outcome.ok = false;
-            outcome.product_error = "写回缝：把会话的动作编码成 VMD 字节失败（" + encode_error + "）";
+            outcome.product_error = "write-back seam: encoding the session's motion into VMD bytes failed (" + encode_error + ")";
             outcome.problem = outcome.product_error;
             outcome.log += (outcome.log.empty() ? "" : "\n") +
                            log_line(LogLevel::Fail, outcome.product_error);
@@ -369,7 +369,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     if (bypass) {
         bypass_direct_restore(scene, restore);
         outcome.status = "bypassed";
-        outcome.problem = "恢复**绕过了**算子（$MMDM_RESTORE_BYPASS=direct-write）：编辑数据被直接改掉了";
+        outcome.problem = "the restore BYPASSED the operator ($MMDM_RESTORE_BYPASS=direct-write): the edit data was changed directly";
         outcome.ok = false;
     } else {
         OperatorResult result;
@@ -389,11 +389,11 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
     if (outcome.wrote_edit && !ran_operator) {
         outcome.bypassed = true;
         outcome.ok = false;
-        outcome.problem = "恢复之后**编辑数据变了**（" + outcome.before_sha256 + " -> " + outcome.after_sha256 +
-                          "），可是算子 '" + outcome.operator_name + "' 一次都没跑成（" +
-                          (outcome.operator_found ? "它在注册表里，但这一跑没走到它" : "注册表里没有它") +
-                          "）⇒ 有人绕过了唯一的写回缝，直接改了 Motion/Scene。撤销与编辑走的是**同一条**"
-                          "守卫（ADR-0007 / ADR-0012）。";
+        outcome.problem = "the edit data CHANGED after the restore (" + outcome.before_sha256 + " -> " + outcome.after_sha256 +
+                          "), yet the operator '" + outcome.operator_name + "' never ran once (" +
+                          (outcome.operator_found ? "it is in the registry, but this run never reached it" : "it is not in the registry") +
+                          ") => someone bypassed the only write-back seam and changed Motion/Scene directly. Undo and edit share the SAME"
+                          " guard (ADR-0007 / ADR-0012).";
         outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
     }
     if (outcome.bypassed) return outcome;
@@ -403,7 +403,7 @@ EditOutcome apply_restore_request(TimelineSession &session, const BoneKeyRestore
         std::string encode_error;
         if (!encode_product(scene, bytes, &encode_error)) {
             outcome.ok = false;
-            outcome.product_error = "写回缝：把会话的动作编码成 VMD 字节失败（" + encode_error + "）";
+            outcome.product_error = "write-back seam: encoding the session's motion into VMD bytes failed (" + encode_error + ")";
             outcome.problem = outcome.product_error;
             outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.product_error);
         } else {
@@ -421,25 +421,25 @@ TakeoverBypass takeover_bypass_from_environment(std::string *warn_line) {
     if (text != nullptr && *text != '\0') {
         if (std::strcmp(text, "direct-write") == 0) {
             bypass = TakeoverBypass::Both;
-            why = "（IK 接管标记与按记录恢复**两个方向**都被直接写掉了）";
+            why = "(BOTH directions, the IK takeover marker and the restore-as-recorded, were written directly)";
         } else if (std::strcmp(text, "direct-write-mark") == 0) {
             bypass = TakeoverBypass::Mark;
-            why = "（只绕**标记**方向：恢复方向仍然走算子）";
+            why = "(only the MARKER direction was bypassed: the restore direction still goes through the operator)";
         } else if (std::strcmp(text, "direct-write-restore") == 0) {
             bypass = TakeoverBypass::Restore;
-            why = "（只绕**恢复**方向：标记方向仍然走算子）";
+            why = "(only the RESTORE direction was bypassed: the marker direction still goes through the operator)";
         }
     }
     if (warn_line != nullptr) {
         warn_line->clear();
         if (bypass != TakeoverBypass::None) {
-            *warn_line = "[WARN] edit seam: $MMDM_TAKEOVER_BYPASS=" + std::string(text) + " 已注入：**绕过算子**"
-                         "直接改图" + why + "。这是**测试注入**（反证：绕过算子直接改数据必须红 —— 与票 33 的"
-                         "$MMDM_EDIT_BYPASS、票 17 的 $MMDM_RESTORE_BYPASS 同一条守卫），不是正常路径。";
+            *warn_line = "[WARN] edit seam: $MMDM_TAKEOVER_BYPASS=" + std::string(text) + " is injected: BYPASSING the operator"
+            " to change the graph directly" + why + ". This is a TEST INJECTION (counter-proof: bypassing the operator to modify data must go red - the same guard as"
+            " $MMDM_EDIT_BYPASS and $MMDM_RESTORE_BYPASS), not a normal path.";
         } else if (text != nullptr && *text != '\0') {
             *warn_line = std::string("[WARN] edit seam: $MMDM_TAKEOVER_BYPASS='") + text +
-                         "' 认不出来（只认 'direct-write' / 'direct-write-mark' / 'direct-write-restore'）；"
-                         "按**没注入**处理 —— 拼错的注入不许静默生效。";
+                         "' is not recognised (only 'direct-write' / 'direct-write-mark' / 'direct-write-restore' are);"
+                         " treated as NOT injected - a mistyped injection must never take effect silently.";
         }
     }
     return bypass;
@@ -478,8 +478,8 @@ EditOutcome apply_takeover_call(TimelineSession &session, const Params &params, 
         const std::string chain = params.count("chain") != 0 ? params.at("chain") : std::string();
         bypass_direct_takeover(session, chain, frame, restore);
         outcome.status = "bypassed";
-        outcome.problem = "图那一半的写回**绕过了**算子（$MMDM_TAKEOVER_BYPASS=direct-write）："
-                          "会话持有的那份图被直接改掉了";
+        outcome.problem = "the write-back of the graph half BYPASSED the operator ($MMDM_TAKEOVER_BYPASS=direct-write):"
+                          " the graph the session holds was changed directly";
         outcome.ok = false;
     } else {
         OperatorResult result;
@@ -499,12 +499,12 @@ EditOutcome apply_takeover_call(TimelineSession &session, const Params &params, 
     if (outcome.wrote_edit && !ran_operator) {
         outcome.bypassed = true;
         outcome.ok = false;
-        outcome.problem = "图那一半写回之后**编辑数据变了**（" + outcome.before_sha256 + " -> " +
-                          outcome.after_sha256 + "），可是算子 '" + outcome.operator_name +
-                          "' 一次都没跑成（" +
-                          (outcome.operator_found ? "它在注册表里，但这一跑没走到它" : "注册表里没有它") +
-                          "）⇒ 有人绕过了唯一的写回缝，直接改了会话持有的约束图（IK 接管标记）。"
-                          "ADR-0011 的补记：图的写与动作的写是同一条不变量 —— 一个状态只有一个写者。";
+        outcome.problem = "the edit data CHANGED after the write-back of the graph half (" + outcome.before_sha256 + " -> " +
+                          outcome.after_sha256 + "), yet the operator '" + outcome.operator_name +
+                          "' never ran once (" +
+                          (outcome.operator_found ? "it is in the registry, but this run never reached it" : "it is not in the registry") +
+                          ") => someone bypassed the only write-back seam and changed the constraint graph the session holds (the IK takeover marker) directly."
+                          " The note in ADR-0011: writing the graph and writing the motion are the same invariant - one state has one writer.";
         outcome.log += (outcome.log.empty() ? "" : "\n") + log_line(LogLevel::Fail, outcome.problem);
     }
     if (outcome.bypassed) return outcome;

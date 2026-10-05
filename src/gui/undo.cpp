@@ -80,9 +80,9 @@ void EditStack::begin_gesture(const std::string &label) {
         // 为什么不是"开一个新事务"：那会把一次手势的记录切成两条条目（撤销要按两次），
         nested_gestures_++;
         if (nested_problem_.empty()) {
-            nested_problem_ = "撤销栈：手势里又开了一次手势（外层 '" + gesture_label_ + "'，内层 '" + label +
-                              "'）。它们被并成**一次**事务（一次手势 = 一步撤销），并且这里点名计数 —— "
-                              "嵌套不是正常路径";
+            nested_problem_ = "undo stack: a gesture was opened inside a gesture (outer '" + gesture_label_ + "', inner '" + label +
+                              "'). They are merged into ONE transaction (one gesture = one undo step), and the count is named here - "
+                              "nesting is not a normal path";
         }
         return;
     }
@@ -116,9 +116,9 @@ void EditStack::record(const EditDelta &delta) {
         // ★ 事务外收到 delta ⇒ 点名 + 计数，**绝不**静默并入上一个事务 ★
         dangling_deltas_++;
         if (dangling_problem_.empty()) {
-            dangling_problem_ = "撤销栈：**事务外**收到一条 delta（没有任何 begin_gesture/end_gesture 包着它）"
-                                "：" + edit_delta_text(delta) +
-                                "。这条记录**没有进栈**（不许静默并进上一个事务 —— 那会让一次撤销多撤一条）";
+            dangling_problem_ = "undo stack: a delta arrived OUTSIDE any transaction (nothing wrapped it in begin_gesture/end_gesture)"
+                                ":" + edit_delta_text(delta) +
+                                ". That record did NOT go on the stack (merging it silently into the previous transaction would make one undo step remove two records)";
         }
         return;
     }

@@ -465,11 +465,11 @@ class SeamContractTest(unittest.TestCase):
     def test_bad_op_grammar_is_named(self):
         for op, needle in (("setkey:センター:518:1,2:0,0,0,1", "setkey"),
                            ("setkey:センター:518:1,2,3", "setkey"),
-                           ("setkey::518:1,2,3:0,0,0,1", "骨名"),
-                           ("setkey:センター:x:1,2,3:0,0,0,1", "帧号"),
+                           ("setkey::518:1,2,3:0,0,0,1", "bone name"),
+                           ("setkey:センター:x:1,2,3:0,0,0,1", "frame number"),
                            ("delkey:センター", "delkey"),
-                           ("scrub:-1", "帧号"),
-                           ("wat:1", "认不出来")):
+                           ("scrub:-1", "frame number"),
+                           ("wat:1", "is not recognised")):
             proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "bad.json"),
                            "--model", MODEL, "--motion", SOURCE, "--op", op)
             self.assertEqual(proc.returncode, 2, "%s ⇒ rc=%d\n%s" % (op, proc.returncode, text_of(proc)))

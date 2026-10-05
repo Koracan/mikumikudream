@@ -32,8 +32,8 @@ OUR_PATH_PREFIXES = ("assets/", "docs/", "licenses/", "profiles/", "scripts/", "
                      "third_party/", "tools/")
 #: 承诺「哈希记在某处」的字：生成的那一份按 LGPLv3 只承诺官方发布页与 git tag。
 HASH_PROMISE = "md5"
-CODE_POINTER = re.compile(r"(?P<file>src/[A-Za-z0-9_./-]+\.(?:h|cpp))\s*的\s*"
-                          r"(?P<symbol>[A-Za-z_][A-Za-z0-9_]*)\(\)")
+CODE_POINTER = re.compile(r"(?P<symbol>[A-Za-z_][A-Za-z0-9_]*)\(\) in\s*"
+                          r"(?P<file>src/[A-Za-z0-9_./-]+\.(?:h|cpp))")
 SECTION_NUMBER = re.compile(r"§\s*\d[\d.]*")
 NAMED_PATH = re.compile(r"(?<![\w/])(?P<path>[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\.(?:py|md|h|cpp|txt|json))")
 
@@ -151,18 +151,18 @@ class TheLoadLogsPointAtTheirOwnImplementationTest(unittest.TestCase):
 
     def test_the_sentence_is_on_the_not_reproducible_path_only(self):
         for proc, which in ((self.motion_run, "--motion"), (self.load_run, "工程文件")):
-            self.assertEqual(len(log_lines(proc, "有意的差别")), 1,
+            self.assertEqual(len(log_lines(proc, "deliberate difference")), 1,
                              "装载日志（%s）里没有那条「有意差别」的结论：\n%s" % (which, text_of(proc)))
-        self.assertEqual(log_lines(self.control_run, "有意的差别"), [],
+        self.assertEqual(log_lines(self.control_run, "deliberate difference"), [],
                          "可复现的动作上也打出了「不可复现」那句话：\n%s" % text_of(self.control_run))
 
     def test_the_motion_path_sentence_points_at_its_implementation(self):
-        for line in log_lines(self.motion_run, "有意的差别"):
+        for line in log_lines(self.motion_run, "deliberate difference"):
             problems = pointer_problems(line, "src/gui/timeline.cpp")
             self.assertEqual(problems, [], "装载日志里的指路指不到东西：%s\n原句：%s" % (problems, line))
 
     def test_the_project_path_sentence_points_at_its_implementation(self):
-        for line in log_lines(self.load_run, "有意的差别"):
+        for line in log_lines(self.load_run, "deliberate difference"):
             problems = pointer_problems(line, "src/gui/timeline.cpp")
             self.assertEqual(problems, [], "工程文件那条日志里的指路指不到东西：%s\n原句：%s"
                              % (problems, line))
@@ -186,7 +186,7 @@ class TheNonFiniteRefusalNamesItsOwnApplicabilityDomainTest(unittest.TestCase):
                                                "--camera-aspect", "1.6", "--project-save", cls.saved])
 
     def test_the_refusal_names_the_field_and_writes_nothing(self):
-        lines = log_lines(self.refused_run, "不是有限浮点")
+        lines = log_lines(self.refused_run, "is not a finite float")
         self.assertEqual(len(lines), 1, "没有那条拒写：\n%s" % text_of(self.refused_run))
         self.assertIn("viewport.camera_aspect", lines[0], "拒写要点名是哪一个字段：%s" % lines[0])
         self.assertFalse(os.path.isfile(self.refused),
@@ -197,7 +197,7 @@ class TheNonFiniteRefusalNamesItsOwnApplicabilityDomainTest(unittest.TestCase):
                         "同一个会话只是 aspect 合法就该写得出去：\n%s" % text_of(self.saved_run))
 
     def test_the_refusal_points_at_the_gate_that_defines_the_domain(self):
-        lines = log_lines(self.refused_run, "不是有限浮点")
+        lines = log_lines(self.refused_run, "is not a finite float")
         problems = pointer_problems(lines[0], "src/gui/project_file.cpp")
         self.assertEqual(problems, [], "拒写里的指路指不到东西：%s\n原句：%s" % (problems, lines[0]))
         body = read_text(os.path.join(ROOT, "src", "gui", "project_file.cpp"))
@@ -241,7 +241,7 @@ class TheAboutBoxOnlyNamesWhatThePackageHasTest(unittest.TestCase):
         self.assertEqual(problems, [], "包内 %s 没有写清「源码在哪拿」：%s" % (SOURCE_OFFER, problems))
 
     def test_the_about_box_makes_no_hash_promise(self):
-        problems = source_pointer_problems(self.payload, self.stage, "源码获取路径")
+        problems = source_pointer_problems(self.payload, self.stage, "where to get the source")
         self.assertEqual(problems, [], "关于里「源码在哪拿」那一句：%s\n载荷：\n%s"
                          % (problems, self.payload))
 

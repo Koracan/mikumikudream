@@ -77,7 +77,7 @@ STATUS_LINE = re.compile(
 ACTION_LINE = re.compile(
     r"^\[OK\]\s+window action (?P<name>\S+) found=1 objectName=(?P<objectName>\S+) "
     r"menu=(?P<menu>\S+) command=(?P<command>\S+) ticket=(?P<ticket>\d+) label=(?P<label>.*)$")
-PARAMS = re.compile(r"参数：(?P<params>.*?)）；")
+PARAMS = re.compile(r"\(arguments:(?P<params>.*?)\); the motion")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 def absolute(relative):
@@ -460,7 +460,7 @@ class TheSwitchIsVisibleTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         first = one_step(proc, 1)
         second = one_step(proc, 3)
-        self.assertIn("物理预览", first["message"], first["raw"])
+        self.assertIn("physics preview", first["message"], first["raw"])
         self.assertIn("profile='%s'" % DEFAULT_PROFILE, first["message"], first["raw"])
         self.assertIn("physics=on", first["message"], first["raw"])
         self.assertIn("physics=off", second["message"], second["raw"])
@@ -829,7 +829,7 @@ class FailurePathsTest(unittest.TestCase):
         step = one_step(proc, 0)
         self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
         self.assertEqual(step["command"], "toggle_physics", step["raw"])
-        self.assertIn("还没有会话", step["message"], step["raw"])
+        self.assertIn("no session yet", step["message"], step["raw"])
         self.assertEqual(step["state_fields"]["has_session"], "0", step["raw"])
         self.assertEqual(step["log_delta"], "1", "拒绝也要恰好一行命令日志：%s" % step["raw"])
 
@@ -839,7 +839,7 @@ class FailurePathsTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("does-not-exist-yet", blob, blob)
-        self.assertIn("装不进来", blob, blob)
+        self.assertIn("cannot be installed", blob, blob)
         #   以前这条判据还要求拒绝的那一屏里有 "stable" / "none"：那两个字来自**整份用法文本**
         #   （老解析器拒绝时会把用法打一遍）。现在拒绝只有一句点名文本，所以判的是"它点了名 + 说了装不进来"。
         self.assertIn("profiles", blob, "拒绝要点名它找过哪些地方：%s" % blob)
@@ -852,7 +852,7 @@ class FailurePathsTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn(missing, blob, blob)
-        self.assertIn("装不进来", blob, blob)
+        self.assertIn("cannot be installed", blob, blob)
         self.assertNotIn("[STEP]", blob, "解析期就拒绝了 ⇒ 一个会话都不该建起来：\n%s" % blob)
 
     def test_a_project_that_records_a_profile_that_does_not_exist_is_refused_at_load(self):
@@ -871,7 +871,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0, blob)
         step = one_step(proc, 0)
         self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
-        self.assertIn("不能用了", step["message"], step["raw"])
+        self.assertIn("cannot be used", step["message"], step["raw"])
         self.assertIn(missing, step["message"], step["raw"])
         self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0",
                          "装载失败之后居然留下了一个会话（半个产物）：%s" % steps(proc)[-1]["raw"])
@@ -910,7 +910,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0, blob)
         step = one_step(proc, 0)
         self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
-        self.assertIn("还没有会话", step["message"], step["raw"])
+        self.assertIn("no session yet", step["message"], step["raw"])
         self.assertFalse(os.path.isfile(absolute(dump)), "拒绝了却留下了产物：%s" % dump)
         self.assertFalse(os.path.isfile(absolute(dump) + ".part"), "留下了半个产物：%s.part" % dump)
 
@@ -919,7 +919,7 @@ class FailurePathsTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("dump-bones", blob, blob)
-        self.assertIn("路径", blob, blob)
+        self.assertIn("PRODUCT PATH", blob, blob)
 
     def test_the_new_op_and_parameter_are_named_in_the_grammar_and_in_the_entry_help(self):
         #   op 语法不再进面向用户的那一面（合成鼠标 / 按像素拾取 / 逐行大纲这些协议注入动词

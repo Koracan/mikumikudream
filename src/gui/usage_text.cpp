@@ -32,22 +32,22 @@ HelpDisplayDecision help_display_decision(bool headless, bool interactive) {
     if (headless) {
         decision.display = HelpDisplay::LogOnly;
         decision.name = "log-only";
-        decision.reason = "无头（platform=offscreen）：没有窗口可以显示面板、也没有人点得动模态对话框"
-                          "（票 02 的规矩：无头下模态 exec() 会永远等下去）⇒ 只记日志：结论进状态栏"
-                          "那一行 + 命令日志，完整文本留在帮助面板里（不亮出来）。";
+        decision.reason = "headless (platform=offscreen): there is no window to show a panel in, and nobody to click a modal dialog"
+        " (a modal exec() under a headless platform would wait forever) => log only: the verdict goes to the status bar"
+                          " and the command log; the full text stays in the help panel (not shown).";
         return decision;
     }
     if (!interactive) {
         decision.display = HelpDisplay::LogOnly;
         decision.name = "log-only";
-        decision.reason = "有真平台，但窗口没有显示在屏幕上（还没 show() / 已经隐藏）⇒ 没有地方给人看"
-                          " ⇒ 只记日志：结论进状态栏那一行。";
+        decision.reason = "there is a real platform, but the window is not on screen (not shown yet / hidden) => nowhere to show it to a person"
+                          " => log only: the verdict goes to the status bar line.";
         return decision;
     }
     decision.display = HelpDisplay::Show;
     decision.name = "show";
-    decision.reason = "真窗口 + 窗口可见 ⇒ 把帮助面板亮出来（非模态：绝不 exec()，于是「没有人点」"
-                      "这件事在任何一条路上都不可能把窗口挂住）。";
+    decision.reason = "real window and the window is visible => show the help panel (non-modal: never exec(), so nobody clicking"
+    " can never wedge the window on any of these paths).";
     return decision;
 }
 

@@ -20,7 +20,7 @@ namespace {
 
 QString fail(const QString& kind, const QString& detail)
 {
-    return QString::fromUtf8("[FAIL] --screenshot %1：%2").arg(kind, detail);
+    return QString::fromUtf8("[FAIL] --screenshot %1: %2").arg(kind, detail);
 }
 
 QString size_text(int width, int height)
@@ -54,13 +54,13 @@ ColorStats count_colors(const QImage& image)
 bool parse_screenshot_size(const QString& text, int* width, int* height, QString* failure)
 {
     const QString trimmed = text.trimmed();
-    const QString shape = QString::fromUtf8("要 WxH 形态的十进制整数（例如 %1）")
+    const QString shape = QString::fromUtf8("decimal integers in WxH form (for example %1)")
                               .arg(size_text(kDefaultScreenshotWidth, kDefaultScreenshotHeight));
     const qsizetype separator = trimmed.indexOf(QLatin1Char('x'), 0, Qt::CaseInsensitive);
     const qsizetype last = trimmed.lastIndexOf(QLatin1Char('x'), -1, Qt::CaseInsensitive);
     if (separator <= 0 || separator != last || separator == trimmed.size() - 1) {
-        if (failure != nullptr) *failure = fail(QString::fromUtf8("尺寸非法"),
-                                                QString::fromUtf8("“%1”：%2").arg(text, shape));
+        if (failure != nullptr) *failure = fail(QString::fromUtf8("bad size"),
+                                                QString::fromUtf8("%1: %2").arg(text, shape));
         return false;
     }
     bool ok_width = false;
@@ -68,22 +68,22 @@ bool parse_screenshot_size(const QString& text, int* width, int* height, QString
     const int parsed_width = trimmed.left(separator).toInt(&ok_width);
     const int parsed_height = trimmed.mid(separator + 1).toInt(&ok_height);
     if (!ok_width || !ok_height) {
-        if (failure != nullptr) *failure = fail(QString::fromUtf8("尺寸非法"),
-                                                QString::fromUtf8("“%1”：%2").arg(text, shape));
+        if (failure != nullptr) *failure = fail(QString::fromUtf8("bad size"),
+                                                QString::fromUtf8("%1: %2").arg(text, shape));
         return false;
     }
     if (parsed_width <= 0 || parsed_height <= 0) {
         if (failure != nullptr) {
-            *failure = fail(QString::fromUtf8("尺寸非法"),
-                            QString::fromUtf8("“%1”：宽和高都必须 > 0（0 和负数都不行 —— 那截不出图）")
+            *failure = fail(QString::fromUtf8("bad size"),
+                            QString::fromUtf8("%1: width and height must both be > 0 (0 and negatives cannot produce a picture)")
                                 .arg(text));
         }
         return false;
     }
     if (parsed_width > kMaxScreenshotSide || parsed_height > kMaxScreenshotSide) {
         if (failure != nullptr) {
-            *failure = fail(QString::fromUtf8("尺寸非法"),
-                            QString::fromUtf8("“%1”：上限是 %2（再大多半是打错了一个 0）")
+            *failure = fail(QString::fromUtf8("bad size"),
+                            QString::fromUtf8("%1: the upper bound is %2 (anything larger is usually a typo'd zero)")
                                 .arg(text, size_text(kMaxScreenshotSide, kMaxScreenshotSide)));
         }
         return false;
@@ -97,21 +97,21 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
 {
     ScreenshotOutcome outcome;
     if (request.path.isEmpty()) {
-        outcome.failure = fail(QString::fromUtf8("参数"),
-                               QString::fromUtf8("没有给输出路径（--screenshot <path.png>）"));
+        outcome.failure = fail(QString::fromUtf8("argument"),
+                               QString::fromUtf8("no output path given (--screenshot <path.png>)"));
         return outcome;
     }
     if (request.width <= 0 || request.height <= 0) {
-        outcome.failure = fail(QString::fromUtf8("尺寸非法"),
-                               QString::fromUtf8("%1：宽和高都必须 > 0")
+        outcome.failure = fail(QString::fromUtf8("bad size"),
+                               QString::fromUtf8("%1: width and height must both be > 0")
                                    .arg(size_text(request.width, request.height)));
         return outcome;
     }
 
     const QPixmap pixmap = window.grab();
     if (pixmap.isNull() || pixmap.width() <= 0 || pixmap.height() <= 0) {
-        outcome.failure = fail(QString::fromUtf8("截图失败"),
-                               QString::fromUtf8("grab() 拿到的是空 pixmap（平台插件 %1 没把控件树画出来？）")
+        outcome.failure = fail(QString::fromUtf8("screenshot failed"),
+                               QString::fromUtf8("grab() returned an empty pixmap (did the %1 platform plugin fail to paint the widget tree?)")
                                    .arg(QGuiApplication::platformName()));
         return outcome;
     }
@@ -127,8 +127,8 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
     QByteArray bytes;
     QBuffer buffer(&bytes);
     if (!buffer.open(QIODevice::WriteOnly) || !image.save(&buffer, "PNG")) {
-        outcome.failure = fail(QString::fromUtf8("PNG 编码失败"),
-                               QString::fromUtf8("QImage::save(PNG) 失败（qtbase 的 PNG 插件不在？）"));
+        outcome.failure = fail(QString::fromUtf8("PNG encoding failed"),
+                               QString::fromUtf8("QImage::save(PNG) failed (is the PNG plugin of qtbase missing?)"));
         return outcome;
     }
     buffer.close();
@@ -137,14 +137,14 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
     const QString display = QDir::toNativeSeparators(absolute);
     QSaveFile file(absolute);
     if (!file.open(QIODevice::WriteOnly)) {
-        outcome.failure = fail(QString::fromUtf8("写不进去"),
-                               QString::fromUtf8("%1（%2）").arg(display, file.errorString()));
+        outcome.failure = fail(QString::fromUtf8("cannot write"),
+                               QString::fromUtf8("%1 (%2)").arg(display, file.errorString()));
         return outcome;
     }
     if (file.write(bytes) != static_cast<qint64>(bytes.size()) || !file.commit()) {
         file.cancelWriting();   // 半成品丢掉（0 字节 / 1x1 的假货比"没有文件"更坏）
-        outcome.failure = fail(QString::fromUtf8("写不进去"),
-                               QString::fromUtf8("%1（%2；写坏的临时文件已丢弃）")
+        outcome.failure = fail(QString::fromUtf8("cannot write"),
+                               QString::fromUtf8("%1 (%2; the damaged temporary file has been discarded)")
                                    .arg(display, file.errorString()));
         return outcome;
     }
@@ -152,16 +152,16 @@ ScreenshotOutcome capture_screenshot(QWidget& window, const ScreenshotRequest& r
     QFile readback(absolute);
     if (!readback.open(QIODevice::ReadOnly)) {
         QFile::remove(absolute);   // 读不回来 = 留着一个没人算过的东西没有意义
-        outcome.failure = fail(QString::fromUtf8("产物读不回来"),
-                               QString::fromUtf8("%1（%2）").arg(display, readback.errorString()));
+        outcome.failure = fail(QString::fromUtf8("the product cannot be read back"),
+                               QString::fromUtf8("%1 (%2)").arg(display, readback.errorString()));
         return outcome;
     }
     const QByteArray on_disk = readback.readAll();
     readback.close();
     if (on_disk.size() != bytes.size()) {
         QFile::remove(absolute);
-        outcome.failure = fail(QString::fromUtf8("产物不完整"),
-                               QString::fromUtf8("%1：写进去 %2 字节，读回来 %3 字节")
+        outcome.failure = fail(QString::fromUtf8("the product is incomplete"),
+                               QString::fromUtf8("%1: wrote %2 bytes, read back %3 bytes")
                                    .arg(display).arg(bytes.size()).arg(on_disk.size()));
         return outcome;
     }

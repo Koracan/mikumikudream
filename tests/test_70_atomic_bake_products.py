@@ -432,8 +432,8 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         self.assertEqual(step["status"], "refused", step["raw"])
         self.assertNotEqual(proc.returncode, 0, blob)
         message = step["message"]
-        self.assertIn("problem 是空的", message, "空的 problem 没有被当成缺陷说出来：%s" % message)
-        self.assertIn("最后一行失败", message, "没有把算子自己那一行 [FAIL] 摆出来：%s" % message)
+        self.assertIn("problem is empty", message, "空的 problem 没有被当成缺陷说出来：%s" % message)
+        self.assertIn("the last failure line", message, "没有把算子自己那一行 [FAIL] 摆出来：%s" % message)
         self.assertIn(relative_model, message.replace(os.sep, "/"),
                       "点名文本里没有那个读不回来的模型：%s" % message)
         self.assertNotIn("（内部错误）", message,

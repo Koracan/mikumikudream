@@ -325,7 +325,7 @@ class DefaultCameraFallbackTest(CameraComparison):
             self.assertEqual(sample["camera"]["source"], "vmd-key-defaults")
             self.assertFalse(sample["camera"]["from_track"])
         blob = text_of(self.proc)
-        self.assertIn("一个相机键都没有", blob,
+        self.assertIn("NOT ONE camera key", blob,
                       "退回默认相机这件事必须在日志里说出来（票 14 §13.7 的同一条记账）：\n%s" % blob)
 
     def test_the_fallback_is_exactly_the_vmd_key_defaults(self):
