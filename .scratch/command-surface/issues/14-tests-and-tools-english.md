@@ -267,3 +267,17 @@ def set_problems(wanted, got, what):
 
 **它交出的收口清单**（我按它做最后的「同文异处」普查）：`BUILD_QT` 与 `"$%s（显式指定）"` 在 test_13_gui_shell / test_14_viewport / test_15_timeline / test_28_gui_screenshot 各有副本；`mmd_authored` 缺产物句在 test_04c / test_23 / test_24 / test_32；`被拒绝的运行留下了产物` 在 test_11 / test_27_invalid_params / test_32；`test_03_qt_whitelist` 的 windeployqt 臂 = `test_15` 那份的副本（它改了 test_15 那份，另一份是切片 6 的地盘）；`test_06_portable_package` 的 `assert_red_then_green` 三条。
 
+
+**2026-10-04（技术负责人，两条"会出假数"的普查陷阱 —— 有第二个代理独立复现）：**
+
+收尾片 m6 复现了另一片报的坑，并给出了**正确口径**（脚本 `.dsh/wt/wt-m6/.dsh/tmpm6/needle4.py`）：
+
+1. **`git grep -n -F -- -e <pat> -- tests tools` 的第一个 `--` 把后面全当 pathspec** ⇒ 跑出 `total remaining matches of removed fragments: 0` 是**假阴性**。它没有采信这个 0，而是用手工 `git grep -n -F -- "被拒绝的那一次留下了产物" -- tests`（`--` 放在 pattern 之后）复核，拿到真命中 `tests/test_14_viewport.py:436` ⇒ 判定第一版是假阴性。
+2. **含 `\n` 的片段被 `git grep -F` 拆行**后，里面的 `%s` 会变成几乎匹配全树的模式（一次 **65730 行**假阳性）。
+
+**正确口径**：片段**按行拆开**、只留 `strip()` 后 **>= 4 字**的行；命令用 `git grep -n -F -e <pat> -- tests tools`（**只有一个 `--`，在 pattern 之后**）。
+
+**它重做后的结论**（合并前后各跑一次，数字一致）：90 个被删字面量 → 87 条可 grep 的单行片段 → **命中 3 处**，逐处判完：`拒绝就是什么都没做：` → `test_59:456`（消息，非针）与 `test_89:630`（docstring，可留）；`被拒绝的那一次留下了产物：%s` → `test_14_viewport:436`（消息，非针）。⇒ **没有一处是别的模块把产品输出当针钉着**。
+
+**它还补了一条更隐蔽的**：**`NEW: 0` 这种好看的数也可能是假的** —— 如果 census/setdiff 的口径把「被判为数据」的 CJK 也算进「新增字面量」，就会得到一个没有意义的 0。它的做法是**msg / 针 / 状态词 / 数据四类逐条判完**再单独报「新增中日韩字面量 0」，所以那个 0 是**分类之后的结论**，不是形状扫描器的结论。⇒ 收口时我报的「新增」也要按这个口径说明。
+
