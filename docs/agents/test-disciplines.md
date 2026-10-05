@@ -36,12 +36,12 @@
 
 理由里必须有：缺哪个具体文件 / 目录；找过的全部候选路径（按查找顺序标存在 / 不存在）；取回命令（如 `mise run fetch_vendor_refs`）。
 
-- `tests/run_all.py` 把 skip 的逐条理由（用例名 + 理由 + `[SKIP-CENSUS]`）写进 `build/test-results/` 的结果文件；stdout 只报跳过条数与「逐条理由在文件里」的归属声明，`--verbose` 才把逐条 census 打回 stdout。
+- `tests/run_all.py` 把 skip 的逐条理由（用例名 + 理由 + `[SKIP-CENSUS]`）写进 `build/test-results/` 的结果文件；stdout 只报跳过条数与 `per-item reasons are in the result file` 的归属声明，`--verbose` 才把逐条 census 打回 stdout。
 - **结果文件的形状**（用户看得见的契约，钉在 `tests/test_run_all_result_file.py`）：一条用例一行 `[CASE] module=… case=… status=… elapsed=…`（稳定前缀 + 逐用例耗时，耗时真的来自 `TimedTextResult` 掐的表，掐不到写 `unknown` 而不是编一个数）；另有 `[RUN]`（整跑自己的耗时）、`[MODULE]`（逐模块 + 窗口冷启次数与预算）、`[STAGE]`（前置阶段，**不管跑没跑**都有一行）。同一次运行还落一份**机器可读**的 `.jsonl`（同名换后缀），与文本那份由**同一个记录器** `ResultRecorder` 产出 —— 不许两处各拼一份字符串。两处一致时三问（最慢的若干条用例 / 失败跳过及其第一条理由 / 逐模块耗时）直接读 JSONL 就答得出来。
 - **窗口冷启有预算**（票 18 第 1 项）：一次「窗口调用」= 一次窗口二进制（`mmdm_gui.exe`）的进程启动。那个数由 worker 数在 `subprocess.Popen` 那条缝上（**真的数出来的**，不是按耗时估；认的是可执行文件名，因此不依赖跑它那台机器的 PATH / 环境），与 `run_all.WINDOW_COLD_START_BUDGETS` 里那一笔比。超预算 ⇒ **那个模块的结论作废**（整片记未判定，`[OVER-BUDGET]` 点名模块、起了几次、预算是几次）。预算是**上限**：起得比预算少是这一项的目的，不许红。表**双向**：每个声明起窗口的模块（源码里那一句 `WINDOW-MODULE:`）都要有一笔预算，每一笔预算都要对得上一个真在起窗口的模块。起窗口的那条命令**逐字一样只起一次窗口**（记忆在 `test_13_gui_shell.py`，全仓唯一一份）；落产物 / 截图 / 写文件 / 驱动 op / 读真夹具的那几类不进记忆（第二次要的是新产物或另一串 op）。
 - **该 skip 的场景不许抛异常**：`skipTest()` 只绑在用例**实例**上，从 `setUpClass` 那类「类上的调用点」调它拿到的是函数本身（`TypeError` 而不是跳过）—— helper 收 `case` 参数时一律 `raise unittest.SkipTest(理由)`。
 - 分界只有两份实现：`tests/ground_truth.py`（真值现场）、`tools/vendor_refs.py`（vendor 参考源）。
-- 现场 / 参考源整体不在本机 ⇒ skip（但带上面三样）；显式指定却不在（`$MMDM_GROUND_DIR` / `$MMDM_VENDOR_DIR`）⇒ 红；现场在而要用的具体文件不在 ⇒ 红；vendor 参考源缺一份就为那一份 skip，仍进 `[SKIP-CENSUS]`。
+- 现场 / 参考源整体不在本机 ⇒ skip（但带上面三样）；显式指定却不在（`explicitly given but not there`，`$MMDM_GROUND_DIR` / `$MMDM_VENDOR_DIR`）⇒ 红；现场在而要用的具体文件不在 ⇒ 红；vendor 参考源缺一份就为那一份 skip，仍进 `[SKIP-CENSUS]`。
 - skip 基线 0 条（带 Qt 构建时：设了 `MMDM_QT_ROOT` 才有 `mmdm_gui.exe`，否则 GUI 的 9 条响亮跳过，不是回归）。
 
 ## 3. 判据之外的规矩
