@@ -35,7 +35,7 @@ def require_real_model():
 
 def require_real_motion():
     if not os.path.isfile(MOTION):
-        raise AssertionError("库内动作缺失（仓库不完整）：%s" % MOTION)
+        raise AssertionError("the in-repo motion is missing (the checkout is incomplete): %s" % MOTION)
     return MOTION
 
 
@@ -98,8 +98,8 @@ class ExportAbcFixtureTest(unittest.TestCase):
         self.assertTrue(os.path.isfile(abc))
         with open(abc, "rb") as handle:
             head = handle.read(8)
-        self.assertEqual(head[:5], OGAWA_MAGIC, "Ogawa 魔数不对: %r" % head)
-        self.assertEqual(head[5:8], OGAWA_VERSION, "Ogawa 版本头不对: %r" % head)
+        self.assertEqual(head[:5], OGAWA_MAGIC, "the Ogawa magic is wrong: %r" % head)
+        self.assertEqual(head[5:8], OGAWA_VERSION, "the Ogawa version header is wrong: %r" % head)
 
         manifest = load_json(os.path.join(TMP, "drop.manifest.json"))
         self.assertEqual(manifest["schema"], "mmdm.manifest/1")
@@ -115,9 +115,9 @@ class ExportAbcFixtureTest(unittest.TestCase):
         self.assertEqual(roles, ["model", "motion"])
         for entry in manifest["inputs"] + manifest["outputs"]:
             path = entry["path"]
-            self.assertTrue(os.path.isfile(path), "manifest 记的路径不存在: %s" % path)
-            self.assertEqual(entry["sha256"], sha256_of(path), "sha256 对不上: %s" % path)
-            self.assertEqual(entry["bytes"], os.path.getsize(path), "字节数对不上: %s" % path)
+            self.assertTrue(os.path.isfile(path), "the path recorded in the manifest does not exist: %s" % path)
+            self.assertEqual(entry["sha256"], sha256_of(path), "the sha256 does not match: %s" % path)
+            self.assertEqual(entry["bytes"], os.path.getsize(path), "the byte count does not match: %s" % path)
         self.assertEqual([entry["role"] for entry in manifest["outputs"]], ["mesh_abc", "expected_vertices"])
         self.assertEqual(manifest["operators"][0]["name"], "export_abc")
         self.assertEqual(manifest["operators"][0]["params"]["end"], "5")
@@ -164,14 +164,14 @@ class ExportAbcFixtureTest(unittest.TestCase):
         # 重锚（新契约：起始帧也推进 N 个子步）：帧 0 的导出顶点已经含它自己的物理，不再等于 --physics off；
         # 帧 1 于是积累了起始帧与它自己那两帧的物理（实测 0.264948，旧语义下一帧的标定是 0.07476）。
         self.assertGreater(per_frame[0][1], 1e-3,
-                           "起始帧（帧 0）的导出顶点必须已经含它自己的物理：实测差异 %g" % per_frame[0][1])
+                           "the exported vertices of the start frame (frame 0) must already carry its own physics: measured difference %g" % per_frame[0][1])
         self.assertGreater(per_frame[1][1], per_frame[0][1],
-                           "差异必须随时间长出来：帧 0 = %g，帧 1 = %g" % (per_frame[0][1], per_frame[1][1]))
+                           "the difference must grow over time: frame 0 = %g, frame 1 = %g" % (per_frame[0][1], per_frame[1][1]))
         self.assertLess(per_frame[1][1], 0.35,
-                        "帧 1 只该积累起始帧与它自己那两帧的物理：实测 %g" % per_frame[1][1])
-        self.assertLess(per_frame[0][1], worst, "帧 0 不该是全程最大（worst=%g 在第 %d 帧）" % (worst, worst_frame))
-        self.assertGreater(worst_frame, 0, "worst 必须在起始帧之后（帧 0 是 0）：实测在第 %d 帧" % worst_frame)
-        self.assertGreater(worst, 0.05, "物理没有进产物：逐帧最大差异只有 %g" % worst)
+                        "frame 1 must only have accumulated the physics of the start frame and of its own two frames: measured %g" % per_frame[1][1])
+        self.assertLess(per_frame[0][1], worst, "frame 0 must not be the maximum of the whole run (worst=%g is at frame %d)" % (worst, worst_frame))
+        self.assertGreater(worst_frame, 0, "the worst must come after the start frame (frame 0 is 0): measured at frame %d" % worst_frame)
+        self.assertGreater(worst, 0.05, "the physics did not enter the product: the per-frame maximum difference is only %g" % worst)
         self.assertNotEqual(sha256_of(os.path.join(TMP, "chain-plain.abc")),
                             sha256_of(os.path.join(TMP, "chain-phys.abc")),
                             "the two exported ABCs are bit for bit identical -- the physics did not enter the product")
@@ -233,11 +233,11 @@ class ExportAbcFixtureTest(unittest.TestCase):
             print("[INFO] fixture rest anchor (%s): BDEF1/2 max |d| = %.3g (%d verts), BDEF4 max |d| = %.3g, max |ratio-1| = %.3g (%d verts)"
                   % (name, max(single), len(single), max(bdef4), max(ratios), len(bdef4)))
             self.assertEqual(max(single), 0.0,
-                             "%s: BDEF1/BDEF2 顶点必须逐位等于资产原始顶点" % name)
+                             "%s: the BDEF1/BDEF2 vertices must equal the raw asset vertices bit for bit" % name)
             self.assertLessEqual(max(bdef4), 1e-5,
-                                 "%s: BDEF4 顶点也必须等于资产原始顶点（票 02 之后权重和为 1）" % name)
+                                 "%s: the BDEF4 vertices must equal the raw asset vertices too (since issue 02 the weights sum to 1)" % name)
             self.assertLessEqual(max(ratios), 1e-5,
-                                 "%s: BDEF4 顶点的缩放不再是 1（样机的权重和又不是 1 了？）" % name)
+                                 "%s: the scaling of the BDEF4 vertices is no longer 1 (the weights of the fixture do not sum to 1 any more?)" % name)
 
 
     def test_frame_range_flags_drive_the_timeline(self):
@@ -315,11 +315,11 @@ class RealModelExportAbcTest(unittest.TestCase):
               % (near, len(diffs), 100.0 * near / len(diffs), within, len(diffs),
                  100.0 * within / len(diffs), max(diffs)))
         self.assertGreaterEqual(near, int(0.80 * len(diffs)),
-                                "只有 %d/%d 个顶点精确等于资产原始顶点" % (near, len(diffs)))
+                                "only %d/%d vertices are exactly equal to the raw asset vertices" % (near, len(diffs)))
         self.assertGreaterEqual(within, int(0.85 * len(diffs)),
-                                "只有 %d/%d 个顶点在 1e-5 内（修蒙皮之前是 0%%）" % (within, len(diffs)))
+                                "only %d/%d vertices are within 1e-5 (before the skinning fix this was 0%%)" % (within, len(diffs)))
         self.assertLessEqual(max(diffs), 0.01,
-                             "最大偏差 %g：蒙皮/求值出问题了（修蒙皮之前这里是 17.51）" % max(diffs))
+                             "the maximum deviation is %g: the skinning/evaluation is broken (before the skinning fix this was 17.51)" % max(diffs))
 
     def test_animated_multi_frame_export(self):
         motion = require_real_motion()
