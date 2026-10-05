@@ -44,7 +44,7 @@ DERIVED_MIKU = os.path.join(TMP, "derived-miku.ikgraph")
 
 def run_cli(*argv, timeout=900):
     if not os.path.isfile(CLI):
-        raise unittest.SkipTest("缺独立生产者 %s；补：mise run build" % CLI)
+        raise unittest.SkipTest("the standalone producer %s is missing; build it with: mise run build" % CLI)
     env = dict(os.environ)
     for name in INJECTIONS:
         env.pop(name, None)
@@ -77,7 +77,7 @@ def gizmo_dump(name, ops, extra=(), env=None, model=LEG_PMX, motion=LEG_VMD, fra
     argv += list(extra)
     proc = run_gui(*argv, env=env)
     if proc.returncode == 0 and not os.path.isfile(path):
-        raise AssertionError("gizmo_dump 报成功却没落盘 %s：\n%s" % (path, text_of(proc)))
+        raise AssertionError("gizmo_dump reported success but wrote nothing to %s:\n%s" % (path, text_of(proc)))
     payload = None
     if os.path.isfile(path):
         with open(path, "r", encoding="utf-8") as handle:
@@ -113,9 +113,9 @@ def parse_ik_graph_text(text):
         elif line.startswith("takeover.") and ".frame=" in line:
             frames.append(int(line.rsplit("=", 1)[1]))
     if count is None:
-        raise AssertionError("会话交出来的图文本里没有 takeover.count=（格式变了？）")
+        raise AssertionError("the graph text handed over by the session carries no takeover.count= (did the format change?)")
     if count != len(frames):
-        raise AssertionError("takeover.count=%d 但数出来 %d 条（格式变了？）" % (count, len(frames)))
+        raise AssertionError("takeover.count=%d but %d entries were counted (did the format change?)" % (count, len(frames)))
     return sorted(frames)
 
 
@@ -132,31 +132,31 @@ def find_handle_pixel(label, mode, wanted, frame=ON_FRAME):
     probe, dump = gizmo_dump("pixel-probe-%s.json" % label,
                              ["select:%d" % IK_BONE_INDEX, "hit:%s:8,8" % mode], frame=frame)
     if probe.returncode != 0:
-        raise AssertionError("像素探针跑不起来：\n%s" % digest_text(probe))
+        raise AssertionError("the pixel probe does not run:\n%s" % digest_text(probe))
     pivot = dump["results"][1]["handle_hit"]["pivot_screen"]
     ops = ["select:%d" % IK_BONE_INDEX, "hit:%s:8,8" % mode]
     for px, py in hit_pixels_around(pivot):
         ops.append("hit:%s:%.1f,%.1f" % (mode, px, py))
     probe, dump = gizmo_dump("pixel-probe2-%s.json" % label, ops, frame=frame)
     if probe.returncode != 0:
-        raise AssertionError("像素探针跑不起来：\n%s" % digest_text(probe))
+        raise AssertionError("the pixel probe does not run:\n%s" % digest_text(probe))
     for index, result in enumerate(dump["results"]):
         hit = result.get("handle_hit") or {}
         if index >= 2 and hit.get("hit") and hit.get("handle") == wanted:
             return (result["px"], result["py"]), pivot
-    raise AssertionError("在这台会话相机下找不到命中 %s 的像素（试了 16 个）" % wanted)
+    raise AssertionError("no pixel matching %s was found under this session camera (16 were tried)" % wanted)
 
 
 def setUpModule():
     if not os.path.isfile(CLI):
-        raise unittest.SkipTest("缺独立生产者 %s；补：mise run build" % CLI)
+        raise unittest.SkipTest("the standalone producer %s is missing; build it with: mise run build" % CLI)
     shutil.rmtree(TMP, ignore_errors=True)
     os.makedirs(TMP, exist_ok=True)
     derive = run_cli("ik_graph_from_model", "--model", LEG_PMX, "--bindings", DERIVED)
     if derive.returncode != 0:
-        raise AssertionError("ik_graph_from_model 失败（独立生产者建不出来图）：%s" % digest_text(derive))
+        raise AssertionError("ik_graph_from_model failed (the standalone producer cannot derive a graph): %s" % digest_text(derive))
     if parse_ik_graph_text(read_bytes(DERIVED).decode("utf-8")) != []:
-        raise AssertionError("刚派生出来的图不该有接管帧")
+        raise AssertionError("a freshly derived graph must not carry takeover frames")
 
 
 class IkGrabChannelGuiTest(unittest.TestCase):
@@ -179,7 +179,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertEqual(read_bytes(out_graph), read_bytes(DERIVED), "the graph the session handed over is not the derived graph byte for byte")
         self.assertNotEqual(dump["edit_before_sha256"], dump_without["edit_before_sha256"],
                             "the summary is the same with and without a graph => the graph cell is not part of it")
-        print("[t40-gui] 摘要②：有图 edit_digest()=%s（%s）；没图=%s（%s）"
+        print("[t40-gui] summary (2): with a graph edit_digest()=%s (%s); without a graph=%s (%s)"
               % (dump["edit_before_sha256"], dump["edit_graph"][:23],
                  dump_without["edit_before_sha256"], dump_without["edit_graph"]))
 
@@ -207,7 +207,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         amount = float(result["amount"])
         self.assertGreater(abs(amount), 1e-6, "this drag moved nothing (amount ~= 0) => the criterion is vacuous")
         self.assertLess(abs(along - amount), 1e-3 * max(1.0, abs(amount)),
-                        "骨世界矩阵沿手柄轴的位移 %.9g 与 amount %.9g 对不上（契约不成立）" % (along, amount))
+                        "the bone world matrix displacement along the handle axis %.9g disagrees with amount %.9g (the contract does not hold)" % (along, amount))
         self.assertTrue(result["pose_changed"], "the pose fingerprint did not change => the edit is not visible")
         self.assertTrue(result["upload_changed"], "the uploaded bytes did not change => the picture did not follow")
 
@@ -221,7 +221,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         mark = run_cli("ik_takeover", "--model", LEG_PMX, "--bindings", cli_marked, "--frame", str(ON_FRAME))
         self.assertEqual(mark.returncode, 0, digest_text(mark))
         self.assertEqual(read_bytes(out_graph), read_bytes(cli_marked), "the graph the session wrote != the graph the CLI wrote (byte for byte)")
-        print("[t40-gui] J1: amount=%.9g vs 沿轴位移=%.9g（差 %.3g）；图 %s -> %s；产物 %d 字节 sha256=%s"
+        print("[t40-gui] J1: amount=%.9g vs along-axis displacement=%.9g (diff %.3g); graph %s -> %s; artifact %d bytes sha256=%s"
               % (amount, along, abs(along - amount), result["graph_sha_before"][:12],
                  result["graph_sha_after"][:12], os.path.getsize(out_graph), sha256_file(out_graph)[:16]))
 
@@ -239,7 +239,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertFalse(result["takeover_considered"], "a drag that could not land was taken for a takeover")
         self.assertTrue(dump["edit_unchanged"], "the rejected injection wrote something anyway")
         self.assertEqual(result["graph_sha_before"], result["graph_sha_after"])
-        print("[t40-gui] J1 反证（$MMDM_GIZMO_FLIP_AXIS=x）：rc=%d | %s"
+        print("[t40-gui] J1 counter-proof ($MMDM_GIZMO_FLIP_AXIS=x): rc=%d | %s"
               % (proc.returncode, (result.get("error") or "")[:130]))
 
 
@@ -314,7 +314,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertTrue(dump["edit_unchanged"])
         self.assertFalse(result["upload_changed"])
         self.assertEqual(read_bytes(out_graph), read_bytes(DERIVED))
-        print("[t40-gui] 旋转手柄（命中 %s）：rc=%d | %s"
+        print("[t40-gui] rotate handle (hit %s): rc=%d | %s"
               % (handle, proc.returncode, result["takeover_problem"][:120]))
 
 
@@ -331,7 +331,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertEqual(result["takeover"]["status"], "bypassed")
         self.assertTrue(result["takeover"]["bypassed"])
         self.assertNotEqual(dump["violation"], "", "the graph was changed behind the operator's back, yet the full run named no violation")
-        print("[t40-gui] J5（标记方向）：注入真的改了图 %s -> %s，status=%s"
+        print("[t40-gui] J5 (mark direction): the injection really changed the graph %s -> %s, status=%s"
               % (result["graph_sha_before"][:12], result["graph_sha_after"][:12],
                  result["takeover"]["status"]))
 
@@ -357,7 +357,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
                             "the injection did **not** change the graph => vacuous counter-evidence")
         self.assertIn("bypassed", undo["undo_problem"])
         self.assertFalse(undo["graph_restored"])
-        print("[t40-gui] J5（恢复方向）：图 %s -> %s，undo 点名：%s"
+        print("[t40-gui] J5 (undo direction): graph %s -> %s, the undo names: %s"
               % (undo["graph_sha_before"][:12], undo["graph_sha_after"][:12],
                  undo["undo_problem"][:110]))
 
@@ -384,7 +384,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertEqual(edit["undo_cursor"], 1)
         self.assertEqual(edit["undo_record_calls"], 2, "the two state changes should each record one delta")
         self.assertEqual(edit["undo_dangling_deltas"], 0, "some delta landed outside the transaction")
-        self.assertIn("deltas=2", edit["undo_top"], "栈顶那条事务不是两条 delta：%s" % edit["undo_top"][:120])
+        self.assertIn("deltas=2", edit["undo_top"], "the transaction on top of the stack is not two deltas: %s" % edit["undo_top"][:120])
         self.assertIn("kind=bone_key", edit["undo_top"])
         self.assertIn("kind=ik_takeover", edit["undo_top"])
         self.assertTrue(undo["undo_ok"], undo["undo_problem"])
@@ -402,7 +402,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertIn("restored through the operator=true", text)
         self.assertEqual(text.count("the motion range recomputed after the edit"), 2,
                          "refresh_after_edit() was called more than once (only once per transaction)")
-        print("[t40-gui] J7/J8: 条目 deltas=2；撤销后 digest=%s（== 编辑前）；图 %s -> %s；产品 %s（== 源）"
+        print("[t40-gui] J7/J8: the entry has deltas=2; after the undo digest=%s (== before the edit); graph %s -> %s; product %s (== source)"
               % (undo["undo_digest_after"][:12], undo["graph_sha_before"][:12],
                  undo["graph_sha_after"][:12], undo["undo_product_sha256"][:16]))
 
@@ -413,7 +413,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
                                 extra=["--ik-graph", DERIVED, "--ik-graph-out", out_graph])
         self.assertEqual(proc.returncode, 0, digest_text(proc))
         marked = parse_ik_graph_text(read_bytes(out_graph).decode("utf-8"))
-        self.assertEqual(marked, [ON_FRAME], "会话标了不止我点的那一帧：%r" % (marked,))
+        self.assertEqual(marked, [ON_FRAME], "the session marked more frames than the one I clicked: %r" % (marked,))
         whole = os.path.join(TMP, "j6-all.ikgraph")
         shutil.copyfile(DERIVED, whole)
         allmotion = run_cli("ik_takeover", "--model", LEG_PMX, "--bindings", whole, "--frames", "all",
@@ -422,14 +422,14 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         frames = parse_ik_graph_text(read_bytes(whole).decode("utf-8"))
         self.assertGreater(len(frames), 1, "the control group (--frames all) marked only one frame => this criterion cannot tell the two semantics apart")
         self.assertNotEqual(frames, [ON_FRAME])
-        print("[t40-gui] J6: 会话标了 %r；控制组（--frames all）标了 %d 帧" % (marked, len(frames)))
+        print("[t40-gui] J6: the session marked %r; the control group (--frames all) marked %d frames" % (marked, len(frames)))
 
 
     def test_full_character_model_miku_takeover_and_undo(self):
         miku = gt.require_miku()
         if not os.path.isfile(DERIVED_MIKU):
             derive = run_cli("ik_graph_from_model", "--model", miku, "--bindings", DERIVED_MIKU)
-            self.assertEqual(derive.returncode, 0, "miku 建图失败：%s" % digest_text(derive))
+            self.assertEqual(derive.returncode, 0, "deriving the graph for miku failed: %s" % digest_text(derive))
         derived_text = read_bytes(DERIVED_MIKU).decode("utf-8")
         constraints = [line for line in derived_text.splitlines()
                        if line.startswith("constraint.") and ".link." not in line
@@ -461,7 +461,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertTrue(undo["graph_restored"], undo["graph_problem"])
         self.assertEqual(read_bytes(log), read_bytes(DERIVED_MIKU), "miku: after the undo the graph did not return byte for byte to the derived graph")
         self.assertEqual(undo["undo_digest_after"], dump2["edit_before_sha256"])
-        print("[t40-gui] miku（%d 条约束名 / 触发帧 %d）：图 %s -> %s，撤销回到派生图（逐字节）"
+        print("[t40-gui] miku (%d constraint names / trigger frame %d): graph %s -> %s, the undo returns to the derived graph (byte-for-byte)"
               % (len(constraints), ON_FRAME, edit["graph_sha_before"][:12], edit["graph_sha_after"][:12]))
 
 
