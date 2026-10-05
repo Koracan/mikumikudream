@@ -215,7 +215,7 @@ class CameraInterpByteOrderTest(unittest.TestCase):
 
     """D. 读写互为逆（写 -> load_motion_file 读 -> 逐字段相同），由 io 自检钉。"""
 
-    @unittest.skipUnless(os.path.isfile(IO_SELFTEST), "需要 build/mmdm_io_selftest.exe")
+    @unittest.skipUnless(os.path.isfile(IO_SELFTEST), "it needs build/mmdm_io_selftest.exe")
     def test_io_selftest_camera_write_read_round_trip_is_green(self):
         if not os.path.isdir(WORK):
             os.makedirs(WORK, exist_ok=True)
