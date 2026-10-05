@@ -87,7 +87,7 @@ class PythonPathRefusalTest(unittest.TestCase):
     def assert_refused(self, proc, fields, flag, requirement):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertEqual(fields.get("EXC", ["<missing>"])[0], "FlagScopeError",
-                         "越界组合必须抛 FlagScopeError（改前这里是 \"<none>\"，即静默成功）：\n" + text_of(proc))
+                         "an out-of-range combination must raise FlagScopeError (before the change this was \"<none>\", i.e. silent success):\n" + text_of(proc))
         self.assertEqual(fields["EXIT_CODE"][0], "2", "the equivalent expression on the Python side must carry the CLI's rc=2")
         self.assertEqual(fields["RESULT_OK"][0], "False", "a refusal must be ok=false")
         self.assertIn("RuntimeError", fields["BASES"][0],
@@ -260,7 +260,7 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
                        "--output", self.TARGET, "--substeps", "4")
         self.assertEqual(cli.returncode, 2, text_of(cli))
         self.assertEqual(proc.returncode, 2,
-                         "未捕获的拒绝必须与 CLI 同码 rc=2（不是 Python 的通用 1）：\n" + text_of(proc))
+                         "an uncaught rejection must use the same code as the CLI, rc=2 (not Python's generic 1):\n" + text_of(proc))
         self.assertIn("FlagScopeError", proc.stderr)
         self.assertIn(cli.stderr.strip(), proc.stderr, "the traceback must hold the line that is word for word identical to the CLI's")
         self.assertFalse(os.path.exists(self.TARGET), "a refused run must not leave half a product behind")
@@ -278,7 +278,7 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
     def test_an_unrelated_uncaught_exception_still_exits_one(self):
         script = self.script("rc-valueerror.py", "raise ValueError('boom')\n")
         proc = run_mmdm("-b", "--python", script)
-        self.assertEqual(proc.returncode, 1, "脚本自己崩了是 1，不许被当成拒绝：\n" + text_of(proc))
+        self.assertEqual(proc.returncode, 1, "the script crashing on its own is 1 and must not be taken for a rejection:\n" + text_of(proc))
         self.assertIn("ValueError", proc.stderr)
 
     def test_catching_the_refusal_then_crashing_still_exits_one(self):
@@ -288,7 +288,7 @@ class UncaughtRefusalExitCodeTest(unittest.TestCase):
         script = self.script("rc-catch-then-crash.py", body)
         proc = run_mmdm("-b", "--python", script)
         self.assertEqual(proc.returncode, 1,
-                         "catch 住拒绝之后再崩在别处必须还是 1（反方向的混淆同样不许）：\n" + text_of(proc))
+                         "crashing somewhere else after catching the rejection must still be 1 (conflating it the other way round is equally forbidden):\n" + text_of(proc))
         self.assertIn("ValueError", proc.stderr)
 
 
@@ -302,14 +302,14 @@ class TableLocationTest(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(ROOT, path)), path)
         for path in ("src/report/flag_scope.h", "src/report/flag_scope.cpp"):
             self.assertFalse(os.path.isfile(os.path.join(ROOT, path)),
-                             "%s 必须已经搬走：两份会漂的清单正是本票要消灭的东西" % path)
+                             "%s must already have been moved away: two lists that can drift apart are exactly what this rule exists to eliminate" % path)
 
     def test_the_cli_front_end_no_longer_looks_the_table_up_by_operator_name(self):
         text = self.read("src/cli/main.cpp")
         for name in ("report_flag_scope_error", "bake_flag_scope_error", "dump_bones_flag_scope_error",
                      "physics_probe_flag_scope_error", 'name == "report"', 'name == "dump_bones"',
                      'name == "physics_probe"', 'name == "bake"'):
-            self.assertNotIn(name, text, "CLI 前端不许再按算子名字点名调表：%s" % name)
+            self.assertNotIn(name, text, "the CLI front end must no longer dispatch on the operator name: %s" % name)
         self.assertIn("mmdm::run_operator(", text, "the CLI must go through that single entry point")
 
     def test_every_guarded_operator_declares_its_flag_scope(self):
@@ -319,7 +319,7 @@ class TableLocationTest(unittest.TestCase):
                               ("src/physics/physics_probe_operator.cpp", "physics_probe_flag_scope_error")):
             text = self.read(path)
             self.assertIn("op.flag_scope_error = %s;" % factory, text,
-                          "%s 必须声明 %s" % (path, factory))
+                          "%s must declare %s" % (path, factory))
 
     def test_physics_selftest_deliberately_declares_nothing(self):
         text = self.read("src/operators/physics_selftest_operator.cpp")
