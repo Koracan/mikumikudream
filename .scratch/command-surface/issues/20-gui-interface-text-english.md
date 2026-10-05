@@ -8,7 +8,7 @@
 
 **Blocked by:** None (can start immediately；票 09 与 13 都已合入)
 
-**Status:** ready-for-agent
+**Status:** claimed（2026-10-04 派工：分支 `t20-gui-interface-text-english`，工作树 `.dsh/wt/wt-gui-english`）
 
 - [ ] src/gui 里每个含中日韩字符的字面量都被分成三类并各自处置：界面文本（迁进语言目录，票 13）、接口文本（本票改英文）、数据（写进产物字节的名字，登记进票 23 的 allowlist，原样保留）
 - [ ] 拒绝文本按 ADR-0007 补记二的口径处理：同一个非法组合在三个前端给出逐字相同的英文结论，不许一个前端翻了一半

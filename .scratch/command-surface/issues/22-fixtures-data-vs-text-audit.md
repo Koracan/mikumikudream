@@ -8,7 +8,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** claimed（2026-10-04 派工：分支 `t22-fixtures-data-vs-text-audit`，工作树 `.dsh/wt/wt-fixtures-audit`）
 
 - [ ] 634 个字面量逐条归类完（文本 / 数据），数据类每一条都进票 23 的 allowlist 并写一句理由（它是什么、为什么不能翻）
 - [ ] 核心判据：改完之后，同一 exe 加同一输入产出的 fixture 字节逐位不变（这是本票的验收中心，比「英文对不对」重要）

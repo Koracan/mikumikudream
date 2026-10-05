@@ -8,7 +8,7 @@
 
 **Blocked by:** None (can start immediately；票 03 已合入)
 
-**Status:** ready-for-agent
+**Status:** claimed（2026-10-04 派工：分支 `t21-rest-modules-interface-text-english`，工作树 `.dsh/wt/wt-modules-english`）
 
 - [ ] 十个模块里含中日韩字符的字面量逐条分成接口文本与数据两类；数据类进票 23 的 allowlist 并逐条写理由
 - [ ] flag 越界的拒绝文本：命令行、Python 拒绝类型、交互入口三处逐字相同的英文（必须是同一次改动，不许只翻一处）
