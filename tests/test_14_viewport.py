@@ -273,7 +273,7 @@ class ViewportDataPathTest(unittest.TestCase):
         self.assertEqual(data["camera"]["fov"], 30)
         self.assertTrue(data["camera"]["perspective"])
         self.assertEqual([round(v, 6) for v in data["camera"]["look_at"]], [0.0, 10.0, 0.0])
-        self.assertIn("一个相机键都没有", blob, "必须在日志里点名这件事：\n%s" % blob)
+        self.assertIn("NOT ONE camera key", blob, "必须在日志里点名这件事：\n%s" % blob)
 
     def test_viewport_size_changes_the_aspect_and_therefore_the_projection(self):
         _proc, wide, _path = dump_json("aspect-wide.json", "--viewport-size", "1280x800",
@@ -322,9 +322,9 @@ class ViewportInjectionTest(unittest.TestCase):
                          dirty["instances"][1]["vertex_bytes_sha256"])
 
     def test_injection_syntax_error_is_refused_by_name(self):
-        for spec, why in (("bogus", "找不到两个"),
-                          ("0:x:1,0,0", "不是十进制整数"),
-                          ("0:1:1,0", "不是三个逗号分开的浮点数")):
+        for spec, why in (("bogus", "does not contain two"),
+                          ("0:x:1,0,0", "non-decimal instance/vertex number"),
+                          ("0:1:1,0", "not three comma-separated floating point numbers")):
             path = os.path.join(TMP, "inject-bad.json")
             if os.path.exists(path):
                 os.remove(path)
@@ -343,7 +343,7 @@ class ViewportInjectionTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assertIn("999999", blob, "越界必须点名那个顶点号：\n%s" % blob)
-        self.assertIn("越界", blob, blob)
+        self.assertIn("out of range", blob, blob)
 
     def test_bad_instance_spec_is_refused_by_name(self):
         path = os.path.join(TMP, "bad-instances.json")
@@ -420,7 +420,7 @@ class ViewportRenderModeTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0,
                             "offscreen 下拿不到 RHI ⇒ 必须失败（不许假装画过了）：\n%s" % blob)
-        self.assertIn("根本没有 RHI", blob, "必须点名顶层窗口没有 RHI：\n%s" % blob)
+        self.assertIn("has no RHI at all", blob, "必须点名顶层窗口没有 RHI：\n%s" % blob)
         self.assertFalse(os.path.exists(shot), "失败时不许留下半个 PNG")
 
     def test_the_two_shapes_are_two_entries_and_each_takes_only_its_own(self):

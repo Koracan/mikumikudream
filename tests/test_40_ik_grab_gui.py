@@ -233,7 +233,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         text = digest_text(proc)
         self.assertEqual(proc.returncode, 1, text)
         self.assertIn("MMDM_GIZMO_FLIP_AXIS", text)
-        self.assertIn("请求的那条数学", text)
+        self.assertIn("REQUESTED mathematics", text)
         result = dump["results"][1]
         self.assertFalse(result["ok"])
         self.assertFalse(result["takeover_considered"], "落不了地的拖拽居然被当成了一次接管")
@@ -368,7 +368,7 @@ class IkGrabChannelGuiTest(unittest.TestCase):
                                 extra=["--ik-graph", DERIVED, "--ik-graph-out", out_graph],
                                 env={"MMDM_TAKEOVER_BYPASS": "direct_writes"})
         self.assertEqual(proc.returncode, 0, digest_text(proc))
-        self.assertIn("认不出来", digest_text(proc))
+        self.assertIn("is not recognised", digest_text(proc))
         self.assertTrue(dump["results"][0]["takeover"]["ok"], "拼错的注入被当成了注入")
 
 
@@ -399,8 +399,8 @@ class IkGrabChannelGuiTest(unittest.TestCase):
         self.assertEqual(undo["undo_product_sha256"], sha256_file(LEG_VMD),
                          "撤销之后产品字节 != 源文件字节（键那一半没回退干净）")
         self.assertIn("motion_restore_record", text)
-        self.assertIn("经算子恢复=true", text)
-        self.assertEqual(text.count("编辑之后重算动作范围"), 2,
+        self.assertIn("restored through the operator=true", text)
+        self.assertEqual(text.count("the motion range recomputed after the edit"), 2,
                          "refresh_after_edit() 被调了不止一次（每条事务只许一次）")
         print("[t40-gui] J7/J8: 条目 deltas=2；撤销后 digest=%s（== 编辑前）；图 %s -> %s；产品 %s（== 源）"
               % (undo["undo_digest_after"][:12], undo["graph_sha_before"][:12],

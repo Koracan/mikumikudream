@@ -406,14 +406,14 @@ class OutlinerTest(ProbeCase):
         self.assertEqual(step["command"], "pick", step["raw"])
         self.assertEqual(outline["row_bone"], str(BONE_PIVOT), outline["raw"])
         self.assertEqual(outline["selected_row"], str(BONE_PIVOT + 1), outline["raw"])
-        self.assertIn("像素 (%d, %d)" % self.pixel, step["message"], step["raw"])
-        self.assertIn("命中", step["message"], step["raw"])
+        self.assertIn("pixel (%d, %d)" % self.pixel, step["message"], step["raw"])
+        self.assertIn("bones / hit", step["message"], step["raw"])
 
     def test_a_row_that_does_not_exist_is_refused_by_name(self):
         proc = run_probe(*(FIXTURE + ["outline:9"]))
         self.assertNotEqual(proc.returncode, 0, "点一个不存在的行必须 rc 非零：\n%s" % text_of(proc))
         step, _, outline, _ = self.assert_op_invariant(
-            proc, 2, ok=False, status="refused", words=("第 9 行", "不存在", "骨数 4"),
+            proc, 2, ok=False, status="refused", words=("outline row 9", "does NOT exist", "4 bones"),
             selection=-1)
         self.assertEqual(outline["rows"], "5", outline["raw"])
         self.assertEqual(step["state_fields"]["undo_depth"], "0", step["raw"])
@@ -423,7 +423,7 @@ class OutlinerTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assert_op_invariant(proc, 3, ok=True, status="ok", selection=-1, pose_ok=False)
-        self.assertIn("没命中任何骨", steps(proc)[3]["message"], blob)
+        self.assertIn("no bone was hit", steps(proc)[3]["message"], blob)
 
     def test_the_real_character_lists_every_bone(self):
         model = os.path.relpath(gt.require_miku(), ROOT)
@@ -515,7 +515,7 @@ class PropertiesPanelTest(ProbeCase):
         self.assertEqual(gizmo["edit_rotation"], "1", gizmo["raw"])
         self.assertEqual(gizmo["edit_translation"], "0",
                          "改的是旋转分量 ⇒ 这一次不该覆盖平移：%s" % gizmo["raw"])
-        self.assertIn("覆盖 旋转分量", step["message"], step["raw"])
+        self.assertIn("overwrote rotation component", step["message"], step["raw"])
         self.assertNotEqual(display_value(field_map(panel["live"])["ry"]), display_value(before["ry"]),
                             panel["raw"])
         _, after, _, _ = self.assert_op_invariant(
@@ -528,7 +528,7 @@ class PropertiesPanelTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         _, panel, _, _ = self.assert_op_invariant(
-            proc, 5, ok=False, status="refused", words=("没有可撤销的一步",),
+            proc, 5, ok=False, status="refused", words=("there is nothing to ",),
             selection=BONE_PIVOT, pose_ok=True, stack=(1, 0))
         self.assertEqual(field_map(panel["live"])["pz"], "0", panel["raw"])
 
@@ -537,7 +537,7 @@ class PropertiesPanelTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step, panel, _, _ = self.assert_op_invariant(
-            proc, 2, ok=False, status="refused", words=("还没有选中骨", "不是骨"),
+            proc, 2, ok=False, status="refused", words=("NO BONE IS SELECTED YET", "not a bone"),
             selection=-1, pose_ok=False, stack=(0, 0))
         self.assertIn("pz", step["message"], step["raw"])
 
@@ -546,7 +546,7 @@ class PropertiesPanelTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assert_op_invariant(proc, 3, ok=False, status="refused",
-                                 words=("zz", "认不出来", "px / py / pz"),
+                                 words=("zz", "is not recognised", "px / py / pz"),
                                  selection=BONE_PIVOT, pose_ok=True, stack=(0, 0))
 
     def test_a_bad_value_is_refused_at_parse_time(self):
@@ -554,15 +554,15 @@ class PropertiesPanelTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, "值不是数 = 解析期拒绝（rc=2）：\n%s" % blob)
         self.assertIn("pose", blob, blob)
-        self.assertIn("十进制数", blob, blob)
-        self.assertIn("trigger:<动作稳定名>", blob, "报错里要给出语法：\n%s" % blob)
+        self.assertIn("decimal number", blob, blob)
+        self.assertIn("trigger:<action stable name>", blob, "报错里要给出语法：\n%s" % blob)
 
     def test_an_out_of_range_frame_is_refused_and_does_not_move_anything(self):
         proc = run_probe(*(FIXTURE + ["select:%d" % BONE_PIVOT, "frame:%d" % (FIXTURE_END + 1)]))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assert_op_invariant(proc, 3, ok=False, status="refused",
-                                 words=("第 %d 帧不在" % (FIXTURE_END + 1), "越界的擦洗不许静默夹取"),
+                                 words=("frame %d is not in" % (FIXTURE_END + 1), "must not be silently clamped"),
                                  selection=BONE_PIVOT, pose_ok=True, stack=(0, 0))
 
     def test_the_edit_bypass_injection_makes_a_panel_edit_a_named_refusal(self):
@@ -572,7 +572,7 @@ class PropertiesPanelTest(ProbeCase):
         self.assertNotEqual(proc.returncode, 0, blob)
         step, _, _, gizmo = self.assert_op_invariant(
             proc, 3, ok=False, status="refused",
-            words=("编辑数据变了", "绕过了唯一的写回缝", "ADR-0007"),
+            words=("the edit data CHANGED", "bypassed the only write-back seam", "ADR-0007"),
             selection=BONE_PIVOT, pose_ok=True)
         self.assertEqual(gizmo["edit_bypassed"], "1",
                          "这一次必须被记成「绕过了缝」：%s" % gizmo["raw"])
@@ -617,7 +617,7 @@ class KeyposeTest(ProbeCase):
         self.assertEqual(step["command"], "keypose", step["raw"])
         self.assertEqual(gizmo["edit_operator"], "motion_set_key", gizmo["raw"])
         self.assertEqual(gizmo["edit_wrote"], "1", gizmo["raw"])
-        self.assertIn("打关键帧", step["message"], step["raw"])
+        self.assertIn("key pose", step["message"], step["raw"])
         before = field_map(panel_lines(self.proc)[3]["conclusion"])
         after = field_map(panel["conclusion"])
         self.assertEqual(after, before, "打键把这一帧的姿态改了（那正是 keypose 不该做的事）")
@@ -652,7 +652,7 @@ class KeyposeTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assert_op_invariant(proc, 2, ok=False, status="refused",
-                                 words=("还没有选中骨", "打关键帧"),
+                                 words=("NO BONE IS SELECTED YET", "key pose"),
                                  selection=-1, pose_ok=False, stack=(0, 0))
 
     def test_keypose_with_a_bone_name_that_does_not_exist_is_refused(self):
@@ -660,7 +660,7 @@ class KeyposeTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assert_op_invariant(proc, 3, ok=False, status="refused",
-                                 words=("no-such-bone", "不在模型里", "4 根骨"),
+                                 words=("no-such-bone", "is not in the model", "4 bones"),
                                  selection=BONE_PIVOT, pose_ok=True, stack=(0, 0))
 
     def test_keypose_at_a_frame_out_of_range_is_refused(self):
@@ -669,7 +669,7 @@ class KeyposeTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assert_op_invariant(proc, 3, ok=False, status="refused",
-                                 words=("第 %d 帧不在" % (FIXTURE_END + 1),),
+                                 words=("frame %d is not in" % (FIXTURE_END + 1),),
                                  selection=BONE_PIVOT, pose_ok=True, stack=(0, 0))
 
 
@@ -679,7 +679,7 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=15/15", blob)
-        self.assertIn("尺寸+可见性检查 8 个", blob)
+        self.assertIn("size + visibility checked on 8 of them", blob)
         self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
 
     def test_the_panel_widgets_live_inside_the_existing_ones(self):
@@ -694,7 +694,7 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertEqual(actions(proc)["mmdm_action_export_baked_vmd"]["ticket"], "0", blob)
-        self.assertNotIn("这一票还没做（票 05）", blob, blob)
+        self.assertNotIn("this is not implemented yet (ticket 05)", blob, blob)
 
 
 if __name__ == "__main__":

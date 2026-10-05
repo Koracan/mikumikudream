@@ -116,7 +116,7 @@ void Viewport::releaseResources() {
 bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
     QRhi *graphics = rhi();
     if (graphics == nullptr) {
-        *failure = "[FAIL] viewport: 建资源时 rhi() 又变成 nullptr 了（RHI 生命周期比控件短？）";
+        *failure = "[FAIL] viewport: rhi() became nullptr again while building the resources (is the RHI lifetime shorter than the widget?)";
         return false;
     }
 
@@ -127,16 +127,16 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
                 QRhiBuffer::Immutable, QRhiBuffer::VertexBuffer,
                 static_cast<quint32>(data.vertices.size() * sizeof(float)));
             if (!vertex_buffer->create()) {
-                *failure = "[FAIL] viewport: 顶点缓冲建不出来（" +
-                           std::to_string(data.vertices.size() * sizeof(float)) + " 字节，实例 " +
-                           std::to_string(data.index) + "）";
+                *failure = "[FAIL] viewport: cannot create the vertex buffer (" +
+                           std::to_string(data.vertices.size() * sizeof(float)) + " bytes, instance " +
+                           std::to_string(data.index) + ")";
                 delete vertex_buffer;
                 return false;
             }
             if (static_cast<std::size_t>(vertex_buffer->size()) != data.vertices.size() * sizeof(float)) {
-                *failure = "[FAIL] viewport: 实例 " + std::to_string(data.index) + " 的顶点缓冲大小 " +
-                           std::to_string(vertex_buffer->size()) + " 与要上传的 " +
-                           std::to_string(data.vertices.size() * sizeof(float)) + " 字节不一致";
+                *failure = "[FAIL] viewport: instance " + std::to_string(data.index) + " has vertex buffer size " +
+                           std::to_string(vertex_buffer->size()) + " which does not match the " +
+                           std::to_string(data.vertices.size() * sizeof(float)) + " bytes about to be uploaded";
                 delete vertex_buffer;
                 return false;
             }
@@ -150,16 +150,16 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
                 QRhiBuffer::Immutable, QRhiBuffer::IndexBuffer,
                 static_cast<quint32>(data.indices.size() * sizeof(std::uint32_t)));
             if (!index_buffer->create()) {
-                *failure = "[FAIL] viewport: 索引缓冲建不出来（" +
-                           std::to_string(data.indices.size() * sizeof(std::uint32_t)) + " 字节，实例 " +
-                           std::to_string(data.index) + "）";
+                *failure = "[FAIL] viewport: cannot create the index buffer (" +
+                           std::to_string(data.indices.size() * sizeof(std::uint32_t)) + " bytes, instance " +
+                           std::to_string(data.index) + ")";
                 delete index_buffer;
                 return false;
             }
             if (static_cast<std::size_t>(index_buffer->size()) != data.indices.size() * sizeof(std::uint32_t)) {
-                *failure = "[FAIL] viewport: 实例 " + std::to_string(data.index) + " 的索引缓冲大小 " +
-                           std::to_string(index_buffer->size()) + " 与要上传的 " +
-                           std::to_string(data.indices.size() * sizeof(std::uint32_t)) + " 字节不一致";
+                *failure = "[FAIL] viewport: instance " + std::to_string(data.index) + " has index buffer size " +
+                           std::to_string(index_buffer->size()) + " which does not match the " +
+                           std::to_string(data.indices.size() * sizeof(std::uint32_t)) + " bytes about to be uploaded";
                 delete index_buffer;
                 return false;
             }
@@ -173,14 +173,14 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
 
     uniform_buffer_ = graphics->newBuffer(QRhiBuffer::Dynamic, QRhiBuffer::UniformBuffer, 256);
     if (!uniform_buffer_->create()) {
-        *failure = "[FAIL] viewport: 相机 uniform 缓冲建不出来";
+        *failure = "[FAIL] viewport: cannot create the camera uniform buffer";
         return false;
     }
     shader_resources_ = graphics->newShaderResourceBindings();
     shader_resources_->setBindings({QRhiShaderResourceBinding::uniformBuffer(
         0, QRhiShaderResourceBinding::VertexStage, uniform_buffer_)});
     if (!shader_resources_->create()) {
-        *failure = "[FAIL] viewport: shader resource bindings 建不出来";
+        *failure = "[FAIL] viewport: cannot create the shader resource bindings";
         return false;
     }
 
@@ -192,7 +192,7 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
     });
 
     if (renderTarget() == nullptr) {
-        *failure = "[FAIL] viewport: renderTarget() 是 nullptr（QRhiWidget 的自动 render target 没建起来）";
+        *failure = "[FAIL] viewport: renderTarget() is nullptr (the QRhiWidget automatic render target did not come up)";
         return false;
     }
     pipeline_ = graphics->newGraphicsPipeline();
@@ -211,7 +211,7 @@ bool Viewport::build_resources(QRhiCommandBuffer *cb, std::string *failure) {
     pipeline_->setCullMode(QRhiGraphicsPipeline::None);
     pipeline_->setSampleCount(renderTarget()->sampleCount());
     if (!pipeline_->create()) {
-        *failure = "[FAIL] viewport: 图形管线建不出来（顶点/片元 HLSL 或输入布局被 D3DCompile 拒了）";
+        *failure = "[FAIL] viewport: cannot create the graphics pipeline (D3DCompile rejected the vertex/fragment HLSL or the input layout)";
         return false;
     }
 
@@ -245,10 +245,10 @@ void Viewport::initialize(QRhiCommandBuffer *cb) {
     QRhi *graphics = rhi();
     if (graphics == nullptr) {
         report_.failure =
-            "[FAIL] viewport: rhi() == nullptr —— 一个 RHI 都没建起来（请求后端 '" + request_.name +
-            "'，来源 " + request_.source +
-            "）。可能的来源：平台插件没有 RhiBasedRendering 能力（offscreen 就是这种，"
-            "所以票 14 的真渲染只能在真窗口下验）、顶层窗口已经用了别的合成后端、或设备创建失败。\n"
+            "[FAIL] viewport: rhi() == nullptr - not a single RHI came up (requested backend '" + request_.name +
+            "', source " + request_.source +
+            "'). Possible causes: the platform plugin has no RhiBasedRendering capability (offscreen is one of them,"
+            " so real rendering can only be judged under a real window), the top-level window already uses another composition backend, or device creation failed.\n"
             "       " + rhi_environment_report();
         return;
     }
@@ -304,10 +304,10 @@ void Viewport::render(QRhiCommandBuffer *cb) {
     if (!uploads_.empty()) {
         const std::string current = viewport_scene_fingerprint(scene_);
         if (current != uploads_.back().fingerprint) {
-            report_.violation = "[FAIL] viewport: 要画的字节（" + current +
-                                "）不是最后一次上传的那一批（" + uploads_.back().fingerprint +
-                                "）：有人换了场景却没让资源重传（set_scene() 才是那条路）。"
-                                "这一次画出来的是**旧几何**。";
+            report_.violation = "[FAIL] viewport: the bytes to draw (" + current +
+                                ") are not the batch uploaded last time (" + uploads_.back().fingerprint +
+                                "): someone replaced the scene without letting the resources be re-uploaded (set_scene() is that path)."
+                                " What was drawn this time is OLD geometry.";
         }
     }
 
@@ -360,11 +360,11 @@ void Viewport::deliver_gizmo_mouse(QEvent::Type type, float x, float y, bool pre
         if (gizmo_events_.events == before) {
             gizmo_events_.delivery_failures += 1;
             delivery_failure_ =
-                std::string("[FAIL] viewport: Qt 没有把合成的鼠标事件投递给控件（type=") +
-                std::to_string(static_cast<int>(type)) + "，像素 (" + std::to_string(x) + ", " +
-                std::to_string(y) + ")）：控件留下的字据里事件计数一个都没涨。"
-                "这条路要么换平台插件、要么走 GizmoMouseDelivery::Direct（--gizmo-probe 那条）。"
-                "不静默退回：投递方式是被调用方点名的。";
+                std::string("[FAIL] viewport: Qt did not deliver the synthesized mouse event to the widget (type=") +
+                std::to_string(static_cast<int>(type)) + ", pixel (" + std::to_string(x) + ", " +
+                std::to_string(y) + ")): the event counters in the widget's own record did not move at all."
+                " Either use another platform plugin, or go through GizmoMouseDelivery::Direct (the --gizmo-probe path)."
+                " No silent fallback: the delivery mode is named by the caller.";
         }
         return;
     }
@@ -451,10 +451,10 @@ void Viewport::deliver_view_event(QEvent *event) {
         if (view_nav_events_.attempted == before) {
             view_nav_events_.delivery_failures += 1;
             view_nav_events_.last_failure =
-                std::string("[FAIL] viewport: Qt 没有把合成的鼠标/滚轮事件投递给控件（type=") +
-                std::to_string(static_cast<int>(event->type())) + "）：控件留下的字据里事件计数一个都没涨。"
-                "这条路要么换平台插件、要么走 GizmoMouseDelivery::Direct（window_probe 入口的默认那条）。"
-                "不静默退回：投递方式是被调用方点名的。";
+                std::string("[FAIL] viewport: Qt did not deliver the synthesized mouse/wheel event to the widget (type=") +
+                std::to_string(static_cast<int>(event->type())) + "): the event counters in the widget's own record did not move at all."
+                " Either use another platform plugin, or go through GizmoMouseDelivery::Direct (the default for the window_probe entry)."
+                " No silent fallback: the delivery mode is named by the caller.";
         }
         return;
     }
@@ -654,8 +654,8 @@ std::vector<GizmoOpResult> Viewport::run_gizmo_ops(const std::vector<GizmoOp> &o
         if (grab && !combined.handle_hit.hit) {
             combined.ok = false;
             combined.error = press.error.empty()
-                                 ? ("[FAIL] viewport grab: 像素 (" + std::to_string(op.x0) + ", " +
-                                    std::to_string(op.y0) + ") 没抓住任何手柄（脚本要的是\"按下 -> 抓住手柄\"）")
+                                 ? ("[FAIL] viewport grab: pixel (" + std::to_string(op.x0) + ", " +
+                                    std::to_string(op.y0) + ") grabbed no handle at all (the script wants press then grab handle)")
                                  : press.error;
         }
         out.push_back(combined);

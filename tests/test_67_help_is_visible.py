@@ -178,7 +178,7 @@ def missing_about_items(about_text, version, qt_build, qt_runtime, platform):
         ("版本（--version 说的那一份）", version),
         ("Qt build 版本", "build %s" % qt_build),
         ("Qt runtime 版本", "runtime %s" % qt_runtime),
-        ("平台", "平台：%s" % platform),
+        ("平台", "platform: %s" % platform),
         ("本项目 MIT 的许可正文", "licenses/LICENSE"),
         ("第三方声明（许可正文的唯一出处）", "licenses/THIRD_PARTY_NOTICES"),
         ("Qt 的 LGPLv3 正文", "licenses/Qt-LGPL-3.0.txt"),
@@ -368,7 +368,7 @@ class NoModalWhenHeadlessTest(unittest.TestCase):
                              "无头下显示决策必须是 log-only（票 02 的规矩：模态 exec() 会永远等下去）：%s"
                              % fields["raw"])
             self.assertTrue(fields["reason"].strip(), "log-only 必须点名为什么：%s" % fields["raw"])
-            for needle in ("无头", "offscreen"):
+            for needle in ("headless", "offscreen"):
                 self.assertIn(needle, fields["reason"],
                               "理由里要点名「无头 / offscreen」这个原因：%s" % fields["raw"])
 
@@ -409,7 +409,7 @@ class TheStatusBarCarriesTheConclusionTest(unittest.TestCase):
     def test_the_session_line_is_still_the_prefix(self):
         for index in (0, 1):
             status = status_of(self.proc, index)["statusbar"]
-            self.assertTrue(status.startswith("会话："),
+            self.assertTrue(status.startswith("session:"),
                             "状态栏前缀不再是会话状态那一行：%r" % status[:120])
 
     def test_the_first_line_of_the_payload_is_readable_too(self):
@@ -425,7 +425,7 @@ class FailurePathsTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, "未知动作名必须在**解析期**点名拒绝（rc=2）：\n%s" % blob)
         self.assertIn("mmdm_action_no_such_help", blob)
-        self.assertIn("不在动作清单", blob, "拒绝文本要点名「不在动作清单（app_actions()）里」：\n%s" % blob)
+        self.assertIn("is not in the action list", blob, "拒绝文本要点名「不在动作清单（app_actions()）里」：\n%s" % blob)
         self.assertIn("mmdm_action_help_usage", blob, "拒绝文本要把清单列出来（含那两个 Help 项）：\n%s" % blob)
 
     def test_a_run_without_help_ops_prints_no_help_evidence(self):
@@ -439,7 +439,7 @@ class FailurePathsTest(unittest.TestCase):
         fields = help_lines(proc)[0]
         self.assertEqual(fields["display"], "log-only", fields["raw"])
         self.assertIn("offscreen", fields["reason"], fields["raw"])
-        self.assertIn("状态栏", fields["reason"],
+        self.assertIn("status bar", fields["reason"],
                       "理由里要说清「结论去了哪里」（状态栏那一行）：%s" % fields["raw"])
 
 

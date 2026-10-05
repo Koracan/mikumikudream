@@ -781,7 +781,7 @@ class LanguageSelectionTest(unittest.TestCase):
                              panels["timeline_frame"],
                              "时间轴帧号那一格不是目录里 %s 那一列：%r"
                              % (code, panels["timeline_frame"]))
-            self.assertIn("还没有会话", panels["properties_pose"],
+            self.assertIn("no session yet", panels["properties_pose"],
                           "位姿那一行装的是会话自己的诊断（pose.problem），不是界面文案：%r"
                           % panels["properties_pose"])
 

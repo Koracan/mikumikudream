@@ -87,16 +87,16 @@ bool viewport_pixel_ray(const CameraParameters &camera, float aspect, int width,
         if (error != nullptr) *error = message;
         return false;
     };
-    if (out == nullptr) return fail("没有给输出射线");
-    if (!(aspect > 0.0f)) return fail("aspect 必须 > 0（= 视口宽/高），拿到 " + float_text(aspect));
+    if (out == nullptr) return fail("no output ray given");
+    if (!(aspect > 0.0f)) return fail("aspect must be > 0 (viewport width / height), got " + float_text(aspect));
     if (width <= 0 || height <= 0)
-        return fail("视口像素必须非零，拿到 " + std::to_string(width) + "x" + std::to_string(height));
+        return fail("viewport pixels must be non-zero, got " + std::to_string(width) + "x" + std::to_string(height));
 
     const CameraViewProjection cvp = camera_view_projection(camera, aspect);
     const Mat4 world = mat4_inverse_rigid(cvp.view);
     const float p00 = cvp.projection.m[0];
     const float p11 = cvp.projection.m[5];
-    if (p00 == 0.0f || p11 == 0.0f) return fail("投影矩阵退化（m[0] 或 m[5] 为 0）：反解不出来");
+    if (p00 == 0.0f || p11 == 0.0f) return fail("the projection matrix is degenerate (m[0] or m[5] is 0): it cannot be inverted");
 
     const bool orthographic = (cvp.projection.m[15] != 0.0f);
     const float ndc_x = 2.0f * px / static_cast<float>(width) - 1.0f;
@@ -184,13 +184,13 @@ PickInjection pick_injection_from_environment(std::string *warn_line) {
     parse_bool_env("MMDM_PICK_NEAREST_BONE", &injection.nearest_bone);
     if (warn_line != nullptr) warn_line->clear();
     if (injection.ignore_bounds && warn_line != nullptr) {
-        *warn_line = "[WARN] pick: $MMDM_PICK_IGNORE_BOUNDS 已注入：判定里**丢掉了包围盒**那个判据"
-                     "（射线只与骨骼胶囊求交）。这是**测试注入**（票 16 的反证：忽略包围体必须红），"
-                     "不是正常路径。";
+        *warn_line = "[WARN] pick: $MMDM_PICK_IGNORE_BOUNDS is injected: the bounds criterion is DROPPED from the verdict"
+        " (the ray only intersects the bone capsules). This is a TEST INJECTION (counter-proof: ignoring the bounds must go red),"
+                     " not a normal path.";
     } else if (injection.nearest_bone && warn_line != nullptr) {
-        *warn_line = "[WARN] pick: $MMDM_PICK_NEAREST_BONE 已注入：**恒返回最近的那根骨**"
-                     "（连「没命中」都被忽略）。这是**测试注入**（票 16 的反证：恒返回最近骨必须红），"
-                     "不是正常路径。";
+        *warn_line = "[WARN] pick: $MMDM_PICK_NEAREST_BONE is injected: it ALWAYS returns the nearest bone"
+        " (even a miss is ignored). This is a TEST INJECTION (counter-proof: always returning the nearest bone must go red),"
+                     " not a normal path.";
     }
     return injection;
 }
@@ -213,25 +213,25 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
 
     std::string error;
     if (!viewport_pixel_ray(camera, result.aspect, width, height, px, py, &result.ray, &error)) {
-        result.error = "[FAIL] pick: 建不出像素 (" + float_text(px) + ", " + float_text(py) +
-                       ") 的射线：" + error;
+        result.error = "[FAIL] pick: no ray for pixel (" + float_text(px) + ", " + float_text(py) +
+                       "): " + error;
         return result;
     }
     if (scene.models.empty()) {
-        result.error = "[FAIL] pick: 场景里没有模型实例（没有骨架可拾）";
+        result.error = "[FAIL] pick: the scene has no model instance (no skeleton to pick)";
         return result;
     }
     const DeformSkeleton &skeleton = scene.models[0].skeleton;
     if (eval.bones.size() != skeleton.bones.size()) {
-        result.error = "[FAIL] pick: 求值结果与骨架不对齐（" + std::to_string(eval.bones.size()) +
-                       " vs " + std::to_string(skeleton.bones.size()) + "）：错位的姿态比没有姿态更危险";
+        result.error = "[FAIL] pick: the evaluated result does not line up with the skeleton (" + std::to_string(eval.bones.size()) +
+                       " vs " + std::to_string(skeleton.bones.size()) + "): a misaligned pose is worse than no pose at all";
         return result;
     }
     if (eval.skinned_positions.size() != scene.models[0].vertices.size()) {
-        result.error = "[FAIL] pick: 蒙皮顶点与资产顶点不对齐（" +
+        result.error = "[FAIL] pick: the skinned vertices do not line up with the asset vertices (" +
                        std::to_string(eval.skinned_positions.size()) + " vs " +
                        std::to_string(scene.models[0].vertices.size()) +
-                       "）：包围盒来自**蒙皮后**的顶点，没有它就没有包围盒";
+                       "): the bounding box comes from the SKINNED vertices; without them there is no bounding box";
         return result;
     }
 
@@ -316,17 +316,17 @@ PickResult pick_bone(const Scene &scene, const ModelEvaluation &eval, const Came
 
     // ★ 不变量 ★：注入之后的判定必须与**正确判定**一致 —— 不一致就当场点名（rc 由调用方判红）。
     if (result.injection.active() && !same_decision(result.decision, correct)) {
-        result.violation = "[FAIL] pick: 注入让判定偏离了正确判定（$MMDM_PICK_IGNORE_BOUNDS / "
-                           "$MMDM_PICK_NEAREST_BONE）：正确判定 = " +
+        result.violation = "[FAIL] pick: the injection made the verdict deviate from the correct verdict ($MMDM_PICK_IGNORE_BOUNDS / "
+                           "$MMDM_PICK_NEAREST_BONE): correct verdict = " +
                            (correct.hit ? ("bone#" + std::to_string(correct.bone) + " '" + correct.name +
                                            "' via " + correct.source + " t=" + float_text(correct.t))
-                                        : std::string("未命中")) +
-                           "，注入后的判定 = " +
+                                        : std::string("miss")) +
+                           ", verdict after the injection = " +
                            (result.decision.hit ? ("bone#" + std::to_string(result.decision.bone) + " '" +
                                                    result.decision.name + "' via " + result.decision.source +
                                                    " t=" + float_text(result.decision.t))
-                                                : std::string("未命中")) +
-                           "。票面（票 16 验收①的反证）要求这两条注入**必须**被抓住。";
+                                                : std::string("miss")) +
+                           ". The ticket requires that both injections MUST be caught.";
         result.error = result.violation;
     }
     result.ok = true;

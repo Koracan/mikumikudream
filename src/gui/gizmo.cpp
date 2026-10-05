@@ -194,9 +194,9 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
 
     if (!rotate) {
         if (is_plane_handle(request.handle) && effective == GizmoConstraint::Axis) {
-            outcome.error = "[FAIL] gizmo: 平移手柄 " + std::string(gizmo_handle_name(request.handle)) +
-                            " 配 constraint=axis 没有定义（面手柄没有单根轴）。要么用 constraint=plane，"
-                            "要么换一根轴手柄（" + gizmo_handle_list() + "）—— 不许静默退化成另一条路。";
+            outcome.error = "[FAIL] gizmo: the translation handle " + std::string(gizmo_handle_name(request.handle)) +
+                            " with constraint=axis is undefined (a plane handle has no single axis). Either use constraint=plane,"
+                            " or switch to an axis handle (" + gizmo_handle_list() + ") - it must not silently degrade into another path.";
             return outcome;
         }
         Vec3 displacement;      // 世界位移（未吸附）
@@ -206,8 +206,8 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
             float u1 = 0.0f;
             if (!closest_axis_param(request.start_ray, request.pivot, axis, &u0) ||
                 !closest_axis_param(ray, request.pivot, axis, &u1)) {
-                outcome.error = "[FAIL] gizmo: 手柄轴 " + vec3_text(axis) +
-                                " 与射线平行 —— 取不到手柄参数（换个视角再拖）。不许猜一个位移。";
+                outcome.error = "[FAIL] gizmo: the handle axis " + vec3_text(axis) +
+                                " is parallel to the ray - the handle parameter cannot be computed (drag from another angle). No delta is guessed.";
                 return outcome;
             }
             float amount = u1 - u0;
@@ -222,8 +222,8 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
             Vec3 p0, p1;
             if (!plane_hit(request.start_ray, request.pivot, axis, &p0) ||
                 !plane_hit(ray, request.pivot, axis, &p1)) {
-                outcome.error = "[FAIL] gizmo: 手柄平面（法向 " + vec3_text(axis) +
-                                "）与射线平行或交点在背后 —— 取不到平面上的点。";
+                outcome.error = "[FAIL] gizmo: the handle plane (normal " + vec3_text(axis) +
+                                ") is parallel to the ray or its intersection is behind - no point on the plane can be obtained.";
                 return outcome;
             }
             displacement = p1 - p0;
@@ -233,7 +233,7 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
                 Vec3 p0, p1;
                 if (!plane_hit(request.start_ray, request.pivot, forward, &p0) ||
                     !plane_hit(ray, request.pivot, forward, &p1)) {
-                    outcome.error = "[FAIL] gizmo: 视平面与射线平行 —— 取不到平面上的点。";
+                    outcome.error = "[FAIL] gizmo: the view plane is parallel to the ray - no point on the plane can be obtained.";
                     return outcome;
                 }
                 displacement = p1 - p0;
@@ -241,8 +241,8 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
             } else {
                 const Vec3 projected = axis - forward * dot(forward, axis);
                 if (length(projected) < kEpsilon) {
-                    outcome.error = "[FAIL] gizmo: 手柄轴 " + vec3_text(axis) +
-                                    " 与视线平行 —— 投到视平面上退化成一个点（constraint=view 在这里没有定义）。";
+                    outcome.error = "[FAIL] gizmo: the handle axis " + vec3_text(axis) +
+                                    " is parallel to the line of sight - projecting onto the view plane degenerates to a point (constraint=view is undefined here).";
                     return outcome;
                 }
                 used_axis = normalize(projected);
@@ -250,7 +250,7 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
                 float u1 = 0.0f;
                 if (!closest_axis_param(request.start_ray, request.pivot, used_axis, &u0) ||
                     !closest_axis_param(ray, request.pivot, used_axis, &u1)) {
-                    outcome.error = "[FAIL] gizmo: 投到视平面上的手柄轴与射线平行 —— 取不到手柄参数。";
+                    outcome.error = "[FAIL] gizmo: the handle axis projected onto the view plane is parallel to the ray - the handle parameter cannot be computed.";
                     return outcome;
                 }
                 float amount = u1 - u0;
@@ -277,9 +277,9 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
         Vec3 world_axis = axis;
         if (request.handle == GizmoHandle::RotateView) {
             if (request.constraint != GizmoConstraint::View) {
-                outcome.error = "[FAIL] gizmo: rotate_view 只认 constraint=view（它转的就是视线）；"
-                                "constraint=" + std::string(gizmo_constraint_name(request.constraint)) +
-                                " 在这里没有定义。";
+                outcome.error = "[FAIL] gizmo: rotate_view only accepts constraint=view (it rotates the line of sight);"
+                                " constraint=" + std::string(gizmo_constraint_name(request.constraint)) +
+                                " is undefined here.";
                 return outcome;
             }
             world_axis = normalize(request.view_forward);
@@ -291,14 +291,14 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
         Vec3 v0, v1;
         if (!plane_hit(request.start_ray, request.pivot, world_axis, &v0) ||
             !plane_hit(ray, request.pivot, world_axis, &v1)) {
-            outcome.error = "[FAIL] gizmo: 旋转平面（法向 " + vec3_text(world_axis) +
-                            "）与射线平行或交点在背后 —— 定不出角度。";
+            outcome.error = "[FAIL] gizmo: the rotation plane (normal " + vec3_text(world_axis) +
+                            ") is parallel to the ray or its intersection is behind - no angle can be determined.";
             return outcome;
         }
         const Vec3 r0 = v0 - request.pivot;
         const Vec3 r1 = v1 - request.pivot;
         if (length(r0) < kEpsilon || length(r1) < kEpsilon) {
-            outcome.error = "[FAIL] gizmo: 射线与旋转平面的交点落在枢轴上 —— 定不出角度（枢轴不在视锥里？）";
+            outcome.error = "[FAIL] gizmo: the intersection of the ray with the rotation plane lies on the pivot - no angle can be determined (is the pivot outside the view frustum?)";
             return outcome;
         }
         float angle = std::atan2(dot(world_axis, cross(r0, r1)), dot(r0, r1));
@@ -327,13 +327,13 @@ GizmoDragOutcome gizmo_drag(const GizmoDragRequest &request, const Ray &ray) {
         const bool constraint_matches = (outcome.used_constraint == request.constraint);
         if (!axis_matches || !constraint_matches) {
             outcome.violation =
-                "[FAIL] gizmo: 注入让拖拽偏离了**请求的那条数学**：请求 handle=" +
+                "[FAIL] gizmo: the injection made the drag deviate from the REQUESTED mathematics: requested handle=" +
                 std::string(gizmo_handle_name(request.handle)) + " space=" +
                 std::string(gizmo_space_name(request.space)) + " constraint=" +
-                std::string(gizmo_constraint_name(request.constraint)) + "，但实际用的是 axis=" +
-                vec3_text(outcome.axis) + "（期望 " + vec3_text(expected) + "）constraint=" +
+                std::string(gizmo_constraint_name(request.constraint)) + ", but the axis actually used is axis=" +
+                vec3_text(outcome.axis) + " (expected " + vec3_text(expected) + ") constraint=" +
                 std::string(gizmo_constraint_name(outcome.used_constraint)) +
-                "。票面（票 16 验收②的反证：轴搞反 / 忽略约束模式）要求这两条注入**必须**被抓住。";
+                ". The ticket (counter-proof of acceptance 2: a swapped axis / an ignored constraint mode) requires that both injections MUST be caught.";
             outcome.error = outcome.violation;
         }
     }
@@ -387,8 +387,8 @@ bool parse_bool_env(const char *name, bool *out) {
 }
 
 std::string decision_text(const GizmoHandleHit &hit) {
-    if (!hit.hit) return "未命中";
-    return std::string(gizmo_handle_name(hit.handle)) + " d=" + float_text(hit.distance) + " 像素";
+    if (!hit.hit) return "miss";
+    return std::string(gizmo_handle_name(hit.handle)) + " d=" + float_text(hit.distance) + " pixels";
 }
 
 }  // namespace
@@ -436,12 +436,12 @@ bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width,
         if (error != nullptr) *error = message;
         return false;
     };
-    if (out == nullptr) return fail("没有给输出像素");
+    if (out == nullptr) return fail("no output pixel given");
     if (width <= 0 || height <= 0)
-        return fail("视口像素必须非零，拿到 " + std::to_string(width) + "x" + std::to_string(height));
+        return fail("viewport pixels must be non-zero, got " + std::to_string(width) + "x" + std::to_string(height));
     const float p00 = projection.m[0];
     const float p11 = projection.m[5];
-    if (p00 == 0.0f || p11 == 0.0f) return fail("投影矩阵退化（m[0] 或 m[5] 为 0）：投不出来");
+    if (p00 == 0.0f || p11 == 0.0f) return fail("the projection matrix is degenerate (m[0] or m[5] is 0): it cannot be projected");
 
     const Vec3 camera = mat4_transform_point(view, point);
     const bool orthographic = (projection.m[15] != 0.0f);
@@ -452,9 +452,9 @@ bool project_world_to_pixel(const Mat4 &view, const Mat4 &projection, int width,
         ndc_y = p11 * camera.y;
     } else {
         if (!(camera.z > 0.0f)) {
-            return fail("点 (" + float_text(point.x) + ", " + float_text(point.y) + ", " +
-                        float_text(point.z) + ") 在**相机背后**（相机空间 z = " + float_text(camera.z) +
-                        " <= 0）：透视投影下它没有像素");
+            return fail("the point (" + float_text(point.x) + ", " + float_text(point.y) + ", " +
+                        float_text(point.z) + ") is BEHIND the camera (camera space z = " + float_text(camera.z) +
+                        " <= 0): under a perspective projection it has no pixel");
         }
         ndc_x = p00 * camera.x / camera.z;
         ndc_y = p11 * camera.y / camera.z;
@@ -509,9 +509,9 @@ bool gizmo_hit_injection_active(std::string *warn_line) {
     if (warn_line != nullptr) {
         warn_line->clear();
         if (nearest) {
-            *warn_line = "[WARN] gizmo hit: $MMDM_GIZMO_HIT_NEAREST=1 已注入：判定**忽略容差**、"
-                         "恒返回最近的那一根手柄（连「没抓住任何手柄」都被忽略）。这是**测试注入**"
-                         "（票 18 的反证：恒返回最近的手柄必须红），不是正常路径。";
+            *warn_line = "[WARN] gizmo hit: $MMDM_GIZMO_HIT_NEAREST=1 is injected: the verdict IGNORES the tolerance and"
+            " always returns the nearest handle (even grabbing no handle at all is ignored). This is a TEST INJECTION"
+            " (counter-proof: always returning the nearest handle must go red), not a normal path.";
         }
     }
     return nearest;
@@ -536,16 +536,16 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
         return hit;
     };
     if (!(request.handle_pixels > 0.0f)) {
-        return fail("[FAIL] gizmo hit: 手柄长度必须 > 0 像素（拿到 " + float_text(request.handle_pixels) + "）");
+        return fail("[FAIL] gizmo hit: the handle length must be > 0 pixels (got " + float_text(request.handle_pixels) + ")");
     }
     if (!(request.tolerance_pixels >= 0.0f)) {
-        return fail("[FAIL] gizmo hit: 命中容差必须 >= 0 像素（拿到 " +
-                    float_text(request.tolerance_pixels) + "）");
+        return fail("[FAIL] gizmo hit: the hit tolerance must be >= 0 pixels (got " +
+                    float_text(request.tolerance_pixels) + ")");
     }
     std::string why;
     if (!project_world_to_pixel(request.view, request.projection, request.width, request.height,
                                 request.pivot, &hit.pivot_screen, &why)) {
-        return fail("[FAIL] gizmo hit: 枢轴 (" + vec3_text(request.pivot) + ") 投不出屏幕坐标：" + why);
+        return fail("[FAIL] gizmo hit: the pivot (" + vec3_text(request.pivot) + ") does not project to screen coordinates:" + why);
     }
     const Mat4 world = mat4_inverse_rigid(request.view);
     hit.view_forward = normalize(mat4_transform_direction(world, Vec3{0.0f, 0.0f, 1.0f}));
@@ -555,14 +555,14 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
     const bool orthographic = (request.projection.m[15] != 0.0f);
     const float height_f = static_cast<float>(request.height);
     if (p11 == 0.0f || height_f <= 0.0f) {
-        return fail("[FAIL] gizmo hit: 投影矩阵 / 视口高度退化（p11 = " + float_text(p11) + ", height = " +
-                    std::to_string(request.height) + "）：算不出手柄的世界长度");
+        return fail("[FAIL] gizmo hit: the projection matrix / viewport height is degenerate (p11 = " + float_text(p11) + ", height = " +
+                    std::to_string(request.height) + "): the world length of the handle cannot be computed");
     }
     const float world_per_pixel =
         orthographic ? (2.0f / (p11 * height_f)) : (2.0f * pivot_camera.z / (p11 * height_f));
     if (!(world_per_pixel > 0.0f)) {
-        return fail("[FAIL] gizmo hit: 枢轴在**相机背后**（相机空间 z = " + float_text(pivot_camera.z) +
-                    " <= 0）：透视投影下算不出手柄的世界长度，也没有像素可点");
+        return fail("[FAIL] gizmo hit: the pivot is BEHIND the camera (camera space z = " + float_text(pivot_camera.z) +
+                    " <= 0): under a perspective projection the world length of the handle cannot be computed and there is no pixel to click");
     }
     const float handle_world_length = request.handle_pixels * world_per_pixel;
 
@@ -621,10 +621,10 @@ GizmoHandleHit gizmo_hit_handle(const GizmoHitRequest &request, float px, float 
     hit.distance = decided.distance;
     hit.winner_index = decided.winner_index;
     if (nearest && (decided.hit != correct.hit || decided.handle != correct.handle)) {
-        hit.violation = "[FAIL] gizmo hit: 注入让判定偏离了正确判定（$MMDM_GIZMO_HIT_NEAREST）："
-                        "正确判定 = " + decision_text(correct) + "，注入后的判定 = " + decision_text(decided) +
-                        "（容差 " + float_text(request.tolerance_pixels) + " 像素）。"
-                        "票面（票 18 验收 5b 的反证：恒返回最近的手柄）要求这条注入**必须**被抓住。";
+        hit.violation = "[FAIL] gizmo hit: the injection made the verdict deviate from the correct verdict ($MMDM_GIZMO_HIT_NEAREST):"
+                        " correct verdict = " + decision_text(correct) + ", verdict after the injection = " + decision_text(decided) +
+                        " (tolerance " + float_text(request.tolerance_pixels) + " pixels)."
+                        " The ticket (counter-proof of acceptance 5b: always returning the nearest handle) requires that this injection MUST be caught.";
         hit.error = hit.violation;
     }
     hit.ok = true;

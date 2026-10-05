@@ -143,13 +143,13 @@ bool write_binary_bytes(const std::string &path, const void *data, std::size_t s
                         std::string *error) {
     std::ofstream stream(std::filesystem::u8path(path), std::ios::binary | std::ios::trunc);
     if (!stream) {
-        if (error != nullptr) *error = "打不开输出文件 " + quote(path) + "（写不进去）";
+        if (error != nullptr) *error = "cannot open the output file " + quote(path) + " (cannot write into it)";
         return false;
     }
     if (size != 0) stream.write(static_cast<const char *>(data), static_cast<std::streamsize>(size));
     stream.flush();
     if (!stream) {
-        if (error != nullptr) *error = "写 " + quote(path) + " 失败（盘满 / 只读？）";
+        if (error != nullptr) *error = "writing " + quote(path) + " failed (disk full / read-only?)";
         return false;
     }
     return true;
@@ -169,11 +169,11 @@ std::string unnamed_operator_failure(const OperatorResult &result) {
     for (const std::string &line : result.log) {
         if (line.compare(0, 6, "[FAIL]") == 0) last_fail = line;
     }
-    std::string text = "算子没有给出点名信息（problem 是空的）= 它违反了「失败要点名」这条契约";
+    std::string text = "the operator named no reason (problem is empty) = it broke the contract that a failure must name itself";
     if (!last_fail.empty()) {
-        text += "；算子自己的日志里最后一行失败是：" + last_fail;
+        text += "; the last failure line in the operator's own log is:" + last_fail;
     } else {
-        text += "；它的日志（" + std::to_string(result.log.size()) + " 行）里连一行 [FAIL] 都没有";
+        text += "; its log (" + std::to_string(result.log.size()) + " lines) does not contain a single [FAIL] line";
     }
     return text;
 }
@@ -241,11 +241,11 @@ const std::vector<AppAction> &app_actions() {
         {"mmdm_action_import_pmx_vmd", "mmdm_menu_file", "导入 PMX · VMD", "open_model", 0, false,
          "File：导入 PMX / VMD（**一个**对话框，过滤器收 *.pmx 与 *.vmd；按扩展名分支：PMX ⇒ "
          "新会话 + 装上模型，VMD ⇒ 装进当前会话的动作）"},
-        {"mmdm_action_open_project", "mmdm_menu_file", "打开工程", "open_project", 0, false,
+        {"mmdm_action_open_project", "mmdm_menu_file", "Open Project", "open_project", 0, false,
          "File：打开工程文件（走既有的工程文件实现；模型引用按相对工程文件解析、动作内嵌在文件里）"},
-        {"mmdm_action_save_project", "mmdm_menu_file", "保存工程", "save_project", 0, false,
+        {"mmdm_action_save_project", "mmdm_menu_file", "Save Project", "save_project", 0, false,
          "File：保存工程文件（走既有的工程文件实现；存盘不是可撤销动作）"},
-        {"mmdm_action_export_baked_vmd", "mmdm_menu_file", "导出烘焙 VMD", "export_baked_vmd", 0, false,
+        {"mmdm_action_export_baked_vmd", "mmdm_menu_file", "Export Baked VMD", "export_baked_vmd", 0, false,
          "File：导出烘焙 VMD（把这个会话的动作经**算子入口**跑 bake 塌陷成纯 FK；产物与 CLI 那条命令"
          "**逐字节相同**）"},
         {"mmdm_action_quit", "mmdm_menu_file", "退出", "quit", 0, true, "File：退出（QApplication::quit）"},
@@ -304,7 +304,7 @@ std::string not_implemented_text(const AppAction &action) {
     // 这一份，两边永远是同一份查表的结果 —— 判据不用钉措辞，界面也不用把文案写两遍。
     const QString label = i18n::action_label(action.name);
     const QString what = i18n::action_tip(action.name);
-    return label.toStdString() + "：这一票还没做（票 " + number + "）—— " + what.toStdString();
+    return label.toStdString() + ": this is not implemented yet (ticket " + number + ") - " + what.toStdString();
 }
 
 
@@ -330,27 +330,27 @@ bool FileDialogAnswers::next(const std::string &what, std::string *path, std::st
         // 防御性：正常路径上调用方先看 armed()；绕过那一层直接来取答案时，这里照样点名说清怎么办。
         if (error != nullptr) {
             *error = "[FAIL] " + what +
-                     "：没有人做这一步 —— $MMDM_FILE_DIALOG_ANSWERS **没有**注入（armed=false）时"
-                     "不能从答案队列里取路径。要驱动这条路：设 "
-                     "$MMDM_FILE_DIALOG_ANSWERS=<path>[;<path>...] 注入答案"
-                     "（唯一入口是 FileDialogAnswers；真窗口下由 gui/file_dialogs.cpp 弹真 QFileDialog）。";
+                     ": nobody performed this step - without $MMDM_FILE_DIALOG_ANSWERS injected (armed=false) "
+                     "no path can be taken from the answer queue. To drive this path: set "
+                     "$MMDM_FILE_DIALOG_ANSWERS=<path>[;<path>...] to inject the answers"
+                     " (the only entry point is FileDialogAnswers; under a real window gui/file_dialogs.cpp opens a real QFileDialog).";
         }
         return false;
     }
     if (taken_ >= queue_.size()) {
         if (error != nullptr) {
-            *error = "[FAIL] " + what + "：$MMDM_FILE_DIALOG_ANSWERS=" + quote(raw_) +
-                     " 的答案队列**空了**（已经取走 " + std::to_string(taken_) + " 个，队列一共 " +
-                     std::to_string(queue_.size()) + " 个）—— 队列空 = **点名拒绝**，"
-                     "不许静默当成「用户取消了」（「点了没反应」会看起来像绿）。";
+            *error = "[FAIL] " + what + ": the answer queue of $MMDM_FILE_DIALOG_ANSWERS=" + quote(raw_) +
+                     " is EMPTY (" + std::to_string(taken_) + " already taken, the queue holds " +
+                     std::to_string(queue_.size()) + " in total) - an empty queue is a NAMED REFUSAL,"
+                     " it must not be silently taken for the user cancelling (a button that does nothing looks green).";
         }
         return false;
     }
     *path = queue_[taken_++];
     if (note != nullptr) {
-        *note = "[INFO] 文件对话框注入：" + what + " -> " + quote(*path) +
-                "（$MMDM_FILE_DIALOG_ANSWERS 的第 " + std::to_string(taken_) + "/" +
-                std::to_string(queue_.size()) + " 个答案）";
+        *note = "[INFO] file dialog injection:" + what + " -> " + quote(*path) +
+                " (answer " + std::to_string(taken_) + "/" +
+                std::to_string(queue_.size()) + " of $MMDM_FILE_DIALOG_ANSWERS)";
     }
     return true;
 }
@@ -360,15 +360,15 @@ std::string window_op_grammar() {
     //   drag: / grab: 那两条语法直接读手柄那一份（gizmo_drag_grab_syntax_text），不再写 "drag:..."
     //   那个省略—— 它与真解析的那套语法会漂，而它却是用户在这一张面子里唯一能看到它的地方。
     //   窗口这一族的**行为**（谁收 drag:/grab:、哪些动作属于鼠标那一路）一字未动。
-    return "trigger:<动作稳定名> | open-model:<path> | open-motion:<path> | open-project:<path> | "
-           "save-project:<path> | export-baked-vmd:<path> | frame:<n> | undo | redo | select:<骨下标> | "
-           "pick:<px>,<py> | outline:<行号> | pose:<分量>:<值> | keypose[:<骨名>[:<帧>]] | " +
+    return "trigger:<action stable name> | open-model:<path> | open-motion:<path> | open-project:<path> | "
+           "save-project:<path> | export-baked-vmd:<path> | frame:<n> | undo | redo | select:<bone index> | "
+           "pick:<px>,<py> | outline:<line number> | pose:<component>:<value> | keypose[:<bone name>[:<frame>]] | " +
            gizmo_drag_grab_syntax_text() +
-           " | assemble | ledger | play:<滴答数> | dump-bones:<path> | "
-           "orbit:<dx>,<dy> | pan:<dx>,<dy> | zoom:<格数> | align-camera | pixel-of:<骨下标> | "
+           " | assemble | ledger | play:<tick count> | dump-bones:<path> | "
+           "orbit:<dx>,<dy> | pan:<dx>,<dy> | zoom:<notches> | align-camera | pixel-of:<bone index> | "
            "view-mouse:press:<left|middle|right>[:shift] | view-mouse:move:<x>,<y> | "
-           "view-mouse:release[:<键>] | view-mouse:wheel:<格数>[:<x>,<y>] | "
-           "console:<python 代码>";
+           "view-mouse:release[:<button>] | view-mouse:wheel:<notches>[:<x>,<y>] | "
+           "console:<python code>";
 }
 
 bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) {
@@ -379,13 +379,13 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     const std::string tail = colon == std::string::npos ? std::string() : text.substr(colon + 1);
     const auto fail = [&](const std::string &why) {
         if (error != nullptr) {
-            *error = "op " + quote(text) + " 认不出来：" + why + "。语法：" + window_op_grammar();
+            *error = "op " + quote(text) + " is not recognised:" + why + ". Syntax:" + window_op_grammar();
         }
         return false;
     };
 
     if (head == "trigger") {
-        if (tail.empty()) return fail("trigger 后面要给一个**动作稳定名**（不是中文显示文本）");
+        if (tail.empty()) return fail("trigger must be followed by an ACTION STABLE NAME (not the display text)");
         if (find_app_action(tail) == nullptr && find_panel_toggle(tail) == nullptr) {
             std::string names;
             for (const AppAction &action : app_actions()) {
@@ -396,8 +396,8 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
                 if (!names.empty()) names += ", ";
                 names += toggle.name;
             }
-            return fail("动作稳定名 " + quote(tail) + " 不在动作清单（app_actions()）或面板开关"
-                        "（panel_toggles()）里；清单：" + names);
+            return fail("the action stable name " + quote(tail) + " is not in the action list (app_actions()) nor in the panel toggles"
+                        " (panel_toggles()); the list is:" + names);
         }
         op->kind = WindowOpKind::Trigger;
         op->name = tail;
@@ -406,7 +406,7 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     if (head == "open-model" || head == "open-motion" || head == "open-project" ||
         head == "save-project" || head == "export-baked-vmd") {
         if (colon == std::string::npos) {
-            return fail(head + " 后面要有一个 ':'（**路径可以留空** = 走文件对话框）");
+            return fail(head + " must be followed by a ':' (the path may be EMPTY = open the file dialog)");
         }
         if (head == "open-model") op->kind = WindowOpKind::OpenModel;
         else if (head == "open-motion") op->kind = WindowOpKind::OpenMotion;
@@ -418,14 +418,14 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     }
     if (head == "frame") {
         int frame = 0;
-        if (!parse_int_text(tail, &frame)) return fail("frame 要一个非负十进制整数（拿到 " + quote(tail) + "）");
+        if (!parse_int_text(tail, &frame)) return fail("frame wants a non-negative decimal integer (got " + quote(tail) + ")");
         op->kind = WindowOpKind::SetFrame;
         op->frame = frame;
         return true;
     }
     if (head == "select") {
         int bone = 0;
-        if (!parse_int_text(tail, &bone)) return fail("select 要一个非负十进制下标（拿到 " + quote(tail) + "）");
+        if (!parse_int_text(tail, &bone)) return fail("select wants a non-negative decimal index (got " + quote(tail) + ")");
         op->kind = WindowOpKind::SelectBone;
         op->bone = bone;
         return true;
@@ -435,8 +435,8 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         float px = 0.0f, py = 0.0f;
         if (comma == std::string::npos || !parse_float_text(tail.substr(0, comma), &px) ||
             !parse_float_text(tail.substr(comma + 1), &py)) {
-            return fail("pick 要两个像素数：pick:<px>,<py>（与视口控件的坐标同一套：左上角原点、y 向下；"
-                        "拿到 " + quote(tail) + "）");
+            return fail("pick wants two pixel numbers: pick:<px>,<py> (the same coordinate system as the viewport widget: origin top left, y downwards;"
+                        " got " + quote(tail) + ")");
         }
         op->kind = WindowOpKind::Pick;
         op->px = px;
@@ -446,7 +446,7 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     if (head == "outline") {
         int row = 0;
         if (!parse_int_text(tail, &row)) {
-            return fail("outline 要一个非负十进制行号（拿到 " + quote(tail) + "）");
+            return fail("outline wants a non-negative decimal line number (got " + quote(tail) + ")");
         }
         op->kind = WindowOpKind::OutlineRow;
         op->row = row;
@@ -455,14 +455,14 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     if (head == "pose") {
         const std::size_t second = tail.find(':');
         if (second == std::string::npos) {
-            return fail("pose 要两段：pose:<分量>:<值>（分量见 gui/gizmo_session.h 的 pose_components()，"
-                        "拿到 " + quote(tail) + "）");
+            return fail("pose wants two parts: pose:<component>:<value> (the components are listed by pose_components() in gui/gizmo_session.h,"
+                        " got " + quote(tail) + ")");
         }
         const std::string component = tail.substr(0, second);
         const std::string value_text = tail.substr(second + 1);
         double value = 0.0;
         if (!parse_double_text(value_text, &value)) {
-            return fail("pose 的值要一个十进制数（拿到 " + quote(value_text) + "）");
+            return fail("the pose value wants a decimal number (got " + quote(value_text) + ")");
         }
         op->kind = WindowOpKind::Pose;
         op->component = component;
@@ -471,7 +471,7 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     }
     if (head == "dump-bones") {
         if (tail.empty()) {
-            return fail("dump-bones 要一个**产物路径**：dump-bones:<path>（一个字节都没写）");
+            return fail("dump-bones wants a PRODUCT PATH: dump-bones:<path> (not one byte was written)");
         }
         op->kind = WindowOpKind::DumpBones;
         op->path = tail;
@@ -481,7 +481,7 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         //   一段 Python 代码**原样**交给窗口里那个控制台（同一个执行器）。代码里可以带 ':'，
         //   所以这里取的是第一个冒号之后的全部，不做二次拆分。
         if (tail.empty()) {
-            return fail("console 后面要有一段 Python 代码：console:<代码>（代码原样交给那个执行器）");
+            return fail("console must be followed by a piece of Python: console:<code> (the code goes to that executor unchanged)");
         }
         op->kind = WindowOpKind::Console;
         op->code = tail;
@@ -497,8 +497,8 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
             if (second != std::string::npos) {
                 int frame = 0;
                 if (!parse_int_text(tail.substr(second + 1), &frame)) {
-                    return fail("keypose 的帧号要一个非负十进制数（拿到 " +
-                                quote(tail.substr(second + 1)) + "）");
+                    return fail("the keypose frame wants a non-negative decimal number (got " +
+                                quote(tail.substr(second + 1)) + ")");
                 }
                 op->frame = frame;
             }
@@ -510,7 +510,7 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         std::string gizmo_error;
         if (!parse_gizmo_op(text, &gizmo, &gizmo_error)) return fail(gizmo_error);
         if (gizmo.kind != GizmoOp::Kind::Drag && gizmo.kind != GizmoOp::Kind::Grab) {
-            return fail("窗口的鼠标那一路只收 drag: / grab:（" + quote(head) + " 解析出来的不是这两个）");
+            return fail("the window mouse path only accepts drag: / grab: (" + quote(head) + " parsed to neither of them)");
         }
         op->kind = WindowOpKind::Mouse;
         op->gizmo = gizmo;
@@ -537,8 +537,8 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
         float dx = 0.0f, dy = 0.0f;
         if (comma == std::string::npos || !parse_float_text(tail.substr(0, comma), &dx) ||
             !parse_float_text(tail.substr(comma + 1), &dy)) {
-            return fail(head + " 要给两个**像素**位移：" + head + ":<dx>,<dy>（可以是负数；拿到 " +
-                        quote(tail) + "）");
+            return fail(head + " wants two PIXEL deltas:" + head + ":<dx>,<dy> (they may be negative; got " +
+                        quote(tail) + ")");
         }
         op->kind = head == "orbit" ? WindowOpKind::Orbit : WindowOpKind::Pan;
         op->dx = dx;
@@ -548,12 +548,12 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     if (head == "zoom") {
         int steps = 0;
         if (!parse_signed_int_text(tail, &steps)) {
-            return fail("zoom 要给一个十进制**格数**：zoom:<格数>（正 = 上滚 = 推近；拿到 " +
-                        quote(tail) + "）");
+            return fail("zoom wants a decimal NOTCH COUNT: zoom:<notches> (positive = scroll up = dolly in; got " +
+                        quote(tail) + ")");
         }
         if (steps == 0) {
-            return fail("zoom:0 是**空操作**，不接受（它会让[NAV]行看起来像'推过了'而相机一个数都没动）："
-                        "zoom:<-n> 或 zoom:<n>");
+            return fail("zoom:0 is a NO-OP and is not accepted (it would make the [NAV] line look like it dollied while not a single number of the camera moved):"
+                        " zoom:<-n> or zoom:<n>");
         }
         op->kind = WindowOpKind::Zoom;
         op->steps = steps;
@@ -566,7 +566,7 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
     if (head == "pixel-of") {
         int bone = 0;
         if (!parse_int_text(tail, &bone)) {
-            return fail("pixel-of 要给一个非负骨下标：pixel-of:<骨下标>（拿到 " + quote(tail) + "）");
+            return fail("pixel-of wants a non-negative bone index: pixel-of:<bone index> (got " + quote(tail) + ")");
         }
         op->kind = WindowOpKind::PixelOf;
         op->bone = bone;
@@ -580,7 +580,7 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
             const std::vector<std::string> parts = split_text(rest, ':');
             const std::string button = parts.empty() ? std::string() : parts.front();
             if (button != "left" && button != "middle" && button != "right") {
-                return fail("view-mouse:press 的键要 left / middle / right（拿到 " + quote(button) + "）");
+                return fail("the button of view-mouse:press must be left / middle / right (got " + quote(button) + ")");
             }
             bool shift = false;
             bool has_position = false;
@@ -598,8 +598,8 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
                     has_position = true;
                     continue;
                 }
-                return fail("view-mouse:press:<键> 后面只认可选的 ':shift' 与可选的 ':<x>,<y>'"
-                            "（拿到 " + quote(piece) + "）");
+                return fail("after view-mouse:press:<button> only an optional ':shift' and an optional ':<x>,<y>' are accepted"
+                " (got " + quote(piece) + ")");
             }
             op->view_mouse.phase = ViewPointerPhase::Press;
             op->view_mouse.button = button == "left"    ? ViewPointerButton::Left
@@ -616,7 +616,7 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
             float px = 0.0f, py = 0.0f;
             if (comma == std::string::npos || !parse_float_text(rest.substr(0, comma), &px) ||
                 !parse_float_text(rest.substr(comma + 1), &py)) {
-                return fail("view-mouse:move 要给像素：view-mouse:move:<x>,<y>（拿到 " + quote(rest) + "）");
+                return fail("view-mouse:move wants pixels: view-mouse:move:<x>,<y> (got " + quote(rest) + ")");
             }
             op->view_mouse.phase = ViewPointerPhase::Drag;
             op->view_mouse.button = ViewPointerButton::Middle;   // 拖拽中的键由控件手里那一次按下决定
@@ -631,7 +631,7 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
                 if (rest == "left") button = ViewPointerButton::Left;
                 else if (rest == "middle") button = ViewPointerButton::Middle;
                 else if (rest == "right") button = ViewPointerButton::Right;
-                else return fail("view-mouse:release 的键要 left / middle / right（拿到 " + quote(rest) + "）");
+                else return fail("the button of view-mouse:release must be left / middle / right (got " + quote(rest) + ")");
             }
             op->view_mouse.phase = ViewPointerPhase::Release;
             op->view_mouse.button = button;
@@ -643,8 +643,8 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
             const std::vector<std::string> parts = split_text(rest, ':');
             int steps = 0;
             if (parts.empty() || !parse_signed_int_text(parts.front(), &steps) || steps == 0) {
-                return fail("view-mouse:wheel 要给一个**非零**格数：view-mouse:wheel:<格数>[:<x>,<y>]"
-                            "（拿到 " + quote(rest) + "）");
+                return fail("view-mouse:wheel wants a NON-ZERO notch count: view-mouse:wheel:<notches>[:<x>,<y>]"
+                " (got " + quote(rest) + ")");
             }
             op->view_mouse.phase = ViewPointerPhase::Wheel;
             op->view_mouse.button = ViewPointerButton::Other;
@@ -652,15 +652,15 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
             if (parts.size() > 1) {
                 // zoom 不看位置（推拉只改距离），不给就是 (0, 0) —— 照实印进 [NAV]。
                 if (parts.size() > 2) {
-                    return fail("view-mouse:wheel:<格数>[:<x>,<y>] 只收两段（拿到 " + quote(rest) + "）");
+                    return fail("view-mouse:wheel:<notches>[:<x>,<y>] takes exactly two parts (got " + quote(rest) + ")");
                 }
                 const std::string &pair = parts[1];
                 const std::size_t comma = pair.find(',');
                 float px = 0.0f, py = 0.0f;
                 if (comma == std::string::npos || !parse_float_text(pair.substr(0, comma), &px) ||
                     !parse_float_text(pair.substr(comma + 1), &py)) {
-                    return fail("view-mouse:wheel 的位置要给两个数：view-mouse:wheel:<格数>:<x>,<y>（拿到 " +
-                                quote(rest) + "）");
+                    return fail("the position of view-mouse:wheel wants two numbers: view-mouse:wheel:<notches>:<x>,<y> (got " +
+                                quote(rest) + ")");
                 }
                 op->view_mouse.x = px;
                 op->view_mouse.y = py;
@@ -668,18 +668,18 @@ bool parse_window_op(const std::string &text, WindowOp *op, std::string *error) 
             op->kind = WindowOpKind::ViewMouse;
             return true;
         }
-        return fail("view-mouse 的第一段要 press / move / release / wheel（拿到 " + quote(phase) + "）");
+        return fail("the first part of view-mouse must be press / move / release / wheel (got " + quote(phase) + ")");
     }
     if (head == "play") {
         int count = 0;
         if (!parse_int_text(tail, &count) || count <= 0) {
-            return fail("play 要给一个**正**的滴答数：play:<n>（拿到 " + quote(tail) + "）");
+            return fail("play wants a POSITIVE tick count: play:<n> (got " + quote(tail) + ")");
         }
         op->kind = WindowOpKind::Play;
         op->count = count;
         return true;
     }
-    return fail("只认这些前缀");
+    return fail("only these prefixes are accepted");
 }
 
 
@@ -766,22 +766,22 @@ AppSession::AppViewport AppSession::assemble_viewport() {
     result.height = viewport_height_;
     if (session_ == nullptr) {
         result.nothing_to_draw = true;
-        result.problem = "还没有会话 —— 没有东西可画（先 File → 新建工程 / 导入 PMX · VMD / 打开工程）";
+        result.problem = "there is no session yet - nothing to draw (first File -> New Project / Import PMX . VMD / Open Project)";
         return result;
     }
     if (session_->scene().models.empty()) {
         result.nothing_to_draw = true;
-        result.problem = "会话里没有模型实例 —— 没有几何可装配（先导入一个 .pmx，或者打开一个工程文件）";
+        result.problem = "the session has no model instance - no geometry to assemble (import a .pmx first, or open a project file)";
         return result;
     }
     result.attempted = true;
     result.frame = session_->display_frame();
     if (!viewport_size_known()) {
-        result.problem = "视口的**真控件像素**还没交给会话（现在 " + std::to_string(viewport_width_) + "x" +
+        result.problem = "the real widget pixels of the viewport have not been handed to the session (now " + std::to_string(viewport_width_) + "x" +
                          std::to_string(viewport_height_) +
-                         "）：装配要的是视口控件自己的 width()/height()，"
-                         "拿一个常数顶上就是票 01 那个临时值 1280x800（票 04 撤掉了它）—— "
-                         "调用方（MainWindow）在每条命令之前 set_viewport_size()。";
+                         "): assembly wants the viewport widget's own width()/height(),"
+                         " putting a constant in its place would be the placeholder 1280x800 - "
+                         "the caller (MainWindow) calls set_viewport_size() before every command.";
         return result;
     }
     SessionSceneRequest request;
@@ -827,23 +827,23 @@ AppOutcome AppSession::assemble_viewport_command(const std::string &action) {
     outcome.viewport_height = viewport_height_;
     if (!assembly.ok) {
         outcome.status = "refused";
-        outcome.message = "装配（视口要上传的那批字节）被拒绝：" + assembly.problem;
+        outcome.message = "assembly (the batch of bytes the viewport uploads) was refused:" + assembly.problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "装配：会话第 " + std::to_string(assembly.frame) + " 帧、视口 " +
+    outcome.message = "assembly: session frame " + std::to_string(assembly.frame) + ", viewport " +
                       std::to_string(assembly.width) + "x" + std::to_string(assembly.height) +
-                      "（aspect " + number_text(static_cast<double>(assembly.scene.aspect)) + "）、" +
+                      " (aspect " + number_text(static_cast<double>(assembly.scene.aspect)) + "), " +
                       std::to_string(assembly.scene.vertex_bytes / sizeof(float) / kViewportVertexFloats) +
-                      " 顶点 + " +
-                      std::to_string(assembly.scene.index_bytes / sizeof(std::uint32_t)) + " 索引（" +
+                      " vertices + " +
+                      std::to_string(assembly.scene.index_bytes / sizeof(std::uint32_t)) + " indices (" +
                       std::to_string(assembly.scene.vertex_bytes) + " + " +
-                      std::to_string(assembly.scene.index_bytes) + " 字节）、指纹 " +
-                      assembly.scene.fingerprint + "；相机 " + assembly.scene.camera_source +
-                      "（from_track=" + (assembly.scene.camera_from_track ? "true" : "false") +
-                      "，camera_matrix_sha256=" + assembly.scene.camera_matrix_sha256 + "）";
+                      std::to_string(assembly.scene.index_bytes) + " bytes), fingerprint " +
+                      assembly.scene.fingerprint + "; camera " + assembly.scene.camera_source +
+                      " (from_track=" + (assembly.scene.camera_from_track ? "true" : "false") +
+                      ", camera_matrix_sha256=" + assembly.scene.camera_matrix_sha256 + ")";
     return finish(std::move(outcome));
 }
 
@@ -856,9 +856,9 @@ AppOutcome AppSession::note_playback(int ticks, int from_frame, int to_frame, in
     outcome.playback_to_frame = to_frame;
     if (session_ == nullptr) {
         outcome.status = "refused";
-        outcome.message = "播放：还没有会话（先 File → 新建工程 / 导入 PMX · VMD）—— " +
-                          std::to_string(ticks) + " 个滴答没有东西可推（控件自己的游标照样会动，"
-                          "但那不是「这个会话在播放」）";
+        outcome.message = "play: there is no session yet (first File -> New Project / Import PMX . VMD) - " +
+                          std::to_string(ticks) + " ticks advanced nothing (the widget's own cursor still moves,"
+                          " but that is not this session playing)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -866,12 +866,12 @@ AppOutcome AppSession::note_playback(int ticks, int from_frame, int to_frame, in
     outcome.playback_widget_matches_session = live == to_frame && live == session_frame;
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "播放：时间轴控件跑了 " + std::to_string(ticks) + " 个滴答（每一滴答走 "
-                      "TimelineSession::advance()），游标 " + std::to_string(from_frame) + " -> " +
-                      std::to_string(to_frame) + "；会话现在停在第 " + std::to_string(live) +
-                      " 帧（控件的游标 == 会话那一帧 = " +
+    outcome.message = "play: the timeline widget ran " + std::to_string(ticks) + " ticks (each tick goes through "
+                      "TimelineSession::advance()), cursor " + std::to_string(from_frame) + " -> " +
+                      std::to_string(to_frame) + "; the session now stands at frame " + std::to_string(live) +
+                      " (the widget cursor == the session frame = " +
                       (outcome.playback_widget_matches_session ? "1" : "0") +
-                      "；播放到末尾会暂停，不回绕也不越界）";
+                      "; playing to the end pauses, it neither wraps nor goes out of range)";
     return finish(std::move(outcome));
 }
 
@@ -895,20 +895,20 @@ AppOutcome AppSession::viewport_ledger(std::size_t uploads, const std::string &f
     if (platform == "offscreen") {
         outcome.status = "refused";
         outcome.message =
-            "上传账本（Viewport::uploads()）要**真窗口**：现在是**无头**（platform=offscreen）—— "
-            "offscreen 平台插件没有 RhiBasedRendering 能力 ⇒ 视口拿不到 RHI ⇒ **一次上传都不会发生**，"
-            "账本必然是空的。空账本**不是**绿（无头下「画面跟着动」只能判**要上传的那批字节**的 sha256）。"
-            "要读真账本：set QT_QPA_PLATFORM=windows 再跑同一条 window_probe 入口"
-            "（src/gui/main.cpp 会在每条 op 之后等一次**真的**上传，然后把 uploads() 的账交到这里）。";
+            "the upload ledger (Viewport::uploads()) needs a REAL WINDOW: this is HEADLESS (platform=offscreen) - "
+            "the offscreen platform plugin has no RhiBasedRendering capability => the viewport gets no RHI => NOT ONE upload happens,"
+            " so the ledger is necessarily empty. An empty ledger is NOT green (headless, that-the-picture-follows can only be judged by the sha256 of the bytes about to be uploaded)."
+            " To read the real ledger: set QT_QPA_PLATFORM=windows and run the same window_probe entry again"
+            " (src/gui/main.cpp waits for a REAL upload after every op, then hands the uploads() ledger over here).";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     if (uploads == 0) {
         outcome.status = "refused";
-        outcome.message = "上传账本（Viewport::uploads()）：真窗口（platform=" + platform +
-                          "）起来了，可是控件**一次都没上传**（0 次）—— 那说明 initialize() 没成、"
-                          "或者没有任何一次 set_scene 走到 render()。这不是「账本是空的」，是"
-                          "「画面根本没动」（rc=1）。";
+        outcome.message = "upload ledger (Viewport::uploads()): real window (platform=" + platform +
+                          ") came up, but the widget uploaded NOT ONCE (0 uploads) - that means initialize() did not succeed,"
+                          " or no set_scene ever reached render(). This is not an empty ledger, it is"
+                          " the picture never moved at all (rc=1).";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -920,10 +920,10 @@ AppOutcome AppSession::viewport_ledger(std::size_t uploads, const std::string &f
     outcome.upload_last_scene_frame = last_scene_frame;
     outcome.upload_last_vertex_bytes = last_vertex_bytes;
     const bool changed = first_fingerprint != last_fingerprint;
-    outcome.message = "上传账本（Viewport::uploads()，platform=" + platform + "）：**真的**上传了 " +
-                      std::to_string(uploads) + " 次；第一次指纹 " + first_fingerprint + "；最后一次指纹 " +
-                      last_fingerprint + "（scene 帧 " + std::to_string(last_scene_frame) + "、顶点 " +
-                      std::to_string(last_vertex_bytes) + " 字节）；指纹变过=" +
+    outcome.message = "upload ledger (Viewport::uploads(), platform=" + platform + "): really uploaded " +
+                      std::to_string(uploads) + " times; first fingerprint " + first_fingerprint + "; last fingerprint " +
+                      last_fingerprint + " (scene frame " + std::to_string(last_scene_frame) + ", vertices " +
+                      std::to_string(last_vertex_bytes) + " bytes); fingerprints changed=" +
                       (changed ? std::string("yes") : std::string("no"));
     return finish(std::move(outcome));
 }
@@ -957,10 +957,10 @@ bool AppSession::load_request(const TimelineRequest &request, const std::string 
     // 「没交过像素」是窗口调用方的错（MainWindow 在每条命令之前 set_viewport_size），不是给命令行那两条路的 validate_request 要管的事 ⇒ 在这里点名拒绝。
     if (!viewport_size_known()) {
         if (error != nullptr) {
-            *error = "视口的**真控件像素**还没交给会话（现在 " + std::to_string(viewport_width_) + "x" +
+            *error = "the real widget pixels of the viewport have not been handed to the session (now " + std::to_string(viewport_width_) + "x" +
                      std::to_string(viewport_height_) +
-                     "）：拾取（像素 -> 射线）与装配（相机矩阵的 aspect）用的是**同一对**（票 07），"
-                     "没有它两处都算不出来 —— 调用方（MainWindow）在每条命令之前 set_viewport_size()。";
+                     "): picking (pixel -> ray) and assembly (the aspect of the camera matrix) use the SAME pair,"
+                     " without it neither can be computed - the caller (MainWindow) calls set_viewport_size() before every command.";
         }
         return false;
     }
@@ -1021,9 +1021,9 @@ bool AppSession::load_project(const std::string &path, std::string *error,
     int target = fresh->project_frame();
     project_frame_note_.clear();
     if (target < start || target > live_end) {
-        project_frame_note_ = "（文件里记的游标是第 " + std::to_string(target) + " 帧，不在活范围 [" +
+        project_frame_note_ = "(the cursor recorded in the file is frame " + std::to_string(target) + ", which is not in the live range [" +
                               std::to_string(start) + ", " + std::to_string(live_end) +
-                              "] 里 ⇒ 停在起始帧 " + std::to_string(start) + "）";
+                              "] => standing at the start frame " + std::to_string(start) + ")";
         target = start;
     }
     fresh->go_to(static_cast<FrameIndex>(target));
@@ -1037,10 +1037,10 @@ bool AppSession::load_project(const std::string &path, std::string *error,
             : project_resolve_reference(path, fresh->project_evidence().model_reference);
     if (!viewport_size_known()) {
         if (error != nullptr) {
-            *error = "视口的**真控件像素**还没交给会话（现在 " + std::to_string(viewport_width_) + "x" +
+            *error = "the real widget pixels of the viewport have not been handed to the session (now " + std::to_string(viewport_width_) + "x" +
                      std::to_string(viewport_height_) +
-                     "）：拾取（像素 -> 射线）与装配（相机矩阵的 aspect）用的是**同一对**（票 07）—— "
-                     "调用方（MainWindow）在每条命令之前 set_viewport_size()。";
+                     "): picking (pixel -> ray) and assembly (the aspect of the camera matrix) use the SAME pair - "
+                     "the caller (MainWindow) calls set_viewport_size() before every command.";
         }
         return false;
     }
@@ -1078,8 +1078,8 @@ AppOutcome AppSession::new_project(const std::string &action) {
     outcome.ok = true;
     outcome.status = "ok";
     // 命令日志不清空：它是探针数这一项接上了没有的仪器，不是会话状态的一部分。
-    outcome.message = had ? "新建工程：会话回到空（模型 / 动作 / 撤销栈 / 选择都清掉）"
-                          : "新建工程：本来就是空会话（这一步仍然是一条命令，照样记一行）";
+    outcome.message = had ? "new project: the session went back to empty (model / motion / undo stack / selection all cleared)"
+                          : "new project: it was already an empty session (this step is still a command and still records one line)";
     return finish(std::move(outcome));
 }
 
@@ -1108,7 +1108,7 @@ AppOutcome AppSession::do_open_model(const std::string &resolved, const std::str
     std::string error;
     if (!load(resolved, motion_path_, &error)) {
         outcome.status = "refused";
-        outcome.message = "打开模型 " + quote(resolved) + " 失败：" + error;
+        outcome.message = "opening model " + quote(resolved) + " failed:" + error;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -1116,10 +1116,10 @@ AppOutcome AppSession::do_open_model(const std::string &resolved, const std::str
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "打开模型 " + quote(resolved) + "：模型名 " + quote(now.model_name) + "，" +
-                      std::to_string(now.bones) + " 根骨" +
-                      (now.has_motion ? ("；已打开的动作 " + quote(now.motion_path) + " 照旧带着")
-                                      : "；还没有动作");
+    outcome.message = "opening model " + quote(resolved) + ": model name " + quote(now.model_name) + ", " +
+                      std::to_string(now.bones) + " bones" +
+                      (now.has_motion ? ("; the motion that is already open " + quote(now.motion_path) + " is kept as it was")
+                                      : "; there is no motion yet");
     return finish(std::move(outcome));
 }
 
@@ -1141,25 +1141,25 @@ AppOutcome AppSession::do_open_motion(const std::string &resolved, const std::st
     outcome.notes = std::move(notes);
     if (session_ == nullptr || model_path_.empty()) {
         outcome.status = "refused";
-        outcome.message = "打开动作 " + quote(resolved) + "：还没有模型 —— 动作是挂在模型上的"
-                          "（先 File → 导入 PMX · VMD 导入一个 .pmx，或者用一个工程文件打开会话）；"
-                          "这一条**点名拒绝**，不许静默成功、也不留半个会话。";
+        outcome.message = "opening motion " + quote(resolved) + ": there is no model yet - a motion hangs off a model"
+        " (first File -> Import PMX . VMD to import a .pmx, or open a session from a project file);"
+                          " this one is a NAMED REFUSAL: no silent success and no half session left behind.";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     std::string error;
     if (!load(model_path_, resolved, &error)) {
         outcome.status = "refused";
-        outcome.message = "打开动作 " + quote(resolved) + " 失败：" + error;
+        outcome.message = "opening motion " + quote(resolved) + " failed:" + error;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "打开动作 " + quote(resolved) + "：第 " + std::to_string(now.start_frame) + ".." +
-                      std::to_string(now.end_frame) + " 帧（" + std::to_string(now.end_frame + 1) +
-                      " 帧；末帧是**活**范围）";
+    outcome.message = "opening motion " + quote(resolved) + ": frame " + std::to_string(now.start_frame) + ".." +
+                      std::to_string(now.end_frame) + " (" + std::to_string(now.end_frame + 1) +
+                      " frames; the end frame is the LIVE range)";
     return finish(std::move(outcome));
 }
 
@@ -1195,9 +1195,9 @@ AppOutcome AppSession::import_file(const std::string &action) {
     outcome.file_source = answer.source + "-unknown-extension";
     outcome.notes = dialog_notes(answer);
     outcome.status = "refused";
-    outcome.message = "导入 PMX · VMD：" + quote(answer.path) + " 的扩展名 " + quote(extension) +
-                      " 认不出来 —— 只认 .pmx（新会话 + 装上模型）与 .vmd（装进当前会话的动作）；"
-                      "别的格式这一轮不做，也不拿它去猜。";
+    outcome.message = "import PMX . VMD: " + quote(answer.path) + " has the extension " + quote(extension) +
+                      " is not recognised - only .pmx (new session + load the model) and .vmd (load a motion into the current session) are;"
+                      " other formats are out of scope in this round and are not guessed at.";
     last_error_ = outcome.message;
     return finish(std::move(outcome));
 }
@@ -1228,7 +1228,7 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
     std::string error;
     if (!load_project(resolved, &error)) {
         outcome.status = "refused";
-        outcome.message = "打开工程 " + quote(resolved) + " 失败：" + error;
+        outcome.message = "opening project " + quote(resolved) + " failed:" + error;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -1236,12 +1236,12 @@ AppOutcome AppSession::open_project(const std::string &path, const std::string &
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "打开工程 " + quote(resolved) + "：format=" + quote(project_format_note_) +
-                      "，模型引用 " + quote(project_reference_note_) + "（解析成 " +
-                      quote(model_path_) + "），" + std::to_string(now.bones) + " 根骨，第 " +
+    outcome.message = "opening project " + quote(resolved) + ": format=" + quote(project_format_note_) +
+                      ", model reference " + quote(project_reference_note_) + " (resolved to " +
+                      quote(model_path_) + "), " + std::to_string(now.bones) + " bones, frame " +
                       std::to_string(now.start_frame) + ".." + std::to_string(now.end_frame) +
-                      " 帧（**活**范围；装载记录 load_end=" + std::to_string(now.load_end_frame) +
-                      "），停在第 " + std::to_string(now.frame) + " 帧" + project_frame_note_;
+                      " (LIVE range; the load record load_end=" + std::to_string(now.load_end_frame) +
+                      "), standing at frame " + std::to_string(now.frame) + " frame" + project_frame_note_;
     return finish(std::move(outcome));
 }
 
@@ -1249,8 +1249,8 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     if (session_ == nullptr) {
         AppOutcome outcome = begin("save_project", action);
         outcome.status = "refused";
-        outcome.message = "保存工程：还没有会话（先新建工程 / 导入 PMX · VMD / 打开工程）—— "
-                          "没有东西可存，也没有半个文件可留下。";
+        outcome.message = "save project: there is no session yet (first new project / import PMX . VMD / open project) - "
+                          "there is nothing to save and no half file to leave behind.";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -1274,24 +1274,24 @@ AppOutcome AppSession::save_project(const std::string &path, const std::string &
     ProjectEvidence evidence;
     if (!session_->save_project(resolved, &evidence)) {
         outcome.status = "refused";
-        outcome.message = "保存工程 " + quote(resolved) + " 失败：" + evidence.error +
-                          "（这一条**点名**；写盘前的东西一件都没动 —— 工程文件是既有实现一次写出去的）";
+        outcome.message = "saving project " + quote(resolved) + " failed:" + evidence.error +
+                          " (this one is NAMED; nothing at all was touched before the write - the project file is written in one go by the existing implementation)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     project_path_ = resolved;
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "保存工程 " + quote(resolved) + "：" + std::to_string(evidence.document_bytes) +
-                      " 字节 sha256=" + evidence.document_sha256 + "；模型引用 " +
-                      quote(evidence.model_reference) + "；动作**内嵌**（骨键 " +
-                      std::to_string(evidence.bone_keys) + " / 形态键 " +
-                      std::to_string(evidence.morph_keys) + " / 相机键 " +
-                      std::to_string(evidence.camera_keys) + "）；末帧：装载记录 end=" +
-                      std::to_string(evidence.record_end) + " 活值 end_live=" +
-                      std::to_string(evidence.live_end) + "；★ 存盘不是可撤销动作（栈 depth " +
+    outcome.message = "saving project " + quote(resolved) + ":" + std::to_string(evidence.document_bytes) +
+                      " bytes sha256=" + evidence.document_sha256 + "; model reference " +
+                      quote(evidence.model_reference) + "; the motion is EMBEDDED (bone keys " +
+                      std::to_string(evidence.bone_keys) + " / morph keys " +
+                      std::to_string(evidence.morph_keys) + " / camera keys " +
+                      std::to_string(evidence.camera_keys) + "); end frame: the load record end=" +
+                      std::to_string(evidence.record_end) + " the live value end_live=" +
+                      std::to_string(evidence.live_end) + "; * saving is not an undoable action (stack depth " +
                       std::to_string(evidence.stack_depth_before) + " -> " +
-                      std::to_string(evidence.stack_depth_after) + " 逐位不变）★";
+                      std::to_string(evidence.stack_depth_after) + " is bit-for-bit unchanged) *";
     return finish(std::move(outcome));
 }
 
@@ -1316,21 +1316,21 @@ struct ExportJob {
 };
 
 std::string export_progress_text(const AppExportProgressReport &report) {
-    std::string text = "；★ 导出期间（**在工作线程上**跑，UI 线程只泵事件循环）：帧进度 " +
-                       std::to_string(report.frame_events) + " 条（" + std::to_string(report.frame_first) +
+    std::string text = "; * during the export (run on a WORKER THREAD while the UI thread only pumps the event loop): frame progress " +
+                       std::to_string(report.frame_events) + " (" + std::to_string(report.frame_first) +
                        ".." + std::to_string(report.frame_done) + " / " + std::to_string(report.frame_total) +
-                       " 帧；每帧 +1=" + yes_no(report.frame_per_frame) + "，单调不减=" +
-                       yes_no(report.frame_monotone) + "）；阶段事件 " + std::to_string(report.stage_events) +
-                       " 条（最后：" + (report.stage.empty() ? std::string("-") : report.stage) + " " +
+                       " frames; +1 per frame=" + yes_no(report.frame_per_frame) + ", monotonically non-decreasing=" +
+                       yes_no(report.frame_monotone) + "); stage events " + std::to_string(report.stage_events) +
+                       " (last: " + (report.stage.empty() ? std::string("-") : report.stage) + " " +
                        std::to_string(report.stage_step) + "/" + std::to_string(report.stage_steps) +
-                       "）；事件循环被请求转了 " + std::to_string(report.pumps) +
-                       " 次（自报的账 —— \"事件循环真的转过\"那条判据的证据是探针自己的 tick 计数）；"
-                       "★ 本票**不提供取消**（导出一旦开始就跑完：界面上没有取消按钮，"
-                       "中途关窗口也不会留下半个产物）★";
+                       "); the event loop was asked to turn " + std::to_string(report.pumps) +
+                       " times (a self-reported ledger - the evidence that the event loop really turned is the probe's own tick count);"
+                       "* this work offers NO CANCEL (once an export starts it runs to completion: there is no cancel button in the window,"
+                       " and closing the window halfway leaves no half product) *";
     if (report.callback_errors != 0) {
-        text += "；★ 进度回调抛了 " + std::to_string(report.callback_errors) +
-                " 次异常（已经兜住并**点名**：" + report.callback_error +
-                "）—— 导出照样跑完、产物一个字节都没变 ★";
+        text += "; * the progress callback threw " + std::to_string(report.callback_errors) +
+                " exceptions (caught and NAMED: " + report.callback_error +
+                ") - the export still ran to completion and not one byte of the product changed *";
     }
     return text;
 }
@@ -1359,9 +1359,9 @@ AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::stri
     if (export_in_progress_) {
         AppOutcome outcome = begin("export_baked_vmd", action);
         outcome.status = "refused";
-        outcome.message = "导出烘焙 VMD：**已经在导出**了（上一次还没跑完）—— 一次只做一份，"
-                          "两次烘焙会落在同一个临时目录上、把第一份的产物踩烂。等它跑完再来"
-                          "（本票**不提供取消**：已经开始的那一次会跑完）。";
+        outcome.message = "export baked VMD: an export is ALREADY RUNNING (the previous one has not finished) - only one at a time,"
+                          " two bakes would land in the same temporary directory and trample the first product. Come back once it has finished"
+                          " (this work offers NO CANCEL: once an export has started it runs to completion).";
         last_error_ = outcome.message;
         outcome.export_problem = outcome.message;
         return finish(std::move(outcome));
@@ -1369,8 +1369,8 @@ AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::stri
     if (session_ == nullptr) {
         AppOutcome outcome = begin("export_baked_vmd", action);
         outcome.status = "refused";
-        outcome.message = "导出烘焙 VMD：还没有会话（先新建工程 / 导入 PMX · VMD / 打开工程）—— "
-                          "没有动作可塌陷成纯 FK，也没有半个产物可留下。";
+        outcome.message = "export baked VMD: there is no session yet (first new project / import PMX . VMD / open project) - "
+                          "there is no motion to collapse into pure FK and no half product to leave behind.";
         last_error_ = outcome.message;
         outcome.export_problem = outcome.message;
         return finish(std::move(outcome));
@@ -1378,9 +1378,9 @@ AppOutcome AppSession::export_baked_vmd(const std::string &path, const std::stri
     if (!state().has_motion) {
         AppOutcome outcome = begin("export_baked_vmd", action);
         outcome.status = "refused";
-        outcome.message = "导出烘焙 VMD：这个会话里还没有动作（只有模型）—— 烘焙的是**这个会话的动作**，"
-                          "没有动作就没有东西可塌陷成纯 FK。先导入一个 .vmd，或者打开一个动作内嵌的"
-                          "工程文件。";
+        outcome.message = "export baked VMD: this session has no motion yet (only a model) - what is baked is THIS SESSION'S MOTION,"
+                          " with no motion there is nothing to collapse into pure FK. Import a .vmd first, or open a project with an embedded motion."
+                          ".";
         last_error_ = outcome.message;
         outcome.export_problem = outcome.message;
         return finish(std::move(outcome));
@@ -1427,21 +1427,21 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     const std::filesystem::path parent = fs_target.parent_path();
     std::error_code fs_error;
     if (!parent.empty() && !std::filesystem::is_directory(parent, fs_error)) {
-        return refuse("导出烘焙 VMD " + quote(resolved) + "：要写进去的**目录**不存在：" +
-                      quote(parent.string()) + " —— 先建目录再导出；这一层**不**替你建目录，"
-                      "也**不留**下半个产物。");
+        return refuse("export baked VMD " + quote(resolved) + ": the DIRECTORY to write into does not exist:" +
+                      quote(parent.string()) + " - create the directory first, then export; this layer does NOT create the directory for you,"
+                      " and leaves NO half product behind.");
     }
     if (std::filesystem::is_directory(fs_target, fs_error)) {
-        return refuse("导出烘焙 VMD " + quote(resolved) + "：目标已经是一个**目录**，写不进去 —— "
-                      "产物的路径要指向一个文件（这一层不猜你要写哪一个）。");
+        return refuse("export baked VMD " + quote(resolved) + ": the target is already a DIRECTORY, cannot write into it - "
+                      "the product path must point at a file (this layer does not guess which one you meant).");
     }
 
     outcome.export_attempted = true;
     std::vector<std::uint8_t> motion_bytes;
     std::string encode_error;
     if (!session_->write_motion_bytes(&motion_bytes, &encode_error)) {
-        return refuse("导出烘焙 VMD：把**这个会话的动作**编码成 VMD 失败：" + encode_error +
-                      "（唯一编码器 = eval/vmd_draft.h 的 reproduce_motion）—— 一个字节都没写出去。");
+        return refuse("export baked VMD: encoding THIS SESSION'S MOTION into VMD failed:" + encode_error +
+                      " (the only encoder = reproduce_motion in eval/vmd_draft.h) - not one byte was written out.");
     }
     outcome.export_motion_bytes = motion_bytes.size();
     outcome.export_motion_sha256 = sha256_of_bytes(motion_bytes);
@@ -1449,8 +1449,8 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
 
     const std::filesystem::path temp_root = std::filesystem::temp_directory_path(fs_error);
     if (fs_error) {
-        return refuse("导出烘焙 VMD：拿不到系统临时目录（" + fs_error.message() +
-                      "）—— 算子要一个输出目录，没有它就没有东西可跑（一个字节都没写出去）。");
+        return refuse("export baked VMD: cannot get the system temporary directory (" + fs_error.message() +
+                      ") - the operator needs an output directory and without it there is nothing to run (not one byte was written out).");
     }
     // 摘要取的是**绝对**目标路径：同一个相对路径在两个 checkout 下是两个目标，用相对路径当键会把
     // 它们指进同一个目录、互相删对方的产物。名字里再带进程身份 —— 同一台机器上两个进程导出同一个
@@ -1466,8 +1466,8 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     std::filesystem::remove_all(scratch, fs_error);
     std::filesystem::create_directories(scratch, fs_error);
     if (fs_error) {
-        return refuse("导出烘焙 VMD：建不出临时目录 " + quote(scratch.string()) + "：" +
-                      fs_error.message() + "（一个字节都没写出去）");
+        return refuse("export baked VMD: cannot create the temporary directory " + quote(scratch.string()) + ":" +
+                      fs_error.message() + " (not one byte was written out)");
     }
     outcome.export_scratch = scratch.string();
     const std::filesystem::path session_motion = scratch / "session-motion.vmd";
@@ -1476,8 +1476,8 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         if (!write_binary_bytes(session_motion.string(), motion_bytes.data(), motion_bytes.size(),
                                 &write_error)) {
             std::filesystem::remove_all(scratch, fs_error);
-            return refuse("导出烘焙 VMD：写不出临时动作文件 " + quote(session_motion.string()) + "：" +
-                          write_error + "（临时目录已经删掉；一个字节都没写出去）");
+            return refuse("export baked VMD: cannot write the temporary motion file " + quote(session_motion.string()) + ":" +
+                          write_error + " (the temporary directory has been deleted; not one byte was written out)");
         }
     }
     outcome.export_motion_path = session_motion.string();
@@ -1557,12 +1557,12 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
         } catch (const std::exception &error) {
             ++report.callback_errors;
             if (report.callback_error.empty()) {
-                report.callback_error = std::string("进度回调抛了异常：") + error.what();
+                report.callback_error = std::string("the progress callback threw an exception:") + error.what();
             }
         } catch (...) {
             ++report.callback_errors;
             if (report.callback_error.empty()) {
-                report.callback_error = "进度回调抛了异常（非 std::exception）";
+                report.callback_error = "the progress callback threw (not a std::exception)";
             }
         }
     };
@@ -1592,15 +1592,15 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
             } catch (const std::exception &error) {
                 job->worker_exception = error.what();
             } catch (...) {
-                job->worker_exception = "（不是 std::exception 的异常）";
+                job->worker_exception = " (an exception that is not a std::exception)";
             }
             std::lock_guard<std::mutex> lock(job->mutex);
             job->finished = true;
         });
     } catch (const std::exception &error) {
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("导出烘焙 VMD " + quote(resolved) + "：起不了**工作线程**：" + error.what() +
-                      "（烘焙没有跑 —— 这一跑一个字节都没写出去；临时目录已经删掉）");
+        return refuse("export baked VMD " + quote(resolved) + ": cannot start the WORKER THREAD:" + error.what() +
+                      " (the bake did not run - not one byte was written out by this run; the temporary directory has been deleted)");
     }
     export_in_progress_ = true;   // 只由 UI 线程写/读（重入的那一次也在 UI 线程上）
     for (;;) {
@@ -1612,11 +1612,11 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
                 // 泵坏了不许把这一跑拖死：记一次并继续等（工作线程照样在跑）。
                 if (outcome.export_progress.callback_error.empty()) {
                     outcome.export_progress.callback_error =
-                        std::string("事件循环泵抛了异常：") + error.what();
+                        std::string("the event loop pump threw an exception:") + error.what();
                 }
             } catch (...) {
                 if (outcome.export_progress.callback_error.empty()) {
-                    outcome.export_progress.callback_error = "事件循环泵抛了异常（非 std::exception）";
+                    outcome.export_progress.callback_error = "the event loop pump threw (not a std::exception)";
                 }
             }
         } else {
@@ -1633,9 +1633,9 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     const RunStatus status = job->status;
     if (!job->worker_exception.empty()) {
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("导出烘焙 VMD " + quote(resolved) + "：**工作线程里抛了异常**：" +
-                      job->worker_exception + "（烘焙没跑完 —— 临时目录已经删掉；"
-                      "**一个字节都没写出去**）");
+        return refuse("export baked VMD " + quote(resolved) + ": an exception was thrown INSIDE THE WORKER THREAD:" +
+                      job->worker_exception + " (the bake did not finish - the temporary directory has been deleted;"
+                      " NOT ONE BYTE WAS WRITTEN OUT)");
     }
     outcome.export_operator_lines = result.log.size();
     // 算子的日志行附在结论里、不进命令日志：「每条 trigger 恰好一行」不受影响，而且这是真的跑了同一个算子的字据。
@@ -1643,10 +1643,10 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     if (status != RunStatus::Ok || !result.ok) {
         std::filesystem::remove_all(scratch, fs_error);
         const std::string why = problem.empty() ? unnamed_operator_failure(result) : problem;
-        return refuse("导出烘焙 VMD " + quote(resolved) + "：烘焙算子 bake 没跑成（" +
-                      (status == RunStatus::Ok ? std::string("execute 判定失败")
-                                               : std::string("算子入口拒绝")) +
-                      "）：" + why + "（临时目录已经删掉；**一个字节都没写出去**）");
+        return refuse("export baked VMD " + quote(resolved) + ": the bake operator did not run (" +
+                      (status == RunStatus::Ok ? std::string("the execute verdict is negative")
+                                               : std::string("the operator entry refused")) +
+                      ": " + why + " (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
 
     // 产物名用开始那一刻的模型路径算（model_path_ 在导出期间可能已经指向另一个模型）。
@@ -1655,14 +1655,14 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     std::string read_error;
     if (!nanoem_support::read_binary_file(product_file.string(), product, read_error)) {
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("导出烘焙 VMD " + quote(resolved) + "：算子报成功，可是它的产物 " +
-                      quote(product_file.string()) + " 读不回来：" + read_error +
-                      "（临时目录已经删掉；**一个字节都没写出去**）");
+        return refuse("export baked VMD " + quote(resolved) + ": the operator reports success, yet its product " +
+                      quote(product_file.string()) + " cannot be read back:" + read_error +
+                      " (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
     if (product.empty()) {
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("导出烘焙 VMD " + quote(resolved) + "：算子写出来的产物是**空文件**（0 字节）—— "
-                      "空产物不是绿（临时目录已经删掉；**一个字节都没写出去**）");
+        return refuse("export baked VMD " + quote(resolved) + ": the product the operator wrote is an EMPTY file (0 bytes) - "
+                      "an empty product is not green (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
     // 算子**自己报出**了它写的那一份（摘要与字节数取自它手里的内存）。盘上这份必须与它说的一致：
     // 「输出目录里现成的那个文件就是结果」在并发或残留时会把别的进程的中间态安装出去。
@@ -1675,42 +1675,42 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     }
     if (declared == nullptr) {
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("导出烘焙 VMD " + quote(resolved) + "：算子报成功，可是它**没有报出**自己写了哪个"
-                      "产物（role=baked_vmd）—— 没有这一笔账，盘上那份就没有东西可以对；不安装、"
-                      "不报成功（临时目录已经删掉；**一个字节都没写出去**）");
+        return refuse("export baked VMD " + quote(resolved) + ": the operator reports success, yet it did NOT NAME which"
+        " product it wrote (role=baked_vmd) - without that ledger entry there is nothing to reconcile the one on disk against; it is not installed,"
+                      " and success is not reported (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
     const std::filesystem::path declared_path = std::filesystem::u8path(declared->path);
     if (declared_path.lexically_normal() != product_file.lexically_normal()) {
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("导出烘焙 VMD " + quote(resolved) + "：算子报出的产物路径 " + quote(declared->path) +
-                      " 不是它该写的那个 " + quote(product_file.string()) +
-                      "（对不上账就不安装；临时目录已经删掉；**一个字节都没写出去**）");
+        return refuse("export baked VMD " + quote(resolved) + ": the product path reported by the operator " + quote(declared->path) +
+                      " is not the one it should have written " + quote(product_file.string()) +
+                      " (the ledger does not match so nothing is installed; the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
     const std::string disk_sha = sha256_of_bytes(product);
     if (declared->bytes != static_cast<long long>(product.size()) || declared->sha256 != disk_sha) {
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("导出烘焙 VMD " + quote(resolved) + "：算子报出的产物是 " +
-                      std::to_string(declared->bytes) + " 字节 sha256=" + declared->sha256 + "，盘上那份是 " +
-                      std::to_string(product.size()) + " 字节 sha256=" + disk_sha +
-                      " —— 两者不是同一批字节（读到的不是算子刚写的那一份）；不安装、不报成功"
-                      "（临时目录已经删掉；**一个字节都没写出去**）");
+        return refuse("export baked VMD " + quote(resolved) + ": the product reported by the operator is " +
+                      std::to_string(declared->bytes) + " bytes sha256=" + declared->sha256 + ", the one on disk is " +
+                      std::to_string(product.size()) + " bytes sha256=" + disk_sha +
+                      " - the two are not the same batch of bytes (what was read is not the one the operator just wrote); it is not installed and success is not reported"
+                      " (the temporary directory has been deleted; NOT ONE BYTE WAS WRITTEN OUT)");
     }
     const std::string part_path = resolved + "." + unique_suffix("part");
     std::string write_error;
     if (!write_binary_bytes(part_path, product.data(), product.size(), &write_error)) {
         std::filesystem::remove(std::filesystem::u8path(part_path), fs_error);
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("导出烘焙 VMD " + quote(resolved) + "：写盘失败：" + write_error +
-                      "（临时文件 " + quote(part_path) + " 已经删掉 —— **不留半个产物**；盘上原来那个文件"
-                      "一个字节都没动）");
+        return refuse("export baked VMD " + quote(resolved) + ": writing to disk failed:" + write_error +
+                      " (the temporary file " + quote(part_path) + " has been deleted - NO half product is left; the file that was there on disk"
+                      " is untouched by a single byte)");
     }
     std::filesystem::rename(std::filesystem::u8path(part_path), fs_target, fs_error);
     if (fs_error) {
         const std::string why = system_error_text(fs_error);
         std::filesystem::remove(std::filesystem::u8path(part_path), fs_error);
         std::filesystem::remove_all(scratch, fs_error);
-        return refuse("导出烘焙 VMD " + quote(resolved) + "：把临时文件改名成产物失败：" + why +
-                      "（临时文件已经删掉 —— **不留半个产物**；盘上原来那个文件一个字节都没动）");
+        return refuse("export baked VMD " + quote(resolved) + ": renaming the temporary file into the product failed:" + why +
+                      " (the temporary file has been deleted - NO half product is left; the file that was there on disk is untouched by a single byte)");
     }
     std::filesystem::remove_all(scratch, fs_error);   // 临时目录（含算子的 manifest.json）随它删掉
 
@@ -1720,18 +1720,18 @@ AppOutcome AppSession::do_export_baked_vmd(const std::string &resolved, const st
     outcome.export_product_sha256 = disk_sha;
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.product_summary = "导出烘焙 VMD：产物 " + quote(resolved) + " " +
-                              std::to_string(outcome.export_product_bytes) + " 字节 sha256=" +
+    outcome.product_summary = "export baked VMD: the product " + quote(resolved) + " " +
+                              std::to_string(outcome.export_product_bytes) + " bytes sha256=" +
                               outcome.export_product_sha256;
-    outcome.message = "导出烘焙 VMD " + quote(resolved) + "：产物 " +
-                      std::to_string(outcome.export_product_bytes) + " 字节 sha256=" +
-                      outcome.export_product_sha256 + "；经**算子入口** run_operator(\"bake\") 跑的是"
-                      "**同一条**算子（参数：" + params_text + "）；交给算子的动作是**这个会话的动作**"
-                      "（物化 " + std::to_string(outcome.export_motion_bytes) + " 字节 sha256=" +
-                      outcome.export_motion_sha256 + "，唯一编码器 reproduce_motion；与源动作逐字节相同=" +
-                      (outcome.export_motion_matches_source ? "1" : "0") + "）；★ 源 PMX / 源 VMD "
-                      "一个字节都没写，产物目录里只多了产物那一个文件（算子的 manifest 写在临时目录里、"
-                      "随它删掉了）★" +
+    outcome.message = "export baked VMD " + quote(resolved) + ": the product " +
+                      std::to_string(outcome.export_product_bytes) + " bytes sha256=" +
+                      outcome.export_product_sha256 + "; what run_operator(\"bake\") through the OPERATOR ENTRY runs is"
+                      " is the SAME operator (arguments:" + params_text + "); the motion handed to the operator is THIS SESSION'S MOTION"
+                      " (materialised " + std::to_string(outcome.export_motion_bytes) + " bytes sha256=" +
+                      outcome.export_motion_sha256 + ", the single encoder reproduce_motion; byte-for-byte identical to the source motion=" +
+                      (outcome.export_motion_matches_source ? "1" : "0") + "); * the source PMX / source VMD "
+                      "are not written by a single byte, and the product directory holds exactly one more file (the operator manifest is written into the temporary directory and"
+                      " was deleted along with it) *" +
                       export_progress_text(outcome.export_progress);
     return finish(std::move(outcome));
 }
@@ -1741,21 +1741,21 @@ AppOutcome AppSession::set_frame(int frame, const std::string &action) {
     if (session_ == nullptr) {
         outcome.status = "refused";
         outcome.message = "set_frame(" + std::to_string(frame) +
-                          ")：还没有会话（先新建工程 / 导入模型）—— 帧号无处可放";
+                          "): there is no session yet (first new project / import a model) - there is nowhere to put the frame number";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const TimelineFrameSample &sample = session_->go_to(static_cast<FrameIndex>(frame));
     if (!session_->last_error().empty()) {
         outcome.status = "refused";
-        outcome.message = "set_frame(" + std::to_string(frame) + ") 被拒绝：" + session_->last_error();
+        outcome.message = "set_frame(" + std::to_string(frame) + ") was refused:" + session_->last_error();
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "set_frame(" + std::to_string(frame) + ")：会话停在第 " +
-                      std::to_string(session_->display_frame()) + " 帧（cache=" + sample.cache + "）";
+    outcome.message = "set_frame(" + std::to_string(frame) + "): the session stands at frame " +
+                      std::to_string(session_->display_frame()) + " (cache=" + sample.cache + ")";
     return finish(std::move(outcome));
 }
 
@@ -1767,13 +1767,13 @@ void AppSession::reevaluate_after_edit(AppOutcome *outcome) {
     if (target < start || target > live_end) {
         const int old = target;
         target = start;
-        outcome->message += "（这一步让活范围变成 [" + std::to_string(start) + ", " +
-                            std::to_string(live_end) + "]，原来停的第 " + std::to_string(old) +
-                            " 帧不在里面了 ⇒ 会话停在起始帧 " + std::to_string(start) + "）";
+        outcome->message += "(this step made the live range [" + std::to_string(start) + ", " +
+                            std::to_string(live_end) + "], and the frame it stood at before, " + std::to_string(old) +
+                            ", is not inside it => the session stands at the start frame " + std::to_string(start) + ")";
     }
     session_->go_to(static_cast<FrameIndex>(target));
     if (!session_->last_error().empty()) {
-        outcome->message += "（重跑求值失败：" + session_->last_error() + "）";
+        outcome->message += "(the re-evaluation failed:" + session_->last_error() + ")";
     }
 }
 
@@ -1782,8 +1782,8 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
     AppOutcome outcome = begin(command, action);
     if (session_ == nullptr) {
         outcome.status = "refused";
-        outcome.message = std::string(undo_direction ? "撤销" : "重做") +
-                          "：还没有会话（先新建工程 / 导入模型）—— 没有编辑可回退";
+        outcome.message = std::string(undo_direction ? "undo" : "redo") +
+                          ": there is no session yet (first new project / import a model) - there is no edit to undo";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -1798,17 +1798,17 @@ AppOutcome AppSession::undo_or_redo(bool undo_direction, const std::string &acti
     outcome.undo_problem = step.problem;
     if (!step.ok) {
         outcome.status = "refused";
-        outcome.message = std::string(undo_direction ? "撤销" : "重做") + "没有做成：" + step.problem;
+        outcome.message = std::string(undo_direction ? "undo" : "redo") + " did not happen:" + step.problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = std::string(undo_direction ? "撤销" : "重做") + " " + quote(step.label) + "：" +
-                      std::to_string(step.deltas) + " 条 delta；depth " +
+    outcome.message = std::string(undo_direction ? "undo" : "redo") + " " + quote(step.label) + ":" +
+                      std::to_string(step.deltas) + " deltas; depth " +
                       std::to_string(step.depth_before) + " -> " + std::to_string(step.depth_after) +
-                      "，cursor " + std::to_string(step.cursor_before) + " -> " +
-                      std::to_string(step.cursor_after) + "（一步 = 一次手势）";
+                      ", cursor " + std::to_string(step.cursor_before) + " -> " +
+                      std::to_string(step.cursor_after) + " (one step = one gesture)";
     // 编辑之后帧缓存与世界都作废 ⇒ 同一帧重跑求值，否则上传的是编辑前的字节。
     reevaluate_after_edit(&outcome);
     return finish(std::move(outcome));
@@ -1823,7 +1823,7 @@ AppOutcome AppSession::select_index(int index, const char *command, const std::s
     AppOutcome outcome = begin(command, action);
     if (session_ == nullptr || session_->scene().models.empty()) {
         outcome.status = "refused";
-        outcome.message = "选中骨 #" + std::to_string(index) + "：还没有模型（选择是模型的骨下标）";
+        outcome.message = "selected bone #" + std::to_string(index) + ": there is no model yet (a selection is a bone index of the model)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -1831,15 +1831,15 @@ AppOutcome AppSession::select_index(int index, const char *command, const std::s
     const int bones = static_cast<int>(skeleton.bones.size());
     if (index < 0 || index >= bones) {
         outcome.status = "refused";
-        outcome.message = "选中骨 #" + std::to_string(index) + "：这个模型只有 " + std::to_string(bones) +
-                          " 根骨（合法下标 0.." + std::to_string(bones - 1) + "）—— 越界不许静默夹取";
+        outcome.message = "selected bone #" + std::to_string(index) + ": this model has only " + std::to_string(bones) +
+                          " bones (legal indices 0.." + std::to_string(bones - 1) + ") - an out of range index must not be silently clamped";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     if (!gizmo_.has_session()) {
         outcome.status = "refused";
-        outcome.message = "选中骨 #" + std::to_string(index) +
-                          "：操作器会话没有接上这一份会话（这是缺陷：装载那条路必须 adopt 它）";
+        outcome.message = "selected bone #" + std::to_string(index) +
+                          ": the operator session is not attached to this session (that is a defect: the loading path must adopt it)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -1849,14 +1849,14 @@ AppOutcome AppSession::select_index(int index, const char *command, const std::s
     const GizmoOpResult result = gizmo_.run_op(op, 0);
     if (!result.ok) {
         outcome.status = "refused";
-        outcome.message = "选中骨 #" + std::to_string(index) + "：操作器会话拒绝了：" + result.error;
+        outcome.message = "selected bone #" + std::to_string(index) + ": the operator session refused:" + result.error;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "选中骨 #" + std::to_string(index) + " " + quote(selected_bone_name()) +
-                      "（视口拾取与大纲点行落地的是**同一个** selected_bone、同一个结论）" + extra;
+    outcome.message = "selected bone #" + std::to_string(index) + " " + quote(selected_bone_name()) +
+                      "(a viewport pick and an outline row click land on the SAME selected_bone and the same verdict)" + extra;
     return finish(std::move(outcome));
 }
 
@@ -1868,15 +1868,15 @@ AppOutcome AppSession::select_model(const std::string &action) {
     AppOutcome outcome = begin("select_model", action);
     if (session_ == nullptr || !gizmo_.has_session()) {
         outcome.status = "refused";
-        outcome.message = "选中模型：还没有会话（先 File → 新建工程 / 导入 PMX · VMD）";
+        outcome.message = "select model: there is no session yet (first File -> New Project / Import PMX . VMD)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     gizmo_.clear_selection();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "选中**模型**（不是骨骼）：骨的选择清空（selected_bone=-1）—— 大纲第 0 行是模型那一行；"
-                      "视口与大纲看的都是这一个状态";
+    outcome.message = "the MODEL (not a bone) was selected: the bone selection is cleared (selected_bone=-1) - row 0 of the outline is the model row;"
+                      " the viewport and the outline look at that one state";
     return finish(std::move(outcome));
 }
 
@@ -1888,8 +1888,8 @@ AppOutcome AppSession::pick(float px, float py, const std::string &action) {
     outcome.pick_py = py;
     if (session_ == nullptr || !gizmo_.has_session()) {
         outcome.status = "refused";
-        outcome.message = "视口拾取 (" + number_text(px) + ", " + number_text(py) +
-                          ")：还没有会话（先新建工程 / 导入模型）—— 拾取要的是求值器算出来的骨骼世界位置";
+        outcome.message = "viewport pick (" + number_text(px) + ", " + number_text(py) +
+                          "): there is no session yet (first new project / import a model) - picking wants the bone world positions computed by the evaluator";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -1900,23 +1900,23 @@ AppOutcome AppSession::pick(float px, float py, const std::string &action) {
     const GizmoOpResult result = gizmo_.run_op(op, 0);
     if (!result.ok) {
         outcome.status = "refused";
-        outcome.message = "视口拾取 (" + number_text(px) + ", " + number_text(py) +
-                          ") 被拒绝：" + result.error;
+        outcome.message = "viewport pick (" + number_text(px) + ", " + number_text(py) +
+                          ") was refused:" + result.error;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
-    const std::string evidence = "；像素 (" + number_text(px) + ", " + number_text(py) + ")：候选 " +
-                                 std::to_string(result.candidates) + " 根 / 命中 " +
-                                 std::to_string(result.hits) + " 根、判据 " +
+    const std::string evidence = "; pixel (" + number_text(px) + ", " + number_text(py) + "): candidates " +
+                                 std::to_string(result.candidates) + " bones / hit " +
+                                 std::to_string(result.hits) + " bones, verdict " +
                                  (result.picked ? (result.source.empty() ? std::string("-") : result.source)
-                                                : std::string("（一个判据都没命中）")) +
-                                 "、t=" + number_text(result.t);
+                                                : std::string("(no criterion hit at all)")) +
+                                 ", t=" + number_text(result.t);
     if (!result.picked) {
         gizmo_.clear_selection();
         outcome.ok = true;
         outcome.status = "ok";
-        outcome.message = "视口拾取 (" + number_text(px) + ", " + number_text(py) + ")：没命中任何骨" +
-                          evidence + " ⇒ 选择清空（这不是失败：点空处就是没选中）";
+        outcome.message = "viewport pick (" + number_text(px) + ", " + number_text(py) + "): no bone was hit" +
+                          evidence + " => the selection is cleared (that is not a failure: clicking empty space selects nothing)";
         return finish(std::move(outcome));
     }
     AppOutcome selected = select_index(result.bone, "pick", action, evidence);
@@ -1937,18 +1937,18 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
     AppOutcome outcome = begin("edit_pose", action);
     outcome.edit_component = component;
     outcome.edit_value = value;
-    const std::string what = "改数（" + component + " = " + number_text(value) + "）";
+    const std::string what = "change number (" + component + " = " + number_text(value) + ")";
     if (session_ == nullptr || !gizmo_.has_session()) {
         outcome.status = "refused";
-        outcome.message = what + "：还没有会话（先 File → 新建工程 / 导入 PMX · VMD）—— 没有动作可写";
+        outcome.message = what + ": there is no session yet (first File -> New Project / Import PMX . VMD) - there is no motion to write";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const std::string bone_name = selected_bone_name();
     if (bone_name.empty()) {
         outcome.status = "refused";
-        outcome.message = what + "：**还没有选中骨** —— 这个数要写在哪一根骨上？"
-                          "（先在视口里点一根骨，或者在大纲里点一行；大纲第 0 行是**模型**，不是骨）";
+        outcome.message = what + ": NO BONE IS SELECTED YET - on which bone should this number be written?"
+        " (click a bone in the viewport, or click a row in the outline; row 0 of the outline is the MODEL, not a bone)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -1961,7 +1961,7 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
     fill_edit(&outcome, result);
     if (!result.ok) {
         outcome.status = "refused";
-        outcome.message = what + " 被拒绝：" + result.error;
+        outcome.message = what + " was refused:" + result.error;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -1969,15 +1969,15 @@ AppOutcome AppSession::edit_pose(const std::string &component, double value, con
     outcome.status = "ok";
     outcome.edit_component = component;
     outcome.edit_value = value;
-    outcome.message = what + "：骨 #" + std::to_string(result.bone) + " " + quote(bone_name) + " 第 " +
-                      std::to_string(result.frame) + " 帧写进动作（经**写回缝**的算子 '" +
-                      result.edit.operator_name + "'：status=" + result.edit.status + "、wrote_edit=" +
-                      (result.edit.wrote_edit ? "1" : "0") + "、覆盖 " +
-                      (result.edit_has_rotation ? "旋转" : "平移") + "分量、产物 " +
-                      std::to_string(result.edit.product_bytes) + " 字节 sha256=" +
-                      result.edit.product_sha256 + "；撤销栈 depth " +
+    outcome.message = what + ": bone #" + std::to_string(result.bone) + " " + quote(bone_name) + " frame " +
+                      std::to_string(result.frame) + " written into the motion (through the operator '" +
+                      result.edit.operator_name + "' of the write-back seam: status=" + result.edit.status + ", wrote_edit=" +
+                      (result.edit.wrote_edit ? "1" : "0") + ", overwrote " +
+                      (result.edit_has_rotation ? "rotation" : "translation") + " component, product " +
+                      std::to_string(result.edit.product_bytes) + " bytes sha256=" +
+                      result.edit.product_sha256 + "; undo stack depth " +
                       std::to_string(session_->undo_depth()) + " / cursor " +
-                      std::to_string(session_->undo_cursor()) + "）";
+                      std::to_string(session_->undo_cursor()) + ")";
     return finish(std::move(outcome));
 }
 
@@ -1985,7 +1985,7 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     AppOutcome outcome = begin("keypose", action);
     if (session_ == nullptr || !gizmo_.has_session()) {
         outcome.status = "refused";
-        outcome.message = "打关键帧：还没有会话（先 File → 新建工程 / 导入 PMX · VMD）—— 没有动作可写";
+        outcome.message = "key pose: there is no session yet (first File -> New Project / Import PMX . VMD) - there is no motion to write";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -1993,8 +1993,8 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     if (name.empty()) name = selected_bone_name();
     if (name.empty()) {
         outcome.status = "refused";
-        outcome.message = "打关键帧：**还没有选中骨** —— 把**哪一根**骨这一帧看见的姿态写成键？"
-                          "（先在视口里点一根骨，或者在大纲里点一行；大纲第 0 行是**模型**，不是骨）";
+        outcome.message = "key pose: NO BONE IS SELECTED YET - the pose seen on this frame is to be written as a key on WHICH bone?"
+        " (click a bone in the viewport, or click a row in the outline; row 0 of the outline is the MODEL, not a bone)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -2007,7 +2007,7 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     fill_edit(&outcome, result);
     if (!result.ok) {
         outcome.status = "refused";
-        outcome.message = "打关键帧（骨 '" + name + "' 第 " + std::to_string(target) + " 帧）被拒绝：" +
+        outcome.message = "key pose (bone '" + name + "' frame " + std::to_string(target) + ") was refused:" +
                           result.error;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
@@ -2016,15 +2016,15 @@ AppOutcome AppSession::keypose(const std::string &bone_name, int frame, const st
     outcome.status = "ok";
     outcome.edit_bone = name;
     outcome.edit_frame = target;
-    outcome.message = "打关键帧：骨 #" + std::to_string(result.bone) + " " + quote(name) + " 第 " +
-                      std::to_string(target) + " 帧写下一个键（经**写回缝**的算子 '" +
-                      result.edit.operator_name + "'：wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
-                      "、产物 " + std::to_string(result.edit.product_bytes) + " 字节 sha256=" +
-                      result.edit.product_sha256 + "；这一帧的姿态 sha256 " +
+    outcome.message = "key pose: bone #" + std::to_string(result.bone) + " " + quote(name) + " frame " +
+                      std::to_string(target) + " wrote one key (through the operator '" +
+                      result.edit.operator_name + "' of the write-back seam: wrote_edit=" + (result.edit.wrote_edit ? "1" : "0") +
+                      ", product " + std::to_string(result.edit.product_bytes) + " bytes sha256=" +
+                      result.edit.product_sha256 + "; the pose sha256 of this frame " +
                       result.pose_before_sha256 + " -> " + result.pose_after_sha256 +
-                      "（相同 ⇒ 你看见的那一帧没有被这次打键改掉）；撤销栈 depth " +
+                      " (identical => the frame you saw was not changed by this key write); undo stack depth " +
                       std::to_string(session_->undo_depth()) + " / cursor " +
-                      std::to_string(session_->undo_cursor()) + "）";
+                      std::to_string(session_->undo_cursor()) + ")";
     return finish(std::move(outcome));
 }
 
@@ -2033,8 +2033,8 @@ AppOutcome AppSession::mouse_op(const GizmoOp &op, const std::string &action) {
     AppOutcome outcome = begin(command, action);
     if (session_ == nullptr || !gizmo_.has_session()) {
         outcome.status = "refused";
-        outcome.message = std::string("视口鼠标（") + command +
-                          "）：还没有会话（先新建工程 / 导入模型）—— 拖拽要的是求值器算出来的骨骼";
+        outcome.message = std::string("viewport mouse (") + command +
+                          "): there is no session yet (first new project / import a model) - dragging wants the bones computed by the evaluator";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -2042,22 +2042,22 @@ AppOutcome AppSession::mouse_op(const GizmoOp &op, const std::string &action) {
     fill_edit(&outcome, result);
     if (!result.ok) {
         outcome.status = "refused";
-        outcome.message = std::string("视口鼠标（") + command + "）：" + result.error;
+        outcome.message = std::string("viewport mouse (") + command + "): " + result.error;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = std::string("视口鼠标（") + command + "）：像素 (" + number_text(op.x0) + ", " +
+    outcome.message = std::string("viewport mouse (") + command + "): pixel (" + number_text(op.x0) + ", " +
                       number_text(op.y0) + ") -> (" + number_text(op.x1) + ", " + number_text(op.y1) +
-                      ")、骨 #" + std::to_string(result.bone) + " " + quote(result.bone_name) +
-                      "、手柄 " + result.axis_name + "、这一次拖拽的变换 " + result.transform_sha256 +
-                      "；写回缝：" + (result.edit.attempted
-                                          ? ("算子 '" + result.edit.operator_name + "' status=" +
+                      "), bone #" + std::to_string(result.bone) + " " + quote(result.bone_name) +
+                      ", handle " + result.axis_name + ", the transform of this drag " + result.transform_sha256 +
+                      "; write-back seam:" + (result.edit.attempted
+                                          ? ("the operator '" + result.edit.operator_name + "' status=" +
                                              result.edit.status + " wrote_edit=" +
-                                             (result.edit.wrote_edit ? "1" : "0") + " 上传字节变了=" +
+                                             (result.edit.wrote_edit ? "1" : "0") + " the uploaded bytes changed=" +
                                              (result.upload_changed ? "1" : "0"))
-                                          : std::string("**没有走到写回**（这一抓没有产生编辑）"));
+                                          : std::string("did NOT REACH THE WRITE-BACK (this grab produced no edit)"));
     return finish(std::move(outcome));
 }
 
@@ -2105,7 +2105,7 @@ AppPhysics AppSession::physics() {
 //
 bool AppSession::reload_with_profile(const std::string &profile, std::string *error) {
     if (session_ == nullptr) {
-        if (error != nullptr) *error = "还没有会话 —— 没有 profile 可换";
+        if (error != nullptr) *error = "there is no session yet - there is no profile to switch";
         return false;
     }
     if (session_->from_project()) {
@@ -2120,8 +2120,8 @@ AppOutcome AppSession::toggle_physics(const std::string &action) {
     AppOutcome outcome = begin("toggle_physics", action);
     if (session_ == nullptr) {
         outcome.status = "refused";
-        outcome.message = "物理预览：还没有会话（先 File → 新建工程 / 导入 PMX · VMD / 打开工程）—— "
-                          "没有会话就没有 profile 可换；这一步一个字段都不改，也没有半个产物。";
+        outcome.message = "physics preview: there is no session yet (first File -> New Project / Import PMX . VMD / Open Project) - "
+                          "without a session there is no profile to switch; this step changes not a single field and leaves no half product.";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -2135,21 +2135,21 @@ AppOutcome AppSession::toggle_physics(const std::string &action) {
     if (!reload_with_profile(target, &error)) {
         profile_choice_ = previous_choice;   // 失败 ⇒ 选择也退回去（不许留下"选了却没生效"的状态）
         outcome.status = "refused";
-        outcome.message = "物理预览：把会话的 profile 从 '" + from + "' 换成 '" + target +
-                          "' 没做成：" + error + "（旧会话与这一次的选择都原样留着 —— 换 profile 是一次"
-                          "**装载**，失败了就不许留下半个会话）";
+        outcome.message = "physics preview: switching the profile of the session from '" + from + "' to '" + target +
+                          "' did not happen:" + error + " (the old session and this selection are kept as they were - switching the profile is a"
+                          " LOAD, and a failure must leave no half session behind)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     const AppState now = state();
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "物理预览：" + std::string(was_physics ? "关" : "开") + " —— 会话的 profile '" +
-                      from + "' -> '" + now.profile + "'（来源 " + now.profile_origin + "，substeps " +
-                      std::to_string(now.substeps) + "，physics=" + std::string(now.physics ? "on" : "off") +
-                      "）；★ 会话是**真的重建**过的（TimelineSession::open：步进器与求值器都是新 profile "
-                      "那一份）⇒ 预览与**导出**用的是同一个 profile ★。代价如实说：重建 = 撤销栈与选择"
-                      "清空、游标回到起始帧 " + std::to_string(now.start_frame) + "。";
+    outcome.message = "physics preview: " + std::string(was_physics ? "off" : "on") + " - the profile of the session is '" +
+                      from + "' -> '" + now.profile + "' (source " + now.profile_origin + ", substeps " +
+                      std::to_string(now.substeps) + ", physics=" + std::string(now.physics ? "on" : "off") +
+                      "); * the session was REALLY REBUILT (TimelineSession::open: the stepper and the evaluator are both the new profile "
+                      "one) => the preview and the EXPORT use the same profile *. The cost stated plainly: a rebuild = the undo stack and the selection"
+                      " are cleared and the cursor goes back to the start frame " + std::to_string(now.start_frame) + ".";
     return finish(std::move(outcome));
 }
 
@@ -2163,23 +2163,23 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     outcome.bones_dump_path = path;
     if (path.empty()) {
         outcome.status = "refused";
-        outcome.message = "骨骼出口：要一个**产物路径**（--op dump-bones:<path>）—— 没有路径就"
-                          "没有东西可写；一个字节都没写。";
+        outcome.message = "the bone exit wants a PRODUCT PATH (--op dump-bones:<path>) - without a path there is"
+        " nothing to write; not one byte was written.";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     if (session_ == nullptr) {
         outcome.status = "refused";
-        outcome.bones_dump_problem = "骨骼出口：还没有会话（先 File → 新建工程 / 导入 PMX · VMD / 打开工程）"
-                                     "—— 没有会话就没有骨架可交；一个字节都没写。";
+        outcome.bones_dump_problem = "the bone exit: there is no session yet (first File -> New Project / Import PMX . VMD / Open Project)"
+                                     "- without a session there is no skeleton to hand over; not one byte was written.";
         outcome.message = outcome.bones_dump_problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     if (session_->scene().models.empty()) {
         outcome.status = "refused";
-        outcome.bones_dump_problem = "骨骼出口：这个会话里还没有模型实例 —— 没有骨架可交（先导入一个 .pmx）"
-                                     "；一个字节都没写。";
+        outcome.bones_dump_problem = "the bone exit: this session has no model instance yet - there is no skeleton to hand over (import a .pmx first)"
+                                     "; not one byte was written.";
         outcome.message = outcome.bones_dump_problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
@@ -2190,8 +2190,8 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     std::string problem;
     if (!session_->ensure_evaluation_at(static_cast<FrameIndex>(frame), &problem)) {
         outcome.status = "refused";
-        outcome.bones_dump_problem = "骨骼出口 " + quote(path) + "：会话到不了第 " + std::to_string(frame) +
-                                     " 帧：" + problem + "（一个字节都没写）";
+        outcome.bones_dump_problem = "the bone exit " + quote(path) + ": the session cannot reach frame " + std::to_string(frame) +
+                                     ":" + problem + " (not one byte was written)";
         outcome.message = outcome.bones_dump_problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
@@ -2201,10 +2201,10 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     const std::size_t skeleton_bones = scene.models[0].skeleton.bones.size();
     if (results.empty() || results.front().bones.size() != skeleton_bones) {
         outcome.status = "refused";
-        outcome.bones_dump_problem = "骨骼出口 " + quote(path) + "：求值结果与骨架对不上（骨架 " +
-                                     std::to_string(skeleton_bones) + " 根骨，求值结果 " +
+        outcome.bones_dump_problem = "the bone exit " + quote(path) + ": the evaluated result does not match the skeleton (the skeleton has " +
+                                     std::to_string(skeleton_bones) + " bones, the evaluated result " +
                                      std::to_string(results.empty() ? 0 : results.front().bones.size()) +
-                                     " 根）—— 这是缺陷，不是「没有模型」（一个字节都没写）";
+                                     ") - that is a defect, not no-model (not one byte was written)";
         outcome.message = outcome.bones_dump_problem;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
@@ -2235,8 +2235,8 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         std::error_code cleanup_error;
         std::filesystem::remove(std::filesystem::u8path(part_path), cleanup_error);
         outcome.status = "refused";
-        outcome.message = "骨骼出口 " + quote(path) + "：写盘失败：" + write_error +
-                          "（临时文件 " + quote(part_path) + " 已经删掉 —— **不留半个产物**）";
+        outcome.message = "the bone exit " + quote(path) + ": writing to disk failed:" + write_error +
+                          " (the temporary file " + quote(part_path) + " has been deleted - NO half product is left)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -2246,8 +2246,8 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
         const std::string why = fs_error.message();
         std::filesystem::remove(std::filesystem::u8path(part_path), fs_error);
         outcome.status = "refused";
-        outcome.message = "骨骼出口 " + quote(path) + "：把临时文件改名成产物失败：" + why +
-                          "（临时文件已经删掉 —— **不留半个产物**）";
+        outcome.message = "the bone exit " + quote(path) + ": renaming the temporary file into the product failed:" + why +
+                          " (the temporary file has been deleted - NO half product is left)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -2259,14 +2259,14 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
     outcome.bones_dump_sha256 = digest;
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.product_summary = "骨骼出口：产物 " + quote(path) + " " + std::to_string(text.size()) +
-                              " 字节 sha256=" + digest;
-    outcome.message = "骨骼出口 " + quote(path) + "：第 " + std::to_string(frame) + " 帧、" +
-                      std::to_string(bones.size()) + " 根骨的**世界矩阵**（与 dump_bones --format json "
-                      "同一批字段），" + std::to_string(text.size()) + " 字节 sha256=" + digest +
-                      "；这一帧是**这个会话的求值器**算出来的（profile='" + now.profile + "' physics=" +
+    outcome.product_summary = "the bone exit: the product " + quote(path) + " " + std::to_string(text.size()) +
+                              " bytes sha256=" + digest;
+    outcome.message = "the bone exit " + quote(path) + ": frame " + std::to_string(frame) + " frames," +
+                      std::to_string(bones.size()) + " world matrices of the bones (the same fields as dump_bones --format json "
+                      ")," + std::to_string(text.size()) + " bytes sha256=" + digest +
+                      "; that frame was computed by THIS SESSION's EVALUATOR (profile='" + now.profile + "' physics=" +
                       std::string(now.physics ? "on" : "off") + " substeps=" + std::to_string(now.substeps) +
-                      "）—— 它就是这个窗口此刻画的那一副骨架（同一份求值结果）。";
+                      ") - it is exactly the skeleton this window draws right now (the same evaluated result).";
     return finish(std::move(outcome));
 }
 
@@ -2275,17 +2275,17 @@ AppOutcome AppSession::dump_bones(const std::string &path, const std::string &ac
 bool AppSession::view_gesture_ready(AppOutcome *outcome, const std::string &what) {
     if (session_ == nullptr || !gizmo_.has_session()) {
         outcome->status = "refused";
-        outcome->message = what + "：还没有会话（先 File → 新建工程 / 导入 PMX · VMD / 打开工程）—— "
-                          "没有会话就没有相机可以动（会话相机也不存在）";
+        outcome->message = what + ": there is no session yet (first File -> New Project / Import PMX . VMD / Open Project) - "
+                          "without a session there is no camera to move (and no session camera either)";
         last_error_ = outcome->message;
         return false;
     }
     if (!viewport_size_known()) {
         outcome->status = "refused";
-        outcome->message = what + "：视口的**真控件像素**是 " + std::to_string(viewport_width_) + "x" +
-                          std::to_string(viewport_height_) + "（尺寸为零）—— 导航会改相机矩阵的 aspect "
-                          "并重新装配，没有像素就没有那一步（票 04/07：0x0 一律点名拒绝，"
-                          "不拿一个常数顶上）";
+        outcome->message = what + ": the real widget pixels of the viewport are " + std::to_string(viewport_width_) + "x" +
+                          std::to_string(viewport_height_) + " (size zero) - navigation changes the aspect "
+                          "of the camera matrix and reassembles; without pixels there is no such step (0x0 is always a named refusal,"
+                          " and a constant is never substituted)";
         last_error_ = outcome->message;
         return false;
     }
@@ -2323,29 +2323,29 @@ AppOutcome AppSession::apply_view_gesture(AppOutcome *outcome, const EditorCamer
     outcome->view_nav.changed = (step.gesture == "zoom")
                                     ? step.distance_before != step.distance_after
                                     : (step.dx != 0.0f || step.dy != 0.0f);
-    const std::string man = step.gesture == "pan" ? std::string("Shift+中键")
-                           : step.gesture == "zoom" ? std::string("滚轮") : std::string("中键");
+    const std::string man = step.gesture == "pan" ? std::string("Shift+middle button")
+                           : step.gesture == "zoom" ? std::string("wheel") : std::string("middle button");
     outcome->ok = true;
     outcome->status = "ok";
-    outcome->message = std::string("视图导航（") + step.gesture + "，" + man + "）：" +
+    outcome->message = std::string("view navigation (") + step.gesture + ", " + man + "): " +
                        (step.gesture == "orbit"
                             ? ("yaw " + number_text(step.yaw_before) + " -> " + number_text(step.yaw_after) +
-                               "、pitch " + number_text(step.pitch_before) + " -> " +
-                               number_text(step.pitch_after) + "（" + number_text(step.dx) + ", " +
-                               number_text(step.dy) + " 像素）")
+                               ", pitch " + number_text(step.pitch_before) + " -> " +
+                               number_text(step.pitch_after) + " (" + number_text(step.dx) + ", " +
+                               number_text(step.dy) + " pixels)")
                         : step.gesture == "pan"
                             ? ("pivot (" + vec3_text(step.pivot_before) + ") -> (" +
-                               vec3_text(step.pivot_after) + ")（" + number_text(step.dx) + ", " +
-                               number_text(step.dy) + " 像素；一个像素 = " +
-                               number_text(step.world_per_pixel) + " MMD 单位）")
+                               vec3_text(step.pivot_after) + ") (" + number_text(step.dx) + ", " +
+                               number_text(step.dy) + " pixels; one pixel = " +
+                               number_text(step.world_per_pixel) + " MMD units)")
                             : ("distance " + number_text(step.distance_before) + " -> " +
-                               number_text(step.distance_after) + "（滚了 " + std::to_string(step.steps) +
-                               " 格）")) +
-                       "；谁在赢=编辑器相机（" + (now.active ? std::string("active") : std::string("?!")) +
-                       "）—— 会话相机（" + std::string("轨道 / 默认相机") + "）**一个字节都没动**，"
-                       "导出用的仍然是它；要回到会话相机：View → 对齐会话相机";
+                               number_text(step.distance_after) + " (scrolled " + std::to_string(step.steps) +
+                               " notches)")) +
+                       "; who wins = the editor camera (" + (now.active ? std::string("active") : std::string("?!")) +
+                       ") - the session camera (" + std::string("track / default camera") + ") did not move by a single byte,"
+                       " and the export still uses it; to get back to the session camera: View -> Align Camera to Session";
     if (step.clamped) {
-        outcome->message += "；★到界★ " + step.clamp_text;
+        outcome->message += "; * at the limit * " + step.clamp_text;
     }
     return finish(std::move(*outcome));
 }
@@ -2354,7 +2354,7 @@ AppOutcome AppSession::orbit_view(float dx, float dy, const std::string &action)
     AppOutcome outcome = begin("orbit", action);
     outcome.view_nav.phase = "-";
     outcome.view_nav.button = "middle";   // 无头 op 与"中键拖"**同一条数学**：这里如实说它是什么
-    if (!view_gesture_ready(&outcome, "轨道旋转（orbit）")) return finish(std::move(outcome));
+    if (!view_gesture_ready(&outcome, "orbit")) return finish(std::move(outcome));
     EditorCamera editor = editor_camera_seeded();
     const EditorCameraStep step = editor_camera_orbit(&editor, dx, dy);
     session_->set_editor_camera(editor);
@@ -2365,7 +2365,7 @@ AppOutcome AppSession::pan_view(float dx, float dy, const std::string &action) {
     AppOutcome outcome = begin("pan", action);
     outcome.view_nav.phase = "-";
     outcome.view_nav.button = "middle";
-    if (!view_gesture_ready(&outcome, "平移（pan）")) return finish(std::move(outcome));
+    if (!view_gesture_ready(&outcome, "pan")) return finish(std::move(outcome));
     EditorCamera editor = editor_camera_seeded();
     const EditorCameraStep step = editor_camera_pan(&editor, dx, dy, viewport_height_);
     session_->set_editor_camera(editor);
@@ -2376,7 +2376,7 @@ AppOutcome AppSession::zoom_view(int steps, const std::string &action) {
     AppOutcome outcome = begin("zoom", action);
     outcome.view_nav.phase = "-";
     outcome.view_nav.button = "wheel";
-    if (!view_gesture_ready(&outcome, "推拉（zoom）")) return finish(std::move(outcome));
+    if (!view_gesture_ready(&outcome, "dolly (zoom)")) return finish(std::move(outcome));
     EditorCamera editor = editor_camera_seeded();
     const EditorCameraStep step = editor_camera_zoom(&editor, steps);
     session_->set_editor_camera(editor);
@@ -2391,7 +2391,7 @@ AppOutcome AppSession::align_camera(const std::string &action) {
     outcome.view_nav.gesture = "align";
     outcome.view_nav.phase = "-";
     outcome.view_nav.button = "-";
-    if (!view_gesture_ready(&outcome, "对齐会话相机")) return finish(std::move(outcome));
+    if (!view_gesture_ready(&outcome, "align camera")) return finish(std::move(outcome));
     const int frame = session_->display_frame() >= 0 ? session_->display_frame() : session_->meta().start_frame;
     const SessionCamera session_view =
         session_->session_camera_only(static_cast<FrameIndex>(frame));
@@ -2404,12 +2404,12 @@ AppOutcome AppSession::align_camera(const std::string &action) {
     outcome.view_nav.handled = true;
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = std::string("对齐会话相机：视口的相机回到**会话相机**（") + session_view.source +
-                      "；第 " + std::to_string(frame) + " 帧，camera_matrix_sha256=" +
+    outcome.message = std::string("align camera to session: the viewport camera goes back to the SESSION CAMERA (") + session_view.source +
+                      "; frame " + std::to_string(frame) + ", camera_matrix_sha256=" +
                       session_camera_matrix_sha256(session_view.camera, aspect) +
-                      "）—— 之前" + (was_active ? "是编辑器相机（被鼠标导航切走的）" : "本来就是会话相机") +
-                      "；编辑器相机的那几个数（pivot / yaw / pitch / distance）**重新播种**成会话相机此刻的值"
-                      "（下一次导航从你正在看的地方接着走，不跳）";
+                      ") - before that it was" + (was_active ? " the editor camera (switched away by the mouse navigation)" : " already the session camera") +
+                      "; the numbers of the editor camera (pivot / yaw / pitch / distance) are RE-SEEDED with the values the session camera has right now"
+                      " (the next navigation continues from where you are looking, it does not jump)";
     return finish(std::move(outcome));
 }
 
@@ -2428,21 +2428,21 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, const std
         outcome.view_nav.handled = false;
         outcome.ok = true;
         outcome.status = "ok";
-        outcome.message = std::string("视图导航：") + phase + ":" + button +
-                          " **不是**导航（与 Blender 一致：左键 = 选中 / 操作器）—— 这一次事件交给"
-                          "拾取 / 操作器那条老路（票 16 的 press/move/release 一个字节没动）；"
-                          "相机的任何一个数都没有变（导航是：中键 orbit / Shift+中键 pan / 滚轮 zoom）";
+        outcome.message = std::string("view navigation:") + phase + ":" + button +
+                          " is NOT navigation (as in Blender: the left button = select / operator) - this event goes to"
+                          " the old pick / operator path (the press/move/release bytes are untouched);"
+                          " not a single number of the camera changed (navigation is: middle button orbit / Shift+middle button pan / wheel zoom)";
         return finish(std::move(outcome));
     }
     if (gesture == ViewGesture::None) {
         outcome.view_nav.handled = false;
         outcome.ok = true;
         outcome.status = "ok";
-        outcome.message = std::string("视图导航：") + phase + ":" + button +
-                          " 谁也不吃（今天没有上下文菜单）—— 相机没动，也不进拾取那条路";
+        outcome.message = std::string("view navigation:") + phase + ":" + button +
+                          " is consumed by nobody (there is no context menu today) - the camera did not move and this does not go down the pick path either";
         return finish(std::move(outcome));
     }
-    if (!view_gesture_ready(&outcome, "视图导航（" + phase + ":" + button + "）")) {
+    if (!view_gesture_ready(&outcome, "view navigation (" + phase + ":" + button + ")")) {
         return finish(std::move(outcome));
     }
     if (event.phase == ViewPointerPhase::Release) {
@@ -2452,10 +2452,10 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, const std
         outcome.view_nav.changed = false;
         outcome.ok = true;
         outcome.status = "ok";
-        outcome.message = std::string("视图导航（") + outcome.view_nav.gesture + "）：这一次拖拽结束"
-                          "（松开 " + button + "）—— " +
-                          (was ? "相机的数停在松开那一刻" : "**没有**按下过这一个键：这一次松开不是一次拖拽的收尾"
-                                                  "（判据只在 press/drag 上，这一条只是如实说）");
+        outcome.message = std::string("view navigation (") + outcome.view_nav.gesture + "): this drag ended"
+                          " (release " + button + ") - " +
+                          (was ? "the numbers of the camera stay at the moment of the release" : "this button was NEVER pressed: this release is not the end of a drag"
+                          " (the verdict only covers press/drag, this one is stated truthfully)");
         return finish(std::move(outcome));
     }
     EditorCamera editor = editor_camera_seeded();
@@ -2468,8 +2468,8 @@ AppOutcome AppSession::navigate_view(const ViewNavigationEvent &event, const std
             if (!nav_drag_.active) {
                 outcome.view_nav.handled = true;
                 outcome.status = "refused";
-                outcome.message = "视图导航（" + phase + ":" + button + "）被拒绝：**没有按下过**——"
-                                  "一次拖拽要从 press 开始（没有锚点就没有位移；不猜上一次在哪）";
+                outcome.message = "view navigation (" + phase + ":" + button + ") was refused: it was NEVER PRESSED -"
+                                  " a drag starts with a press (without an anchor there is no delta; the last position is not guessed)";
                 last_error_ = outcome.message;
                 return finish(std::move(outcome));
             }
@@ -2497,9 +2497,9 @@ AppOutcome AppSession::pixel_of(int bone, const std::string &action) {
     outcome.view_nav.button = "-";
     if (session_ == nullptr || !gizmo_.has_session()) {
         outcome.status = "refused";
-        outcome.message = "骨像素（pixel-of:" + std::to_string(bone) + "）：还没有会话"
-                          "（先 File → 新建工程 / 导入 PMX · VMD / 打开工程）—— 没有求值结果就没有"
-                          "骨骼世界位置";
+        outcome.message = "bone pixel (pixel-of:" + std::to_string(bone) + "): there is no session yet"
+        " (first File -> New Project / Import PMX . VMD / Open Project) - without an evaluated result there is no"
+        " bone world position";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
@@ -2507,20 +2507,20 @@ AppOutcome AppSession::pixel_of(int bone, const std::string &action) {
     outcome.bone_pixel = projection;
     if (!projection.ok) {
         outcome.status = "refused";
-        outcome.message = "骨像素（pixel-of:" + std::to_string(bone) + "）被拒绝：" + projection.error;
+        outcome.message = "bone pixel (pixel-of:" + std::to_string(bone) + ") was refused:" + projection.error;
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "骨像素：骨 #" + std::to_string(projection.bone) + " " + quote(projection.bone_name) +
-                      " 第 " + std::to_string(projection.frame) + " 帧的世界位置 (" +
-                      vec3_text(projection.world) + ") 投影到像素 (" + number_text(projection.pixel.x) +
-                      ", " + number_text(projection.pixel.y) + ")，视口 " +
+    outcome.message = "bone pixel: bone #" + std::to_string(projection.bone) + " " + quote(projection.bone_name) +
+                      " frame " + std::to_string(projection.frame) + " world position at frame (" +
+                      vec3_text(projection.world) + ") projected to pixel (" + number_text(projection.pixel.x) +
+                      ", " + number_text(projection.pixel.y) + "), viewport " +
                       std::to_string(projection.width) + "x" + std::to_string(projection.height) +
-                      "（相机 " + projection.camera_source + "，matrix_sha256=" +
-                      projection.camera_matrix_sha256 + "；投影的唯一实现在 gui/gizmo.h 的 "
-                      "project_world_to_pixel —— 与拾取的反解 gui/selection.h 是**两支独立实现**）";
+                      " (camera " + projection.camera_source + ", matrix_sha256=" +
+                      projection.camera_matrix_sha256 + "; the only projection implementation is "
+                      "project_world_to_pixel in gui/gizmo.h - the inverse used by picking in gui/selection.h is a SECOND INDEPENDENT implementation)";
     return finish(std::move(outcome));
 }
 
@@ -2561,14 +2561,14 @@ AppOutcome AppSession::toggle_view(const std::string &which, const std::string &
     else if (which == "panels") flag = &views_.panels;
     if (flag == nullptr) {
         outcome.status = "refused";
-        outcome.message = "视图 " + quote(which) + " 不认识（只认 viewport / timeline / panels）";
+        outcome.message = "view " + quote(which) + " is not recognised (only viewport / timeline / panels are)";
         last_error_ = outcome.message;
         return finish(std::move(outcome));
     }
     *flag = !*flag;
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "视图 " + quote(which) + " -> " + (*flag ? "显示" : "隐藏");
+    outcome.message = "view " + quote(which) + " -> " + (*flag ? "shown" : "hidden");
     return finish(std::move(outcome));
 }
 
@@ -2580,9 +2580,9 @@ AppOutcome AppSession::help_usage(const std::string &action) {
     outcome.status = "ok";
     outcome.help_kind = "usage";
     outcome.help_payload = usage_text();
-    outcome.message = "Help → 用法：用法文本 = usage_text()（与 mmdm_gui --help 打印的是**同一份**；" +
+    outcome.message = "Help -> Usage: the usage text = usage_text() (it is the SAME one that mmdm_gui --help prints;" +
                       std::to_string(outcome.help_payload.size()) +
-                      " 字节）—— 完整文本进「帮助」面板与状态栏那一行（无头下不亮面板，只记日志）。";
+                      " bytes) - the full text goes into the Help panel and the status bar line (under a headless platform no panel is shown, it is only logged).";
     return finish(std::move(outcome));
 }
 
@@ -2590,30 +2590,30 @@ AppOutcome AppSession::help_usage(const std::string &action) {
 std::string AppSession::physics_state_text() {
     const AppState now = state();
     const AppPhysics physical = physics();
-    return "物理预览：" +
+    return "physics preview: " +
            (now.has_session
-                ? ("profile='" + now.profile + "'（来源 " + now.profile_origin + "）physics=" +
+                ? ("profile='" + now.profile + "' (source " + now.profile_origin + ") physics=" +
                    std::string(now.physics ? "on" : "off") + " substeps=" + std::to_string(now.substeps) +
-                   "；第 " + std::to_string(physical.frame) + " 帧真的推进了 substep=" +
+                   "; frame " + std::to_string(physical.frame) + " frames really advanced substep=" +
                    (physical.advanced ? "1" : "0"))
-                : std::string("还没有会话；默认的那一份是 '" + std::string(kAppSessionProfileDefault) + "'"));
+                : std::string("there is no session yet; the default one is '" + std::string(kAppSessionProfileDefault) + "'"));
 }
 
 std::string AppSession::about_text() {
     std::string text;
-    text += "关于 MikuMikuDream（默认窗口里的会话外壳）\n";
-    text += "  版本：" + std::string(MMDM_VERSION) + "（与 mmdm_gui --version 说的同一份）\n";
-    text += std::string("  Qt：build ") + QT_VERSION_STR + " / runtime " + qVersion() +
-            "（动态链接：终端用户能替换 Qt 库）\n";
-    text += "  平台：" + QGuiApplication::platformName().toStdString() + "\n";
+    text += "about MikuMikuDream (the session shell of the default window)\n";
+    text += "  version:" + std::string(MMDM_VERSION) + " (the same one mmdm_gui --version reports)\n";
+    text += std::string("  Qt: build ") + QT_VERSION_STR + " / runtime " + qVersion() +
+            " (dynamically linked: an end user can replace the Qt libraries)\n";
+    text += "  platform: " + QGuiApplication::platformName().toStdString() + "\n";
     text += "  " + physics_state_text() +
-            "（View → 物理预览 可以就地切换；预览与导出用的是同一个 profile）\n";
-    text += "  许可：本项目 MIT（licenses/LICENSE）；第三方声明与全部许可正文 licenses/THIRD_PARTY_NOTICES\n";
-    text += "        Qt 6 是 LGPLv3 的库（LGPLv3 叠在 GPLv3 上，两份正文都要能拿到）："
-            "licenses/Qt-LGPL-3.0.txt + licenses/Qt-GPL-3.0.txt\n";
-    text += "  源码获取路径：licenses/Qt-SOURCE-OFFER.txt（LGPLv3 要求的「可替换库 + 取回对应源码」的途径；"
-            "官方发布页与 code.qt.io 的 git tag 都记在它里面）\n";
-    text += "  会话状态见状态栏那一行。\n";
+            " (View -> Physics Preview can switch it in place; the preview and the export use the same profile)\n";
+    text += "  licence: this project is MIT (licenses/LICENSE); the third party notices and the full licence texts are in licenses/THIRD_PARTY_NOTICES\n";
+    text += "        Qt 6 is an LGPLv3 library (LGPLv3 is layered on GPLv3 and both texts have to be obtainable):"
+            " licenses/Qt-LGPL-3.0.txt + licenses/Qt-GPL-3.0.txt\n";
+    text += "  where to get the source: licenses/Qt-SOURCE-OFFER.txt (the LGPLv3 route of a replaceable library plus obtaining the matching source;"
+            " the official release page and the code.qt.io git tags are both recorded in it)\n";
+    text += "  the session state is in the status bar line.\n";
     return text;
 }
 
@@ -2623,10 +2623,10 @@ AppOutcome AppSession::help_about(const std::string &action) {
     outcome.status = "ok";
     outcome.help_kind = "about";
     outcome.help_payload = about_text();
-    outcome.message = "Help → 关于：版本 / Qt（build+runtime）/ 平台 / 许可与源码获取路径 + " +
+    outcome.message = "Help -> About: version / Qt (build+runtime) / platform / licence and where to get the source + " +
                       physics_state_text() +
-                      " —— 完整文本进「帮助」面板与状态栏那一行（无头下不亮面板，只记日志；" +
-                      std::to_string(outcome.help_payload.size()) + " 字节）。";
+                      " - the full text goes into the Help panel and the status bar line (under a headless platform no panel is shown, it is only logged;" +
+                      std::to_string(outcome.help_payload.size()) + " bytes).";
     return finish(std::move(outcome));
 }
 
@@ -2634,8 +2634,8 @@ AppOutcome AppSession::quit(const std::string &action) {
     AppOutcome outcome = begin("quit", action);
     outcome.ok = true;
     outcome.status = "ok";
-    outcome.message = "退出：窗口关闭（命令日志里这一行就是「退出也接上了」的字据；"
-                      "真正的 QApplication::quit 由窗口那一侧做）";
+    outcome.message = "quit: the window closed (this line in the command log is the written evidence that quitting is wired up too;"
+                      " the real QApplication::quit is done by the window side)";
     return finish(std::move(outcome));
 }
 
@@ -2663,12 +2663,12 @@ void AppSession::fill_edit(AppOutcome *outcome, const GizmoOpResult &result) {
 AppPose AppSession::read_pose() {
     AppPose pose;
     if (session_ == nullptr || !gizmo_.has_session()) {
-        pose.problem = "还没有会话：File → 新建工程 / 导入 PMX · VMD";
+        pose.problem = "no session yet: File -> New Project / Import PMX . VMD";
         return pose;
     }
     const int bone = gizmo_.selected_bone();
     if (bone < 0) {
-        pose.problem = "未选中骨（在视口里点一根骨，或在大纲里点一行；大纲第 0 行是**模型**）";
+        pose.problem = "no bone selected (click a bone in the viewport, or a row in the outline; row 0 of the outline is the MODEL)";
         return pose;
     }
     const int frame = session_->display_frame();
@@ -2748,8 +2748,8 @@ AppOutcome AppSession::trigger_action(const AppAction &action) {
     if (command == "align_camera") return align_camera(name);
     AppOutcome outcome = begin(command.c_str(), name);
     outcome.status = "refused";
-    outcome.message = "动作 " + quote(name) + " 接到的命令 " + quote(command) +
-                      " 在命令面里没有实现 —— 动作清单与命令面漂了（这是缺陷，不是「没做」）";
+    outcome.message = "the action " + quote(name) + " received the command " + quote(command) +
+                      " which the command surface does not implement - the action list and the command surface have drifted (that is a defect, not not-done)";
     last_error_ = outcome.message;
     return finish(std::move(outcome));
 }

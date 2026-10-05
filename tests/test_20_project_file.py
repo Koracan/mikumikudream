@@ -462,8 +462,8 @@ class ProjectRoundTripTest(ProjectFixture):
         reason = carrier["unchecked_reason"]
         self.assertIn("motion_source", reason, "没有点名是哪个引用没有结论：%r" % (reason,))
         self.assertIn("t20-does-not-exist.vmd", reason, "没有点名那个找不到的文件：%r" % (reason,))
-        self.assertIn("诊断", reason, "没有说清它只是诊断引用（不影响装载）：%r" % (reason,))
-        self.assertIn("没有结论", reason, "%r" % (reason,))
+        self.assertIn("DIAGNOSTIC", reason, "没有说清它只是诊断引用（不影响装载）：%r" % (reason,))
+        self.assertIn("NO VERDICT", reason, "%r" % (reason,))
         log_text = "\n".join(data["log"])
         self.assertIn("t20-does-not-exist.vmd", log_text, "日志里没有点名那个找不到的引用：\n%s" % log_text)
         self.assertEqual(sha256_of(exported), sha256_of(self.source),
@@ -478,7 +478,7 @@ class ProjectRoundTripTest(ProjectFixture):
         proc, data, _ = gui_dump("no-motion-file", "--model", self.model, "--scrub", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertFalse(data["carrier"]["checked"], "%r" % (data["carrier"],))
-        self.assertIn("没有动作文件", data["carrier"]["unchecked_reason"], "%r" % (data["carrier"],))
+        self.assertIn("no motion file", data["carrier"]["unchecked_reason"], "%r" % (data["carrier"],))
         source = project_text(self.basic)
         reference = load_project(self.basic)["scene"]["models"][0]["motion_source"]
         needle = '"motion_source": "' + reference + '"'
@@ -489,7 +489,7 @@ class ProjectRoundTripTest(ProjectFixture):
         proc2, data2, _ = gui_dump("no-reference", "--project-load", patched, "--scrub", "0")
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
         self.assertFalse(data2["carrier"]["checked"], "%r" % (data2["carrier"],))
-        self.assertIn("没有记源动作的引用", data2["carrier"]["unchecked_reason"], "%r" % (data2["carrier"],))
+        self.assertIn("records no source motion reference", data2["carrier"]["unchecked_reason"], "%r" % (data2["carrier"],))
         proc3, data3, _ = gui_dump("reference-ok", "--project-load", self.basic, "--scrub", "0")
         self.assertEqual(proc3.returncode, 0, text_of(proc3))
         self.assertTrue(data3["carrier"]["checked"], "%r" % (data3["carrier"],))
@@ -596,7 +596,7 @@ class ProjectFormatTest(ProjectFixture):
         text = text_of(proc)
         self.assertIn("mmdm.project/7", text, "拒绝里没点名文件里的版本：%s" % text)
         self.assertIn("mmdm.project/1", text, "拒绝里没点名本程序认识的版本：%s" % text)
-        self.assertIn("新", text, "拒绝里没说清新旧关系：%s" % text)
+        self.assertIn("is NEWER than", text, "拒绝里没说清新旧关系：%s" % text)
         patched2 = patch_json(self.basic, work("alien.project.json"),
                               lambda doc: doc.__setitem__("format", "somethingelse/1"))
         proc2, _, _ = gui_dump("alien", "--project-load", patched2, "--scrub", "0")
@@ -745,8 +745,8 @@ class ProjectGraphTest(ProjectFixture):
         proc, _, _ = gui_dump("wrong-model", "--project-load", patched, "--scrub", "0")
         self.assertNotEqual(proc.returncode, 0, "模型对不上的图被装进来了：\n%s" % text_of(proc))
         text = text_of(proc)
-        self.assertIn("约束图", text, "拒绝里没有点名约束图：%s" % text)
-        self.assertIn("对不上", text, "拒绝里没有说清对不上模型这件事：%s" % text)
+        self.assertIn("constraint graph", text, "拒绝里没有点名约束图：%s" % text)
+        self.assertIn("does not match", text, "拒绝里没有说清对不上模型这件事：%s" % text)
         self.assertIn("6", text, "拒绝里没有点名图是按 6 根骨建的：%s" % text)
         proc2, data2, _ = gui_dump("graph-control", "--project-load", self.with_graph, "--scrub", "0")
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
@@ -761,7 +761,7 @@ class ProjectGraphTest(ProjectFixture):
         broken = patch_json(self.with_graph, work("broken-graph.project.json"), corrupt)
         proc3, _, _ = gui_dump("broken-graph", "--project-load", broken, "--scrub", "0")
         self.assertNotEqual(proc3.returncode, 0, "内容坏掉的图被装进来了：\n%s" % text_of(proc3))
-        self.assertIn("约束图", text_of(proc3), "拒绝里没有点名约束图：%s" % text_of(proc3))
+        self.assertIn("constraint graph", text_of(proc3), "拒绝里没有点名约束图：%s" % text_of(proc3))
 
 
     def test_a_self_inconsistent_blob_is_refused_by_name(self):
@@ -779,7 +779,7 @@ class ProjectGraphTest(ProjectFixture):
                                 "自洽字段 %s 被改坏竟然读进来了：\n%s" % (field, text_of(proc)))
             self.assertIn("ik_graph." + field, text_of(proc),
                           "拒绝里没有点名 ik_graph.%s：\n%s" % (field, text_of(proc)))
-            self.assertIn("自相矛盾", text_of(proc),
+            self.assertIn("contradicts itself", text_of(proc),
                           "拒绝里没有说清「自相矛盾」：\n%s" % text_of(proc))
         proc, data, _ = gui_dump("blob-control", "--project-load", self.with_graph, "--scrub", "0")
         self.assertEqual(proc.returncode, 0, text_of(proc))

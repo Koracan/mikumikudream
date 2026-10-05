@@ -35,7 +35,7 @@ CLI_PRODUCT_NAME = "single-joint-pendulum_baked.vmd"
 #   那一族 op 语法的两个**切法标记**：帮助里那一段的小标题，与解析期拒绝里那句"语法："。
 #   判据从渲染出来的那段文本里切，不从源码里读（"渲染的不是那一份"要当场被抓到）。
 GRAMMAR_HEADING = "op grammar (one --op per operation, run in the order given):"
-REFUSAL_GRAMMAR_MARK = "。语法："
+REFUSAL_GRAMMAR_MARK = ". Syntax:"
 
 TMP = "build/test-tmp/t63-export-baked-vmd"
 TMP_ABS = os.path.join(ROOT, TMP)
@@ -68,10 +68,10 @@ STATUS_LINE = re.compile(
 DIALOG_LINE = re.compile(
     r"^\[DIALOG\] kind=(?P<kind>\S+) what='(?P<what>.*?)' filter='(?P<filter>.*?)' "
     r"source=(?P<source>\S+) path=(?P<path>.*)$")
-PRODUCT = re.compile(r"产物 (?P<bytes>\d+) 字节 sha256=(?P<sha>[0-9a-f]{64})")
-MOTION = re.compile(r"物化 (?P<bytes>\d+) 字节 sha256=(?P<sha>[0-9a-f]{64})，唯一编码器 "
-                    r"reproduce_motion；与源动作逐字节相同=(?P<same>[01])")
-PARAMS = re.compile(r"参数：(?P<params>.*?)）；")
+PRODUCT = re.compile(r"the product (?P<bytes>\d+) bytes sha256=(?P<sha>[0-9a-f]{64})")
+MOTION = re.compile(r"materialised (?P<bytes>\d+) bytes sha256=(?P<sha>[0-9a-f]{64}), the single encoder "
+                    r"reproduce_motion; byte-for-byte identical to the source motion=(?P<same>[01])")
+PARAMS = re.compile(r"\(arguments:(?P<params>.*?)\); the motion")
 SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 def absolute(relative):
@@ -297,11 +297,11 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
             if match is not None:
                 status = match.groupdict()
         self.assertIsNotNone(status, self.blob)
-        self.assertTrue(status["statusbar"].startswith("会话："),
+        self.assertTrue(status["statusbar"].startswith("session:"),
                         "成功时状态栏仍以会话状态那一行开头（票 01 的契约不动）：%s" % status)
         fields = product_fields(export_step(self.proc))
         self.assertIn(self.product, status["statusbar"], status)
-        self.assertIn(fields["bytes"] + " 字节", status["statusbar"], status)
+        self.assertIn(fields["bytes"] + " bytes", status["statusbar"], status)
         self.assertIn(self.cli_sha, status["statusbar"], status)
 
     def test_the_menu_item_goes_through_the_same_command_with_an_injected_answer(self):
@@ -386,14 +386,14 @@ class FailurePathsTest(unittest.TestCase):
     def test_without_a_session_is_refused_by_name(self):
         product = work("no-session.vmd")
         proc = run_probe("export-baked-vmd:" + product)
-        step = assert_named_refusal(self, proc, words=("还没有会话",), product=product,
+        step = assert_named_refusal(self, proc, words=("no session yet",), product=product,
                                     source_sha=self.source_sha)
         self.assertEqual(step["state_fields"]["has_session"], "0", step["raw"])
 
     def test_without_a_motion_is_refused_by_name(self):
         product = work("no-motion.vmd")
         proc = run_probe("open-model:" + FIXTURE_MODEL, "export-baked-vmd:" + product)
-        step = assert_named_refusal(self, proc, words=("还没有动作",), product=product,
+        step = assert_named_refusal(self, proc, words=("has no motion yet",), product=product,
                                     source_sha=self.source_sha)
         self.assertEqual(step["state_fields"]["has_model"], "1", step["raw"])
         self.assertEqual(step["state_fields"]["has_motion"], "0", step["raw"])
@@ -404,7 +404,7 @@ class FailurePathsTest(unittest.TestCase):
         product = missing_dir + "/half.vmd"
         proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
                          "export-baked-vmd:" + product)
-        assert_named_refusal(self, proc, words=("目录", "不存在", "不留"), path=product,
+        assert_named_refusal(self, proc, words=("DIRECTORY", "does not exist", "NO half product"), path=product,
                              product=product, source_sha=self.source_sha)
         self.assertFalse(os.path.isdir(absolute(missing_dir)),
                          "这一层不该替人建目录：%s" % missing_dir)
@@ -414,7 +414,7 @@ class FailurePathsTest(unittest.TestCase):
         os.makedirs(absolute(product), exist_ok=True)
         proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
                          "export-baked-vmd:" + product)
-        assert_named_refusal(self, proc, words=("目录", "写不进去"), path=product,
+        assert_named_refusal(self, proc, words=("DIRECTORY", "cannot write"), path=product,
                              source_sha=self.source_sha)
         self.assertTrue(os.path.isdir(absolute(product)), "被拒绝的导出动了那个目录：%s" % product)
         self.assertEqual(os.listdir(absolute(product)), [], "被拒绝的导出往那个目录里写了东西")
@@ -428,7 +428,7 @@ class FailurePathsTest(unittest.TestCase):
         try:
             proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
                              "export-baked-vmd:" + product)
-            step = assert_named_refusal(self, proc, words=("不留半个产物",), path=product,
+            step = assert_named_refusal(self, proc, words=("NO half product is left",), path=product,
                                         source_sha=self.source_sha)
             self.assertEqual(sha256_of(product), before,
                              "被拒绝的导出把原来那个文件改了：%s" % step["raw"])
@@ -443,7 +443,7 @@ class FailurePathsTest(unittest.TestCase):
         proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
                          "export-baked-vmd:",
                          env={"MMDM_FILE_DIALOG_ANSWERS": product})
-        step = assert_named_refusal(self, proc, words=("文件对话框", "目录", "不存在"), path=product,
+        step = assert_named_refusal(self, proc, words=("file dialog", "DIRECTORY", "does not exist"), path=product,
                                     product=product, source_sha=self.source_sha)
         dialogs = [line for line in text_of(proc).splitlines() if line.startswith("[DIALOG]")]
         self.assertEqual(len(dialogs), 1, text_of(proc))
@@ -456,7 +456,7 @@ class FailurePathsTest(unittest.TestCase):
         proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
                          "trigger:mmdm_action_export_baked_vmd",
                          env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
-        step = assert_named_refusal(self, proc, words=("答案队列**空了**", "不许静默当成「用户取消了」"),
+        step = assert_named_refusal(self, proc, words=("is EMPTY", "silently taken for the user cancelling"),
                                     source_sha=self.source_sha)
         self.assertEqual(step["action"], "mmdm_action_export_baked_vmd", step["raw"])
         self.assertEqual(step["log_delta"], "1", step["raw"])
@@ -465,7 +465,8 @@ class FailurePathsTest(unittest.TestCase):
         proc = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION,
                          "trigger:mmdm_action_export_baked_vmd")
         step = assert_named_refusal(self, proc, words=("$MMDM_FILE_DIALOG_ANSWERS", "platform=offscreen",
-                                                       "绝不"), source_sha=self.source_sha)
+                                                       "a modal dialog is NEVER shown"),
+         source_sha=self.source_sha)
         self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
         self.assertEqual(step["log_delta"], "1", step["raw"])
 

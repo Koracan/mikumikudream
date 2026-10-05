@@ -46,13 +46,13 @@ bool parse_float_arg(const std::string &text, float *out) {
 bool write_text_file(const QString &path, const std::string &text, std::string *error) {
     std::ofstream out(path.toStdString(), std::ios::binary | std::ios::trunc);
     if (!out) {
-        *error = "[FAIL] gizmo: 打不开输出文件 '" + path.toStdString() + "'（写不进去）";
+        *error = "[FAIL] gizmo: cannot open the output file '" + path.toStdString() + "' (cannot write into it)";
         return false;
     }
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
     out.flush();
     if (!out) {
-        *error = "[FAIL] gizmo: 写 '" + path.toStdString() + "' 失败（可能盘满 / 只读）";
+        *error = "[FAIL] gizmo: writing '" + path.toStdString() + "' failed (disk full / read-only?)";
         return false;
     }
     return true;
@@ -67,7 +67,7 @@ std::string op_result_line(int index, const GizmoOpResult &result, const std::st
             ? ("bone #" + std::to_string(result.bone) + " '" + result.bone_name + "' via " + result.source +
                " t=" + json::number(result.t))
             : (result.bone >= 0 ? ("bone #" + std::to_string(result.bone) + " '" + result.bone_name + "'")
-                                : std::string("未命中"));
+                                : std::string("miss"));
     std::string line = tag + "op " + std::to_string(index) + " " + result.kind + ": " + pick_text;
     if (!result.transform_sha256.empty()) {
         line += " transform_sha256=" + result.transform_sha256;
@@ -89,7 +89,7 @@ struct Comparison {
 Comparison compare_op_results(const GizmoOpResult &left, const GizmoOpResult &right) {
     Comparison comparison;
     const auto differ = [&](const std::string &field, const std::string &a, const std::string &b) {
-        comparison.difference = field + "：控件=" + a + " 无头=" + b;
+        comparison.difference = field + ": widget=" + a + " headless=" + b;
         return comparison;
     };
     if (left.kind != right.kind) return differ("kind", left.kind, right.kind);
@@ -310,13 +310,13 @@ std::string window_op_line(const GizmoOpResult &result) {
                 (result.handle_hit.hit ? result.handle_hit.handle_name : std::string("-")) + " distance=" +
                 ((result.handle_hit.distance >= 0.0f) ? json::number(result.handle_hit.distance)
                                                       : std::string("null")) +
-                " 像素/容差 " + json::number(result.handle_hit.tolerance_pixels) + "]";
+                " pixels/tolerance " + json::number(result.handle_hit.tolerance_pixels) + "]";
     }
     if (result.upload_after.attempted && result.edit.wrote_edit) {
-        line += " 上传 " + result.upload_before.fingerprint + " -> " + result.upload_after.fingerprint +
-                " 变了=" + std::string(result.upload_changed ? "true" : "false");
+        line += " upload " + result.upload_before.fingerprint + " -> " + result.upload_after.fingerprint +
+                " changed=" + std::string(result.upload_changed ? "true" : "false");
     }
-    if (result.pose_changed) line += " 可见=true";
+    if (result.pose_changed) line += " visible=true";
     return line;
 }
 
@@ -328,7 +328,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     MainWindow window;
     Viewport *viewport = window.viewport();
     if (viewport == nullptr) {
-        std::fprintf(stderr, "[FAIL] gizmo window: 骨架里没有视口控件（shell.h 的 MainWindow::viewport()）\n");
+        std::fprintf(stderr, "[FAIL] gizmo window: the skeleton has no viewport widget (MainWindow::viewport() in shell.h)\n");
         return 1;
     }
     // ★ 后端策略必须在 show() 之前给 ★（QRhiWidget 把声明放进控件树，顶层窗口第一次 show 时按它建）。
@@ -363,7 +363,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     ViewportScene scene = session.assemble_upload_scene(request.frame, request.width, request.height, &scene_error);
     if (!scene.ok) {
         std::fprintf(stderr, "%s\n", scene_error.c_str());
-        std::fprintf(stderr, "[FAIL] gizmo window: 装配不出要上传的那批字节（rc=1）\n");
+        std::fprintf(stderr, "[FAIL] gizmo window: cannot assemble the batch of bytes to upload (rc=1)\n");
         return 1;
     }
     viewport->set_scene(scene);
@@ -372,8 +372,8 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     settle_layout(app, window);
     if (viewport->width() != args.session.width || viewport->height() != args.session.height) {
         std::fprintf(stderr,
-                     "[FAIL] gizmo window: 视口控件的几何钉不住（要求 %dx%d，实际 %dx%d）："
-                     "会话、数据路径与眼见的画面必须说的是同一组像素\n",
+                     "[FAIL] gizmo window: the geometry of the viewport widget cannot be pinned (required %dx%d, actual %dx%d):"
+                     " the session, the data path and the visible picture must speak of one and the same set of pixels\n",
                      args.session.width, args.session.height, viewport->width(), viewport->height());
         return 1;
     }
@@ -384,27 +384,27 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
         const std::string failure =
             (report.attempted || !report.failure.empty())
                 ? report.failure
-                : std::string("[FAIL] gizmo window: initialize() 到超时都没被调用 —— 平台 ") +
+                : std::string("[FAIL] gizmo window: initialize() was never called before the timeout - the top-level window of platform ") +
                       QGuiApplication::platformName().toStdString() +
-                      " 的顶层窗口根本没有 RHI（offscreen 平台插件没有 RhiBasedRendering 能力就是这种）。"
-                      "请求后端 " + rhi_request.name + "（来源 " + rhi_request.source + "）。 " +
+                      " has no RHI at all (that is what an offscreen platform plugin without the RhiBasedRendering capability looks like)."
+                      " requested backend " + rhi_request.name + " (source " + rhi_request.source + "). " +
                       rhi_environment_report();
         std::fprintf(stderr, "%s", failure.c_str());
         if (!failure.empty() && failure.back() != '\n') std::fprintf(stderr, "\n");
         std::fprintf(stderr,
-                     "[FAIL] gizmo window: 后端断言没过 ⇒ 视口**一个像素都没画**、也没有任何上传"
-                     "（rc=1；请求 %s，来源 %s）\n",
+                     "[FAIL] gizmo window: the backend assertion did not hold => the viewport drew NOT ONE PIXEL and there was no upload at all"
+                     " (rc=1; requested %s, source %s)\n",
                      rhi_request.name.c_str(), rhi_request.source.c_str());
         return 1;
     }
 
     std::printf("%s\n", viewport->report().line.c_str());
-    std::printf("[INFO] gizmo window: platform=%s window=%dx%d viewport=%dx%d（控件自己的像素；会话、"
-                "数据路径与画面都用这两个数）投递方式=QtEvent（QApplication::sendEvent）\n",
+    std::printf("[INFO] gizmo window: platform=%s window=%dx%d viewport=%dx%d (the widget's own pixels; the session,"
+                " the data path and the picture all use these two numbers) delivery=QtEvent (QApplication::sendEvent)\n",
                 qPrintable(QGuiApplication::platformName()), window.width(), window.height(), request.width,
                 request.height);
-    std::printf("[INFO] gizmo window: 上传 #%zu 指纹=%s 帧=%d 实例=%zu 顶点 %zu 字节 + 索引 %zu 字节"
-                "（**上传那一刻**按同一批字节算的 sha256）\n",
+    std::printf("[INFO] gizmo window: upload #%zu fingerprint=%s frame=%d instances=%zu vertices %zu bytes + indices %zu bytes"
+    " (the sha256 computed over that same batch of bytes AT THE MOMENT OF UPLOAD)\n",
                 viewport->uploads().size(), viewport->uploads().back().fingerprint.c_str(),
                 viewport->uploads().back().frame, viewport->uploads().back().instances,
                 viewport->uploads().back().vertex_bytes, viewport->uploads().back().index_bytes);
@@ -414,7 +414,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
                                                           QString::fromUtf8("shot-before"));
         if (!shot.ok) {
             std::fprintf(stderr, "%s\n", shot.failure.toStdString().c_str());
-            std::fprintf(stderr, "[FAIL] gizmo window: 编辑之前那张图没落下（rc=1）\n");
+            std::fprintf(stderr, "[FAIL] gizmo window: the image before the edit was not written (rc=1)\n");
             return 1;
         }
         std::printf("%s\n", shot.line.toStdString().c_str());
@@ -437,7 +437,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
             session.assemble_upload_scene(request.frame, request.width, request.height, &next_error);
         if (!next.ok) {
             std::fprintf(stderr, "%s\n", next_error.c_str());
-            std::fprintf(stderr, "[FAIL] gizmo window: op %zu 之后装配不出要上传的那批字节\n", i);
+            std::fprintf(stderr, "[FAIL] gizmo window: after op %zu the batch of bytes to upload cannot be assembled\n", i);
             failed = true;
             continue;
         }
@@ -445,14 +445,14 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
         viewport->set_scene(next);
         if (!wait_for_upload(viewport, uploads_before + 1, app, kWindowWaitMillis)) {
             std::fprintf(stderr,
-                         "[FAIL] gizmo window: op %zu 之后控件**没有**把新的一批字节传上去"
-                         "（上传次数停在 %zu）—— 「画面跟着动」断了（rc=1）\n",
+                         "[FAIL] gizmo window: after op %zu the widget did NOT hand over a new batch of bytes"
+                         " (the upload count stayed at %zu) - that-the-picture-follows is broken (rc=1)\n",
                          i, viewport->uploads().size());
             failed = true;
             continue;
         }
-        std::printf("[INFO] gizmo window: op %zu 之后重新装配 + 重传：上传 #%zu 指纹=%s -> 上传 #%zu 指纹=%s"
-                    "（变了=%s；同一帧、会话重求值之后的那一批）\n",
+        std::printf("[INFO] gizmo window: after op %zu reassembled and re-uploaded: upload #%zu fingerprint=%s -> upload #%zu fingerprint=%s"
+        " (changed=%s; the same frame, the batch after the session was re-evaluated)\n",
                     i, uploads_before, viewport->uploads()[uploads_before - 1].fingerprint.c_str(),
                     viewport->uploads().size(), viewport->uploads().back().fingerprint.c_str(),
                     (viewport->uploads()[uploads_before - 1].fingerprint != viewport->uploads().back().fingerprint)
@@ -474,7 +474,7 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
                                                           QString::fromUtf8("shot"));
         if (!shot.ok) {
             std::fprintf(stderr, "%s\n", shot.failure.toStdString().c_str());
-            std::fprintf(stderr, "[FAIL] gizmo window: 跑完之后那张图没落下（rc=1）\n");
+            std::fprintf(stderr, "[FAIL] gizmo window: the image after the run was not written (rc=1)\n");
             return 1;
         }
         std::printf("%s\n", shot.line.toStdString().c_str());
@@ -485,8 +485,8 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
         if (!fingerprints.empty()) fingerprints += " -> ";
         fingerprints += record.fingerprint;
     }
-    std::printf("[OK] gui gizmo window: platform=%s viewport=%dx%d 上传 %zu 次（指纹 %s；变了=%s）"
-                "ops=%zu 投递失败=%d frames=%d submitted=%d\n",
+    std::printf("[OK] gui gizmo window: platform=%s viewport=%dx%d uploaded %zu times (fingerprint %s; changed=%s)"
+    " ops=%zu delivery failures=%d frames=%d submitted=%d\n",
                 qPrintable(QGuiApplication::platformName()), request.width, request.height,
                 viewport->uploads().size(), fingerprints.c_str(),
                 (viewport->uploads().size() >= 2 && viewport->uploads().front().fingerprint !=
@@ -495,13 +495,13 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
                     : "false",
                 request.ops.size(), viewport->gizmo_events().delivery_failures, viewport->report().frames,
                 viewport->report().frames);
-    std::printf("[INFO] gui gizmo window: 鼠标事件由 Qt 自己投递（sendEvent -> notify -> override）；"
-                "每一次编辑之后上传的那批字节来自**会话当前那一帧的求值结果**"
-                "（gui/viewport_scene.h 的 build_viewport_scene_from_session，与 --viewport-dump 同一份装配）。\n");
+    std::printf("[INFO] gui gizmo window: the mouse events are delivered by Qt itself (sendEvent -> notify -> override);"
+                " the batch of bytes uploaded after each edit comes from the evaluation of the session's CURRENT frame"
+                " (build_viewport_scene_from_session in gui/viewport_scene.h, the same assembly as --viewport-dump).\n");
     std::fflush(stdout);
     std::fflush(stderr);
     if (failed) {
-        std::fprintf(stderr, "[FAIL] gizmo window: 上面逐条点名的那一条没过（rc=1）\n");
+        std::fprintf(stderr, "[FAIL] gizmo window: one of the ones named above did not hold (rc=1)\n");
         return 1;
     }
     return 0;
@@ -520,13 +520,13 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
                 std::fprintf(stderr, "%s\n", error.c_str());
                 return 1;
             }
-            std::printf("[INFO] gizmo dump: JSON 落在 '%s'（schema %s）\n",
+            std::printf("[INFO] gizmo dump: the JSON landed in '%s' (schema %s)\n",
                         args.dump_path.toStdString().c_str(), kGizmoSchema);
         }
         if (!args.ik_graph_out.isEmpty()) {
             if (run.ik_graph_text.empty()) {
-                std::fprintf(stderr, "[FAIL] gizmo dump: --ik-graph-out 点了名要保存约束图，可是这个会话没有图"
-                                     "（没给 --ik-graph）⇒ 一个字节都没写\n");
+                std::fprintf(stderr, "[FAIL] gizmo dump: --ik-graph-out named that the constraint graph is to be saved, but this session has no graph"
+                " (--ik-graph was not given) => not one byte was written\n");
                 return 1;
             }
             std::string graph_write_error;
@@ -534,14 +534,14 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
                 std::fprintf(stderr, "%s\n", graph_write_error.c_str());
                 return 1;
             }
-            std::printf("[INFO] gizmo dump: 会话那份约束图（%zu 字节，sha256=%s）落在 '%s'\n",
+            std::printf("[INFO] gizmo dump: the constraint graph of the session (%zu bytes, sha256=%s) landed in '%s'\n",
                         run.ik_graph_text.size(), run.ik_graph_text_sha256.c_str(),
                         args.ik_graph_out.toStdString().c_str());
         }
         if (!run.ok) {
             std::fprintf(stderr, "[FAIL] gizmo dump: %s\n", run.error.c_str());
-            std::fprintf(stderr, "[FAIL] gizmo dump: 上面点名的那条没过（rc=1；JSON 仍然落盘，"
-                                 "它就是红在哪里的字据）\n");
+            std::fprintf(stderr, "[FAIL] gizmo dump: one of the ones named above did not hold (rc=1; the JSON still landed on disk,"
+                                 " it is the written evidence of where the red is)\n");
             return 1;
         }
         std::printf("[OK] gui gizmo dump: model='%s' frame=%d/%d..%d viewport=%dx%d ops=%d "
@@ -563,7 +563,7 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     settle_layout(app, window);
     Viewport *viewport = window.viewport();
     if (viewport == nullptr) {
-        std::fprintf(stderr, "[FAIL] gizmo probe: 骨架里没有视口控件（shell.h 的 MainWindow::viewport()）\n");
+        std::fprintf(stderr, "[FAIL] gizmo probe: the skeleton has no viewport widget (MainWindow::viewport() in shell.h)\n");
         return 1;
     }
 
@@ -573,8 +573,8 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
     settle_layout(app, window);
     if (viewport->width() != args.session.width || viewport->height() != args.session.height) {
         std::fprintf(stderr,
-                     "[FAIL] gizmo probe: 视口控件的几何钉不住（要求 %dx%d，实际 %dx%d）："
-                     "GUI 路径与无头孪生会喂不同的像素，这条对账就没有意义了\n",
+                     "[FAIL] gizmo probe: the geometry of the viewport widget cannot be pinned (required %dx%d, actual %dx%d):"
+                     " the GUI path and the headless twin would be fed different pixels and this reconciliation would be meaningless\n",
                      args.session.width, args.session.height, viewport->width(), viewport->height());
         return 1;
     }
@@ -595,52 +595,52 @@ int run_gizmo_mode(const GizmoArgs &args, int argc, char **argv) {
 
     const GizmoRun twin = run_gizmo_session(request);
     if (!twin.ok && twin.results.empty()) {
-        std::fprintf(stderr, "[FAIL] gizmo probe: 无头孪生跑不起来：%s\n", twin.error.c_str());
+        std::fprintf(stderr, "[FAIL] gizmo probe: the headless twin does not run: %s\n", twin.error.c_str());
         return 1;
     }
 
-    std::printf("[INFO] gizmo probe: platform=%s window=%dx%d viewport=%dx%d（控件自己的像素；"
-                "会话与孪生都用这两个数）控件这一路喂了 %d 个鼠标事件\n",
+    std::printf("[INFO] gizmo probe: platform=%s window=%dx%d viewport=%dx%d (the widget's own pixels;"
+                " the session and the twin both use these two numbers) the widget path was fed %d mouse events\n",
                 qPrintable(QGuiApplication::platformName()), window.width(), window.height(),
                 request.width, request.height, viewport->gizmo_events().events);
     const Viewport::GizmoEvents &events = viewport->gizmo_events();
-    std::printf("[INFO] gizmo probe: 控件留下的事件字据（最近一次鼠标事件的三份结果）："
-                "press(ok=%d picked=%d bone=%d) move(ok=%d) release(ok=%d) events=%d\n",
+    std::printf("[INFO] gizmo probe: the event evidence left by the widget (three results of the most recent mouse event):"
+                " press(ok=%d picked=%d bone=%d) move(ok=%d) release(ok=%d) events=%d\n",
                 events.press.ok ? 1 : 0, events.press.picked ? 1 : 0, events.press.bone,
                 events.move.ok ? 1 : 0, events.release.ok ? 1 : 0, events.events);
-    std::printf("[INFO] gizmo probe: —— 控件这一路（deliver_gizmo_mouse -> mousePressEvent/Move/Release）——\n");
+    std::printf("[INFO] gizmo probe: - the widget path (deliver_gizmo_mouse -> mousePressEvent/Move/Release) -\n");
     print_op_results("gizmo probe widget | ", widget_results);
-    std::printf("[INFO] gizmo probe: —— 无头孪生（同一个 GizmoSession 实现、同一组像素）——\n");
+    std::printf("[INFO] gizmo probe: - the headless twin (the same GizmoSession implementation, the same set of pixels) -\n");
     print_op_results("gizmo probe twin   | ", twin.results);
 
     const std::size_t count = widget_results.size() < twin.results.size() ? widget_results.size()
                                                                          : twin.results.size();
     if (widget_results.size() != twin.results.size()) {
-        std::fprintf(stderr, "[FAIL] gizmo probe: 两条路的 op 条数不同（控件 %d / 无头 %d）\n",
+        std::fprintf(stderr, "[FAIL] gizmo probe: the two paths have a different number of ops (widget %d / headless %d)\n",
                      static_cast<int>(widget_results.size()), static_cast<int>(twin.results.size()));
         return 1;
     }
     for (std::size_t i = 0; i < count; i++) {
         const Comparison comparison = compare_op_results(widget_results[i], twin.results[i]);
         if (!comparison.same) {
-            std::fprintf(stderr, "[FAIL] gizmo probe: 第 %d 个 op 两路**不是**同一个结果 —— %s\n",
+            std::fprintf(stderr, "[FAIL] gizmo probe: the %d-th op is NOT the same result on the two paths - %s\n",
                          static_cast<int>(i), comparison.difference.c_str());
-            std::fprintf(stderr, "[FAIL] gizmo probe: 控件这一路 print=%s\n",
+            std::fprintf(stderr, "[FAIL] gizmo probe: the widget path print=%s\n",
                          op_result_line(static_cast<int>(i), widget_results[i], "gizmo probe widget | ").c_str());
-            std::fprintf(stderr, "[FAIL] gizmo probe: 无头这一路 print=%s\n",
+            std::fprintf(stderr, "[FAIL] gizmo probe: the headless path print=%s\n",
                          op_result_line(static_cast<int>(i), twin.results[i], "gizmo probe twin   | ").c_str());
             return 1;
         }
     }
     for (const GizmoOpResult &result : widget_results) {
         if (!result.ok) {
-            std::fprintf(stderr, "[FAIL] gizmo probe: 控件这一路第 %d 个 op 自己就失败了：%s\n", result.index,
+            std::fprintf(stderr, "[FAIL] gizmo probe: the %d-th op on the widget path failed on its own: %s\n", result.index,
                          result.error.c_str());
             return 1;
         }
     }
-    std::printf("[OK] gui gizmo probe: 无头 == GUI（%d 个 op 的 transform 指纹 + 判定 + 写回结论逐位相同；"
-                "控件这一路真的喂了 %d 个鼠标事件）same=true\n",
+    std::printf("[OK] gui gizmo probe: headless == GUI (the transform fingerprints + verdicts + write-back conclusions of %d ops are bit-for-bit identical;"
+                " the widget path really was fed %d mouse events) same=true\n",
                 static_cast<int>(count), viewport->gizmo_events().events);
     std::fflush(stdout);
     return 0;

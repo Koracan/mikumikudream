@@ -1024,7 +1024,7 @@ PHYSICS_LINE = re.compile(
     r"pose_sha256=(?P<pose_sha256>\S+) vertex_sha256=(?P<vertex_sha256>\S+)$")
 
 #: 「关于」框里那一格结论的原话（人看得见的那一侧）。
-ADVANCED_TEXT = "真的推进了 substep="
+ADVANCED_TEXT = "really advanced substep="
 
 STATE_FRAME = 20
 STATE_FINGERPRINTS = ("world_sha256", "bone_sha256", "pose_sha256", "vertex_sha256")

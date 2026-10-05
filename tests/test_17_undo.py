@@ -524,9 +524,9 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
         self.assertIsNotNone(data2)
         failing = op_of(data2, 1)
         self.assertFalse(failing["ok"], "注入之后撤销还是绿的：%r" % (failing,))
-        self.assertIn("绕过了唯一的写回缝", failing["error"], failing["error"])
+        self.assertIn("bypassed the only write-back seam", failing["error"], failing["error"])
         self.assertIn("motion_restore_record", failing["error"], failing["error"])
-        self.assertIn("编辑数据变了", failing["error"], failing["error"])
+        self.assertIn("the edit data CHANGED", failing["error"], failing["error"])
         print("[t17] 判据4 注入 $MMDM_RESTORE_BYPASS=direct-write ⇒ rc=1 + 点名：%s"
               % failing["error"][:120])
 
@@ -605,7 +605,7 @@ class ScrubDoesNotTouchTheStackTest(UndoCase):
                                    env={"MMDM_TIMELINE_WRITE_EDIT": "2"})
         self.assertEqual(proc.returncode, 1, "注入之后没有判红：%s" % text_of(proc))
         self.assertFalse(data["edit_unchanged"], "注入写了一个键，摘要却没变")
-        self.assertIn("擦洗**写进了编辑数据**", data["error"] + text_of(proc),
+        self.assertIn("the scrub WROTE EDIT DATA", data["error"] + text_of(proc),
                       data["error"])
         self.assertEqual(data["undo_depth"], 0, "直接写那条路居然进了撤销栈")
         self.assertEqual(data["undo_record_calls"], 0, "直接写那条路居然调了 record()")
@@ -716,7 +716,7 @@ class AppendixTest(UndoCase):
         self.assertEqual(proc2.returncode, 1, text_of(proc2))
         first = op_of(data2, 0)
         self.assertFalse(first["ok"], "新会话里居然有东西可撤销：%r" % (first,))
-        self.assertIn("没有可撤销的一步", first["undo_problem"], first["undo_problem"])
+        self.assertIn("there is nothing to ", first["undo_problem"], first["undo_problem"])
         self.assertEqual(first["undo_depth"], 0, "新会话的栈不是空的（历史跨会话了？）")
         self.assertEqual(first["undo_cursor"], 0)
         self.assertEqual(first["undo_top"], "")

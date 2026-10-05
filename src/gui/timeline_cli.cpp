@@ -53,13 +53,13 @@ bool write_text_file(const QString &path, const std::string &text, std::string *
     const QString absolute = QFileInfo(path).absoluteFilePath();
     std::ofstream out(absolute.toStdString(), std::ios::binary | std::ios::trunc);
     if (!out) {
-        *error = "[FAIL] timeline: 打不开输出文件 '" + absolute.toStdString() + "'（写不进去）";
+        *error = "[FAIL] timeline: cannot open the output file '" + absolute.toStdString() + "' (cannot write into it)";
         return false;
     }
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
     out.flush();
     if (!out) {
-        *error = "[FAIL] timeline: 写 '" + absolute.toStdString() + "' 失败（可能盘满 / 只读）";
+        *error = "[FAIL] timeline: writing '" + absolute.toStdString() + "' failed (disk full / read-only?)";
         return false;
     }
     return true;
@@ -312,7 +312,7 @@ WidgetLine find_named(const QMainWindow &window, const char *name, const char *w
     QObject *found = window.findChild<QObject *>(object_name);
     if (found == nullptr) {
         out.line = std::string("[FAIL]   ") + name + " [" + what +
-                   "]: 按 objectName 找不到这个控件（被删了 / 被改名了 / 没挂到窗口这棵树上？）";
+                   "]: cannot find this widget by objectName (it was deleted / it was renamed / it is not attached to the window tree?)";
         return out;
     }
     QString extra;
@@ -340,13 +340,13 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
     const QString report = smoke_report(window);
     if (!report.isEmpty()) {
         std::fprintf(stderr, "%s\n", qPrintable(report));
-        std::fprintf(stderr, "[FAIL] gui timeline probe: 外壳冒烟先红了，探针没有意义（rc=1）\n");
+        std::fprintf(stderr, "[FAIL] gui timeline probe: the shell smoke test went red first, so the probe means nothing (rc=1)\n");
         std::fflush(stderr);
         return 1;
     }
     TimelinePanel *panel = window.timeline();
     if (panel == nullptr) {
-        std::fprintf(stderr, "[FAIL] gui timeline probe: 主窗口里找不到 objectName=mmdm_timeline 的控件\n");
+        std::fprintf(stderr, "[FAIL] gui timeline probe: no widget with objectName=mmdm_timeline in the main window\n");
         return 1;
     }
 
@@ -362,30 +362,30 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
         session = std::make_unique<TimelineSession>();
         if (!session->open(args.request, &error)) {
             std::fprintf(stderr, "%s\n", error.c_str());
-            std::fprintf(stderr, "[FAIL] gui timeline probe: 会话起不来（见上面点名，rc=1）\n");
+            std::fprintf(stderr, "[FAIL] gui timeline probe: the session does not come up (see the naming above, rc=1)\n");
             std::fflush(stderr);
             return 1;
         }
         const TimelineRun &meta = session->meta();
         panel->attach_session(session.get(), meta.start_frame, meta.end_frame,
                               static_cast<int>(script.front()));
-        std::printf("[INFO] gui timeline probe: 会话已装载（model='%s' frames %d..%d profile=%s "
-                    "frame_cache=%s）\n",
+        std::printf("[INFO] gui timeline probe: the session is loaded (model='%s' frames %d..%d profile=%s "
+                    "frame_cache=%s)\n",
                     meta.model_name.c_str(), meta.start_frame, meta.end_frame, meta.profile.c_str(),
                     meta.frame_cache ? "on" : "off");
     } else {
         panel->set_range(args.request.start_frame,
                          args.request.end_frame >= 0 ? args.request.end_frame : args.request.start_frame);
-        std::printf("[INFO] gui timeline probe: 没有 --model 也没有 --project-load ⇒ 只验控件的游标与播放"
-                    "逻辑（帧号与时刻照样是真的）\n");
+        std::printf("[INFO] gui timeline probe: neither --model nor --project-load => only the widget cursor and the play"
+        " logic are judged (the frame number and the time are still real)\n");
     }
     const std::vector<std::pair<std::string, std::string>> widgets = {
-        {"mmdm_timeline", "时间轴控件（票 13 的占位在这里被换成真的）"},
-        {TimelinePanel::kPlayName, "播放/暂停按钮"},
-        {TimelinePanel::kSliderName, "逐帧擦洗滑块"},
-        {TimelinePanel::kFrameName, "帧号标签"},
-        {TimelinePanel::kTimeName, "时刻标签（帧号 -> 秒的有理数映射）"},
-        {TimelinePanel::kDataName, "数据行（帧号 / cache / 指纹）"},
+        {"mmdm_timeline", "the timeline widget (the placeholder here was replaced by a real one)"},
+        {TimelinePanel::kPlayName, "the play/pause button"},
+        {TimelinePanel::kSliderName, "the frame-by-frame scrub slider"},
+        {TimelinePanel::kFrameName, "the frame number label"},
+        {TimelinePanel::kTimeName, "the time label (the rational mapping frame number -> seconds)"},
+        {TimelinePanel::kDataName, "the data line (frame number / cache / fingerprint)"},
     };
     int missing = 0;
     for (const auto &entry : widgets) {
@@ -394,15 +394,15 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
         if (!line.ok) missing++;
     }
     if (missing != 0) {
-        std::fprintf(stderr, "[FAIL] gui timeline probe: %d/%zu 个时间轴子控件没通过（rc=1）\n", missing,
+        std::fprintf(stderr, "[FAIL] gui timeline probe: %d/%zu timeline sub-widgets did not pass (rc=1)\n", missing,
                      widgets.size());
         std::fflush(stderr);
         return 1;
     }
 
-    std::printf("[INFO] gui timeline probe: 下面逐条给出每一步**实际显示的数据**（每行就是这一步面板上"
-                "真的写着的东西；期望值由外面的测试判，探针只报事实）\n");
-    std::printf("[STEP] 开场（附上会话时就已经擦到脚本第一帧）\n");
+    std::printf("[INFO] gui timeline probe: below, step by step, the data ACTUALLY DISPLAYED (each line is what the panel really says"
+    " at that step; the expected values are judged by the tests outside, the probe only reports facts)\n");
+    std::printf("[STEP] opening (with a session attached the cursor is already scrubbed to the first frame of the script)\n");
     std::printf("%s\n", qPrintable(panel->report_line()));
     std::printf("[STEP] set_frame(%d)\n", static_cast<int>(script.front()));
     panel->set_frame(static_cast<int>(script.front()));
@@ -423,20 +423,20 @@ int run_probe(const TimelineArgs &args, int argc, char **argv) {
     std::printf("[STEP] pause()\n");
     panel->pause();
     std::printf("%s\n", qPrintable(panel->report_line()));
-    std::printf("[STEP] tick()（暂停之后必须**不**推进）\n");
+    std::printf("[STEP] tick() (after a pause it must NOT advance)\n");
     panel->tick();
     std::printf("%s\n", qPrintable(panel->report_line()));
-    std::printf("[STEP] set_frame(%d)（回到起点）\n", static_cast<int>(script.front()));
+    std::printf("[STEP] set_frame(%d) (back to the start)\n", static_cast<int>(script.front()));
     panel->set_frame(static_cast<int>(script.front()));
     std::printf("%s\n", qPrintable(panel->report_line()));
 
     if (session != nullptr) {
-        std::printf("[INFO] gui timeline probe: 会话侧 evaluation=%lld cache hits=%lld misses=%lld "
-                    "rewinds=%lld（控件只读会话，一次写路径都没有）\n",
+        std::printf("[INFO] gui timeline probe: on the session side evaluation=%lld cache hits=%lld misses=%lld "
+                    "rewinds=%lld (the widget only reads the session, it has not a single write path)\n",
                     session->evaluations(), session->cache_hits(), session->cache_misses(),
                     session->rewinds());
     }
-    std::printf("[OK] gui timeline probe: 控件这半按 objectName 全在，游标/播放暂停/擦洗都跑过了（rc=0）\n");
+    std::printf("[OK] gui timeline probe: the widget half is all present by objectName, cursor / play-pause / scrub have all been exercised (rc=0)\n");
     std::fflush(stdout);
     return 0;
 }
@@ -446,7 +446,7 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
     MainWindow window;
     TimelinePanel *panel = window.timeline();
     if (panel == nullptr) {
-        std::fprintf(stderr, "[FAIL] gui timeline window: 主窗口里找不到 objectName=mmdm_timeline 的控件\n");
+        std::fprintf(stderr, "[FAIL] gui timeline window: no widget with objectName=mmdm_timeline in the main window\n");
         return 1;
     }
     std::unique_ptr<TimelineSession> session;
@@ -457,7 +457,7 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
         session = std::make_unique<TimelineSession>();
         if (!session->open(args.request, &error)) {
             std::fprintf(stderr, "%s\n", error.c_str());
-            std::fprintf(stderr, "[FAIL] gui timeline window: 会话起不来（见上面点名，rc=1）\n");
+            std::fprintf(stderr, "[FAIL] gui timeline window: the session does not come up (see the naming above, rc=1)\n");
             std::fflush(stderr);
             return 1;
         }
@@ -470,7 +470,7 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
                     meta.profile_origin.c_str(), meta.substeps);
     } else {
         panel->set_range(args.request.start_frame, args.request.start_frame);
-        std::printf("[INFO] gui timeline window: 没有 --model 也没有 --project-load ⇒ 只有游标\n");
+        std::printf("[INFO] gui timeline window: neither --model nor --project-load => the cursor only\n");
     }
     window.show();
     settle(app);
@@ -484,12 +484,12 @@ int run_window_mode(const TimelineArgs &args, int argc, char **argv) {
         const ScreenshotOutcome shot = capture_screenshot(window, request);
         if (!shot.ok) {
             std::fprintf(stderr, "%s\n", qPrintable(shot.failure));
-            std::fprintf(stderr, "[FAIL] gui timeline window: 截图失败（窗口本身是好的，见上一行）\n");
+            std::fprintf(stderr, "[FAIL] gui timeline window: the screenshot failed (the window itself is fine, see the previous line)\n");
             return 1;
         }
         std::printf("%s\n", qPrintable(shot.line));
-        std::printf("[INFO] 这不是验收（验收 = timeline_dump / timeline_probe 两个入口）：这张 PNG 只用来"
-                    "「看起来对」地核对时间轴控件。\n");
+        std::printf("[INFO] this is not acceptance (acceptance = the timeline_dump / timeline_probe entries): this PNG is only for"
+        " checking that the timeline widget looks right.\n");
         std::fflush(stdout);
         return 0;
     }
@@ -615,8 +615,8 @@ int run_timeline_mode(const TimelineArgs &args, int argc, char **argv) {
         std::printf("%s", timeline_run_summary(run).c_str());
         if (!run.ok) {
             std::fprintf(stderr, "%s\n", run.error.c_str());
-            std::fprintf(stderr, "[FAIL] gui timeline dump: 上面点名的那条不变量没过（rc=1；JSON 仍然落在 %s，"
-                                 "它就是红在哪里的字据）\n",
+            std::fprintf(stderr, "[FAIL] gui timeline dump: the invariant named above did not hold (rc=1; the JSON still landed in %s,"
+                                 " it is the written evidence of where the red is)\n",
                          native(args.dump_path).c_str());
             std::fflush(stderr);
             return 1;
@@ -630,15 +630,15 @@ int run_timeline_mode(const TimelineArgs &args, int argc, char **argv) {
                     run.end_frame, run.fps, run.samples.size(), run.evaluations, run.cache_hits,
                     run.cache_misses, run.rewinds, run.frame_cache ? "on" : "off",
                     run.edit_unchanged ? "true" : "false", run.edit_records_after, json.size());
-        std::printf("[INFO] gui timeline dump: 最后一个请求 frame=%d fingerprint=%s bone=%s vertex=%s "
-                    "cache=%s（这三条指纹就是「它实际会拿去显示的那份数据」）\n",
+        std::printf("[INFO] gui timeline dump: the last request frame=%d fingerprint=%s bone=%s vertex=%s "
+                    "cache=%s (those three fingerprints are the data it will actually display)\n",
                     static_cast<int>(last.frame), last.frames.fingerprint.c_str(),
                     last.frames.bone_sha256.c_str(), last.frames.vertex_sha256.c_str(), last.cache.c_str());
-        std::printf("[INFO] gui timeline dump: 帧号 -> 时刻 = 帧号/%d（有理数，绝不做浮点累加）；"
-                    "越界/坏参数一律点名，不静默夹取。\n",
+        std::printf("[INFO] gui timeline dump: frame number -> time = frame number/%d (an exact rational, never a floating point accumulation);"
+                    " out of range and bad parameters are always named, never silently clamped.\n",
                     run.fps);
-        std::printf("[INFO] gui timeline dump: 会话相机：camera_track_source=%s camera_keyframes=%zu "
-                    "camera_aspect=%s；最后一个请求 frame=%d source=%s from_track=%s eye=(%s, %s, %s) "
+        std::printf("[INFO] gui timeline dump: session camera: camera_track_source=%s camera_keyframes=%zu "
+                    "camera_aspect=%s; the last request frame=%d source=%s from_track=%s eye=(%s, %s, %s) "
                     "camera_matrix_sha256=%s\n",
                     run.camera_track_source.empty() ? "<none>" : run.camera_track_source.c_str(),
                     run.camera_keyframes, json::number(run.camera_aspect).c_str(),

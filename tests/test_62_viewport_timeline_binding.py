@@ -435,7 +435,7 @@ class ScrubbingTest(ProbeCase):
         self.assertEqual(play_time["frame"], "8", play_time["raw"])
         self.assertEqual(play_time["playing"], "0", play_time["raw"])
         step = steps(proc)[3]
-        self.assertIn("3 个滴答", step["message"], step["raw"])
+        self.assertIn("3 ticks", step["message"], step["raw"])
         self.assertIn("5 -> 8", step["message"], step["raw"])
         self.assertNotEqual(viewports(proc)[2]["conclusion_upload"], play_view["conclusion_upload"],
                             play_view["raw"])
@@ -509,8 +509,8 @@ class EditReassemblyTest(ProbeCase):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         step, viewport, _ = self.assert_viewport_and_timeline_invariant(
             proc, 3, previous=viewports(proc)[2])
-        self.assertIn("装配：会话第 6 帧", step["message"], step["raw"])
-        self.assertIn("视口 %sx%s" % (viewport["width"], viewport["height"]), step["message"],
+        self.assertIn("assembly: session frame 6", step["message"], step["raw"])
+        self.assertIn("viewport %sx%s" % (viewport["width"], viewport["height"]), step["message"],
                       step["raw"])
         self.assertEqual(viewport["conclusion_upload"], viewports(proc)[2]["conclusion_upload"],
                          viewport["raw"])
@@ -522,7 +522,7 @@ class FailurePathTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step, viewport, _ = self.assert_viewport_and_timeline_invariant(
-            proc, 0, ok=False, status="refused", words=("装配", "还没有会话"),
+            proc, 0, ok=False, status="refused", words=("assembly", "no session yet"),
             scene_upload="-", timeline_has_session=False)
         self.assertEqual(step["command"], "assemble_viewport", step["raw"])
         self.assertEqual(viewport["conclusion_upload"], "-", viewport["raw"])
@@ -532,7 +532,7 @@ class FailurePathTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assert_viewport_and_timeline_invariant(
-            proc, 2, ok=False, status="refused", words=("还没有会话",), previous=viewports(proc)[1],
+            proc, 2, ok=False, status="refused", words=("no session yet",), previous=viewports(proc)[1],
             scene_upload="-", timeline_has_session=False)
 
     def test_a_frame_out_of_range_is_refused_by_name(self):
@@ -541,7 +541,7 @@ class FailurePathTest(ProbeCase):
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assert_viewport_and_timeline_invariant(
             proc, 2, ok=False, status="refused",
-            words=("第 %d 帧不在" % (FIXTURE_END + 1), "[0, %d]" % FIXTURE_END),
+            words=("frame %d is not in" % (FIXTURE_END + 1), "[0, %d]" % FIXTURE_END),
             previous=viewports(proc)[1])
         self.assertEqual(viewports(proc)[2]["session_frame"], "0", viewports(proc)[2]["raw"])
 
@@ -550,7 +550,7 @@ class FailurePathTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         self.assert_viewport_and_timeline_invariant(
-            proc, 0, ok=False, status="refused", words=("播放", "还没有会话"))
+            proc, 0, ok=False, status="refused", words=("play", "no session yet"))
 
     def test_asking_for_the_real_upload_ledger_offscreen_is_refused_by_name(self):
         proc = run_probe(*(FIXTURE + ["frame:5", "ledger"]))
@@ -558,7 +558,8 @@ class FailurePathTest(ProbeCase):
         self.assertNotEqual(proc.returncode, 0, blob)
         step, viewport, _ = self.assert_viewport_and_timeline_invariant(
             proc, 3, ok=False, status="refused",
-            words=("要**真窗口**", "offscreen", "一次上传都不会发生", "空账本**不是**绿"),
+            words=("needs a REAL WINDOW", "offscreen", "NOT ONE upload happens",
+                             "An empty ledger is NOT green"),
             previous=viewports(proc)[2], ledger="unavailable(offscreen)")
         self.assertEqual(viewport["uploads"], "0", viewport["raw"])
         self.assertEqual(step["command"], "upload_ledger", step["raw"])
@@ -596,9 +597,9 @@ class RealWindowUploadTest(ProbeCase):
                             % viewports(proc)[2]["raw"])
         ledger_step = steps(proc)[3]
         self.assertEqual(ledger_step["ok"], "1", ledger_step["raw"])
-        self.assertIn("**真的**上传了", ledger_step["message"], ledger_step["raw"])
+        self.assertIn("really uploaded", ledger_step["message"], ledger_step["raw"])
         self.assertIn("platform=windows", ledger_step["message"], ledger_step["raw"])
-        self.assertEqual(ledger_step["message"].split("上传了 ")[1].split(" 次")[0],
+        self.assertEqual(ledger_step["message"].split("really uploaded ")[1].split(" times")[0],
                          viewports(proc)[3]["uploads"], ledger_step["raw"])
         self.assert_viewport_and_timeline_invariant(proc, 5, ledger="real", scene_upload="-",
                                                     timeline_has_session=False)
@@ -633,7 +634,7 @@ class ContractTest(ProbeCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=15/15", blob)
-        self.assertIn("尺寸+可见性检查 8 个", blob)
+        self.assertIn("size + visibility checked on 8 of them", blob)
         self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
 
     def test_the_action_list_is_untouched(self):
@@ -645,7 +646,7 @@ class ContractTest(ProbeCase):
         self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
         self.assertEqual(found["mmdm_action_export_baked_vmd"]["ticket"], "0",
                          found["mmdm_action_export_baked_vmd"])
-        self.assertNotIn("这一票还没做（票 05）", blob, blob)
+        self.assertNotIn("this is not implemented yet (ticket 05)", blob, blob)
         names = [action["objectName"] for action in found.values()]
         for op_name in ("assemble", "ledger", "play"):
             self.assertNotIn(op_name, names, names)
@@ -656,7 +657,7 @@ class ContractTest(ProbeCase):
         refused = run_gui("window_probe", "--op", "no-such-op:text")
         blob = text_of(refused)
         self.assertEqual(refused.returncode, 2, blob)
-        for word in ("assemble", "ledger", "play:<滴答数>"):
+        for word in ("assemble", "ledger", "play:<tick count>"):
             self.assertIn(word, blob, "未知 op 的报错里要给出**完整**语法：%s" % blob)
         helped = run_gui("--help")
         self.assertEqual(helped.returncode, 0, text_of(helped))

@@ -128,15 +128,15 @@ Check check_key_widget(const QMainWindow& window, const KeyWidget& key) {
     QObject* found = window.findChild<QObject*>(name);
     if (found == nullptr) {
         check.line = failure(name, what,
-                             QString::fromUtf8("按 objectName 找不到这个控件"
-                                               "（findChild 返回 null：被删了 / 被改名了 / "
-                                               "没挂到窗口这棵树上？）"));
+                             QString::fromUtf8("cannot find this widget by objectName"
+                             " (findChild returned null: it was deleted / it was renamed / "
+                                               "it is not attached to the window tree?)"));
         return check;
     }
     if (key.kind == KeyKind::Node) {
         if (QMenuBar* bar = qobject_cast<QMenuBar*>(found)) {
             if (bar->actions().isEmpty()) {
-                check.line = failure(name, what, QString::fromUtf8("菜单栏上一个菜单都没有"));
+                check.line = failure(name, what, QString::fromUtf8("the menu bar has not a single menu"));
                 return check;
             }
             check.ok = true;
@@ -147,12 +147,12 @@ Check check_key_widget(const QMainWindow& window, const KeyWidget& key) {
         QMenu* menu = qobject_cast<QMenu*>(found);
         if (menu == nullptr) {
             check.line = failure(name, what,
-                                 QString::fromUtf8("有同名对象，但它既不是 QMenuBar 也不是 QMenu"));
+                                 QString::fromUtf8("there is an object with the same name, but it is neither a QMenuBar nor a QMenu"));
             return check;
         }
         if (menu->actions().isEmpty()) {
             check.line = failure(name, what,
-                                 QString::fromUtf8("菜单是空的（0 个菜单项）—— objectName 在，但没有任何内容"));
+                                 QString::fromUtf8("the menu is empty (0 items) - the objectName is there but there is no content"));
             return check;
         }
         check.ok = true;
@@ -162,7 +162,7 @@ Check check_key_widget(const QMainWindow& window, const KeyWidget& key) {
     }
     QWidget* widget = qobject_cast<QWidget*>(found);
     if (widget == nullptr) {
-        check.line = failure(name, what, QString::fromUtf8("有同名对象，但它不是 QWidget"));
+        check.line = failure(name, what, QString::fromUtf8("there is an object with the same name, but it is not a QWidget"));
         return check;
     }
     //   默认隐藏的面板：契约是「在树上**且此刻不亮**」。它亮着不是缺陷（用户开了它），
@@ -170,8 +170,8 @@ Check check_key_widget(const QMainWindow& window, const KeyWidget& key) {
     if (key.kind == KeyKind::HiddenPanel) {
         if (widget->isVisible()) {
             check.line = failure(name, what,
-                                 QString::fromUtf8("默认隐藏的面板此刻**亮着** —— 窗口一建起来就把它"
-                                                   "点亮了（View 菜单那一项的初值错了？）"));
+                                 QString::fromUtf8("a panel that is hidden by default is VISIBLE right now - the window lit it up"
+                                 " as soon as it was built (is the initial value of that View menu item wrong?)"));
             return check;
         }
         check.ok = true;
@@ -181,20 +181,20 @@ Check check_key_widget(const QMainWindow& window, const KeyWidget& key) {
     }
     if (!widget->isVisible()) {
         check.line = failure(name, what,
-                             QString::fromUtf8("控件在树上但**不可见**（show() 没带上它 / 它被 hide 了？）"));
+                             QString::fromUtf8("the widget is in the tree but NOT visible (show() did not include it / was it hidden?)"));
         return check;
     }
     if (widget->width() <= 0 || widget->height() <= 0) {
         check.line = failure(name, what,
-                             QString::fromUtf8("尺寸 %1x%2（要求非零：布局没把它放进去？）")
+                             QString::fromUtf8("size %1x%2 (non-zero required: the layout did not place it?)")
                                  .arg(widget->width()).arg(widget->height()));
         return check;
     }
     if (!managed_by_parent_layout(widget)) {
         check.line = failure(name, what,
-                             QString::fromUtf8("不在父控件的布局里（有 parent ≠ 进了布局："
-                                               "Qt 会给这种子控件一个默认几何，看起来又有尺寸又可见，"
-                                               "但真窗口里它不在该在的位置上）"));
+                             QString::fromUtf8("not in the layout of its parent widget (having a parent is not the same as being laid out:"
+                                               " Qt gives such a child widget a default geometry, so it looks like it has a size and is visible,"
+                                               " but in a real window it is not where it should be)"));
         return check;
     }
     check.ok = true;
@@ -208,24 +208,24 @@ Check check_key_widget(const QMainWindow& window, const KeyWidget& key) {
 
 const QVector<KeyWidget>& key_widgets() {
     static const QVector<KeyWidget> keys = {
-        {"mmdm_menubar", KeyKind::Node, "菜单栏"},
-        {"mmdm_menu_file", KeyKind::Node, "File 菜单"},
-        {"mmdm_menu_edit", KeyKind::Node, "Edit 菜单"},
-        {"mmdm_menu_view", KeyKind::Node, "View 菜单"},
-        {"mmdm_menu_help", KeyKind::Node, "Help 菜单（票面要求：必须有帮助菜单）"},
-        {"mmdm_central", KeyKind::Widget, "中央区"},
-        {"mmdm_viewport", KeyKind::Widget, "视口占位"},
-        {"mmdm_timeline", KeyKind::Widget, "时间轴（票 15：帧号/时刻/擦洗/播放）"},
-        {"mmdm_dock_outliner", KeyKind::Widget, "面板：大纲（dock）"},
-        {"mmdm_outliner_tree", KeyKind::Widget, "面板内容：大纲树"},
-        {"mmdm_dock_properties", KeyKind::Widget, "面板：属性（dock）"},
-        {"mmdm_properties_body", KeyKind::Widget, "面板内容：属性体"},
-        {"mmdm_statusbar", KeyKind::Widget, "状态栏"},
+        {"mmdm_menubar", KeyKind::Node, "menu bar"},
+        {"mmdm_menu_file", KeyKind::Node, "File menu"},
+        {"mmdm_menu_edit", KeyKind::Node, "Edit menu"},
+        {"mmdm_menu_view", KeyKind::Node, "View menu"},
+        {"mmdm_menu_help", KeyKind::Node, "Help menu (the ticket requires a help menu)"},
+        {"mmdm_central", KeyKind::Widget, "central area"},
+        {"mmdm_viewport", KeyKind::Widget, "viewport placeholder"},
+        {"mmdm_timeline", KeyKind::Widget, "timeline (frame number / time / scrub / play)"},
+        {"mmdm_dock_outliner", KeyKind::Widget, "panel: outliner (dock)"},
+        {"mmdm_outliner_tree", KeyKind::Widget, "panel content: the outliner tree"},
+        {"mmdm_dock_properties", KeyKind::Widget, "panel: properties (dock)"},
+        {"mmdm_properties_body", KeyKind::Widget, "panel content: the properties body"},
+        {"mmdm_statusbar", KeyKind::Widget, "status bar"},
         //   Python 控制台：默认**隐藏**的可停靠面板（View 菜单开合）。它进这张表是因为它必须
         //   按 objectName 可认；HiddenPanel 那一档判的是「在树上**且此刻不亮**」—— 默认隐藏
         //   本身就是契约，所以它不能按「可见 + 非零尺寸」那一档判（那样它一开就红）。
-        {"mmdm_dock_console", KeyKind::HiddenPanel, "面板：Python 控制台（默认隐藏）"},
-        {"mmdm_console_output", KeyKind::HiddenPanel, "面板内容：控制台的输出"},
+        {"mmdm_dock_console", KeyKind::HiddenPanel, "panel: Python console (hidden by default)"},
+        {"mmdm_console_output", KeyKind::HiddenPanel, "panel content: the console output"},
     };
     return keys;
 }
@@ -485,7 +485,7 @@ void MainWindow::run_named_action(const QString& name) {
         missing.action = name.toStdString();
         missing.command = name.toStdString();
         missing.status = "refused";
-        missing.message = "菜单动作 " + name.toStdString() + " 不在动作清单（app_actions()）里";
+        missing.message = "the menu action " + name.toStdString() + " is not in the action list (app_actions())";
         missing.log_line = "[FAIL] app-session " + missing.message;
         last_outcome_ = missing;
         apply_outcome(last_outcome_);
@@ -520,8 +520,8 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
         case WindowOpKind::Play: {
             if (timeline_ == nullptr) {
                 outcome = session_.refuse("playback_ticks", "mmdm_timeline",
-                                          "播放：这个窗口里没有时间轴控件（骨架里 mmdm_timeline 不见了）——"
-                                          "没有东西可以推");
+                                          "play: this window has no timeline widget (mmdm_timeline is gone from the skeleton) -"
+                                          " there is nothing to advance");
                 break;
             }
             const int from = timeline_->frame();
@@ -547,8 +547,8 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
         case WindowOpKind::ViewMouse: {
             if (viewport_ == nullptr) {
                 outcome = session_.refuse("view_navigation", "mmdm_viewport",
-                                          "视图导航：这个窗口里没有视口控件（骨架里 mmdm_viewport 不见了）"
-                                          "—— 没有地方可点");
+                                          "view navigation: this window has no viewport widget (mmdm_viewport is gone from the skeleton)"
+                                          "- there is nowhere to click");
                 break;
             }
             const int before = viewport_->view_navigation_events().events;
@@ -556,11 +556,11 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
             if (viewport_->view_navigation_events().events == before) {
                 std::string failure = viewport_->view_navigation_events().last_failure;
                 if (failure.empty()) {
-                    failure = "视口控件没有把这一次鼠标事件交出去（" +
+                    failure = "the viewport widget did not hand over this mouse event (" +
                               std::string(view_pointer_phase_name(op.view_mouse.phase)) + ":" +
                               std::string(view_pointer_button_name(op.view_mouse.button)) +
-                              "）：没有接线（set_view_navigation_callback）？或者这一次 move 不在一次"
-                              "拖拽里（一次拖拽要从 press 开始）";
+                              "): is it not wired up (set_view_navigation_callback)? or is this move not part of a"
+                              " drag (a drag starts with a press)";
                 }
                 outcome = session_.refuse("view_navigation", "mmdm_viewport", failure);
                 break;
@@ -579,9 +579,9 @@ const AppOutcome& MainWindow::run_window_op(const WindowOp& op) {
             const int rows = outliner_ != nullptr ? outliner_->rows_in_widget() : 0;
             last_outcome_ = session_.refuse(
                 "outline", "mmdm_outliner_tree",
-                "大纲第 " + std::to_string(op.row) + " 行**不存在**（活控件里现在有 " + std::to_string(rows) +
-                    " 行；第 0 行是模型、第 r 行是骨 r-1，会话里的骨数 " +
-                    std::to_string(session_.state().bones) + "）—— 点一行要落在真的那一行上");
+                "outline row " + std::to_string(op.row) + " does NOT exist (the live widget currently has " + std::to_string(rows) +
+                    " rows; row 0 is the model, row r is bone r-1, the session has " +
+                    std::to_string(session_.state().bones) + " bones) - clicking a row has to land on the row that really is there");
             apply_outcome(last_outcome_);
             return last_outcome_;
         }
@@ -619,9 +619,9 @@ void MainWindow::sync_viewport_size() {
         if (!warned) {
             warned = true;
             std::fprintf(stderr,
-                         "[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 已注入：sync_viewport_size() 交出去的是 "
-                         "0x0（视口控件的真几何被故意丢掉）—— 这是**测试注入**，不是正常路径；"
-                         "装配 / 拾取 / --shot 都该**点名拒绝**。\n");
+                         "[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 is injected: what sync_viewport_size() hands over is "
+                         "0x0 (the real geometry of the viewport widget is deliberately dropped) - this is a TEST INJECTION, not a normal path;"
+                         " assembly / picking / --shot must all be a NAMED REFUSAL.\n");
             std::fflush(stderr);
         }
         session_.set_viewport_size(0, 0);
@@ -636,7 +636,7 @@ void MainWindow::sync_viewport_to_session() {
     const AppSession::AppViewport assembly = session_.assemble_viewport();
     viewport_->set_scene(assembly.ok ? assembly.scene : ViewportScene{});
     if (status_ != nullptr && session_.has_session()) {
-        status_->showMessage(QString::fromUtf8(("会话：" + session_.state_text()).c_str()));
+        status_->showMessage(QString::fromUtf8(("session:" + session_.state_text()).c_str()));
     }
     refresh_panels();
 }
@@ -689,15 +689,15 @@ void MainWindow::resizeEvent(QResizeEvent* event) {
 void MainWindow::apply_outcome(const AppOutcome& outcome) {
     if (status_ != nullptr) {
         if (outcome.ok) {
-            std::string text = "会话：" + session_.state_text();
-            if (!outcome.product_summary.empty()) text += "；" + outcome.product_summary;
+            std::string text = "session:" + session_.state_text();
+            if (!outcome.product_summary.empty()) text += "; " + outcome.product_summary;
             if (!outcome.help_payload.empty()) {
-                text += "；Help → " + (outcome.help_kind == "about" ? std::string("关于") : std::string("用法")) +
-                        "：" + one_line(outcome.help_payload);
+                text += "; Help -> " + (outcome.help_kind == "about" ? std::string("about") : std::string("usage")) +
+                        ":" + one_line(outcome.help_payload);
             }
             status_->showMessage(QString::fromUtf8(text.c_str()));
         } else if (!outcome.command.empty()) {
-            const std::string text = "失败：" + outcome.message;
+            const std::string text = "failed: " + outcome.message;
             status_->showMessage(QString::fromUtf8(text.c_str()));
             std::fprintf(stderr, "[FAIL] %s\n", outcome.message.c_str());
             std::fflush(stderr);
@@ -772,7 +772,7 @@ void MainWindow::on_export_progress(const AppExportProgress& event) {
     ++export_feedback_.callbacks;
     if (export_progress_mode_ == "throw" && export_feedback_.callbacks == 5) {
         ++export_feedback_.thrown;
-        throw std::runtime_error("进度回调故意抛异常（$MMDM_EXPORT_PROGRESS=throw）：第 5 条进度事件");
+        throw std::runtime_error("the progress callback deliberately threw ($MMDM_EXPORT_PROGRESS=throw): on the 5th progress event");
     }
     if (progress_ != nullptr) {
         if (event.frame_kind) {
@@ -965,8 +965,8 @@ QString smoke_report(const QMainWindow& window) {
     }
     if (failures.isEmpty()) return QString();
     return QString::fromUtf8(
-               "[FAIL] gui smoke: %1/%2 个关键控件没通过（只按 objectName 找，清单在 "
-               "src/gui/shell.cpp 的 key_widgets()）:\n")
+               "[FAIL] gui smoke: %1/%2 key widgets did not pass (they are found by objectName only; the list is in"
+               " key_widgets() in src/gui/shell.cpp):\n")
                .arg(failures.size()).arg(key_widgets().size())
            + failures.join(QString::fromUtf8("\n"));
 }
@@ -983,8 +983,8 @@ ActionReport action_report(const QMainWindow& window) {
         if (action == nullptr) {
             fields << QString::fromUtf8("found=0");
             lines << QString::fromUtf8("[FAIL] ") + fields.join(QLatin1Char(' ')) +
-                         QString::fromUtf8("：按 objectName 找不到这个菜单项（被删了 / 被改名了 / "
-                                           "没挂到窗口这棵树上？动作清单是 app_actions()）");
+                         QString::fromUtf8(": cannot find this menu item by objectName (it was deleted / it was renamed / "
+                                           "it is not attached to the window tree? the action list is app_actions())");
             ++report.missing;
             continue;
         }
@@ -992,8 +992,8 @@ ActionReport action_report(const QMainWindow& window) {
             fields << QString::fromUtf8("found=1");
             fields << QString::fromUtf8("objectName=%1").arg(action->objectName());
             lines << QString::fromUtf8("[FAIL] ") + fields.join(QLatin1Char(' ')) +
-                         QString::fromUtf8("：这个菜单项不在清单说的那个菜单（%1）里 —— "
-                                           "用户点的位置不对").arg(QString::fromUtf8(spec.menu));
+                         QString::fromUtf8(": this menu item is not in the menu the list names (%1) - "
+                                           "the place the user clicked is wrong").arg(QString::fromUtf8(spec.menu));
             ++report.missing;
             continue;
         }

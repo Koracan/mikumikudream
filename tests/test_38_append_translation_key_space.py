@@ -47,7 +47,7 @@ def gizmo_dump(model, motion, frame, ops, name):
 
 
 def seen_translate(text):
-    marker = "看见的姿态 translate=("
+    marker = "seen pose translate=("
     for line in text.split(chr(10)):
         if marker in line:
             start = line.index(marker) + len(marker)

@@ -347,14 +347,14 @@ class HandleHitTest(unittest.TestCase):
         text = dump_text(proc)
         self.assertEqual(proc.returncode, 1, text)
         self.assertIn("MMDM_GIZMO_HIT_NEAREST", text)
-        self.assertIn("正确判定 = 未命中", text)
+        self.assertIn("correct verdict = miss", text)
         self.assertNotEqual(dump["violation"], "")
 
     def test_headless_only_contracts(self):
         proc, _ = gizmo_dump("hit-no-selection.json", ["hit:translate:640,400"], frame=0, motion=False,
                              model=MODEL)
         self.assertEqual(proc.returncode, 1, dump_text(proc))
-        self.assertIn("还没有选中任何骨", dump_text(proc))
+        self.assertIn("no bone is selected yet", dump_text(proc))
         proc, _ = gizmo_dump("hit-bad-mode.json", ["select:2", "hit:spin:640,400"], frame=0, motion=False,
                              model=MODEL)
         self.assertEqual(proc.returncode, 2, dump_text(proc))
@@ -362,7 +362,7 @@ class HandleHitTest(unittest.TestCase):
         proc, _ = gizmo_dump("grab-miss.json", ["select:2", "grab:translate:world:axis:0:100,100:200,100"],
                              frame=0, motion=False, model=MODEL)
         self.assertEqual(proc.returncode, 1, dump_text(proc))
-        self.assertIn("没抓住任何手柄", dump_text(proc))
+        self.assertIn("grabbed no handle", dump_text(proc))
 
 
 class KeyingTest(unittest.TestCase):
@@ -455,7 +455,7 @@ class WindowModeTest(unittest.TestCase):
         text = dump_text(proc)
         self.assertNotEqual(proc.returncode, 0, text)
         self.assertIn("RHI", text)
-        self.assertIn("一个像素都没画", text)
+        self.assertIn("drew NOT ONE PIXEL", text)
         self.assertFalse(os.path.exists(shot), "失败时不许留下半个 PNG")
 
     def test_the_shot_parameter_belongs_to_the_window_entry_only(self):

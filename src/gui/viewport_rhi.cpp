@@ -134,9 +134,9 @@ bool rhi_request_from_name(const std::string &name, const std::string &source, R
         if (!list.empty()) list += " / ";
         list += accepted;
     }
-    *error = "[FAIL] viewport: " + source + " 给了后端名 '" + name +
-             "'，但认不出来（接受：" + list +
-             "）。不猜：写错的名字**不许**静默退化成默认后端。";
+    *error = "[FAIL] viewport: " + source + " gave the backend name '" + name +
+             "', which is not recognised (accepted:" + list +
+             "). No guessing: a mistyped name must NOT silently degrade to the default backend.";
     return false;
 }
 
@@ -145,7 +145,7 @@ RhiArgs resolve_rhi_request(const std::string &cli_name, bool cli_given, const s
     RhiArgs args;
     RhiRequest env_request;
     if (env_given) {
-        if (!rhi_request_from_name(env_name, "$MMDM_RHI_BACKEND（测试/反证的显式入口）", &env_request,
+        if (!rhi_request_from_name(env_name, "$MMDM_RHI_BACKEND (the explicit entry point for tests / counter-proofs)", &env_request,
                                    &args.error)) {
             args.ok = false;
             return args;
@@ -160,9 +160,9 @@ RhiArgs resolve_rhi_request(const std::string &cli_name, bool cli_given, const s
     }
     if (cli_given && env_given && lower(cli_name) != lower(env_name)) {
         args.ok = false;
-        args.error = "[FAIL] viewport: --rhi " + cli_name + " 与 $MMDM_RHI_BACKEND " + env_name +
-                     " 要的是**两个**不同的后端：这两个来源谁优先都是猜，所以拒绝执行。"
-                     "只留一个（--rhi 是命令行的那个，$MMDM_RHI_BACKEND 只在测试/反证里用）。";
+        args.error = "[FAIL] viewport: --rhi " + cli_name + " and $MMDM_RHI_BACKEND " + env_name +
+                     " ask for TWO different backends: which of these two sources wins would be a guess, so execution is refused."
+                     " Keep only one (--rhi is the command line one; $MMDM_RHI_BACKEND is only used by tests / counter-proofs).";
         return args;
     }
     if (cli_given) {
@@ -184,25 +184,25 @@ std::string rhi_environment_error(QRhiWidget::Api requested) {
                                       : value == "gl" ? std::string("opengl")
                                                       : value;
         if (!known) {
-            return "[FAIL] viewport: 环境变量 QT_WIDGETS_RHI_BACKEND='" + value +
-                   "' 不是 Qt 认的名字（认 d3d11/d3d/d3d12/metal/opengl/gl/vulkan）：Qt 会**静默忽略**"
-                   "它并保留默认后端 ⇒ 后端到底是谁不可判，拒绝执行（后果：视口可能在你看不见的后端上跑）。";
+            return "[FAIL] viewport: the environment variable QT_WIDGETS_RHI_BACKEND='" + value +
+                   "' is not a name Qt knows (d3d11/d3d/d3d12/metal/opengl/gl/vulkan): Qt SILENTLY IGNORES"
+                   " it and keeps the default backend => which backend it really is cannot be judged, so execution is refused (the consequence: the viewport may run on a backend you cannot see).";
         }
         if (value_name != want) {
-            return "[FAIL] viewport: 环境变量 QT_WIDGETS_RHI_BACKEND='" + value +
-                   "' 会把顶层窗口的合成后端换成 '" + value_name +
-                   "'，而视口要求 '" + want +
-                   "'（Qt 的环境变量优先于控件声明的 api：qbackingstorerhisupport.cpp 的 checkForceRhi）。"
-                   "拒绝执行：视口绝不在**别的**后端上假装成功。";
+            return "[FAIL] viewport: the environment variable QT_WIDGETS_RHI_BACKEND='" + value +
+                   "' switches the composition backend of the top-level window to '" + value_name +
+                   "', while the viewport requires '" + want +
+                   "' (the environment variable takes precedence over the api declared by the widget: checkForceRhi in qbackingstorerhisupport.cpp)."
+                   " Execution refused: the viewport never pretends success on ANOTHER backend.";
         }
     }
     if (env_present("QSG_RHI_PREFER_SOFTWARE_RENDERER")) {
         const std::string value = env_value("QSG_RHI_PREFER_SOFTWARE_RENDERER");
         long numeric = std::strtol(value.empty() ? "0" : value.c_str(), nullptr, 10);
         if (numeric != 0) {
-            return "[FAIL] viewport: 环境变量 QSG_RHI_PREFER_SOFTWARE_RENDERER='" + value +
-                   "' 请求**软件光栅**（QRhi::PreferSoftwareRenderer ⇒ D3D11 的 WARP 设备）。"
-                   "视口要求真 GPU 设备（票面：不许静默退回软件光栅）。拒绝执行。";
+            return "[FAIL] viewport: the environment variable QSG_RHI_PREFER_SOFTWARE_RENDERER='" + value +
+                   "' asks for a SOFTWARE RASTERISER (QRhi::PreferSoftwareRenderer => the WARP device of D3D11)."
+                   " The viewport requires a real GPU device (the ticket: no silent fallback to the software rasteriser). Execution refused.";
         }
     }
     return std::string();
@@ -238,28 +238,28 @@ std::string rhi_description(QRhi *rhi) {
 std::string validate_rhi(QRhi *rhi, QRhiWidget::Api requested) {
     const std::string want = rhi_api_name(requested);
     if (rhi == nullptr) {
-        return "[FAIL] viewport: 请求后端 '" + want +
-               "'，但**一个 RHI 都没建起来**（rhi() == nullptr）。可能的来源：平台插件没有 "
-               "RhiBasedRendering 能力（offscreen 就是这种）、请求的后端在本构建里不存在、"
-               "或设备创建失败（Qt 在 D3D11 建不出来时**自己**会退回软件光栅，那条也应被这一行拦住）。"
-               "拒绝：视口没有可用的 GPU 后端就不许假装在画。";
+        return "[FAIL] viewport: the requested backend '" + want +
+               "', but NOT ONE RHI came up (rhi() == nullptr). Possible causes: the platform plugin has no "
+               "RhiBasedRendering capability (offscreen is one of them), the requested backend does not exist in this build,"
+               " or device creation failed (when Qt cannot create D3D11 it falls back to the software rasteriser BY ITSELF, and that too must be stopped by this line)."
+               " Refused: without an available GPU backend the viewport may not pretend to be drawing.";
     }
     if (rhi->backend() != rhi_implementation(requested)) {
-        return "[FAIL] viewport: 后端判定失败：请求 '" + want + "'，实际拿到 '" +
-               std::string(rhi->backendName() != nullptr ? rhi->backendName() : "?") + "'（" +
-               rhi_description(rhi) + "）。拒绝：视口绝不在别的后端上假装成功。";
+        return "[FAIL] viewport: the backend verdict failed: requested '" + want + "', actually got '" +
+               std::string(rhi->backendName() != nullptr ? rhi->backendName() : "?") + "' (" +
+               rhi_description(rhi) + "'). Refused: the viewport never pretends success on another backend.";
     }
     const QRhiDriverInfo info = rhi->driverInfo();
     const std::string device_name = quoted_device_name(info.deviceName);
     if (info.deviceType == QRhiDriverInfo::CpuDevice ||
         looks_like_software(lower(device_name))) {
-        return "[FAIL] viewport: 后端名字对（'" + want +
-               "'），但**设备是软件光栅**：adapter=\"" + device_name + "\" vendor=0x" +
+        return "[FAIL] viewport: the backend name is right ('" + want +
+               "'), but the DEVICE is a software rasteriser: adapter=\"" + device_name + "\" vendor=0x" +
                std::to_string(static_cast<unsigned long long>(info.vendorId)) + " device=0x" +
                std::to_string(static_cast<unsigned long long>(info.deviceId)) + " type=" +
                device_type_name(info.deviceType) +
-               "。拒绝（票面：不许静默退回软件光栅；WARP/Basic Render Driver 是 CPU 设备）。"
-               "想要真 GPU：别设 QSG_RHI_PREFER_SOFTWARE_RENDERER，也别让 D3D11 创建失败。";
+               ". Refused (the ticket: no silent fallback to the software rasteriser; WARP/Basic Render Driver are CPU devices)."
+               " For a real GPU: do not set QSG_RHI_PREFER_SOFTWARE_RENDERER, and do not let D3D11 device creation fail.";
     }
     return std::string();
 }
@@ -319,17 +319,17 @@ RhiProbeResult probe_rhi(const RhiRequest &request) {
 
     std::unique_ptr<QRhi> rhi;
     if (!unavailable.empty()) {
-        failure += "[FAIL] viewport: --rhi " + request.name + " 的后端在本构建/本机下**建不出来**：" +
+        failure += "[FAIL] viewport: --rhi " + request.name + " backend cannot be created in this build / on this machine:" +
                    unavailable +
-                   "（无头探针只为 D3D11/D3D12/Null 构造 InitParams；本机 Qt 的 "
-                   "config_qtbase.summary 里 Metal=no，且没有 <vulkan/vulkan.h>）。"
-                   "这不是「能用」：视口要求的就是请求的那个后端。";
+                   " (the headless probe only builds InitParams for D3D11/D3D12/Null; the"
+                   " config_qtbase.summary of the Qt here says Metal=no, and there is no <vulkan/vulkan.h>)."
+                   " That does not mean usable: what the viewport requires is exactly the backend that was requested.";
     } else {
         rhi.reset(QRhi::create(impl, params, flags));
         if (!rhi) {
-            failure += "[FAIL] viewport: 请求后端 '" + request.name +
-                       "'，QRhi::create() 返回 nullptr（本机/本构建建不出这个后端）。"
-                       "拒绝：不许悄悄改用别的后端。";
+            failure += "[FAIL] viewport: the requested backend '" + request.name +
+                       "', QRhi::create() returned nullptr (this machine / this build cannot create that backend)."
+                       " Refused: switching quietly to another backend is not allowed.";
         }
     }
 

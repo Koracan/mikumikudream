@@ -185,14 +185,14 @@ class ImportPmxVmdTest(unittest.TestCase):
     def test_an_unknown_extension_is_refused_by_name_and_leaves_the_session_alone(self):
         proc = run_probe("open-model:" + FIXTURE_MODEL, "trigger:mmdm_action_import_pmx_vmd",
                          env={"MMDM_FILE_DIALOG_ANSWERS": NOT_A_MODEL})
-        step = assert_named_refusal(self, proc, words=("认不出来", "只认 .pmx"), path=NOT_A_MODEL,
+        step = assert_named_refusal(self, proc, words=("is not recognised", "only .pmx"), path=NOT_A_MODEL,
                                     state={"has_model": "1", "model": FIXTURE_MODEL_NAME})
         self.assertEqual(step["action"], "mmdm_action_import_pmx_vmd", step["raw"])
 
     def test_a_vmd_without_a_model_is_refused_by_name(self):
         proc = run_probe("trigger:mmdm_action_import_pmx_vmd",
                          env={"MMDM_FILE_DIALOG_ANSWERS": FIXTURE_MOTION})
-        step = assert_named_refusal(self, proc, words=("还没有模型",), path=FIXTURE_MOTION,
+        step = assert_named_refusal(self, proc, words=("no model yet",), path=FIXTURE_MOTION,
                                     state={"has_session": "0", "has_model": "0", "has_motion": "0"})
         self.assertEqual(step["action"], "mmdm_action_import_pmx_vmd", step["raw"])
         self.assertEqual(step["log_delta"], "1", step["raw"])
@@ -209,8 +209,8 @@ class ImportPmxVmdTest(unittest.TestCase):
         self.assertIn("*.pmx", dialogs[0]["filter"], dialogs[0])
         self.assertNotIn("*.vmd", dialogs[0]["filter"],
                          "open-model 的过滤器不该收 *.vmd（那是导入那一项的一个对话框）：%s" % (dialogs[0],))
-        self.assertIn("第 1/2 个答案", blob, blob)
-        self.assertIn("第 2/2 个答案", blob, blob)
+        self.assertIn("answer 1/2 of", blob, blob)
+        self.assertIn("answer 2/2 of", blob, blob)
         for step in steps(proc):
             self.assertEqual(step["log_delta"], "1", step["raw"])
 
@@ -324,7 +324,7 @@ class ProjectCommandsTest(unittest.TestCase):
 class DialogPathTest(unittest.TestCase):
     def test_an_empty_answer_queue_is_a_named_refusal(self):
         proc = run_probe("trigger:mmdm_action_import_pmx_vmd", env={"MMDM_FILE_DIALOG_ANSWERS": ";"})
-        step = assert_named_refusal(self, proc, words=("答案队列**空了**", "不许静默当成「用户取消了」"),
+        step = assert_named_refusal(self, proc, words=("is EMPTY", "silently taken for the user cancelling"),
                                     state={"has_session": "0"})
         self.assertEqual(step["log_delta"], "1", step["raw"])
 
@@ -336,19 +336,19 @@ class DialogPathTest(unittest.TestCase):
         import_step = one_step(proc, 0)
         self.assertIn("platform=offscreen", import_step["message"], import_step["raw"])
         self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", import_step["message"], import_step["raw"])
-        self.assertIn("绝不", import_step["message"], import_step["raw"])
+        self.assertIn("NEVER", import_step["message"], import_step["raw"])
         project_step = one_step(proc, 1)
-        self.assertIn("打开工程", project_step["message"], project_step["raw"])
+        self.assertIn("Open Project", project_step["message"], project_step["raw"])
         self.assertIn("$MMDM_FILE_DIALOG_ANSWERS", project_step["message"], project_step["raw"])
         save_step = one_step(proc, 2)
-        self.assertIn("还没有会话", save_step["message"],
+        self.assertIn("no session yet", save_step["message"],
                       "保存工程在没有会话时先点名『没有会话』（比『没有对话框』更贴近事实）：%s"
                       % save_step["raw"])
         for step in steps(proc):
             self.assertEqual(step["ok"], "0", step["raw"])
             self.assertEqual(step["status"], "refused", step["raw"])
             self.assertEqual(step["log_delta"], "1", step["raw"])
-        self.assertTrue(status_lines(proc)[2]["statusbar"].startswith("失败："),
+        self.assertTrue(status_lines(proc)[2]["statusbar"].startswith("failed:"),
                         "失败必须写进状态栏：%s" % (status_lines(proc)[2],))
         for entry in dialog_lines(proc):
             self.assertIn(entry["source"], ("offscreen", "dialog"), entry)
@@ -375,10 +375,10 @@ class ErrorSurfaceTest(unittest.TestCase):
         step = one_step(proc, 0)
         self.assertIn(missing, step["message"], step["raw"])
         status = status_lines(proc)[0]
-        self.assertTrue(status["statusbar"].startswith("失败："),
+        self.assertTrue(status["statusbar"].startswith("failed:"),
                         "失败必须写进状态栏（活控件）：%s" % (status,))
         self.assertIn(missing, status["statusbar"], status)
-        self.assertIn("不存在", status["statusbar"], status)
+        self.assertIn("does not exist", status["statusbar"], status)
         self.assertIn("[FAIL] " + step["message"], proc.stderr,
                       "同一句点名必须**原样**落在 stderr 一行上：\n%s" % blob)
 
@@ -386,7 +386,7 @@ class ErrorSurfaceTest(unittest.TestCase):
         proc = run_probe("open-model:" + FIXTURE_MODEL)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         status = status_lines(proc)[0]
-        self.assertTrue(status["statusbar"].startswith("会话："), status)
+        self.assertTrue(status["statusbar"].startswith("session:"), status)
         self.assertIn("has_model=1", status["statusbar"], status)
         self.assertEqual(status["path"], FIXTURE_MODEL,
                          "文件动作的 path= 要报出路径从哪来：%s" % (status,))
@@ -396,7 +396,7 @@ class FailurePathsTest(unittest.TestCase):
     def test_a_non_existent_model_from_the_dialog_is_refused_by_the_wrapper(self):
         missing = TMP + "/no-such-model-anywhere.pmx"
         proc = run_probe("open-model:", env={"MMDM_FILE_DIALOG_ANSWERS": missing})
-        assert_named_refusal(self, proc, words=("文件对话框", "不存在"), path=missing,
+        assert_named_refusal(self, proc, words=("file dialog", "does not exist"), path=missing,
                              state={"has_session": "0"})
         dialogs = dialog_lines(proc)
         self.assertEqual(len(dialogs), 1, text_of(proc))
@@ -407,7 +407,7 @@ class FailurePathsTest(unittest.TestCase):
     def test_a_non_existent_project_from_the_dialog_is_refused_by_the_wrapper(self):
         missing = TMP + "/no-such-project-anywhere.json"
         proc = run_probe("open-project:", env={"MMDM_FILE_DIALOG_ANSWERS": missing})
-        assert_named_refusal(self, proc, words=("文件对话框", "不存在"), path=missing,
+        assert_named_refusal(self, proc, words=("file dialog", "does not exist"), path=missing,
                              state={"has_session": "0"})
         self.assertFalse(os.path.exists(absolute(missing)))
 
@@ -415,7 +415,7 @@ class FailurePathsTest(unittest.TestCase):
         missing = TMP + "/no-such-motion-anywhere.vmd"
         proc = run_probe("open-model:" + FIXTURE_MODEL, "trigger:mmdm_action_import_pmx_vmd",
                          env={"MMDM_FILE_DIALOG_ANSWERS": missing})
-        assert_named_refusal(self, proc, words=("文件对话框", "不存在"), path=missing,
+        assert_named_refusal(self, proc, words=("file dialog", "does not exist"), path=missing,
                              state={"has_model": "1", "has_motion": "0"})
         dialogs = dialog_lines(proc)
         self.assertEqual(len(dialogs), 1, text_of(proc))
@@ -424,7 +424,7 @@ class FailurePathsTest(unittest.TestCase):
     def test_a_project_that_is_not_json_is_refused_by_name_and_leaves_the_session_alone(self):
         bad = work("bad.project.json", text="{ 这不是 JSON，是一份坏掉的工程文件\n")
         proc = run_probe("open-model:" + FIXTURE_MODEL, "open-project:" + bad)
-        step = assert_named_refusal(self, proc, words=("用不了",), path=bad,
+        step = assert_named_refusal(self, proc, words=("cannot be used",), path=bad,
                                     state={"has_model": "1", "model": FIXTURE_MODEL_NAME})
         self.assertEqual(step["command"], "open_project", step["raw"])
 
@@ -433,7 +433,7 @@ class FailurePathsTest(unittest.TestCase):
         target = missing_dir + "/half.project.json"
         proc = run_probe("open-model:" + FIXTURE_MODEL, "save-project:",
                          env={"MMDM_FILE_DIALOG_ANSWERS": target})
-        assert_named_refusal(self, proc, words=("文件对话框", "目录", "不存在", "不留"), path=target,
+        assert_named_refusal(self, proc, words=("file dialog", "DIRECTORY", "does not exist", "NO half file"), path=target,
                              state={"has_model": "1"})
         dialogs = dialog_lines(proc)
         self.assertEqual(len(dialogs), 1, text_of(proc))
@@ -453,12 +453,12 @@ class FailurePathsTest(unittest.TestCase):
     def test_saving_without_a_session_is_refused_by_name(self):
         target = work("no-session.project.json")
         proc = run_probe("save-project:" + target)
-        assert_named_refusal(self, proc, words=("还没有会话",), state={"has_session": "0"})
+        assert_named_refusal(self, proc, words=("no session yet",), state={"has_session": "0"})
         self.assertFalse(os.path.exists(absolute(target)), "没有会话却写出了一个文件：%s" % target)
 
     def test_an_open_of_a_directory_is_refused_by_name(self):
         proc = run_probe("open-project:", env={"MMDM_FILE_DIALOG_ANSWERS": "assets/fixtures"})
-        assert_named_refusal(self, proc, words=("不是普通文件", "目录"), path="assets/fixtures",
+        assert_named_refusal(self, proc, words=("is not a regular file", "directory"), path="assets/fixtures",
                              state={"has_session": "0"})
 
 
@@ -504,7 +504,7 @@ class ContractTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertIn("open-project:<path>", blob, blob)
         self.assertIn("save-project:<path>", blob, blob)
-        self.assertIn("trigger:<动作稳定名>", blob, blob)
+        self.assertIn("trigger:<action stable name>", blob, blob)
 
 
 if __name__ == "__main__":

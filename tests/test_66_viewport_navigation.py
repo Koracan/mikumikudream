@@ -443,10 +443,10 @@ class GestureTest(ProbeCase):
         self.assertEqual(proc.returncode, 0, text_of(proc))
         near = self.assert_view_navigation_invariant(proc, 2, gesture="zoom", clamped=True,
                                                     clamp="distance-near", distance=MIN_DISTANCE)[1]
-        self.assertIn("到界", steps(proc)[2]["message"], steps(proc)[2]["raw"])
+        self.assertIn("at the limit", steps(proc)[2]["message"], steps(proc)[2]["raw"])
         far = self.assert_view_navigation_invariant(proc, 3, gesture="zoom", clamped=True,
                                                     clamp="distance-far", distance=MAX_DISTANCE)[1]
-        self.assertIn("到界", steps(proc)[3]["message"], steps(proc)[3]["raw"])
+        self.assertIn("at the limit", steps(proc)[3]["message"], steps(proc)[3]["raw"])
         again = self.assert_view_navigation_invariant(proc, 4, gesture="zoom", clamped=True,
                                                      clamp="distance-near", distance=MIN_DISTANCE)[1]
         self.assertGreater(float(near["distance"]), 0.0, near["raw"])
@@ -493,7 +493,7 @@ class OneCameraTest(ProbeCase):
                          % (PICK_BONE, PICK_BONE_NAME, self.pixel, selected, selected_name,
                             nav["raw"], step["raw"]))
         self.assertIn(PICK_BONE_NAME, step["message"], step["raw"])
-        self.assertIn("命中", step["message"], step["raw"])
+        self.assertIn("bones / hit", step["message"], step["raw"])
         width, height = self.size
         self.assertTrue(0 <= self.pixel[0] < width and 0 <= self.pixel[1] < height,
                         "判据用的像素 %r 不在视口 %dx%d 里 —— 它不是「看得见的那一点」"
@@ -578,8 +578,8 @@ class LeftButtonIsNotNavigationTest(ProbeCase):
         step, nav = self.assert_view_navigation_invariant(
             self.proc, 5, gesture="select", phase="press", button="left", nav_events=1, handled=0,
             fell_through=1, cameras_matched=True)
-        self.assertIn("不是", step["message"], step["raw"])
-        self.assertIn("左键", step["message"], step["raw"])
+        self.assertIn("is NOT navigation", step["message"], step["raw"])
+        self.assertIn("left button", step["message"], step["raw"])
         self.assert_camera_changed(self.proc, 5, 4, changed=False)
         self.assertEqual(nav["active"], "1",
                          "左键把编辑器相机**关掉**了（它什么都不该改）：%s" % nav["raw"])
@@ -593,7 +593,7 @@ class LeftButtonIsNotNavigationTest(ProbeCase):
         self.assertAlmostEqual(float(nav["distance"]),
                                float(navs(proc)[1]["distance"]) / (ZOOM_STEP_RATIO ** 2),
                                delta=1e-4, msg=nav["raw"])
-        self.assertIn("滚轮", step["message"], step["raw"])
+        self.assertIn("wheel", step["message"], step["raw"])
 
     def test_shift_middle_is_pan(self):
         proc = run_probe(*(FIXTURE + ["view-mouse:press:middle:shift:300,250",
@@ -656,7 +656,7 @@ class FailurePathTest(ProbeCase):
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
         step, nav = self.assert_view_navigation_invariant(
-            proc, 0, ok=False, status="refused", words=("还没有会话",), cameras_matched=False)
+            proc, 0, ok=False, status="refused", words=("no session yet",), cameras_matched=False)
         self.assertEqual(step["command"], "orbit", step["raw"])
         self.assertEqual(nav["active"], "0", nav["raw"])
 
@@ -665,15 +665,15 @@ class FailurePathTest(ProbeCase):
                          env={"MMDM_WINDOW_ZERO_VIEWPORT": "1"})
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 已注入", blob, blob)
+        self.assertIn("[WARN] $MMDM_WINDOW_ZERO_VIEWPORT=1 is injected", blob, blob)
         step, nav = self.assert_view_navigation_invariant(
-            proc, 0, ok=False, status="refused", words=("真控件像素", "0x0"),
+            proc, 0, ok=False, status="refused", words=("real widget pixels", "0x0"),
             cameras_matched=False)
         self.assertEqual(step["command"], "open_model", step["raw"])
 
     def test_zoom_at_zero_or_a_bad_op_is_refused_at_parse_time(self):
-        for op, word in (("zoom:0", "空操作"), ("orbit", "orbit"), ("pan:1", "pan"),
-                         ("view-mouse:press:nope", "left"), ("view-mouse:wheel:0", "非零")):
+        for op, word in (("zoom:0", "NO-OP"), ("orbit", "orbit"), ("pan:1", "pan"),
+                         ("view-mouse:press:nope", "left"), ("view-mouse:wheel:0", "NON-ZERO")):
             proc = run_gui("window_probe", "--op", op)
             blob = text_of(proc)
             self.assertEqual(proc.returncode, 2, "%s 在解析期没有被拒绝：\n%s" % (op, blob))
@@ -683,7 +683,7 @@ class FailurePathTest(ProbeCase):
         proc = run_probe(*(FIXTURE + ["view-mouse:move:400,300"]))
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0, blob)
-        self.assertIn("不在一次拖拽里", blob, blob)
+        self.assertIn("not part of a drag", blob, blob)
         self.assertIn("drag:middle", blob, blob)
         nav = navs(proc)[2]
         self.assertIsNotNone(nav, blob)
@@ -695,7 +695,7 @@ class FailurePathTest(ProbeCase):
         refused = run_gui("window_probe", "--op", "no-such-op:text")
         blob = text_of(refused)
         self.assertEqual(refused.returncode, 2, blob)
-        for word in ("orbit:<dx>,<dy>", "pan:<dx>,<dy>", "zoom:<格数>", "align-camera", "pixel-of",
+        for word in ("orbit:<dx>,<dy>", "pan:<dx>,<dy>", "zoom:<notches>", "align-camera", "pixel-of",
                      "view-mouse:press"):
             self.assertIn(word, blob, "未知 op 的报错里要给出**完整**语法：%s" % blob)
         helped = run_gui("--help")

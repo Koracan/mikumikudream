@@ -187,7 +187,7 @@ class TimelineDumpTest(unittest.TestCase):
             self.assertEqual(sample["frames"]["bone_count"], 4, "single-joint-pendulum 有 4 根骨")
             self.assertEqual(sample["frames"]["vertex_count"], 24)
         self.assertIn("log", data)
-        self.assertTrue(any("[OK] timeline" in line and "编辑数据" in line for line in data["log"]))
+        self.assertTrue(any("[OK] timeline" in line and "edit data" in line for line in data["log"]))
 
     def test_default_sequence_is_one_scrub_at_start(self):
         proc, data = timeline_dump("default")
@@ -413,7 +413,7 @@ class TimeBaseTest(unittest.TestCase):
         proc, data = timeline_dump("timebase-float", "--scrub", "0,1,2,3,4,5,6",
                                    env={"MMDM_TIMELINE_TIME_BASE": TIME_BASE_FLOAT})
         self.assertEqual(proc.returncode, 0, text_of(proc))
-        self.assertTrue(any("$MMDM_TIMELINE_TIME_BASE=float-fps" in line and "测试注入" in line
+        self.assertTrue(any("$MMDM_TIMELINE_TIME_BASE=float-fps" in line and "TEST INJECTION" in line
                             for line in data["log"]),
                         "注入生效时没有一行点名「这是测试注入」的 [WARN]（裁决①：必须响亮）：%r"
                         % (data["log"],))
@@ -459,7 +459,7 @@ class EditDataTest(unittest.TestCase):
                                    env={"MMDM_TIMELINE_WRITE_EDIT": "2"})
         self.assertEqual(proc.returncode, 1, "擦洗写了编辑数据却没有红：%s" % text_of(proc))
         self.assertIsNotNone(data, "红的时候 JSON 必须留着（它就是「红在哪」的字据）")
-        self.assertTrue(any("$MMDM_TIMELINE_WRITE_EDIT=2" in line and "测试注入" in line
+        self.assertTrue(any("$MMDM_TIMELINE_WRITE_EDIT=2" in line and "TEST INJECTION" in line
                             for line in data["log"]),
                         "注入生效时没有一行点名「这是测试注入」的 [WARN]（裁决①：必须响亮）：%r"
                         % (data["log"],))
@@ -468,7 +468,7 @@ class EditDataTest(unittest.TestCase):
         self.assertEqual(data["edit_records_after"], 1)
         wrote = [s for s in data["requests"] if s["wrote_edit"]]
         self.assertEqual([s["frame"] for s in wrote], [2])
-        self.assertIn("编辑数据", text_of(proc))
+        self.assertIn("edit data", text_of(proc))
 
 
 class CacheCorruptionProofTest(unittest.TestCase):
@@ -478,8 +478,8 @@ class CacheCorruptionProofTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, "缓存交回前一帧却没有红：%s" % text_of(proc))
         self.assertIsNotNone(data)
         text = text_of(proc)
-        self.assertIn("帧缓存交回的是**别的帧**的数据", text)
-        self.assertTrue(any("$MMDM_TIMELINE_CACHE_CORRUPT=off-by-one" in line and "测试注入" in line
+        self.assertIn("the frame cache handed back the data of ANOTHER frame", text)
+        self.assertTrue(any("$MMDM_TIMELINE_CACHE_CORRUPT=off-by-one" in line and "TEST INJECTION" in line
                             for line in data["log"]),
                         "注入生效时没有一行点名「这是测试注入」的 [WARN]（裁决①：必须响亮）：%r"
                         % (data["log"],))
@@ -499,9 +499,9 @@ class CacheCorruptionProofTest(unittest.TestCase):
         self.assertEqual(data["time_base"], TIME_BASE_INTEGER)
         self.assertEqual(data["write_edit"], "none")
         self.assertEqual(data["edit_records_after"], 0)
-        self.assertFalse(any("测试注入" in line for line in data["log"]),
+        self.assertFalse(any("TEST INJECTION" in line for line in data["log"]),
                          "没设任何注入变量，却出现了「这是测试注入」的 WARN：%r" % (data["log"],))
-        self.assertNotIn("测试注入", text_of(proc))
+        self.assertNotIn("TEST INJECTION", text_of(proc))
         proc_explicit, explicit = timeline_dump(
             "cache-clean-explicit-default", "--play", "0-8",
             env={"MMDM_TIMELINE_TIME_BASE": TIME_BASE_INTEGER})
@@ -511,14 +511,14 @@ class CacheCorruptionProofTest(unittest.TestCase):
                          [s["frames"] for s in data["requests"]])
         self.assertEqual([s["time"] for s in explicit["requests"]],
                          [s["time"] for s in data["requests"]])
-        self.assertFalse(any("测试注入" in line for line in explicit["log"]))
+        self.assertFalse(any("TEST INJECTION" in line for line in explicit["log"]))
 
 
 class CliDisciplineTest(unittest.TestCase):
     def test_scrub_out_of_range_is_refused(self):
         proc, _ = timeline_dump("range", "--scrub", "41")
         self.assertEqual(proc.returncode, 1)
-        self.assertIn("不在 [start, end]", text_of(proc))
+        self.assertIn("is not in [start, end]", text_of(proc))
         self.assertIn("41", text_of(proc))
 
     def test_end_frame_narrows_the_timeline(self):
@@ -527,12 +527,12 @@ class CliDisciplineTest(unittest.TestCase):
         self.assertEqual(data["end_frame"], 5)
         proc_bad, _ = timeline_dump("end-bad", "--end", "5", "--scrub", "6")
         self.assertEqual(proc_bad.returncode, 1)
-        self.assertIn("不在 [start, end]", text_of(proc_bad))
+        self.assertIn("is not in [start, end]", text_of(proc_bad))
 
     def test_play_past_the_last_frame_is_refused(self):
         proc, _ = timeline_dump("play-past", "--play", "39-41")
         self.assertEqual(proc.returncode, 1)
-        self.assertIn("播放越过了最后一帧", text_of(proc))
+        self.assertIn("play went past the last frame", text_of(proc))
 
     def test_bad_scrub_syntax_is_rc2(self):
         for value in ("-1", "1,,2", "abc", ""):
