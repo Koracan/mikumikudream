@@ -99,7 +99,7 @@ def verdict_note(name, entry=None):
         control = run_gui(*[CONTROL_GLOBAL] * 3)
     else:
         control = run_gui(entry, "--" + CONTROL_PARAM, "--" + CONTROL_PARAM)
-    return ("%s -> rc=%d %r ；控制组 %s -> rc=%d %r"
+    return ("%s -> rc=%d %r ; control %s -> rc=%d %r"
             % (" ".join(argv_for(name, entry)), probe.returncode, flatten(probe.stderr)[:220],
                " ".join(argv_for(CONTROL_GLOBAL_NAME if entry is None else CONTROL_PARAM, entry)),
                control.returncode, flatten(control.stderr)[:220]))
@@ -124,7 +124,7 @@ def stage_one():
     if "list" not in STAGE_CACHE:
         proc = run_gui("--help")
         if proc.returncode != 0:
-            raise AssertionError("mmdm_gui --help 不是绿的（rc=%d）：%s"
+            raise AssertionError("mmdm_gui --help is not green (rc=%d): %s"
                                  % (proc.returncode, flatten(proc.stdout + proc.stderr)))
         STAGE_CACHE["list"] = proc.stdout
     return STAGE_CACHE["list"]
@@ -134,7 +134,7 @@ def stage_two(entry):
     if entry not in STAGE_CACHE:
         proc = run_gui("--help", entry)
         if proc.returncode != 0:
-            raise AssertionError("mmdm_gui --help %s 不是绿的（rc=%d）：%s"
+            raise AssertionError("mmdm_gui --help %s is not green (rc=%d): %s"
                                  % (entry, proc.returncode, flatten(proc.stdout + proc.stderr)))
         STAGE_CACHE[entry] = proc.stdout
     return STAGE_CACHE[entry]
@@ -150,9 +150,9 @@ def two_way(wanted, got, what):
     extra = sorted(set(got) - set(wanted))
     problems = []
     if missing:
-        problems.append("%s：声明里有而帮助没有的：%s" % (what, missing))
+        problems.append("%s: the declaration asks for it but the help does not have it: %s" % (what, missing))
     if extra:
-        problems.append("%s：帮助里有而声明没有的：%s" % (what, extra))
+        problems.append("%s: the help has it but no call site declares it: %s" % (what, extra))
     return problems
 
 
@@ -176,32 +176,32 @@ class TheHelpNamesAreTheOnesTheBinaryTakesTest(unittest.TestCase):
         problems = []
         for name, numbers in sorted(line_head_names(stage1).items()):
             if not accepted(name.lstrip("-")):
-                problems.append("第一段帮助第 %s 行起头的 %s：二进制不收它 —— %s"
+                problems.append("line %s of the first-stage help starts %s: the binary does not take it -- %s"
                                 % (numbers[0], name, verdict_note(name.lstrip("-"))))
         for entry, text in sorted(stages.items()):
             for name, numbers in sorted(line_head_names(text).items()):
                 if not accepted(name.lstrip("-"), entry):
-                    problems.append("入口 %s 的帮助第 %s 行起头的 %s：这条入口不收它 —— %s"
+                    problems.append("the help of entry %s, line %s starts %s: that entry does not take it -- %s"
                                     % (entry, numbers[0], name, verdict_note(name.lstrip("-"), entry)))
         return problems
 
     def test_the_two_stages_are_not_empty(self):
         self.assertTrue(self.stage1.strip())
-        self.assertGreaterEqual(len(self.stages), 8, "只渲染出了 %d 个入口的第二段" % len(self.stages))
+        self.assertGreaterEqual(len(self.stages), 8, "only %d entries rendered a second stage" % len(self.stages))
 
     def test_every_name_the_help_starts_a_line_is_one_the_binary_takes(self):
         problems = self.smuggled_problems()
         self.assertEqual(problems, [],
-                         "%d 个名字印在帮助里而二进制不收：\n%s" % (len(problems), "\n".join(problems)))
+                         "%d names are printed in the help and the binary does not take them:\n%s" % (len(problems), "\n".join(problems)))
 
     def test_the_control_name_itself_reads_as_not_accepted(self):
         #   反证的前提：上面那个读数**有分辨力**。控制组那个名字（谁都没声明过）必须读成
         #   "不收"，否则上面那一条对任何东西都是绿的。
         self.assertFalse(accepted(CONTROL_GLOBAL_NAME),
-                         "控制组 %s 竟然被读成\"收下了\" ⇒ 这条判据没有牙" % CONTROL_GLOBAL)
+                         "the control %s reads as \"accepted\" => this criterion has no teeth" % CONTROL_GLOBAL)
         entry = self.declared[0][0]
         self.assertFalse(accepted(CONTROL_PARAM, entry),
-                         "控制组 %s 竟然被入口 %s 收下 ⇒ 这条判据没有牙" % (CONTROL_PARAM, entry))
+                         "the control %s is taken by the entry %s => this criterion has no teeth" % (CONTROL_PARAM, entry))
 
     def test_a_name_put_back_into_the_help_is_red_and_names_it(self):
         #   反证（把票 07 那笔实测原样复现）：把一个**没有任何解析器会比**的名字塞回第一段
@@ -222,9 +222,9 @@ class TheHelpNamesAreTheOnesTheBinaryTakesTest(unittest.TestCase):
         for text in self.stages.values():
             heads.update(line_head_names(text))
         self.assertGreaterEqual(len(heads), 20,
-                                "两段帮助里一共只起行了 %d 个长名 ⇒ 这条判据扫不到东西" % len(heads))
+                                "only %d long names start a line across the two help stages => this criterion cannot see anything" % len(heads))
         self.assertGreaterEqual(len(VERDICT_CACHE), len(heads),
-                                "只真跑过 %d 个名字，候选却有 %d 个" % (len(VERDICT_CACHE), len(heads)))
+                                "only %d names were really run but there are %d candidates" % (len(VERDICT_CACHE), len(heads)))
 
 
 class TheDeclaredParametersAllStartALineTest(unittest.TestCase):
@@ -242,10 +242,10 @@ class TheDeclaredParametersAllStartALineTest(unittest.TestCase):
             for param in params:
                 name = "--" + param
                 if name not in heads:
-                    problems.append("%s 声明了 %s，它在 \"mmdm_gui --help %s\" 里不起行"
+                    problems.append("%s declares %s, it does not start a line in \"mmdm_gui --help %s\""
                                     % (entry, name, entry))
                 elif not accepted(param, entry):
-                    problems.append("%s 声明了 %s，二进制那条入口却不收它 —— %s"
+                    problems.append("%s declares %s, but that entry of the binary does not take it -- %s"
                                     % (entry, name, verdict_note(param, entry)))
         self.assertEqual(problems, [], "%s" % problems)
 
@@ -254,7 +254,7 @@ class TheDeclaredParametersAllStartALineTest(unittest.TestCase):
         #   每一段帮助都由那张声明渲染，所以这条判的是"帮助没有手抄第二份名单"。
         visible = {name for name, visibility, _params in self.declared if visibility == "Visible"}
         problems = two_way(visible, set(listed_entries(self.stage1)),
-                           "第一段清单（每个可见入口都得在里面，每个内部入口都不许在里面）")
+                           "the first-stage list (every visible entry has to be in it, every internal entry must not be in it)")
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_dropping_one_parameter_from_a_rendered_table_is_red_and_names_it(self):
@@ -267,12 +267,12 @@ class TheDeclaredParametersAllStartALineTest(unittest.TestCase):
             trimmed = "\n".join(line for line in self.stages[entry].split("\n")
                                  if not starts_with(line, "--" + victim))
             problems = two_way(params, [name.lstrip("-") for name in line_head_names(trimmed)],
-                               "入口 %s 的参数表（摘掉 %s 之后）" % (entry, victim))
+                               "the parameter table of entry %s (after dropping %s)" % (entry, victim))
             checked += 1
-            self.assertTrue(problems, "入口 %s 摘掉 %s 之后双向判定还是绿的 ⇒ 它是空转的"
+            self.assertTrue(problems, "entry %s: the two-way verdict is still green after dropping %s => it is vacuous"
                             % (entry, victim))
             self.assertIn(victim, " ".join(problems))
-        self.assertGreaterEqual(checked, 8, "只走过了 %d 个入口，遍历没跑全" % checked)
+        self.assertGreaterEqual(checked, 8, "only %d entries were walked, the traversal did not cover them all" % checked)
 
 
 class AFakeEntryShowsUpInBothStagesTest(unittest.TestCase):
@@ -298,22 +298,22 @@ class AFakeEntryShowsUpInBothStagesTest(unittest.TestCase):
         self.assertNotIn(self.fake_name, listed_entries(self.stage1))
         refused = run_gui(self.fake_name)
         self.assertEqual(refused.returncode, 2,
-                         "假入口 %r 今天居然可被调用（rc=%d）" % (self.fake_name, refused.returncode))
+                         "the fake entry %r can be called today (rc=%d)" % (self.fake_name, refused.returncode))
 
     def test_adding_it_to_the_declaration_makes_the_same_check_red_and_names_it(self):
         declared = list(self.declared) + [FAKE_ENTRY]
         visible = self.visible_set(declared)
         listed = set(listed_entries(self.stage1))
-        problems = two_way(visible, listed, "第一段清单（加进假入口 %s 之后）" % self.fake_name)
+        problems = two_way(visible, listed, "the first-stage list (after adding the fake entry %s)" % self.fake_name)
         self.assertTrue(problems, "after adding the fake entry into the declaration the two-way verdict is still green => it is vacuous")
         joined = " ".join(problems)
-        self.assertIn(self.fake_name, joined, "红里要点名是哪一个入口：%s" % joined)
+        self.assertIn(self.fake_name, joined, "when it goes red it has to name which entry it is: %s" % joined)
         #   第二段同理：它连自己的帮助都渲染不出来（那个名字不是入口），所以第一段与第二段
         #   一起被这条关系钉着 —— 不需要任何渲染代码的改动，两段就都欠它。
         self.assertEqual(run_gui("--help", self.fake_name).returncode, 2,
-                         "假入口 %r 的第二段居然渲染出来了" % self.fake_name)
+                         "the second stage of the fake entry %r rendered after all" % self.fake_name)
         self.assertNotIn(self.fake_name, self.stages,
-                         "假入口 %r 突然有自己的第二段" % self.fake_name)
+                         "the fake entry %r suddenly has its own second stage" % self.fake_name)
 
 
 if __name__ == "__main__":
