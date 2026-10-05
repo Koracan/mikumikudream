@@ -24,6 +24,7 @@
 #   冷启的数是 worker 里真的数出来的（数在 subprocess.Popen 那条缝上），不是按耗时估的。
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -540,10 +541,32 @@ class CatalogFileTest(unittest.TestCase):
         self.assertEqual("set", here.get("text"),
                          "目录的 text 属性不是 set：它没有「确定行尾」这条保证：%s" % here)
         self.assertEqual("lf", here.get("eol"), "目录的行尾规则不是 eol=lf：%s" % here)
-        outside = attrs(os.path.join("src", "gui", "shell.cpp"))
-        self.assertEqual("unspecified", outside.get("text"),
-                         "对照臂失效：连没有规则的源文件也开始有 text 属性了，这条 git 检查就分不出"
-                         "「有规则」和「没规则」（%s）" % outside)
+        # 对照臂（两个，都不赊过当前哪一棵树的规则写法）：
+        #  ① 仓库根不能有 .gitattributes：一条根通配会让**每个**路径都报 set，
+        #    这条 git 检查就没法区分「规则落在目录自己身边」与「没规则」（ADR-0016：不做仓库根通配）。
+        #  ② 在一个临时小树里真做一次：一棵子树 eol=lf、兄弟树什么都没有 →
+        #    同一条命令必须能分开两者（探针自己没错，不靠“哪一棵树还没规则”）。
+        self.assertFalse(os.path.isfile(os.path.join(ROOT, ".gitattributes")),
+                         "仓库根多了 .gitattributes：它会一次动数百个文件的检出字节，且让「有规则」失去意义"
+                         "（ADR-0016）")
+        probe = tempfile.mkdtemp(prefix="t82-attr-control-")
+        try:
+            with open(os.path.join(probe, ".gitattributes"), "w", encoding="utf-8") as handle:
+                handle.write("catalog/* text eol=lf" + chr(10))
+            os.makedirs(os.path.join(probe, "catalog"))
+            subprocess.run(["git", "init", "-q"], cwd=probe, check=True)
+            inside = subprocess.run(["git", "check-attr", "text", "eol", "--", "catalog/x.tsv"],
+                                    cwd=probe, capture_output=True, text=True, encoding="utf-8",
+                                    errors="replace").stdout
+            sibling = subprocess.run(["git", "check-attr", "text", "eol", "--", "elsewhere/x.tsv"],
+                                     cwd=probe, capture_output=True, text=True, encoding="utf-8",
+                                     errors="replace").stdout
+        finally:
+            shutil.rmtree(probe, ignore_errors=True)
+        self.assertIn("set", inside, "对照树里有规则的那一边应该报 set：%s" % inside)
+        self.assertIn("lf", inside, inside)
+        self.assertIn("unspecified", sibling,
+                      "对照树里没规则的那一边应该报 unspecified：%s" % sibling)
 
 
 class KeySetTest(unittest.TestCase):
