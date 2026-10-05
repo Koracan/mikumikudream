@@ -59,7 +59,7 @@ def run_gui(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 1800)
     extra = kwargs.pop("env", None) or {}
     if kwargs:
-        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_gui got extra keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -75,9 +75,9 @@ def run_gui(*argv, **kwargs):
 def run_cli(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 1800)
     if kwargs:
-        raise TypeError("run_cli 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_cli got extra keyword arguments: %r" % (kwargs,))
     if not os.path.isfile(CLI):
-        raise unittest.SkipTest("缺 %s；补：mise run build" % CLI)
+        raise unittest.SkipTest("%s is missing; build it: mise run build" % CLI)
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -384,7 +384,8 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
         self.assertEqual(undo["undo_top"], "", "after the undo the top of the stack should be empty (there is nothing left to undo)")
         self.assertEqual(undo["undo_record_calls"], delete["undo_record_calls"],
                          "the undo pushed onto the stack by itself (record was called one time too often)")
-        print("[t17] 判据1 载体 %s@%d：源里扁平 %d / 帧邻居槽位 %d（差 %d）；撤销后产品 == 源 %s"
+        print("[t17] criterion 1, carrier %s@%d: flat in the source %d / the frame-neighbour slot %d (gap %d); "
+              "after the undo the product == the source %s"
               % (bone, frame, flat, slot, gap, self.source_sha256[:16]))
 
     def test_1_counterexample_the_inverse_operator_does_not_give_the_source_bytes_back(self):
@@ -400,7 +401,8 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
                             "the inverse operator went bit-for-bit back to the pre-edit state => criterion 1 cannot tell the two candidates apart (it has no teeth)")
         self.assertNotEqual(restored["edit"]["product_sha256"], self.source_sha256,
                             "the product bytes of the inverse operator equal the source file => criterion 1 cannot tell the two candidates apart")
-        print("[t17] 判据1 反例（逆算子）：源里扁平 %d，逆算子把它摆到帧邻居槽位 %d ⇒ 摘要 %s != %s"
+        print("[t17] criterion 1 counterexample (the inverse operator): flat in the source %d, the inverse "
+              "operator puts it in the frame-neighbour slot %d => digest %s != %s"
               % (self.delete_flat, self.delete_slot, data["edit_after_sha256"][:16],
                  data["edit_before_sha256"][:16]))
 
@@ -441,7 +443,8 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
         self.assertEqual(last_undo["undo_product_sha256"], self.source_sha256, "the product bytes do not equal the source file")
         self.assertEqual(last_undo["undo_depth"], len(ops), "the depth is wrong")
         self.assertEqual(last_undo["undo_cursor"], 0)
-        print("[t17] 判据1b 末帧 %d（%d 条记录）：删后 max_frame %d -> 一次撤销后 %d；源记录原字节 sha256 %s"
+        print("[t17] criterion 1b, last frame %d (%d records): max_frame after the delete %d -> after one "
+              "undo %d; the sha256 of the source record's original bytes %s"
               % (frame, len(keys), last_delete["max_frame_after"], first_undo["max_frame_after"],
                  raw_sha256[:16]))
 
@@ -458,7 +461,8 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
                          "after the undo the digest did not come back (is an empty track left in bone_tracks?)")
         self.assertEqual(data["edit_after_sha256"], data["edit_before_sha256"])
         self.assertEqual(undo["undo_product_sha256"], self.source_sha256, "the product bytes do not equal the source file")
-        print("[t17] 判据2 新建轨 %s@40：撤销后摘要 %s == 装载值" % (self.insert_bone, undo["undo_digest_after"][:16]))
+        print("[t17] criterion 2, new track %s@40: the digest after the undo %s == the load value"
+              % (self.insert_bone, undo["undo_digest_after"][:16]))
 
     def test_2_control_group_insert_into_an_existing_track(self):
         bone = self.delete_bone
@@ -474,7 +478,8 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
         self.assertEqual(undo["undo_digest_after"], data["edit_before_sha256"],
                          "the control group did not go back to the pre-edit state (the criterion is out of focus here)")
         self.assertEqual(undo["undo_product_sha256"], self.source_sha256)
-        print("[t17] 判据2 控制组 %s@%d（轨已存在）：撤销后摘要回到装载值" % (bone, frame))
+        print("[t17] criterion 2 control group %s@%d (the track already exists): the digest after the undo "
+              "came back to the load value" % (bone, frame))
 
     def test_2_counterexample_only_deleting_the_key_leaves_the_empty_track_behind(self):
         proc, data = self.undo_run(
@@ -491,7 +496,8 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
         self.assertEqual(proc2.returncode, 0, text_of(proc2))
         self.assertEqual(data2["edit_after_sha256"], data2["edit_before_sha256"],
                          "the control group (the track already existed) did not come back either => this negative case is not judging track_created")
-        print("[t17] 判据2 反例：新建轨 摘要 %s != %s（空轨留下）；控制组 %s == 装载值"
+        print("[t17] criterion 2 counterexample: the new track's digest %s != %s (the empty track is left "
+              "behind); the control group %s == the load value"
               % (data["edit_after_sha256"][:16], data["edit_before_sha256"][:16],
                  data2["edit_after_sha256"][:16]))
 
@@ -515,7 +521,8 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
                       "the payload does not carry the source slot of this record: \n %s" % replace["undo_top"])
         self.assertIn("raw_interp={len=64,sha256=%s}" % raw_sha256, replace["undo_top"],
                       "the payload does not carry the original bytes of this record (Python worked out %s)" % raw_sha256)
-        print("[t17] 判据3 %s@%d：撤销后产品 == 源 %s；记录原字节 sha256 %s"
+        print("[t17] criterion 3 %s@%d: after the undo the product == the source %s; the sha256 of the "
+              "record's original bytes %s"
               % (bone, frame, self.source_sha256[:16], raw_sha256[:16]))
 
     def test_4_restoring_goes_through_the_operator_too(self):
@@ -531,7 +538,7 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
         self.assertIn("bypassed the only write-back seam", failing["error"], failing["error"])
         self.assertIn("motion_restore_record", failing["error"], failing["error"])
         self.assertIn("the edit data CHANGED", failing["error"], failing["error"])
-        print("[t17] 判据4 注入 $MMDM_RESTORE_BYPASS=direct-write ⇒ rc=1 + 点名：%s"
+        print("[t17] criterion 4, inject $MMDM_RESTORE_BYPASS=direct-write => rc=1 + it names it: %s"
               % failing["error"][:120])
 
     def test_5_adr_0009_holds_after_undo_the_world_is_rebuilt(self):
@@ -553,7 +560,7 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
                          "the pose after the undo differs from the pose another process reaches on that frame by "
                          "loading the source file (did the world not re-run from the start frame to it?)")
         self.assertTrue(undo["pose_changed"], "the pose of that frame did not change across the undo => the visibility evidence is empty")
-        print("[t17] 判据5 %s@%d：源 %s / 编辑后 %s / 撤销后 %s"
+        print("[t17] criterion 5 %s@%d: source %s / after the edit %s / after the undo %s"
               % (bone, frame, reference_pose[:16], edit["pose_after_sha256"][:16],
                  undo["pose_after_sha256"][:16]))
 
@@ -586,8 +593,9 @@ class ScrubDoesNotTouchTheStackTest(UndoCase):
         self.assertEqual(undo["undo_top_before"], top_after_edit, "after the scrub the top of the stack changed")
         self.assertTrue(undo["ok"], "%r" % (undo["error"],))
         self.assertEqual(undo["undo_digest_after"], data["edit_before_sha256"], "the undo did not go back to the pre-edit state")
-        print("[t17] 判据6 四段：depth 1/1/1/1、cursor 1/1/1/1、record_calls 1/1/1/1、栈顶 %d 字节四段逐字相同；"
-              "四段之后撤销仍然生效" % len(top_after_edit))
+        print("[t17] criterion 6, four scrub legs: depth 1/1/1/1, cursor 1/1/1/1, record_calls 1/1/1/1, "
+              "the %d bytes on the top of the stack are the same word for word in all four legs; "
+              "the undo still works after the four legs" % len(top_after_edit))
 
     def test_6_pure_timeline_scrub_leaves_the_stack_empty(self):
         proc, data = timeline_dump("c6-timeline-scrub", self.model, self.source,
@@ -600,7 +608,7 @@ class ScrubDoesNotTouchTheStackTest(UndoCase):
         self.assertEqual(data["undo_record_calls"], 0, "the scrub called record()")
         self.assertEqual(data["undo_dangling_deltas"], 0)
         self.assertEqual(data["edit_graph"], "graph=absent")
-        print("[t17] 判据6 纯擦洗 100,5,100：undo_depth=0 cursor=0 record_calls=0（requests=%d）"
+        print("[t17] criterion 6, pure scrub 100,5,100: undo_depth=0 cursor=0 record_calls=0 (requests=%d)"
               % len(data["requests"]))
 
     def test_6_the_write_edit_injection_is_still_caught_and_does_not_enter_the_stack(self):
@@ -613,7 +621,8 @@ class ScrubDoesNotTouchTheStackTest(UndoCase):
                       data["error"])
         self.assertEqual(data["undo_depth"], 0, "the direct-write path went onto the undo stack")
         self.assertEqual(data["undo_record_calls"], 0, "the direct-write path called record()")
-        print("[t17] 判据6 注入 MMDM_TIMELINE_WRITE_EDIT=2：rc=1（摘要 %s -> %s），而栈仍然是 0/0"
+        print("[t17] criterion 6, inject MMDM_TIMELINE_WRITE_EDIT=2: rc=1 (digest %s -> %s), and the stack "
+              "is still 0/0"
               % (data["edit_before_sha256"][:16], data["edit_after_sha256"][:16]))
 
 
@@ -651,7 +660,7 @@ class TransactionBoundaryTest(UndoCase):
         self.assertEqual(grab["undo_record_calls"], 1, "record() was called %d times in one gesture"
                          % grab["undo_record_calls"])
         self.assertEqual(grab["undo_dangling_deltas"], 0, "a delta landed outside the transaction")
-        print("[t17] 判据7 grab：缝调用 %d 次、depth=1、record_calls=1（像素 %s）"
+        print("[t17] criterion 7 grab: the seam was called %d times, depth=1, record_calls=1 (pixel %s)"
               % (seam_calls(data), self.press))
 
     def test_7_undo_and_redo_move_the_cursor_only(self):
@@ -672,7 +681,8 @@ class TransactionBoundaryTest(UndoCase):
         self.assertEqual(redo["undo_top"], top_after_grab, "the bytes on the top of the stack after the redo differ from the original")
         self.assertEqual(redo["undo_digest_after"], undo["undo_digest_before"], "the redo did not go back to the digest from before the undo")
         self.assertEqual(redo["undo_record_calls"], grab["undo_record_calls"], "the redo called record()")
-        print("[t17] 判据7 undo/redo：depth 恒 1、record_calls 恒 %d、栈顶 %d 字节逐字回来"
+        print("[t17] criterion 7 undo/redo: depth always 1, record_calls always %d, the %d bytes on the top of "
+              "the stack came back word for word"
               % (grab["undo_record_calls"], len(top_after_grab)))
 
     def test_7_a_no_op_gesture_does_not_push_an_entry(self):
@@ -688,7 +698,7 @@ class TransactionBoundaryTest(UndoCase):
         self.assertEqual(second["undo_cursor"], 1)
         self.assertEqual(second["undo_record_calls"], 1, "the no-op called record()")
         self.assertEqual(second["undo_top"], first["undo_top"], "the no-op changed the top of the stack")
-        print("[t17] 判据7 no-op：depth 1（没有空记录进历史）、record_calls 恒 1")
+        print("[t17] criterion 7 no-op: depth 1 (no empty record entered the history), record_calls always 1")
 
 
 class AppendixTest(UndoCase):
@@ -709,7 +719,8 @@ class AppendixTest(UndoCase):
         self.assertEqual(op_of(data, 3)["undo_cursor"], 0)
         self.assertEqual(data["edit_after_sha256"], data["edit_before_sha256"], "two undos did not go back to the load digest")
         self.assertEqual(op_of(data, 3)["undo_record_calls"], 2, "the undo / encode path moved the record counter")
-        print("[t17] 附① 两次编辑 + 两次撤销：depth 2、record_calls 恒 2、dangling 0、摘要回到装载值")
+        print("[t17] appendix 1, two edits + two undos: depth 2, record_calls always 2, dangling 0, the "
+              "digest came back to the load value")
 
     def test_appendix_2_load_is_a_new_session_with_an_empty_stack(self):
         proc, data = self.undo_run("a2-first-session",
@@ -731,7 +742,8 @@ class AppendixTest(UndoCase):
         self.assertGreaterEqual(data3["undo_depth"], 1,
                                 "the edit during the load did not get onto the stack => the depth=0 above does not show a new "
                                 "session")
-        print("[t17] 附② 新进程的 undo：depth 0 + 点名；装载期编辑（shrink 注入）depth=%d"
+        print("[t17] appendix 2, the undo in a fresh process: depth 0 + it names it; an edit during the load "
+              "(the shrink injection) depth=%d"
               % data3["undo_depth"])
 
     def test_appendix_3_the_applicable_range_is_named_when_the_carrier_is_not_reproducible(self):
@@ -751,8 +763,9 @@ class AppendixTest(UndoCase):
         self.assertNotEqual(undo["undo_product_sha256"], file_sha256(cam),
                             "a carrier that is not reproducible gave product bytes bit-for-bit identical to the source "
                             "file -- so that applicability range would have to be rewritten")
-        print("[t17] 附③ cam-authored.vmd：会话摘要回来（%s），而产品 %d 字节 sha256=%s != 源文件 %d 字节 %s"
-              "（首差 byte 367；逐位回到过去只在会话内成立）"
+        print("[t17] appendix 3 cam-authored.vmd: the session digest came back (%s), while the product %d "
+              "bytes sha256=%s != the source file %d bytes %s"
+              " (the first difference is byte 367; getting back bit for bit only holds inside the session)"
               % (undo["undo_digest_after"][:16], undo["undo_product_bytes"],
                  undo["undo_product_sha256"][:16], os.path.getsize(cam), file_sha256(cam)[:16]))
 
@@ -784,7 +797,7 @@ class EditDigestCoverageTest(unittest.TestCase):
                             "only one float of the camera block changed, yet the digest did not => "
                             "Scene::camera_keyframes is not in the digest (the gap of ticket 16 section 16.6 is back)")
         self.assertEqual(dump_a["edit_graph"], "graph=absent", "the graph cell is not the named value")
-        print("[t17] 摘要①：原 %s / 逐字节副本 %s / 改一个相机键 %s"
+        print("[t17] digest 1: the original %s / the byte-for-byte copy %s / one camera key changed %s"
               % (dump_a["edit_before_sha256"][:16], dump_b["edit_before_sha256"][:16],
                  dump_c["edit_before_sha256"][:16]))
 
@@ -799,7 +812,8 @@ class EditDigestCoverageTest(unittest.TestCase):
         self.assertEqual(data["edit_after_sha256"], PENDULUM_EDIT_DIGEST_AFTER_TICKET_17)
         self.assertTrue(data["edit_unchanged"])
         self.assertEqual(data["undo_depth"], 0)
-        print("[t17] 摘要②③：edit_digest() = %s（旧值 e6cd3286… 由票 17 提交 1 取代）、edit_graph=%s"
+        print("[t17] digest 2+3: edit_digest() = %s (the old value e6cd3286… was superseded by ticket 17 "
+              "commit 1), edit_graph=%s"
               % (data["edit_before_sha256"][:16], data["edit_graph"]))
 
 

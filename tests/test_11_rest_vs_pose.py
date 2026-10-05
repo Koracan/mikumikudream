@@ -215,8 +215,9 @@ class EvalProbeChainHangTest(unittest.TestCase):
         self.assertTrue(channel["published_every_frame"], channel)
         self.assertGreater(channel["max_position_delta_from_rest"], 0.3, channel)
         self.assertEqual(channel["worst_bone"], "リンク4",
-                         "默认（预滚 20 + 200、隐式地面在 y=0）下离静置最远的那根骨（最低那一节被地面"
-                         "托住）；预滚关闭时是 リンク3：%r" % (channel,))
+                         "under the defaults (preroll 20 + 200, implicit ground at y=0) the bone farthest "
+                         "from rest (the lowest link is held up by the ground); with preroll off "
+                         "it is リンク3: %r" % (channel,))
         self.assertEqual(channel["worst_frame"], 24, channel)
 
     def test_skin_bind_snapshot_equals_the_live_rest_data(self):
