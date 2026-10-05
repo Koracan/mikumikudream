@@ -161,15 +161,15 @@ def read_back(path, with_blob=False):
     account = unreadable_account(observations)
     excuse = unreadable_excuse(**account)
     if excuse:
-        raise AssertionError("%s：%s" % (path, excuse))
+        raise AssertionError("%s: %s" % (path, excuse))
     if account["unreadable"]:
-        print("[T70] 写完立刻读回来：%s 前 %d 次读不到（最长连续 %d 次；上界 %d 次 / 连续 %d 次），"
-              "第 %d 次读到"
+        print("[T70] reading it back right after the write: %s was unreadable %d times before it could be read"
+              " (longest run %d; limit %d / run limit %d), it was read on the %d-th attempt"
               % (path, account["unreadable"], account["longest_unreadable_run"], UNREADABLE_LIMIT,
                  UNREADABLE_RUN_LIMIT, account["unreadable"] + 1))
     observation = observations[-1][1]
     if observation[0] != OBSERVED_BYTES:
-        raise AssertionError("写完之后读回来：%s 不在盘上" % path)
+        raise AssertionError("reading it back after the write: %s is not on disk" % path)
     return observation
 
 
@@ -245,7 +245,7 @@ def probe_steps(proc):
 def run_cli(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 1800)
     if kwargs:
-        raise TypeError("run_cli 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
     return subprocess.run([cli_exe(), *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=timeout, env=probe_env(), cwd=ROOT)
 
@@ -346,7 +346,7 @@ class ObservationClassifierTest(unittest.TestCase):
     def test_the_tally_keeps_unreadable_out_of_the_not_final_states(self):
         account = tally_observations(self.constructed(), self.FINAL_SHA)
         self.assertEqual(account["not_final"], [(0.3, self.SIZE, self.OTHER_SHA)],
-                         "「读不到」被算进了「读到了半成品」那一栏：%s" % account["not_final"])
+                         "'unreadable' was counted into the 'read a half-written product' column: %s" % account["not_final"])
         self.assertEqual(account["states"], [(0.3, self.SIZE, self.OTHER_SHA),
                                              (0.4, self.SIZE, self.FINAL_SHA)])
         self.assertEqual(account["unreadable"], 3)
@@ -385,7 +385,7 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
     def test_the_manifest_carries_the_digest_of_the_product_that_is_on_disk(self):
         document = read_back_text(os.path.join(self.reference_dir, "manifest.json"))
         self.assertIn(self.reference_sha, document,
-                      "manifest 里那一格与盘上产物不是同一批字节：\n%s" % document[:4000])
+                      "the manifest cell and the product on disk are not the same batch of bytes:\n%s" % document[:4000])
 
     def test_a_product_somebody_else_holds_open_is_never_read_back(self):
         """产物被另一个句柄占着时跑一次烘焙（Win32 共享模式注入）。
@@ -405,7 +405,7 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         blob = text_of(proc)
         verdict = locked_product_verdict(proc, blob, product, self.reference_sha)
         self.assertTrue(verdict["ok"], "%s\n%s" % (verdict["why"], blob))
-        print("[T70] 产物被独占打开时：rc=%s；判词=%s" % (proc.returncode, verdict["why"]))
+        print("[T70] with the product held open exclusively: rc=%s; verdict=%s" % (proc.returncode, verdict["why"]))
 
     def test_a_failing_operator_that_names_nothing_is_a_named_defect(self):
         """算子判失败却没给出 problem 时，GUI 不许把它渲染成一句没有名字的「内部错误」。
@@ -428,17 +428,17 @@ class ProductLandsAtomicallyTest(unittest.TestCase):
         blob = text_of(proc)
         step = steps(proc)[-1]
         self.assertEqual(step["op"], "export-baked-vmd:" + product, step["raw"])
-        self.assertEqual(step["ok"], "0", "算子失败了，动作必须 ok=0：%s" % step["raw"])
+        self.assertEqual(step["ok"], "0", "the operator failed, the action has to be ok=0: %s" % step["raw"])
         self.assertEqual(step["status"], "refused", step["raw"])
         self.assertNotEqual(proc.returncode, 0, blob)
         message = step["message"]
-        self.assertIn("problem is empty", message, "空的 problem 没有被当成缺陷说出来：%s" % message)
-        self.assertIn("the last failure line", message, "没有把算子自己那一行 [FAIL] 摆出来：%s" % message)
+        self.assertIn("problem is empty", message, "an empty problem was not stated as a defect: %s" % message)
+        self.assertIn("the last failure line", message, "the operator's own [FAIL] line was not laid out: %s" % message)
         self.assertIn(relative_model, message.replace(os.sep, "/"),
-                      "点名文本里没有那个读不回来的模型：%s" % message)
+                      "the naming text does not carry that model that cannot be read back: %s" % message)
         self.assertNotIn("（内部错误）", message,
-                         "又把没有名字的失败渲染成「内部错误」了：%s" % message)
-        self.assertFalse(os.path.exists(absolute(product)), "失败留下了半个产物：%s" % product)
+                         "an unnamed failure got rendered as an internal error again: %s" % message)
+        self.assertFalse(os.path.exists(absolute(product)), "the failure left half a product behind: %s" % product)
 
 
 class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
@@ -462,7 +462,7 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
             capture_output=True, text=True, encoding="utf-8", errors="replace", env=probe_env(),
             cwd=ROOT, timeout=3600)
         if cls.materialize.returncode != 0:
-            raise AssertionError("造不出 CLI 那条命令要用的动作字节：\n%s" % text_of(cls.materialize))
+            raise AssertionError("could not materialize the motion bytes the CLI command needs:\n%s" % text_of(cls.materialize))
 
         cls.roots = [work_dir("root-a"), work_dir("root-b")]
         cls.products = [os.path.join(root, "out.vmd") for root in cls.roots]
@@ -500,9 +500,9 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
             cls.cli_size, cls.cli_sha = 0, ""
 
     def test_the_cli_reference_is_green_and_pins_the_bytes(self):
-        self.assertEqual(self.cli.returncode, 0, "CLI 那条命令没跑成：\n%s" % (self.cli_out or ""))
-        self.assertRegex(self.cli_sha, SHA256, "CLI 那条命令没有产物：\n%s" % (self.cli_out or ""))
-        print("[T70] CLI 参考产物 %s %d 字节 sha256=%s"
+        self.assertEqual(self.cli.returncode, 0, "the CLI command did not run:\n%s" % (self.cli_out or ""))
+        self.assertRegex(self.cli_sha, SHA256, "the CLI command produced no product:\n%s" % (self.cli_out or ""))
+        print("[T70] CLI reference product %s %d bytes sha256=%s"
               % (self.cli_product, self.cli_size, self.cli_sha))
 
     def test_the_two_runs_ask_for_one_and_the_same_relative_target(self):
@@ -510,58 +510,58 @@ class TwoProcessesOneRelativeTargetTest(unittest.TestCase):
         targets = [probe_steps(proc)[-1]["op"] for proc in self.probes]
         self.assertEqual(targets, ["export-baked-vmd:out.vmd"] * 2, targets)
         self.assertEqual(len(set(os.path.abspath(root) for root in self.roots)), 2,
-                         "两个工作目录必须是两个：%s" % self.roots)
+                         "the two working directories have to be two: %s" % self.roots)
         self.assertEqual(sorted(os.path.normcase(os.path.normpath(os.path.dirname(product)))
                                 for product in self.products),
                          sorted(os.path.normcase(os.path.normpath(root)) for root in self.roots),
-                         "产物没有落在各自的工作目录里：%s" % self.products)
+                         "the products did not land in their own working directories: %s" % self.products)
 
     def test_both_processes_succeed_on_the_same_relative_target(self):
         for index, proc in enumerate(self.probes):
             blob = probe_text(proc)
-            self.assertEqual(proc.returncode, 0, "第 %d 个进程没跑成：\n%s" % (index, blob))
+            self.assertEqual(proc.returncode, 0, "the %d-th process did not run:\n%s" % (index, blob))
             step = probe_steps(proc)[-1]
-            self.assertEqual(step["ok"], "1", "第 %d 个进程的导出不是绿：%s" % (index, step["raw"]))
+            self.assertEqual(step["ok"], "1", "the export of the %d-th process is not green: %s" % (index, step["raw"]))
             self.assertEqual(step["status"], "ok", step["raw"])
             self.assertTrue(os.path.isfile(self.products[index]),
-                            "第 %d 个进程的产物不在盘上：%s" % (index, self.products[index]))
+                            "the product of the %d-th process is not on disk: %s" % (index, self.products[index]))
             self.assertEqual(sha256_of(self.products[index]), self.cli_sha,
-                             "第 %d 个进程的产物与 CLI 那条命令不是逐字节相同" % index)
+                             "the product of the %d-th process is not byte-for-byte the one of the CLI command" % index)
 
     def test_the_two_runs_do_not_share_a_scratch_directory(self):
         fresh = self.watcher.scratch_seen - self.scratch_before
         self.assertGreaterEqual(
             len(fresh), 2,
-            "两次导出（仓库相对目标都是 'out.vmd'，工作目录是两个）在这段时间里只新建了 %d 个临时"
-            "目录 %s —— 名字里没有进程身份，两个进程会互相删对方的现场" % (len(fresh), sorted(fresh)))
+            "the two exports (both with the repo-relative target 'out.vmd', two working directories) created only %d scratch"
+            " directories in that window: %s -- the name carries no process identity, so the two processes delete each other's scene" % (len(fresh), sorted(fresh)))
         self.assertGreaterEqual(
             self.watcher.scratch_simultaneous_max, 2,
-            "任何一次采样都只看见一个临时目录（%s）：两次导出在共用同一个目录"
+            "every single sample saw only one scratch directory (%s): the two exports are sharing one directory"
             % sorted(self.watcher.scratch_seen))
-        print("[T70] 窗口里出现过的临时目录 %d 个（这一跑新建 %d 个，同一次采样里最多同时 %d 个）：%s"
+        print("[T70] %d scratch directories appeared in the window (this run created %d, at most %d at once in one sample): %s"
               % (len(self.watcher.scratch_seen), len(fresh), self.watcher.scratch_simultaneous_max,
                  sorted(fresh)))
 
     def test_the_poller_never_saw_a_complete_but_not_final_product(self):
-        for label, watcher in (("算子自己的产物路径", self.watcher), ("GUI 的目标路径", self.gui_watcher)):
+        for label, watcher in (("the operator's own product path", self.watcher), ("the GUI target path", self.gui_watcher)):
             account = watcher.tally(self.cli_sha)
             bad = account["not_final"]
-            chain = " → ".join(state[2][:8] for state in account["states"]) or "（一次都没读到）"
-            print("[T70] %s：轮询 %d 次，平均周期 %.4f s（睡 %.3f s + 文件在时的一次读+sha256）；"
-                  "文件不在 %d 次 / 在 %d 次（读到 %d 次 / 这一刻读不到 %d 次，最长连续 %d 次，"
-                  "上界 %d 次 / 连续 %d 次）；见到过的现场 %d 种；非最终现场 %d 种、窗口 %.1f s；"
-                  "现场链：%s"
+            chain = " → ".join(state[2][:8] for state in account["states"]) or "(never read at all)"
+            print("[T70] %s: %d polls, mean period %.4f s (sleep %.3f s plus one read+sha256 when the file is there); "
+                  "absent %d times / present %d times (read %d / unreadable at this instant %d, longest run %d,"
+                  " limit %d / run limit %d); %d distinct scenes seen; %d non-final scenes, window %.1f s;"
+                  " scene chain: %s"
                   % (label, watcher.samples, watcher.cadence(), POLL_INTERVAL, account["absent"],
                      account["read"] + account["unreadable"], account["read"], account["unreadable"],
                      account["longest_unreadable_run"], UNREADABLE_LIMIT, UNREADABLE_RUN_LIMIT,
                      len(account["states"]), len(bad), window_seconds(bad), chain))
             self.assertGreater(watcher.samples, 200,
-                               "%s：轮询次数太少（%d 次），这条判据没有功率" % (label, watcher.samples))
+                               "%s: too few polls (%d), this criterion has no power" % (label, watcher.samples))
             self.assertEqual(bad, [],
-                             "%s：轮询看见了「存在、但不是最终字节」的产物：%s\n  现场链：%s\n"
-                             "  最终 sha256=%s" % (label, bad, chain, self.cli_sha))
+                             "%s: the poll saw a product that exists but is not the final bytes: %s\n  scene chain: %s\n"
+                             "  final sha256=%s" % (label, bad, chain, self.cli_sha))
             excuse = unreadable_excuse(account["unreadable"], account["longest_unreadable_run"])
-            self.assertTrue(excuse == "", "%s：%s" % (label, excuse))
+            self.assertTrue(excuse == "", "%s: %s" % (label, excuse))
 
 
 def hold_open(path):
@@ -572,7 +572,7 @@ def hold_open(path):
                                      wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
     handle = kernel32.CreateFileW(path, 0x40000000, 0x00000002 | 0x00000004, None, 4, 0, None)
     if handle is None or handle == (1 << 64) - 1:
-        raise AssertionError("占不住 %r：Win32 错误码 %d" % (path, ctypes.get_last_error()))
+        raise AssertionError("cannot hold %r: Win32 error code %d" % (path, ctypes.get_last_error()))
     return (kernel32, handle)
 
 
@@ -586,26 +586,26 @@ def locked_product_verdict(proc, blob, product, reference_sha):
     normalized = blob.replace(os.sep, "/")
     if proc.returncode == 0:
         if not os.path.isfile(product):
-            return {"ok": False, "why": "报了绿，可是盘上没有那份产物：%r" % product}
+            return {"ok": False, "why": "it reported green, but that product is not on disk: %r" % product}
         try:
             digest = sha256_of(product)
         except AssertionError as error:
             return {"ok": False, "why": str(error)}
         if digest == reference_sha:
-            return {"ok": True, "why": "仍然成功，且字节与参考逐字节相同"}
-        return {"ok": False, "why": "报了绿，可是盘上那份与参考不同：%r" % product}
+            return {"ok": True, "why": "it still succeeded, and the bytes are identical to the reference"}
+        return {"ok": False, "why": "it reported green, but the copy on disk differs from the reference: %r" % product}
     reasons = []
     if "for hashing" in blob:
-        reasons.append("失败发生在「重新打开产物来算摘要」那一步")
+        reasons.append("the failure happened at the step 'reopening the product to compute its digest'")
     if "re-read the baked" in blob:
-        reasons.append("失败发生在「重新打开产物来读」那一步（算子手里就有那些字节）")
+        reasons.append("the failure happened at the step 'reopening the product to read it' (the operator already holds those bytes)")
     if product.replace(os.sep, "/") not in normalized:
-        reasons.append("点名文本里没有那个文件：%r" % product)
+        reasons.append("the naming text does not carry that file: %r" % product)
     if not SYSTEM_CODE.search(blob):
-        reasons.append("没有给出系统那一层的原因（错误码 / errno）")
+        reasons.append("no reason from the system layer was given (error code / errno)")
     if "renaming" not in blob or "install the baked VMD" not in blob:
-        reasons.append("没有点名是「把暂存文件改名成产物」那一步")
-    return {"ok": not reasons, "why": "；".join(reasons) or "点名了哪一步、哪个文件、为什么"}
+        reasons.append("it did not name the step 'renaming the staged file into the product'")
+    return {"ok": not reasons, "why": "; ".join(reasons) or "it named which step, which file, and why"}
 
 
 if __name__ == "__main__":

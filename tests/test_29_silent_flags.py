@@ -443,10 +443,10 @@ class IllegalSubstepsIsRefusedAtEveryEntryTest(unittest.TestCase):
                 row[entry] = (proc, text_of(proc), recorded_substeps(entry, substeps, proc, artifact))
             cls.table[substeps] = row
         if GUI_ENV is None:
-            print("[SKIP] 矩阵里的 gui-timeline 那一格没判（缺 Qt / mmdm_gui.exe）：%s"
+            print("[SKIP] the gui-timeline cell of the matrix was not judged (Qt / mmdm_gui.exe is missing): %s"
                   % GUI_SKIP.splitlines()[0])
         judged = sorted(cls.table["2"])
-        print("[T29] 越权 N 矩阵：入口 %s；allowed %s -> 接受；illegal %s -> 拒绝；非整数 %s -> 拒绝"
+        print("[T29] over-privileged N matrix: entries %s; allowed %s -> accepted; illegal %s -> refused; not a number %s -> refused"
               % (judged, list(ALLOWED_SUBSTEPS), list(ILLEGAL_SUBSTEPS), list(NOT_A_COUNT)))
         for substeps in ILLEGAL_SUBSTEPS + NOT_A_COUNT:
             print("[T29]   --substeps %-4s -> %s" % (substeps, {e: cls.table[substeps][e][0].returncode
@@ -455,17 +455,17 @@ class IllegalSubstepsIsRefusedAtEveryEntryTest(unittest.TestCase):
     def test_the_matrix_judged_every_entry_it_can(self):
         for entry in REFUSAL_ENTRIES:
             self.assertIn(entry, self.table["2"],
-                          "矩阵少了一个 CLI 入口 %s（那这条判据就在替它说话）：%s"
+                          "the matrix is missing the CLI entry %s (then this criterion is speaking on its behalf): %s"
                           % (entry, sorted(self.table["2"])))
 
     def test_an_allowed_substeps_is_accepted_everywhere_and_really_used(self):
         for substeps in ALLOWED_SUBSTEPS:
             for entry, (proc, text, recorded) in sorted(self.table[substeps].items()):
                 with self.subTest(substeps=substeps, entry=entry):
-                    self.assertEqual(proc.returncode, 0, "%s --substeps %s 应当接受：\n%s"
+                    self.assertEqual(proc.returncode, 0, "%s --substeps %s has to be accepted:\n%s"
                                      % (entry, substeps, text))
                     self.assertEqual(recorded, int(substeps),
-                                     "%s 收下了 --substeps %s 但产物里记的是 %r（那就是被静默忽略了）"
+                                     "%s took --substeps %s but the product records %r (that means it was silently ignored)"
                                      % (entry, substeps, recorded))
 
     def test_an_illegal_substeps_is_refused_at_every_entry(self):
@@ -473,11 +473,11 @@ class IllegalSubstepsIsRefusedAtEveryEntryTest(unittest.TestCase):
             for entry, (proc, text, _recorded) in sorted(self.table[substeps].items()):
                 with self.subTest(substeps=substeps, entry=entry):
                     self.assertNotEqual(proc.returncode, 0,
-                                        "%s 收下了越权的 --substeps %s（rc=0）—— 同一个非法组合在不同"
-                                        "入口是两个结论：\n%s" % (entry, substeps, text))
-                    self.assertIn("--substeps", text, "%s 的拒绝没有点名 flag：\n%s" % (entry, text))
-                    self.assertIn("'stable'", text, "%s 的拒绝没有点名 profile：\n%s" % (entry, text))
-                    self.assertIn("[1, 2, 4]", text, "%s 的拒绝没有点名允许集合：\n%s" % (entry, text))
+                                        "%s took the over-privileged --substeps %s (rc=0) -- the same illegal combination gets "
+                                        "two conclusions at different entries:\n%s" % (entry, substeps, text))
+                    self.assertIn("--substeps", text, "the refusal of %s does not name the flag:\n%s" % (entry, text))
+                    self.assertIn("'stable'", text, "the refusal of %s does not name the profile:\n%s" % (entry, text))
+                    self.assertIn("[1, 2, 4]", text, "the refusal of %s does not name the allowed set:\n%s" % (entry, text))
 
     def test_the_cli_entries_refuse_with_the_same_sentence(self):
         """「同一个结论」不只是「都非零」：这五个入口必须逐字同一条判词（换一个入口就要重读一遍才算数）。"""
@@ -487,13 +487,13 @@ class IllegalSubstepsIsRefusedAtEveryEntryTest(unittest.TestCase):
                 with self.subTest(substeps=substeps, entry=entry):
                     self.assertNotEqual(proc.returncode, 0, text)
                     self.assertIn(REFUSAL_HEAD % substeps, text,
-                                  "%s 的拒绝与别的入口不是同一条判词：\n%s" % (entry, text))
+                                  "the refusal of %s is not the same sentence as the one at another entry:\n%s" % (entry, text))
 
     def test_a_value_that_is_not_a_count_is_refused_everywhere(self):
         for substeps in NOT_A_COUNT:
             for entry, (proc, text, _recorded) in sorted(self.table[substeps].items()):
                 with self.subTest(substeps=substeps, entry=entry):
-                    self.assertNotEqual(proc.returncode, 0, "%s 收下了 --substeps %r：\n%s"
+                    self.assertNotEqual(proc.returncode, 0, "%s took --substeps %r:\n%s"
                                         % (entry, substeps, text))
                     self.assertIn("--substeps", text, text)
 

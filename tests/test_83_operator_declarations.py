@@ -32,8 +32,8 @@ FRAME = "15"
 TRANSLATION = "0.25,-0.5,0.125"
 TMP = os.path.join(BUILD, "test-tmp", "t83-operator-declarations")
 WORK = os.path.join(TMP, "unit")
-UNIT_HINT = ("先 build（或设 MMDM_BUILD）：目标名 motion_edit_invoke_identity_test，"
-             "声明在 src/operators/CMakeLists.txt")
+UNIT_HINT = ("build first (or set MMDM_BUILD): the target is motion_edit_invoke_identity_test, "
+             "declared in src/operators/CMakeLists.txt")
 
 #: 该单测二进制的总检查数（与 tests/test_32_invoke_identity.py 里的那个数同源）。
 UNIT_CHECKS = 44
@@ -139,7 +139,7 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
         proc = run_mmdm("-b", "--python", script)
         self.assertEqual(proc.returncode, 0, text_of(proc))
         self.assertTrue(os.path.isfile(out),
-                        "正控组本身没写出产物：这条判据就无法证明「拒绝下不落产物」：%s" % text_of(proc))
+                        "the positive control did not write a product either: then this criterion cannot prove 'a refusal leaves no product behind': %s" % text_of(proc))
 
     def test_a_refused_invoke_exits_two_and_produces_no_artefact_at_all(self):
         out = os.path.join(TMP, "must_not_exist.vmd")
@@ -149,13 +149,13 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
                               "import mmdm\n" + edit_call("invoke_operator", out) + "\n")
         proc = run_mmdm("-b", "--python", script)
         self.assertEqual(proc.returncode, 2,
-                         "poll 拒绝必须是退出码 2（拒绝 = 什么都没做）：\n%s" % text_of(proc))
+                         "the poll refusal has to be exit code 2 (a refusal = nothing was done):\n%s" % text_of(proc))
         self.assertFalse(os.path.exists(out),
-                         "被拒绝的调用留下了产物（连半个文件都不许有）：%s" % out)
+                         "the refused call left a product behind (not even half a file is allowed): %s" % out)
         self.assertIn("refusing", text_of(proc),
-                      "拒绝必须是一句具名理由，不是一句模糊的拒绝：\n%s" % text_of(proc))
+                      "the refusal has to be one named reason, not one vague refusal:\n%s" % text_of(proc))
         self.assertIn("window", text_of(proc),
-                      "这条拒绝必须点名缺的是什么（这里是缺窗口）：\n%s" % text_of(proc))
+                      "this refusal has to name what is missing (here it is the window):\n%s" % text_of(proc))
 
     def test_the_refusal_carries_the_shared_code_and_one_named_line(self):
         out = os.path.join(TMP, "caught.vmd")
@@ -182,7 +182,7 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
             if sep:
                 fields.setdefault(key, []).append(value)
         self.assertEqual(fields.get("EXC", ["<missing>"])[0], "ContextRefusedError",
-                         "上下文缺失必须点出我们命名的拒绝类：\n%s" % text_of(proc))
+                         "a missing context has to name the refusal class we named:\n%s" % text_of(proc))
         self.assertEqual(fields["EXIT_CODE"][0], "2",
                          "the exit_code read across processes must be the 2 of that same exit-code table")
         self.assertEqual(fields["CLASS_EXIT_CODE"][0], "2",
@@ -191,7 +191,7 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
         text = fields["TEXT"][0]
         self.assertEqual(fields["LOG"], [text],
                          "result.log must be exactly that line (the same line the CLI prints)")
-        self.assertEqual(len(fields["LOG"]), 1, "拒绝只说一句：\n%s" % text_of(proc))
+        self.assertEqual(len(fields["LOG"]), 1, "the refusal says one single thing:\n%s" % text_of(proc))
         self.assertFalse(os.path.exists(out), "a refused call must not leave a product behind")
 
     def test_an_operator_without_an_interactive_entry_is_not_a_refusal(self):
@@ -199,9 +199,9 @@ class TheScriptFrontEndAsksTheOperator(unittest.TestCase):
         proc = run_mmdm("-b", "--python", script)
         self.assertNotEqual(proc.returncode, 0, text_of(proc))
         self.assertIn("no interactive entry", text_of(proc),
-                      "这个前端没有这条入口，不是「参数写错了」：\n%s" % text_of(proc))
+                      "this front end has no such entry, it is not 'the argument was wrong':\n%s" % text_of(proc))
         self.assertNotIn("ContextRefusedError", text_of(proc),
-                         "没有这条入口不是拒绝：\n%s" % text_of(proc))
+                         "no such entry is not a refusal:\n%s" % text_of(proc))
 
 
 class TheRegistryAsksAndRefuses(unittest.TestCase):
@@ -214,24 +214,24 @@ class TheRegistryAsksAndRefuses(unittest.TestCase):
         cls.ran = ran(cls.text)
 
     def test_the_unit_binary_ran_every_check(self):
-        self.assertTrue(os.path.isfile(UNIT), "%s 没有构建出来（%s）" % (UNIT, UNIT_HINT))
+        self.assertTrue(os.path.isfile(UNIT), "%s was not built (%s)" % (UNIT, UNIT_HINT))
         self.assertEqual(self.proc.returncode, 0, self.text)
         self.assertIn("%d/%d 检查通过" % (UNIT_CHECKS, UNIT_CHECKS), self.text)
 
     def assert_ran(self, needle):
         self.assertTrue(any(needle in line for line in self.ran),
-                        "判据没跑到 %r（它读的是单测二进制打出来的那几行）：\n%s" % (needle, self.text))
+                        "the criterion never reached %r (it reads the lines the unit-test binary prints):\n%s" % (needle, self.text))
 
     def test_the_three_missing_context_reasons_are_three_named_sentences(self):
         window = reason_after(self.decl, "no window is a named reason of its own: ")
         session = reason_after(self.decl, "no session is a named reason of its own: ")
         graph = reason_after(self.decl, "no constraint graph is a named reason of its own: ")
-        self.assertTrue(window and session and graph, "三个具名理由都要跑到：%s" % self.text)
+        self.assertTrue(window and session and graph, "all three named reasons have to be reached: %s" % self.text)
         self.assertEqual(len({window, session, graph}), 3,
-                         "缺窗口 / 缺会话 / 缺约束图是三件事，不是一句话说三次：%s" % self.text)
+                         "a missing window / a missing session / a missing constraint graph are three things, not one sentence said three times: %s" % self.text)
         for reason, missing in ((window, "window"), (session, "session"), (graph, "constraint graph")):
             self.assertIn(missing, reason,
-                          "每一句都要点名自己缺的那一样（%s）：%r" % (missing, reason))
+                          "every sentence has to name the one thing it is missing (%s): %r" % (missing, reason))
         for check in ("no window is a named reason of its own: ",
                       "no session is a named reason of its own: ",
                       "no constraint graph is a named reason of its own: ",
@@ -282,11 +282,11 @@ class OneSentencePerMissingThing(unittest.TestCase):
         for sentence in sentences:
             files = locate(ROOT, sentence)
             self.assertEqual(files, ["src/operators/registry.cpp"],
-                             "这句拒绝写在了 %s：前端各写一份就会漂成两个「同一件事」" % files)
+                             "this refusal sentence was written in %s: one copy per front end drifts into two versions of the same thing" % files)
 
     def test_the_scan_really_covered_the_source_tree(self):
         files = source_files(ROOT)
-        self.assertGreaterEqual(len(files), 150, "只扫到了 %d 个源文件" % len(files))
+        self.assertGreaterEqual(len(files), 150, "only %d source files were scanned" % len(files))
 
     def test_putting_a_second_copy_into_a_front_end_is_caught(self):
         """反证：把那句拒绝复制进一个前端文件之后，这条判据必须点出它。"""

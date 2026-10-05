@@ -25,8 +25,8 @@ CHAIN_MOTION = os.path.join(FIXTURES, "chain-hang.vmd")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t13-gui-shell")
 
 FETCH_QT = 'mise run fetch_qt'
-BUILD_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && mise run build'
-TEST_QT = 'set MMDM_QT_ROOT=<Qt 安装根> && mise run test'
+BUILD_QT = 'set MMDM_QT_ROOT=<Qt install root> && mise run build'
+TEST_QT = 'set MMDM_QT_ROOT=<Qt install root> && mise run test'
 
 KEY_WIDGET_NAMES = ("mmdm_menubar", "mmdm_menu_help", "mmdm_central", "mmdm_viewport",
                     "mmdm_timeline", "mmdm_dock_outliner", "mmdm_dock_properties")
@@ -46,9 +46,9 @@ def exe_candidates():
     candidates = []
     explicit = os.environ.get(EXE_ENV)
     if explicit:
-        candidates.append((explicit, "$%s（显式指定）" % EXE_ENV, True))
+        candidates.append((explicit, "$%s (given explicitly)" % EXE_ENV, True))
     candidates.append((os.path.join(ROOT, "build", "mmdm_gui.exe"),
-                       "<树根>/build/mmdm_gui.exe（mise run build 的产物）", False))
+                       "<tree root>/build/mmdm_gui.exe (the product of mise run build)", False))
     return candidates
 
 
@@ -59,36 +59,37 @@ def qt_candidates():
         is_explicit = bool(explicit) and os.path.abspath(explicit) == path
         candidates.append((path, label, is_explicit))
     if dsh_root.main_checkout(ROOT)[0] is None:
-        candidates.append((None, "<主检出>/.dsh/qt/%s/%s（拿不到：%s）"
+        candidates.append((None, "<main checkout>/.dsh/qt/%s/%s (cannot be reached: %s)"
                            % (QT_VERSION, QT_ARCH, dsh_root.main_checkout(ROOT)[1]), False))
     return candidates
 
 
 def _render_candidates(label, candidates, ok):
-    lines = ["     %s 的候选路径（按顺序找）：" % label]
+    lines = ["     candidate paths for %s (looked up in this order):" % label]
     for index, (path, note, _explicit) in enumerate(candidates):
         if path is None:
-            lines.append("       %d) %s -> 不可用" % (index + 1, note))
+            lines.append("       %d) %s -> unavailable" % (index + 1, note))
         else:
-            lines.append("       %d) %s -> %s（%s）"
-                         % (index + 1, path, "存在" if ok(path) else "不存在", note))
+            lines.append("       %d) %s -> %s (%s)"
+                         % (index + 1, path, "present" if ok(path) else "absent", note))
     return "\n".join(lines)
 
 
 def skip_reason(exes, qts):
     qt_bin_ok = lambda path: os.path.isdir(os.path.join(path, "bin"))  # noqa: E731
     return (
-        "缺 %s（或它运行所需的 <Qt>/bin）：GUI 目标只在 MMDM_QT_ROOT 通过 tools/verify_qt.py 的"
-        "钉死校验并被构建过之后才存在 —— 干净克隆 / 没装 Qt 的机器上它本来就不该在。\n"
+        "%s is missing (or the <Qt>/bin it needs to run): the GUI target only exists once MMDM_QT_ROOT has\n"
+        "passed the pinned verification of tools/verify_qt.py and has been built -- on a clean clone / a\n"
+        "machine without Qt it is not supposed to be there.\n"
         "%s\n"
         "%s\n"
-        "     怎么补：\n"
-        "       1) %s        （装钉死的 Qt %s / win64_%s；<repo>\\.dsh 已 gitignore，不进 git）\n"
+        "     how to fix it:\n"
+        "       1) %s        (installs the pinned Qt %s / win64_%s; <repo>\\.dsh is gitignored and does not go into git)\n"
         "       2) %s\n"
         "       3) %s\n"
         % (os.path.join(ROOT, "build", "mmdm_gui.exe"),
-           _render_candidates("<树根>/build/mmdm_gui.exe", exes, os.path.isfile),
-           _render_candidates("<Qt 安装根>", qts, qt_bin_ok),
+           _render_candidates("<tree root>/build/mmdm_gui.exe", exes, os.path.isfile),
+           _render_candidates("<Qt install root>", qts, qt_bin_ok),
            FETCH_QT, QT_VERSION, QT_ARCH, BUILD_QT, TEST_QT))
 
 
@@ -112,8 +113,9 @@ def resolve_gui_environment():
             break
         if explicit:
             raise AssertionError(
-                "$%s 显式指定了，但它不是一个文件：%s\n"
-                "**显式指定却指空 = 红**（不是 skip）：要嘛改成真的路径，要嘛 unset 它。\n%s"
+                "$%s was given explicitly but it is not a file: %s\n"
+                "**explicitly given yet pointing nowhere = red** (not a skip): either change it to a real path\n"
+                "or unset it.\n%s"
                 % (EXE_ENV, path, _render_candidates("build/mmdm_gui.exe", exes, os.path.isfile)))
 
     qts = qt_candidates()
@@ -125,9 +127,10 @@ def resolve_gui_environment():
             break
         if explicit:
             raise AssertionError(
-                "$%s 显式指定了，但它下面没有 bin/：%s\n"
-                "**显式指定却指空 = 红**（不是 skip）：换机器时路径写错必须当场看得见。\n%s"
-                % (QT_ENV, path, _render_candidates("<Qt 安装根>", qts, qt_bin_ok)))
+                "$%s was given explicitly but there is no bin/ under it: %s\n"
+                "**explicitly given yet pointing nowhere = red** (not a skip): a wrong path after a machine\n"
+                "change has to be visible right there.\n%s"
+                % (QT_ENV, path, _render_candidates("<Qt install root>", qts, qt_bin_ok)))
 
     if chosen_exe is None or chosen_qt is None:
         raise unittest.SkipTest(skip_reason(exes, qts))
@@ -171,7 +174,7 @@ def launch_key(program, argv, env):
 def run_gui(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 300)
     if kwargs:
-        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_gui got surplus keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -194,11 +197,11 @@ class GuiShellSmokeTest(unittest.TestCase):
     def test_smoke_is_green_and_names_every_key_widget(self):
         proc = run_gui("--smoke-test")
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, "无头冒烟必须绿（rc=0）：\n%s" % blob)
+        self.assertEqual(proc.returncode, 0, "the headless smoke test has to be green (rc=0):\n%s" % blob)
         self.assertNotIn("[FAIL]", blob)
-        self.assertIn("platform=offscreen", blob, "冒烟必须真的跑在 offscreen 上：\n%s" % blob)
+        self.assertIn("platform=offscreen", blob, "the smoke test has to really run on offscreen:\n%s" % blob)
         for name in KEY_WIDGET_NAMES:
-            self.assertIn(name, proc.stdout, "冒烟报告里必须点名这个关键控件：%s\n%s" % (name, blob))
+            self.assertIn(name, proc.stdout, "the smoke report has to name this key widget: %s\n%s" % (name, blob))
 
     def test_every_sized_key_widget_is_visible_and_has_a_non_zero_size(self):
         proc = run_gui("--smoke-test")
@@ -211,10 +214,10 @@ class GuiShellSmokeTest(unittest.TestCase):
                 sizes[match.group("name")] = (int(match.group("width")), int(match.group("height")))
         for name in SIZED_WIDGET_NAMES:
             self.assertIn(name, sizes,
-                          "报告里缺 %s 的一行（= 它没通过冒烟的可见性/尺寸断言）：\n%s" % (name, blob))
+                          "the report has no line for %s (= it did not pass the smoke visibility/size assertions):\n%s" % (name, blob))
             width, height = sizes[name]
-            self.assertGreater(width, 0, "%s 的宽是 0（布局没把它放进去？）" % name)
-            self.assertGreater(height, 0, "%s 的高是 0（布局没把它放进去？）" % name)
+            self.assertGreater(width, 0, "the width of %s is 0 (the layout did not put it in?)" % name)
+            self.assertGreater(height, 0, "the height of %s is 0 (the layout did not put it in?)" % name)
 
     def test_the_four_menus_are_there_by_object_name(self):
         proc = run_gui("--smoke-test")
@@ -222,7 +225,7 @@ class GuiShellSmokeTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         self.assertTrue(all(n in proc.stdout for n in
                               ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")),
-                        "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：\n%s" % proc.stdout)
+                        "all four menus are there by objectName (the interface copy comes from the language catalog, the criterion does not judge the wording):\n%s" % proc.stdout)
 
     def test_version_reports_the_pinned_qt_at_build_and_runtime(self):
         proc = run_gui("--version")
@@ -266,11 +269,11 @@ print("GUI_PY_OK", version["operator"], dump["operator"], len(dump["log"]))
 """ % {"model": CHAIN_MODEL, "motion": CHAIN_MOTION, "out": out})
         proc = run_gui("--python", script)
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, "无头跑脚本必须 rc=0：\n%s" % blob)
+        self.assertEqual(proc.returncode, 0, "running the script headless has to be rc=0:\n%s" % blob)
         self.assertIn("gui shell came up headless", proc.stdout,
-                      "脚本必须在**外壳已经建起来**的同一个进程里跑：\n%s" % proc.stdout)
+                      "the script has to run in the very same process **after the shell has been built**:\n%s" % proc.stdout)
         self.assertIn("GUI_PY_OK version dump_bones", proc.stdout)
-        self.assertTrue(os.path.isfile(out), "dump_bones 的产物没有落盘：\n%s" % blob)
+        self.assertTrue(os.path.isfile(out), "the dump_bones product did not land on disk:\n%s" % blob)
         self.assertGreater(os.path.getsize(out), 0, "the product is an empty file")
 
     def test_script_arguments_after_the_separator_reach_the_script(self):
@@ -280,7 +283,7 @@ print("ARGV", sys.argv[1:])
 """)
         proc = run_gui("--python", script, "--", "alpha", "beta")
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 0, "带脚本参数跑也必须 rc=0：\n%s" % blob)
+        self.assertEqual(proc.returncode, 0, "running it with the script argument has to be rc=0 too:\n%s" % blob)
         self.assertIn("ARGV ['alpha', 'beta']", proc.stdout)
 
 
@@ -302,9 +305,9 @@ mmdm.execute_operator("no_such_operator_at_all")
 """)
         proc = run_gui("--python", script)
         blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, "调不存在的算子必须非零退出：\n%s" % blob)
+        self.assertNotEqual(proc.returncode, 0, "invoking a non-existent operator has to exit non-zero:\n%s" % blob)
         self.assertIn("unknown operator", blob)
-        self.assertIn("no_such_operator_at_all", blob, "报错必须点名那个算子：\n%s" % blob)
+        self.assertIn("no_such_operator_at_all", blob, "the error has to name that operator:\n%s" % blob)
 
     def test_out_of_range_flag_is_refused_with_the_cli_exit_code_and_named(self):
         out = os.path.join(TMP, "must-not-exist.jsonl")
@@ -318,9 +321,9 @@ mmdm.execute_operator("dump_bones", model=%(model)r, motion=%(motion)r,
         proc = run_gui("--python", script)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2,
-                         "越界 flag 是**拒绝**：rc 必须与 CLI 同码 = 2：\n%s" % blob)
-        self.assertIn("--substeps", blob, "报错必须点名那个 flag：\n%s" % blob)
-        self.assertIn("--profile", blob, "报错必须说清它需要什么才能生效：\n%s" % blob)
+                         "an out-of-range flag is a **refusal**: the rc has to be the same code as the CLI = 2:\n%s" % blob)
+        self.assertIn("--substeps", blob, "the error has to name that flag:\n%s" % blob)
+        self.assertIn("--profile", blob, "the error has to say what it needs in order to take effect:\n%s" % blob)
         self.assertFalse(os.path.exists(out), "a refusal = nothing was done (it must not leave half a product behind)")
 
 

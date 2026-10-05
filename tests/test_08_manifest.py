@@ -66,7 +66,7 @@ class ManifestTestCase(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM):
-            raise AssertionError("找不到 mmdm: %s（先跑 mise run build）" % MMDM)
+            raise AssertionError("mmdm not found: %s (run mise run build first)" % MMDM)
         os.makedirs(TMP, exist_ok=True)
         cls.profile = os.path.join(TMP, "stable.json")
         with open(cls.profile, "w", encoding="utf-8") as handle:
@@ -82,7 +82,7 @@ class ManifestTestCase(unittest.TestCase):
 
     def make_abc(self):
         process = run_mmdm("abc_selftest", "--output", self.abc, "--expected-file", self.expected)
-        self.assertEqual(process.returncode, 0, "abc_selftest 失败: %r %r" % (process.stdout, process.stderr))
+        self.assertEqual(process.returncode, 0, "abc_selftest failed: %r %r" % (process.stdout, process.stderr))
 
     def write_manifest(self, *extra, outputs=None, inputs=None):
         argv = ["report", "--write-manifest", self.manifest]
@@ -92,7 +92,7 @@ class ManifestTestCase(unittest.TestCase):
         argv += ["--operators", "export_abc"]
         argv += list(extra)
         process = run_mmdm(*argv)
-        self.assertEqual(process.returncode, 0, "report --write-manifest 失败: %r %r" % (process.stdout, process.stderr))
+        self.assertEqual(process.returncode, 0, "report --write-manifest failed: %r %r" % (process.stdout, process.stderr))
         return process
 
 
@@ -184,11 +184,11 @@ class ManifestSchemaTest(ManifestTestCase):
         parsed = read_json(self.manifest)
         self.assertEqual(len(parsed["outputs"]), len(sizes))
         for entry in parsed["outputs"]:
-            self.assertEqual(entry["sha256"], expected[entry["path"]], "sha256 与 hashlib 不一致: %s" % entry["path"])
+            self.assertEqual(entry["sha256"], expected[entry["path"]], "the sha256 disagrees with hashlib: %s" % entry["path"])
             self.assertEqual(entry["bytes"], os.path.getsize(entry["path"]))
 
         verify = run_mmdm("report", "--verify", self.manifest)
-        self.assertEqual(verify.returncode, 0, "verify 失败: %r %r" % (verify.stdout, verify.stderr))
+        self.assertEqual(verify.returncode, 0, "verify failed: %r %r" % (verify.stdout, verify.stderr))
 
 
 class ManifestVerifyFailureTest(ManifestTestCase):
@@ -426,7 +426,7 @@ class RelativePathResolutionTest(ManifestTestCase):
 
         verify = run_mmdm("report", "--verify", manifest, cwd=self.case_dir)
         self.assertEqual(verify.returncode, 0,
-                         "cwd 里有同名诱饵时必须仍然核 manifest 旁边那一份: %r %r" % (verify.stdout, verify.stderr))
+                         "with a same-named decoy in cwd it still has to verify the copy next to the manifest: %r %r" % (verify.stdout, verify.stderr))
         self.assertIn("[OK]", verify.stdout)
 
         summary = run_mmdm("report", "--manifest", manifest, cwd=self.case_dir)
@@ -444,7 +444,7 @@ class RelativePathResolutionTest(ManifestTestCase):
         parsed = read_json(manifest)
         self.assertEqual(parsed["outputs"][0]["sha256"], sha256_of(stray))
         verify = run_mmdm("report", "--verify", manifest, cwd=self.case_dir)
-        self.assertEqual(verify.returncode, 0, "manifest 旁边没有该文件时应回落到 cwd: %r %r" % (verify.stdout, verify.stderr))
+        self.assertEqual(verify.returncode, 0, "when that file is not next to the manifest it has to fall back to cwd: %r %r" % (verify.stdout, verify.stderr))
 
 
 DETERMINISM_DRIVER = '''
@@ -521,7 +521,7 @@ class DeterminismCheckerTest(ManifestTestCase):
         process = self.checker("--no-ignore-json-fields",
                                command=[PYTHON, self.driver, "{out}", MMDM, FIXTURE_PMX, "{run}"])
         out = process.stdout + process.stderr
-        self.assertNotEqual(process.returncode, 0, "关掉豁免后应当报失败:\n" + out)
+        self.assertNotEqual(process.returncode, 0, "with the exemption switched off it has to report a failure:\n" + out)
         self.assertIn("manifest.json", out)
         self.assertIn("sha256", out)
 
@@ -530,7 +530,7 @@ class DeterminismCheckerTest(ManifestTestCase):
                                         "import sys,time;open(sys.argv[1],'w').write(str(time.time_ns()))",
                                         "{out}/stamp.txt"])
         out = process.stdout + process.stderr
-        self.assertNotEqual(process.returncode, 0, "不确定的命令必须被判失败:\n" + out)
+        self.assertNotEqual(process.returncode, 0, "a nondeterministic command has to be judged a failure:\n" + out)
         self.assertIn("stamp.txt", out)
         self.assertIn("[FAIL]", out)
 

@@ -74,7 +74,7 @@ def parse_vmd(path):
         except Exception:
             pass
     if ik is None:
-        raise AssertionError("定位不到 %s 的 IK 段" % path)
+        raise AssertionError("cannot locate the IK section of %s" % path)
     return {"bones": bones, "camera_keys": camera_count, "ik": ik, "size": len(data),
             "sha256": hashing.sha256_bytes(data)}
 
@@ -97,7 +97,7 @@ def ik_state(parsed, bone):
 
 def need_cli():
     if not os.path.isfile(CLI):
-        raise unittest.SkipTest("缺 %s；补：mise run build" % CLI)
+        raise unittest.SkipTest("%s is missing; remedy: mise run build" % CLI)
 
 
 def run_cli(*argv):
@@ -105,7 +105,7 @@ def run_cli(*argv):
     proc = subprocess.run([CLI, *argv], capture_output=True, text=True, encoding="utf-8",
                           errors="replace", timeout=600, cwd=ROOT)
     if proc.returncode != 0:
-        raise AssertionError(" | ".join(argv) + " 失败：" + proc.stdout + proc.stderr)
+        raise AssertionError(" | ".join(argv) + " failed: " + proc.stdout + proc.stderr)
     return proc
 
 
@@ -185,7 +185,7 @@ def bake_product():
                 "--physics", "off")
         names = [n for n in os.listdir(out) if n.endswith(".vmd")]
         if len(names) != 1:
-            raise AssertionError("bake 应当正好写一份 VMD，实到 %r" % names)
+            raise AssertionError("bake should have written exactly one VMD, got %r" % names)
         _CACHE["bake"] = os.path.join(out, names[0])
     return _CACHE["bake"]
 
@@ -203,7 +203,7 @@ class ByteLevelTest(unittest.TestCase):
         tracks = tracks_of(parse_vmd(products()["p1"]))
         for bone in (HIP, KNEE):
             frames = sorted(frame for frame, _, _ in tracks.get(bone, []))
-            self.assertEqual(frames, list(range(0, 31)), "%s 的轨不是 0..30 逐帧稠密" % bone)
+            self.assertEqual(frames, list(range(0, 31)), "the track of %s is not dense frame by frame over 0..30" % bone)
         self.assertEqual(len(tracks[IK_BONE]), 2, "the IK bone itself must not get keys from the fold (it only carries the yield record)")
 
     def test_collapse_carries_the_camera_section_but_bake_does_not(self):
@@ -217,12 +217,12 @@ class ReplayTest(unittest.TestCase):
         product = replay(products()["p1"], "p1")
         untouched = [f for f in range(0, 31) if f != EDITED_FRAME]
         worst, where = worst_position_delta(source, product, untouched)
-        self.assertLess(worst, 1e-6, "未触碰帧漂移 %.9g at %s" % (worst, where))
+        self.assertLess(worst, 1e-6, "the untouched frames drifted %.9g at %s" % (worst, where))
         goal = tuple(float(v) for v in GOAL.split(","))
         delta = distance(position(product[(EDITED_FRAME, ANKLE)]), goal)
-        self.assertLess(delta, 1e-5, "帧 %d 的末端离命令行目标 %.9g" % (EDITED_FRAME, delta))
+        self.assertLess(delta, 1e-5, "the tip at frame %d is %.9g away from the command-line goal" % (EDITED_FRAME, delta))
         moved = distance(position(source[(EDITED_FRAME, ANKLE)]), position(product[(EDITED_FRAME, ANKLE)]))
-        self.assertGreater(moved, 1e-3, "帧 %d 的末端几乎没动（%.9g）⇒ 这条编辑没有判别力" % (EDITED_FRAME, moved))
+        self.assertGreater(moved, 1e-3, "the tip at frame %d hardly moved (%.9g) => this edit has no discriminating power" % (EDITED_FRAME, moved))
 
     def test_outside_the_edited_frame_the_product_is_bit_identical_to_the_no_edit_pipeline(self):
         baseline = replay(products()["b4"], "b4")
@@ -230,7 +230,7 @@ class ReplayTest(unittest.TestCase):
         differ = sorted(key for key in product if product[key] != baseline.get(key))
         self.assertTrue(differ, "the product is exactly the no-edit baseline => this edit did nothing (no discriminating power)")
         frames = sorted({key[0] for key in differ})
-        self.assertEqual(frames, [EDITED_FRAME], "除帧 %d 外还有别的帧不同：%s" % (EDITED_FRAME, frames))
+        self.assertEqual(frames, [EDITED_FRAME], "frames other than %d differ as well: %s" % (EDITED_FRAME, frames))
 
 
 class CounterProofTest(unittest.TestCase):
@@ -239,7 +239,7 @@ class CounterProofTest(unittest.TestCase):
         product = replay(products()["p2"], "p2")
         untouched = [f for f in range(0, 31) if f != EDITED_FRAME]
         worst, where = worst_position_delta(source, product, untouched)
-        self.assertGreater(worst, 0.1, "反证没有红（未触碰帧只漂了 %.9g at %s）⇒ 判据没有牙" % (worst, where))
+        self.assertGreater(worst, 0.1, "the counter-evidence did not go red (the untouched frames only drifted %.9g at %s) => the criterion has no teeth" % (worst, where))
         tracks = tracks_of(parse_vmd(products()["p2"]))
         frames = sorted(frame for frame, _, _ in tracks[KNEE])
         self.assertNotEqual(frames, list(range(0, 31)), "the chain-link track of the counter-evidence got denser too => that is not the behaviour ticket 08 asks for")
