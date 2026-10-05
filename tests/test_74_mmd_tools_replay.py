@@ -905,7 +905,7 @@ class MmdToolsReplayTest(unittest.TestCase):
                          " => physics was baked into the mode-2 local translation keys (an artifact of the old implementation). A verbatim capture from real MMD judges that the mode-2"
                          " local offsets are exactly the animation (residual <= 4.4e-06 / 34 bones): physics should only land on the mode-2 **rotation** keys and"
                          " the mode-1 position keys. On the base (unfixed) binary this names 25 bones, worst 4.14 units (しっぽ１３);"
-                         "after the fix this is empty (all 28 bones moved at the material scale are mode-1 chains)"
+                         " after the fix this is empty (all 28 bones moved at the material scale are mode-1 chains)"
                          % (note, len(foreign),
                             "; ".join("%s (%.4f @ frame %d, class %s)"
                                       % (name, material[name]["worst"], material[name]["frame"],
