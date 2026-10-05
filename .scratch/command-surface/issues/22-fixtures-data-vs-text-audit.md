@@ -8,7 +8,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** claimed（2026-10-04 派工：分支 `t22-fixtures-data-vs-text-audit`，工作树 `.dsh/wt/wt-fixtures-audit`）
+**Status:** accepted（2026-10-04 合入 master）
 
 - [ ] 634 个字面量逐条归类完（文本 / 数据），数据类每一条都进票 23 的 allowlist 并写一句理由（它是什么、为什么不能翻）
 - [ ] 核心判据：改完之后，同一 exe 加同一输入产出的 fixture 字节逐位不变（这是本票的验收中心，比「英文对不对」重要）
@@ -176,3 +176,23 @@ mise run test --tier full       # 全量档（另建便携版）
 3. **`docs/` 里没有引用本票改掉的任何一行**：`docs/adr/0007` 补记二引的是
    `tests/test_29_silent_flags.py` 的 `REFUSAL_HEAD`、`src/gui/timeline.cpp:959-965`、
    `src/cli/main.cpp` 的 rc 约定，都在别的模块。**本票没有制造新的文档漂移。**
+
+**2026-10-04（技术负责人，验收）：** 票 22 已合入 master（分支 `t22-fixtures-data-vs-text-audit`，commit `79fce6e`，合并 `4c28c9a`）。自己重跑过的：
+
+| 我自己量的 | 结果 |
+|---|---|
+| 相对 master 改了哪些文件 | 4 个（两个 `src/fixtures/*.cpp`、一个判据、票面本身） |
+| `git diff --stat master -- assets/` | **空**（没有重锚任何 sha256 / provenance） |
+| `python -m unittest tests.test_02_fixtures` | `Ran 19 tests in 2.920s` / `OK` |
+| **验收中心那条判据单独跑**：`tests.test_02_fixtures.FixtureGenerationTest.test_committed_assets_match_the_current_code` | `ok`（它把刚生成的树与 `assets/fixtures` 逐文件比；`assets/` 相对 master 逐位未变 ⇒ 产物字节未变） |
+| 合入后的快档 | `[RUN] tier=fast … cases=1865 pass=1865 fail=0 error=0 skip=0 unknown=0`（`20261005T032325Z-fast-j8.txt`） |
+
+**票面那个数按实测改判**：票面写的 634 已过时，实测 **667**（667 − 24 = 643 条数据）。票 23 收拢 allowlist 时**按 667/643 这组数**，别按 634。
+
+**它登记、我确认保留的两条跨票摩擦（不是本票的活儿）：**
+1. `assets/fixtures/README.md` 是**中文文档**，而 `tests/test_fixture_channel_discipline.py:469-473` 逐字钉着它 7 个中文片段 —— 它**同时**是产物字节（本票不能碰）与判据期望（票 14 的地盘）。**裁定：那 7 个中文片段是期望值，不许翻**（它们描述的是那份中文文档的既有内容）；票 14 只翻那条断言的**消息**。票 23 的整树判据只扫 `src/` 的字面量，**不覆盖** `assets/` 里的文档 —— 票 23 的说明里要写清这一点。
+2. `tests/test_fixture_channel_discipline.py` 里的 `channel_problems()`（判据自带的 Python 复刻）文本仍是中文 ⇒ 票 14 的范围。
+
+**反证 ② 待办**：票面第二条反证（"故意留一条中文接口文本 ⇒ 票 23 必须红"）依赖票 23 落地，它**没有**越界去实现票 23 —— 处置正确；票 23 落地后回来补做这一条。
+
+**过程事故**：它在一次 `--tier full` 构建中途改了源码、污染了那一次运行，自己 kill + 还原 + 重跑，并如实登记，被污染的那次结果没有计入。**处置正确**（污染的读数不许当读数）。
