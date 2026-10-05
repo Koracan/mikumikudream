@@ -389,20 +389,20 @@ def semantic_audit(path, texture_dir=None):
                        f.get("bone%d.append_weight" % i, "-")) for i in range(nb)]
     dup = [n for n, c in Counter(names).items() if c > 1]
     if dup:
-        problems.append("重复的骨名: %r" % dup)
+        problems.append("duplicate bone names: %r" % dup)
     for i in range(nb):
         p = f["bone%d.parent" % i]
         if p == i:
-            problems.append("bone[%d] %r parent 自指" % (i, names[i]))
+            problems.append("bone[%d] %r parent is itself" % (i, names[i]))
         if p < -1 or p >= nb:
-            problems.append("bone[%d] %r parent=%d 越界" % (i, names[i], p))
+            problems.append("bone[%d] %r parent=%d out of range" % (i, names[i], p))
         if p != -1:
             seen = {i}
             cur = p
             steps = 0
             while cur != -1 and steps <= nb + 1:
                 if cur in seen:
-                    problems.append("bone[%d] %r 的 parent 链成环" % (i, names[i]))
+                    problems.append("the parent chain of bone[%d] %r is cyclic" % (i, names[i]))
                     break
                 seen.add(cur)
                 cur = f.get("bone%d.parent" % cur, -1)
@@ -410,7 +410,7 @@ def semantic_audit(path, texture_dir=None):
     roots = [i for i in range(nb) if f["bone%d.parent" % i] == -1]
     facts["root_bones"] = roots
     if not roots:
-        problems.append("没有 parent == -1 的根骨（MMD 需要一个根）")
+        problems.append("no root bone with parent == -1 (MMD needs one root)")
 
     # 付与链
     for i in range(nb):
@@ -418,9 +418,9 @@ def semantic_audit(path, texture_dir=None):
         if ap is None:
             continue
         if ap == i:
-            problems.append("bone[%d] %r 付与親自指" % (i, names[i]))
+            problems.append("bone[%d] %r append parent is itself" % (i, names[i]))
         elif ap < 0 or ap >= nb:
-            problems.append("bone[%d] %r 付与親=%d 越界" % (i, names[i], ap))
+            problems.append("bone[%d] %r append parent=%d out of range" % (i, names[i], ap))
         else:
             seen = {i}
             cur = ap
@@ -430,7 +430,7 @@ def semantic_audit(path, texture_dir=None):
                 if cur == -1:
                     break
             if cur in seen and cur != -1:
-                problems.append("bone[%d] %r 的付与链成环" % (i, names[i]))
+                problems.append("the append chain of bone[%d] %r is cyclic" % (i, names[i]))
 
     # IK
     for i in range(nb):
@@ -438,41 +438,41 @@ def semantic_audit(path, texture_dir=None):
             continue
         tgt = f["bone%d.ik_target" % i]
         if tgt == i:
-            problems.append("bone[%d] %r IK target 指向自己" % (i, names[i]))
+            problems.append("the IK target of bone[%d] %r points at itself" % (i, names[i]))
         if tgt < 0 or tgt >= nb:
-            problems.append("bone[%d] %r IK target=%d 越界" % (i, names[i], tgt))
+            problems.append("bone[%d] %r IK target=%d out of range" % (i, names[i], tgt))
         loop = f["bone%d.ik_loop" % i]
         if loop < 0 or loop > 1000:
-            problems.append("bone[%d] %r ik_loop=%d 异常" % (i, names[i], loop))
+            problems.append("bone[%d] %r ik_loop=%d out of the accepted range" % (i, names[i], loop))
         nl = f["bone%d.ik_links" % i]
         if nl == 0:
-            problems.append("bone[%d] %r 有 IK 但没有 link" % (i, names[i]))
+            problems.append("bone[%d] %r has an IK but no link" % (i, names[i]))
         for k in range(nl):
             b = f["bone%d.lk%d.bone" % (i, k)]
             if b == i:
-                problems.append("bone[%d] %r IK link %d 指向自己" % (i, names[i], k))
+                problems.append("bone[%d] %r IK link %d points at itself" % (i, names[i], k))
             if b < 0 or b >= nb:
-                problems.append("bone[%d] %r IK link %d = %d 越界" % (i, names[i], k, b))
+                problems.append("bone[%d] %r IK link %d = %d out of range" % (i, names[i], k, b))
             if f.get("bone%d.lk%d.angle_limit" % (i, k)):
                 lo = f["bone%d.lk%d.min" % (i, k)]
                 hi = f["bone%d.lk%d.max" % (i, k)]
                 if any(a > b for a, b in zip(lo, hi)):
-                    problems.append("bone[%d] %r IK link %d 角度限制 min > max: %r %r" % (i, names[i], k, lo, hi))
+                    problems.append("bone[%d] %r IK link %d angle limit min > max: %r %r" % (i, names[i], k, lo, hi))
 
     # 2. 刚体
     nr = f["$.n_rigid_bodies"]
     for i in range(nr):
         b = f["rb%d.bone" % i]
         if b != -1 and (b < 0 or b >= nb):
-            problems.append("rb[%d] bone=%d 越界" % (i, b))
+            problems.append("rb[%d] bone=%d out of range" % (i, b))
         if not 0 <= f["rb%d.group" % i] <= 15:
-            problems.append("rb[%d] group=%d 越界 0..15" % (i, f["rb%d.group" % i]))
+            problems.append("rb[%d] group=%d out of range 0..15" % (i, f["rb%d.group" % i]))
         if f["rb%d.shape" % i] not in (0, 1, 2):
-            problems.append("rb[%d] shape=%d 越界 0..2" % (i, f["rb%d.shape" % i]))
+            problems.append("rb[%d] shape=%d out of range 0..2" % (i, f["rb%d.shape" % i]))
         if f["rb%d.mode" % i] not in (0, 1, 2):
-            problems.append("rb[%d] mode=%d 越界 0..2" % (i, f["rb%d.mode" % i]))
+            problems.append("rb[%d] mode=%d out of range 0..2" % (i, f["rb%d.mode" % i]))
         if any(s <= 0 for s in f["rb%d.size" % i]):
-            problems.append("rb[%d] size 有非正分量: %r" % (i, f["rb%d.size" % i]))
+            problems.append("rb[%d] size has a non-positive component: %r" % (i, f["rb%d.size" % i]))
         if f["rb%d.mass" % i] < 0:
             problems.append("rb[%d] mass=%r < 0" % (i, f["rb%d.mass" % i]))
 
@@ -480,49 +480,49 @@ def semantic_audit(path, texture_dir=None):
     nj = f["$.n_joints"]
     for i in range(nj):
         if f["jt%d.type" % i] > 5:
-            problems.append("jt[%d] type=%d 越界 0..5" % (i, f["jt%d.type" % i]))
+            problems.append("jt[%d] type=%d out of range 0..5" % (i, f["jt%d.type" % i]))
         a, b = f["jt%d.a" % i], f["jt%d.b" % i]
         if not 0 <= a < nr:
-            problems.append("jt[%d] bodyA=%d 越界（刚体数 %d）" % (i, a, nr))
+            problems.append("jt[%d] bodyA=%d out of range (the rigid body count is %d)" % (i, a, nr))
         if not 0 <= b < nr:
-            problems.append("jt[%d] bodyB=%d 越界（刚体数 %d）" % (i, b, nr))
+            problems.append("jt[%d] bodyB=%d out of range (the rigid body count is %d)" % (i, b, nr))
         if a == b:
-            problems.append("jt[%d] 两个 body 指向同一个刚体 (%d)" % (i, a))
+            problems.append("jt[%d] both bodies point at the same rigid body (%d)" % (i, a))
 
     # 4. 形态
     nmo = f["$.n_morphs"]
     for i in range(nmo):
         mt = f["morph%d.type" % i]
         if mt not in range(11):
-            problems.append("morph[%d] type=%d 越界 0..10" % (i, mt))
+            problems.append("morph[%d] type=%d out of range 0..10" % (i, mt))
         n = f["morph%d.n_offsets" % i]
         for k in range(n):
             if mt == 0:
                 m = f["morph%d.o%d.morph" % (i, k)]
                 if m == i:
-                    problems.append("morph[%d] %r 组形态自指（MMD 会无限展开）" % (i, f["morph%d.name" % i]))
+                    problems.append("morph[%d] %r group morph points at itself (MMD would expand it forever)" % (i, f["morph%d.name" % i]))
                 if m != -1 and not 0 <= m < nmo:
-                    problems.append("morph[%d] 组形态元素 %d 越界" % (i, m))
+                    problems.append("morph[%d] group morph element %d out of range" % (i, m))
             elif mt == 1:
                 v = f["morph%d.o%d.vertex" % (i, k)]
                 if not 0 <= v < f["$.n_vertices"]:
-                    problems.append("morph[%d] 顶点元素 %d 越界" % (i, v))
+                    problems.append("morph[%d] vertex element %d out of range" % (i, v))
             elif mt == 2:
                 b = f["morph%d.o%d.bone" % (i, k)]
                 if not 0 <= b < nb:
-                    problems.append("morph[%d] 骨元素 %d 越界" % (i, b))
+                    problems.append("morph[%d] bone element %d out of range" % (i, b))
             elif 3 <= mt <= 7:
                 v = f["morph%d.o%d.vertex" % (i, k)]
                 if not 0 <= v < f["$.n_vertices"]:
-                    problems.append("morph[%d] UV 元素 %d 越界" % (i, v))
+                    problems.append("morph[%d] UV element %d out of range" % (i, v))
             elif mt == 9:
                 m = f["morph%d.o%d.morph" % (i, k)]
                 if m != -1 and not 0 <= m < nmo:
-                    problems.append("morph[%d] Flip 元素 %d 越界" % (i, m))
+                    problems.append("morph[%d] Flip element %d out of range" % (i, m))
             elif mt == 10:
                 r = f["morph%d.o%d.rigidbody" % (i, k)]
                 if not 0 <= r < nr:
-                    problems.append("morph[%d] Impulse 刚体 %d 越界" % (i, r))
+                    problems.append("morph[%d] Impulse rigid body %d out of range" % (i, r))
 
     # 5. 表示枠
     nf = f["$.n_frames"]
@@ -530,19 +530,19 @@ def semantic_audit(path, texture_dir=None):
                        for i in range(nf)]
     for i in range(nf):
         if f["frame%d.special" % i] not in (0, 1):
-            problems.append("frame[%d] special=%d 不是 0/1" % (i, f["frame%d.special" % i]))
+            problems.append("frame[%d] special=%d is not 0/1" % (i, f["frame%d.special" % i]))
         n = f["frame%d.n_elements" % i]
         for k in range(n):
             t = f["frame%d.e%d.target" % (i, k)]
             v = f["frame%d.e%d.index" % (i, k)]
             if t not in (0, 1):
-                problems.append("frame[%d] 元素 target=%d 不是 0/1" % (i, t))
+                problems.append("frame[%d] element target=%d is not 0/1" % (i, t))
             elif t == 0:
                 if not 0 <= v < nb:
-                    problems.append("frame[%d] 骨元素 %d 越界" % (i, v))
+                    problems.append("frame[%d] bone element %d out of range" % (i, v))
             else:
                 if not 0 <= v < nmo:
-                    problems.append("frame[%d] 形态元素 %d 越界" % (i, v))
+                    problems.append("frame[%d] morph element %d out of range" % (i, v))
 
     # 6. 材质 + 纹理
     nm = f["$.n_materials"]
@@ -550,7 +550,7 @@ def semantic_audit(path, texture_dir=None):
     facts["material_index_sum"] = total
     facts["n_indices"] = f["$.n_indices"]
     if total != f["$.n_indices"]:
-        problems.append("材质面数之和 %d != 面索引数 %d" % (total, f["$.n_indices"]))
+        problems.append("the sum of the material face counts %d != the face index count %d" % (total, f["$.n_indices"]))
     nt = f["$.n_textures"]
     facts["textures"] = [f["tex%d" % i] for i in range(nt)]
     facts["textures_exist"] = []
@@ -561,12 +561,12 @@ def semantic_audit(path, texture_dir=None):
         for key in ("tex", "sphere", "toon"):
             v = f["mat%d.%s" % (i, key)]
             if v != -1 and not 0 <= v < nt:
-                problems.append("mat[%d].%s=%d 越界（纹理数 %d）" % (i, key, v, nt))
+                problems.append("mat[%d].%s=%d out of range (the texture count is %d)" % (i, key, v, nt))
 
     # 7. NaN / Inf
     bad = [k for k, v in f.items() if isinstance(v, (float, tuple)) and not _finite(v)]
     if bad:
-        problems.append("NaN/Inf 字段: %r" % bad[:8])
+        problems.append("NaN/Inf fields: %r" % bad[:8])
 
     return problems, facts
 
@@ -606,12 +606,12 @@ def main():
 
     if args.cross:
         rows, fields = cross(args.crash, args.ok)
-        print("=== 组内全一致、组间不同（嫌疑清单）：%d 条" % len(rows))
+        print("=== identical inside each group, different across groups (the suspect list): %d entries" % len(rows))
         for k, cv, wv in rows:
             print("   %-30s crash=%r   ok=%r" % (k, cv, wv))
         print()
-        print("   崩溃组字段数:", {os.path.basename(p): len(fields[p]) for p in args.crash})
-        print("   可载入组字段数:", {os.path.basename(p): len(fields[p]) for p in args.ok})
+        print("   field count of the crash group:", {os.path.basename(p): len(fields[p]) for p in args.crash})
+        print("   field count of the loadable group:", {os.path.basename(p): len(fields[p]) for p in args.ok})
 
     for p in args.audit:
         problems, facts = semantic_audit(p)
