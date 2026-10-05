@@ -40,7 +40,7 @@ def derived_viewport_pixels():
             size = (int(match.group("width")), int(match.group("height")))
             break
     if size is None:
-        raise AssertionError("--smoke-test 里没有 mmdm_viewport 的尺寸行：\n%s" % text_of(smoke))
+        raise AssertionError("the --smoke-test output has no size line for mmdm_viewport:\n%s" % text_of(smoke))
     width, height = size
     if not os.path.isdir(TMP):
         os.makedirs(TMP)
@@ -50,7 +50,7 @@ def derived_viewport_pixels():
                    "--viewport-size", "%dx%d" % (width, height),
                    "--op", "select:%d" % BONE_PIVOT, "--op", "hit:translate:0,0")
     if proc.returncode != 0:
-        raise AssertionError("gizmo_dump 红了（拿不到那根骨的手柄几何）：\n%s" % text_of(proc))
+        raise AssertionError("gizmo_dump went red (cannot get the handle geometry of that bone):\n%s" % text_of(proc))
     with open(dump, encoding="utf-8") as handle:
         data = json.load(handle)
     hit = data["results"][1]["handle_hit"]
@@ -59,12 +59,12 @@ def derived_viewport_pixels():
         if candidate["name"] == "translate_y":
             handle_y = candidate
     if handle_y is None:
-        raise AssertionError("handle_hit 里没有 translate_y：%r" % hit["candidates"])
+        raise AssertionError("handle_hit has no translate_y: %r" % hit["candidates"])
     ax, ay = handle_y["screen_a"]
     bx, by = handle_y["screen_b"]
     length = math.hypot(bx - ax, by - ay)
     if length <= 0.0:
-        raise AssertionError("translate_y 手柄的屏幕线段退化：%r" % handle_y)
+        raise AssertionError("the on-screen segment of the translate_y handle is degenerate: %r" % handle_y)
     ux, uy = (bx - ax) / length, (by - ay) / length
     value = ((int(round(ax + ux * 24.0)), int(round(ay + uy * 24.0))),
              (int(round(ax + ux * 104.0)), int(round(ay + uy * 104.0))))
@@ -174,7 +174,7 @@ def run_probe(*ops, **kwargs):
     extra = kwargs.pop("env", None) or {}
     profile = kwargs.pop("profile", "none")
     if kwargs:
-        raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_probe got surplus keyword arguments: %r" % (kwargs,))
     argv = ["window_probe"]
     if profile is not None:
         argv += ["--profile", profile]
@@ -187,7 +187,7 @@ def run_probe(*ops, **kwargs):
 def run_raw(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 300)
     if kwargs:
-        raise TypeError("run_raw 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_raw got surplus keyword arguments: %r" % (kwargs,))
     program, env = probe_env({})
     return launch(program, argv, env, timeout, ())
 
@@ -266,57 +266,57 @@ class ProbeCase(unittest.TestCase):
                             selection=None, pose_ok=None, digest=None, stack=None):
         blob = text_of(proc)
         step = steps(proc).get(index)
-        self.assertIsNotNone(step, "探针没有打出第 %d 条 op 的 [STEP] 行：\n%s" % (index, blob))
+        self.assertIsNotNone(step, "the probe printed no [STEP] line for the %d-th op:\n%s" % (index, blob))
         panel = panel_lines(proc).get(index)
         outline = outline_lines(proc).get(index)
         gizmo = gizmo_lines(proc).get(index)
-        self.assertIsNotNone(outline, "第 %d 条 op 少了 [OUTLINE] 行：\n%s" % (index, blob))
-        self.assertIsNotNone(panel, "第 %d 条 op 少了 [PROPS] 行：\n%s" % (index, blob))
-        self.assertIsNotNone(gizmo, "第 %d 条 op 少了 [GIZMO] 行：\n%s" % (index, blob))
+        self.assertIsNotNone(outline, "the %d-th op is missing its [OUTLINE] line:\n%s" % (index, blob))
+        self.assertIsNotNone(panel, "the %d-th op is missing its [PROPS] line:\n%s" % (index, blob))
+        self.assertIsNotNone(gizmo, "the %d-th op is missing its [GIZMO] line:\n%s" % (index, blob))
 
         self.assertEqual(step["log_delta"], log_delta,
-                         "op '%s' 让命令日志长了 %s 行（期望 %s 行）—— 控件只改了自己的状态？：\n%s"
+                         "op '%s' made the command log grow by %s lines (expected %s lines) -- did the widget only change its own state?:\n%s"
                          % (step["op"], step["log_delta"], log_delta, step["raw"]))
         self.assertEqual(step["ok"], "1" if ok else "0",
-                         "op '%s' 的 ok 与期望不符：%s" % (step["op"], step["raw"]))
+                         "the ok of op '%s' does not match the expectation: %s" % (step["op"], step["raw"]))
         if status is not None:
             self.assertEqual(step["status"], status, step["raw"])
         for word in words:
             self.assertIn(word, step["message"],
-                          "op '%s' 的结论里没有点名 %r：%s" % (step["op"], word, step["raw"]))
+                          "the conclusion of op '%s' does not name %r: %s" % (step["op"], word, step["raw"]))
         self.assertEqual(outline["row_bone"], outline["conclusion_bone"],
-                         "大纲那条行（骨 %s）与会话结论（骨 %s）不是同一个 —— 选中没有进结论：%s"
+                         "the outliner line (bone %s) and the session conclusion (bone %s) are not the same -- the selection did not reach the conclusion: %s"
                          % (outline["row_bone"], outline["conclusion_bone"], outline["raw"]))
         self.assertEqual(outline["matched"], "1", outline["raw"])
         if selection is not None:
             self.assertEqual(step["state_fields"]["selected_bone"], str(selection),
-                             "会话结论里的 selected_bone 与期望不符：%s" % step["raw"])
+                             "selected_bone in the session conclusion does not match the expectation: %s" % step["raw"])
             self.assertEqual(outline["conclusion_bone"], str(selection), outline["raw"])
         self.assertEqual(panel["matched"], "1",
-                         "属性面板**活控件**里的数与结论里的数不是同一批（matched=0）：%s\n%s"
+                         "the numbers in the properties panel **live widget** and the ones in the conclusion are not the same batch (matched=0): %s\n%s"
                          % (panel["raw"], step["raw"]))
         if pose_ok is not None:
             self.assertEqual(panel["has_bone"], "1" if pose_ok else "0", panel["raw"])
         if digest is not None:
             self.assertEqual(gizmo["digest_same"], "1",
-                             "操作器会话那一份与窗口结论那一份不是同一个摘要（两份 Scene？）：%s"
+                             "the operator-session copy and the window-conclusion copy are not the same digest (two Scenes?): %s"
                              % gizmo["raw"])
             self.assertEqual(gizmo["upload_same"], "1",
-                             "操作器会话装配的字节与窗口结论里的不是同一批：%s" % gizmo["raw"])
+                             "the bytes the operator session assembled are not the same batch as the ones in the window conclusion: %s" % gizmo["raw"])
             if self._before_digest is not None:
                 if digest:
                     self.assertRegex(gizmo["gizmo_digest"], r"^%s$" % HEX64, gizmo["raw"])
                     self.assertNotEqual(gizmo["gizmo_digest"], self._before_digest,
-                                        "编辑之后摘要没变（这一条 op 什么都没写？）：%s" % gizmo["raw"])
+                                        "the digest did not change after the edit (did that op write nothing at all?): %s" % gizmo["raw"])
                 else:
                     self.assertEqual(gizmo["gizmo_digest"], self._before_digest,
-                                     "这一条 op 不该改摘要，可是它变了：%s" % gizmo["raw"])
+                                     "this op must not change the digest, yet it did: %s" % gizmo["raw"])
         if stack is not None:
             depth, cursor = stack
             self.assertEqual(step["state_fields"]["undo_depth"], str(depth),
-                             "撤销栈 depth 与期望不符：%s" % step["raw"])
+                             "the depth of the undo stack does not match the expectation: %s" % step["raw"])
             self.assertEqual(step["state_fields"]["undo_cursor"], str(cursor),
-                             "撤销栈 cursor 与期望不符：%s" % step["raw"])
+                             "the cursor of the undo stack does not match the expectation: %s" % step["raw"])
         return step, panel, outline, gizmo
 
     def remember_digest(self, proc, index):
@@ -357,7 +357,7 @@ class OneSceneTest(ProbeCase):
         self.assertEqual(gizmo["gizmo_digest"], gizmo["conclusion_digest"], gizmo["raw"])
         self.assertEqual(gizmo["gizmo_upload"], gizmo["conclusion_upload"], gizmo["raw"])
         self.assertNotEqual(gizmo["gizmo_digest"], gizmo_lines(self.proc)[2]["gizmo_digest"],
-                            "拖前与拖后的摘要一样 ⇒ 这一条判据是空的：\n%s" % gizmo["raw"])
+                            "the digest is the same before and after the drag => this criterion is empty:\n%s" % gizmo["raw"])
 
     def test_every_op_keeps_the_two_sides_of_the_single_session_equal(self):
         for index in sorted(gizmo_lines(self.proc)):
@@ -378,7 +378,7 @@ class OutlinerTest(ProbeCase):
         for index in range(len(self.ops)):
             outline = outline_lines(self.proc)[index]
             self.assertEqual(outline["rows_matched"], "1",
-                             "行数 != 1 + 会话里的骨数：%s" % outline["raw"])
+                             "the row count != 1 + the number of bones in the session: %s" % outline["raw"])
             self.assertEqual(int(outline["rows"]), 1 + FIXTURE_BONES, outline["raw"])
 
     def test_clicking_row_r_selects_bone_r_minus_one_through_the_command(self):
@@ -389,7 +389,7 @@ class OutlinerTest(ProbeCase):
             self.assertEqual(outline["row_bone"], str(row - 1), outline["raw"])
             self.assertEqual(step["command"], "select_bone", step["raw"])
             self.assertEqual(step["action"], "mmdm_outliner_tree", step["raw"])
-            self.assertEqual(gizmo["edit_wrote"], "0", "点一行不该改编辑数据：%s" % gizmo["raw"])
+            self.assertEqual(gizmo["edit_wrote"], "0", "clicking one row must not change the edit data: %s" % gizmo["raw"])
             self.assertIn(outline["selected_name"], step["message"], step["raw"])
 
     def test_the_model_row_clears_the_bone_selection(self):
@@ -411,7 +411,7 @@ class OutlinerTest(ProbeCase):
 
     def test_a_row_that_does_not_exist_is_refused_by_name(self):
         proc = run_probe(*(FIXTURE + ["outline:9"]))
-        self.assertNotEqual(proc.returncode, 0, "点一个不存在的行必须 rc 非零：\n%s" % text_of(proc))
+        self.assertNotEqual(proc.returncode, 0, "clicking a row that does not exist has to be a non-zero rc:\n%s" % text_of(proc))
         step, _, outline, _ = self.assert_op_invariant(
             proc, 2, ok=False, status="refused", words=("outline row 9", "does NOT exist", "4 bones"),
             selection=-1)
@@ -470,7 +470,7 @@ class PropertiesPanelTest(ProbeCase):
         self.assertEqual(panel_lines(proc)[4]["frame"], "5", panel_lines(proc)[4]["raw"])
         for key in ("py", "pz", "rx", "rw"):
             self.assertNotEqual(at0[key], at5[key],
-                                "第 0 帧与第 5 帧的面板值一样（面板没跟着帧走？）：%s"
+                                "the panel values at frame 0 and frame 5 are the same (the panel does not follow the frame?): %s"
                                 % panel_lines(proc)[4]["raw"])
 
     def test_changing_one_number_goes_through_the_seam_and_the_stack_grows_by_one(self):
@@ -482,12 +482,12 @@ class PropertiesPanelTest(ProbeCase):
         self.assertEqual(step["action"], "mmdm_properties_body", step["raw"])
         self.assertEqual(gizmo["edit_operator"], "motion_set_key", gizmo["raw"])
         self.assertEqual(gizmo["edit_translation"], "1",
-                         "改的是平移分量 ⇒ 这一次只覆盖平移：%s" % gizmo["raw"])
+                         "what changed is the translation component => this time only the translation is written: %s" % gizmo["raw"])
         self.assertEqual(gizmo["edit_rotation"], "0", gizmo["raw"])
         self.assertIn("motion_set_key", step["message"], step["raw"])
         self.assertEqual(field_map(panel["live"])["pz"], "2", panel["raw"])
         self.assertNotEqual(step["upload"], steps(self.proc)[2]["upload"],
-                            "改完之后要上传的那批字节必须变：%s" % step["raw"])
+                            "the batch of bytes to upload has to change after the edit: %s" % step["raw"])
 
     def test_undo_brings_the_number_and_the_bytes_back(self):
         step, panel, _, gizmo = self.assert_op_invariant(
@@ -495,9 +495,9 @@ class PropertiesPanelTest(ProbeCase):
         self.assertEqual(display_value(field_map(panel["live"])["pz"]), display_value(self.original["pz"]),
                          panel["raw"])
         self.assertEqual(gizmo["gizmo_digest"], self._before_digest,
-                         "undo 之后摘要必须回到改之前那一份：%s" % gizmo["raw"])
+                         "after undo the digest has to be the one from before the edit: %s" % gizmo["raw"])
         self.assertEqual(step["upload"], steps(self.proc)[2]["upload"],
-                         "undo 之后要上传的那批字节必须回到改之前那一批：%s" % step["raw"])
+                         "after undo the batch of bytes to upload has to be the one from before the edit: %s" % step["raw"])
 
     def test_redo_puts_the_number_back(self):
         _, panel, _, gizmo = self.assert_op_invariant(
@@ -514,14 +514,14 @@ class PropertiesPanelTest(ProbeCase):
             proc, 3, ok=True, status="ok", selection=BONE_PIVOT, pose_ok=True, stack=(1, 1))
         self.assertEqual(gizmo["edit_rotation"], "1", gizmo["raw"])
         self.assertEqual(gizmo["edit_translation"], "0",
-                         "改的是旋转分量 ⇒ 这一次不该覆盖平移：%s" % gizmo["raw"])
+                         "what changed is the rotation component => this time the translation must not be written: %s" % gizmo["raw"])
         self.assertIn("overwrote rotation component", step["message"], step["raw"])
         self.assertNotEqual(display_value(field_map(panel["live"])["ry"]), display_value(before["ry"]),
                             panel["raw"])
         _, after, _, _ = self.assert_op_invariant(
             proc, 4, ok=True, status="ok", selection=BONE_PIVOT, pose_ok=True, stack=(1, 0))
         self.assertEqual(display_value(field_map(after["live"])["ry"]), display_value(before["ry"]),
-                         "undo 必须把旋转分量还原成原值：%s" % after["raw"])
+                         "undo has to restore the rotation component to its original value: %s" % after["raw"])
 
     def test_an_empty_stack_undo_after_the_only_edit_is_refused(self):
         proc = run_probe(*(FIXTURE + ["select:%d" % BONE_PIVOT, "pose:pz:1", "undo", "undo"]))
@@ -552,10 +552,10 @@ class PropertiesPanelTest(ProbeCase):
     def test_a_bad_value_is_refused_at_parse_time(self):
         proc = run_raw("window_probe", "--op", "pose:pz:abc")
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, "值不是数 = 解析期拒绝（rc=2）：\n%s" % blob)
+        self.assertEqual(proc.returncode, 2, "the value is not a number = a refusal at parse time (rc=2):\n%s" % blob)
         self.assertIn("pose", blob, blob)
         self.assertIn("decimal number", blob, blob)
-        self.assertIn("trigger:<action stable name>", blob, "报错里要给出语法：\n%s" % blob)
+        self.assertIn("trigger:<action stable name>", blob, "the error has to give the syntax:\n%s" % blob)
 
     def test_an_out_of_range_frame_is_refused_and_does_not_move_anything(self):
         proc = run_probe(*(FIXTURE + ["select:%d" % BONE_PIVOT, "frame:%d" % (FIXTURE_END + 1)]))
@@ -575,9 +575,9 @@ class PropertiesPanelTest(ProbeCase):
             words=("the edit data CHANGED", "bypassed the only write-back seam", "ADR-0007"),
             selection=BONE_PIVOT, pose_ok=True)
         self.assertEqual(gizmo["edit_bypassed"], "1",
-                         "这一次必须被记成「绕过了缝」：%s" % gizmo["raw"])
+                         "this time it has to be recorded as 'it went around the seam': %s" % gizmo["raw"])
         self.assertEqual(step["state_fields"]["undo_depth"], "0",
-                         "绕过的写回不许在栈里留一条：%s" % step["raw"])
+                         "a write-back that went around the seam must not leave an entry in the stack: %s" % step["raw"])
 
     def test_the_real_character_pose_can_be_edited_and_undone(self):
         model = os.path.relpath(gt.require_miku(), ROOT)
@@ -622,7 +622,7 @@ class KeyposeTest(ProbeCase):
         after = field_map(panel["conclusion"])
         self.assertEqual(after, before, "keying changed the pose of this frame (which is exactly what keypose must not do)")
         self.assertEqual(step["upload"], steps(self.proc)[3]["upload"],
-                         "写下的键与看见的姿态相等 ⇒ 要上传的那批字节不该变：%s" % step["raw"])
+                         "the key that was written equals the pose that is displayed => the batch of bytes to upload must not change: %s" % step["raw"])
 
     def test_undo_and_redo_walk_the_existing_stack(self):
         undone, _, _, gizmo = self.assert_op_invariant(
@@ -640,7 +640,7 @@ class KeyposeTest(ProbeCase):
         self.assertEqual(len(found), 16, self.blob)
         self.assertIn("mmdm_action_view_align_camera", found, sorted(found))
         self.assertEqual(found["mmdm_action_keypose"]["ticket"], "0",
-                         "「打关键帧」的票号必须从 3 变成 0：%s" % found["mmdm_action_keypose"])
+                         "the ticket number of 'key pose' has to go from 3 to 0: %s" % found["mmdm_action_keypose"])
         self.assertEqual(found["mmdm_action_keypose"]["command"], "keypose")
         self.assertEqual(found["mmdm_action_keypose"]["menu"], "mmdm_menu_edit")
         self.assertNotIn("（票", found["mmdm_action_keypose"]["label"])
@@ -680,7 +680,7 @@ class ContractTest(ProbeCase):
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=15/15", blob)
         self.assertIn("size + visibility checked on 8 of them", blob)
-        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
+        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are there by objectName (the interface copy comes from the language catalog, the criterion does not judge the wording): %s" % blob)
 
     def test_the_panel_widgets_live_inside_the_existing_ones(self):
         proc = run_raw("--smoke-test")
