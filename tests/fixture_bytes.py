@@ -412,14 +412,14 @@ def patched_body_floats(data, patches):
     bodies = {body["name"]: body for body in parsed["rigid_bodies"]}
     for name, field, value in patches:
         if name not in bodies:
-            raise AssertionError("副本里没有名为 %r 的刚体" % (name,))
+            raise AssertionError("the copy has no rigid body named %r" % (name,))
         base = field
         extra = 0
         if "[" in field:
             base, _, rest = field.partition("[")
             extra = 4 * int(rest.rstrip("]"))
         if base not in bodies[name]["offsets"]:
-            raise AssertionError("刚体 %r 没有字段 %r" % (name, field))
+            raise AssertionError("the rigid body %r has no field %r" % (name, field))
         struct.pack_into("<f", out, bodies[name]["offsets"][base] + extra, value)
     return bytes(out)
 
@@ -452,12 +452,12 @@ def patched_pmx(data, body_patches=(), joint_patches=()):
         for entry in entries:
             if entry["name"] == key or entry["index"] == key:
                 return entry
-        raise AssertionError("副本里没有%s %r（有的是 %r）"
+        raise AssertionError("the copy has no %s %r (the ones it has are %r)"
                              % (what, key, [entry["name"] for entry in entries]))
 
     def write(entry, field, value, what):
         if field not in FIELD_KINDS or field not in entry["offsets"]:
-            raise AssertionError("%s %r 没有字段 %r" % (what, entry["name"], field))
+            raise AssertionError("%s %r has no field %r" % (what, entry["name"], field))
         kind = FIELD_KINDS[field]
         at = entry["offsets"][field]
         if kind == "u8":
@@ -474,10 +474,10 @@ def patched_pmx(data, body_patches=(), joint_patches=()):
             raw = (1 << (8 * size)) - 1 if int(value) < 0 else int(value)
             out[at:at + size] = raw.to_bytes(size, "little")
         else:
-            raise AssertionError("未知字段类型 %r" % kind)
+            raise AssertionError("unknown field kind %r" % kind)
 
     for key, field, value in body_patches:
-        write(slot(parsed["rigid_bodies"], key, "刚体"), field, value, "刚体")
+        write(slot(parsed["rigid_bodies"], key, "rigid body"), field, value, "rigid body")
     for key, field, value in joint_patches:
-        write(slot(parsed["joints"], key, "关节"), field, value, "关节")
+        write(slot(parsed["joints"], key, "joint"), field, value, "joint")
     return bytes(out)
