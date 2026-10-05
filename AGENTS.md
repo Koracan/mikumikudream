@@ -8,12 +8,13 @@ MikuMikuDream: MikuMikuDance 的编辑、预览、烘焙管线，GUI + CLI。
 
 ```bash
 mise run build              # 配置 + 构建开发版 -> build/mmdm.exe
-mise run test [--tier full|--no-build] # 不带参数：建开发版 + 快速档；--tier full：再便携版 + 全量档；--no-build：一份都不建
+mise run test [--tier full|--no-build] # 日常不带参数执行快速档，发布与收尾 --tier full 执行全量档
 mise run pack               # 便携构建 + 判据 + zip
-mise run portable-build     # 只构建便携版，不打包（mise run test --tier full 的第二份构建）
+mise run portable-build     # 只构建便携版，不打包
 ```
 
-任务的声明与全部环境变量默认值在 `mise.toml`；需要分支与退出码的入口逻辑在 `mise-tasks/`（mise 的 file task）。
+- `test` 默认自动构建测试所需产物：快速档 `build`，全量档 `build` + `portable-build`。如果使用 `--no-build` 跳过自动构建，请提前手动构建所需产物。
+- 任务的声明与全部环境变量默认值在 `mise.toml`；需要分支与退出码的入口逻辑在 `mise-tasks/`（mise 的 file task）。
 
 ## Guidelines
 
