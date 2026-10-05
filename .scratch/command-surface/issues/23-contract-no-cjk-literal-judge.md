@@ -15,7 +15,7 @@
 
 **Blocked by:** 13, 20, 21, 22
 
-**Status:** claimed（2026-10-04 派工：分支 `t23-contract-no-cjk-literal-judge`，工作树 `.dsh/wt/wt-noCJK`）
+**Status:** accepted（2026-10-04 合入 master）
 
 - [ ] 往 src 里塞一个字面量中文时红，红里点名文件与那一行
 - [ ] 把 allowlist 里任意一条翻成英文时红（那条变成空条目）
@@ -30,3 +30,26 @@
 **归本票：** 判据本体与其 allowlist，以及它们进快档名单的那一行。
 
 **不碰：** 任何源码文本本身（改文本是票 13、16、17、18 的事）；tests 与 tools（票 14）；.scratch 与 docs（层 3/4 不做规定）。
+
+**2026-10-04（技术负责人，验收）：** 票 23 已合入 master（分支 `t23-contract-no-cjk-literal-judge`，commit `5d971c7`，合并 `c1198ae`）。11 个文件。
+
+自己重跑过的：
+- 判据本体：`python tools/check_cjk_literals.py` ⇒ `[OK] 593 CJK literals under src/, all of them covered by the 593 allowlist entries, and every entry still matches (179 source files scanned)`。
+- 它碰过的四个模块（`test_94_cjk_literals` / `test_61_recorded_bytes_eol` / `test_82_i18n_catalog` / `test_run_all_stale_guard`）⇒ `Ran 72 tests in 57.387s` / `OK`。
+- **我自己做的反证**（不是抄它的）：往 `src/core/flag_scope.cpp` 里塞一行真的字符串字面量中文（旁边**故意**再放一行中文注释）⇒ 工具 `rc=1` 并点名 `src/core/flag_scope.cpp:7: a string literal carries CJK (这 是 技 术 负 责 人 塞 进 去 的 反 证)`；**旁边那行中文注释没有被抓**（本仓口径：注释里的中文不管）。还原 ⇒ 工具 `[OK]` 绿、`git status --porcelain` 为 0。
+- 合入后的快档：`[RESULT] passed 1883, failed 0, errored 0, skipped 0, unknown 0`（= 1865 + 18，与它报的 +17 +1 一致）。
+
+**allowlist 的三分法我核对过**：数据 **666 次命中**（票 22 的 643 + 票 21 的 23，逐位对得上）／界面文本待票 13 **49 次命中**（单独一类 `gui-widget-copy`）／别的 **0**，合计 715 次命中、593 条条目、179 个源文件。**它的类目划分我接受**：不把 D1–D11 拆成 11 个 kind 是对的（票 22 给的是互相重叠的行段区间，机器归类不可靠）。
+
+**它顺手顶掉的两条别的判据的控制臂，我逐条看过 diff，接受**：
+- `test_82` 原来拿 `src/gui/shell.cpp` 当"没有规则"的反例 —— 这一步之后 `src/` 有规则了，那个控制臂失效。它换成**两条更强的**：① 仓库根**不许**有 `.gitattributes`（ADR-0016：不做仓库根通配，这条本身就是契约）；② 在一个临时小树里真做一次"一棵子树有规则 / 兄弟树没有"的区分。
+- `test_run_all_stale_guard` 的后缀普查把 dotfile 算成 `(none)`；它改成"以点开头的文件按整个文件名分类"，并把 `.gitattributes` 归为已分类（保守地当构建输入：碰它只可能让守卫说陈旧，不会说带新）。
+两处都只动控制臂与分类，没动被测语义。
+
+**共享状态那条账它独立撞上了（方向与我相反，正好互证）**：它跑全量档时 `test_26_saba_harness_recipe` 红过一次，原因是并行的 t14 代理用**自己那份配方**重新部署了共享的 `.dsh/vendor/saba-harness`（它给的 sha256 前缀：t14 工作树 `c0f15bb2fc9f` / 其余三个工作树 `d280191ff82a`）。我这边量到的是相反方向（部署 = master 那份）。⇒ **同一个共享目录被两个方向的部署来回覆盖**，证据两边都有。它给的两条建议（把部署串行化、或让部署目录按工作树分开）我收进票 24 那条登记旁边，处置不变：改 harness 的分支只在自己树里部署并在回报里写 sha256 与时刻，合入后由我在主检出统一收口。
+
+**它登记、我确认的两条边界**：
+1. **判据的射程只有 `src/` 的 C++ 源与头文件**（票面口径）⇒ `scripts/h2_compare.py:728` 那句 `--window` argparse 帮助**不在射程内**（票 21 登记过），我开进票 25 一起收。
+2. `docs/`、`cmake/`、`mise-tasks/`、仓库根那几个文件**仍然没有行尾规则**（`git check-attr` 是 `unspecified`）。今天没有判据按字节判它们，所以不欠账；但**以后谁要逐字比对它们，得先补规则** —— 这条与"票 23 之前必须先补规则"是同一个道理，我把它留在票 25 的边界里。
+
+**据此开的后续票：`25-i18n-catalog-finish-the-window-copy.md`** —— `gui-widget-copy` 那一类（47 条 / 49 次命中）做完之后要**从清单里删干净**（不是标成已豁免），那条常驻用例随之改成"这一类已经不存在"。
