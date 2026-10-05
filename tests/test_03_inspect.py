@@ -61,7 +61,7 @@ class ModelInspectTest(unittest.TestCase):
     def test_counts_match_the_independent_strict_parser(self):
         strict = self.independent
         self.assertEqual([], strict.errors, "严格解析器读不通这个模型：%s" % strict.errors[:2])
-        self.assertEqual(len(self.raw), strict.end, "严格解析器没有恰好读到文件末尾")
+        self.assertEqual(len(self.raw), strict.end, "the strict parser did not land exactly on the end of the file")
         counts = self.model["counts"]
         for ours, theirs in (("vertices", "vertices"), ("indices", "indices"),
                              ("materials", "materials"), ("textures", "textures"),
@@ -200,7 +200,7 @@ class FixtureManifestTest(unittest.TestCase):
             if "frames" in expected:
                 self.assertEqual(counts["display_frames"], expected["frames"], "%s: display frames" % logical)
             checked += 1
-        self.assertGreater(checked, 0, "manifest 里没有任何 PMX 样机")
+        self.assertGreater(checked, 0, "the manifest holds no PMX sample model at all")
         for entry in manifest.get("malformed", []):
             if entry.get("expected") != "parse-error":
                 continue

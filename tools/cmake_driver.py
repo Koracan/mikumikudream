@@ -83,7 +83,7 @@ class Toolchain:
         """-> (在不在, 判词)。vcvars 可能自己失败却留下非零 errorlevel，所以判的是编译器本身。"""
         if os.name != "nt":
             found = next((name for name in POSIX_COMPILERS if shutil.which(name)), None)
-            return bool(found), ("PATH 上没有 C 编译器（试过 %s）" % " / ".join(POSIX_COMPILERS)
+            return bool(found), ("no C compiler on PATH (tried %s)" % " / ".join(POSIX_COMPILERS)
                                 if not found else found)
         proc = subprocess.run(self.wrap(["where", "cl.exe"]), stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL)

@@ -51,7 +51,7 @@ class WindowTest(unittest.TestCase):
         return {c["id"]: c["verdict"] for c in payload["criteria"]}
 
     def test_the_default_window_is_a_whole_envelope_segment(self):
-        self.assertIn("window", self.default, "h2.json 必须带 window 段（票 03 的可选扩展）")
+        self.assertIn("window", self.default, "h2.json has to carry a window section (the optional extension of ticket 03)")
         window = self.default["window"]
         self.assertEqual(window["frames_aligned"], 61, window)
         self.assertEqual(window["frames_dropped"], 61 // 6, window)
@@ -81,7 +81,7 @@ class WindowTest(unittest.TestCase):
         zero_window = self.zero["window"]["frames_dropped"]
         self.assertNotEqual(default_window, zero_window)
         self.assertNotEqual(self.default["criteria"], self.zero["criteria"],
-                            "同一个输入、只差窗口，判据的实测值必须不同")
+                            "same input, window the only difference: the measured value of the criterion has to differ")
         flipped = [ident for ident in self.verdicts(self.default)
                    if self.verdicts(self.default)[ident] != self.verdicts(self.zero)[ident]]
         self.assertTrue(flipped, "至少有一条判据的判定应当随窗口翻转：%r vs %r"
@@ -106,7 +106,7 @@ class WindowTest(unittest.TestCase):
         proc = run_tool([COMPARE, "--ours", BASELINE, "--oracle", CONTROL_OURS, "--json", out,
                          "--bone", "リンク4", "--axis", "y", "--window", "-1"])
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertFalse(os.path.isfile(out), "用法错误时不许写 h2.json")
+        self.assertFalse(os.path.isfile(out), "a usage error must not write h2.json")
 
     def test_h2_json_and_stdout_carry_the_frame_zero_sentence(self):
         window = self.default["window"]

@@ -242,7 +242,7 @@ class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):
         message = str(caught.exception)
         self.assertIn(gt.LAMB_FILE_ENV, message)
         self.assertIn(bogus, message)
-        self.assertIn("显式指定却不在", message)
+        self.assertIn("explicitly given but not there", message)
         self.assertIn(gt.LAMB_DOWNLOAD_URL, message, "红的话里必须有下载入口")
         self.assertIn(gt.LAMB_PASSWORD_URL, message, "红的话里必须有**密码所在的那条视频**")
         self.assertIn("怎么补", message)
@@ -259,7 +259,7 @@ class TheStandardMotionIsRequiredNotSkippedTest(unittest.TestCase):
                 gt.require_lamb()
         message = str(caught.exception)
         self.assertIn(gt.LAMB_DIR_ENV, message)
-        self.assertIn("显式指定却不在", message)
+        self.assertIn("explicitly given but not there", message)
         self.assertIn(gt.LAMB_DOWNLOAD_URL, message)
         self.assertIn(gt.LAMB_PASSWORD_URL, message)
 

@@ -42,17 +42,17 @@ class ForeignBinaryTest(unittest.TestCase):
         }, ninja=("mmdm.exe",))
         proc = harness.run(repo, "-j", "2")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("不是当前构建图的 target", proc.stderr)
-        self.assertIn("不参与陈旧判定", proc.stderr)
+        self.assertIn("is not a target of this build graph", proc.stderr)
+        self.assertIn("does not take part in the staleness verdict", proc.stderr)
         line = harness.result_line(proc)
-        self.assertIn("未跑 全量档 0 条", line)
-        self.assertIn("mmdm_gui.exe 不是本次配置的 target", line)
-        self.assertIn("未跑 1 条（test_aaa_window）", line)
-        self.assertIn('重建：mise run build', line)
-        self.assertIn("通过 1", line, "只有那个不碰它的模块算通过")
-        self.assertNotIn("[FAIL] ", proc.stdout, "没跑就不许判它红")
+        self.assertIn("not run full tier 0 cases", line)
+        self.assertIn("mmdm_gui.exe is not a target of this configuration", line)
+        self.assertIn("not run 1 case (test_aaa_window)", line)
+        self.assertIn('rebuild: mise run build', line)
+        self.assertIn("passed 1", line, "only the module that never touches it counts as passed")
+        self.assertNotIn("[FAIL] ", proc.stdout, "not run means it must not be judged red")
         body = harness.result_body(proc)
-        self.assertIn("[NOT-RUN] 未跑：它执行了", harness.module_text(body, "test_aaa_window"))
+        self.assertIn("[NOT-RUN] not run: it executed", harness.module_text(body, "test_aaa_window"))
         self.assertIn("mmdm_gui.exe", harness.module_text(body, "test_aaa_window"))
         self.assertNotIn("[NOT-RUN]", harness.module_text(body, "test_bbb_cli"))
 
@@ -65,9 +65,9 @@ class ForeignBinaryTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertEqual(harness.section_names(harness.result_body(proc)),
                          ["test_aaa_window", "test_bbb_cli"])
-        self.assertIn("通过 2", harness.result_line(proc))
+        self.assertIn("passed 2", harness.result_line(proc))
         self.assertNotIn("[NOT-RUN]", harness.result_body(proc))
-        self.assertIn("异配置 0 条", harness.result_line(proc))
+        self.assertIn("foreign build 0 cases", harness.result_line(proc))
 
     def test_a_leftover_binary_nobody_runs_does_not_disturb_the_run(self):
         repo = harness.make_repo("unused-leftover", {
@@ -75,10 +75,10 @@ class ForeignBinaryTest(unittest.TestCase):
         }, ninja=("mmdm.exe",), gui_exe=True)
         proc = harness.run(repo)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("不是当前构建图的 target", proc.stderr)
-        self.assertIn("异配置 0 条", harness.result_line(proc))
-        self.assertIn("通过 1", harness.result_line(proc))
-        self.assertIn("未判", harness.result_body(proc), "陈旧结论里要说清它没被判过")
+        self.assertIn("is not a target of this build graph", proc.stderr)
+        self.assertIn("foreign build 0 cases", harness.result_line(proc))
+        self.assertIn("passed 1", harness.result_line(proc))
+        self.assertIn("no verdict", harness.result_body(proc), "the staleness verdict has to make clear that it was never judged")
 
 
 if __name__ == "__main__":

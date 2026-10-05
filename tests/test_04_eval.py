@@ -673,10 +673,10 @@ class AppendChainAnalyticTest(unittest.TestCase):
         self.assertLessEqual(max_abs_diff(got, right_expect[1]), ANALYTIC_TOL)
         left_expect = append_chain_expected(self.bone_keys, frame, side="left")
         self.assertGreater(max_abs_diff(got, left_expect[1]), 1e-3,
-                           "左键归属必须给出不同的结果，否则这条断言测不出归属")
+                           "the left-key attribution has to give a different result, otherwise this assertion cannot see the attribution")
         transposed_expect = append_chain_expected(self.bone_keys, frame, "curves_transposed")
         self.assertGreater(max_abs_diff(got, transposed_expect[1]), 1e-3,
-                           "转置读法必须给出不同的结果，否则这条断言测不出布局")
+                           "the transposed reading has to give a different result, otherwise this assertion cannot see the layout")
         self.assertNotEqual(k1["curves_transposed"][2], k1["curves_read"][2])
         self.assertNotEqual(k1["curves_transposed"][3], k1["curves_read"][3])
 
@@ -1091,13 +1091,13 @@ class KeyOrderTest(unittest.TestCase):
     def test_bone_track_uses_the_frame_sorted_segment(self):
         got = self.by_frame[15]["B"][3]
         self.assertAlmostEqual(got, 6.0, delta=1e-4)
-        self.assertGreater(abs(got - 1.5), 1e-3, "取样落到了文件顺序那一段")
+        self.assertGreater(abs(got - 1.5), 1e-3, "the sampling landed in the file-order section")
 
     def test_ik_switch_track_uses_the_frame_sorted_key(self):
         on_angle = rotation_angle_of(self.by_frame[5]["L1"])
         off_angle = rotation_angle_of(self.by_frame[15]["L1"])
-        self.assertGreater(on_angle, 1.0, "帧 5 的 IK 应该开着（L1 被解算）")
-        self.assertLess(off_angle, 1e-3, "帧 15 的 IK 应该关着（L1 保持不动）")
+        self.assertGreater(on_angle, 1.0, "the IK at frame 5 should be on (L1 is solved)")
+        self.assertLess(off_angle, 1e-3, "the IK at frame 15 should be off (L1 stays put)")
 
 
 SABA_INTERPOLATION_NOTE = (

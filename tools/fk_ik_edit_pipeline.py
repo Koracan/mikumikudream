@@ -126,7 +126,7 @@ def last_fail_line(lines):
     for line in reversed(lines):
         if line.startswith("[FAIL]"):
             return line[len("[FAIL]"):].strip()
-    return lines[-1].strip() if lines else "(没有输出)"
+    return lines[-1].strip() if lines else "(no output)"
 
 
 def operator_cause(exc):

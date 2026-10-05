@@ -53,9 +53,9 @@ def gui_markers(cache_path):
 
 
 def describe(markers, limit=2):
-    text = "、".join("%s=%s" % (key, value) for key, value in markers[:limit])
+    text = ", ".join("%s=%s" % (key, value) for key, value in markers[:limit])
     if len(markers) > limit:
-        text += "（等 %d 条）" % len(markers)
+        text += " (and %d more)" % len(markers)
     return text
 
 
@@ -69,32 +69,32 @@ def check(build_dir, qt_root="", gui_off="0"):
     qt_root = (qt_root or "").strip()
     declared = (gui_off or "").strip()
     if not markers:
-        return 0, ["[INFO] %s 里没有 GUI 的痕迹（%s 是空的，也没有 %s*%s）："
-                   "这次就是一次没有 GUI 的构建 ⇒ 继续"
+        return 0, ["[INFO] there is no trace of a GUI in %s (%s is empty and there is no %s*%s): "
+                   "this run really is a build without a GUI => carry on"
                    % (cache, KNOB, QT_DIR_PREFIX, QT_DIR_SUFFIX)]
-    where = "%s（%s）" % (cache, describe(markers))
+    where = "%s (%s)" % (cache, describe(markers))
     if qt_root:
-        return 0, ["[INFO] 构建目录是开着 GUI 的：%s；这次带 MMDM_QT_ROOT=%s ⇒ 继续" % (where, qt_root)]
+        return 0, ["[INFO] the build directory has the GUI on: %s; this run carries MMDM_QT_ROOT=%s => carry on" % (where, qt_root)]
     if declared == "1":
-        return 0, ["[INFO] 构建目录是开着 GUI 的：%s；这次显式声明关掉（MMDM_GUI_OFF=1）⇒ 按声明继续"
+        return 0, ["[INFO] the build directory has the GUI on: %s; this run declares it off explicitly (MMDM_GUI_OFF=1) => carry on as declared"
                    % where]
-    lines = ["[FAIL] 这个构建目录是开着 GUI 的：%s" % where,
-             "[FAIL] 而这次环境里没有 MMDM_QT_ROOT：这次 configure 会把 GUI 关掉 —— mmdm_gui 不再是"
-             "本次构建图的 target，上一枚 mmdm_gui.exe 却留在原地（跑它等于判树外的代码）。"]
+    lines = ["[FAIL] this build directory has the GUI on: %s" % where,
+             "[FAIL] and this environment has no MMDM_QT_ROOT: this configure will turn the GUI off -- mmdm_gui stops being "
+             "a target of this build graph, while the previous mmdm_gui.exe is still lying around (running it means judging code from outside the tree)."]
     if declared and declared != "0":   # "0" 是调用者的默认值 = 没声明，不是写错
-        lines.append("[FAIL] MMDM_GUI_OFF=%s 不是认识的声明（只认 1）：要关掉就写 set MMDM_GUI_OFF=1"
+        lines.append("[FAIL] MMDM_GUI_OFF=%s is not a recognized declaration (only 1 is): to turn it off write set MMDM_GUI_OFF=1"
                      % declared)
-    lines.append("[FAIL] 两条出路：① 给 MMDM_QT_ROOT=<Qt 安装根>；"
-                 "② 声明这次就是要一次没有 GUI 的构建：set MMDM_GUI_OFF=1")
-    lines.append("[FAIL] 这里一个字节都没改：还没 configure，%s 保持原样。" % CACHE_NAME)
+    lines.append("[FAIL] two ways out: 1) give MMDM_QT_ROOT=<Qt install root>; "
+                 "2) declare that this run really is a build without a GUI: set MMDM_GUI_OFF=1")
+    lines.append("[FAIL] not a single byte was changed here: configure has not run, %s stays as it was." % CACHE_NAME)
     return REFUSED, lines
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="比对构建目录的缓存与这次 configure 的 GUI 开关")
-    ap.add_argument("--build-dir", required=True, help="构建目录（里面放 CMakeCache.txt）")
-    ap.add_argument("--qt-root", default="", help="这次要给 CMake 的 MMDM_QT_ROOT（空 = 没给）")
-    ap.add_argument("--gui-off", default="0", help="这次有没有显式声明关掉 GUI（1 = 声明了）")
+    ap = argparse.ArgumentParser(description="compares the build directory cache with the GUI switch of this configure")
+    ap.add_argument("--build-dir", required=True, help="the build directory (it holds CMakeCache.txt)")
+    ap.add_argument("--qt-root", default="", help="the MMDM_QT_ROOT to hand to CMake this time (empty = not given)")
+    ap.add_argument("--gui-off", default="0", help="whether this run declares the GUI off explicitly (1 = declared)")
     args = ap.parse_args(argv)
 
     rc, lines = check(args.build_dir, args.qt_root, args.gui_off)

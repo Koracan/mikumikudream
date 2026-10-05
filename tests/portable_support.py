@@ -54,11 +54,11 @@ def portable_build_available():
 
 
 def portable_build_reason(missing):
-    return ("便携构建的产物不在：%s 里缺 %s\n"
-            "  找过的地方：%s（$%s 可以覆盖）\n"
-            "  取回：mise run portable-build\n"
-            "  （它设 MMDM_BUILD_DIR=%s 与 MMDM_PORTABLE_BUILD=ON，再调 mise run build；\n"
-            "   没设 MMDM_QT_ROOT 时 GUI 目标不参与构建 ⇒ 会缺 mmdm_gui.exe）"
+    return ("the portable build products are not there: %s is missing %s\n"
+            "  paths searched: %s ($%s can override it)\n"
+            "  fetch back with: mise run portable-build\n"
+            "  (it sets MMDM_BUILD_DIR=%s and MMDM_PORTABLE_BUILD=ON, then calls mise run build;\n"
+            "   without MMDM_QT_ROOT the GUI target takes no part in the build => mmdm_gui.exe will be missing)"
             % (PORTABLE_EXE_DIR, ", ".join(missing), PORTABLE_EXE_DIR,
                pack_portable.EXE_DIR_ENV, PORTABLE_EXE_DIR))
 
@@ -121,7 +121,7 @@ def build_portable(timeout=BUILD_TIMEOUT):
         proc = subprocess.run(argv, cwd=ROOT, env=env, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
-        return 1, "跑不动 %s：%s" % (" ".join(argv), exc)
+        return 1, "cannot run %s: %s" % (" ".join(argv), exc)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
@@ -160,28 +160,28 @@ def run_pack(exe_dir=None, stage_root=None, dist=None, extra=(), timeout=PACK_TI
         proc = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
-        return 1, "跑不动打包脚本：%s" % exc, None
+        return 1, "cannot run the packaging script: %s" % exc, None
     return proc.returncode, (proc.stdout or "") + (proc.stderr or ""), os.path.join(dist, name + ".zip")
 
 
 def package(_testcase=None, extra=()):
     handoff = package_handoff() if not extra else None
     if handoff is not None:
-        return handoff[0], handoff[1], "[STAGE] 用的是整跑前置阶段打好的那一份：%s" % handoff[0]
+        return handoff[0], handoff[1], "[STAGE] using the one the whole run prestage packaged: %s" % handoff[0]
     require_qt()
     require_python_embed()
     require_crt()
     exe_dir = require_portable_build()
     if not os.path.isfile(os.path.join(exe_dir, common.GUI_BUILD_NAME)):
-        _skip("便携构建里没有 %s（GUI 目标没参与构建？）：%s\n"
-              "  取回：mise run portable-build（要先给 MMDM_QT_ROOT=...）"
+        _skip("the portable build does not contain %s (did the GUI target take no part in the build?): %s\n"
+              "  fetch back with: mise run portable-build (MMDM_QT_ROOT=... has to be given first)"
               % (common.GUI_BUILD_NAME, exe_dir))
     zip_path, stage = package_paths()
     rc, blob, _zip = run_pack(exe_dir, extra=extra)
     if rc == 4:
-        _skip("打包脚本说缺东西（rc=4）：\n" + blob)
+        _skip("the packaging script says something is missing (rc=4):\n" + blob)
     if rc != 0:
-        raise AssertionError("打包失败了（rc=%d）：\n%s" % (rc, blob))
+        raise AssertionError("packaging failed (rc=%d):\n%s" % (rc, blob))
     return zip_path, stage, blob
 
 
@@ -208,7 +208,7 @@ def unpack_to(zip_path, dest):
     names = common.extract_zip(zip_path, dest)
     tops = {name.split("/", 1)[0] for name in names}
     if len(tops) != 1:
-        raise AssertionError("zip 里不是单层目录：%r" % sorted(tops))
+        raise AssertionError("the zip does not have a single top-level directory: %r" % sorted(tops))
     return os.path.join(dest, tops.pop())
 KEEP_ENV = common.KEEP_ENV
 purified_env = common.purified_env
@@ -220,4 +220,4 @@ def run_in(testcase, argv, cwd, env=None, timeout=900):
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
-        testcase.fail("跑不动 %r：%s" % (argv, exc))
+        testcase.fail("cannot run %r: %s" % (argv, exc))

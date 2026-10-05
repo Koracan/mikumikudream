@@ -73,7 +73,7 @@ class TheModelIsRequiredNotSkippedTest(unittest.TestCase):
                 gt.require_miku()
             message = str(ctx.exception)
             self.assertIn(gt.MIKU_DOWNLOAD_URL, message, "红的话里必须有下载地址")
-            self.assertIn("显式指定却不在", message)
+            self.assertIn("explicitly given but not there", message)
             self.assertIn("MMDM_TDA_DIR", message)
 
     def test_explicit_file_that_is_wrong_turns_red(self):

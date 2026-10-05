@@ -1026,7 +1026,7 @@ class BlenderIsAnInputNotAPrerequisiteTest(unittest.TestCase):
             self.assertEqual(blender_path(), mine, "显式给的那份就是被用的那份")
             self.assertEqual(require_blender(), mine, "显式给了存在的文件就必须用它（不许去猜别的）")
         with mock.patch.dict(os.environ, {BLENDER_ENV: os.path.dirname(mine)}):
-            self.assertEqual(blender_path(), mine, "指到安装目录也要认（<目录>\\blender.exe）")
+            self.assertEqual(blender_path(), mine, "pointing at an install directory has to be accepted too (<dir>\\blender.exe）")
         print("[t74] 显式输入权威：$%s=%s 被原样采用（目录形态也认）" % (BLENDER_ENV, mine))
 
     def test_the_extension_arm_names_every_extension_directory_and_the_fetch_command(self):

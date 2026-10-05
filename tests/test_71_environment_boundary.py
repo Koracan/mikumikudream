@@ -109,7 +109,7 @@ def fake_repo(name, module_name, source):
 def probe_report(proc, label):
     lines = [line for line in proc.stdout.splitlines() if line.startswith("@REPORT@ ")]
     if len(lines) != 1:
-        raise AssertionError("%s 的探针没有给出唯一一份报告（rc=%s）：\n%s\n%s"
+        raise AssertionError("the probe of %s did not hand back exactly one report (rc=%s):\n%s\n%s"
                              % (label, proc.returncode, proc.stdout[-2000:], proc.stderr[-2000:]))
     return json.loads(lines[0][len("@REPORT@ "):])
 
@@ -124,18 +124,18 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
         proc = run_fake(repo, exe)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 1, blob)
-        self.assertIn("MMDM_LEAKED_KEY", blob, "判词必须点名是哪个键：\n%s" % blob)
+        self.assertIn("MMDM_LEAKED_KEY", blob, "the verdict has to name which key: %s" % blob)
         self.assertIn("test_aa_leaks_a_key.environment_boundary", blob,
-                      "判词必须点名是哪个模块动的：\n%s" % blob)
-        self.assertIn("运行前 不存在", blob, "判词要说清改动前后的样子：\n%s" % blob)
+                      "the verdict has to name which module changed it: %s" % blob)
+        self.assertIn("was missing before", blob, "the verdict has to spell out what it looked like before and after: %s" % blob)
         self.assertNotIn("test_zzz_trivial_d3.environment_boundary", blob,
-                         "没动环境的模块不许被一起点名：\n%s" % blob)
+                         "a module that changed nothing must not be named along with it: %s" % blob)
         body = result_body(proc)
         # 一个模块一个进程之后没有一条 "Ran 2 tests" 了：改成点名两条真用例都跑了。
         for line in ("test_leaves_a_key_behind (test_aa_leaks_a_key.LeaksTest.test_leaves_a_key_behind) ... ok",
                      "test_trivial_runs (test_zzz_trivial_d3.D3TrivialTest.test_trivial_runs) ... ok"):
-            self.assertIn(line, body, "判环境不许把用例本身吞掉：\n%s" % body)
-        self.assertIn("[RESULT] 通过 1，失败 1", proc.stdout, blob)
+            self.assertIn(line, body, "judging the environment must not swallow the cases themselves: %s" % body)
+        self.assertIn("[RESULT] passed 1, failed 1", proc.stdout, blob)
 
     def test_a_module_that_removes_a_key_is_red_and_named_by_key(self):
         repo, exe = fake_repo("env-drop", "test_aa_drops_a_key.py", DROPS_A_KEY)
@@ -144,17 +144,17 @@ class ModuleBoundaryIsJudgedTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("test_aa_drops_a_key.environment_boundary", blob, blob)
         self.assertIn("MMDM_EXE", blob, blob)
-        self.assertIn("运行后 不存在", blob, "删掉一个键也要点名：\n%s" % blob)
+        self.assertIn("missing after", blob, "dropping a key has to be named too: %s" % blob)
 
     def test_a_module_that_puts_every_key_back_is_green(self):
         repo, exe = fake_repo("env-restore", "test_aa_restores.py", PUTS_EVERY_KEY_BACK)
         proc = run_fake(repo, exe)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("[RESULT] 通过 2，失败 0，出错 0", proc.stdout, blob)
-        self.assertNotIn("environment_boundary", blob, "环境逐键回到原样就不许判红：\n%s" % blob)
+        self.assertIn("[RESULT] passed 2, failed 0, errored 0", proc.stdout, blob)
+        self.assertNotIn("environment_boundary", blob, "an environment that goes back key by key must not be judged red: %s" % blob)
         self.assertNotIn("environment_boundary", result_body(proc),
-                         "环境逐键回到原样就不许在结果文件里留下判决：\n%s" % result_body(proc))
+                         "an environment that goes back key by key must not leave a verdict in the result file: %s" % result_body(proc))
 
 
 class CollectorModulesPutTheEnvironmentBackTest(unittest.TestCase):
@@ -171,7 +171,7 @@ class CollectorModulesPutTheEnvironmentBackTest(unittest.TestCase):
                                   errors="replace", timeout=900, cwd=ROOT, env=dict(os.environ))
             report = probe_report(proc, name)
             self.assertEqual(report["changed"], [],
-                             "模块 %s 跑完之后环境没有回到跑之前：%s（它自己 %s 条用例里 %s 条没通过）"
+                             "the environment did not go back to what it was before module %s ran: %s (%s of its own %s cases did not pass)"
                              % (name, json.dumps(report["changed"], ensure_ascii=False),
                                 report["tests"], report["bad"]))
 

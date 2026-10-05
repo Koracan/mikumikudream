@@ -60,7 +60,7 @@ class _Reader(object):
     def take(self, count):
         end = self.at + count
         if end > len(self.data):
-            raise PmxError("%s: 字节流在 %d 处不够读了（要 %d 字节，只剩 %d）"
+            raise PmxError("%s: the byte stream is too short at %d (wanted %d bytes, only %d are left)"
                            % (self.path, self.at, count, len(self.data) - self.at))
         chunk = self.data[self.at:end]
         self.at = end
@@ -87,7 +87,7 @@ class _Reader(object):
     def text(self):
         size = self.i32()
         if size < 0:
-            raise PmxError("%s: 字符串长度是负数（%d），这里的字节布局已经读偏了" % (self.path, size))
+            raise PmxError("%s: the string length is negative (%d), the byte layout here has already drifted" % (self.path, size))
         raw = self.take(size)
         return raw.decode("utf-16-le" if self.widths["encoding"] == 0 else "utf-8", "replace")
 
@@ -100,14 +100,14 @@ class _Reader(object):
         elif size == 4:
             value = self.i32()
         else:
-            raise PmxError("%s: 索引宽度 %r=%d 不是 1/2/4" % (self.path, slot, size))
+            raise PmxError("%s: the index width %r=%d is not 1/2/4" % (self.path, slot, size))
         # PMX 用「全 F」表示「无」（各宽度各写各的），读出来一律归一成 -1。
         return -1 if value == (1 << (8 * size)) - 1 else value
 
 
 def _read_header(r):
     if r.data[:4] != b"PMX ":
-        raise PmxError("%s: 魔数不是 'PMX '" % r.path)
+        raise PmxError("%s: the magic is not 'PMX '" % r.path)
     r.at = 4
     r.version = struct.unpack_from("<f", r.take(4))[0]
     setting_count = r.u8()
@@ -147,7 +147,7 @@ def _skip_vertices(r):
             r.take(4 * r.widths["bone_index_size"])
             r.floats(4)
         else:
-            raise PmxError("%s: 顶点的蒙皮类型 %d 不在 0..4" % (r.path, skin))
+            raise PmxError("%s: the vertex skin type %d is not in 0..4" % (r.path, skin))
         r.f32()
 
 
@@ -264,7 +264,7 @@ def _skip_morphs(r):
                 r.floats(3)
                 r.floats(3)
             else:
-                raise PmxError("%s: 形态类型 %d 不在 0..10" % (r.path, mtype))
+                raise PmxError("%s: the morph type %d is not in 0..10" % (r.path, mtype))
 
 
 def _skip_frames(r):
@@ -281,7 +281,7 @@ def _skip_frames(r):
             elif target == FRAME_TARGET_MORPH:
                 r.take(r.widths["morph_index_size"])
             else:
-                raise PmxError("%s: 表示枠元素的 target=%d 不是 0/1" % (r.path, target))
+                raise PmxError("%s: the show-frame element target=%d is not 0/1" % (r.path, target))
 
 
 def _read_rigid_bodies(r):
@@ -367,7 +367,7 @@ def scale_diagonal(model):
 def main(argv=None):
     import argparse
     import json
-    parser = argparse.ArgumentParser(description="打印一份 PMX 的骨/刚体/关节（独立读侧）")
+    parser = argparse.ArgumentParser(description="prints the bones / rigid bodies / joints of a PMX (an independent read side)")
     parser.add_argument("model")
     parser.add_argument("--joints-only", action="store_true")
     args = parser.parse_args(argv)

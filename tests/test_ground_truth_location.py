@@ -143,7 +143,7 @@ class SkipVersusRedTest(unittest.TestCase):
                 gt.require("collect2", "ikon-nocam", "ikon-nocam.vmd")
             text = str(caught.exception)
         self.assertIn(gt.GROUND_DIR_ENV, text)
-        self.assertIn("找过的候选", text)
+        self.assertIn("candidates searched", text)
 
     def test_an_empty_ground_dir_is_red_not_a_silent_skip(self):
         with tempfile.TemporaryDirectory() as empty:
@@ -168,7 +168,7 @@ class SkipVersusRedTest(unittest.TestCase):
                 with self.assertRaises(gt.GroundTruthUnavailable) as caught:
                     gt.require("collect2", "ikon-nocam", "ikon-nocam.vmd", anchor=lonely)
                 text = str(caught.exception)
-        self.assertIn("找过的候选", text)
+        self.assertIn("candidates searched", text)
         for _label, path in gt.candidates(lonely):
             self.assertIn(path, text, "skip 理由里少了候选路径：%s" % path)
 

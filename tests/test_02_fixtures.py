@@ -309,11 +309,11 @@ class FixtureGenerationTest(unittest.TestCase):
         tree_committed = [f for f in self._tree(COMMITTED) if not f.startswith(".")]
         tree_fresh = self._tree(self.out_a)
         self.assertEqual(sorted(tree_committed), sorted(tree_fresh),
-                         "assets/fixtures 与刚生成的文件集合不同（需要重新生成并提交）")
+                         "assets/fixtures and the file set just generated differ (it has to be regenerated and committed)")
         frozen = frozen_fixture_registry(COMMITTED)
         registered = polluted_entries(COMMITTED)
         self.assertEqual(sorted(frozen), sorted(registered),
-                         "冻结整份名单自相矛盾：manifest 的 pollution 条目与其中的冻结值对不上")
+                         "the frozen whole list contradicts itself: the pollution entries in the manifest do not match the frozen values inside it")
         self.assertTrue(frozen, "manifest 里一条冻结登记都没有？历史负例必须按值锚定")
         dangling = sorted(name for name in frozen if name not in set(tree_fresh))
         self.assertEqual([], dangling, "登记表里的冻结样机在产物里根本不存在: " + ", ".join(dangling))

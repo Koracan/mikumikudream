@@ -106,7 +106,7 @@ class WorktreeOutsideTheRepositoryTest(unittest.TestCase):
             self.assertEqual(gt.require_miku(anchor=self.wt),
                              os.path.join(self.main, ".dsh", "tda", "miku.pmx"))
             self.assertTrue(gt.site(self.wt).found)
-            self.assertIn("主检出", gt.site(self.wt).candidates[0][0])
+            self.assertIn("main checkout", gt.site(self.wt).candidates[0][0])
 
     def test_vendor_resolves_to_the_main_checkout(self):
         with auto_env(self.main):
@@ -119,7 +119,7 @@ class WorktreeOutsideTheRepositoryTest(unittest.TestCase):
         with auto_env(self.main):
             auto, label = verify_qt.qt_root_auto(anchor=self.wt)
             self.assertEqual(auto, os.path.join(self.main, ".dsh", *QT_SUB))
-            self.assertIn("主检出", label)
+            self.assertIn("main checkout", label)
             self.assertEqual(first_automatic(verify_qt.qt_candidates(anchor=self.wt))[1],
                              os.path.join(self.main, ".dsh", *QT_SUB))
 
@@ -144,7 +144,7 @@ class WorktreeOutsideTheRepositoryTest(unittest.TestCase):
                 label, path = first_automatic(cands)
                 self.assertEqual(path, os.path.join(self.main, ".dsh", *parts),
                                  "%s 的第一自动候选必须是主检出" % name)
-                self.assertIn("主检出", label)
+                self.assertIn("main checkout", label)
 
     def test_the_explicit_override_still_beats_the_main_checkout_candidate(self):
         explicit = os.path.join(self.base, "explicit")
@@ -210,9 +210,9 @@ class TheMainCheckoutStepIsLoadBearingTest(unittest.TestCase):
                              os.path.join(self.wt, ".dsh", "vendor", "nanoem"))
             self.assertEqual(verify_qt.qt_root_auto(anchor=self.wt)[0],
                              os.path.join(self.wt, ".dsh", *QT_SUB))
-            self.assertIn("主检出那条候选不可用", gt.site(self.wt).describe())
-            self.assertIn("主检出那条候选不可用", vendor_refs.vendor_site(self.wt).describe())
-            self.assertIn("主检出那条候选不可用",
+            self.assertIn("the main-checkout candidate is unavailable", gt.site(self.wt).describe())
+            self.assertIn("the main-checkout candidate is unavailable", vendor_refs.vendor_site(self.wt).describe())
+            self.assertIn("the main-checkout candidate is unavailable",
                           dsh_root.render(verify_qt.qt_candidates(anchor=self.wt))
                           + dsh_root.main_note(dsh_root.main_checkout(self.wt)[1]))
             self.assertNotEqual(gt.require("sample.vmd", anchor=self.wt),
@@ -249,7 +249,7 @@ class TheGitStepIsRobustTest(unittest.TestCase):
         runner = fake_git(raises=OSError("git 不在 PATH 上"))
         main, why = dsh_root.git_main_checkout(self.anchor, runner=runner)
         self.assertIsNone(main)
-        self.assertIn("跑不动 git", why)
+        self.assertIn("cannot run git", why)
 
     def test_an_anchor_that_is_not_the_top_of_its_git_tree_is_skipped(self):
         top = os.path.join(self.anchor, "repo")
@@ -277,9 +277,9 @@ class TheGitStepIsRobustTest(unittest.TestCase):
             cands = dsh_root.candidates(("vendor",), anchor=self.anchor)
             self.assertTrue(all("主检出" not in label for label, _path in cands), cands)
             self.assertTrue(cands[0][0].startswith("<anchor>"), cands)
-            self.assertIn("主检出那条候选不可用（反证：没有 git）",
+            self.assertIn("the main-checkout candidate is unavailable (counter-evidence: no git)",
                           dsh_root.main_note(dsh_root.main_checkout(self.anchor)[1]))
-            self.assertNotIn("主检出", dsh_root.render(cands))
+            self.assertNotIn("main checkout", dsh_root.render(cands))
 
     def test_every_candidate_is_an_absolute_path_and_exists_checked(self):
         with auto_env(self.anchor):
@@ -321,7 +321,7 @@ class TheRealLayoutPutsTheMainCheckoutFirstTest(unittest.TestCase):
         for name, parts in RESOURCES:
             label, path = first_automatic(dsh_root.candidates(parts, anchor=ROOT))
             self.assertEqual(path, os.path.join(main, ".dsh", *parts), name)
-            self.assertIn("主检出", label)
+            self.assertIn("main checkout", label)
 
 
 if __name__ == "__main__":

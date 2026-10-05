@@ -176,10 +176,10 @@ class InterpolationBlockTest(unittest.TestCase):
         model = gt.require_miku()
         motion = gt.require_lamb()
         checked, skipped, non_default = self.check_motion(model, motion)
-        self.assertEqual(checked, 15037, "lamb-long.vmd 的骨键数变了（换了一份文件？）")
-        self.assertEqual(skipped, 0, "lamb-long.vmd 的骨名应全部能解码、全部能对上轨道")
+        self.assertEqual(checked, 15037, "the number of bone keys in lamb-long.vmd changed (is it a different file?)")
+        self.assertEqual(skipped, 0, "every bone name in lamb-long.vmd must decode and must match a track")
         self.assertEqual(non_default, 13075,
-                         "这份真实动作里与默认曲线不同的骨键数变了（换了一份文件？）")
+                         "the number of bone keys that differ from the default curve changed in this real motion (is it a different file?)")
 
     @staticmethod
     def vmd_segment_counts(path):
@@ -240,7 +240,7 @@ class InterpolationBlockTest(unittest.TestCase):
 
         self.assertEqual(sorted(declared_camera), sorted(camera_checked))
         self.assertGreater(total, 0)
-        self.assertGreater(non_default, 0, "样机里应当有非默认曲线（否则这条修正没有被覆盖）")
+        self.assertGreater(non_default, 0, "the sample model should hold non-default curves (otherwise this fix is not covered)")
 
     def test_the_block_formula_round_trips(self):
         for curves in ([(20, 20, 107, 107)] * 4,

@@ -380,7 +380,7 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as lonely:
             with self.assertRaises(gt.GroundTruthUnavailable) as skipped:
                 gt.require("collect2", "ikon-nocam", "ikon-nocam.vmd", anchor=lonely)
-            self.assertIn("找过的候选", str(skipped.exception))
+            self.assertIn("candidates searched", str(skipped.exception))
         if gt.available():
             ground = require_ground_files(GROUND_CONSUMED_REL)
             self.assertEqual(sorted(ground), sorted(GROUND_CONSUMED_REL))

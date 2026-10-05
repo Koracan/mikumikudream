@@ -30,9 +30,9 @@ SKIPPING = r'''import unittest
 
 class SkipProbeTest(unittest.TestCase):
     def test_needs_a_missing_thing(self):
-        raise unittest.SkipTest("缺 build/portable-build/mmdm.exe（它不在）\n"
-                                "  找过的候选：build/portable-build（不存在）\n"
-                                "  取回：mise run portable-build")
+        raise unittest.SkipTest("build/portable-build/mmdm.exe is missing (it is not there)\n"
+                                "  candidates searched: build/portable-build (missing)\n"
+                                "  fetch back with: mise run portable-build")
 
     def test_still_runs(self):
         self.assertTrue(True)
@@ -43,7 +43,7 @@ FAILING = '''import unittest
 
 class FailingProbeTest(unittest.TestCase):
     def test_case_0(self):
-        self.fail("故意红：这条就该失败")
+        self.fail("deliberately red: this case is supposed to fail")
 
     def test_case_1(self):
         self.assertTrue(True)
@@ -94,14 +94,14 @@ def case_row_problems(rows, expected_total):
     """
     problems = []
     if len(rows) != expected_total:
-        problems.append("文件里 %d 行 [CASE]，收集到的是 %d 条用例（一条用例要恰好一行）"
+        problems.append("the file holds %d [CASE] lines while %d cases were collected (a case needs exactly one line)"
                         % (len(rows), expected_total))
     for row in rows:
         if "raw" in row:
-            problems.append("这一行不是「[CASE] module=… case=… status=… elapsed=…」那个形状：%s" % row["raw"])
+            problems.append("this line is not shaped like [CASE] module=... case=... status=... elapsed=...: %s" % row["raw"])
             continue
         if not row.get("elapsed"):
-            problems.append("%s / %s：耗时那一格是空的" % (row["module"], row["case"]))
+            problems.append("%s / %s: the elapsed field is empty" % (row["module"], row["case"]))
     return problems
 
 
@@ -127,36 +127,36 @@ class ResultFileContractTest(unittest.TestCase):
         proc = harness.run(repo, "-j", "2")
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         body = harness.result_body(proc)
-        self.assertTrue(body, "没有结果文件：%r" % (proc.stdout,))
+        self.assertTrue(body, "there is no result file: %r" % (proc.stdout,))
 
         lines = harness.stdout_lines(proc)
         summary = [line for line in lines if line.startswith(("[INFO] ", "[RESULT] ", "[FILE] "))]
-        self.assertEqual(len(summary), 4, "stdout 只该有汇总那几行（两份文件各一行）：%s" % lines)
+        self.assertEqual(len(summary), 4, "stdout may only hold the summary lines (one per file): %s" % lines)
         for line in lines:
             if line in summary:
                 continue
             self.assertTrue(line.startswith(("[FAIL] ", "[ERROR] ", "[UNKNOWN] ")),
-                            "汇总之外只允许点名行：%r" % line)
+                            "apart from the summary only naming lines are allowed: %r" % line)
 
         for key in HEADER_KEYS:
             self.assertRegex(body, r"(?m)^%s = " % re.escape(key))
 
         counts = harness.result_line(proc)
-        self.assertIn("通过 4", counts)
-        self.assertIn("失败 1", counts)
-        self.assertIn("跳过 1", counts)
-        self.assertIn("逐条理由在结果文件里", counts)
+        self.assertIn("passed 4", counts)
+        self.assertIn("failed 1", counts)
+        self.assertIn("skipped 1", counts)
+        self.assertIn("per-item reasons are in the result file", counts)
 
         self.assertEqual(harness.section_names(body),
                          ["test_aaa_green", "test_bbb_skip", "test_ccc_fail"],
-                         "文件体必须按模块名排序")
-        self.assertIn("[SKIP-CENSUS] 跳过 1 条", harness.module_text(body, "test_bbb_skip"))
-        self.assertIn('取回：mise run portable-build', body,
-                      "skip 的理由（含取回命令）必须留在文件里")
+                         "the file body has to be sorted by module name")
+        self.assertIn("[SKIP-CENSUS] skipped 1", harness.module_text(body, "test_bbb_skip"))
+        self.assertIn('fetch back with: mise run portable-build', body,
+                      "the skip reason (with the fetch-back command) has to stay in the file")
         self.assertIn("test_needs_a_missing_thing", body)
         self.assertIn("Traceback (most recent call last)", body,
-                      "失败与出错的完整 traceback 要在文件里")
-        self.assertIn("故意红：这条就该失败", body)
+                      "the full tracebacks of failures and errors have to be in the file")
+        self.assertIn("deliberately red: this case is supposed to fail", body)
 
     def test_the_failing_case_is_named_on_stdout_with_its_first_reason_line(self):
         repo = harness.make_repo("named-failure", {"test_aaa_fail.py": FAILING})
@@ -164,7 +164,7 @@ class ResultFileContractTest(unittest.TestCase):
         fail_lines = [line for line in harness.stdout_lines(proc) if line.startswith("[FAIL] ")]
         self.assertEqual(len(fail_lines), 1, fail_lines)
         self.assertIn("test_case_0", fail_lines[0])
-        self.assertIn("故意红：这条就该失败", fail_lines[0])
+        self.assertIn("deliberately red: this case is supposed to fail", fail_lines[0])
 
     def test_sections_stay_sorted_when_modules_finish_out_of_order(self):
         repo = harness.make_repo("sorted", {
@@ -174,7 +174,7 @@ class ResultFileContractTest(unittest.TestCase):
         })
         proc = harness.run(repo, "-j", "3")
         names = harness.section_names(harness.result_body(proc))
-        self.assertEqual(names, sorted(names), "并发完成的次序不许漏进文件体")
+        self.assertEqual(names, sorted(names), "the order in which parallel workers finished must not leak into the file body")
 
     def test_the_result_file_is_utc_named_under_build_test_results(self):
         repo = harness.make_repo("utc-name", {"test_aaa.py": harness.trivial_module()})
@@ -224,7 +224,7 @@ class OneLinePerCaseWithAnElapsedTest(unittest.TestCase):
         proc = harness.run(self.green_repo(), "-j", "2")
         self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
         rows = case_rows(harness.result_body(proc))
-        self.assertEqual(case_row_problems(rows, 5), [], "见上")
+        self.assertEqual(case_row_problems(rows, 5), [], "see above")
         #   三个问题里最容易答的那个：这次哪条用例最慢 —— 按那一行里的耗时就能排出来。
         self.assertTrue(all(row["elapsed"].endswith("s") for row in rows), rows)
         self.assertTrue(all(float(row["elapsed"][:-1]) >= 0.0 for row in rows), rows)
@@ -236,24 +236,24 @@ class OneLinePerCaseWithAnElapsedTest(unittest.TestCase):
         self.assertEqual(len(failed), 1, failed)
         self.assertEqual(failed[0]["module"], "test_bbb_fail")
         self.assertIn("test_case_0", failed[0]["case"])
-        self.assertIn("故意红：这条就该失败", failed[0]["reason"],
-                      "失败的第一条理由要落在那**一行**上（不是只在 traceback 里）")
+        self.assertIn("deliberately red: this case is supposed to fail", failed[0]["reason"],
+                      "the first reason of a failure has to land on that **line** (not only inside the traceback)")
 
     def test_dropping_one_case_elapsed_makes_the_shape_judgement_red_and_names_it(self):
         """反证：把某条用例的耗时字段抽掉 ⇒ 那条判定必须红，并点名是哪个模块哪条用例。"""
         proc = harness.run(self.green_repo(), "-j", "1")
         rows = case_rows(harness.result_body(proc))
-        self.assertEqual(case_row_problems(rows, 5), [], "正控：改之前是绿的")
+        self.assertEqual(case_row_problems(rows, 5), [], "positive control: it was green before the change")
         victim = next(row for row in rows if row["status"] == "pass")
         #   抽掉那一格的**值**（`elapsed=` 后面空了）—— 与「字段被摘掉」同一种坏法。
         broken = [dict(row, elapsed="") if row is victim else row for row in rows]
         problems = case_row_problems(broken, 5)
-        self.assertTrue(problems, "抽掉一条用例的耗时之后这条判定还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after removing one case\'s elapsed this criterion is still green => it spins on nothing")
         self.assertIn(victim["module"], " ".join(problems))
         self.assertIn(victim["case"], " ".join(problems))
         #   整行被摘掉也是同一种坏法（一条用例不再有一行）：行数对不上，同样红。
         self.assertTrue(case_row_problems([row for row in rows if row is not victim], 5),
-                        "少一行 [CASE] 也必须红")
+                        "one [CASE] line short must go red too")
 
 
 class TimingsAreAllInTheFileTest(unittest.TestCase):
@@ -267,7 +267,7 @@ class TimingsAreAllInTheFileTest(unittest.TestCase):
         body = harness.result_body(proc)
 
         run_rows = [RUN_ROW.match(line) for line in body.splitlines() if line.startswith("[RUN] ")]
-        self.assertEqual(len(run_rows), 1, "整跑自己要有且只有一行 [RUN]")
+        self.assertEqual(len(run_rows), 1, "the whole run itself needs exactly one [RUN] line")
         self.assertEqual(run_rows[0].group("cases"), "3")
         self.assertTrue(run_rows[0].group("elapsed").endswith("s"))
 
@@ -275,13 +275,13 @@ class TimingsAreAllInTheFileTest(unittest.TestCase):
         self.assertEqual([row["module"] for row in modules], ["test_aaa", "test_zzz"])
         for row in modules:
             self.assertTrue(row["elapsed"].endswith("s"), row)
-            self.assertEqual(row["cold"], "0", "假模块不起窗口")
+            self.assertEqual(row["cold"], "0", "the fake modules start no windows")
 
         stages = [STAGE_ROW.match(line) for line in body.splitlines() if line.startswith("[STAGE] ")]
-        self.assertEqual(len(stages), 1, "前置阶段不管跑没跑都要有一行")
+        self.assertEqual(len(stages), 1, "the prestage needs a line whether it ran or not")
         self.assertEqual(stages[0].group("ran"), "0")
-        self.assertEqual(stages[0].group("elapsed"), "0.0s", "没跑就是 0.0s，不许编一个数")
-        self.assertIn("没有需要打包产物", stages[0].group("why"))
+        self.assertEqual(stages[0].group("elapsed"), "0.0s", "not run means 0.0s, never an invented number")
+        self.assertIn("needs packaged artifacts", stages[0].group("why"))
 
     def test_the_stage_row_keeps_its_elapsed_when_the_stage_actually_ran(self):
         #   名单要与那一行 [STAGE] 同源：消费者模块名取自 runner 自己那张表
@@ -295,12 +295,12 @@ class TimingsAreAllInTheFileTest(unittest.TestCase):
         stage = [match for match in
                  (STAGE_ROW.match(line) for line in harness.result_body(proc).splitlines()
                   if line.startswith("[STAGE] ")) if match is not None]
-        self.assertEqual(len(stage), 1, "前置阶段跑过 ⇒ [RUN] 之后恰好一行记录它的 [STAGE]")
+        self.assertEqual(len(stage), 1, "the prestage ran => exactly one [STAGE] line records it after [RUN]")
         self.assertEqual(stage[0].group("ran"), "1")
         self.assertEqual(stage[0].group("rc"), "0")
         self.assertTrue(stage[0].group("elapsed").endswith("s"))
         self.assertGreater(float(stage[0].group("elapsed")[:-1]), 0.0,
-                           "跑过的那一次必须记下它自己的耗时")
+                           "the run that actually ran has to record its own elapsed")
 
 
 class OneRecorderTwoProductsTest(unittest.TestCase):
@@ -316,7 +316,7 @@ class OneRecorderTwoProductsTest(unittest.TestCase):
         jsonl = run_all.jsonl_path(path)
         self.assertTrue(os.path.isfile(jsonl), jsonl)
         self.assertEqual(os.path.splitext(jsonl)[0], os.path.splitext(path)[0],
-                         "两份必须指着同一次运行（同一个 UTC 戳 / 档 / 并发度）")
+                         "both files have to point at the same run (same UTC stamp / tier / job count)")
         records = records_of(proc)
         self.assertEqual({record["kind"] for record in records},
                          {"header", "run", "stage", "module", "case"})
@@ -326,7 +326,7 @@ class OneRecorderTwoProductsTest(unittest.TestCase):
         jsonl_cases = [(record["module"], record["case"], record["status"])
                        for record in records if record["kind"] == "case"]
         self.assertEqual(text_cases, jsonl_cases,
-                         "两份的逐用例判决必须逐条一致（它们出自同一个记录器）")
+                         "the per-case verdicts of the two files have to agree case by case (they come out of the same recorder)")
         text_modules = [row["module"] for row in module_rows(harness.result_body(proc))]
         jsonl_modules = [record["module"] for record in records if record["kind"] == "module"]
         self.assertEqual(text_modules, jsonl_modules)
@@ -349,7 +349,7 @@ class OneRecorderTwoProductsTest(unittest.TestCase):
                if record["kind"] == "case" and record["status"] in ("fail", "error", "skip")]
         self.assertEqual(len(bad), 1, bad)
         self.assertIn("test_case_0", bad[0][0])
-        self.assertIn("故意红", bad[0][1])
+        self.assertIn("deliberately red", bad[0][1])
         #   ③ 逐模块耗时
         per_module = {record["module"]: record["elapsed"] for record in records
                       if record["kind"] == "module"}

@@ -31,14 +31,14 @@ def without_registries(text):
         if "%s = {}" % name in text:
             continue
         text = re.sub(r"(?ms)^%s = \{.*?\n\}" % name, "%s = {}" % name, text, count=1)
-        assert "%s = {}" % name in text, "没清掉 %s" % name
+        assert "%s = {}" % name in text, "%s was not cleared" % name
     return text
 
 
 def read_result(proc):
     for line in (proc.stdout or "").splitlines():
         if line.startswith("[FILE] "):
-            path = line[len("[FILE] "):].split("（")[0].strip()
+            path = line[len("[FILE] "):].split(" (")[0].strip()
             with open(path, "r", encoding="utf-8") as handle:
                 return path, handle.read()
     return None, ""
@@ -142,14 +142,14 @@ class StaleBinaryGuardTest(unittest.TestCase):
     def test_stale_binary_is_refused_by_default(self):
         repo, exe = build_fake_repo("stale", exe_mtime=self.old, newest_src_mtime=self.now)
         proc = run_fake(repo, exe)
-        self.assertEqual(proc.returncode, 2, "陈旧必须 rc=2（不是 0，也不是 1）：%r" % (proc.stdout,))
+        self.assertEqual(proc.returncode, 2, "a stale binary has to give rc=2 (neither 0 nor 1): %r" % (proc.stdout,))
         blob = proc.stdout + proc.stderr
-        self.assertIn("拒绝在陈旧二进制上跑测试", blob)
+        self.assertIn("refusing to run the tests on a stale binary", blob)
         self.assertIn("mise run test", blob)
         self.assertIn("--allow-stale-binary", blob)
-        self.assertIn("main.cpp", blob, "必须点出 src 里最新的那个文件")
-        self.assertNotIn("Ran 1 test", blob, "拒绝运行就必须一行测试都没跑（假绿的唯一形态）")
-        self.assertNotIn("[RESULT]", proc.stdout, "拒绝运行就不该有汇总行")
+        self.assertIn("main.cpp", blob, "it has to name the newest file under src")
+        self.assertNotIn("Ran 1 test", blob, "refusing to run means not one test line may appear (the only shape of a false green)")
+        self.assertNotIn("[RESULT]", proc.stdout, "refusing to run means there must be no summary line")
 
     def test_stale_check_walks_src_recursively(self):
         repo, exe = build_fake_repo("stale-nested", exe_mtime=self.now,
@@ -158,23 +158,23 @@ class StaleBinaryGuardTest(unittest.TestCase):
         proc = run_fake(repo, exe)
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
         blob = proc.stdout + proc.stderr
-        self.assertIn("拒绝在陈旧二进制上跑测试", blob)
+        self.assertIn("refusing to run the tests on a stale binary", blob)
         self.assertIn("late.cpp", blob)
 
     def test_allow_stale_binary_flag_lets_it_through_with_a_warning(self):
         repo, exe = build_fake_repo("stale-allowed", exe_mtime=self.old, newest_src_mtime=self.now)
         proc = run_fake(repo, exe, "--allow-stale-binary")
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("[WARN] 陈旧二进制", proc.stderr)
+        self.assertIn("[WARN] stale binary", proc.stderr)
         self.assertIn("Ran 1 test", result_body(proc))
-        self.assertIn("[RESULT] 通过 1，失败 0", proc.stdout)
+        self.assertIn("[RESULT] passed 1, failed 0", proc.stdout)
 
     def test_fresh_binary_is_not_refused(self):
         repo, exe = build_fake_repo("fresh", exe_mtime=self.now + 100.0, newest_src_mtime=self.now)
         proc = run_fake(repo, exe)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("都不比它新", verdict(proc))
-        self.assertNotIn("拒绝在陈旧二进制上跑测试", proc.stdout + proc.stderr)
+        self.assertIn("are not newer than it", verdict(proc))
+        self.assertNotIn("refusing to run the tests on a stale binary", proc.stdout + proc.stderr)
         self.assertIn("Ran 1 test", result_body(proc))
 
     def test_missing_src_dir_does_not_block(self):
@@ -182,15 +182,15 @@ class StaleBinaryGuardTest(unittest.TestCase):
         shutil.rmtree(os.path.join(repo, "src"))
         proc = run_fake(repo, exe)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("跳过陈旧检查", verdict(proc))
+        self.assertIn("skipping the staleness check", verdict(proc))
 
     def test_markdown_under_src_is_not_a_build_input(self):
         repo, exe = build_fake_repo("md-newer", exe_mtime=self.now, newest_src_mtime=self.old,
                                     docs=("io/README.md", self.now + 120.0))
         proc = run_fake(repo, exe)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("都不比它新", verdict(proc))
-        self.assertNotIn("拒绝在陈旧二进制上跑测试", proc.stdout + proc.stderr)
+        self.assertIn("are not newer than it", verdict(proc))
+        self.assertNotIn("refusing to run the tests on a stale binary", proc.stdout + proc.stderr)
         self.assertIn("Ran 1 test", result_body(proc))
 
     def test_markdown_skip_does_not_hide_a_newer_cpp(self):
@@ -199,7 +199,7 @@ class StaleBinaryGuardTest(unittest.TestCase):
                                     docs=("io/README.md", self.now + 240.0))
         proc = run_fake(repo, exe)
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIn("拒绝在陈旧二进制上跑测试", proc.stdout + proc.stderr)
+        self.assertIn("refusing to run the tests on a stale binary", proc.stdout + proc.stderr)
         self.assertIn("impl.cpp", proc.stdout + proc.stderr)
 
     def test_build_description_newer_than_exe_without_a_configure_stamp_is_stale(self):
@@ -207,7 +207,7 @@ class StaleBinaryGuardTest(unittest.TestCase):
                                     description=("io/CMakeLists.txt", self.now + 60.0))
         proc = run_fake(repo, exe)
         self.assertEqual(proc.returncode, 2, proc.stdout + proc.stderr)
-        self.assertIn("拒绝在陈旧二进制上跑测试", proc.stdout + proc.stderr)
+        self.assertIn("refusing to run the tests on a stale binary", proc.stdout + proc.stderr)
         self.assertIn("CMakeLists.txt", proc.stdout + proc.stderr)
 
     def test_build_description_consumed_by_a_configure_is_not_stale(self):
@@ -216,7 +216,7 @@ class StaleBinaryGuardTest(unittest.TestCase):
                                     stamp_mtime=self.now + 120.0)
         proc = run_fake(repo, exe)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("都不比它新", verdict(proc))
+        self.assertIn("are not newer than it", verdict(proc))
         self.assertIn("Ran 1 test", result_body(proc))
 
     def test_newer_source_next_to_a_consumed_description_is_still_stale(self):
@@ -231,7 +231,7 @@ class StaleBinaryGuardTest(unittest.TestCase):
 
     def test_suffix_census_forces_a_decision(self):
         self.assertEqual(tuple(run_all.NON_BUILD_SUFFIXES), (".md",),
-                         "排除集合只能这么宽：宽一格就可能把构建输入漏掉")
+                         "the exclusion set may only be this wide: one notch wider could let a build input through")
         known = {".cpp", ".h", ".txt", ".md", ".cmake"}
         unknown = {}
         for dirpath, _dirnames, filenames in os.walk(os.path.join(ROOT, "src")):
@@ -239,7 +239,7 @@ class StaleBinaryGuardTest(unittest.TestCase):
                 suffix = os.path.splitext(name)[1].lower() or "(none)"
                 if suffix not in known:
                     unknown[os.path.join(dirpath, name)] = suffix
-        self.assertEqual(unknown, {}, "src/ 下出现了没分类的后缀，请到 tests/run_all.py 里做决定")
+        self.assertEqual(unknown, {}, "an unclassified suffix showed up under src/, make the call in tests/run_all.py")
         self.assertTrue(run_all.is_build_description(os.path.join("src", "io", "CMakeLists.txt")))
         self.assertTrue(run_all.is_documentation(os.path.join("src", "io", "README.md")))
         self.assertFalse(run_all.is_documentation(os.path.join("src", "io", "vmd_file.h")))
@@ -250,7 +250,7 @@ class StaleBinaryGuardTest(unittest.TestCase):
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=300, cwd=ROOT)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("都不比它新", verdict(proc))
+        self.assertIn("are not newer than it", verdict(proc))
 
 
 class PerBinaryStaleGuardTest(unittest.TestCase):
@@ -275,9 +275,9 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         env = fake_ninja_env(repo, {"mmdm.exe": ["../src/main.cpp"]})
         proc = run_fake(repo, exe, env=env)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("都不比它新", verdict(proc))
-        self.assertIn("构建图", verdict(proc), "这条必须是**问过构建图**才通过的，不是撞运气")
-        self.assertNotIn("拒绝在陈旧二进制上跑测试", proc.stdout + proc.stderr)
+        self.assertIn("are not newer than it", verdict(proc))
+        self.assertIn("build graph", verdict(proc), "this one has to pass by **having asked the build graph**, not by luck")
+        self.assertNotIn("refusing to run the tests on a stale binary", proc.stdout + proc.stderr)
         self.assertIn("Ran 1 test", result_body(proc))
 
     def test_the_same_source_is_stale_once_a_gui_binary_exists(self):
@@ -291,10 +291,10 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         proc = run_fake(repo, exe, env=env)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("拒绝在陈旧二进制上跑测试", blob)
+        self.assertIn("refusing to run the tests on a stale binary", blob)
         self.assertIn("mmdm_gui.exe", blob)
         self.assertIn("main.cpp", blob)
-        self.assertNotIn("Ran 1 test", blob, "拒绝运行就必须一行用例都没跑（假绿的唯一形态）")
+        self.assertNotIn("Ran 1 test", blob, "refusing to run means not one case line may appear (the only shape of a false green)")
         os.remove(gui_exe)
         proc = run_fake(repo, exe, env=env)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
@@ -321,7 +321,7 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         os.utime(exe, (self.newer + 300.0, self.newer + 300.0))
         proc = run_fake(repo, exe, env=env)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("都不比它新", verdict(proc))
+        self.assertIn("are not newer than it", verdict(proc))
 
     def test_an_unavailable_build_graph_falls_back_conservatively_and_says_so(self):
         repo, exe, _gui = self._repo_with_gui_source("graph-unavailable")
@@ -329,11 +329,11 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         proc = run_fake(repo, exe, env=env)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("拒绝在陈旧二进制上跑测试", blob)
-        self.assertIn("构建图", blob)
-        self.assertIn("保守", blob)
-        self.assertIn("试过", blob)
-        self.assertIn("fake-ninja", blob, "要说清它试过的**是哪条命令**")
+        self.assertIn("refusing to run the tests on a stale binary", blob)
+        self.assertIn("build graph", blob)
+        self.assertIn("conservative", blob)
+        self.assertIn("tried", blob)
+        self.assertIn("fake-ninja", blob, "it has to spell out **which command** it tried")
 
     def test_a_broken_graph_does_not_block_a_tree_that_is_actually_fresh(self):
         repo, exe = build_fake_repo("graph-unavailable-fresh", exe_mtime=self.now,
@@ -341,8 +341,8 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         env = fake_ninja_env(repo, None)
         proc = run_fake(repo, exe, env=env)
         self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        self.assertIn("都不比它新", verdict(proc))
-        self.assertIn("保守", verdict(proc))
+        self.assertIn("are not newer than it", verdict(proc))
+        self.assertIn("conservative", verdict(proc))
         self.assertIn("Ran 1 test", result_body(proc))
 
 
@@ -353,9 +353,9 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         proc = run_fake(repo, exe, env=env)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("拒绝在陈旧二进制上跑测试", blob)
-        self.assertIn("保守", blob)
-        self.assertIn("头文件归", blob, "要说清为什么退成保守，别默默放过")
+        self.assertIn("refusing to run the tests on a stale binary", blob)
+        self.assertIn("conservative", blob)
+        self.assertIn("header ownership", blob, "it has to say why it fell back to the conservative mode, not let it slide by silently")
 
 
     def _repo_with_a_foreign_gui_exe(self, name, cli_src_newer=False):
@@ -375,15 +375,15 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         proc = run_fake(repo, exe, env=env)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("都不比它新", verdict(proc))
+        self.assertIn("are not newer than it", verdict(proc))
         self.assertIn("Ran 1 test", result_body(proc))
-        self.assertNotIn("拒绝在陈旧二进制上跑测试", blob)
+        self.assertNotIn("refusing to run the tests on a stale binary", blob)
         self.assertIn("[WARN]", blob)
         self.assertIn("mmdm_gui.exe", blob)
-        self.assertIn("不是当前构建图的 target", blob)
-        self.assertIn("unknown target", blob, "要说清是 ninja 这么说的")
-        self.assertIn("不参与陈旧判定", blob)
-        self.assertIn("未判", blob, "汇总里也要标明它没被判过")
+        self.assertIn("is not a target of this build graph", blob)
+        self.assertIn("unknown target", blob, "it has to make clear that ninja is the one saying it")
+        self.assertIn("does not take part in the staleness verdict", blob)
+        self.assertIn("no verdict", verdict(proc), "the summary has to mark it as never judged")
 
     def test_a_foreign_binary_does_not_shadow_a_real_staleness(self):
         repo, exe, _gui_exe = self._repo_with_a_foreign_gui_exe("foreign-gui-stale", cli_src_newer=True)
@@ -391,10 +391,10 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         proc = run_fake(repo, exe, env=env)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("拒绝在陈旧二进制上跑测试", blob)
+        self.assertIn("refusing to run the tests on a stale binary", blob)
         self.assertIn("main.cpp", blob)
-        self.assertNotIn("Ran 1 test", blob, "拒绝运行就必须一行用例都没跑")
-        self.assertIn("[WARN]", blob, "即使拒绝了，也要说清哪个产物没被判")
+        self.assertNotIn("Ran 1 test", blob, "refusing to run means not one case line may appear")
+        self.assertIn("[WARN]", blob, "even when it refuses, it has to say which artifact was never judged")
         self.assertIn("mmdm_gui.exe", blob)
 
     def test_a_graph_that_knows_nothing_is_conservative_not_foreign(self):
@@ -403,9 +403,9 @@ class PerBinaryStaleGuardTest(unittest.TestCase):
         proc = run_fake(repo, exe, env=env)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 2, blob)
-        self.assertIn("保守", blob)
-        self.assertIn("一个节点都没有", blob)
-        self.assertNotIn("不是当前构建图的 target", blob, "这不叫 foreign，别混")
+        self.assertIn("conservative", blob)
+        self.assertIn("does not hold a single node", blob)
+        self.assertNotIn("is not a target of this build graph", blob, "that is not called foreign, do not mix them up")
 
 class RealBuildGraphTest(unittest.TestCase):
     def test_the_real_graph_attributes_sources_and_headers_per_binary(self):
@@ -414,12 +414,12 @@ class RealBuildGraphTest(unittest.TestCase):
         status, nodes, note = graph.inputs_for("mmdm.exe")
         if status != "ok":
             self.assertIn(status, ("unavailable", "unknown-target"), note)
-            self.assertTrue(graph.ninja_tried or graph.tried, "至少要记账它试过什么")
+            self.assertTrue(graph.ninja_tried or graph.tried, "it has to account for at least what it tried")
             _stale, _reason, detail = run_all.check_stale_binary(
                 os.path.join(ROOT, "build", "mmdm.exe"), src, os.path.join(ROOT, "build"), graph=graph)
             self.assertTrue(detail["binaries"])
             self.assertTrue(all(check["mode"] == "conservative" for check in detail["binaries"]),
-                            "构建图拿不到时必须保守，而不是当成'确认不新鲜'")
+                            "when the build graph is unavailable it has to be conservative, not treated as a confirmed freshness")
             return
 
         def has(suffix):
@@ -428,17 +428,17 @@ class RealBuildGraphTest(unittest.TestCase):
 
         self.assertTrue(has(os.path.join("src", "cli", "main.cpp")), note)
         self.assertTrue(has(os.path.join("src", "core", "scene.h")),
-                        "-t inputs 看不见头：头必须从 -t deps 补进来（%s）" % note)
+                        "-t inputs cannot see headers: the headers have to be filled in from -t deps (%s)" % note)
         self.assertFalse(has(os.path.join("src", "gui", "main.cpp")),
-                         "Qt 没装 ⇒ src/gui 不属于 mmdm.exe（这正是票 22 的假红）")
+                         "no Qt installed => src/gui does not belong to mmdm.exe (that is exactly the false red of ticket 22)")
 
     def test_directory_census_forces_a_decision(self):
         src = os.path.join(ROOT, "src")
         on_disk = {name for name in os.listdir(src) if os.path.isdir(os.path.join(src, name))}
         known = set(run_all.SOURCE_DIR_OWNERS)
         self.assertEqual(sorted(on_disk - known), [],
-                         "src/ 下出现了没归类的目录：到 tests/run_all.py 的 SOURCE_DIR_OWNERS 里做决定")
-        self.assertEqual(sorted(known - on_disk), [], "登记表里有已经不存在的目录：删掉它")
+                         "an unclassified directory showed up under src/: make the call in SOURCE_DIR_OWNERS in tests/run_all.py")
+        self.assertEqual(sorted(known - on_disk), [], "the registry holds a directory that no longer exists: delete it")
         build_dir = os.path.join(ROOT, "build")
         graph = run_all.BuildGraph(build_dir)
         checked, unknown = [], []
@@ -448,7 +448,7 @@ class RealBuildGraphTest(unittest.TestCase):
                     continue
                 status, nodes, note = graph.inputs_for(name)
                 if status != "ok":
-                    unknown.append("%s（%s：%s）" % (name, status, note))
+                    unknown.append("%s (%s: %s)" % (name, status, note))
                     continue
                 dirs = {os.path.relpath(path, src).split(os.sep)[0] for path in nodes
                         if run_all.is_under(path, src) and os.path.isfile(path)
@@ -456,13 +456,13 @@ class RealBuildGraphTest(unittest.TestCase):
                 expected = {directory for directory, owners in run_all.SOURCE_DIR_OWNERS.items()
                             if name in owners}
                 self.assertEqual(dirs, expected,
-                                 "%s 的构建图与 SOURCE_DIR_OWNERS 对不上（图=%s 登记=%s）"
+                                 "the build graph of %s does not line up with SOURCE_DIR_OWNERS (graph=%s registry=%s)"
                                  % (name, sorted(dirs), sorted(expected)))
                 checked.append(name)
         if checked:
-            self.assertIn("mmdm.exe", checked, "至少 mmdm.exe 要在图里被比过，否则这条 census 是空的")
+            self.assertIn("mmdm.exe", checked, "mmdm.exe at least has to have been compared through the graph, otherwise this census is empty")
         else:
             self.assertTrue(graph.tried or graph.ninja_tried,
-                            "没有可用构建图时至少要记账它试过什么：%s" % unknown)
+                            "with no usable build graph it has to account for at least what it tried: %s" % unknown)
 if __name__ == "__main__":
     unittest.main(verbosity=2)

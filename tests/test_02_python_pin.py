@@ -132,8 +132,8 @@ class ConfigureStageGuardTest(unittest.TestCase):
         os.makedirs(TMP, exist_ok=True)
         self.cmake = find_cmake()
         if not self.cmake:
-            self.fail("找不到 cmake：$MMDM_CMAKE、build/CMakeCache.txt 的 CMAKE_COMMAND、"
-                      "mise.toml 的默认值三条路都没命中；本用例要跑真的 configure 期守卫")
+            self.fail("cmake not found: none of the three paths ($MMDM_CMAKE, CMAKE_COMMAND in build/CMakeCache.txt,"
+                      "the default in mise.toml) hit; this case has to run the real configure-time guard")
 
     def build_tree(self, name, pin_series):
         tree = os.path.join(TMP, name)

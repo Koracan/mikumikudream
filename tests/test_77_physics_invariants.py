@@ -803,8 +803,8 @@ class TheEvaluationRangeHasANonFiniteGateTest(unittest.TestCase):
                       "非有限的那几个键里没有注入的那一根骨：%r" % (bad,))
         raw = fixture_bytes.read_bytes(self.red_truth)
         self.assertNotIn(b"nan", raw.lower(),
-                         "--ground-truth 的 JSON 里出现了 nan：json::number 的口径变了，"
-                         "这条判据（产物那一侧要看二进制浮点而不是文本）要跟着重看")
+                         "nan showed up in the --ground-truth JSON: the json::number reading changed,"
+                         "so this criterion (whose product side looks at binary floats, not text) has to be looked at again")
 
     def test_the_red_arm_only_moved_the_injected_key(self):
         """反证三问第 2 条：红臂动的只有被判的那一样 —— 同一批键（骨名 + 帧号）与同一批产物。

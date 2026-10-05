@@ -155,10 +155,10 @@ class VendorSite(object):
 
     def describe(self):
         """结论 + 找过的**全部**候选 + 主检出那一步的结论；skip / 红的理由全用它。"""
-        head = ("vendor 根 = %s" % self.root) if self.found else "vendor 根**没找到**"
+        head = ("vendor root = %s" % self.root) if self.found else "vendor root **not found**"
         if self.override is not None and not self.found:
-            head = "$%s=%s 不是一个目录" % (VENDOR_DIR_ENV, self.override)
-        return (head + "；找过的候选（按查找顺序）：" + dsh_root.render(self.candidates)
+            head = "$%s=%s is not a directory" % (VENDOR_DIR_ENV, self.override)
+        return (head + "; candidates searched (in lookup order): " + dsh_root.render(self.candidates)
                 + dsh_root.main_note(self.main_why))
 
 
@@ -236,8 +236,8 @@ def path_of(ref, site=None, anchor=REPO_ROOT):
 
 def fetch_hint(ref=None):
     if ref in FETCH_COMMANDS:
-        return ("这一份可再生成：跑 %s（内部按 pin 取回并重建）" % FETCH_COMMANDS[ref])
-    return ("参考源可再生成：跑 %s（或 <python> tools/verify_<name>_vendor.py --fetch）"
+        return ("this one can be regenerated: run %s (it fetches by pin and rebuilds internally)" % FETCH_COMMANDS[ref])
+    return ("the reference source can be regenerated: run %s (or <python> tools/verify_<name>_vendor.py --fetch)"
             % FETCH_COMMAND)
 
 
@@ -250,7 +250,7 @@ def require(ref, anchor=REPO_ROOT, kind=None):
     `kind`：`"dir"` / `"file"`；默认按 PATHS 的语义（bullet 是 tarball，其余是 clone 目录）。
     """
     if ref not in PATHS:
-        raise KeyError("未知的参考源 %r（可选：%s）" % (ref, ", ".join(sorted(PATHS))))
+        raise KeyError("unknown reference source %r (the options are: %s)" % (ref, ", ".join(sorted(PATHS))))
     if kind is None:
         kind = "file" if ref in FILE_REFS else "dir"
     resolved = vendor_site(anchor)
@@ -258,17 +258,17 @@ def require(ref, anchor=REPO_ROOT, kind=None):
     hint = fetch_hint(ref)
     if resolved.override is not None and not resolved.found:
         raise VendorRefBroken(
-            "$%s=%s 不是一个目录（显式指定却不在 = 环境坏了，不是「没有参考源」）。要参考源 %s。%s %s"
+            "$%s=%s is not a directory (explicitly given but not there = a broken environment, not no reference source). The reference source wanted is %s. %s %s"
             % (VENDOR_DIR_ENV, resolved.override, ref, resolved.describe(), hint))
     path = os.path.join(target_root(resolved, anchor), wanted)
     ok = os.path.isdir(path) if kind == "dir" else os.path.isfile(path)
     if resolved.override is not None and not ok:
         raise VendorRefBroken(
-            "$%s=%s 这个 vendor 根里没有这一份参考源：%s。%s %s"
+            "$%s=%s: this vendor root does not hold that reference source: %s. %s %s"
             % (VENDOR_DIR_ENV, resolved.override, path, resolved.describe(), hint))
     if not ok:
         raise VendorRefUnavailable(
-            "vendor 参考源不在本机（干净克隆 / 还没取？）：要参考源 %s -> %s。%s %s"
+            "the vendor reference source is not on this machine (clean clone / not fetched yet?): the reference source wanted is %s -> %s. %s %s"
             % (ref, path, resolved.describe(), hint))
     return path
 
@@ -285,14 +285,14 @@ def _git(args, cwd=None, check=True):
     out = proc.stdout.decode("utf-8", "replace")
     err = proc.stderr.decode("utf-8", "replace").strip()
     if check and proc.returncode != 0:
-        raise VendorRefFetchError("git %s 失败（rc=%d）：%s" % (" ".join(args), proc.returncode, err))
+        raise VendorRefFetchError("git %s failed (rc=%d): %s" % (" ".join(args), proc.returncode, err))
     return proc.returncode, out, err
 
 
 def _clone(url, dest, depth=None, branch=None, log=print):
     """把 url clone 到 dest（已存在就复用）。返回 True = 这次新克隆的。"""
     if os.path.isdir(os.path.join(dest, ".git")):
-        log("[INFO] 已有只读 clone，不重新取：%s" % dest)
+        log("[INFO] a read-only clone is already there, not fetching again: %s" % dest)
         return False
     parent = os.path.dirname(dest)
     os.makedirs(parent, exist_ok=True)
@@ -327,44 +327,44 @@ def _check_commit(dest, rev, expect_commit, log=print, refetch_sha=None):
     """核对 rev 在 clone 里解析到的 commit == expect_commit；不通过就抛。返回 commit。"""
     rc, _out, _err = _git(["cat-file", "-e", "%s^{commit}" % rev], cwd=dest, check=False)
     if rc != 0 and refetch_sha:
-        log("[INFO] clone 里没有 %s，按 sha 再取一次（--depth 1）" % rev)
+        log("[INFO] the clone does not hold %s, fetching once more by sha (--depth 1)" % rev)
         _git(["fetch", "--quiet", "--depth", "1", "origin", refetch_sha], cwd=dest)
         rc, _out, _err = _git(["cat-file", "-e", "%s^{commit}" % rev], cwd=dest, check=False)
     if rc != 0:
         raise VendorRefFetchError(
-            "pin 的 revision 不在 clone 里：%s（%s）—— pin 不符，当场红，不许继续" % (rev, dest))
+            "the pinned revision is not in the clone: %s (%s) -- the pin does not match, go red on the spot, do not continue" % (rev, dest))
     _rc, out, _err = _git(["rev-parse", "%s^{commit}" % rev], cwd=dest)
     commit = out.strip()
     if commit != expect_commit:
         raise VendorRefFetchError(
-            "pin 不符：%s 解析到 %s，pin 的是 %s（%s）" % (rev, commit, expect_commit, dest))
+            "the pin does not match: %s resolves to %s while the pin says %s (%s)" % (rev, commit, expect_commit, dest))
     return commit
 
 
 def fetch_nanoem(vendor_root, expect_commit, log=print):
     """取回（或复用）nanoem 的只读 clone，并核对 pin 的 commit 在里面。"""
     dest = os.path.join(vendor_root, PATHS["nanoem"])
-    log("[INFO] 取回 nanoem：%s -> %s" % (URLS["nanoem"], dest))
+    log("[INFO] fetching nanoem: %s -> %s" % (URLS["nanoem"], dest))
     _clone(URLS["nanoem"], dest, log=log)
     commit = _check_commit(dest, expect_commit, expect_commit, log=log, refetch_sha=expect_commit)
-    log("[OK] nanoem pin 核对通过：git rev-parse %s^{commit} == %s" % (expect_commit, commit))
+    log("[OK] nanoem pin check passed: git rev-parse %s^{commit} == %s" % (expect_commit, commit))
     # 上游 HEAD 只是**信息**：pin 钉的是 commit，不是浮动的 HEAD（HEAD 将来会动，那不该让校验变红）。
     rc, out, _err = _git(["ls-remote", URLS["nanoem"], "HEAD"], check=False)
-    head = out.split()[0] if (rc == 0 and out.split()) else "(查不到)"
+    head = out.split()[0] if (rc == 0 and out.split()) else "(not found)"
     if head == expect_commit:
-        log("[INFO] 上游 HEAD 恰好还是这个 pin：%s" % head)
+        log("[INFO] the upstream HEAD happens to still be this pin: %s" % head)
     else:
-        log("[WARN] 上游 HEAD 已不是 pin（HEAD=%s，pin=%s）；校验照旧对 pin 的 commit 做。"
+        log("[WARN] the upstream HEAD is no longer the pin (HEAD=%s, pin=%s); the check still runs against the pinned commit."
             % (head, expect_commit))
     return dest
 
 
 def fetch_tag_clone(url, dest, tag, expect_commit, name, log=print):
     """取回（或复用）某个上游 tag 的只读 clone，并核对 tag 解析到的 commit == pin。"""
-    log("[INFO] 取回 %s：%s（tag %s）-> %s" % (name, url, tag, dest))
+    log("[INFO] fetching %s: %s (tag %s) -> %s" % (name, url, tag, dest))
     _clone(url, dest, depth=1, branch=tag, log=log)
     commit = _check_commit(dest, tag, expect_commit, log=log)
-    log("[OK] %s pin 核对通过：%s 解析到 %s == pin" % (name, tag, commit))
+    log("[OK] %s pin check passed: %s resolves to %s == pin" % (name, tag, commit))
     return dest
 
 
@@ -375,12 +375,12 @@ def fetch_bullet(vendor_root, url, expect_sha256, log=print):
     if os.path.isfile(dest):
         actual = sha256_file(dest)
         if actual == expect_sha256:
-            log("[INFO] 已在盘上且 sha256 相符，不重新下载：%s" % dest)
+            log("[INFO] already on disk with a matching sha256, not downloading again: %s" % dest)
         else:
-            log("[WARN] 盘上那份 sha256 不符（%s），重新下载：%s" % (actual[:16] + "...", dest))
+            log("[WARN] the copy on disk has a mismatching sha256 (%s), downloading again: %s" % (actual[:16] + "...", dest))
     if not os.path.isfile(dest) or sha256_file(dest) != expect_sha256:
         part = dest + ".part"
-        log("[INFO] 下载 %s -> %s" % (url, dest))
+        log("[INFO] downloading %s -> %s" % (url, dest))
         try:
             with urllib.request.urlopen(url, timeout=120) as response, open(part, "wb") as handle:
                 while True:
@@ -390,19 +390,19 @@ def fetch_bullet(vendor_root, url, expect_sha256, log=print):
                     handle.write(chunk)
         except Exception as exc:  # noqa: BLE001 - 网络问题也要变成一条当场红
             _discard(part)
-            raise VendorRefFetchError("下载失败：%s（%s）" % (exc, url))
+            raise VendorRefFetchError("the download failed: %s (%s)" % (exc, url))
         actual = sha256_file(part)
         if actual != expect_sha256:
             os.remove(part)
             raise VendorRefFetchError(
-                "bullet tarball sha256 不是 pin 的值：拿到 %s，pin %s（已删掉半成品 %s）"
+                "the bullet tarball sha256 is not the pinned value: got %s, pin says %s (the half-finished download %s was deleted)"
                 % (actual, expect_sha256, part))
         os.replace(part, dest)
     size = os.path.getsize(dest)
     actual = sha256_file(dest)
     if actual != expect_sha256:
-        raise VendorRefFetchError("bullet tarball sha256 不符：拿到 %s，pin %s" % (actual, expect_sha256))
-    log("[OK] bullet tarball pin 核对通过：%d bytes，sha256 = %s" % (size, actual))
+        raise VendorRefFetchError("the bullet tarball sha256 does not match: got %s, pin says %s" % (actual, expect_sha256))
+    log("[OK] bullet tarball pin check passed: %d bytes, sha256 = %s" % (size, actual))
     return dest
 
 
@@ -410,17 +410,17 @@ def status(anchor=REPO_ROOT):
     """诊断：vendor 根 + 每个参考源在不在（`--status` 与 skip 理由共用同一份候选）。"""
     resolved = vendor_site(anchor)
     print("[INFO] anchor = %s" % os.path.abspath(anchor))
-    print("[INFO] 主检出 = %s%s"
-          % (resolved.main_root or "(拿不到)",
-             "" if resolved.main_why is None else "（%s）" % resolved.main_why))
+    print("[INFO] main checkout = %s%s"
+          % (resolved.main_root or "(unavailable)",
+             "" if resolved.main_why is None else " (%s)" % resolved.main_why))
     print("[INFO] %s" % resolved.describe())
-    print("[INFO] 取回命令：%s" % FETCH_COMMAND)
+    print("[INFO] fetch command: %s" % FETCH_COMMAND)
     for _ref in sorted(FETCH_COMMANDS):
-        print("[INFO] 取回命令（%s）：%s" % (_ref, FETCH_COMMANDS[_ref]))
+        print("[INFO] fetch command (%s): %s" % (_ref, FETCH_COMMANDS[_ref]))
     for ref in sorted(PATHS):
         site = vendor_site(anchor)
         if not resolved.found and site.override is None:
-            print("[SKIP] %-8s %s（候选里没有 vendor 根）" % (ref, PATHS[ref]))
+            print("[SKIP] %-8s %s (no vendor root among the candidates)" % (ref, PATHS[ref]))
             continue
         try:
             print("[OK] %-8s %s" % (ref, require(ref, anchor=anchor)))
@@ -434,7 +434,7 @@ def status(anchor=REPO_ROOT):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv and argv[0] not in ("--status", "-s"):
-        print("用法：%s [--status]" % os.path.basename(__file__), file=sys.stderr)
+        print("usage: %s [--status]" % os.path.basename(__file__), file=sys.stderr)
         return 2
     return status()
 

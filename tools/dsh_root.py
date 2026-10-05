@@ -116,8 +116,8 @@ def sub_parts(sub):
     else:
         parts = tuple(part for part in str(sub).replace("\\", "/").split("/") if part)
     if not parts:
-        raise ValueError("空的子路径（要的是 `.dsh/` 下面的相对路径，例如 vendor 或 "
-                         "('qt', '6.11.2', 'msvc2022_64')）")
+        raise ValueError("empty sub-path (what is wanted is a relative path under .dsh/, for example vendor or "
+                         "('qt', '6.11.2', 'msvc2022_64'))")
     return parts
 
 
@@ -141,11 +141,11 @@ def override_candidate(sub, override=None):
     value = os.environ.get(name)
     if not value:
         return None
-    return ("$%s（显式指定）" % name, os.path.abspath(value))
+    return ("$%s (given explicitly)" % name, os.path.abspath(value))
 
 
 def main_label(sub):
-    return "<主检出>/.dsh/%s（<git-common-dir>/..；第一自动候选）" % sub_rel(sub)
+    return "<main checkout>/.dsh/%s (<git-common-dir>/..; first automatic candidate)" % sub_rel(sub)
 
 
 def main_candidate(sub, main_root):
@@ -156,11 +156,11 @@ def main_candidate(sub, main_root):
 
 
 def anchor_label(sub, anchor):
-    return "<anchor>/.dsh/%s（anchor=%s）" % (sub_rel(sub), anchor)
+    return "<anchor>/.dsh/%s (anchor=%s)" % (sub_rel(sub), anchor)
 
 
 def ancestor_label(sub, directory):
-    return "祖先 %s 下的 .dsh/%s" % (directory, sub_rel(sub))
+    return "an ancestor %s, .dsh/%s" % (directory, sub_rel(sub))
 
 
 def candidates(sub, anchor=REPO_ROOT, override=None, lookups=None, runner=None, main=None):
@@ -198,7 +198,7 @@ def candidates(sub, anchor=REPO_ROOT, override=None, lookups=None, runner=None, 
 def render(cands, exists=None):
     """候选表 -> 一行人话（标签 -> 路径(存在/不存在)）；red / skip 的消息都用它。"""
     check = exists or os.path.isdir
-    return "; ".join("%s -> %s%s" % (label, path, "(存在)" if check(path) else "(不存在)")
+    return "; ".join("%s -> %s%s" % (label, path, "(exists)" if check(path) else "(missing)")
                      for label, path in cands)
 
 
@@ -238,29 +238,29 @@ def git_main_checkout(anchor=REPO_ROOT, runner=None):
         proc = run(command, cwd=anchor, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                    timeout=GIT_TIMEOUT)
     except (OSError, subprocess.SubprocessError) as exc:
-        return None, "跑不动 git（%s）" % exc
+        return None, "cannot run git (%s)" % exc
     out = _text(getattr(proc, "stdout", ""))
     err = _text(getattr(proc, "stderr", ""))
     rc = getattr(proc, "returncode", None)
     if rc != 0:
-        return None, ("git rev-parse --show-toplevel --git-common-dir rc=%s（%s）"
-                      % (rc, _first_line(err) or _first_line(out) or "没有输出"))
+        return None, ("git rev-parse --show-toplevel --git-common-dir rc=%s (%s)"
+                      % (rc, _first_line(err) or _first_line(out) or "no output"))
     lines = [line.strip() for line in out.splitlines() if line.strip()]
     if len(lines) < 2:
-        return None, "git 的输出不是两行（--show-toplevel / --git-common-dir）：%r" % out
+        return None, "git did not print two lines (--show-toplevel / --git-common-dir): %r" % out
     toplevel, common = lines[0], lines[1]
     if not os.path.isabs(toplevel):
         toplevel = os.path.join(anchor, toplevel)
     toplevel = os.path.normpath(toplevel)
     if os.path.normcase(toplevel) != os.path.normcase(anchor):
-        return None, ("anchor 不是它所在 git 树的顶层（--show-toplevel=%s）⇒ 主检出那一步跳过"
+        return None, ("the anchor is not the top of its own git tree (--show-toplevel=%s) => the main-checkout step is skipped"
                       % toplevel)
     if not os.path.isabs(common):
         # ★ 相对路径是常态（在仓库根跑就是 `.git`）★：git 给的是**相对那次 cwd（= anchor）**的路径。
         common = os.path.join(anchor, common)
     common = os.path.normpath(common)
     if os.path.basename(common).lower() != ".git":
-        return None, "git 给的 --git-common-dir 不是 <主检出>/.git（%r）" % lines[1]
+        return None, "the --git-common-dir git gave is not <main checkout>/.git (%r)" % lines[1]
     return os.path.dirname(common), None
 
 
@@ -279,7 +279,7 @@ def main_note(why):
     """主检出那条候选**没进候选表**时的一句话（进了就是 ""）。诊断里必须看得见"为什么不找它"。"""
     if why is None:
         return ""
-    return "；主检出那条候选不可用（%s）" % why
+    return "; the main-checkout candidate is unavailable (%s)" % why
 
 
 # ==================================== 解析（存在性检查；不抛） ====================================
@@ -341,31 +341,31 @@ def dsh_root(sub, anchor=REPO_ROOT, **kwargs):
 def status(anchor=REPO_ROOT, only=None):
     anchor = os.path.abspath(anchor)
     print("[INFO] anchor = %s" % anchor)
-    print("[INFO] 寻址顺序：① 显式覆盖（%s）② 主检出的 .dsh/<子路径>（<git-common-dir>/..；第一自动候选）"
-          "③ <anchor>/.dsh/<子路径> ④ 祖先链（最多 %d 级）"
+    print("[INFO] lookup order: 1) explicit override (%s) 2) the main checkout .dsh/<sub-path> (<git-common-dir>/..; first automatic candidate)"
+          "3) <anchor>/.dsh/<sub-path> 4) the ancestor chain (at most %d levels)"
           % (" / ".join("$" + name for name in OVERRIDE_ENVS.values()), ANCESTOR_LOOKUPS))
     root, why = main_checkout(anchor)
-    print("[INFO] 主检出 = %s%s" % (root or "(拿不到)", "" if why is None else "（%s）" % why))
+    print("[INFO] main checkout = %s%s" % (root or "(unavailable)", "" if why is None else " (%s)" % why))
     if os.environ.get(MAIN_ROOT_ENV):
-        print("[INFO] $%s=%s（**仅供测试**的注入：主检出那一步不走 git）"
+        print("[INFO] $%s=%s (a **test-only** injection: the main-checkout step skips git)"
               % (MAIN_ROOT_ENV, os.environ[MAIN_ROOT_ENV]))
     for sub in ([only] if only else SUBS):
         parts = sub_parts(sub)
         resolved = site(parts, anchor=anchor)
         print("[%s] %-8s %s" % ("OK" if resolved.found else "SKIP", sub_rel(parts),
-                                resolved.root or "没找到"))
-        print("       候选（按查找顺序）：%s%s" % (resolved.render(), resolved.main_note()))
+                                resolved.root or "not found"))
+        print("       candidates searched (in lookup order): %s%s" % (resolved.render(), resolved.main_note()))
     return 0
 
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    parser = argparse.ArgumentParser(description=".dsh/<子路径> 定位的唯一实现（把候选与结论打出来）")
-    parser.add_argument("--anchor", default=REPO_ROOT, help="从哪棵树开始找（默认本实现所在树的根）")
-    parser.add_argument("--sub", default=None, help="只看一类资源：%s" % " / ".join(SUBS))
+    parser = argparse.ArgumentParser(description="the only implementation of .dsh/<sub-path> location (prints the candidates and the verdict)")
+    parser.add_argument("--anchor", default=REPO_ROOT, help="which tree to start the search from (default: the root of the tree this implementation lives in)")
+    parser.add_argument("--sub", default=None, help="look at one kind of resource only: %s" % " / ".join(SUBS))
     args = parser.parse_args(argv)
     if args.sub and args.sub not in SUBS:
-        print("用法：%s [--anchor <目录>] [--sub %s]" % (os.path.basename(__file__), "|".join(SUBS)),
+        print("usage: %s [--anchor <dir>] [--sub %s]" % (os.path.basename(__file__), "|".join(SUBS)),
               file=sys.stderr)
         return 2
     return status(args.anchor, args.sub)

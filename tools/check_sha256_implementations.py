@@ -36,9 +36,9 @@ ROOT = os.path.dirname(HERE)
 #: 唯一的实现（以及**判据本体**：它必须点名它要挡的东西才挡得住它）。
 #: 这两个文件不受数量约束（前者的命中是那份实现，后者的命中是判据的一部分）。
 ALWAYS_ALLOWED = {
-    "tools/hashing.py": "★ 唯一一份实现 ★（sha256_file / sha256_bytes，只算字节；ADR-0016）。",
-    "tools/check_sha256_implementations.py": "**判据本体**：它必须把 hashlib.sha256( 写进判据与说明里，"
-                                             "否则读者看不出它在挡什么（先例：判据本体必须点名它要挡的东西）。",
+    "tools/hashing.py": "the single implementation (sha256_file / sha256_bytes, bytes only; ADR-0016).",
+    "tools/check_sha256_implementations.py": "the criterion itself: it has to spell hashlib.sha256( into the criterion and into the description, "
+                                             "otherwise a reader cannot see what it is blocking (precedent: a criterion must name the thing it blocks).",
 }
 
 #: 扫描面里的**豁免**：每条都必须写 reason，并写清「允许几处」（count）。
@@ -47,30 +47,30 @@ EXEMPTIONS = [
     dict(
         path="tests/test_08_manifest.py",
         count=3,
-        reason="**C++ 实现的算法正确性**：三处算的都是**当场构造**的 payload（bytes(range(256)) * n、"
-               "b'anything'），用来对账 manifest 的写法；它们不是任何**被记账文件**的摘要。",
+        reason="the algorithmic correctness of the C++ implementations: all three hash payloads constructed **on the spot** (bytes(range(256)) * n, "
+               "b'anything'), used to check the manifest recipe; they are not the digest of any **recorded file**.",
     ),
     dict(
         path="tests/test_14_viewport.py",
         count=1,
-        reason="**内存顶点缓冲**（交错 float32 x6）的指纹（vertex_sha256）：没有「文件字节」这个对象，"
-               "按字节算的就是内存里的那串数。",
+        reason="the fingerprint of the **in-memory vertex buffer** (interleaved float32 x6) (vertex_sha256): there is no file-bytes object here, "
+               "hashing the bytes is just hashing that string of numbers in memory.",
     ),
     dict(
         path="tests/test_15_timeline.py",
         count=2,
-        reason="**我们印出来的数**：world / vertex 字节是当场从 dump 里解析再拼回内存的，判的是"
-               "「与 dump 是同一份数据」，不是文件摘要。",
+        reason="the numbers **we** print: the world / vertex bytes are parsed out of the dump on the spot and reassembled in memory, and what is judged is "
+               "that they are the same data as the dump, not a file digest.",
     ),
     dict(
         path="tests/test_16_selection.py",
         count=1,
-        reason="**算子自己印出来**的变换（struct.pack('<7f', ...)）的指纹 —— 内存字节，不是文件。",
+        reason="the fingerprint of the transform **the operator itself prints** (struct.pack('<7f', ...)) -- memory bytes, not a file.",
     ),
     dict(
         path="tests/test_34_session_camera.py",
         count=1,
-        reason="**视口 / 投影矩阵**的指纹（内存字节）—— 「视口 == 拾取」那条判据的通货。",
+        reason="the fingerprint of the **viewport / projection matrices** (memory bytes) -- the currency of the viewport == picking criterion.",
     ),
 ]
 
@@ -134,8 +134,8 @@ def problems(root):
         if any(item["path"] == path for item in EXEMPTIONS):
             continue
         for number, line, label in found[path]:
-            bad.append("[A] 未登记的裸实现：%s:%d: %s（%s）—— 唯一一份实现是 tools/hashing.py；"
-                       "要么改用它，要么在 EXEMPTIONS 里登记并写清理由与允许数"
+            bad.append("[A] an unregistered raw implementation: %s:%d: %s (%s) -- the single implementation is tools/hashing.py; "
+                       "either use it, or register it in EXEMPTIONS with its reason and the allowed count"
                        % (path, number, line[:120], label))
     # ★ 豁免表**双向**判 ★：文件必须还在（C），而且它里面的命中数必须正好是登记的那个数（B）——
     # 少了同样是红（"那条登记已经陈旧"），否则"把实现删掉"会让这条判据悄悄放行。
@@ -143,28 +143,28 @@ def problems(root):
         path = item["path"]
         target = os.path.join(root, path.replace("/", os.sep))
         if not os.path.isfile(target):
-            bad.append("[C] 豁免登记指向的文件不在扫描面上：%s —— 陈旧条目（删掉它，或把实现改回来）"
+            bad.append("[C] an exemption entry points at a file that is not on the scan surface: %s -- a stale entry (delete it, or move the implementation back)"
                        % path)
             continue
         observed = found.get(path, [])
         if len(observed) != item["count"]:
-            bad.append("[B] 豁免登记与实际不符：%s 登记 count=%d，实测 %d 处（%s）—— "
-                       "多了 = 又长出实现；少了 = 那条登记已经陈旧"
+            bad.append("[B] an exemption entry does not match reality: %s registers count=%d, measured %d occurrences (%s) -- "
+                       "more means another implementation grew; fewer means that entry is stale"
                        % (path, item["count"], len(observed),
-                          ", ".join(":%d" % number for number, _line, _label in observed) or "一处都没有"))
+                          ", ".join(":%d" % number for number, _line, _label in observed) or "not a single one"))
     for path, reason in sorted(ALWAYS_ALLOWED.items()):
         if not os.path.isfile(os.path.join(root, path.replace("/", os.sep))):
-            bad.append("[C] 必留文件不在扫描面上：%s —— %s" % (path, reason))
+            bad.append("[C] an always-allowed file is not on the scan surface: %s -- %s" % (path, reason))
     if not found:
-        bad.append("[D] 扫描面**空**：没有扫到任何文件 —— 这条判据在空转（--root 指错了？）")
+        bad.append("[D] the scan surface is **empty**: not a single file was scanned -- this criterion spins on nothing (is --root wrong?)")
     return bad, found
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="sha256 实现的唯一性守卫（票 02）")
-    parser.add_argument("--root", default=ROOT, help="判另一棵树（tests 的注入路）")
-    parser.add_argument("--table", action="store_true", help="逐文件命中表（证据）")
-    parser.add_argument("--list", action="store_true", help="豁免登记表（逐条 + 允许数）")
+    parser = argparse.ArgumentParser(description="the uniqueness guard for sha256 implementations (ticket 02)")
+    parser.add_argument("--root", default=ROOT, help="judge another tree (the injection path used by tests)")
+    parser.add_argument("--table", action="store_true", help="the per-file hit table (the evidence)")
+    parser.add_argument("--list", action="store_true", help="the exemption registry (one line per entry plus the allowed count)")
     args = parser.parse_args(argv)
 
     root = os.path.abspath(args.root)
@@ -172,23 +172,23 @@ def main(argv=None):
 
     if args.list:
         for path in sorted(ALWAYS_ALLOWED):
-            print("[ALLOW ] %s（不限数量）—— %s" % (path, ALWAYS_ALLOWED[path]))
+            print("[ALLOW ] %s (no limit on the count) -- %s" % (path, ALWAYS_ALLOWED[path]))
         for item in EXEMPTIONS:
-            print("[EXEMPT] %s（count=%d）—— %s" % (item["path"], item["count"], item["reason"]))
+            print("[EXEMPT] %s (count=%d) -- %s" % (item["path"], item["count"], item["reason"]))
         return 0
     if args.table:
         for path in sorted(found):
             tag = "ALLOW" if path in ALWAYS_ALLOWED else "EXEMPT"
-            print("[TABLE] %-6s %-46s %d 处 %s"
+            print("[TABLE] %-6s %-46s %d hit(s) %s"
                   % (tag, path, len(found[path]), [number for number, _l, _lab in found[path]]))
-        print("[TABLE] 扫描面 %s 下命中 %d 个文件；豁免登记 %d 条" % (SCAN_DIRS, len(found), len(EXEMPTIONS)))
+        print("[TABLE] the scan surface %s holds %d hits; %d exemption entries" % (SCAN_DIRS, len(found), len(EXEMPTIONS)))
 
     if bad:
         for item in bad:
             print("[RED] %s" % item)
-        print("[SUMMARY] 红 %d 条（唯一实现 = tools/hashing.py；收编前那种「每处一份」不许再长回来）" % len(bad))
+        print("[SUMMARY] %d red (the single implementation = tools/hashing.py; the one-copy-per-place shape from before the consolidation must not come back)" % len(bad))
         return 1
-    print("[OK] sha256 只有一份实现：tools/hashing.py（命中 %d 个文件，全部在豁免表或必留清单里）" % len(found))
+    print("[OK] sha256 has exactly one implementation: tools/hashing.py (%d files hit, all of them on the exemption list or the always-allowed list)" % len(found))
     return 0
 
 
