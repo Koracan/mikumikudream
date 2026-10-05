@@ -8,7 +8,7 @@
 
 **Blocked by:** 09, 13
 
-**Status:** ready-for-agent
+**Status:** claimed（2026-10-04 派工：分支 `t14-tests-and-tools-english`，工作树 `.dsh/wt/wt-english`）
 
 - [ ] tests/ 与 tools/ 下的断言消息、用例名、诊断行都是英文
 - [ ] 注释与文档字符串的语种**不做规定**（本仓口径），因此本票不设「无中日韩字符」的整树判据
