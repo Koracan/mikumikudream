@@ -153,7 +153,7 @@ def run_gui(*argv, **kwargs):
     extra = kwargs.pop("env", None) or {}
     cwd = kwargs.pop("cwd", ROOT)
     if kwargs:
-        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_gui got surplus keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -169,9 +169,9 @@ def run_gui(*argv, **kwargs):
 def run_cli(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 900)
     if kwargs:
-        raise TypeError("run_cli 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
     if not os.path.isfile(CLI):
-        raise unittest.SkipTest("缺独立生产者 %s；补：mise run build" % CLI)
+        raise unittest.SkipTest("the independent producer %s is missing; add it with: mise run build" % CLI)
     env = dict(os.environ)
     for name in INJECTIONS:
         env.pop(name, None)
@@ -395,7 +395,7 @@ class ProjectRoundTripTest(ProjectFixture):
         self.assertEqual(evidence["morph_keys"], len(sections["morphs"]))
         self.assertEqual(evidence["raw_interpolations"], len(expect_raw_interp), "%r" % (evidence,))
         self.assertEqual(evidence["raw_name_fields"], len(expect_raw_name), "%r" % (evidence,))
-        print("[t20] 原字节那类记录：raw_interpolation %d 条 %r...、raw_name_field %d 条 %r"
+        print("[t20] raw-byte records: raw_interpolation %d %r..., raw_name_field %d %r"
               % (len(expect_raw_interp), sorted(expect_raw_interp)[:4], len(expect_raw_name),
                  sorted(expect_raw_name)))
 
