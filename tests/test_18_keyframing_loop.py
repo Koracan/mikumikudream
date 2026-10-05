@@ -121,7 +121,7 @@ def project(view, proj, width, height, point):
     if proj[15] != 0.0:
         ndc_x, ndc_y = p00 * cam[0], p11 * cam[1]
     else:
-        assert cam[2] > 0.0, "点在相机背后（测试挑的枢轴不对）"
+        assert cam[2] > 0.0, "the point is behind the camera (the test picked the wrong pivot)"
         ndc_x, ndc_y = p00 * cam[0] / cam[2], p11 * cam[1] / cam[2]
     return ((ndc_x + 1.0) * 0.5 * width, (1.0 - ndc_y) * 0.5 * height)
 
@@ -528,7 +528,7 @@ def dump_bones_rest(names, tag):
                 m = record["m"]
                 out[record["bone"]] = (m[3], m[7], m[11])
     for name in names:
-        assert name in out, "CLI 的 dump_bones 里没有 %s" % name
+        assert name in out, "the CLI dump_bones has no %s" % name
     return out
 
 
