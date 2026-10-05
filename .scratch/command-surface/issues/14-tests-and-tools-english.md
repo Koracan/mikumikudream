@@ -400,3 +400,29 @@ tools1 已合入（3 个文件：`tools/verify_saba_harness.py` 34 条 / `tools/
 
 **真正的缺口在产出者那侧**（tools 的几行输出仍是中文 ⇒ 工具输出是"混血"的）：正确做法是**产出者与针放在同一次改动里一起翻**，产出者是 `tools/verify_*.py` ⇒ 我另派一片（能同时碰 tools 与 tests）。**`cmake/mmdm_python.cmake` 那两条针的产出者不在票 14 射程内（cmake 是构建接口文本，属别的票）⇒ 那两条针留着并登记。**
 
+
+**2026-10-04（技术负责人，token-stream guard 的**严格口径**与整树结论 + prose3 的两条关键发现）：**
+
+**一、prose3 纠正了我广播里的一个盲区（它的实测）**：如果 guard 跳过 `INDENT`/`DEDENT`（"为了容忍换行重排"的直觉选择），那它**对"重缩进"这一类完全失明** —— 而**重缩进正是这条检查存在的理由**。它注入 `' ' * -4 == ''` 那个缺陷实测：**跳过 INDENT/DEDENT ⇒ MISSES；保留 ⇒ DETECTS**；并且证明**保留不会产生假阳性**（括号内的隐式拼接重排不产生 INDENT/DEDENT）。⇒ **收口口径：SKIP 集合 = STRING / COMMENT / NL / NEWLINE / ENCODING，INDENT 与 DEDENT 必须比较。**（我广播里写的就是这个集合，它自己加上了 INDENT/DEDENT 才发现盲区。）
+
+**二、我按严格口径在整棵树上跑完，并用 difflib 对齐逐 hunk 检查**（第一次用 zip 逐位比较会因插入而错位、把 `test_02_fixtures` 误报成有 INDENT/DEDENT 差异 —— 那是我的比对方法假阳，已修正）：
+
+```
+files compared: 135 | identical: 126 | differing: 9
+files whose differences touch INDENT/DEDENT (i.e. block structure): 0
+```
+
+⇒ **整个 epic 的改动在块结构上零损伤**：9 个差异文件全部只差「参数元组重排」与「把 数据+中文 重构成 英文+数据」，**没有一处重缩进、没有一处控制流变化**。
+
+**三、prose3 的另一条关键发现：票面登记的 `fmtaudit_pinned.py` 有盲区。**
+
+它把每个字符串常量归一成 `<STR>` ⇒ **参数元组里换一个字符串下标它完全看不见**（它注入 `(case["name"], case["exception"])` → 反过来，工具报 `problems: 0`）。它写了不归一字符串的 `fmtaudit2.py`，三类注入缺陷全抓到。
+
+**我据此在整棵树上做了针对性复核**（判据：把每个 `"…" %% args` 里**字符串下标键**抽出来，与基线比「转换符序列 + 键序列」）：
+```
+files: 135 | expressions: 4250 | expressions with string subscripts: 758 | changed spec-or-keys: 4
+```
+而**"键的多重集相同、只是次序变了"这一类（真正的危险类）= 0** ⇒ **这条盲区在实际合并结果里没有命中**。那 4 处是键被替换（换读另一个字段）+ 转换符变化的组合，属有意改动。
+
+**四、prose3 的交付**：3 文件（`test_27` 41 / `fk_ik_edit_pipeline` 36 / `test_11_cli_closure` 1 条针同翻）—— **与 m7/tools1 重复**（我的分桶在三个文件上重叠），冲突全部取**已合入版本**，合并后 `Ran 36 / OK (skipped=0)`。它的自查抓到自己 4 处缺陷（含一处**翻译会打断 `test_11:350` 的针**，它把英文前缀还原了）——**一条都没发出去**。
+
