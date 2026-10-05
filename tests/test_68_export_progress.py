@@ -294,7 +294,7 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
         prog = assert_frame_progress(self, self.proc, note="the real asset 0..7191 frames")
         self.assertGreater(int(prog["frames"]), 7000, prog)
         print("[T68] real asset: %s frame progress events (1..%s), stage %s %s/%s, the first at %s ms, the last at %s ms,"
-              "this op took %s ms in total, ticks=%s"
+              " this op took %s ms in total, ticks=%s"
               % (prog["frames"], prog["frame_last"], prog["stage"], prog["stage_step"],
                  prog["stage_steps"], prog["first_event_ms"], prog["last_event_ms"], prog["op_ms"],
                  prog["ticks"]))

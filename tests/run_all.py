@@ -1656,7 +1656,7 @@ def short_circuit(args, mmdm, stale_reason, prestage, plan, jobs, actual_jobs, h
     print("[INFO] tier=%s jobs=%d pattern=%s elapsed=%.1fs"
           % (args.tier, actual_jobs, args.pattern, prestage.get("elapsed") or 0.0))
     print("[RESULT] passed 0, failed 0, errored 0, skipped 0, unknown 0 (per-item reasons are in the result file);"
-          "not run everything (the packaging prestage failed: rc=%s)" % prestage.get("rc"))
+          " not run everything (the packaging prestage failed: rc=%s)" % prestage.get("rc"))
     print("[FILE] %s (full result: one line per case [CASE], per-module [MODULE], whole-run [RUN], "
           "prestage [STAGE], and the tracebacks plus the per-item skip reasons, sorted by module name)" % path)
     print("[FILE] %s (machine readable: produced by the same recorder as the one above, one record per line)" % jsonl_path(path))
