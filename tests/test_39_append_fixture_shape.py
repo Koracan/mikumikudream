@@ -61,7 +61,7 @@ def sha256_of(data):
 
 
 def parse_pmx(data):
-    assert data[:4] == b"PMX ", "不是 PMX 文件"
+    assert data[:4] == b"PMX ", "not a PMX file"
     setting_count = data[8]
     encoding = data[9]
     additional_uv = data[10]
@@ -99,7 +99,7 @@ def parse_pmx(data):
         elif skin_type == 3:
             off += bone_index_size * 2 + 4 + 36
         else:
-            raise AssertionError("未知的蒙皮类型 %d" % skin_type)
+            raise AssertionError("unknown skinning type %d" % skin_type)
         off += 4
 
     index_count = int.from_bytes(data[off:off + 4], "little")
@@ -170,7 +170,7 @@ def ik_bones(pmx):
 
 
 def parse_vmd(data):
-    assert data[:25].startswith(b"Vocaloid Motion Data"), "不是 VMD 文件"
+    assert data[:25].startswith(b"Vocaloid Motion Data"), "not a VMD file"
     off = 50
     bone_count = int.from_bytes(data[off:off + 4], "little")
     off += 4
@@ -202,7 +202,7 @@ def keys_of(vmd, name):
     for key in vmd["bone_keys"]:
         if key["name"] != name:
             continue
-        assert key["frame"] not in out, "%s 在帧 %d 上有两条键" % (name, key["frame"])
+        assert key["frame"] not in out, "%s has two keys at frame %d" % (name, key["frame"])
         out[key["frame"]] = (tuple(key["position"]), tuple(key["rotation"]))
     return out
 
@@ -221,53 +221,53 @@ def shape_problems(pmx, vmd):
 
     iks = ik_bones(pmx)
     if iks:
-        problems.append("IK 骨有 %d 根（%s）—— 本份样机声明的是 0 根：它不该牵进票 37 的 IK 拒绝路径"
+        problems.append("the model has %d IK bones (%s) - this sample declares 0: it must not drag in the IK refusal path"
                         % (len(iks), ", ".join(b["name"] for b in iks)))
 
     children = [bone for bone in bones if bone["append_rotate"] or bone["append_move"]]
     if not children:
-        problems.append("模型里一根付与子都没有（付与标记 0x0100/0x0200 全没开）—— 形状无从谈起")
+        problems.append("not one 付与子 in the model (neither 付与 flag 0x0100/0x0200 is set) - there is no shape to speak of")
         return problems
 
     for bone in children:
         if abs(bone["append_weight"]) < TOL:
-            problems.append("付与子 %s 的付与率是 0 ⇒ 付与根本不传播（判据要求**非 0**）" % bone["name"])
+            problems.append("the 付与率 of 付与子 %s is 0 => the 付与 does not propagate at all (the criterion requires **non-zero**)" % bone["name"])
         if bone["append_parent"] < 0:
-            problems.append("付与子 %s 开了付与标记却没有付与親（append_parent = -1）" % bone["name"])
+            problems.append("付与子 %s has the 付与 flag on but no 付与親 (append_parent = -1)" % bone["name"])
         elif bone["append_parent"] >= len(bones):
-            problems.append("付与子 %s 的付与親下标 %d 越界（骨数 %d）"
+            problems.append("the 付与親 of 付与子 %s has index %d, which is out of range (bone count %d)"
                             % (bone["name"], bone["append_parent"], len(bones)))
 
     rotate_children = [b for b in children if b["append_rotate"]]
     if not rotate_children:
-        problems.append("没有开 回転付与（0x0100）的付与子 ⇒ **旋转支**不存在")
+        problems.append("no 付与子 with 回転付与 (0x0100) on => the **rotation branch** does not exist")
     rotate_ok = False
     for bone in rotate_children:
         own = keys_of(vmd, bone["name"])
         if not own:
-            problems.append("旋转支的付与子 %s 在动作里**一条键都没有**（旧样机 append-chain 就是这个形状）"
+            problems.append("the 付与子 %s of the rotation branch has **not one key** in the motion (the old append-chain sample has exactly this shape)"
                             % bone["name"])
             continue
         if any(not is_identity_rotation(rot) for _pos, rot in own.values()):
             rotate_ok = True
     if rotate_children and not rotate_ok:
-        problems.append("旋转支的付与子（%s）自己**没有**任何非单位旋转键 ⇒ 这份样机给不出「期望值非单位」的输入"
+        problems.append("the 付与子 of the rotation branch (%s) has **no** non-identity rotation key of its own => this sample cannot supply the 'expected value is non-identity' input"
                         % ", ".join(b["name"] for b in rotate_children))
 
     move_children = [b for b in children if b["append_move"]]
     if not move_children:
-        problems.append("没有开 移動付与（0x0200）的付与子 ⇒ **平移支**不存在")
+        problems.append("no 付与子 with 移動付与 (0x0200) on => the **translation branch** does not exist")
     move_ok = False
     for bone in move_children:
         own = keys_of(vmd, bone["name"])
         if not own:
-            problems.append("平移支的付与子 %s 在动作里**一条键都没有**（append-translate 就是这个形状）"
+            problems.append("the 付与子 %s of the translation branch has **not one key** in the motion (append-translate has exactly this shape)"
                             % bone["name"])
             continue
         if any(not is_zero_translation(pos) for pos, _rot in own.values()):
             move_ok = True
     if move_children and not move_ok:
-        problems.append("平移支的付与子（%s）自己**没有**任何非单位平移键 ⇒ 票 38 要的形状不存在"
+        problems.append("the 付与子 of the translation branch (%s) has **no** non-zero translation key of its own => the shape that is needed here does not exist"
                         % ", ".join(b["name"] for b in move_children))
 
     for bone in children:
@@ -277,16 +277,16 @@ def shape_problems(pmx, vmd):
         parent_keys = keys_of(vmd, parent["name"])
         own_keys = keys_of(vmd, bone["name"])
         if not parent_keys:
-            problems.append("付与子 %s 的付与親 %s 在动作里没有键 ⇒ 付与没有来源"
+            problems.append("the 付与子 %s and its 付与親 %s have no key in the motion => the 付与 has no source"
                             % (bone["name"], parent["name"]))
             continue
         if all(is_identity_rotation(rot) for _pos, rot in parent_keys.values()) and \
            all(is_zero_translation(pos) for pos, _rot in parent_keys.values()):
-            problems.append("付与親 %s 的键全是单位 ⇒ 「父骨转了/走了、子骨自己也动了」这个故事不成立"
+            problems.append("every key of 付与親 %s is the identity => the story 'the parent bone moved and the child bone moved as well' does not hold"
                             % parent["name"])
         if own_keys == parent_keys:
-            problems.append("付与子 %s 的键与付与親 %s **完全相同**（同帧、同值）⇒ "
-                            "「父骨与子骨的键不同」不成立（这份样机退化成了父子共用一份键）"
+            problems.append("the keys of 付与子 %s are **exactly identical** to those 与付与親 %s (same frames, same values) => "
+                            "'the keys of the parent bone and of the child bone differ' does not hold (this sample degenerated into parent and child sharing one set of keys)"
                             % (bone["name"], parent["name"]))
     return problems
 
@@ -303,7 +303,7 @@ def child_key_to_identity(vmd_bytes, child_name, frame=KEY_FRAME):
         if key["name"] == child_name and key["frame"] == frame:
             raw = struct.pack("<3f", 0.0, 0.0, 0.0) + struct.pack("<4f", 0.0, 0.0, 0.0, 1.0)
             return _patch(vmd_bytes, key["offset"] + 19, raw)
-    raise AssertionError("副本里找不到 %s@%d" % (child_name, frame))
+    raise AssertionError("cannot find %s@%d in the copy" % (child_name, frame))
 
 
 def append_weight_to_zero(pmx_bytes, child_name):
@@ -311,9 +311,9 @@ def append_weight_to_zero(pmx_bytes, child_name):
     for bone in pmx["bones"]:
         if bone["name"] != child_name:
             continue
-        assert bone["append_weight_offset"] is not None, "%s 没有付与率字段（反证无从下手）" % child_name
+        assert bone["append_weight_offset"] is not None, "%s has no 付与率 field (there is nothing for the counter-evidence to work on)" % child_name
         return _patch(pmx_bytes, bone["append_weight_offset"], struct.pack("<f", 0.0))
-    raise AssertionError("副本里找不到付与骨 %s" % child_name)
+    raise AssertionError("cannot find the 付与 bone %s in the copy" % child_name)
 
 
 def parent_keys_copied_into_child(vmd_bytes, parent_name, child_name, frame=KEY_FRAME):
@@ -328,7 +328,7 @@ def parent_keys_copied_into_child(vmd_bytes, parent_name, child_name, frame=KEY_
         if key["name"] == child_name:
             target = key
     assert source is not None and target is not None, \
-        "副本里找不到 %s/%s@%d" % (parent_name, child_name, frame)
+        "cannot find %s/%s@%d in the copy" % (parent_name, child_name, frame)
     raw = struct.pack("<3f", *source["position"]) + struct.pack("<4f", *source["rotation"])
     return _patch(vmd_bytes, target["offset"] + 19, raw)
 
@@ -342,18 +342,18 @@ class AppendFixtureShapeTest(unittest.TestCase):
 
     def test_the_fixture_carries_the_shape(self):
         problems = shape_problems(self.pmx, self.vmd)
-        print("[t39] 样机 %s" % MODEL)
-        print("[t39] 动作 %s" % MOTION)
+        print("[t39] model %s" % MODEL)
+        print("[t39] motion %s" % MOTION)
         for bone in self.pmx["bones"]:
-            print("[t39]   骨 %-8s parent=%-2d append(rot=%s move=%s parent=%d ratio=%.6f) ik=%s"
+            print("[t39]   bone %-8s parent=%-2d append(rot=%s move=%s parent=%d ratio=%.6f) ik=%s"
                   % (bone["name"], bone["parent"], bone["append_rotate"], bone["append_move"],
                      bone["append_parent"], bone["append_weight"], bool(bone["ik"])))
         for key in self.vmd["bone_keys"]:
-            print("[t39]   键 %-8s f=%-2d pos=(%s) rot=(%s)"
+            print("[t39]   key %-8s f=%-2d pos=(%s) rot=(%s)"
                   % (key["name"], key["frame"],
                      ", ".join("%.6f" % v for v in key["position"]),
                      ", ".join("%.6f" % v for v in key["rotation"])))
-        print("[t39] IK 骨 %d 根；VMD 段计数 %s" % (len(ik_bones(self.pmx)), self.vmd["counts"]))
+        print("[t39] %d IK bone(s); the VMD section counts %s" % (len(ik_bones(self.pmx)), self.vmd["counts"]))
         self.assertEqual([], problems)
 
     def test_exact_values_match_the_declared_shape(self):
@@ -378,13 +378,13 @@ class AppendFixtureShapeTest(unittest.TestCase):
         child_keys = keys_of(self.vmd, ROT_CHILD)
         move_keys = keys_of(self.vmd, MOVE_CHILD)
         for label, table in (("付与親", parent_keys), ("回転付与子", child_keys), ("移動付与子", move_keys)):
-            self.assertEqual([0, KEY_FRAME], sorted(table), "%s 的键应当只在帧 0 / %d 上" % (label, KEY_FRAME))
+            self.assertEqual([0, KEY_FRAME], sorted(table), "the keys of %s belong only on frames 0 / %d" % (label, KEY_FRAME))
         self.assertTrue(is_identity_rotation(parent_keys[0][1]) and is_zero_translation(parent_keys[0][0]),
                         "frame 0 must be the identity key (only then are the two ends of the shape readable)")
         for label, expected, got in (("付与親 帧 20 的旋转", PARENT_ROT, parent_keys[KEY_FRAME][1]),
                                      ("回転付与子 帧 20 的旋转", CHILD_ROT, child_keys[KEY_FRAME][1])):
             for index, (want, actual) in enumerate(zip(expected, got)):
-                self.assertAlmostEqual(want, actual, places=6, msg="%s 的第 %d 个分量" % (label, index))
+                self.assertAlmostEqual(want, actual, places=6, msg="%s: component %d" % (label, index))
         self.assertAlmostEqual(0.5, parent_keys[KEY_FRAME][0][0], places=6,
                                msg="the translation of 付与親 at frame 20 must be +0.5x (the source of the translation 付与)")
         for index, expected in enumerate(CHILD_MOVE):
@@ -404,13 +404,13 @@ class AppendFixtureShapeTest(unittest.TestCase):
                    for entry in manifest["fixtures"]}
         for name, data, kind in (("append-keys.pmx", self.pmx_bytes, "pmx"),
                                  ("append-keys.vmd", self.vmd_bytes, "vmd")):
-            self.assertIn(name, entries, "manifest 里没有 " + name)
+            self.assertIn(name, entries, "the manifest has no " + name)
             entry = entries[name]
             self.assertEqual(kind, entry["kind"], name)
-            self.assertEqual("", entry.get("pollution", ""), name + " 是新样机，不许写 pollution")
-            self.assertEqual(sha256_of(data), entry["sha256"], name + " 的 manifest sha256 与实际字节不一致")
-            self.assertTrue(entry["purpose"], name + " 没有用途说明")
-            self.assertTrue(entry["notes"], name + " 没有备注")
+            self.assertEqual("", entry.get("pollution", ""), name + " is a new sample, it must not carry pollution")
+            self.assertEqual(sha256_of(data), entry["sha256"], name + ": the manifest sha256 disagrees with the actual bytes")
+            self.assertTrue(entry["purpose"], name + " has no purpose")
+            self.assertTrue(entry["notes"], name + " has no notes")
         vmd_entry = entries["append-keys.vmd"]
         self.assertEqual("model_motion", vmd_entry["vmd_kind"])
         self.assertEqual(["bone"], vmd_entry["tracks"], "this one has only the bone key section (0 camera / 0 lighting / 0 IK)")
@@ -419,19 +419,19 @@ class AppendFixtureShapeTest(unittest.TestCase):
                          vmd_entry["key_frames"]["bone"],
                          "the bone key frames recorded in the manifest disagree with the per-entry frames in the bytes")
         self.assertEqual([0, KEY_FRAME], sorted(set(vmd_entry["key_frames"]["bone"])),
-                         "骨键只该落在帧 0 与 %d 上（这条样机的形状就是两个端点）" % KEY_FRAME)
+                         "the bone keys belong only on frames 0 and %d (the shape of this sample is exactly two endpoints)" % KEY_FRAME)
         self.assertEqual([], vmd_entry["key_frames"]["camera"])
         self.assertEqual([], vmd_entry["key_frames"]["ik"])
         self.assertEqual(5, entries["append-keys.pmx"]["counts"]["bones"])
 
     def test_our_reader_reads_the_same_numbers(self):
         if not os.path.isfile(MMDM):
-            self.fail("需要 mmdm.exe 才能验「我们的读侧也认这份样机」：%s 不存在；"
-                      "先构建 mise run build（带 Qt 时另设 MMDM_QT_ROOT）" % MMDM)
+            self.fail("mmdm.exe is needed to check that our own reader accepts this sample too: %s does not exist; "
+                      "build first with mise run build (set MMDM_QT_ROOT as well when Qt is involved)" % MMDM)
         proc = subprocess.run([MMDM, "inspect", "--model", MODEL, "--motion", MOTION, "--format", "json"],
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               cwd=ROOT, timeout=300)
-        self.assertEqual(0, proc.returncode, "inspect 读不了这份样机：\n%s%s" % (proc.stdout, proc.stderr))
+        self.assertEqual(0, proc.returncode, "inspect cannot read this sample:\n%s%s" % (proc.stdout, proc.stderr))
         document = json.loads(proc.stdout)
         model = document["models"][0]
         bones = {bone["name"]: bone for bone in model["bones"]}
@@ -451,19 +451,19 @@ class AppendFixtureShapeTest(unittest.TestCase):
             key = tracks[name][frame]
             for index, expected in enumerate(want_pos):
                 self.assertAlmostEqual(expected, key["translation"][index], places=6,
-                                       msg="%s 的平移第 %d 个分量" % (where, index))
+                                       msg="%s: translation component %d" % (where, index))
             for index, expected in enumerate(want_rot):
                 self.assertAlmostEqual(expected, key["rotation"][index], places=6,
-                                       msg="%s 的旋转第 %d 个分量" % (where, index))
+                                       msg="%s: rotation component %d" % (where, index))
         independent = {key["name"]: key for key in self.vmd["bone_keys"] if key["frame"] == KEY_FRAME}
         for name in (PARENT_NAME, ROT_CHILD, MOVE_CHILD, CONTROL):
             key = tracks[name][KEY_FRAME]
             for index in range(3):
                 self.assertAlmostEqual(independent[name]["position"][index], key["translation"][index],
-                                       places=6, msg="%s 的平移（两条实现）" % name)
+                                       places=6, msg="%s: translation (two implementations)" % name)
             for index in range(4):
                 self.assertAlmostEqual(independent[name]["rotation"][index], key["rotation"][index],
-                                       places=6, msg="%s 的旋转（两条实现）" % name)
+                                       places=6, msg="%s: rotation (two implementations)" % name)
 
     def test_red_when_the_child_key_becomes_identity(self):
         self.assertEqual([], shape_problems(self.pmx, self.vmd),
@@ -471,27 +471,27 @@ class AppendFixtureShapeTest(unittest.TestCase):
         for child in (ROT_CHILD, MOVE_CHILD):
             mutated = child_key_to_identity(self.vmd_bytes, child)
             self.assertNotEqual(self.vmd_bytes, mutated,
-                                "副本没被改动（%s）—— 这条反证什么都没测" % child)
+                                "the copy was not modified (%s) - this counter-evidence tested nothing" % child)
             problems = shape_problems(self.pmx, parse_vmd(mutated))
-            self.assertTrue(problems, "%s 的键改成单位后判据没红 —— 这条判据是空的" % child)
+            self.assertTrue(problems, "after the keys of %s were made the identity the criterion did not go red - the criterion is vacuous" % child)
             joined = " ".join(problems)
-            self.assertIn(child, joined, "红的时候必须点名是哪根骨：%s" % joined)
-            print("[t39] 反证 A（%s 的键 -> 单位）红：%s" % (child, joined))
+            self.assertIn(child, joined, "when it goes red it must name which bone it is: %s" % joined)
+            print("[t39] counter-evidence A (the keys of %s -> identity) went red: %s" % (child, joined))
 
     def test_red_when_the_append_weight_becomes_zero(self):
         self.assertEqual([], shape_problems(self.pmx, self.vmd), "precondition: the original sample must be clean")
         for child in (ROT_CHILD, MOVE_CHILD):
             mutated = append_weight_to_zero(self.pmx_bytes, child)
-            self.assertNotEqual(self.pmx_bytes, mutated, "副本没被改动（%s）" % child)
+            self.assertNotEqual(self.pmx_bytes, mutated, "the copy was not modified (%s)" % child)
             patched = parse_pmx(mutated)
             weights = {bone["name"]: bone["append_weight"] for bone in patched["bones"]}
-            self.assertEqual(0.0, weights[child], "副本里 %s 的付与率没被改到 0（反证是空的）" % child)
+            self.assertEqual(0.0, weights[child], "the 付与率 of %s in the copy was not driven to 0 (the counter-evidence is vacuous)" % child)
             problems = shape_problems(patched, self.vmd)
-            self.assertTrue(problems, "%s 的付与率改成 0 后判据没红 —— 这条判据是空的" % child)
+            self.assertTrue(problems, "after the 付与率 of %s was driven to 0 the criterion did not go red - the criterion is vacuous" % child)
             joined = " ".join(problems)
-            self.assertIn(child, joined, "红的时候必须点名是哪根骨：%s" % joined)
+            self.assertIn(child, joined, "when it goes red it must name which bone it is: %s" % joined)
             self.assertIn("付与率", joined)
-            print("[t39] 反证 B（%s 的付与率 -> 0）红：%s" % (child, joined))
+            print("[t39] counter-evidence B (the 付与率 of %s -> 0) went red: %s" % (child, joined))
 
     def test_red_when_the_child_key_is_copied_from_the_parent(self):
         self.assertEqual([], shape_problems(self.pmx, self.vmd), "precondition: the original sample must be clean")
@@ -499,14 +499,14 @@ class AppendFixtureShapeTest(unittest.TestCase):
         self.assertNotEqual(self.vmd_bytes, mutated, "the copy was not modified -- this counter-evidence tested nothing")
         patched = parse_vmd(mutated)
         self.assertEqual(keys_of(self.vmd, ROT_CHILD)[0], keys_of(patched, ROT_CHILD)[0],
-                         "帧 0 不该被动到（只改帧 %d 那条）" % KEY_FRAME)
+                         "frame 0 must not be touched (only the one at frame %d is changed)" % KEY_FRAME)
         self.assertEqual(len(keys_of(self.vmd, ROT_CHILD)), len(keys_of(patched, ROT_CHILD)),
                          "the key count must not change -- this counter-evidence has to prove that the criterion does not only compare counts")
         problems = shape_problems(self.pmx, patched)
         self.assertTrue(problems, "after copying the keys of the child bone into the parent bone the criterion did not go red -- the keys of the parent differ from those of the child is vacuous")
         joined = " ".join(problems)
         self.assertIn("与付与親", joined, joined)
-        print("[t39] 反证 C（把父骨的键抄给子骨）红：%s" % joined)
+        print("[t39] counter-evidence C (copying the parent bone's keys into the child bone) went red: %s" % joined)
 
 
 if __name__ == "__main__":

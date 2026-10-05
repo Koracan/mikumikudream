@@ -66,12 +66,12 @@ class AbcSelftestTest(unittest.TestCase):
 
         self.assertTrue(os.path.isfile(self.abc), self.abc)
         size = os.path.getsize(self.abc)
-        self.assertGreater(size, 1024, "abc 太小，像是空归档: %d 字节" % size)
+        self.assertGreater(size, 1024, "abc is too small, it looks like an empty archive: %d bytes" % size)
 
         with open(self.abc, "rb") as fh:
             head = fh.read(8)
-        self.assertEqual(head[:5], OGAWA_MAGIC, "Ogawa 魔数不对: %r" % head)
-        self.assertEqual(head[5:8], OGAWA_VERSION, "Ogawa 版本头不对: %r" % head)
+        self.assertEqual(head[:5], OGAWA_MAGIC, "the Ogawa magic number is wrong: %r" % head)
+        self.assertEqual(head[5:8], OGAWA_VERSION, "the Ogawa version header is wrong: %r" % head)
 
         with open(self.json, "r", encoding="utf-8") as fh:
             exp = json.load(fh)
@@ -99,7 +99,7 @@ class AbcSelftestTest(unittest.TestCase):
         self.assertEqual(len(exp["abc_vertices_frame0"]), n_verts)
         for f in frames:
             self.assertEqual(len(f["blender_vertices"]), n_verts,
-                             "第 %s 帧的顶点数与 vertex_count 不一致" % f["frame"])
+                             "the vertex count of frame %s disagrees with vertex_count" % f["frame"])
 
         counts = exp["face_vertex_counts"]
         self.assertEqual(len(exp["face_indices"]), sum(counts), "the total number of face indices does not match face_vertex_counts")
@@ -121,8 +121,8 @@ class AbcSelftestTest(unittest.TestCase):
                 a, b = face[i], face[(i + 1) % c]
                 edges[(a, b)] = edges.get((a, b), 0) + 1
         for (a, b), n in edges.items():
-            self.assertEqual(n, 1, "有向边 (%d, %d) 出现了 %d 次" % (a, b, n))
-            self.assertIn((b, a), edges, "边 (%d, %d) 没有配对的反向边，网格不闭合" % (a, b))
+            self.assertEqual(n, 1, "the directed edge (%d, %d) appears %d times" % (a, b, n))
+            self.assertIn((b, a), edges, "the edge (%d, %d) has no matching reverse edge, the mesh is not closed" % (a, b))
 
     def test_coordinate_rule_is_x_y_minus_z_then_blender_x_negz_y(self):
         self.write_pair(self.abc, self.json)
@@ -134,7 +134,7 @@ class AbcSelftestTest(unittest.TestCase):
 
         worst = max(max(abs(b[0] - a[0]), abs(b[1] + a[2]), abs(b[2] - a[1]))
                     for a, b in zip(abc, blender))
-        self.assertLessEqual(worst, 1e-6, "期望的 Blender 顶点不是 (abc.x, -abc.z, abc.y): %g" % worst)
+        self.assertLessEqual(worst, 1e-6, "the expected Blender vertex is not (abc.x, -abc.z, abc.y): %g" % worst)
 
         self.assertGreater(max(abs(a[2]) for a in abc), 1e-3)
         self.assertGreater(max(abs(a[1]) for a in abc), 1e-3)
@@ -189,10 +189,10 @@ class RealModelRestPoseTest(unittest.TestCase):
         norms = exp["blender_normals"]
         lens = [math.sqrt(sum(c * c for c in n)) for n in norms]
         outside = [i for i, L in enumerate(lens) if not 0.9 <= L <= 1.1]
-        self.assertEqual(outside[:5], [], "有 %d 个法线长度离谱（前几个：%s）" % (len(outside), outside[:5]))
+        self.assertEqual(outside[:5], [], "%d normals have a crazy length (the first few: %s)" % (len(outside), outside[:5]))
         near_unit = sum(1 for L in lens if abs(L - 1.0) <= 1e-2)
         self.assertGreaterEqual(near_unit, 0.99 * len(lens),
-                                "只有 %d/%d 个法线在 1±1e-2 内（min %.6f, max %.6f）"
+                                "only %d/%d normals are within 1+/-1e-2 (min %.6f, max %.6f)"
                                 % (near_unit, len(lens), min(lens), max(lens)))
         distinct = {(round(n[0], 4), round(n[1], 4), round(n[2], 4)) for n in norms}
         self.assertGreater(len(distinct), 1000, "if all the normals are the same, the winding criterion on the Blender side has no discriminating power")

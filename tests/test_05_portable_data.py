@@ -24,7 +24,7 @@ def cli_path(testcase):
     for path in MMDM_CANDIDATES:
         if os.path.isfile(path):
             return path
-    testcase.fail("找不到 mmdm.exe（试过：%s）—— 先跑 mise run build 或 mise run portable-build"
+    testcase.fail("mmdm.exe not found (tried: %s) -- run mise run build or mise run portable-build first"
                   % "; ".join(MMDM_CANDIDATES))
 
 
@@ -59,7 +59,7 @@ class TheTwoAutomaticPathsTest(unittest.TestCase):
                          "when the portable path is forced the data root must be right next to the exe")
         for name in ("config", "projects", "cache"):
             self.assertTrue(os.path.isdir(os.path.join(root, name)),
-                            "数据真的落在那儿才算数：%s 没被建出来" % name)
+                            "the data must really land there: %s was not created" % name)
 
     def test_the_user_mode_really_lands_under_localappdata(self):
         mmdm = cli_path(self)
@@ -71,7 +71,7 @@ class TheTwoAutomaticPathsTest(unittest.TestCase):
         base = os.environ.get("LOCALAPPDATA") or os.path.join(os.environ.get("USERPROFILE", ""),
                                                              "AppData", "Local")
         self.assertTrue(norm(root).startswith(norm(base)),
-                        "强制走用户目录路时数据根必须在 %%LOCALAPPDATA%% 下：%r" % root)
+                        "when the user directory path is forced the data root must be under %%LOCALAPPDATA%%: %r" % root)
 
     def test_a_typo_in_the_mode_is_red_and_names_the_value(self):
         mmdm = cli_path(self)
@@ -113,15 +113,15 @@ class TheUnwritableCaseTest(unittest.TestCase):
 
     def test_a_really_unwritable_directory_falls_back_without_crashing(self):
         rc, blob = self.deny(True)
-        self.assertEqual(rc, 0, "icacls 没成功（这台机器的权限模型不一样）：%s" % blob)
+        self.assertEqual(rc, 0, "icacls did not succeed (this machine has a different permission model): %s" % blob)
         try:
             proc = run_data_dir(self.target, {}, cwd=self.tmp)
             out = proc.stdout + proc.stderr
             self.assertEqual(proc.returncode, 0,
-                             "不可写**不许崩**（rc 应当是 0）：\n%s" % out)
+                             "an unwritable directory must not crash (rc should be 0):\n%s" % out)
             self.assertEqual(field(out, "data mode"), "user",
-                             "不可写时必须退到用户目录：\n%s" % out)
-            self.assertIn("[WARN]", out, "降级必须**看得见**（一条 [WARN] 说明数据落在哪）：\n%s" % out)
+                             "when unwritable it must fall back to the user directory:\n%s" % out)
+            self.assertIn("[WARN]", out, "the fallback must be visible (one [WARN] says where the data landed):\n%s" % out)
             base = os.environ.get("LOCALAPPDATA") or ""
             if base:
                 self.assertTrue(norm(field(out, "data root")).startswith(norm(base)), out)
@@ -131,7 +131,7 @@ class TheUnwritableCaseTest(unittest.TestCase):
         out = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, out)
         self.assertEqual(field(out, "data mode"), "portable",
-                         "deny 撤掉之后必须回到便携路（否则上面那条判的是别的东西）：\n%s" % out)
+                         "after the deny is removed it must go back to the portable path (otherwise the case above judges something else):\n%s" % out)
 
 
 if __name__ == "__main__":

@@ -109,33 +109,34 @@ def channel_problems(manifest):
 
         unknown = [segment for segment in tracks if segment not in SEGMENT_ORDER]
         if unknown:
-            problems.append("%s 的 tracks 里有不认识的段：%r" % (name, unknown))
+            problems.append("%s carries segments in tracks that are not known: %r" % (name, unknown))
         elif tracks != sorted(tracks, key=SEGMENT_ORDER.index):
-            problems.append("%s 的 tracks 不是文件里的先后顺序：%r" % (name, tracks))
+            problems.append("%s tracks are not in the file order: %r" % (name, tracks))
 
         if kind == "model_motion":
             bad = [segment for segment in tracks if segment in OPTIONAL_SEGMENTS]
             if bad and known is None:
                 problems.append(
-                    "%s 声明是模型动作（vmd_kind=model_motion），却含 %s 段 —— 相机动作与模型动作在 "
-                    "MMD 里是两个文件（模型动作加相机帧无论如何都不合理）；而且非空相机段会让 MMD "
-                    "读不到它后面的段" % (name, "/".join(bad)))
+                    "%s declares itself a model motion (vmd_kind=model_motion) yet carries the %s segment -- a camera "
+                    "motion and a model motion are two different files in MMD (a model motion with camera "
+                    "frames is unreasonable either way); and a non-empty camera segment keeps MMD from "
+                    "reading the segments behind it" % (name, "/".join(bad)))
             if not any(segment in ("bone", "morph") for segment in tracks):
-                problems.append("%s 声明是模型动作，但骨键与形态键都是空的（声明与内容不符）" % name)
+                problems.append("%s declares itself a model motion, but both the bone keys and the morph keys are empty (the declaration does not match the content)" % name)
         elif kind == "camera_motion":
             bad = [segment for segment in tracks if segment in MODEL_CHANNELS]
             if bad:
                 problems.append(
-                    "%s 声明是相机动作（vmd_kind=camera_motion），却含模型通道 %s —— 相机动作里不许有"
-                    "骨/形态/IK 段（那是模型动作的内容）" % (name, "/".join(bad)))
+                    "%s declares itself a camera motion (vmd_kind=camera_motion) yet carries the model channel %s -- a "
+                    "camera motion may not have bone/morph/IK segments (that is the content of a model motion)" % (name, "/".join(bad)))
             if "camera" not in tracks:
-                problems.append("%s 声明是相机动作，但一条相机键都没有（声明与内容不符）" % name)
+                problems.append("%s declares itself a camera motion, but has not a single camera key (the declaration does not match the content)" % name)
         else:
-            problems.append("%s 的 vmd_kind 不是已知的类：%r" % (name, kind))
+            problems.append("the vmd_kind of %s is not one of the known kinds: %r" % (name, kind))
 
         if measures != "none":
             if measures not in tracks:
-                problems.append("%s 声明测 %s 段，但 tracks 里没有这个段（声明与内容不符）"
+                problems.append("%s declares it measures the %s segment, but tracks has no such segment (the declaration does not match the content)"
                                 % (name, measures))
             elif measures in SEGMENT_ORDER:
                 before = [segment for segment in SEGMENT_ORDER
@@ -143,25 +144,25 @@ def channel_problems(manifest):
                           and segment in OPTIONAL_SEGMENTS and segment in tracks]
                 if before and known is None:
                     problems.append(
-                        "%s 声明测 %s 段，但它前面有**非空的 %s 段** —— 真实 MMD 会读不到它，"
-                        "于是「没被读到」会伪装成「语义不同」"
+                        "%s declares it measures the %s segment, but it has a **non-empty %s segment** in front of it -- "
+                        "the real MMD will not read it, so not-read would masquerade as different-semantics"
                         % (name, measures, "/".join(before)))
 
         if pollution:
             registered.add(name)
             if known is None:
-                problems.append("%s 写了 pollution 记账，但它不在已知违规清单里 —— 新样机不许用这个"
-                                "逃生门（要么修样机，要么由人显式加进 KNOWN_VIOLATIONS）" % name)
+                problems.append("%s carries a pollution record, but it is not in the known violations list -- a new fixture may not "
+                                "use that escape door (either fix the fixture or have a human add it explicitly to KNOWN_VIOLATIONS)" % name)
             elif known != measures:
-                problems.append("%s 的 pollution 记账与清单不一致：manifest 声明 measures=%s，"
-                                "清单记的是 %s" % (name, measures, known))
+                problems.append("the pollution record of %s does not agree with the list: the manifest declares measures=%s, "
+                                "the list records %s" % (name, measures, known))
             if not frozen_sha:
-                problems.append("%s 登记了 pollution 却没有**冻结值**（pollution.frozen_sha256 为空）——"
-                                "历史负例必须按值锚定，否则字节漂移抓不到（票 26）" % name)
+                problems.append("%s registers a pollution but has **no frozen value** (pollution.frozen_sha256 is empty) -- a "
+                                "historical negative case must be anchored by value, otherwise a byte drift is not caught (ticket 26)" % name)
 
     missing = sorted(set(KNOWN_VIOLATIONS) - registered)
     if missing:
-        problems.append("已登记为已知违规的这些文件在 manifest 里没有 pollution 记账：%s"
+        problems.append("the files registered as known violations have no pollution record in the manifest: %s"
                         % ", ".join(missing))
     return problems
 
@@ -171,15 +172,15 @@ def ground_identity_problems(fixture_dir, ground_paths):
     for name, path in sorted(ground_paths.items()):
         repo = os.path.join(fixture_dir, name)
         if not os.path.isfile(repo):
-            problems.append("仓库里没有 " + name)
+            problems.append("the repository does not have " + name)
             continue
         if not os.path.isfile(path):
-            problems.append("找不到采集现场的文件 " + path)
+            problems.append("cannot find the file of the collection site " + path)
             continue
         repo_bytes = read_bytes(repo)
         ground_bytes = read_bytes(path)
         if repo_bytes != ground_bytes:
-            problems.append("%s 与真值消费过的那份 %s 不再逐字节相同（%d vs %d 字节）"
+            problems.append("%s and the copy the ground truth consumed, %s, are no longer byte-for-byte identical (%d vs %d bytes)"
                             % (name, path, len(repo_bytes), len(ground_bytes)))
     return problems
 
@@ -242,15 +243,15 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
 
 
     def test_generator_is_green_and_logs_the_registered_violations(self):
-        self.assertEqual(self.rc, 0, "generate_fixtures 退出码不为 0：" + self.log)
+        self.assertEqual(self.rc, 0, "the generate_fixtures exit code is not 0: " + self.log)
         self.assertNotIn("[FAIL]", self.log, self.log)
         for name in sorted(KNOWN_VIOLATIONS):
             self.assertIn("[WARN] " + name + ":", self.log,
-                          "生成器没有对已知违规 %s 报警（纪律检查没跑到？）" % name)
+                          "the generator did not warn about the known violation %s (did the discipline check not run?)" % name)
         for line in self.log.splitlines():
             if line.startswith("[WARN] ") and "declares model motion, but carries" in line:
                 self.assertIn("(registered historical violation:", line,
-                              "纪律告警必须带上「已记账」的出处，否则读日志的人分不清是违规还是误报："
+                              "a discipline warning must carry the registered provenance, otherwise a reader of the log cannot tell a violation from a false alarm: "
                               + line)
 
 
@@ -272,7 +273,7 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
                 entry["key_frames"]["camera"] = [0]
                 break
         else:
-            self.fail("manifest 里找不到 " + target)
+            self.fail("the manifest has no " + target)
 
         problems = channel_problems(pristine)
         self.assertTrue(problems, "a camera section was added to the model motion and the criterion did not go red -- this invariant is empty")
@@ -288,10 +289,10 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
                 entry["pollution"] = ""
                 break
         else:
-            self.fail("manifest 里找不到 " + target)
+            self.fail("the manifest has no " + target)
         problems = channel_problems(tampered)
         self.assertTrue(problems, "after removing the registration the criterion did not go red -- the escape hatch is open")
-        self.assertIn("没有 pollution 记账", " ".join(problems))
+        self.assertIn("no pollution record", " ".join(problems))
 
     def test_known_violations_are_exactly_the_frozen_nine(self):
         entries = vmd_entries(self.committed_manifest)
@@ -302,21 +303,21 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
         for name in sorted(KNOWN_VIOLATIONS):
             entry = entries[name]
             self.assertEqual("model_motion", entry["vmd_kind"], name)
-            self.assertIn("camera", entry["tracks"], name + " 应当仍然含相机段（字节冻结）")
+            self.assertIn("camera", entry["tracks"], name + " must still carry the camera segment (the bytes are frozen)")
             self.assertNotIn("light", entry["tracks"], name)
             self.assertEqual(KNOWN_VIOLATIONS[name], entry["measures"], name)
-            self.assertEqual(64, len(frozen[name]), name + " 的冻结 sha256 长度不对")
-            self.assertTrue(pollution_record(entry).get("note"), name + " 的污染登记没有写明原因")
+            self.assertEqual(64, len(frozen[name]), name + " has the wrong frozen sha256 length")
+            self.assertTrue(pollution_record(entry).get("note"), name + " has no reason written in its pollution record")
 
 
     def test_new_fixtures_are_declared_and_accounted(self):
         entries = vmd_entries(self.committed_manifest)
         for name in NEW_FIXTURES:
-            self.assertIn(name, entries, "manifest 里没有新样机 " + name)
+            self.assertIn(name, entries, "the manifest has no new fixture " + name)
             entry = entries[name]
-            self.assertEqual("", entry["pollution"], name + " 不许写 pollution（新样机不是历史负例）")
+            self.assertEqual("", entry["pollution"], name + " must not carry pollution (a new fixture is not a historical negative case)")
             real_sha = sha256_of(os.path.join(COMMITTED, name))
-            self.assertEqual(real_sha, entry["sha256"], name + " 的 manifest sha256 与实际字节不一致")
+            self.assertEqual(real_sha, entry["sha256"], name + " manifest sha256 does not match the actual bytes")
             self.assertEqual(["camera"] if name.startswith("camera") else ["bone", "ik"],
                              entry["tracks"], name)
 
@@ -324,7 +325,7 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
             entry = entries[name]
             self.assertEqual("model_motion", entry["vmd_kind"], name)
             self.assertEqual("ik", entry["measures"], name)
-            self.assertEqual(0, entry["counts"]["camera_keys"], name + " 的 cams 必须是 0")
+            self.assertEqual(0, entry["counts"]["camera_keys"], name + " must have 0 cams")
             self.assertEqual([], entry["key_frames"]["camera"], name)
             self.assertEqual(3, entry["counts"]["ik_keys"], name)
             self.assertEqual([0, 15, 30], entry["key_frames"]["ik"], name)
@@ -343,7 +344,7 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
                          "the repository sample model and the file the ground truth consumed are no longer byte-for-byte identical -- the ground truth no longer applies to this sample")
         entries = vmd_entries(self.committed_manifest)
         for name, path in sorted(ground.items()):
-            self.assertEqual(sha256_of(path), entries[name]["sha256"], name + " 的 manifest 记账对不上")
+            self.assertEqual(sha256_of(path), entries[name]["sha256"], name + " does not match the manifest record")
 
     def test_the_ground_identity_check_catches_one_flipped_byte(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -441,27 +442,28 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
         for path in paths:
             name = os.path.basename(path)
             cameras, ik_keys, consumed, total = t02.read_vmd_tracks(path)
-            self.assertEqual(consumed, total, name + " 没有被完整读完")
+            self.assertEqual(consumed, total, name + " was not read to the end")
             bone_keys, morph_keys = vmd_model_key_counts(path)
             has_model = bone_keys > 0 or morph_keys > 0
             if not cameras:
                 continue
             if has_model:
                 self.assertIn(name, KNOWN_VIOLATIONS,
-                              "%s 是**新**的混装：模型动作（有骨键/形态键）里带了相机帧。"
-                              "MMD 的用法约定是相机动作单独成文件；违反时生成器会拒绝产出。" % name)
+                              "%s is a **new** mix: a model motion (with bone keys / morph keys) carries camera frames. The MMD "
+                              "convention is that a camera motion is a file of its own; the generator refuses to "
+                              "produce anything when that is violated." % name)
             else:
-                self.assertNotIn(name, KNOWN_VIOLATIONS, name + " 已经没有混装了，请从清单里删掉")
+                self.assertNotIn(name, KNOWN_VIOLATIONS, name + " no longer mixes anything, please delete it from the list")
                 self.assertEqual(0, bone_keys, name)
                 self.assertEqual(0, morph_keys, name)
-                self.assertEqual([], ik_keys, name + " 是相机动作，不该带 IK 段")
+                self.assertEqual([], ik_keys, name + " is a camera motion and must not carry an IK segment")
 
     def test_existing_camera_mixing_fixtures_are_byte_frozen(self):
         frozen = frozen_registry(self.committed_manifest)
         self.assertEqual(sorted(KNOWN_VIOLATIONS), sorted(frozen))
         for name, expected in sorted(frozen.items()):
             self.assertEqual(expected, sha256_of(os.path.join(COMMITTED, name)),
-                             name + " 的字节变了 —— 它是已定稿的历史负例（不是模板），只登记不重造")
+                             name + " bytes changed -- it is a finalized historical negative case (not a template), it is only registered, never remade")
 
 
     def test_readme_documents_the_discipline_and_the_known_violations(self):
@@ -471,11 +473,11 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
                          "测某段时必须让它前面没有别的非必需段",
                          "相机动作与模型动作本来就是两个文件，模型动作里根本不该有相机帧",
                          "camera-only.vmd", "登记而不重造"):
-            self.assertIn(fragment, readme, "README 里缺这句：" + fragment)
+            self.assertIn(fragment, readme, "the README is missing this sentence: " + fragment)
         for name in sorted(KNOWN_VIOLATIONS):
-            self.assertIn("| assets/fixtures/" + name + " |", readme, "README 的清单里没有 " + name)
+            self.assertIn("| assets/fixtures/" + name + " |", readme, "the README list has no " + name)
             self.assertIn(TICK + "assets/fixtures/" + name + TICK, readme,
-                          "README 的「已知违规清单」里没有 " + name)
+                          "the README known-violations list has no " + name)
         self.assertIn("| assets/fixtures/camera-only.vmd |", readme)
         self.assertIn("**合法**", readme)
 

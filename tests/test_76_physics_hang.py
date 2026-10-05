@@ -582,7 +582,7 @@ class FixtureHangTest(unittest.TestCase):
             self.assertLess(abs(row["degrees"] - 90.0), 0.05,
                             "the direction of %s in the FK run is %.3f degrees, not the 90.000 degrees the asset works out"
                             % (row["bone"], row["degrees"]))
-        print("[T76] 样机 FK（物理关）：%d 根骨的方向 = %s 度（资产算出来就是 90.000）"
+        print("[T76] fixture FK (physics off): the direction of %d bones = %s degrees (the asset works out to 90.000)"
               % (len(rows), ", ".join("%.3f" % row["degrees"] for row in rows)))
 
     def test_the_mode2_fixture_positions_move_with_physics(self):
@@ -591,7 +591,7 @@ class FixtureHangTest(unittest.TestCase):
         下界 = 0.25 × 该骨到支点的臂长（资产）；今天这两条臂的差是**恰好 0.000000**。
         """
         rows, violations = measure_positions(self.model, self.on, self.off, self.chain, STEADY, self.bound)
-        print("[T76] 样机（mode 2，位置）：%d 根骨 × %d 帧；下界 %.6f..%.6f 单位；实测最大位移 %.6f..%.6f 单位"
+        print("[T76] fixture (mode 2, position): %d bones x %d frames; lower bound %.6f..%.6f units; measured max displacement %.6f..%.6f units"
               % (len(rows), len(STEADY), min(row["bound"] for row in rows),
                  max(row["bound"] for row in rows), min(row["units"] for row in rows),
                  max(row["units"] for row in rows)))
@@ -609,7 +609,7 @@ class FixtureHangTest(unittest.TestCase):
         """★ 判据本体（样机臂，方向）★：同一跑里，链根以下每节的连接方向必须与正下方对齐（≤ 15 度）。"""
         rows = measure_directions(self.model, self.on, self.chain, STEADY)
         bad = [row for row in rows if row["degrees"] > HANG_LIMIT_DEG]
-        print("[T76] 样机（mode 2，方向）：%d 根骨 × %d 帧；实测最坏 %.3f 度（阈值 %.1f 度；FK 是 90.000 度）"
+        print("[T76] fixture (mode 2, direction): %d bones x %d frames; measured worst %.3f degrees (threshold %.1f degrees; FK is 90.000 degrees)"
               % (len(rows), len(STEADY), rows[0]["degrees"], HANG_LIMIT_DEG))
         if bad:
             self.fail("* the fixture chain-mode2-hang (mode 2): the own-minus-parent direction of every link below "
@@ -639,10 +639,11 @@ class FixtureHangTest(unittest.TestCase):
                         "the control arm itself hugs the direction threshold (%.3f degrees against %.1f degrees) -- "
                         "this criterion has no discriminating power"
                         % (worst["degrees"], HANG_LIMIT_DEG))
-        margins = ["%s %.6f/%.6f=%.1f 倍" % (row["bone"], row["units"], row["bound"],
-                                             row["units"] / row["bound"]) for row in rows]
-        print("[T76] 控制臂（mode 1，同形状同动作）：位置 %s；方向最坏 %.3f 度（阈值 %.1f 度，限 %.1f 度）"
-              % ("、".join(margins), worst["degrees"], HANG_LIMIT_DEG,
+        margins = ["%s %.6f/%.6f=%.1fx" % (row["bone"], row["units"], row["bound"],
+                                           row["units"] / row["bound"]) for row in rows]
+        print("[T76] control arm (mode 1, same shape same motion): position %s; direction worst %.3f degrees "
+              "(threshold %.1f degrees, limit %.1f degrees)"
+              % (", ".join(margins), worst["degrees"], HANG_LIMIT_DEG,
                  CONTROL_ANGLE_MARGIN * HANG_LIMIT_DEG))
 
 
@@ -680,11 +681,11 @@ class RealAssetHangTest(unittest.TestCase):
         self.assertEqual(inputs["substeps"], SUBSTEPS, inputs)
         self.assertEqual([inputs["preroll_blend_steps"], inputs["preroll_hold_steps"]], [20, 200], inputs)
         self.assertEqual(inputs["preroll_source"], "profile", inputs)
-        print("[T76] 真资产：mode 2 的链 %d 条（判其中 %d 条），链根以下的骨共 %d 根：%s"
+        print("[T76] real asset: %d mode 2 chains (%d of them are judged), %d bones below the chain roots in all: %s"
               % (len(self.mode2), len(self.judged_chains()),
                  sum(len(chain["judged"]) for chain in self.mode2),
-                 "、".join("%s(%d 节, 角刚度 %s)" % (chain["names"][0], len(chain["members"]),
-                                                    chain["stiffness"]) for chain in self.mode2)))
+                 ", ".join("%s(%d links, angular stiffness %s)" % (chain["names"][0], len(chain["members"]),
+                                                                 chain["stiffness"]) for chain in self.mode2)))
         self.assertEqual(len(self.mode2), 12, "the number of mode 2 chains changed (this asset is the one pinned by sha)")
         self.assertEqual(sum(len(chain["judged"]) for chain in self.mode2), 22, "the total number of mode 2 bones below the chain root changed")
         free = [chain for chain in self.judged_chains()
@@ -713,7 +714,7 @@ class RealAssetHangTest(unittest.TestCase):
                 rows.append(tip)
                 if tip["units"] <= tip["bound"]:
                     violations.append(tip)
-        print("[T76] 真资产（mode 2，位置）：%d 根骨 + %d 条链末端 × %d 帧；实测最大位移 %.9f..%.6f 单位"
+        print("[T76] real asset (mode 2, position): %d bones + %d chain ends x %d frames; measured max displacement %.9f..%.6f units"
               % (sum(len(chain["judged"]) for chain in self.judged_chains()),
                  sum(1 for chain in self.judged_chains() if len(chain["members"]) >= SHORT_CHAIN_BONES),
                  len(STEADY), min(row["units"] for row in rows), max(row["units"] for row in rows)))
@@ -741,9 +742,10 @@ class RealAssetHangTest(unittest.TestCase):
         for chain in free:
             rows = measure_directions(self.model, self.on, chain, STEADY)
             fk_rows = measure_directions(self.model, self.off, chain, STEADY)
-            print("[T76] 真资产（自由链 %s，角刚度 %s，方向）：最坏 %.3f 度（阈值 %.1f 度）；"
-                  "FK 那一跑最坏 %.3f 度" % (chain["names"][0], chain["stiffness"], rows[0]["degrees"],
-                                              HANG_LIMIT_DEG, fk_rows[0]["degrees"]))
+            print("[T76] real asset (free chain %s, angular stiffness %s, direction): worst %.3f degrees "
+                  "(threshold %.1f degrees); the FK run's worst is %.3f degrees"
+                  % (chain["names"][0], chain["stiffness"], rows[0]["degrees"],
+                     HANG_LIMIT_DEG, fk_rows[0]["degrees"]))
             bad += [row for row in rows if row["degrees"] > HANG_LIMIT_DEG]
         if bad:
             self.fail("* the real asset: on the chain whose angular spring is almost free (<= %.1f in the PMX joint "
@@ -769,9 +771,10 @@ class RealAssetHangTest(unittest.TestCase):
             indices = tail_of(chain, HAIR_TAIL_BONES)
             rows = measure_directions(self.model, self.on, chain, STEADY, indices)
             fk_rows = measure_directions(self.model, self.off, chain, STEADY, indices)
-            print("[T76] 真资产（髪链 %s 的远端 %d 节，方向）：最坏 %.3f 度（阈值 %.1f 度）；"
-                  "FK 那一跑最坏 %.3f 度" % (chain["names"][0], len(indices), rows[0]["degrees"],
-                                              HANG_LIMIT_DEG, fk_rows[0]["degrees"]))
+            print("[T76] real asset (hair chain %s, tail %d links, direction): worst %.3f degrees "
+                  "(threshold %.1f degrees); the FK run's worst is %.3f degrees"
+                  % (chain["names"][0], len(indices), rows[0]["degrees"],
+                     HANG_LIMIT_DEG, fk_rows[0]["degrees"]))
             bad += [row for row in rows if row["degrees"] > HANG_LIMIT_DEG]
         if bad:
             self.fail("* the real asset: the hair chains (angular spring %.1f, not free) -- their tail %d links "
@@ -800,9 +803,10 @@ class RealAssetHangTest(unittest.TestCase):
                 descendants.append({"bone": self.model["bones"][index]["name"], "index": index,
                                     "frame": frame, "bound": REAL_CHAIN_END_UNITS, "units": units,
                                     "rule": "descendant"})
-        print("[T76] 真资产（同一次跑里的控制）：mode 1 链末端 %s 单位；mode 2 链的非物理后代 %s 单位"
-              % ("、".join("%s %.3f" % (row["bone"], row["units"]) for row in tips),
-                 "、".join("%s %.6f" % (row["bone"], row["units"]) for row in descendants)))
+        print("[T76] real asset (the controls in the same run): mode 1 chain ends %s units; the non-physics "
+              "descendants of the mode 2 chains %s units"
+              % (", ".join("%s %.3f" % (row["bone"], row["units"]) for row in tips),
+                 ", ".join("%s %.6f" % (row["bone"], row["units"]) for row in descendants)))
         self.assertGreater(max(row["units"] for row in tips), REAL_CHAIN_END_UNITS,
                            "not one mode 1 chain in the same run moved %.3f units => that run did not run physics at all:\n %s"
                            % (REAL_CHAIN_END_UNITS, describe_positions(tips)))

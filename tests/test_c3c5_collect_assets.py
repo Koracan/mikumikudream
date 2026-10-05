@@ -331,19 +331,19 @@ class NewCollectAssetsTest(unittest.TestCase):
     def test_every_new_pmx_parses_to_eof_and_can_load_in_mmd_shape(self):
         for name in NEW_PMX:
             path = os.path.join(FIXTURES, name)
-            self.assertTrue(os.path.isfile(path), name + " 不存在（需要 mmdm generate_fixtures）")
+            self.assertTrue(os.path.isfile(path), name + " does not exist (it needs mmdm generate_fixtures)")
             walker = PmxWalker(read_bytes(path), name).walk_to_bones()
-            self.assertGreaterEqual(len(walker.morphs), 1, name + " 必须带 >= 1 个形态（MMD 9.32 的硬要求）")
+            self.assertGreaterEqual(len(walker.morphs), 1, name + " must carry at least one morph (a hard requirement of MMD 9.32)")
             names = [frame["name"] for frame in walker.frames]
             self.assertIn("表情", names, name + " 必须有 表情 表示枠")
             self.assertEqual(names[0], "Root", name + " 的第一个表示枠必须是 Root")
             exp = walker.frames[names.index("表情")]
             self.assertEqual(exp["special"], 1, name + " 的 表情 必须是特殊枠")
             self.assertEqual(len(exp["elements"]), len(walker.morphs),
-                             name + " 的 表情 元素数必须 == 形态数")
+                             name + ": the number of 表情 entries must == the number of morphs")
             self.assertTrue(all(target == 1 for target, _ in exp["elements"]),
-                            name + " 的 表情 只能引用形态")
-            self.assertEqual(walker.o, len(read_bytes(path)), name + " 没有走到文件末尾")
+                            name + ": 表情 may only reference morphs")
+            self.assertEqual(walker.o, len(read_bytes(path)), name + " did not read all the way to the end of the file")
 
     def test_strict_parser_agrees_to_eof(self):
         spec = importlib.util.spec_from_file_location("mmdm_pmx_strict_parser",
@@ -354,8 +354,8 @@ class NewCollectAssetsTest(unittest.TestCase):
         for name in NEW_PMX:
             path = os.path.join(FIXTURES, name)
             report = module.analyze(name, read_bytes(path))
-            self.assertTrue(report["ok"], name + " 严格解析器判 FAIL: %s" % report["errors"])
-            self.assertEqual(report["end"], report["size"], name + " 没解析到 EOF")
+            self.assertTrue(report["ok"], name + ": the strict parser says FAIL: %s" % report["errors"])
+            self.assertEqual(report["end"], report["size"], name + " did not parse to EOF")
 
     def test_sdef_vertex_is_really_sdef_and_has_a_bdef2_twin(self):
         names = [b["name"] for b in PmxWalker(read_bytes(os.path.join(FIXTURES, "sdef-skin.pmx")),
@@ -382,9 +382,9 @@ class NewCollectAssetsTest(unittest.TestCase):
         by_name = {bone["name"]: bone for bone in walker.bones}
         for name, ratio in (("移動付与子1", 1.0), ("移動付与子2", 0.5)):
             bone = by_name[name]
-            self.assertTrue(bone["flags"] & 0x0200, name + " 必须开 移動付与（0x0200）")
-            self.assertFalse(bone["flags"] & 0x0100, name + " 不能开 回転付与（0x0100，隔离变量）")
-            self.assertEqual(bone["append"][1], ratio, name + " 的付与率")
+            self.assertTrue(bone["flags"] & 0x0200, name + " must have 移動付与 on (0x0200)")
+            self.assertFalse(bone["flags"] & 0x0100, name + " must not have 回転付与 on (0x0100, the isolating variable)")
+            self.assertEqual(bone["append"][1], ratio, name + ": the append ratio")
         self.assertEqual(by_name["移動付与子1"]["append"][0], by_name["付与親"]["index"])
         control = by_name["対照"]
         self.assertFalse(control["flags"] & 0x0300, "the control bone must not carry any 付与 marker at all (internal negative control)")
@@ -452,21 +452,21 @@ class NewCollectAssetsTest(unittest.TestCase):
         self.assertGreater(rod["position"][0] - pivot["position"][0], 0.4)
         for name in ("pendulum-tilt.vmd", "pendulum-free.vmd"):
             start, frames, _data = vmd_ik_section(os.path.join(FIXTURES, name))
-            self.assertEqual(frames, [], name + " 不应带 IK 轨（真实 MMD 产出的模型动作也不带它）")
+            self.assertEqual(frames, [], name + " must not carry an IK track (the model motions that real MMD produces do not carry one either)")
 
     def test_manifest_lists_every_new_file_with_its_purpose(self):
         manifest = json.loads(read_bytes(os.path.join(FIXTURES, "manifest.json")).decode("utf-8"))
         listed = {entry["path"].split("assets/fixtures/", 1)[1] for entry in manifest["fixtures"]}
         for name in NEW_PMX + NEW_VMD:
-            self.assertIn(name, listed, name + " 不在 manifest 里")
+            self.assertIn(name, listed, name + " is not in the manifest")
         by_path = {entry["path"].split("assets/fixtures/", 1)[1]: entry for entry in manifest["fixtures"]}
         self.assertEqual(by_path["sdef-skin.pmx"]["serves"], "14")
         self.assertEqual(by_path["append-translate.pmx"]["serves"], "C3")
         self.assertEqual(by_path["deform-after-physics.pmx"]["serves"], "C5")
         self.assertEqual(by_path["ik-toggle-on.vmd"]["serves"], "16")
         for name in NEW_PMX + NEW_VMD:
-            self.assertTrue(by_path[name]["purpose"], name + " 没有用途说明")
-            self.assertTrue(by_path[name]["notes"], name + " 没有备注（采集的人要照着读）")
+            self.assertTrue(by_path[name]["purpose"], name + " has no purpose description")
+            self.assertTrue(by_path[name]["notes"], name + " has no notes (the collector has to be able to read them)")
 
     def test_our_reader_accepts_every_new_file(self):
         if not os.path.isfile(MMDM):

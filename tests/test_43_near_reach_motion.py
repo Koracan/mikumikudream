@@ -58,7 +58,7 @@ def sha256_of(data):
 
 
 def parse_pmx_bones(data, wanted):
-    assert data[:4] == b"PMX ", "不是 PMX 文件"
+    assert data[:4] == b"PMX ", "not a PMX file"
     setting_count = data[8]
     encoding = data[9]
     additional_uv = data[10]
@@ -96,7 +96,7 @@ def parse_pmx_bones(data, wanted):
         elif skin_type == 3:
             off += bone_index_size * 2 + 4 + 36
         else:
-            raise AssertionError("未知的蒙皮类型 %d" % skin_type)
+            raise AssertionError("unknown skinning type %d" % skin_type)
         off += 4
 
     index_count = int.from_bytes(data[off:off + 4], "little")
@@ -157,12 +157,12 @@ def parse_pmx_bones(data, wanted):
         if name in wanted:
             found[name] = (float(origin[0]), float(origin[1]), float(origin[2]))
     missing = [name for name in wanted if name not in found]
-    assert not missing, "这份 PMX 里没有这些骨：%r（共 %d 根骨）" % (missing, len(names))
+    assert not missing, "this PMX does not have these bones: %r (%d bones in total)" % (missing, len(names))
     return found
 
 
 def parse_vmd(data):
-    assert data[:25].startswith(b"Vocaloid Motion Data"), "不是 VMD 文件"
+    assert data[:25].startswith(b"Vocaloid Motion Data"), "not a VMD file"
     model_name = data[30:50].split(b"\x00")[0].decode("cp932", "replace")
     off = 50
     bone_count = int.from_bytes(data[off:off + 4], "little")
@@ -224,42 +224,43 @@ def motion_problems(vmd, hip, ik, l1, l2, ik_bone, last_frame=LAST_FRAME):
     problems = []
     counts = vmd["counts"]
     if counts["morph"] != 0:
-        problems.append("形态段非空（%d 键）：本份只该有骨键" % counts["morph"])
+        problems.append("the morph segment is not empty (%d keys): this one should only carry bone keys" % counts["morph"])
     if counts["camera"] != 0:
-        problems.append("相机段非空（%d 键）：模型动作里不许有相机帧 —— 真实 MMD 会读不到它后面的段"
-                        % counts["camera"])
+        problems.append("the camera segment is not empty (%d keys): a model motion must not carry camera frames -- "
+                        "the real MMD will not read the segments behind it" % counts["camera"])
     if counts["light"] != 0:
-        problems.append("光照段非空（%d 键）：本份不该带光照" % counts["light"])
+        problems.append("the light segment is not empty (%d keys): this one should not carry lights" % counts["light"])
     if counts["shadow"] != 0:
-        problems.append("自阴影段非空（%d 键）：本份不该带自阴影" % counts["shadow"])
+        problems.append("the self-shadow segment is not empty (%d keys): this one should not carry self-shadows" % counts["shadow"])
     if counts["ik"] != 0:
-        problems.append("IK 段非空（%d 键）：本份要判的是**模型自带 IK** 的解算结果，写 IK 段等于把"
-                        "「MMD 理不理 IK 开关轨」这个未决问题混进来" % counts["ik"])
+        problems.append("the IK segment is not empty (%d keys): what this one judges is the **IK built into the "
+                        "model**, so writing an IK segment mixes in the open question of whether MMD honours "
+                        "the IK enable track" % counts["ik"])
     if vmd["consumed"] != vmd["total"]:
-        problems.append("按段结构读到的字节 %d ≠ 文件长度 %d（段计数与字节不符）"
-                        % (vmd["consumed"], vmd["total"]))
+        problems.append("the bytes read by the segment structure %d != the file length %d (the segment counts do "
+                        "not agree with the bytes)" % (vmd["consumed"], vmd["total"]))
 
     keys = vmd["bone_keys"]
     frames = [key["frame"] for key in keys]
     if len(keys) != last_frame + 1:
-        problems.append("骨键 %d 条 ≠ %d 条（帧 0..%d 每帧一条）"
+        problems.append("bone keys %d != %d (one per frame for frames 0..%d)"
                         % (len(keys), last_frame + 1, last_frame))
     if sorted(frames) != list(range(last_frame + 1)):
-        problems.append("骨键的帧号不是 0..%d 各一次" % last_frame)
+        problems.append("the frame numbers of the bone keys are not 0..%d once each" % last_frame)
     wrong_name = sorted({key["name"] for key in keys if key["name"] != ik_bone})
     if wrong_name:
-        problems.append("有骨键打在别的骨上：%r（本份只该动 %r）" % (wrong_name, ik_bone))
+        problems.append("some bone keys landed on another bone: %r (this one should only move %r)" % (wrong_name, ik_bone))
 
     length = l1 + l2
     if length <= 0.0:
-        problems.append("骨长算出来是 0（几何没读到？L1=%.9f L2=%.9f）" % (l1, l2))
+        problems.append("the bone length works out to 0 (was the geometry read? L1=%.9f L2=%.9f)" % (l1, l2))
         return problems
 
     unit = expected_direction()
     by_frame = {}
     for key in keys:
         if key["frame"] in by_frame:
-            problems.append("帧 %d 上有两条键" % key["frame"])
+            problems.append("frame %d carries two keys" % key["frame"])
         by_frame[key["frame"]] = key
 
     deltas = set()
@@ -270,29 +271,29 @@ def motion_problems(vmd, hip, ik, l1, l2, ik_bone, last_frame=LAST_FRAME):
             continue
         rotation = key["rotation"]
         if any(abs(a - b) > 1e-6 for a, b in zip(rotation, (0.0, 0.0, 0.0, 1.0))):
-            problems.append("帧 %d 的旋转不是单位四元数（我们扫的是目标**位置**，不是姿态）：%r"
-                            % (frame, rotation))
+            problems.append("the rotation of frame %d is not the identity quaternion (we scan the target **position**, "
+                            "not the pose): %r" % (frame, rotation))
         target = tuple(ik[i] + float(key["position"][i]) for i in range(3))
         delta = tuple(target[i] - hip[i] for i in range(3))
         d = math.sqrt(sum(component * component for component in delta))
         ratio = d / length
         want = expected_ratio(frame)
         if abs(ratio - want) > TOL_RATIO:
-            problems.append("帧 %d 的 d/L = %.6f ≠ 排程 %.6f（d=%.6f，L=%.6f）"
+            problems.append("frame %d d/L = %.6f != the schedule %.6f (d=%.6f, L=%.6f)"
                             % (frame, ratio, want, d, length))
         if d > 1e-9:
             cos_angle = sum(component * unit[i] for i, component in enumerate(delta)) / d
             if abs(cos_angle - 1.0) > TOL_DIR:
-                problems.append("帧 %d 的目标方向不是 u（cos = %.9f）—— 两份/逐帧之间唯一该变的"
-                                "是 d/L，方向必须一致" % (frame, cos_angle))
+                problems.append("the target direction of frame %d is not u (cos = %.9f) -- between the two files / frame "
+                                "by frame only d/L is allowed to change, the direction has to agree" % (frame, cos_angle))
         if previous is not None and ratio + 1e-9 < previous:
-            problems.append("帧 %d 的 d/L 比上一帧小（%.6f < %.6f）：排程是单调不减的"
-                            % (frame, ratio, previous))
+            problems.append("the d/L of frame %d is smaller than the one of the previous frame (%.6f < %.6f): the "
+                            "schedule is monotonically non-decreasing" % (frame, ratio, previous))
         previous = ratio
         deltas.add(round(ratio - want, 9))
     nonzero = sorted(step for step in deltas if abs(step) > 1e-7)
     if nonzero:
-        problems.append("排程自洽性：逐帧 d/L 与规格的偏差出现了非零值 %r" % nonzero)
+        problems.append("schedule self-consistency: the per-frame d/L deviation from the spec has a non-zero value %r" % nonzero)
     return problems
 
 
@@ -309,7 +310,7 @@ def offset_scaled(data, target_frame, factor):
             continue
         scaled = struct.pack("<3f", *[factor * value for value in key["position"]])
         return _replace(data, key["offset"] + 19, scaled)
-    raise AssertionError("副本里没有帧 %d 的键" % target_frame)
+    raise AssertionError("the copy has no key for frame %d" % target_frame)
 
 
 def rotation_non_identity(data, target_frame):
@@ -320,12 +321,12 @@ def rotation_non_identity(data, target_frame):
         half = math.radians(30.0) / 2.0
         return _replace(data, key["offset"] + 31,
                         struct.pack("<4f", math.sin(half), 0.0, 0.0, math.cos(half)))
-    raise AssertionError("副本里没有帧 %d 的键" % target_frame)
+    raise AssertionError("the copy has no key for frame %d" % target_frame)
 
 
 def add_ik_key(data, name):
     vmd = parse_vmd(data)
-    assert vmd["counts"]["ik"] == 0, "先决条件：原件的 IK 段必须是空的"
+    assert vmd["counts"]["ik"] == 0, "precondition: the IK segment of the original must be empty"
     at = vmd["ik_count_offset"]
     mutated = _replace(data, at, struct.pack("<I", 1))
     record = struct.pack("<I", 0) + b"\x01" + struct.pack("<I", 1)
@@ -335,7 +336,7 @@ def add_ik_key(data, name):
 
 def add_camera_key(data):
     vmd = parse_vmd(data)
-    assert vmd["counts"]["camera"] == 0, "先决条件：原件的相机段必须是空的"
+    assert vmd["counts"]["camera"] == 0, "precondition: the camera segment of the original must be empty"
     at = vmd["camera_count_offset"]
     camera_key = struct.pack("<I", 0) + struct.pack("<3f", 0.0, 0.0, 0.0)
     camera_key += struct.pack("<3f", 0.0, 0.0, 0.0) + struct.pack("<I", 30)
@@ -370,15 +371,15 @@ class NearReachMotionTest(unittest.TestCase):
 
     def test_a_repo_asset_motion_sweeps_0_60_to_0_96(self):
         problems = self._problems(self.motion_a, "a")
-        print("[t43] A 动作 %s" % MOTION_A)
-        print("[t43] A 几何：L1=%.9f L2=%.9f L=%.9f 链根=%r 目标骨原点=%r"
+        print("[t43] motion A %s" % MOTION_A)
+        print("[t43] geometry A: L1=%.9f L2=%.9f L=%.9f chain root=%r target bone origin=%r"
               % (self.l1_a, self.l2_a, self.l1_a + self.l2_a, self.hip_a, self.ik_a))
-        print("[t43] A 段计数 = %r" % (self.vmd_a["counts"],))
+        print("[t43] A segment counts = %r" % (self.vmd_a["counts"],))
         for frame in (0, 30, 60, 90, 120):
             key = next(key for key in self.vmd_a["bone_keys"] if key["frame"] == frame)
             target = tuple(self.ik_a[i] + float(key["position"][i]) for i in range(3))
             d = distance3(self.hip_a, target)
-            print("[t43]   f=%3d 目标=%r d=%.7f d/L=%.6f（排程 %.6f）"
+            print("[t43]   f=%3d target=%r d=%.7f d/L=%.6f (schedule %.6f)"
                   % (frame, tuple(round(v, 6) for v in target), d, d / (self.l1_a + self.l2_a),
                      expected_ratio(frame)))
         self.assertEqual([], problems)
@@ -396,29 +397,29 @@ class NearReachMotionTest(unittest.TestCase):
             for i in range(3):
                 want = anchor_b[i] + scale * (float(by_frame_a[frame][i]) - anchor_a[i])
                 self.assertAlmostEqual(want, float(by_frame_b[frame][i]), places=5,
-                                       msg="帧 %d 的第 %d 个分量：两份不是同一条 d/L 排程"
-                                           % (frame, i))
+                                       msg="component %d of frame %d: the two files are not on the same d/L schedule"
+                                           % (i, frame))
         for frame in (0, 60, 120):
             key = next(key for key in self.vmd_b["bone_keys"] if key["frame"] == frame)
             target = tuple(self.ik_b[i] + float(key["position"][i]) for i in range(3))
             d = distance3(self.hip_b, target)
-            print("[t43] B f=%3d d=%.7f d/L=%.6f（排程 %.6f）"
+            print("[t43] B f=%3d d=%.7f d/L=%.6f (schedule %.6f)"
                   % (frame, d, d / (self.l1_b + self.l2_b), expected_ratio(frame)))
-        print("[t43] B 段计数 = %r；缩放 L_B/L_A = %.6f" % (self.vmd_b["counts"], scale))
+        print("[t43] B segment counts = %r / scale L_B/L_A = %.6f" % (self.vmd_b["counts"], scale))
         self.assertEqual([], problems)
 
     def test_b_geometry_constants_match_the_model_when_it_is_on_this_machine(self):
         ground = load_ground_truth()
         path = ground.miku_path()
         if path is None:
-            print("[t43][NOTE] 这份模型不在本机 ⇒ **没有**复读冻结的几何常量（主判据不受影响）。")
-            print("[t43][NOTE] 找过的候选（按查找顺序）：")
+            print("[t43][NOTE] the model is not on this machine => the frozen geometry constants are **not** cross-read (the main criterion is unaffected).")
+            print("[t43][NOTE] the candidates that were looked at (in lookup order):")
             for label, candidate in ground.miku_candidates():
                 print("[t43][NOTE]   %s -> %s%s"
-                      % (label, candidate, "(存在)" if os.path.isfile(candidate) else "(不存在)"))
-            print("[t43][NOTE] 取回命令：去 %s 下载，解压到 <repo>/.dsh/tda/（最终路径 = "
-                  "<repo>/.dsh/tda/miku.pmx）。" % ground.MIKU_DOWNLOAD_URL)
-            print("[t43][NOTE] 冻结的常量仍然钉着 B 那份动作的字节，只是无法与模型互核。")
+                      % (label, candidate, "(exists)" if os.path.isfile(candidate) else "(missing)"))
+            print("[t43][NOTE] how to get it: download from %s, unpack it into <repo>/.dsh/tda/ (the final path = "
+                  "<repo>/.dsh/tda/miku.pmx)." % ground.MIKU_DOWNLOAD_URL)
+            print("[t43][NOTE] the frozen constants still pin the bytes of motion B, they just cannot be cross-read against the model.")
             return
         self.assertEqual(MIKU_MODEL_SHA256, sha256_of(read_bytes(path)),
                          "the model on this machine is not the one ticket 42/43 recorded (the sha256 does not match)")
@@ -426,9 +427,9 @@ class NearReachMotionTest(unittest.TestCase):
         for name in sorted(MIKU_GEOMETRY):
             for i in range(3):
                 self.assertAlmostEqual(MIKU_GEOMETRY[name][i], origins[name][i], places=6,
-                                       msg="%s 的第 %d 个分量：冻结的常量与本机模型不一致"
-                                           % (name, i))
-        print("[t43] 本机模型的四个静置原点与冻结常量一致：%s" % path)
+                                       msg="component %d of %s: the frozen constants do not agree with the model on this machine"
+                                           % (i, name))
+        print("[t43] the four rest origins of the local model agree with the frozen constants: %s" % path)
 
     def test_manifest_accounts_for_both_motions(self):
         manifest = json.loads(read_bytes(MANIFEST).decode("utf-8"))
@@ -436,10 +437,10 @@ class NearReachMotionTest(unittest.TestCase):
                    for entry in manifest["fixtures"]}
         for name, data in (("single-leg-ik-near-reach.vmd", self.motion_a),
                            ("miku-leg-ik-near-reach.vmd", self.motion_b)):
-            self.assertIn(name, entries, "manifest 里没有 " + name)
+            self.assertIn(name, entries, "the manifest has no " + name)
             entry = entries[name]
             self.assertEqual("vmd", entry["kind"], name)
-            self.assertEqual("", entry["pollution"], name + " 是新样机，不许写 pollution")
+            self.assertEqual("", entry["pollution"], name + " is a new fixture and must not carry pollution")
             self.assertEqual("model_motion", entry["vmd_kind"], name)
             self.assertEqual(["bone"], entry["tracks"], name)
             self.assertEqual("none", entry["measures"], name)
@@ -449,21 +450,21 @@ class NearReachMotionTest(unittest.TestCase):
             self.assertEqual([], entry["key_frames"]["camera"], name)
             self.assertEqual([], entry["key_frames"]["ik"], name)
             self.assertEqual(sha256_of(data), entry["sha256"],
-                             name + " 的 manifest sha256 与实际字节不一致")
-            self.assertTrue(entry["purpose"], name + " 没有用途说明")
-            self.assertTrue(entry["notes"], name + " 没有备注")
+                             name + " manifest sha256 does not match the actual bytes")
+            self.assertTrue(entry["purpose"], name + " has no purpose text")
+            self.assertTrue(entry["notes"], name + " has no notes")
         for name in ("single-leg-ik-near-reach.pmx", "miku-leg-ik-near-reach.pmx"):
-            self.assertNotIn(name, entries, name + " 不该存在（两份都复用既有/外部模型）")
+            self.assertNotIn(name, entries, name + " must not exist (both files reuse an existing / external model)")
 
     def test_red_when_one_frame_goes_out_of_reach(self):
         for side, data in (("a", self.motion_a), ("b", self.motion_b)):
             mutated = offset_scaled(data, 120, 1.2)
             self.assertNotEqual(data, mutated, "the copy was not modified -- this counter-evidence tested nothing")
             problems = self._problems(mutated, side)
-            self.assertTrue(problems, "出界之后判据没红（%s 那一份）" % side)
+            self.assertTrue(problems, "after going out of reach the criterion did not go red (the %s one)" % side)
             joined = " ".join(problems)
-            self.assertIn("帧 120", joined)
-            print("[t43] 反证 A（%s 侧帧 120 出界）红：%s" % (side, joined.split("；")[0]))
+            self.assertIn("frame 120", joined)
+            print("[t43] counter-evidence A (frame 120 out of reach on the %s side) red: %s" % (side, joined.split(";")[0]))
 
     def test_red_when_one_frame_is_zeroed(self):
         mutated = offset_scaled(self.motion_a, 60, 0.0)
@@ -471,8 +472,8 @@ class NearReachMotionTest(unittest.TestCase):
         problems = self._problems(mutated, "a")
         self.assertTrue(problems, "after zeroing it the criterion did not go red")
         joined = " ".join(problems)
-        self.assertIn("帧 60", joined)
-        print("[t43] 反证 B（帧 60 归零）红：%s" % joined.split("；")[0])
+        self.assertIn("frame 60", joined)
+        print("[t43] counter-evidence B (frame 60 zeroed) red: %s" % joined.split(";")[0])
 
     def test_red_when_one_rotation_is_not_identity(self):
         mutated = rotation_non_identity(self.motion_a, 30)
@@ -480,8 +481,8 @@ class NearReachMotionTest(unittest.TestCase):
         problems = self._problems(mutated, "a")
         self.assertTrue(problems, "the non-identity rotation did not turn the criterion red")
         joined = " ".join(problems)
-        self.assertIn("旋转", joined)
-        print("[t43] 反证 C（帧 30 旋转非单位）红：%s" % joined.split("；")[0])
+        self.assertIn("rotation", joined)
+        print("[t43] counter-evidence C (the rotation of frame 30 is not the identity) red: %s" % joined.split(";")[0])
 
     def test_red_when_an_ik_key_is_added(self):
         mutated = add_ik_key(self.motion_a, IK_BONE)
@@ -491,8 +492,8 @@ class NearReachMotionTest(unittest.TestCase):
         problems = self._problems(mutated, "a")
         self.assertTrue(problems, "adding the IK keys did not go red")
         joined = " ".join(problems)
-        self.assertIn("IK 段非空", joined)
-        print("[t43] 反证 D（补一条 IK 键）红：%s" % joined.split("；")[0])
+        self.assertIn("the IK segment is not empty", joined)
+        print("[t43] counter-evidence D (one IK key added) red: %s" % joined.split(";")[0])
 
     def test_red_when_a_camera_key_is_added(self):
         mutated = add_camera_key(self.motion_a)
@@ -502,8 +503,8 @@ class NearReachMotionTest(unittest.TestCase):
         problems = self._problems(mutated, "a")
         self.assertTrue(problems, "adding the camera keys did not go red")
         joined = " ".join(problems)
-        self.assertIn("相机段非空", joined)
-        print("[t43] 反证 E（补一条相机键）红：%s" % joined.split("；")[0])
+        self.assertIn("the camera segment is not empty", joined)
+        print("[t43] counter-evidence E (one camera key added) red: %s" % joined.split(";")[0])
 
 
 if __name__ == "__main__":

@@ -152,12 +152,12 @@ def catalog_line_ending_problems(raw):
     """行尾必须是纯 LF（那个目录自己的 .gitattributes 这么说）：混进一个 CR 就点名。"""
     problems = []
     if b"\r" in raw:
-        problems.append("检出字节里有 %d 个 CR：规则是 eol=lf，混进 CR 会让「解析出的条数」"
-                        "随 core.autocrlf 变" % raw.count(b"\r"))
+        problems.append("the checked-out bytes hold %d CR: the rule is eol=lf, a CR mixed in makes "
+                        "the parsed row count change with core.autocrlf" % raw.count(b"\r"))
     if not raw.endswith(b"\n"):
-        problems.append("文件没有以换行收尾")
+        problems.append("the file does not end with a newline")
     if raw.endswith(b"\n\n"):
-        problems.append("文件尾部多了一个空行")
+        problems.append("the file ends with one blank line too many")
     return problems
 
 
@@ -422,7 +422,7 @@ def i18n_blocks(proc):
         elif tip and current:
             blocks[current]["tips"][tip.group("name")] = tip.group("text")
     if not blocks:
-        raise AssertionError("探针没有打出 [I18N] 读数：\n%s\n%s"
+        raise AssertionError("the probe printed no [I18N] readings:\n%s\n%s"
                              % (proc.stdout[-4000:], proc.stderr[-2000:]))
     return blocks
 
@@ -469,22 +469,22 @@ class CatalogFileTest(unittest.TestCase):
             with open(crlf, "rb") as handle:
                 problems = catalog_line_ending_problems(handle.read())
             self.assertEqual(1, len(problems),
-                             "反证：同一份内容落成 CRLF 之后，行尾检查必须红：%s" % problems)
+                             "counter-evidence: the line-ending check has to go red once the same content is written as CRLF: %s" % problems)
         problems = []
         for number, key, lang, value, count in self.rows:
             if count != 3:
-                problems.append("第 %d 行有 %d 个字段（要 3 个：key<TAB>lang<TAB>text）" % (number, count))
+                problems.append("line %d has %d fields (it has to have 3: key<TAB>lang<TAB>text)" % (number, count))
             if not KEY_CHARSET.match(key):
-                problems.append("第 %d 行的 key %r 不合形状（只许 A-Za-z0-9_.-）" % (number, key))
+                problems.append("line %d: the key %r does not have the right shape (only A-Za-z0-9_.- is allowed)" % (number, key))
             if not lang or not lang.isascii() or not lang.islower():
-                problems.append("第 %d 行的语言码 %r 不像语言码（小写 ASCII）" % (number, lang))
+                problems.append("line %d: the language code %r does not look like a language code (lowercase ASCII)" % (number, lang))
             if not value.strip():
-                problems.append("第 %d 行的文本是空的（空文本会让 tr() 回落，而回落是另一件事）" % number)
-            for char, why in (("\t", "TAB"), ("\n", "换行"), ('"', "双引号")):
+                problems.append("the text on line %d is empty (empty text makes tr() fall back, and falling back is another thing)" % number)
+            for char, why in (("\t", "TAB"), ("\n", "newline"), ('"', "double quote")):
                 if char in value:
-                    problems.append("第 %d 行的文本里有%s：目录是逐行的、探针读数也是逐行的"
-                                    "（双引号是那一行的引号）" % (number, why))
-        self.assertEqual([], problems, "目录里有坏行：\n" + "\n".join(problems))
+                    problems.append("the text on line %d holds a %s: the catalog is line by line and the probe readings are line by line"
+                                    " (the double quote is the quote of that line)" % (number, why))
+        self.assertEqual([], problems, "the catalog has bad lines:\n" + "\n".join(problems))
         order = [(key, lang) for _n, key, lang, _v, _c in self.rows]
         self.assertEqual(sorted(order), order,
                          "the lines of the catalog are not ordered by (key, language): the same content would lay itself out as two different byte sequences")
@@ -499,14 +499,16 @@ class CatalogFileTest(unittest.TestCase):
         without_rows = sorted(set(CODE_LANGUAGES) - in_catalog)
         unknown = sorted(in_catalog - set(CODE_LANGUAGES))
         self.assertEqual([], without_rows,
-                         "代码认得而目录里一行都没有的语言：那种语言下 tr() 只会回落英文，"
-                         "而打包器会以为它存在（会生成一份回落到英文的 README）：%s" % without_rows)
+                         "a language the code knows but the catalog has no row for: under that language tr() only falls back to "
+                         "English, while the packager would think it exists (it would ship a README that falls "
+                         "back to English): %s" % without_rows)
         self.assertEqual([], unknown,
-                         "目录里有而代码不认得的语言：那一列谁也读不到（打包器却会为它生成一份 README）：%s"
+                         "a language the catalog has but the code does not know: nobody can read that column (yet the packager "
+                          "would ship a README for it): %s"
                          % unknown)
         for code in CODE_LANGUAGES:
             self.assertTrue(any(key == "language." + code for key, _lang in self.table),
-                            "language.%s 那一条不在目录里：状态栏那一格就报不出自己在用哪种语言" % code)
+                            "the language.%s entry is not in the catalog: then the status bar cell cannot report which language it is using" % code)
 
     def test_dropping_one_key_names_it_and_a_dropped_english_row_names_it(self):
         """反证：目录少一整条 key（两行）时「缺英文默认」那一族不该误伤别的 key；
@@ -515,12 +517,12 @@ class CatalogFileTest(unittest.TestCase):
             trimmed = {(key, lang): value for (key, lang), value in self.table.items()
                        if key != victim}
             self.assertEqual([], sorted(keys_without_english(trimmed)),
-                             "删掉 %s 的两行之后，剩下的每一条都还带英文默认行：%s"
+                             "after deleting the two rows of %s, every remaining entry still carries its English default row: %s"
                              % (victim, sorted(keys_without_english(trimmed))))
         zh_only = {(key, lang): value for (key, lang), value in self.table.items()
                    if not (key == "dock.help" and lang == "en")}
         self.assertEqual(["dock.help"], sorted(keys_without_english(zh_only)),
-                         "只删掉 dock.help 的英文默认行时，点名的必须正是它：%s"
+                         "when only the English default row of dock.help is deleted, the one named must be exactly it: %s"
                          % sorted(keys_without_english(zh_only)))
 
     def test_the_catalog_path_carries_its_own_line_ending_rule(self):
@@ -539,8 +541,8 @@ class CatalogFileTest(unittest.TestCase):
 
         here = attrs(CATALOG_REL)
         self.assertEqual("set", here.get("text"),
-                         "目录的 text 属性不是 set：它没有「确定行尾」这条保证：%s" % here)
-        self.assertEqual("lf", here.get("eol"), "目录的行尾规则不是 eol=lf：%s" % here)
+                         "the text attribute of the catalog is not set: it has no deterministic-line-endings guarantee: %s" % here)
+        self.assertEqual("lf", here.get("eol"), "the line-ending rule of the catalog is not eol=lf: %s" % here)
         # 对照臂（两个，都不赊过当前哪一棵树的规则写法）：
         #  ① 仓库根不能有 .gitattributes：一条根通配会让**每个**路径都报 set，
         #    这条 git 检查就没法区分「规则落在目录自己身边」与「没规则」（ADR-0016：不做仓库根通配）。
@@ -562,10 +564,10 @@ class CatalogFileTest(unittest.TestCase):
                                      errors="replace").stdout
         finally:
             shutil.rmtree(probe, ignore_errors=True)
-        self.assertIn("set", inside, "对照树里有规则的那一边应该报 set：%s" % inside)
+        self.assertIn("set", inside, "the side of the control tree that does have the rule has to report set: %s" % inside)
         self.assertIn("lf", inside, inside)
         self.assertIn("unspecified", sibling,
-                      "对照树里没规则的那一边应该报 unspecified：%s" % sibling)
+                      "the side of the control tree that has no rule has to report unspecified: %s" % sibling)
 
 
 class KeySetTest(unittest.TestCase):
@@ -592,16 +594,16 @@ class KeySetTest(unittest.TestCase):
         present = catalog_keys(self.table)
         missing, extra = key_set_verdict(asked, present)
         self.assertEqual([], missing,
-                         "代码要而目录里没有的 key（tr() 会把它们渲染成 key 本身）：%s" % missing)
+                         "keys the code asks for and the catalog does not have (tr() renders the key itself for them): %s" % missing)
         self.assertEqual([], extra,
-                         "目录里有而没有任何调用点的 key（没人用的条目：删掉或用起来）：%s" % extra)
+                         "keys in the catalog that no call site asks for (unused entries: delete them or use them): %s" % extra)
         self.assertEqual(describe_key_set(asked, present),
                          "key 集合双向相等（%d 个 key）" % len(asked), "only when both directions are empty does it pass")
         self.assertGreaterEqual(len(asked), 70,
-                                "取到的 key 太少（%d 个）：扫描或动作/分量清单读空了，这条判据会变成空转"
+                                "too few keys were picked up (%d): the scan or the action/component list came back empty, this criterion would spin idle"
                                 % len(asked))
         self.assertEqual(len(self.action_names), 16,
-                         "探针报的动作数变了（%d）：动作与状态提示两族的 key 是从它们长出来的"
+                         "the number of actions the probe reports changed (%d): the keys of the action and action_tip families grow out of them"
                          % len(self.action_names))
         self.assertEqual(sorted(self.component_names),
                          sorted(["px", "py", "pz", "rx", "ry", "rz", "rw"]),
@@ -615,9 +617,9 @@ class KeySetTest(unittest.TestCase):
             trimmed = {key for key in present if key != victim}
             missing, extra = key_set_verdict(asked, trimmed)
             self.assertEqual([victim], missing,
-                             "目录删掉 %s 之后，这条判定没有点名它（missing=%s extra=%s）"
+                             "after deleting %s from the catalog, this verdict did not name it (missing=%s extra=%s)"
                              % (victim, missing, extra))
-            self.assertEqual([], extra, "只删 %s 不该产生「没人要」的方向" % victim)
+            self.assertEqual([], extra, "deleting only %s must not produce an 'nobody asks' direction" % victim)
 
     def test_a_missing_language_row_is_a_separate_verdict(self):
         """少一整行语言（key 还在）时，key 集合那条判据**不会**红 —— 这是它的边界，不是它的漏洞。"""
@@ -625,10 +627,10 @@ class KeySetTest(unittest.TestCase):
         without_en_row = {(key, lang) for key, lang in self.table
                           if not (key == "dock.help" and lang == "en")}
         missing, extra = key_set_verdict(asked, {key for key, _lang in without_en_row})
-        self.assertEqual([], missing, "少一行语言时 key 仍在集合里（这条判据不管这一半）：%s" % missing)
+        self.assertEqual([], missing, "when one language row is missing the key is still in the set (this criterion does not own that half): %s" % missing)
         self.assertEqual([], extra, extra)
         self.assertEqual(["dock.help"], sorted(keys_without_english(without_en_row)),
-                         "少掉 en 行的那一条要在这里被点名：%s"
+                         "the entry that lost its en row has to be named here: %s"
                          % sorted(keys_without_english(without_en_row)))
 
 
@@ -640,10 +642,10 @@ class LiteralScanTest(unittest.TestCase):
         missing = sorted(set(found) - set(SCAN_FILES))
         stale = sorted(set(SCAN_FILES) - set(found))
         self.assertEqual([], missing,
-                         "这些文件装着界面文本调用点却没有被扫到（判据 2 的文件集要跟着代码走）：%s"
+                         "these files hold interface-text call sites but were not scanned (the file set of criterion 2 has to follow the code): %s"
                          % missing)
         self.assertEqual([], stale,
-                         "集合里这些文件不再有界面文本调用点了（要么删掉，要么这一条判据已经空转）：%s"
+                         "the files in the set no longer have interface-text call sites (either delete them or this criterion is already spinning idle): %s"
                          % stale)
 
     def test_no_ui_text_site_carries_an_unexempted_cjk_literal(self):
@@ -659,12 +661,11 @@ class LiteralScanTest(unittest.TestCase):
         declared = {(rel, site, literal) for rel, site, literal, _why in EXEMPT_UI_TEXT}
         unexempted = sorted(set(found) - declared)
         self.assertEqual([], unexempted,
-                         "这些调用点上的中文字面量既没走 tr()、也不在豁免清单里（内联字面量对 "
-                         "key 集合那条判据完全隐形）：\n"
+                         "the CJK literals at those call sites neither go through tr() nor are on the exemption list (an inline literal is completely invisible to the key-set criterion):\n"
                          + "\n".join("%s [%s] %r" % row for row in unexempted))
         stale = sorted(declared - set(found))
         self.assertEqual([], stale,
-                         "豁免清单里有几条已经不成立了（那句话被路由走了或删了）：\n"
+                         "some entries of the exemption list no longer hold (the sentence was routed away or deleted):\n"
                          + "\n".join("%s [%s] %r" % row for row in stale))
 
     def test_the_exempt_list_is_empty(self):
@@ -673,7 +674,7 @@ class LiteralScanTest(unittest.TestCase):
         self.assertEqual((), EXEMPT_UI_TEXT,
                          "the exemption list is not empty: interface copy must not stay in the code. If a sentence really has to stay, first turn the criterion that pins it into a stable reading (objectName / boolean / key name / count) or into a read from the catalog, and write the reason down here.")
         for rel, site, literal, why in EXEMPT_UI_TEXT:
-            self.assertTrue(str(why).strip(), "%s [%s] %r：豁免没有写理由" % (rel, site, literal))
+            self.assertTrue(str(why).strip(), "%s [%s] %r: the exemption has no reason written down" % (rel, site, literal))
 
     def test_the_scan_is_not_scanning_nothing(self):
         """反证 / 防空洞：扫描器必须真的扫到了调用点、真的剥掉了注释、真的看得见字面量。"""
@@ -683,13 +684,13 @@ class LiteralScanTest(unittest.TestCase):
             body = strip_comments(read_text(os.path.join(ROOT, rel)))
             sites += len(site_regions(body))
             spans = comment_spans(os.path.join(ROOT, rel))
-            self.assertGreater(spans, 0, "%s 里一条注释都没有：剥注释那一步成了空转" % rel)
+            self.assertGreater(spans, 0, "%s has not a single comment: the comment-stripping step is spinning idle" % rel)
             stripped += spans
         self.assertGreaterEqual(sites, MIN_SITES,
-                                "只扫到 %d 个调用点（下界 %d）：调用点清单与这些文件对不上了"
+                                "only %d call sites were scanned (lower bound %d): the call-site list no longer matches these files"
                                 % (sites, MIN_SITES))
         self.assertGreaterEqual(stripped, MIN_STRIPPED_COMMENTS,
-                                "这些文件里只剥掉了 %d 个字符的注释（下界 %d）：剥注释几乎没干活"
+                                "only %d characters of comments were stripped out of these files (lower bound %d): comment stripping did almost nothing"
                                 % (stripped, MIN_STRIPPED_COMMENTS))
         with tempfile.TemporaryDirectory() as tmp:
             sample = os.path.join(tmp, "panel.cpp")
@@ -699,11 +700,11 @@ class LiteralScanTest(unittest.TestCase):
                              '          label->setText(QString::fromUtf8("面板：还没有会话"));\n'
                              '          progress->setFormat(QString::fromUtf8("导出 %v 帧")); }\n')
             hits = cjk_literal_offenders(sample)
-            self.assertEqual(2, len(hits), "注入的中文字面量没被扫出来：%r" % hits)
+            self.assertEqual(2, len(hits), "the injected CJK literals were not picked up: %r" % hits)
             self.assertEqual([("setText", "面板：还没有会话"), ("setFormat", "导出 %v 帧")],
                              [(site, literal) for _line, site, literal in hits])
             self.assertEqual([3, 4], [line for line, _site, _literal in hits],
-                             "红的话要点名行号：%r" % (hits,))
+                             "when it goes red it has to name the line numbers: %r" % (hits,))
 
 class LanguageSelectionTest(unittest.TestCase):
     """回落链与「点一下换语言」的行为判据：读的都是**活控件**的文本。"""
@@ -716,16 +717,16 @@ class LanguageSelectionTest(unittest.TestCase):
     def probe(self, **env_overrides):
         proc = run_probe(**env_overrides)
         self.assertEqual(proc.returncode, 0,
-                         "探针必须绿（rc=0）：换语言不许改变任何别的结论\n%s" % probe_blob(proc))
-        self.assertNotIn("[FAIL]", proc.stdout, "探针自己判红了：\n%s" % proc.stdout)
+                         "the probe has to be green (rc=0): switching the language must not change any other conclusion\n%s" % probe_blob(proc))
+        self.assertNotIn("[FAIL]", proc.stdout, "the probe judged itself red:\n%s" % proc.stdout)
         return proc, i18n_blocks(proc)
 
     def loaded(self, **env_overrides):
         proc, blocks = self.probe(**env_overrides)
         head = blocks["window i18n"]["head"]
-        self.assertEqual("loaded", head["catalog"], "这次注入下目录应当读得到：%s" % describe(blocks["window i18n"]))
-        self.assertEqual("0", head["skipped"], "目录里有坏行：%s" % describe(blocks["window i18n"]))
-        self.assertEqual("", head["notice"], "目录读到了却还在点名没读到：%s" % describe(blocks["window i18n"]))
+        self.assertEqual("loaded", head["catalog"], "under this injection the catalog has to be readable: %s" % describe(blocks["window i18n"]))
+        self.assertEqual("0", head["skipped"], "the catalog has bad lines: %s" % describe(blocks["window i18n"]))
+        self.assertEqual("", head["notice"], "it read the catalog and still names that it did not: %s" % describe(blocks["window i18n"]))
         return proc, blocks["window i18n"]
 
     def test_the_default_language_is_the_one_the_system_locale_asks_for(self):
@@ -734,42 +735,42 @@ class LanguageSelectionTest(unittest.TestCase):
         locale = head["locale"]
         wanted = "zh" if locale.lower().startswith("zh") else "en"
         self.assertEqual(wanted, head["language"],
-                         "默认语言没有跟着系统区域走：locale=%s 期望 language=%s，实际 %s"
+                         "the default language did not follow the system locale: locale=%s expected language=%s, got %s"
                          % (locale, wanted, head["language"]))
         self.assertEqual(locale, head["requested"],
-                         "没有点名语言时，「按系统区域」那一格报的就该是系统区域本身：%s" % describe(block))
+                         "when no language is asked for, the 'by system locale' cell has to report the system locale itself: %s" % describe(block))
         base = locale.split("_")[0].split("-")[0]
         if base in CODE_LANGUAGES:
             self.assertEqual("", head["fallback"],
-                             "系统区域本来就认得出来，不该再点名回落理由：%s" % describe(block))
+                             "the system locale is recognizable anyway, it must not name a fallback reason: %s" % describe(block))
         else:
             self.assertIn(locale, head["fallback"],
-                          "系统区域认不出来时，落英文要说清是因为哪个区域认不出：%s" % describe(block))
+                          "when the system locale is not recognizable, falling back to English has to say which locale is not: %s" % describe(block))
 
     def assert_renders_column(self, case, block, code, action_names):
         titles = block["titles"]
-        case.assertEqual(code, block["head"]["language"], "语言没切过去：%s" % describe(block))
+        case.assertEqual(code, block["head"]["language"], "the language did not switch over: %s" % describe(block))
         case.assertEqual(text_of(case.table, "window.title", code), titles["window_title"],
-                         "窗口标题不是目录里 %s 那一列：%s" % (code, describe(block)))
+                         "the window title is not the %s column of the catalog: %s" % (code, describe(block)))
         case.assertEqual([text_of(case.table, "menu." + name, code) for name in
                           ("file", "edit", "view", "help")],
                          titles["menu_titles"].split(","),
-                         "菜单标题不是目录里 %s 那一列：%s" % (code, describe(block)))
+                         "the menu titles are not the %s column of the catalog: %s" % (code, describe(block)))
         case.assertEqual([text_of(case.table, "dock." + name, code) for name in
                           ("outliner", "properties", "help")],
                          titles["docks"].split("|"),
-                         "面板标题不是目录里 %s 那一列：%s" % (code, describe(block)))
+                         "the dock titles are not the %s column of the catalog: %s" % (code, describe(block)))
         case.assertEqual(status_label_expected(case.table, code), titles["status_label"],
-                         "状态栏那一格没说是哪一种语言：%s" % describe(block))
+                         "the status bar cell does not say which language it is: %s" % describe(block))
         for name, shown in zip(action_names, titles["action_labels"].split("|")):
             wanted = text_of(case.table, "action." + key_suffix(name, ACTION_PREFIX), code)
             case.assertEqual(wanted, shown,
-                             "动作 %s 的文本不是目录里 %s 那一列：%r != %r"
+                             "the text of action %s is not the %s column of the catalog: %r != %r"
                              % (name, code, shown, wanted))
         for name, shown in block["tips"].items():
             wanted = text_of(case.table, "action_tip." + key_suffix(name, ACTION_PREFIX), code)
             case.assertEqual(wanted, shown,
-                             "动作 %s 的状态提示不是目录里 %s 那一列：%r != %r"
+                             "the status tip of action %s is not the %s column of the catalog: %r != %r"
                              % (name, code, shown, wanted))
 
     def test_each_requested_language_renders_that_column(self):
@@ -783,27 +784,27 @@ class LanguageSelectionTest(unittest.TestCase):
             proc, block = self.loaded(**env_for(code))
             panels = block["panels"]
             self.assertEqual(text_of(self.table, "timeline.no_session", code), panels["timeline_data"],
-                             "时间轴那一格不是目录里 %s 那一列：%r" % (code, panels["timeline_data"]))
+                             "the timeline cell is not the %s column of the catalog: %r" % (code, panels["timeline_data"]))
             self.assertEqual(text_of(self.table, "prop.no_session", code), panels["properties_state"],
-                             "属性面板那一格不是目录里 %s 那一列：%r" % (code, panels["properties_state"]))
+                             "the properties-panel cell is not the %s column of the catalog: %r" % (code, panels["properties_state"]))
             tip_row = text_of(self.table, "timeline.play_tooltip", code)
             interval = "".join(char for char in panels["timeline_play_tip"] if char.isdigit())
             self.assertEqual(tip_row.replace("%1", interval), panels["timeline_play_tip"],
-                             "播放按钮的悬浮提示不是目录里 %s 那一列：%r"
+                             "the tooltip of the play button is not the %s column of the catalog: %r"
                              % (code, panels["timeline_play_tip"]))
             self.assertEqual(text_of(self.table, "export.progress.tooltip", code),
                              panels["progress_tip"],
-                             "进度条那一格的悬浮提示不是目录里 %s 那一列：%r"
+                             "the tooltip of the progress cell is not the %s column of the catalog: %r"
                              % (code, panels["progress_tip"]))
             # 播放按钮与「没有会话」那两格也走目录（它们不再是豁免：判据改判稳定读数了）。
             self.assertEqual(text_of(self.table, "timeline.play", code), panels["timeline_play"],
-                             "播放按钮的文本不是目录里 %s 那一列：%r" % (code, panels["timeline_play"]))
+                             "the text of the play button is not the %s column of the catalog: %r" % (code, panels["timeline_play"]))
             self.assertEqual(text_of(self.table, "timeline.no_session_short", code),
                              panels["timeline_frame"],
-                             "时间轴帧号那一格不是目录里 %s 那一列：%r"
+                             "the timeline frame-number cell is not the %s column of the catalog: %r"
                              % (code, panels["timeline_frame"]))
             self.assertIn("no session yet", panels["properties_pose"],
-                          "位姿那一行装的是会话自己的诊断（pose.problem），不是界面文案：%r"
+                          "the pose line carries the session's own diagnosis (pose.problem), not interface copy: %r"
                           % panels["properties_pose"])
 
     def test_the_rendered_panels_follow_the_session_with_a_model_loaded(self):
@@ -811,32 +812,32 @@ class LanguageSelectionTest(unittest.TestCase):
         for code in ("zh", "en"):
             proc = run_probe(ops=("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION),
                              **env_for(code))
-            self.assertEqual(proc.returncode, 0, "探针必须绿：\n%s" % probe_blob(proc))
+            self.assertEqual(proc.returncode, 0, "the probe has to be green:\n%s" % probe_blob(proc))
             block = i18n_blocks(proc)["window i18n after-ops"]
             panels = block["panels"]
             wanted_frame = text_of(self.table, "timeline.frame", code)
             self.assertIn("帧" if code == "zh" else "Frame", wanted_frame,
-                          "目录里 timeline.frame 的形状变了：%r" % wanted_frame)
+                          "the shape of timeline.frame in the catalog changed: %r" % wanted_frame)
             self.assertTrue(panels["timeline_frame"].startswith(
                 wanted_frame.split("%")[0].strip()),
-                "有会话时帧号那一格不是目录里 %s 那一列：%r" % (code, panels["timeline_frame"]))
+                "with a session loaded, the frame-number cell is not the %s column of the catalog: %r" % (code, panels["timeline_frame"]))
             self.assertTrue(panels["timeline_data"].startswith(
                 text_of(self.table, "timeline.data", code).split("%")[0].strip()),
-                "有会话时数据那一行不是目录里 %s 那一列：%r" % (code, panels["timeline_data"]))
+                "with a session loaded, the data line is not the %s column of the catalog: %r" % (code, panels["timeline_data"]))
             self.assertEqual(text_of(self.table, "outliner.row.model", code), panels["outliner_kind"],
-                             "大纲第一行的类型不是目录里 %s 那一列：%r" % (code, panels["outliner_kind"]))
+                             "the kind of the first outliner row is not the %s column of the catalog: %r" % (code, panels["outliner_kind"]))
             self.assertTrue(panels["properties_state"].startswith(
                 text_of(self.table, "prop.state.model", code).split("%")[0].strip()),
-                "属性面板的状态行不是目录里 %s 那一列：%r" % (code, panels["properties_state"]))
+                "the status line of the properties panel is not the %s column of the catalog: %r" % (code, panels["properties_state"]))
 
     def test_the_language_in_use_is_visible_in_the_window(self):
         for code, name in (("zh", text_of(self.table, "language.zh", "zh")),
                            ("en", text_of(self.table, "language.en", "en"))):
             _proc, block = self.loaded(**env_for(code))
             self.assertIn(name, block["titles"]["status_label"],
-                          "状态栏那一格（活控件的文本）里看不出用的是哪一种语言：%s" % describe(block))
+                          "the status bar cell (the text of the live widget) does not show which language is in use: %s" % describe(block))
             self.assertTrue(block["titles"]["status_label"].strip(),
-                            "语言指示不许渲染成空白：%r" % block["titles"]["status_label"])
+                            "the language indication must not render blank: %r" % block["titles"]["status_label"])
 
     def test_the_menu_titles_are_chinese_under_the_chinese_locale(self):
         """菜单栏的四个标题现在是真正的中文；那 12 条判据改判 objectName（它们不判措辞）。"""
@@ -844,17 +845,17 @@ class LanguageSelectionTest(unittest.TestCase):
         self.assertEqual(",".join(text_of(self.table, "menu." + name, "zh")
                                   for name in ("file", "edit", "view", "help")),
                          block["titles"]["menu_titles"],
-                         "中文下菜单标题不是目录里 zh 那一列：%s" % describe(block))
+                         "under the Chinese locale the menu titles are not the zh column of the catalog: %s" % describe(block))
         _proc2, english = self.loaded(**env_for("en"))
         self.assertEqual("File,Edit,View,Help", english["titles"]["menu_titles"],
-                         "英文下菜单标题不是目录里 en 那一列：%s" % describe(english))
+                         "under the English locale the menu titles are not the en column of the catalog: %s" % describe(english))
 
     def test_a_language_without_a_translation_falls_back_to_english(self):
         proc, block = self.loaded(**env_for("fr"))
         self.assertEqual("en", block["head"]["language"],
-                         "目录里没有 fr 那一列时必须落到英文：%s" % describe(block))
+                         "when the catalog has no fr column it has to fall back to English: %s" % describe(block))
         self.assertIn("fr", block["head"]["fallback"],
-                      "落到英文要说清是因为什么：%s" % describe(block))
+                      "falling back to English has to say why: %s" % describe(block))
         self.assert_renders_column(self, block, "en", action_names_of(proc))
 
     def test_a_missing_catalog_is_visible_and_still_renders(self):
@@ -863,25 +864,25 @@ class LanguageSelectionTest(unittest.TestCase):
         block = i18n_blocks(proc)["window i18n"]
         head, titles, panels = block["head"], block["titles"], block["panels"]
         self.assertEqual(proc.returncode, 0,
-                         "没有语言目录时窗口不许崩（rc 必须还是 0）：\n%s" % probe_blob(proc))
-        self.assertEqual("missing", head["catalog"], "目录明明读不到却报 loaded：%s" % describe(block))
-        self.assertEqual("0", head["entries"], "没读到目录却有条目：%s" % describe(block))
-        self.assertIn("catalog", head["notice"], "缺目录这件事必须看得见：%s" % describe(block))
+                         "without a language catalog the window must not crash (the rc still has to be 0):\n%s" % probe_blob(proc))
+        self.assertEqual("missing", head["catalog"], "it cannot read the catalog and still reports loaded: %s" % describe(block))
+        self.assertEqual("0", head["entries"], "it did not read the catalog and still has entries: %s" % describe(block))
+        self.assertIn("catalog", head["notice"], "the missing catalog has to be visible: %s" % describe(block))
         self.assertIn("no-such-catalog.tsv", head["notice"],
-                      "缺目录那句话要点名试过哪一条：%s" % describe(block))
+                      "the sentence about the missing catalog has to name which path it tried: %s" % describe(block))
         self.assertIn(head["notice"], titles["status_label"],
-                      "状态栏那一格也要看得见（活控件读数）：%s" % describe(block))
+                      "the status bar cell has to show it too (the live widget reading): %s" % describe(block))
         self.assertEqual("window.title", titles["window_title"],
-                         "目录读不到时窗口标题该渲染 key 本身（不许空白）：%s" % describe(block))
+                         "when the catalog cannot be read, the window title has to render the key itself (not blank): %s" % describe(block))
         self.assertEqual("menu.file,menu.edit,menu.view,menu.help", titles["menu_titles"],
-                         "目录读不到时菜单标题该渲染 key 本身：%s" % describe(block))
+                         "when the catalog cannot be read, the menu titles have to render the keys themselves: %s" % describe(block))
         for field in ("window_title", "menu_titles", "docks", "status_label", "action_labels"):
-            self.assertTrue(titles[field].strip(), "%s 渲染成了空白" % field)
+            self.assertTrue(titles[field].strip(), "%s rendered blank" % field)
         for name, shown in block["tips"].items():
             self.assertEqual("action_tip." + key_suffix(name, ACTION_PREFIX), shown,
-                             "目录读不到时状态提示该渲染 key 本身：%r" % shown)
+                             "when the catalog cannot be read, the status tip has to render the key itself: %r" % shown)
         self.assertEqual("timeline.no_session", panels["timeline_data"],
-                         "目录读不到时时间轴那一格该渲染 key 本身：%r" % panels["timeline_data"])
+                         "when the catalog cannot be read, the timeline cell has to render the key itself: %r" % panels["timeline_data"])
 
     def test_a_key_missing_from_the_catalog_renders_the_key_itself(self):
         os.makedirs(TMP, exist_ok=True)
@@ -891,45 +892,45 @@ class LanguageSelectionTest(unittest.TestCase):
             everything = handle.readlines()
         kept = [line for line in everything if not line.startswith(victim + "\t")]
         self.assertEqual(len(everything) - 2, len(kept),
-                         "自检失败：%s 在目录里应当正好两行（zh / en），实际删掉了 %d 行"
+                         "self-check failed: %s has to be exactly two rows in the catalog (zh / en), %d rows were deleted"
                          % (victim, len(everything) - len(kept)))
         with open(trimmed, "w", encoding="utf-8", newline="\n") as handle:
             handle.writelines(kept)
         _proc, block = self.loaded(**env_for("en", trimmed))
         docks = block["titles"]["docks"].split("|")
         self.assertEqual(victim, docks[2],
-                         "目录里删掉 %s 之后，面板标题该渲染 key 本身而不是空白：%s" % (victim, docks))
+                         "after deleting %s from the catalog, the dock title has to render the key itself instead of blank: %s" % (victim, docks))
         self.assertEqual([text_of(self.table, "dock." + name, "en") for name in ("outliner", "properties")],
-                         docks[:2], "只删一个 key 不该动另外两个面板：%s" % docks)
+                         docks[:2], "deleting one key must not move the other two docks: %s" % docks)
         self.assertEqual(str(len(self.table) - 2), block["head"]["entries"],
-                         "删掉 %s 的两行之后目录的条目数应该少 2：%s" % (victim, describe(block)))
+                         "after deleting the two rows of %s the entry count of the catalog has to drop by 2: %s" % (victim, describe(block)))
 
     def test_clicking_the_language_cell_repaints_with_no_restart(self):
         """状态栏那一格点一下就换语言：同一进程里，窗口标题 / 菜单 / 面板标题 / 动作文本全变。"""
         proc, blocks = self.probe(**env_for("zh", clicks=1))
         self.assertIn("window i18n after-clicks clicks=1", blocks,
-                      "点过之后探针应当打出第二段读数（after-clicks）：%s" % sorted(blocks))
+                      "after the click the probe has to print a second block of readings (after-clicks): %s" % sorted(blocks))
         before = blocks["window i18n"]
         after = blocks["window i18n after-clicks clicks=1"]
-        self.assertEqual("zh", before["head"]["language"], "点之前应当是中文：%s" % describe(before))
+        self.assertEqual("zh", before["head"]["language"], "before the click it has to be Chinese: %s" % describe(before))
         self.assertEqual("en", after["head"]["language"],
-                         "点一下之后应当是英文（同一个进程，不许重启）：%s" % describe(after))
+                         "after one click it has to be English (the same process, no restart allowed): %s" % describe(after))
         # window_title 是品牌名，两列相同，它不会变；菜单标题现在会变（zh ⇄ en）。
         for field in ("menu_titles", "docks", "status_label", "action_labels"):
             self.assertNotEqual(before["titles"][field], after["titles"][field],
-                                "点一下之后 %s 没有变：改语言要立刻看得到" % field)
+                                "%s did not change after one click: switching the language has to be visible at once" % field)
         self.assertEqual(status_label_expected(self.table, "en"), after["titles"]["status_label"],
-                         "点过之后状态栏那一格没有跟着重画：%s" % describe(after))
+                         "the status bar cell did not repaint after the click: %s" % describe(after))
         self.assert_renders_column(self, after, "en", list(before["tips"]))
         self.assertEqual(text_of(self.table, "export.progress.tooltip", "en"),
                          after["panels"]["progress_tip"],
-                         "点过之后进度条的悬浮提示没有跟着重画：%r" % after["panels"]["progress_tip"])
+                         "the progress-bar tooltip did not repaint after the click: %r" % after["panels"]["progress_tip"])
         self.assertNotEqual(before["panels"]["timeline_data"], after["panels"]["timeline_data"],
-                            "点过之后时间轴那一格没有跟着重画：%r" % after["panels"]["timeline_data"])
+                            "the timeline cell did not repaint after the click: %r" % after["panels"]["timeline_data"])
         proc2, blocks2 = self.probe(**env_for("zh", clicks=2))
         back = blocks2["window i18n after-clicks clicks=2"]
         self.assertEqual("zh", back["head"]["language"],
-                         "点两下应当回到中文：%s" % describe(back))
+                         "after two clicks it has to be back to Chinese: %s" % describe(back))
         self.assertEqual(proc.returncode, proc2.returncode,
                          "clicking a language must not change the conclusion of the probe (the two rc must be the same)")
 
@@ -937,10 +938,10 @@ class LanguageSelectionTest(unittest.TestCase):
         """反证：那一格必须真的是个按钮（不是标签），且点击走的是 set_language 那条公共路。"""
         _proc, block = self.loaded(**env_for("zh"))
         self.assertIn("语言：", block["titles"]["status_label"],
-                      "状态栏那一格没有说出现在用的是哪一种语言：%s" % describe(block))
+                      "the status bar cell does not say which language is in use now: %s" % describe(block))
         _proc2, blocks = self.probe(**env_for("zh", clicks=1))
         self.assertIn("Language:", blocks["window i18n after-clicks clicks=1"]["titles"]["status_label"],
-                      "点一下之后那一格没有换成另一种语言的说法：%s"
+                      "after one click that cell did not switch to the wording of the other language: %s"
                       % describe(blocks["window i18n after-clicks clicks=1"]))
 
 

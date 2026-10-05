@@ -87,7 +87,7 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
         self.assertIn("VERDICT : 逐字节一致，未打补丁", out)
         self.assertIn("[OK] 参考源", out)
         found = re.search(r"sha256  : ([0-9a-f]{64})（pin ([0-9a-f]{64})）", out)
-        self.assertTrue(found, "要把实测 sha256 与 pin 一起打出来：\n" + out)
+        self.assertTrue(found, "the measured sha256 has to be printed next to the pin:\n" + out)
         self.assertEqual(found.group(1), found.group(2), "the measured value and the pin must be equal character by character")
         self.assertEqual(len(found.group(1)), 64, "a sha256 is 64 hexadecimal characters")
 
@@ -106,8 +106,8 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
         for name, ref in ((NANOEM, "nanoem"), (BULLET, "bullet"), (ALEMBIC, "alembic"),
                           (SABA, "saba-harness")):
             text = read(os.path.join(TOOLS, name))
-            self.assertIn("--fetch", text, "%s 没有 --fetch" % name)
-            self.assertIn("import vendor_refs", text, "%s 没有走共享的取回实现" % name)
+            self.assertIn("--fetch", text, "%s has no --fetch" % name)
+            self.assertIn("import vendor_refs", text, "%s does not go through the shared fetch implementation" % name)
             self.assertIn("vendor_refs.", text)
         self.assertIn("def fetch_nanoem", read(os.path.join(TOOLS, "vendor_refs.py")))
         self.assertIn("def fetch_bullet", read(os.path.join(TOOLS, "vendor_refs.py")))
@@ -126,7 +126,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         os.makedirs(os.path.join(vendor, "src"), exist_ok=True)
         proc = run_script(BULLET, fake, vendor)
         out = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "sha256 不符却绿了：\n" + out)
+        self.assertNotEqual(proc.returncode, 0, "the sha256 does not match yet it went green:\n" + out)
         self.assertIn("tarball sha256 不是", out)
         self.assertIn("VERDICT : 有", out)
         self.assertIn("[FAIL]", out)
@@ -148,7 +148,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         proc = subprocess.run([PY, script, ref, vendor], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=900, cwd=ROOT)
         out = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "pin 改掉了却还是绿的（那 pin 就是摆设）：\n" + out)
+        self.assertNotEqual(proc.returncode, 0, "the pin was changed yet it is still green (then the pin is decoration):\n" + out)
         self.assertIn("[FAIL]", out)
         self.assertIn("git archive 失败", out)
 
@@ -169,7 +169,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         proc = subprocess.run([PY, script, ref, vendor], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=900, cwd=ROOT)
         out = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "pin 改掉了却还是绿的：\n" + out)
+        self.assertNotEqual(proc.returncode, 0, "the pin was changed yet it is still green:\n" + out)
         self.assertIn("tarball sha256 不是", out)
         self.assertIn("f" * 63, out)
         self.assertIn("99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3", out)
@@ -187,7 +187,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
             handle.write(bytes(data))
         proc = run_script(NANOEM, ref, tree)
         out = proc.stdout + proc.stderr
-        self.assertNotEqual(proc.returncode, 0, "改了一个字节却还是绿的：\n" + out)
+        self.assertNotEqual(proc.returncode, 0, "one byte was changed yet it is still green:\n" + out)
         self.assertIn("DIFFER  vendor/nanoem/nanoem.h", out)
         self.assertIn("VERDICT : 有 1 处不一致", out)
 
@@ -202,7 +202,7 @@ class VendorLocatorSkipContractTest(unittest.TestCase):
                     text = str(caught.exception)
                     self.assertIn("candidates searched", text)
                     for _label, path in vendor_refs.vendor_candidates(lonely):
-                        self.assertIn(path, text, "skip 理由里少了候选路径：%s" % path)
+                        self.assertIn(path, text, "the skip reason is missing a candidate path: %s" % path)
                     self.assertIn("mise run fetch_vendor_refs", text, "the skip reason must carry the fetch-back command")
 
     def test_an_explicit_vendor_dir_that_does_not_exist_is_red(self):
@@ -228,8 +228,9 @@ class VendorLocatorSkipContractTest(unittest.TestCase):
     def test_pointing_at_the_real_vendor_root_is_green(self):
         resolved = vendor_refs.vendor_site()
         if not resolved.found:
-            self.skipTest("vendor 参考源整体不在本机（要的四份：nanoem / bullet / alembic / imath）。"
-                          "取回命令：%s；saba-harness 单独取：%s。%s"
+            self.skipTest("none of the vendor reference sources are on this machine (the four it needs: "
+                          "nanoem / bullet / alembic / imath). Fetch-back command: %s; saba-harness is fetched "
+                          "separately: %s. %s"
                           % (vendor_refs.FETCH_COMMAND, vendor_refs.FETCH_COMMANDS["saba-harness"],
                              resolved.describe()))
         with env(vendor_refs.VENDOR_DIR_ENV, resolved.root):

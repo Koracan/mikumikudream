@@ -173,7 +173,7 @@ def read_group(name, path=GROUP_DECLARATION):
             start = index
             break
     if start is None:
-        raise AssertionError("参数组 %s 在 %s 里没有声明" % (name, path))
+        raise AssertionError("the parameter group %s is not declared in %s" % (name, path))
     params = []
     for line in lines[start + 1:]:
         if line.strip() == "};":
@@ -213,7 +213,7 @@ def block_after(text, heading):
     """那一段标题之后的行（到第一个空行为止）。"""
     lines = text.split("\n")
     if heading not in lines:
-        raise AssertionError("stdout 里没有 %r 那一段：%s" % (heading, text[:2000]))
+        raise AssertionError("stdout has no %r section: %s" % (heading, text[:2000]))
     at = lines.index(heading)
     out = []
     for line in lines[at + 1:]:
@@ -229,11 +229,11 @@ def listed_entries(help_stdout):
     for line in block_after(help_stdout, LIST_HEADING):
         match = LIST_ROW.match(line)
         if match is None:
-            raise AssertionError("清单里有一行不是「入口名 + 一句人话」：%r（清单：%s"
+            raise AssertionError("a line of the list is not 'entry name + one sentence of prose': %r (list: %s"
                                  % (line, "\n".join(block_after(help_stdout, LIST_HEADING))))
         name = match.group("name")
         if name in out:
-            raise AssertionError("入口 %r 在清单里出现了两次" % name)
+            raise AssertionError("the entry %r appears twice in the list" % name)
         out[name] = match.group("summary") or ""
     return out
 
@@ -246,7 +246,7 @@ def rendered_params(entry_help):
         if match is None:
             if line.strip() == "(none)" and not out:
                 return []
-            raise AssertionError("参数表里有一行不是「参数名 …」：%r" % line)
+            raise AssertionError("a line of the parameter table is not 'parameter name ...': %r" % line)
         out.append(match.group("name")[2:])
     return out
 
@@ -257,28 +257,29 @@ def set_problems(wanted, got, what):
     extra = sorted(set(got) - set(wanted))
     problems = []
     if missing:
-        problems.append("%s：声明里有而渲染没有的：%s" % (what, missing))
+        problems.append("%s: declared but not rendered: %s" % (what, missing))
     if extra:
-        problems.append("%s：渲染里有而声明没有的：%s" % (what, extra))
+        problems.append("%s: rendered but not declared: %s" % (what, extra))
     return problems
 
 
 def same_run_problem(left, right, left_name, right_name):
     """两条命令行逐字比：不一致时点名第一行不同的行与两个值。"""
     if left.returncode != right.returncode:
-        return "%s 的退出码是 %d，%s 的是 %d" % (left_name, left.returncode, right_name,
+        return "the exit code of %s is %d, the one of %s is %d" % (left_name, left.returncode, right_name,
                                                right.returncode)
     if left.stdout == right.stdout and left.stderr == right.stderr:
         return None
     expected = (left.stdout or "").split("\n")
     actual = (right.stdout or "").split("\n")
     for number in range(max(len(expected), len(actual))):
-        first = expected[number] if number < len(expected) else "<没有这一行>"
-        second = actual[number] if number < len(actual) else "<没有这一行>"
+        first = expected[number] if number < len(expected) else "<no such line>"
+        second = actual[number] if number < len(actual) else "<no such line>"
         if first != second:
-            return ("%s 与 %s 的输出不是同一份：第 %d 行起就漂了 —— %r vs %r"
+            return ("the output of %s and of %s is not the same: it drifts from line %d on -- %r vs %r"
                     % (left_name, right_name, number + 1, first[:200], second[:200]))
-    return ("%s 与 %s 的 stdout 逐字相同但 stderr 不同（stdout %d / %d 字节）"
+    return ("the stdout of %s and of %s is word for word identical but the stderr differs"
+            " (stdout %d / %d bytes)"
             % (left_name, right_name, len(left.stdout or ""), len(right.stdout or "")))
 
 
@@ -341,7 +342,7 @@ def derived_graph(path):
                           capture_output=True, text=True, encoding="utf-8", errors="replace",
                           timeout=600, cwd=ROOT)
     if proc.returncode != 0 or not os.path.isfile(path):
-        raise AssertionError("造不出那份约束图（rc=%d）：%s" % (proc.returncode, text_of(proc)))
+        raise AssertionError("cannot produce that constraint graph (rc=%d): %s" % (proc.returncode, text_of(proc)))
     return path
 
 
@@ -422,44 +423,47 @@ class TheEntryListIsTheDeclaredVisibleSetTest(unittest.TestCase):
         problems = []
         for name in sorted(set(EXPECTED_VISIBILITY) | set(got)):
             if name not in got:
-                problems.append("%s：契约里有的入口，声明表里没有" % name)
+                problems.append("%s: an entry the contract has, missing from the declaration table" % name)
             elif name not in EXPECTED_VISIBILITY:
-                problems.append("%s：声明表里多出来的入口（要么写进契约并给理由，要么删掉）" % name)
+                problems.append("%s: an extra entry in the declaration table (either write it into the contract"
+                                " with a reason, or delete it)" % name)
             elif got[name] != EXPECTED_VISIBILITY[name]:
-                problems.append("%s：可见性是 %r，契约要的是 %r"
+                problems.append("%s: the visibility is %r, the contract wants %r"
                                 % (name, got[name], EXPECTED_VISIBILITY[name]))
-        self.assertFalse(problems, "入口名 / 可见性这一份划分与契约不符：%s" % problems)
+        self.assertFalse(problems, "the partition of entry names / visibility does not match the contract: %s" % problems)
 
     def test_the_list_is_exactly_the_declared_visible_set(self):
         problems = set_problems(self.visible_set(self.declared), set(self.listed),
-                                "入口清单（每个可见入口都得在里面，每个内部入口都不许在里面）")
+                                "the entry list (every visible entry has to be in it, no internal entry may be)")
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_one_line_per_entry_and_each_line_carries_one_sentence(self):
         for name, summary in sorted(self.listed.items()):
-            self.assertTrue(summary.strip(), "入口 %r 那一行没有人话（名字 + 一句用户语义）" % name)
+            self.assertTrue(summary.strip(), "the line of the entry %r carries no prose (a name + one sentence of user-facing meaning)" % name)
             self.assertLessEqual(len(summary.encode("utf-8")), 160,
-                                 "入口 %r 那一行太长：它要是一屏能读完的那一句人话" % name)
+                                 "the line of the entry %r is too long: it has to be the one sentence of prose that fits on one screen" % name)
 
     def test_every_listed_entry_renders_its_own_parameter_table(self):
         for name in sorted(self.listed):
             proc = run_gui("--help", name)
             self.assertEqual(proc.returncode, 0,
-                             "清单里的入口 %r 连 --help 都渲染不出来：%s" % (name, text_of(proc)))
+                             "the entry %r in the list cannot even render its --help: %s" % (name, text_of(proc)))
 
     def test_the_reading_is_not_vacuous(self):
         self.assertGreaterEqual(len(self.declared), 4,
-                                "声明表里只读到 %d 个入口：扫描没跟上代码，这条判据会变成空转"
+                                "only %d entries were read from the declaration table: the scan did not keep up with the code,"
+                                " this criterion would become vacuous"
                                 % len(self.declared))
         self.assertGreaterEqual(len(self.listed), 2,
-                                "清单里只读到 %d 个入口：渲染读空了，这条判据会变成空转" % len(self.listed))
+                                "only %d entries were read from the list: the rendering read nothing, this criterion would"
+                                " become vacuous" % len(self.listed))
 
     def test_dropping_one_entry_from_the_list_is_red_and_names_it(self):
         visible = self.visible_set(self.declared)
         for victim in sorted(self.listed):
             trimmed = {name: text for name, text in self.listed.items() if name != victim}
-            problems = set_problems(visible, set(trimmed), "入口清单（摘掉 %r 之后）" % victim)
-            self.assertTrue(problems, "把入口 %r 从清单里摘掉之后这条判定还是绿的 ⇒ 它是空转的" % victim)
+            problems = set_problems(visible, set(trimmed), "the entry list (after dropping %r)" % victim)
+            self.assertTrue(problems, "after dropping the entry %r from the list this verdict is still green => it is vacuous" % victim)
             self.assertIn(victim, " ".join(problems))
 
 
@@ -480,14 +484,15 @@ class TheInternalEntriesAreCallableButNotListedTest(unittest.TestCase):
     def test_no_internal_entry_is_in_the_list(self):
         listed = [name for name, _params in self.internal if name in self.listed]
         self.assertEqual(listed, [],
-                         "内部入口出现在 --help 的清单里（它唯一的语义就是不进清单）：%s" % listed)
+                         "an internal entry appears in the --help list (its one meaning is not to be in the list): %s" % listed)
 
     def test_each_internal_entry_still_renders_its_own_parameter_table(self):
         for name, params in self.internal:
             proc = run_gui("--help", name)
             blob = text_of(proc)
-            self.assertEqual(proc.returncode, 0, "内部入口 %r 的 --help 必须渲染出来：%s" % (name, blob))
-            problems = set_problems(params, rendered_params(proc.stdout), "入口 %r 的参数表" % name)
+            self.assertEqual(proc.returncode, 0, "the --help of the internal entry %r must render: %s" % (name, blob))
+            problems = set_problems(params, rendered_params(proc.stdout),
+                                         "the parameter table of the entry %r" % name)
             self.assertEqual(problems, [], "%s" % problems)
 
     def test_each_internal_entry_still_runs_and_refuses_what_it_does_not_declare(self):
@@ -496,19 +501,20 @@ class TheInternalEntriesAreCallableButNotListedTest(unittest.TestCase):
             rm(product)
             ran = run_entry_with_declared(name, params, product)
             self.assertEqual(ran.returncode, 0,
-                             "内部入口 %r 仍要可被调用（验收器械靠它）：%s" % (name, text_of(ran)))
-            self.assertTrue(ran.stdout.strip(), "内部入口 %r 跑起来一个字都没说" % name)
+                             "the internal entry %r must still be callable (the acceptance instrument relies on it): %s"
+                             % (name, text_of(ran)))
+            self.assertTrue(ran.stdout.strip(), "the internal entry %r ran without saying a single word" % name)
             rm(product)   # 正控跑完留下的那份产物，不许被后面那些拒绝臂当成"留下了东西"
             for probe in INVENTED:
                 refused = run_gui(name, "--" + probe, "1")
                 blob = text_of(refused)
                 self.assertEqual(refused.returncode, 2,
-                                 "内部入口 %r 收下了它没声明的参数 %r：%s" % (name, probe, blob))
-                self.assertIn(probe, blob, "拒绝必须点名那个参数：%s" % blob)
+                                 "the internal entry %r accepted the parameter %r it does not declare: %s" % (name, probe, blob))
+                self.assertIn(probe, blob, "the refusal must name that parameter: %s" % blob)
                 self.assertEqual(refused.stdout, "",
-                                 "拒绝就是什么都没做：stdout 不许有半屏东西\n%s" % refused.stdout)
+                                 "the refusal did nothing at all: stdout must not have half a screen of text\n%s" % refused.stdout)
                 self.assertFalse(os.path.exists(product),
-                                 "内部入口被拒绝的那一次留下了产物：%s" % product)
+                                 "the refused run of the internal entry left a product behind: %s" % product)
 
 
 class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
@@ -524,22 +530,24 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
         #   与别的参数互斥的那几个不在样本命令行里（NOT_TOGETHER_WITH 逐个写了为什么），
         #   但它们仍然要在这里露一次面 —— 免得「忘了配」与「有意不给」分不出来。
         wanted = {param for _name, _visibility, params in self.declared for param in params}
-        problems = ["%s：没有样本值，也没有写为什么不给" % param
+        problems = ["%s: no sample value, and no reason written why it is not given" % param
                     for param in sorted(wanted - set(SAMPLE_VALUES) - set(NOT_TOGETHER_WITH))]
-        problems += ["%s：这份样本值/互斥说明已经没人声明了（要么删掉，要么写清它为什么还在）" % param
+        problems += ["%s: nobody declares this sample value / mutual-exclusion note any more (either delete it,"
+                     " or write why it is still there)" % param
                      for param in sorted((set(SAMPLE_VALUES) | set(NOT_TOGETHER_WITH)) - wanted)]
-        problems += ["%s：互斥说明没有理由" % param for param in sorted(NOT_TOGETHER_WITH)
+        problems += ["%s: the mutual-exclusion note has no reason" % param for param in sorted(NOT_TOGETHER_WITH)
                      if not NOT_TOGETHER_WITH[param].strip()]
-        self.assertEqual(problems, [], "样本值的完备性：%s" % problems)
+        self.assertEqual(problems, [], "the completeness of the sample values: %s" % problems)
 
     def test_the_rendered_set_equals_the_declared_set_for_every_entry(self):
         for name, visibility, params in self.declared:
             with self.subTest(entry=name):
                 proc = run_gui("--help", name)
                 blob = text_of(proc)
-                self.assertEqual(proc.returncode, 0, "--help %s 必须绿：%s" % (name, blob))
-                problems = set_problems(params, rendered_params(proc.stdout), "入口 %r 的参数表" % name)
-                self.assertFalse(problems, "%s（可见性 %s）" % (problems, visibility))
+                self.assertEqual(proc.returncode, 0, "--help %s must be green: %s" % (name, blob))
+                problems = set_problems(params, rendered_params(proc.stdout),
+                                         "the parameter table of the entry %r" % name)
+                self.assertFalse(problems, "%s (visibility %s)" % (problems, visibility))
 
     def test_both_spellings_of_the_second_stage_render_the_same_text(self):
         for name, _visibility, _params in self.declared:
@@ -549,7 +557,7 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
                 self.assertEqual(first.returncode, 0, text_of(first))
                 self.assertEqual(second.returncode, 0, text_of(second))
                 self.assertEqual(first.stdout, second.stdout,
-                                 "--help %s 与 %s --help 渲染的不是同一张表" % (name, name))
+                                 "--help %s and %s --help do not render the same table" % (name, name))
 
     def test_a_parameter_the_entry_does_not_declare_is_refused_with_its_name(self):
         declared = {name: set(params) for name, _visibility, params in self.declared}
@@ -569,13 +577,13 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
                     proc = run_gui(*argv)
                     blob = text_of(proc)
                     self.assertEqual(proc.returncode, 2,
-                                     "%r 不认 %r，却给了别的结论（rc=%d）：%s"
+                                     "%r does not know %r, yet gave another verdict (rc=%d): %s"
                                      % (name, probe, proc.returncode, blob))
-                    self.assertIn(probe, blob, "拒绝要点名那个参数 %r：%s" % (probe, blob))
+                    self.assertIn(probe, blob, "the refusal must name that parameter %r: %s" % (probe, blob))
                     self.assertEqual(proc.stdout, "",
-                                     "拒绝就是什么都没做：stdout 不许有半屏东西\n%s" % proc.stdout)
+                                     "the refusal did nothing at all: stdout must not have half a screen of text\n%s" % proc.stdout)
                     self.assertFalse(os.path.exists(product),
-                                     "被拒绝的那一次留下了产物：%s" % product)
+                                     "the refused run left a product behind: %s" % product)
 
     def test_the_declared_parameters_really_run_the_entry(self):
         for name, _visibility, params in self.declared:
@@ -586,24 +594,25 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
                 proc = run_entry_with_declared(name, params, product)
                 blob = text_of(proc)
                 self.assertEqual(proc.returncode, EXPECTED_RUN_EXIT.get(name, 0),
-                                 "%r 带着它自己声明的全部参数跑不起来（这一入口在这一台机器上"
-                                 "期望的退出码是 %d，理由见 EXPECTED_RUN_EXIT）：%s"
+                                 "%r cannot run with the full set of parameters it declares itself (the exit"
+                                 " code expected for this entry on this machine is %d, the reason is"
+                                 " in EXPECTED_RUN_EXIT): %s"
                                  % (name, EXPECTED_RUN_EXIT.get(name, 0), blob))
                 if name in EXPECTED_RUN_EXIT:
                     continue   # 这一档的判决在退出码里（见 EXPECTED_RUN_EXIT 写的理由），stdout 不作数
                 self.assertNotIn("[FAIL]", proc.stdout, blob)
-                self.assertTrue(proc.stdout.strip(), "%r 跑起来一个字都没说" % name)
+                self.assertTrue(proc.stdout.strip(), "%r ran without saying a single word" % name)
                 if name == "screenshot":
                     self.assertTrue(os.path.isfile(product),
-                                    "截图那一条路没落产物：%s" % blob)
+                                    "the screenshot path wrote no product: %s" % blob)
                     self.assertEqual(png_ihdr(product)[:2], (320, 240),
-                                     "产物不是按 --size 给的尺寸：%s" % blob)
+                                     "the product is not of the size given by --size: %s" % blob)
                 if name == "viewport_dump":
                     self.assertTrue(os.path.isfile(product),
-                                    "视口的数据路径没有落产物：%s" % blob)
+                                    "the viewport data path wrote no product: %s" % blob)
                     with open(product, "r", encoding="utf-8") as handle:
                         self.assertEqual(json.load(handle)["schema"], "mmdm_gui.viewport.dump/1",
-                                         "落下的那份不是视口的数据路径：%s" % blob)
+                                         "the file that landed is not the viewport data path: %s" % blob)
 
     def test_an_entry_that_needs_a_real_window_writes_nothing_when_it_refuses(self):
         #   要真窗口的入口在无头下判否（EXPECTED_RUN_EXIT 里写着为什么）：它不许顺手落下半份产物 ——
@@ -611,7 +620,7 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
         declared = {name: params for name, _visibility, params in self.declared}
         for name in sorted(EXPECTED_RUN_EXIT):
             with self.subTest(entry=name):
-                self.assertIn(name, declared, "要真窗口的入口 %r 不在声明表里" % name)
+                self.assertIn(name, declared, "the entry %r that needs a real window is not in the declaration table" % name)
                 product = tmp_path("real-window-%s.png" % name)
                 leftovers = [product, product + ".shot.png", product + ".shot-before.png"]
                 for path in leftovers:
@@ -619,10 +628,10 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
                 proc = run_entry_with_declared(name, declared[name], product)
                 blob = text_of(proc)
                 self.assertEqual(proc.returncode, EXPECTED_RUN_EXIT[name],
-                                 "%r 在无头下的退出码不是它该有的那一档：%s" % (name, blob))
-                self.assertTrue(blob.strip(), "%r 连一句话都没说就退了" % name)
+                                 "the exit code of %r headless is not the one it should have: %s" % (name, blob))
+                self.assertTrue(blob.strip(), "%r quit without saying a single sentence" % name)
                 for path in leftovers:
-                    self.assertFalse(os.path.exists(path), "%r 判否时留下了产物：%s" % (name, path))
+                    self.assertFalse(os.path.exists(path), "%r left a product behind although it judged no: %s" % (name, path))
 
     def test_leaving_a_parameter_out_uses_the_declared_default(self):
         #   --size 的默认值不是一句帮助里的字面量：不给它的时候产物就是那个尺寸。
@@ -632,7 +641,7 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
         proc = run_gui("screenshot", "--output", product)
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertTrue(os.path.isfile(product), "不给 --size 时截图没有落产物：%s" % blob)
+        self.assertTrue(os.path.isfile(product), "without --size the screenshot wrote no product: %s" % blob)
         self.assertEqual(png_ihdr(product)[:2], (1280, 800), blob)
 
     def test_dropping_one_parameter_from_the_rendered_table_is_red_and_names_it(self):
@@ -645,8 +654,8 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
             for victim in rendered:
                 trimmed = [item for item in rendered if item != victim]
                 problems = set_problems(params, trimmed,
-                                        "入口 %r 的参数表（摘掉 %r 之后）" % (name, victim))
-                self.assertTrue(problems, "摘掉 %r 之后双向判定还是绿的 ⇒ 它是空转的" % victim)
+                                        "the parameter table of the entry %r (after dropping %r)" % (name, victim))
+                self.assertTrue(problems, "after dropping %r the two-way verdict is still green => it is vacuous" % victim)
                 self.assertIn(victim, " ".join(problems))
 
     def test_inventing_one_parameter_in_the_rendered_table_is_red_and_names_it(self):
@@ -654,7 +663,7 @@ class TheEntryParameterTableIsTwoWayTest(unittest.TestCase):
             with self.subTest(entry=name):
                 proc = run_gui("--help", name)
                 extra = rendered_params(proc.stdout) + ["not_declared"]
-                problems = set_problems(params, extra, "入口 %r 的参数表（多渲染了一个）" % name)
+                problems = set_problems(params, extra, "the parameter table of the entry %r (one rendered too many)" % name)
                 self.assertTrue(problems, "after rendering one more parameter the two-way verdict is still green => it is vacuous")
                 self.assertIn("not_declared", " ".join(problems))
 
@@ -677,7 +686,7 @@ class TheEntryAndTheOldSpellingAreOneImplementationTest(unittest.TestCase):
                                            "mmdm_gui " + " ".join(old))
                 self.assertIsNone(problem, problem)
                 self.assertEqual(new_form.returncode, 0, text_of(new_form))
-                self.assertTrue(new_form.stdout.strip(), "%r 跑起来一个字都没说" % name)
+                self.assertTrue(new_form.stdout.strip(), "%r ran without saying a single word" % name)
 
     def test_the_screenshot_entry_and_the_old_screenshot_flag_are_one_implementation(self):
         #   两次跑写**同一个**路径（报告里印的就是那个路径，路径不同的话两次输出本来就该不同，
@@ -686,14 +695,14 @@ class TheEntryAndTheOldSpellingAreOneImplementationTest(unittest.TestCase):
         rm(product)
         new_form = run_gui("screenshot", "--output", product, "--size", "320x240")
         self.assertEqual(new_form.returncode, 0, text_of(new_form))
-        self.assertTrue(os.path.isfile(product), "新形态没有落产物：%s" % text_of(new_form))
+        self.assertTrue(os.path.isfile(product), "the new spelling wrote no product: %s" % text_of(new_form))
         with open(product, "rb") as handle:
             new_bytes = handle.read()
         self.assertEqual(png_ihdr(product)[:2], (320, 240), text_of(new_form))
         rm(product)
         old_form = run_gui("--screenshot", product, "--screenshot-size", "320x240")
         self.assertEqual(old_form.returncode, 0, text_of(old_form))
-        self.assertTrue(os.path.isfile(product), "旧拼写没有落产物：%s" % text_of(old_form))
+        self.assertTrue(os.path.isfile(product), "the old spelling wrote no product: %s" % text_of(old_form))
         with open(product, "rb") as handle:
             old_bytes = handle.read()
         problem = same_run_problem(new_form, old_form, "mmdm_gui screenshot", "mmdm_gui --screenshot")
@@ -706,9 +715,9 @@ class TheEntryAndTheOldSpellingAreOneImplementationTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         qt = [match.groupdict() for match in
               (QT_LINE.match(line.strip()) for line in proc.stdout.splitlines()) if match]
-        self.assertTrue(qt, "version 这一条路没有报 Qt 的 build / runtime：%s" % blob)
+        self.assertTrue(qt, "the version path did not report the Qt build / runtime: %s" % blob)
         self.assertEqual(qt[0]["build"], qt[0]["runtime"],
-                         "编译期与运行期的 Qt 不是同一份：%s" % qt[0])
+                         "the build-time and the run-time Qt are not the same one: %s" % qt[0])
         cli = subprocess.run([MMDM, "version"], capture_output=True, text=True,
                              encoding="utf-8", errors="replace", timeout=600, cwd=ROOT)
         self.assertEqual(cli.returncode, 0, text_of(cli))
@@ -718,13 +727,14 @@ class TheEntryAndTheOldSpellingAreOneImplementationTest(unittest.TestCase):
     def test_a_one_character_drift_between_the_two_spellings_would_be_red(self):
         new_form = run_gui("version")
         old_form = run_gui("--version")
-        self.assertIsNone(same_run_problem(new_form, old_form, "新形态", "旧拼写"),
+        self.assertIsNone(same_run_problem(new_form, old_form, "the new spelling", "the old spelling"),
                           "the control group (the two command lines are identical right now) is red to begin with => this verdict has no resolving power")
         drifted = subprocess.CompletedProcess(new_form.args, new_form.returncode,
                                               (new_form.stdout or "") + "x", new_form.stderr)
-        problem = same_run_problem(drifted, old_form, "新形态（多一个字节）", "旧拼写")
+        problem = same_run_problem(drifted, old_form, "the new spelling (one byte more)",
+                                 "the old spelling")
         self.assertIsNotNone(problem, "after the two command lines differ by one byte the criterion is still green => it is vacuous")
-        self.assertIn("不是同一份", problem)
+        self.assertIn("is not the same", problem)
 
 
 class TheOldFormsKeepWorkingTest(unittest.TestCase):
@@ -823,14 +833,14 @@ class TheRealWindowParametersAreStillCollectedTest(unittest.TestCase):
             wanted = sorted(p for p in params if p in NEEDS_A_REAL_WINDOW.get(name, ()))
             got = sorted(NEEDS_A_REAL_WINDOW.get(name, ()))
             with self.subTest(entry=name):
-                problems = set_problems(got, wanted, "入口 %r 里要真窗口的参数" % name)
+                problems = set_problems(got, wanted, "the parameters that need a real window in the entry %r" % name)
                 self.assertEqual(problems, [], "%s" % problems)
 
     def test_the_parameter_is_collected_and_the_run_refuses_it_by_name(self):
         for name, wanted in sorted(NEEDS_A_REAL_WINDOW.items()):
             params = declared_params(name, self.declared)
             self.assertEqual(sorted(wanted), sorted(p for p in wanted if p in params),
-                             "入口 %r 并不声明 %s" % (name, wanted))
+                             "the entry %r does not declare %s" % (name, wanted))
             for param in wanted:
                 with self.subTest(entry=name, parameter=param):
                     product = tmp_path("real-window-%s-%s.png" % (name, param))
@@ -844,14 +854,14 @@ class TheRealWindowParametersAreStillCollectedTest(unittest.TestCase):
                     proc = run_gui(*argv)
                     blob = text_of(proc)
                     self.assertNotEqual(proc.returncode, 0,
-                                        "%r 收下了 %r 却给了别的结论：%s" % (name, param, blob))
+                                        "%r accepted %r yet gave another verdict: %s" % (name, param, blob))
                     #   点名在 stderr 上（stdout 那一屏是脚本自己的结论，判据读 stderr 那一行）。
                     self.assertIn("--" + param, proc.stderr or "",
-                                  "拒绝必须点名那个参数：%s" % (proc.stderr or ""))
+                                  "the refusal must name that parameter: %s" % (proc.stderr or ""))
                     self.assertNotEqual(proc.stdout, "",
-                                       "参数被收下了（脚本真的跑过），不是解析期拒绝：%s" % proc.stdout)
+                                       "the parameter was accepted (the script really ran), it is not a parse-time refusal: %s" % proc.stdout)
                     self.assertFalse(os.path.exists(product),
-                                     "拒绝却留下了产物：%s" % product)
+                                     "the refusal left a product behind: %s" % product)
 
 
 class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
@@ -866,15 +876,15 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
     def test_the_verifying_entry_is_declared_internal(self):
         visibility = {name: kind for name, kind, _params in self.declared}
         self.assertEqual(visibility.get(PROBE_ENTRY), "Internal",
-                         "协议注入动词的入口必须是内部的（可见性 %r）" % visibility.get(PROBE_ENTRY))
+                         "the entry of the protocol injection verbs must be internal (visibility %r)" % visibility.get(PROBE_ENTRY))
         self.assertNotIn(PROBE_ENTRY, self.listed,
-                         "内部入口出现在 --help 的清单里：%s" % self.listed)
+                         "an internal entry appears in the --help list: %s" % self.listed)
 
     def test_no_injection_verb_is_in_the_user_facing_help(self):
         blob = self.help.stdout
         hits = [verb for verb in INJECTION_VERBS if verb in blob]
         self.assertEqual(hits, [],
-                         "这些协议注入动词出现在 --help 里（面向用户的那一面）：%s" % hits)
+                         "those protocol injection verbs appear in --help (the user-facing side): %s" % hits)
 
     def test_no_injection_verb_is_in_any_visible_entry_help(self):
         #   协议注入动词**不进面向用户的那一面**：--help 的清单（上一条）与每一个**可见**入口渲染
@@ -886,7 +896,7 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
             table = run_gui("--help", name).stdout
             hits += ["%s/%s" % (name, verb) for verb in INJECTION_VERBS if verb in table]
         self.assertEqual(hits, [],
-                         "协议注入动词出现在某个**可见**入口的帮助里：%s" % hits)
+                         "a protocol injection verb appears in the help of a **visible** entry: %s" % hits)
 
     def test_the_owning_internal_entry_documents_its_own_grammar(self):
         #   而那条**内部**入口要自己答自己：完整语法在它自己的帮助里（与解析期的点名拒绝读的是
@@ -894,7 +904,7 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
         helped = run_gui("--help", PROBE_ENTRY).stdout
         missing = [verb for verb in INJECTION_VERBS if verb not in helped]
         self.assertEqual(missing, [],
-                         "%r 自己的帮助里没有登记这些 op（新 op 会在这一条上被看见）：%s"
+                         "the own help of %r does not document these ops (a new op becomes visible on this one): %s"
                          % (PROBE_ENTRY, missing))
 
     def test_the_reading_is_not_vacuous(self):
@@ -907,7 +917,7 @@ class TheInjectionVerbsLiveBehindAnInternalEntryTest(unittest.TestCase):
         self.assertEqual(refused.returncode, 2, text_of(refused))
         missing = [verb for verb in INJECTION_VERBS if verb not in blob]
         self.assertEqual(missing, [],
-                         "%r 的拒绝文本里没有登记这些 op（这一组判据就没有材料）：%s"
+                         "the refusal text of %r does not document these ops (this group of criteria has no material): %s"
                          % (PROBE_ENTRY, missing))
 
 

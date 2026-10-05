@@ -147,7 +147,7 @@ def rendered_param_lines(entry_help):
             return {}
         match = ROW.match(line)
         if match is None:
-            raise AssertionError("参数表里有一行不是「参数名 …」：%r" % line)
+            raise AssertionError("a row of the parameter table is not 'name ...': %r" % line)
         out[match.group("token").split()[0][2:]] = (match.group("token"), match.group("state"),
                                                     match.group("help") or "")
     return out
@@ -169,8 +169,8 @@ def drift_problems(reference, other, reference_name, other_name, members):
         right = other.get(name)
         if left is None or right is None or left == right:
             continue
-        problems.append("%s 渲染的 %s 与 %s 的**不是逐字同一份**：写法/状态/帮助句 %r vs %r，"
-                        "第 %d 个字符起漂了"
+        problems.append("%s renders %s and %s **not word for word identical**: writing/state/help text %r vs %r, "
+                        "第 %d 个字符 onward it drifts"
                         % (other_name, name, reference_name, left, right,
                            first_difference(left, right)))
     return problems
@@ -181,9 +181,9 @@ def set_problems(wanted, got, what):
     extra = sorted(set(got) - set(wanted))
     problems = []
     if missing:
-        problems.append("%s：声明里有而这张表没有的：%s" % (what, missing))
+        problems.append("%s: in the declaration but not in this table: %s" % (what, missing))
     if extra:
-        problems.append("%s：这张表里有而声明没有的：%s" % (what, extra))
+        problems.append("%s: in this table but not in the declaration: %s" % (what, extra))
     return problems
 
 
@@ -213,7 +213,7 @@ RENDERED = {}
 def rendered_table(name):
     if name not in RENDERED:
         proc = run_gui("--help", name)
-        assert proc.returncode == 0, "%s 的 --help 渲染不出来：%s" % (name, proc.stderr)
+        assert proc.returncode == 0, "cannot render the --help of %s: %s" % (name, proc.stderr)
         RENDERED[name] = rendered_param_lines(proc.stdout)
     return RENDERED[name]
 
@@ -274,7 +274,7 @@ def takes_value(tier, member):
         row = PARAM_DECL_ROW.match(line)
         if row is not None and row.group("name") == member:
             return row.group("takes_value") == "true"
-    raise AssertionError("%s 那一层里没有 %s" % (tier, member))
+    raise AssertionError("%s does not hold %s" % (tier, member))
 
 
 #   给一个参数拼一条它被收下了吗的命令行（开关型的不给值）。
@@ -303,7 +303,7 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
                 if name in cls.tables:
                     continue
                 proc = run_gui("--help", name)
-                assert proc.returncode == 0, "%s 的 --help 渲染不出来：%s" % (name, proc.stderr)
+                assert proc.returncode == 0, "cannot render the --help of %s: %s" % (name, proc.stderr)
                 cls.tables[name] = rendered_param_lines(proc.stdout)
 
     @classmethod
@@ -314,37 +314,37 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         declared = {member: tier for tier in TIERS for member in self.members[tier]}
         problems = []
         for name in sorted(set(EXPECTED_MEMBERS) - set(declared)):
-            problems.append("%s：票面点名它是会话来源的一组，三层声明里没有它" % name)
+            problems.append("%s: the expected member list names it as one of the session-source tiers but the three-tier declaration does not hold it" % name)
         for name in sorted(set(declared) - set(EXPECTED_MEMBERS)):
-            problems.append("%s：%s 里有它，票面没点名（要么写进票面并给理由，要么从那一层删掉）"
+            problems.append("%s: %s holds it but the expected member list does not name it (either add it there with a reason, or drop it from that tier)"
                             % (name, [tier for tier in TIERS if name in self.members[tier]][0]))
         for name, (tier, reason) in sorted(EXPECTED_MEMBERS.items()):
             if declared.get(name) != tier:
-                problems.append("%s：票面说它在 %s，声明里它在 %r"
+                problems.append("%s: the expected member list puts it in %s, the declaration puts it in %r"
                                 % (name, tier, declared.get(name)))
             if not reason.strip():
-                problems.append("%s：这一条没有写它为什么在会话来源里" % name)
-        self.assertEqual(problems, [], "会话来源三层的成员：%s" % problems)
+                problems.append("%s: this row does not say why it belongs to the session source" % name)
+        self.assertEqual(problems, [], "the members of the three session-source tiers: %s" % problems)
 
     def test_the_reading_is_not_vacuous(self):
         for tier in TIERS:
             self.assertGreaterEqual(len(self.members[tier]), 1,
-                                    "%s 一项都没有读到：扫描没跟上代码，这条判据会变成空转" % tier)
+                                    "not one member of %s was read: the scan has not kept up with the code and this criterion would spin on nothing" % tier)
         self.assertGreaterEqual(len(self.every_member()), 9,
-                                "三层合起来只读到 %d 项" % len(self.every_member()))
+                                "the three tiers together only yield %d members" % len(self.every_member()))
         joined_names = {name for tier in TIERS for name in self.joined[tier]}
         self.assertGreaterEqual(len(joined_names), 9,
-                                "只有 %d 个入口接了会话来源（三族的九条都得接第 1 层）：%s"
+                                "only %d entries take the session source (all nine names of the three families have to take tier 1): %s"
                                 % (len(joined_names), sorted(joined_names)))
         for name in sorted(joined_names):
-            self.assertTrue(self.tables[name], "入口 %s 的参数表读空了" % name)
+            self.assertTrue(self.tables[name], "the parameter table of entry %s came out empty" % name)
 
     def test_every_tier_is_spliced_by_exactly_the_entries_the_table_says(self):
         problems = []
         for tier in TIERS:
             got = sorted(name for name, groups in self.splices.items() if tier in groups)
-            problems += set_problems(JOINED[tier], got, "拼了 %s 的入口" % tier)
-        self.assertEqual(problems, [], "哪一族接了哪一层：%s" % problems)
+            problems += set_problems(JOINED[tier], got, "the entries joined for %s" % tier)
+        self.assertEqual(problems, [], "which family takes which tier: %s" % problems)
 
     def test_every_joined_entry_declares_that_whole_tier(self):
         problems = []
@@ -352,26 +352,26 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
             members = self.members[tier]
             for name in self.joined[tier]:
                 declared = [param for param in self.by_name[name] if param in set(members)]
-                problems += set_problems(members, declared, "入口 %r 声明的 %s" % (name, tier))
+                problems += set_problems(members, declared, "what the entry %r declares for %s" % (name, tier))
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_the_entries_that_have_not_joined_yet_are_the_declared_ones(self):
         #   「声明了某一层里的一部分」：接了整层的入口不在这一格里（它归上面那条判据管），一个组内
         #   参数都不声明的也不在（那是 NOT_A_TIER，那是另一种缺口）。
-        problems = ["%s：会话来源每一层它都接上了，却还留在「没接」这张表里（把它划掉）" % name
+        problems = ["%s: it takes every session-source tier yet is still on the 'not joined yet' list (cross it off)" % name
                     for name in sorted(NOT_JOINED_YET)
                     if name in self.by_name
                     and all(tier in self.splices.get(name, []) for tier in TIERS)]
-        problems += ["%s：声明了会话来源里的东西（%s），却不在「没接」这张表里：要么接整层，"
-                     "要么写清它为什么不算" % (name, sorted(set(self.by_name[name])
+        problems += ["%s: it declares something from the session source (%s) yet is not on the 'not joined yet' list: either take the whole tier, "
+                     "or write down why it does not count" % (name, sorted(set(self.by_name[name])
                                                             & set(self.every_member())))
                      for name in self.partly if name not in NOT_JOINED_YET]
-        problems += ["%s：这张表里列着，可它现在一个组内参数都不声明了（把它划掉）" % name
+        problems += ["%s: the list carries it but it now declares not one group member (cross it off)" % name
                      for name in sorted(set(NOT_JOINED_YET) & set(self.by_name))
                      if name not in self.partly]
-        problems += ["%s：没接的理由是空的" % name
+        problems += ["%s: the reason for not having joined is empty" % name
                      for name in sorted(NOT_JOINED_YET) if not NOT_JOINED_YET[name].strip()]
-        self.assertEqual(problems, [], "「没接」的清单：%s" % problems)
+        self.assertEqual(problems, [], "the 'not joined yet' list: %s" % problems)
 
     def test_the_tiers_nobody_spliced_are_named_with_a_reason(self):
         #   「一层都不接」也是契约的一部分：多一族、少一族、或者某族悄悄接了却没从这张表里划掉，都红。
@@ -387,27 +387,27 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
                     wanted.add((name, tier))
         problems = []
         for pair in sorted(set(NOT_A_TIER) - wanted):
-            problems.append("%s 的 %s：这张表说它没接，可它要么接了、要么声明了组里的东西"
+            problems.append("%s / %s: the list says it does not take this tier, yet it either takes it or declares members of the group"
                             % pair)
         for pair in sorted(wanted - set(NOT_A_TIER)):
-            problems.append("%s 的 %s：这一层它一项都不声明，却不在「没接」这张表里 —— "
-                            "要么写清它为什么不算" % pair)
-        problems += ["%s 的 %s：没接的理由是空的" % pair
+            problems.append("%s / %s: it declares not one member of this tier yet is not on the 'not joined yet' list - "
+                            "either write down why it does not count" % pair)
+        problems += ["%s / %s: the reason for not taking this tier is empty" % pair
                      for pair in sorted(NOT_A_TIER) if not NOT_A_TIER[pair].strip()]
-        self.assertEqual(problems, [], "「没接某一层」的清单：%s" % problems)
+        self.assertEqual(problems, [], "the 'takes no tier at all' list: %s" % problems)
 
     def test_those_rows_are_word_for_word_the_same_everywhere(self):
         for tier in TIERS:
             names = self.joined[tier]
             self.assertGreaterEqual(len(names), 3,
-                                    "%s 只有 %d 个入口接了它 ⇒ 这一条读空了" % (tier, len(names)))
+                                    "%s has only %d entries that take it => this one reads nothing" % (tier, len(names)))
             reference = names[0]
             for name in names[1:]:
                 with self.subTest(tier=tier, entry=name):
                     problems = drift_problems(self.tables[reference], self.tables[name], reference,
                                               name, self.members[tier])
                     self.assertEqual(problems, [],
-                                     "%s 在 %s 里渲染的 %s **不是逐字同一份**：%s"
+                                     "%s: the %s that %s renders is **not word for word identical**: %s"
                                      % (tier, name, self.members[tier], problems))
 
     def test_a_member_is_word_for_word_wherever_any_entry_declares_it(self):
@@ -416,7 +416,7 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         declaring = sorted(name for name, params in self.by_name.items()
                            if not set(params).isdisjoint(self.every_member()))
         self.assertGreaterEqual(len(declaring), 10,
-                                "只有 %d 个入口声明了会话来源里的成员：判定会读空（%s）"
+                                "only %d entries declare a member of the session source: the verdict would read nothing (%s)"
                                 % (len(declaring), declaring))
         tables = {}
         for name in declaring:
@@ -424,10 +424,10 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
             wanted = sorted(set(self.by_name[name]) & set(self.every_member()))
             missing = [member for member in wanted if member not in rendered]
             self.assertEqual(missing, [],
-                             "入口 %r 声明了 %s，可帮助里没有它" % (name, missing))
+                             "entry %r declares %s but the help does not have it" % (name, missing))
             tables[name] = {member: rendered[member] for member in wanted}
         problems = one_sentence_per_member(tables)
-        self.assertEqual(problems, [], "同一个组内参数在几个入口里不是同一句：%s" % problems)
+        self.assertEqual(problems, [], "one and the same group member is not one and the same sentence across several entries: %s" % problems)
 
     def test_the_shared_declaration_carries_no_requiredness(self):
         #   那一列写着 optional 是**声明的事实**：必填不是这一层的事，它是每个入口自己的事实
@@ -439,9 +439,9 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
                 for member in self.members[tier]:
                     row = self.tables[name].get(member)
                     if row is None:
-                        problems.append("%s 的 %s 不在渲染出来的那张表里" % (name, member))
+                        problems.append("%s / %s is not in the rendered table" % (name, member))
                     elif row[1] != "optional":
-                        problems.append("%s 的 %s 在共享声明里被标成 %s ⇒ 必填被塞进这一层了"
+                        problems.append("%s / %s is marked %s in the shared declaration => requiredness was pushed into this tier"
                                         % (name, member, row[1]))
         self.assertEqual(problems, [], "%s" % problems)
 
@@ -476,8 +476,8 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         trimmed = dict(table)
         del trimmed[victim]
         problems = set_problems(self.members[tier], [p for p in trimmed if p in set(self.members[tier])],
-                                "入口 %r 声明的 %s（摘掉 %r 之后）" % (other, tier, victim))
-        self.assertTrue(problems, "摘掉 %r 之后双向那条还是绿的 ⇒ 它是空转的" % victim)
+                                "what the entry %r declares for %s (after dropping %r)" % (other, tier, victim))
+        self.assertTrue(problems, "after dropping %r the bidirectional check is still green => it spins on nothing" % victim)
         self.assertIn(victim, " ".join(problems))
 
     def test_one_word_drift_in_a_partly_joined_family_is_red_and_names_it(self):
@@ -488,7 +488,7 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         self.assertIn(victim_entry, self.by_name, "the counter-evidence has to land on a family that really takes exactly one item")
         members = sorted(set(self.by_name[victim_entry]) & set(self.every_member()))
         self.assertEqual(len(members), 1,
-                         "反证的前提是那一族只声明了组内的一项：%s" % members)
+                         "the premise of the counter-evidence is that this family declares exactly one group member: %s" % members)
         victim = members[0]
         row = rendered_table(victim_entry)[victim]
         #   改**一个字**：取那句话的第 6 个字符换掉它（不挑某个具体的词，所以产品换了措辞之后
@@ -521,9 +521,9 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
             proc = run_gui(entry, *argv_for(member, takes_value(tier, member)))
             blob = (proc.stdout or "") + (proc.stderr or "")
             self.assertEqual(proc.returncode, 2,
-                             "%s 收下了它没声明的 %r（rc=%d）：%s"
+                             "%s accepted %r which it does not declare (rc=%d): %s"
                              % (entry, member, proc.returncode, blob))
-            self.assertIn("--" + member, blob, "拒绝必须点名那个参数：%s" % blob)
+            self.assertIn("--" + member, blob, "the refusal must name that parameter: %s" % blob)
             verdicts[member] = proc.returncode
 
         def acceptance_problems(declared):
@@ -532,7 +532,7 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
                 claims = member in declared
                 accepts = verdicts[member] != 2
                 if claims != accepts:
-                    problems.append("%s 的 %s：%s，可二进制真跑一次给的是 %s（两个读数不一致）"
+                    problems.append("%s / %s: %s, but running the binary for real gives %s (the two readings disagree)"
                                     % (entry, member,
                                        "声明收下了它" if claims else "声明没声明它",
                                        "收下了" if accepts else "点名拒绝了"))
@@ -558,14 +558,14 @@ class TheRequirednessIsAPerEntryFactTest(unittest.TestCase):
 
     def test_every_entry_that_declares_the_model_has_a_written_verdict(self):
         wanted = sorted(self.declares_model)
-        problems = ["%s：声明了会话来源的 --model，却没有写清不给它时这一条给什么结论"
+        problems = ["%s: it declares the session-source --model but does not say what verdict this entry gives when it is left out"
                     % name for name in wanted if name not in NO_MODEL_VERDICT]
-        problems += ["%s：这张表里列着，可它现在不声明 --model 了（把它划掉）" % name
+        problems += ["%s: the list carries it but it no longer declares --model (cross it off)" % name
                      for name in sorted(NO_MODEL_VERDICT) if name not in self.declares_model]
-        problems += ["%s：不给 --model 的结论与理由有一个是空的" % name
+        problems += ["%s: either the verdict or the reason for the no---model case is empty" % name
                      for name in sorted(NO_MODEL_VERDICT)
                      if len(NO_MODEL_VERDICT[name]) != 2 or not NO_MODEL_VERDICT[name][1].strip()]
-        self.assertEqual(problems, [], "「必填是每个入口自己的事实」那张表：%s" % problems)
+        self.assertEqual(problems, [], "the 'requiredness is a per-entry fact' list: %s" % problems)
 
     def test_a_missing_model_is_judged_by_the_entry_that_declares_it(self):
         products = {
@@ -597,18 +597,18 @@ class TheRequirednessIsAPerEntryFactTest(unittest.TestCase):
                 blob = (proc.stdout or "") + (proc.stderr or "")
                 if verdict == "runs":
                     self.assertEqual(proc.returncode, 0,
-                                     "%s 把 --model 收为可选，可它不给就跑不完（理由：%s）：%s"
+                                     "%s takes --model as optional, yet it cannot finish without it (reason: %s): %s"
                                      % (name, reason, text_of(proc)))
                     continue
-                self.assertIn("--model", blob, "结论必须点名缺的是哪一个参数：%s" % text_of(proc))
+                self.assertIn("--model", blob, "the verdict must name which parameter is missing: %s" % text_of(proc))
                 self.assertEqual(proc.returncode, 2 if verdict == "refused" else 1,
-                                 "%s 不给 --model 时的退出码不是 %s 那一档（理由：%s）：%s"
+                                 "the exit code of %s without --model is not the %s band (reason: %s): %s"
                                  % (name, verdict, reason, text_of(proc)))
                 if verdict == "refused":
                     self.assertEqual(proc.stdout, "",
-                                     "拒绝就是什么都没做：stdout 不许有半屏东西%s" % proc.stdout)
+                                     "a refusal means nothing was done: stdout must not carry half a screen of output%s" % proc.stdout)
                     self.assertFalse(os.path.exists(products[name]),
-                                     "被拒绝的那一次留下了产物：%s" % products.get(name))
+                                     "the refused run left a product behind: %s" % products.get(name))
         #   正控：给足了模型必须是**另一个**结论，否则「什么都拒」也能过这一条。
         model = os.path.join(ROOT, "assets", "fixtures", "single-leg-ik.pmx")
         for name, given in (("viewport_dump", [("--output", products["viewport_dump"])]),
@@ -620,10 +620,10 @@ class TheRequirednessIsAPerEntryFactTest(unittest.TestCase):
             rm(products[name])
             proc = run_gui(*argv, timeout=600)
             self.assertNotEqual(proc.returncode, 2,
-                                "%s 连给了 --model 都拒绝 ⇒ 那条判定对什么都成立：%s"
+                                "%s refuses even when --model is given => that verdict holds for anything: %s"
                                 % (name, text_of(proc)))
             self.assertTrue(os.path.isfile(products[name]),
-                            "%s 给了模型却没有落产物：%s" % (name, text_of(proc)))
+                            "%s was given a model but wrote no product: %s" % (name, text_of(proc)))
 
 
 class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
@@ -644,12 +644,12 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
             rm(path)
         proc = run_gui("timeline_dump", "--output", product, "--shot", png)
         blob = (proc.stdout or "") + (proc.stderr or "")
-        self.assertEqual(proc.returncode, 2, "数据路径入口收下了只属于真窗口入口的 --shot：%s" % blob)
-        self.assertIn("--shot", blob, "拒绝必须点名那个参数：%s" % blob)
-        self.assertIn("timeline_dump", blob, "拒绝要点名是哪个入口：%s" % blob)
-        self.assertEqual(proc.stdout, "", "拒绝就是什么都没做：stdout 不许有半屏东西\n%s" % proc.stdout)
-        self.assertFalse(os.path.exists(product), "被拒绝的那一次留下了 JSON：%s" % product)
-        self.assertFalse(os.path.exists(png), "被拒绝的那一次留下了截图：%s" % png)
+        self.assertEqual(proc.returncode, 2, "the data-path entry accepted --shot, which belongs only to the real-window entry: %s" % blob)
+        self.assertIn("--shot", blob, "the refusal must name that parameter: %s" % blob)
+        self.assertIn("timeline_dump", blob, "the refusal must name which entry it is: %s" % blob)
+        self.assertEqual(proc.stdout, "", "a refusal means nothing was done: stdout must not carry half a screen of output\n%s" % proc.stdout)
+        self.assertFalse(os.path.exists(product), "the refused run left a JSON behind: %s" % product)
+        self.assertFalse(os.path.exists(png), "the refused run left a screenshot behind: %s" % png)
 
     def test_the_output_group_is_only_where_it_writes(self):
         #   输出那三项在数据路径入口上真的写；在真窗口/探针入口上无处可用 ⇒ 点名拒绝，
@@ -660,7 +660,7 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
                     proc = run_gui(name, "--" + parameter, os.path.join(TMP, "out.bin"))
                     blob = (proc.stdout or "") + (proc.stderr or "")
                     self.assertEqual(proc.returncode, 2,
-                                     "%r 收下了 %r（它在那个入口上无处可用）：%s"
+                                     "%r accepted %r (it has no use on that entry): %s"
                                      % (name, parameter, blob))
                     self.assertIn(parameter, blob, blob)
 
@@ -679,11 +679,11 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
                 proc = run_gui(*argv)
                 blob = (proc.stdout or "") + (proc.stderr or "")
                 self.assertEqual(proc.returncode, 2,
-                                 "%s 与 --project-load 同时给竟然不是 rc=2：%s" % (parameter, blob))
-                self.assertIn("--" + parameter, blob, "拒绝要点名撞上的那一个：%s" % blob)
+                                 "%s given together with --project-load is not rc=2 after all: %s" % (parameter, blob))
+                self.assertIn("--" + parameter, blob, "the refusal must name the one it collided with: %s" % blob)
                 self.assertEqual(proc.stdout, "", blob)
                 self.assertFalse(os.path.exists(os.path.join(TMP, "conflict.json")),
-                                 "被拒绝的那一次落了产物：%s" % blob)
+                                 "the refused run left a product behind: %s" % blob)
 
     def test_the_old_flag_spellings_are_gone(self):
         for old in ("--timeline-dump", "--timeline-window", "--timeline-probe", "--timeline-scrub",
@@ -692,9 +692,9 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
             with self.subTest(flag=old):
                 proc = run_gui(old, "1")
                 blob = (proc.stdout or "") + (proc.stderr or "")
-                self.assertEqual(proc.returncode, 2, "%s 竟然还认（旧形态这一票删干净了）：%s"
+                self.assertEqual(proc.returncode, 2, "%s is still accepted after all (the old spellings were removed completely): %s"
                                  % (old, blob))
-                self.assertIn(old, blob, "拒绝要点名它：%s" % blob)
+                self.assertIn(old, blob, "the refusal must name it: %s" % blob)
 
     def test_the_three_entries_are_registered_and_two_of_them_stay_out_of_the_list(self):
         #   清单也走**本模块自己的**启动器（它把 Qt 的 bin 目录加进 PATH 并固定 offscreen）：
@@ -702,17 +702,17 @@ class TheEntriesRefuseWhatTheyDoNotDeclareTest(unittest.TestCase):
         #   环境里有没有 Qt —— 那正是"判据跟着环境走"：Qt6Core.dll 找不到时进程死在 0xC0000135。
         listed = run_gui("--help")
         self.assertEqual(listed.returncode, 0,
-                         "mmdm_gui --help 自己跑不起来（%s）：%s"
+                         "mmdm_gui --help cannot even run itself (%s): %s"
                          % (os.path.basename(gui_environment().exe), text_of(listed)))
         for name in ("timeline_dump", "timeline_window", "timeline_probe"):
             help_text = run_gui("--help", name)
             self.assertEqual(help_text.returncode, 0,
-                             "%s 是一等入口，可 --help 就给得出它那张表：%s"
+                             "%s is a first-class entry, yet --help cannot produce its table: %s"
                              % (name, help_text.stderr))
         listing = text_of(listed)   # 折成一行：整屏帮助进失败理由会把点名的那一句盖掉
         for internal in ("timeline_dump", "timeline_probe"):
             self.assertNotIn(internal, listing,
-                             "内部入口出现在清单里（它唯一的语义就是不进清单）：%s" % listing)
+                             "an internal entry shows up in the listing (its whole meaning is to stay out of the listing): %s" % listing)
         self.assertIn("timeline_window", listing, "the real window entry is one a user opens by hand, so it has to be in the listing")
 
 
@@ -721,17 +721,17 @@ class TheGroupLivesInExactlyOnePlaceTest(unittest.TestCase):
 
     def test_every_tier_is_declared_in_the_shared_declaration_file(self):
         self.assertTrue(os.path.isfile(GROUP_DECLARATION),
-                        "参数组的那份声明不在 %s" % GROUP_DECLARATION)
+                        "the declaration of the parameter groups is not in %s" % GROUP_DECLARATION)
         with open(GROUP_DECLARATION, encoding="utf-8") as handle:
             body = handle.read()
         for tier in TIERS:
             with self.subTest(tier=tier):
-                self.assertTrue(read_group(tier), "%s 读不出参数" % tier)
+                self.assertTrue(read_group(tier), "%s yields no parameters" % tier)
                 #   每一个参数名在这份声明里**只出现一次**（重复 = 有第二份手抄）。
                 block = body.split("const std::vector<EntryParam>& %s()" % tier)[1].split("\n};")[0]
                 names = [row[0] for row in PARAM_DECL_ROW.findall(block)]
                 self.assertEqual(len(names), len(set(names)),
-                                 "%s 里有重名（一份声明里一个名字只该有一条）：%s" % (tier, names))
+                                 "%s has a duplicate name (one name in one declaration must have exactly one row): %s" % (tier, names))
 
     def test_the_entry_parameters_are_the_groups_plus_what_that_entry_adds(self):
         declared = {name: params for name, _visibility, params in read_declaration()}
@@ -742,7 +742,7 @@ class TheGroupLivesInExactlyOnePlaceTest(unittest.TestCase):
             with self.subTest(entry=entry):
                 shared = [param for param in params if param in groups]
                 self.assertEqual(len(shared), len(set(shared)),
-                                 "入口 %r 把同一个组内参数声明了两次：%s" % (entry, shared))
+                                 "entry %r declares the same group member twice: %s" % (entry, shared))
 
     def test_every_declared_parameter_comes_from_a_group_or_from_the_entry_itself(self):
         #   每一项参数要么来自某一份参数组，要么是那个入口自己写在表里的一行 ——
@@ -758,14 +758,14 @@ class TheGroupLivesInExactlyOnePlaceTest(unittest.TestCase):
             for param in params:
                 if param in groups or param in own.get(entry, []):
                     continue
-                problems.append("%s 的 %s：既不来自任何一份参数组，也不是这个入口自己写的那一行"
+                problems.append("%s / %s: it comes from no parameter group and is not a row the entry wrote itself"
                                 % (entry, param))
         for entry, params in sorted(own.items()):
             for param in params:
                 if param not in declared.get(entry, []):
-                    problems.append("%s 自己在表里写了 %s，可拼出来的那张表里没有它"
+                    problems.append("%s wrote %s in the table itself but the spliced table does not have it"
                                     % (entry, param))
-        self.assertEqual(problems, [], "入口表里出现了没有出处的那几项：%s" % problems)
+        self.assertEqual(problems, [], "the entry table holds items that have no source: %s" % problems)
 
 
 ENTRY_ROW_INLINE = ENTRY_ROW

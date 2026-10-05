@@ -157,12 +157,12 @@ def findings(files):
                 if rel == family["allowed"]:
                     continue
                 if any(pattern.search(line) for pattern in family["hits"]):
-                    found.append(("抄写", rel, number, "%s：%s" % (family["id"], line.strip())))
+                    found.append(("抄写", rel, number, "%s: %s" % (family["id"], line.strip())))
     for family in FAMILIES:
         allowed = family["allowed"]
         if allowed not in texts:
             found.append(("登记", allowed, 1,
-                          "%s：登记的实现不在扫描面上（文件被删了或被改名了）" % family["id"]))
+                          "%s: the registered implementation is not on the scanned surface (the file was deleted or renamed)" % family["id"]))
             continue
         missing = [token for token in family["convention"] if token not in texts[allowed]]
         if not missing:
@@ -173,12 +173,12 @@ def findings(files):
                 line = number
                 break
         found.append(("约定", allowed, line,
-                      "%s：约定的形状不见了（缺 %s）" % (family["id"], "、".join(missing))))
+                      "%s: the shape the convention pins is gone (missing %s)" % (family["id"], ", ".join(missing))))
     return found
 
 
 def offenders(files):
-    return ["%s:%d %s（%s）" % (rel, number, note, kind) for kind, rel, number, note in findings(files)]
+    return ["%s:%d %s (%s)" % (rel, number, note, kind) for kind, rel, number, note in findings(files)]
 
 
 def real_tree():
@@ -188,7 +188,7 @@ def real_tree():
 def patched(rel, replace_from, replace_to):
     """真实文件的**内存副本**：不动工作树。返回 (行号, files)。"""
     text = read(os.path.join(ROOT, rel.replace("/", os.sep)))
-    assert replace_from in text, "反证的锚点不在 %s 里：%r" % (rel, replace_from)
+    assert replace_from in text, "the anchor of the counter-evidence is not in %s: %r" % (rel, replace_from)
     line = text.count("\n", 0, text.find(replace_from)) + 1
     files = [(name, body) for name, body in real_tree() if name != rel]
     files.append((rel, text.replace(replace_from, replace_to, 1)))
@@ -219,17 +219,17 @@ class TheScannerReadsRealFilesTest(unittest.TestCase):
 
     def test_the_scan_covers_the_physics_math_surface(self):
         files = source_files()
-        self.assertGreaterEqual(len(files), 150, "只扫到 %d 个 src/**/*.{cpp,h}：扫描器漏了目录" % len(files))
+        self.assertGreaterEqual(len(files), 150, "only %d src/**/*.{cpp,h} files were scanned: the scanner is missing a directory" % len(files))
         for rel in (FLOAT_BASIS, DOUBLE_SITES):
-            self.assertIn(rel, files, "%s 不在扫到的清单里" % rel)
+            self.assertIn(rel, files, "%s is not in the scanned list" % rel)
         spans = sum(len(list(code_lines(read(os.path.join(ROOT, rel))))) for rel in files)
-        self.assertGreater(spans, 40000, "全树只读到 %d 行代码：扫描器已经失效" % spans)
+        self.assertGreater(spans, 40000, "the whole tree only yielded %d lines of code: the scanner has stopped working" % spans)
 
     def test_a_comment_is_not_an_implementation(self):
         sample = ("// btMatrix3x3 rx(btQuaternion(btVector3(1.0f, 0.0f, 0.0f), 0.0f));\n"
                   "const char *text = \"m[(k % 3) * 3 + (k / 3)]\";\n")
         copied = [item for item in findings([("sample.cpp", sample)]) if item[0] == "抄写"]
-        self.assertEqual([], copied, "注释或字符串字面量被当成了实现：%s" % copied)
+        self.assertEqual([], copied, "a comment or a string literal was taken for an implementation: %s" % copied)
 
 
 class OneImplementationPerEngineMathTest(unittest.TestCase):
@@ -237,7 +237,7 @@ class OneImplementationPerEngineMathTest(unittest.TestCase):
     def test_each_engine_math_has_exactly_the_registered_site(self):
         offenders_now = offenders(real_tree())
         self.assertEqual([], offenders_now,
-                         "引擎数学在别处又长出了实现（或已登记那一处的约定漂移了）：\n"
+                         "engine math grew an implementation somewhere else (or the convention at the registered site drifted):\n"
                          + "\n".join(offenders_now))
 
     def test_a_second_float_euler_to_basis_copy_names_its_line(self):
@@ -246,7 +246,7 @@ class OneImplementationPerEngineMathTest(unittest.TestCase):
                               + "constexpr float kTilt30Deg")
         hits = offenders(files)
         self.assertIn("%s:%d" % (rel, line + 1), "\n".join(hits),
-                      "第二份实现没被点名（期望 %s:%d）：\n%s" % (rel, line + 1, "\n".join(hits)))
+                      "the second implementation was not named (expected %s:%d):\n%s" % (rel, line + 1, "\n".join(hits)))
 
     def test_a_second_euler_decomposition_copy_names_its_line(self):
         rel = "src/physics/physics_driver.h"
@@ -254,15 +254,15 @@ class OneImplementationPerEngineMathTest(unittest.TestCase):
         line, files = patched(rel, anchor, SECOND_DECOMPOSITION.lstrip("\n") + anchor)
         hits = offenders(files)
         self.assertIn("%s:%d" % (rel, line + 1), "\n".join(hits),
-                      "第二份分解没被点名（期望 %s:%d）：\n%s" % (rel, line + 1, "\n".join(hits)))
+                      "the second decomposition was not named (expected %s:%d):\n%s" % (rel, line + 1, "\n".join(hits)))
 
     def test_a_convention_drift_in_the_registered_site_names_it(self):
         rel = FLOAT_BASIS
         line, files = patched(rel, "return ry * rx * rz;", "return ry * rz * rx;")
         hits = offenders(files)
         self.assertTrue(any(hit.startswith("%s:%d" % (rel, line)) for hit in hits),
-                        "乘积顺序漂移没被点名（期望 %s:%d）：\n%s" % (rel, line, "\n".join(hits)))
-        self.assertIn("约定", "\n".join(hits), "漂移被报成了别的类别：\n%s" % "\n".join(hits))
+                        "the drift of the product order was not named (expected %s:%d):\n%s" % (rel, line, "\n".join(hits)))
+        self.assertIn("约定", "\n".join(hits), "the drift was reported under another category:\n%s" % "\n".join(hits))
 
 
 if __name__ == "__main__":

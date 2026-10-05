@@ -35,7 +35,7 @@ class ThePinnedArchiveTest(unittest.TestCase):
         self.assertEqual(python_embed.abi(), pin.PIN_SERIES,
                          "the ABI in the file name is **derived** (from the pinned series), not a second literal that can drift")
         self.assertEqual(python_embed.series_of(python_embed.SHIPPED_VERSION), pin.PIN_SERIES,
-                         "我们随附的那一份（%s）必须属于 pin 的系列（%s）"
+                         "the copy we ship (%s) must belong to the pinned series (%s)"
                          % (python_embed.SHIPPED_VERSION, pin.PIN_SERIES))
         offenders = []
         for name in sorted(os.listdir(TOOLS)):
@@ -45,7 +45,7 @@ class ThePinnedArchiveTest(unittest.TestCase):
                 if re.search(r'"%s"' % re.escape(pin.PIN_SERIES), handle.read()):
                     offenders.append(name)
         self.assertEqual(offenders, [],
-                         "pin 的系列只许出现在 tools/verify_python_pin.py（唯一来源）：%s"
+                         "the pinned series may only appear in tools/verify_python_pin.py (the one source): %s"
                          % offenders)
         self.assertEqual(python_embed.PUBLISHED_SHA256,
                          "df901e84a896ff1ee720ad03377e0c8d8c2244fda79808aeeaff6316df1cb75c")
@@ -98,7 +98,7 @@ class TheLayoutRuleTest(unittest.TestCase):
                          "python3XX.dll has to sit next to the exe (it is an import), it must not go into python/")
         for name in (python_embed.pth_name(), python_embed.zip_name(), "LICENSE.txt"):
             self.assertTrue(os.path.isfile(os.path.join(stage, "python", name)),
-                            "python/ 里少了 %s" % name)
+                            "python/ is missing %s" % name)
         self.assertTrue(os.path.isfile(os.path.join(stage, "python", "vcruntime140.dll")),
                         "the vcruntime shipped inside the embeddable package has to be kept as it is (the de-duplication is judged by the ticket 04 step)")
 
@@ -113,7 +113,7 @@ class TheLayoutRuleTest(unittest.TestCase):
                       "the green line has to print the **full version** it claims (that is a fact)")
         # ① 同一系列里的另一个 patch ⇒ **放行**（patch 是事实，不是判据）
         rc, lines = python_embed.check_extracted_version(stage, pin.PIN_SERIES + ".5")
-        self.assertEqual(rc, 0, "同一系列里换 patch 必须放行（那是事实，不是判据）：\n"
+        self.assertEqual(rc, 0, "another patch of the same series has to be let through (that is a fact, not a judgement):\n"
                          + "\n".join(lines))
         # ② 换系列 ⇒ 红，且同时点名 DLL 自称的完整版本、期望的系列、pin 的系列与随附的那一份
         rc, lines = python_embed.check_extracted_version(stage, WRONG_SERIES)

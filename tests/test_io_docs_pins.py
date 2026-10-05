@@ -52,7 +52,7 @@ class IODocsPinTest(unittest.TestCase):
     def test_doc_surface_census_is_not_empty(self):
         names = {os.path.basename(path) for path, _raw, _flat in doc_surfaces()}
         self.assertIn("README.md", names)
-        self.assertTrue([n for n in names if n.endswith(".h")], "一个头文件都没扫到：%s" % sorted(names))
+        self.assertTrue([n for n in names if n.endswith(".h")], "not a single header file was scanned: %s" % sorted(names))
 
     def test_no_io_doc_claims_sdef_is_read_only(self):
         offenders = []
@@ -80,9 +80,10 @@ class IODocsPinTest(unittest.TestCase):
         self.assertRegex(normalize(read(README)), r"SDEF.{0,40}可写")
 
     @unittest.skipUnless(write_side_writes_sdef(),
-                         "本分支（chores-bd）的写侧还没有 SDEF 分支（e335674 才有）：README 描述的是"
-                         "「并入采集资源那批之后」的现状，单独看本分支时它跑在代码前面；"
-                         "合并之后这条会自动生效，替我们盯住反方向。")
+                         "the write side of this branch (chores-bd) has no SDEF branch yet (it arrives in e335674): what the\n"
+                         " README describes is the state after the collect-the-assets batch landed; looked at on\n"
+                         " this branch alone the README runs ahead of the code. After the merge this case goes live\n"
+                         " by itself and keeps watch on the other direction.")
     def test_readme_sdef_claim_is_backed_by_the_write_side(self):
         self.assertRegex(normalize(read(README)), r"SDEF.{0,40}可写")
         self.assertRegex(normalize(read(PMX_CPP)), r"casePmxSkinningType::SDef:")

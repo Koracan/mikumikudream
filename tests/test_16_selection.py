@@ -53,7 +53,7 @@ def run_gui(*argv, **kwargs):
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
     if kwargs:
-        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_gui got surplus keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -75,7 +75,7 @@ def run_gui(*argv, **kwargs):
 def run_cli(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 600)
     if not os.path.isfile(CLI):
-        raise unittest.SkipTest("缺 %s（拾取要有'骨骼清单'这个独立生产者）；补：mise run build" % CLI)
+        raise unittest.SkipTest("%s is missing (the picking needs the 'bone list' independent producer); add it with: mise run build" % CLI)
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")

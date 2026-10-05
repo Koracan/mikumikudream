@@ -60,7 +60,7 @@ class ModelInspectTest(unittest.TestCase):
 
     def test_counts_match_the_independent_strict_parser(self):
         strict = self.independent
-        self.assertEqual([], strict.errors, "严格解析器读不通这个模型：%s" % strict.errors[:2])
+        self.assertEqual([], strict.errors, "the strict parser cannot read this model: %s" % strict.errors[:2])
         self.assertEqual(len(self.raw), strict.end, "the strict parser did not land exactly on the end of the file")
         counts = self.model["counts"]
         for ours, theirs in (("vertices", "vertices"), ("indices", "indices"),
@@ -68,7 +68,7 @@ class ModelInspectTest(unittest.TestCase):
                              ("bones", "bones"), ("morphs", "morphs"),
                              ("display_frames", "frames"), ("rigid_bodies", "rigid_bodies"),
                              ("joints", "joints"), ("soft_bodies", "soft_bodies")):
-            self.assertEqual(counts[ours], strict.counts[theirs], "计数 %s 两边不一致" % ours)
+            self.assertEqual(counts[ours], strict.counts[theirs], "the count %s differs between the two sides" % ours)
         self.assertEqual(self.model["format"], "PMX 2.0")
 
     def test_source_bytes_are_kept_for_lossless_write(self):
@@ -81,25 +81,25 @@ class ModelInspectTest(unittest.TestCase):
 
     def test_bone_and_rigid_body_indices_are_in_range(self):
         strict = self.independent
-        self.assertTrue(strict.ok, "严格解析器报了这个模型不干净：%s" % strict.errors[:2])
+        self.assertTrue(strict.ok, "the strict parser reported this model as unclean: %s" % strict.errors[:2])
         bones = self.model["bones"]
         for bone in bones:
             parent = bone["parent"]
             if parent >= 0:
-                self.assertLess(parent, len(bones), "bone '%s' 的父骨越界" % bone["name"])
-            self.assertLess(bone["ik"]["target"], len(bones), "bone '%s' 的 IK 目标越界" % bone["name"])
+                self.assertLess(parent, len(bones), "the parent bone of bone '%s' is out of range" % bone["name"])
+            self.assertLess(bone["ik"]["target"], len(bones), "the IK target of bone '%s' is out of range" % bone["name"])
             for joint in bone["ik"]["joints"]:
-                self.assertLess(joint["bone"], len(bones), "bone '%s' 的 IK 链节越界" % bone["name"])
+                self.assertLess(joint["bone"], len(bones), "the IK chain link of bone '%s' is out of range" % bone["name"])
         bodies = self.model["rigid_bodies"]
         self.assertGreater(len(bodies), 0)
         for body in bodies:
             if body["bone"] >= 0:
-                self.assertLess(body["bone"], len(bones), "rigid body '%s' 的宿主骨越界" % body["name"])
+                self.assertLess(body["bone"], len(bones), "the host bone of rigid body '%s' is out of range" % body["name"])
             body_bone = body["bone"]
             self.assertTrue(-1 <= body_bone < len(bones), body["name"])
         for entry in self.model["joints"]:
             for side in ("rigid_body_a", "rigid_body_b"):
-                self.assertLess(entry[side], len(bodies), "joint '%s' 的 %s 越界" % (entry["name"], side))
+                self.assertLess(entry[side], len(bodies), "the %s of joint '%s' is out of range" % (entry["name"], side))
 
     def test_text_format_dumps_the_scene_structure(self):
         process = run_mmdm("inspect", "--model", self.model_path)
@@ -136,8 +136,8 @@ class MalformedPmxTest(unittest.TestCase):
 
     def assert_rejected(self, path, expect_text=None):
         process = run_mmdm("inspect", "--model", path)
-        self.assertNotEqual(process.returncode, 0, "损坏的输入必须非零退出: %s" % path)
-        self.assertTrue(0 < process.returncode < 0xC0000000, "非正常退出码 %d（崩溃？）" % process.returncode)
+        self.assertNotEqual(process.returncode, 0, "a corrupt input must exit non-zero: %s" % path)
+        self.assertTrue(0 < process.returncode < 0xC0000000, "abnormal exit code %d (a crash?)" % process.returncode)
         self.assertIn("[FAIL]", process.stderr)
         self.assertNotIn("Traceback", process.stderr)
         if expect_text is not None:
@@ -189,7 +189,7 @@ class FixtureManifestTest(unittest.TestCase):
             relative = logical.split("fixtures/", 1)[-1]
             path = os.path.join(FIXTURES, *relative.split("/"))
             if not os.path.isfile(path):
-                self.fail("manifest 里记了 %s，但文件不存在: %s" % (logical, path))
+                self.fail("the manifest lists %s but the file does not exist: %s" % (logical, path))
             process = run_mmdm("inspect", "--model", path, "--format", "json")
             self.assertEqual(process.returncode, 0, "%s: stderr=%r" % (logical, process.stderr))
             counts = json.loads(process.stdout)["models"][0]["counts"]
@@ -209,7 +209,7 @@ class FixtureManifestTest(unittest.TestCase):
             if not os.path.isfile(path):
                 continue
             process = run_mmdm("inspect", "--model", path)
-            self.assertNotEqual(process.returncode, 0, "%s 应该被拒绝" % entry["path"])
+            self.assertNotEqual(process.returncode, 0, "%s should have been rejected" % entry["path"])
             self.assertIn("[FAIL]", process.stderr)
             self.assertTrue(0 < process.returncode < 0xC0000000)
 

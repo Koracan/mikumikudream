@@ -303,7 +303,7 @@ class H2CompareTest(unittest.TestCase):
         for criterion in payload["criteria"]:
             for field in ("definition", "quantity", "rule", "thresholds", "ours", "oracle",
                           "ratio", "verdict"):
-                self.assertIn(field, criterion, "%s 缺 %s" % (criterion["id"], field))
+                self.assertIn(field, criterion, "%s is missing %s" % (criterion["id"], field))
             self.assertIsNotNone(criterion["ours"])
             self.assertIsNotNone(criterion["oracle"])
         ranges = {item["id"]: item["thresholds"] for item in payload["criteria"]}
@@ -325,7 +325,7 @@ class H2CompareTest(unittest.TestCase):
                              "%s: rc=%d stdout=%r stderr=%r" % (name, proc.returncode,
                                                                 proc.stdout, proc.stderr))
             verdicts = {item["id"]: item["verdict"] for item in payload["criteria"]}
-            self.assertEqual(verdicts, expected, "%s 的三条判据判定不符" % name)
+            self.assertEqual(verdicts, expected, "the three criteria verdicts of %s do not match" % name)
             self.assertEqual(payload["summary"]["verdict"], "PASS" if expected_rc == 0 else "FAIL")
             measured[name] = {item["id"]: item["ratio"] for item in payload["criteria"]}
         self.assertAlmostEqual(measured["identity"]["amplitude"], 1.0, places=6)
@@ -363,7 +363,7 @@ class H2CompareTest(unittest.TestCase):
         proc = run(COMPARE, "--ours", BASELINE, "--oracle", self.ours, "--json", out,
                    "--generated-at", "2026-01-01T00:00:00Z", *COMPARE_ARGS)
         self.assertEqual(proc.returncode, 1,
-                         "真实数据当 ours 时现在必须 FAIL；stdout=%r stderr=%r"
+                         "real data as ours must FAIL right now; stdout=%r stderr=%r"
                          % (proc.stdout, proc.stderr))
         payload = read_json(out)
         self.assertIs(payload["h2_executed"], True, "this group really made a verdict, it is not NOT_EXECUTED")

@@ -40,8 +40,10 @@ def mmd_authored(*relparts):
     path = os.path.join(AUTHORED, *relparts)
     if not os.path.isfile(path):
         raise AssertionError(
-            "库内的真实 MMD 产物不在：%s —— 它随仓库走（assets/mmd-authored/，票 48 入库、票 52 起"
-            "消费者读这里，不再读 .dsh/ground/collect2/）。缺了 = 这棵树不完整 ⇒ **红**（不是 skip）。"
+            "the real MMD product in the library is not there: %s -- it ships with the repo"
+            " (assets/mmd-authored/, landed by ticket 48, read by consumers from ticket 52 on,"
+            " no longer from .dsh/ground/collect2/). Missing it means this tree is incomplete"
+            " => **red** (not a skip)."
             % path)
     return path
 
@@ -120,7 +122,7 @@ def first_bone_of(blob):
 
 
 def assert_no_product(test, path):
-    test.assertFalse(os.path.exists(path), "被拒绝的运行留下了产物：%s" % path)
+    test.assertFalse(os.path.exists(path), "the refused run left a product behind: %s" % path)
 
 
 class FixtureRecordScriptTest(unittest.TestCase):
@@ -313,7 +315,7 @@ class InterleavedPrototypeTest(unittest.TestCase):
             block = raw[47:111]
             if block != canonical_block(curve_fields(block)):
                 candidates.append((frame, raw, offset, block))
-        self.assertTrue(candidates, "content-rich.vmd 的 %s 里没有带非规范插值块的可编辑记录" % bone)
+        self.assertTrue(candidates, "content-rich.vmd has no editable record with a non-canonical interpolation block in %s" % bone)
         frame, raw, offset, block = candidates[0]
         out = os.path.join(work, "prototype-replace.vmd")
         if os.path.exists(out):
@@ -382,9 +384,9 @@ class RefusalTest(unittest.TestCase):
             os.remove(out)
         proc = run_mmdm("motion_set_key" if name.startswith("set") else "motion_delete_key", *args, "--output", out)
         text = output_text(proc)
-        self.assertEqual(proc.returncode, expect_rc, "%s：rc 不对（%d）：\n%s" % (name, proc.returncode, text))
+        self.assertEqual(proc.returncode, expect_rc, "%s: wrong rc (%d):\n%s" % (name, proc.returncode, text))
         for needle in needles:
-            self.assertIn(needle, text, "%s：没有点名 %r：\n%s" % (name, needle, text))
+            self.assertIn(needle, text, "%s: it did not name %r:\n%s" % (name, needle, text))
         assert_no_product(self, out)
         return proc
 
@@ -474,7 +476,7 @@ class EvaluationVisibilityTest(unittest.TestCase):
                         "--frame", "30", "--rotation", "0,0,0,1", "--output", edited)
         self.assertEqual(proc.returncode, 0, output_text(proc))
         self.assertIn("pose_changed=true", output_text(proc),
-                      "算子自己的求值见证没说姿态变了（帧 30 / %s）" % bone)
+                      "the operator's own evaluation witness did not report the pose changing (frame 30 / %s)" % bone)
         before = os.path.join(work, "dump-before.jsonl")
         after = os.path.join(work, "dump-after.jsonl")
         for path, motion in ((before, source), (after, edited)):
@@ -488,7 +490,7 @@ class EvaluationVisibilityTest(unittest.TestCase):
         self.assertTrue(changed, "not a single bone pose on that frame changed after the edit")
         for index in changed:
             self.assertIn('"bone":"%s"' % bone, lines_after[index],
-                          "变的不只是被编辑的那根骨：%s" % lines_after[index])
+                          "more than the edited bone changed: %s" % lines_after[index])
 
 
 class CarrierTableTest(unittest.TestCase):
@@ -502,11 +504,11 @@ class CarrierTableTest(unittest.TestCase):
         proc = run_mmdm("motion_set_key", "--model", model, "--motion", motion, "--bone", bone,
                         "--frame", "0", "--rotation", "0,0,0,1", "--output", out)
         text = output_text(proc)
-        self.assertEqual(proc.returncode, expect_rc, "%s：rc 不对：\n%s" % (name, text))
+        self.assertEqual(proc.returncode, expect_rc, "%s: wrong rc:\n%s" % (name, text))
         for needle in needles:
-            self.assertIn(needle, text, "%s：没有 %r：\n%s" % (name, needle, text))
+            self.assertIn(needle, text, "%s: it does not contain %r:\n%s" % (name, needle, text))
         if expect_rc == 0:
-            self.assertTrue(os.path.exists(out), "%s：接受了却没写产物" % name)
+            self.assertTrue(os.path.exists(out), "%s: it accepted the request but wrote no product" % name)
         else:
             assert_no_product(self, out)
 

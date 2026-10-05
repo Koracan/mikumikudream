@@ -242,8 +242,8 @@ class FixtureGenerationTest(unittest.TestCase):
         cls.rc_b, cls.log_b = run_generate(cls.out_b)
 
     def test_operator_exits_zero_and_verifier_is_green(self):
-        self.assertEqual(self.rc_a, 0, "generate_fixtures 退出码不为 0:\n" + self.log_a)
-        self.assertNotIn("[FAIL]", self.log_a, "生成器自校验报了失败:\n" + self.log_a)
+        self.assertEqual(self.rc_a, 0, "the generate_fixtures exit code is not 0:\n" + self.log_a)
+        self.assertNotIn("[FAIL]", self.log_a, "the generator's self-check reported a failure:\n" + self.log_a)
         ok_lines = [line for line in self.log_a.splitlines() if line.startswith("[OK]")]
         self.assertGreaterEqual(len(ok_lines), 15, "too few [OK] lines came out of the self-check")
 
@@ -262,37 +262,37 @@ class FixtureGenerationTest(unittest.TestCase):
         expected.extend(os.path.join("malformed", name) for name in MALFORMED)
         for rel in expected:
             path = os.path.join(self.out_a, rel)
-            self.assertTrue(os.path.isfile(path), "缺少产物: " + rel)
-            self.assertGreater(os.path.getsize(path), 0, "产物为空: " + rel)
+            self.assertTrue(os.path.isfile(path), "the artifact is missing: " + rel)
+            self.assertGreater(os.path.getsize(path), 0, "the artifact is empty: " + rel)
 
     def test_magic_numbers(self):
         for name in FIXTURES + NEW_PMX_VMD:
             pmx = read_bytes(os.path.join(self.out_a, name + ".pmx"))
-            self.assertEqual(pmx[:4], b"PMX ", name + ".pmx 魔数不对")
+            self.assertEqual(pmx[:4], b"PMX ", "the magic number of " + name + ".pmx is wrong")
             version = int.from_bytes(pmx[4:8], "little")
-            self.assertIn(version, (0x40000000, 0x40066666), name + ".pmx 版本不是 2.0/2.1")
+            self.assertIn(version, (0x40000000, 0x40066666), "the version of " + name + ".pmx is not 2.0/2.1")
         for name in FIXTURES + NEW_PMX_VMD + NEW_VMD_ONLY:
             vmd = read_bytes(os.path.join(self.out_a, name + ".vmd"))
-            self.assertEqual(vmd[:20], b"Vocaloid Motion Data", name + ".vmd 签名不对")
-            self.assertEqual(vmd[20:25], b" 0002", name + ".vmd 不是 0002")
+            self.assertEqual(vmd[:20], b"Vocaloid Motion Data", "the signature of " + name + ".vmd is wrong")
+            self.assertEqual(vmd[20:25], b" 0002", name + ".vmd is not 0002")
 
     def test_independent_byte_verifier_accepts_every_fixture(self):
         for name in FIXTURES:
-            self.assertIn("[OK] fixtures/" + name + ".pmx", self.log_a, name + ".pmx 没有被独立校验器验过")
-            self.assertIn("[OK] fixtures/" + name + ".vmd", self.log_a, name + ".vmd 没有被独立校验器验过")
+            self.assertIn("[OK] fixtures/" + name + ".pmx", self.log_a, name + ".pmx was not checked by the independent verifier")
+            self.assertIn("[OK] fixtures/" + name + ".vmd", self.log_a, name + ".vmd was not checked by the independent verifier")
         self.assertIn("[OK] fixtures/collision-pair.b.pmx", self.log_a)
         for name in NEW_PMX_VMD:
-            self.assertIn("[OK] fixtures/" + name + ".pmx", self.log_a, name + ".pmx 没被独立校验器验过")
-            self.assertIn("[OK] fixtures/" + name + ".vmd", self.log_a, name + ".vmd 没被独立校验器验过")
+            self.assertIn("[OK] fixtures/" + name + ".pmx", self.log_a, name + ".pmx was not checked by the independent verifier")
+            self.assertIn("[OK] fixtures/" + name + ".vmd", self.log_a, name + ".vmd was not checked by the independent verifier")
         for name in NEW_VMD_ONLY:
-            self.assertIn("[OK] fixtures/" + name + ".vmd", self.log_a, name + ".vmd 没被独立校验器验过")
+            self.assertIn("[OK] fixtures/" + name + ".vmd", self.log_a, name + ".vmd was not checked by the independent verifier")
 
     def test_malformed_samples_are_rejected_with_a_reason(self):
         for name in MALFORMED:
             marker = "[OK] malformed/" + name + " rejected as expected:"
             line = next((l for l in self.log_a.splitlines() if l.startswith(marker)), None)
-            self.assertIsNotNone(line, "畸变样本没有被拒绝: " + name + "\n" + self.log_a)
-            self.assertGreater(len(line.split(":", 1)[1].strip()), 5, "拒绝理由太空: " + line)
+            self.assertIsNotNone(line, "the malformed sample was not rejected: " + name + "\n" + self.log_a)
+            self.assertGreater(len(line.split(":", 1)[1].strip()), 5, "the rejection reason is too thin: " + line)
 
     def test_two_runs_are_bit_identical(self):
         self.assertEqual(self.rc_b, 0, self.log_b)
@@ -302,7 +302,7 @@ class FixtureGenerationTest(unittest.TestCase):
         for rel in sorted(tree_a):
             self.assertEqual(read_bytes(os.path.join(self.out_a, rel)),
                              read_bytes(os.path.join(self.out_b, rel)),
-                             "两次生成的字节不同: " + rel)
+                             "the bytes of the two generations differ: " + rel)
 
     def test_committed_assets_match_the_current_code(self):
         self.assertTrue(os.path.isdir(COMMITTED), "there is no assets/fixtures in the repository")
@@ -316,18 +316,19 @@ class FixtureGenerationTest(unittest.TestCase):
                          "the frozen whole list contradicts itself: the pollution entries in the manifest do not match the frozen values inside it")
         self.assertTrue(frozen, "not one frozen record in the manifest? the historical negative case must be anchored by value")
         dangling = sorted(name for name in frozen if name not in set(tree_fresh))
-        self.assertEqual([], dangling, "登记表里的冻结样机在产物里根本不存在: " + ", ".join(dangling))
+        self.assertEqual([], dangling, "the frozen fixtures in the registry do not exist in the artifacts at all: " + ", ".join(dangling))
         for rel in sorted(tree_fresh):
             committed_bytes = read_bytes(os.path.join(COMMITTED, rel))
             if rel in frozen:
-                self.assertTrue(frozen[rel], rel + " 登记在案却没有冻结值（pollution.frozen_sha256 为空）")
+                self.assertTrue(frozen[rel], rel + " is registered but has no frozen value (pollution.frozen_sha256 is empty)")
                 self.assertEqual(frozen[rel], hashing.sha256_bytes(committed_bytes),
-                                 rel + " 的字节漂了 —— 它是登记在案的历史负例（不是模板，相机块里是"
-                                       "票 24 之前的旧字节序）：只许按登记表里的冻结值锚定，不许重造，"
-                                       "也不许手工改字节")
+                                 rel + ": its bytes drifted — it is a registered historical negative case (not a "
+                                       "template, its camera block holds the old byte order from before ticket 24): "
+                                       "it may only be anchored on the frozen value in the registry, never "
+                                       "regenerated, and its bytes never hand-edited")
                 continue
             self.assertEqual(committed_bytes, read_bytes(os.path.join(self.out_a, rel)),
-                             "assets/fixtures 与当前代码生成的不一致: " + rel)
+                             "assets/fixtures differs from what the current code generates: " + rel)
 
     def test_manifest_matches_the_files_it_describes(self):
         manifest = json.loads(read_bytes(os.path.join(self.out_a, "manifest.json")).decode("utf-8"))
@@ -335,18 +336,18 @@ class FixtureGenerationTest(unittest.TestCase):
         seen = set()
         for entry in manifest["fixtures"]:
             rel = entry["path"].split("assets/fixtures/", 1)[1]
-            self.assertNotIn(rel, seen, "manifest 里有重复条目: " + rel)
+            self.assertNotIn(rel, seen, "the manifest has a duplicate entry: " + rel)
             seen.add(rel)
             data = read_bytes(os.path.join(self.out_a, rel))
-            self.assertEqual(hashing.sha256_bytes(data), entry["sha256"], rel + " 的 sha256 对不上")
+            self.assertEqual(hashing.sha256_bytes(data), entry["sha256"], "the sha256 of " + rel + " does not match")
             if entry.get("pollution"):
                 pollution = entry["pollution"]
                 value = pollution.get("frozen_sha256") if isinstance(pollution, dict) else ""
-                self.assertTrue(value, rel + " 登记了 pollution 却没有 pollution.frozen_sha256")
-                self.assertEqual(64, len(value), rel + " 的冻结 sha256 长度不对")
-                self.assertTrue(pollution.get("note"), rel + " 的 pollution 没有写明原因（note 为空）")
+                self.assertTrue(value, rel + " registers a pollution but has no pollution.frozen_sha256")
+                self.assertEqual(64, len(value), "the frozen sha256 of " + rel + " has the wrong length")
+                self.assertTrue(pollution.get("note"), rel + ": its pollution does not state a reason (note is empty)")
             self.assertIn("counts", entry)
-            self.assertTrue(entry["purpose"], rel + " 没有用途说明")
+            self.assertTrue(entry["purpose"], rel + " has no purpose statement")
         for entry in manifest["malformed"]:
             rel = "malformed/" + entry["path"].rsplit("/", 1)[1]
             self.assertTrue(os.path.isfile(os.path.join(self.out_a, rel)), "the distorted file the manifest mentions does not exist")
@@ -359,18 +360,18 @@ class FixtureGenerationTest(unittest.TestCase):
             original = [b["name"] for b in bones]
             long_names = [n for n in original if len(n.encode("cp932")) > 15]
             vmd_names = read_vmd_names(os.path.join(self.out_a, name + ".vmd"))["bones"]
-            self.assertTrue(vmd_names, name + ".vmd 没有骨骼键")
+            self.assertTrue(vmd_names, name + ".vmd has no bone keys")
             for vmd_name in vmd_names:
                 if vmd_name in original:
                     continue
-                self.assertTrue(long_names, "%s.vmd 的骨名 %r 不在模型原名里" % (name, vmd_name))
+                self.assertTrue(long_names, "the bone name %r of %s.vmd is not among the model's original names" % (vmd_name, name))
                 self.assertTrue(
                     any(n.encode("cp932").startswith(vmd_name.encode("cp932")) for n in long_names),
-                    "%s.vmd 的骨名 %r 不是任何原名的 CP932 前缀" % (name, vmd_name))
+                    "the bone name %r of %s.vmd is not a CP932 prefix of any original name" % (vmd_name, name))
             for bone in bones:
                 if bone["name_en"] and bone["name_en"] != bone["name"]:
                     self.assertNotIn(bone["name_en"], vmd_names,
-                                     "%s.vmd 用的是英语名 %r（MMD 按原名匹配，会一根骨都驱动不起来）"
+                                     "%s.vmd uses the English name %r (MMD matches on the original names, so it would drive not one bone)"
                                      % (name, bone["name_en"]))
 
     def test_long_bone_name_is_unreachable_from_any_vmd(self):
@@ -399,7 +400,7 @@ class FixtureGenerationTest(unittest.TestCase):
                 seen.add(source)
                 source = bones[source]["append_parent"]
             self.assertIn(bones[source]["name"], driven,
-                          "付与链的链首 %r 没有被动作驱动，整条链不会动" % bones[source]["name"])
+                          "the head of the append chain %r is not driven by the motion, so the whole chain will not move" % bones[source]["name"])
 
     def test_camera_track_has_real_keyframes(self):
         cameras, _ik, consumed, total = read_vmd_tracks(os.path.join(self.out_a, "collision-pair.vmd"))
@@ -423,8 +424,8 @@ class FixtureGenerationTest(unittest.TestCase):
         self.assertFalse(ik_keys[2]["enables"][0][1])
         for name in FIXTURES:
             _cameras, keys, consumed2, total2 = read_vmd_tracks(os.path.join(self.out_a, name + ".vmd"))
-            self.assertEqual(consumed2, total2, name + ".vmd 没有被完整读完")
-            self.assertTrue(keys, name + ".vmd 里没有 IK 开关键")
+            self.assertEqual(consumed2, total2, name + ".vmd was not read through completely")
+            self.assertTrue(keys, name + ".vmd has no IK toggle keys")
 
     def test_manifest_lists_key_frames(self):
         manifest = json.loads(read_bytes(os.path.join(self.out_a, "manifest.json")).decode("utf-8"))
@@ -433,8 +434,8 @@ class FixtureGenerationTest(unittest.TestCase):
         self.assertEqual(vmd["single-leg-ik.vmd"]["key_frames"]["ik"], [0, 15, 30])
         for name in FIXTURES:
             entry = vmd[name + ".vmd"]
-            self.assertTrue(entry["key_frames"]["camera"], name + ".vmd 的 manifest 没写相机帧")
-            self.assertTrue(entry["key_frames"]["ik"], name + ".vmd 的 manifest 没写 IK 帧")
+            self.assertTrue(entry["key_frames"]["camera"], "the manifest of " + name + ".vmd records no camera frames")
+            self.assertTrue(entry["key_frames"]["ik"], "the manifest of " + name + ".vmd records no IK frames")
 
     @staticmethod
     def _tree(root):
@@ -484,9 +485,9 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
         for name in ALL_PMX:
             rel = name + ".pmx"
             data, parsed = self.parse_committed(rel)
-            self.assertEqual([], parsed.errors, "%s 严格解析失败: %s" % (rel, parsed.errors[:2]))
+            self.assertEqual([], parsed.errors, "the strict parse of %s failed: %s" % (rel, parsed.errors[:2]))
             self.assertEqual(len(data), parsed.end,
-                             "%s 没有恰好读到文件末尾（读到 %d / 文件 %d）" % (rel, parsed.end, len(data)))
+                             "%s did not read exactly to the end of the file (read %d of %d)" % (rel, parsed.end, len(data)))
             self.assertTrue(parsed.ok, rel)
 
     def test_declared_width_is_the_width_every_field_is_written_with(self):
@@ -506,8 +507,8 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
                     probe = self.strict.parse(bytes(broken), rel)
                     self.assertFalse(
                         probe.ok,
-                        "%s 的 %s 声明成 %d（实际按 %d 写、共 %d 处），却仍然读得通 —— "
-                        "严格解析器没有真正检查这个槽位的宽度"
+                        "%s declares the %s slot as %d (it is actually written as %d, in %d places), yet it still reads through — "
+                        "the strict parser does not really check the width of this slot"
                         % (rel, slot, other, declared, len(used)))
 
     def test_wrong_declared_width_is_rejected_negative_case(self):
@@ -532,16 +533,16 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
             n_morphs = parsed.counts.get("morphs", 0)
             self.assertGreaterEqual(
                 n_morphs, 1,
-                "%s 没有任何形态 —— 真实 MMD 会在模型信息对话框之后挂住并退出（票 02c 实测）" % rel)
+                "%s has no morph at all — a real MMD would hang after the model information dialog and exit (measured on ticket 02c)" % rel)
 
             frames = parsed.extra.get("frames", [])
             expression = [f for f in frames if f["name"] == "表情"]
             self.assertEqual(
                 1, len(expression),
-                "%s 必须恰好有一个 表情 表示枠（真实模型都有），实际 frames=%s" % (rel, frames))
+                "%s must hold exactly one \u8868\u60c5 display slot (every real model has one), actual frames=%s" % (rel, frames))
             self.assertEqual(
                 n_morphs, expression[0]["count"],
-                "%s 的 表情 枠元素数 %d != 形态数 %d（真实模型恒等）"
+                "the \u8868\u60c5 slot element count of %s is %d != the morph count %d (they are equal in every real model)"
                 % (rel, expression[0]["count"], n_morphs))
 
     def test_morphs_are_not_empty_shells_and_their_indices_are_in_range(self):
@@ -553,12 +554,12 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
             for morph in morphs:
                 self.assertGreaterEqual(
                     morph["count"], 1,
-                    "%s 的形态 %r 一个 offset 都没有（空壳）" % (rel, morph["name"]))
+                    "the morph %r of %s has not one offset (it is an empty shell)" % (morph["name"], rel))
             for ref in parsed.refs:
                 if ref.section == "morphs" and ref.field.endswith(".vertex"):
                     self.assertGreaterEqual(ref.value, 0, rel)
                     self.assertLess(ref.value, parsed.counts["vertices"],
-                                    "%s 的 %s 顶点索引越界" % (rel, ref.label))
+                                    "the vertex index of the %s in %s is out of range" % (rel, ref.label))
 
     def test_generator_malformed_width_samples_are_rejected(self):
         for rel in ("malformed/width-mismatch.pmx", "malformed/old-soft-body-width-bug.pmx"):
@@ -568,7 +569,7 @@ class TestStrictPmxSelfConsistency(unittest.TestCase):
             with open(path, "rb") as handle:
                 data = handle.read()
             parsed = self.strict.parse(data, rel)
-            self.assertFalse(parsed.ok, "%s 应当被严格解析器拒绝" % rel)
+            self.assertFalse(parsed.ok, "%s has to be rejected by the strict parser" % rel)
 
 
 if __name__ == "__main__":

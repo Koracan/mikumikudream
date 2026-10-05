@@ -79,8 +79,8 @@ class OneImplementationCensusTest(unittest.TestCase):
             text = read_text(os.path.join(EVAL_SRC, name))
             hits = text.count("inserted_key_curves(")
             self.assertEqual(hits, 1,
-                             "%s 调用 inserted_key_curves() 的次数是 %d（应当正好 1 次）："
-                             "插键曲线的规则只有 src/eval/%s 那一份，别在调用点自己算" % (name, hits, RULE_HOME))
+                             "%s calls inserted_key_curves() %d times (it should be exactly 1): "
+                             "the inserted-key-curve rule has exactly one home, src/eval/%s; do not compute it at the call site" % (name, hits, RULE_HOME))
             print("T35 CENSUS: %-22s calls inserted_key_curves() exactly once" % name)
 
     def test_neither_call_site_reimplements_the_rule(self):
@@ -92,8 +92,8 @@ class OneImplementationCensusTest(unittest.TestCase):
             text = read_text(os.path.join(EVAL_SRC, name))
             for pattern in patterns:
                 self.assertNotIn(pattern, text,
-                                 "%s 里又出现了 '%s'（旧的内联实现）⇒ 规则被抄回来了："
-                                 "请改 src/eval/%s 的 inserted_key_curves" % (name, pattern, RULE_HOME))
+                                 "'%s' shows up in %s again (the old inlined implementation) => the rule was copied back: "
+                                 "change inserted_key_curves in src/eval/%s instead" % (name, pattern, RULE_HOME))
             print("T35 CENSUS: %-22s has no inlined copy of the rule" % name)
 
     def test_the_default_curve_literal_lives_in_exactly_one_file(self):
@@ -102,10 +102,11 @@ class OneImplementationCensusTest(unittest.TestCase):
             hits = len(DEFAULT_LITERAL.findall(read_text(os.path.join(EVAL_SRC, name))))
             if hits:
                 found[name] = hits
-        self.assertTrue(found, "默认曲线 (20,20,107,107) 在 %s 里一个都没有？规则的家没了" % (CENSUS_FILES,))
+        self.assertTrue(found, "not a single default curve (20,20,107,107) in %s? the rule has lost its home" % (CENSUS_FILES,))
         self.assertEqual(sorted(found), [RULE_HOME],
-                         "默认曲线字面量散落在多处：%s ⇒ 改成只有 %s 一份（io::VmdBezier/InterpolationCurve 的"
-                         "成员初值是**类型**默认值，不是这条规则，不在本 census 范围里）" % (found, RULE_HOME))
+                         "the default curve literal is scattered over several places: %s => leave exactly one copy in %s (the member "
+                         "initialisers of io::VmdBezier/InterpolationCurve are **type** defaults, not this rule, and are out "
+                         "of scope for this census)" % (found, RULE_HOME))
         self.assertIn("return kDefaultInsertedKeyCurves;", read_text(os.path.join(EVAL_SRC, RULE_HOME)),
                       "the rule has no branch that goes back to the default curve (was the return of inserted_key_curves changed?)")
         print("T35 CENSUS: default curve literal only in %s (%d hit(s)); the rule still returns it"
@@ -128,13 +129,13 @@ class BothCallSitesAgreeTest(unittest.TestCase):
         for rec_name, rec_frame, rec, _offset in self.records:
             if rec_name == name and rec_frame == frame:
                 return record_curves(rec)
-        raise AssertionError("源文件里没有 %s@%d" % (name, frame))
+        raise AssertionError("the source file has no %s@%d" % (name, frame))
 
     def test_the_pins_are_not_vacuous(self):
         right = self.curves_at(self.bone, self.right_frame)
         left = self.curves_at(self.bone, self.left_frame)
-        self.assertNotEqual(right, left, "左腕@%d 与 左腕@%d 的曲线相同 ⇒ 判据是空的" % (self.right_frame, self.left_frame))
-        self.assertNotEqual(right, DEFAULT_CURVES, "左腕@%d 的曲线就是默认 ⇒ 判据是空的" % self.right_frame)
+        self.assertNotEqual(right, left, "the curves of 左腕@%d and 左腕@%d are identical => the criterion is vacuous" % (self.right_frame, self.left_frame))
+        self.assertNotEqual(right, DEFAULT_CURVES, "the curve of 左腕@%d is just the default => the criterion is vacuous" % self.right_frame)
         print("T35 AGREE: 左腕@%d curves=%s (left=%s default=%s)"
               % (self.right_frame, right, left, DEFAULT_CURVES))
 
@@ -172,23 +173,23 @@ class BothCallSitesAgreeTest(unittest.TestCase):
 
         fold_rec = [r for r in bone_records(read_bytes(folded)) if r[0] == self.bone and r[1] == self.frame]
         edit_rec = [r for r in bone_records(read_bytes(edited)) if r[0] == self.bone and r[1] == self.frame]
-        self.assertEqual(len(fold_rec), 1, "折叠产物里 左腕@%d 不是一条记录" % self.frame)
-        self.assertEqual(len(edit_rec), 1, "编辑产物里 左腕@%d 不是一条记录" % self.frame)
+        self.assertEqual(len(fold_rec), 1, "左腕@%d is not a single record in the fold product" % self.frame)
+        self.assertEqual(len(edit_rec), 1, "左腕@%d is not a single record in the edit product" % self.frame)
         source_keys = {(n, f) for n, f, _r, _o in self.records}
-        self.assertNotIn((self.bone, self.frame), source_keys, "源文件本来就有 左腕@%d ⇒ 这不是「新插入」" % self.frame)
+        self.assertNotIn((self.bone, self.frame), source_keys, "the source file already holds 左腕@%d => this is not a 'newly inserted' key" % self.frame)
 
         fold_block = fold_rec[0][2][47:111]
         edit_block = edit_rec[0][2][47:111]
         print("T35 AGREE: fold block =%s" % fold_block.hex())
         print("T35 AGREE: edit block =%s" % edit_block.hex())
-        print("T35 AGREE: expected   =%s (右邻 左腕@%d)" % (expected.hex(), self.right_frame))
+        print("T35 AGREE: expected   =%s (right neighbour 左腕@%d)" % (expected.hex(), self.right_frame))
         self.assertEqual(fold_block, expected,
-                         "折叠插入的曲线不是右邻（左腕@%d）的：\n%s" % (self.right_frame, fold_proc.stdout[-400:]))
+                         "the curve inserted by the fold is not the right neighbour's (左腕@%d):\n%s" % (self.right_frame, fold_proc.stdout[-400:]))
         self.assertEqual(edit_block, expected,
-                         "编辑插入的曲线不是右邻（左腕@%d）的：%s" % (self.right_frame, edit_proc.stdout[-400:]))
+                         "the curve inserted by the edit is not the right neighbour's (左腕@%d): %s" % (self.right_frame, edit_proc.stdout[-400:]))
         self.assertEqual(fold_block, edit_block,
                          "the two call sites wrote different curves for the same key => the one-single-implementation gap is back")
-        print("T35 AGREE: ★ 两条调用点（折叠 / 编辑）对 左腕@%d 写出了逐字节相同的曲线 ★" % self.frame)
+        print("T35 AGREE: ★ the two call sites (fold / edit) wrote byte-for-byte identical curves for 左腕@%d ★" % self.frame)
 
 
 if __name__ == "__main__":

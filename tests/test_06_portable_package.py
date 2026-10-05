@@ -66,7 +66,7 @@ class TheManifestAndLayoutTest(unittest.TestCase):
             names = archive.namelist()
         self.assertTrue(names, "empty zip")
         tops = {name.split("/", 1)[0] for name in names}
-        self.assertEqual(len(tops), 1, "zip 里必须只有一层目录：%r" % sorted(tops))
+        self.assertEqual(len(tops), 1, "the zip must have exactly one top level directory: %r" % sorted(tops))
         self.assertEqual(tops.pop(), pack_portable.package_name(common.project_version()))
         self.assertNotIn("manifest.json", names, "the manifest must be inside that directory level")
 
@@ -94,7 +94,7 @@ class TheManifestAndLayoutTest(unittest.TestCase):
         proc = subprocess.run(["git", "check-ignore", "-v", self.zip], cwd=ROOT, capture_output=True,
                               text=True, encoding="utf-8", errors="replace", timeout=120)
         self.assertEqual(proc.returncode, 0,
-                         "打包产物必须被 .gitignore 覆盖（没覆盖 ⇒ 它会被误提交）：%s"
+                         "the packaged products must be covered by .gitignore (not covered means they can be committed by accident): %s"
                          % (proc.stdout + proc.stderr))
         self.assertIn("build", (proc.stdout or "").replace("\\", "/"))
         status = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, capture_output=True,
@@ -107,7 +107,7 @@ class TheManifestAndLayoutTest(unittest.TestCase):
         with open(os.path.join(self.stage, common.MANIFEST_NAME), encoding="utf-8") as handle:
             text = handle.read()
         for needle in ("generated_at", "build_time", "timestamp", "packed_at"):
-            self.assertNotIn(needle, text, "清单里不许有 %r" % needle)
+            self.assertNotIn(needle, text, "the manifest may not hold %r" % needle)
         self.assertIn(manifest["source"]["commit"], text,
                       "the manifest records the source commit (the reproducible part), not the moment of packaging")
         self.assertEqual(manifest["reproducible"]["zip_mtime"], "1980-01-01T00:00:00")
@@ -115,7 +115,7 @@ class TheManifestAndLayoutTest(unittest.TestCase):
     def test_the_build_info_lives_outside_the_package(self):
         info = os.path.join(support.DIST, pack_portable.package_name(common.project_version())
                             + ".build-info.json")
-        self.assertTrue(os.path.isfile(info), "生成时间那几个字段要住在包外：%s" % info)
+        self.assertTrue(os.path.isfile(info), "the generation-time fields have to live outside the package: %s" % info)
         data = common.read_json(info)
         self.assertIn("generated_at", data)
         self.assertEqual(data["zip"]["sha256"], common.sha256_file(self.zip))
@@ -133,12 +133,12 @@ class ThePackerRefusesToShipABrokenTreeTest(unittest.TestCase):
             dist = os.path.join(tmp, "dist")
             rc, blob, zip_path = support.run_pack(stage_root=zip_root(copy), dist=dist,
                                                  extra=["--from-stage"])
-            self.assertNotEqual(rc, 0, "残缺的暂存目录竟然打出了包：\n%s" % blob)
+            self.assertNotEqual(rc, 0, "an incomplete stage directory produced a package anyway:\n%s" % blob)
             self.assertIn("platforms/qwindows.dll", blob,
-                          "红的话里必须点名缺的是哪一个：\n%s" % blob)
-            self.assertFalse(os.path.exists(zip_path), "残缺的暂存目录不该产出 zip：%s" % zip_path)
+                          "the red has to name which one is missing:\n%s" % blob)
+            self.assertFalse(os.path.exists(zip_path), "an incomplete stage directory must not produce a zip: %s" % zip_path)
             leftovers = os.listdir(dist) if os.path.isdir(dist) else []
-            self.assertEqual(leftovers, [], "残缺的暂存目录不该在 dist 里留下任何东西：%r" % leftovers)
+            self.assertEqual(leftovers, [], "an incomplete stage directory must leave nothing behind in dist: %r" % leftovers)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -162,7 +162,7 @@ class TheLicensesTravelWithThePackageTest(unittest.TestCase):
         with open(offer, encoding="utf-8") as handle:
             text = handle.read()
         for needle in ("qtbase", "qt.io", "sha256", verify_qt.QT_VERSION):
-            self.assertIn(needle, text, "Qt 源码获取途径里必须讲到 %r" % needle)
+            self.assertIn(needle, text, "the Qt source offer has to mention %r" % needle)
 
     def test_the_user_readme_is_present(self):
         readme = os.path.join(self.stage, common.README_NAME)
@@ -170,7 +170,7 @@ class TheLicensesTravelWithThePackageTest(unittest.TestCase):
             text = handle.read()
         for needle in (common.GUI_PACKAGE_NAME, common.CLI_PACKAGE_NAME, "licenses/", "manifest.json",
                        "--data-dir"):
-            self.assertIn(needle, text, "面向用户的 README 必须讲到 %r" % needle)
+            self.assertIn(needle, text, "the user README has to mention %r" % needle)
 
     def test_dropping_a_component_from_the_notices_turns_the_judge_red(self):
         tmp, copy = copy_stage(self.stage)
@@ -205,7 +205,7 @@ class TheZipIsByteReproducibleTest(unittest.TestCase):
             rc, blob, again = self.repack(self.stage, tmp)
             self.assertEqual(rc, 0, blob)
             self.assertEqual(common.sha256_file(self.zip), common.sha256_file(again),
-                             "两次打包的字节不同 ⇒ 不是可复现的：%s vs %s" % (self.zip, again))
+                             "the bytes of the two packing runs differ => it is not reproducible: %s vs %s" % (self.zip, again))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -264,7 +264,7 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         for name in (FIXTURE_MODEL, FIXTURE_MOTION):
             source = os.path.join(FIXTURES, name)
             if not os.path.isfile(source):
-                raise unittest.SkipTest("验收要的 fixture 不在：%s" % source)
+                raise unittest.SkipTest("the fixture the acceptance needs is not there: %s" % source)
             shutil.copyfile(source, os.path.join(cls.inbox, name))
 
     def cli(self):
@@ -277,9 +277,9 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         env = support.purified_env()
         self.assertEqual([name for name in env if name.startswith("MMDM_")], [])
         for needle in ("qt", "Python", ".dsh"):
-            self.assertNotIn(needle, env["PATH"], "净化后的 PATH 不该含 %r：%s" % (needle, env["PATH"]))
+            self.assertNotIn(needle, env["PATH"], "the purified PATH must not hold %r: %s" % (needle, env["PATH"]))
         self.assertFalse(os.path.normcase(self.clean).startswith(os.path.normcase(ROOT)),
-                         "验收必须在**仓库外**：%s" % self.clean)
+                         "the acceptance must run **outside the repository**: %s" % self.clean)
 
     def test_the_cli_self_checks_run_without_anything_installed(self):
         proc = support.run_in(self, [self.cli(), "--version"], self.clean)
@@ -291,7 +291,7 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("python home source: portable", blob,
-                      "运行时必须来自包内 python/（不是本机装的）：\n%s" % blob)
+                      "the runtime must come from the packaged python/ (not from an installed one):\n%s" % blob)
         self.assertIn(common.PYTHON_DIR, blob)
 
         proc = support.run_in(self, [self.cli(), "--data-dir"], self.clean)
@@ -299,7 +299,7 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, blob)
         self.assertEqual(os.path.normcase(self.pkg),
                          os.path.normcase(self.data_root(blob)),
-                         "可写的解压位置 ⇒ 数据应当跟着包走：\n%s" % blob)
+                         "a writable unpack location => the data has to travel with the package:\n%s" % blob)
 
     @staticmethod
     def data_root(blob):
@@ -334,7 +334,7 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
                          "a repository path showed up in the bake manifest => it read something out of the repository")
         self.assertIn(self.clean.replace("\\", "/").lower(),
                       text.replace("\\", "/").lower(),
-                      "清单里的输入应当全部在干净区里：\n%s" % text[:600])
+                      "the inputs in the manifest must all be in the clean area:\n%s" % text[:600])
 
     def test_the_gui_smoke_test_builds_the_whole_widget_tree(self):
         proc = support.run_in(self, [self.gui(), "--smoke-test"], self.clean)
@@ -343,7 +343,7 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         self.assertIn("key widgets=15/15", blob)
         self.assertIn("platform=offscreen", blob)
         self.assertIn("Qt build %s" % verify_qt.QT_VERSION, blob,
-                      "包里的 Qt 必须正是 pin 的那一份：\n%s" % blob)
+                      "the Qt in the package must be exactly the pinned one:\n%s" % blob)
 
     def test_the_window_path_walks_the_menu_in_the_purified_environment(self):
         work = os.path.join(self.clean, "window-path")
@@ -353,14 +353,14 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
         for needle in ("trigger:mmdm_action_import_pmx_vmd", "trigger:mmdm_action_save_project",
                        "trigger:mmdm_action_open_project", "trigger:mmdm_action_new_project"):
             self.assertIn(needle, ops,
-                          "窗口路径必须从**菜单项**触发（不是绕开菜单的旁路）：%r 不在 %r 里"
+                          "the window path must be triggered from a **menu entry** (not a bypass around the menu): %r is not in %r"
                           % (needle, ops))
         rc, lines, blob = check_portable.check_window_path(self.pkg, work_root=work)
-        self.assertEqual(rc, 0, "\n".join(lines) + "\n\n---- 探针原始输出 ----\n" + blob)
+        self.assertEqual(rc, 0, "\n".join(lines) + "\n\n---- raw probe output ----\n" + blob)
         self.assertIn("platform=offscreen", blob,
-                      "净化环境（QT_QPA_PLATFORM 不在 PATH 环境里）走的应当是无头那条路：\n%s" % blob)
+                      "the purified environment (QT_QPA_PLATFORM not in the PATH environment) must take the headless route:\n%s" % blob)
         self.assertNotIn(ROOT.replace("\\", "/"), blob.replace("\\", "/"),
-                         "窗口路径那条判据读了仓库里的东西：\n%s" % blob)
+                         "the window path criterion read something out of the repository:\n%s" % blob)
         self.assertTrue(os.path.isfile(os.path.join(work, "out", "window-path.project.json")),
                         "the save-project entry did not write the file into the working directory outside the package")
         # 逐语言：包里每一种语言都要有一份 README，且那一节与**用这一种语言**读回来的菜单逐字相同。
@@ -396,14 +396,14 @@ class TheCleanExtractAcceptanceTest(unittest.TestCase):
                                      "--screenshot-size", "640x480"], self.clean)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertTrue(os.path.isfile(shot), "没出图：\n%s" % blob)
+        self.assertTrue(os.path.isfile(shot), "no picture was produced:\n%s" % blob)
         width, height = png_size(shot)
         self.assertEqual((width, height), (640, 480),
                          "the width and height of the PNG must equal the requested size (producing an image is not 'the process did not crash')")
-        self.assertIn("nonblank=true", blob, "一片纯色不算出图：\n%s" % blob)
+        self.assertIn("nonblank=true", blob, "a flat single colour does not count as a picture:\n%s" % blob)
         colors = [int(token.split("=")[1]) for token in blob.split() if token.startswith("colors=")]
         self.assertTrue(colors and colors[0] > 8,
-                        "颜色数太少，画面基本是纯色（colors=%r）：\n%s" % (colors, blob))
+                        "too few colours, the picture is basically flat (colors=%r):\n%s" % (colors, blob))
 
 
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
@@ -413,9 +413,9 @@ def png_size(path):
     with open(path, "rb") as handle:
         data = handle.read(33)
     if data[:8] != PNG_MAGIC:
-        raise AssertionError("这不是 PNG：%s" % path)
+        raise AssertionError("this is not a PNG: %s" % path)
     if data[12:16] != b"IHDR":
-        raise AssertionError("PNG 的第一个块不是 IHDR：%s" % path)
+        raise AssertionError("the first chunk of the PNG is not IHDR: %s" % path)
     width = int.from_bytes(data[16:20], "big")
     height = int.from_bytes(data[20:24], "big")
     return width, height
@@ -432,14 +432,14 @@ class TheCounterProofSetTest(unittest.TestCase):
             mutate(copy)
             rc, lines, _manifest = check_portable.check_tree(copy, dumpbin=dumpbin)
             blob = "\n".join(lines)
-            self.assertEqual(rc, 2, "反证必须红：%s\n%s" % (needle, blob))
-            self.assertIn(needle, blob, "红的话里必须点名 %r：\n%s" % (needle, blob))
+            self.assertEqual(rc, 2, "the counter-evidence has to be red: %s\n%s" % (needle, blob))
+            self.assertIn(needle, blob, "the red has to name %r:\n%s" % (needle, blob))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         tmp, copy = copy_stage(self.stage)
         try:
             rc, lines, _manifest = check_portable.check_tree(copy, dumpbin=dumpbin)
-            self.assertEqual(rc, 0, "没改的副本必须转绿：\n%s" % "\n".join(lines))
+            self.assertEqual(rc, 0, "the untouched copy has to turn green:\n%s" % "\n".join(lines))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
@@ -451,10 +451,10 @@ class TheCounterProofSetTest(unittest.TestCase):
     def test_proof_2_the_baked_absolute_path_comes_back(self):
         dev = os.path.join(ROOT, "build", common.CLI_BUILD_NAME)
         if not os.path.isfile(dev):
-            self.skipTest("开发构建的 %s 不在（它才有烘进去的绝对路径）：%s" % (common.CLI_BUILD_NAME, dev))
+            self.skipTest("the development build %s is not there (only it has the baked-in absolute path): %s" % (common.CLI_BUILD_NAME, dev))
         needles = check_portable.local_needles()
         self.assertTrue(any("AppData" in needle or "Python" in needle for needle in needles),
-                        "针里必须包含「会被烘进去的那条 home」：%s" % needles)
+                        "the needles must include the home that gets baked in: %s" % needles)
         def swap_in_the_dev_exe(copy):
             target = os.path.join(copy, common.CLI_PACKAGE_NAME)
             shutil.copyfile(dev, target)
@@ -478,7 +478,7 @@ class TheCounterProofSetTest(unittest.TestCase):
     def test_proof_4_swapping_the_runtime_series(self):
         # 判据是**系列**：同一系列里的另一个 patch 必须放行（patch 是事实，不是判据）。
         rc, lines = python_embed.check_package_runtime(self.stage, expect=python_embed.SERIES + ".5")
-        self.assertEqual(rc, 0, "同一系列里换 patch 必须放行：\n" + "\n".join(lines))
+        self.assertEqual(rc, 0, "another patch of the same series must be let through:\n" + "\n".join(lines))
         wrong_series = "3.13" if python_embed.SERIES != "3.13" else "3.12"
         tmp, copy = copy_stage(self.stage)
         try:
@@ -488,7 +488,7 @@ class TheCounterProofSetTest(unittest.TestCase):
             self.assertIn(wrong_series, blob, "it must name the expected series")
             self.assertIn(python_embed.SERIES, blob, "it must name the pinned series")
             self.assertIn(python_embed.SHIPPED_VERSION, blob,
-                          "红的话里要**同时**有 DLL 自称的完整版本与随附的那一份：\n%s" % blob)
+                          "the red has to carry **both** the full version the DLL claims and the one that ships with it:\n%s" % blob)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         rc, lines = python_embed.check_package_runtime(self.stage)
@@ -514,7 +514,7 @@ class TheCounterProofSetTest(unittest.TestCase):
                                   encoding="utf-8", errors="replace", timeout=900)
             blob = proc.stdout + proc.stderr
             self.assertNotEqual(proc.returncode, 0,
-                                "少了 offscreen 平台插件，无头 GUI 竟然还能跑起来？\n%s" % blob)
+                                "the offscreen platform plugin is missing and the headless GUI still starts?\n%s" % blob)
             self.assertIn("offscreen", blob)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -524,17 +524,17 @@ class TheCounterProofSetTest(unittest.TestCase):
         try:
             language = common.package_languages()[0]
             actions, more = check_portable.packaged_actions(copy, language)
-            self.assertTrue(actions, "读不到包内那个 exe 报的菜单清单：\n%s" % "\n".join(more))
+            self.assertTrue(actions, "cannot read the menu list the packaged exe reports:\n%s" % "\n".join(more))
             label = actions[-1]["label"]
             check_portable.strip_walkthrough_bullet(copy, label)
             rc, lines = check_portable.check_readme_walkthrough(copy, language, actions=actions)
             blob = "\n".join(lines)
             self.assertEqual(rc, 2, blob)
-            self.assertIn(label, blob, "红的话里必须点名少了哪一项：\n%s" % blob)
+            self.assertIn(label, blob, "the red has to name which entry is missing:\n%s" % blob)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         rc, lines = check_portable.check_readmes(self.stage)
-        self.assertEqual(rc, 0, "没动过的包树必须转绿：\n%s" % "\n".join(lines))
+        self.assertEqual(rc, 0, "the untouched package tree has to turn green:\n%s" % "\n".join(lines))
 
     def test_proof_8_the_window_path_criterion_really_runs_the_binary(self):
         tmp, copy = copy_stage(self.stage)
@@ -543,7 +543,7 @@ class TheCounterProofSetTest(unittest.TestCase):
             rc, lines, _blob = check_portable.check_window_path(copy)
             blob = "\n".join(lines)
             self.assertEqual(rc, 2, blob)
-            self.assertIn("offscreen", blob, "红的话里必须点名那个平台插件：\n%s" % blob)
+            self.assertIn("offscreen", blob, "the red has to name that platform plugin:\n%s" % blob)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 

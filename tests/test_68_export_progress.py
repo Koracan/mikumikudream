@@ -95,7 +95,7 @@ def fixture_cli_sha():
     proc = cli_bake(FIXTURE_MODEL, FIXTURE_MOTION, directory, 0, FIXTURE_END)
     product = directory + "/" + CLI_PRODUCT_NAME
     if proc.returncode != 0 or not os.path.isfile(absolute(product)):
-        raise AssertionError("CLI 那条命令自己没绿（逐字节对账就没有第二份可比的东西）：\n%s"
+        raise AssertionError("that CLI command is not green by itself (without it there is no second thing to compare byte for byte):\n%s"
                              % text_of(proc))
     return sha256_of(product), product
 
@@ -103,43 +103,43 @@ def fixture_cli_sha():
 def assert_responsive(test, proc, min_op_ms, note=""):
     # ticks 只可能来自探针自己的 QTimer（被测实现碰不到它）⇒ 这是证据，不是自报。
     prog = progress_of(proc)
-    test.assertIsNotNone(prog, "没有 [PROGRESS] 行：\n%s\n%s" % (note, text_of(proc)[-4000:]))
+    test.assertIsNotNone(prog, "no [PROGRESS] line:\n%s\n%s" % (note, text_of(proc)[-4000:]))
     ticks = int(prog["ticks"])
     op_ms = int(prog["op_ms"])
     test.assertGreater(ticks, 0,
-                       "导出期间事件循环**一次都没转过**（ticks=%d）⇒ 窗口在烘焙期间是冻住的：\n%s"
+                       "the event loop did not turn **even once** during the export (ticks=%d) => the window is frozen while baking:\n%s"
                        % (ticks, note))
     test.assertGreaterEqual(op_ms, min_op_ms,
-                            "这一次烘焙只有 %d ms —— 不够长，量不出冻没冻住（要求 >= %d ms）：\n%s"
+                            "this bake only lasted %d ms -- too short to measure a freeze (requires >= %d ms):\n%s"
                             % (op_ms, min_op_ms, note))
     test.assertGreater(int(prog["session_pumps"]), 0,
-                       "会话没有请窗口转过事件循环（session_pumps=0）：\n%s\n%s" % (note, prog))
-    print("[T68] 响应性：op_ms=%d ticks=%d pumps=%s（够长的烘焙：%d ms 下限）"
+                       "the session never asked the window to turn the event loop (session_pumps=0):\n%s\n%s" % (note, prog))
+    print("[T68] responsiveness: op_ms=%d ticks=%d pumps=%s (long enough bake: %d ms lower bound)"
           % (op_ms, ticks, prog["session_pumps"], min_op_ms))
     return prog
 
 
 def assert_frame_progress(test, proc, note=""):
     prog = progress_of(proc)
-    test.assertIsNotNone(prog, "没有 [PROGRESS] 行：\n%s" % note)
+    test.assertIsNotNone(prog, "no [PROGRESS] line:\n%s" % note)
     step = step_of(proc)
     start, end = live_range(step)
     expected = end - start + 1
     frames = int(prog["frames"])
     test.assertEqual(frames, expected,
-                     "进度事件的条数（%d）与会话的活范围帧数（%d..%d = %d）对不上：\n%s\n%s"
+                     "the number of progress events (%d) does not match the live frame range of the session (%d..%d = %d):\n%s\n%s"
                      % (frames, start, end, expected, note, prog))
-    test.assertEqual(int(prog["frame_first"]), 1, "第一条帧进度不是 1：%s" % prog)
-    test.assertEqual(int(prog["frame_last"]), expected, "最后一条帧进度不是总帧数（没到 100%%）：%s" % prog)
-    test.assertEqual(int(prog["frame_total"]), expected, "自报的总帧数与会话的活范围对不上：%s" % prog)
+    test.assertEqual(int(prog["frame_first"]), 1, "the first frame progress is not 1: %s" % prog)
+    test.assertEqual(int(prog["frame_last"]), expected, "the last frame progress is not the total frame count (it did not reach 100%%): %s" % prog)
+    test.assertEqual(int(prog["frame_total"]), expected, "the self-reported total frame count does not match the live range of the session: %s" % prog)
     test.assertEqual(prog["per_frame"], "1",
-                     "进度**不是每帧 +1**（有跳号/重复 ⇒ 进度不跟帧走）：%s" % prog)
-    test.assertEqual(prog["monotone"], "1", "进度序列不是单调不减：%s" % prog)
-    test.assertGreater(frames, 2, "进度只有 %d 个值（要求 >= 3 个不同值）：%s" % (frames, prog))
+                     "the progress is **not +1 per frame** (a skipped number or a repeat => the progress does not follow the frames): %s" % prog)
+    test.assertEqual(prog["monotone"], "1", "the progress sequence is not monotonically non-decreasing: %s" % prog)
+    test.assertGreater(frames, 2, "the progress has only %d values (requires >= 3 different values): %s" % (frames, prog))
     test.assertGreaterEqual(int(prog["stages"]), 1,
-                            "帧烘完之后那一段（自洽核对 / 最终核对）没有点名：%s" % prog)
-    test.assertNotEqual(prog["stage"], "-", "阶段名是空的：%s" % prog)
-    test.assertEqual(int(prog["session_frames"]), frames, "结论自报的帧事件条数不同：%s" % prog)
+                            "the segment after the frame bake (self-consistency check / final check) is not named: %s" % prog)
+    test.assertNotEqual(prog["stage"], "-", "the stage name is empty: %s" % prog)
+    test.assertEqual(int(prog["session_frames"]), frames, "the outcome reports a different number of frame events: %s" % prog)
     test.assertEqual(int(prog["session_first"]), 1, prog)
     test.assertEqual(int(prog["session_last"]), expected, prog)
     test.assertEqual(int(prog["session_total"]), expected, prog)
@@ -150,44 +150,44 @@ def assert_frame_progress(test, proc, note=""):
 
 def assert_the_widget_followed(test, proc, note=""):
     prog = progress_of(proc)
-    test.assertIsNotNone(prog, "没有 [PROGRESS] 行：\n%s" % note)
-    test.assertEqual(prog["widget_found"], "1", "控件 mmdm_progress 不在树上：%s" % prog)
-    test.assertEqual(prog["widget_seen"], "1", "控件**一次都没被写过**（进度没进控件）：%s" % prog)
+    test.assertIsNotNone(prog, "no [PROGRESS] line:\n%s" % note)
+    test.assertEqual(prog["widget_found"], "1", "the widget mmdm_progress is not in the tree: %s" % prog)
+    test.assertEqual(prog["widget_seen"], "1", "the widget **was never written to** (the progress never reached the widget): %s" % prog)
     test.assertEqual(int(prog["widget_ahead_max"]), 0,
-                     "控件跑到了进度**前面**（ahead_max=%s）—— 那就是一根假进度条：%s"
+                     "the widget ran **ahead of** the progress (ahead_max=%s) -- that is a fake progress bar: %s"
                      % (prog["widget_ahead_max"], prog))
     total = int(prog["frame_total"])
     stride = max(1, total // 100)
     test.assertLessEqual(int(prog["widget_behind_max"]), stride + 1,
-                         "控件落后进度太多（behind_max=%s > 节流步长 %d+1）—— 它没跟着走：%s"
+                         "the widget lags the progress too far (behind_max=%s > throttle stride %d+1) -- it is not following: %s"
                          % (prog["widget_behind_max"], stride, prog))
     test.assertLess(int(prog["widget_low"]), int(prog["widget_high"]),
-                    "控件一直停在同一个值上（low=%s high=%s）：%s"
+                    "the widget stayed on the same value all the time (low=%s high=%s): %s"
                     % (prog["widget_low"], prog["widget_high"], prog))
     test.assertEqual(int(prog["widget_value"]), total,
-                     "导出跑完之后控件里不是 100%%（value=%s total=%d）：%s"
+                     "after the export the widget is not 100%% (value=%s total=%d): %s"
                      % (prog["widget_value"], total, prog))
     return prog
 
 
 def assert_progress_closed(test, proc, note=""):
     prog = progress_of(proc)
-    test.assertIsNotNone(prog, "没有 [PROGRESS] 行：\n%s" % note)
-    test.assertEqual(int(prog["events"]), 0, "被拒绝的导出还发出了进度事件：%s" % prog)
+    test.assertIsNotNone(prog, "no [PROGRESS] line:\n%s" % note)
+    test.assertEqual(int(prog["events"]), 0, "the refused export still emitted progress events: %s" % prog)
     test.assertEqual(int(prog["frames"]), 0, prog)
     test.assertEqual(int(prog["session_frames"]), 0, prog)
-    test.assertEqual(prog["widget_seen"], "0", "被拒绝的导出还写了控件：%s" % prog)
+    test.assertEqual(prog["widget_seen"], "0", "the refused export still wrote the widget: %s" % prog)
     test.assertEqual(int(prog["feedback_widget_writes"]), 0, prog)
-    test.assertEqual(prog["widget_visible_during"], "0", "被拒绝的导出还亮过进度条：%s" % prog)
+    test.assertEqual(prog["widget_visible_during"], "0", "the refused export still lit the progress bar: %s" % prog)
     return prog
 
 
 def assert_no_cancel_is_written(test, step, prog, note=""):
     test.assertIn(NO_CANCEL_OUTCOME, step["message"],
-                  "结论里没有写明不提供取消：%s\n%s" % (step["raw"], note))
+                  "the outcome does not state that no cancel is offered: %s\n%s" % (step["raw"], note))
     during = prog["widget_during_text"] if prog["widget_seen"] == "1" else prog["widget_text"]
     test.assertIn(NO_CANCEL_WIDGET, during,
-                  "控件（界面）里没有写明不提供取消：%s\n%s" % (during, note))
+                  "the widget (the interface) does not state that no cancel is offered: %s\n%s" % (during, note))
 
 
 class ProgressIsRealTest(unittest.TestCase):
@@ -219,21 +219,21 @@ class ProgressIsRealTest(unittest.TestCase):
             source_sha={FIXTURE_MODEL: sha256_of(FIXTURE_MODEL),
                         FIXTURE_MOTION: sha256_of(FIXTURE_MOTION)},
             note=self.note)
-        print("[T68] 夹具：GUI %s 字节 sha256=%s == CLI %s"
+        print("[T68] fixture: GUI %s bytes sha256=%s == CLI %s"
               % (re.search(r"the product (\d+) bytes", step["message"]).group(1),
                  sha256_of(self.on), self.cli_sha))
 
     def test_the_progress_is_the_real_frame_sequence(self):
         prog = assert_frame_progress(self, self.proc, note=self.note)
         self.assertEqual(prog["seq"], ",".join(str(k) for k in range(1, FIXTURE_END + 2)),
-                         "夹具 41 帧的**全序列**不是 1..41（探针在条数 <= 64 时全打）：%s" % prog)
-        print("[T68] 夹具：帧进度 %s 条（1..%s，每帧 +1=%s，单调=%s）；阶段事件 %s 条（最后 %s）"
+                         "the **whole sequence** of the fixture 41 frames is not 1..41 (the probe prints them all when the count is <= 64): %s" % prog)
+        print("[T68] fixture: %s frame progress events (1..%s, per-frame +1=%s, monotone=%s); %s stage events (last %s)"
               % (prog["frames"], prog["frame_last"], prog["per_frame"], prog["monotone"],
                  prog["stages"], prog["stage"]))
 
     def test_the_widget_really_followed_the_progress(self):
         prog = assert_the_widget_followed(self, self.proc, note=self.note)
-        print("[T68] 夹具：控件 %s/%s（区间 %s..%s，ahead=%s behind=%s，文字 %r）"
+        print("[T68] fixture: widget %s/%s (range %s..%s, ahead=%s behind=%s, text %r)"
               % (prog["widget_value"], prog["widget_max"], prog["widget_low"], prog["widget_high"],
                  prog["widget_ahead_max"], prog["widget_behind_max"], prog["widget_during_text"]))
 
@@ -245,30 +245,30 @@ class ProgressIsRealTest(unittest.TestCase):
         off_sha = sha256_of(self.off)
         on_sha = sha256_of(self.on)
         self.assertEqual(on_sha, off_sha,
-                         "开了进度与不开进度导出的字节不同（进度进了产物？）：\n  on  %s\n  off %s"
+                         "the bytes of the export with and without the progress differ (did the progress get into the product?):\n  on  %s\n  off %s"
                          % (on_sha, off_sha))
         self.assertEqual(on_sha, self.cli_sha,
-                         "开/关进度那一对都与 CLI 的产物不同：\n  GUI %s\n  CLI %s"
+                         "both of the on/off pair differ from the CLI product:\n  GUI %s\n  CLI %s"
                          % (on_sha, self.cli_sha))
         # 关必须是真的关，否则上面的字节比较是空转（事件 0 条、控件 0 次写入、回调没装）。
         off = progress_of(self.proc_off)
-        self.assertEqual(int(off["events"]), 0, "关进度之后探针还收到了进度事件：%s" % off)
-        self.assertEqual(off["feedback_wired"], "0", "关进度之后回调还装着：%s" % off)
+        self.assertEqual(int(off["events"]), 0, "after the progress was turned off the probe still received progress events: %s" % off)
+        self.assertEqual(off["feedback_wired"], "0", "after the progress was turned off the callback is still installed: %s" % off)
         self.assertEqual(int(off["feedback_widget_writes"]), 0, off)
         self.assertEqual(int(off["session_frames"]), FIXTURE_END + 1,
-                         "关进度之后烘焙**没有**照样跑完（自报的帧事件条数不对）：%s" % off)
-        print("[T68] 开进度 %s == 关进度 %s == CLI %s（关进度那次 events=0 / 控件写入 0 次）"
+                         "after the progress was turned off the bake did **not** run through anyway (the self-reported frame event count is wrong): %s" % off)
+        print("[T68] progress on %s == progress off %s == CLI %s (the progress-off run: events=0 / 0 widget writes)"
               % (on_sha[:16], off_sha[:16], self.cli_sha[:16]))
 
     def test_the_no_cancel_decision_is_written_on_the_interface_and_in_the_outcome(self):
         step = step_of(self.proc)
         assert_no_cancel_is_written(self, step, progress_of(self.proc), note=self.note)
-        print("[T68] 取消：界面与结论都写着 %r / %r" % (NO_CANCEL_WIDGET, NO_CANCEL_OUTCOME))
+        print("[T68] cancel: the interface and the outcome both say %r / %r" % (NO_CANCEL_WIDGET, NO_CANCEL_OUTCOME))
 
     def test_the_progress_is_not_a_command(self):
         step = step_of(self.proc)
         self.assertEqual(step["log_delta"], "1",
-                         "导出让命令日志长了不止一行（进度变成命令了？）：%s" % step["raw"])
+                         "the export made the command log grow by more than one line (did the progress become a command?): %s" % step["raw"])
 
 
 class LongRealBakeStaysResponsiveTest(unittest.TestCase):
@@ -288,13 +288,13 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
         self.assertGreater(int(step["state_fields"]["end"]), 7000, step["raw"])
 
     def test_the_event_loop_really_turned_during_the_long_bake(self):
-        assert_responsive(self, self.proc, 30000, note="真资产 0..7191 帧（分钟级）")
+        assert_responsive(self, self.proc, 30000, note="the real asset 0..7191 frames (minutes)")
 
     def test_the_progress_covers_the_whole_real_range(self):
-        prog = assert_frame_progress(self, self.proc, note="真资产 0..7191 帧")
+        prog = assert_frame_progress(self, self.proc, note="the real asset 0..7191 frames")
         self.assertGreater(int(prog["frames"]), 7000, prog)
-        print("[T68] 真资产：帧进度 %s 条（1..%s），阶段 %s %s/%s，首条在 %s ms、末条在 %s ms，"
-              "这一次 op 共 %s ms，ticks=%s"
+        print("[T68] real asset: %s frame progress events (1..%s), stage %s %s/%s, the first at %s ms, the last at %s ms,"
+              "this op took %s ms in total, ticks=%s"
               % (prog["frames"], prog["frame_last"], prog["stage"], prog["stage_step"],
                  prog["stage_steps"], prog["first_event_ms"], prog["last_event_ms"], prog["op_ms"],
                  prog["ticks"]))
@@ -304,13 +304,13 @@ class LongRealBakeStaysResponsiveTest(unittest.TestCase):
         match = re.search(r"the product (?P<bytes>\d+) bytes sha256=(?P<sha>[0-9a-f]{64})", step["message"])
         self.assertIsNotNone(match, step["raw"])
         path = absolute(self.product)
-        self.assertTrue(os.path.isfile(path), "真资产那一次没有产物：%s" % self.product)
+        self.assertTrue(os.path.isfile(path), "the real asset run produced no product: %s" % self.product)
         size = os.path.getsize(path)
         self.assertGreater(size, 1000000,
-                           "真资产的产物只有 %d 字节（不像 83MB 那一档）：%s" % (size, step["raw"]))
+                           "the product of the real asset is only %d bytes (not in the 83MB class): %s" % (size, step["raw"]))
         self.assertEqual(size, int(match.group("bytes")), step["raw"])
         self.assertEqual(sha256_of(self.product), match.group("sha"), step["raw"])
-        print("[T68] 真资产产物：%s %d 字节 sha256=%s" % (self.product, size, match.group("sha")))
+        print("[T68] real asset product: %s %d bytes sha256=%s" % (self.product, size, match.group("sha")))
 
     def test_the_progress_is_not_a_command(self):
         self.assertEqual(step_of(self.proc)["log_delta"], "1", step_of(self.proc)["raw"])
@@ -325,7 +325,7 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
         step = step_of(proc)
         self.assertIn("there is no session yet", step["message"], step["raw"])
         assert_progress_closed(self, proc, note=step["raw"])
-        self.assertFalse(os.path.exists(absolute(product)), "被拒绝的导出留下了产物：%s" % product)
+        self.assertFalse(os.path.exists(absolute(product)), "the refused export left a product behind: %s" % product)
 
     def test_without_a_motion_is_refused_and_the_progress_never_moved(self):
         product = work("failure/no-motion.vmd")
@@ -355,21 +355,21 @@ class FailurePathsKeepTheProgressClosedTest(unittest.TestCase):
                          "export-baked-vmd:" + product, env={"MMDM_EXPORT_PROGRESS": "throw"})
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0,
-                         "回调抛异常之后这一次导出没跑完（窗口被卡住了？）：\n%s" % blob[-4000:])
+                         "after the callback threw this export did not run through (is the window stuck?):\n%s" % blob[-4000:])
         step = step_of(proc)
         self.assertEqual(step["ok"], "1", step["raw"])
         cli_sha, _ = fixture_cli_sha()
         self.assertEqual(sha256_of(product), cli_sha,
-                         "回调抛异常让产物变了（说明异常穿过了烘焙）：\n%s" % step["raw"])
+                         "the callback throwing changed the product (so the exception went through the bake):\n%s" % step["raw"])
         prog = progress_of(proc)
-        self.assertEqual(prog["feedback_thrown"], "1", "注入的异常没有真的抛出来：%s" % prog)
+        self.assertEqual(prog["feedback_thrown"], "1", "the injected exception was not really thrown: %s" % prog)
         self.assertGreaterEqual(int(prog["session_callback_errors"]), 1,
-                                "回调抛的异常没有被兜住并点名：%s" % prog)
+                                "the exception thrown by the callback was not caught and named: %s" % prog)
         self.assertIn("progress callback threw", prog["session_callback_error"],
-                      "点名文本里没说清是进度回调抛的：%s" % prog)
+                      "the naming text does not make clear that it was the progress callback that threw: %s" % prog)
         self.assertIn("NAMED", step["message"], step["raw"])
         self.assertNotIn("[FAIL]", blob, blob[-4000:])
-        print("[T68] 回调抛异常：兜住并点名（%s），导出照样跑完、产物 %s == CLI %s"
+        print("[T68] throwing callback: caught and named (%s), the export ran through anyway, product %s == CLI %s"
               % (prog["session_callback_error"][:40], sha256_of(product)[:16], cli_sha[:16]))
 
 

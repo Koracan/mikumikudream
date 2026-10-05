@@ -43,8 +43,9 @@ TEETH_BOUND = 0.1
 def load_rows(path, label):
     if not os.path.isfile(path):
         raise AssertionError(
-            "%s 不在：%s（入库的 oracle 采集；缺了 = 仓库坏了，**不是**「本机没有真值」。"
-            "补：git checkout -- %s）" % (label, path, os.path.relpath(SAMPLE, ROOT)))
+            "%s is not there: %s (the committed oracle capture; missing it means the repository is"
+            " broken, **not** 'this machine has no ground truth'. Restore it with:"
+            " git checkout -- %s)" % (label, path, os.path.relpath(SAMPLE, ROOT)))
     rows = {}
     samples = 0
     with open(path, "r", encoding="utf-8") as handle:
@@ -55,14 +56,15 @@ def load_rows(path, label):
             try:
                 record = json.loads(line)
             except ValueError as exc:
-                raise AssertionError("%s 第 %d 行不是合法 JSON：%s" % (path, number, exc))
+                raise AssertionError("line %d of %s is not valid JSON: %s" % (number, path, exc))
             matrix = record.get("m")
             if not isinstance(matrix, list) or len(matrix) != 16:
-                raise AssertionError("%s 第 %d 行的 m 不是 16 个数：%r" % (path, number, matrix))
+                raise AssertionError("the m of line %d of %s is not 16 numbers: %r" % (number, path, matrix))
             rows.setdefault(record["frame"], {})[record["bone"]] = matrix
             samples += 1
     if samples == 0:
-        raise AssertionError("%s 一行样本都没有 —— 判据会**空转**（空文件不是「没有真值」，是坏了）" % path)
+        raise AssertionError("%s has not a single sample line -- the criterion would **spin empty**"
+                             " (an empty file is not 'no ground truth', it is broken)" % path)
     return rows
 
 
@@ -98,13 +100,14 @@ class MmdmTestCase(unittest.TestCase):
     def setUpClass(cls):
         if not os.path.exists(MMDM):
             raise unittest.SkipTest(
-                "mmdm.exe 不在：%s（补：mise run build）" % MMDM)
+                "mmdm.exe is not there: %s (build it with: mise run build)" % MMDM)
         for path in (MODEL, MOTION):
             if not os.path.isfile(path):
                 raise AssertionError(
-                    "入库的样机不在：%s —— 它不是「本机资产」，是仓库里的 fixtures；"
-                    "缺了是**红**，不是 skip（补：git checkout -- assets/fixtures）" % path)
-        cls.oracle = load_rows(ORACLE_JSONL, u"真 MMD 采集")
+                    "the committed sample is not there: %s -- it is not a 'local asset', it is a"
+                    " fixture in the repository; missing it is **red**, not a skip (restore it with:"
+                    " git checkout -- assets/fixtures)" % path)
+        cls.oracle = load_rows(ORACLE_JSONL, u"the real MMD capture")
         cls.ours = cls.dump_ours()
 
     @classmethod
@@ -123,19 +126,21 @@ class MmdmTestCase(unittest.TestCase):
         with open(os.path.join(TMP, "dump_bones.log"), "w", encoding="utf-8", newline="") as handle:
             handle.write(" ".join(args) + "\n" + proc.stdout + proc.stderr)
         if proc.returncode != 0:
-            raise AssertionError("dump_bones 退出码 %d（原始输出：%s/dump_bones.log）"
+            raise AssertionError("dump_bones exited with %d (raw output: %s/dump_bones.log)"
                                  % (proc.returncode, TMP))
-        return load_rows(output, u"我们的求值")
+        return load_rows(output, u"our evaluation")
 
     def both(self, frame):
-        for side, rows in ((u"真 MMD 采集", self.oracle), (u"我们的求值", self.ours)):
+        for side, rows in ((u"the real MMD capture", self.oracle), (u"our evaluation", self.ours)):
             if frame not in rows:
-                raise AssertionError("%s 里没有帧 %d（这份判据本来就要它；缺帧不是「跳过这一帧」）"
+                raise AssertionError("%s has no frame %d (this criterion needs that frame; a missing frame is"
+                                 " not 'skip this frame')"
                                      % (side, frame))
             missing = [bone for bone in ALL_BONES if bone not in rows[frame]]
             if missing:
-                raise AssertionError("%s 的帧 %d 里缺骨 %s（骨名按 PMX 原名匹配；缺了说明采的不是这份资产）"
-                                     % (side, frame, missing))
+                raise AssertionError("frame %d of %s is missing bone %s (bone names are matched against the"
+                                 " original PMX names; a missing one means the capture is not of this asset)"
+                                     % (frame, side, missing))
         return self.oracle[frame], self.ours[frame]
 
 
@@ -143,17 +148,18 @@ class CaptureIntegrityTest(unittest.TestCase):
     def test_the_capture_pins_the_very_bytes_we_feed_the_evaluator(self):
         for path in (PROVENANCE, ORACLE_JSONL):
             if not os.path.isfile(path):
-                raise AssertionError("入库的 oracle 记账/样本不在：%s（缺了 = 红，不是 skip）" % path)
+                raise AssertionError("the committed oracle bookkeeping/sample is not there: %s"
+                                 " (missing it = red, not a skip)" % path)
         provenance = oc.load_json(PROVENANCE)
         problems = oc.check_provenance_pins(provenance, fixtures_root=FIXTURES,
                                             source=os.path.relpath(PROVENANCE, ROOT))
-        self.assertEqual(problems, [], "provenance 的输入记账不命中：%s" % problems)
+        self.assertEqual(problems, [], "the input bookkeeping of the provenance does not match: %s" % problems)
         problems = oc.check_provenance_schema(provenance, source=os.path.relpath(PROVENANCE, ROOT))
-        self.assertEqual(problems, [], "provenance 的形状不认识：%s" % problems)
+        self.assertEqual(problems, [], "the shape of the provenance is not recognised: %s" % problems)
         pinned = {os.path.basename(str(path).replace("\\", "/"))
                   for _k, path, _s in oc.provenance_pins(provenance)}
         self.assertEqual(pinned, {"single-leg-ik.pmx", "single-leg-ik.vmd"},
-                         "这份采集钉的不是腿链样机的那两份字节：%s" % sorted(pinned))
+                         "this capture does not pin those two bytes of the leg-chain sample: %s" % sorted(pinned))
 
     def test_the_ik_switch_is_recorded_as_unknown_not_as_on(self):
         provenance = oc.load_json(PROVENANCE)
@@ -161,7 +167,8 @@ class CaptureIntegrityTest(unittest.TestCase):
                          "this one is the historical bookkeeping of /1; if it is ever promoted, this criterion and the UNKNOWN assertion below have to be looked at again")
         switches = oc.provenance_switches(provenance)
         self.assertIs(switches["ik_tracks"], oc.UNKNOWN,
-                      "ik_tracks 必须是 UNKNOWN（没记）；拿到 %r 说明读侧把缺席当成了值"
+                      "ik_tracks must be UNKNOWN (it was not recorded); getting %r means the reader treated the"
+                      " absence as a value"
                       % (switches["ik_tracks"],))
 
 
@@ -176,8 +183,9 @@ class IkWindowTest(MmdmTestCase):
                 worst, worst_frame = value, frame
         self.assertLessEqual(
             worst, REACH_BOUND,
-            u"真 MMD 在窗口里没够到目标（最差 %.9g @f%s > %.3g）—— 那它就不是「目标真的被解算过」的那一段，"
-            u"下面所有对齐断言的前提都没了" % (worst, worst_frame, REACH_BOUND))
+            u"real MMD does not reach the goal inside the window (worst %.9g @f%s > %.3g) -- so this is not"
+            u" a stretch in which the goal really was solved, and the premise of every alignment"
+            u" assertion below is gone" % (worst, worst_frame, REACH_BOUND))
         print("T42 oracle reach: MMD worst |left ankle - left foot IK| = %.9g @f%s" % (worst, worst_frame))
 
     def test_our_evaluator_reaches_in_the_window(self):
@@ -189,7 +197,7 @@ class IkWindowTest(MmdmTestCase):
             if value > worst:
                 worst, worst_frame = value, frame
         self.assertLessEqual(worst, REACH_BOUND,
-                             u"我们在窗口里没够到目标（最差 %.9g @f%s > %.3g）"
+                             u"we do not reach the goal inside the window (worst %.9g @f%s > %.3g)"
                              % (worst, worst_frame, REACH_BOUND))
         print("T42 ours reach: ours worst |left ankle - left foot IK| = %.9g @f%s" % (worst, worst_frame))
 
@@ -202,7 +210,7 @@ class IkWindowTest(MmdmTestCase):
             if value > worst:
                 worst, worst_frame = value, frame
         self.assertLessEqual(worst, REACH_AGREEMENT_BOUND,
-                             u"目标到达两边不一致（最差 %.9g @f%s > %.3g）"
+                             u"the goal reach disagrees between the two sides (worst %.9g @f%s > %.3g)"
                              % (worst, worst_frame, REACH_AGREEMENT_BOUND))
         print("T42 reach agreement: worst |MMD - ours| = %.9g @f%s" % (worst, worst_frame))
 
@@ -215,7 +223,7 @@ class IkWindowTest(MmdmTestCase):
             if value > worst:
                 worst, worst_frame = value, frame
         self.assertLessEqual(worst, KNEE_ANGLE_BOUND_DEG,
-                             u"膝内角与真 MMD 不一致（最差 %.6f 度 @f%s > %.3g 度）"
+                             u"the knee interior angle does not match real MMD (worst %.6f deg @f%s > %.3g deg)"
                              % (worst, worst_frame, KNEE_ANGLE_BOUND_DEG))
         print("T42 knee: worst |dangle| = %.6f deg @f%s (MMD %.4f -> %.4f)"
               % (worst, worst_frame, knee_angle_deg(self.oracle[IK_WINDOW[0]]),
@@ -231,8 +239,9 @@ class IkWindowTest(MmdmTestCase):
                 if value > worst:
                     worst, worst_at = value, (frame, bone)
         self.assertLessEqual(worst, ANCHOR_BOUND,
-                             u"锚骨与真 MMD 不一致（最差 %.9g @%s > %.3g）：锚骨差说明**不是** IK 的问题，"
-                             u"而是喂进去的东西（插值采样/静置数据）就先差了"
+                             u"the anchor bones do not match real MMD (worst %.9g @%s > %.3g): a difference in the anchor"
+                             u" bones means it is **not** an IK problem, but that what went in (interpolation"
+                             u" sampling / rest data) already differed"
                              % (worst, worst_at, ANCHOR_BOUND))
         print("T42 anchors: worst |dpos| = %.9g @%s (0 = bit-identical)" % (worst, worst_at))
 
@@ -250,7 +259,7 @@ class IkWindowTest(MmdmTestCase):
         print("T42 chain: worst |dpos| = %.9g @%s | per bone %s"
               % (worst, worst_at, ", ".join("%s %.9g" % (b, per_bone[b]) for b in CHAIN_BONES)))
         self.assertLessEqual(worst, CHAIN_POS_BOUND,
-                             u"链节世界位置与真 MMD 差太多（最差 %.9g @%s > %.3g）"
+                             u"the world positions of the chain links differ too much from real MMD (worst %.9g @%s > %.3g)"
                              % (worst, worst_at, CHAIN_POS_BOUND))
 
 
@@ -266,13 +275,15 @@ class KnownPollutedWindowTest(MmdmTestCase):
                     worst, worst_at = value, (frame, bone)
         self.assertGreater(
             worst, TEETH_BOUND,
-            u"污染窗口上两边**应该**差得远（这条度量要能看见差别），实测只有 %.9g @%s <= %.3g —— "
-            u"那 IK 窗口里那条「对齐」就可能是空的（度量本身没有牙）"
+            u"on the polluted window the two sides **should** differ a lot (this measure has to be able to"
+            u" see a difference), but measured only %.9g @%s <= %.3g -- then the 'alignment' in the IK"
+            u" window could be empty (the measure itself has no teeth)"
             % (worst, worst_at, TEETH_BOUND))
         oracle, ours = self.both(0)
         self.assertGreater(abs(knee_angle_deg(oracle) - knee_angle_deg(ours)), 90.0,
-                           u"帧 0：真 MMD 把腿折到目标上（内角 %.3f 度），我们照读帧 0 的 IK off（内角 %.3f 度）"
-                           u"—— 这条差正是「相机段非空 ⇒ MMD 读不到其后的 IK 段」那笔账"
+                           u"frame 0: real MMD folds the leg onto the goal (interior angle %.3f deg) while we read"
+                           u" frame 0 with IK off (interior angle %.3f deg) -- that difference is exactly"
+                           u" the 'non-empty camera stretch => MMD cannot read the IK stretch after it' accounting"
                            % (knee_angle_deg(oracle), knee_angle_deg(ours)))
         print("T42 teeth: polluted window worst |dpos| = %.9g @%s (IK window bound is %.3g)"
               % (worst, worst_at, CHAIN_POS_BOUND))
@@ -295,23 +306,23 @@ class OracleLoaderIsNotVacuousTest(unittest.TestCase):
 
     def test_a_missing_capture_is_red_by_name(self):
         with self.assertRaises(AssertionError) as caught:
-            load_rows(os.path.join(self.tmp, "nope.jsonl"), u"真 MMD 采集")
-        self.assertIn(u"不是", str(caught.exception))
+            load_rows(os.path.join(self.tmp, "nope.jsonl"), u"the real MMD capture")
+        self.assertIn(u"is not there", str(caught.exception))
 
     def test_an_empty_capture_is_red_by_name(self):
         with self.assertRaises(AssertionError) as caught:
-            load_rows(self.write(""), u"真 MMD 采集")
-        self.assertIn(u"空转", str(caught.exception))
+            load_rows(self.write(""), u"the real MMD capture")
+        self.assertIn(u"spin empty", str(caught.exception))
 
     def test_a_short_matrix_is_red_by_name(self):
         with self.assertRaises(AssertionError) as caught:
-            load_rows(self.write('{"frame":0,"bone":"x","idx":0,"m":[1,2,3]}\n'), u"真 MMD 采集")
-        self.assertIn(u"16 个数", str(caught.exception))
+            load_rows(self.write('{"frame":0,"bone":"x","idx":0,"m":[1,2,3]}\n'), u"the real MMD capture")
+        self.assertIn(u"is not 16 numbers", str(caught.exception))
 
     def test_a_broken_line_is_red_by_name(self):
         with self.assertRaises(AssertionError) as caught:
-            load_rows(self.write("not json\n"), u"真 MMD 采集")
-        self.assertIn(u"不是合法 JSON", str(caught.exception))
+            load_rows(self.write("not json\n"), u"the real MMD capture")
+        self.assertIn(u"is not valid JSON", str(caught.exception))
 
 
 if __name__ == "__main__":

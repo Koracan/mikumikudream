@@ -19,8 +19,8 @@ WORK = os.path.join(ROOT, "build", "t32_invoke_identity")
 #: 26 条身份检查 + 18 条算子声明检查（poll / 可见性 / 写编辑数据 / 执行路径 / 上下文副本）。
 EXPECTED_CHECKS = 44
 
-BUILD_HINT = ("先 mise run build（或设 MMDM_BUILD 指向别的构建目录）；"
-              "目标名 motion_edit_invoke_identity_test，声明在 src/operators/CMakeLists.txt")
+BUILD_HINT = ("run mise run build first (or point MMDM_BUILD at another build directory); "
+              "the target is motion_edit_invoke_identity_test, declared in src/operators/CMakeLists.txt")
 
 
 def run_identity(model, motion, bone, frame, translation, rotation):
@@ -34,13 +34,13 @@ def run_identity(model, motion, bone, frame, translation, rotation):
 
 class InvokeIdentityUnitTest(unittest.TestCase):
     def assert_identity(self, label, model, motion, bone, frame, translation, rotation):
-        self.assertTrue(os.path.exists(UNIT), "单测目标没有构建出来：%s（%s）" % (UNIT, BUILD_HINT))
+        self.assertTrue(os.path.exists(UNIT), "the unit test target was not built: %s (%s)" % (UNIT, BUILD_HINT))
         proc = run_identity(model, motion, bone, frame, translation, rotation)
         text = proc.stdout + proc.stderr
         print(text, end="")
-        self.assertEqual(proc.returncode, 0, "%s：%s" % (label, text))
+        self.assertEqual(proc.returncode, 0, "%s: %s" % (label, text))
         self.assertIn("%d/%d 检查通过" % (EXPECTED_CHECKS, EXPECTED_CHECKS), text,
-                      "%s：检查数不是 %d 条全过（删检查也要红）" % (label, EXPECTED_CHECKS))
+                      "%s: the check count is not %d all passed (deleting a check has to be red too)" % (label, EXPECTED_CHECKS))
 
     def test_fixture_single_leg_ik(self):
         self.assert_identity("single-leg-ik", os.path.join(FIXTURES, "single-leg-ik.pmx"),
