@@ -107,17 +107,17 @@ class DesktopLock(object):
         while True:
             if self._try_create():
                 self.held = True
-                self.log("桌面锁已拿到（等待 %d 次 / %.1fs%s）"
+                self.log("the desktop lock was acquired (after %d waits / %.1fs%s)"
                          % (self.waits, self.waited_seconds,
-                            "，接管了陈旧锁" if self.stolen else ""))
+                            ", it took over a stale lock" if self.stolen else ""))
                 return True
             owner, stamp, age = parse_stamp(
                 open(self.path, encoding="utf-8", errors="replace").read()
                 if os.path.exists(self.path) else "")
             self.holder = (owner, stamp, age)
             if age is not None and age > self.stale_seconds and not mmd_running(ignore_pids):
-                self.log("桌面锁看起来陈旧（owner=%s，stamp=%s，age=%.0fs > %ds）"
-                         "而且没有任何 MikuMikuDance 在跑：**接管**"
+                self.log("the desktop lock looks stale (owner=%s, stamp=%s, age=%.0fs > %ds)"
+                         "and no MikuMikuDance is running at all: **take it over**"
                          % (owner, stamp, age, self.stale_seconds))
                 self.stolen = (owner, stamp, age)
                 try:
@@ -126,13 +126,13 @@ class DesktopLock(object):
                     pass
                 continue
             if time.time() - started > timeout:
-                self.log("桌面锁等了 %.0fs 还是拿不到（owner=%s since %s，age=%s）"
-                         "：放弃，不做任何真输入" % (time.time() - started, owner, stamp,
+                self.log("waited %.0fs for the desktop lock and still could not get it (owner=%s since %s, age=%s)"
+                         ": giving up, no real input at all" % (time.time() - started, owner, stamp,
                                                     "?" if age is None else "%.0fs" % age))
                 return False
             self.waits += 1
             if self.waits <= 3 or self.waits % 6 == 0:
-                self.log("桌面锁被别人拿着（owner=%s since %s）：退避 %.1fs 后重试，不抢"
+                self.log("someone else holds the desktop lock (owner=%s since %s): backing off %.1fs and retrying, not stealing it"
                          % (owner, stamp, delay))
             time.sleep(delay)
             self.waited_seconds += delay
@@ -150,12 +150,12 @@ class DesktopLock(object):
             self.held = False
             return False
         self.held = False
-        say("桌面锁已释放（锁文件里是我们的 pid=%d，stamp=%s）" % (os.getpid(), stamp))
+        say("the desktop lock was released (the lock file holds our pid=%d, stamp=%s)" % (os.getpid(), stamp))
         return True
 
     def __enter__(self):
         if not self.acquire():
-            raise RuntimeError("桌面锁拿不到，拒绝做真输入（owner=%s）" % (self.holder,))
+            raise RuntimeError("the desktop lock is not available, refusing to do real input (owner=%s)" % (self.holder,))
         return self
 
     def __exit__(self, *exc):

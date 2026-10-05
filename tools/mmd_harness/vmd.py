@@ -61,14 +61,14 @@ class Bone(object):
 
     def set_flag(self, value):
         if not 0 <= value <= 255:
-            raise VmdError("byte 63 要在 0..255：%r" % value)
+            raise VmdError("byte 63 has to be in 0..255: %r" % value)
         self.block = (self.block[:FLAG_IN_BLOCK] + bytes([value])
                       + self.block[FLAG_IN_BLOCK + 1:])
 
     def bytes(self):
         name = self.name.encode("cp932")
         if len(name) > 15:
-            raise VmdError("骨名超过 15 字节：%r" % self.name)
+            raise VmdError("the bone name is over 15 bytes: %r" % self.name)
         return (name + b"\x00" * (15 - len(name))
                 + struct.pack("<I", self.frame)
                 + struct.pack("<3f", *self.pos)
@@ -89,7 +89,7 @@ class Vmd(object):
 def read(path):
     data = open(path, "rb").read()
     if data[:20] != b"Vocaloid Motion Data":
-        raise VmdError("%s：不是 VMD（前 20 字节 %r）" % (path, data[:20]))
+        raise VmdError("%s: not a VMD (the first 20 bytes are %r)" % (path, data[:20]))
     model = data[30:50].split(b"\x00")[0].decode("cp932", "replace")
     count = struct.unpack_from("<i", data, 50)[0]
     bones = []

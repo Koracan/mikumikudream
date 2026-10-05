@@ -51,7 +51,7 @@ def cmd_doctor(args):
     except I.InstallError as exc:
         print("[RED] %s" % exc)
         return EXIT_INSTALL
-    print("[OK] MMD 安装：%s" % install.root)
+    print("[OK] the MMD install: %s" % install.root)
     _dump({"identity": install.identity(),
            "exe": install.exe,
            "scripts": install.scripts,
@@ -101,7 +101,7 @@ def cmd_install_check(args):
         return EXIT_INSTALL
     bad = install.deploy_problems()
     if bad:
-        print("[RED] 这份安装不能部署：\n  - " + "\n  - ".join(bad))
+        print("[RED] this install cannot take the deployment:\n  - " + "\n  - ".join(bad))
         return EXIT_INSTALL
     dep = I.Deployment(install, _log)
     try:
@@ -114,7 +114,7 @@ def cmd_install_check(args):
                                                       args.model or "x.pmx",
                                                       args.motion or "x.vmd",
                                                       {"physics_enabled": True}, "harness",
-                                                      "install-check：只验部署/还原")))
+                                                      "install-check: only check the deploy/restore")))
         ini = open(install.settings_ini, "rb").read()
         dep.replace(install.settings_ini, I.patch_plugin_ini(ini, {
             "ScriptName": I.COLLECTOR_FILENAME, "StartFrame": "0", "EndFrame": "30",
@@ -125,7 +125,7 @@ def cmd_install_check(args):
     bad = dep.verify()
     _dump({"hash_table": table, "mismatches": bad, "restored": not bad})
     for path in bad:
-        print("[RED] 没还原：%s" % path)
+        print("[RED] not restored: %s" % path)
     return EXIT_OK if not bad else EXIT_FAIL
 
 
@@ -136,9 +136,9 @@ def cmd_run(args):
         info = F.write_fixture(os.path.join(args.out, "fixture"), name="mmd-harness-fixture",
                                bone=args.bone or "faller", frames=args.end + 1)
         args.model, args.motion = info["pmx"], info["path"]
-        _log("夹具已生成：%s / %s" % (args.model, args.motion))
+        _log("the fixtures were generated: %s / %s" % (args.model, args.motion))
     if not args.model or not args.motion:
-        print("[RED] 要么给 --model 与 --motion，要么给 --generate-fixture（现场造样机）")
+        print("[RED] either give --model and --motion, or give --generate-fixture (build the sample model on the spot)")
         return EXIT_FAIL
     spec = R.CaseSpec(case=args.case, model=args.model, motion=args.motion, out_dir=args.out,
                       install=args.install, physics=args.physics, start=args.start, end=args.end,
@@ -148,7 +148,7 @@ def cmd_run(args):
                       lock_timeout=args.lock_timeout, screenshots=not args.no_screenshots)
     for path in (spec.model, spec.motion):
         if not os.path.isfile(path):
-            print("[RED] 没有 %s（--model/--motion 必须是真文件；要自证就用 --generate-fixture）" % path)
+            print("[RED] there is no %s (--model/--motion must be real files; use --generate-fixture for the self-proof)" % path)
             return EXIT_FAIL
     os.makedirs(spec.out_dir, exist_ok=True)
     log = R.make_log(os.path.join(spec.out_dir, "run.log"))
@@ -180,7 +180,7 @@ def cmd_oracle(args):
         _dump(O.summarize(data, args.bone or (data.bones() or [None])[0]))
         return EXIT_OK
     if not args.bone:
-        print("[RED] 要 --bone（这一份里有：%r）" % (data.bones()[:20],))
+        print("[RED] --bone is required (the ones in this file are: %r)" % (data.bones()[:20],))
         return EXIT_FAIL
     frames = (args.start, args.end) if args.end is not None else None
     if args.start is not None and args.end is None:
@@ -227,9 +227,9 @@ def cmd_lock_selftest(args):
 
     mine = DL.DesktopLock(log=lambda m: print("[parent] %s" % m, flush=True))
     if not mine.acquire(timeout=args.wait_seconds):
-        print("[RED] selftest 连第一把锁都拿不到")
+        print("[RED] the selftest could not even take the first lock")
         return EXIT_FAIL
-    print("[parent] 拿到锁 pid=%d（等 %d 次）" % (os.getpid(), mine.waits))
+    print("[parent] got the lock pid=%d (after %d waits)" % (os.getpid(), mine.waits))
     try:
         second = subprocess.run(child, capture_output=True, text=True, env=env, timeout=120)
         print("[child] exit=%d" % second.returncode)
@@ -246,51 +246,51 @@ def cmd_lock_selftest(args):
     print(third.stdout.strip())
     verdict_take = third.returncode == EXIT_OK and '"acquired": true' in third.stdout
     _lock_report(mine, {"second_waited_not_stole": verdict_wait, "third_acquired": verdict_take})
-    print("[%s] 第二条路等了没抢=%s；放锁之后立刻拿到=%s"
+    print("[%s] the second path waited and did not steal=%s; right after releasing it got it=%s"
           % ("OK" if (verdict_wait and verdict_take) else "RED", verdict_wait, verdict_take))
     return EXIT_OK if (verdict_wait and verdict_take) else EXIT_FAIL
 
 
 def build_parser():
-    ap = argparse.ArgumentParser(prog="mmd_harness", description="无人值守驱动真实 MMD 的库 + 命令行")
+    ap = argparse.ArgumentParser(prog="mmd_harness", description="a library and a CLI that drive a real MMD unattended")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def add_install(p):
         p.add_argument("--install", default=None,
-                       help="MMD 安装目录（也可以用环境变量 %s）。**显式给了却用不了 = RED，不回落**"
+                       help="the MMD install directory (the environment variable %s works too). **explicitly given but unusable = RED, no fallback**"
                             % I.ENV_VAR)
 
-    p = sub.add_parser("doctor", help="解析并报告一份安装")
+    p = sub.add_parser("doctor", help="resolve and report one install")
     add_install(p)
     p.set_defaults(fn=cmd_doctor)
 
-    p = sub.add_parser("menu", help="起 MMD 并 dump 活着的菜单栏")
+    p = sub.add_parser("menu", help="start MMD and dump its live menu bar")
     add_install(p)
     p.set_defaults(fn=cmd_menu)
 
-    p = sub.add_parser("fixture", help="生成合成夹具（永不写 assets/）")
-    p.add_argument("--out", required=True, help="写进这个工作目录")
+    p = sub.add_parser("fixture", help="generate the synthetic fixtures (never writes into assets/)")
+    p.add_argument("--out", required=True, help="write into this working directory")
     p.add_argument("--name", default="mmd-harness-fixture")
     p.add_argument("--bone", default="faller")
     p.add_argument("--frames", type=int, default=31)
     p.add_argument("--pos", type=float, nargs=3, default=[1.0, 4.0, 0.0])
-    p.add_argument("--flag", type=int, default=0, help="插值块第 63 字节")
+    p.add_argument("--flag", type=int, default=0, help="the 63rd byte of the interpolation block")
     p.set_defaults(fn=cmd_fixture)
 
-    p = sub.add_parser("install-check", help="只验部署/还原（不需要 MMD）")
+    p = sub.add_parser("install-check", help="only check the deploy/restore (no MMD needed)")
     add_install(p)
     p.add_argument("--out", default=None)
     p.add_argument("--model", default=None)
     p.add_argument("--motion", default=None)
     p.set_defaults(fn=cmd_install_check)
 
-    p = sub.add_parser("run", help="一个 case 从头跑到尾")
+    p = sub.add_parser("run", help="run one case from beginning to end")
     add_install(p)
     p.add_argument("--case", required=True)
     p.add_argument("--model", default=None)
     p.add_argument("--motion", default=None)
     p.add_argument("--generate-fixture", action="store_true",
-                   help="不用 --model/--motion，现场生成合成夹具（写进 <out>/fixture）")
+                   help="without --model/--motion, generate the synthetic fixtures on the spot (written into <out>/fixture)")
     p.add_argument("--out", required=True)
     p.add_argument("--physics", choices=["on", "off"], default="on")
     p.add_argument("--start", type=int, default=0)
@@ -299,7 +299,7 @@ def build_parser():
     p.add_argument("--hard-reset", action="store_true")
     p.add_argument("--reset-bodies", action="store_true")
     p.add_argument("--play", action="store_true")
-    p.add_argument("--bone", default=None, help="把它的轨迹写进 run.json 的 readouts")
+    p.add_argument("--bone", default=None, help="write its trajectory into the readouts of run.json")
     p.add_argument("--note", default="")
     p.add_argument("--operator", default="mmd_harness")
     p.add_argument("--export-timeout", type=float, default=45.0)
@@ -308,7 +308,7 @@ def build_parser():
     p.add_argument("--no-screenshots", action="store_true")
     p.set_defaults(fn=cmd_run)
 
-    p = sub.add_parser("oracle", help="读 oracle.jsonl")
+    p = sub.add_parser("oracle", help="read oracle.jsonl")
     p.add_argument("file")
     p.add_argument("--bone")
     p.add_argument("--axis", choices=["x", "y", "z"], default=None)
@@ -318,12 +318,12 @@ def build_parser():
     p.add_argument("--summary", action="store_true")
     p.set_defaults(fn=cmd_oracle)
 
-    p = sub.add_parser("lock", help="拿一次桌面锁（也当 selftest 的子进程）")
+    p = sub.add_parser("lock", help="take the desktop lock once (also used as a selftest subprocess)")
     p.add_argument("--wait-seconds", type=float, default=60.0)
     p.add_argument("--hold-seconds", type=float, default=0.0)
     p.set_defaults(fn=cmd_lock)
 
-    p = sub.add_parser("lock-selftest", help="证明第二条路会等、放锁之后立刻能拿到")
+    p = sub.add_parser("lock-selftest", help="prove that the second path waits and gets it right after the lock is released")
     p.add_argument("--wait-seconds", type=float, default=6.0)
     p.set_defaults(fn=cmd_lock_selftest)
     return ap

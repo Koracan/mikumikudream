@@ -55,9 +55,9 @@ class Oracle(object):
             bone = str(row["bone"])
             matrix = tuple(float(v) for v in row["m"])
         except (KeyError, TypeError, ValueError) as exc:
-            raise OracleError("oracle 行不是采集器的产物（%s）：%r" % (exc, row))
+            raise OracleError("the oracle line is not a product of the collector (%s): %r" % (exc, row))
         if len(matrix) != 16:
-            raise OracleError("矩阵不是 16 个数：frame=%d bone=%s len=%d"
+            raise OracleError("the matrix does not hold 16 numbers: frame=%d bone=%s len=%d"
                               % (frame, bone, len(matrix)))
         self._by_frame.setdefault(frame, {})[bone] = matrix
         self._by_bone.setdefault(bone, {})[frame] = matrix
@@ -67,7 +67,7 @@ class Oracle(object):
     def load(cls, path, provenance=True, provenance_path=None):
         path = os.path.abspath(path)
         if not os.path.isfile(path):
-            raise OracleError("没有 %s：这次 run 没有采到数据（采集器没被调用 / 导出没发生）" % path)
+            raise OracleError("there is no %s: this run captured nothing (the collector was never called / the export never happened)" % path)
         rows = []
         with open(path, encoding="utf-8") as handle:
             for number, line in enumerate(handle, 1):
@@ -77,9 +77,9 @@ class Oracle(object):
                 try:
                     rows.append(json.loads(line))
                 except ValueError as exc:
-                    raise OracleError("%s 第 %d 行不是 JSON（%s）：%r" % (path, number, exc, line[:120]))
+                    raise OracleError("line %d of %s is not JSON (%s): %r" % (path, number, exc, line[:120]))
         if not rows:
-            raise OracleError("%s 一行都没有：导出期间 MMDBridge 没有调用脚本" % path)
+            raise OracleError("%s holds not a single line: MMDBridge called no script during the export" % path)
         prov = None
         if provenance:
             candidate = provenance_path or os.path.join(os.path.dirname(path), "provenance.json")
@@ -106,7 +106,7 @@ class Oracle(object):
         try:
             return self._by_bone[bone][int(frame)]
         except KeyError:
-            raise OracleError("这一份 oracle 里没有 bone=%r frame=%r（有的骨：%r；帧区间：%s）"
+            raise OracleError("this oracle has no bone=%r frame=%r (the bones it has: %r; the frame range: %s)"
                               % (bone, frame, self.bones()[:12], self.frame_range()))
 
     def translation(self, bone, frame):

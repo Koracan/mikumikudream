@@ -50,7 +50,7 @@ def main(argv=None):
     ap.add_argument("--tol", type=float, default=1e-3)
     ap.add_argument("--start", type=int, default=FIRST_FRAME)
     ap.add_argument("--end", type=int, default=LAST_FRAME)
-    ap.add_argument("--runs", type=int, default=1, help="每条自测跑几遍（默认 1）")
+    ap.add_argument("--runs", type=int, default=1, help="how many times to run each self-test (default 1)")
     args = ap.parse_args(argv)
 
     repo = os.path.abspath(args.repo)

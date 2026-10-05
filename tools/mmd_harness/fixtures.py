@@ -81,7 +81,7 @@ class PmxWriter(object):
         size = self.iw[kind]
         if size == 1:
             if not -128 <= value <= 127:
-                raise ValueError("索引 %d 放不进 1 字节（%s）" % (value, kind))
+                raise ValueError("the index %d does not fit into 1 byte (%s)" % (value, kind))
             self.b += struct.pack("<b", value)
         elif size == 2:
             self.b += struct.pack("<h", value)
@@ -225,7 +225,7 @@ def write_fixture(out_dir, name="mmd-harness-fixture", bone="faller",
     """把 .pmx + .vmd 写进 out_dir，返回它们的路径与字节数（**不碰 assets/**）。"""
     out_dir = os.path.abspath(out_dir)
     if os.path.basename(out_dir).lower() == "assets" or os.sep + "assets" + os.sep in out_dir:
-        raise ValueError("夹具产物不许写进 assets/：%s" % out_dir)
+        raise ValueError("fixture products must not be written into assets/: %s" % out_dir)
     os.makedirs(out_dir, exist_ok=True)
     pmx = os.path.join(out_dir, name + ".pmx")
     motion = os.path.join(out_dir, name + ".vmd")

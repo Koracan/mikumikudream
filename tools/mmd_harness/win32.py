@@ -181,7 +181,7 @@ def enable_dpi_awareness():
             return "SetProcessDPIAware()"
     except Exception:
         pass
-    return "UNAWARE（窗口矩形会被虚拟化一半，合成点击会落错位置）"
+    return "UNAWARE (the window rectangle gets virtualized by half, so a synthesized click lands in the wrong place)"
 
 
 DPI_METHOD = enable_dpi_awareness()
@@ -413,7 +413,7 @@ def click_window(hwnd, pid=None, attempts=5):
             u32.SetForegroundWindow(u32.GetAncestor(under, GA_ROOT) or under)
             time.sleep(0.4)
         time.sleep(0.4)
-    raise RuntimeError("(%d,%d) 上的窗口不属于我们的进程（期望 pid=%s，实测 %s class=%r）"
+    raise RuntimeError("the window at (%d,%d) does not belong to our process (expected pid=%s, measured %s class=%r)"
                        % (cx, cy, pid, last[0] if last else None, last[1] if last else None))
 
 
@@ -560,8 +560,8 @@ def send_dropfiles(hwnd, paths, attempts=6, pause=1.0):
                 "is_window": bool(u32.IsWindow(hwnd)), "last_error": ctypes.get_last_error(),
                 "responsive": responsive(hwnd, 2000) if u32.IsWindow(hwnd) else False}
         time.sleep(pause)
-    raise RuntimeError("WM_DROPFILES 投不进 %s：%r（对方还没起来 / 窗口已经不在；"
-                       "块由接收方释放，所以每次重试都重新分配）" % (paths, last))
+    raise RuntimeError("WM_DROPFILES did not get into %s: %r (the other side has not come up yet / the window is gone; "
+                       "the block is freed by the receiver, so every retry allocates again)" % (paths, last))
 
 
 # ------------------------------------------------------------------ 诊断：跨进程分配

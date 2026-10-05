@@ -272,7 +272,7 @@ class EveryLanguageIsRenderedExplicitlyTest(unittest.TestCase):
     def test_a_render_without_a_named_language_is_a_defect(self):
         with self.assertRaises(ValueError) as caught:
             common.render_env(None)
-        self.assertIn("点名", str(caught.exception),
+        self.assertIn("name the language", str(caught.exception),
                           "不点名就渲染 ⇒ 那份字节会跟着构建机的区域走：%s" % caught.exception)
 
     def test_a_named_render_ignores_the_build_machine_locale(self):

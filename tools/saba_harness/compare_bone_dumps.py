@@ -49,17 +49,17 @@ EXIT_MISSING = 3
 
 def parse_args(argv):
     ap = argparse.ArgumentParser(add_help=True, description="compare two bone-dump JSONL files")
-    ap.add_argument("ours", help="我们的 dump（mmdm dump_bones --format json）")
-    ap.add_argument("theirs", help="参考 dump（saba_dump.exe）")
-    ap.add_argument("--tol", type=float, required=True, help="每个元素的绝对容差")
-    ap.add_argument("--json", dest="report", required=True, help="报告写到哪里（**失败时也要写**）")
-    ap.add_argument("--key", choices=("idx", "bone"), default="idx", help="配对键（默认 idx）")
+    ap.add_argument("ours", help="our dump (mmdm dump_bones --format json)")
+    ap.add_argument("theirs", help="the reference dump (saba_dump.exe)")
+    ap.add_argument("--tol", type=float, required=True, help="the absolute tolerance per element")
+    ap.add_argument("--json", dest="report", required=True, help="where the report is written (**it has to be written on failure too**)")
+    ap.add_argument("--key", choices=("idx", "bone"), default="idx", help="the pairing key (default idx)")
     ap.add_argument("--fail-on-missing", action="store_true",
-                    help="任一边有对方没有的样本时非零退出（不许只比交集）")
+                    help="exit non-zero when either side holds samples the other does not (comparing only the intersection is not allowed)")
     ap.add_argument("--exclude-bone", action="append", default=[],
-                    help="按 fnmatch 通配排除骨名（可重复）；命中的样本配对前剔除")
+                    help="exclude bone names by an fnmatch wildcard (repeatable); the matching samples are dropped before pairing")
     ap.add_argument("--shift", type=int, default=0,
-                    help="给**第二份**（theirs）的帧号加这个偏移后再配对")
+                    help="add this offset to the frame numbers of the **second** dump (theirs) before pairing")
     return ap.parse_args(argv)
 
 

@@ -127,7 +127,7 @@ def deploy(spec, install, log, rec):
     hashing_src = os.path.join(spec.repo, "tools", I.HASHING_FILENAME)
     for path in (collector_src, hashing_src):
         if not os.path.isfile(path):
-            raise I.DeployError("仓库里没有 %s：采集器必须从仓库里那一份部署（不许现场改）" % path)
+            raise I.DeployError("the repository has no %s: the collector has to be deployed from the copy in the repository (no editing on the spot)" % path)
 
     deployed_collector = dep.replace_file(os.path.join(install.scripts, I.COLLECTOR_FILENAME),
                                           collector_src)
@@ -161,7 +161,7 @@ def deploy(spec, install, log, rec):
         "config": config,
     }
     if not rec["collector"]["match"]:
-        raise I.DeployError("部署副本与仓库那一份 sha256 不一致（%s != %s）——采集器的身份不可信"
+        raise I.DeployError("the deployed copy and the repository copy disagree on sha256 (%s != %s) -- the identity of the collector is not trustworthy"
                             % (deployed_sha, source_sha))
     settings = I.read_plugin_settings(install.settings_ini)
     rec["plugin_ini"] = {"path": install.settings_ini, "codec": enc,
@@ -182,7 +182,7 @@ def load_inputs(mmd, spec, log, rec):
     rec["cross_process_alloc"]["with_model_dialog_open"] = W.try_cross_process_alloc(mmd.proc.pid)
     body = mmd.dismiss_messagebox(timeout=12)
     rec["drops"].append({"path": spec.model, "dialog": body})
-    log("模型载入（モデル情報）=%r" % (body[:60] if body else None))
+    log("model load (model info) = %r" % (body[:60] if body else None))
     time.sleep(1.0)
     mmd.drop([spec.motion])
     time.sleep(3.0)
@@ -190,7 +190,7 @@ def load_inputs(mmd, spec, log, rec):
     rec["drops"].append({"path": spec.motion, "dialog": extra})
     if extra:
         time.sleep(1.0)
-    log("动作载入（框）=%r" % (extra[:60] if extra else None))
+    log("motion load (frames) = %r" % (extra[:60] if extra else None))
 
 
 def set_physics(mmd, spec, log, rec):
@@ -218,7 +218,7 @@ def set_physics(mmd, spec, log, rec):
         mmd.command("physics_reset_bodies")
         time.sleep(2.0)
         rec["physics"]["bodies_reset"] = True
-    log("物理菜单：%s" % {k: v["checked"] for k, v in rec["physics"]["menu_after"].items()})
+    log("the physics menu: %s" % {k: v["checked"] for k, v in rec["physics"]["menu_after"].items()})
 
 
 # ------------------------------------------------------------------ 真输入那一段
@@ -277,7 +277,7 @@ def drive_save_dialog(mmd, dialog, target, log, rec, out_dir):
                 time.sleep(1.2)
                 answer_overwrite()
         else:
-            rec.setdefault("export_steps", []).append("保存框：没能拿到前台")
+            rec.setdefault("export_steps", []).append("save dialog: could not get the foreground window")
     rec["save_dialog_typed"] = typed
     for _ in range(4):
         if not stuck():
@@ -287,7 +287,7 @@ def drive_save_dialog(mmd, dialog, target, log, rec, out_dir):
     rec["save_dialog_gone"] = not stuck()
     if not rec["save_dialog_gone"] and rec.get("screenshots", True):
         mmd.screenshot(dialog, os.path.join(out_dir, "save_dialog_stuck.bmp"))
-    log("保存框：关掉了=%s（打进去的名字=%r）" % (rec["save_dialog_gone"], typed))
+    log("save dialog: gone=%s (the name that was typed in = %r)" % (rec["save_dialog_gone"], typed))
     return rec["save_dialog_gone"]
 
 
@@ -303,7 +303,7 @@ def drive_avi_settings(mmd, dialog, spec, log, rec, out_dir):
     lengths = {}
     for cid, value in wanted:
         if cid not in controls:
-            raise M.MmdError("AVI 设定框里没有控件 %d（有的：%s）"
+            raise M.MmdError("the AVI settings dialog has no control %d (the ones it has: %s)"
                              % (cid, sorted(c for c in controls if c > 0)))
         for _ in range(4):
             W.click_window(controls[cid], pid=mmd.proc.pid)
@@ -313,16 +313,16 @@ def drive_avi_settings(mmd, dialog, spec, log, rec, out_dir):
             lengths[str(cid)] = mmd.field_length(controls[cid])
             if lengths[str(cid)] == len(value):
                 break
-        log("AVI 设定框 %d = %r（字段长度 %d）" % (cid, value, lengths[str(cid)]))
+        log("AVI settings dialog %d = %r (field length %d)" % (cid, value, lengths[str(cid)]))
     rec["avi_fields"] = lengths
     if rec.get("screenshots", True):
         mmd.screenshot(dialog, os.path.join(out_dir, "avi_dialog.bmp"))
     ok = all(lengths.get(str(c)) == len(v) for c, v in wanted[:2])
     if ok:
         W.click_window(controls[1], pid=mmd.proc.pid)
-        rec.setdefault("export_steps", []).append("AVI 设定框：确定已点")
+        rec.setdefault("export_steps", []).append("AVI settings dialog: OK has been clicked")
     else:
-        rec.setdefault("export_steps", []).append("AVI 设定框：帧区间没填进去（长度对不上）")
+        rec.setdefault("export_steps", []).append("AVI settings dialog: the frame range did not go in (the lengths do not match)")
         mmd.command_to(dialog, 2, controls.get(2))
     return ok
 
@@ -333,7 +333,7 @@ def export_avi(mmd, spec, log, rec, lock):
     rec["screenshots"] = spec.screenshots
     if not lock.acquire(timeout=spec.lock_timeout):
         rec["desktop_lock"] = lock.report()
-        raise CaseAborted("桌面锁拿不到（owner=%s）：一次真输入都没做" % (lock.holder,))
+        raise CaseAborted("the desktop lock is not available (owner=%s): not a single real input was done" % (lock.holder,))
     try:
         mmd.command("export_avi")
         dialog = None
@@ -346,8 +346,8 @@ def export_avi(mmd, spec, log, rec, lock):
             time.sleep(0.3)
         rec["save_dialog_seen"] = dialog is not None
         if dialog is None:
-            rec["export_steps"].append("保存框没出现（%ss）" % spec.export_timeout)
-            raise M.MmdError("导出 AVI 的保存框没有出现")
+            rec["export_steps"].append("the save dialog did not appear (%ss)" % spec.export_timeout)
+            raise M.MmdError("the save dialog of the AVI export did not appear")
         target = os.path.join(install_out(mmd), "harness_%s.avi" % spec.case)
         drive_save_dialog(mmd, dialog, target, log, rec, spec.out_dir)
 
@@ -376,21 +376,21 @@ def export_avi(mmd, spec, log, rec, lock):
             titles = tuple(W.text(h) for h in mmd.dialogs(timeout=0))
             if titles and titles not in seen:
                 seen.append(titles)
-                log("等「%s」的时候桌面上的框：%r" % (AVI_SETTINGS_TITLE, list(titles)))
+                log("the dialogs on the desktop while waiting for %s: %r" % (AVI_SETTINGS_TITLE, list(titles)))
             time.sleep(0.3)
         if settings is None:
-            rec["export_steps"].append("「%s」没出现（等了 %.0fs）" % (AVI_SETTINGS_TITLE, spec.export_timeout))
+            rec["export_steps"].append("%s did not appear (waited %.0fs)" % (AVI_SETTINGS_TITLE, spec.export_timeout))
             rec["dialog_titles_while_waiting"] = [list(t) for t in seen]
             rec["windows_at_failure"] = [mmd.dialog_snapshot(h) for h in mmd.dialogs(timeout=0)]
-            raise M.MmdError("「%s」没有出现（等了 %.0fs；桌面上的框：%r）"
+            raise M.MmdError("%s did not appear (waited %.0fs; the dialogs on the desktop: %r)"
                              % (AVI_SETTINGS_TITLE, spec.export_timeout, seen[-1] if seen else None))
         configured = drive_avi_settings(mmd, settings, spec, log, rec, spec.out_dir)
     finally:
         lock.release(log)
         rec["desktop_lock"] = lock.report()
     if not configured:
-        raise M.MmdError("AVI 设定框没配成（帧区间没填进去）")
-    rec.setdefault("export_steps", []).append("确定已点，导出开始 %s" % _now())
+        raise M.MmdError("the AVI settings dialog was not configured (the frame range did not go in)")
+    rec.setdefault("export_steps", []).append("OK has been clicked, the export starts %s" % _now())
     return target
 
 
@@ -420,7 +420,7 @@ def wait_for_collector(mmd, spec, log, rec):
         if not mmd.alive():
             break
     rec["collector_message"] = message
-    log("采集器收工的框=%r" % (message[:120] if message else None))
+    log("the collector closing dialog = %r" % (message[:120] if message else None))
     time.sleep(2.0)
     rec["stray_dialogs"] = mmd.dismiss_all_messageboxes(rounds=4,
                                                        exclude_titles=(AVI_SETTINGS_TITLE,))
@@ -437,11 +437,11 @@ def run_case(spec, log):
     install = I.resolve(spec.install)
     rec["install_identity"] = install.identity()
     rec["install_identity"]["resolved_via"] = (
-        "显式 --install / $%s" % I.ENV_VAR) if (spec.install or os.environ.get(I.ENV_VAR)) else (
-        "候选表 install.SEARCH（命中的那条见 root）")
+        "the explicit --install / $%s" % I.ENV_VAR) if (spec.install or os.environ.get(I.ENV_VAR)) else (
+        "the candidate table install.SEARCH (the one that hit is in root)")
     bad = install.deploy_problems()
     if bad:
-        raise I.DeployError("这一份安装现在不能部署采集器：\n  - " + "\n  - ".join(bad))
+        raise I.DeployError("the collector cannot be deployed to this install right now:\n  - " + "\n  - ".join(bad))
     rec["environment"] = {
         "python": sys.version.replace("\n", " "),
         "executable": sys.executable,
@@ -462,7 +462,7 @@ def run_case(spec, log):
         mmd.launch()
         rec["mmd"] = {"exe": mmd.exe, "pid": mmd.proc.pid, "hwnd": int(mmd.hwnd),
                       "window_class": W.class_name(mmd.hwnd), "window_title": W.text(mmd.hwnd)}
-        log("MMD 起来了 pid=%d hwnd=%s" % (mmd.proc.pid, mmd.hwnd))
+        log("MMD came up pid=%d hwnd=%s" % (mmd.proc.pid, mmd.hwnd))
         rec["cross_process_alloc"] = {"after_launch": W.try_cross_process_alloc(mmd.proc.pid)}
         load_inputs(mmd, spec, log, rec)
         rec["cross_process_alloc"]["after_model_dialog"] = W.try_cross_process_alloc(mmd.proc.pid)
@@ -482,7 +482,7 @@ def run_case(spec, log):
         except CaseAborted as exc:
             aborted = str(exc)
             rec["aborted"] = aborted
-            log("中止：%s" % aborted)
+            log("aborted: %s" % aborted)
         else:
             wait_for_collector(mmd, spec, log, rec)
             # ★ 只搬**这次运行新出现**的文件 ★
@@ -516,7 +516,7 @@ def run_case(spec, log):
         # 没有它，下一次只能靠重跑才知道当时窗口长什么样。
         rec["error"] = "%s: %s" % (type(exc).__name__, exc)
         rec["traceback"] = traceback.format_exc()
-        log("失败：%s" % rec["error"])
+        log("failed: %s" % rec["error"])
         if mmd is not None and mmd.proc is not None:
             try:
                 rec["windows_at_failure"] = [mmd.dialog_snapshot(h) for h in mmd.dialogs(timeout=0)]
@@ -537,11 +537,11 @@ def run_case(spec, log):
             rec["install_mismatches"] = mismatches
             rec["install_unrecoverable"] = dep.unrecoverable()
             if rec["install_unrecoverable"]:
-                log("★ 这些文件还原不了（要人看一眼）：%r" % rec["install_unrecoverable"][:5])
+                log("* these files could not be restored (a human has to look): %r" % rec["install_unrecoverable"][:5])
             if mismatches:
-                log("★ 安装没被还原干净：%r" % mismatches[:10])
+                log("* the install was not restored cleanly: %r" % mismatches[:10])
             else:
-                log("安装逐字节还原（%d 条哈希全同）" % len(rec["install_hashes"]["files"]))
+                log("the install was restored byte for byte (all %d hashes identical)" % len(rec["install_hashes"]["files"]))
 
     # 读回：采集器把 oracle.jsonl / provenance.json 直接写进 spec.out_dir
     rec["oracle"] = {"path": os.path.join(spec.out_dir, "oracle.jsonl"),
