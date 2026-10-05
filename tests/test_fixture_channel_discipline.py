@@ -248,8 +248,8 @@ class FixtureChannelDisciplineTest(unittest.TestCase):
             self.assertIn("[WARN] " + name + ":", self.log,
                           "生成器没有对已知违规 %s 报警（纪律检查没跑到？）" % name)
         for line in self.log.splitlines():
-            if line.startswith("[WARN] ") and "却带了" in line:
-                self.assertIn("已记账的历史负例", line,
+            if line.startswith("[WARN] ") and "declares model motion, but carries" in line:
+                self.assertIn("(registered historical violation:", line,
                               "纪律告警必须带上「已记账」的出处，否则读日志的人分不清是违规还是误报："
                               + line)
 
