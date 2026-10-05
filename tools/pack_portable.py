@@ -323,7 +323,7 @@ def place_text_files(stage, stage_root, exe, lines):
             # 搬它在读菜单清单之前就做完了（copy_shipped_text_files）：这里只核它还在。
             source = os.path.join(common.REPO_ROOT, origin.split(":", 1)[1].replace("/", os.sep))
             if not os.path.isfile(source):
-                return 2, lines + ["[FAIL] 仓库里没有 %s（它必须随包发）" % source], records
+                return 2, lines + ["[FAIL] the repository has no %s (it has to ship with the package)" % source], records
             if not os.path.isfile(target):
                 return 2, lines + ["[FAIL] %s 该在包里却没有（copy_shipped_text_files 没搬进来）"
                    % rel], records

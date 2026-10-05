@@ -77,38 +77,38 @@ def check_manifest(root):
     lines = []
     path = os.path.join(root, common.MANIFEST_NAME)
     if not os.path.isfile(path):
-        return 2, ["[FAIL] 包里没有 %s —— 没有清单就无法判「东西该有哪些」"
+        return 2, ["[FAIL] the package has no %s -- without the manifest there is nothing to judge what should be in it"
                    % common.MANIFEST_NAME], None
     try:
         manifest = common.read_json(path)
     except (ValueError, OSError) as exc:
-        return 2, ["[FAIL] %s 读不了 / 不是 JSON：%s" % (common.MANIFEST_NAME, exc)], None
+        return 2, ["[FAIL] %s is unreadable / is not JSON: %s" % (common.MANIFEST_NAME, exc)], None
     if manifest.get("schema") != common.MANIFEST_SCHEMA:
-        return 2, ["[FAIL] %s 的 schema 是 %r，期望 %r"
+        return 2, ["[FAIL] the schema of %s is %r, expected %r"
                    % (common.MANIFEST_NAME, manifest.get("schema"), common.MANIFEST_SCHEMA)], None
     files = manifest.get("files")
     if not isinstance(files, list) or not files:
-        return 2, ["[FAIL] %s 里没有 files[]（清单要逐个文件给相对路径与 sha256）"
+        return 2, ["[FAIL] %s has no files[] (the manifest has to give the relative path and the sha256 of every file)"
                    % common.MANIFEST_NAME], None
     bad = []
     for entry in files:
         rel = entry.get("path")
         if not rel:
-            bad.append("files[] 里有一条没有 path：%r" % (entry,))
+            bad.append("an entry of files[] has no path: %r" % (entry,))
             continue
         full = os.path.join(root, rel.replace("/", os.sep))
         if not os.path.isfile(full):
-            bad.append("清单里有 %s，包里没有它" % rel)
+            bad.append("the manifest lists %s and the package does not have it" % rel)
             continue
         if entry.get("size") is not None and os.path.getsize(full) != entry["size"]:
-            bad.append("%s 的大小对不上：包里 %d，清单 %s"
+            bad.append("the size of %s does not match: in the package %d, in the manifest %s"
                        % (rel, os.path.getsize(full), entry["size"]))
             continue
         if entry.get("sha256") and common.sha256_file(full) != entry["sha256"]:
-            bad.append("%s 的 sha256 对不上（被改过？）" % rel)
+            bad.append("the sha256 of %s does not match (was it modified?)" % rel)
     if bad:
         return 2, lines + ["[FAIL] " + item for item in bad], manifest
-    lines.append("[OK] 清单与包内文件一致：%d 个文件，逐条 sha256 都对得上" % len(files))
+    lines.append("[OK] the manifest and the files in the package agree: %d files, every sha256 matches" % len(files))
     return 0, lines, manifest
 
 
@@ -126,12 +126,12 @@ def check_tree_matches_manifest(root, manifest):
     extra = sorted(actual - declared)
     lines = []
     for rel in missing:
-        lines.append("[FAIL] 清单里有、包里没有：%s" % rel)
+        lines.append("[FAIL] in the manifest but not in the package: %s" % rel)
     for rel in extra:
-        lines.append("[FAIL] 包里有、清单里没有：%s（多出来的东西也要说得出理由）" % rel)
+        lines.append("[FAIL] in the package but not in the manifest: %s (an extra thing also has to have a reason)" % rel)
     if missing or extra:
         return 2, lines
-    lines.append("[OK] 包内文件集合恰好等于清单：%d 个文件（运行期数据目录不算）" % len(actual))
+    lines.append("[OK] the file set in the package is exactly the manifest: %d files (the runtime data directory does not count)" % len(actual))
     return 0, lines
 
 
@@ -152,26 +152,26 @@ def check_required(root, manifest):
     missing = [rel for rel in sorted(set(required))
                if not os.path.isfile(os.path.join(root, rel.replace("/", os.sep)))]
     for rel in missing:
-        lines.append("[FAIL] 包里缺必需文件：%s" % rel)
+        lines.append("[FAIL] the package is missing a required file: %s" % rel)
     # 版本一致性：清单说的、顶层 CMakeLists 说的、exe 自己说的，三处必须一致（用户故事 7）。
     packaged_version = (manifest.get("package") or {}).get("version")
     project = common.project_version()
     exe_version, exe_blob = common.exe_version_line(
         os.path.join(root, common.CLI_PACKAGE_NAME.replace("/", os.sep)))
     if packaged_version != project:
-        lines.append("[FAIL] 清单里的包版本 %r != 顶层 CMakeLists 的 project VERSION %r"
+        lines.append("[FAIL] the package version in the manifest %r != the project VERSION %r in the top-level CMakeLists"
                      % (packaged_version, project))
     if exe_version != packaged_version:
-        lines.append("[FAIL] %s --version 说的是 %r，清单说的是 %r：%s"
+        lines.append("[FAIL] %s --version says %r, the manifest says %r: %s"
                      % (common.CLI_PACKAGE_NAME, exe_version, packaged_version,
                         exe_blob.strip().replace("\n", " | ")))
     if missing:
         return 2, lines
-    lines.append("[OK] 必需文件都在：%d 个（两个入口、运行时布局、Qt %d 条、CRT %d 个、许可 %d 份、"
-                 "随包文本 %d 份）"
+    lines.append("[OK] every required file is there: %d (two entry points, the runtime layout, %d Qt entries, %d CRT files, %d licenses, "
+                 "%d text files shipped with the package)"
                  % (len(set(required)), len(deploy_qt.whitelist_paths()), len(common.CRT_FILES),
                     len(common.LICENSE_ENTRIES), len(common.PACKAGE_TEXT_FILES)))
-    lines.append("[OK] 版本三处一致：清单 %s == project %s == %s --version %s"
+    lines.append("[OK] the version agrees in all three places: manifest %s == project %s == %s --version %s"
                  % (packaged_version, project, common.CLI_PACKAGE_NAME, exe_version))
     return 0, lines
 
@@ -212,17 +212,17 @@ def check_forbidden(root):
         base = parts[-1].lower()
         top = parts[0].lower()
         if top in common.QT_FORBIDDEN_DIRS:
-            hits.append("%s（%s 不许进包）" % (rel, top))
+            hits.append("%s (%s must not go into the package)" % (rel, top))
             continue
         if base in [name.lower() for name in common.QT_FORBIDDEN_NAMES]:
-            hits.append("%s（%s 不许进包）" % (rel, base))
+            hits.append("%s (%s must not go into the package)" % (rel, base))
             continue
         if is_qt_debug_dll(rel, base, whitelisted):
-            hits.append("%s（Qt 的 debug DLL：%s 不许进包）" % (rel, base))
-    lines = ["[FAIL] 包里不该有的东西：%s" % item for item in hits]
+            hits.append("%s (a Qt debug DLL: %s must not go into the package)" % (rel, base))
+    lines = ["[FAIL] things that must not be in the package: %s" % item for item in hits]
     if hits:
         return 2, lines
-    return 0, ["[OK] 白名单之外的东西都不在（sqldrivers / translations / dxcompiler / debug DLL）"]
+    return 0, ["[OK] everything outside the whitelist is absent (sqldrivers / translations / dxcompiler / debug DLL)"]
 
 
 def check_no_machine_paths(root, needles=None):
@@ -230,42 +230,42 @@ def check_no_machine_paths(root, needles=None):
     needles = needles or local_needles()
     hits = common.scan_for_machine_paths(root, needles)
     if hits:
-        lines = ["[FAIL] 包里出现了构建机的绝对路径（%d 处）：" % len(hits)]
+        lines = ["[FAIL] the build machine absolute paths showed up in the package (%d places): " % len(hits)]
         for hit in hits[:20]:
-            lines.append("[FAIL]   %s 含 %s（偏移 %d）… %s"
+            lines.append("[FAIL]   %s holds %s (offset %d) ... %s"
                          % (hit["path"], hit["needle"], hit["offset"],
                             hit["context"].replace("\n", " ")[:80]))
-        lines.append("[FAIL]   搜过的针（这台机器上真实的那些前缀）：%s" % "; ".join(needles))
+        lines.append("[FAIL]   the needles that were searched (the real prefixes on this machine): %s" % "; ".join(needles))
         return 2, lines
-    return 0, ["[OK] 包里没有构建机的绝对路径（搜了 %d 条针，逐文件读字节）" % len(needles)]
+    return 0, ["[OK] there are no build machine absolute paths in the package (%d needles searched, file by file over the bytes)" % len(needles)]
 
 
 def check_licenses(root):
     """许可与第三方声明：每个组件在 THIRD_PARTY_NOTICES 里都要有对应条目。-> (rc, [行])"""
     notices = os.path.join(root, "licenses", "THIRD_PARTY_NOTICES")
     if not os.path.isfile(notices):
-        return 2, ["[FAIL] 包里没有 licenses/THIRD_PARTY_NOTICES"]
+        return 2, ["[FAIL] the package has no licenses/THIRD_PARTY_NOTICES"]
     with io.open(notices, encoding="utf-8", errors="replace") as handle:
         blob = handle.read()
     lines = []
     present = [rel for rel in common.walk_files(root)]
     for component, _needles in common.THIRD_PARTY_COMPONENTS:
         if component not in blob:
-            lines.append("[FAIL] THIRD_PARTY_NOTICES 里没有 %s 这一条（包里有它，就必须声明它）"
+            lines.append("[FAIL] THIRD_PARTY_NOTICES has no entry for %s (the package has it, so it has to be declared)"
                          % component)
     offer = os.path.join(root, "licenses", "Qt-SOURCE-OFFER.txt")
     if not os.path.isfile(offer):
-        lines.append("[FAIL] 包里没有 licenses/Qt-SOURCE-OFFER.txt（LGPLv3 的源码获取途径）")
+        lines.append("[FAIL] the package has no licenses/Qt-SOURCE-OFFER.txt (the LGPLv3 source offer)")
     else:
         with io.open(offer, encoding="utf-8", errors="replace") as handle:
             offer_text = handle.read()
         for needle in ("qtbase", "qt.io", "sha256"):
             if needle not in offer_text:
-                lines.append("[FAIL] Qt-SOURCE-OFFER.txt 里缺 %r（源码获取途径 / 只用 qtbase 的声明）"
+                lines.append("[FAIL] Qt-SOURCE-OFFER.txt is missing %r (the source offer / the qtbase-only statement)"
                              % needle)
     if lines:
         return 2, lines
-    return 0, ["[OK] 许可齐：%d 份许可/声明，%d 个第三方组件都在 THIRD_PARTY_NOTICES 里有条目"
+    return 0, ["[OK] the licenses are complete: %d licenses/statements, %d third-party components all have an entry in THIRD_PARTY_NOTICES"
                % (len(common.LICENSE_ENTRIES), len(common.THIRD_PARTY_COMPONENTS))]
 
 
@@ -364,11 +364,11 @@ def fixture_facts(fixtures=None):
     lines = []
     manifest_path = os.path.join(fixtures, "manifest.json")
     if not os.path.isfile(manifest_path):
-        return None, ["[FAIL] 期望值的来源不在：%s（资产的清单：末帧与 sha256 都从它来）" % manifest_path]
+        return None, ["[FAIL] the source of the expected values is not there: %s (the asset manifest: both the last frame and the sha256 come from it)" % manifest_path]
     try:
         manifest = common.read_json(manifest_path)
     except (ValueError, OSError) as exc:
-        return None, ["[FAIL] %s 读不了：%s" % (manifest_path, exc)]
+        return None, ["[FAIL] %s is unreadable: %s" % (manifest_path, exc)]
     entries = {}
     for entry in manifest.get("fixtures", []):
         entries[os.path.basename(entry.get("path", ""))] = entry
@@ -377,10 +377,10 @@ def fixture_facts(fixtures=None):
         path = os.path.join(fixtures, name)
         entry = entries.get(name)
         if entry is None:
-            lines.append("[FAIL] 清单里没有 %s 这一条（期望值没有来源）" % name)
+            lines.append("[FAIL] the manifest has no entry for %s (an expected value with no source)" % name)
             continue
         if not os.path.isfile(path):
-            lines.append("[FAIL] 输入不在：%s？" % path)
+            lines.append("[FAIL] the input is not there: %s?" % path)
             continue
         digest = common.sha256_file(path)
         # ★ 提交字节的锚有两个来源，按清单自己的规矩取 ★：登记了 pollution 的样机，**提交的那份字节**
@@ -388,7 +388,7 @@ def fixture_facts(fixtures=None):
         #   那一份 —— 两者对那 9 份**刻意不同**（assets/fixtures/README.md 有账）。
         committed = (entry.get("pollution") or {}).get("frozen_sha256") or entry.get("sha256")
         if committed != digest:
-            lines.append("[FAIL] %s 的字节与清单说的不是同一份（提交字节的锚 %s，盘上 %s）"
+            lines.append("[FAIL] the bytes of %s are not the ones the manifest says (the anchor of the committed bytes %s, on disk %s)"
                          % (path, committed, digest))
             continue
         frames = []
@@ -449,7 +449,7 @@ def run_window_probe(root, ops, answers=(), cwd=None, timeout=WINDOW_PATH_TIMEOU
         proc = subprocess.run(argv, cwd=workdir, env=env, capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
-        return 1, "跑不动 %r：%s" % (argv, exc)
+        return 1, "cannot run %r: %s" % (argv, exc)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
@@ -464,7 +464,7 @@ def packaged_actions(root, language, timeout=WINDOW_PATH_TIMEOUT):
     """
     work, tried = common.work_dir_outside(common.REPO_ROOT, root)
     if work is None:
-        return [], ["[FAIL] 造不出一个「包外/仓库外」的工作目录（读菜单清单要在那里跑那个 exe）：%s"
+        return [], ["[FAIL] cannot create a working directory outside the package and outside the repository (reading the menu listing means running that exe there): %s"
                     % "; ".join(tried)]
     try:
         rc, blob = run_window_probe(root, ["trigger:mmdm_action_help_about"], cwd=work,
@@ -472,11 +472,11 @@ def packaged_actions(root, language, timeout=WINDOW_PATH_TIMEOUT):
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if rc != 0:
-        return [], ["[FAIL] %s window_probe 跑不起来（rc=%d）：%s"
+        return [], ["[FAIL] %s window_probe will not run (rc=%d): %s"
                     % (common.GUI_PACKAGE_NAME, rc, blob.strip().replace("\n", " | ")[:400])]
     actions = parse_actions(blob)
     if not actions:
-        return [], ["[FAIL] %s 的探针报告里一条菜单动作都没有（那份清单是 app_actions() 的唯一出口）：%s"
+        return [], ["[FAIL] the probe report of %s has not a single menu action (that listing is the only exit of app_actions()): %s"
                     % (common.GUI_PACKAGE_NAME, blob.strip().replace("\n", " | ")[:400])]
     return actions, []
 
@@ -488,25 +488,25 @@ def packaged_help(root, language, timeout=WINDOW_PATH_TIMEOUT):
     """
     exe = os.path.join(os.path.abspath(root), common.GUI_PACKAGE_NAME)
     if not os.path.isfile(exe):
-        return "", ["[FAIL] 读帮助：包里没有 %s" % common.GUI_PACKAGE_NAME]
+        return "", ["[FAIL] reading the help: the package has no %s" % common.GUI_PACKAGE_NAME]
     work, tried = common.work_dir_outside(common.REPO_ROOT, root)
     if work is None:
-        return "", ["[FAIL] 读帮助：造不出一个「包外/仓库外」的工作目录（找过：%s）" % "; ".join(tried)]
+        return "", ["[FAIL] reading the help: cannot create a working directory outside the package and outside the repository (tried: %s)" % "; ".join(tried)]
     try:
         proc = subprocess.run([exe, "--help"], capture_output=True, text=True, encoding="utf-8",
                               errors="replace", cwd=work, timeout=timeout,
                               env=common.render_env(language))
         blob = (proc.stdout or "") + (proc.stderr or "")
         if proc.returncode != 0:
-            return "", ["[FAIL] %s --help 跑不起来（rc=%d）：%s"
+            return "", ["[FAIL] %s --help will not run (rc=%d): %s"
                        % (common.GUI_PACKAGE_NAME, proc.returncode,
                           blob.strip().replace("\n", " | ")[:400])]
     except (OSError, subprocess.SubprocessError) as exc:
-        return "", ["[FAIL] %s --help 跑不动：%s" % (common.GUI_PACKAGE_NAME, exc)]
+        return "", ["[FAIL] %s --help cannot run: %s" % (common.GUI_PACKAGE_NAME, exc)]
     finally:
         shutil.rmtree(work, ignore_errors=True)
     if not blob.strip():
-        return "", ["[FAIL] %s --help 一个字都没印出来" % common.GUI_PACKAGE_NAME]
+        return "", ["[FAIL] %s --help printed not a single character" % common.GUI_PACKAGE_NAME]
     return blob, []
 
 
@@ -693,10 +693,10 @@ class PackagedPort(object):
         try:
             probe.connect(("127.0.0.1", port))
         except OSError:
-            return True, "拒绝连接"
+            return True, "refused the connection"
         finally:
             probe.close()
-        return False, "连上了：那个端口有人在听"
+        return False, "it connected: somebody is listening on that port"
 
     def close(self):
         try:
@@ -739,7 +739,7 @@ def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEO
     lines = []
     exe = os.path.join(root, common.GUI_PACKAGE_NAME)
     if not os.path.isfile(exe):
-        return 2, ["[FAIL] 窗口路径入口名：包里没有 %s" % common.GUI_PACKAGE_NAME], ""
+        return 2, ["[FAIL] window path entry name: the package has no %s" % common.GUI_PACKAGE_NAME], ""
 
     def note(ok, good, bad):
         lines.append(("[OK] " + good) if ok else ("[FAIL] " + bad))
@@ -749,47 +749,47 @@ def check_window_path_entry_name(root, work_root=None, timeout=WINDOW_PATH_TIMEO
     if made:
         work_root, tried = common.work_dir_outside(common.REPO_ROOT, root)
         if work_root is None:
-            return 2, lines + ["[FAIL] 窗口路径入口名：造不出一个「包外/仓库外」的工作目录：%s"
+            return 2, lines + ["[FAIL] window path entry name: cannot create a working directory outside the package and outside the repository: %s"
                                % "; ".join(tried)], ""
     work_root = os.path.abspath(work_root)
     inside = [tree for tree in (common.REPO_ROOT, root) if common.is_inside(work_root, tree)]
     if inside:
-        return 2, lines + ["[FAIL] 窗口路径入口名：工作目录 %s 在 %s 里面" % (work_root, inside[0])], ""
+        return 2, lines + ["[FAIL] window path entry name: the working directory %s is inside %s" % (work_root, inside[0])], ""
     try:
         #   一条无害的 op（点"关于"那个菜单项）：它不碰会话也不碰视口，于是这一臂只判"入口跑不跑得起来
         #   + 判据读的那几格还在不在"，不重复 check_window_path 的那 8 条 op。
         probe_op = "trigger:mmdm_action_help_about"
         rc_new, blob = run_window_probe(root, [probe_op], cwd=work_root, timeout=timeout)
         note(rc_new == 0,
-             "新入口名 %s 那条路跑得起来（rc=0；包里那个二进制认这个 argv[1]）" % WINDOW_PATH_ENTRY,
-             "新入口名 %s 跑不起来（rc=%s）：%s" % (WINDOW_PATH_ENTRY, rc_new, blob.strip()[-300:]))
+             "the new entry name %s works (rc=0; the packaged binary accepts this argv[1])" % WINDOW_PATH_ENTRY,
+             "the new entry name %s does not work (rc=%s): %s" % (WINDOW_PATH_ENTRY, rc_new, blob.strip()[-300:]))
         summary = probe_summary(blob)
         note(summary is not None and summary.get("log_lines") == "1",
-             "探针报出了那一行结论（%s）" % json.dumps(summary, ensure_ascii=False)[:180],
-             "新入口名跑起来了却没报出那一行结论（判据的形状变了）：%r" % summary)
+             "the probe reported that verdict line (%s)" % json.dumps(summary, ensure_ascii=False)[:180],
+             "the new entry name ran but did not report that verdict line (the shape of the criterion changed): %r" % summary)
         #   判据的形状不变：check_window_path 判的是**会话状态**与**要上传那批字节的 sha256**，
         #   所以这一格探针输出里必须有那两样东西（字段名由同一个正则解析，判据不许换读法）。
         steps = parse_steps(blob)
         shape = steps[0] if steps else {}
         note(shape.get("state_fields", {}).get("has_session") in ("0", "1"),
-             "会话状态那一格还在（has_session=%r）：判据读的那一半没变"
+             "the session-state field is still there (has_session=%r): the half the criterion reads has not changed"
              % shape.get("state_fields", {}).get("has_session"),
-             "探针输出里读不到会话状态（has_session 那一格不在）：%r" % sorted(shape))
+             "the session state cannot be read in the probe output (the has_session field is missing): %r" % sorted(shape))
         note("upload" in shape,
-             "要上传那批字节的 sha256 那一格还在（upload=%r）：判据读的那另一半没变" % shape.get("upload"),
-             "探针输出里读不到 upload=%r ⇒ judge_window_path 判的那一半没了" % shape.get("upload"))
+             "the sha256-of-the-bytes-to-upload field is still there (upload=%r): the other half the criterion reads has not changed" % shape.get("upload"),
+             "upload=%r cannot be read in the probe output => the half judge_window_path judges is gone" % shape.get("upload"))
         rc_old, blob_old = run_window_probe(root, [probe_op], cwd=work_root, timeout=timeout,
                                             entry=WINDOW_PATH_LEGACY_FLAG)
         note(rc_old == 2 and WINDOW_PATH_LEGACY_FLAG in blob_old,
-             "旧的 flag 形态 %s 不再被接受（rc=2，点名是哪个 flag 不认识）" % WINDOW_PATH_LEGACY_FLAG,
-             "旧的 flag 形态 %s 竟然还能用（rc=%s）：%s"
+             "the old flag shape %s is no longer accepted (rc=2, naming which flag it does not know)" % WINDOW_PATH_LEGACY_FLAG,
+             "the old flag shape %s still works (rc=%s): %s"
              % (WINDOW_PATH_LEGACY_FLAG, rc_old, blob_old.strip()[-300:]))
     finally:
         if made:
             shutil.rmtree(work_root, ignore_errors=True)
     if any(line.startswith("[FAIL]") for line in lines):
         return 2, lines, blob if "blob" in dir() else ""
-    lines.append("[OK] 窗口路径走的是新入口名 %s（旧的 %s 形态已被那个二进制点名拒绝）"
+    lines.append("[OK] the window path goes through the new entry name %s (the old %s shape is refused by name by that binary)"
                  % (WINDOW_PATH_ENTRY, WINDOW_PATH_LEGACY_FLAG))
     return 0, lines, blob if "blob" in dir() else ""
 
@@ -803,10 +803,10 @@ def check_control_port_in_purified_env(root, work_root=None, timeout=PORT_TIMEOU
     -> (rc, [行])
     """
     root = os.path.abspath(root)
-    lines = ["[INFO] 控制端口：净化环境（PATH=%s；MMDM_* 一律不带）；跑的是包的一份副本，判据不改包"
+    lines = ["[INFO] control port: sanitized environment (PATH=%s; no MMDM_* at all); it runs a copy of the package and the criterion does not modify the package"
              % common.purified_env()["PATH"]]
     if not os.path.isfile(os.path.join(root, common.GUI_PACKAGE_NAME)):
-        return 2, lines + ["[FAIL] 控制端口：包里没有 %s" % common.GUI_PACKAGE_NAME]
+        return 2, lines + ["[FAIL] control port: the package has no %s" % common.GUI_PACKAGE_NAME]
 
     def note(ok, good, bad):
         lines.append(("[OK] " + good) if ok else ("[FAIL] " + bad))
@@ -816,42 +816,42 @@ def check_control_port_in_purified_env(root, work_root=None, timeout=PORT_TIMEOU
     if made:
         work_root, tried = common.work_dir_outside(common.REPO_ROOT, root)
         if work_root is None:
-            return 2, lines + ["[FAIL] 控制端口：造不出一个「包外/仓库外」的工作目录 —— 这条判据的前提"
-                               "就是 cwd 与数据根都不在仓库里。试过的候选：%s" % "; ".join(tried)]
+            return 2, lines + ["[FAIL] control port: cannot create a working directory outside the package and outside the repository -- the premise of this criterion"
+                               "is that both the cwd and the data root are outside the repository. Candidates tried: %s" % "; ".join(tried)]
     work_root = os.path.abspath(work_root)
     inside = [tree for tree in (common.REPO_ROOT, root) if common.is_inside(work_root, tree)]
     if inside:
-        return 2, lines + ["[FAIL] 控制端口：工作目录 %s 在 %s 里面" % (work_root, inside[0])]
+        return 2, lines + ["[FAIL] control port: the working directory %s is inside %s" % (work_root, inside[0])]
     port = None
     try:
         copy = copy_package_outside(root, work_root)
         with PackagedPort(copy, work_root, timeout=timeout) as session:
             reported = session.stdout_line or {}
-            lines.append("[INFO] 控制端口那一行：%s" % (session.blob().splitlines()[:1] or ["(没有)"])[0])
+            lines.append("[INFO] the control port line: %s" % (session.blob().splitlines()[:1] or ["(没有)"])[0])
             ok = note(reported.get("listening") == "1",
-                      "净化环境里端口默认开：%s" % json.dumps(reported, ensure_ascii=False)[:220],
-                      "净化环境里端口没有开（偏好开关默认必须是开）：%s"
+                      "the port is on by default in the sanitized environment: %s" % json.dumps(reported, ensure_ascii=False)[:220],
+                      "the port is not on in the sanitized environment (the preference switch has to default to on): %s"
                       % json.dumps(reported, ensure_ascii=False)[:220])
             ok &= note(reported.get("source") == "default",
-                       "没有偏好文件时 source=default（新装即默认开）：%r" % reported.get("source"),
-                       "没有偏好文件而 source=%r（应当是 default）" % reported.get("source"))
+                       "with no preference file source=default (a fresh install defaults to on): %r" % reported.get("source"),
+                       "no preference file yet source=%r (it should be default)" % reported.get("source"))
             ok &= note(reported.get("address") == common.LOOPBACK_ADDRESS,
-                       "绑定回环地址：%r" % reported.get("address"),
-                       "绑定地址不是回环：%r" % reported.get("address"))
+                       "it binds the loopback address: %r" % reported.get("address"),
+                       "the bound address is not loopback: %r" % reported.get("address"))
             port = session.port
             ok &= note(isinstance(port, int) and port > 1,
-                       "端口号是产品报的那个：%s" % port,
-                       "那一行没有报出一个可连的端口号：%r" % reported.get("port"))
+                       "the port number is the one the product reported: %s" % port,
+                       "that line did not report a connectable port number: %r" % reported.get("port"))
             published = session.port_file
             ok &= note(published is not None and int(published.get("port", 0)) == port,
-                       "便携数据目录里那份 %s 报的是同一个号：%s" % (PORT_PUBLISHED_FILE, port),
-                       "便携数据目录里没有 %s（或号对不上）：%r" % (PORT_PUBLISHED_FILE, published))
+                       "the %s in the portable data directory reports the same number: %s" % (PORT_PUBLISHED_FILE, port),
+                       "the portable data directory has no %s (or the number does not match): %r" % (PORT_PUBLISHED_FILE, published))
             if isinstance(port, int) and port > 1:
                 response = session.ask_json({"op": "status"})
                 ok &= note(response.get("ok") is True and response.get("protocol") == common.PORT_PROTOCOL,
-                           "一条 status 请求跑通了：protocol=%s ok=%s exit_code=%s"
+                           "one status request went through: protocol=%s ok=%s exit_code=%s"
                            % (response.get("protocol"), response.get("ok"), response.get("exit_code")),
-                           "一条 status 请求没跑通：%s"
+                           "one status request did not go through: %s"
                            % json.dumps(response, ensure_ascii=False)[:220])
                 ok &= note(int(response.get("port", 0)) == port,
                            "响应里的端口号与那一行相同：%s" % port,
@@ -1279,7 +1279,7 @@ def check_window_path(root, work_root=None, fixtures=None, timeout=WINDOW_PATH_T
     rc = 2 if any(line.startswith("[FAIL]") for line in lines) else 0
     if rc == 0:
         lines.append("[OK] 窗口路径走通了（净化环境、cwd 在包外、输入从包外带进去）："
-                     "导入 → 擦洗 → 存/读工程 → 新建，会话状态与上传指纹都对上了")
+                     "import -> scrub -> save/load project -> new, the session state and the upload fingerprint both line up")
     return rc, lines, blob
 
 
@@ -1297,13 +1297,13 @@ def check_readme_walkthrough(root, language, actions=None, timeout=WINDOW_PATH_T
     readme_name = common.readme_name(language)
     readme = os.path.join(os.path.abspath(root), readme_name)
     if not os.path.isfile(readme):
-        return 2, ["[FAIL] 包里没有 %s（语言 %s 的那一份）—— 它是**面向用户**的那一份"
-                   "（双击之后怎么装上模型与动作）" % (readme_name, language)]
+        return 2, ["[FAIL] the package has no %s (the one for language %s) -- it is the copy **aimed at users**"
+                   "(how to install a model and a motion after a double click)" % (readme_name, language)]
     try:
         with io.open(readme, encoding="utf-8", errors="replace") as handle:
             text = handle.read()
     except OSError as exc:
-        return 2, ["[FAIL] %s 读不了：%s" % (readme, exc)]
+        return 2, ["[FAIL] %s is unreadable: %s" % (readme, exc)]
     if actions is None:
         actions, more = packaged_actions(root, language, timeout=timeout)
         lines += more
@@ -1311,32 +1311,32 @@ def check_readme_walkthrough(root, language, actions=None, timeout=WINDOW_PATH_T
             return 2, lines
     bullets = common.readme_walkthrough(text)
     if bullets is None:
-        return 2, lines + ["[FAIL] %s 里没有那一节（标题：%s）—— 「双击之后怎么把一个模型和一段"
-                           "动作装上」就在它里面，缺了它用户只能猜"
+        return 2, lines + ["[FAIL] %s has no such section (heading: %s) -- how to install a model and a motion after a double click "
+                           "lives in it, and without it the user can only guess"
                            % (readme_name, common.README_WALKTHROUGH_HEADING)]
     got = [label for label, _note in bullets]
     want = [action["label"] for action in actions]
     for label in want:
         if label not in got:
-            lines.append("[FAIL] README 的那一节里没有这一项：%s（菜单里有它 —— 用户点得到、文档没说）"
+            lines.append("[FAIL] that README section does not have this entry: %s (the menu has it -- the user can click it, the document does not say it)"
                          % label)
     for label in got:
         if label not in want:
-            lines.append("[FAIL] README 的那一节里写了这一项：%s，可是菜单里**没有**它（文档说了、"
-                         "用户点不到）" % label)
+            lines.append("[FAIL] that README section lists this entry: %s, yet the menu does **not** have it (the document says it, "
+                         "the user cannot click it)" % label)
     for index, (left, right) in enumerate(zip(want, got)):
         if left != right:
-            lines.append("[FAIL] README 的那一节与菜单的顺序不一致：第 %d 条 README 是 %r，"
-                         "菜单里是 %r" % (index + 1, right, left))
+            lines.append("[FAIL] the order of that README section disagrees with the menu: README entry %d is %r, "
+                         "in the menu it is %r" % (index + 1, right, left))
             break
     for label, note in bullets:
         if not note:
-            lines.append("[FAIL] README 的那一节里 %r 这一条没有一句说明（只有名字，没有怎么用）"
+            lines.append("[FAIL] the entry %r in that README section has not a single line of explanation (only a name, no how to use it)"
                          % label)
     if lines:
         return 2, lines
-    lines.append("[OK] %s（语言 %s）的那一节与菜单**逐字一致**：%d 项（顺序也一致；两边都来自那个"
-                 "二进制用这一种语言自己报的 app_actions()）" % (readme_name, language, len(want)))
+    lines.append("[OK] the section of %s (language %s) is **verbatim identical** to the menu: %d entries (the order matches too; both sides come from the"
+                 "binary app_actions() reported by the binary itself in that language)" % (readme_name, language, len(want)) % (readme_name, language, len(want)))
     return 0, lines
 
 
@@ -1352,7 +1352,7 @@ def check_readmes(root, languages=None, timeout=WINDOW_PATH_TIMEOUT):
     """
     languages = tuple(languages or common.package_languages())
     if not languages:
-        return 2, ["[FAIL] 不知道包里有哪几种语言（语言目录读不到，而那次读的每个字节都要进包）"]
+        return 2, ["[FAIL] unknown which languages the package holds (the language catalog is unreadable, and every byte of it read has to go into the package)"]
     wanted = dict(zip(languages, common.readme_versions(languages)))
     found = set(name for name in common.walk_files(root)
                    if name.startswith(README_PREFIX)
@@ -1361,9 +1361,9 @@ def check_readmes(root, languages=None, timeout=WINDOW_PATH_TIMEOUT):
     for language in languages:
         name = wanted[language]
         if name not in found:
-            lines.append("[FAIL] 语言 %s 的那一份 README 不在包里（应有 %s）" % (language, name))
+            lines.append("[FAIL] the README for language %s is not in the package (it should be %s)" % (language, name))
     for name in sorted(found - set(wanted.values())):
-        lines.append("[FAIL] 包里有 %s，可它不对应任何一种语言（语言目录里没有它）" % name)
+        lines.append("[FAIL] the package has %s but it corresponds to no language (the language catalog does not list it)" % name)
     if lines:
         return 2, lines
     for language in languages:
@@ -1371,8 +1371,8 @@ def check_readmes(root, languages=None, timeout=WINDOW_PATH_TIMEOUT):
         lines += more
         if rc != 0:
             return rc, lines
-    lines.append("[OK] 包里每一种语言各一份 README：%s"
-                 % "、".join("%s -> %s" % (language, wanted[language])
+    lines.append("[OK] one README per language in the package: %s"
+                 % ", ".join("%s -> %s" % (language, wanted[language])
                            for language in languages))
     return 0, lines
 
@@ -1394,11 +1394,11 @@ def check_readme_language_scope(root, languages=None, timeout=WINDOW_PATH_TIMEOU
     languages = tuple(languages or common.package_languages())
     lines = []
     if not languages:
-        return 2, ["[FAIL] 不知道包里有哪几种语言（语言目录读不到）"]
+        return 2, ["[FAIL] unknown which languages the package holds (the language catalog is unreadable)"]
     base_language, base_name = languages[0], common.readme_name(languages[0], languages)
     base_path = os.path.join(root, base_name)
     if not os.path.isfile(base_path):
-        return 2, ["[FAIL] 包里没有 %s（语言 %s 的那一份）" % (base_name, base_language)]
+        return 2, ["[FAIL] the package has no %s (the one for language %s)" % (base_name, base_language)]
     with io.open(base_path, encoding="utf-8", errors="replace") as handle:
         base_lines = handle.read().splitlines()
     section = set()
@@ -1415,30 +1415,30 @@ def check_readme_language_scope(root, languages=None, timeout=WINDOW_PATH_TIMEOU
         name = common.readme_name(language, languages)
         path = os.path.join(root, name)
         if not os.path.isfile(path):
-            lines.append("[FAIL] 语言 %s 的那一份 README 不在包里（应有 %s）" % (language, name))
+            lines.append("[FAIL] the README for language %s is not in the package (it should be %s)" % (language, name))
             continue
         with io.open(path, encoding="utf-8", errors="replace") as handle:
             other = handle.read().splitlines()
         if len(other) != len(base_lines):
-            lines.append("[FAIL] %s 与 %s 行数不同（%d vs %d）：按语言的范围变了，"
-                         "而判据只判菜单那一节" % (name, base_name, len(other), len(base_lines)))
+            lines.append("[FAIL] %s and %s have different line counts (%d vs %d): the per-language scope changed, "
+                         "while the criterion only judges the menu section" % (name, base_name, len(other), len(base_lines)) % (name, base_name, len(other), len(base_lines)))
             continue
         outside = [index for index in range(len(base_lines))
                    if base_lines[index] != other[index] and index not in section]
         inside_diff = [index for index in section if base_lines[index] != other[index]]
         for index in outside[:5]:
-            lines.append("[FAIL] %s 的第 %d 行与 %s 不同，而它**不在**菜单那一节里：%r vs %r"
+            lines.append("[FAIL] line %d of %s differs from %s and it is **not** in the menu section: %r vs %r"
                          % (name, index + 1, base_name, other[index][:60], base_lines[index][:60]))
         if len(outside) > 5:
-            lines.append("[FAIL] …… 还有 %d 行在菜单那一节之外也不同" % (len(outside) - 5))
+            lines.append("[FAIL] ... and %d more lines outside the menu section differ too" % (len(outside) - 5) % (len(outside) - 5))
         if not outside and inside_diff:
-            lines.append("[OK] %s（语言 %s）与 %s 逐行相同，**只有**菜单那一节不同（%d 行）："
-                         "散文与其余各节是同一份（票 15 的结论 (b)：散文只有中文）"
+            lines.append("[OK] %s (language %s) and %s are line-for-line identical, **only** the menu section differs (%d lines): "
+                         "the prose and the other sections are the same copy (conclusion (b) of ticket 15: the prose is Chinese only)"
                          % (name, language, base_name, len(inside_diff)))
     if any(line.startswith("[FAIL]") for line in lines):
         return 2, lines
-    lines.append("[OK] README 的按语言范围钉死：每种语言各一份，差异**只**在菜单那一节；"
-                 "散文与其余各节逐字节相同（英文那份的说明文字仍是中文）")
+    lines.append("[OK] the per-language scope of the README is pinned: one copy per language, the differences are **only** in the menu section; "
+                 "the prose and the other sections are byte-for-byte identical (the explanatory text of the English copy is still Chinese)")
     return 0, lines
 
 
@@ -1450,23 +1450,23 @@ def packaged_api_exit(root, timeout=300):
     exe = os.path.join(os.path.abspath(root), common.CLI_PACKAGE_NAME)
     work, tried = common.work_dir_outside(common.REPO_ROOT, root)
     if work is None:
-        return None, ["[FAIL] 造不出一个「包外/仓库外」的工作目录：%s" % "; ".join(tried)]
+        return None, ["[FAIL] cannot create a working directory outside the package and outside the repository: %s" % "; ".join(tried)]
     try:
         try:
             proc = subprocess.run([exe, "--api-json"], cwd=work, env=common.purified_env(),
                                   capture_output=True, text=True, encoding="utf-8", errors="replace",
                                   timeout=timeout)
         except (OSError, subprocess.SubprocessError) as exc:
-            return None, ["[FAIL] 跑不动 %s --api-json：%s" % (common.CLI_PACKAGE_NAME, exc)]
+            return None, ["[FAIL] cannot run %s --api-json: %s" % (common.CLI_PACKAGE_NAME, exc)]
         if proc.returncode != 0:
             blob = (proc.stdout or "") + (proc.stderr or "")
-            return None, ["[FAIL] %s --api-json 跑不起来（rc=%d）：%s"
+            return None, ["[FAIL] %s --api-json will not run (rc=%d): %s"
                          % (common.CLI_PACKAGE_NAME, proc.returncode,
                             blob.strip().replace("\n", " | ")[:400])]
         try:
             return json.loads(proc.stdout), []
         except ValueError as exc:
-            return None, ["[FAIL] %s --api-json 的输出不是 JSON：%s" % (common.CLI_PACKAGE_NAME, exc)]
+            return None, ["[FAIL] the output of %s --api-json is not JSON: %s" % (common.CLI_PACKAGE_NAME, exc)]
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -1485,21 +1485,21 @@ def check_text_files(root):
     for entry in common.PACKAGE_TEXT_FILES:
         full = os.path.join(root, entry["path"].replace("/", os.sep))
         if not os.path.isfile(full):
-            lines.append("[FAIL] 部署白名单里有 %s，包里却没有它" % entry["path"])
+            lines.append("[FAIL] the deployment whitelist lists %s and the package does not have it" % entry["path"])
         elif not str(entry.get("why") or "").strip():
-            lines.append("[FAIL] 部署白名单里的 %s 没有理由（每一条都要说清它凭什么进包）" % entry["path"])
+            lines.append("[FAIL] the deployment whitelist entry %s has no reason (every entry has to say why it earns a place in the package)" % entry["path"])
         else:
-            lines.append("[OK] %s 在包里（%d 字节）：%s"
+            lines.append("[OK] %s is in the package (%d bytes): %s"
                          % (entry["path"], os.path.getsize(full), entry["why"][:60]))
     for rel in sorted(present - listed):
-        lines.append("[FAIL] 包里有 %s，部署白名单里没有它（多出来的东西也要说得出理由："
-                     "tools/portable_common.py 的 PACKAGE_TEXT_FILES 要跟上）" % rel)
+        lines.append("[FAIL] the package has %s and the deployment whitelist does not list it (an extra thing also has to have a reason: "
+                     "tools/portable_common.py PACKAGE_TEXT_FILES has to follow)" % rel)
     if any(line.startswith("[FAIL]") for line in lines):
         return 2, lines
-    lines.append("[OK] 随包文本与部署白名单**双向**一致：%d 条（其中 %d 条在 %s/ 下，"
-                 "其余在包根上、逐条点名）；包里的 %s/ 目录没有多出来的文件"
+    lines.append("[OK] the text shipped with the package and the deployment whitelist agree **both ways**: %d entries (%d of them under %s/, "
+                 "the rest sit at the package root and are named one by one); the %s/ directory in the package holds no extra files"
                  % (len(listed), len([p for p in listed if "/" in p]),
-                    "、".join(common.TEXT_FILE_TOPS), "/".join(common.TEXT_FILE_TOPS)))
+                    ", ".join(common.TEXT_FILE_TOPS), "/".join(common.TEXT_FILE_TOPS)))
     return 0, lines
 
 
@@ -1511,7 +1511,7 @@ def check_api_doc(root, payload=None):
     lines = []
     path = os.path.join(os.path.abspath(root), common.api_doc.API_DOC_PATH.replace("/", os.sep))
     if not os.path.isfile(path):
-        return 2, ["[FAIL] 包里没有 %s —— 它是**面向用户**的那一份 Python API 说明"
+        return 2, ["[FAIL] the package has no %s -- it is the Python API document **aimed at users**"
                    % common.api_doc.API_DOC_PATH]
     if payload is None:
         payload, more = packaged_api_exit(root)
@@ -1530,16 +1530,16 @@ def check_api_doc(root, payload=None):
         got = [number for number, (left, right) in enumerate(zip(text.splitlines(),
                                                                expected.splitlines()), 1)
                if left != right][:5]
-        lines.append("[FAIL] %s 与那个出口渲染出来的那一份**不是同一份字节**：第 %s 行起不同"
-                     % (common.api_doc.API_DOC_PATH, got or ["末尾"]))
+        lines.append("[FAIL] %s and the copy that exit renders are **not the same bytes**: they differ from line %s on"
+                     % (common.api_doc.API_DOC_PATH, got or ["the end"]))
         return 2, lines
     with open(path, "rb") as handle:
         raw = handle.read()
     if b"\r" in raw:
-        lines.append("[FAIL] %s 里有 CR：行尾必须恒为 LF（被记进 manifest 的字节不许随平台变）"
+        lines.append("[FAIL] %s holds a CR: the line endings have to stay LF (the bytes recorded in the manifest must not vary with the platform)"
                      % common.api_doc.API_DOC_PATH)
         return 2, lines
-    lines.append("[OK] %s == 那个出口（逐字节 + 集合双向：%d 个可见算子、%d 个参数）"
+    lines.append("[OK] %s == that exit (byte for byte + both-way set check: %d visible operators, %d parameters)"
                  % (common.api_doc.API_DOC_PATH, len(common.api_doc.visible_operators(payload)),
                     sum(len(entry.get("params") or [])
                         for entry in common.api_doc.visible_operators(payload))))
@@ -1550,8 +1550,8 @@ def check_tree(root, dumpbin=True, needles=None):
     """全部判据。-> (rc, [行], manifest 或 None)。**每一行都以 [OK]/[FAIL] 开头**。"""
     root = os.path.abspath(root)
     if not os.path.isdir(root):
-        return 2, ["[FAIL] 这不是一棵解开的包树：%s" % root], None
-    lines = ["[INFO] 判据：%s（Qt pin %s，CPython 随附 %s / pin 系列 %s）"
+        return 2, ["[FAIL] this is not an unpacked package tree: %s" % root], None
+    lines = ["[INFO] the criteria: %s (Qt pin %s, shipped CPython %s / pinned series %s)"
              % (root, verify_qt.QT_VERSION, python_embed.SHIPPED_VERSION,
                 python_embed.SERIES)]
     rc, more, manifest = check_manifest(root)
@@ -1574,7 +1574,7 @@ def check_tree(root, dumpbin=True, needles=None):
     if dumpbin:
         tool, tried = common.find_dumpbin()
         if tool is None:
-            lines.append("[FAIL] 找不到 dumpbin（导入表闭包要它）：%s" % "; ".join(tried))
+            lines.append("[FAIL] dumpbin not found (the import table closure needs it): %s" % "; ".join(tried))
             return 2, lines, manifest
         rc, more = deploy_qt.dependency_closure(root, tool)
         lines += more
@@ -1629,7 +1629,7 @@ def strip_walkthrough_bullet(tree, label):
     kept = [line for line in lines
             if not line.startswith(common.README_WALKTHROUGH_PREFIX + label)]
     if len(kept) == len(lines):
-        raise AssertionError("README 里没有 %r 这一条（反证没删到东西）" % label)
+        raise AssertionError("README has no entry %r (the counter-evidence did not delete anything)" % label)
     with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(kept) + "\n")
 
@@ -1641,14 +1641,14 @@ def self_test(root, needles=None):
     failures = []
 
     def note(ok, tag, extra=""):
-        print("[%s] %s%s" % ("OK " if ok else "BAD", tag, ("：" + extra) if extra else ""))
+        print("[%s] %s%s" % ("OK " if ok else "BAD", tag, (": " + extra) if extra else ""))
         if not ok:
             failures.append(tag)
 
     base = tempfile.mkdtemp(prefix="mmdm-check-selftest-")
     try:
         rc, lines, _manifest = check_tree(root, dumpbin=False, needles=needles)
-        note(rc == 0, "正控：真包必须绿（rc=%d）" % rc,
+        note(rc == 0, "positive control: the real package must be green (rc=%d)" % rc,
              " | ".join(line for line in lines if line.startswith("[FAIL]")))
         if rc != 0:
             for line in lines:
@@ -1667,16 +1667,16 @@ def self_test(root, needles=None):
             rc, lines, _manifest = check_tree(tree, dumpbin=False, needles=needles)
             blob = "\n".join(lines)
             note(rc == 2 and expect_needle in blob,
-                 "%s ⇒ 红且点名 %r（rc=%d）" % (tag, expect_needle, rc),
+                 "%s => red and names %r (rc=%d)" % (tag, expect_needle, rc),
                  " | ".join(line for line in lines if line.startswith("[FAIL]"))[:200])
 
         # 反证①：删掉一个必需 DLL（Qt 的平台插件 —— 少了它 GUI 起不来）
         probe("missing-dll", lambda tree: os.remove(
             os.path.join(tree, "platforms", "qwindows.dll")), "platforms/qwindows.dll",
-            "反证①：删掉 platforms/qwindows.dll")
+            "counter-evidence 1: delete platforms/qwindows.dll")
         # 反证①b：删掉一个核心 DLL
         probe("missing-core", lambda tree: os.remove(os.path.join(tree, "Qt6Gui.dll")),
-              "Qt6Gui.dll", "反证①b：删掉 Qt6Gui.dll")
+              "Qt6Gui.dll", "counter-evidence 1b: delete Qt6Gui.dll")
         # 反证②：把构建机的绝对路径塞回包里（就是"MMDM_PYTHON_HOME 又变成绝对路径"那件事）
         needle = (needles or local_needles())[0]
 
@@ -1697,12 +1697,12 @@ def self_test(root, needles=None):
                     entry["size"] = os.path.getsize(target)
                     entry["sha256"] = common.sha256_file(target)
             common.write_json(manifest_file, manifest)
-        probe("machine-path", inject, "构建机的绝对路径", "反证②：把一个构建机绝对路径写进 mmdm.exe")
+        probe("machine-path", inject, "the build machine absolute path", "counter-evidence 2: write a build machine absolute path into mmdm.exe")
         # 反证③：把包里的 python314.dll 改名（依赖的到底是不是包内那一份）
         def rename_dll(tree):
             os.replace(os.path.join(tree, python_embed.dll_name()),
                        os.path.join(tree, "python313.dll"))
-        probe("renamed-dll", rename_dll, "python314.dll", "反证③：把 python314.dll 改名")
+        probe("renamed-dll", rename_dll, "python314.dll", "counter-evidence 3: rename python314.dll")
         # 反证④：改一个字节（清单的 sha256 立刻对不上）
         def flip(tree):
             path = os.path.join(tree, "Qt6Core.dll")
@@ -1711,7 +1711,7 @@ def self_test(root, needles=None):
                 byte = handle.read(1)
                 handle.seek(1024)
                 handle.write(bytes([byte[0] ^ 0xFF]))
-        probe("flipped-byte", flip, "sha256", "反证④：改一个字节")
+        probe("flipped-byte", flip, "sha256", "counter-evidence 4: change one byte")
         # 反证⑤：从 notices 里删掉 Qt 那一条
         def drop_notices(tree):
             path = os.path.join(tree, "licenses", "THIRD_PARTY_NOTICES")
@@ -1719,24 +1719,24 @@ def self_test(root, needles=None):
                 text = handle.read()
             with io.open(path, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(text.replace("Qt", "Qx"))
-        probe("drop-notices", drop_notices, "THIRD_PARTY_NOTICES", "反证⑤：把 notices 里的 Qt 改掉")
+        probe("drop-notices", drop_notices, "THIRD_PARTY_NOTICES", "counter-evidence 5: change the Qt entry in the notices")
         # 反证⑥：多放一个白名单之外的 DLL（sqldrivers 那类）
         def add_extra(tree):
             os.makedirs(os.path.join(tree, "sqldrivers"), exist_ok=True)
             shutil.copyfile(os.path.join(tree, "Qt6Core.dll"),
                             os.path.join(tree, "sqldrivers", "qsqlite.dll"))
-        probe("extra-file", add_extra, "qsqlite.dll", "反证⑥：多放一个 sqldrivers/qsqlite.dll")
+        probe("extra-file", add_extra, "qsqlite.dll", "counter-evidence 6: drop an extra sqldrivers/qsqlite.dll in")
         # 反证⑦：删掉运行时的标准库（版本身份与隔离性都在 pth/zip 上）
         probe("version-swap", lambda tree: os.remove(
             os.path.join(tree, common.PYTHON_DIR, python_embed.zip_name())),
-            python_embed.zip_name(), "反证⑦：删掉运行时的标准库 python314.zip")
+            python_embed.zip_name(), "counter-evidence 7: delete the runtime standard library python314.zip")
         # ★ 票 06 ★ 反证⑨：窗口路径判据在"那个 exe 跑不起来"时必须红（踩掉无头平台插件）
         tree = fresh("window-path-no-plugin")
         os.remove(os.path.join(tree, "platforms", "qoffscreen.dll"))
         rc, more, _blob = check_window_path(tree)
         blob = "\n".join(more)
         note(rc == 2 and "offscreen" in blob,
-             "反证⑨：踩掉 platforms/qoffscreen.dll ⇒ 窗口路径判据红且点名 offscreen（rc=%d）" % rc,
+             "counter-evidence 9: break platforms/qoffscreen.dll => the window path criterion goes red and names offscreen (rc=%d)" % rc,
              " | ".join(line for line in more if line.startswith("[FAIL]"))[:240])
         # ★ 票 06 ★ 反证⑩：README 的那一节少一条 ⇒ 红并点名那一项。
         #   那一节的来源是**这个二进制自己**报的菜单清单，所以这里删的正是判据要读的那一行。
@@ -1744,18 +1744,18 @@ def self_test(root, needles=None):
         language = common.package_languages()[0]
         actions, more = packaged_actions(tree, language)
         if not actions:
-            note(False, "反证⑩：读不到 %s 报的菜单清单" % common.GUI_PACKAGE_NAME,
+            note(False, "counter-evidence 10: cannot read the menu listing reported by %s" % common.GUI_PACKAGE_NAME,
                  " | ".join(more)[:240])
         else:
             strip_walkthrough_bullet(tree, actions[-1]["label"])
             rc, more = check_readme_walkthrough(tree, language, actions=actions)
             blob = "\n".join(more)
             note(rc == 2 and actions[-1]["label"] in blob,
-                 "反证⑩：从 README 的那一节里删掉 %r 这一条 ⇒ 红且点名它（rc=%d）"
+                 "counter-evidence 10: delete the entry %r from that README section => red and names it (rc=%d)"
                  % (actions[-1]["label"], rc),
                  " | ".join(line for line in more if line.startswith("[FAIL]"))[:240])
             rc, more = check_readme_walkthrough(root, language, actions=actions)
-            note(rc == 0, "反证⑩的正控：没动过的那一节与菜单逐字一致（rc=%d）" % rc,
+            note(rc == 0, "positive control of counter-evidence 10: the untouched section is verbatim identical to the menu (rc=%d)" % rc,
                  " | ".join(more)[:240])
         # 反证⑧：改一个**不影响判据**的东西 ⇒ 必须仍然绿（否则判据在乱红）
         def harmless(tree):
@@ -1766,23 +1766,23 @@ def self_test(root, needles=None):
         rc, lines, _manifest = check_tree(tree, dumpbin=False, needles=needles)
         blob = "\n".join(lines)
         note(rc == 2 and "README.txt" in blob,
-             "反证⑧：改一个**内容**（README）而不动清单 ⇒ 清单的 sha256 必须抓住它（rc=%d）" % rc,
+             "counter-evidence 8: change a **content** (README) without touching the manifest => the sha256 of the manifest has to catch it (rc=%d)" % rc,
              " | ".join(line for line in lines if line.startswith("[FAIL]"))[:200])
     finally:
         shutil.rmtree(base, ignore_errors=True)
     if failures:
-        print("[FAIL] 自证有 %d 条不成立：%s" % (len(failures), "; ".join(failures)))
+        print("[FAIL] %d self-proofs do not hold: %s" % (len(failures), "; ".join(failures)))
         return 1
-    print("[OK] 自证：正控与 10 条反证全部成立（外加两条对照：README 被改必须被抓住 / 删掉的那一条复原之后转绿）")
+    print("[OK] self-proof: the positive control and all 10 counter-evidence cases hold (plus two controls: an edited README has to be caught / the deleted entry has to turn green once restored)")
     return 0
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="便携包判据（票 06/09/10）")
-    parser.add_argument("--root", required=True, help="一棵解开的包树")
-    parser.add_argument("--no-dumpbin", action="store_true", help="跳过导入表闭包")
-    parser.add_argument("--self-test", action="store_true", help="在副本上做每条反证")
-    parser.add_argument("--quiet", action="store_true", help="只在 [FAIL] 时说话")
+    parser = argparse.ArgumentParser(description="the portable package criteria (tickets 06/09/10)")
+    parser.add_argument("--root", required=True, help="an unpacked package tree")
+    parser.add_argument("--no-dumpbin", action="store_true", help="skip the import table closure")
+    parser.add_argument("--self-test", action="store_true", help="run every counter-evidence case on a copy")
+    parser.add_argument("--quiet", action="store_true", help="only speak up on [FAIL]")
     args = parser.parse_args(argv)
 
     if args.self_test:

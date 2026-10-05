@@ -211,7 +211,7 @@ def catalog_languages(catalog_path=None):
     if not os.path.isfile(path):
         raise ValueError(
             "语言目录不在：%s —— 它的语言列是「包里该有哪几种语言」的唯一来源，不能猜"
-            "（缺了它就只会渲染一种语言，而用户按自己的区域选）：它在仓库里，"
+            "(without it only one language would be rendered, while the user picks by their region): it is in the repository, "
             "git show master:%s"
             % (path, I18N_CATALOG_REL))
     with io.open(path, encoding="utf-8", errors="strict") as handle:
@@ -595,7 +595,7 @@ def work_dir_outside(*excluded):
     for label, base in candidates:
         base = os.path.abspath(base)
         inside = [tree for tree in outside if is_inside(base, tree)]
-        tried.append("%s -> %s%s" % (label, base, "（在 %s 里）" % inside[0] if inside else ""))
+        tried.append("%s -> %s%s" % (label, base, "(inside %s)" % inside[0] if inside else ""))
         if inside or not os.path.isdir(base):
             continue
         try:
