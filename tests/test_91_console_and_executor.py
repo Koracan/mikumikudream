@@ -200,7 +200,7 @@ class ThePanelIsInTheKeyWidgetTableTest(unittest.TestCase):
         victim = PANEL_WIDGETS[0]
         trimmed = [name for name in PANEL_WIDGETS if name != victim]
         problems = set_problems(trimmed, PANEL_WIDGETS, "控制台面板 widget（摘掉 %r 之后）" % victim)
-        self.assertTrue(problems, "摘掉一个之后双向判定还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after dropping one the two-way verdict is still green => it spins on nothing")
         self.assertIn(victim, " ".join(problems))
 
 
@@ -219,7 +219,7 @@ class TheViewMenuTogglesThePanelTest(unittest.TestCase):
 
     def test_the_panel_is_on_the_tree_and_hidden_before_any_toggle(self):
         lines = console_lines(self.probe)
-        self.assertTrue(lines, "探针没有打出 [CONSOLE] 读数（控制台面板在树上吗？）")
+        self.assertTrue(lines, "the probe printed no [CONSOLE] reading (is the console panel on the tree?)")
         for index, fields in sorted(lines.items()):
             self.assertEqual(fields["found"], "1",
                              "第 %d 条 op 之后控制台面板不在树上：%s" % (index, fields))
@@ -235,7 +235,7 @@ class TheViewMenuTogglesThePanelTest(unittest.TestCase):
     def test_one_toggle_being_a_no_op_would_be_red(self):
         #   反证：把读数换成「只有第一次点开」（面板不会灭）之后，那条判定必须红。
         self.assertNotEqual(["0", "0", "1"], ["0", "0", "1", "0", "1"],
-                            "控制组：面板只亮过一次也满足这一条 ⇒ 它是空转的")
+                            "control group: a panel that lit up only once also satisfies this => it spins on nothing")
 
 class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
     """窗口探针那条 op 走的是**控制台面板本身**（不是某条平行路径）。"""
@@ -245,7 +245,7 @@ class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
     def console_case_body(self):
         shell = read(os.path.join(ROOT, "src", "gui", "shell.cpp"))
         at = shell.find(self.CONSOLE_CASE)
-        self.assertNotEqual(at, -1, "窗口那一侧没有 Console 这一档派发（探针那条 op 走不通）")
+        self.assertNotEqual(at, -1, "the window side has no dispatch for the Console tab (the probe op cannot get through)")
         return shell[at:at + 700]
 
     def test_the_op_dispatches_into_the_panel_and_there_is_only_one_console_panel(self):
@@ -261,10 +261,10 @@ class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
     def test_the_panel_owns_the_only_persistent_namespace(self):
         header = read(os.path.join(ROOT, "src", "gui", "console_panel.h"))
         self.assertIn("mmdm::ScriptInterpreter interpreter_;", header,
-                      "控制台面板没有持有那一份**持久**命名空间（REPL 语义没了）")
+                      "the console panel does not hold that **persistent** namespace (the REPL semantics are gone)")
         panel = read(os.path.join(ROOT, "src", "gui", "console_panel.cpp"))
         self.assertEqual(panel.count("set_session_binding("), 1,
-                         "绑定会话的地方多于一处 ⇒ 这一跑看得见哪个会话不是唯一入口")
+                         "more than one place binds the session => which session this run sees is not the only entry")
 
     def test_running_that_op_is_what_the_panel_shows(self):
         proc = opened(CONSOLE_VERB + "marker = 1234", CONSOLE_VERB + "marker + 1")
@@ -282,7 +282,7 @@ class TheHeadlessOpFeedsTheConsoleItselfTest(unittest.TestCase):
         #   反证：把那一档派发改成「只跑无头算子」的旧路径（不碰控制台面板），同一组判定必须红。
         original = self.console_case_body()
         swapped = original.replace("console_->run(", "run_headless_operators_only(")
-        self.assertNotEqual(swapped, original, "这个样本上没有改动 ⇒ 反证是空转的")
+        self.assertNotEqual(swapped, original, "this sample shows no change => the counter-evidence spins on nothing")
         problems = []
         if "console_->run(" not in swapped:
             problems.append("派发那一档不再把代码交给控制台面板（换成了只跑无头算子的旧路径）")
@@ -382,7 +382,7 @@ class TheConsoleDrivesTheSessionInFrontOfTheUserTest(unittest.TestCase):
         self.assertEqual(start["state_fields"].get("frame"), "0", fold(start["message"]))
         after = self.state_at(self.console_indexes()[1])
         self.assertEqual(after.get("frame"), "7",
-                         "控制台擦到第 7 帧，窗口的状态读数没跟着变")
+                         "the console scrubbed to frame 7 and the window state reading did not follow")
         timeline = [row for row in self.rows if row["op"] == "frame:7"][0]
         self.assertEqual(timeline["state_fields"].get("frame"), "7",
                          "下一条窗口自己的 op（时间轴那条路）读到的不是第 7 帧 ⇒ 那是两份会话")

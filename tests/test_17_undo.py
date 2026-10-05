@@ -270,7 +270,7 @@ def pick_non_canonical_key(parsed, model_bones, minimum_gap=50):
         if raw_is_non_canonical(parsed, key):
             return key
     raise AssertionError("这份动作里没有'原字节装不进规范重建、且源槽位离帧邻居很远'的记录："
-                         "载荷带原字节那一半没有靶")
+                         "the half of the payload that carries the original bytes has no target")
 
 
 # 同一份没变过的模型被几个用例各问一遍：起一次进程就够，键里带上它的 mtime/大小。
@@ -547,7 +547,7 @@ class UndoRestoresTheRecordedBytesTest(UndoCase):
                             "after the edit the pose of that frame equals the source => this criterion is empty")
         self.assertEqual(undo["pose_after_sha256"], reference_pose,
                          "撤销之后那一帧的姿态 != 另一个进程装载源文件跑到同一帧的姿态"
-                         "（世界没有从起始帧重新跑到这一帧？）")
+                         "(did the world not re-run from the start frame to it?)")
         self.assertTrue(undo["pose_changed"], "the pose of that frame did not change across the undo => the visibility evidence is empty")
         print("[t17] 判据5 %s@%d：源 %s / 编辑后 %s / 撤销后 %s"
               % (bone, frame, reference_pose[:16], edit["pose_after_sha256"][:16],

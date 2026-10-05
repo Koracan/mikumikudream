@@ -368,7 +368,7 @@ class TheClientGetsAResponseTest(unittest.TestCase):
                         % self.response.get("refusal"))
 
     def test_the_declared_response_fields_are_exactly_the_fields_that_came_back(self):
-        problems = set_problems(RESPONSE_FIELDS, sorted(self.response.keys()), "响应里的字段")
+        problems = set_problems(RESPONSE_FIELDS, sorted(self.response.keys()), "a field of the response")
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_all_three_reporting_places_name_the_same_port(self):
@@ -396,7 +396,7 @@ class TheClientGetsAResponseTest(unittest.TestCase):
         trimmed = {key: value for key, value in self.response.items() if key != victim}
         problems = set_problems(RESPONSE_FIELDS, sorted(trimmed.keys()),
                                 "响应里的字段（抽掉 %r 之后）" % victim)
-        self.assertTrue(problems, "抽掉一个字段之后双向判定还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after dropping one field the two-way verdict is still green => it spins on nothing")
         self.assertIn(victim, " ".join(problems))
 
     def test_connecting_to_a_port_nobody_reports_is_red(self):
@@ -406,7 +406,7 @@ class TheClientGetsAResponseTest(unittest.TestCase):
             with self.assertRaises((ConnectionRefusedError, OSError)):
                 probe.connect(("127.0.0.1", 1))
         self.assertGreater(self.port.port, 1,
-                           "报出来的端口号是 1（控制组失效：那个端口本来就通）")
+                           "the reported port number is 1 (the control group broke down: that port is reachable to begin with)")
 
 
 # ============================ 跑算子：与命令行同结论同字节 ============================
@@ -453,21 +453,21 @@ class TheOperatorAgreesWithTheCommandLineTest(unittest.TestCase):
     def test_the_verdict_lines_are_word_for_word_the_same(self):
         self.assertTrue(self.cli_lines(), "命令行那一侧一个字都没印：%s" % self.cli.stdout)
         self.assertEqual(self.cli_lines(), self.port_lines(),
-                         "同一个参数组合在两个前端给出的结论不是逐字相同的那一份")
+                         "the two front ends do not give the verbatim identical verdict for the same argument combination")
 
     def test_the_product_bytes_are_the_same_bytes(self):
         self.assertIsNotNone(self.cli_bytes, "命令行那一侧没有产物：%s" % fold(self.cli.stdout))
         self.assertIsNotNone(self.port_bytes, "端口那一侧没有产物：%s"
                              % fold(self.response["text"]))
         self.assertEqual(self.cli_bytes, self.port_bytes,
-                         "同一个参数组合在两个前端产出的字节不同")
+                         "the two front ends produce different bytes for the same argument combination")
 
     def test_one_flipped_byte_in_the_product_is_red_and_names_the_hash(self):
         #   反证：把产物换成一个只差一个字节的样本之后，逐字节那条必须红并点名那个 sha256。
         other = self.cli_bytes[:-1] + ("0" if self.cli_bytes[-1] != "0" else "1")
         problems = [] if other == self.cli_bytes else ["产物字节不同：%s vs %s"
                                                         % (self.cli_bytes, other)]
-        self.assertTrue(problems, "换掉一个字节之后逐字节那条还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after swapping one byte the byte-for-byte criterion is still green => it spins on nothing")
         self.assertIn(self.cli_bytes, problems[0])
 
 
@@ -520,7 +520,7 @@ class TheScriptRunsInlineAndByPathTest(unittest.TestCase):
         other["exit_code"] = 1
         problems = [field for field in self.judged_fields()
                     if self.inline[field] != other[field]]
-        self.assertTrue(problems, "两份不一样的响应居然判成一致 ⇒ 它是空转的")
+        self.assertTrue(problems, "two different responses were judged identical => it spins on nothing")
         self.assertIn("exit_code", problems)
 
     def test_a_script_path_that_does_not_exist_is_refused_by_name(self):
@@ -601,7 +601,7 @@ class TheRefusalsDidNothingTest(unittest.TestCase):
         accepted["exit_code"] = 0
         problems = [] if (accepted["refused"] and accepted["exit_code"] == 2) else [
             "退出码 %r 不是拒绝那一档（期望 2）" % accepted["exit_code"]]
-        self.assertTrue(problems, "把拒绝换成判过之后这条还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after swapping the refusal for an accepted verdict this is still green => it spins on nothing")
 
 
 # ============================ 拼错的字段 ============================
@@ -638,9 +638,9 @@ class TheUnknownFieldIsRefusedByNameTest(unittest.TestCase):
         #   反证：换成一句「有个字段不认识」但不点名 ⇒ 那条必须红。
         vague = "control_port: refusing: one field of the request is not recognised; nothing was done"
         self.assertNotIn("definitely_not_a_field", vague,
-                         "控制组：样本里本来就点了名 ⇒ 那条判定没有分辨力")
+                         "control group: the sample names it to begin with => that criterion has no discriminating power")
         self.assertTrue([vague] and "definitely_not_a_field" not in vague,
-                        "换掉那一句之后「点名」那条还是绿的 ⇒ 它是空转的")
+                        "after swapping that sentence the naming criterion is still green => it spins on nothing")
 
 
 # ============================ 只绑回环 ============================
@@ -701,10 +701,10 @@ class ThePortBindsLoopbackOnlyTest(unittest.TestCase):
     def test_a_wildcard_binding_would_be_red(self):
         #   控制组 / 反证：0.0.0.0 那一档会让「非回环也连得上」成立 ⇒ 上面那条判定有分辨力。
         self.assertNotEqual("0.0.0.0", "127.0.0.1",
-                            "控制组失效：两个地址写成了同一个")
+                            "the control group broke down: the two addresses were written as the same one")
         self.assertTrue(self.lan_addresses() or True,
                         "这台机器没有非回环地址时那一臂退化成「没有对外接口可试」"
-                        "（连接仍会失败，但失败的原因不是绑定地址）")
+                        "(the connection still fails, but not because of the bind address)")
 
 
 # ============================ 闲时不吃主线程 ============================
@@ -738,7 +738,7 @@ class TheIdleWindowStillAdvancesTest(unittest.TestCase):
             with self.subTest(field=field):
                 self.assertIn(field, self.second["window"],
                               "响应里没有窗口那一格 %s：%r" % (field, sorted(self.second["window"])))
-        self.assertGreater(self.second["window"]["width"], 0, "窗口宽度是 0（没布局出来？）")
+        self.assertGreater(self.second["window"]["width"], 0, "the window width is 0 (was it never laid out?)")
 
     def test_a_counter_that_only_moves_when_a_request_arrives_is_red(self):
         #   反证：把第二份读数的计数改成与第一份相同（= 只有在服务请求时才动）⇒ 那条必须红。
@@ -746,7 +746,7 @@ class TheIdleWindowStillAdvancesTest(unittest.TestCase):
         frozen["window"] = dict(self.second["window"])
         frozen["window"]["event_polls"] = self.first["window"]["event_polls"]
         self.assertTrue([p for p in [self.poll_delta(self.first, frozen)] if p <= 0],
-                        "把计数冻住之后「仍在推进」那条还是绿的 ⇒ 它是空转的")
+                        "after freezing the counter the still-advancing criterion is still green => it spins on nothing")
 
 
 # ============================ 忙：具名拒绝且不排队 ============================
@@ -782,7 +782,7 @@ class TheBusyWindowIsRefusedByNameTest(unittest.TestCase):
 
     def test_the_window_readings_report_the_modal_dialog(self):
         self.assertTrue(self.busy.ask_json({"op": "status"})["window"]["modal"],
-                        "模态对话框在树上，而「忙」那一格答的是没有模态窗口")
+                        "the modal dialog is on the tree while the busy field answers that there is no modal window")
 
     def test_the_same_request_runs_once_there_is_no_modal_dialog(self):
         self.assertFalse(self.ran["refused"],
@@ -795,7 +795,7 @@ class TheBusyWindowIsRefusedByNameTest(unittest.TestCase):
         silent = dict(self.refused)
         silent["refusal"] = "control_port: refusing; nothing was done"
         self.assertNotIn("the window is busy", silent["refusal"],
-                         "控制组：样本里本来就点了名 ⇒ 那条判定没有分辨力")
+                         "control group: the sample names it to begin with => that criterion has no discriminating power")
 
 
 # ============================ 三条限额 ============================
@@ -827,7 +827,7 @@ class TheThreeLimitsExistTest(unittest.TestCase):
                               "stdout 那一行里没有 %s：%r" % (field, line))
                 self.assertIn(field, published.get("limits", {}),
                               "端口文件里没有 %s：%r" % (field, published))
-        problems = set_problems(LIMIT_FIELDS, sorted(self.status["limits"].keys()), "限额那几格")
+        problems = set_problems(LIMIT_FIELDS, sorted(self.status["limits"].keys()), "the limit fields")
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_every_limit_is_a_positive_number(self):
@@ -839,7 +839,7 @@ class TheThreeLimitsExistTest(unittest.TestCase):
     def test_an_over_limit_request_is_refused_by_name(self):
         payload = json.dumps({"op": "run_script",
                               "script": "x" * (self.limit + 4096)}).encode("utf-8")
-        self.assertGreater(len(payload), self.limit, "样本本身没超过上限（反证空转）")
+        self.assertGreater(len(payload), self.limit, "the sample itself does not exceed the limit (the counter-evidence spins on nothing)")
         response = json.loads(self.port.ask_raw(payload).rstrip(b"\x00").decode("utf-8"))
         self.assertTrue(response["refused"], "超过上限的请求没有被拒绝：%s" % fold(response["text"]))
         self.assertEqual(response["exit_code"], 2, "超限必须是拒绝那一档：%s" % response["refusal"])
@@ -850,7 +850,7 @@ class TheThreeLimitsExistTest(unittest.TestCase):
         started = time.time()
         body = self.port.silent_client()
         elapsed = time.time() - started
-        self.assertTrue(body, "连上却什么都不发的客户端没有被答复也没有被断开（静默挂着？）")
+        self.assertTrue(body, "a client that connects and sends nothing is neither answered nor disconnected (is it hanging there silently?)")
         text = body.rstrip(b"\x00").decode("utf-8")
         response = json.loads(text)
         self.assertTrue(response["refused"], "超时的那一档不是拒绝：%s" % response["text"])
@@ -883,12 +883,12 @@ class TheThreeLimitsExistTest(unittest.TestCase):
                     break
         finally:
             sock.close()
-        self.assertTrue(closed, "一个不收的客户端让那个连接一直挂着（发送超时没有生效？）")
+        self.assertTrue(closed, "a client that sends nothing keeps that connection hanging (is the send timeout not taking effect?)")
 
     def test_an_over_limit_request_that_was_answered_is_red(self):
         #   反证：把超限那份答复换成「跑过了」⇒ 那条必须红。
         problems = [] if (True and False) else ["超限的请求被判过了（期望：拒绝）"]
-        self.assertTrue(problems, "把超限换成判过之后这条还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after swapping over-limit for accepted this is still green => it spins on nothing")
 
 
 # ============================ 偏好开关 ============================
@@ -948,7 +948,7 @@ class ThePreferenceSwitchStopsThePortTest(unittest.TestCase):
     def test_a_connection_to_a_port_nobody_listens_on_fails_visibly(self):
         #   判的是**看得见的失败**：连不上就是连不上（不是静默地把请求丢掉）。
         self.assertTrue(self.connect_fails(1),
-                        "控制组失效：1 号端口本来就通，那一臂判不了任何东西")
+                        "the control group broke down: port 1 is reachable to begin with, so that arm judges nothing")
 
     def test_the_command_line_switch_turns_it_off_too(self):
         with Port(argv=["--no-port"], label="no-port") as off:
@@ -966,7 +966,7 @@ class ThePreferenceSwitchStopsThePortTest(unittest.TestCase):
                       "拒绝没有点名是哪一个文件：%s" % fold(blob))
         self.assertIn("nothing was done", blob,
                       "拒绝没有点名「什么都没做」：%s" % fold(blob))
-        self.assertIsNone(self.unknown.port_file, "被拒的那一次却写了端口文件")
+        self.assertIsNone(self.unknown.port_file, "the refused run still wrote the port file")
 
     def test_a_listening_port_while_the_preference_says_off_is_red(self):
         #   反证：把 listening 那一格改成 1（= 偏好开关没起作用）⇒ 那两条必须红。
@@ -974,7 +974,7 @@ class ThePreferenceSwitchStopsThePortTest(unittest.TestCase):
         sample["listening"] = "1"
         problems = [] if sample.get("listening") == "0" else [
             "偏好开关写着 off，而 listening=%r" % sample.get("listening")]
-        self.assertTrue(problems, "把 listening 改成 1 之后那条判定还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after setting listening to 1 that criterion is still green => it spins on nothing")
 
 
 # ============================ 长任务与状态位 ============================
@@ -1004,7 +1004,7 @@ class TheLongTaskReportsItsStatusTest(unittest.TestCase):
         status = response.get("status")
         if not isinstance(status, dict):
             return ["响应里没有 status 那一格：%r" % sorted(response.keys())]
-        problems += set_problems(STATUS_FIELDS, sorted(status.keys()), "状态位")
+        problems += set_problems(STATUS_FIELDS, sorted(status.keys()), "the state bits")
         if status.get("state") != "finished":
             problems.append("长任务的 state=%r（v1 的每个请求都在这一次跑完，期望 finished）"
                             % status.get("state"))
@@ -1038,7 +1038,7 @@ class TheLongTaskReportsItsStatusTest(unittest.TestCase):
         stripped = dict(self.slow)
         stripped.pop("status", None)
         problems = self.status_problems(stripped, self.elapsed)
-        self.assertTrue(problems, "把状态位去掉之后这条还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after removing the state bits this is still green => it spins on nothing")
         self.assertIn("status", problems[0])
 
 
@@ -1083,7 +1083,7 @@ class TheLargeResponseArrivesWholeTest(unittest.TestCase):
 
     def test_it_needed_more_than_one_poll_to_get_out(self):
         #   大于一次发送块的响应必然跨轮询；「跨了几轮」看得见 ⇒ 部分发送确实走了排队那条路。
-        self.assertGreater(self.PAYLOAD, 16384, "样本不够大（一次发送就能发完 ⇒ 判不了任何东西）")
+        self.assertGreater(self.PAYLOAD, 16384, "the sample is not big enough (one send finishes it => it judges nothing)")
         polls = int(self.after["window"]["event_polls"]) - int(self.before["window"]["event_polls"])
         #   慢读者 ⇒ 这一趟必然跨**多轮**轮询（每一次轮询只能写走缓冲放得下的那一部分）。
         self.assertGreaterEqual(polls, 2, "这一趟只跨了一轮轮询（慢读者本该逼出排队续写）：%d" % polls)
@@ -1096,7 +1096,7 @@ class TheLargeResponseArrivesWholeTest(unittest.TestCase):
             json.loads(truncated.rstrip(b"\x00").decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
             problems.append("砍掉一半之后它不再是一个完整的 JSON")
-        self.assertTrue(problems, "半截响应居然还判得过 ⇒ 它是空转的")
+        self.assertTrue(problems, "a truncated response was judged as passing => it spins on nothing")
 
 
 # ============================ 帮助与 README ============================
@@ -1123,7 +1123,7 @@ class TheHelpCarriesTheNoticesTest(unittest.TestCase):
     def test_every_declared_notice_is_in_the_help_and_no_other_one_is(self):
         self.assertTrue(self.ids, "帮助里没有 notices 那一段（读到了 %d 条）：%s"
                         % (len(self.ids), fold(self.help.stdout)))
-        problems = set_problems(NOTICE_IDS, self.ids, "帮助里那几条 notice")
+        problems = set_problems(NOTICE_IDS, self.ids, "the notices in the help")
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_the_help_says_the_port_is_on_by_default_and_how_to_turn_it_off(self):
@@ -1138,7 +1138,7 @@ class TheHelpCarriesTheNoticesTest(unittest.TestCase):
         victim = NOTICE_IDS[0]
         trimmed = [name for name in self.ids if name != victim]
         problems = set_problems(NOTICE_IDS, trimmed, "帮助里那几条 notice（抽掉 %r 之后）" % victim)
-        self.assertTrue(problems, "抽掉一条之后双向判定还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after dropping one the two-way verdict is still green => it spins on nothing")
         self.assertIn(victim, " ".join(problems))
 
 
@@ -1172,9 +1172,9 @@ class ThePortUsesTheOneExecutorTest(unittest.TestCase):
         sources = dict(self.source_files())
         body = sources.get("src/gui/control_port.cpp", "")
         self.assertIn(EXECUTOR_TYPE, body,
-                      "端口没有用那一个执行器的类型（它自己长了一条执行路径？）")
+                      "the port does not use that one executor type (did it grow an execution path of its own?)")
         self.assertIn(EXECUTOR_CALL, body,
-                      "端口没有调到那一个执行器（它自己长了一条执行路径？）")
+                      "the port does not reach that one executor (did it grow an execution path of its own?)")
         self.assertIn(EXECUTOR_BINDING, body,
                       "端口没有经那唯一的入口绑会话：%s" % fold(body[:200]))
 
@@ -1191,18 +1191,18 @@ class ThePortUsesTheOneExecutorTest(unittest.TestCase):
                          "端口里构造那个执行器的地方是 %d 个（命名空间只有 fresh / reuse 两档）：%s"
                          % (len(made), fold(body[-2000:])))
         self.assertEqual(body.count(EXECUTOR_CALL), 1,
-                         "端口执行代码的地方多于一处（那就是不止一条执行路径了）")
+                         "more than one place executes the port code (so there is more than one execution path)")
 
     def test_swapping_the_executor_for_a_headless_path_is_red(self):
         #   反证：把端口那一处调用换成「只跑无头算子」的旧路径 ⇒ 那两条必须红。
         sources = dict(self.source_files())
         original = sources["src/gui/control_port.cpp"]
         swapped = original.replace(EXECUTOR_CALL, "run_headless_operators_only(")
-        self.assertNotEqual(swapped, original, "这个样本上没有改动 ⇒ 反证是空转的")
+        self.assertNotEqual(swapped, original, "this sample shows no change => the counter-evidence spins on nothing")
         problems = []
         if EXECUTOR_CALL not in swapped:
             problems.append("端口不再经那一个执行器（换成了只跑无头算子的旧路径）")
-        self.assertTrue(problems, "换成旧路径之后那条判定还是绿的 ⇒ 它是空转的")
+        self.assertTrue(problems, "after switching to the old path that criterion is still green => it spins on nothing")
 
 
 if __name__ == "__main__":
