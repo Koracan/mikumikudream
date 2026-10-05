@@ -312,7 +312,7 @@ def main(argv=None):
         step4_export(args, source_pmx_sha256)
     except StepFailure as exc:
         print("[FAIL] [step %d/%d] %s" % (exc.step, STEP_COUNT, exc.cause), file=sys.stderr, flush=True)
-        print("[FAIL] fk_ik_edit_pipeline: 停在第 %d/%d 步（退出码 = %d）；它之后的步骤一步都没跑"
+        print("[FAIL] fk_ik_edit_pipeline: stopped at step %d/%d (exit code = %d); not one of the later steps ran"
               % (exc.step, STEP_COUNT, exc.step), file=sys.stderr, flush=True)
         raise SystemExit(exc.step)
 
