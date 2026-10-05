@@ -85,7 +85,7 @@ def main(argv):
         return 1
     actual_sha = sha256_of(tgz_path)
     if actual_sha != TGZ_SHA256:
-        problems.append("tarball sha256 不是 %s（拿到 %s）" % (TGZ_SHA256, actual_sha))
+        problems.append("tarball sha256 is not %s (got %s)" % (TGZ_SHA256, actual_sha))
 
     members = {}
     try:
@@ -130,7 +130,7 @@ def main(argv):
     n_h = sum(1 for r in members if r.endswith(".h"))
     n_root = sum(1 for r in members if "/" not in r)
     print("tarball : %s" % tgz_path)
-    print("sha256  : %s（pin %s）" % (actual_sha, TGZ_SHA256))
+    print("sha256  : %s (pin %s)" % (actual_sha, TGZ_SHA256))
     print("bytes   : %d" % os.path.getsize(tgz_path))
     print("vendor  : %s" % vendor)
     print("files   : tarball checked %d (.cpp %d / .h %d / root headers %d) | disk %d"
@@ -139,8 +139,8 @@ def main(argv):
         print("  ! " + p)
     if len(problems) > MAX_DIFF_LINES:
         print("  ! ... and %d more" % (len(problems) - MAX_DIFF_LINES))
-    print("VERDICT : %s" % ("逐字节一致，未打补丁" if not problems else "有 %d 处不一致" % len(problems)))
-    print("%s 参考源 %s（sha256 %s）" % ("[OK]" if not problems else "[FAIL]", tgz_path, actual_sha))
+    print("VERDICT : %s" % ("byte for byte identical, no patch" if not problems else "%d mismatches" % len(problems)))
+    print("%s reference source %s (sha256 %s)" % ("[OK]" if not problems else "[FAIL]", tgz_path, actual_sha))
     return 1 if problems else 0
 
 
