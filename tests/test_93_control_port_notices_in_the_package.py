@@ -48,9 +48,9 @@ class ThePackagedReadmeCarriesTheNoticesTest(unittest.TestCase):
         for language in languages:
             with self.subTest(language=language):
                 ids = self.readme_ids(language)
-                self.assertIsNotNone(ids, "语言 %s 的那一份 README 里没有控制端口那一节" % language)
+                self.assertIsNotNone(ids, "the %s README does not carry the control-port section" % language)
                 problems = set_problems(NOTICE_IDS, ids,
-                                        "语言 %s 的 README 里那几条 notice" % language)
+                                        "the notices in the %s README" % language)
                 self.assertEqual(problems, [], "%s" % problems)
 
     def test_the_notices_in_the_package_are_the_ones_the_packaged_binary_reports(self):
@@ -58,15 +58,15 @@ class ThePackagedReadmeCarriesTheNoticesTest(unittest.TestCase):
         help_text, lines = check_portable.packaged_help(self.stage, common.package_languages()[0])
         self.assertEqual(lines, [], "%s" % lines)
         reported = check_portable.control_port_notice_ids(help_text)
-        self.assertTrue(reported, "包里那个二进制自己的 --help 里没有 notices 那一段：%s"
+        self.assertTrue(reported, "the packaged binary's own --help has no notices section: %s"
                         % help_text[:1400])
-        problems = set_problems(reported, self.readme_ids(), "包里那个二进制报的 notice 与 README 那几条")
+        problems = set_problems(reported, self.readme_ids(), "the notices the packaged binary reports vs the README ones")
         self.assertEqual(problems, [], "%s" % problems)
 
     def test_dropping_one_notice_from_the_readme_is_red_and_names_it(self):
         victim = NOTICE_IDS[1]
         trimmed = [name for name in self.readme_ids() if name != victim]
-        problems = set_problems(NOTICE_IDS, trimmed, "README 里那几条 notice（抽掉 %r 之后）" % victim)
+        problems = set_problems(NOTICE_IDS, trimmed, "the notices in the README (after dropping %r)" % victim)
         self.assertTrue(problems, "after pulling one out the two-way verdict is still green => it is vacuous")
         self.assertIn(victim, " ".join(problems))
 

@@ -273,8 +273,8 @@ class ContentRichStructureTest(unittest.TestCase):
     def test_the_numbers_are_printed(self):
         non_canonical = fb.non_canonical_blocks(self.parsed)
         frames = [key["frame"] for key in self.parsed["bone_keys"]]
-        print("[t55] content-rich：骨 %d / 骨键 %d / 骨名 %d / 帧 %d..%d / 非规范块 %d / 规范块 %d / "
-              "交错段 %d"
+        print("[t55] content-rich: bones %d / bone keys %d / bone names %d / frames %d..%d / "
+              "non-canonical blocks %d / canonical blocks %d / interleaved runs %d"
               % (self.pmx["counts"]["bones"], len(self.parsed["bone_keys"]),
                  len({key["name"] for key in self.parsed["bone_keys"]}), min(frames), max(frames),
                  len(non_canonical), len(self.parsed["bone_keys"]) - len(non_canonical),
@@ -299,7 +299,7 @@ class DegenerateClampStructureTest(unittest.TestCase):
 
     def test_the_numbers_are_printed(self):
         for body in self.pmx["rigid_bodies"]:
-            print("[t55] degenerate-clamp：刚体 %-6s shape=%d size=%r mass=%r move=%r rot=%r "
+            print("[t55] degenerate-clamp: rigid body %-6s shape=%d size=%r mass=%r move=%r rot=%r "
                   "friction=%r restitution=%r mode=%d"
                   % (body["name"], body["shape"], body["size"], body["mass"], body["move_damping"],
                      body["rotation_damping"], body["friction"], body["restitution"], body["mode"]))
@@ -327,9 +327,9 @@ class TwoKeyAttributionStructureTest(unittest.TestCase):
         keys = self.parsed["bone_keys"]
         self.assertEqual(2, len(keys))
         angle = angle_degrees(keys[1]["rotation"])
-        print("[t55] two-key-attribution：块 0 = %s" % keys[0]["block"].hex())
-        print("[t55] two-key-attribution：块 1 = %s" % keys[1]["block"].hex())
-        print("[t55] two-key-attribution：帧 %d 的旋转 %.4f°" % (keys[1]["frame"], angle))
+        print("[t55] two-key-attribution: block 0 = %s" % keys[0]["block"].hex())
+        print("[t55] two-key-attribution: block 1 = %s" % keys[1]["block"].hex())
+        print("[t55] two-key-attribution: the rotation on frame %d is %.4f°" % (keys[1]["frame"], angle))
         self.assertGreaterEqual(angle, 60.0, "the rotation of frame %d is only %.4f degrees" % (keys[1]["frame"], angle))
         for key in keys:
             self.assertEqual(fb.canonical_bone_block(fb.curve_fields(key["block"])), key["block"],
@@ -377,7 +377,7 @@ class ContentRichReverseProofTest(unittest.TestCase):
         self.assertTrue(problems, "one non-canonical block was swapped for a canonical one, yet the criterion did not go red -- "
                                   "the words non-canonical block say nothing")
         joined = " ".join(problems)
-        print("[t55] 反证 A（%s@%d 的块 -> 规范重建）红：%s" % (stolen["name"], stolen["frame"], joined))
+        print("[t55] reverse proof A (the block of %s@%d -> rebuilt canonically) is red: %s" % (stolen["name"], stolen["frame"], joined))
         self.assertIn("non-canonical interpolation block", joined)
 
     def test_reverse_proof_b_records_grouped_by_bone_name(self):
@@ -389,7 +389,7 @@ class ContentRichReverseProofTest(unittest.TestCase):
         self.assertTrue(problems, "the records were grouped by bone name, yet the criterion did not go red -- the word "
                                   "interleaved says nothing")
         joined = " ".join(problems)
-        print("[t55] 反证 B（骨段 -> 按骨名分组的顺序）红：%s" % joined)
+        print("[t55] reverse proof B (bone runs -> the order grouped by bone name) is red: %s" % joined)
         self.assertIn("laid out flat by frame number", joined)
 
 
@@ -410,7 +410,7 @@ class TwoKeyAttributionReverseProofTest(unittest.TestCase):
         self.assertTrue(problems, "the two blocks were made identical, yet the criterion did not go red -- the words the two "
                                   "blocks differ say nothing")
         joined = " ".join(problems)
-        print("[t55] 反证 C（键 30 的块 -> 键 0 的块）红：%s" % joined)
+        print("[t55] reverse proof C (the block of key 30 -> the block of key 0) is red: %s" % joined)
         self.assertIn("byte-for-byte identical", joined)
 
 
@@ -514,15 +514,15 @@ class ShrinkableTailStructureTest(unittest.TestCase):
         parsed = self.parsed
         before, after = tail_range_after_deleting_the_last_frame(parsed)
         non_canonical = fb.non_canonical_blocks(parsed)
-        print("[t55b] shrinkable-tail：骨键 %d / 骨名 %d / 帧域 %d..%d / 非规范块 %d / 交错段 %d"
+        print("[t55b] shrinkable-tail: bone keys %d / bone names %d / frame range %d..%d / non-canonical blocks %d / interleaved runs %d"
               % (len(parsed["bone_keys"]), len({key["name"] for key in parsed["bone_keys"]}),
                  min(key["frame"] for key in parsed["bone_keys"]),
                  max(key["frame"] for key in parsed["bone_keys"]),
                  len(non_canonical), runs_of(parsed["bone_keys"])))
-        print("[t55b] shrinkable-tail：末帧 %d 上的骨键 = %r；形态键帧 = %r；IK 帧 = %r"
+        print("[t55b] shrinkable-tail: the bone keys on the last frame %d = %r; morph key frames = %r; IK frames = %r"
               % (before, [key["name"] for key in parsed["bone_keys"] if key["frame"] == before],
                  [key["frame"] for key in parsed["morph_keys"]], [key["frame"] for key in parsed["ik_keys"]]))
-        print("[t55b] shrinkable-tail：★ 活范围（删末帧骨键之前 -> 之后）= %d -> %d ★" % (before, after))
+        print("[t55b] shrinkable-tail: live range (before -> after deleting the last-frame bone keys) = %d -> %d" % (before, after))
 
     def test_the_carrier_model_owns_the_track_names(self):
         pmx = fb.pmx(read(SHRINKABLE_CARRIER_PMX))
@@ -576,7 +576,7 @@ class ShrinkableTailReverseProofTest(unittest.TestCase):
         self.assertTrue(problems, "the IK key is back on the last frame, yet the criterion did not go red -- the words the live "
                                   "range can contract say nothing")
         joined = " ".join(problems)
-        print("[t55b] 反证 D（IK 关关键 610 -> 620）红：%s" % joined)
+        print("[t55b] reverse proof D (the IK off key 610 -> 620) is red: %s" % joined)
         self.assertIn("the live range does not get smaller", joined)
 
 
