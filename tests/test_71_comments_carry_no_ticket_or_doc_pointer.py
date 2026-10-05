@@ -86,7 +86,7 @@ def marker_offenders(root):
     offenders = []
     for path in source_files(root):
         for line, word in comment_markers(read(path)):
-            offenders.append("%s:%d 命中 %r" % (os.path.relpath(path, root).replace("\\", "/"),
+            offenders.append("%s:%d hit %r" % (os.path.relpath(path, root).replace("\\", "/"),
                                                 line, word))
     return offenders
 

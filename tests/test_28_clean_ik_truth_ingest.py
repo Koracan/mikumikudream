@@ -88,31 +88,31 @@ def census_problems(oracle_root, status):
     recorded.add("synthetic")
     on_disk = {os.path.basename(os.path.dirname(path)) for path in oc.iter_provenance_files(oracle_root)}
     for name in sorted(on_disk - recorded):
-        problems.append("目录里有 %s 的 provenance.json，但 status.json 没记它" % name)
+        problems.append("the directory holds a provenance.json for %s but status.json does not record it" % name)
     for name in sorted(recorded - on_disk):
-        problems.append("status.json 记了 %s，但目录里没有 %s/provenance.json" % (name, name))
+        problems.append("status.json records %s but there is no %s/provenance.json in the directory" % (name, name))
 
     for entry in bone:
         name = entry.get("sample")
         directory = os.path.join(oracle_root, str(name))
         jsonl = os.path.join(directory, "oracle.jsonl")
         if not os.path.isfile(jsonl):
-            problems.append("%s：status.json 记了 oracle.jsonl，但文件不在（%s）" % (name, jsonl))
+            problems.append("%s: status.json records oracle.jsonl but the file is not there (%s)" % (name, jsonl))
             continue
         if oc.sha256_of(jsonl) != entry.get("sha256"):
-            problems.append("%s：oracle.jsonl 的实际 sha256 与记账不一致" % name)
+            problems.append("%s: the actual sha256 of oracle.jsonl disagrees with the bookkeeping" % name)
         rows = load_rows(jsonl)
         if len(rows) != entry.get("samples"):
-            problems.append("%s：记账 samples=%r，实际解析出 %d 行" % (name, entry.get("samples"), len(rows)))
+            problems.append("%s: the bookkeeping says samples=%r but %d rows were actually parsed" % (name, entry.get("samples"), len(rows)))
         frames = sorted({row["frame"] for row in rows})
         actual = "%d..%d" % (frames[0], frames[-1]) if frames else "<空>"
         if actual != entry.get("frames"):
-            problems.append("%s：记账 frames=%r，实际帧号是 %s" % (name, entry.get("frames"), actual))
+            problems.append("%s: the bookkeeping says frames=%r but the actual frame numbers are %s" % (name, entry.get("frames"), actual))
         provenance_sha = entry.get("provenance_sha256")
         if provenance_sha:
             path = os.path.join(directory, "provenance.json")
             if not os.path.isfile(path) or oc.sha256_of(path) != provenance_sha:
-                problems.append("%s：provenance.json 的 sha256 与记账不一致（有人改过这份历史记账？）" % name)
+                problems.append("%s: the sha256 of provenance.json disagrees with the bookkeeping (did someone edit this historical bookkeeping?)" % name)
 
     for entry in vertex:
         run = entry.get("run")
@@ -124,7 +124,7 @@ def census_problems(oracle_root, status):
                 continue
             path = os.path.join(oracle_root, str(run), filename)
             if not os.path.isfile(path) or oc.sha256_of(path) != expected:
-                problems.append("%s：%s 的 %s 与记账不一致" % (run, filename, key))
+                problems.append("%s: the %s of %s disagrees with the bookkeeping" % (run, filename, key))
     return problems
 
 
@@ -335,7 +335,7 @@ class CleanIkTruthIngestEditTest(unittest.TestCase):
             source = ground_out_dir(run)
             if source is None:
                 print("[INFO] .dsh/ground/collect2/%s/out is not on this machine => only the in-repo chain is cross-checked"
-                      "（this is exactly the dependency the archiving removes）" % run)
+                      "(this is exactly the dependency the archiving removes)" % run)
                 continue
             with open(os.path.join(source, "oracle.jsonl"), "rb") as handle:
                 source_jsonl = handle.read()
