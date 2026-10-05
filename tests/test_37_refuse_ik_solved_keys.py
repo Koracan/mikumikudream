@@ -72,7 +72,7 @@ def output_text(proc):
 
 
 def assert_no_product(test, path):
-    test.assertFalse(os.path.exists(path), "被拒绝的运行留下了产物：%s" % path)
+    test.assertFalse(os.path.exists(path), "the refused run left products behind: %s" % path)
 
 
 def canonical_block(curves=DEFAULT_CURVES):
@@ -251,7 +251,7 @@ class IndependentParserTest(unittest.TestCase):
         for path, size in ((SOURCE, 569), (CONTENT_MOTION, 13373)):
             with self.subTest(path=os.path.basename(path)):
                 parsed = parse_vmd(path)
-                self.assertEqual(parsed.ik_end, size, "%s 的解析没有落在已知长度上" % path)
+                self.assertEqual(parsed.ik_end, size, "the parse of %s did not land on the known length" % path)
                 self.assertEqual(parsed.size, size)
 
     def test_the_eof_self_check_has_teeth(self):
@@ -262,7 +262,7 @@ class IndependentParserTest(unittest.TestCase):
             with self.subTest(mutation=label):
                 with self.assertRaises(AssertionError) as caught:
                     Vmd(mutated, "<mutated>")
-                self.assertIn(needle, str(caught.exception), "%s：红的理由不对" % label)
+                self.assertIn(needle, str(caught.exception), "%s: the reason it went red is the wrong one" % label)
 
     def test_the_fixture_ik_track_is_independently_0_off_15_on_30_off(self):
         parsed = parse_vmd(SOURCE)
@@ -287,11 +287,11 @@ class RefusalTest(unittest.TestCase):
             os.remove(out)
         proc = run_mmdm(*args, "--output", out)
         text = output_text(proc)
-        self.assertEqual(proc.returncode, 1, "%s：rc 不是算子级拒绝的 1：\n%s" % (name, text))
+        self.assertEqual(proc.returncode, 1, "%s: rc is not the 1 of an operator-level refusal:\n%s" % (name, text))
         for needle in needles:
-            self.assertIn(needle, text, "%s：没有点名 %r：\n%s" % (name, needle, text))
+            self.assertIn(needle, text, "%s: it does not name %r:\n%s" % (name, needle, text))
         assert_no_product(self, out)
-        self.assertEqual(sha256(SOURCE), self.sha_before, "%s：源文件被动过" % name)
+        self.assertEqual(sha256(SOURCE), self.sha_before, "%s: the source file was modified" % name)
         return text
 
     def test_a_rotation_on_a_link_at_an_on_frame_is_refused_by_name(self):
@@ -314,9 +314,9 @@ class RefusalTest(unittest.TestCase):
                 self.assertEqual(proc.returncode, 0, output_text(proc))
                 self.assertTrue(os.path.exists(out), "it was allowed and yet nothing was written")
                 product = parse_vmd(out)
-                self.assertEqual(product.keys_of(IK_BONE), [frame], "帧 %d 的键没有落在那根骨上" % frame)
+                self.assertEqual(product.keys_of(IK_BONE), [frame], "the keys of frame %d did not land on that bone" % frame)
                 self.assertEqual(product.ik_tracks, parse_vmd(SOURCE).ik_tracks,
-                                 "允许的那条路不该动 IK 段（帧 %d）" % frame)
+                                 "the allowed path must not touch the IK segment (frame %d)" % frame)
 
     def test_a_translation_only_on_a_link_at_an_on_frame_is_allowed_and_says_why(self):
         out = os.path.join(ensure_work(), "set-knee-on-translate.vmd")
@@ -326,7 +326,7 @@ class RefusalTest(unittest.TestCase):
                         "--frame", str(ON_FRAME), "--translation", "0.125,-0.25,0.5", "--output", out)
         text = output_text(proc)
         self.assertEqual(proc.returncode, 0, text)
-        self.assertIn("ik_link_translation_only", text, "允许的那条路没有把理由说出来：\n%s" % text)
+        self.assertIn("ik_link_translation_only", text, "the allowed path did not state the reason:\n%s" % text)
         self.assertIn("'左足ＩＫ'", text)
         product = parse_vmd(out)
         raw, _offset = product.record_of(IK_BONE, ON_FRAME)
@@ -353,7 +353,7 @@ class RefusalTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, text)
         for needle in ("motion_delete_key", "refusing to delete", "'左ひざ'", "frame 20", "'左足ＩＫ'",
                        "carries BOTH the translation and the rotation", "WHAT TO DO", "Nothing was written"):
-            self.assertIn(needle, text, "没有点名 %r：\n%s" % (needle, text))
+            self.assertIn(needle, text, "it does not name %r:\n%s" % (needle, text))
         assert_no_product(self, refused)
         allowed = os.path.join(work, "delete-knee-off.vmd")
         if os.path.exists(allowed):
@@ -396,7 +396,7 @@ class MainSamplerTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, text)
         for needle in ("'左ひざD'", "through append", "'左ひざ'", "'左足ＩＫ'", "SWITCHED ON", "WHAT TO DO",
                        "Nothing was written"):
-            self.assertIn(needle, text, "没有点名 %r：\n%s" % (needle, text))
+            self.assertIn(needle, text, "it does not name %r:\n%s" % (needle, text))
         assert_no_product(self, out)
 
     def test_the_same_append_child_accepts_a_translation_only_key(self):
@@ -415,7 +415,7 @@ class MainSamplerTest(unittest.TestCase):
                 proc = run_mmdm("motion_set_key", "--model", self.model, "--motion", self.motion, "--bone", bone,
                                 "--frame", str(self.frame), "--rotation", "0,0,0.5,0.8660254", "--output", out)
                 self.assertEqual(proc.returncode, 0, output_text(proc))
-                self.assertTrue(os.path.exists(out), "允许了却没写产物（%s）" % bone)
+                self.assertTrue(os.path.exists(out), "it was allowed but wrote no product (%s)" % bone)
 
 
 class CandidateDistinguishingTest(unittest.TestCase):
@@ -475,7 +475,7 @@ class CandidateDistinguishingTest(unittest.TestCase):
                   % (name, verdicts[name][0], verdicts[name][1], len(changed), MAX_FRAME + 1, worst, worst_at))
         self.assertEqual(verdicts["B"][0], [], "that IK is still on in the product of B (the whole-segment yield did not happen)")
         self.assertEqual(verdicts["B"][1], [], "the chain-link track in the product of B is not dense over the whole segment")
-        self.assertEqual(verdicts["B"][2], [], "B 的产物重放对不上源（> %g）" % REPLAY_TOL)
+        self.assertEqual(verdicts["B"][2], [], "the replay of B's product does not match the source (> %g)" % REPLAY_TOL)
         self.assertLessEqual(verdicts["B"][3], REPLAY_TOL)
         self.assertEqual(verdicts["A"][0], [15], "the switch state of that IK in the product of A is not unchanged")
         self.assertEqual(verdicts["A"][1], [IK_ROOT, IK_BONE], "the chain-link track of A is dense after all")
