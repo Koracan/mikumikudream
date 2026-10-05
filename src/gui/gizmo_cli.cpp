@@ -379,7 +379,13 @@ int run_gizmo_window_mode(const GizmoArgs &args, int argc, char **argv) {
     }
     window.resize(args.session.width, args.session.height);
 
-    if (!wait_for_frames(viewport, app, kWindowWaitMillis) || !viewport->report().ok) {
+    //   「RHI 永远不会来」的**前置判断**（rhi_can_arrive）：平台集成自报没有 RhiBasedRendering
+    //   能力时 QRhiWidget 的 ensureRhi() 那一关就退回来，Viewport::initialize() 一次都不会跑 ——
+    //   kWindowWaitMillis 那笔预算等的是一件**不会发生**的事，所以先问一句再进去。
+    //   **kWindowWaitMillis 一个字没动**：自报有能力的平台上一分不少地照等；判否的措辞 / rc=1 /
+    //   不留产物全部由下面那一段照旧负责（wait_for_upload 在这一段之后，无头下根本到不了）。
+    const bool drew = rhi_can_arrive() && wait_for_frames(viewport, app, kWindowWaitMillis);
+    if (!drew || !viewport->report().ok) {
         const Viewport::Report &report = viewport->report();
         const std::string failure =
             (report.attempted || !report.failure.empty())

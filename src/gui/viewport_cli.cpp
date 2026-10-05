@@ -384,15 +384,22 @@ int run_viewport_mode(const ViewportArgs &args, int argc, char **argv) {
     window.resize(args.scene.width, args.scene.height);
     window.show();
 
-    QElapsedTimer timer;
-    timer.start();
+    //   「RHI 永远不会来」的**前置判断**（rhi_can_arrive）：平台集成自报没有 RhiBasedRendering
+    //   能力时，QRhiWidget 的 ensureRhi() 那一关就退回来，Viewport::initialize() 一次都不会跑
+    //   —— 下面那笔预算等的是一件**不会发生**的事，所以不进循环，直接落到下面那一段判否上。
+    //   **kRenderWaitMillis 一个字没动**：自报有能力的平台上一分不少地照等（那是给慢机器留的
+    //   余量，是产品行为）；判否的措辞 / rc=1 / 不留产物全部由下面那一段照旧负责。
     int submitted = 0;
     QObject::connect(viewport, &QRhiWidget::frameSubmitted, viewport, [&submitted] { submitted++; });
-    while (timer.elapsed() < kRenderWaitMillis) {
-        app.processEvents(QEventLoop::AllEvents, 50);
-        if (viewport->report().attempted && viewport->report().frames >= kRenderFrames) break;
-        viewport->update();   // 主动要下一帧（真窗口下 WM_PAINT 不是必然来的）
-        QThread::msleep(5);
+    if (rhi_can_arrive()) {
+        QElapsedTimer timer;
+        timer.start();
+        while (timer.elapsed() < kRenderWaitMillis) {
+            app.processEvents(QEventLoop::AllEvents, 50);
+            if (viewport->report().attempted && viewport->report().frames >= kRenderFrames) break;
+            viewport->update();   // 主动要下一帧（真窗口下 WM_PAINT 不是必然来的）
+            QThread::msleep(5);
+        }
     }
 
     const Viewport::Report &report = viewport->report();

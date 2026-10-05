@@ -1,5 +1,12 @@
 #include "gui/viewport_rhi.h"
 
+//   platformIntegration() 只在 <QtGui/private/qguiapplication_p.h> 里、那个能力枚举只在
+//   <QtGui/qpa/qplatformintegration.h> 里；两者都由 Qt6::GuiPrivate 这一个目标带进来
+//   （src/gui/CMakeLists.txt 里那一条是有意识的披露）。
+#include <QtGui/QGuiApplication>
+#include <QtGui/private/qguiapplication_p.h>
+#include <QtGui/qpa/qplatformintegration.h>
+
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
@@ -206,6 +213,14 @@ std::string rhi_environment_error(QRhiWidget::Api requested) {
         }
     }
     return std::string();
+}
+
+bool rhi_can_arrive() {
+    //   这一格读的是**能力**，不是名字：offscreen 与 minimal 都报 0（同样等不到），windows 报 1
+    //   （真的画得出来）—— 所以它既不是"平台名叫 offscreen"，也不是恒绿。
+    QPlatformIntegration *integration = QGuiApplicationPrivate::platformIntegration();
+    if (integration == nullptr) return true;   // 读不到集成 ⇒ 这个读数不作数（宁可照等）
+    return integration->hasCapability(QPlatformIntegration::RhiBasedRendering);
 }
 
 std::string rhi_environment_report() {
