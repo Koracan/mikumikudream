@@ -357,7 +357,7 @@ class SessionStateAndUploadBytesTest(unittest.TestCase):
         state = opened["state_fields"]
         self.assertEqual(state["has_model"], "1", opened["raw"])
         self.assertEqual(state["has_motion"], "1", opened["raw"])
-        self.assertEqual(state["bones"], "206", "TDA ミク 的骨数：%s" % opened["raw"])
+        self.assertEqual(state["bones"], "206", "the bone count of TDA ミク must be 206: %s" % opened["raw"])
         self.assertGreater(int(state["end"]), 0, opened["raw"])
         frame0 = one_step(proc, 2)
         frame10 = one_step(proc, 3)
