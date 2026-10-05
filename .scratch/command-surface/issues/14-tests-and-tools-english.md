@@ -301,3 +301,27 @@ def set_problems(wanted, got, what):
 
 **三、m2 按正确口径重做后的结论（不变，且这次可证明不是假阴性）**：基线钉死 `3b7e1ad`；语料扩到 tests+tools+**src** 全部文本（402 文件）；正控 15 个文件、负控 0 命中；`removed literals: 76` / `fragments checked: 79` / `CROSS-FILE hits: 2`（仍是已点名的 `dump_bones 失败：`，在 test_14 / test_41，两处都不是钉子）；**`src/` 零命中 ⇒ 反向针一条都没有**（上一轮只搜了 tests+tools，`src` 是空白，这一格现在补上了）。格式审计按钉死基线重跑 **problems: 0** ⇒ 原读数有效。合入后复量：master 上那 5 个文件与它 HEAD **逐字节相同** ⇒ 没有被后来的 m4/m6 覆盖回去。
 
+
+**2026-10-04（技术负责人，收口期跨全部改动文件的格式审计 —— 用钉死基线的加固版跑完）：**
+
+工具：`.dsh/wt/wt-m4/.dsh/s-m4/fmtaudit_pinned.py`（某片加固的版本：基线写死 sha、**基线为空即 FATAL**、带正负控）。命令：`fmtaudit_pinned.py bede66f <116 个改过的 tests/tools 文件>`。
+
+**读数：3598 条格式表达式，28 条差异。逐条判完：**
+
+- **15 条 `SPEC-ORDER DIFF`**（转换符次序变了）—— 其中 12 条同时被报 `ARG-EXPR DIFF`（参数元组跟着变了 ⇒ 有意的成对重排）；剩下 **3 条**（`test_02_fixtures.py` 的 base 366 / 369 / 556）**我逐行读了基线与现状**：
+
+  ```
+  base: "%s.vmd 的骨名 %r 不在模型原名里" % (name, vmd_name)
+  now : "the bone name %r of %s.vmd is not among the model's original names" % (vmd_name, name)
+  ```
+
+  ⇒ 转换符从 `['%s','%r']` 变成 `['%r','%s']`，**参数元组也同步换成了 `(vmd_name, name)`** ⇒ 渲染正确（"the bone name 'X' of Y.vmd …"）。另两条同形（CP932 前缀那条、形态空壳那条）同理。**这三条工具没报 ARG-EXPR DIFF，是工具的比较有漏（不影响结论：我读了代码）**。
+
+- **其余 13 条 `ARG-EXPR DIFF`**：2 条是纯参数表达式变化（`test_43:399`、`test_24:181`），11 条与上面 12 条 SPEC 重叠。
+
+**结论：危险类（转换符次序变了、参数元组没变）= 0。** 全部 15 条 SPEC 变化都配了参数元组变化，逐条渲染读过。
+
+**二、`test_68` 那一处丢空格修完后复跑**：`Ran 17 tests / OK`（含它自己那条 `[T68]` 诊断行）。
+
+**三、各片加固工具的登记**：`.dsh/tmp14s9/fmtaudit.py` 与 `.dsh/tmp14s9/setdiff.py` **都写死 `git show master:` 且没有"基线为空就报错"的保护** ⇒ 合入之后再用它们复核任何一片，都会输出一张干净的假表。加固版（`fmtaudit_pinned.py` / `setdiff_pinned.py`，在 `.dsh/wt/wt-m4/.dsh/s-m4/`）已用**正控**（往真文件里注入"参数次序互换"与"`%d`→`%s`"两类缺陷 ⇒ 两类都被抓到）与**负控**（不存在的 sha ⇒ FATAL 退出、不打印 problems: 0）验过。**收口与以后任何一轮都要用加固版。**
+
