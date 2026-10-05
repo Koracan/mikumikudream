@@ -65,17 +65,17 @@ class VertexOracleSampleTest(unittest.TestCase):
         for run, want in EXTRA_VERTEX_RUNS.items():
             directory = os.path.join(ORACLE, run)
             for key in ("sample", "samples", "mode", "frames"):
-                self.assertEqual(recorded[run][key], want[key], "%s 的 status 记账 %s" % (run, key))
+                self.assertEqual(recorded[run][key], want[key], "%s: the status.json bookkeeping of %s differs" % (run, key))
             for key, filename in (("vertices_sha256", "oracle.vertices.jsonl"),
                                   ("oracle_sha256", "oracle.jsonl"),
                                   ("provenance_sha256", "provenance.json")):
                 self.assertEqual(sha256_of(os.path.join(directory, filename)), want[key], "%s/%s" % (run, filename))
-                self.assertEqual(recorded[run][key], want[key], "%s 的 %s 记账" % (run, key))
+                self.assertEqual(recorded[run][key], want[key], "%s: the %s bookkeeping differs" % (run, key))
             rows = load_rows(os.path.join(directory, "oracle.vertices.jsonl"))
-            self.assertEqual(len(rows), want["samples"], "%s 的顶点样本数 != 记账" % run)
-            self.assertEqual(sorted({row["frame"] for row in rows}), list(range(41)), "%s 的帧号必须是 0..40" % run)
+            self.assertEqual(len(rows), want["samples"], "%s: the vertex sample count does not match the bookkeeping" % run)
+            self.assertEqual(sorted({row["frame"] for row in rows}), list(range(41)), "%s: the frame numbers must be 0..40" % run)
         problems, checked, files = oc.check_all_provenances(ORACLE, FIXTURES)
-        self.assertEqual(problems, [], "provenance 没有钉住仓库里的样机文件：\n  " + "\n  ".join(problems))
+        self.assertEqual(problems, [], "the provenance records do not pin the sample files in the repository:\n  " + "\n  ".join(problems))
         self.assertGreater(checked, 0, "not one provenance record was examined => this assertion is vacuous")
         self.assertEqual(files, len(oc.iter_provenance_files(ORACLE)))
         checked_runs = {os.path.basename(os.path.dirname(p)) for p in oc.iter_provenance_files(ORACLE)}
@@ -88,7 +88,7 @@ class VertexOracleSampleTest(unittest.TestCase):
             provenance = json.load(open(target, encoding="utf-8"))
             self.assertTrue(oc.provenance_pins(provenance), "the temporary copy must have model/motion records")
             problems, _, _ = oc.check_all_provenances(root, FIXTURES)
-            self.assertEqual(len(problems), 1, "改一个 hex 字符必须恰好报一条问题：%s" % problems)
+            self.assertEqual(len(problems), 1, "changing one hex character must report exactly one problem: %s" % problems)
             self.assertIn("不命中", problems[0])
 
     def test_a_grown_fixture_set_does_not_fail_this_check(self):
@@ -99,17 +99,17 @@ class VertexOracleSampleTest(unittest.TestCase):
             grown = oc.make_grown_fixtures(os.path.join(tmp, "fixtures"), extra=12)
             census = oc.fixture_census(ORACLE, grown)
             problems, checked, _ = oc.check_all_provenances(ORACLE, grown)
-            self.assertEqual(problems, [], "样机集合长大不该让逐条断言红：%s" % problems)
+            self.assertEqual(problems, [], "the sample set growing must not turn the per-record assertions red: %s" % problems)
             self.assertEqual(census["samples_on_disk"], baseline["samples_on_disk"] + 24)
             self.assertGreaterEqual(len(census["without_provenance"]), 12)
             self.assertEqual(checked, base_checked)
 
     def test_manifest_census_is_diagnostic_only(self):
         census = oc.fixture_census(ORACLE, FIXTURES)
-        print("manifest sha256 = %s（%d 条记录）—— **不是**判据" % (
+        print("manifest sha256 = %s (%d records) -- **not** a judgement" % (
             census.get("manifest_sha256"), census.get("manifest_fixtures")))
         for line in oc.diagnostics_for_other_provenances(ORACLE, FIXTURES):
-            print("诊断（不参与断言）：" + line)
+            print("diagnostic (takes part in no assertion): " + line)
         self.assertTrue(os.path.exists(os.path.join(FIXTURES, "manifest.json")))
 
     def test_record_shape_and_buffer_semantics(self):
@@ -144,7 +144,7 @@ class VertexOracleSampleTest(unittest.TestCase):
         a, b = os.path.join(ORACLE, "chain-hang-vertex-0"), os.path.join(ORACLE, "chain-hang-vertex-0-another")
         for name in ("oracle.jsonl", "oracle.vertices.jsonl"):
             self.assertEqual(sha256_of(os.path.join(a, name)), sha256_of(os.path.join(b, name)),
-                             "同一条链同一配置重采必须逐字节相同（噪声 0）：%s" % name)
+                             "re-collecting the same chain with the same configuration must be byte for byte identical (noise 0): %s" % name)
         c = os.path.join(ORACLE, "chain-hang-vertex-1")
         self.assertNotEqual(sha256_of(os.path.join(a, "oracle.jsonl")), sha256_of(os.path.join(c, "oracle.jsonl")),
                             "the bone matrices of chain-hang-vertex-1 and -0 differ => the physics state of the two collections is different (not noise)")
