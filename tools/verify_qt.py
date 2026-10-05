@@ -190,12 +190,12 @@ def print_auto_root(anchor=None):
         return 0
     # 措辞故意不是 [FAIL]：这一步只回答「自动候选里有没有」，没有 = 「没装 Qt」，而**没有 GUI 的构建是
     # 合法的**（rc=3 只表示「没找到」，由调用方决定那是红还是跳过）。
-    print("[INFO] 自动候选里没有 Qt 安装根（本步不读 $MMDM_QT_ROOT：显式指定由调用方自己优先）",
+    print("[INFO] no Qt install root among the automatic candidates (this step does not read $MMDM_QT_ROOT: an explicit value is the caller own priority)",
           file=sys.stderr)
-    print("[INFO] 找过的候选（按查找顺序）：%s%s"
+    print("[INFO] candidates searched (in lookup order): %s%s"
           % (dsh_root.render(qt_candidates(anchor)),
              dsh_root.main_note(dsh_root.main_checkout()[1])), file=sys.stderr)
-    print("[INFO] 怎么装：mise run fetch_qt；装好后这条命令自己就能找到它。",
+    print("[INFO] how to install it: mise run fetch_qt; once installed this command finds it on its own.",
           file=sys.stderr)
     return 3
 
@@ -241,11 +241,11 @@ def build_stamp(root, archives, aqt_commit, aqt_version=AQTINSTALL_VERSION, pin_
     missing = [rel for rel in REQUIRED_FILES
                if not os.path.isfile(os.path.join(root, rel.replace("/", os.sep)))]
     if missing:
-        raise StampError("装出来的 Qt 缺这些文件，不能写 stamp：%s" % ", ".join(missing))
+        raise StampError("the installed Qt lacks these files, so no stamp can be written: %s" % ", ".join(missing))
     versions = read_install_versions(root)
     distinct = sorted(set(versions.values()))
     if distinct != [pin_version]:
-        raise StampError("安装目录自己报的版本是 %s，钉死值是 %s（%s）"
+        raise StampError("the version the install directory reports itself is %s while the pinned value is %s (%s)"
                          % (distinct, pin_version, ", ".join(sorted(versions)[:4])))
     stamp = {
         "schema": STAMP_SCHEMA,
@@ -282,78 +282,78 @@ def verify(root, pin_version=QT_VERSION, pin_archives=None, pin_arch=QT_ARCH,
         repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
     if not root:
-        return ["[FAIL] 没给 Qt 安装根目录（--root / MMDM_QT_ROOT 都是空的）"]
+        return ["[FAIL] no Qt install root given (--root and MMDM_QT_ROOT are both empty)"]
     root = os.path.abspath(root)
     if not os.path.isdir(root):
-        return ["[FAIL] Qt 安装根目录不存在：%s" % _norm(root)]
+        return ["[FAIL] the Qt install root does not exist: %s" % _norm(root)]
 
     # --- 1. stamp 在不在 ---
     stamp_path = os.path.join(root, STAMP_NAME)
     if not os.path.isfile(stamp_path):
-        return ["[FAIL] 缺少安装记录 %s\n        这个 Qt 不是用 mise run fetch_qt 按钉死配方装的"
-                "（没有记录就证明不了 --archives 集合与版本），拒绝把它接到构建上。" % _norm(stamp_path)]
+        return ["[FAIL] the install record %s is missing\n        this Qt was not installed with mise run fetch_qt using the pinned recipe"
+                " (without that record the --archives set and the version cannot be proven), so it is refused for the build." % _norm(stamp_path)]
     try:
         stamp = json.load(open(stamp_path, encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        return ["[FAIL] 安装记录读不动（%s）：%s" % (_norm(stamp_path), exc)]
+        return ["[FAIL] the install record is unreadable (%s): %s" % (_norm(stamp_path), exc)]
     if not isinstance(stamp, dict):
-        return ["[FAIL] 安装记录不是一个 JSON 对象：%s" % _norm(stamp_path)]
+        return ["[FAIL] the install record is not a JSON object: %s" % _norm(stamp_path)]
 
     failures = []
 
     # --- 2. stamp 的声明 vs pin ---
     if stamp.get("schema") != STAMP_SCHEMA:
-        failures.append("[FAIL] stamp 的 schema=%r 与钉死值 %r 不符（这份记录不是本版脚本写的）"
+        failures.append("[FAIL] the stamp schema=%r does not match the pinned value %r (this record was not written by this version of the script)"
                         % (stamp.get("schema"), STAMP_SCHEMA))
     if stamp.get("qt_version") != pin_version:
-        failures.append("[FAIL] stamp 的 qt_version=%r 与钉死值 %r 不符"
+        failures.append("[FAIL] the stamp qt_version=%r does not match the pinned value %r"
                         % (stamp.get("qt_version"), pin_version))
     if stamp.get("qt_arch") != pin_arch:
-        failures.append("[FAIL] stamp 的 qt_arch=%r 与钉死值 %r 不符" % (stamp.get("qt_arch"), pin_arch))
+        failures.append("[FAIL] the stamp qt_arch=%r does not match the pinned value %r" % (stamp.get("qt_arch"), pin_arch))
     got_archives = stamp.get("archives")
     if (not isinstance(got_archives, list) or sorted(got_archives) != sorted(pin_archives)
             or len(got_archives) != len(pin_archives)):
-        failures.append("[FAIL] stamp 的 archives=%r 与钉死值 %r 不符（多装或少装都不是这个配方）"
+        failures.append("[FAIL] the stamp archives=%r does not match the pinned value %r (installing more or less is not this recipe)"
                         % (got_archives, pin_archives))
     if stamp.get("aqtinstall_commit") != pin_aqt_commit:
-        failures.append("[FAIL] stamp 的 aqtinstall_commit=%r 与钉死值 %r 不符"
+        failures.append("[FAIL] the stamp aqtinstall_commit=%r does not match the pinned value %r"
                         % (stamp.get("aqtinstall_commit"), pin_aqt_commit))
     if stamp.get("aqtinstall_version") != pin_aqt_version:
-        failures.append("[FAIL] stamp 的 aqtinstall_version=%r 与钉死值 %r 不符"
+        failures.append("[FAIL] the stamp aqtinstall_version=%r does not match the pinned value %r"
                         % (stamp.get("aqtinstall_version"), pin_aqt_version))
 
     # --- 3. 安装目录自己报的版本（不读 stamp） ---
     versions = read_install_versions(root)
     if not versions:
-        failures.append("[FAIL] 安装目录里一份 *ConfigVersion.cmake 都没有（lib/cmake/Qt6*）："
-                        "无法独立确认盘上这份 Qt 的版本")
+        failures.append("[FAIL] the install directory holds not a single *ConfigVersion.cmake (lib/cmake/Qt6*): "
+                        "so the version of this Qt on disk cannot be confirmed independently")
     else:
         distinct = sorted(set(versions.values()))
         if distinct != [pin_version]:
-            failures.append("[FAIL] 安装目录自己报的 Qt 版本是 %s，钉死值是 %s（来源：%s）"
+            failures.append("[FAIL] the Qt version the install directory reports itself is %s while the pinned value is %s (source: %s)"
                             % (distinct, pin_version,
-                               "、".join("%s 里的 set(PACKAGE_VERSION)" % p for p in sorted(versions)[:4])))
+                               ", ".join("%s set(PACKAGE_VERSION)" % p for p in sorted(versions)[:4])))
 
     # --- 4. 必需文件：pin 与 stamp 的键集合必须精确相等，内容 sha256 必须与 stamp 一致 ---
     stamp_files = stamp.get("files")
     if not isinstance(stamp_files, dict):
-        failures.append("[FAIL] stamp 里没有 files 映射：无法逐字节比对 Qt 的文件")
+        failures.append("[FAIL] the stamp has no files mapping: the Qt files cannot be compared byte for byte")
         stamp_files = {}
     else:
         for rel in sorted(set(stamp_files) - set(required)):
-            failures.append("[FAIL] stamp 多出必需模块之外的文件：%s" % rel)
+            failures.append("[FAIL] the stamp holds files outside the required modules: %s" % rel)
     for rel in required:
         disk = os.path.join(root, rel.replace("/", os.sep))
         if rel not in stamp_files:
-            failures.append("[FAIL] stamp 缺少必需模块：%s（盘上%s）"
-                            % (rel, "有" if os.path.isfile(disk) else "也没有"))
+            failures.append("[FAIL] the stamp is missing a required module: %s (on disk it is %s)"
+                            % (rel, "there" if os.path.isfile(disk) else "not there either"))
             continue
         if not os.path.isfile(disk):
-            failures.append("[FAIL] 必需文件缺失：%s（stamp 里有它的 sha256）" % rel)
+            failures.append("[FAIL] a required file is missing: %s (the stamp holds its sha256)" % rel)
             continue
         disk_sha = sha256_file(disk)
         if disk_sha != stamp_files[rel]:
-            failures.append("[FAIL] 必需文件与 stamp 不符（sha256 变了，Qt 被改动过？）：%s\n"
+            failures.append("[FAIL] a required file disagrees with the stamp (the sha256 changed, was the Qt modified?): %s\n"
                             "        stamp=%s disk=%s"
                             % (rel, str(stamp_files[rel])[:MAX_SHA_ECHO], disk_sha[:MAX_SHA_ECHO]))
 
@@ -361,11 +361,11 @@ def verify(root, pin_version=QT_VERSION, pin_archives=None, pin_arch=QT_ARCH,
     for rel, want in sorted(license_hashes.items()):
         path = os.path.join(repo_root, rel.replace("/", os.sep))
         if not os.path.isfile(path):
-            failures.append("[FAIL] 许可正文缺失：%s（发布包必须附全文，见 THIRD_PARTY_NOTICES §10）" % rel)
+            failures.append("[FAIL] a license text is missing: %s (a released package has to ship the full text, see THIRD_PARTY_NOTICES section 10)" % rel)
             continue
         got = sha256_file(path)
         if got != want:
-            failures.append("[FAIL] 许可正文 sha256 不符：%s\n        钉死=%s 盘上=%s"
+            failures.append("[FAIL] a license text sha256 does not match: %s\n        pinned=%s on disk=%s"
                             % (rel, want[:MAX_SHA_ECHO], got[:MAX_SHA_ECHO]))
     return failures
 
@@ -376,8 +376,8 @@ def ok_line(root, pin_version=QT_VERSION, pin_archives=None, pin_arch=QT_ARCH,
     pin_archives = list(QT_ARCHIVES if pin_archives is None else pin_archives)
     required = list(REQUIRED_FILES if required is None else required)
     license_hashes = dict(REPO_LICENSE_FILES if license_hashes is None else license_hashes)
-    return ("[OK] Qt 校验通过：%s（Qt %s / %s / archives=%s / aqtinstall git+%s (=%s) / "
-            "%d 个文件逐字节一致 / 许可正文 %d 份 sha256 一致）"
+    return ("[OK] the Qt check passed: %s (Qt %s / %s / archives=%s / aqtinstall git+%s (=%s) / "
+            "%d files identical byte for byte / %d license texts with matching sha256)"
             % (_norm(os.path.abspath(root)), pin_version, pin_arch, pin_archives,
                pin_aqt_commit[:12], pin_aqt_version, len(required), len(license_hashes)))
 
@@ -474,26 +474,26 @@ def self_test(base):
 
     cases = [
         # (说明, root, verify 的参数覆盖, 失败信息里必须出现的子串；None = 期望无失败)
-        ("正控：完整的假安装 + 真许可正文", ok_root, {"license_hashes": fake_licenses}, None),
-        ("根目录不存在", missing_root, {"license_hashes": fake_licenses}, "不存在"),
-        ("没有 stamp（不是 mise run fetch_qt 装的）", no_stamp_root, {"license_hashes": fake_licenses}, "stamp"),
-        ("stamp 的 qt_version 被改成 6.11.1", ver_root, {"license_hashes": fake_licenses}, "qt_version"),
-        ("stamp 的 archives 被改成 []", arch_root, {"license_hashes": fake_licenses}, "archives"),
-        ("stamp 的 aqtinstall_commit 被改掉", aqt_root, {"license_hashes": fake_licenses},
+        ("positive control: a complete fake install plus the real license texts", ok_root, {"license_hashes": fake_licenses}, None),
+        ("the root does not exist", missing_root, {"license_hashes": fake_licenses}, "does not exist"),
+        ("no stamp (not installed by mise run fetch_qt)", no_stamp_root, {"license_hashes": fake_licenses}, "stamp"),
+        ("the stamp qt_version was changed to 6.11.1", ver_root, {"license_hashes": fake_licenses}, "qt_version"),
+        ("the stamp archives were changed to []", arch_root, {"license_hashes": fake_licenses}, "archives"),
+        ("the stamp aqtinstall_commit was changed", aqt_root, {"license_hashes": fake_licenses},
          "aqtinstall_commit"),
-        ("stamp 里删掉一个必需模块", mod_root, {"license_hashes": fake_licenses}, "缺少必需模块"),
-        ("盘上删掉一个必需文件", del_root, {"license_hashes": fake_licenses}, "缺失"),
-        ("盘上一个文件被改了一个字节", byte_root, {"license_hashes": fake_licenses}, "sha256"),
-        ("pin 的版本被改成 6.11.1", ok_root,
+        ("a required module was deleted from the stamp", mod_root, {"license_hashes": fake_licenses}, "is missing a required module"),
+        ("a required file was deleted on disk", del_root, {"license_hashes": fake_licenses}, "missing"),
+        ("one file on disk had one byte changed", byte_root, {"license_hashes": fake_licenses}, "sha256"),
+        ("the pinned version was changed to 6.11.1", ok_root,
          {"license_hashes": fake_licenses, "pin_version": "6.11.1"}, "6.11.1"),
-        ("pin 的 archives 多要一个 qtdeclarative", ok_root,
+        ("the pinned archives ask for one more, qtdeclarative", ok_root,
          {"license_hashes": fake_licenses, "pin_archives": ["qtbase", "qtdeclarative"]}, "archives"),
-        ("安装自己的版本文件被改成 6.11.1（stamp 哈希同步更新过）", inst_root,
+        ("the install own version file was changed to 6.11.1 (the stamp hashes were updated in step)", inst_root,
          {"license_hashes": fake_licenses}, "PACKAGE_VERSION"),
-        ("许可正文被改过一个字节", ok_root,
-         {"license_hashes": dict(fake_licenses, **{"licenses/Qt-GPL-3.0.txt": "0" * 64})}, "许可正文"),
-        ("许可正文所在目录整个不在", ok_root,
-         {"license_hashes": fake_licenses, "repo_root": os.path.join(base, "no-repo")}, "许可正文"),
+        ("one license text had one byte changed", ok_root,
+         {"license_hashes": dict(fake_licenses, **{"licenses/Qt-GPL-3.0.txt": "0" * 64})}, "license text"),
+        ("the whole directory of the license texts is not there", ok_root,
+         {"license_hashes": fake_licenses, "repo_root": os.path.join(base, "no-repo")}, "license text"),
     ]
     bad = 0
     for i, (name, root, overrides, expect) in enumerate(cases, 1):
@@ -503,47 +503,47 @@ def self_test(base):
         if expect is None:
             if failures:
                 bad += 1
-                print("[FAIL] self-test %d/%d %s：本该通过，却报了 %d 条" % (i, len(cases), name, len(failures)))
+                print("[FAIL] self-test %d/%d %s: it should have passed, yet it reported %d" % (i, len(cases), name, len(failures)))
                 for line in failures[:4]:
                     print("       " + line.replace("\n", "\n       "))
             else:
                 print("[OK]   self-test %d/%d %s" % (i, len(cases), name))
         elif not failures:
             bad += 1
-            print("[FAIL] self-test %d/%d %s：本该红，却通过了（这条断言没有失败路径）"
+            print("[FAIL] self-test %d/%d %s: it should have gone red, yet it passed (this assertion has no failure path)"
                   % (i, len(cases), name))
         else:
             hit = [line for line in failures if expect in line]
             if not hit:
                 bad += 1
-                print("[FAIL] self-test %d/%d %s：红了，但没命中关键词 %r" % (i, len(cases), name, expect))
+                print("[FAIL] self-test %d/%d %s: it went red but did not hit the keyword %r" % (i, len(cases), name, expect))
                 for line in failures[:4]:
                     print("       " + line.replace("\n", "\n       "))
             else:
                 print("[OK]   self-test %d/%d %s -> %s" % (i, len(cases), name, hit[0].splitlines()[0]))
-    print("[%s] self-test：%d/%d 条符合预期" % ("OK" if not bad else "FAIL", len(cases) - bad, len(cases)))
+    print("[%s] self-test: %d/%d behaved as expected" % ("OK" if not bad else "FAIL", len(cases) - bad, len(cases)))
     return 0 if not bad else 2
 
 
 # ==================================== CLI ====================================
 
 def main(argv):
-    parser = argparse.ArgumentParser(description="钉死的 Qt 安装校验（票 12）")
+    parser = argparse.ArgumentParser(description="the pinned Qt install check (ticket 12)")
     parser.add_argument("--root", default=os.environ.get("MMDM_QT_ROOT", ""),
-                        help="Qt 安装根目录（默认取 MMDM_QT_ROOT 环境变量）")
-    parser.add_argument("--repo-root", default=None, help="仓库根（默认由本脚本位置推出来）")
+                        help="the Qt install root (default: the MMDM_QT_ROOT environment variable)")
+    parser.add_argument("--repo-root", default=None, help="the repository root (default: derived from the location of this script)")
     parser.add_argument("--write-stamp", action="store_true",
-                        help="校验通过后写 <root>/mmdm_qt_stamp.json（mise run fetch_qt 用）")
+                        help="write <root>/mmdm_qt_stamp.json once the check passes (used by mise run fetch_qt)")
     parser.add_argument("--archives", default=None,
-                        help="安装时用的 --archives 集合（逗号分隔；--write-stamp 用，必须等于 pin）")
+                        help="the --archives set used at install time (comma separated; for --write-stamp, it has to equal the pin)")
     parser.add_argument("--aqt-commit", default=AQTINSTALL_COMMIT,
-                        help="安装时用的 aqtinstall commit（--write-stamp 用，必须等于 pin）")
+                        help="the aqtinstall commit used at install time (for --write-stamp, it has to equal the pin)")
     parser.add_argument("--aqt-version", default=AQTINSTALL_VERSION,
-                        help="那个 commit 的版本号（--write-stamp 用，必须等于 pin）")
-    parser.add_argument("--self-test", action="store_true", help="跑正控 + 每条反证的自我验证")
+                        help="the version of that commit (for --write-stamp, it has to equal the pin)")
+    parser.add_argument("--self-test", action="store_true", help="run the self-verification of the positive control plus every counter-evidence case")
     parser.add_argument("--print-auto-root", action="store_true", dest="print_auto_root",
-                        help="把自动候选里第一个存在的 Qt 安装根打到 stdout（给声明了自找的构建入口用；"
-                             "不读 $MMDM_QT_ROOT、不做校验）")
+                        help="print the first existing Qt install root among the automatic candidates on stdout (for the build entry points that declare find-it-yourself; "
+                             "it does not read $MMDM_QT_ROOT and does not check anything)")
     args = parser.parse_args(argv[1:])
 
     if args.self_test:
@@ -557,17 +557,17 @@ def main(argv):
     if not args.root:
         # 没给就是 rc=3（**不**自动采用自动候选：路径写错必须当场看得见），
         # 但把全部候选打出来 —— 人看一眼就知道该 --root 指哪一个。
-        print("[FAIL] 没给 Qt 安装根目录：--root 或 MMDM_QT_ROOT 二选一"
-              "（本脚本**不**自动采用下面那些候选：构建只吃显式指定，"
-              "路径写错必须当场看得见）", file=sys.stderr)
+        print("[FAIL] no Qt install root given: either --root or MMDM_QT_ROOT"
+              "(this script does **not** adopt the candidates below on its own: the build only takes an explicit value, "
+              "a wrong path has to be visible on the spot)", file=sys.stderr)
         auto, label = qt_root_auto()
         if auto:
-            print("[INFO] 自动候选里找到了一个：%s（%s）—— 请 --root 指它"
+            print("[INFO] one was found among the automatic candidates: %s (%s) -- point --root at it"
                   % (_norm(auto), label), file=sys.stderr)
-        print("[INFO] Qt 的候选（按查找顺序）：%s%s"
+        print("[INFO] the Qt candidates (in lookup order): %s%s"
               % (dsh_root.render(qt_candidates()), dsh_root.main_note(dsh_root.main_checkout()[1])),
               file=sys.stderr)
-        print("[INFO] 怎么装：mise run fetch_qt，然后把 MMDM_QT_ROOT 指到那个根。",
+        print("[INFO] how to install it: mise run fetch_qt, then point MMDM_QT_ROOT at that root.",
               file=sys.stderr)
         return 3
 
@@ -576,21 +576,21 @@ def main(argv):
         try:
             build_stamp(args.root, archives, args.aqt_commit, args.aqt_version)
         except (StampError, OSError) as exc:
-            print("[FAIL] 写安装记录失败：%s" % exc, file=sys.stderr)
+            print("[FAIL] writing the install record failed: %s" % exc, file=sys.stderr)
             return 2
 
     failures = verify(args.root, repo_root=args.repo_root)
     for line in failures:
         print(line, file=sys.stderr)
     if failures:
-        print("[FAIL] Qt 安装校验未通过：%s（%d 条；钉死值 Qt %s / %s / archives=%s / "
-              "aqtinstall git+%s）"
+        print("[FAIL] the Qt install check did not pass: %s (%d entries; the pinned value is Qt %s / %s / archives=%s / "
+              "aqtinstall git+%s)"
               % (_norm(os.path.abspath(args.root)), len(failures), QT_VERSION, QT_ARCH,
                  QT_ARCHIVES, AQTINSTALL_COMMIT[:12]), file=sys.stderr)
         return 2
     print(ok_line(args.root))
     if args.write_stamp:
-        print("[INFO] 安装记录已写：%s" % _norm(os.path.join(os.path.abspath(args.root), STAMP_NAME)))
+        print("[INFO] the install record was written: %s" % _norm(os.path.join(os.path.abspath(args.root), STAMP_NAME)))
     return 0
 
 

@@ -38,7 +38,7 @@ class TheRedistSourceTest(unittest.TestCase):
                               errors="replace", timeout=1800)
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("正控与 4 条反证全部成立", blob)
+        self.assertIn("the positive control and all 4 counter-evidence cases hold", blob)
 
 
 class ThePackageCarriesExactlyOneCrtTest(unittest.TestCase):

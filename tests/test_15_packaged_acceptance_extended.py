@@ -246,7 +246,7 @@ class ThePackagedCatalogDrivesTheWindowTest(unittest.TestCase):
         rc, lines = check_portable.check_readme_language_scope(self.stage)
         self.assertEqual(rc, 0, "\n".join(lines))
         blob = "\n".join(lines)
-        self.assertIn("散文", blob, "判据要**点名**散文仍是中文（结论 (b)）：\n%s" % blob)
+        self.assertIn("the prose", blob, "判据要**点名**散文仍是中文（结论 (b)）：\n%s" % blob)
 
 
 class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
@@ -260,7 +260,7 @@ class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
         rc, lines = check_portable.check_control_port_in_purified_env(self.stage)
         self.assertEqual(rc, 0, "\n".join(lines))
         blob = "\n".join(lines)
-        self.assertIn("净化环境里的控制端口可用", blob,
+        self.assertIn("the control port is usable in the sanitized environment", blob,
                       "那一族判据没有跑到结论：\n%s" % blob)
         self.assertIn(common.PORT_PROTOCOL, blob,
                       "响应里没有线协议版本（判据读的是产品报的那一格）：\n%s" % blob)
@@ -269,7 +269,7 @@ class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
         rc, lines = check_portable.check_control_port_preference_off(self.stage)
         self.assertEqual(rc, 0, "\n".join(lines))
         blob = "\n".join(lines)
-        self.assertIn("看得见", blob,
+        self.assertIn("visible", blob,
                       "判据没有把「连不上」与「看得见」判在一起：\n%s" % blob)
         self.assertIn(check_portable.PORT_PREFERENCE_FILE, blob,
                       "判据没有点名是哪一份偏好文件：\n%s" % blob)
@@ -359,7 +359,7 @@ class TheCounterProofSetTest(unittest.TestCase):
             rc, lines = check_portable.check_control_port_in_purified_env(copy)
             blob = "\n".join(lines)
             self.assertEqual(rc, 2, "包级改坏而端口那条判据还是绿的：\n%s" % blob)
-            self.assertIn("端口没有开", blob,
+            self.assertIn("the port is not on in the sanitized environment", blob,
                           "红的话里没有点名端口那一格：\n%s" % blob)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
@@ -375,7 +375,7 @@ class TheCounterProofSetTest(unittest.TestCase):
                 handle.write("off\n")
 
         self.assert_red_then_green(
-            ship_off, ["偏好开关默认必须是开"],
+            ship_off, ["the preference switch has to default to on"],
             lambda tree: check_portable.check_control_port_in_purified_env(tree))
 
     def test_proof_6_a_reading_that_is_a_key_is_red(self):

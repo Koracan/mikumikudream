@@ -65,8 +65,8 @@ class ThePinnedArchiveTest(unittest.TestCase):
         proc = run([support.PYTHON, os.path.join(TOOLS, "python_embed.py"), "--self-test"])
         blob = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, blob)
-        self.assertIn("正控与", blob)
-        self.assertIn("7 条反证全部成立", blob)
+        self.assertIn("the positive control and", blob)
+        self.assertIn("all 7 counter-evidence cases hold", blob)
 
 
 class TheLayoutRuleTest(unittest.TestCase):

@@ -67,23 +67,23 @@ def resolve_qt_root(explicit=None, anchor=common.REPO_ROOT):
         path = os.path.abspath(declared)
         if os.path.isdir(path):
             return path, None, cands
-        return None, ("$%s 指了一个不存在的目录：%s（显式指定是权威，不回落到自动候选）"
+        return None, ("$%s points at a directory that does not exist: %s (an explicit value is authoritative and never falls back to an automatic candidate)"
                       % (QT_ROOT_ENV, path)), cands
     auto, why = verify_qt.qt_root_auto(anchor=anchor)
     if auto:
         return auto, None, cands
-    return None, why or "自动候选里没有装好的 Qt", cands
+    return None, why or "no installed Qt among the automatic candidates", cands
 
 
 def render_candidates(cands):
-    return "; ".join("%s -> %s%s" % (label, path, "(存在)" if os.path.isdir(path) else "(不存在)")
+    return "; ".join("%s -> %s%s" % (label, path, "(exists)" if os.path.isdir(path) else "(missing)")
                      for label, path in cands)
 
 
 def skip_message(why, cands, extra=""):
-    return ("[SKIP] Qt 工具链不在本机（打包需要它来收 Qt 的运行库与插件）—— 它是 (b) 类工具链，"
-            "干净克隆本来就该绿。\n  原因：%s\n  找过的全部候选（按查找顺序）：%s\n  取回：%s\n"
-            "  Qt 的 pin 与安装记录判据：tools/verify_qt.py（版本 %s）%s"
+    return ("[SKIP] the Qt toolchain is not on this machine (packaging needs it to collect the Qt runtime and plugins) -- it is a (b)-class toolchain item, "
+            "a clean clone is supposed to be green.\n  reason: %s\n  candidates searched (in lookup order): %s\n  fetch back with: %s\n"
+            "  the Qt pin and install-record criteria: tools/verify_qt.py (version %s) %s"
             % (why, render_candidates(cands), FETCH_COMMAND, verify_qt.QT_VERSION, extra))
 
 
@@ -93,13 +93,13 @@ def require_qt(explicit=None, anchor=common.REPO_ROOT):
     if root is not None:
         marker = os.path.join(root, "bin", "Qt6Core.dll")
         if not os.path.isfile(marker):
-            message = ("目录在盘上，但 %s 不在 —— 这一份不像装好的 Qt 安装根" % marker)
+            message = ("the directory is on disk but %s is missing -- this does not look like an installed Qt root" % marker)
             if explicit or os.environ.get(QT_ROOT_ENV):
                 raise AssertionError("[FAIL] " + message + "\n  " + render_candidates(cands))
             raise QtUnavailable(skip_message(message, cands))
         return root
     if explicit or os.environ.get(QT_ROOT_ENV):
-        raise AssertionError("[FAIL] Qt：%s\n  找过的全部候选：%s\n  取回：%s"
+        raise AssertionError("[FAIL] Qt: %s\n  candidates searched: %s\n  fetch back with: %s"
                              % (why, render_candidates(cands), FETCH_COMMAND))
     raise QtUnavailable(skip_message(why, cands))
 
@@ -112,7 +112,7 @@ def qt_pin_check(qt_root, timeout=600):
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
-        return 2, "跑不动 verify_qt.py：%s" % exc
+        return 2, "cannot run verify_qt.py: %s" % exc
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
@@ -159,14 +159,14 @@ def windeployqt_candidates(qt_root, exe, timeout=600, base=None):
     """
     tool = windeployqt_path(qt_root)
     if not os.path.isfile(tool):
-        return [], "找不到 windeployqt：%s" % tool
+        return [], "windeployqt not found: %s" % tool
     try:
         proc = subprocess.run([tool, "--dry-run", "--list", "relative", exe],
                               env=windeployqt_env(qt_root, base=base),
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
-        return [], "跑不动 windeployqt：%s" % exc
+        return [], "cannot run windeployqt: %s" % exc
     blob = (proc.stdout or "") + (proc.stderr or "")
     names = []
     for line in (proc.stdout or "").splitlines():
@@ -199,8 +199,8 @@ def source_path(qt_root, rel):
 def source_label(rel):
     """来源的相对形态（**不许**出现构建机的绝对路径 —— 票 06 的用户故事 13）。"""
     if "/" in rel:
-        return "<Qt 安装根>/plugins/%s" % rel
-    return "<Qt 安装根>/bin/%s" % rel
+        return "<Qt install root>/plugins/%s" % rel
+    return "<Qt install root>/bin/%s" % rel
 
 
 def crosscheck(qt_root, exe, base=None):
@@ -214,10 +214,10 @@ def crosscheck(qt_root, exe, base=None):
     传净化环境 —— 见 tests/test_03_qt_whitelist.py 的那条常规读数（票 15 Comments 的处置）。
     """
     listed, blob = windeployqt_candidates(qt_root, exe, base=base)
-    lines = ["[INFO] windeployqt 列出 %d 个候选（%s）" % (len(listed), windeployqt_path(qt_root))]
+    lines = ["[INFO] windeployqt listed %d candidates (%s)" % (len(listed), windeployqt_path(qt_root))]
     if not listed:
-        return 2, lines + ["[FAIL] windeployqt 一个候选都没列出来：%s"
-                           % (blob.strip().splitlines()[-1] if blob.strip() else "(没有输出)")]
+        return 2, lines + ["[FAIL] windeployqt listed not a single candidate: %s"
+                           % (blob.strip().splitlines()[-1] if blob.strip() else "(no output)")]
     listed_set = set(listed)
     wanted = set(whitelist_paths())
     extra = {name for name in wanted if name in common.QT_EXTRA}
@@ -235,21 +235,21 @@ def crosscheck(qt_root, exe, base=None):
         if name in listed_set:
             continue
         if name in extra:
-            lines.append("[INFO] 白名单里的 %s 不在 windeployqt 的候选里，但 QT_EXTRA 里有理由：%s"
+            lines.append("[INFO] the whitelist entry %s is not among the windeployqt candidates, but QT_EXTRA has a reason for it: %s"
                          % (name, common.QT_EXTRA[name]))
             continue
-        lines.append("[FAIL] 白名单里的 %s 没被 windeployqt 列出来，而且 QT_EXTRA 里也没有理由 ——"
-                     " 要么名字写错了，要么这一份 Qt 里根本没有它，要么你该给它写一条理由" % name)
+        lines.append("[FAIL] the whitelist entry %s was not listed by windeployqt and QT_EXTRA has no reason either -- "
+                     " either the name is wrong, or this Qt simply does not have it, or you owe it a reason" % name)
     for name in unaccounted:
-        lines.append("[FAIL] windeployqt 列了 %s，而它既不在白名单、也不在 QT_DROPPED 里 ——"
-                     " Qt 的需求变了，需要有人做一次决定（收，还是写清为什么不收）" % name)
+        lines.append("[FAIL] windeployqt listed %s and it is neither in the whitelist nor in QT_DROPPED -- "
+                     " Qt changed what it needs and somebody has to make the call (collect it, or write down why not)" % name)
     if missing_in_list or unaccounted:
         return 2, lines
-    lines.append("[OK] 双向核对通过：白名单 %d 条（其中 %d 条由 QT_EXTRA 说明为什么 windeployqt"
-                 " 不列它）；候选里其余 %d 条都在 QT_DROPPED 里有理由"
+    lines.append("[OK] the two-way reconciliation holds: %d whitelist entries (%d of them explained by QT_EXTRA as to why windeployqt"
+                 " does not list them); the remaining %d candidates all have a reason in QT_DROPPED"
                  % (len(wanted), len(extra), len(listed_set - wanted)))
     for name in sorted(listed_set - wanted):
-        lines.append("[INFO]   不收 %s：%s" % (name, common.QT_DROPPED.get(name, "(见 QT_DROPPED 的目录前缀)")))
+        lines.append("[INFO]   not collecting %s: %s" % (name, common.QT_DROPPED.get(name, "(see the directory prefixes in QT_DROPPED)")))
     return 0, lines
 
 
@@ -261,12 +261,12 @@ def cli_is_qt_free(cli_exe, qt_root, base=None):
     """
     listed, blob = windeployqt_candidates(qt_root, cli_exe, base=base)
     if listed:
-        return 2, ["[FAIL] CLI（%s）链了 Qt：windeployqt 列出了 %s —— CLI 不链 Qt 是两个 exe"
-                   "分开留着的全部理由（无头场景）" % (cli_exe, ", ".join(listed))]
+        return 2, ["[FAIL] the CLI (%s) links Qt: windeployqt listed %s -- the CLI not linking Qt is one of the reasons the two exes are kept apart"
+                   "(the headless scenario)" % (cli_exe, ", ".join(listed))]
     if "does not seem to be a Qt executable" not in blob:
-        return 2, ["[FAIL] 判不出 CLI（%s）是不是 Qt 程序：windeployqt 既没列候选、也没说它不是"
-                   " Qt 程序。%s" % (cli_exe, blob.strip().splitlines()[-1] if blob.strip() else "(没有输出)")]
-    return 0, ["[OK] CLI 不链 Qt：windeployqt 明说 %s 不是 Qt 程序（两个 exe 分开留着的理由成立）"
+        return 2, ["[FAIL] cannot tell whether the CLI (%s) is a Qt program: windeployqt listed no candidate and did not say it is not"
+                   " a Qt program either. %s" % (cli_exe, blob.strip().splitlines()[-1] if blob.strip() else "(没有输出)")]
+    return 0, ["[OK] the CLI does not link Qt: windeployqt says outright that %s is not a Qt program (the reason for keeping the two exes apart holds)"
                % os.path.basename(cli_exe)]
 
 
@@ -280,7 +280,7 @@ def collect(package_root, qt_root, verbose=True):
     for rel in whitelist_paths():
         source = source_path(qt_root, rel)
         if not os.path.isfile(source):
-            return 2, lines + ["[FAIL] Qt 白名单里的 %s 不在 %s（Qt 安装不完整？）"
+            return 2, lines + ["[FAIL] the Qt whitelist entry %s is not in %s (is the Qt install incomplete?)"
                                % (rel, source)], records
         target = os.path.join(package_root, rel.replace("/", os.sep))
         os.makedirs(os.path.dirname(target), exist_ok=True)
@@ -305,7 +305,7 @@ def dependency_closure(package_root, dumpbin, extra_roots=()):
     present = set()
     for rel in common.walk_files(package_root):
         present.add(os.path.basename(rel).lower())
-    lines = ["[INFO] 传递闭包：包里 %d 个文件，dumpbin = %s" % (len(present), dumpbin)]
+    lines = ["[INFO] the transitive closure: %d files in the package, dumpbin = %s" % (len(present), dumpbin)]
     missing = []
     queue = [rel for rel in common.walk_files(package_root) if rel.lower().endswith(".exe")]
     queue = [os.path.join(package_root, rel.replace("/", os.sep)) for rel in queue]
@@ -318,7 +318,7 @@ def dependency_closure(package_root, dumpbin, extra_roots=()):
         seen.add(key)
         modules, blob = common.dumpbin_dependents(dumpbin, path)
         if not modules:
-            return 2, lines + ["[FAIL] dumpbin 读不出 %s 的导入表：%s"
+            return 2, lines + ["[FAIL] dumpbin cannot read the import table of %s: %s"
                                % (path, blob.strip().splitlines()[-1] if blob.strip() else "(没有输出)")]
         for module in modules:
             low = module.lower()
@@ -329,9 +329,9 @@ def dependency_closure(package_root, dumpbin, extra_roots=()):
             missing.append((os.path.relpath(path, package_root).replace("\\", "/"), module))
     if missing:
         for owner, module in sorted(set(missing)):
-            lines.append("[FAIL] %s 需要 %s，而包里没有它（也不是系统 DLL）" % (owner, module))
+            lines.append("[FAIL] %s needs %s and the package does not have it (and it is not a system DLL)" % (owner, module))
         return 2, lines
-    lines.append("[OK] 传递闭包干净：走过的每个非系统依赖都在包里（%d 个文件查过导入表）" % len(seen))
+    lines.append("[OK] the transitive closure is clean: every non-system dependency reached is in the package (%d files had their import table read)" % len(seen))
     return 0, lines
 
 
@@ -340,23 +340,23 @@ def self_test(exe, explicit=None):
     failures = []
 
     def note(ok, tag, extra=""):
-        print("[%s] %s%s" % ("OK " if ok else "BAD", tag, ("：" + extra) if extra else ""))
+        print("[%s] %s%s" % ("OK " if ok else "BAD", tag, (": " + extra) if extra else ""))
         if not ok:
             failures.append(tag)
 
     qt_root = require_qt(explicit)
     rc, blob = qt_pin_check(qt_root)
-    note(rc == 0, "正控：tools/verify_qt.py 认为这份 Qt 是 pin 的那一份（rc=%d）" % rc,
+    note(rc == 0, "positive control: tools/verify_qt.py considers this Qt the pinned one (rc=%d)" % rc,
          blob.strip().splitlines()[-1] if blob.strip() else "")
     rc, lines = crosscheck(qt_root, exe)
-    note(rc == 0, "正控：白名单与 windeployqt 双向核对通过（rc=%d）" % rc, " | ".join(lines[-3:]))
+    note(rc == 0, "positive control: the whitelist and windeployqt reconcile both ways (rc=%d)" % rc, " | ".join(lines[-3:]))
     # 反证①：白名单里加一个 windeployqt 不会列的东西 ⇒ 必须红
     saved = list(common.QT_DLL_WHITELIST)
     try:
         common.QT_DLL_WHITELIST = tuple(saved) + ("Qt6Bogus.dll",)
         rc, lines = crosscheck(qt_root, exe)
         note(rc == 2 and any("Qt6Bogus.dll" in line for line in lines),
-             "反证①：白名单里多一个不存在的东西 ⇒ 红且点名（rc=%d）" % rc)
+             "counter-evidence 1: one extra thing that does not exist in the whitelist => red and named (rc=%d)" % rc)
     finally:
         common.QT_DLL_WHITELIST = tuple(saved)
     # 反证②：windeployqt 列了一个没处去的名字 ⇒ 必须红（模拟：把一条 DROPPED 拿掉，再看 dxcompiler）
@@ -365,37 +365,37 @@ def self_test(exe, explicit=None):
         common.QT_DROPPED.pop("dxcompiler.dll", None)
         rc, lines = crosscheck(qt_root, exe)
         note(rc == 2 and any("dxcompiler.dll" in line for line in lines),
-             "反证②：候选里出现一个没处去的名字 ⇒ 红且点名（rc=%d）" % rc)
+             "counter-evidence 2: a name among the candidates that has nowhere to go => red and named (rc=%d)" % rc)
     finally:
         common.QT_DROPPED.clear()
         common.QT_DROPPED.update(saved_dropped)
     rc, lines = crosscheck(qt_root, exe)
-    note(rc == 0, "复原之后必须转绿（rc=%d）" % rc)
+    note(rc == 0, "it has to turn green once restored (rc=%d)" % rc)
     if failures:
-        print("[FAIL] 自证有 %d 条不成立：%s" % (len(failures), "; ".join(failures)))
+        print("[FAIL] %d self-proofs do not hold: %s" % (len(failures), "; ".join(failures)))
         return 1
-    print("[OK] 自证：正控与 2 条反证全部成立")
+    print("[OK] self-proof: the positive control and both counter-evidence cases hold")
     return 0
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Qt 部署白名单（票 03）")
-    parser.add_argument("--qt-root", default=None, help="Qt 安装根（默认 $MMDM_QT_ROOT > 自动候选）")
-    parser.add_argument("--exe", default=None, help="拿哪个 exe 去问 windeployqt（要刚才构建出来的 GUI）")
-    parser.add_argument("--print-info", action="store_true", help="候选表与结论（不判红）")
-    parser.add_argument("--list-candidates", action="store_true", help="打印 windeployqt 的候选")
-    parser.add_argument("--collect-into", default=None, metavar="DIR", help="按白名单收进这个暂存目录")
-    parser.add_argument("--self-test", action="store_true", help="正控 + 每条反证")
+    parser = argparse.ArgumentParser(description="the Qt deployment whitelist (ticket 03)")
+    parser.add_argument("--qt-root", default=None, help="the Qt install root (default $MMDM_QT_ROOT, then the automatic candidates)")
+    parser.add_argument("--exe", default=None, help="which exe to ask windeployqt about (the GUI that was just built)")
+    parser.add_argument("--print-info", action="store_true", help="the candidate table and the verdict (never goes red)")
+    parser.add_argument("--list-candidates", action="store_true", help="print the windeployqt candidates")
+    parser.add_argument("--collect-into", default=None, metavar="DIR", help="collect into this staging directory following the whitelist")
+    parser.add_argument("--self-test", action="store_true", help="positive control plus every counter-evidence case")
     args = parser.parse_args(argv)
 
     if args.print_info:
-        print("[INFO] Qt 版本（判据在 tools/verify_qt.py）：%s" % verify_qt.QT_VERSION)
-        print("[INFO] 取回命令：%s" % FETCH_COMMAND)
+        print("[INFO] the Qt version (the criterion lives in tools/verify_qt.py): %s" % verify_qt.QT_VERSION)
+        print("[INFO] fetch command: %s" % FETCH_COMMAND)
         root, why, cands = resolve_qt_root(args.qt_root)
         for label, candidate in cands:
             print("[%s] %s -> %s" % ("OK" if os.path.isdir(candidate) else "  ", label, candidate))
-        print("[INFO] 结论：%s" % (root or why))
-        print("[INFO] 白名单（%d 条）：%s" % (len(whitelist_paths()), ", ".join(whitelist_paths())))
+        print("[INFO] verdict: %s" % (root or why))
+        print("[INFO] the whitelist (%d entries): %s" % (len(whitelist_paths()), ", ".join(whitelist_paths())))
         return 0
     if args.self_test:
         return self_test(args.exe, args.qt_root)
@@ -408,13 +408,13 @@ def main(argv=None):
         listed, blob = windeployqt_candidates(qt_root, args.exe)
         for name in listed:
             print(name)
-        print("[INFO] 共 %d 条" % len(listed))
+        print("[INFO] %d in total" % len(listed))
         return 0 if listed else 2
     if args.collect_into:
         rc, lines, records = collect(args.collect_into, qt_root)
         for line in lines:
             print(line)
-        print("[OK] 收进 %d 个 Qt 文件" % len(records) if rc == 0 else "[FAIL] 收失败")
+        print("[OK] collected %d Qt files" % len(records) if rc == 0 else "[FAIL] the collection failed")
         return rc
     rc, lines = crosscheck(qt_root, args.exe)
     for line in lines:
