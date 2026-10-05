@@ -74,9 +74,9 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
         proc = run_script(NANOEM)
         out = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, out)
-        self.assertIn("VERDICT : 逐字节一致", out)
-        self.assertIn("[OK] 参考源", out)
-        self.assertIn("files   : archive 校验", out)
+        self.assertIn("VERDICT : byte for byte identical", out)
+        self.assertIn("[OK] reference source", out)
+        self.assertIn("files   : archive checked", out)
         self.assertIn("30acffaa29f5d2eb9e997d69418f2e4b97b5894f", out)
 
     def test_bullet_verify_is_green_and_prints_the_measured_sha256(self):
@@ -84,9 +84,9 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
         proc = run_script(BULLET)
         out = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, out)
-        self.assertIn("VERDICT : 逐字节一致，未打补丁", out)
-        self.assertIn("[OK] 参考源", out)
-        found = re.search(r"sha256  : ([0-9a-f]{64})（pin ([0-9a-f]{64})）", out)
+        self.assertIn("VERDICT : byte for byte identical, no patch", out)
+        self.assertIn("[OK] reference source", out)
+        found = re.search(r"sha256  : ([0-9a-f]{64}) \(pin ([0-9a-f]{64})\)", out)
         self.assertTrue(found, "the measured sha256 has to be printed next to the pin:\n" + out)
         self.assertEqual(found.group(1), found.group(2), "the measured value and the pin must be equal character by character")
         self.assertEqual(len(found.group(1)), 64, "a sha256 is 64 hexadecimal characters")
@@ -127,8 +127,8 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         proc = run_script(BULLET, fake, vendor)
         out = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "the sha256 does not match yet it went green:\n" + out)
-        self.assertIn("tarball sha256 不是", out)
-        self.assertIn("VERDICT : 有", out)
+        self.assertIn("tarball sha256 is not", out)
+        self.assertRegex(out, r"VERDICT : \d+ mismatches")
         self.assertIn("[FAIL]", out)
 
     def test_a_mutated_pin_makes_the_nanoem_script_red(self):
@@ -150,7 +150,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         out = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "the pin was changed yet it is still green (then the pin is decoration):\n" + out)
         self.assertIn("[FAIL]", out)
-        self.assertIn("git archive 失败", out)
+        self.assertIn("git archive failed", out)
 
     def test_a_mutated_pin_rejects_the_real_bullet_tarball(self):
         ref = require_or_skip(self, "bullet")
@@ -170,7 +170,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
                               encoding="utf-8", errors="replace", timeout=900, cwd=ROOT)
         out = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "the pin was changed yet it is still green:\n" + out)
-        self.assertIn("tarball sha256 不是", out)
+        self.assertIn("tarball sha256 is not", out)
         self.assertIn("f" * 63, out)
         self.assertIn("99276578f52b59a9f3873ac1f654668d81029443644796daaeecbae1618385a3", out)
 
@@ -189,7 +189,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         out = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "one byte was changed yet it is still green:\n" + out)
         self.assertIn("DIFFER  vendor/nanoem/nanoem.h", out)
-        self.assertIn("VERDICT : 有 1 处不一致", out)
+        self.assertIn("VERDICT : 1 mismatches", out)
 
 
 class VendorLocatorSkipContractTest(unittest.TestCase):
