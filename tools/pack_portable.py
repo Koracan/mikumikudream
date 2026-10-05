@@ -90,20 +90,20 @@ def check_portable_build(exe_dir, cli_path):
         proc = subprocess.run([cli_path, "--python-info"], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=180)
     except (OSError, subprocess.SubprocessError) as exc:
-        return 2, ["[FAIL] 跑不动 %s --python-info：%s" % (cli_path, exc)]
+        return 2, ["[FAIL] cannot run %s --python-info: %s" % (cli_path, exc)]
     blob = (proc.stdout or "") + (proc.stderr or "")
     baked = None
     for line in blob.splitlines():
         if line.startswith("[INFO] baked MMDM_PYTHON_HOME:"):
             baked = line.split(":", 1)[1].strip()
     if baked is None:
-        return 2, ["[FAIL] %s --python-info 里没有 baked MMDM_PYTHON_HOME 那一行：%s"
+        return 2, ["[FAIL] the output of %s --python-info has no baked MMDM_PYTHON_HOME line: %s"
                    % (cli_path, blob.strip().replace("\n", " | "))]
     if baked != "(undefined)":
-        return 2, ["[FAIL] 这不是**便携构建**的 exe：它烘着编译期的 home = %s" % baked,
-                   "[FAIL]   发布包里不许有构建机的绝对路径（用户故事 13）⇒ 请用 mise run pack 建",
-                   "[FAIL]   （它设 MMDM_BUILD_DIR=build\\portable-build 与 MMDM_PORTABLE_BUILD=ON）"]
-    return 0, ["[OK] 便携构建确认：%s 的 baked MMDM_PYTHON_HOME 是空的（没有烘任何绝对路径）"
+        return 2, ["[FAIL] this is not a **portable build** exe: it has the compile-time home baked in = %s" % baked,
+                   "[FAIL]   a released package must not hold build machine absolute paths (user story 13) => build it with mise run pack",
+                   "[FAIL]   (it sets MMDM_BUILD_DIR=build\\portable-build and MMDM_PORTABLE_BUILD=ON)"]
+    return 0, ["[OK] portable build confirmed: the baked MMDM_PYTHON_HOME of %s is empty (no absolute path is baked in)"
                % os.path.basename(cli_path)]
 
 
@@ -195,19 +195,19 @@ def copy_licenses(stage, archive):
         if source.startswith("repo:"):
             path = os.path.join(common.REPO_ROOT, source.split(":", 1)[1].replace("/", os.sep))
             if not os.path.isfile(path):
-                return 2, lines + ["[FAIL] 仓库里没有 %s（许可必须随包发）" % path], records
+                return 2, lines + ["[FAIL] the repository has no %s (a license has to ship with the package)" % path], records
             shutil.copyfile(path, target)
             lines.append("[INFO]   %s <- %s" % (rel, source))
         elif source.startswith("python:"):
             member = source.split(":", 1)[1]
             if member not in python_members:
-                return 2, lines + ["[FAIL] embeddable 归档里没有 %s（PSF-2.0 的条件是保留它）"
+                return 2, lines + ["[FAIL] the embeddable archive has no %s (keeping it is a condition of PSF-2.0)"
                                    % member], records
             if not os.path.isfile(python_license):
-                return 2, lines + ["[FAIL] %s 不在暂存目录里（运行时那一步应该已经放过它）"
+                return 2, lines + ["[FAIL] %s is not in the staging directory (the runtime step should already have put it there)"
                                    % python_license], records
             shutil.copyfile(python_license, target)
-            lines.append("[INFO]   %s <- python/%s（原样搬，不另抄）" % (rel, member))
+            lines.append("[INFO]   %s <- python/%s (copied as it is, not copied a second time)" % (rel, member))
         else:
             continue          # generated: 由调用方写
         records.append({"path": rel, "source": source, "sha256": common.sha256_file(target),
@@ -227,7 +227,7 @@ def api_exit(exe, timeout=300):
     """
     work, tried = common.work_dir_outside(common.REPO_ROOT)
     if work is None:
-        return None, ["[FAIL] 造不出一个「仓库外」的工作目录（读出口要在那里跑那个 exe）：%s"
+        return None, ["[FAIL] cannot create a working directory outside the repository (reading the exit means running that exe there): %s"
                      % "; ".join(tried)]
     try:
         try:
@@ -235,16 +235,16 @@ def api_exit(exe, timeout=300):
                                   capture_output=True, text=True, encoding="utf-8",
                                   errors="replace", timeout=timeout)
         except (OSError, subprocess.SubprocessError) as exc:
-            return None, ["[FAIL] 跑不动 %s --api-json：%s" % (exe, exc)]
+            return None, ["[FAIL] cannot run %s --api-json: %s" % (exe, exc)]
         blob = (proc.stdout or "") + (proc.stderr or "")
         if proc.returncode != 0:
-            return None, ["[FAIL] %s --api-json 跑不起来（rc=%d）：%s"
+            return None, ["[FAIL] %s --api-json will not run (rc=%d): %s"
                          % (os.path.basename(exe), proc.returncode, blob.strip().replace("\n", " | ")[:400])]
         try:
             payload = json.loads(proc.stdout)
         except ValueError as exc:
-            return None, ["[FAIL] %s --api-json 的输出不是 JSON：%s" % (os.path.basename(exe), exc)]
-        return payload, ["[OK] 注册表的机器可读出口：%s --api-json（schema %s，%d 个算子）"
+            return None, ["[FAIL] the output of %s --api-json is not JSON: %s" % (os.path.basename(exe), exc)]
+        return payload, ["[OK] the machine-readable exit of the registry: %s --api-json (schema %s, %d operators)"
                          % (os.path.basename(exe), payload.get("schema"), len(payload.get("operators") or []))]
     finally:
         shutil.rmtree(work, ignore_errors=True)
@@ -264,7 +264,7 @@ def write_staging_attributes(stage_root, lines):
                  "# 而逐字节可复现要求同一份内容在任何机器上打出同一个包（ADR-0016）。\n"
                  "# 规则住在这棵树旁边；不做仓库根通配。\n"
                  "%s\n" % (common.api_doc.API_DOC_DIR, common.STAGING_ATTRIBUTES_RULE))
-    lines.append("[INFO] 暂存根的行尾规则：%s（%s）"
+    lines.append("[INFO] the line-ending rule of the staging root: %s (%s)"
                  % (path, common.STAGING_ATTRIBUTES_RULE))
 
 
@@ -282,13 +282,13 @@ def copy_shipped_text_files(stage, lines):
         rel = entry["path"]
         source = os.path.join(common.REPO_ROOT, entry["origin"].split(":", 1)[1].replace("/", os.sep))
         if not os.path.isfile(source):
-            lines.append("[FAIL] 仓库里没有 %s（它必须随包发）" % source)
+            lines.append("[FAIL] the repository has no %s (it has to ship with the package)" % source)
             rc = 2
             continue
         target = os.path.join(stage, rel.replace("/", os.sep))
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(source, target)
-        lines.append("[INFO] %s <- %s（原样搬，在读菜单清单之前）" % (rel, entry["origin"]))
+        lines.append("[INFO] %s <- %s (copied as it is, before the menu listing is read)" % (rel, entry["origin"]))
     return rc
 
 
@@ -311,28 +311,28 @@ def place_text_files(stage, stage_root, exe, lines):
             # 恒 LF：行尾是接口的一部分（ADR-0016），所以写的时候就把 newline 定死。
             with io.open(target, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(text)
-            lines.append("[INFO] %s <- generated:%s（%d 字节；注册表那份出口的渲染结果）"
+            lines.append("[INFO] %s <- generated:%s (%d bytes; the rendered result of that registry exit)"
                          % (rel, common.api_doc.GENERATED_API_JSON_DOC, len(text.encode("utf-8"))))
         elif origin == "generated:readme":
             # README 的**每一种语言**都在 assemble 那一步渲染好了（它要读菜单清单才能生成那一节）；
             # 这里只把它记进清单与部署白名单（所以包内每一份语言版都在四处那张表里）。
             if not os.path.isfile(target):
-                return 2, lines + ["[FAIL] %s 该在包里却没有（assemble 那一步没有渲染它）" % rel], records
-            lines.append("[INFO] %s <- generated:readme（语言版；assemble 已渲染）" % rel)
+                return 2, lines + ["[FAIL] %s should be in the package but is not (the assemble step did not render it)" % rel], records
+            lines.append("[INFO] %s <- generated:readme (the language copy; assemble already rendered it)" % rel)
         elif origin.startswith("repo:"):
             # 搬它在读菜单清单之前就做完了（copy_shipped_text_files）：这里只核它还在。
             source = os.path.join(common.REPO_ROOT, origin.split(":", 1)[1].replace("/", os.sep))
             if not os.path.isfile(source):
                 return 2, lines + ["[FAIL] the repository has no %s (it has to ship with the package)" % source], records
             if not os.path.isfile(target):
-                return 2, lines + ["[FAIL] %s 该在包里却没有（copy_shipped_text_files 没搬进来）"
+                return 2, lines + ["[FAIL] %s should be in the package but is not (copy_shipped_text_files did not bring it in)"
                    % rel], records
             if common.sha256_file(target) != common.sha256_file(source):
-                return 2, lines + ["[FAIL] 包里那份 %s 与仓库里那一份不是同一份字节" % rel], records
-            lines.append("[INFO] %s <- %s（原样搬，已核过字节）" % (rel, origin))
+                return 2, lines + ["[FAIL] the copy of %s in the package is not the same bytes as the one in the repository" % rel], records
+            lines.append("[INFO] %s <- %s (copied as it is, bytes already checked)" % (rel, origin))
         else:
-            return 2, lines + ["[FAIL] 不知道的放法 %r（PACKAGE_TEXT_FILES 的 origin 只认 generated:api-json、"
-                               "generated:readme 与 repo:*）"
+            return 2, lines + ["[FAIL] unknown placement %r (the origin of PACKAGE_TEXT_FILES only knows generated:api-json, "
+                               "generated:readme and repo:*)"
                                % origin], records
         records.append({"path": rel, "origin": origin, "sha256": common.sha256_file(target),
                         "size": os.path.getsize(target), "component": entry["component"]})
@@ -345,14 +345,14 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
     lines = []
     version = common.project_version()
     if not version:
-        return 2, ["[FAIL] 从顶层 CMakeLists.txt 读不出 project(... VERSION ...)"], None
+        return 2, ["[FAIL] cannot read project(... VERSION ...) out of the top-level CMakeLists.txt"], None
     exes, missing = find_exes(exe_dir)
     if missing:
         raise PackUnavailable(
-            "[SKIP] 便携构建的产物不在：%s 里缺 %s —— 打包要它。\n"
-            "  找过的地方：%s（$%s 可以覆盖）\n"
-            "  取回：mise run pack\"（它先按 MMDM_PORTABLE_BUILD=ON 建一次，再打包）\n"
-            "  只有 mmdm.exe 而没有 mmdm_gui.exe 时，多半是没设 MMDM_QT_ROOT（GUI 目标不参与构建）"
+            "[SKIP] the portable build products are not there: %s is missing %s -- packaging needs it.\n"
+            "  paths searched: %s ($%s can override it)\n"
+            "  fetch back with: mise run pack (it first builds once with MMDM_PORTABLE_BUILD=ON, then packages)\n"
+            "  with only mmdm.exe and no mmdm_gui.exe it is almost always because MMDM_QT_ROOT was not set (the GUI target takes no part in the build)"
             % (exe_dir, ", ".join(missing), exe_dir, EXE_DIR_ENV))
     rc, more = check_portable_build(exe_dir, exes[common.CLI_PACKAGE_NAME])
     lines += more
@@ -360,16 +360,16 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
         return rc, lines, None
     exe_version, exe_blob = common.exe_version_line(exes[common.CLI_PACKAGE_NAME])
     if exe_version != version:
-        return 2, lines + ["[FAIL] %s --version 说的是 %r，而顶层 CMakeLists 的 project VERSION 是 %r：%s"
+        return 2, lines + ["[FAIL] %s --version says %r while the project VERSION in the top-level CMakeLists is %r: %s"
                            % (common.CLI_PACKAGE_NAME, exe_version, version,
                               exe_blob.strip().replace("\n", " | "))], None
-    lines.append("[OK] 版本一致：project VERSION == %s --version == %s"
+    lines.append("[OK] the version agrees: project VERSION == %s --version == %s"
                  % (common.CLI_PACKAGE_NAME, version))
     archive_rc, archive = 0, None
     try:
         archive = python_embed.require()
     except (python_embed.PythonEmbedUnavailable, python_embed.PythonEmbedBroken) as exc:
-        raise PackUnavailable("[SKIP] 打包需要官方 embeddable CPython 归档。\n  %s" % exc)
+        raise PackUnavailable("[SKIP] packaging needs the official embeddable CPython archive.\n  %s" % exc)
     archive_rc, more = python_embed.check_archive(archive)
     lines += more
     if archive_rc != 0:
@@ -379,10 +379,10 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
         try:
             qt_root = deploy_qt.require_qt()
         except deploy_qt.QtUnavailable as exc:
-            raise PackUnavailable("[SKIP] 打包需要 Qt（GUI 要它的运行库与插件）。\n  %s" % exc)
+            raise PackUnavailable("[SKIP] packaging needs Qt (the GUI needs its runtime and plugins).\n  %s" % exc)
     qt_pin_rc, qt_blob = deploy_qt.qt_pin_check(qt_root)
     if qt_pin_rc != 0:
-        return 2, lines + ["[FAIL] tools/verify_qt.py 不认为这份 Qt 是 pin 的那一份（rc=%d）：%s"
+        return 2, lines + ["[FAIL] tools/verify_qt.py does not consider this Qt the pinned one (rc=%d): %s"
                            % (qt_pin_rc, qt_blob.strip().replace("\n", " | "))], None
     # 交叉核对只拿 **GUI** 去问：CLI 按设计不链 Qt（问了会得到"不是 Qt 程序"，那不是错）。
     rc, more = deploy_qt.crosscheck(qt_root, exes[common.GUI_PACKAGE_NAME])
@@ -400,8 +400,8 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
         lines.append("[INFO] %s <- %s" % (package_name_, source))
     # ---- 2) 运行时（唯一的布局规则） ----
     at_root, in_python = python_embed.stage_runtime(stage, archive)
-    lines.append("[INFO] python3XX.dll 去包根：%s" % ", ".join(at_root))
-    lines.append("[INFO] 其余 %d 个文件进 %s/" % (len(in_python), common.PYTHON_DIR))
+    lines.append("[INFO] python3XX.dll to the package root: %s" % ", ".join(at_root))
+    lines.append("[INFO] the remaining %d files go into %s/" % (len(in_python), common.PYTHON_DIR))
     # ---- 3) Qt ----
     rc, more, qt_records = deploy_qt.collect(stage, qt_root, verbose=verbose)
     lines += more
@@ -410,7 +410,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
     # ---- 4) CRT + 去重 ----
     rc, more, crt_records = deploy_crt.collect(stage)
     if rc == 4:
-        raise PackUnavailable("[SKIP] 打包需要 app-local 的 VC++ 运行库。\n  %s" % "\n  ".join(more))
+        raise PackUnavailable("[SKIP] packaging needs the app-local VC++ runtime.\n  %s" % "\n  ".join(more))
     lines += more
     if rc != 0:
         return rc, lines, None
@@ -445,19 +445,19 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
     if not help_lines:
         control_port_ids = check_portable.control_port_notice_ids(help_text)
         if not control_port_ids:
-            return 2, lines + ["[FAIL] README 的控制端口那一节要按这个 GUI 自己报的 notice 生成，"
-                               "可是 --help 里没有那一段 notices"], None
+            return 2, lines + ["[FAIL] the control-port section of the README has to be generated from the notices this GUI reports itself, "
+                               "but --help has no notices section"], None
         problems = common.control_port_notes_problems(control_port_ids)
         if problems:
             return 2, lines + problems, None
-        lines.append("[INFO] README 的控制端口那一节来自这个二进制自己的 --help：%s"
-                     % "、".join(control_port_ids))
+        lines.append("[INFO] the control-port section of the README comes from the --help of this binary itself: %s"
+                     % ", ".join(control_port_ids))
     for language in common.package_languages():
         actions, action_lines = check_portable.packaged_actions(stage, language)
         lines += action_lines
         if not actions:
-            return 2, lines + ["[FAIL] README 的 %s 语言版要按这个 GUI 自己报的 app_actions() 生成，"
-                               "可是读不到那份清单（上面点名了为什么）" % language], None
+            return 2, lines + ["[FAIL] the %s language copy of the README has to be generated from the app_actions() this GUI reports itself, "
+                               "but that listing cannot be read (the reason was named above)" % language], None
         problems = common.walkthrough_notes_problems([action["name"] for action in actions])
         if problems:
             return 2, lines + problems, None
@@ -467,9 +467,9 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
         readme_name = common.readme_name(language)
         with io.open(os.path.join(stage, readme_name), "w", encoding="utf-8", newline="\n") as handle:
             handle.write(readme)
-        lines.append("[INFO] licenses/Qt-SOURCE-OFFER.txt 与 %s 由脚本生成"
-                     "（语言 %s；README 的菜单那一节来自这个二进制自己的 %d 项 app_actions()，"
-                     "读它的时候点名了语言，不跟着构建机的区域走）"
+        lines.append("[INFO] licenses/Qt-SOURCE-OFFER.txt and %s are generated by the script"
+                     "(language %s; the menu section of the README comes from the %d app_actions() entries this binary reports itself, "
+                     "it names the language when reading it and does not follow the build machine region)"
                      % (readme_name, language, len(actions)))
     # ---- 7) 随包的文本文件收尾（渲染出来的那份文档 + 把每一条记进清单） ----
     #   ★ 渲染的输入是**刚构建出来的那个二进制**的 --api-json（不是手跑一次，也不是上一份产物）★。
@@ -502,7 +502,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
     for rel in sorted(components):
         full = os.path.join(stage, rel.replace("/", os.sep))
         if not os.path.isfile(full):
-            return 2, lines + ["[FAIL] 组装之后 %s 不在暂存目录里" % rel], None
+            return 2, lines + ["[FAIL] after the assemble %s is not in the staging directory" % rel], None
         files.append({"path": rel, "size": os.path.getsize(full),
                       "sha256": common.sha256_file(full), "component": components[rel]})
     commit, commit_time = git_info()
@@ -544,7 +544,7 @@ def assemble(stage, exe_dir, qt_root=None, verbose=True, stage_root=None):
         "source": {"commit": commit, "commit_time": commit_time},
     }
     common.write_json(os.path.join(stage, common.MANIFEST_NAME), manifest)
-    lines.append("[OK] 清单写好：%s（%d 个文件）" % (common.MANIFEST_NAME, len(files)))
+    lines.append("[OK] the manifest is written: %s (%d files)" % (common.MANIFEST_NAME, len(files)))
     return 0, lines, manifest
 
 
@@ -567,13 +567,13 @@ def run(stage_root, name, dist, stage_only=False, dumpbin=True):
     stage = os.path.join(stage_root, name)
     rc, lines, _manifest = check_portable.check_tree(stage, dumpbin=dumpbin)
     if rc != 0:
-        return rc, lines + ["[FAIL] 判据没过 ⇒ **不产出 zip**（残缺的包比没有包更坏）"]
+        return rc, lines + ["[FAIL] a criterion did not hold => **no zip is produced** (a broken package is worse than no package)"]
     zip_name = name + ".zip"
     zip_path = os.path.join(dist, zip_name)
     names = [name + "/" + rel for rel in common.walk_files(stage)]
     digest = common.write_zip(stage_root, zip_path, names)
-    lines.append("[OK] zip 打好：%s" % zip_path)
-    lines.append("[INFO]   %d 个条目，%d 字节，sha256=%s"
+    lines.append("[OK] the zip is built: %s" % zip_path)
+    lines.append("[INFO]   %d entries, %d bytes, sha256=%s"
                  % (len(names), os.path.getsize(zip_path), digest))
     if stage_only:
         return 0, lines
@@ -587,20 +587,20 @@ def run(stage_root, name, dist, stage_only=False, dumpbin=True):
     }
     info_path = os.path.join(dist, name + ".build-info.json")
     common.write_json(info_path, build_info)
-    lines.append("[OK] 构建信息（不进包）：%s" % info_path)
+    lines.append("[OK] the build info (not shipped in the package): %s" % info_path)
     return 0, lines
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="一条命令产出便携 zip（票 06/07/08）")
-    parser.add_argument("--exe-dir", default=None, help="便携构建的产物目录（默认 build/portable-build）")
-    parser.add_argument("--qt-root", default=None, help="Qt 安装根（默认 $MMDM_QT_ROOT > 自动候选）")
-    parser.add_argument("--stage-root", default=None, help="暂存根（默认 build/dist/stage）")
-    parser.add_argument("--dist", default=None, help="产物目录（默认 build/dist）")
-    parser.add_argument("--stage-only", action="store_true", help="只组装 + 判，不打 zip")
-    parser.add_argument("--from-stage", action="store_true", help="只判 + 打 zip（不重新组装）")
-    parser.add_argument("--no-dumpbin", action="store_true", help="跳过导入表闭包")
-    parser.add_argument("--print-info", action="store_true", help="把会用到的输入与判据打出来")
+    parser = argparse.ArgumentParser(description="produce the portable zip with one command (tickets 06/07/08)")
+    parser.add_argument("--exe-dir", default=None, help="the product directory of the portable build (default build/portable-build)")
+    parser.add_argument("--qt-root", default=None, help="the Qt install root (default $MMDM_QT_ROOT, then the automatic candidates)")
+    parser.add_argument("--stage-root", default=None, help="the staging root (default build/dist/stage)")
+    parser.add_argument("--dist", default=None, help="the product directory (default build/dist)")
+    parser.add_argument("--stage-only", action="store_true", help="only assemble and judge, do not build the zip")
+    parser.add_argument("--from-stage", action="store_true", help="only judge and build the zip (do not reassemble)")
+    parser.add_argument("--no-dumpbin", action="store_true", help="skip the import table closure")
+    parser.add_argument("--print-info", action="store_true", help="print the inputs and the criteria that will be used")
     args = parser.parse_args(argv)
 
     exe_dir = exe_dir_path(args.exe_dir)
@@ -611,15 +611,15 @@ def main(argv=None):
     version = common.project_version() or "0.0.0"
     name = package_name(version)
     if args.print_info:
-        print("[INFO] 包名：%s" % name)
-        print("[INFO] 版本：%s（顶层 CMakeLists.txt）" % version)
-        print("[INFO] exe 目录：%s" % exe_dir)
-        print("[INFO] 暂存根：%s" % stage_root)
-        print("[INFO] 产物目录：%s" % dist)
-        print("[INFO] Qt pin：%s（tools/verify_qt.py）" % verify_qt.QT_VERSION)
-        print("[INFO] CPython：随附 %s（事实），pin 系列 %s（tools/verify_python_pin.py）"
+        print("[INFO] package name: %s" % name)
+        print("[INFO] version: %s (top-level CMakeLists.txt)" % version)
+        print("[INFO] exe directory: %s" % exe_dir)
+        print("[INFO] staging root: %s" % stage_root)
+        print("[INFO] product directory: %s" % dist)
+        print("[INFO] Qt pin: %s (tools/verify_qt.py)" % verify_qt.QT_VERSION)
+        print("[INFO] CPython: shipped %s (a fact), pinned series %s (tools/verify_python_pin.py)"
               % (python_embed.SHIPPED_VERSION, python_embed.SERIES))
-        print("[INFO] 取回：mise run pack\"")
+        print("[INFO] fetch back with: mise run pack")
         return 0
     try:
         if args.from_stage:

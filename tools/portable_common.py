@@ -78,9 +78,9 @@ QT_PLUGIN_WHITELIST = (
 #: 交叉核对允许白名单比它多，但多出来的每一条都要在这里有理由 —— 否则红。
 QT_EXTRA = {
     "platforms/qoffscreen.dll":
-        "无头那条路要它：本仓 GUI 在 QT_QPA_PLATFORM 为空时自己设 offscreen（src/gui/main.cpp，"
-        "票 12 的决定），而票 09 的净化环境验收正是无头出图。windeployqt 只列默认平台的 qwindows.dll。"
-        "实测：不收它时这个包装出来**起不来**（Could not find the Qt platform plugin \"offscreen\"）。",
+        "the headless path needs it: this repository GUI sets offscreen itself when QT_QPA_PLATFORM is empty (src/gui/main.cpp, "
+        "the decision of ticket 12), and the sanitized-environment acceptance of ticket 09 is exactly headless rendering. windeployqt only lists qwindows.dll for the default platform. "
+        "Measured: without collecting it the package produced this way **will not start** (Could not find the Qt platform plugin \"offscreen\"）。",
 }
 
 #: windeployqt 会列出来、我们**明确不收**的东西 —— 每一条都要写清理由（否则下一个读的人只能猜）。
@@ -93,15 +93,15 @@ QT_EXTRA = {
 #: 把 PATH 收成只有 pin 的那一份 Qt 的 bin，于是清单与机器无关。
 QT_DROPPED = {
     "dxcompiler.dll":
-        "它**不是 pin 的那一份 Qt 带出来的**（本机 $QT/bin 里没有它；windeployqt 是在 PATH 上的"
-        "另一份 Qt / Windows SDK 里找到它的），而且 pin 的那一份安装里也取不到；实测 Qt6Gui 只从"
-        "系统导入 d3d11/dxgi/dx12，没有独立的 RHI 插件。缺它到底行不行由净化环境里的**出图**来判"
-        "（票 03 / 09），不靠推理。按名字留着是因为 windeployqt 在某些环境下仍会列它 —— 那一刻"
-        "它得有去处，否则打包红（它不再出现也不影响：工具的 PATH 已经固定）。",
+        "it does **not** come from the pinned Qt (it is not in $QT/bin on this machine; windeployqt found it on the PATH in "
+        "another Qt / in the Windows SDK), and it cannot be obtained from the pinned install either; measured, Qt6Gui only imports "
+        "d3d11/dxgi/dx12 from the system and there is no standalone RHI plugin. Whether its absence is acceptable is judged by the "
+        "**rendering** in the sanitized environment (tickets 03 / 09), not by reasoning. It is kept by name because windeployqt may still list it under some environments -- and at that moment "
+        "it has to have a destination, otherwise packaging goes red (it no longer showing up does not matter: the tool PATH is pinned).",
     "sqldrivers/":
-        "我们用不到 Qt SQL：白名单之外，整目录不收（体积与攻击面都省了）。",
+        "we do not need Qt SQL: outside the whitelist, the whole directory is not collected (that saves both size and attack surface).",
     "translations/":
-        "不收（白名单之外）：Qt 安装里连 catalogs.json 都没有，windeployqt 自己也在 WARN。",
+        "not collected (outside the whitelist): the Qt install does not even have catalogs.json and windeployqt WARNs about it itself.",
 }
 
 #: 包里**绝不许**出现的 Qt 文件/目录（白名单之外 + debug 构建的产物）。
@@ -210,7 +210,7 @@ def catalog_languages(catalog_path=None):
     path = catalog_path or os.path.join(REPO_ROOT, I18N_CATALOG_REL.replace("/", os.sep))
     if not os.path.isfile(path):
         raise ValueError(
-            "语言目录不在：%s —— 它的语言列是「包里该有哪几种语言」的唯一来源，不能猜"
+            "the language catalog is not there: %s -- its language column is the only source of which languages the package should have, it cannot be guessed"
             "(without it only one language would be rendered, while the user picks by their region): it is in the repository, "
             "git show master:%s"
             % (path, I18N_CATALOG_REL))
@@ -223,17 +223,17 @@ def catalog_languages(catalog_path=None):
             continue
         fields = row.split(chr(9))
         if len(fields) != 3 or not fields[1].strip():
-            problems.append("第 %d 行：拿到 %d 个 TAB 分隔的字段（期望 3：key<TAB>lang<TAB>text），%r"
+            problems.append("line %d: got %d TAB separated fields (expected 3: key<TAB>lang<TAB>text), %r"
                             % (number, len(fields), row[:60]))
             continue
         language = fields[1].strip()
         if language not in order:
             order.append(language)
     if problems:
-        raise ValueError("语言目录 %s 的形状与它自己声明的不一致：%s"
-                         % (path, "；".join(problems)))
+        raise ValueError("the shape of the language catalog %s does not match what it declares itself: %s"
+                         % (path, "; ".join(problems)))
     if not order:
-        raise ValueError("语言目录 %s 里一条数据行都没有（它声明了形状却没给内容）" % path)
+        raise ValueError("the language catalog %s holds not a single data line (it declares the shape but gives no content)" % path)
     return tuple(order)
 
 
@@ -268,7 +268,7 @@ def render_env(language, extra=None):
     正是要消灭的那件事（所以这里宁可抛，也不替调用方猜一种）。extra 仍可覆盖（判据要能故意造别的）。
     """
     if not str(language or "").strip():
-        raise ValueError("render_env() 必须点名语言：一次渲染只出一份语言，不点名就会跟着构建机的区域走")
+        raise ValueError("render_env() has to name the language: one render produces one language, and without naming it it follows the build machine region")
     values = {I18N_LANGUAGE_ENV: str(language)}
     values.update(extra or {})
     return purified_env(values)
@@ -282,16 +282,16 @@ def render_env(language, extra=None):
 PACKAGE_TEXT_FILES = (
     dict(path=api_doc.API_DOC_PATH, origin="generated:" + api_doc.GENERATED_API_JSON_DOC,
          component="docs",
-         why="包里那份 Python API 文档：注册表的机器可读出口（mmdm --api-json）的渲染结果 —— 模块表面"
-             "（两个入口、四种拒绝与退出码语义）与**每个可见算子一节**。用户解压就能读到，不必上网找。"),
+         why="the Python API document inside the package: the rendered result of the machine-readable exit of the registry (mmdm --api-json) -- the module surface"
+             "(two entry points, the four refusals and the exit-code semantics) plus **one section per visible operator**. A user can read it right after unpacking, without going online."),
 ) + (
     dict(path=I18N_CATALOG_REL, origin="repo:" + I18N_CATALOG_REL, component="app",
-         why="界面文案目录：tr() 按 <exe 目录>/i18n/catalog.tsv 找它，包里每一种语言的文案都在这一份"
-             "里（运行期按用户的区域挑）；不带它窗口里每个菜单项都变成 key —— 比不带更糟。"),
+         why="the interface text catalog: tr() looks for it at <exe dir>/i18n/catalog.tsv, and the text of every language in the package lives in that one file"
+             "(at run time the user region picks from it); without it every menu item in the window becomes a key -- worse than not shipping it."),
 ) + tuple(
     dict(path=readme_name(language), origin="generated:readme", component="app",
-         why="README 的 %s 语言版：界面文案按语言分文件，读者按自己的区域选一份"
-             "（那一节的名字来自包里那个二进制用这一种语言自己报的菜单清单，所以逐字相同）。" % language)
+         why="the %s language copy of the README: the interface text is split per language and the reader picks the one for their region"
+             "(the names in that section come from the menu listing the packaged binary reports itself in that language, so they are verbatim identical)." % language)
     for language in package_languages())
 
 def text_file_top(rel):
@@ -317,12 +317,12 @@ def text_file_problems(present):
     problems = []
     for entry in PACKAGE_TEXT_FILES:
         if not str(entry.get("why") or "").strip():
-            problems.append("[FAIL] 部署白名单里的 %s 没有理由（每一条都要说清它凭什么进包）" % entry["path"])
+            problems.append("[FAIL] the deployment whitelist entry %s has no reason (every entry has to say why it earns a place in the package)" % entry["path"])
     for rel in sorted(listed - present):
-        problems.append("[FAIL] 部署白名单里有 %s，包里却没有它（清单与白名单必须同时改）" % rel)
+        problems.append("[FAIL] the deployment whitelist lists %s and the package does not have it (the manifest and the whitelist have to change together)" % rel)
     for rel in sorted(present - listed):
-        problems.append("[FAIL] 包里有 %s，部署白名单里没有它（多出来的东西也要说得出理由："
-                         "tools/portable_common.py 的 PACKAGE_TEXT_FILES 要跟上）" % rel)
+        problems.append("[FAIL] the package has %s and the deployment whitelist does not list it (an extra thing also has to have a reason: "
+                         "tools/portable_common.py PACKAGE_TEXT_FILES has to follow)" % rel)
     return problems
 
 
@@ -392,7 +392,7 @@ def exe_version_line(exe, timeout=120):
         proc = subprocess.run([exe, "--version"], capture_output=True, text=True,
                               encoding="utf-8", errors="replace", timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
-        return None, "跑不动 %s：%s" % (exe, exc)
+        return None, "cannot run %s: %s" % (exe, exc)
     blob = (proc.stdout or "") + (proc.stderr or "")
     found = EXE_VERSION_RE.search(blob)
     return (found.group(1) if found else None), blob
@@ -449,7 +449,7 @@ def scan_for_machine_paths(tree, needles):
             with open(full, "rb") as handle:
                 data = handle.read()
         except OSError as exc:
-            hits.append({"path": rel, "needle": "（读不了：%s）" % exc, "offset": -1, "context": ""})
+            hits.append({"path": rel, "needle": "(unreadable: %s)" % exc, "offset": -1, "context": ""})
             continue
         for needle, pattern in encoded:
             offset = data.find(pattern)
@@ -486,7 +486,7 @@ def dumpbin_candidates(root=REPO_ROOT):
     found = []
     declared = os.environ.get(DUMPBIN_ENV)
     if declared:
-        found.append(("$%s（显式指定）" % DUMPBIN_ENV, declared))
+        found.append(("$%s (given explicitly)" % DUMPBIN_ENV, declared))
     cache = os.path.join(root, "build", "CMakeCache.txt")
     compiler = None
     if os.path.isfile(cache):
@@ -496,7 +496,7 @@ def dumpbin_candidates(root=REPO_ROOT):
                     compiler = line.split("=", 1)[1].strip()
                     break
     if compiler:
-        found.append(("build/CMakeCache.txt 的 CMAKE_CXX_COMPILER 同目录",
+        found.append(("the directory of CMAKE_CXX_COMPILER in build/CMakeCache.txt",
                       os.path.join(os.path.dirname(compiler), "dumpbin.exe")))
     base = r"C:\Program Files\Microsoft Visual Studio"
     for edition in ("18", "17", "2022", "Community", "Professional", "Enterprise", "BuildTools"):
@@ -530,7 +530,7 @@ def dumpbin_dependents(dumpbin, path, timeout=180):
                               capture_output=True, text=True, encoding="utf-8", errors="replace",
                               timeout=timeout)
     except (OSError, subprocess.SubprocessError) as exc:
-        return [], "跑不动 dumpbin：%s" % exc
+        return [], "cannot run dumpbin: %s" % exc
     blob = (proc.stdout or "") + (proc.stderr or "")
     modules = [match.group(1) for match in DEPENDENTS_RE.finditer(blob)]
     return modules, blob
@@ -602,7 +602,7 @@ def work_dir_outside(*excluded):
             probe = tempfile.mkdtemp(prefix="mmdm-work-probe-", dir=base)
             os.rmdir(probe)
         except OSError as exc:
-            tried.append("    在那里建过一次目录再删掉：失败（%s）" % exc)
+            tried.append("    creating a directory there and deleting it again: failed (%s)" % exc)
             continue
         return tempfile.mkdtemp(prefix="mmdm-portable-work-", dir=base), tried
     return None, tried
@@ -677,10 +677,10 @@ def walkthrough_notes_problems(action_names):
     known = set(action_names)
     lines = []
     for name in sorted(name for name in known if name not in WALKTHROUGH_NOTES):
-        lines.append("[FAIL] README 的那一节里没有 %s 的一句人话（菜单里刚多了一项 ⇒ "
-                     "tools/portable_common.py 的 WALKTHROUGH_NOTES 要跟上）" % name)
+        lines.append("[FAIL] that README section has no plain sentence for %s (the menu just gained an entry => "
+                     "tools/portable_common.py WALKTHROUGH_NOTES has to follow)" % name)
     for name in sorted(name for name in WALKTHROUGH_NOTES if name not in known):
-        lines.append("[FAIL] WALKTHROUGH_NOTES 里有 %s，可是动作清单里没有它（这一项被删了？）"
+        lines.append("[FAIL] WALKTHROUGH_NOTES has %s but the action listing does not (was that entry removed?)"
                      % name)
     return lines
 
@@ -754,8 +754,8 @@ def control_port_notes_problems(ids):
     lines = []
     for name in ids:
         if not str(CONTROL_PORT_NOTES.get(name, "")).strip():
-            lines.append("[FAIL] README 的控制端口那一节没有 %s 的一句人话（那个二进制自己报了这一条 ⇒ "
-                         "读者该看到它）" % name)
+            lines.append("[FAIL] the control-port section of the README has no plain sentence for %s (that binary reports this entry itself => "
+                         "the reader should see it)" % name)
     return lines
 
 
@@ -788,7 +788,7 @@ def readme_control_port_ids(text):
         item = line[len(CONTROL_PORT_PREFIX):]
         name, separator, note = item.partition(CONTROL_PORT_SEPARATOR)
         if not separator or not note.strip():
-            raise AssertionError("README 的控制端口那一节有一行不是 \"  - <id> —— <人话>\"：%r" % line)
+            raise AssertionError("a line of the control-port section of the README is not \"  - <id> -- <plain sentence>\": %r" % line)
         found.append(name)
     return found
 
