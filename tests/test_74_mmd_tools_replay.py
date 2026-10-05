@@ -110,10 +110,13 @@ BLENDER_ENV = "MMDM_BLENDER_EXE"
 CORRUPT_ENV = "MMDM_T74_CORRUPT"
 BLENDER_PAGE = "https://www.blender.org/download/"
 MMD_TOOLS_PAGE = "https://extensions.blender.org/add-ons/mmd-tools/"
-FETCH_COMMAND = ('取回命令：装 Blender = winget install --id BlenderFoundation.Blender（或 %s 下安装器）；'
-                 '装 mmd_tools = "<blender.exe>" --command extension install -s -e mmd_tools'
-                 '（不行就 %s 下 zip，在 Preferences -> Get Extensions 里从磁盘装）；'
-                 '装好后 set %s=<...>\\blender.exe' % (BLENDER_PAGE, MMD_TOOLS_PAGE, BLENDER_ENV))
+FETCH_COMMAND = ('fetch command: install Blender = winget install --id BlenderFoundation.Blender'
+                 ' (or the installer under %s); '
+                 'install mmd_tools = "<blender.exe>" --command extension install -s -e mmd_tools'
+                 ' (if that fails, take the zip under %s and install it from disk in'
+                 ' Preferences -> Get Extensions); '
+                 'afterwards set %s=<...>\\blender.exe'
+                 % (BLENDER_PAGE, MMD_TOOLS_PAGE, BLENDER_ENV))
 
 START, END = 0, 30
 FRAMES = END - START + 1
@@ -157,7 +160,7 @@ def version_key(path):
 def path_candidates():
     """PATH 上的 blender：本仓的手工通道也是按名字调它，谁配的 PATH 谁负责选版本。"""
     found = shutil.which("blender")
-    return [("PATH 上的 blender（$PATH）", os.path.abspath(found))] if found else []
+    return [("blender on $PATH", os.path.abspath(found))] if found else []
 
 
 def install_candidates():
@@ -205,7 +208,7 @@ def consumer_candidates(explicit=None):
     """
     declared = explicit_path(explicit)
     if declared is not None:
-        return [("$%s（显式输入）" % BLENDER_ENV, declared)]
+        return [("$%s (explicit input)" % BLENDER_ENV, declared)]
     out, seen = [], set()
     for label, path in path_candidates() + install_candidates():
         if os.path.normcase(path) in seen:
@@ -231,7 +234,7 @@ def candidate_census(explicit=None):
     out = []
     declared = explicit_path(explicit)
     if declared is not None:
-        out.append(("$%s（显式输入）" % BLENDER_ENV, declared))
+        out.append(("$%s (explicit input)" % BLENDER_ENV, declared))
     return out + path_candidates() + install_candidates()
 
 
@@ -249,8 +252,9 @@ class MmToolsUnavailable(Exception):
 
 
 #: 自动查找的两个来源（理由里要说清"找过哪里"，哪怕这一轮一个候选都没枚举出来）。
-SEARCH_SOURCES = ("$PATH 上的 blender 名字",
-                  "$ProgramFiles / $ProgramW6432 / $ProgramFiles(x86) / $LOCALAPPDATA 下的 Blender Foundation")
+SEARCH_SOURCES = ("the blender name on $PATH",
+                  "Blender Foundation under $ProgramFiles / $ProgramW6432 / $ProgramFiles(x86)"
+                  " / $LOCALAPPDATA")
 
 
 def explicit_unusable_reason(value, why):
@@ -261,7 +265,7 @@ def explicit_unusable_reason(value, why):
     显式指定是权威，指错了是红，既不回落也不跳过）。
     """
     why = why.strip()
-    stripped = why.replace(FETCH_COMMAND, "").rstrip("。； ").strip()
+    stripped = why.replace(FETCH_COMMAND, "").rstrip(".; ").strip()
     why = stripped or why
     return ("$%s=%s explicitly names Blender, but it is not a usable blender.exe: %s. "
             "**an explicit value is authoritative: this one does not fall back** to any automatic candidate -- so this is red: it neither swaps in another copy and carries on, nor is it a skip. "
@@ -647,16 +651,17 @@ def row_of(comparison, bone, frame):
 
 
 def red_summary(comparison, limit=6):
-    lines = ["超差 %d 条（口径 %.1e）；最坏形变偏差 %.3e（%s @ 帧 %d）；最坏位置偏差 %.3e（%s @ 帧 %d）"
+    lines = ["%d samples out of tolerance (criterion %.1e); worst deformation deviation %.3e (%s @ frame %d); "
+             "worst position deviation %.3e (%s @ frame %d)"
              % (len(comparison["over"]), comparison["tol"],
                 comparison["worst"]["deviation"], comparison["worst"]["bone"], comparison["worst"]["frame"],
                 comparison["worst_position"]["position"], comparison["worst_position"]["bone"],
                 comparison["worst_position"]["frame"])]
     for row in comparison["over"][:limit]:
-        lines.append("   %s @ 帧 %d -> 形变 %.3e / 位置 %.3e"
+        lines.append("   %s @ frame %d -> deformation %.3e / position %.3e"
                      % (row["bone"], row["frame"], row["deviation"], row["position"]))
     if len(comparison["over"]) > limit:
-        lines.append("   ...（还有 %d 条）" % (len(comparison["over"]) - limit))
+        lines.append("   ... (%d more)" % (len(comparison["over"]) - limit))
     return "\n".join(lines)
 
 
@@ -697,7 +702,7 @@ class MmdToolsReplayTest(unittest.TestCase):
         tried = 0
         for label, path in consumer_candidates():
             if not os.path.isfile(path):
-                notes.append("%s -> %s（不存在）" % (label, path))
+                notes.append("%s -> %s (not there)" % (label, path))
                 continue
             tried += 1
             tag = "consumer-%d" % tried
@@ -788,12 +793,13 @@ class MmdToolsReplayTest(unittest.TestCase):
     def test_mmd_tools_replays_the_baked_product_frame_by_frame(self):
         """正控：那份含物理的产物在 mmd_tools 里逐帧重放 == 这次 bake 自己算的那一份。"""
         comparison = self.__class__.good
-        note = "正控：含物理的产物逐帧重放"
+        note = "positive control: the product that carries physics is replayed frame by frame"
         negative = os.environ.get(CORRUPT_ENV)
         if negative:
             bad = self.__class__.red_run()
             comparison = bad["replay"]
-            note = ("负控 $%s=%s：产物里 (骨=%s, 帧=%d) 这一键被挪了 %s MMD 单位 ⇒ **这一条必须红**"
+            note = ("negative control $%s=%s: the key (bone=%s, frame=%d) in the product was moved by %s MMD "
+                    "units => **this one has to go red**"
                     % (CORRUPT_ENV, negative, bad["bone"], bad["frame"], CORRUPTION_MMD_UNITS))
         self.evidence(comparison, note)
         ours_bones, ours_frames = ground_truth_census(self.__class__.product["truth"])
@@ -843,8 +849,9 @@ class MmdToolsReplayTest(unittest.TestCase):
         """
         tag = os.environ.get(NO_PHYSICS_ENV)
         product = self.__class__.fk_product if tag else self.__class__.product
-        note = ("控制臂 $%s=%s：把 **--physics off 的产物**当成被判产物 ⇒ 这一条**必须红**"
-                % (NO_PHYSICS_ENV, tag) if tag else "正控：被判的是含物理的那份产物")
+        note = ("control arm $%s=%s: the **product of --physics off** is taken as the judged product "
+                "=> this one **has to go red**"
+                % (NO_PHYSICS_ENV, tag) if tag else "positive control: the judged one is the product that carries physics")
         physics = product_physics_evidence(product["vmd"], self.__class__.fk_product["vmd"])
         replayed = run_bake(self.__class__.model, product["vmd"],
                             os.path.join(self.__class__.work, "replay-physics-keys"), "off")
@@ -922,7 +929,8 @@ class MmdToolsReplayTest(unittest.TestCase):
         bad = self.__class__.red_run()
         bone, frame = bad["bone"], bad["frame"]
         comparison = bad["replay"]
-        self.evidence(comparison, "反证：产物 (骨=%s, 帧=%d) 这一键的位置被挪了 %s MMD 单位（其余一个字节没动）"
+        self.evidence(comparison, "counter-evidence: the position of the key (bone=%s, frame=%d) in the product "
+                      "was moved by %s MMD units (not one other byte was touched)"
                       % (bone, frame, CORRUPTION_MMD_UNITS))
         clean = row_of(good, bone, frame)
         self.assertLessEqual(clean["deviation"], comparison["tol"],
@@ -1026,7 +1034,9 @@ class BlenderIsAnInputNotAPrerequisiteTest(unittest.TestCase):
             self.assertEqual(blender_path(), mine, "the one given explicitly is the one that gets used")
             self.assertEqual(require_blender(), mine, "an explicitly given existing file has to be used (no guessing at something else)")
         with mock.patch.dict(os.environ, {BLENDER_ENV: os.path.dirname(mine)}):
-            self.assertEqual(blender_path(), mine, "pointing at an install directory has to be accepted too (<dir>\\blender.exe）")
+            self.assertEqual(blender_path(), mine,
+                             "pointing at an install directory has to be accepted too "
+                             "(<dir>\\blender.exe)")
         print("[t74] explicit input is authoritative: $%s=%s is adopted as given (a directory shape is accepted too)" % (BLENDER_ENV, mine))
 
     def test_the_extension_arm_names_every_extension_directory_and_the_fetch_command(self):
