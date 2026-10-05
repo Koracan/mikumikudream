@@ -24,7 +24,7 @@ TMP = os.path.join(ROOT, "build", "test-tmp", "t15-timeline")
 
 CLI_ENV = "MMDM_CLI_EXE"
 FETCH_QT = 'mise run fetch_qt'
-BUILD = 'set MMDM_QT_ROOT=<Qt 安装根> && mise run build'
+BUILD = 'set MMDM_QT_ROOT=<Qt install root> && mise run build'
 
 SCHEMA = "mmdm_gui.timeline.dump/1"
 INJECT_ENV = ("MMDM_TIMELINE_CACHE_CORRUPT", "MMDM_TIMELINE_TIME_BASE", "MMDM_TIMELINE_WRITE_EDIT")
@@ -44,9 +44,9 @@ def cli_exe_candidates():
     explicit = os.environ.get(CLI_ENV)
     candidates = []
     if explicit:
-        candidates.append((explicit, "$%s（显式指定）" % CLI_ENV, True))
+        candidates.append((explicit, "$%s (named explicitly)" % CLI_ENV, True))
     candidates.append((os.path.join(ROOT, "build", "mmdm.exe"),
-                       "<树根>/build/mmdm.exe（mise run build 的产物）", False))
+                       "<tree root>/build/mmdm.exe (the product of mise run build)", False))
     return candidates
 
 
@@ -62,11 +62,11 @@ def resolve_cli_exe():
                 % (CLI_ENV, path, "\n".join("  %d) %s -> %s" % (i + 1, p, n)
                                           for i, (p, n, _e) in enumerate(candidates))))
     raise unittest.SkipTest(
-        "缺 %s（时间轴的骨/顶点指纹必须与**既有** CLI 出口 dump_bones 对账，所以这条用例要它）。\n"
-        "     找过的候选（按顺序）：\n%s\n"
-        "     怎么补：%s  然后 %s"
+        "%s is missing (the bone/vertex fingerprints of the timeline have to be reconciled against the **existing** CLI exit dump_bones, so this case needs it).\n"
+        "     candidates looked at (in order):\n%s\n"
+        "     how to get it: %s  then %s"
         % (os.path.join(ROOT, "build", "mmdm.exe"),
-           "\n".join("       %d) %s -> %s（%s）" % (i + 1, p, "存在" if os.path.isfile(p) else "不存在", n)
+           "\n".join("       %d) %s -> %s (%s)" % (i + 1, p, "present" if os.path.isfile(p) else "absent", n)
                      for i, (p, n, _e) in enumerate(candidates)), BUILD, FETCH_QT))
 
 
@@ -75,7 +75,7 @@ def run_gui(*argv, **kwargs):
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
     if kwargs:
-        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_gui got surplus keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -97,7 +97,7 @@ def run_gui(*argv, **kwargs):
 def run_cli(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 900)
     if kwargs:
-        raise TypeError("run_cli 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_cli got surplus keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -114,7 +114,7 @@ def timeline_dump(name, *argv, **kwargs):
     full.extend(argv)
     proc = run_gui(*full, env=kwargs.pop("env", None), timeout=kwargs.pop("timeout", 900))
     if kwargs:
-        raise TypeError("timeline_dump 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("timeline_dump got surplus keyword arguments: %r" % (kwargs,))
     data = None
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
@@ -280,7 +280,7 @@ class ScrubInvarianceTest(unittest.TestCase):
         play_fp = frames_of(play, target)
         jump_fp = frames_of(jump, target)
         back_fp = frames_of(back, target)
-        detail = ("顺序播放 fingerprint=%s\n直接跳转 fingerprint=%s\n先跳后回 fingerprint=%s"
+        detail = ("sequential playback fingerprint=%s\ndirect seek fingerprint=%s\nseek forward then back fingerprint=%s"
                   % (play_fp["fingerprint"], jump_fp["fingerprint"], back_fp["fingerprint"]))
         self.assertEqual(play_fp, jump_fp, "sequential playback and a direct seek are not bit-for-bit identical: \n " + detail)
         self.assertEqual(play_fp, back_fp, "seek forward and back and a direct seek are not bit-for-bit identical: \n " + detail)
@@ -343,7 +343,7 @@ class ScrubInvarianceTest(unittest.TestCase):
         判的正是「默认预滚在每一次重放里都被原样重跑」。世界从建模静置态起跑、缓动到起始帧的姿态再
         保持一段，这段初始化少跑一步，回溯与跳转就会得到另一个世界。
         """
-        profile = "profiles/stable.json（默认，无覆写）"
+        profile = "profiles/stable.json (the default, no override)"
         target = 8
         proc_play, play = timeline_dump("preroll-play", "--play", "0-%d" % target)
         proc_off, uncached = timeline_dump("preroll-play-nocache",
@@ -374,8 +374,8 @@ class ScrubInvarianceTest(unittest.TestCase):
         self.assertNotEqual(frames_of(play, 0), frames_of(plain, 0),
                             "frame 0 is bit-for-bit identical with the preroll on and with it off => the preroll did not "
                             "get onto this path")
-        print("[T15] 预滚（%s）四条路：帧 %d 的 fingerprint = %s（顺序播放/关缓存/跳转/回溯 相同）；"
-              "第 0 帧 默认预滚 %s vs 关闭 %s"
+        print("[T15] the preroll (%s) on four paths: the fingerprint of frame %d = %s (sequential playback / cache off / seek / scrub back are the same); "
+              "at frame 0 the default preroll %s vs preroll off %s"
               % (profile, target, play_fp["fingerprint"], play_fp["fingerprint"],
                  frames_of(plain, 0)["fingerprint"]))
 
