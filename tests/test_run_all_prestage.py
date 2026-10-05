@@ -14,6 +14,9 @@ import run_all_harness as harness  # noqa: E402
 
 PYTHON = sys.executable
 
+#: 每个模块落**自己那一份**文件：一个写入者一个文件，并发下不会丢行。
+#: （曾经是往同一个 ran.txt 追加行 —— 那是拿"共享文件的追加"当并发计数器，
+#:  -j 4 下真的丢过行，判据以 6 != 7 红过一次。见 docs/agents/test-disciplines.md §1.4。）
 MARKING_MODULE = '''import os
 import unittest
 
@@ -22,8 +25,9 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 class MarkingTest(unittest.TestCase):
     def test_ran(self):
-        with open(os.path.join(REPO, "ran.txt"), "a", encoding="utf-8") as handle:
-            handle.write(os.path.basename(__file__) + chr(10))
+        name = os.path.basename(__file__)
+        with open(os.path.join(REPO, "ran-" + name + ".txt"), "w", encoding="utf-8") as handle:
+            handle.write(name + chr(10))
         self.assertTrue(True)
 '''
 
@@ -31,7 +35,7 @@ FAKE_PACK = '''import os
 import sys
 
 REPO = os.path.dirname(os.path.abspath(__file__))
-with open(os.path.join(REPO, "pack-invocations.txt"), "a", encoding="utf-8") as handle:
+with open(os.path.join(REPO, "pack-invocation-%d.txt" % os.getpid()), "w", encoding="utf-8") as handle:
     handle.write("%d" % os.getpid() + chr(10))
 print("[FAKE-PACK] staged")
 sys.exit(0)
@@ -41,7 +45,7 @@ FAKE_PACK_FAIL = '''import os
 import sys
 
 REPO = os.path.dirname(os.path.abspath(__file__))
-with open(os.path.join(REPO, "pack-invocations.txt"), "a", encoding="utf-8") as handle:
+with open(os.path.join(REPO, "pack-invocation-%d.txt" % os.getpid()), "w", encoding="utf-8") as handle:
     handle.write("fail" + chr(10))
 print("[FAKE-PACK] boom: the fake packaging script fails on purpose")
 sys.exit(7)
@@ -67,19 +71,16 @@ def write_script(repo, name, text):
 
 
 def invocations(repo):
-    path = os.path.join(repo, "pack-invocations.txt")
-    if not os.path.isfile(path):
-        return []
-    with open(path, "r", encoding="utf-8") as handle:
-        return [line for line in handle.read().splitlines() if line.strip()]
+    """打包脚本被调了几次 —— 按**文件个数**数，不按共享文件里的行数（一行一个写入者）。"""
+    return sorted(os.path.basename(p) for p in glob.glob(os.path.join(repo, "pack-invocation-*.txt")))
 
 
 def ran_modules(repo):
-    path = os.path.join(repo, "ran.txt")
-    if not os.path.isfile(path):
-        return []
-    with open(path, "r", encoding="utf-8") as handle:
-        return [line for line in handle.read().splitlines() if line.strip()]
+    """自己跑过的那几个消费模块 —— 同样是**一个模块一份文件**，并发下不会丢。"""
+    names = []
+    for path in glob.glob(os.path.join(repo, "ran-*.txt")):
+        names.append(os.path.basename(path)[len("ran-"):-len(".txt")])
+    return sorted(names)
 
 
 class PackagingHappensOnceTest(unittest.TestCase):
