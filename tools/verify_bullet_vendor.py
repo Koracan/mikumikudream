@@ -139,7 +139,7 @@ def main(argv):
         print("  ! " + p)
     if len(problems) > MAX_DIFF_LINES:
         print("  ! ... and %d more" % (len(problems) - MAX_DIFF_LINES))
-    print("VERDICT : %s" % ("byte-for-byte identical, no patches" if not problems else "%d mismatch(es)" % len(problems)))
+    print("VERDICT : %s" % ("byte for byte identical, no patch" if not problems else "%d mismatches" % len(problems)))
     print("%s reference source %s (sha256 %s)" % ("[OK]" if not problems else "[FAIL]", tgz_path, actual_sha))
     return 1 if problems else 0
 

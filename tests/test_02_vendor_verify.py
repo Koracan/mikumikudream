@@ -74,9 +74,9 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
         proc = run_script(NANOEM)
         out = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, out)
-        self.assertIn("VERDICT : byte-for-byte identical", out)
+        self.assertIn("VERDICT : byte for byte identical", out)
         self.assertIn("[OK] reference source", out)
-        self.assertIn("files   : archive verified", out)
+        self.assertIn("files   : archive checked", out)
         self.assertIn("30acffaa29f5d2eb9e997d69418f2e4b97b5894f", out)
 
     def test_bullet_verify_is_green_and_prints_the_measured_sha256(self):
@@ -84,7 +84,7 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
         proc = run_script(BULLET)
         out = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, out)
-        self.assertIn("VERDICT : byte-for-byte identical, no patches", out)
+        self.assertIn("VERDICT : byte for byte identical, no patch", out)
         self.assertIn("[OK] reference source", out)
         found = re.search(r"sha256  : ([0-9a-f]{64}) \(pin ([0-9a-f]{64})\)", out)
         self.assertTrue(found, "the measured sha256 has to be printed next to the pin:\n" + out)
@@ -128,7 +128,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         out = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "the sha256 does not match yet it went green:\n" + out)
         self.assertIn("tarball sha256 is not", out)
-        self.assertIn("mismatch(es)", out)
+        self.assertRegex(out, r"VERDICT : \d+ mismatches")
         self.assertIn("[FAIL]", out)
 
     def test_a_mutated_pin_makes_the_nanoem_script_red(self):
@@ -189,7 +189,7 @@ class VendorScriptsHaveFailingPathsTest(unittest.TestCase):
         out = proc.stdout + proc.stderr
         self.assertNotEqual(proc.returncode, 0, "one byte was changed yet it is still green:\n" + out)
         self.assertIn("DIFFER  vendor/nanoem/nanoem.h", out)
-        self.assertIn("VERDICT : 1 mismatch(es)", out)
+        self.assertIn("VERDICT : 1 mismatches", out)
 
 
 class VendorLocatorSkipContractTest(unittest.TestCase):

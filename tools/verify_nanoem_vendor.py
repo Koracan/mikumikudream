@@ -144,13 +144,13 @@ def main(argv):
     n_c = sum(1 for r in expected if r.endswith(".c"))
     print("upstream: %s @ %s" % (src_repo, NANOEM_SHA))
     print("vendor  : %s" % vendor)
-    print("files   : archive verified %d (of which .c %d) | disk %d" % (len(expected), n_c, len(on_disk)))
+    print("files   : archive checked %d (.c %d of them) | disk %d" % (len(expected), n_c, len(on_disk)))
     for line in problems[:MAX_DIFF_LINES]:
         print("  ! " + line)
     if len(problems) > MAX_DIFF_LINES:
         print("  ! ... and %d more" % (len(problems) - MAX_DIFF_LINES))
-    print("VERDICT : %s" % ("byte-for-byte identical (same as git archive %s)" % NANOEM_SHA[:16]
-                            if not problems else "%d mismatch(es)" % len(problems)))
+    print("VERDICT : %s" % ("byte for byte identical (same as git archive %s)" % NANOEM_SHA[:16]
+                            if not problems else "%d mismatches" % len(problems)))
     print("%s reference source %s @ %s" % ("[OK]" if not problems else "[FAIL]", src_repo, NANOEM_SHA[:16]))
     return 1 if problems else 0
 
