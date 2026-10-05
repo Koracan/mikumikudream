@@ -214,6 +214,28 @@ def run(repo, *args, **kwargs):
                           cwd=repo, env=env)
 
 
+def start(repo, *args, **kwargs):
+    """起一份**还没结束**的整跑（判据要的是「第二份撞上第一份」那一刻，所以不能等它跑完）。
+
+    环境与 run() 一模一样（假构建图那条 env 照样生效），所以两条缝读的是同一样东西。
+    """
+    env = dict(os.environ)
+    env.update(fake_ninja_env_from(repo))
+    env.update(kwargs.pop("env", None) or {})
+    return subprocess.Popen(runner_argv(repo, *args), stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                            errors="replace", cwd=repo, env=env)
+
+
+def finish(proc, timeout=900):
+    """等一份 start() 起来的整跑结束 -> (returncode, stdout, stderr)。
+
+    返回的是与 run() 同一种三元组，判据于是能用同一套读法看这两条缝。
+    """
+    stdout, stderr = proc.communicate(timeout=timeout)
+    return proc.returncode, stdout or "", stderr or ""
+
+
 def result_path(proc):
     for line in (proc.stdout or "").splitlines():
         if line.startswith("[FILE] "):
@@ -233,11 +255,16 @@ def stdout_lines(proc):
     return [line for line in (proc.stdout or "").splitlines() if line.strip()]
 
 
-def result_line(proc):
-    for line in stdout_lines(proc):
+def result_line_text(text):
+    """从**一段 stdout**里取 [RESULT] 那一行（start/finish 那条缝交回来的是文本，不是一个 proc）。"""
+    for line in (text or "").splitlines():
         if line.startswith("[RESULT] "):
             return line
     return ""
+
+
+def result_line(proc):
+    return result_line_text(proc.stdout if hasattr(proc, "stdout") else proc)
 
 
 def section_names(body):
