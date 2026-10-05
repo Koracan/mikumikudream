@@ -233,27 +233,28 @@ def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_m
     on = last_physics(on_proc)
     off = last_physics(off_proc)
     blob = "ON:\n%s\nOFF:\n%s" % (text_of(on_proc), text_of(off_proc))
-    test.assertIsNotNone(on, "默认那一跑没有 [PHYSICS] 行（探针没把物理状态交出来）：\n%s" % blob)
+    test.assertIsNotNone(on, "the default run has no [PHYSICS] line (the probe did not hand over the physics state): \n %s" % blob)
     test.assertIsNotNone(off, blob)
     test.assertEqual(on_proc.returncode, 0, blob)
     test.assertEqual(off_proc.returncode, 0, blob)
     test.assertEqual(on["profile"], DEFAULT_PROFILE,
-                     "窗口**默认**的会话 profile 不是 %r（默认跑物理那条要求）：%s"
+                     "the **default** profile of the window session is not %r (the run with physics on by default demands that): %s"
                      % (DEFAULT_PROFILE, on["raw"]))
     test.assertEqual(on["stepper"], "1",
-                     "默认会话没有物理步进器（profile=%s）：%s" % (on["profile"], on["raw"]))
-    test.assertNotEqual(on["origin"], "-", "默认会话没有把 profile 的来源交出来：%s" % on["raw"])
+                     "the default session has no physics stepper (profile=%s): %s" % (on["profile"], on["raw"]))
+    test.assertNotEqual(on["origin"], "-", "the default session did not hand over where the profile came from: %s" % on["raw"])
     test.assertEqual(off["profile"], "none", off["raw"])
-    test.assertEqual(off["stepper"], "0", "profile=none 的会话不该有步进器：%s" % off["raw"])
+    test.assertEqual(off["stepper"], "0", "a session with profile=none must not have a stepper: %s" % off["raw"])
     test.assertEqual(int(on["frame"]), frame, on["raw"])
     test.assertEqual(int(off["frame"]), frame, off["raw"])
     test.assertNotEqual(on["world_sha256"], off["world_sha256"],
-                        "物理开与关在**同一帧**的骨指纹一模一样 ⇒ 物理没有进到求值结果里：%s vs %s"
+                        "physics on and off give exactly the same bone fingerprints on the **same frame** => physics "
+                        "did not get into the evaluated result: %s vs %s"
                         % (on["raw"], off["raw"]))
     test.assertNotEqual(on["bone_sha256"], off["bone_sha256"], "%s vs %s" % (on["raw"], off["raw"]))
     rows_on, _ = read_bone_dump(dump_on)
     rows_off, _ = read_bone_dump(dump_off)
-    test.assertTrue(rows_on, "骨骼出口没有写出任何骨：%s" % dump_on)
+    test.assertTrue(rows_on, "the bone exit wrote out no bone at all: %s" % dump_on)
     test.assertEqual(set(rows_on), set(rows_off), "the two dumps hold different bone sets (the same-bone-set requirement)")
     test.assertEqual(len(rows_on), int(on["bones"]), "the bone count in the dump disagrees with what [PHYSICS] reports")
     deltas = bone_deltas(rows_on, rows_off)
@@ -267,30 +268,33 @@ def assert_preview_physics_runs(test, on_proc, off_proc, frame, min_units, min_m
           % (frame, len(deltas), worst["units"], worst["name"], worst["idx"], worst["degrees"],
              min_units, len(moved), min_units, margin, upper, MAX_UNITS_RATIO, scale))
     test.assertGreater(worst["units"], min_units,
-                       "物理开与关在**同一帧同一批骨**上的最大平移差只有 %.6f MMD 单位（阈值 %.3f）"
-                       "—— 物理没有真的动到可见的量级：%s" % (worst["units"], min_units, blob))
+                       "the largest translation difference between physics on and off on the **same frame and the "
+                       "same bones** is only %.6f MMD units (threshold %.3f) -- physics did not really move anything "
+                       "of a visible magnitude: %s" % (worst["units"], min_units, blob))
     test.assertGreaterEqual(len(moved), min_bones,
-                            "平移差超过阈值（%.3f MMD 单位）的骨只有 %d 根（要求 >= %d 根）—— "
-                            "这不是「一批骨在动」：%s"
+                            "bones whose translation difference is above the threshold of %.3f MMD units: only %d of "
+                            "them (>= %d required) -- that is not a batch of bones moving: %s"
                             % (min_units, len(moved), min_bones, blob))
     test.assertGreaterEqual(margin, min_margin,
-                            "余量只有 %.2f 倍（要求 >= %.1f 倍）：实测最大差 %.6f @ %s(#%d)，阈值 %.3f"
+                            "the margin is only %.2fx (>= %.1fx required): measured worst difference %.6f @ %s(#%d), threshold %.3f"
                             % (margin, min_margin, worst["units"], worst["name"], worst["idx"],
                                min_units))
     # 「物理动了它」与「物理把它甩到模型尺度之外」是两件事：只有下界的守卫在崩坏之后更绿
     # （差越大余量越漂亮），所以这里补上**上界**。上界来自资产：模型的骨架静置包围盒对角线。
     test.assertLessEqual(worst["units"], upper,
-                         "两跑的原始输出：\n%s\n物理开与关在同一帧同一批骨上的最大平移差 %.6f MMD 单位 "
-                         "@ %s(#%d) 超过了由模型自身尺度导出的上界 %.3f（= %.1f × 该模型的骨架静置"
-                         "包围盒对角线 %.3f，上界来自资产 %s）—— 这个量级不是「物理动了骨」，是物理"
-                         "把骨甩出了模型尺度（这是阈值上面的那条边界；下界仍然只要求 %.3f 单位，"
-                         "没有放宽）"
+                         "the raw output of the two runs: \n %s \n the largest translation difference between physics "
+                         "on and off on the same frame and the same bones is %.6f MMD units @ %s(#%d), above the upper "
+                         "bound %.3f derived from the model's own scale (= %.1f x the skeleton rest bounding-box "
+                         "diagonal %.3f of that model, the bound comes from asset %s) -- that magnitude is not physics "
+                         "moving bones, it is physics flinging bones out of the model scale (this is the bound above "
+                         "the threshold; the lower bound still only asks for %.3f units, it is not relaxed)"
                          % (blob, worst["units"], worst["name"], worst["idx"], upper, MAX_UNITS_RATIO,
                             scale, model_path, min_units))
     step_on = one_step(on_proc, 2)
     step_off = one_step(off_proc, 2)
     test.assertNotEqual(step_on["upload"], step_off["upload"],
-                        "物理开与关要上传的那批字节（蒙皮顶点）逐字节相同 ⇒ 画面根本不会变：\n%s" % blob)
+                        "the bytes (the skinned vertices) that physics on and off hand over are byte-for-byte "
+                        "identical => the picture cannot change: \n %s" % blob)
     return {"worst": worst, "deltas": deltas, "moved": moved, "margin": margin, "on": on, "off": off}
 
 
@@ -300,11 +304,11 @@ def assert_export_is_the_physics_one(test, gui_proc, product, cli_on_product, cl
     step = steps(gui_proc)[-1]
     test.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
     test.assertEqual(step["command"], "export_baked_vmd", step["raw"])
-    test.assertTrue(os.path.isfile(absolute(product)), "产物不在盘上：%s\n%s" % (product, blob))
+    test.assertTrue(os.path.isfile(absolute(product)), "the product is not on the disk: %s \n %s" % (product, blob))
     test.assertTrue(os.path.isfile(absolute(cli_on_product)),
-                    "CLI 的物理-on 产物不在盘上：%s" % cli_on_product)
+                    "the CLI product with physics on is not on the disk: %s" % cli_on_product)
     test.assertTrue(os.path.isfile(absolute(cli_off_product)),
-                    "CLI 的物理-off 产物不在盘上：%s" % cli_off_product)
+                    "the CLI product with physics off is not on the disk: %s" % cli_off_product)
     gui_sha = sha256_of(product)
     on_sha = sha256_of(cli_on_product)
     off_sha = sha256_of(cli_off_product)
@@ -317,15 +321,17 @@ def assert_export_is_the_physics_one(test, gui_proc, product, cli_on_product, cl
                      "profile='%s'" % os.path.join(ROOT, "profiles", "stable.json"),
                      "profile-sha256='%s'" % sha256_of("profiles/stable.json")):
         test.assertIn(expected, params,
-                      "交给算子的参数里没有 %s（导出必须按**会话的** profile/substeps 传参）：%s"
+                      "the arguments handed to the operator do not carry %s (the export has to pass the "
+                      "profile/substeps of the **session**): %s"
                       % (expected, params))
     test.assertEqual(gui_sha, on_sha,
-                     "★ 头号判据 ★：GUI 产物与 CLI（--physics on --profile stable --substeps 2）的产物"
-                     "**不是逐字节相同**：\n  GUI %s\n  CLI %s\n%s%s"
+                     "* the top criterion *: the product of the GUI and the product of the CLI (--physics on "
+                     "--profile stable --substeps 2) are **not byte-for-byte identical**: \n   GUI %s\n  CLI %s\n "
+                     "%s%s"
                      % (gui_sha, on_sha, note, blob))
     test.assertNotEqual(gui_sha, off_sha,
-                        "GUI 产物与 CLI 的 **--physics off** 产物逐字节相同 ⇒ 导出的那份根本没跑物理：\n"
-                        "  GUI %s\n  OFF %s\n%s" % (gui_sha, off_sha, note))
+                        "the product of the GUI is byte-for-byte identical to the product of the CLI with **--physics "
+                        "off** => the exported one did not run physics at all: \n  GUI %s\n  OFF %s\n %s" % (gui_sha, off_sha, note))
     test.assertRegex(gui_sha, SHA256)
     print("[T65] 导出：GUI %s == CLI(physics on, profile stable, substeps 2) %s；CLI(physics off) %s"
           % (gui_sha[:16], on_sha[:16], off_sha[:16]))
@@ -354,7 +360,8 @@ class RealAssetPreviewTest(unittest.TestCase):
                                                   self.dump_off, self.model)
         worst = measurement["worst"]
         self.assertGreater(worst["units"] / REAL_MIN_UNITS, REAL_MIN_MARGIN,
-                           "%s(#%d) 第 %d 帧的平移差 %.6f MMD 单位对阈值 %.3f 的余量不够：%s"
+                           "%s(#%d) on frame %d: the translation difference %.6f MMD units leaves too thin a margin "
+                           "against the threshold %.3f: %s"
                            % (worst["name"], worst["idx"], worst["frame"], worst["units"],
                               REAL_MIN_UNITS, self.blob))
 
@@ -419,7 +426,7 @@ class ExportIsThePhysicsOneTest(unittest.TestCase):
         blob = text_of(self.gui_off)
         self.assertEqual(self.gui_off.returncode, 0, blob)
         self.assertEqual(sha256_of(self.product_off), sha256_of(self.cli_off),
-                         "profile=none 的会话没有映射到 CLI 的 --physics off 那一份：\n%s" % blob)
+                         "a session with profile=none did not map onto the --physics off one of the CLI: \n %s" % blob)
         self.assertNotEqual(sha256_of(self.product_off), sha256_of(self.cli_on),
                             "the physics-off one equals the physics-on one (so this criterion spins on nothing)")
 
@@ -431,14 +438,15 @@ class TheSwitchIsVisibleTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         listed = physics_lines(proc)
-        self.assertEqual(len(listed), 4, "四条 op 要有四条 [PHYSICS] 行：\n%s" % blob)
+        self.assertEqual(len(listed), 4, "four ops have to give four [PHYSICS] lines: \n %s" % blob)
         self.assertEqual(listed[0]["profile"], DEFAULT_PROFILE, listed[0]["raw"])
         self.assertEqual(listed[0]["stepper"], "1", listed[0]["raw"])
         self.assertEqual(listed[2]["profile"], "none",
-                         "触发「物理预览」之后会话没有换成 none（开关没接上会话？）：%s" % listed[2]["raw"])
+                         "the session did not switch to none after triggering physics preview (is the switch not wired "
+                         "to the session?): %s" % listed[2]["raw"])
         self.assertEqual(listed[2]["stepper"], "0", listed[2]["raw"])
         self.assertEqual(listed[3]["profile"], DEFAULT_PROFILE,
-                         "再触发一次没有切回 %r：%s" % (DEFAULT_PROFILE, listed[3]["raw"]))
+                         "triggering it once more did not switch back to %r: %s" % (DEFAULT_PROFILE, listed[3]["raw"]))
         self.assertEqual(listed[3]["stepper"], "1", listed[3]["raw"])
         off_step = one_step(proc, 2)
         self.assertEqual(off_step["state_fields"]["profile"], "none", off_step["raw"])
@@ -481,7 +489,8 @@ class TheSwitchIsVisibleTest(unittest.TestCase):
         self.assertEqual(switched["state_fields"]["profile"], DEFAULT_PROFILE, switched["raw"])
         self.assertEqual(switched["state_fields"]["physics"], "on", switched["raw"])
         self.assertEqual(switched["state_fields"]["from_project"], "1",
-                         "切 profile 之后仍应是**从工程文件开的**那个会话：%s" % switched["raw"])
+                         "after switching the profile it should still be the session **opened from the project file**: "
+                         "%s" % switched["raw"])
         self.assertEqual(last_physics(proc)["stepper"], "1", blob)
 
     def test_the_view_item_is_named_and_checkable(self):
@@ -489,7 +498,7 @@ class TheSwitchIsVisibleTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 0, blob)
         candidate = [line for line in proc.stdout.splitlines() if "mmdm_action_view_physics" in line]
-        self.assertTrue(candidate, "动作清单里没有「物理预览」那一项：\n%s" % blob)
+        self.assertTrue(candidate, "the motion list has no physics preview entry: \n %s" % blob)
         match = ACTION_LINE.match(candidate[0].strip())
         self.assertIsNotNone(match, candidate[0])
         self.assertEqual(match.group("menu"), "mmdm_menu_view", match.group(0))
@@ -498,7 +507,8 @@ class TheSwitchIsVisibleTest(unittest.TestCase):
         smoke = run_raw("--smoke-test")
         self.assertEqual(smoke.returncode, 0, text_of(smoke))
         self.assertIn("key widgets=15/15", text_of(smoke))
-        self.assertTrue(all(n in text_of(smoke) for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % text_of(smoke))
+        self.assertTrue(all(n in text_of(smoke) for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menu entries are there by objectName (the interface text goes through the language "
+                                                                                                                                    "catalog, the criterion does not judge the wording): %s" % text_of(smoke))
 
 class FaithfulnessTest(unittest.TestCase):
     @classmethod
@@ -526,19 +536,19 @@ class FaithfulnessTest(unittest.TestCase):
         self.assertEqual((step["ok"], step["status"]), ("1", "ok"), step["raw"])
         self.assertEqual(step["state_fields"]["physics"], "on", step["raw"])
         rows, _ = read_bone_dump(self.window_dump)
-        self.assertEqual(len(rows), 4, "夹具是 4 根骨：%s" % self.blob)
+        self.assertEqual(len(rows), 4, "the fixture has 4 bones: %s" % self.blob)
 
     def test_the_window_frame_is_byte_identical_to_the_frame_the_bake_evaluated(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
         self.assertEqual(self.knife.returncode, 0, text_of(self.knife))
         window, window_lines = read_bone_dump(self.window_dump)
         baked, baked_lines = read_bone_dump(self.ground_truth, FIXTURE_FRAME)
-        self.assertTrue(baked, "bake --ground-truth 没写出那一帧：%s" % text_of(self.knife))
+        self.assertTrue(baked, "bake --ground-truth did not write that frame: %s" % text_of(self.knife))
         self.assertEqual(sorted(window), sorted(baked), "a different set of bones (different index sets)")
         mismatched = [idx for idx in sorted(window) if window_lines[idx] != baked_lines[idx]]
         self.assertEqual(mismatched, [],
-                         "窗口里那一帧与烘焙求值的那一帧不是逐字节相同（同一帧 %d，骨 %s）：\n"
-                         "  window %s\n  baked  %s"
+                         "that frame in the window and that frame of the baked evaluation are not byte-for-byte "
+                         "identical (same frame %d, bones %s): \n   window %s \n  baked  %s"
                          % (FIXTURE_FRAME, mismatched,
                             window_lines.get(mismatched[0]) if mismatched else "",
                             baked_lines.get(mismatched[0]) if mismatched else ""))
@@ -550,9 +560,9 @@ class FaithfulnessTest(unittest.TestCase):
         self.assertEqual(self.dump_result.returncode, 0, text_of(self.dump_result))
         window, window_lines = read_bone_dump(self.window_dump)
         exported, exported_lines = read_bone_dump(self.cli_dump, FIXTURE_FRAME)
-        self.assertTrue(exported, "CLI 从产物里没求值出任何骨：%s" % text_of(self.dump_result))
+        self.assertTrue(exported, "the CLI evaluated no bone out of the product: %s" % text_of(self.dump_result))
         self.assertEqual(sorted(window), sorted(exported),
-                         "导出的产物在**同一帧**上没有这批骨（第 %d 帧）" % FIXTURE_FRAME)
+                         "the exported product has not that batch of bones on the **same frame** (frame %d)" % FIXTURE_FRAME)
         worst = (0.0, -1)
         for idx in sorted(window):
             for a, b in zip(window[idx]["m"], exported[idx]["m"]):
@@ -562,8 +572,8 @@ class FaithfulnessTest(unittest.TestCase):
         print("[T65] 忠实性(b)：第 %d 帧的最大分量差 %.3e（骨 #%d）—— VMD 的键是 float32（四元数 + 平移），"
               "从键重建出来的世界矩阵与直接求值差一两个 ulp" % (FIXTURE_FRAME, worst[0], worst[1]))
         self.assertLess(worst[0], PRODUCT_ENCODING_TOLERANCE,
-                        "产物再求值出来的那一帧与窗口那一帧差得太多（最大分量差 %.3e > %.1e，骨 #%d）：\n"
-                        "  window %s\n  exported %s"
+                        "the frame the product is evaluated at differs too much from the window frame (largest "
+                        "component difference %.3e > %.1e, bone #%d): \n   window %s \n  exported %s"
                         % (worst[0], PRODUCT_ENCODING_TOLERANCE, worst[1],
                            window_lines.get(worst[1], ""),
                            exported_lines.get(worst[1], "")))
@@ -576,8 +586,8 @@ class FaithfulnessTest(unittest.TestCase):
         for idx in sorted(window):
             if idx not in exported:
                 continue
-            self.assertEqual(exported[idx]["bone"], window[idx]["bone"], "骨名不同：idx=%d" % idx)
-            self.assertEqual(len(exported[idx]["m"]), 16, "世界矩阵不是 16 个数：idx=%d" % idx)
+            self.assertEqual(exported[idx]["bone"], window[idx]["bone"], "the bone names differ: idx=%d" % idx)
+            self.assertEqual(len(exported[idx]["m"]), 16, "the world matrix is not 16 numbers: idx=%d" % idx)
 
 
 class PrerollFaithfulnessTest(unittest.TestCase):
@@ -628,13 +638,13 @@ class PrerollFaithfulnessTest(unittest.TestCase):
         self.assertEqual(dump_step["state_fields"]["physics"], "on", dump_step["raw"])
         window, window_lines = read_bone_dump(self.window_dump)
         baked, baked_lines = read_bone_dump(self.ground_truth, 0)
-        self.assertTrue(baked, "bake --ground-truth 没写出第 0 帧：%s" % text_of(self.knife))
-        self.assertTrue(window, "窗口 dump 没写出第 0 帧：%s" % self.blob)
+        self.assertTrue(baked, "bake --ground-truth did not write frame 0: %s" % text_of(self.knife))
+        self.assertTrue(window, "the window dump did not write frame 0: %s" % self.blob)
         self.assertEqual(sorted(window), sorted(baked), "a different set of bones (different index sets)")
         mismatched = [idx for idx in sorted(window) if window_lines[idx] != baked_lines[idx]]
         self.assertEqual(mismatched, [],
-                         "预滚开着时，窗口的起始帧与烘焙的同一帧不是逐字节相同（骨 %s）：\n"
-                         "  window %s\n  baked  %s"
+                         "with the preroll on, the start frame of the window and the same frame of the bake are not "
+                         "byte-for-byte identical (bones %s): \n   window %s \n  baked  %s"
                          % (mismatched, window_lines.get(mismatched[0]) if mismatched else "",
                             baked_lines.get(mismatched[0]) if mismatched else ""))
         plain = last_physics(self.plain)
@@ -703,11 +713,12 @@ class ProfileIdentityTest(unittest.TestCase):
         step = steps(self.gui)[-1]
         params = params_text(step) or ""
         self.assertIn("profile='%s'" % self.profile, params,
-                      "交给算子的 profile 不是会话解析到的那条路径：%s" % params)
+                      "the profile handed to the operator is not the path the session resolved: %s" % params)
         self.assertIn("profile-sha256='%s'" % self.profile_sha256, params,
-                      "交给算子的身份里没有那份文件的 sha256：%s" % params)
+                      "the identity handed to the operator does not carry the sha256 of that file: %s" % params)
         self.assertNotIn("profile='%s'" % DEFAULT_PROFILE, params,
-                         "交给算子的仍然是**名字**（按名字重新解析就会漂到另一份文件）：%s" % params)
+                         "what is handed to the operator is still the **name** (resolving by name drifts onto another "
+                         "file): %s" % params)
 
     def test_the_export_is_the_bake_of_the_file_the_session_resolved(self):
         """★ 判据①本体 ★：导出 == 用**那一份文件**烘焙；!= 用仓库那份（按名字解析）烘焙。"""
@@ -720,11 +731,12 @@ class ProfileIdentityTest(unittest.TestCase):
         self.assertNotEqual(path_sha, name_sha,
                             "the two profiles differ only in gravity yet the baked products are byte-for-byte identical => this criterion spins on nothing")
         self.assertEqual(gui_sha, path_sha,
-                         "★ 头号判据（T05）★：窗口会话用的那份 profile（%s）与导出的那份**不是同一份**：\n"
-                         "  GUI  %s\n  路径 %s（%s）\n%s" % (self.profile, gui_sha, path_sha, self.profile, self.blob))
+                         "* the top criterion (T05) *: the profile the window session uses (%s) and the exported one "
+                         "are **not the same file**: \n   GUI  %s \n  path %s (%s) \n %s" % (self.profile, gui_sha, path_sha, self.profile, self.blob))
         self.assertNotEqual(gui_sha, name_sha,
-                            "导出的产物与「按名字重新解析到仓库那份」逐字节相同 ⇒ 会话解析到的那一份没有交到"
-                            "导出手里：\n  GUI  %s\n  名字 %s（%s）\n%s"
+                            "the exported product is byte-for-byte identical to the one baked by resolving the repository "
+                            "copy **by name** => the one the session resolved did not reach the export: \n   GUI  %s \n  "
+                            "name %s (%s) \n %s"
                             % (gui_sha, name_sha, DEFAULT_PROFILE, self.blob))
 
 
@@ -787,12 +799,12 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
         window, window_lines = read_bone_dump(self.window_dump, 0)
         low, low_lines = read_bone_dump(self.low_gt, 0)
         repo, repo_lines = read_bone_dump(self.repo_gt, 0)
-        self.assertTrue(window, "窗口没写出第 0 帧：%s" % text_of(self.window))
+        self.assertTrue(window, "the window did not write frame 0: %s" % text_of(self.window))
         self.assertEqual(sorted(window), sorted(low), "a different set of bones (different index sets)")
         same_as_low = [idx for idx in sorted(window) if window_lines[idx] != low_lines[idx]]
         self.assertEqual(same_as_low, [],
-                         "工程里写着重力 -50，窗口的起始帧却与用 -50 烘焙的那一帧不是逐字节相同（骨 %s）：\n"
-                         "  window %s\n  baked  %s"
+                         "the project says gravity -50, yet the start frame of the window is not byte-for-byte "
+                         "identical to the frame baked with -50 (bones %s): \n   window %s \n  baked  %s"
                          % (same_as_low, window_lines.get(same_as_low[0]) if same_as_low else "",
                             low_lines.get(same_as_low[0]) if same_as_low else ""))
         same_as_repo = [idx for idx in sorted(window) if window_lines[idx] != repo_lines[idx]]
@@ -808,30 +820,31 @@ class ProjectGravityIsTheWorldsGravityTest(unittest.TestCase):
         step = steps(self.export)[-1]
         params = params_text(step) or ""
         self.assertIn("gravity='0,-50,0'", params,
-                      "交给算子的有效值里没有工程那一格重力：%s" % params)
+                      "the effective value handed to the operator does not carry the gravity of the project: %s" % params)
         gui_sha = sha256_of(self.export_product)
         low_sha = sha256_of(self.low_dir + "/" + self.product_name)
         repo_sha = sha256_of(self.repo_dir + "/" + self.product_name)
         self.assertNotEqual(low_sha, repo_sha, "the two profiles differ only in gravity yet the products are byte-for-byte identical => this criterion spins on nothing")
         self.assertEqual(gui_sha, low_sha,
-                         "导出的产物不是用工程那一格重力（-50）烘出来的：\n  GUI  %s\n  -50  %s\n%s"
+                         "the exported product was not baked with the gravity of the project (-50): \n   GUI  %s \n  -50  %s \n %s"
                          % (gui_sha, low_sha, text_of(self.export)))
         self.assertNotEqual(gui_sha, repo_sha,
-                            "导出的产物与用 profile 自己的重力（-98）烘焙的逐字节相同 ⇒ 工程那一格重力"
-                            "没有交到导出手里：\n  GUI  %s\n  -98  %s" % (gui_sha, repo_sha))
+                            "the exported product is byte-for-byte identical to the one baked with the gravity of the "
+                            "profile itself (-98) => the gravity of the project did not reach the export: \n   GUI  %s \n "
+                            "-98  %s" % (gui_sha, repo_sha))
 
 
 class FailurePathsTest(unittest.TestCase):
     def test_switching_physics_without_a_session_is_refused_by_name(self):
         proc = run_probe("trigger:mmdm_action_view_physics")
         blob = text_of(proc)
-        self.assertNotEqual(proc.returncode, 0, "没有会话就切物理居然绿了：\n%s" % blob)
+        self.assertNotEqual(proc.returncode, 0, "switching physics with no session at all was green: \n %s" % blob)
         step = one_step(proc, 0)
         self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
         self.assertEqual(step["command"], "toggle_physics", step["raw"])
         self.assertIn("no session yet", step["message"], step["raw"])
         self.assertEqual(step["state_fields"]["has_session"], "0", step["raw"])
-        self.assertEqual(step["log_delta"], "1", "拒绝也要恰好一行命令日志：%s" % step["raw"])
+        self.assertEqual(step["log_delta"], "1", "a refusal has to give exactly one line of command log as well: %s" % step["raw"])
 
     def test_an_unknown_profile_name_is_refused_by_name(self):
         proc = run_raw("window_probe", "--profile", "does-not-exist-yet",
@@ -842,8 +855,8 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn("cannot be installed", blob, blob)
         #   以前这条判据还要求拒绝的那一屏里有 "stable" / "none"：那两个字来自**整份用法文本**
         #   （老解析器拒绝时会把用法打一遍）。现在拒绝只有一句点名文本，所以判的是"它点了名 + 说了装不进来"。
-        self.assertIn("profiles", blob, "拒绝要点名它找过哪些地方：%s" % blob)
-        self.assertNotIn("[STEP]", blob, "解析期就拒绝了 ⇒ 一个会话都不该建起来：\n%s" % blob)
+        self.assertIn("profiles", blob, "the refusal has to name where it looked: %s" % blob)
+        self.assertNotIn("[STEP]", blob, "it was refused while being resolved => not a single session may have been created: \n %s" % blob)
 
     def test_a_profile_path_that_does_not_exist_is_refused_at_parse_time(self):
         missing = TMP + "/no-such-profile.json"
@@ -853,7 +866,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn(missing, blob, blob)
         self.assertIn("cannot be installed", blob, blob)
-        self.assertNotIn("[STEP]", blob, "解析期就拒绝了 ⇒ 一个会话都不该建起来：\n%s" % blob)
+        self.assertNotIn("[STEP]", blob, "it was refused while being resolved => not a single session may have been created: \n %s" % blob)
 
     def test_a_project_that_records_a_profile_that_does_not_exist_is_refused_at_load(self):
         project = work("project/missing-profile.project.json")
@@ -874,7 +887,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertIn("cannot be used", step["message"], step["raw"])
         self.assertIn(missing, step["message"], step["raw"])
         self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0",
-                         "装载失败之后居然留下了一个会话（半个产物）：%s" % steps(proc)[-1]["raw"])
+                         "a session was left behind after the load failed (half a product): %s" % steps(proc)[-1]["raw"])
 
     def test_a_project_that_records_an_unknown_profile_name_is_refused_at_load(self):
         """判据②（T05）：工程里写的**名字**查不到 ⇒ 拒绝并点名（不许静默退回内置默认）。
@@ -895,13 +908,14 @@ class FailurePathsTest(unittest.TestCase):
         proc = run_probe("open-project:" + project, "frame:0")
         blob = text_of(proc)
         self.assertNotEqual(proc.returncode, 0,
-                            "工程里写着一个不存在的 profile 名字，装载却绿了（静默退回内置默认）：\n%s" % blob)
+                            "the project names a profile that does not exist, yet the load was green (it silently fell "
+                            "back to the built-in default): \n %s" % blob)
         step = one_step(proc, 0)
         self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
         self.assertIn(unknown, step["message"], step["raw"])
         self.assertIn("profiles", step["message"], step["raw"])
         self.assertEqual(steps(proc)[-1]["state_fields"]["has_session"], "0",
-                         "装载失败之后居然留下了一个会话（半个产物）：%s" % steps(proc)[-1]["raw"])
+                         "a session was left behind after the load failed (half a product): %s" % steps(proc)[-1]["raw"])
 
     def test_dump_bones_without_a_session_is_refused_by_name(self):
         dump = work("failure/no-session.jsonl")
@@ -911,8 +925,8 @@ class FailurePathsTest(unittest.TestCase):
         step = one_step(proc, 0)
         self.assertEqual((step["ok"], step["status"]), ("0", "refused"), step["raw"])
         self.assertIn("no session yet", step["message"], step["raw"])
-        self.assertFalse(os.path.isfile(absolute(dump)), "拒绝了却留下了产物：%s" % dump)
-        self.assertFalse(os.path.isfile(absolute(dump) + ".part"), "留下了半个产物：%s.part" % dump)
+        self.assertFalse(os.path.isfile(absolute(dump)), "it was refused yet a product was left behind: %s" % dump)
+        self.assertFalse(os.path.isfile(absolute(dump) + ".part"), "half a product was left behind: %s.part" % dump)
 
     def test_dump_bones_without_a_path_is_a_parse_error(self):
         proc = run_raw("window_probe", "--op", "dump-bones:")
@@ -928,7 +942,8 @@ class FailurePathsTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("dump-bones:<path>", blob,
-                      "未知 op 的报错里要给出**完整**语法（新 op 没被登记会看不见）：\n%s" % blob)
+                      "the error of an unknown op has to give the **complete** grammar (a new op that is not "
+                      "registered would stay invisible): \n %s" % blob)
         helped = run_raw("--help", "window_probe")
         helped_text = text_of(helped)
         self.assertEqual(helped.returncode, 0, helped_text)
@@ -999,8 +1014,8 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
         self.assertEqual(named["bones"], builtin["bones"])
         for field in ("world_sha256", "bone_sha256", "vertex_sha256", "pose_sha256"):
             self.assertEqual(named[field], builtin[field],
-                             "内置兜底与具名 stable 的 %s 不同 ⇒ 两者不是同一份 profile：\n  named   %s\n"
-                             "  builtin %s" % (field, named["raw"], builtin["raw"]))
+                             "the built-in fallback and the named stable differ on %s => the two are not the same profile: "
+                             "\n   named   %s \n  builtin %s" % (field, named["raw"], builtin["raw"]))
         print("[T65] 内置兜底：origin=%s 与 origin=%s 在第 %d 帧的 world/bone/vertex/pose 指纹逐位相同"
               "（world=%s…）" % (builtin["origin"], named["origin"], FIXTURE_FRAME,
                                named["world_sha256"][:16]))
@@ -1009,7 +1024,7 @@ class TheBuiltinFallbackIsTheSameProfileTest(unittest.TestCase):
         blob = text_of(self.builtin)
         warnings = [line for line in blob.splitlines() if line.startswith("[WARN]")]
         named = [line for line in warnings if "built-in default" in line]
-        self.assertTrue(named, "退到内置默认没有 [WARN] 点名（静默了）：\n%s" % blob)
+        self.assertTrue(named, "falling back to the built-in default was not named with a [WARN] (it went quiet): \n %s" % blob)
         self.assertIn("stable", named[0], named[0])
         self.assertIn("profiles", named[0], named[0])
         self.assertIn("MMDM_PROFILES_DIR", named[0], named[0])

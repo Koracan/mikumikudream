@@ -64,112 +64,113 @@ def runs_of(records):
 def content_rich_problems(pmx, parsed):
     problems = []
     if pmx["end"] != pmx["size"]:
-        problems.append("content-rich.pmx 没有被完整读完（%d/%d 字节）" % (pmx["end"], pmx["size"]))
+        problems.append("content-rich.pmx was not read to the end (%d/%d bytes)" % (pmx["end"], pmx["size"]))
     if pmx["counts"]["bones"] != CONTENT_BONES:
-        problems.append("content-rich.pmx 的骨数 = %d，声明的 %d" % (pmx["counts"]["bones"], CONTENT_BONES))
+        problems.append("the bone count of content-rich.pmx = %d, the declared %d" % (pmx["counts"]["bones"], CONTENT_BONES))
     if pmx["counts"]["rigid_bodies"] != 0:
-        problems.append("content-rich.pmx 不该有刚体（%d 根）" % pmx["counts"]["rigid_bodies"])
+        problems.append("content-rich.pmx must not have rigid bodies (%d of them)" % pmx["counts"]["rigid_bodies"])
     ik = [bone for bone in pmx["bones"] if bone["name"] == "左足ＩＫ"]
     if len(ik) != 1:
-        problems.append("content-rich.pmx 里没有唯一的 IK 骨 左足ＩＫ")
+        problems.append("content-rich.pmx has no unique IK bone 左足ＩＫ")
     else:
         if ik[0]["ik"] is None or sorted(ik[0]["ik"]["links"]) != [1, 2]:
-            problems.append("左足ＩＫ 的 IK 链节不是 [左足, 左ひざ]：%r" % (ik[0]["ik"],))
+            problems.append("the IK links of 左足ＩＫ are not [左足, 左ひざ]: %r" % (ik[0]["ik"],))
     children = [bone for bone in pmx["bones"]
                 if bone["flags"] & (fb.PMX_BONE_FLAG_APPEND_ROTATE | fb.PMX_BONE_FLAG_APPEND_MOVE)]
     if len(children) != 2:
-        problems.append("content-rich.pmx 的付与子不是 2 根：%r" % ([b["name"] for b in children],))
+        problems.append("the append bones of content-rich.pmx are not 2: %r" % ([b["name"] for b in children],))
 
     if parsed["end"] != parsed["size"]:
-        problems.append("content-rich.vmd 没有被完整读完（%d/%d 字节）" % (parsed["end"], parsed["size"]))
+        problems.append("content-rich.vmd was not read to the end (%d/%d bytes)" % (parsed["end"], parsed["size"]))
     keys = parsed["bone_keys"]
     if len(keys) != CONTENT_BONE_KEYS:
-        problems.append("content-rich.vmd 的骨键数 = %d，声明的 %d" % (len(keys), CONTENT_BONE_KEYS))
+        problems.append("the bone key count of content-rich.vmd = %d, the declared %d" % (len(keys), CONTENT_BONE_KEYS))
     frames = [key["frame"] for key in keys]
     if max(frames) != CONTENT_PATH_LAST_FRAME:
-        problems.append("content-rich.vmd 的末帧 = %d，声明的 %d" % (max(frames), CONTENT_PATH_LAST_FRAME))
+        problems.append("the last frame of content-rich.vmd = %d, the declared %d" % (max(frames), CONTENT_PATH_LAST_FRAME))
     if 0 not in frames or CONTENT_PATH_LAST_FRAME not in frames:
-        problems.append("content-rich.vmd 的帧域不是 0..%d" % CONTENT_PATH_LAST_FRAME)
+        problems.append("the frame range of content-rich.vmd is not 0..%d" % CONTENT_PATH_LAST_FRAME)
     tracks = {}
     for key in keys:
         tracks.setdefault(key["name"], []).append(key["frame"])
     if len(tracks) != CONTENT_TRACKS:
-        problems.append("content-rich.vmd 的骨名数 = %d，声明的 %d" % (len(tracks), CONTENT_TRACKS))
+        problems.append("the bone name count of content-rich.vmd = %d, the declared %d" % (len(tracks), CONTENT_TRACKS))
     names = {bone["name"] for bone in pmx["bones"]}
     for name in tracks:
         if name not in names:
-            problems.append("content-rich.vmd 里的骨名 %r 不是这份 PMX 的原名" % (name,))
+            problems.append("the bone name %r in content-rich.vmd is not the original name of this PMX" % (name,))
 
     non_canonical = fb.non_canonical_blocks(parsed)
     if len(non_canonical) != CONTENT_NON_CANONICAL:
-        problems.append("content-rich.vmd 的非规范插值块 = %d，声明的 %d"
+        problems.append("the non-canonical interpolation blocks of content-rich.vmd = %d, the declared %d"
                         % (len(non_canonical), CONTENT_NON_CANONICAL))
     if not non_canonical or len(non_canonical) == len(keys):
-        problems.append("content-rich.vmd 里只有一种插值块（非规范 %d / 共 %d）"
+        problems.append("content-rich.vmd has only one kind of interpolation block (non-canonical %d / %d in all)"
                         % (len(non_canonical), len(keys)))
 
     if frames != sorted(frames):
-        problems.append("content-rich.vmd 的骨段不是按帧号铺平的（帧号出现回退）")
+        problems.append("the bone blocks of content-rich.vmd are not laid out flat by frame number (a frame number goes backwards)")
     flat_runs = runs_of(keys)
     if flat_runs <= len(tracks):
-        problems.append("content-rich.vmd 的记录没有交错：同一骨名的连续段数 %d <= 轨数 %d"
+        problems.append("the records of content-rich.vmd are not interleaved: %d runs of the same bone name <= %d tracks"
                         % (flat_runs, len(tracks)))
 
     center = sorted(tracks.get("センター", []))
     if len(center) < 20:
-        problems.append("content-rich.vmd 的 センター 只有 %d 条键（不再是局部稠密）" % len(center))
+        problems.append("センター has only %d keys in content-rich.vmd (no longer locally dense)" % len(center))
     else:
         steps = [b - a for a, b in zip(center, center[1:])]
         if min(steps) != 2:
-            problems.append("content-rich.vmd 的 センター 最小键距 = %d（不是局部稠密的 2 帧）" % min(steps))
+            problems.append("the smallest key distance of センター in content-rich.vmd = %d (not the locally dense 2 frames)" % min(steps))
     head = sorted(tracks.get("頭", []))
     if head != [0, CONTENT_PATH_LAST_FRAME]:
-        problems.append("content-rich.vmd 的 頭 不是稀疏的两个端点：%r" % (head,))
+        problems.append("頭 in content-rich.vmd is not the sparse two endpoints: %r" % (head,))
     if 518 not in center:
-        problems.append("content-rich.vmd 的 センター 在帧 518 上没有键（那是盘上那份动作的「看得见的一帧」）")
+        problems.append("センター has no key on frame 518 in content-rich.vmd (that is the one visible frame of the "
+                        "motion on the disk)")
 
     if parsed["camera_keys"] or parsed["light_keys"] or parsed["self_shadow_keys"]:
-        problems.append("content-rich.vmd 含相机/光照/自阴影段：cams=%r lights=%d shadows=%d"
+        problems.append("content-rich.vmd holds camera / lighting / self-shadow blocks: cams=%r lights=%d shadows=%d"
                         % (parsed["camera_keys"], parsed["light_keys"], parsed["self_shadow_keys"]))
     ik_frames = [key["frame"] for key in parsed["ik_keys"]]
     enabled = [entry[1] for key in parsed["ik_keys"] for entry in key["enables"]]
     if ik_frames != [0, 300, CONTENT_PATH_LAST_FRAME] or enabled != [False, True, False]:
-        problems.append("content-rich.vmd 的 IK 开关键不是 0 关 / 300 开 / %d 关：%r %r"
+        problems.append("the IK on-off keys of content-rich.vmd are not 0 off / 300 on / %d off: %r %r"
                         % (CONTENT_PATH_LAST_FRAME, ik_frames, enabled))
     for link in ("左ひざ", "左足首"):
         if link not in tracks:
-            problems.append("content-rich.vmd 里没有 IK 链节骨 %s 自己的键" % link)
+            problems.append("there is no key of the IK link bone %s itself in content-rich.vmd" % link)
         elif [frame for frame in tracks[link] if frame not in (0, CONTENT_PATH_LAST_FRAME)]:
-            problems.append("%s 的键落在了 IK 打开的区间上：%r" % (link, tracks[link]))
+            problems.append("the keys of %s fall inside the interval where IK is on: %r" % (link, tracks[link]))
     for child in ("回転付与子", "移動付与子"):
         if not tracks.get(child):
-            problems.append("content-rich.vmd 里付与子 %s 一条键都没有" % child)
+            problems.append("the append bone %s has not a single key in content-rich.vmd" % child)
     return problems
 
 
 def degenerate_clamp_problems(pmx, parsed):
     problems = []
     if pmx["end"] != pmx["size"]:
-        problems.append("degenerate-clamp.pmx 没有被完整读完（%d/%d 字节）" % (pmx["end"], pmx["size"]))
+        problems.append("degenerate-clamp.pmx was not read to the end (%d/%d bytes)" % (pmx["end"], pmx["size"]))
     bodies = {body["name"]: body for body in pmx["rigid_bodies"]}
     if len(bodies) != DEGENERATE_BODIES:
-        problems.append("degenerate-clamp.pmx 的刚体数 = %d，声明的 %d" % (len(bodies), DEGENERATE_BODIES))
+        problems.append("the rigid body count of degenerate-clamp.pmx = %d, the declared %d" % (len(bodies), DEGENERATE_BODIES))
     plate = bodies.get(PLATE_BODY)
     if plate is None:
-        problems.append("没有 %s 这根刚体（零厚度盒）" % PLATE_BODY)
+        problems.append("there is no rigid body named %s (the zero-thickness box)" % PLATE_BODY)
     else:
         if plate["shape"] != 1:
-            problems.append("%s 不是盒（shape 字节 %d）" % (PLATE_BODY, plate["shape"]))
+            problems.append("%s is not a box (shape byte %d)" % (PLATE_BODY, plate["shape"]))
         if any(abs(a - b) > 1e-6 for a, b in zip(plate["size"], (0.3, 0.3, 0.0))):
-            problems.append("%s 的半宽不是 (0.3, 0.3, 0)：%r" % (PLATE_BODY, plate["size"]))
+            problems.append("the half extents of %s are not (0.3, 0.3, 0): %r" % (PLATE_BODY, plate["size"]))
         if plate["size"][2] != 0.0:
-            problems.append("%s 的 z 半宽不是**恰好 0**（那就不是零厚度盒了）：%r"
+            problems.append("the z half extent of %s is not **exactly 0** (so it is not a zero-thickness box): %r"
                             % (PLATE_BODY, plate["size"][2]))
         if plate["mode"] != 0:
-            problems.append("%s 不是模式 0（静态）：%d" % (PLATE_BODY, plate["mode"]))
+            problems.append("%s is not mode 0 (static): %d" % (PLATE_BODY, plate["mode"]))
     sphere = bodies.get(SPHERE_BODY)
     if sphere is None:
-        problems.append("没有 %s 这根刚体（贯穿的球）" % SPHERE_BODY)
+        problems.append("there is no rigid body named %s (the sphere that pierces through)" % SPHERE_BODY)
     elif plate is not None:
         import math
         dx = sphere["position"][0] - plate["position"][0]
@@ -177,48 +178,49 @@ def degenerate_clamp_problems(pmx, parsed):
         dz = sphere["position"][2] - plate["position"][2]
         depth = sphere["size"][0] - math.sqrt(dx * dx + dy * dy + dz * dz)
         if depth <= 0.05:
-            problems.append("球与板的几何穿透深度 %.4f 不大于默认容差 0.05 ⇒ 「持续穿透」这条判据数不到它"
+            problems.append("the geometric penetration depth of sphere and plate %.4f is not greater than the default "
+                            "tolerance 0.05 => the criterion on persistent penetration cannot count it"
                             % depth)
     for name, axis, value in ((CLAMPED_ANGULAR, "rotation_damping", 2.0),
                               (CLAMPED_LINEAR, "move_damping", 1.5)):
         body = bodies.get(name)
         if body is None:
-            problems.append("没有 %s 这根刚体（越界阻尼）" % name)
+            problems.append("there is no rigid body named %s (out-of-range damping)" % name)
         elif body[axis] != value:
-            problems.append("%s 的 %s = %r，声明的 %r" % (name, axis, body[axis], value))
+            problems.append("the %s of %s = %r, the declared %r" % (name, axis, body[axis], value))
         elif body["mode"] == 0:
-            problems.append("%s 是模式 0（静态）：夹取要在**动力学**刚体上才看得出后果" % name)
+            problems.append("%s is mode 0 (static): a grab only shows its consequence on a **dynamic** rigid body" % name)
     legal = bodies.get(LEGAL_HIGH)
     if legal is None:
-        problems.append("没有 %s 这根刚体（合法高档的反向对照）" % LEGAL_HIGH)
+        problems.append("there is no rigid body named %s (the control against the legal high setting)" % LEGAL_HIGH)
     else:
         if not (0.0 <= legal["move_damping"] <= 1.0 and 0.0 <= legal["rotation_damping"] <= 1.0):
-            problems.append("%s 的阻尼不在 [0,1] 里（那就不是「合法高档」对照了）：%r / %r"
+            problems.append("the damping of %s is not in [0,1] (so it is not the legal-high control): %r / %r"
                             % (LEGAL_HIGH, legal["move_damping"], legal["rotation_damping"]))
         if legal["move_damping"] < 0.99 or legal["rotation_damping"] < 0.99:
-            problems.append("%s 的阻尼低于 0.99（不是「合法高档」那一档）：%r / %r"
+            problems.append("the damping of %s is below 0.99 (not the legal-high arm): %r / %r"
                             % (LEGAL_HIGH, legal["move_damping"], legal["rotation_damping"]))
     zero = bodies.get(ZERO_FRICTION)
     if zero is None:
-        problems.append("没有 %s 这根刚体（摩擦/弹性 0）" % ZERO_FRICTION)
+        problems.append("there is no rigid body named %s (zero friction / restitution)" % ZERO_FRICTION)
     elif zero["friction"] != 0.0 or zero["restitution"] != 0.0:
-        problems.append("%s 的摩擦/弹性不是 0：%r / %r" % (ZERO_FRICTION, zero["friction"], zero["restitution"]))
+        problems.append("the friction / restitution of %s is not 0: %r / %r" % (ZERO_FRICTION, zero["friction"], zero["restitution"]))
     huge = bodies.get(HUGE_MASS)
     if huge is None:
-        problems.append("没有 %s 这根刚体（超大质量）" % HUGE_MASS)
+        problems.append("there is no rigid body named %s (huge mass)" % HUGE_MASS)
     elif not (huge["mass"] > 1e29):
-        problems.append("%s 的质量 = %r（不是超大质量那一档）" % (HUGE_MASS, huge["mass"]))
+        problems.append("the mass of %s = %r (not the huge-mass arm)" % (HUGE_MASS, huge["mass"]))
 
     if parsed["end"] != parsed["size"]:
-        problems.append("degenerate-clamp.vmd 没有被完整读完（%d/%d 字节）" % (parsed["end"], parsed["size"]))
+        problems.append("degenerate-clamp.vmd was not read to the end (%d/%d bytes)" % (parsed["end"], parsed["size"]))
     if parsed["camera_keys"] or parsed["light_keys"]:
-        problems.append("degenerate-clamp.vmd 含相机/光照段（模型动作里不许有）")
+        problems.append("degenerate-clamp.vmd holds camera / lighting blocks (a model motion must not have those)")
     names = {bone["name"] for bone in pmx["bones"]}
     for key in parsed["bone_keys"]:
         if key["name"] not in names:
-            problems.append("degenerate-clamp.vmd 里的骨名 %r 不是这份 PMX 的原名" % (key["name"],))
+            problems.append("the bone name %r in degenerate-clamp.vmd is not the original name of this PMX" % (key["name"],))
     if [key["frame"] for key in parsed["bone_keys"]] != [0, 30]:
-        problems.append("degenerate-clamp.vmd 的骨键帧不是 [0, 30]：%r"
+        problems.append("the bone key frames of degenerate-clamp.vmd are not [0, 30]: %r"
                         % ([key["frame"] for key in parsed["bone_keys"]],))
     return problems
 
@@ -226,28 +228,28 @@ def degenerate_clamp_problems(pmx, parsed):
 def two_key_problems(parsed):
     problems = []
     if parsed["end"] != parsed["size"]:
-        problems.append("two-key-attribution.vmd 没有被完整读完（%d/%d 字节）" % (parsed["end"], parsed["size"]))
+        problems.append("two-key-attribution.vmd was not read to the end (%d/%d bytes)" % (parsed["end"], parsed["size"]))
     keys = parsed["bone_keys"]
     if len(keys) != 2:
-        problems.append("two-key-attribution.vmd 的骨键数 = %d，声明的 2" % len(keys))
+        problems.append("the bone key count of two-key-attribution.vmd = %d, the declared 2" % len(keys))
     names = sorted({key["name"] for key in keys})
     if names != [TWO_KEY_BONE]:
-        problems.append("two-key-attribution.vmd 的骨名 = %r，声明的 [%r]" % (names, TWO_KEY_BONE))
+        problems.append("the bone names of two-key-attribution.vmd = %r, the declared [%r]" % (names, TWO_KEY_BONE))
     frames = sorted(key["frame"] for key in keys)
     if frames != TWO_KEY_FRAMES:
-        problems.append("two-key-attribution.vmd 的帧 = %r，声明的 %r" % (frames, TWO_KEY_FRAMES))
+        problems.append("the frames of two-key-attribution.vmd = %r, the declared %r" % (frames, TWO_KEY_FRAMES))
     if len(keys) == 2 and keys[0]["block"] == keys[1]["block"]:
-        problems.append("two-key-attribution.vmd 的两根键插值块**逐字节相同** ⇒ 判不出"
-                        "「段由哪一根键的块管辖」")
+        problems.append("the two interpolation blocks of two-key-attribution.vmd are **byte-for-byte identical** => "
+                        "which block belongs to which key cannot be told apart")
     if parsed["morph_keys"]:
-        problems.append("two-key-attribution.vmd 有形态键（%d 条）—— 本份只留骨键" % len(parsed["morph_keys"]))
+        problems.append("two-key-attribution.vmd has morph keys (%d of them) -- this copy only keeps bone keys" % len(parsed["morph_keys"]))
     if parsed["camera_keys"]:
-        problems.append("two-key-attribution.vmd 有相机键（%r）" % (parsed["camera_keys"],))
+        problems.append("two-key-attribution.vmd has camera keys (%r)" % (parsed["camera_keys"],))
     if parsed["light_keys"] or parsed["self_shadow_keys"]:
-        problems.append("two-key-attribution.vmd 有光照/自阴影段（%d / %d）"
+        problems.append("two-key-attribution.vmd has lighting / self-shadow blocks (%d / %d)"
                         % (parsed["light_keys"], parsed["self_shadow_keys"]))
     if parsed["ik_keys"]:
-        problems.append("two-key-attribution.vmd 有 IK 段（%d 条）—— 本份只留骨键" % len(parsed["ik_keys"]))
+        problems.append("two-key-attribution.vmd has IK blocks (%d of them) -- this copy only keeps bone keys" % len(parsed["ik_keys"]))
     return problems
 
 
@@ -283,7 +285,7 @@ class ContentRichStructureTest(unittest.TestCase):
         self.assertTrue(non_canonical, "not one non-canonical block -- the original-bytes tier has no carrier")
         for key in non_canonical[:5]:
             rebuilt = fb.canonical_bone_block(fb.curve_fields(key["block"]))
-            self.assertNotEqual(key["block"], rebuilt, "%s@%d 的块其实是规范块" % (key["name"], key["frame"]))
+            self.assertNotEqual(key["block"], rebuilt, "the block of %s@%d is in fact a canonical block" % (key["name"], key["frame"]))
 
 
 class DegenerateClampStructureTest(unittest.TestCase):
@@ -314,12 +316,12 @@ class TwoKeyAttributionStructureTest(unittest.TestCase):
     def test_the_carrier_model_has_this_bone_and_it_is_not_ik_driven(self):
         pmx = fb.pmx(read(TWO_KEY_MODEL))
         matches = [bone for bone in pmx["bones"] if bone["name"] == TWO_KEY_BONE]
-        self.assertEqual(1, len(matches), "载体模型里没有唯一的 %s" % TWO_KEY_BONE)
-        self.assertEqual(0, matches[0]["index"], "%s 不是 bone[0]（采集配方按它写）" % TWO_KEY_BONE)
-        self.assertEqual(-1, matches[0]["parent"], "%s 不是根骨（父骨 = %d）" % (TWO_KEY_BONE, matches[0]["parent"]))
-        self.assertIsNone(matches[0]["ik"], "%s 自己就是 IK 骨" % TWO_KEY_BONE)
+        self.assertEqual(1, len(matches), "the carrier model has no unique %s" % TWO_KEY_BONE)
+        self.assertEqual(0, matches[0]["index"], "%s is not bone[0] (the capture recipe is written against it)" % TWO_KEY_BONE)
+        self.assertEqual(-1, matches[0]["parent"], "%s is not a root bone (its parent = %d)" % (TWO_KEY_BONE, matches[0]["parent"]))
+        self.assertIsNone(matches[0]["ik"], "%s is itself an IK bone" % TWO_KEY_BONE)
         links = [bone["name"] for bone in pmx["bones"] if bone["ik"] is not None for _l in bone["ik"]["links"]]
-        self.assertNotIn(TWO_KEY_BONE, links, "%s 在任何 IK 链里 ⇒ MMD 会覆盖它的旋转" % TWO_KEY_BONE)
+        self.assertNotIn(TWO_KEY_BONE, links, "%s is in some IK chain => MMD overrides its rotation" % TWO_KEY_BONE)
 
     def test_the_two_keys_are_far_apart_and_the_blocks_are_canonical(self):
         keys = self.parsed["bone_keys"]
@@ -328,10 +330,10 @@ class TwoKeyAttributionStructureTest(unittest.TestCase):
         print("[t55] two-key-attribution：块 0 = %s" % keys[0]["block"].hex())
         print("[t55] two-key-attribution：块 1 = %s" % keys[1]["block"].hex())
         print("[t55] two-key-attribution：帧 %d 的旋转 %.4f°" % (keys[1]["frame"], angle))
-        self.assertGreaterEqual(angle, 60.0, "帧 %d 的旋转只有 %.4f°" % (keys[1]["frame"], angle))
+        self.assertGreaterEqual(angle, 60.0, "the rotation of frame %d is only %.4f degrees" % (keys[1]["frame"], angle))
         for key in keys:
             self.assertEqual(fb.canonical_bone_block(fb.curve_fields(key["block"])), key["block"],
-                             "%s@%d 的块不是它自己那四条曲线的规范编码" % (key["name"], key["frame"]))
+                             "the block of %s@%d is not the canonical encoding of its own four curves" % (key["name"], key["frame"]))
         self.assertNotEqual(keys[0]["block"], keys[1]["block"])
 
 
@@ -370,28 +372,30 @@ class ContentRichReverseProofTest(unittest.TestCase):
         self.assertNotEqual(mutated_bytes, read(CONTENT_VMD), "the copy was not modified -- this counter-evidence tested nothing")
         mutated = fb.vmd(mutated_bytes)
         counts = len(fb.non_canonical_blocks(mutated))
-        self.assertEqual(CONTENT_NON_CANONICAL - 1, counts, "非规范块数没有减 1")
+        self.assertEqual(CONTENT_NON_CANONICAL - 1, counts, "the non-canonical block count did not drop by 1")
         problems = content_rich_problems(self.pmx, mutated)
-        self.assertTrue(problems, "把一块非规范块换成规范块，判据却没红 —— 「非规范块」这句话是空的")
+        self.assertTrue(problems, "one non-canonical block was swapped for a canonical one, yet the criterion did not go red -- "
+                                  "the words non-canonical block say nothing")
         joined = " ".join(problems)
         print("[t55] 反证 A（%s@%d 的块 -> 规范重建）红：%s" % (stolen["name"], stolen["frame"], joined))
-        self.assertIn("非规范插值块", joined)
+        self.assertIn("non-canonical interpolation block", joined)
 
     def test_reverse_proof_b_records_grouped_by_bone_name(self):
         mutated_bytes = mutated_content_vmd(group_by_name=True)
-        self.assertNotEqual(mutated_bytes, read(CONTENT_VMD), "副本没被改动 —— 这条反证什么都没测")
+        self.assertNotEqual(mutated_bytes, read(CONTENT_VMD), "the copy was not modified -- this counter-evidence measured nothing")
         mutated = fb.vmd(mutated_bytes)
-        self.assertEqual(mutated["size"], mutated["end"], "重排后的副本自己就不完整了")
+        self.assertEqual(mutated["size"], mutated["end"], "the reordered copy is not even complete itself")
         problems = content_rich_problems(self.pmx, mutated)
-        self.assertTrue(problems, "把记录改成按骨名分组，判据却没红 —— 「交错」这句话是空的")
+        self.assertTrue(problems, "the records were grouped by bone name, yet the criterion did not go red -- the word "
+                                  "interleaved says nothing")
         joined = " ".join(problems)
         print("[t55] 反证 B（骨段 -> 按骨名分组的顺序）红：%s" % joined)
-        self.assertIn("按帧号铺平", joined)
+        self.assertIn("laid out flat by frame number", joined)
 
 
 class TwoKeyAttributionReverseProofTest(unittest.TestCase):
     def test_the_pristine_copy_is_clean(self):
-        self.assertEqual([], two_key_problems(fb.vmd(read(TWO_KEY_VMD))), "先决条件：仓库里那份必须干净")
+        self.assertEqual([], two_key_problems(fb.vmd(read(TWO_KEY_VMD))), "precondition: the copy in the repository has to be clean")
 
     def test_reverse_proof_c_make_the_two_blocks_equal(self):
         raw = read(TWO_KEY_VMD)
@@ -401,12 +405,13 @@ class TwoKeyAttributionReverseProofTest(unittest.TestCase):
         mutated = bytearray(raw)
         second = keys[1]["offset"] + fb.VMD_INTERPOLATION_OFFSET
         mutated[second:second + 64] = keys[0]["block"]
-        self.assertNotEqual(bytes(mutated), raw, "副本没被改动 —— 这条反证什么都没测")
+        self.assertNotEqual(bytes(mutated), raw, "the copy was not modified -- this counter-evidence measured nothing")
         problems = two_key_problems(fb.vmd(bytes(mutated)))
-        self.assertTrue(problems, "两个块改成一样了，判据却没红 —— 「两个块不同」这句话是空的")
+        self.assertTrue(problems, "the two blocks were made identical, yet the criterion did not go red -- the words the two "
+                                  "blocks differ say nothing")
         joined = " ".join(problems)
         print("[t55] 反证 C（键 30 的块 -> 键 0 的块）红：%s" % joined)
-        self.assertIn("逐字节相同", joined)
+        self.assertIn("byte-for-byte identical", joined)
 
 
 SHRINKABLE_VMD = os.path.join(FIXTURES, "shrinkable-tail.vmd")
@@ -433,32 +438,33 @@ def tail_range_after_deleting_the_last_frame(parsed):
 def shrinkable_tail_problems(parsed):
     problems = []
     if parsed["end"] != parsed["size"]:
-        problems.append("shrinkable-tail.vmd 没有被完整读完（%d/%d 字节）" % (parsed["end"], parsed["size"]))
+        problems.append("shrinkable-tail.vmd was not read to the end (%d/%d bytes)" % (parsed["end"], parsed["size"]))
     keys = parsed["bone_keys"]
     if len(keys) != SHRINKABLE_BONE_KEYS:
-        problems.append("shrinkable-tail.vmd 的骨键数 = %d，声明的 %d" % (len(keys), SHRINKABLE_BONE_KEYS))
+        problems.append("the bone key count of shrinkable-tail.vmd = %d, the declared %d" % (len(keys), SHRINKABLE_BONE_KEYS))
     frames = [key["frame"] for key in keys]
     if frames != sorted(frames):
-        problems.append("shrinkable-tail.vmd 的骨段不是按帧号铺平的（帧号出现回退）")
+        problems.append("the bone blocks of shrinkable-tail.vmd are not laid out flat by frame number (a frame number "
+                        "goes backwards)")
     if max(frames) != SHRINKABLE_LAST_FRAME or 0 not in frames:
-        problems.append("shrinkable-tail.vmd 的帧域不是 0..%d（实测 %d..%d）"
+        problems.append("the frame range of shrinkable-tail.vmd is not 0..%d (measured %d..%d)"
                         % (SHRINKABLE_LAST_FRAME, min(frames), max(frames)))
     tracks = {}
     for key in keys:
         tracks.setdefault(key["name"], []).append(key["frame"])
     if len(tracks) != SHRINKABLE_TRACKS:
-        problems.append("shrinkable-tail.vmd 的骨名数 = %d，声明的 %d" % (len(tracks), SHRINKABLE_TRACKS))
+        problems.append("the bone name count of shrinkable-tail.vmd = %d, the declared %d" % (len(tracks), SHRINKABLE_TRACKS))
     runs = runs_of(keys)
     if runs <= len(tracks):
-        problems.append("shrinkable-tail.vmd 的记录没有交错：同一骨名的连续段数 %d <= 轨数 %d"
+        problems.append("the records of shrinkable-tail.vmd are not interleaved: %d runs of the same bone name <= %d tracks"
                         % (runs, len(tracks)))
 
     non_canonical = fb.non_canonical_blocks(parsed)
     if len(non_canonical) != SHRINKABLE_NON_CANONICAL:
-        problems.append("shrinkable-tail.vmd 的非规范插值块 = %d，声明的 %d"
+        problems.append("the non-canonical interpolation blocks of shrinkable-tail.vmd = %d, the declared %d"
                         % (len(non_canonical), SHRINKABLE_NON_CANONICAL))
     if not non_canonical or len(non_canonical) == len(keys):
-        problems.append("shrinkable-tail.vmd 里只有一种插值块（非规范 %d / 共 %d）"
+        problems.append("shrinkable-tail.vmd has only one kind of interpolation block (non-canonical %d / %d in all)"
                         % (len(non_canonical), len(keys)))
 
     strict_bad = []
@@ -469,28 +475,28 @@ def shrinkable_tail_problems(parsed):
         except UnicodeDecodeError:
             strict_bad.append(key["frame"])
     if sorted(strict_bad) != SHRINKABLE_RAW_NAME_FRAMES:
-        problems.append("shrinkable-tail.vmd 里名字段不是合法 CP932 的记录在帧 %r，声明的 %r"
+        problems.append("the records of shrinkable-tail.vmd whose name field is not legal CP932 are at frame %r, the declared %r"
                         % (sorted(strict_bad), SHRINKABLE_RAW_NAME_FRAMES))
 
     if parsed["camera_keys"] or parsed["light_keys"] or parsed["self_shadow_keys"]:
-        problems.append("shrinkable-tail.vmd 含相机/光照/自阴影段：cams=%r lights=%d shadows=%d"
+        problems.append("shrinkable-tail.vmd holds camera / lighting / self-shadow blocks: cams=%r lights=%d shadows=%d"
                         % (parsed["camera_keys"], parsed["light_keys"], parsed["self_shadow_keys"]))
     morph_frames = [key["frame"] for key in parsed["morph_keys"]]
     if morph_frames != [SHRINKABLE_MORPH_FRAME]:
-        problems.append("shrinkable-tail.vmd 的形态键帧 = %r，声明的 [%d]"
+        problems.append("the morph key frames of shrinkable-tail.vmd = %r, the declared [%d]"
                         % (morph_frames, SHRINKABLE_MORPH_FRAME))
     ik_frames = [key["frame"] for key in parsed["ik_keys"]]
     enabled = [entry[1] for key in parsed["ik_keys"] for entry in key["enables"]]
     if ik_frames != SHRINKABLE_IK_FRAMES or enabled != [False, True, False]:
-        problems.append("shrinkable-tail.vmd 的 IK 开关键不是 0 关 / 300 开 / 610 关：%r %r"
+        problems.append("the IK on-off keys of shrinkable-tail.vmd are not 0 off / 300 on / 610 off: %r %r"
                         % (ik_frames, enabled))
 
     before, after = tail_range_after_deleting_the_last_frame(parsed)
     if not (after < before):
-        problems.append("shrinkable-tail.vmd 的活范围收不小（删掉末帧骨键前后都是 %d）—— "
-                        "末帧上还有别的段的键在钉着它" % before)
+        problems.append("shrinkable-tail.vmd: the live range does not get smaller (it is %d both before and after "
+                        "deleting the bone keys of the last frame) -- other blocks on the last frame pin it there" % before)
     elif after != SHRINKABLE_MORPH_FRAME:
-        problems.append("shrinkable-tail.vmd 的活范围收缩后落在 %d，声明的新末帧（形态段）是 %d"
+        problems.append("after the live range contracts it lands on %d, the declared new last frame (the morph block) is %d"
                         % (after, SHRINKABLE_MORPH_FRAME))
     return problems
 
@@ -527,7 +533,7 @@ class ShrinkableTailStructureTest(unittest.TestCase):
             except UnicodeDecodeError:
                 continue
             self.assertIn(semantic, names,
-                          "shrinkable-tail.vmd 里的骨名 %r 不是载体 PMX 的原名" % (semantic,))
+                          "the bone name %r in shrinkable-tail.vmd is not the original name of the carrier PMX" % (semantic,))
 
 
 class ShrinkableTailReverseProofTest(unittest.TestCase):
@@ -550,26 +556,28 @@ class ShrinkableTailReverseProofTest(unittest.TestCase):
                 moved = offset
                 struct.pack_into("<I", mutated, offset, SHRINKABLE_LAST_FRAME)
             offset += 9 + entries * fb.VMD_IK_ENABLE_STRIDE
-        self.assertIsNotNone(moved, "副本里没找到帧 %d 的 IK 记录" % SHRINKABLE_IK_FRAMES[-1])
+        self.assertIsNotNone(moved, "the copy has no IK record for frame %d" % SHRINKABLE_IK_FRAMES[-1])
         return raw, bytes(mutated)
 
     def test_the_pristine_copy_is_clean(self):
         self.assertEqual([], shrinkable_tail_problems(fb.vmd(read(SHRINKABLE_VMD))),
-                         "先决条件：仓库里那份必须干净")
+                         "precondition: the copy in the repository has to be clean")
 
     def test_reverse_proof_d_the_ik_key_back_on_the_last_frame(self):
         raw, mutated = self._with_ik_key_moved_to_the_last_frame()
-        self.assertNotEqual(mutated, raw, "副本没被改动 —— 这条反证什么都没测")
+        self.assertNotEqual(mutated, raw, "the copy was not modified -- this counter-evidence measured nothing")
         copy = fb.vmd(mutated)
-        self.assertEqual(copy["end"], copy["size"], "改过之后的副本自己就不完整了")
+        self.assertEqual(copy["end"], copy["size"], "the copy is not even complete itself after the change")
         before, after = tail_range_after_deleting_the_last_frame(copy)
         self.assertEqual((before, after), (SHRINKABLE_LAST_FRAME, SHRINKABLE_LAST_FRAME),
-                         "把 IK 关键挪回末帧之后活范围还是收缩了 —— 这条反证没有分量")
+                         "the live range still contracted after the IK key was moved back to the last frame -- this "
+                         "counter-evidence has no weight")
         problems = shrinkable_tail_problems(copy)
-        self.assertTrue(problems, "IK 关键挪回末帧了，判据却没红 —— 「活范围可收缩」这句话是空的")
+        self.assertTrue(problems, "the IK key is back on the last frame, yet the criterion did not go red -- the words the live "
+                                  "range can contract say nothing")
         joined = " ".join(problems)
         print("[t55b] 反证 D（IK 关关键 610 -> 620）红：%s" % joined)
-        self.assertIn("活范围收不小", joined)
+        self.assertIn("the live range does not get smaller", joined)
 
 
 if __name__ == "__main__":

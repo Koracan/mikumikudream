@@ -284,8 +284,8 @@ class PickTest(unittest.TestCase):
             origin, direction = ray_from_pixel(view, projection, 1280, 800, op["px"], op["py"])
             worst_o = max(worst_o, max(abs(origin[i] - op["ray"]["origin"][i]) for i in range(3)))
             worst_d = max(worst_d, max(abs(direction[i] - op["ray"]["direction"][i]) for i in range(3)))
-        self.assertLess(worst_o, 1e-5, "射线起点与独立反解不符（最大偏差 %g）" % worst_o)
-        self.assertLess(worst_d, 1e-5, "射线方向与独立反解不符（最大偏差 %g）" % worst_d)
+        self.assertLess(worst_o, 1e-5, "the ray origin does not match the independent back-solve (worst deviation %g)" % worst_o)
+        self.assertLess(worst_d, 1e-5, "the ray direction does not match the independent back-solve (worst deviation %g)" % worst_d)
         self.assertEqual(self.dump["camera"]["eye"], self.vp["camera"]["eye"])
         self.assertEqual(self.dump["camera"]["look_at"], self.vp["camera"]["look_at"])
         self.assertEqual(self.dump["camera_source"], "vmd-key-defaults")
@@ -302,29 +302,29 @@ class PickTest(unittest.TestCase):
             for cand in op["candidates"]:
                 t_bone, t_bounds = recomputed[cand["bone"]]
                 self.assertEqual(cand["t_bone"] is None, t_bone is None,
-                                 "骨 #%d '%s' 的胶囊判据命中与否不一致" % (cand["bone"], cand["name"]))
+                                 "bone #%d '%s': the capsule criterion and the hit verdict disagree" % (cand["bone"], cand["name"]))
                 self.assertEqual(cand["t_bounds"] is None, t_bounds is None,
-                                 "骨 #%d '%s' 的包围盒判据命中与否不一致" % (cand["bone"], cand["name"]))
+                                 "bone #%d '%s': the bounding box criterion and the hit verdict disagree" % (cand["bone"], cand["name"]))
                 if t_bone is not None:
                     self.assertTrue(close(cand["t_bone"], t_bone),
-                                    "骨 #%d '%s' 的 t_bone：实现 %.9g vs 独立 %.9g"
+                                    "bone #%d '%s': t_bone: the implementation gives %.9g, the independent back-solve %.9g"
                                     % (cand["bone"], cand["name"], cand["t_bone"], t_bone))
                 if t_bounds is not None:
                     self.assertTrue(close(cand["t_bounds"], t_bounds),
-                                    "骨 #%d '%s' 的 t_bounds：实现 %.9g vs 独立 %.9g"
+                                    "bone #%d '%s': t_bounds: the implementation gives %.9g, the independent back-solve %.9g"
                                     % (cand["bone"], cand["name"], cand["t_bounds"], t_bounds))
             mine = decide(op["candidates"], recomputed)
             if mine is None:
-                self.assertFalse(op["picked"], "独立重算是未命中，实现却返回了骨 #%d" % op["bone"])
+                self.assertFalse(op["picked"], "the independent back-solve says no hit, the implementation returned bone #%d" % op["bone"])
                 misses += 1
             else:
-                self.assertTrue(op["picked"], "独立重算是骨 #%d '%s'，实现却未命中"
+                self.assertTrue(op["picked"], "the independent back-solve says bone #%d '%s', the implementation says no hit"
                                 % (mine["bone"], mine["name"]))
-                self.assertEqual(op["bone"], mine["bone"], "胜者不同：实现 #%d vs 独立 #%d"
+                self.assertEqual(op["bone"], mine["bone"], "the winner differs: the implementation #%d vs the independent #%d"
                                  % (op["bone"], mine["bone"]))
-                self.assertEqual(op["source"], mine["source"], "走的判据不同：实现 %s vs 独立 %s"
+                self.assertEqual(op["source"], mine["source"], "a different criterion was taken: the implementation %s vs the independent %s"
                                  % (op["source"], mine["source"]))
-                self.assertTrue(close(op["t"], mine["t"]), "t 不同：实现 %.9g vs 独立 %.9g" % (op["t"], mine["t"]))
+                self.assertTrue(close(op["t"], mine["t"]), "t differs: the implementation %.9g vs the independent %.9g" % (op["t"], mine["t"]))
                 hits += 1
                 if op["source"] == "bounds":
                     bounds_winners += 1
@@ -356,7 +356,8 @@ class PickTest(unittest.TestCase):
         self.assertEqual(self.dump["results"][0]["candidate_count"], len(self.dump["results"][0]["candidates"]),
                          "candidate_count disagrees with the length of the candidate array")
         self.assertLess(self.dump["results"][0]["candidate_count"], total,
-                        "候选数 == 骨总数：'操作不可 / 不表示'的骨没有被排除（%d 根）" % total)
+                        "candidate count == bone count: the bones that are neither operable nor displayable were not "
+                        "excluded (%d bones)" % total)
         for op in self.dump["results"]:
             bones = [cand["bone"] for cand in op["candidates"]]
             self.assertEqual(bones, sorted(bones), "the candidate set is not sorted by ascending bone index (the tie rule depends on it)")
@@ -398,27 +399,28 @@ class DragMathTest(unittest.TestCase):
         for proc, dump, _result in self.runs:
             self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         for proc, dump, op in self.runs:
-            self.assertTrue(op["ok"], "op %d 失败：%s" % (op["index"], op["error"]))
+            self.assertTrue(op["ok"], "op %d failed: %s" % (op["index"], op["error"]))
             origin0, direction0 = op["ray"]["origin"], op["ray"]["direction"]
             camera = dump["camera"]
             view_matrix, projection = self.view_projection(camera, dump)
             origin1, direction1 = ray_from_pixel(view_matrix, projection, dump["viewport"]["width"],
                                                 dump["viewport"]["height"], op["px2"], op["py2"])
             same_as_op = max(abs(origin1[i] - origin0[i]) for i in range(3))
-            self.assertLess(same_as_op, 1e-3, "op %d：两次像素的射线起点竟然不同" % op["index"])
+            self.assertLess(same_as_op, 1e-3, "op %d: the ray origins of two pixels are different, which cannot be" % op["index"])
             want = self.recompute(op, origin0, direction0, origin1, direction1)
             got = op["transform"]
             worst = max([abs(want["translate"][i] - got["translate"][i]) for i in range(3)] +
                         [abs(want["rotate"][i] - got["rotate"][i]) for i in range(4)])
             scale = max(1.0, max([abs(v) for v in got["translate"]] + [abs(v) for v in got["rotate"]]))
             self.assertLess(worst, 5e-5 * scale,
-                            "op %d (%s/%s/%s) 的变换与独立重算不符（最大偏差 %g，允许 %g）：\n  实现 %s\n  独立 %s"
+                            "op %d (%s/%s/%s): the transform does not match the independent recomputation (worst "
+                            "deviation %g, allowed %g): \n   implementation %s \n   independent %s"
                             % (op["index"], op["handle"], op["space"], op["constraint"], worst,
                                5e-5 * scale, json.dumps(got, ensure_ascii=False),
                                json.dumps(want, ensure_ascii=False)))
             payload = struct.pack("<7f", *got["translate"], *got["rotate"])
             self.assertEqual(hashlib.sha256(payload).hexdigest(), op["transform_sha256"],
-                             "op %d 的 transform_sha256 不是它自己印出来的那份变换的 sha256" % op["index"])
+                             "the transform_sha256 of op %d is not the sha256 of the transform it printed itself" % op["index"])
 
     def view_projection(self, camera, dump):
         angle, distance = camera["angle"], camera["distance"]
@@ -515,9 +517,9 @@ class DragMathTest(unittest.TestCase):
         drag = op["drag"]
         delta = sub(op["transform"]["translate"], drag["start"]["translate"])
         world = rotate(drag["basis"], delta)
-        self.assertGreater(abs(world[0]), 1.0, "沿 x 拖了 100 像素，x 位移只有 %.6g" % world[0])
-        self.assertLess(abs(world[1]), 1e-4, "x 手柄把 y 也动了：%.6g" % world[1])
-        self.assertLess(abs(world[2]), 1e-4, "x 手柄把 z 也动了：%.6g" % world[2])
+        self.assertGreater(abs(world[0]), 1.0, "dragged 100 pixels along x, the x displacement is only %.6g" % world[0])
+        self.assertLess(abs(world[1]), 1e-4, "the x handle moved y as well: %.6g" % world[1])
+        self.assertLess(abs(world[2]), 1e-4, "the x handle moved z as well: %.6g" % world[2])
         self.assertGreater(world[0], 0.0, "dragging to the right went towards -x -- the gizmo axis is reversed")
 
     def test_constraint_mode_changes_the_result(self):
@@ -534,7 +536,7 @@ class DragMathTest(unittest.TestCase):
         self.assertTrue(op["snapped"], "the snap=10 drag did not report snapped")
         delta = sub(op["transform"]["translate"], drag["start"]["translate"])
         world = rotate(drag["basis"], delta)
-        self.assertLess(abs(abs(world[0]) % 10.0), 1e-3, "吸附后的位移 %.6g 不是 10 的整数倍" % world[0])
+        self.assertLess(abs(abs(world[0]) % 10.0), 1e-3, "the displacement after the snap %.6g is not a whole multiple of 10" % world[0])
 
     def test_all_handle_kinds_produce_distinct_results(self):
         shas = [o["transform_sha256"] for o in self.results()]
@@ -614,13 +616,13 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
         for index in widget:
             self.assertEqual(widget[index]["kind"], twin[index]["kind"])
             if widget[index]["kind"] == "drag":
-                self.assertIsNotNone(widget[index]["sha"], "op %d（拖拽）没有变换指纹" % index)
+                self.assertIsNotNone(widget[index]["sha"], "op %d (the drag) reports no transform fingerprint" % index)
                 self.assertEqual(widget[index]["sha"], twin[index]["sha"],
-                                 "op %d 的 transform 指纹两路不同（无头 != GUI）" % index)
+                                 "the transform fingerprint of op %d differs between the two paths (headless != GUI)" % index)
             else:
-                self.assertIsNotNone(widget[index]["bone"], "op %d（拾取）没有报命中的骨" % index)
+                self.assertIsNotNone(widget[index]["bone"], "op %d (the pick) does not report the bone it hit" % index)
             self.assertEqual(widget[index]["bone"], twin[index]["bone"],
-                             "op %d 的命中骨两路不同" % index)
+                             "the hit bone of op %d differs between the two paths" % index)
         events = re.search(r"the widget path was fed (\d+) mouse events", self.text)
         self.assertIsNotNone(events, "the probe did not report how many mouse events it fed")
         self.assertGreaterEqual(int(events.group(1)), 2 * len(self.OPS) - 2)
@@ -636,7 +638,7 @@ class HeadlessEqualsGuiTest(unittest.TestCase):
             if op["kind"] != "drag":
                 continue
             self.assertEqual(op["transform_sha256"], twin[index]["sha"],
-                             "op %d：独立的 gizmo_dump 与探针的指纹不一致" % index)
+                             "op %d: the independent gizmo_dump and the probe fingerprints disagree" % index)
 
     def test_widget_pixel_injection_is_caught_and_named(self):
         argv = ["gizmo_probe", "--model", MODEL]
@@ -664,13 +666,13 @@ class WriteBackSeamTest(unittest.TestCase):
         self.assertNotEqual(self.dump["edit_before_sha256"], self.dump["edit_after_sha256"])
         for op in self.dump["results"]:
             edit = op["edit"]
-            self.assertTrue(edit["attempted"], "op %d 根本没有走写回缝" % op["index"])
+            self.assertTrue(edit["attempted"], "op %d does not go through the write-back seam at all" % op["index"])
             self.assertEqual(edit["operator"], "motion_set_key", "the name of the operator that wrote back is not the pinned one")
             self.assertTrue(edit["operator_found"], "the operator is not in the registry (did the ticket 32 delivery not get in?)")
             self.assertFalse(edit["wrote_edit"] and not edit["operator_found"],
                              "the edit data changed but the operator never ran => the only write-back seam was bypassed")
             self.assertFalse(edit["bypassed"])
-            self.assertEqual(edit["status"], "ok", "写回没走到底：" + edit["problem"])
+            self.assertEqual(edit["status"], "ok", "the write-back did not run to the end: " + edit["problem"])
             self.assertTrue(edit["ok"])
             self.assertTrue(edit["wrote_edit"])
             self.assertTrue(edit["changed"])
@@ -725,7 +727,7 @@ def op_grammar_row(help_text):
     for line in help_text.split("\n"):
         if line.startswith("  --op "):
             return line
-    raise AssertionError("入口的参数表里没有 --op 那一行：%s" % help_text[:1200])
+    raise AssertionError("the parameter table of the entry has no --op line: %s" % help_text[:1200])
 
 
 def syntax_bytes():
@@ -734,7 +736,7 @@ def syntax_bytes():
     proc = run_gui("gizmo_dump", "--output", os.path.join(TMP, "grammar.json"),
                    "--model", NO_SUCH_MODEL, "--op", "no-such-op:1")
     if proc.returncode != 2:
-        raise AssertionError("这一条命令没有按拒绝走（rc=%d）：%s" % (proc.returncode, text_of(proc)))
+        raise AssertionError("this command did not take the refusal path (rc=%d): %s" % (proc.returncode, text_of(proc)))
     blob = (proc.stderr or "") + (proc.stdout or "")
     start = blob.index(SYNTAX_MARK) + len(SYNTAX_MARK)
     stop = blob.index(SYNTAX_TAIL, start)
@@ -750,9 +752,9 @@ def set_problems(wanted, got, what):
     """双向：多出来的与少掉的都点名（判集合，不判顺序也不判措辞）。"""
     problems = []
     if sorted(set(wanted) - set(got)):
-        problems.append("%s：应该有而没有的：%s" % (what, sorted(set(wanted) - set(got))))
+        problems.append("%s: should be there and is not: %s" % (what, sorted(set(wanted) - set(got))))
     if sorted(set(got) - set(wanted)):
-        problems.append("%s：多出来的：%s" % (what, sorted(set(got) - set(wanted))))
+        problems.append("%s: extra: %s" % (what, sorted(set(got) - set(wanted))))
     return problems
 
 
@@ -764,13 +766,14 @@ class GizmoEntryHelpTest(unittest.TestCase):
             with self.subTest(entry=name):
                 proc, text = entry_help(name)
                 blob = text_of(proc)
-                self.assertEqual(proc.returncode, 0, "%s 的 --help 必须绿：%s" % (name, blob))
-                self.assertIn("--op", text, "%s 的参数表里没有 --op：%s" % (name, blob))
+                self.assertEqual(proc.returncode, 0, "the --help of %s has to be green: %s" % (name, blob))
+                self.assertIn("--op", text, "the parameter table of %s has no --op: %s" % (name, blob))
                 self.assertIn("repeat this parameter", text,
-                              "%s 的 --op 没有说清它可以重复（那正是一串 op 的参数）：%s" % (name, blob))
+                              "the --op of %s does not say that it may repeat (that is exactly the parameter for a string "
+                              "of ops): %s" % (name, blob))
                 for needle in ("pick:<x>,<y>", "hit:", "grab:", "keypose:<bone>", "translate|rotate",
                                "translate_x"):
-                    self.assertIn(needle, text, "%s 的操作器语法里少了 %r：%s" % (name, needle, blob))
+                    self.assertIn(needle, text, "the operator grammar of %s is missing %r: %s" % (name, needle, blob))
 
     def test_op_is_the_repeatable_one_and_the_others_are_not(self):
         #   判**行为**，不判帮助里有没有某个标记：给两次 --op 被收下（按顺序跑一串），
@@ -783,19 +786,19 @@ class GizmoEntryHelpTest(unittest.TestCase):
                 twice_op = run_gui(*argv)
                 blob = text_of(twice_op)
                 self.assertNotIn("got --op twice", blob,
-                                 "%s 收不下第二条 op（它是那一条可重复的参数）：%s" % (name, blob))
+                                 "%s does not take a second op (it is the one repeatable parameter): %s" % (name, blob))
                 twice_other = run_gui(*(argv[:-2] + ["--radius", "0.5", "--radius", "0.6"]))
                 blob = text_of(twice_other)
                 self.assertEqual(twice_other.returncode, 2, blob)
                 self.assertIn("got --radius twice", blob,
-                              "非可重复的参数给两次必须点名拒绝：%s" % blob)
+                              "giving a non-repeatable parameter twice must be named as refused: %s" % blob)
 
     def test_the_syntax_bytes_come_from_one_definition(self):
         #   手柄操作器语法的唯一一份文本 = 命令自己打出来的那一串字节（syntax_bytes()）。
         #   三个入口的参数表里 --op 那一行都必须含着那同一串字节，不是三份看起来一样的手抄。
         syntax = syntax_bytes()
         self.assertTrue(syntax.startswith("pick:") and "undo redo" in syntax,
-                        "从命令输出里取到的那段语法不像语法：%r" % syntax[:200])
+                        "the stretch of grammar read out of the command output does not look like grammar: %r" % syntax[:200])
         for name in GIZMO_ENTRIES:
             with self.subTest(entry=name):
                 _proc, text = entry_help(name)
@@ -803,7 +806,7 @@ class GizmoEntryHelpTest(unittest.TestCase):
                 #   逐字相同 = **末尾就是那同一串字节**（声明把入口自己那句放在语法前面，
                 #   于是语法只能是尾巴）："含有"判不出"多打了一个字节"那种漂移。
                 self.assertTrue(row.endswith(syntax),
-                                "%r 的 --op 那一行末尾不是命令面打出的那一串语法字节：%r"
+                                "the --op line of %r does not end with the grammar bytes the command prints: %r"
                                 % (name, row[-160:]))
 
     def test_a_second_hand_written_copy_of_the_syntax_is_red(self):
@@ -834,9 +837,9 @@ class GizmoEntryHelpTest(unittest.TestCase):
                                  "--model", NO_SUCH_MODEL, "--op", op)
                 blob = text_of(parsed)
                 self.assertEqual(parsed.returncode, 1,
-                                 "语法文本点名的操作器 %r 没有被解析器认下：%s" % (op, blob))
+                                 "the operator %r named by the grammar text was not taken by the parser: %s" % (op, blob))
                 self.assertNotIn("is not recognised (only", blob,
-                                 "操作器 %r 被解析器拒了，可语法文本里点名了它：%s" % (op, blob))
+                                 "the parser refused the operator %r although the grammar text names it: %s" % (op, blob))
         for invented in ("no_such_op:1", "another-op"):
             with self.subTest(op=invented):
                 parsed = run_gui("gizmo_dump", "--output", os.path.join(TMP, "op.json"),
@@ -844,19 +847,19 @@ class GizmoEntryHelpTest(unittest.TestCase):
                 blob = text_of(parsed)
                 self.assertEqual(parsed.returncode, 2, blob)
                 self.assertIn("is not recognised (only", blob,
-                              "谁都没声明过的操作器 %r 必须被点名拒绝：%s" % (invented, blob))
-                self.assertIn("nothing was done", blob, "拒绝就是什么都没做：%s" % blob)
+                              "an operator %r that nobody declared must be named as refused: %s" % (invented, blob))
+                self.assertIn("nothing was done", blob, "a refusal is nothing was done: %s" % blob)
 
     def test_dropping_one_operator_from_the_syntax_is_red_and_names_it(self):
         #   反证：从语法文本里摘掉一个操作器的名字之后，同一个双向判定必须点名它。
         syntax = syntax_bytes()
         for victim in GIZMO_OPS:
             trimmed = syntax.replace(op_token(victim), "", 1)
-            self.assertNotEqual(trimmed, syntax, "这一处替换什么也没改（%r）⇒ 反证是空转的" % victim)
+            self.assertNotEqual(trimmed, syntax, "this replacement changed nothing (%r) => the counter-evidence spins on nothing" % victim)
             listed = [op for op in GIZMO_OPS if op_token(op) in trimmed]
             problems = set_problems(sorted(GIZMO_OPS), sorted(listed),
-                                    "语法文本（摘掉 %r 之后）" % victim)
-            self.assertTrue(problems, "摘掉 %r 之后双向判定还是绿的 ⇒ 它是空转的" % victim)
+                                    "the grammar text (after dropping %r)" % victim)
+            self.assertTrue(problems, "dropping %r leaves the two-way verdict green => it spins on nothing" % victim)
             self.assertIn(op_token(victim).rstrip(":"), " ".join(problems))
 
 
@@ -901,15 +904,15 @@ class GizmoEntryRefusalTest(unittest.TestCase):
                     proc = run_gui(entry, "--model", NO_SUCH_MODEL, "--op", op)
                     blob = text_of(proc)
                     self.assertEqual(proc.returncode, 2,
-                                     "%s 收下了数据路径的操作器 %r（rc=%d）：%s"
+                                     "%s took the data-path operator %r (rc=%d): %s"
                                      % (entry, op, proc.returncode, blob))
                     self.assertIn("data-path operator", blob,
-                                  "拒绝必须点名那是哪个操作器：%s" % blob)
+                                  "the refusal has to name which operator: %s" % blob)
                     self.assertIn("gizmo_dump", blob,
-                                  "拒绝必须说清该用哪个入口：%s" % blob)
-                    self.assertEqual(proc.stdout, "", "拒绝就是什么都没做：%s" % proc.stdout)
+                                  "the refusal has to say which entry point to use: %s" % blob)
+                    self.assertEqual(proc.stdout, "", "a refusal is nothing was done: %s" % proc.stdout)
                     self.assertFalse(os.path.exists(product),
-                                     "被拒绝的那一次留下了产物：%s" % product)
+                                     "the refused run left a product behind: %s" % product)
 
     def test_renaming_the_recommended_entry_makes_that_judgement_red(self):
         #   反证：把「该用哪个入口」那一段换成别的名字，同一个判定必须红。
@@ -939,11 +942,12 @@ class GizmoCliContractTest(unittest.TestCase):
                 proc = run_gui(old, os.path.join(TMP, "old.json"))
                 blob = text_of(proc)
                 self.assertEqual(proc.returncode, 2, blob)
-                self.assertIn(old, blob, "拒绝必须点名那个 flag：%s" % blob)
+                self.assertIn(old, blob, "the refusal has to name that flag: %s" % blob)
 
     def test_smoke_test_contract_is_untouched(self):
         proc = run_gui("--smoke-test")
         text = text_of(proc)
         self.assertEqual(proc.returncode, 0, text)
         self.assertIn("key widgets=15/15", text)
-        self.assertTrue(all(n in text for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % text)
+        self.assertTrue(all(n in text for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menu entries are there by objectName (the interface text goes through the language "
+                                                                                                                          "catalog, the criterion does not judge the wording): %s" % text)
