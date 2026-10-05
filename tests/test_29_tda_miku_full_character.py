@@ -44,12 +44,12 @@ def git_ignores(relpath):
         done = subprocess.run(["git", "check-ignore", "-q", relpath], cwd=ROOT,
                               capture_output=True, text=True, timeout=120)
     except (OSError, subprocess.SubprocessError) as exc:
-        return False, "git 跑不起来（%s）—— 无法证明它被忽略，而这必须被证明" % exc
+        return False, "git cannot run (%s) -- that leaves the ignored-claim unproven, and it has to be proven" % exc
     if done.returncode == 0:
-        return True, "git check-ignore 认得它"
+        return True, "git check-ignore knows it"
     if done.returncode == 1:
-        return False, "git check-ignore 不认识它（returncode=1 = 没被任何规则忽略）"
-    return False, "git check-ignore 异常退出 rc=%d：%s" % (done.returncode, done.stderr.strip())
+        return False, "git check-ignore does not know it (returncode=1 = no rule ignores it)"
+    return False, "git check-ignore exited abnormally rc=%d: %s" % (done.returncode, done.stderr.strip())
 
 
 def read_jsonl(path):
@@ -106,13 +106,13 @@ class TheModelIsRequiredNotSkippedTest(unittest.TestCase):
         relpath = os.path.join(".dsh", "tda", "miku.pmx")
         ignored, why = git_ignores(relpath)
         self.assertTrue(ignored,
-                        "%s 必须被 git 忽略（%s）。TDA 条款禁止再分发未处理的原始模型，"
-                        "提交它 = 违反许可。检查 .gitignore 里那条 .dsh 规则还在不在。" % (relpath, why))
+                        "%s must be ignored by git (%s). The TDA clause forbids redistributing the unprocessed raw model; "
+                        "committing it = violating the licence. Check that the .dsh rule is still in .gitignore." % (relpath, why))
 
     def test_the_same_guard_covers_the_textures_next_to_it(self):
         for name in ("body00_MikuAp.tga", "face_MikuAp.tga", "skin_s.bmp"):
             ignored, why = git_ignores(os.path.join(".dsh", "tda", name))
-            self.assertTrue(ignored, ".dsh/tda/%s 也必须被忽略（%s）" % (name, why))
+            self.assertTrue(ignored, ".dsh/tda/%s must be ignored too (%s)" % (name, why))
 
 
 class TheFullCharacterModelLoadsTest(unittest.TestCase):
@@ -125,14 +125,14 @@ class TheFullCharacterModelLoadsTest(unittest.TestCase):
         done = run_mmdm("inspect", "--model", self.model)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         line = next((l for l in done.stdout.splitlines() if "| PMX" in l or "| PMD" in l), "")
-        self.assertTrue(line, "inspect 没打出身份行：\n" + done.stdout)
+        self.assertTrue(line, "inspect printed no identity line:\n" + done.stdout)
         self.assertIn(EXPECTED_NAME, line, "what came back is not this case (the name does not match)")
         for label, value in (("vertices", EXPECTED_VERTICES), ("bones", EXPECTED_BONES),
                              ("morphs", EXPECTED_MORPHS), ("rigid bodies", EXPECTED_RIGID_BODIES),
                              ("joints", EXPECTED_JOINTS), ("materials", EXPECTED_MATERIALS),
                              ("textures", EXPECTED_TEXTURES)):
             self.assertIn("%s %d" % (label, value), line,
-                          "身份行里的 %s 不是 %d —— 手上这份不是这份用例：%s" % (label, value, line))
+                          "the %s in the identity line is not %d -- the file at hand is not the one this case is about: %s" % (label, value, line))
 
     def test_every_bone_is_read_and_every_matrix_is_finite(self):
         out = tmp_path("rest.jsonl")
@@ -140,29 +140,29 @@ class TheFullCharacterModelLoadsTest(unittest.TestCase):
                         "--output", out)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         rows = read_jsonl(out)
-        self.assertEqual(len(rows), EXPECTED_BONES, "静止姿应当正好 %d 条骨样本" % EXPECTED_BONES)
+        self.assertEqual(len(rows), EXPECTED_BONES, "the rest pose must have exactly %d bone rows" % EXPECTED_BONES)
         self.assertEqual(len({r["bone"] for r in rows}), EXPECTED_BONES, "there are duplicate or dropped bones")
         self.assertEqual(sorted(r["idx"] for r in rows), list(range(EXPECTED_BONES)),
                          "the bone indices must cover 0..205 contiguously")
         for row in rows:
             self.assertEqual(len(row["m"]), 16, row["bone"])
             self.assertTrue(all(math.isfinite(x) for x in row["m"]),
-                            "骨 %s 的矩阵里有非有限值" % row["bone"])
+                            "the matrix of bone %s carries a non-finite value" % row["bone"])
 
     def test_her_ik_chains_survive_the_read(self):
         done = run_mmdm("inspect", "--model", self.model)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         chain_lines = [l for l in done.stdout.splitlines() if "ik target=" in l]
-        self.assertGreaterEqual(len(chain_lines), 4, "她的腿部 IK 链没读全：\n" + done.stdout)
+        self.assertGreaterEqual(len(chain_lines), 4, "her leg IK chains were not all read:\n" + done.stdout)
         iterations = sorted(int(l.split("iterations=")[1].split()[0]) for l in chain_lines
                             if "iterations=" in l)
         self.assertEqual(len(iterations), EXPECTED_IK_CHAINS,
-                         "她有 %d 条 IK 链，读出来 %d 条：%s"
+                         "she has %d IK chains, %d of them were read: %s"
                          % (EXPECTED_IK_CHAINS, len(iterations), iterations))
         self.assertEqual(iterations.count(40), 2,
-                         "右足ＩＫ/左足ＩＫ 的 40 次迭代必须原样读出来：%s" % iterations)
+                         "the 40 iterations of 右足ＩＫ/左足ＩＫ must be read as is: %s" % iterations)
         self.assertEqual(iterations.count(3), 2,
-                         "两个脚尖 IK 的 3 次迭代必须原样读出来：%s" % iterations)
+                         "the 3 iterations of the two toe IKs must be read as is: %s" % iterations)
 
     def test_she_skins_every_vertex(self):
         bones = tmp_path("skin_bones.jsonl")
@@ -202,13 +202,13 @@ class TheFullCharacterModelLoadsTest(unittest.TestCase):
                 worst = (len(moved), frame)
         for name in ("左足", "左ひざ", "左足D", "左ひざD", "左足首", "左足ＩＫ"):
             self.assertIn(name, moved_any,
-                          "左腿链上的 %s 一次都没动过（动作没驱动她 / 链节读错）：%s"
+                          "%s on the left leg chain never moved (the motion does not drive her / a link was read wrong): %s"
                           % (name, sorted(moved_any)))
         spilled = sorted(name for name in moved_any
                          if name.startswith(("右", "センター", "全て", "グルーブ", "腰")))
-        self.assertEqual(spilled, [], "这条动作只摆左腿，却动了：%s" % spilled)
+        self.assertEqual(spilled, [], "this motion only swings the left leg, yet these moved: %s" % spilled)
         self.assertGreaterEqual(worst[0], 8,
-                                "最极端的一帧（frame %s）只有 %d 根骨动了：%s"
+                                "the most extreme frame (frame %s) has only %d bones moved: %s"
                                 % (worst[1], worst[0], sorted(moved_any)))
 
     def test_her_rigid_bodies_are_not_silently_pretended_away(self):
@@ -217,7 +217,7 @@ class TheFullCharacterModelLoadsTest(unittest.TestCase):
                         "--output", out)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("physics_not_advanced", done.stdout,
-                      "没有 stepper 时必须打出提醒（她的刚体没有第二段变形）：\n" + done.stdout)
+                      "without a stepper it must print a notice (her rigid bodies get no second stage of deformation):\n" + done.stdout)
 
 
 if __name__ == "__main__":
