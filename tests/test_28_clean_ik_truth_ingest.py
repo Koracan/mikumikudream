@@ -300,7 +300,7 @@ class CleanIkTruthPinTest(unittest.TestCase):
                     handle.write(blob)
                 problems = oc.check_provenance_pins(provenance, grown, source=run)
                 self.assertTrue(problems, "%s: the sample model had a bit flipped yet it did not turn red => this pin is worthless" % run)
-                self.assertIn("不命中", " ".join(problems), run)
+                self.assertIn("does not match", " ".join(problems), run)
 
 
 class CleanIkTruthIngestEditTest(unittest.TestCase):

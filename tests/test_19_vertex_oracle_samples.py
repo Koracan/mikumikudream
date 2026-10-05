@@ -89,7 +89,7 @@ class VertexOracleSampleTest(unittest.TestCase):
             self.assertTrue(oc.provenance_pins(provenance), "the temporary copy must have model/motion records")
             problems, _, _ = oc.check_all_provenances(root, FIXTURES)
             self.assertEqual(len(problems), 1, "改一个 hex 字符必须恰好报一条问题：%s" % problems)
-            self.assertIn("不命中", problems[0])
+            self.assertIn("does not match", problems[0])
 
     def test_a_grown_fixture_set_does_not_fail_this_check(self):
         baseline = oc.fixture_census(ORACLE, FIXTURES)

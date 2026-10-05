@@ -334,7 +334,7 @@ class IngestZeroEditTest(unittest.TestCase):
                     handle.write(blob)
                 problems = t28.census_problems(root, status)
                 self.assertTrue(problems, "%s: one digit was flipped yet it did not go red => this pin is void" % name)
-                self.assertIn("与记账不一致", " ".join(problems), name)
+                self.assertIn("disagrees with the bookkeeping", " ".join(problems), name)
                 with open(target, "rb") as handle:
                     blob = bytearray(handle.read())
                 blob[len(blob) // 2] ^= 0x01
@@ -345,7 +345,7 @@ class IngestZeroEditTest(unittest.TestCase):
                 tmp, source=os.path.join(ORACLE, "append-translate", "provenance.json"))
             problems, _, _ = oc.check_all_provenances(root, FIXTURES)
             self.assertTrue(problems, "the read-side threshold did not catch the modified pin")
-            self.assertIn("不命中", " ".join(problems))
+            self.assertIn("does not match", " ".join(problems))
 
 
 class AuthoredCameraWitnessTest(unittest.TestCase):
