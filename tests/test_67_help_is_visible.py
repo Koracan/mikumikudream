@@ -115,7 +115,7 @@ def payload_block(proc, index, kind):
             start = (position, match.groupdict())
             break
     if start is None:
-        raise AssertionError("探针没有打出 op %d kind=%s 的 [HELP-PAYLOAD] begin 行：\n%s"
+        raise AssertionError("the probe did not print the [HELP-PAYLOAD] begin line of op %d kind=%s:\n%s"
                              % (index, kind, text_of(proc)))
     position, fields = start
     collected = []
@@ -124,7 +124,7 @@ def payload_block(proc, index, kind):
         if match and int(match.group("index")) == index and match.group("kind") == kind:
             return "\n".join(collected) + "\n", fields
         collected.append(line)
-    raise AssertionError("探针没有打出 op %d kind=%s 的 [HELP-PAYLOAD] end 行：\n%s"
+    raise AssertionError("the probe did not print the [HELP-PAYLOAD] end line of op %d kind=%s:\n%s"
                          % (index, kind, text_of(proc)))
 
 
@@ -135,7 +135,7 @@ def status_of(proc, index):
             fields = match.groupdict()
             fields["raw"] = line
             return fields
-    raise AssertionError("探针没有打出第 %d 条 op 的 [STATUS] 行：\n%s" % (index, text_of(proc)))
+    raise AssertionError("the probe did not print the [STATUS] line of the op number %d:\n%s" % (index, text_of(proc)))
 
 
 def action_lines(proc):
@@ -160,7 +160,7 @@ def version_facts():
         if match:
             qt = (match.group("build"), match.group("runtime"))
     if proc.returncode != 0 or version is None or qt is None:
-        raise AssertionError("mmdm_gui --version 没有给出可用的版本 / Qt 事实（rc=%d）：\n%s"
+        raise AssertionError("mmdm_gui --version gave no usable version / Qt facts (rc=%d):\n%s"
                              % (proc.returncode, blob))
     return version, qt[0], qt[1]
 
@@ -170,40 +170,40 @@ def platform_fact(proc):
         match = PROBE_INFO.match(line.strip())
         if match:
             return match.group("platform")
-    raise AssertionError("探针没有打出 platform= 那一行：\n%s" % text_of(proc))
+    raise AssertionError("the probe did not print the platform= line:\n%s" % text_of(proc))
 
 
 def missing_about_items(about_text, version, qt_build, qt_runtime, platform):
     required = [
-        ("版本（--version 说的那一份）", version),
-        ("Qt build 版本", "build %s" % qt_build),
-        ("Qt runtime 版本", "runtime %s" % qt_runtime),
-        ("平台", "platform: %s" % platform),
-        ("本项目 MIT 的许可正文", "licenses/LICENSE"),
-        ("第三方声明（许可正文的唯一出处）", "licenses/THIRD_PARTY_NOTICES"),
-        ("Qt 的 LGPLv3 正文", "licenses/Qt-LGPL-3.0.txt"),
-        ("Qt 的 GPLv3 正文（LGPLv3 叠在它上面）", "licenses/Qt-GPL-3.0.txt"),
-        ("Qt 源码获取路径（LGPLv3 的义务）", PACKER_SOURCE_OFFER),
+        ("the version (the one --version reports)", version),
+        ("the Qt build version", "build %s" % qt_build),
+        ("the Qt runtime version", "runtime %s" % qt_runtime),
+        ("the platform", "platform: %s" % platform),
+        ("the license text of the MIT license of this project", "licenses/LICENSE"),
+        ("the third-party notices (the one place the license texts come from)", "licenses/THIRD_PARTY_NOTICES"),
+        ("the LGPLv3 text of Qt", "licenses/Qt-LGPL-3.0.txt"),
+        ("the GPLv3 text of Qt (on top of the LGPLv3 one)", "licenses/Qt-GPL-3.0.txt"),
+        ("the source-offer path of Qt (the obligation of the LGPLv3)", PACKER_SOURCE_OFFER),
     ]
     return [(what, needle) for what, needle in required if needle not in about_text]
 
 
 def same_source_problem(help_stdout, payload):
     if not payload.strip():
-        return "窗口那条路**一个字节的载荷都没有**（Help → 用法 没接到任何文本上）"
+        return "the window path carries **not one byte of payload** (Help → 用法 received no text at all)"
     if payload == help_stdout:
         return None
     expected = help_stdout.split("\n")
     actual = payload.split("\n")
     for number in range(max(len(expected), len(actual))):
-        left = expected[number] if number < len(expected) else "<没有这一行>"
-        right = actual[number] if number < len(actual) else "<没有这一行>"
+        left = expected[number] if number < len(expected) else "<no such line>"
+        right = actual[number] if number < len(actual) else "<no such line>"
         if left != right:
-            return ("Help → 用法 的载荷与 mmdm_gui --help 的 stdout **不是同一份**：第 %d 行起就漂了 —— "
-                    "--help 是 %r，窗口里是 %r（载荷 %d 字节 / --help %d 字节）"
+            return ("the payload of Help → 用法 is **not the same copy** as the stdout of mmdm_gui --help: it drifts from line %d on -- "
+                    "--help is %r, in the window it is %r (payload %d bytes / --help %d bytes)"
                     % (number + 1, left, right, len(payload), len(help_stdout)))
-    return ("Help → 用法 的载荷与 mmdm_gui --help 的 stdout 逐字不同，但逐行比又看不出差别（行尾？"
-            "载荷 %d 字节 / --help %d 字节）" % (len(payload), len(help_stdout)))
+    return ("the payload of Help → 用法 differs from the stdout of mmdm_gui --help word for word, but a line-by-line comparison shows no difference (line endings?"
+            "payload %d bytes / --help %d bytes)" % (len(payload), len(help_stdout)))
 
 
 def package_license_mapping():
@@ -220,11 +220,11 @@ def license_file_problems(about_text):
         if package not in about_text:
             continue
         if package not in mapping:
-            problems.append("%s（打包配方 %s 里没有这条映射 ⇒ 包里不会出现这一份）" % (package, PACKER))
+            problems.append("%s (the packaging recipe %s has no mapping for it => that copy will not appear in the package)" % (package, PACKER))
             continue
         source = mapping[package]
         if not os.path.isfile(os.path.join(ROOT, source.replace("/", os.sep))):
-            problems.append("%s <- %s（配方指的那份仓库文件不在）" % (package, source))
+            problems.append("%s <- %s (the repository file the recipe points at is not there)" % (package, source))
     return problems
 
 
@@ -253,15 +253,15 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
 
     def test_the_payload_block_is_self_consistent(self):
         self.assertEqual(int(self.begin["bytes"]), len(self.payload.encode("utf-8")),
-                         "载荷字节数与 [HELP-PAYLOAD] 那一行不符：\n%s" % text_of(self.probe))
+                         "the payload byte count disagrees with the [HELP-PAYLOAD] line:\n%s" % text_of(self.probe))
         self.assertEqual(int(self.begin["lines"]), len(self.payload.splitlines()),
-                         "载荷行数与 [HELP-PAYLOAD] 那一行不符：\n%s" % text_of(self.probe))
+                         "the payload line count disagrees with the [HELP-PAYLOAD] line:\n%s" % text_of(self.probe))
         self.assertEqual(self.begin["sha256"], sha256_text(self.payload),
                          "the sha256 of the payload does not match that probe line (two rulers disagree?)")
 
     def test_the_probe_itself_says_the_payload_matches_the_help_output(self):
         self.assertEqual(self.help_line["payload_sha256"], sha256_text(self.help_text),
-                         "探针报的 payload_sha256 与 mmdm_gui --help 的 stdout 对不上：%s"
+                         "the payload_sha256 the probe reports does not match the stdout of mmdm_gui --help: %s"
                          % self.help_line["raw"])
 
     def test_the_two_sides_are_not_both_empty(self):
@@ -271,13 +271,13 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
         #   三段，那是面向用户的那一面。
         self.assertGreater(len(self.payload.encode("utf-8")), 600, "the payload is too short to be that help")
         for needle in ("usage:", "global flags:", "entries:"):
-            self.assertIn(needle, self.payload, "载荷里缺 %r（这不是那份帮助）" % needle)
+            self.assertIn(needle, self.payload, "the payload is missing %r (that is not the help in question)" % needle)
         for dead in ("--screenshot-size", "--rhi-probe", "--viewport-dump", "--gizmo-dump",
                      "--camera", "--instances", "--viewport-print-vertices", "--viewport-shot"):
             #   这几个名字既然不再有任何解析器会比（那几个族都是入口了），它们却还印在第一段里 ——
             #   那就是"帮助对用户说了谎"；删掉它们就是本票要做的事。
             self.assertNotIn(dead, self.payload,
-                             "载荷里还有 %r：它不再是任何入口都声明的参数，却还印在第一段里" % dead)
+                             "the payload still carries %r: it is no longer a parameter declared by any entry point, yet it is still printed in the first section" % dead)
 
 
     def test_a_one_character_drift_would_red_the_criterion(self):
@@ -286,20 +286,20 @@ class TheUsageTextHasOneSourceTest(unittest.TestCase):
         broken = self.payload.replace(marker, marker + " ", 1)
         problem = same_source_problem(self.help_text, broken)
         self.assertIsNotNone(problem, "after changing one byte of the payload the criterion is still green => it is vacuous")
-        self.assertIn("不是同一份", problem)
+        self.assertIn("not the same copy", problem)
 
 
     def test_the_panel_and_the_status_bar_hold_that_very_payload(self):
         self.assertEqual(self.help_line["kind"], "usage", self.help_line["raw"])
         self.assertEqual(self.help_line["panel_found"], "1",
-                         "帮助面板的两个 objectName 不在树上（%s / %s）：%s"
+                         "the two objectNames of the help panel are not on the tree (%s / %s): %s"
                          % (HELP_DOCK, HELP_TEXT, self.help_line["raw"]))
         self.assertEqual(self.help_line["panel_text_matches_payload"], "1",
-                         "帮助面板里的活控件文本与结论里的载荷不是同一份：%s" % self.help_line["raw"])
+                         "the live widget text in the help panel is not the same copy as the payload in the verdict: %s" % self.help_line["raw"])
         self.assertEqual(self.help_line["panel_text_sha256"], self.help_line["payload_sha256"],
-                         "面板里那一份的 sha256 与载荷不同：%s" % self.help_line["raw"])
+                         "the sha256 of the copy in the panel differs from the payload: %s" % self.help_line["raw"])
         self.assertEqual(self.help_line["statusbar_has_payload"], "1",
-                         "状态栏那一行里读不到载荷：%s" % self.help_line["raw"])
+                         "the payload cannot be read in that status-bar line: %s" % self.help_line["raw"])
 
 
 class TheAboutTextCarriesEveryRequiredItemTest(unittest.TestCase):
@@ -319,33 +319,33 @@ class TheAboutTextCarriesEveryRequiredItemTest(unittest.TestCase):
         missing = missing_about_items(self.payload, self.version, self.qt_build, self.qt_runtime,
                                       self.platform)
         self.assertEqual(missing, [],
-                         "「关于」里缺这些项（每样都要够得着）：%s\n载荷：\n%s" % (missing, self.payload))
+                         "these items are missing from About (each one has to be reachable): %s\npayload:\n%s" % (missing, self.payload))
 
     def test_the_expected_values_come_from_the_products_own_other_exits(self):
         self.assertTrue(self.version, "--version did not give a version")
         self.assertTrue(self.qt_build and self.qt_runtime, "--version did not give the Qt version")
         self.assertEqual(self.platform, "offscreen",
-                         "本文件跑的是无头（探针报的 platform=%s）—— 关于里那一格要跟着它" % self.platform)
+                         "this file runs headless (the probe reports platform=%s) -- the About cell has to follow it" % self.platform)
 
     def test_the_license_files_the_about_box_names_will_really_be_in_the_package(self):
         problems = license_file_problems(self.payload)
         self.assertEqual(problems, [],
-                         "「关于」点名了这些许可正文，可按打包配方它们到不了包里 / 仓库里没有：%s"
+                         "About names these license texts, but by the packaging recipe they never reach the package / are not in the repository: %s"
                          % problems)
 
     def test_the_source_offer_path_is_the_one_the_packer_generates(self):
         with open(os.path.join(ROOT, PACKER.replace("/", os.sep)), encoding="utf-8") as handle:
             recipe = handle.read()
         self.assertIn(PACKER_SOURCE_OFFER, recipe,
-                      "打包配方（%s）里没有 %s ⇒ 「关于」点名的源码获取路径在包里根本不会出现"
+                      "the packaging recipe (%s) has no %s => the source-offer path that About names never appears in the package"
                       % (PACKER, PACKER_SOURCE_OFFER))
 
     def test_the_panel_and_the_status_bar_hold_that_very_payload(self):
         self.assertEqual(self.help_line["kind"], "about", self.help_line["raw"])
         self.assertEqual(self.help_line["panel_text_matches_payload"], "1",
-                         "帮助面板里的活控件文本与结论里的载荷不是同一份：%s" % self.help_line["raw"])
+                         "the live widget text in the help panel is not the same copy as the payload in the verdict: %s" % self.help_line["raw"])
         self.assertEqual(self.help_line["statusbar_has_payload"], "1",
-                         "状态栏那一行里读不到载荷：%s" % self.help_line["raw"])
+                         "the payload cannot be read in that status-bar line: %s" % self.help_line["raw"])
 
 
 class NoModalWhenHeadlessTest(unittest.TestCase):
@@ -356,34 +356,34 @@ class NoModalWhenHeadlessTest(unittest.TestCase):
 
     def test_both_help_commands_went_through_the_display_decision(self):
         self.assertEqual(self.proc.returncode, 0, text_of(self.proc))
-        self.assertEqual(len(self.lines), 2, "两条 Help 命令各要一行 [HELP]：\n%s" % text_of(self.proc))
+        self.assertEqual(len(self.lines), 2, "each of the two Help commands wants one [HELP] line:\n%s" % text_of(self.proc))
         self.assertEqual([fields["kind"] for fields in self.lines], ["usage", "about"],
-                         "两条 Help 命令的 kind 不对：%s" % [f["raw"] for f in self.lines])
+                         "the kind of the two Help commands is wrong: %s" % [f["raw"] for f in self.lines])
 
     def test_headless_decides_log_only_and_says_why(self):
         for fields in self.lines:
             self.assertEqual(fields["platform"], "offscreen", fields["raw"])
             self.assertEqual(fields["headless"], "1", fields["raw"])
             self.assertEqual(fields["display"], "log-only",
-                             "无头下显示决策必须是 log-only（票 02 的规矩：模态 exec() 会永远等下去）：%s"
+                             "headless, the display decision has to be log-only (the rule of ticket 02: a modal exec() would wait forever): %s"
                              % fields["raw"])
-            self.assertTrue(fields["reason"].strip(), "log-only 必须点名为什么：%s" % fields["raw"])
+            self.assertTrue(fields["reason"].strip(), "log-only has to name why: %s" % fields["raw"])
             for needle in ("headless", "offscreen"):
                 self.assertIn(needle, fields["reason"],
-                              "理由里要点名「无头 / offscreen」这个原因：%s" % fields["raw"])
+                              "the reason has to name the cause \"headless / offscreen\": %s" % fields["raw"])
 
     def test_headless_shows_no_panel(self):
         for fields in self.lines:
             self.assertGreaterEqual(int(fields["display_calls"]), 1, fields["raw"])
-            self.assertEqual(fields["shown"], "0", "无头下**一个面板都不许亮**：%s" % fields["raw"])
-            self.assertEqual(fields["panel_visible"], "0", "无头下面板不许可见：%s" % fields["raw"])
+            self.assertEqual(fields["shown"], "0", "headless, **not one panel may light up**: %s" % fields["raw"])
+            self.assertEqual(fields["panel_visible"], "0", "headless, no panel may be visible: %s" % fields["raw"])
             self.assertEqual(fields["panel_found"], "1",
-                             "面板控件要在树上（只是不亮）：%s" % fields["raw"])
+                             "the panel widgets have to be on the tree (just not lit): %s" % fields["raw"])
 
     def test_the_truth_table_is_the_documented_one(self):
         for fields in self.lines:
             self.assertEqual(fields["truth_table"], TRUTH_TABLE,
-                             "纯函数的真值表漂了：%s" % fields["raw"])
+                             "the truth table of the pure function drifted: %s" % fields["raw"])
 
     def test_the_probe_judgement_is_not_vacuous(self):
         self.assertNotIn("[FAIL]", text_of(self.proc))
@@ -402,31 +402,31 @@ class TheStatusBarCarriesTheConclusionTest(unittest.TestCase):
             status = status_of(self.proc, index)["statusbar"]
             folded = flatten(self.payloads[kind])
             self.assertTrue(status.endswith(folded),
-                            "状态栏那一行里读不到 Help → %s 的载荷（票 11 的病根：结论只进了日志）：\n"
-                            "  状态栏 %d 字节：%r\n  载荷折成一行 %d 字节：%r"
+                            "that status-bar line cannot be read as the payload of Help → %s (the root cause of ticket 11: the verdict only went into the log):\n"
+                            "  status bar %d bytes: %r\n  payload folded onto one line %d bytes: %r"
                             % (kind, len(status), status[-200:], len(folded), folded[-200:]))
 
     def test_the_session_line_is_still_the_prefix(self):
         for index in (0, 1):
             status = status_of(self.proc, index)["statusbar"]
             self.assertTrue(status.startswith("session:"),
-                            "状态栏前缀不再是会话状态那一行：%r" % status[:120])
+                            "the status-bar prefix is no longer the session-status line: %r" % status[:120])
 
     def test_the_first_line_of_the_payload_is_readable_too(self):
         for index, kind in ((0, "usage"), (1, "about")):
             status = status_of(self.proc, index)["statusbar"]
             first = self.payloads[kind].splitlines()[0]
-            self.assertIn(first, status, "状态栏里连载荷第一行都读不到：%r" % first)
+            self.assertIn(first, status, "not even the first line of the payload can be read in the status bar: %r" % first)
 
 
 class FailurePathsTest(unittest.TestCase):
     def test_an_unknown_action_name_is_refused_by_name(self):
         proc = run_probe("trigger:mmdm_action_no_such_help")
         blob = text_of(proc)
-        self.assertEqual(proc.returncode, 2, "未知动作名必须在**解析期**点名拒绝（rc=2）：\n%s" % blob)
+        self.assertEqual(proc.returncode, 2, "an unknown action name has to be refused by name during **parsing** (rc=2):\n%s" % blob)
         self.assertIn("mmdm_action_no_such_help", blob)
-        self.assertIn("is not in the action list", blob, "拒绝文本要点名「不在动作清单（app_actions()）里」：\n%s" % blob)
-        self.assertIn("mmdm_action_help_usage", blob, "拒绝文本要把清单列出来（含那两个 Help 项）：\n%s" % blob)
+        self.assertIn("is not in the action list", blob, "the refusal text has to name \"is not in the action list (app_actions())\":\n%s" % blob)
+        self.assertIn("mmdm_action_help_usage", blob, "the refusal text has to print the list (including those two Help items):\n%s" % blob)
 
     def test_a_run_without_help_ops_prints_no_help_evidence(self):
         proc = run_probe("trigger:mmdm_action_new_project")
@@ -440,7 +440,7 @@ class FailurePathsTest(unittest.TestCase):
         self.assertEqual(fields["display"], "log-only", fields["raw"])
         self.assertIn("offscreen", fields["reason"], fields["raw"])
         self.assertIn("status bar", fields["reason"],
-                      "理由里要说清「结论去了哪里」（状态栏那一行）：%s" % fields["raw"])
+                      "the reason has to say where the verdict went (that status-bar line): %s" % fields["raw"])
 
 
 class ContractTest(unittest.TestCase):
@@ -453,7 +453,7 @@ class ContractTest(unittest.TestCase):
         found = action_lines(self.proc)
         for name, command in (("mmdm_action_help_usage", "help_usage"),
                               ("mmdm_action_help_about", "help_about")):
-            self.assertIn(name, found, "动作清单里少了 %s：\n%s" % (name, self.blob))
+            self.assertIn(name, found, "the action list is missing %s:\n%s" % (name, self.blob))
             self.assertEqual(found[name]["menu"], "mmdm_menu_help", found[name])
             self.assertEqual(found[name]["command"], command, found[name])
             self.assertEqual(found[name]["ticket"], "0", found[name])
@@ -467,10 +467,10 @@ class ContractTest(unittest.TestCase):
     def test_each_help_trigger_still_produces_exactly_one_log_line(self):
         from test_59_window_wiring import steps
         lines = steps(self.proc)
-        self.assertEqual(len(lines), 2, "两条 trigger 各要一条 [STEP] 行：\n%s" % self.blob)
+        self.assertEqual(len(lines), 2, "each of the two triggers wants one [STEP] line:\n%s" % self.blob)
         for step in lines:
             self.assertEqual(step["log_delta"], "1",
-                             "每条 trigger 恰好一行命令日志（票 01 的判据）：%s" % step["raw"])
+                             "each trigger produces exactly one command log line (the criterion of ticket 01): %s" % step["raw"])
             self.assertEqual(step["ok"], "1", step["raw"])
 
 
@@ -565,11 +565,11 @@ class TheHelpLineShapeTest(unittest.TestCase):
 
     def test_no_line_is_wider_than_the_limit(self):
         problems = width_problems(self.text)
-        self.assertEqual(problems, [], "%d 行超宽：%s" % (len(problems), problems))
+        self.assertEqual(problems, [], "%d lines are over the width limit: %s" % (len(problems), problems))
 
     def test_no_section_boundary_is_glued_to_the_next_one(self):
         problems = seam_problems(self.text)
-        self.assertEqual(problems, [], "段与段之间还有接缝：%s" % problems)
+        self.assertEqual(problems, [], "there are still seams between the sections: %s" % problems)
 
     def test_the_rules_together_are_silent_on_this_text(self):
         self.assertEqual(shape_problems(self.text), [])
@@ -581,11 +581,11 @@ class TheHelpLineShapeTest(unittest.TestCase):
         #   一起下移。参数名那一半在第二段（mmdm_gui --help <入口>）里，由 test_90 与 test_87 判。
         lines = self.text.split("\n")
         widest = max(len(line.encode("utf-8")) for line in lines)
-        self.assertGreaterEqual(len(lines), 15, "帮助只剩 %d 行：形状判据会扫个空" % len(lines))
+        self.assertGreaterEqual(len(lines), 15, "the help is down to %d lines: the shape criterion would scan an empty thing" % len(lines))
         self.assertGreaterEqual(len(entry_line_names(self.text)), 2,
-                                "行首的名字只有 %d 个" % len(entry_line_names(self.text)))
+                                "only %d names start a line" % len(entry_line_names(self.text)))
         self.assertGreater(widest, 100,
-                           "最宽的一行只有 %d 字节 ⇒ 200 那条上限是一句空话" % widest)
+                           "the widest line is only %d bytes => the limit of 200 is an empty phrase" % widest)
         self.assertLess(widest, MAX_HELP_LINE_BYTES)
 
     # ---- 反证：摘掉一个换行，判据必须红，并且在红里点名是哪一行 ----
@@ -618,14 +618,14 @@ class TheHelpLineShapeTest(unittest.TestCase):
             problems = entry_problems(broken, [match.group("name")])
             checked += 1
             self.assertTrue(problems,
-                            "摘掉第 %d 行（%s）前面的换行之后「那个名字起行」还是绿的"
+                            "after taking the newline in front of line %d (%s) away, \"that name starts a line\" is still green"
                             % (number, match.group("name")))
             self.assertIn(match.group("name"), " ".join(problems))
         #   正控（控制组）：不粘的时候同一个判定是绿的，否则上面那一臂是空转的。
         self.assertEqual(entry_problems(self.text, heads), [],
                          "the untouched copy was judged problematic => this criterion is broken")
-        self.assertGreaterEqual(len(heads), 2, "这份帮助只起行了 %d 个长名" % len(heads))
-        self.assertGreaterEqual(checked, 2, "只走过了 %d 个行首，遍历没跑全" % checked)
+        self.assertGreaterEqual(len(heads), 2, "this help starts only %d long names on their own line" % len(heads))
+        self.assertGreaterEqual(checked, 2, "it only walked %d line starts, the traversal did not run over everything" % checked)
 
 
     def test_gluing_any_line_onto_the_next_named_line_is_red_and_names_that_line(self):
@@ -640,10 +640,10 @@ class TheHelpLineShapeTest(unittest.TestCase):
             problems = seam_problems(broken)
             checked += 1
             self.assertTrue(problems,
-                             "把上一行粘到第 %d 行（%s）之前之后接缝那条还是绿的"
+                             "after gluing the previous line onto the one before line %d (%s), the seam rule is still green"
                              % (number, match.group("name")))
             self.assertIn("seam: line %d" % (number - 1), " ".join(problems))
-        self.assertGreaterEqual(checked, 2, "只走过了 %d 个行首，遍历没跑全" % checked)
+        self.assertGreaterEqual(checked, 2, "it only walked %d line starts, the traversal did not run over everything" % checked)
 
 
 
@@ -657,12 +657,12 @@ class TheHelpTextCarriesNoProcessOrPointersTest(unittest.TestCase):
                 for name, pattern, _probe in FORBIDDEN
                 for number, line in enumerate(self.text.split("\n"), 1)
                 for match in pattern.finditer(line)]
-        self.assertEqual(hits, [], "帮助文本里带着过程与指路：%s" % hits)
+        self.assertEqual(hits, [], "the help text carries process and pointers: %s" % hits)
 
     def test_every_rule_can_still_fail(self):
         for name, pattern, probe in FORBIDDEN:
             self.assertTrue(pattern.search(probe),
-                            "%s 这条规则对自己的样本都不响 ⇒ 它判不了任何东西（样本 %r）"
+                            "the rule %s does not even fire on its own sample => it cannot judge anything (sample %r)"
                             % (name, probe))
 
 
@@ -677,7 +677,7 @@ class HelpRefusesAnUnrecognisedExtraArgumentTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("junk", blob, blob)
         self.assertEqual(proc.stdout, "",
-                         "拒绝就是什么都没做：stdout 不许有半屏帮助\n%s" % proc.stdout)
+                         "the refusal means nothing was done: stdout must not carry half a screen of help\n%s" % proc.stdout)
 
     def test_a_flag_shaped_surplus_gets_the_same_verdict(self):
         proc = run_raw("--help", "--no-such-flag")
@@ -704,7 +704,7 @@ class HelpRefusesAnUnrecognisedExtraArgumentTest(unittest.TestCase):
                 self.assertEqual(proc.returncode, 2, blob)
                 self.assertIn(surplus[0], blob, blob)
                 self.assertEqual(proc.stdout, "",
-                                 "拒绝就是什么都没做：stdout 不许有半屏帮助\n%s" % proc.stdout)
+                                 "the refusal means nothing was done: stdout must not carry half a screen of help\n%s" % proc.stdout)
 
     def test_the_refusal_is_about_the_surplus_not_about_help(self):
         refused = run_raw("--help", "junk")
