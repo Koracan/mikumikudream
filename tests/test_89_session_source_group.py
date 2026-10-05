@@ -170,7 +170,7 @@ def drift_problems(reference, other, reference_name, other_name, members):
         if left is None or right is None or left == right:
             continue
         problems.append("%s renders %s and %s **not word for word identical**: writing/state/help text %r vs %r, "
-                        "第 %d 个字符 onward it drifts"
+                        "from character %d onward it drifts"
                         % (other_name, name, reference_name, left, right,
                            first_difference(left, right)))
     return problems
@@ -464,8 +464,8 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
         self.assertTrue(problems, "after swapping one word the verbatim criterion is still green => it spins on nothing")
         self.assertIn(other, problems[0])
         self.assertIn(victim, problems[0])
-        self.assertIn("第 %d 个字符" % first_difference(self.tables[reference][victim],
-                                                      drifted[victim]), problems[0])
+        self.assertIn("from character %d" % first_difference(self.tables[reference][victim],
+                                                    drifted[victim]), problems[0])
 
     def test_dropping_one_member_from_one_family_is_red_and_names_it(self):
         #   反证二：模拟某一族只抄了半份（从它的渲染结果里摘掉一个成员），集合双向那条必须点名它。
@@ -506,8 +506,8 @@ class TheSessionSourceIsOneDeclarationTest(unittest.TestCase):
                         "after rewording a family that takes exactly one item the verdict is still green => it spins on nothing")
         self.assertIn(victim_entry, problems[0])
         self.assertIn(victim, problems[0])
-        self.assertIn("第 %d 个字符" % first_difference(rendered_table(reference)[victim],
-                                                      drifted), problems[0])
+        self.assertIn("from character %d" % first_difference(rendered_table(reference)[victim],
+                                                    drifted), problems[0])
 
     def test_a_family_declaring_a_parameter_it_does_not_accept_is_red_and_names_it(self):
         #   反证三：**真的跑一次二进制**，读"这一族到底收不收这个参数"；然后假装某一族多声明了
