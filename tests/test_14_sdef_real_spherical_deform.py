@@ -190,7 +190,7 @@ class SdefRealSphericalDeformTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if not os.path.isfile(MMDM):
-            raise unittest.SkipTest("mmdm.exe 不存在（需要先构建）：%s" % MMDM)
+            raise unittest.SkipTest("mmdm.exe does not exist (build it first): %s" % MMDM)
         cls._tmp = tempfile.TemporaryDirectory()
         bones_path = os.path.join(cls._tmp.name, "bones.jsonl")
         vertices_path = os.path.join(cls._tmp.name, "vertices.jsonl")
@@ -199,7 +199,7 @@ class SdefRealSphericalDeformTest(unittest.TestCase):
                 "--vertices", vertices_path]
         proc = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace")
         if proc.returncode != 0:
-            raise AssertionError("dump_bones 失败：%s%s" % (proc.stdout or "", proc.stderr or ""))
+            raise AssertionError("dump_bones failed: %s%s" % (proc.stdout or "", proc.stderr or ""))
         cls.our_vertices = [row["v"] for row in cls._load_rows(vertices_path)]
         cls.bones = {}
         for row in cls._load_rows(bones_path):
@@ -227,7 +227,7 @@ class SdefRealSphericalDeformTest(unittest.TestCase):
     def test_fixture_premise_is_a_bit_identical_twin_pair(self):
         for path, want in ((MODEL, MODEL_SHA256), (MOTION, MOTION_SHA256)):
             digest = hashing.sha256_bytes(read_bytes(path))
-            self.assertEqual(digest, want, "%s 的 sha256 变了 ⇒ 本文件的真值锚点不再适用" % path)
+            self.assertEqual(digest, want, "%s: its sha256 changed => the truth anchors of this file no longer apply" % path)
         self.assertEqual(len(self.vertex_records), 24)
         v21, v22 = self.vertex_records[21], self.vertex_records[22]
         self.assertEqual(v21["type"], 1, "vertex 21 must be BDEF2")
@@ -247,9 +247,9 @@ class SdefRealSphericalDeformTest(unittest.TestCase):
 
     def test_sdef_correction_matches_mmd_truth_anchors(self):
         truth_path = TRUTH_SOURCE
-        self.assertTrue(os.path.isfile(truth_path), "库内真值不在：%s" % truth_path)
+        self.assertTrue(os.path.isfile(truth_path), "the truth file is not in the repo: %s" % truth_path)
         self.assertEqual(hashing.sha256_bytes(read_bytes(truth_path)), TRUTH_SOURCE_SHA256,
-                         "真值文件被改动过：%s ⇒ 本文件的真值锚点（TRUTH_ABS_DELTA）不再适用" % truth_path)
+                         "the truth file was changed: %s => the truth anchors of this file (TRUTH_ABS_DELTA) no longer apply" % truth_path)
         self.assertEqual(len(self.our_vertices), 41, "it must cover the frames 0..40")
         ours = [dist(row[21], row[22]) for row in self.our_vertices]
         self.assertLessEqual(ours[0], 1e-9, "at the rest frame the two formulas must have the same solution (difference 0.000e+00)")
@@ -262,32 +262,32 @@ class SdefRealSphericalDeformTest(unittest.TestCase):
                 worst, worst_at = error, frame
             self.assertLessEqual(
                 error, TOL_TRUTH,
-                "帧 %d（真值顶点帧 %d）：|v21-v22| = %.9e，真值 = %.9e，差 = %.3e > %.1e"
+                "frame %d (truth vertex frame %d): |v21-v22| = %.9e, truth = %.9e, difference = %.3e > %.1e"
                 % (frame, frame + 1, ours[frame], truth, error, TOL_TRUTH))
-        print("帧 0..39 vs 真值（位移对齐）：最大差 %.3e @ 我们的帧 %s" % (worst, worst_at))
-        for frame, truth, label in ((14, 9.962935168e-03, "真值 f15 = 9.963e-03"),
-                                    (28, 3.852829899e-02, "真值 f29 = 3.853e-02"),
-                                    (39, 7.162526111e-02, "真值 f40 = 7.163e-02")):
-            print("  我们的帧 %d：|v21-v22| = %.9e（%s）" % (frame, ours[frame], label))
+        print("frames 0..39 vs truth (displacement aligned): worst difference %.3e @ our frame %s" % (worst, worst_at))
+        for frame, truth, label in ((14, 9.962935168e-03, "truth f15 = 9.963e-03"),
+                                    (28, 3.852829899e-02, "truth f29 = 3.853e-02"),
+                                    (39, 7.162526111e-02, "truth f40 = 7.163e-02")):
+            print("  our frame %d: |v21-v22| = %.9e (%s)" % (frame, ours[frame], label))
             self.assertAlmostEqual(ours[frame], truth, delta=TOL_TRUTH,
-                                   msg="我们的帧 %d 必须对上 %s" % (frame, label))
+                                   msg="our frame %d must match %s" % (frame, label))
         for frame in range(1, 40):
             self.assertGreaterEqual(ours[frame] + TOL_TRUTH, ours[frame - 1],
-                                    "帧 %d 比帧 %d 小 ⇒ 补正反向了（真值单调）" % (frame, frame - 1))
+                                    "frame %d is smaller than frame %d => the correction runs backwards (the truth is monotonic)" % (frame, frame - 1))
         for frame, want in ((14, [0.93358, 0.35837, 0.0]), (28, [0.74314, 0.66913, 0.0]),
                             (30, [0.70711, 0.70711, 0.0])):
             elbow = [self.bones[(frame, 2)][k][3] for k in range(3)]
             pull = unit([elbow[k] - self.our_vertices[frame][22][k] for k in range(3)])
             for k in range(3):
                 self.assertAlmostEqual(pull[k], want[k], delta=1e-3,
-                                       msg="帧 %d 的补正方向第 %d 个分量：%s vs 真值 %s" % (frame, k, pull, want))
+                                       msg="frame %d, component %d of the correction direction: %s vs the truth %s" % (frame, k, pull, want))
 
 
     def test_bdef2_twin_is_untouched(self):
         for frame in (14, 28, 39):
             self.assertAlmostEqual(dist(self.our_vertices[frame][21], self.our_vertices[frame][22]),
                                    TRUTH_ABS_DELTA[frame + 1], delta=TOL_TRUTH,
-                                   msg="帧 %d（真值顶点帧 %d）的 |v21-v22| 必须命中真值"
+                                   msg="frame %d (truth vertex frame %d): |v21-v22| must land on the truth"
                                        % (frame, frame + 1))
         worst = 0.0
         worst_at = None
@@ -302,16 +302,16 @@ class SdefRealSphericalDeformTest(unittest.TestCase):
                     worst, worst_at = error, (frame, index)
                 self.assertLessEqual(
                     error, TOL_BDEF,
-                    "帧 %d 顶点 %d（type=%d，BDEF 路径）与独立实现的 BDEF 混合差 %.3e > %.1e"
+                    "frame %d vertex %d (type=%d, the BDEF path) differs from the independent BDEF blend by %.3e > %.1e"
                     % (frame, index, vertex["type"], error, TOL_BDEF))
-        print("23 个非 SDEF 顶点 × 41 帧 vs 独立 BDEF 实现：最大差 %.3e @ %s" % (worst, worst_at))
+        print("23 non-SDEF vertices x 41 frames vs the independent BDEF implementation: worst difference %.3e @ %s" % (worst, worst_at))
         deviation = 0.0
         for frame in range(41):
             expected = bdef_blend(self.vertex_records[22], self.exercise_matrices(frame), self.rest)
             deviation = max(deviation, dist(expected, self.our_vertices[frame][22]))
         self.assertGreater(deviation, 7.0e-02,
-                           "v22 走的是 BDEF2 语义（最大偏离独立 BDEF 混合只有 %.3e）⇒ SDEF 没生效" % deviation)
-        print("v22 偏离独立 BDEF 混合最大 %.3e（真值的 SDEF 补正量级 = 7.2e-02）" % deviation)
+                           "v22 took the BDEF2 semantics (its worst deviation from the independent BDEF blend is only %.3e) => SDEF is not in effect" % deviation)
+        print("v22 deviates from the independent BDEF blend by at most %.3e (the magnitude of the SDEF correction in the truth = 7.2e-02)" % deviation)
 
 
 if __name__ == "__main__":
