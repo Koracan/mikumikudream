@@ -215,7 +215,7 @@ class IngestCensusTest(unittest.TestCase):
                 self.assertEqual(len(row["m"]), 16, name)
                 per_frame.setdefault(row["frame"], []).append(row["idx"])
             for frame, indices in per_frame.items():
-                self.assertEqual(len(indices), len(set(indices)), "bone index repeated on frame %d of %s" % (name, frame))
+                self.assertEqual(len(indices), len(set(indices)), "bone index repeated on frame %d of %s" % (frame, name))
             worst = 0.0
             for row in oracle_rows:
                 block = [row["m"][0], row["m"][1], row["m"][2], row["m"][4], row["m"][5], row["m"][6],
