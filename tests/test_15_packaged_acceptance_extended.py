@@ -98,7 +98,7 @@ class ThePurifiedEnvironmentIsRealTest(unittest.TestCase):
         found, blob = self.ask_where(polluted, "Qt6Core.dll")
         self.assertTrue(found,
                         "after putting the Qt bin in front, where Qt6Core.dll has to find it"
-                        "(if it finds it => that question can make something come out, and the case above is not vacuous): %s" % blob.strip())
+                        " (if it finds it => that question can make something come out, and the case above is not vacuous): %s" % blob.strip())
 
     def test_the_tree_the_port_arm_runs_is_a_copy_and_the_package_is_untouched(self):
         """端口那一族跑的是**副本**：净化环境里没有 MMDM_DATA_DIR，数据根跟着 exe 走 ——

@@ -199,11 +199,11 @@ def same_source_problem(help_stdout, payload):
         left = expected[number] if number < len(expected) else "<no such line>"
         right = actual[number] if number < len(actual) else "<no such line>"
         if left != right:
-            return ("the payload of Help → 用法 is **not the same copy** as the stdout of mmdm_gui --help: it drifts from line %d on -- "
+            return ("the payload of Help → 用法 is **not the same copy** as the stdout of mmdm_gui --help: it drifts from line %d on: "
                     "--help is %r, in the window it is %r (payload %d bytes / --help %d bytes)"
                     % (number + 1, left, right, len(payload), len(help_stdout)))
     return ("the payload of Help → 用法 differs from the stdout of mmdm_gui --help word for word, but a line-by-line comparison shows no difference (line endings?"
-            "payload %d bytes / --help %d bytes)" % (len(payload), len(help_stdout)))
+            " payload %d bytes / --help %d bytes)" % (len(payload), len(help_stdout)))
 
 
 def package_license_mapping():

@@ -25,7 +25,7 @@ def mmd_authored(name):
     if not os.path.isfile(path):
         raise AssertionError(
             "the real MMD product is not in the repository: %s -- it travels with the repository (assets/mmd-authored/, committed under ticket 48, read from there by the consumers since ticket 52"
-            "instead of .dsh/ground/collect2/). Missing it = this tree is incomplete => **red** (not a skip)."
+            " instead of .dsh/ground/collect2/). Missing it = this tree is incomplete => **red** (not a skip)."
             % path)
     return path
 
