@@ -727,13 +727,14 @@ class TheEntryAndTheOldSpellingAreOneImplementationTest(unittest.TestCase):
     def test_a_one_character_drift_between_the_two_spellings_would_be_red(self):
         new_form = run_gui("version")
         old_form = run_gui("--version")
-        self.assertIsNone(same_run_problem(new_form, old_form, "新形态", "旧拼写"),
+        self.assertIsNone(same_run_problem(new_form, old_form, "the new spelling", "the old spelling"),
                           "the control group (the two command lines are identical right now) is red to begin with => this verdict has no resolving power")
         drifted = subprocess.CompletedProcess(new_form.args, new_form.returncode,
                                               (new_form.stdout or "") + "x", new_form.stderr)
-        problem = same_run_problem(drifted, old_form, "新形态（多一个字节）", "旧拼写")
+        problem = same_run_problem(drifted, old_form, "the new spelling (one byte more)",
+                                 "the old spelling")
         self.assertIsNotNone(problem, "after the two command lines differ by one byte the criterion is still green => it is vacuous")
-        self.assertIn("不是同一份", problem)
+        self.assertIn("is not the same", problem)
 
 
 class TheOldFormsKeepWorkingTest(unittest.TestCase):
