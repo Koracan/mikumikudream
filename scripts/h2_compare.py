@@ -67,10 +67,13 @@ DEFAULT_WINDOW = None          # None = 上面的 auto 规则；0 = 不丢暂态
 WINDOW_MIN_FRAMES = 2          # 丢完至少留这么多帧，否则判据在空窗口上会退化成"没有样本"
 
 WINDOW_NOTE = (
-    "帧 0 的绝对量不可比：我们的起始帧 = 物理从该帧的姿态、零速度起跑并推进 N 个子步之后的结果"
-    "（控制骨逐位是作者写下的姿态，物理骨不是 FK 姿态），"
-    "而 oracle 侧（MMD 预览态）的帧 0 是采集历史量（速度/位置取决于用户从哪里开始拖）。"
-    "所以 H2 只在**稳态窗**上判定：默认丢弃最前面的一段暂态（--window N 覆盖，--window 0 = 把暂态也算进来）。"
+    "the absolute values of frame 0 are not comparable: our starting frame = the result of physics "
+    "starting from that frame's pose at zero velocity and taking N substeps inside that very frame "
+    "(the control bones are bit for bit the pose the author wrote, while a physics bone is not an "
+    "FK pose), while on the oracle side (MMD preview state) frame 0 is a recorded history value "
+    "(velocity/position depend on where the user started dragging from). "
+    "So H2 judges on the **steady-state window** only: by default the leading stretch of the "
+    "transient is dropped (--window N overrides, --window 0 counts the transient in)."
 )
 
 # 我们（dump_bones）的矩阵布局：行主序 4x4，平移在 (0,3)/(1,3)/(2,3) -> 下标 3/7/11。

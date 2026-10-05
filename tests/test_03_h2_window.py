@@ -14,7 +14,7 @@ BASELINE = os.path.join(SYNTHETIC, "chain-hang.dump_bones.jsonl")
 CONTROL_OURS = os.path.join(SYNTHETIC, "control-ours.jsonl")
 TMP = os.path.join(ROOT, "build", "test-tmp", "t03-h2-window")
 FIXTURES = os.path.join(ROOT, "assets", "fixtures")
-FRAME_ZERO_SENTENCE = "帧 0 的绝对量不可比"
+FRAME_ZERO_SENTENCE = "the absolute values of frame 0 are not comparable"
 
 
 def run_tool(argv, timeout=600):

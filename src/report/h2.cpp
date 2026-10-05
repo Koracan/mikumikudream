@@ -42,10 +42,12 @@ bool read_text_file(const std::string& path, std::string* out, std::string* err)
 
 // 它是 H2 只在稳态窗上判定的理由：帧 0 的绝对量在两侧不是同一种东西。
 const char* const kFrameZeroNote =
-    "帧 0 的绝对量不可比：我们的起始帧是物理从该帧的姿态、零速度起跑并**在这一帧内推进 N 个子步之后**的结果"
-    "（控制骨逐位是作者写下的姿态，物理骨既不是 FK 姿态也不是零速度，所以最前面几帧是收敛暂态），"
-    "而 oracle 侧（MMD 预览态）的帧 0 是采集历史量（速度/位置取决于用户从哪里开始拖），"
-    "所以 H2 只在稳态窗上判定（丢掉的帧数见 window）。";
+    "the absolute values of frame 0 are not comparable: our starting frame is the result of physics starting "
+    "from that frame's pose at zero velocity and taking **N substeps inside that very frame** (the control "
+    "bones are bit for bit the pose the author wrote, while a physics bone is neither an FK pose nor zero "
+    "velocity, so the first few frames are a convergence transient), while on the oracle side (MMD preview "
+    "state) frame 0 is a recorded history value (velocity/position depend on where the user started dragging "
+    "from), so H2 judges on the steady-state window only (how many frames were dropped is in window).";
 
 H2Status not_executed(const std::string& path, const std::string& reason, const std::string& detail) {
     H2Status status;

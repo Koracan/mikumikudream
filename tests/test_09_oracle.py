@@ -297,7 +297,7 @@ class H2CompareTest(unittest.TestCase):
         self.assertEqual(payload["window"]["frames_analyzed"], 51, payload["window"])
         self.assertEqual(payload["window"]["first_analyzed_frame"], 10, payload["window"])
         self.assertIs(payload["window"]["frame_zero_absolute_not_comparable"], True, payload["window"])
-        self.assertIn("帧 0 的绝对量不可比", payload["window"]["note"], payload["window"])
+        self.assertIn("the absolute values of frame 0 are not comparable", payload["window"]["note"], payload["window"])
         self.assertEqual([item["id"] for item in payload["criteria"]],
                          ["amplitude", "decay_tau", "dominant_frequency"])
         for criterion in payload["criteria"]:

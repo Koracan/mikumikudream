@@ -397,8 +397,8 @@ bool is_sha256_hex(const std::string& value) {
 // std::ifstream 失败之后 Win32 的 last-error 已经被 CRT 覆盖，errno 是这一刻唯一还活着的系统层原因。
 std::string errno_detail() {
     const int code = errno;
-    if (code == 0) return "系统没有留下错误码";
-    return std::string(std::strerror(code)) + "（errno " + std::to_string(code) + "）";
+    if (code == 0) return "the system left no error code";
+    return std::string(std::strerror(code)) + " (errno " + std::to_string(code) + ")";
 }
 
 std::string sha256_file(const std::string& path, std::string* err) {

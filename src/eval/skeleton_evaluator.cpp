@@ -165,7 +165,8 @@ struct Runtime {
             if (bone.append.external) {
                 warn("eval.append_external_parent_skipped",
                      "bone '" + bone.name +
-                         "' appends an external parent (PMX 的「外部親」）；本版不跨模型求值，这根骨的付与量为 0");
+                         "' appends an external parent (the PMX 外部親 / external-parent field); this build does not evaluate "
+                         "across models, so this bone's append weight is 0");
             }
         }
 

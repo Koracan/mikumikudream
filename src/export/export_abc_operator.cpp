@@ -27,7 +27,7 @@
 #include <string>
 #include <vector>
 
-static_assert(BT_BULLET_VERSION == 276, "MikuMikuDream 只支持 vendored 的 Bullet 2.76");
+static_assert(BT_BULLET_VERSION == 276, "MikuMikuDream only supports the vendored Bullet 2.76");
 
 #ifndef MMDM_VERSION
 #define MMDM_VERSION "0.0.0-unknown"
