@@ -103,7 +103,7 @@ def reference_files(gitdir, rev, paths):
             data = tf.extractfile(m).read()
             raw = git(gitdir, ["cat-file", "blob", "%s:%s" % (rev, m.name)], binary=True)
             if data != raw:
-                raise RuntimeError("git archive 与 git cat-file blob 不一致（eol 过滤又回来了？）：" + m.name)
+                raise RuntimeError("git archive and git cat-file blob disagree (is the eol filter back?):" + m.name)
             out[m.name] = sha256_bytes(data)
     return out
 
@@ -135,7 +135,7 @@ def check_one(name, cfg, root, gitdir, rev):
     problems = []
     head = git(gitdir, ["rev-parse", rev + "^{commit}"]).strip()
     if head != cfg["commit"]:
-        problems.append("%s: %s 指向 %s，期望 pin 的 %s" % (name, rev, head, cfg["commit"]))
+        problems.append("%s: %s points at %s, the pin expects %s" % (name, rev, head, cfg["commit"]))
     ref = reference_files(gitdir, rev, cfg["paths"])
     disk = disk_files(root)
 
@@ -156,23 +156,23 @@ def check_one(name, cfg, root, gitdir, rev):
     for p in problems[:MAX_DIFF_LINES]:
         print("         ! " + p)
     if len(problems) > MAX_DIFF_LINES:
-        print("         ! ... 还有 %d 条" % (len(problems) - MAX_DIFF_LINES))
+        print("         ! ... and %d more" % (len(problems) - MAX_DIFF_LINES))
     return problems
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="逐字节校验 vendored Alembic / Imath 与上游 tag 一致")
-    ap.add_argument("--repo", default=REPO_DIR, help="被校验的仓库根（默认 = 本脚本所在仓库）")
+    ap = argparse.ArgumentParser(description="check byte for byte that the vendored Alembic / Imath match their upstream tags")
+    ap.add_argument("--repo", default=REPO_DIR, help="the root of the repository to check (default = the one this script lives in)")
     ap.add_argument("--alembic-git", default=None,
-                    help="Alembic 参考 clone（默认 = 盘上解析到的 <vendor 根>/alembic）")
+                    help="the Alembic reference clone (default = the <vendor root>/alembic resolved on this machine)")
     ap.add_argument("--imath-git", default=None,
-                    help="Imath 参考 clone（默认 = 盘上解析到的 <vendor 根>/imath）")
+                    help="the Imath reference clone (default = the <vendor root>/imath resolved on this machine)")
     ap.add_argument("--alembic-rev", default=VENDORS["alembic"]["rev"])
     ap.add_argument("--imath-rev", default=VENDORS["imath"]["rev"])
-    ap.add_argument("--only", choices=["alembic", "imath"], help="只校验一个")
+    ap.add_argument("--only", choices=["alembic", "imath"], help="check only one of them")
     ap.add_argument("--fetch", action="store_true",
-                    help="先从上游取回两个 tag 的只读 clone（取回时核对 tag 的 commit，不符当场红），再校验")
-    ap.add_argument("--vendor-root", default=None, help="取回到哪个 vendor 根（默认按定位规则）")
+                    help="first fetch the two tags as read-only clones from upstream (the commit of each tag is checked on arrival and a mismatch is red), then verify")
+    ap.add_argument("--vendor-root", default=None, help="which vendor root to fetch into (default = the one the lookup rule resolves)")
     args = ap.parse_args(argv)
 
     wanted = ["alembic", "imath"]
@@ -185,7 +185,7 @@ def main(argv=None):
         cfg = VENDORS[name]
         root = os.path.join(os.path.abspath(args.repo), "third_party", name)
         if not os.path.isdir(root):
-            print("FAIL    缺目录 %s" % root)
+            print("FAIL    missing directory %s" % root)
             return 2
         explicit = args.alembic_git if name == "alembic" else args.imath_git
         rev = args.alembic_rev if name == "alembic" else args.imath_rev
@@ -193,7 +193,7 @@ def main(argv=None):
             gitdir = resolve_git_dir(name, cfg, explicit, args.fetch, args.vendor_root)
         except (vendor_refs.VendorRefUnavailable, vendor_refs.VendorRefBroken,
                 vendor_refs.VendorRefFetchError) as exc:
-            print("FAIL    %s 的参考源不可用：%s" % (name, exc))
+            print("FAIL    the reference source of %s is unavailable: %s" % (name, exc))
             return 2
         try:
             all_problems += check_one(name, cfg, root, gitdir, rev)
@@ -201,11 +201,11 @@ def main(argv=None):
             print("FAIL    %s: %s" % (name, exc))
             return 2
     if all_problems:
-        print("VERDICT : 有 %d 处不一致" % len(all_problems))
-        print("[FAIL] 参考源：%s" % ", ".join(wanted))
+        print("VERDICT : %d mismatches" % len(all_problems))
+        print("[FAIL] reference source: %s" % ", ".join(wanted))
         return 1
-    print("VERDICT : 逐字节一致，未打补丁")
-    print("[OK] 参考源：%s（tag 各自 pin 的 commit 已核对）" % ", ".join(wanted))
+    print("VERDICT : byte for byte identical, no patch")
+    print("[OK] reference source: %s (the commit pinned by each tag has been checked)" % ", ".join(wanted))
     return 0
 
 

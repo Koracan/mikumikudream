@@ -97,7 +97,7 @@ class VendorScriptsAreInvokedTest(unittest.TestCase):
         proc = run_script(ALEMBIC)
         out = proc.stdout + proc.stderr
         self.assertEqual(proc.returncode, 0, out)
-        self.assertIn("VERDICT : 逐字节一致，未打补丁", out)
+        self.assertIn("VERDICT : byte for byte identical, no patch", out)
         self.assertIn("alembic  1.8.12 @ 6f59e4d0c9012c67e242da510b31d96504db8e01", out)
         self.assertIn("imath    v3.2.1 @ fbcfb9833fe78277299080e8700fcf749a468bb0", out)
         self.assertIn("manifest sha256:", out)
