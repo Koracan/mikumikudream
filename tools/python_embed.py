@@ -317,7 +317,7 @@ def check_dll_version(dll_dir, expect=None):
     reported = dll_file_version(dll)
     if reported is None:
         return 1, ["[FAIL] 读不出 %s 的 VERSIONINFO FileVersion（拿不到「它自称是哪个版本」"
-                   "这条独立读数）" % dll]
+                   "is not available)" % dll]
     fields = reported.split(".")
     found = ".".join(fields[:3]) if len(fields) >= 3 else reported
     if series_of(found) != series_of(expect):
@@ -340,7 +340,7 @@ def check_stdlib_layout(python_dir):
     pth = os.path.join(python_dir, "python%s._pth" % compact)
     if not os.path.isfile(pth):
         return 1, ["[FAIL] %s 里没有 python%s._pth：隔离性就写在它身上，缺了它谈不上"
-                   "「不依赖注册表」" % (python_dir, compact)]
+                   "independence from the registry" % (python_dir, compact)]
     with open(pth, "r", encoding="utf-8", errors="replace") as handle:
         body = [line.strip() for line in handle.read().splitlines()
                 if line.strip() and not line.strip().startswith("#")]

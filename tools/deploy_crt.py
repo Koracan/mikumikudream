@@ -109,7 +109,7 @@ def redist_version_dirs(root=common.REPO_ROOT):
     found = []
     declared = os.environ.get(REDIST_ENV)
     if declared:
-        found.append(("$%s（显式指定）" % REDIST_ENV, declared))
+        found.append(("$%s (given explicitly)" % REDIST_ENV, declared))
     vs_root = vs_root_from_compiler(root)
     if vs_root:
         base = os.path.join(vs_root.replace("/", os.sep), "VC", "Redist", "MSVC")
@@ -120,7 +120,7 @@ def redist_version_dirs(root=common.REPO_ROOT):
                 versions.remove(toolset)
                 versions.insert(0, toolset)
             for version in versions:
-                found.append(("%s（从 CMAKE_CXX_COMPILER 推出来）" % version,
+                found.append(("%s (derived from CMAKE_CXX_COMPILER)" % version,
                               os.path.join(base, version)))
     return found
 
@@ -141,7 +141,7 @@ def crt_dirs(root=common.REPO_ROOT):
 
 
 def render_candidates(cands):
-    return "; ".join("%s -> %s%s" % (label, path, "(存在)" if os.path.isdir(path) else "(不存在)")
+    return "; ".join("%s -> %s%s" % (label, path, "(exists)" if os.path.isdir(path) else "(missing)")
                      for label, path in cands)
 
 
@@ -155,14 +155,14 @@ def require_crt_dir(root=common.REPO_ROOT):
         if all(os.path.isfile(os.path.join(path, name)) for name in common.CRT_FILES):
             return path, label, cands, toolset
     raise CrtUnavailable(
-        "[SKIP] 找不到可 app-local 分发的 VC++ 运行库目录（票 04）—— 它是 (b) 类的**工具链**，"
-        "装了 VS 并构建过才在。\n"
-        "  找过的全部候选（按查找顺序）：%s\n"
-        "  需要这 5 个文件都在：%s\n"
-        "  工具集版本（来自 %s）：%s\n"
-        "  取回：装 Visual Studio（含 C++ 桌面工作负载），或 set %s=<...\\VC\\Redist\\MSVC\\版本目录>\n"
-        "  出处与条件：%s"
-        % (render_candidates(cands), ", ".join(common.CRT_FILES), CACHE, toolset or "(读不出来)",
+        "[SKIP] no VC++ runtime directory that can be distributed app-local was found (ticket 04) -- it is a (b)-class **toolchain** item, "
+        "it is only there once VS is installed and something has been built.\n"
+        "  candidates searched (in lookup order): %s\n"
+        "  all 5 of these files have to be there: %s\n"
+        "  the toolset version (from %s): %s\n"
+        "  fetch back with: install Visual Studio (with the C++ desktop workload), or set %s=<...\\VC\\Redist\\MSVC\\version directory>\n"
+        "  source and conditions: %s"
+        % (render_candidates(cands), ", ".join(common.CRT_FILES), CACHE, toolset or "(unreadable)",
            REDIST_ENV, common.REDIST_DOC_URL))
 
 
@@ -191,23 +191,23 @@ def check_version_rule(versions, toolset):
     """运行时库**不旧于**工具集（主版本相同、次版本不低于）。-> (rc, [行])。"""
     parsed_toolset = parse_version(toolset)
     if not toolset or parsed_toolset is None:
-        return 2, ["[FAIL] 读不出工具集版本（来自 %s 的 CMAKE_CXX_COMPILER）：%r —— "
-                   "没有它就没法判「运行库不旧于工具集」" % (CACHE, toolset)]
-    lines = ["[INFO] 工具集 = %s（来自 %s）" % (toolset, CACHE)]
+        return 2, ["[FAIL] cannot read the toolset version (from the CMAKE_CXX_COMPILER of %s): %r -- "
+                   "without it there is no way to judge that the runtime is not older than the toolset" % (CACHE, toolset)]
+    lines = ["[INFO] toolset = %s (from %s)" % (toolset, CACHE)]
     bad = []
     for name in common.CRT_FILES:
         found = parse_version(versions.get(name))
         if found is None:
-            bad.append("%s：读不出 VERSIONINFO FileVersion（拿到的是 %r）" % (name, versions.get(name)))
+            bad.append("%s: cannot read the VERSIONINFO FileVersion (what was got is %r)" % (name, versions.get(name)))
             continue
         if found[0] != parsed_toolset[0] or found[1] < parsed_toolset[1]:
-            bad.append("%s：%s 比工具集 %s **旧**（主版本必须相同、次版本不低于）"
+            bad.append("%s: %s is **older** than the toolset %s (the major version has to match and the minor must not be lower)"
                        % (name, versions.get(name), toolset))
         else:
-            lines.append("[INFO]   %s = %s（不旧于工具集 %s）" % (name, versions.get(name), toolset))
+            lines.append("[INFO]   %s = %s (not older than the toolset %s)" % (name, versions.get(name), toolset))
     if bad:
         return 2, lines + ["[FAIL] " + item for item in bad]
-    lines.append("[OK] 运行库版本规则通过：%d 个文件都不旧于工具集 %s"
+    lines.append("[OK] the runtime version rule holds: %d files are all not older than the toolset %s"
                  % (len(common.CRT_FILES), toolset))
     return 0, lines
 
@@ -223,8 +223,8 @@ def collect(package_root, root=common.REPO_ROOT):
         return 4, [str(exc)], []
     versions = file_versions(crt_dir)
     rc, lines = check_version_rule(versions, toolset)
-    lines.append("[INFO] CRT 来源：%s（crt_dir=%s）" % (label, crt_dir))
-    lines.append("[INFO]   候选：%s" % render_candidates(cands))
+    lines.append("[INFO] the CRT source: %s (crt_dir=%s)" % (label, crt_dir))
+    lines.append("[INFO]   candidates: %s" % render_candidates(cands))
     if rc != 0:
         return rc, lines, []
     records = []
@@ -238,7 +238,7 @@ def collect(package_root, root=common.REPO_ROOT):
                         "version": versions.get(name),
                         "sha256": common.sha256_file(target),
                         "size": os.path.getsize(target)})
-        lines.append("[INFO]   %s <- %s（%s）" % (name, source, versions.get(name)))
+        lines.append("[INFO]   %s <- %s (%s)" % (name, source, versions.get(name)))
     return 0, lines, records
 
 
@@ -264,14 +264,14 @@ def check_single_vcruntime(package_root):
     duplicates = {name: rels for name, rels in counts.items() if len(rels) > 1}
     if duplicates:
         for name in sorted(duplicates):
-            lines.append("[FAIL] 包里有多份 %s：%s —— 同名不同副本**不可能都加载**，"
-                         "留哪一份必须是有意的（票 04）"
+            lines.append("[FAIL] the package has several copies of %s: %s -- different copies with the same name **cannot all be loaded**, "
+                         "which copy stays has to be a deliberate choice (ticket 04)"
                          % (name, ", ".join(sorted(duplicates[name]))))
         return 2, lines
     if not counts:
-        lines.append("[FAIL] 包里一个 vcruntime*.dll 都没有 —— app-local 的 CRT 没进来")
+        lines.append("[FAIL] the package holds not a single vcruntime*.dll -- the app-local CRT did not get in")
         return 2, lines
-    lines.append("[OK] 包内 vcruntime*.dll 每个名字恰好一份：%s"
+    lines.append("[OK] every vcruntime*.dll name appears exactly once in the package: %s"
                  % ", ".join("%s x%d" % (name, len(rels)) for name, rels in sorted(counts.items())))
     return 0, lines
 
@@ -290,7 +290,7 @@ def dedupe_vcruntime(package_root, prefer_dirs=()):
     for name in sorted(by_name):
         entries = by_name[name]
         if len(entries) == 1:
-            lines.append("[INFO] %s 只有一份：%s" % (name, entries[0][0]))
+            lines.append("[INFO] %s has exactly one copy: %s" % (name, entries[0][0]))
             continue
         scored = []
         for rel, full in entries:
@@ -301,10 +301,10 @@ def dedupe_vcruntime(package_root, prefer_dirs=()):
         keep = scored[0]
         for _score, rel, full, version in scored[1:]:
             os.remove(full)
-            lines.append("[INFO] 去重：删掉 %s（%s）—— 留 %s（%s）"
+            lines.append("[INFO] de-duplication: deleting %s (%s) -- keeping %s (%s)"
                          % (rel, ".".join(str(part) for part in version),
                             keep[1], ".".join(str(part) for part in keep[3])))
-        lines.append("[INFO] %s 去重后留：%s" % (name, keep[1]))
+        lines.append("[INFO] after de-duplication %s keeps: %s" % (name, keep[1]))
     return check_single_vcruntime(package_root)
 
 
@@ -314,67 +314,67 @@ def self_test(root=common.REPO_ROOT):
     failures = []
 
     def note(ok, tag, extra=""):
-        print("[%s] %s%s" % ("OK " if ok else "BAD", tag, ("：" + extra) if extra else ""))
+        print("[%s] %s%s" % ("OK " if ok else "BAD", tag, (": " + extra) if extra else ""))
         if not ok:
             failures.append(tag)
 
     crt_dir, label, cands, toolset = require_crt_dir(root)
-    print("[INFO] CRT 目录 = %s（%s）" % (crt_dir, label))
-    print("[INFO] 候选：%s" % render_candidates(cands))
+    print("[INFO] the CRT directory = %s (%s)" % (crt_dir, label))
+    print("[INFO] candidates: %s" % render_candidates(cands))
     versions = file_versions(crt_dir)
     rc, lines = check_version_rule(versions, toolset)
-    note(rc == 0, "正控：版本规则通过（工具集 %s）" % toolset)
+    note(rc == 0, "positive control: the version rule holds (toolset %s)" % toolset)
     for line in lines:
         print("        " + line)
-    print("=== 反证①：把工具集版本说得比运行库新 ⇒ 必须红 ===")
+    print("=== counter-evidence 1: make the toolset version look newer than the runtime => it has to go red ===")
     rc, lines = check_version_rule(versions, "14.99.0")
-    note(rc == 2 and any("旧" in line for line in lines),
-         "反证①：工具集 14.99 比运行库 14.51 新 ⇒ 红（rc=%d）" % rc,
-         " | ".join(line for line in lines if "旧" in line))
-    print("=== 反证②：主版本不同（15.x）⇒ 必须红 ===")
+    note(rc == 2 and any("older" in line for line in lines),
+         "counter-evidence 1: toolset 14.99 is newer than the runtime 14.51 => red (rc=%d)" % rc,
+         " | ".join(line for line in lines if "older" in line))
+    print("=== counter-evidence 2: a different major version (15.x) => it has to go red ===")
     rc, lines = check_version_rule(versions, "15.51.0")
-    note(rc == 2, "反证②：主版本不同 ⇒ 红（rc=%d）" % rc)
-    print("=== 反证③：读不出工具集版本 ⇒ 必须红（不许默默放过）===")
+    note(rc == 2, "counter-evidence 2: a different major version => red (rc=%d)" % rc)
+    print("=== counter-evidence 3: the toolset version cannot be read => it has to go red (no silent pass) ===")
     rc, lines = check_version_rule(versions, None)
-    note(rc == 2, "反证③：工具集版本读不出来 ⇒ 红（rc=%d）" % rc)
+    note(rc == 2, "counter-evidence 3: the toolset version is unreadable => red (rc=%d)" % rc)
     with tempfile.TemporaryDirectory(prefix="mmdm-crt-selftest-") as tmp:
         rc, lines, records = collect(tmp, root)
         note(rc == 0 and len(records) == len(common.CRT_FILES),
-             "正控：collect 落盘 %d 个文件" % len(records))
+             "positive control: collect wrote %d files" % len(records))
         os.makedirs(os.path.join(tmp, "python"), exist_ok=True)
         shutil.copyfile(os.path.join(crt_dir, "vcruntime140.dll"),
                         os.path.join(tmp, "python", "vcruntime140.dll"))
         rc, lines = check_single_vcruntime(tmp)
         note(rc == 2 and any("vcruntime140.dll" in line for line in lines),
-             "反证④：同名两份 ⇒ 「恰好一份」红（rc=%d）" % rc)
+             "counter-evidence 4: two copies with the same name => exactly-one goes red (rc=%d)" % rc)
         rc, lines = dedupe_vcruntime(tmp, prefer_dirs=("",))
-        note(rc == 0, "去重之后必须转绿（rc=%d）" % rc)
+        note(rc == 0, "it has to turn green after de-duplication (rc=%d)" % rc)
         for line in lines:
             print("        " + line)
         rc, lines = check_single_vcruntime(tmp)
-        note(rc == 0, "复查：仍然每个名字恰好一份（rc=%d）" % rc)
+        note(rc == 0, "recheck: still exactly one copy per name (rc=%d)" % rc)
     if failures:
-        print("[FAIL] 自证有 %d 条不成立：%s" % (len(failures), "; ".join(failures)))
+        print("[FAIL] %d self-proofs do not hold: %s" % (len(failures), "; ".join(failures)))
         return 1
-    print("[OK] 自证：正控与 4 条反证全部成立")
+    print("[OK] self-proof: the positive control and all 4 counter-evidence cases hold")
     return 0
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="VC++ 运行库 app-local（票 04）")
-    parser.add_argument("--print-info", action="store_true", help="候选表与结论（不判红）")
-    parser.add_argument("--collect-into", default=None, metavar="DIR", help="收进这个暂存目录（包根）")
+    parser = argparse.ArgumentParser(description="the app-local VC++ runtime (ticket 04)")
+    parser.add_argument("--print-info", action="store_true", help="the candidate table and the verdict (never goes red)")
+    parser.add_argument("--collect-into", default=None, metavar="DIR", help="collect into this staging directory (the package root)")
     parser.add_argument("--dedupe", default=None, metavar="DIR",
-                        help="对一棵已组装的树做 vcruntime 去重")
-    parser.add_argument("--self-test", action="store_true", help="正控 + 每条反证")
+                        help="de-duplicate the vcruntime files of an already assembled tree")
+    parser.add_argument("--self-test", action="store_true", help="positive control plus every counter-evidence case")
     args = parser.parse_args(argv)
 
     if args.self_test:
         return self_test()
     if args.print_info:
-        print("[INFO] 可分发条件与 app-local 走查：%s" % common.REDIST_DOC_URL)
-        print("[INFO] 文件集：%s" % ", ".join(common.CRT_FILES))
-        print("[INFO] 工具集版本（来自 %s）：%s" % (CACHE, toolset_version() or "(读不出来)"))
+        print("[INFO] the redistribution conditions and the app-local walkthrough: %s" % common.REDIST_DOC_URL)
+        print("[INFO] the file set: %s" % ", ".join(common.CRT_FILES))
+        print("[INFO] the toolset version (from %s): %s" % (CACHE, toolset_version() or "(unreadable)"))
         for label, path in crt_dirs():
             print("[%s] %s -> %s" % ("OK" if os.path.isdir(path) else "  ", label, path))
         return 0
@@ -397,7 +397,7 @@ def main(argv=None):
     rc, lines = check_version_rule(versions, toolset)
     for line in lines:
         print(line)
-    print("[INFO] CRT 目录：%s（%s）" % (crt_dir, label))
+    print("[INFO] the CRT directory: %s (%s)" % (crt_dir, label))
     return rc
 
 
