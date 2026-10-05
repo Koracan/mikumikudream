@@ -246,7 +246,7 @@ class ThePackagedCatalogDrivesTheWindowTest(unittest.TestCase):
         rc, lines = check_portable.check_readme_language_scope(self.stage)
         self.assertEqual(rc, 0, "\n".join(lines))
         blob = "\n".join(lines)
-        self.assertIn("散文", blob, "判据要**点名**散文仍是中文（结论 (b)）：\n%s" % blob)
+        self.assertIn("the prose", blob, "判据要**点名**散文仍是中文（结论 (b)）：\n%s" % blob)
 
 
 class TheControlPortIsUsableInTheCleanRoomTest(unittest.TestCase):
@@ -359,7 +359,7 @@ class TheCounterProofSetTest(unittest.TestCase):
             rc, lines = check_portable.check_control_port_in_purified_env(copy)
             blob = "\n".join(lines)
             self.assertEqual(rc, 2, "包级改坏而端口那条判据还是绿的：\n%s" % blob)
-            self.assertIn("端口没有开", blob,
+            self.assertIn("the port is not on in the sanitized environment", blob,
                           "红的话里没有点名端口那一格：\n%s" % blob)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)

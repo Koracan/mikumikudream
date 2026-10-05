@@ -467,7 +467,7 @@ class TheCounterProofSetTest(unittest.TestCase):
             with open(manifest_file, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
 
-        self.assert_red_then_green(swap_in_the_dev_exe, "构建机的绝对路径")
+        self.assert_red_then_green(swap_in_the_dev_exe, "the build machine absolute path")
 
     def test_proof_3_renaming_python_314_dll(self):
         def rename(copy):
