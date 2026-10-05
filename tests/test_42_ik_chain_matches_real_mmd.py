@@ -56,10 +56,10 @@ def load_rows(path, label):
             try:
                 record = json.loads(line)
             except ValueError as exc:
-                raise AssertionError("line %d of %s is not valid JSON: %s" % (path, number, exc))
+                raise AssertionError("line %d of %s is not valid JSON: %s" % (number, path, exc))
             matrix = record.get("m")
             if not isinstance(matrix, list) or len(matrix) != 16:
-                raise AssertionError("the m of line %d of %s is not 16 numbers: %r" % (path, number, matrix))
+                raise AssertionError("the m of line %d of %s is not 16 numbers: %r" % (number, path, matrix))
             rows.setdefault(record["frame"], {})[record["bone"]] = matrix
             samples += 1
     if samples == 0:
@@ -140,7 +140,7 @@ class MmdmTestCase(unittest.TestCase):
             if missing:
                 raise AssertionError("frame %d of %s is missing bone %s (bone names are matched against the"
                                  " original PMX names; a missing one means the capture is not of this asset)"
-                                     % (side, frame, missing))
+                                     % (frame, side, missing))
         return self.oracle[frame], self.ours[frame]
 
 
@@ -307,22 +307,22 @@ class OracleLoaderIsNotVacuousTest(unittest.TestCase):
     def test_a_missing_capture_is_red_by_name(self):
         with self.assertRaises(AssertionError) as caught:
             load_rows(os.path.join(self.tmp, "nope.jsonl"), u"the real MMD capture")
-        self.assertIn(u"不是", str(caught.exception))
+        self.assertIn(u"is not there", str(caught.exception))
 
     def test_an_empty_capture_is_red_by_name(self):
         with self.assertRaises(AssertionError) as caught:
             load_rows(self.write(""), u"the real MMD capture")
-        self.assertIn(u"空转", str(caught.exception))
+        self.assertIn(u"spin empty", str(caught.exception))
 
     def test_a_short_matrix_is_red_by_name(self):
         with self.assertRaises(AssertionError) as caught:
             load_rows(self.write('{"frame":0,"bone":"x","idx":0,"m":[1,2,3]}\n'), u"the real MMD capture")
-        self.assertIn(u"16 个数", str(caught.exception))
+        self.assertIn(u"is not 16 numbers", str(caught.exception))
 
     def test_a_broken_line_is_red_by_name(self):
         with self.assertRaises(AssertionError) as caught:
             load_rows(self.write("not json\n"), u"the real MMD capture")
-        self.assertIn(u"不是合法 JSON", str(caught.exception))
+        self.assertIn(u"is not valid JSON", str(caught.exception))
 
 
 if __name__ == "__main__":
