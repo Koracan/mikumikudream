@@ -118,7 +118,7 @@ def run_build(env):
                               capture_output=True, text=True, encoding="utf-8",
                               errors="replace", timeout=BUILD_TIMEOUT)
     except (OSError, subprocess.SubprocessError) as exc:
-        return 1, "跑不动 %s：%s" % (" ".join(BUILD_COMMAND), exc)
+        return 1, "cannot run %s: %s" % (" ".join(BUILD_COMMAND), exc)
     return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
 
 
@@ -146,7 +146,7 @@ def relink_once(exes, env):
             removed.append(name)
     rc, log = run_build(env)
     if rc != 0:
-        log += "\n[INFO] 这次删掉的 exe：%s" % "、".join(removed)
+        log += "\n[INFO] the exes removed this time: %s" % ", ".join(removed)
     return rc, log
 
 
@@ -156,10 +156,10 @@ def mismatch_lines(first, second):
     for name in sorted(set(first) | set(second)):
         left, right = first.get(name), second.get(name)
         if left is None or right is None:
-            lines.append("%s：两次里缺一次读数（第一次 %s，第二次 %s）"
-                         % (name, left or "（没有这个文件）", right or "（没有这个文件）"))
+            lines.append("%s: one of the two runs has no reading (first %s, second %s)"
+                         % (name, left or "(no such file)", right or "(no such file)"))
         elif left != right:
-            lines.append("%s：同一批目标文件、两次链接的**字节不同**（第一次 %s，第二次 %s）"
+            lines.append("%s: the same batch of object files, the two links have **different bytes** (first %s, second %s)"
                          % (name, left, right))
     return lines
 
@@ -169,7 +169,7 @@ def comparison_problems(first, second, required):
     problems = list(mismatch_lines(first, second))
     for name in required:
         if name not in first or name not in second:
-            problems.append("%s 没有两次读数（第一次有=%r，第二次有=%r）：判据没落到它身上"
+            problems.append("%s has no reading in both runs (first has=%r, second has=%r): the criterion did not land on it"
                             % (name, sorted(first), sorted(second)))
     return problems
 
@@ -190,42 +190,42 @@ class TheSameSourceLinksToTheSameBytesTest(unittest.TestCase):
 
     def test_i_the_cold_build_really_compiled_and_linked_the_judged_exes(self):
         self.assertEqual(0, self.rc_cold,
-                         "探针的冷构建没成功（rc=%s）：\n%s" % (self.rc_cold, tail(self.log_cold)))
+                         "the probe's cold build did not succeed (rc=%s):\n%s" % (self.rc_cold, tail(self.log_cold)))
         self.assertTrue(compiled_objects(self.log_cold),
-                        "冷构建里一条编译都没有：这不是一次真构建（最后 30 行）：\n%s"
+                        "the cold build compiled not one object: this is not a real build (last 30 lines):\n%s"
                         % tail(self.log_cold))
         cold = linked_exes(self.log_cold)
-        self.assertTrue(self.first, "探针一个 exe 都没产出：这次读数什么也判不到（探针=%s）" % PROBE_DIR)
+        self.assertTrue(self.first, "the probe produced not one exe: this reading judges nothing (probe=%s)" % PROBE_DIR)
         self.assertIn(common.CLI_BUILD_NAME.lower(), cold,
-                      "冷构建里没有 %s 的链接（mise run build 自己也会因为它不在而 rc=4）：\n%s"
+                      "the cold build has no link of %s (mise run build itself gets rc=4 without it):\n%s"
                       % (common.CLI_BUILD_NAME, tail(self.log_cold)))
         for name in sorted(self.first):
             self.assertIn(name.lower(), cold,
-                          "冷构建里没有 %s 的链接，可它在探针里是产物：\n%s"
+                          "the cold build has no link of %s, yet it is an artifact of the probe:\n%s"
                           % (name, tail(self.log_cold)))
 
     def test_ii_the_second_build_only_relinked(self):
         """反空转：第二次必须是**只重链**（每枚 exe 一次 Linking、零次编译）。"""
         self.assertEqual(0, self.rc_relink,
-                         "重链那次没成功（rc=%s）：\n%s" % (self.rc_relink, tail(self.log_relink)))
+                         "the relink did not succeed (rc=%s):\n%s" % (self.rc_relink, tail(self.log_relink)))
         rebuilt = compiled_objects(self.log_relink)
         self.assertEqual([], rebuilt,
-                         "重链那次又编译了 %d 个目标文件（%s）：那两次链的就不是同一批目标文件，"
-                         "这次读数判不到链接可复现" % (len(rebuilt), "、".join(rebuilt[:5])))
+                         "the relink compiled %d more object files (%s): the two links are then not the same batch of "
+                         "object files, and this reading judges nothing about link reproducibility" % (len(rebuilt), ", ".join(rebuilt[:5])))
         relinked = linked_exes(self.log_relink)
         for name in self.judged:
             if name in self.first:
                 self.assertIn(name.lower(), relinked,
-                              "重链那次没有 %s 的链接：什么也没发生就比了一遍字节：\n%s"
+                              "the relink has no link of %s: nothing happened yet the bytes were compared anyway:\n%s"
                               % (name, tail(self.log_relink)))
 
     def test_iii_the_two_links_are_byte_identical(self):
         problems = comparison_problems(self.first, self.second, [common.CLI_BUILD_NAME])
         self.assertEqual([], problems,
                          "\n".join(problems)
-                         + "\n[INFO] 判到的 exe：%s；探针 = %s"
-                         % ("、".join("%s=%s" % (k, v) for k, v in sorted(self.first.items()))
-                            or "（一个都没有）", PROBE_DIR))
+                         + "\n[INFO] the exes judged: %s; probe = %s"
+                         % (", ".join("%s=%s" % (k, v) for k, v in sorted(self.first.items()))
+                            or "(not one)", PROBE_DIR))
 
     def test_iv_the_judgement_can_tell_two_byte_streams_apart(self):
         """反证的替身：给判据两个**不同**的摘要，它必须红并点名是哪个 exe（否则它只会比相等）。"""
