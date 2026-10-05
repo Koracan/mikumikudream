@@ -155,15 +155,15 @@ def archive_candidates(anchor=dsh_root.REPO_ROOT):
     found = []
     explicit = os.environ.get(FILE_ENV)
     if explicit:
-        found.append(("$%s（显式指定）" % FILE_ENV, os.path.abspath(explicit)))
+        found.append(("$%s (given explicitly)" % FILE_ENV, os.path.abspath(explicit)))
     for label, path in dsh_root.candidates(SUB, anchor=anchor):
-        found.append((label + "（目录）", os.path.join(path, ARCHIVE_NAME)))
+        found.append((label + " (directory)", os.path.join(path, ARCHIVE_NAME)))
     return found
 
 
 def render_candidates(cands):
     """候选表 -> 一行人话（逐条标存在 / 不存在）。"""
-    return "; ".join("%s -> %s%s" % (label, path, "(存在)" if os.path.isfile(path) else "(不存在)")
+    return "; ".join("%s -> %s%s" % (label, path, "(exists)" if os.path.isfile(path) else "(missing)")
                      for label, path in cands)
 
 
@@ -183,12 +183,12 @@ def locate(anchor=dsh_root.REPO_ROOT):
         path = os.path.abspath(explicit)
         if os.path.isfile(path):
             return path, None, cands
-        return None, ("$%s 指了一个不存在的文件：%s（显式指定是权威，不回落到任何自动候选）"
+        return None, ("$%s points at a file that does not exist: %s (an explicit value is authoritative and never falls back to any automatic candidate)"
                       % (FILE_ENV, path)), cands
     for _label, path in cands:
         if os.path.isfile(path):
             return path, None, cands
-    return None, "本机没有这份归档", cands
+    return None, "this machine does not have the archive", cands
 
 
 def require(anchor=dsh_root.REPO_ROOT):
@@ -196,13 +196,13 @@ def require(anchor=dsh_root.REPO_ROOT):
     path, why, cands = locate(anchor)
     if path is not None:
         return path
-    detail = ("%s\n  找过的全部候选（按查找顺序）：%s\n  取回：%s\n  官方地址：%s"
+    detail = ("%s\n  candidates searched (in lookup order): %s\n  fetch back with: %s\n  official address: %s"
               % (why, render_candidates(cands), fetch_command(), URL))
     if os.environ.get(FILE_ENV):
-        raise PythonEmbedBroken("CPython embeddable 归档：%s" % detail)
+        raise PythonEmbedBroken("CPython embeddable archive: %s" % detail)
     raise PythonEmbedUnavailable(
-        "[SKIP] CPython embeddable 归档（pin %s）不在本机 —— 它是 (b) 类的工具链，"
-        "干净克隆本来就该绿。\n  %s" % (SHIPPED_VERSION, detail))
+        "[SKIP] the CPython embeddable archive (pin %s) is not on this machine -- it is a (b)-class toolchain item, "
+        "a clean clone is supposed to be green.\n  %s" % (SHIPPED_VERSION, detail))
 
 
 # ============================ 校验（归档这一层） ============================
@@ -231,36 +231,36 @@ def check_archive(path, expect_sha256=PUBLISHED_SHA256, expect_size=PUBLISHED_SI
     一条判「拿到的字节对不对」，一条判「解出来之后它自称是什么版本」）。
     """
     if not os.path.isfile(path):
-        return 1, ["[FAIL] 找不到 CPython embeddable 归档：%s（我们随附的是 %s；取回：%s）"
+        return 1, ["[FAIL] the CPython embeddable archive was not found: %s (the copy we ship is %s; fetch back with: %s)"
                    % (path, SHIPPED_VERSION, fetch_command())]
     size = os.path.getsize(path)
     digest = sha256_file(path)
     if size != expect_size or digest != expect_sha256:
         return 1, [
-            "[FAIL] CPython embeddable 归档不是我们随附的那一份（哈希 / 大小对不上）：%s" % path,
-            "[FAIL]   找到：%d 字节 sha256=%s" % (size, digest),
-            "[FAIL]   期望：%d 字节 sha256=%s（来自 %s；我们随附的是 %s）"
+            "[FAIL] the CPython embeddable archive is not the copy we ship (the hash / size does not match): %s" % path,
+            "[FAIL]   found: %d bytes sha256=%s" % (size, digest),
+            "[FAIL]   expected: %d bytes sha256=%s (from %s; the copy we ship is %s)"
             % (expect_size, expect_sha256, RELEASE_PAGE, SHIPPED_VERSION),
-            "[FAIL]   字节不同就是**另一份**包，构建不许继续（这一条不是「版本号看着一样」的问题）"]
+            "[FAIL]   different bytes mean it is **another** package and the build must not continue (this is not a version-number-looks-the-same issue)"]
     # ★ 事实与 pin 的交点 ★ 我们随附的这一份必须**属于 pin 的那个系列**（3.14.6 属于 3.14）：
     #   这是两条不同的声明之间的唯一一条关系，也是"事实"与"判据"分开之后仍然要判的东西。
     if series_of(SHIPPED_VERSION) != SERIES:
-        return 1, ["[FAIL] 我们随附的那一份（%s）不属于 pin 的系列（%s）：%s"
+        return 1, ["[FAIL] the copy we ship (%s) is not in the pinned series (%s): %s"
                    % (SHIPPED_VERSION, SERIES, path)]
     try:
         members = archive_members(path)
     except (zipfile.BadZipFile, OSError) as exc:
-        return 1, ["[FAIL] 这不是一个能读的 zip（%s）：%s" % (exc, path)]
+        return 1, ["[FAIL] this is not a readable zip (%s): %s" % (exc, path)]
     absent = missing_members(members)
     if absent:
-        return 1, ["[FAIL] 归档里缺必需成员：%s（%s；成员 %d 个）"
+        return 1, ["[FAIL] the archive is missing a required member: %s (%s; %d members)"
                    % (", ".join(absent), path, len(members))]
-    lines = ["[OK] CPython embeddable 归档 pin OK：%s" % path,
-             "[INFO]   %d 字节（公布 %d）sha256=%s" % (size, PUBLISHED_SIZE, digest),
-             "[INFO]   公布来源：%s" % RELEASE_PAGE,
-             "[INFO]   成员 %d 个（本机实测基线是 %d）" % (len(members), MEASURED_MEMBERS),
-             "[INFO]   我们随附的这一份：%s（归档名 %s）；兼容性 pin 系列 %s（来自 "
-             "tools/verify_python_pin.py）" % (SHIPPED_VERSION, ARCHIVE_NAME, SERIES)]
+    lines = ["[OK] CPython embeddable archive pin OK: %s" % path,
+             "[INFO]   %d bytes (published %d) sha256=%s" % (size, PUBLISHED_SIZE, digest),
+             "[INFO]   published source: %s" % RELEASE_PAGE,
+             "[INFO]   %d members (the baseline measured on this machine is %d)" % (len(members), MEASURED_MEMBERS),
+             "[INFO]   the copy we ship: %s (archive name %s); the compatibility pin series %s (from "
+             "tools/verify_python_pin.py)" % (SHIPPED_VERSION, ARCHIVE_NAME, SERIES)]
     return 0, lines
 
 
@@ -313,24 +313,24 @@ def check_dll_version(dll_dir, expect=None):
     compact = abi_compact()
     dll = os.path.join(dll_dir, "python%s.dll" % compact)
     if not os.path.isfile(dll):
-        return 1, ["[FAIL] %s 里没有 python%s.dll（pin 的 ABI 是 %s）" % (dll_dir, compact, abi())]
+        return 1, ["[FAIL] %s has no python%s.dll (the pinned ABI is %s)" % (dll_dir, compact, abi())]
     reported = dll_file_version(dll)
     if reported is None:
-        return 1, ["[FAIL] 读不出 %s 的 VERSIONINFO FileVersion（拿不到「它自称是哪个版本」"
+        return 1, ["[FAIL] cannot read the VERSIONINFO FileVersion of %s (the independent reading that says which version it claims to be"
                    "is not available)" % dll]
     fields = reported.split(".")
     found = ".".join(fields[:3]) if len(fields) >= 3 else reported
     if series_of(found) != series_of(expect):
-        return 1, ["[FAIL] 运行时**系列**与 pin 不一致（**两条独立来源**对账）：",
-                   "[FAIL]   %s 自称：%s（取前三段 = %s，系列 %s）"
+        return 1, ["[FAIL] the runtime series does not match the pin (reconciled across **two independent sources**):",
+                   "[FAIL]   %s claims to be: %s (the first three fields = %s, series %s)"
                    % (dll_name(), reported, found, series_of(found)),
-                   "[FAIL]   pin（tools/verify_python_pin.py）期望的系列：%s（给的是 %s）"
+                   "[FAIL]   the series the pin (tools/verify_python_pin.py) expects: %s (it is given %s)"
                    % (SERIES, expect),
-                   "[FAIL]   我们随附的那一份：%s（%s；同一系列里换 patch 是允许的，换系列不是）"
+                   "[FAIL]   the copy we ship: %s (%s; moving the patch inside one series is allowed, moving the series is not)"
                    % (SHIPPED_VERSION, ARCHIVE_NAME),
-                   "[FAIL]   文件名的 ABI 来自 pin 的系列（%s），所以找的是 python%s.dll" % (seq, compact),
-                   "[FAIL]   文件：%s" % dll]
-    return 0, ["[OK] 运行时系列对账 OK：%s 自称 %s（系列 %s）== pin 的系列 %s（文件 %s）"
+                   "[FAIL]   the ABI in the file name comes from the pinned series (%s), so python%s.dll is the one looked for" % (seq, compact),
+                   "[FAIL]   file: %s" % dll]
+    return 0, ["[OK] the runtime series reconciliation is OK: %s claims %s (series %s) == the pinned series %s (file %s)"
                % (os.path.basename(dll), reported, series_of(found), series_of(expect), dll)]
 
 
@@ -339,18 +339,18 @@ def check_stdlib_layout(python_dir):
     compact = abi_compact()
     pth = os.path.join(python_dir, "python%s._pth" % compact)
     if not os.path.isfile(pth):
-        return 1, ["[FAIL] %s 里没有 python%s._pth：隔离性就写在它身上，缺了它谈不上"
+        return 1, ["[FAIL] %s has no python%s._pth: the isolation is written into it, and without it there is no"
                    "independence from the registry" % (python_dir, compact)]
     with open(pth, "r", encoding="utf-8", errors="replace") as handle:
         body = [line.strip() for line in handle.read().splitlines()
                 if line.strip() and not line.strip().startswith("#")]
     absent = [line for line in pth_required_lines() if line not in body]
     if absent:
-        return 1, ["[FAIL] %s 里缺这几行：%s（实有 %r）—— 标准库的搜索路径就在这几行上"
+        return 1, ["[FAIL] %s is missing these lines: %s (what it actually has is %r) -- the standard library search path is written on these lines"
                    % (pth, ", ".join(absent), body)]
     if not os.path.isfile(os.path.join(python_dir, zip_name())):
-        return 1, ["[FAIL] %s 里没有 %s（标准库）" % (python_dir, zip_name())]
-    return 0, ["[OK] %s 里必需行都在：%r（标准库 %s 也在）"
+        return 1, ["[FAIL] %s has no %s (the standard library)" % (python_dir, zip_name())]
+    return 0, ["[OK] every required line is in %s: %r (the standard library %s is there too)"
                % (os.path.basename(pth), body, zip_name())]
 
 
@@ -422,8 +422,8 @@ def stage_runtime(package_root, archive, python_dir_name=PYTHON_DIR_NAME):
         flat = name.replace("\\", "/")
         if "/" in flat.strip("/"):
             shutil.rmtree(tmp, ignore_errors=True)
-            raise PythonEmbedBroken("归档里有子目录成员（%s）—— 官方 embeddable 包是平的，"
-                                    "本实现没有为它写过规矩" % name)
+            raise PythonEmbedBroken("the archive has a directory member (%s) -- the official embeddable package is flat, "
+                                    "and this implementation has written no rule for that" % name)
         source = os.path.join(tmp, name)
         if not os.path.isfile(source):
             continue
@@ -451,17 +451,17 @@ def fetch(archive, timeout=900):
     if proc.returncode != 0:
         if os.path.exists(partial):
             os.remove(partial)
-        return 1, ["[FAIL] 下载失败（curl rc=%d）：%s" % (proc.returncode, URL),
-                   "[FAIL]   %s" % ((proc.stderr or "").strip() or "(没有输出)")]
+        return 1, ["[FAIL] the download failed (curl rc=%d): %s" % (proc.returncode, URL),
+                   "[FAIL]   %s" % ((proc.stderr or "").strip() or "(no output)")]
     # 校验通过才落成正式文件名：半个 / 坏的归档不许占着那个名字。
     rc, lines = check_archive(partial)
     if rc != 0:
         os.remove(partial)
-        return rc, lines + ["[FAIL] 下载物没有通过校验，已丢弃（%s）" % partial]
+        return rc, lines + ["[FAIL] the downloaded file did not pass the check and was discarded (%s)" % partial]
     if os.path.exists(archive):
         os.remove(archive)
     os.replace(partial, archive)
-    return 0, ["[OK] 下载完成：%s" % URL] + lines
+    return 0, ["[OK] the download finished: %s" % URL] + lines
 
 
 def default_archive():
@@ -484,9 +484,9 @@ def self_test(archive=None):
     failures = []
 
     def note(ok, tag, extra=""):
-        print("[%s] %s%s" % ("OK " if ok else "BAD", tag, ("：" + extra) if extra else ""))
+        print("[%s] %s%s" % ("OK " if ok else "BAD", tag, (": " + extra) if extra else ""))
         if not ok:
-            failures.append(tag + ("；" + extra if extra else ""))
+            failures.append(tag + ("; " + extra if extra else ""))
 
     if archive is None:
         try:
@@ -497,74 +497,74 @@ def self_test(archive=None):
 
     def expect(tag, want_rc, path, **kwargs):
         rc, lines = check_archive(path, **kwargs)
-        note(rc == want_rc, "%s（rc=%d，期望 %d）" % (tag, rc, want_rc),
+        note(rc == want_rc, "%s (rc=%d, expected %d)" % (tag, rc, want_rc),
              " | ".join(lines) if rc != want_rc else lines[0])
 
-    print("=== 正控：真归档必须绿 ===")
-    expect("真实归档", 0, archive)
-    print("=== 反证①：期望哈希改一个字符 ⇒ 红，且点名两个哈希 ===")
-    expect("哈希改错", 1, archive, expect_sha256="0" * 64)
-    print("=== 反证②：期望大小改一个字节 ⇒ 红 ===")
-    expect("大小改错", 1, archive, expect_size=PUBLISHED_SIZE + 1)
-    print("=== 反证③：归档不在 ⇒ 红，且点名路径与取回命令 ===")
+    print("=== positive control: the real archive has to be green ===")
+    expect("the real archive", 0, archive)
+    print("=== counter-evidence 1: change one character of the expected hash => red, naming both hashes ===")
+    expect("wrong hash", 1, archive, expect_sha256="0" * 64)
+    print("=== counter-evidence 2: change the expected size by one byte => red ===")
+    expect("wrong size", 1, archive, expect_size=PUBLISHED_SIZE + 1)
+    print("=== counter-evidence 3: the archive is absent => red, naming the paths and the fetch-back command ===")
     rc_missing, lines_missing = check_archive(archive + ".no-such-file")
     note(rc_missing == 1 and "mise run fetch_python_embed" in "\n".join(lines_missing),
-         "归档不存在（rc=%d，且理由里带取回命令）" % rc_missing, lines_missing[0])
+         "the archive does not exist (rc=%d, and the reason carries the fetch-back command)" % rc_missing, lines_missing[0])
 
     #: 反证用的「另一个系列」：本机 pin 是 3.14，3.13 是真实存在的邻居 ABI（python313.dll）。
     wrong_series = "3.13" if SERIES != "3.13" else "3.12"
     with tempfile.TemporaryDirectory(prefix="mmdm-embed-selftest-") as tmp:
         unpack(archive, tmp)
-        print("=== 反证④：换掉运行时的**系列** ⇒ 与 pin 的系列对账红 ===")
+        print("=== counter-evidence 4: swap the runtime series => the reconciliation against the pinned series goes red ===")
         rc_real, lines_real = check_extracted(tmp)
-        note(rc_real == 0, "反证④ 的正控：解出来的那份必须绿（rc=%d）" % rc_real,
+        note(rc_real == 0, "positive control of counter-evidence 4: the unpacked one has to be green (rc=%d)" % rc_real,
              lines_real[0] if lines_real else "")
         rc_bad, lines_bad = check_extracted_version(tmp, wrong_series)
         blob_bad = "\n".join(lines_bad)
         note(rc_bad == 1 and wrong_series in blob_bad and SERIES in blob_bad
              and SHIPPED_VERSION in blob_bad,
-             "反证④ 的反证：期望系列改成 %s ⇒ 红，且同时点名 DLL 自称的完整版本、期望的系列、"
-             "pin 的系列与我们随附的那一份" % wrong_series, blob_bad)
-        print("=== 反证④c：同一系列里换 patch ⇒ **放行**（patch 是事实，不是判据）===")
+             "counter-evidence of counter-evidence 4: the expected series becomes %s => red, naming at once the full version the DLL claims, the expected series, "
+             "the pinned series and the copy we ship" % wrong_series, blob_bad)
+        print("=== counter-evidence 4c: another patch inside the same series => **let through** (the patch is a fact, not a criterion) ===")
         rc_patch, lines_patch = check_extracted_version(tmp, SERIES + ".5")
-        note(rc_patch == 0, "反证④c：期望 %s.5（同系列里的另一个 patch）⇒ 必须绿（rc=%d）"
+        note(rc_patch == 0, "counter-evidence 4c: expect %s.5 (another patch in the same series) => it has to be green (rc=%d)"
              % (SERIES, rc_patch), (lines_patch[0] if lines_patch else ""))
-        print("=== 反证④b：把 python%s.dll 改名 ⇒ 红，且点名缺的是哪一个 ===" % abi_compact())
+        print("=== counter-evidence 4b: rename python%s.dll => red, naming which one is missing ===" % abi_compact())
         dll_path = os.path.join(tmp, dll_name())
         renamed = os.path.join(tmp, "python313.dll")
         os.replace(dll_path, renamed)
         rc_ren, lines_ren = check_extracted(tmp)
         note(rc_ren == 1 and dll_name() in "\n".join(lines_ren),
-             "反证④b：%s -> python313.dll ⇒ 红且点名（rc=%d）" % (dll_name(), rc_ren),
+             "counter-evidence 4b: %s -> python313.dll => red and named (rc=%d)" % (dll_name(), rc_ren),
              lines_ren[0] if lines_ren else "")
         os.replace(renamed, dll_path)
         rc_ren_back, _lines = check_extracted(tmp)
-        note(rc_ren_back == 0, "反证④b 复原之后必须转绿（rc=%d）" % rc_ren_back)
-        print("=== 反证⑤：._pth 里抽掉一行 ⇒ 红（标准库的搜索路径就写在它身上）===")
+        note(rc_ren_back == 0, "counter-evidence 4b has to turn green once restored (rc=%d)" % rc_ren_back)
+        print("=== counter-evidence 5: pull a line out of ._pth => red (the standard library search path is written on it) ===")
         pth = os.path.join(tmp, pth_name())
         with open(pth, "r", encoding="utf-8", errors="replace") as handle:
             saved = handle.read()
         with open(pth, "w", encoding="utf-8", newline="\n") as handle:
             handle.write("# nothing\n")
         rc_pth, lines_pth = check_extracted(tmp)
-        note(rc_pth == 1, "反证⑤：抽掉 ._pth 的行 ⇒ 红（rc=%d）" % rc_pth,
+        note(rc_pth == 1, "counter-evidence 5: pull a line out of ._pth => red (rc=%d)" % rc_pth,
              lines_pth[0] if lines_pth else "")
         with open(pth, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(saved)
         rc_back, _lines_back = check_extracted(tmp)
-        note(rc_back == 0, "反证⑤ 复原之后必须转绿（rc=%d）" % rc_back)
+        note(rc_back == 0, "counter-evidence 5 has to turn green once restored (rc=%d)" % rc_back)
 
-    print("=== 反证⑥：显式指定一个不存在的归档 ⇒ **红**（不是 skip）===")
+    print("=== counter-evidence 6: explicitly point at an archive that does not exist => **red** (not a skip) ===")
     saved_env = os.environ.get(FILE_ENV)
     os.environ[FILE_ENV] = os.path.join(_HERE, "no-such-embed.zip")
     try:
         try:
             require()
-            note(False, "反证⑥：显式指定不存在时没有抛异常")
+            note(False, "counter-evidence 6: no exception was raised when an explicit missing file was given")
         except PythonEmbedBroken as exc:
-            note(True, "反证⑥：抛 PythonEmbedBroken（红）", str(exc).splitlines()[0])
+            note(True, "counter-evidence 6: it raised PythonEmbedBroken (red)", str(exc).splitlines()[0])
         except PythonEmbedUnavailable as exc:
-            note(False, "反证⑥：退化成了 skip（应该红）", str(exc).splitlines()[0])
+            note(False, "counter-evidence 6: it degraded into a skip (it should be red)", str(exc).splitlines()[0])
     finally:
         if saved_env is None:
             os.environ.pop(FILE_ENV, None)
@@ -572,11 +572,11 @@ def self_test(archive=None):
             os.environ[FILE_ENV] = saved_env
 
     if failures:
-        print("[FAIL] 自证有 %d 条不成立：" % len(failures))
+        print("[FAIL] %d self-proofs do not hold:" % len(failures))
         for item in failures:
             print("[FAIL]   " + item)
         return 1
-    print("[OK] 自证：正控与 7 条反证全部成立")
+    print("[OK] self-proof: the positive control and all 7 counter-evidence cases hold")
     return 0
 
 
@@ -584,18 +584,18 @@ def self_test(archive=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="官方 embeddable CPython 包（我们随附的是 %s，pin 系列 %s）的定位与校验"
+        description="locating and checking the official embeddable CPython package (the copy we ship is %s, the pinned series is %s)"
                     % (SHIPPED_VERSION, SERIES))
-    parser.add_argument("--archive", default=None, help="要校验的归档（默认按 .dsh/embed 的候选找）")
-    parser.add_argument("--fetch", action="store_true", help="下载到 .dsh/embed/ 并校验")
+    parser.add_argument("--archive", default=None, help="the archive to check (default: found through the .dsh/embed candidates)")
+    parser.add_argument("--fetch", action="store_true", help="download into .dsh/embed/ and check it")
     parser.add_argument("--print-pin", action="store_true",
-                        help="只打印我们随附的那一份的版本（事实）并退出")
-    parser.add_argument("--print-info", action="store_true", help="打印候选表与结论（不判红）")
+                        help="only print the version of the copy we ship (a fact) and exit")
+    parser.add_argument("--print-info", action="store_true", help="print the candidate table and the verdict (never goes red)")
     parser.add_argument("--verify-extracted", default=None, metavar="DIR",
-                        help="校验盘上解出来的那份运行时（两条独立读数对账）")
-    parser.add_argument("--expect-sha256", default=PUBLISHED_SHA256, help="只给反证用")
-    parser.add_argument("--expect-size", type=int, default=PUBLISHED_SIZE, help="只给反证用")
-    parser.add_argument("--self-test", action="store_true", help="正控 + 每条反证")
+                        help="check the runtime unpacked on disk (reconciled across two independent readings)")
+    parser.add_argument("--expect-sha256", default=PUBLISHED_SHA256, help="only for counter-evidence")
+    parser.add_argument("--expect-size", type=int, default=PUBLISHED_SIZE, help="only for counter-evidence")
+    parser.add_argument("--self-test", action="store_true", help="positive control plus every counter-evidence case")
     args = parser.parse_args(argv)
 
     if args.print_pin:
@@ -604,16 +604,16 @@ def main(argv=None):
     if args.self_test:
         return self_test(args.archive)
     if args.print_info:
-        print("[INFO] 我们随附的这一份（事实，身份 = 下面的 sha256）：%s" % SHIPPED_VERSION)
-        print("[INFO] 兼容性 pin（系列，唯一来源 = tools/verify_python_pin.py）：%s" % SERIES)
-        print("[INFO] 归档名：%s" % ARCHIVE_NAME)
-        print("[INFO] 官方地址：%s" % URL)
-        print("[INFO] 回放哈希的发布页：%s" % RELEASE_PAGE)
-        print("[INFO] 取回命令：%s" % fetch_command())
+        print("[INFO] the copy we ship (a fact, its identity = the sha256 below): %s" % SHIPPED_VERSION)
+        print("[INFO] the compatibility pin (the series, single source = tools/verify_python_pin.py): %s" % SERIES)
+        print("[INFO] archive name: %s" % ARCHIVE_NAME)
+        print("[INFO] official address: %s" % URL)
+        print("[INFO] the release page the hash comes from: %s" % RELEASE_PAGE)
+        print("[INFO] fetch command: %s" % fetch_command())
         path, why, cands = locate()
         for label, candidate in cands:
             print("[%s] %s -> %s" % ("OK" if os.path.isfile(candidate) else "  ", label, candidate))
-        print("[INFO] 结论：%s" % (path or why))
+        print("[INFO] verdict: %s" % (path or why))
         return 0
     if args.fetch:
         archive = args.archive or default_archive()
