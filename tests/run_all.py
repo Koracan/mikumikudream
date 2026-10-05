@@ -1351,13 +1351,9 @@ def case_count(n):
     return "1 case" if n == 1 else "%d cases" % n
 
 
-def full_tier_command():
-    return "\"%s\" \"%s\" --tier %s" % (sys.executable, os.path.join(HERE, "run_all.py"), TIER_FULL)
-
-
 def not_run_text(entries, order, hidden_cases, hidden_modules, prestage_why, with_modules=False):
     where = " (modules: %s)" % ", ".join(hidden_modules) if with_modules and hidden_modules else ""
-    text = "full tier %d cases%s (how to run them: %s)" % (hidden_cases, where, full_tier_command())
+    text = "full tier %d cases%s" % (hidden_cases, where)
     buckets = {}
     for name in order:
         entry = entries.get(name)
@@ -1441,8 +1437,8 @@ def list_main(args):
         return 2
     if args.tier == TIER_FAST:
         hidden = full_tier_modules(args.pattern)
-        print("[INFO] %d more modules belong to the full tier (not collected this time): %s; to run them: %s"
-              % (len(hidden), ", ".join(hidden) or "(the registry is empty)", full_tier_command()))
+        print("[INFO] %d more modules belong to the full tier (not collected this time): %s;"
+              % (len(hidden), ", ".join(hidden) or "(the registry is empty)"))
     return 0
 
 
