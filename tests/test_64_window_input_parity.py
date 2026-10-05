@@ -137,7 +137,7 @@ def run_probe(*ops, **kwargs):
     extra = kwargs.pop("env", None) or {}
     shot = kwargs.pop("shot", None)
     if kwargs:
-        raise TypeError("run_probe 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_probe got surplus keyword arguments: %r" % (kwargs,))
     argv = ["window_probe"]
     for op in ops:
         argv += ["--op", op]
@@ -151,7 +151,7 @@ def run_gui(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 600)
     platform = kwargs.pop("platform", "offscreen")
     if kwargs:
-        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_gui got surplus keyword arguments: %r" % (kwargs,))
     program, env = probe_env(platform, {})
     return launch(program, argv, env, timeout, ())
 
@@ -223,12 +223,12 @@ def png_ihdr(path):
     with open(path, "rb") as handle:
         head = handle.read(33)
     if head[:8] != PNG_MAGIC:
-        raise AssertionError("%s 不是 PNG（头 8 字节 = %r）" % (path, head[:8]))
+        raise AssertionError("%s is not a PNG (the first 8 bytes = %r)" % (path, head[:8]))
     length, chunk = struct.unpack(">I4s", head[8:16])
     if chunk != b"IHDR":
-        raise AssertionError("%s 的第一个 chunk 不是 IHDR（%r）" % (path, chunk))
+        raise AssertionError("the first chunk of %s is not IHDR (%r)" % (path, chunk))
     if length != 13:
-        raise AssertionError("%s 的 IHDR 长度不是 13（%d）" % (path, length))
+        raise AssertionError("the IHDR length of %s is not 13 (%d)" % (path, length))
     return struct.unpack(">IIBB", head[16:26])
 
 
@@ -255,10 +255,10 @@ def viewport_size_of(platform):
     而拾取判据是在**有会话**那一档布局里跑的 —— 量另一个状态就等于在判「两次启动布局一样」。"""
     proc = run_probe(*(FIXTURE + ["frame:5"]), platform=platform, timeout=900)
     if proc.returncode != 0:
-        raise AssertionError("量视口尺寸的那次探针红了：\n%s" % text_of(proc))
+        raise AssertionError("the probe that measures the viewport went red:\n%s" % text_of(proc))
     boxes = re.findall(r"viewport=(\d+)x(\d+)", proc.stdout)
     if not boxes:
-        raise AssertionError("探针里没有 [VIEWPORT] 那一行的 viewport=WxH：\n%s" % text_of(proc))
+        raise AssertionError("the probe has no viewport=WxH on its [VIEWPORT] line:\n%s" % text_of(proc))
     width, height = boxes[-1]
     return (int(width), int(height))
 
@@ -271,7 +271,7 @@ def pick_pixel(platform):
                    "--viewport-size", "%dx%d" % (width, height),
                    "--op", "select:%d" % PICK_BONE, "--op", "hit:translate:0,0")
     if proc.returncode != 0:
-        raise AssertionError("gizmo_dump 红了（拿不到那根骨的投影像素）：\n%s" % text_of(proc))
+        raise AssertionError("gizmo_dump went red (no projected pixel for that bone):\n%s" % text_of(proc))
     with open(dump, encoding="utf-8") as handle:
         data = json.load(handle)
     hit = data["results"][1]["handle_hit"]
@@ -299,29 +299,29 @@ class ProbeCase(unittest.TestCase):
                                       pixels_pair=None, pixels_matched=True, no_session_labels=False):
         blob = text_of(proc)
         step = steps(proc).get(index)
-        self.assertIsNotNone(step, "探针没有打出第 %d 条 op 的 [STEP] 行：\n%s" % (index, blob))
+        self.assertIsNotNone(step, "the probe printed no [STEP] line for op #%d:\n%s" % (index, blob))
         px = pixels_lines(proc).get(index)
-        self.assertIsNotNone(px, "第 %d 条 op 少了 [PIXELS] 行（票 07 的两行新字据之一）：\n%s"
+        self.assertIsNotNone(px, "op #%d is missing its [PIXELS] line (one of the two newer evidence lines):\n%s"
                              % (index, blob))
         self.assertEqual(step["log_delta"], log_delta,
-                         "op '%s' 让命令日志长了 %s 行（期望 %s 行）—— 这一条没接到会话上？：\n%s"
+                         "op '%s' grew the command log by %s lines (expected %s) - was this one not wired to the session?:\n%s"
                          % (step["op"], step["log_delta"], log_delta, step["raw"]))
         self.assertEqual(step["ok"], "1" if ok else "0", step["raw"])
         if status is not None:
             self.assertEqual(step["status"], status, step["raw"])
         for word in words:
             self.assertIn(word, step["message"],
-                          "op '%s' 的点名里没有 '%s'：\n%s" % (step["op"], word, step["raw"]))
+                          "the wording of op '%s' does not name '%s':\n%s" % (step["op"], word, step["raw"]))
         if expected_pick is not None:
             selected = step["state"].split("selected_bone=")[1].split(" ")[0]
             selected_name = step["state"].split("selected_name=")[1].split(" ")[0]
             actual = int(selected)
             where = ("%d, %d" % pick_pixel_used) if pick_pixel_used is not None else "?"
             if actual != expected_pick:
-                self.fail("在骨 #%d '%s' **投影到的像素** (%s) 上拾取，命中的却是 #%d %s —— "
-                          "拾取用的像素不是装配用的那一对（画出来的画面与点下去的射线不是同一台相机；"
-                          "票 04 §7 的缺口）。\n%s\n%s"
-                          % (expected_pick, PICK_BONE_NAME, where, actual, selected_name,
+                self.fail("picking on the **projected pixel** (%s) of bone #%d '%s' hit #%d %s instead - "
+                          "the pixel used for picking is not the pair used for assembly (the painted image and the ray "
+                          "that was clicked do not come from the same camera).\n%s\n%s"
+                          % (where, expected_pick, PICK_BONE_NAME, actual, selected_name,
                              px["raw"], step["raw"]))
             self.assertIn(PICK_BONE_NAME, step["message"], step["raw"])
             self.assertIn("bones / hit", step["message"], step["raw"])
@@ -330,23 +330,23 @@ class ProbeCase(unittest.TestCase):
         picking = (px["picking_w"], px["picking_h"])
         if pixels_matched:
             self.assertEqual(px["matched"], "1",
-                             "装配用的像素（%s）与拾取用的像素（%s）不是同一对（widget=%s）："
-                             "票 01 那个常数又回来了？\n%s"
+                             "the pixel used for assembly (%s) and the pixel used for picking (%s) are not the same pair (widget=%s): "
+                             "is that constant back again?\n%s"
                              % ("x".join(assembly), "x".join(picking), "x".join(widget), px["raw"]))
             self.assertEqual(assembly, widget, px["raw"])
             self.assertEqual(picking, widget,
-                             "**拾取**用的像素（%s）不是视口控件那一对（%s）—— 点下去的射线与画出来的"
-                             "画面不是同一台相机（票 04 §7 的缺口）：\n%s"
+                             "the pixel used for **picking** (%s) is not the pair of the viewport widget (%s) - the ray that was "
+                             "clicked and the painted image do not come from the same camera:\n%s"
                              % ("x".join(picking), "x".join(widget), px["raw"]))
             self.assertNotEqual(widget, ("0", "0"), px["raw"])
             if pixels_pair is not None:
                 self.assertEqual(widget, ("%d" % pixels_pair[0], "%d" % pixels_pair[1]), px["raw"])
         else:
             self.assertEqual(px["matched"], "0",
-                             "尺寸为零时 matched 不许是 1（那会把“没有像素”当成绿）：\n%s" % px["raw"])
+                             "when the size is zero matched must not be 1 (that would take 'no pixel' for green):\n%s" % px["raw"])
             self.assertEqual(picking, ("0", "0"), px["raw"])
         timeline = timelines(proc).get(index)
-        self.assertIsNotNone(timeline, "第 %d 条 op 少了 [TIMELINE] 行：\n%s" % (index, blob))
+        self.assertIsNotNone(timeline, "op #%d is missing its [TIMELINE] line:\n%s" % (index, blob))
         if timeline_matched is not None:
             self.assertEqual(timeline["matched"], "1" if timeline_matched else "0", timeline["raw"])
         if timeline_has_session is not None:
@@ -354,15 +354,15 @@ class ProbeCase(unittest.TestCase):
                              timeline["raw"])
         if no_session_labels:
             live = timeline_live(proc).get(index)
-            self.assertIsNotNone(live, "第 %d 条 op 少了 [TIMELINE-LIVE] 行：\n%s" % (index, blob))
+            self.assertIsNotNone(live, "op #%d is missing its [TIMELINE-LIVE] line:\n%s" % (index, blob))
             self.assertEqual(live["no_session"], "1",
-                             "会话已经空了，时间轴控件的活标签却没说“没有会话”：%s" % live["raw"])
+                             "the session is already empty but the live label of the timeline widget does not say 'no session': %s" % live["raw"])
             # 那一格的**措辞**走语言目录（判据不许钉措辞、也不许跟机器区域走）：「说的是没有会话」
             # 这件事由探针那行 no_session=1 判（它内部比的是 tr()），这里判它不是空白。
             self.assertTrue(live["frame_label"].strip(),
-                            "会话已经空了，帧号那一格却是空白：%s" % live["raw"])
+                            "the session is already empty but the frame-number field is blank: %s" % live["raw"])
             self.assertEqual(live["slider"], "0",
-                             "会话已经空了，滑块却还停在旧位置：%s" % live["raw"])
+                             "the session is already empty but the slider is still parked at the old position: %s" % live["raw"])
             self.assertEqual((live["range_start"], live["range_end"]), ("0", "0"), live["raw"])
             self.assertEqual(timeline["has_session"], "0", timeline["raw"])
             self.assertEqual(timeline["matched"], "1", timeline["raw"])
@@ -429,7 +429,7 @@ class NewProjectResetTest(ProbeCase):
         self.assertIn("no session yet", panel["pose_line"], panel["raw"])
         for key, value in field_map(panel["live"]).items():
             self.assertEqual(float(value), 0.0,
-                             "面板还在复述上一次那根骨的数（%s=%s）：%s" % (key, value, panel["raw"]))
+                             "the panel is still repeating the numbers of the previous bone (%s=%s): %s" % (key, value, panel["raw"]))
         self.assertEqual(outline["rows"], "0", outline["raw"])
         self.assertEqual(outline["row_bone"], "-1", outline["raw"])
 
@@ -468,7 +468,7 @@ class RealWindowPickTest(ProbeCase):
         width, height = self.size
         px, py = self.pixel
         self.assertTrue(0 <= px < width and 0 <= py < height,
-                        "判据用的像素 %r 不在视口 %dx%d 里 —— 它不是“看得见的那一点”"
+                        "the pixel the criterion uses %r is not inside the %dx%d viewport - it is not 'the point you can see'"
                         % (self.pixel, width, height))
         self.assertNotEqual(self.size, (1280, 800), self.blob)
 
@@ -485,9 +485,9 @@ class WindowShotTest(ProbeCase):
     def test_the_real_window_shot_is_written_and_the_report_matches_the_file(self):
         self.assertEqual(self.proc.returncode, 0, self.blob)
         fields = shot_line_of(self.proc)
-        self.assertIsNotNone(fields, "没有 [OK] gui screenshot: … 那一行：\n%s" % self.blob)
+        self.assertIsNotNone(fields, "there is no [OK] gui screenshot: ... line:\n%s" % self.blob)
         self.assertIn("[SHOT] --shot", self.blob, self.blob)
-        self.assertTrue(os.path.isfile(self.out), "PNG 没有落盘：\n%s" % self.blob)
+        self.assertTrue(os.path.isfile(self.out), "the PNG never landed on disk:\n%s" % self.blob)
         self.assertEqual(os.path.normcase(os.path.normpath(fields["path"])),
                          os.path.normcase(os.path.normpath(self.out)), fields)
         self.assertEqual(int(fields["bytes"]), os.path.getsize(self.out), fields)
@@ -503,7 +503,7 @@ class WindowShotTest(ProbeCase):
         tracked = subprocess.run(["git", "ls-files", "--error-unmatch", os.path.relpath(self.out, ROOT)],
                                  capture_output=True, text=True, encoding="utf-8", cwd=ROOT)
         self.assertNotEqual(tracked.returncode, 0,
-                            "产物居然被 git 跟踪了（那就是基线了）：%s" % self.out)
+                            "the product is tracked by git after all (that makes it the baseline): %s" % self.out)
 
     def test_the_shot_without_a_session_is_refused_by_name(self):
         out = tmp_path("must-not-exist-no-session.png")
@@ -513,7 +513,7 @@ class WindowShotTest(ProbeCase):
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("--shot", blob, blob)
         self.assertIn("no session yet", blob, blob)
-        self.assertFalse(os.path.exists(out), "拒绝却还是写了文件：%s" % out)
+        self.assertFalse(os.path.exists(out), "a refusal still wrote a file: %s" % out)
 
     def test_the_shot_offscreen_is_refused_by_name(self):
         out = tmp_path("must-not-exist-offscreen.png")
@@ -523,7 +523,7 @@ class WindowShotTest(ProbeCase):
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("needs a REAL WINDOW", blob, blob)
         self.assertIn("offscreen", blob, blob)
-        self.assertFalse(os.path.exists(out), "拒绝却还是写了文件：%s" % out)
+        self.assertFalse(os.path.exists(out), "a refusal still wrote a file: %s" % out)
 
     def test_the_shot_with_a_zero_viewport_is_refused_by_name(self):
         out = tmp_path("must-not-exist-zero-size.png")
@@ -534,7 +534,7 @@ class WindowShotTest(ProbeCase):
         self.assertEqual(proc.returncode, 1, blob)
         self.assertIn("size zero", blob, blob)
         self.assertIn("--shot", blob, blob)
-        self.assertFalse(os.path.exists(out), "拒绝却还是写了文件：%s" % out)
+        self.assertFalse(os.path.exists(out), "a refusal still wrote a file: %s" % out)
 
 
 class FailurePathTest(ProbeCase):
@@ -567,7 +567,7 @@ class FailurePathTest(ProbeCase):
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("window_probe", blob, blob)
         self.assertIn("--op", blob, blob)
-        self.assertFalse(os.path.exists(alone), "拒绝却还是写了文件：%s" % alone)
+        self.assertFalse(os.path.exists(alone), "a refusal still wrote a file: %s" % alone)
 
     def test_a_shot_without_a_path_is_refused(self):
         proc = run_gui("window_probe", "--op", "trigger:mmdm_action_new_project",
@@ -584,7 +584,7 @@ class ContractTest(ProbeCase):
         self.assertEqual(proc.returncode, 0, blob)
         self.assertIn("key widgets=15/15", blob)
         self.assertIn("size + visibility checked on 8 of them", blob)
-        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
+        self.assertTrue(all(n in blob for n in ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")), "all four menus are there by objectName (the interface text goes through the language catalogue, the criterion does not judge the wording): %s" % blob)
 
     def test_the_action_list_is_untouched(self):
         proc = run_probe("trigger:mmdm_action_new_project")
