@@ -58,14 +58,14 @@ def resolve_reference(explicit, fetch, vendor_root_arg):
 
 
 def main(argv):
-    ap = argparse.ArgumentParser(description="逐字节校验 vendored Bullet 2.76 与官方 tarball 一致")
+    ap = argparse.ArgumentParser(description="verify byte for byte that the vendored Bullet 2.76 matches the official tarball")
     ap.add_argument("tarball", nargs="?", default=None,
-                    help="官方 bullet-2.76.tgz（默认 = 盘上解析到的 <vendor 根>/bullet/bullet-2.76.tgz）")
+                    help="the official bullet-2.76.tgz (default = the <vendor root>/bullet/bullet-2.76.tgz resolved on disk)")
     ap.add_argument("vendor_dir", nargs="?", default=None,
-                    help="被校验的 vendored 目录（默认 <repo>/third_party/bullet-2.76）")
+                    help="the vendored directory to verify (default <repo>/third_party/bullet-2.76)")
     ap.add_argument("--fetch", action="store_true",
-                    help="先从 Wayback Machine 下载官方 tarball（下载完就核 sha256，不符当场红），再校验")
-    ap.add_argument("--vendor-root", default=None, help="取回到哪个 vendor 根（默认按定位规则）")
+                    help="first download the official tarball from the Wayback Machine (the sha256 is checked right after the download and a mismatch is red right there), then verify")
+    ap.add_argument("--vendor-root", default=None, help="which vendor root to fetch into (default = by the locator's rule)")
     args = ap.parse_args(argv[1:])
 
     vendor = args.vendor_dir or os.path.join(REPO, "third_party", "bullet-2.76")
@@ -73,7 +73,7 @@ def main(argv):
         tgz_path = resolve_reference(args.tarball, args.fetch, args.vendor_root)
     except (vendor_refs.VendorRefUnavailable, vendor_refs.VendorRefBroken,
             vendor_refs.VendorRefFetchError) as exc:
-        print("[FAIL] 参考源不可用：%s" % exc)
+        print("[FAIL] the reference is unavailable: %s" % exc)
         return 1
     if not tgz_path:
         print("[FAIL] %s" % vendor_refs.fetch_hint())
@@ -81,7 +81,7 @@ def main(argv):
     problems = []
 
     if not os.path.exists(tgz_path):
-        print("[FAIL] 找不到 tarball: %s（%s）" % (tgz_path, vendor_refs.fetch_hint()))
+        print("[FAIL] cannot find the tarball: %s (%s)" % (tgz_path, vendor_refs.fetch_hint()))
         return 1
     actual_sha = sha256_of(tgz_path)
     if actual_sha != TGZ_SHA256:
@@ -102,12 +102,12 @@ def main(argv):
     except (tarfile.TarError, OSError) as exc:
         # 坏输入（不是 gzip tar / 读不了）也要变成一条**干净的 FAIL**：这是"会失败的路"本身，
         # 不许让脚本以 traceback 收场（那样的 rc 没有语义，也没人会去读）。
-        problems.append("tarball 打不开（不是 gzip tar？）：%s" % exc)
+        problems.append("the tarball cannot be opened (is it a gzip tar?): %s" % exc)
 
     src_root = os.path.join(vendor, "src")
     on_disk = set()
     if not os.path.isdir(src_root):
-        problems.append("缺目录 %s" % src_root)
+        problems.append("missing directory %s" % src_root)
     else:
         for dp, _dn, fn in os.walk(src_root):
             for f in fn:
@@ -133,12 +133,12 @@ def main(argv):
     print("sha256  : %s（pin %s）" % (actual_sha, TGZ_SHA256))
     print("bytes   : %d" % os.path.getsize(tgz_path))
     print("vendor  : %s" % vendor)
-    print("files   : tarball 校验 %d (.cpp %d / .h %d / 根头文件 %d) | disk %d"
+    print("files   : tarball checked %d (.cpp %d / .h %d / root headers %d) | disk %d"
           % (len(members), n_cpp, n_h, n_root, len(on_disk)))
     for p in problems[:MAX_DIFF_LINES]:
         print("  ! " + p)
     if len(problems) > MAX_DIFF_LINES:
-        print("  ! ... 还有 %d 条" % (len(problems) - MAX_DIFF_LINES))
+        print("  ! ... and %d more" % (len(problems) - MAX_DIFF_LINES))
     print("VERDICT : %s" % ("逐字节一致，未打补丁" if not problems else "有 %d 处不一致" % len(problems)))
     print("%s 参考源 %s（sha256 %s）" % ("[OK]" if not problems else "[FAIL]", tgz_path, actual_sha))
     return 1 if problems else 0

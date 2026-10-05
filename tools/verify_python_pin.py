@@ -115,50 +115,55 @@ def check(root=None, exe=None, expect=PIN_SERIES, quiet=False):
         if not root:
             root = os.environ.get("MMDM_PYTHON_ROOT")
         if not root:
-            return 1, ["[FAIL] 没有可校验的 CPython 前缀：请给 --root <前缀>（或设 MMDM_PYTHON_ROOT）；"
-                       "pin 的期望系列 = %s。过去这里会静默地默认到某台机器的绝对路径，"
-                       "现在不许了（mise run build 会传这个变量）。" % expect_series]
+            return 1, ["[FAIL] no CPython prefix to verify: give --root <prefix> (or set MMDM_PYTHON_ROOT); "
+                       "the series the pin expects = %s. This used to fall back silently to one machine's "
+                       "absolute path; it is not allowed any more (mise run build passes that variable)."
+                       % expect_series]
         exe = os.path.join(root, "python.exe")
     exe = os.path.abspath(exe)
     if not os.path.isfile(exe):
-        return 1, ["[FAIL] 找不到要校验的解释器：%s（pin 的期望系列 = %s；"
-                   "MMDM_PYTHON_ROOT=%s）" % (exe, expect_series, root or "(未设)")]
+        return 1, ["[FAIL] cannot find the interpreter to verify: %s (the series the pin expects = %s; "
+                   "MMDM_PYTHON_ROOT=%s)" % (exe, expect_series, root or "(unset)")]
     found = query(exe)
     if found is None:
-        return 1, ["[FAIL] 这个解释器跑不起来，无法核对 pin：%s（pin 的期望系列 = %s；"
-                   "MMDM_PYTHON_ROOT=%s）" % (exe, expect_series, root or "(未设)")]
+        return 1, ["[FAIL] this interpreter will not run, so the pin cannot be checked: %s "
+                   "(the series the pin expects = %s; MMDM_PYTHON_ROOT=%s)"
+                   % (exe, expect_series, root or "(unset)")]
     version, sys_prefix, sys_exe = found
     found_series = series_of(version)
-    where = "来自 %s（sys.prefix=%s，MMDM_PYTHON_ROOT=%s）" % (exe, sys_prefix, root or "(未设)")
+    where = "from %s (sys.prefix=%s, MMDM_PYTHON_ROOT=%s)" % (exe, sys_prefix, root or "(unset)")
     if found_series != expect_series:
-        return 1, ["[FAIL] 嵌入的 CPython **系列**不符：找到 %s（系列 %s），pin 期望的是 %s（系列 %s） —— %s"
+        return 1, ["[FAIL] the embedded CPython **series** does not match: found %s (系列 %s), "
+                   "the pin expects %s (series %s) -- %s"
                    % (version, found_series, expect, expect_series, where),
-                   "[FAIL] 系列不同 = 不是同一套 ABI / 标准库，构建与测试都不许继续（改 pin 或换解释器，"
-                   "别把不一致留给运行期）；同一个系列里换 patch 是允许的（那是事实，不是判据）"]
+                   "[FAIL] a different series means a different ABI / standard library, so the build and the "
+                   "tests must not go on (change the pin or the interpreter, do not leave the mismatch to run "
+                   "time); changing the patch inside one series is allowed (that is a fact, not a criterion)"]
     if not quiet:
-        lines.append("[OK] embedded CPython pin OK：找到 %s（系列 %s）== pin 的系列 %s —— %s"
+        lines.append("[OK] embedded CPython pin OK: found %s (series %s) == the series %s the pin expects -- %s"
                      % (version, found_series, expect_series, where))
         if root and _norm(sys_prefix) != _norm(root):
-            lines.append("[WARN] sys.prefix 与 MMDM_PYTHON_ROOT 不是同一个目录（%s vs %s）："
-                         "两者不一致时运行期的模块搜索路径可能不在这棵前缀里"
+            lines.append("[WARN] sys.prefix and MMDM_PYTHON_ROOT are not the same directory (%s vs %s): "
+                         "when the two differ, the module search path at run time may be outside this prefix"
                          % (sys_prefix, root))
         missing = embeddable_bits(root)
         if missing:
-            lines.append("[WARN] %s 里缺这几样可嵌入的部件：%s（系列对但可能链接/加载不上）"
+            lines.append("[WARN] %s is missing these embeddable parts: %s "
+                         "(the series matches, but it may not link or load)"
                          % (root, ", ".join(missing)))
         if _norm(sys_exe) != _norm(exe):
-            lines.append("[INFO] 解释器报告的真实路径是 %s" % sys_exe)
+            lines.append("[INFO] the real path the interpreter reports is %s" % sys_exe)
     return 0, lines
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="校验嵌入的 CPython 是否属于 pin 的那个系列（major.minor）")
-    ap.add_argument("--root", default=None, help="要校验的 CPython 前缀（默认 $MMDM_PYTHON_ROOT）")
-    ap.add_argument("--exe", default=None, help="直接用这个解释器（默认 <root>/python.exe）")
+    ap = argparse.ArgumentParser(description="verify that the embedded CPython belongs to the series the pin names (major.minor)")
+    ap.add_argument("--root", default=None, help="the CPython prefix to verify (default $MMDM_PYTHON_ROOT)")
+    ap.add_argument("--exe", default=None, help="use this interpreter directly (default <root>/python.exe)")
     ap.add_argument("--expect", default=PIN_SERIES,
-                    help="期望的系列 X.Y（给 X.Y.Z 也行，判据只比前两段）；只给反证用")
-    ap.add_argument("--print-pin", action="store_true", help="只打印 pin 的系列（X.Y）并退出")
-    ap.add_argument("--quiet", action="store_true", help="只出错时才说话")
+                    help="the series X.Y to expect (X.Y.Z is accepted too, the criterion only compares the first two parts); only for counter-evidence")
+    ap.add_argument("--print-pin", action="store_true", help="only print the pinned series (X.Y) and exit")
+    ap.add_argument("--quiet", action="store_true", help="only speak when something is wrong")
     args = ap.parse_args(argv)
 
     if args.print_pin:
