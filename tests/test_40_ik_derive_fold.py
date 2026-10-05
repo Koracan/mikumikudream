@@ -51,7 +51,7 @@ def read_bytes(path):
 
 def parse_vmd_ik_records(path):
     data = read_bytes(path)
-    assert data[0:20] == b"Vocaloid Motion Data", "不是 VMD：%r" % data[0:20]
+    assert data[0:20] == b"Vocaloid Motion Data", "not a VMD: %r" % data[0:20]
     offset = 50
     bone_count, = struct.unpack_from("<I", data, offset)
     offset += 4 + bone_count * 111
@@ -169,9 +169,9 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
         text = self.fold_log.stdout + self.fold_log.stderr
         print(text, end="")
         self.assertEqual(self.fold_log.returncode, 0,
-                         "派生约束在 single-leg-ik 上折叠不出产物（本票的主判据之一就是「能出产物」）：%s" % text)
-        self.assertTrue(os.path.exists(self.product), "折叠没有留下产物：%s" % self.product)
-        self.assertTrue(selfcheck_lines(text), "日志里没有 collapse.selfcheck（自检没跑？）：%s" % text)
+                         "the derived constraints fold into no product on single-leg-ik (producing a product is one of the main criteria here): %s" % text)
+        self.assertTrue(os.path.exists(self.product), "the fold left no product behind: %s" % self.product)
+        self.assertTrue(selfcheck_lines(text), "the log holds no collapse.selfcheck (did the self check not run?): %s" % text)
 
     def test_the_product_reaches_the_goal_within_the_chain_floor(self):
         records = parse_vmd_ik_records(LEG_MOTION)
@@ -191,10 +191,10 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
         print("product |end-IK| @f%d = %.9e ; session |end-IK| @f%d = %.9e"
               % (EDITED_FRAME, product_reach, EDITED_FRAME, session_reach))
         self.assertLessEqual(product_reach, floor,
-                             "产物的目标到达 %.9e 超过了该链现场量的地板 %.9e（模型自带 IK 自己都到不了那么准）"
+                             "the product reaches the goal by %.9e, over the measured floor of %.9e for this chain (the IK the model ships with does not reach that accurately either)"
                              % (product_reach, floor))
         self.assertLessEqual(product_reach, session_reach,
-                             "产物比会话还差：产物 %.9e > 会话 %.9e" % (product_reach, session_reach))
+                             "the product is worse than the session: product %.9e > session %.9e" % (product_reach, session_reach))
 
     def test_the_product_reproduces_the_pose_the_evaluator_shows(self):
         session = load_dump(self.dumps["session"])
@@ -222,11 +222,11 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
         print("worst |product - session| = %.9e @f%s (%s)" % (fold_delta, fold_frame, fold_bone))
         print("worst |session - source| @f%d = %.9e (%s)  [the edit is real]" % (EDITED_FRAME, edit_delta, edit_bone))
         self.assertLessEqual(fold_delta, floor,
-                             "产物与会话的姿势差 %.9e 超过了该链现场量的地板 %.9e（最差在 %s @f%s）"
+                             "the pose difference between the product and the session is %.9e, over the measured floor of %.9e for this chain (worst at %s @f%s)"
                              % (fold_delta, floor, fold_bone, fold_frame))
         self.assertGreater(edit_delta, 0.0, "this edit did not change the pose of the session (the comparison is empty)")
         self.assertLess(fold_delta, edit_delta,
-                        "产物离会话比离源文件还远：|prod-session|=%.9e 不小于 |session-source|=%.9e"
+                        "the product is further from the session than from the source file: |prod-session|=%.9e is not smaller than |session-source|=%.9e"
                         % (fold_delta, edit_delta))
 
     def test_the_product_switches_the_models_ik_off_over_the_whole_motion(self):
@@ -234,7 +234,7 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
         self.assertTrue(records, "there is not one IK record in the product: the consumer will solve with the state of the source motion")
         for record in records:
             for name, enabled in record["entries"].items():
-                self.assertFalse(enabled, "产物在帧 %d 上把 %s 留着开（消费端会覆盖我们写下的 FK 键）"
+                self.assertFalse(enabled, "at frame %d the product leaves %s switched on (the consumer would override the FK keys we wrote)"
                                  % (record["frame"], name))
 
     def test_the_pmx_limit_box_is_derived_and_its_effect_is_measured(self):
@@ -263,8 +263,8 @@ class DerivedFoldMatchesEvaluatorTest(unittest.TestCase):
               % (os.path.getsize(self.product), os.path.getsize(self.nolim_product), sha256(self.product),
                  sha256(self.nolim_product)))
         self.assertLessEqual(worst[0], floor,
-                             "把 PMX 的限位盒关掉之后产物变了 %.9e（超过该链现场量的地板 %.9e）："
-                             "那说明这个盒子在**改变姿势**，派生必须原样带上它" % (worst[0], floor))
+                             "the product changed by %.9e after the PMX limit box was turned off (over the measured floor of %.9e for this chain): "
+                             "that means the box **changes the pose**, so the derivation has to carry it over unchanged" % (worst[0], floor))
 
 
 class MikuIntersectingConstraintsTest(unittest.TestCase):
@@ -294,10 +294,10 @@ class MikuIntersectingConstraintsTest(unittest.TestCase):
         text = self.legonly_fold.stdout + self.legonly_fold.stderr
         print(text, end="")
         self.assertNotEqual(self.legonly_fold.returncode, 0,
-                            "只带 左足ＩＫ 的图竟然折出了产物（票 31 的边界守卫没拦住）：%s" % text)
-        self.assertIn("collapse.fold_boundary", text, "拒绝不是票 31 的边界守卫给的：%s" % text)
-        self.assertIn("左つま先ＩＫ", text, "边界守卫没有点名那条缺掉的相交 IK：%s" % text)
-        self.assertIn("左足首", text, "边界守卫没有点名被转到的链外骨：%s" % text)
+                            "a graph that only carries 左足ＩＫ folded into a product after all (the fold-boundary guard did not stop it): %s" % text)
+        self.assertIn("collapse.fold_boundary", text, "the refusal did not come from the fold-boundary guard: %s" % text)
+        self.assertIn("左つま先ＩＫ", text, "the boundary guard did not name the missing intersecting IK: %s" % text)
+        self.assertIn("左足首", text, "the boundary guard did not name the off-chain bone that was retargeted: %s" % text)
 
     def test_the_derived_graph_carries_every_intersecting_constraint(self):
         text = self.derived_fold.stdout + self.derived_fold.stderr
@@ -310,7 +310,7 @@ class MikuIntersectingConstraintsTest(unittest.TestCase):
         self.assertEqual(values["takeover.count"], "1", "the number of taken-over frames is not 1")
         self.assertEqual(values["takeover.0.frame"], "0", "frame 0 is the one taken over (the one this test marks)")
         self.assertNotIn("collapse.fold_boundary", text,
-                         "派生出来的图（10 条约束）也被边界守卫拦了：那说明派生漏了相交约束 —— %s" % text)
+                         "the derived graph (10 constraints) was stopped by the boundary guard too: that means the derivation left out an intersecting constraint - %s" % text)
         print("miku derived-graph fold rc=%d" % self.derived_fold.returncode)
         print("\n".join(selfcheck_lines(text)))
 

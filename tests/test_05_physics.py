@@ -281,7 +281,7 @@ class FallingBodyTest(PhysicsCase):
         t = (last["frame"] - first["frame"] + 1) / FRAME_RATE
         measured = speed(last, index)
         self.assertGreater(speed(first, index), 0.0,
-                           "起始帧也推进 N 个子步 ⇒ 第一个采样帧上球已经有速度：实测 %r" % (speed(first, index),))
+                           "the start frame also advances N substeps => the ball already has a speed at the first sampled frame: measured %r" % (speed(first, index),))
         self.assertGreater(measured, 0.93 * GRAVITY * t, measured)
         self.assertLess(measured, GRAVITY * t, measured)
         for frame in data["frames"]:
@@ -615,7 +615,7 @@ class DegenerateClampFixtureTest(PhysicsCase):
         self.assertEqual(2, len(clipped), warnings)
         for name in sorted(self.CLAMPED):
             hits = [w for w in clipped if "'" + name + "'" in w]
-            self.assertEqual(1, len(hits), "没有**点名**%s 的夹取告警：%r" % (name, clipped))
+            self.assertEqual(1, len(hits), "no clamping warning that names %s explicitly: %r" % (name, clipped))
             self.assertIn("Consequence:", hits[0])
             self.assertIn("btRigidBody.cpp:149-153", hits[0])
         angular = [w for w in clipped if "'" + self.CLAMPED_ANGULAR + "'" in w][0]
@@ -641,7 +641,7 @@ class DegenerateClampFixtureTest(PhysicsCase):
         data = self.data
         index = body_of(data, self.CLAMPED_LINEAR)["index"]
         ys = [position(frame, index)[1] for frame in data["frames"]]
-        self.assertLess(max(ys) - min(ys), 1e-9, "被夹的刚体居然动了：y 范围 %r" % (max(ys) - min(ys),))
+        self.assertLess(max(ys) - min(ys), 1e-9, "the clamped rigid body actually moved: y range %r" % (max(ys) - min(ys),))
         self.assertLess(max(speed(frame, index) for frame in data["frames"]), 1e-9)
         legal = body_of(data, self.LEGAL_HIGH)["index"]
         self.assertLess(position(data["frames"][-1], legal)[1], 0.9)
@@ -686,7 +686,7 @@ class DegenerateClampFixtureTest(PhysicsCase):
                 handle.write(mutated_bytes)
             data = probe_json("degenerate-clamp-legal", "--model", mutated, "--frames", "60")
             observed = self.clamped_names(data)
-            print("[t05] 反证（角減衰 的角阻尼 2.0 -> 1.0）后的夹取集合 = %r（原样是 %r）"
+            print("[t05] the clamped set after the counter-proof (角減衰 angular damping 2.0 -> 1.0) = %r (as it was: %r)"
                   % (sorted(observed), sorted(self.CLAMPED)))
             self.assertEqual({self.CLAMPED_LINEAR}, observed, "after putting the legal value back it still clamps other rigid bodies")
             with self.assertRaises(AssertionError):
