@@ -285,7 +285,7 @@ def shape_problems(pmx, vmd):
             problems.append("every key of 付与親 %s is the identity => the story 'the parent bone moved and the child bone moved as well' does not hold"
                             % parent["name"])
         if own_keys == parent_keys:
-            problems.append("the keys of 付与子 %s are **exactly identical** to those 与付与親 %s (same frames, same values) => "
+            problems.append("the keys of 付与子 %s are **exactly identical** to those of 付与親 %s (same frames, same values) => "
                             "'the keys of the parent bone and of the child bone differ' does not hold (this sample degenerated into parent and child sharing one set of keys)"
                             % (bone["name"], parent["name"]))
     return problems
@@ -381,8 +381,8 @@ class AppendFixtureShapeTest(unittest.TestCase):
             self.assertEqual([0, KEY_FRAME], sorted(table), "the keys of %s belong only on frames 0 / %d" % (label, KEY_FRAME))
         self.assertTrue(is_identity_rotation(parent_keys[0][1]) and is_zero_translation(parent_keys[0][0]),
                         "frame 0 must be the identity key (only then are the two ends of the shape readable)")
-        for label, expected, got in (("付与親 帧 20 的旋转", PARENT_ROT, parent_keys[KEY_FRAME][1]),
-                                     ("回転付与子 帧 20 的旋转", CHILD_ROT, child_keys[KEY_FRAME][1])):
+        for label, expected, got in (("付与親 rotation at frame 20", PARENT_ROT, parent_keys[KEY_FRAME][1]),
+                                     ("回転付与子 rotation at frame 20", CHILD_ROT, child_keys[KEY_FRAME][1])):
             for index, (want, actual) in enumerate(zip(expected, got)):
                 self.assertAlmostEqual(want, actual, places=6, msg="%s: component %d" % (label, index))
         self.assertAlmostEqual(0.5, parent_keys[KEY_FRAME][0][0], places=6,
@@ -505,7 +505,7 @@ class AppendFixtureShapeTest(unittest.TestCase):
         problems = shape_problems(self.pmx, patched)
         self.assertTrue(problems, "after copying the keys of the child bone into the parent bone the criterion did not go red -- the keys of the parent differ from those of the child is vacuous")
         joined = " ".join(problems)
-        self.assertIn("与付与親", joined, joined)
+        self.assertIn("of 付与親", joined, joined)
         print("[t39] counter-evidence C (copying the parent bone's keys into the child bone) went red: %s" % joined)
 
 

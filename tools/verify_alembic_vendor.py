@@ -103,7 +103,7 @@ def reference_files(gitdir, rev, paths):
             data = tf.extractfile(m).read()
             raw = git(gitdir, ["cat-file", "blob", "%s:%s" % (rev, m.name)], binary=True)
             if data != raw:
-                raise RuntimeError("git archive and git cat-file blob disagree (did the eol filter come back?): " + m.name)
+                raise RuntimeError("git archive and git cat-file blob disagree (is the eol filter back?):" + m.name)
             out[m.name] = sha256_bytes(data)
     return out
 
@@ -161,18 +161,18 @@ def check_one(name, cfg, root, gitdir, rev):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="verify byte for byte that the vendored Alembic / Imath matches the upstream tag")
-    ap.add_argument("--repo", default=REPO_DIR, help="the repository root to verify (default = the repository this script lives in)")
+    ap = argparse.ArgumentParser(description="check byte for byte that the vendored Alembic / Imath match their upstream tags")
+    ap.add_argument("--repo", default=REPO_DIR, help="the root of the repository to check (default = the one this script lives in)")
     ap.add_argument("--alembic-git", default=None,
-                    help="the Alembic reference clone (default = the <vendor root>/alembic resolved on disk)")
+                    help="the Alembic reference clone (default = the <vendor root>/alembic resolved on this machine)")
     ap.add_argument("--imath-git", default=None,
-                    help="the Imath reference clone (default = the <vendor root>/imath resolved on disk)")
+                    help="the Imath reference clone (default = the <vendor root>/imath resolved on this machine)")
     ap.add_argument("--alembic-rev", default=VENDORS["alembic"]["rev"])
     ap.add_argument("--imath-rev", default=VENDORS["imath"]["rev"])
-    ap.add_argument("--only", choices=["alembic", "imath"], help="verify only one of them")
+    ap.add_argument("--only", choices=["alembic", "imath"], help="check only one of them")
     ap.add_argument("--fetch", action="store_true",
-                    help="first fetch the read-only clones of the two tags from upstream (the tag's commit is checked while fetching and a mismatch is red right there), then verify")
-    ap.add_argument("--vendor-root", default=None, help="which vendor root to fetch into (default = by the locator's rule)")
+                    help="first fetch the two tags as read-only clones from upstream (the commit of each tag is checked on arrival and a mismatch is red), then verify")
+    ap.add_argument("--vendor-root", default=None, help="which vendor root to fetch into (default = the one the lookup rule resolves)")
     args = ap.parse_args(argv)
 
     wanted = ["alembic", "imath"]
@@ -193,7 +193,7 @@ def main(argv=None):
             gitdir = resolve_git_dir(name, cfg, explicit, args.fetch, args.vendor_root)
         except (vendor_refs.VendorRefUnavailable, vendor_refs.VendorRefBroken,
                 vendor_refs.VendorRefFetchError) as exc:
-            print("FAIL    the reference of %s is unavailable: %s" % (name, exc))
+            print("FAIL    the reference source of %s is unavailable: %s" % (name, exc))
             return 2
         try:
             all_problems += check_one(name, cfg, root, gitdir, rev)
@@ -201,11 +201,11 @@ def main(argv=None):
             print("FAIL    %s: %s" % (name, exc))
             return 2
     if all_problems:
-        print("VERDICT : 有 %d 处不一致" % len(all_problems))
-        print("[FAIL] vendor refs: %s" % ", ".join(wanted))
+        print("VERDICT : %d mismatches" % len(all_problems))
+        print("[FAIL] reference source: %s" % ", ".join(wanted))
         return 1
-    print("VERDICT : 逐字节一致，未打补丁")
-    print("[OK] 参考源：%s (the commit pinned for each tag has been checked)" % ", ".join(wanted))
+    print("VERDICT : byte for byte identical, no patch")
+    print("[OK] reference source: %s (the commit pinned by each tag has been checked)" % ", ".join(wanted))
     return 0
 
 

@@ -335,10 +335,10 @@ class NewCollectAssetsTest(unittest.TestCase):
             walker = PmxWalker(read_bytes(path), name).walk_to_bones()
             self.assertGreaterEqual(len(walker.morphs), 1, name + " must carry at least one morph (a hard requirement of MMD 9.32)")
             names = [frame["name"] for frame in walker.frames]
-            self.assertIn("表情", names, name + " must have a 表情 display slot")
-            self.assertEqual(names[0], "Root", name + ": its first display slot must be Root")
+            self.assertIn("表情", names, name + " must have an 表情 display frame")
+            self.assertEqual(names[0], "Root", name + ": the first display frame must be Root")
             exp = walker.frames[names.index("表情")]
-            self.assertEqual(exp["special"], 1, name + ": its 表情 slot must be a special slot")
+            self.assertEqual(exp["special"], 1, name + ": its 表情 frame must carry the special flag")
             self.assertEqual(len(exp["elements"]), len(walker.morphs),
                              name + ": the number of 表情 entries must == the number of morphs")
             self.assertTrue(all(target == 1 for target, _ in exp["elements"]),

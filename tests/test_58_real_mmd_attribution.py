@@ -68,9 +68,10 @@ def require_mmdm():
         return MMDM
     candidates = [MMDM, os.path.join(ROOT, "build", "mmdm.exe")]
     raise unittest.SkipTest(
-        "mmdm.exe is not on this machine (it is a **regenerable** build product, not a dependency of the "
-        "library), so this case did not run this time. Candidates looked at: %s. How to get it back: "
-        "set MMDM_QT_ROOT=%%CD%%\\.dsh\\qt\\6.11.2\\msvc2022_64 && mise run build"
+        "mmdm.exe is not on this machine (it is a **regenerable** build product, not a library "
+        "dependency) => this case did not run this time. "
+        "Candidates searched: %s. How to get it back: set MMDM_QT_ROOT=%%CD%%\\.dsh\\qt\\6.11.2\\msvc2022_64 && "
+        "mise run build"
         % "; ".join("%s(%s)" % (path, "present" if os.path.isfile(path) else "absent") for path in candidates))
 
 
@@ -92,7 +93,7 @@ def interpolate_blocks(blob, first, second):
     offset = VMD_HEADER
     count = struct.unpack_from("<i", out, offset)[0]
     offset += 4
-    assert count == 2, "the bone-key count of two-key-attribution.vmd = %d, the file declares 2" % count
+    assert count == 2, "the bone key count of two-key-attribution.vmd = %d, the declared 2" % count
     starts = []
     for index in range(count):
         starts.append(offset + BLOCK_OFFSET_IN_RECORD)
@@ -159,7 +160,7 @@ class IngestCensusTest(unittest.TestCase):
         problems = t28.census_problems(ORACLE, status)
         self.assertEqual(problems, [], "the census disagrees:\n  " + "\n  ".join(problems))
         gate, checked, files = oc.check_all_provenances(ORACLE, FIXTURES)
-        self.assertEqual(gate, [], "the read-side threshold reported problems:\n  " + "\n  ".join(gate))
+        self.assertEqual(gate, [], "the reader-side gate reported problems:\n  " + "\n  ".join(gate))
         self.assertGreater(checked, 0)
         self.assertEqual(files, len(oc.iter_provenance_files(ORACLE)))
         recorded = {entry["sample"]: entry for entry in status["collected_samples"]}
@@ -168,7 +169,7 @@ class IngestCensusTest(unittest.TestCase):
         self.assertEqual(recorded[SAMPLE]["frames"], "0..30")
         self.assertEqual(recorded[SAMPLE]["sha256"], ORACLE_JSONL_SHA256)
         self.assertEqual(recorded[SAMPLE]["provenance_sha256"], PROVENANCE_SHA256)
-        print("[CENSUS] bone-level: %d files / %d samples; vertex-level: %d runs"
+        print("[CENSUS] bone level: %d files / %d samples; vertex level: %d times"
               % (len(status["collected_samples"]),
                  sum(entry["samples"] for entry in status["collected_samples"]),
                  len(status["collected_vertex_samples"])))
@@ -231,7 +232,7 @@ class IngestCensusTest(unittest.TestCase):
         self.assertLess(worst_ortho, 1e-5)
         for frame, indices in per_frame.items():
             self.assertEqual(len(indices), len(set(indices)), "the bone indices of frame %d are duplicated" % frame)
-            self.assertEqual(sorted(indices), BONES_ALL, "the bones of frame %d are not the full set" % frame)
+            self.assertEqual(sorted(indices), BONES_ALL, "the bones of frame %d are not the expected set" % frame)
         print("[t58] ingested: %d samples / %d bones / frames %d..%d; provenance schema=%s; pin=%s"
               % (len(rows), len(BONES_ALL), FRAMES[0], FRAMES[1], oc.provenance_schema(provenance),
                  ", ".join(sorted(names))))
@@ -239,8 +240,7 @@ class IngestCensusTest(unittest.TestCase):
     def test_zero_edit_against_the_collected_site_when_present(self):
         site = os.path.join(ROOT, ".dsh", "ground", "collect", SAMPLE, "out")
         if not os.path.isdir(site):
-            print("[INFO] the capture site is not on this machine (%s) => only the chain inside the repository "
-                  "is reconciled (that is exactly the dependency the ingest removes)" % site)
+            print("[INFO] the collection site is not on this machine (%s) => only the chain inside the repository is checked (that is exactly the dependency the ingest is there to remove)" % site)
             return
         for name, digest in (("oracle.jsonl", ORACLE_JSONL_SHA256),
                              ("provenance.json", PROVENANCE_SHA256)):
@@ -248,12 +248,11 @@ class IngestCensusTest(unittest.TestCase):
                 raw = handle.read()
             with open(os.path.join(DIR, name), "rb") as handle:
                 ingested = handle.read()
-            self.assertEqual(raw, ingested, "%s: the ingested copy and the capture site are not byte for byte the same" % name)
+            self.assertEqual(raw, ingested, "%s: the ingested copy and the collection site are not byte for byte the same" % name)
             self.assertEqual(hashing.sha256_bytes(raw), digest, name)
         provenance = oc.load_json(os.path.join(DIR, "provenance.json"))
         self.assertNotIn("ingest", provenance, "the ingest changed nothing => there must be no ingest block")
-        print("[INFO] the capture site is present: oracle.jsonl / provenance.json are byte for byte the same; "
-              "the provenance has no ingest block")
+        print("[INFO] the collection site is present: oracle.jsonl / provenance.json are byte for byte the same; the provenance has no ingest block")
 
 
 class AttributionWitnessTest(unittest.TestCase):
@@ -286,42 +285,36 @@ class AttributionWitnessTest(unittest.TestCase):
     def test_the_inputs_are_consistent_at_the_two_keys(self):
         for frame in KEY_FRAMES:
             self.assertEqual(geodesic_deg(self.orig[frame], self.mmd[frame]), 0.0,
-                             "the inputs of frame %d disagree => comparing the answers is not allowed" % frame)
+                             "the inputs of frame %d are not consistent => comparing the answers is not allowed" % frame)
             for index in (3, 7, 11):
                 self.assertEqual(self.orig[frame][index], self.mmd[frame][index],
-                                 "frame %d: its translation component %d disagrees" % (frame, index))
-        print("[t58] input agreement: the world matrices of frames 0/30 are bit for bit the same "
-              "(geodesic angle 0.000000000 deg)")
+                                 "frame %d: the translation component %d disagrees" % (frame, index))
+        print("[t58] input consistency: the world matrices of frames 0/30 are bit for bit the same (geodesic angle 0.000000000 degrees)")
 
     def test_our_evaluation_matches_the_ingested_real_mmd(self):
         print_table(self.mmd, self.orig, self.swapped)
         stats = mid_frame_agreement(self.orig, self.mmd)
-        print("[t58] frames 1..29, ours vs MMD: largest geodesic angle %.6f deg (frame %s); largest rotation "
-              "component difference %.3e (frame %s)"
+        print("[t58] frames 1..29, ours vs MMD: the worst geodesic angle %.6f degrees (frame %s); the worst rotation component difference %.3e (frame %s)"
               % (stats["angle"], stats["angle_frame"], stats["component"], stats["component_frame"]))
         self.assertTrue(criterion_holds(stats),
-                        "our attribution disagrees with the real MMD: the largest geodesic angle %.6f deg > "
-                        "%.6f deg (the threshold comes from the measured 0.033669 deg)"
+                        "our attribution disagrees with real MMD: the worst geodesic angle %.6f degrees > %.6f degrees (the threshold comes from the measured 0.033669 degrees)"
                         % (stats["angle"], MAX_MID_ANGLE_DEG))
 
     def test_swapping_the_two_blocks_turns_the_criterion_red(self):
         stats = mid_frame_agreement(self.swapped, self.mmd)
-        print("[t58] counter-evidence (the 64-byte blocks of key 0 / key 30 swapped, only %d bytes move; "
-              "sha %s -> %s):"
+        print("[t58] counter-evidence (the 64-byte blocks of key 0 / key 30 swapped, only %d bytes changed; sha %s -> %s):"
               % (self.swapped_bytes_diff, self.original_sha[:16], self.swapped_sha[:16]))
-        print("[t58]   after the swap (the left key is the attributed one) vs MMD: largest geodesic angle %.6f deg "
-              "(frame %s); largest rotation component difference %.3e (frame %s); smallest geodesic angle "
-              "%.6f deg"
+        print("[t58]   after the swap (the left key attributed) vs MMD: the worst geodesic angle %.6f degrees (frame %s); the worst rotation component difference %.3e (frame %s); "
+              "the smallest geodesic angle %.6f degrees"
               % (stats["angle"], stats["angle_frame"], stats["component"], stats["component_frame"],
                  min(geodesic_deg(self.swapped[frame], self.mmd[frame])
                      for frame in range(1, 30))))
-        print("[t58]   does the criterion (threshold %.4f deg / %.0e) still hold after the swap? %s"
+        print("[t58]   does the criterion (thresholds %.4f degrees / %.0e) hold after the swap? %s"
               % (MAX_MID_ANGLE_DEG, MAX_ROT_COMPONENT_DIFF, criterion_holds(stats)))
         self.assertFalse(criterion_holds(stats),
                          "the criterion still holds after swapping the two blocks => it has no teeth (it cannot tell the attribution)")
         self.assertGreater(stats["angle"], FLIPPED_MIN_ANGLE_DEG,
-                           "the difference from MMD after the swap (%.6f deg) does not exceed the threshold by far "
-                           "=> this condition cannot tell the two attributions apart"
+                           "the difference from MMD after the swap (%.6f degrees) is not far above the threshold => this condition cannot tell the two attributions apart"
                            % stats["angle"])
 
 

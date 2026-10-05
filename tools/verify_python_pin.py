@@ -115,41 +115,42 @@ def check(root=None, exe=None, expect=PIN_SERIES, quiet=False):
         if not root:
             root = os.environ.get("MMDM_PYTHON_ROOT")
         if not root:
-            return 1, ["[FAIL] no CPython prefix to verify: give --root <prefix> (or set MMDM_PYTHON_ROOT); "
-                       "the series the pin expects = %s. This used to fall back silently to one machine's "
-                       "absolute path; it is not allowed any more (mise run build passes that variable)."
-                       % expect_series]
+            return 1, ["[FAIL] there is no CPython prefix to check: pass --root <prefix> (or set MMDM_PYTHON_ROOT); "
+                       "the series the pin expects = %s. This used to fall back silently to one "
+                       "particular machine's absolute path; that is not allowed any more (mise run build "
+                       "passes that variable)." % expect_series]
         exe = os.path.join(root, "python.exe")
     exe = os.path.abspath(exe)
     if not os.path.isfile(exe):
-        return 1, ["[FAIL] cannot find the interpreter to verify: %s (the series the pin expects = %s; "
+        return 1, ["[FAIL] the interpreter to check was not found: %s (the series the pin expects = %s; "
                    "MMDM_PYTHON_ROOT=%s)" % (exe, expect_series, root or "(unset)")]
     found = query(exe)
     if found is None:
-        return 1, ["[FAIL] this interpreter will not run, so the pin cannot be checked: %s "
-                   "(the series the pin expects = %s; MMDM_PYTHON_ROOT=%s)"
-                   % (exe, expect_series, root or "(unset)")]
+        return 1, ["[FAIL] this interpreter does not start, so the pin cannot be checked: %s (the series "
+                   "the pin expects = %s; MMDM_PYTHON_ROOT=%s)" % (exe, expect_series, root or "(unset)")]
     version, sys_prefix, sys_exe = found
     found_series = series_of(version)
     where = "from %s (sys.prefix=%s, MMDM_PYTHON_ROOT=%s)" % (exe, sys_prefix, root or "(unset)")
     if found_series != expect_series:
-        return 1, ["[FAIL] the embedded CPython **series** does not match: found %s (系列 %s), "
+        return 1, ["[FAIL] the embedded CPython does not match the pinned series: found %s (series %s), "
                    "the pin expects %s (series %s) -- %s"
                    % (version, found_series, expect, expect_series, where),
-                   "[FAIL] a different series means a different ABI / standard library, so the build and the "
-                   "tests must not go on (change the pin or the interpreter, do not leave the mismatch to run "
-                   "time); changing the patch inside one series is allowed (that is a fact, not a criterion)"]
+                    "[FAIL] a different series = not the same ABI / standard library, so building and "
+                    "testing may not go on (change the pin or the interpreter, do not leave the "
+                    "disagreement to runtime); changing the patch inside one series is allowed "
+                    "(that is a fact, not a criterion)"]
     if not quiet:
-        lines.append("[OK] embedded CPython pin OK: found %s (series %s) == the series %s the pin expects -- %s"
+        lines.append("[OK] embedded CPython pin OK: found %s (series %s) == the pinned series %s -- %s"
                      % (version, found_series, expect_series, where))
         if root and _norm(sys_prefix) != _norm(root):
             lines.append("[WARN] sys.prefix and MMDM_PYTHON_ROOT are not the same directory (%s vs %s): "
-                         "when the two differ, the module search path at run time may be outside this prefix"
+                         "when the two disagree the module search path at runtime may not be "
+                         "inside this prefix"
                          % (sys_prefix, root))
         missing = embeddable_bits(root)
         if missing:
-            lines.append("[WARN] %s is missing these embeddable parts: %s "
-                         "(the series matches, but it may not link or load)"
+            lines.append("[WARN] %s is missing these embeddable pieces: %s (the series is right but it "
+                         "may not link/load)"
                          % (root, ", ".join(missing)))
         if _norm(sys_exe) != _norm(exe):
             lines.append("[INFO] the real path the interpreter reports is %s" % sys_exe)
@@ -157,13 +158,15 @@ def check(root=None, exe=None, expect=PIN_SERIES, quiet=False):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="verify that the embedded CPython belongs to the series the pin names (major.minor)")
-    ap.add_argument("--root", default=None, help="the CPython prefix to verify (default $MMDM_PYTHON_ROOT)")
+    ap = argparse.ArgumentParser(description="check that the embedded CPython belongs to the series "
+                                         "the pin names (major.minor)")
+    ap.add_argument("--root", default=None, help="the CPython prefix to check (default $MMDM_PYTHON_ROOT)")
     ap.add_argument("--exe", default=None, help="use this interpreter directly (default <root>/python.exe)")
     ap.add_argument("--expect", default=PIN_SERIES,
-                    help="the series X.Y to expect (X.Y.Z is accepted too, the criterion only compares the first two parts); only for counter-evidence")
+                    help="the expected series X.Y (X.Y.Z is accepted too, the criterion only compares "
+                         "the first two segments); for the counter-evidence only")
     ap.add_argument("--print-pin", action="store_true", help="only print the pinned series (X.Y) and exit")
-    ap.add_argument("--quiet", action="store_true", help="only speak when something is wrong")
+    ap.add_argument("--quiet", action="store_true", help="only speak up when something is wrong")
     args = ap.parse_args(argv)
 
     if args.print_pin:

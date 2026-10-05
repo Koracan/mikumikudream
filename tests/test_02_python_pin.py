@@ -101,7 +101,7 @@ class FailingPathsTest(unittest.TestCase):
         self.assertEqual(rc, 1, blob)
         self.assertIn(WRONG_SERIES, blob, "it must name the expected series")
         self.assertIn(REAL_VERSION, blob, "it must name the full version that was found (a fact)")
-        self.assertIn("系列 " + REAL_SERIES, blob, "it must name the series that was found (the criterion side)")
+        self.assertIn("series " + REAL_SERIES, blob, "it must name the series that was found (the criterion side)")
         self.assertIn(os.path.abspath(sys.executable), blob, "it must name which path it came from")
         self.assertIn("[FAIL]", blob)
 
@@ -166,7 +166,7 @@ class ConfigureStageGuardTest(unittest.TestCase):
         squashed = squash(blob)
         self.assertIn(WRONG_SERIES, squashed, "the red of configure must name the expected series")
         self.assertIn(REAL_VERSION, squashed, "the red of configure must name the full version that was found")
-        self.assertIn("系列 " + REAL_SERIES, squashed, "the red of configure must name the series that was found")
+        self.assertIn("series " + REAL_SERIES, squashed, "the red of configure must name the series that was found")
         self.assertIn(prefix.replace("\\", "/"), blob.replace("\\", "/"),
                       "the red of configure must name which path it came from")
         self.assertIn("嵌入的 CPython 没通过 pin 校验", blob)
