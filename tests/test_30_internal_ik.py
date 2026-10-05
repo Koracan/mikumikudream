@@ -217,14 +217,14 @@ class ResidualTest(unittest.TestCase):
                 self.assertTrue(all(bone["bit_identical"] for bone in result["bones"]))
         for case in ("unreachable", "collinear"):
             self.assertEqual(measured[case + "-no-box"], measured[case + "-with-box"],
-                             "%s：盒不该改变几何事实（残差与姿势必须逐位相同）" % case)
+                             "%s: the box must not change the geometric facts (residual and pose must be bit-identical)" % case)
 
     def test_json_result_is_machine_readable(self):
         _, data, _ = run_internal_ik("json-fields", "--chain", "hip,knee", "--end", "ankle", "--goal", GOAL_OFF_AXIS)
         result = data["result"]
         for key in ("outcome", "converged", "zero_displacement", "moved", "residual", "iterations_used",
                     "initial_outside_limit", "chain_length", "root_to_goal"):
-            self.assertIn(key, result, "JSON 的 result 必须带机器可读的 %s" % key)
+            self.assertIn(key, result, "the JSON result must carry the machine-readable %s" % key)
         self.assertTrue(result["converged"])
         self.assertEqual(result["outcome"], "converged")
         self.assertIsInstance(result["residual"], float)
@@ -232,7 +232,7 @@ class ResidualTest(unittest.TestCase):
         for link in result["links"]:
             for key in ("angle_radians", "angle_degrees", "clamped", "clamp_radians", "clamp_degrees",
                         "initial_outside_limit", "initial_euler_degrees", "final_euler_degrees"):
-                self.assertIn(key, link, "JSON 的链节必须带 %s" % key)
+                self.assertIn(key, link, "the JSON link must carry %s" % key)
 
     def test_goal_bone_uses_that_bones_world_position_as_the_goal(self):
         proc, data, parsed = run_internal_ik("goal-bone", "--chain", "hip,knee", "--end", "ankle",
@@ -445,7 +445,7 @@ class WorldSideTest(unittest.TestCase):
             worst_component = max(worst_component, component_delta)
             worst_angle = max(worst_angle, angle_delta)
         print("WORLD-SIDE bones=%d max_position_delta=%.9g max_quat_component_delta=%.9g (angle %.6f deg, "
-              "acos 会把末位误差放大成 sqrt(2*delta) —— 所以判据用分量差) bone=%s"
+              "acos amplifies the last-bit error into sqrt(2*delta) -- so the criterion uses component deltas) bone=%s"
               % (len(dumped), worst_position, worst_component, worst_angle, worst_bone))
         self.assertLess(worst_position, 1e-6)
         self.assertLess(worst_component, 1e-6)
@@ -478,7 +478,7 @@ class SeparationFromPmxIkTest(unittest.TestCase):
             with open(path, encoding="utf-8") as handle:
                 text = code_only(handle.read())
             for token in forbidden:
-                self.assertNotIn(token, text, "%s 的代码里不该出现 %s" % (path, token))
+                self.assertNotIn(token, text, "%s must not contain %s in its code" % (path, token))
         with open(os.path.join(ROOT, "src", "eval", "internal_ik_operator.cpp"), encoding="utf-8") as handle:
             operator_text = handle.read()
         for token in ["translate_instance", "SkeletonEvaluator", "PoseChannel", "skeleton_evaluator"]:
