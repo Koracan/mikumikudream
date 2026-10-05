@@ -100,7 +100,7 @@ class DumpBonesPhysicsSeamTest(unittest.TestCase):
         lag = [moved[name] for name in chain]
         for previous, current in zip(lag, lag[1:]):
             self.assertGreater(current, previous,
-                               "越往末端滞后越大：%r" % (dict(zip(chain, lag)),))
+                               "lag must grow toward the distal end: %r" % (dict(zip(chain, lag)),))
 
         positions = {}
         for (frame, idx), row in self.phys.items():

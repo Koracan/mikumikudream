@@ -81,32 +81,32 @@ class RecordedBytesEolTest(unittest.TestCase):
 
     def test_i_the_real_tree_is_green_and_the_table_is_not_empty(self):
         bad, table = self.guard.problems(ROOT)
-        self.assertEqual([], bad, "真树上就该绿：\n" + "\n".join(bad))
+        self.assertEqual([], bad, "the real tree must be green:\n" + "\n".join(bad))
         for needle in ("scripts/mmd_oracle_collect.py", "profiles/stable.json",
                        "tools/saba_harness/saba_dump.cpp"):
-            self.assertIn(needle, table, "命中表里少了被钉的对象：%s" % needle)
+            self.assertIn(needle, table, "the hit table is missing a pinned target: %s" % needle)
         self.assertTrue(any(path.startswith("assets/oracle/") and path.endswith("oracle.jsonl")
                             for path in table), "the oracle asset is missing from the hit table")
 
     def test_the_small_tree_is_green_before_injection(self):
         bad, _table = self.guard.problems(self.root)
-        self.assertEqual([], bad, "小树正控不成立：\n" + "\n".join(bad))
+        self.assertEqual([], bad, "the small tree positive control does not hold:\n" + "\n".join(bad))
 
     def test_ii_dropping_the_rule_reds_and_names_the_paths(self):
         self._write("assets/oracle/.gitattributes", "# 规则被抽掉了\n")
         bad, _table = self.guard.problems(self.root)
         self.assertTrue(bad, "the rule was pulled out and it did not go red")
         joined = "\n".join(bad)
-        self.assertIn("assets/oracle/sample/oracle.jsonl", joined, "红的话必须点名具体路径：\n" + joined)
+        self.assertIn("assets/oracle/sample/oracle.jsonl", joined, "when red it must name the concrete path:\n" + joined)
         self.assertIn("assets/oracle/sample/provenance.json", joined, joined)
         self.assertIn("has no fixed line endings", joined, joined)
-        self.assertIn("text eol=lf", joined, "红的话要告诉它该加哪种规则：\n" + joined)
+        self.assertIn("text eol=lf", joined, "when red it must say which rule to add:\n" + joined)
 
     def test_ii_b_text_without_eol_is_red_too(self):
         self._write("assets/oracle/.gitattributes", "* text\n")
         bad, _table = self.guard.problems(self.root)
         joined = "\n".join(bad)
-        self.assertIn("the rule for", joined, "只写 text 应该判红：\n" + joined)
+        self.assertIn("the rule for", joined, "writing only text should go red:\n" + joined)
         self.assertIn("text eol=lf", joined, joined)
 
     def test_iii_b_the_trees_ticket_23_records_red_when_their_rule_is_dropped(self):
@@ -117,15 +117,15 @@ class RecordedBytesEolTest(unittest.TestCase):
         self._write("src/.gitattributes", "# 规则被抽掉了\n")
         bad, _table = self.guard.problems(self.root)
         joined = "\n".join(bad)
-        self.assertIn("src/sample.cpp", joined, "抽掉 src/ 的行尾规则后没红，或者没点名文件：\n" + joined)
+        self.assertIn("src/sample.cpp", joined, "dropping the src/ line-ending rule did not go red, or did not name the file:\n" + joined)
         self.assertIn("has no fixed line endings", joined, joined)
 
     def test_iii_a_stale_entry_reds(self):
         self.guard.RECORDED = list(self.guard.RECORDED) + [
-            dict(pattern="assets/nowhere/**", expect="lf", why="注入的陈旧条目")]
+            dict(pattern="assets/nowhere/**", expect="lf", why="an injected stale entry")]
         bad, _table = self.guard.problems(self.root)
         joined = "\n".join(bad)
-        self.assertIn("[STALE]", joined, "陈旧条目应该判红：\n" + joined)
+        self.assertIn("[STALE]", joined, "a stale entry must go red:\n" + joined)
         self.assertIn("assets/nowhere/**", joined, joined)
 
     def test_iv_a_changed_expectation_reds(self):

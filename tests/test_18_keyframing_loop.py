@@ -46,7 +46,7 @@ def run_gui(*argv, **kwargs):
     platform = kwargs.pop("platform", "offscreen")
     extra = kwargs.pop("env", None) or {}
     if kwargs:
-        raise TypeError("run_gui 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_gui got unexpected keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -63,9 +63,10 @@ def run_gui(*argv, **kwargs):
 def run_cli(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 900)
     if kwargs:
-        raise TypeError("run_cli 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_cli got unexpected keyword arguments: %r" % (kwargs,))
     if not os.path.isfile(CLI):
-        raise unittest.SkipTest("缺 %s（逐位对账的独立生产者）；补：mise run build" % CLI)
+        raise unittest.SkipTest("missing %s (the independent producer for the bit-for-bit accounting);"
+                              " build it with: mise run build" % CLI)
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -87,7 +88,7 @@ def gizmo_dump(name, ops, extra=(), env=None, frame=MOTION_FRAME, viewport="1280
     argv += list(extra)
     proc = run_gui(*argv, env=env)
     if proc.returncode == 0 and not os.path.isfile(path):
-        raise AssertionError("gizmo_dump 报成功却没落盘 %s：\n%s" % (path, text_of(proc)))
+        raise AssertionError("gizmo_dump reported success but wrote nothing to %s:\n%s" % (path, text_of(proc)))
     payload = None
     if os.path.isfile(path):
         with open(path, "r", encoding="utf-8") as handle:
@@ -120,7 +121,7 @@ def project(view, proj, width, height, point):
     if proj[15] != 0.0:
         ndc_x, ndc_y = p00 * cam[0], p11 * cam[1]
     else:
-        assert cam[2] > 0.0, "点在相机背后（测试挑的枢轴不对）"
+        assert cam[2] > 0.0, "the point is behind the camera (the test picked the wrong pivot)"
         ndc_x, ndc_y = p00 * cam[0] / cam[2], p11 * cam[1] / cam[2]
     return ((ndc_x + 1.0) * 0.5 * width, (1.0 - ndc_y) * 0.5 * height)
 
@@ -213,11 +214,12 @@ class LoopClosedTest(unittest.TestCase):
     def test_grab_reports_the_handle_it_grabbed(self):
         self.assertEqual(self.proc.returncode, 0, dump_text(self.proc))
         hit = self.result["handle_hit"]
-        self.assertTrue(hit["ok"], "命中根本没跑起来：%s" % hit["error"])
+        self.assertTrue(hit["ok"], "the hit test never ran: %s" % hit["error"])
         self.assertTrue(hit["hit"], "it did not grab any handle (what ticket 18 asks for is the mouse really grabbing the red arrow)")
         self.assertEqual(hit["handle"], "rotate_x",
-                         "抓到的不是测试按几何重算出来的那一根（像素 %r）" % (self.grab_from,))
-        self.assertLess(hit["distance"], 1.0, "抓握像素不在手柄上（距 %.4f 像素）" % hit["distance"])
+                         "the grabbed handle is not the one the test recomputed geometrically (pixel %r)"
+                         % (self.grab_from,))
+        self.assertLess(hit["distance"], 1.0, "the grab pixel is not on the handle (%.4f pixels away)" % hit["distance"])
 
     def test_uploaded_bytes_change_and_equal_the_new_evaluation(self):
         self.assertEqual(self.proc.returncode, 0, dump_text(self.proc))
@@ -278,13 +280,14 @@ class HandleHitTest(unittest.TestCase):
             self.assertEqual(recomputed["name"], reported["name"], "the candidate order/names do not match")
             if recomputed.get("axis") is None:
                 continue
-            self.assertFalse(reported["degenerate"], "%s 被实现判成退化，测试重算说不是" % reported["name"])
+            self.assertFalse(reported["degenerate"], "the implementation calls %s degenerate but the test's recomputation says it is not"
+                             % reported["name"])
             for key, got_key in (("a", "screen_a"), ("b", "screen_b")):
                 want, got = recomputed[key], reported[got_key]
                 self.assertAlmostEqual(want[0], got[0], delta=0.05,
-                                       msg="%s 的 %s.x 与独立重算不符" % (reported["name"], key))
+                                       msg="%s: %s.x does not match the independent recomputation" % (reported["name"], key))
                 self.assertAlmostEqual(want[1], got[1], delta=0.05,
-                                       msg="%s 的 %s.y 与独立重算不符" % (reported["name"], key))
+                                       msg="%s: %s.y does not match the independent recomputation" % (reported["name"], key))
             reported_length = math.hypot(reported["screen_b"][0] - reported["screen_a"][0],
                                         reported["screen_b"][1] - reported["screen_a"][1])
             self.assertAlmostEqual(recomputed["length"], reported_length, delta=0.05)
@@ -317,12 +320,13 @@ class HandleHitTest(unittest.TestCase):
                 winner, distance = expected_decision(candidates, pixel[0], pixel[1], tolerance)
                 self.assertEqual(pixel[0], hit["px"])
                 self.assertEqual(hit["hit"], winner is not None,
-                                 "%s/%s：实现的命中判定与独立重算不符（像素 %r）" % (label, mode, pixel))
+                                 "%s/%s: the hit decision of the implementation does not match the"
+                                 " independent recomputation (pixel %r)" % (label, mode, pixel))
                 if winner is not None:
                     self.assertEqual(hit["handle"], winner["name"],
-                                     "%s/%s：抓到的手柄与独立重算不符" % (label, mode))
+                                     "%s/%s: the grabbed handle does not match the independent recomputation" % (label, mode))
                 self.assertAlmostEqual(hit["distance"], distance, delta=0.05,
-                                       msg="%s/%s：距离与独立重算不符" % (label, mode))
+                                       msg="%s/%s: the distance does not match the independent recomputation" % (label, mode))
 
     def test_rotate_mode_ring_is_hit_off_axis(self):
         pivot = self.rotate_hit["pivot_screen"]
@@ -421,14 +425,15 @@ class KeyingTest(unittest.TestCase):
                 if record.get("bone") == BONE or record.get("name") == BONE:
                     rest_matrix = record["m"]
                     break
-        self.assertIsNotNone(rest_matrix, "CLI 的 dump_bones 里没有 %s 的世界矩阵" % BONE)
+        self.assertIsNotNone(rest_matrix, "the CLI dump_bones has no world matrix for %s" % BONE)
         world = [float(v) for v in keypose["bone_world_before"].split(",")]
         written = keypose["edit_request"]["transform"]["translate"]
         for axis, index in (("x", 3), ("y", 7), ("z", 11)):
             want = world[index] - rest_matrix[index]
             slot = {"x": 0, "y": 1, "z": 2}[axis]
             self.assertAlmostEqual(written[slot], want, delta=1e-4,
-                                   msg="键里的 %s 与「看见的世界位置 - 静置平移」不符（差 %.6f）"
+                                   msg="%s in the key does not match 'the seen world position - the rest translation'"
+                                        " (off by %.6f)"
                                        % (axis, written[slot] - want))
         self.assertEqual(delkey["pose_after_sha256"], scrub["pose_after_sha256"])
         self.assertEqual(delkey["edit"]["product_sha256"], sha256_file(MOTION))
@@ -471,10 +476,10 @@ class WindowModeTest(unittest.TestCase):
                 proc = run_gui(*argv)
                 text = dump_text(proc)
                 self.assertEqual(proc.returncode, 2, text)
-                self.assertIn("--shot", text, "拒绝必须点名那个参数：%s" % text)
-                self.assertEqual(proc.stdout, "", "拒绝就是什么都没做：%s" % proc.stdout)
+                self.assertIn("--shot", text, "the refusal must name that parameter: %s" % text)
+                self.assertEqual(proc.stdout, "", "the refusal did nothing at all: %s" % proc.stdout)
                 self.assertFalse(os.path.exists(product),
-                                 "被拒绝的那一次留下了产物：%s" % product)
+                                 "the refused run left a product behind: %s" % product)
 
     def test_the_three_entries_are_three_entries(self):
         #   形态由入口名给定：第二个入口名不是参数，于是按"入口只吃 --key value"点名拒绝；
@@ -482,7 +487,7 @@ class WindowModeTest(unittest.TestCase):
         proc = run_gui("gizmo_window", "gizmo_probe", "--model", MODEL)
         text = dump_text(proc)
         self.assertEqual(proc.returncode, 2, text)
-        self.assertIn("gizmo_probe", text, "拒绝必须点名那个名字：%s" % text)
+        self.assertIn("gizmo_probe", text, "the refusal must name that entry: %s" % text)
         proc = run_gui("gizmo_window", "--viewport-dump", os.path.join(TMP, "y.json"))
         text = dump_text(proc)
         self.assertEqual(proc.returncode, 2, text)
@@ -494,7 +499,7 @@ class WindowModeTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 2, text)
         self.assertIn("data-path operator", text)
         self.assertIn("keypose", text)
-        self.assertIn("gizmo_dump", text, "拒绝必须说清该用哪个入口：%s" % text)
+        self.assertIn("gizmo_dump", text, "the refusal must say which entry to use instead: %s" % text)
 
     def test_the_entry_help_lists_the_window_mode_and_the_new_ops(self):
         proc = run_gui("--help", "gizmo_window")
@@ -502,7 +507,7 @@ class WindowModeTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 0, text)
         for needle in ("gizmo_window", "--shot", "--shot-before", "--op", "hit:", "grab:",
                        "keypose:<bone>", "translate|rotate"):
-            self.assertIn(needle, text, "gizmo_window 的 --help 里少了 %r" % needle)
+            self.assertIn(needle, text, "the --help of gizmo_window is missing %r" % needle)
 
     def test_smoke_contract_is_untouched(self):
         proc = run_gui("--smoke-test")
@@ -523,7 +528,7 @@ def dump_bones_rest(names, tag):
                 m = record["m"]
                 out[record["bone"]] = (m[3], m[7], m[11])
     for name in names:
-        assert name in out, "CLI 的 dump_bones 里没有 %s" % name
+        assert name in out, "the CLI dump_bones has no %s" % name
     return out
 
 
@@ -582,21 +587,22 @@ class KeySpaceAnchorTest(unittest.TestCase):
         after = [float(v) for v in result["bone_world_after"].split(",")]
         dx, dy, dz = after[3] - before[3], after[7] - before[7], after[11] - before[11]
         self.assertGreater(dx, 0.0, "dragged to the right but it went towards -x")
-        self.assertLess(abs(dy), 1e-3, "沿 x 拖 100 像素，y 却动了 %.6f（多带了一份静置）" % dy)
-        self.assertLess(abs(dz), 1e-3, "沿 x 拖 100 像素，z 却动了 %.6f（多带了一份静置）" % dz)
+        self.assertLess(abs(dy), 1e-3, "dragging 100 pixels along x moved y by %.6f (it carried an extra copy of the rest pose)" % dy)
+        self.assertLess(abs(dz), 1e-3, "dragging 100 pixels along x moved z by %.6f (it carried an extra copy of the rest pose)" % dz)
         camera = self.probe["camera"]
         scale = world_per_pixel(camera["view"], camera["projection"], 800, self.hit["pivot"])
         want = 100.0 * scale
         self.assertAlmostEqual(dx, want, delta=0.02 * want,
-                               msg="位移 %.6f 与 100 像素对应的世界尺度 %.6f 不符" % (dx, want))
+                               msg="the translation %.6f does not match the world scale %.6f that 100 pixels stand for"
+                                   % (dx, want))
         key = result["edit_request"]["transform"]["translate"]
         for slot, (value, expected, name) in enumerate(zip(key, (dx, dy, dz), "xyz")):
             self.assertAlmostEqual(value, expected, delta=1e-5,
-                                   msg="键里的 %s = %.6f 与看见的位移 %.6f 不符" % (name, value, expected))
+                                   msg="%s in the key = %.6f does not match the seen translation %.6f" % (name, value, expected))
         rest = dump_bones_rest([HEAD_BONE, HEAD_PARENT], "space-rest")
         for index, name in ((3, "x"), (7, "y"), (11, "z")):
             self.assertAlmostEqual(before[index], rest[HEAD_BONE][{3: 0, 7: 1, 11: 2}[index]], delta=1e-5,
-                                   msg="拖之前的 %s 不是静置（测试挑错了帧/骨）" % name)
+                                   msg="%s before the drag is not the rest pose (the test picked the wrong frame/bone)" % name)
 
     def test_keypose_in_the_rest_pose_writes_zero(self):
         proc, dump = gizmo_dump("space-keypose-rest.json",
@@ -608,7 +614,8 @@ class KeySpaceAnchorTest(unittest.TestCase):
         self.assertEqual(key["edit"]["status"], "ok", key["edit"]["problem"])
         for slot, name in enumerate("xyz"):
             self.assertAlmostEqual(key["edit_request"]["transform"]["translate"][slot], 0.0, delta=1e-6,
-                                   msg="静止姿态上打键，键里的 %s 不是 0（换算用错了静置）" % name)
+                                   msg="keying on the rest pose: %s in the key is not 0 (the conversion used the wrong rest pose)"
+                                   % name)
         self.assertEqual(key["pose_before_sha256"], key["pose_after_sha256"], "keying changed the pose that is seen")
         self.assertFalse(key["upload_changed"])
         rest = dump_bones_rest([HEAD_BONE, HEAD_PARENT], "space-rest-pair")
@@ -617,7 +624,7 @@ class KeySpaceAnchorTest(unittest.TestCase):
 
     def test_keypose_reproduces_the_authors_numbers(self):
         authored = vmd_bone_key(MOTION, BONE, MOTION_FRAME)
-        self.assertIsNotNone(authored, "源动作里 %s 在帧 %d 上没有键" % (BONE, MOTION_FRAME))
+        self.assertIsNotNone(authored, "the source motion has no key for %s at frame %d" % (BONE, MOTION_FRAME))
         proc, dump = gizmo_dump("space-keypose-authored.json",
                                 ["scrub:%d" % MOTION_FRAME, "keypose:%s:%d" % (BONE, MOTION_FRAME)],
                                 frame=MOTION_FRAME)
@@ -631,7 +638,7 @@ class KeySpaceAnchorTest(unittest.TestCase):
             return struct.unpack("<f", struct.pack("<f", value))[0]
         for slot, name in enumerate("xyz"):
             self.assertEqual(as_f32(written[slot]), as_f32(authored[slot]),
-                             "写回去的 %s = %.9g 与文件里作者的 %.9g 的 float32 不同"
+                             "the %s written back = %.9g differs from the author's %.9g in the file at float32"
                              % (name, written[slot], authored[slot]))
 
     def test_keypose_on_the_head_at_an_interpolated_frame_changes_nothing(self):

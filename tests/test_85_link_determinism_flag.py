@@ -45,9 +45,9 @@ EXE_NAME = re.compile(r"[A-Za-z0-9_.+-]+\.exe", re.IGNORECASE)
 #: 不发布、但仍然是**真的 link.exe 调用**的 exe。集合型判据双向判（docs/agents/test-disciplines.md
 #: §3.2），所以"多出来的每一条"都写明理由，而不是靠自觉。
 EXTRA_LINKED_EXES = {
-    "mmdm_io_selftest.exe": "src/io/selftest 的自测 exe：不进包，但它和发布物走同一条链接边",
-    "motion_sampler_key_order_test.exe": "键序自测 exe：src/eval 里的自测，不进包",
-    "motion_edit_invoke_identity_test.exe": "调用身份自测 exe：src/operators 里的自测，不进包",
+    "mmdm_io_selftest.exe": "the selftest exe of src/io: it does not go into the package, but it is linked by the same link edge as the shipped products",
+    "motion_sampler_key_order_test.exe": "the key-order selftest exe: a selftest inside src/eval, it does not go into the package",
+    "motion_edit_invoke_identity_test.exe": "the invoke-identity selftest exe: a selftest inside src/operators, it does not go into the package",
 }
 
 
@@ -146,14 +146,14 @@ def non_link_edges_with_switch(graph_text, rules_text):
         tools = command_tools(command)
         for name in outputs.split():
             found.append((os.path.normcase(name), rule, variables.get("LINK_FLAGS", ""),
-                          tools or ["（命令里认不出工具）"]))
+                          tools or ["(no tool recognizable in the command)"]))
     return sorted(found)
 
 
 def brief(flags, limit=150):
     """LINK_FLAGS 在红的话里只给个能读的开头（它带一长串 /WHOLEARCHIVE:<绝对路径>）。"""
     text = " ".join((flags or "").split())
-    return text if len(text) <= limit else text[:limit] + "…（共 %d 个字符）" % len(text)
+    return text if len(text) <= limit else text[:limit] + "... (%d characters in all)" % len(text)
 
 
 def expected_exe_names(build_dir):
@@ -179,34 +179,36 @@ def graph_problems(graph_text, rules_text, expected):
     table = [{"exe": name, "rule": rule, "switch": has_switch(flags), "tools": tools}
              for name, rule, flags, tools in edges]
     if not edges:
-        problems.append("这张图里一条 link.exe 的边都没有：判据没有作用对象（是读错了文件，"
-                        "还是这次构建真的没有可执行目标？）")
+        problems.append("this graph has not one link.exe edge: the criterion has no target (did it read the wrong "
+                        "file, or does this build really have no executable target?)")
         return problems, table
 
     # 方向一：白名单 ⊆ 候选 —— 本次配置该有的每个 exe 都得有一条链接边。
     linked = {name for name, _rule, _flags, _tools in edges}
     for name in sorted(set(expected) - linked):
-        problems.append("本次配置该有的 %s 在这张图里**没有** link.exe 的边（它不再被链接了？）" % name)
+        problems.append("%s, which this configuration should have, has **no** link.exe edge in this graph (is it "
+                        "no longer linked?)" % name)
     # 方向二：候选 ⊆ 白名单 ∪ 有理由的例外（多出来的每一条都写明理由）。
     explained = {os.path.normcase(name) for name in EXTRA_LINKED_EXES}
     for name, rule, _flags, _tools in edges:
         if name in expected or name in explained:
             continue
-        problems.append("多出来的一条链接边 %s（规则 %s）：它既不是发布物，也不在 EXTRA_LINKED_EXES "
-                        "的例外清单里 —— 把它写进去并写明理由，或者它就不该存在" % (name, rule))
+        problems.append("one extra link edge %s (rule %s): it is neither a shipped product nor on the "
+                        "EXTRA_LINKED_EXES exception list -- either write it in and say why, or it "
+                        "should not exist" % (name, rule))
     for name in sorted(explained - linked):
-        problems.append("例外清单里的 %s 不在这张图的链接边里（清单陈旧了？）" % name)
+        problems.append("%s on the exception list is not among this graph's link edges (is the list stale?)" % name)
     # 方向三：每条链接边都要带那个开关。
     for name, _rule, flags, _tools in edges:
         if not has_switch(flags):
-            problems.append("%s 的链接行没有 %s（拿到的 LINK_FLAGS：%s）" % (name, SWITCH, brief(flags)))
+            problems.append("the link line of %s has no %s (the LINK_FLAGS it got: %s)" % (name, SWITCH, brief(flags)))
     # 方向四：开关不许出现在不开 link.exe 的边上（那是归档器，白加）。这一条判的是**生成的图**：
     # CMake 在 Ninja 下会把静态库的链接选项静默丢掉（实测），所以今天的树里触发不到；它守的是
     # "这张图本身不许出现那种边"，而它的会失败的路径由 test_iv 的注入图钉住。
     for name, rule, flags, tools in non_link_edges_with_switch(graph_text, rules_text):
-        problems.append("%s 不是 link.exe 的边（规则 %s 调的是 %s）却带着 %s：链接开关落到了没有"
-                        "链接步的地方，对 %s 没有意义（LINK_FLAGS=%r）"
-                        % (name, rule, "、".join(tools), SWITCH, "、".join(tools), brief(flags)))
+        problems.append("%s is not a link.exe edge (rule %s calls %s) yet it carries %s: the link switch landed "
+                        "where there is no link step, which is meaningless for %s (LINK_FLAGS=%r)"
+                        % (name, rule, ", ".join(tools), SWITCH, ", ".join(tools), brief(flags)))
     return problems, table
 
 
@@ -228,9 +230,10 @@ def stale_graph_problems(build_dir):
     if newest is None:
         return []
     if newest > graph_mtime:
-        return ["构建描述比生成的图还新：%s 比 %s 新 —— 改了构建描述还没 configure+build，"
-                "读这张图只能判出改了还没生效的东西（要么先跑 mise run build，"
-                "要么别拿这张旧图当判据）" % (newest_path, graph)]
+        return ["the build description is newer than the generated graph: %s is newer than %s -- the "
+                "build description was changed without configure+build, so reading this graph can only "
+                "judge changes that have not taken effect yet (either run mise run build first, or do "
+                "not take this stale graph as a criterion)" % (newest_path, graph)]
     return []
 
 
@@ -240,8 +243,8 @@ def judge_tree(build_dir=BUILD_DIR):
     rules_path = os.path.join(build_dir, RULES_REL)
     for path in (graph_path, rules_path):
         if not os.path.isfile(path):
-            return ["生成的构建图不在：%s —— 没有它就判不了（先跑 mise run build；"
-                    "这不是跳过，是缺判据）" % path], []
+            return ["the generated build graph is not there: %s -- without it there is nothing to judge (run "
+                    "mise run build first; that is not a skip, it is a missing criterion)" % path], []
     problems = list(stale_graph_problems(build_dir))
     with open(graph_path, "r", encoding="utf-8", errors="replace") as handle:
         graph_text = handle.read()
@@ -296,10 +299,11 @@ class EveryLinkEdgeIsDeterministicTest(unittest.TestCase):
 
     def test_i_the_real_graph_is_green_and_the_exes_are_there(self):
         problems, table = judge_tree()
-        self.assertEqual([], problems, "真图上就该绿：\n" + "\n".join(problems))
+        self.assertEqual([], problems, "the real graph must be green:\n" + "\n".join(problems))
         linked = {entry["exe"] for entry in table}
         self.assertIn(os.path.normcase(common.CLI_BUILD_NAME), linked,
-                      "连 mmdm.exe 的链接边都不在：判据没作用到发布物上（表=%r）" % (sorted(linked),))
+                      "even the mmdm.exe link edge is missing: the criterion did not reach the shipped product "
+                      "(table=%r)" % (sorted(linked),))
         if gui_build_enabled(BUILD_DIR):
             self.assertIn(os.path.normcase(common.GUI_BUILD_NAME), linked,
                           "the cache has the GUI on, yet the graph has no link edge for mmdm_gui.exe")
@@ -318,13 +322,13 @@ class EveryLinkEdgeIsDeterministicTest(unittest.TestCase):
         problems, table = graph_problems(doctored, self.rules, self.expected)
         joined = "\n".join(problems)
         self.assertTrue(problems, "after pulling the switch out it is still green => this criterion is vacuous")
-        missing = [line for line in problems if "的链接行没有" in line]
+        missing = [line for line in problems if "the link line of" in line]
         self.assertEqual(len(table), len(missing),
-                         "每条链接边都要有一条点名它的理由（表 %d 条 vs 理由 %d 条）：\n%s"
+                         "every link edge needs one line that names it (table %d rows vs %d reason lines):\n%s"
                          % (len(table), len(missing), joined))
         for entry in table:
             self.assertIn(entry["exe"], joined,
-                          "红的话必须点名是哪个 exe：%s\n%s" % (entry["exe"], joined))
+                          "when red it must name which exe it is: %s\n%s" % (entry["exe"], joined))
 
     def test_iv_the_switch_on_a_non_link_edge_is_red(self):
         doctored = inject_switch_on_an_archive_edge(self.graph)
@@ -333,14 +337,14 @@ class EveryLinkEdgeIsDeterministicTest(unittest.TestCase):
         joined = "\n".join(problems)
         self.assertIn("archive-probe.lib", joined, joined)
         self.assertIn("lib.exe", joined,
-                      "红的话要说清那条边其实调的是归档器而不是链接器：\n%s" % joined)
+                      "when red it must make clear that the edge calls the archiver, not the linker:\n%s" % joined)
 
     def test_v_a_graph_without_any_link_edge_is_red(self):
         problems, table = graph_problems("", self.rules, self.expected)
         joined = "\n".join(problems)
         self.assertTrue(problems, "an empty graph went green: then this criterion judges nothing at all")
         self.assertEqual([], table)
-        self.assertIn("没有作用对象", joined)
+        self.assertIn("has no target", joined)
 
     def test_vi_the_cache_and_the_graph_agree_about_the_gui(self):
         """双向：缓存说开着 GUI，图里就得有 mmdm_gui 那条链接边；缓存说没开，图里就不许有。
@@ -353,10 +357,10 @@ class EveryLinkEdgeIsDeterministicTest(unittest.TestCase):
         if gui_build_enabled(BUILD_DIR):
             self.assertIn(gui, linked, joined)
             self.assertIn(common.GUI_BUILD_NAME, joined,
-                          "把 GUI 从期望集里去掉之后，判据必须点名它：\n" + joined)
+                          "after taking the GUI out of the expected set, the criterion must name it:\n" + joined)
         else:
             self.assertNotIn(gui, linked,
-                             "缓存里没有 GUI 的痕迹（%s），图里却有 %s 的链接边"
+                             "the cache has no trace of the GUI (%s), yet the graph has a link edge for %s"
                              % (os.path.join(BUILD_DIR, "CMakeCache.txt"), common.GUI_BUILD_NAME))
 
 

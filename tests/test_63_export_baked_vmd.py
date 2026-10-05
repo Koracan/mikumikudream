@@ -112,7 +112,7 @@ def run_cli(*argv, **kwargs):
     timeout = kwargs.pop("timeout", 1800)
     exe = kwargs.pop("exe", None) or cli_exe()
     if kwargs:
-        raise TypeError("run_cli 收到多余的关键字参数：%r" % (kwargs,))
+        raise TypeError("run_cli got unexpected keyword arguments: %r" % (kwargs,))
     environment = gui_environment()
     env = dict(os.environ)
     env["PATH"] = environment.qt_bin + os.pathsep + env.get("PATH", "")
@@ -165,35 +165,42 @@ def assert_exported_product(test, proc, product, expected_sha256, dir_before=Non
                             note=""):
     blob = text_of(proc)
     step = export_step(proc)
-    test.assertEqual(step["op"], "export-baked-vmd:" + product, "最后一条 op 不是这次导出：%s" % step["raw"])
-    test.assertEqual(step["ok"], "1", "导出必须 ok=1：%s\n%s" % (step["raw"], note))
+    test.assertEqual(step["op"], "export-baked-vmd:" + product,
+                     "the last op is not this export: %s" % step["raw"])
+    test.assertEqual(step["ok"], "1", "the export must report ok=1: %s\n%s" % (step["raw"], note))
     test.assertEqual(step["status"], "ok", step["raw"])
     fields = product_fields(step)
-    test.assertIsNotNone(fields, "结论里没有报出产物那一笔账（字节数 + sha256）：%s" % step["raw"])
+    test.assertIsNotNone(fields, "the outcome does not report the accounting of the product"
+                             " (byte count + sha256): %s" % step["raw"])
     reported_bytes = int(fields["bytes"])
     reported_sha = fields["sha"]
-    test.assertRegex(reported_sha, SHA256, "自报的 sha256 不是 64 位小写十六进制：%s" % step["raw"])
+    test.assertRegex(reported_sha, SHA256, "the self-reported sha256 is not 64 lower-case hex digits: %s"
+                            % step["raw"])
     path = absolute(product)
     test.assertTrue(os.path.isfile(path),
-                    "产物**不在盘上**：%s（期望 sha256=%s）\n%s\n%s" % (product, expected_sha256, note, blob[-4000:]))
+                    "the product is **not on disk**: %s (expected sha256=%s)\n%s\n%s"
+                    % (product, expected_sha256, note, blob[-4000:]))
     size, actual_sha = size_and_sha256_of(product)
-    test.assertGreater(size, 0, "产物的字节数是 0（**空文件不是绿**）：%s" % product)
+    test.assertGreater(size, 0, "the product has 0 bytes (**an empty file is not green**): %s" % product)
     test.assertEqual(size, reported_bytes,
-                     "自报 %d 字节，盘上是 %d 字节：%s" % (reported_bytes, size, step["raw"]))
-    test.assertEqual(actual_sha, reported_sha, "自报的 sha256 与盘上那份不同：%s" % step["raw"])
+                     "it reports %d bytes, on disk there are %d bytes: %s" % (reported_bytes, size, step["raw"]))
+    test.assertEqual(actual_sha, reported_sha,
+                     "the self-reported sha256 differs from the one on disk: %s" % step["raw"])
     test.assertEqual(actual_sha, expected_sha256,
-                     "GUI 的产物与 CLI 那条命令的产物**不是逐字节相同**：\n  GUI %s\n  CLI %s\n%s\n%s"
+                     "the product of the GUI and the one of that CLI command are **not byte for byte\n  identical**:\n  GUI %s\n  CLI %s\n%s\n%s"
                      % (actual_sha, expected_sha256, note, step["raw"]))
     if source_sha:
         for relative, digest in source_sha.items():
             test.assertEqual(sha256_of(relative), digest,
-                             "导出把源文件改了：%s（这一条是票面的「一个字节都不动」）：%s"
+                             "the export changed the source file: %s (this is the 'not one byte may move' of the"
+                             " ticket): %s"
                              % (relative, step["raw"]))
     if dir_before is not None:
         after = listing(os.path.dirname(product))
         extra = sorted(after - dir_before)
         test.assertEqual(extra, [os.path.basename(product)],
-                         "产物目录里多出来的东西不止产物那一个（.part 残留 / manifest 落错地方？）：%s\n%s"
+                         "more than just the product turned up in the product directory (a leftover .part /"
+                         " a manifest that landed in the wrong place?): %s\n%s"
                          % (extra, step["raw"]))
     return step
 
@@ -201,21 +208,23 @@ def assert_exported_product(test, proc, product, expected_sha256, dir_before=Non
 def assert_named_refusal(test, proc, words=(), path=None, product=None, source_sha=None):
     blob = text_of(proc)
     step = export_step(proc)
-    test.assertEqual(step["ok"], "0", "失败的动作必须 ok=0（不许静默成功）：%s" % step["raw"])
-    test.assertEqual(step["status"], "refused", "失败的动作必须点名拒绝：%s" % step["raw"])
-    test.assertNotEqual(proc.returncode, 0, "点名拒绝了，可是 rc=0（失败不许看起来像绿）：\n%s" % blob)
+    test.assertEqual(step["ok"], "0", "a failed action must report ok=0 (no silent success): %s" % step["raw"])
+    test.assertEqual(step["status"], "refused", "a failed action must be refused by name: %s" % step["raw"])
+    test.assertNotEqual(proc.returncode, 0, "it was refused by name, yet rc=0 (a failure must not look green):\n%s" % blob)
     for word in words:
         test.assertIn(word, step["message"],
-                      "点名文本里没有 %r（要求：文件名 + 原因 + 怎么办）：%s" % (word, step["raw"]))
+                      "the refusal text does not contain %r (it has to name the file + the reason + what to do): %s"
+                      % (word, step["raw"]))
     if path is not None:
-        test.assertIn(path, step["message"], "点名文本里没有那个路径 %r：%s" % (path, step["raw"]))
+        test.assertIn(path, step["message"], "the refusal text does not contain that path %r: %s"
+                      % (path, step["raw"]))
     if product is not None:
-        test.assertFalse(os.path.exists(absolute(product)), "失败留下了半个产物：%s" % product)
+        test.assertFalse(os.path.exists(absolute(product)), "the failure left a half product behind: %s" % product)
         test.assertFalse(os.path.exists(absolute(product + ".part")),
-                         "失败留下了临时文件：%s.part" % product)
+                         "the failure left a temporary file behind: %s.part" % product)
     if source_sha:
         for relative, digest in source_sha.items():
-            test.assertEqual(sha256_of(relative), digest, "被拒绝的导出动了源文件：%s" % relative)
+            test.assertEqual(sha256_of(relative), digest, "the refused export touched the source file: %s" % relative)
     return step
 
 class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
@@ -250,19 +259,19 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
                                        dir_before=self.dir_before, source_sha=self.source_sha,
                                        note=self.note)
         fields = product_fields(step)
-        print("[T63] GUI 产物 %s %s 字节 sha256=%s" % (self.product, fields["bytes"], fields["sha"]))
-        print("[T63] CLI 产物 %s %s 字节 sha256=%s"
+        print("[T63] GUI product %s %s bytes sha256=%s" % (self.product, fields["bytes"], fields["sha"]))
+        print("[T63] CLI product %s %s bytes sha256=%s"
               % (self.cli_product, self.cli_size, self.cli_sha))
-        print("[T63] 同一个 sha256=%s（两条命令：\n%s）" % (self.cli_sha, self.note))
+        print("[T63] the same sha256=%s (the two commands:\n%s)" % (self.cli_sha, self.note))
 
     def test_the_source_pmx_and_vmd_are_untouched(self):
         for relative, digest in self.source_sha.items():
-            self.assertEqual(sha256_of(relative), digest, "源文件被改了：%s" % relative)
+            self.assertEqual(sha256_of(relative), digest, "the source file was changed: %s" % relative)
 
     def test_only_the_product_landed_in_the_product_directory(self):
         extra = sorted(listing(TMP + "/one") - self.dir_before)
         self.assertEqual(extra, [os.path.basename(self.product)],
-                         "产物目录里多出来的东西不止产物那一个：%s" % extra)
+                         "more than just the product turned up in the product directory: %s" % extra)
         self.assertFalse(os.path.exists(absolute(self.product + ".part")), "a .part was left behind")
 
     def test_the_outcome_reports_the_operator_entry_and_the_parameter_semantics(self):
@@ -272,23 +281,25 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
         self.assertIsNotNone(params, step["raw"])
         for expected in ("model='%s'" % FIXTURE_MODEL, "physics='off'", "start='0'",
                          "end='%d'" % FIXTURE_END, "motion='", "output-dir='" ):
-            self.assertIn(expected, params, "参数里没有 %r：%s" % (expected, params))
+            self.assertIn(expected, params, "the parameters do not contain %r: %s" % (expected, params))
         self.assertEqual(step["state_fields"]["has_motion"], "1", step["raw"])
 
     def test_the_motion_handed_to_the_operator_is_the_session_motion_byte_for_byte(self):
         fields = motion_fields(export_step(self.proc))
         self.assertIsNotNone(fields, export_step(self.proc)["raw"])
-        self.assertEqual(fields["same"], "1", "夹具的会话动作应当能逐字节复现源 VMD：%s" % fields)
+        self.assertEqual(fields["same"], "1", "the session motion of the fixture should reproduce the source"
+                         " VMD byte for byte: %s" % fields)
         self.assertEqual(fields["sha"], sha256_of(FIXTURE_MOTION),
-                         "物化出来的动作与源 VMD 不是同一批字节：%s" % fields)
+                         "the materialised motion is not the same batch of bytes as the source VMD: %s" % fields)
         self.assertGreater(int(fields["bytes"]), 0, fields)
 
     def test_the_operator_own_log_lines_are_printed_verbatim(self):
         lines = [line for line in self.blob.splitlines() if line.startswith("[INFO] bake:")]
-        self.assertGreaterEqual(len(lines), 5, "算子的 [INFO] 行没打出来：\n%s" % self.blob)
+        self.assertGreaterEqual(len(lines), 5, "the [INFO] lines of the operator were not printed:\n%s" % self.blob)
         wrote = [line for line in lines if "wrote" in line and "_baked.vmd" in line]
-        self.assertTrue(wrote, "算子的「写出」那一行没打出来：\n%s" % "\n".join(lines))
-        self.assertIn(self.cli_sha, wrote[0], "算子自报的 sha256 与盘上/CLI 的不一致：%s" % wrote[0])
+        self.assertTrue(wrote, "the 'wrote' line of the operator was not printed:\n%s" % "\n".join(lines))
+        self.assertIn(self.cli_sha, wrote[0], "the sha256 the operator reports differs from the one on"
+                         " disk / from the CLI: %s" % wrote[0])
 
     def test_the_status_bar_reports_the_product_path_and_its_byte_count(self):
         status = None
@@ -298,7 +309,8 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
                 status = match.groupdict()
         self.assertIsNotNone(status, self.blob)
         self.assertTrue(status["statusbar"].startswith("session:"),
-                        "成功时状态栏仍以会话状态那一行开头（票 01 的契约不动）：%s" % status)
+                        "on success the status bar still starts with the session state line (the contract of"
+                         " ticket 01 stays): %s" % status)
         fields = product_fields(export_step(self.proc))
         self.assertIn(self.product, status["statusbar"], status)
         self.assertIn(fields["bytes"] + " bytes", status["statusbar"], status)
@@ -314,9 +326,10 @@ class ProductMatchesTheCliByteForByteTest(unittest.TestCase):
         step = export_step(proc)
         self.assertEqual(step["action"], "mmdm_action_export_baked_vmd", step["raw"])
         self.assertEqual(step["command"], "export_baked_vmd", step["raw"])
-        self.assertEqual(step["log_delta"], "1", "这一项必须让命令日志长**恰好一行**：%s" % step["raw"])
+        self.assertEqual(step["log_delta"], "1", "this entry must make the command log grow by **exactly"
+                         " one line**: %s" % step["raw"])
         self.assertEqual(sha256_of(product), self.cli_sha,
-                         "菜单那一项的产物与 CLI 的产物不同：\n%s" % step["raw"])
+                         "the product of the menu entry differs from the one of the CLI:\n%s" % step["raw"])
         self.assertFalse(os.path.exists(absolute(product + ".part")), "a .part was left behind")
         dialogs = [line for line in blob.splitlines() if line.startswith("[DIALOG]")]
         self.assertEqual(len(dialogs), 1, blob)
@@ -330,7 +343,7 @@ class ProjectSessionExportsTheSameBytesTest(unittest.TestCase):
         seed = run_probe("open-model:" + FIXTURE_MODEL, "open-motion:" + FIXTURE_MOTION, "frame:5",
                          "save-project:" + cls.project)
         if seed.returncode != 0:
-            raise AssertionError("造不出「打开工程」要用的那份工程文件：\n%s" % text_of(seed))
+            raise AssertionError("cannot produce the project file that 'open project' needs:\n%s" % text_of(seed))
         cls.source_sha = {FIXTURE_MODEL: sha256_of(FIXTURE_MODEL),
                           FIXTURE_MOTION: sha256_of(FIXTURE_MOTION)}
         cls.from_project = work("from-project.vmd")
@@ -359,10 +372,11 @@ class ProjectSessionExportsTheSameBytesTest(unittest.TestCase):
         first = sha256_of(self.from_project)
         second = sha256_of(self.direct)
         self.assertEqual(first, second,
-                         "工程文件那条路与模型+动作那条路导出的字节不同：\n  工程 %s\n  直接 %s\n%s\n%s"
+                         "the bytes exported by the project-file path and by the model+motion path differ:\n"
+                         "  project %s\n  direct %s\n%s\n%s"
                          % (first, second, export_step(self.proc_project)["raw"],
                             export_step(self.proc_direct)["raw"]))
-        self.assertEqual(first, self.cli_sha, "两条 GUI 路都与 CLI 的产物不同：%s" % first)
+        self.assertEqual(first, self.cli_sha, "both GUI paths differ from the product of the CLI: %s" % first)
 
     def test_the_project_session_names_the_resolved_model_and_still_calls_the_operator_entry(self):
         step = export_step(self.proc_project)
@@ -375,7 +389,8 @@ class ProjectSessionExportsTheSameBytesTest(unittest.TestCase):
         fields = motion_fields(step)
         self.assertIsNotNone(fields, step["raw"])
         self.assertEqual(fields["sha"], sha256_of(FIXTURE_MOTION),
-                         "工程文件那条路物化出来的动作与源 VMD 不同（同一次输入应当同一批字节）：%s" % fields)
+                         "the motion materialised by the project-file path differs from the source VMD (the same"
+                          " input has to give the same batch of bytes): %s" % fields)
 
 
 class FailurePathsTest(unittest.TestCase):
@@ -407,7 +422,7 @@ class FailurePathsTest(unittest.TestCase):
         assert_named_refusal(self, proc, words=("DIRECTORY", "does not exist", "NO half product"), path=product,
                              product=product, source_sha=self.source_sha)
         self.assertFalse(os.path.isdir(absolute(missing_dir)),
-                         "这一层不该替人建目录：%s" % missing_dir)
+                         "this layer must not create directories on the user's behalf: %s" % missing_dir)
 
     def test_a_target_that_is_a_directory_is_refused_by_name(self):
         product = work("target-is-a-dir.vmd")
@@ -416,7 +431,7 @@ class FailurePathsTest(unittest.TestCase):
                          "export-baked-vmd:" + product)
         assert_named_refusal(self, proc, words=("DIRECTORY", "cannot write"), path=product,
                              source_sha=self.source_sha)
-        self.assertTrue(os.path.isdir(absolute(product)), "被拒绝的导出动了那个目录：%s" % product)
+        self.assertTrue(os.path.isdir(absolute(product)), "the refused export touched that directory: %s" % product)
         self.assertEqual(os.listdir(absolute(product)), [], "the refused export wrote something into that directory")
 
     def test_a_target_that_cannot_be_written_is_refused_and_leaves_nothing(self):
@@ -431,7 +446,7 @@ class FailurePathsTest(unittest.TestCase):
             step = assert_named_refusal(self, proc, words=("NO half product is left",), path=product,
                                         source_sha=self.source_sha)
             self.assertEqual(sha256_of(product), before,
-                             "被拒绝的导出把原来那个文件改了：%s" % step["raw"])
+                             "the refused export changed the file that was already there: %s" % step["raw"])
         finally:
             os.chmod(absolute(product), stat.S_IWRITE | stat.S_IREAD)
         self.assertFalse(os.path.exists(absolute(product + ".part")), "a .part temporary file was left behind")
@@ -505,7 +520,8 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
         finally:
             atomic_bake.read_back = original
         self.assertEqual(calls, [absolute(relative)],
-                         "这份读回没有走那一份实现（自己抄了一份读盘）：它读了 %s" % calls)
+                         "that read-back did not go through the one implementation (it has its own copy of the"
+                          " reading): it read %s" % calls)
         self.assertEqual(digest, hashlib.sha256(payload).hexdigest(), "what came back is not the digest of that batch of bytes")
 
     def test_a_product_that_is_unreadable_for_a_moment_is_read_back_anyway(self):
@@ -528,7 +544,8 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
 
         transcript = io.StringIO()
         try:
-            with self.assertRaises(OSError, msg="注入没生效：按住的时候居然读得到 %s" % relative):
+            with self.assertRaises(OSError, msg="the injection did not take effect: the file was still"
+                                         " readable while it was held open %s" % relative):
                 open(path, "rb").close()
             atomic_bake.observe_product = let_go_on_the_third_denial
             with contextlib.redirect_stdout(transcript):
@@ -538,7 +555,8 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
             if not state["released"]:
                 atomic_bake.release(token)
         self.assertEqual(state["denials"], 3,
-                         "注入的窗口没生效：按住的那三次读不是都读不到（%d 次）" % state["denials"])
+                         "the injected window did not take effect: not all three reads while it was held open"
+                         " were unreadable (%d of them)" % state["denials"])
         self.assertEqual(digest, hashlib.sha256(payload).hexdigest(), "hold for a while and read back, and it is not that batch of bytes")
         self.assertIn(path, transcript.getvalue(), "after the retry it did not report that path in the output (the unreadable was swallowed silently)")
         self.assertIn("读不到", transcript.getvalue(), "after the retry it did not report it in the output (the unreadable was swallowed silently)")
@@ -553,9 +571,10 @@ class ReadsProductsBackThroughTheOneImplementationTest(unittest.TestCase):
         finally:
             atomic_bake.release(token)
         message = str(caught.exception)
-        self.assertIn("产物长时间读不回来", message, "读不回来的时候用的不是自己那条名字：%s" % message)
-        self.assertIn(path, message, "点名里没有那个路径：%s" % message)
-        self.assertIn("上界", message, "判词里没有上界：%s" % message)
+        self.assertIn("产物长时间读不回来", message,
+                      "when it cannot be read back it did not use its own name: %s" % message)
+        self.assertIn(path, message, "the naming does not contain that path: %s" % message)
+        self.assertIn("上界", message, "the verdict does not contain the bound: %s" % message)
 
 
 class ContractTest(unittest.TestCase):
@@ -566,16 +585,18 @@ class ContractTest(unittest.TestCase):
         found = action_lines(proc)
         expected = set(ACTIONS)
         self.assertEqual(expected - set(found), set(),
-                         "窗口里少了这些动作：%s\n%s" % (sorted(expected - set(found)), blob))
+                         "these actions are missing from the window: %s\n%s" % (sorted(expected - set(found)), blob))
         self.assertEqual(set(found) - expected, set(),
-                         "窗口里多出这些动作（本文件的名单要跟上）：%s\n%s"
+                         "the window has these extra actions (the list of this file has to keep up): %s\n%s"
                          % (sorted(set(found) - expected), blob))
         for name, fields in found.items():
             menu, command, ticket = ACTIONS[name]
-            self.assertEqual(fields["menu"], menu, "%s 挂错菜单：%s" % (name, fields))
-            self.assertEqual(fields["command"], command, "%s 接错命令：%s" % (name, fields))
-            self.assertEqual(int(fields["ticket"]), ticket, "%s 的票号台账不对：%s" % (name, fields))
-            self.assertNotIn("（票", fields["label"], "%s 的显示文本里有化石后缀：%s" % (name, fields))
+            self.assertEqual(fields["menu"], menu, "%s is wired to the wrong menu: %s" % (name, fields))
+            self.assertEqual(fields["command"], command, "%s is wired to the wrong command: %s" % (name, fields))
+            self.assertEqual(int(fields["ticket"]), ticket, "the ticket ledger of %s is wrong: %s" % (name, fields))
+            self.assertNotIn("（票", fields["label"],
+                             "the display text of %s still carries a fossilised suffix: %s"
+                             % (name, fields))
         self.assertEqual(len([n for n, s in ACTIONS.items() if s[2] == 0]), 16,
                          "after ticket 10 there should be 16 entries with ticket=0 (the old 15 plus the new align-session-camera one)")
         # 显示文本（label=）走语言目录、随语言变 ⇒ 这一条改判**稳定读数**：那一项的稳定名、命令、
@@ -594,7 +615,8 @@ class ContractTest(unittest.TestCase):
         self.assertIn("key widgets=15/15", blob)
         names = ("mmdm_menu_file", "mmdm_menu_edit", "mmdm_menu_view", "mmdm_menu_help")
         self.assertTrue(all(n in blob for n in names),
-                        "四个菜单按 objectName 都在（界面文案走语言目录，判据不判措辞）：%s" % blob)
+                        "all four menus are there by objectName (the interface wording goes through the language"
+                        " catalogue, the criterion does not judge phrasing): %s" % blob)
         #   这条判定不是恒真：抽掉一个菜单名之后它必须是假的（产品那一侧的反证见报告：把菜单真的
         #   改名 → 冒烟的按名查找当场点名，同一条判据红）。
         self.assertFalse(all(n in blob.replace("mmdm_menu_help", "") for n in names),
@@ -606,7 +628,8 @@ class ContractTest(unittest.TestCase):
         blob = text_of(proc)
         self.assertEqual(proc.returncode, 2, blob)
         self.assertIn("export-baked-vmd:<path>", blob,
-                      "未知 op 的报错里要给出**完整**语法（新 op 没被登记会看不见）：\n%s" % blob)
+                      "the error for an unknown op has to give the **complete** grammar (a new op that is not"
+                      " registered would stay invisible):\n%s" % blob)
 
     def test_the_new_op_is_named_in_the_entries_own_help_and_the_user_list_does_not(self):
         #   第二条腿：op 语法是这一族的私有词汇，只由那条**内部**入口自己的帮助给出；面向用户的那
@@ -614,12 +637,12 @@ class ContractTest(unittest.TestCase):
         #   一个 op 时它们各自会红（而不是前一条先红、把后一条藏起来）。
         helped = text_of(run_raw("--help", "window_probe"))
         self.assertIn("export-baked-vmd:<path>", helped,
-                      "这条入口自己的帮助里没写这个 op：\n%s" % helped)
+                      "the own help of this entry does not document that op:\n%s" % helped)
         listed = text_of(run_raw("--help"))
         self.assertNotIn("export-baked-vmd:", listed,
-                         "面向用户的 --help 不该登记协议注入的 op 语法：\n%s" % listed)
+                         "the user-facing --help must not document the op grammar of the protocol injection:\n%s" % listed)
         self.assertNotIn("window_probe", listed,
-                         "内部入口唯一的语义就是不进清单：\n%s" % listed)
+                         "the one meaning of an internal entry is not to be in the list:\n%s" % listed)
 
     def test_the_entry_help_and_the_refusal_render_the_very_same_grammar(self):
         #   "一处事实，一处来源"：帮助里那一段语法与拒绝文本里那一段**逐字相同**。手抄第二份再改一个
@@ -628,19 +651,20 @@ class ContractTest(unittest.TestCase):
         #   不从源码里读，所以"渲染的不是那一份"会当场被抓到。
         helped = run_raw("--help", "window_probe").stdout
         self.assertIn(GRAMMAR_HEADING, helped,
-                      "这条入口自己的帮助里没有 op 语法那一段：\n%s" % helped)
+                      "the own help of this entry has no op-grammar section:\n%s" % helped)
         grammar_in_help = helped.split(GRAMMAR_HEADING + "\n", 1)[1].strip()
         refused = run_raw("window_probe", "--op", "bogus-op:text")
         refused_text = text_of(refused)
         self.assertEqual(refused.returncode, 2, refused_text)
         self.assertIn(REFUSAL_GRAMMAR_MARK, refused_text, refused_text)
         grammar_in_refusal = refused_text.rsplit(REFUSAL_GRAMMAR_MARK, 1)[1].strip()
-        self.assertTrue(grammar_in_help, "帮助里那一段语法是空的：%s" % helped)
+        self.assertTrue(grammar_in_help, "the grammar section in the help is empty: %s" % helped)
         if grammar_in_help != grammar_in_refusal:
             first = next((i for i, (a, b) in enumerate(zip(grammar_in_help, grammar_in_refusal))
                           if a != b), min(len(grammar_in_help), len(grammar_in_refusal)))
-            self.fail("入口帮助与拒绝文本里的 op 语法不是同一份（第 %d 个字符起就漂了）：\n"
-                      "  帮助 %r\n  拒绝 %r\n  两者都应当来自 window_op_grammar()" % (first + 1, 
+            self.fail("the op grammar in the entry help and in the refusal text is not the same one"
+                      " (it drifts from character %d on):\n"
+                      "  help %r\n  refusal %r\n  both have to come from window_op_grammar()" % (first + 1, 
                       grammar_in_help[first:first + 60], grammar_in_refusal[first:first + 60]))
 
     def test_the_export_action_is_wired_and_logs_exactly_one_line(self):
@@ -694,7 +718,8 @@ class RealAssetsTest(unittest.TestCase):
         self.assertNotEqual(self.motion_fields, {}, self.blob)
         materialized_sha = sha256_of(self.materialized)
         self.assertEqual(materialized_sha, self.motion_fields["sha"],
-                         "CLI 物化出来的动作与 GUI 交给算子的不是同一批字节：\n  CLI %s\n  GUI %s"
+                         "the motion materialised by the CLI is not the same batch of bytes as the one the GUI"
+                         " handed to the operator:\n  CLI %s\n  GUI %s"
                          % (materialized_sha, self.motion_fields["sha"]))
 
     def test_the_real_export_is_byte_identical_to_the_cli_product(self):
@@ -702,13 +727,13 @@ class RealAssetsTest(unittest.TestCase):
         note = ("  GUI : mmdm_gui.exe window_probe --profile none --op open-model:%s \\\n"
                 "                     --op open-motion:%s --op export-baked-vmd:%s\n"
                 "  CLI : mmdm_gui.exe timeline_dump --output <dump.json> --model %s --motion %s --profile none \\\n"
-                "                     --scrub 0 --project-write-motion %s   （物化同一批动作字节）\n"
+                "                     --scrub 0 --project-write-motion %s   (materialises the same motion bytes)\n"
                 "        mmdm.exe bake --model %s --motion %s --output-dir %s --start 0 --end %d --physics off"
                 % (self.model, self.motion, self.product, self.model, self.motion, self.materialized,
                    self.model, self.materialized, self.cli_dir, self.end))
         step = assert_exported_product(self, self.proc, self.product, self.cli_sha,
                                        source_sha=self.source_sha, note=note)
-        print("[T63] 真资产：GUI %s 字节 sha256=%s == CLI %s 字节 sha256=%s"
+        print("[T63] real assets: GUI %s bytes sha256=%s == CLI %s bytes sha256=%s"
               % (product_fields(step)["bytes"], product_fields(step)["sha"],
                  self.cli_size, self.cli_sha))
 
