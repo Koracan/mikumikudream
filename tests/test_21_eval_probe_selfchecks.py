@@ -61,35 +61,35 @@ class EvalProbeRunsEverywhereTest(unittest.TestCase):
         covered = sum(1 for _b, _m, _v, _p, r in cls.rows if r is not None)
         total = sum(len(r["checks"]) for _b, _m, _v, _p, r in cls.rows if r is not None)
         red = sum(1 for _b, _m, _v, _p, r in cls.rows if r is not None for c in r["checks"] if not c["ok"])
-        print("[INFO] eval_probe 自检普查：清单里 %d 个 pmx，出报告的 %d 个，逐机 check 合计 %d 条，"
-              "其中红 %d 条（登记在案 %d 条）"
+        print("[INFO] eval_probe self-check census: %d pmx in the manifest, %d of them produced a report, "
+              "%d checks in total over all models, %d of them red (%d registered)"
               % (len(cls.rows), covered, total, red, len(KNOWN_RED)))
         for basename, _model, motion, proc, report in cls.rows:
             if report is None:
-                print("[INFO]   %-28s 没有 JSON 报告 rc=%s" % (basename, proc.returncode))
+                print("[INFO]   %-28s no JSON report rc=%s" % (basename, proc.returncode))
                 continue
             checks = report["checks"]
             bad = [check["name"] for check in checks if not check["ok"]]
-            print("[INFO]   %-28s motion=%-4s checks=%d ok=%d 红=%s"
+            print("[INFO]   %-28s motion=%-4s checks=%d ok=%d red=%s"
                   % (basename, "yes" if motion else "none", len(checks), len(checks) - len(bad),
-                     ",".join(bad) if bad else "(无)"))
+                     ",".join(bad) if bad else "(none)"))
 
     def test_the_manifest_actually_lists_models(self):
         self.assertGreaterEqual(len(self.rows), MIN_FIXTURES,
-                                "manifest.json 里的 pmx 条目太少（%d）：'每条自检都 OK' 会变成一句空话" % len(self.rows))
+                                "too few pmx entries in manifest.json (%d): 'every self-check is OK' would be an empty claim" % len(self.rows))
         for basename, model, _motion, _proc, _report in self.rows:
-            self.assertTrue(os.path.exists(model), "清单里的样机不在磁盘上：%s" % model)
+            self.assertTrue(os.path.exists(model), "a model from the manifest is not on disk: %s" % model)
             self.assertTrue(basename.endswith(".pmx"), basename)
 
     def test_every_fixture_produced_a_report(self):
         for basename, _model, _motion, proc, report in self.rows:
-            self.assertIsNotNone(report, "%s：eval_probe 没有写报告 rc=%s\n%s\n%s"
+            self.assertIsNotNone(report, "%s: eval_probe wrote no report rc=%s\n%s\n%s"
                                  % (basename, proc.returncode, proc.stdout, proc.stderr))
             checks = report["checks"]
-            self.assertGreaterEqual(len(checks), 8, "%s 只有 %d 条自检" % (basename, len(checks)))
+            self.assertGreaterEqual(len(checks), 8, "%s only has %d self-checks" % (basename, len(checks)))
             for check in checks:
                 marker = "[OK] " if check["ok"] else "[FAIL] "
-                self.assertIn(marker + check["name"], proc.stdout, "%s：stdout 里看不到 %s"
+                self.assertIn(marker + check["name"], proc.stdout, "%s: %s is not in stdout"
                               % (basename, check["name"]))
             self.assertEqual(report["ok"], all(check["ok"] for check in checks), basename)
 
@@ -97,7 +97,7 @@ class EvalProbeRunsEverywhereTest(unittest.TestCase):
         unexpected = []
         fixed = []
         for basename, _model, _motion, proc, report in self.rows:
-            self.assertIsNotNone(report, "%s：没有报告" % basename)
+            self.assertIsNotNone(report, "%s: no report" % basename)
             for check in report["checks"]:
                 key = (basename, check["name"])
                 if check["ok"]:
@@ -105,14 +105,13 @@ class EvalProbeRunsEverywhereTest(unittest.TestCase):
                         fixed.append("%s :: %s" % key)
                     continue
                 if key not in KNOWN_RED:
-                    unexpected.append("%s :: %s（%s）rc=%s" % (key[0], key[1], check["detail"], proc.returncode))
-        self.assertEqual(unexpected, [], "eval_probe 出现了**没有登记**的自检红：\n  " + "\n  ".join(unexpected))
-        self.assertEqual(fixed, [], "登记在 KNOWN_RED 里的红已经修好了，请把登记删掉（否则登记表会烂成一张"
-                                    "『不用再看』的清单）：\n  " + "\n  ".join(fixed))
+                    unexpected.append("%s :: %s (%s) rc=%s" % (key[0], key[1], check["detail"], proc.returncode))
+        self.assertEqual(unexpected, [], "eval_probe has **unregistered** red self-checks:\n  " + "\n  ".join(unexpected))
+        self.assertEqual(fixed, [], "a red check registered in KNOWN_RED is fixed now, please delete the registration (otherwise the registry rots into a list of things nobody looks at again):\n  " + "\n  ".join(fixed))
         for key, reason in KNOWN_RED.items():
             self.assertTrue(any(basename == key[0] and any(c["name"] == key[1] for c in (report["checks"] if report else []))
                                 for basename, _m, _v, _p, report in self.rows),
-                            "KNOWN_RED 里的 %s :: %s 在清单里找不到对应样机/自检（登记表过期了）：%s"
+                            "%s :: %s in KNOWN_RED has no matching model / self-check in the manifest (the registry is stale): %s"
                             % (key[0], key[1], reason[:60]))
 
     def test_single_leg_ik_bind_snapshot_is_bit_identical(self):
