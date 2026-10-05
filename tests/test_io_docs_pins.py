@@ -52,7 +52,7 @@ class IODocsPinTest(unittest.TestCase):
     def test_doc_surface_census_is_not_empty(self):
         names = {os.path.basename(path) for path, _raw, _flat in doc_surfaces()}
         self.assertIn("README.md", names)
-        self.assertTrue([n for n in names if n.endswith(".h")], "一个头文件都没扫到：%s" % sorted(names))
+        self.assertTrue([n for n in names if n.endswith(".h")], "not a single header file was scanned: %s" % sorted(names))
 
     def test_no_io_doc_claims_sdef_is_read_only(self):
         offenders = []
